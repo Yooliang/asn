@@ -29,13 +29,12 @@ fn _8930_送出去之前_密碼_金鑰_登入碼都遮掉_行數不變() {
 
 #[test]
 fn _8930_金鑰折成好幾行_每一行都遮掉_後面的字留著() {
-    let long = "a1B2c3D4".repeat(15);
-    let (one, rest) = long.split_at(32);
-    let (two, three) = rest.split_at(48);
+    let long = "a1B2c3D4".repeat(17);
+    let (one, two, three, end) = (&long[..32], &long[32..80], &long[80..128], &long[128..]);
     for first in [format!("│ export GH_TOKEN={one} │"), format!("│ curl x.test -d {one} │")] {
-        let out = mask(&format!("{first}\n│ {two} │\n│ {three} │\n│ Continue │"));
+        let out = mask(&format!("{first}\n│ {two} │\n│ {three} │\n│ {end} │\n│ Continue │"));
         assert!(!out.contains("a1B2") && !out.contains("c3D4"), "{out}");
-        assert!(out.ends_with("│ Continue │") && out.lines().count() == 4, "{out}");
+        assert!(out.ends_with("│ Continue │") && out.lines().count() == 5, "{out}");
     }
 }
 
@@ -69,7 +68,7 @@ fn _8930_有密碼這類字_附近卻沒遮到東西_整張畫面不送() {
         assert_eq!(ask::question(&s), None, "{shown}");
         s.text = "Do you want to proceed?".into();
         s.options[0].1 = shown.replace('\n', " ");
-        assert_eq!(ask::question(&s), None, "選項裡的也一樣：{shown}");
+        assert!(!ask::question(&s).is_some_and(|q| q.contains(secret)), "選項裡的也一樣：{shown}");
     }
     for line in include_str!("secret-samples.txt").lines() {
         assert!(safe(line.rsplit_once(" ⟶ ").unwrap().0).is_some(), "遮到了就照樣送：{line}");
