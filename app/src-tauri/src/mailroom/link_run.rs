@@ -17,7 +17,7 @@ use tokio::sync::{broadcast, watch};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::header::{HeaderValue, SEC_WEBSOCKET_PROTOCOL};
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
-use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 const PROTOCOL: &str = "asn-link.v1";
 const CLOSE_EXPIRED: u16 = 4401;
@@ -329,7 +329,7 @@ where
         let mut offer = HeaderValue::from_str(&format!("{PROTOCOL}, {token}")).map_err(|_| Fall::soon("後台給的憑證放不進標頭"))?;
         offer.set_sensitive(true);
         req.headers_mut().insert(SEC_WEBSOCKET_PROTOCOL, offer);
-        match tokio::time::timeout(OPEN_WAIT, connect_async(req)).await {
+        match tokio::time::timeout(OPEN_WAIT, crate::ws_dial::dial(req)).await {
             Ok(Ok((ws, _))) => Ok(ws),
             Ok(Err(WsError::Http(res))) if res.status().as_u16() == 401 && self.failures < FRESH_TOKEN_TRIES => Err(Fall::soon("link HTTP 401")),
             Ok(Err(WsError::Http(res))) => Err(Fall::of(format!("link HTTP {}", res.status().as_u16()))),
