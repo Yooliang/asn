@@ -33,7 +33,6 @@ async function setup() {
   return track(await PGlite.after(steps))
 }
 const one = async (db, sql, args) => (await db.query(sql, args)).rows[0].r
-// Edge Function 的 acct_report：舊表不帶 windows，再寫帳號列表
 async function sendLikeEdge(db, node, body) {
   const legacy = body.accounts.map(({ windows: _w, ...rest }) => rest)
   await one(db, 'select public.asn_relay_acct_report($1, $2::jsonb) r', [node, JSON.stringify(legacy)])
