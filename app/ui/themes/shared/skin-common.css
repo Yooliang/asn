@@ -87,6 +87,7 @@
 :root[data-skin="modern"] .mbar-acts,:root[data-skin="line"] .mbar-acts{grid-column:3;justify-self:end;display:flex;gap:var(--sp-2)}
 :root[data-skin="modern"] .mbar-more,:root[data-skin="line"] .mbar-more{display:flex}
 :root[data-skin="modern"] .mbtn,:root[data-skin="line"] .mbtn{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border:1px solid #e6e4df;border-radius:50%;background:var(--panel);color:#6b706c;cursor:pointer;font:inherit}
+:root[data-skin="modern"] .mbtn[aria-disabled="true"],:root[data-skin="line"] .mbtn[aria-disabled="true"]{opacity:.45;cursor:default}
 :root[data-skin="modern"] .mbar-offline,:root[data-skin="line"] .mbar-offline{display:flex}
 :root[data-skin="modern"] .offline-menu .menu-note,:root[data-skin="line"] .offline-menu .menu-note{padding:var(--sp-2) var(--sp-4);font-size:var(--fs-3);color:var(--fg)}
 :root[data-skin="modern"] .m-chat.is-room .m-plate-head:has(.m-head-offline),:root[data-skin="line"] .m-chat.is-room .m-plate-head:has(.m-head-offline){position:relative;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr)}
