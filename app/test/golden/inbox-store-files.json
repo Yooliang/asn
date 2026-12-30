@@ -327,12 +327,6 @@
       ],
       "use": "Claude 視窗的狀態檔"
     },
-    "plugins/cloud-agent/node/attach.mjs": {
-      "names": [
-        ".json"
-      ],
-      "use": "附件的登記"
-    },
     "plugins/cloud-agent/node/ledger-book.mjs": {
       "names": [
         ".state.json"
