@@ -247,7 +247,7 @@ impl Relay {
 
     pub(crate) fn resume_asking(&self, action: &str, body: Option<Value>) -> Option<Value> {
         let (Some(mut b), "resume") = (body.clone(), action) else { return body };
-        if let Some(names) = self.roster_names() {
+        if let Some(names) = self.roster_names().filter(|_| self.presence_live_wait().is_some()) {
             b["roster_names"] = json!(names);
         }
         let ask = self.presence_live_wait().and_then(|_| self.presence_ask(env!("CARGO_PKG_VERSION")));

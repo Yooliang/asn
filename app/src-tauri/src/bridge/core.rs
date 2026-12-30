@@ -658,8 +658,26 @@ fn default_legacy_src() -> Arc<dyn Fn() -> Vec<String> + Send + Sync> {
 
 pub(crate) const ROSTER_REST_MAX: std::time::Duration = std::time::Duration::from_secs(3600);
 
+pub(crate) const USAGE_REST_MAX: std::time::Duration = std::time::Duration::from_secs(1200);
+
 pub(super) fn resting(sent: Option<&(String, tokio::time::Instant)>, print: &str) -> bool {
-    sent.is_some_and(|(p, at)| p == print && at.elapsed() < ROSTER_REST_MAX)
+    resting_within(sent, print, ROSTER_REST_MAX)
+}
+
+pub(super) fn resting_within(sent: Option<&(String, tokio::time::Instant)>, print: &str, most: std::time::Duration) -> bool {
+    sent.is_some_and(|(p, at)| p == print && at.elapsed() < most)
+}
+
+pub(super) fn partner_print(body: &serde_json::Value) -> (String, std::time::Duration) {
+    let mut b = body.clone();
+    let rows = b.get_mut("usage").and_then(serde_json::Value::as_array_mut);
+    let most = if rows.as_ref().is_some_and(|r| !r.is_empty()) { USAGE_REST_MAX } else { ROSTER_REST_MAX };
+    for row in rows.into_iter().flatten() {
+        if let Some(o) = row.as_object_mut() {
+            o.remove("age_s");
+        }
+    }
+    (b.to_string(), most)
 }
 
 impl Core {
