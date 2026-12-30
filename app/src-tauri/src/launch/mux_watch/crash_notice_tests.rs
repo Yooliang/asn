@@ -16,6 +16,8 @@ fn _2736_還沒寄出去的同一波合成一則_同一位只算一次() {
     assert_eq!(queued(&d), Some((who(&["甲", "乙"]), false, 31_000)));
     queue_crash_notice(d.path(), who(&["丁"]), false, 31_000 + RESUME_GAP_MS);
     assert_eq!(queued(&d), Some((who(&["丁"]), false, 31_000 + RESUME_GAP_MS)), "上一則早就過期，不算同一波");
+    queue_crash_notice(d.path(), (0..120).map(|n| n.to_string()).collect(), false, 1_000);
+    assert_eq!(queued(&d).unwrap().0.len(), NOTICE_MAX_COUNT, "後台一次最多收一百位");
 }
 
 #[test]

@@ -28,14 +28,14 @@ async fn _2736_夥伴意外關閉的通知帶名字_太長截短_接回結果帶
     let mut h = harness(&[("T-乙", "idle")]).await;
     let dir = h.core.cfg.work_dir.clone();
     mux_watch::queue_crash_notice(&dir, vec!["甲".into(), "長".repeat(80)], true, now());
-    h.core.crash_notice_tick(T0).await;
+    h.core.tick(T0).await;
     let n = h.fr.mux_notices();
     assert_eq!((n[0]["count"].as_u64(), n[0]["resumed"].as_bool(), n[0]["names"][0].as_str()), (Some(2), Some(true), Some("甲")));
     assert_eq!(n[0]["names"][1].as_str().unwrap().chars().count(), 64);
     assert_eq!(mux_watch::read_crash_notice(&dir), None, "寄出後檔案刪掉");
     let at = now();
     mux_round::queue_resume_result(&dir, "crash", &["甲".to_string()], &["乙".to_string()], &[], at, &[]);
-    h.core.mux_resume_notice_tick(T0).await;
+    h.core.tick(T0 + 5_000).await;
     assert_eq!(h.fr.mux_resume_notices()[0], json!({ "count": 2, "resumed": 1, "failed": ["乙"], "cause": "crash", "resumed_names": ["甲"], "reasons": [], "at": at }));
 }
 
