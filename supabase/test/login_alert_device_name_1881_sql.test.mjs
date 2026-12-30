@@ -41,7 +41,7 @@ let PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const U1 = '11111111-1111-1111-1111-111111111111'
-const HOST = 'YOOLIANG-3080'   // 擁有者 11-20 撞到的電腦主機名稱
+const HOST = 'YOOLIANG-3080'
 
 async function setup(fnSql) {
   const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
