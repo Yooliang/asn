@@ -1,5 +1,6 @@
 use super::{Book, FileTokens, Target, WindowRow};
 use crate::key_tables::SessionIdTable;
+use crate::partner::id::PartnerId;
 use std::sync::Mutex;
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -9,12 +10,32 @@ pub(super) struct Pending {
 }
 
 static PENDING: Mutex<Option<SessionIdTable<Pending>>> = Mutex::new(None);
-static KNOWN: Mutex<Option<SessionIdTable<()>>> = Mutex::new(None);
+static KNOWN: Mutex<Option<SessionIdTable<Option<PartnerId>>>> = Mutex::new(None);
 
 pub fn know(sid: &str) {
     if !sid.is_empty() && !is_counted(sid) {
-        super::lock(&KNOWN).get_or_insert_with(Default::default).insert(sid.to_string(), ());
+        super::lock(&KNOWN).get_or_insert_with(Default::default).insert(sid.to_string(), None);
     }
+}
+
+pub(super) fn own(targets: &[Target]) {
+    let mut g = super::lock(&KNOWN);
+    let Some(known) = g.as_mut() else { return };
+    for (who, sid, _) in targets {
+        if let Some(owner) = known.get_mut(sid) {
+            *owner = Some(who.clone());
+        }
+    }
+}
+
+pub(super) fn rekey(from: &PartnerId, to: &PartnerId) {
+    if let Some(known) = super::lock(&KNOWN).as_mut() {
+        known.values_mut().filter(|owner| owner.as_ref() == Some(from)).for_each(|owner| *owner = Some(to.clone()));
+    }
+}
+
+fn owner_of(sid: &str) -> Option<PartnerId> {
+    super::lock(&KNOWN).as_ref().and_then(|k| k.get(sid).cloned().flatten())
 }
 
 pub fn is_counted(sid: &str) -> bool {
@@ -51,7 +72,8 @@ pub(super) fn refresh(book: &mut Book, targets: &[Target], now_ms: u64, rows: &m
         taken.push((sid.clone(), p));
     }
     for (sid, p) in pending.iter().filter(|(s, _)| !targets.iter().any(|t| t.1 == **s)) {
-        let Some((who, main, sub)) = book.windows.iter().find(|w| w.session_id == *sid).map(|w| (w.partner_id.clone(), w.main, w.sub)) else { continue };
+        let booked = book.windows.iter().find(|w| w.session_id == *sid).map(|w| (w.partner_id.clone(), w.main, w.sub));
+        let Some((who, main, sub)) = booked.or_else(|| owner_of(sid).map(|who| (who, FileTokens::default(), FileTokens::default()))) else { continue };
         book.put(&who, sid, main.plus(&p.main), sub.plus(&p.sub), now_ms);
         taken.push((sid.clone(), *p));
     }

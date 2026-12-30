@@ -258,7 +258,7 @@ async fn _1917_信已經開始做_就不拿走它的程式_開新對話和換班
     r.w.st.lock().unwrap().running = true;
     let stops = r.stops.load(Ordering::SeqCst);
     let wait = std::time::Duration::from_millis(10);
-    let want = Err("工作者正在處理信件，等它做完再試".to_string());
+    let want = Err("背景夥伴正在處理信件，等它做完再試".to_string());
     assert_eq!(r.w.fresh_talk("接班", wait, "開新對話", Worker::admin_busy), want);
     assert_eq!(r.w.take_over("接班", wait), want);
     let s = r.w.st.lock().unwrap();
