@@ -118,6 +118,63 @@ async fn _7378_結果還沒回報就重開_後台再給同一筆時回報還在�
     assert!(drain(&mut old.rx).is_empty());
 }
 
+async fn given_again(p: &LH, name: &str) -> Vec<Value> {
+    let cwd = p.proj.path().to_path_buf();
+    p.h.fr.st.lock().unwrap().launches = vec![lreq(1, name, &cwd, json!({"partner_id": PID, "first_message": WORDS, "again": true, "taken_sec": 9_000, "age_sec": 9_010}))];
+    p.l.pull().await;
+    results(&p.h)
+}
+
+async fn restarted_elsewhere(old: &LH, change: impl Fn(&mut Vec<Value>)) -> LH {
+    let mut rows = kept(old);
+    change(&mut rows);
+    let p = lharness(true).await;
+    std::fs::write(file(&p), json!(rows).to_string()).unwrap();
+    p.l.resume_late();
+    p
+}
+
+#[tokio::test]
+async fn _7378_已經不等了_後台再給同一筆時不說還在等() {
+    let old = waiting("T-重12").await;
+    old.h.fr.st.lock().unwrap().launches.clear();
+    for when in ["重開時就過了期限", "等的途中到期", "取消了"] {
+        let until = crate::heartbeat::now_ms();
+        let p = restarted_elsewhere(&old, |rows| match when {
+            "重開時就過了期限" => rows[0]["until"] = json!(until - 1),
+            "等的途中到期" => rows[0]["until"] = json!(until + 400),
+            _ => {}
+        })
+        .await;
+        if when == "取消了" {
+            p.l.cancel_unmatched(json!({"id": uid(1), "requested_by": "PC1"})).await;
+        }
+        rest(1_000).await;
+        assert!(kept(&p).is_empty(), "{when}");
+        let r = given_again(&p, "T-重12").await;
+        assert!(r.iter().all(|x| x["status"] != "unconfirmed"), "{when}：{r:?}");
+        assert!(p.env.base.started.lock().unwrap().is_empty(), "{when}：不再開一扇");
+    }
+}
+
+#[tokio::test]
+async fn _7378_兩位都在等確認_重開後兩位的第一句話都補送() {
+    let mut p = waiting("T-重13").await;
+    let cwd = p.proj.path().to_path_buf();
+    p.h.fr.st.lock().unwrap().launches = vec![lreq(2, "T-重14", &cwd, json!({"partner_id": "p_ffffffffffffffffffff", "first_message": "第二位的話"}))];
+    p.l.pull().await;
+    rest(600).await;
+    assert_eq!(kept(&p).len(), 2, "存第二位時，第一位還在");
+    restart(&mut p, true);
+    *p.env.late.lock().unwrap() = Some(false);
+    let mut words = vec![sent(&mut p).await.first_message.unwrap(), sent(&mut p).await.first_message.unwrap()];
+    words.sort();
+    let mut want = vec![WORDS.to_string(), "第二位的話".to_string()];
+    want.sort();
+    assert_eq!(words, want);
+    assert!(kept(&p).is_empty());
+}
+
 #[tokio::test]
 async fn _7378_重開之前取消的不送_重開之後也取消得了() {
     let mut p = waiting("T-重4").await;

@@ -80,6 +80,7 @@ impl Launcher {
     }
 
     pub(super) fn forget_late(&self, id: &str) {
+        self.resumed.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
         if let Err(e) = update(&self.late_file(), |rows| rows.retain(|r| !is_launch(r, id))) {
             self.log.line(&format!("{FILE} forget failed: {e}"));
         }
