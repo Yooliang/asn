@@ -1,13 +1,33 @@
 import { t } from '../i18n/t.mjs'
-import { customRunOptions, runOptions } from './model-catalog.mjs'
+import { MODEL_CATALOG, customRunOptions, runOptions } from './model-catalog.mjs'
 import { STATE } from '../device/device-state.mjs'
 
 export const BADGE_TEXT = Object.freeze({ missing: '尚未安裝', loggedOut: '尚未登入', noTerm: '無終端畫面', term: '終端畫面' })
 
-export const AUTO_RUN = Object.freeze({ claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp' })
+export const AUTO_RUN = Object.freeze({ claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp', deepseek: 'acp', minimax: 'acp' })
+
+export const OWN_PROGRAM_VENDORS = Object.freeze(['deepseek', 'minimax'])
+
+export const ownToolId = vendor => MODEL_CATALOG.find(m => m.id === vendor)?.toolId ?? vendor
+
+export function ownOrPi({ piInstalled = false, piLoggedIn = false, ownInstalled = false, ownLogin = 'unknown' } = {}) {
+  if (piInstalled && piLoggedIn) return 'pi'
+  if (!ownInstalled) return 'pi'
+  if (ownLogin === 'in') return 'own'
+  if (piInstalled) return 'pi'
+  return ownLogin === 'out' ? 'own-login' : 'own'
+}
+
+export function eitherRow(piRow, ctx = {}) {
+  const own = OWN_PROGRAM_VENDORS.includes(piRow?.id) ? MODEL_CATALOG.find(m => m.id === piRow.id) : null
+  const how = own ? ownOrPi(ctx) : 'pi'
+  if (how === 'pi') return piRow
+  return { ...own, channelOnly: false, label: piRow.label, installed: true, ownLoggedOut: how === 'own-login' }
+}
 
 export function autoRunFor(row, { local = false, piInstalled = false, piReady = false, piWhy = '' } = {}) {
   if (!row) return { run: null, profile: '', ok: false, why: '' }
+  if (row.ownLoggedOut) return { run: null, profile: row.profileId, ok: false, why: t('launch_login.why', { label: row.label }) }
   if (!row.channels) {
     const c = customRunOptions(row)
     return { run: c.selected, profile: row.profileId ?? row.id ?? '', ok: true, why: '' }
@@ -50,7 +70,7 @@ export const sortVendorCards = cards => cards
 const BLOCKED_BADGE = Object.freeze({ text: '', disabled: true, kind: 'blocked' })
 
 export const vendorCards = (rows, { loggedOut = {}, runOf = null } = {}) => sortVendorCards((Array.isArray(rows) ? rows : []).map(r => {
-  const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true || r.piLoggedOut === true })
+  const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true || r.piLoggedOut === true || r.ownLoggedOut === true })
   if (badge.disabled) return { ...r, badge, disabled: true, why: '' }
   const run = runOf?.(r)
   if (!run || run.ok) return { ...r, badge, disabled: false, why: '' }
