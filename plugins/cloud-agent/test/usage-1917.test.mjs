@@ -73,8 +73,10 @@ test('report.mjs：別家自己填；參數不對就說清楚、不改檔', asyn
   assert.deepEqual({ ...saved().usage, at: 0 }, { session_id: 'abcdefgh', new_tokens: 9, output_tokens: 8, cache_read_tokens: 7, sub_tokens: 0, compact_none: true, at: 0 })
   assert.equal((await report('quota', '--weekly-used', '12')).status, 0)
   assert.deepEqual(saved().quota.map(q => [q.window, q.left_pct]), [['weekly', 88]])
+  assert.equal((await report('quota', '--five-hour-used', '30')).status, 0)
+  assert.deepEqual(saved().quota.map(q => [q.window, q.left_pct]), [['weekly', 88], ['five_hour', 70]], '只給一個，另一個留著')
   const was = JSON.stringify(saved())
-  for (const args of [['usage', '--context-used', '很多'], ['usage', '--session', 'abcdefgh', '--new', '1'], ['usage', '--session', '短', '--new', '1', '--output', '1', '--cache-read', '1'], ['usage', '--started', '昨天'], ['quota'], ['quota', '--weekly-used', '140'], ['usage', '--as', '別人']]) {
+  for (const args of [['usage', '--context-used', '很多'], ['usage', '--session', 'abcdefgh', '--new', '1'], ['usage', '--session', '短', '--new', '1', '--output', '1', '--cache-read', '1'], ['usage', '--started', '昨天'], ['usage', '--new', '5', '--output', '6', '--cache-read', '7'], ['usage'], ['usage', '--as', NAME], ['quota'], ['quota', '--weekly-used', '140'], ['usage', '--as', '別人']]) {
     const r = await report(...args)
     assert.equal(r.status, 1, args.join(' '))
     assert.ok(r.stderr.trim(), args.join(' '))
@@ -129,5 +131,16 @@ test('recv.mjs：名單每一輪都送，累積用量沒變就不重送；沒寫
     await RUNNERS['recv.mjs'](() => until('名單送了四次', () => relay.of('roster').length >= 4), { ASN_RELAY_URL: relay.url, ASN_CLOUD_VENDOR: 'claude', NODE_OPTIONS: `--import=${pathToFileURL(fast)}` })
     assert.equal(relay.of('partner_sync').filter(c => c.body.usage).length, 1)
     assert.equal(relay.of('acct_report').length, 0)
+  } finally { relay.close() }
+})
+
+test('poll.py：同樣的數字再記一次也不重送', async () => {
+  const relay = await fakeRelay({ whoami: () => [200, { node: CLD }], room_list: () => [200, { rooms: [] }], partner_sync: () => [200, { ok: true }], partner_claim: () => [200, { partner_id: 'p_one' }] })
+  try {
+    for (let i = 0; i < 3; i++) {
+      await hook('ok')
+      await RUNNERS['poll.py'](round => round(), { ASN_RELAY_URL: relay.url })
+    }
+    assert.equal(relay.of('partner_sync').filter(c => c.body.usage).length, 1)
   } finally { relay.close() }
 })
