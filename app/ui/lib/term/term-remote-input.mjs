@@ -15,7 +15,6 @@ export const INPUT_TEXT = {
   waiting: '正在連到那台電腦……',
   soon: '1 分鐘後結束',
   back: '只看畫面',
-  waitReply: '正在連到那台電腦',
   refused: reason => (reason ? `沒有開始打字：${reason}` : '沒有開始打字，字已放回輸入框'),
   sendFailed: '這段沒有送出，請再試一次。',
   ended: '打字已經結束。',
@@ -209,7 +208,6 @@ export const RemoteInput = {
   <p class="term-view-lost" role="status" v-if="barInline && soon && phase !== 'ended'">{{ TEXT.soon }}</p>
   <p class="term-view-lost" role="alert" v-if="barInline && warn">{{ warn }}</p>
   <asn-confirm ref="askEl" v-if="askPaste" :text="pasteSummary(askPaste, name)" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="pasteYes" @no="pasteNo"></asn-confirm>
-  <div class="term-wait-cover" role="status" v-if="snap !== null && (phase === 'starting' || phase === 'waiting')"><p class="term-wait-note">{{ TEXT.waitReply }}</p></div>
   <div class="term-view-screen" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
   <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ endedView.title }}　{{ endedView.hint }}<asn-button @click="back">{{ TEXT.back }}</asn-button></p>
 </div>`,

@@ -187,11 +187,10 @@ fn full_kind(screen: &ClaudeScreen, o: &ClaudeOption) -> Option<OptionKind> {
             }
         }
         ClaudeScreenKind::UsageMenu if usage_phone_label(&o.label).is_some() => OptionKind::Other,
-        // 略過權限警告的畫面沒有實測過：不是剛好兩項就不給按鈕
         ClaudeScreenKind::BypassWarning if screen.options.len() != 2 => return None,
-        // 計畫核准只放同意類；「要改什麼」要打字，不放進框（#2439）
         ClaudeScreenKind::PlanApproval if !o.label.starts_with("Yes, ") => return None,
         ClaudeScreenKind::UsageMenu | ClaudeScreenKind::TrustFolder | ClaudeScreenKind::BypassWarning | ClaudeScreenKind::OtherAccount | ClaudeScreenKind::PlanApproval => OptionKind::AllowAlways,
+        ClaudeScreenKind::Attention if screen.pickable && screen.arrows => OptionKind::AllowAlways,
         ClaudeScreenKind::Attention if screen.pickable => OptionKind::Other,
         ClaudeScreenKind::SwitchModel | ClaudeScreenKind::FirstRun => OptionKind::Other,
         ClaudeScreenKind::StartupAsk => startup_kind(&o.label),
@@ -249,10 +248,13 @@ fn is_first_option(line: &str) -> bool {
     numbered(t.strip_prefix(CURSOR).map_or(t, str::trim_start)).is_some_and(|(n, _)| n == 1)
 }
 
-fn unknown_menu_box(screen: &str) -> Option<PromptText> {
+fn unknown_menu_box(screen: &str, arrow_cursor: Option<usize>) -> Option<PromptText> {
     let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let end = lines.iter().rposition(|l| !l.trim().is_empty() && !is_rule(l))? + 1;
-    let first = lines[..end].iter().rposition(|l| is_first_option(l))?;
+    let first = match arrow_cursor {
+        Some(cursor) => lines[..end].iter().rposition(|l| l.trim_start().starts_with(CURSOR))?.checked_sub(cursor)?,
+        None => lines[..end].iter().rposition(|l| is_first_option(l))?,
+    };
     let floor = lines[..first].iter().rposition(|l| l.trim_start().starts_with(['●', '✻', '⎿', '⏺'])).map_or(0, |i| i + 1);
     let ruled = lines[floor..first].iter().rposition(|l| is_rule(l) && l.trim().starts_with('─')).map(|i| floor + i + 1);
     let mut top = ruled.unwrap_or(first);
@@ -272,8 +274,8 @@ fn unknown_menu_box(screen: &str) -> Option<PromptText> {
 pub fn phone_text(screen: &str) -> Option<PromptText> {
     let found = classify(screen)?;
     match found.kind {
-        ClaudeScreenKind::Attention if found.pickable => unknown_menu_box(screen),
-        ClaudeScreenKind::SwitchModel => unknown_menu_box(screen),
+        ClaudeScreenKind::Attention if found.pickable => unknown_menu_box(screen, found.arrows.then_some(found.cursor)),
+        ClaudeScreenKind::SwitchModel => unknown_menu_box(screen, None),
         ClaudeScreenKind::Permission => permission_text(screen),
         ClaudeScreenKind::HeldMessage => Some(PromptText { text: held_phone_text(&held_view(screen)), complete: true, bind: held_bind(screen), countdown_allowed: false }),
         ClaudeScreenKind::UsageMenu => usage_menu_bind(screen).map(plain_prompt),
