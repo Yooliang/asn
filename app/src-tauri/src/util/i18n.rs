@@ -24,6 +24,11 @@ pub(crate) fn text(lang: &str, key: &str, params: &[(&str, &str)]) -> String {
     text_in(tables(), lang, key, params)
 }
 
+pub(crate) fn fixed(lang: &str, key: &'static str) -> &'static str {
+    let own = if lang == "en" { tables().en.get(key) } else { None };
+    own.or_else(|| tables().zh_hant.get(key)).map_or(key, String::as_str)
+}
+
 fn sentence<'a>(table: &'a Table, lang: &str, key: &str, params: &[(&str, &str)]) -> Option<&'a String> {
     let count_is_one = params.iter().find(|(slot, _)| *slot == "count").and_then(|(_, value)| value.parse::<f64>().ok()) == Some(1.0);
     let plural = if lang == "en" && count_is_one { "one" } else { "other" };
@@ -68,6 +73,8 @@ mod tests {
         assert_eq!(text("zh-Hant", "chat.no_such_message", &[("n", "12")]), "群組裡還沒有第 12 則。");
         assert_eq!(text("en", "chat.no_such_message", &[("n", "12")]), "Message 12 isn't in this group yet.");
         assert_eq!(text("ja", "common.cancel", &[]), "取消", "不認得的語言用繁中");
+        assert_eq!(["zh-Hant", "en", "ja"].map(|lang| fixed(lang, "common.cancel")), ["取消", "Cancel", "取消"]);
+        assert_eq!(fixed("en", "no.such_key"), "no.such_key");
     }
 
     #[test]
