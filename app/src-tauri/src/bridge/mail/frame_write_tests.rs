@@ -19,7 +19,7 @@ fn whole(m: &Mail, engine: &str, plugin: bool, around: Around) -> String {
 }
 
 fn around(rules: &[&str]) -> Around {
-    Around { quota: vec![("你的額度", "五小時額度已用 62%，12/30 20:00 重置".into())], rules: rules.iter().map(|r| r.to_string()).collect(), ..Default::default() }
+    Around { quota: vec![(MY_QUOTA, "五小時額度已用 62%，12/30 20:00 重置".into())], rules: rules.iter().map(|r| r.to_string()).collect(), ..Default::default() }
 }
 
 #[test]
@@ -89,20 +89,20 @@ fn _9005_額度照實寫_對方的超過九成才寫() {
     let q = |who: &str, quota: Value| json!({ "who": who, "quota": quota });
     let ok = |kind: &str, pct: u64| json!({ "state": "ok", "tight": { "window": kind, "used_pct": pct, "resets_at": "2026-12-30T12:00:00Z" } });
     let lines = |status: Vec<Value>| quota_lines(Some(&json!({ "status": status })), words);
-    assert_eq!(lines(vec![q("from", ok("weekly", 90)), q("self", ok("five_hour", 62))]), [("你的額度", "五小時額度已用 62%，12/30 20:00 重置".to_string())]);
-    assert_eq!(lines(vec![q("from", ok("weekly", 91))]), [("對方額度", "一週額度已用 91%，12/30 20:00 重置".to_string())]);
+    assert_eq!(lines(vec![q("from", ok("weekly", 90)), q("self", ok("five_hour", 62))]), [(MY_QUOTA, "五小時額度已用 62%，12/30 20:00 重置".to_string())]);
+    assert_eq!(lines(vec![q("from", ok("weekly", 91))]), [(THEIR_QUOTA, "一週額度已用 91%，12/30 20:00 重置".to_string())]);
     let gone = json!({ "state": "exhausted", "window": "five_hour", "resets_at": "2026-12-30T12:00:00Z" });
-    assert_eq!(lines(vec![q("self", gone.clone()), q("from", gone)]), [("你的額度", "額度用完了，12/30 20:00 恢復".to_string()), ("對方額度", "額度用完了，12/30 20:00 恢復".to_string())]);
+    assert_eq!(lines(vec![q("self", gone.clone()), q("from", gone)]), [(MY_QUOTA, "額度用完了，12/30 20:00 恢復".to_string()), (THEIR_QUOTA, "額度用完了，12/30 20:00 恢復".to_string())]);
     for state in ["stale", "unknown"] {
         let got = lines(vec![q("self", json!({ "state": state })), q("from", json!({ "state": state }))]);
-        assert_eq!((got.len(), got[0].0), (1, "你的額度"), "{state}：對方的讀不到就不寫");
+        assert_eq!((got.len(), got[0].0), (1, MY_QUOTA), "{state}：對方的讀不到就不寫");
         assert!(!got[0].1.contains('%'));
     }
     assert_eq!(lines(vec![q("self", json!({ "state": "exhausted" }))])[0].1, "額度用完了，不知道何時恢復");
     assert!(lines(vec![q("self", json!({ "state": "ok" }))]).is_empty(), "舊後台只說還夠、沒有數字，就不寫");
     assert!(quota_lines(None, words).is_empty());
     let newer = json!({ "status": [q("self", ok("w300", 10))], "now": { "status": [q("self", ok("w300", 20))] } });
-    assert_eq!(quota_lines(Some(&newer), words), [("你的額度", "五小時額度已用 20%，12/30 20:00 重置".to_string())], "有比較新的那份就只寫新的");
+    assert_eq!(quota_lines(Some(&newer), words), [(MY_QUOTA, "五小時額度已用 20%，12/30 20:00 重置".to_string())], "有比較新的那份就只寫新的");
     for (name, want) in [("w10080", "一週額度"), ("w4320", "3 天額度"), ("w120", "2 小時額度"), ("monthly", "一個月額度"), ("怪名字", "額度")] {
         assert_eq!(window_name(name), want);
     }

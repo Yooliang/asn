@@ -30,15 +30,15 @@ fn words() -> &'static Value {
     TABLE.get_or_init(|| serde_json::from_str(WORDS).expect("shared/mail-frame.json"))
 }
 
-pub fn word(group: &str, key: &str) -> &'static str {
-    words()[group][key].as_str().unwrap_or_else(|| panic!("shared/mail-frame.json {group}.{key}"))
+pub fn word<'a>(group: &str, key: &'a str) -> &'a str {
+    words()[group][key].as_str().unwrap_or(key)
 }
 
 pub fn say(group: &str, key: &str, values: &[(&str, &str)]) -> String {
     super::tips::fill(word(group, key), values)
 }
 
-pub fn title(field: &str) -> &'static str {
+pub fn title(field: &str) -> &str {
     word("fields", field)
 }
 
