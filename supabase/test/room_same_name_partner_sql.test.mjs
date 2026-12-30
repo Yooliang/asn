@@ -42,18 +42,8 @@ const hash = s => createHash('sha256').update(s).digest('hex')
 const win = (name, partner_id, session_id, more = {}) => ({ name, partner_id, session_id, engine: 'claude', ...more })
 const ming = win('小明', OLD, 'sess-aaaa-1'), ming2 = win('小明', NEW, 'sess-bbbb-2'), hua = win('小華', MATE, 'sess-cccc-3')
 
-let base
-const baseDump = () => base ??= (async () => {
-  const db = new PGlite()
-  try {
-    await db.exec(SUPABASE_STUBS)
-    for (const f of files.filter(f => f < F)) await db.exec(runnable(readMigration(f)))
-    return await db.dumpDataDir('none')
-  } finally { await db.close() }
-})()
-
 async function world(sql = mig) {
-  const db = track(new PGlite({ loadDataDir: await baseDump() }))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(f => f < F).map(f => runnable(readMigration(f)))]))
   if (sql) await db.exec(sql)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y'), ('${U3}', 'c@x.y');
