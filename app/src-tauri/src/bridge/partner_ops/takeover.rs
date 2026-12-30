@@ -49,11 +49,13 @@ fn refuse(reason: impl Into<String>) -> Stopped {
 }
 
 struct Ready {
-    note: Option<&'static str>,
     partner: PartnerId,
     target: switch::Target,
-    plan: Plan,
-    manual: String,
+    name: String,
+    cwd: PathBuf,
+    perm: takeover_perm::Recorded,
+    system: &'static str,
+    config_dir: Option<PathBuf>,
 }
 
 const NOT_ON_THIS_SYSTEM: &str = "這台的系統還不能接手。請自己關掉原本的視窗，再按「喚醒」";
@@ -216,14 +218,13 @@ impl PartnerOps {
         }
         let folder = project_dir_name(shown.trim_end_matches(['\\', '/']));
         let found = transcript_files(&projects, &target.session_id, Some(&shown)).next();
-        let transcript = found.clone();
-        let here = found.is_some_and(|p| {
-            p.parent().and_then(Path::file_name).is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(&folder)) && std::fs::metadata(&p).is_ok_and(|m| m.len() > 0)
+        let here = found.filter(|p| {
+            p.parent().and_then(Path::file_name).is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(&folder)) && std::fs::metadata(p).is_ok_and(|m| m.len() > 0)
         });
-        if !here {
+        let Some(transcript) = here else {
             let elsewhere = has_transcript(&self.dirs.projects, &target.session_id, None);
             return Err(refuse(if elsewhere { OTHER_RECORD_PLACE } else { NOTHING_TO_RESUME }));
-        }
+        };
         let mut args = without_first_prompt(&target.args);
         let head = switch::program_len(&args);
         if !args.first().is_some_and(|p| program_found(p, &cwd, site.path.as_deref(), site.os)) {
@@ -234,16 +235,10 @@ impl PartnerOps {
         }
         let model = switch::current_model(&args);
         let argv = resume_name::apply_to_args(&switch::rewrite_args_opts(&args, Some(&target.session_id), &name.name, model.as_deref(), None), &name);
-        let carried = transcript.map_or_else(
-            || takeover_perm::Carry { argv: argv.clone(), note: Some(takeover_perm::UNREAD_NOTE), seen: "no-transcript".into() },
-            |t| takeover_perm::carry(argv.clone(), &args, &t),
-        );
-        self.log.line(&format!("takeover: permission mode seen={} carried={}", carried.seen, carried.argv != argv));
-        let argv = carried.argv;
-        let config_dir = (*root != site.home_root).then_some(root.as_path());
-        let manual = switch::manual_command_for(site.os, &shown, &argv, config_dir);
+        let config_dir = (*root != site.home_root).then(|| root.clone());
         let partner = req.partner_id.clone();
-        Ok(Ready { note: carried.note, partner, plan: Plan { name: name.name, cwd, argv, in_wt: false }, target, manual })
+        let perm = takeover_perm::Recorded { argv, original: args, transcript };
+        Ok(Ready { partner, target, name: name.name, cwd, perm, system: site.os, config_dir })
     }
 
     fn takeover_name(&self, t: &switch::Target, projects: &Path, cwd: &str) -> Result<resume_name::ResumeName, Stopped> {
@@ -274,8 +269,12 @@ impl PartnerOps {
         switch::close_session(os, &self.env.timing(), last.pid, &allowed, None, false)
             .map_err(|e| Stopped { stage: "close", reason: format!("關不掉原本的 Claude（{e}），沒有開新的。請到那個視窗看一下"), manual: String::new(), closed: false })?;
         self.forget_session(&last);
-        let gone = |stage: &'static str, reason: String| Stopped { stage, reason, manual: ready.manual.clone(), closed: true };
-        if let Err(e) = self.env.launch(&ready.plan) {
+        let carried = ready.perm.read_after_close();
+        self.log.line(&format!("takeover: permission mode seen={} carried={}", carried.seen, carried.argv != ready.perm.argv));
+        let manual = switch::manual_command_for(ready.system, &ready.cwd.to_string_lossy(), &carried.argv, ready.config_dir.as_deref());
+        let plan = Plan { name: ready.name.clone(), cwd: ready.cwd.clone(), argv: carried.argv, in_wt: false };
+        let gone = |stage: &'static str, reason: String| Stopped { stage, reason, manual: manual.clone(), closed: true };
+        if let Err(e) = self.env.launch(&plan) {
             if !self.env.launch_parked() {
                 return Err(gone("launch", format!("原本的 Claude 已經關掉了，但新的沒開起來（{e}）")));
             }
@@ -293,11 +292,11 @@ impl PartnerOps {
             found.is_some()
         });
         match found {
-            Some(pid) => Ok(json!({ "ok": true, "newPid": pid, "sessionId": sid, "cwd": ready.plan.cwd.to_string_lossy(), "manual": ready.manual, "note": ready.note.unwrap_or("") })),
+            Some(pid) => Ok(json!({ "ok": true, "newPid": pid, "sessionId": sid, "cwd": plan.cwd.to_string_lossy(), "manual": manual, "note": carried.note.unwrap_or_default() })),
             None => {
                 let base = "原本的 Claude 已經關掉了，新的已送出開啟，但一直沒看到它上線。先看 ASN 的終端裡有沒有它，沒有的話才貼下面這行";
                 let code = self.env.screen_code(&ready.partner);
-                let extra = crate::launch::stuck_notice::message_for(&DisplayName::new(&ready.plan.name), code);
+                let extra = crate::launch::stuck_notice::message_for(&DisplayName::new(&plan.name), code);
                 Err(gone("verify", extra.map_or_else(|| base.to_string(), |m| format!("{base}。{m}"))))
             }
         }
