@@ -2,6 +2,7 @@ use super::caller::{http_status, partner_for_reading, Caller};
 use super::env::Env;
 use super::recv::is_window;
 use crate::bridge::mail::tips::TipTexts;
+use crate::i18n;
 use crate::ledger_cloud::settled;
 use crate::ledger_desk::{ledger_mailbox, ledger_mark};
 use crate::ledger_files::{Access, Ledger};
@@ -25,11 +26,21 @@ pub(super) struct Shelf {
     wait_until: Instant,
 }
 
+pub(super) struct Broken {
+    pub(super) why: std::io::Error,
+    pub(super) next: String,
+}
+
+pub(super) fn comes_again() -> String {
+    i18n::text("zh-Hant", "err.recv_print_failed_again", &[])
+}
+
 pub(super) struct Desk<'a> {
     pub(super) relay: &'a Relay,
     pub(super) texts: &'a mut TipTexts,
     pub(super) printed: &'a mut MailIdSet,
-    pub(super) print: &'a mut dyn FnMut(&Value, &mut TipTexts),
+    pub(super) print: &'a mut dyn FnMut(&Value, &mut TipTexts) -> std::io::Result<()>,
+    pub(super) broken: &'a mut Option<Broken>,
     pub(super) now: u64,
     pub(super) log: Say<'a>,
 }
@@ -97,6 +108,9 @@ impl Shelf {
                 Ok(()) => self.here.push(room.clone()),
                 Err(why) => (desk.log)(&format!("ledger: room={room} not usable, its mail comes from the inbox: {why}")),
             }
+            if desk.broken.is_some() {
+                return;
+            }
         }
     }
 
@@ -122,6 +136,9 @@ impl Shelf {
         let mut ids = Vec::new();
         for seat in seats.iter().filter(|s| s["key"].as_str().and_then(|k| self.is_mine(k)) == Some(true)) {
             self.hand(desk, room, seat, &mut ids).await?;
+            if desk.broken.is_some() {
+                break;
+            }
         }
         if writing {
             self.rooms.report(desk.relay, room, |m| self.rooms.window_of(m), desk.log).await;
@@ -178,7 +195,12 @@ impl Shelf {
             }
             let id = mail["id"].as_str().unwrap_or_default().to_string();
             if desk.printed.insert(id.clone()) {
-                (desk.print)(&mail, desk.texts);
+                if let Err(why) = (desk.print)(&mail, desk.texts) {
+                    desk.printed.remove(&id);
+                    let next = self.put_back(desk, room, &member, seq, &why.to_string()).await;
+                    *desk.broken = Some(Broken { why, next });
+                    return Ok(());
+                }
             }
             let (a, m) = (at.clone(), member.clone());
             self.local(move |l, by| ledger_mark(l, &a, &m, &json!({ "step": "done", "by": by, "seqs": [seq] }), now)).await?;
@@ -186,5 +208,20 @@ impl Shelf {
             ids.push(id);
         }
         unreadable.map_or(Ok(()), Err)
+    }
+
+    async fn put_back(&self, desk: &Desk<'_>, room: &str, member: &str, seq: i64, why: &str) -> String {
+        let (at, m, now, why) = (book(room), member.to_string(), desk.now as i64, format!("cannot print: {why}"));
+        match self.local(move |l, by| ledger_mark(l, &at, &m, &json!({ "step": "failed", "by": by, "seqs": [seq], "soon": true, "why": why }), now)).await {
+            Ok(got) if got["gave_up"].as_array().is_some_and(|g| !g.is_empty()) => {
+                self.rooms.tell_gave_up(desk.relay, room, member, seq, desk.log).await;
+                i18n::text("zh-Hant", "err.recv_print_failed_gave_up", &[])
+            }
+            Ok(_) => comes_again(),
+            Err(e) => {
+                (desk.log)(&format!("ledger: room={room} #{seq} cannot be put back: {e}; it comes again when the claim runs out"));
+                i18n::text("zh-Hant", "err.recv_print_failed_later", &[])
+            }
+        }
     }
 }
