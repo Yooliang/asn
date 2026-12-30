@@ -1,4 +1,5 @@
 use super::catalog::{tools, ToolDef};
+use super::models;
 use crate::agent_setup::net::{Fetch, TimedFetch};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -91,13 +92,17 @@ impl LatestCache {
         let v = match fetch() {
             Ok(v) => Some(v),
             Err(e) => {
-                elog!("[ASN] 查 {id} 最新版失敗（畫面顯示「暫時查不到」）：{e}");
+                elog!("{}", latest_failed(id, &e));
                 None
             }
         };
         self.map.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), (now, v.clone()));
         v
     }
+}
+
+fn latest_failed(id: &str, why: &str) -> String {
+    format!("[ASN] 查 {id} 最新版失敗（畫面顯示「暫時查不到」）：{}", models::mask_reason(why))
 }
 
 static CACHE: std::sync::LazyLock<LatestCache> = std::sync::LazyLock::new(LatestCache::default);
@@ -131,17 +136,21 @@ pub fn version_view(installed: &str, latest: Option<&str>) -> (VersionState, Str
 pub type Login = (&'static str, u32);
 
 pub fn login_for(id: &str, force: bool) -> Login {
-    use crate::agent_setup::{claude_login, device_login};
     let Some(exe) = super::resolve_binary(match id {
         "claude" | "codex" | "grok" | "pi" => id,
         _ => return ("unknown", 0),
     }) else {
         return ("unknown", 0);
     };
+    login_from(id, &exe, force, grok::list_here)
+}
+
+fn login_from(id: &str, exe: &std::path::Path, force: bool, grok_list: impl FnOnce(bool) -> models::VendorModels) -> Login {
+    use crate::agent_setup::{claude_login, device_login};
     match id {
-        "grok" => login_of(grok::login_here()),
-        "claude" => claude_login_view(claude_login::login_state(&exe, &claude_login::RealCapture)),
-        "codex" => codex_login_view(device_login::codex_login_check(&exe, LOGIN_TIMEOUT)),
+        "grok" => login_of(grok::login_view(&grok_list(force))),
+        "claude" => claude_login_view(claude_login::login_state(exe, &claude_login::RealCapture)),
+        "codex" => codex_login_view(device_login::codex_login_check(exe, LOGIN_TIMEOUT)),
         _ => pi_login_view(&crate::launch::pi_models::providers_real(force)),
     }
 }
@@ -184,20 +193,22 @@ fn row_for(d: &ToolDef, force: bool, fetch: &(dyn Fetch + Sync), cache: &LatestC
     if !det.binary_found {
         return r;
     }
-    let newest = match d.id.as_str() {
+    let ask_newest = || match d.id.as_str() {
         "grok" => cache.get("grok", Instant::now(), force, grok::latest_here),
         id => latest_for(cache, id, Instant::now(), force, fetch),
     };
+    let (newest, (login, n)) = std::thread::scope(|s| {
+        let login = s.spawn(|| login_for(&d.id, force));
+        (ask_newest(), login.join().unwrap_or(("unknown", 0)))
+    });
     let (vs, latest) = version_view(&det.version, newest.as_deref());
     r.version_state = vs.as_str().into();
     r.latest = latest;
-    let (login, n) = login_for(&d.id, force);
     r.login = login.into();
     r.login_count = n;
     r
 }
 
-/// 五家同時查（各自的指令與網路請求都有逾時），整份最多等約 10 秒
 pub fn status_snapshot(force: bool, fetch: &(dyn Fetch + Sync), cache: &LatestCache) -> ToolsStatusSnapshot {
     let defs = tools();
     let rows = std::thread::scope(|s| {
@@ -250,6 +261,24 @@ mod tests {
         f.pages.insert(CLAUDE_URL.into(), claude.map(String::from).map_err(String::from));
         f.pages.insert(CODEX_URL.into(), codex.map_err(String::from));
         f
+    }
+
+    #[test]
+    fn _1918_grok_沒按重新檢查就用記著的清單_按了才重問() {
+        for pressed in [false, true] {
+            let asked = RefCell::new(vec![]);
+            let got = login_from("grok", std::path::Path::new("grok"), pressed, |force| {
+                asked.borrow_mut().push(force);
+                models::VendorModels::unavailable(models::Vendor::Grok, models::Code::NotLoggedIn, "")
+            });
+            assert_eq!((got, asked.into_inner()), (("out", 0), vec![pressed]));
+        }
+    }
+
+    #[test]
+    fn _1918_查最新版失敗的原因_寫進記錄前先遮() {
+        let line = latest_failed("grok", "/home/alice/.grok 開不了，alice@example.com");
+        assert!(line.contains("grok") && line.contains("開不了") && !line.contains("alice"), "{line}");
     }
 
     #[test]

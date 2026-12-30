@@ -37,8 +37,8 @@ pub fn login_view(seen: &VendorModels) -> Option<bool> {
     }
 }
 
-pub fn login_here() -> Option<bool> {
-    login_view(&crate::rt::block_on(models::probe(Vendor::Grok, true)))
+pub fn list_here(force: bool) -> VendorModels {
+    crate::rt::block_on(models::probe(Vendor::Grok, force))
 }
 
 #[cfg(test)]
