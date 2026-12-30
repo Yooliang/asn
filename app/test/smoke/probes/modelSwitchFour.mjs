@@ -42,7 +42,7 @@ const source = () => `(async () => {
   };
   const openPicker = async () => {
     if (!narrow) return tap(await waitFor(() => all('.actionbar .abtn[data-slot="model"]')[0]));
-    await tap(await waitFor(() => all('.m-chathead .m-head-more')[0]));
+    await tap(await waitFor(() => all('.chat-area .m-chathead .m-head-more, .chat-area .m-chathead .m-plate')[0]));
     await tap(await waitFor(() => all('.m-ops .m-ops-item').find(b => txt(b).includes('切換模型') && b.getAttribute('aria-disabled') !== 'true')));
   };
   const picks = () => all('[data-pick]');
