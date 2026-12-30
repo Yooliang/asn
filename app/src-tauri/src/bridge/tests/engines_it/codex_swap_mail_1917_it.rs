@@ -77,6 +77,34 @@ async fn _1917_codex_剛換好班_名單還沒重讀就來信_送到新的那段
 }
 
 #[tokio::test]
+async fn _1917_codex_舊視窗關了新的還沒好_名單重讀過_信照樣留著_不退給寄件人() {
+    let d = tempfile::tempdir().unwrap();
+    let (old, new) = ("00000000-0000-7000-8000-00000000ae01", "00000000-0000-7000-8000-00000000ae02");
+    let cx = codex_fx(d.path(), vec![json!({"id": old, "name": "換班的", "updatedAt": 3000})], &[old], true, false, &[("FAKE_CODEX_REPLY", "接手的回")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    mail_hold::set(old, true);
+    let lock = d.path().join(format!("codex-home/thread-writer-locks/{old}.lock"));
+    std::fs::remove_file(&lock).unwrap();
+    h.set.refresh_all().await;
+    h.core.refresh_roster(now()).await;
+    h.put_pull(to_agent(1, "換班的", "空檔寄的")).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(h.fr.sent().is_empty() && h.fr.acked().is_empty(), "不退信也不算收下：{:?}", h.fr.sent());
+
+    std::fs::write(&lock, "").unwrap();
+    swap_window(&cx, "換班的", old, new);
+    h.set.refresh_all().await;
+    h.core.refresh_roster(now()).await;
+    h.put_pull(to_agent(2, "換班的", "新的剛出現時寄的")).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(cx.queues().is_empty(), "還沒換好，不搶在交代前面送");
+    mail_hold::set(old, false);
+    h.wait("新的那段回覆", |h| h.fr.sent().len() == 2).await;
+    assert!(cx.queues().iter().all(|q| q["argv"][2].as_str() == Some(new)));
+    assert_eq!(h.fr.sent()[0]["body"], "接手的回");
+}
+
+#[tokio::test]
 async fn _1917_codex_兩位同時換班_先好的那位信先送_不用等另一位() {
     let d = tempfile::tempdir().unwrap();
     let (a, b) = ("00000000-0000-7000-8000-00000000ac01", "00000000-0000-7000-8000-00000000ac02");

@@ -1,4 +1,5 @@
 use super::Inner;
+use crate::key_tables::ThreadIdSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -22,6 +23,10 @@ pub(crate) fn set(thread: &str, hold: bool) {
 
 pub(super) fn is_held(thread: &str) -> bool {
     HELD.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|t| t == thread)
+}
+
+pub(super) fn being_replaced(open: &ThreadIdSet) -> Vec<String> {
+    HELD.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|t| !open.contains(*t)).cloned().collect()
 }
 
 impl Inner {
