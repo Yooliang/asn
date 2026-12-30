@@ -259,6 +259,9 @@
   "mail.turn_failed": "This turn hit an error and didn't finish",
   "mail.typed_by_worker": "The plugin did not put it in just now, so the mail room will pass it on",
   "mail.typed_not_in": "The plugin did not put it into the window",
+  "mcode.no_answer": "It didn't answer in time",
+  "mcode.odd_answer": "Couldn't read its answer: {answer}",
+  "mcode.quit_early": "It exited without answering",
   "notice.filter": "Filter notices",
   "notice.filter_on": "Filter notices, showing only {name}",
   "notice.hidden_one": "{count} new notice is hidden by the filter",
@@ -438,5 +441,7 @@
   "web.pair_body": "This two-person chat request",
   "web.pair_unknown_action": "Unknown two-person chat action",
   "web.pin_exists": "This account already has a PIN. If the connection dropped while you were setting it, enter the PIN you just chose.",
-  "web.too_old": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later."
+  "web.too_old": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later.",
+  "worker.sign_in_deepseek": "On that computer, run dsh web in a terminal, then sign in or paste an API key on the page that opens",
+  "worker.sign_in_minimax": "On that computer, run mcode login in a terminal and follow the steps"
 }

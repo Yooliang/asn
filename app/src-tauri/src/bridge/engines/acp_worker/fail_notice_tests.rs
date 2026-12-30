@@ -39,8 +39,12 @@ fn worker(protocol: &str) -> (Arc<Worker>, tempfile::TempDir) {
 }
 
 fn worker_with(protocol: &str, command: &str) -> (Arc<Worker>, tempfile::TempDir) {
+    worker_of(serde_json::json!({"name": "Gem", "engine": "acp", "command": command, "protocol": protocol}))
+}
+
+fn worker_of(cfg: serde_json::Value) -> (Arc<Worker>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let cfg = crate::bridge::engines::acp_config::normalize_worker(&serde_json::json!({"name": "Gem", "engine": "acp", "command": command, "protocol": protocol}), dir.path(), 0).unwrap().0;
+    let cfg = crate::bridge::engines::acp_config::normalize_worker(&cfg, dir.path(), 0).unwrap().0;
     let w = Worker::new(WorkerInit {
         cfg: Arc::new(cfg),
         env: Arc::new(crate::bridge::engines::acp_sensitive::env_without_homes()),
@@ -74,4 +78,13 @@ async fn _這一輪出錯_確定沒動手才寫沒有動手做() {
 async fn _要登入的說明_真的只寫程式名_沒有路徑() {
     let (w, _dir) = worker_with("acp", r"C:\Users\a\npm\gemini.cmd");
     assert_eq!(w.explain(&WorkerError::new("auth", "401")), "Gem 需要登入：帳號登入失效或還沒登入。請在那台電腦登入 gemini，好了再寄一次。");
+}
+
+#[tokio::test]
+async fn _1918_deepseek_和_minimax_要登入_說得出要打哪個指令() {
+    for (engine, command) in [("deepseek", "dsh web"), ("minimax", "mcode login")] {
+        let (w, _dir) = worker_of(serde_json::json!({"name": "Gem", "engine": "acp", "command": "x", "protocol": "acp", "roster_engine": engine}));
+        let said = w.explain(&WorkerError::new("auth", "401"));
+        assert!(said.starts_with("Gem 需要登入") && said.contains(&format!("執行 {command}，")) && said.ends_with("好了再寄一次。"), "{said}");
+    }
 }

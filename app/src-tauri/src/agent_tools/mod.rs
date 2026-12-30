@@ -1,7 +1,7 @@
 //! 本機 AI CLI 偵測（PATH）、驗證式安裝與登入引導。不執行下載來的安裝腳本（#933），見 `install.rs`。
-//! 工具清單與 `shared/agent-tools.catalog.json` 共用，供 issue #23／#48 重用。
-//! 不讀取 OAuth 憑證或 auth.json。
 
+mod acp_login;
+pub use acp_login::mcode_login_told;
 mod catalog;
 mod detect;
 
@@ -13,7 +13,7 @@ pub mod models;
 mod status;
 mod types;
 
-pub use status::{compare_versions, status_here, ToolsStatusSnapshot, VersionState};
+pub use status::{compare_versions, login_for, status_here, ToolsStatusSnapshot, VersionState};
 pub use types::{InstallResult, ToolDetectRow, ToolsDetectSnapshot};
 
 use catalog::{tool, InstallKind, tools};
@@ -49,12 +49,14 @@ fn row(def: &catalog::ToolDef) -> ToolDetectRow {
     }
 }
 
-/// 從 `--version` 的輸出取版本號（#1548）：第一個「數字.數字」到「數字.數字.數字.數字」的字，可以 v 開頭。
-/// 只收數字與點、每段最多 6 位，其餘一律不要（畫面直接顯示這個字串）；看不懂回 None，不去猜。
-/// 實際輸出例：`2.0.31 (Claude Code)`、`codex-cli 0.46.0`
+fn without_preview(v: &str) -> &str {
+    let nth = |n: &str| !n.is_empty() && n.len() <= 6 && n.bytes().all(|b| b.is_ascii_digit());
+    ["-alpha.", "-beta.", "-rc."].iter().find_map(|stage| v.split_once(stage)).filter(|(_, n)| nth(n)).map_or(v, |(base, _)| base)
+}
+
 pub fn parse_version(out: &str) -> Option<String> {
     let ok = |t: &str| {
-        let parts: Vec<&str> = t.split('.').collect();
+        let parts: Vec<&str> = without_preview(t).split('.').collect();
         (2..=4).contains(&parts.len()) && parts.iter().all(|p| !p.is_empty() && p.len() <= 6 && p.bytes().all(|b| b.is_ascii_digit()))
     };
     out.split(|c: char| c.is_whitespace() || matches!(c, ',' | '(' | ')' | '[' | ']' | '"'))
@@ -153,6 +155,7 @@ mod tests {
         assert_eq!(parse_version("codex-cli 0.46.0").as_deref(), Some("0.46.0"));
         assert_eq!(parse_version("grok v1.4.2").as_deref(), Some("1.4.2"));
         assert_eq!(parse_version("pi 0.9").as_deref(), Some("0.9"));
+        assert_eq!(parse_version("0.3.0-rc.5").as_deref(), Some("0.3.0-rc.5"), "預覽版整串都留著");
         assert_eq!(parse_version("version: 1.2.3.4").as_deref(), Some("1.2.3.4"));
         for bad in ["", "unknown", "1", "1.2.3.4.5", "1.2.x", "1..2", "1.2.3-beta", "1234567.1", "<b>1.2</b>"] {
             assert_eq!(parse_version(bad), None, "{bad}");
@@ -170,7 +173,7 @@ mod tests {
 
     #[test]
     fn 工具清單載入() {
-        assert_eq!(tools().len(), 5);
+        assert_eq!(tools().len(), 7);
     }
 
     #[test]

@@ -117,6 +117,11 @@ pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
     if let Some(cmd) = resolve_binary("pi") {
         profiles.insert("pi".into(), pi_profile(&cmd.to_string_lossy()));
     }
+    for (id, label, program, args) in OWN_PROGRAMS {
+        if let Some(cmd) = resolve_binary(program) {
+            profiles.insert(id.into(), own_profile(label, &cmd.to_string_lossy(), args));
+        }
+    }
     profiles
 }
 
@@ -133,6 +138,20 @@ pub(crate) fn pi_profile(cmd: &str) -> Profile {
         engine: "pi".into(),
         command: cmd.to_string(),
         args: vec![],
+        disabled: false,
+        disabled_reason: String::new(),
+    }
+}
+
+pub(crate) const OWN_PROGRAMS: [(&str, &str, &str, &[&str]); 2] = [("deepseek", "DeepSeek", "dsh", &["--profile", "acp"]), ("minimax", "MiniMax Code", "mcode", &["acp"])];
+
+pub(crate) fn own_profile(label: &str, cmd: &str, args: &[&str]) -> Profile {
+    Profile {
+        label: label.into(),
+        mode: LaunchMode::Background,
+        engine: "acp".into(),
+        command: cmd.to_string(),
+        args: args.iter().map(|a| a.to_string()).collect(),
         disabled: false,
         disabled_reason: String::new(),
     }

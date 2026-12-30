@@ -8,6 +8,7 @@ mod roster_read;
 mod fill_keyless;
 mod write_roots;
 mod archived_hold;
+mod own_programs_1918;
 struct FakeEnv {
     allow: PathBuf,
     bin_ok: AtomicBool,
