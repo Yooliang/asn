@@ -126,6 +126,27 @@
     }
   ],
   [
+    "400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Third-party apps now draw from your extra usage, not your plan limits. Add more at claude.ai/settings/usage and keep going.\"}}",
+    {
+      "classify": "quota",
+      "network": false
+    }
+  ],
+  [
+    "400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"You're out of extra usage. Add more at claude.ai/settings/usage and keep going.\"}}",
+    {
+      "classify": "quota",
+      "network": false
+    }
+  ],
+  [
+    "400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"}}",
+    {
+      "classify": "quota",
+      "network": false
+    }
+  ],
+  [
     "額度已用完",
     {
       "classify": "quota",
