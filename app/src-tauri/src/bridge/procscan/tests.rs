@@ -182,3 +182,30 @@ fn 真實掃描至少讀得到自己() {
     let t = system_table();
     assert!(t.iter().any(|x| x.pid == std::process::id()));
 }
+
+#[test]
+fn mcode_1917_認得它自己的程式_背景的_acp_不算前景視窗() {
+    let run = |cmd: &[&str]| {
+        let v: Vec<String> = cmd.iter().map(|s| s.to_string()).collect();
+        interactive_run(&ProcInfo { pid: 1, ppid: 0, exe: v[0].clone(), cmdline: v, start_secs: None, light: false }).map(|(e, _)| e)
+    };
+    let script = "/usr/lib/node_modules/@minimax-ai/code/cli.js";
+    assert_eq!((run(&["mcode"]), run(&["node", script])), (Some("minimax"), Some("minimax")));
+    assert_eq!((run(&["mcode", "acp"]), run(&["node", script, "acp"]), run(&["mcode", "login"])), (None, None, None));
+}
+
+#[test]
+fn dsh_1917_使用者自己開的列得進名單_沒有終端畫面的標背景() {
+    let script = r"C:\Users\me\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh\lib\bin.js";
+    let one = |cmd: &[&str]| {
+        let v: Vec<String> = cmd.iter().map(|s| s.to_string()).collect();
+        scan(&[ProcInfo { pid: 7, ppid: 1, exe: v[0].clone(), cmdline: v, start_secs: None, light: false }], 999).first().map(|a| a.name())
+    };
+    let back = Some("deepseek #7（背景）".to_string());
+    for args in [&["web"][..], &["headless", "跑測試"], &["--profile", "web"], &["--profile=headless", "跑測試"], &["--profile", "acp"]] {
+        assert_eq!(one(&[&["node.exe", script], args].concat()), back, "{args:?}");
+    }
+    assert_eq!(one(&["dsh", "tui"]), Some("deepseek #7（前景）".to_string()));
+    assert_eq!((one(&["node.exe", script, "plugin", "--profile", "tui", "add", "x"]), one(&["node.exe", script, "--version"])), (None, None));
+    assert_eq!(one(&["codex", "--profile", "web"]), Some("codex #7（前景）".to_string()));
+}
