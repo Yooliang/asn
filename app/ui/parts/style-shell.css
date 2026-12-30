@@ -274,6 +274,7 @@ html.frame-native .win{padding:var(--sp-1) var(--sp-2);border:0}
 .guide-ic{flex:none;width:22px;height:22px;display:inline-block;border-radius:3px;border-width:1px;border-style:solid}
 .guide-ic.sm{width:14px;height:14px}
 .guide-item{width:100%;text-align:left}
+.m-guide-badge{align-self:flex-start;margin-top:3px;padding:1px var(--sp-2);border-width:1px;border-style:solid;border-radius:9px;font-size:var(--fs-2);font-style:normal}
 .guide-list{padding:var(--sp-1) 0}
 .guide-article{user-select:text;-webkit-user-select:text;line-height:1.6}
 .guide-article h2{margin:0 0 var(--sp-2);font-size:var(--fs-4)}
