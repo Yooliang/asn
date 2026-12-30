@@ -59,7 +59,7 @@ test('#1674 守門：等確認的名字只進 verify 撞名檢查，不混進「
   const a = prod(src('launch/awaiting.rs'))
   assert.match(a, /pub\(crate\) fn identify_starting\(/, '不看開了多久的清單')
   assert.match(a, /pub\(crate\) fn real_holds_name\(/)
-  assert.match(a, /pub\(crate\) fn real_names\(\)[^{]*\{\s*fresh_starting\(\)/, '撞名用不經快取、含剛開的清單')
+  assert.match(a, /pub\(crate\) fn real_names\(\)[^{]*\{\s*fresh_starting\(super::term::every_partner_row\)/, '撞名用不經快取、含剛開的清單')
   const h = a.split('pub(crate) fn holds_name')[1].split('\n}\n')[0]
   assert.match(h, /eq_ignore_ascii_case/, '不分大小寫比對')
 })

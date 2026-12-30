@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from sent_notes import quota_note, room_note
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
-ASN_VERSION = "0.4.30"
+ASN_VERSION = "0.5.3"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
