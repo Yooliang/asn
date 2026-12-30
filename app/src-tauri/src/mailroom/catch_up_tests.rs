@@ -215,8 +215,11 @@ fn catch_up_wired(setup: &str) -> Result<(), String> {
     let gate = setup[..at].rfind("if handle.state::<App>().shot.is_none() {").ok_or("補漏要開在連線那一段裡")?;
     let from = setup[..gate].rfind(['{', '}', ';']).map_or(0, |i| i + 1);
     let stmt = &setup[from..at];
-    if !stmt.contains("r.signed_optional(action, body, Some(&token)).await") {
+    if !stmt.contains("r.signed_optional(action, r.resume_asking(action, body), Some(&token)).await") {
         return Err("補漏用簽過名的請求打後台".into());
+    }
+    if !stmt.contains("r.resume_heard(action, &got);") {
+        return Err("補漏的回應要交回去，名單沒變、在線那段才聽得到".into());
     }
     if stmt.contains("cfg(") {
         return Err(format!("手機也要開，補漏那一段和它前面不能限平台：{}", stmt.trim()));
@@ -246,4 +249,9 @@ fn _8823_電腦手機的啟動真的開了十分鐘補漏_不只電腦() {
     assert!(catch_up_wired(&outer).is_err(), "整個連線那一段加 cfg(desktop) 要擋");
     let gone = setup.replacen("catch_up::run(&rc.link.polls", "drop(&rc.link.polls", 1);
     assert!(catch_up_wired(&gone).is_err(), "拿掉補漏要擋");
+    let ask = "r.signed_optional(action, r.resume_asking(action, body), Some(&token)).await";
+    let bare = setup.replacen(ask, "r.signed_optional(action, body, Some(&token)).await", 1);
+    assert!(catch_up_wired(&bare).is_err(), "補漏請求沒交給 resume_asking 帶名單名字要擋");
+    let deaf = setup.replacen("r.resume_heard(action, &got);", "", 1);
+    assert!(catch_up_wired(&deaf).is_err(), "補漏的回應沒交給 resume_heard 要擋");
 }
