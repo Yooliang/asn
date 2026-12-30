@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項，現在第 13 版。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 17 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -57,6 +57,48 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 - 這一側只描述，不開程式、不讀寫檔、不連線。要不要照做由核心決定：執行檔檔名、控制字元、允許的資料夾，檢查都留在原本的地方。
 - 還沒搬的 `agy` 部分：安裝、登入、讀額度、工具分類。
 
+## 收信、交信：照對話帳本
+
+收信、交信照 [INBOX-LEDGER-5162.md](INBOX-LEDGER-5162.md)，這裡不另定一套。每一家要做到的六件事，和帳本的哪一步對上：
+
+| 要做到的 | 帳本的函式 | 記成什麼 | 開關關著時怎麼做 |
+|---|---|---|---|
+| 收到通知 | 收下 `ledger_accept` 回的 `woken` | 不記 | 門鈴響就去後台拉信 |
+| 領 | `ledger_claim`；橋一封一封領的用 `ledger_take` | `claimed`，已讀往前 | 沒有這一步，拉到就算確認 |
+| 送進對話 | `ledger_mark`，`injected` | `injected` | 各家自己的檔 |
+| 做完 | `ledger_mark`，`done` | `done`，做完的水位往前 | 交給引擎就跟後台確認；ACP 等那一輪結束 |
+| 做不成 | `ledger_mark`，`failed`；沒送成、馬上可以再來的加 `soon` | `failed`，四次後不再試 | 寄一封「沒有做完」 |
+| 回覆已寄 | `ledger_mark`，`replied`；`asn send` 帶「回哪一封」時由它記 | `replied` | `replied/`、`sent/` |
+
+| 接法 | 誰領、誰標 | 什麼時候算做完 |
+|---|---|---|
+| Claude 視窗 | 橋。直接打進視窗的，外掛一封一封說「進去了」「做完了」 | 那一輪結束，而且該回本人的回了 |
+| Codex | 橋 | 交給引擎就算 |
+| ACP（走同一個引擎的背景夥伴） | 橋 | 一對一的信：那一輪結束，回了或做不成都算。群組訊息：交給引擎就算 |
+| pi | 橋。擴充一封一封回報 | pi 全部停下來 |
+| 雲端代理、Muse 外掛 | 那台上的收信程式 | AI 用原本的指令標完成 |
+
+- 不新增自己的收信、已處理記號。
+- 帳本的開關是 `dm_rooms`，關著時各家照舊收信，測試要照樣全綠。
+- 收信時給夥伴看的提示是另一份：[MAIL-TIPS.md](MAIL-TIPS.md)。各家不要在自己的檔另寫一句給夥伴看的話。
+- 開關關著時，其他家收信照舊實作 `app/src-tauri/src/bridge/engines/mod.rs` 的 `Engine`；Claude 走自己的 `app/src-tauri/src/bridge/worker.rs`。兩條交回來的結果相同：已轉交、失敗加原因、回覆全文。
+
+## 都以帳本和共用連線為底
+
+七家的收信、狀態、指令照這張表接，不另寫輪詢，也不另寫自己的收信：
+
+| 要做的 | 電腦、沒有畫面的 ASN | 雲端代理 | 不要這樣做 |
+|---|---|---|---|
+| 收信、交信 | 上一節的帳本函式；信由橋交給引擎 | `node/ledger-mail.mjs`；Python 版和 Muse 用 `plugins/muse/ledger_mail.py` | 自己去後台拿信、自己存一份信或「處理過了」的記號 |
+| 接指令（開新、改名、叫停、換班…） | 加在 `bridge/partner_ops` 和 `bridge/launcher.rs` 收的那一份 | 還沒有 | 自己去後台問有沒有指令 |
+| 回報忙閒、額度 | 名單回報，和 `acct_remote` 的 `report_loop` | `recv.mjs` 的名單回報、`report.mjs` | 自己開一個迴圈送後台 |
+| 往後台送 | `Relay` 的 `api`，連線通著時自己走連線，不通就走 HTTPS | `lib.mjs` 的 `api` | 自己組網址打後台 |
+| 沒被叫醒時的保底 | `mailroom/poll_pace.rs` 的 `PollPace`，用 `watch()` 再等 `due` | `recv.mjs` 的 `armPoll` | 自己寫「每幾秒問一次後台」 |
+
+讀這台自己的檔、看程序還在不在、問廠商自己的網站，不算問後台，可以自己定多久一次。讀到以後照上面那幾條送。
+
+守門是 `app/test/ui/vendor-base-1917.test.mjs`：去後台拿信、拿指令的檔，和開連線的檔，都列在 `contract.json` 的 `base`。別的檔開始拿就會紅，列了卻沒在拿的也會紅。真的要加，同一張 PR 登記進去，並在說明寫為什麼不能用上表那一個。
+
 ## 只有背景、沒有視窗的怎麼標
 
 `local` 的意思是「電腦上自己的程式」，不管有沒有畫面。分兩種：
@@ -69,11 +111,59 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 - 只有「看它的終端畫面」這一項算不適用。等你回答、替你回答、打「/」指令、改名、關閉、叫回來、重開後自己回來、換班、停下這一輪、詳情，都不靠畫面，沒做就寫 `todo`，不能寫 `na`。測試會擋。
 - 引擎名就用廠商代號 `deepseek`、`minimax`；經 pi 的還是 `pi`，不會混。
 
+## 經 pi 時算哪一家
+
+算帳號、用量、額度，一律用 `app/ui/lib/partner/partner-vendor.mjs` 的 `accountVendorOf`，後台 `partner_account` 是同一條規則，兩邊吃同一份案例（`shared/test-vectors/partner-account.json`）。看的是 pi 回報的提供者，不是模型名字：
+
+| pi 的提供者 | 算哪一家 |
+|---|---|
+| `openai-codex` | Codex |
+| `deepseek` | DeepSeek |
+| `minimax`、`minimax-cn`（中國版） | MiniMax |
+| `anthropic` | Claude（擁有者 2026-12-29 定）。pi 自己寫明用 Claude 訂閱登入時扣的是加購用量，所以帳號頁寫額度用完時，這一位可能還能用 |
+| `xai` | 不算：分不出用的是帳號還是金鑰 |
+| 其他（`openai`、`google`、`openrouter`…） | 都不算，可能是金鑰也可能是訂閱，不猜 |
+
+pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只有一個帳號、而且那台對得到它時才算；有兩個以上就不算。
+
 ## 叫停：`interrupt`
 
 停的是正在做的這一輪，夥伴和對話都留著，排著的信接著做。結果三種：停下來了（ok）、它本來就沒在做、停不下來（後兩種是失敗，帶原因）。寄件人收到「收到了，但沒有做完」（`acp_worker/fail_notice.rs` 的 `half_done`）。
 
 每一家只寫「怎麼停」。畫面按鈕、後台允許清單、電腦端收單，各家共用一份，不要各做一顆。
+
+## 換班怎麼接
+
+流程只有一份：`app/src-tauri/src/bridge/partner_ops/handover.rs` 的 `handover_with`。順序是檢查、請前任寫交接、等到寫完、確認還是同一位、關舊開新、第一句話帶上交接。Claude 和共用引擎的背景夥伴（Gemini、Grok）都走這一份。
+
+各家實作同一檔的 `HandoverSide`，再從 `dispatch.rs` 呼叫 `handover_with`：
+
+| 函式 | 要做什麼 |
+|---|---|
+| `shown` | 現在的顯示名 |
+| `ready` | 動手前就看得出不能換的：開不了新的、同名分不清。回原因就什麼都不動 |
+| `alone` | 同一段對話沒有別的視窗開著；沒有這種情形就回 `Ok` |
+| `transcript` | 前任對話紀錄的檔案，沒有就 `None` |
+| `ask(path)` | 請它寫交接，等到寫完。自己寫進 `path` 的回 `Ok(None)`；用回覆交出來的回 `Ok(Some(全文))`，流程會存檔，也放進新對話的開頭。寫不成回 `Err(結果)`，舊的留著 |
+| `hold_mail(true／false)` | 等交接時進來的信先留著，換好或沒換成都會放開。自己排佇列的背景夥伴一定要做；信還留在收發室的（Claude 視窗）用預設就好。**信已經進了夥伴自己收件匣的也要做**，例如 pi：信一到就寫進 pi 的收件匣，不先扣住，等交接時會被舊的那一位讀走。請它寫交接的那一封要能越過扣住的信送到 |
+| `unchanged` | 等的這段時間沒有換成別的視窗或對話。流程會在它之後再問一次 `alone`，各家不用自己查第二次 |
+| `replace` | 關舊的、開新的，第一句話用給的那一段。舊的關不掉或新的開不起來，照實回失敗 |
+
+它的對話壞了、寫不出交接時，`ask` 回失敗：句子用 `handoff.retry_or_new`，寫明可以按「開新對話」，結果帶 `"next": "new_chat"`。**失敗那一行只放字，不放按鈕**（狀態列不放按鈕是 #1907 的規矩）：本人照那句話，從夥伴選單按「開新對話」，送的是操作 `new_chat`，不自動做。
+
+請它寫交接的那段話只有兩種，都在 `handoff_ask.rs`：叫它存成檔案的 `ask_handoff_text`、叫它用回覆交出來的 `ask_handoff_reply_text`。各家不另寫；測試會掃整個資料夾。
+
+換班成功的結果欄位：`handoff_path`、`handoff_done`（流程會加）、`model`（沿用的型號，不知道就不帶）、`model_basis`（怎麼知道的）。
+
+背景工作者（Gemini、Grok 這類共用引擎的）以前送 `handover` 等於直接開新對話，舊版畫面現在還是這樣送。所以要它寫交接的，送 `handover` 時多帶 `with_handoff: true`；沒帶的照舊直接開新對話，新版畫面要這個就送 `new_chat`。只有共用引擎的看這一欄，其他夥伴的 `handover` 一律寫交接。欄位存在 `relay.partner_ops.with_handoff`，電腦端的 `Op` 也多這一欄。
+
+## 開的時候選型號：哪幾家能選
+
+電腦在啟動設定摘要裡回報 `launch_model_vendors`，例如 `["claude", "gemini"]`。別台的畫面只給清單裡有的那幾家選型號。
+
+- 舊版電腦沒有這一項，當成只有 Claude、Gemini 能選；連選型號都不收的更舊版本，寫「那台電腦的 ASN 版本較舊，不能選型號，請先更新」。
+- 新的一家做好收型號之後，把自己的代號加進 `app/src-tauri/src/bridge/launcher/remote_model.rs` 的 `REMOTE_MODEL_VENDORS`，再到 `app/ui/lib/launch/model-catalog.mjs` 的 `LAUNCH_MODEL_RUN` 寫它是哪一種開法。測試會真的送一個型號進去，回報說能選卻不收，或收了沒回報，都會紅。
+- 畫面判斷只問 `app/ui/lib/launch/remote-launch-models.mjs` 的 `remoteModelVendors`。
 
 ## 額度的兩種形狀
 
@@ -146,13 +236,21 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 
 | 號碼 | 代表 |
 |---|---|
-| 5 | 主線現在的，換得了型號 |
-| 6 | 留給帳本：信一封一封回報進了對話、做完了（#5162） |
+| 5 | 換得了型號 |
+| 6 | 主線現在的，再加上信一封一封回報進了對話、做完了（#5162） |
 | 7 | 留給停下這一輪、壓縮（#1917） |
 
 - 要用某個功能，就看那個功能的門檻，不看最新號碼。
 - 做叫停、壓縮的分支不能拿 6 當門檻，不然只會回報的擴充會被當成停得下來。擴充只有一份，別條原樣拿。
 - 再加功能從 8 開始，先寫進這張表再用。
+
+## 改同一支資料庫函式的時候
+
+後台自動部署只套這次新增的檔，事後照順序再套一次也補不回來。所以：
+
+- `asn_relay_partner_op`、`asn_relay_set_node_caps`、`asn_relay_list` 這類好幾家都要改的函式，只在現有的函式上換掉自己那一小段，不整支重寫。整支重寫會把別家已經加的一起蓋掉，套的當下不報錯。
+- 檔號要比主線最新那支整支重寫的大，不然會被它蓋回去。
+- 後台放行的操作和廠牌，資料庫也要收。只改一邊，`supabase/test/partner_op_layers_sql.test.mjs` 會紅：它照檔名順序套完全部的檔，再真的送一次。
 
 ## 規矩
 
@@ -161,7 +259,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 3. 切換模型和思考強度的畫面由 #7027 起那一串處理，各家不要動。
 4. 沒在真機試過的，`why` 或說明裡照實寫。
 
-守門：`app/test/ui/vendor-contract-1917.test.mjs`。
+守門：`app/test/ui/vendor-contract-1917.test.mjs`、`app/test/ui/vendor-base-1917.test.mjs`、`supabase/test/partner_op_layers_sql.test.mjs`。
 
 ## 跟 #935 的關係
 
