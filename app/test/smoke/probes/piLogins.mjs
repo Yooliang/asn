@@ -9,8 +9,9 @@ const source = probe => `(async () => {
   ${NO_SCROLL_JS}
   const until = async (f, n = 60) => { for (let i = 0; i < n; i++) { if (f()) return true; await sleep(100) } return !!f() };
   const all = (q, root = document) => [...root.querySelectorAll(q)].filter(shown);
-  const detail = () => all('button').find(b => b.textContent.trim() === '詳情');
-  if (!await until(detail)) return { ok: false, why: '本機那一列沒有「詳情」' };
+  const away = ${probe.piLogins === 'away'};
+  const detail = () => all('button').filter(b => b.textContent.trim() === '詳情')[away ? 1 : 0];
+  if (!await until(detail)) return { ok: false, why: '那一列沒有「詳情」' };
   detail().click();
   if (!await until(() => all('.dv-auth-tab')[0])) return { ok: false, why: '這台的細部頁沒有「授權」' };
   all('.dv-auth-tab')[0].click();
@@ -19,6 +20,13 @@ const source = probe => `(async () => {
     if (!await until(() => all('[data-vendor]')[0])) return { ok: false, why: '授權分頁沒有打開' };
     await sleep(500);
     if (box()) return { ok: false, why: '這台沒裝 pi，不該有這一塊' };
+    return { ok: true };
+  }
+  if (away) {
+    if (!await until(() => box() && all('[data-provider]', box()).length === 2)) return { ok: false, why: '別台的授權分頁沒有兩列 pi 登入：' + (box()?.textContent ?? '沒有這一塊').slice(0, 120) };
+    if (all('[data-provider]', box())[0].dataset.state !== 'lost' || all('button', box())[0]) return { ok: false, why: '失效的那家應該排第一，而且別台只能看：' + box().textContent };
+    box().scrollIntoView({ block: 'center' });
+    if (!noScroll()) return { ok: false, why: '出現橫向捲動' };
     return { ok: true };
   }
   if (!await until(() => box() && all('[data-provider]', box()).length === 7)) return { ok: false, why: '授權分頁沒有七列 pi 登入：' + (box()?.textContent ?? '沒有這一塊').slice(0, 120) };
@@ -36,6 +44,7 @@ const source = probe => `(async () => {
 
 const STATES = { anthropic: 'ready', 'openai-codex': 'ready', openai: 'not_ready', xai: 'not_ready', google: 'not_ready', deepseek: 'ready', minimax: 'not_ready', qwen: 'missing' }
 const SELF = 'P'
+const OFFICE = { machines: [{ node: 'Q', platform: 'windows', online: true, launcher: { profiles: [{ id: 'pi' }], cwd_allow: [], pi_models: [{ provider: 'anthropic', model: 'claude-opus-5' }, { provider: 'deepseek', model: 'deepseek-chat' }] } }] }
 const PI_PARTNER = { name: '小派', engine: 'pi', model: 'anthropic/claude-opus-5', status: 'login-required', kind: 'interactive', receivable: true }
 const at = (name, extra) => ({ name, page: 'pages/list/list.html', state: { signedIn: true, devicesPage: true, piLogins: true }, ready: '#app.win .dv-set', probe: { piLogins: true }, shot: `${name}.png`, ...extra })
 
@@ -43,12 +52,14 @@ export default {
   key: 'piLogins',
   kind: '授權分頁的 pi 登入檢查',
   source,
-  scenarios: [at('list-pi-logins', { width: 1000, height: 1000 }), at('list-pi-logins-narrow', { width: 390, height: 1000 }), at('list-pi-logins-none', { width: 1000, height: 1000, probe: { piLogins: 'none' } })],
+  scenarios: [at('list-pi-logins', { width: 1000, height: 1000 }), at('list-pi-logins-narrow', { width: 390, height: 1000 }), at('list-pi-logins-none', { width: 1000, height: 1000, probe: { piLogins: 'none' } }), at('list-pi-logins-away-narrow', { width: 390, height: 1000, probe: { piLogins: 'away' } })],
   table: (scenario, t) => {
     if (!scenario.state?.piLogins) return undefined
+    const away = scenario.probe.piLogins === 'away'
     const pi = scenario.probe.piLogins !== 'none'
     return {
-      store_load: storeWithMe(t, settingMe('devices')), relay_list: { members: [{ id: SELF, agents: [PI_PARTNER] }] },
+      store_load: storeWithMe(t, settingMe('devices')), relay_list: { members: away ? [{ id: SELF, agents: [] }, { id: 'Q', name: '辦公室', agents: [PI_PARTNER] }] : [{ id: SELF, agents: [PI_PARTNER] }] },
+      ...(away ? { relay_launchers: OFFICE } : {}),
       pi_setup_status: { pi, ext: pi, installed: true, stale: 0 }, ai_cli_login: { ok: true },
       pi_providers: Object.entries(STATES).map(([provider, state]) => ({ provider, state })),
     }

@@ -1,4 +1,5 @@
 import { engineKey } from '../roster/tabs.mjs'
+import { cleanPiModels } from '../launch/pi-models.mjs'
 import { VENDOR_LOGIN_TEXT, createVendorLogin } from '../launch/vendor-login.mjs'
 import { t } from '../i18n/t.mjs'
 
@@ -46,8 +47,15 @@ export function piLoginRows(states, lost = {}) {
   return rows.sort((a, b) => RANK[a.state] - RANK[b.state])
 }
 
+export function piLoginsAway(models, held = {}) {
+  const states = {}
+  for (const m of cleanPiModels(models)) if (Object.hasOwn(PI_LOGIN_NAMES, m.provider)) states[m.provider] = 'in'
+  const rows = piLoginRows(states, lostNames(held))
+  return rows.length ? { rows } : null
+}
+
 export function createPiLogins({ providers, login, reactive = x => x, errorText = e => String(e?.message ?? e), log = () => {}, ...clock }) {
-  const s = reactive({ states: null, reading: false, failed: false, held: {} })
+  const s = reactive({ states: null, reading: false, failed: false, held: {}, away: {} })
   let running = null
   const lost = () => lostNames(s.held)
   const query = async force => {
@@ -76,6 +84,7 @@ export function createPiLogins({ providers, login, reactive = x => x, errorText 
     isIn: at => !lost()[at.id] && s.states?.[at.id] === 'in',
   })
   const see = (friends, node) => {
+    s.away = Object.fromEntries([...new Set((friends ?? []).map(f => f?.node))].filter(n => n && n !== node).map(n => [n, piLoginLost(friends, n, s.away[n])]))
     const next = piLoginLost(friends, node, s.held)
     if (JSON.stringify(next) === JSON.stringify(s.held)) return
     const waited = Boolean(lost()[flow.state.id])
@@ -92,16 +101,18 @@ export function createPiLogins({ providers, login, reactive = x => x, errorText 
     await readNow(true)
     if (flow.state.id) void flow.recheck()
   }
+  const away = launchers => Object.fromEntries([...new Set([...Object.keys(launchers ?? {}), ...Object.keys(s.away)])].map(n => [n, piLoginsAway(launchers?.[n]?.pi_models, s.away[n])]).filter(([, v]) => v))
   const view = () => {
     const f = flow.state
     return { rows: piLoginRows(s.states ?? {}, lost()), reading: s.reading, failed: s.failed, opening: f.opening ? f.id : '', asked: f.opening ? '' : f.id, error: f.error, gaveUp: f.gaveUp }
   }
-  return { show: () => { flow.back(); return readNow(false) }, see, open, recheck, leave: flow.back, view }
+  return { show: () => { flow.back(); return readNow(false) }, see, open, recheck, leave: flow.back, view, away }
 }
 
 export const PI_LOGIN_TEXT = Object.freeze({
   get title() { return t('pi_logins.title') },
   get note() { return t('pi_logins.note') },
+  get away() { return t('pi_logins.away') },
   get reading() { return t('pi_logins.reading') },
   get failed() { return t('pi_logins.failed') },
   get login() { return t('pi_logins.login') },

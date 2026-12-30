@@ -582,7 +582,7 @@ export const SettingsPanel = {
           </template>
         </div>
             </template>
-            <template #auth-more="{ dev }"><asn-pi-logins v-if="dev.self && st.piLogins" :st="st.piLogins" @act="act"></asn-pi-logins></template>
+            <template #auth-more="{ dev }"><asn-pi-logins v-if="dev.self && st.piLogins" :st="st.piLogins" @act="act"></asn-pi-logins><asn-pi-logins v-else-if="!dev.self && st.piLoginsAway?.[dev.key]" away :st="st.piLoginsAway[dev.key]"></asn-pi-logins></template>
             <template #auth-new="{ dev }"><asn-auth-entry kind="new" :dev="dev" :api="accountAuth"></asn-auth-entry></template>
             <template #auth-side="{ dev, account }"><asn-account-switch v-if="!caps.accountRoster" :row="authSwitchRow(dev, account)" :busy="busyNow" @switch="b => pressDev('claude', { account: account.email }, b)"></asn-account-switch></template>
             <template #auth-row="{ dev, account }"><asn-auth-entry kind="row" :dev="dev" :account="account" :api="accountAuth" @authorize="askLocalRelogin"></asn-auth-entry><asn-account-switch-result v-if="!caps.accountRoster" :result="rowResult('claude', { account: account.email }, dev.key)"></asn-account-switch-result><asn-account-action v-if="reloginHere(dev.key) && localReloginRowOf(dev, account)" v-bind="reloginAttrs(dev.label)" @yes="act('relogin-yes')" @no="act('relogin-no')" @close="act('relogin-close')"></asn-account-action></template>

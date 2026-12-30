@@ -322,6 +322,7 @@ export const CATALOG = {
   "pi.auto_installed": { "zh-Hant": "pi 與 ASN 互通：已自動安裝擴充", "en": "pi and ASN: the extension was installed automatically" },
   "pi_logins.after_lost": { "zh-Hant": "登入好之後，再寄信給上面的夥伴，回得了信這裡就會恢復。", "en": " Then send a message to the partner above. Once it replies, this goes back to normal." },
   "pi_logins.again": { "zh-Hant": "再開一次", "en": "Open again" },
+  "pi_logins.away": { "zh-Hant": "這台電腦的 pi 有這幾家的登入。要重新登入，請到那台電腦操作。", "en": "pi on this computer has sign-ins for these providers. To sign in again, go to that computer." },
   "pi_logins.failed": { "zh-Hant": "查不到 pi 的登入狀態，請按「重新檢查」。", "en": "Couldn't check pi's sign-ins. Press Check again." },
   "pi_logins.in": { "zh-Hant": "已登入", "en": "Signed in" },
   "pi_logins.login": { "zh-Hant": "登入", "en": "Sign in" },

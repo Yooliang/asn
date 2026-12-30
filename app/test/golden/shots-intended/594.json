@@ -1,6 +1,7 @@
 {
-  "reason": "#594 授權分頁多一塊 pi 登入，這個情境是這次新加的，改之前的畫面沒有這一塊。",
+  "reason": "#594 授權分頁多一塊 pi 登入，這兩個情境是這次新加的，改之前的畫面沒有這一塊。",
   "scenarios": [
+    "list-pi-logins-away-narrow",
     "list-pi-logins-narrow"
   ]
 }

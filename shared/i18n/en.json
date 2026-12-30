@@ -322,6 +322,7 @@
   "pi.auto_installed": "pi and ASN: the extension was installed automatically",
   "pi_logins.after_lost": " Then send a message to the partner above. Once it replies, this goes back to normal.",
   "pi_logins.again": "Open again",
+  "pi_logins.away": "pi on this computer has sign-ins for these providers. To sign in again, go to that computer.",
   "pi_logins.failed": "Couldn't check pi's sign-ins. Press Check again.",
   "pi_logins.in": "Signed in",
   "pi_logins.login": "Sign in",
