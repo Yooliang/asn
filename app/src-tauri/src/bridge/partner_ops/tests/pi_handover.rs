@@ -286,8 +286,10 @@ fn pi_換班_等交接時進來的信先留著_不讓舊的看一半就被關_�
     let r = scene();
     let home = r.env.pi_home.clone();
     mail(&home, OLD, "before");
-    let late = home.clone();
+    let (late, waited) = (home.clone(), std::sync::Arc::new(AtomicBool::new(false)));
+    let seen = waited.clone();
     pi_is_awake(&r, move || {
+        seen.fetch_or(pi_hold::holding(&late, "before"), Ordering::SeqCst);
         if !inbox(&late, OLD).join("held").join("during.json").exists() && inbox(&late, OLD).join("held").exists() {
             mail(&late, OLD, "during");
         }
@@ -297,6 +299,7 @@ fn pi_換班_等交接時進來的信先留著_不讓舊的看一半就被關_�
     assert_eq!(asked().len(), 1, "舊的只看到請它寫交接那一封：{:?}", asked());
     let sid = opened().remove(0).sid;
     assert_eq!(unread(&home, &sid), ["before.json", "during.json"]);
+    assert!(waited.load(Ordering::SeqCst) && !pi_hold::holding(&home, "before"), "留著的時候不當成逾時，放回去就照平常算");
     assert!(!inbox(&home, OLD).join("held").exists());
 }
 

@@ -119,7 +119,7 @@ pub(super) fn settle_online(home: &Path, now_ms: u64) {
     }
 }
 
-pub(super) fn holding(home: &Path, id: &str) -> bool {
+pub fn holding(home: &Path, id: &str) -> bool {
     let name = format!("{id}.json");
     held_now().iter().any(|dir| dir.starts_with(inbox_dir(home)) && dir.join(HELD_DIR).join(&name).exists())
 }

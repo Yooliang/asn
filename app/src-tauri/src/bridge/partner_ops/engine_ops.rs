@@ -1,4 +1,3 @@
-//! PartnerOps：內建通道、pi、接手（grok 等）各引擎的遠端操作。
 use super::*;
 
 pub(super) struct ClosablePi {
@@ -9,8 +8,6 @@ pub(super) struct ClosablePi {
 }
 
 impl PartnerOps {
-    /// 收發室管理的 ACP 工作者（`key` 是它的固定編號鍵，`op.name` 是夥伴目錄記的現名）：只支援詳情、重開、換班接手、關閉（停止本次執行）、切換模型、移除、改名，其餘回「這類夥伴不支援」。
-    /// 動的是工作者驅動記錄在案的 pid，不找程序、不比對名稱；同名的 Claude 視窗還活著時不猜
     pub(super) fn execute_acp(&self, op: &Op, key: &WorkerKey, acp: &dyn AcpAdmin) -> OpResult {
         if (self.protect)(&op.name, 0) {
             return failed(PROTECTED);
@@ -240,11 +237,6 @@ impl PartnerOps {
         ok(if c.kept_terminal { "已結束 pi；原本的終端機分頁會留下" } else { "已關閉視窗" }, Some(json!({ "engine": "pi", "pid": c.pid, "kept_terminal": c.kept_terminal })))
     }
 
-    /// 接手使用者自己開的 pi（0.2 A5）。順序照 asn真 定的：先關舊的、確認真的結束，才帶 --session 開新的（原本的 pi 沒有 ASN 擴充，
-    /// 不知道它是不是正在回覆；先開新的會有一段時間兩邊同時寫同一段對話）。
-    /// 1. 找出它在用的對話（pi_adopt::resolve；不唯一、剛開還沒講話都拒絕）  2. 名字、資料夾白名單、上限照開新夥伴的檢查
-    /// 3. 用 A2「關閉 pi」那套結束舊的（只結束那個 pi 與子孫，終端機留著）  4. 確認舊程序結束  5. 帶 --session 開新的  6. 等新的登記上名單。
-    /// 第 5、6 步失敗：對話檔還在，照實回報「原本的 pi 已關閉，新的沒開起來」並附手動接回的指令
     pub(super) fn execute_pi_adopt(&self, op: &Op, pid: u32) -> OpResult {
         use super::engines::pi_adopt as pa;
         if !self.env.allow_remote() {
