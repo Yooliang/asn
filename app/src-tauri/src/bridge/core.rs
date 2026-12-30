@@ -219,7 +219,7 @@ impl Config {
             extra_allow: list("ASN_RELAY_ALLOW"),
             work_dir,
             sessions_dir: crate::claude_dirs::session_dirs(),
-            status_dir: home.join(".asn").join("status"),
+            status_dir: crate::home::plugin_dir(&home).join("status"),
             poll_ms: env_u64("ASN_RELAY_POLL_MS", 120_000),
             roster_ms: env_u64("ASN_ROSTER_MS", 60_000),
             watch_ms: 1_000,

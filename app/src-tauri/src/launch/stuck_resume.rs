@@ -206,7 +206,7 @@ pub(crate) fn live_claude_sessions(now_ms: u64) -> Option<Vec<LiveSess>> {
     if !crate::claude_dirs::complete(&dirs) {
         return None;
     }
-    let wins = roster::read_local_with(dirs, &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now_ms)?;
+    let wins = roster::read_local_with(dirs, &crate::home::plugin_dir(&home).join("status"), crate::heartbeat::session_alive, 0, "", now_ms)?;
     Some(wins.into_iter().map(|w| LiveSess { sid: w.session_id, pid: w.pid }).collect())
 }
 

@@ -11,10 +11,9 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 pub fn control_dir(home: &Path) -> PathBuf {
-    home.join(".asn").join("pi-control")
+    crate::home::plugin_dir(home).join("pi-control")
 }
 
-/// 請求編號當檔名用：只收一般字元（與視窗代號同規則）
 fn valid_request_id(id: &str) -> bool {
     valid_sid(id)
 }
