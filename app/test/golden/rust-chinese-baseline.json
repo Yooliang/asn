@@ -314,7 +314,7 @@
     "app/src-tauri/src/launch/term/peek.rs": 1,
     "app/src-tauri/src/launch/term/prompt.rs": 20,
     "app/src-tauri/src/launch/term/read.rs": 6,
-    "app/src-tauri/src/launch/term/screen_actions.rs": 18,
+    "app/src-tauri/src/launch/term/screen_actions.rs": 15,
     "app/src-tauri/src/launch/term/screen_loop.rs": 1,
     "app/src-tauri/src/launch/term/setup.rs": 5,
     "app/src-tauri/src/launch/term/status.rs": 21,

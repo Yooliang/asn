@@ -1,6 +1,8 @@
-//! TermService：照畫面做的事（許可提示、手機選項、用量與卡住訊息的代送）與快照。
 use super::*;
 
+pub(super) const NOT_PARTNER_WINDOW: &str = "不是夥伴視窗";
+pub(super) const ASK_CHANGED: &str = "提示內容變了，沒有送出";
+pub(super) const NO_SUCH_OPTION: &str = "這個提示沒有這個選項";
 pub(super) const WINDOW_NOT_CLAUDE: &str = "這扇視窗不是 Claude，這裡不代按";
 
 pub(super) const WINDOW_HAS_PARTNER: &str = "這扇視窗已經有夥伴代號，請走夥伴那一條";
@@ -29,14 +31,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(snap)
     }
 
-    /// 讀畫面判斷（todo-next-162）要看的夥伴視窗：Claude、有視窗名。（編號, 視窗名）。
-    /// 不用對照表的 session_id：那只有接續對話時才有，新開的對話是空的
     pub(super) fn watched_partners(&self) -> Vec<(String, String)> {
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().filter(|s| s.kind == super::win_term::KIND_CLAUDE).filter_map(|s| partner_label(&s.id, &s.title).map(|n| (s.id.clone(), n.to_string()))).collect()
+        g.sessions.iter().filter(|s| super::open_wait::is_partner_window(&s.profile, &s.kind)).filter_map(|s| partner_label(&s.id, &s.title).map(|n| (s.id.clone(), n.to_string()))).collect()
     }
 
-    /// 對照表裡記了夥伴代號的列：（終端編號, 代號）
     pub(super) fn row_partners(&self) -> Vec<(String, PartnerId)> {
         let g = self.inner.lock().unwrap();
         g.sessions.iter().filter_map(|s| Some((s.id.clone(), s.partner_id.clone()?))).collect()
@@ -60,7 +59,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.verify_window(&snap)?;
         let nonce = {
             let g = self.inner.lock().unwrap();
-            let s = g.sessions.iter().find(|s| s.id == id && s.kind == super::win_term::KIND_CLAUDE).ok_or("不是 Claude 夥伴視窗")?;
+            let s = g.sessions.iter().find(|s| s.id == id && super::open_wait::is_partner_window(&s.profile, &s.kind)).ok_or(NOT_PARTNER_WINDOW)?;
             s.exit_nonce.clone()
         };
         let dir = self.dir()?;
@@ -68,28 +67,25 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if nonce.is_some_and(|n| wezterm::pane_exit_from_screen(&text, &n).is_some()) {
             return Ok(None);
         }
-        let code = super::claude_screen::classify(&text).map(|s| super::claude_screen::status_code(s.kind));
+        let code = if self.is_claude_row(id) { super::claude_screen::classify(&text).map(|s| super::claude_screen::status_code(s.kind)) } else { super::partner_menu::menu_code(&text) };
         Ok(Some((code, text)))
     }
 
-    /// 這一列標題上的夥伴名（只拿來顯示，不拿來認人）
-    fn row_display(&self, row: &str) -> DisplayName {
+    pub(super) fn row_display(&self, row: &str) -> DisplayName {
         let g = self.inner.lock().unwrap();
         let label = g.sessions.iter().find(|s| s.id == row).and_then(|s| partner_label(&s.id, &s.title)).unwrap_or("");
         DisplayName::new(label)
     }
 
-    /// 按鈕前的全部核對，回（畫面文字, 判斷結果, 窗格資訊）。任何一項不符都回錯，不給按鈕也不送字：
-    /// 這個代號只對到一扇 Claude 夥伴視窗（同名的別位不算）、session 程序活著（由呼叫端照目錄查）而且在這扇視窗的程序樹內、
-    /// 有結束暗號且畫面上沒有標記、標題非空、判定是權限詢問。沒有代號可用、找不到列都是明確的錯，不退回拿名字找
     pub(super) fn partner_screen_checked(&self, partner: &PartnerId, session_pid: Option<u32>) -> Result<(SessionSnap, String), String> {
         let Some(session_pid) = session_pid else { return Err("確認不了這個夥伴還在跑".into()) };
-        // 只算還對得上服務的那筆（舊 mux 的、窗格已經不在的不算，#923）
         let ids = self.current_partner_rows(partner);
         let [id] = ids.as_slice() else { return Err("找不到這個夥伴視窗".into()) };
+        if !self.is_claude_row(id) {
+            return Err(WINDOW_NOT_CLAUDE.into());
+        }
         let snap = self.snapshot_p(id, true)?;
         self.verify_window(&snap)?;
-        // 別處開的同名 Claude 不能當成這扇視窗：程序要在這扇視窗底下，而且比視窗晚啟動（編號可能被回收）
         let in_tree = self.runner.descendants_of(snap.window.gui_pid).contains(&session_pid);
         let started_after = matches!((self.runner.started_ms(session_pid), snap.window.started_ms), (Some(p), Some(w)) if p >= w);
         if !in_tree || !started_after {
@@ -117,7 +113,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(())
     }
 
-    fn screen_of_live_window(&self, id: &str, snap: SessionSnap) -> Result<(SessionSnap, String), String> {
+    pub(super) fn screen_of_live_window(&self, id: &str, snap: SessionSnap) -> Result<(SessionSnap, String), String> {
         let nonce = {
             let g = self.inner.lock().unwrap();
             g.sessions.iter().find(|s| s.id == id).and_then(|s| s.exit_nonce.clone()).ok_or("這扇視窗確認不了狀態")?
@@ -170,6 +166,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     pub(super) fn phone_offer_with(&self, partner: &PartnerId, session_pid: Option<u32>) -> Result<PhoneOffer, String> {
+        if let Some(row) = self.menu_row_of(partner) {
+            return self.menu_offer_with(&row);
+        }
         let (snap, screen, p) = self.phone_checked(partner, session_pid)?;
         let offer = phone_offer(&self.row_display(&snap.id), &screen, p.clone(), Some(&snap.cwd));
         mismatch::note(&p, &offer);
@@ -184,18 +183,20 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.phone_answer_with(partner, hash, n, session_pid).map(|()| code)
     }
 
-    /// 手機按了一個選項。送之前全部重查：框還在、內容和選項沒變、這個數字還在選項裡。只送一個數字鍵，不帶 Enter
     pub(super) fn phone_answer_with(&self, partner: &PartnerId, hash: &str, n: u32, session_pid: Option<u32>) -> Result<(), String> {
+        if let Some(row) = self.menu_row_of(partner) {
+            return self.menu_answer_with(&row, hash, n);
+        }
         let (snap, screen, p) = self.phone_checked(partner, session_pid)?;
         let want = prompt_hash(&p);
         let shown = self.row_display(&snap.id);
         let offer = phone_offer(&shown, &screen, p.clone(), Some(&snap.cwd));
         if offer.hash != hash {
             mismatch::report(hash, &p, &offer);
-            return Err("提示內容變了，沒有送出".into());
+            return Err(ASK_CHANGED.into());
         }
         if !(1..=9).contains(&n) || !(offer.options.iter().any(|o| o.n == n) || offer.options_full.iter().any(|o| o.n == n)) {
-            return Err("這個提示沒有這個選項".into());
+            return Err(NO_SUCH_OPTION.into());
         }
         if screen.kind == super::claude_screen::ClaudeScreenKind::HeldMessage {
             return self.held_send(partner, session_pid, &snap, screen.cursor, &want, n);
@@ -216,10 +217,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let offer = phone_offer(&shown, &screen, p.clone(), Some(&snap.cwd));
         if offer.hash != hash {
             mismatch::report(hash, &p, &offer);
-            return Err("提示內容變了，沒有送出".into());
+            return Err(ASK_CHANGED.into());
         }
         if !(1..=9).contains(&n) || !offer.options_full.iter().any(|o| o.n == n) {
-            return Err("這個提示沒有這個選項".into());
+            return Err(NO_SUCH_OPTION.into());
         }
         self.phone_send_choice(&snap, &screen, &offer, &shown, n, &|| self.window_phone_checked(title))
     }
@@ -239,7 +240,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             return self.login_command_send(snap, &offer.hash, check);
         }
         if super::claude_screen::needs_arrows(screen) || super::claude_screen::picks_by_arrows(screen) || matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login | K::FirstRun | K::StartupAsk) {
-            let target = screen.options.iter().position(|o| o.n == n).ok_or("這個提示沒有這個選項")?;
+            let target = screen.options.iter().position(|o| o.n == n).ok_or(NO_SUCH_OPTION)?;
             let mut recheck = || -> Result<Option<(usize, String)>, String> {
                 match check() {
                     Ok((s2, sc, p2)) if sc.kind == kind => Ok(Some((sc.cursor, phone_offer(shown, &sc, p2, Some(&s2.cwd)).hash))),

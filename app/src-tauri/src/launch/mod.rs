@@ -33,6 +33,7 @@ pub(crate) mod prefs;
 pub(crate) mod profiles;
 pub(crate) mod remote_control;
 pub(crate) mod claude_screen;
+pub(crate) mod menu_screen;
 #[cfg_attr(not(all(term_host, not(test))), allow(dead_code))]
 pub(crate) mod auto_continue;
 #[cfg(test)]
