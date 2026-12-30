@@ -35,6 +35,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             session_pids: term_ident::default_session_pids(),
             login: None,
             owners: Mutex::default(),
+            only_own_since: None,
+            settled: Mutex::default(),
             mux_base: super::mux::default_base(),
             watch_ledger: std::sync::Arc::new(super::watch_ledger::WatchLedger::new()),
             directory: Mutex::new(None),

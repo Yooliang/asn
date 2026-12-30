@@ -2269,7 +2269,7 @@ mod mux_mode {
         use crate::bridge::known::{KnownEntry, WindowFacts};
         use crate::launch::auto_resume::{crash_entries, resume_entries, Deps, Login, Status};
         use crate::launch::mux_round::{read_resume_notice, run_round, Round, Sink};
-        use crate::launch::mux_watch::{read_notice, Member, ProcHandle, Tracker, Watch, TICK_MS};
+        use crate::launch::mux_watch::{read_notice, Incident, Member, ProcHandle, Tracker, Watch, TICK_MS};
         use std::cell::{Cell, RefCell};
 
         struct Held;
@@ -2294,8 +2294,8 @@ mod mux_mode {
             fn record(&self, line: &str) {
                 self.records.borrow_mut().push(line.to_string());
             }
-            fn resume(&self, partners: Vec<Member>, resume: bool) {
-                self.resumes.borrow_mut().push((partners, resume));
+            fn resume(&self, inc: &Incident) {
+                self.resumes.borrow_mut().push((inc.partners.clone(), inc.resume));
             }
         }
 
@@ -2894,8 +2894,7 @@ mod mux_mode {
         let body = &src[start..];
         let body = &body[..body.find("\n}\n").unwrap()];
         let real = &body[body.find("#[cfg(not(test))]").unwrap()..body.find("#[cfg(test)]").unwrap()];
-        assert!(real.contains("claude_dirs::session_dirs()") && real.contains("read_sessions_with(") && real.contains("session_id"), "正式建置要讀 sessions 檔：{real}");
-        // 三個建構式都要用它
+        assert!(real.contains("claude_dirs::session_dirs()") && real.contains("read_every_session_with(") && real.contains("session_id"), "正式建置要讀 sessions 檔：{real}");
         assert_eq!(src.matches("\n            session_names: default_session_names(),\n").count(), 1, "三個建構式共用 build，只在 build 接一次"); assert_eq!(src.matches("Self::build(").count(), 3, "三個建構式都要經 build");
     }
 
