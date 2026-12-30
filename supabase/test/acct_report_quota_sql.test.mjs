@@ -47,18 +47,15 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 const T = 'aaaaaaaa-0000-0000-0000-000000000001'
 async function setup(withQuota) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key);
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', role text default 'member', bell_topic text, unique (tenant_id, id));
     create table relay.asn_presence(node text, updated_at timestamptz default now());
     insert into relay.tenants values ('${T}');
     insert into relay.nodes(id, tenant_id, role, bell_topic) values ('H', '${T}', 'owner', 'bell-H'), ('W', '${T}', 'member', 'bell-W');
-    insert into relay.asn_presence(node) values ('W');`)
-  await db.exec(base)
-  await db.exec(vendors)
-  if (withQuota) await db.exec(mig)
-  return db
+    insert into relay.asn_presence(node) values ('W');`, base, vendors]
+  if (withQuota) steps.push(mig)
+  return track(await PGlite.after(steps))
 }
 const rep = async (db, rows) => (await db.query('select public.asn_relay_acct_report($1, $2::jsonb) r', ['W', JSON.stringify(rows)])).rows[0].r
 const saved = async db => (await db.query(`select accounts from relay.asn_accounts where node = 'W'`)).rows[0]?.accounts
