@@ -141,7 +141,7 @@ fn _7988_分身的結果當輪就讀過_排好的那一輪被丟掉_閒下來就
         t.over();
         t
     };
-    assert!(read_in_turn().lost().is_empty(), "閒著時重開");
+    assert!(read_in_turn().left().is_empty() && read_in_turn().lost().is_empty(), "閒著時重開");
     let mut t = read_in_turn();
     t.begin();
     backgrounded(&mut t, "T1");
