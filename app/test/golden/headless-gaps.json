@@ -92,6 +92,10 @@
       "n": 2,
       "why": "設定頁的外掛狀態與重裝按鈕"
     },
+    "vendors/deepseek/deepseek_balance.rs": {
+      "n": 1,
+      "why": "設定頁填 DeepSeek 金鑰、看餘額的指令"
+    },
     "vendors/gemini/gemini_session.rs": {
       "n": 1,
       "why": "電腦版的 agy 面板帶的狀態列設定，靠隨安裝包附的檔案"
@@ -111,6 +115,7 @@
     "ads": "畫面上的廣告",
     "boottime": "啟動耗時記錄，量的是開視窗",
     "cloud_invite": "本機畫面的雲端邀請按鈕",
+    "deepseek_balance": "設定頁填 DeepSeek 金鑰、看餘額，只有畫面用得到",
     "fp_show": "在這台螢幕上跳出指紋視窗給手機核對",
     "guard": "桌面程式閃退後重開與提示；無畫面版由系統服務重開",
     "input_method": "輸入法",

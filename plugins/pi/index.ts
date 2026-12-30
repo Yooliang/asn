@@ -7,7 +7,7 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
 import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { claimLetter, createLetters } from './letters.mjs'
-import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
+import { ABORT_FRESH_MS, BUSY_OPS, nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
 import { MAX_FILES, buildSendArgv, buildStatusArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
 const HEARTBEAT_MS = 60_000
@@ -125,6 +125,8 @@ function registerInbox(pi: ExtensionAPI) {
   let error = ''
   let failedMails: { mail: string; error: string }[] = []
   let controlBusy = false
+  let halted = false
+  let turnAt = 0
   let asnName: { name: string; sessionWins: boolean } | null = null
 
   const stop = () => {
@@ -201,9 +203,21 @@ function registerInbox(pi: ExtensionAPI) {
         }
       } catch {}
     }
-    // 第三期：遠端控制（目前只有 set_model）。橋把請求寫成檔案，這裡呼叫 pi.setModel 再把結果寫回檔案（見 control.mjs）。
-    // 工作進行中不動（換模型換到一半的那一輪行為不明），等閒置再處理；橋端有逾時
+    const stopTurn = (at: number) => {
+      if (ctx.isIdle()) return { ok: false, error: 'idle' }
+      if (Date.now() - at > ABORT_FRESH_MS) return { ok: false, error: 'late' }
+      if (at < turnAt) return { ok: false, error: 'idle' }
+      try {
+        ctx.abort()
+      } catch (err) {
+        console.error(`ASN 停不下這一輪：${err instanceof Error ? err.message : String(err)}`)
+        return { ok: false, error: 'failed' }
+      }
+      halted = true
+      return { ok: true }
+    }
     const pollControl = async () => {
+      for (const r of nextRequests(controlDir, id, seenControl, 3, BUSY_OPS)) writeResult(controlDir, id, r.id, stopTurn(r.at))
       if (controlBusy || !ctx.isIdle()) return
       controlBusy = true
       try {
@@ -255,8 +269,10 @@ function registerInbox(pi: ExtensionAPI) {
   })
 
   pi.on('agent_start', async () => {
+    if (state === 'idle') turnAt = Date.now()
     state = 'busy'
     error = ''
+    halted = false
     letters?.started()
     beat()
   })
@@ -265,7 +281,8 @@ function registerInbox(pi: ExtensionAPI) {
   })
   pi.on('agent_settled', async () => {
     state = 'idle'
-    if (error && mail) failedMails = [...failedMails, { mail, error }].slice(-10)
+    const why = halted ? 'aborted' : error
+    if (why && mail) failedMails = [...failedMails, { mail, error: why }].slice(-10)
     mail = ''
     letters?.settled()
     beat()
