@@ -62,5 +62,5 @@ export function usePaneSuggest({ props, draft, composeEl, isRoom, replying, term
   watch([draft, () => props.friend?.id, () => !!replying.value, termCompose], ([text, id, reply, term], [, before]) => {
     if (text === '' || id !== before || (mention.value?.kind === 'slash' && (reply || term))) close()
   })
-  return { mention, menuEl, mentionMore, syncMore, onDraftInput, pickMention, onComposeKey, takeEnter }
+  return { mention, menuEl, mentionMore, syncMore, closeMenu: close, onDraftInput, pickMention, onComposeKey, takeEnter }
 }

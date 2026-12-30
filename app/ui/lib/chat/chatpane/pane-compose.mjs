@@ -212,7 +212,7 @@ export function usePaneCompose({
       if (rep) emit('send', text, { replySeq: rep.seq }); else emit('send', text)
       draft.value = ''; pickerOpen.value = false; replying.value = null; mention.value = null
     }
-    const { mention, menuEl, mentionMore, syncMore, onDraftInput, pickMention, onComposeKey, takeEnter } = usePaneSuggest({ props, draft, composeEl, isRoom, replying, termCompose })
+    const { mention, menuEl, mentionMore, syncMore, closeMenu, onDraftInput, pickMention, onComposeKey, takeEnter } = usePaneSuggest({ props, draft, composeEl, isRoom, replying, termCompose })
     const partnerRepo = ref('')
     let repoSeq = 0
     const loadRepo = async () => {
@@ -242,7 +242,7 @@ export function usePaneCompose({
       if (ev && ev.detail === 0) { const plus = ev.currentTarget?.parentElement?.querySelector('.mc-plus'); nextTick(() => plus?.focus()) }
     }
     const onComposeFocus = () => { composeFocus.value = true; usingTerm = false }
-    const onComposeBlur = () => { composeFocus.value = false; mention.value = null; if (draft.value === '') lcToolsOpen.value = false }
+    const onComposeBlur = () => { composeFocus.value = false; closeMenu(); if (draft.value === '') lcToolsOpen.value = false }
     onMounted(() => nextTick(fitCompose))
     function onEnter(ev) {
       if (takeEnter(props.enterSends)) { ev.preventDefault(); return }

@@ -163,3 +163,39 @@ run('#6470 正在回覆某一則時不跳；開著時按了回覆就關', { log:
   assertNoEl(p.m, '.mention-menu')
   assert.equal(p.asked.length, 1, '回覆中不去要清單')
 })
+
+test('#6470 清單回來前就離開打字框：不跳', async () => {
+  let give
+  const p = await open({ list: () => new Promise(r => { give = r }) })
+  try {
+    await p.type('/')
+    await p.m.trigger(p.box(), 'blur')
+    await settle(p.m, 350)
+    assertNoEl(p.m, '.mention-menu', '不寫「正在讀取…」')
+    give(LIST)
+    await settle(p.m)
+    assertNoEl(p.m, '.mention-menu', '回來了也不開')
+  } finally { p.m.unmount() }
+})
+
+test('#6470 打進終端時不跳、也不去要清單；選單開著時切到終端就關', async () => {
+  let pane, state
+  const asked = []
+  const Pane = { ...ChatPane, components: { ...ChatPane.components, TermView: { props: ['partnerId'], setup: () => () => null } } }
+  const Shell = { inheritAttrs: false, render() { return globalThis.Vue.h(Pane, { ...this.$attrs, friend: state.friend, ref: el => { if (el) pane = el } }) } }
+  const termViewApi = { state: async () => ({ state: 'ok' }), input: async () => ({}) }
+  const m = mountComponent(Shell, Vue => { state = Vue.reactive({ friend: { ...claude('M1/a'), node: 'M1', agent: 'a', partnerId: `p_${'a'.repeat(20)}` } }); return { log: [], active: true, selfNode: 'M1', termViewApi, commandsFor: f => { asked.push(f.id); return LIST } } })
+  const type = async text => { const b = m.find('.composer textarea'); b.value = text; b.selectionStart = b.selectionEnd = text.length; await m.trigger(b, 'input'); await settle(m) }
+  try {
+    await settle(m)
+    await type('/')
+    assert.equal(m.findAll('.mention-menu .mention-name').length, 4)
+    pane.toggleTerm()
+    await settle(m)
+    assert.equal(pane.termCompose, true)
+    assertNoEl(m, '.mention-menu', '切到終端後')
+    await type('/co')
+    assertNoEl(m, '.mention-menu', '打進終端時')
+    assert.deepEqual(asked, ['M1/a'])
+  } finally { m.unmount() }
+})
