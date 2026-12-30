@@ -122,7 +122,12 @@ export function usePaneCompose({
       keep = { top: el.scrollTop, h: el.scrollHeight }
       let r
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
-      await waitBusy(r)
+      if (r?.busy) {
+        keep = null
+        await waitBusy(r)
+        older[id] = undefined
+        return checkTop()
+      }
       if (r?.error) armed = false
       if (r?.added > 0 && !short) loadedMore = true
       older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? (r.full ? 'full' : 'done') : undefined
@@ -289,7 +294,7 @@ export function usePaneCompose({
     return {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, holdFor, holdOlder, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
+      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, holdFor, waitBusy, holdOlder, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
       keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,

@@ -227,3 +227,39 @@ test('#8994 藏著的對話載好了才切回來、超過一個畫面：先捲�
     assert.equal(p.m.find('.msgs').scrollTop, 900)
   } finally { p.m.unmount() }
 })
+
+test('#8994 打開時自動問更早的還沒回來，就點引用：等它載回來再跳過去，不先說找不到', async () => {
+  let answer, busy = false
+  const held = new Promise(r => { answer = r })
+  const quoting = { ...msg(2), reply: { author: '小幫手', excerpt: '第 1 則' } }
+  const p = await open({ log: [quoting], reply: async props => {
+    if (busy) return { more: true, added: 0, busy: true }
+    busy = true
+    await held
+    busy = false; props.log = [msg(1), quoting]
+    return { more: false, added: 1 }
+  } })
+  try {
+    p.m.find('.msgs .quote').click()
+    await waitFor(() => p.asked.length > 10, { what: '等的時間比原本試八次還久' })
+    answer()
+    await waitFor(() => p.m.find('.msgs [data-i="0"]')?.className.includes('flash'), { what: '跳到原訊息' })
+  } finally { answer(); p.m.unmount() }
+})
+
+test('#8994 上一次還在問的時候捲到頂又往下捲：畫面留在捲到的地方，不拉回去', async () => {
+  let wait = true
+  const p = await open({ log: [msg(1), msg(2)], tall: 2000, reply: async () => (wait ? { more: true, added: 0, busy: true } : { more: false, added: 0 }) })
+  const el = p.m.find('.msgs')
+  try {
+    await p.scroll()
+    assert.equal(p.asked.length, 1)
+    el.scrollTop = 100; await p.m.trigger(el, 'scroll')
+    await waitFor(() => p.asked.length > 1, { what: '還在頂端附近，再問一次' })
+    el.scrollTop = 700; await p.m.trigger(el, 'scroll')
+    wait = false
+    const seen = []
+    await waitFor(() => { seen.push(el.scrollTop); return !p.text().includes('載入更早的訊息') }, { what: '等待結束' }); await p.settle()
+    assert.deepEqual([...new Set([...seen, el.scrollTop])], [700])
+  } finally { p.m.unmount() }
+})
