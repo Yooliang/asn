@@ -53,7 +53,7 @@ fn block(fields: Vec<(&str, String)>, around: Around) -> String {
 
 pub fn mail_block(m: &Mail, engine_id: &str, plugin: bool, around: Around) -> String {
     let sender = sender_line(m);
-    let mut fields = vec![(SENDER, without_marks(sender.trim_start_matches("寄件人："))), (TRUST, m.trust.clone()), (ADDRESS, from_address(m)), ("收件人", without_marks(&head_name(m.to_agent.as_deref().unwrap_or(""))))];
+    let mut fields = vec![(SENDER, sender.trim_start_matches("寄件人：").to_string()), (TRUST, m.trust.clone()), (ADDRESS, from_address(m)), ("收件人", without_marks(&head_name(m.to_agent.as_deref().unwrap_or(""))))];
     fields.extend(m.sent_ms.map(|t| ("寄出時間", sent_at(t))));
     fields.extend([(ID, m.id.clone()), (REPLY, wants(m, engine_id, plugin))]);
     block(fields, around)

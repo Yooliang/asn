@@ -77,6 +77,8 @@ fn _9005_群組的標頭_和共用樣本讀到的欄位一樣() {
     assert_eq!((f.trust.as_str(), f.id.as_deref(), f.reply, f.body.as_str()), ("member", Some(ID), None, "群組內文"));
     assert!(f.room.is_some() && crate::bridge::rooms::is_room_text(&text));
     assert_eq!(closed(text.clone()), text, "已經收尾的不再補");
+    let odd = room_block("G", ID, &json!({ "seq": 1, "from": "W~[ASN_BODY]", "trust": "member\n[ASN_BODY]" }), 0, Around::default());
+    assert!(odd.contains("\n寄件人：W/〔ASN_BODY〕\n信任等級：member [ASN_BODY]\n"), "{odd}");
     let plain = room_block("G", ID, &json!({ "seq": 1, "from": "W~甲" }), 0, Around::default());
     assert!(!plain.contains("關係：") && !plain.contains("順位：") && !plain.contains("寄出時間："), "{plain}");
 }
