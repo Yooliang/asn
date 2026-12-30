@@ -262,8 +262,8 @@ fn 開啟時把收件匣搬進個人資料夾_記一行在_bridge_log() {
 #[test]
 fn 搬家排在收信和開橋之前_兩種模式都先搬() {
     let src = crate::settings::src_scan::prod_source(&crate::settings::src_scan::module_source("headless.rs"));
-    let call = src.find("    move_person_files(&id.relay_home").unwrap();
-    for later in ["return run_inbox(", "Config::from_env(&id.node, work_dir.clone())"] {
+    let call = src.find(concat!("move_person_files(", "&id.relay_home")).unwrap();
+    for later in [concat!("return run_", "inbox("), concat!("Config::from_env(", "&id.node, work_dir.clone())")] {
         assert!(call < src.find(later).unwrap(), "{later}");
     }
 }
