@@ -21,9 +21,7 @@ test('#6215 靜態：回復檔只差補送達時間那一段，兩份都只開�
 })
 
 test('#6215 實跑：推送直接顯示的信沒經過拉信，確認時補上送達時間；拉過的信送達時間不動；別的節點的信動不了；套回復檔就不補', { skip }, async () => {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of files) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.map(f => runnable(readMigration(f)))]))
   await db.exec(`
     insert into relay.tenants(id) values ('${T}');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, status) values
