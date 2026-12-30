@@ -333,6 +333,8 @@ export const CATALOG = {
   "replied.replied": { "zh-Hant": "已回", "en": "replied" },
   "replied.unknown": { "zh-Hant": "查無", "en": "unknown" },
   "replied.usage": { "zh-Hant": "用法：\n  asn-cli replied <信件識別碼> [<信件識別碼>…] [--json]\n每封信回一行：已回、未回、或查無（收發室沒有這封信的交付記錄）。--json 回一個物件，值是 replied／open／unknown。", "en": "Usage:\n  asn-cli replied <mail-id> [<mail-id>...] [--json]\nOne line per mail: replied, open, or unknown (the mailroom has no delivery record). --json prints an object whose values are replied/open/unknown." },
+  "resume.partner_crashed": { "zh-Hant": "夥伴的程式自己結束了", "en": "The partner's program ended on its own" },
+  "resume.partner_crashed_again": { "zh-Hant": "十分鐘內剛接回過又結束，這次沒有自動接回，請手動喚醒", "en": "It ended again within ten minutes of being brought back, so it was not reopened this time. Please wake it yourself." },
   "room.ledger_unreadable": { "zh-Hant": "這台的收信帳本讀不到（{why}），改問後台。", "en": "Couldn't read this computer's mail ledger ({why}); asking the server instead." },
   "row_line.account": { "zh-Hant": "廠牌／帳號", "en": "Vendor / account" },
   "row_line.help": { "zh-Hant": "名單上每位夥伴名字下面那一行顯示什麼，所有夥伴一起換。沒選過時照原本的樣子。電腦上沒有在打字時，按 1、2、3、4 也能切換，順序跟這裡一樣。", "en": "What the line under each partner's name shows, for all partners at once. If you have not picked one, it stays as it was. On a computer, you can also press 1, 2, 3 or 4 when you are not typing; the order is the same as here." },

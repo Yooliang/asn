@@ -143,6 +143,7 @@ pub struct Incident {
     pub resume: bool,
     pub cooling: Vec<Member>,
     pub announced: bool,
+    pub crash_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -300,7 +301,7 @@ impl Watch {
                 let announced = !self.crash_resumed.is_empty();
                 let (cooling, again): (Vec<Member>, Vec<Member>) = ended.iter().cloned().partition(|m| self.crash_resumed.iter().any(|(r, _)| r == m));
                 self.crash_resumed.extend(again.iter().map(|m| (m.clone(), now)));
-                Some((Incident { partners: ended, resume: !again.is_empty(), cooling, announced }, true))
+                Some((Incident { partners: ended, resume: !again.is_empty(), cooling, announced, crash_only: true }, true))
             }
         }
     }
@@ -704,12 +705,14 @@ mod tests;
 mod signal_tests;
 #[cfg(test)]
 mod down_tests;
+#[cfg(test)]
+mod crash_notice_tests;
 
 mod blind_notice;
 mod recheck_quit;
 mod event_log;
 #[allow(unused_imports)]
-pub use self::blind_notice::{BLIND_FILE, BLIND_ROUNDS, Blind, BlindEvent, NOTICE_FILE, NOTICE_MAX_COUNT, clear_blind, clear_notice, queue_blind, queue_notice, read_blind, read_notice};
+pub use self::blind_notice::{BLIND_FILE, BLIND_ROUNDS, Blind, BlindEvent, NOTICE_FILE, NOTICE_MAX_COUNT, clear_blind, clear_notice, queue_blind, queue_incident, queue_notice, read_blind, read_crash_names, read_notice};
 #[allow(unused_imports)]
 use self::event_log::{hex_text, parse_pid};
 #[allow(unused_imports)]

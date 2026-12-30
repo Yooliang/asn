@@ -24,6 +24,23 @@ async fn 有排通知就呼叫一次_只帶人數和有沒有接回_寄出後檔
 }
 
 #[tokio::test]
+async fn _2736_夥伴自己當掉的通知帶名字_太長截短_接回結果帶原因和接回的名字() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let dir = h.core.cfg.work_dir.clone();
+    let who = |label: &str| mux_watch::Member::from(label);
+    let long = "長".repeat(80);
+    mux_watch::queue_incident(&dir, &mux_watch::Incident { partners: vec![who("甲"), who(&long)], resume: true, crash_only: true, ..Default::default() }, now());
+    h.core.mux_notice_tick(T0).await;
+    let n = h.fr.mux_notices();
+    assert_eq!((n[0]["count"].as_u64(), n[0]["names"][0].as_str()), (Some(2), Some("甲")));
+    assert_eq!(n[0]["names"][1].as_str().unwrap().chars().count(), 64);
+    let at = now();
+    mux_round::queue_named_notice(&dir, "crash", &["甲".to_string()], &["乙".to_string()], &[], at, &[]);
+    h.core.mux_resume_notice_tick(T0).await;
+    assert_eq!(h.fr.mux_resume_notices()[0], json!({ "count": 2, "resumed": 1, "failed": ["乙"], "cause": "crash", "resumed_names": ["甲"], "reasons": [], "at": at }));
+}
+
+#[tokio::test]
 async fn 寄送失敗隔一分鐘再試_成功後停() {
     let mut h = harness(&[("T-乙", "idle")]).await;
     let dir = h.core.cfg.work_dir.clone();
@@ -331,7 +348,7 @@ async fn _3681_整台重開機的接回通知帶原因_接回名字_沒接回名
     let mut h = harness(&[("T-乙", "idle")]).await;
     let dir = h.core.cfg.work_dir.clone();
     let at = now();
-    mux_round::queue_reboot_notice(&dir, &["甲".to_string(), "丙".to_string()], &["乙".to_string()], &["login", "launch"], at, &[]);
+    mux_round::queue_named_notice(&dir, "reboot", &["甲".to_string(), "丙".to_string()], &["乙".to_string()], &["login", "launch"], at, &[]);
     h.core.mux_resume_notice_tick(T0).await;
     let n = h.fr.mux_resume_notices();
     assert_eq!(n.len(), 1, "同一波合成一則：{n:?}");
@@ -344,7 +361,7 @@ async fn _3681_重開機通知的名字也整理過_太長截短_空的補名字
     let mut h = harness(&[("T-乙", "idle")]).await;
     let dir = h.core.cfg.work_dir.clone();
     let long = "長".repeat(80);
-    mux_round::queue_reboot_notice(&dir, &[long, "  ".to_string()], &[], &[], now(), &[]);
+    mux_round::queue_named_notice(&dir, "reboot", &[long, "  ".to_string()], &[], &[], now(), &[]);
     h.core.mux_resume_notice_tick(T0).await;
     let n = h.fr.mux_resume_notices();
     let names = n[0]["resumed_names"].as_array().unwrap();
@@ -365,7 +382,7 @@ async fn _2498_接回通知帶被改回存檔名的名字_整理過_沒有就不
     let long = "長".repeat(80);
     mux_round::queue_resume_notice(&dir, 2, &[], now(), &["乙".to_string(), long, "  ".to_string()]);
     h.core.mux_resume_notice_tick(T0).await;
-    mux_round::queue_reboot_notice(&dir, &["甲".to_string()], &[], &[], now(), &["甲".to_string()]);
+    mux_round::queue_named_notice(&dir, "reboot", &["甲".to_string()], &[], &[], now(), &["甲".to_string()]);
     h.core.mux_resume_notice_tick(T0 + 120_000).await;
     mux_round::queue_resume_notice(&dir, 1, &[], now(), &[]);
     h.core.mux_resume_notice_tick(T0 + 240_000).await;

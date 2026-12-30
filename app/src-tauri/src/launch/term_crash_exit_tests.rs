@@ -116,6 +116,7 @@ fn _2578_當掉類結束碼_不算自己結束_要求接回_服務不停_對照�
             assert_eq!(*m.out.resumes.borrow(), vec![(names(&["小乙"]), true)]);
             assert!(rig.runner.killed().is_empty(), "服務不能停：要接回到現有的服務");
             assert_eq!(read_notice(m.dir.path()).map(|n| (n.0, n.1)), Some((1, true)));
+            assert_eq!(crate::launch::mux_watch::read_crash_names(m.dir.path()), ["小乙"], "通知要講是哪一位的程式結束了");
         } else {
             assert_eq!(m.mail_view(), (vec![], names(&["小乙"])));
             assert!(m.out.resumes.borrow().is_empty());

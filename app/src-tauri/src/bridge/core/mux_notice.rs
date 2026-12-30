@@ -112,9 +112,9 @@ impl Core {
         // 名字先整理：太長的截短、空的補名字，後台才不會整則回 400、通知寄不出去
         let failed: Vec<String> = failed.iter().map(|n| tidy_name(&DisplayName::new(n))).collect();
         let mut body = json!({ "count": count, "resumed": resumed, "failed": failed });
-        if notice.reboot {
+        if !notice.cause.is_empty() {
             let ok_names: Vec<String> = notice.resumed_names.iter().map(|n| tidy_name(&DisplayName::new(n))).collect();
-            body["cause"] = json!("reboot");
+            body["cause"] = json!(notice.cause);
             body["resumed_names"] = json!(ok_names);
             body["reasons"] = json!(notice.reasons);
             if at > 0 {
@@ -161,7 +161,11 @@ impl Core {
             mux_watch::clear_notice(&dir);
             return;
         }
-        let body = json!({ "count": count, "resumed": resumed });
+        let mut body = json!({ "count": count, "resumed": resumed });
+        let names = mux_watch::read_crash_names(&dir);
+        if !names.is_empty() {
+            body["names"] = json!(names.iter().map(|n| tidy_name(&DisplayName::new(n))).collect::<Vec<String>>());
+        }
         match self.relay.api_status("mux_down_notice", body).await {
             Ok((200, v)) => {
                 let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");

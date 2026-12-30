@@ -105,6 +105,41 @@ pub fn clear_notice(work_dir: &Path) {
     let _ = std::fs::remove_file(work_dir.join(NOTICE_FILE));
 }
 
+pub fn queue_incident(work_dir: &Path, inc: &super::Incident, now_ms: u64) {
+    if !inc.crash_only {
+        return queue_notice(work_dir, inc.partners.len(), inc.resume, now_ms);
+    }
+    let left_out: &[super::Member] = if inc.resume { &inc.cooling } else { &[] };
+    let told: Vec<String> = inc.partners.iter().filter(|m| !left_out.contains(m)).map(|m| m.label.clone()).collect();
+    queue_crash_notice(work_dir, &told, inc.resume, now_ms);
+}
+
+fn queue_crash_notice(work_dir: &Path, names: &[String], resumed: bool, now_ms: u64) {
+    if work_dir.as_os_str().is_empty() || names.is_empty() {
+        return;
+    }
+    let mut all = read_crash_names(work_dir);
+    if let Some((_, was_resumed, _)) = read_notice(work_dir).filter(|(_, _, at)| now_ms.saturating_sub(*at) < super::RESUME_GAP_MS) {
+        if all.is_empty() {
+            return;
+        }
+        if was_resumed != resumed {
+            all.clear();
+        }
+    } else {
+        all.clear();
+    }
+    all.extend(names.iter().filter(|n| !all.contains(n)).cloned().collect::<Vec<_>>());
+    all.truncate(NOTICE_MAX_COUNT);
+    let body = serde_json::json!({ "count": all.len(), "resumed": resumed, "at": now_ms, "names": all });
+    let _ = crate::settings::atomic::write(&work_dir.join(NOTICE_FILE), body.to_string().as_bytes(), crate::settings::atomic::STATE);
+}
+
+pub fn read_crash_names(work_dir: &Path) -> Vec<String> {
+    let read = || serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(work_dir.join(NOTICE_FILE)).ok()?).ok();
+    read().and_then(|v| Some(v.get("names")?.as_array()?.iter().filter_map(|n| n.as_str().map(String::from)).collect())).unwrap_or_default()
+}
+
 impl Watch {
     pub fn unseen(&self, reason: Option<String>, program_missing: bool, counts: (usize, usize)) -> Option<String> {
         reason.filter(|_| !(program_missing && self.never_used(counts)))

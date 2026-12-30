@@ -8,6 +8,12 @@ Deno.test("只收夥伴數和有沒有接回，多的欄位丟掉", () => {
   assertEquals(parseMuxDownNotice({ count: 0, resumed: false }), { count: 0, resumed: false }, "0＝服務裡沒有夥伴");
 });
 
+Deno.test("t2736 夥伴自己當掉：名字每一個都合格、筆數和人數一樣才帶，不然照沒有名字的寄", () => {
+  assertEquals(parseMuxDownNotice({ count: 2, resumed: true, names: ["甲", "乙"] }), { count: 2, resumed: true, names: ["甲", "乙"] });
+  for (const names of [["甲"], ["甲", ""], ["甲", 1], ["甲", "x".repeat(65)], "甲乙", null]) assertEquals(parseMuxDownNotice({ count: 2, resumed: true, names }), { count: 2, resumed: true });
+  assertEquals(parseMuxDownNotice({ count: 0, resumed: true, names: [] }), { count: 0, resumed: true });
+});
+
 Deno.test("不合格的回 null", () => {
   const bad = [null, 1, "x", {}, { count: 2 }, { resumed: true }, { count: 101, resumed: true }, { count: -1, resumed: true }, { count: 1.5, resumed: true }, { count: "2", resumed: true }, { count: 2, resumed: "true" }, { count: 2, resumed: null }];
   for (const b of bad) assertEquals(parseMuxDownNotice(b), null);
@@ -18,6 +24,11 @@ import { parseMuxResumeNotice } from "./mux_down_notice.ts";
 Deno.test("t1818 接回結果：人數對得上才收，名字是字串", () => {
   assertEquals(parseMuxResumeNotice({ count: 3, resumed: 2, failed: ["丙"] }), { count: 3, resumed: 2, failed: ["丙"] });
   assertEquals(parseMuxResumeNotice({ count: 2, resumed: 2, failed: [], reason: "x" }), { count: 2, resumed: 2, failed: [] });
+});
+
+Deno.test("t2736 接回結果：夥伴自己當掉帶原因和接回的名字，沒聽過的原因不帶", () => {
+  assertEquals(parseMuxResumeNotice({ count: 2, resumed: 1, failed: ["乙"], cause: "crash", resumed_names: ["甲"], reasons: [] }), { count: 2, resumed: 1, failed: ["乙"], cause: "crash", resumedNames: ["甲"] });
+  assertEquals(parseMuxResumeNotice({ count: 1, resumed: 1, failed: [], cause: "other", resumed_names: ["甲"] }), { count: 1, resumed: 1, failed: [] });
 });
 
 Deno.test("t1818 接回結果：不合格的回 null", () => {

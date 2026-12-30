@@ -6,7 +6,7 @@
 
 use super::mux::Disposal;
 use super::mux_heartbeat::Hb;
-use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, keyless_incident_line, labels, queue_notice, Incident, Member, Observed, ProcHandle, Tracker, Watch};
+use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, keyless_incident_line, labels, queue_incident, queue_notice, Incident, Member, Observed, ProcHandle, Tracker, Watch};
 use super::watch_ledger::write_state;
 use std::path::Path;
 
@@ -168,7 +168,7 @@ fn report(inc: &Incident, reason: &str, last_alive: Option<u64>, event: Option<&
         sink.record(&keyless_incident_line(keyless));
     }
     if !(inc.resume && inc.announced) {
-        queue_notice(ctx.work_dir, inc.partners.len(), inc.resume, now);
+        queue_incident(ctx.work_dir, inc, now);
     }
     if !inc.partners.is_empty() {
         sink.resume(inc);
@@ -253,19 +253,19 @@ pub struct ResumeNotice {
     pub resumed: usize,
     pub failed: Vec<String>,
     pub at: u64,
-    pub reboot: bool,
+    pub cause: String,
     pub resumed_names: Vec<String>,
     pub reasons: Vec<String>,
     pub renamed: Vec<String>,
 }
 
-pub fn queue_reboot_notice(work_dir: &Path, resumed: &[String], failed: &[String], reasons: &[&str], now_ms: u64, renamed: &[String]) {
+pub fn queue_named_notice(work_dir: &Path, cause: &str, resumed: &[String], failed: &[String], reasons: &[&str], now_ms: u64, renamed: &[String]) {
     if work_dir.as_os_str().is_empty() || resumed.len() + failed.len() == 0 {
         return;
     }
     let failed: Vec<&String> = failed.iter().take(RESUME_NOTICE_MAX).collect();
     let resumed: Vec<&String> = resumed.iter().take(RESUME_NOTICE_MAX - failed.len()).collect();
-    let mut body = serde_json::json!({ "count": resumed.len() + failed.len(), "resumed": resumed.len(), "failed": failed, "at": now_ms, "cause": "reboot", "resumed_names": resumed, "reasons": reasons });
+    let mut body = serde_json::json!({ "count": resumed.len() + failed.len(), "resumed": resumed.len(), "failed": failed, "at": now_ms, "cause": cause, "resumed_names": resumed, "reasons": reasons });
     add_renamed(&mut body, renamed);
     write_resume_notice(work_dir, &body);
 }
@@ -278,15 +278,15 @@ pub fn read_resume_notice_full(work_dir: &Path) -> Option<ResumeNotice> {
         let resumed = usize::try_from(v.get("resumed")?.as_u64()?).ok()?;
         let names = |key: &str| -> Vec<String> { v.get(key).and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|n| n.as_str().map(String::from)).collect()).unwrap_or_default() };
         let failed: Vec<String> = v.get("failed")?.as_array()?.iter().filter_map(|n| n.as_str().map(String::from)).collect();
-        let reboot = v.get("cause").and_then(serde_json::Value::as_str) == Some("reboot");
+        let cause = v.get("cause").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
         Some(ResumeNotice {
             count: count.min(RESUME_NOTICE_MAX),
             resumed: resumed.min(RESUME_NOTICE_MAX),
             failed,
             at: v.get("at").and_then(serde_json::Value::as_u64).unwrap_or(0),
-            reboot,
-            resumed_names: if reboot { names("resumed_names") } else { Vec::new() },
-            reasons: if reboot { names("reasons") } else { Vec::new() },
+            resumed_names: names("resumed_names"),
+            reasons: names("reasons"),
+            cause,
             renamed: names("renamed"),
         })
     });
