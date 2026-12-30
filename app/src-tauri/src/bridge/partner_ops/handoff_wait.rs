@@ -47,7 +47,6 @@ pub(crate) enum HandoffWait {
     Written,
     /// 等到上限還沒寫完：不關舊視窗
     TimedOut,
-    /// 等的時候舊視窗被關了（本人自己關掉）
     WindowGone,
     Abandoned,
     GaveUp(String),
