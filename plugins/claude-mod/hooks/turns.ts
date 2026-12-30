@@ -1,3 +1,4 @@
+import { carriesFrame } from './frame.ts'
 import { asnBlocks, replyBody, type AsnBlock } from './lib.ts'
 
 export type Mail = { from: string; id: string }
@@ -139,7 +140,7 @@ export function createTurns() {
       }
       const lines = text.split('\n').map(squash)
       const hits = pick(waiting.filter(e => (!queued ? whole(e, flat) : e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : lines.includes(e.probe))), flat)
-      const relayed = queued && text.includes(RELAY_MARK)
+      const relayed = queued && (text.includes(RELAY_MARK) || carriesFrame(text))
       if (hits.length === 0 && (!relayed || items.some(i => i.id === delivered?.id))) return undefined
       hits.forEach(merge)
       if (relayed) mixed = true

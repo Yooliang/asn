@@ -42,6 +42,7 @@
       "../../plugins/claude-mod/README.md": "claude-mod/README.md",
       "../../plugins/claude-mod/hooks/hooks.json": "claude-mod/hooks/hooks.json",
       "../../plugins/claude-mod/hooks/control.ts": "claude-mod/hooks/control.ts",
+      "../../plugins/claude-mod/hooks/frame.ts": "claude-mod/hooks/frame.ts",
       "../../plugins/claude-mod/hooks/letters.ts": "claude-mod/hooks/letters.ts",
       "../../plugins/claude-mod/hooks/lib.ts": "claude-mod/hooks/lib.ts",
       "../../plugins/claude-mod/hooks/register.ts": "claude-mod/hooks/register.ts",
