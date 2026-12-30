@@ -67,26 +67,19 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         match asked.cursor {
             Some(cursor) if !asked.numbered => self.usage_send_with(&snap, hash, cursor, goal, &mut look, USAGE_STEP_WAIT),
-            _ => self.press_number(&snap, hash, (n, goal), &mut look),
+            at => self.press_once(&snap, hash, &if at == Some(goal) { encode_keys(&[AnswerKey::Enter])? } else { n.to_string() }, &mut look),
         }
     }
 
-    fn press_number(&self, snap: &SessionSnap, hash: &str, (n, goal): (u32, usize), look: &mut dyn FnMut() -> Result<Option<(usize, String)>, String>) -> Result<(), String> {
+    fn press_once(&self, snap: &SessionSnap, hash: &str, key: &str, look: &mut dyn FnMut() -> Result<Option<(usize, String)>, String>) -> Result<(), String> {
         let dir = self.dir()?;
-        let w = self.wez(&dir);
-        for keys in [n.to_string(), encode_keys(&[AnswerKey::Enter])?] {
-            w.send_bytes(&snap.window.sock, snap.pane_id, &keys)?;
-            let mut at = None;
-            for _ in 0..SETTLE_TRIES {
-                self.runner.sleep(SETTLE_WAIT);
-                match look() {
-                    Ok(Some((cursor, now))) if now == hash => at = Some(cursor),
-                    Ok(_) => return Ok(()),
-                    Err(_) => return Err(USAGE_UNSURE.into()),
-                }
-            }
-            if at != Some(goal) {
-                break;
+        self.wez(&dir).send_bytes(&snap.window.sock, snap.pane_id, key)?;
+        for _ in 0..SETTLE_TRIES {
+            self.runner.sleep(SETTLE_WAIT);
+            match look() {
+                Ok(Some((_, now))) if now == hash => {}
+                Ok(_) => return Ok(()),
+                Err(_) => return Err(USAGE_UNSURE.into()),
             }
         }
         Err(USAGE_STILL.into())
