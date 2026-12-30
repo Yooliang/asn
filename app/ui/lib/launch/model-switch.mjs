@@ -14,7 +14,7 @@ export function modelRoute(friend, selfNode) {
   if (engine === 'pi') return 'pi'
   if (codexCanSwitch(friend)) return 'codex'
   if (engine !== 'claude') return ''
-  return friend.node === selfNode ? 'local' : 'remote'
+  return friend?.node === selfNode ? 'local' : 'remote'
 }
 
 export function modelSwitchBlock(friend, { selfNode, engine }) {

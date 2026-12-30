@@ -8,7 +8,7 @@ import { createPiSwitcher, piChoices } from '../../ui/lib/launch/model-pi.mjs'
 import { t as say } from '../../ui/lib/i18n/t.mjs'
 import { modelRoute } from '../../ui/lib/launch/model-switch.mjs'
 import { modelSwitcherFor } from '../../ui/lib/launch/model-switchers.mjs'
-import { MODEL_RE, PI_MODEL_HINT, buildOpRequest } from '../../ui/lib/partner/partner-ops.mjs'
+import { MODEL_RE, PI_MODEL_HINT, buildOpRequest, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 
 const RAW = [
@@ -21,7 +21,8 @@ const SUMMARY = RAW.slice(2, 4).map(({ provider, model }) => ({ provider, model 
 const friend = { id: 'P/小丙', node: 'P', agent: '小丙', engine: 'pi', partnerId: 'p_00000000000000000001', model: 'anthropic/claude-sonnet-5' }
 const at = (model, effort = 'medium') => piChoices(LIST, { model, effort, thinking: true })
 const labels = (c, sel, key) => pickSections(c, sel).find(s => s.key === key)?.items.map(i => i.label)
-const answers = (result, seen = []) => ({ partnerOp: async r => { seen.push(r); return { id: 'x' } }, partnerOps: async () => ({ ops: [{ id: 'x', status: result ? 'ok' : 'failed', detail: '', result }] }) })
+const answers = (result, seen = [], detail = '') => ({ partnerOp: async r => { seen.push(r); return { id: 'x' } }, partnerOps: async () => ({ ops: [{ id: 'x', status: result ? 'ok' : 'failed', detail, result }] }) })
+const OLD_ASN = 'pi 視窗目前只能切換模型、改名和關閉，其他操作尚未開放'
 const info = extra => ({ engine: 'pi', model: 'anthropic/claude-sonnet-5', effort: 'medium', status: 'idle', ...extra })
 const fast = (api, f, op, input, h) => runPartnerOp(api, f, op, input, { ...h, sleep: async () => {} })
 
@@ -62,6 +63,10 @@ test('#6999 只送有變的；換模型時連原本的思考強度一起帶；�
   const plain = pickModel(c, start, 'minimax')
   assert.deepEqual([pickText(c, plain), pickChange(c, plain)], ['minimax MiniMax-M2.7', { model: 'minimax/MiniMax-M2.7' }])
   assert.deepEqual(pickChange(c, pickVersion(c, plain, 'MiniMax-M3.1-Flash')), { model: 'minimax/MiniMax-M3.1-Flash', effort: 'high' })
+  for (const low of ['off', 'minimal']) {
+    const now = at('anthropic/claude-sonnet-5', low)
+    assert.deepEqual(pickChange(now, pickModel(now, startPick(now), 'openai-codex')), { model: 'openai-codex/gpt-6', effort: low })
+  }
   const off = at('minimax/MiniMax-M2.7', 'off')
   assert.deepEqual(pickChange(off, pickModel(off, startPick(off), 'openai-codex')), { model: 'openai-codex/gpt-6' })
 })
@@ -89,16 +94,25 @@ test('#6999 清單：這台向本機讀，別台與手機讀那台回報的；�
   assert.deepEqual([typed.reason, typed.choices.modelNote, typeof typed.choices.typed.problem], [say('model.pi_no_list'), '', 'function'])
 })
 
-test('#6999 那台電腦或 pi 擴充太舊：照樣能換模型，不列思考強度並寫明要更新哪一個', async () => {
-  const ask = result => createPiSwitcher({ api: { ...answers(result), piModels: async () => RAW }, selfNode: 'P', run: fast }).query(friend)
+test('#6999 那台電腦或 pi 擴充太舊：照樣能換模型，不列思考強度並寫明原因', async () => {
+  const ask = (result, detail) => createPiSwitcher({ api: { ...answers(result, [], detail), piModels: async () => RAW }, selfNode: 'P', run: fast }).query(friend)
   const { effort, ...noEffort } = info()
-  for (const [result, note] of [[null, say('model.old_computer')], [noEffort, say('model.pi_old_extension')]]) {
-    const { choices } = await ask(result)
+  for (const [result, why, note] of [[null, say('model.pi_unread'), ''], [noEffort, '', say('model.pi_old_extension')]]) {
+    const { choices, reason } = await ask(result, OLD_ASN)
+    assert.equal(reason, why)
     const s = pickSections(choices, startPick(choices))
     assert.deepEqual([nowText(choices), s.map(x => x.key), s[0].note], ['anthropic claude-sonnet-5', ['model', 'version'], note], effort)
   }
   assert.match(nowText((await ask(info({ effort: null }))).choices), /讀不到思考強度/)
   assert.equal((await ask(info())).choices.modelNote, '')
+})
+
+test('#6999 視窗剛關掉或查詢沒回來：寫現在讀不到，不叫人更新；模型照樣可以換', async () => {
+  for (const detail of ['', '找不到這個視窗']) {
+    const st = await createPiSwitcher({ api: { ...answers(null, [], detail), piModels: async () => RAW }, selfNode: 'P', run: fast }).query(friend)
+    const s = pickSections(st.choices, startPick(st.choices))
+    assert.deepEqual([st.state, st.reason, s.map(x => x.key), s[0].note], ['ready', say('model.pi_unread'), ['model', 'version'], ''], detail)
+  }
 })
 
 async function open(api, f = friend) {
@@ -135,6 +149,9 @@ test('#6999 對話框：讀不到清單就讓他照 pi 裡的名稱輸入，格�
     await type('a b')
     assert.ok(d.m.document.body.textContent.includes(PI_MODEL_HINT))
     assert.equal(d.go().hasAttribute('disabled'), true)
+    const enter = async () => { await d.m.trigger(input, 'keydown', { key: 'Enter' }); await d.settle() }
+    await enter()
+    assert.deepEqual(d.m.emitted('run'), [])
     await type(' xai/grok-5 ')
     assert.equal(d.go().hasAttribute('disabled'), false)
     assert.match(d.m.document.body.textContent, /換成 xai\/grok-5/)
@@ -158,4 +175,16 @@ test('#6999 pi 改用別檔時，結果寫實際變成哪一檔', async () => {
   assert.equal(await say({ engine: 'pi', effort: 'off' }), '已切換模型；這個型號沒有「高」這一檔思考強度，改用「關」。')
   assert.doesNotMatch(await say({ engine: 'pi', effort: 'high' }), /這個型號沒有/)
   assert.match(await say({ engine: 'pi' }), /思考強度沒換/)
+})
+
+test('#6999 #8656 pi 正在忙只是先排隊：有沒有帶思考強度都寫「已排隊」，不說已經切換', async () => {
+  const queued = extra => ({ engine: 'pi', queued: true, model: 'grok-5', provider: 'xai', ...extra })
+  for (const tells of [false, true]) {
+    const wait = say(tells ? 'partner.op_model_queued_told' : 'partner.op_model_queued')
+    for (const extra of [{}, { effort: 'high' }]) {
+      const result = queued({ ...extra, tells_failure: tells })
+      assert.equal(opProgressView({ status: 'ok', result }, { op: 'model' }).text, wait)
+      assert.equal((await fast(answers(result), friend, 'model', { model: 'xai/grok-5', effort: 'high' }, {})).text, wait)
+    }
+  }
 })
