@@ -180,6 +180,7 @@ impl Core {
     }
 
     async fn turn_failed(&mut self, id: &str) {
+        self.ledger_replied(&[id.to_string()]).await;
         if self.replied_directly(id) {
             self.log.line(&format!("id={id} was answered before its turn failed, not given again"));
             self.finish_typed(id).await;
@@ -189,6 +190,7 @@ impl Core {
     }
 
     async fn cut_turn(&mut self, id: &str) {
+        self.ledger_replied(&[id.to_string()]).await;
         if self.replied_directly(id) {
             self.log.line(&format!("id={id} was answered before its turn was cut short, not given again"));
             self.finish_typed(id).await;
@@ -275,6 +277,7 @@ impl Core {
     }
 
     async fn finish_typed(&mut self, id: &str) {
+        self.ledger_replied(&[id.to_string()]).await;
         let replied = self.replied_directly(id);
         if let Err(e) = self.typed_book.unfollow(id) {
             self.log.line(&format!("id={id} cannot close its typed turn: {e}"));
