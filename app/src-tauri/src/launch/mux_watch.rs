@@ -184,12 +184,13 @@ pub struct Watch {
     /// 上一輪就看不到 mux（還沒下結論）
     #[serde(skip)]
     suspect: bool,
+    /// 載入時因為開機時間變了（重開機）而丟掉了記著的 mux（只給啟動紀錄用，不存檔）
     #[serde(skip)]
     dropped_by_reboot: bool,
+    /// 這一輪「服務換了、卻不算事故」的白話原因（#1837）：呼叫端讀走寫進 mux.log。
+    /// 每次換服務 `seen` 就改記新的，同一個情況不會下一輪又出現，所以只會寫一次
     #[serde(skip)]
     swallowed: Option<String>,
-    #[serde(skip)]
-    pub(super) kept_for_next_start: bool,
 }
 
 impl Watch {

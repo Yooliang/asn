@@ -11,12 +11,17 @@ pub enum Sealed {
 #[derive(Debug, Default)]
 struct Inner {
     sealed: Option<Sealed>,
+    refused: bool,
     failing: bool,
 }
 
 #[derive(Debug, Default)]
 pub struct WatchLedger {
     inner: Mutex<Inner>,
+}
+
+pub fn left_for_next_start(watch: &Watch) -> bool {
+    watch.ledger.as_ref().is_some_and(|l| l.left_for_next_start())
 }
 
 impl WatchLedger {
@@ -32,12 +37,18 @@ impl WatchLedger {
         self.lock().sealed = Some(how);
     }
 
-    fn write_watch(&self, file: &Path, watch: &Watch) -> Result<Option<String>, Sealed> {
+    fn left_for_next_start(&self) -> bool {
+        let g = self.lock();
+        g.refused && g.sealed == Some(Sealed::KeptForNextStart)
+    }
+
+    fn write_watch(&self, file: &Path, watch: &Watch) -> Option<String> {
         let mut g = self.lock();
-        if let Some(how) = g.sealed {
-            return Err(how);
+        if g.sealed.is_some() {
+            g.refused = true;
+            return None;
         }
-        Ok(put(file, serde_json::to_string(watch), &mut g.failing).1)
+        put(file, serde_json::to_string(watch), &mut g.failing).1
     }
 }
 
@@ -46,11 +57,7 @@ impl WatchLedger {
 pub fn write_state(file: &Path, watch: &mut Watch, now_ms: u64) -> Option<String> {
     watch.watch_at = Some(now_ms);
     match watch.ledger.clone() {
-        Some(ledger) => {
-            let wrote = ledger.write_watch(file, watch);
-            watch.kept_for_next_start = wrote == Err(Sealed::KeptForNextStart);
-            wrote.unwrap_or_default()
-        }
+        Some(ledger) => ledger.write_watch(file, watch),
         None => {
             let text = serde_json::to_string(&*watch);
             put(file, text, &mut watch.write_failing).1

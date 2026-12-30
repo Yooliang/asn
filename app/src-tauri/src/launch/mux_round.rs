@@ -7,7 +7,7 @@
 use super::mux::Disposal;
 use super::mux_heartbeat::Hb;
 use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, keyless_incident_line, labels, queue_notice, Incident, Member, Observed, ProcHandle, Tracker, Watch};
-use super::watch_ledger::write_state;
+use super::watch_ledger::{left_for_next_start, write_state};
 use std::path::Path;
 
 /// 卡死處置取消或失敗之後，這段時間內不再重判同一個終端服務（#1897 ④）
@@ -154,7 +154,7 @@ fn round(w: &mut Watch, tracker: &mut Tracker, o: &Observed, exited: &[Member], 
         tracker.observe(o, now, &|pid| sink.open(pid));
     }
     let (inc, crash_only) = merged?;
-    if !crash_only && w.kept_for_next_start {
+    if !crash_only && left_for_next_start(w) {
         return None;
     }
     let (reason, last_alive, event) = info.unwrap_or_default();
@@ -215,7 +215,7 @@ fn after_stuck_done(w: &mut Watch, tracker: &mut Tracker, o: &Observed, mux: (u3
         report(&inc, &crash_reason(&held), None, None, o.keyless, now, ctx, sink);
         return Some(inc);
     }
-    if w.kept_for_next_start {
+    if left_for_next_start(w) {
         return None;
     }
     let tail = if inc.resume { "已結束並接回" } else { "已結束" };
