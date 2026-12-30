@@ -106,12 +106,10 @@ test('mobileRemoteInputApi：指紋還沒確認過的電腦，直接講怎麼做
 test('chatpane：切換鈕只在手機且看得到時出現，字與電腦版同一份', () => {
   const src = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(src, /const mSwitch = computed\(\(\) => props\.noBar && \(canRemote\.value \|\| viewWhy\.value !== ''\)\)/)
-  // 擁有者 11-10：一顆按鈕、放在這排最後面（emoji 選單之前）、不做選中樣式；字與圖示寫按了會去哪裡
   assert.match(src, /<button class="tool icon m-sw m-term-switch" type="button" v-if="mSwitch" :aria-disabled="mToggle\.off \? 'true' : null" :aria-label="mToggle\.label"/)
   assert.doesNotMatch(src.slice(src.indexOf('m-term-switch') - 200, src.indexOf('m-term-switch') + 400), /aria-pressed|\bon: /, '不做選中樣式')
   assert.match(src, /@click="remoteShown \? showMsgs\(\) : showTerm\(\)"/)
   assert.match(src, /const mToggle = computed\(\(\) => \(\{ \.\.\.mTermToggle\(remoteShown\.value\), off: viewWhy\.value \}\)\)/)
-  // 切換放在下方圖示列（compose-row 的 toolbar 裡），不再是頂端的大切換列
   const row = src.slice(src.indexOf('<div class="compose-row"'))
   assert.ok(row.indexOf('m-term-switch') > 0 && row.indexOf('m-term-switch') < row.indexOf('<form class="composer"'), '切換鈕要在下方圖示列')
   assert.ok(row.indexOf('m-term-switch') > row.indexOf('class="tool icon mic"') && row.indexOf('m-term-switch') < row.indexOf('<div class="picker"'), '切換鈕放在這排最後面')
