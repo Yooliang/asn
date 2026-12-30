@@ -59,11 +59,11 @@ pub(super) async fn ask_with(backend: &impl Backend, screen: &Screen) -> Option<
     let until = Instant::now() + WAIT;
     while Instant::now() < until {
         let _ = timeout(LOOK_EVERY, ANSWERED.notified()).await;
-        let Ok(got) = backend.get(json!({ "id": id })).await else { continue };
-        match got["status"].as_str() {
-            Some("ready") if got["hash"] == hash => return reply::reading(&got["reading"].to_string(), screen),
-            Some("waiting") => {}
-            _ => return None,
+        match backend.get(json!({ "id": id })).await {
+            Err(why) => elog!("[ASN] no word yet from my other device: {why}"),
+            Ok(got) if got["status"] == "waiting" => {}
+            Ok(got) if got["status"] == "ready" && got["hash"] == hash => return reply::reading(&got["reading"].to_string(), screen),
+            Ok(_) => return None,
         }
     }
     None
