@@ -30,6 +30,7 @@ pub mod pending;
 pub mod procscan; pub mod attach_ready;
 pub mod roster;
 pub mod roster_health;
+mod roster_screens;
 pub mod slash;
 pub mod usage_totals;
 pub mod rooms;

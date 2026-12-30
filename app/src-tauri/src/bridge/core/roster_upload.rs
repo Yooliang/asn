@@ -25,7 +25,7 @@ impl Core {
             return false;
         };
         let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
-        let fp = roster::local_fingerprint(&l);
+        let fp = roster::local_fingerprint(&l) + &self.engines_asking(now);
         if !roster::push_due(&fp, self.roster_fp.as_deref(), now, self.roster_at, self.cfg.watch_gap_ms) {
             return false;
         }
@@ -33,10 +33,16 @@ impl Core {
         true
     }
 
-    /// 本機兩個開關的現值（讀 bridge.json）；沒有資料夾（測試、只有引擎模式）＝None，名單就不帶這兩個欄位
+    fn screen_dir(&self) -> std::path::PathBuf {
+        self.cfg.status_dir.with_file_name(roster::SCREEN_DIR)
+    }
+
+    fn engines_asking(&self, now: u64) -> String {
+        self.engines.as_ref().map_or(String::new(), |e| roster_screens::asking_fingerprint(&e.windows(), &self.screen_dir(), now))
+    }
+
     pub(super) fn remote_flags(&self) -> Option<(bool, bool)> {
         self.cfg.data_dir.as_ref().map(|d| match self.cfg.view_gate {
-            // 無視窗版：沒有看畫面輪詢（自動回信）或設備金鑰沒有系統保護時，開關開著也沒有作用，照實報關
             Some(can) if !can(d) => (false, false),
             _ => roster::remote_flags(&super::read_settings(d)),
         })
@@ -61,9 +67,9 @@ impl Core {
             if crate::claude_dirs::complete(&self.cfg.sessions_dir) {
                 self.settle_submits().await;
                 roster::cleanup_mod_status(&self.cfg.status_dir, &live, &self.typed_book.open_sids(), now);
-                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, &[], now);
+                roster::cleanup_mod_status(&self.screen_dir(), &live, &[], now);
             }
-            self.roster_fp = Some(roster::local_fingerprint(&l));
+            self.roster_fp = Some(roster::local_fingerprint(&l) + &self.engines_asking(now));
             self.roster_at = now;
             self.claude_roster = l;
             self.sync_renames(now).await;
@@ -71,9 +77,10 @@ impl Core {
         }
         let mut list = self.claude_roster.clone();
         if let Some(e) = &self.engines {
-            list.extend(e.windows().into_iter().filter(|w| w.name != self.cfg.mailbox_name));
+            let mut others = e.windows();
+            roster_screens::apply_engine_screens(&mut others, &self.screen_dir(), now);
+            list.extend(others.into_iter().filter(|w| w.name != self.cfg.mailbox_name));
         }
-        // 本人接進收發室的視窗（只能自己收信）：登記還有效（程序在、建立時間對得上）才列；和既有視窗同名的不列
         let created = self.created.clone();
         for e in crate::self_windows::live(&self.self_pull_dir(), &|p| created(p)) {
             if !list.iter().any(|w| same_name(&w.name, &e.name)) {

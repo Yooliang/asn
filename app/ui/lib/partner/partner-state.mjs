@@ -37,6 +37,7 @@ export const STATE_SOURCES = Object.freeze({
   'claude-plugin': Object.freeze({ engine: 'claude', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting']) }),
   'claude-session': Object.freeze({ engine: 'claude', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting']) }),
   'claude-screen': Object.freeze({ engine: 'claude', via: SCREEN_VIA, tells: Object.freeze(['waiting', 'held']) }),
+  'codex-screen': Object.freeze({ engine: 'codex', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
   'codex-app-server': Object.freeze({ engine: 'codex', via: ENGINE_VIA, tells: Object.freeze(['busy', 'held']) }),
   'grok-screen': Object.freeze({ engine: 'grok', via: SCREEN_VIA, tells: Object.freeze(['busy', 'waiting']) }),
   'pi-registry': Object.freeze({ engine: 'pi', via: ENGINE_VIA, tells: Object.freeze(['busy']) }),
@@ -94,10 +95,14 @@ const screenStatusOfDetail = detail => (typeof detail === 'string' ? STUCK_SCREE
 
 const readsClaudeScreen = source => own(STATE_SOURCES, source) && STATE_SOURCES[source].engine === STATE_SOURCES[CLAUDE_SCREEN].engine && STATE_SOURCES[source].via === ENGINE_VIA
 
-function claudeScreenReport(entry) {
-  if (!readsClaudeScreen(entry?.state_source)) return null
-  const status = screenStatusOfDetail(entry.detail)
-  return status ? { source: CLAUDE_SCREEN, status } : null
+const OTHER_SCREENS = Object.freeze({ 'codex-app-server': 'codex-screen', 'pi-registry': 'pi-screen' })
+
+function screenReport(entry) {
+  const status = screenStatusOfDetail(entry?.detail)
+  if (!status) return null
+  if (readsClaudeScreen(entry.state_source)) return { source: CLAUDE_SCREEN, status }
+  const other = own(OTHER_SCREENS, entry.state_source) && status === 'waiting' && entry.status === 'busy'
+  return other ? { source: OTHER_SCREENS[entry.state_source], status } : null
 }
 
-export const rosterEntryReport = (entry, online) => ({ partnerId: entry?.partner_id, source: entry?.state_source, online, status: entry?.status, ...claudeScreenReport(entry) })
+export const rosterEntryReport = (entry, online) => ({ partnerId: entry?.partner_id, source: entry?.state_source, online, status: entry?.status, ...screenReport(entry) })
