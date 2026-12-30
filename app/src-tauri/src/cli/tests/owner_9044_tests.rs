@@ -90,16 +90,30 @@ fn _9044_乙自己的夥伴照舊用乙的節點_沒有任何紀錄的視窗也�
 }
 
 #[test]
-fn _9044_視窗裡的記號說得出主人_和紀錄對得上才寄() {
+fn _9044_視窗裡的記號和紀錄對得上才照記號_沒有任何紀錄就當成現在登入的人() {
     let b = backend(200);
     let mut f = yi_logged_in(&b.url());
-    f.env.owner.mark = Some(JIA.into());
-    assert_eq!(send(&f).0, 0);
-    f = yi_logged_in(&b.url());
     f.env.owner.mark = Some(JIA.into());
     note(&f, JIA, DEAD_BRIDGE);
     assert_eq!(send(&f).0, 0);
     assert_eq!(keys(&b), [KEY]);
+    let b = backend(200);
+    f = yi_logged_in(&b.url());
+    f.env.owner.mark = Some(JIA.into());
+    assert_eq!(send(&f).0, 0);
+    assert_eq!(keys(&b), [YI_KEY], "只有記號不算數");
+}
+
+#[test]
+fn _9044_記號不是節點代號就當沒有_照紀錄認主人() {
+    for bad in ["../T", "T/x", "甲", " ", "T T"] {
+        let b = backend(200);
+        let mut f = yi_logged_in(&b.url());
+        f.env.owner.mark = Some(bad.into());
+        note(&f, JIA, DEAD_BRIDGE);
+        assert_eq!(send(&f).0, 0, "{bad}");
+        assert_eq!(keys(&b), [KEY], "{bad}");
+    }
 }
 
 #[test]
