@@ -22,9 +22,8 @@ fn gate(h: &H, msg: &str) -> (bool, String) {
     }
 }
 
-/// 收進一封多行的信，回橋存的全文（含路徑行、第一行已補編號）
 async fn rig() -> (H, String) {
-    let mut h = harness(&[("T-乙", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     h.fr.put(mail(1, json!({"body": BODY})));
     h.core.pull("test", T0).await;
     let (_, full) = h.core.fwd_probe(&uid(1)).expect("橋有存全文");

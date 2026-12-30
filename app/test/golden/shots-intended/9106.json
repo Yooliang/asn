@@ -1,0 +1,8 @@
+{
+  "reason": "#9106 接手框的勾選方塊改成和說明同一行，這三個情境是這次新加的。",
+  "scenarios": [
+    "list-adopt-ack-aero",
+    "list-adopt-ack-line",
+    "list-adopt-ack-modern"
+  ]
+}

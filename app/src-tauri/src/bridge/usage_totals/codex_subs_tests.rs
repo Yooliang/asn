@@ -80,3 +80,19 @@ fn _6426_對話檔不在照日期分的資料夾裡_不往外找() {
     std::fs::write(&f, meta(TOP, None, None)).unwrap();
     assert!(days_since(&f).is_empty());
 }
+
+#[test]
+fn _6426_巡檢一輪_子代理的量加進叫它的那個視窗_連巡三次不重複加() {
+    let _one = crate::bridge::usage_totals::tests::one_round();
+    let d = tempfile::tempdir().unwrap();
+    let top = at(d.path());
+    put(d.path(), "2026/12/30", KID, &(meta(KID, Some(TOP), None) + &used(1050, 1050, 100, 30)));
+    let rollouts = [(TOP.to_string(), top)].into_iter().collect();
+    let who: crate::partner::id::PartnerId = format!("p_{}", "d".repeat(20)).parse().unwrap();
+    let store = tempfile::tempdir().unwrap();
+    for round in 1..=3 {
+        let rows = crate::bridge::usage_totals::refresh_all_from(store.path(), &[], &rollouts, &Default::default(), &[(who.clone(), TOP.to_string(), None)], round * 1000);
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].sub_tokens, rows[0].new_tokens, rows[0].output_tokens), (950 + 30, 16520 + 950, 450 + 30), "第 {round} 輪");
+    }
+}

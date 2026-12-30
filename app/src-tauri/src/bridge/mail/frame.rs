@@ -14,6 +14,14 @@ pub const TRUST: &str = "trust";
 pub const ADDRESS: &str = "address";
 pub const ID: &str = "id";
 pub const REPLY: &str = "reply";
+pub const TO: &str = "to";
+pub const RELATION: &str = "relation";
+pub const SEQ: &str = "seq";
+pub const SENT: &str = "sent";
+pub const RANK: &str = "rank";
+pub const MY_QUOTA: &str = "my_quota";
+pub const THEIR_QUOTA: &str = "their_quota";
+pub const NOTE: &str = "note";
 
 const WORDS: &str = include_str!("../../../../../shared/mail-frame.json");
 
@@ -24,6 +32,10 @@ fn words() -> &'static Value {
 
 pub fn word<'a>(group: &str, key: &'a str) -> &'a str {
     words()[group][key].as_str().unwrap_or(key)
+}
+
+pub fn say(group: &str, key: &str, values: &[(&str, &str)]) -> String {
+    super::tips::fill(word(group, key), values)
 }
 
 pub fn title(field: &str) -> &str {
@@ -69,6 +81,11 @@ fn layout(lines: &[&str]) -> Option<Layout> {
 fn address(at: &str) -> (String, String) {
     let (node, agent) = at.split_once('/').unwrap_or((at, ""));
     (node.to_string(), agent.to_string())
+}
+
+pub fn open_body(text: &str) -> bool {
+    let lines: Vec<&str> = text.split('\n').collect();
+    layout(&lines).and_then(|at| at.body).is_some_and(|(_, to)| to == lines.len())
 }
 
 pub fn is_frame_lines(lines: &[&str]) -> bool {
