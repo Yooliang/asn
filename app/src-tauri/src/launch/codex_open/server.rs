@@ -96,11 +96,27 @@ impl AppServer {
             Err(e) if is_not_found(&e) || is_no_rollout(&e.message) => return Ok(None),
             Err(e) => return Err(e.message),
         };
-        let turns = self.req("thread/turns/list", json!({ "threadId": id, "limit": 1, "sortDirection": "desc" })).map_err(|e| e.message);
+        let turns = self.turns(id, 1);
         if turns.as_ref().err().is_some_and(|e| is_no_rollout(e)) {
             return Ok(None);
         }
         Ok(Some((read.get("thread").cloned().unwrap_or(Value::Null), turns)))
+    }
+
+    pub(super) fn turns(&self, id: &str, limit: u32) -> Result<Value, String> {
+        self.req("thread/turns/list", json!({ "threadId": id, "limit": limit, "sortDirection": "desc" })).map_err(|e| e.message)
+    }
+
+    pub(super) fn start_like(&self, cwd: &str, model: Option<&str>, effort: Option<&str>) -> Result<String, String> {
+        let mut p = json!({ "cwd": cwd, "sandbox": "read-only", "approvalPolicy": "on-request", "serviceName": "asn" });
+        if let Some(m) = model {
+            p["model"] = json!(m);
+        }
+        if let Some(e) = effort {
+            p["config"] = json!({ "model_reasoning_effort": e });
+        }
+        let r = self.req("thread/start", p).map_err(|e| e.message)?;
+        r.pointer("/thread/id").and_then(Value::as_str).map(str::to_string).ok_or_else(|| "thread/start 沒有回對話代號".to_string())
     }
 }
 
@@ -121,13 +137,7 @@ impl Server for AppServer {
     }
 
     fn start_thread(&mut self, cwd: &str, model: Option<&str>) -> Result<String, String> {
-        // 建對話用 read-only，與舊 Node 橋一致；接續時由啟動參數決定權限
-        let mut p = json!({ "cwd": cwd, "sandbox": "read-only", "approvalPolicy": "on-request", "serviceName": "asn" });
-        if let Some(m) = model {
-            p["model"] = json!(m);
-        }
-        let r = self.req("thread/start", p).map_err(|e| e.message)?;
-        r.pointer("/thread/id").and_then(Value::as_str).map(str::to_string).ok_or_else(|| "thread/start 沒有回對話代號".to_string())
+        self.start_like(cwd, model, None)
     }
 
     fn set_name(&mut self, id: &str, name: &str) -> Result<(), String> {

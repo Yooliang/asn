@@ -2,6 +2,7 @@ use super::*;
 use crate::bridge::engines::codex_ops;
 use crate::bridge::engines::codex_state::{read_context_usage, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use crate::launch::codex_open::desk::{codex_profile, Look, no_profile_text};
+use crate::launch::codex_open::stop::Stopped;
 use crate::partner::id::SessionId;
 
 pub(super) const CODEX_ENGINE: &str = crate::bridge::engines::codex::ENGINE_ID;
@@ -26,6 +27,10 @@ fn codex_unconfirmed_text() -> &'static str {
     crate::i18n::fixed("zh-Hant", "codex.unconfirmed")
 }
 
+fn codex_mail_waits_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex.mail_waits")
+}
+
 const RELEASE_TRIES: u64 = 3;
 
 fn codex_lingers_text() -> &'static str {
@@ -44,21 +49,24 @@ impl PartnerOps {
         if op.op == "resume" {
             return self.resume_codex(&op.name, &partner.id, sid, None);
         }
-        if !["info", "rename", "close"].contains(&op.op.as_str()) {
+        if !["info", "rename", "close", "handover", "new_chat", "interrupt"].contains(&op.op.as_str()) {
             return failed(codex_not_yet_text());
         }
         let desk = self.env.codex_desk();
         if !roster::valid_sid(sid) || !desk.is_open(sid) {
             return failed(codex_gone_text());
         }
-        if op.op == "rename" {
-            return self.rename_codex(&op.name, &op.new_name, sid);
+        match op.op.as_str() {
+            "rename" => return self.rename_codex(&op.name, &op.new_name, sid),
+            "interrupt" => return self.interrupt_codex(sid),
+            _ => {}
         }
         match desk.look(sid) {
             Err(e) => failed(e),
             Ok(None) => failed(codex_gone_text()),
             Ok(Some(look)) if op.op == "info" => self.info_codex(partner, sid, &look),
-            Ok(Some(look)) => self.close_codex(op, partner, sid, &look),
+            Ok(Some(look)) if op.op == "close" => self.close_codex(op, partner, sid, &look),
+            Ok(Some(look)) => self.codex_successor(op, partner, sid, look),
         }
     }
 
@@ -76,6 +84,18 @@ impl PartnerOps {
             desk.release(sid);
             switch::wait_until(os, t.gone_wait_ms / RELEASE_TRIES, t.poll_ms, gone)
         })
+    }
+
+    fn interrupt_codex(&self, sid: &str) -> OpResult {
+        if !self.env.allow_remote() {
+            return failed(CONSENT_OFF);
+        }
+        let os = self.env.os();
+        match self.env.codex_desk().stop_turn(os, codex_ops::window_of_session(os, sid), sid) {
+            Ok(Stopped::MailGoesOn) => ok(crate::i18n::fixed("zh-Hant", "codex.stopped"), None),
+            Ok(Stopped::MailWaits) => ok(codex_mail_waits_text(), None),
+            Err(why) => failed(why),
+        }
     }
 
     pub(super) fn rename_codex(&self, now: &str, new: &str, sid: &str) -> OpResult {

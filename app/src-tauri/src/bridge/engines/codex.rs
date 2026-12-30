@@ -5,7 +5,7 @@ use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent, Ho
 use crate::bridge::roster::Window;
 use crate::nowin::NoWindow;
 use serde_json::{json, Value};
-use held::queue_paused;
+pub(crate) use held::queue_paused;
 use outstanding::Out;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 mod held;
 pub(crate) mod holder;
+pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
 mod outstanding;
 mod probe;
@@ -113,8 +114,7 @@ pub fn resolve_codex(env: &[(String, String)]) -> CodexBin {
     CodexBin { command: "codex".into(), pre: vec![] }
 }
 
-/// 執行一個 codex 子命令（codex queue、--version 之類的短命令）。stdin 一律關掉
-async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cwd: &std::path::Path, timeout_ms: u64) -> Result<String, String> {
+pub(crate) async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cwd: &std::path::Path, timeout_ms: u64) -> Result<String, String> {
     let mut cmd = tokio::process::Command::new(&bin.command);
     cmd.no_window()
         .args(&bin.pre)
@@ -141,10 +141,10 @@ async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cw
 
 // ---- turn 資料 ----
 
-fn turn_open(t: &Value) -> bool {
+pub(crate) fn turn_open(t: &Value) -> bool {
     !t.is_null() && t.get("completedAt").map(Value::is_null).unwrap_or(true) && !matches!(t.get("status").and_then(Value::as_str), Some("completed") | Some("failed"))
 }
-fn cut_off(t: &Value, held_since: Option<u64>) -> bool {
+pub(crate) fn cut_off(t: &Value, held_since: Option<u64>) -> bool {
     let after_start = t.get("startedAt").and_then(Value::as_u64).map(|s| (s + 1) * 1000);
     turn_open(t) && held_since.is_none_or(|held| after_start.is_some_and(|s| s <= held))
 }
@@ -159,7 +159,7 @@ pub(crate) fn turn_status(listed: &Result<Value, String>, held_since: Option<u64
 fn is_main_talk(th: &Value) -> bool {
     !th.is_null() && th["ephemeral"] != true && th["parentThreadId"].is_null() && th["agentRole"].is_null()
 }
-fn user_text_of(t: &Value) -> String {
+pub(crate) fn user_text_of(t: &Value) -> String {
     t.get("items")
         .and_then(Value::as_array)
         .into_iter()
@@ -170,7 +170,7 @@ fn user_text_of(t: &Value) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
-fn reply_text_of(t: &Value) -> String {
+pub(crate) fn reply_text_of(t: &Value) -> String {
     let msgs: Vec<&Value> = t
         .get("items")
         .and_then(Value::as_array)
@@ -182,7 +182,7 @@ fn reply_text_of(t: &Value) -> String {
     let pick: Vec<&Value> = if fin.is_empty() { msgs.last().copied().into_iter().collect() } else { fin };
     pick.iter().map(|i| i.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string()).collect::<Vec<_>>().join("\n\n")
 }
-fn turn_failure(who: &str, t: &Value) -> String {
+pub(crate) fn turn_failure(who: &str, t: &Value) -> String {
     let info = t.pointer("/error/codexErrorInfo");
     let key = match info {
         Some(Value::String(s)) => s.clone(),
@@ -252,6 +252,7 @@ struct Inner {
     live: Mutex<Option<Rpc>>,
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
+    parked: Mutex<Vec<mail_hold::Letter>>,
     stopped: AtomicBool,
 }
 
@@ -287,6 +288,7 @@ impl CodexEngine {
             live: Mutex::new(None),
             queue_tx: Mutex::new(None),
             warned: Mutex::new(HashSet::new()),
+            parked: Mutex::new(vec![]),
             stopped: AtomicBool::new(false),
             ctx,
         });
@@ -548,12 +550,21 @@ impl Inner {
     }
 
     async fn deliver_async(self: &Arc<Self>, id: String, to: String, text: String) {
-        let Some(w) = self.by_name.lock().unwrap().get(&to).cloned() else { return self.fail(&id, format!("找不到開著的 Codex 視窗「{to}」")) };
+        let seat = |who: &str| self.by_name.lock().unwrap().get(who).cloned();
+        let Some(mut w) = seat(&to) else { return self.fail(&id, format!("找不到開著的 Codex 視窗「{to}」")) };
+        if self.must_park(&w.thread_id) {
+            return self.park(mail_hold::Letter { thread: w.thread_id, id, to, text });
+        }
         let h = self.refresh_health(true).await;
         if !h.ok && !h.status.is_empty() {
             return self.fail(&id, h.reason);
         }
-        if !locked_thread_ids(&self.home, self.exists_only).contains(&w.thread_id) {
+        let open = |w: &CW| locked_thread_ids(&self.home, self.exists_only).contains(&w.thread_id);
+        if !open(&w) {
+            self.list().await;
+            w = seat(&to).unwrap_or(w);
+        }
+        if !open(&w) {
             return self.fail(&id, format!("Codex 視窗「{to}」已關閉"));
         }
         let n = text.chars().count();

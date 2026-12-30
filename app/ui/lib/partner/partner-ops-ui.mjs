@@ -324,7 +324,7 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
     case 'close': if (engine === 'acp') return { title, lead: `要關閉${where}「${name}」嗎？它在背景執行、沒有視窗；關閉後這次不再收信，名單上留著、顯示「已停止」，按「重開」或重啟 ASN 後會恢復。`, points: [], ok: '關閉視窗', auto: false }
       return { title, lead: `關掉「${name}」${where}視窗？對話記錄會留著。`, points: [], ok: '關閉視窗', auto: false }
     case 'restart': return { title, lead: `要重開${where}「${name}」嗎？它在背景執行、沒有視窗；會先結束它這次的執行，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '重開', auto: false }
-    case NEW_CHAT_OP: return { title, lead: t('partner.new_chat_ask', { name }), points: [t('partner.new_chat_forget'), t('partner.new_chat_mail'), t('partner.new_chat_fix')], ok: OP_LABEL[NEW_CHAT_OP], auto: false }
+    case NEW_CHAT_OP: return { title, lead: t('partner.new_chat_ask', { name }), points: [t('partner.new_chat_forget'), engine === 'codex' ? t('partner.new_chat_codex') : t('partner.new_chat_mail'), t('partner.new_chat_fix')], ok: OP_LABEL[NEW_CHAT_OP], auto: false }
     case INTERRUPT_OP: return { title, lead: t('partner.interrupt_ask', { name }), points: [t('partner.interrupt_kept'), t('partner.interrupt_queue'), t('partner.interrupt_sender')], ok: OP_LABEL[INTERRUPT_OP], auto: false }
     case 'handover': if (engine === 'self_pull') return {
       title: SELF_PULL_LABEL, lead: `要把${where}「${name}」這個 Gemini 視窗接進收發室嗎？請給它一個名字。`, ok: SELF_PULL_LABEL, auto: false,

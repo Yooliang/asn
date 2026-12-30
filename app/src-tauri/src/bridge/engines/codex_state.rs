@@ -118,6 +118,18 @@ pub(crate) fn born_ms(id: &str) -> Option<u64> {
     (head.len() == 13 && head.ends_with('7')).then(|| u64::from_str_radix(&head[..12], 16).ok()).flatten()
 }
 
+const DAY_MS: u64 = 86_400_000;
+
+pub fn rollout_of(home: &Path, id: &str) -> Option<std::path::PathBuf> {
+    let born = born_ms(id)?;
+    let end = format!("-{id}.jsonl");
+    [born, born.saturating_sub(DAY_MS), born + DAY_MS].into_iter().find_map(|at| {
+        let day = crate::quota_core::iso_secs(at as i64);
+        let dir = home.join("sessions").join(&day[..4]).join(&day[5..7]).join(&day[8..10]);
+        std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| p.file_name().is_some_and(|f| f.to_string_lossy().ends_with(&end)))
+    })
+}
+
 pub(crate) fn is_no_rollout(message: &str) -> bool {
     message.contains("missing source rollout") || message.contains("no rollout found")
 }

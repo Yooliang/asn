@@ -1,9 +1,12 @@
 use super::server::{AppServer, Server};
+use super::stop::{self, Stopped};
+use super::succeed::{self, Asked, Seat};
 use super::{add_run_config, daemon, append_resume, open_env, real_launch, strip_own_resume};
 use crate::bridge::engines::codex::{codex_home, turn_status};
 use crate::bridge::engines::codex_state::{held_since_ms, locked_thread_ids, read_name_index};
 use crate::launch::config::{build_spawn_spec, LaunchConfig, LaunchReq};
 use crate::launch::profiles::LaunchMode;
+use crate::launch::switch::Os;
 use crate::bridge::engines::codex_ops::OpenTalk;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -58,6 +61,11 @@ pub(crate) trait Desk: Send + Sync {
     fn look(&self, id: &str) -> Result<Option<Look>, String>;
     fn rename(&self, id: &str, label: &str) -> Result<(), String>;
     fn resume(&self, config: &LaunchConfig, label: &str, cwd: &str, id: &str) -> Result<u32, String>;
+    fn say(&self, id: &str, text: &str) -> Result<(), String>;
+    fn ask(&self, id: &str, who: &str, text: &str) -> Result<Box<dyn Asked>, String>;
+    fn start_new(&self, config: &LaunchConfig, seat: &Seat, words: &str, made: &mut dyn FnMut(&str)) -> Result<(u32, String), String>;
+    fn stop_turn(&self, os: &dyn Os, pid: Option<u32>, id: &str) -> Result<Stopped, String>;
+    fn hold_mail(&self, id: &str, hold: bool);
     fn open_talks(&self) -> Vec<OpenTalk>;
     fn release(&self, id: &str);
 }
@@ -91,6 +99,10 @@ pub(crate) fn resume_args(base: &[String], command: &str, label: &str, id: &str)
 #[cfg(target_os = "linux")]
 pub(crate) fn window_here(id: &str) -> Option<u32> {
     crate::bridge::engines::codex::holder::window_holding(&Place::here().home, id)
+}
+
+pub(crate) fn codex_home_here() -> PathBuf {
+    Place::here().home
 }
 
 pub(crate) struct RealDesk;
@@ -164,6 +176,26 @@ impl Desk for RealDesk {
         add_run_config(&mut args, &command, cwd, &open_env());
         crate::launch::win_term::clear_native_why();
         crate::launch::local::start_window_split(label, &command, &args, &spawn_cwd, false, false)
+    }
+
+    fn say(&self, id: &str, text: &str) -> Result<(), String> {
+        succeed::say_real(id, text)
+    }
+
+    fn ask(&self, id: &str, who: &str, text: &str) -> Result<Box<dyn Asked>, String> {
+        succeed::ask_real(id, who, text)
+    }
+
+    fn start_new(&self, config: &LaunchConfig, seat: &Seat, words: &str, made: &mut dyn FnMut(&str)) -> Result<(u32, String), String> {
+        succeed::start_new_real(config, seat, words, made)
+    }
+
+    fn stop_turn(&self, os: &dyn Os, pid: Option<u32>, id: &str) -> Result<Stopped, String> {
+        stop::stop_real(os, pid, id)
+    }
+
+    fn hold_mail(&self, id: &str, hold: bool) {
+        crate::bridge::engines::codex::mail_hold::set(id, hold);
     }
 
     fn open_talks(&self) -> Vec<OpenTalk> {

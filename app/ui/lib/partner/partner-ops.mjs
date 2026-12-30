@@ -74,7 +74,7 @@ const PI_WHY = {
   get [NEW_CHAT_OP]() { return REASON.newChatWho },
   restart: REASON.restartOnlyAcp,
 }
-export const CODEX_OPS = ['info', 'rename', 'close']
+export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'interrupt', 'new_chat']
 const CODEX_WHY = {
   get model() { return t('ops.codex_no_model') },
   restart: REASON.restartOnlyAcp,
@@ -230,9 +230,9 @@ function itemReason(key, friend, engine, offline, ctx) {
   }
   if (engine === 'codex') {
     if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
-    if (!CODEX_OPS.includes(key)) return CODEX_WHY[key] ?? REASON.otherEngine
+    if (!CODEX_OPS.includes(key)) return CODEX_WHY[key]
     if (offline) return t('ops.codex_offline', { action: label })
-    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
+    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx) || (key === INTERRUPT_OP && !mayBeWorking(friend) ? REASON.notWorking : '')
   }
   if (engine === 'acp') {
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]

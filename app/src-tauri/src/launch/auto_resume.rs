@@ -713,7 +713,7 @@ impl Deps for RealDeps {
 }
 
 pub(crate) fn known_entries(known: &crate::bridge::known::Known, data_dir: &Path, projects: impl Into<crate::claude_dirs::Dirs>, now: u64) -> Vec<KnownEntry> {
-    crate::bridge::handover_next::apply(data_dir, projects, known.entries(), now)
+    codex::after_swap(data_dir, crate::bridge::handover_next::apply(data_dir, projects, known.entries(), now), now)
 }
 
 #[cfg(term_host)]

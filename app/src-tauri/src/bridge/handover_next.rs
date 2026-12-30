@@ -74,21 +74,29 @@ fn written_at(projects: &crate::claude_dirs::Dirs, sid: &str) -> Option<SystemTi
     crate::launch::resume::transcript_files(projects, sid, None).filter_map(|p| p.metadata().ok()?.modified().ok()).max()
 }
 
-/// 新對話上工了沒：紀錄檔在，而且不比舊對話舊（之後又有人喚醒舊對話繼續做，就照舊對話）
-fn taken_over(projects: &crate::claude_dirs::Dirs, n: &Next) -> bool {
-    written_at(projects, &n.new).is_some_and(|new| written_at(projects, &n.old).is_none_or(|old| new >= old))
+fn taken_over(written: &dyn Fn(&str) -> Option<SystemTime>, n: &Next) -> bool {
+    written(&n.new).is_some_and(|new| written(&n.old).is_none_or(|old| new >= old))
 }
 
-/// 接回名單套上換班紀錄：還停在舊對話、而新對話已經上工的，換成新對話；沒上工的照舊
 pub(crate) fn apply(dir: &Path, projects: impl Into<crate::claude_dirs::Dirs>, mut entries: Vec<KnownEntry>, now: u64) -> Vec<KnownEntry> {
     let projects: crate::claude_dirs::Dirs = projects.into();
+    follow(dir, "claude", &|sid| written_at(&projects, sid), &mut entries, now);
+    entries
+}
+
+pub(crate) fn apply_codex(dir: &Path, home: &Path, mut entries: Vec<KnownEntry>, now: u64) -> Vec<KnownEntry> {
+    let written = |sid: &str| crate::bridge::engines::codex_state::rollout_of(home, sid)?.metadata().ok()?.modified().ok();
+    follow(dir, crate::bridge::engines::codex::ENGINE_ID, &written, &mut entries, now);
+    entries
+}
+
+fn follow(dir: &Path, engine: &str, written: &dyn Fn(&str) -> Option<SystemTime>, entries: &mut [KnownEntry], now: u64) {
     let all = load(dir, now);
-    for e in entries.iter_mut().filter(|e| e.engine == "claude") {
+    for e in entries.iter_mut().filter(|e| e.engine == engine) {
         let Some(id) = e.id.as_ref().map(ToString::to_string) else { continue };
         for _ in 0..all.len() {
-            let Some(rec) = all.iter().find(|rec| rec.partner_id == id && rec.old == e.facts.session && taken_over(&projects, rec)) else { break };
+            let Some(rec) = all.iter().find(|rec| rec.partner_id == id && rec.old == e.facts.session && taken_over(written, rec)) else { break };
             e.facts.session = rec.new.clone();
         }
     }
-    entries
 }

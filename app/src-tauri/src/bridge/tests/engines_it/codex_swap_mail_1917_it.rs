@@ -1,0 +1,150 @@
+use super::*;
+use crate::bridge::engines::codex::mail_hold;
+use crate::bridge::tests::ledger_it::{letter, steps_in};
+
+#[tokio::test]
+async fn _1917_codex_換班中進來的信先留著_換好後送到新的那段對話_不送進舊的() {
+    let d = tempfile::tempdir().unwrap();
+    let (old, new) = ("00000000-0000-7000-8000-00000000aa01", "00000000-0000-7000-8000-00000000aa02");
+    let seats = vec![json!({"id": old, "name": "換班的", "updatedAt": 3000})];
+    let cx = codex_fx(d.path(), seats, &[old], true, false, &[("FAKE_CODEX_REPLY", "接手的回")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    mail_hold::set(old, true);
+    h.put_pull(to_agent(1, "換班的", "等一下再看")).await;
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    assert!(cx.queues().is_empty() && h.fr.acked().is_empty(), "換班中不送、也不算收下");
+
+    let home = d.path().join("codex-home");
+    let locks = home.join("thread-writer-locks");
+    std::fs::remove_file(locks.join(format!("{old}.lock"))).unwrap();
+    std::fs::write(locks.join(format!("{new}.lock")), "").unwrap();
+    let row = json!({"id": new, "thread_name": "換班的", "updated_at": "x"}).to_string() + "\n";
+    let index = home.join("session_index.jsonl");
+    std::fs::write(&index, std::fs::read_to_string(&index).unwrap() + &row).unwrap();
+    let path = d.path().join(format!("rollout-{old}.jsonl")).display().to_string();
+    cx.set_state(|s| s["threads"].as_array_mut().unwrap().push(json!({"id": new, "name": "換班的", "cwd": "C:\\proj\\demo", "path": path, "updatedAt": 4000, "turns": []})));
+    mail_hold::set(old, false);
+    h.wait("新的那段回覆", |h| !h.fr.sent().is_empty()).await;
+    let q = cx.queues();
+    assert_eq!((q.len(), q[0]["argv"][2].as_str()), (1, Some(new)));
+    assert_eq!(h.fr.acked(), vec![uid(1)]);
+}
+
+#[tokio::test]
+async fn _1917_codex_叫停後補的那一句和它的回答不寄給任何人_排著的信只寄自己那一輪的回覆() {
+    let d = tempfile::tempdir().unwrap();
+    let seat = json!({"id": CA, "name": "視窗甲", "cwdName": "proj-a", "updatedAt": 3000, "turns": [{"id": "esc", "status": "interrupted", "startedAt": 5, "completedAt": 9, "items": []}]});
+    let cx = codex_fx(d.path(), vec![seat], &[CA], true, false, &[("FAKE_CODEX_HOLD", "1")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    h.put_pull(to_agent(1, "視窗甲", "幫我看一下")).await;
+    h.wait("排進佇列", |_| !cx.queues().is_empty()).await;
+    let turn = |id: &str, at: u64, said: &str, answer: &str| json!({"id": id, "status": "completed", "startedAt": at, "completedAt": at + 1, "items": [{"type": "userMessage", "content": [{"type": "text", "text": said}]}, {"type": "agentMessage", "text": answer, "phase": "final_answer"}]});
+    let add = |t: Value| cx.set_state(|s| s["threads"][0]["turns"].as_array_mut().unwrap().push(t));
+    add(turn("go", 20, crate::launch::codex_open::stop::go_on_text(), "好"));
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    while let Ok(ev) = h.rx.try_recv() {
+        h.core.on_engine_event(ev, now()).await;
+    }
+    let mailed = |h: &EH| -> Vec<String> { h.fr.sent().iter().map(|m| m["body"].as_str().unwrap().to_string()).filter(|b| !b.contains("它的視窗被按過中斷")).collect() };
+    assert!(mailed(&h).is_empty(), "{:?}", h.fr.sent());
+    add(turn("mail", 30, &Cx::message(&cx.queues()[0]), "看完了"));
+    h.wait("信的回覆", |h| !mailed(h).is_empty()).await;
+    assert_eq!(mailed(&h), ["看完了"]);
+}
+
+fn swap_window(cx: &Cx, label: &str, old: &str, new: &str) {
+    let home = cx.dir.join("codex-home");
+    std::fs::remove_file(home.join(format!("thread-writer-locks/{old}.lock"))).unwrap();
+    std::fs::write(home.join(format!("thread-writer-locks/{new}.lock")), "").unwrap();
+    let index = home.join("session_index.jsonl");
+    let row = json!({"id": new, "thread_name": label, "updated_at": "x"}).to_string() + "\n";
+    std::fs::write(&index, std::fs::read_to_string(&index).unwrap() + &row).unwrap();
+    let path = cx.dir.join(format!("rollout-{old}.jsonl")).display().to_string();
+    cx.set_state(|s| s["threads"].as_array_mut().unwrap().push(json!({"id": new, "name": label, "cwd": "C:\\proj\\demo", "path": path, "updatedAt": 4000, "turns": []})));
+}
+
+#[tokio::test]
+async fn _1917_codex_剛換好班_名單還沒重讀就來信_送到新的那段_不退信() {
+    let d = tempfile::tempdir().unwrap();
+    let (old, new) = ("00000000-0000-7000-8000-00000000ab01", "00000000-0000-7000-8000-00000000ab02");
+    let cx = codex_fx(d.path(), vec![json!({"id": old, "name": "剛換的", "updatedAt": 3000})], &[old], true, false, &[("FAKE_CODEX_REPLY", "接手的回")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    swap_window(&cx, "剛換的", old, new);
+    h.put_pull(to_agent(1, "剛換的", "在嗎")).await;
+    h.wait("新的那段回覆", |h| !h.fr.sent().is_empty()).await;
+    assert_eq!(h.fr.sent()[0]["body"], "接手的回");
+    assert_eq!(cx.queues()[0]["argv"][2].as_str(), Some(new));
+}
+
+#[tokio::test]
+async fn _1917_codex_兩位同時換班_先好的那位信先送_不用等另一位() {
+    let d = tempfile::tempdir().unwrap();
+    let (a, b) = ("00000000-0000-7000-8000-00000000ac01", "00000000-0000-7000-8000-00000000ac02");
+    let seats = vec![json!({"id": a, "name": "先好的", "updatedAt": 3000}), json!({"id": b, "name": "還在換的", "updatedAt": 2000})];
+    let cx = codex_fx(d.path(), seats, &[a, b], true, false, &[("FAKE_CODEX_REPLY", "收到")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    mail_hold::set(a, true);
+    mail_hold::set(b, true);
+    h.put_pull(to_agent(1, "先好的", "一")).await;
+    h.put_pull(to_agent(2, "還在換的", "二")).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(cx.queues().is_empty());
+    mail_hold::set(a, false);
+    h.wait("先好的回覆", |h| !h.fr.sent().is_empty()).await;
+    assert_eq!(cx.queues().iter().map(|q| q["argv"][2].as_str().unwrap().to_string()).collect::<Vec<_>>(), [a]);
+    mail_hold::set(b, false);
+    h.wait("另一位回覆", |h| h.fr.sent().len() == 2).await;
+}
+
+#[tokio::test]
+async fn _1917_codex_換了登入的帳號_讀取用的程序要重開_沒換就不動() {
+    let d = tempfile::tempdir().unwrap();
+    let cx = codex_fx(d.path(), vec![json!({"id": CA, "name": "視窗甲", "updatedAt": 3000})], &[CA], true, false, &[]);
+    let login = d.path().join("codex-home/auth.json");
+    std::fs::write(&login, "{}").unwrap();
+    let h = codex_eh(&cx, &[]).await;
+    let started = || cx.calls().iter().filter(|c| c["method"] == "initialize").count();
+    let look = || async {
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        h.set.refresh_all().await;
+    };
+    look().await;
+    let before = started();
+    look().await;
+    assert_eq!(started(), before, "同一個登入不重開");
+    std::fs::write(&login, "{\"other\":1}").unwrap();
+    look().await;
+    look().await;
+    assert_eq!(started(), before + 1);
+}
+
+#[tokio::test]
+async fn _1917_codex_信走帳本_換班中扣著的只記領走_這時重開也會再來_送到新的那段才記做完() {
+    let d = tempfile::tempdir().unwrap();
+    let (old, new) = ("00000000-0000-7000-8000-00000000ad01", "00000000-0000-7000-8000-00000000ad02");
+    let cx = codex_fx(d.path(), vec![json!({"id": old, "name": "換班的", "updatedAt": 3000})], &[old], true, false, &[("FAKE_CODEX_REPLY", "接手的回")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    let seat = "n:T/換班的";
+    h.fr.pair(&[(seat, "換班的")]);
+    h.core.pull("startup", now()).await;
+    mail_hold::set(old, true);
+    h.fr.say_to(seat, 1, letter(1, json!({"to_agent": "換班的", "body": "等一下再看"})));
+    h.core.pull_mail("bell-mail", now()).await;
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    while let Ok(ev) = h.rx.try_recv() {
+        h.core.on_engine_event(ev, now()).await;
+    }
+    let claimed = ("claimed".to_string(), 1);
+    assert_eq!(steps_in(h.work.path()), [claimed.clone()], "扣著的信不能記成做完");
+    assert!(cx.queues().is_empty());
+
+    h.restart().await;
+    swap_window(&cx, "換班的", old, new);
+    mail_hold::set(old, false);
+    h.core.pull("startup", now()).await;
+    h.wait("新的那段回覆", |h| !h.fr.sent().is_empty()).await;
+    h.core.pull("poll", now()).await;
+    assert_eq!(cx.queues().iter().map(|q| q["argv"][2].as_str().unwrap().to_string()).collect::<Vec<_>>(), [new], "只送一次，送進新的那段");
+    let steps = steps_in(h.work.path());
+    assert_eq!(steps.iter().filter(|s| **s == ("done".to_string(), 1)).count(), 1, "{steps:?}");
+}

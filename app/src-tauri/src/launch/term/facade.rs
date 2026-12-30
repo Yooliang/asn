@@ -311,6 +311,49 @@ pub(crate) fn session_row_gone(sid: &str) -> bool {
     }
 }
 
+fn no_pane_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "term.not_ours")
+}
+
+pub(crate) fn press_esc_in(os: &dyn super::switch::Os, pid: u32) -> Result<(), String> {
+    #[cfg(all(term_host, not(test)))]
+    {
+        let t = GLOBAL.get().ok_or(no_pane_text())?;
+        let id = t.term_of_process_with_parked(os, pid).ok_or(no_pane_text())?;
+        t.view_input(&id.0, "\u{1b}", false)
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    {
+        let _ = (os, pid);
+        Err(no_pane_text().into())
+    }
+}
+
+pub(crate) fn type_line_when(os: &dyn super::switch::Os, pid: u32, empty: &str, line: &str) -> Result<bool, String> {
+    #[cfg(all(term_host, not(test)))]
+    {
+        let t = GLOBAL.get().ok_or(no_pane_text())?;
+        let id = t.term_of_process_with_parked(os, pid).ok_or(no_pane_text())?.0;
+        if !input_is_empty(&t.read(&id, 60)?, empty) {
+            return Ok(false);
+        }
+        t.view_input(&id, line, true)?;
+        t.view_input(&id, "\r", false)?;
+        Ok(true)
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    {
+        let _ = (os, pid, empty, line);
+        Err(no_pane_text().into())
+    }
+}
+
+#[cfg(any(term_host, test))]
+pub(crate) fn input_is_empty(screen: &str, empty: &str) -> bool {
+    let mark = empty.chars().next().unwrap_or_default();
+    screen.lines().rev().map(str::trim).find(|l| l.starts_with(mark)).is_some_and(|l| l == empty)
+}
+
 fn relabel_on_service(apply: impl FnOnce(&LiveTerms) -> Relabel) -> Relabel {
     #[cfg(all(term_host, not(test)))]
     {
