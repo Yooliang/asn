@@ -18,17 +18,10 @@ const hash = s => createHash('sha256').update(s).digest('hex')
 const signature = 'asn_relay_line_name_follow(uuid, text)'
 
 async function boot(upTo) {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  await db.exec('alter table auth.users add column raw_user_meta_data jsonb')
-  for (const f of upTo) await db.exec(runnable(readMigration(f)))
-  return db
+  return track(await PGlite.after([SUPABASE_STUBS, 'alter table auth.users add column raw_user_meta_data jsonb',
+    ...upTo.map(f => runnable(readMigration(f)))]))
 }
-let applied = null
-async function allApplied() {
-  applied ??= boot(files).then(db => db.dumpDataDir('none'))
-  return track(new PGlite({ loadDataDir: await applied }))
-}
+const allApplied = () => boot(files)
 
 async function world(db, first = '小美') {
   const rpc = async (fn, args) => {
