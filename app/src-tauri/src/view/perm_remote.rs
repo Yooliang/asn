@@ -143,11 +143,12 @@ struct Track {
     restored: bool,
     cand: Option<(String, u32)>,
     fail: Option<String>,
+    read: Option<(String, u32)>,
 }
 
 impl Track {
     fn new(hash: &str) -> Self {
-        Track { hash: hash.to_string(), id: None, sends: 0, quiet: false, quiet_refused: false, answered: false, next_try_ms: 0, absent: 0, restored: false, cand: None, fail: None }
+        Track { hash: hash.to_string(), id: None, sends: 0, quiet: false, quiet_refused: false, answered: false, next_try_ms: 0, absent: 0, restored: false, cand: None, fail: None, read: None }
     }
 }
 
@@ -603,6 +604,7 @@ mod live {
                 }
             }
         }
+        reading::send(relay, tracker, &entries, |e| reading::of(data_dir, e)).await;
         let taken = take_due && tracker.waiting() && take_step(relay, terms, data_dir, tracker).await;
         tracker.drop_stale_keys();
         publish_asked(tracker.asked_keys());
@@ -615,6 +617,14 @@ mod live {
 pub use live::run_poller;
 #[cfg(feature = "gui")]
 pub use live::{answer_window, current_window_offers};
+
+#[cfg(term_host)]
+#[path = "perm_reading.rs"]
+mod reading;
+
+#[cfg(all(test, term_host))]
+#[path = "perm_reading_8930_tests.rs"]
+mod reading_8930_tests;
 
 #[cfg(test)]
 #[path = "perm_ask_tests.rs"]

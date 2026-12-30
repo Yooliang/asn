@@ -119,3 +119,9 @@ pub fn add_to(data_dir: &Path, offer: &PhoneOffer, lang: &str, body: &mut Value)
         READINGS.lock().unwrap_or_else(|e| e.into_inner()).finish(&screen, got.ok());
     });
 }
+
+pub fn reading_of(data_dir: &Path, offer: &PhoneOffer, lang: &str) -> Option<Value> {
+    let mut body = json!({});
+    add_to(data_dir, offer, lang, &mut body);
+    body.get_mut("reading").map(Value::take)
+}
