@@ -33,6 +33,8 @@ mod tests {
         let (entries, settled) = split_cooling(&inc, known.clone(), &archived);
         assert_eq!(entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["乙"]);
         assert_eq!(settled.failed, [Failed { name: "甲".into(), reason: COOLDOWN_REASON.into() }], "本人封存的不算沒接回");
+        let kept_out = archived_skips(&members(&["丙"]), &archived);
+        assert!(kept_out.len() == 1 && settled.skipped == kept_out, "本人封存的要列進結果");
         let d = tempfile::tempdir().unwrap();
         let mut fake = Fake::new();
         fake.pre = settled;
@@ -43,6 +45,8 @@ mod tests {
         assert_eq!(notice, Some((2, 1, vec!["甲".to_string()])));
         inc.cooling = members(&["甲", "乙", "丙"]);
         inc.resume = false;
-        assert_eq!(split_cooling(&inc, known, &archived).0.len(), 2, "全部都剛接回過：整批交給只通知那條路");
+        let (all, settled) = split_cooling(&inc, known, &archived);
+        assert_eq!(all.len(), 2, "全部都剛接回過：整批交給只通知那條路");
+        assert!(settled.skipped == kept_out && settled.failed.is_empty());
     }
 }
