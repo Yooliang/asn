@@ -10,13 +10,18 @@ struct Rules {
     digits: Regex,
 }
 
+fn said_words(which: &str) -> String {
+    let all: serde_json::Value = serde_json::from_str(include_str!("secret-words.json")).unwrap_or_default();
+    all[which].as_array().into_iter().flatten().filter_map(|w| w.as_str()).collect::<Vec<_>>().join("|")
+}
+
 fn rules() -> &'static Rules {
     static R: OnceLock<Rules> = OnceLock::new();
     R.get_or_init(|| Rules {
         known_key: Regex::new(r"\b(?:sk-|[sprk]k_|gh[opsu]_|github_pat_|glpat-|xox[abprs]-|hf_|npm_|eyJ|AIza|AKIA|ASIA)[-_A-Za-z0-9.]{8,}").unwrap(),
         url_login: Regex::new(r"(?i)\b([a-z][a-z0-9+.-]*://)[^\s/@]+@").unwrap(),
         url_query: Regex::new(r"(?i)\b(https?://[^\s?#]+)[?#]\S+").unwrap(),
-        said: Regex::new(r"(?i)(passphrase|password|passcode|(?:one[- ]time|verification|login|device|auth\w*)?\s*code|\botp\b|\bpin\b|密碼|金鑰|驗證碼|授權碼|登入碼)(\s*(?:is|為|是|[:：=])\s*)(\S+)").unwrap(),
+        said: Regex::new(&format!(r"(?i)({})(\s*(?:{}|[:\u{{ff1a}}=])\s*)(\S+)", said_words("names"), said_words("links"))).unwrap(),
         device_code: Regex::new(r"\b[A-Z0-9]{4,8}(?:-[A-Z0-9]{4,8})+\b").unwrap(),
         digits: Regex::new(r"\b\d{6,}\b").unwrap(),
     })
