@@ -74,7 +74,7 @@ fn rules() -> &'static [(Regex, Swap)] {
             (format!(r"(?i)((?:{strong})[^\n:：=]{{0,40}}?\s(?:{said})\s+){VALUE}"), after_first),
             (format!(r"(?i)((?:{any})\s+)([A-Za-z0-9-]{{4,}})"), with_digit),
             (r"(?i)(<[a-z:_-]*(?:pass|token|key|secret|auth)[a-z:_-]*>)[^<]+(<|$)".into(), between),
-            (format!(r"(?i)(\s--?[a-z0-9-]*(?:pass(?:word|wd|phrase)?|pwd|secret|token|key|credentials?|auth|pat|pin|otp)[=\s]+){VALUE}"), after_first),
+            (format!(r"(?i)((?:^|\s)--?[a-z0-9-]*(?:pass(?:word|wd|phrase)?|pwd|secret|token|key|credentials?|auth(?:orization)?|pat|pin|otp|code)[=\s]+){VALUE}"), after_first),
             (format!(r"(?i)(\s(?:-u|--(?:proxy-)?user)[=\s]*){VALUE}"), |c| when(part(c, 0).contains(':'), c)),
             (format!(r"(\b(?:mysql|maria|sshpass|redis|login|zip|unzip|7z|smb|ldap)[a-z-]*\b.*?\s-[paPw]\s*){VALUE}"), after_first),
             (format!(r"(\s-U\s*[^\s%/]+%){VALUE}"), after_first),
@@ -158,6 +158,7 @@ struct Net {
     covered: Regex,
     one_more: Regex,
     label: Regex,
+    ends: Regex,
     given: Regex,
     code: Regex,
 }
@@ -170,8 +171,9 @@ fn net() -> &'static Net {
         Net {
             word: made(format!("(?i)({}|{})|{}", words("line"), words("strong"), words("value"))),
             covered: made(format!(r#"(?i)^[a-z0-9_-]*(?:\s|[:：=>→»"'`(\[{{\\-]|(?:{small})\b)*{OURS}"#)),
-            one_more: made(format!(r#"(?i)^["'`\s]*(?:[,/;、]|(?:and|or|和|或)\b)\s*["'`]?[^\s,;"'`:：=<]+["'`]?\s*(?:$|[,/;、])|^(?:\s+[\p{{L}}\d]+)+\s*$"#)),
+            one_more: made(format!(r#"(?i)^["'`\s]*(?:[,/;、]|(?:and|or|和|或)\b)\s*["'`]?[^\s,;"'`:：=<]+["'`]?(?:\s|$|[,/;、])|^["'`)\]}}]*[\p{{L}}\d+/=_.~%$#@!*:\\-]|^(?:\s+[\p{{L}}\d]+)+\s*$"#)),
             label: made(format!(r"(?i)((?:{line}|{})[^:：]{{0,30}}[:：]\s*(?:[(\[<（].*)?$)|(?:{line})[a-z0-9_-]*\s*[:：]", words("strong"), line = words("line"))),
+            ends: made(format!(r#"(?i)(?:{}|{}|{})[^{OURS}]*{OURS}["'`)\]}}]*$"#, words("line"), words("strong"), words("value"))),
             given: made(r#"^[A-Za-z0-9_-]*["'`\])]*\s*[:：=>→»]+\s*\S"#.into()),
             code: made(r"\b(?:[A-Za-z_-]*\d[A-Za-z0-9_-]{3,}|[A-Za-z0-9_-]{3,}\d[A-Za-z0-9_-]*|[A-Z-]{4,})\b".into()),
             marks: made(mark),
@@ -196,12 +198,13 @@ pub(super) fn safe(text: &str) -> Option<String> {
     let plain = net().marks.replace_all(&text.replace([NOT_OURS, OURS], ""), |c: &Captures| part(c, 0).replacen('<', &NOT_OURS.to_string(), 1)).into_owned();
     let masked = mask(&plain);
     let below = |at: usize| masked.lines().nth(at + 1).map(bare).filter(|l| !l.is_empty());
+    let half = |now: &str, at: usize| net().marks.is_match(now) && net().ends.is_match(&net().marks.replace_all(bare(now), OURS.to_string())) && below(at).is_some_and(|l| !l.contains(' ') && net().marks.replace(l, "") == l);
     let answers = |l: &str| !picks_one().is_match(l) && !(l.ends_with(['?', '？']) && l.contains(' '));
     let asked_below = plain.lines().enumerate().any(|(at, l)| {
         let label = net().label.captures(bare(l));
         label.is_some_and(|c| c.get(1).is_some() || below(at).is_some_and(answers))
     });
-    (!asked_below && !masked.lines().any(left_open)).then(|| masked.replace(NOT_OURS, "<"))
+    (!asked_below && !masked.lines().enumerate().any(|(at, l)| left_open(l) || half(l, at))).then(|| masked.replace(NOT_OURS, "<"))
 }
 
 pub(super) fn mask(text: &str) -> String {
