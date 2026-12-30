@@ -115,7 +115,11 @@ impl Core {
         self.exact_rewrite_failed(id)
     }
 
-    /// 測試用：送給 worker、還在進行中的訊息（目標, 帶編號的全文）
+    #[cfg(test)]
+    pub(in crate::bridge) fn fwd_hand(&mut self, id: &str, to: &str, text: &str) -> Result<(), String> {
+        self.deliver(id, to, text)
+    }
+
     #[cfg(test)]
     pub fn fwd_probe(&self, id: &str) -> Option<(String, String)> {
         self.fwd_text.get(id).cloned()
