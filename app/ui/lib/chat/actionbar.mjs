@@ -39,6 +39,7 @@ export function consoleBlock(friend, selfNode) {
   if (friend.room === true) return '群組沒有終端可看'
   if (friend.pending) return '視窗還在開啟中'
   if (partnerEngine(friend) === 'acp') return '內建通道執行，沒有視窗'
+  if (partnerEngine(friend) === 'cloud') return CLOUD_TERM_WHY
   if (friend.node !== selfNode) return '視窗在另一台電腦上'
   return ''
 }
@@ -71,6 +72,7 @@ export const ACP_LABEL = 'ACP 模式'
 export const WAKE_LABEL = '喚醒'
 export const TASKS_WHY = { none: '目前沒有背景工作', remote: '只有本機看得到列表', noApi: '這個畫面不能查看' }
 export const PHONE_WHY = { window: '手機不能從這裡看終端', subs: '手機看不到子代理', tasks: '手機看不到工作列表' }
+export const CLOUD_TERM_WHY = '雲端夥伴沒有終端可看'
 export const NO_TERM_WHY = '這位夥伴沒有可看的終端'
 export const REOPEN_WHY = '重開這位夥伴後才能看終端'
 export const BAR_LABEL = { call: '通話', window: TERM_LABEL, model: '切換模型', subs: '子代理', tasks: '工作項目', manage: '管理' }
