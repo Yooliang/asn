@@ -35,4 +35,5 @@ fn 守門_7808_名單把背景工作者的累積量交給巡檢與校準() {
     assert!(told.contains("pi::totals()") && told.contains("acp::totals()"));
     let tick = src("bridge/core/usage_tick.rs");
     assert!(tick.contains("let told = crate::bridge::usage_totals::acp::totals();\n    targets_with(windows, |sid| told.contains_key(sid))"));
+    assert!(tick.contains("let told = crate::bridge::usage_totals::acp::totals();\n    no_handoff_with(windows, |sid| told.contains_key(sid))"));
 }

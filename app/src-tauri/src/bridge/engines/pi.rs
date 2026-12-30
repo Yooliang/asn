@@ -86,6 +86,10 @@ fn reads_tips(home: &Path, sid: &str) -> bool {
     read_record(&windows_dir(home).join(format!("{sid}.json"))).is_some_and(|v| v["tips"] == 1)
 }
 
+fn reads_frame(home: &Path, sid: &str) -> bool {
+    read_record(&windows_dir(home).join(format!("{sid}.json"))).is_some_and(|v| v["mailFormat"] == 2)
+}
+
 fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
     let used = v.get("contextUsed").and_then(Value::as_u64).filter(|n| *n > 0);
     let limit = v.get("contextLimit").and_then(Value::as_u64).filter(|n| *n > 0);
@@ -271,6 +275,9 @@ pub fn owner_ask_note() -> Option<&'static str> {
 impl Engine for PiEngine {
     fn id(&self) -> &'static str {
         "pi"
+    }
+    fn reads_frame(&self, sid: &str) -> bool {
+        reads_frame(&self.home, sid)
     }
     fn start(&self) {}
     fn stop(&self) {}

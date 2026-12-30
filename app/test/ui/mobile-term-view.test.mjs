@@ -31,8 +31,8 @@ test('mobileRemoteInputApi：先看指紋確認過、再要一次性憑證、本
   assert.deepEqual(await ok.api.start('H', '小乙', '家用機'), { id: 'i1', expires_s: 1 })
   await ok.api.start('H', '小乙', '')
   assert.deepEqual(ok.calls, [
-    ['android_known_list', undefined], ['term_view_remote_granted', { toNode: 'H', partner: '小乙' }], ['android_known_token', { action: 'input', node: 'H' }], ['term_view_remote_start', { toNode: 'H', partner: '小乙', machine: '家用機', scope: 'input', challenge: TOKEN }],
-    ['android_known_list', undefined], ['term_view_remote_granted', { toNode: 'H', partner: '小乙' }], ['android_known_token', { action: 'input', node: 'H' }], ['term_view_remote_start', { toNode: 'H', partner: '小乙', machine: null, scope: 'input', challenge: TOKEN }],
+    ['android_known_list', undefined], ['term_view_remote_granted', undefined], ['android_known_token', { action: 'input', node: 'H' }], ['term_view_remote_start', { toNode: 'H', partner: '小乙', machine: '家用機', scope: 'input', challenge: TOKEN }],
+    ['android_known_list', undefined], ['term_view_remote_granted', undefined], ['android_known_token', { action: 'input', node: 'H' }], ['term_view_remote_start', { toNode: 'H', partner: '小乙', machine: null, scope: 'input', challenge: TOKEN }],
   ])
   assert.deepEqual(ok.asks, [TOKEN, TOKEN], '每次都重新要憑證、重新驗證本人，驗證拿的是 Rust 發的憑證')
   await ok.api.send('i1', 'ls\r', false)

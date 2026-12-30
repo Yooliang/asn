@@ -132,6 +132,9 @@ pub trait Engine: Send + Sync {
     fn letter_seen(&self, _sid: &str, _id: &str) -> Option<LetterSeen> {
         None
     }
+    fn reads_frame(&self, _sid: &str) -> bool {
+        true
+    }
     fn start(&self);
     fn stop(&self);
     fn poll(&self) {}
@@ -361,7 +364,9 @@ impl EngineSet {
         }
         changed
     }
-    /// 定時檢查：各引擎處理自己的待辦
+    pub fn reads_frame(&self, engine: &str, sid: &str) -> bool {
+        self.engines.iter().find(|e| e.id() == engine).is_none_or(|e| e.reads_frame(sid))
+    }
     pub fn poll(&self) {
         for e in &self.engines {
             e.poll();
