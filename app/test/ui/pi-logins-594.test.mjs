@@ -25,11 +25,12 @@ test('#594 pi 登入：這版沒有的那家不列，查不到的照實寫，壞
 })
 
 test('#594 pi 登入：只有正在用那一家的夥伴失效才標失效，排最前面，不受 pi 回報已登入影響', () => {
-  const lost = piLoginLost(roster(
+  const held = piLoginLost(roster(
     ['H', pi('小派', 'anthropic/claude-opus-5'), pi('阿派', 'anthropic/claude-sonnet-5'), pi('閒的', 'deepseek/deepseek-chat', { status: 'idle' }), pi('不是 pi', 'openai/gpt-5', { engine: 'codex' }), pi('沒寫哪家', 'gpt-5'), pi('怪名', '<b>/x'), pi('別家', 'openrouter/deepseek/deepseek-chat')],
     ['M', pi('別台', 'xai/grok-4')],
   ), 'H')
-  assert.deepEqual(lost, { anthropic: ['小派', '阿派'], openrouter: ['別家'] })
+  assert.deepEqual(Object.values(held), [{ provider: 'anthropic', name: '小派' }, { provider: 'anthropic', name: '阿派' }, { provider: 'openrouter', name: '別家' }])
+  const lost = { anthropic: ['小派', '阿派'], openrouter: ['別家'] }
   const rows = piLoginRows(piLoginStates(REPLY), lost)
   assert.deepEqual(rows.slice(0, 2), [
     { provider: 'anthropic', label: 'Anthropic（Claude）', state: 'lost', partners: ['小派', '阿派'] },
@@ -40,19 +41,19 @@ test('#594 pi 登入：只有正在用那一家的夥伴失效才標失效，排
 
 const rig = (over = {}) => {
   const timers = [], asked = [], logs = []
-  let now = 0, reply = REPLY, lost = {}, opened = 0
+  let now = 0, reply = REPLY, opened = 0
   const ui = createPiLogins({
     providers: async force => { asked.push(force); if (reply instanceof Error) throw reply; return reply },
-    login: async () => { opened += 1 }, lost: () => lost, log: (...a) => logs.push(a), now: () => now,
+    login: async () => { opened += 1 }, log: (...a) => logs.push(a), now: () => now,
     setTimer: (fn, ms) => timers.push({ fn, ms }), clearTimer: id => { timers[id - 1] = null }, ...over,
   })
-  return { ui, asked, logs, timers, opened: () => opened, say: v => { reply = v }, setLost: v => { lost = v }, tick: async ms => { now += ms; const run = timers.splice(0).filter(Boolean); for (const x of run) x.fn(); await settle() } }
+  return { ui, asked, logs, timers, opened: () => opened, say: v => { reply = v }, see: (...agents) => ui.see(roster(['H', ...agents]), 'H'), tick: async ms => { now += ms; const run = timers.splice(0).filter(Boolean); for (const x of run) x.fn(); await settle() } }
 }
 const stateOf = (ui, p) => ui.view().rows.find(r => r.provider === p)?.state
 
 test('#594 pi 登入：開視窗後看到登入完成就停下來，不再一直問', async () => {
   const r = rig()
-  await r.ui.read()
+  await r.ui.show()
   assert.deepEqual(r.asked, [false], '打開先用剛查過的')
   await r.ui.open('xai')
   await settle()
@@ -70,7 +71,7 @@ test('#594 pi 登入：開視窗後看到登入完成就停下來，不再一直
 
 test('#594 pi 登入：已登入的不開；等太久改請人按重新檢查；離開這一頁就不再查', async () => {
   const r = rig()
-  await r.ui.read()
+  await r.ui.show()
   await r.ui.open('anthropic')
   await r.ui.open('nobody')
   assert.equal(r.opened(), 0)
@@ -87,22 +88,65 @@ test('#594 pi 登入：已登入的不開；等太久改請人按重新檢查；
   assert.deepEqual([r.asked.length, r.ui.view().asked], [n, ''])
 })
 
-test('#594 pi 登入：失效的那家看夥伴有沒有恢復，不拿 pi 說的已登入當作好了', async () => {
+test('#594 pi 登入：失效的那家等夥伴回得了信才算好，正在試的時候不算，不拿 pi 說的已登入當作好了', async () => {
   const r = rig()
-  r.setLost({ anthropic: ['小派'] })
-  await r.ui.read()
+  const who = pi('小派', 'anthropic/claude-opus-5')
+  r.see(who)
+  await r.ui.show()
   await r.ui.open('anthropic')
   await settle()
   await r.tick(VENDOR_LOGIN_POLL_MS.here)
   assert.deepEqual([r.opened(), stateOf(r.ui, 'anthropic'), r.ui.view().asked, r.asked.length], [1, 'lost', 'anthropic', 1])
-  r.setLost({})
-  await r.tick(VENDOR_LOGIN_POLL_MS.here)
-  assert.deepEqual([stateOf(r.ui, 'anthropic'), r.ui.view().asked], ['in', ''])
+  r.see({ ...who, status: 'busy' })
+  assert.deepEqual([stateOf(r.ui, 'anthropic'), r.ui.view().asked], ['lost', 'anthropic'], '收到信正在試，還不知道好了沒')
+  r.see(who)
+  assert.equal(stateOf(r.ui, 'anthropic'), 'lost')
+  await r.tick(VENDOR_LOGIN_GIVE_UP_MS)
+  r.see({ ...who, status: 'idle' })
+  assert.deepEqual([stateOf(r.ui, 'anthropic'), r.ui.view().asked, r.ui.view().gaveUp], ['in', '', false], '超過五分鐘才好，也要把教學收掉')
+})
+
+test('#594 pi 登入：失效之後換模型，還是怪原本那一家；換好開始做事就不怪新的那家', () => {
+  const r = rig()
+  const who = pi('小派', 'anthropic/claude-opus-5')
+  r.see(who)
+  r.see({ ...who, model: 'deepseek/deepseek-chat' })
+  assert.deepEqual(r.ui.view().rows.map(x => [x.provider, x.state]), [['anthropic', 'lost']])
+  r.see({ ...who, model: 'deepseek/deepseek-chat', status: 'busy' })
+  assert.deepEqual(r.ui.view().rows, [])
+})
+
+test('#594 pi 登入：自己按重新檢查一定真的查，等登入的時候也一樣；再打開這一頁不留上次的教學', async () => {
+  const r = rig()
+  r.see(pi('小派', 'anthropic/claude-opus-5'))
+  await r.ui.show()
+  await r.ui.open('anthropic')
+  await settle()
+  r.say(REPLY.map(x => (x.provider === 'openai' ? { ...x, state: 'ready' } : x)))
+  await r.ui.recheck()
+  assert.deepEqual([stateOf(r.ui, 'openai'), r.ui.view().asked], ['in', 'anthropic'])
+  await r.ui.show()
+  assert.equal(r.ui.view().asked, '')
+})
+
+test('#594 pi 登入：自動查還沒回來時按重新檢查，等它回來再查一次；自動查的時候按鈕不變灰', async () => {
+  let give = null
+  let n = 0
+  const r = rig({ providers: () => { n += 1; return new Promise(ok => { give = ok }) } })
+  void r.ui.show(); give(REPLY); await settle()
+  await Promise.all([r.ui.open('xai')])
+  assert.deepEqual([n, r.ui.view().reading], [2, false])
+  void r.ui.recheck()
+  assert.equal(r.ui.view().reading, true)
+  give(REPLY); await settle()
+  assert.deepEqual([n, r.ui.view().reading], [3, true], '那是按之前就送出去的，不能當作這次的結果')
+  give(REPLY.map(x => (x.provider === 'xai' ? { ...x, state: 'ready' } : x))); await settle()
+  assert.deepEqual([stateOf(r.ui, 'xai'), r.ui.view().reading], ['in', false])
 })
 
 test('#594 pi 登入：查不到、視窗開不起來都要說，原文進記錄，舊的狀態留著', async () => {
   const r = rig({ login: async () => { throw new Error('spawn EACCES') }, errorText: () => '沒有權限' })
-  await r.ui.read()
+  await r.ui.show()
   r.say(new Error('exit 3'))
   await r.ui.recheck()
   assert.equal(r.ui.view().failed, true)
@@ -143,6 +187,7 @@ test('#594 授權分頁：開視窗之後教他打什麼；失效的另外講什
   await page(view({ asked: 'xai' }), (m, box) => {
     const row = box.querySelector('[data-provider="xai"]')
     assert.ok(row.textContent.includes('/login') && row.textContent.includes(T.watching) && !row.textContent.includes(T.afterLost))
+    assert.equal(row.querySelector('button').textContent, T.again)
   })
   await page(view({ asked: 'anthropic' }), (m, box) => {
     const row = box.querySelector('[data-provider="anthropic"]')

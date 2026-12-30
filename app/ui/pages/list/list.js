@@ -110,7 +110,7 @@ import { PARTNER_NAME_MAX } from '../../lib/partner/partner-name.mjs'
 import { accountLine, codexLine } from '../../lib/account/claude-accounts.mjs'
 import { createQuotaReaders, quotaReadersView } from '../../lib/account/quota-readers.mjs'
 import { createDeepseekBalance } from '../../lib/account/deepseek-balance.mjs'
-import { createPiLogins, piLoginLost } from '../../lib/account/pi-logins.mjs'
+import { createPiLogins } from '../../lib/account/pi-logins.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { installView } from '../../lib/launch/agent-install.mjs'
 import { reloginSnap } from '../../lib/account/relogin-flow.mjs'
@@ -365,7 +365,8 @@ const app = createApp({
     if (caps.quotaReader) void quotaReaders.load()
     const deepseek = createDeepseekBalance({ invoke, reactive })
     if (caps.quotaReader) void deepseek.load()
-    const piLogins = createPiLogins({ providers: force => piLocalApi.piProviders(force), login: () => cliLoginApi.login('pi'), lost: () => piLoginLost(friends.value, info.node), errorText: plainMessage, reactive, log: (m, e) => console.info('[ASN]', m, String(e?.message ?? e)) })
+    const piLogins = createPiLogins({ providers: force => piLocalApi.piProviders(force), login: () => cliLoginApi.login('pi'), errorText: plainMessage, reactive, log: (m, e) => console.info('[ASN]', m, String(e?.message ?? e)) })
+    if (piLocalApi) watch(friends, rows => piLogins.see(rows, info.node), { immediate: true })
     const switchAccountRow = v => {
       const vendor = v?.vendor === 'grok' ? 'grok' : 'claude'
       const email = String(v?.email ?? ''), node = String(v?.node ?? '')
@@ -527,7 +528,7 @@ const app = createApp({
         case 'launch-cwd-remove': await removeLaunchCwd(String(value ?? '')); break
         case 'launch-cwd-suggest': await addSuggestedCwd(String(value ?? '')); break
         case 'mod-install': await accounts.installMod(); break
-        case 'pi-logins-read': await piLogins.read(); break
+        case 'pi-logins-read': await piLogins.show(); break
         case 'pi-logins-recheck': await piLogins.recheck(); break
         case 'pi-logins-open': await piLogins.open(String(value ?? '')); break
         case 'pi-logins-leave': piLogins.leave(); break
@@ -563,7 +564,7 @@ const app = createApp({
       if (normalizeCatKey(k) !== 'devices') taskMgr.close()
       if (advancedVendorOf(k)) void refreshCliStatus(false)
       if (k === SECURITY_KEY) void ensureLaunchPrefs()
-      if (advancedVendorOf(k) === 'pi') void loadPiSetup()
+      if (advancedVendorOf(k) === 'pi' || normalizeCatKey(k) === 'devices') void loadPiSetup()
       if (advancedVendorOf(k) === 'claude') void accounts.refreshMod()
       if (['devices', 'accounts'].includes(normalizeCatKey(k))) { void accounts.openPage() }
       else if (k) void accounts.refreshQuota()

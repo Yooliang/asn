@@ -23,13 +23,20 @@ const providerOf = model => {
   return SAFE.test(p) ? p : ''
 }
 
-export function piLoginLost(friends, node) {
-  const out = {}
+export function piLoginLost(friends, node, before = {}) {
+  const held = {}
   for (const f of Array.isArray(friends) ? friends : []) {
-    if (f?.node !== node || engineKey(f) !== 'pi' || f.status !== 'login-required') continue
-    const p = providerOf(f.model)
-    if (p) (out[p] ??= []).push(String(f.nick ?? f.agent ?? ''))
+    if (f?.node !== node || engineKey(f) !== 'pi') continue
+    const was = before[f.id], now = providerOf(f.model)
+    const provider = f.status === 'login-required' ? was?.provider ?? now : f.status === 'busy' && was?.provider === now ? now : ''
+    if (provider) held[f.id] = { provider, name: String(f.nick ?? f.agent ?? '') }
   }
+  return held
+}
+
+const lostNames = held => {
+  const out = {}
+  for (const h of Object.values(held)) (out[h.provider] ??= []).push(h.name)
   return out
 }
 
@@ -39,11 +46,11 @@ export function piLoginRows(states, lost = {}) {
   return rows.sort((a, b) => RANK[a.state] - RANK[b.state])
 }
 
-export function createPiLogins({ providers, login, lost = () => ({}), reactive = x => x, errorText = e => String(e?.message ?? e), log = () => {}, ...clock }) {
-  const s = reactive({ states: null, reading: false, failed: false })
-  const read = async (force = false) => {
-    if (s.reading) return
-    s.reading = true
+export function createPiLogins({ providers, login, reactive = x => x, errorText = e => String(e?.message ?? e), log = () => {}, ...clock }) {
+  const s = reactive({ states: null, reading: false, failed: false, held: {} })
+  let running = null
+  const lost = () => lostNames(s.held)
+  const query = async force => {
     try {
       const got = piLoginStates(await providers(force))
       s.failed = !Object.values(got).some(v => v !== 'unknown')
@@ -51,26 +58,45 @@ export function createPiLogins({ providers, login, lost = () => ({}), reactive =
     } catch (e) {
       s.failed = true
       log('pi login check failed', e)
+    } finally { running = null }
+  }
+  const ask = force => (running ??= query(force))
+  const readNow = async force => {
+    if (s.reading) return
+    s.reading = true
+    try {
+      if (running && force) await running
+      await ask(force)
     } finally { s.reading = false }
   }
   const flow = createVendorLogin({
     ...clock, reactive, log, errorText,
     open: () => login(),
-    check: async at => { if (!lost()[at.id]) await read(true) },
+    check: async at => { if (!lost()[at.id]) await ask(true) },
     isIn: at => !lost()[at.id] && s.states?.[at.id] === 'in',
   })
+  const see = (friends, node) => {
+    const next = piLoginLost(friends, node, s.held)
+    if (JSON.stringify(next) === JSON.stringify(s.held)) return
+    const waited = Boolean(lost()[flow.state.id])
+    s.held = next
+    if (waited && !lost()[flow.state.id]) flow.back()
+  }
   const open = provider => {
     const row = piLoginRows(s.states ?? {}, lost()).find(r => r.provider === provider)
     if (!row || row.state === 'in' || flow.state.opening) return
     void flow.start({ id: provider, label: row.label, viaPiOnly: true }, { local: true })
     return flow.openWindow()
   }
+  const recheck = async () => {
+    await readNow(true)
+    if (flow.state.id) void flow.recheck()
+  }
   const view = () => {
     const f = flow.state
-    const rows = piLoginRows(s.states ?? {}, lost())
-    return { rows, reading: s.reading, failed: s.failed, opening: f.opening ? f.id : '', asked: f.opening ? '' : f.id, error: f.error, gaveUp: f.gaveUp }
+    return { rows: piLoginRows(s.states ?? {}, lost()), reading: s.reading, failed: s.failed, opening: f.opening ? f.id : '', asked: f.opening ? '' : f.id, error: f.error, gaveUp: f.gaveUp }
   }
-  return { read, open, recheck: () => (flow.state.id ? flow.recheck() : read(true)), leave: flow.back, view }
+  return { show: () => { flow.back(); return readNow(false) }, see, open, recheck, leave: flow.back, view }
 }
 
 export const PI_LOGIN_TEXT = Object.freeze({
@@ -80,6 +106,7 @@ export const PI_LOGIN_TEXT = Object.freeze({
   get failed() { return t('pi_logins.failed') },
   get login() { return t('pi_logins.login') },
   get relogin() { return t('pi_logins.relogin') },
+  get again() { return t('pi_logins.again') },
   lost: names => t('pi_logins.lost_by', { names }),
   get afterLost() { return t('pi_logins.after_lost') },
   steps: label => VENDOR_LOGIN_TEXT.inPi(label),
