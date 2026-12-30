@@ -185,6 +185,43 @@ fn 舊帳本正被寫_帳本這次不搬_別樣照搬() {
 }
 
 #[test]
+fn 裝回舊版收到的信_再升級時接回來_搬家後才收到的和標好的都不掉() {
+    let c = Computer::with(&before());
+    c.person("w01").move_in(NOW);
+    c.write("machine-w01/inbox/inbox.jsonl", "{\"id\":\"a\"}\n{\"id\":\"新版收的\"}\n");
+    c.write("machine-w01/inbox/done.jsonl", "{\"id\":\"a\"}\n");
+    c.write("inbox/inbox.jsonl", "{\"id\":\"a\"}\n{\"id\":\"舊版收的\"}\n{\"id\":\"寫到一");
+    c.write("inbox/done.jsonl", "{\"id\":\"舊版收的\"}\n");
+    let ids = |file: &str| crate::inbox_mode::read_jsonl(&c.home().join("machine-w01/inbox").join(file)).iter().map(|m| m["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    c.person("w01").move_with(&|| Some("舊版還在跑".into()), &copy_synced, NOW);
+    assert_eq!(ids("inbox.jsonl"), ["a", "新版收的"], "舊版還在跑就先不動");
+    let said = c.person("w01").move_in(NOW);
+    assert!(said.iter().any(|l| l.starts_with("inbox: 2 lines")), "{said:?}");
+    assert_eq!((ids("inbox.jsonl"), ids("done.jsonl")), (vec!["a".to_string(), "新版收的".into(), "舊版收的".into()], vec!["a".to_string(), "舊版收的".into()]));
+    assert!(!c.person("w01").move_in(NOW).iter().any(|l| l.starts_with("inbox")), "補過的不再補");
+    assert_eq!(c.person("w02").move_in(NOW), Vec::<String>::new());
+    assert!(!c.home().join("machine-w02/inbox").exists(), "別人的不會補給第二個人");
+}
+
+#[test]
+fn 兩個程式同時打開_後到的等先到的搬完才找位置() {
+    let c = Computer::with(&before());
+    let (w, home) = (c.person("w01").work(), c.home().to_path_buf());
+    private_fs::create_dir_all(&w).unwrap();
+    let first = file_lock::exclusive(&w.join("person-move.lock")).unwrap();
+    let (tell, told) = std::sync::mpsc::channel();
+    let second = std::thread::spawn(move || {
+        let p = Person::of(&home, "w01");
+        p.move_in(NOW);
+        tell.send(p.place("inbox")).unwrap();
+    });
+    assert!(told.recv_timeout(std::time::Duration::from_millis(300)).is_err(), "先到的還沒搬完");
+    drop(first);
+    assert_eq!(told.recv_timeout(std::time::Duration::from_secs(60)).unwrap(), w.join("inbox"));
+    second.join().unwrap();
+}
+
+#[test]
 fn 換另一個人登入_讀不到前一個人留在舊位置的東西() {
     let c = Computer::with(&before());
     c.write("agents.json", "{}");
@@ -250,12 +287,12 @@ fn 記不下是誰的就不搬_照用舊的_並且講出來() {
 fn 裝回舊版時寫在舊位置的_更新上來講一聲_不蓋掉新的() {
     let c = Computer::with(&before());
     c.person("w01").move_in(NOW);
-    c.write("inbox/inbox.jsonl", "{\"id\":\"a\"}\n{\"id\":\"舊版收的\"}\n");
+    c.write("handoff/p_1.md", "# 夥伴\n舊版寫的");
     let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
-    fs::File::options().write(true).open(c.home().join("inbox/inbox.jsonl")).unwrap().set_modified(later).unwrap();
+    fs::File::options().write(true).open(c.home().join("handoff/p_1.md")).unwrap().set_modified(later).unwrap();
     let said = c.person("w01").move_in(NOW);
-    assert!(said.len() == 1 && said[0].starts_with("inbox:") && said[0].contains("not merged"), "{said:?}");
-    assert_eq!(c.files("machine-w01/inbox")["inbox.jsonl"], "{\"id\":\"a\"}\n");
+    assert!(said.len() == 1 && said[0].starts_with("handoff:") && said[0].contains("not merged"), "{said:?}");
+    assert_eq!(c.files("machine-w01/handoff")["p_1.md"], "# 夥伴");
 }
 
 #[test]

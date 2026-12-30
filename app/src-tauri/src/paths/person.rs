@@ -7,7 +7,8 @@ pub const OLD_FILES_OWNER: &str = "old-files-owner";
 const MARKER: &str = ".moved-to-person.json";
 const LEDGER: &str = "ledger";
 const HANDOFF: &str = "handoff";
-const MOVED: [&str; 3] = [LEDGER, HANDOFF, "inbox"];
+const INBOX: &str = "inbox";
+const MOVED: [&str; 3] = [LEDGER, HANDOFF, INBOX];
 
 pub struct Person {
     home: PathBuf,
@@ -26,6 +27,10 @@ fn node_in(file: &Path) -> Option<String> {
 
 fn owner_of(home: &Path) -> Option<String> {
     node_in(&home.join(OLD_FILES_OWNER))
+}
+
+pub fn files_split(home: &Path) -> bool {
+    owner_of(home).is_some()
 }
 
 pub fn left_behind(now: &Path) -> Option<PathBuf> {
@@ -127,10 +132,9 @@ impl Person {
         if !self.old_is_mine() {
             return vec![];
         }
-        let ready = private_fs::create_dir_all(&self.work()).and_then(|_| file_lock::try_exclusive(&self.work().join("person-move.lock")));
+        let ready = private_fs::create_dir_all(&self.work()).and_then(|_| file_lock::exclusive(&self.work().join("person-move.lock")));
         let _alone = match ready {
-            Ok(Some(held)) => held,
-            Ok(None) => return vec!["personal files not moved: another ASN is moving them".into()],
+            Ok(held) => held,
             Err(e) => return vec![format!("personal files not moved: the folder cannot be written: {e}")],
         };
         MOVED.iter().filter_map(|item| self.move_one(item, busy, copier, now)).collect()
@@ -157,8 +161,22 @@ impl Person {
             Outcome::Copied { files, bytes } => Some(format!("{item} copied into this person's folder ({files} files, {bytes} bytes); the old one stays")),
             Outcome::Blocked(why) => Some(format!("{item} not moved, the old one stays in use until the next start: {why}")),
             Outcome::Failed(why) => Some(format!("{item} failed to move, the old one stays in use until the next start: {why}")),
+            #[cfg(desktop)]
+            Outcome::AlreadyNew if item == INBOX => self.late_mails(&old, &new, busy),
             Outcome::AlreadyNew => self.newer_at_old(&old, &new).then(|| format!("{item}: the old folder has newer files, probably from an older version; they are not merged")),
             Outcome::Fresh | Outcome::NothingToCopy => None,
+        }
+    }
+
+    #[cfg(desktop)]
+    fn late_mails(&self, old: &Path, new: &Path, busy: &dyn Fn() -> Option<String>) -> Option<String> {
+        if !old.is_dir() || busy().is_some() {
+            return None;
+        }
+        match crate::inbox_mode::add_missing(old, new) {
+            Ok(0) => None,
+            Ok(n) => Some(format!("{INBOX}: {n} lines an older version left in the old folder were added")),
+            Err(e) => Some(format!("{INBOX}: what an older version left in the old folder could not be added, the next start tries again: {e}")),
         }
     }
 

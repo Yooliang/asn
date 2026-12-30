@@ -121,6 +121,22 @@ fn _5162_peek_做完還沒回報的不算未讀() {
 }
 
 #[test]
+fn _9040_inbox_個人的檔案分開放之後認不出是哪個節點_直說_不拿舊位置的信來列() {
+    let w = World::start().on(&[]);
+    let mut f = fx(&w.fake.url(), Some("T-視窗甲"));
+    f.env.relay_id = None;
+    let old = crate::inbox_mode::inbox_dir(&f.env.relay_home);
+    crate::inbox_mode::ensure_dir(&old).unwrap();
+    crate::private_fs::append_line_durable(&old.join("inbox.jsonl"), &crate::inbox_mode::record_of(&said(9, "T-視窗甲"), "x").to_string()).unwrap();
+    let list = |f: &Fx| go(&f.env, &["inbox", "--json"], "");
+    assert_eq!((list(&f).0, list(&f).1.lines().count()), (0, 1), "還沒分開放：不用節點也列得出來");
+    std::fs::write(f.env.relay_home.join(crate::person::OLD_FILES_OWNER), "w01").unwrap();
+    let (code, out, err) = list(&f);
+    assert_eq!((code, out.as_str()), (1, ""), "{err}");
+    assert!(!err.is_empty());
+}
+
+#[test]
 fn _5162_inbox_帳本和舊信箱檔的一起列_標完成各記各的() {
     let w = World::start().on(&[(ME, "T-視窗甲")]);
     let f = fx(&w.fake.url(), Some("T-視窗甲"));

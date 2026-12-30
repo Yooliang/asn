@@ -32,11 +32,8 @@ pub struct LoginOpts {
 
 #[derive(Debug, PartialEq, Eq, Default, Clone)]
 pub struct RunOpts {
-    /// 只有引擎：不啟動 `claude -p` 收發室 worker
     pub engine_only: bool,
-    /// 收件匣模式：不啟動 worker、不需 Aegis，收到的信存進 `<ASN_HOME>/inbox/inbox.jsonl`，由代理用 `asn-cli inbox` 讀、自己用 `asn-cli send` 回信
     pub inbox: bool,
-    /// 自動回信模式：worker 自己當一個對外可收信的視窗（名字取 ASN_INBOX_NAME，預設節點代號），收到的信與群組訊息由它回答並寄回
     pub respond: bool,
 }
 
@@ -44,7 +41,7 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
   login          還沒有金鑰時用：印出短碼，請人在已登入的 ASN 輸入核准，金鑰自動存進資料夾的 <代號>.key（權限 600，不會顯示）\n\
   run            讀資料夾（ASN_HOME，預設 ~/.asn，舊的 ~/.irori-relay 也認）裡的節點金鑰，啟動內建的收發信核心（收信、門鈴、名單回報）\n\
   --engine-only  只有引擎：不啟動 claude -p 的自動回信 worker（也可設環境變數 ASN_BRIDGE_ENGINE_ONLY=1）\n\
-  --inbox        收件匣模式：不啟動 worker、不需 Aegis；信先存進 <ASN_HOME>/inbox/inbox.jsonl（fsync 後才 ack），代理用 asn-cli inbox 讀、asn-cli send 回信\n\
+  --inbox        收件匣模式：不啟動 worker、不需 Aegis；信先存進 <ASN_HOME>/machine-<節點>/inbox/inbox.jsonl（fsync 後才 ack），代理用 asn-cli inbox 讀、asn-cli send 回信\n\
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_BRIDGE_INBOX=1）\n\
   --respond      自動回信模式：沒有互動視窗的 Linux 主機，讓內建 claude -p 自己當一個可收信的視窗（名單回報、收信、群組叫醒都由它回答並寄回；需已登入 claude）\n\
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\

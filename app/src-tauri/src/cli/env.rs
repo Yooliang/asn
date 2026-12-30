@@ -44,10 +44,6 @@ fn num(k: &str, d: u64) -> u64 {
 
 pub const DEFAULT_BACKOFF_MS: [u64; 5] = [5_000, 10_000, 20_000, 40_000, 60_000];
 
-/// 無人值守寄信（Linux 收件匣節點的 cron／腳本）要同時滿足三件事，缺一不可：
-/// 1. 不是 Windows（Windows 永遠要 Claude 視窗驗證，建資料夾加環境變數也繞不過）；
-/// 2. 環境變數 `ASN_CLI_UNATTENDED` 是 1／true／yes／on；
-/// 3. `$ASN_HOME/inbox` 資料夾存在（`asn-bridge run --inbox` 設定過的收件匣節點才有）。
 pub fn unattended_enabled(raw: Option<&str>, inbox_dir_exists: bool, is_windows: bool) -> bool {
     let on = raw.map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")).unwrap_or(false);
     on && inbox_dir_exists && !is_windows

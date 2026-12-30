@@ -117,7 +117,7 @@ pub(crate) fn ledger_sweep(w: &Writer, now: i64) -> Value {
     }))
 }
 
-fn left_behind(ledger: &Ledger) -> Option<Ledger> {
+pub(super) fn left_behind(ledger: &Ledger) -> Option<Ledger> {
     crate::person::left_behind(&ledger.root).map(|root| Ledger { root, step: ledger.step })
 }
 

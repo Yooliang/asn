@@ -1,10 +1,3 @@
-//! `asn-cli inbox`：讀 `asn-bridge run --inbox` 存下的信、標記已處理。
-//!   asn-cli inbox [--unread]              列出還沒處理的信（預設）
-//!   asn-cli inbox --all                   列出全部（已處理的標 [已處理]）
-//!   asn-cli inbox --json                  每封一行 JSON（可搭配 --unread／--all）
-//!   asn-cli inbox --done <id> [<id>…]     標成已處理（可給前 8 碼以上、唯一的前綴）
-//! 只讀本機檔案（`<ASN_HOME>/inbox/inbox.jsonl`、`done.jsonl`），不連後台、不需要金鑰。
-//! 回信：`asn-cli send --to <from_node>/<from_agent> --reply-to <id> --body "…" (--reply|--no-reply)`
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::body_with_notes;
@@ -121,6 +114,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if a.help {
         io.outln(USAGE);
         return Ok(0);
+    }
+    if crate::person::files_split(&env.relay_home) {
+        super::caller::identity(env, false)?;
     }
     let dir = im::inbox_dir(&env.person_home("inbox"));
     if a.done_mode {

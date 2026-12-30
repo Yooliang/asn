@@ -38,6 +38,21 @@ pub fn read_jsonl(path: &Path) -> Vec<Value> {
     String::from_utf8_lossy(&raw).lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).collect()
 }
 
+pub(crate) fn add_missing(from: &Path, to: &Path) -> std::io::Result<usize> {
+    let id_of = |v: &Value| v["id"].as_str().map(String::from);
+    let mut added = 0;
+    for file in [INBOX_FILE, DONE_FILE] {
+        let mut known: HashSet<String> = read_jsonl(&to.join(file)).iter().filter_map(id_of).collect();
+        for row in read_jsonl(&from.join(file)) {
+            if id_of(&row).is_some_and(|id| known.insert(id)) {
+                append_line_durable(&to.join(file), &row.to_string())?;
+                added += 1;
+            }
+        }
+    }
+    Ok(added)
+}
+
 pub fn ensure_dir(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     crate::private_fs::restrict_dir(dir);
