@@ -17,6 +17,7 @@ async fn _7822_夥伴的視窗查得到程序_沒列進名單的對話不算() {
     assert!(h.set.window_pids().is_empty(), "不在名單上的對話");
     let own = hold(CA);
     assert_eq!(h.set.window_pids(), [std::process::id()]);
+    assert_eq!(h.set.open_windows()[0].name, threads()[0]["name"].as_str().unwrap());
     drop((other, own));
 }
 
