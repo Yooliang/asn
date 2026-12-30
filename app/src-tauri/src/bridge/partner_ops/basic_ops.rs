@@ -265,7 +265,7 @@ impl PartnerOps {
             return failed("模型名稱不合法");
         }
         if effort.is_some_and(|e| !switch::valid_effort(e)) {
-            return failed("思考強度不合法");
+            return failed(crate::i18n::text("zh-Hant", "partner.op_bad_effort", &[]));
         }
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
