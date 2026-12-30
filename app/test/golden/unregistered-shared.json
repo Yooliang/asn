@@ -39,12 +39,6 @@
     "app/ui/lib/roster/roster-fail-bar.mjs": [
       "createRosterFailWatch"
     ],
-    "app/ui/lib/roster/roster.mjs": [
-      "isAsnWindow",
-      "isDeviceLiveStatus",
-      "isProcessEntry",
-      "withoutAsn"
-    ],
     "app/ui/lib/roster/vendor-icons.mjs": [
       "vendorIconSvg"
     ],
