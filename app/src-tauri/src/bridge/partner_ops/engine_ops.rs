@@ -369,7 +369,8 @@ impl PartnerOps {
         }
         self.stage(op, "closing");
         if let Err(e) = switch::close_session(os, &self.env.timing(), pid, &allowed, host, host.is_some()) {
-            return failed(crate::i18n::text("zh-Hant", if os.alive(pid) { "partner.adopt_close_failed" } else { "partner.adopt_close_tail_failed" }, &[("why", &e)]));
+            if os.alive(pid) { return failed(crate::i18n::text("zh-Hant", "partner.adopt_close_failed", &[("why", &e)])); }
+            return failed(crate::i18n::text("zh-Hant", "partner.adopt_close_tail_failed", &[("why", &e)]));
         }
         if os.alive(pid) {
             return failed(crate::i18n::text("zh-Hant", "partner.adopt_still_running", &[]));
@@ -379,7 +380,7 @@ impl PartnerOps {
             Ok(r) => {
                 let name = r.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                 let already = r.get("already").and_then(Value::as_bool) == Some(true);
-                let detail = format!("{}專屬工作者「{name}」，之後寄給它的信會接在同一段對話後面。原本終端機那個 grok 已關閉", if already { "已經接手過了：" } else { "已開好" });
+                let detail = format!("{}專屬背景夥伴「{name}」，之後寄給它的信會接在同一段對話後面。原本終端機那個 grok 已關閉", if already { "已經接手過了：" } else { "已開好" });
                 ok(detail, Some(json!({ "kind": "adopt", "name": name, "already": already, "old_pid": pid, "kept_terminal": host.is_none() })))
             }
             Err(e) => failed(crate::i18n::text("zh-Hant", "partner.adopt_load_failed", &[("why", &e)])),

@@ -17,8 +17,8 @@ pub(super) fn grok_rig(r: &Rig, active: Value, with_dir: bool) {
 pub(super) fn grok_active(r: &Rig) -> Value {
     json!([{ "session_id": GROK_SID, "pid": 7001, "cwd": r.work.to_str().unwrap(), "opened_at": "2027-01-15T07:59:30Z" }])
 }
-pub(super) fn adopt_run(r: &Rig, name: &str) -> OpResult {
-    r.run("handover", json!({ "name": name }))
+pub(super) fn adopt_run(r: &Rig, shown: &str) -> OpResult {
+    r.run("handover", json!({ "name": shown }))
 }
 
 #[test]
@@ -32,7 +32,7 @@ fn 接手_用_pid_查到唯一的對話_先結束原本的_grok_才交給工作�
     let res = adopt_run(&r, "grok #7001（前景）");
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert_eq!(*a.calls.lock().unwrap(), vec![format!("adopt {GROK_SID} {}", r.work.to_str().unwrap())]);
-    assert!(res.detail.contains("專屬工作者「grok-接手-專案」") && res.detail.contains("原本終端機那個 grok 已關閉"), "{}", res.detail);
+    assert!(res.detail.contains("專屬背景夥伴「grok-接手-專案」") && res.detail.contains("原本終端機那個 grok 已關閉"), "{}", res.detail);
     assert_eq!(res.result.unwrap(), json!({ "kind": "adopt", "name": "grok-接手-專案", "already": false, "old_pid": 7001, "kept_terminal": true }));
     assert_eq!(r.terminated(), vec![7002, 7001], "只結束原本那個 grok 與它的子孫，不碰無關程序");
     assert_eq!(*a.terminated_at_adopt.lock().unwrap(), vec![7002, 7001], "工作者載入之前原程序已結束");
@@ -42,11 +42,11 @@ fn 接手_用_pid_查到唯一的對話_先結束原本的_grok_才交給工作�
 
 #[test]
 fn 接手_做不到就不接手_回中文原因_工作者入口完全沒被呼叫() {
-    let none = |r: &Rig, a: &Arc<FakeAcp>, name: &str, want: &str| {
-        let res = adopt_run(r, name);
-        assert_eq!(res.status, "failed", "{name}");
-        assert!(res.detail.contains(want), "{name}：{}", res.detail);
-        assert!(a.calls.lock().unwrap().is_empty() && r.terminated().is_empty(), "{name}");
+    let none = |r: &Rig, a: &Arc<FakeAcp>, shown: &str, want: &str| {
+        let res = adopt_run(r, shown);
+        assert_eq!(res.status, "failed", "{shown}");
+        assert!(res.detail.contains(want), "{shown}：{}", res.detail);
+        assert!(a.calls.lock().unwrap().is_empty() && r.terminated().is_empty(), "{shown}");
     };
     let r = rig(Opt::default());
     grok_rig(&r, json!([{ "session_id": GROK_SID, "pid": 1, "cwd": "D:\\x", "opened_at": "" }]), true);
