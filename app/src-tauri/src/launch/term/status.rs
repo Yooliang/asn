@@ -1,14 +1,9 @@
-//! TermService：狀態、代答、改名與標題對齊。
 use super::*;
+use crate::vendor_adapter::{self, Resting};
 
 impl<R: Runner, F: Fs> TermService<R, F> {
-    /// 忙或閒。只認自己的編號。agy 沒有規則，直接 unknown，連畫面都不讀。
-    /// grok：取樣、睡一段、再取樣。兩次的畫面與游標都相同，且有空的輸入框，才是 idle；有變化是 busy；其餘 unknown。
-    /// 任一次畫面是信任提問、選單、或解析不出的選單模樣，就是 waiting_user，優先於閒置。這裡不送字。
-    /// 第一次畫面含「[stop]」或「Ctrl+c:cancel」就是處理中，直接 busy，不等第二次。
     pub fn status(&self, id: &str) -> Result<TermStatus, String> {
         let snap = self.snapshot(id)?;
-        // 畫面每一輪都走這裡（status → sample → get-text）：先確定視窗還活著，死掉的不下 cli
         self.verify_window(&snap)?;
         let dir = self.dir()?;
         let w = self.wez(&dir);
@@ -31,7 +26,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 Err(e) => unknown_status(&snap.profile, &format!("讀不到畫面或游標，無法判斷：{e}")),
             });
         }
-        if snap.profile != "grok" {
+        let resting = |screen: &str| vendor_adapter::by_program(&snap.profile).and_then(|v| v.resting(screen));
+        if resting("").is_none() {
             return Ok(TermStatus {
                 state: "unknown".into(),
                 profile: snap.profile,
@@ -52,7 +48,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if let Some(p) = classify_prompt(&first.text) {
             return Ok(waiting_status(&snap.profile, first.cursor_x, first.cursor_y, p));
         }
-        if grok_processing(&first.text) {
+        if resting(&first.text) == Some(Resting::Working) {
             return Ok(TermStatus {
                 state: "busy".into(),
                 profile: snap.profile,
@@ -72,8 +68,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let cursor_x = Some(second.cursor_x);
         let cursor_y = Some(second.cursor_y);
-        if grok_processing(&second.text) || first.text != second.text || first.cursor_x != second.cursor_x || first.cursor_y != second.cursor_y {
-            let reason = if grok_processing(&second.text) { "畫面含處理中標記" } else { "畫面或游標有變化" };
+        let now = resting(&second.text);
+        if now == Some(Resting::Working) || first.text != second.text || first.cursor_x != second.cursor_x || first.cursor_y != second.cursor_y {
+            let reason = if now == Some(Resting::Working) { "畫面含處理中標記" } else { "畫面或游標有變化" };
             return Ok(TermStatus {
                 state: "busy".into(),
                 profile: snap.profile,
@@ -83,10 +80,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 prompt: None,
             });
         }
-        let (state, reason) = match grok_input_box(&second.text) {
-            InputBox::Empty => ("idle", "連續兩次畫面相同且停在輸入框"),
-            InputBox::Typing => ("unknown", "輸入框裡有文字，不當成閒置"),
-            InputBox::None => ("unknown", "畫面沒有變化，但不是已確認的 grok 輸入框"),
+        let (state, reason) = match now {
+            Some(Resting::Ready) => ("idle", "連續兩次畫面相同且停在輸入框"),
+            Some(Resting::Typing) => ("unknown", "輸入框裡有文字，不當成閒置"),
+            _ => ("unknown", "畫面沒有變化，但不是已確認的 grok 輸入框"),
         };
         Ok(TermStatus {
             state: state.into(),

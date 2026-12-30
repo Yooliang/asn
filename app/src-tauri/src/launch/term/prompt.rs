@@ -1,37 +1,6 @@
-//! 畫面上的選單與輸入框怎麼判讀：grok 輸入框、選單解析、按鍵序列、提示雜湊（純函式，不碰終端）。
 use super::*;
 use crate::text_clip::clip_chars;
-
-pub(super) enum InputBox {
-    /// 最近這段畫面裡沒有輸入框那一行。
-    None,
-    /// 有輸入框，而且除了行首記號、空白、佔位「…」以外沒有字。
-    Empty,
-    /// 輸入框裡有使用者打的字。保守不當成閒置。
-    Typing,
-}
-
-/// 每行先去掉兩端空白（真機行首有兩格）。以「│ ❯」開頭才算輸入框。
-/// 去掉開頭後再 trim；結尾剛好是右邊線「│」就拿掉，再 trim。剩下空的或只有「…」才是空框。
-pub(super) fn grok_input_box(text: &str) -> InputBox {
-    let mut saw_empty = false;
-    for line in text.lines() {
-        let line = line.trim();
-        let Some(rest) = line.strip_prefix(GROK_INPUT_MARK) else { continue };
-        let rest = rest.trim();
-        let inner = rest.strip_suffix('│').unwrap_or(rest).trim();
-        if inner.is_empty() || inner == "…" {
-            saw_empty = true;
-        } else {
-            return InputBox::Typing;
-        }
-    }
-    if saw_empty { InputBox::Empty } else { InputBox::None }
-}
-
-pub(super) fn grok_processing(text: &str) -> bool {
-    text.contains(GROK_BUSY_STOP) || text.contains(GROK_BUSY_CANCEL)
-}
+use crate::vendor_grok::screen::INPUT_MARK;
 
 pub(super) fn unknown_status(profile: &str, reason: &str) -> TermStatus {
     TermStatus {
@@ -345,16 +314,12 @@ pub(super) fn block_around(lines: &[&str], idx: usize) -> (usize, usize) {
     (start, end)
 }
 
-/// 畫面內容（模型回覆、工具輸出）可能長得像提問，所以只看畫面最底下：下方還有輸入框，或下方內容太多，就不是提問
 pub(super) fn at_bottom(lines: &[&str], idx: usize) -> bool {
-    !lines[idx + 1..].iter().any(|l| l.contains(GROK_INPUT_MARK)) && nonblank_after(lines, idx) <= PROMPT_TAIL_LINES
+    !lines[idx + 1..].iter().any(|l| l.contains(INPUT_MARK)) && nonblank_after(lines, idx) <= PROMPT_TAIL_LINES
 }
 
-/// 信任提問優先，而且要在畫面底部、由提問句開頭。選單要恰好一個游標、連續至少兩項、縮排一致才算；對不上就不猜。
-/// 底部區塊有兩個以上游標，或項目符號清單拼不齊，是 unknown_prompt（options 空的）。
 pub(super) fn classify_prompt(text: &str) -> Option<ScreenPrompt> {
     let lines: Vec<&str> = text.lines().collect();
-    // grok 的信任提問下方還留著輸入框與版本標題，所以這裡只看行數，不看輸入框
     if let Some(i) = lines.iter().rposition(|l| l.trim_start().starts_with(GROK_TRUST_MARK)) {
         if nonblank_after(&lines, i) <= PROMPT_TAIL_LINES {
             return Some(ScreenPrompt {
@@ -370,7 +335,7 @@ pub(super) fn classify_prompt(text: &str) -> Option<ScreenPrompt> {
     }
     let last_cursor = lines.iter().rposition(|l| matches!(split_marker(l), Some((_, m, _, _)) if is_selected_marker(m)));
     if let Some(i) = last_cursor {
-        if lines[i + 1..].iter().any(|l| l.contains(GROK_INPUT_MARK)) {
+        if lines[i + 1..].iter().any(|l| l.contains(INPUT_MARK)) {
             return None;
         }
         let (start, end) = block_around(&lines, i);

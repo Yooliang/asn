@@ -8,6 +8,8 @@ use super::*;
 use crate::golden;
 use crate::golden_util::{to_golden, GoldenTable};
 use crate::launch::profiles::{LaunchMode, Profile};
+use crate::vendor_adapter::Resting;
+use crate::vendor_grok::screen;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 
@@ -262,12 +264,12 @@ fn grok_輸入框與忙碌判斷表() {
     let out: Vec<(String, Row)> = cases
         .into_iter()
         .map(|t| {
-            let b = match grok_input_box(t) {
-                InputBox::None => "None",
-                InputBox::Empty => "Empty",
-                InputBox::Typing => "Typing",
+            let b = match screen::input_box(t) {
+                Resting::Ready => "Empty",
+                Resting::Typing => "Typing",
+                _ => "None",
             };
-            (t.to_string(), Row { input_box: b, processing: grok_processing(t) })
+            (t.to_string(), Row { input_box: b, processing: screen::processing(t) })
         })
         .collect();
     golden!("term/grok_screen.json", &to_golden(&out));
