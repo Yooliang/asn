@@ -146,3 +146,26 @@ fn _3052_每種圖形終端用它收得下的寫法() {
     }
     assert!(pick_terminal_in("").is_none());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn 執行檔剛寫好還有人握著寫入端_等它放開再開_不回開不起來() {
+    let hold = |p: &str| {
+        let f = std::fs::OpenOptions::new().append(true).open(p).unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(f);
+        })
+    };
+    let d = tempfile::tempdir().unwrap();
+    let exe = script(d.path(), "codex", "exit 1");
+    let held = hold(&exe);
+    let (r, _) = open(None, d.path(), &exe, &[]);
+    held.join().unwrap();
+    assert_eq!(r, Err(early(1)), "沒有圖形終端，直接開夥伴的程式");
+    let t = fake_terminal(d.path(), "shift\nexec \"$@\"");
+    let held = hold(&t.binary);
+    let (r, _) = open(Some(t), d.path(), &exe, &[]);
+    held.join().unwrap();
+    assert_eq!(r, Err(early(1)), "開終端程式");
+}
