@@ -5,7 +5,7 @@ import { deviceFriends, isDeviceOnline, launchDeviceEntries } from '../device/de
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { MODEL_CATALOG, vendorRows } from '../launch/model-catalog.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendorRows, piStandIn, piVendorState } from '../launch/pi-models.mjs'
-import { vendorCards } from '../launch/auto-run.mjs'
+import { autoRunFor, vendorCards } from '../launch/auto-run.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { stuckFromRow, stuckTextOf } from '../launch/stuck-where.mjs'
 import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
@@ -105,6 +105,11 @@ export function launchPiChoice(row, launcher) {
   return piChoiceFor(row?.id, pi.models)
 }
 
+export function remoteAutoRun(row, launcher) {
+  const pi = launchPiChoice(row, launcher)
+  return autoRunFor(row, { piInstalled: remotePi(launcher).installed, piReady: pi.ok, piWhy: pi.why })
+}
+
 export function launchVendorCards(launcher, { loggedOut = {} } = {}) {
   const pi = remotePi(launcher)
   const present = launchVendors(launcher)
@@ -119,15 +124,11 @@ export function launchVendorCards(launcher, { loggedOut = {} } = {}) {
     piOut[v.id] = s.loggedOut
     return { ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', label: v.label, mode: 'window', modeLabel: '', channels: PI_ONLY_CHANNELS, installed: pi.installed && !s.missing }
   })
-  return vendorCards([...listed, ...custom, ...piOnly], { loggedOut: { ...loggedOut, ...piOut } })
+  return vendorCards([...listed, ...custom, ...piOnly], { loggedOut: { ...loggedOut, ...piOut }, runOf: r => remoteAutoRun(r, launcher) })
 }
 
-// 送給 Rust 的內容（Rust、後台、那台電腦還會各檢查一次；指令內容一律不帶）。
-// 經 pi：profile 一律是 pi，帶這次查到清單裡的提供者與模型；不在清單裡就回 null（不送）
 export function buildLaunchRequest(f, { run = '', row = null, launcher = null, model = '' } = {}) {
   const base = { node: f.node, name: f.name.trim(), cwd: f.cwd, first_message: f.first.trim() || null }
-  // asn終端（原生 cli）且那台摘要有這一家的 <id>-term：送 <id>-term（那台開進 asn終端）；Claude、Codex 等開窗點的照舊送原本的 profile
-  // 型號（#2355 P4）：asn終端與經 pi 都不帶（那台會拒絕；pi 用自己的提供者與模型欄位）；不指定就不送這個鍵（不送 null，舊後台的欄位判斷不被攪亂）
   const termId = run === 'term' ? remoteTermProfile(launcher, row) : ''
   if (termId) return { ...base, profile: termId }
   if (run !== 'pi') {

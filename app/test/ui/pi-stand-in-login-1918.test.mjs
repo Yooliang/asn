@@ -24,22 +24,24 @@ globalThis.__TAURI__ = {
 const dlg = await import('../../ui/pages/list/partner-dialog.mjs')
 const { cliTools, remoteLaunchers } = await import('../../ui/pages/list/launch-state.mjs')
 const { AsnChoiceCard, AsnChoiceGroup } = await import('../../ui/parts/choice-card.mjs')
-const { AsnStatus } = await import('../../ui/lib/core/ui-kit.mjs')
+const { AsnButton, AsnNote, AsnStatus } = await import('../../ui/lib/core/ui-kit.mjs')
 const { launchVendorCards } = await import('../../ui/lib/mobile/mobile-launch.mjs')
 const { MODEL_CATALOG } = await import('../../ui/lib/launch/model-catalog.mjs')
 const { STAND_IN_VENDORS } = await import('../../ui/lib/launch/pi-models.mjs')
+const { t } = await import('../../ui/lib/i18n/t.mjs')
 
 const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const cut = (from, to) => { const a = html.indexOf(from), b = html.indexOf(to, a); assert.ok(a > 0 && b > a, from); return html.slice(a, b + to.length) }
-const STEP = cut('<asn-choice-group label="模型">', '</asn-choice-group>') + cut('<asn-status kind="warn" v-if="dlgPiPick &amp;&amp; dlgRemote"', ':text="dlgAuto.why"></asn-status>').replaceAll('&amp;', '&')
+const from = html.indexOf('<asn-choice-group label="模型">')
+const STEP = html.slice(from, html.indexOf('</div>\n      <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 3"', from))
 const XAI = { provider: 'xai', model: 'grok-4.7' }
+const KEY = { provider: 'google', model: 'gemini-3.8-flash' }
 const label = id => MODEL_CATALOG.find(m => m.id === id).label
 
-async function pickAndRead(id) {
+async function pickAndRead(id, then = async () => {}) {
   const box = document.createElement('div')
   document.body.appendChild(box)
   const app = Vue.createApp({
-    components: { 'asn-choice-group': AsnChoiceGroup, 'asn-choice-card': AsnChoiceCard, 'asn-status': AsnStatus },
+    components: { AsnChoiceGroup, AsnChoiceCard, AsnButton, AsnNote, AsnStatus },
     setup: () => ({ ...dlg, PI_REMOTE_VERSION_NOTE: '' }),
     template: STEP,
   })
@@ -47,21 +49,25 @@ async function pickAndRead(id) {
   try {
     await Vue.nextTick()
     const card = [...box.querySelectorAll('.asn-choice')].find(el => el.querySelector('.asn-choice-lb')?.textContent === label(id))
-    const tag = card.querySelector('.asn-choice-tag')?.textContent ?? ''
     card.click()
     await Vue.nextTick()
-    return { tag, picked: dlg.partnerDlg.vendor === id, can: dlg.partnerCanRun.value, text: box.textContent }
+    const read = { tag: card.querySelector('.asn-choice-tag')?.textContent ?? '', why: card.querySelector('.asn-why')?.textContent ?? '', picked: dlg.partnerDlg.vendor === id, text: box.textContent }
+    await then(box)
+    return read
   } finally { app.unmount(); box.remove() }
 }
 
 async function on(node, setup, run) {
   setup()
-  dlg.partnerDlg.node = node
+  Object.assign(dlg.partnerDlg, { open: true, step: 2, node, deviceLabel: '書房電腦' })
+  await Vue.nextTick()
   try { await run() } finally {
-    Object.assign(dlg.partnerDlg, { node: '', vendor: '', profile: 'claude' })
+    dlg.vendorLogin.back()
+    Object.assign(dlg.partnerDlg, { open: false, step: 1, node: '', vendor: '', profile: 'claude' })
     Object.assign(dlg.piInfo, { models: [], providers: {}, done: false })
     cliTools.value = {}
     remoteLaunchers.value = {}
+    await Vue.nextTick()
   }
 }
 const local = pi => () => {
@@ -70,22 +76,38 @@ const local = pi => () => {
 }
 const remote = extra => () => { remoteLaunchers.value = { desk2: { profiles: [{ id: 'claude' }, { id: 'pi' }], cwd_allow: ['D:/work'], ...extra } } }
 
-test('#1918 這台沒裝自己的程式、pi 也沒登入：卡片寫尚未登入，點下去看得到先打 /login', async () => {
-  for (const id of STAND_IN_VENDORS) for (const pi of [{ models: [], providers: { google: 'not_ready', 'google-ai-ultra': 'not_ready', meta: 'not_ready' } }, { models: [XAI], providers: { xai: 'ready' } }]) {
-    await on('self', local(pi), async () => {
-      const r = await pickAndRead(id)
-      assert.deepEqual([r.tag, r.picked, r.can], ['尚未登入', true, false], id)
-      assert.match(r.text, /pi 還沒登入.*\/login/, id)
+test('#1918 沒裝自己的程式、pi 也沒登入：寫尚未登入；按去登入，步驟寫 pi 裡真的有的那兩個名字', async () => {
+  for (const id of STAND_IN_VENDORS) for (const [node, setup] of [
+    ['self', local({ models: [], providers: { google: 'not_ready', 'google-ai-ultra': 'not_ready' } })],
+    ['self', local({ models: [XAI], providers: { xai: 'ready' } })],
+    ['desk2', remote({ pi_models: [XAI] })],
+  ]) {
+    await on(node, setup, async () => {
+      const r = await pickAndRead(id, async () => {
+        dlg.startVendorLogin(dlg.dlgVendors.value.find(m => m.id === id))
+        const steps = dlg.vendorLogin.state.steps.join(' ')
+        assert.match(steps, /\/login，選 Google AI Ultra plan（有訂閱）或 Google（用金鑰） 登入/, `${id} ${node}`)
+        assert.equal(dlg.vendorLogin.state.tool, node === 'self' ? 'pi' : '')
+      })
+      assert.deepEqual([r.tag, r.picked], ['尚未登入', false], `${id} ${node}`)
     })
   }
 })
 
-test('#1918 替別台開：那台的 pi 有清單但沒有這一家，或整份清單查不到，都看得到先打 /login', async () => {
-  for (const id of STAND_IN_VENDORS) for (const [extra, tag] of [[{ pi_models: [XAI] }, '尚未登入'], [{}, '查不到 pi']]) {
-    await on('desk2', remote(extra), async () => {
-      const r = await pickAndRead(id)
-      assert.deepEqual([r.tag, r.picked, r.can], [tag, true, false], id)
-      assert.match(r.text, /pi 還沒登入.*\/login/, id)
+test('#1918 替別台開、那台 pi 的清單整份查不到：變灰，原因先寫去登入 pi，再寫去打開設定', async () => {
+  for (const id of STAND_IN_VENDORS) await on('desk2', remote({}), async () => {
+    const r = await pickAndRead(id)
+    assert.deepEqual([r.tag, r.picked, r.why], ['', false, t('launch.pi_no_list')], id)
+    assert.match(r.why, /pi 還沒登入.*\/login.*設定打開/)
+  })
+})
+
+test('#1918 pi 有這一家：能選，選了看得到是用訂閱還是金鑰', async () => {
+  for (const [models, note] of [[[KEY], 'pi.gemini_key'], [[KEY, { ...KEY, provider: 'google-ai-ultra' }], 'pi.gemini_plan']]) {
+    await on('self', local({ models, providers: {} }), async () => {
+      const r = await pickAndRead('gemini')
+      assert.equal(r.picked, true)
+      assert.ok(r.text.includes(t(note)), note)
     })
   }
 })
@@ -100,8 +122,7 @@ test('#1918 沒裝 pi、pi 太舊沒有這一家、這台還沒查到 pi：照�
   ]) {
     await on(node, setup, async () => {
       const r = await pickAndRead(id)
-      assert.equal(r.picked, false, id)
-      assert.ok(!['尚未登入', '查不到 pi'].includes(r.tag), `${id} ${r.tag}`)
+      assert.deepEqual([r.picked, r.tag], [false, '尚未安裝'], id)
     })
   }
 })

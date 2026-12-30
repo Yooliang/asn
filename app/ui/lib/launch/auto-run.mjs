@@ -34,24 +34,30 @@ export function localLaunchRequest(auto, { name = '', cwd = '', firstMessage = '
 
 export function launchBadge(row, { loggedOut = false } = {}) {
   if (row?.installed === false) return { text: BADGE_TEXT.missing, disabled: true, kind: 'missing' }
-  if (row?.piUnread === true) return { text: t('launch.pi_unread'), disabled: false, kind: 'piUnread' }
-  if (loggedOut) return { text: BADGE_TEXT.loggedOut, disabled: false, kind: 'loggedOut' }
+  if (loggedOut) return { text: BADGE_TEXT.loggedOut, disabled: true, kind: 'loggedOut' }
   if (!row?.channels) return { text: '', disabled: false, kind: '' }
   if (row.mode === 'background') return { text: BADGE_TEXT.noTerm, disabled: false, kind: 'noTerm' }
   return { text: BADGE_TEXT.term, disabled: false, kind: 'term' }
 }
 
-const BADGE_RANK = Object.freeze({ loggedOut: 1, piUnread: 1, missing: 2 })
+const BADGE_RANK = Object.freeze({ loggedOut: 1, missing: 2, blocked: 3 })
 
 export const sortVendorCards = cards => cards
   .map((card, at) => ({ card, at, rank: BADGE_RANK[card.badge?.kind] ?? 0 }))
   .sort((a, b) => a.rank - b.rank || a.at - b.at)
   .map(x => x.card)
 
-export const vendorCards = (rows, { loggedOut = {} } = {}) => sortVendorCards((Array.isArray(rows) ? rows : []).map(r => {
+const BLOCKED_BADGE = Object.freeze({ text: '', disabled: true, kind: 'blocked' })
+
+export const vendorCards = (rows, { loggedOut = {}, runOf = null } = {}) => sortVendorCards((Array.isArray(rows) ? rows : []).map(r => {
   const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true || r.piLoggedOut === true })
-  return { ...r, badge, disabled: badge.disabled }
+  if (badge.disabled) return { ...r, badge, disabled: true, why: '' }
+  const run = runOf?.(r)
+  if (!run || run.ok) return { ...r, badge, disabled: false, why: '' }
+  return { ...r, badge: BLOCKED_BADGE, disabled: true, why: run.why }
 }))
+
+export const noVendorNote = cards => (cards.length && cards.every(c => c.disabled) ? t('launch.no_provider') : '')
 
 export const LOGIN_KNOWN_VENDORS = Object.freeze(['claude', 'codex', 'grok'])
 const OUT_STATES = [STATE.INSTALLED_LOGGED_OUT, STATE.LOGGED_OUT]

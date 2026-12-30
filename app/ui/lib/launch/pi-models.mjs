@@ -66,7 +66,7 @@ export function piStandIn(row, { installed = false, models = [], providers = {},
   const known = models.length > 0 || Object.keys(providers).length > 0
   const { missing, loggedOut } = piVendorState(row.id, models, providers, { known })
   if (missing || (!known && !tellUnread)) return row
-  return { ...row, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: true, channels, piLoggedOut: loggedOut, piUnread: !known }
+  return { ...row, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: true, channels, piLoggedOut: loggedOut, loginAs: t('pi.gemini_ways') }
 }
 
 export function piOnlyVendorRows(models, providers = {}) {
@@ -78,7 +78,7 @@ export function piVendorState(vendorId, models, providers = {}, { known = false 
   const c = piChoiceFor(vendorId, models, providers)
   if (c.ok) return { missing: false, loggedOut: false }
   const missing = providers?.[c.provider] === 'provider_not_found'
-  return { missing, loggedOut: !missing }
+  return { missing, loggedOut: !missing && providers?.[c.provider] !== 'ready' }
 }
 
 export function piLaunchArgs(vendorId, model, models, providers = {}) {
