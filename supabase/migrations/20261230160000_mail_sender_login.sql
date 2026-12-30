@@ -6,7 +6,7 @@ create or replace function relay.node_login(p_node text)
  returns uuid language sql stable security definer set search_path to ''
 as $function$
   select n.owner_user from relay.nodes n
-   where n.id = p_node and n.status = 'active' and n.owner_user is not null and public.asn_user_owns_node(n.owner_user, n.id);
+   where n.id = p_node and n.owner_user is not null and public.asn_user_owns_node(n.owner_user, n.id);
 $function$;
 
 create or replace function relay.partner_login(p_partner text)
@@ -101,7 +101,7 @@ begin
   end loop;
   select relay.mail_tip_views(jsonb_agg(jsonb_build_object('key', x.id, 'tip', to_jsonb(t), 'self', t.partner_id, 'sender', relay.mail_tip_sender(x),
            'name', x.from_agent, 'waiting', true,
-           'login', relay.mail_login(t.partner_id, case when x.kind is null then coalesce(x.person_user, relay.node_login(x.from_node)) end, true)))) into v_out
+           'login', relay.mail_login(t.partner_id, coalesce(x.person_user, relay.node_login(x.from_node)), true)))) into v_out
     from relay.messages x join relay.mail_tips t on t.mail_id = x.id
    where x.id = any(p_ids[1:100]) and x.to_node = p_node;
   return v_out || relay.pair_mail_tips(p_node, p_ids[1:100]);
