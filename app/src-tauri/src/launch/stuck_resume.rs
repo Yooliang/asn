@@ -196,17 +196,14 @@ pub(crate) fn resume_block_hint(os: &dyn Os, partners: &[PartnerRef], live: &[Li
     base
 }
 
-/// 本機現在有活 session 檔的 Claude 對話（編號與程序編號）；讀不到名單回 None（呼叫端不能當成「沒有」）
 #[cfg(desktop)]
-pub(crate) fn live_claude_sessions(now_ms: u64) -> Option<Vec<LiveSess>> {
+pub(crate) fn live_claude_sessions() -> Option<Vec<LiveSess>> {
     use crate::bridge::roster;
-    let home = crate::identity::home_dir();
-    // 拿它判斷「卡住、可以停掉」：有資料夾讀不開就當讀不到，免得停掉正在用的視窗（asn#3061）
     let dirs = crate::claude_dirs::session_dirs();
     if !crate::claude_dirs::complete(&dirs) {
         return None;
     }
-    let wins = roster::read_local_with(dirs, &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now_ms)?;
+    let wins = roster::read_every_session_with(dirs, crate::heartbeat::session_alive, 0, "")?;
     Some(wins.into_iter().map(|w| LiveSess { sid: w.session_id, pid: w.pid }).collect())
 }
 
@@ -263,7 +260,7 @@ impl StopHost for super::term::LiveTerms {
 #[cfg(all(feature = "gui", desktop))]
 pub(crate) fn stop_real(terms: &super::term::LiveTerms, id: &str, sid: &str) -> Result<(), String> {
     let now = crate::heartbeat::now_ms();
-    let live = live_claude_sessions(now).ok_or_else(|| "讀不到本機視窗清單，請稍後再試".to_string())?;
+    let live = live_claude_sessions().ok_or_else(|| "讀不到本機視窗清單，請稍後再試".to_string())?;
     let partners: Vec<PartnerRef> = terms.partner_by_session(sid).into_iter().collect();
     stop_verified(&switch::RealOs, terms, &partners, &live, id, sid, now)
 }

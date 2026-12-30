@@ -169,7 +169,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         let (sessions, mailbox, r2, sink2, alive2, claude2) = (cfg.sessions_dir.clone(), cfg.mailbox_name.clone(), relay.clone(), core.sink(), alive.clone(), core.claude_check());
         let pi_home = engines::want_pi(cfg.engines.as_deref()).then(|| cfg.home.clone());
         let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || {
-            let ws = roster::read_sessions_with(&sessions, |p, _| alive2(p) && claude2(p), sink2.pid(), &mailbox);
+            let ws = roster::read_every_session_with(&sessions, |p, _| alive2(p) && claude2(p), sink2.pid(), &mailbox);
             launcher::open_titles(ws, r2.active_names(), pi_home.as_deref())
         });
         let (l, rx) = Launcher::new(relay.clone(), log.clone(), cfg.work_dir.clone(), env, names);

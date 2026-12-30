@@ -75,7 +75,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     fn found_row(&self, wanted: impl Fn(&Session) -> bool) -> Result<Option<(String, String)>, String> {
         let names: Vec<(String, String)> = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter(|s| wanted(s)).filter_map(|s| partner_label(&s.id, &s.title).map(|l| (s.id.clone(), l.to_string()))).collect()
+            self.own_rows(&g).filter(|s| wanted(s)).filter_map(|s| partner_label(&s.id, &s.title).map(|l| (s.id.clone(), l.to_string()))).collect()
         };
         if names.is_empty() {
             return Ok(None);

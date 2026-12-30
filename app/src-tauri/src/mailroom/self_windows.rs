@@ -79,8 +79,11 @@ pub fn read_all(dir: &Path) -> Vec<Entry> {
     out
 }
 
-/// 還有效的登記：程序還在、建立時間對得上。started(pid)＝程序建立時間（查不到＝None）
 pub fn live(dir: &Path, started: &dyn Fn(u32) -> Option<u64>) -> Vec<Entry> {
+    every_live(dir, started).into_iter().filter(|e| crate::bridge::own_windows::is_own(e.pid, None)).collect()
+}
+
+pub fn every_live(dir: &Path, started: &dyn Fn(u32) -> Option<u64>) -> Vec<Entry> {
     read_all(dir).into_iter().filter(|e| e.is_current(started(e.pid))).collect()
 }
 
@@ -98,15 +101,14 @@ pub fn name_problem(dir: &Path, name: &str, pid: u32, taken: &[String], started:
     if taken.iter().any(|t| t == name) {
         return Some(format!("名單上已經有「{name}」，換一個名字"));
     }
-    if live(dir, started).iter().any(|e| e.name == name && e.pid != pid) {
+    if every_live(dir, started).iter().any(|e| e.name == name && e.pid != pid) {
         return Some(format!("「{name}」已經接給另一個視窗了，換一個名字"));
     }
     None
 }
 
-/// 預設名字：agy-1、agy-2…，跳過已被用掉的
 pub fn default_name(dir: &Path, taken: &[String], started: &dyn Fn(u32) -> Option<u64>) -> String {
-    let used: Vec<String> = live(dir, started).into_iter().map(|e| e.name).chain(taken.iter().cloned()).collect();
+    let used: Vec<String> = every_live(dir, started).into_iter().map(|e| e.name).chain(taken.iter().cloned()).collect();
     (1..).map(|n| format!("agy-{n}")).find(|n| !used.contains(n)).unwrap_or_else(|| "agy".into())
 }
 
@@ -134,13 +136,11 @@ pub fn prune(dir: &Path, started: &dyn Fn(u32) -> Option<u64>) -> usize {
     stale.len()
 }
 
-/// 本機活著的 Claude 視窗名（撞名檢查用；pi 視窗與夥伴紀錄的名字由畫面一起給）
 #[cfg(desktop)]
 fn live_claude_names() -> Vec<String> {
-    crate::bridge::roster::read_sessions(crate::claude_dirs::session_dirs(), crate::heartbeat::pid_alive, 0, "").unwrap_or_default().into_iter().map(|w| w.name).collect()
+    crate::bridge::roster::read_every_session_with(crate::claude_dirs::session_dirs(), |p, _| crate::heartbeat::pid_alive(p), 0, "").unwrap_or_default().into_iter().map(|w| w.name).collect()
 }
 
-/// 這個 pid 是不是這台電腦上、使用者自己在前景開的 agy（程序掃描看得到的那一列）
 #[cfg(desktop)]
 fn is_local_foreground_agy(pid: u32) -> bool {
     crate::bridge::procscan::scan_system().into_iter().any(|a| a.pid == pid && ENGINES.contains(&a.engine.as_str()) && !a.background)

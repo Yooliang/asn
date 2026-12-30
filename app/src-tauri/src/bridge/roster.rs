@@ -395,9 +395,13 @@ pub fn read_sessions(dir: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u3
     read_sessions_with(dir, |p, _| alive(p), exclude_pid, exclude_name)
 }
 
-/// 同 read_sessions，但 alive 多收 session 檔的 startedAt（毫秒，沒有就是 0），讓呼叫端能分辨「同一個程序」與「pid 被重用」。
-/// 幾個資料夾一起讀、同一個程序編號只出一列（`claude_dirs::records`）
 pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
+    let mut list = read_every_session_with(dirs, alive, exclude_pid, exclude_name)?;
+    super::own_windows::keep_windows(&mut list);
+    Some(list)
+}
+
+pub fn read_every_session_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
     let (records, coverage) = crate::claude_dirs::records(&dirs.into());
     if coverage == crate::claude_dirs::Coverage::Nothing {
         return None;
