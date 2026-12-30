@@ -4,61 +4,61 @@ use super::ledger_screen::{person_of, with_reader_key, ScreenBook};
 use serde_json::{json, Value};
 use std::path::Path;
 
-const ME: &str = "u:11111111-1111-4111-8111-111111111111";
+pub(crate) const ME: &str = "u:11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "u:22222222-2222-4222-8222-222222222222";
-const ROOM: &str = "r-0123456789ab";
+pub(crate) const ROOM: &str = "r-0123456789ab";
 
-const IN: fn() -> bool = || true;
+pub(crate) const IN: fn() -> bool = || true;
 
-struct Cloud {
-    rows: Vec<(String, i64)>,
+pub(crate) struct Cloud {
+    pub(crate) rows: Vec<(String, i64)>,
 }
 
 impl Cloud {
-    fn say(&mut self, n: usize, ms: i64) {
+    pub(crate) fn say(&mut self, n: usize, ms: i64) {
         for _ in 0..n {
             self.rows.push((format!("第 {} 則", self.rows.len() + 1), ms));
         }
     }
 
-    fn last(&self) -> i64 {
+    pub(crate) fn last(&self) -> i64 {
         self.rows.len() as i64
     }
 
-    fn row(&self, seq: i64) -> Value {
+    pub(crate) fn row(&self, seq: i64) -> Value {
         let (body, ms) = &self.rows[seq as usize - 1];
         json!({"seq": seq, "at": at_text(*ms), "from": "x:amei", "from_name": "小美", "from_kind": "human", "relation": "other", "trust": "member", "from_label": "小美", "body": body, "mentions": [], "is_seed": false, "wake_ok": true, "reply_to": null, "wake_info": null, "read_count": 1})
     }
 
-    fn page(&self, me: &str, visible: i64, since: i64, limit: usize) -> Value {
+    pub(crate) fn page(&self, me: &str, visible: i64, since: i64, limit: usize) -> Value {
         let messages: Vec<Value> = (since.max(visible) + 1..=self.last()).take(limit).map(|s| self.row(s)).collect();
         json!({"since": since, "full": messages.len() >= limit, "messages": messages, "last_seq": self.last(), "key": format!("~{me}"), "seen": true})
     }
 }
 
-fn cloud(n: usize) -> Cloud {
+pub(crate) fn cloud(n: usize) -> Cloud {
     let mut c = Cloud { rows: Vec::new() };
     c.say(n, T0);
     c
 }
 
-fn shelf() -> (tempfile::TempDir, ScreenBook) {
+pub(crate) fn shelf() -> (tempfile::TempDir, ScreenBook) {
     let home = tempfile::tempdir().unwrap();
     let book = ScreenBook::at(home.path());
     (home, book)
 }
 
-fn held(book: &ScreenBook, me: &str, since: i64, limit: i64) -> Vec<(i64, String)> {
+pub(crate) fn held(book: &ScreenBook, me: &str, since: i64, limit: i64) -> Vec<(i64, String)> {
     let got = ok(book.read(me, ROOM, &json!({"from": since + 1, "to": since + limit})));
     let upto = got["missing"][0][0].as_i64().map_or(i64::MAX, |n| n - 1);
     got["messages"].as_array().unwrap().iter().filter(|m| m["seq"].as_i64().unwrap() <= upto).map(|m| (m["seq"].as_i64().unwrap(), m["msg"]["body"].as_str().unwrap().to_string())).collect()
 }
 
-fn numbers(list: &[(i64, String)]) -> Vec<i64> {
+pub(crate) fn numbers(list: &[(i64, String)]) -> Vec<i64> {
     list.iter().map(|m| m.0).collect()
 }
 
-fn state(home: &Path) -> Value {
+pub(crate) fn state(home: &Path) -> Value {
     serde_json::from_slice(&std::fs::read(home.join("ledger/rooms").join(format!("{ROOM}.state.json"))).unwrap()).unwrap()
 }
 
@@ -191,18 +191,27 @@ fn refusing(reason: &str) -> String {
 }
 
 #[test]
-fn 存不下來要講出原因_不當成存好了() {
+fn 別的程式正在寫_說沒存_放手後照常存() {
     let (home, book) = shelf();
     let c = cloud(2);
     let other = Ledger::at(home.path());
     let taken = other.writer().ok().unwrap();
-    assert_eq!(book.take(&IN, ME, ROOM, &c.page(ME, 0, 0, 50))["error"], "not_writer");
+    assert_eq!(book.take(&IN, ME, ROOM, &c.page(ME, 0, 0, 50)), json!({"ok": true, "kept": false}));
+    assert_eq!(held(&book, ME, 0, 50), vec![]);
     drop(taken);
+    ok(book.take(&IN, ME, ROOM, &c.page(ME, 0, 0, 50)));
+    assert_eq!(numbers(&held(&book, ME, 0, 50)), vec![1, 2]);
+}
+
+#[test]
+fn 狀態檔壞了要講出原因_下一次讀完自己修好() {
+    let (home, book) = shelf();
+    let c = cloud(2);
     ok(book.take(&IN, ME, ROOM, &c.page(ME, 0, 0, 50)));
     std::fs::write(home.path().join("ledger/rooms").join(format!("{ROOM}.state.json")), "壞掉").unwrap();
     assert_eq!(book.read(ME, ROOM, &json!({"from": 1, "to": 9}))["error"], "broken_state");
     ok(book.take(&IN, ME, ROOM, &c.page(ME, 0, 0, 50)));
-    assert_eq!(numbers(&held(&book, ME, 0, 50)), vec![1, 2], "下一次讀完自己修好");
+    assert_eq!(numbers(&held(&book, ME, 0, 50)), vec![1, 2]);
 }
 
 #[test]

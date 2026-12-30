@@ -185,18 +185,21 @@ fn _6208_畫面放慢收信時_代收的門檻跟著放寬_不會誤以為畫面
 }
 
 #[test]
-fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_在線與名單回報不問() {
+fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_名單回報不問_在線只在後台給了有效期才放慢() {
     let read = |p: &str| std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(p)).unwrap();
     for (file, fragment) in [
         ("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled)"),
         ("bridge/mod/start_run.rs", "if slow => { core.pull_unpushed(now()).await;"),
+        ("bridge/mod/start_run.rs", "core.unpushed_at(&polls, poll_dur, asked, pulled)"),
+        ("secret_remote/desktop.rs", "poll = rounds(relay.as_ref(), &token,"),
+        ("lib/term_cmds.rs", "let none = app.state::<auth::AuthState>().status().signed_in && term_remote::poll_once(relay.as_ref(), terms.as_ref(), &data_dir).await;\n            let poll = link_asks::Ask::Term.after(none);"),
         ("inbox_mode.rs", "polls.due(Poll::Mail, poll_dur, pulled)"),
         ("accounts/acct_remote/incoming.rs", "report_loop_paced(&INCOMING_WAKE, Duration::from_secs(5), INCOMING_EVERY, polls,"),
         ("lib/setup.rs", "acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned("),
         ("accounts/headless_acct.rs", "acct_remote::report_loop(polls, Duration::from_secs(5), Duration::from_secs(300),"),
         ("accounts/headless_acct.rs", "let polls = relay.link.polls.watch();"),
-        ("secret_remote/desktop.rs", "polls.due(Poll::Command, Duration::from_secs(60), tokio::time::Instant::now())"),
-        ("lib/term_cmds.rs", "polls.due(poll_pace::Poll::Command, gap, tokio::time::Instant::now())"),
+        ("secret_remote/desktop.rs", "polls.due(poll, Duration::from_secs(60), tokio::time::Instant::now())"),
+        ("lib/term_cmds.rs", "polls.due(poll, gap, tokio::time::Instant::now())"),
         ("view/perm_remote.rs", "polls.every(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(tracker.take_every_secs()))"),
         ("view/view_poll.rs", "&wake, &mut polls)"),
         ("device/fp_show.rs", "polls.due(Poll::Command, Duration::from_secs(OPEN_POLL_SECS), tokio::time::Instant::now())"),
@@ -207,9 +210,15 @@ fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_在線與名
     ] {
         assert!(read(file).contains(fragment), "{file} 要走共用的節奏：{fragment}");
     }
-    for (file, fragment) in [("relay/presence_loop.rs", "poll_pace"), ("relay/presence_loop.rs", "polls."), ("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, roster"), ("bridge/mod/start_run.rs", "polls.bell(")] {
+    for (file, fragment) in [("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, roster"), ("bridge/mod/start_run.rs", "polls.bell(")] {
         assert!(!read(file).contains(fragment), "{file} 不能跟著放慢");
     }
+    let presence = read("relay/presence_loop.rs");
+    let presence = presence.split("#[cfg(test)]").next().unwrap();
+    assert!(!presence.contains("poll_pace") && !presence.contains("polls.due") && !presence.contains("polls.every"), "在線回報不能照共用節奏拉長間隔");
+    assert_eq!(presence.matches("polls.").count(), 1, "在線回報只看節奏有沒有變，好馬上重報");
+    assert!(presence.contains("let mut pace = r.link.polls.watch();") && presence.contains("_ = pace.turned() => if !pace.is_slow() {"));
+    assert!(presence.contains("let Some(live) = r.presence_live_wait() else {"), "放慢只照後台接受的有效期");
     assert!(read("bridge/mod/start_run.rs").contains("_ = roster.tick() => core.refresh_roster(now()).await"));
     assert!(read("inbox_mode.rs").contains("_ = roster_t.tick() => roster_once("));
 }

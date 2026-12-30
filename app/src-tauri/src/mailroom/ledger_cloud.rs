@@ -2,7 +2,7 @@ use super::inbox_ledger::{
     count, is_msg, ledger_fill, ledger_hot_row, ledger_intake, row_seq, seq_of, text, CONTEXT, LEDGER_VERSION,
 };
 use super::ledger_desk::is_person;
-use super::ledger_files::{failed, file_names, flat, number, passed, refuse, Access, Answer, Ledger, Room, Writer};
+use super::ledger_files::{failed, file_names, flat, number, only_people_saw, passed, refuse, Access, Answer, Ledger, Room, Writer};
 use super::private_fs;
 use super::room_cursor::{clip, norm, ranges_json, read_ranges, ROOM_ACK_MAX};
 use serde_json::{json, Map, Value};
@@ -116,9 +116,10 @@ pub(crate) fn missing_of(room: &mut Room) -> Answer<Map<String, Value>> {
 }
 
 fn pull_from(room: &Room) -> i64 {
-    if room.end > 0 {
-        return room.end;
-    }
+    if room.end > 0 { room.end } else { first_pull(room) }
+}
+
+fn first_pull(room: &Room) -> i64 {
     let start = |seat: &Value| (number(&seat["cursor"]["acked_seq"]) - CONTEXT as i64).max(number(&seat["visible_from_seq"]));
     room.partners().iter().map(|m| start(&room.seats[m])).min().unwrap_or(0)
 }
@@ -136,6 +137,7 @@ fn sync(w: &Writer, book: &Value, cloud: &Value, now: i64) -> Answer<Value> {
         room.name = cloud["name"].clone();
     }
     let cursors = &cloud["cursors"];
+    let before = room.partners();
     let unplaced = cloud["members"].as_array().map(|members| seat_members(&mut room, members, cursors, &cloud["starts"])).unwrap_or_default();
     let (mut events, mut backfilled) = (Vec::new(), Map::new());
     for member in room.live() {
@@ -156,6 +158,15 @@ fn sync(w: &Writer, book: &Value, cloud: &Value, now: i64) -> Answer<Value> {
     }
     if room.dirty() {
         room.rewrite_hot()?;
+    }
+    let joined: Vec<String> = room.partners().into_iter().filter(|m| !before.contains(m)).collect();
+    if room.end > 0 && !joined.is_empty() {
+        if before.is_empty() {
+            room.pull_again_from(first_pull(&room))?;
+        }
+        let start = |m: &String| number(&room.seats[m]["cursor"]["acked_seq"]).max(number(&room.seats[m]["visible_from_seq"]));
+        let after = joined.iter().map(start).min().unwrap_or(0);
+        room.doubt_gaps(after)?;
     }
     room.add_events(events)?;
     let missing = missing_of(&mut room)?;
@@ -250,13 +261,33 @@ pub(crate) fn take(room: &mut Room, page: Page, batch: &Value) -> Answer<Vec<Val
     Ok(rows)
 }
 
+fn whole_letters(rows: &[Value], member: &str, page: &Page) -> Vec<Value> {
+    let mut rows = rows.to_vec();
+    for row in rows.iter_mut().filter(|row| is_msg(row) && !is_person(member) && only_people_saw(row)) {
+        if let Some(sent) = page.rows.iter().find(|new| seq_of(new) == seq_of(row)) {
+            row["msg"] = sent["msg"].clone();
+        }
+    }
+    rows
+}
+
+fn keep_gaps(rows: &[Value], filled: Vec<Value>) -> Vec<Value> {
+    let mut filled: BTreeMap<i64, Value> = filled.into_iter().filter(is_msg).map(|r| (seq_of(&r), r)).collect();
+    rows.iter().map(|r| if is_msg(r) { filled.remove(&seq_of(r)) } else { None }.unwrap_or_else(|| r.clone())).collect()
+}
+
 pub(crate) fn fill(room: &mut Room, member: &str, page: &Page, batch: &Value) -> Answer<Vec<Value>> {
     let visible = number(&room.seat(member)?["visible_from_seq"]);
     let since = count(&batch["since"]).filter(|since| *since >= visible).ok_or_else(|| refuse("bad_request"))?;
+    let bridged = !room.partners().is_empty();
     let mut fresh = Vec::new();
     let mut patch = |rows: &[Value]| -> Answer<Option<Vec<Value>>> {
+        let rows = whole_letters(rows, member, page);
         let got = passed(ledger_fill(&json!({"rows": rows, "member": member, "since": since, "got": page.rows, "last_seq": page.last, "full": page.full})))?;
-        let new = got["rows"].as_array().cloned().unwrap_or_default();
+        let mut new = got["rows"].as_array().cloned().unwrap_or_default();
+        if bridged && is_person(member) {
+            new = keep_gaps(&rows, new);
+        }
         let had: BTreeSet<i64> = rows.iter().filter(|r| r["per"].get(member).is_some()).map(seq_of).collect();
         fresh.extend(new.iter().filter(|r| r["per"][member]["for_me"] == true && !had.contains(&seq_of(r))).cloned());
         Ok((new != rows).then_some(new))

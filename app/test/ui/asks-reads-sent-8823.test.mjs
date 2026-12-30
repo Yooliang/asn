@@ -19,7 +19,7 @@ import { RESUME_FLOOR_MS, createListPace } from '../../ui/lib/core/paced-query.m
 
 const MIN = 60_000
 const HOUR = 60 * MIN
-const RESUME = { mail_ms: 10 * MIN, for_ms: 3 * HOUR, pull: false, resume_ms: 10 * MIN }
+const RESUME = { mail_ms: 10 * MIN, for_ms: 3 * HOUR, pull: false, resume_ms: 10 * MIN, list_ms: 5 * MIN }
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() }
 const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -125,6 +125,31 @@ test('#8823 密碼請求、終端請求：補漏模式只留兩小時保底，�
     assert.deepEqual(since(), { secret: 1, term: 1 })
     t = RESUME.for_ms + 1; await a.tick()
     assert.deepEqual(since(), { secret: 2, term: 2 }, '期限到了回每 30 秒')
+  } finally { probe.unmount() }
+})
+
+test('#8885 門鈴斷著：補漏正常也照舊每 30 秒問密碼與終端請求；接回來才只留保底，斷線那段不等兩小時', async () => {
+  const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
+  try {
+    let t = 0
+    const pace = createListPace({ now: () => t })
+    const a = narrowAsks(pace, () => t)
+    const { list_ms: _, ...onePath } = RESUME
+    const rounds = async n => { const was = { ...a.n }; for (let i = 0; i < n; i++) { t += SECRET_POLL_MS; await a.tick() } return [a.n.secret - was.secret, a.n.term - was.term] }
+    await a.tick()
+    pace.set(onePath)
+    assert.deepEqual([pace.resuming(), pace.waiting()], [true, false], '補漏正常、門鈴沒通')
+    assert.deepEqual(await rounds(4), [4, 4], '跟沒放慢時一樣')
+    pace.set(RESUME)
+    assert.equal(pace.waiting(), true)
+    assert.deepEqual(await rounds(4), [0, 0], '兩條都通才等通知')
+    pace.set(onePath)
+    assert.deepEqual(await rounds(1), [1, 1], '門鈴一斷，下一輪就問')
+    pace.set({ mail_ms: 10 * MIN, for_ms: 3 * HOUR, pull: false, list_ms: 5 * MIN })
+    assert.equal(pace.waiting(), false, '門鈴通、補漏沒接上也不等')
+    pace.set(RESUME)
+    t += RESUME.for_ms + 1
+    assert.equal(pace.waiting(), false, '期限到了就不算')
   } finally { probe.unmount() }
 })
 

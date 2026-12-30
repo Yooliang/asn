@@ -103,6 +103,7 @@ const ALLOW = {
     ['lib/relay_cmds.rs:signed_required:var:action', 1],
     ['lib/relay_ui_cmds.rs:api:format:avatar', 1],
     ['lib/relay_ui_cmds.rs:api:format:partner_avatar', 1],
+    ['lib/setup.rs:signed_optional:var:action:Some(&token)', 1],
     ['lib/view_backend.rs:signed_required:var:action', 1],
     ['media/attach.rs:api:format:attach_url', 1],
     ['relay/client.rs:api_with:var:action', 1],

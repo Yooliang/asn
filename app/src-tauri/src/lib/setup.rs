@@ -171,9 +171,11 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             guard::crash_notice::send_via(&r, gd, |l| ui_log::log_info(&wd, l)).await;
         });
     }
+    if let (Some(r), true) = (handle.state::<App>().relay.clone(), handle.state::<App>().shot.is_none()) {
+        tauri::async_runtime::spawn(ledger_screen_cmds::keep_ledger(r));
+    }
     #[cfg(target_os = "android")]
     if let Some(r) = handle.state::<App>().relay.clone() {
-        tauri::async_runtime::spawn(android::keep_ledger(r.clone()));
         let node = handle.state::<App>().node.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(10)).await;
@@ -358,6 +360,21 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                         elog!("relay-pace emit failed: {e}");
                     }
                 }));
+                let (rc, hc) = (r.clone(), handle.clone());
+                tauri::async_runtime::spawn(async move {
+                    let call = |action: &'static str, body: Option<serde_json::Value>| {
+                        let (r, h) = (rc.clone(), hc.clone());
+                        async move {
+                            let got = match account::signing_token_checked(&h.state::<auth::AuthState>()).await {
+                                Ok(token) => r.signed_optional(action, body, Some(&token)).await,
+                                Err(f) => Err(format!("no signing token: {f:?}")),
+                            };
+                            r.link.waiting_from(action, &got);
+                            got
+                        }
+                    };
+                    catch_up::run(&rc.link.polls, call, |line| elog!("{line}")).await
+                });
             }
             tauri::async_runtime::spawn(async move {
                 let topic = bell::await_topic(|| r.api("whoami", None), |_| {}).await;

@@ -261,7 +261,25 @@ impl Core {
         self.log.line(&format!("reply from {from} -> {} id={id} sent={sent}: that mail was not waiting", o.from_node));
     }
 
+    fn asked_partner(&self, id: &str) -> Option<PartnerId> {
+        let mail = self.pending.iter().chain(self.past.iter().rev()).find(|p| p.id == id).and_then(|p| p.target_id.clone());
+        mail.or_else(|| self.told_only.get(id).and_then(|(to, _, _)| to.clone()))
+    }
+
+    pub(super) async fn on_engine_reply(&mut self, from: &str, text: &str, mail_id: Option<String>) {
+        let who = mail_id.as_deref().and_then(|id| self.asked_partner(id));
+        let now = who.as_ref().map(|id| self.shown_of(id)).filter(|n| n != from && self.is_engine_window(n));
+        if let Some(now) = &now {
+            self.log.line(&format!("reply id={}: the window was {from} when the mail arrived, now {now}", mail_id.as_deref().unwrap_or("-")));
+        }
+        self.reply_from(who, now.as_deref().unwrap_or(from), text, mail_id).await;
+    }
+
     pub async fn on_reply(&mut self, from: &str, text: &str, mail_id: Option<String>) {
+        self.reply_from(None, from, text, mail_id).await;
+    }
+
+    async fn reply_from(&mut self, who: Option<PartnerId>, from: &str, text: &str, mail_id: Option<String>) {
         let mut text = text.to_string();
         let mut mail_id = mail_id;
         let mut expects: Option<bool> = None;
@@ -296,12 +314,10 @@ impl Core {
                 mail_id = Some(sid);
             }
         }
-        // 候選：這個視窗的、已轉交完成的信。還在等的優先；沒有才輪到已通知過「沒回」仍保留的（遲到的回覆，先進先出）。
-        // 照代號對（同名的別位對不上）；回覆的視窗剛關掉、名單上沒有了，目錄還認得它是哪位
-        let replier = self.partner_seen(from);
-        // 名單上同名好幾位：只憑視窗名認不出是誰在回，不配到任何一封信（不取名單排第一的那位），照對不上的回覆處理
+        let known = who.is_some();
+        let replier = who.or_else(|| self.partner_seen(from));
         let same_name = self.partners_at(None, from).len();
-        if same_name > 1 {
+        if same_name > 1 && !known {
             self.log.line(&format!("reply from {from}: {same_name} windows share this name, cannot tell which one replied: not matched to any mail (re={})", mail_id.as_deref().unwrap_or("-")));
         }
         let theirs = |p: &Pending| replier.is_some() && p.target_id == replier;
@@ -387,7 +403,7 @@ impl Core {
             self.reply_fail.insert(o.id.clone().into());
         }
         match outcome {
-            outbox::ReplyOutcome::Sent => self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &Self::node_agent(&o.from_node, &o.from_agent), &o.id, &text, &[]),
+            outbox::ReplyOutcome::Sent => self.corr_note(to.as_ref(), Dir::Replied, from, &Self::node_agent(&o.from_node, &o.from_agent), &o.id, &text, &[]),
             outbox::ReplyOutcome::Stored => {}
             outbox::ReplyOutcome::Failed => {
                 if !deferred && !self.is_engine_window(from) {

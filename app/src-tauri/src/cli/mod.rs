@@ -72,8 +72,11 @@ pub struct Io<'a> {
 }
 impl Io<'_> {
     pub fn outln(&mut self, s: &str) {
-        let _ = writeln!(self.out, "{s}");
-        let _ = self.out.flush();
+        let _ = self.put(s);
+    }
+    pub fn put(&mut self, s: &str) -> std::io::Result<()> {
+        writeln!(self.out, "{s}")?;
+        self.out.flush()
     }
     pub fn errln(&mut self, s: &str) {
         let _ = writeln!(self.err, "{s}");

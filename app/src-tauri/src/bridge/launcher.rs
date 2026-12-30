@@ -544,7 +544,7 @@ impl Launcher {
         Ok(())
     }
 
-    pub async fn pull(self: &Arc<Self>) {
+    pub async fn pull(self: &Arc<Self>) -> bool {
         let (asked, unsent) = (crate::handed::asking(), self.results.unsent());
         let v = match self.relay.api("launch_pending", Some(json!({ "again": true }))).await {
             Ok(v) => v,
@@ -552,7 +552,7 @@ impl Launcher {
                 if !e.contains("HTTP 404") {
                     self.log.line(&format!("launch_pending failed: {e}"));
                 }
-                return;
+                return false;
             }
         };
         self.results.resend();
@@ -564,6 +564,7 @@ impl Launcher {
             }
         }
         self.cancel_all(&v).await;
+        crate::link_asks::none_in(&v, "launches") && crate::link_asks::no_extra(&v, "cancels")
     }
 
     async fn begin(self: &Arc<Self>, l: Value) {

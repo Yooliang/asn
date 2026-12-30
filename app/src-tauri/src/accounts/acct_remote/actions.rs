@@ -1,6 +1,11 @@
 use super::*;
 
+#[cfg(test)]
 pub async fn pending(relay: &Relay, data_dir: &Path) -> Result<Vec<Pending>, String> {
+    Ok(pending_round(relay, data_dir).await?.0)
+}
+
+pub(super) async fn pending_round(relay: &Relay, data_dir: &Path) -> Result<(Vec<Pending>, bool), String> {
     flush_outbox(relay, data_dir).await;
     let v = relay.api("acct_switch_pending", Some(json!({ "again": true }))).await?;
     let allow = allow_switch(data_dir);
@@ -47,10 +52,10 @@ pub async fn pending(relay: &Relay, data_dir: &Path) -> Result<Vec<Pending>, Str
         }
     }
     taken_persist(data_dir);
-    Ok(out)
+    let none = out.is_empty() && crate::link_asks::none_in(&v, "requests") && outbox_read(data_dir).is_empty();
+    Ok((out, none))
 }
 
-/// 使用者按了確認（或設定為信任自己的設備）：在本機切換並回報結果
 pub async fn apply(relay: &Relay, data_dir: &Path, id: String, confirmed: bool) -> Result<Value, String> {
     let switch = local_switch_of(&vendor_of(&id));
     apply_with(relay, data_dir, id, confirmed, switch).await

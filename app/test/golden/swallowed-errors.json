@@ -21,7 +21,6 @@
   "files": {
     "app/src-tauri/src/accounts/account.rs": 3,
     "app/src-tauri/src/accounts/acct_remote/outbox.rs": 2,
-    "app/src-tauri/src/accounts/acct_remote/reporting.rs": 1,
     "app/src-tauri/src/accounts/acct_remote/taken.rs": 5,
     "app/src-tauri/src/accounts/auth.rs": 1,
     "app/src-tauri/src/accounts/auth/pkce_loopback.rs": 4,
@@ -76,7 +75,7 @@
     "app/src-tauri/src/cell_macros.rs": 1,
     "app/src-tauri/src/cli/forward_gate_cmd.rs": 1,
     "app/src-tauri/src/cli/gemini_quota_cmd.rs": 1,
-    "app/src-tauri/src/cli/mod.rs": 4,
+    "app/src-tauri/src/cli/mod.rs": 3,
     "app/src-tauri/src/cli/quota_cmd.rs": 3,
     "app/src-tauri/src/cli/room.rs": 2,
     "app/src-tauri/src/cli/secret.rs": 3,
