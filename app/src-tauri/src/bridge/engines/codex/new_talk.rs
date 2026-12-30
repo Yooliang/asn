@@ -27,6 +27,12 @@ struct Seat {
 #[derive(Default)]
 pub(super) struct Seats(HashMap<u32, Seat>);
 
+impl Seats {
+    fn drop_closed(&mut self) {
+        self.0.retain(|pid, s| s.started.is_some() && crate::heartbeat::process_started_ms(*pid) == s.started);
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Followed {
     pub behind: Vec<String>,
@@ -101,6 +107,7 @@ impl Inner {
 
     pub(super) async fn follow_new_talks(&self, held: &ThreadIdSet) -> Followed {
         let mut out = Followed::default();
+        self.seats.lock().unwrap().drop_closed();
         for (pid, mut talks) in talks_per_window(&self.home, held) {
             let left = self.left_in(pid).filter(|b| !held.contains(&b.id));
             if let (1, None) = (talks.len(), &left) {
@@ -176,6 +183,20 @@ mod tests {
     fn _7743_對話代號前段就是建立的時間_不是這種代號就不猜() {
         assert_eq!(born_ms("01a2b61e-abc7-7821-89cb-fd4cc4e52110"), Some(0x01a2b61eabc7));
         assert_eq!(born_ms("01a2b61e-abc7-4821-89cb-fd4cc4e52110"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn _7743_視窗關掉以後不再記著它在哪一段() {
+        let me = std::process::id();
+        let now = crate::heartbeat::process_started_ms(me);
+        let seat = |started| Seat { started, talk: Held { id: "t".into(), since: 1 }, between: true };
+        let mut seats = Seats([(me, seat(now)), (u32::MAX, seat(Some(1)))].into());
+        seats.drop_closed();
+        assert_eq!(seats.0.keys().collect::<Vec<_>>(), [&me]);
+        seats.0.insert(me, seat(Some(1)));
+        seats.drop_closed();
+        assert!(seats.0.is_empty(), "同一個編號換了別的程序");
     }
 
     #[test]
