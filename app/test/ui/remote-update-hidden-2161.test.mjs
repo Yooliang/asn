@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import { createRemoteUpdateFlow } from '../../ui/lib/update/remote-update-flow.mjs'
+import { createListPace } from '../../ui/lib/core/paced-query.mjs'
 
 const coreRoster = fs.readFileSync(new URL('../../ui/pages/list/core-roster.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const block = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); assert.ok(a >= 0 && b > a, `找得到「${from}」到「${to}」`); return src.slice(a, b + to.length) }
@@ -16,7 +17,7 @@ function boot(t, mineNow) {
   const remoteMine = { value: mineNow }
   const code = `${block(coreRoster, 'const remoteFlow', '\n})\n')}\nreturn remoteFlow`
   const env = {
-    document: { visibilityState: 'visible' }, createRemoteUpdateFlow, remoteMine, remoteErr: {}, remoteUnread: { value: false }, plainMessage: String, rosterScreen,
+    document: { visibilityState: 'visible' }, createRemoteUpdateFlow, remoteMine, remoteErr: {}, remoteUnread: { value: false }, plainMessage: String, rosterScreen, listPace: createListPace(),
     updateApi: { remoteStatus: async () => { calls.status++; return { nodes: Object.entries(remoteMine.value).map(([id, v]) => ({ id, update: v })) } }, remoteRequest: async () => {} },
   }
   const flow = new Function(...Object.keys(env), code)(...Object.values(env))

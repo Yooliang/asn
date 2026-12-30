@@ -105,20 +105,18 @@ test('mobileRemoteInputApi：指紋還沒確認過的電腦，直接講怎麼做
 
 test('chatpane：切換鈕只在手機且看得到時出現，字與電腦版同一份', () => {
   const src = jsSource('ui/lib/chat/chatpane.mjs')
-  assert.match(src, /const mSwitch = computed\(\(\) => props\.noBar && canRemote\.value\)/)
-  // 擁有者 11-10：一顆按鈕、放在這排最後面（emoji 選單之前）、不做選中樣式；字與圖示寫按了會去哪裡
-  assert.match(src, /<button class="tool icon m-sw m-term-switch" type="button" v-if="mSwitch" :aria-label="mToggle\.label"/)
+  assert.match(src, /const mSwitch = computed\(\(\) => props\.noBar && \(canRemote\.value \|\| viewWhy\.value !== ''\)\)/)
+  assert.match(src, /<button class="tool icon m-sw m-term-switch" type="button" v-if="mSwitch" :aria-disabled="mToggle\.off \? 'true' : null" :aria-label="mToggle\.label"/)
   assert.doesNotMatch(src.slice(src.indexOf('m-term-switch') - 200, src.indexOf('m-term-switch') + 400), /aria-pressed|\bon: /, '不做選中樣式')
   assert.match(src, /@click="remoteShown \? showMsgs\(\) : showTerm\(\)"/)
-  assert.match(src, /const mToggle = computed\(\(\) => mTermToggle\(remoteShown\.value\)\)/)
-  // 切換放在下方圖示列（compose-row 的 toolbar 裡），不再是頂端的大切換列
+  assert.match(src, /const mToggle = computed\(\(\) => \(\{ \.\.\.mTermToggle\(remoteShown\.value\), off: viewWhy\.value \}\)\)/)
   const row = src.slice(src.indexOf('<div class="compose-row"'))
   assert.ok(row.indexOf('m-term-switch') > 0 && row.indexOf('m-term-switch') < row.indexOf('<form class="composer"'), '切換鈕要在下方圖示列')
   assert.ok(row.indexOf('m-term-switch') > row.indexOf('class="tool icon mic"') && row.indexOf('m-term-switch') < row.indexOf('<div class="picker"'), '切換鈕放在這排最後面')
   assert.equal((src.match(/m-term-switch/g) || []).length, 1, '頂端不能再有一列切換')
   assert.match(src, /'is-term': mSwitch && remoteShown/, '看終端時收起輸入框')
   assert.match(src, /if \(props\.viewActive !== null\) \{ if \(!a\) \{ remoteOn\.value = false; remoteTyping\.value = false \} return \}/, '離開對話分頁就結束觀看與打字（手機沒有寬限，只有電腦版有）；回來不自動重新開始打字')
-  assert.match(src, /const showTerm = \(\) => \{ remoteOn\.value = true; remoteTyping\.value = false \}/, '切到終端先只看，打字要本人從輸入框送出才開始')
+  assert.match(src, /const showTerm = \(\) => \{ if \(viewWhy\.value\) \{ toggleWhy\(\); return \} remoteOn\.value = true; remoteTyping\.value = false \}/, '切到終端先只看，打字要本人從輸入框送出才開始')
   assert.match(src, /:active="remoteLive"/)
 })
 

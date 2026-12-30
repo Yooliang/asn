@@ -1,7 +1,7 @@
 use crate::bell::{BellKind, Ring};
 use crate::link_asks::{Ask, Asks};
 use crate::link_run::Rings;
-use crate::poll_pace::{Health, Poll, ASK_FLOOR, WAITING_GOOD_FOR};
+use crate::poll_pace::{Health, Poll, WAITING_GOOD_FOR};
 use serde_json::{json, Value};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -93,7 +93,7 @@ fn _8860_補漏失敗_斷線_關掉放慢_都馬上回原節奏_重新接上要�
 }
 
 #[test]
-fn _8860_一小時保底_太久沒有新的補漏就提早問_不會比原節奏快() {
+fn _8903_補漏一直接住就一直等通知_不再一小時自己問_太久沒有新的補漏就回原節奏_不會比原節奏快() {
     let rings = Rings::default();
     let _ear = rings.subscribe();
     settle(&rings);
@@ -103,7 +103,7 @@ fn _8860_一小時保底_太久沒有新的補漏就提早問_不會比原節奏
     let near = |at: Instant, want: Instant| at.max(want) - at.min(want) < Duration::from_secs(1);
     assert!(near(polls.next(&Ask::ALL, PLAIN, heard), heard + WAITING_GOOD_FOR), "二十五分鐘沒有新的補漏就回原節奏");
     if let Some(long_ago) = heard.checked_sub(Duration::from_secs(3000)) {
-        assert!(near(polls.next(&Ask::ALL, PLAIN, long_ago), long_ago + ASK_FLOOR), "上次問過滿一小時一定再問一次");
+        assert!(near(polls.next(&Ask::ALL, PLAIN, long_ago), heard + WAITING_GOOD_FOR), "上次問過已經一小時，補漏剛接住就照樣等，保底交給補漏");
     }
     let slower = WAITING_GOOD_FOR * 2;
     assert_eq!(polls.next(&Ask::ALL, slower, heard), heard + slower);
@@ -193,4 +193,27 @@ async fn _8860_接真的十分鐘補漏_補漏成功就等通知_失敗就回原
     task.abort();
     let setup = include_str!("../lib/setup.rs");
     assert!(setup.contains("r.link.waiting_from(action, &got);"), "電腦版的補漏要把結果交過來");
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8903_補漏每十分鐘接住_三小時六種都不自己問_補漏停了二十五分鐘內回原節奏() {
+    let rings = std::sync::Arc::new(Rings::default());
+    let _ear = rings.subscribe();
+    settle(&rings);
+    let keep = rings.clone();
+    let resumes = tokio::spawn(async move {
+        loop {
+            keep.waiting_heard(&none_waiting());
+            tokio::time::sleep(crate::poll_pace::RESUME_EVERY).await;
+        }
+    });
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let from = Instant::now();
+    let mut polls = rings.polls.watch();
+    let asked = tokio::time::timeout(Duration::from_secs(3 * 3600), polls.due(Poll::Asked(Ask::View), PLAIN, from)).await;
+    assert!(asked.is_err(), "補漏一直接住，三小時都不用自己問");
+    resumes.abort();
+    let stopped = Instant::now();
+    polls.due(Poll::Asked(Ask::View), PLAIN, stopped).await;
+    assert!(stopped.elapsed() <= WAITING_GOOD_FOR, "補漏停了，最晚二十五分鐘回原節奏：{:?}", stopped.elapsed());
 }

@@ -63,6 +63,7 @@ import { createRemovedCheck, pruneRemoved, withoutRemoved } from '../../lib/devi
 import { withProgress } from '../../lib/update/update.mjs'
 import { forgetOnLeave } from '../../lib/web/web-ledger.mjs'
 import { webSession } from '../../lib/web/web-session.mjs'
+import { webMineView } from '../../lib/web/web-view.mjs'
 import { createDmState, withPairs } from '../../lib/chat/pair-transport.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { chatsStore, devPrefs, devSync, info, installUpdate, listPace, me, refreshReleases, releases, saveHealth, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
@@ -127,17 +128,18 @@ export async function confirmLocalNotice() {
 
 const remoteMine = ref({}), remoteErr = reactive({}), remoteUnread = ref(false)
 export const remoteFlow = createRemoteUpdateFlow({
-  mine: remoteMine, errs: remoteErr, unread: remoteUnread, errorText: plainMessage, isHidden: () => !rosterScreen.visible(),
+  mine: remoteMine, errs: remoteErr, unread: remoteUnread, errorText: plainMessage, isHidden: () => !rosterScreen.visible(), pace: listPace,
   api: { remoteStatus: () => updateApi.remoteStatus(), remoteRequest: node => updateApi.remoteRequest(node) },
 })
 const refreshRemoteUpd = remoteFlow.refresh
 const scheduleRemoteUpd = remoteFlow.schedule
 const { relay: transport, remoteView: remoteViewApi, remoteInput: remoteInputApi, forgetLedger, rooms: roomsApi } = transportsFor(caps)
 if (isWeb) forgetOnLeave(webSession, forgetLedger)
-export { remoteInputApi as deskRemoteInput }
+export const deskRemoteInput = isWeb ? null : remoteInputApi
 export const mineViewApi = {
   ...remoteViewApi,
   available: async node => await remoteFlow.owns(node) && remoteViewApi.available(node),
+  ...(isWeb ? webMineView({ api: remoteViewApi, seen: node => Boolean(asnMap.value[node]) }) : {}),
 }
 export const remoteBtn = node => remoteUpdateButton({ mine: remoteMine.value, node, version: asnBadge(node)?.version, releases, platform: platformOf(node), self: node === info.node, phone: isPhoneNode(node, { friends: friends.value }), localErr: remoteErr[node], feed: updateFeed.value, local: upd })
 export const requestRemoteUpdate = node => (node === info.node ? installUpdate() : remoteFlow.request(node))
@@ -224,10 +226,11 @@ const chatShownId = chatSeenBy(() => windowApi.mainVisible(), id => windowApi.ch
 const chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
 export const rosterShown = () => rosterScreen.visible()
+export const phoneRest = { pushed: () => false }
 export const dm = createDmState()
 export const core = new AsnCore({
   transport: withPairs(transport, { dm }), store: saveHealth.watchStore('chats', chatsStore), selfNode: info.node, windowName: info.window_name,
-  isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork, listPace,
+  isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork, listPace, mailRests: caps.push ? () => phoneRest.pushed() : null,
   aliases: info.old_names, removedNodes: () => devPrefs.deviceRemoved,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: PHONE_BACKLOG_AFTER_MS,
   log: m => console.info('[ASN]', m), ...(isWeb ? { saveLimit: WEB_SAVE_LIMIT } : {}),
@@ -246,6 +249,9 @@ if (!info.shot) {
     if (rosterScreen.visible()) void refreshRemoteUpd().then(scheduleRemoteUpd)
     else scheduleRemoteUpd()
   })
+  const askRemoteUpd = () => { if (rosterScreen.visible()) void remoteFlow.look() }
+  listPace.onTurn(() => { if (listPace.resuming()) askRemoteUpd() })
+  listPace.onChanged('remote_update', askRemoteUpd)
 }
 
 const roomLeft = createRoomLeftWatch({
@@ -399,7 +405,7 @@ core.on('state', sync)
 core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
 export const roomBells = createRoomBellGate({ refresh: () => refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })
-export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: async () => { const ms = roomFails > 0 ? 60_000 : listPace.ms(60_000); return ms > 60_000 && (hub.anyUnread() || await hub.awaitingReads()) ? 60_000 : soonerAfterFails(roomFails, ms) }, hiddenMs: () => (hub.anyUnread() ? 60_000 : listPace.floor(5 * 60_000)) })
+export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: async () => { const ms = roomFails > 0 ? 60_000 : listPace.ms(60_000); return ms > 60_000 && (hub.anyUnread() || await hub.awaitingReads()) ? 60_000 : soonerAfterFails(roomFails, ms) }, hiddenMs: () => listPace.hidden(hub.anyUnread() ? 60_000 : listPace.floor(5 * 60_000)) })
 listPace.onTurn(() => void roomsPace.wake(true))
 listPace.onChanged('rooms', () => void roomsPace.wake(true))
 let roomFails = 0
