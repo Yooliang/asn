@@ -44,8 +44,8 @@
           ]
         },
         "mail-out": {
-          "status": "todo",
-          "why": "還沒寫",
+          "status": "done",
+          "why": "Linux 用真的 Codex 試過；沒有在 Windows、Mac 真機試過",
           "issues": [
             7814
           ]
@@ -61,8 +61,8 @@
           ]
         },
         "file-out": {
-          "status": "todo",
-          "why": "還沒寫",
+          "status": "done",
+          "why": "一次最多 4 個、只能寄工作資料夾裡的檔；沒有在 Windows、Mac 真機試過",
           "issues": [
             7814
           ]

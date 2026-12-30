@@ -1,3 +1,4 @@
+mod mail_tool;
 mod opened;
 mod server;
 mod trust;
@@ -128,7 +129,16 @@ fn append_resume(args: &[String], command: &str, thread_id: &str) -> Vec<String>
     out
 }
 
-/// 組好最後的啟動參數（直接改 args）：建一段新對話，尾端補 `resume <新代號>`；使用者自己寫了別的接續寫法就不碰
+fn insert_config(args: &mut Vec<String>, command: &str, value: &str) {
+    if is_string_form(command, args) {
+        let at = args[1].rfind(" resume ").unwrap_or(args[1].len());
+        args[1].insert_str(at, &format!(" -c {}", shell_quote(value)));
+    } else {
+        let at = args.iter().position(|a| a == "resume").unwrap_or(args.len());
+        args.splice(at..at, ["-c".to_string(), value.to_string()]);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn apply_core(
     args: &mut Vec<String>,
@@ -192,11 +202,16 @@ pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engin
     }
     let out = apply_real_inner(args, command, name, cwd, model, &env);
     if out.is_ok() {
-        let home = crate::bridge::engines::codex::codex_home(&env, &crate::identity::home_dir());
-        trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
+        add_run_config(args, command, cwd, &env);
     }
     super::opening::release("", typed);
     out
+}
+
+fn add_run_config(args: &mut Vec<String>, command: &str, cwd: &str, env: &[(String, String)]) {
+    let home = crate::bridge::engines::codex::codex_home(env, &crate::identity::home_dir());
+    trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
+    mail_tool::add_mail_tool(args, command, crate::cli::cli_exe().as_deref(), &|m| elog!("{m}"));
 }
 
 fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str, model: Option<&str>, env: &[(String, String)]) -> Result<(), String> {
