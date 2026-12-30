@@ -356,11 +356,15 @@ impl Core {
         }
     }
 
-    /// 寄一則視窗的回信：帶 reply_client_id 給的編號寄一次（relay 內層照舊快速重試）。
-    /// 暫時性失敗進寄件匣；同一封信前面的片段還在寄件匣時，後面的片段直接排在後面（保序）。
-    /// 前段已存進寄件匣、後段卻存不進去（寫檔失敗、單筆超過 2MB）：不能回 Failed——Failed 會讓原信留在信箱重新投遞，
-    /// 視窗又用新的 client_id 重答一次，前段就重複寄了。改成整封信標記放棄、通知原寄件人，仍回 Stored 讓原信照常 ack
     pub(super) async fn send_reply(&mut self, from: &str, o: &Origin, body: &str, expects: Option<bool>) -> ReplyOutcome {
+        if self.outbox.was_given_up(&o.id) {
+            self.drop_late_part(from, o);
+            return ReplyOutcome::Stored;
+        }
+        self.send_part(from, o, body, expects).await
+    }
+
+    pub(super) async fn send_part(&mut self, from: &str, o: &Origin, body: &str, expects: Option<bool>) -> ReplyOutcome {
         let raw = dev_prefix::without_old_head(body, true);
         let body = dev_prefix::with_notice_prefix(raw, true, None);
         let item = OutboxItem {
@@ -374,10 +378,6 @@ impl Core {
             first_failed_at: self.now,
             ..Default::default()
         };
-        if self.outbox.was_given_up(&o.id) {
-            self.drop_late_part(from, o);
-            return ReplyOutcome::Stored;
-        }
         if self.outbox.has_reply(&o.id) {
             return match self.outbox_store(item, true).await {
                 ReplyOutcome::Failed => {

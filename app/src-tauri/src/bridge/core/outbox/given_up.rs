@@ -4,7 +4,7 @@ pub(super) const GIVEN_UP_MAX: usize = 500;
 
 impl Outbox {
     pub(super) fn note_given_up(&mut self, reply_to: &str) {
-        self.forget_given_up(reply_to);
+        self.given_up.retain(|(m, _)| m.as_str() != reply_to);
         self.given_up.push_back((MailId::from(reply_to.to_string()), false));
         while self.given_up.len() > GIVEN_UP_MAX {
             self.given_up.pop_front();
@@ -15,12 +15,8 @@ impl Outbox {
         self.has_gave_up(reply_to) || self.given_up.iter().any(|(m, _)| m.as_str() == reply_to)
     }
 
-    pub(in crate::bridge::core) fn forget_given_up(&mut self, reply_to: &str) {
-        self.given_up.retain(|(m, _)| m.as_str() != reply_to);
-    }
-
-    fn first_drop(&mut self, reply_to: &str) -> bool {
-        self.given_up.iter_mut().find(|(m, _)| m.as_str() == reply_to).is_some_and(|(_, told)| !std::mem::replace(told, true))
+    fn untold(&mut self, reply_to: &str) -> Option<&mut bool> {
+        self.given_up.iter_mut().find(|(m, _)| m.as_str() == reply_to).map(|(_, told)| told).filter(|told| !**told)
     }
 
     pub(super) fn tomb_clear(&mut self) {
@@ -35,8 +31,12 @@ impl Outbox {
 impl Core {
     pub(super) fn drop_late_part(&mut self, from: &str, o: &Origin) {
         self.log.line(&format!("reply id={} later part dropped: the mail was already given up", o.id));
-        if self.outbox.first_drop(&o.id) && !self.is_engine_window(from) {
-            self.tell_window(self.partner_at(from).as_ref(), &crate::i18n::text("zh-Hant", "bridge.reply_given_up", &[("id", &o.id)]));
+        if self.outbox.untold(&o.id).is_none() || self.is_engine_window(from) {
+            return;
+        }
+        let text = crate::i18n::text("zh-Hant", "bridge.reply_given_up", &[("id", &o.id)]);
+        if self.told_window(self.partner_at(from).as_ref(), &text) {
+            self.outbox.untold(&o.id).into_iter().for_each(|told| *told = true);
         }
     }
 

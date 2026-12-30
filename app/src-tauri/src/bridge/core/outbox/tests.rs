@@ -102,6 +102,10 @@ fn 壞檔清理_刪除失敗只記_log() {
 
 #[test]
 fn _1959_放棄過的信最多記五百封_舊的先忘_記過的重記算最新() {
+    let mut twice = Outbox::default();
+    twice.note_given_up("m0");
+    twice.note_given_up("m0");
+    assert_eq!(twice.given_up.len(), 1);
     let mut ob = Outbox::default();
     for n in 0..given_up::GIVEN_UP_MAX {
         ob.note_given_up(&format!("m{n}"));

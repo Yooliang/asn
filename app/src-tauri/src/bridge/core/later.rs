@@ -39,8 +39,12 @@ impl Core {
             return self.log.line(&format!("later result from {from} id={id} posted={ok}"));
         }
         let to = Self::node_agent(&o.from_node, &o.from_agent);
-        self.outbox.forget_given_up(&o.id);
-        let sent = !matches!(self.send_reply_parts(from, &o, text, None).await.0, outbox::ReplyOutcome::Failed);
+        let mut sent = true;
+        let mut parts = reply_parts::reply_parts(text).into_iter().peekable();
+        while let Some(part) = parts.next().filter(|_| sent) {
+            let expects = parts.peek().map(|_| false);
+            sent = !matches!(self.send_part(from, &o, &part, expects).await, outbox::ReplyOutcome::Failed);
+        }
         if sent {
             self.corr_note(who.as_ref(), Dir::Replied, from, &to, &o.id, text, &[]);
         }

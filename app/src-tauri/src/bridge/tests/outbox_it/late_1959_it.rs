@@ -42,6 +42,7 @@ async fn 放棄通知送達之後_後段才到也不寄_視窗知道一次_別�
     assert_eq!((attempts(&h).len(), h.core.outbox_ids().len()), (before, 0), "沒有寄、也沒有排進去");
     assert!(h.core.log.has("later part dropped"));
     assert_eq!(told(&h), 1, "{:?}", h.said());
+    assert!(!h.said().iter().any(|s| s.contains("寄送失敗")), "擋下來不算寄送失敗：{:?}", h.said());
     h.forward(mail(2, json!({})), t + 3_000).await;
     reply(&mut h, "另一封的回信", t + 4_000).await;
     assert_eq!(h.fr.sent().len(), 1, "別封照寄");
@@ -97,6 +98,106 @@ async fn 背景工作後來的結果是另一件事_先前那則放棄了也照�
     h.core.on_engine_event(EngineEvent::Later { from: "T-乙".into(), id: uid(1), text: "跑完的結果".into() }, T0 + 20_000).await;
     let sent: Vec<Value> = h.fr.sent().iter().map(|m| m["body"].clone()).collect();
     assert_eq!(sent, [json!("跑完的結果")], "{:?}", h.core.log.recent());
+    again(&mut h, LATE, T0 + 21_000).await;
+    assert_eq!((h.fr.sent().len(), h.core.outbox_ids().len(), told(&h)), (1, 0, 1), "先前那則晚到的後段照樣不寄");
+}
+
+#[tokio::test]
+async fn 背景工作的結果到的時候放棄通知還沒送到_排著等_通知送到後照寄() {
+    let mut h = rig().await;
+    {
+        let mut s = h.fr.st.lock().unwrap();
+        (s.bridge_notice_on, s.notice_fail_n) = (true, 1_000);
+    }
+    set_fail(&h, 1, 503);
+    reply(&mut h, "先回一句", T0 + 3_000).await;
+    reject_next_resend(&h);
+    h.core.tick(T0 + 18_000).await;
+    assert_eq!(h.core.outbox_pending_notices(), 1);
+    let long = format!("{}\n{}", "甲".repeat(9_000), "乙".repeat(9_000));
+    h.core.on_engine_event(EngineEvent::Later { from: "T-乙".into(), id: uid(1), text: long.clone() }, T0 + 20_000).await;
+    assert!(h.fr.sent().is_empty() && h.core.outbox_ids().len() > 1, "排在通知後面：{:?}", h.core.log.recent());
+    again(&mut h, LATE, T0 + 21_000).await;
+    h.fr.st.lock().unwrap().notice_fail_n = 0;
+    for n in 1..6 {
+        h.core.tick(T0 + 21_000 + n * 120_000).await;
+    }
+    let sent: String = h.fr.sent().iter().map(|m| m["body"].as_str().unwrap().to_string()).collect();
+    assert!(sent.contains(&"甲".repeat(100)) && sent.contains(&"乙".repeat(100)) && !sent.contains(LATE));
+    assert_eq!((h.core.outbox_ids().len(), h.fr.st.lock().unwrap().bridge_notices.len()), (0, 1));
+}
+
+#[tokio::test]
+async fn 放棄通知還沒送到就重開_後段一樣不寄() {
+    let mut h = rig().await;
+    {
+        let mut s = h.fr.st.lock().unwrap();
+        (s.bridge_notice_on, s.notice_fail_n) = (true, 1_000);
+    }
+    set_fail(&h, 1, 503);
+    reply(&mut h, "前半段", T0 + 3_000).await;
+    reject_next_resend(&h);
+    h.core.tick(T0 + 18_000).await;
+    assert_eq!(h.core.outbox_pending_notices(), 1);
+    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), Arc::new(FakeSink::default()), T0 + 19_000);
+    let before = attempts(&h).len();
+    let line = reply_block("T-乙", &format!("[RELAY 寄信] to=W/W-政策 re={} reply=no\n{LATE}", uid(1)));
+    h.core.on_worker_line(res(&line), T0 + 20_000).await;
+    assert_eq!((attempts(&h).len(), h.core.outbox_ids().len()), (before, 1), "{:?}", h.core.log.recent());
+}
+
+#[tokio::test]
+async fn 告訴視窗沒送到_下一段再說一次() {
+    let (mut h, t) = given_up_and_told().await;
+    h.sink.down.store(true, Ordering::SeqCst);
+    again(&mut h, LATE, t + 1_000).await;
+    h.sink.down.store(false, Ordering::SeqCst);
+    let before = told(&h);
+    again(&mut h, "再晚一點的一段", t + 2_000).await;
+    again(&mut h, "又一段", t + 3_000).await;
+    assert_eq!(told(&h), before + 1);
+}
+
+#[tokio::test]
+async fn 寄件匣存不進去時_沒擠掉的那封不算放棄() {
+    let mut h = rig().await;
+    h.fr.st.lock().unwrap().bridge_notice_on = true;
+    set_fail(&h, 1, 503);
+    reply(&mut h, "前半段", T0 + 3_000).await;
+    for n in 0..199 {
+        h.core.outbox_test_push(&uid(5000 + n), vec![], T0, T0 + 1_000_000);
+    }
+    h.forward(mail(2, json!({})), T0 + 4_000).await;
+    let saved = block_next_save(&h);
+    set_fail(&h, 1, 503);
+    reply(&mut h, "另一封", T0 + 5_000).await;
+    unblock_save(&h, saved);
+    assert!(h.core.outbox_reply_tos().contains(&uid(1)), "沒存成，原本那封還在");
+    again(&mut h, LATE, T0 + 6_000).await;
+    assert_eq!(h.core.outbox_reply_tos().iter().filter(|m| **m == uid(1)).count(), 2, "後段接著排：{:?}", h.core.log.recent());
+    assert_eq!(told(&h), 0);
+}
+
+#[tokio::test]
+async fn 背景執行的夥伴_後段不寄_也不發視窗說明() {
+    use crate::bridge::engines::{self, EngineCtx, PidBook};
+    let (mut h, t) = given_up_and_told().await;
+    let home = tempfile::tempdir().unwrap();
+    let (events, _rx) = tokio::sync::mpsc::unbounded_channel::<EngineEvent>();
+    let work_dir = h.work.path().to_path_buf();
+    let ctx = EngineCtx { log: Arc::new(|_| {}), home: home.path().to_path_buf(), agents_file: work_dir.join("agents.json"), env: Arc::new(vec![]), events, notify: Arc::new(|_| {}), pids: PidBook::new(&work_dir), data_dir: None, handoff_dir: None, work_dir };
+    let set = engines::build(&ctx, Some("pi")).unwrap();
+    let dir = home.path().join(".asn").join("pi-windows");
+    std::fs::create_dir_all(&dir).unwrap();
+    let rec = json!({ "v": 1, "engine": "pi", "sessionId": "019aaaaa-bbbb", "name": "T-乙", "pid": std::process::id(), "cwd": "D:/g", "state": "idle", "at": crate::heartbeat::now_ms() });
+    std::fs::write(dir.join("019aaaaa-bbbb.json"), rec.to_string()).unwrap();
+    set.refresh_all().await;
+    assert_eq!(set.windows().len(), 1);
+    h.core.set_engines(set.clone());
+    let before = attempts(&h).len();
+    again(&mut h, LATE, t + 1_000).await;
+    set.stop();
+    assert_eq!((attempts(&h).len(), told(&h)), (before, 0), "{:?}", h.said());
 }
 
 #[tokio::test]
