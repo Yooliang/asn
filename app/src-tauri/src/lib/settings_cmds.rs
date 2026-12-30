@@ -32,9 +32,19 @@ pub(super) fn set_foreground(app: State<'_, App>, foreground: bool) -> Result<()
     Ok(())
 }
 
-/// 後台改名成功後（電腦的 device_rename、手機的 android_known_rename 共用）：改的是這台自己，本機視窗名跟著換成後台那一份（#1803）。
-/// 設備名稱只有一份（後台的 nodes.name），本機視窗名只是它的影子；沒有別的入口能改。
-/// 回的 JSON 多帶 self_renamed（本機視窗名有換）與 window_name，畫面據此就地更新；視窗名規則擋下時只記 log（後台那份已經改好）
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) fn link_replaced(app: State<'_, App>) -> bool {
+    app.relay.as_ref().is_some_and(|r| r.link.replaced())
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) fn link_retry(app: State<'_, App>) -> Result<(), String> {
+    relay_of(&app)?.link.retry();
+    Ok(())
+}
+
 pub(crate) fn follow_self_rename(app: &App, relay: &Relay, node: &str, mut v: Value) -> Value {
     let Some(n) = v.get("name").and_then(Value::as_str).map(String::from) else { return v };
     match names::follow_device_rename(relay, &app.data_dir, &app.work_dir, node, &n, heartbeat::now_ms()) {
@@ -169,13 +179,6 @@ pub(super) fn bridge_set_enabled(m: State<'_, bridge::Manager>, on: bool) -> Res
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) fn bridge_set_remote_launch(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
-    m.set_remote_launch(on)
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
 pub(super) fn bridge_set_term_server(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
     // 只存檔：啟動時讀一次，改了要重開 ASN 才生效；已開著的夥伴不受影響（#868）
     m.set_term_server(on)
@@ -256,24 +259,6 @@ pub(super) async fn compact_handoff_request(m: State<'_, bridge::Manager>, partn
     bridge::compact::manual_outcome(&session.to_string(), answer, bridge::compact::MANUAL_WAIT).await
 }
 
-/// 打開／關閉「權限框傳到其他設備」（#853）
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) fn bridge_set_perm_phone(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
-    let s = m.set_perm_phone(on)?;
-    perm_remote::set_user_off(!on);
-    Ok(s)
-}
-
-/// 打開／關閉「允許移動設備查看終端」（預設開）。關掉後手機不能看這台
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) fn bridge_set_mobile_view(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
-    m.set_mobile_view(on)
-}
-
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
@@ -282,6 +267,13 @@ pub(super) fn bridge_set_screen_watch(m: State<'_, bridge::Manager>, on: bool) -
     let s = m.set_screen_watch(on)?;
     launch::term::screen_watch_set_user_off(!on);
     Ok(s)
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) fn bridge_set_status_nudge(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
+    m.set_status_nudge(on)
 }
 
 #[cfg(feature = "gui")]

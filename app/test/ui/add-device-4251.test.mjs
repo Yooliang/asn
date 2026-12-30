@@ -8,7 +8,6 @@ import { createCloudClaim } from '../../ui/lib/account/cloud-claim.mjs'
 import { SETTING_CATS, catByKey } from '../../ui/lib/settings/settings-cats.mjs'
 import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { narrowSettingKeys } from '../../ui/lib/roster/narrow-settings.mjs'
-import { phoneGuideList } from '../../ui/lib/mobile/mobile-guides.mjs'
 import { guideByKey } from '../../ui/lib/settings/guides.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
@@ -286,9 +285,9 @@ test('#3186 舊手機頁刪掉後沒有「雲端代理」設定分類，使用�
   assert.ok(!SETTING_CATS.some(c => c.key === 'cloud'))
   assert.equal(catByKey('cloud'), null)
   assert.deepEqual(MOBILE_SETTING_KEYS, narrowSettingKeys({ phone: true }), '手機的分類表和清單頁實際列出的一樣')
-  const note = phoneGuideList().find(g => g.key === 'cloud').note
-  for (const label of [catByKey('devices').title, ADD_TEXT.buttons.agent, ADD_TEXT.buttons.host]) assert.ok(note.includes(`「${label}」`), `手機指引沒有指到「${label}」`)
-  assert.doesNotMatch(note, /分頁有「雲端代理」/)
+  const said = ['cloud', 'devices'].flatMap(k => guideByKey(k).blocks).map(b => b.t).join('\n')
+  for (const label of [catByKey('devices').title, ADD_TEXT.buttons.agent, ADD_TEXT.buttons.host]) assert.ok(said.includes(`「${label}」`), `使用指引沒有指到「${label}」`)
+  assert.doesNotMatch(said, /分頁有「雲端代理」/)
   assert.doesNotMatch(JSON.stringify(guideByKey('cloud').blocks), /舊版手機/)
 })
 
@@ -400,7 +399,7 @@ test('#4533 從帳號頁進來的新增頁：上面寫「← 帳號」，返回�
   }
 })
 
-test('#4533 窄版返回鍵：帳號頁進來的新增頁退回帳號分頁，其他情況照原本的退', async () => {
+test('#4533 窄版返回鍵：從哪一頁進來的新增頁就退回哪一頁，其他情況照原本的退', async () => {
   const { useNarrowSettings } = await import('../../ui/lib/roster/narrow-settings-view.mjs')
   let stepBack, setSt, st
   const flow = { state: null, left: 0, leave() { this.left++; this.state = { page: '', vendor: '', bind: null } } }
@@ -412,9 +411,12 @@ test('#4533 窄版返回鍵：帳號頁進來的新增頁退回帳號分頁，�
   } })
   try {
     flow.state = { page: 'agent', vendor: '', bind: null }
-    assert.equal(stepBack(), false, '設備頁進來的新增頁照原本退')
+    assert.equal(stepBack(), true, '設備頁進來的新增頁退回設備頁')
+    assert.deepEqual([flow.left, setSt.acctTab], [1, 'devices'])
+    assert.equal(stepBack(), false, '已經在設備頁，照原本退')
+    flow.left = 0
     flow.state = { page: 'pc', vendor: 'claude', bind: null, busy: true }
-    assert.equal(stepBack(), true, '忙的時候留在原頁')
+    assert.equal(stepBack(), 'busy', '忙的時候留在原頁')
     assert.equal(flow.left, 0)
     flow.state = { page: 'pc', vendor: 'claude', bind: null }
     st.fourth = { page: { kind: 'setting', cat: 'me' } }
@@ -425,6 +427,16 @@ test('#4533 窄版返回鍵：帳號頁進來的新增頁退回帳號分頁，�
     assert.equal(stepBack(), true)
     assert.equal(flow.left, 1)
     assert.equal(setSt.acctTab, 'accounts')
+    flow.state = { page: 'pc', vendor: '', bind: { vendor: 'claude' } }
+    assert.equal(stepBack(), false, '在帳號分頁時照原本退')
+    setSt.acctTab = 'devices'
+    st.fourth = { page: { kind: 'acct', node: 'M2' } }
+    await Promise.resolve()
+    assert.equal(stepBack(), false, '在某一台的詳情頁時照原本退')
+    st.fourth = { page: { kind: 'acct', node: '' } }
+    await Promise.resolve()
+    assert.equal(stepBack(), true)
+    assert.deepEqual([flow.left, setSt.acctTab], [2, 'accounts'], '幫帳號找設備進來的也退回帳號')
   } finally { host.unmount() }
 })
 

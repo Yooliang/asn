@@ -52,13 +52,15 @@ async function sendBoth(impls, run) {
   return out
 }
 
-test('relay：電腦與手機送出的指令與參數逐筆相同（11 個方法）', async () => {
+test('relay：電腦與手機送出的指令與參數逐筆相同（每個方法）', async () => {
   const both = await sendBoth(phoneImpls(), async t => {
     await t.relay.list(); await t.relay.inbox(); await t.relay.ack(['a', 'b']); await t.relay.send({ to: 'x', body: 'hi' })
     await t.relay.history('N', 'claude', 'p1', 5, 20); await t.relay.sentStatus(['m1']); await t.relay.readSync({ ids: ['m1'] })
     await t.relay.avatar('N'); await t.relay.partnerAvatar('p1'); await t.relay.setAvatar('data:image/png;base64,AA'); await t.relay.sendAttachment({ name: 'f' })
+    await t.relay.rooms(); await t.relay.pair('pair_open', { node: 'N' })
   })
-  assert.equal(both.desktop.length, TRANSPORT_METHODS.relay.length, '11 個方法各送一筆')
+  assert.equal(both.desktop.length, TRANSPORT_METHODS.relay.length, '每個方法各送一筆')
+  assert.deepEqual(both.phone.at(-1), ['relay_pair', { action: 'pair_open', body: { node: 'N' } }])
   assert.deepEqual(both.phone, both.desktop)
 })
 
@@ -156,15 +158,15 @@ test('desktopOnly 啟動設定：電腦拿現有那份傳輸、指令與參數�
   await withFakeHost(async calls => {
     const a = d.desktopOnly.launchSetup
     await a.cliDetect(); await a.cliStatus(true); await a.cliInstall('claude'); await a.launchPrefsGet(); await a.launchPrefsSet({ maxPerHourSet: 3 })
-    await a.launchCwdCandidates(); await a.launchCwdBrowse(); await a.launchCwdRemove('D:\\Work')
+    await a.launchCwdCandidates(); await a.launchCwdBrowse(); await a.launchCwdRemove('D:\\Work'); await a.launchCwdAdd('D:\\New')
     assert.deepEqual(JSON.parse(JSON.stringify(calls.map(c => [c[0], c[1] ?? null]))), [
       ['ai_cli_detect', null], ['ai_cli_status', { force: true }], ['ai_cli_install', { toolId: 'claude' }], ['launch_prefs_get', null],
-      ['launch_prefs_set', { prefs: { maxPerHourSet: 3 } }], ['launch_cwd_candidates', null], ['launch_cwd_browse', null], ['launch_cwd_remove', { cwd: 'D:\\Work' }],
+      ['launch_prefs_set', { prefs: { maxPerHourSet: 3 } }], ['launch_cwd_candidates', null], ['launch_cwd_browse', null], ['launch_cwd_remove', { cwd: 'D:\\Work' }], ['launch_cwd_add', { cwd: 'D:\\New' }],
     ])
   })
   const broken = { ...DEFAULT_IMPLS, desktop: { ...DEFAULT_IMPLS.desktop, desktopOnly: { ...DEFAULT_IMPLS.desktop.desktopOnly, launchSetup: {} } } }
   assert.throws(() => transportsFor(capsDesktop, broken), /desktop 傳輸缺少方法：desktopOnly\.launchSetup\.cliDetect/)
-  assert.equal(DESKTOP_ONLY_METHODS.launchSetup.length, 9)
+  assert.equal(DESKTOP_ONLY_METHODS.launchSetup.length, 10)
 })
 
 test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數不變，缺哪一組都丟錯', async () => {
@@ -247,10 +249,10 @@ test('挑選：電腦拿電腦那份、手機拿手機那份（同一個物件�
   const d = transportsFor(capsDesktop), p = transportsFor(capsAndroid)
   assert.equal(d.kind, 'desktop')
   assert.equal(p.kind, 'phone')
-  assert.equal(d.relay, DEFAULT_IMPLS.desktop.relay)
+  assert.equal(d.relay.send, DEFAULT_IMPLS.desktop.relay.send)
   assert.equal(d.remoteView, DEFAULT_IMPLS.desktop.remoteView)
   assert.equal(d.remoteInput, DEFAULT_IMPLS.desktop.remoteInput)
-  assert.equal(p.relay, DEFAULT_IMPLS.phone.relay)
+  assert.equal(p.relay.send, DEFAULT_IMPLS.phone.relay.send)
   assert.equal(p.remoteView, DEFAULT_IMPLS.phone.remoteView)
   assert.equal(p.remoteInput, DEFAULT_IMPLS.phone.remoteInput)
   assert.equal(d.partnerOps, DEFAULT_IMPLS.desktop.partnerOps)
@@ -264,7 +266,7 @@ test('挑選：電腦拿電腦那份、手機拿手機那份（同一個物件�
   assert.notEqual(d.relay, p.relay)
   assert.equal(transportKindOf(capsWeb), 'web')
   assert.equal(transportsFor(capsWeb).kind, 'web')
-  assert.equal(transportsFor(capsWeb).relay, DEFAULT_IMPLS.web.relay)
+  assert.equal(transportsFor(capsWeb).relay.send, DEFAULT_IMPLS.web.relay.send)
   assert.throws(() => transportsFor({ ...capsWeb }, { ...DEFAULT_IMPLS, web: null }), /web.*還沒做/)
   assert.throws(() => transportsFor({}, { ...DEFAULT_IMPLS, web: null }), /還沒做/)
   assert.throws(() => transportsFor(undefined, { ...DEFAULT_IMPLS, web: null }), /還沒做/)

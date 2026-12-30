@@ -1,6 +1,6 @@
-// 本機程序掃描出來的「僅顯示」條目（kind＝process、receivable＝false）：不顯示忙碌、不能輸入、錯誤白話。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { friendlyPhotoError } from '../../ui/lib/photo/photo.mjs'
 import { isDisplayOnly, displayOnlyHint, DISPLAY_ONLY_TAG, friendlySendError } from '../../ui/lib/partner/display-only.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { fid, withCodes } from '../fake-relay.mjs'
@@ -49,7 +49,20 @@ test('錯誤轉白話：not_receivable 不露出狀態碼與英文代碼，其�
   assert.equal(t, '這位夥伴只能顯示，不能收信')
   assert.ok(!/HTTP|409|not_receivable/.test(t))
   assert.equal(friendlySendError('send HTTP 429 rate_limited'), '傳得太頻繁了，請稍後再試。')
-  assert.equal(friendlySendError('fetch failed'), 'fetch failed')
+  assert.equal(friendlySendError('尚未登入，請先登入'), '尚未登入，請先登入')
+})
+
+test('#7620 訊息沒送到、檔案沒傳上去：每一種原因都是白話，不露出狀態碼、英文代碼', () => {
+  const codes = ['HTTP 500 internal', 'HTTP 503', 'HTTP 400 bad_request', 'HTTP 400 unknown_to_node', 'HTTP 400 too_many', 'HTTP 403 forbidden', 'HTTP 404 not_found', 'HTTP 413 too_large', 'HTTP 409 not_uploaded', 'fetch failed', '照片上傳失敗（HTTP 502）', '連線失敗：連不上 ASN，請檢查網路', 'send 的回應格式不對']
+  for (const c of codes) for (const f of [friendlySendError, friendlyPhotoError]) {
+    const t = f(c.startsWith('HTTP') ? `send ${c}` : c)
+    assert.ok(/[一-鿿]/.test(t) && !/HTTP|\d{3}|_|failed/.test(t), `${c} → ${t}`)
+  }
+  assert.equal(friendlySendError('send HTTP 500 internal'), 'ASN 暫時出了問題，請稍後再試一次。')
+  assert.match(friendlySendError('send HTTP 400 unknown_to_node'), /找不到這位夥伴/)
+  assert.doesNotMatch(friendlyPhotoError('照片上傳失敗（HTTP 502）'), /照片/)
+  assert.equal(friendlyPhotoError('這個 ASN 服務還不支援傳照片'), '這個 ASN 服務還不支援傳照片')
+  assert.doesNotMatch(friendlySendError('send 的回應格式不對'), /send/)
 })
 
 test('名單：receivable＝false 會帶進好友物件，沒給的不多出欄位', () => {

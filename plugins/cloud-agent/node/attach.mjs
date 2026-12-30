@@ -1,13 +1,18 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { api, cfg, ensureDir, Fail, need, safeText, UUID_RE } from './lib.mjs'
+import { api, cfg, ensureDir, Fail, need, safeText, UUID_RE, writeAtomic } from './lib.mjs'
 
 const EXT = { 'image/webp': '.webp', 'application/pdf': '.pdf', 'text/plain': '.txt', 'text/markdown': '.md', 'application/json': '.json', 'text/csv': '.csv', 'application/zip': '.zip',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx' }
+const textOk = b => {
+  const head = b.subarray(0, 8192), bom = head.toString('latin1', 0, 2)
+  if (bom !== '\xff\xfe' && bom !== '\xfe\xff') return !head.includes(0)
+  return b.length % 2 === 0 && !head.some((v, i) => i % 2 === 0 && v === 0 && head[i + 1] === 0)
+}
 const magicOk = (mime, b) => mime === 'image/webp' ? b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP'
   : mime === 'application/pdf' ? b.toString('latin1', 0, 5) === '%PDF-'
   : mime === 'application/zip' || mime.includes('openxmlformats') ? b[0] === 0x50 && b[1] === 0x4b
-  : !b.subarray(0, 8192).includes(0)
+  : textOk(b)
 
 async function main(argv) {
   const i = argv.indexOf('--id'), id = i >= 0 ? argv[i + 1] : ''
@@ -29,7 +34,8 @@ async function main(argv) {
   let base = safeText(info.name, 60).replace(/\s+/g, '_') || 'file'
   if (!base.toLowerCase().endsWith(EXT[mime])) base += EXT[mime]
   const target = out ? path.resolve(out) : path.join(cfg.attachDir, `${id.slice(0, 8)}-${base}`)
-  if (fs.existsSync(target)) { if (out) throw new Fail(1, `目的地已有檔案，不覆蓋：${target}`); console.log(`saved ${target}`); return }
+  const whole = () => !Number.isInteger(info.bytes) || fs.statSync(target).size === info.bytes
+  if (fs.existsSync(target) && (out || whole())) { if (out) throw new Fail(1, `目的地已有檔案，不覆蓋：${target}`); console.log(`saved ${target}`); return }
   const res = await fetch(u, { signal: AbortSignal.timeout(60_000) })
   if (!res.ok) throw new Fail(4, `下載失敗：HTTP ${res.status}`)
   const buf = Buffer.from(await res.arrayBuffer())
@@ -37,7 +43,7 @@ async function main(argv) {
   if (buf.length > limit) throw new Fail(4, '檔案超過上限，拒絕存檔')
   if (Number.isInteger(info.bytes) && buf.length !== info.bytes) throw new Fail(4, `檔案大小不符（應為 ${info.bytes}，收到 ${buf.length}）`)
   if (!magicOk(mime, buf)) throw new Fail(4, '檔案內容跟型別對不上，拒絕存檔')
-  fs.writeFileSync(target, buf, { flag: 'wx', mode: 0o600 })
+  writeAtomic(target, buf)
   console.log(`saved ${target}`)
 }
 main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fail ? e.message : `錯誤：${e.message}`); process.exitCode = e instanceof Fail ? e.code : 4 })

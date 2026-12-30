@@ -1,10 +1,13 @@
+import { markdownPlainText } from '../chat/markdown.mjs'
+import { nickWithDevice } from '../roster/twin-device.mjs'
+
 export const MSG_VIBRATE_MS = 60
 export const NUDGE_VIBRATE_MS = 300
 export const DEFAULT_VIBRATE_PREFS = Object.freeze({ vibrateMsg: false, vibrateNudge: true })
 
 const QUIET = Object.freeze({ sound: null, toast: false, banner: null, shake: false, vibrate: 0, browser: null })
 
-const bannerOf = n => ({ id: n.friend.id, nick: n.friend.nick, line: String(n.line ?? ''), status: n.friend.status, hue: n.friend.hue })
+const bannerOf = n => ({ id: n.friend.id, nick: nickWithDevice(n.friend), line: n.kind === 'msg' && !n.digest ? markdownPlainText(n.line, { ai: true }) : String(n.line ?? ''), status: n.friend.status, hue: n.friend.hue })
 
 function soundOf(n, notifyPrefs, status) {
   const key = n?.sound === 'nudge' ? 'nudge' : (n?.hasFile ? 'file' : 'msg')
@@ -30,11 +33,12 @@ function vibrateMs(n, phonePrefs, watching) {
   return 0
 }
 
-export function notifyPlan(n, { caps, notifyPrefs = null, phonePrefs = DEFAULT_VIBRATE_PREFS, status = 'online', openId = '', foreground = true, browserOn = false, tabHidden = false, log = m => console.warn('[ASN]', m) } = {}) {
+export function notifyPlan(n, { caps, notifyPrefs = null, phonePrefs = DEFAULT_VIBRATE_PREFS, status = 'online', openId = '', foreground = true, browserOn = false, tabHidden = false, seenElsewhere = false, log = m => console.warn('[ASN]', m) } = {}) {
   if (typeof caps?.desktopToast !== 'boolean' || typeof caps?.notifySound !== 'boolean' || typeof caps?.vibrate !== 'boolean') {
     log(`來信提醒沒拿到能力表，這則不提醒（kind=${String(n?.kind)}）`)
     return { ...QUIET }
   }
+  if (seenElsewhere) return { ...QUIET }
   const watching = foreground && openId !== '' && openId === (n?.friend?.id ?? '')
   return {
     sound: caps.notifySound ? soundOf(n, notifyPrefs, status) : null,

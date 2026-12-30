@@ -61,7 +61,7 @@ test('送出並等結果：成功、對方拒絕、失敗原因、逾時都有�
   const f = await runAcctSwitch(mk([{ status: 'failed', detail: '目前登入的帳號還沒加入帳號庫' }]).t, 'W', 'b@x.test', { sleep: async () => {} })
   assert.equal(f.phase, 'failed'); assert.match(f.text, /還沒加入帳號庫/)
   const slow = await runAcctSwitch(mk([{ status: 'taken' }]).t, 'W', 'b@x.test', { sleep: async () => {}, pollMax: 3 })
-  assert.equal(slow.phase, 'failed'); assert.match(slow.text, /等太久/)
+  assert.equal(slow.phase, 'waiting'); assert.match(slow.text, /還在等那台按同意/)
   const bad = await runAcctSwitch({ acctSwitch: async () => { throw 'acct_switch HTTP 403 forbidden' }, acctStatus: async () => ({}) }, 'W', 'b@x.test', { sleep: async () => {} })
   assert.equal(bad.phase, 'failed'); assert.match(bad.text, /本人|權限/)
 })

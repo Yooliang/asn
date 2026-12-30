@@ -11,6 +11,7 @@ pub mod device_login;
 pub mod device_remote;
 pub mod link;
 pub mod login;
+pub mod login_gate;
 pub mod net;
 pub mod phone;
 pub mod proc;

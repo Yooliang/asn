@@ -1,5 +1,6 @@
 use super::*;
 use crate::env_table::EnvVars;
+use crate::vendor_adapter;
 
 impl<R: Runner, F: Fs> TermService<R, F> {
     pub fn start(&self, profile: &str, cwd: &str, config: &LaunchConfig) -> Result<String, String> {
@@ -17,17 +18,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.agy_args = Some(f);
     }
 
-    /// 執行檔＋額外參數。額外參數只認 `--settings <值>` 這一組，其他一律不帶（避免被當成任意指令的入口）。
     pub(super) fn argv_for(&self, profile: &str, command: String) -> Vec<String> {
         let mut argv = vec![command];
-        if profile == "agy" {
-            if let Some(f) = &self.agy_args {
-                let extra = f();
-                if let [flag, value] = extra.as_slice() {
-                    if flag == "--settings" && !value.trim().is_empty() && !value.chars().any(|c| c.is_control()) {
-                        argv.extend(extra);
-                    }
-                }
+        if let (Some(vendor), Some(f)) = (vendor_adapter::for_asn_terminal(profile), &self.agy_args) {
+            let extra = vendor.terminal_args(f());
+            if !extra.iter().any(|a| a.chars().any(char::is_control)) {
+                argv.extend(extra);
             }
         }
         argv
@@ -74,7 +70,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if !cwd.is_dir() {
             return Err(NotStarted(format!("工作資料夾不存在：{}", cwd.display())));
         }
-        let extra = OpenExtra { kind: spec.kind.to_string(), session_id: spec.session_id.clone(), label: normalize_title(&spec.title).ok(), hidden: spec.hidden };
+        let extra = OpenExtra { kind: spec.kind.to_string(), engine: spec.engine.to_string(), session_id: spec.session_id.clone(), label: normalize_title(&spec.title).ok(), hidden: spec.hidden };
         self.open_staged(spec.kind, cwd.to_path_buf(), &spec.argv, Some(&spec.env), &extra).inspect(|(id, _)| self.note_opened(id))
     }
 
@@ -211,6 +207,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 cwd: cwd.to_string_lossy().into_owned(),
                 send_granted: true,
                 kind: extra.kind.clone(),
+                engine: extra.engine.clone(),
                 session_id: extra.session_id.clone(),
                 exit_nonce: exit_nonce.clone(),
                 partner_id: None,
@@ -334,6 +331,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                     cwd: cwd_s.clone(),
                     send_granted: true,
                     kind: extra.kind.clone(),
+                    engine: extra.engine.clone(),
                     session_id: extra.session_id.clone(),
                     mux: true,
                     exit_nonce: exit_nonce.clone(),
@@ -394,6 +392,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 cwd: cwd_s,
                 send_granted: true,
                 kind: extra.kind.clone(),
+                engine: extra.engine.clone(),
                 session_id: extra.session_id.clone(),
                 exit_nonce: exit_nonce.clone(),
                 partner_id: None,

@@ -13,9 +13,10 @@ import crypto from 'node:crypto'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261025000000_room_member_presence.sql'
-const MIG2 = '20261026300000_room_member_pi_provider.sql'   // 之後又重定義同一支函式（多帶 provider）
-const MIG3 = '20261123120000_online_window.sql'            // 再後面又重定義一次（在線門檻改引用 relay.online_window()）：改函式文字的還原驗證三份都要改，否則後面那份會蓋掉改動
+const MIG2 = '20261026300000_room_member_pi_provider.sql'
+const MIG3 = '20261123120000_online_window.sql'
 const MIG4 = '20261214400000_node_online_by_report.sql'
+const MIG5 = '20261229832000_presence_live.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
@@ -42,8 +43,7 @@ const P1 = 'phn7a1', W1 = 'wrk9b2', Q2 = 'qqq3c4'
 const A = `${W1}~財務`, B = `${W1}~管理`
 
 async function boot({ mutate, onlineWindow } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const db = track(await PGlite.after([`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -51,13 +51,7 @@ async function boot({ mutate, onlineWindow } = {}) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files) {
-    let sql = read(f)
-    if (mutate && mutate[f]) sql = mutate[f](sql)
-    await db.exec(sql)
-  }
-  // 在線門檻只有 relay.online_window() 一處定義（#2161）：想改門檻就覆寫它，不要去改函式文字（改文字會悄悄失效）
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`, ...files.map(f => mutate?.[f] ? mutate[f](read(f)) : read(f))]))
   if (onlineWindow) await db.exec(`create or replace function relay.online_window() returns interval language sql immutable set search_path to '' as $$ select interval '${onlineWindow}' $$`)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
@@ -139,7 +133,7 @@ test('還原驗證：3 分鐘改 3 小時、或讓真人也帶欄位，對應測
   await slow.exec(`update relay.roster set seen_at = now() - interval '10 minutes' where node = '${W1}' and name = '管理'`)
   assert.equal(byName((await membersAs(slow, { node: P1, room: r1, signed: U1 })).members, '管理').online, true, '門檻放寬後離線的變在線＝測試有效')
   const humFields = s => s.replace("when p_member like '~%' then '{}'::jsonb", "when p_member like '~%' then jsonb_build_object('online', true)")
-  const hum = await boot({ mutate: { [MIG]: humFields, [MIG2]: humFields, [MIG3]: humFields, [MIG4]: humFields } })
+  const hum = await boot({ mutate: { [MIG]: humFields, [MIG2]: humFields, [MIG3]: humFields, [MIG4]: humFields, [MIG5]: humFields } })
   const r2 = await room2(hum)
   const human = (await membersAs(hum, { node: P1, room: r2, signed: U1 })).members.find(m => m.member_kind === 'human')
   assert.ok('online' in human, '真人也帶欄位＝守門測試有效')

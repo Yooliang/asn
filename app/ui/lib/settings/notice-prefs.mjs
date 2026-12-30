@@ -1,3 +1,5 @@
+import { t } from '../i18n/t.mjs'
+
 export const NOTICE_API = Symbol('noticeApi')
 
 export const NOTICE_LEVELS = Object.freeze([
@@ -24,6 +26,7 @@ export const NOTICE_GROUPS = Object.freeze([
       row('mux_blind', '看不到終端服務', 'ASN 大約 5 分鐘看不到終端服務的狀態。'),
       row('app_crash', 'ASN 意外關閉後重開', '電腦上的 ASN 意外關閉後重新開啟，同一台每小時最多 2 則。'),
       row('misroute', '信轉交錯視窗', '收發室把信轉交錯了視窗。'),
+      row('mail_undone', '夥伴有信沒處理完', '信交給夥伴好幾次都沒做完、積了好幾天沒處理，或等回覆的信很久沒回。'),
       row('inbox_watch', '給設備的信沒送到', '設備在線上，寄給它的信卻一直沒送到：卡住、還卡著、恢復了各寄一則。'),
     ]),
   }),
@@ -41,6 +44,7 @@ export const NOTICE_GROUPS = Object.freeze([
     help: '',
     rows: Object.freeze([
       row('quota', 'Claude 額度用完、信件暫扣', 'Claude 額度用完開始扣住信件，或扣住的信到了上限。'),
+      Object.freeze({ topic: 'line_push_quota', get label() { return t('settings.notice_line_push_quota_label') }, get help() { return t('settings.notice_line_push_quota_help') } }),
       row('bridge', '收發室回覆給你的話', '收發室有話要回給寄信的人，例如轉交失敗、回信沒送出。'),
     ]),
   }),

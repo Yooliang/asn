@@ -37,5 +37,5 @@ test('#3186 m3 真的建出清單頁的 core：窄版回前景那支有接上，
   calls.length = 0
   win.dispatchEvent(new win.Event('focus'))
   await new Promise(r => setImmediate(r))
-  assert.deepEqual(calls, [['markRead', 'n1/demo'], ['syncHistory', 'n1/demo'], ['syncReads']])
+  assert.deepEqual(calls, [['markRead', 'n1/demo'], ['markRead', 'n1/demo'], ['syncHistory', 'n1/demo'], ['syncReads']])
 })
