@@ -43,7 +43,6 @@ pub(crate) fn notice_due(elapsed_ms: u64, last: Option<u64>) -> bool {
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum HandoffWait {
-    /// 交接檔出現而且大小穩定
     Written,
     TimedOut,
     WindowGone,
