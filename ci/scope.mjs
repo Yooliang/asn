@@ -26,7 +26,7 @@ export const SHOTS_RULES = [
   [/^release\//, 'none'],
   [/^build\/(lib\/|dicebear-entry\.mjs$)/, 'all'],
   [/^build\//, 'none'],
-  [/^(supabase|docs|site_official|site_console|deploy|plugins|cloudflare|patches|archive)\//, 'none'],
+  [/^(supabase|docs|site_official|site_console|service|plugins|cloudflare|patches|archive)\//, 'none'],
   [/^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/, 'none'],
 ]
 
@@ -55,7 +55,7 @@ export const EDGE_SKIP = [
   /^\.github\/(?!workflows\/asn-backend-tests\.yml$)/,
   /^ci\/(?!scope\.mjs$|premerge-check\.mjs$)/,
   /^build\/(?!lib\/root\.mjs$)/,
-  /^(site_official|site_console|site_demo|site_webapp|site_liff|site_download|release|plugins|deploy|cloudflare|archive|patches|tools)\//,
+  /^(site_official|site_console|site_demo|site_webapp|site_liff|site_download|release|plugins|service|cloudflare|archive|patches|tools)\//,
   /^app\/ui\/(?!lib\/)/,
   /^app\/test\//,
   /^app\/src-tauri\/(?!src\/(bridge\/launcher\.rs|util\/envc\.rs|vendors\/.*)$)/,
@@ -272,7 +272,7 @@ export const SQL_READS = [
 
 export const SQL_SKIP = [
   /^app\/(ui\/(lib|pages|parts|shells|themes|img)\/|test\/|src-tauri\/|package(-lock)?\.json$)/,
-  /^(docs|site_official|site_console|site_demo|site_webapp|site_liff|site_download|plugins|deploy|cloudflare|archive|patches|tools|release|build|ci|\.github)\//,
+  /^(docs|site_official|site_console|site_demo|site_webapp|site_liff|site_download|plugins|service|cloudflare|archive|patches|tools|release|build|ci|\.github)\//,
   /^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/,
 ]
 

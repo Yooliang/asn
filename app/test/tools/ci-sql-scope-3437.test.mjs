@@ -44,7 +44,7 @@ const TABLE = [
   ['只改 Rust 其餘部分', ['app/src-tauri/src/foo.rs', 'app/src-tauri/Cargo.toml', 'app/src-tauri/gen/android/app/x.kt'], false],
   ['只改文件', ['docs/開發紀律.md', 'README.md', 'AGENTS.md'], false],
   ['只改官網與 console 與預覽站與網頁版', ['site_official/public/index.html', 'site_webapp/deploy.mjs', 'site_liff/build.mjs', 'site_console/public/index.html', 'site_demo/check.mjs', 'site_download/x.html'], false],
-  ['只改 plugins 與 deploy', ['plugins/muse/test/test_x.py', 'deploy/x.sh', 'cloudflare/x.mjs'], false],
+  ['只改 plugins 與 service', ['plugins/muse/test/test_x.py', 'service/x.sh', 'cloudflare/x.mjs'], false],
   ['只改其他 workflow 與共用 action', ['.github/workflows/asn-node-tests.yml', '.github/actions/asn-node-setup/action.yml'], false],
   ['只改 release 與 build 與 ci 其餘部分', ['release/tag_check.mjs', 'build/dicebear-entry.mjs', 'ci/scope.mjs'], false],
   ['只改相依清單', ['app/package.json', 'app/package-lock.json'], false],

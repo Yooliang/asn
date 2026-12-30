@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { pickReleases, manifestOf, buildSite, main, previousRunSucceeded, DOWNLOAD_BASE } from '../../../release/download_site.mjs'
 import { INSTALL, MOVE, hex, tmp, signer, releasesOf, skip, world, sameAsSite } from '../helpers/install-sh-world.mjs'
 
-const UNIT_TEMPLATE = fileURLToPath(new URL('../../../deploy/linux-bridge/asn-bridge.service', import.meta.url))
+const UNIT_TEMPLATE = fileURLToPath(new URL('../../../service/linux/asn-bridge.service', import.meta.url))
 
 test('只留最近三版齊全的正式版，版號照數字排，沒有無畫面版檔案的版本跳過', () => {
   const { releases } = releasesOf(['0.3.9', '0.3.30', '0.3.8', '0.3.10'], signer())
@@ -83,7 +83,7 @@ test('install.sh：兩種架構都一行做完安裝、登入、啟用服務，�
   }
 })
 
-test('install.sh：寫出的服務和 deploy/linux-bridge/asn-bridge.service 逐行一致', { skip }, async () => {
+test('install.sh：寫出的服務和 service/linux/asn-bridge.service 逐行一致', { skip }, async () => {
   const w = await world()
   const r = w.run()
   assert.equal(r.status, 0, r.stderr)
@@ -277,7 +277,7 @@ test('install.sh：沒有 systemd 時照樣安裝與登入，印出手動啟動�
   assert.equal(w.read('units/asn-bridge.service'), '')
 })
 
-const OTHER_TEMPLATE = fileURLToPath(new URL('../../../deploy/linux-bridge/asn-inbox.service', import.meta.url))
+const OTHER_TEMPLATE = fileURLToPath(new URL('../../../service/linux/asn-inbox.service', import.meta.url))
 
 function otherUnit(w, exec, user = 'asn') {
   const text = fs.readFileSync(OTHER_TEMPLATE, 'utf8').replace(/\r\n/g, '\n').replaceAll('<USER>', user).replaceAll('<HOME>', w.home).replaceAll('<NODE_ID>', 'n-inbox')

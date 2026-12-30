@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { INSTALL, skip, world } from '../helpers/install-sh-world.mjs'
 
-const TEMPLATE = fileURLToPath(new URL('../../../deploy/linux-bridge/asn-bridge.service', import.meta.url))
+const TEMPLATE = fileURLToPath(new URL('../../../service/linux/asn-bridge.service', import.meta.url))
 const UNIT = 'units/asn-bridge.service'
 const DROP = 'units/asn-bridge.service.d/40-asn-oom.conf'
 const SAID = /已替 asn-bridge\.service 補上「記憶體用完時只停掉那個程序，不停整個服務」的設定（\S+40-asn-oom\.conf），原本的設定沒有動。要改回原本的設定，刪掉這個檔再執行 sudo systemctl daemon-reload。/

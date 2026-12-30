@@ -8,7 +8,7 @@ import { sqlFunctionRanges } from './name-key-sql.mjs'
 
 export const BLOCKS = Object.freeze(['core', 'launch', 'ops-cli', 'ui', 'supabase', 'tests'])
 export const MIGRATIONS = 'supabase/migrations/'
-const ROOTS = ['app', 'supabase', 'tools', 'site_official', 'tests', '.github', 'cloudflare', 'archive', 'release', 'build', 'ci', 'plugins', 'deploy', 'shared']
+const ROOTS = ['app', 'supabase', 'tools', 'site_official', 'tests', '.github', 'cloudflare', 'archive', 'release', 'build', 'ci', 'plugins', 'service', 'shared']
 const LANG = Object.freeze({ '.rs': 'rs', '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.ts': 'js', '.tsx': 'js', '.html': 'html', '.sql': 'sql', '.kt': 'kt' })
 const SELF_HELPERS = ['base', 'calls', 'compare', 'entries', 'moves', 'parens', 'r2', 'redefine', 'redefine-files', 'rules', 'scan', 'sql', 'strip', 'words']
 const SELF = new Set([
@@ -25,7 +25,7 @@ const SRC = 'app/src-tauri/src/'
 const OPS_CLI = [`${SRC}cli/`, `${SRC}bridge/partner_ops`, `${SRC}bridge/engines/`, `${SRC}self_windows`, `${SRC}mailroom/self_windows`, 'relay/pi-extension/', 'relay/claude-mod/', 'relay/shared/', 'plugins/pi/', 'plugins/claude-mod/', 'shared/', 'tools/', '.github/', 'cloudflare/', 'release/']
 const UI = ['app/ui/', 'app/src-tauri/gen/android/', 'site_official/']
 
-export const isTestPath = f => /(?:^|\/)(?:test|tests|__tests__)\/|\.test\.|\.spec\.|_test\.|^relay\/asn\/scripts\/|^(?:ci|build|deploy)\/|^plugins\/aegis\//.test(f) ||
+export const isTestPath = f => /(?:^|\/)(?:test|tests|__tests__)\/|\.test\.|\.spec\.|_test\.|^relay\/asn\/scripts\/|^(?:ci|build|service)\/|^plugins\/aegis\//.test(f) ||
   (f.endsWith('.rs') && (isRustTestFile(path.posix.basename(f)) || path.posix.basename(f).startsWith('test_')))
 
 export function blockOf(f) {
