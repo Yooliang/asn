@@ -37,7 +37,7 @@ export function createPiSwitcher({ api, selfNode, run = runPartnerOp }) {
   return {
     async query(friend, { signal, force = false } = {}) {
       const [raw, info] = await Promise.all([
-        read(friend, force).catch(e => { console.info('[ASN] 讀 pi 模型清單失敗', e?.message ?? e); return [] }),
+        read(friend, force).catch(e => { console.info('[ASN] pi model list unreadable', e?.message ?? e); return [] }),
         run(api, friend, 'info', {}, { cancelled: () => signal?.aborted === true }),
       ])
       const list = cleanPiModels(raw)
