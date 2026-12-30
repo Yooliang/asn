@@ -192,7 +192,7 @@ test('回復檔：套上之後，函式、欄位、約束、權限都和沒有 #
   const WEB_NOTES = '20261228685000_web_chat_notes.sql'
   const LIVE = '20261229832000_presence_live.sql'
   const MARKS = '20261229833000_resume_marks.sql'
-  const LOGIN_WINDOW = '20261229913000_setup_login_window.sql'
+  const LOGIN_WINDOW = '20261230913000_setup_login_window.sql'
   const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE, ENDED, OFFLINE, PIN, FORGOT, INACTIVE, PIN_AGAIN, PIN_SET_AGAIN, VIEW_KEY, END_NOW, WEB_NOTES, LIVE, MARKS, LOGIN_WINDOW, AGAIN] })
   const db = await boot({ skip: [PID, ASK, LOGIN, MARKS, AGAIN] })
   const pend = await create9(db)
