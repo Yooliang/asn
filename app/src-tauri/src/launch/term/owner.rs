@@ -67,6 +67,15 @@ impl Book {
         self.talks.iter().find(|t| t.talk == talk).map(|t| &t.opened_by)
     }
 
+    fn outside_opener(&self, pid: u32, started_ms: u64) -> Option<String> {
+        self.outside.iter().find(|o| o.pid == pid && o.started_ms.abs_diff(started_ms) <= START_TOLERANCE_MS).map(|o| o.opened_by.clone())
+    }
+
+    fn note_outside(&mut self, pid: u32, started_ms: u64, opened_by: String) {
+        self.outside.retain(|o| o.pid != pid);
+        self.outside.push(Outside { pid, started_ms, opened_by });
+    }
+
     fn learn(&mut self, talk: &str, node: &str) {
         if talk.is_empty() || self.owner_of(talk).is_some_and(|held| held == node) {
             return;
@@ -82,12 +91,19 @@ impl Book {
 pub(super) struct Kept {
     book: Option<Book>,
     unsaved: bool,
+    unread: bool,
 }
 
 impl Kept {
     fn load(&mut self, file: &Path) -> Result<&mut Book, String> {
         if self.book.is_none() {
-            self.book = Some(Book::read(file)?);
+            let read = Book::read(file);
+            if let Err(e) = &read {
+                if !std::mem::replace(&mut self.unread, true) {
+                    elog!("{e}");
+                }
+            }
+            self.book = Some(read?);
         }
         Ok(self.book.get_or_insert_default())
     }
@@ -149,15 +165,84 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         saved.map_err(|e| format!("terminal owners not saved: {e}"))
     }
 
-    pub(super) fn opener_of(&self, talk: Option<&str>) -> Option<String> {
-        let held = talk.and_then(|talk| match self.book() {
+    fn talk_owner(&self, talk: Option<&str>) -> Option<String> {
+        talk.and_then(|talk| match self.book() {
             Ok(book) => book.owner_of(talk).cloned(),
-            Err(e) => {
+            Err(_) => None,
+        })
+    }
+
+    pub(super) fn opener_of(&self, talk: Option<&str>) -> Option<String> {
+        self.talk_owner(talk).filter(|_| self.only_own_since.is_none()).or_else(|| self.login.clone())
+    }
+
+    #[cfg(any(term_host, test))]
+    pub(super) fn keep_only_own(&mut self, since_ms: u64) {
+        self.only_own_since = Some(since_ms);
+    }
+
+    pub(crate) fn keeps_only_own(&self) -> bool {
+        self.only_own_since.is_some() && self.login.is_some()
+    }
+
+    pub(super) fn is_own_row(&self, opened_by: Option<&str>) -> bool {
+        !self.keeps_only_own() || self.login.as_deref().zip(opened_by).is_none_or(|(me, by)| me == by)
+    }
+
+    pub(super) fn own_rows<'a>(&'a self, inner: &'a Inner) -> impl Iterator<Item = &'a Session> {
+        inner.sessions.iter().filter(|s| self.is_own_row(s.opened_by.as_deref()))
+    }
+
+    pub(crate) fn is_own_window(&self, os: &dyn switch::Os, pid: u32, talk: Option<&str>) -> bool {
+        let Some((login, since_ms)) = self.login.as_deref().zip(self.only_own_since) else { return true };
+        let of_talk = || self.talk_owner(talk).unwrap_or_else(|| login.to_string());
+        if pid == 0 {
+            return of_talk() == login;
+        }
+        let Some(started_ms) = os.started_ms(pid) else { return of_talk() == login };
+        if let Some(by) = self.settled.lock().unwrap().get(&pid).filter(|(at, _)| at.abs_diff(started_ms) <= START_TOLERANCE_MS).map(|(_, by)| by.clone()) {
+            return by == login;
+        }
+        let line: Vec<u32> = std::iter::once(pid).chain(switch::ancestors(&os.processes(), pid)).collect();
+        let row = line.iter().find_map(|up| self.row_opener(os, *up));
+        let in_row = row.is_some();
+        let by = match row {
+            Some(by) => by,
+            None => match self.book() {
+                Ok(book) => match line.iter().find_map(|up| book.outside_opener(*up, os.started_ms(*up)?)) {
+                    Some(by) => by,
+                    None if started_ms >= since_ms => login.to_string(),
+                    None => of_talk(),
+                },
+                Err(_) => return started_ms >= since_ms,
+            },
+        };
+        {
+            let mut settled = self.settled.lock().unwrap();
+            settled.retain(|pid, _| os.alive(*pid));
+            settled.insert(pid, (started_ms, by.clone()));
+        }
+        let own = by == login;
+        if !in_row {
+            if let Err(e) = self.edit_book(|book| book.note_outside(pid, started_ms, by)) {
                 elog!("{e}");
-                None
             }
-        });
-        held.or_else(|| self.login.clone())
+        }
+        own
+    }
+
+    pub(super) fn is_own_gui(&self, gui_pid: u32) -> bool {
+        if !self.keeps_only_own() {
+            return true;
+        }
+        let others = {
+            let g = self.inner.lock().unwrap();
+            let theirs = |by: &Option<String>, pid: u32| pid == gui_pid && !self.is_own_row(by.as_deref());
+            g.sessions.iter().any(|s| theirs(&s.opened_by, s.window.gui_pid)) || g.parked.iter().any(|t| theirs(&t.opened_by, t.pid))
+        };
+        let Ok(book) = self.book() else { return false };
+        let inside = self.runner.descendants_of(gui_pid);
+        !others && !book.outside.iter().any(|o| (o.pid == gui_pid || inside.contains(&o.pid)) && !self.is_own_row(Some(&o.opened_by)))
     }
 
     pub(super) fn remember_opened(&self, id: &str) {
@@ -173,7 +258,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     pub(super) fn adopt_ownerless(&self, terms: &mut [StoreTerm]) {
         for t in terms.iter_mut().filter(|t| t.opened_by.is_none()) {
-            t.opened_by = self.opener_of(t.session_id.as_deref());
+            t.opened_by = self.talk_owner(t.session_id.as_deref()).or_else(|| self.login.clone());
         }
         let known = terms.iter().filter_map(|t| t.session_id.as_deref().zip(t.opened_by.as_deref()));
         if let Err(e) = self.edit_book(|book| known.for_each(|(talk, node)| book.learn(talk, node))) {
@@ -210,9 +295,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             };
             talks.extend(talk.clone().zip(node));
         }
-        self.edit_book(|book| {
-            book.outside = outside;
-            talks.iter().for_each(|(talk, node)| book.learn(talk, node));
+        self.edit_book(|now| {
+            let added: Vec<Outside> = now.outside.iter().filter(|o| !book.outside.contains(o)).cloned().collect();
+            outside.retain(|o| !added.iter().any(|a| a.pid == o.pid));
+            outside.extend(added);
+            now.outside = outside;
+            talks.iter().for_each(|(talk, node)| now.learn(talk, node));
         })
     }
 }

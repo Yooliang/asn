@@ -35,9 +35,14 @@ function readText(file) {
 export function fileNames(dir) {
   try { return fs.readdirSync(dir) } catch (e) { if (e.code === 'ENOENT') return []; throw e }
 }
+let dirSyncTold = false
 export function syncDir(dir) {
   const fd = fs.openSync(dir, 'r')
-  try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+  try { fs.fsyncSync(fd) } catch (e) {
+    if (process.platform !== 'win32' || e.code !== 'EPERM') throw e
+    if (!dirSyncTold) note('[ledger] Windows 不能把資料夾寫進磁碟，略過這一步，帳本照常用')
+    dirSyncTold = true
+  } finally { fs.closeSync(fd) }
 }
 export const removeFile = file => fs.rmSync(file, { force: true })
 

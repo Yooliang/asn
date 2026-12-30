@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 mod detected;
 mod held;
+pub(crate) mod holder;
 mod outstanding;
 mod probe;
 mod relogin;
@@ -496,7 +497,7 @@ impl Inner {
                 CW { thread_id: id.clone(), path: th.get("path").and_then(Value::as_str).map(String::from) },
             ));
         }
-        // 同名只留最近有動靜的那個（先到先得的規則在橋那一層）
+        wins.retain(|(w, _)| crate::bridge::own_windows::is_own(w.pid, w.session_id.as_deref()));
         let mut best: Vec<(Window, CW)> = vec![];
         for w in wins {
             match best.iter().position(|b| b.0.name == w.0.name) {

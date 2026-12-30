@@ -207,11 +207,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     fn relabel_rows(&self, old: &str, new: &str, only_one: bool, engine: impl Fn(&str) -> bool) -> Relabel {
         let live: Vec<(String, u64, PathBuf)> = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter(|s| engine(&s.profile) && super::open_wait::is_launch_row(&s.id, &s.title, &s.profile, &s.kind, old)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone())).collect()
+            self.own_rows(&g).filter(|s| engine(&s.profile) && super::open_wait::is_launch_row(&s.id, &s.title, &s.profile, &s.kind, old)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone())).collect()
         };
         let parked_n = {
             let g = self.inner.lock().unwrap();
-            g.parked.iter().filter(|t| engine(&t.profile) && super::open_wait::is_launch_row(&t.id, &t.title, &t.profile, &t.kind, old)).count()
+            g.parked.iter().filter(|t| self.is_own_row(t.opened_by.as_deref()) && engine(&t.profile) && super::open_wait::is_launch_row(&t.id, &t.title, &t.profile, &t.kind, old)).count()
         };
         if live.is_empty() && parked_n == 0 {
             return Relabel::NoRows;
@@ -246,7 +246,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         {
             let mut g = self.inner.lock().unwrap();
-            for t in g.parked.iter_mut().filter(|t| engine(&t.profile) && super::open_wait::is_launch_row(&t.id, &t.title, &t.profile, &t.kind, old)) {
+            for t in g.parked.iter_mut().filter(|t| self.is_own_row(t.opened_by.as_deref()) && engine(&t.profile) && super::open_wait::is_launch_row(&t.id, &t.title, &t.profile, &t.kind, old)) {
                 t.title = format!("ASN:{} {new}", t.id);
                 done += 1;
             }
