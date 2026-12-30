@@ -46,7 +46,7 @@ async fn 有空白的寄件人_要回信行和提醒裡的指令照抄就寄得�
     h.core.tick(T0 + 301_000).await;
     let said = h.said();
     let want = format!("--to \"W/🦪 蚵仔煎\" --reply-to {}", uid(1));
-    for head in ["【要回信】", "（收發室提醒）"] {
+    for head in ["要回信：是", "（收發室提醒）"] {
         let line = said.iter().flat_map(|x| x.lines()).find(|l| l.starts_with(head)).unwrap_or_else(|| panic!("沒有{head}：{said:?}"));
         assert!(line.contains(&want), "{line}");
     }
@@ -80,7 +80,7 @@ async fn 名字含特殊符號時不給整條指令_位址照原樣寫出來() {
         h.forward(mail(1, json!({"from_agent": n, "expects_reply": true})), T0).await;
         h.core.tick(T0 + 301_000).await;
         let said = h.said();
-        for head in ["【要回信】", "（收發室提醒）"] {
+        for head in ["要回信：是", "（收發室提醒）"] {
             let line = said.iter().flat_map(|x| x.lines()).find(|l| l.starts_with(head)).unwrap_or_else(|| panic!("沒有{head}：{said:?}"));
             assert!(line.contains("--to <回信位址> ") && line.contains(&to), "{line}");
         }

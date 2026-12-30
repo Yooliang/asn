@@ -58,9 +58,9 @@ export const ITEM_NEEDS = build(
   group([], 'flag.AGENT_INSTALL_UI'),
   group([], 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close'),
   group(['hostAgents'], 'install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal'),
-  // 三、帳號
   group(['quotaReader'], 'quota-refresh', 'file.quota-readers.extra_claude_refresh'),
   group(['quotaReader'], 'quota-mm-add', 'quota-mm-remove', 'file.quota-readers.minimax'),
+  group(['quotaReader'], 'deepseek-key-save', 'deepseek-key-remove', 'deepseek-balance-read'),
   group(['quotaReader'], 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel'),
   group(['hostAgents'], 'acct-remove', 'acct-remove-cancel'),
   group([], 'open-setting'),
