@@ -228,6 +228,26 @@ class AcctReportTest(unittest.TestCase):
         self.assertEqual(75, account["windows"][0]["left_pct"])
         self.assertTrue(account["windows"][0]["resets_at"].startswith("2027-01-05T09:00"))
 
+    def test_reset_year_is_the_nearest_one(self):
+        config = asn.load_config(env={"ASN_NODE_ID": "node123", "ASN_TIMEZONE": "Asia/Taipei"})
+        cases = [
+            ("Dec 24 at 8:00 PM", datetime(2026, 12, 24, 11, 59, tzinfo=timezone.utc), "2026-12-24T20:00"),
+            ("Dec 24 at 8:00 PM", datetime(2026, 12, 24, 12, 1, tzinfo=timezone.utc), "2026-12-24T20:00"),
+            ("Dec 31 at 11:00 PM", datetime(2027, 1, 1, 1, 0, tzinfo=timezone.utc), "2026-12-31T23:00"),
+            ("Jan 2 at 9:00 AM", datetime(2026, 12, 31, 20, 0, tzinfo=timezone.utc), "2027-01-02T09:00"),
+        ]
+        for text, now, want in cases:
+            body = asn.build_acct_body(f"Usage: 100% of free weekly limit\nresets {text} CST\n", config, now=now)
+            self.assertEqual(want, body["accounts"][0]["windows"][0]["resets_at"][:16], text)
+
+    def test_impossible_reset_date_keeps_the_usage(self):
+        config = asn.load_config(env={"ASN_NODE_ID": "node123"})
+        body = asn.build_acct_body("Usage: 40% of free weekly limit\nresets Feb 30 at 8:00 PM CST\n", config,
+                                   now=datetime(2027, 2, 20, tzinfo=timezone.utc))
+        window = body["accounts"][0]["windows"][0]
+        self.assertEqual(60, window["left_pct"])
+        self.assertIsNone(window["resets_at"])
+
     def test_configured_email_wins(self):
         config = asn.load_config(env={"ASN_ACCOUNT_EMAIL": "me@example.com"})
         body = asn.build_acct_body(self.TEXT, config,
@@ -1228,6 +1248,18 @@ class InboxReaderTest(unittest.TestCase):
             self.assertLessEqual(
                 sum(len(m["attachments"]) for m in messages), 20)
             self.assertLess(len(raw.encode("utf-8")), 20000)
+
+    def test_names_with_special_characters_are_cleaned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, _, _ = self.seed(tmp, count=0)
+            poll.append_durable(os.path.join(state, "inbox.jsonl"), {
+                "id": "mail-name-1", "trust": "member", "from_node": "w\u20289",
+                "from_agent": " 小明\t二號\u200b ", "to_agent": "阿華\n二號 <a=b>", "body": "第一行\n第二行"})
+            _, data = self.run_inbox(["--config", config])
+            mail = data["result"]["messages"][0]
+            self.assertEqual(["w 9", "小明 二號", "阿華 二號 <a=b>"],
+                             [mail[k] for k in ("from_node", "from_agent", "to_agent")])
+            self.assertEqual("第一行\n第二行", mail["preview"])
 
     def test_attachments_and_secret_fields_not_leaked(self):
         with tempfile.TemporaryDirectory() as tmp:

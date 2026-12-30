@@ -35,5 +35,5 @@ test('#4366 引導卡下面的錯誤只放這一次開終端機失敗的原因�
   const why = await ui.openTerminal()
   assert.ok(why && why !== '上一次安裝留下的話')
   assert.equal(why, ui.state.msg)
-  assert.match(read('ui/pages/list/use-devices-voice.mjs'), /guideMsg\.value = await agentInstall\.openTerminal\(\)/)
+  assert.match(read('ui/pages/list/use-devices-voice.mjs'), /failed\(await agentInstall\.openTerminal\(\)\)/)
 })

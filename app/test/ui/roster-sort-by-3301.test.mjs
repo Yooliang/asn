@@ -124,7 +124,7 @@ test('#3301 分頁依或分組依已經照活躍度分時，排序依的「狀�
 
 test('#3301 設定首頁外觀那一列的摘要列出排序依，名單頁把 dims.sortBy 傳進摘要', () => {
   const st = { skin: 'aero', frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'engine', groupDim: 'status' }
-  assert.match(catSummary('look', st), /分組依活躍度、排序依最後對話$/)
+  assert.match(catSummary('look', st), /分組依狀態、排序依最後對話$/)
   assert.match(catSummary('look', { ...st, sortBy: 'name' }), /排序依名字$/)
   assert.match(catSummary('look', { ...st, sortBy: 'xx' }, { narrow: true }), /排序依最後對話$/)
   assert.match(read('../../ui/pages/list/use-devices-voice.mjs'), /sortBy: dims\.sortBy/)

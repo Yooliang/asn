@@ -137,7 +137,7 @@ test('#4401 畫出通知：標題是夥伴名、內文是那行字、同一位�
   let focused = 0
   const opened = []
   const note = showBrowserNotify({ id: 'A', nick: '甲', line: '晚上開會' }, { N, focus: () => { focused++ }, open: id => opened.push(id) })
-  assert.equal(note.title, '甲'); assert.deepEqual(note.opts, { body: '晚上開會', tag: 'asn-A' })
+  assert.equal(note.title, '甲'); assert.deepEqual(note.opts, { body: '晚上開會', tag: 'asn-A', renotify: true })
   note.onclick()
   assert.equal(focused, 1); assert.equal(note.closed, true); assert.deepEqual(opened, ['A'])
   const logs = []
@@ -191,7 +191,7 @@ test('#4401 分頁標題顯示未讀數：沒有未讀照原標題，超過 99 �
 test('#4401 接線：沒有系統匣的殼把未讀數寫在分頁標題，有系統匣的照舊寫系統匣；來信時帶開關與分頁是否在背景，跳通知只走 showBrowserNotify', () => {
   const src = read('pages/list/chat-open.mjs')
   assert.ok(src.includes("if (caps.tray) void trayApi.setUnread(n).catch(() => {}); else document.title = unreadTitle(tabTitleBase, n)"))
-  assert.ok(src.includes('browserOn: browserNotify.isOn(), tabHidden: pageAway(document) })'))
+  assert.ok(src.includes('browserOn: browserNotify.isOn(), tabHidden: pageAway(document), seenElsewhere: lookedAtElsewhere(n.friend?.id) })'))
   assert.ok(src.includes('if (plan.browser) browserNotify.show(plan.browser, { open: id => openChat(id) })'))
   assert.ok(read('pages/list/startup-prefs.mjs').includes('document.title = tabTitleBase'))
   const list = read('pages/list/list.js')
@@ -204,4 +204,12 @@ test('#4401 唯一出口：前端只有 browser-notify.mjs 碰瀏覽器的 Notif
   const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(dir, e.name))) : [path.join(dir, e.name)]))
   const hits = walk(ui).filter(f => /\.(?:mjs|js|html)$/.test(f) && /\bNotification\b/.test(fs.readFileSync(f, 'utf8'))).map(f => path.relative(ui, f).split(path.sep).join('/'))
   assert.deepEqual(hits, ['lib/notice/browser-notify.mjs'])
+})
+
+test('#8466 瀏覽器通知的說明寫清楚只有一對一會跳：設定頁和網頁版使用說明都一樣', () => {
+  const guide = fs.readFileSync(new URL('../../../docs/網頁版使用說明.md', import.meta.url), 'utf8')
+  for (const text of [BROWSER_NOTIFY_TEXT.help, guide]) {
+    assert.match(text, /一對一的新訊息會跳/)
+    assert.match(text, /群組的不會/)
+  }
 })

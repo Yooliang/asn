@@ -2,7 +2,7 @@
 use super::*;
 use std::path::Path;
 
-fn patrol_settings(data_dir: Option<&Path>) -> (bool, u32, u32) {
+pub(super) fn patrol_settings(data_dir: Option<&Path>) -> (bool, u32, u32) {
     match data_dir.map(super::super::read_settings) {
         Some(s) => (!s.compact_handoff_off, s.compact_handoff_n, s.compact_handoff_quota_pct),
         None => (true, super::super::compact::N_DEFAULT, super::super::compact::QUOTA_USED_DEFAULT),
@@ -10,9 +10,13 @@ fn patrol_settings(data_dir: Option<&Path>) -> (bool, u32, u32) {
 }
 
 impl Core {
+    pub(super) fn note_compact_handoff(&self) {
+        let (on, n, quota) = patrol_settings(self.cfg.data_dir.as_deref());
+        self.log.line(&format!("壓縮太多次就自動交接：{}（次數 {n}、總額度 {quota}%）", if on { "開" } else { "關，只寄信提醒" }));
+    }
+
     pub async fn compact_handoff_tick(&mut self) {
-        // 自動回信模式的橋沒有夥伴視窗要管（和其他視窗巡檢一致）
-        if self.cfg.respond.is_some() {
+        if self.cfg.respond.is_some() || self.cfg.engine_only {
             return;
         }
         let Some(p) = self.partner_ops.clone() else { return };

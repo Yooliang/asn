@@ -1,10 +1,10 @@
 import { confirmWithToken } from './mobile-confirm.mjs'
-import { invoke as tauriInvoke, makeDeskKnownPeerApi, makeKnownPeerApi, store as tauriStore } from '../core/tauri.mjs'
+import { invoke as tauriInvoke, makeDeskKnownPeerApi, makeKnownDeviceApi, makeKnownPeerApi, store as tauriStore } from '../core/tauri.mjs'
 import { KNOWN_PEER_FAILED_TEXT, knownPeerErrorText } from '../notice/plain-errors.mjs'
 import { ONBOARD_STORE } from '../onboard/onboard.mjs'
 import { displayDeviceName, unnamedLabelOf } from '../device/device-known.mjs'
 import { renameDeviceFromPage } from '../device/device-rename.mjs'
-import { NAME_MAX, TEXT as KNOWN_TEXT, clean as cleanText, forgottenNodes } from '../device/known-peers.mjs'
+import { NAME_MAX, TEXT as KNOWN_TEXT, clean as cleanText, errorText as deskErrorText, forgottenNodes, normalizeView } from '../device/known-peers.mjs'
 import { groupFp16 } from '../device/fp-show.mjs'
 
 const clean = (s, n = 80) => cleanText(s, Infinity).trim().slice(0, n)
@@ -32,7 +32,7 @@ export const TEXT = {
   stripTitle: '這台還沒確認指紋',
   stripButton: '確認指紋',
   sheetTitle: name => `確認「${name}」的指紋`,
-  sheetBody: '請看那台電腦的設定頁，選出和那裡顯示的「這台電腦的指紋」完全一樣的那一組。',
+  sheetBody: `到那台電腦的 設定 → 設備，開那台自己的「詳情」，按開「${KNOWN_TEXT.ownFpToggle}」，選出和那裡完全一樣的那一組。`,
   noneOption: '都不一樣',
   cancel: '取消',
   wrong: '選的和電腦上顯示的不一樣，這次沒有記住。10 分鐘後才能再確認。',
@@ -173,3 +173,31 @@ export function makeKnownPeers({ confirm = challenge => confirmWithToken(challen
 }
 
 export const knownPeers = makeKnownPeers()
+
+export function makeDeskKnownDevices(invoke = tauriInvoke) {
+  const api = makeKnownDeviceApi(invoke)
+  return Object.freeze({
+    list: async () => ({ forgotten: [], ...normalizeView(await api.list()) }),
+    forget: node => api.forget(node),
+    restore: node => api.restore(node),
+    ownFingerprint: () => api.ownFingerprint(),
+    errorText: deskErrorText,
+  })
+}
+
+export function makePhoneKnownDevices(peers = knownPeers) {
+  return Object.freeze({
+    list: async () => {
+      let forgotten = []
+      const rows = await peers.list(nodes => { forgotten = nodes })
+      return asSettingsView(rows, forgotten)
+    },
+    forget: node => peers.forget(node),
+    restore: node => peers.restore(node),
+    ownFingerprint: async () => '',
+    errorText,
+  })
+}
+
+export const deskKnownDevices = makeDeskKnownDevices()
+export const phoneKnownDevices = makePhoneKnownDevices()

@@ -1,10 +1,4 @@
-// 語音輸入的流程（不碰瀏覽器與 Tauri，麥克風與辨識都由外面注入，好測）：
-//   toggle()：沒在錄 → 開始錄；準備麥克風中／辨識中 → 取消（丟棄結果）；正在錄 → 結束（多錄一小段尾巴，不吃掉最後的字）→
-//   沒人聲就不送 → 修掉頭尾安靜 → 送去本機辨識 → 過濾靜音幻覺字、簡轉繁 → 回傳文字。**文字只交給呼叫端填進輸入框，這裡永遠不送信。**
-//   每一個會等外部的步驟（開麥克風、停麥克風、辨識）都有逾時，而且任何時候再按一下都停得下來，不會卡在某個狀態。
-//   mic：{ start({ onChunk }) → Promise<void>, stop() → Promise<{samples, rate}> }（失敗丟 Error，訊息是給人看的；stop 也要能中斷還在等的 start）
-//   transcribe(wavBase64) → Promise<string>
-//   onNote(提示字, 算不算失敗)
+import { t } from '../i18n/t.mjs'
 import { TIMED_OUT } from '../notice/plain-errors.mjs'
 import { SILENCE_PEAK, analyze, peakOf, secondsOf, trim } from './voice-activity.mjs'
 import { normalize, isHallucination } from './stt-text.mjs'
@@ -71,6 +65,7 @@ export class VoiceInput {
     this.failure = null
     this.split = false
     this.warned = false
+    this.full = false
     this.#set('starting')
     this.onNote('準備麥克風…再按一下取消')
     try { await this.#race(this.mic.start({ onChunk: c => this.#chunk(c, gen) }), this.startTimeoutMs, '麥克風沒有回應，請再試一次。') }
@@ -84,7 +79,7 @@ export class VoiceInput {
     if (gen !== this.gen) return false
     this.#set('recording')
     this.onNote(LISTENING_NOTE)
-    this.limitTimer = this.setTimer(() => { void this.finish() }, MAX_SECONDS * 1000)
+    this.limitTimer = this.setTimer(() => { this.full = true; void this.finish() }, MAX_SECONDS * 1000)
     return true
   }
 
@@ -184,5 +179,5 @@ export class VoiceInput {
     return 'said'
   }
 
-  #end(note, fail = false) { this.#set('idle'); this.onNote(note, fail); return null }
+  #end(note, fail = false) { this.#set('idle'); this.onNote(this.full ? t('voice.minute_full') + note : note, fail); return null }
 }

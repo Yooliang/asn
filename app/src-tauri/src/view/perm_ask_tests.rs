@@ -1,13 +1,14 @@
 use super::*;
 
 const NOW: u64 = 1_000_000;
+pub(crate) static USER_OFF_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn offer(key: &str, hash: &str) -> (String, String) {
     (key.to_string(), hash.to_string())
 }
 
 fn create(key: &str, hash: &str) -> Action {
-    Action::Create { name: key.into(), hash: hash.into() }
+    Action::Create { name: key.into(), hash: hash.into(), quiet: false }
 }
 
 #[test]
@@ -36,6 +37,7 @@ fn 能力名稱與後台三處一致() {
 
 #[test]
 fn 能力來源_開著帶_關著不帶_合起來只有一個物件() {
+    let _g = USER_OFF_TEST.lock().unwrap_or_else(|e| e.into_inner());
     assert_eq!(serve_caps().unwrap(), serde_json::json!({ "ask_serve": 1 }));
     assert_eq!(show_caps().unwrap(), serde_json::json!({ "ask_show": 2 }));
     assert_eq!(crate::relay::merge_caps([serve_caps(), show_caps()]), Some(serde_json::json!({ "ask_serve": 1, "ask_show": 2 })));
@@ -144,7 +146,7 @@ fn 後台說到期了_框還在就馬上重發_不用等滿十分鐘() {
 }
 
 #[test]
-fn 到期重發仍然最多六次() {
+fn 到期重發_會推播的仍然最多六次() {
     let mut t = Tracker::default();
     let o = [offer(&window_key("甲"), "h1")];
     for i in 0..MAX_SENDS {
@@ -152,7 +154,7 @@ fn 到期重發仍然最多六次() {
         t.created(&window_key("甲"), &format!("r{i}"), NOW + u64::from(i));
         assert!(t.closed(&format!("r{i}")).is_some());
     }
-    assert_eq!(t.plan(&o, NOW + 100), vec![]);
+    assert_eq!(t.plan(&o, NOW + 100), vec![Action::Create { name: window_key("甲"), hash: "h1".into(), quiet: true }]);
 }
 
 
@@ -164,12 +166,12 @@ fn 輪詢本體只有一份_視窗版只是呼叫它() {
     assert!(!setup.contains("perm_req_take"));
     let me = crate::settings::src_scan::prod_source(include_str!("perm_remote.rs"));
     assert_eq!(me.matches("pub async fn run_poller(").count(), 1);
-    assert_eq!(me.matches("Tracker::default()").count(), 1);
+    assert_eq!(me.matches("kept::Kept::load(").count(), 1);
 }
 
 #[test]
 fn 提示的記錄與發布只有一份_讀畫面的監看都經過它() {
-    let watch = include_str!("../launch/term/watch.rs").replace("\r\n", "\n");
+    let watch = include_str!("../launch/term/screen_loop.rs").replace("\r\n", "\n");
     assert!(watch.contains("super::notices::record_notice("));
     assert!(watch.contains("super::notices::publish_notices("));
     assert!(watch.contains("super::notices::clear_published("));
@@ -184,10 +186,9 @@ fn 無頭版也接上選項框傳到手機_登記能力_叫醒鈴_輪詢_監看�
     let head = crate::settings::src_scan::prod_source(include_str!("../headless.rs"));
     assert_eq!(head.matches("set_caps_source(crate::perm_remote::ASK_SERVE_CAP, Arc::new(crate::perm_remote::serve_caps))").count(), 1);
     assert!(head.contains("perm_remote::run_poller("));
-    assert!(head.contains("cfg.perm_wake = perm_wake_for(&o);") && head.contains("perm_wake.and_then(|wake| start_perm("));
+    assert!(head.contains("windowless(&o, &mut cfg);") && head.contains("perm_wake.and_then(|wake| start_perm("));
     assert!(!head.contains("ASK_SHOW_CAP"), "看的那一端不是無視窗版");
-    let watch = include_str!("../launch/term/account_watch.rs");
-    assert!(watch.contains("super::notices::record_notice(") && watch.contains("super::notices::publish_notices(") && watch.contains("super::notices::clear_published("));
+    assert!(include_str!("../launch/term/headless.rs").contains("start_screen_watch(terms.clone(), work_dir);"));
     let run = include_str!("../bridge/mod/start_run.rs");
     assert!(run.contains("crate::bell::wake_perm(ring, p)"));
 }
@@ -205,11 +206,8 @@ fn 無視窗版的開關每輪重讀_啟動時先照設定關一次_要在第一
 fn _2863_選項框傳到手機的開關_遠端管理開且沒關選項框才開_四種組合() {
     let d = tempfile::tempdir().unwrap();
     for (manage, perm_off_set, expect_off) in [(true, false, false), (true, true, true), (false, false, true), (false, true, true)] {
-        crate::bridge::update_settings(d.path(), |s| {
-            s.allow_remote_launch = manage;
-            s.perm_phone_off = perm_off_set;
-        })
-        .unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", manage).unwrap();
+        crate::settings::account_security::put(d.path(), "perm_phone", !perm_off_set).unwrap();
         assert_eq!(crate::headless::perm_off(d.path()), expect_off, "遠端管理 {manage}、選項框關閉 {perm_off_set}");
     }
 }
@@ -263,4 +261,64 @@ async fn _5059_每輪掃完照這台建成過的詢問卡整份公布_上一輪�
     assert!(!super::live::tick(&relay, &terms, d.path(), &mut t, false).await, "這輪不領取");
     assert!(asked(made), "這台建成過詢問卡的要公布，卡住提示才不重複補（框不見要連三輪才撤，這一輪還算）");
     assert!(!asked(gone), "公布是整份換掉，上一輪的不留");
+}
+
+#[cfg(term_host)]
+#[tokio::test]
+async fn _6222_權限回答_門鈴與連線兩條路徑_叫醒後領取_不是這台問的或內容變了都不執行_沒登入不領() {
+    use crate::link_run_tests::cmd::{wake_by, Way};
+    use crate::view_poll::tests::FakeBackend;
+    use std::sync::Arc;
+    use std::time::Duration;
+    let (mine, stranger) = ("11111111-2222-4333-8444-000000000001", "11111111-2222-4333-8444-000000000002");
+    let row = |id: &str, hash: &str| json!({ "id": id, "choice_n": 1, "body_hash": hash });
+    for way in Way::BOTH {
+        let d = tempfile::tempdir().unwrap();
+        let backend = FakeBackend::answering("perm_req_take", vec![vec![row(stranger, &"a".repeat(64)), row(mine, &"b".repeat(64))]]);
+        let relay = Arc::new(crate::relay::Relay::new(backend.url.clone(), "k".into(), "W".into(), "W".into()));
+        let terms = Arc::new(crate::launch::term::live_for_test(d.path()));
+        let wake = Arc::new(tokio::sync::Notify::new());
+        let _line = wake_by(way, "perm_req", wake.clone()).await;
+        tokio::time::timeout(Duration::from_secs(5), wake.notified()).await.expect("秒級內叫醒");
+        let mut tracker = Tracker::default();
+        let key = window_key("小乙");
+        for _ in 0..5 {
+            tracker.plan(&[offer(&key, &"a".repeat(64))], NOW);
+        }
+        tracker.created(&key, mine, NOW);
+        assert!(should_take(tracker.has_active(), 0, TAKE_FALLBACK_SECS, true), "叫醒就領，不等保底");
+        assert!(live::take_step(&relay, &terms, d.path(), &mut tracker).await);
+        let results = backend.bodies("perm_req_result");
+        let told: Vec<_> = results.iter().map(|b| (b["id"].as_str().unwrap(), b["status"].as_str().unwrap(), b["detail"].as_str().unwrap())).collect();
+        assert_eq!(told, vec![(stranger, "failed", GONE_TEXT), (mine, "failed", CHANGED_TEXT)], "{way:?}");
+
+        let task = tokio::spawn(run_poller(relay, terms, d.path().to_path_buf(), wake.clone(), || false));
+        wake.notify_one();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(backend.count("perm_req_take"), 1, "{way:?}：沒登入不領");
+        task.abort();
+    }
+}
+
+#[test]
+fn _8021_新視窗停在同一頁三小時_畫面一直讀_手機的框也一直在() {
+    use crate::launch::screen_watch::Schedule;
+    let (mut schedule, mut t) = (Schedule::default(), Tracker::default());
+    let key = window_key("甲");
+    let mut asked = 0;
+    for at in (0..3 * 3_600_000).step_by(TICK_SECS as usize * 1000).map(|ms| NOW + ms) {
+        let minute = (at - NOW) / 60_000;
+        assert!(schedule.early("w0", at, &["w0"]), "第 {minute} 分鐘還在讀畫面");
+        schedule.note_asking("w0", Some("trust"), at);
+        for action in t.plan(&[offer(&key, "h1")], at) {
+            let quiet = asked >= 6;
+            assert_eq!(action, Action::Create { name: key.clone(), hash: "h1".into(), quiet }, "第 {minute} 分鐘");
+            asked += 1;
+            t.asked(&key, &format!("r{asked}"), at, quiet.then_some(true));
+        }
+        assert!(t.has_active(), "第 {minute} 分鐘手機的框還按得到");
+    }
+    assert_eq!(asked, 18, "十分鐘一筆，不多發；第七筆起不響");
+    assert_eq!(t.take("r18"), Some((key.clone(), "h1".to_string())));
+    assert_eq!(t.plan(&[offer(&key, "h1")], NOW + 4 * 3_600_000), vec![], "按過的同一個框不再發");
 }

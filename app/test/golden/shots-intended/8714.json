@@ -1,0 +1,15 @@
+{
+  "reason": "#8714：設備清單裡還沒有夥伴報到的雲端代理（清單最下面那幾列）拖了沒有作用，把手拿掉，左邊留同樣寬的空位；其他列和字的位置不變。",
+  "scenarios": [
+    "list-set-devices-aero",
+    "list-set-devices-error",
+    "list-set-devices-line",
+    "list-set-devices-modern",
+    "list-set-narrow-devices-aero",
+    "list-set-narrow-devices-line",
+    "list-set-narrow-devices-modern",
+    "m-set-devices-aero",
+    "m-set-devices-line",
+    "m-set-devices-modern"
+  ]
+}

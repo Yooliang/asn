@@ -143,3 +143,22 @@ test('#6357 attach.mjs：下載跟上傳用同一道主機檢查，收得到自�
     assert.match(r.stderr, /檔案內容跟型別對不上/)
   })
 })
+
+test('#6357 send.mjs --file：寄信那一步後台出錯會重試同一封，附件不重傳、編號與 client_id 不變', () => inWorld({ send: (_, n) => n === 1 ? [502, {}] : [200, { id: '99999999-9999-4999-8999-999999999999' }] }, async w => {
+  const r = await w.run('send.mjs', ...TO, '--body', 'x', '--file', w.file('a.txt', 'hi'))
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(w.steps(), ['attach_init', 'PUT', 'attach_commit', 'send', 'send'])
+  const [a, b] = w.of('send').map(h => h.body)
+  assert.ok(a.client_id)
+  assert.deepEqual(a, b)
+}))
+
+test('#6357 send.mjs --file：開著本機帳本時，附件沒附上也照樣記成已回，信不會再催', () => inWorld({ send: () => [200, { id: '99999999-9999-4999-8999-999999999999', attachments_missing: [attachId(1)] }] }, async w => {
+  const mail = '12121212-1212-4212-8212-121212121212'
+  fs.mkdirSync(`${w.dir}/ledger/rooms`, { recursive: true })
+  fs.writeFileSync(`${w.dir}/ledger-local.mjs`, `import fs from 'node:fs'\nexport const localMails = () => null\nexport const noteReplied = id => { fs.writeFileSync(new URL('./replied.txt', import.meta.url), id) }\n`)
+  const r = await w.run('send.mjs', ...TO, '--reply-to', mail, '--body', 'x', '--file', w.file('a.txt', 'hi'))
+  assert.equal(r.status, 5, r.stderr)
+  assert.match(r.stderr, /a\.txt 沒附上。不要重寄整封信/)
+  assert.equal(fs.readFileSync(`${w.dir}/replied.txt`, 'utf8'), mail)
+}))

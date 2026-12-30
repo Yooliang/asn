@@ -1,10 +1,7 @@
-// 手機回答 Claude 夥伴的權限框（#853）。資料庫函式見 migrations/20261105130000_perm_requests.sql。這支只做參數檢查與轉送：
-//   節點金鑰的動作（電腦）：perm_req_create、perm_req_take、perm_req_result
-//   本人簽章的動作（手機）：perm_req_list、perm_req_decide；沒簽章一律 403
-// 手機只能選選項，不能建立、不能改內容，也沒有欄位能放要送的文字。通知只敲門鈴，不帶內容。
 import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
 import { rpcCall } from "./rpc_call.ts";
+import { withSecondsLeft } from "./seconds_left.ts";
 import { CIPHER_MAX, CIPHER_MIN, CIPHER_RE, LINK_MAX, LINK_RE, PUB_RE } from "./secret_remote.ts";
 
 export type PermReqDeps = {
@@ -123,11 +120,12 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     if (isReply(r)) return r;
     const topics = Array.isArray(r.data.bell_topics) ? r.data.bell_topics.filter((t: unknown) => typeof t === "string") : [];
     await Promise.all(topics.map((t: string) => deps.ring(t)));
-    if (typeof r.data.id === "string" && r.data.gated !== true) deps.onCreated?.(r.data.id);
-    return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at } };
+    const quiet = params?.quiet === true;
+    if (typeof r.data.id === "string" && r.data.gated !== true && !quiet) deps.onCreated?.(r.data.id);
+    return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at, ...(quiet ? { quiet: true } : {}) } };
   }
   if (action === "perm_req_take") {
-    const r = await call(deps, "asn_relay_perm_req_take", { p_node: me.id });
+    const r = await callQuiet(deps, "asn_relay_perm_req_take", { p_node: me.id, ...(params?.again === true ? { p_again: true } : {}) }, { p_node: me.id });
     return isReply(r) ? r : { status: 200, body: { requests: r.data.requests ?? [], closed: r.data.closed ?? [] } };
   }
   if (action === "perm_req_result") {
@@ -139,7 +137,7 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
   if (action === "perm_req_list") {
     if (!signedUser) return fail("forbidden");
     const r = await call(deps, "asn_relay_perm_req_list", { p_actor: me.id, p_signed_user: signedUser });
-    return isReply(r) ? r : { status: 200, body: { requests: r.data.requests ?? [], recent: r.data.recent ?? [] } };
+    return isReply(r) ? r : { status: 200, body: { requests: withSecondsLeft(r.data.requests), recent: r.data.recent ?? [] } };
   }
   if (action === "perm_req_decide") {
     if (!signedUser) return fail("forbidden");

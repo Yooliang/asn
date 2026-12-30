@@ -53,6 +53,21 @@ Deno.test("handleDeviceRename：資料庫的錯誤對應成狀態碼；後台還
   assertEquals((await run(mk({ ok: true, name: "x", changed: false }))).body, { ok: true, name: "x", changed: false });
 });
 
+Deno.test("#8821 handleDeviceRename：名字真的改了才敲名單鈴；沒改、被擋、資料庫出錯不敲", async () => {
+  const handed: string[] = [];
+  const afterRename = () => { handed.push("rung"); };
+  const mk = (data: unknown, error: unknown = null): RpcFn => () => Promise.resolve({ data, error });
+  const run = (rpc: RpcFn) => handleDeviceRename({ rpc, verifyJwt: okUser, afterRename }, { id: "H" }, SIGNED, { node: "w02", name: "x" });
+  await run(mk({ ok: true, name: "x", changed: true }));
+  assertEquals(handed, ["rung"]);
+  await run(mk({ ok: true, name: "x", changed: false }));
+  await run(mk({ error: "rate_limited" }));
+  await run(mk({ error: "not_found" }));
+  await quiet(() => run(mk(null, { code: "XX000" })));
+  await handleDeviceRename({ rpc: mk({ ok: true, changed: true }), verifyJwt: noUser, afterRename }, { id: "H" }, SIGNED, { node: "w02", name: "x" });
+  assertEquals(handed, ["rung"]);
+});
+
 Deno.test("relay/index.ts：device_rename 排在金鑰驗證之後、走本人簽章標頭、節點取自金鑰（me）", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   const auth = src.indexOf("const me = nodes[0]");

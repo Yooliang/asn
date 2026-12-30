@@ -1,12 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { decodeNamedEntities } from '../helpers/token-radius-scan-2105.mjs'
-import { bannedNamesOf, boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
 test('#5657 decodeNamedEntities 共用出口：原六支本地版實體表十四項全解', () => {
@@ -27,9 +25,12 @@ test('#5657 decodeNamedEntities 共用出口：未知名稱、缺分號、原型
   assert.equal(decodeNamedEntities('plain'), 'plain')
 })
 
-test('#5657 decodeNamedEntities 已遷六支守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-skin-common-2105', 'token-radius-style-base-2105', 'token-radius-update-panel-2105']) {
-    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+test('#5657 decodeNamedEntities 已遷守門走共用出口、本地定義不再存在', () => {
+  const names = guardsImporting('decodeNamedEntities', 'token-radius-scan-2105')
+  assert.ok(names.length >= 6, `掃到 ${names.length} 支守門走共用 decodeNamedEntities，不該少於 6 支`)
+  for (const own of ['decodeNamedEntities', 'NAMED_ENTITIES_2105']) assert.deepEqual(strayLocals(own), [], '守門不得再有本地 ' + own)
+  for (const name of names) {
+    const source = tokenGuards().get(name)
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bdecodeNamedEntities\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 decodeNamedEntities')
