@@ -12,7 +12,7 @@ const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'
 const assertNoTabShots = r => assert.deepEqual(r.files.filter(f => /^(tabs-(?!login)|panel-)/.test(f)), [], 'noTabs 不該拍逐頁籤截圖')
 const tmpOut = tag => e2eTmpDir(`asn-e2e-${tag}-`)
 
-test('已有金鑰、選了暫時不登入：照舊進名單，不打帳號 API', e2eOpts, async () => {
+test('截圖模式沒登入：照樣進名單，不打帳號 API', e2eOpts, async () => {
   const r = await runShot(tmpOut('key-skipped'), defaultExe, { login: 'skipped', noTabs: true })
   assert.equal(r.code, 0, r.log)
   assertNoTabShots(r)
@@ -74,5 +74,5 @@ test('沒有金鑰的新電腦登入後：自動 node_create，新金鑰存進�
 
 test('#1991 noTabs 的接線：shot.mjs 寫進設定檔，名單頁照它跳過逐頁籤截圖迴圈（不靠 exe，沒建置也會跑）', () => {
   assert.ok(read('test/smoke/shots/shot.mjs').includes('noTabs ? { ...(me ?? {}), shotNoTabs: true } : me'))
-  assert.ok(read('ui/pages/list/list.js').includes("savedMe.shotNoTabs ? [] : [['local'"))
+  assert.ok(read('ui/pages/list/shot-run.mjs').includes("savedMe.shotNoTabs ? [] : [['local'"))
 })

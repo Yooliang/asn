@@ -10,6 +10,7 @@ import { signedUserId } from "./owner_sign.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
 import { hasControl } from "./control_chars.ts";
 import { NODE_ID_RE as NODE_RE } from "./id_format.ts";
+import { withoutHeldTalk } from "./held_rows.ts";
 
 export type RpcFn = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
@@ -135,5 +136,6 @@ export async function handleChatHistory(
   const d = data as { error?: string; messages?: unknown } | null;
   if (d?.error === "forbidden") return { status: 403, body: { error: "forbidden" } };
   if (d?.error) return { status: 400, body: { error: d.error } };
-  return { status: 200, body: { messages: await deps.withAttachments(Array.isArray(d?.messages) ? d!.messages : []) } };
+  const messages = await deps.withAttachments(Array.isArray(d?.messages) ? d!.messages : []);
+  return messages ? { status: 200, body: { messages: withoutHeldTalk(messages as unknown[], (body as { held?: unknown }).held) } } : { status: 500, body: { error: "internal" } };
 }

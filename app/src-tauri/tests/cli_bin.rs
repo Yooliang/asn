@@ -193,3 +193,28 @@ fn asn_cli_環境變數_只設新名也行_兩個都設以新名為準() {
     assert!(out.contains("from=T/T-測試視窗"), "{out}");
     assert_eq!(seen.lock().unwrap().len(), 2);
 }
+
+#[cfg(not(windows))]
+#[test]
+fn _8735_同一資料夾兩個_pi_同名_第二個用名單上的名字寄信() {
+    let (url, seen) = fake();
+    let h = home();
+    let mut first = Command::new("sleep").arg("60").spawn().unwrap();
+    let me = std::process::id();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+    let dir = h.path().join(".asn").join("pi-windows");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (sid, pid) in [("s1", first.id()), ("s2", me)] {
+        let rec = format!(r#"{{"v":1,"engine":"pi","sessionId":"{sid}","name":"pi-x","pid":{pid},"cwd":"/tmp/same","state":"idle","at":{now}}}"#);
+        std::fs::write(dir.join(format!("{sid}.json")), rec).unwrap();
+    }
+    let (code, out, err) = run_with(env!("CARGO_BIN_EXE_asn-cli"), h.path(), &[("ASN_RELAY_ID", "T"), ("ASN_RELAY_URL", &url)], &["send", "--to", "PC1", "--body", "x", "--no-reply"]);
+    let _ = first.kill();
+    let _ = first.wait();
+    assert_eq!(code, 0, "{err}");
+    let second = format!("pi-x-{me}");
+    assert!(out.contains(&format!("from=T/{second}")), "{out}");
+    let reqs = seen.lock().unwrap().clone();
+    assert_eq!(reqs.len(), 1);
+    assert!(reqs[0].contains(&format!(r#""from_agent":"{second}""#)), "{}", reqs[0]);
+}

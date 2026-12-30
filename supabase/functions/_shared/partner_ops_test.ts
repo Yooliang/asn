@@ -1,4 +1,3 @@
-// 執行：SUPABASE_URL=http://x SUPABASE_SERVICE_ROLE_KEY=x deno test -A supabase/functions/_shared/
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import type { LaunchDeps } from "./launch.ts";
 import { handleNodePartnerOpAction, listPartnerOps, parsePartnerOp, partnerOpErrorText, type PartnerOpRequest, requestPartnerOp, sanitizeResult } from "./partner_ops.ts";
@@ -41,7 +40,7 @@ Deno.test("parsePartnerOp：只留該動作用得到的欄位；格式不對在�
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "rename", new_name: "-rf" }), { error: "bad_name" });
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "rename" }), { error: "bad_name" });
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "model", model: "opus[1m]" }), { node: "H", name: "小文", op: "model", new_name: null, model: "opus[1m]", note: null });
-  for (const bad of ["", "a b", "a;b", "a'b", "$(x)", "a/b", "x".repeat(61), "--help ", "a\nb"]) {
+  for (const bad of ["", "a b", "a;b", "a'b", "$(x)", "a//b", "x".repeat(101), "--help ", "a\nb"]) {
     assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "model", model: bad }), { error: "bad_model" }, bad);
   }
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "model" }), { error: "bad_model" });
@@ -52,6 +51,8 @@ Deno.test("parsePartnerOp：只留該動作用得到的欄位；格式不對在�
   assertEquals(parsePartnerOp({ node: "H", name: "Gemini", op: "restart", model: "x", note: "y", new_name: "z" }), { node: "H", name: "Gemini", op: "restart", new_name: null, model: null, note: null }, "重開：只收 node／name／op");
   assertEquals(parsePartnerOp({ node: "H", name: "Grok", op: "remove", model: "x", note: "y", new_name: "z" }), { node: "H", name: "Grok", op: "remove", new_name: null, model: null, note: null }, "移除（0.2 B3）：只收 node／name／op");
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "resume", session_id: "../x", note: "z", new_name: "y" }), { node: "H", name: "小文", op: "resume", new_name: null, model: null, note: null }, "喚醒：只收 node／name／op，session 由後台從夥伴記錄查，不收用戶端的");
+  assertEquals(parsePartnerOp({ node: "H", name: "Gemini", op: "interrupt", model: "x", note: "y", new_name: "z" }), { node: "H", name: "Gemini", op: "interrupt", new_name: null, model: null, note: null }, "停下這一輪（#7962）：只收 node／name／op");
+  assertEquals(parsePartnerOp({ node: "H", name: "Gemini", op: "new_chat", model: "x", note: "y", new_name: "z" }), { node: "H", name: "Gemini", op: "new_chat", new_name: null, model: null, note: null }, "開新對話（#1917）：只收 node／name／op");
   assertEquals(parsePartnerOp({ ...OK, op: "kill" }), { error: "bad_request" });
   assertEquals(parsePartnerOp({ ...OK, node: "H;drop" }), { error: "bad_request" });
   assertEquals(parsePartnerOp({ ...OK, name: "" }), { error: "bad_request" });
@@ -181,4 +182,15 @@ Deno.test("資料庫錯誤變 500，不洩漏細節", async () => {
   const r = await requestPartnerOp(deps, "P", OK, USER);
   assertEquals([r.status, r.body.error], [500, "internal"]);
   assert(!JSON.stringify(r.body).includes("secret"));
+});
+
+Deno.test("#1917 換班帶「要先寫交接」：只有 true 才往下傳，別的動作不收；沒帶就和以前一樣", async () => {
+  const H = { node: "H", partner_id: PID, op: "handover" };
+  assertEquals((parsePartnerOp({ ...H, with_handoff: true }) as { with_handoff?: true }).with_handoff, true);
+  for (const v of [false, "true", 1, null]) assertEquals("with_handoff" in parsePartnerOp({ ...H, with_handoff: v }), false);
+  assertEquals("with_handoff" in parsePartnerOp({ ...H, op: "new_chat", with_handoff: true }), false);
+  const { deps, calls } = fakeDeps(() => ({ id: "1", bell_topic: "bell-H" }));
+  await requestPartnerOp(deps, "P", { ...H, with_handoff: true }, USER);
+  await requestPartnerOp(deps, "P", H, USER);
+  assertEquals(calls.map((c) => c.args.p_model), ["with_handoff", null]);
 });

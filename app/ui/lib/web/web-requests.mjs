@@ -1,5 +1,9 @@
+import { nudgeBody } from '../chat/text.mjs'
+import { newClientId } from '../core/client-id.mjs'
+import { t } from '../i18n/t.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { webUnsupported } from './web-errors.mjs'
+import { WEB_WINDOW_NAME } from './web-presence.mjs'
 
 export const NODE_ID = /^[A-Za-z0-9_-]{1,32}$/
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -23,13 +27,17 @@ export const idList = (ids, max, tooMany = BAD_IDS_TEXT) => {
 }
 const clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ''))
 
-export function sendBody({ payload }, newId = () => globalThis.crypto.randomUUID()) {
+export const clientIdOf = (v, newId = newClientId) => (typeof v === 'string' && UUID.test(v) ? v : newId())
+
+export function sendBody({ payload }, newId = newClientId) {
   const o = object(payload, '寄信內容')
   const toNode = nodeOf(o.to_node)
-  const body = typeof o.body === 'string' ? o.body.trimEnd() : ''
+  const nudge = o.nudge === true
+  const body = nudge ? nudgeBody(WEB_WINDOW_NAME) : typeof o.body === 'string' ? o.body.trimEnd() : ''
   if (!body) throw bad('內文是空的')
   if ([...body].length > WEB_BODY_MAX) throw bad(bodyTooLong())
   if (typeof o.expects_reply !== 'boolean') throw bad('expects_reply 一定要明說（true 或 false）')
+  if (nudge && o.expects_reply) throw bad('震動不等回信（expects_reply 要是 false）')
   return clean({
     to_node: toNode,
     to_agent: typeof o.to_agent === 'string' ? o.to_agent : undefined,
@@ -37,17 +45,18 @@ export function sendBody({ payload }, newId = () => globalThis.crypto.randomUUID
     reply_to: typeof o.reply_to === 'string' && UUID.test(o.reply_to) ? o.reply_to : undefined,
     expects_reply: o.expects_reply,
     as_person: o.person === true ? true : undefined,
-    voice: o.voice === true ? true : undefined,
-    client_id: newId(),
+    voice: !nudge && o.voice === true ? true : undefined,
+    client_id: clientIdOf(o.client_id, newId),
   })
 }
 
-export const historyBody = ({ node, agent, partnerId, before, limit }) => clean({
+export const historyBody = ({ node, agent, partnerId, before, limit, held }) => clean({
   node: nodeOf(node),
   agent: typeof agent === 'string' && [...agent].length <= 100 ? agent : undefined,
   limit: Number.isFinite(limit) && limit > 0 ? Math.min(200, Math.max(1, Math.trunc(limit))) : undefined,
   partner_id: isPartnerId(partnerId) ? partnerId : undefined,
   before: typeof before === 'string' && ISO_BEFORE.test(before) ? before : undefined,
+  held: held?.to > 0 ? { room: held.room, from: held.from, to: held.to } : undefined,
 })
 
 export function readSyncBody({ body }) {
@@ -57,15 +66,16 @@ export function readSyncBody({ body }) {
   return { marks: marks.filter(m => m && typeof m === 'object' && typeof m.key === 'string' && m.key.length >= 3 && m.key.length <= 140 && Number.isInteger(m.at) && m.at > 0).map(m => ({ key: m.key, at: m.at })) }
 }
 
-export const roomReadQuery = ({ room, agent, since, limit, mark }) => clean({
+export const roomReadQuery = ({ room, agent, since, limit, mark, held_to }) => clean({
   room: nodeOf(room),
   since: Math.min(999_999_999, Math.max(0, Math.trunc(Number(since) || 0))),
   limit: Math.min(200, Math.max(1, Math.trunc(Number(limit) || 50))),
   as_agent: typeof agent === 'string' && agent && [...agent].length <= 60 && !agent.includes('~') ? agent : undefined,
   mark: mark === true ? 1 : undefined,
+  held_to: Number.isSafeInteger(held_to) && held_to > 0 ? held_to : undefined,
 })
 
-export function roomPostBody({ body }) {
+export function roomPostBody({ body }, newId = newClientId) {
   const o = object(body, '發言的內容')
   const text = typeof o.body === 'string' ? o.body : ''
   if (!text.trim() || [...text].length > WEB_BODY_MAX) throw bad(`訊息要 1 到 ${WEB_BODY_MAX} 字`)
@@ -74,7 +84,15 @@ export function roomPostBody({ body }) {
     body: text,
     from_agent: typeof o.from_agent === 'string' && [...o.from_agent].length <= 60 && !o.from_agent.includes('~') ? o.from_agent : undefined,
     reply_to: Number.isInteger(o.reply_to) && o.reply_to >= 1 ? o.reply_to : undefined,
+    client_id: clientIdOf(o.client_id, newId),
   })
+}
+
+export const WEB_PAIR_ACTIONS = Object.freeze(['pair_open', 'room_read', 'room_post', 'room_delivered', 'room_ack'])
+
+export function pairRequest({ action, body }) {
+  if (!WEB_PAIR_ACTIONS.includes(action)) throw bad(t('web.pair_unknown_action'))
+  return { action, body: object(body ?? {}, t('web.pair_body')) }
 }
 
 export function groupRequest({ action, body }) {

@@ -1,9 +1,9 @@
+import { t } from '../i18n/t.mjs'
 import { EFFORTS } from './model-choices.mjs'
 import { createListSwitcher } from './model-list.mjs'
 
 const CODE_TAIL = /^(.+)-(low|medium|high|xhigh|max)$/
 const NAME_TAIL = /^(.+?)\s*\((low|medium|high|xhigh|max)\)$/i
-const EFFECT = '會帶同一段對話短暫重開（幾秒），選好的會記下來。正在處理信件時不能換，等它做完再試。'
 
 export function splitCode({ id, label }) {
   const code = CODE_TAIL.exec(id), name = NAME_TAIL.exec(label)
@@ -30,7 +30,7 @@ export function geminiChoices(list, current) {
   const code = String(current ?? '').trim()
   const level = models.flatMap(m => m.efforts.map(e => ({ model: m.id, effort: e.id, send: e.send }))).find(e => e.send === code)
   const model = level?.model ?? models.find(m => m.id === code)?.id ?? ''
-  return { models, now: { model, version: '', effort: level?.effort ?? '', name: model ? '' : code }, effect: EFFECT, busy: '' }
+  return { models, now: { model, version: '', effort: level?.effort ?? '', name: model ? '' : code }, effect: t('model.gemini_effect'), busy: '' }
 }
 
 export const createGeminiSwitcher = o => createListSwitcher({ ...o, vendor: 'gemini', choicesOf: geminiChoices })

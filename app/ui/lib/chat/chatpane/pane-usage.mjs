@@ -3,6 +3,7 @@ import { runRecalc } from '../../usage/usage-recalc.mjs'
 import { createSinceFlow, runSince } from '../../usage/usage-since.mjs'
 
 export const USAGE_TICK_MS = 60_000
+const gotNow = usage => (usage ? { ...usage, got_at: Date.now() } : null)
 
 export function usePaneUsage({ props, isRoom, isNotice, tell }) {
   const { ref, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
@@ -12,9 +13,9 @@ export function usePaneUsage({ props, isRoom, isNotice, tell }) {
   const tick = ref(0)
   const sinceTick = ref(0)
   const localUsage = ref(null)
-  let timer = null
+  let timer = null, offlineTimer = null
   const flow = createSinceFlow({ onChange: () => { sinceTick.value++ } })
-  onBeforeUnmount(() => { if (timer) clearInterval(timer); timer = null; flow.dispose() })
+  onBeforeUnmount(() => { if (timer) clearInterval(timer); timer = null; clearTimeout(offlineTimer); flow.dispose() })
   const keyOf = () => props.friend?.partnerId || props.friend?.id || ''
   const isLocal = computed(() => !!props.selfNode && props.friend?.node === props.selfNode)
   const localGet = () => (isLocal.value && typeof props.usageApi?.usageGet === 'function' && props.friend?.partnerId ? props.usageApi.usageGet : null)
@@ -22,8 +23,8 @@ export function usePaneUsage({ props, isRoom, isNotice, tell }) {
   async function loadLocal() {
     const get = localGet(), pid = props.friend?.partnerId
     if (!get) { localUsage.value = null; return }
-    try { const r = await get(pid); logged = ''; if (pid === props.friend?.partnerId) localUsage.value = r ?? null }
-    catch (e) {   // 讀不到就沿用後台那份，不上畫面
+    try { const r = await get(pid); logged = ''; if (pid === props.friend?.partnerId) localUsage.value = gotNow(r) }
+    catch (e) {
       if (pid === props.friend?.partnerId) localUsage.value = null
       const why = typeof e === 'string' ? e : e?.message ?? String(e)
       if (logged !== `${pid}\n${why}`) console.info('[ASN] [用量] 讀本機用量失敗：', why)
@@ -31,12 +32,10 @@ export function usePaneUsage({ props, isRoom, isNotice, tell }) {
     }
   }
   onMounted(() => { timer = setInterval(() => { tick.value++; void loadLocal() }, USAGE_TICK_MS); void loadLocal() })
-  // 逐項比對值：名單每同步一次夥伴物件就整個換新，寫成「回一個陣列的函式」會每次都當成換了夥伴（#3015）
   watch([() => props.friend?.partnerId, isLocal, () => props.usageApi], () => { localUsage.value = null; void loadLocal() })
-  // 換夥伴：確認狀態歸零（不能把對上一位的確認帶給下一位）；名單換了新一輪（後台連得上）：連不上的標記解除
   watch(() => keyOf(), () => flow.resetConfirm())
-  watch(() => props.friend?.usage, () => { const k = keyOf(), cur = sinceMap.value[k]; if (cur?.offline) sinceMap.value = { ...sinceMap.value, [k]: { ...cur, offline: false } } })
-  // 剛起算成功、後台名單還沒換成新起算點：先用本機知道的（起算後 0）；名單上的起算時間一變就以後台為準
+  const clearOffline = k => { const cur = sinceMap.value[k]; if (cur?.offline) sinceMap.value = { ...sinceMap.value, [k]: { ...cur, offline: false } } }
+  watch(() => props.friend?.usage, () => clearOffline(keyOf()))
   const withOver = usage => {
     const o = sinceOver.value[keyOf()]
     return o && usage && (usage.sinceAt ?? null) === o.base ? { ...usage, sinceAt: o.at, sinceTotal: 0 } : usage
@@ -58,7 +57,7 @@ export function usePaneUsage({ props, isRoom, isNotice, tell }) {
     calcMap.value = { ...calcMap.value, [k]: { running: true, error: '' } }
     const api = props.usageApi || props.agentApi
     const r = await runRecalc({ api, partnerId: props.friend?.partnerId || '' })
-    if (r.ok && r.usage) localUsage.value = r.usage
+    if (r.ok && r.usage) localUsage.value = gotNow(r.usage)
     calcMap.value = { ...calcMap.value, [k]: { running: false, error: r.ok ? '' : r.error } }
     if (!r.ok) tell('usage_recalc_failed', { text: r.error })
     if (r.ok && !r.usage) await loadLocal()
@@ -70,8 +69,11 @@ export function usePaneUsage({ props, isRoom, isNotice, tell }) {
       sinceOver.value = { ...sinceOver.value, [k]: { base, at: r.sinceAt } }
       setMark(k, { fail: '', offline: false })
       tell('usage_since_done', { text: r.text })
-    } else if (r.kind === 'offline') setMark(k, { fail: '', offline: true })
-    else { setMark(k, { fail: r.text, offline: false }); tell('usage_since_failed', { text: r.text }) }
+    } else if (r.kind === 'offline') {
+      setMark(k, { fail: '', offline: true })
+      clearTimeout(offlineTimer)
+      if (timer !== null) offlineTimer = setTimeout(() => clearOffline(k), USAGE_TICK_MS)
+    } else { setMark(k, { fail: r.text, offline: false }); tell('usage_since_failed', { text: r.text }) }
   }
   async function usageSince() {
     const k = keyOf(), friend = props.friend

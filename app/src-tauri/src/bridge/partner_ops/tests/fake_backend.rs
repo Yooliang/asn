@@ -7,17 +7,15 @@ pub(super) struct Srv {
     pub(super) unsupported: bool,
     pub(super) ops: Vec<Value>,
     pub(super) results: Vec<Value>,
-    /// 回報結果時回的狀態碼；0＝照常 200
     pub(super) result_code: u16,
-    /// 收到的對話系統小字與壓縮通知信（#3066、#3065）
     pub(super) notes: Vec<Value>,
     pub(super) mails: Vec<Value>,
-    /// 模擬舊後台：不認得 chat_note
     pub(super) no_chat_note: bool,
-    /// 模擬超過每小時額度：後台沒記
     pub(super) note_full: bool,
-    /// 模擬假網路永遠不回：chat_note 收下連線、握著不放也不回（#3201）
     pub(super) hang_chat_note: bool,
+    pub(super) refused_codes: Vec<&'static str>,
+    pub(super) refuse_with: u16,
+    pub(super) refused: usize,
 }
 
 fn start_srv(st: Arc<Mutex<Srv>>) -> String {
@@ -53,12 +51,17 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
             let mut s = st.lock().unwrap();
             let (code, out) = match action.as_str() {
                 "partner_op_pending" => {
-                    s.pending_calls += 1;
+                    s.pending_calls += usize::from(body["again"] == true);
                     if s.unsupported {
                         (404, json!({ "error": "unknown_action" }))
                     } else {
                         (200, json!({ "ops": std::mem::take(&mut s.ops) }))
                     }
+                }
+                "partner_op_result" if s.result_code == HANG => {
+                    s.results.push(body);
+                    held.push(c);
+                    continue;
                 }
                 "partner_op_result" => {
                     s.results.push(body);
@@ -72,6 +75,13 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
                     continue;
                 }
                 "chat_note" if s.note_full => (200, json!({ "ok": true, "notify": "rate_limited" })),
+                "chat_note" if s.refused_codes.iter().any(|c| body["code"] == *c) => {
+                    s.refused += 1;
+                    match s.refuse_with {
+                        0 => (400, json!({ "error": "bad_request" })),
+                        code => (code, json!({ "error": "internal" })),
+                    }
+                }
                 "chat_note" if !s.no_chat_note => {
                     s.notes.push(body);
                     (200, json!({ "ok": true, "notify": "sent", "id": "00000000-0000-0000-0000-000000003163" }))
@@ -102,6 +112,8 @@ pub(super) fn rig_with_server(o: Opt, st: Arc<Mutex<Srv>>) -> Rig {
     r.ops = ops_on(&r, st);
     r
 }
+
+pub(super) const HANG: u16 = 1;
 
 pub(super) async fn wait_results(st: &Arc<Mutex<Srv>>, n: usize) -> Vec<Value> {
     for _ in 0..200 {

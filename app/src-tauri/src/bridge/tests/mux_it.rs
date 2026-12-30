@@ -318,6 +318,15 @@ async fn t1818_接回結果_名字超長或空白_整理過再寄_寄得出去()
 }
 
 #[tokio::test]
+async fn _8871_接回結果的名字太長_表情不切一半() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let dir = h.core.cfg.work_dir.clone();
+    mux_round::queue_resume_notice(&dir, 1, &["👍🏽".repeat(40)], now(), &[]);
+    h.core.mux_resume_notice_tick(T0).await;
+    assert_eq!(h.fr.mux_resume_notices()[0]["failed"], json!([format!("{}…", "👍🏽".repeat(15))]));
+}
+
+#[tokio::test]
 async fn _3681_整台重開機的接回通知帶原因_接回名字_沒接回名字_原因種類_完成時間() {
     let mut h = harness(&[("T-乙", "idle")]).await;
     let dir = h.core.cfg.work_dir.clone();

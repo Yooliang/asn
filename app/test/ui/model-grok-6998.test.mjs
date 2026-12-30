@@ -62,7 +62,7 @@ test('#6998 對話框：自己輸入的代號格式不對不能送，對了按�
     assert.equal(go().hasAttribute('disabled'), true)
     await type('grok-5')
     assert.match(text(), /換成 grok-5/)
-    assert.match(text(), /不會重開。對話會保留/)
+    assert.match(text(), /不會重開，對話保留/)
     await m.trigger(go(), 'click')
     await settle()
     assert.deepEqual(m.emitted('run'), [[{ op: 'model', input: { model: 'grok-5' } }]])

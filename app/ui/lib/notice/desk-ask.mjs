@@ -1,38 +1,39 @@
-// 電腦對話裡的選項框（asn#2439）：名單視窗（合併模式）與分開的對話視窗都用這一份。
-// 詢問狀態與保護（延遲啟用、按住、雜湊）和手機同一份（ask-session.mjs），這裡只決定問誰、接上對話窗格。
 import { createAskSession } from './ask-session.mjs'
 import { createAskView } from './ask-view.mjs'
+import { createAskQuiet } from './ask-quiet.mjs'
 import { createDeskAskApi, isOwnPartner } from './desk-ask-api.mjs'
 import { createDeskHands } from './desk-hands.mjs'
 import { waitsChoice } from './ask-box.mjs'
 import { bindBanner } from './banner-bind.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
 import { plain } from '../chat/text.mjs'
+import { nickWithDevice } from '../roster/twin-device.mjs'
 import { bellJobs } from '../rooms/bell-rooms.mjs'
 
 export const LOCAL_ASK_MS = 3_000
 
 function bindAskEntry({ shownId, friends, session }) {
   const { watch } = globalThis.Vue
-  const { pq, pqQuietId } = session
+  const { pq, quiet } = session
   const waiter = () => {
-    const skip = [shownId(), pqQuietId.value, pq.busy ? pq.friendId : '']
-    return withoutAsn(friends()).find(f => !skip.includes(f.id) && waitsChoice(f))
+    const skip = [shownId(), pq.busy ? pq.friendId : '']
+    return withoutAsn(friends()).find(f => !skip.includes(f.id) && !quiet.has(f.id) && waitsChoice(f))
   }
   const read = () => {
     const f = waiter()
-    return f ? { on: true, slots: { peer: plain(f.nick) } } : { on: false }
+    return f ? { on: true, slots: { peer: plain(nickWithDevice(f)) } } : { on: false }
   }
   bindBanner(watch, 'ask_pending', read)
 }
 
-export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pane, local, remote, ops = null, say, hub, hands = false, entry = null, openPage }) {
+export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pane, local, remote, ops = null, say, hub, hands = false, entry = null, openPage, quiet = createAskQuiet(), pace = null }) {
   const own = () => isOwnPartner(friend(), selfNode())
   const session = createAskSession({
     api: createDeskAskApi({ friend, selfNode, local, remote }),
-    chat: friend, friends, deviceName: () => '', screen, say, openPage,
+    chat: friend, friends, deviceName: () => '', screen, say, openPage, quiet,
     signedIn: () => own() || signedIn(),
     blocked: () => screen.covered() || !!pane()?.termBar?.on,
+    pace,
   })
   const { askBox, askBody, handOf, mark } = createAskView({
     friend, friends, session,
@@ -41,11 +42,11 @@ export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pan
     ops,
     scroll: () => pane()?.scrollDown?.(),
   })
-  const probe = hands ? createDeskHands({ friends, viewing: friend, selfNode, signedIn, screen, local, remote, mark }) : null
+  const probe = hands ? createDeskHands({ friends, viewing: friend, selfNode, signedIn, screen, local, remote, mark, asked: quiet.asked }) : null
   setInterval(async () => { await screen.refresh?.(); if (own()) void session.checkPermReqs(); void probe?.tick() }, LOCAL_ASK_MS)
   hub.on('relay-bell', p => {
     if (bellJobs(p).rest) void session.checkPermReqs()
-    if (!p?.kind) probe?.bell()
+    if (!p?.kind || p.kind === 'perm_req') probe?.bell()
   })
   if (entry) bindAskEntry({ ...entry, friends, session })
   const openAskTerm = () => { const p = pane(); if (p?.termBar?.ready && !p.termBar.on) p.toggleTerm() }

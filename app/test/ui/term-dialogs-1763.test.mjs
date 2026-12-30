@@ -234,7 +234,7 @@ test('#1763 R4b 清單頁掛的三個標籤都有註冊元件，接上原本那�
   const tag = name => html.slice(html.indexOf(`<${name} `), html.indexOf(`</${name}>`))
   for (const [name, component, wires] of [
     ['asn-term-list', 'AsnTermList', [':terms="terms"', ':send="termSend"', ':draft="termSendDraft"', ':adopt="adopt"', '@close="termsClose"', '@toggle="termSendOpen"', '@ask="termSendAsk"', '@unlock="adoptUnlockAsk"', '@release="adoptRelease"', '@scan="adoptLoad"']],
-    ['asn-term-adopt', 'AsnTermAdopt', [':adopt="adopt"', '@close="adoptClose"', '@scan="adoptLoad"', '@adopt="adoptDo"']],
+    ['asn-term-adopt', 'AsnTermAdopt', [':adopt="adopt"', '@close="adoptClose"', '@scan="adoptLoad"', '@adopt="adoptDo"', '@release="adoptRelease"']],
     ['asn-term-unlock', 'AsnTermUnlock', [':ask="adopt.unlockAsk"', ':busy="!!adopt.busy"', '@cancel="adoptUnlockCancel"', '@allow="adoptUnlockConfirm"']],
   ]) {
     assert.ok(js.includes(`app.component('${name}', ${component})`), `${name} 有註冊`)
@@ -343,12 +343,12 @@ test('#1763 R4b 終端清單的訊息走固定元件；清單空的時候有去�
 })
 
 test('#1763 R4b 接手候選框：不能接手的按不下去，接手、重掃、關閉各發各的事件', async () => {
-  const rows = [candidate(), candidate({ key: '2:1', adopted: true, canAdopt: false }), candidate({ key: '3:1', authorized: false, note: '版本不對，只能讀取' })]
+  const rows = [candidate(), candidate({ key: '2:1', id: '9', adopted: true, canAdopt: false }), candidate({ key: '3:1', authorized: false, note: '版本不對，只能讀取' })]
   const m = openAdopt({ rows })
   try {
     assert.equal(box(m).getAttribute('aria-label'), '接手既有視窗')
     assert.ok(own(m).every(b => b.classList.contains('asn-btn') && !b.classList.contains('aero-btn')))
-    assert.deepEqual(own(m).map(b => [b.textContent.trim(), b.disabled]), [['接手', false], ['已接手', true], ['接手', false], ['重新掃描', false], ['關閉', false]])
+    assert.deepEqual(own(m).map(b => [b.textContent.trim(), b.disabled]), [['接手', false], ['解除接手', false], ['接手', false], ['重新掃描', false], ['關閉', false]])
     assert.ok(notes(m).includes('版本不對，只能讀取'))
     await press(m, own(m)[0])
     assert.equal(m.emitted('adopt')[0][0].key, '1:3')

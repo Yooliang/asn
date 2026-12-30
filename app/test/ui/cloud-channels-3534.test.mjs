@@ -34,7 +34,7 @@ test('#3534 帳號卡雲端欄配對好之後的按鈕叫「加入夥伴」', ()
   assert.equal(CHANNEL_TEXT.title, '加入夥伴')
   const card = read('../../ui/parts/account-card.mjs')
   assert.match(card, /class="asn-acct-cloudpartners" v-if="cloud && pairable"/)
-  assert.match(card, /\$emit\('partners', \{ node: cloud\.node, label: cloud\.label \}\)/)
+  assert.match(card, /\$emit\('partners', \{ node: cloud\.node, label: cloud\.label, vendor \}\)/)
   for (const t of Object.values(CHANNEL_TEXT)) if (typeof t === 'string') assert.doesNotMatch(t, /代理人|代理程式/)
 })
 
@@ -62,6 +62,9 @@ test('#3534 貼給頻道的說明：有技能說明網址與加入指令，名�
   assert.ok(t.includes(SKILL_URL))
   assert.ok(t.includes(`node claim.mjs --join CODE123 --name '小明'\\''s'`))
   assert.ok(t.includes('不要寫進檔案'))
+  assert.ok(!t.includes('--vendor'), '不知道廠牌就不寫')
+  assert.ok(joinText('CODE123', '小明', 'claude').includes(`node claim.mjs --join CODE123 --name '小明' --vendor claude\n`))
+  assert.ok(!joinText('CODE123', '小明', 'claude; rm').includes('--vendor'), '不認得的廠牌不寫進指令')
   assert.equal(SKILL_URL, 'https://relay.myasn.app/skill/asn-cloud-agent.md')
 })
 
@@ -170,7 +173,7 @@ test('#3534 帳號卡：已配對的雲端欄有「加入夥伴」，按了交�
       assert.ok(btn, `${layout}：離線也能加入夥伴`)
       assert.equal(btn.textContent.trim(), '加入夥伴')
       await on.trigger(btn, 'click')
-      assert.deepEqual(on.emitted('partners')?.[0], [{ node: 'C', label: '小真' }])
+      assert.deepEqual(on.emitted('partners')?.[0], [{ node: 'C', label: '小真', vendor: 'claude' }])
     } finally { on.unmount() }
     const empty = mountComponent(AsnAccountCard, { vendor: 'claude', acct, rows: [], layout, pairable: true })
     try { assertNoEl(empty.container, '.asn-acct-cloudpartners', '還沒配對沒有加入夥伴') } finally { empty.unmount() }

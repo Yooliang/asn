@@ -5,7 +5,6 @@ const hasControl = s => /[\u0000-\u001f\u007f-\u009f]/.test(s)
 export const STALE_CODE = /已經用過|已經過期/
 export const UNKNOWN_KIND_TEXT = '這組碼無法辨認，請重新取得'
 export const BIND_TEXT = Object.freeze({
-  review: '請先看清楚上面的說明，確認沒問題再按一次「確認」。',
   confirm: '按下「確認」後，這台設備會被登記為你本人的設備。不是你剛剛在操作的那台，請不要確認。',
   replaces: '這台之前登記過另一把金鑰，核准後會換成這次的。',
   button: '確認',
@@ -31,6 +30,10 @@ export const claimedOf = body => {
   const claimed = cleanClaimed(body?.claimed)
   return claimed ? { claimed, accountState: body?.account_state === 'existing' ? 'existing' : 'new' } : {}
 }
+export const joinedOf = body => {
+  const { id, name, account } = body?.joined ?? {}
+  return typeof id === 'string' && id ? { joined: { id, name: typeof name === 'string' ? name : '', account: cleanClaimed(account) } } : {}
+}
 export const claimedLine = (peek, go = '核准', binds = false) => (peek?.claimed
   ? `代理自報的帳號是 ${CLAIM_PLATFORM[peek.claimed.vendor] ?? peek.claimed.vendor}「${peek.claimed.account}」。${CLAIMED_TEXT.note}${peek.accountState === 'existing' ? (binds ? CLAIMED_TEXT.existing(go) : CLAIMED_TEXT.existingUnbound(go)) : (binds ? CLAIMED_TEXT.fresh(go) : CLAIMED_TEXT.freshUnbound(go))}`
   : '')
@@ -49,7 +52,7 @@ export function readPeekBody(body) {
     const name = typeof body.name === 'string' && body.name.trim() && !hasControl(body.name) ? [...body.name.trim()].slice(0, 40).join('') : null
     const minutes = Number.isFinite(body.age_s) && body.age_s >= 0 ? Math.floor(body.age_s / 60) : null
     const bind = kind === 'bind' ? { bind: true, replacesKey: body.replaces_key === true } : {}
-    return { ok: true, cloud: kind === 'cloud', name, minutes, ...bind, ...(kind === 'cloud' ? claimedOf(body) : {}) }
+    return { ok: true, cloud: kind === 'cloud', name, minutes, ...bind, ...(kind === 'cloud' ? claimedOf(body) : {}), ...joinedOf(body) }
   }
   logUnknownKind(body)
   return { ok: false, code: 'unknown_kind', text: UNKNOWN_KIND_TEXT }

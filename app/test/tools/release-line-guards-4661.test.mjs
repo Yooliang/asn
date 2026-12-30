@@ -8,7 +8,7 @@ import { lineTagOnce } from '../../../release/release_auto.mjs'
 
 const ok = stdout => ({ status: 0, stdout, stderr: '' })
 const sha = 'a'.repeat(40)
-const prs = n => JSON.stringify(Array.from({ length: n }, (_, i) => ({ number: i + 1, headRefName: `work/x-${i}`, isCrossRepository: false })))
+const prs = (n, args) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ number: i + 1, headRefName: `work/x-${i}`, isCrossRepository: false })).slice(0, args ? Number(args[args.indexOf('--limit') + 1]) : n))
 
 function lineCommit(git, files) {
   git(['checkout', '--quiet', '-b', 'line', 'main'])
@@ -64,9 +64,20 @@ test('#4661 清理：開著的 PR 剛好滿上限當沒讀完，一條線都不�
   assert.equal(under.status, 'idle')
 })
 
+test('#4661 開著的 PR 上限要讀得完現在的量：一百多張不算沒讀完，上限仍會擋', () => {
+  assert.ok(OPEN_PR_LIMIT >= 500, `上限 ${OPEN_PR_LIMIT} 太小，一百多張就停發版`)
+  const git = args => ok(args[0] === 'show' ? '{"version":"0.3.30"}' : args[0] === 'ls-remote' ? ['v', 'android-v', 'linux-v'].map(p => `${sha}\trefs/tags/${p}0.3.30`).join('\n') : '')
+  const gh = n => args => (args[0] === 'pr' && args[1] === 'list' ? ok(prs(n, args)) : ok(''))
+  assert.notEqual(lineTagOnce({ git, gh: gh(138), log: () => {}, authors: ['bot'] }).status, 'blocked')
+  const asked = []
+  assert.equal(cleanupLines({ git: () => ok(''), gh: args => (asked.push(Number(args[args.indexOf('--limit') + 1])), ok(prs(138, args))), log: () => {} }).status, 'idle')
+  assert.ok(asked.length > 0 && asked.every(n => n >= 138), `清理要求的張數 ${asked} 讀不完 138 張`)
+  assert.equal(lineTagOnce({ git, gh: gh(OPEN_PR_LIMIT), log: () => {}, authors: ['bot'] }).status, 'blocked')
+})
+
 test('#4661 發版線打標籤：開著的 PR 剛好滿上限一樣當沒讀完', () => {
   const git = args => ok(args[0] === 'show' ? '{"version":"0.3.30"}' : args[0] === 'ls-remote' ? ['v', 'android-v', 'linux-v'].map(p => `${sha}\trefs/tags/${p}0.3.30`).join('\n') : '')
-  const gh = n => args => (args[0] === 'pr' && args[1] === 'list' ? ok(prs(n)) : ok(''))
+  const gh = n => args => (args[0] === 'pr' && args[1] === 'list' ? ok(prs(n, args)) : ok(''))
   const tag = lineTagOnce({ git, gh: gh(OPEN_PR_LIMIT), log: () => {}, authors: ['bot'] })
   assert.equal(tag.status, 'blocked')
   assert.equal(lineTagOnce({ git, gh: gh(OPEN_PR_LIMIT - 1), log: () => {}, authors: ['bot'] }).status, 'idle')

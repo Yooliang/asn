@@ -23,35 +23,35 @@
     },
     {
       "file": "app/ui/lib/chat/chatpane/template.mjs",
-      "line": 54,
-      "snippet": "v-html=\"bodyHtml(shownBody(m).text)\"",
+      "line": 64,
+      "snippet": "v-html=\"bodyHtml(shownBody(m).text, m, innerTab(m))\"",
       "nth": 1,
-      "signed": "Gemini 2026-12-21"
+      "signed": "Gemini 2026-12-26"
     },
     {
       "file": "app/ui/lib/chat/chatpane/template.mjs",
-      "line": 57,
-      "snippet": "v-html=\"bodyHtml(shownBody(m).text)\"",
+      "line": 67,
+      "snippet": "v-html=\"bodyHtml(shownBody(m).text, m, innerTab(m))\"",
       "nth": 2,
-      "signed": "Gemini 2026-12-21"
+      "signed": "Gemini 2026-12-26"
     },
     {
       "file": "app/ui/lib/chat/chatpane/template.mjs",
-      "line": 219,
+      "line": 233,
       "snippet": "v-html=\"viewer.doc.html\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"
     },
     {
       "file": "app/ui/lib/chat/msg-menu.mjs",
-      "line": 144,
+      "line": 156,
       "snippet": "v-html=\"state.html\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"
     },
     {
       "file": "app/ui/lib/chat/msg-menu.mjs",
-      "line": 154,
+      "line": 166,
       "snippet": "v-html=\"it.icon\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"
@@ -65,7 +65,7 @@
     },
     {
       "file": "app/ui/pages/list/list.html",
-      "line": 88,
+      "line": 87,
       "snippet": "v-html=\"vendorIcon(d.vendorKey)\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"
@@ -100,35 +100,35 @@
     },
     {
       "file": "app/ui/parts/advanced-settings.mjs",
-      "line": 24,
+      "line": 25,
       "snippet": "v-html=\"vendorIconSvg(v.key)\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"
     },
     {
       "file": "app/ui/parts/advanced-settings.mjs",
-      "line": 41,
+      "line": 42,
       "snippet": "v-html=\"vendorIconSvg(v.key)\"",
       "nth": 2,
       "signed": "Gemini 2026-12-21"
     },
     {
       "file": "app/ui/parts/phone-frame.mjs",
-      "line": 69,
+      "line": 87,
       "snippet": "v-html=\"emo(view.plate.name)\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"
     },
     {
       "file": "app/ui/parts/phone-frame.mjs",
-      "line": 80,
+      "line": 98,
       "snippet": "v-html=\"emo(friend.nick)\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"
     },
     {
       "file": "app/ui/parts/phone-frame.mjs",
-      "line": 82,
+      "line": 100,
       "snippet": "v-html=\"emo(view.status.psm)\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"
@@ -149,14 +149,14 @@
     },
     {
       "file": "app/ui/parts/roster-row.mjs",
-      "line": 36,
+      "line": 37,
       "snippet": "v-html=\"name\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"
     },
     {
       "file": "app/ui/parts/roster-row.mjs",
-      "line": 37,
+      "line": 38,
       "snippet": "v-html=\"psm\"",
       "nth": 1,
       "signed": "Gemini 2026-12-21"

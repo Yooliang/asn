@@ -1,16 +1,33 @@
 import { startLiff } from './liff-entry.mjs'
 import { createLiffApp, LiffApp } from './liff-app.mjs'
-import { liffRoute } from './liff-route.mjs'
+import { createBackLayer } from './liff-layer.mjs'
+import { liffPath, liffRoute } from './liff-route.mjs'
 import { wakeOnForeground } from '../core/paced-query.mjs'
+import { guardImeKeys } from '../core/ime-keys.mjs'
+import { keepHandlersOnClockBack } from '../core/clock-back.mjs'
+import { setDraftKeeper } from '../chat/draft-store.mjs'
 
-export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = null, photoApi = null, el = '#app', log = console.warn }) {
-  const nav = (path, { replace = false } = {}) => page.history[replace ? 'replaceState' : 'pushState'](null, '', path)
-  const app = createLiffApp({ hostCall, nav, login, reactive: Vue.reactive, log, photoApi, ...(screen ? { screen } : {}) })
+export const LIFF_HISTORY_MARK = 'asnLiff'
+export const LIFF_LIST_BELOW = Object.freeze(['room', 'invite'])
+const MARK = Object.freeze({ [LIFF_HISTORY_MARK]: true })
+
+export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = null, photoApi = null, keep = null, el = '#app', log = console.warn }) {
+  const nav = (path, { replace = false } = {}) => page.history[replace ? 'replaceState' : 'pushState'](MARK, '', path)
+  const listBelow = kind => {
+    if (!LIFF_LIST_BELOW.includes(kind) || page.history.state?.[LIFF_HISTORY_MARK]) return
+    const { pathname, search = '', hash = '' } = page.location
+    nav(liffPath({ kind: 'list' }), { replace: true })
+    nav(`${pathname}${search}${hash}`)
+  }
+  const openHere = () => void app.open(liffRoute(page.location.pathname))
+  const app = createLiffApp({ hostCall, nav, login, reactive: Vue.reactive, log, photoApi, keep: keep?.unsent, back: () => layer.leave(openHere), restart: () => { login.holdTrip?.(); page.location.reload() }, ...(screen ? { screen } : {}) })
+  if (keep) setDraftKeeper(keep.drafts)
+  const layer = createBackLayer({ push: () => nav(page.location.pathname), history: page.history })
   let mounted = false
   const mount = () => {
     if (mounted) return
     mounted = true
-    const vm = Vue.createApp(LiffApp, { app })
+    const vm = Vue.createApp(LiffApp, { app, layer })
     for (const [tag, part] of Object.entries(parts)) vm.component(tag, part)
     vm.mount(el)
   }
@@ -19,19 +36,21 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
     login,
     log,
     view: {
-      show: ({ phase, text }) => {
+      show: ({ phase, text, retry }) => {
         if (phase === 'unusable') {
-          app.showUnusable(text)
+          app.showUnusable(text, { retry })
           mount()
-        } else if (phase === 'ready') {
-          landed = app.open(liffRoute(page.location.pathname)).then(mount)
-        } else if (phase === 'consent') {
-          landed = app.openConsent(liffRoute(page.location.pathname)).then(mount)
+        } else if (phase === 'ready' || phase === 'consent') {
+          const to = liffRoute(page.location.pathname)
+          listBelow(to.kind)
+          landed = (phase === 'ready' ? app.open(to) : app.openConsent(to)).then(mount)
         }
       },
     },
   })
-  page.addEventListener('popstate', () => { void app.open(liffRoute(page.location.pathname)) })
-  if (screen) wakeOnForeground(screen, [app.poll])
+  guardImeKeys(page)
+  keepHandlersOnClockBack(page)
+  page.addEventListener('popstate', () => { if (!layer.popped()) openHere() })
+  if (screen) wakeOnForeground(screen, [app.catchUp, app.poll, app.listQuery])
   return { app, done: entry.done.then(() => landed).then(() => mounted) }
 }

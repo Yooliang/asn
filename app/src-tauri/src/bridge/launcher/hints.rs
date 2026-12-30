@@ -30,7 +30,7 @@ pub const MODEL_BG_FORMAT: &str = "這個型號代號背景夥伴還不能用（
 
 pub const AGY_LIST_UNREADABLE: &str = "這台電腦現在讀不到 agy 的型號清單，請稍後再試";
 
-pub const TERM_NO_CONSENT: &str = "這台電腦沒有開啟「允許我的其他設備替這台開新夥伴」";
+pub const TERM_NO_CONSENT: &str = "這台電腦沒有開啟「允許我的其他設備替你的電腦開新夥伴」";
 
 pub const TERM_NO_SERVICE: &str = "這台電腦的 asn終端服務目前沒有在使用";
 
@@ -38,15 +38,17 @@ pub const NO_REMOTE_PROFILE: &str = "沒有可以從遠端開啟的設定（目�
 
 pub const NO_CWD: &str = "工作資料夾白名單是空的";
 
-pub const CLOSED_NO_CONSENT: &str = "到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」";
+pub const CLOSED_NO_CONSENT: &str = "到那台的 設定 → 安全性，勾「允許我的其他設備替你的電腦開新夥伴」";
 
 pub const CLOSED_NO_PROFILE: &str = "那台還找不到 Claude，裝好後約一分鐘會自動更新";
 
 pub const CLOSED_NO_CWD: &str = "到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾";
 
-pub const HEADLESS_CLOSED_NO_CONSENT: &str = "到那台執行 asn-bridge remote on";
+pub const HEADLESS_CLOSED_NO_CONSENT: &str = headless_on_hint!();
 
 pub const HEADLESS_CLOSED_NO_CWD: &str = "到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新";
+
+pub const CLOSED_RESPOND_MODE: &str = "自動回信模式不提供遠端管理，請改用 asn-bridge run";
 
 pub const CLOSED_INBOX_MODE: &str = "收件匣模式不提供遠端管理，請改用 asn-bridge run";
 
@@ -61,9 +63,8 @@ pub fn headless_closed_reason(r: &'static str) -> &'static str {
     }
 }
 
-// ---- 沒有視窗版：叫人「打開終端／到電腦前」的句子換成在那台做得到的事（#2863 (4)） ----
 
-pub const HEADLESS_NO_CONFIG: &str = "這台還沒有開啟遠端管理，請到那台執行 asn-bridge remote on 後再試";
+pub const HEADLESS_NO_CONFIG: &str = concat!("這台還沒有開啟遠端管理，請", headless_on_hint!(), "後再試");
 
 pub static HEADLESS_TRUST_HINT: LazyLock<String> = LazyLock::new(|| format!("視窗已開，但 60 秒內沒出現在名單上：可能卡在 Claude 第一次的確認畫面（例如「是否信任這個資料夾」）。請從手機或另一台電腦的 ASN 看這個夥伴的終端畫面，看清楚後自己選（直接按 Enter 會選到預設的「{TRUST_NO}」）"));
 
@@ -133,7 +134,7 @@ mod tests {
     fn _2863_4_啟動設定讀不出來_沒有視窗版講怎麼辦() {
         for e in ["", NO_CONFIG] {
             assert_eq!(setup_error(true, e), HEADLESS_NO_CONFIG);
-            assert!(setup_error(true, e).contains("asn-bridge remote on"));
+            assert!(setup_error(true, e).contains("「設定 → 安全性」") && !setup_error(true, e).contains("remote on"));
             assert_eq!(setup_error(false, e), NO_CONFIG, "視窗版不變");
         }
         assert_eq!(setup_error(true, NO_CWD), NO_CWD, "別的原因原樣");

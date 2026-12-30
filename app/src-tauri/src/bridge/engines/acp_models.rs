@@ -1,9 +1,6 @@
-//! 內建通道工作者選好的模型（切換模型、開新夥伴指定型號）：工作資料夾的 acp-model-choices.json
-//! （{"version":1,"models":{固定編號鍵: 模型}}）。以固定編號鍵認人（#2479）：改名不用搬，同名另開的是另一位、不沿用。
-//! 啟動工作者時蓋過三種來源（agents.json、開新夥伴名冊、接手名冊）的 model；不改寫使用者手寫的 agents.json。
-//! 檔案壞了就當沒有（照原設定啟動、記一行 log），工作者不會因此起不來，之後寫入時蓋掉；
-//! 較新版本寫的、暫時讀不到的不覆寫。寫檔一律原子寫入。
 use super::acp_config::WorkerKey;
+use crate::vendor_adapter::VendorAdapter;
+use crate::vendor_agy::Agy;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -114,13 +111,9 @@ pub fn remove(file: &Path, key: &WorkerKey) -> Result<(), String> {
     write(file, &m)
 }
 
-/// `agy models` 的輸出（stdout；開頭的「Fetching available models...」在 stderr）：一行一個「模型代號<Tab>顯示名稱」，取第一欄。
-/// 空行與沒有 Tab 的行（說明文字等）一律略過
 pub fn parse_agy_models(stdout: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for line in stdout.lines() {
-        let Some((id, _)) = line.split_once('\t') else { continue };
-        let id = id.trim();
+    for (id, _) in Agy.model_rows(stdout) {
         if valid_model(id) && !out.iter().any(|x| x == id) {
             out.push(id.to_string());
         }
