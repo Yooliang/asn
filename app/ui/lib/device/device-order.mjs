@@ -46,12 +46,12 @@ export function moveDevice(keys, key, dir, { selfNode, visible } = {}) {
   return out
 }
 
-// 拖放：把 dragKey 放到 targetKey 的前面（after＝false）或後面；放到本機上＝排到非本機的第一位；拖本機或拖到自己不變
 export function reorderDevice(keys, dragKey, targetKey, after, { selfNode } = {}) {
   const full = normalizeKeys(keys).filter(k => k !== selfNode)
   if (dragKey === selfNode || dragKey === targetKey || !full.includes(dragKey)) return full
   const rest = full.filter(k => k !== dragKey)
-  if (targetKey === selfNode || !rest.includes(targetKey)) return [dragKey, ...rest]
+  if (targetKey === selfNode) return [dragKey, ...rest]
+  if (!rest.includes(targetKey)) return [...rest, dragKey]
   const i = rest.indexOf(targetKey) + (after ? 1 : 0)
   return [...rest.slice(0, i), dragKey, ...rest.slice(i)]
 }
@@ -80,14 +80,17 @@ export function isDeviceHidden(node, friends, { selfNode, shown = [], cloudOnlin
 }
 export const hiddenDeviceNodes = (friends, nodes, opt) => (nodes ?? []).filter(n => isDeviceHidden(n, friends, opt))
 
-// ---------- 永久移除 ----------
-// 本機不能移除。移除只是不再顯示（存在本機設定），不碰任何後台資料與對話。
 export const removeDevice = (removed, key, { selfNode } = {}) => {
   const cur = normalizeKeys(removed)
   return !key || key === selfNode || cur.includes(key) ? cur : [...cur, key]
 }
 export const restoreDevice = (removed, key) => normalizeKeys(removed).filter(k => k !== key)
-export const isDeviceRemoved = (key, removed, { selfNode } = {}) => Boolean(key) && key !== selfNode && normalizeKeys(removed).includes(key)
+const goneKeys = (removed, selfNode) => new Set(normalizeKeys(removed).filter(k => k !== selfNode))
+export const isDeviceRemoved = (key, removed, { selfNode } = {}) => goneKeys(removed, selfNode).has(key)
+export const withoutRemoved = (friends, removed, { selfNode } = {}) => {
+  const gone = goneKeys(removed, selfNode)
+  return gone.size ? friends.filter(f => !gone.has(f.node)) : friends
+}
 
 export function launchDeviceEntries(allFriends, { selfNode, nodeNames = null, removed = [], skip = () => false, emptyLabel }) {
   const friends = deviceFriends(allFriends)
@@ -98,19 +101,31 @@ export function launchDeviceEntries(allFriends, { selfNode, nodeNames = null, re
   }
   return { friends, labels }
 }
-// 自動解除：被移除的設備之後又有在線的視窗（ASN 視窗也算）＝它活過來了，從名單拿掉。
-// 移除時它一定是離線；有未讀不算活過來（使用者明確移除了它，舊的未讀不能讓它又冒出來）。
-export function pruneRemoved(removed, friends, { selfNode, cloudOnline = [] } = {}) {
-  const alive = new Set(cloudOnline)
-  for (const f of Array.isArray(friends) ? friends : []) if (f && isDeviceLiveStatus(f.status)) alive.add(f.node ?? '')
-  return normalizeKeys(removed).filter(k => k !== selfNode && !alive.has(k))
+export const pruneRemoved = (removed, friends, opt) => normalizeKeys(removed).filter(k => !isDeviceOnline(k, friends, opt))
+
+export function createRemovedCheck({ prefs, stillOff, asked, answered, latest }) {
+  let seen = new Map(), busy = false, tried = 0
+  const note = () => { seen = new Map(normalizeKeys(prefs.deviceRemoved).map(k => [k, seen.get(k) ?? asked()])) }
+  const back = () => {
+    note()
+    const judged = [...seen.keys()].filter(k => answered() > seen.get(k))
+    const off = stillOff(judged)
+    return judged.filter(k => !off.includes(k))
+  }
+  note()
+  return async () => {
+    if (!back().length || busy || tried === answered()) return
+    busy = true
+    tried = answered()
+    const fresh = await latest().finally(() => { busy = false })
+    if (!fresh) return
+    const online = back()
+    if (online.length) prefs.deviceRemoved = normalizeKeys(prefs.deviceRemoved).filter(k => !online.includes(k))
+  }
 }
-// 設備列（buildDeviceTree 的結果）：別台、離線的設備都能永久移除（不必等它被自動隱藏；還有未讀或夥伴的也一樣）
+
 export const canRemoveRow = d => Boolean(d && !d.self && !d.online && !d.removed)
-// 「顯示回名單」：只看「已隱藏」（和能不能移除無關；電腦、手機同一個條件，#1829）
 export const canShowBackRow = d => Boolean(d && d.hidden && !d.removed)
-// 設備的顯示順序只有這一個函式（#2111 ⑥）：這台第一，其餘維持設備樹給的順序（＝手動排序後的「設備」頁順序）。
-// 「設備」頁的列、帳號卡下的設備列都先過它，各張帳號卡的順序就一定一致，不看誰在用
 export const inDevicePageOrder = rows => {
   const list = Array.isArray(rows) ? rows : []
   return [...list.filter(d => d?.self === true), ...list.filter(d => d?.self !== true)]

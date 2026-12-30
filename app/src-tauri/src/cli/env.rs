@@ -8,55 +8,30 @@ pub type ProcTable = HashMap<u32, (u32, String)>;
 
 #[derive(Clone)]
 pub struct Env {
-    /// ~/.asn
     pub relay_home: PathBuf,
-    /// 後備資料夾（遷移被打斷、項目分在兩邊時才有；身分解析找不到再回頭找）
     pub relay_home_fallback: Option<PathBuf>,
-    /// 各 Claude 設定資料夾的 sessions（`claude_dirs`）
+    pub pi_windows: PathBuf,
     pub sessions_dir: crate::claude_dirs::Dirs,
-    /// 本程式的 pid（找父行程鏈的起點）
     pub self_pid: u32,
-    /// ASN_RELAY_ID
     pub relay_id: Option<String>,
-    /// ASN_RELAY_KEY
     pub relay_key: Option<String>,
-    /// ASN_RELAY_URL
     pub relay_url: Option<String>,
-    /// ASN_RELAY_ANON_KEY
     pub anon_key: Option<String>,
-    /// CLAUDE_CODE_MESSAGING_SOCKET
     pub socket: Option<String>,
-    /// 讀行程表（失敗回原因）
     pub procs: Arc<dyn Fn() -> Result<ProcTable, String> + Send + Sync>,
-    /// pid 是否還活著
     pub alive: Arc<dyn Fn(u32) -> bool + Send + Sync>,
-    /// 這個 pid 現在是不是 claude 程序（session 檔的 pid 被別的程式用走就不算；和名單、喚醒共用同一條規則）
     pub is_claude: Arc<dyn Fn(u32) -> bool + Send + Sync>,
-    /// 程序建立時間（毫秒）；查不到＝None。用來核對「接進收發室的視窗」登記的程序還是不是同一個
     pub started: Arc<dyn Fn(u32) -> Option<u64> + Send + Sync>,
-    /// 這個平台的程序建立時間夠準，可以拿來確認目錄快照檔的來源與新鮮度（正式值見 [`started_confirm_supported`]）；
-    /// 不行就當認不到夥伴代號
     pub started_confirm: bool,
-    /// 這個 pid 的執行檔是不是 asn（`Some(true)`）；不是＝`Some(false)`、查不到＝`None`。
-    /// 目錄快照檔裡記的橋，要確實是 asn 的程序才算數（兩種不是都當認不到夥伴代號）
     pub is_asn: Arc<dyn Fn(u32) -> Option<bool> + Send + Sync>,
-    /// recv --watch 的輪詢間隔（ASN_RECV_POLL_MS）
     pub poll_ms: u64,
-    /// asn secret request 等本人確認時的輪詢間隔（正式固定 2 秒，測試縮短）
     pub secret_poll_ms: u64,
-    /// recv --watch 的心跳間隔（ASN_RECV_HEARTBEAT_MS）
     pub heartbeat_ms: u64,
-    /// 心跳多久沒更新算過期（ASN_RECV_STALE_MS）
     pub stale_ms: u64,
-    /// 視窗本體是否還在的檢查間隔（毫秒）
     pub window_check_ms: u64,
-    /// 收信失敗的退避（毫秒，ASN_PULL_BACKOFF_MS 以逗號分隔）
     pub backoff_ms: Vec<u64>,
-    /// 無人值守寄信已啟用（見 [`unattended_enabled`]）：認不出 Claude 視窗時，寄件視窗改用收件匣名
     pub unattended: bool,
-    /// ASN_INBOX_NAME（沒設＝節點代號）；只在 unattended 時使用，命令列無法自填
     pub inbox_name: Option<String>,
-    /// 指令前綴（附件下載、群組翻頁提示用）；None＝用 [`crate::cli::cmd_prefix`]
     pub cmd_prefix: Option<String>,
 }
 
@@ -78,13 +53,10 @@ pub fn unattended_enabled(raw: Option<&str>, inbox_dir_exists: bool, is_windows:
     on && inbox_dir_exists && !is_windows
 }
 
-/// 程序建立時間能不能拿來確認目錄快照檔：Windows 是毫秒精度；Linux 只到秒（同一秒內重用編號分不出來），
-/// 其他平台查不到，所以只有 Windows 算數，其餘一律當認不到夥伴代號
 pub const fn started_confirm_supported() -> bool {
-    cfg!(windows)
+    cfg!(any(windows, target_os = "linux"))
 }
 
-/// 命令列端查「程序建立時間」的正式函式（`Env::from_process` 用；測試用它核對與橋端同一個來源、同一個單位）
 pub(crate) fn real_started() -> Arc<dyn Fn(u32) -> Option<u64> + Send + Sync> {
     Arc::new(crate::heartbeat::process_started_ms)
 }
@@ -100,6 +72,7 @@ impl Env {
         Env {
             relay_home: home_info.primary,
             relay_home_fallback: home_info.fallback,
+            pi_windows: crate::bridge::engines::pi::windows_dir(&home),
             sessions_dir: crate::claude_dirs::session_dirs(),
             self_pid: std::process::id(),
             relay_id: var("ASN_RELAY_ID"),
@@ -112,7 +85,7 @@ impl Env {
             is_claude: Arc::new(crate::launch::live_process::real_is_claude),
             started: real_started(),
             started_confirm: started_confirm_supported(),
-            is_asn: Arc::new(crate::heartbeat::is_asn_process),
+            is_asn: Arc::new(crate::heartbeat::is_bridge_process),
             poll_ms: num("ASN_RECV_POLL_MS", 120_000),
             secret_poll_ms: 2_000,
             heartbeat_ms: crate::heartbeat::heartbeat_ms(),

@@ -75,7 +75,7 @@ test('noticeLines：第一個非空行是標題、第二個是摘要', () => {
   assert.deepEqual(noticeLines(null), { title: '', summary: '' })
 })
 
-test('noticeRows：新的在前、只取收到的通知；最新 N 則未讀，點開過的不算；分類篩選', () => {
+test('noticeRows：新的在前、只取收到的通知；最新 N 則未讀，看過的不算；分類篩選', () => {
   const log = [
     { k: 'them', id: 'a', text: '舊的\n摘要一', t: 1, kind: 'notice:login' },
     { k: 'sys', text: '系統行', t: 2 },
@@ -89,8 +89,8 @@ test('noticeRows：新的在前、只取收到的通知；最新 N 則未讀，�
   assert.equal(rows[1].dev, '辦公室')
   assert.equal(rows[2].summary, '摘要一')
   assert.equal(noticeUnreadCount(rows), 2)
-  const opened = noticeRows(log, { unread: 2, opened: ['b'] })
-  assert.deepEqual(opened.map(r => r.unread), [true, false, false])
+  const seen = log.map(m => (m.id === 'b' ? { ...m, seen: true } : m))
+  assert.deepEqual(noticeRows(seen, { unread: 2 }).map(r => r.unread), [true, false, true], '看過的跳過，數到還沒看的那兩則')
   assert.deepEqual(filterNoticeRows(rows, 'quota').map(r => r.key), ['b'])
   assert.equal(filterNoticeRows(rows, NOTICE_CAT_ALL).length, 3)
   assert.equal(filterNoticeRows(rows, '亂寫').length, 3, '認不得的分類當全部')
@@ -138,8 +138,8 @@ test('守門：大分頁有「通知」（最後一格，和手機一樣，#1429
   assert.ok(FIXED_TABS.some(t => t.key === 'notice'))
   const js = jsSource('ui/pages/list/list.js'), html = read('pages/list/list.html'), css = styleCss()
   assert.ok(!/withNoticeGroup/.test(js), '電腦版名單不再用 withNoticeGroup')
-  assert.match(js, /withoutNoticeItems\(rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)\)/, '名單（含搜尋）拿掉通知對話')
-  assert.match(js, /archivedFriends\(friendsAct\.value\), o\)\.flatMap\(g => g\.items\)\.filter\(f => !isNoticeFriend\(f\)\)/, '已封存組也不放通知')
+  assert.match(js, /withoutNoticeItems\(rosterShownGroups\(activeFriends\(rows\), o\)\)/, '名單（含搜尋）拿掉通知對話')
+  assert.match(js, /archivedFriends\(rows\), \{ \.\.\.o, rooms: \[\] \}\)\.flatMap\(g => g\.items\)\.filter\(f => !isNoticeFriend\(f\)\)/, '已封存組也不放通知')
   const list = html.slice(html.indexOf('<asn-notice-feed-list v-if="tab === \'notice\''), html.indexOf('<div class="c-foot">'))
   const pane = read('parts/notice-detail.mjs')
   for (const [name, part] of [['通知清單', list], ['通知內容', pane]]) {
@@ -161,8 +161,7 @@ test('守門：通知不會變成一般對話分頁；存檔與還原都拿掉�
   assert.match(js, /const saved = withoutNoticeTabs\(r\.tabs\)/, '還原時丟掉舊存檔的通知分頁')
   assert.match(js, /for \(const id of withoutNoticeTabs\(r\.windows\)\) await openChat\(id\)/, '分離模式還原也不自動開通知視窗')
   assert.match(js, /splitTabs\(withoutNoticeTabs\(ui\.tabs\)\)/, '切換視窗模式不帶通知')
-  // 通知相關的程式不做遠端動作：openNoticeRow／markAllNotices 只開本機視窗、標已讀
-  const block = js.slice(js.indexOf('const noticeView = reactive('), js.indexOf('async function openChat(id)'))
+  const block = js.slice(js.indexOf('const noticeAll = computed('), js.indexOf('async function openChat(id)'))
   assert.ok(block.length > 200)
   const invokes = [...block.matchAll(/(?:shellApi|windowApi)\.([A-Za-z]+)\(/g)].map(m => m[1])
   assert.deepEqual([...new Set(invokes)].sort(), ['openChat', 'showMain'])
@@ -178,7 +177,8 @@ test('「通知」分頁不能固定：右鍵選單不給「固定分頁」，�
 test('正在看通知（左邊選著通知頁籤，或右邊開著通知內容）時，新通知不算未讀、不跳提示', () => {
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const noticeOnScreen = \(\) => railTabNow\(\) === 'notice' \|\| \(ui\.mode === 'merged' && ui\.active === NOTICE_TAB && !coveredByList\(\)\)/)
-  assert.match(js, /const chatShownId = async id => \(id === NOTICE_ID && noticeOnScreen\(\) \? Boolean\(await windowApi\.mainVisible\(\)\) : chatShown\(/)
+  assert.match(js, /const chatSeenBy = \(mainSeen, chatSeen\) => async \(id, kind\) => \(id === NOTICE_ID && noticeOnScreen\(\) && noticeListed\(\{ kind \}\) \? Boolean\(await mainSeen\(\)\) : chatShown\(/)
+  assert.match(js, /const chatWatchedId = chatSeenBy\(\(\) => windowApi\.mainWatched\(\)/)
   assert.match(js, /setRailTabNow\(\(\) => shotTab\.value\)/)
 })
 

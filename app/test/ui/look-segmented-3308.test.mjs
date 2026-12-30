@@ -6,6 +6,7 @@ import { MODE_LABEL } from '../../ui/lib/roster/merge.mjs'
 import { DEFAULT_DIMS } from '../../ui/lib/roster/dims.mjs'
 import { AsnLookPanel, LOOK_GROUP_NOT_TAB, LOOK_HELP, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_SKIN_SUB, LOOK_USED_BY_TAB, lookItems } from '../../ui/parts/look-panel.mjs'
 import { LOOK_CUSTOM } from '../../ui/lib/settings/look-info.mjs'
+import { catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { SKINS } from '../../ui/lib/settings/skin.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
@@ -39,7 +40,7 @@ test('掛載外觀頁：主題、名單、視窗、頭像四個區標題照設�
   try {
     assert.deepEqual(m.findAll('.asn-look-sec-h').map(h => h.textContent.trim()), ['主題', '名單', '視窗', '對話框設定'])
     const inSec = m.findAll('.asn-look-sec:not(.is-theme)').map(sec => [...sec.querySelectorAll('.asn-segmented')].map(x => x.getAttribute('aria-label')))
-    assert.deepEqual(inSec, [['分頁依', '分組依', '排序依'], ['視窗外框', '介面大小', '視窗模式'], ['頭像模式', '工具列位置', '文字底色']])
+    assert.deepEqual(inSec, [['分頁依', '分組依', '排序依', '夥伴第二行'], ['視窗外框', '介面大小', '視窗模式'], ['頭像模式', '工具列位置', '文字底色']])
   } finally { m.unmount() }
 })
 
@@ -52,6 +53,21 @@ test('掛載外觀頁：電腦與手機都只有選中的主題卡有勾（#3308
       assert.deepEqual(cards.map(c => c.querySelector('.asn-look-check')?.textContent ?? null), SKINS.map(k => k === skin ? '✓' : null), `${layout} 只有 ${skin} 那張卡有勾`)
     } finally { m.unmount() }
   }
+})
+
+test('#7066 設定清單「外觀」的摘要跟外觀頁按鈕用同一個字：分頁依、分組依、排序依每一個選項都對得上', () => {
+  const m = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, LOOK_CUSTOM.desktop), skin: 'aero', values: { ...ST }, layout: 'split' })
+  try {
+    for (const [key, title] of [['tabDim', '分頁依'], ['groupDim', '分組依'], ['sortBy', '排序依']]) {
+      const segs = m.findAll(`.asn-segmented[aria-label="${title}"] .asn-seg`)
+      assert.ok(segs.length >= 3, title)
+      for (const seg of segs) {
+        const st = { skin: 'aero', ...ST, tabDim: 'none', groupDim: 'none', [key]: seg.dataset.value }
+        const want = `${title}${seg.textContent.trim()}`
+        assert.ok(catSummary('look', st).split('、').includes(want), `${want}：${catSummary('look', st)}`)
+      }
+    }
+  } finally { m.unmount() }
 })
 
 test('分段鈕與分區、打勾的新樣式選擇器都在（#3308）', () => {
@@ -67,8 +83,8 @@ test('外觀頁每一項旁都有「？」，點了才出那一行，再點收�
   const m = mountDesktop('aero')
   try {
     const rows = m.findAll('.asn-look-opt').filter(r => r.querySelector('.asn-segmented'))
-    assert.equal(rows.length, 9)
-    assert.equal(m.findAll('.asn-look-opt').length, 10, '多一列組的先後（#3301）')
+    assert.equal(rows.length, 10)
+    assert.equal(m.findAll('.asn-look-opt').length, 11, '多一列組的先後（#3301）')
     for (const row of rows) {
       const name = row.querySelector('.asn-segmented').getAttribute('aria-label')
       assert.equal(row.querySelector('.asn-help')?.getAttribute('aria-label'), `${name}說明`)
@@ -166,7 +182,7 @@ test('主題卡有副標、選中的勾是右上角徽章、單選圓點看不�
 })
 
 test('控制項在名稱欄右邊那一欄、靠列尾（#3308 原本緊接名稱欄，#6305 擁有者改成靠右）', () => {
-  assert.match(sheet(), /\.asn-look-opt \.asn-segmented\{grid-column:2;grid-row:1;justify-self:end\}/)
+  assert.match(sheet(), /\.asn-look-opt \.asn-segmented\{grid-column:3;grid-row:1;justify-self:end\}/)
   assert.doesNotMatch(sheet(), /\.asn-look-opt \.asn-segmented\{[^}]*justify-self:start/)
 })
 
@@ -193,14 +209,14 @@ test('分頁依用掉的那一顆在分組依裡反灰、按了不送出（#3308
   } finally { m.unmount() }
 })
 
-test('名單區有「這台自己的設定」，還原預設送分頁依、分組依、排序依與組的先後（#3308、#3301）', async () => {
+test('名單區有「這台自己的設定」，還原預設送分頁依、分組依、排序依、夥伴第二行與組的先後（#3308、#3301）', async () => {
   const m = mountDesktop('aero')
   try {
     assert.equal(m.find('.asn-look-own').textContent, LOOK_OWN_DEVICE)
     const reset = m.find('.asn-look-reset button')
     assert.equal(reset.textContent.trim(), LOOK_RESET)
     reset.click(); await m.nextTick()
-    assert.deepEqual(m.emitted('pick'), [[{ key: 'tabDim', value: DEFAULT_DIMS.tabDim }], [{ key: 'groupDim', value: '' }], [{ key: 'sortBy', value: 'recent' }], [{ key: 'groupOrder', value: [] }]])
+    assert.deepEqual(m.emitted('pick'), [[{ key: 'tabDim', value: DEFAULT_DIMS.tabDim }], [{ key: 'groupDim', value: '' }], [{ key: 'sortBy', value: 'recent' }], [{ key: 'rowLine', value: '' }], [{ key: 'groupOrder', value: [] }]])
   } finally { m.unmount() }
 })
 
@@ -208,7 +224,7 @@ test('清新外觀藏了分頁依，還原預設就不去動它存的值（#3308
   const m = mountDesktop('line')
   try {
     m.find('.asn-look-reset button').click(); await m.nextTick()
-    assert.deepEqual(m.emitted('pick'), [[{ key: 'groupDim', value: '' }], [{ key: 'sortBy', value: 'recent' }], [{ key: 'groupOrder', value: [] }]])
+    assert.deepEqual(m.emitted('pick'), [[{ key: 'groupDim', value: '' }], [{ key: 'sortBy', value: 'recent' }], [{ key: 'rowLine', value: '' }], [{ key: 'groupOrder', value: [] }]])
   } finally { m.unmount() }
 })
 

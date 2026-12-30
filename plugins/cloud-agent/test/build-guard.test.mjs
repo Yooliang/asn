@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { buildAll, SRC } from '../build.mjs'
-import { skillDir, tmp } from './_helpers.mjs'
+import { buildAll, SHARED_FILES, sourceText, SRC } from '../build.mjs'
+import { cleanEnv, doc, skillDir, tmp } from './_helpers.mjs'
 
 const read = f => fs.readFileSync(path.join(skillDir, f), 'utf8').replace(/\r\n/g, '\n')
 const SOURCE_DIRS = ['node', 'bash', 'python']
@@ -16,9 +16,9 @@ test('官網那份技能文件與版本檔是產物：重跑 node plugins/cloud-
   assert.equal(read('version.json'), built.versionJson)
 })
 
-test('樣板的每個佔位都有對應的原始碼檔，原始碼資料夾裡的每個檔都被樣板用到恰好一次', () => {
+test('樣板的每個佔位都有對應的原始碼檔，原始碼資料夾裡的每個檔、和 ASN 本體共用的每個檔都被樣板用到恰好一次', () => {
   const { used } = buildAll()
-  assert.deepEqual([...used].sort(), listSources())
+  assert.deepEqual([...used].sort(), [...listSources(), ...Object.keys(SHARED_FILES)].sort())
   assert.equal(new Set(used).size, used.length, '同一個檔在樣板裡出現多次')
   assert.doesNotMatch(read('asn-cloud-agent.md'), /\{\{檔:/, '產物裡不能留著沒換掉的佔位')
 })
@@ -35,4 +35,20 @@ test('原始碼檔語法正確：bash 與 python 各自檢查（node 的在 runt
 
 test('原始碼檔一律 LF 換行（官網文件的雜湊以 LF 計）', () => {
   for (const f of listSources()) assert.ok(!fs.readFileSync(path.join(SRC, f), 'utf8').includes('\r'), f)
+})
+
+test('#5162 文件第 4.12 節那一行指令真的取得出帳本九支檔，內容和原始碼逐字相同，取出來的 Python 讀得過', () => {
+  const line = doc.split('\n').find(l => l.startsWith("node -e 'const fs=") && l.includes('存成'))
+  const names = line.split("' ").at(-1).split(' ')
+  const d = tmp()
+  try {
+    fs.writeFileSync(path.join(d, 'skill.md'), doc)
+    const got = spawnSync('bash', ['-c', line], { cwd: d, encoding: 'utf8', env: cleanEnv({}) })
+    assert.equal(got.status, 0, got.stderr)
+    const from = n => (n.startsWith('ledger-') ? `node/${n}` : Object.keys(SHARED_FILES).find(k => k.endsWith(`/${n}`)))
+    assert.equal(names.length, 9)
+    for (const n of names) assert.equal(fs.readFileSync(path.join(d, n), 'utf8'), sourceText(from(n)), n)
+    const py = spawnSync('python3', ['-c', 'import ledger_mail'], { cwd: d, encoding: 'utf8' })
+    assert.equal(py.status, 0, py.stderr)
+  } finally { fs.rmSync(d, { recursive: true, force: true }) }
 })

@@ -1,10 +1,5 @@
-// 冒煙探測「電腦版名單頂端精簡檢查」（probe.listTrim）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, CHATS_NO_GROUP_ACTIONS_GUARD_JS, CHAT_LIST_EL_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_STRICT_JS, realFixedJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CHATS_NO_GROUP_ACTIONS_GUARD_JS, CHAT_LIST_EL_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_STRICT_JS, pollJs, realFixedJs } from '../smoke-probe-js.mjs'
 
-// 電腦版四個大分頁（0.2.18）：名單上方「夥伴／對話／設定／通知」（#1429 改順序），和手機同樣的字與順序；開窗停在夥伴（本機那台），左邊直排的設備頁籤只在夥伴裡、
-// 不再有通知、群組、指引、齒輪；對話分頁最上面有建立／加入群組；設定最後一列是使用指引，點進去有「‹ 設定」回來；點夥伴回到剛才的設備頁籤
-// 電腦版名單頂端精簡（#1531）：①「夥伴」的放大鏡在搜尋框裡面，真點它游標要進搜尋框（原本獨立那顆的功能）；
-// ②「對話」搜尋框下面沒有建立／加入群組鈕，真點「＋」選單裡的「建立群組…」「加入群組…」各自打開對應的視窗。LINE 外觀框內放大鏡是底圖，不放按鈕
 export const listTrimProbeSource = probe => `(async () => {
   try {
   const line = ${JSON.stringify(probe.listTrim === 'line')};
@@ -12,6 +7,7 @@ export const listTrimProbeSource = probe => `(async () => {
   ${VIS_STRICT_JS}
   ${AT_JS}
   ${realFixedJs(350)}
+  ${pollJs('waitFor', 50)}
   ${R_JS}
   const tab = l => [...document.querySelectorAll('.top-tabs .ttab')].find(e => (e.querySelector('span') && e.querySelector('span').textContent.trim() === l) || (e.getAttribute('aria-label') || '').startsWith(l));
   await sleep(300);
@@ -35,6 +31,7 @@ export const listTrimProbeSource = probe => `(async () => {
     input.value = ''; input.dispatchEvent(new Event('input'));
   }
   await real({ click: at(tab('對話')) });
+  await waitFor(() => vis(document.querySelector('.chat-list')));
   ${CHAT_LIST_EL_JS}
   if (!vis(chats)) return { ok: false, why: '對話分頁沒有顯示' };
   ${CHATS_NO_GROUP_ACTIONS_GUARD_JS}

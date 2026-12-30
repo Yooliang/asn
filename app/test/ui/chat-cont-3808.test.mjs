@@ -55,7 +55,7 @@ for (const skin of ['', 'modern']) {
 test('#3808 Aero 與現代的樣式：接續列頭像位置留空、泡泡靠近；LINE 的接續規則不動', () => {
   const css = fs.readFileSync(new URL('../../ui/themes/base/style.css', import.meta.url), 'utf8')
   assert.match(css, /^\.msg\.l-cont\{margin-top:-5px\}$/m)
-  assert.match(css, /^\.msg\.l-cont \.m-av\{visibility:hidden\}$/m, '頭像留位置不收掉，本文左右對齊不跑掉')
+  assert.match(css, /^\.msg\.l-cont \.m-av\{visibility:hidden;height:0;overflow:hidden\}$/m, '頭像只留寬度：本文左右對齊不跑掉，一行的訊息也不會被看不見的頭像撐高')
   const line = fs.readFileSync(new URL('../../ui/themes/line/line.css', import.meta.url), 'utf8')
   assert.match(line, /:root\[data-skin="line"\] \.msg\.l-cont\{margin-top:-6px\}/)
 })

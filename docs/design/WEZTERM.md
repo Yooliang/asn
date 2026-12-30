@@ -155,7 +155,7 @@
    - 呼叫節點與目標節點都要是簽章者名下、同租戶、狀態 active，否則 `forbidden`／`not_found`；
    - 目標名字 5 分鐘內要在名單上，否則 `not_found`（這同時擋掉「電腦離線」，畫面灰掉寫「電腦離線」）；
    - 收發室與 ASN 自己的視窗一律 `protected`；
-   - 目標電腦沒開「允許我的其他設備替這台開新夥伴」（`launcher` 為空）回 `no_launcher`，畫面灰掉寫「未開遠端」；
+   - 目標電腦沒開「允許我的其他設備替你的電腦開新夥伴」（`launcher` 為空）回 `no_launcher`，畫面灰掉寫「未開遠端」；
    - 同一視窗有未完成的操作回 `busy`；每台電腦每小時最多 30 次，回 `rate_limited`。
    新動作要同時改兩處：動作白名單（函式內的 `p_op not in (...)`）與資料表的 `partner_ops_op_check`，用新的 migration 重寫函式、放寬檢查；比照 `20261028210000` 的做法，部署前先和線上定義逐字比對。
 3. **電腦端 `partner_ops.rs`**：`KNOWN_OPS` 加入兩個新動作；`execute` 一開頭照舊再驗 `allow_remote_launch`（非 `info` 一律要）；ASN 自己的視窗與收發室再擋一次（`protect`）。**所有決定關誰、開哪個資料夾、用什麼指令的資料一律在這台電腦本機取得，遠端請求只帶「視窗名字」與下列的少數欄位**（延續 `launcher.rs` 的原則：指令一律來自本機）。
@@ -344,6 +344,10 @@ Linux（電腦版與無視窗版，#4972）一律開在終端服務：不看設�
 - 因為上一點，關著時對照表裡的夥伴視窗列不認領，只改標為保留（留在檔案裡、不查不碰）；之後再把開關打開，會照常認回。
 - 隔離設定檔如果內容恰好是第 1 階段寫的 Hold 版本（`return { exit_behavior = "Hold" }`，一個字不差），關著時會改寫回 `return {}`；使用者改過、內容不同的檔不動。再把開關打開，空設定會照舊升級成 Hold 版本。
 
+## 終端畫面往上看更早的內容（#904）
+
+平常每一幅只送畫面。往上捲到頂、或停在不是底部時，才向後端要一次歷史（後端一次給 1 到 1000 行）；拿到之後先不重畫（新的畫面只留最新一幅），回到底部或按「回到最新」才恢復。沒有歷史或讀取失敗時，五秒內不再要；要的過程中重複捲不會重複要，過期的那次回來不算。離底部兩個像素內算在底部；在底部往上捲而載入歷史時，往上讓出三列，看得到歷史出現了。寫進終端的內容由 `historyToWrite` 組：最後面「畫面列數」那幾行是目前畫面，前面都是歷史；跟 `frameToWrite` 一樣先去掉最尾端多出來的一個換行；行數不足時當作沒有歷史。狀態在 `app/ui/lib/term/term-history.mjs` 的 `createHistory`。
+
 ## 自建 WezTerm 的修改
 
 跟上游 tag 不一樣的每一處（cherry-pick、ASN 補丁、建置設定），以及合上游時怎麼逐項判斷，見 [WEZTERM-自建修改清單.md](WEZTERM-自建修改清單.md)。新增或拿掉修改時，要在同一張 PR 一起更新那份清單。
@@ -353,7 +357,7 @@ Linux（電腦版與無視窗版，#4972）一律開在終端服務：不看設�
 Linux 沒有安裝檔可以附帶 WezTerm。`ASN_WEZTERM_DIR` 沒設、而且這台還沒取得過固定版本時（Linux 兩種建置都會取，PATH 上有沒有 wezterm 都一樣；無視窗版另看遠端總開關），ASN 在背景從本 repo 自建的 GitHub release（上游版本加 ASN 修補，與 Windows 同一批）取得固定版本（`launch/wezterm_fetch.rs`），取好後下一次開夥伴就用得上。取得版有 ASN 的記憶體修補（#2460），所以優先於 PATH 上自行安裝的；取得之前或取得失敗（例如沒網路）時，PATH 上的照舊可用。取得失敗而 PATH 上有可用的，設定頁不顯示失敗（log 仍有記錄）；已經在跑的終端服務沿用，不因換版重開（兩版互通，見 #2460）。
 
 - 版本與雜湊：唯一來源是 `build/wezterm-pins.json`（Windows 的 `fetch-wezterm.mjs`、Rust、CI 探測腳本都讀它或有測試核對）。
-- 發行版：讀 `/etc/os-release` 的 `ID`、`VERSION_ID`；Ubuntu 20.04／22.04／24.04、Debian 10／11／12（x86_64）；ARM 只有 Ubuntu 22.04／24.04 與 Debian 12。ARM（aarch64，uname 的 arm64 也認）的表是 `wezterm-pins.json` 的 `linux_aarch64`，與 `linux` 同形，目前有 ubuntu-22.04（24.04 也用它）與 debian-12 兩包（#2863），Ubuntu 20.04、Debian 10／11 的 ARM 還沒有支援；挑檔的唯一出口是 `wezterm_fetch/pick.rs` 的 `pin_key`，ARM 缺鍵就不下載、不退回 x64 的檔，安裝資料夾名稱多一段 `-aarch64`（x86_64 不變）。其他的不下載，回「請用套件管理員安裝 wezterm，或設定 ASN_WEZTERM_DIR」。
+- 發行版：讀 `/etc/os-release` 的 `ID`、`VERSION_ID`；Ubuntu 20.04／22.04／24.04／26.04、Debian 10／11／12／13（x86_64）；ARM 只有 Ubuntu 22.04／24.04／26.04 與 Debian 12／13。Debian 13 用 Debian 12 的包。`ID` 不是 ubuntu、debian 的（Linux Mint、Pop!_OS、Zorin、LMDE 等），照 `UBUNTU_CODENAME`、`DEBIAN_CODENAME` 換成底的那一版再挑；沒寫或不認得就是還沒有支援，不看 `ID_LIKE`（#7766）。ARM（aarch64，uname 的 arm64 也認）的表是 `wezterm-pins.json` 的 `linux_aarch64`，與 `linux` 同形，目前有 ubuntu-22.04（24.04、26.04 也用它）與 debian-12 兩包（#2863），Ubuntu 20.04、Debian 10／11 的 ARM 還沒有支援；挑檔的唯一出口是 `wezterm_fetch/pick.rs` 的 `pin_key`，ARM 缺鍵就不下載、不退回 x64 的檔，安裝資料夾名稱多一段 `-aarch64`（x86_64 不變）。其他的不下載，回「請用套件管理員安裝 wezterm，或設定 ASN_WEZTERM_DIR」。
 - 流程：檢查磁碟空間 → 下載到私有暫存資料夾（只連官方 GitHub 主機、有逾時與大小上限）→ 核對 SHA-256（不符就刪檔、不重試）→ 解 xz → 只取 `wezterm`、`wezterm-mux-server` 兩個一般檔案 → 跑 `--version`（雜湊核對之後才執行）→ 原子改名到 `<資料目錄>/ASN/wezterm/<版本>-asn.<N>-<發行版>/`。任何失敗都清掉暫存資料夾。
 - 找程式的順序（`wezterm::locate`）：`ASN_WEZTERM_DIR`（設了就只認它）→ 這裡取得的 → PATH。沒有 `wezterm-gui` 時 `WezTermDir.gui` 是 `None`，要開 GUI 的地方回「這台電腦沒有安裝 WezTerm 桌面版」。
 - 不做：自動更新版本、重試、預先下載、沒列出的 ARM 發行版／macOS／其他發行版。

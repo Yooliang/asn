@@ -120,6 +120,6 @@ test('接線：窄版入口走第 4 格，寬版仍開右邊窗格；手機與�
   const body = html.slice(html.indexOf('<div class="nf-body'), html.indexOf('</section>', html.indexOf('<div class="nf-body')))
   assert.match(body, /<asn-guide-page v-if="fourthPage && fourthPage\.kind === 'guide'" :guides="narrowSet\.guides" :open="narrowSet\.guideOpen" @pick="narrowSet\.pickGuide">/)
   assert.match(html, /<asn-setting-home [^>]*@guides="narrowSet\.openGuides">/)
-  assert.match(html, /@click="openPanel\('guide', g\.key\)"/)
+  assert.match(html, /<asn-guide-page wide :guides="narrowSet\.guides" @pick="key => openPanel\('guide', key\)">/)
   assert.match(read('../../ui/pages/list/list.js'), /case 'open-guide': await narrowGoto\.panel\('guide'/)
 })

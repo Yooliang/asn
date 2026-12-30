@@ -2,6 +2,7 @@ import { cloudErrorText } from './cloud-invite.mjs'
 
 export const SKILL_URL = 'https://relay.myasn.app/skill/asn-cloud-agent.md'
 export const CHANNEL_NAME_MAX = 40
+const JOIN_VENDORS = Object.freeze(['claude', 'codex', 'grok', 'muse'])
 
 export const CHANNEL_TEXT = Object.freeze({
   button: '加入夥伴',
@@ -44,11 +45,11 @@ export function cleanPartnerName(raw) {
 
 const shellQuote = s => `'${String(s).replace(/'/g, `'\\''`)}'`
 
-export function joinText(code, name) {
+export function joinText(code, name, vendor = '') {
   return [
     `請閱讀並照著做：${SKILL_URL}`,
     `在這個頻道用加入碼加入 ASN，名字是「${name}」：`,
-    `node claim.mjs --join ${code} --name ${shellQuote(name)}`,
+    `node claim.mjs --join ${code} --name ${shellQuote(name)}${JOIN_VENDORS.includes(vendor) ? ` --vendor ${vendor}` : ''}`,
     '加入碼只能用一次，不要寫進檔案或貼到別處。加入好之後回報我。',
   ].join('\n')
 }
@@ -64,7 +65,7 @@ export function cloudChannelRows(r) {
 }
 
 export function createCloudChannels({ api, reactive = globalThis.Vue?.reactive ?? (o => o), clipboard = t => globalThis.navigator.clipboard.writeText(t) }) {
-  const s = reactive({ open: false, node: '', label: '', stage: 'loading', rows: [], msg: '', pick: null, name: '', invite: null, copied: false })
+  const s = reactive({ open: false, node: '', label: '', vendor: '', stage: 'loading', rows: [], msg: '', pick: null, name: '', invite: null, copied: false })
   let ask = 0
   const clear = () => Object.assign(s, { stage: 'loading', rows: [], msg: '', pick: null, name: '', invite: null, copied: false })
 
@@ -87,6 +88,7 @@ export function createCloudChannels({ api, reactive = globalThis.Vue?.reactive ?
     clear()
     s.node = typeof slot?.node === 'string' ? slot.node : ''
     s.label = typeof slot?.label === 'string' ? slot.label : ''
+    s.vendor = typeof slot?.vendor === 'string' ? slot.vendor : ''
     s.open = true
     load()
   }
@@ -95,7 +97,7 @@ export function createCloudChannels({ api, reactive = globalThis.Vue?.reactive ?
     if (s.stage === 'inviting') return
     ask++
     clear()
-    s.open = false; s.node = ''; s.label = ''
+    s.open = false; s.node = ''; s.label = ''; s.vendor = ''
   }
 
   function choose(key) {
@@ -118,7 +120,7 @@ export function createCloudChannels({ api, reactive = globalThis.Vue?.reactive ?
       const code = typeof r?.join_code === 'string' ? r.join_code : ''
       if (!code) throw new Error('後台回的資料格式不對')
       const shown = typeof r?.name === 'string' && r.name ? r.name : name
-      s.invite = { name: shown, channel: s.pick.name, text: joinText(code, shown) }
+      s.invite = { name: shown, channel: s.pick.name, text: joinText(code, shown, s.vendor) }
       s.stage = 'code'
     } catch (e) {
       if (mine !== ask) return

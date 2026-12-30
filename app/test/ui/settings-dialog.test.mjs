@@ -51,14 +51,14 @@ test('摘要：照目前的值顯示', () => {
   assert.equal(catSummary('accounts', { devices: [{ online: true }], accountCount: 2, accountCurrent: 'a@x.test' }), '2 個帳號，使用中：a@x.test')
   const look = catSummary('look', { frame: 'native', mode: 'merged', dpMode: 'side', toolbar: 'top', bubble: 'bubble', tabDim: 'device', groupDim: 'status' })
   assert.ok(look.includes('Windows 原生'), look)
-  assert.ok(look.includes('分頁依設備、分組依活躍度'), look)
+  assert.ok(look.includes('分頁依設備、分組依狀態'), look)
   assert.equal(catSummary('notify', { notify: { toast: true, msg: true, nudge: false, file: false } }), '右下角通知、通知聲音、自動念：關')
   assert.equal(catSummary('notify', { notify: { toast: false, msg: false, nudge: false, file: false }, ttsAuto: true }), '全部關閉、自動念：開')
   assert.equal(catSummary('voice', { voiceEnabled: false, notify: { toast: true } }), '右下角通知、念出訊息尚未啟用')
   assert.equal(catSummary('window', { closeTo: 'tray', trayOk: true, autostartSupported: true, autostartOn: true }), '關閉時縮到系統匣、開機啟動：開')
   assert.equal(catSummary('window', { closeTo: 'tray', trayOk: false, autostartSupported: false }), '關閉時結束程式', '建不起系統匣＝一律結束')
   assert.equal(catSummary('launch', { maxPerHour: 6, cwdCount: 3 }), catSummary('advanced'), '#5998 舊鍵照進階設定')
-  assert.equal(catSummary('security'), '別的設備能對這台做什麼')
+  assert.equal(catSummary('security'), '別的設備能對你的電腦做什麼')
   assert.equal(catSummary('update', { autoCheck: true }), '自動檢查：開')
   assert.equal(catSummary('about', { version: '0.1.9' }), '版本 0.1.9')
 })
@@ -212,10 +212,9 @@ test('守門：元件送出的每個指令，樞紐的 applySetting 都接得住
 test('守門：每個舊設定項目的行為綁定都還在（改走樞紐指令，存檔欄位不變）', () => {
   const hub = jsSource('ui/pages/list/list.js')
   for (const k of ['setFrame(value)', 'setMode(value)', 'setTabDim(value)', 'saveVoice(value)', 'installFromSettings()', 'accounts.switchTo(value)', 'accounts.remove(value)', 'accounts.remoteSwitch(', 'accounts.setAllowSwitch(',
-    'setCloseTo(value)', 'setAutostart(', 'checkUpdate(true)', 'saveLaunchPrefs()', 'addLaunchCwd()', 'removeLaunchCwd(', 'addSuggestedCwd(', 'removeAvatar()', 'notifyWith(notifyPrefs.value', 'normalizeDpMode(value)', 'normalizeBubble(value)']) {
+    'setCloseTo(value)', 'setAutostart(', 'checkUpdate(true)', 'saveLaunchPrefs(', 'addLaunchCwd()', 'removeLaunchCwd(', 'addSuggestedCwd(', 'removeAvatar()', 'notifyWith(notifyPrefs.value', 'normalizeDpMode(value)', 'normalizeBubble(value)']) {
     assert.ok(hub.includes(k), `樞紐缺 ${k}`)
   }
-  // 存檔格式不變：還是這些欄位
   for (const f of ['notify: notifyPrefs.value', 'frame: frame.value', 'closeTo: closeTo.value', 'autoUpdate: autoCheck.value', 'tabDim: dims.tabDim', 'groupDim: dims.groupDim', 'winMode: ui.mode', 'dpMode: ui.dpMode', 'bubble: ui.bubble', 'toolbar: ui.toolbar', 'splitSize: sizes.split', 'mergedSize: sizes.merged']) {
     assert.ok(hub.includes(f), `存檔欄位 ${f}`)
   }
@@ -277,7 +276,7 @@ test('電腦設定第一頁（真的渲染）——登入狀態在最前面、�
   })
   const withIds = fullState(); withIds.devices = withIds.devices.map(withIdentity)
   await withCat('devices', withIds, (m) => {
-    assert.ok(m.findAll('.dv-safety [role="switch"]').some((l) => l.getAttribute('aria-label') === '允許別台設備替這台切換帳號'), '切換帳號的允許選項在這台詳情的連線安全裡（#1860；#2718 換開關）')
+    assert.ok(m.findAll('.dv-safety [role="switch"]').some((l) => l.getAttribute('aria-label') === '允許別台設備替你的電腦切換帳號'), '切換帳號的允許選項在這台詳情的連線安全裡（#1860；#2718 換開關）')
     assertNoEl(m, '.login-set')
     assertNoEl(m, '.logout-set')
   }, { dev: 'H' })
