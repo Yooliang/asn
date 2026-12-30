@@ -181,7 +181,7 @@ fn _9044_收發室只在篩過之後才寫明這份只有自己的() {
 fn _9044_紀錄在搬家後的舊資料夾_一樣認得() {
     let b = backend(200);
     let mut f = yi_logged_in(&b.url());
-    let old = f.home.join(".irori-relay");
+    let old = f.home.join("搬家前的位置");
     note_in(&old, JIA, DEAD_BRIDGE, true);
     f.env.relay_home_fallback = Some(old);
     assert_eq!(send(&f).0, 0);
