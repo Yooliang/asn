@@ -234,7 +234,7 @@ impl PartnerOps {
         }
         let os = self.env.os();
         let table = os.processes();
-        let Some(me) = table.iter().find(|p| p.pid == pid) else { return failed("這個 pi 已經不在執行了（名單可能過期），所以沒有接手") };
+        let Some(me) = table.iter().find(|p| p.pid == pid && crate::bridge::own_windows::is_own(pid, None)) else { return failed("這個 pi 已經不在執行了（名單可能過期），所以沒有接手") };
         let full = os.cmdline(pid).unwrap_or_default();
         let args = pa::split_cmdline(&full);
         if !super::procscan::is_pi_process(&me.name, &args) {
@@ -329,7 +329,7 @@ impl PartnerOps {
         }
         let os = self.env.os();
         let table = os.processes();
-        let Some(me) = table.iter().find(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") else {
+        let Some(me) = table.iter().find(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok" && crate::bridge::own_windows::is_own(pid, None)) else {
             return failed("這個 grok 已經不在執行了（名單可能過期），所以沒有接手");
         };
         let started0 = os.started_ms(pid);
@@ -395,13 +395,11 @@ impl PartnerOps {
         crate::launch::live_process::live_claude_pid(self.env.os(), table, pid)
     }
 
-    /// 這段對話除了目標視窗之外，還有沒有別的活著的 Claude 視窗（共用判斷，略過目標與它的外殼子程序）
     pub(super) fn other_holders(&self, t: &switch::Target) -> Vec<crate::launch::live_process::Holder> {
         let os = self.env.os();
-        crate::launch::live_process::session_holders(os, &os.processes(), &console::read_sessions(&self.dirs.sessions), &t.session_id, Some(t.pid))
+        crate::launch::live_process::session_holders(os, &os.processes(), &console::read_every_session(&self.dirs.sessions), &t.session_id, Some(t.pid))
     }
 
-    /// 這段對話除了目標視窗之外還有別的活視窗時，回那個視窗名字的片語「（名字）」（問不出名字就是空字串）；沒有別的視窗回 None
     pub(super) fn other_window_label(&self, t: &switch::Target) -> Option<String> {
         let others = self.other_holders(t);
         if others.is_empty() {
