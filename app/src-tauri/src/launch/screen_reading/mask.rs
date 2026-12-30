@@ -171,7 +171,7 @@ fn net() -> &'static Net {
         Net {
             word: made(format!("(?i)({}|{})|{}", words("line"), words("strong"), words("value"))),
             covered: made(format!(r#"(?i)^[a-z0-9_-]*(?:\s|[:：=>→»"'`(\[{{\\-]|(?:{small})\b)*{OURS}"#)),
-            one_more: made(format!(r#"(?i)^["'`\s]*(?:[,/;、]|(?:and|or|和|或)\b)\s*["'`]?[^\s,;"'`:：=<]+["'`]?(?:\s|$|[,/;、])|^["'`)\]}}]*[\p{{L}}\d+/=_.~%$#@!*:\\-]|^(?:\s+[\p{{L}}\d]+)+\s*$"#)),
+            one_more: made(format!(r#"(?i)^["'`\s]*(?:[,/;、]|(?:and|or|和|或)\b)\s*["'`]?[^\s,;"'`:：=<]+["'`]?(?:\s|$|[,/;、])|^["'`)\]}}]*[\p{{L}}\d+/=_.~%$#@!*:\\-]"#)),
             label: made(format!(r"(?i)((?:{line}|{})[^:：]{{0,30}}[:：]\s*(?:[(\[<（].*)?$)|(?:{line})[a-z0-9_-]*\s*[:：]", words("strong"), line = words("line"))),
             ends: made(format!(r#"(?i)(?:{}|{}|{})[^{OURS}]*{OURS}["'`)\]}}]*$"#, words("line"), words("strong"), words("value"))),
             given: made(r#"^[A-Za-z0-9_-]*["'`\])]*\s*[:：=>→»]+\s*\S"#.into()),
@@ -187,7 +187,10 @@ fn left_open(line: &str) -> bool {
     net.word.captures_iter(&line).any(|c| {
         let rest = &line[c.get(0).map_or(0, |m| m.end())..];
         if let Some(hidden) = net.covered.find(rest) {
-            return net.one_more.is_match(&rest[hidden.end()..]);
+            let after = &rest[hidden.end()..];
+            let mut others = after.split_whitespace().filter(|w| !w.contains("://")).peekable();
+            let only_words = after.starts_with(char::is_whitespace) && others.peek().is_some() && others.all(|w| !w.starts_with(['&', '|', ';', '<', '>', '"', '\'', '-']));
+            return only_words || net.one_more.is_match(after);
         }
         let counted = c.get(1).is_some_and(|w| w.as_str().eq_ignore_ascii_case("token")) && rest.starts_with(['s', 'S']);
         c.get(1).is_some() && !counted || net.given.is_match(rest) || c.get(1).is_none() && net.code.is_match(rest)
