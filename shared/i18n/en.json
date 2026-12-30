@@ -201,7 +201,7 @@
   "model.go": "Switch",
   "model.grok_effect": "It switches right away without restarting. The conversation is kept and your choice is remembered. It can't switch while handling a message. Try again when it's done.",
   "model.grok_example": "For example grok-4.6",
-  "model.grok_type_in": "You can type a model ID. The computer checks it against what this worker can use and lists the options if it isn't there.",
+  "model.grok_type_in": "You can type a model ID. The computer checks it against what this background partner can use and lists the options if it isn't there.",
   "model.keep_busy": "Switching… (in place, the window stays open)",
   "model.keep_effect": "The window stays open and switches in place. The chat continues.",
   "model.latest": "Latest",

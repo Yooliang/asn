@@ -201,7 +201,7 @@ export const CATALOG = {
   "model.go": { "zh-Hant": "切換", "en": "Switch" },
   "model.grok_effect": { "zh-Hant": "直接換，不會重開，對話保留，選好的會記下來。正在處理信件時不能換，等它做完再試。", "en": "It switches right away without restarting. The conversation is kept and your choice is remembered. It can't switch while handling a message. Try again when it's done." },
   "model.grok_example": { "zh-Hant": "例如 grok-4.6", "en": "For example grok-4.6" },
-  "model.grok_type_in": { "zh-Hant": "可以自己輸入代號；電腦會跟這個工作者能用的比對，不在裡面會列出可以選的。", "en": "You can type a model ID. The computer checks it against what this worker can use and lists the options if it isn't there." },
+  "model.grok_type_in": { "zh-Hant": "可以自己輸入代號；電腦會跟這位背景夥伴能用的比對，不在裡面會列出可以選的。", "en": "You can type a model ID. The computer checks it against what this background partner can use and lists the options if it isn't there." },
   "model.keep_busy": { "zh-Hant": "正在切換…（不會關掉視窗，直接在原本的視窗裡切換）", "en": "Switching… (in place, the window stays open)" },
   "model.keep_effect": { "zh-Hant": "不會關掉視窗，直接在原本的視窗裡切換，對話會接續。", "en": "The window stays open and switches in place. The chat continues." },
   "model.latest": { "zh-Hant": "最新", "en": "Latest" },
