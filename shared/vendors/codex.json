@@ -105,8 +105,8 @@
           ]
         },
         "handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試"
         },
         "auto-handover": {
           "status": "todo",
@@ -120,8 +120,8 @@
           ]
         },
         "interrupt": {
-          "status": "todo",
-          "why": "只能到它的視窗按"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試"
         },
         "busy": {
           "status": "done"

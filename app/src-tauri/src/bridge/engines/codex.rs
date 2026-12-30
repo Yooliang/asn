@@ -140,8 +140,6 @@ pub(crate) async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, S
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
 }
 
-// ---- turn 資料 ----
-
 pub(crate) fn turn_open(t: &Value) -> bool {
     !t.is_null() && t.get("completedAt").map(Value::is_null).unwrap_or(true) && !matches!(t.get("status").and_then(Value::as_str), Some("completed") | Some("failed"))
 }
