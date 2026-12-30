@@ -73,6 +73,54 @@ fn _3322_換班接手後_舊對話最後那一段照樣存進帳() {
 }
 
 #[test]
+fn _3322_還沒巡檢過就換班或關掉_先記住是哪一位_照樣存進帳() {
+    let _one = super::tests::one_round();
+    let d = tempfile::tempdir().unwrap();
+    let (gone, moved, stray) = ("agy-3322-e1", "agy-3322-e2", "agy-3322-e3");
+    let before = LAST_MS.swap(NOW, std::sync::atomic::Ordering::SeqCst);
+    for sid in [gone, moved, stray] {
+        agy::know(sid);
+    }
+    tick(d.path().to_path_buf(), [target('e', gone), target('f', moved)].concat(), NOW + 1);
+    LAST_MS.store(before, std::sync::atomic::Ordering::SeqCst);
+    for sid in [gone, moved, stray] {
+        agy::add(sid, ft(100, 10, 5), false);
+    }
+    rekey(d.path(), &pid('f'), &pid('9')).unwrap();
+    assert!(round(d.path(), &[], NOW + 2).is_empty(), "視窗已經不在名單上，不送列");
+    let who = |c: char, sid: &str| current(d.path(), &pid(c), sid, NOW + 2).map(|v| v.total);
+    assert_eq!(who('e', gone), Some(110));
+    assert_eq!((who('f', moved), who('9', moved)), (None, Some(110)), "代號換過，記在新的代號上");
+    assert!(load(d.path()).unwrap().windows.iter().all(|w| w.session_id != stray), "不知道是哪一位的不猜");
+    round(d.path(), &[], NOW + 3);
+    assert_eq!(who('e', gone), Some(110), "不會再加一次");
+}
+
+#[test]
+fn _3322_存檔期間又做完一步_那一步留到下一輪() {
+    let _one = super::tests::one_round();
+    let d = tempfile::tempdir().unwrap();
+    let (sid, t) = ("agy-3322-g", target('0', "agy-3322-g"));
+    agy::add(sid, ft(100, 10, 5), false);
+    let mut book = Book::default();
+    let taken = agy::refresh(&mut book, &t, NOW, &mut Vec::new());
+    agy::add(sid, ft(7, 3, 1), false);
+    agy::add(sid, ft(2, 0, 0), true);
+    save(d.path(), &book).unwrap();
+    agy::settle(&taken);
+    assert_eq!(nums(&round(d.path(), &t, NOW + 1)[0]), (109, 13, 6, 2));
+}
+
+#[test]
+fn _3322_巡檢不替這種對話去找_claude_的對話檔() {
+    let sid = "agy-3322-h";
+    agy::know(sid);
+    let (mut told, mut newly, mut book) = (SessionIdTable::default(), Vec::new(), Book::default());
+    let (rows, changed) = refresh_targets(&mut Scanner::default(), &mut book, &[], &Default::default(), &Default::default(), &target('1', sid), NOW, &mut told, &mut Default::default(), &mut newly);
+    assert!(rows.is_empty() && !changed && newly.is_empty() && told.is_empty(), "{newly:?}");
+}
+
+#[test]
 fn _3322_重新計算_把還沒存的算進去_沒有紀錄講白話() {
     let _one = super::tests::one_round();
     let d = tempfile::tempdir().unwrap();
