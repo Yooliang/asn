@@ -112,7 +112,7 @@ impl H {
     }
 
     fn texts(&self) -> Vec<String> {
-        self.said().iter().map(|t| t.lines().filter(|l| !l.starts_with("你與收發室的往來記錄在：")).collect::<Vec<_>>().join("\n")).collect()
+        self.said().iter().map(|t| t.lines().filter(|l| !["你與收發室的往來記錄在：", "ASN 的其他用法打 ", "查以前聊過什麼用 "].iter().any(|s| l.starts_with(s))).collect::<Vec<_>>().join("\n")).collect()
     }
 }
 
@@ -240,7 +240,7 @@ async fn _5162_同一台兩位各寄對方_一次讀回來_各拿各的() {
     let asked = h.fr.calls("room_read").into_iter().skip(reads).filter(|b| b["by_node"] == true).count();
     assert_eq!(asked, 1);
     assert_eq!(h.said().len(), 2);
-    assert!(h.said()[0].contains(" to=T-乙 ") && h.said()[1].contains(" to=T-甲 "), "{:?}", h.said());
+    assert!(h.said()[0].contains("\n收件人：T-乙\n") && h.said()[1].contains("\n收件人：T-甲\n"), "{:?}", h.said());
 }
 
 #[tokio::test]

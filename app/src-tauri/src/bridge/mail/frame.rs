@@ -49,6 +49,11 @@ fn address(at: &str) -> (String, String) {
     (node.to_string(), agent.to_string())
 }
 
+pub fn open_body(text: &str) -> bool {
+    let lines: Vec<&str> = text.split('\n').collect();
+    layout(&lines).and_then(|at| at.body).is_some_and(|(_, to)| to == lines.len())
+}
+
 pub fn is_frame_lines(lines: &[&str]) -> bool {
     layout(lines).is_some()
 }

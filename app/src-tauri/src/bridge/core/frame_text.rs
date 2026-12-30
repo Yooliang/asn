@@ -1,0 +1,148 @@
+use super::*;
+use crate::bridge::compact;
+use mail::frame_write::{self, Around};
+use mail::tips;
+
+const RULES_EVERY_MS: u64 = 15 * 60_000;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Given {
+    letter: MailId,
+    at: u64,
+    sid: Option<String>,
+    v: u64,
+    compacted: u32,
+}
+
+pub(super) struct Shown {
+    pub(super) text: String,
+    pub(super) given: Option<Given>,
+}
+
+pub(super) struct Said<'a> {
+    pub(super) id: &'a str,
+    pub(super) to: Option<&'a PartnerId>,
+    pub(super) engine: &'a str,
+    pub(super) plugin: bool,
+    pub(super) tips: Option<&'a Value>,
+    pub(super) notes: Vec<String>,
+}
+
+pub(super) fn is_due(last: Option<&Given>, next: &Given) -> bool {
+    last.is_none_or(|g| next.at < g.at || next.at - g.at >= RULES_EVERY_MS || g.sid != next.sid || g.v != next.v || next.compacted > g.compacted)
+}
+
+fn runs_commands(engine: &str) -> bool {
+    !matches!(engine, "acp" | "aegis" | "respond")
+}
+
+fn cli_rule(ledger: bool, plugin: bool) -> String {
+    let cmd = |sub: &str| (!plugin).then(|| crate::cli::cmd_prefix(sub)).flatten().unwrap_or_else(|| format!("asn-cli {sub}"));
+    let help = format!("ASN 的其他用法打 {}。", cmd("help"));
+    if ledger { format!("查以前聊過什麼用 {}。{help}", cmd("ledger")) } else { help }
+}
+
+impl Core {
+    pub(super) fn reads_frame(&self, to: Option<&PartnerId>) -> bool {
+        let sid = self.window(to).and_then(|w| w.session_id.clone());
+        match (self.engine_of(to).as_str(), sid) {
+            _ if self.is_respond(to) => true,
+            ("claude", Some(sid)) => roster::mod_reads_frame(&self.cfg.status_dir, &sid),
+            ("pi", Some(sid)) => self.engines.as_ref().is_some_and(|e| e.reads_frame("pi", &sid)),
+            ("pi", None) => false,
+            _ => true,
+        }
+    }
+
+    fn around(&mut self, said: &Said, acts: &[&str], own_rules: Vec<String>) -> (Around, Option<Given>) {
+        let sid = self.window(said.to).and_then(|w| w.session_id.clone());
+        let compacted = sid.as_deref().and_then(compact::count_of).unwrap_or(0);
+        let ledger = self.ledger_on();
+        let texts = self.tip_texts.given(said.tips);
+        let (v, mut rules) = tips::fixed_rules(texts, tips::vendor_for(said.engine, said.plugin));
+        let next = Given { letter: said.id.into(), at: self.now, sid, v, compacted };
+        let situation = tips::act_rules(texts, acts);
+        let quota = frame_write::quota_lines(said.tips, tips::quota_words(texts));
+        let taught = said.tips.is_some() || mail::sends_own_mail(said.engine);
+        let due = taught && said.to.is_none_or(|p| is_due(self.rules_given.get(p), &next));
+        if !due {
+            rules.clear();
+        } else if runs_commands(said.engine) {
+            rules.push(cli_rule(ledger, said.engine != "claude" || said.plugin));
+        }
+        rules.extend(own_rules);
+        rules.extend(situation);
+        let path_line = said.to.filter(|_| !ledger && runs_commands(said.engine)).map(|p| self.corr.path_line(p));
+        (Around { notes: said.notes.clone(), quota, path_line, rules }, due.then_some(next))
+    }
+
+    pub(super) fn mail_frame(&mut self, m: &Mail, said: Said) -> Shown {
+        let mut acts = m.tips.as_ref().map(tips::acts_of).unwrap_or_default();
+        if m.voice && !acts.contains(&"voice") {
+            acts.push("voice");
+        }
+        let own = (said.engine == "claude" && !said.plugin).then(|| mail::send_how(None)).into_iter().collect();
+        let (around, given) = self.around(&said, &acts, own);
+        Shown { text: frame_write::mail_block(m, said.engine, said.plugin, around), given }
+    }
+
+    pub(super) fn room_frame(&mut self, group: &str, room_id: &str, msg: &Value, waited_ms: u64, mut said: Said) -> Shown {
+        let acts = msg.get("tips").map(tips::acts_of).unwrap_or_default();
+        let card = crate::bridge::card_hint::card_hint(room_id, msg, self.cfg.room_cmd.as_deref());
+        let mut own = vec![rooms::ROOM_HINT.to_string()];
+        own.extend(rooms::has_relation(msg).then(|| rooms::RELATION_RULE.to_string()));
+        if said.engine == "claude" && !said.plugin {
+            own.push(mail::send_how(Some(room_id)));
+        }
+        if said.engine == "acp" {
+            own.push(if card.is_none() { rooms::ACP_ROOM_NOTE } else { rooms::ACP_CARD_NOTE }.to_string());
+        }
+        said.notes.splice(0..0, rooms::from_note_line(msg).map(|l| l.replace("第一行的 trust 與 relation", "標頭的信任等級與關係")).into_iter().chain(card));
+        let (around, given) = self.around(&said, &acts, own);
+        Shown { text: frame_write::room_block(group, said.id, msg, waited_ms, around), given }
+    }
+
+    pub(super) fn sealed(&self, text: String, to: Option<&PartnerId>) -> String {
+        if mail::frame::read(&text).is_some() { frame_write::closed(text) } else { self.with_path_line(text, to) }
+    }
+
+    pub(super) fn note_rules_given(&mut self, to: Option<&PartnerId>, given: Option<Given>) {
+        if let (Some(to), Some(given)) = (to, given) {
+            self.rules_given.insert(to.clone(), given);
+        }
+    }
+
+    pub(super) fn forget_rules_given(&mut self, id: &str) {
+        self.rules_given.retain(|_, g| g.letter.as_str() != id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn given(at: u64, sid: &str, v: u64, compacted: u32) -> Given {
+        Given { letter: "a".into(), at, sid: Some(sid.into()), v, compacted }
+    }
+
+    #[test]
+    fn _9005_固定守則什麼時候要再帶() {
+        let last = given(1_000_000, "s1", 2, 1);
+        let due = |g: Given| is_due(Some(&last), &g);
+        assert!(is_due(None, &last), "第一封");
+        assert!(!due(given(1_000_000 + RULES_EVERY_MS - 1, "s1", 2, 1)));
+        assert!(due(given(1_000_000 + RULES_EVERY_MS, "s1", 2, 1)), "滿十五分鐘");
+        assert!(due(given(1_000_001, "s2", 2, 1)), "新開的視窗");
+        assert!(due(given(1_000_001, "s1", 3, 1)), "守則換了版本");
+        assert!(due(given(1_000_001, "s1", 2, 2)), "對話剛壓縮");
+        assert!(due(given(999_999, "s1", 2, 1)), "時鐘往回撥");
+        assert!(!due(given(1_000_001, "s1", 2, 0)), "暫時讀不到壓縮次數不算壓縮過");
+    }
+
+    #[test]
+    fn _9005_查帳本那句_帳本開著才有_內建通道沒有() {
+        assert_eq!(cli_rule(true, true), "查以前聊過什麼用 asn-cli ledger。ASN 的其他用法打 asn-cli help。");
+        assert_eq!(cli_rule(false, true), "ASN 的其他用法打 asn-cli help。");
+        assert_eq!(["claude", "pi", "codex", "acp", "aegis", "respond"].map(runs_commands), [true, true, true, false, false, false]);
+    }
+}

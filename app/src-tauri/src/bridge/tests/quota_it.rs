@@ -83,7 +83,7 @@ async fn 恢復後依原收到順序重送_試送成功就解除_重置時間還
     const TQ: u64 = T0 + 200 * 86_400_000;
     const RESETS_S: u64 = TQ / 1000 + 3 * 3600;
     let probe = TQ + 1000 + HOUR; // 扣住後每小時試送一次，第一次在一小時後（重置時間是三小時後）
-    let mut h = harness(&[("T-乙", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     h.fr.put(mail(1, json!({})));
     h.core.pull("test", TQ).await;
     h.core.on_worker_line(quota_line(RESETS_S), TQ + 1000).await;
@@ -126,7 +126,7 @@ async fn 恢復後依原收到順序重送_試送成功就解除_重置時間還
 
 #[tokio::test]
 async fn 語音通話的信_延遲抬頭放在語音說明之後() {
-    let mut h = harness(&[("T-乙", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     h.fr.put(mail(1, json!({"voice": true})));
     h.core.pull("test", TQ).await;
     h.core.on_worker_line(quota_line(RESETS_S), TQ + 1000).await;
@@ -420,7 +420,7 @@ async fn 扣住的信占滿信箱一頁時_超過上限的視窗名被排除_其
 }
 #[tokio::test]
 async fn 扣住的信存檔_重啟後與重新拉到的同一封依_id_去重_內文不進檔案() {
-    let mut h = harness(&[("T-乙", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     h.fr.put(mail(1, json!({"body": "機密內文不該進檔案"})));
     h.core.pull("test", TQ).await;
     h.core.on_worker_line(quota_line(RESETS_S), TQ + 1000).await;
@@ -824,7 +824,7 @@ async fn 登入失效_信留著不退_不連續失敗_寄件人同一段只通�
 #[tokio::test]
 async fn 登入失效_每小時試送_又失效就繼續留著_好了就依原順序一封一封重送_延遲抬頭寫登入失效() {
     const TQ: u64 = T0 + 211 * 86_400_000;
-    let mut h = harness(&[("T-乙", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     h.core.cfg.one_per_turn = true;
     h.fr.put(mail(1, json!({})));
     h.core.pull("test", TQ).await;

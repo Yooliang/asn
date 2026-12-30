@@ -54,6 +54,10 @@ impl Core {
         self.ledger.rooms.run(act).await
     }
 
+    pub(super) fn ledger_on(&self) -> bool {
+        self.ledger.rooms.on()
+    }
+
     pub(super) fn ledger_expected(&self) -> bool {
         self.ledger.rooms.expected()
     }

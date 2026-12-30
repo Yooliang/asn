@@ -215,6 +215,7 @@ impl Core {
 
     pub async fn on_fail(&mut self, id: &str, reason: &str) {
         self.up_retry.forget(id);
+        self.forget_rules_given(id);
         self.up_sync_file();
         self.exact_ids.remove(id);
         channel_turns::clear(&self.cfg.work_dir, id);

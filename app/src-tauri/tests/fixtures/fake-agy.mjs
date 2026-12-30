@@ -77,8 +77,9 @@ async function handle(line) {
   saveTurns(conv, turns)
   out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'DONE', step_type: 'user_input' } })
   const mail = content.includes('\n---\n') ? content.slice(content.indexOf('\n---\n') + 5) : content
-  let body = mail.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '')
-  body = body.replace(/以下是收發室替你記的往來記錄[\s\S]*?(?=\[RELAY 來信\])/, '')   // 換班接手帶進來的前情裡的舊暗號不算這一封的暗號
+  const at = mail.lastIndexOf('\n[ASN_BODY]\n')
+  const whole = at < 0 ? mail.slice(Math.max(0, mail.lastIndexOf('[RELAY 來信]'))) : mail.slice(at + 12).split('\n[ASN_BODY_END]')[0]
+  let body = whole.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '')
   const gate = /@@GATE\s+(\S+)/.exec(body)
   if (gate) {
     out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'ACTIVE', step_type: 'agent_response', text_delta: '...' } })
