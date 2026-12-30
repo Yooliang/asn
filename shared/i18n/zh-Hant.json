@@ -56,6 +56,7 @@
   "cli.note_not_listed": "找不到這位夥伴（視窗剛開還沒上名單，等一分鐘再試）",
   "cli.note_not_yet": "目前還不能用固定提醒，請晚點再試",
   "cli.note_too_long": "固定提醒 {n} 字，超過 {max} 字，請寫短一點",
+  "cli.note_unread": "這次讀不到固定提醒：{why}",
   "cli.note_usage": "用法：\n  asn note set \"<內容>\"   寫給自己的固定提醒（最多 500 字，可以好幾行），蓋掉原本那一份\n  asn note show            看現在寫了什麼\n  asn note clear           清掉\n收信時會放在守則段帶給你：新開的視窗、對話壓縮之後、改過之後的下一封，還有每隔 15 分鐘。\n換班後新的視窗沿用同一份。你的擁有者看得到，只能改自己的；群組的信不帶。",
   "cli.pi_window_stale": "這個 pi 視窗太久沒回報，認不出是哪個視窗。稍等一分鐘再試；還是不行，重開這個 pi 視窗",
   "cli.pi_window_stale_chain": "(pi 視窗太久沒回報，不算)",

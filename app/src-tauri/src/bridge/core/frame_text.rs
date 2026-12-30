@@ -78,7 +78,10 @@ impl Core {
         let next = Given { letter: said.id.into(), at: self.now, sid, v, compacted };
         let plugin = said.engine != "claude" || said.plugin;
         let note = said.tips.and_then(|t| own_note(&t["note"], runs_commands(said.engine).then(|| cli_cmd("note set", plugin))));
-        let note = note.map(|(v, text)| (Given { v, ..next.clone() }, text)).filter(|(g, _)| said.to.is_none_or(|p| is_due(self.notes_given.get(p), g)));
+        let note = note.map(|(v, text)| (Given { v, ..next.clone() }, text)).filter(|(g, _)| {
+            let last = said.to.and_then(|p| self.notes_given.get(p));
+            last.is_none_or(|l| l.v <= g.v) && is_due(last, g)
+        });
         let situation = tips::act_rules(texts, acts);
         let quota = frame_write::quota_lines(said.tips, tips::quota_words(texts));
         let taught = said.tips.is_some() || mail::sends_own_mail(said.engine);

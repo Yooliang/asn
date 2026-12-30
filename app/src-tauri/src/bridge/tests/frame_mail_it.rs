@@ -295,3 +295,31 @@ async fn _2040_帶固定提醒的信沒送成_下一封補帶_群組信不算帶
     h.forward(noted(3, note), T0 + 2 * MIN).await;
     assert!(own_note(letters(&h).last().unwrap()).contains("記得交接"), "{:#?}", letters(&h));
 }
+
+#[tokio::test]
+async fn _2040_新視窗和對話壓縮之後_下一封就帶固定提醒() {
+    use crate::bridge::compact::{publish_view, RowView};
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let note = json!({"text": "記得交接", "at": "2026-12-30T01:00:00Z"});
+    for (i, (sid, count)) in [("sess-note-1", 0), ("sess-note-1", 0), ("sess-note-2", 0), ("sess-note-2", 1), ("sess-note-2", 1)].into_iter().enumerate() {
+        put_session_with_id(h.sessions.path(), 5000, "T-乙", sid);
+        h.core.refresh_roster(T0).await;
+        publish_view([(sid.to_string(), RowView { count, state: "count" })].into_iter().collect());
+        h.forward(noted(i as u32 + 1, note.clone()), T0 + i as u64 * MIN).await;
+    }
+    let got: Vec<bool> = letters(&h).iter().map(|t| own_note(t).contains("記得交接")).collect();
+    assert_eq!(got, [true, false, true, true, false], "{:#?}", letters(&h));
+}
+
+#[tokio::test]
+async fn _2040_晚到的舊信帶著改過之前的固定提醒_不當成現在的() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let old = json!({"text": "正在審 #9005", "at": "2026-12-30T01:00:00Z"});
+    let new = json!({"text": "換審 #9015", "at": "2026-12-30T02:00:00Z"});
+    for (i, (note, at)) in [(new.clone(), 0), (old.clone(), 1), (old, 16), (new, 17)].into_iter().enumerate() {
+        h.forward(noted(i as u32 + 1, note), T0 + at * MIN).await;
+    }
+    let got: Vec<bool> = letters(&h).iter().map(|t| own_note(t).contains("換審 #9015")).collect();
+    assert_eq!(got, [true, false, false, true], "{:#?}", letters(&h));
+    assert!(letters(&h).iter().all(|t| !t.contains("正在審 #9005")), "{:#?}", letters(&h));
+}

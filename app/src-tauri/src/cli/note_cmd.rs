@@ -19,7 +19,7 @@ pub fn parse_args(argv: &[String]) -> R<Act> {
     let words: Vec<&str> = argv.iter().map(String::as_str).collect();
     let usage = || text(ZH, "cli.note_usage", &[]);
     let note = match words[..] {
-        ["--help" | "-h"] => return Ok(Act::Help),
+        ["--help" | "-h"] | ["set" | "show" | "clear", "--help" | "-h"] => return Ok(Act::Help),
         ["show"] => return Ok(Act::Show),
         ["clear"] => return Ok(Act::Set(String::new())),
         ["set", note] => crate::bridge::engines::acp_policy::redact(&note.replace("\r\n", "\n")).trim().to_string(),
@@ -53,7 +53,8 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             (Some(404), _) => text(ZH, "cli.note_not_yet", &[]),
             _ => explain(e),
         };
-        Fail::new(4, text(ZH, "cli.note_failed", &[("why", &why)]))
+        let said = [("why", why.as_str())];
+        Fail::new(4, if act == Act::Show { text(ZH, "cli.note_unread", &said) } else { text(ZH, "cli.note_failed", &said) })
     })?;
     io.outln(res.get("note").and_then(Value::as_str).unwrap_or(done));
     Ok(0)

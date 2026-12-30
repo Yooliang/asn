@@ -69,3 +69,22 @@ fn _2040_固定提醒_後台認不得夥伴_還沒更新_認不出視窗_各有�
     assert_eq!(go(&f.env, &["note", "set", "記得"], "").0, 2);
     assert_eq!(b.count(), 0);
 }
+
+#[test]
+fn _2040_看固定提醒失敗不能說沒存到_查用法不會蓋掉原本那份() {
+    let b = backend(500, "internal", Value::Null);
+    let f = known(&b.url());
+    for (args, want) in [(vec!["note", "show"], "這次讀不到固定提醒："), (vec!["note", "clear"], "固定提醒沒有存到：")] {
+        let (c, _, err) = go(&f.env, &args, "");
+        assert_eq!(c, 4);
+        assert!(err.starts_with(want), "{args:?} {err}");
+    }
+    let asked = b.count();
+    for sub in ["set", "show", "clear"] {
+        for how in ["--help", "-h"] {
+            let (c, out, err) = go(&f.env, &["note", sub, how], "");
+            assert!(c == 0 && out.contains("asn note set"), "{sub} {how} {out} {err}");
+        }
+    }
+    assert_eq!(b.count(), asked);
+}
