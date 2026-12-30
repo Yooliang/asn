@@ -1,9 +1,13 @@
 use super::*;
 
 fn screen(h: &EH, thread: &str, code: &str, at: u64) {
-    let dir = h.home.path().join(".asn").join("screen");
+    screen_of(h, thread, thread, code, at);
+}
+
+fn screen_of(h: &EH, file: &str, thread: &str, code: &str, at: u64) {
+    let dir = h.core.cfg.status_dir.with_file_name(crate::bridge::roster::SCREEN_DIR);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join(format!("{thread}.json")), json!({ "sessionId": thread, "code": code, "at": at }).to_string()).unwrap();
+    std::fs::write(dir.join(format!("{file}.json")), json!({ "sessionId": thread, "code": code, "at": at }).to_string()).unwrap();
 }
 
 fn both_busy() -> Vec<Value> {
@@ -43,7 +47,7 @@ async fn 忙到一半停在選項框_名單帶上那句說明_另一位照舊_�
     assert_eq!(roster(&mut h).await, [row("proj-a", "busy", Some("等你回答：權限")), row("proj-b", "busy", None)]);
     screen(&h, CA, "permission", now() - 121_000);
     assert_eq!(roster(&mut h).await, calm, "兩分鐘前的判斷不算");
-    std::fs::write(h.home.path().join(".asn/screen").join(format!("{CA}.json")), json!({ "sessionId": CB, "code": "permission", "at": now() }).to_string()).unwrap();
+    screen_of(&h, CA, CB, "permission", now());
     assert_eq!(roster(&mut h).await, calm, "寫的是別條對話");
 }
 
