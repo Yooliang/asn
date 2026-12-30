@@ -4146,13 +4146,9 @@ mod mux_mode {
         assert!(script.contains("[asn-exit n0nce '"), "{script}");
         drop(clean);
         rig.runner.inner.clean_calls.borrow_mut().clear();
-        rig.svc.start("agy", &rig.cwd, &rig.config).unwrap();
-        rig.svc.start("grok", &rig.cwd, &rig.config).unwrap();
+        for p in ["agy", "grok"] { rig.svc.start(p, &rig.cwd, &rig.config).unwrap(); }
         let clean = rig.runner.inner.clean_calls.borrow();
-        let first = |at: usize| {
-            let a = &clean[at].0;
-            a[a.iter().position(|x| x == "--").unwrap() + 1].to_lowercase()
-        };
+        let first = |at: usize| clean[at].0[clean[at].0.iter().position(|x| x == "--").unwrap() + 1].to_lowercase();
         assert!(first(0).ends_with("powershell.exe"), "agy 要包：{:?}", clean[0].0);
         assert_eq!(first(1), "c:/bin/grok.exe");
     }
