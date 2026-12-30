@@ -16,10 +16,6 @@
       "lib/partner/display-only.mjs",
       "lib/photo/photo.mjs"
     ],
-    "內建通道執行，沒有視窗": [
-      "lib/chat/actionbar.mjs",
-      "lib/launch/model-switch.mjs"
-    ],
     "只有你本人登入的設備能確認": [
       "lib/notice/secret-ask.mjs",
       "lib/term/term-ask.mjs"
