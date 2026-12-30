@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 mod held;
 pub(crate) mod holder;
+mod login;
 pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
 mod outstanding;
@@ -386,19 +387,6 @@ impl Inner {
             g.as_ref().unwrap().clone()
         };
         rpc.request(method, params, 20_000).await.map_err(|e| e.message)
-    }
-
-    // ---- 登入與額度 ----
-    /// 帳號列表（#374）：把這次讀到的額度窗連同當下帳號存進工作資料夾（不在 ~/.codex）。
-    /// 帳號先看 account/read 回的 email；舊版 Codex 沒回 email 才用登入檔裡的 email（codex_accounts，只取 email）。
-    /// 都讀不到就不存；寫不進去只記 log
-    fn save_quota(&self, acc: &Value, rl: &Value) {
-        let from_login = || crate::codex_accounts::current(&self.home).ok().flatten().filter(|c| c.mode == "chatgpt").map(|c| c.email);
-        let Some(email) = crate::codex_quota::email_from_account(acc).or_else(from_login) else { return };
-        let windows = crate::codex_quota::windows_from_rate_limits(rl, now_ms() as i64);
-        if let Err(e) = crate::codex_quota::save(&self.ctx.work_dir, &email, &windows, now_ms() as i64) {
-            self.once("quota-save", format!("Codex 額度存不進工作資料夾（略過）：{e}"));
-        }
     }
 
     async fn refresh_health(&self, force: bool) -> Health {
