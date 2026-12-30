@@ -11,15 +11,17 @@ const id = n => `p_${String(n).padStart(20, '0')}`
 const pi = (n, name, model, status) => ({ name, partner_id: id(n), engine: 'pi', model, status, kind: 'interactive' })
 const roster = (...members) => buildFriends(members.map(([node, ...agents]) => ({ id: node, agents })), { selfNode: 'H', selfName: '這台' })
 const MODELS = [{ provider: 'deepseek', model: 'deepseek-chat' }, { provider: 'anthropic', model: 'claude-opus-5' }, { provider: 'anthropic', model: 'claude-sonnet-5' }, { provider: 'my-own-server', model: 'x' }]
-const launchers = models => splitMachines({ machines: [{ node: 'M', platform: 'windows', online: true, launcher: { profiles: [{ id: 'pi' }], cwd_allow: [], ...(models ? { pi_models: models } : {}) } }] }).launchers
+const LAUNCHER = models => ({ profiles: [{ id: 'pi' }], cwd_allow: [], ...(models ? { pi_models: models } : {}) })
+const launchers = models => splitMachines({ machines: [{ node: 'M', platform: 'windows', online: true, launcher: LAUNCHER(models) }] }).launchers
 const short = box => Object.fromEntries(Object.entries(box).map(([n, v]) => [n, v.rows.map(r => `${r.provider} ${r.state}`)]))
 
-test('#594 別台的 pi 登入：照那台回報的型號看登入了哪幾家，沒登入的不猜；沒回報就沒有這一塊', () => {
+test('#594 別台的 pi 登入：照那台回報的型號看登入了哪幾家，沒登入的不猜；沒裝 pi 就沒有這一塊', () => {
   const ui = createPiLogins({ providers: async () => [], login: async () => {} })
   assert.deepEqual(short(ui.away(launchers(MODELS))), { M: ['anthropic in', 'deepseek in'] })
-  assert.deepEqual(ui.away(launchers(null)), {})
+  assert.deepEqual(ui.away(launchers(null)), { M: { rows: [], listed: false } }, '裝了 pi 但沒有清單：不當成沒有 pi')
+  assert.deepEqual(ui.away({ M: { profiles: [{ id: 'claude' }], cwd_allow: [] }, K: null }), {})
   assert.deepEqual(ui.away(undefined), {})
-  assert.equal(piLoginsAway([{ provider: 'constructor', model: 'x' }]), null)
+  assert.deepEqual(piLoginsAway(LAUNCHER([{ provider: 'constructor', model: 'x' }])).rows, [])
 })
 
 test('#594 別台的 pi 登入：那台的夥伴失效就標失效，正在試不算好；各台分開，不混到這台', () => {
@@ -38,8 +40,8 @@ test('#594 別台的 pi 登入：那台的夥伴失效就標失效，正在試�
 const device = over => withIdentity({ label: '辦公室', self: false, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, reportedText: '', empty: '', vendors: [], ...over })
 const ACCT = { list: [], current: null, codexLine: '', busy: false, confirmDel: '', msg: '', allowSwitch: true, remote: { node: '', devices: [], list: [], loading: false, busy: false, msg: '' } }
 const KNOWN = { ownFp: '', qr: null, busy: false, peers: [], error: '', renameError: '' }
-const page = async (dev, piLoginsAwayMap, look) => {
-  const m = mountComponent(SettingsPanel, () => ({ st: { devices: [dev], accounts: ACCT, known: KNOWN, piLogins: null, piLoginsAway: piLoginsAwayMap }, meAv: '', catKey: 'devices', dev: dev.key }))
+const page = async (dev, of, look, failed = false) => {
+  const m = mountComponent(SettingsPanel, () => ({ st: { devices: [dev], accounts: ACCT, known: KNOWN, piLogins: null, piLoginsAway: { of, failed } }, meAv: '', catKey: 'devices', dev: dev.key }))
   try {
     await m.trigger(m.find('.dv-auth-tab'), 'click')
     await look(m)
@@ -47,14 +49,25 @@ const page = async (dev, piLoginsAwayMap, look) => {
 }
 
 test('#594 別台的授權分頁：只看得到狀態，沒有登入和重新檢查，寫要到那台操作；也不去查這台的 pi', async () => {
-  const away = { M: piLoginsAway(MODELS, { f: { provider: 'anthropic', name: '小派' } }) }
+  const away = { M: piLoginsAway(LAUNCHER(MODELS), { f: { provider: 'anthropic', name: '小派' } }) }
   await page(device({ key: 'M' }), away, m => {
     const box = m.find('[data-vendor="pi"]')
     assert.deepEqual([...box.querySelectorAll('[data-provider]')].map(r => [r.dataset.provider, r.dataset.state]), [['anthropic', 'lost'], ['deepseek', 'in']])
-    assert.ok(box.textContent.includes(T.away) && box.textContent.includes(T.lost('小派')))
+    assert.ok(box.textContent.includes(T.awayNote({ listed: true }, true)) && box.textContent.includes(T.lost('小派')))
     assert.equal(box.querySelectorAll('button').length, 0)
     assert.deepEqual((m.emitted('act') ?? []).filter(a => a[0].startsWith('pi-logins')), [])
   })
   await page(device({ key: 'K' }), away, m => assertNoEl(m, '[data-vendor="pi"]', '沒回報的那台'))
   await page(device({ key: 'M', self: true }), away, m => assertNoEl(m, '[data-vendor="pi"]', '這台用自己查的'))
+})
+
+test('#594 別台的授權分頁：離線、沒有清單、讀不到，各說一句，不會變成已登入或整塊不見', async () => {
+  const seen = (dev, of, failed) => { let out; return page(dev, of, m => { const box = m.find('[data-vendor="pi"]'); out = [box.querySelector('small').textContent, box.querySelectorAll('[data-provider]').length] }, failed).then(() => out) }
+  const listed = { M: piLoginsAway(LAUNCHER(MODELS)) }
+  assert.deepEqual(await seen(device({ key: 'M', online: false }), listed), ['離線，看不到狀態。', 0])
+  const [unlisted, rows] = await seen(device({ key: 'M' }), { M: piLoginsAway(null, { f: { provider: 'anthropic', name: '小派' } }) })
+  assert.match(unlisted, /^看不到這台電腦的 pi 登入了哪幾家/)
+  assert.equal(rows, 1, '失效的那家照樣列')
+  assert.match((await seen(device({ key: 'M' }), {}, true))[0], /^讀不到這台電腦的回報/)
+  assert.deepEqual(await seen(device({ key: 'M' }), listed, true), [T.awayNote({ listed: true }, true), 2], '之前讀到的照樣給看')
 })

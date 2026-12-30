@@ -4,7 +4,7 @@ import { PI_LOGIN_TEXT } from '../lib/account/pi-logins.mjs'
 export const AsnPiLogins = {
   name: 'AsnPiLogins',
   components: { AsnButton, AsnStatus },
-  props: { st: { type: Object, required: true }, away: { type: Boolean, default: false } },
+  props: { st: { type: Object, required: true }, away: { type: Boolean, default: false }, online: { type: Boolean, default: true } },
   emits: ['act'],
   setup(props, { emit }) {
     const { onMounted, onBeforeUnmount } = globalThis.Vue
@@ -15,8 +15,8 @@ export const AsnPiLogins = {
   },
   template: `<section class="set-card" data-vendor="pi" :aria-label="T.title">
       <h3 class="set-h">{{ T.title }}</h3>
-      <small>{{ away ? T.away : T.note }}</small>
-      <ul class="dv-accts" v-if="st.rows.length">
+      <small>{{ away ? T.awayNote(st, online) : T.note }}</small>
+      <ul class="dv-accts" v-if="st.rows.length && online">
         <li class="dv-acct" v-for="r in st.rows" :key="r.provider" :data-provider="r.provider" :data-state="r.state">
           <span class="dv-mail">{{ r.label }}</span>
           <span class="dv-side">
