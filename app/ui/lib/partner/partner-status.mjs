@@ -95,4 +95,6 @@ export function announcesLogin(prev, next) {
 export const MY_STATUS_OPTIONS = Object.freeze(Object.fromEntries(['online', 'busy', 'away', 'offline'].map(k => [k, STATUS_LABEL[k]])))
 export const myStatusOf = saved => (Object.hasOwn(MY_STATUS_OPTIONS, saved ?? '') ? saved : 'online')
 
-export const friendStatusText = f => (f?.awaiting === true ? STATUS_LABEL.awaiting : has(STATUS_LABEL, f?.status) ? STATUS_LABEL[f.status] : '')
+export const onTaskAwayText = f => (f?.status === 'offline' && f?.onTask === true ? t('partner.on_task') : '')
+
+export const friendStatusText = f => onTaskAwayText(f) || (f?.awaiting === true ? STATUS_LABEL.awaiting : has(STATUS_LABEL, f?.status) ? STATUS_LABEL[f.status] : '')
