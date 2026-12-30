@@ -1,6 +1,6 @@
 import { t } from '../i18n/t.mjs'
 import { claudeChoices } from './model-choices.mjs'
-import { noWindowWhy } from '../partner/partner-ops.mjs'
+import { noWindowWhy, partnerEngine } from '../partner/partner-ops.mjs'
 import { withTimeout } from '../partner/partner-launch-ui.mjs'
 import { waitsChoice } from '../notice/ask-box.mjs'
 
