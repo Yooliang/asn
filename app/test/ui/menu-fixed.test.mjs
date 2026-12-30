@@ -52,14 +52,14 @@ test('終端入口與切換模型：原因與啟用條件共用同一個判斷�
     if (consoleBlock(f, 'H')) assert.ok(consoleBlock(f, 'H').length <= 20)
   }
   assert.equal(consoleBlock(F('X', 'a'), 'H'), '視窗在另一台電腦上')
-  assert.equal(consoleBlock(acp, 'H'), '內建通道執行，沒有視窗', 'engine 是 gemini 的 ACP 工作者也要判斷到')
-  assert.equal(consoleBlock(F('H', 'a', { engine: 'grok' }), 'H'), '內建通道執行，沒有視窗')
+  assert.equal(consoleBlock(acp, 'H'), '在背景執行，沒有視窗', 'engine 是 gemini 的 ACP 工作者也要判斷到')
+  assert.equal(consoleBlock(F('H', 'a', { engine: 'grok' }), 'H'), '在背景執行，沒有視窗')
   for (const [f, engine] of [[F('H', 'a'), 'claude'], [F('X', 'a'), 'claude'], [F('H', 'a'), 'codex'], [acp, 'gemini'], [F('H', 'a', { pending: true }), 'claude']]) {
     assert.equal(canOfferModelSwitch(f, { selfNode: 'H', engine }), modelSwitchBlock(f, { selfNode: 'H', engine }) === '')
     assert.ok(modelSwitchBlock(f, { selfNode: 'H', engine }).length <= 20)
   }
   assert.match(modelSwitchBlock(F('X', 'a'), { selfNode: 'H', engine: 'claude' }), /另一台電腦/)
-  assert.match(modelSwitchBlock(acp, { selfNode: 'H', engine: 'gemini' }), /內建通道/)
+  assert.match(modelSwitchBlock(acp, { selfNode: 'H', engine: 'gemini' }), /在背景執行/)
 })
 
 test('對話上方「管理」：右鍵的 partnerMenuItems 拿掉喚醒（在第 2 格；不含前後景切換、切換模型）；右鍵的喚醒只在離線時列、兩邊都沒有納入管理（#1557）；反灰說明 20 字內', () => {
