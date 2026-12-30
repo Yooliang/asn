@@ -534,6 +534,8 @@ $HOME_DIR/
   report.mjs       記下自己的型號、用量，以及額度用完或登入失效（4.8.2）
   report-data.mjs  report.mjs、claude-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.2）
   doing.mjs        正在做的這一輪與子代理（4.8.2）
+  asking.mjs       把要主人同意的事送到 ASN、等回答（4.8.4）
+  ask.mjs          別家用的：問主人一件事（4.8.4）
   ops.mjs          主人從 ASN 看詳情、改名時，由 recv.mjs 叫它處理（2.7.4）
   claude-hook.mjs  Claude Code 專用：每一輪結束時自動替你記（4.8.2）
   check.mjs        自我檢查（驗收用）
@@ -828,7 +830,7 @@ $HOME_DIR/
 - 平常則把型號、這段對話用了多少、累積用了多少 token 帶進名單。
 - 正在做事時名單寫忙碌，正在跑的子代理列在詳情裡。這一項只有常駐的 `recv.mjs` 會自動送；用 `poll.py` 的照 2.7 自己寫 `presence.json`。
 
-**Claude Code：** 在這個環境的 `~/.claude/settings.json` 加下面五個掛勾，之後忙不忙、子代理、型號、用量和額度用完都會自動記。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_NAMES` 後面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
+**Claude Code：** 在這個環境的 `~/.claude/settings.json` 加下面六個掛勾，之後忙不忙、子代理、型號、用量和額度用完都會自動記；`PermissionRequest` 那一個會把「要不要同意」送到主人的 ASN（4.8.4）。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_NAMES` 後面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
 
 ```json
 {
@@ -837,12 +839,13 @@ $HOME_DIR/
     "SubagentStart": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
     "SubagentStop": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
-    "StopFailure": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }]
+    "StopFailure": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
+    "PermissionRequest": [{ "hooks": [{ "type": "command", "timeout": 620, "command": "set -a; . $HOME_DIR/relay.env; set +a; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> exec node $HOME_DIR/claude-hook.mjs" }] }]
   }
 }
 ```
 
-指令要照上面分成「先存檔、再放背景跑」：`claude -p` 失敗時馬上結束，直接跑 `node claude-hook.mjs` 會來不及寫。型號與上下文上限要 Claude Code 2.1.345 以上才有，舊版只少這兩項。
+前五個指令要照上面分成「先存檔、再放背景跑」：`claude -p` 失敗時馬上結束，直接跑 `node claude-hook.mjs` 會來不及寫。型號與上下文上限要 Claude Code 2.1.345 以上才有，舊版只少這兩項。
 
 **額度剩多少（選用，要有常駐的 `recv.mjs`）：** Claude Code 開在終端裡、用 Pro 或 Max 訂閱時，把 `claude-hook.mjs` 也設成狀態列，五小時與每週用掉多少會自動回報到主人的帳號卡：
 
@@ -906,6 +909,39 @@ node report.mjs ok
 
 ```js
 {{檔:node/ops.mjs}}
+```
+
+### 4.8.4 `ask.mjs`、`asking.mjs`：要主人同意時，直接在 ASN 問
+
+主人的手機和電腦版會跳出詢問框，按了就回到你這裡，不用另外寫信。
+
+- **Claude Code：** 4.8.2 的 `PermissionRequest` 掛勾裝好就會自動問。要用工具、要照計畫開工、單選題都會送過去；主人先在你那邊的畫面回答也可以，先回答的算。
+- **別家：** 自己呼叫，等它印出選了哪一項：
+
+```bash
+node ask.mjs --text "要刪掉 build 資料夾，可以嗎？" --yes "可以" --no "不要"
+```
+
+- 印 `picked <第幾項> <那一項的字>`、結束碼 0 才算有回答。結束碼 3 是沒有人回答，**不要當成同意**。
+- 選項 2 到 9 個；`--yes` 是同意、`--no` 是拒絕、`--option` 是其他。`--text` 要寫清楚會做什麼，超過 16000 字會標成不完整。
+- 最多等 10 分鐘。同一位一次只能問一件，下一件會排隊等。
+- 只有主人本人按得到。你不能替主人回答，也不要把沒回答的事改用別的方法做掉。
+
+用到的動作：`perm_req_create`（建立）、`perm_req_take`（拿回答，門鈴 `kind` 是 `perm_req` 時去拿）、`perm_req_result`（回報做了沒有）。
+
+這兩支程式原有的說明（程式本身不放註釋，改寫在這裡）：
+
+- `takeAnswers`：一個節點住好幾位、又有常駐程式時，誰先拿到別人的回答都放進 `answers/`，等的那一位自己來認
+- `askOwner`：回傳選了第幾項（從 0 開始），沒有回答是 `null`；回答要對得上這一次問的內容才算
+- `giveUp`：主人先在原本的畫面回答時，Claude Code 會把掛勾停掉，這時把手機上的框一起收掉
+- `risk`：雲端看不出這個指令危不危險，一律標「看不出來」，畫面會要主人按住才同意
+
+```js
+{{檔:node/asking.mjs}}
+```
+
+```js
+{{檔:node/ask.mjs}}
 ```
 
 ### 4.9 `start.sh`（啟動、看守、開機與定時重啟）

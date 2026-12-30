@@ -749,7 +749,8 @@
         "app/src-tauri/src/accounts/acct_remote/actions.rs"
       ],
       "perm_req_take": [
-        "app/src-tauri/src/view/perm_remote.rs"
+        "app/src-tauri/src/view/perm_remote.rs",
+        "plugins/cloud-agent/node/asking.mjs"
       ],
       "term_req_take": [
         "app/src-tauri/src/view/term_remote.rs"

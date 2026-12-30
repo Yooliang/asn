@@ -1,5 +1,6 @@
 import { api, appendDurable, cfg, ensureDir, env, lock, makeLog, forgetAnonKey, headText, need, ownerOf, postOnce, publicAnonKey, readJsonl, recordOf, roomSender, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
 import { takeOps } from './ops.mjs'
+import { takeAnswers } from './asking.mjs'
 import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report-data.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -213,7 +214,8 @@ function bellScope(m) {
   const inner = m.payload?.payload
   const kind = inner && typeof inner === 'object' ? inner.kind : undefined
   if (kind === 'room') return 'rooms'
-  if (kind === 'sync' || kind === 'perm_req' || kind === 'term_req' || kind === 'fp_show' || kind === 'roster') return null
+  if (kind === 'perm_req') { void takeAnswers().catch(e => log(`perm_req_take failed: ${e.message}`)); return null }
+  if (kind === 'sync' || kind === 'term_req' || kind === 'fp_show' || kind === 'roster') return null
   if (kind === 'report' && typeof inner.node === 'string') return null
   return 'full'
 }

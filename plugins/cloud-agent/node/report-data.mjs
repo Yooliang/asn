@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, ensureDir, nameOf, oneAtATime, writeAtomic } from './lib.mjs'
-import { inTurn } from './doing.mjs'
+import { inTurn, isAsking } from './doing.mjs'
 
 export const reportFile = path.join(cfg.home, 'report.json')
 const HOUR_MS = 3_600_000, LONGEST_MS = 8 * 24 * HOUR_MS
@@ -100,7 +100,7 @@ export function rosterFields(name, said, now = Date.now()) {
     ...(r.model ? { model: r.model } : {}),
     ...(used == null ? {} : { context_used: used }),
     ...(used == null || !size ? {} : { context_limit: size, context_pct: Math.min(100, Math.round(used * 100 / size)) }),
-    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : said.status === 'idle' && inTurn(name, now) ? { status: 'busy' } : { status: said.status, ...(said.detail ? { detail: String(said.detail).slice(0, 80) } : {}) }),
+    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : said.status !== 'waiting' && isAsking(name, now) ? { status: 'waiting', detail: '等你同意或回答' } : said.status === 'idle' && inTurn(name, now) ? { status: 'busy' } : { status: said.status, ...(said.detail ? { detail: String(said.detail).slice(0, 80) } : {}) }),
   }
 }
 

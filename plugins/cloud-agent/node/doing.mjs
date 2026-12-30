@@ -28,6 +28,10 @@ export function endTurn(who, { prompt, background } = {}) {
 }
 export function startAgent(who, { id, kind, transcript }, now = Date.now()) { put(agentFile(who, id), { id, kind, transcript, at: now }) }
 export const endAgent = (who, id) => drop(agentFile(who, id))
+export const askingStart = (who, now = Date.now()) => { const id = crypto.randomUUID(); put(fileOf(who, `ask-${id}`), { at: now }); return id }
+export const askingEnd = (who, id) => drop(fileOf(who, `ask-${id}`))
+const ASK_MS = 11 * 60_000
+export const isAsking = (who, now = Date.now()) => names(homeOf(who)).some(n => n.startsWith('ask-') && now - (read(path.join(homeOf(who), n))?.at ?? 0) < ASK_MS)
 export function moveDoing(from, to) { if (fs.existsSync(homeOf(from))) { fs.rmSync(homeOf(to), { recursive: true, force: true }); fs.renameSync(homeOf(from), homeOf(to)) } }
 
 export function agentsOf(who, now = Date.now()) {

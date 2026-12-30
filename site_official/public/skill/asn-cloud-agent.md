@@ -534,6 +534,8 @@ $HOME_DIR/
   report.mjs       記下自己的型號、用量，以及額度用完或登入失效（4.8.2）
   report-data.mjs  report.mjs、claude-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.2）
   doing.mjs        正在做的這一輪與子代理（4.8.2）
+  asking.mjs       把要主人同意的事送到 ASN、等回答（4.8.4）
+  ask.mjs          別家用的：問主人一件事（4.8.4）
   ops.mjs          主人從 ASN 看詳情、改名時，由 recv.mjs 叫它處理（2.7.4）
   claude-hook.mjs  Claude Code 專用：每一輪結束時自動替你記（4.8.2）
   check.mjs        自我檢查（驗收用）
@@ -1292,6 +1294,7 @@ main().catch(e => bye(1, `申請失敗：${e.message}`))
 ```js
 import { api, appendDurable, cfg, ensureDir, env, lock, makeLog, forgetAnonKey, headText, need, ownerOf, postOnce, publicAnonKey, readJsonl, recordOf, roomSender, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
 import { takeOps } from './ops.mjs'
+import { takeAnswers } from './asking.mjs'
 import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report-data.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -1505,7 +1508,8 @@ function bellScope(m) {
   const inner = m.payload?.payload
   const kind = inner && typeof inner === 'object' ? inner.kind : undefined
   if (kind === 'room') return 'rooms'
-  if (kind === 'sync' || kind === 'perm_req' || kind === 'term_req' || kind === 'fp_show' || kind === 'roster') return null
+  if (kind === 'perm_req') { void takeAnswers().catch(e => log(`perm_req_take failed: ${e.message}`)); return null }
+  if (kind === 'sync' || kind === 'term_req' || kind === 'fp_show' || kind === 'roster') return null
   if (kind === 'report' && typeof inner.node === 'string') return null
   return 'full'
 }
@@ -2927,7 +2931,7 @@ main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fai
 - 平常則把型號、這段對話用了多少、累積用了多少 token 帶進名單。
 - 正在做事時名單寫忙碌，正在跑的子代理列在詳情裡。這一項只有常駐的 `recv.mjs` 會自動送；用 `poll.py` 的照 2.7 自己寫 `presence.json`。
 
-**Claude Code：** 在這個環境的 `~/.claude/settings.json` 加下面五個掛勾，之後忙不忙、子代理、型號、用量和額度用完都會自動記。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_NAMES` 後面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
+**Claude Code：** 在這個環境的 `~/.claude/settings.json` 加下面六個掛勾，之後忙不忙、子代理、型號、用量和額度用完都會自動記；`PermissionRequest` 那一個會把「要不要同意」送到主人的 ASN（4.8.4）。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_NAMES` 後面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
 
 ```json
 {
@@ -2936,12 +2940,13 @@ main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fai
     "SubagentStart": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
     "SubagentStop": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
-    "StopFailure": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }]
+    "StopFailure": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
+    "PermissionRequest": [{ "hooks": [{ "type": "command", "timeout": 620, "command": "set -a; . $HOME_DIR/relay.env; set +a; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> exec node $HOME_DIR/claude-hook.mjs" }] }]
   }
 }
 ```
 
-指令要照上面分成「先存檔、再放背景跑」：`claude -p` 失敗時馬上結束，直接跑 `node claude-hook.mjs` 會來不及寫。型號與上下文上限要 Claude Code 2.1.345 以上才有，舊版只少這兩項。
+前五個指令要照上面分成「先存檔、再放背景跑」：`claude -p` 失敗時馬上結束，直接跑 `node claude-hook.mjs` 會來不及寫。型號與上下文上限要 Claude Code 2.1.345 以上才有，舊版只少這兩項。
 
 **額度剩多少（選用，要有常駐的 `recv.mjs`）：** Claude Code 開在終端裡、用 Pro 或 Max 訂閱時，把 `claude-hook.mjs` 也設成狀態列，五小時與每週用掉多少會自動回報到主人的帳號卡：
 
@@ -3034,7 +3039,7 @@ try { main(process.argv.slice(2)) } catch (e) { console.error(e.message); proces
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, ensureDir, nameOf, oneAtATime, writeAtomic } from './lib.mjs'
-import { inTurn } from './doing.mjs'
+import { inTurn, isAsking } from './doing.mjs'
 
 export const reportFile = path.join(cfg.home, 'report.json')
 const HOUR_MS = 3_600_000, LONGEST_MS = 8 * 24 * HOUR_MS
@@ -3133,7 +3138,7 @@ export function rosterFields(name, said, now = Date.now()) {
     ...(r.model ? { model: r.model } : {}),
     ...(used == null ? {} : { context_used: used }),
     ...(used == null || !size ? {} : { context_limit: size, context_pct: Math.min(100, Math.round(used * 100 / size)) }),
-    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : said.status === 'idle' && inTurn(name, now) ? { status: 'busy' } : { status: said.status, ...(said.detail ? { detail: String(said.detail).slice(0, 80) } : {}) }),
+    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : said.status !== 'waiting' && isAsking(name, now) ? { status: 'waiting', detail: '等你同意或回答' } : said.status === 'idle' && inTurn(name, now) ? { status: 'busy' } : { status: said.status, ...(said.detail ? { detail: String(said.detail).slice(0, 80) } : {}) }),
   }
 }
 
@@ -3176,6 +3181,10 @@ export function endTurn(who, { prompt, background } = {}) {
 }
 export function startAgent(who, { id, kind, transcript }, now = Date.now()) { put(agentFile(who, id), { id, kind, transcript, at: now }) }
 export const endAgent = (who, id) => drop(agentFile(who, id))
+export const askingStart = (who, now = Date.now()) => { const id = crypto.randomUUID(); put(fileOf(who, `ask-${id}`), { at: now }); return id }
+export const askingEnd = (who, id) => drop(fileOf(who, `ask-${id}`))
+const ASK_MS = 11 * 60_000
+export const isAsking = (who, now = Date.now()) => names(homeOf(who)).some(n => n.startsWith('ask-') && now - (read(path.join(homeOf(who), n))?.at ?? 0) < ASK_MS)
 export function moveDoing(from, to) { if (fs.existsSync(homeOf(from))) { fs.rmSync(homeOf(to), { recursive: true, force: true }); fs.renameSync(homeOf(from), homeOf(to)) } }
 
 export function agentsOf(who, now = Date.now()) {
@@ -3213,6 +3222,7 @@ import path from 'node:path'
 import { cfg, env, heldNameOf, makeLog } from './lib.mjs'
 import { noteLimit, noteOk, noteQuota, noteTooFast, noteUsage } from './report-data.mjs'
 import { endAgent, endTurn, startAgent, startTurn } from './doing.mjs'
+import { askOwner } from './asking.mjs'
 
 const log = makeLog(path.join(cfg.home, 'hook.log'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -3268,6 +3278,32 @@ async function noteRateLimit(name, h, file) {
   else noteTooFast(name)
 }
 
+const ONCE = [{ label: '同意這一次', kind: 'allow_once' }, { label: '拒絕', kind: 'deny' }]
+const allow = input => ({ behavior: 'allow', ...(input ? { updatedInput: input } : {}) })
+const DENIED = { behavior: 'deny', message: '主人在 ASN 按了拒絕。不要換別的方法做同一件事，先問清楚。' }
+const inputText = input => Object.entries(input ?? {}).map(([k, v]) => `${k}：${typeof v === 'string' ? v : JSON.stringify(v, null, 2)}`).join('\n')
+
+async function answerQuestions(name, input) {
+  const answers = {}
+  for (const q of input.questions ?? []) {
+    if (q.multiSelect || !q.options?.length || q.options.length > 8) return null
+    const text = [q.question, ...q.options.filter(o => o.description).map(o => `・${o.label}：${o.description}`)].join('\n')
+    const i = await askOwner(name, { text, options: [...q.options.map(o => ({ label: o.label })), { label: '都不是，我自己打字回' }] })
+    if (i === null || i === q.options.length) return null
+    answers[q.question] = q.options[i].label
+  }
+  return Object.keys(answers).length ? allow({ ...input, answers }) : null
+}
+
+async function decide(name, h) {
+  const input = h.tool_input ?? {}, tool = h.tool_name
+  if (tool === 'AskUserQuestion') return await answerQuestions(name, input)
+  const plan = tool === 'ExitPlanMode'
+  const text = plan ? `想照這份計畫開始做：\n${input.plan ?? ''}` : `想用 ${tool}\n${inputText(input)}`
+  const i = await askOwner(name, { text, options: ONCE })
+  return i === null ? null : i === 0 ? allow(plan ? input : null) : DENIED
+}
+
 function quotaFrom(limits) {
   const pick = (window, key) => { const w = limits[key]; return Number.isFinite(w?.used_percentage) ? [{ window, used: w.used_percentage, until: Number(w.resets_at) * 1000 }] : [] }
   return [...pick('five_hour', 'five_hour'), ...pick('weekly', 'seven_day')]
@@ -3275,6 +3311,11 @@ function quotaFrom(limits) {
 
 async function onHook(h, name) {
   const event = h.hook_event_name, file = String(h.transcript_path ?? '')
+  if (event === 'PermissionRequest') {
+    const decision = await decide(name, h).catch(e => { log(`ask failed: ${e.message}`); return null })
+    if (decision) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, decision } }))
+    return
+  }
   if (event === 'Stop' || event === 'StopFailure') endTurn(name, { prompt: h.prompt_id, background: h.background_tasks })
   if (!event && h.rate_limits) noteQuota(name, quotaFrom(h.rate_limits))
   else if (event === 'UserPromptSubmit') startTurn(name, { transcript: file, prompt: h.prompt_id })
@@ -3378,6 +3419,136 @@ export async function takeOps({ partners, presence, renamed, log }) {
     await tell(op.id, answer, log)
   }
 }
+```
+
+### 4.8.4 `ask.mjs`、`asking.mjs`：要主人同意時，直接在 ASN 問
+
+主人的手機和電腦版會跳出詢問框，按了就回到你這裡，不用另外寫信。
+
+- **Claude Code：** 4.8.2 的 `PermissionRequest` 掛勾裝好就會自動問。要用工具、要照計畫開工、單選題都會送過去；主人先在你那邊的畫面回答也可以，先回答的算。
+- **別家：** 自己呼叫，等它印出選了哪一項：
+
+```bash
+node ask.mjs --text "要刪掉 build 資料夾，可以嗎？" --yes "可以" --no "不要"
+```
+
+- 印 `picked <第幾項> <那一項的字>`、結束碼 0 才算有回答。結束碼 3 是沒有人回答，**不要當成同意**。
+- 選項 2 到 9 個；`--yes` 是同意、`--no` 是拒絕、`--option` 是其他。`--text` 要寫清楚會做什麼，超過 16000 字會標成不完整。
+- 最多等 10 分鐘。同一位一次只能問一件，下一件會排隊等。
+- 只有主人本人按得到。你不能替主人回答，也不要把沒回答的事改用別的方法做掉。
+
+用到的動作：`perm_req_create`（建立）、`perm_req_take`（拿回答，門鈴 `kind` 是 `perm_req` 時去拿）、`perm_req_result`（回報做了沒有）。
+
+這兩支程式原有的說明（程式本身不放註釋，改寫在這裡）：
+
+- `takeAnswers`：一個節點住好幾位、又有常駐程式時，誰先拿到別人的回答都放進 `answers/`，等的那一位自己來認
+- `askOwner`：回傳選了第幾項（從 0 開始），沒有回答是 `null`；回答要對得上這一次問的內容才算
+- `giveUp`：主人先在原本的畫面回答時，Claude Code 會把掛勾停掉，這時把手機上的框一起收掉
+- `risk`：雲端看不出這個指令危不危險，一律標「看不出來」，畫面會要主人按住才同意
+
+```js
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { api, cfg, ensureDir, nameOf, writeAtomic } from './lib.mjs'
+import { askingEnd, askingStart } from './doing.mjs'
+
+const TEXT_MAX = 16_000, BUSY_WAIT_MS = 3000, LOOK_MS = 500, TAKE_MS = 4000
+const answersDir = path.join(cfg.home, 'answers')
+const answerFile = id => path.join(answersDir, `${id}.json`)
+const wait = ms => new Promise(r => setTimeout(r, ms))
+const DAY_MS = 86_400_000
+
+function sweepOld() {
+  for (const n of fs.readdirSync(answersDir)) {
+    const file = path.join(answersDir, n)
+    try { if (Date.now() - fs.statSync(file).mtimeMs > DAY_MS) fs.rmSync(file) } catch {}
+  }
+}
+
+export async function takeAnswers() {
+  const { requests = [], closed = [] } = await api('perm_req_take', { method: 'POST', body: {} })
+  if (!requests.length && !closed.length) return
+  ensureDir(answersDir); sweepOld()
+  for (const r of requests) writeAtomic(answerFile(r.id), JSON.stringify({ choice: r.choice_n, hash: r.body_hash }))
+  for (const c of closed) if (!fs.existsSync(answerFile(c.id))) writeAtomic(answerFile(c.id), JSON.stringify({ closed: true }))
+}
+function answerOf(id) {
+  try { return JSON.parse(fs.readFileSync(answerFile(id), 'utf8')) } catch { return null }
+}
+
+async function create(body, deadline, stopped) {
+  for (;;) {
+    try { return await api('perm_req_create', { method: 'POST', body }) }
+    catch (e) { if (e.code !== 'busy' || Date.now() + BUSY_WAIT_MS > deadline || stopped()) throw e }
+    await wait(BUSY_WAIT_MS)
+  }
+}
+
+const tell = (id, status, detail) => api('perm_req_result', { method: 'POST', body: { id, status, detail } }).catch(() => {})
+
+export async function askOwner(said, { text, options, waitMs = 590_000 }) {
+  const who = nameOf(said), deadline = Date.now() + waitMs
+  const full = String(text), shown = full.slice(0, TEXT_MAX)
+  const rows = options.map((o, i) => ({ n: i + 1, label: String(o.label).slice(0, 200), kind: o.kind ?? 'other' }))
+  const hash = crypto.createHash('sha256').update(JSON.stringify([full, rows, crypto.randomUUID()])).digest('hex')
+  let creating = null, over = false
+  const giveUp = () => {
+    over = true
+    void Promise.race([Promise.resolve(creating).catch(() => null), wait(5000)]).then(made => made && tell(made.id, 'cancelled', '夥伴那邊已經不用回答了'))
+      .finally(() => { askingEnd(nameOf(who), asking); process.exit(0) })
+  }
+  process.once('SIGTERM', giveUp); process.once('SIGINT', giveUp)
+  const asking = askingStart(who)
+  try {
+    creating = create({ window_name: who, prompt_text: shown, complete: shown.length === full.length, full_len: full.length, options: rows.map(({ n, label }) => ({ n, label })), options_full: rows, risk: { codes: [], uncertain: true }, hash }, deadline, () => over)
+    const made = await creating, open = made.id
+    const last = Math.min(deadline, Date.parse(made.expires_at) || deadline)
+    let takeAt = Date.now() + TAKE_MS
+    while (!over && Date.now() < last) {
+      const got = answerOf(open)
+      if (got) {
+        fs.rmSync(answerFile(open), { force: true })
+        const picked = got.closed || got.hash !== hash ? null : rows.find(o => o.n === got.choice)
+        await tell(open, picked ? 'done' : 'failed', picked ? '' : '這次的回答對不上，沒有照做')
+        return picked ? picked.n - 1 : null
+      }
+      if (Date.now() >= takeAt) { await takeAnswers().catch(() => {}); takeAt = Date.now() + TAKE_MS } else await wait(LOOK_MS)
+    }
+    if (over) return await new Promise(() => {})
+    await tell(open, 'cancelled', '等太久，沒有回答')
+    return null
+  } finally {
+    if (!over) { process.off('SIGTERM', giveUp); process.off('SIGINT', giveUp); askingEnd(nameOf(who), asking) }
+  }
+}
+```
+
+```js
+import { cfg, Fail, nameOf, need } from './lib.mjs'
+import { askOwner } from './asking.mjs'
+
+const KINDS = { '--yes': 'allow_once', '--no': 'deny', '--option': 'other' }
+const USAGE = '用法：node ask.mjs --text "<要問的事>" [--yes "<同意的字>"] [--no "<拒絕的字>"] [--option "<其他選項>"]… [--as <名字>]（選項 2 到 9 個）'
+
+async function main(argv) {
+  const a = { options: [] }
+  for (let i = 0; i < argv.length; i += 2) {
+    const k = argv[i], v = argv[i + 1]
+    if (!v?.trim() || !(k in KINDS || ['--text', '--as'].includes(k))) throw new Fail(1, `不認得的參數，或少了內容：${k}\n${USAGE}`)
+    if (k in KINDS) a.options.push({ label: v, kind: KINDS[k] })
+    else a[k.slice(2)] = v
+  }
+  if (!a.text || a.options.length < 2 || a.options.length > 9) throw new Fail(1, USAGE)
+  need()
+  const who = a.as ? nameOf(a.as) : cfg.names[0]
+  if (!cfg.names.includes(who)) throw new Fail(1, `ASN_CLOUD_NAMES 裡沒有「${a.as}」`)
+  const i = await askOwner(who, { text: a.text, options: a.options }).catch(e => { throw new Fail(4, `問不到主人：${e.message}`) })
+  if (i === null) throw new Fail(3, '主人沒有回答，不要當成同意')
+  console.log(`picked ${i + 1} ${a.options[i].label}`)
+}
+
+main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = e.code ?? 4 })
 ```
 
 ### 4.9 `start.sh`（啟動、看守、開機與定時重啟）

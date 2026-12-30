@@ -330,6 +330,12 @@
       ],
       "use": "Claude 視窗的狀態檔"
     },
+    "plugins/cloud-agent/node/asking.mjs": {
+      "names": [
+        "${id}.json"
+      ],
+      "use": "雲端代理：主人在 ASN 按的回答，等的那一位拿走就刪"
+    },
     "plugins/cloud-agent/node/doing.mjs": {
       "names": [
         "${kind}.json",
