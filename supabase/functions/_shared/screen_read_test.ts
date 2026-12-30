@@ -8,8 +8,7 @@ const me = { id: "wrk9b2" };
 const SCREEN = { text: "Do you want to proceed?", options: [{ n: 1, label: "Yes" }, { n: 2, label: "No" }], lang: "zh-Hant" };
 const READING = { plain: "它問要不要繼續", options: [{ n: 1, plain: "繼續" }] };
 
-// deno-lint-ignore no-explicit-any
-function mk(data: any) {
+function mk(data: Record<string, unknown>) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const rung: unknown[] = [];
   const deps = {

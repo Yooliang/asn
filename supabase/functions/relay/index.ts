@@ -1117,17 +1117,17 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const r = await handlePermReqAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring, onCreated: (id) => signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "confirm", me.id, id)) }, me, action, params, signedPerm);
     return json(r.status, r.body);
   }
-  if (action && SCREEN_READ_ACTIONS.has(action)) {
-    const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
-    const r = await handleScreenReadAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, raw);
-    return json(r.status, r.body);
-  }
   // 手機請電腦顯示指紋（見 _shared/fp_show.ts）：手機用本人簽章請求、查狀態、結束（沒簽章一律 403）；電腦用節點金鑰領取與回報
   if (action && FP_SHOW_ACTIONS.has(action)) {
     const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
     const signedFp = FP_SHOW_SIGNED_ACTIONS.has(action) ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
     const r = await handleFpShowAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, params, signedFp);
+    return json(r.status, r.body);
+  }
+  if (action && SCREEN_READ_ACTIONS.has(action)) {
+    const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
+    const r = await handleScreenReadAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, raw);
     return json(r.status, r.body);
   }
   if (action && DEVICE_PAIR_ACTIONS.has(action)) {
