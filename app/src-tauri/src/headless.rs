@@ -184,8 +184,6 @@ fn login(o: LoginOpts) -> i32 {
     })
 }
 
-/// login 會寫進家目錄的項目名（金鑰檔、節點代號檔），加上工作資料夾本身（空的不算舊電腦；裡面有東西另外由 data_dir 那一關擋）。
-/// 判斷「全新」時這些不算「有東西」，否則先 login 再 run 的每一台新機器都會被當成舊電腦（#2863）。名單只收 login 自己寫的，其餘一律保守算舊電腦
 fn login_written(node: &str) -> Vec<String> {
     let mut v = crate::device_login::saved_names(node);
     v.extend(crate::identity::work_dir(std::path::Path::new(""), node).file_name().map(|n| n.to_string_lossy().to_string()));
