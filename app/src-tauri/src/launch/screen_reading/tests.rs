@@ -11,32 +11,37 @@ fn said(plain: &str) -> Reading {
 
 #[test]
 fn _8930_送出去之前_密碼_金鑰_登入碼都遮掉_行數不變() {
-    let key = format!("ghp_{}", "a1B2".repeat(9));
-    let cases = [
-        "Enter password: hunter2",
-        "Your verification code is 4821",
-        "登入碼：93-17",
-        "驗證碼為 551209",
-        "Go to https://example.com/device and type WDJB-MJHT-7731",
-        "Authorization: Bearer abcdef",
-        "psql postgres://app:s3cretpw@db.local/x",
-        "open https://claude.ai/oauth/authorize?code=true&state=zz9",
-        "see https://example.com/open?inv=kk31#at-kk32",
-        "one-time number 830412",
-    ];
-    let secrets = ["hunter2", "4821", "93-17", "551209", "WDJB", "7731", "abcdef", "s3cretpw", "zz9", "kk31", "kk32", "830412"];
-    let text = format!("{}\nexport TOKEN2 {key}\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----\nsk-ant-REDACTED tail", cases.join("\n"));
-    let out = mask(&text);
-    for s in secrets.into_iter().chain([key.as_str(), "b3BlbnNzaC1rZXk", "sk-ant"]) {
-        assert!(!out.contains(s), "{s} 還在：\n{out}");
+    let cases = include_str!("secret-samples.txt");
+    assert!(cases.lines().count() > 60);
+    for line in cases.lines() {
+        let (shown, secret) = line.rsplit_once(" ⟶ ").unwrap();
+        let out = mask(shown);
+        for piece in secret.split(' ') {
+            assert!(shown.contains(piece) && !out.contains(piece), "{shown}\n{piece} 還在：{out}");
+        }
     }
-    assert_eq!(out.lines().count(), text.lines().count());
-    assert!(out.contains("https://example.com/device") && out.ends_with("tail"), "{out}");
+    let key = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----\nsk-ant-REDACTED tail";
+    let out = mask(key);
+    assert!(!out.contains("b3Blbn") && !out.contains("sk-ant") && out.ends_with("tail"), "{out}");
+    assert_eq!(out.lines().count(), key.lines().count());
+    assert_eq!(mask("Go to https://example.com/device and type WDJB-MJHT-7731"), "Go to https://example.com/device and type <hidden>");
+}
+
+#[test]
+fn _8930_金鑰折成好幾行_每一行都遮掉_後面的字留著() {
+    let long = "a1B2c3D4".repeat(15);
+    let (one, rest) = long.split_at(32);
+    let (two, three) = rest.split_at(48);
+    for first in [format!("│ export GH_TOKEN={one} │"), format!("│ curl x.test -d {one} │")] {
+        let out = mask(&format!("{first}\n│ {two} │\n│ {three} │\n│ Continue │"));
+        assert!(!out.contains("a1B2") && !out.contains("c3D4"), "{out}");
+        assert!(out.ends_with("│ Continue │") && out.lines().count() == 4, "{out}");
+    }
 }
 
 #[test]
 fn _8930_一般的指令和選項不會被遮掉() {
-    for s in ["rm -rf ./build && npm-run-all test", "pkg-config --libs", "skeleton-screen.tsx", "SHA-256, ISO-8601, UTF-8", "Yes, and don't ask again for git push:*", "刪掉 12345 個檔"] {
+    for s in include_str!("ordinary-samples.txt").lines() {
         assert_eq!(mask(s), s);
     }
 }

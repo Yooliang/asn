@@ -1,53 +1,139 @@
-use regex::Regex;
+use regex::{Captures, Regex};
 use std::sync::OnceLock;
 
-struct Rules {
-    known_key: Regex,
-    url_login: Regex,
-    url_query: Regex,
-    said: Regex,
-    device_code: Regex,
-    digits: Regex,
-}
+const HIDDEN: &str = "<hidden>";
+const VALUE: &str = r#"(?:\\?"[^"]*(?:"|$)|'[^']*(?:'|$)|`[^`]*(?:`|$)|[^\s"'`,;)}\]]+)"#;
+const SCHEME: &str = r"(?:(?:bearer|basic|digest|token|apikey)\s+)?";
+const RUN: &str = r"[A-Za-z0-9+/=_.~-]";
 
-fn said_words(which: &str) -> String {
+type Swap = fn(&Captures) -> String;
+
+fn words(which: &str) -> String {
     let all: serde_json::Value = serde_json::from_str(include_str!("secret-words.json")).unwrap_or_default();
     all[which].as_array().into_iter().flatten().filter_map(|w| w.as_str()).collect::<Vec<_>>().join("|")
 }
 
-fn rules() -> &'static Rules {
-    static R: OnceLock<Rules> = OnceLock::new();
-    R.get_or_init(|| Rules {
-        known_key: Regex::new(r"\b(?:sk-|[sprk]k_|gh[opsu]_|github_pat_|glpat-|xox[abprs]-|hf_|npm_|eyJ|AIza|AKIA|ASIA)[-_A-Za-z0-9.]{8,}").unwrap(),
-        url_login: Regex::new(r"(?i)\b([a-z][a-z0-9+.-]*://)[^\s/@]+@").unwrap(),
-        url_query: Regex::new(r"(?i)\b(https?://[^\s?#]+)[?#]\S+").unwrap(),
-        said: Regex::new(&format!(r"(?i)({})(\s*(?:{}|[:\u{{ff1a}}=])\s*)(\S+)", said_words("names"), said_words("links"))).unwrap(),
-        device_code: Regex::new(r"\b[A-Z0-9]{4,8}(?:-[A-Z0-9]{4,8})+\b").unwrap(),
-        digits: Regex::new(r"\b\d{6,}\b").unwrap(),
+fn part<'a>(c: &'a Captures, n: usize) -> &'a str {
+    c.get(n).map_or("", |m| m.as_str())
+}
+
+fn after_first(c: &Captures) -> String {
+    format!("{}{HIDDEN}", part(c, 1))
+}
+
+fn between(c: &Captures) -> String {
+    format!("{}{HIDDEN}{}", part(c, 1), part(c, 2))
+}
+
+fn whole(_: &Captures) -> String {
+    HIDDEN.into()
+}
+
+fn when(secret: bool, c: &Captures) -> String {
+    if secret { after_first(c) } else { part(c, 0).into() }
+}
+
+fn with_digit(c: &Captures) -> String {
+    when(part(c, 2).bytes().any(|b| b.is_ascii_digit()), c)
+}
+
+fn if_code(c: &Captures) -> String {
+    let code = part(c, 0);
+    let mixed = |g: &str| g.bytes().any(|b| b.is_ascii_digit()) && g.bytes().any(|b| b.is_ascii_alphabetic());
+    let upper = !code.bytes().any(|b| b.is_ascii_lowercase());
+    let digits = code.bytes().filter(u8::is_ascii_digit).count();
+    let grouped = code.contains('-') && (code.split('-').filter(|g| mixed(g)).count() > 1 || upper && (digits > 0 || !code.contains(['A', 'E', 'I', 'O', 'U'])));
+    if grouped || !code.contains('-') && upper && digits >= 2 && code.len() - digits >= 2 { HIDDEN.into() } else { code.into() }
+}
+
+fn jumbled(run: &str) -> bool {
+    let kind = |b: u8| if b.is_ascii_digit() { 0 } else if b.is_ascii_uppercase() { 1 } else { 2 };
+    let kinds: Vec<u8> = run.bytes().filter(u8::is_ascii_alphanumeric).map(kind).collect();
+    let turns = kinds.windows(2).filter(|w| w[0] != w[1]).count();
+    kinds.len() >= 16 && kinds.contains(&0) && turns * 10 >= kinds.len() * 3
+}
+
+fn if_jumbled(c: &Captures) -> String {
+    if jumbled(part(c, 0)) { HIDDEN.into() } else { part(c, 0).into() }
+}
+
+fn rules() -> &'static [(Regex, Swap)] {
+    static R: OnceLock<Vec<(Regex, Swap)>> = OnceLock::new();
+    R.get_or_init(|| {
+        let (line, strong, said) = (words("line"), format!("{}|{}", words("line"), words("strong")), words("said"));
+        let any = format!("{strong}|{}", words("value"));
+        let named = r#"[A-Za-z0-9_-]*(?:\\?["'`\])])*(?:\s*\([^)]*\))?"#;
+        let list: Vec<(String, Swap)> = vec![
+            (r"\b(?:sk-|[sprk]k_|gh[oprsu]_|github_pat_|gl[a-z]{2,6}-|xox[a-z]-|xapp-|hf_|npm_|pypi-|eyJ|AIza|AQ\.|ya29\.|AKIA|ASIA|gsk_|xai-|r8_|sbp_|sb_|shp[a-z]{2}_|whsec_|lin_api_|ntn_|figd_|dop_v1_|SG\.|AGE-SECRET-KEY-)[-_A-Za-z0-9.]{8,}".into(), whole),
+            (r"\b\d{6,12}:[-_A-Za-z0-9]{20,}".into(), whole),
+            (r"(?i)\b([a-z][a-z0-9+.-]*://)[^\s/@]+(@)".into(), between),
+            (r"(?i)\b([a-z][a-z0-9+.-]*://[^\s?#]+)[?#]\S+".into(), |c| part(c, 1).into()),
+            (format!(r"(?i)((?:{any}){named}\s*(?:[:：=]+>?|(?:{said}))\s*){SCHEME}{VALUE}"), after_first),
+            (format!(r"(?i)((?:{line}){named}(?:\s*[:：]|\s(?:{said}))\s*{HIDDEN})[^,}}\]]+$"), |c| part(c, 1).into()),
+            (format!(r"(?i)((?:{strong})[^\n:：=]{{0,40}}?\s(?:{said})\s+){VALUE}"), after_first),
+            (format!(r"(?i)((?:{any})\s+)([A-Za-z0-9-]{{4,}})"), with_digit),
+            (r"(?i)(<[a-z:_-]*(?:pass|token|key|secret|auth)[a-z:_-]*>)[^<]+(<|$)".into(), between),
+            (format!(r"(?i)(\s--?[a-z0-9-]*(?:pass(?:word|wd|phrase)?|pwd|secret|token|key|credentials?|auth|pat|pin|otp)[=\s]+){VALUE}"), after_first),
+            (format!(r"(?i)(\s(?:-u|--(?:proxy-)?user)[=\s]*){VALUE}"), |c| when(part(c, 0).contains(':'), c)),
+            (format!(r"(\b(?:mysql|maria|sshpass|redis|login|zip|unzip|7z|smb|ldap)[a-z-]*\b.*?\s-[paPw]\s*){VALUE}"), after_first),
+            (format!(r"(\s-U\s*[^\s%/]+%){VALUE}"), after_first),
+            (format!(r"(?i)(\bnet\s+use\b.*?/user:\S+\s+){VALUE}"), after_first),
+            (format!(r"(\bopenssl\b.*?\s-k\s+){VALUE}"), after_first),
+            (format!(r"(?i)(\b(?:enter|use|type|paste|輸入|输入)\s(?:(?:the|this|your|a)\s)?code:?\s+)(?-i:[A-Z0-9]{{3,}}(?:-[A-Z0-9]{{3,}})+)"), after_first),
+            (r"(?i)(\b(?:echo|printf)\s+)[^|]+(\|.*(?:sudo\s+-S|stdin|passwd|login|token))".into(), between),
+            (r"(?i)\bbearer\s+\S+".into(), whole),
+            (r"\b[A-Za-z0-9]{4,8}(?:-[A-Za-z0-9]{4,8})+\b|\b[A-Z0-9]{8,12}\b".into(), if_code),
+            (format!("{RUN}{{16,}}"), if_jumbled),
+            (r"\b\d{4}[ -]\d{4}[ -]\d{4}(?:[ -]\d{1,7})?\b|\b\d{3}[ -]\d{3}\b|\b\d{6,}\b".into(), whole),
+        ];
+        list.into_iter().map(|(p, f)| (Regex::new(&p).unwrap(), f)).collect()
     })
 }
 
-const HIDDEN: &str = "<hidden>";
-
 fn mask_line(line: &str) -> String {
-    let r = rules();
-    let s = r.known_key.replace_all(line, HIDDEN);
-    let s = r.url_login.replace_all(&s, format!("${{1}}{HIDDEN}@"));
-    let s = r.url_query.replace_all(&s, "${1}");
-    let s = r.said.replace_all(&s, format!("${{1}}${{2}}{HIDDEN}"));
-    let s = crate::agent_tools::models::mask_text(&s);
-    let s = r.device_code.replace_all(&s, |c: &regex::Captures| if c[0].bytes().any(|b| b.is_ascii_digit()) { HIDDEN.to_string() } else { c[0].to_string() });
-    r.digits.replace_all(&s, HIDDEN).into_owned()
+    let swapped = rules().iter().fold(line.to_string(), |s, (find, swap)| find.replace_all(&s, *swap).into_owned());
+    crate::agent_tools::models::mask_text(&swapped)
+}
+
+fn bare(line: &str) -> &str {
+    line.trim_matches(|c: char| c.is_whitespace() || "│┃║|".contains(c))
+}
+
+fn in_run(c: &char) -> bool {
+    c.is_ascii_alphanumeric() || "+/=_.~-".contains(*c)
+}
+
+fn hide_wrapped(lines: &mut [String]) {
+    let (mut carried, mut width) = (false, 0);
+    for at in 1..lines.len() {
+        let (above, here) = (lines[at - 1].clone(), lines[at].clone());
+        let (above, tail) = (bare(&above), bare(&here));
+        width = if carried { width } else { above.chars().count() };
+        let alone = tail.len() >= 4 && tail.chars().all(|c| in_run(&c));
+        let head = &above[above.len() - above.chars().rev().take_while(in_run).count()..];
+        let split = alone && head.len() >= 8 && mask_line(&format!("{head}{tail}")).contains(HIDDEN);
+        if split {
+            lines[at - 1] = lines[at - 1].replace(head, HIDDEN);
+        }
+        let hide = split || alone && (carried || above.chars().count() >= 40 && !above.ends_with('>') && mask_line(above).ends_with('>'));
+        if hide {
+            lines[at] = lines[at].replace(tail, HIDDEN);
+        }
+        carried = hide && tail.len() >= width;
+    }
 }
 
 pub(super) fn mask(text: &str) -> String {
+    let mut lines: Vec<String> = text.lines().map(String::from).collect();
     let mut inside_key = false;
-    let mut out = Vec::new();
-    for line in text.lines() {
+    for line in &mut lines {
         let begins = line.contains("-----BEGIN ");
         let hide = inside_key || begins;
-        inside_key = (inside_key || begins) && !line.contains("-----END ");
-        out.push(if hide { HIDDEN.to_string() } else { mask_line(line) });
+        inside_key = hide && !line.contains("-----END ");
+        if hide {
+            *line = HIDDEN.into();
+        }
     }
-    out.join("\n")
+    hide_wrapped(&mut lines);
+    lines.iter().map(|l| mask_line(l)).collect::<Vec<_>>().join("\n")
 }
