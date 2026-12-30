@@ -472,3 +472,17 @@ test('閒置時送出的不記，被擋下的排隊也不記', () => {
   r.turns.toolDone()
   assert.equal(r.end('t1').auto.id, A)
 })
+
+test('外掛不記帳：turns.ts 沒有 replied／answered 欄位也沒有 replied 方法', () => {
+  const src = readRepo('plugins/claude-mod/hooks/turns.ts')
+  assert.equal(/\breplied\s*[:=(]/.test(src), false)
+  assert.equal(/\banswered\b/.test(src), false)
+  assert.equal(Object.keys(createTurns()).includes('replied'), false)
+})
+
+test('外掛端收尾那幾處不讀旗標：register.ts 沒有 turns.replied、沒有 answered、收尾決定都帶收發室的答案', () => {
+  const src = readRepo('plugins/claude-mod/hooks/register.ts')
+  assert.equal(/turns\.replied|\.answered\b|\bi\.replied\b|auto\.replied/.test(src), false)
+  assert.ok(src.includes('turns.settle('))
+  assert.ok(src.includes('answers'))
+})

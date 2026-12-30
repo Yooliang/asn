@@ -157,20 +157,6 @@ test('提醒送不出去改寄通知：問不到的不寄、已回的不寄、�
   expect(v.giveUp(out3.remind, new Map([[A, 'replied' as Reply]]))).toEqual([])
 })
 
-test('外掛不記帳：turns.ts 沒有 replied／answered 欄位也沒有 replied 方法', async () => {
-  const src = await import('node:fs').then(fs => fs.readFileSync(new URL('./turns.ts', import.meta.url), 'utf8'))
-  expect(/\breplied\s*[:=(]/.test(src)).toBe(false)
-  expect(/\banswered\b/.test(src)).toBe(false)
-  expect(Object.keys(createTurns()).includes('replied')).toBe(false)
-})
-
-test('外掛端收尾那幾處不讀旗標：register.ts 沒有 turns.replied、沒有 answered、收尾決定都帶收發室的答案', async () => {
-  const src = await import('node:fs').then(fs => fs.readFileSync(new URL('./register.ts', import.meta.url), 'utf8'))
-  expect(/turns\.replied|\.answered\b|\bi\.replied\b|auto\.replied/.test(src)).toBe(false)
-  expect(src).toContain('turns.settle(')
-  expect(src).toContain('answers')
-})
-
 const closePartner = (turns: ReturnType<typeof createTurns>) => {
   turns.expect('幫我看一下這個錯誤', { from: 'W/甲', id: A })
   turns.start('t1', '幫我看一下這個錯誤', undefined)

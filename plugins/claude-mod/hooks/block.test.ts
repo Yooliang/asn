@@ -73,7 +73,7 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const reminders = () => prompts.filter(p => p.startsWith('〔ASN 回信提醒〕') || p.startsWith('〔ASN 區段未寄出〕'))
   const segment = () => writes.filter(w => w.doc.segment).at(-1)?.doc.segment
-  return { ran, prompts, logs, rows, state, clock, reminders, writes, segment }
+  return { ran, prompts, logs, rows, state, clock, reminders, writes, segment, replied }
 }
 
 let serial = 0
@@ -172,9 +172,11 @@ test('#6934 同一位兩封併成一則通知：沒回、中斷、提醒送不�
   await stop($)
   await done($, 't2')
   expect(r.ran).toEqual([missed])
+  r.replied.clear()
   await twoMails()
   await done($, 't1', '', 'aborted')
   expect(r.ran[1]).toEqual(sendArgv('你傳來的 2 封信的處理中斷了', B))
+  r.replied.clear()
   await twoMails()
   r.state.drop = '忙'
   await done($)
