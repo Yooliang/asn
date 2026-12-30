@@ -1,5 +1,6 @@
 import { LABEL_HIDDEN_MARKS, PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { FILE_LABEL, PHOTO_LABEL, photoLines } from '../photo/photo.mjs'
+import { choicePlain } from '../partner/ask-choice.mjs'
 import { cutText } from '../core/value.mjs'
 import { flatMarkdownText, markdownPlainText } from './markdown.mjs'
 import { hasMention } from './mention-match.mjs'
@@ -18,7 +19,7 @@ export function splitQuote(text) {
 
 const LABEL_LINES = new RegExp(`^(?:(?:${PHOTO_LABEL}|${FILE_LABEL})[^\\n]*\\n)*`)
 export function withoutQuote(text) {
-  const t = String(text ?? ''), labels = LABEL_LINES.exec(t)[0]
+  const t = choicePlain(String(text ?? '')), labels = LABEL_LINES.exec(t)[0]
   const { quote, body } = splitQuote(t.slice(labels.length))
   return (quote ? body.trim() || labels.trim() : t.trim()) || t
 }
@@ -28,11 +29,11 @@ const cutLine = (t, n) => {
   const chars = [...t]
   return chars.length <= n || (chars.length === n + 1 && t.endsWith('…')) ? t : `${chars.slice(0, n).join('')}…`
 }
-export const excerptOf = (text, n = EXCERPT_MAX) => cutLine(oneLine(splitQuote(text).body), n)
+export const excerptOf = (text, n = EXCERPT_MAX) => cutLine(oneLine(choicePlain(splitQuote(text).body)), n)
 
 export const roomExcerpt = raw => ({ excerpt: cutText(oneLine(raw), ROOM_EXCERPT_MAX), ...([...String(raw ?? '')].length >= ROOM_EXCERPT_MAX ? { cut: true } : {}) })
 
-export const quotable = m => (splitQuote(m?.text).body.trim() ? m.text : photoLines(m?.photos))
+export const quotable = m => (splitQuote(m?.text).body.trim() ? choicePlain(m.text) : photoLines(m?.photos))
 
 const SHOWN = { ai: true }
 const quotedSource = (quote, m) => {
