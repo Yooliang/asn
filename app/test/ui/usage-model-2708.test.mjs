@@ -129,9 +129,9 @@ test('#6865 看不到帳號清單的平台：用量列不顯示帳號那一格�
   assert.equal(usageAccountOf(friend(), null).unknown, true, '預設照舊查、查不到是 unknown')
 })
 
-test('明細列：合計、本視窗、之前的視窗、不含重複讀取；沒有子代理那一行（資料欄位 sub 留著、不畫）；缺的欄位不放', () => {
+test('明細列：合計、本視窗、其中子代理、之前的視窗、不含重複讀取；缺的欄位不放', () => {
   const t = usageView(friend()).tokens
-  assert.deepEqual(t.rows.map(r => [r.label, r.value]), [['這位夥伴合計', '168 萬'], ['本視窗', '41 萬'], ['之前的視窗', '127 萬']])
+  assert.deepEqual(t.rows.map(r => [r.label, r.value]), [['這位夥伴合計', '168 萬'], ['本視窗', '41 萬'], ['其中子代理', '9 萬'], ['之前的視窗', '127 萬']])
   assert.equal(t.cache, '快取讀取 3,777 萬')
   assert.doesNotMatch(JSON.stringify(t), /\d+ ?倍/, '說明裡不寫死倍數')
   const only = usageView(friend({}, usage({ tokens: { total: 5000, here: null, before: null, sub: null, cacheRead: null } }))).tokens
@@ -203,7 +203,7 @@ test('本機用量蓋過後台：數字、距今秒數、kept_old 用本機的�
   const synced = usageOf({ compact: 2, here: 1, before: 2, age_s: 9999, device: '工作機' })
   const frozen = JSON.stringify(synced)
   const m = mergeLocalUsage(synced, { total: 500, here: 200, before: 300, sub: 10, cache_read: 7, age_s: 3, kept_old: true })
-  assert.deepEqual(m.tokens, { total: 500, here: 200, before: 300, sub: 10, cacheRead: 7 }, 'before 取本機與後台較大者（本機 300 > 後台 2）；合計＝here＋before')
+  assert.deepEqual(m.tokens, { total: 500, here: 200, before: 300, sub: null, cacheRead: 7 }, 'before 取本機與後台較大者（本機 300 > 後台 2）；合計＝here＋before；後台沒給 sub 就沒有')
   assert.equal(m.ageSec, 3); assert.equal(m.keptOld, true); assert.equal(m.compact, 2); assert.equal(m.device, '工作機')
   assert.equal(JSON.stringify(synced), frozen)
   assert.equal(mergeLocalUsage(synced, null), synced)
