@@ -40,6 +40,16 @@ fn _8930_金鑰折成好幾行_每一行都遮掉_後面的字留著() {
 }
 
 #[test]
+fn _8930_名字在上一行_值在下一行也遮_下面是選項就留著() {
+    for (label, gap) in [("Password:", "\n"), ("Enter your API key: ", "\n\n"), ("│ 密碼： │", "\n")] {
+        let out = mask(&format!("{label}{gap}  hunter2!x\nnext line"));
+        assert!(!out.contains("hunter2") && out.ends_with("next line"), "{out}");
+    }
+    let choose = "Which key:\n❯ 1. The new one\n  2. The old one";
+    assert_eq!(mask(choose), choose);
+}
+
+#[test]
 fn _8930_一般的指令和選項不會被遮掉() {
     for s in include_str!("ordinary-samples.txt").lines() {
         assert_eq!(mask(s), s);
