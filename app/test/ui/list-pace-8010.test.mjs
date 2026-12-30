@@ -359,3 +359,15 @@ test('#8823 常駐連線說啟動設定、設備順序、釘選、群組已讀�
   assert.deepEqual(await bell('chat_pins'), { ...quiet, pins: 1 })
   assert.deepEqual(await bell('room_seen'), { ...quiet, rooms: 1 })
 })
+
+test('#8918 補漏接住時名單類的保底是兩小時，網頁收信保底也是兩小時：改成更長會讓別台的變動拖太久', async () => {
+  const { CAUGHT_MAIL_MS, PACE_CAUGHT } = await import('../../ui/lib/web/web-pace.mjs')
+  assert.equal(RESUME_FLOOR_MS, 2 * HOUR)
+  assert.equal(CAUGHT_MAIL_MS, 2 * HOUR)
+  assert.equal(PACE_CAUGHT.mail_ms, 2 * HOUR)
+  let t = 0
+  const pace = createListPace({ now: () => t })
+  pace.set({ ...PACE_CAUGHT, list_ms: 5 * MIN })
+  assert.equal(pace.ms(5 * MIN), 2 * HOUR, '補漏接住時，五分鐘問一次的改成兩小時')
+  assert.equal(pace.ms(3 * HOUR), 3 * HOUR, '本來就比兩小時慢的照舊')
+})
