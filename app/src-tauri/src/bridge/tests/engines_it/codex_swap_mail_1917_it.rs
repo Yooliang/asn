@@ -79,7 +79,7 @@ async fn _1917_codex_剛換好班_名單還沒重讀就來信_送到新的那段
 #[tokio::test]
 async fn _1917_codex_舊視窗關了新的還沒好_名單重讀過_信照樣留著_不退給寄件人() {
     let d = tempfile::tempdir().unwrap();
-    let (old, new) = ("00000000-0000-7000-8000-00000000ae01", "00000000-0000-7000-8000-00000000ae02");
+    let (old, new) = ("00000000-0000-7000-8000-00000000ba01", "00000000-0000-7000-8000-00000000ba02");
     let cx = codex_fx(d.path(), vec![json!({"id": old, "name": "換班的", "updatedAt": 3000})], &[old], true, false, &[("FAKE_CODEX_REPLY", "接手的回")]);
     let mut h = codex_eh(&cx, &[]).await;
     mail_hold::set(old, true);
@@ -153,4 +153,34 @@ async fn _1917_codex_信走帳本_換班中扣著的只記領走_這時重開也
     assert_eq!(cx.queues().iter().map(|q| q["argv"][2].as_str().unwrap().to_string()).collect::<Vec<_>>(), [new], "只送一次，送進新的那段");
     let steps = steps_in(h.work.path());
     assert_eq!(steps.iter().filter(|s| **s == ("done".to_string(), 1)).count(), 1, "{steps:?}");
+}
+
+#[tokio::test]
+async fn _1917_codex_換班超過轉交時限_扣著的信不先回逾時_換好才送_只送一次() {
+    for (tail, ledger) in [("ae", false), ("af", true)] {
+        let d = tempfile::tempdir().unwrap();
+        let (old, new) = (format!("00000000-0000-7000-8000-00000000{tail}01"), format!("00000000-0000-7000-8000-00000000{tail}02"));
+        let cx = codex_fx(d.path(), vec![json!({"id": old, "name": "換班的", "updatedAt": 3000})], &[old.as_str()], true, false, &[("FAKE_CODEX_REPLY", "接手的回")]);
+        let mut h = codex_eh(&cx, &[]).await;
+        mail_hold::set(&old, true);
+        if ledger {
+            h.fr.pair(&[("n:T/換班的", "換班的")]);
+            h.core.pull("startup", now()).await;
+            h.fr.say_to("n:T/換班的", 1, letter(1, json!({"to_agent": "換班的", "body": "等一下再看"})));
+            h.core.pull_mail("bell-mail", now()).await;
+        } else {
+            h.put_pull(to_agent(1, "換班的", "等一下再看")).await;
+        }
+        h.wait("信扣著", |h| h.log_text().contains("mail held")).await;
+        for minute in 1..=16u64 {
+            h.core.tick(now() + minute * 60_000).await;
+            h.core.pull("poll", now() + minute * 60_000).await;
+        }
+        assert!(h.fr.sent().is_empty() && h.fr.acked().is_empty(), "還扣著就先回了：{:?}", h.fr.sent());
+        swap_window(&cx, "換班的", &old, &new);
+        mail_hold::set(&old, false);
+        h.wait("新的那段回覆", |h| !h.fr.sent().is_empty()).await;
+        assert_eq!(h.fr.sent().len(), 1);
+        assert_eq!(cx.queues().iter().map(|q| q["argv"][2].as_str().unwrap().to_string()).collect::<Vec<_>>(), [new]);
+    }
 }
