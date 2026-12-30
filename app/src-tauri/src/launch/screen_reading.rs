@@ -19,6 +19,7 @@ use self::claude::read_with_claude;
 pub const HOUR_MS: u64 = 3_600_000;
 pub const MAX_PER_HOUR: usize = 30;
 const KEEP: usize = 32;
+const LOST_MS: u64 = 120_000;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Screen {
@@ -65,7 +66,8 @@ impl Readings {
 
     pub fn reserve(&mut self, screen: &Screen, now: u64) -> bool {
         self.asked_at.retain(|at| now.saturating_sub(*at) < HOUR_MS);
-        let busy = self.seen.iter().any(|(_, s)| *s == State::Asking);
+        let waiting = self.asked_at.back().is_some_and(|at| now.saturating_sub(*at) < LOST_MS);
+        let busy = waiting && self.seen.iter().any(|(_, s)| *s == State::Asking);
         if busy || self.state(screen).is_some() || self.asked_at.len() >= MAX_PER_HOUR {
             return false;
         }
