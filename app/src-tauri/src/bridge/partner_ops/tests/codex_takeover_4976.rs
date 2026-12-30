@@ -134,3 +134,71 @@ fn _4976_命令列看不出是哪段對話_同資料夾只有一個視窗一段�
     os.cwds.lock().unwrap().insert(620, cwd.clone());
     assert_eq!(found(), None, "同資料夾有兩個視窗，分不出是哪一個");
 }
+
+fn called(shown: &str) -> Case {
+    let mut c = ready();
+    c.who = rig_engine(&c.r, "codex", shown, Some(T), None);
+    c.ops.set_directory(c.r.ops.directory.lock().unwrap().clone().unwrap());
+    c
+}
+
+#[track_caller]
+fn untouched(c: &Case, want: &str) {
+    let v = take(c, 610);
+    assert!(v["ok"] == false && v["closed"] == false && v["reason"].as_str().unwrap().contains(want), "{v}");
+    assert!(c.r.terminated().is_empty() && c.desk.resumed.lock().unwrap().is_empty() && c.desk.released.lock().unwrap().is_empty());
+}
+
+#[test]
+fn _4976_收發室自己的視窗_不關() {
+    kept(&called("T-收發室"), PROTECTED);
+}
+
+#[test]
+fn _4976_名字不合規則_不關() {
+    kept(&called("小 寇!"), "命名規則");
+}
+
+#[test]
+fn _4976_asn_自己開的_不用接手() {
+    let c = ready();
+    c.r.os().table.lock().unwrap().iter_mut().filter(|x| x.pid == 600).for_each(|x| x.name = "powershell.exe".into());
+    c.r.os().cmd.lock().unwrap().insert(600, asn_host_cmdline());
+    assert_eq!(c.ops.takeover_look_at(&c.who, &site("linux")), json!({ "external": false }));
+    untouched(&c, "本來就是 ASN 開的");
+}
+
+#[test]
+fn _4976_終端服務開不了新視窗_不關() {
+    let c = ready();
+    *c.r.env.blocked.lock().unwrap() = Some("缺元件".into());
+    kept(&c, "缺元件");
+}
+
+#[test]
+fn _4976_工作資料夾不在了_不關() {
+    let c = ready();
+    std::fs::remove_dir_all(&c.r.work).unwrap();
+    kept(&c, "不存在了");
+}
+
+#[test]
+fn _4976_和開著的_claude_同名_不關() {
+    let c = ready();
+    write_session(&c.r.sessions, 231, "sid-231", "小寇", "idle", &c.r.work.to_string_lossy());
+    kept(&c, "已經有同名的視窗");
+}
+
+#[test]
+fn _4976_別條路正在開同一段_不關() {
+    let c = ready();
+    assert!(c.r.env.claim_opening(T, &c.who));
+    untouched(&c, crate::launch::opening::BUSY);
+}
+
+#[test]
+fn _4976_查完才開始忙_不關() {
+    let c = ready();
+    c.desk.busy_later.store(true, Ordering::SeqCst);
+    untouched(&c, "還在忙");
+}
