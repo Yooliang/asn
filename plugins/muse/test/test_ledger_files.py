@@ -1,11 +1,20 @@
 import errno
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+from contextlib import redirect_stderr
+from io import StringIO
 from unittest import mock
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(HERE)
@@ -87,7 +96,7 @@ def disk_of(root):
     for folder, _, names in os.walk(root):
         for name in names:
             path = os.path.join(folder, name)
-            key = os.path.relpath(path, root)
+            key = os.path.relpath(path, root).replace(os.sep, "/")
             with open(path, encoding="utf-8") as f:
                 if name.endswith(".json"):
                     found[key] = json.load(f)
@@ -123,6 +132,7 @@ class LedgerFilesTest(unittest.TestCase):
                 ledger = files.Ledger(os.path.join(self.home, str(index)))
                 os.mkdir(os.path.join(self.home, str(index)))
                 self.assertTrue(ledger.open_writer())
+                self.addCleanup(ledger.close_writer)
                 for step in case["steps"]:
                     name, *args = step["op"]
                     self.assertEqual(OPS[name](ledger, *args), step["got"],
@@ -226,6 +236,157 @@ class LedgerFilesTest(unittest.TestCase):
         for name in os.listdir(rooms):
             self.assertEqual(
                 os.stat(os.path.join(rooms, name)).st_mode & 0o777, 0o600)
+
+
+def lock_byte(fd, kind, size):
+    assert (kind, size, os.lseek(fd, 0, os.SEEK_CUR)) == (2, 1, 0)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        raise OSError(errno.EACCES, "locked") from exc
+
+
+AS_IS = 1 << 30
+
+
+def windows_open(path, flags, *args, whole=os.open):
+    if os.path.isdir(path):
+        raise PermissionError(errno.EACCES, "folder")
+    if not path.endswith(".lock"):
+        assert flags & AS_IS, f"{path} 的換行會被改掉"
+    return whole(path, flags & ~AS_IS, *args)
+
+
+def windows_remove(path, whole=os.unlink):
+    for fd in os.listdir("/proc/self/fd"):
+        try:
+            busy = os.path.samefile(f"/proc/self/fd/{fd}", path)
+        except OSError:
+            continue
+        if busy:
+            raise PermissionError(errno.EACCES, "in use")
+    whole(path)
+
+
+class FakeKernel:
+    def __init__(self, handle, code=0):
+        self.handle, self.code, self.closed = handle, code, []
+        self.OpenProcess = mock.Mock(return_value=handle)
+        self.GetExitCodeProcess = mock.Mock(side_effect=self.answer)
+        self.CloseHandle = mock.Mock(side_effect=self.closed.append)
+
+    def answer(self, handle, place):
+        if self.code is None:
+            return 0
+        place._obj.value = self.code
+        return 1
+
+
+@unittest.skipIf(fcntl is None, "這幾支在 Linux 上假裝 Windows")
+class LikeWindowsTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = temp.name
+        files.told.clear()
+        for target, name, value in (
+                (files, "WINDOWS", True), (files, "fcntl", None),
+                (files, "AS_IS", AS_IS),
+                (files, "msvcrt", types.SimpleNamespace(
+                    LK_NBLCK=2, locking=lock_byte)),
+                (files.os, "open", windows_open)):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_same_answers_and_files_as_linux(self):
+        signal.alarm(60)
+        self.addCleanup(signal.alarm, 0)
+        said = StringIO()
+        with redirect_stderr(said):
+            for index, case in enumerate(CASES):
+                home = os.path.join(self.home, str(index))
+                os.mkdir(home)
+                ledger = files.Ledger(home)
+                with self.subTest(case["name"]):
+                    self.assertTrue(ledger.open_writer())
+                    self.addCleanup(ledger.close_writer)
+                    for step in case["steps"]:
+                        name, *args = step["op"]
+                        self.assertEqual(OPS[name](ledger, *args), step["got"])
+                    self.assertEqual(disk_of(ledger.root), case["disk"])
+                    ledger.close_writer()
+        self.assertEqual(said.getvalue().count("略過這一步"), 1)
+
+    def test_only_one_writer(self):
+        one, two = files.Ledger(self.home), files.Ledger(self.home)
+        self.assertTrue(one.open_writer())
+        self.assertFalse(two.open_writer())
+        one.close_writer()
+        self.assertTrue(two.open_writer())
+        two.close_writer()
+
+    def test_waits_for_the_lock(self):
+        path = os.path.join(self.home, "a.lock")
+        held = files.lock_file(path)
+        with mock.patch.object(files.time, "sleep",
+                               side_effect=lambda s: os.close(held)) as slept:
+            os.close(files.lock_file(path, shared=True))
+        self.assertEqual(slept.call_count, 1)
+
+    def test_other_errors_still_come_out(self):
+        with mock.patch.object(files.os, "open",
+                               side_effect=OSError(errno.EIO, "disk")):
+            with self.assertRaises(OSError):
+                files.sync_dir(self.home)
+        with mock.patch.object(files, "WINDOWS", False):
+            with self.assertRaises(PermissionError):
+                files.sync_dir(self.home)
+
+    def test_full_disk_drops_the_half_written_file(self):
+        path = os.path.join(self.home, "a.json")
+        with mock.patch.object(files.os, "write",
+                               side_effect=OSError(errno.ENOSPC, "full")), \
+                mock.patch.object(files.os, "unlink", windows_remove):
+            with self.assertRaises(OSError) as got:
+                files.replace_file(path, "x")
+        self.assertEqual(got.exception.errno, errno.ENOSPC)
+        self.assertEqual(os.listdir(self.home), [])
+
+    def test_what_windows_says_about_a_program(self):
+        for handle, said, code, runs in ((0, 5, 0, True), (0, 87, 0, False),
+                                         (9, 0, 259, True), (9, 0, 1, False),
+                                         (9, 0, None, True)):
+            kernel = FakeKernel(handle, code)
+            with self.subTest(said=said, code=code), \
+                    mock.patch("ctypes.WinDLL", create=True,
+                               return_value=kernel), \
+                    mock.patch("ctypes.get_last_error", create=True,
+                               return_value=said):
+                self.assertEqual(files.runs_on_windows(4242), runs)
+                self.assertEqual(kernel.closed, [handle] if handle else [])
+
+    def test_looking_for_the_node_writer_sends_no_signal(self):
+        os.mkdir(os.path.join(self.home, "ledger"))
+        with open(os.path.join(self.home, "ledger", "node.writer.pid"), "w",
+                  encoding="utf-8") as f:
+            json.dump({"pid": 4242, "start": None}, f)
+        for lives in (True, False):
+            with mock.patch.object(files.os, "kill") as kill, \
+                    mock.patch.object(files, "runs_on_windows",
+                                      return_value=lives) as asked:
+                ledger = files.Ledger(self.home)
+                self.assertEqual(ledger.open_writer(), not lives)
+                asked.assert_called_once_with(4242)
+                kill.assert_not_called()
+                ledger.close_writer()
+
+
+@unittest.skipUnless(os.name == "nt", "只在真的 Windows 上跑")
+class RealWindowsTest(unittest.TestCase):
+    def test_this_program_runs_and_a_made_up_one_does_not(self):
+        self.assertTrue(files.runs_on_windows(os.getpid()))
+        self.assertFalse(files.runs_on_windows(4_000_000_000))
 
 
 if __name__ == "__main__":
