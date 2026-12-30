@@ -63,7 +63,10 @@ test('#594 別台的授權分頁：只看得到狀態，沒有登入和重新檢
 
 test('#594 別台的授權分頁：離線、沒有清單、讀不到，各說一句，不會變成已登入或整塊不見', async () => {
   const said = []
-  const write = m => said.push(`${m.find('[data-vendor="pi"] small').textContent}${m.findAll('[data-vendor="pi"] [data-provider]').map(r => r.dataset.state)}`)
+  const write = m => {
+    assert.ok(!m.find('[data-vendor="pi"]').textContent.includes('重新檢查'), '別台沒有這顆鈕，不能叫人去按')
+    said.push(`${m.find('[data-vendor="pi"] small').textContent}${m.findAll('[data-vendor="pi"] [data-provider]').map(r => r.dataset.state)}`)
+  }
   const listed = { M: piLoginsAway(LAUNCHER(MODELS)) }
   await page(device({ key: 'M', online: false }), listed, write)
   await page(device({ key: 'M' }), { M: piLoginsAway(null, { f: { provider: 'anthropic', name: '小派' } }) }, write)

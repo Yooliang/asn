@@ -33,7 +33,7 @@ export const AsnPiLogins = {
           </div>
         </li>
       </ul>
-      <asn-status kind="fail" v-if="st.failed && !st.reading" :text="T.failed"></asn-status>
+      <asn-status kind="fail" v-if="!away && st.failed && !st.reading" :text="T.failed"></asn-status>
       <small role="status" v-else-if="st.reading && !st.rows.length">{{ T.reading }}</small>
       <div class="dv-ibtns" v-if="!away"><asn-button :disabled="st.reading" @click="act('pi-logins-recheck')">{{ T.recheck }}</asn-button></div>
     </section>`,
