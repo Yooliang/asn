@@ -9,7 +9,6 @@ use tokio::time::Instant;
 pub(crate) const MAIL_SLOW: Duration = Duration::from_secs(600);
 pub(crate) const LIST_SLOW: Duration = Duration::from_secs(300);
 pub(crate) const COMMAND_SLOW_TIMES: u32 = 2;
-pub(crate) const ASK_FLOOR: Duration = Duration::from_secs(3600);
 pub(crate) const WAITING_GOOD_FOR: Duration = Duration::from_secs(1500);
 pub(crate) const TELL_EVERY: Duration = Duration::from_secs(60);
 pub(crate) const TELL_GOOD_FOR: Duration = Duration::from_secs(150);
@@ -68,7 +67,7 @@ impl Tempo {
 
     fn next(&self, asks: &[Ask], plain: Instant, from: Instant) -> Instant {
         match self.known {
-            Some(k) if self.bell && asks.iter().all(|a| k.asks.has(*a)) => plain.max(k.until.min(from + self.span(ASK_FLOOR))),
+            Some(k) if self.bell && asks.iter().all(|a| k.asks.has(*a)) => plain.max(k.until),
             _ => plain,
         }
     }
