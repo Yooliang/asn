@@ -226,15 +226,18 @@ pub fn log_exit(dir: &Path, reason: &str) {
     let _ = append(dir, &[exit_line(crate::heartbeat::now_ms() as i64, reason)]);
 }
 
-/// 寫一行一般記錄；資料夾是空的（截圖模式）不寫
-pub fn log_info(dir: &Path, text: &str) {
-    if dir.as_os_str().is_empty() {
-        return;
-    }
-    let _ = append(dir, &[format!("{} info [ASN] {text}", crate::auth_notice::iso_secs(crate::heartbeat::now_ms() as i64))]);
+fn info_line(dir: &Path, text: &str) {
+    let _ = append(dir, &[format!("{} info {text}", crate::auth_notice::iso_secs(crate::heartbeat::now_ms() as i64))]);
 }
 
-/// 因更新憑證被拒絕而清掉登入時寫一行（detail 只有狀態碼與錯誤代碼）；資料夾是空的（截圖模式）不寫
+pub fn log_info(dir: &Path, text: &str) {
+    info_line(dir, &format!("[ASN] {text}"));
+}
+
+pub fn relay_logger(dir: PathBuf) -> std::sync::Arc<dyn Fn(&str) + Send + Sync> {
+    std::sync::Arc::new(move |line: &str| info_line(&dir, line))
+}
+
 pub fn signout_logger(dir: PathBuf) -> Box<dyn Fn(&str) + Send + Sync> {
     Box::new(move |detail| {
         if !dir.as_os_str().is_empty() {

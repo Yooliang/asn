@@ -60,14 +60,12 @@ impl Relay {
     }
 
     pub(crate) fn log_line(&self, line: &str) {
-        elog!("{line}");
         let sink = self.log_sink.lock().unwrap_or_else(|p| p.into_inner()).clone();
-        if let Some(f) = sink {
-            f(line);
-        }
+        let Some(f) = sink else { return elog!("{line}") };
+        crate::elog::write_line(&mut std::io::stderr().lock(), format_args!("{line}"));
+        f(line);
     }
 
-    /// 接上 5xx 記錄的去處（電腦版：寫進 ui.log）
     pub fn set_log_sink(&self, f: std::sync::Arc<dyn Fn(&str) + Send + Sync>) {
         *self.log_sink.lock().unwrap_or_else(|p| p.into_inner()) = Some(f);
     }
