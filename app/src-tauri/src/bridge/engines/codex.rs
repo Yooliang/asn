@@ -571,7 +571,7 @@ impl Inner {
             return self.fail(&id, format!("排進 Codex 佇列失敗：{}", e.chars().take(200).collect::<String>()));
         }
         let _ = self.ctx.events.send(EngineEvent::Sent(id.clone()));
-        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), ..Out::default() });
+        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), text: Some(text), ..Out::default() });
         self.save_outstanding();
         self.start_polling();
     }
@@ -608,6 +608,9 @@ impl Inner {
                     None => continue,
                 };
                 let Some(t) = turns.iter().find(|x| has_mark(&user_text_of(x), &id)) else {
+                    if held_since.is_none() && self.sent_on(&id) {
+                        continue;
+                    }
                     let mut g = self.outstanding.lock().unwrap();
                     if let Some(o) = g.get_mut(&id) {
                         if let Some(hold) = o.hold(turns.first(), held_since, now, self.drain_warn_ms) {
