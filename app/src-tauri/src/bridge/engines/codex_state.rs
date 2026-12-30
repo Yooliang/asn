@@ -114,8 +114,8 @@ pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Optio
 }
 
 pub(crate) fn born_ms(id: &str) -> Option<u64> {
-    let head: String = id.chars().filter(|c| *c != '-').take(13).collect();
-    (head.len() == 13 && head.ends_with('7')).then(|| u64::from_str_radix(&head[..12], 16).ok()).flatten()
+    let hex: String = id.chars().filter(|c| *c != '-').collect();
+    (hex.len() == 32 && hex.is_ascii() && &hex[12..13] == "7").then(|| u64::from_str_radix(&hex[..12], 16).ok()).flatten()
 }
 
 pub(crate) fn is_no_rollout(message: &str) -> bool {
