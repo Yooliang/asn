@@ -1,13 +1,14 @@
 use super::insert_config;
-use super::trust::UNSAFE;
+use super::trust::{own_config, UNSAFE};
 use crate::cli::codex_mail::{SERVER_NAME, SUBCOMMAND};
 use std::path::Path;
 
 const PASS_ENV: [&str; 4] = ["CODEX_HOME", "ASN_HOME", "ASN_RELAY_ID", "ASN_RELAY_URL"];
 
-pub(super) fn add_mail_tool(args: &mut Vec<String>, command: &str, cli: Option<&Path>, log: &dyn Fn(String)) {
+pub(super) fn add_mail_tool(args: &mut Vec<String>, command: &str, cli: Option<&Path>, codex_home: &Path, log: &dyn Fn(String)) {
     let key = format!("mcp_servers.{SERVER_NAME}");
-    if args.iter().any(|a| a.contains(&key)) {
+    let own = own_config(codex_home).is_ok_and(|t| t.get("mcp_servers").is_some_and(|m| m.get(SERVER_NAME).is_some()));
+    if own || args.iter().any(|a| a.contains(&key)) {
         return;
     }
     let Some(cli) = cli else {
