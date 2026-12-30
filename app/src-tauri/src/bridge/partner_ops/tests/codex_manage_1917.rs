@@ -32,6 +32,7 @@ pub(super) struct FakeDesk {
     pub rollout: Mutex<Option<PathBuf>>,
     pub blows_up: AtomicBool,
     pub lets_go: AtomicBool,
+    pub busy_later: AtomicBool,
 }
 
 pub(super) const NEW: &str = "01a2b5d4-1111-7192-893f-f8e5443265ff";
@@ -65,7 +66,12 @@ impl Desk for FakeDesk {
         self.names.lock().unwrap().iter().filter(|(id, _)| id != except && self.is_open(id)).map(|(_, shown)| shown.clone()).collect()
     }
     fn look(&self, _id: &str) -> Result<Option<Look>, String> {
-        self.look.lock().unwrap().clone().expect("這一步不該讀對話")
+        let mut held = self.look.lock().unwrap();
+        let now = held.clone().expect("這一步不該讀對話");
+        if let (true, Some(Ok(Some(next)))) = (self.busy_later.load(Ordering::SeqCst), held.as_mut()) {
+            next.status = "busy";
+        }
+        now
     }
     fn rollout(&self, _id: &str) -> Option<PathBuf> {
         self.rollout.lock().unwrap().clone()
@@ -153,6 +159,7 @@ impl OpsEnv for CodexEnv {
     fn mono_ms(&self) -> u64 { self.base.mono_ms() }
     fn handoff_wait_notice(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) -> Result<String, String> { self.base.handoff_wait_notice(shown, agents, minutes) }
     fn relabel_terminal(&self, old: &str, new: &str) { self.base.relabel_terminal(old, new) }
+    fn relaunch_blocked(&self) -> Option<String> { self.base.relaunch_blocked() }
     fn codex_manage(&self) -> bool { self.on }
     fn codex_desk(&self) -> &dyn Desk { &*self.desk }
 }
@@ -191,7 +198,7 @@ fn ops_with(r: &Rig, desk: &Arc<FakeDesk>, on: bool) -> Arc<PartnerOps> {
     ops
 }
 
-fn case_on(open: bool, on: bool) -> Case {
+pub(super) fn case_on(open: bool, on: bool) -> Case {
     let r = rig(Opt::default());
     let who = if open { rig_engine(&r, "codex", "小寇", Some(T), None) } else { rig_closed(&r, "codex", "小寇", T) };
     let desk = Arc::new(FakeDesk::default());

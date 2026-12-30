@@ -1,7 +1,4 @@
-//! 程序→終端（#2479）：給一個程序編號，認出它在終端對照表的哪一列。
-//!
-//! 只看四樣：包裝殼命令列裡的結束暗號、終端服務（或自己視窗）的程序編號與建立時間、父子鏈各段的建立時間先後、中途有沒有別的代理程序。
-//! 不看標題、夥伴名或程序名來決定是哪一列。認不出來一律回 None，不猜。
+use super::owner::Found;
 use super::{Session, StoreTerm, TermService};
 use crate::bridge::procscan;
 use crate::launch::stuck_resume::PartnerRef;
@@ -59,7 +56,7 @@ pub(super) fn default_session_pids() -> SessionPids {
     Arc::new(|| {
         #[cfg(not(test))]
         {
-            let records = crate::launch::console::read_sessions(crate::claude_dirs::session_dirs());
+            let records = crate::launch::console::read_every_session(crate::claude_dirs::session_dirs());
             records.iter().filter_map(|s| u32::try_from(s.get("pid")?.as_u64()?).ok()).collect()
         }
         #[cfg(test)]
@@ -236,15 +233,18 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.term_among(os, pid, rows)
     }
 
-    /// 收發橋交來的這一位在哪一列。先照程序認；認不出（沒有程序可看的引擎）才看開窗時帶的對話編號，
-    /// 剛好一列帶著它才算。兩種認法都是現行的列優先
-    fn spot_of(&self, os: &dyn Os, seen: &TermSeen) -> Option<Spot> {
-        if let Some(row) = self.term_of_process(os, seen.pid).and_then(|term| self.row_of_term(&term)) {
+    pub(super) fn row_opener(&self, os: &dyn Os, pid: u32) -> Option<String> {
+        self.spot_of_process(os, pid).and_then(|spot| self.opener_of_spot(&spot))
+    }
+
+    fn spot_of_process(&self, os: &dyn Os, pid: u32) -> Option<Spot> {
+        if let Some(row) = self.term_of_process(os, pid).and_then(|term| self.row_of_term(&term)) {
             return Some(Spot::Current(row));
         }
-        if let Some(term) = self.term_of_parked(os, seen.pid) {
-            return Some(Spot::Parked(term));
-        }
+        self.term_of_parked(os, pid).map(Spot::Parked)
+    }
+
+    fn spot_of_talk(&self, seen: &TermSeen) -> Option<Spot> {
         let session = seen.session.as_deref()?;
         self.row_of_session(session).map(Spot::Current).or_else(|| self.parked_of_session(session).map(Spot::Parked))
     }
@@ -252,6 +252,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// 現行列的終端鍵（照面板編號）
     fn key_of_row(&self, row: &str) -> Option<TermId> {
         self.inner.lock().unwrap().sessions.iter().find(|s| s.id == row).and_then(session_key)
+    }
+
+    fn opener_of_spot(&self, spot: &Spot) -> Option<String> {
+        let g = self.inner.lock().unwrap();
+        match spot {
+            Spot::Current(row) => g.sessions.iter().find(|s| s.id == *row)?.opened_by.clone(),
+            Spot::Parked(key) => g.parked.iter().find(|t| parked_key(t).as_ref() == Some(key))?.opened_by.clone(),
+        }
     }
 
     pub(super) fn is_codex_row(&self, row: &str) -> bool {
@@ -262,8 +270,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.follow_new_talks(seen)?;
         let mut on_rows: Vec<(String, &PartnerId)> = Vec::new();
         let mut viewable: Vec<(TermId, PartnerId)> = Vec::new();
+        let mut found = Vec::new();
         for s in seen {
-            match self.spot_of(os, s) {
+            let by_process = self.spot_of_process(os, s.pid);
+            let sure = by_process.is_some() || s.pid == 0;
+            let spot = by_process.or_else(|| self.spot_of_talk(s));
+            found.push(Found::new(s, spot.as_ref().filter(|_| sure).map(|spot| self.opener_of_spot(spot))));
+            match spot {
                 Some(Spot::Current(row)) if !s.waiting && !self.is_codex_row(&row) => on_rows.push((row, &s.partner)),
                 Some(Spot::Current(row)) => viewable.extend(self.key_of_row(&row).map(|key| (key, s.partner.clone()))),
                 Some(Spot::Parked(key)) => viewable.push((key, s.partner.clone())),
@@ -282,10 +295,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             }
             g.viewable = viewable;
         }
-        if changed { self.persist() } else { Ok(()) }
+        let saved = if changed { self.persist() } else { Ok(()) };
+        self.note_owners(os, &found).and(saved)
     }
 
-    /// 本機看畫面照這個代號找列的條件；沒給代號＝None
     pub(super) fn view_key(&self, partner_id: Option<&PartnerId>) -> Option<ViewKey> {
         let id = partner_id?.clone();
         let g = self.inner.lock().unwrap();
