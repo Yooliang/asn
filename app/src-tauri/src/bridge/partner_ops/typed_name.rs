@@ -39,11 +39,9 @@ impl PartnerOps {
             NameScope::AcpRename => {
                 let os = self.env.os();
                 let same = |n: &str| n.eq_ignore_ascii_case(typed);
-                // 不分大小寫那一路照舊，另外加上「同一個名字」的判斷
                 let claude = self.live_claude_where(None, |shown| same(shown) || Self::window_called(shown, typed));
                 let pi_dir = super::engines::pi::windows_dir(&self.env.pi_home());
-                let pi = super::engines::pi::read_windows(&pi_dir, self.env.now_ms(), |p| os.alive(p)).iter().any(|w| same(&w.name));
-                // 等本人按確認的夥伴視窗（還沒有 sessions 檔）也占著名字（#1636）
+                let pi = super::engines::pi::read_every_window(&pi_dir, self.env.now_ms(), |p| os.alive(p)).iter().any(|w| same(&w.name));
                 claude || pi || (self.protect)(typed, 0) || crate::notice_name::is_reserved_name(typed) || crate::launch::awaiting::real_holds_name(typed, true)
             }
         }
@@ -56,10 +54,9 @@ impl PartnerOps {
         !self.live_windows(|w| w.pid != t.pid && Self::window_called(&w.raw, &t.name)).is_empty()
     }
 
-    /// sessions 檔裡現名符合 `hit`、程序還活著的 Claude 視窗有沒有（只看程序活著，與舊的撞名檢查一致）。`except_pid` 那一扇不算
     fn live_claude_where(&self, except_pid: Option<u32>, hit: impl Fn(&str) -> bool) -> bool {
         let os = self.env.os();
-        console::read_sessions(&self.dirs.sessions).iter().any(|s| {
+        console::read_every_session(&self.dirs.sessions).iter().any(|s| {
             let pid = s.get("pid").and_then(Value::as_u64);
             s.get("name").and_then(Value::as_str).is_some_and(&hit) && pid.is_some_and(|p| p != 0 && except_pid.is_none_or(|e| u64::from(e) != p) && os.alive(p as u32))
         })

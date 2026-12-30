@@ -50,10 +50,9 @@ pub(crate) fn name_held_by_other(live: &[(String, Option<String>)], name: &str, 
     live.iter().any(|(n, sid)| n == name && sid.as_deref() != Some(session))
 }
 
-/// 真實環境：活著的視窗（名字，對話編號）。讀不到 session 資料夾當沒有
 #[cfg(desktop)]
 pub(crate) fn live_windows_real() -> Vec<(String, Option<String>)> {
-    crate::bridge::roster::read_sessions_with(crate::claude_dirs::session_dirs(), crate::heartbeat::session_alive, 0, "")
+    crate::bridge::roster::read_every_session_with(crate::claude_dirs::session_dirs(), crate::heartbeat::session_alive)
         .unwrap_or_default()
         .into_iter()
         .map(|w| (w.name, w.session_id))
