@@ -13,8 +13,14 @@ test('#6469 本人驗證框名字片段：清理、32 字截斷與指紋順序�
   const describe = consent.slice(consent.indexOf('pub fn describe('), consent.indexOf('/// 可以收掉的舊檔'))
   assert.ok(describe.includes('crate::text_clip::clip_utf16(&crate::device_id::clean_owner_name(local_name), NAME_SHOW_MAX)'), '名字先清理再截到 32 字才進框')
   assert.ok(describe.indexOf('clean_owner_name(') < describe.indexOf('let tail'), '先處理名字、後接指紋')
-  for (const line of ['記住{name}{tail}', '忘記{name}{tail}', '在{name}打字{tail}', '開啟{name}的終端{tail}', '重新記住{name}{tail}']) {
-    assert.ok(describe.includes(`"${line}"`), `指紋接在名字之後：${line}`)
+  for (const line of [
+    'Action::Confirm => format!("記住{name}{tail}")',
+    'Action::Forget => format!("忘記{name}{tail}")',
+    'Action::Input => format!("在{name}打字{tail}")',
+    'Action::Screen => format!("開啟{name}的終端{tail}")',
+    'Action::Restore => format!("重新記住{name}{tail}")',
+  ]) {
+    assert.ok(describe.includes(line), `指紋接在名字之後：${line}`)
   }
   assert.ok(describe.includes('fp_grouped.chars().filter(|c| !c.is_control()).take(9)'), '指紋只取前兩組、去掉控制字元')
   assert.ok(consent.includes('crate::device_id::owner_given_name(peer)'), '框上名字經 owner_given_name 過濾')

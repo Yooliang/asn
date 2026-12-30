@@ -1,7 +1,8 @@
 use super::inbox_ledger::{
     count, is_msg, ledger_fill, ledger_hot_row, ledger_intake, row_seq, seq_of, text, CONTEXT, LEDGER_VERSION,
 };
-use super::ledger_files::{failed, file_names, flat, number, passed, refuse, Access, Answer, Ledger, Room, Writer};
+use super::ledger_desk::is_person;
+use super::ledger_files::{failed, file_names, flat, number, only_people_saw, passed, refuse, Access, Answer, Ledger, Room, Writer};
 use super::private_fs;
 use super::room_cursor::{clip, norm, ranges_json, read_ranges, ROOM_ACK_MAX};
 use serde_json::{json, Map, Value};
@@ -11,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 const MAX_SEQ: i64 = i64::MAX;
 
-fn raise(seat: &mut Value, key: &str, to: i64) {
+pub(crate) fn raise(seat: &mut Value, key: &str, to: i64) {
     if to > number(&seat[key]) {
         seat[key] = json!(to);
     }
@@ -34,7 +35,7 @@ pub(crate) fn settled(cursor: &Value, seq: i64) -> bool {
     seq <= number(&cursor["acked_seq"]) || ahead_of(cursor).iter().any(|(lo, hi)| (*lo..=*hi).contains(&seq))
 }
 
-fn new_seat(visible: i64, cloud: &Value, letters: &Value) -> Value {
+pub(crate) fn new_seat(visible: i64, cloud: &Value, letters: &Value) -> Value {
     let read = number(&cloud["read_seq"]).max(visible);
     let unfinished = letters.as_object().into_iter().flatten().filter(|(_, l)| l["end"].is_null()).filter_map(|(seq, _)| seq.parse::<i64>().ok()).min();
     let acked = count(&cloud["acked_seq"]).unwrap_or_else(|| unfinished.map_or(read, |seq| read.min(seq - 1))).max(visible);
@@ -85,7 +86,7 @@ fn seat_members(room: &mut Room, members: &[Value], cursors: &Value, starts: &Va
         }
     }
     let end = room.end;
-    for (_, seat) in room.seats.iter_mut().filter(|(id, seat)| !here.contains(&id.as_str()) && seat["left_at_seq"].is_null()) {
+    for (_, seat) in room.seats.iter_mut().filter(|(id, seat)| !here.contains(&id.as_str()) && !is_person(id) && seat["left_at_seq"].is_null()) {
         seat["left_at_seq"] = json!(end);
     }
     room.seats_lost &= !unplaced.is_empty();
@@ -106,7 +107,7 @@ fn done_in_cloud(room: &Room, member: &str, cloud: &Value, now: i64) -> Answer<V
 
 pub(crate) fn missing_of(room: &mut Room) -> Answer<Map<String, Value>> {
     let mut missing = Map::new();
-    for member in room.live() {
+    for member in room.partners() {
         if let Some(ranges) = room.settle(&member)? {
             missing.insert(member, ranges);
         }
@@ -115,11 +116,12 @@ pub(crate) fn missing_of(room: &mut Room) -> Answer<Map<String, Value>> {
 }
 
 fn pull_from(room: &Room) -> i64 {
-    if room.end > 0 {
-        return room.end;
-    }
+    if room.end > 0 { room.end } else { first_pull(room) }
+}
+
+fn first_pull(room: &Room) -> i64 {
     let start = |seat: &Value| (number(&seat["cursor"]["acked_seq"]) - CONTEXT as i64).max(number(&seat["visible_from_seq"]));
-    room.live().iter().map(|m| start(&room.seats[m])).min().unwrap_or(0)
+    room.partners().iter().map(|m| start(&room.seats[m])).min().unwrap_or(0)
 }
 
 pub(crate) fn ledger_sync(w: &Writer, book: &Value, cloud: &Value, now: i64) -> Value {
@@ -135,6 +137,7 @@ fn sync(w: &Writer, book: &Value, cloud: &Value, now: i64) -> Answer<Value> {
         room.name = cloud["name"].clone();
     }
     let cursors = &cloud["cursors"];
+    let before = room.partners();
     let unplaced = cloud["members"].as_array().map(|members| seat_members(&mut room, members, cursors, &cloud["starts"])).unwrap_or_default();
     let (mut events, mut backfilled) = (Vec::new(), Map::new());
     for member in room.live() {
@@ -156,19 +159,28 @@ fn sync(w: &Writer, book: &Value, cloud: &Value, now: i64) -> Answer<Value> {
     if room.dirty() {
         room.rewrite_hot()?;
     }
+    let joined: Vec<String> = room.partners().into_iter().filter(|m| !before.contains(m)).collect();
+    if room.end > 0 && !joined.is_empty() {
+        if before.is_empty() {
+            room.pull_again_from(first_pull(&room))?;
+        }
+        let start = |m: &String| number(&room.seats[m]["cursor"]["acked_seq"]).max(number(&room.seats[m]["visible_from_seq"]));
+        let after = joined.iter().map(start).min().unwrap_or(0);
+        room.doubt_gaps(after)?;
+    }
     room.add_events(events)?;
     let missing = missing_of(&mut room)?;
     room.save()?;
-    Ok(json!({"ok": true, "written_seq": pull_from(&room), "live": room.live().len(), "backfilled": backfilled, "missing": missing, "unplaced": unplaced}))
+    Ok(json!({"ok": true, "written_seq": pull_from(&room), "live": room.partners().len(), "backfilled": backfilled, "missing": missing, "unplaced": unplaced}))
 }
 
-struct Page {
+pub(crate) struct Page {
     rows: Vec<Value>,
     last: i64,
     full: bool,
 }
 
-fn read_page(room: &str, batch: &Value) -> Answer<Page> {
+pub(crate) fn read_page(room: &str, batch: &Value) -> Answer<Page> {
     let bad = || {
         elog!("[ledger] {room}: refused a batch it cannot read");
         refuse("bad_request")
@@ -201,7 +213,7 @@ fn read_page(room: &str, batch: &Value) -> Answer<Page> {
 
 fn to_wake(room: &Room, rows: &[Value], only: Option<&str>) -> Map<String, Value> {
     let mut woken = Map::new();
-    for member in room.live().into_iter().filter(|m| only.is_none_or(|o| o == m)) {
+    for member in room.partners().into_iter().filter(|m| only.is_none_or(|o| o == m)) {
         let (seat, letters) = (&room.seats[&member], room.letters(&member));
         let fresh: Vec<Value> = rows
             .iter()
@@ -222,7 +234,7 @@ pub(crate) fn ledger_accept(w: &Writer, book: &Value, batch: &Value) -> Value {
 
 fn accept(w: &Writer, book: &Value, batch: &Value) -> Answer<Value> {
     let mut room = w.ledger.room(book, Access::Change)?;
-    if room.live().is_empty() {
+    if room.partners().is_empty() {
         return Err(refuse("not_member"));
     }
     let page = read_page(&room.id, batch)?;
@@ -237,7 +249,7 @@ fn accept(w: &Writer, book: &Value, batch: &Value) -> Answer<Value> {
     Ok(json!({"ok": true, "written_seq": room.end, "pull": behind, "woken": to_wake(&room, &fresh, only), "missing": missing}))
 }
 
-fn take(room: &mut Room, page: Page, batch: &Value) -> Answer<Vec<Value>> {
+pub(crate) fn take(room: &mut Room, page: Page, batch: &Value) -> Answer<Vec<Value>> {
     let got = ledger_intake(&json!({
         "written_seq": room.end, "since": batch["since"], "seen_from": batch["seen_from"], "push": batch["push"], "rows": page.rows, "last_seq": page.last, "full": page.full,
     }));
@@ -249,13 +261,33 @@ fn take(room: &mut Room, page: Page, batch: &Value) -> Answer<Vec<Value>> {
     Ok(rows)
 }
 
-fn fill(room: &mut Room, member: &str, page: &Page, batch: &Value) -> Answer<Vec<Value>> {
+fn whole_letters(rows: &[Value], member: &str, page: &Page) -> Vec<Value> {
+    let mut rows = rows.to_vec();
+    for row in rows.iter_mut().filter(|row| is_msg(row) && !is_person(member) && only_people_saw(row)) {
+        if let Some(sent) = page.rows.iter().find(|new| seq_of(new) == seq_of(row)) {
+            row["msg"] = sent["msg"].clone();
+        }
+    }
+    rows
+}
+
+fn keep_gaps(rows: &[Value], filled: Vec<Value>) -> Vec<Value> {
+    let mut filled: BTreeMap<i64, Value> = filled.into_iter().filter(is_msg).map(|r| (seq_of(&r), r)).collect();
+    rows.iter().map(|r| if is_msg(r) { filled.remove(&seq_of(r)) } else { None }.unwrap_or_else(|| r.clone())).collect()
+}
+
+pub(crate) fn fill(room: &mut Room, member: &str, page: &Page, batch: &Value) -> Answer<Vec<Value>> {
     let visible = number(&room.seat(member)?["visible_from_seq"]);
     let since = count(&batch["since"]).filter(|since| *since >= visible).ok_or_else(|| refuse("bad_request"))?;
+    let bridged = !room.partners().is_empty();
     let mut fresh = Vec::new();
     let mut patch = |rows: &[Value]| -> Answer<Option<Vec<Value>>> {
+        let rows = whole_letters(rows, member, page);
         let got = passed(ledger_fill(&json!({"rows": rows, "member": member, "since": since, "got": page.rows, "last_seq": page.last, "full": page.full})))?;
-        let new = got["rows"].as_array().cloned().unwrap_or_default();
+        let mut new = got["rows"].as_array().cloned().unwrap_or_default();
+        if bridged && is_person(member) {
+            new = keep_gaps(&rows, new);
+        }
         let had: BTreeSet<i64> = rows.iter().filter(|r| r["per"].get(member).is_some()).map(seq_of).collect();
         fresh.extend(new.iter().filter(|r| r["per"][member]["for_me"] == true && !had.contains(&seq_of(r))).cloned());
         Ok((new != rows).then_some(new))
@@ -282,7 +314,7 @@ pub(crate) fn ledger_report(w: &Writer, book: &Value) -> Value {
 fn report(w: &Writer, book: &Value) -> Answer<Value> {
     let room = w.ledger.room(book, Access::Look)?;
     let mut owed = Map::new();
-    for member in room.live() {
+    for member in room.partners() {
         let seat = &room.seats[&member];
         let (cursor, told) = (&seat["cursor"], &seat["reported"]);
         let above = |key: &str| Some(number(&cursor[key])).filter(|n| *n > number(&told[key]));
@@ -351,7 +383,7 @@ pub(crate) fn files_by_room(ledger: &Ledger, wanted: impl Fn(&str) -> bool) -> A
     Ok(found)
 }
 
-fn drop_half_written(ledger: &Ledger) -> Answer<()> {
+pub(crate) fn drop_half_written(ledger: &Ledger) -> Answer<()> {
     for (id, path) in files_by_room(ledger, private_fs::is_leftover)? {
         let _held = ledger.hold(&id)?;
         remove(&path)?;
@@ -370,7 +402,7 @@ pub(crate) fn ledger_boot(w: &Writer) -> Value {
         }
         let missing = missing_of(&mut room)?;
         room.save()?;
-        Ok(Some(json!({"written_seq": pull_from(&room), "live": room.live().len(), "missing": missing})))
+        Ok(Some(json!({"written_seq": pull_from(&room), "live": room.partners().len(), "missing": missing})))
     }))
 }
 
