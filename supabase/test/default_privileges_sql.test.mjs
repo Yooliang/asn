@@ -30,13 +30,10 @@ let PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  await db.exec(`alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  return track(await PGlite.after([SUPABASE_STUBS, `alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;`)
-  for (const f of files.filter(f => f < MIG)) await db.exec(runnable(readMigration(f)))
-  return db
+    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;`,
+    ...files.filter(f => f < MIG).map(f => runnable(readMigration(f)))]))
 }
 const apply = db => db.exec(readMigration(MIG))
 const rollback = db => db.exec(fs.readFileSync(ROLLBACK, 'utf8'))

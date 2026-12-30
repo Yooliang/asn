@@ -203,7 +203,7 @@ impl Core {
             return format!("[收發室] 轉交給 {target} 沒有成功：{why}");
         }
         if fail_notice::quota_spent(why) {
-            return format!("{}{target} 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。", dev_prefix::OLD_HEAD);
+            return format!("{}{target} 的{}，這封可能沒做完，再寄一次之前先看一下。", dev_prefix::OLD_HEAD, fail_notice::spent_text(why));
         }
         let said = fail_notice::plain_why(why);
         if why.contains(RECEIVED) {
