@@ -23,8 +23,8 @@ impl Sink for Out {
     fn record(&self, line: &str) {
         self.records.borrow_mut().push(line.to_string());
     }
-    fn resume(&self, partners: Vec<Member>, resume: bool) {
-        self.resumes.borrow_mut().push((partners, resume));
+    fn resume(&self, inc: &Incident) {
+        self.resumes.borrow_mut().push((inc.partners.clone(), inc.resume));
     }
 }
 
