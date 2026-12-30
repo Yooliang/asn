@@ -144,7 +144,7 @@
     "app/ui/lib/mobile/mobile-dictation.mjs": 17,
     "app/ui/lib/mobile/mobile-guides.mjs": 3,
     "app/ui/lib/mobile/mobile-known-peers.mjs": 26,
-    "app/ui/lib/mobile/mobile-launch.mjs": 55,
+    "app/ui/lib/mobile/mobile-launch.mjs": 54,
     "app/ui/lib/mobile/mobile-ops.mjs": 4,
     "app/ui/lib/mobile/mobile-push.mjs": 8,
     "app/ui/lib/mobile/mobile-remote-view.mjs": 2,

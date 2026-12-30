@@ -415,6 +415,7 @@
           <option v-if="partnerDlg.model &amp;&amp; !launchModelPick" :value="partnerDlg.model" disabled>{{ partnerDlg.model }}</option>
         </select>
       </label>
+      <asn-note kind="info" v-if="dlgPiPick &amp;&amp; piChoice.note">{{ piChoice.note }}</asn-note>
       <asn-note kind="info" aria-label="型號清單說明" v-if="!dlgPiPick &amp;&amp; launchModel.show &amp;&amp; launchModel.hint">{{ launchModel.hint }}</asn-note>
       <asn-note kind="warn" v-if="!dlgPiPick &amp;&amp; launchModel.note &amp;&amp; launchModel.canRetry" aria-label="型號清單狀況" :action-label="launchModel.retryLabel || '重新讀取'" @action="reloadLaunchModels">{{ launchModel.note }}</asn-note>
       <asn-status kind="warn" v-else-if="!dlgPiPick &amp;&amp; launchModel.note" aria-label="型號清單狀況" :text="launchModel.note"></asn-status>
