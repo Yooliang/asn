@@ -5,7 +5,7 @@ import { VENDOR_LOGIN_GIVE_UP_MS, VENDOR_LOGIN_POLL_MS } from '../../ui/lib/laun
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 
 const REPLY = [
   { provider: 'anthropic', state: 'ready' }, { provider: 'openai-codex', state: 'ready' }, { provider: 'openai', state: 'not_ready' }, { provider: 'xai', state: 'not_ready' },
@@ -88,6 +88,20 @@ test('#594 pi 登入：已登入的不開；等太久改請人按重新檢查；
   assert.deepEqual([r.asked.length, r.ui.view().asked], [n, ''])
 })
 
+test('#594 pi 登入：視窗正在開的時候再按，不會開第二個', async () => {
+  let ready = null, opened = 0
+  const r = rig({ login: () => { opened += 1; return new Promise(ok => { ready = ok }) } })
+  await r.ui.show()
+  void r.ui.open('xai')
+  void r.ui.open('minimax')
+  await settle()
+  assert.deepEqual([opened, r.ui.view().opening], [1, 'xai'])
+  ready()
+  await settle()
+  assert.equal(r.ui.view().asked, 'xai')
+  r.ui.leave()
+})
+
 test('#594 pi 登入：失效的那家等夥伴回得了信才算好，正在試的時候不算，不拿 pi 說的已登入當作好了', async () => {
   const r = rig()
   const who = pi('小派', 'anthropic/claude-opus-5')
@@ -154,6 +168,7 @@ test('#594 pi 登入：查不到、視窗開不起來都要說，原文進記錄
   r.say(REPLY.map(x => ({ ...x, state: 'unknown' })))
   await r.ui.recheck()
   assert.equal(r.ui.view().failed, true, '全部查不到也算沒查到')
+  assert.equal(stateOf(r.ui, 'anthropic'), 'in', '全部查不到也不蓋掉上次查到的')
   await r.ui.open('xai')
   assert.match(r.ui.view().error, /沒有權限/)
   assert.ok(JSON.stringify(r.logs.map(l => l.map(String))).includes('exit 3') && r.logs.some(l => String(l[1]).includes('EACCES')))
@@ -199,6 +214,6 @@ test('#594 授權分頁：開視窗之後教他打什麼；失效的另外講什
 })
 
 test('#594 授權分頁：沒裝 pi、別台電腦都沒有這一塊', async () => {
-  await page(null, (m, box) => assert.equal(box, null))
-  await page(view(), (m, box) => assert.equal(box, null), device({ key: 'M', self: false }))
+  await page(null, m => assertNoEl(m, '[data-vendor="pi"]', '沒裝 pi'))
+  await page(view(), m => assertNoEl(m, '[data-vendor="pi"]', '別台電腦'), device({ key: 'M', self: false }))
 })

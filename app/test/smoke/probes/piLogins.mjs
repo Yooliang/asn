@@ -1,7 +1,7 @@
 import { NO_SCROLL_JS, OK_CATCH_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
-const source = () => `(async () => {
+const source = probe => `(async () => {
   try {
   ${SLEEP_JS}
   ${SHOWN_JS}
@@ -15,6 +15,12 @@ const source = () => `(async () => {
   if (!await until(() => all('.dv-auth-tab')[0])) return { ok: false, why: '這台的細部頁沒有「授權」' };
   all('.dv-auth-tab')[0].click();
   const box = () => all('[data-vendor="pi"]')[0];
+  if (${probe.piLogins === 'none'}) {
+    if (!await until(() => all('[data-vendor]')[0])) return { ok: false, why: '授權分頁沒有打開' };
+    await sleep(500);
+    if (box()) return { ok: false, why: '這台沒裝 pi，不該有這一塊' };
+    return { ok: true };
+  }
   if (!await until(() => box() && all('[data-provider]', box()).length === 7)) return { ok: false, why: '授權分頁沒有七列 pi 登入：' + (box()?.textContent ?? '沒有這一塊').slice(0, 120) };
   const row = p => box().querySelector('[data-provider="' + p + '"]');
   if (all('[data-provider]', box())[0] !== row('anthropic') || row('anthropic').dataset.state !== 'lost') return { ok: false, why: '失效的那家應該排第一' };
@@ -37,12 +43,13 @@ export default {
   key: 'piLogins',
   kind: '授權分頁的 pi 登入檢查',
   source,
-  scenarios: [at('list-pi-logins', { width: 1000, height: 1000 }), at('list-pi-logins-narrow', { width: 390, height: 1000 })],
+  scenarios: [at('list-pi-logins', { width: 1000, height: 1000 }), at('list-pi-logins-narrow', { width: 390, height: 1000 }), at('list-pi-logins-none', { width: 1000, height: 1000, probe: { piLogins: 'none' } })],
   table: (scenario, t) => {
     if (!scenario.state?.piLogins) return undefined
+    const pi = scenario.probe.piLogins !== 'none'
     return {
       store_load: storeWithMe(t, settingMe('devices')), relay_list: { members: [{ id: SELF, agents: [PI_PARTNER] }] },
-      pi_setup_status: { pi: true, ext: true, installed: true, stale: 0 }, ai_cli_login: { ok: true },
+      pi_setup_status: { pi, ext: pi, installed: true, stale: 0 }, ai_cli_login: { ok: true },
       pi_providers: Object.entries(STATES).map(([provider, state]) => ({ provider, state })),
     }
   },
