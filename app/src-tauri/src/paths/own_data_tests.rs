@@ -125,10 +125,10 @@ fn _9046_舊版換完但有檔案刪不掉_後來的人已經在用了_原位算
 fn _9046_已經分開的_關掉開關也照用自己的_不會退回去看到別人的() {
     let d = tempfile::tempdir().unwrap();
     fs::create_dir_all(d.path().join("machine-yi/desktop")).unwrap();
-    assert!(in_use(&d.path().join("machine-yi")));
+    assert!(apart(&d.path().join("machine-yi")) && !apart(&d.path().join("machine-jia")) && !apart(Path::new("")));
     let own = crate::settings::src_scan::prod_source(include_str!("own_data.rs"));
     let body = own.split("pub fn in_use(").nth(1).unwrap().split("\n}\n").next().unwrap();
-    assert!(body.contains("active() || (") && body.contains("work_dir.join(OWN_DIR).is_dir()"), "{body}");
+    assert!(body.contains(r#"get_os("ASN_DATA").is_none() && (wanted() || apart(work_dir))"#), "{body}");
 }
 
 #[test]

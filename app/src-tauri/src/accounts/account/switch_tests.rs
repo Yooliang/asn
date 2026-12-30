@@ -291,6 +291,8 @@ fn _9046_上次是誰記得住_記不下來就不往下換() {
     fs::remove_dir(home.join("people.json")).unwrap();
     assert_eq!(claimed(&at, &home, &auth, "node1", refused("already_claimed")).unwrap().state, "other_account");
     assert_eq!(people::nodes_of(&home, Some("甲")), ["node1"]);
+    claimed(&at, &home, &auth, "node2", Ok(json!({}))).unwrap();
+    assert_eq!(people::nodes_of(&home, who(&auth).as_deref()), ["node2"], "後台說是他的就記下來");
 }
 
 #[test]

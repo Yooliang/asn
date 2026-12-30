@@ -47,8 +47,12 @@ pub fn active() -> bool {
     wanted() && crate::envc::get_os("ASN_DATA").is_none()
 }
 
+fn apart(work_dir: &Path) -> bool {
+    !work_dir.as_os_str().is_empty() && work_dir.join(OWN_DIR).is_dir()
+}
+
 pub fn in_use(work_dir: &Path) -> bool {
-    active() || (crate::envc::get_os("ASN_DATA").is_none() && !work_dir.as_os_str().is_empty() && work_dir.join(OWN_DIR).is_dir())
+    crate::envc::get_os("ASN_DATA").is_none() && (wanted() || apart(work_dir))
 }
 
 pub struct Start<'a> {
