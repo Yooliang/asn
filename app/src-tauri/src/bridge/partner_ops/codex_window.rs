@@ -37,7 +37,7 @@ impl PartnerOps {
         let Some(directory) = self.directory.lock().unwrap().clone() else { return failed(window_gone()) };
         let want = Pick { model: &op.model, effort: &op.effort };
         match switch_model(self.env.os(), &self.env.timing(), &directory, &partner.id, Some(status), &window.cwd, want, now, &|p| self.env.launch(p)) {
-            Ok(v) => ok(crate::i18n::text("zh-Hant", "partner.codex_switched", &[]), Some(json!({ "engine": "codex", "pid": v["pid"], "model": v["model"], "effort": v["effort"] }))),
+            Ok(v) => ok(crate::i18n::text("zh-Hant", "partner.model_switched", &[]), Some(json!({ "engine": "codex", "pid": v["pid"], "model": v["model"], "effort": v["effort"] }))),
             Err(e) => failed(e),
         }
     }
