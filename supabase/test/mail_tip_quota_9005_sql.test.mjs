@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 closeAtEnd()
-const F = '20261230150000_mail_tip_quota.sql'
+const F = '20261230153000_mail_tip_quota.sql'
 const down = fs.readFileSync(new URL(`../rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8')
 const A = P(1), B = P(2)
 const NOW = Date.parse('2026-12-30T06:00:00Z')
@@ -104,4 +104,22 @@ test('#9005 只有後台自己能呼叫；退回檔把兩支函式換回原樣�
   }
   await db.exec(read(F))
   assert.equal(await one(db, `to_regprocedure('${sigs[2]}') is not null`), true)
+})
+
+test('#9005 換過再套一次不變；要換的那一處不是剛好一處就整支停下，套用和退回都一樣', { skip }, async () => {
+  const db = await boot(() => true)
+  const src = () => one(db, "(select pg_get_functiondef('relay.mail_tip_person(text, jsonb)'::regprocedure))")
+  const now = await src()
+  await db.exec(read(F))
+  assert.equal(await src(), now)
+  const calls = { [read(F)]: 'public.asn_relay_partner_quota(p_partner)', [down]: 'relay.partner_quota_tight(p_partner)' }
+  for (const [sql, call] of Object.entries(calls)) {
+    for (const body of ['null::jsonb', `coalesce(${call}, ${call})`]) {
+      await db.exec(`create or replace function relay.mail_tip_person(p_partner text, p_quotas jsonb default '{}'::jsonb) returns jsonb language sql as $f$ select ${body} $f$`)
+      const kept = await src()
+      await assert.rejects(db.exec(sql), /找不到唯一一處額度/)
+      await db.exec('rollback')
+      assert.equal(await src(), kept)
+    }
+  }
 })
