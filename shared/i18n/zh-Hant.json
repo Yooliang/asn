@@ -215,6 +215,7 @@
   "model.pi_no_list": "讀不到這台 pi 的模型清單，請照 pi 裡的名稱輸入。",
   "model.pi_old_extension": "這個 pi 的 ASN 擴充還不能換思考強度，更新擴充後就會出現。",
   "model.pi_thinking_unknown": "那台電腦還沒回報哪些模型會思考，所以先不列思考強度。模型照樣可以換。",
+  "model.pi_unread": "讀不到那個視窗現在的設定，所以先不列思考強度；那台電腦的 ASN 太舊也會這樣。模型照樣可以換。",
   "model.provider": "提供者",
   "model.remote_unread": "讀不到那個視窗目前的模型",
   "model.reopen_busy": "正在切換…（舊視窗關掉、新視窗開好大約要十幾秒）",

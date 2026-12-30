@@ -44,9 +44,9 @@ export function createPiSwitcher({ api, selfNode, run = runPartnerOp }) {
       const result = info?.phase === 'done' ? info.result : null
       const thinking = result != null && Object.hasOwn(result, 'effort')
       const told = !list.length || raw.some(m => m?.thinking != null)
-      const note = thinking ? (told ? '' : t('model.pi_thinking_unknown')) : result ? t('model.pi_old_extension') : t('model.old_computer')
+      const note = thinking ? (told ? '' : t('model.pi_thinking_unknown')) : result ? t('model.pi_old_extension') : ''
       const choices = piChoices(list, { model: result?.model ?? friend.model, effort: result?.effort, thinking, note })
-      return { state: 'ready', reason: choices.typed ? t('model.pi_no_list') : '', choices }
+      return { state: 'ready', reason: choices.typed ? t('model.pi_no_list') : result ? '' : t('model.pi_unread'), choices }
     },
     request: ({ model = '', effort = '' }) => ({ op: 'model', input: { model, effort } }),
   }

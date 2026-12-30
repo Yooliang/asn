@@ -12,7 +12,7 @@ export function modelRoute(friend, selfNode) {
   if (engine === 'acp' && String(friend.engine).toLowerCase() === 'gemini') return 'gemini'
   if (engine === 'pi') return 'pi'
   if (engine !== 'claude') return 'op'
-  return friend.node === selfNode ? 'local' : 'remote'
+  return friend?.node === selfNode ? 'local' : 'remote'
 }
 
 export function modelSwitchBlock(friend, { selfNode, engine }) {
