@@ -1,5 +1,4 @@
-mod acp_options_1918_it;
-use super::*;
+mod acp_options_1918_it; use super::*;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, PidBook};
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
