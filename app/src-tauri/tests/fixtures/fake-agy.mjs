@@ -49,6 +49,9 @@ const flag = n => argv.includes(n)
 const opt = n => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : '' }
 const stateDir = process.env.FAKE_AGY_STATE || ''
 const out = o => process.stdout.write(JSON.stringify(o) + '\n')
+const rejects = when => process.env.FAKE_AGY_REJECT_MODEL === `${opt('--model')}@${when}`
+const REJECTED = `unknown model "${opt('--model')}"`
+if (rejects('start')) { process.stderr.write(`error: ${REJECTED}\n`); process.exit(1) }
 const stateFile = id => path.join(stateDir, `${id}.json`)
 const loadState = id => { try { return JSON.parse(fs.readFileSync(stateFile(id), 'utf8')) } catch { return {} } }
 const loadTurns = id => loadState(id).turns || 0
@@ -77,8 +80,10 @@ async function handle(line) {
   saveTurns(conv, turns)
   out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'DONE', step_type: 'user_input' } })
   const mail = content.includes('\n---\n') ? content.slice(content.indexOf('\n---\n') + 5) : content
-  let body = mail.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '')
-  body = body.replace(/以下是收發室替你記的往來記錄[\s\S]*?(?=\[RELAY 來信\])/, '')   // 換班接手帶進來的前情裡的舊暗號不算這一封的暗號
+  const at = mail.lastIndexOf('\n[ASN_BODY]\n')
+  const pre = at < 0 ? '' : mail.slice(0, mail.lastIndexOf('[ASN_HEAD]', at)).replace(/以下是收發室替你記的往來記錄[\s\S]*/, '')
+  const whole = at < 0 ? mail.slice(Math.max(0, mail.lastIndexOf('[RELAY 來信]'))) : mail.slice(at + 12).split('\n[ASN_BODY_END]')[0]
+  let body = whole.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '')
   const gate = /@@GATE\s+(\S+)/.exec(body)
   if (gate) {
     out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'ACTIVE', step_type: 'agent_response', text_delta: '...' } })
@@ -151,6 +156,7 @@ async function handle(line) {
   if (/@@HEAD/.test(body)) return resultOf(content.split('\n').find(l => l.startsWith('[RELAY 來信]')) ?? '')
   if (/授權已核可/.test(body)) return resultOf(`ran-after-grant (${flags})`)
   if ((t = /@@AUTH_ONCE\s+(\S+)/.exec(body)) && !fs.existsSync(t[1])) { fs.writeFileSync(t[1], 'x'); return fail('UNAUTHENTICATED (code 401): Request had invalid authentication credentials (authentication required)', 1) }
+  if (rejects('turn')) return fail(REJECTED, 1)
   const NETERR = 'API error (attempt 1): request failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse": read tcp 192.168.0.101:57534->172.217.113.4:443: wsarecv: A connection attempt failed'
   if ((t = /@@WRITE_NET\s+(\S+)/.exec(body))) {
     const si = step++
@@ -224,6 +230,6 @@ async function handle(line) {
   if ((t = /@@ENV\s+(\S+)/.exec(body))) return resultOf(`[env ${t[1]}=${process.env[t[1]] ? 'present' : 'absent'}]`)
   const hadPreamble = content.includes('ASN 收發室替你啟動的背景工作者')
   out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'DONE', step_type: 'agent_response', text_delta: 'x' } })
-  resultOf(`收到：${body.trim().slice(0, 80)} [第${turns}輪 ${flags}${hadPreamble ? ' 含說明' : ''} cwd=${path.basename(process.cwd())}]${process.env.FAKE_AGY_ECHO_PID === '1' ? ` (pid=${process.pid})` : ''}`)
+  resultOf(`收到：${(pre + body).trim().slice(0, 80)} [第${turns}輪 ${flags}${hadPreamble ? ' 含說明' : ''} cwd=${path.basename(process.cwd())}]${process.env.FAKE_AGY_ECHO_PID === '1' ? ` (pid=${process.pid})` : ''}`)
 }
 rl.on('close', () => process.exit(0))
