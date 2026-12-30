@@ -184,7 +184,7 @@ fn _9041_啟動順序_先清掉換走的人再搬_截圖_開發用的位置_開�
     assert!(at("account::switch::finish_at_startup(&desktop_dir") < at("own_data::at_startup(&desktop_dir"));
     assert!(at("own_data::at_startup(&desktop_dir") < at("settings::init("), "還沒讀設定就要決定好");
     let line = code.lines().find(|l| l.contains("own_data::at_startup(")).unwrap();
-    assert!(["shot.is_some()", "target_os = \"android\"", "\"ASN_DATA\"", "!bridge::own_windows::wanted()", "{ (desktop_dir.clone(), None) } else { own_data::at_startup("].iter().all(|s| line.contains(s)), "{line}");
+    assert!(["shot.is_some()", "target_os = \"android\"", "\"ASN_DATA\"", "!own_data::wanted()", "{ (desktop_dir.clone(), None) } else { own_data::at_startup("].iter().all(|s| line.contains(s)), "{line}");
 }
 
 #[test]

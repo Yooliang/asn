@@ -505,7 +505,7 @@ pub fn run() {
     }
     account::drop_old_skip(&desktop_dir, shot.is_some());
     account::switch::finish_at_startup(&desktop_dir, &identity::relay_home(), &node);
-    let (data_dir, own_note) = if shot.is_some() || cfg!(target_os = "android") || crate::envc::get_os("ASN_DATA").is_some() || !bridge::own_windows::wanted() { (desktop_dir.clone(), None) } else { own_data::at_startup(&desktop_dir, &work_dir, &node) };
+    let (data_dir, own_note) = if shot.is_some() || cfg!(target_os = "android") || crate::envc::get_os("ASN_DATA").is_some() || !own_data::wanted() { (desktop_dir.clone(), None) } else { own_data::at_startup(&desktop_dir, &work_dir, &node) };
     settings::init(settings::Roots { data: data_dir.clone(), home: identity::relay_home(), work: (!work_dir.as_os_str().is_empty()).then(|| work_dir.clone()) });
     settings::atomic::sweep_stale_in_background([Some(data_dir.clone()), Some(desktop_dir.clone()), Some(identity::relay_home()), (!work_dir.as_os_str().is_empty()).then(|| work_dir.clone())].into_iter().flatten().collect());
     #[cfg(all(desktop, feature = "gui"))]

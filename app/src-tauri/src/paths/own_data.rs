@@ -17,6 +17,10 @@ pub const SHARED: [&str; 13] = [
 
 static PAIRS: RwLock<Vec<(PathBuf, PathBuf)>> = RwLock::new(Vec::new());
 
+pub fn wanted() -> bool {
+    crate::flags::on_exact_1("ASN_OWN_WINDOWS")
+}
+
 pub fn is_shared(file: &str) -> bool {
     SHARED.iter().any(|s| file.get(..s.len()).is_some_and(|head| head.eq_ignore_ascii_case(s)))
 }
