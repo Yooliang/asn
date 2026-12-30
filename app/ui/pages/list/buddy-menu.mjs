@@ -110,7 +110,7 @@ bindSwitchAsk(watch, modelPick, () => friends.value.find(f => f.id === modelPick
 export function onModelRecord(e) { if (e.friendId && !isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, undefined, e.look) }
 export const buddySlots = computed(() => {
   const c = buddyMenuFriend.value
-  if (!c || !buddyOpItems.value.length || opNeverWorks('model', c)) return null
+  if (!c || !buddyOpItems.value.length || opNeverWorks('model', c, buddyOpsCtx.value)) return null
   const s = barSlots(c, { selfNode: info.node, api: true, ops: buddyOpsCtx.value })
   return { model: s[2] }
 })
