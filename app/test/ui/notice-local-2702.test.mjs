@@ -140,7 +140,7 @@ const KL = { removable: ['Gemini'], config: ['Gemini', 'Grok'] }
 test('_2702_通知列_舊內建通道夥伴_白話_不出現檔名與內部名詞_有補編號與移除兩個按鈕', () => {
   const [row] = buildLocalNotices({ keyless: KL })
   assert.equal(row.kind, 'keyless'); assert.equal(row.level, 'A'); assert.equal(row.dismissible, true)
-  assert.match(row.title, /^這台電腦上有 2 位內建通道夥伴現在不會出現在名單上$/, '去重後兩位')
+  assert.match(row.title, /^這台電腦上有 2 位背景夥伴現在不會出現在名單上$/, '去重後兩位')
   assert.match(row.text, /^這台電腦上，Gemini、Grok 這 2 位的設定不完整，所以沒有出現在名單上/); assert.match(row.text, /按「修好並重新載入」，ASN 會替它們補齊設定並重新載入，讓它們回到名單。/); assert.doesNotMatch(row.text, /補完就會回到名單/)
   assert.match(row.text, /這台電腦上還有 1 位舊的 Gemini 夥伴已經不能用了。按「移除舊夥伴」清掉它，再另外開新夥伴/)
   assert.doesNotMatch(row.title + row.text, INTERNAL)

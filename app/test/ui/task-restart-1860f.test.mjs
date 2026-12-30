@@ -53,7 +53,7 @@ test('#1860F-3 別台的框前面加那台的名字（前綴機制）', async ()
 })
 
 const ASN_BASE = '重啟 ASN？收發室會暫時斷線，代理視窗不受影響，之後會自動連回。'
-const ASN_PENDING = '重啟 ASN？還有 2 位代理沒接回，重啟 ASN 會讓這份名單遺失。請先在這台的工作管理員，按終端服務那一列的「重啟」把他們接回，再重啟 ASN。'
+const ASN_PENDING = '重啟 ASN？還有 2 位夥伴沒接回，重啟 ASN 會讓這份名單遺失。請先在這台的工作管理員，按終端服務那一列的「重啟」把他們接回，再重啟 ASN。'
 
 test('#1860F-3 有代理沒接回時，重啟 ASN 的確認框整句換成提醒、確認鈕照樣能按；沒有時是定稿', async () => {
   assert.equal(restartAsnText('', 2), ASN_PENDING)
@@ -112,7 +112,7 @@ test('#1860F-3 終端服務沒在跑（起不來之後）但這台用終端服�
   const calls = []
   const o2 = await opened(mk({ snapshot: noMux({ restart_pending: 2 }), api: { taskManagerRestartMux: async () => { calls.push('mux') }, taskManagerRestartAsn: async () => { calls.push('asn') } } }))
   o2.tm.askRestart(PLACEHOLDER)
-  assert.equal(o2.tm.view().tree.groups[0].restart.ask, '重啟終端服務？還有 2 位代理沒接回，重啟後會自動連回。')
+  assert.equal(o2.tm.view().tree.groups[0].restart.ask, '重啟終端服務？還有 2 位夥伴沒接回，重啟後會自動連回。')
   await o2.tm.confirmRestart()
   assert.deepEqual(calls, ['mux'])
   assert.equal(o2.tm.view().tree.groups[0].restart.busy, true, '重啟中顯示正在重啟')

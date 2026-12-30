@@ -25,10 +25,10 @@ export const TREE_TEXT = Object.freeze({
 
 export const restartAsnText = (prefix = '', pending = 0) =>
   pending > 0
-    ? `重啟${prefix} ASN？還有 ${pending} 位代理沒接回，重啟 ASN 會讓這份名單遺失。請先在這台的工作管理員，按終端服務那一列的「${TREE_TEXT.restart}」把他們接回，再重啟 ASN。`
-    : `重啟${prefix} ASN？收發室會暫時斷線，代理視窗不受影響，之後會自動連回。`
-export const restartMuxText = (n, prefix = '') => `重啟${prefix}終端服務？底下所有代理（${n} 個）會暫時斷線，之後會自動連回。`
-export const restartMuxNoneText = (n, prefix = '') => (n > 0 ? `重啟${prefix}終端服務？還有 ${n} 位代理沒接回，重啟後會自動連回。` : `重啟${prefix}終端服務？目前沒有在運行，按下後會重新啟動。`)
+    ? `重啟${prefix} ASN？還有 ${pending} 位夥伴沒接回，重啟 ASN 會讓這份名單遺失。請先在這台的工作管理員，按終端服務那一列的「${TREE_TEXT.restart}」把他們接回，再重啟 ASN。`
+    : `重啟${prefix} ASN？收發室會暫時斷線，夥伴視窗不受影響，之後會自動連回。`
+export const restartMuxText = (n, prefix = '') => `重啟${prefix}終端服務？底下所有夥伴（${n} 個）會暫時斷線，之後會自動連回。`
+export const restartMuxNoneText = (n, prefix = '') => (n > 0 ? `重啟${prefix}終端服務？還有 ${n} 位夥伴沒接回，重啟後會自動連回。` : `重啟${prefix}終端服務？目前沒有在運行，按下後會重新啟動。`)
 
 export const MUX_NONE_KEY = 'mux:none'
 const muxNoneRow = () => ({ kind: 'mux', name: '終端服務', engine: '', pid: 0, memory_bytes: null, started_ms: null, status: null, detail: null, by_asn: true, cwd: '', session_id: null, term_id: null, live: false, inside: null, mux_pid: null })
