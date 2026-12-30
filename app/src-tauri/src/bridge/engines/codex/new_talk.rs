@@ -27,6 +27,12 @@ struct Seat {
 #[derive(Default)]
 pub(super) struct Seats(HashMap<u32, Seat>);
 
+impl Seats {
+    pub fn windows_in(&self, open: &[String]) -> Vec<u32> {
+        self.0.iter().filter(|(_, s)| open.contains(&s.talk.id)).map(|(pid, _)| *pid).collect()
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Followed {
     pub behind: Vec<String>,

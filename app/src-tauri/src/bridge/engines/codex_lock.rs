@@ -16,18 +16,29 @@ fn holders_in(locks: &str, files: &[String]) -> Vec<u32> {
 }
 
 #[cfg(target_os = "linux")]
-pub fn holders(home: &Path, threads: &[String]) -> Vec<u32> {
+fn shown_in_locks(m: &std::fs::Metadata) -> String {
     use std::os::linux::fs::MetadataExt;
-    let dir = home.join("thread-writer-locks");
-    let files: Vec<String> = threads
-        .iter()
-        .filter_map(|t| std::fs::metadata(dir.join(format!("{t}.lock"))).ok())
-        .map(|m| {
-            let dev = m.st_dev();
-            let (major, minor) = (((dev >> 8) & 0xfff) | ((dev >> 32) & !0xfff), (dev & 0xff) | ((dev >> 12) & !0xff));
-            format!("{major:02x}:{minor:02x}:{}", m.st_ino())
-        })
-        .collect();
+    let dev = m.st_dev();
+    let (major, minor) = (((dev >> 8) & 0xfff) | ((dev >> 32) & !0xfff), (dev & 0xff) | ((dev >> 12) & !0xff));
+    format!("{major:02x}:{minor:02x}:{}", m.st_ino())
+}
+
+#[cfg(target_os = "linux")]
+fn lock_file(home: &Path, thread: &str) -> Option<std::fs::Metadata> {
+    std::fs::metadata(home.join("thread-writer-locks").join(format!("{thread}.lock"))).ok()
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn holder_since(locks: &str, home: &Path, thread: &str) -> Option<(u32, u64)> {
+    let m = lock_file(home, thread)?;
+    let pid = *holders_in(locks, &[shown_in_locks(&m)]).first()?;
+    let since = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+    Some((pid, since))
+}
+
+#[cfg(target_os = "linux")]
+pub fn holders(home: &Path, threads: &[String]) -> Vec<u32> {
+    let files: Vec<String> = threads.iter().filter_map(|t| lock_file(home, t)).map(|m| shown_in_locks(&m)).collect();
     if files.is_empty() {
         return vec![];
     }

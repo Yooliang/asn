@@ -654,7 +654,10 @@ impl Engine for CodexEngine {
         ENGINE_ID
     }
     fn window_pids(&self) -> Vec<u32> {
-        super::codex_lock::holders(&self.i.home, &self.i.open_threads.lock().unwrap())
+        let open = self.i.open_threads.lock().unwrap().clone();
+        let mut pids = super::codex_lock::holders(&self.i.home, &open);
+        pids.extend(self.i.seats.lock().unwrap().windows_in(&open));
+        pids
     }
     fn start(&self) {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, String)>();
