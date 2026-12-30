@@ -28,13 +28,13 @@ async fn _9185_同一家共用登入_失效只通知一次_寫幾位_好了再�
     let t = now();
     let mut h = eh(Some(json!([worker("小吉", "agy-stream", json!({})), worker("小米", "agy-stream", json!({})), grok("小葛")])), &[], "acp", &[]).await;
     assert!(h.told(t).await.is_empty());
-    h.try_mail(1, "小吉", "@@AUTH", "需要登入").await;
-    assert_eq!(h.told(t).await, ["小吉 gemini 2"]);
+    h.try_mail(1, "小米", "@@AUTH", "需要登入").await;
+    assert_eq!(h.told(t).await, ["小米 gemini 2"]);
     let sent = h.fr.wait_notices().remove(0);
     assert_eq!(sent["kind"], "login");
     assert!(!sent.to_string().contains("not logged"), "錯誤原文不往外送：{sent}");
 
-    h.try_mail(2, "小米", "@@AUTH", "需要登入").await;
+    h.try_mail(2, "小吉", "@@AUTH", "需要登入").await;
     assert_eq!(h.told(t + 3 * GAP).await.len(), 1, "同一家第二位也失效，是同一件事");
     h.try_mail(3, "小葛", "@@GROK_LOST", "需要登入").await;
     assert_eq!(h.told(t + 3 * GAP).await[1..], ["小葛 grok 1"]);

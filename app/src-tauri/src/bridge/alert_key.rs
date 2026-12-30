@@ -1,7 +1,3 @@
-//! 「已通知過」記錄的鍵（#2479）：有對話編號就用對話編號，沒有才用夥伴代號；名字不當鍵。
-//!
-//! 兩種鍵改名之後都不變，所以同一段對話、同一位夥伴的「已通知過」自然延續。
-//! 適用三份存檔：`wait-alerts.json`、`login-alerts.json`、`stuck-prompt-state.json`。
 use super::roster::valid_sid;
 use crate::partner::id::PartnerId;
 use serde::Serialize;
