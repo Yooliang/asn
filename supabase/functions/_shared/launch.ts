@@ -13,6 +13,7 @@ import type { LinkRef } from "./link_push.ts";
 import { rpcCall } from "./rpc_call.ts";
 import { NODE_ID_RE, UUID_RE } from "./id_format.ts";
 import { type dbDropped, reasonCounts } from "./read_sync.ts";
+import { clientIdArg } from "./send_client_id.ts";
 export const LAUNCH_NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PARTNER_NAME_MAX - 1}}$`);
 export const FIRST_MESSAGE_MAX = 4000;
 export { NODE_ID_RE };
@@ -78,14 +79,13 @@ const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 export async function requestLaunch(deps: LaunchDeps, actor: string, raw: Json, signedUser: string | null = null): Promise<Reply> {
   const req = parseLaunch(raw);
   if ("error" in req) return fail(req.error);
-  // 一律呼叫 10 參數版（#2903：預留夥伴編號只在這一版；沒帶型號與 pi 時三個參數都傳 null，檢查與以前相同）
-  const r = await call(deps, "asn_relay_launch", {
+  const args = {
     p_actor: actor, p_node: req.node, p_profile: req.profile, p_name: req.name, p_cwd: req.cwd, p_first: req.first_message,
     p_signed_user: signedUser, p_pi_provider: req.pi_provider, p_pi_model: req.pi_model, p_model: req.model,
-  });
+  };
+  const r = await call(deps, "asn_relay_launch", { ...args, ...clientIdArg(raw.client_id) }, args);
   if (isReply(r)) return r;
-  await deps.ring(r.data.bell_topic);
-  // 後台替這個視窗預留的夥伴編號（只有 claude 視窗才有）：格式合格才轉出，其餘丟掉
+  await deps.ring(r.data.bell_topic, {}, { cmd: "launch" });
   const pid = validLaunchPartnerId(r.data.partner_id);
   return { status: 200, body: pid ? { id: r.data.id, partner_id: pid } : { id: r.data.id } };
 }
@@ -225,7 +225,9 @@ function capProfiles(list: Json[], dropped: string[]): Json[] {
   return kept;
 }
 
-// dropped：丟掉一筆就推一個原因代碼（不含內容原文）
+const VENDOR_ID_RE = /^[a-z]{1,16}$/;
+const LAUNCH_VENDORS_MAX = 12;
+
 export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null | { error: string } {
   if (l === null) return null;
   if (!l || typeof l !== "object" || Array.isArray(l) || !Array.isArray(l.profiles) || !Array.isArray(l.cwd_allow)) return { error: "bad_request" };
@@ -250,9 +252,8 @@ export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null |
   }
   const out: Json = { profiles: capProfiles(profiles, dropped), cwd_allow: cwds };
   if (Number.isInteger(l.max_per_hour)) out.max_per_hour = l.max_per_hour;
-  // 能力旗標：電腦端能依 launch 的 model 開窗才送 true；只收布林值，其他型別丟掉
   if (typeof l.launch_model === "boolean") out.launch_model = l.launch_model;
-  // 整份太大：從後面逐筆丟資料夾（20 筆啟動設定自己放得下）
+  if (Array.isArray(l.launch_model_vendors)) out.launch_model_vendors = (l.launch_model_vendors as unknown[]).filter((v) => typeof v === "string" && VENDOR_ID_RE.test(v)).slice(0, LAUNCH_VENDORS_MAX);
   while (out.cwd_allow.length && jsonbTextBytes(out) > LAUNCHER_BYTES_MAX) {
     out.cwd_allow.pop();
     dropped.push("too_big");
@@ -268,10 +269,7 @@ export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null |
   return out;
 }
 
-// 名單回報附的啟動設定摘要：整理後寫入。回要併進名單成功回應的欄位；摘要本身不是這個形狀回 null（呼叫端回 400）。
-// #2506：有丟才帶 launcher_dropped（筆數與原因代碼，與名單的 dropped 分開：那個鍵是被丟的夥伴名字）；
-// 資料庫沒寫進去帶 launcher_error（代碼），名單照回成功。兩個鍵舊版電腦端都忽略
-export async function applyLauncher(rpc: LaunchDeps["rpc"], node: string, raw: Json): Promise<Record<string, unknown> | null> {
+export async function applyLauncher(rpc: LaunchDeps["rpc"], node: string, raw: Json, onChanged: () => void = () => {}): Promise<Record<string, unknown> | null> {
   const reasons: string[] = [];
   const l = sanitizeLauncher(raw, reasons);
   if (l && "error" in l) return null;
@@ -287,7 +285,7 @@ export async function applyLauncher(rpc: LaunchDeps["rpc"], node: string, raw: J
   } else if (data?.error) {
     console.warn("set_launcher", node, data.error);
     extra.launcher_error = String(data.error);
-  }
+  } else if (data?.changed === true) onChanged();
   return extra;
 }
 
@@ -298,7 +296,7 @@ export async function handleNodeLaunchAction(deps: LaunchDeps, me: { id: string 
   if (action === "launch") return await requestLaunch(deps, me.id, params, signedUser);
   if (action === "launchers") return await listLaunchers(deps, me.id, params?.ids, signedUser);
   if (action === "launch_pending") {
-    const r = await call(deps, "asn_relay_launch_pending", { p_node: me.id });
+    const r = await call(deps, "asn_relay_launch_pending", { p_node: me.id, ...(params?.again === true ? { p_again: true } : {}) }, { p_node: me.id });
     if (isReply(r)) return r;
     const c = await deps.rpc("asn_relay_launch_cancels_pending", { p_node: me.id });
     if (c.error) console.warn("launch_cancels_pending", me.id, c.error);
@@ -311,7 +309,7 @@ export async function handleNodeLaunchAction(deps: LaunchDeps, me: { id: string 
     const r = await call(deps, "asn_relay_launch_cancel", { p_actor: me.id, p_id: id, ...(signedUser ? { p_signed_user: signedUser } : {}) });
     if (isReply(r)) return r;
     const { bell_topic, ...body } = r.data;
-    if (typeof bell_topic === "string" && body.cancel_status === "pending") await deps.ring(bell_topic);
+    if (typeof bell_topic === "string" && body.cancel_status === "pending") await deps.ring(bell_topic, {}, { cmd: "launch" });
     return { status: 200, body };
   }
   if (action === "launch_cancel_result") {

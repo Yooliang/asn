@@ -106,7 +106,36 @@ async fn _6222_6223_6224_每種指令從連線來只叫醒自己那個迴圈_不
             texts.push(t);
         }
     }
-    assert_eq!(texts, vec![r#"{"v":1,"t":"resume","cursor":0}"#.to_string(), PING.to_string()], "沒帶序號的指令不算跳號，不多要一次補漏");
+    assert_eq!(Seen::Text(texts[0].clone()), hello("app"));
+    assert_eq!(texts.split_off(1), vec![r#"{"v":1,"t":"resume","cursor":0}"#.to_string(), PING.to_string()], "沒帶序號的指令不算跳號，不多要一次補漏");
+}
+
+#[tokio::test]
+async fn _8821_來問在線的指令_只叫醒在線回報_不當成門鈴_別的指令不叫醒它() {
+    for (kinds, woke) in [(["presence_ask", "perm_req"], true), (["acct_ask", "perm_req"], false)] {
+        let s = server(vec![token("tok-1")], once(kinds.map(cmd).to_vec())).await;
+        let rig = rig(&s.base, on(), pace());
+        let mut rings = listen(&rig);
+        assert_eq!(next(&mut rings).await, Ring::Joined);
+        if !woke {
+            assert_eq!(next(&mut rings).await, scoped("acct_ask"));
+        }
+        assert_eq!(next(&mut rings).await, scoped("perm_req"), "來問在線的不再往下傳");
+        let waked = futures_util::FutureExt::now_or_never(rig.relay.presence_wake.notified()).is_some();
+        assert_eq!(waked, woke, "{kinds:?}");
+    }
+}
+
+#[tokio::test]
+async fn _6187_開新夥伴與夥伴操作從連線來_叫醒橋去領_不順便去問別種指令() {
+    let s = server(vec![token("tok-1")], once(vec![cmd("partner_op"), cmd("launch")])).await;
+    let rig = rig(&s.base, on(), pace());
+    let mut rings = listen(&rig);
+    assert_eq!(next(&mut rings).await, Ring::Joined);
+    for kind in ["partner_op", "launch"] {
+        let ring = next(&mut rings).await;
+        assert_eq!((ring_actions(&ring), bridge_pull(&ring)), (vec![], BridgePull::Full), "{kind}");
+    }
 }
 
 #[tokio::test]
@@ -139,15 +168,17 @@ async fn _6222_遠端密碼_叫醒後沒有本人登入就不問後台_登入了
 }
 
 #[test]
-fn _6223_無畫面版只有指名帳號切換才叫醒_一般門鈴與接上時照舊等輪詢() {
+fn _8860_無畫面版的帳號切換_連線和沒帶種類的門鈴都叫得醒_別的指令與信不叫() {
     let rung = |ring: Ring| {
         let wake = tokio::sync::Notify::new();
         crate::bell::wake_acct(&ring, &wake);
         let woke = futures_util::FutureExt::now_or_never(wake.notified()).is_some();
         woke
     };
-    assert!(rung(scoped("acct_switch")));
-    for ring in [Ring::Joined, Ring::Down, Ring::Bell(BellKind::Legacy), scoped("mail"), scoped("perm_req"), scoped("something_new")] {
+    for ring in [scoped("acct_switch"), Ring::Joined, Ring::Bell(BellKind::Legacy), scoped("something_new")] {
+        assert!(rung(ring.clone()), "後台敲的門鈴沒帶種類，保底一小時才問一次，不能只靠連線：{ring:?}");
+    }
+    for ring in [Ring::Down, scoped("mail"), scoped("room"), scoped("roster"), scoped("perm_req"), scoped("view_req")] {
         assert!(!rung(ring.clone()), "{ring:?}");
     }
 }

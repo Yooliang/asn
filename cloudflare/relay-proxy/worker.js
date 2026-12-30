@@ -19,6 +19,18 @@ const LINK_PING = '{"v":1,"t":"ping"}'
 const LINK_PONG = '{"v":1,"t":"pong"}'
 const LINK_REPLACED = '{"v":1,"t":"replaced"}'
 const LINK_CLOSE_REPLACED = 4409
+const LINK_CLOSE_VERSION = 4426
+const LINK_AGREED = '{"v":1,"t":"hello"}'
+const LINK_CONTENT = ['msg', 'cmd']
+const LINK_TAKES = new Map([
+  [1, new Map([['app', ['msg', 'cmd']], ['headless', ['msg', 'cmd']], ['web', ['msg']], ['cloud-agent-node', ['msg']]])],
+])
+const LINK_NEWS_KINDS = ['roster', 'launchers', 'device_prefs', 'chat_pins', 'room_seen']
+const LINK_NEWS = new Map([
+  [1, new Map([['app', LINK_NEWS_KINDS], ['web', LINK_NEWS_KINDS]])],
+  [2, new Map([['app', [...LINK_NEWS_KINDS, 'remote_update']], ['web', LINK_NEWS_KINDS]])],
+])
+const LINK_NEWS_TOP = Math.max(...LINK_NEWS.keys())
 const LINK_INTERNAL_PATH = '/link/internal'
 const LINK_INTERNAL_SECRET_ENV = 'ASN_LINK_INTERNAL_SECRET'
 const LINK_INTERNAL_SCOPE = 'link-internal'
@@ -44,6 +56,14 @@ const LINK_UPLINK_TIMEOUT_MS = 15000
 const LINK_UPLINK_PER_CONN = 16
 const LINK_UPLINK_PER_OBJECT = 64
 const LINK_UPLINK_PER_MINUTE = 240
+const LINK_GONE_KEY = 'gone'
+const LINK_GONE_SCOPE = 'link-gone'
+const LINK_GONE_HEADER = 'x-asn-link-gone'
+const LINK_GONE_WAIT_MS = 60_000
+const LINK_GONE_KEEP_MS = 750_000
+const LINK_GONE_MAX_NODES = 200
+const LINK_SILENT_MS = 120_000
+const LINK_WATCH_MS = 240_000
 const SUPABASE = 'https://etccgmkrosbzpltudlgt.supabase.co'
 
 const nowSec = () => Math.floor(Date.now() / 1000)
@@ -89,6 +109,8 @@ async function verifyLinkToken(secret, token, now) {
   return { tenant: c.asn_tenant, node: c.asn_node, jti: c.jti, iat: c.iat, exp: c.exp, until: c.asn_until, key: LINK_KEY_TAG.test(c.asn_key) ? c.asn_key : '' }
 }
 
+const goneOn = (env) => Boolean(linkOn(env) && env[LINK_INTERNAL_SECRET_ENV])
+const watchAt = (heard) => Math.ceil((heard + LINK_SILENT_MS) / LINK_WATCH_MS) * LINK_WATCH_MS
 const uplinkOn = (env) => Boolean(env && env.ASN_LINK_UPLINK_ENABLED === '1' && env[LINK_UPLINK_SECRET_ENV])
 
 async function verifyLinkTokenRotating(env, token, now) {
@@ -110,17 +132,14 @@ async function signClaims(secret, claims) {
   return text + '.' + toB64u(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(text))))
 }
 
-async function callRelay(env, conn, action, bytes) {
+async function postRelay(action, header, secret, claims, bytes) {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), LINK_UPLINK_TIMEOUT_MS)
   try {
     const iat = nowSec()
-    const token = await signClaims(env[LINK_UPLINK_SECRET_ENV], {
-      asn_scope: LINK_UPLINK_SCOPE, asn_tenant: conn.tenant, asn_node: conn.node, ...(conn.key ? { asn_key: conn.key } : {}),
-      jti: crypto.randomUUID(), iat, exp: iat + LINK_UPLINK_TTL, bh: await sha256B64u(bytes),
-    })
+    const token = await signClaims(secret, { ...claims, jti: crypto.randomUUID(), iat, exp: iat + LINK_UPLINK_TTL, bh: await sha256B64u(bytes) })
     const res = await fetch(`${SUPABASE}/functions/v1/relay?action=${action}`, {
-      method: 'POST', headers: { [LINK_UPLINK_HEADER]: token, 'content-type': 'application/json' }, body: bytes, redirect: 'manual', signal: abort.signal,
+      method: 'POST', headers: { [header]: token, 'content-type': 'application/json' }, body: bytes, redirect: 'manual', signal: abort.signal,
     })
     const raw = await readCapped(res, LINK_UPLINK_RES_MAX_BYTES)
     return raw ? { status: res.status, b: JSON.parse(new TextDecoder().decode(raw)) } : { status: 502, b: { error: 'response_too_large' } }
@@ -129,6 +148,16 @@ async function callRelay(env, conn, action, bytes) {
   } finally {
     clearTimeout(timer)
   }
+}
+
+const callRelay = (env, conn, action, bytes) =>
+  postRelay(action, LINK_UPLINK_HEADER, env[LINK_UPLINK_SECRET_ENV], { asn_scope: LINK_UPLINK_SCOPE, asn_tenant: conn.tenant, asn_node: conn.node, ...(conn.key ? { asn_key: conn.key } : {}) }, bytes)
+
+async function tellGone(env, tenant, nodes) {
+  const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, nodes }))
+  const { status } = await postRelay('link_gone', LINK_GONE_HEADER, env[LINK_INTERNAL_SECRET_ENV], { asn_scope: LINK_GONE_SCOPE, asn_tenant: tenant }, bytes)
+  if (status !== 200) console.warn(status < 500 ? 'link gone_refused' : 'link gone_failed')
+  return status !== 429 && status < 500
 }
 
 function answer(ws, id, status, b) {
@@ -156,10 +185,16 @@ function parseInternal(text) {
   }
   if (!isRecord(c) || c.v !== 1) return null
   if (c.op === 'revoke') return c.node === undefined || (typeof c.node === 'string' && LINK_ID.test(c.node)) ? { op: 'revoke', node: c.node } : null
-  if (c.op !== 'push' || !Array.isArray(c.nodes) || !c.nodes.length || c.nodes.length > LINK_INTERNAL_MAX_NODES) return null
+  if (!['push', 'news'].includes(c.op) || !Array.isArray(c.nodes) || !c.nodes.length || c.nodes.length > LINK_INTERNAL_MAX_NODES) return null
   if (!c.nodes.every((n) => typeof n === 'string' && LINK_ID.test(n))) return null
-  return isRecord(c.frame) && c.frame.v === 1 && typeof c.frame.t === 'string' ? { op: 'push', nodes: c.nodes, frame: c.frame } : null
+  return isRecord(c.frame) && c.frame.v === 1 && typeof c.frame.t === 'string' ? { op: c.op, nodes: c.nodes, frame: c.frame } : null
 }
+
+const versionRefusal = (v) => JSON.stringify({
+  v: 1, t: 'fallback', reason: 'version', why: !Number.isInteger(v) ? 'mismatch' : v > Math.max(...LINK_TAKES.keys()) ? 'too_new' : 'too_old',
+})
+
+const wantsWhole = (takes, t) => !takes || !LINK_CONTENT.includes(t) || takes.includes(t)
 
 function closeQuiet(ws, code, reason) {
   try {
@@ -259,15 +294,25 @@ export class AccountLink {
     await this.saveRevocations(revoked.set(target, until))
     const hit = this.connections().filter((c) => (node === undefined || c.node === node) && !(c.tokenIat > until))
     for (const c of hit) retire(c.ws, 4401, 'unauthorized')
+    await this.left(hit, LINK_GONE_WAIT_MS)
     await this.schedule()
     return hit.length
   }
 
   push(nodes, frame) {
-    const text = JSON.stringify(frame)
+    const whole = JSON.stringify(frame)
+    const bell = JSON.stringify({ v: 1, t: 'bell', kind: frame.kind })
     const wanted = new Set(nodes)
     return this.connections()
       .filter((c) => wanted.has(c.node))
+      .filter((c) => sendQuiet(c.ws, wantsWhole(c.takes, frame.t) ? whole : bell)).length
+  }
+
+  news(nodes, frame) {
+    const text = JSON.stringify(frame)
+    const wanted = new Set(nodes)
+    return this.connections()
+      .filter((c) => wanted.has(c.node) && c.news?.includes(frame.kind))
       .filter((c) => sendQuiet(c.ws, text)).length
   }
 
@@ -276,6 +321,7 @@ export class AccountLink {
     const command = parseInternal(await req.text())
     if (!command || !Number.isInteger(at)) return Response.json({ error: 'bad_request' }, { status: 400 })
     if (command.op === 'revoke') return Response.json({ ok: true, closed: await this.revoke(command.node, at) })
+    if (command.op === 'news') return Response.json({ ok: true, delivered: this.news(command.nodes, command.frame) })
     return Response.json({ ok: true, delivered: this.push(command.nodes, command.frame) })
   }
 
@@ -316,13 +362,59 @@ export class AccountLink {
 
   async schedule() {
     const stale = [...(await this.revocations()).values()].map((at) => at + LINK_REVOKE_KEEP)
-    const due = [...this.connections().map((c) => c.connExp), ...stale]
-    if (due.length) await this.state.storage.setAlarm(Math.min(...due) * 1000)
+    const open = this.state.getWebSockets().map((ws) => ({ ws, ...ws.deserializeAttachment() })).filter((c) => c.connExp)
+    const due = [...open.map((c) => c.connExp), ...stale].map((at) => at * 1000)
+    for (const { due: at } of (await this.gone()).values()) due.push(at)
+    if (goneOn(this.env)) for (const c of open) due.push(watchAt(this.heard(c)))
+    if (due.length) await this.state.storage.setAlarm(Math.min(...due))
+  }
+
+  async gone() {
+    return (await this.state.storage.get(LINK_GONE_KEY)) ?? new Map()
+  }
+
+  changeGone(change) {
+    return this.inTurn(async () => {
+      const gone = await this.gone()
+      const before = gone.size
+      change(gone)
+      if (gone.size) await this.state.storage.put(LINK_GONE_KEY, gone)
+      else if (before) await this.state.storage.delete(LINK_GONE_KEY)
+    })
+  }
+
+  async left(lost, wait) {
+    if (!lost.length || !goneOn(this.env)) return
+    const at = Date.now()
+    await this.changeGone((gone) => lost.forEach(({ tenant, node, heard }) => gone.set(node, { tenant, at: heard ? heard + LINK_GONE_WAIT_MS : at, due: at + wait })))
+  }
+
+  async reportGone() {
+    const now = Date.now()
+    const back = new Set(this.connections().map((c) => c.node))
+    const due = [...(await this.gone())].filter(([, g]) => g.due <= now).slice(0, LINK_GONE_MAX_NODES)
+    if (!due.length) return
+    const lost = due.filter(([node, g]) => !back.has(node) && g.at + LINK_GONE_KEEP_MS > now)
+    const told = !lost.length || (await tellGone(this.env, lost[0][1].tenant, lost.map(([node, g]) => ({ node, at_ms: g.at }))))
+    const again = new Set(told ? [] : lost.map(([node]) => node))
+    await this.changeGone((gone) => {
+      for (const [node, g] of due) {
+        if (gone.get(node)?.at !== g.at) continue
+        if (again.has(node)) gone.set(node, { ...g, due: now + LINK_GONE_WAIT_MS })
+        else gone.delete(node)
+      }
+    })
   }
 
   async alarm() {
-    if (!linkOn(this.env)) this.shutdown()
-    else this.closeExpired()
+    if (linkOn(this.env)) {
+      await this.left(this.closeExpired(), LINK_GONE_WAIT_MS)
+      await this.left(this.closeSilent(), 0)
+      await this.reportGone()
+    } else {
+      this.shutdown()
+      await this.changeGone((gone) => gone.clear())
+    }
     await this.saveRevocations(await this.revocations())
     await this.forgetUsed()
     await this.schedule()
@@ -330,10 +422,35 @@ export class AccountLink {
 
   closeExpired() {
     const now = nowSec()
+    const ended = []
     for (const ws of this.state.getWebSockets()) {
       const att = ws.deserializeAttachment()
-      if (!att || !(att.connExp > now)) closeQuiet(ws, 4401, 'expired')
+      if (att?.connExp > now) continue
+      if (att?.connExp) ended.push(att)
+      retire(ws, 4401, 'expired')
     }
+    return ended
+  }
+
+  heard({ ws, tokenExp }) {
+    return this.state.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? tokenExp * 1000
+  }
+
+  closeSilent() {
+    if (!goneOn(this.env)) return []
+    const silent = this.connections().map((c) => ({ ...c, heard: this.heard(c) })).filter((c) => Date.now() - c.heard >= LINK_SILENT_MS)
+    for (const c of silent) retire(c.ws, 4401, 'silent')
+    return silent
+  }
+
+  greet(ws, msg) {
+    const kinds = LINK_TAKES.get(msg.v)
+    if (!kinds) {
+      sendQuiet(ws, versionRefusal(msg.v))
+      return this.dismiss(ws, LINK_CLOSE_VERSION, 'version')
+    }
+    ws.serializeAttachment({ ...ws.deserializeAttachment(), takes: kinds.get(msg.kind) ?? [], news: LINK_NEWS.get(Math.min(msg.news, LINK_NEWS_TOP))?.get(msg.kind) ?? [] })
+    sendQuiet(ws, LINK_AGREED)
   }
 
   async webSocketMessage(ws, message) {
@@ -352,13 +469,14 @@ export class AccountLink {
     }
     if (uplink && isRecord(msg) && msg.v === 1 && msg.t === 'req') return this.uplink(ws, msg)
     if (message.length > max) return closeQuiet(ws, 1009, 'too large')
+    if (isRecord(msg) && msg.t === 'hello' && 'v' in msg) return this.greet(ws, msg)
     if (!msg || msg.t !== 'renew') return
     const claims = await verifyLinkTokenRotating(this.env, msg.token, now)
     const fits = claims && claims.tenant === att.tenant && claims.node === att.node && claims.exp > att.tokenExp
     const accepted = fits && (await this.spend(claims.jti, claims.exp))
     const current = ws.deserializeAttachment()
     if (!(current.connExp > now)) return
-    if (!accepted) return retire(ws, 4401, 'unauthorized')
+    if (!accepted) return this.dismiss(ws, 4401, 'unauthorized')
     const connExp = endsAt(now, claims.until)
     ws.serializeAttachment({ ...current, tokenIat: claims.iat, tokenExp: claims.exp, connExp, ...(uplink && claims.key ? { key: claims.key } : {}) })
     await this.schedule()
@@ -387,8 +505,28 @@ export class AccountLink {
     answer(ws, id, status, b)
   }
 
-  webSocketClose(ws, code) {
+  async dismiss(ws, code, reason) {
+    const att = ws.deserializeAttachment()
+    retire(ws, code, reason)
+    await this.missed(att)
+  }
+
+  async webSocketClose(ws, code) {
     closeQuiet(ws, code === 1000 || (code >= 3000 && code <= 4999) ? code : 1000, 'closed')
+    if (!goneOn(this.env)) return
+    const att = ws.deserializeAttachment()
+    if (att?.connExp) ws.serializeAttachment({ ...ws.deserializeAttachment(), connExp: 0 })
+    await this.missed(att)
+  }
+
+  async missed(att) {
+    if (!att?.connExp || !goneOn(this.env)) return
+    await this.left([att], LINK_GONE_WAIT_MS)
+    await this.schedule()
+  }
+
+  webSocketError(ws) {
+    return this.webSocketClose(ws, 1011)
   }
 }
 

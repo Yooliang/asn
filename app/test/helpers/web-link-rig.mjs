@@ -1,4 +1,5 @@
 import worker from '../../../cloudflare/relay-proxy/worker.js'
+import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from '../../../supabase/functions/_shared/link_internal.ts'
 import { handleLinkToken, LINK_SECRET_ENV, LINK_WEB_ENV, webLinkCaps } from '../../../supabase/functions/_shared/link_token.ts'
 import { handleWhoami } from '../../../supabase/functions/_shared/whoami.ts'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
@@ -46,10 +47,12 @@ export function fakeLocks() {
 
 export function fakeTime() {
   let at = 0
+  let set = 0
   let id = 0
   const rows = new Map()
   return {
-    now: () => at,
+    now: () => at + set,
+    setBack: ms => { set -= ms },
     set: (fn, ms) => { id += 1; rows.set(id, { fn, due: at + ms }); return id },
     clear: n => { rows.delete(n) },
     jump: ms => { at += ms },
@@ -69,7 +72,9 @@ export function fakeTime() {
   }
 }
 
-export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '1' }, locks = fakeLocks(), inbox = () => [], issue = null, api = null, channel } = {}) {
+export const INTERNAL_ENV = { [LINK_INTERNAL_SECRET_ENV]: 'inner-test-secret-'.padEnd(40, 'i'), [LINK_INTERNAL_URL_ENV]: 'https://relay.example.test/link/internal' }
+
+export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '1', ...INTERNAL_ENV }, locks = fakeLocks(), inbox = () => [], issue = null, api = null, channel } = {}) {
   const world = { env, locks, sockets: [], bells: [], calls: [], logs: [], issued: [], tenants: [], tabs: [], uplink: null, tokenShift: 0, pong: true, account: true, spread: 0 }
   const envOf = k => world.env[k]
   const accountFlag = async () => ({ data: world.account, error: null })
@@ -86,6 +91,10 @@ export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '
     if (api) { const got = await api(action, { ...Object.fromEntries(new URL(url).searchParams), ...JSON.parse(init?.body ?? '{}') }, init); if (got) return reply(got.status, got.body) }
     if (action === 'inbox') return reply(200, { messages: inbox() })
     if (action === 'room_list') return reply(200, { rooms: [] })
+    if (action === 'room_read') return reply(200, { messages: [], last_seq: 0 })
+    if (action === 'list') return reply(200, { members: [] })
+    if (action === 'send') return reply(200, { id: 'sent-1' })
+    if (action === 'room_post') return reply(200, { seq: 1 })
     if (action === 'resume') return reply(200, { v: 1, mail: inbox(), rooms: [], cursor: { v: 1, mail: null, rooms: {} }, has_more: false })
     return reply(200, {})
   }

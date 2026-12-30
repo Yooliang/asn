@@ -1,13 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { fontInjects } from '../helpers/token-font-page-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
+const LOCAL_OK = ['token-font-aero-2105', 'token-font-mobile-page-2105', 'token-font-skin-common-2105', 'token-font-voice-screen-2105']
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
 test('#5657 fontInjects 共用出口：JS 注入重定義字級／間距 token 或 font-size 都抓得到', () => {
@@ -17,14 +15,14 @@ test('#5657 fontInjects 共用出口：JS 注入重定義字級／間距 token �
   for (const ok of ["el.style.setProperty('--brand', '99px')", "el.style.setProperty('--fs-9', '99px')", "el.style.setProperty('--fs-33', '99px')", "CSS.registerProperty({name:'--brand',syntax:'<length>',inherits:false})", "el.style.color = 'red'", "sheet.insertRule('.a{color:red}')", "el.style.cssText = 'color:red'", ':root{--fs-3:99px}']) assert.equal(fontInjects(ok), false, ok)
 })
 
-test('#5657 fontInjects 已遷一支守門走共用出口、本地 injects 定義不再存在', () => {
-  const migrated = ['token-font-relogin-drawer-2105']
-  assert.equal(migrated.length, 1)
-  assert.equal(new Set(migrated).size, migrated.length)
-  const users = fs.readdirSync(here).filter(name => /^token-.*-2105\.test\.mjs$/.test(name) && splitLines(fs.readFileSync(path.join(here, name), 'utf8')).some(line => /^import \{[^}]*\bfontInjects\b[^}]*\} from '\.\.\/helpers\/token-font-page-2105\.mjs'$/.test(line))).map(name => name.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(users, [...migrated].sort(), '走共用出口的守門恰為登記一支，新增遷移要同步登記')
+test('#5657 fontInjects 已遷守門走共用出口、本地 injects 定義不再存在', () => {
+  const users = [...tokenGuards()].filter(([, source]) => splitLines(source).some(line => /^import \{[^}]*\bfontInjects\b[^}]*\} from '\.\.\/helpers\/token-font-page-2105\.mjs'$/.test(line))).map(([name]) => name)
+  const migrated = [...new Set([...guardsImporting('fontInjects', 'token-font-page-2105'), ...users])].sort()
+  assert.ok(migrated.length >= 1, `掃到 ${migrated.length} 支守門走共用 fontInjects，不該少於 1 支`)
+  assert.deepEqual(strayLocals('fontInjects'), [], '守門不得再有本地 fontInjects')
+  assert.deepEqual(strayLocals('injects', LOCAL_OK), [], '沒走共用 fontInjects、也不在 LOCAL_OK 裡：改回本地 injects，或新守門沒接共用出口')
   for (const name of migrated) {
-    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const source = tokenGuards().get(name)
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bfontInjects\b[^}]*\} from '\.\.\/helpers\/token-font-page-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 token-font-page 匯入 fontInjects')

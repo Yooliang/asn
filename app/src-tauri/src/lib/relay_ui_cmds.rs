@@ -41,16 +41,15 @@ pub(super) async fn relay_send(app: State<'_, App>, auth: State<'_, auth::AuthSt
     r.send_signed(&payload, token.as_deref()).await
 }
 
-/// 「我和某夥伴」90 天內的往來（以後台為準，本機只當快取）。要登入憑證；沒登入或後台還沒支援就回錯，前端靜默沿用本機快取
 #[cfg(feature = "gui")]
 #[tauri::command]
-pub(super) async fn relay_chat_history(app: State<'_, App>, auth: State<'_, auth::AuthState>, node: String, agent: Option<String>, partner_id: Option<String>, before: Option<String>, limit: Option<u64>) -> Result<Value, String> {
+pub(super) async fn relay_chat_history(app: State<'_, App>, auth: State<'_, auth::AuthState>, node: String, agent: Option<String>, partner_id: Option<String>, before: Option<String>, limit: Option<u64>, held: Option<Value>) -> Result<Value, String> {
     let r = relay_of(&app)?;
     let token = account::signing_token(&auth).await;
-    r.chat_history(&node, agent.as_deref().unwrap_or(""), partner_id.as_deref(), before.as_deref(), limit, token.as_deref()).await
+    let answer = r.chat_history(&node, agent.as_deref().unwrap_or(""), partner_id.as_deref(), before.as_deref(), limit, held.as_ref(), token.as_deref()).await?;
+    Ok(crate::ledger_screen::with_reader_key(answer, token.as_deref()))
 }
 
-/// 已讀多端同步（設計見 docs/design/READ-SYNC.md）：送出這台的已讀位置、取回整個帳號的。電腦與手機共用；要本人簽章，沒登入回錯（不打後台），舊後台回 404，前端都靜默
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) async fn relay_read_sync(app: State<'_, App>, auth: State<'_, auth::AuthState>, body: Value) -> Result<Value, String> {
@@ -190,16 +189,14 @@ pub(super) async fn relay_sent_status(app: State<'_, App>, ids: Vec<String>) -> 
     Ok(serde_json::json!({ "status": rows }))
 }
 
-/// 寄照片：前端已壓縮成 webp；格式與大小在 attach.rs 檢查，通過才依序要上傳網址、上傳、確認、寄信（金鑰只在這裡）
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) async fn relay_send_attachment(app: State<'_, App>, auth: State<'_, auth::AuthState>, payload: Value) -> Result<Value, String> {
     let r = relay_of(&app)?;
-    let token = account::signing_token(&auth).await;
-    attach::send_attachment_signed(&r, &reqwest::Client::new(), &payload, token.as_deref()).await
+    let auth: &auth::AuthState = &auth;
+    attach::send_attachment_fresh(&r, &reqwest::Client::new(), &payload, move || account::signing_token(auth)).await
 }
 
-/// 附件快取清空了：通知所有視窗把記在記憶體裡的圖丟掉（ui/lib/photo/photo.mjs 的 shownPhotos）
 #[cfg(feature = "gui")]
 pub(crate) const ATTACH_CACHE_CLEARED: &str = "attach-cache-cleared";
 

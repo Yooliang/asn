@@ -73,6 +73,7 @@ async fn run_one(p: &mut PH, title: &str, extra: Value, wait_ms: u64) -> Vec<Val
     p.h.fr.st.lock().unwrap().launches.push(lreq(1, title, &cwd, extra));
     p.h.core.pull("bell", T0).await;
     tokio::time::sleep(std::time::Duration::from_millis(wait_ms)).await;
+    late_3815::settled(&p.h).await;
     results(&p.h)
 }
 
@@ -104,8 +105,8 @@ async fn _3786_畫面不是每個輪詢都讀_要隔一段時間才再讀一次(
 
 #[tokio::test]
 async fn _3786_代號一直沒變_只回報兩次_第一次與放棄() {
-    let mut p = pharness(vec![seen("unknown")], None, (100, 700, 20)).await;
-    let r = run_one(&mut p, "T-卡2", json!({}), 1100).await;
+    let mut p = pharness(vec![seen("unknown")], None, (100, 1_500, 20)).await;
+    let r = run_one(&mut p, "T-卡2", json!({}), 1_900).await;
     assert_eq!(codes(&r), vec![Some("unknown".into()), Some("unknown".into())], "{r:?}");
     assert!(p.env.reads.load(std::sync::atomic::Ordering::SeqCst) >= 4);
 }

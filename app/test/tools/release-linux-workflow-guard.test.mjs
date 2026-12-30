@@ -116,6 +116,14 @@ const checkPublish = wf => {
   return bad
 }
 
+const WAIT_RUN = 'set -euo pipefail\nnode release/wait_site_latest.mjs --version "${TAG#linux-v}" --linux\n'
+const checkRecord = wf => {
+  const steps = stepsOf(wf.jobs[RECORD_JOB] ?? {})
+  const wait = steps.findIndex(s => s.run === WAIT_RUN), write = steps.findIndex(s => typeof s.run === 'string' && s.run.includes('release/ci_site_record.mjs'))
+  if (wait < 0 || write < 0 || wait > write) return [`${RECORD_JOB} 寫紀錄之前要先跑 release/wait_site_latest.mjs --linux，等官網 latest.json 有這一版的 Linux 項`]
+  return /secrets\./.test(textOf(steps[wait])) ? [`${RECORD_JOB} 的等待步驟不准帶 secrets`] : []
+}
+
 const checkSitePublish = wf => {
   const bad = [], jobs = wf.jobs, sj = jobs[SITE_JOB]
   for (const [id, j] of Object.entries(jobs)) if (id !== SITE_JOB && /workflow\s+run/.test(textOf(j))) bad.push(`只有 ${SITE_JOB} 可以觸發 workflow，但 ${id} 有`)
@@ -233,7 +241,7 @@ export const checkLinux = raw => {
     if (needsOf(jobs.notify).includes(SIGN_JOB)) bad.push('notify 不接 linux-sign（notify_status 還不認得它）')
     for (const j of [PUBLISH_JOB, SITE_JOB]) if (needsOf(jobs.notify).includes(j)) bad.push(`notify 不接 ${j}（比照 desktop-publish）`)
   }
-  bad.push(...checkSign(wf), ...checkPublish(wf), ...checkSitePublish(wf), ...checkBridge(wf))
+  bad.push(...checkSign(wf), ...checkPublish(wf), ...checkSitePublish(wf), ...checkBridge(wf), ...checkRecord(wf))
   const g = jobs.guard ?? {}
   const gt = textOf(g)
   if (!/ASN_RELEASE_AUTO:\s*\$\{\{\s*vars\.ASN_RELEASE_AUTO\s*\}\}/.test(gt)) bad.push('guard 要從 vars.ASN_RELEASE_AUTO 讀開關')
@@ -403,6 +411,14 @@ test('8 guard 步驟名與 GUARD_STEPS 一一對應：workflow 輸出的每個�
 
 test('9 rust-cache save-if: false；壞例子（改成 main 才存）會紅', () => {
   assert.ok(flagged(mutate('          save-if: false', "          save-if: ${{ github.ref == 'refs/heads/main' }}"), /save-if/))
+})
+
+test('#5920 linux-site-record 寫紀錄前先等官網 latest.json 的 Linux 項：拿掉、挪到後面、少 --linux、帶 secret 都會紅', () => {
+  const step = '      - name: 等官網 latest.json 換成這一版並有 Linux 項\n        env:\n          TAG: ${{ github.ref_name }}\n        run: |\n          set -euo pipefail\n          node release/wait_site_latest.mjs --version "${TAG#linux-v}" --linux\n\n'
+  assert.ok(flagged(mutate(step, ''), /寫紀錄之前要先跑/))
+  assert.ok(flagged(`${mutate(step, '')}\n${step}`, /寫紀錄之前要先跑/))
+  assert.ok(flagged(mutate('"${TAG#linux-v}" --linux\n\n', '"${TAG#linux-v}"\n\n'), /寫紀錄之前要先跑/))
+  assert.ok(flagged(mutate('          TAG: ${{ github.ref_name }}\n        run: |\n          set -euo pipefail\n          node release/wait_site_latest', '          TAG: ${{ github.ref_name }}\n          K: ${{ secrets.ASN_SITE_RECORD_KEY }}\n        run: |\n          set -euo pipefail\n          node release/wait_site_latest'), /等待步驟不准帶 secrets/))
 })
 
 test('10 只收 deb 與 AppImage、SHA256SUMS 檔名不帶路徑、artifact 找不到檔就紅：壞例子會紅', () => {

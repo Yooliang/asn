@@ -82,9 +82,12 @@ export const foldCalls = (calls) => calls.map((t) => Math.floor(t / MINUTE)).red
 export const unfoldCalls = (folded) => Object.entries(folded ?? {}).flatMap(([m, n]) => Array(n).fill((Number(m) + 1) * MINUTE - 1));
 
 
-const CHECK = `databaseId name status conclusion startedAt completedAt checkSuite{workflowRun{event workflow{name}}}`;
-const ROLLUP = `statusCheckRollup{contexts(first:100){totalCount nodes{... on CheckRun{${CHECK}}}}}`;
-const RUNS = (n) => `checkSuites(first:${n}){totalCount nodes{databaseId status conclusion branch{name} workflowRun{event workflow{name}}}}`;
+const CHECK = `databaseId name status conclusion startedAt completedAt checkSuite{databaseId workflowRun{event createdAt workflow{name}}}`;
+const rollup = (page = '', after = '') => `statusCheckRollup{contexts(first:100${after}){totalCount nodes{... on CheckRun{${CHECK}}}${page}}}`;
+const ROLLUP = rollup();
+const NEXT = ' pageInfo{hasNextPage endCursor}';
+const changed = (after = '') => `files(first:100${after}){totalCount nodes{path changeType}${NEXT}}`;
+const RUNS = (n) => `checkSuites(first:${n}){totalCount nodes{databaseId status conclusion branch{name} workflowRun{event createdAt workflow{name}}}}`;
 const IN_REPO = `repository(owner:"${OWNER}",name:"${REPO_NAME}")`;
 
 const WHO = '{__typename login}';
@@ -93,8 +96,9 @@ export const LABEL = '可合併';
 
 export const OVERVIEW = `query{${IN_REPO}{
   pullRequests(states:OPEN,first:60,orderBy:{field:CREATED_AT,direction:DESC}){nodes{
-    number title isDraft headRefOid headRefName mergeable
+    number title isDraft headRefOid headRefName mergeable baseRefName baseRef{associatedPullRequests(states:OPEN,first:1){nodes{number}}} milestone{title}
     comments(last:60){nodes{${SAID}}} commits(last:1){nodes{commit{${ROLLUP}}}}}}
+  oldest:pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:ASC}){nodes{number milestone{title}}}
   labeled:pullRequests(states:OPEN,first:100,labels:["${LABEL}"],orderBy:{field:CREATED_AT,direction:ASC}){nodes{number}}
   labeledNew:pullRequests(states:OPEN,first:100,labels:["${LABEL}"],orderBy:{field:CREATED_AT,direction:DESC}){nodes{number}}
   riding:pullRequests(states:OPEN,first:5,labels:["${RIDE_LABEL}"],orderBy:{field:CREATED_AT,direction:ASC}){nodes{number}}
@@ -106,12 +110,24 @@ export const OVERVIEW = `query{${IN_REPO}{
 const FOR_PACK = `fragment ForPack on PullRequest{number title body state author${WHO} isDraft headRefOid headRefName baseRefName isCrossRepository mergeable
   labels(first:30){nodes{name}} closingIssuesReferences(first:20){nodes{number repository{nameWithOwner}}}
   timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt actor${WHO} label{name}}}}
-  files(first:100){totalCount nodes{path changeType}}
-  comments(last:60){totalCount nodes{${SAID}}} commits(last:1){nodes{commit{${ROLLUP} ${RUNS(40)}}}}}`;
+  ${changed()}
+  comments(last:60){totalCount nodes{${SAID}} pageInfo{hasPreviousPage startCursor}} commits(last:1){nodes{commit{${rollup(NEXT)} ${RUNS(40)}}}}}`;
 export const packQuery = (numbers) => `query{${IN_REPO}{
   ${numbers.map((n) => `p${n}:pullRequest(number:${n}){...ForPack}`).join('\n  ')}
   mainline:ref(qualifiedName:"refs/heads/${MAIN}"){target{... on Commit{history(first:40){nodes{oid messageHeadline ${RUNS(30)}}}}}}
 }} ${numbers.length ? FOR_PACK : ''}`;
+
+export const olderCommentsQuery = (list) => `query{${IN_REPO}{
+  ${list.map(({ number, at }) => `p${number}:pullRequest(number:${number}){comments(last:60,before:${JSON.stringify(at)}){totalCount nodes{${SAID}} pageInfo{hasPreviousPage startCursor}}}`).join('\n  ')}
+}}`;
+
+export const moreChecksQuery = (list) => `query{${IN_REPO}{
+  ${list.map(({ number, at }) => `p${number}:pullRequest(number:${number}){headRefOid commits(last:1){nodes{commit{${rollup(NEXT, `,after:${JSON.stringify(at)}`)}}}}}`).join('\n  ')}
+}}`;
+
+export const moreFilesQuery = (list) => `query{${IN_REPO}{
+  ${list.map(({ number, at }) => `p${number}:pullRequest(number:${number}){headRefOid ${changed(`,after:${JSON.stringify(at)}`)}}`).join('\n  ')}
+}}`;
 
 export const BODIES = `query($ids:[ID!]!){nodes(ids:$ids){... on IssueComment{id body}}}`;
 

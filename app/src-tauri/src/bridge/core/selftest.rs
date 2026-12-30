@@ -17,11 +17,7 @@ pub fn real_selftest(claude: &str, dir: &std::path::Path) -> (Option<String>, Ou
     if forward_selftest::passed_for(dir, &ver, asn) {
         return (Some(ver), Outcome::Passed("recorded".into()));
     }
-    // 要多開兩個 claude：空記憶體太低就先不跑，當成測不了
-    #[cfg(feature = "gui")]
-    let free = crate::launch::term::free_memory_bytes();
-    #[cfg(not(feature = "gui"))]
-    let free: Option<u64> = None;
+    let free = free_memory();
     if forward_selftest::too_little_memory(free) {
         return (Some(ver), Outcome::Unrun(format!("空記憶體只剩 {} MB（低於 3 GB），先不開兩個 claude 測", free.unwrap_or(0) / 1024 / 1024)));
     }
@@ -106,4 +102,17 @@ impl Core {
             *slot.lock().unwrap() = Some(r);
         });
     }
+}
+
+pub(super) fn free_memory() -> Option<u64> {
+    #[cfg(term_host)]
+    return crate::launch::term::free_memory_bytes();
+    #[cfg(not(term_host))]
+    None
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn _8607_沒畫面的建置也讀得到空記憶體() {
+    assert!(free_memory().is_some());
 }

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_IMPLS, TRANSPORT_METHODS } from '../../ui/shells/transports.mjs'
+import { MAX_OPEN, VIEW_SECS } from '../../ui/lib/web/web-view-session.mjs'
 import { WEB_GROUP_ACTIONS } from '../../ui/lib/web/web-requests.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -73,9 +74,7 @@ test('#5721 網頁版使用說明：網頁不能做的不只 8 碼核准，每�
 test('#5721 網頁版使用說明：網頁還在做的每一類，網頁殼現在真的不支援', async () => {
   const list = pending()
   const rows = [
-    { says: /切換或登入 AI 的帳號/, group: 'accountAuth' },
-    { says: /看畫面/, group: 'remoteView' },
-    { says: /遠端打字/, group: 'remoteInput' },
+    { says: /登入 AI 的帳號/, group: 'accountAuth' },
   ]
   for (const r of rows) {
     assert.match(list, r.says, `網頁還在做的清單要寫到 ${r.says}`)
@@ -83,6 +82,16 @@ test('#5721 網頁版使用說明：網頁還在做的每一類，網頁殼現�
   }
   for (const a of ['group_invite_create', 'group_ai_add']) assert.ok(WEB_GROUP_ACTIONS.includes(a), `網頁不能做 ${a} 了，說明要把群組邀請與帶 AI 寫回還在做的清單`)
   assert.ok(!/群組/.test(list), '網頁已經能邀請別人加入群組、把 AI 加進群組，還在做的清單不該寫到群組')
+})
+
+test('#4406 網頁版使用說明：看別台畫面、在裡面打字網頁都能做，不用代碼也不用允許', () => {
+  assert.equal(DEFAULT_IMPLS.web.remoteView, DEFAULT_IMPLS.desktop.remoteView, '網頁殼看畫面走跟電腦同一組指令')
+  assert.equal(DEFAULT_IMPLS.web.remoteInput, DEFAULT_IMPLS.desktop.remoteInput, '網頁殼打字走跟電腦同一組指令')
+  assert.ok(!/看畫面|打字/.test(pending()), '網頁已經能看別台的畫面、在裡面打字，還在做的清單要拿掉')
+  assert.match(doc(), /看著畫面時就能打字：[^。]*按「送出」/)
+  assert.match(doc(), /一樣不用代碼，也不用先允許/)
+  assert.match(doc(), /看別台電腦上的畫面也能在網頁上做：[^。]*按「終端」就看得到，不用代碼，也不用先在手機上允許/)
+  assert.match(doc(), new RegExp(`最多同時看 ${MAX_OPEN} 個，一次最多看 ${VIEW_SECS / 60} 分鐘`))
 })
 
 test('#6862 網頁版使用說明：網頁能替別台電腦開新夥伴，還在做的清單不再寫開新視窗', () => {
@@ -99,4 +108,11 @@ test('#6863 網頁版使用說明：關閉、封存、換模型網頁能做，�
   assert.match(doc(), /管理別台電腦上的 AI 視窗也能在網頁上做：[^。]*換模型、關閉[^。]*封存/)
   assert.match(cannot(), /改設備、視窗的名字/)
   assert.match(doc(), /只有改視窗的名字網頁還不能做/)
+})
+
+test('#6864 網頁版使用說明：切換別台帳號網頁能做，登入 AI 帳號還在做，總清單仍看不到', () => {
+  assert.ok(!/切換/.test(pending()), '網頁已經能切換別台的帳號，還在做的清單不該再寫切換')
+  assert.match(pending(), /登入 AI 的帳號/)
+  assert.match(doc(), /切換別台電腦的 AI 帳號也能在網頁上做：在設備詳情選一台電腦[^。]*切換/)
+  assert.match(doc(), /整個帳號的總清單與額度網頁還看不到/)
 })

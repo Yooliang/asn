@@ -64,6 +64,25 @@ pub fn dropped_line(resp: &Value) -> Option<String> {
     Some(format!("帳號回報有 {n} 筆被後台略過（原因：{}），其餘照常收下", why.join("、")))
 }
 
+#[derive(Default)]
+pub struct LoginTold(std::sync::atomic::AtomicBool);
+
+impl LoginTold {
+    pub const fn new() -> Self {
+        LoginTold(std::sync::atomic::AtomicBool::new(false))
+    }
+
+    pub fn differs(&self, failed: bool) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Relaxed) != failed
+    }
+
+    pub async fn send<T>(&self, failed: bool, report: impl std::future::Future<Output = Result<T, String>>) -> Result<T, String> {
+        let sent = report.await?;
+        self.0.store(failed, std::sync::atomic::Ordering::Relaxed);
+        Ok(sent)
+    }
+}
+
 pub async fn report_loop<F, Fut, T, C, Turned>(polls: crate::poll_pace::PollWatch, first: std::time::Duration, every: std::time::Duration, turned: C, tick: F)
 where
     F: FnMut() -> Fut,
@@ -97,7 +116,7 @@ where
     tokio::time::sleep(first).await;
     loop {
         let sent = tick().await.is_ok();
-        let at = Instant::now();
+        let at = tokio::time::Instant::now();
         loop {
             let nudged = tokio::select! {
                 _ = polls.refill() => true,
@@ -111,16 +130,16 @@ where
     }
 }
 
-pub(crate) async fn report_loop_paced<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, mut polls: crate::poll_pace::PollWatch, mut tick: F)
+pub(crate) async fn report_loop_paced<F, Fut>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, mut polls: crate::poll_pace::PollWatch, mut tick: F)
 where
     F: FnMut() -> Fut,
-    Fut: std::future::Future<Output = Result<T, String>>,
+    Fut: std::future::Future<Output = Result<bool, String>>,
 {
     tokio::time::sleep(first).await;
     loop {
-        let _ = tick().await;
+        let poll = crate::link_asks::Ask::Switch.after(tick().await == Ok(true));
         tokio::select! {
-            _ = polls.due(crate::poll_pace::Poll::Command, every, std::time::Instant::now()) => {}
+            _ = polls.due(poll, every, tokio::time::Instant::now()) => {}
             _ = wake.notified() => {}
         }
     }
@@ -177,7 +196,7 @@ pub async fn remote_list(relay: &Relay, node: &str, token: Result<String, crate:
     relay.signed_required("acct_list", Some(json!({ "node": node })), Some(&token), "請先登入").await
 }
 
-pub async fn remote_request(relay: &Relay, node: &str, email: &str, vendor: &str, token: Result<String, crate::auth_notice::SigningFail>) -> Result<Value, String> {
+pub async fn remote_request(relay: &Relay, node: &str, email: &str, vendor: &str, client_id: Option<&str>, token: Result<String, crate::auth_notice::SigningFail>) -> Result<Value, String> {
     let token = require_token(token)?;
     if !valid_node(node) {
         return Err("設備代號不對".into());
@@ -186,7 +205,8 @@ pub async fn remote_request(relay: &Relay, node: &str, email: &str, vendor: &str
         return Err("目前只支援切換 Claude、Grok 帳號".into());
     }
     let email = claude_accounts::normalize_email(email).ok_or("email 格式不對")?;
-    relay.signed_required("acct_switch", Some(json!({ "node": node, "vendor": vendor, "email": email })), Some(&token), "請先登入").await
+    let body = crate::relay::with_press_id(json!({ "node": node, "vendor": vendor, "email": email }), client_id);
+    relay.signed_required("acct_switch", Some(body), Some(&token), "請先登入").await
 }
 
 pub async fn remote_status(relay: &Relay, ids: Vec<String>) -> Result<Value, String> {

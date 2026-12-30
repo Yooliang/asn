@@ -34,6 +34,7 @@ mod held_notice;
 mod login_notice;
 mod stuck_prompt_notice;
 mod auto_continue_notice;
+pub(in crate::bridge) mod account_security_sync;
 mod misroute;
 pub mod rotate;
 mod quota;
@@ -42,12 +43,12 @@ mod selftest;
 mod mux_notice;
 mod no_plugin_notice;
 mod compact_notice;
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
 mod usage_tick;
 mod archive_sync;
+mod clock_back;
 mod wait_notice;
 mod outbox;
+mod room_outbox;
 mod rename;
 mod partner_notice;
 mod roster_notice;
@@ -62,13 +63,16 @@ pub use identity::{InboxSelf, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
 mod typed_mail;
+mod status_nudge; mod ledger_mail; mod ledger_nudge; mod typed_turn; pub(crate) use ledger_mail::gave_up_notice;
 
 mod construct;
 mod state_files; mod reply_parts;
 mod windows_known;
-mod marks;
+pub(crate) mod marks;
 mod respond_gap;
 mod send_back_ops;
+mod hand_again;
+mod seat_ops;
 mod roster_upload;
 mod inbox_pull;
 mod first_line;
@@ -84,6 +88,7 @@ mod respond_pause;
 mod later;
 pub(crate) mod room_msgs;
 mod tick_ops;
+mod tip_calls;
 
 use super::engines;
 use super::forward_gate;
@@ -181,6 +186,7 @@ pub struct Config {
     pub engine_refresh_ms: u64,
     pub engine_only: bool,
     pub respond: Option<String>,
+    pub ledger_home: PathBuf,
     pub view_gate: Option<fn(&std::path::Path) -> bool>,
     pub view_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
     pub perm_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
@@ -200,6 +206,7 @@ impl Config {
         };
         let (work_dir_agents, work_dir_home) = (work_dir.join("agents.json"), work_dir.join("home"));
         let home = crate::identity::home_dir();
+        let ledger_home = if cfg!(test) { work_dir.join("ledger-home") } else { crate::identity::relay_home() };
         let list = |k: &str| crate::envc::get(k).unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect::<Vec<_>>();
         Config {
             node: node.into(),
@@ -247,12 +254,13 @@ impl Config {
             perm_wake: None,
             acct_wake: false,
             engines_pi_added: engines.pi_added,
-            engine_env: std::env::vars().collect(),
+            engine_env: crate::appimage::vars(),
             agents_file: if cfg!(test) { work_dir_agents } else { crate::envc::get_os("ASN_AGENTS_FILE").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::identity::relay_home().join("agents.json")) },
             home: if cfg!(test) { work_dir_home } else { home },
             engine_refresh_ms: env_u64("ASN_ROSTER_MS", 60_000),
             engine_only: false,
             respond: None,
+            ledger_home,
         }
     }
 }
@@ -269,6 +277,7 @@ impl BridgeLog {
         BridgeLog { file, mem: Mutex::new(VecDeque::new()) }
     }
     pub fn line(&self, msg: &str) {
+        let msg = &corrlog::one_line(msg);
         {
             let mut m = self.mem.lock().unwrap();
             if m.len() >= 500 {
@@ -337,7 +346,7 @@ const QUOTA_JITTER_MAX_MS: u64 = 60_000;
 const QUOTA_RETRY_MS: u64 = 3_600_000;
 const AUTH_FIRST_PROBE_MS: u64 = 300_000;
 const CHANNEL_RESEND_NOTE: &str = "（收發室）這封因收發室重開重送，上一輪可能做到一半，先確認現況再動手。";
-const CHANNEL_GIVE_UP: &str = "收發室重開時這封信沒有處理完，已重送一次仍沒做完。上一輪可能做到一半，請確認現況後再寄";
+const CHANNEL_GIVE_UP: &str = "ASN 中途重開了兩次。";
 
 struct HeldItem {
     mail: Mail,
@@ -439,70 +448,56 @@ pub struct Core {
     pub last_requester: HashMap<PartnerId, LastReq>,
     notice_ids: HashMap<MailId, u64>,
     notice_windows: HashMap<PartnerId, u64>,
-    /// 改名類的通知：（程序編號, 內文），等這一輪名單認完人再送（改名偵測跑在認人之前）
     window_tells: Vec<(u32, String)>,
     self_handled: HashSet<MailId>,
-    /// 「寄回成功才 ack」的引擎（Aegis）：還在等回覆的信編號 → 這一輪已經回了幾段（回信的 client_id 用，#2212）
     ack_wait: HashMap<MailId, u32>,
-    /// 內建通道的信（ack_wait 的子集）：寄回失敗也 ack，不然每次拉信都重跑一輪（#828）
     channel_wait: HashSet<MailId>,
-    /// 重開前交給內建通道、還沒結束的信：重新拉到時決定重送或放棄（#828）
     channel_back: HashSet<MailId>,
-    /// 重開後要補轉交的群組點名：游標鍵 → (重開前游標, 要補的項目編號)。游標退回後，這之前已處理過的其他點名不再轉交（#845）
     room_redo: HashMap<String, (u64, HashSet<String>)>,
-    /// 其中已經有一封回覆寄失敗的（不再寄後面的、也不 ack）
     reply_fail: HashSet<MailId>,
-    /// 後台明確拒絕引擎工作者的回信、已通知過原寄件人的原信編號（同一封原信只通知一次，#1135；只在記憶體，原信已 ack 不會再來）
     reject_notified: HashSet<MailId>,
-    /// 群組訊息 → 觸發它的人與群組名（群組回信貼不進去時告訴對方；只在記憶體，重開後查不到就只記 log，#1135）
     room_trig: HashMap<MailId, RoomTrig>,
-    /// 上游 5xx 的延遲補送與恢復通知（#1670，見 core/upstream_retry.rs）
     up_retry: upstream_retry::Book,
-    /// 回信寄件匣（#1135，見 core/outbox.rs）
     outbox: outbox::Outbox,
-    /// 啟動時發現寄件匣存檔壞了（已改名留著）：還欠本人一則通知，第一次 tick 時送一次（見 core/outbox.rs）
-    /// 值＝發現壞檔的時間（Core::new 的 now）；None＝沒有待送的通知
+    room_outbox: room_outbox::RoomOutbox,
     outbox_bad_pending: Option<u64>,
-    /// 壞檔通知失敗後，這個時間之前不再試
     outbox_bad_retry_at: u64,
     unrouted: HashSet<String>,
-    /// 交給本人、等寬限期過了仍沒被收下才說明的信：(到期時間, 來源)
     owner_receipts: Vec<(u64, Origin)>,
-    /// 寄件人 → 上次說明「交給本人」的時間（節流用）
     owner_receipt_at: HashMap<SenderKey, u64>,
     last_saved: String,
     persist_failed: bool,
     pruned_at: u64,
     fail_step: usize,
+    rooms_behind: bool,
+    pub(super) rooms_bell: Arc<std::sync::atomic::AtomicBool>,
+    ops_none: bool,
+    pub(super) roster_sent: Option<(String, tokio::time::Instant)>,
+    pub(super) partner_sent: Option<(String, tokio::time::Instant)>,
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,
+    seats: super::room_seats::Seats,
     first_lines: first_line::FirstLines,
+    tip_texts: super::mail::tips::TipTexts,
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,
     partner_ops: Option<Arc<PartnerOps>>,
-    /// 其他引擎（ACP 工作者、Codex）；沒有就只有 Claude
     pub engines: Option<Arc<EngineSet>>,
-    /// Claude 視窗（~/.claude/sessions）；roster ＝ 這個 ＋ 各引擎最近一次的名單
     claude_roster: Vec<Window>,
-    /// 目錄快照檔上一次寫失敗的原因；同一個原因只記一次 log，寫成功就清掉
     snapshot_err: Option<String>,
     corr: CorrLog,
-    /// 夥伴目錄（#2479）：誰是誰、代號是什麼，只問它
     identity: identity::Identity,
-    /// 後台還沒支援夥伴 ID（只有 404；400 是這一批被擋，不算不支援，#2505）：靜默停止，直到下次啟動
     partner_off: bool,
     partner_warned: bool,
-    /// 夥伴同步上次帶出用量時的巡檢版本與時間（節流用，#2708）
-    #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))] // 只有桌面 gui 版會帶用量，其他組合沒人讀
     usage_sent_gen: u64,
-    #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]
     usage_sent_at: u64,
     partner_dropped_told: Vec<String>,
     launcher_reply_told: String,
     own_device: std::sync::Mutex<(Option<String>, u64)>,
     mod_src: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
     mod_sent: Option<(String, u64)>,
+    pub security_applied: Arc<dyn Fn(&std::path::Path) + Send + Sync>,
     legacy_src: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     roster_fp: Option<String>,
     roster_at: u64,
@@ -537,7 +532,7 @@ pub struct Core {
     pub(super) rotate: rotate::RotateState,
     misroute_notified: HashSet<MailId>,
     fwd_origin: HashMap<MailId, Origin>,
-    told_only: HashMap<MailId, (Option<PartnerId>, Option<Origin>)>,
+    told_only: HashMap<MailId, (Option<PartnerId>, Option<Origin>, u64)>,
     respond_left: HashSet<MailId>,
     respond_pause: Option<respond_pause::Pause>,
     respond_told: HashSet<SenderKey>,
@@ -591,6 +586,7 @@ pub struct Core {
     selftest_src: selftest::SelftestFn,
     not_applied_once: HashSet<MailId>,
     unsent_once: HashSet<MailId>,
+    handed_again: HashSet<MailId>,
     probing: bool,
     self_pull_first: HashMap<MailId, u64>,
     self_pull_told: HashSet<(SenderKey, PartnerId)>,
@@ -603,16 +599,16 @@ pub struct Core {
     name_rule_told: HashMap<name_notice::ToldKey, String>,
     relabel_told: HashMap<name_notice::ToldKey, (String, String)>,
     terms_noted: (Vec<crate::launch::term::term_ident::TermSeen>, u64, u64),
+    room_gave_up: Vec<String>,
     term_noter: term_note::TermNoter,
     term_layout: term_note::TermLayout,
     typed_book: Arc<typed_mail::TypedBook>,
     owner_submit: typed_mail::SubmitState,
+    ledger: ledger_mail::LedgerMail,
 }
 
-/// 自動回信模式：交辦後這段時間內，就算 worker 這一輪的結果已回來，仍視為忙碌（它可能正接著處理排隊中的下一則）
 const RESPOND_BUSY_GRACE_MS: u64 = 120_000;
 
-/// 群組發言失敗的白話原因（#1135）：只放固定分類，不放後台原文
 fn room_post_reason(err: &str) -> &'static str {
     if err.contains("HTTP 429") {
         "發言太頻繁"
@@ -658,6 +654,30 @@ fn default_legacy_src() -> Arc<dyn Fn() -> Vec<String> + Send + Sync> {
     } else {
         Arc::new(crate::envc::used_legacy)
     }
+}
+
+pub(crate) const ROSTER_REST_MAX: std::time::Duration = std::time::Duration::from_secs(3600);
+
+pub(crate) const USAGE_REST_MAX: std::time::Duration = std::time::Duration::from_secs(1200);
+
+pub(super) fn resting(sent: Option<&(String, tokio::time::Instant)>, print: &str) -> bool {
+    resting_within(sent, print, ROSTER_REST_MAX)
+}
+
+pub(super) fn resting_within(sent: Option<&(String, tokio::time::Instant)>, print: &str, most: std::time::Duration) -> bool {
+    sent.is_some_and(|(p, at)| p == print && at.elapsed() < most)
+}
+
+pub(super) fn partner_print(body: &serde_json::Value) -> (String, std::time::Duration) {
+    let mut b = body.clone();
+    let rows = b.get_mut("usage").and_then(serde_json::Value::as_array_mut);
+    let most = if rows.as_ref().is_some_and(|r| !r.is_empty()) { USAGE_REST_MAX } else { ROSTER_REST_MAX };
+    for row in rows.into_iter().flatten() {
+        if let Some(o) = row.as_object_mut() {
+            o.remove("age_s");
+        }
+    }
+    (b.to_string(), most)
 }
 
 impl Core {

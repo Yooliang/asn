@@ -41,6 +41,12 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/claude-auto-mode-setup-save.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/claude-auto-mode-teach.txt": {
     "agy": "None",
     "claude": "None",

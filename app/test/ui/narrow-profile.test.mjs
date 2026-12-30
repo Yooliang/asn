@@ -97,11 +97,11 @@ test('窄版個人頁：改名字，離開欄位就存後台，存好的名字�
     await waitFor(() => count('auth_account_name_set') === 1, { what: '存名字' })
     assert.deepEqual(calls.find(c => c[0] === 'auth_account_name_set')[1], { name: '小華' })
     assert.equal(field(m, '我的名字').value, '小華')
-    assert.ok(m.find('.m-err') === null)
+    assert.ok(m.find('.asn-status.k-fail') === null)
   })
 })
 
-test('窄版個人頁：改名字失敗就還原並在欄位下方顯示白話錯誤，不是無聲', async () => {
+test('窄版個人頁：改名字失敗就留著打的字，欄位下方顯示白話錯誤和「再存一次」，不是無聲', async () => {
   reset({ failName: true })
   await withPage(async m => {
     backend.failName = true
@@ -109,9 +109,10 @@ test('窄版個人頁：改名字失敗就還原並在欄位下方顯示白話�
     input.value = '小華'
     await m.trigger(input, 'input')
     await m.trigger(input, 'change')
-    const err = await waitFor(() => m.find('.m-err'), { what: '名字錯誤訊息' })
+    const err = await waitFor(() => m.find('.asn-status.k-fail'), { what: '名字錯誤訊息' })
     assert.ok(err.textContent.trim().length > 0)
-    assert.equal(field(m, '我的名字').value, '小明')
+    assert.equal(field(m, '我的名字').value, '小華')
+    assert.ok(m.findByText('再存一次'))
   })
 })
 

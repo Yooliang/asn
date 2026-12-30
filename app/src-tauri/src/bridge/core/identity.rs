@@ -13,6 +13,7 @@ mod changed;
 mod claim;
 mod hold;
 mod inbox_self;
+mod rekey_files;
 mod rekey_notices;
 mod stall;
 mod vet;
@@ -369,6 +370,8 @@ impl Core {
                 self.notice_windows.insert(to.clone(), t);
             }
             self.known.rekey(from, to);
+            self.rekey_seats(from, to);
+            self.rekey_kept_files(from, to);
             self.just_closed.rekey(from, to);
             self.rekey_reminders(from, to);
             for p in self.pending.iter_mut().filter(|p| p.target_id.as_ref() == Some(from)) {

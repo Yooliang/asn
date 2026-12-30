@@ -86,7 +86,7 @@ export const findR7 = code => unique(R7.flatMap(re => at(code, re)))
 
 export const ADVICE = '改用代號：認人一律拿夥伴代號（partner_id）比對、當鍵；名字只在兩類入口（使用者打字、寄信位址）換成代號。' +
   '指的不是夥伴名（程序、工具、設備名）時，把欄位或變數改成講得出它是什麼的名字；not-partner.json 只准減少，程式裡的註記不能豁免。\n' +
-  '可以登記放行的兩種情形（格式寫在各檔的 note）：後台函式重定義或呼叫既有函式 → test/name-key-baseline/redefine.json；' +
+  '可以登記放行的兩種情形（格式寫在各檔的 note）：後台函式重定義或呼叫既有函式 → test/name-key-baseline/redefine/ 底下新增一個檔（一支 migration 一個檔，檔名看 helpers/name-key-redefine-files.mjs 的 shardName，內容是陣列）；' +
   '搬檔、拆檔 → test/name-key-baseline/moves.json，並手動把新路徑寫進區塊基準、舊路徑改小。'
 
 const isEdge = f => f.startsWith('supabase/functions/')

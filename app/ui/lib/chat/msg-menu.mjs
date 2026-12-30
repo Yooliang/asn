@@ -1,7 +1,8 @@
 import { placeMenu, placeSubmenu, submenuNext } from '../roster/menu-place.mjs'
 import { AsnButton } from '../core/ui-kit.mjs'
 import { winSize } from '../core/win-size.mjs'
-import { hasMention, mentionOptions } from './mention.mjs'
+import { mentionOptions } from './mention.mjs'
+import { hasMention } from './mention-match.mjs'
 import { initial, plain } from './text.mjs'
 
 export const MSG_MENU_TEXT = Object.freeze({

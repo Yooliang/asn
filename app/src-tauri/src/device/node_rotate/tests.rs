@@ -481,6 +481,7 @@ async fn 後台呼叫用的金鑰_換鑰用舊的_備援驗證用新的() {
 fn 回應對照_幾種狀態碼() {
     assert_eq!(outcome_of(Ok((200, Value::Null))), CallOutcome::Ok);
     assert_eq!(outcome_of(Ok((401, Value::Null))), CallOutcome::Unauthorized);
+    assert_eq!(outcome_of(Ok((401, json!({"error": "unauthorized", "reason": "unknown", "code": "tenant_inactive"})))), CallOutcome::Failed, "帳號停用不是金鑰壞掉，之後再試，不叫人重新登入");
     assert_eq!(outcome_of(Ok((429, Value::Null))), CallOutcome::RateLimited);
     assert_eq!(outcome_of(Ok((404, Value::Null))), CallOutcome::Failed);
     assert_eq!(outcome_of(Ok((500, Value::Null))), CallOutcome::Failed);

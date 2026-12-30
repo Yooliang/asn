@@ -56,7 +56,7 @@ async fn gemini_grok_額度用完和_402_寄件人都是同一句_名單和通�
         assert!(next.contains("收到：恢復了嗎"), "{next}");
         assert_eq!(status(&mut h).await, "idle");
         let other = told(&mut h, 4, name, "@@ERR boom").await;
-        assert!(other.starts_with(&format!("[收發室] {name} 收到了，但")) && other.contains("這一輪出錯") && other.contains("boom"), "{other}");
+        assert!(other.starts_with(&format!("[收發室] {name} 收到了，但")) && other.contains("這一輪出錯") && !other.contains("boom"), "{other}");
     }
 }
 

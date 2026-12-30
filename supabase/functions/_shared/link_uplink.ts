@@ -18,7 +18,7 @@ export const DUPLICATE_CALL = "duplicate_call";
 export const LINK_HTTPS_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   "register", "reissue", "invite", "liff_login", "liff_invite_preview", "site_record_write",
   "node_create", "node_claim", "node_rotate_key", "node_setup_request", "cloud_node_create", "cloud_channel_invite",
-  "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_bind_start",
+  "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_bind_start", "web_key_publish",
   "link_token", "presence_token",
   "quota_read", "tts",
   "leave", "web_logout", "web_logout_node", "web_logout_all", "device_web_logout_all",
@@ -36,7 +36,7 @@ export type LinkUplinkDeps = {
 type Claims = { node: string; tenant: string; key: string | null; bh: string; jti: string; exp: number };
 type Call = { a: string; q: Record<string, unknown>; b: unknown; s: string | null; d: string | null; o: string | null; ua: string | null };
 
-const NODE = /^[A-Za-z0-9_-]{1,64}$/;
+export const NODE = /^[A-Za-z0-9_-]{1,64}$/;
 const KEY_TAG = /^[0-9a-f]{32}$/;
 const ACTION = /^[a-z][a-z0-9_]{0,63}$/;
 const enc = new TextEncoder();
@@ -52,7 +52,7 @@ function partBytes(text: string): Uint8Array<ArrayBuffer> {
 }
 const partJson = (text: string): unknown => JSON.parse(new TextDecoder().decode(partBytes(text)));
 
-async function verifyUplink(secret: string, token: string, nowMs: number): Promise<Claims | null> {
+export async function readLinkClaims(secret: string, token: string, scope: string, nowMs: number): Promise<Record<string, unknown> & { exp: number } | null> {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   try {
@@ -61,17 +61,22 @@ async function verifyUplink(secret: string, token: string, nowMs: number): Promi
     const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
     if (!(await crypto.subtle.verify("HMAC", key, partBytes(parts[2]), enc.encode(`${parts[0]}.${parts[1]}`)))) return null;
     const c = partJson(parts[1]);
-    if (!isRecord(c) || c.asn_scope !== LINK_UPLINK_SCOPE) return null;
+    if (!isRecord(c) || c.asn_scope !== scope) return null;
     const now = Math.floor(nowMs / 1000);
     const [iat, exp] = [Number(c.iat), Number(c.exp)];
     if (!Number.isInteger(iat) || !Number.isInteger(exp) || exp <= now || exp - iat > LINK_UPLINK_MAX_TTL || iat > now + LINK_UPLINK_IAT_SKEW) return null;
-    if (typeof c.jti !== "string" || !NODE.test(c.jti)) return null;
-    if (typeof c.asn_node !== "string" || !NODE.test(c.asn_node) || typeof c.asn_tenant !== "string" || !NODE.test(c.asn_tenant)) return null;
-    if (typeof c.bh !== "string" || (c.asn_key !== undefined && !(typeof c.asn_key === "string" && KEY_TAG.test(c.asn_key)))) return null;
-    return { node: c.asn_node, tenant: c.asn_tenant, key: typeof c.asn_key === "string" ? c.asn_key : null, bh: c.bh, jti: c.jti, exp };
+    if (typeof c.asn_tenant !== "string" || !NODE.test(c.asn_tenant) || typeof c.bh !== "string") return null;
+    return { ...c, exp };
   } catch {
     return null;
   }
+}
+
+async function verifyUplink(secret: string, token: string, nowMs: number): Promise<Claims | null> {
+  const c = await readLinkClaims(secret, token, LINK_UPLINK_SCOPE, nowMs);
+  if (!c || typeof c.jti !== "string" || !NODE.test(c.jti) || typeof c.asn_node !== "string" || !NODE.test(c.asn_node)) return null;
+  if (c.asn_key !== undefined && !(typeof c.asn_key === "string" && KEY_TAG.test(c.asn_key))) return null;
+  return { node: c.asn_node, tenant: String(c.asn_tenant), key: typeof c.asn_key === "string" ? c.asn_key : null, bh: String(c.bh), jti: c.jti, exp: c.exp };
 }
 
 function parseCall(raw: string): Call | null {

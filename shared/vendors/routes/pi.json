@@ -1,0 +1,118 @@
+{
+  "route": "pi",
+  "items": {
+    "detect": {
+      "status": "partial",
+      "why": "查不到最新版"
+    },
+    "install": {
+      "status": "todo",
+      "why": "還沒寫"
+    },
+    "open": {
+      "status": "done"
+    },
+    "open-remote": {
+      "status": "done"
+    },
+    "pick-model": {
+      "status": "done"
+    },
+    "mail-in": {
+      "status": "done"
+    },
+    "mail-out": {
+      "status": "done"
+    },
+    "room": {
+      "status": "done"
+    },
+    "file-in": {
+      "status": "done"
+    },
+    "file-out": {
+      "status": "done"
+    },
+    "call": {
+      "status": "done"
+    },
+    "slash": {
+      "status": "todo",
+      "why": "只當一般文字送過去，要打開它的終端畫面自己打"
+    },
+    "rename": {
+      "status": "done"
+    },
+    "close": {
+      "status": "done"
+    },
+    "resume": {
+      "status": "done"
+    },
+    "come-back": {
+      "status": "todo",
+      "why": "還沒寫",
+      "issues": [
+        7863
+      ]
+    },
+    "switch-model": {
+      "status": "done"
+    },
+    "effort": {
+      "status": "ready",
+      "why": "寫好了，還沒進主線",
+      "issues": [
+        7053,
+        7055
+      ]
+    },
+    "handover": {
+      "status": "todo",
+      "why": "還沒寫"
+    },
+    "auto-handover": {
+      "status": "todo",
+      "why": "還沒寫"
+    },
+    "adopt": {
+      "status": "done"
+    },
+    "interrupt": {
+      "status": "partial",
+      "why": "要打開它的終端畫面按 Esc，選單還不能停"
+    },
+    "busy": {
+      "status": "done"
+    },
+    "waiting": {
+      "status": "todo",
+      "why": "還沒寫"
+    },
+    "answer": {
+      "status": "partial",
+      "why": "要打開它的終端畫面答"
+    },
+    "terminal": {
+      "status": "done"
+    },
+    "info": {
+      "status": "todo",
+      "why": "選單寫著還沒開放"
+    },
+    "subagents": {
+      "status": "todo",
+      "why": "還沒寫"
+    },
+    "stuck": {
+      "status": "todo",
+      "why": "拿不到「最近有進度」的時間"
+    },
+    "context": {
+      "status": "done"
+    },
+    "tokens": {
+      "status": "done"
+    }
+  }
+}

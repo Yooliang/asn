@@ -195,12 +195,12 @@ fn 沒有結束暗號的視窗不按() {
 #[test]
 fn 無頭版讀到換帳號畫面_帳號設定開著才替本人按完_認不得的變體只通知() {
     let _queue = queue_guard();
-    use super::super::super::account_watch::HeadlessWatch;
+    use super::super::super::screen_loop::ScreenLoop;
     use crate::launch::auto_continue as auto;
     let rig = permission_rig();
     *rig.runner.inner.screen.borrow_mut() = menu();
     let quiet = |_: u64, _: &str| {};
-    let mut watch = HeadlessWatch::default();
+    let mut watch = ScreenLoop::new(true, None, None);
 
     watch.tick(&rig.svc, 1_000_000, false, None, &quiet);
     assert!(auto::take_refresh(), "要請收發室問一次帳號設定");
@@ -243,7 +243,7 @@ fn 無頭版讀到換帳號畫面_帳號設定開著才替本人按完_認不得
 #[test]
 fn 無頭版啟動就掛上讀換帳號畫面_收發室那一端拿得到佇列() {
     let start = crate::settings::src_scan::prod_source(include_str!("term/headless.rs"));
-    assert!(start.contains("account_watch::start(terms.clone())"));
+    assert!(start.contains("start_screen_watch(terms.clone(), work_dir)"));
     let mail = crate::settings::src_scan::prod_source(include_str!("../bridge/core/auto_continue_notice.rs"));
     assert!(mail.contains("cfg(all(term_host, not(test)))"));
 }
@@ -256,13 +256,13 @@ fn 按失敗的組裝(rig: &Rig) {
 #[test]
 fn 無頭版按換帳號畫面時送鍵失敗_通知寫沒有繼續_紀錄寫沒有按完() {
     let _queue = queue_guard();
-    use super::super::super::account_watch::HeadlessWatch;
+    use super::super::super::screen_loop::ScreenLoop;
     use crate::launch::auto_continue as auto;
     let rig = permission_rig();
     *rig.runner.inner.screen.borrow_mut() = menu();
     let lines = std::cell::RefCell::new(Vec::<String>::new());
     let note = |_: u64, line: &str| lines.borrow_mut().push(line.to_string());
-    let mut watch = HeadlessWatch::default();
+    let mut watch = ScreenLoop::new(true, None, None);
     watch.tick(&rig.svc, 1_060_000, true, None, &note);
     let asks = auto::take_asks();
     assert_eq!(asks.len(), 1);
@@ -282,12 +282,12 @@ fn 無頭版按換帳號畫面時送鍵失敗_通知寫沒有繼續_紀錄寫沒
 #[test]
 fn _2725_無頭版帳號設定沒開_認得的換帳號畫面不按但通知本人一次() {
     let _queue = queue_guard();
-    use super::super::super::account_watch::HeadlessWatch;
+    use super::super::super::screen_loop::ScreenLoop;
     use crate::launch::auto_continue as auto;
     let rig = permission_rig();
     *rig.runner.inner.screen.borrow_mut() = menu();
     let quiet = |_: u64, _: &str| {};
-    let mut watch = HeadlessWatch::default();
+    let mut watch = ScreenLoop::new(true, None, None);
     let mut now = 1_000_000;
     for round in ["第一次停住", "畫面消失後又停住"] {
         watch.tick(&rig.svc, now, true, None, &quiet);
@@ -312,11 +312,11 @@ fn _2725_無頭版帳號設定沒開_認得的換帳號畫面不按但通知本�
 #[test]
 fn _2725_無頭版提示與帳號設定都關_照樣讀畫面_換帳號畫面通知本人一次_不問不按() {
     let _queue = queue_guard();
-    use super::super::super::account_watch::HeadlessWatch;
+    use super::super::super::screen_loop::ScreenLoop;
     use crate::launch::auto_continue as auto;
     let rig = permission_rig();
     let quiet = |_: u64, _: &str| {};
-    let mut watch = HeadlessWatch::default();
+    let mut watch = ScreenLoop::new(true, None, None);
     let mut now = 1_000_000;
     let variant = menu().replace("Exit Claude Code", "Leave Claude Code");
     for (round, screen) in [("認得的選單", menu()), ("認不得的變體", variant)] {
@@ -343,12 +343,12 @@ fn _2725_無頭版提示與帳號設定都關_照樣讀畫面_換帳號畫面通
 #[test]
 fn _2725_認不得的變體停著_讀與不讀來回切_只通知一次_都關時也留最後幾行() {
     let _queue = queue_guard();
-    use super::super::super::account_watch::HeadlessWatch;
+    use super::super::super::screen_loop::ScreenLoop;
     use crate::launch::auto_continue as auto;
     let rig = permission_rig();
     let lines = std::cell::RefCell::new(Vec::<String>::new());
     let note = |_: u64, line: &str| lines.borrow_mut().push(line.to_string());
-    let mut watch = HeadlessWatch::default();
+    let mut watch = ScreenLoop::new(true, None, None);
     *rig.runner.inner.screen.borrow_mut() = menu().replace("Exit Claude Code", "Leave Claude Code");
     watch.tick(&rig.svc, 1_000_000, false, None, &note);
     let first = auto::take_notices();
@@ -368,12 +368,12 @@ fn _2725_認不得的變體停著_讀與不讀來回切_只通知一次_都關�
 #[test]
 fn _2725_無頭版問不到帳號設定_等過一輪才通知本人() {
     let _queue = queue_guard();
-    use super::super::super::account_watch::HeadlessWatch;
+    use super::super::super::screen_loop::ScreenLoop;
     use crate::launch::auto_continue as auto;
     let rig = permission_rig();
     *rig.runner.inner.screen.borrow_mut() = menu();
     let quiet = |_: u64, _: &str| {};
-    let mut watch = HeadlessWatch::default();
+    let mut watch = ScreenLoop::new(true, None, None);
     watch.tick(&rig.svc, 1_000_000, true, None, &quiet);
     let asks = auto::take_asks();
     assert_eq!(asks.len(), 1);
@@ -417,10 +417,10 @@ fn 視窗版共用的判斷按失敗_通知寫沒有繼續_紀錄寫沒有按完
 #[test]
 fn 無頭版讀到權限框_提示表有它_手機要傳的請求本文與選項都有() {
     let _queue = queue_guard();
-    use super::super::super::account_watch::HeadlessWatch;
+    use super::super::super::screen_loop::ScreenLoop;
     let rig = permission_rig();
     let quiet = |_: u64, _: &str| {};
-    let mut watch = HeadlessWatch::default();
+    let mut watch = ScreenLoop::new(true, None, None);
     watch.tick(&rig.svc, 1_000_000, false, None, &quiet);
     let shown = crate::launch::term::partner_notices();
     assert_eq!(shown.iter().filter(|n| n.code == "permission").count(), 1, "{shown:?}");
@@ -439,3 +439,49 @@ fn 無頭版讀到權限框_提示表有它_手機要傳的請求本文與選項
     watch.tick(&rig.svc, 1_180_000, false, None, &quiet);
     assert!(crate::launch::term::partner_notices().is_empty(), "畫面回到正常，提示表跟著清掉");
 }
+
+#[test]
+fn _8607_無頭版也計時_停在確認框滿五分鐘就排通知() {
+    let _queue = queue_guard();
+    use crate::launch::stuck_prompt::{take_pending, StuckWatch, QUEUE_TEST_LOCK, STUCK_AFTER_MS};
+    let _pending = QUEUE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    take_pending();
+    let rig = permission_rig();
+    let d = tempfile::tempdir().unwrap();
+    let mut watch = super::super::super::screen_loop::ScreenLoop::new(true, None, Some(StuckWatch::load(&d.path().join("stuck.json"), 1)));
+    let quiet = |_: u64, _: &str| {};
+    watch.tick(&rig.svc, 1_000_000, false, None, &quiet);
+    assert!(take_pending().is_empty(), "剛停下來還不通知");
+    watch.tick(&rig.svc, 1_000_000 + STUCK_AFTER_MS, false, None, &quiet);
+    let got = take_pending();
+    assert_eq!(got.iter().map(|p| p.partner.clone()).collect::<Vec<_>>(), [Some(code_of("小乙"))]);
+}
+
+#[test]
+fn _8607_登入逾時和停在選單_兩版讀同一份監看結果() {
+    for src in [include_str!("../bridge/core/login_notice.rs"), include_str!("../bridge/core/stuck_prompt_notice.rs")] {
+        assert!(src.contains("cfg(all(term_host, not(test)))") && !src.contains("feature = \"gui\""));
+    }
+}
+
+#[test]
+fn _8607_同一輪監看_有人看畫面的那一版_沒對話的視窗過了前期就不讀_提示開著不問帳號設定() {
+    let _queue = queue_guard();
+    use crate::launch::auto_continue as auto;
+    let rig = permission_rig();
+    *rig.runner.inner.screen.borrow_mut() = SESSION_SCREEN.into();
+    let reads = || rig.runner.args().iter().filter(|a| a.iter().any(|x| x == "get-text")).count();
+    let quiet = |_: u64, _: &str| {};
+    for (unattended, later) in [(false, 0), (true, 1)] {
+        let mut watch = super::super::super::screen_loop::ScreenLoop::new(unattended, None, None);
+        let before = reads();
+        watch.tick(&rig.svc, 1_000_000, true, None, &quiet);
+        assert!(reads() > before, "剛開的都讀");
+        assert_eq!(auto::take_refresh(), unattended);
+        let first = reads();
+        watch.tick(&rig.svc, 1_000_000 + 60 * 60_000, true, None, &quiet);
+        assert_eq!(usize::from(reads() > first), later);
+    }
+}
+
+include!("term_screen_loop_tests.rs");

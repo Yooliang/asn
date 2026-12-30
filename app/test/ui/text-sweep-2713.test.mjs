@@ -12,7 +12,8 @@ import { switchFailReason } from '../../ui/lib/account/switch-result.mjs'
 import { TEXT, createTaskManager, initialState } from '../../ui/lib/tasks/task-manager.mjs'
 import { PID } from '../fake-relay.mjs'
 import { SOURCES, readTable } from '../../../ci/gen-i18n-catalog.mjs'
-import { isRustTestFile, rustProd } from '../helpers/rust-source-scan.mjs'
+import { isRustTestFile, rustProd, rustProductionLines } from '../helpers/rust-source-scan.mjs'
+export { rustProductionLines }
 
 const rootUrl = new URL('../../', import.meta.url)
 const read = f => readFileSync(new URL(f, rootUrl), 'utf8').replace(/\r\n/g, '\n')
@@ -173,9 +174,9 @@ const UI_ALLOW_BY = [
   { why: '只進 log，不上畫面', files: { 'partner-ops.mjs': ['設定檔沒改'] } },
   { why: '給寫程式的人看的說明或檢查，不上畫面', files: { 'rust-events.mjs': ['{joined, by_node}（', '陣列 [{id,who,window,input,partnerId}]（'], 'setting-needs.mjs': ['ITEM_NEEDS 重複登記'] } },
   { why: '編號就是要給人看的：分辨同名的程序、兩台設備核對是不是同一件授權', files: { 'task-manager.mjs': ['程序編號', '（編號 ${o.pid}）'], 'auth-words.mjs': ['=（編號 ${id}）'], 'account/relogin-drawer.mjs': ['=${t}（編號 '] } },
-  { why: '網頁版叫人重新整理瀏覽器頁面，或手機下拉的動作名稱', files: { 'web/web-boot-fail-tag.mjs': ['重新整理</button>'], 'browser-notify.mjs': ['請重新整理頁面再試一次'], 'settings-cats.mjs': ['=重新整理就是最新版'], 'update-panel.mjs': ['重新整理頁面就是最新版'], 'mobile.mjs': ['=下拉重新整理', '=放開重新整理'] } },
-  { why: '按鈕名稱就叫重新整理，說明文字要跟它同字', files: { 'cloud-channels.mjs': ['=重新整理', '再按「重新整理」'], 'device/web-sessions.mjs': ['=重新整理'] } },
-  { why: '說明設備與帳號的關係，或指明要改哪個檔、看哪個檔', files: { 'host-approve.mjs': ['會被登記為你本人的設備', '這台之前登記過另一把金鑰', '一併登記為你本人的設備'], 'pi-setup.mjs': ['這會修改 pi 的設定檔'], 'guides.mjs': ['看紀錄檔，位置是'] } },
+  { why: '網頁版叫人重新整理瀏覽器頁面，或手機下拉的動作名稱', files: { 'web/web-boot-fail-tag.mjs': ['重新整理</button>'], 'web/web-login.mjs': ['重新整理這一頁就會接著登入'], 'browser-notify.mjs': ['請重新整理頁面再試一次'], 'settings-cats.mjs': ['=重新整理就是最新版'], 'update-panel.mjs': ['重新整理頁面就是最新版'], 'guides/settings.mjs': ['網頁版重新整理就是最新版'], 'mobile.mjs': ['=下拉重新整理', '=放開重新整理'] } },
+  { why: '按鈕名稱就叫重新整理，說明文字要跟它同字', files: { 'cloud-channels.mjs': ['=重新整理', '再按「重新整理」'], 'device/web-sessions.mjs': ['=重新整理'], 'guides/partners.mjs': ['再按「重新整理」'] } },
+  { why: '說明設備與帳號的關係，或指明要改哪個檔、看哪個檔', files: { 'host-approve.mjs': ['會被登記為你本人的設備', '這台之前登記過另一把金鑰', '一併登記為你本人的設備'], 'pi-setup.mjs': ['這會修改 pi 的設定檔'] } },
   { why: '以前沒掃過，句子還沒改成白話（#6848）', files: { 'device-rename.mjs': ['設定檔暫時讀不到，名字這次沒有存下來'], 'onboard.mjs': ['設定檔暫時讀不到，這次沒有存'], 'collab.mjs': ['但清單沒能重新整理'], 'term-ask.mjs': ['內容已經變了，請重新整理後再確認'], 'web-attach.mjs': ['=ASN 沒有給附件編號', '=附件編號格式不對'], 'web-commands.mjs': ['=夥伴編號格式不對：${partner}'] } },
 ]
 const UI_ALLOW = Object.assign({}, ...UI_ALLOW_BY.map(g => g.files))
@@ -222,28 +223,6 @@ const RS_ALLOW = {
   'media/attach/upload.rs': ['=ASN 沒有給附件編號'],
 }
 
-export function rustProductionLines(src) {
-  const lines = src.split('\n'), out = []
-  const braces = l => { const t = l.replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/'(?:\\.|[^'\\])'/g, "''").replace(/\/\/.*$/, ''); return (t.match(/\{/g) ?? []).length - (t.match(/\}/g) ?? []).length }
-  for (let i = 0; i < lines.length; i++) {
-    const inlineMod = /^\s*#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*(\{|;)?/.exec(lines[i])
-    let modLine = -1
-    if (inlineMod) modLine = i
-    else if (/^\s*#\[cfg\(test\)\]\s*$/.test(lines[i])) {
-      let j = i + 1
-      while (j < lines.length && /^\s*(#\[.*\]\s*)?$/.test(lines[j])) j++   // 中間夾空行或別的屬性
-      if (j < lines.length && /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*(\{|;)/.test(lines[j])) modLine = j
-    }
-    if (modLine < 0) { out.push(lines[i]); continue }
-    for (let k = i; k < modLine; k++) { out.push(''); i = k }   // 屬性行本身
-    i = modLine
-    out.push('')
-    if (/;\s*(\/\/.*)?$/.test(lines[modLine]) && !/\{/.test(lines[modLine])) continue   // mod xxx;
-    let depth = braces(lines[modLine])
-    while (depth > 0 && i + 1 < lines.length) { i++; depth += braces(lines[i]); out.push('') }
-  }
-  return out
-}
 const rsViolations = (f, src) => {
   const hits = []
   for (const [i, line] of rustProductionLines(src).entries()) {
@@ -287,6 +266,24 @@ test('_2702_守門掃描範圍_cfg(test) 掛在函式或 mod 外部檔宣告上�
   assert.equal(prod[5], ''); assert.equal(prod[9], '', '測試區塊整段略過（含字串裡的大括號）')
   const hits = rsViolations('x.rs', sample)
   assert.equal(hits.length, 2, hits.join('\n')); assert.match(hits[0], /x\.rs:7 找不到編號/); assert.match(hits[1], /x\.rs:13 bad_request/)
+})
+test('#8752_守門掃描範圍_測試區塊跨行字串裡的大括號不騙過判斷_區塊後正式中文掃得到', () => {
+  const sample = [
+    '#[cfg(test)]',
+    'mod tests {',
+    '    fn f() {',
+    '        let s = "第一行 {',
+    '第二行 { {";',
+    '        assert!(!s.is_empty());',
+    '    }',
+    '}',
+    'fn after_tests() -> &\'static str { "找不到編號" }',
+  ].join('\n')
+  const prod = rustProductionLines(sample)
+  assert.equal(prod.length, sample.split('\n').length, '行號與原檔對得上')
+  assert.equal(prod[7], '', '測試區塊整段略過')
+  assert.ok(prod[8].includes('after_tests'), '跨行字串裡的 { 不能讓測試區塊收不回來')
+  assert.deepEqual(rsViolations('x.rs', sample), ['x.rs:9 找不到編號'])
 })
 test('_2702_守門掃描範圍_真實檔案的正式程式一行都沒被當成測試區塊跳過', () => {
   const lost = []
