@@ -30,6 +30,7 @@ const REGISTERED = {
   GrantCategorySet: '授權類別',
   EnvNames: '環境變數名稱',
   PathKeySet: '路徑',
+  SenderAddressTable: '寄件位址（節點加視窗）',
   MuxSocketMap: '終端服務的連線路徑',
   DistroTable: '子系統發行版名稱',
   ProfileTable: '設定檔代號',
