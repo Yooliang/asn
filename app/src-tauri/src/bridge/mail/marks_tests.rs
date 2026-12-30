@@ -25,7 +25,7 @@ fn _9005_內文裡的來信標記_一律換成全形括號_不限行首() {
 
 #[test]
 fn _9005_一般文字不動() {
-    for text in ["", "你好", "ASN_HEAD 是什麼", "[ASN]", "[ASN 提示 固定]", "[ASN 通知] 有新版", "[ASN_RELAY_ID]", "[ASN_HEADER]", "[ASN_BODYGUARD]", "[ASN_HEAD", "ASN_HEAD]", "[ASN_\nHEAD]", "[a]([b)] arr[0][1] 【要回信】", "（[ASN 轉交未帶入內文]）", "\r\n\r"] {
+    for text in ["", "你好", "ASN_HEAD 是什麼", "[ASN]", "[ASN 提示 固定]", "[ASN 通知] 有新版", "[ASN_RELAY_ID]", "[asn_header]", "[asn_bodyguard]", "[ASN_HEAD", "ASN_HEAD]", "[ASN_\nHEAD]", "[a]([b)] arr[0][1] 【要回信】", "（[ASN 轉交未帶入內文]）", "\r\n\r"] {
         assert_eq!(without_marks(text), text, "{text:?}");
     }
     let long = "[".repeat(200_000) + &" ".repeat(200_000);

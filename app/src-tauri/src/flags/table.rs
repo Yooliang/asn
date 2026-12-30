@@ -36,6 +36,8 @@ pub static NOT_ENV: &[(&str, &str, &str)] = &[
     ("ASN_RULES_END", "bridge/mail/frame.rs", "來信三段格式的標記，不是環境變數"),
     ("ASN_BODY", "bridge/mail/frame.rs", "來信三段格式的標記，不是環境變數"),
     ("ASN_BODY_END", "bridge/mail/frame.rs", "來信三段格式的標記，不是環境變數"),
+    ("ASN_REPLY", "bridge/mail/marks.rs", "來信三段格式的標記，不是環境變數"),
+    ("ASN_REPLY_END", "bridge/mail/marks.rs", "來信三段格式的標記，不是環境變數"),
 ];
 
 pub static DYNAMIC_OK: &[(&str, &str, &str)] = &[
