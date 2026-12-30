@@ -362,6 +362,7 @@ export const PartnerOpDialog = {
     piModels: { type: Function, default: null },
     selfNode: { type: String, default: '' },
     taken: { type: Array, default: () => [] },
+    layout: { type: String, default: 'split' },
   },
   emits: ['close', 'done', 'launch-new', 'run'],
   setup(props, { emit }) {
@@ -399,6 +400,7 @@ export const PartnerOpDialog = {
     const claudeChoices = isClaudeModel ? switchModelsFor('claude') : []
     async function pickClaude(choice) { form.model = choice.id; await submit() }
     let closed = false
+    const typed = ref(false)
     const isSelfPull =props.op === 'handover' && dialogEngine(props.friend) === 'self_pull'
     async function submitSelfPull() {
       if (props.selfNode && props.friend.node !== props.selfNode) { st.error = '只能在那台電腦的 ASN 上接進收發室'; return }
@@ -444,10 +446,11 @@ export const PartnerOpDialog = {
       if (acpLoader) void acpLoader.load(acpVendor)
     })
     onBeforeUnmount(() => { closed = true; acpLoader?.reset() })
-    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere, isClaudeModel, claudeChoices, MODEL_NOTE, pickClaude }
+    return { text, typed, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere, isClaudeModel, claudeChoices, MODEL_NOTE, pickClaude }
   },
   template: `
-<asn-dialog :title="text.title" :initial-focus="isSelfPull || op === 'rename' ? '.set-input' : ''" @close="close">
+<asn-dialog :layout="layout" :title="text.title" :backdrop-close="layout !== 'stack' || !typed" @input="typed = true" :initial-focus="isSelfPull || op === 'rename' ? '.set-input' : ''" @close="close">
+  <h2 v-if="layout === 'stack'" class="m-ops-h">{{ text.title }}</h2>
   <template v-if="st.phase === 'form'">
     <p class="asn-lead" v-if="text.lead">{{ text.lead }}</p>
     <label class="op-field" v-if="isSelfPull">名字

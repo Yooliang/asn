@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { EMPTY_CHAT_TEXT, LOADING_CHAT_TEXT, MODEL_NOTE, OP_STEP, chatPageState, clearRun, moveRun, normalizeLastChat, opStep, runBanner, runFor, setRun, showsInSheet } from '../../ui/lib/mobile/mobile-ops.mjs'
+import { EMPTY_CHAT_TEXT, LOADING_CHAT_TEXT, MODEL_NOTE, OP_STEP, chatPageState, clearRun, moveRun, normalizeLastChat, opStep, runBanner, runFor, setRun } from '../../ui/lib/mobile/mobile-ops.mjs'
 import * as mobileOps from '../../ui/lib/mobile/mobile-ops.mjs'
 import { MODEL_RE, OPS, buildOpRequest, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
 import { switchModelsFor } from '../../ui/lib/launch/model-catalog.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -43,7 +43,6 @@ test('「⋯」選單：項目與可按條件完全來自 partner-ops.menuItems�
   assert.deepEqual(Object.keys(OP_STEP).sort(), [...OPS].sort())
   assert.equal(opStep('rename'), 'form'); assert.equal(opStep('model'), 'pick'); assert.equal(opStep('close'), 'confirm'); assert.equal(opStep('handover'), 'confirm')
   assert.equal(opStep('info'), 'run'); assert.equal(opStep('resume'), 'run'); assert.equal(opStep('x'), '')
-  assert.equal(showsInSheet('info'), true); assert.equal(showsInSheet('close'), false)
 })
 
 test('切換模型：手機列 Claude 的四個別名（fable／opus／sonnet／haiku，跟電腦版同一份），都過後台的模型名稱規則，並註明是會指向最新版的別名', () => {

@@ -19,7 +19,6 @@ export function chatPageState(friends, lastId) {
 
 export const OP_STEP = { rename: 'form', model: 'pick', close: 'confirm', handover: 'confirm', restart: 'confirm', remove: 'confirm', info: 'run', resume: 'run', [INTERRUPT_OP]: 'confirm', [NEW_CHAT_OP]: 'confirm' }
 export const opStep = op => OP_STEP[op] ?? ''
-export const showsInSheet = op => op === 'info'
 
 export const MODEL_NOTE = '這幾個是 Claude 的別名，會自動指向最新版；那台電腦不支援的會回報失敗。'
 
