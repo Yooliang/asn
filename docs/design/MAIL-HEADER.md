@@ -96,15 +96,16 @@ pi 視窗的那句：
 ```
 
 - 文字第一行正好是 `[ASN_HEAD]`，後面有 `[ASN_HEAD_END]`，才算新格式；差一個就當一般文字。標記自己佔一行，行尾空白與 `\r` 不計。
-- 標頭一行一欄，`欄名：值`，全形冒號，欄名後面第一個冒號為準。同一欄只認第一次出現的。不認得的欄略過，所以可以加新欄。
+- 標頭一行一欄，`欄名：值`，全形冒號，欄名後面第一個冒號為準。同一欄只認第一次出現的。不認得的欄略過，所以可以加新欄。欄名和固定的字放在 `shared/mail-frame.json`，電腦端從那裡讀，不寫死在程式裡。
 - `信任等級` 只有 `owner`、`member` 兩個字，其他當作讀不到。
 - `要回信` 看開頭：「是」＝要、「否」＝不要，其他＝沒有說（等於舊格式的 `reply=?`）。
 - 有 `群組` 這一欄就是群組來信：外掛不把它當個人信追。
 - 內文是 `[ASN_BODY]` 到第一個 `[ASN_BODY_END]` 之間；信尾被截掉、少了結尾時讀到最後。內文裡寫的「寄件人：」「信任等級：」不會被讀成標頭。
 - 回本人的信，Claude 視窗除了 `asn` 程式碼區段，也認 `[ASN_REPLY <信件編號>]` 到 `[ASN_REPLY_END]` 包起來的字，編號可省略。包在裡面的程式碼區段整段跟著寄，裡面的標記不算收尾；程式碼區段忘了收尾時，照樣到 `[ASN_REPLY_END]` 為止。
+- 轉交員核對抬頭時，新格式比整段標頭（`[ASN_HEAD]` 到 `[ASN_HEAD_END]`），編號讀「信件編號：」那一行，不在 `[ASN_HEAD]` 後面加 `id=`。標頭裡沒有這封的編號時，補在 `[ASN_HEAD]` 的下一行。
 - 收信端看得懂新格式時自己說：Claude 外掛在狀態檔、pi 擴充在登記檔寫 `mailFormat: 2`。沒有這個欄位＝舊版，只能寫舊格式給它。
 
-讀法在 `plugins/claude-mod/hooks/frame.ts`；`plugins/pi/inbox.mjs` 只認開頭，用來決定要不要補自己的提醒。各端的測試讀同一份 `shared/test-vectors/mail-frame.json`。
+讀法：電腦端在 `app/src-tauri/src/bridge/mail/frame.rs`，Claude 外掛在 `plugins/claude-mod/hooks/frame.ts`；`plugins/pi/inbox.mjs` 只認開頭，用來決定要不要補自己的提醒。各端的測試讀同一份 `shared/test-vectors/mail-frame.json`。
 
 ## 內文跳脫（防寄件人在內文假冒抬頭）
 
