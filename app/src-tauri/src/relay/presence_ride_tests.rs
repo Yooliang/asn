@@ -46,7 +46,7 @@ async fn backend(calls: Arc<Mutex<Vec<String>>>) -> String {
 async fn riding() -> (Arc<Relay>, Arc<Mutex<Vec<String>>>, tokio::task::JoinHandle<()>) {
     let calls = Arc::new(Mutex::new(vec![]));
     let url = backend(calls.clone()).await;
-    let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+    let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
     r.link.polls.set(crate::poll_pace::Health::Well, || true);
     let r2 = r.clone();
     let h = tokio::spawn(async move { presence_loop(&r2, "0.4.26", Duration::from_secs(1), Duration::from_secs(60), || async {}).await });
@@ -109,7 +109,7 @@ async fn _8823_補漏失敗或後台沒收在線那段_自己照原本的十分�
 async fn _8823_沒放慢或後台沒給有效期_補漏不帶在線回報() {
     let calls = Arc::new(Mutex::new(vec![]));
     let url = backend(calls).await;
-    let r = Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live();
+    let r = Relay::new(url, "k".into(), "H".into(), "H-ASN".into());
     assert!(r.resume_asking("resume", Some(json!({}))).unwrap().get("presence").is_none(), "還沒拿到有效期");
     assert!(r.resume_asking("room_list", None).is_none());
 }
@@ -118,7 +118,7 @@ async fn _8823_沒放慢或後台沒給有效期_補漏不帶在線回報() {
 async fn _8823_補漏帶回遠端更新或安裝請求_馬上叫醒在線回報去處理_不等原本十分鐘() {
     let calls = Arc::new(Mutex::new(vec![]));
     let url = backend(calls.clone()).await;
-    let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+    let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
     r.link.polls.set(crate::poll_pace::Health::Well, || true);
     let handled = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let (r2, n) = (r.clone(), handled.clone());
@@ -140,5 +140,61 @@ async fn _8823_補漏帶回遠端更新或安裝請求_馬上叫醒在線回報�
     r.resume_heard("resume", &Ok(json!({"v": 1, "presence": {"ok": true, "live_seconds": 600}})));
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert_eq!(handled.load(std::sync::atomic::Ordering::SeqCst), 2, "沒有請求就不叫醒");
+    h.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_補漏帶走了新名字_不用再自己報一次() {
+    let (r, calls, h) = riding().await;
+    *r.window.lock().unwrap() = "小希".into();
+    let body = r.resume_asking("resume", Some(json!({}))).unwrap();
+    assert!(body["presence"].to_string().contains("小希"));
+    r.resume_heard("resume", &Ok(json!({"v": 1, "presence": {"ok": true, "live_seconds": 600}})));
+    tokio::time::sleep(Duration::from_secs(300)).await;
+    assert_eq!(reports(&calls), 1);
+    h.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_補漏在路上時狀態或名字改了_補漏的舊內容後到_一分鐘內再報一次新的() {
+    for change in ["狀態", "說明", "名字"] {
+        let (r, calls, h) = riding().await;
+        assert!(r.resume_asking("resume", Some(json!({}))).unwrap().get("presence").is_some());
+        match change {
+            "狀態" => r.presence.lock().unwrap().0 = "busy".into(),
+            "說明" => r.presence.lock().unwrap().1 = "開會".into(),
+            _ => *r.window.lock().unwrap() = "小希".into(),
+        }
+        r.presence_wake.notify_one();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(reports(&calls), 2, "{change}：改了馬上報");
+        r.resume_heard("resume", &Ok(json!({"v": 1, "presence": {"ok": true, "live_seconds": 600}})));
+        tokio::time::sleep(Duration::from_secs(61)).await;
+        assert_eq!(reports(&calls), 3, "{change}：舊內容後到，補報一次");
+        tokio::time::sleep(Duration::from_secs(300)).await;
+        assert_eq!(reports(&calls), 3, "{change}：報過就不再多報");
+        h.abort();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_補漏帶了在線回報_後台收了但沒給有效期_回到每分鐘報() {
+    let (r, calls, h) = riding().await;
+    let _ = r.resume_asking("resume", Some(json!({}))).unwrap();
+    r.resume_heard("resume", &Ok(json!({"v": 1, "presence": {"ok": true}})));
+    tokio::time::sleep(Duration::from_secs(290)).await;
+    assert!(reports(&calls) >= 2, "後台那邊只剩五分鐘，不能等到第十分鐘才報");
+    h.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_門鈴每半分鐘斷一次接一次_改了名字還是一分鐘內報() {
+    let (r, calls, h) = riding().await;
+    *r.window.lock().unwrap() = "小希".into();
+    for i in 0..4 {
+        r.link.polls.bell(i % 2 == 0);
+        tokio::time::sleep(Duration::from_secs(30)).await;
+    }
+    assert_eq!(reports(&calls), 2);
     h.abort();
 }
