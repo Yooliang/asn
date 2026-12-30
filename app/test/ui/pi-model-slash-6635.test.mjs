@@ -4,21 +4,22 @@ import { readFileSync } from 'node:fs'
 import { cleanPiModels } from '../../ui/lib/launch/pi-models.mjs'
 import { isValidModelId } from '../../ui/lib/launch/model-id.mjs'
 import { piChoices } from '../../ui/lib/launch/model-pi.mjs'
-import { PI_MODEL_HINT, buildOpRequest, opFormError, parsePiModel } from '../../ui/lib/partner/partner-ops.mjs'
+import { PI_MODEL_HINT, buildOpRequest, parsePiModel } from '../../ui/lib/partner/partner-ops.mjs'
 
 const vectors = name => JSON.parse(readFileSync(new URL(`../../../shared/test-vectors/${name}.json`, import.meta.url), 'utf8'))
 const SPEC = vectors('pi-model-spec'), IDS = vectors('model-id')
 const friend = { id: 'P/小丙', node: 'P', agent: '小丙', engine: 'pi', partnerId: 'p_00000000000000000001' }
+const typedProblem = v => piChoices([], {}).typed.problem(v)
 const listed = c => c.models.flatMap(m => m.versions.map(v => v.send))
 
 test('#6635 收得下的都送得出去：只用第一個斜線拆，送出的寫法後台也收', () => {
   for (const a of SPEC.accept) {
     assert.deepEqual(parsePiModel(a.spec), { provider: a.provider, model: a.model }, a.spec)
-    assert.equal(opFormError(friend, 'model', { model: a.spec }), '', a.spec)
+    assert.equal(typedProblem(a.spec), '', a.spec)
     assert.equal(buildOpRequest(friend, 'model', { model: a.spec }).model, a.wire)
     assert.ok(isValidModelId(a.wire), a.wire)
   }
-  for (const bad of SPEC.reject) assert.equal(opFormError(friend, 'model', { model: bad }), PI_MODEL_HINT, bad)
+  for (const bad of SPEC.reject) assert.equal(typedProblem(bad), PI_MODEL_HINT, bad)
 })
 
 test('#6635 選單列得出 OpenRouter 的兩層斜線型號，現在用的那個有選起來', () => {
