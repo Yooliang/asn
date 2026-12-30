@@ -391,6 +391,7 @@ pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     }
 }
 
+#[cfg(test)]
 pub fn read_sessions(dir: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
     read_sessions_with(dir, |p, _| alive(p), exclude_pid, exclude_name)
 }
