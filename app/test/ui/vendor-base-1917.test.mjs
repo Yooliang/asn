@@ -9,7 +9,7 @@ const { base } = loadVendors().contract
 const DIRS = ['app/src-tauri/src', 'app/ui', 'plugins']
 const TESTS = /(^|\/)tests?\/|(_tests?|\/tests?)\.rs$|\.test\.|(^|\/)test_|\/(vendor|node_modules|dist)\//
 const TAKE = new RegExp(`\\b(?:api\\w*|call|post\\w*|request|run_helper|get)\\(\\s*(?:[\\w.]+,\\s*)?["'\\x60](${Object.keys(base.take).join('|')})(?=["'\\x60&?])`, 'g')
-const SOCKET = /connect_async\(|new (?:globalThis\.)?WebSocket\(|create_connection\(/
+const SOCKET = /connect_async\(|ws_dial::dial\(|new (?:globalThis\.)?WebSocket\(|create_connection\(/
 
 function takersOf(files) {
   const take = Object.fromEntries(Object.keys(base.take).map(k => [k, []]))
@@ -45,7 +45,8 @@ test('#1917 某一家自己寫一支去拿信、拿指令或開連線，抓得�
     ['e.mjs', 'const ws = new WebSocket(url)'],
     ['g.mjs', 'await api(`acct_switch_pending`)'],
     ['h.mjs', "await api('resume?since=1')"],
+    ['i.rs', 'let (ws, _) = crate::ws_dial::dial(req).await?;'],
     ['f.rs', 'let list = "inbox"; fs::read("room_read.json")'],
   ])
-  assert.deepEqual([own.take.partner_op_pending, own.take.inbox, own.take.launch_pending, own.take.room_read, own.take.acct_switch_pending, own.take.resume, own.sockets], [['a.rs'], ['b.rs'], ['c.mjs'], ['d.py'], ['g.mjs'], ['h.mjs'], ['e.mjs']])
+  assert.deepEqual([own.take.partner_op_pending, own.take.inbox, own.take.launch_pending, own.take.room_read, own.take.acct_switch_pending, own.take.resume, own.sockets], [['a.rs'], ['b.rs'], ['c.mjs'], ['d.py'], ['g.mjs'], ['h.mjs'], ['e.mjs', 'i.rs']])
 })

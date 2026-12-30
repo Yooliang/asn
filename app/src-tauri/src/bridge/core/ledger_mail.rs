@@ -1,10 +1,11 @@
 use super::*;
-use crate::ledger_desk::{ledger_mark, ledger_read};
+use crate::ledger_desk::{ledger_mark, ledger_read, ledger_replied, seat_in};
 use crate::ledger_files::Writer;
 use crate::ledger_hand::{ledger_keep, ledger_take, BRIDGE as BY};
 use crate::ledger_pace::RENEW_MS;
 use crate::ledger_rooms::{book, failed, mail_of, pairs_by_room, partners_in, room_msg_of, Ask, Kind, LedgerRooms, Seat, Wire};
 
+const LOOK_AGAIN_MS: u64 = 10 * 60 * 1000;
 const GAVE_UP: &str = "交出去四次都沒有做完，不再重試";
 
 #[derive(Clone)]
@@ -27,17 +28,23 @@ pub(super) struct LedgerMail {
     pub(super) slips: HashMap<MailId, Slip>,
     cut: HashMap<MailId, u64>,
     owed: crate::key_tables::RoomIdTable<()>,
+    places: crate::key_tables::MailIdTable<(String, String, i64)>,
+    pub(super) replied: crate::key_tables::MailIdSet,
+    not_found: crate::key_tables::MailIdTable<u64>,
     more_coming: bool,
     pub(super) undone_unsaved: Option<Value>,
 }
 
 impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
-        LedgerMail { rooms: LedgerRooms::at(home), titles: HashMap::new(), slips: HashMap::new(), cut: HashMap::new(), owed: HashMap::new(), more_coming: false, undone_unsaved: None }
+        LedgerMail { rooms: LedgerRooms::at(home), titles: HashMap::new(), slips: HashMap::new(), cut: HashMap::new(), owed: HashMap::new(), places: HashMap::new(), replied: Default::default(), not_found: Default::default(), more_coming: false, undone_unsaved: None }
     }
 
     fn off(&mut self) {
         self.slips.clear();
+        self.places.clear();
+        self.replied.clear();
+        self.not_found.clear();
         self.cut.clear();
         self.owed.clear();
     }
@@ -52,6 +59,10 @@ macro_rules! wire {
 impl Core {
     pub(super) async fn ledger_do(&self, act: impl FnOnce(&Writer) -> Value + Send + 'static) -> Value {
         self.ledger.rooms.run(act).await
+    }
+
+    pub(super) fn ledger_on(&self) -> bool {
+        self.ledger.rooms.on()
     }
 
     pub(super) fn ledger_expected(&self) -> bool {
@@ -114,6 +125,7 @@ impl Core {
     }
 
     fn slip(&mut self, id: &str, room: &str, member: &str, seq: i64) {
+        self.ledger.places.insert(id.into(), (room.to_string(), member.to_string(), seq));
         self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.to_string(), seq, taken_at: None, seen_at: self.now, nudged: false, rest: None, gone: None, handed: false, typed: false });
     }
 
@@ -426,7 +438,63 @@ impl Core {
         self.ledger_tick().await;
     }
 
+    pub(super) async fn ledger_replied(&mut self, ids: &[String]) {
+        if !self.ledger.rooms.on() {
+            return;
+        }
+        let asks: Vec<Value> = ids
+            .iter()
+            .filter(|id| !self.ledger.replied.contains(*id))
+            .filter_map(|id| match self.ledger.places.get(id) {
+                Some((room, member, seq)) => Some(json!({"id": id, "room": room, "member": member, "seq": seq})),
+                None => (self.ledger.not_found.get(id).is_none_or(|at| self.now.saturating_sub(*at) >= LOOK_AGAIN_MS) && self.pending.iter().any(|p| p.id == *id && p.letter)).then(|| json!({"id": id})),
+            })
+            .collect();
+        if asks.is_empty() {
+            return;
+        }
+        let lost: Vec<String> = asks.iter().filter(|a| a["room"].is_null()).filter_map(|a| a["id"].as_str().map(String::from)).collect();
+        let count = asks.len();
+        let asks = Value::Array(asks);
+        let got = self.ledger_do(move |w| ledger_replied(&w.ledger, &asks)).await;
+        if let Some(why) = failed(&got) {
+            self.log.line(&format!("ledger: replied not read for {count} letter(s), the replied folder decides: {why}"));
+            return;
+        }
+        for u in got["unread"].as_array().into_iter().flatten() {
+            self.log.line(&format!("ledger: room={} not readable this round, its letters go by the replied folder: {}", u["room"].as_str().unwrap_or_default(), u["why"]["error"].as_str().unwrap_or("unknown")));
+        }
+        for f in got["found"].as_array().into_iter().flatten() {
+            let (Some(id), Some(room), Some(seq)) = (f["id"].as_str(), f["room"].as_str(), f["seq"].as_i64()) else { continue };
+            let Some(p) = self.pending.iter().find(|p| p.id == id) else { continue };
+            let mine: Vec<String> = p.target_id.as_ref().map(|t| format!("p:{t}")).into_iter().chain([format!("n:{}/{}", self.cfg.node, p.target)]).collect();
+            let seat = seat_in(f, &mine);
+            let Some(seat) = seat else {
+                self.log.line(&format!("ledger: id={id} found in room={room} but no seat here is {}, the replied folder decides", p.target));
+                continue;
+            };
+            self.ledger.places.insert(id.into(), (room.to_string(), seat["member"].as_str().unwrap_or_default().to_string(), seq));
+            if seat["replied"] == true {
+                self.ledger.replied.insert(id.into());
+            }
+        }
+        if got["unread"].as_array().is_none_or(Vec::is_empty) {
+            let now = self.now;
+            let placed: Vec<String> = lost.into_iter().filter(|id| !self.ledger.places.contains_key(id)).collect();
+            self.ledger.not_found.extend(placed.into_iter().map(|id| (id, now)));
+        }
+        self.ledger.replied.extend(got["replied"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)));
+    }
+
+    fn forget_replied(&mut self) {
+        let open: crate::key_tables::MailIdSet = self.pending.iter().map(|p| p.id.clone()).chain(self.ledger.slips.keys().map(|id| id.to_string())).collect();
+        self.ledger.places.retain(|id, _| open.contains(id));
+        self.ledger.replied.retain(|id| open.contains(id));
+        self.ledger.not_found.retain(|id, _| open.contains(id));
+    }
+
     pub(super) async fn ledger_tick(&mut self) {
+        self.forget_replied();
         self.settle_handed().await;
         self.watch_turns().await;
         self.nudge_unclaimed().await;

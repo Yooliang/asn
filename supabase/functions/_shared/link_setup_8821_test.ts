@@ -60,4 +60,10 @@ for (const [action, rpc] of Object.entries(ASKS)) {
     assertEquals([closed.reply.status, closed.pushed], [200, []]);
     assertEquals((await ask(action, rpc, { internal: () => Response.json({ error: "x" }, { status: 503 }) })).reply.status, 200);
   });
+
+  Deno.test(`#8823 ${action}：叫那一台沒送到就再叫一次，送到就不再叫`, async () => {
+    const answers = [Response.json({ error: "x" }, { status: 503 }), Response.json({ ok: true, delivered: 1 })];
+    assertEquals((await ask(action, rpc, { internal: () => answers.shift()! })).pushed, [FRAME, FRAME]);
+    assertEquals((await ask(action, rpc, { internal: () => Response.json({ ok: true, delivered: 0 }) })).pushed, [FRAME, FRAME], "最多兩次");
+  });
 }

@@ -12,9 +12,7 @@ const T = 'aaaaaaaa-0000-0000-0000-000000000001'
 const OLD = 'a'.repeat(64), NEW = 'b'.repeat(64)
 
 test('#6187 實跑：現用的鑰匙、寬限中的舊鑰匙各回什麼；寬限過了、別台的、停用的都是空的；只開給 service_role；回復檔拿得掉', { skip }, async () => {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of migrationFiles()) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...migrationFiles().map(f => runnable(readMigration(f)))]))
   await db.exec(`insert into relay.tenants(id) values ('${T}');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, status) values
       ('pc', '電腦', '${OLD}', 'b1', 'member', '${T}', 'active'), ('dead', '停', 'k2', 'b2', 'member', '${T}', 'revoked');`)

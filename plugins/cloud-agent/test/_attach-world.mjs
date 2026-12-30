@@ -14,9 +14,9 @@ const chunk = (id, body) => {
   return Buffer.concat([Buffer.from(id, 'latin1'), size, body, Buffer.alloc(body.length % 2)])
 }
 export const realWebp = () => fs.readFileSync(path.join(repoDir, 'site_official/public/img/shot-group.webp'))
-export const webpWith = id => {
+export const webpWith = (...ids) => {
   const src = realWebp()
-  const body = Buffer.concat([src.subarray(8), chunk(id, Buffer.from('gps 25.03'))])
+  const body = Buffer.concat([src.subarray(8), ...ids.map(id => chunk(id, Buffer.from('gps 25.03')))])
   const size = Buffer.alloc(4)
   size.writeUInt32LE(body.length)
   return Buffer.concat([Buffer.from('RIFF', 'latin1'), size, body])
@@ -29,12 +29,12 @@ export async function attachWorld(over = {}) {
   const server = http.createServer((req, res) => {
     const parts = []
     req.on('data', d => parts.push(d))
-    req.on('end', () => {
+    req.on('end', async () => {
       const u = new URL(req.url, 'http://x'), raw = Buffer.concat(parts)
       const step = req.method === 'PUT' ? 'PUT' : u.searchParams.get('action')
       const hit = { step, query: Object.fromEntries(u.searchParams), key: req.headers['x-relay-key'] ?? null, type: req.headers['content-type'], bytes: raw, body: step === 'PUT' || !raw.length ? null : JSON.parse(raw) }
       seen.push(hit)
-      const reply = over[step]?.(hit, count(step), server.address().port) ?? defaults[step]?.(hit, count(step), server.address().port) ?? [404, { error: 'not_found' }]
+      const reply = await over[step]?.(hit, count(step), server.address().port) ?? defaults[step]?.(hit, count(step), server.address().port) ?? [404, { error: 'not_found' }]
       res.writeHead(reply[0], { 'content-type': 'application/json', connection: 'close', ...(reply[2] ?? {}) })
       res.end(Buffer.isBuffer(reply[1]) ? reply[1] : JSON.stringify(reply[1]))
     })

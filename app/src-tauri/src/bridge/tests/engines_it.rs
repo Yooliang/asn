@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod codex_rename_8733_it; mod agy_steps_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
 mod reply_id_it; mod half_done_it; mod long_reply_it; mod ledger; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it; mod bg_lost_7988_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it; mod bg_lost_7988_it; mod codex_lock_7822_it; mod acp_spent_7808_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -24,7 +24,7 @@ pub(super) fn worker(name: &str, protocol: &str, extra: Value) -> Value {
     let script = if protocol == "agy-stream" { fake("fake-agy.mjs") } else { fake("fake-acp-worker.mjs") };
     let mut w = json!({
         "name": name, "worker_id": format!("wid-{name}"), "engine": "acp", "roster_engine": "gemini", "protocol": protocol, "command": "node", "args": [script], "label": "工作者",
-        "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LOAD", "FAKE_ACP_AUTH", "FAKE_AGY_STATE", "FAKE_AGY_STUBBORN", "FAKE_AGY_WRITE_MS", "FAKE_AGY_FAIL_EXIT_MS", "FAKE_AGY_ECHO_PID", "FAKE_AGY_WRITE_GATE", "FAKE_AGY_TREE", "FAKE_X", "FAKE_ACP_MODELS", "FAKE_AGY_MODELS", "FAKE_ACP_USAGE"],
+        "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LOAD", "FAKE_ACP_AUTH", "FAKE_AGY_STATE", "FAKE_AGY_STUBBORN", "FAKE_AGY_WRITE_MS", "FAKE_AGY_FAIL_EXIT_MS", "FAKE_AGY_ECHO_PID", "FAKE_AGY_WRITE_GATE", "FAKE_AGY_TREE", "FAKE_X", "FAKE_ACP_MODELS", "FAKE_AGY_MODELS", "FAKE_ACP_USAGE", "FAKE_ACP_TURN_USAGE"],
     });
     for (k, v) in extra.as_object().unwrap() {
         w[k] = v.clone();
@@ -1213,7 +1213,7 @@ async fn codex_名單_有名字且正被開著的視窗_忙碌是最後一個_tu
 }
 
 #[tokio::test]
-async fn codex_轉交_先_sent_再回覆_佇列收到原信全文加編號標記_抬頭_engine_codex_回覆原樣寄回() {
+async fn codex_轉交_先_sent_再回覆_佇列收到原信全文加編號標記_回覆原樣寄回() {
     let d = tempfile::tempdir().unwrap();
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_REPLY", "好的，已處理完畢")]);
     let mut h = codex_eh(&cx, &[]).await;
@@ -1223,8 +1223,8 @@ async fn codex_轉交_先_sent_再回覆_佇列收到原信全文加編號標記
     assert_eq!(q.len(), 1);
     assert_eq!(q[0]["argv"][2], CA, "對準 thread id");
     let m = Cx::message(&q[0]);
-    assert!(m.starts_with("[RELAY 來信] trust=member from=W/W-政策 to=視窗甲 "), "{m}");
-    assert!(m.contains("engine=codex reply=yes") && m.contains("請看一下 -- 這個"), "{m}");
+    assert!(m.starts_with("[ASN_HEAD]\n") && m.contains("\n信任等級：member\n回信位址：W/W-政策\n收件人：視窗甲\n"), "{m}");
+    assert!(m.contains("\n要回信：是，你這一輪最後的回答會原樣寄回去\n") && m.contains("\n[ASN_BODY]\n請看一下 -- 這個\n[ASN_BODY_END]"), "{m}");
     assert!(m.contains(&format!("asn-mail:{}", uid(1))) && m.contains("最終回覆會由收發室自動寄回"), "{m}");
     assert!(m.contains("你與收發室的往來記錄在"), "Codex 視窗讀得到檔案：附往來記錄路徑");
     let s = h.fr.sent();
@@ -1364,15 +1364,11 @@ async fn codex_不可用_版本太舊_名單不列_deliver_同步失敗() {
     assert_eq!(cx.dir, d.path());
 }
 
-// ================================================================================================
-// 三種引擎共存、整條路徑
-// ================================================================================================
 
 #[tokio::test]
-async fn 共存_名單同時有_claude_gemini_codex_各走各的路_抬頭_engine_用名單上的名稱() {
+async fn 共存_名單同時有_claude_gemini_codex_各走各的路_收件人用名單上的名稱() {
     let d = tempfile::tempdir().unwrap();
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_REPLY", "codex 說好")]);
-    // Gemini 設定放進同一組環境（兩個引擎同時載入）
     let fr = FakeRelay::start();
     let work = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
@@ -1391,13 +1387,12 @@ async fn 共存_名單同時有_claude_gemini_codex_各走各的路_抬頭_engin
     h.core.pull("test", now()).await;
     let said = h.sink.said.lock().unwrap().clone();
     assert_eq!(said.len(), 1, "只有給 Claude 的信走收發室 worker");
-    assert!(said[0].contains("engine=claude") && said[0].contains("給 Claude"));
+    assert!(said[0].contains("\n收件人：T-甲\n") && said[0].contains("給 Claude"));
     h.wait("Gemini 與 Codex 回覆", |h| h.fr.sent().len() == 2).await;
     let s = h.fr.sent();
     assert!(s.iter().any(|m| m["from_agent"] == "Gemini" && m["body"].as_str().unwrap().contains("收到：給 Gemini")), "{s:?}");
     assert!(s.iter().any(|m| m["from_agent"] == "視窗甲" && m["body"] == "codex 說好"), "{s:?}");
-    assert!(Cx::message(&cx.queues()[0]).contains("engine=codex"));
-    // Claude 的信仍在等 SENT；回報後照舊 ack
+    assert!(Cx::message(&cx.queues()[0]).contains("\n收件人：視窗甲\n"));
     worker_ok(&mut h.core, &uid(1), now()).await;
     assert!(h.fr.acked().contains(&uid(1)));
 }
@@ -2327,7 +2322,7 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
     let bad = rename_blocking(&admin, &old, "-壞").await.unwrap_err();
     assert_eq!(bad, engines::acp_admin::BAD_NAME);
     assert!(h.log_text().contains("擋下：還沒有對話"), "擋下的原因也記 log");
-    let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "工作者正在處理信件，等它做完再試", "工作者正在啟動，稍後再試", "這個工作者正在關閉", "工作者管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
+    let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "背景夥伴正在處理信件，等它做完再試", "背景夥伴正在啟動，稍後再試", "這個工作者正在關閉", "工作者管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
     for msg in all {
         assert!(msg.chars().count() <= 20, "給人看的說明 20 字內：{msg}");
     }
