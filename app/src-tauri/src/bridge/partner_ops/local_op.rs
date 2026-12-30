@@ -32,7 +32,7 @@ const LOCAL_JOBS_MAX: usize = 32;
 impl PartnerOps {
     pub(crate) fn local_op_start(self: &Arc<Self>, req: LocalOpReq) -> Result<Value, String> {
         if !LOCAL_OPS.contains(&req.op.as_str()) {
-            return Err("這個操作不能在本機直接做".to_string());
+            return Err(crate::i18n::text("zh-Hant", "partner.local_not_op", &[]));
         }
         if req.partner_id.trim().is_empty() {
             return Err(NO_PARTNER_ID.to_string());
@@ -58,7 +58,7 @@ impl PartnerOps {
             note: req.note,
             with_handoff: req.with_handoff,
             by: String::new(),
-            by_label: "本機".to_string(),
+            by_label: crate::i18n::text("zh-Hant", "partner.local_by", &[]),
             created_at: crate::timeutil::iso_secs(self.env.now_ms() as i64),
             partner_id: req.partner_id.trim().to_string(),
             ask: AskFacts::default(),
@@ -90,11 +90,11 @@ impl PartnerOps {
         let ident = self.window_ident(&op.partner_id);
         let turn = self.take_turn_with(&ident, &op.op);
         if turn == Turn::Busy {
-            return failed("這個視窗正在處理上一個操作，請稍後再試");
+            return failed(crate::i18n::text("zh-Hant", "partner.local_busy", &[]));
         }
         let twin = self.local_twin_with_progress(Some(progress));
         let (t2, o2) = (twin.clone(), op.clone());
-        let r = tokio::task::spawn_blocking(move || t2.execute(&o2)).await.unwrap_or_else(|e| failed(format!("背景工作失敗：{e}")));
+        let r = tokio::task::spawn_blocking(move || t2.execute(&o2)).await.unwrap_or_else(|e| failed(crate::i18n::text("zh-Hant", "partner.local_bg_failed", &[("why", &e.to_string())])));
         if turn == Turn::First {
             self.release(std::slice::from_ref(&ident.key));
         }
@@ -107,7 +107,7 @@ impl PartnerOps {
     pub(crate) fn local_op_status(&self, id: &str) -> Result<Value, String> {
         let jobs = self.local_jobs.lock().unwrap_or_else(|e| e.into_inner());
         let Some(job) = jobs.iter().find(|j| j.id == id) else {
-            return Err("找不到這次操作，可能已經做完很久了，請看名單確認".to_string());
+            return Err(crate::i18n::text("zh-Hant", "partner.local_gone", &[]));
         };
         let (status, detail, result) = match &job.done {
             Some(r) => (r.status, r.detail.clone(), r.result.clone()),
