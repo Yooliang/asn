@@ -2,7 +2,7 @@ import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { AsnDialog, closeUnlessBusy } from '../core/dialog.mjs'
 import { LineIcon, itemIcon, isDangerItem } from './line-icons.mjs'
-import { bindSwitchAsk, confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
+import { bindSwitchAsk, confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch, BG_NO_WINDOW } from '../launch/model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
@@ -38,7 +38,7 @@ export function consoleBlock(friend, selfNode) {
   if (!friend) return '沒有選到夥伴'
   if (friend.room === true) return '群組沒有終端可看'
   if (friend.pending) return '視窗還在開啟中'
-  if (partnerEngine(friend) === 'acp') return '在背景執行，沒有視窗'
+  if (partnerEngine(friend) === 'acp') return BG_NO_WINDOW
   if (friend.node !== selfNode) return '視窗在另一台電腦上'
   return ''
 }
@@ -78,7 +78,7 @@ const OFFLINE_WHY = '夥伴離線，要先喚醒'
 const slot = (key, label, why) => ({ key, label, ok: !why, reason: why ? briefWhy(why) : '' })
 
 function windowSlot(f, engine, ctx) {
-  if (engine === 'acp') return { key: 'window', label: ACP_LABEL, ok: false, reason: '在背景執行，沒有視窗' }
+  if (engine === 'acp') return { key: 'window', label: ACP_LABEL, ok: false, reason: BG_NO_WINDOW }
   if (ctx.termStuck === true && f.status === 'offline' && !ctx.phone) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
   const wake = wakeButtonView(f, ctx.ops ?? {})
   if (wake.show) return { ...slot('window', WAKE_LABEL, wake.ok ? '' : (wake.reason || '現在不能喚醒')), wake: true }

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { opDialogText } from '../../ui/lib/partner/partner-ops-ui.mjs'
-import { REASON } from '../../ui/lib/partner/partner-ops.mjs'
+import { REASON, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
 import { briefWhy } from '../../ui/lib/partner/partner-menu.mjs'
 import { consoleBlock } from '../../ui/lib/chat/actionbar.mjs'
 
@@ -19,7 +19,10 @@ test('#7940 夥伴管理確認框與按不下去原因一律寫「背景夥伴�
 })
 
 test('#7940 離線原因新舊兩種寫法都縮得成同一句短說明', () => {
-  assert.equal(briefWhy('這位背景夥伴已離線，現在不能「重開」'), '這位背景夥伴已離線，現在不能「重開」')
+  assert.equal(briefWhy('這位背景夥伴已離線，現在不能「重開」'), '背景夥伴已離線')
   assert.equal(briefWhy('這個內建通道的工作者已離線，現在不能「重開」'), '背景夥伴已離線')
   assert.equal(briefWhy(REASON.restartOnlyAcp), '只用在背景夥伴')
+  const acp = { id: 'P/g', partnerId: 'p_00000000000000007940', node: 'P', agent: 'g', nick: 'g', device: '家用機', status: 'online', engine: 'gemini' }
+  const resume = menuItems(acp, {}).find(i => i.key === 'resume')
+  assert.equal(resume.reason, '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」')
 })
