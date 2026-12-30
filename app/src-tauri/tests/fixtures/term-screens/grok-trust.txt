@@ -1,0 +1,34 @@
+
+  ~/work/new64
+
+
+                                           ⠀⠀⠀⠀⠀⠀⣀⣀⡀⠀⠀⠀⢀⠄
+                                           ⠀⠀⠀⣠⣾⠿⠛⠛⠛⠛⢀⡴⠁⠀
+                                           ⠀⠀⣼⡟⠁⠀⠀⠀⢀⡴⠻⣿⡀⠀
+                                           ⠀⠀⣿⡇⠀⠀⠀⠔⠁⠀⠀⣿⡇⠀
+                                           ⠀⠀⢹⣷⠀⠀⠀⠀⠀⢀⣴⡿⠀⠀
+                                           ⠀⢀⠞⠁⠠⢶⣶⣶⣶⠿⠋⠀⠀⠀
+                                           ⠐⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+
+
+                            Do you trust the contents of this directory?
+                                     /home/<user>/work/new64
+
+                      Grok Build may run or modify contents in this directory,
+                                       posing security risks.
+
+                                   Yes, proceed                 y
+                                   No, quit                     n
+
+
+
+
+
+
+
+
+
+
+
+                                                                               Grok Build  1.0.122
+

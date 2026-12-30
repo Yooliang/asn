@@ -66,7 +66,7 @@ pub(super) fn grok_pick(text: &str, n: u32) -> Option<AnswerKey> {
     Some(AnswerKey::Char(key))
 }
 
-pub(super) fn only_suggested(text: &str) -> bool {
+pub(in crate::launch) fn only_suggested(text: &str) -> bool {
     text.lines().rev().find(|l| !l.trim().is_empty()).is_some_and(|l| l.contains(SUGGESTED) && !l.contains(TYPED))
 }
 

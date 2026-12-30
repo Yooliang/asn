@@ -8,6 +8,9 @@ use std::path::Path;
 pub(crate) mod agy;
 #[cfg(test)]
 mod agy_tests;
+pub(crate) mod grok;
+#[cfg(test)]
+mod grok_tests;
 #[cfg(test)]
 mod samples;
 #[cfg(test)]
@@ -48,6 +51,18 @@ impl Screen {
 pub(crate) trait AgentScreen {
     fn read(&self, screen: &str) -> Screen;
     fn types_while_busy(&self) -> bool;
+
+    fn pastes(&self, body: &str) -> bool {
+        fits_one_paste(body)
+    }
+
+    fn holds(&self, boxed: &str, line: &str) -> bool {
+        is_own(&squash(boxed), line)
+    }
+}
+
+pub(crate) fn fits_one_paste(body: &str) -> bool {
+    body.split('\n').count() <= MAX_LINES && body.chars().count() <= MAX_CHARS && !body.trim_start().starts_with(['/', '!'])
 }
 
 #[derive(Clone)]
@@ -138,8 +153,7 @@ impl Typist<'_> {
         if body.trim().is_empty() {
             return Err("沒有可以送的字".into());
         }
-        let short = body.split('\n').count() <= MAX_LINES && body.chars().count() <= MAX_CHARS;
-        if short && !body.trim_start().starts_with(['/', '!']) {
+        if self.agent.pastes(body) {
             return Ok(body.to_string());
         }
         let name: String = mail_id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
@@ -157,7 +171,7 @@ impl Typist<'_> {
         for _ in 0..TRIES {
             (self.pause)();
             match self.screen(term)? {
-                Screen::Filled { busy, text } if is_own(&squash(&text), line) &&(!busy || self.agent.types_while_busy()) => return Ok(()),
+                Screen::Filled { busy, text } if self.agent.holds(&text, line) && (!busy || self.agent.types_while_busy()) => return Ok(()),
                 seen @ (Screen::Permission | Screen::Menu) => return Err(seen.blocker().into()),
                 _ => {}
             }

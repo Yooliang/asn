@@ -167,3 +167,19 @@
 | grok-after-reject.txt | 剛拒絕完 | 「Turn cancelled because a permission was denied」，已經回到輸入框 |
 
 輸入框的建議是 Grok 每回完一句就會出現的，所以閒置時最常看到的是 grok-idle-suggestion.txt 那一種。
+
+## #8956 加的：把信貼進 Grok 終端
+
+2026-12-30 在雲端 Linux 用官方的 Grok 1.0.122 取樣。tmux 窗格 100x34，括號貼上，模型一樣是本機假的。路徑裡的使用者名稱已遮掉。
+
+| 檔案 | 狀態 | 判斷重點 |
+|---|---|---|
+| grok-pasted.txt | 閒著貼兩行，還沒送 | 輸入框每一行兩邊都有「│」 |
+| grok-pasted-long.txt | 貼 200 行 | 收成「[Pasted: 200 lines]」，上面多一個預覽框，最下面那個框才是輸入框。四行起就會收 |
+| grok-pick-file.txt | 結尾是「@a」，資料夾裡有 a.txt | 輸入框正上方多一塊清單，這時按 Enter 是選檔，信沒送出 |
+| grok-busy-pasted.txt | 忙碌中貼，還沒送 | 頁尾是「Enter:queue」 |
+| grok-queued.txt | 忙碌中送出，排在佇列 | 「Queued · Enter to send now」，再按一次 Enter 會插隊 |
+| grok-queued-tool.txt | 跑指令時排在佇列 | 同上，再按一次 Enter 會把指令丟到背景 |
+| grok-trust.txt | 問信不信任資料夾 | 整頁沒有輸入框 |
+
+三行以內不會收，輸入框裝不下就捲動、只看得到後半段；80x24 的窗格大約 300 個中文字就會捲。

@@ -1,4 +1,5 @@
 use super::agy::Agy;
+use super::grok::Grok;
 use super::samples::*;
 use super::*;
 use crate::launch::term_port::{TermListed, ViewMeta};
@@ -240,4 +241,19 @@ fn _8955_超過二十行或太長的信_存檔後只打一句() {
 fn _8955_斜線或驚嘆號開頭的信_不直接貼() {
     check_saved_to_file("/exit");
     check_saved_to_file("  !del");
+}
+
+#[test]
+fn _8956_grok收成一句的長信照送_結尾是檔名記號的改存檔() {
+    let shown = |sample: &str| std::fs::read_to_string(format!("{}/tests/fixtures/term-screens/grok-{sample}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let desk = Desk::new();
+    let four = "一\n二\n三\n四";
+    let port = Fake::showing(&[shown("idle-suggestion"), shown("pasted-long").replace("200 lines", "4 lines"), shown("busy")]);
+    assert_eq!(desk.run_as(&Grok, &port, "g1", four), Typed::Sent);
+    assert_eq!(port.sent(), [pasted(four), ("\r".to_string(), false)]);
+    let port = Fake::showing(&[shown("idle"), shown("pick-file")]);
+    assert!(matches!(desk.run_as(&Grok, &port, "g2", "第一行\n最後看 @a"), Typed::Skipped(_)));
+    let sent = port.sent();
+    assert_eq!(sent.len(), 1, "清單開著不按 Enter");
+    assert!(sent[0].0.starts_with("請讀這個檔案") && sent[0].0.ends_with("g2.txt"), "{sent:?}");
 }
