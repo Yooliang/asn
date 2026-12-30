@@ -14,15 +14,15 @@ const mail = (id: string, from = OWNER) =>
 const block = (body: string, id?: string, fence = FENCE) => `${fence}asn${id ? ` ${id}` : ''}\n${body}\n${fence}`
 const sendArgv = (body: string, id?: string, to = OWNER) => [CLI, 'send', '--to', to, '--body', body, '--no-reply', ...(id ? ['--reply-to', id] : [])]
 
-type Opts = { hold?: Promise<unknown>; sid?: string; store?: Record<string, unknown>; fail?: boolean; brokenStore?: boolean }
+type Opts = { hold?: Promise<unknown>; sid?: string; store?: Record<string, unknown>; fail?: boolean; brokenStore?: boolean; control?: string }
 
 const rig = async ($: any, on: any, o: Opts = {}) => {
   const ran: string[][] = []
   const prompts: string[] = []
   const logs: string[] = []
   const rows: string[] = []
-  const writes: { path: string; doc: { segment?: { id?: string; ok: boolean; detail: string } } }[] = []
-  const state: { control?: string; fail: boolean } = { fail: !!o.fail }
+  const writes: { path: string; doc: { segment?: { id?: string; ok: boolean; detail: string }; control?: { id: string; ok: boolean; detail: string } } }[] = []
+  const state: { control?: string; fail: boolean; drop?: string } = { fail: !!o.fail, control: o.control }
   const clock = mock.clock(on, { now: Date.now() })
   if (o.brokenStore) {
     on('store.get', () => {
@@ -53,7 +53,7 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
   on('classic.Stop', () => ({}) as never)
   on('prompt.submit', (_: unknown, e: { text: string }) => {
     prompts.push(e.text)
-    return { text: e.text } as never
+    return (state.drop ? { drop: state.drop } : { text: e.text }) as never
   })
   on('session.append', (_: unknown, e: any, next: any) => {
     rows.push(e.message.content.map((b: any) => b.text ?? '').join(''))
@@ -62,7 +62,7 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
   on('process.run', async (_: unknown, e: { argv: string[] }) => {
     ran.push([...e.argv])
     await o.hold
-    return { value: { exitCode: state.fail ? 1 : 0, stdout: 'sent id=1\n', stderr: '' } } as never
+    return { value: { exitCode: state.fail ? 1 : 0, stdout: 'sent id=1\n', stderr: state.fail ? '可能已經送到，請勿重寄' : '' } } as never
   })
   on('tool.call', () => ({ result: 'ok' }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -114,6 +114,15 @@ const phoneIn = async ($: any, r: Awaited<ReturnType<typeof rig>>, text: string,
   await r.clock.advance(1600)
 }
 
+test('#8736 視窗開啟時就在的 submit 不重送，開啟後新到的照送', OPT, async ($, on) => {
+  const r = await rig($, on, { control: JSON.stringify({ id: 'old-1', op: 'submit', text: '舊的話', at: Date.now() - 1000 }) })
+  await r.clock.advance(1600)
+  expect(r.prompts).toEqual([])
+  expect(r.writes.map(w => w.doc.control).filter(c => c?.id === 'old-1')[0]?.ok).toBe(false)
+  await phoneIn($, r, '新的話')
+  expect(r.prompts).toContain('新的話')
+})
+
 test('掛著定時工作的視窗：本人一句話、夥伴用區段回，寫出當下就寄一封', OPT, async ($, on) => {
   const r = await rig($, on)
   await start($, mail(A))
@@ -141,6 +150,31 @@ test('沒包也沒用 asn_send：有背景工作與排程照樣提醒，再沒�
   expect(r.ran.length).toBe(1)
   expect(r.ran[0]?.slice(0, 4)).toEqual([CLI, 'send', '--to', OWNER])
   expect(r.ran[0]?.join(' ')).toContain('沒有逐封回覆')
+})
+
+test('#6934 同一位兩封併成一則通知：沒回、中斷、提醒送不出去都寫 2 封', OPT, async ($, on) => {
+  const r = await rig($, on)
+  const twoMails = async () => {
+    await start($, mail(A))
+    await busy($, mail(B))
+    await queued($, mail(B))
+    await stop($)
+  }
+  const missed = sendArgv('你傳來的 2 封信是在忙別的工作時插進來的，AI 沒有逐封回覆。需要回覆請再問一次，或到那個視窗查看。', B)
+  await twoMails()
+  await done($)
+  await start($, r.reminders()[0] as string, 't2')
+  await stop($)
+  await done($, 't2')
+  expect(r.ran).toEqual([missed])
+  await twoMails()
+  await done($, 't1', '', 'aborted')
+  expect(r.ran[1]).toEqual(sendArgv('你傳來的 2 封信的處理中斷了', B))
+  await twoMails()
+  r.state.drop = '忙'
+  await done($)
+  await settle()
+  expect(r.ran.slice(2)).toEqual([missed])
 })
 
 test('一般程式碼區段、包在別的區段裡的 asn 範例不寄；四個反引號可包住含程式碼的內文', () => {
@@ -276,7 +310,9 @@ test('寄失敗：終端看得到，走回信提醒，不當成寄了', OPT, asy
   expect(r.logs.join('\n')).toContain('asn 區段沒寄出')
   expect(r.reminders().length).toBe(1)
   expect(r.reminders()[0]).toContain(`reply_to=${A}`)
-  expect(r.reminders()[0]).toContain('區段沒有寄出')
+  expect(r.reminders()[0]).toContain('區段未確認寄出')
+  expect(r.reminders()[0]).toContain('可能已經送到，請勿重寄')
+  expect(r.reminders()[0]).not.toContain('本人沒收到')
   await start($, r.reminders()[0] as string, 't2')
   await say($, block('好了', A))
   await stop($)

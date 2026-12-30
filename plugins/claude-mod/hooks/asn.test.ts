@@ -44,6 +44,18 @@ test('Bash 守門：--to 沒旗標擋、有旗標與 --room 放行', () => {
   expect(guardBash('asn recv --once')).toBeUndefined()
 })
 
+test('Bash 守門：多行續行（Bash \\／PowerShell 反引號）的寄信指令照同一條看（#8736）', () => {
+  const need = '請加 --reply 或 --no-reply，或改用 asn_send 工具'
+  expect(guardBash('asn send --to PC1 \\\n  --no-reply --body hi')).toBeUndefined()
+  expect(guardBash('asn send --to PC1 `\n  --reply --body hi')).toBeUndefined()
+  expect(guardBash('asn send --to PC1 \\\r\n  --no-reply')).toBeUndefined()
+  expect(guardBash('asn send --to PC1 \\\n  --body hi')).toBe(need)
+  expect(guardBash('asn send --to PC1 --no-reply \\\n  --as_person')).toContain('本人簽章')
+  expect(guardBash('asn send --to PC1\n--no-reply')).toBe(need)
+  expect(guardBash('asn send --to PC1 \\\\\n  --no-reply')).toBe(need)
+  expect(guardBash('asn send --to PC1 ``\n  --no-reply')).toBe(need)
+})
+
 test('Bash 守門：本人簽章相關一律擋（即使有旗標）', () => {
   expect(guardBash('node send.mjs --to X --body hi --reply --person')).toContain('本人簽章')
   expect(guardBash('ASN_USER_TOKEN=1 asn send --to X --body hi --no-reply')).toContain('本人簽章')
@@ -138,6 +150,50 @@ test('自動找預設 asn-cli：都沒有就回清楚的錯誤字串、不執行
   expect(typeof r).toBe('string')
   expect(r as string).toContain('尚未設定')
 })
+
+const linuxFind = async ($: any, on: any, note: string | undefined, exists: boolean) => {
+  const ran: string[][] = []
+  on('tool.register', () => ({ value: { tool: 'mcp__asn__asn_send' } }) as never)
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  const vars: Record<string, string> = { HOME: '/home/u' }
+  on('env.get', (_: unknown, e: { name: string }) => ({ value: vars[e.name] }) as never)
+  on('fs.stat', (_: unknown, e: { path: string }) => {
+    if (exists && e.path === '/tmp/.mount_a/usr/bin/asn-cli') return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } } as never
+    throw new Error('ENOENT')
+  })
+  on('fs.read', (_: unknown, e: { path: string }) => {
+    if (note !== undefined && e.path === '/home/u/.asn/cli.json') return { value: note } as never
+    throw new Error('ENOENT')
+  })
+  on('process.run', (_: unknown, e: { argv: string[] }) => {
+    ran.push([...e.argv])
+    return { value: { exitCode: 0, stdout: 'sent id=2\n', stderr: '' } } as never
+  })
+  on('tool.call', () => ({ result: {} }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const sent = await $.tool.call({ tool: 'mcp__asn__asn_send', to: 'PC1', body: 'hi', expects_reply: false } as never)
+  return { ran, text: (sent as { result: unknown }).result as string }
+}
+const NOTE = '{"path":"/tmp/.mount_a/usr/bin/asn-cli"}'
+
+test('不是 Windows：用 ASN 記在 ~/.asn/cli.json 的位置寄', { options: { asn_cli_path: '' } }, async ($, on) => {
+  const { ran } = await linuxFind($, on, NOTE, true)
+  expect(ran).toEqual([['/tmp/.mount_a/usr/bin/asn-cli', 'send', '--to', 'PC1', '--body', 'hi', '--no-reply']])
+})
+
+test('不是 Windows：記的位置已經不在（ASN 關了），說要先打開 ASN、不執行', { options: { asn_cli_path: '' } }, async ($, on) => {
+  const { ran, text } = await linuxFind($, on, NOTE, false)
+  expect(ran.length).toBe(0)
+  expect(text).toContain('先把這台的 ASN 打開')
+})
+
+for (const bad of [undefined, '', 'null', '{"path":3}', '{"path":"asn-cli"}']) {
+  test(`不是 Windows：沒有記或記壞了（${bad}）不執行`, { options: { asn_cli_path: '' } }, async ($, on) => {
+    const { ran, text } = await linuxFind($, on, bad, true)
+    expect(ran.length).toBe(0)
+    expect(text).toContain('尚未設定')
+  })
+}
 
 test('開窗提示：帶版本、指向 asn 技能；版本空白時不留空', () => {
   expect(startNotice('0.1.33')).toContain('ASN 0.1.33')

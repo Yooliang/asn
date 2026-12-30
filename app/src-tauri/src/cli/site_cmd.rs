@@ -143,8 +143,7 @@ pub fn parse_item(argv: &[String]) -> R<Option<Value>> {
         if o.contains_key("body") {
             return Err(bad("--body 與 --body-file 只能給一個"));
         }
-        let text = std::fs::read_to_string(&p).map_err(|e| Fail::new(1, format!("讀不到 {p}：{e}")))?;
-        o.insert("body".into(), json!(text.trim_start_matches('\u{feff}').trim_end()));
+        o.insert("body".into(), json!(super::text_in::text_file(&p)?.trim_end()));
     }
     if let Some(r) = refs {
         o.insert("refs".into(), json!(r));
@@ -214,6 +213,9 @@ pub fn meetings_from_json(text: &str) -> R<Vec<Value>> {
 fn check(action: &str, status: u16, v: &Value) -> R<()> {
     if (200..300).contains(&status) && v.get("ok").and_then(Value::as_bool) == Some(true) {
         return Ok(());
+    }
+    if crate::relay::key_tenant_inactive(status, v) {
+        return Err(backend(format!("{action} HTTP {status} {}", crate::relay::TENANT_INACTIVE)));
     }
     let code = v.get("error").and_then(Value::as_str).unwrap_or("");
     let detail = v.get("detail").and_then(Value::as_str).map(String::from);

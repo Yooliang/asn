@@ -53,7 +53,7 @@ test('#1860F-3 別台的框前面加那台的名字（前綴機制）', async ()
 })
 
 const ASN_BASE = '重啟 ASN？收發室會暫時斷線，代理視窗不受影響，之後會自動連回。'
-const ASN_PENDING = '重啟 ASN？還有 2 位代理沒接回，重啟 ASN 會讓這份名單遺失。請先在這台的工作管理員重按「重啟終端服務」把他們接回，再重啟 ASN。'
+const ASN_PENDING = '重啟 ASN？還有 2 位代理沒接回，重啟 ASN 會讓這份名單遺失。請先在這台的工作管理員，按終端服務那一列的「重啟」把他們接回，再重啟 ASN。'
 
 test('#1860F-3 有代理沒接回時，重啟 ASN 的確認框整句換成提醒、確認鈕照樣能按；沒有時是定稿', async () => {
   assert.equal(restartAsnText('', 2), ASN_PENDING)

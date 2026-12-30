@@ -1,0 +1,12 @@
+{
+  "reason": "#6858 通知設定「給設備的信沒送到」那一列：名稱拿掉「（還沒開始寄）」、說明改成寄的時機，三顆層級按鈕從全灰不亮改成可按並亮後台的值（收信卡住監控 12-19 起已正式寄信）；只有手機與窄版設定的通知頁這一列不同。",
+  "scenarios": [
+    "list-set-narrow-notices-aero",
+    "list-set-narrow-notices-line",
+    "list-set-narrow-notices-modern",
+    "m-set-notices-360",
+    "m-set-notices-aero",
+    "m-set-notices-line",
+    "m-set-notices-modern"
+  ]
+}

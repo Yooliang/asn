@@ -391,16 +391,10 @@ fn global() -> &'static ProbeCache {
     C.get_or_init(ProbeCache::default)
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// 探測
-// ---------------------------------------------------------------------------------------------------------------------
-
-/// 目前這個程序的環境。用 `vars_os`：有非 UTF-8 的變數時不會 panic
 fn os_vars() -> Vec<(OsString, OsString)> {
-    std::env::vars_os().collect()
+    crate::appimage::vars_os()
 }
 
-/// 名字與值都是合法 UTF-8 的才留；轉不了的那一個變數略過（不整份丟掉）
 pub fn utf8_vars(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
     vars.iter().filter_map(|(k, v)| Some((k.to_str()?.to_string(), v.to_str()?.to_string()))).collect()
 }
@@ -589,24 +583,38 @@ fn cap_for(vendor: &str, max_models: usize) -> usize {
     }
 }
 
+fn pi_provider(m: &ModelEntry) -> String {
+    m.id.split_once('/').map_or_else(String::new, |(p, _)| p.to_string())
+}
+
+fn share_models(models: Vec<ModelEntry>, cap: usize) -> Vec<ModelEntry> {
+    crate::launch::pi_models::share_cap(models, cap, pi_provider)
+}
+
 fn limit_with(list: Vec<VendorModels>, max_models: usize, max_bytes: usize, floor: usize) -> Vec<VendorModels> {
-    // 每家的固定部分（欄位、陣列逗號）與每筆型號序列化後的大小（含逗號）
-    let sizes: Vec<Vec<usize>> = list.iter().map(|v| v.models.iter().take(cap_for(&v.vendor, max_models)).map(|m| json_len(m) + 1).collect()).collect();
+    let totals: Vec<usize> = list.iter().map(|v| v.models.len()).collect();
+    let list: Vec<VendorModels> = list
+        .into_iter()
+        .map(|v| {
+            let cap = cap_for(&v.vendor, max_models);
+            VendorModels { models: share_models(v.models, cap), ..v }
+        })
+        .collect();
+    let weigh = |ms: &[ModelEntry]| ms.iter().map(|m| json_len(m) + 1).sum::<usize>();
     let base = |v: &VendorModels| json_len(&VendorModels { models: vec![], ..v.clone() }) + FIELD_SLACK + 1;
     let mut used = 2 + list.iter().map(base).sum::<usize>();
-    let reserve_after: Vec<usize> = (0..list.len()).map(|i| sizes[i + 1..].iter().map(|s| s.iter().sum::<usize>().min(floor)).sum()).collect();
+    let reserve_after: Vec<usize> = (0..list.len()).map(|i| list[i + 1..].iter().map(|v| weigh(&v.models).min(floor)).sum()).collect();
     list.into_iter()
         .enumerate()
         .map(|(i, mut v)| {
-            let total = v.models.len();
+            let total = totals[i];
             let budget = max_bytes.saturating_sub(used + reserve_after[i]);
-            let (mut spent, mut kept) = (0usize, Vec::new());
-            for (m, size) in std::mem::take(&mut v.models).into_iter().zip(sizes[i].iter()) {
-                if spent + size > budget {
-                    break;
-                }
-                spent += size;
-                kept.push(m);
+            let mut kept = std::mem::take(&mut v.models);
+            let mut spent = weigh(&kept);
+            while spent > budget {
+                let fewer = kept.len() - 1;
+                kept = share_models(kept, fewer);
+                spent = weigh(&kept);
             }
             used += spent;
             if kept.len() < total {
@@ -656,3 +664,5 @@ pub(crate) fn seed_samples_for_test(agy_text: &str) {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod pi_share_tests;

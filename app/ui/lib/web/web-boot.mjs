@@ -6,18 +6,43 @@ import { webSession } from './web-session.mjs'
 import { createWebHost } from './web-host.mjs'
 import { createSiteReleases } from './web-site.mjs'
 import { createWebServices } from './web-services.mjs'
+import { createWebView } from './web-view.mjs'
 import { createWebLogin } from './web-login.mjs'
+import { createIdleWatch } from './web-idle-watch.mjs'
 import { browserPage } from '../../shells/web-page.mjs'
+import { createWebTabs, tabScope } from './web-tabs.mjs'
+import { setLookingTabs } from './web-looking.mjs'
+import { stopIosFocusZoom } from '../../shells/ios-viewport.mjs'
 import { cleanedChatUrl, takeChatLink } from './web-chat-link.mjs'
+import { cleanedInviteUrl, createInviteBox, takeInviteLink } from './web-invite-link.mjs'
+import { createWebDrafts } from './web-drafts.mjs'
+import { setDraftKeeper } from '../chat/draft-store.mjs'
+import { takeOpenedOutside } from './in-app-browser.mjs'
 
 const hooks = {}
-const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: () => hooks.login?.prepare(), onSignedOut: () => hooks.login?.expireFromBackend() })
-const login = typeof document === 'undefined' ? null : createWebLogin({ session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, fetchFn: (...a) => globalThis.fetch(...a), page: browserPage(), backend })
+const idle = typeof document === 'undefined' ? null : createIdleWatch({ session: webSession })
+const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: async action => { await idle?.check(); await hooks.login?.prepare(action) }, onSignedOut: (code, used) => hooks.login?.expireFromBackend(code, used), onPin: data => hooks.login?.pinFromBackend(data), uplink: () => hooks.services?.link.uplink() ?? null })
+const login = typeof document === 'undefined' ? null : createWebLogin({ session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, fetchFn: (...a) => globalThis.fetch(...a), page: browserPage(), backend, idle, onLogout: () => hooks.drafts?.clear() })
 hooks.login = login
-const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
+const tabs = typeof document === 'undefined' ? null : createWebTabs({ scope: () => tabScope(webSession) })
+setLookingTabs(tabs)
+if (login) {
+  hooks.drafts = createWebDrafts({ storage: browserPage().session, owner: () => login.status().email })
+  setDraftKeeper(hooks.drafts)
+}
+const page = typeof document === 'undefined' ? null : browserPage()
+const invites = createInviteBox({ storage: page?.session ?? null })
+const latestWebVersion = async () => (await import(`/vendor/web-config.mjs?at=${Date.now()}`)).WEB_VERSION
+const view = typeof document === 'undefined' ? null : createWebView({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, emit: (name, payload) => host.emit(name, payload) })
+const host = createWebHost({ backend, tabs, invites, view, auth: login, version: config.WEB_VERSION, latest: latestWebVersion, reload: () => globalThis.location.reload(), base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
 setHost(host)
-if (typeof document !== 'undefined') createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit })
-if (typeof document !== 'undefined') {
-  const page = browserPage()
+idle?.start({ readMinutes: () => host.invoke('auth_web_idle_get'), lock: login.lock, opened: login.pinOpened })
+if (typeof document !== 'undefined') hooks.services = createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit, tabs })
+if (page) {
+  stopIosFocusZoom()
+  page.onStorage(login.storageChanged)
+  page.onOnline(login.networkBack)
   takeChatLink({ search: page.search(), storage: page.session, replace: () => page.clean(cleanedChatUrl({ pathname: page.pathname(), search: page.search(), hash: page.hash() }), page.state()) })
+  takeInviteLink({ search: page.search(), box: invites, replace: () => page.clean(cleanedInviteUrl({ pathname: page.pathname(), search: page.search(), hash: page.hash() }), page.state()) })
+  takeOpenedOutside({ search: page.search(), storage: page.session, replace: rest => page.clean(`${page.pathname()}${rest}${page.hash()}`, page.state()) })
 }

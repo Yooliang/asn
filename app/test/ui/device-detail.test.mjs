@@ -259,7 +259,7 @@ test('額度讀取器（電腦）：Claude 額外帳號——自動換新的風�
     assert.ok(row.querySelector('details summary'), '平常的說明收在可展開處')
   } finally { m.unmount() }
 })
-test('額度讀取器（電腦）：MiniMax——加入帳號才展開輸入欄；送出送 quota-mm-add、清空並收起；移除要確認字；沒有金鑰的帳號有提示', async () => {
+test('額度讀取器（電腦）：MiniMax——加入帳號才展開輸入欄；送出送 quota-mm-add，存好才清空並收起；移除要確認字；沒有金鑰的帳號有提示', async () => {
   const m = mountDesk({ quotaReaders: READERS({ minimax: [{ email: 'a@x.test', hasKey: false, status: '' }], confirm: 'minimax\na@x.test' }) }, { dev: 'H' })
   try {
     await settle(m)
@@ -277,7 +277,7 @@ test('額度讀取器（電腦）：MiniMax——加入帳號才展開輸入欄�
     await m.trigger(mail, 'input', { value: 'b@x.test' }); await m.trigger(key, 'input', { value: 'SECRET-TEST' })
     await m.trigger(form, 'submit'); await settle(m)
     assert.deepEqual(m.emitted('act').at(-1), ['quota-mm-add', { email: 'b@x.test', key: 'SECRET-TEST' }])
-    assertNoEl(m, 'form.dv-mm', '送出後收起並清空')
+    assert.equal(m.find('form.dv-mm input[type="password"]').value, 'SECRET-TEST', '還沒存好，打的字留著')
   } finally { m.unmount() }
 })
 test('額度讀取器（電腦）：這台不支援 MiniMax 寫原因；滿 2 個帳號就沒有「加入帳號」', async () => {
@@ -287,8 +287,7 @@ test('額度讀取器（電腦）：這台不支援 MiniMax 寫原因；滿 2 �
   try { await settle(full); assert.ok(full.findByText(QUOTA_TEXT.minimaxOpen) === null, '滿 2 個帳號就沒有「加入帳號」') } finally { full.unmount() }
 })
 
-// ---- 連線安全、信任（電腦） ----
-test('連線安全（電腦）：本機看自己的指紋，別台看認得的；沒有就不畫；「允許別台設備替這台切換帳號」只有本機、送 acct-allow-switch', async () => {
+test('連線安全（電腦）：本機看自己的指紋，別台看認得的；沒有就不畫；「允許別台設備替你的電腦切換帳號」只有本機、送 acct-allow-switch', async () => {
   const me = mountDesk({}, { dev: 'H' })
   try {
     await settle(me)

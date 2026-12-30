@@ -4,7 +4,7 @@ import { createPeople } from '../collector/people.mjs';
 import { reviewProblems } from '../collector/pack-rules.mjs';
 import { BODIES, OVERVIEW, packQuery } from '../collector/queries.mjs';
 import { cloudWorld, T0 } from '../test-helpers/cloud-world.mjs';
-import { createShelf, full, M0, overview, pass, pr, roleOf, say, sha, world } from '../test-helpers/pack-world.mjs';
+import { createShelf, full, M0, overview, pass, pr, roleOf, say, sha, TEN, world } from '../test-helpers/pack-world.mjs';
 
 const MINUTE = 60_000;
 const FULL = 65_536;
@@ -131,14 +131,14 @@ test('內文抓不到：看板照送、簽核當零席；合併包不動手；�
   c.broken = true;
   const tick = c.boot();
   assert.equal(await tick(), 'done');
-  assert.deepEqual(c.db.data.get('console').prs.map((p) => [p.n, p.seats]), [11, 12, 13, 14, 15].map((n) => [n, 0]));
+  assert.deepEqual(c.db.data.get('console').prs.map((p) => [p.n, p.seats]), TEN.map((n) => [n, 0]));
   assert.equal(c.changed().length, 0);
   assert.ok(errors(c.logs).some((l) => l.includes('內文')));
   c.broken = false;
   c.later(5);
   await tick();
-  assert.deepEqual(c.db.data.get('console').prs.map((p) => p.seats), [2, 2, 2, 2, 2]);
-  assert.equal(c.packState().prs.length, 5);
+  assert.deepEqual(c.db.data.get('console').prs.map((p) => p.seats), TEN.map(() => 2));
+  assert.equal(c.packState().prs.length, TEN.length);
 });
 
 test('包全綠、正要合的時候多了一則抓不到內文的留言：先不合，也不作廢；看得到是退回才作廢', async () => {

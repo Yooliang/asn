@@ -1,4 +1,4 @@
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
@@ -31,7 +31,7 @@ const NEW_SIG = `${FN}(text, text[], timestamp with time zone, uuid, integer)`
 test('#6215 靜態：收信函式只多游標與上限、其餘與上一版逐字相同；換掉舊簽章、只開給 service_role；回復檔換回上一版', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1)
   assert.equal(files.filter(f => f < F && readMigration(f).includes(`create or replace function ${FN}(`)).at(-1), PREV)
-  assert.equal(files.filter(f => readMigration(f).includes(`create or replace function ${FN}(`)).at(-1), F)
+  for (const f of files.filter(f => f > F && readMigration(f).includes(`create or replace function ${FN}(`))) assert.ok(readMigration(f).includes(FN + NEW_HEAD), `${f} 要保留游標與上限`)
   const prev = fnOf(readMigration(PREV), FN)
   const want = prev.replace(OLD_HEAD, NEW_HEAD).replace(OLD_LIMIT, FILTER + NEW_LIMIT).replaceAll(OLD_SIG, NEW_SIG)
   assert.notEqual(want, prev)
@@ -203,7 +203,7 @@ const scenarios = {
 
 const run = async (sql, red) => {
   for (const [name, fn] of Object.entries(scenarios)) {
-    const outcome = await fn(await world(sql)).then(() => 'green', e => {
+    const outcome = await useThenClose(await world(sql), fn).then(() => 'green', e => {
       if (red) return 'red'
       e.message = `${name}：${e.message}`
       throw e

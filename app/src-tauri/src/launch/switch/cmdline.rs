@@ -132,8 +132,7 @@ pub(crate) fn wraps_claude(args: &[String]) -> bool {
     first_command(&script).is_some_and(|c| exe_stem(&c) == "claude")
 }
 
-/// 一段指令字串的第一個指令：略過開頭的呼叫符號 `&`，引號包住的整段算一個（路徑可含空白），沒引號的到空白或分號為止
-pub(super) fn first_command(script: &str) -> Option<String> {
+pub(crate) fn first_command(script: &str) -> Option<String> {
     let t = script.trim_start().trim_start_matches('&').trim_start();
     let mut chars = t.chars();
     let first = chars.next()?;
@@ -345,11 +344,9 @@ pub(crate) fn is_idle(status: Option<&str>) -> bool {
     status.map(|s| s.trim().eq_ignore_ascii_case("idle")).unwrap_or(false)
 }
 
-/// 工作資料夾正規化：去掉 Windows 的 \\?\ 前綴與尾端斜線（磁碟根目錄 C:\ 保留）。比對用，不改大小寫
 pub(crate) fn normalize_cwd(p: &str) -> String {
-    let t = p.trim().trim_start_matches(r"\\?\");
+    let t = local::strip_verbatim_prefix(p.trim());
     let trimmed = t.trim_end_matches(['\\', '/']);
-    // 只剩磁碟機代號（C:）＝根目錄，補回一條斜線
     if trimmed.len() == 2 && trimmed.ends_with(':') {
         return format!("{trimmed}\\");
     }

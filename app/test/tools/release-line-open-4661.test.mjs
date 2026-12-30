@@ -6,6 +6,7 @@ import { gitIn, json, versionFiles, withRepo } from '../helpers/release-line-rep
 import { abandonLine, latestVersion, main, OPENED_MARKER, skippedVersions, SKIPPED_NOTE, writeRelease } from '../../../release/release_pr.mjs'
 import { COMMIT_PATHS } from '../../../release/release-tag.mjs'
 import { MAIN_LINE_MUST_PASS } from '../../../release/tag_check.mjs'
+import { OPEN_PR_LIMIT } from '../../../release/line_check.mjs'
 
 function fakeGh({ pending = [], open = [], heads = {}, published = ['v0.3.29'], noLinux = false, apiFail = [] } = {}) {
   const calls = []
@@ -23,7 +24,7 @@ function fakeGh({ pending = [], open = [], heads = {}, published = ['v0.3.29'], 
       throw Object.assign(new Error('gh: Not Found (HTTP 404)'), { stderr: 'gh: Not Found (HTTP 404)' })
     }
     if (args[0] === 'api') return '[]'
-    if (args[1] === 'list') return JSON.stringify(args.includes('--head') ? (heads[args[args.indexOf('--head') + 1]] ?? []) : open)
+    if (args[1] === 'list') return JSON.stringify(args.includes('--head') ? (heads[args[args.indexOf('--head') + 1]] ?? []) : open.slice(0, Number(args[args.indexOf('--limit') + 1])))
     if (args[1] === 'close') return ''
     calls.body = fs.readFileSync(args[args.indexOf('--body-file') + 1], 'utf8')
     return 'https://github.com/Yooliang/asn/pull/4300\n'
@@ -261,13 +262,13 @@ test('#4661 全綠要嚴：Linux 建置沒跑過的提交不能當起點', () =>
 
 const manyOpen = count => Array.from({ length: count }, (_, i) => ({ number: i + 1, headRefName: `fix/${i}`, isCrossRepository: false }))
 
-test('#4661 開線：開著的 PR 滿上限當沒讀完，不開線；少一張照開', () => {
-  for (const [count, opened] of [[100, false], [99, true]]) {
+test('#4661 開線：開著的 PR 滿上限當沒讀完，不開線；少一張照開；開著一百多張也讀得完照開', () => {
+  for (const [count, opened] of [[OPEN_PR_LIMIT, false], [OPEN_PR_LIMIT - 1, true], [138, true]]) {
     withRepo({}, ({ git }) => {
       const { gh } = fakeGh({ open: manyOpen(count) })
       const { code, logs } = start(git, gh, ['--release-line'])
       assert.equal(code, 0, logs)
-      assert.equal(/開著的 PR 剛好 100 張/.test(logs), !opened, logs)
+      assert.equal(new RegExp(`開著的 PR 剛好 ${OPEN_PR_LIMIT} 張`).test(logs), !opened, logs)
       assert.equal(git(['ls-remote', '--heads', 'origin', 'refs/heads/release/0.3.30']).trim() !== '', opened)
     })
   }

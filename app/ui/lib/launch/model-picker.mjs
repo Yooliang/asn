@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { PICK_TEXT, nowText, pickChange, pickModel, pickSections, pickText, startPick } from './model-choices.mjs'
@@ -20,8 +21,9 @@ export const AsnModelPicker = {
     friend: { type: Object, required: true },
     switcher: { type: Object, required: true },
     layout: { type: String, default: 'split' },
+    onRecord: { type: Function, default: null },
   },
-  emits: ['close', 'busy', 'record'],
+  emits: ['close', 'busy'],
   setup(props, { emit }) {
     const { ref, reactive, computed, onMounted, watch } = globalThis.Vue
     const name = props.friend.agent || props.friend.nick || ''
@@ -35,7 +37,7 @@ export const AsnModelPicker = {
     async function load() {
       found.value = null
       const st = await props.switcher.query(props.friend.partnerId)
-      if (st.state === 'none') console.info('[ASN] 查不到可切換模型的視窗', st.reason)
+      if (st.state === 'none') console.info('[ASN] no window to switch the model in', st.reason)
       if (st.choices) sel.value = startPick(st.choices)
       found.value = st
     }
@@ -45,41 +47,41 @@ export const AsnModelPicker = {
     }
     async function submit() {
       if (same.value || found.value.state !== 'ready') return
-      const st = found.value, want = { ...change.value, label: pickText(choices.value, sel.value) }
-      await submitSwitch(run, () => props.switcher.run(st, want), r => emit('record', { friendId: props.friend.id, ...modelRecord(name, r) }))
+      const st = found.value, friendId = props.friend.id, want = { ...change.value, label: pickText(choices.value, sel.value) }
+      await submitSwitch(run, () => props.switcher.run(st, want), r => props.onRecord?.({ friendId, ...modelRecord(name, r) }))
     }
     watch(() => run.busy, on => emit('busy', on), { flush: 'sync' })
     onMounted(load)
-    return { T: PICK_TEXT, name, found, sel, run, choices, same, sections, load, pick, submit, nowText, pickText, copy: () => copyManualCommand(run) }
+    return { t, T: PICK_TEXT, name, found, sel, run, choices, same, sections, load, pick, submit, nowText, pickText, copy: () => copyManualCommand(run) }
   },
   template: `<asn-dialog :layout="layout" :class="layout === 'stack' ? 'm-body' : ''" :title="T.title" :busy="run.busy" @close="!run.busy && $emit('close')">
     <h2 v-if="layout === 'stack'" class="m-ops-h">{{ T.title }}</h2>
-    <asn-status kind="busy" text="正在查這個視窗目前的模型…" v-if="!found"></asn-status>
+    <asn-status kind="busy" :text="t('model.checking')" v-if="!found"></asn-status>
     <template v-else-if="run.busy || run.done || run.error">
       <asn-status kind="busy" :text="choices.busy" v-if="run.busy"></asn-status>
       <asn-status kind="ok" :text="run.done" v-if="run.done"></asn-status>
       <asn-status kind="fail" :text="run.error" v-if="run.error"></asn-status>
       <template v-if="run.manual">
-        <asn-note>可以把下面這行貼到終端機，手動接續對話：</asn-note>
-        <textarea class="model-manual" readonly rows="3" :value="run.manual" aria-label="手動重開指令"></textarea>
+        <asn-note>{{ t('model.manual_hint') }}</asn-note>
+        <textarea class="model-manual" readonly rows="3" :value="run.manual" :aria-label="t('model.manual_label')"></textarea>
       </template>
     </template>
     <template v-else>
-      <asn-note v-if="choices">{{ name }}，目前是 <strong>{{ nowText(choices) }}</strong></asn-note>
-      <asn-note kind="warn" v-if="found.reason" action-label="再查一次" @action="load">{{ found.reason }}</asn-note>
+      <asn-note v-if="choices">{{ t('model.now_is', { name }) }} <strong>{{ nowText(choices) }}</strong></asn-note>
+      <asn-note kind="warn" v-if="found.reason" :action-label="t('model.again')" @action="load">{{ found.reason }}</asn-note>
       <template v-if="choices">
         <div class="mp-sec" v-for="s in sections" :key="s.key" role="group" :aria-label="s.label" :data-pick="s.key">
           <div class="mp-name" aria-hidden="true">{{ s.label }}</div>
           <div class="mp-grid" :style="{ '--mp-columns': s.columns }"><asn-button v-for="i in s.items" :key="i.id" :class="{ 'is-on': i.on }" :aria-pressed="i.on ? 'true' : 'false'" :data-value="i.id" @click="pick(s.key, i.id)">{{ i.label }}<small v-if="i.tag">{{ i.tag }}</small></asn-button></div>
           <asn-note v-if="s.note">{{ s.note }}</asn-note>
         </div>
-        <div class="mp-next" role="status"><b>{{ same ? T.same : '換成 ' + pickText(choices, sel) }}</b><asn-note>{{ same ? T.sameHint : choices.effect }}</asn-note></div>
+        <div class="mp-next" role="status"><b>{{ same ? T.same : t('model.switch_to', { pick: pickText(choices, sel) }) }}</b><asn-note>{{ same ? T.sameHint : choices.effect }}</asn-note></div>
       </template>
     </template>
     <asn-actions class="partner-actions">
-      <asn-button v-if="run.manual" @click="copy">{{ run.copied ? '已複製' : '複製指令' }}</asn-button>
-      <asn-button :disabled="run.busy" @click="$emit('close')">{{ run.done || run.error || (found && !choices) ? '關閉' : '取消' }}</asn-button>
-      <asn-button level="primary" v-if="choices && !run.done && !run.error" :disabled="run.busy || same || found.state !== 'ready'" @click="submit">切換</asn-button>
+      <asn-button v-if="run.manual" @click="copy">{{ run.copied ? t('model.copied') : t('model.copy') }}</asn-button>
+      <asn-button :disabled="run.busy" @click="$emit('close')">{{ run.done || run.error || (found && !choices) ? t('model.close') : t('common.cancel') }}</asn-button>
+      <asn-button level="primary" v-if="choices && !run.done && !run.error" :disabled="run.busy || same || found.state !== 'ready'" @click="submit">{{ t('model.go') }}</asn-button>
     </asn-actions>
   </asn-dialog>`,
 }

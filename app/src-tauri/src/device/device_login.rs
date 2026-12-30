@@ -45,6 +45,7 @@ pub fn error_text(code: &str) -> String {
         "rate_limited" => "這個網路位址申請得太頻繁了，請一小時後再試".to_string(),
         "expired" => "短碼已經過期，請重新執行 asn-bridge login".to_string(),
         "invalid_device_code" => "後台不認得這次申請，請重新執行 asn-bridge login".to_string(),
+        "tenant_inactive" => crate::relay::TENANT_INACTIVE_TEXT.to_string(),
         "internal" => "伺服器暫時有問題，請稍後再試".to_string(),
         _ => "申請沒有成功，請稍後再試".to_string(),
     }
@@ -148,6 +149,7 @@ pub async fn poll(client: &reqwest::Client, url: &str, device_code: &str) -> Res
         },
         410 => Ok(Poll::Expired),
         429 if code_of(&v) == "slow_down" => Ok(Poll::Pending),
+        500..=599 => Ok(Poll::Pending),
         _ => Err(error_text(code_of(&v))),
     }
 }
@@ -185,15 +187,23 @@ pub fn save_key_with(dir: &Path, id: &str, key: &str, aead: Option<&dyn crate::a
     if back.trim() != key {
         return Err("金鑰存到這台電腦後讀回不一致，請帳號擁有者重新核准一次".into());
     }
-    // 這台電腦自己的節點代號：還沒有才寫（已經有就不動，同 register.mjs）
-    let node_file = dir.join("node");
-    if !node_file.exists() {
-        std::fs::write(&node_file, id).map_err(|e| format!("存不了節點代號：{e}"))?;
-    }
-    Ok(())
+    crate::settings::atomic::write(&dir.join("node"), id.as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("存不了節點代號：{e}"))
 }
 
-pub const APPROVE_PAGE: &str = "https://myasn.app/link/";
+fn current_node(dir: &Path) -> Option<String> {
+    std::fs::read_to_string(dir.join("node")).ok().map(|s| s.trim().to_string()).filter(|s| crate::identity::valid_id(s))
+}
+
+pub fn relogin_notice(old: &str) -> String {
+    format!("這台已經登入過（節點代號 {old}）。只是要啟動的話，按 Ctrl+C 取消，直接執行 asn-bridge run。繼續核准的話，這台會改用新的節點代號，在 ASN 裡會多一台。")
+}
+
+pub fn switched_text(old: &str, id: &str) -> String {
+    format!("這台原本是 {old}，之後改用 {id}。asn-bridge run 如果還在執行，請重新啟動它；原本那台不用了，可以在 ASN 的設備清單移除。")
+}
+
+pub const ENTER_CODE_TEXT: &str = "請在已登入 ASN 的手機或電腦輸入這組碼";
+pub const ENTER_CODE_WHERE: &str = "輸入的地方：打開「設定 → 設備」，按「＋雲端設備」，再按「下一步」。";
 
 fn unsaved_key_text(save_err: &str, retired: Result<(), String>) -> String {
     match retired {
@@ -202,19 +212,12 @@ fn unsaved_key_text(save_err: &str, retired: Result<(), String>) -> String {
     }
 }
 
-pub fn approve_url(user_code: &str) -> String {
-    format!("{APPROVE_PAGE}?code={user_code}")
-}
-
-/// 主機上印給人看的說明：方法一網址（手機或電腦瀏覽器，登入後按「核准」），方法二電腦版輸入短碼。兩種都印，短碼一定在。
 pub fn instructions(user_code: &str, expires_in: u64) -> Vec<String> {
     vec![
-        "要讓這台主機加入你的 ASN，請擇一核准（兩種都需要登入你的 ASN 帳號）：".to_string(),
-        "核准時會嘗試一併登記這台的設備金鑰；登記成功後，你的電腦和手機連它時不用再核對指紋（要後台支援才會成功，成不成功之後可用 asn-bridge remote status 確認）。".to_string(),
-        "方法一：用手機或電腦的瀏覽器打開下面的網址，登入後按「核准」。".to_string(),
-        format!("  {}", approve_url(user_code)),
-        "方法二：在已登入的 ASN 電腦版，打開「設定 → 帳號 → 雲端代理」，按「輸入短碼核准主機」，輸入下面的短碼並為這台主機取名。".to_string(),
+        format!("要讓這台主機加入你的 ASN，{ENTER_CODE_TEXT}："),
         format!("短碼：{user_code}"),
+        ENTER_CODE_WHERE.to_string(),
+        "核准時會嘗試一併登記這台的設備金鑰；登記成功後，你的電腦和手機連它時不用再核對指紋（要後台支援才會成功，成不成功之後可用 asn-bridge remote status 確認）。".to_string(),
         "核准前請確認：核准畫面上的短碼，必須和這裡顯示的一模一樣；不一樣就不要核准。".to_string(),
         format!("（{} 分鐘內有效；等待核准中，按 Ctrl+C 可取消）", (expires_in / 60).max(1)),
     ]
@@ -250,6 +253,10 @@ async fn adopt_device_key(url: &str, dir: &Path, id: &str, node_key: &str, pendi
 pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn(&str), keys: &Keys) -> Result<String, String> {
     let pending = crate::device_id::generate_pending()?;
     let st = start_with_pub(client, url, Some(pending.public_b64())).await?;
+    let old = current_node(dir);
+    if let Some(old) = &old {
+        say(&relogin_notice(old));
+    }
     for line in instructions(&st.user_code, st.expires_in) {
         say(&line);
     }
@@ -268,6 +275,9 @@ pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn
                     return Err(unsaved_key_text(&e, crate::relay::Relay::retire_unsaved_node(url, &id, &key).await));
                 }
                 say(&format!("已核准：節點代號 {id}，金鑰已存進 {}（沒有顯示）。接著執行 asn-bridge run。", dir.join(format!("{id}.key")).display()));
+                if let Some(old) = old.as_deref().filter(|o| *o != id) {
+                    say(&switched_text(old, &id));
+                }
                 adopt_device_key(url, dir, &id, &key, &pending, keys, say).await;
                 return Ok(id);
             }
@@ -302,6 +312,9 @@ mod tests {
                 s2.lock().unwrap().push(String::from_utf8_lossy(&buf[..n]).to_string());
                 let (status, body) = script[i.min(script.len() - 1)].clone();
                 i += 1;
+                if status == 0 {
+                    continue;
+                }
                 let _ = write!(c, "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
             }
         });
@@ -354,6 +367,13 @@ mod tests {
         assert!(poll(&c, &u, "x").await.is_err());
     }
 
+    #[tokio::test]
+    async fn 輪詢_帳號停用_說帳號停用中() {
+        let (u, _) = fake_server(vec![(403, r#"{"error":"tenant_inactive"}"#.into())]);
+        let e = poll(&reqwest::Client::new(), &u, "x").await.unwrap_err();
+        assert_eq!(e, crate::relay::TENANT_INACTIVE_TEXT);
+    }
+
     #[test]
     fn 寫入的項目名單_就是_save_key_實際寫的() {
         let d = tempfile::tempdir().unwrap();
@@ -380,9 +400,9 @@ mod tests {
             save_key(d.path(), "t1-box", "SECRETKEY_two").unwrap();
             assert_eq!(std::fs::metadata(d.path().join("t1-box.key")).unwrap().permissions().mode() & 0o777, 0o600);
         }
-        // 已有節點代號就不動
         save_key(d.path(), "other", "K2").unwrap();
-        assert_eq!(std::fs::read_to_string(d.path().join("node")).unwrap(), "t1-box");
+        assert_eq!(std::fs::read_to_string(d.path().join("node")).unwrap(), "other");
+        assert!(d.path().join("t1-box.key").exists());
         assert!(save_key(d.path(), "../evil", "K").is_err());
         assert!(!d.path().join("../evil.key").exists());
     }
@@ -422,9 +442,48 @@ mod tests {
         assert_eq!(crate::secret_file::stored_node_key(d.path(), "t1-box"), "SECRETKEY_once_only");
         let out = said.lock().unwrap().clone();
         assert!(out.contains("ABCD-2345") && out.contains("t1-box"), "{out}");
-        assert!(out.contains("https://myasn.app/link/?code=ABCD-2345"), "login 要印出核准網址\n{out}");
+        assert!(out.contains(ENTER_CODE_TEXT) && !out.contains("://") && !out.contains("myasn.app"), "只能在已登入的 ASN 核准，不印網址\n{out}");
         assert!(!out.contains("SECRETKEY_once_only") && !out.contains("DEVICECODE_secret"), "輸出不含金鑰與裝置碼");
         assert_eq!(seen.lock().unwrap().len(), 4);
+    }
+
+    #[tokio::test]
+    async fn 整個流程_等核准時後台回5xx_繼續等_核准後照樣加入_8013() {
+        let (url, seen) = fake_server(vec![
+            (200, START_OK.into()),
+            (200, r#"{"status":"pending","interval":5}"#.into()),
+            (502, "<html>bad gateway</html>".into()),
+            (504, String::new()),
+            (500, r#"{"error":"internal"}"#.into()),
+            (503, String::new()),
+            (200, APPROVED.into()),
+        ]);
+        let d = tempfile::tempdir().unwrap();
+        let id = login(&reqwest::Client::new(), &url, d.path(), &|_| {}, &crate::key_bind::tests::plain_keys()).await.unwrap();
+        assert_eq!(id, "t1-box");
+        assert_eq!(crate::secret_file::stored_node_key(d.path(), "t1-box"), "SECRETKEY_once_only");
+        assert_eq!(seen.lock().unwrap().len(), 7);
+        let c = reqwest::Client::new();
+        for code in [500u16, 502, 503, 504] {
+            let (u, _) = fake_server(vec![(code, String::new())]);
+            assert_eq!(poll(&c, &u, "x").await.unwrap(), Poll::Pending, "{code}");
+        }
+    }
+
+    #[tokio::test]
+    async fn 整個流程_核准那次回應沒送到_再問一次拿新金鑰存下_8013() {
+        let (url, seen) = fake_server(vec![
+            (200, START_OK.into()),
+            (0, String::new()),
+            (200, r#"{"status":"approved","id":"t1-box","key":"SECRETKEY_second","bell_topic":"bell-x"}"#.into()),
+        ]);
+        let d = tempfile::tempdir().unwrap();
+        let said = Mutex::new(String::new());
+        let id = login(&reqwest::Client::new(), &url, d.path(), &|m| said.lock().unwrap().push_str(m), &crate::key_bind::tests::plain_keys()).await.unwrap();
+        assert_eq!(id, "t1-box");
+        assert_eq!(crate::secret_file::stored_node_key(d.path(), "t1-box"), "SECRETKEY_second");
+        assert!(!said.lock().unwrap().contains("SECRETKEY_second"));
+        assert_eq!(seen.lock().unwrap().len(), 3);
     }
 
     #[tokio::test]
@@ -476,18 +535,13 @@ mod tests {
     }
 
     #[test]
-    fn 說明_網址帶短碼_備案短碼也印_並提醒核對() {
-        assert_eq!(APPROVE_PAGE, "https://myasn.app/link/");
-        assert_eq!(approve_url("ABCD-2345"), "https://myasn.app/link/?code=ABCD-2345");
+    fn 說明_請到已登入的_asn_輸入短碼_不印任何網址_並提醒核對_4161() {
         let t = instructions("ABCD-2345", 600).join("\n");
-        assert!(t.contains("https://myasn.app/link/?code=ABCD-2345"), "{t}");
-        assert!(t.contains("短碼：ABCD-2345"), "備案：電腦版輸入短碼也要印\n{t}");
-        assert!(t.contains("輸入短碼核准主機"), "{t}");
+        assert!(t.contains("請在已登入 ASN 的手機或電腦輸入這組碼：\n短碼：ABCD-2345\n"), "{t}");
+        assert!(t.contains(ENTER_CODE_WHERE), "要寫在哪裡輸入\n{t}");
+        assert!(!t.contains("://") && !t.contains("myasn.app") && !t.contains("瀏覽器"), "{t}");
         assert!(t.contains("必須和這裡顯示的一模一樣"), "要提醒核對短碼\n{t}");
         assert!(t.contains("10 分鐘"), "{t}");
-        let u = approve_url("ABCD-2345");
-        assert_eq!(u.matches('?').count(), 1);
-        assert!(!u.contains('&') && !u.contains('#'));
     }
 
     #[tokio::test]
