@@ -8,7 +8,11 @@ pub fn open_titles(claude: Option<Vec<Window>>, inbox: Vec<String>, pi_home: Opt
 
 pub fn codex_titles() -> Vec<String> {
     use crate::launch::codex_open::desk::{manage_on, Desk, RealDesk};
-    if manage_on() { RealDesk.open_labels("") } else { vec![] }
+    codex_titles_from(manage_on(), || RealDesk.open_labels(""))
+}
+
+fn codex_titles_from(on: bool, open: impl FnOnce() -> Vec<String>) -> Vec<String> {
+    if on { open() } else { vec![] }
 }
 
 #[cfg(test)]
@@ -38,7 +42,9 @@ mod tests {
 
     #[test]
     fn _1917_開好的_codex_也算在開著的視窗裡_從別台開才會回報已開啟() {
-        assert_eq!(open_titles(Some(vec![]), vec!["n1-收發室".into()], None, vec!["小寇".into()]).unwrap(), ["小寇", "n1-收發室"]);
+        let shown = codex_titles_from(true, || vec!["小寇".into()]);
+        assert_eq!(open_titles(Some(vec![]), vec!["n1-收發室".into()], None, shown).unwrap(), ["小寇", "n1-收發室"]);
+        assert!(codex_titles_from(false, || panic!("入口關著不去讀")).is_empty());
     }
 
     #[test]
