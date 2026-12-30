@@ -1,4 +1,4 @@
-import { currentChecks, firstLineOf, isTrusted, isUser, reviewerOf, reviewStatus, rollupChecks, verdictOf } from './lib.mjs';
+import { checkState, currentChecks, dropCancelledTwins, firstLineOf, flowOf, isTrusted, isUser, reviewerOf, reviewStatus, rollupChecks, verdictOf } from './lib.mjs';
 import { jobInfo, workflowInfo } from './names.mjs';
 import { RIDE_LABEL, rideNote } from './pack-rule.mjs';
 import { LABEL } from './queries.mjs';
@@ -11,12 +11,17 @@ const TEMPLATE = '範本';
 const unique = (list) => [...new Set(list)];
 
 function latestRuns(suites) {
-  const runs = suites.filter((s) => s.workflowRun).sort((a, b) => a.databaseId - b.databaseId);
-  return [...new Map(runs.map((s) => [`${s.workflowRun.workflow.name}|${s.workflowRun.event}`, s])).values()].map((s) => ({
-    name: s.workflowRun.workflow.name,
-    done: s.status === 'COMPLETED',
-    conclusion: s.conclusion ?? '',
-  }));
+  const runs = suites.filter((s) => s.workflowRun).sort((a, b) => a.databaseId - b.databaseId).map((s) => {
+    const { workflow, event, createdAt } = s.workflowRun;
+    return {
+      id: s.databaseId,
+      flow: flowOf({ workflow: workflow.name, event }),
+      triggeredAt: createdAt,
+      state: checkState(s),
+      run: { name: workflow.name, done: s.status === 'COMPLETED', conclusion: s.conclusion ?? '' },
+    };
+  });
+  return [...new Map(dropCancelledTwins(runs).map((r) => [r.flow, r.run])).values()];
 }
 
 export function headChecks(commit) {
