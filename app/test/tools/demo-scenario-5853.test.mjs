@@ -27,7 +27,7 @@ const refusedByRealHost = async (cmd, args) => {
   const store = new Map()
   const backend = { call: async () => ({}), bytes: async () => ({ mime: 'audio/mpeg', data: new Uint8Array() }) }
   const auth = { login: async () => ({}), logout: async () => ({}), onChange: () => {}, status: () => ({ signed_in: true }) }
-  const view = { available: async () => true, start: async () => ({ id: 'v1' }), pause: () => {}, stop: () => {} }
+  const view = { available: async () => true, start: async () => ({ id: 'v1' }), send: async () => {}, pause: () => {}, stop: () => {} }
   const real = createWebHost({ backend, auth, view, releases: async () => ({}), storage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) } })
   try { await real.invoke(cmd, args) } catch (e) { return String(e.message).includes(WEB_UNSUPPORTED_TEXT) }
   return false

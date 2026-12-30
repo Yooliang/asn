@@ -11,7 +11,6 @@ import {
 import { isAsnWindow, showsWaiting } from '../../roster/roster.mjs'
 import { isBackgroundPartner } from '../../partner/partner-ops.mjs'
 import { usePerChatDraft } from '../draft-store.mjs'
-import { t } from '../../i18n/t.mjs'
 
 const { ref, watch, onBeforeUnmount, computed, onMounted, nextTick } = Vue
 
@@ -163,12 +162,8 @@ export function usePaneTerm({ props, emit, bar, tell, untell }) {
       whyFor = props.friend?.id || ''
       tell('remote_warn', { text: viewWhy.value }, { id: 'blocked', friendId: whyFor })
     }
-    watch(() => remoteShown.value && !props.remoteInputApi, on => {
-      if (on) tell('remote_info', { text: t('view_start.look_only') }, { id: 'look' })
-      else untell('remote_info', { id: 'look' })
-    })
     watch(viewWhy, why => { if (!why) hideWhy() })
-    const termBar = computed(() => (canRemote.value ? { ready: true, remote: true, on: remoteShown.value, label: REMOTE_LABEL, tip: REMOTE_TIP, ...(props.remoteInputApi ? {} : { lookOnly: true }) } : { ready: canTermView.value, on: termShown.value, stuck: props.friend?.status === 'offline' && Boolean(stuckCode.value), ...(viewWhy.value ? { why: viewWhy.value } : {}), waiting: termEntryView.value.waiting, note: termEntryView.value.note }))
+    const termBar = computed(() => (canRemote.value ? { ready: true, remote: true, on: remoteShown.value, label: REMOTE_LABEL, tip: REMOTE_TIP } : { ready: canTermView.value, on: termShown.value, stuck: props.friend?.status === 'offline' && Boolean(stuckCode.value), ...(viewWhy.value ? { why: viewWhy.value } : {}), waiting: termEntryView.value.waiting, note: termEntryView.value.note }))
     const toggleTerm = () => {
       if (canRemote.value) { remoteOn.value = !remoteOn.value; remoteTyping.value = false; return }
       if (viewWhy.value) { toggleWhy(); return }

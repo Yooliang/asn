@@ -24,7 +24,7 @@ test('只能在電腦做的篇目註明「要用電腦」；手機照著就能�
   assert.deepEqual([by.start.badge, by.start.note.length > 10], ['', true])
   assert.deepEqual([by.chat.badge, by.chat.note], ['', ''])
   const web = Object.fromEntries(guideListFor('web').map(g => [g.key, g.badge]))
-  assert.deepEqual([web.ask, web.term, web.bridge, web.chat, web.start], ['要用手機或電腦', '', '要用電腦', '', ''])
+  assert.deepEqual([web.relogin, web.ask, web.term, web.bridge, web.chat, web.start], ['要用手機或電腦', '', '', '要用電腦', '', ''])
 })
 
 test('單篇：內容就是電腦版那一份（同一個物件），不存在的鍵回 null', () => {
