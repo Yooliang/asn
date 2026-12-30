@@ -282,7 +282,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 
 | 舊資料 | 原因 | 做法 |
 | --- | --- | --- |
-| `wezterm-terms.json` | 鍵是終端編號；忽略會讓開著的終端認不回來 | 照讀，只加 `partner_id` |
+| `wezterm-terms.json` | 鍵是終端編號；忽略會讓開著的終端認不回來 | 照讀，只加 `partner_id`、`opened_by`（哪個帳號的節點開的，#9042） |
 | `partner-sessions.json` | 鍵是對話編號 | 照讀 |
 | `pending.json` 的信件清單 | 鍵是信件編號；丟掉後，等回覆的信回不到寄件人 | 照讀，`target` 當寄信位址解析；以名字為鍵、沒有 `target_id` 的 `lastRequester` 忽略 |
 | `reply-outbox.json` | 裡面是還沒寄出的回信，名字是寄信位址 | 照讀 |
