@@ -21,7 +21,7 @@ export type ControlRequest =
   | { kind: 'run'; id: string; op: 'rename' | 'model' | 'command'; command: string; args: string }
   | { kind: 'submit'; id: string; text: string; at: number; mail?: SubmitMail }
 
-export const SUBMIT_MAX_BYTES = 8 * 1024
+export const SUBMIT_MAX_BYTES = 12 * 1024
 export const SUBMIT_WAIT = false
 export const SUBMIT_AS_USER = true
 export const RELOADED_NOTE = '外掛在這封信寫入之後重新載入過，無法確認有沒有已經送出，不重送'

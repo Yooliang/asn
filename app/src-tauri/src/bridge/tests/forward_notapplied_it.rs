@@ -7,10 +7,9 @@ use crate::bridge::core::short_fwd::SHORT_LINE;
 use crate::bridge::forward_gate;
 use crate::bridge::forward_selftest::Outcome;
 
-/// 這一封被擋 3 次、原因都是內容不符（訊息第一行帶這封的編號）
 async fn mismatch3(h: &mut H, n: u32, now: u64) {
     let (to, text) = h.core.fwd_probe(&uid(n)).unwrap();
-    let msg = format!("{}\n改過的內容", text.split('\n').next().unwrap());
+    let msg = format!("{}\n改過的內容", crate::bridge::mail::frame::head_of(&text).unwrap_or_else(|| text.split('\n').next().unwrap().to_string()));
     for i in 0..3 {
         let tid = format!("toolu_m{n}_{now}_{i}");
         let call = json!({"type": "assistant", "message": {"model": "claude-haiku", "content": [{"type": "tool_use", "id": tid, "name": "SendMessage", "input": {"to": to, "message": msg, "summary": "s"}}]}});
@@ -43,8 +42,8 @@ async fn 改走退回重打的那一封_重測通過恢復原文替換之後_內
 
 #[tokio::test]
 async fn 改走退回重打的那一封_強制生效時_內容不符仍可改交短版() {
-    let mut h = harness(&[("T-乙", "idle")]).await;
-    on(&mut h, true); // ASN_FORWARD_EXACT_UNVERIFIED=1
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
+    on(&mut h, true);
     let _n = set_fake(&mut h, vec![Outcome::Passed("ok".into())]);
     h.fr.put(mail(1, json!({"body": "第一封內文"})));
     h.fr.put(mail(2, json!({"body": "第二封內文"})));
