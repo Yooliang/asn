@@ -36,6 +36,14 @@ pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
 
 use crate::heartbeat::now_ms;
 
+fn login_required(acc: &Value) -> bool {
+    acc.get("account").map(Value::is_null).unwrap_or(true) && acc.get("requiresOpenaiAuth").and_then(Value::as_bool) != Some(false)
+}
+
+fn has_account(acc: &Value) -> bool {
+    acc.get("account").map(|v| !v.is_null()).unwrap_or(false)
+}
+
 fn num(env: &[(String, String)], k: &str, d: u64) -> u64 {
     env_get(env, k).and_then(|v| v.trim().parse::<u64>().ok()).filter(|n| *n > 0).unwrap_or(d)
 }
@@ -398,11 +406,11 @@ impl Inner {
                 return self.health.lock().unwrap().clone();
             }
             Ok(acc) => {
-                if acc.get("account").map(Value::is_null).unwrap_or(true) {
+                if login_required(&acc) {
                     next.ok = false;
                     next.status = "login-required".into();
                     next.reason = "Codex 還沒登入 ChatGPT（請在這台電腦執行 codex login）".into();
-                } else {
+                } else if has_account(&acc) {
                     let ty = acc.pointer("/account/type").and_then(Value::as_str).unwrap_or("").to_string();
                     match self.request("account/rateLimits/read", Value::Null).await {
                         Ok(rl) => {
