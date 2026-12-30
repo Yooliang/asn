@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, env, heldNameOf, makeLog } from './lib.mjs'
-import { noteLimit, noteOk, noteTooFast } from './report-data.mjs'
+import { noteLimit, noteOk, noteQuota, noteTooFast, noteUsage } from './report-data.mjs'
 
 const log = makeLog(path.join(cfg.home, 'hook.log'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -11,6 +11,33 @@ function rowsOf(file) {
   let text
   try { text = fs.readFileSync(file, 'utf8') } catch (e) { if (e.code !== 'ENOENT') log(`transcript unreadable: ${e.code}`); return null }
   return text.split('\n').flatMap(line => { try { return line.trim() ? [JSON.parse(line)] : [] } catch { return [] } })
+}
+
+const spokenBy = rows => [...new Map(rows.filter(r => r.type === 'assistant' && r.message?.usage && r.message.model !== '<synthetic>').map(r => [r.message.id ?? r.uuid, r.message.usage])).values()]
+const count = v => (Number.isFinite(v) && v > 0 ? v : 0)
+const sum = (usages, ...keys) => usages.reduce((n, u) => n + keys.reduce((m, k) => m + count(u[k]), 0), 0)
+
+function subagentRows(file) {
+  const dir = path.join(file.replace(/\.jsonl$/, ''), 'subagents')
+  let names = []
+  try { names = fs.readdirSync(dir).filter(n => /^agent-.*\.jsonl$/.test(n)) } catch (e) { if (e.code !== 'ENOENT') log(`subagents unreadable: ${e.code}`) }
+  return names.flatMap(n => spokenBy(rowsOf(path.join(dir, n)) ?? []))
+}
+
+function usageFrom(file) {
+  const rows = rowsOf(file)
+  const mine = spokenBy((rows ?? []).filter(r => !r.isSidechain))
+  if (!mine.length) return null
+  const last = mine.at(-1)
+  return {
+    startedAt: Date.parse(rows.find(r => r.timestamp)?.timestamp),
+    contextUsed: sum([last], 'input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'),
+    tokens: {
+      new_tokens: sum(mine, 'input_tokens', 'cache_creation_input_tokens'), output_tokens: sum(mine, 'output_tokens'), cache_read_tokens: sum(mine, 'cache_read_input_tokens'),
+      sub_tokens: sum(subagentRows(file), 'input_tokens', 'cache_creation_input_tokens', 'output_tokens'),
+    },
+    compact: rows.filter(r => r.type === 'system' && r.subtype === 'compact_boundary').length,
+  }
 }
 
 async function errorRow(file, prompt) {
@@ -30,13 +57,21 @@ async function noteRateLimit(name, h, file) {
   else noteTooFast(name)
 }
 
+function quotaFrom(limits) {
+  const pick = (window, key) => { const w = limits[key]; return Number.isFinite(w?.used_percentage) ? [{ window, used: w.used_percentage, until: Number(w.resets_at) * 1000 }] : [] }
+  return [...pick('five_hour', 'five_hour'), ...pick('weekly', 'seven_day')]
+}
+
 async function onHook(h, name) {
-  const event = h.hook_event_name
-  if (event === 'Stop') noteOk(name)
-  else if (event === 'StopFailure') {
+  const event = h.hook_event_name, file = String(h.transcript_path ?? '')
+  if (!event && h.rate_limits) noteQuota(name, quotaFrom(h.rate_limits))
+  else if (event === 'Stop') {
+    noteUsage(name, { model: h.model, cwd: h.cwd, contextLimit: h.context_window?.context_window_size, session: h.session_id, ...usageFrom(file) })
+    noteOk(name)
+  } else if (event === 'StopFailure') {
     log(`turn failed: ${h.error} ${String(h.last_assistant_message ?? '').slice(0, 300)}`)
     if (LOGINS.has(h.error)) noteLimit(name, { login: true })
-    else if (LIMITS.has(h.error)) await noteRateLimit(name, h, String(h.transcript_path ?? ''))
+    else if (LIMITS.has(h.error)) await noteRateLimit(name, h, file)
   }
 }
 

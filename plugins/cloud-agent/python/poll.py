@@ -30,6 +30,7 @@ ACCT_STATE = os.path.join(HOME, "acct_report.json")
 REPORT = os.path.join(HOME, "report.json")
 TOLD = os.path.join(HOME, "limit-told.jsonl")
 DONE = os.path.join(HOME, "done.jsonl")
+USAGE_SENT = os.path.join(HOME, "usage-sent.json")
 HOLDING = os.path.join(HOME, "holding.json")
 RENAMED = os.path.join(HOME, "renamed.json")
 LAST_POLL = os.path.join(HOME, "last-poll.json")
@@ -323,16 +324,22 @@ def limit_notice(limit, now_ms):
 
 def roster(was=None):
     status, pres_detail = presence()
-    now_ms = time.time() * 1000
+    report, now_ms = self_report(), time.time() * 1000
     limit = limit_now(now_ms)
     agent = {"name": NAME, "status": status, "cwd_label": "cloud", "engine": ENGINE, **({"renamed_from": was} if was else {})}
-    if MODEL:
-        agent["model"] = MODEL[:60]
+    model = report.get("model") or MODEL
+    if model:
+        agent["model"] = model[:60]
     detail = "・".join(x for x in (pres_detail, DETAIL) if x)
     if limit:
         agent["status"], detail = "login-required" if limit["login"] else "quota", limit_detail(limit, now_ms)
     if detail:
         agent["detail"] = detail[:80]
+    used, size = report.get("context_used"), report.get("context_limit")
+    if used is not None:
+        agent["context_used"] = used
+        if size:
+            agent["context_limit"], agent["context_pct"] = size, min(100, int(used * 100 / size + 0.5))
     body = {"agents": [agent], "platform": "linux"}
     if ENGINE == "claude" and (limit or read_json(HOLDING, False)):
         body["inbox_hold_until"] = limit["until"] if limit else None
@@ -399,10 +406,32 @@ def tell_senders():
             print(f"額度用完的通知沒有寄出：HTTP {status}", file=sys.stderr)
 
 
+def sync_usage():
+    usage, partner = self_report().get("usage"), read_json(PARTNER, {})
+    partner_id = partner.get("partner_id") if isinstance(partner, dict) else None
+    if not usage or not partner_id or read_json(USAGE_SENT, None) == usage:
+        return
+    row = {k: v for k, v in usage.items() if k != "at"}
+    row["age_s"] = min(604_800, max(0, round(time.time() - usage["at"] / 1000)))
+    window = {"name": NAME, "partner_id": partner_id, "engine": ENGINE, "session_id": usage["session_id"]}
+    model = self_report().get("model") or MODEL
+    if model:
+        window["model"] = model[:60]
+    status, _ = api("partner_sync", "POST", {"windows": [window], "usage": [row]})
+    if status == 200:
+        write_json(USAGE_SENT, usage)
+    else:
+        print(f"用量沒有回報成功：HTTP {status}", file=sys.stderr)
+
+
 def info():
-    limit = limit_now(time.time() * 1000)
-    status = ("login-required" if limit["login"] else "quota") if limit else presence()[0]
-    return {"kind": "cloud", "engine": ENGINE, "status": status, **({"model": MODEL[:60]} if MODEL else {})}
+    report, now_ms = self_report(), time.time() * 1000
+    limit = limit_now(now_ms)
+    out = {"kind": "cloud", "engine": ENGINE, "status": ("login-required" if limit["login"] else "quota") if limit else presence()[0],
+           "model": report.get("model") or MODEL, "cwd": report.get("cwd"), "started_at": report.get("started_at")}
+    if report.get("context_used") is not None:
+        out["context"] = {"used": report["context_used"], **({"limit": report["context_limit"]} if report.get("context_limit") else {})}
+    return {k: v for k, v in out.items() if v}
 
 
 def keep_name(was, name):
@@ -704,6 +733,7 @@ def poll():
             return 4
         registered = register_partner()
         roster()
+        sync_usage()
         asn_presence(who.get("latest_version"))
         new = []
         try:

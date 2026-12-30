@@ -47,7 +47,7 @@ beforeEach(t => {
 
 test('#8767 Claude Code 2.1.358 真的交出來的內容：額度用完、登入失效、餘額不足各記對，下一輪成功就解除', async () => {
   await hook('ok')
-  assert.equal(fs.existsSync(path.join(d, 'report.json')), false, '沒事就不記')
+  assert.deepEqual([saved().limit, saved().retry], [undefined, undefined], '沒事就不記')
   const at = soon()
   await hook('limit', at)
   assert.deepEqual([saved().limit.known, saved().limit.until, saved().limit.login], [true, at * 1000, false])

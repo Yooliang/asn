@@ -1,8 +1,17 @@
 import { api, cfg, saveName } from './lib.mjs'
-import { moveReport, rosterFields } from './report-data.mjs'
+import { moveReport, reportOf, rosterFields } from './report-data.mjs'
 
 const RESEND_MS = [500, 1500, 4000]
 const no = detail => ({ status: 'failed', detail })
+
+function info(name, presence) {
+  const { model, cwd, started_at, context_used, context_limit } = reportOf(name)
+  return {
+    kind: 'cloud', engine: cfg.engine, status: rosterFields(name).status ?? presence.status,
+    ...(model ? { model } : {}), ...(cwd ? { cwd } : {}), ...(started_at ? { started_at } : {}),
+    ...(context_used == null ? {} : { context: { used: context_used, ...(context_limit ? { limit: context_limit } : {}) } }),
+  }
+}
 
 async function rename(people, i, name, renamed) {
   if (!name) return no('沒有收到新名字，請再試一次')
@@ -25,7 +34,7 @@ async function rename(people, i, name, renamed) {
 async function run(op, { people, presence, renamed }) {
   const i = people.findIndex(p => p.partner_id && p.partner_id === op.partner_id)
   if (i < 0) return no('這個雲端節點上沒有這位夥伴，請重新整理名單')
-  if (op.op === 'info') return { status: 'ok', result: { kind: 'cloud', engine: cfg.engine, status: rosterFields(cfg.names[i]).status ?? presence().status } }
+  if (op.op === 'info') return { status: 'ok', result: info(cfg.names[i], presence()) }
   if (op.op === 'rename') return await rename(people, i, op.new_name, renamed)
   return no('這是雲端夥伴，沒有視窗，不能從這裡操作')
 }

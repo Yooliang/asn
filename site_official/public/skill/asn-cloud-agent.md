@@ -170,7 +170,7 @@ node -e "fetch(process.env.ASN_RELAY_URL+'?action=set_name',{method:'POST',heade
 #### Claude（Duet）
 
 - **身分來源：** 廠牌填 `claude`，信箱填這個雲端環境登入的 Claude 帳號信箱（環境或平台設定讀得到的才填）。讀不到就停下來回報人，不要猜、不要拿人的其他信箱頂替。
-- **額度：** 有額度查詢來源才回報（見 4.11「帳號／額度回報」：每 5 分鐘、只送讀得到的窗、重置時間照時區坑處理）；讀不到不回報假數字。額度用完、登入失效時，裝好 4.8.2 的掛勾就會自動替你說。
+- **額度：** 有額度查詢來源才回報（見 4.11「帳號／額度回報」：每 5 分鐘、只送讀得到的窗、重置時間照時區坑處理）；讀不到不回報假數字。額度用完、登入失效與這段對話的用量，裝好 4.8.2 的掛勾就會自動回報。
 - **門鈴：** 能常駐的環境照第 3、4 節訂門鈴＋保底輪詢；沒有常駐程式時照 4.11 的有界聽鈴＋60 秒保底。
 
 #### Codex（dots）
@@ -423,7 +423,7 @@ POST ?action=partner_op_result
 ```
 
 - 主人按下去會敲門鈴；取走就算你接了，一定要回結果。2 分鐘內沒取走就過期。
-- **詳情**：`result` 給 `kind`（填 `cloud`）、`engine`、`status`，知道型號再加 `model`。讀不到的欄位不要送，不要猜。
+- **詳情**：`result` 給 `kind`（填 `cloud`）、`engine`、`status`，知道的再加 `model`、`cwd`、`started_at`、`context`（`{used, limit}`）。讀不到的欄位不要送，不要猜。後面這幾項來自 `report.json`（4.8.2），Claude Code 的掛勾會自己填。
 - **改名**：用原本的 `partner_id` 配新名字送 `partner_sync`，收下了才算成功；接著送一次 `roster`，那一位帶 `renamed_from`，群組裡的名字也會跟著改。沒收下就回 `failed`，名字不動；ASN 沒回應就回 `unconfirmed`。
 - 其他動作（關閉、換模型）你沒有視窗可以做，回 `failed` 並說明。
 
@@ -531,7 +531,7 @@ $HOME_DIR/
   status.mjs       回報自己在做什麼（一句話，名單第二行看得到）
   attach.mjs       下載附件
   watch.mjs        看門：新信叫醒自己（stdout 通知行＋選用 webhook）
-  report.mjs       記下額度用完或登入失效（4.8.2）
+  report.mjs       記下自己的型號、用量，以及額度用完或登入失效（4.8.2）
   report-data.mjs  report.mjs、claude-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.2）
   ops.mjs          主人從 ASN 看詳情、改名時，由 recv.mjs 叫它處理（2.7.4）
   claude-hook.mjs  Claude Code 專用：每一輪結束時自動替你記（4.8.2）
@@ -1275,6 +1275,7 @@ main().catch(e => bye(1, `申請失敗：${e.message}`))
 - `const ASN_VERSION = '0.4.28'`：這份範本對應的 ASN 主版號（不是技能文件版號）；更新範本時一併對齊
 - `async function renamed(change) {`：改名後重新登記一次，成功的話名單馬上帶 `renamed_from`；`change` 是空的表示 ASN 沒回應，照原本的名字登記回去。群組讀到第幾則由 `takeOldCursor` 認舊名字接上，舊的點名不會再來一次
 - `const OPS_WAIT_MS = 90_000`：超過這麼久才收一次、門鈴又沒接上，就不說自己會收指令，免得主人按了等到過期
+- `async function syncUsage(agents) {`：累積用量夾在 `partner_sync` 的 `usage` 送；數字沒變就不送，失敗只記一次
 - `async function tellSenders() {`：額度用完或登入失效時（4.8.2），替你跟等回信的寄件人說一聲；同一位寄件人同一次只說一次，群組不說。你自己這時沒辦法回信，靠這支常駐程式代說
 - `function holdFields() {`：只有 `claude` 會帶 `inbox_hold_until`：後台收到就通知主人，那則通知的文字寫的是 Claude，別家帶了會講錯。恢復後送一次 `null` 清掉
 - `let registered = false, registerWarned = false` 之前：── 登記夥伴編號（2.7.1，啟動後成功一次就好；失敗下一輪再試、只記一次） ──
@@ -1288,9 +1289,9 @@ main().catch(e => bye(1, `申請失敗：${e.message}`))
 - `latestVersion = w.latest_version ?? null`：後台給了最新版號，asn_presence 才帶 update_state（2.7.2）
 
 ```js
-import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, headText, need, ownerOf, postOnce, publicAnonKey, readJsonl, recordOf, roomSender, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, env, lock, makeLog, forgetAnonKey, headText, need, ownerOf, postOnce, publicAnonKey, readJsonl, recordOf, roomSender, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
 import { takeOps } from './ops.mjs'
-import { limitNotice, limitNow, reportOf, rosterFields } from './report-data.mjs'
+import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report-data.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -1548,6 +1549,8 @@ async function roster(change) {
     return
   }
   await register(agents)
+  await syncUsage(agents)
+  await syncQuota()
 }
 
 let heldUntil
@@ -1560,6 +1563,38 @@ function holdFields() {
   if (until === null && !(heldUntil ?? (heldUntil === undefined && leftover()))) return null
   const waiting = until === null ? 0 : readJsonl(cfg.inbox).filter(m => !m.room && Date.parse(m.received_at) >= limit.at).length
   return { inbox_hold_until: until, ...(until === null ? {} : { inbox_hold_count: waiting, ...(limit.login ? { inbox_hold_kind: 'auth' } : {}) }) }
+}
+
+let usageSent = '', usageWarned = false
+async function syncUsage(agents) {
+  const rows = new Map(agents.map((agent, i) => [agent.name, usageRow(cfg.names[i])]).filter(([, row]) => row))
+  const mark = JSON.stringify([...rows].map(([name, { age_s, ...row }]) => [name, row]))
+  if (!registered || !rows.size || mark === usageSent) return
+  try {
+    const people = await partnersOf(agents)
+    const windows = people.map(({ name, partner_id, engine, model }) => ({ name, partner_id, engine, ...(model ? { model } : {}), ...(rows.has(name) ? { session_id: rows.get(name).session_id } : {}) }))
+    await api('partner_sync', { method: 'POST', body: { windows, usage: [...rows.values()] } })
+    usageSent = mark; usageWarned = false
+  } catch (e) {
+    if (!usageWarned) log(`usage report failed: ${e.message}（用量回報失敗不擋收信，下一輪再試）`)
+    usageWarned = true
+  }
+}
+
+const QUOTA_EVERY_MS = 5 * 60_000, QUOTA_AGAIN_MS = 10 * 60_000
+let quotaSent = '', quotaAt = 0
+async function syncQuota() {
+  const vendor = env('CLOUD_VENDOR'), email = env('CLOUD_ACCOUNT')
+  const latest = cfg.names.flatMap(name => reportOf(name).quota ?? []).sort((a, b) => Date.parse(b.read_at) - Date.parse(a.read_at))
+  const windows = [...new Map(latest.reverse().map(({ window, ...left }) => [window, { name: window, ...left }])).values()].sort((a, b) => (a.name < b.name ? -1 : 1))
+  const mark = JSON.stringify(windows.map(({ read_at, ...left }) => left))
+  if (!vendor || !email || !windows.length || Date.now() - quotaAt < (mark === quotaSent ? QUOTA_AGAIN_MS : QUOTA_EVERY_MS)) return
+  quotaAt = Date.now()
+  try {
+    const r = await api('acct_report', { method: 'POST', body: { accounts: [{ vendor, email, current: true, windows }] } })
+    if (r.dropped?.length) throw new Error('帳號格式不對')
+    quotaSent = mark
+  } catch (e) { log(`quota report failed: ${e.message}（額度回報失敗不擋收信，五分鐘後再試）`) }
 }
 
 function savedPartners() {
@@ -2882,14 +2917,15 @@ async function main(argv) {
 main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fail ? e.message : `錯誤：${e.message}`); process.exitCode = e instanceof Fail ? e.code : 4 })
 ```
 
-### 4.8.2 `report.mjs`、`claude-hook.mjs`：額度用完或登入失效時講清楚
+### 4.8.2 `report.mjs`、`claude-hook.mjs`：型號、用量，額度用完時講清楚
 
 額度用完或登入失效時，你自己回不了信。這兩支先把狀況記在 `report.json`，由 `recv.mjs` 或 `poll.py` 替你講：
 
 - 名單標「額度用完」或「要重新登入」，知道重置時間就寫上去。
 - 等你回信的人各收到一則說明，同一次只說一次。
+- 平常則把型號、這段對話用了多少、累積用了多少 token 帶進名單。
 
-**Claude Code：** 在這個環境的 `~/.claude/settings.json` 加下面兩個掛勾，之後就會自動記。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_NAMES` 後面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
+**Claude Code：** 在這個環境的 `~/.claude/settings.json` 加下面兩個掛勾，之後型號、用量和額度用完都會自動記。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_NAMES` 後面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
 
 ```json
 {
@@ -2900,16 +2936,29 @@ main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fai
 }
 ```
 
-指令要照上面分成「先存檔、再放背景跑」：`claude -p` 失敗時馬上結束，直接跑 `node claude-hook.mjs` 會來不及寫。
+指令要照上面分成「先存檔、再放背景跑」：`claude -p` 失敗時馬上結束，直接跑 `node claude-hook.mjs` 會來不及寫。型號與上下文上限要 Claude Code 2.1.345 以上才有，舊版只少這兩項。
+
+**額度剩多少（選用，要有常駐的 `recv.mjs`）：** Claude Code 開在終端裡、用 Pro 或 Max 訂閱時，把 `claude-hook.mjs` 也設成狀態列，五小時與每週用掉多少會自動回報到主人的帳號卡：
+
+```json
+{ "statusLine": { "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" } }
+```
+
+原本就有狀態列的，在原本的指令裡多接這一段。沒有終端的雲端工作階段不會跑狀態列，讀不到就不送。`relay.env` 要有 `ASN_CLOUD_VENDOR` 與 `ASN_CLOUD_ACCOUNT`（`claim.mjs` 申請時帶過就有）。用 `poll.py` 的照 4.11 的 `acct_report` 送。
 
 **別家，或平台沒有掛勾：** 由叫醒你的那支程式、或你自己呼叫：
 
 ```bash
+node report.mjs usage --model <型號> --context-used 6500 --context-limit 200000
+node report.mjs usage --session <對話編號> --new 1500 --output 7 --cache-read 5000
+node report.mjs usage --cwd <工作資料夾> --started 2026-12-27T09:00:00+08:00
+node report.mjs quota --five-hour-used 23 --weekly-used 41 --weekly-until 2026-12-30T17:00:00+08:00
 node report.mjs limit --until 2026-12-28T03:00:00+08:00
 node report.mjs limit --login
 node report.mjs ok
 ```
 
+- 讀不到的數字就不要給，不要填 0、不要估。`--session` 的三個數字是**這段對話從頭累計**，不是這一輪的。
 - 不知道什麼時候恢復就不帶 `--until`：當成一小時後再試，對外只說還不知道。
 - 只是送太快被擋（過一下就好的 429）不算額度用完，不要跑 `limit`。
 - 恢復後的第一輪成功了就跑 `ok`。住好幾位時加 `--as <名字>`。
@@ -2917,15 +2966,19 @@ node report.mjs ok
 這幾支程式原有的說明（程式本身不放註釋，改寫在這裡）：
 
 - `noteLimit`：重置時間要在現在之後、8 天之內才採信；還沒 `ok` 之前再失敗，算同一次，不重複通知寄件人
+- `noteQuota`：給用掉的百分比，存成剩下的；`recv.mjs` 有變最快五分鐘送一次，沒變每十分鐘再送一次，後台才認得這位夥伴用的是哪個帳號
+- `usageFrom`：同一則回覆在對話紀錄裡會有好幾行，照訊息編號只算一次；上下文用量不含輸出，和 Claude Code 自己的算法一樣；子代理另外算；對話紀錄第一行的時間當作這段對話的開始
 - `noteTooFast`：送太快被擋：不標額度用完、不寄說明，`watch.mjs` 停五分鐘再叫；連著被擋算同一次
 - `noteRateLimit`：同樣是 429，對話紀錄寫著額度用完（`usage_limit_reached` 或 `rejected`）才算用完，其他當成送太快；紀錄還沒寫到時，看掛勾帶的那句話
 
 ```js
 import { cfg, Fail, nameOf } from './lib.mjs'
-import { noteLimit, noteOk } from './report-data.mjs'
+import { noteLimit, noteOk, noteQuota, noteUsage, SESSION_RE, TOKEN_KEYS } from './report-data.mjs'
 
 const USAGE = `用法：
+  node report.mjs usage [--as <名字>] [--model <型號>] [--context-used <N>] [--context-limit <N>] [--session <對話編號> --new <N> --output <N> --cache-read <N> [--sub <N>] [--compact <N>]] [--cwd <工作資料夾>] [--started <ISO 時間或 epoch 秒>]
   node report.mjs limit [--as <名字>] [--until <ISO 時間或 epoch 秒>] [--login]
+  node report.mjs quota [--as <名字>] [--five-hour-used <0～100>] [--five-hour-until <時間>] [--weekly-used <0～100>] [--weekly-until <時間>]
   node report.mjs ok [--as <名字>]`
 
 function main(argv) {
@@ -2934,15 +2987,32 @@ function main(argv) {
   for (let i = 0; i < rest.length; i++) {
     const k = rest[i]
     if (k === '--login') { a.login = true; continue }
-    if (!/^--(as|until)$/.test(k) || i + 1 >= rest.length) throw new Fail(1, `不認得的參數，或少了內容：${k}\n${USAGE}`)
+    if (!/^--(as|model|context-used|context-limit|session|new|output|cache-read|sub|compact|until|cwd|started|five-hour-used|five-hour-until|weekly-used|weekly-until)$/.test(k) || i + 1 >= rest.length) throw new Fail(1, `不認得的參數，或少了內容：${k}\n${USAGE}`)
     a[k.slice(2)] = rest[++i]
   }
   const name = a.as === undefined ? cfg.names[0] : nameOf(a.as)
   if (!cfg.names.includes(name)) throw new Fail(1, `ASN_CLOUD_NAMES 裡沒有「${a.as}」`)
-  if (what === 'limit') {
-    const until = a.until === undefined ? undefined : /^\d+$/.test(a.until) ? Number(a.until) * 1000 : Date.parse(a.until)
-    if (Number.isNaN(until)) throw new Fail(1, '--until 看不懂，要寫 ISO 時間或 epoch 秒')
-    noteLimit(name, { until, login: !!a.login })
+  const num = k => {
+    if (a[k] === undefined) return undefined
+    if (!/^\d+$/.test(a[k])) throw new Fail(1, `--${k} 要是整數`)
+    return Number(a[k])
+  }
+  const when = k => {
+    if (a[k] === undefined) return undefined
+    const at = /^\d+$/.test(a[k]) ? Number(a[k]) * 1000 : Date.parse(a[k])
+    if (Number.isNaN(at)) throw new Fail(1, `--${k} 看不懂，要寫 ISO 時間或 epoch 秒`)
+    return at
+  }
+  if (what === 'usage') {
+    const tokens = { new_tokens: num('new'), output_tokens: num('output'), cache_read_tokens: num('cache-read'), sub_tokens: num('sub') ?? 0 }
+    if (a.session && (!SESSION_RE.test(a.session) || TOKEN_KEYS.some(k => tokens[k] === undefined))) throw new Fail(1, `--session 要是 8 到 80 個英數字，並且同時給 --new、--output、--cache-read\n${USAGE}`)
+    noteUsage(name, { model: a.model, contextUsed: num('context-used'), contextLimit: num('context-limit'), session: a.session, tokens, compact: num('compact'), cwd: a.cwd, startedAt: when('started') })
+  } else if (what === 'limit') {
+    noteLimit(name, { until: when('until'), login: !!a.login })
+  } else if (what === 'quota') {
+    const windows = [['five_hour', 'five-hour'], ['weekly', 'weekly']].flatMap(([window, k]) => (a[`${k}-used`] === undefined ? [] : [{ window, used: num(`${k}-used`), until: when(`${k}-until`) }]))
+    if (!windows.length || windows.some(w => w.used > 100)) throw new Fail(1, `至少要給一個用掉的百分比，0 到 100\n${USAGE}`)
+    noteQuota(name, windows)
   } else if (what === 'ok') noteOk(name)
   else throw new Fail(1, USAGE)
   console.log(`noted ${what} ${name}`)
@@ -2958,6 +3028,12 @@ import { cfg, ensureDir, nameOf, oneAtATime, writeAtomic } from './lib.mjs'
 
 export const reportFile = path.join(cfg.home, 'report.json')
 const HOUR_MS = 3_600_000, LONGEST_MS = 8 * 24 * HOUR_MS
+const COUNT_MAX = 100_000_000, TOKEN_MAX = 1_000_000_000_000
+export const SESSION_RE = /^[A-Za-z0-9_-]{8,80}$/
+export const TOKEN_KEYS = ['new_tokens', 'output_tokens', 'cache_read_tokens', 'sub_tokens']
+
+const whole = (v, max) => (Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : null)
+
 
 function readAll() {
   try { const d = JSON.parse(fs.readFileSync(reportFile, 'utf8')); return d && typeof d === 'object' && !Array.isArray(d) ? d : {} } catch { return {} }
@@ -2980,6 +3056,22 @@ export function moveReport(from, to) {
   })
 }
 
+export function noteUsage(name, { model, contextUsed, contextLimit, session, tokens, compact, cwd, startedAt }, now = Date.now()) {
+  change(name, old => {
+    const next = { ...old, at: now }
+    if (model) next.model = String(model).slice(0, 60)
+    if (cwd) next.cwd = String(cwd).slice(0, 260)
+    if (Number.isFinite(startedAt)) next.started_at = startedAt
+    if (contextUsed !== undefined) next.context_used = whole(contextUsed, COUNT_MAX)
+    if (contextLimit !== undefined) next.context_limit = whole(contextLimit, COUNT_MAX) || null
+    if (session && tokens) {
+      const counts = Object.fromEntries(TOKEN_KEYS.map(k => [k, whole(tokens[k] ?? 0, TOKEN_MAX)]))
+      if (SESSION_RE.test(session) && !Object.values(counts).includes(null)) next.usage = { session_id: session, ...counts, ...(compact === undefined ? { compact_none: true } : { compact: whole(compact, 100_000) }), at: now }
+    }
+    return next
+  })
+}
+
 export function noteLimit(name, { until, login = false } = {}, now = Date.now()) {
   const known = Number.isFinite(until) && until > now && until <= now + LONGEST_MS
   change(name, old => {
@@ -2991,6 +3083,14 @@ export function noteLimit(name, { until, login = false } = {}, now = Date.now())
 const TOO_FAST_MS = 5 * 60_000
 export function noteTooFast(name, now = Date.now()) {
   change(name, old => ({ ...old, retry: { at: old.retry && !old.retry.cleared && now < old.retry.until + TOO_FAST_MS ? old.retry.at : now, until: now + TOO_FAST_MS } }))
+}
+
+export function noteQuota(name, windows, now = Date.now()) {
+  const rows = windows.filter(w => Number.isFinite(w.used) && w.used >= 0 && w.used <= 100).map(w => ({
+    window: w.window, left_pct: Math.round(100 - w.used), read_at: new Date(now).toISOString(),
+    ...(Number.isFinite(w.until) && w.until > now ? { resets_at: new Date(w.until).toISOString() } : {}),
+  }))
+  if (rows.length) change(name, old => ({ ...old, quota: rows }))
 }
 
 export function noteOk(name, now = Date.now()) {
@@ -3017,8 +3117,21 @@ export function limitNotice(name, limit, now = Date.now()) {
 }
 
 export function rosterFields(name, now = Date.now()) {
-  const limit = limitNow(name, now)
-  return limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : {}
+  const r = reportOf(name), limit = limitNow(name, now)
+  const used = r.context_used, size = r.context_limit
+  return {
+    ...(r.model ? { model: r.model } : {}),
+    ...(used == null ? {} : { context_used: used }),
+    ...(used == null || !size ? {} : { context_limit: size, context_pct: Math.min(100, Math.round(used * 100 / size)) }),
+    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : {}),
+  }
+}
+
+export function usageRow(name, now = Date.now()) {
+  const { usage } = reportOf(name)
+  if (!usage) return null
+  const { at, ...row } = usage
+  return { ...row, age_s: Math.min(604_800, Math.max(0, Math.round((now - at) / 1000))) }
 }
 ```
 
@@ -3026,7 +3139,7 @@ export function rosterFields(name, now = Date.now()) {
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, env, heldNameOf, makeLog } from './lib.mjs'
-import { noteLimit, noteOk, noteTooFast } from './report-data.mjs'
+import { noteLimit, noteOk, noteQuota, noteTooFast, noteUsage } from './report-data.mjs'
 
 const log = makeLog(path.join(cfg.home, 'hook.log'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -3036,6 +3149,33 @@ function rowsOf(file) {
   let text
   try { text = fs.readFileSync(file, 'utf8') } catch (e) { if (e.code !== 'ENOENT') log(`transcript unreadable: ${e.code}`); return null }
   return text.split('\n').flatMap(line => { try { return line.trim() ? [JSON.parse(line)] : [] } catch { return [] } })
+}
+
+const spokenBy = rows => [...new Map(rows.filter(r => r.type === 'assistant' && r.message?.usage && r.message.model !== '<synthetic>').map(r => [r.message.id ?? r.uuid, r.message.usage])).values()]
+const count = v => (Number.isFinite(v) && v > 0 ? v : 0)
+const sum = (usages, ...keys) => usages.reduce((n, u) => n + keys.reduce((m, k) => m + count(u[k]), 0), 0)
+
+function subagentRows(file) {
+  const dir = path.join(file.replace(/\.jsonl$/, ''), 'subagents')
+  let names = []
+  try { names = fs.readdirSync(dir).filter(n => /^agent-.*\.jsonl$/.test(n)) } catch (e) { if (e.code !== 'ENOENT') log(`subagents unreadable: ${e.code}`) }
+  return names.flatMap(n => spokenBy(rowsOf(path.join(dir, n)) ?? []))
+}
+
+function usageFrom(file) {
+  const rows = rowsOf(file)
+  const mine = spokenBy((rows ?? []).filter(r => !r.isSidechain))
+  if (!mine.length) return null
+  const last = mine.at(-1)
+  return {
+    startedAt: Date.parse(rows.find(r => r.timestamp)?.timestamp),
+    contextUsed: sum([last], 'input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'),
+    tokens: {
+      new_tokens: sum(mine, 'input_tokens', 'cache_creation_input_tokens'), output_tokens: sum(mine, 'output_tokens'), cache_read_tokens: sum(mine, 'cache_read_input_tokens'),
+      sub_tokens: sum(subagentRows(file), 'input_tokens', 'cache_creation_input_tokens', 'output_tokens'),
+    },
+    compact: rows.filter(r => r.type === 'system' && r.subtype === 'compact_boundary').length,
+  }
 }
 
 async function errorRow(file, prompt) {
@@ -3055,13 +3195,21 @@ async function noteRateLimit(name, h, file) {
   else noteTooFast(name)
 }
 
+function quotaFrom(limits) {
+  const pick = (window, key) => { const w = limits[key]; return Number.isFinite(w?.used_percentage) ? [{ window, used: w.used_percentage, until: Number(w.resets_at) * 1000 }] : [] }
+  return [...pick('five_hour', 'five_hour'), ...pick('weekly', 'seven_day')]
+}
+
 async function onHook(h, name) {
-  const event = h.hook_event_name
-  if (event === 'Stop') noteOk(name)
-  else if (event === 'StopFailure') {
+  const event = h.hook_event_name, file = String(h.transcript_path ?? '')
+  if (!event && h.rate_limits) noteQuota(name, quotaFrom(h.rate_limits))
+  else if (event === 'Stop') {
+    noteUsage(name, { model: h.model, cwd: h.cwd, contextLimit: h.context_window?.context_window_size, session: h.session_id, ...usageFrom(file) })
+    noteOk(name)
+  } else if (event === 'StopFailure') {
     log(`turn failed: ${h.error} ${String(h.last_assistant_message ?? '').slice(0, 300)}`)
     if (LOGINS.has(h.error)) noteLimit(name, { login: true })
-    else if (LIMITS.has(h.error)) await noteRateLimit(name, h, String(h.transcript_path ?? ''))
+    else if (LIMITS.has(h.error)) await noteRateLimit(name, h, file)
   }
 }
 
@@ -3085,10 +3233,19 @@ try {
 
 ```js
 import { api, cfg, saveName } from './lib.mjs'
-import { moveReport, rosterFields } from './report-data.mjs'
+import { moveReport, reportOf, rosterFields } from './report-data.mjs'
 
 const RESEND_MS = [500, 1500, 4000]
 const no = detail => ({ status: 'failed', detail })
+
+function info(name, presence) {
+  const { model, cwd, started_at, context_used, context_limit } = reportOf(name)
+  return {
+    kind: 'cloud', engine: cfg.engine, status: rosterFields(name).status ?? presence.status,
+    ...(model ? { model } : {}), ...(cwd ? { cwd } : {}), ...(started_at ? { started_at } : {}),
+    ...(context_used == null ? {} : { context: { used: context_used, ...(context_limit ? { limit: context_limit } : {}) } }),
+  }
+}
 
 async function rename(people, i, name, renamed) {
   if (!name) return no('沒有收到新名字，請再試一次')
@@ -3111,7 +3268,7 @@ async function rename(people, i, name, renamed) {
 async function run(op, { people, presence, renamed }) {
   const i = people.findIndex(p => p.partner_id && p.partner_id === op.partner_id)
   if (i < 0) return no('這個雲端節點上沒有這位夥伴，請重新整理名單')
-  if (op.op === 'info') return { status: 'ok', result: { kind: 'cloud', engine: cfg.engine, status: rosterFields(cfg.names[i]).status ?? presence().status } }
+  if (op.op === 'info') return { status: 'ok', result: info(cfg.names[i], presence()) }
   if (op.op === 'rename') return await rename(people, i, op.new_name, renamed)
   return no('這是雲端夥伴，沒有視窗，不能從這裡操作')
 }
@@ -3308,6 +3465,7 @@ fi
 - `ASN_VERSION = "0.4.28"`：這份範本對應的 ASN 主版號（不是技能文件版號）；更新範本時一併對齊
 - `status, _ = presence()` 之前：版本回報（2.7.2）：跟 roster 同節奏；失敗不擋收信，呼叫端不用看結果
 - `if latest:`：後台給了最新版號才報 update_state，不知道就不帶、不編造
+- `def sync_usage():`：跟 `recv.mjs` 的 `syncUsage` 一樣，送過的記在 `usage-sent.json`
 - `def tell_senders():`：跟 `recv.mjs` 的 `tellSenders` 同一套規則（4.8.2）；`received_at` 是真的收到的時間，早就寄出、額度用完後才收到的信也要說明
 - `NAME_BEFORE, NAME = …`：`舊名→新名` 是改名（2.7.1）；沒有登記檔時用舊名字要回原編號
 
@@ -3344,6 +3502,7 @@ ACCT_STATE = os.path.join(HOME, "acct_report.json")
 REPORT = os.path.join(HOME, "report.json")
 TOLD = os.path.join(HOME, "limit-told.jsonl")
 DONE = os.path.join(HOME, "done.jsonl")
+USAGE_SENT = os.path.join(HOME, "usage-sent.json")
 HOLDING = os.path.join(HOME, "holding.json")
 RENAMED = os.path.join(HOME, "renamed.json")
 LAST_POLL = os.path.join(HOME, "last-poll.json")
@@ -3637,16 +3796,22 @@ def limit_notice(limit, now_ms):
 
 def roster(was=None):
     status, pres_detail = presence()
-    now_ms = time.time() * 1000
+    report, now_ms = self_report(), time.time() * 1000
     limit = limit_now(now_ms)
     agent = {"name": NAME, "status": status, "cwd_label": "cloud", "engine": ENGINE, **({"renamed_from": was} if was else {})}
-    if MODEL:
-        agent["model"] = MODEL[:60]
+    model = report.get("model") or MODEL
+    if model:
+        agent["model"] = model[:60]
     detail = "・".join(x for x in (pres_detail, DETAIL) if x)
     if limit:
         agent["status"], detail = "login-required" if limit["login"] else "quota", limit_detail(limit, now_ms)
     if detail:
         agent["detail"] = detail[:80]
+    used, size = report.get("context_used"), report.get("context_limit")
+    if used is not None:
+        agent["context_used"] = used
+        if size:
+            agent["context_limit"], agent["context_pct"] = size, min(100, int(used * 100 / size + 0.5))
     body = {"agents": [agent], "platform": "linux"}
     if ENGINE == "claude" and (limit or read_json(HOLDING, False)):
         body["inbox_hold_until"] = limit["until"] if limit else None
@@ -3713,10 +3878,32 @@ def tell_senders():
             print(f"額度用完的通知沒有寄出：HTTP {status}", file=sys.stderr)
 
 
+def sync_usage():
+    usage, partner = self_report().get("usage"), read_json(PARTNER, {})
+    partner_id = partner.get("partner_id") if isinstance(partner, dict) else None
+    if not usage or not partner_id or read_json(USAGE_SENT, None) == usage:
+        return
+    row = {k: v for k, v in usage.items() if k != "at"}
+    row["age_s"] = min(604_800, max(0, round(time.time() - usage["at"] / 1000)))
+    window = {"name": NAME, "partner_id": partner_id, "engine": ENGINE, "session_id": usage["session_id"]}
+    model = self_report().get("model") or MODEL
+    if model:
+        window["model"] = model[:60]
+    status, _ = api("partner_sync", "POST", {"windows": [window], "usage": [row]})
+    if status == 200:
+        write_json(USAGE_SENT, usage)
+    else:
+        print(f"用量沒有回報成功：HTTP {status}", file=sys.stderr)
+
+
 def info():
-    limit = limit_now(time.time() * 1000)
-    status = ("login-required" if limit["login"] else "quota") if limit else presence()[0]
-    return {"kind": "cloud", "engine": ENGINE, "status": status, **({"model": MODEL[:60]} if MODEL else {})}
+    report, now_ms = self_report(), time.time() * 1000
+    limit = limit_now(now_ms)
+    out = {"kind": "cloud", "engine": ENGINE, "status": ("login-required" if limit["login"] else "quota") if limit else presence()[0],
+           "model": report.get("model") or MODEL, "cwd": report.get("cwd"), "started_at": report.get("started_at")}
+    if report.get("context_used") is not None:
+        out["context"] = {"used": report["context_used"], **({"limit": report["context_limit"]} if report.get("context_limit") else {})}
+    return {k: v for k, v in out.items() if v}
 
 
 def keep_name(was, name):
@@ -4018,6 +4205,7 @@ def poll():
             return 4
         registered = register_partner()
         roster()
+        sync_usage()
         asn_presence(who.get("latest_version"))
         new = []
         try:

@@ -162,6 +162,7 @@
     "transcript.jsonl": "Antigravity 自己的對話紀錄，只看時間",
     "unsent-launch-results.json": "開夥伴的結果沒送成的重送",
     "unsent-op-results.json": "夥伴操作的結果沒送成的重送",
+    "usage-sent.json": "雲端代理的輪詢版送過的用量",
     "usage-totals.json": "累積用量",
     "version.json": "官網技能文件的版本",
     "wait-alerts.json": "等本人回答通知過哪些",

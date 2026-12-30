@@ -1,6 +1,6 @@
-import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, headText, need, ownerOf, postOnce, publicAnonKey, readJsonl, recordOf, roomSender, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, env, lock, makeLog, forgetAnonKey, headText, need, ownerOf, postOnce, publicAnonKey, readJsonl, recordOf, roomSender, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
 import { takeOps } from './ops.mjs'
-import { limitNotice, limitNow, reportOf, rosterFields } from './report-data.mjs'
+import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report-data.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -258,6 +258,8 @@ async function roster(change) {
     return
   }
   await register(agents)
+  await syncUsage(agents)
+  await syncQuota()
 }
 
 let heldUntil
@@ -270,6 +272,38 @@ function holdFields() {
   if (until === null && !(heldUntil ?? (heldUntil === undefined && leftover()))) return null
   const waiting = until === null ? 0 : readJsonl(cfg.inbox).filter(m => !m.room && Date.parse(m.received_at) >= limit.at).length
   return { inbox_hold_until: until, ...(until === null ? {} : { inbox_hold_count: waiting, ...(limit.login ? { inbox_hold_kind: 'auth' } : {}) }) }
+}
+
+let usageSent = '', usageWarned = false
+async function syncUsage(agents) {
+  const rows = new Map(agents.map((agent, i) => [agent.name, usageRow(cfg.names[i])]).filter(([, row]) => row))
+  const mark = JSON.stringify([...rows].map(([name, { age_s, ...row }]) => [name, row]))
+  if (!registered || !rows.size || mark === usageSent) return
+  try {
+    const people = await partnersOf(agents)
+    const windows = people.map(({ name, partner_id, engine, model }) => ({ name, partner_id, engine, ...(model ? { model } : {}), ...(rows.has(name) ? { session_id: rows.get(name).session_id } : {}) }))
+    await api('partner_sync', { method: 'POST', body: { windows, usage: [...rows.values()] } })
+    usageSent = mark; usageWarned = false
+  } catch (e) {
+    if (!usageWarned) log(`usage report failed: ${e.message}（用量回報失敗不擋收信，下一輪再試）`)
+    usageWarned = true
+  }
+}
+
+const QUOTA_EVERY_MS = 5 * 60_000, QUOTA_AGAIN_MS = 10 * 60_000
+let quotaSent = '', quotaAt = 0
+async function syncQuota() {
+  const vendor = env('CLOUD_VENDOR'), email = env('CLOUD_ACCOUNT')
+  const latest = cfg.names.flatMap(name => reportOf(name).quota ?? []).sort((a, b) => Date.parse(b.read_at) - Date.parse(a.read_at))
+  const windows = [...new Map(latest.reverse().map(({ window, ...left }) => [window, { name: window, ...left }])).values()].sort((a, b) => (a.name < b.name ? -1 : 1))
+  const mark = JSON.stringify(windows.map(({ read_at, ...left }) => left))
+  if (!vendor || !email || !windows.length || Date.now() - quotaAt < (mark === quotaSent ? QUOTA_AGAIN_MS : QUOTA_EVERY_MS)) return
+  quotaAt = Date.now()
+  try {
+    const r = await api('acct_report', { method: 'POST', body: { accounts: [{ vendor, email, current: true, windows }] } })
+    if (r.dropped?.length) throw new Error('帳號格式不對')
+    quotaSent = mark
+  } catch (e) { log(`quota report failed: ${e.message}（額度回報失敗不擋收信，五分鐘後再試）`) }
 }
 
 function savedPartners() {
