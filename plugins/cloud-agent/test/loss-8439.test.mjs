@@ -86,7 +86,7 @@ test('#8439 附件：上次只存到一半的，下次重新下載，不說已�
   const pdf = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(40_000, 65)])
   let asked = 0
   const files = http.createServer((q, s) => {
-    if (q.url.includes('attach_url')) return s.end(JSON.stringify({ url: `https://127.0.0.1:${files.address().port}/f`, name: '合約.pdf', mime: 'application/pdf', bytes: pdf.length }))
+    if (q.url.includes('attach_url')) return s.end(JSON.stringify({ url: `http://127.0.0.1:${files.address().port}/f`, name: '合約.pdf', mime: 'application/pdf', bytes: pdf.length }))
     asked++
     s.end(pdf)
   })
@@ -107,7 +107,7 @@ test('#8439 附件：上次只存到一半的，下次重新下載，不說已�
       fs.writeFileSync(out, '本來就有')
       assert.match((await run('attach.mjs', '--id', U(7), '--out', out)).stderr, /不覆蓋/)
       assert.equal(read(out), '本來就有')
-    }, { pre: `const real = fetch\nglobalThis.fetch = (u, o) => real(String(u).replace('https://127.', 'http://127.'), o)` })
+    })
   } finally { files.closeAllConnections(); files.close() }
 })
 
