@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { TIPS, stampOf, tipsText } from '../helpers/mail-tips.mjs'
+import { splitChoice } from '../../ui/lib/partner/ask-choice.mjs'
 import { ledgerFill, ledgerHotRow, ledgerScan } from '../../ui/lib/link/inbox-ledger.mjs'
 import { NUDGE_HINT } from '../../ui/lib/chat/text.mjs'
 import { CALL_MARKER } from '../../ui/lib/call/call-session.mjs'
@@ -79,6 +80,12 @@ test('#1917 本機帳本：替後來的人補格子、再拉一次，都不會�
   const again = ledgerHotRow({ views: { 'p:a': { ...said, tips: tipsFor('ok') } } }).row
   const got = ledgerFill({ rows: [first], member: 'p:a', since: 6, got: [again], last_seq: 7, full: false })
   assert.equal(got.rows[0].per['p:a'].tips.status[0].quota.state, 'exhausted')
+})
+
+test('#9068 背景夥伴照提示寫的列選項，對話畫面認得出來', () => {
+  const line = TIPS.fixed.vendors.auto.find(l => l.includes('[ASN_ASK]'))
+  for (const part of ['[ASN_ASK]', '1. 選項', '2. 選項', '最多四個', '[ASN_ASK_END]']) assert.ok(line.includes(part), part)
+  assert.deepEqual(splitChoice('先看完了。\n[ASN_ASK]\n題目\n1. 選項\n2. 選項\n[ASN_ASK_END]')?.labels, ['選項', '選項'])
 })
 
 test('#9005 要請擁有者決定時用選項框：跳得出選項框的每一家是同一句，還沒有的不提', () => {
