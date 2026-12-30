@@ -6,15 +6,13 @@ import { UNKNOWN_FAILURE_TEXT, PENDING_TEXT, codeText, modelState, remoteView } 
 export const PENDING_RETRIES = 3
 export const PENDING_INTERVAL_MS = 5000
 
-/** onChange 的常見寫法：把每家廠牌的畫面狀態收進一個 ref（{ 廠牌: 畫面狀態 }），每次換一個新物件讓畫面看得到變化。 */
+export const LAUNCH_MODEL_RULES = Object.freeze({
+  vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v),
+  narrow: v => v !== 'codex',
+})
+
 export const viewsSetter = viewsRef => (v, view) => { viewsRef.value = { ...viewsRef.value, [v]: view } }
 
-/**
- * 畫面狀態：{ state, models, note, canRetry, loading }（前四個同 modelState；loading＝正在向本機問，重新讀取鈕要停用）。
- * opts：fetch({ vendor, force }) → 本機回應；onChange(vendor, view)；narrow（濾掉切換模型窄規則不收的型號；也可給 vendor => boolean）；
- *       where：'local'（預設）或 'remote'（別台，#2355 P4：fetch 回那台的摘要，force／retry 時要重新向後台問；畫面文案說「那台」，按鈕叫「再查一次」）；
- *       vendorLabel(vendor)、setTimer／clearTimer／now（測試用）。
- */
 export function createModelLoader({ fetch, onChange, narrow = true, where = 'local', vendorLabel = v => v, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, retries = PENDING_RETRIES, intervalMs = PENDING_INTERVAL_MS } = {}) {
   let gen = 0
   const remote = where === 'remote'

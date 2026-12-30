@@ -6,6 +6,9 @@ impl Core {
         self.now = now;
         if let Some(e) = self.engines.clone() {
             e.refresh_one("pi").await;
+            if crate::launch::codex_open::desk::manage_on() {
+                e.refresh_one(crate::bridge::engines::codex::ENGINE_ID).await;
+            }
         }
         self.refresh_roster(now).await;
         self.note_launched_id(&ev);

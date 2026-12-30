@@ -680,6 +680,7 @@ impl PartnerOps {
 mod addressed;
 mod acp_handover;
 mod compact;
+mod compact_codex;
 mod dup;
 mod handoff_ask;
 mod handoff_wait;
@@ -709,6 +710,7 @@ pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, Takeov
 mod engine_ops;
 mod codex_handover;
 mod codex_manage;
+mod codex_takeover;
 mod pi_handover;
 mod dispatch;
 mod mod_ops;

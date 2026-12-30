@@ -186,11 +186,8 @@ pub fn start_remote_window(config: &super::config::LaunchConfig, profile: &str, 
         args = fresh_session::with_fresh_session(&command, &args, sid, name);
     }
     args = final_remote_args(&prof.engine, &args, model)?;
-    // 同本機開窗：開新夥伴一律算新夥伴，不因為同名去接上一段對話；只有測試用的隱藏視窗不碰真實的 Codex app-server
     if show.real_resume {
-        // Codex：同本機開窗，由唯一出口先建好新對話再用代號接續（#2485）
-        // 遠端這一版不開放 Codex 指定型號（remote_model_args 會先擋掉），這裡一律不帶
-        super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), name, &cwd.to_string_lossy(), None)?;
+        super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), name, &cwd.to_string_lossy(), model)?;
     }
     start_window_split(name, &command, &args, &cwd, show.in_term, show.in_console)
 }

@@ -3,13 +3,13 @@ use super::stop::{self, Stopped};
 use super::succeed::{self, Asked, Seat};
 use super::{add_run_config, daemon, append_resume, open_env, real_launch, strip_own_resume};
 use crate::bridge::engines::codex::{codex_home, turn_status};
-use crate::bridge::engines::codex_state::{held_since_ms, locked_thread_ids, read_name_index};
+use crate::bridge::engines::codex_state::{held_since_ms, locked_thread_ids, read_name_index, rollout_of};
 use crate::launch::config::{build_spawn_spec, LaunchConfig, LaunchReq};
 use crate::launch::profiles::LaunchMode;
 use crate::launch::switch::Os;
 use crate::bridge::engines::codex_ops::OpenTalk;
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn unread_text() -> &'static str {
     crate::i18n::fixed("zh-Hant", "codex.unread")
@@ -38,6 +38,10 @@ pub(crate) fn manage_on() -> bool {
     crate::flags::on_exact_1("ASN_CODEX_MANAGE")
 }
 
+pub(crate) fn opens_remotely(engine: &str) -> bool {
+    engine == crate::bridge::engines::codex::ENGINE_ID && manage_on()
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Look {
     pub cwd: String,
@@ -59,6 +63,9 @@ pub(crate) trait Desk: Send + Sync {
         crate::bridge::partner_ops::PartnerOps::any_called(&self.open_labels(except), asked)
     }
     fn look(&self, id: &str) -> Result<Option<Look>, String>;
+    fn rollout(&self, id: &str) -> Option<PathBuf> {
+        self.look(id).ok().flatten()?.rollout
+    }
     fn rename(&self, id: &str, label: &str) -> Result<(), String>;
     fn resume(&self, config: &LaunchConfig, label: &str, cwd: &str, id: &str) -> Result<u32, String>;
     fn say(&self, id: &str, text: &str) -> Result<(), String>;
@@ -131,6 +138,12 @@ pub(super) fn told(shown: &str, id: &str, why: &str) -> String {
     shown.to_string()
 }
 
+pub(super) fn labels_open_at(home: &Path, exists_only: bool, except: &str) -> Vec<String> {
+    let (by_id, _) = read_name_index(home);
+    let open = locked_thread_ids(home, exists_only);
+    by_id.into_iter().filter(|(id, _)| id != except && open.contains(id)).map(|(_, shown)| shown).collect()
+}
+
 impl Desk for RealDesk {
     fn recorded(&self, id: &str) -> bool {
         read_name_index(&Place::here().home).0.contains_key(id)
@@ -143,9 +156,7 @@ impl Desk for RealDesk {
 
     fn open_labels(&self, except: &str) -> Vec<String> {
         let at = Place::here();
-        let (by_id, _) = read_name_index(&at.home);
-        let open = locked_thread_ids(&at.home, at.exists_only);
-        by_id.into_iter().filter(|(id, _)| id != except && open.contains(id)).map(|(_, shown)| shown).collect()
+        labels_open_at(&at.home, at.exists_only, except)
     }
 
     fn look(&self, id: &str) -> Result<Option<Look>, String> {
@@ -155,6 +166,10 @@ impl Desk for RealDesk {
         srv.close();
         let found = read.map_err(|e| told(unread_text(), id, &e))?;
         Ok(found.map(|(thread, turns)| look_of(&thread, &turns, held_since_ms(&at.home, id, at.exists_only))))
+    }
+
+    fn rollout(&self, id: &str) -> Option<PathBuf> {
+        rollout_of(&Place::here().home, id)
     }
 
     fn rename(&self, id: &str, label: &str) -> Result<(), String> {

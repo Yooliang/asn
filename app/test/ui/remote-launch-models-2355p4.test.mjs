@@ -55,7 +55,7 @@ test('#1917 哪幾家能選由那台說了算：舊版沒回這一項只當 Clau
   assert.deepEqual(remoteModelVendors(launcher({ launch_model: false, launch_model_vendors: ['claude'] })), [])
   const NOT_TAKEN_TEXT = '那台電腦現在不能替這一家選型號，會用它自己的設定'
   const pick = (launch_model_vendors, id, run) => remoteLaunchModelChoice(launcher({ launch_model_vendors }), row(id), run)
-  assert.equal(pick(undefined, 'codex', 'term').show, false)
+  assert.deepEqual([pick(undefined, 'codex', 'term').show, pick(undefined, 'codex', 'term').note], [false, '那台電腦的 ASN 版本較舊，不能選型號，請先更新'])
   assert.equal(pick(['codex'], 'codex', 'term').show, true)
   for (const [id, run] of [['claude', 'term'], ['gemini', 'acp']]) {
     assert.equal(pick(undefined, id, run).show, true)
@@ -63,8 +63,8 @@ test('#1917 哪幾家能選由那台說了算：舊版沒回這一項只當 Clau
   }
 })
 
-test('不出下拉的：asn終端、經 pi、Codex、Grok 都沒有型號下拉也沒有說明；沒寫 engine 的自訂設定說明原因', () => {
-  for (const [r, run] of [[row('gemini'), 'term'], [row('claude'), 'pi'], [row('gemini'), 'pi'], [row('codex'), 'term'], [row('grok'), 'acp']]) {
+test('不出下拉的：asn終端、經 pi、Grok 都沒有型號下拉也沒有說明；Codex 那台還不收就說要更新；沒寫 engine 的自訂設定說明原因', () => {
+  for (const [r, run] of [[row('gemini'), 'term'], [row('claude'), 'pi'], [row('gemini'), 'pi'], [row('grok'), 'acp']]) {
     const c = remoteLaunchModelChoice(launcher(), r, run)
     assert.equal(c.show, false, `${r.id}/${run}`); assert.equal(c.note, '', `${r.id}/${run}`)
   }
