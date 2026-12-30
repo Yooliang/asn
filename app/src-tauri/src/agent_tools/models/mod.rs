@@ -391,11 +391,6 @@ fn global() -> &'static ProbeCache {
     C.get_or_init(ProbeCache::default)
 }
 
-#[cfg(test)]
-pub(super) fn remember(vendor: Vendor, seen: VendorModels) {
-    global().put(vendor, seen, Instant::now());
-}
-
 pub(super) fn os_vars() -> Vec<(OsString, OsString)> {
     crate::appimage::vars_os()
 }
@@ -665,6 +660,11 @@ pub(crate) fn seed_samples_for_test(agy_text: &str) {
     c.put(Vendor::Codex, VendorModels::unavailable(Vendor::Codex, Code::NotInstalled, "沒裝"), now);
     c.put(Vendor::Grok, VendorModels::unavailable(Vendor::Grok, Code::NotInstalled, "沒裝"), now);
     c.put(Vendor::Pi,VendorModels::unavailable(Vendor::Pi, Code::NotInstalled, "沒裝"), now);
+}
+
+#[cfg(test)]
+pub(super) fn remember(vendor: Vendor, seen: VendorModels) {
+    global().put(vendor, seen, Instant::now());
 }
 
 #[cfg(test)]
