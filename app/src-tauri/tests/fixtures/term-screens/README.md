@@ -57,7 +57,7 @@
 
 - claude 卡額度、登入失效的真實畫面（遇到時再補，同名去掉 `.synthetic`）。
 - pi 的權限詢問、執行中動態字樣（這次的請求很快就回錯誤，沒有取到）。
-- codex、gemini：由 w02/Gemini 協助蒐集。
+- gemini：由 w02/Gemini 協助蒐集。codex 見下面 #6424。
 - 認不出的問句選單（有編號、選項上方是問句）的實機正例：卡住提示測試的正例還是合成的（#5058）；外部匯入確認框沒編號、不通知，另追（#5128）。
 
 ## 第二批（todo-next-162，2026-11-03）
@@ -128,3 +128,20 @@
 | claude-ask-multi-next.txt | 兩題裡的第二題多選，游標停在要打字那一列；送出的位置寫「Next」 | 「Next」獨立一顆 |
 | claude-ask-long-question.txt | 題目折行、分兩段，每行左邊有一條直線 | 手機看得到整題，不帶直線 |
 | claude-plan-approval-short.txt | 計畫核准：問句只剩「Would you like to proceed?」，最底下多「esc to cancel」 | 認成計畫核准，兩個同意都要按住 |
+
+## #6424 加的：Codex
+
+2026-12-24 在雲端 Linux 用真的 Codex 取樣：0.180.0，另一張 0.154.0。tmux 窗格 80x24（`tmux capture-pane -p`），設定資料夾是新建的，模型指到本機一支假的，所以畫面、選項、核准流程都是真的，回覆文字是取樣用的示意內容。啟動參數照 ASN 開 Codex 視窗的寫法（`-s workspace-write -a on-request`）。路徑裡的使用者名稱已遮掉。
+
+| 檔案 | 狀態 | 判斷重點 |
+|---|---|---|
+| codex-approve-command.txt | 卡指令核准 | 「Would you like to run the following command?」、三個選項、頁尾「Press enter to confirm or esc to cancel」；第 3 項是「No, and tell Codex what to do differently」 |
+| codex-approve-command-long.txt | 卡指令核准，指令折成兩行 | 同上 |
+| codex-approve-edit.txt | 卡改檔核准 | 「Would you like to make the following edits?」，第 2 項是「don't ask again for these files」 |
+| codex-approve-new-file.txt | 卡新增檔案核准 | 同上 |
+| codex-approve-command-0.154.txt | 0.154.0 的指令核准 | 跟 0.180.0 的問句、選項、頁尾一字不差 |
+| codex-running.txt | 執行中 | 「Working (3s • esc to interrupt)」 |
+| codex-lookalike-numbered-reply.txt | 閒置，回覆裡有編號清單又以問句結尾 | 不是核准 |
+| codex-lookalike-quote-reply.txt | 閒置，回覆裡有 `>`、`› 1.` 開頭的行 | 不是核准：沒有頁尾那一句，而且輸入框在 |
+
+選第 3 項或按 Esc，這一輪就中斷，回到輸入框。要告訴 Codex 怎麼改，是接著在輸入框打字送出。
