@@ -70,9 +70,7 @@ pub trait LaunchEnv: Send + Sync {
     fn models(&self) -> Value {
         Value::Null
     }
-    fn own_logins(&self) -> Vec<(String, &'static str)> {
-        Vec::new()
-    }
+    fn own_logins(&self) -> Vec<(String, &'static str)> { Vec::new() }
     fn remote_consent(&self) -> bool {
         false
     }

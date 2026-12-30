@@ -24,7 +24,7 @@ impl Worker {
         let cfg = &self.i.cfg;
         let name = &cfg.name;
         let how = match cfg.roster_engine.as_str() {
-            _ if cfg.protocol == "agy-stream" => "請在終端機執行 agy 完成 Google 瀏覽器登入".to_string(),
+            _ if cfg.protocol == "agy-stream" => crate::i18n::text("zh-Hant", "worker.sign_in_agy", &[]),
             "deepseek" => crate::i18n::text("zh-Hant", "worker.sign_in_deepseek", &[]),
             "minimax" => crate::i18n::text("zh-Hant", "worker.sign_in_minimax", &[]),
             _ => format!("請在那台電腦登入 {}", program_name(&cfg.command)),
