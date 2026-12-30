@@ -140,3 +140,13 @@ test('#9005 兩人對話：夥伴寄的、人寄的都帶登入方式和帳號�
   await w.db.exec(`update relay.nodes set status = 'revoked' where id = '${W1}'`)
   assert.equal('login' in await tips(ai), false)
 })
+
+test('#2040 兩人對話：帶收信夥伴自己的固定提醒，不帶寄信那位的', { skip }, async () => {
+  const w = await talk()
+  await one(w.db, 'select public.asn_relay_partner_note_set($1, $2, $3)', [W1, AI1.slice(2), '寄信那位的'])
+  const ai = await w.send('早安'), room = await w.roomOf(ai)
+  const note = async () => all(await w.read(room), AI2)[0].tips.note
+  assert.equal(await note(), undefined)
+  await one(w.db, 'select public.asn_relay_partner_note_set($1, $2, $3)', [W2, AI2.slice(2), '收信這位的'])
+  assert.equal((await note()).text, '收信這位的')
+})
