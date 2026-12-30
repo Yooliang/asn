@@ -179,6 +179,12 @@
       ],
       "use": "Claude 自己的設定，只比對路徑"
     },
+    "app/src-tauri/src/bridge/engines/codex_state.rs": {
+      "names": [
+        "-{id}.jsonl"
+      ],
+      "use": "Codex 自己的對話檔，只讀"
+    },
     "app/src-tauri/src/bridge/engines/pi.rs": {
       "names": [
         ".json",
