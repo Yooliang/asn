@@ -75,7 +75,8 @@
       "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
     },
     "busy": {
-      "status": "done"
+      "status": "done",
+      "why": "常駐收信的 Claude 會自動填；別家和用輪詢的要自己寫；還沒在真的雲端試過"
     },
     "waiting": {
       "status": "done"
@@ -94,11 +95,11 @@
     },
     "subagents": {
       "status": "partial",
-      "why": "只看得到它自己報的件數"
+      "why": "在詳情裡看，常駐收信的 Claude 會自動填；別家只有件數，用輪詢的沒有；還沒在真的雲端試過"
     },
     "stuck": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "todo",
+      "why": "已決定名單不寫「可能停住了」，忙多久都只寫忙碌"
     },
     "context": {
       "status": "done",

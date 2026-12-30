@@ -11,7 +11,7 @@ export const repoDir = path.join(here, '../../..')
 export const skillDir = path.join(repoDir, 'site_official/public/skill')
 export const doc = fs.readFileSync(path.join(skillDir, 'asn-cloud-agent.md'), 'utf8').replace(/\r\n/g, '\n')
 
-const NODE_FILES = ['lib', 'claim', 'recv', 'link', 'send', 'inbox', 'room', 'watch', 'attach', 'check', 'status', 'report-data', 'report', 'ops', 'claude-hook', 'ledger-files', 'ledger-book', 'ledger-local', 'ledger-mail'].map(n => `node/${n}.mjs`)
+const NODE_FILES = ['lib', 'claim', 'recv', 'link', 'send', 'inbox', 'room', 'watch', 'attach', 'check', 'status', 'report-data', 'doing', 'report', 'ops', 'claude-hook', 'ledger-files', 'ledger-book', 'ledger-local', 'ledger-mail'].map(n => `node/${n}.mjs`)
 const SHARED_NODE = Object.keys(SHARED_FILES).filter(f => f.endsWith('.mjs'))
 
 export const blocks = () => Object.fromEntries([...NODE_FILES, ...SHARED_NODE].map(f => [path.basename(f), sourceText(f)]))

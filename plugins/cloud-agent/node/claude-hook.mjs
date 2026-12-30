@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, env, heldNameOf, makeLog } from './lib.mjs'
 import { noteLimit, noteOk, noteQuota, noteTooFast, noteUsage } from './report-data.mjs'
+import { endAgent, endTurn, startAgent, startTurn } from './doing.mjs'
 
 const log = makeLog(path.join(cfg.home, 'hook.log'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -64,7 +65,11 @@ function quotaFrom(limits) {
 
 async function onHook(h, name) {
   const event = h.hook_event_name, file = String(h.transcript_path ?? '')
+  if (event === 'Stop' || event === 'StopFailure') endTurn(name, { prompt: h.prompt_id, background: h.background_tasks })
   if (!event && h.rate_limits) noteQuota(name, quotaFrom(h.rate_limits))
+  else if (event === 'UserPromptSubmit') startTurn(name, { transcript: file, prompt: h.prompt_id })
+  else if (event === 'SubagentStart') startAgent(name, { id: h.agent_id, kind: h.agent_type, transcript: file })
+  else if (event === 'SubagentStop') endAgent(name, h.agent_id)
   else if (event === 'Stop') {
     noteUsage(name, { model: h.model, cwd: h.cwd, contextLimit: h.context_window?.context_window_size, session: h.session_id, ...usageFrom(file) })
     noteOk(name)

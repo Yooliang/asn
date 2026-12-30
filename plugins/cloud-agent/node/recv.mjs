@@ -244,7 +244,7 @@ async function asnPresence() {
 }
 function agentsNow() {
   const pres = presence()
-  return cfg.names.slice(0, 30).map(name => ({ name: name.slice(0, 60), status: pres.status, ...(pres.detail ? { detail: String(pres.detail).slice(0, 80) } : {}), cwd_label: 'cloud', engine: cfg.engine, ...rosterFields(name) }))
+  return cfg.names.slice(0, 30).map(name => ({ name: name.slice(0, 60), cwd_label: 'cloud', engine: cfg.engine, ...rosterFields(name, pres) }))
 }
 async function roster(change) {
   if (halted || Date.now() < blockedUntil) return

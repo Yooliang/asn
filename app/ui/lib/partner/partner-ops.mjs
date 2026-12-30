@@ -591,8 +591,11 @@ export function claudeModText(mod, loaded = null) {
   }
 }
 
-// 詳情結果 → 中文標籤列 [{ label, value }]；沒有的欄位不列。外殼只列程式名稱，不列命令列參數
-// friend＝名單上的這位（帶 deviceMod 與 modLoaded；舊後台沒有就維持原本的「ASN 外掛」一列）
+function subagentText(list) {
+  const rows = Array.isArray(list) ? list.filter(a => a && typeof a === 'object').map(a => short(String(a.description || a.kind || '').trim(), 60)) : []
+  return rows.length ? t('partner.subagents_running', { count: rows.length, list: rows.map(x => x || t('partner.subagent_unnamed')).join('、') }) : ''
+}
+
 export function infoRows(result, friend = null) {
   const r = result && typeof result === 'object' && !Array.isArray(result) ? result : {}
   const rows = []
@@ -609,6 +612,7 @@ export function infoRows(result, friend = null) {
   add('開啟時間', timeText(pick(r, 'started_at', 'opened_at', 'start_time')) || unread)
   const st = pick(r, 'status', 'state')
   add('狀態', st != null ? (STATUS_TEXT[String(st).toLowerCase()] ?? (hasCjk(String(st)) ? short(st, 40) : '')) : '')
+  add(t('partner.subagents'), subagentText(r.subagents))
   const by = pick(r, 'opened_by', 'origin', 'launched_by')
   const byAsn = typeof r.by_asn === 'boolean' ? r.by_asn : by != null ? /^asn$/i.test(String(by)) : null
   if (byAsn != null) add('開啟方式', byAsn ? 'ASN 開的' : '自己開的')

@@ -423,7 +423,7 @@ POST ?action=partner_op_result
 ```
 
 - 主人按下去會敲門鈴；取走就算你接了，一定要回結果。2 分鐘內沒取走就過期。
-- **詳情**：`result` 給 `kind`（填 `cloud`）、`engine`、`status`，知道的再加 `model`、`cwd`、`started_at`、`context`（`{used, limit}`）。讀不到的欄位不要送，不要猜。後面這幾項來自 `report.json`（4.8.2），Claude Code 的掛勾會自己填。
+- **詳情**：`result` 給 `kind`（填 `cloud`）、`engine`、`status`，知道的再加 `model`、`cwd`、`started_at`、`context`（`{used, limit}`）、`subagents`（正在跑的子代理，每一件 `{id, kind, description, started_at}`；整份 `result` 最多 4096 位元組，太多件時只給裝得下的）。讀不到的欄位不要送，不要猜。後面這幾項來自 `report.json`（4.8.2），Claude Code 的掛勾會自己填。
 - **改名**：用原本的 `partner_id` 配新名字送 `partner_sync`，收下了才算成功；接著送一次 `roster`，那一位帶 `renamed_from`，群組裡的名字也會跟著改。沒收下就回 `failed`，名字不動；ASN 沒回應就回 `unconfirmed`。
 - 其他動作（關閉、換模型）你沒有視窗可以做，回 `failed` 並說明。
 
@@ -533,6 +533,7 @@ $HOME_DIR/
   watch.mjs        看門：新信叫醒自己（stdout 通知行＋選用 webhook）
   report.mjs       記下自己的型號、用量，以及額度用完或登入失效（4.8.2）
   report-data.mjs  report.mjs、claude-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.2）
+  doing.mjs        正在做的這一輪與子代理（4.8.2）
   ops.mjs          主人從 ASN 看詳情、改名時，由 recv.mjs 叫它處理（2.7.4）
   claude-hook.mjs  Claude Code 專用：每一輪結束時自動替你記（4.8.2）
   check.mjs        自我檢查（驗收用）
@@ -1535,7 +1536,7 @@ async function asnPresence() {
 }
 function agentsNow() {
   const pres = presence()
-  return cfg.names.slice(0, 30).map(name => ({ name: name.slice(0, 60), status: pres.status, ...(pres.detail ? { detail: String(pres.detail).slice(0, 80) } : {}), cwd_label: 'cloud', engine: cfg.engine, ...rosterFields(name) }))
+  return cfg.names.slice(0, 30).map(name => ({ name: name.slice(0, 60), cwd_label: 'cloud', engine: cfg.engine, ...rosterFields(name, pres) }))
 }
 async function roster(change) {
   if (halted || Date.now() < blockedUntil) return
@@ -2924,12 +2925,16 @@ main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fai
 - 名單標「額度用完」或「要重新登入」，知道重置時間就寫上去。
 - 等你回信的人各收到一則說明，同一次只說一次。
 - 平常則把型號、這段對話用了多少、累積用了多少 token 帶進名單。
+- 正在做事時名單寫忙碌，正在跑的子代理列在詳情裡。這一項只有常駐的 `recv.mjs` 會自動送；用 `poll.py` 的照 2.7 自己寫 `presence.json`。
 
-**Claude Code：** 在這個環境的 `~/.claude/settings.json` 加下面兩個掛勾，之後型號、用量和額度用完都會自動記。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_NAMES` 後面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
+**Claude Code：** 在這個環境的 `~/.claude/settings.json` 加下面五個掛勾，之後忙不忙、子代理、型號、用量和額度用完都會自動記。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_NAMES` 後面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
 
 ```json
 {
   "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
+    "SubagentStart": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
+    "SubagentStop": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
     "StopFailure": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }]
   }
@@ -2968,6 +2973,10 @@ node report.mjs ok
 - `noteLimit`：重置時間要在現在之後、8 天之內才採信；還沒 `ok` 之前再失敗，算同一次，不重複通知寄件人
 - `noteQuota`：給用掉的百分比，存成剩下的；`recv.mjs` 有變最快五分鐘送一次，沒變每十分鐘再送一次，後台才認得這位夥伴用的是哪個帳號
 - `usageFrom`：同一則回覆在對話紀錄裡會有好幾行，照訊息編號只算一次；上下文用量不含輸出，和 Claude Code 自己的算法一樣；子代理另外算；對話紀錄第一行的時間當作這段對話的開始
+- `inTurn`：這一輪開始後最後一次有動靜的時間，看對話紀錄與子代理紀錄的檔案時間；按中斷時 Claude Code 不會叫 `Stop`，所以另外看最後一句是不是中斷；六小時沒動靜就不再當成忙碌
+- `endTurn`：上一輪收尾比較慢時，不會把新開始的一輪收掉；順便照 `background_tasks` 對掉漏收的子代理
+- `agentsOf`：子代理在做什麼，取自 Claude Code 自己寫的 `agent-<編號>.meta.json`
+- `rosterFields`：額度用完最優先；`presence.json` 自己寫的忙碌或等人回答照舊；都沒有才看這一輪有沒有在跑
 - `noteTooFast`：送太快被擋：不標額度用完、不寄說明，`watch.mjs` 停五分鐘再叫；連著被擋算同一次
 - `noteRateLimit`：同樣是 429，對話紀錄寫著額度用完（`usage_limit_reached` 或 `rejected`）才算用完，其他當成送太快；紀錄還沒寫到時，看掛勾帶的那句話
 
@@ -3025,6 +3034,7 @@ try { main(process.argv.slice(2)) } catch (e) { console.error(e.message); proces
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, ensureDir, nameOf, oneAtATime, writeAtomic } from './lib.mjs'
+import { inTurn } from './doing.mjs'
 
 export const reportFile = path.join(cfg.home, 'report.json')
 const HOUR_MS = 3_600_000, LONGEST_MS = 8 * 24 * HOUR_MS
@@ -3116,14 +3126,14 @@ export function limitNotice(name, limit, now = Date.now()) {
   return limit.known ? `${name} 額度用完，約 ${clock(limit.until, now)}（台北）重置；信已收到，重置後會處理。` : `${name} 額度用完，還不知道什麼時候恢復；信已收到，恢復後會處理。`
 }
 
-export function rosterFields(name, now = Date.now()) {
+export function rosterFields(name, said, now = Date.now()) {
   const r = reportOf(name), limit = limitNow(name, now)
   const used = r.context_used, size = r.context_limit
   return {
     ...(r.model ? { model: r.model } : {}),
     ...(used == null ? {} : { context_used: used }),
     ...(used == null || !size ? {} : { context_limit: size, context_pct: Math.min(100, Math.round(used * 100 / size)) }),
-    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : {}),
+    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : said.status === 'idle' && inTurn(name, now) ? { status: 'busy' } : { status: said.status, ...(said.detail ? { detail: String(said.detail).slice(0, 80) } : {}) }),
   }
 }
 
@@ -3136,10 +3146,73 @@ export function usageRow(name, now = Date.now()) {
 ```
 
 ```js
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { cfg, ensureDir, writeAtomic } from './lib.mjs'
+
+const FORGET_MS = 6 * 3_600_000
+const INTERRUPTED = '[Request interrupted by user'
+const folderOf = who => { const safe = encodeURIComponent(who); return safe.length <= 200 ? safe : crypto.createHash('sha256').update(who).digest('hex') }
+const homeOf = who => path.join(cfg.home, 'doing', folderOf(who))
+const fileOf = (who, kind) => path.join(homeOf(who), `${kind}.json`)
+const agentFile = (who, id) => fileOf(who, `agent-${encodeURIComponent(id)}`)
+
+const read = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null } }
+const drop = file => fs.rmSync(file, { force: true })
+const names = dir => { try { return fs.readdirSync(dir) } catch { return [] } }
+const movedAt = file => { try { return fs.statSync(file).mtimeMs } catch { return 0 } }
+function put(file, data) { ensureDir(path.dirname(file)); writeAtomic(file, JSON.stringify(data)) }
+
+const agentsDir = transcript => path.join(String(transcript).replace(/\.jsonl$/, ''), 'subagents')
+
+export function startTurn(who, { transcript, prompt }, now = Date.now()) { put(fileOf(who, 'turn'), { transcript, prompt, at: now }) }
+export function endTurn(who, { prompt, background } = {}) {
+  const turn = read(fileOf(who, 'turn'))
+  if (!prompt || !turn?.prompt || turn.prompt === prompt) drop(fileOf(who, 'turn'))
+  if (!Array.isArray(background)) return
+  const alive = new Set(background.map(task => agentFile(who, String(task?.id ?? ''))))
+  for (const file of names(homeOf(who)).filter(n => n.startsWith('agent-')).map(n => path.join(homeOf(who), n))) if (!alive.has(file)) drop(file)
+}
+export function startAgent(who, { id, kind, transcript }, now = Date.now()) { put(agentFile(who, id), { id, kind, transcript, at: now }) }
+export const endAgent = (who, id) => drop(agentFile(who, id))
+export function moveDoing(from, to) { if (fs.existsSync(homeOf(from))) { fs.rmSync(homeOf(to), { recursive: true, force: true }); fs.renameSync(homeOf(from), homeOf(to)) } }
+
+export function agentsOf(who, now = Date.now()) {
+  return names(homeOf(who)).filter(n => n.startsWith('agent-')).flatMap(n => read(path.join(homeOf(who), n)) ?? [])
+    .filter(a => now - Math.max(a.at, movedAt(path.join(agentsDir(a.transcript), `agent-${a.id}.jsonl`))) < FORGET_MS)
+    .sort((a, b) => a.at - b.at)
+    .map(a => ({ id: a.id, kind: a.kind ?? '', description: String(read(path.join(agentsDir(a.transcript), `agent-${a.id}.meta.json`))?.description ?? '').slice(0, 120), started_at: a.at }))
+}
+
+function interrupted(file) {
+  let fd
+  try {
+    fd = fs.openSync(file, 'r')
+    const size = fs.fstatSync(fd).size, tail = Buffer.alloc(Math.min(size, 8192))
+    fs.readSync(fd, tail, 0, tail.length, size - tail.length)
+    const said = tail.toString('utf8').trim().split('\n').findLast(line => /"type":"(user|assistant)"/.test(line))
+    const { type, message } = JSON.parse(said ?? '{}'), content = message?.content
+    return type === 'user' && [content].flat().some(c => String(c?.text ?? c ?? '').startsWith(INTERRUPTED))
+  } catch { return false }
+  finally { if (fd !== undefined) fs.closeSync(fd) }
+}
+
+export function inTurn(who, now = Date.now()) {
+  const turn = read(fileOf(who, 'turn'))
+  if (!turn) return false
+  const dir = agentsDir(turn.transcript)
+  const moved = Math.max(turn.at, movedAt(turn.transcript), ...names(dir).map(n => movedAt(path.join(dir, n))))
+  return now - moved <= FORGET_MS && !interrupted(turn.transcript)
+}
+```
+
+```js
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, env, heldNameOf, makeLog } from './lib.mjs'
 import { noteLimit, noteOk, noteQuota, noteTooFast, noteUsage } from './report-data.mjs'
+import { endAgent, endTurn, startAgent, startTurn } from './doing.mjs'
 
 const log = makeLog(path.join(cfg.home, 'hook.log'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -3202,7 +3275,11 @@ function quotaFrom(limits) {
 
 async function onHook(h, name) {
   const event = h.hook_event_name, file = String(h.transcript_path ?? '')
+  if (event === 'Stop' || event === 'StopFailure') endTurn(name, { prompt: h.prompt_id, background: h.background_tasks })
   if (!event && h.rate_limits) noteQuota(name, quotaFrom(h.rate_limits))
+  else if (event === 'UserPromptSubmit') startTurn(name, { transcript: file, prompt: h.prompt_id })
+  else if (event === 'SubagentStart') startAgent(name, { id: h.agent_id, kind: h.agent_type, transcript: file })
+  else if (event === 'SubagentStop') endAgent(name, h.agent_id)
   else if (event === 'Stop') {
     noteUsage(name, { model: h.model, cwd: h.cwd, contextLimit: h.context_window?.context_window_size, session: h.session_id, ...usageFrom(file) })
     noteOk(name)
@@ -3234,17 +3311,23 @@ try {
 ```js
 import { api, cfg, saveName } from './lib.mjs'
 import { moveReport, reportOf, rosterFields } from './report-data.mjs'
+import { agentsOf, moveDoing } from './doing.mjs'
 
+const INFO_MAX = 3800
 const RESEND_MS = [500, 1500, 4000]
 const no = detail => ({ status: 'failed', detail })
 
 function info(name, presence) {
   const { model, cwd, started_at, context_used, context_limit } = reportOf(name)
-  return {
-    kind: 'cloud', engine: cfg.engine, status: rosterFields(name).status ?? presence.status,
+  const agents = agentsOf(name).slice(0, 20)
+  const out = () => ({
+    kind: 'cloud', engine: cfg.engine, status: rosterFields(name, presence).status,
     ...(model ? { model } : {}), ...(cwd ? { cwd } : {}), ...(started_at ? { started_at } : {}),
     ...(context_used == null ? {} : { context: { used: context_used, ...(context_limit ? { limit: context_limit } : {}) } }),
-  }
+    ...(agents.length ? { subagents: agents } : {}),
+  })
+  while (agents.length && Buffer.byteLength(JSON.stringify(out())) > INFO_MAX) agents.pop()
+  return out()
 }
 
 async function rename(people, i, name, renamed) {
@@ -3261,6 +3344,7 @@ async function rename(people, i, name, renamed) {
   const was = cfg.names[i]
   saveName(i, name)
   moveReport(was, name)
+  moveDoing(was, name)
   await renamed({ i, was })
   return { status: 'ok', result: { new_name: name } }
 }

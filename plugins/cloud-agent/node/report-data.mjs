@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, ensureDir, nameOf, oneAtATime, writeAtomic } from './lib.mjs'
+import { inTurn } from './doing.mjs'
 
 export const reportFile = path.join(cfg.home, 'report.json')
 const HOUR_MS = 3_600_000, LONGEST_MS = 8 * 24 * HOUR_MS
@@ -92,14 +93,14 @@ export function limitNotice(name, limit, now = Date.now()) {
   return limit.known ? `${name} 額度用完，約 ${clock(limit.until, now)}（台北）重置；信已收到，重置後會處理。` : `${name} 額度用完，還不知道什麼時候恢復；信已收到，恢復後會處理。`
 }
 
-export function rosterFields(name, now = Date.now()) {
+export function rosterFields(name, said, now = Date.now()) {
   const r = reportOf(name), limit = limitNow(name, now)
   const used = r.context_used, size = r.context_limit
   return {
     ...(r.model ? { model: r.model } : {}),
     ...(used == null ? {} : { context_used: used }),
     ...(used == null || !size ? {} : { context_limit: size, context_pct: Math.min(100, Math.round(used * 100 / size)) }),
-    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : {}),
+    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : said.status === 'idle' && inTurn(name, now) ? { status: 'busy' } : { status: said.status, ...(said.detail ? { detail: String(said.detail).slice(0, 80) } : {}) }),
   }
 }
 

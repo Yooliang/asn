@@ -423,7 +423,7 @@ POST ?action=partner_op_result
 ```
 
 - 主人按下去會敲門鈴；取走就算你接了，一定要回結果。2 分鐘內沒取走就過期。
-- **詳情**：`result` 給 `kind`（填 `cloud`）、`engine`、`status`，知道的再加 `model`、`cwd`、`started_at`、`context`（`{used, limit}`）。讀不到的欄位不要送，不要猜。後面這幾項來自 `report.json`（4.8.2），Claude Code 的掛勾會自己填。
+- **詳情**：`result` 給 `kind`（填 `cloud`）、`engine`、`status`，知道的再加 `model`、`cwd`、`started_at`、`context`（`{used, limit}`）、`subagents`（正在跑的子代理，每一件 `{id, kind, description, started_at}`；整份 `result` 最多 4096 位元組，太多件時只給裝得下的）。讀不到的欄位不要送，不要猜。後面這幾項來自 `report.json`（4.8.2），Claude Code 的掛勾會自己填。
 - **改名**：用原本的 `partner_id` 配新名字送 `partner_sync`，收下了才算成功；接著送一次 `roster`，那一位帶 `renamed_from`，群組裡的名字也會跟著改。沒收下就回 `failed`，名字不動；ASN 沒回應就回 `unconfirmed`。
 - 其他動作（關閉、換模型）你沒有視窗可以做，回 `failed` 並說明。
 
@@ -533,6 +533,7 @@ $HOME_DIR/
   watch.mjs        看門：新信叫醒自己（stdout 通知行＋選用 webhook）
   report.mjs       記下自己的型號、用量，以及額度用完或登入失效（4.8.2）
   report-data.mjs  report.mjs、claude-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.2）
+  doing.mjs        正在做的這一輪與子代理（4.8.2）
   ops.mjs          主人從 ASN 看詳情、改名時，由 recv.mjs 叫它處理（2.7.4）
   claude-hook.mjs  Claude Code 專用：每一輪結束時自動替你記（4.8.2）
   check.mjs        自我檢查（驗收用）
@@ -825,12 +826,16 @@ $HOME_DIR/
 - 名單標「額度用完」或「要重新登入」，知道重置時間就寫上去。
 - 等你回信的人各收到一則說明，同一次只說一次。
 - 平常則把型號、這段對話用了多少、累積用了多少 token 帶進名單。
+- 正在做事時名單寫忙碌，正在跑的子代理列在詳情裡。這一項只有常駐的 `recv.mjs` 會自動送；用 `poll.py` 的照 2.7 自己寫 `presence.json`。
 
-**Claude Code：** 在這個環境的 `~/.claude/settings.json` 加下面兩個掛勾，之後型號、用量和額度用完都會自動記。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_NAMES` 後面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
+**Claude Code：** 在這個環境的 `~/.claude/settings.json` 加下面五個掛勾，之後忙不忙、子代理、型號、用量和額度用完都會自動記。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_NAMES` 後面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
 
 ```json
 {
   "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
+    "SubagentStart": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
+    "SubagentStop": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
     "StopFailure": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }]
   }
@@ -869,6 +874,10 @@ node report.mjs ok
 - `noteLimit`：重置時間要在現在之後、8 天之內才採信；還沒 `ok` 之前再失敗，算同一次，不重複通知寄件人
 - `noteQuota`：給用掉的百分比，存成剩下的；`recv.mjs` 有變最快五分鐘送一次，沒變每十分鐘再送一次，後台才認得這位夥伴用的是哪個帳號
 - `usageFrom`：同一則回覆在對話紀錄裡會有好幾行，照訊息編號只算一次；上下文用量不含輸出，和 Claude Code 自己的算法一樣；子代理另外算；對話紀錄第一行的時間當作這段對話的開始
+- `inTurn`：這一輪開始後最後一次有動靜的時間，看對話紀錄與子代理紀錄的檔案時間；按中斷時 Claude Code 不會叫 `Stop`，所以另外看最後一句是不是中斷；六小時沒動靜就不再當成忙碌
+- `endTurn`：上一輪收尾比較慢時，不會把新開始的一輪收掉；順便照 `background_tasks` 對掉漏收的子代理
+- `agentsOf`：子代理在做什麼，取自 Claude Code 自己寫的 `agent-<編號>.meta.json`
+- `rosterFields`：額度用完最優先；`presence.json` 自己寫的忙碌或等人回答照舊；都沒有才看這一輪有沒有在跑
 - `noteTooFast`：送太快被擋：不標額度用完、不寄說明，`watch.mjs` 停五分鐘再叫；連著被擋算同一次
 - `noteRateLimit`：同樣是 429，對話紀錄寫著額度用完（`usage_limit_reached` 或 `rejected`）才算用完，其他當成送太快；紀錄還沒寫到時，看掛勾帶的那句話
 
@@ -878,6 +887,10 @@ node report.mjs ok
 
 ```js
 {{檔:node/report-data.mjs}}
+```
+
+```js
+{{檔:node/doing.mjs}}
 ```
 
 ```js

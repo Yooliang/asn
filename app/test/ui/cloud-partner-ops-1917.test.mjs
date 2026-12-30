@@ -72,6 +72,12 @@ test('傳「/」指令給雲端夥伴：不送出、留著讓人改，並說原�
   core.stop?.()
 })
 
+test('雲端夥伴的詳情：正在跑的子代理寫出幾個、在做什麼；沒有就不列', () => {
+  const row = subagents => infoRows({ kind: 'cloud', engine: 'claude', subagents }, friendOf('claude')).find(x => x.label === '子代理')?.value
+  assert.equal(row([{ id: 'a', kind: 'general-purpose', description: '查程式' }, { id: 'b', kind: 'Explore', description: '' }, { id: 'c' }]), '3 個在跑：查程式、Explore、沒有寫在做什麼')
+  for (const none of [undefined, [], null, '3', [null]]) assert.equal(row(none), undefined)
+})
+
 test('詳情的「引擎」：各家經雲端進來都寫正式名稱，不認得的不留小寫', () => {
   const engineOf = engine => infoRows({ kind: 'cloud', engine }, friendOf(engine)).find(x => x.label === '引擎').value
   const want = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', muse: 'Muse', 'muse-code': 'Muse', deepseek: 'DeepSeek', minimax: 'MiniMax', pi: 'Pi', agent: '其他', newone: 'Newone' }

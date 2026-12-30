@@ -330,6 +330,14 @@
       ],
       "use": "Claude 視窗的狀態檔"
     },
+    "plugins/cloud-agent/node/doing.mjs": {
+      "names": [
+        "${kind}.json",
+        "agent-${a.id}.jsonl",
+        "agent-${a.id}.meta.json"
+      ],
+      "use": "雲端代理：正在做的這一輪與子代理；後兩個是 Claude Code 自己的，只讀"
+    },
     "plugins/cloud-agent/node/ledger-book.mjs": {
       "names": [
         ".state.json"
