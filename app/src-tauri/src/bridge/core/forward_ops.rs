@@ -114,7 +114,7 @@ impl Core {
         if let Err(e) = super::forward_gate::write_full(&self.cfg.work_dir, id, text) {
             self.log.line(&format!("forward-full write failed id={id}: {e} (the hook only checks the first line)"));
         }
-        self.parser.register_head(id, to, super::forward_gate::head_hash(super::forward_gate::first_line(text)));
+        self.parser.register_head(id, to, super::forward_gate::head_hash(&super::forward_gate::letter_head(text)));
         self.parser.keep_original(id, text);
         forward_text(&self.parser.nonce, id, to, text)
     }
