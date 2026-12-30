@@ -130,6 +130,12 @@ pub fn rollout_of(home: &Path, id: &str) -> Option<std::path::PathBuf> {
     })
 }
 
+pub fn first_row(rollout: &Path) -> Option<serde_json::Value> {
+    let mut line = String::new();
+    BufReader::new(std::fs::File::open(rollout).ok()?).read_line(&mut line).ok()?;
+    serde_json::from_str(&line).ok()
+}
+
 pub(crate) fn is_no_rollout(message: &str) -> bool {
     message.contains("missing source rollout") || message.contains("no rollout found")
 }
@@ -138,6 +144,19 @@ pub(crate) const NOT_LOADED: &str = "thread not loaded";
 
 pub(crate) fn never_spoken(message: &str) -> bool {
     is_no_rollout(message) || message.contains(NOT_LOADED)
+}
+
+pub fn turn_going(rollout: &Path) -> bool {
+    let last = scan_tail(rollout, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES, "\"type\":\"event_msg\"", |j| match j.pointer("/payload/type")?.as_str()? {
+        "task_started" => Some(true),
+        "task_complete" | "turn_aborted" => Some(false),
+        _ => None,
+    });
+    last == Some(true)
+}
+
+pub fn last_count<T>(rollout: &Path, pick: impl Fn(&serde_json::Value) -> Option<T>) -> Option<T> {
+    scan_tail(rollout, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES, "\"type\":\"token_count\"", pick)
 }
 
 pub const ROLLOUT_CHUNK: usize = 1 << 18;

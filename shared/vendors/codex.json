@@ -109,8 +109,8 @@
           "why": "寫好了；入口先關著等真機試"
         },
         "auto-handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試"
         },
         "adopt": {
           "status": "ready",
@@ -153,8 +153,8 @@
           "why": "寫好了；入口先關著等真機試"
         },
         "subagents": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "子代理寫好了；入口先關著等真機試，背景指令還看不到"
         },
         "stuck": {
           "status": "todo",

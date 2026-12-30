@@ -682,6 +682,7 @@ impl PartnerOps {
 mod addressed;
 mod acp_handover;
 mod compact;
+mod compact_codex;
 mod dup;
 mod handoff_ask;
 mod handoff_wait;

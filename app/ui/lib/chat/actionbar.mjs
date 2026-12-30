@@ -3,7 +3,7 @@ import { isDisplayOnly } from '../partner/display-only.mjs'
 import { AsnDialog, closeUnlessBusy } from '../core/dialog.mjs'
 import { LineIcon, itemIcon, isDangerItem } from './line-icons.mjs'
 import { bindSwitchAsk, confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch, BG_NO_WINDOW } from '../launch/model-switch.mjs'
-import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
+import { SUBAGENT_POLL_MS, hasSubagents, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
@@ -111,7 +111,7 @@ function modelSlot(f, engine, ctx) {
   return slot('model', BAR_LABEL.model, why)
 }
 function subsSlot(f, engine, ctx) {
-  const why = (f.pending ? '視窗還在開啟中' : '') || (isDisplayOnly(f) ? '只能顯示，不能查看' : '') || (engine !== 'claude' ? '只有 Claude 有子代理' : '')
+  const why = (f.pending ? '視窗還在開啟中' : '') || (isDisplayOnly(f) ? '只能顯示，不能查看' : '') || (hasSubagents(engine) ? '' : '只有 Claude 有子代理')
     || (ctx.phone ? PHONE_WHY.subs : '') || (f.node !== ctx.selfNode ? '視窗在另一台電腦上' : '') || (f.status === 'offline' ? OFFLINE_WHY : '') || (ctx.subagents ? '' : '這個畫面不能查看')
   return slot('subs', ctx.subLabel || BAR_LABEL.subs, why)
 }

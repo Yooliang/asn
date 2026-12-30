@@ -3,7 +3,7 @@ use super::stop::{self, Stopped};
 use super::succeed::{self, Asked, Seat};
 use super::{add_run_config, daemon, append_resume, open_env, real_launch, strip_own_resume};
 use crate::bridge::engines::codex::{codex_home, turn_status};
-use crate::bridge::engines::codex_state::{held_since_ms, locked_thread_ids, read_name_index};
+use crate::bridge::engines::codex_state::{held_since_ms, locked_thread_ids, read_name_index, rollout_of};
 use crate::launch::config::{build_spawn_spec, LaunchConfig, LaunchReq};
 use crate::launch::profiles::LaunchMode;
 use crate::launch::switch::Os;
@@ -63,6 +63,9 @@ pub(crate) trait Desk: Send + Sync {
         crate::bridge::partner_ops::PartnerOps::any_called(&self.open_labels(except), asked)
     }
     fn look(&self, id: &str) -> Result<Option<Look>, String>;
+    fn rollout(&self, id: &str) -> Option<PathBuf> {
+        self.look(id).ok().flatten()?.rollout
+    }
     fn rename(&self, id: &str, label: &str) -> Result<(), String>;
     fn resume(&self, config: &LaunchConfig, label: &str, cwd: &str, id: &str) -> Result<u32, String>;
     fn say(&self, id: &str, text: &str) -> Result<(), String>;
@@ -159,6 +162,10 @@ impl Desk for RealDesk {
         srv.close();
         let found = read.map_err(|e| told(unread_text(), id, &e))?;
         Ok(found.map(|(thread, turns)| look_of(&thread, &turns, held_since_ms(&at.home, id, at.exists_only))))
+    }
+
+    fn rollout(&self, id: &str) -> Option<PathBuf> {
+        rollout_of(&Place::here().home, id)
     }
 
     fn rename(&self, id: &str, label: &str) -> Result<(), String> {
