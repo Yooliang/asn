@@ -130,3 +130,56 @@ async fn _7988_上一封的做完了還沒說_處理下一封時出錯換程式�
         assert!(got.len() == 2 && got[1].ends_with(STOPPED), "{how}：{got:?}");
     }
 }
+
+fn kept(h: &EH) -> usize {
+    crate::bridge::pending::read_saved(&h.work.path().join("pending.json"))["background"].as_array().map_or(0, Vec::len)
+}
+
+#[tokio::test]
+async fn _8936_asn_自己重開_還在跑的開好後各說一句_其他的不說_再重開不重複() {
+    let (mut h, admin, dir) = grok().await;
+    let (done, never) = (dir.path().join("done"), dir.path().join("never"));
+    std::fs::write(&done, "").unwrap();
+    h.put_pull(to_agent(1, "Gemini", &format!("@@BG 建置={0} @@BG 測試={0}", never.display()))).await;
+    h.put_pull(to_agent(2, "Gemini", &format!("@@BG 很快={}", done.display()))).await;
+    h.wait("結果寄回", |h| replies(h, 2).len() == 2).await;
+    h.put_pull(to_agent(3, "Gemini", "@@WAITED 檢查")).await;
+    h.put_pull(mail(4, json!({"to_agent": "Gemini", "expects_reply": false, "body": format!("@@BG 悄悄={}", never.display())}))).await;
+    h.put_pull(to_agent(5, "Gemini", "@@TIMER 每日")).await;
+    h.put_pull(to_agent(6, "Gemini", "@@TOOK 分身")).await;
+    room_for(&h, vec![(2, &format!("@@BG 群組的={}", never.display()))]);
+    h.core.pull_rooms(now()).await;
+    answered(&mut h, &[1, 3, 5, 6]).await;
+    h.wait("群組先貼一句", |h| room_bodies(h).len() == 1).await;
+    wait_not_busy(&admin, "Gemini").await;
+    settle(&mut h).await;
+    assert_eq!(kept(&h), 2, "只記一對一與群組各一封");
+
+    h.restart().await;
+    assert_eq!((replies(&h, 1).len(), room_bodies(&h).len()), (1, 1), "關掉時沒有人寄");
+    h.core.tick(now()).await;
+    h.wait("開好後各說一句", |h| replies(h, 1).len() == 2 && room_bodies(h).len() == 2).await;
+    assert!(replies(&h, 1)[1].ends_with(STOPPED) && room_bodies(&h)[1].ends_with(STOPPED), "{:?}", h.fr.sent());
+    assert_eq!(kept(&h), 0);
+
+    h.restart().await;
+    h.core.tick(now()).await;
+    settle(&mut h).await;
+    assert_eq!([1, 2, 3, 4, 5, 6].map(|n| replies(&h, n).len()), [2, 2, 1, 0, 1, 1], "{:?}", h.fr.sent());
+    assert_eq!(room_bodies(&h).len(), 2);
+}
+
+#[tokio::test]
+async fn _8936_asn_重開時正在處理的那封_會重新做_不說停掉() {
+    let (mut h, _admin, dir) = grok().await;
+    let (never, gate) = (dir.path().join("never"), dir.path().join("gate"));
+    h.put_pull(to_agent(1, "Gemini", &format!("@@BG 建置={} @@GATE {}", never.display(), gate.display()))).await;
+    h.wait("記下來了", |h| kept(h) == 1).await;
+    h.restart().await;
+    std::fs::write(&gate, "").unwrap();
+    h.core.tick(now()).await;
+    h.core.pull("test", now()).await;
+    answered(&mut h, &[1]).await;
+    settle(&mut h).await;
+    assert!(replies(&h, 1).len() == 1 && !replies(&h, 1)[0].contains("停掉了"), "{:?}", h.fr.sent());
+}
