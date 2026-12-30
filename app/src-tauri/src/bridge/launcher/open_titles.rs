@@ -2,7 +2,7 @@ use crate::bridge::{engines, roster::Window};
 use std::path::Path;
 
 pub fn open_titles(claude: Option<Vec<Window>>, inbox: Vec<String>, pi_home: Option<&Path>, codex: Vec<String>) -> Option<Vec<String>> {
-    let pi = pi_home.map(|h| engines::pi::read_windows(&engines::pi::windows_dir(h), crate::heartbeat::now_ms(), crate::heartbeat::pid_alive));
+    let pi = pi_home.map(|h| engines::pi::read_every_window(&engines::pi::windows_dir(h), crate::heartbeat::now_ms(), crate::heartbeat::pid_alive));
     Some(claude?.into_iter().chain(pi.unwrap_or_default()).map(|w| w.name).chain(codex).chain(inbox).collect())
 }
 
