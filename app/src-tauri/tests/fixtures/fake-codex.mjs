@@ -100,7 +100,7 @@ if (argv[0] === '--version') {
   })
 } else if (argv[0] === 'app-server') {
   let lost = false
-  const made = []   // 這個行程替 thread/start 建的鎖檔，結束時刪掉（真 codex 乾淨結束才釋放 thread-writer-lock）
+  const made = []
   const cleanup = () => { for (const f of made) try { fs.unlinkSync(f) } catch {} }
   process.on('exit', cleanup)
   const rl = readline.createInterface({ input: process.stdin })
