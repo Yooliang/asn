@@ -71,6 +71,6 @@ fn _9005_補編號_已經有就不動_沒有或不同就放在最前面() {
     let other = with_id(&text, OTHER).unwrap();
     assert_eq!(read(&other).unwrap().id.as_deref(), Some(OTHER));
     let crlf = with_id(&sample("行尾是 CRLF"), OTHER).unwrap();
-    assert!(crlf.starts_with(&format!("{HEAD}\r\n{ID}：{OTHER}\r\n寄件人：")), "{crlf}");
+    assert!(crlf.starts_with(&format!("{HEAD}\r\n{}：{OTHER}\r\n寄件人：", title(ID))), "{crlf}");
     assert_eq!(read(&format!("\u{feff}{text}")), read(&text), "開頭多一個 BOM 照樣讀");
 }
