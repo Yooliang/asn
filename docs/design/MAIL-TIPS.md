@@ -86,6 +86,7 @@
 - 變動段是 `at`、`acts`、`status`，存當時的值，不存句子。
 - `vendor` 是後台認的。它不知道的由收信端換成自己的：電腦端照引擎和有沒有載入外掛，雲端範本一律 `cloud`，Muse 外掛一律 `muse`。
 - `quota` 就是 `asn_relay_partner_quota` 給的四個欄位，不另寫一份。查不到寫 `unknown`、太舊寫 `stale`，不猜。
+- 額度還夠時（`ok`）`quota` 多帶一欄 `tight`：`{"window":"five_hour","used_pct":62,"resets_at":"…"}`，是剩最少的那一種額度（#9005）。同時有五小時和一週的就比哪個剩得少；太舊的、已經過了重置時間的不算；沒有重置時間就不帶那一格。用完、太舊、查不到時沒有這一欄。後台還沒更新時也沒有，收信端照舊寫。
 - `state` 是名單上的忙閒：`idle`、`busy`、`waiting`、`offline`；不知道就不帶。只給這一個字，不帶它在做什麼。
 
 組成一段文字的樣子和每一種情況，看 `shared/test-vectors/mail-tips.json`，各端的測試吃同一份。參考寫法是 `app/test/helpers/mail-tips.mjs` 的 `tipsText`。

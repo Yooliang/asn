@@ -53,6 +53,7 @@ import {
 } from '../../lib/device/new-computer-guide.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
 import { DEVICE_TEXT, moveDevice, visibleRows } from '../../lib/device/device-order.mjs'
+import { STATE } from '../../lib/device/device-state.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
 import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
@@ -76,7 +77,7 @@ import {
 import { listScreen } from './list-screen.mjs'
 import {
   closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker, launchPickerKey,
-  openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
+  openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel, vendorLoginPorts
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, buddyModelBtn, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
@@ -324,7 +325,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       installed: Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, cliInstalled(cliTools.value, v.tool)])),
       accounts: { claude: accounts.state.list.length ? accounts.state.list : [accounts.state.current].filter(Boolean), grok: accounts.state.grok, codex: accounts.state.codex ? [{ email: codexLine(accounts.state.codex, accounts.state.codexErr), current: true }] : [] },
     }))
-    const guideRowList = computed(() => guideRows({ states: guideStates.value, installUi: agentInstallUiOn(), installAvail: Object.fromEntries(Object.entries(cliTools.value).map(([id, t]) => [id, t?.install_available === true])), platform: platformOf(info.node) }))
+    const guideRowList = computed(() => guideRows({ states: guideStates.value, installUi: agentInstallUiOn(), installAvail: { claude: cliTools.value.claude?.install_available === true }, platform: platformOf(info.node) }))
     const guideHereTab = computed(() => dims.tabDim !== 'device' || skin.value === 'line' || tab.value === info.node)
     const guideOnPartners = computed(() => !shown.value.length && guideHereTab.value && guideVisible(guideCtx(query.value)))
     const guideOnChats = computed(() => !chatRowsPinned.value.length && guideVisible(guideCtx(chatQuery.value)))
@@ -436,6 +437,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
         ? { ...(acctReady.value ? loggedOutFromStates(states, ['grok']) : {}), ...loggedOutFromCli(cliStatus.value) }
         : loginAsk.confirmed(node) ? loggedOutFromStates(states) : {}
     }, { immediate: true })
+    vendorLoginPorts.account = async t => { if (t.local) return accounts.refresh(); await loginAsk.start(t.node); await accounts.loadReports([t.node]) }
+    vendorLoginPorts.accountIn = t => (t.local || loginAsk.confirmed(t.node)) && vendorStatesOf(deviceTree.value.find(d => d.key === t.node))[t.id] === STATE.LOGGED_IN
     watch(dlgVendors, rows => {
       if (!partnerDlg.open || !partnerDlg.node) return
       const cur = rows.find(m => m.id === partnerDlg.vendor)

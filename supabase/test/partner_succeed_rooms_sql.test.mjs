@@ -52,18 +52,8 @@ const INVITEE = `~u:${U2}`
 const KEY_OLD = `${OLD}~網站夥伴`, KEY_NEW = `${NEW}~網站夥伴二號`
 const KEPT = 'p_' + '1'.repeat(20), GONE = 'p_' + '2'.repeat(20)
 
-let base
-const baseDump = () => base ??= (async () => {
-  const db = new PGlite()
-  try {
-    await db.exec(SUPABASE_STUBS)
-    for (const f of files.filter(f => f < F)) await db.exec(runnable(readMigration(f)))
-    return await db.dumpDataDir('none')
-  } finally { await db.close() }
-})()
-
 async function world(sql, { both = false } = {}) {
-  const db = track(new PGlite({ loadDataDir: await baseDump() }))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(f => f < F).map(f => runnable(readMigration(f)))]))
   if (sql) await db.exec(sql)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
