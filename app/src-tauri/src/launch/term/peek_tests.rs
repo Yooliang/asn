@@ -73,7 +73,7 @@ fn put_row(svc: &Svc, id: &str, kind: &str, label: &str) {
         engine: String::new(),
         session_id: None,
         exit_nonce: Some("n0nce".into()),
-        partner_id: None,
+        partner_id: None, opened_by: None,
     });
 }
 
