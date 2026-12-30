@@ -27,9 +27,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const M = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 async function boot(include = () => true) {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of files.filter(include)) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(include).map(f => runnable(readMigration(f)))]))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者');

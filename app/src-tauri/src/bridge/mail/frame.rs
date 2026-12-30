@@ -30,6 +30,10 @@ pub fn title(field: &str) -> &str {
     word("fields", field)
 }
 
+pub fn titles() -> impl Iterator<Item = &'static str> {
+    words()["fields"].as_object().into_iter().flatten().filter_map(|(_, title)| title.as_str())
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
     pub room: Option<String>,
