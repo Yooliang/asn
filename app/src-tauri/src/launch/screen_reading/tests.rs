@@ -21,9 +21,10 @@ fn _8930_送出去之前_密碼_金鑰_登入碼都遮掉_行數不變() {
         "Authorization: Bearer abcdef",
         "psql postgres://app:s3cretpw@db.local/x",
         "open https://claude.ai/oauth/authorize?code=true&state=zz9",
+        "see https://example.com/open?inv=kk31#at-kk32",
         "one-time number 830412",
     ];
-    let secrets = ["hunter2", "4821", "93-17", "551209", "WDJB", "7731", "abcdef", "s3cretpw", "zz9", "830412"];
+    let secrets = ["hunter2", "4821", "93-17", "551209", "WDJB", "7731", "abcdef", "s3cretpw", "zz9", "kk31", "kk32", "830412"];
     let text = format!("{}\nexport TOKEN2 {key}\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----\nsk-ant-REDACTED tail", cases.join("\n"));
     let out = mask(&text);
     for s in secrets.into_iter().chain([key.as_str(), "b3BlbnNzaC1rZXk", "sk-ant"]) {
