@@ -122,20 +122,42 @@ fn run_install(def: &ToolDef) -> Result<String, String> {
     }
 }
 
-/// 驗證式安裝的分派：只認寫好流程的工具，其餘就算清單標了 `verified` 也不裝（清單是資料，流程才是把關）
-fn run_verified(def: &ToolDef) -> Result<String, String> {
-    #[cfg(windows)]
-    {
-        if def.id == "claude" {
-            return crate::agent_setup::claude_install::install_here();
-        }
-        Err(manual_text(def))
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Installer {
+    Claude,
+    Codex,
+    Agy,
+}
+
+fn installer_of(id: &str) -> Option<Installer> {
+    match id {
+        "claude" => Some(Installer::Claude),
+        "codex" => Some(Installer::Codex),
+        "agy" => Some(Installer::Agy),
+        _ => None,
     }
-    #[cfg(not(windows))]
-    {
-        // Linux／macOS 沒有 Authenticode，這一輪不做一鍵安裝（#933 第 5 節第 1 點）
-        let _ = def;
-        Err("這一版只在 Windows 上由 ASN 安裝；請到官網照說明安裝，裝好後 ASN 會自動偵測。".into())
+}
+
+fn run_verified(def: &ToolDef) -> Result<String, String> {
+    let Some(which) = installer_of(&def.id) else { return Err(manual_text(def)) };
+    if !cfg!(windows) {
+        return Err("這一版只在 Windows 上由 ASN 安裝；請到官網照說明安裝，裝好後 ASN 會自動偵測。".into());
+    }
+    let found = super::detect::resolve_binary(&def.binary);
+    match which {
+        Installer::Claude => crate::agent_setup::claude_install::install_here(),
+        Installer::Codex => crate::agent_setup::codex_install::install_here(found.as_deref()),
+        Installer::Agy => crate::agent_setup::agy_install::install_here(found.as_deref()),
+    }
+}
+
+pub(super) fn updatable_here(def: &ToolDef) -> bool {
+    let ours = |is: fn(&std::path::Path) -> bool| super::detect::resolve_binary(&def.binary).is_some_and(|p| is(&p));
+    match installer_of(&def.id) {
+        Some(Installer::Claude) => true,
+        Some(Installer::Codex) => ours(crate::agent_setup::codex_install::is_ours),
+        Some(Installer::Agy) => ours(crate::agent_setup::agy_install::is_ours),
+        None => false,
     }
 }
 
@@ -243,7 +265,7 @@ mod tests {
 
     #[test]
     fn 請使用者到官網的工具_不安裝也不開登入() {
-        for id in ["codex", "agy", "grok", "pi"] {
+        for id in ["grok", "pi"] {
             let r = install_tool(id, true);
             assert!(!r.ok, "{id} 不能由 ASN 安裝");
             assert!(!r.opened_login, "{id} 沒裝成就不開登入終端機");
@@ -252,12 +274,22 @@ mod tests {
     }
 
     #[test]
+    fn 清單標_verified_的每一家都有對應的安裝流程_反過來也是_6613() {
+        for def in super::super::catalog::tools() {
+            assert_eq!(installer_of(&def.id).is_some(), def.install == InstallKind::Verified, "{}：清單標記與分派不一致", def.id);
+        }
+        assert_eq!(installer_of("claude"), Some(Installer::Claude));
+        assert_eq!(installer_of("codex"), Some(Installer::Codex));
+        assert_eq!(installer_of("agy"), Some(Installer::Agy));
+    }
+
+    #[test]
     fn 清單標了_verified_但沒有寫好流程的_也不裝() {
         let fake = ToolDef {
-            id: "codex".into(),
-            label: "Codex".into(),
-            binary: "codex".into(),
-            engine: "codex".into(),
+            id: "grok".into(),
+            label: "Grok".into(),
+            binary: "grok".into(),
+            engine: "grok".into(),
             install: InstallKind::Verified,
             login_argv: vec![],
             install_blurb: String::new(),
