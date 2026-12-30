@@ -295,14 +295,20 @@ impl Outbox {
         let items = self.items.clone();
         self.save(&items).map_err(|e| e.to_string())
     }
+
+    pub(super) fn rekey(&mut self, from: &PartnerId, to: &PartnerId) -> Result<bool, String> {
+        let mut theirs = self.items.iter_mut().filter(|i| i.behalf.as_ref() == Some(from)).peekable();
+        if theirs.peek().is_none() {
+            return Ok(false);
+        }
+        theirs.for_each(|i| i.behalf = Some(to.clone()));
+        self.persist().map(|()| true)
+    }
 }
 
-/// 回信寄送的結果
 pub(super) enum ReplyOutcome {
     Sent,
-    /// 暫時寄不出去，已存進寄件匣
     Stored,
-    /// 後台明確拒絕，或寄件匣寫不進去（同一封信已有前段存進寄件匣時不會回這個，見 send_reply）
     Failed,
 }
 

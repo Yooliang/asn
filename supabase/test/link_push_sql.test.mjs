@@ -434,7 +434,8 @@ test('#6213 太大或讀不到內容：改送沒有序號的門鈴框，端照�
   const core = createLinkCore({ cursor: 4 })
   core.handle({ t: 'start', now: 0 })
   core.handle({ t: 'opened', now: 0 })
-  assert.deepEqual(core.handle({ t: 'frame', now: 1, frame: frames[0] }), [{ t: 'bell' }])
+  assert.deepEqual(core.handle({ t: 'frame', now: 1, frame: frames[0] }), [{ t: 'bell', kind: 'mail' }])
+  assert.deepEqual(core.handle({ t: 'frame', now: 2, frame: frames[1] }), [{ t: 'bell', kind: 'room' }])
 })
 
 test('#6213 回復再重套：序號接著往上走，不會退回舊號讓端誤以為收過', { skip }, async () => {

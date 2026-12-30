@@ -1,5 +1,5 @@
 use crate::bell::{bell_kind, Ring};
-use crate::link_core::{version_note, LinkConfig, LinkCore, LINK_CLOSE_REPLACED};
+use crate::link_core::{version_note, LinkConfig, LinkCore, LINK_CLOSE_REPLACED, LINK_NEWS_LEVEL};
 use crate::link_uplink::{Answer, Desk, Door};
 use crate::poll_pace::{Health, PollPace};
 use crate::relay::presence_token::{fail_kind_of_err, parse_token, renew_delay, retry_delay, FailKind};
@@ -546,7 +546,7 @@ where
     F: Fn() -> Fut,
     Fut: Future<Output = Result<Value, String>>,
 {
-    let core = LinkCore::new(pace.core).with_hello(kind, env!("CARGO_PKG_VERSION"));
+    let core = LinkCore::new(pace.core).with_hello(kind, env!("CARGO_PKG_VERSION")).with_news(if kind == "app" { LINK_NEWS_LEVEL } else { 0 });
     Link { url, fetch, pace, sinks, core, born: Instant::now(), failures: 0, told: None, pressed: None, mismatched: false, desk }.run(front).await
 }
 
@@ -581,6 +581,9 @@ pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: Rin
     let url = link_url(relay.base())?;
     relay.link.on.store(true, Ordering::Relaxed);
     let front = Front::of(relay.clone());
+    if flags.link_uplink {
+        crate::link_uplink::lend_to_account(&relay.link.door, relay.base());
+    }
     let desk = Desk::new(flags.link_uplink.then(|| relay.link.door.clone()));
     let (health_to, dir, tell) = (relay.clone(), data_dir.to_path_buf(), log.clone());
     let health = move |h| {

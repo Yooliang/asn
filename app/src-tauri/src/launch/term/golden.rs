@@ -25,6 +25,7 @@ const FIXTURES: &[(&str, &str)] = fixtures![
     "claude-ask-multi-submit.txt",
     "claude-ask-user-question.txt",
     "claude-auto-mode-teach.txt",
+    "claude-auto-mode-setup-save.txt",
     "claude-1799-echo-numbered-no-input.synthetic.txt",
     "claude-1799-reply-list-table-idle.synthetic.txt",
     "claude-1799-reply-list-table-no-input.synthetic.txt",

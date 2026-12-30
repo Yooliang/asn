@@ -6,6 +6,7 @@ import { createMarks, createResume, createResumeGate, createResumeStore, newsOf,
 import { createTabSeat } from './web-tab.mjs'
 import { incoming, LINK_TOKEN_ACTION, outgoing } from './web-uplink.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
+import { LINK_NEWS_LEVEL } from '../link/link-core.mjs'
 
 export const LINK_CURSOR_KEY = 'asnLinkCursor'
 export const LINK_HIDDEN_MS = 10 * 60_000
@@ -115,7 +116,7 @@ export function createWebLink({
       announce(newsOfFrame(frame))
     }
     link = createLinkLine({
-      base, askToken: () => backend.call(LINK_TOKEN_ACTION, { body: {} }), sink, store: createCursorStore({ node, storage }), hello: { kind: 'web', ver: version },
+      base, askToken: () => backend.call(LINK_TOKEN_ACTION, { body: {} }), sink, store: createCursorStore({ node, storage }), hello: { kind: 'web', ver: version, news: LINK_NEWS_LEVEL },
       pack: frame => { pace.sent(frame); return outgoing(frame) }, unpack: incoming, spreadMs: LINK_SPREAD_MS,
       through: pass => {
         catchUp = createResume({ backend, store: kept, deliver: announce, answered, extras: () => { const presence = livePresence(); return { marks: marks.sent(), ...(presence ? { presence } : {}) } } })

@@ -12,11 +12,11 @@ use crate::bridge::core::{BridgeLog, InboxSelf};
 use crate::bridge::roster::{self, Window};
 use crate::poll_pace::{Poll, PollWatch};
 use crate::ledger_rooms::Stand;
+use crate::private_fs::append_line_durable;
 use crate::relay::Relay;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::future::Future;
-use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -37,29 +37,6 @@ pub fn inbox_dir(relay_home: &Path) -> PathBuf {
 pub fn read_jsonl(path: &Path) -> Vec<Value> {
     let Ok(raw) = std::fs::read(path) else { return vec![] };
     String::from_utf8_lossy(&raw).lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).collect()
-}
-
-pub fn open_append(path: &Path) -> std::io::Result<std::fs::File> {
-    let mut opts = std::fs::OpenOptions::new();
-    opts.create(true).read(true).append(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    opts.open(path)
-}
-
-pub fn append_line_durable(path: &Path, line: &str) -> std::io::Result<()> {
-    let mut f = open_append(path)?;
-    let mut last = [b'\n'];
-    if f.seek(SeekFrom::End(0))? > 0 {
-        f.seek(SeekFrom::End(-1))?;
-        f.read_exact(&mut last)?;
-    }
-    let torn = if last == [b'\n'] { "" } else { "\n" };
-    f.write_all(format!("{torn}{line}\n").as_bytes())?;
-    f.sync_all()
 }
 
 pub fn ensure_dir(dir: &Path) -> std::io::Result<()> {
