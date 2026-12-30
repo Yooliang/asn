@@ -255,4 +255,6 @@ impl AcpClient {
 const PLAN_READY: &str = "x.ai/exit_plan_mode";
 
 #[cfg(test)]
+mod left_tests;
+#[cfg(test)]
 mod usage_tests;

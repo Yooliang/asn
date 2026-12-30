@@ -61,9 +61,10 @@ impl Core {
                     return self.log.line(&format!("background work id={id} not kept: that mail is not known any more"));
                 };
                 if self.background.len() >= BACKGROUND_MAX {
-                    self.background.remove(0);
+                    let (oldest, _) = self.background.remove(0);
+                    self.log.line(&format!("background work id={oldest} not kept any more: already {BACKGROUND_MAX} mails"));
                 }
-                self.background.push((id, Pending { state: State::Waiting, ..p }));
+                self.background.push((id, Pending { state: State::Waiting, redo: None, ..p }));
             }
             (Some(i), false) => {
                 self.background.remove(i);
