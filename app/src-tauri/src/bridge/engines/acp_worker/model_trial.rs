@@ -8,12 +8,22 @@ pub(super) struct ModelTrial {
 
 const REFUSED_WORDS: [&str; 8] = ["not found", "unknown", "invalid", "unsupported", "not supported", "does not exist", "unrecognized", "no such"];
 
+const NOTICE_WORDS: [&str; 5] = ["warning", "warn", "notice", "info", "hint"];
+
+fn only_notices(text: &str) -> bool {
+    text.split(" | ").all(|line| {
+        let said = line.rsplit('：').next().unwrap_or(line).trim_start_matches(|c: char| !c.is_alphanumeric());
+        let word: String = said.chars().take_while(|c| c.is_alphanumeric()).collect();
+        NOTICE_WORDS.contains(&word.as_str())
+    })
+}
+
 pub(super) fn model_refused(err: &WorkerError, session_id: &str) -> bool {
     if !matches!(err.code, "crash" | "agent") || is_network_error(&err.message) || upstream_5xx(&err.message).is_some() {
         return false;
     }
     let text = err.message.to_lowercase();
-    (err.code == "crash" && session_id.is_empty()) || (text.contains("model") && REFUSED_WORDS.iter().any(|w| text.contains(w)))
+    (err.code == "crash" && session_id.is_empty() && !only_notices(&text)) || (text.contains("model") && REFUSED_WORDS.iter().any(|w| text.contains(w)))
 }
 
 impl Worker {
