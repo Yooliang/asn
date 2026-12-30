@@ -438,27 +438,24 @@ pub fn verify_installed(d: &Deps, spec: &Spec, final_exe: &Path, version: &str) 
     Ok(())
 }
 
-/// 這台電腦上現有的執行檔狀況（開始安裝之前先看，已經好好的就不動它）
 #[derive(Debug, PartialEq, Eq)]
 pub enum Existing {
-    /// 沒有這個檔案
     Missing,
-    /// 簽章有效、簽署者相符、`--version` 跑得出來：帶版本號。不比版本：各家會自己更新，比了反而可能把新版降回頻道版本
     Healthy(String),
-    /// 有檔案但不能用：要重裝。`kind` 區分「簽章或簽署者不對（那支程式可能被換過）」和「跑不起來」，本人要看得到；`String` 是細節（寫 log，不上畫面）
     Broken(BrokenKind, String),
-    /// 無法確認（#3238）：簽章沒問題，`--version` 結束了但輸出沒讀完。不是壞掉，**不重裝、不動現有的檔案**，停下來請本人稍後再試；`String` 是細節（寫 log，不上畫面）
     Unknown(String),
+    #[cfg(unix)]
+    Refused(&'static str, String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrokenKind {
-    /// 數位簽章沒通過，或簽署者不對
+    #[cfg(any(not(unix), test))]
     BadSignature,
-    /// 簽章沒問題，但 `--version` 跑不出來或看不懂
     CannotRun,
 }
 
+#[cfg(any(not(unix), test))]
 pub fn inspect(d: &Deps, spec: &Spec, final_exe: &Path) -> Existing {
     if !final_exe.exists() {
         return Existing::Missing;
@@ -468,7 +465,11 @@ pub fn inspect(d: &Deps, spec: &Spec, final_exe: &Path) -> Existing {
         Ok(_) => return Existing::Broken(BrokenKind::BadSignature, format!("現有的 {} 簽署者不是 {}", spec.exe, spec.signer)),
         Err(e) => return Existing::Broken(BrokenKind::BadSignature, format!("現有的 {} 數位簽章沒通過：{e}", spec.exe)),
     }
-    match d.exec.version_probe(final_exe, VERSION_TIMEOUT) {
+    by_version(d.exec, spec, final_exe)
+}
+
+pub fn by_version(exec: &dyn Exec, spec: &Spec, exe: &Path) -> Existing {
+    match exec.version_probe(exe, VERSION_TIMEOUT) {
         VersionProbe::Output(out) => match out.split_whitespace().next() {
             Some(v) if valid_version(v) => Existing::Healthy(v.to_string()),
             _ => Existing::Broken(BrokenKind::CannotRun, format!("現有的 {} 的版本輸出看不懂", spec.exe)),

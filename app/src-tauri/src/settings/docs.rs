@@ -10,6 +10,11 @@ fn lenient<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned + Default>(
     Ok(serde_json::from_value(v).unwrap_or_default())
 }
 
+fn lenient_true<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(v.as_bool().unwrap_or(true))
+}
+
 pub use names_doc::NamesDoc;
 #[cfg(desktop)]
 pub use prefs::{AcctPrefsDoc, AgentSetupPrefsDoc, PiAutoDoc, QuotaReadersDoc};
@@ -18,26 +23,40 @@ pub use voice::VoiceDoc;
 #[cfg(desktop)]
 pub use launch_bridge::{BridgeDoc, LaunchPrefsDoc};
 
-/// settings.json（data_dir）：視窗名稱與舊名稱。手機也有，所以不掛 cfg(desktop)
 mod names_doc {
-    use super::lenient;
+    use super::{lenient, lenient_true};
     use crate::names::OldName;
     use crate::settings::{Doc, Scope};
     use serde::{Deserialize, Serialize};
     use serde_json::{Map, Value};
 
-    /// 不認得的欄位收在 `extra`，改名寫回時原樣保留（以前是整份重寫）
-    #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+    #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
     #[serde(default)]
     pub struct NamesDoc {
         #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
         pub window_name: Option<String>,
         #[serde(deserialize_with = "lenient")]
         pub old_names: Vec<OldName>,
-        #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+        pub default_title: Option<String>,
+        #[serde(deserialize_with = "lenient_true", skip_serializing_if = "is_true")]
         pub link_enabled: bool,
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
+        pub link_uplink: bool,
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
+        pub link_slow_poll: bool,
         #[serde(flatten)]
         pub extra: Map<String, Value>,
+    }
+
+    fn is_true(b: &bool) -> bool {
+        *b
+    }
+
+    impl Default for NamesDoc {
+        fn default() -> Self {
+            NamesDoc { window_name: None, old_names: Vec::new(), default_title: None, link_enabled: true, link_uplink: false, link_slow_poll: false, extra: Map::new() }
+        }
     }
 
     impl Doc for NamesDoc {
@@ -60,7 +79,7 @@ mod names_doc {
 
 #[cfg(desktop)]
 mod prefs {
-    use super::lenient;
+    use super::{lenient, lenient_true};
     use crate::quota_readers::MAX_MINIMAX;
     use crate::settings::{Doc, Scope};
     use serde::{Deserialize, Serialize};
@@ -79,12 +98,6 @@ mod prefs {
         pub remote_allow_switch: Option<bool>,
         #[serde(flatten)]
         pub extra: Map<String, Value>,
-    }
-
-    /// 預設是 true 的布林：不是布林（含 null）就退回 true
-    fn lenient_true<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
-        let v = Value::deserialize(d)?;
-        Ok(v.as_bool().unwrap_or(true))
     }
 
     impl Default for AcctPrefsDoc {
@@ -367,6 +380,8 @@ mod launch_bridge {
         #[serde(deserialize_with = "lenient")]
         pub screen_watch_off: bool,
         #[serde(deserialize_with = "lenient")]
+        pub status_nudge_off: bool,
+        #[serde(deserialize_with = "lenient")]
         pub perm_phone_off: bool,
         #[serde(deserialize_with = "lenient")]
         pub mobile_view_off: bool,
@@ -397,6 +412,7 @@ mod launch_bridge {
                 term_server_off: false,
                 term_server_on: false,
                 screen_watch_off: false,
+                status_nudge_off: false,
                 perm_phone_off: false,
                 mobile_view_off: false,
                 compact_handoff_off: false,

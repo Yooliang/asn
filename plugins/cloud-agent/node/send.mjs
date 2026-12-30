@@ -1,8 +1,9 @@
 import fs from 'node:fs'
-import { api, attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, ID_RE, need, prepareFiles, uploadFiles, UUID_RE } from './lib.mjs'
+import path from 'node:path'
+import { attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, need, postOnce, prepareFiles, realName, TO_RE, uploadFiles, UUID_RE } from './lib.mjs'
 
 const MAX_BODY = 20000
-const USAGE = '用法：node send.mjs --to <節點>[/<視窗>] --body "<內文>"|- (--reply | --no-reply) [--reply-to <編號>] [--from <名字>] [--file <路徑>]…'
+const USAGE = '用法：node send.mjs --to <節點>[/<視窗>]|u:<帳號代號> --body "<內文>"|- (--reply | --no-reply) [--reply-to <編號>] [--from <名字>] [--file <路徑>]…'
 
 function quotaNote(r) {
   if (r?.recipient_quota?.state !== 'exhausted') return null
@@ -33,20 +34,28 @@ async function main(argv) {
   if (body.length > MAX_BODY) throw new Fail(1, `內文 ${body.length} 字，超過 ${MAX_BODY} 字`)
   if (a.replyTo && !UUID_RE.test(a.replyTo)) throw new Fail(1, '--reply-to 要是信件編號（uuid）')
   const slash = a.to.indexOf('/')
-  const toNode = slash < 0 ? a.to : a.to.slice(0, slash), toAgent = slash < 0 ? '' : a.to.slice(slash + 1)
-  if (!ID_RE.test(toNode)) throw new Fail(1, `--to ${a.to} 的節點代號格式不對`)
+  const toNode = slash < 0 ? a.to : a.to.slice(0, slash), shown = slash < 0 ? '' : a.to.slice(slash + 1)
+  if (!TO_RE.test(toNode)) throw new Fail(1, `--to ${a.to} 的節點代號或帳號位址格式不對`)
   need()
   if (toNode === cfg.node) throw new Fail(1, '收件人是自己這個節點')
   const from = (a.from || cfg.names[0]).trim().slice(0, 100)
   if (!cfg.names.includes(from)) throw new Fail(1, `「${from}」不在自己的名字清單上（${cfg.names.join('、')}）`)
+  const used = a.replyTo && fs.existsSync(path.join(cfg.home, 'ledger', 'rooms'))
+  const kept = used ? await import('./ledger-local.mjs').then(m => m.localMails({ all: true })?.mails).catch(() => []) : []
+  const toAgent = realName(a.replyTo, toNode, shown, kept)
   const ids = await uploadFiles(items)
   let r
   try {
-    r = await api('send', { method: 'POST', body: { to_node: toNode, to_agent: toAgent || undefined, body, reply_to: a.replyTo || undefined, from_agent: from, expects_reply: !!a.reply, ...(ids.length ? { attachment_ids: ids } : {}) } })
-  } catch (e) { throw new Fail(4, `send 失敗：${e.message}${e.status === 429 ? '（太快了，每分鐘最多 30 封，等一分鐘再寄）' : ''}`) }
-  console.log(`sent id=${r?.id} to=${a.to} from=${cfg.node}/${from}`)
+    r = await postOnce('send', { to_node: toNode, to_agent: toAgent || undefined, body, reply_to: a.replyTo || undefined, from_agent: from, expects_reply: !!a.reply, ...(ids.length ? { attachment_ids: ids } : {}) }, x => typeof x.id === 'string')
+  } catch (e) {
+    if (e.unsure) throw new Fail(4, `不確定這封信有沒有寄出，先問對方有沒有收到再重寄（${e.message}）`)
+    throw new Fail(4, `send 失敗：${e.message}${e.status === 429 ? '（太快了，每分鐘最多 30 封，等一分鐘再寄）' : ''}${e.paused ? '；這封沒有寄出，恢復後要再寄一次' : ''}`)
+  }
+  console.log(`sent id=${r.id} to=${a.to} from=${cfg.node}/${from}`)
   const note = quotaNote(r)
   if (note) console.log(note)
+  const left = used && await import('./ledger-local.mjs').then(m => m.noteReplied(a.replyTo.toLowerCase())).catch(e => `信寄出了，但本機帳本記不到（${e.message}）`)
+  if (left) console.error(left)
   const lack = (r?.attachments_missing ?? []).map(id => items[ids.indexOf(id)]?.name ?? '未知附件')
   if (lack.length) throw new Fail(EXIT_ATTACH_MISSING, `信已寄出，但 ${lack.join('、')} 沒附上。不要重寄整封信，另外再寄一次沒附上的檔`)
 }

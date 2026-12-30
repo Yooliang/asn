@@ -1,6 +1,6 @@
-//! 不依附終端服務物件的小工具：指令與路徑檢查、列與窗格的認法、存檔列轉換。
 use super::*;
 use crate::env_table::EnvVars;
+use crate::vendor_adapter;
 
 pub(super) struct Sample {
     pub(super) text: String,
@@ -8,17 +8,12 @@ pub(super) struct Sample {
     pub(super) cursor_y: i64,
 }
 
-/// 啟動設定裡 agy 的編號是 gemini（執行檔才是 agy），grok 的編號就是 grok。
-/// 白名單只寫在這一段：其他名稱會對上啟動設定裡的同名項目，所以必須在這裡擋下。
 pub(super) fn resolve_command(profile: &str, config: &LaunchConfig) -> Result<String, String> {
-    if profile != "agy" && profile != "grok" {
+    let vendor = vendor_adapter::for_asn_terminal(profile);
+    if vendor.is_none() && profile != "grok" {
         return Err("終端只允許 agy 與 grok，不能指定其他指令".into());
     }
-    let key = match profile {
-        "agy" => "gemini",
-        "grok" => "grok",
-        other => other,
-    };
+    let key = vendor.map_or(profile, |v| v.launch_key());
     let prof = config.profiles.get(key).ok_or_else(|| format!("這台電腦的啟動設定裡沒有 {profile}"))?;
     if prof.disabled {
         return Err(if prof.disabled_reason.is_empty() { format!("{profile} 目前無法啟動") } else { prof.disabled_reason.clone() });
@@ -87,6 +82,7 @@ pub(super) fn session_to_store(s: &Session) -> StoreTerm {
         cwd: s.cwd.clone(),
         send_granted: s.send_granted,
         kind: s.kind.clone(),
+        engine: s.engine.clone(),
         session_id: s.session_id.clone(),
         mux: s.window.mux,
         exit_nonce: s.exit_nonce.clone(),
@@ -104,11 +100,9 @@ pub(super) fn reclaim_candidate(t: &StoreTerm) -> bool {
     profile_reclaimable(&t.profile, &t.kind) && id_ok(&t.id) && t.pid != 0
 }
 
-/// 終端面板開的（agy／grok／pi）不帶 kind；開窗點開的夥伴視窗 kind 要跟 profile 一致（claude／window）。
-/// 只寫了 profile "claude" 卻沒有 kind 的列不認（不是這份程式寫的，不猜）
 pub(super) fn profile_reclaimable(profile: &str, kind: &str) -> bool {
     match kind {
-        "" => profile == "agy" || profile == "grok" || profile == "pi",
+        "" => vendor_adapter::for_asn_terminal(profile).is_some() || profile == "grok" || profile == "pi",
         super::win_term::KIND_CLAUDE | super::win_term::KIND_WINDOW => profile == kind,
         _ => false,
     }
@@ -128,11 +122,9 @@ pub(super) fn row_member(partner: Option<&PartnerId>, id: &str, title: &str) -> 
     Some(super::mux_watch::Member { id: partner?.clone(), label: partner_label(id, title)?.to_string() })
 }
 
-/// 監看快照認哪些列是現行服務裡的夥伴（對照表與暫時接不回的列共用，#2578）：開在 mux、有種類、
-/// 屬於現行服務（`live` 是 None 就全收；`owner`＝列記著的服務程序編號與建立時間）。符合就回標題上的夥伴名
-pub(super) fn live_partner_label<'a>(live: Option<(u32, u64)>, mux: bool, kind: &str, owner: (u32, Option<u64>), id: &str, title: &'a str) -> Option<&'a str> {
+pub(super) fn live_partner_label<'a>(live: Option<(u32, u64)>, mux: bool, (profile, kind): (&str, &str), owner: (u32, Option<u64>), id: &str, title: &'a str) -> Option<&'a str> {
     let current = live.map_or(true, |(p, b)| owner == (p, Some(b)));
-    if !mux || kind.is_empty() || !current {
+    if !mux || !super::open_wait::is_partner_window(profile, kind) || !current {
         return None;
     }
     partner_label(id, title)
@@ -161,10 +153,9 @@ pub(super) fn log_rows_removed(rows: &[String], why: &str) {
 #[derive(Default)]
 pub(super) struct OpenExtra {
     pub(super) kind: String,
+    pub(super) engine: String,
     pub(super) session_id: Option<String>,
-    /// 接在分頁標題 ASN:編號 後面的名字（已過 normalize_title）
     pub(super) label: Option<String>,
-    /// 背景開：視窗一出現就藏（不能等開窗流程做完，後面還有幾秒的結束觀察）
     pub(super) hidden: bool,
 }
 

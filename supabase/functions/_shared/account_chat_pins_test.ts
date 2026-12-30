@@ -24,7 +24,7 @@ Deno.test("account_chat_pins：要登入憑證；沒帶 pins ＝讀（p_pins 為
   const t = deps({ pins: null });
   assertEquals((await call(t.d, {}, null)).status, 401);
   assertEquals(t.calls.length, 0);
-  assertEquals(await call(t.d, null), { status: 200, body: { pins: null } });
+  assertEquals(await call(t.d, null), { status: 200, body: { pins: null, owner: UID } });
   assertEquals(t.calls[0], { fn: "asn_account_chat_pins", args: { p_user: UID, p_pins: null } });
 });
 
@@ -34,7 +34,7 @@ Deno.test("account_chat_pins：帶 pins ＝寫；多餘欄位丟掉；stale 會�
   assertEquals(r.status, 200);
   assertEquals(t.calls[0].args, { p_user: UID, p_pins: GOOD });
   const st = deps({ pins: GOOD, stale: true });
-  assertEquals((await call(st.d, { pins: GOOD })).body, { pins: GOOD, stale: true });
+  assertEquals((await call(st.d, { pins: GOOD })).body, { pins: GOOD, owner: UID, stale: true });
 });
 
 Deno.test("account_chat_pins：壞值一律 400 且不碰資料庫；中文與空白的 id 放行", async () => {

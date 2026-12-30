@@ -104,7 +104,7 @@ impl FakeRunner {
     fn args(&self) -> Vec<Vec<String>> {
         self.inner.calls.borrow().iter().map(|(a, _)| a.clone()).collect()
     }
-    fn killed(&self) -> Vec<u32> {
+    pub(super) fn killed(&self) -> Vec<u32> {
         self.inner.tree_killed.borrow().clone()
     }
 }
@@ -911,9 +911,9 @@ fn 空輸入框但含處理中標記直接是_busy() {
 const PI_TRUST_SCREEN: &str = "────────────────\n\n Trust project folder?\n C:\\Users\\u\\proj\n\n This allows pi to load .pi settings and resources, install missing project\n packages, and execute project extensions.\n\n → Trust\n   Trust parent folder (C:\\Users\\u)\n   Trust (this session only)\n   Do not trust\n   Do not trust (this session only)\n\n ↑↓ navigate  enter select  escape/ctrl+c cancel\n";
 
 fn pi_rig() -> (Rig, String) {
-    let rig = make(default_profiles(), vec![]);
-    let argv: Vec<String> = vec!["pi".into()];
-    let (id, _) = rig.svc.start_pi(Path::new(&rig.cwd), &argv, &BTreeMap::new()).unwrap();
+    let rig = make_adopt(100, 9, "pi", false);
+    let id = rig.svc.adopt(100, 9, 1_000, &rig.config).unwrap();
+    rig.svc.unlock_adopted(&id, true, false).unwrap();
     rig.runner.inner.sleeps.borrow_mut().clear();
     (rig, id)
 }
@@ -1353,8 +1353,7 @@ fn 經_pi_開在自帶終端_只帶給的環境_記成_pi_也列進自己開的_
     TEST_NONCE.with(|n| *n.borrow_mut() = Some("n0nce".to_string()));
     let (id, gui) = rig.svc.start_pi(Path::new(&rig.cwd), &argv, &env).unwrap();
     assert_eq!(gui, 42);
-    let listed = rig.svc.list();
-    assert_eq!((listed[0].id.as_str(), listed[0].profile.as_str()), (id.as_str(), "pi"));
+    assert_eq!(rig.svc.inner.lock().unwrap().sessions.iter().map(|s| (s.id.clone(), s.profile.clone())).collect::<Vec<_>>(), [(id.clone(), "pi".to_string())]);
     assert_eq!(rig.svc.own_gui_pids(), vec![42], "ASN 自己開的：切前後景認得它");
     let calls = rig.runner.inner.calls.borrow();
     let (args, got_env) = calls.iter().find(|(a, _)| a.first().map(String::as_str) == Some("start")).expect("有開視窗");
@@ -1485,9 +1484,9 @@ fn 開窗點_夥伴一開就結束_回exited_畫面白話_原文進log() {
 fn 舊對照表沒有_kind_與_session_id_照樣讀得進來() {
     let rig = make(default_profiles(), vec![Some(1_000)]);
     *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-5", "ASN:5", 7, 1);
-    write_store(&rig.store, 5, &row("5", "pi", "1000", ""));
+    write_store(&rig.store, 5, &row("5", "grok", "1000", ""));
     rig.svc.reclaim().unwrap();
-    assert_eq!(rig.svc.list().len(), 1, "舊檔的 pi 照舊認回來、列在終端面板");
+    assert_eq!(rig.svc.list().len(), 1, "舊檔的 grok 照舊認回來、列在終端面板");
     let text = std::fs::read_to_string(&rig.store).unwrap();
     assert!(!text.contains("\"kind\"") && !text.contains("session_id"), "終端面板開的不多寫新欄位：{text}");
 }
@@ -1714,7 +1713,7 @@ fn 開關關著_夥伴視窗的列不認領_留在檔案裡_不下_cli_pi_的列
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
     let ids: Vec<&str> = v["terms"].as_array().unwrap().iter().filter_map(|t| t["id"].as_str()).collect();
     assert!(ids.contains(&"5"), "claude 列 parked＝留在檔案裡：{ids:?}");
-    assert_eq!(rig.svc.list().len(), 1, "pi 的列照舊認回來（0.1.113 的行為）");
+    assert_eq!(rig.svc.inner.lock().unwrap().sessions[0].profile, "pi", "pi 的列照舊認回來");
     assert!(rig.runner.killed().is_empty());
 }
 
@@ -1731,8 +1730,8 @@ fn two_panes() -> String {
 fn 重開認領_同一個通訊檔的多列只讀一次清單_結果跟逐列讀一樣() {
     let rig = make(default_profiles(), vec![Some(1_000), Some(1_000)]);
     *rig.runner.inner.list_json.borrow_mut() = two_panes();
-    let r5 = row("5", "pi", "1000", "");
-    let r6 = row("6", "pi", "1000", "").replace(r#""pane_id":7"#, r#""pane_id":8"#);
+    let r5 = row("5", "grok", "1000", "");
+    let r6 = row("6", "grok", "1000", "").replace(r#""pane_id":7"#, r#""pane_id":8"#);
     write_store(&rig.store, 7, &format!("{r5},{r6}"));
     rig.svc.reclaim().unwrap();
     assert_eq!(list_calls(&rig.runner), 1, "兩列同一個通訊檔：只下一次 list");
@@ -1746,8 +1745,8 @@ fn 重開認領_不同通訊檔各讀一次() {
     let rig = make(default_profiles(), vec![Some(1_000), Some(1_000)]);
     rig.files.borrow_mut().insert(wezterm::sock_path(Path::new("H"), 43));
     *rig.runner.inner.list_json.borrow_mut() = two_panes();
-    let r5 = row("5", "pi", "1000", "");
-    let r6 = row("6", "pi", "1000", "").replace(r#""pane_id":7"#, r#""pane_id":8"#).replace(r#""pid":42"#, r#""pid":43"#);
+    let r5 = row("5", "grok", "1000", "");
+    let r6 = row("6", "grok", "1000", "").replace(r#""pane_id":7"#, r#""pane_id":8"#).replace(r#""pid":42"#, r#""pid":43"#);
     write_store(&rig.store, 7, &format!("{r5},{r6}"));
     rig.svc.reclaim().unwrap();
     assert_eq!(list_calls(&rig.runner), 2, "兩個通訊檔各一次");
@@ -1758,8 +1757,8 @@ fn 重開認領_不同通訊檔各讀一次() {
 fn 重開認領_讀清單失敗_同檔的列都留著_只下一次() {
     let rig = make(default_profiles(), vec![Some(1_000), Some(1_000)]);
     *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
-    let r5 = row("5", "pi", "1000", "");
-    let r6 = row("6", "pi", "1000", "").replace(r#""pane_id":7"#, r#""pane_id":8"#);
+    let r5 = row("5", "grok", "1000", "");
+    let r6 = row("6", "grok", "1000", "").replace(r#""pane_id":7"#, r#""pane_id":8"#);
     write_store(&rig.store, 7, &format!("{r5},{r6}"));
     rig.svc.reclaim().unwrap();
     assert_eq!(list_calls(&rig.runner), 1);
@@ -1786,7 +1785,7 @@ fn 經_pi_只開得了_pi_資料夾要存在() {
     assert!(rig.svc.start_pi(Path::new(&rig.cwd), &[], &env).is_err());
     let pi: Vec<String> = vec!["pi".into()];
     assert!(rig.svc.start_pi(Path::new("Z:/ASN-不存在-xyz"), &pi, &env).unwrap_err().contains("不存在"));
-    assert!(rig.svc.list().is_empty());
+    assert!(rig.svc.own_gui_pids().is_empty());
     assert!(rig.runner.args().iter().all(|a| a.first().map(String::as_str) != Some("start")), "沒通過就不開視窗");
 }
 
@@ -1797,15 +1796,12 @@ fn asn_重開後_pi_的自帶終端_對得上就認回來_對不上就不認也�
     *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-5", "ASN:5", 7, 1);
     write_store(&rig.store, 5, &row("5", "pi", "1000", r#","cwd":"D:/proj""#));
     rig.svc.reclaim().unwrap();
-    let listed = rig.svc.list();
-    assert_eq!((listed.len(), listed[0].profile.as_str()), (1, "pi"));
+    assert_eq!(rig.svc.inner.lock().unwrap().sessions[0].profile, "pi");
     assert_eq!(rig.svc.own_gui_pids(), vec![42], "認回來的照樣能切前後景");
-    // 認不回來：建立時間對不上（程序編號可能已經是別人的）
     let rig = make(default_profiles(), vec![Some(2_000)]);
     *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-5", "ASN:5", 7, 1);
     write_store(&rig.store, 5, &row("5", "pi", "1000", ""));
     rig.svc.reclaim().unwrap();
-    assert!(rig.svc.list().is_empty());
     assert!(rig.svc.own_gui_pids().is_empty(), "認不回來就不算 ASN 開的：不能切（照實說），也不當成使用者的去動它");
     assert!(rig.runner.killed().is_empty(), "也不能因此關掉它");
 }
@@ -1970,7 +1966,7 @@ fn install_gui_sock(home: &Path, pid: u32, files: &Rc<RefCell<HashSet<PathBuf>>>
     files.borrow_mut().insert(wezterm::sock_path(home, pid));
 }
 
-fn make_adopt(pid: u32, pane_id: u64, title: &str, active: bool) -> Rig {
+pub(super) fn make_adopt(pid: u32, pane_id: u64, title: &str, active: bool) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     std::fs::create_dir_all(&home).unwrap();
@@ -2274,7 +2270,7 @@ mod mux_mode {
 
     mod crash_exit { include!("../term_crash_exit_tests.rs"); }
     mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); } mod login_code_send { include!("../term_login_code_tests.rs"); } mod multi_question { include!("../term_multi_question_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); }
 
     #[cfg(term_host)]
     mod t1818 {
@@ -2780,19 +2776,16 @@ mod mux_mode {
         assert!(stored["terms"][0].get("kind").is_none(), "pi 列沒有種類");
     }
 
-    /// #2471 二審：全域的 relabel_partner 在正式建置（接內建終端服務的建置且非 test）要真的呼叫 TermService 的 relabel_partner
-    /// （測試版本來就是空動作，行為測試看不到接線，所以釘原始碼）
     #[test]
     fn 守門_夥伴改名的全域出口在正式建置接到終端服務() {
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        let start = src.find("pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {").expect("有全域 relabel_partner");
-        let body = &src[start..];
-        let body = &body[..body.find("\n}\n").unwrap()];
-        let real = &body[body.find("#[cfg(all(term_host, not(test)))]").unwrap()..body.find("#[cfg(not(all(term_host, not(test))))]").unwrap()];
-        assert!(real.contains("GLOBAL.get()") && real.contains(".relabel_partner(old, new)"), "正式建置要呼叫 TermService::relabel_partner：{real}");
+        let part = |from: &str, end: &str| src[src.find(from).unwrap_or_else(|| panic!("有 {from}"))..].split(end).next().unwrap().to_string();
+        let body = part("pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {", "\n}\n");
+        assert!(body.contains("relabel_on_service(|t| t.relabel_partner(old, new))"), "要呼叫 TermService::relabel_partner：{body}");
+        let real = part("fn relabel_on_service(", "#[cfg(not(all(term_host, not(test))))]");
+        assert!(real.contains("GLOBAL.get().map(|t| apply(t))"), "正式建置要接到終端服務：{real}");
     }
 
-    /// #2471 二審：分頁標題設不成（表照改）→ 重啟認回時以存檔的新名為準，並補設一次分頁標題；存檔仍是新名
     #[test]
     fn _2471_夥伴改名_分頁標題設不成_認回後仍是新名_並補設分頁標題() {
         let (rig, _) = mux_rig();
@@ -3087,7 +3080,7 @@ mod mux_mode {
         rig.svc.view_meta_cache.lock().unwrap().insert((PathBuf::from("other-sock"), 9), (rig.svc.meta_now(), other));
         assert_eq!(rig.svc.view_meta_cached(&id, LOCAL_META_MAX_AGE).unwrap().cursor_x, 3, "不拿別的鍵的內容");
         assert_eq!(rig.svc.view_meta_cache.lock().unwrap().len(), 3);
-        rig.svc.stop(&id).unwrap();
+        rig.svc.stop_partner(&id).unwrap();
         let c = rig.svc.view_meta_cache.lock().unwrap();
         assert!(!c.contains_key(&(sock, 9)), "關掉就丟掉這個窗格的快取");
         assert_eq!(c.len(), 2, "別的窗格不受影響");
@@ -3244,8 +3237,8 @@ mod mux_mode {
         assert_eq!(titles[0].0, ["cli", "--no-auto-start", "set-tab-title", "--pane-id", "9", "ASN:1 小皮"]);
         assert_eq!(titles[0].1.get("WEZTERM_UNIX_SOCKET").map(String::as_str), Some(paths.sock.to_string_lossy().as_ref()));
         assert!(rig.runner.killed().is_empty());
-        let listed = rig.svc.list();
-        assert_eq!((listed[0].pid, listed[0].started_ms), (MUX_PID, Some(1000)));
+        let window = rig.svc.inner.lock().unwrap().sessions[0].window.clone();
+        assert_eq!((window.gui_pid, window.started_ms), (MUX_PID, Some(1000)));
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
         assert_eq!(v["terms"][0]["mux"], true);
         assert_eq!((v["terms"][0]["pid"].as_u64(), v["terms"][0]["pane_id"].as_u64()), (Some(u64::from(MUX_PID)), Some(9)));
@@ -3381,7 +3374,7 @@ mod mux_mode {
         assert_eq!(kills.len(), 1, "只關剛開的那個窗格");
         assert_eq!(kills[0].0, ["cli", "--no-auto-start", "kill-pane", "--pane-id", "9"]);
         assert!(rig.runner.killed().is_empty());
-        assert!(rig.svc.list().is_empty() && rig.svc.own_gui_pids().is_empty());
+        assert!(rig.svc.inner.lock().unwrap().sessions.is_empty());
     }
 
     #[test]
@@ -3622,7 +3615,7 @@ mod mux_mode {
         let dup = {
             let g = rig.svc.inner.lock().unwrap();
             let s = &g.sessions[0];
-            Session { id: "99".into(), profile: s.profile.clone(), window: s.window.clone(), pane_id: s.pane_id, workspace: s.workspace.clone(), title: "ASN:99 小丙".into(), cwd: s.cwd.clone(), send_granted: s.send_granted, kind: s.kind.clone(), session_id: s.session_id.clone(), exit_nonce: None, partner_id: None }
+            Session { id: "99".into(), profile: s.profile.clone(), window: s.window.clone(), pane_id: s.pane_id, workspace: s.workspace.clone(), title: "ASN:99 小丙".into(), cwd: s.cwd.clone(), send_granted: s.send_granted, kind: s.kind.clone(), engine: s.engine.clone(), session_id: s.session_id.clone(), exit_nonce: None, partner_id: None }
         };
         rig.svc.inner.lock().unwrap().sessions.push(dup);
         assert_eq!(rig.svc.partner_refs().len(), 2);
@@ -4256,10 +4249,10 @@ mod mux_mode {
     }
 
     #[test]
-    fn 送鍵入口_開關關著直接回錯_四條都先檢查() {
+    fn 送鍵入口_開關關著直接回錯_每一條都先檢查() {
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        for head in ["pub fn partner_phone_offer(terms", "pub fn partner_phone_answer(terms", "pub fn window_phone_offer(terms", "pub fn window_phone_answer(terms"] {
-            let i = src.find(head).expect(head);
+        for head in ["partner_phone_offer", "partner_phone_answer", "window_phone_offer", "window_phone_answer", "partner_login_url", "partner_login_code_send", "window_login_url", "window_login_code_send"].map(|f| ["pub fn ", f, "(terms"].concat()) {
+            let (head, i) = (head.as_str(), src.find(&head).unwrap_or_else(|| panic!("{head}")));
             let body = &src[i..i + src[i..].find("\n}\n").unwrap()];
             let (gate, call) = (body.find("screen_watch_required()?").expect(head), body.find("terms.").unwrap());
             assert!(gate < call, "要先檢查開關：{head}");
@@ -4646,7 +4639,7 @@ mod mux_mode {
         }
         assert!(attention_log_line(&shown).contains("甲") && attention_log_line(&shown).contains("只記錄、不提醒"));
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        let body = src.split("pub fn start_screen_watch(").nth(1).unwrap().split("pub fn live(").next().unwrap();
+        let body = include_str!("screen_loop.rs");
         assert!(body.contains("record_notice("), "背景工作要經過共用的記錄函式");
         let record = src.split("fn record_notice(").nth(1).unwrap().split("\n}\n").next().unwrap();
         assert!(record.contains("notice_for(&DisplayName::new(name), code)"), "提醒清單要經過 notice_for");
@@ -4698,11 +4691,10 @@ mod mux_mode {
         let crate::launch::win_term::WinOpenError::NotStarted(m) = e else { panic!("窗格還沒開，應該是沒啟動的失敗（呼叫端可退到原生主控台）") };
         assert!(m.contains("asn_pi_name"), "{m}");
         assert_eq!(count_sub(&rig.runner, "spawn"), 0, "沒有開窗格");
-        assert!(rig.svc.list().is_empty());
-        // 對照：登錄檔沒有這個名字就開得起來（證明拒絕來自撞名）
+        assert!(rig.svc.inner.lock().unwrap().sessions.is_empty());
         TEST_REGISTRY_NAMES.with(|n| *n.borrow_mut() = vec!["OTHER_VAR".into()]);
         rig.svc.start_pi_staged(Path::new(&rig.cwd), &pi_argv(), &env).unwrap();
-        assert_eq!(count_sub(&rig.runner, "spawn"), 1);
+        assert_eq!(count_sub(&rig.runner, "spawn"), 1, "登錄檔沒有這個名字就開得起來");
     }
 
     #[test]

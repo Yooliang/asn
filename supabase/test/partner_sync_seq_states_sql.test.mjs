@@ -5,6 +5,7 @@ import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { useThenClose } from './_pglite_close.mjs'
 
 const F = '20261130800000_partner_sync_seq_states.sql'
 const DIR = new URL('../migrations/', import.meta.url)
@@ -55,8 +56,7 @@ const S = n => `sess-${String(n).padStart(4, '0')}-aaaa`
 const K = n => `t_${String(n).padStart(20, '0')}`
 
 async function boot(include = f => f <= F) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const db = track(await PGlite.after([`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -64,8 +64,7 @@ async function boot(include = f => f <= F) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files.filter(include)) await db.exec(read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`, ...files.filter(include).map(f => read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))]))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者'), ('${T2}', '${U2}', '財務員');
@@ -184,8 +183,7 @@ test('帶 seq：沒宣告、確定是新的、宣告後台不認得的編號，�
     ['宣告不存在的', { partner_id: P(99) }], ['宣告別台的', { partner_id: P(3) }], ['宣告格式錯的', { partner_id: 'p_xyz' }],
   ]
   for (const [label, extra] of cases) {
-    for (const session of [2, null]) {
-      const db = await boot()
+    for (const session of [2, null]) await useThenClose(await boot(), async db => {
       await partner(db, P(3), OTHER, '別', T2)
       const A = first(await sync(db, [old('甲', 1)]))
       const r = await sync(db, [e(0, '甲', session, extra)])
@@ -200,7 +198,7 @@ test('帶 seq：沒宣告、確定是新的、宣告後台不認得的編號，�
       assert.deepEqual(await history(db, A), [{ session_id: S(1), open: true }], tag)
       assert.equal(await count(db), 3, tag)
       assert.equal(await one(db, `relay.partner_resolve($1, '甲')`, [PC]), B, tag)
-    }
+    })
   }
 })
 
@@ -315,21 +313,17 @@ test('重開只做在認得的宣告：同一批別人宣告、宣告不認得�
     ['宣告不認得', [e(0, '甲', 1, { partner_id: P(99) }), e(1, '乙', 9, { partner_id: P(2) })]],
     ['不帶 seq', [old('甲', 1, P(1))]],
   ]
-  for (const [label, batch] of cases) {
-    const db = await boot()
+  for (const [label, batch] of cases) await useThenClose(await boot(), async db => {
     await ended(db)
     await db.query(`delete from relay.partner_sessions where partner_id = $1`, [P(3)])
     const r = await sync(db, batch)
     assert.equal(r.partners.find(p => p.partner_id === P(1))?.partner_id, P(1), `${label}：前提，這個視窗認給 P1`)
     assert.equal(await open(db, P(1)), false, label)
-  }
+  })
 })
 
-// ── 去重鑰匙（new_key）──
-// 確定是新的、帶鑰匙的一筆
 const fresh = (seq, name, key, s) => e(seq, name, s, { new_partner: true, new_key: K(key) })
 const keyOf = async (db, id) => (await rows(db, `select new_key from relay.partners where partner_id = $1`, [id]))[0].new_key
-// 整份資料（時間不比）：用來斷言「什麼都沒改」
 const everything = async db => ({
   partners: await rows(db, `select partner_id, node, current_name, current_session, new_key from relay.partners order by partner_id`),
   names: await rows(db, `select partner_id, name from relay.partner_names order by 1, 2`),

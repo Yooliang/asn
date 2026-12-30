@@ -10,7 +10,7 @@ issue #12 第二期。目標：打開 ASN ＝ 這台設備的收發室就上線�
 |---|---|---|
 | 第一段（PR #110） | Claude 引擎的核心：單一收信者鎖、名單回報（上線）、門鈴＋輪詢＋快速重試、轉交給本機 Claude 視窗、回覆寄回、ack／去重／逾時通知／遲到回覆／no-reply／self-recv、對應表跨重啟、設定開關與舊橋偵測、「改由 ASN 負責」（程式有、預設不放行） | 完成，設定「讓 ASN 負責這台的收發室」預設關 |
 | 第二段（本 PR） | 群組轉送（`rooms.mjs`）；附件（照片）下載提示行；孤兒程序清理（`bridge.last`）；舊橋退出後自動接手（設定開著時，每 5 秒看一次舊橋還在不在） | 完成；「自己更新」不搬（ASN 的更新由 ASN 自己的更新機制負責，見第 6 節第 6 點） |
-| 第三段（本 PR） | 遠端開視窗：`launcher.mjs` 的 `launch_pending`／`launch_result`、本機啟動設定、白名單與每小時上限、roster 的 `launcher` 摘要、開出視窗後的第一句話；別台的「開新夥伴」對話框列出那台回報的 profile 與資料夾；設定頁新增「允許我的其他設備替這台開新夥伴」 | 完成，預設關（見第 7 節） |
+| 第三段（本 PR） | 遠端開視窗：`launcher.mjs` 的 `launch_pending`／`launch_result`、本機啟動設定、白名單與每小時上限、roster 的 `launcher` 摘要、開出視窗後的第一句話；別台的「開新夥伴」對話框列出那台回報的 profile 與資料夾；設定頁新增「允許我的其他設備替你的電腦開新夥伴」 | 完成，預設關（見第 7 節） |
 | 第四段（本 PR） | `asn send`／`asn recv`／`asn room`／`asn attach` 命令列取代 `send.mjs`／`recv.mjs`／`room.mjs`／`attach.mjs`（含 `replied/`、`sent/` 記號、`--file` 附件、父行程鏈身分判定、`--watch` 心跳）；獨立的 console 子系統執行檔 `asn-cli.exe`；橋轉交信件裡的附件下載提示與群組翻頁提示改成這個命令 | 完成（見第 10 節） |
 | 第五段 | 其他引擎：Codex、ACP（Gemini 等背景夥伴）的名單、投遞、回信，見 `BRIDGE-ENGINES.md`；遠端開這些夥伴、opt-in 後把預設改為開、淘汰安裝程式的工作排程仍待辦 | 引擎已完成（PR feat/12-bridge-engines）；其餘未開工 |
 
@@ -35,15 +35,20 @@ issue #12 第二期。目標：打開 ASN ＝ 這台設備的收發室就上線�
 | 收發室 worker：`claude -p`、三個工具、系統提示、nonce、BRIDGE-FORWARD、SENT／FAIL／REPLY 解析、漏寫 SENT 的補救、假 nonce 重啟（`engines/claude.mjs`） | `worker.rs`（`Parser` 純函式＋`ProcWorker` 子程序監督） | 已搬 |
 | worker 子程序無視窗、記 PID、結束只關自己的（`windowsHide`、`mailbox.pid`） | `worker.rs`（`.no_window()`、`mailbox.pid`、`stop()` 只關記下的 PID） | 已搬 |
 | ack 時機、去重、`onSent`／`onFail`、轉交逾時 | `core.rs` | 已搬 |
-| 回覆對應 `onReply`：優先序、遲到回覆、對不上轉最近交辦者、通知信的回覆丟掉 | `core.rs` `on_reply` | 已搬 |
+| 回覆對應 `onReply`：優先序、遲到回覆、對不上轉最近交辦者（寫了信件編號的不轉，只寄給那封信的寄件人或寫明的收件人）、通知信的回覆丟掉 | `core.rs` `on_reply` | 已搬 |
 | 代寄 `[RELAY 寄信]`／`[RELAY 回信]`、缺 `reply=` 的拒絕與通知 | `core.rs` `on_reply`／`send_new`／`refuse_send`／`tell_window` | 已搬 |
 | 逾時通知：timeout／window-closed／busy-idle-grace／busy-max、30 分鐘合併、`replied/`、`sent/` 記號 | `core.rs` `judge_timeout`／`notice_no_reply`／`tick`（記號檔名 sha1 與 `sent-mark.mjs` 位元組一致，測試用 Node 算出的向量鎖住） | 已搬 |
 | 遲到回覆保留期與筆數上限 | `core.rs` `tick`／`evict_notified` | 已搬 |
-| `pending.json` 跨重啟（`pending-store.mjs`） | `pending.rs`，檔案格式相同（新舊橋換手對應表接得上；群組項目本段略過） | 已搬 |
-| self-recv 心跳（`self-recv.mjs`） | 沿用 `heartbeat.rs`（ASN 本來就寫同格式心跳）；`handle_mail` 心跳新鮮且 pid 活著就跳過、不 ack | 已搬 |
+| `pending.json` 跨重啟（`pending-store.mjs`） | `pending.rs`，檔案格式相同（新舊橋換手對應表接得上） | 已搬 |
+| 遠端開夥伴的第一句話跨重啟 | `core/first_line.rs`，`first-lines.json`（含內文，只有本人讀得到）：後台信箱沒有這句話，交出去之前先存，拉信時跟信箱一起處理，送到就刪；一天送不進去就放棄並告訴開夥伴的那台，等額度恢復的不算 | 新增 |
+| 寄不出去的回信與說明 | `core/outbox.rs`（`reply-outbox.json`）、群組在 `core/room_outbox.rs`（`room-reply-outbox.json`）：斷線或後台暫時出錯就留著，原信照常 ack。給同一位的照先後補；沒連上時最多隔兩分鐘試一次，收信接回來、或有一則寄成功，其他的馬上補。後台一直退的那則不擋後面的。後台明確拒絕（4xx）不留。整封放棄以後才到的後半段不單獨寄。失敗說明用那位夥伴的名義寄、接在原信底下，認不出是哪一位才用收發室的名義。群組留著的回答記著是哪位夥伴，貼的時候換成他現在的名字，貼不進去也只告訴他；電腦時間往回調時馬上再試，滿一天照樣放棄 | 新增（#1135、#8337、#8510、#8712） |
+| 轉交到一半斷線或重開 | `core/hand_again.rs`：轉交逾時時剛好斷線、而且確定還沒送進視窗的，不 ack、不寄說明，接回來再交一次，只有一次。群組點名靠退游標再交，補交清單 `rooms-redo.json` 先存、游標後退，中間掛掉也不會重複別則。重開時正在轉交的群組點名（`pending.json` 的 `forwarding`）一樣退游標再交；已經換上原文送出的當成送到，不再交 | 新增（#845、#8510） |
+| self-recv 心跳（`self-recv.mjs`） | 沿用 `heartbeat.rs`（ASN 本來就寫同格式心跳）；`handle_mail` 心跳新鮮且 pid 活著就跳過、不 ack。`asn recv --watch` 每 30 秒寫一次；結束碼：1 用法、2 認不出視窗、3 這個視窗已有另一個在收、4 後端錯誤 | 已搬 |
 | 寄給 ASN 自己視窗的信 | `handle_mail` 直接跳過、不 ack，留給 ASN 畫面收（Node 橋的行為是回「找不到」並 ack，這是刻意修正） | 新增 |
 | `bridge.log`＋上限輪替（`safe-log.mjs`） | `core.rs` `BridgeLog`（2 MB 輪替成 `bridge.log.1`） | 已搬 |
 | 群組轉送（`rooms.mjs`）：`room_list`、游標、只轉 `for_me`、回覆貼回群組、上下文 | `rooms.rs`（格式、游標、確定性編號）＋`core.rs` `pull_rooms`／`handle_room_msg`／`post_room`；`pending.rs` 的 `room` 欄位與 Node 橋同格式 | 第二段已搬 |
+| 群組讀到哪、同一則的編號（改名不斷） | `room_seats.rs`，記在 `rooms-seats.json`：每位夥伴（代號）在每個群組現在用哪個名字、編號用哪個字串算。後台把成員換成新名字時，讀到哪（`rooms-cursor.json`，格式不變）、排順位的、補交清單、等回覆的一起搬到新名字；編號沿用第一次看到的名字，所以改名前後是同一則。互換名字各拿各的；別人接手用過的名字不拿前一位的位置。升級時沒有這個檔：名字沒變就照舊接上；剛好改過名、而且只剩一個對不上的舊位置，就接那一個。收發室和收件匣模式共用。後台還寫著舊名字時，點名照樣交給改名後的那位；夥伴重開後還沒接回來，位置不前進。群組裡之後才貼的（背景工作、定時工作、留著的回答、等著補送的點名、收發室的說明）貼之前照代號換成現在的名字；後台說不認得這個名字時，重讀一次群組清單，名字真的換了才再貼一次。正在轉交的點名改扣住時也記新名字 | 新增（#8440、#8511、#8712） |
+| 群組點名遇到 AI 那邊出錯的補送 | `core/upstream_retry.rs`：補送前先看群組裡有沒有人回了那則，有就不補送。電腦時間往回調時，剩下的等待照原本的長度 | 新增（#1670、#1828、#8712） |
 | 附件下載提示行（`attach-format.mjs`） | `attach.rs`（清理檔名、白名單欄位、uuid 檢查、最多 4 筆、過期不給指令）；來信與群組訊息都用 | 第二段已搬 |
 | 孤兒清理 `bridge.last`（`self-update.mjs` 的 `orphansOf`／`killTree`） | `orphans.rs` | 第二段已搬（`self-update.mjs` 的 git 自動更新不搬） |
 | 遠端開視窗 `launcher.mjs`（驗證、歷史、紀錄、等視窗出現） | `launcher.rs`；設定與啟動沿用 `launch/`（`config.rs`、`cwds.rs`、`prefs.rs`、`local.rs`） | 第三段已搬（背景夥伴 `partner-*.mjs` 留到第五段） |
@@ -126,7 +131,7 @@ Rust 測試在各模組的 `#[cfg(test)]`，整合測試在 `bridge/tests.rs`（
 4. **寄給 ASN 自己視窗的信**：內建橋不處理（見第 2 節表格）。
 5. **群組、附件、孤兒清理**（第二段已搬）：
    - 群組上下文與附件的「下載指令」第二段暫時沿用 Node，**第四段起換成 ASN 自己的命令列**：`<asn-cli 完整路徑> attach --id …`、`<asn-cli 完整路徑> room --room-read …`（路徑用斜線、含空白才加引號；`asn-cli` 找不到時退回 `asn` 主程式自己）。環境變數 `ASN_ATTACH_CMD`／`ASN_ROOM_CMD` 仍可整串覆寫。
-   - 群組項目的逾時：轉交逾時、等回覆逾時都只記 log 並清掉，不寄通知（與 Node 橋相同）。
+   - 群組項目的逾時：轉交逾時在群組貼一則說明，等回覆逾時只記 log。
    - 孤兒清理多一道限制（見第 3 節）。
 6. **自己更新**：Node 橋的 `self-update.mjs` 是「橋自己 git pull 並重啟」。內建橋跟著 ASN 走，ASN 的更新由 ASN 自己的更新機制（`updater.rs`）負責，所以這一項不搬。
 
@@ -135,7 +140,7 @@ Rust 測試在各模組的 `#[cfg(test)]`，整合測試在 `bridge/tests.rs`（
 目標：打開 ASN ＝ 這台收發室上線；別台（工作機）的 ASN 看到這台上線，可以遠端替這台開一個新的 Claude 視窗並跟它溝通。流程照 `relay/machine/launcher.mjs`：
 
 1. **名單回報附摘要**：`launcher` 欄位＝`{ profiles:[{id,label}], cwd_allow:[…], max_per_hour }`，**不含指令**；沒有可用設定送 null（仲介會清掉，別台就不顯示「開新夥伴」）。
-2. **取走待辦**：門鈴響、輪詢、重試時，信件拉完之後 `launch_pending`；每個 id 只處理一次。
+2. **取走待辦**：門鈴響、輪詢、重試時，信件拉完之後 `launch_pending`；每個 id 只處理一次。帶 `again: true`（#8683）：回應斷掉的那一筆下一輪再給；ASN 重開之前交出去的、或下令超過 150 秒才收到的不開，回報請再按一次。領走後從下令算起五分鐘沒有任何結果，後台就把那筆當成沒成功、放開名字；晚到的結果照樣算。
 3. **執行前再驗一次**（`launcher.rs` `verify`）：視窗名格式、profile 存在且沒停用、cwd 在白名單且是存在的資料夾（先正規化，`..` 與符號連結落到實際路徑）、不和本機視窗重名（不分大小寫，也包含正在開的）、每小時上限（`launch-history.json`，與 Node 橋同格式，重啟也算）。沒通過就 `launch_result failed` 並寫原因。
 4. **開視窗**：`launch/local.rs` 的 `start_remote_window`——Claude 引擎先自動信任該資料夾（`claude_json`），再依本機 profile 組命令，用有自己主控台的 PowerShell 視窗開出來（Windows）。
 5. **等它出現**：輪詢 `~/.claude/sessions`（每 2 秒），60 秒內沒出現先回 `unconfirmed`（可能卡在「是否信任此資料夾」，提示到電腦前按 Enter），3 分鐘內出現再補 `ok`，超過就放棄（只記 log）。
@@ -148,15 +153,15 @@ Rust 測試在各模組的 `#[cfg(test)]`，整合測試在 `bridge/tests.rs`（
 
 | 條件 | profile | 工作資料夾白名單 |
 |---|---|---|
-| 沒有 `launcher.json`、設定頁「允許我的其他設備替這台開新夥伴」關著（預設） | 無（整個功能關閉，名單 launcher 送 null） | — |
+| 沒有 `launcher.json`、設定頁「允許我的其他設備替你的電腦開新夥伴」關著（預設） | 無（整個功能關閉，名單 launcher 送 null） | — |
 | 有 `launcher.json`（本機自己寫的＝明確同意） | 檔案裡的 profile | 檔案裡的 `cwd_allow` |
-| 打開「允許我的其他設備替這台開新夥伴」（`bridge.json` 的 `allow_remote_launch`） | 再加上 ASN 偵測到的 Claude CLI（自動 profile） | 再加上啟動偏好的 `cwdAllow` 與「工作資料夾候選」（`launch/cwds.rs`：最近用過、開著的視窗、信任過的資料夾，最多 15 筆） |
+| 打開「允許我的其他設備替你的電腦開新夥伴」（`bridge.json` 的 `allow_remote_launch`） | 再加上 ASN 偵測到的 Claude CLI（自動 profile） | 再加上啟動偏好的 `cwdAllow` 與「工作資料夾候選」（`launch/cwds.rs`：最近用過、開著的視窗、信任過的資料夾，最多 15 筆） |
 
 其他限制：遠端可開的項目是 **Claude 視窗、pi 視窗、Grok 與 Gemini 背景工作者**（`launcher.rs` 的 `remote_allowed`；Codex 尚未實機驗證，暫不開放）。pi 沿用本機開窗的擴充載入（找不到擴充或 pi 就回中文原因）；背景工作者先用消化端同一套規則驗（授權資料夾、名字、執行檔）再排進 `partner-queue.jsonl`，引擎記進名冊才回報成功，失敗留在 `partner-queue-failed.jsonl` 並原文回報手機。回報的 profile 多帶 `engine`、`mode` 兩欄（舊版手機只讀 id 與標籤，不受影響）；白名單最多 50 筆（仲介的上限）；不存在的資料夾不列；所有路徑正規化成同一種寫法再比對。切換同意不用重啟橋（每次回報和處理請求都重讀 `bridge.json`）。
 
 **安全取捨（請擁有者確認）**：打開同意後，白名單包含「工作資料夾候選」（開著的視窗、信任過的資料夾），不只是使用者在「瀏覽…」明確加過的。這是照任務要求（資料來源改用 `launch/prefs.rs`、`launch/cwds.rs`）；如果要更嚴，改成只用 `launcher.json` 與 `cwdAllow`，只要在 `SystemEnv::build` 拿掉 `cwds::candidates` 那一行。
 
-**前端**：「開新夥伴」選別台設備時，模型列用那台回報的 profile 與標籤（不再顯示本機偵測到的 CLI），工作資料夾下拉用它回報的 `cwd_allow`；開對話框時重抓一次別台的設定。那台是 ASN 內建橋或舊版 Node 橋都一樣。設定頁新增「允許我的其他設備替這台開新夥伴」。
+**前端**：「開新夥伴」選別台設備時，模型列用那台回報的 profile 與標籤（不再顯示本機偵測到的 CLI），工作資料夾下拉用它回報的 `cwd_allow`；開對話框時重抓一次別台的設定。那台是 ASN 內建橋或舊版 Node 橋都一樣。設定頁新增「允許我的其他設備替你的電腦開新夥伴」。
 
 ## 7.5 依視窗名的往來記錄（#107）
 
@@ -182,7 +187,7 @@ Rust 測試在各模組的 `#[cfg(test)]`，整合測試在 `bridge/tests.rs`（
 1. **被控端（甲）**：裝這一版 ASN，登入。設定 → 收發室 → 勾「讓 ASN 負責這台的收發室」。
    - 若顯示「這台的收發室目前由舊版收發室橋負責」：先自己停掉舊橋（停用工作排程 `IroriRelayMachine-<代號>` 並結束它），ASN 會在 5 秒內自動接手；不需要重開 ASN。
    - 看記錄檔（設定 → 記錄資料夾 → `bridge.log`）：應有 `bridge starting … (ASN built-in)`，沒有 `killed orphan`（除非上次是被硬砍）。
-2. 同一頁勾「允許我的其他設備替這台開新夥伴」。
+2. 同一頁勾「允許我的其他設備替你的電腦開新夥伴」。
 3. 等 1 分鐘（名單每 60 秒回報一次）。**操控端（乙，另一台電腦的 ASN，同一帳號）**：名單上方 ＋ → 選甲這台設備。對話框應顯示甲回報的模型（例如「Claude（互動視窗）」）與甲的工作資料夾清單，而不是乙自己偵測到的 CLI。
 4. 填名字、選資料夾、寫第一句話（例如「回我一句收到」）→ 開啟。
    - 甲的螢幕應跳出新的 Claude 視窗（標題是那個名字）；乙的名單幾秒到幾十秒內出現這個新夥伴。
@@ -190,7 +195,7 @@ Rust 測試在各模組的 `#[cfg(test)]`，整合測試在 `bridge/tests.rs`（
    - 第一句話應已送進新視窗，視窗的回覆會回到乙。
 5. 乙對這個新夥伴再傳一句，確認甲的 Claude 視窗收到並回覆。
 6. **群組**：在乙建立含甲某個視窗的群組並點名它 → 甲的視窗收到 `[群組 …]` 開頭的訊息，回覆會貼回群組；帶照片的訊息應多一行 `〔照片〕…下載：…`。
-7. **同意開關**：甲取消勾「允許我的其他設備替這台開新夥伴」→ 約 1 分鐘內乙選甲時應顯示「這台設備尚未回報啟動設定」（甲沒有 `launcher.json` 的情況）。
+7. **同意開關**：甲取消勾「允許我的其他設備替你的電腦開新夥伴」→ 約 1 分鐘內乙選甲時應顯示「這台設備尚未回報啟動設定」（甲沒有 `launcher.json` 的情況）。
 8. **要確認的未知數**：session 檔的 `status` 欄位是否和 `claude agents --json` 一致（第 6 節第 1 點，忙碌延後依賴它）；「60 秒內出現在 `~/.claude/sessions`」的判斷在 Claude Code 新版上是否仍成立（視窗名來自 `-n <名字>`）。
 9. **退回**：取消勾「讓 ASN 負責這台的收發室」→ 橋停止，`bridge.pid` 被清掉；舊橋要自己重新啟用工作排程。
 
@@ -219,7 +224,7 @@ Claude 的 Bash／PowerShell 工具都要「等指令結束並拿結束碼」（
 - 寄件／收件視窗名不能自填：沿父行程鏈（Windows 用 Toolhelp 行程快照，不再呼叫 PowerShell，約快 0.5 秒）找 `~/.claude/sessions/<pid>.json` 登記的 claude 程序；鏈斷了用 `CLAUDE_CODE_MESSAGING_SOCKET` 對上還活著的 session；`--whoami` 印判定過程。
 - 記號檔與橋相容：`machine-<節點>/replied/<信件id>`、`machine-<節點>/sent/<sha1([寄件視窗,節點,視窗])>`（與 Node 的 `sentMarkName` 逐字相同，測試內有 Node 算出的向量）、`send-rate.json`、`room-seen.json`、`self-recv/<視窗名>.json` 心跳（`recv --watch` 每 30 秒寫，格式同 `self-recv.mjs`）。
 - `recv --watch` 的失敗退避、單一實例（exit 3）、視窗本體不在就自己結束、結束時清心跳，都與 Node 版相同。
-- 沒搬的：Codex 視窗的身分判定（`CODEX_THREAD_ID`，`BRIDGE-ENGINES.md` 第 5 節）；照片轉 webp（命令列與 Node 版一樣只收已是 webp 的照片）。
+- 沒搬的：Codex 視窗的身分判定（`CODEX_THREAD_ID`，`BRIDGE-ENGINES.md` 第 5 節）。照片的 png、jpg 由命令列自己轉成 webp（#7927），見 `docs/ATTACHMENTS.md`。
 
 ### 10.3 在哪裡找到命令列
 
@@ -237,7 +242,7 @@ Claude 的 Bash／PowerShell 工具都要「等指令結束並拿結束碼」（
 2. 在 Claude 視窗用 Bash 跑：`<路徑> send --whoami`，確認「判定（行程鏈）」是該視窗的名字、節點正確。
 3. `<路徑> send --to <本機節點>/<另一個視窗名> --body "測試" --no-reply`，另一個視窗（或 ASN）收到；本機 `~/.asn/machine-<節點>/sent/` 多一個檔。
 4. 對收到的信用 `--reply-to <id> --no-reply` 回覆，`replied/` 多一個檔，之後橋不再報「沒有收到回覆」。
-5. `--file` 寄一個 pdf 與一張 webp；對方信裡看到「下載：…asn-cli.exe attach --id …」，照打可存檔。
+5. `--file` 寄一個 pdf 與一張 png；對方信裡看到「下載：…asn-cli.exe attach --id …」，照打可存檔。
 6. `<路徑> recv --watch` 掛在 Monitor：另一邊寄一封，印出一行 JSON；`self-recv/<視窗名>.json` 有心跳；關掉後約 90 秒橋接手。
 7. 群組：`<路徑> room --rooms`、`room --room-read <群組> --last 5`。
 8. 在 cmd／PowerShell 打 `<路徑> send` 看結束碼（`echo %ERRORLEVEL%`／`$LASTEXITCODE`）是 1，確認會等到結束、沒有閃黑視窗；GUI 的 `asn.exe` 照常啟動沒有黑視窗。

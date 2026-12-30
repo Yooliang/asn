@@ -2,10 +2,11 @@ import { AsnActions, AsnButton, AsnConfirm, AsnStatus, CONFIRM_NO_DEFAULT } from
 import { ALL_KEY, WEB_SESSIONS_TEXT, createWebSessions, newWebSessionsState, sessionRowOf } from '../lib/device/web-sessions.mjs'
 import { AsnDeviceRow } from './device-list.mjs'
 import { useStack } from './layout.mjs'
+import { AsnWebPinSet } from './web-pin-set.mjs'
 
 export const AsnWebSessions = {
   name: 'AsnWebSessions',
-  components: { AsnActions, AsnButton, AsnConfirm, AsnStatus, AsnDeviceRow },
+  components: { AsnActions, AsnButton, AsnConfirm, AsnStatus, AsnDeviceRow, AsnWebPinSet },
   props: { api: { type: Object, default: null }, layout: { type: String, default: 'split' } },
   setup(props) {
     const { reactive, computed, onMounted } = globalThis.Vue
@@ -25,8 +26,9 @@ export const AsnWebSessions = {
         <asn-button class="ws-all" state="danger" :disabled="Boolean(state.busy) || !rows.length || state.ask === ALL_KEY" @click="flow.ask(ALL_KEY)">{{ T.logoutAll }}</asn-button>
       </asn-actions>
     </div>
-    <asn-confirm v-if="state.ask === ALL_KEY" danger :text="T.askAll" :yes="T.logoutAll" :no="NO" :busy="state.busy === ALL_KEY" @yes="flow.logoutAll()" @no="flow.cancel()"></asn-confirm>
+    <asn-confirm v-if="state.ask === ALL_KEY" danger :text="T.askAll(rows.some(r => r.current))" :yes="T.logoutAll" :no="NO" :busy="state.busy === ALL_KEY" @yes="flow.logoutAll()" @no="flow.cancel()"></asn-confirm>
     <slot name="idle"></slot>
+    <asn-web-pin-set v-if="state.raw && state.raw.pin === true" :layout="layout" :api="api"></asn-web-pin-set>
     <asn-status v-if="loading && !state.raw" kind="busy"></asn-status>
     <asn-status v-if="state.error" kind="fail" :text="state.error"></asn-status>
     <asn-status v-else-if="state.note" kind="ok" :text="state.note"></asn-status>

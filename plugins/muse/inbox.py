@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -13,6 +14,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asn
+import ledger_mail
 import poll
 
 DEFAULT_LIMIT = 5
@@ -20,15 +22,16 @@ MAX_LIMIT = 50
 PREVIEW_CHARS = 80
 MAX_ATTACHMENTS_SHOWN = 4
 CLAIM_TTL_SECS = 600
-ID_PATTERN = re.compile(r"^[A-Za-z0-9][^\s/\\]*$")
+ID_PATTERN = re.compile(r"^[A-Za-z0-9]")
+PLAIN_FILE_ID = re.compile(r"^[^\s/\\]+$")
 
 
 def valid_id(mail_id):
     return (isinstance(mail_id, str) and bool(ID_PATTERN.match(mail_id))
-            and ".." not in mail_id
             and all(unicodedata.category(ch)
-                    not in ("Cc", "Cf", "Cs", "Zl", "Zp") for ch in mail_id)
-            and 0 < len(mail_id.encode("utf-8")) <= 200)
+                    not in ("Cc", "Cf", "Cs", "Zl", "Zp")
+                    or ch == "\u200d" for ch in mail_id)
+            and 0 < len(mail_id.encode("utf-8")) <= 400)
 
 
 def parse_time(value):
@@ -131,7 +134,11 @@ class claim_lock:
 
 
 def claim_path(state_dir, mail_id):
-    return os.path.join(state_dir, "processing", mail_id)
+    name = mail_id
+    if (not PLAIN_FILE_ID.match(name) or ".." in name
+            or len(name.encode("utf-8")) > 200):
+        name = "id-" + hashlib.sha256(mail_id.encode("utf-8")).hexdigest()
+    return os.path.join(state_dir, "processing", name)
 
 
 def claim_age(state_dir, mail_id, now=None):
@@ -178,7 +185,62 @@ def clean_text(value):
                    for ch in value)
 
 
-def present(state_dir, mail, done, with_body, now=None):
+class LedgerBook:
+    def __init__(self, state_dir):
+        self.ledger = ledger_mail.ledger_at(state_dir)
+        self.letters = {}
+        self.mails = {}
+        for mail, letter in (ledger_mail.letters_of(self.ledger, True)
+                             if self.ledger else []):
+            self.letters[mail["id"]] = letter
+            self.mails[mail["id"]] = mail
+
+    def join(self, mails, done):
+        self.stored = {m["id"] for m in mails}
+        fresh = [m for i, m in self.mails.items() if i not in self.stored]
+        over = {m["id"] for m in fresh
+                if self.letters[m["id"]]["phase"] in ("done", "failed")}
+        return mails + fresh, done | over
+
+    def owns(self, mail_id):
+        return mail_id in self.letters and mail_id not in self.stored
+
+    def held(self, mail_id):
+        return self.owns(mail_id) and self.letters[mail_id]["phase"] == "held"
+
+    def open(self, mail_id):
+        return self.letters[mail_id]["phase"] == "open"
+
+    def claim(self, mail_id):
+        return ledger_mail.claim_letter(self.ledger, self.letters[mail_id])
+
+    def check(self, mail_id, tokens):
+        if self.held(mail_id) and self.letters[mail_id]["by"] not in tokens:
+            raise ValueError("這封信正被認領，標記完成要帶認領時給的 --token")
+
+    def mark(self, mail_id, step, tokens=(), **more):
+        letter = self.letters[mail_id]
+        if letter["by"] in tokens:
+            more["by"] = letter["by"]
+        return ledger_mail.mark_letter(self.ledger, letter, step, **more)
+
+
+def mark_all_done(state_dir, book, mails, done, wants, tokens):
+    ids = [resolve(mails, want) for want in wants]
+    mine = [i for i in ids if book.owns(i)]
+    rest = [i for i in ids if not book.owns(i)]
+    for mail_id in mine:
+        book.check(mail_id, tokens)
+    problems = []
+    if rest:
+        _, problems = mark_done(state_dir, mails, done, rest, token=tokens)
+    for mail_id in ids:
+        if mail_id in book.letters:
+            book.mark(mail_id, "done", tokens)
+    return ids, problems
+
+
+def present(state_dir, mail, done, with_body, now=None, held=False):
     body = clean_text(mail["body"]) if isinstance(mail.get("body"), str) else ""
     def scalar(value):
         if isinstance(value, str):
@@ -189,25 +251,30 @@ def present(state_dir, mail, done, with_body, now=None):
     item = {
         "id": clean_text(mail["id"]),
         "created_at": scalar(mail.get("created_at")),
-        "from_node": scalar(mail.get("from_node")),
-        "from_agent": scalar(mail.get("from_agent")),
-        "to_agent": scalar(mail.get("to_agent")),
+        "from_node": asn.name_text(mail.get("from_node")),
+        "from_agent": asn.name_text(mail.get("from_agent")),
+        "to_agent": asn.name_text(mail.get("to_agent")),
         "trust": scalar(mail.get("trust")),
         "expects_reply": scalar(mail.get("expects_reply")),
         "reply_to": scalar(mail.get("reply_to")),
         "done": mail["id"] in done,
-        "claimed": is_claimed(state_dir, mail["id"], now=now),
+        "claimed": held or is_claimed(state_dir, mail["id"], now=now),
         "body_chars": len(body),
         "preview": body[:PREVIEW_CHARS],
         "external": True,
     }
+    if mail.get("room"):
+        item["room"] = scalar(mail.get("room"))
+        item["seq"] = scalar(mail.get("seq"))
     attachments = mail.get("attachments")
     if isinstance(attachments, list) and attachments:
         item["attachments"] = [
-            {key: scalar(att[key]) for key in ("name", "mime", "bytes", "size")
+            {key: scalar(att[key]) for key in ("id", "name", "mime", "bytes", "size", "expired")
              if isinstance(att, dict) and key in att}
             for att in attachments[:MAX_ATTACHMENTS_SHOWN]]
         item["attachments_total"] = len(attachments)
+        if any(isinstance(att, dict) and att.get("id") for att in attachments):
+            item["attachments_hint"] = "python3 attach.py --id <附件編號>"
     if with_body:
         item["body"] = body
     return item
@@ -280,24 +347,6 @@ def claim_locked(state_dir, mails, done, want, now=None):
     raise ValueError("這封信已被認領（含自己先前認領）")
 
 
-def seal_partial_line(path):
-    try:
-        with open(path, "rb") as f:
-            f.seek(0, os.SEEK_END)
-            if f.tell() == 0:
-                return
-            f.seek(-1, os.SEEK_END)
-            if f.read(1) == b"\n":
-                return
-    except FileNotFoundError:
-        return
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND, 0o600)
-    with os.fdopen(fd, "ab") as f:
-        f.write(b"\n")
-        f.flush()
-        os.fsync(f.fileno())
-
-
 def mark_done(state_dir, mails, done, wants, token=None):
     with claim_lock(state_dir):
         fresh_mails, fresh_done, problems = read_records(state_dir)
@@ -316,7 +365,7 @@ def mark_done_locked(state_dir, mails, done, wants, token=None):
     for mail_id in mail_ids:
         if mail_id not in done:
             done_path = os.path.join(state_dir, "done.jsonl")
-            seal_partial_line(done_path)
+            poll.seal_partial_line(done_path)
             poll.append_durable(
                 done_path,
                 {"id": mail_id,
@@ -345,6 +394,10 @@ def build_parser():
     p = sub.add_parser("done")
     p.add_argument("ids", nargs="+")
     p.add_argument("--token", action="append", default=[])
+    p = sub.add_parser("fail")
+    p.add_argument("id")
+    p.add_argument("--token", action="append", default=[])
+    p.add_argument("--why", default=None)
     return parser
 
 
@@ -357,13 +410,34 @@ def main(argv=None):
     state_dir = config.resolved_state_dir()
     try:
         mails, done, problems = read_records(state_dir)
+        book = LedgerBook(state_dir)
+        mails, done = book.join(mails, done)
+        if args.cmd == "claim" and book.owns(resolve(mails, args.id)):
+            mail_id = resolve(mails, args.id)
+            if mail_id in done:
+                raise ValueError("這封信已處理過")
+            return asn.emit(200, {"claimed": mail_id,
+                                  "token": book.claim(mail_id),
+                                  **skipped_fields(problems)})
+        if args.cmd == "fail":
+            mail_id = resolve(mails, args.id)
+            if not book.owns(mail_id):
+                raise ValueError("這封在舊信箱，放著 10 分鐘就能再認領")
+            got = book.mark(mail_id, "failed", args.token, why=args.why)
+            if got.get("gave_up"):
+                letter = book.letters[mail_id]
+                ledger_mail.tell_gave_up(
+                    book.ledger, poll.ledger_post(config),
+                    letter["room"], letter["member"], got["gave_up"])
+            return asn.emit(200, {"failed": mail_id,
+                                  **skipped_fields(problems)})
         if args.cmd == "claim":
             mail_id, token, problems = claim(state_dir, mails, done, args.id)
             return asn.emit(200, {"claimed": mail_id, "token": token,
                                   **skipped_fields(problems)})
         if args.cmd == "done":
-            marked, problems = mark_done(
-                state_dir, mails, done, args.ids, token=args.token)
+            marked, problems = mark_all_done(
+                state_dir, book, mails, done, args.ids, args.token)
             return asn.emit(200, {"done": marked,
                                   **skipped_fields(problems)})
         since = None
@@ -391,7 +465,8 @@ def main(argv=None):
             "matched": total,
             "shown": len(picked),
             **skipped_fields(problems),
-            "messages": [present(state_dir, m, done, with_body) for m in picked],
+            "messages": [present(state_dir, m, done, with_body,
+                                 held=book.held(m["id"])) for m in picked],
         })
     except ValueError as exc:
         return asn.emit(400, {"error": str(exc)})

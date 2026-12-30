@@ -23,7 +23,8 @@ fn _2990_本機副本_畫面可不可看與分頁改名都問原本的環境() {
     let twin = r.ops.local_twin();
     assert_eq!(twin.env.headless_viewable(), Some(false));
     twin.env.relabel_terminal("舊名", "新名");
-    assert_eq!(*r.env.relabeled.lock().unwrap(), vec![("舊名".to_string(), "新名".to_string())]);
+    twin.env.relabel_pi_terminal("舊名", "新名");
+    assert_eq!(*r.env.relabeled.lock().unwrap(), vec![("舊名".to_string(), "新名".to_string()), ("pi:舊名".to_string(), "新名".to_string())]);
 }
 
 #[tokio::test]

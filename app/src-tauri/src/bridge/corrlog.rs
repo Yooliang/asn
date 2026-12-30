@@ -12,23 +12,21 @@ use std::sync::Mutex;
 pub const MAX_BODY_BYTES: usize = 4096;
 pub const MAX_ENTRIES: usize = 200;
 pub const MAX_FILE_BYTES: usize = 1024 * 1024;
+const KEEP_ENTRIES: usize = MAX_ENTRIES * 3 / 4;
+const KEEP_FILE_BYTES: usize = MAX_FILE_BYTES * 3 / 4;
 pub const TRUNC_MARK: &str = "（以下省略）";
 const MARK: char = '▌';
-/// 檔頭行（#109）：記這份記錄是哪位夥伴、目前叫什麼
 pub const HEADER_PREFIX: &str = "# 夥伴 ID：";
+const NAME_MARK: &str = "｜目前名字：";
 
-/// 寫進標頭的名字、代號整理成單行：換行與其他控制字元（含 U+2028／U+2029）換成空白，頭尾空白去掉。
-/// 內文的行首記號靠縮排處理（見 `clip_body`），標頭沒有內文那一套，所以名字一律先走這裡
 pub fn one_line(s: &str) -> String {
     s.chars().map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c }).collect::<String>().trim().to_string()
 }
 
-/// 檔頭行內容：`# 夥伴 ID：p_xxx｜目前名字：甲`
 pub fn header_line(partner_id: &str, name: &str) -> String {
-    format!("{HEADER_PREFIX}{}｜目前名字：{}", one_line(partner_id), one_line(name))
+    format!("{HEADER_PREFIX}{}{NAME_MARK}{}", one_line(partner_id), one_line(name))
 }
 
-/// 切出檔頭行（有的話）與其餘內容
 fn split_header(text: &str) -> (Option<&str>, &str) {
     if !text.starts_with(HEADER_PREFIX) {
         return (None, text);
@@ -58,31 +56,8 @@ pub fn pid_file_of(dir: &Path, partner_id: &str) -> PathBuf {
     file_of(dir, partner_id)
 }
 
-/// 換班接手／換新對話時帶給新對話的前情：這個視窗名底下往來記錄最後面的 `max_chars` 字（從完整的一筆開始切）。
-/// 先找視窗名的檔；沒有就找檔頭「目前名字」等於它的檔（改名後以夥伴 ID 為檔名的），取最近改過的。沒有記錄回空字串；不改任何檔。
-/// `skip_id` 有值就濾掉標頭 id 等於它的那幾筆（自動換新對話時，觸發的那封信已記在檔裡，新對話還會再收到一次，不重複帶）
-pub fn history_tail(dir: &Path, name: &str, max_chars: usize, skip_id: Option<&str>) -> String {
-    let direct = file_of(dir, name);
-    let file = if direct.is_file() {
-        Some(direct)
-    } else {
-        let want = format!("目前名字：{}", one_line(name)); // 檔頭寫入時名字已整理成單行，比對也要走同一個整理
-        std::fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "md"))
-            .filter(|p| {
-                use std::io::Read;
-                let mut buf = [0u8; 512];
-                let n = std::fs::File::open(p).and_then(|mut f| f.read(&mut buf)).unwrap_or(0);
-                String::from_utf8_lossy(&buf[..n]).lines().next().is_some_and(|l| l.starts_with(HEADER_PREFIX) && l.trim_end().ends_with(&want))
-            })
-            .max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
-    };
-    let Some(file) = file else { return String::new() };
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
+pub fn history_tail(dir: &Path, partner: &PartnerId, max_chars: usize, skip_id: Option<&str>) -> Result<String, String> {
+    let text = read_existing(&pid_file_of(dir, &partner.to_string()))?;
     let (_, body) = split_header(&text);
     let kept;
     let body = match skip_id {
@@ -96,18 +71,16 @@ pub fn history_tail(dir: &Path, name: &str, max_chars: usize, skip_id: Option<&s
     let body = body.trim();
     let total = body.chars().count();
     if total <= max_chars {
-        return body.to_string();
+        return Ok(body.to_string());
     }
     let cut: String = body.chars().skip(total - max_chars).collect();
-    // 從下一筆的開頭接起，不從半筆開始
     let tail = match cut.find(&format!("\n{MARK}")) {
         Some(i) => &cut[i + 1..],
         None => cut.as_str(),
     };
-    format!("（更早的記錄省略）\n{tail}")
+    Ok(format!("（更早的記錄省略）\n{tail}"))
 }
 
-/// 附在每封轉交信最後的那一行（格式固定）；`file` 是實際要寫的檔
 pub fn path_line_of(file: &Path) -> String {
     format!("你與收發室的往來記錄在：{}（接手前請先讀）", file.display())
 }
@@ -136,10 +109,14 @@ pub struct Entry<'a> {
 
 pub struct CorrLog {
     dir: PathBuf,
-    lock: Mutex<()>,
 }
 
-/// 本地時間 (年,月,日,時,分,秒)。Windows 用系統時區；其他平台退回 UTC
+static FILES: Mutex<()> = Mutex::new(());
+
+fn files_lock() -> std::sync::MutexGuard<'static, ()> {
+    FILES.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 fn local_fields(ms: u64) -> (u64, u64, u64, u64, u64, u64) {
     #[cfg(windows)]
     {
@@ -246,7 +223,10 @@ fn render(e: &Entry) -> String {
     s
 }
 
-/// 把整份文字切成一筆一筆（第一個標頭之前的雜訊丟掉）
+fn entry_stamp(entry: &str) -> &str {
+    entry.strip_prefix(MARK).map(str::trim_start).and_then(|t| t.get(..19)).unwrap_or("")
+}
+
 fn split_entries(text: &str) -> Vec<&str> {
     let mut starts: Vec<usize> = vec![];
     let mut pos = 0;
@@ -266,7 +246,7 @@ fn split_entries(text: &str) -> Vec<&str> {
 
 impl CorrLog {
     pub fn new(dir: PathBuf) -> CorrLog {
-        CorrLog { dir, lock: Mutex::new(()) }
+        CorrLog { dir }
     }
     #[cfg(test)]
     pub fn dir(&self) -> &Path {
@@ -277,9 +257,8 @@ impl CorrLog {
         path_line_of(&pid_file_of(&self.dir, &partner.to_string()))
     }
 
-    /// 追加一筆到這位夥伴的記錄；`shown` 是寫進檔頭的目前名字。失敗回錯誤字串（呼叫端只記 log，不擋轉交）
     pub fn append(&self, partner: &PartnerId, shown: &str, e: &Entry) -> Result<(), String> {
-        let _g = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let _g = files_lock();
         let id = partner.to_string();
         let file = pid_file_of(&self.dir, &id);
         let existing = read_existing(&file)?;
@@ -296,15 +275,36 @@ impl CorrLog {
         crate::settings::atomic::write(&file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("存不了往來記錄 {}：{e}", file.display()))
     }
 
-    /// 超過 1 MB 或 200 筆：舊的整段先寫進 archive，活檔只留最近的
+    pub fn rekey(&self, from: &PartnerId, to: &PartnerId, shown: &str, now_ms: u64) -> Result<bool, String> {
+        if from == to {
+            return Ok(false);
+        }
+        let _g = files_lock();
+        let (old_id, new_id) = (from.to_string(), to.to_string());
+        let old_file = pid_file_of(&self.dir, &old_id);
+        let old = read_existing(&old_file)?;
+        if old.is_empty() {
+            return Ok(false);
+        }
+        let new_file = pid_file_of(&self.dir, &new_id);
+        let new = read_existing(&new_file)?;
+        let mut entries: Vec<String> = [&old, &new].into_iter().flat_map(|t| split_entries(split_header(t).1)).map(|e| if e.ends_with('\n') { e.to_string() } else { format!("{e}\n") }).collect();
+        entries.sort_by(|a, b| entry_stamp(a).cmp(entry_stamp(b)));
+        let text = self.rotate(&new_id, entries.concat(), now_ms)?;
+        let text = format!("{}\n\n{text}", header_line(&new_id, shown));
+        crate::settings::atomic::write(&new_file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("correspondence log {} not saved: {e}", new_file.display()))?;
+        std::fs::remove_file(&old_file).map_err(|e| format!("old correspondence log {} not removed: {e}", old_file.display()))?;
+        Ok(true)
+    }
+
     fn rotate(&self, stem: &str, text: String, now_ms: u64) -> Result<String, String> {
         let entries = split_entries(&text);
         if text.len() <= MAX_FILE_BYTES && entries.len() <= MAX_ENTRIES {
             return Ok(text);
         }
-        let mut keep_from = entries.len().saturating_sub(MAX_ENTRIES);
+        let mut keep_from = if entries.len() > MAX_ENTRIES { entries.len() - KEEP_ENTRIES } else { 0 };
         let mut size: usize = entries[keep_from..].iter().map(|s| s.len()).sum();
-        while size > MAX_FILE_BYTES && keep_from + 1 < entries.len() {
+        while size > KEEP_FILE_BYTES && keep_from + 1 < entries.len() {
             size -= entries[keep_from].len();
             keep_from += 1;
         }
@@ -313,7 +313,6 @@ impl CorrLog {
         }
         let old: String = entries[..keep_from].concat();
         let live: String = entries[keep_from..].concat();
-        // 同一秒內再次輪替就接在同一個封存檔後面（不另開檔）
         let arch = self.dir.join("archive").join(format!("{}-{}.md", safe_name(stem), stamp_compact(now_ms)));
         let old = format!("{}{old}", read_existing(&arch)?);
         crate::settings::atomic::write(&arch, old.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("存不了往來記錄封存 {}：{e}", arch.display()))?;
@@ -338,28 +337,36 @@ mod tests {
     }
 
     #[test]
-    fn 前情_取往來記錄最後面一段_從完整一筆開始_沒記錄是空_找得到改名後的檔() {
+    fn 前情_取往來記錄最後面一段_從完整一筆開始_沒記錄是空() {
         let t = tempfile::tempdir().unwrap();
         let dir = t.path().join("handoff");
         std::fs::create_dir_all(&dir).unwrap();
-        assert_eq!(history_tail(&dir, "甲", 1000, None), "", "沒有檔");
+        assert_eq!(history_tail(&dir, &who(2), 1000, None).unwrap(), "", "沒有檔");
         let c = CorrLog::new(dir.clone());
         for i in 0..30 {
             c.append(&who(2), "甲", &Entry { ts_ms: 1_000 * (i + 1), dir: Dir::Received, from: "乙", to: "甲", id: &format!("m{i}"), body: &format!("第{i}封的內容"), attachments: &[] }).unwrap();
         }
-        let all = history_tail(&dir, "甲", 1_000_000, None);
+        let all = history_tail(&dir, &who(2), 1_000_000, None).unwrap();
         assert!(all.contains("第0封的內容") && all.contains("第29封的內容") && !all.contains("夥伴 ID"), "全部都在、檔頭不帶：{all}");
-        let part = history_tail(&dir, "甲", 300, None);
+        let part = history_tail(&dir, &who(2), 300, None).unwrap();
         assert!(part.starts_with("（更早的記錄省略）\n▌"), "從完整一筆開始：{part}");
         assert!(part.contains("第29封的內容") && !part.contains("第0封的內容"));
-        // 檔名是夥伴 ID（改名後）：用檔頭的目前名字找
-        std::fs::write(dir.join("p_0123456789abcdef012345.md"), format!("{}\n\n▌ x\n改名後的記錄\n", header_line("p_0123456789abcdef012345", "丙"))).unwrap();
-        assert!(history_tail(&dir, "丙", 1000, None).contains("改名後的記錄"));
-        assert_eq!(history_tail(&dir, "丁", 1000, None), "");
-        // 濾掉觸發那封信（同 id）：只拿掉那一筆，其他都在；id 要整段相符（m2 不誤濾 m29）
-        let skipped = history_tail(&dir, "甲", 1_000_000, Some("m29"));
+        assert_eq!(history_tail(&dir, &who(3), 1000, None).unwrap(), "");
+        let skipped = history_tail(&dir, &who(2), 1_000_000, Some("m29")).unwrap();
         assert!(!skipped.contains("第29封的內容") && skipped.contains("第28封的內容") && skipped.contains("第2封的內容"), "{skipped}");
-        assert!(history_tail(&dir, "甲", 1_000_000, Some("m2")).contains("第29封的內容"));
+        assert!(history_tail(&dir, &who(2), 1_000_000, Some("m2")).unwrap().contains("第29封的內容"));
+    }
+
+    #[test]
+    fn 前情_照夥伴編號找_同名的舊檔和檔頭同名的別人都不拿() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().to_path_buf();
+        let c = CorrLog::new(dir.clone());
+        c.append(&who(1), "乙", &e(1, Dir::Received, "m1", "自己的信")).unwrap();
+        c.append(&who(2), "甲", &e(2, Dir::Received, "m2", "別人的信")).unwrap();
+        std::fs::write(file_of(&dir, "甲"), "▌ 舊\n舊版同名檔的信\n").unwrap();
+        assert!(history_tail(&dir, &who(1), 1000, None).unwrap().contains("自己的信"));
+        assert_eq!(history_tail(&dir, &who(3), 1000, None).unwrap(), "");
     }
 
     #[test]
@@ -429,21 +436,15 @@ mod tests {
 
     #[test]
     fn 守門_讀了再寫回的地方都走_read_existing_讀不到不能當成沒有() {
-        // 只有唯讀的 history_tail 可以直接 read_to_string：讀不到頂多少一段前情，不會寫回去蓋掉檔案（#994）
         let src = include_str!("corrlog.rs");
         let prod = &crate::settings::src_scan::prod_source(&src);
-        let direct: Vec<&str> = prod.lines().filter(|l| l.contains("std::fs::read_to_string(")).collect();
-        assert_eq!(direct.len(), 1, "{direct:?}");
-        assert!(direct[0].contains("let text = std::fs::read_to_string(&file).unwrap_or_default();"), "{direct:?}");
-        let tail = prod.split("pub fn history_tail(").nth(1).unwrap();
-        assert!(tail.find("std::fs::read_to_string(&file)") < tail.find("\npub fn "), "唯一那處要在 history_tail 裡");
-        // 活檔與封存檔：兩處都經過 read_existing（不算定義那一行）
+        assert_eq!(prod.matches("std::fs::read_to_string(").count(), 0);
         let calls = prod.matches("read_existing(").count() - prod.matches("fn read_existing(").count();
-        assert!(calls >= 2, "read_existing 只被呼叫 {calls} 次");
+        assert!(calls >= 3, "read_existing 只被呼叫 {calls} 次");
     }
 
     #[test]
-    fn 超過兩百筆輪替_舊的進_archive_活檔留最近兩百筆() {
+    fn 超過兩百筆輪替_舊的進_archive_活檔一次退到一百五十筆() {
         let t = tempfile::tempdir().unwrap();
         let c = CorrLog::new(t.path().join("handoff"));
         for i in 0..205u32 {
@@ -451,7 +452,7 @@ mod tests {
         }
         let live = std::fs::read_to_string(pid_file_of(c.dir(), &pid(1))).unwrap();
         let n = split_entries(&live).len();
-        assert!(n <= MAX_ENTRIES && n >= MAX_ENTRIES - 5, "n={n}");
+        assert!(n <= MAX_ENTRIES && n >= KEEP_ENTRIES, "n={n}");
         assert!(live.contains("id=id-204") && !live.contains("id=id-000"));
         let arch: Vec<_> = std::fs::read_dir(c.dir().join("archive")).unwrap().flatten().collect();
         assert_eq!(arch.len(), 1);
@@ -464,10 +465,26 @@ mod tests {
     }
 
     #[test]
+    fn 輪替一次多搬一些_8734_滿兩百筆後不是每封一個封存檔() {
+        let t = tempfile::tempdir().unwrap();
+        let c = CorrLog::new(t.path().join("handoff"));
+        for i in 0..260u32 {
+            c.append(&who(1), "乙", &e(1_700_000_000_000 + u64::from(i) * 1000, Dir::Received, &format!("id-{i:03}"), "x")).unwrap();
+        }
+        let arch: Vec<_> = std::fs::read_dir(c.dir().join("archive")).unwrap().flatten().collect();
+        assert!(arch.len() <= 2, "封存檔 {} 個", arch.len());
+        let live = std::fs::read_to_string(pid_file_of(c.dir(), &pid(1))).unwrap();
+        let kept = split_entries(&live).len();
+        assert!(kept <= MAX_ENTRIES, "活檔 {kept} 筆");
+        let archived: usize = arch.iter().map(|f| split_entries(&std::fs::read_to_string(f.path()).unwrap()).len()).sum();
+        assert_eq!(archived + kept, 260);
+    }
+
+    #[test]
     fn 超過_1mb_輪替() {
         let t = tempfile::tempdir().unwrap();
         let c = CorrLog::new(t.path().to_path_buf());
-        let body = "字".repeat(1300); // 約 3.9 KB／筆
+        let body = "字".repeat(1300);
         for i in 0..300u32 {
             c.append(&who(1), "乙", &e(1_700_000_000_000 + i as u64, Dir::Received, &format!("id-{i:03}"), &body)).unwrap();
         }
@@ -475,6 +492,19 @@ mod tests {
         assert!(live.len() <= MAX_FILE_BYTES + 5000);
         assert!(live.contains("id=id-299"));
         assert!(c.dir().join("archive").exists());
+    }
+
+    #[test]
+    fn 輪替一次多搬一些_8734_只超容量也退到四分之三() {
+        let t = tempfile::tempdir().unwrap();
+        let c = CorrLog::new(t.path().join("handoff"));
+        let text: String = (0..10u32).map(|i| format!("{MARK} id-{i}\n{}\n", "x".repeat(150_000))).collect();
+        let live = c.rotate(&pid(1), text, 1_700_000_000_000).unwrap();
+        assert_eq!(split_entries(&live).len(), 5);
+        assert!(live.len() <= KEEP_FILE_BYTES, "活檔 {} bytes", live.len());
+        let arch: Vec<_> = std::fs::read_dir(c.dir().join("archive")).unwrap().flatten().collect();
+        assert_eq!(arch.len(), 1);
+        assert_eq!(split_entries(&std::fs::read_to_string(arch[0].path()).unwrap()).len(), 5);
     }
 
     #[test]

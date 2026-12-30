@@ -1,5 +1,8 @@
 import { TEXT as SECRET_TEXT, loginLinkHost, makeErrorText } from './secret-ask.mjs'
 import { clean } from '../term/term-ask.mjs'
+import { CATALOG } from '../i18n/catalog.mjs'
+import { DEFAULT_LANG } from '../i18n/lang.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const LOGIN_KIND = 'login_code'
 export const CODE_MAX = 512
@@ -18,9 +21,6 @@ export const LOGIN_CODE_TEXT = Object.freeze({
   needCode: '先貼上授權碼才能送出',
   waiting: '正在送進終端…',
   sent: '已送進終端，等夥伴確認登入',
-  failed: '沒有送進終端',
-  retry: '若終端還停在這一頁，框會再出現，可再貼一次',
-  cancelled: '沒有拿到可用的授權碼，已取消，沒有送進終端',
   formatBad: '授權碼的格式不對，沒有送出',
   ended: '這筆登入請求已經結束（過期或已處理），沒有送出',
   already: '這筆登入請求已經有人回覆過了',
@@ -56,12 +56,31 @@ export function replyArgs(cur, code) {
   return { id: cur.id, code }
 }
 
+const UNSENT = ['changed', 'box_used', 'not_typed', 'not_sent', 'prompt_changed', 'other_window', 'not_running']
+const UNSENT_OVER = ['no_prompt', 'prompt_over', 'partner_ended', 'partner_missing']
+const PASTE_AGAIN = ['format_bad', 'cancelled', 'unsure', 'aborted']
+const KNOWN = [...UNSENT, ...UNSENT_OVER, ...PASTE_AGAIN]
+const said = why => t(`err.login_code.${why}`)
+const fromComputer = why => CATALOG[`err.login_code.${why}`][DEFAULT_LANG]
+
+function failText(detail, blank) {
+  const text = clean(detail, 200).trim()
+  const tail = `；${fromComputer('left')}`
+  const left = text.endsWith(tail)
+  const reason = left ? text.slice(0, -tail.length) : text
+  const why = reason ? KNOWN.find(k => fromComputer(k) === reason) : blank
+  if (!why) return text
+  const line = left ? `${said(why)}；${said('left')}` : said(why)
+  const full = left || PASTE_AGAIN.includes(why) ? line : t('login_code.unsent', { why: line })
+  return UNSENT_OVER.includes(why) ? full : t('login_code.again', { why: full })
+}
+
 export function loginResultOf(raw, id) {
   const r = Array.isArray(raw?.recent) ? raw.recent.find(x => x?.id === id) : null
   if (!r) return null
   if (r.status === 'done') return { ok: true, text: LOGIN_CODE_TEXT.sent }
-  if (r.status === 'failed') return { ok: false, text: `${LOGIN_CODE_TEXT.failed}${r.detail ? `：${clean(r.detail, 200)}` : ''}。${LOGIN_CODE_TEXT.retry}` }
-  if (r.status === 'cancelled') return { ok: false, text: `${r.detail ? clean(r.detail, 200) : LOGIN_CODE_TEXT.cancelled}。${LOGIN_CODE_TEXT.retry}` }
+  if (r.status === 'failed') return { ok: false, text: failText(r.detail, 'aborted') }
+  if (r.status === 'cancelled') return { ok: false, text: failText(r.detail, 'cancelled') }
   if (r.status === 'expired') return { ok: false, text: LOGIN_CODE_TEXT.noReply }
   return null
 }

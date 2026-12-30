@@ -14,11 +14,12 @@ export type LinkInternalDeps = {
 };
 
 export type LinkFrame = { v: 1; t: string } & Record<string, unknown>;
-type LinkCommand = { v: 1; op: "push"; nodes: string[]; frame: LinkFrame } | { v: 1; op: "revoke"; node?: string };
+type LinkCommand = { v: 1; op: "push" | "news"; nodes: string[]; frame: LinkFrame } | { v: 1; op: "revoke"; node?: string };
 
 export const linkInternalEnabled = (env: LinkInternalDeps["env"]) => Boolean(env(LINK_INTERNAL_SECRET_ENV) && env(LINK_INTERNAL_URL_ENV));
 
 const bytesOfHex = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
+export const bodyHash = async (body: string) => b64uBytes(bytesOfHex(await sha256Hex(body)));
 const outcomeOf = (e: unknown) => ((e as Error)?.name === "TimeoutError" ? "timeout" : "unreachable");
 
 async function callLink(deps: LinkInternalDeps, tenant: string | null, command: LinkCommand): Promise<Record<string, unknown> | null> {
@@ -33,7 +34,7 @@ async function callLink(deps: LinkInternalDeps, tenant: string | null, command: 
       asn_tenant: tenant,
       iat,
       exp: iat + LINK_INTERNAL_TTL_SECONDS,
-      bh: b64uBytes(bytesOfHex(await sha256Hex(body))),
+      bh: await bodyHash(body),
     });
     const res = await deps.fetch(url, {
       method: "POST",
@@ -58,6 +59,14 @@ export async function pushLink(deps: LinkInternalDeps, tenant: string | null, no
   return countOf((await callLink(deps, tenant, { v: 1, op: "push", nodes, frame }))?.delivered);
 }
 
+export async function newsLink(deps: LinkInternalDeps, tenant: string | null, nodes: string[], frame: LinkFrame): Promise<number> {
+  if (nodes.length === 0) return 0;
+  return countOf((await callLink(deps, tenant, { v: 1, op: "news", nodes, frame }))?.delivered);
+}
+
 export async function revokeLink(deps: LinkInternalDeps, tenant: string | null, node?: string): Promise<number> {
   return countOf((await callLink(deps, tenant, { v: 1, op: "revoke", ...(node === undefined ? {} : { node }) }))?.closed);
 }
+
+export const revokeLinks = (deps: LinkInternalDeps, tenant: string | null, nodes: string[]): Promise<number[]> =>
+  Promise.all(nodes.map((node) => revokeLink(deps, tenant, node)));

@@ -31,9 +31,7 @@ test('_2702_Rust 原始碼的字串常數也不叫人重新整理名單', () => 
       const p = `${dir}/${n}`
       if (statSync(p).isDirectory()) { if (n !== 'tests') walk(p); continue }
       if (!n.endsWith('.rs') || /tests?\.rs$/.test(n)) continue
-      const code = readFileSync(p, 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')
-      const cut = code.indexOf('#[cfg(test)]')   // 測試模組在檔尾：之後的不算
-      if (/重新整理名單/.test(cut >= 0 ? code.slice(0, cut) : code)) hits.push(p)
+      if (/重新整理名單/.test(rustProd(readFileSync(p, 'utf8')))) hits.push(p)
     }
   }
   walk(new URL('src-tauri/src', rootUrl).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
@@ -61,6 +59,7 @@ import { archiveResultText } from '../../ui/lib/partner/archive.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
 import { switchFailReason } from '../../ui/lib/account/switch-result.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 test('_2702_通知寫明是這台電腦_標題與兩行內文', () => {
   const [row] = buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙'] } })

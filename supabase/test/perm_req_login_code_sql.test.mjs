@@ -1,4 +1,4 @@
-import { closeAtEnd } from './_pglite_close.mjs'
+import { closeAtEnd, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { skip, U1, U2, PC, PH, PH_OLD, OTHER, OTHER_PH, HASH, HASH2, boot, rpc, caps, list, decide, take, read } from './_perm_ask_boot.mjs'
@@ -6,6 +6,7 @@ import { skip, U1, U2, PC, PH, PH_OLD, OTHER, OTHER_PH, HASH, HASH2, boot, rpc, 
 closeAtEnd()
 
 const F = '20261219180000_perm_req_login_code.sql'
+const AGAIN = '20261228683000_perm_req_take_again.sql'
 const mig = read(F)
 const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const URL_OK = 'https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz'
@@ -162,7 +163,7 @@ test('不留內容：撤回、失敗、完成、過期、決定都清空三欄�
   const p = await mk(db, { name: '約束' })
   await assert.rejects(db.query("update relay.perm_requests set status = 'done', prompt_text = null, options = null where id = $1", [p.id]), /perm_requests_login_no_content_after_pending/)
   await assert.rejects(db.query("update relay.perm_requests set reply_cipher = $2 where id = $1", [p.id, CIPHER]), /perm_requests_login_no_content_after_pending/)
-  await assert.rejects(db.query("update relay.perm_requests set status = 'taken', prompt_text = null, options = null, login_url = null, req_pub = null, reply_cipher = $2 where id = $1", [p.id, CIPHER]), /perm_requests_login_no_content_after_pending/)
+  await assert.rejects(db.query("update relay.perm_requests set status = 'done', prompt_text = null, options = null, login_url = null, req_pub = null, reply_cipher = $2 where id = $1", [p.id, CIPHER]), /perm_requests_login_no_content_after_pending/)
   await assert.rejects(db.query("update relay.perm_requests set login_url = null where id = $1", [p.id]), /perm_requests_login_fields_check/)
   await assert.rejects(db.query("update relay.perm_requests set login_url = 'short' where id = $1", [p.id]), /perm_requests_login_fields_check/)
   await assert.rejects(db.query("update relay.perm_requests set ask_kind = 'window' where id = $1", [p.id]), /perm_requests_login_fields_check/)
@@ -244,8 +245,8 @@ const MUTANTS = {
   '上限改六十': s => s.replace('select 30;', 'select 60;'),
 }
 const t = async f => { try { return await f() } catch { return 'throws' } }
-const probe = async mutate => {
-  const db = await boot({ upTo: () => true, mutate: { [F]: mutate } })
+const redefined = mutate => s => { try { return mutate(s) } catch { return s } }
+const probe = async mutate => useThenClose(await boot({ upTo: () => true, mutate: { [F]: mutate, [AGAIN]: redefined(mutate) } }), async db => {
   await caps(db, PC, { ask_serve: 1 })
   await caps(db, PH, { ask_show: 2 })
   await caps(db, PH_OLD, { ask_show: 1 })
@@ -277,7 +278,7 @@ const probe = async mutate => {
   await fill(db, 'login_code', 30)
   out.rate = await t(() => mk(db, { name: '戊', hash: HASH2 }))
   return out
-}
+})
 
 test('還原驗證：拿掉任何一道保護，探測結果都和正版不同', { skip }, async () => {
   const good = await probe(s => s)

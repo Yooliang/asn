@@ -170,6 +170,20 @@ test('接線：通知去處列的現況一律問 claudeLoginLostEither（設備�
   assert.match(list, /devices: deviceTree, roster: computed\(\(\) => \(accounts\.state\.rosterLive \? accounts\.state\.roster : null\)\)/, 'list.js 把設備樹與這次開啟後向後台讀成功的帳號列表交出去（快取不算）')
   assert.match(page, /watch\(shown, v => \{ if \(!v\) return; void refreshRoster\(\); void refreshReplace\?\.\(\); read\(\) \}, \{ immediate: true \}\)/, '進通知分頁補讀帳號列表')
   assert.match(list, /refreshRoster: \(\) => accounts\.refreshRoster\(\)/)
-  assert.match(jsSource('ui/lib/account/claude-accounts.mjs'), /live = rosterOk\(v\); return v \}, undefined, s\.roster\)\n\s*if \(live\) \{ saveRosterCache\(next\); s\.rosterLive = true \}/, 'refreshRoster 讀不到沿用上一次，讀成功才存快取並標已更新')
   assert.match(list, /reports: authPending\.mark\(accounts\.state\.reports\), roster: accounts\.state\.roster,/, '設備樹那邊也傳 roster（treeOf 與它一致）')
+})
+
+test('帳號列表讀不到沿用上一次，讀成功才標已更新；讀取丟例外也不會卡住', async () => {
+  const { createAccountsUi } = await import('../../ui/lib/account/claude-accounts.mjs')
+  let answer = async () => { throw new Error('連不上') }
+  const { state, refreshRoster } = createAccountsUi({ api: { roster: () => answer() }, reactive: x => x, local: false, log: () => {} })
+  assert.equal(await refreshRoster(), false)
+  assert.equal(state.rosterLive, false)
+  const good = { accounts: [] }
+  answer = async () => good
+  assert.equal(await refreshRoster(), true)
+  assert.deepEqual([state.rosterLive, state.roster], [true, good])
+  answer = async () => ({ error: 'internal' })
+  assert.equal(await refreshRoster(), false)
+  assert.deepEqual([state.rosterLive, state.roster], [true, good])
 })
