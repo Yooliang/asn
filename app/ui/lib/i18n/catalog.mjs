@@ -309,6 +309,7 @@ export const CATALOG = {
   "partner.new_chat_who": { "zh-Hant": "這種夥伴還不能從這裡開新對話", "en": "Not available for this kind of partner yet" },
   "partner.no_window_acp": { "zh-Hant": "在背景執行，沒有視窗", "en": "Runs in the background, so it has no window" },
   "partner.no_window_cloud": { "zh-Hant": "在雲端執行，沒有視窗", "en": "Runs in the cloud, so it has no window" },
+  "partner.on_task": { "zh-Hant": "工作時才在", "en": "Online only when working" },
   "partner.op_model_not_sent": { "zh-Hant": "上一次切換模型還在做，這次沒有送出。等它做完再試。", "en": "The earlier model switch is still running, so this one wasn't sent. Try again once it finishes." },
   "partner.op_model_queued": { "zh-Hant": "已排隊：它做完這一輪才會切換模型，沒換成不會另外通知。", "en": "Queued: the model will switch after the current turn. You won't be told if it fails." },
   "partner.op_model_queued_told": { "zh-Hant": "已排隊：它做完這一輪才會切換模型，沒換成會在對話裡告訴你。", "en": "Queued: the model will switch after the current turn. If it fails, you'll see it in the chat." },
