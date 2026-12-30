@@ -176,6 +176,7 @@ async fn _7743_還沒講話時_codex_先放掉原本那段_那位還在名單上
         assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some("小寇")));
         assert_eq!(seen[0]["detail"], "視窗裡開了新對話；在那裡講第一句話之前，收不到信");
         assert_eq!(partner_of(&h, &old), Some(me.clone()));
+        assert_eq!(h.set.window_pids(), [std::process::id()], "同一扇視窗不能再被當成沒列進來的程序");
     }
     h.put_pull(to_agent(1, "小寇", "在嗎")).await;
     h.wait("退信", |h| !h.fr.sent().is_empty()).await;

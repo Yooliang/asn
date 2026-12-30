@@ -35,7 +35,7 @@ export function localLaunchRequest(auto, { name = '', cwd = '', firstMessage = '
 
 export function launchBadge(row, { loggedOut = false } = {}) {
   if (row?.installed === false) return { text: BADGE_TEXT.missing, disabled: true, kind: 'missing' }
-  if (loggedOut) return { text: BADGE_TEXT.loggedOut, disabled: false, kind: 'loggedOut' }
+  if (loggedOut) return { text: BADGE_TEXT.loggedOut, disabled: true, kind: 'loggedOut' }
   if (!row?.channels) return { text: '', disabled: false, kind: '' }
   if (row.mode === 'background') return { text: BADGE_TEXT.noTerm, disabled: false, kind: 'noTerm' }
   return { text: BADGE_TEXT.term, disabled: false, kind: 'term' }
