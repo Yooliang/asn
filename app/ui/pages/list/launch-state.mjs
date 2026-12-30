@@ -3,8 +3,7 @@ import { hueOf, initial } from '../../lib/chat/text.mjs'
 import { launchNoticeLogPath } from '../../lib/launch/auto-resume.mjs'
 import { plainMessage, rawMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, deviceReplaceApi, invoke, knownDeviceApi, logViewApi, termRemoteApi, store,
-  transport
+  authApi, deviceReplaceApi, invoke, knownDeviceApi, logViewApi, termRemoteApi, store
 } from '../../lib/core/tauri.mjs'
 import { createStateLog } from '../../lib/core/state-log.mjs'
 import { knownDevicesApi, launchApi, launchSetupApi, piLocalApi } from './ops-transport.mjs'
