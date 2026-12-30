@@ -113,7 +113,7 @@ export function buildLocalNotices({ asks = [], launch = null, keyless = null, un
       if (removable.length) actions.push({ id: 'remove', label: keyless?.removing ? REMOVE_BUSY : REMOVE_ACTION, disabled: keyless?.removing === true || keyless?.filling === true })
       rows.push({
         key: `local:${KEYLESS_KIND}`, kind: KEYLESS_KIND, level: 'A', batch,
-        title: `這台電腦上有 ${all.length} 位內建通道夥伴現在不會出現在名單上`,
+        title: `這台電腦上有 ${all.length} 位背景夥伴現在不會出現在名單上`,
         lines, text: lines.join('\n'), note: dismissNote(all.length), actions, dismissible: true,
       })
     }

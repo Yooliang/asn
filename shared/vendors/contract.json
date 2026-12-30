@@ -767,6 +767,7 @@
       "app/src-tauri/src/mailroom/bell.rs",
       "app/src-tauri/src/mailroom/link_run.rs",
       "app/src-tauri/src/mailroom/presence_conn.rs",
+      "app/src-tauri/src/mailroom/ws_dial.rs",
       "app/ui/lib/link/link-line.mjs",
       "app/ui/lib/web/web-bell.mjs",
       "app/ui/lib/web/web-view-session.mjs",
