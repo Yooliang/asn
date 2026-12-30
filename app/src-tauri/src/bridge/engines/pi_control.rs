@@ -241,7 +241,9 @@ pub fn abort(home: &Path, sid: &str, env: &SetModelEnv) -> Result<(), String> {
             };
         }
         if waited >= env.wait_ms {
-            let _ = withdraw_request(home, sid, &id);
+            if let Err(why) = withdraw_request(home, sid, &id) {
+                elog!("[ASN] pi abort request {id} could not be withdrawn: {why}");
+            }
             return Err(NO_ANSWER.into());
         }
         (env.sleep)(env.poll_ms);
