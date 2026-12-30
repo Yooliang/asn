@@ -100,7 +100,7 @@ fn _8930_一般的指令和選項不會被遮掉() {
 #[test]
 fn _8930_問的時候_規則和畫面分開_畫面和選項都先遮過_太長只留頭尾() {
     let mut s = screen("h");
-    s.text = format!("開頭 password: hunter2\n{}\n結尾", "長".repeat(20_000));
+    s.text = format!("開頭 --password=hunter2\n{}\n結尾", "長".repeat(20_000));
     s.options[0].1 = "Use token=abc123".into();
     let q = ask::question(&s).unwrap();
     assert!(q.contains("Traditional Chinese") && q.contains("開頭") && q.contains("結尾"));
