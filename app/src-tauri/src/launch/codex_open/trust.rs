@@ -34,15 +34,17 @@ fn candidates(cwd: &str, log: &dyn Fn(String)) -> Vec<PathBuf> {
     paths
 }
 
-/// 使用者的 config.toml 裡有沒有這個資料夾（或專案根目錄）的紀錄。沒有設定檔＝沒有紀錄。
-/// 錯誤訊息不帶設定檔內容（裡面可能有金鑰）
-fn has_record(codex_home: &Path, cwd: &str, windows: bool, log: &dyn Fn(String)) -> Result<bool, String> {
+pub(super) fn own_config(codex_home: &Path) -> Result<toml::Table, String> {
     let text = match std::fs::read_to_string(codex_home.join("config.toml")) {
         Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(toml::Table::new()),
         Err(e) => return Err(format!("讀不開 Codex 的設定檔（{}）", e.kind())),
     };
-    let table: toml::Table = toml::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "Codex 的設定檔解析不了".to_string())?;
+    toml::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "Codex 的設定檔解析不了".to_string())
+}
+
+fn has_record(codex_home: &Path, cwd: &str, windows: bool, log: &dyn Fn(String)) -> Result<bool, String> {
+    let table = own_config(codex_home)?;
     let Some(projects) = table.get("projects").and_then(|v| v.as_table()) else { return Ok(false) };
     let dirs: Vec<String> = candidates(cwd, log).iter().map(|d| norm(&d.to_string_lossy(), windows)).collect();
     Ok(projects.keys().any(|k| dirs.contains(&norm(k, windows))))

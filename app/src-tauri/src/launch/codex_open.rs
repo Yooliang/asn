@@ -219,7 +219,7 @@ pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engin
 fn add_run_config(args: &mut Vec<String>, command: &str, cwd: &str, env: &[(String, String)]) {
     let home = crate::bridge::engines::codex::codex_home(env, &crate::identity::home_dir());
     trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
-    mail_tool::add_mail_tool(args, command, crate::cli::cli_exe().as_deref(), &|m| elog!("{m}"));
+    mail_tool::add_mail_tool(args, command, crate::cli::cli_exe().as_deref(), &home, &|m| elog!("{m}"));
 }
 
 fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str, model: Option<&str>, env: &[(String, String)]) -> Result<(), String> {
