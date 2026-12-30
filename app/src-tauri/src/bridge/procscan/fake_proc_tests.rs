@@ -254,7 +254,7 @@ fn _7677_已經結束只等收掉的程序不算活著() {
 }
 
 #[test]
-fn _1917_新版_node_的主執行緒名字也認得出跑的是哪一家() {
+fn _1918_新版_node_的主執行緒名字也認得出跑的是哪一家() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     base(root);
