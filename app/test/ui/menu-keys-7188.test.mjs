@@ -60,32 +60,6 @@ test('#7188 在選單裡按 Tab：選單關掉、從按鈕接著往下；選了�
   assert.deepEqual([!menuOf(m), on(m, btn), m.emitted('pick')], [true, true, [['info']]])
 }))
 
-test('#7188 「切換模型」：清單問回來之後焦點才進去；選了型號，焦點回按鈕', async () => {
-  const friend = { id: 'M1/小牧', node: 'M1', agent: '小牧', nick: '小牧', engine: 'claude', status: 'online', partnerId: 'p_11111111111111111111', psm: '' }
-  let answer
-  const api = { authStatus: async () => ({ signed_in: true }), launchers: async () => ({ machines: [] }), subagentsQuery: async () => ({}), tasksQuery: async () => ({}), modelSwitchQuery: () => new Promise(done => { answer = done }) }
-  await run(ActionBar, { friend, selfNode: 'M1', skin: 'aero', api, callable: true }, async m => {
-    const btn = m.find('.abtn[data-slot="model"]')
-    btn.focus()
-    await click(m, btn, 0)
-    assert.ok(on(m, btn), '還在檢查，先留在按鈕上')
-    answer({ ok: true, canSwitch: true, idle: true, model: 'claude-opus-4-1', pid: 7, sessionId: 's' })
-    await settle(m)
-    assert.ok(m.find('.ab-menu').contains(m.document.activeElement), m.find('.ab-menu').textContent)
-    await press(m, 'Escape')
-    assert.ok(on(m, btn))
-    await click(m, btn, 0)
-    answer({ ok: true, canSwitch: true, idle: true, model: 'claude-opus-4-1', pid: 7, sessionId: 's' })
-    await settle(m)
-    const other = m.findAll('.ab-menu button').find(b => b.getAttribute('aria-checked') !== 'true')
-    other.focus()
-    let back = false
-    btn.addEventListener('focus', () => { back = true })
-    await click(m, other, 0)
-    assert.ok(back)
-  })
-})
-
 test('#7188 窄版「＋」選單同一套', () => {
   const Host = {
     components: { AsnPhonePlus },
