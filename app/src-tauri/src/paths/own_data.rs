@@ -17,8 +17,8 @@ pub const SHARED: [&str; 13] = [
 
 static PAIRS: RwLock<Vec<(PathBuf, PathBuf)>> = RwLock::new(Vec::new());
 
-pub fn is_shared(name: &str) -> bool {
-    SHARED.iter().any(|s| name.get(..s.len()).is_some_and(|head| head.eq_ignore_ascii_case(s)))
+pub fn is_shared(file: &str) -> bool {
+    SHARED.iter().any(|s| file.get(..s.len()).is_some_and(|head| head.eq_ignore_ascii_case(s)))
 }
 
 pub fn shared(data_dir: &Path) -> PathBuf {
@@ -45,12 +45,8 @@ struct Owner {
     node: String,
 }
 
-fn owner_file(at: &Path) -> PathBuf {
-    at.join(OWNER)
-}
-
 fn mine(at: &Path, node: &str) -> Result<bool, String> {
-    let file = owner_file(at);
+    let file = at.join(OWNER);
     match std::fs::read_to_string(&file) {
         Ok(t) => return serde_json::from_str::<Owner>(&t).map(|o| o.node == node).map_err(|e| format!("the owner note is not readable JSON: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -125,7 +121,7 @@ fn bring(s: &Start, own: &Path) -> Outcome {
 }
 
 fn changed_since(at: &Path) -> Option<usize> {
-    let moved = std::fs::metadata(owner_file(at)).and_then(|m| m.modified()).ok()? + SETTLE;
+    let moved = std::fs::metadata(at.join(OWNER)).and_then(|m| m.modified()).ok()? + SETTLE;
     let n = std::fs::read_dir(at).ok()?.flatten().filter(|e| {
         !is_shared(&e.file_name().to_string_lossy()) && e.metadata().is_ok_and(|m| m.modified().is_ok_and(|t| t > moved))
     }).count();

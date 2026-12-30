@@ -60,6 +60,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("vendors/claude/claude_accounts/switching.rs", 2),
     ("vendors/claude/claude_extra.rs", 1),
     ("paths/datadir.rs", 1),
+    ("paths/own_data.rs", 1),
     ("device/device_id.rs", 1),
     ("vendors/grok/grok_accounts.rs", 2),
     ("paths/home.rs", 1),
