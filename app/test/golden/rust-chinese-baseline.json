@@ -164,7 +164,7 @@
     "app/src-tauri/src/bridge/partner_ops/compact.rs": 4,
     "app/src-tauri/src/bridge/partner_ops/dispatch.rs": 11,
     "app/src-tauri/src/bridge/partner_ops/dup.rs": 7,
-    "app/src-tauri/src/bridge/partner_ops/engine_ops.rs": 41,
+    "app/src-tauri/src/bridge/partner_ops/engine_ops.rs": 39,
     "app/src-tauri/src/bridge/partner_ops/handoff_ask.rs": 10,
     "app/src-tauri/src/bridge/partner_ops/handoff_wait.rs": 6,
     "app/src-tauri/src/bridge/partner_ops/mod_ops.rs": 37,
