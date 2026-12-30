@@ -6,9 +6,9 @@ import { rustProd } from '../helpers/rust-source-scan.mjs'
 import { ROOT, loadVendors } from '../helpers/vendor-contract.mjs'
 
 const { base } = loadVendors().contract
-const DIRS = ['app/src-tauri/src', 'app/ui/lib', 'app/ui/pages', 'plugins']
+const DIRS = ['app/src-tauri/src', 'app/ui', 'plugins']
 const TESTS = /(^|\/)tests?\/|(_tests?|\/tests?)\.rs$|\.test\.|(^|\/)test_|\/(vendor|node_modules|dist)\//
-const TAKE = new RegExp(`\\b(?:api\\w*|call|post\\w*|request|run_helper|get)\\(\\s*(?:[\\w.]+,\\s*)?["'](${Object.keys(base.take).join('|')})(?=["'&])`, 'g')
+const TAKE = new RegExp(`\\b(?:api\\w*|call|post\\w*|request|run_helper|get)\\(\\s*(?:[\\w.]+,\\s*)?["'\\x60](${Object.keys(base.take).join('|')})(?=["'\\x60&?])`, 'g')
 const SOCKET = /connect_async\(|new (?:globalThis\.)?WebSocket\(|create_connection\(/
 
 function takersOf(files) {
@@ -43,7 +43,9 @@ test('#1917 某一家自己寫一支去拿信、拿指令或開連線，抓得�
     ['c.mjs', "await api('launch_pending')"],
     ['d.py', 'status, out = asn.api("room_read", config=config)'],
     ['e.mjs', 'const ws = new WebSocket(url)'],
+    ['g.mjs', 'await api(`acct_switch_pending`)'],
+    ['h.mjs', "await api('resume?since=1')"],
     ['f.rs', 'let list = "inbox"; fs::read("room_read.json")'],
   ])
-  assert.deepEqual([own.take.partner_op_pending, own.take.inbox, own.take.launch_pending, own.take.room_read, own.sockets], [['a.rs'], ['b.rs'], ['c.mjs'], ['d.py'], ['e.mjs']])
+  assert.deepEqual([own.take.partner_op_pending, own.take.inbox, own.take.launch_pending, own.take.room_read, own.take.acct_switch_pending, own.take.resume, own.sockets], [['a.rs'], ['b.rs'], ['c.mjs'], ['d.py'], ['g.mjs'], ['h.mjs'], ['e.mjs']])
 })
