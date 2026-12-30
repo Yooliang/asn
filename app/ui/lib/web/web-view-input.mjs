@@ -7,6 +7,10 @@ export const MAX_PER_SEC = 50
 export const MAX_TOTAL_BYTES = 1024 * 1024
 export const GAP_END_MS = 5_000
 export const RESEND_MS = 1_000
+export const RESEND_CHECK_MS = 300
+export const MAX_TYPING = 1
+export const FREE_CHECK_MS = 100
+export const FREE_WAIT_MS = 5_000
 
 const te = new TextEncoder()
 const td = new TextDecoder()
@@ -122,5 +126,63 @@ export function createOutbox(inputKey, sessionId, log = console.warn) {
     waiting() {
       return unacked.length
     },
+  }
+}
+
+export function createTypingSlots({ log = console.warn, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), onStall = () => {}, live = () => true } = {}) {
+  const slots = new Map()
+  const usable = (id, slot) => slots.get(id) === slot && slot.outbox !== null && !slot.stalled && live(id)
+  const deliver = (slot, wires) => {
+    for (const w of wires) slot.channel.send(INPUT_EVENT, { w })
+  }
+  const watch = async (id, slot) => {
+    slot.watching = true
+    try {
+      while (usable(id, slot) && slot.outbox.waiting() > 0) {
+        await sleep(RESEND_CHECK_MS)
+        if (!usable(id, slot)) return
+        const at = now()
+        if (slot.outbox.stalled(at)) {
+          slot.stalled = true
+          onStall(id)
+          return
+        }
+        deliver(slot, slot.outbox.resend(at))
+      }
+    } catch (e) {
+      log('[ASN]', `web input resend failed: ${String(e?.message ?? e)}`)
+    } finally {
+      slot.watching = false
+    }
+  }
+  return {
+    async freed() {
+      for (let waited = 0; waited < FREE_WAIT_MS && [...slots.keys()].some(id => !live(id)); waited += FREE_CHECK_MS) await sleep(FREE_CHECK_MS)
+    },
+    reserve(id) {
+      if (slots.size >= MAX_TYPING) throw new Error(t('view_input.too_many'))
+      slots.set(id, { outbox: null, channel: null, stalled: false, watching: false })
+    },
+    open(id, outbox, channel) {
+      const slot = slots.get(id)
+      if (slot) Object.assign(slot, { outbox, channel })
+    },
+    ack(id, applied) {
+      slots.get(id)?.outbox?.ack(applied)
+    },
+    async send(id, data, paste) {
+      const slot = slots.get(id)
+      if (!slot || !usable(id, slot)) throw new Error(t('view_input.not_open'))
+      const wires = await slot.outbox.push(data, paste === true, now())
+      if (!usable(id, slot)) throw new Error(t('view_input.not_open'))
+      deliver(slot, wires)
+      if (!slot.watching) void watch(id, slot)
+    },
+    close(id) {
+      const stalled = slots.get(id)?.stalled === true
+      slots.delete(id)
+      return stalled
+    },
+    count: () => slots.size,
   }
 }

@@ -120,8 +120,9 @@ export const stepsJs = steps => `(() => {
     if (!(await find('#app:not([v-cloak])'))) throw new Error('畫面沒有掛上');
     for (const s of STEPS) {
       if (otherWidth(s) || patched(s)) continue;
-      const el = await find(s.click ?? s.wait, s.text, !!s.click, s.within);
-      if (!el) throw new Error('找不到 ' + (s.click ?? s.wait) + (s.text ? '「' + s.text + '」' : ''));
+      const el = await find(s.click ?? s.fill ?? s.wait, s.text, !!(s.click || s.fill), s.within);
+      if (!el) throw new Error('找不到 ' + (s.click ?? s.fill ?? s.wait) + (s.text ? '「' + s.text + '」' : ''));
+      if (s.fill) { el.value = s.value; el.dispatchEvent(new Event('input', { bubbles: true })); await sleep(80) }
       if (s.click) { el.click(); await sleep(80) }
     }
   };

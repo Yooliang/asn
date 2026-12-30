@@ -63,7 +63,7 @@ export const AsnProfilePanel = {
     <div class="m-card m-form">
       <label>我的名字<input class="set-input" v-model="nameModel" maxlength="40" enterkeyhint="done" @change="$emit('commit-name')" @keydown.enter="$event.target.blur()"><small class="m-fine">帳號的名字，所有設備共用，改了每台設備都會跟著變。</small></label>
       <asn-status v-if="nameBusy" kind="busy" :text="SAVE_FAIL_ACTION_BUSY"></asn-status>
-      <p class="m-err" v-else-if="nameErr" role="alert">{{ nameErr }}</p>
+      <asn-status v-else-if="nameErr" kind="fail" role="alert" :text="nameErr"></asn-status>
       <asn-button v-if="nameUnsaved && !nameBusy" level="text" @click="$emit('commit-name')">{{ SAVE_FAIL_ACTION }}</asn-button>
       <p class="m-acct">{{ accountText }}</p>
       <asn-note v-for="n in accountNotes" :key="n">{{ n }}</asn-note>

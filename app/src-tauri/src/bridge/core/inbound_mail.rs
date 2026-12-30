@@ -182,8 +182,8 @@ impl Core {
         let late = self.late_from.take().or_else(|| self.held_first.get(&m.id).copied());
         let await_at = self.await_first.remove(&m.id).map(|t| m.sent_ms.unwrap_or(t));
         let origin = Origin::of(&p);
+        self.note_delivered(&p);
         self.pending.push(p);
-        // 重開前沒做完的通道信：同一封最多重送一次，再沒做完就通知寄件人（#828）
         let mut resend_note = "";
         if self.channel_back.remove(&m.id) {
             if channel_turns::resent(&self.cfg.work_dir, &m.id) {
