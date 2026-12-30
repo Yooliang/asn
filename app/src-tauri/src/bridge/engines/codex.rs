@@ -534,9 +534,12 @@ impl Inner {
         let _ = self.ctx.events.send(EngineEvent::Fail(id.to_string(), reason));
     }
 
+    fn seat(&self, who: &str) -> Option<CW> {
+        self.by_name.lock().unwrap().get(who).cloned()
+    }
+
     async fn deliver_async(self: &Arc<Self>, id: String, to: String, text: String) {
-        let seat = |who: &str| self.by_name.lock().unwrap().get(who).cloned();
-        let Some(mut w) = seat(&to) else { return self.fail(&id, format!("找不到開著的 Codex 視窗「{to}」")) };
+        let Some(mut w) = self.seat(&to) else { return self.fail(&id, format!("找不到開著的 Codex 視窗「{to}」")) };
         if self.must_park(&w.thread_id) {
             return self.park(mail_hold::Letter { thread: w.thread_id, id, to, text });
         }
@@ -547,7 +550,7 @@ impl Inner {
         let open = |w: &CW| locked_thread_ids(&self.home, self.exists_only).contains(&w.thread_id);
         if !open(&w) {
             self.list().await;
-            w = seat(&to).unwrap_or(w);
+            w = self.seat(&to).unwrap_or(w);
         }
         if !open(&w) {
             if self.between_talks(&w.thread_id) {
