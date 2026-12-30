@@ -231,7 +231,7 @@ impl Relay {
     }
 
     pub(crate) fn resume_asking(&self, action: &str, body: Option<Value>) -> Option<Value> {
-        match (action, body, self.roster_names()) {
+        match (action, body, self.roster_names().filter(|_| self.presence_live_wait().is_some())) {
             ("resume", Some(mut b), Some(names)) => {
                 b["roster_names"] = json!(names);
                 Some(b)
