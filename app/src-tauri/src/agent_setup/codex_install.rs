@@ -1,18 +1,3 @@
-//! 在 Windows 上安裝官方 Codex CLI（#933 PR-3）。不跑官方腳本，照它的資料來源自己做：
-//!   1. 只連 `releases.openai.com`（不跟轉址、不退回 GitHub）：`codex/channels/latest` 取版本與各檔的 sha256
-//!   2. 套件 `codex-package-<target>.tar.gz` 的雜湊要和 metadata、`codex-package_SHA256SUMS`、實際算出的三方一致
-//!   3. 解到暫存資料夾（只收一般檔案與資料夾；不收連結、絕對路徑、`..`；最多 200 項、600 MB）
-//!   4. 包裡每個 exe／dll 的簽署者都要**完全等於** `OpenAI OpCo, LLC`，只有寫死的兩個例外（`EXCEPTIONS`）；
-//!      腳本類檔案（ps1、bat…）出現就整包不裝；必須有 `bin\codex.exe`
-//!   5. `bin\codex.exe --version` 要看得到驗過的版本號，全部過了才改名就位到 `%LOCALAPPDATA%\ASN\tools\codex\<版本>\`
-//! 不動 `~\.codex`、不動使用者的 PATH，ASN 自己記住裝好的位置（asn真 定案）。這台已經有官方裝好的 codex
-//! （PATH 上的 codex.exe 簽署者是 OpenAI OpCo, LLC）就直接用它，不另外裝一份。「更新」這版不做。
-//! 每次實際嘗試安裝都寫一筆安裝記錄（`verified_install::Record`）。
-//!
-//! 這一張只有流程與測試，**還沒有任何入口呼叫它**（清單仍是 manual、`agent_tools` 不分派、畫面沒有按鈕）：
-//! 入口、偵測與開夥伴改用 `usable_here()` 在 PR-7 接上，所以先關掉「沒用到」的警告。
-#![allow(dead_code)]
-
 use super::verified_install::{self as vi, Deps, HashAlgo, Record, Release, Spec};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
@@ -245,15 +230,49 @@ pub(crate) fn verify_package(sig: &dyn super::authenticode::SignatureCheck, root
     Ok(codex_signer)
 }
 
-/// Codex 印成 `codex-cli 0.167.0` 這類格式，用共用的比對（輸出裡要有一個字完全等於版本號）
 use super::verified_install::version_in_output;
 
-/// 記住裝好的版本的檔名（在 `tools\codex` 底下，只寫版本號）
 const CURRENT_FILE: &str = "current";
 
-/// 驗證式安裝。`tools` 是 `%LOCALAPPDATA%\ASN\tools\codex`，`work` 是下載暫存資料夾
 pub fn install_with_record(d: &Deps, tools: &Path, work: &Path, target: &str) -> (Result<String, String>, Record) {
-    vi::with_record(&SPEC, |rec| install_inner(d, tools, work, target, rec))
+    install_and_tidy(d, tools, work, target, retire)
+}
+
+fn install_and_tidy(d: &Deps, tools: &Path, work: &Path, arch: &str, retire: impl Fn(&Path, &Path) -> std::io::Result<()>) -> (Result<String, String>, Record) {
+    let before = current_version(tools);
+    let (r, mut rec) = vi::with_record(&SPEC, |rec| install_inner(d, tools, work, arch, rec));
+    if let Some(before) = before {
+        let left = drop_old_versions(tools, &before, retire);
+        if !left.is_empty() {
+            rec.detail += &format!("舊版 {} 還清不掉，下次更新再清。", left.join("、"));
+        }
+    }
+    (r, rec)
+}
+
+fn retire(dir: &Path, aside: &Path) -> std::io::Result<()> {
+    std::fs::rename(dir, aside)?;
+    std::fs::remove_dir_all(aside)
+}
+
+fn drop_old_versions(tools: &Path, before: &str, retire: impl Fn(&Path, &Path) -> std::io::Result<()>) -> Vec<String> {
+    let Some(now) = current_version(tools).filter(|n| n != before) else { return vec![] };
+    let Ok(rd) = std::fs::read_dir(tools) else { return vec![] };
+    let mut left: Vec<String> = rd
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|v| vi::valid_version(v) && *v != now && v != before && tools.join(v).join("bin").join("codex.exe").is_file())
+        .filter(|v| retire(&tools.join(v), &tools.join(format!(".staging-old-{v}"))).is_err())
+        .collect();
+    left.sort();
+    left
+}
+
+fn current_version(tools: &Path) -> Option<String> {
+    let v = std::fs::read_to_string(tools.join(CURRENT_FILE)).ok()?;
+    let v = v.trim();
+    vi::valid_version(v).then(|| v.to_string())
 }
 
 fn install_inner(d: &Deps, tools: &Path, work: &Path, target: &str, rec: &mut Record) -> Result<String, String> {
@@ -328,14 +347,8 @@ fn clean_staging(tools: &Path) {
     }
 }
 
-/// ASN 裝的 Codex（`tools\codex\<current>\bin\codex.exe`）；沒裝或記錄看不懂回 None。只看檔案在不在，不執行
 pub fn installed_in(tools: &Path) -> Option<PathBuf> {
-    let v = std::fs::read_to_string(tools.join(CURRENT_FILE)).ok()?;
-    let v = v.trim();
-    if !vi::valid_version(v) {
-        return None;
-    }
-    let exe = tools.join(v).join("bin").join("codex.exe");
+    let exe = tools.join(current_version(tools)?).join("bin").join("codex.exe");
     exe.is_file().then_some(exe)
 }
 
@@ -361,25 +374,43 @@ pub fn usable_here() -> Option<PathBuf> {
     official_on_path_in(&sig, std::env::split_paths(&path)).or_else(|| tools_dir().ok().and_then(|t| installed_in(&t)))
 }
 
-/// 真正的環境。已有官方裝好的 codex 就直接用、不另外裝（不寫安裝記錄，因為沒有安裝）；其餘每次嘗試都寫記錄
-pub fn install_here() -> Result<String, String> {
+pub const NOT_OURS: &str = "這台的 Codex 不是 ASN 裝的，ASN 不能替它更新。請用原本安裝的方式更新。";
+
+pub fn is_ours(found: &Path) -> bool {
+    tools_dir().is_ok_and(|t| ours_in(found, &t))
+}
+
+fn ours_in(found: &Path, tools: &Path) -> bool {
+    installed_in(tools).as_deref() == Some(found)
+}
+
+fn install_unless_foreign(found: Option<&Path>, tools: &Path, install: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
+    match found {
+        Some(p) if !ours_in(p, tools) => Err(NOT_OURS.to_string()),
+        _ => install(),
+    }
+}
+
+pub fn install_here(found: Option<&Path>) -> Result<String, String> {
     let _busy = vi::InstallBusy::take()?;
+    let tools = tools_dir()?;
+    install_unless_foreign(found, &tools, || install_latest(&tools))
+}
+
+fn install_latest(tools: &Path) -> Result<String, String> {
     let target = target()?;
     let sig = super::authenticode::SystemSignatureCheck;
-    if let Some(p) = std::env::var_os("PATH").and_then(|path| official_on_path_in(&sig, std::env::split_paths(&path))) {
-        return Ok(format!("這台已經有官方裝好的 Codex（{}），直接用它，不另外安裝。", p.display()));
-    }
-    let tools = tools_dir()?;
     let setup = crate::identity::relay_home().join("setup");
     let fetch = super::net::RealFetch;
     let exec = vi::RealExec;
-    let (r, rec) = install_with_record(&Deps { fetch: &fetch, sig: &sig, exec: &exec }, &tools, &setup.join("downloads"), target);
+    let (r, rec) = install_with_record(&Deps { fetch: &fetch, sig: &sig, exec: &exec }, tools, &setup.join("downloads"), target);
     vi::write_record(&setup, &rec);
     r
 }
 
 #[cfg(test)]
 mod tests {
+    mod old_versions_7071;
     use super::*;
     use crate::agent_setup::authenticode::SignatureCheck;
     use crate::agent_setup::net::Fetch;
@@ -550,6 +581,43 @@ mod tests {
             assert!(seen.contains(&f.to_string()), "{f} 要驗");
         }
         assert!(!seen.contains(&"NOTICE.md".to_string()) && !seen.contains(&"codex-package.json".to_string()), "資料檔不驗簽章");
+    }
+
+    #[test]
+    fn 更新只換_asn_自己裝的那一份_別人裝的講明白不下載_6613() {
+        let old = "0.160.1";
+        let r = rig(tar_gz(&good_files()));
+        let bin = tools(&r).join(old).join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("codex.exe"), b"old").unwrap();
+        std::fs::write(tools(&r).join(CURRENT_FILE), old).unwrap();
+        let ours = installed_in(&tools(&r)).unwrap();
+
+        for foreign in ["npm/codex.cmd", "official/codex.exe", "OpenAI/Codex/bin/ab12/codex.exe"] {
+            let p = r.dir.path().join(foreign);
+            assert!(!ours_in(&p, &tools(&r)), "{foreign}");
+            let e = install_unless_foreign(Some(&p), &tools(&r), || run(&r).0).unwrap_err();
+            assert_eq!(e, NOT_OURS, "{foreign}");
+        }
+        assert!(r.fetch.log.borrow().is_empty(), "不能更新的就不下載");
+        assert_eq!(installed_in(&tools(&r)), Some(ours.clone()));
+
+        assert!(ours_in(&ours, &tools(&r)));
+        assert_eq!(install_unless_foreign(Some(&ours), &tools(&r), || run(&r).0).unwrap(), format!("已安裝 Codex {V}。"));
+        assert_eq!(installed_in(&tools(&r)), Some(tools(&r).join(V).join("bin").join("codex.exe")), "換到新版");
+        assert!(ours.is_file(), "正在用舊版的視窗不受影響");
+    }
+
+    #[test]
+    fn 還沒裝就直接安裝_更新到一半失敗時照舊用原本那一版_6613() {
+        let r = rig(tar_gz(&good_files()));
+        assert!(install_unless_foreign(None, &tools(&r), || run(&r).0).is_ok());
+        let now = installed_in(&tools(&r)).unwrap();
+        let mut bad = rig(tar_gz(&good_files()));
+        bad.exec = FakeExec(Ok("codex-cli 9.9.9".into()));
+        let (res, _) = install_with_record(&Deps { fetch: &bad.fetch, sig: &bad.sig, exec: &bad.exec }, &tools(&r), &r.dir.path().join("work"), T);
+        assert!(res.is_err());
+        assert_eq!(installed_in(&tools(&r)), Some(now));
     }
 
     #[test]
