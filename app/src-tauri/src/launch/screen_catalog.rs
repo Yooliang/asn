@@ -1,13 +1,3 @@
-//! 夥伴卡住的畫面種類清單：全程式只有這一份（#1813）。
-//!
-//! 以前「畫面種類 → 固定代號」（`claude_screen::status_code`）、名單上的說明（`bridge::roster`）、
-//! 電腦版的提醒文字（`ui/lib/partner/partner-notice.mjs`）各寫一份，新增一種畫面要補三處，漏一處就是「卡著沒人知道」（#1792）。
-//! 現在三處都從這裡查：
-//! - 代號：`code_of(kind)`（`status_code` 直接呼叫它）
-//! - 名單上的說明：`label_of(code)`
-//! - 提醒與終端畫面上的一行提示：產出 `ui/lib/launch/stuck-screens.mjs`（前端不能呼叫 Rust 的同步函式，
-//!   而且網頁與手機版也要能用，所以由本檔的測試產出一份進版控的檔案；內容不一致測試就紅）
-
 #![cfg_attr(not(test), allow(dead_code))]
 
 use super::claude_screen::{ClaudeScreenKind as K, BYPASS_QUESTION, BYPASS_YES, TRUST_NO, TRUST_QUESTION, TRUST_YES};
