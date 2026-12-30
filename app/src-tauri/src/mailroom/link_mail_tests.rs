@@ -160,6 +160,7 @@ async fn _8823_收發室在跑才讓補漏順便看信_沒在跑補漏不讀信_
 #[test]
 fn _8904_電腦版的補漏連自己視窗的信也看_結果交給收信() {
     let r = crate::relay::Relay::new("http://127.0.0.1:9".into(), "k".into(), "H".into(), "H-ASN".into());
+    assert!(r.active_names().iter().any(|n| n == "H-ASN"), "前提：這台有自己的視窗");
     r.set_bridge_running(true);
     let asked = r.resume_asking("resume", Some(json!({ "cursor": {}, "only_marks": true }))).unwrap();
     assert!(asked.get("exclude").is_none(), "自己視窗的信也由補漏看，有就叫醒畫面收");
@@ -199,6 +200,27 @@ async fn _8904_補漏接住而且信也看過_畫面收信改一小時保底_補
     rings.polls.caught(false);
     settle().await;
     assert_eq!(last()["mail_ms"], json!(MAIL_SLOW.as_millis() as u64), "補漏沒接住回十分鐘");
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8904_補漏看過沒有新信之後一直沒再補漏_過了有效期_畫面和代收都回十分鐘() {
+    assert_eq!(MAIL_FLOOR, Duration::from_secs(3600), "畫面最多一小時收一次");
+    let rings = std::sync::Arc::new(well());
+    let _ear = rings.subscribe();
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let to = told.clone();
+    let task = tokio::spawn(rings.polls.watch().tell(move |v| to.lock().unwrap().push(v)));
+    let last = || told.lock().unwrap().last().cloned().unwrap_or(Value::Null);
+    let base = Duration::from_millis(crate::relay::UI_STALE_MS);
+    rings.polls.caught(true);
+    rings.mail_from("resume", &Ok(quiet()));
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    assert_eq!(last()["mail_ms"], json!(MAIL_FLOOR.as_millis() as u64), "前提：剛看過信");
+    assert_eq!(rings.polls.screen_stale(base), base + MAIL_FLOOR);
+    tokio::time::sleep(WAITING_GOOD_FOR + Duration::from_secs(150)).await;
+    assert_eq!(last()["mail_ms"], json!(MAIL_SLOW.as_millis() as u64), "補漏的消息過了有效期，畫面回十分鐘");
+    assert_eq!(rings.polls.screen_stale(base), base + MAIL_SLOW, "代收門檻也回原本的");
     task.abort();
 }
 
