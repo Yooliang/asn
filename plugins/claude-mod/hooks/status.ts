@@ -1,3 +1,4 @@
+import { MAIL_FORMAT } from './frame'
 import { carriedMarks, mergeMarks, type LetterMark } from './letters'
 
 export type WinState = 'busy' | 'idle' | 'waiting_user' | 'background' | 'scheduled'
@@ -9,6 +10,7 @@ export type StatusDoc = {
   at: number
   turnId: string
   plugin: string
+  mailFormat: number
   model?: string
   effort?: Effort
   context?: { used: number; limit: number; percent: number }
@@ -196,6 +198,7 @@ export function buildStatus(
     at: now,
     turnId: p.turnId ?? '',
     plugin: `asn@${p.version || 'unknown'}`,
+    mailFormat: MAIL_FORMAT,
     ...(extra.model ? { model: extra.model } : {}),
     ...(extra.effort ? { effort: extra.effort } : {}),
     ...(extra.context ? { context: extra.context, ctxAt: extra.contextAt ?? now } : {}),

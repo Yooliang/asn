@@ -35,6 +35,7 @@ pub(super) async fn read_minimax(key: &str, now_ms: i64) -> Result<Vec<Value>, F
 }
 
 pub(super) async fn read_agy(home: &Path, bin: &Path, now_ms: i64) -> Result<(), Failure> {
+    let bin = crate::agent_setup::agy_install::launchable_async(bin.to_path_buf()).await.map_err(Failure::Other)?;
     read_agy_with(home, now_ms, |log| async move {
         let args = ["--log-file".into(), log.into_os_string(), std::ffi::OsString::from("usage"), "--json".into()];
         run_with_timeout(bin.as_os_str(), &args, &[("AGY_CLI_DISABLE_AUTO_UPDATE", "true")], std::time::Duration::from_secs(AGY_TIMEOUT_SECS)).await
