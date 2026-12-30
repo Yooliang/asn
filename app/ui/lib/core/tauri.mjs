@@ -119,7 +119,6 @@ export const desktopExtras = {
   launchCwdAdd: cwd => invoke('launch_cwd_add', { cwd }),
   launchPrefsGet: () => invoke('launch_prefs_get'),
   launchPrefsSet: prefs => invoke('launch_prefs_set', { prefs }),
-  claudeQuotaState: () => invoke('claude_quota_state'),
   piModels: force => invoke('pi_models', { force: force === true }),
   agentModels: ({ vendor, force } = {}) => invoke('agent_models', { vendor: vendor ?? null, force: force === true }),
   piProviders: force => invoke('pi_providers', { force: force === true }),
