@@ -129,7 +129,6 @@ pub fn old_process_gone(alive: bool, now_started_ms: Option<u64>, want_started_m
 #[cfg_attr(windows, allow(dead_code))]
 const USER_HZ: u64 = 100;
 
-#[cfg_attr(windows, allow(dead_code))]
 pub fn start_ticks(stat: &str) -> Option<u64> {
     stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()
 }

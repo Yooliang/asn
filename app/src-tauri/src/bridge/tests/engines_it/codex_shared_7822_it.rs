@@ -22,7 +22,7 @@ async fn _7822_對話是背景服務鎖著的_從開著的視窗裡找出那一�
     tokio::time::sleep(Duration::from_millis(2_100)).await;
     let mut windows = [open(&[], &cwd), open(&["resume", own], &cwd), open(&[], Path::new("/")), unnamed_window];
     let fresh = id_now();
-    let talk = |id: &str, name: &str| json!({ "id": id, "name": name, "cwd": cwd.to_str().unwrap() });
+    let talk = |id: &str, title: &str| json!({ "id": id, "name": title, "cwd": cwd.to_str().unwrap() });
     let cx = codex_fx(d.path(), vec![talk(&fresh, "小新"), talk(own, "小舊")], &[&fresh, own, &unnamed], true, false, &[]);
     let home = d.path().join("codex-home");
     let ticks = crate::heartbeat::start_ticks(&std::fs::read_to_string("/proc/self/stat").unwrap()).unwrap();

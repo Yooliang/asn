@@ -1,3 +1,4 @@
+#[cfg(target_os = "linux")]
 use std::path::Path;
 
 #[cfg(any(target_os = "linux", test))]
@@ -32,11 +33,6 @@ pub fn holders(home: &Path, threads: &[String]) -> Vec<u32> {
         return vec![];
     }
     std::fs::read_to_string("/proc/locks").map(|l| holders_in(&l, &files)).unwrap_or_default()
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn holders(_home: &Path, _threads: &[String]) -> Vec<u32> {
-    vec![]
 }
 
 #[cfg(test)]

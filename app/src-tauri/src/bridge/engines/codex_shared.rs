@@ -87,7 +87,7 @@ fn seat(pid: u32, started_ms: u64, cwd: &str, args: &[String]) -> Option<Seat> {
 
 #[cfg(target_os = "linux")]
 fn seats(os: &dyn crate::launch::switch::Os) -> Vec<Seat> {
-    let codex = |name: &str| crate::bridge::procscan::engine_of_process(name, &[]) == Some("codex");
+    let codex = |program: &str| crate::bridge::procscan::engine_of_process(program, &[]) == Some("codex");
     os.processes()
         .iter()
         .filter(|p| codex(&p.name))
