@@ -111,8 +111,19 @@ fn _1917_codex_開新對話_不問交接_直接換一段() {
     assert_eq!(r.status, "ok", "{}", r.detail);
     assert!(c.desk.asked.lock().unwrap().is_empty() && handoff_files(&c).is_empty());
     let words = c.desk.started.lock().unwrap()[0].words.clone();
-    assert!(words.contains("沒有留下交接") && words.contains("使用者交代：從頭來"), "{words}");
+    assert!(words.contains("沒有留下交接") && !words.contains("從頭來"), "{words}");
+    assert_eq!(*c.desk.said.lock().unwrap(), [(NEW.to_string(), "使用者交代：從頭來".to_string())], "開頭只講使用者交代的，不叫它接著做舊的");
     assert_eq!(*c.desk.held.lock().unwrap(), [true, false]);
+}
+
+#[test]
+fn _1917_codex_開新對話沒有交代_不催它接著做舊的() {
+    let c = ready(vec![]);
+    let op = mk_op("new_chat", json!({ "name": "小寇", "partner_id": c.who.to_string() }));
+    let partner = c.ops.directory_entry(&c.who.to_string()).unwrap().0;
+    let r = c.ops.execute_codex_partner(&Op { session_id: T.into(), ..op }, &partner);
+    assert_eq!(r.status, "ok", "{}", r.detail);
+    assert!(c.desk.said.lock().unwrap().is_empty() && c.desk.started.lock().unwrap().len() == 1);
 }
 
 #[test]
