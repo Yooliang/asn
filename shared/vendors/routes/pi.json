@@ -50,11 +50,8 @@
       "status": "done"
     },
     "come-back": {
-      "status": "todo",
-      "why": "還沒寫",
-      "issues": [
-        7863
-      ]
+      "status": "done",
+      "why": "ASN 開的 pi 視窗才會自己接回；沒有在 Windows、Mac 真機試過"
     },
     "switch-model": {
       "status": "done"

@@ -176,7 +176,6 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn pi_agent_dir(&self) -> PathBuf {
         crate::launch::pi_setup::agent_dir(std::env::var("PI_CODING_AGENT_DIR").ok().as_deref(), &crate::identity::home_dir())
     }
-    /// 接手（0.2 A5）：用本機 pi 的啟動設定，在 cwd 用 --session 開一個由 ASN 管理的 pi。回外層視窗 PID（測試換成假的）
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_session(config, name, cwd, session_file, false)
     }
@@ -423,7 +422,6 @@ pub(crate) const WAKE_UNCONFIRMED: &str = "視窗已送出，但一直沒看到�
 const NO_RECORD: &str = "找不到原本的對話紀錄，只能開新的夥伴";
 /// 喚醒時後台帶來的對話編號不能用（空的、格式不對）
 const NO_SESSION_ID: &str = "這位夥伴沒有可接回的對話，只能開新的夥伴";
-/// 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）；畫面端的 `SESSION_OWNED_TEXT` 與它逐字相同，測試會對照
 const SESSION_OWNED: &str = "這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴";
 
 fn failed(detail: impl Into<String>) -> OpResult {

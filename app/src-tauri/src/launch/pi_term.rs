@@ -255,7 +255,6 @@ mod tests {
     #[test]
     fn _2846_上一次沒讀走的旗標_不會讓這次開窗之前就失敗的_pi_被當成暫時接不回() {
         super::super::win_term::mark_parked();
-        // 沒有 pi 這個啟動設定：還沒開窗就失敗
         let cfg = super::super::config::LaunchConfig { profiles: Default::default(), cwd_allow: vec![], max_per_hour: 6 };
         assert!(super::super::local::start_pi_session(&cfg, "小皮", "D:\\p", "D:\\p\\x.jsonl", false).is_err());
         assert!(!super::super::win_term::take_parked(), "入口要清掉上一次的旗標");
