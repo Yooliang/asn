@@ -9,11 +9,8 @@ pub(super) struct Sample {
 }
 
 pub(super) fn resolve_command(profile: &str, config: &LaunchConfig) -> Result<String, String> {
-    let vendor = vendor_adapter::for_asn_terminal(profile);
-    if vendor.is_none() && profile != "grok" {
-        return Err("終端只允許 agy 與 grok，不能指定其他指令".into());
-    }
-    let key = vendor.map_or(profile, |v| v.launch_key());
+    let vendor = vendor_adapter::for_asn_terminal(profile).ok_or("終端只允許 agy 與 grok，不能指定其他指令")?;
+    let key = vendor.launch_key();
     let prof = config.profiles.get(key).ok_or_else(|| format!("這台電腦的啟動設定裡沒有 {profile}"))?;
     if prof.disabled {
         return Err(if prof.disabled_reason.is_empty() { format!("{profile} 目前無法啟動") } else { prof.disabled_reason.clone() });
@@ -102,7 +99,7 @@ pub(super) fn reclaim_candidate(t: &StoreTerm) -> bool {
 
 pub(super) fn profile_reclaimable(profile: &str, kind: &str) -> bool {
     match kind {
-        "" => vendor_adapter::for_asn_terminal(profile).is_some() || profile == "grok" || profile == "pi",
+        "" => vendor_adapter::for_asn_terminal(profile).is_some() || profile == "pi",
         super::win_term::KIND_CLAUDE | super::win_term::KIND_WINDOW => profile == kind,
         _ => false,
     }
