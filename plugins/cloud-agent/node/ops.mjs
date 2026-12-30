@@ -25,13 +25,14 @@ async function rename(people, i, name, renamed) {
   let res
   try { res = await api('partner_sync', { method: 'POST', body: { windows } }) }
   catch (e) {
-    if (e.status < 500) return no('ASN 沒有收下這個名字，名字沒有改，請換一個')
+    if (e.status === 400) return no('ASN 沒有收下這個名字，名字沒有改，請換一個')
+    if (e.status < 500) return no('ASN 現在不收改名，名字沒有改，請稍後再試')
     await renamed(null)
     return { status: 'unconfirmed', detail: 'ASN 沒有回應，還不確定有沒有改成' }
   }
   if (res.dropped?.length || res.refused?.includes(people[i].partner_id)) return no('ASN 沒有收下這個名字，名字沒有改，請換一個')
   const was = cfg.names[i]
-  saveName(i, name)
+  try { saveName(i, name) } catch (e) { await renamed(null); throw e }
   moveReport(was, name)
   moveDoing(was, name)
   await renamed({ i, was })

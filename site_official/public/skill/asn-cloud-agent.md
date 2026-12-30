@@ -653,10 +653,12 @@ function renames() {
 const shownAs = (written, { names }) => (typeof names[written] === 'string' && names[written] ? names[written] : written)
 export function nameOf(said) {
   if (cfg.names.includes(said)) return said
-  const { names, former } = renames()
-  return names[said] ?? former[said] ?? said
+  const kept = renames(), { names, former } = kept
+  const now = names[said] ?? former[said] ?? said
+  const who = people.find(p => p.includes(said) || p.some(x => names[x] === now))
+  return who && !cfg.names.includes(now) ? shownAs(who.at(-1), kept) : now
 }
-export const heldNameOf = written => renames().names[written] ?? nameOf(written)
+export const heldNameOf = written => (people.some(p => p.at(-1) === written) ? shownAs(written, renames()) : nameOf(written))
 const storedRelayUrl = env('RELAY_URL').replace(/\/+$/, '')
 export const cfg = {
   home: HOME,
@@ -1685,7 +1687,7 @@ async function register(agents) {
 
 async function renamed(change) {
   registered = false
-  if (change) await roster(change)
+  await roster(change)
 }
 
 const OPS_WAIT_MS = 90_000
@@ -3399,13 +3401,14 @@ async function rename(people, i, name, renamed) {
   let res
   try { res = await api('partner_sync', { method: 'POST', body: { windows } }) }
   catch (e) {
-    if (e.status < 500) return no('ASN 沒有收下這個名字，名字沒有改，請換一個')
+    if (e.status === 400) return no('ASN 沒有收下這個名字，名字沒有改，請換一個')
+    if (e.status < 500) return no('ASN 現在不收改名，名字沒有改，請稍後再試')
     await renamed(null)
     return { status: 'unconfirmed', detail: 'ASN 沒有回應，還不確定有沒有改成' }
   }
   if (res.dropped?.length || res.refused?.includes(people[i].partner_id)) return no('ASN 沒有收下這個名字，名字沒有改，請換一個')
   const was = cfg.names[i]
-  saveName(i, name)
+  try { saveName(i, name) } catch (e) { await renamed(null); throw e }
   moveReport(was, name)
   moveDoing(was, name)
   await renamed({ i, was })
@@ -4200,12 +4203,14 @@ def rename(name):
         return {"status": "failed", "detail": "沒有收到新名字，請再試一次"}
     was, partner = NAME, read_json(PARTNER, {})
     window = {"name": name, "partner_id": partner.get("partner_id"), "engine": ENGINE}
+    write_json(PARTNER, {**partner, "name": None})
     status, out = api("partner_sync", "POST", {"windows": [window]})
     if status == 0 or status >= 500:
-        write_json(PARTNER, {**partner, "name": None})
         return {"status": "unconfirmed", "detail": "ASN 沒有回應，還不確定有沒有改成"}
     if status != 200 or out.get("dropped") or out.get("refused"):
-        return {"status": "failed", "detail": "ASN 沒有收下這個名字，名字沒有改，請換一個"}
+        write_json(PARTNER, partner)
+        why = "ASN 沒有收下這個名字，名字沒有改，請換一個" if status in (200, 400) else "ASN 現在不收改名，名字沒有改，請稍後再試"
+        return {"status": "failed", "detail": why}
     keep_name(was, name)
     NAME = name
     write_json(PARTNER, {**window, "node": NODE})
