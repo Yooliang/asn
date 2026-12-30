@@ -61,7 +61,7 @@ export const TEXT = {
 
 export const COLUMNS = ['名字', '引擎', '程序編號', '記憶體', '開了多久', '狀態', '壓縮次數', '運行位置', '操作']
 
-const ENGINE_TEXT = { claude: 'Claude', pi: 'pi', codex: 'Codex', gemini: 'Gemini', agy: 'agy', grok: 'Grok', asn: 'ASN', acp: '內建工作者' }
+const ENGINE_TEXT = { claude: 'Claude', pi: 'pi', codex: 'Codex', gemini: 'Gemini', agy: 'agy', grok: 'Grok', asn: 'ASN', acp: '背景夥伴' }
 export const engineText = e => {
   const k = String(e ?? '').trim().toLowerCase()
   return ENGINE_TEXT[k] ?? (k || DASH)
