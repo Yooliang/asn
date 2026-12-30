@@ -90,7 +90,7 @@ async fn 私信寄給自動回信視窗_交給_worker_即_ack_回答照既有信
     h.core.pull("test", T0).await;
     let said = h.said();
     assert_eq!(heads(&said), vec![(uid(1), ME.to_string()), (uid(2), ME.to_string())]);
-    assert!(said[0].contains("engine=claude reply=yes"));
+    assert!(said[0].contains("\n要回信：是，你這一輪最後的回答會原樣寄回去\n"));
     assert!(!said[0].contains("【要回信】") && !said[0].contains("往來記錄在"), "回答由橋代寄：不附 asn_send 指示、不附往來記錄路徑\n{}", said[0]);
     assert!(said[0].contains("內文-1"));
     assert_eq!(h.fr.acked(), vec![uid(1), uid(2)], "交給自己的 worker 就算已轉交，沿用既有的 ack 時機");
@@ -161,7 +161,7 @@ async fn 群組叫醒_節點成員與視窗成員都交給它_回覆貼回群組
     assert_eq!(hs.len(), 2);
     assert!(hs.iter().all(|(_, to)| to == ME));
     assert_eq!(hs[0].0, crate::bridge::rooms::room_uuid("R1", 2, "T~T-linux"));
-    assert!(said[0].contains("[群組 專案群] trust=member from=W/W-政策 #2"));
+    assert!(said[0].contains("\n群組：專案群\n") && said[0].contains("\n信任等級：member\n序號：#2\n"));
     assert!(h.fr.acked().is_empty(), "群組沒有信箱可 ack");
     assert!(h.core.pending.iter().all(|p| p.state == State::Waiting && p.room.is_some()), "已轉交、等回覆");
     let txt = format!(

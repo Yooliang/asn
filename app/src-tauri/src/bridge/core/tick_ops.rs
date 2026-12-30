@@ -19,9 +19,6 @@ impl Core {
         }
     }
 
-    // ---- 逾時 ----
-    /// 轉交後 nudge_ms 還沒看到回覆、收件視窗已回到閒置：提醒收件視窗一次（同一份 pending 狀態機，旗標 nudged 不重複）。
-    /// 視窗忙碌（或狀態不是 idle，例如使用者正在打字）不插話，下一輪再看；回了就不提醒
     pub(super) async fn nudge_window(&mut self, id: &str) {
         let Some(i) = self.idx(id) else { return };
         let p = self.pending[i].clone();
@@ -31,6 +28,12 @@ impl Core {
         }
         let idle = self.window(p.target_id.as_ref()).is_some_and(|a| a.status.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("idle")));
         if !idle {
+            return;
+        }
+        self.ledger_replied(&[id.to_string()]).await;
+        let Some(i) = self.idx(id) else { return };
+        if self.replied_directly(id) {
+            self.pending[i].nudged = true;
             return;
         }
         self.pending[i].nudged = true;
@@ -44,9 +47,8 @@ impl Core {
         self.persist();
     }
 
-    /// 一封「超過等待時間還沒回」的信：不再通知寄件人（寄件人看已讀狀態就知道；擁有者 10/22 裁示）。
-    /// 只把信轉成 Notified（保留著等遲到的回覆照常寄回）；已經回過的直接清掉
     pub(super) async fn settle_timeout(&mut self, id: &str) {
+        self.ledger_replied(&[id.to_string()]).await;
         let Some(i) = self.idx(id) else { return };
         let now = self.now;
         if self.pending[i].replied {
@@ -180,6 +182,7 @@ impl Core {
                     }
                     continue;
                 }
+                self.ledger_replied(&[id.clone()]).await;
                 if self.answered_anyway(&p) {
                     self.log.line(&format!("forward unconfirmed but {} already replied id={id}: no timeout notice", p.target));
                     self.ack_ids(&[id.clone()]).await;
