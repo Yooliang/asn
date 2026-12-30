@@ -282,7 +282,7 @@
     "app/ui/lib/term/term-panel.mjs": 22,
     "app/ui/lib/term/term-paste.mjs": 1,
     "app/ui/lib/term/term-remote-input.mjs": 15,
-    "app/ui/lib/term/term-remote.mjs": 15,
+    "app/ui/lib/term/term-remote.mjs": 14,
     "app/ui/lib/term/term-server-setting.mjs": 24,
     "app/ui/lib/term/term-view.mjs": 21,
     "app/ui/lib/term/term-viewed.mjs": 4,
