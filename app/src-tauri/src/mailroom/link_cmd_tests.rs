@@ -14,7 +14,7 @@ impl Way {
     pub(crate) const BOTH: [Way; 2] = [Way::Bell, Way::Link];
 }
 
-const COMMANDS: [(&str, bool, BellAction); 7] = [
+const COMMANDS: [(&str, bool, BellAction); 8] = [
     ("perm_req", true, BellAction::WakePerm),
     ("term_req", true, BellAction::WakeTerm),
     ("fp_show", true, BellAction::WakeFpShow),
@@ -22,6 +22,7 @@ const COMMANDS: [(&str, bool, BellAction); 7] = [
     ("acct_switch", false, BellAction::WakeAcctSwitch),
     ("view_req", false, BellAction::WakeView),
     ("acct_ask", true, BellAction::WakeAcctReport),
+    ("screen_read", true, BellAction::WakeScreenRead),
 ];
 
 pub(crate) struct Line {

@@ -10,6 +10,10 @@ pub(super) fn spawn(program: PathBuf, cwd: PathBuf, env: Vec<(String, String)>) 
     Spawn { program, args: args.map(String::from).to_vec(), cwd: Some(cwd), env, merge_stderr: false }
 }
 
+pub(super) fn installed() -> bool {
+    crate::agent_tools::resolve_binary("claude").is_some()
+}
+
 pub async fn read_with_claude(data_dir: &Path, screen: &Screen) -> Result<Reading, String> {
     let program = crate::agent_tools::resolve_binary("claude").ok_or("no claude on this computer")?;
     let cwd = data_dir.join("screen-reading");

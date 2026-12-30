@@ -262,6 +262,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
                         crate::bell::wake_perm(ring, p);
                     }
                     if acct_wake {
+                        crate::bell::wake_screen_read(ring);
                         crate::bell::wake_acct(ring, &crate::acct_remote::INCOMING_WAKE);
                         crate::bell::wake_acct_report(ring, &crate::claude_login::WAKE);
                     }

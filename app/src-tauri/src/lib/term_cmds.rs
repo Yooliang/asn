@@ -157,6 +157,8 @@ pub(super) fn start_perm_remote_poller(
     use tauri::Manager;
     relay.set_caps_source(perm_remote::ASK_SERVE_CAP, std::sync::Arc::new(perm_remote::serve_caps));
     relay.set_caps_source(perm_remote::ASK_SHOW_CAP, std::sync::Arc::new(perm_remote::show_caps));
+    let reader = app.clone();
+    tauri::async_runtime::spawn(launch::screen_reading::others::serve(relay.clone(), data_dir.clone(), move || reader.state::<auth::AuthState>().status().signed_in));
     tauri::async_runtime::spawn(perm_remote::run_poller(relay, terms, data_dir, perm_wake, move || app.state::<auth::AuthState>().status().signed_in));
 }
 
