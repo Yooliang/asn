@@ -37,7 +37,7 @@ const start = ($: any) => $.session.start({ cwd: '/', surface: 'terminal', isInt
 test('純函式：路徑、內容、詳情字串、最終狀態', () => {
   expect(statusPath('C:\\Users\\u\\', 'a')).toBe('C:\\Users\\u/.asn/status/a.json')
   expect(buildStatus({ sessionId: 'a', state: 'busy', turnId: 't', version: '1.2.3' }, 5)).toEqual({
-    sessionId: 'a', state: 'busy', detail: '', at: 5, turnId: 't', plugin: 'asn@1.2.3',
+    sessionId: 'a', state: 'busy', detail: '', at: 5, turnId: 't', plugin: 'asn@1.2.3', mailFormat: 2,
   })
   expect(questionDetail({ questions: [{ question: 'x'.repeat(100) }] })).toBe(`AskUserQuestion：${'x'.repeat(80)}`)
   expect(cronDetail([{ schedule: '20 13 22 10 *', recurring: false }])).toBe('ScheduleWakeup 13:20')

@@ -1,4 +1,4 @@
-// 純函式：組 argv、判斷 Bash 命令。不碰 $，方便測試。
+import { FRAME_HEAD, readFrame } from './frame.ts'
 
 export type SendInput = {
   to?: string
@@ -206,19 +206,47 @@ export function guardBash(command: string): string | undefined {
 
 export function startNotice(version: string): string {
   const v = version.trim() || '（版本不明）'
-  return `這台電腦裝了 ASN ${v}（AI 夥伴與人互寄信件的收發室）。收到「[RELAY 來信]」、要寄信或回信、被問到 ASN 版本或新功能時，先看 asn 技能：裡面有 asn-cli 用法、信任等級規則與各版更新說明。回本人（擁有者）的話，把要給他的字用 \`\`\`asn <信件編號> 區段包起來（編號可省略），包住的部分才會寄到他手機，沒包的不寄。`
+  return `這台電腦裝了 ASN ${v}（AI 夥伴與人互寄信件的收發室）。收到「${FRAME_HEAD}」或「[RELAY 來信]」、要寄信或回信、被問到 ASN 版本或新功能時，先看 asn 技能：裡面有 asn-cli 用法、信任等級規則與各版更新說明。回本人（擁有者）的話，把要給他的字用 \`\`\`asn <信件編號> 區段包起來（編號可省略），包住的部分才會寄到他手機，沒包的不寄。`
 }
 
 export type AsnBlock = { id?: string; body: string; closed: boolean }
 
+const REPLY_OPEN = /^ {0,3}\[ASN_REPLY(?:\s+([^\]]*))?\]\s*(.*)$/i
+const REPLY_END = '[ASN_REPLY_END]'
+const FENCE = /^(\s*)(`{3,}(?=[^`]*$)|~{3,})\s*(.*)$/
+const fenceEnd = (lines: readonly string[], from: number, marks: string): number =>
+  lines.findIndex((l, i) => i > from && l.trim().startsWith(marks) && l.trim().split(marks[0] as string).join('') === '')
+
 export function asnBlocks(text: string): AsnBlock[] {
   const out: AsnBlock[] = []
+  let reply: { id?: string; lines: string[] } | undefined
   let fence: { mark: string; size: number; indent: number; asn?: { id?: string; lines: string[] } } | undefined
   const push = (b: { id?: string; lines: string[] }, closed: boolean) => {
     const body = b.lines.join('\n').replace(/^\s*\n/, '').trimEnd()
     if (body) out.push({ ...(b.id ? { id: b.id } : {}), body, closed })
   }
-  for (const line of text.split(/\r?\n/)) {
+  const lines = text.split(/\r?\n/)
+  let codeEnd = -1
+  for (const [at, line] of lines.entries()) {
+    const begin = fence || at <= codeEnd ? null : REPLY_OPEN.exec(line)
+    if (begin) {
+      if (reply) push(reply, true)
+      const id = new RegExp(UUID).exec(begin[1] ?? '')?.[0]?.toLowerCase()
+      reply = { ...(id ? { id } : {}), lines: [] }
+    }
+    if (reply) {
+      const said = begin ? (begin[2] as string) : line
+      const kept = said.trimEnd()
+      const marks = at > codeEnd ? FENCE.exec(said)?.[2] : undefined
+      if (marks) codeEnd = fenceEnd(lines, at, marks)
+      const last = at > codeEnd && kept.toUpperCase().endsWith(REPLY_END)
+      reply.lines.push(last ? kept.slice(0, -REPLY_END.length).trimEnd() : said)
+      if (last) {
+        push(reply, true)
+        reply = undefined
+      }
+      continue
+    }
     if (fence) {
       const end = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1]
       if (end && end[0] === fence.mark && end.length >= fence.size) {
@@ -227,7 +255,7 @@ export function asnBlocks(text: string): AsnBlock[] {
       } else if (fence.asn) fence.asn.lines.push(line.replace(new RegExp(`^ {0,${fence.indent}}`), ''))
       continue
     }
-    const open = /^(\s*)(`{3,}(?=[^`]*$)|~{3,})\s*(.*)$/.exec(line)
+    const open = FENCE.exec(line)
     if (!open) continue
     const [, lead = '', marks = '', info = ''] = open
     const asn = marks[0] === '`' && lead.length <= 3 ? /^asn(?:\s+(.*))?$/.exec(info.trim()) : null
@@ -235,6 +263,7 @@ export function asnBlocks(text: string): AsnBlock[] {
     fence = { mark: marks[0] as string, size: marks.length, indent: lead.length, ...(asn ? { asn: { ...(id ? { id } : {}), lines: [] } } : {}) }
   }
   if (fence?.asn) push(fence.asn, false)
+  if (reply) push(reply, false)
   return out
 }
 
@@ -296,10 +325,6 @@ export type RelayHead = {
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 
-// 解析開頭文字。不是 `[RELAY 來信]` 開頭回 undefined。
-// 第一行：[RELAY 來信] trust=<owner|member> from=<回信位址> to=<視窗> id=<信件id> engine=… reply=<yes|no>（舊信沒有 reply 欄位）
-// 第二行：寄件人：<可讀說明>
-// 第三行（只有 reply=yes）：【要回信】回信位址=<位址> 信件編號=<id>：…（值不含空白，遇空白或全形冒號結束）
 const WHOLE_PASTE = /^<pasted_content id="([0-9a-f]{4})">\r?\n([\s\S]*?)\r?\n<\/pasted_content id="\1">\s*$/
 
 export function unwrapPasted(text: string): string {
@@ -310,7 +335,7 @@ function envelope(text: string): { sender: string; body: string } | undefined {
   const tag = /<cross-session-message\b[^>]*>\s*/.exec(text)
   if (!tag) return undefined
   const body = text.slice(tag.index + tag[0].length)
-  if (!body.startsWith('[RELAY 來信]')) return undefined
+  if (!body.startsWith('[RELAY 來信]') && !body.startsWith(FRAME_HEAD)) return undefined
   return { sender: /\sfrom-name="([^"]*)"/.exec(tag[0])?.[1] ?? '', body }
 }
 
@@ -342,7 +367,13 @@ export async function resolveMailbox(
 
 export function parseRelayHead(text: string): RelayHead | undefined {
   const s = String(text ?? '').replace(/^﻿/, '').trimStart()
-  const lines = unwrapPasted(s).split(/\r?\n/)
+  const letter = unwrapPasted(s)
+  const frame = readFrame(letter)
+  if (frame) {
+    const { room, trust, address, id, reply, sender, body } = frame
+    return room ? undefined : { trust, from: address, id, reply, sender, body }
+  }
+  const lines = letter.split(/\r?\n/)
   const first = lines[0] ?? ''
   if (!first.startsWith('[RELAY 來信]')) return undefined
   const trust = /\strust=(\S+)/.exec(first)?.[1] ?? ''
