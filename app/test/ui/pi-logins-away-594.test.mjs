@@ -62,12 +62,17 @@ test('#594 別台的授權分頁：只看得到狀態，沒有登入和重新檢
 })
 
 test('#594 別台的授權分頁：離線、沒有清單、讀不到，各說一句，不會變成已登入或整塊不見', async () => {
-  const seen = (dev, of, failed) => { let out; return page(dev, of, m => { const box = m.find('[data-vendor="pi"]'); out = [box.querySelector('small').textContent, box.querySelectorAll('[data-provider]').length] }, failed).then(() => out) }
+  const said = []
+  const write = m => said.push(`${m.find('[data-vendor="pi"] small').textContent}${m.findAll('[data-vendor="pi"] [data-provider]').map(r => r.dataset.state)}`)
   const listed = { M: piLoginsAway(LAUNCHER(MODELS)) }
-  assert.deepEqual(await seen(device({ key: 'M', online: false }), listed), ['離線，看不到狀態。', 0])
-  const [unlisted, rows] = await seen(device({ key: 'M' }), { M: piLoginsAway(null, { f: { provider: 'anthropic', name: '小派' } }) })
-  assert.match(unlisted, /^看不到這台電腦的 pi 登入了哪幾家/)
-  assert.equal(rows, 1, '失效的那家照樣列')
-  assert.match((await seen(device({ key: 'M' }), {}, true))[0], /^讀不到這台電腦的回報/)
-  assert.deepEqual(await seen(device({ key: 'M' }), listed, true), [T.awayNote({ listed: true }, true), 2], '之前讀到的照樣給看')
+  await page(device({ key: 'M', online: false }), listed, write)
+  await page(device({ key: 'M' }), { M: piLoginsAway(null, { f: { provider: 'anthropic', name: '小派' } }) }, write)
+  await page(device({ key: 'M' }), {}, write, true)
+  await page(device({ key: 'M' }), listed, write, true)
+  assert.deepEqual(said, [
+    '離線，看不到狀態。',
+    '看不到這台電腦的 pi 登入了哪幾家：可能都還沒登入，或那台還在查。lost',
+    '讀不到這台電腦的回報，不知道 pi 登入了哪幾家。等一下會自動再讀。',
+    `${T.awayNote({ listed: true }, true)}in,in`,
+  ])
 })
