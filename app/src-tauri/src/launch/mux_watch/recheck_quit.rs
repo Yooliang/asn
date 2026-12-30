@@ -1,6 +1,5 @@
 //! 要求立刻再查一次、等下一輪，以及使用者自己結束程式的記號。
 use super::*;
-use crate::launch::watch_ledger::Sealed;
 
 /// 使用者自己結束 ASN（比照 #788「自己關的不接」）：忘掉記著的 mux，之後 ASN 不在時 mux 才掛掉，下次啟動不補報、不接回
 /// 有人要求馬上多看一輪（#1887：讀畫面連續失敗，可能是終端服務卡住）。監看的等待會提早結束去看
@@ -33,6 +32,7 @@ pub fn wait_tick(total_ms: u64, step_ms: u64, sleep: &dyn Fn(u64), take: &dyn Fn
 pub(super) static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn note_user_quit(work_dir: &Path, ledger: Option<&WatchLedger>, mux: Option<Option<(u32, u64)>>) {
+    use crate::launch::watch_ledger::Sealed;
     QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
     let file = state_file(work_dir);
     let gone = file.as_ref().zip(mux).is_some_and(|(f, live)| Watch::load(f, None).seen.is_some_and(|s| live != Some(s.mux)));

@@ -175,7 +175,6 @@ mod tests {
         assert!(l.lock().sealed.is_some());
     }
 
-    /// 監看狀態檔只有一個地方真的寫它。掃所有出現 `STATE_FILE` 這個詞的正式碼檔（別的檔 `use` 之後用裸名寫檔也抓得到）
     #[test]
     fn _2578_p1_守門_監看狀態檔只有一支寫檔函式() {
         use crate::settings::src_scan::{prod_files, strip_comments};
@@ -239,7 +238,6 @@ mod tests {
         let note = body(&watch, "pub fn note_user_quit(");
         assert!(note.find("l.seal(").expect("封存") < note.find("remove_file(").expect("刪檔"));
         assert!(note.contains("elog!(\"結束時監看狀態檔刪不掉：{:?}\", e.kind());"), "刪不掉要記");
-        // 刪檔只有結束那一處：共用紀錄這一支不刪
         let own = src("launch/watch_ledger.rs", include_str!("watch_ledger.rs"));
         assert!(own.contains("pub fn seal(&self, how: Sealed) {") && !own.contains("remove_file"), "刪檔只留在 note_user_quit");
     }

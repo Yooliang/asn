@@ -394,7 +394,6 @@ fn 使用者自己結束_忘掉記著的_mux_之後不補報() {
     assert!(f.exists());
     note_user_quit(d.path(), None, None);
     assert!(!f.exists());
-    // 下次啟動：沒有記著的 mux，mux 不在也不算事故
     let mut w2 = Watch::load(&f, None);
     assert_eq!(w2.tick(&obs(None, &[]), TICK_MS), None);
     assert_eq!(w2.tick(&obs(None, &[]), 2 * TICK_MS), None);

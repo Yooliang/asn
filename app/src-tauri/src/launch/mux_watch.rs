@@ -184,7 +184,6 @@ pub struct Watch {
     /// 上一輪就看不到 mux（還沒下結論）
     #[serde(skip)]
     suspect: bool,
-    /// 載入時因為開機時間變了（重開機）而丟掉了記著的 mux（只給啟動紀錄用，不存檔）
     #[serde(skip)]
     dropped_by_reboot: bool,
     #[serde(skip)]
