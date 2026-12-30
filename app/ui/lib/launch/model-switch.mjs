@@ -30,8 +30,7 @@ export function canOfferModelSwitch(friend, { selfNode, engine }) {
 export function modelSwitchBlock(friend, { selfNode, engine }) {
   if (!friend) return '沒有選到夥伴'
   if (friend.pending) return '視窗還在開啟中'
-  // 名單上 ACP 工作者的 engine 是 gemini／grok 等，要用 partnerEngine 判斷；它們的切換模型走夥伴管理（actionbar.mjs 的 modelViaPartnerOp）
-  if (partnerEngine(friend) === 'acp') return '內建通道執行，沒有視窗'
+  if (partnerEngine(friend) === 'acp') return '在背景執行，沒有視窗'
   if (engine !== 'claude') return '這個引擎還不能切換模型'
   if (friend.node !== selfNode) return '視窗在另一台電腦上'
   return ''

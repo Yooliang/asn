@@ -38,7 +38,7 @@ export function consoleBlock(friend, selfNode) {
   if (!friend) return '沒有選到夥伴'
   if (friend.room === true) return '群組沒有終端可看'
   if (friend.pending) return '視窗還在開啟中'
-  if (partnerEngine(friend) === 'acp') return '內建通道執行，沒有視窗'
+  if (partnerEngine(friend) === 'acp') return '在背景執行，沒有視窗'
   if (friend.node !== selfNode) return '視窗在另一台電腦上'
   return ''
 }
@@ -78,7 +78,7 @@ const OFFLINE_WHY = '夥伴離線，要先喚醒'
 const slot = (key, label, why) => ({ key, label, ok: !why, reason: why ? briefWhy(why) : '' })
 
 function windowSlot(f, engine, ctx) {
-  if (engine === 'acp') return { key: 'window', label: ACP_LABEL, ok: false, reason: '內建通道執行，沒有視窗' }
+  if (engine === 'acp') return { key: 'window', label: ACP_LABEL, ok: false, reason: '在背景執行，沒有視窗' }
   if (ctx.termStuck === true && f.status === 'offline' && !ctx.phone) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
   const wake = wakeButtonView(f, ctx.ops ?? {})
   if (wake.show) return { ...slot('window', WAKE_LABEL, wake.ok ? '' : (wake.reason || '現在不能喚醒')), wake: true }
