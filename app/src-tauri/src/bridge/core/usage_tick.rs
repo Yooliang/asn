@@ -72,6 +72,7 @@ pub(crate) fn usage_send_due(generation: u64, sent_generation: u64, now: u64, se
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Patrol {
     Yes,
+    WhenTold,
     NoTotalsSource,
 }
 
@@ -85,19 +86,28 @@ const USAGE_VENDORS: &[UsageVendor] = &[
     UsageVendor { engine: "claude", patrol: Patrol::Yes, handoff: true },
     UsageVendor { engine: "codex", patrol: Patrol::Yes, handoff: false },
     UsageVendor { engine: "pi", patrol: Patrol::Yes, handoff: false },
-    UsageVendor { engine: "acp", patrol: Patrol::NoTotalsSource, handoff: false },
+    UsageVendor { engine: "acp", patrol: Patrol::WhenTold, handoff: false },
     UsageVendor { engine: "aegis", patrol: Patrol::NoTotalsSource, handoff: false },
     UsageVendor { engine: "agy", patrol: Patrol::NoTotalsSource, handoff: false },
 ];
 
-fn patrolled_vendor(w: &roster::Window) -> Option<&'static UsageVendor> {
-    USAGE_VENDORS.iter().find(|v| v.engine == w.engine && v.patrol == Patrol::Yes)
+fn vendor_of(w: &roster::Window) -> Option<&'static UsageVendor> {
+    USAGE_VENDORS.iter().find(|v| v.engine == w.engine)
 }
 
 pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::usage_totals::Target> {
+    let told = crate::bridge::usage_totals::acp::totals();
+    targets_with(windows, |sid| told.contains_key(sid))
+}
+
+fn targets_with(windows: &[roster::Window], told: impl Fn(&str) -> bool) -> Vec<crate::bridge::usage_totals::Target> {
     windows
         .iter()
-        .filter(|w| patrolled_vendor(w).is_some())
+        .filter(|w| match vendor_of(w).map(|v| v.patrol) {
+            Some(Patrol::Yes) => true,
+            Some(Patrol::WhenTold) => w.session_id.as_deref().is_some_and(&told),
+            Some(Patrol::NoTotalsSource) | None => false,
+        })
         .filter_map(|w| {
             let sid = w.session_id.clone().filter(|s| roster::valid_sid(s))?;
             Some((w.partner_id.clone()?, sid.clone(), crate::bridge::compact::count_of(&sid)))
@@ -106,7 +116,7 @@ pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::us
 }
 
 fn no_handoff_sids(windows: &[roster::Window]) -> Vec<String> {
-    windows.iter().filter(|w| patrolled_vendor(w).is_some_and(|v| !v.handoff)).filter_map(|w| w.session_id.clone()).collect()
+    windows.iter().filter(|w| vendor_of(w).is_some_and(|v| v.patrol != Patrol::NoTotalsSource && !v.handoff)).filter_map(|w| w.session_id.clone()).collect()
 }
 
 fn split_codex(rows: Vec<serde_json::Value>, codex: &[String]) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
@@ -137,7 +147,9 @@ mod tests {
         let got: Vec<(&str, Option<u32>)> = t.iter().map(|x| (x.1.as_str(), x.2)).collect();
         assert_eq!(got, vec![("sess-aaaa", None), ("019b2c3d-0000-7000-8000-00000000000c", None), ("sess-pppp", None)]);
         assert!(t.iter().all(|x| x.0.to_string() == ok));
-        assert_eq!(no_handoff_sids(&ws), vec!["019b2c3d-0000-7000-8000-00000000000c".to_string(), "sess-pppp".to_string()], "自動交接只管 Claude：Codex 與 pi 的列不帶次數");
+        assert_eq!(no_handoff_sids(&ws), vec!["019b2c3d-0000-7000-8000-00000000000c".to_string(), "sess-dddd".to_string(), "sess-pppp".to_string()], "自動交接只管 Claude：其他家的列不帶次數");
+        let told: Vec<String> = targets_with(&ws, |sid| sid == "sess-dddd").into_iter().map(|t| t.1).collect();
+        assert_eq!(told, vec!["sess-aaaa", "019b2c3d-0000-7000-8000-00000000000c", "sess-dddd", "sess-pppp"], "背景工作者有累積用量的才巡（#7808）");
     }
 
     #[test]

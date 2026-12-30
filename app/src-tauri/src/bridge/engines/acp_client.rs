@@ -41,6 +41,7 @@ pub struct AcpClient {
     main: Arc<Mutex<String>>,
     usage: Arc<Mutex<SessionIdTable<ContextRead>>>,
     left: Left,
+    spent: Arc<Mutex<Option<Spent>>>,
 }
 
 #[derive(Clone)]
@@ -171,7 +172,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, main, usage, left })
+        Ok(AcpClient { rpc, chunks, main, usage, left, spent: Arc::default() })
     }
 
     pub fn pid(&self) -> u32 {
@@ -234,11 +235,15 @@ impl AcpClient {
             self.left.check();
         }
         let r = r?;
+        *self.spent.lock().unwrap() = Spent::of_turn(&r);
         let out = self.chunks.lock().unwrap().entry(sid.to_string()).or_default().take_own(r.pointer("/_meta/promptId").and_then(Value::as_str));
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
     }
     pub fn context_read(&self, sid: &str) -> ContextRead {
         self.usage.lock().unwrap().get(sid).copied().unwrap_or(ContextRead::Unheard)
+    }
+    pub fn take_spent(&self) -> Option<Spent> {
+        self.spent.lock().unwrap().take()
     }
     fn keep_only(&self, sid: &str) {
         self.chunks.lock().unwrap().retain(|k, _| k == sid);
@@ -254,6 +259,8 @@ impl AcpClient {
 
 const PLAN_READY: &str = "x.ai/exit_plan_mode";
 
+mod turn_spent;
+pub use turn_spent::Spent;
 #[cfg(test)]
 mod left_tests;
 #[cfg(test)]

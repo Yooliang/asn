@@ -178,5 +178,7 @@ async function prompt(m) {
   if (/@@LATE\s/.test(body)) await new Promise(r => setTimeout(r, 600))
   if (t0) say(sid, promptId, reply)
   else out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
-  out({ id: m.id, result: { stopReason: 'end_turn', ...(t0 ? { _meta: { promptId } } : {}) } })
+  const spent = process.env.FAKE_ACP_TURN_USAGE
+  const meta = { ...(t0 ? { promptId } : {}), ...(spent ? { usage: JSON.parse(spent) } : {}) }
+  out({ id: m.id, result: { stopReason: /@@CANCELLED/.test(body) ? 'cancelled' : 'end_turn', ...(Object.keys(meta).length ? { _meta: meta } : {}) } })
 }
