@@ -10,21 +10,11 @@ import { END_EVENT, FRAME_EVENT } from '../../ui/lib/term/term-remote.mjs'
 import { DEFAULT_IMPLS } from '../../ui/shells/transports.mjs'
 import { remoteInputApi, remoteViewApi } from '../../ui/lib/core/tauri.mjs'
 import { CATALOG } from '../../ui/lib/i18n/catalog.mjs'
-import { openInput } from '../helpers/web-view-rig.mjs'
+import { openInput, tick, until } from '../helpers/web-view-rig.mjs'
 
 const subtle = globalThis.crypto.subtle
 const te = new TextEncoder()
 const zh = key => CATALOG[key]['zh-Hant']
-const tick = () => new Promise(r => setImmediate(r))
-
-async function until(what, ok) {
-  for (let i = 0; i < 2000; i++) {
-    if (await ok()) return
-    await tick()
-  }
-  assert.fail(`等不到：${what}`)
-}
-
 const open = []
 afterEach(() => { for (const one of open.splice(0)) { one.over = true; one.session.clearToken() } })
 

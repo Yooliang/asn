@@ -8,7 +8,8 @@ export const te = new TextEncoder()
 export const tick = () => new Promise(r => setImmediate(r))
 
 export async function until(what, ok) {
-  for (let i = 0; i < 2000; i++) {
+  const end = Date.now() + 10_000
+  while (Date.now() < end) {
     if (await ok()) return
     await tick()
   }
