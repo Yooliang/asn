@@ -14,15 +14,17 @@ import { validRename, validSessionId } from './inbox.mjs'
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 export const MODEL_RE = /^(?!.*(?:^|\/)\.{0,2}(?:\/|$))[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$/
 export const PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
-export const OPS = ['set_model', 'set_name']
+export const BUSY_OPS = ['abort']
+export const OPS = ['set_model', 'set_name', ...BUSY_OPS]
+export const ABORT_FRESH_MS = 30_000
 const RESULT_SUFFIX = '.result.json'
 
-/** 讀一個請求檔；不合格（壞 JSON、檔名與 id 不符、不認得的動作、模型代號不合法）回 null */
 export function parseRequest(file, id) {
   try {
     const e = JSON.parse(fs.readFileSync(file, 'utf8'))
     if (!e || e.id !== id || e.v !== 1 || !OPS.includes(e.op)) return null
     const at = Number.isFinite(e.at) ? e.at : 0
+    if (e.op === 'abort') return { id, op: e.op, at }
     if (e.op === 'set_name') return validRename(e.name) ? { id, op: e.op, name: e.name, at } : null
     if (typeof e.model !== 'string' || !MODEL_RE.test(e.model)) return null
     if (e.provider != null && (typeof e.provider !== 'string' || !PROVIDER_RE.test(e.provider))) return null
@@ -32,8 +34,7 @@ export function parseRequest(file, id) {
   }
 }
 
-/** 取下一批還沒處理的請求（依 at 排序、最多 limit 筆）。已有結果檔、記憶體裡處理過的、壞檔都略過 */
-export function nextRequests(controlDir, sessionId, seen, limit = 3) {
+export function nextRequests(controlDir, sessionId, seen, limit = 3, ops = OPS) {
   if (!validSessionId(sessionId)) return []
   const dir = path.join(controlDir, sessionId)
   let names
@@ -49,7 +50,7 @@ export function nextRequests(controlDir, sessionId, seen, limit = 3) {
     if (!ID_RE.test(id) || seen.has(id)) continue
     if (fs.existsSync(path.join(dir, `${id}${RESULT_SUFFIX}`))) continue
     const e = parseRequest(path.join(dir, n), id)
-    if (e) out.push(e)
+    if (e && ops.includes(e.op)) out.push(e)
   }
   out.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))
   const batch = out.slice(0, limit)
