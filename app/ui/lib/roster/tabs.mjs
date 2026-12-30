@@ -5,7 +5,7 @@ import { STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst, statusGroupO
 import { applyDeviceOrder, deviceFriends, isDeviceHidden, isDeviceRemoved } from '../device/device-order.mjs'
 import { modelVendorKey } from './vendor-icons.mjs'
 import { vendorOfEngine } from '../partner/partner-vendor.mjs'
-import { PLATE_LABEL, STATUS_NOTE } from '../partner/partner-status.mjs'
+import { PLATE_LABEL, STATUS_NOTE, onTaskAwayText } from '../partner/partner-status.mjs'
 import { isArchived } from '../partner/archive.mjs'
 import { currentLang } from '../i18n/lang.mjs'
 import { byName } from '../core/value.mjs'
@@ -51,10 +51,13 @@ export const railSlots = ({ height, padding = 0, tabHeight, gap = 0 } = {}) => {
 }
 export const MORE_KEY = 'more'
 
-export const statusNote = status => (Object.prototype.hasOwnProperty.call(STATUS_NOTE, status) ? `(${STATUS_NOTE[status]})` : '')
+export const statusNote = (status, onTask = false) => {
+  const note = onTaskAwayText({ status, onTask }) || (Object.hasOwn(STATUS_NOTE, status ?? '') ? STATUS_NOTE[status] : '')
+  return note ? `(${note})` : ''
+}
 const plateOf = status => (Object.hasOwn(PLATE_LABEL, status ?? '') && status !== 'online' ? PLATE_LABEL[status] : '')
 export const lampSay = status => (statusNote(status) ? '' : plateOf(status))
-export const tabSay = (name, { status = '', unread = 0, panel = null, room = null } = {}) => [name, panel || room ? '' : plateOf(status), unread ? `${unread} 則未讀` : ''].filter(Boolean).join('，')
+export const tabSay = (name, { status = '', onTask = false, unread = 0, panel = null, room = null } = {}) => [name, panel || room ? '' : onTaskAwayText({ status, onTask }) || plateOf(status), unread ? `${unread} 則未讀` : ''].filter(Boolean).join('，')
 
 export function groupHeading(g) {
   const items = g?.items ?? []
