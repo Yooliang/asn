@@ -130,3 +130,20 @@ fn _8930_看畫面的迴圈_別家停在選項框也提醒_走了就收_一直�
         assert!(reads(&rig) > still, "還是會看");
     }
 }
+
+#[test]
+fn _8930_認不出來的框_解讀指出選項以後_提醒和按法跟認得的一樣() {
+    const ODD: &str = "● Working\n\n  Which colour?\n\n    red\n  ❯ green\n    blue\n\n  3 colours found\n";
+    let rig = window_of("window", "window", "codex", ODD);
+    let row = rig.svc.watched_partners()[0].0.clone();
+    assert_eq!(rig.svc.partner_screen_view(&row).unwrap().unwrap().0, None);
+    assert!(crate::launch::screen_reading::unknown::keep(ODD, r#"{"waiting": true, "options": [{"from": 5, "to": 5}, {"from": 6, "to": 6}, {"from": 7, "to": 7}]}"#));
+    assert_eq!(rig.svc.partner_screen_view(&row).unwrap().unwrap().0, Some("question"));
+    let offer = rig.svc.phone_offer_with(&code_of("小乙"), None).unwrap();
+    assert_eq!(offer.options_full.iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), ["red", "green", "blue"]);
+    let last = ODD.replace("  ❯ green\n    blue", "    green\n  ❯ blue");
+    screens(&rig, &[ODD, &last]);
+    *rig.runner.inner.screen.borrow_mut() = CODEX_IDLE.into();
+    rig.svc.phone_answer_with(&code_of("小乙"), &offer.hash, 3, None).unwrap();
+    assert_eq!(sent(&rig), ["\u{1b}[B", "\r"]);
+}

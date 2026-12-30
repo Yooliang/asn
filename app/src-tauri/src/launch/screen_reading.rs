@@ -9,10 +9,13 @@ mod claude;
 mod mask;
 pub mod others;
 mod reply;
+pub mod unknown;
 #[cfg(test)]
 mod others_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unknown_tests;
 
 use self::claude::read_with_claude;
 

@@ -1,13 +1,14 @@
 use super::*;
 use crate::launch::claude_screen::{phone_label, status_code, ClaudeOption, ClaudeScreenKind, FullOption, OptionKind};
-use crate::launch::menu_screen::{menu, Menu};
+use crate::launch::menu_screen::Menu;
+use crate::launch::screen_reading::unknown::menu_of;
 use crate::launch::perm_risk;
 
 const SETTLE_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
 const SETTLE_TRIES: usize = 10;
 
 pub(super) fn menu_code(screen: &str) -> Option<&'static str> {
-    let kind = if menu(screen)?.asks_leave() { ClaudeScreenKind::Permission } else { ClaudeScreenKind::Question };
+    let kind = if menu_of(screen)?.asks_leave() { ClaudeScreenKind::Permission } else { ClaudeScreenKind::Question };
     Some(status_code(kind))
 }
 
@@ -40,7 +41,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let snap = self.snapshot_p(row, true)?;
         self.verify_window(&snap)?;
         let (snap, text) = self.screen_of_live_window(row, snap)?;
-        Ok(menu(&text).map(|asked| {
+        Ok(menu_of(&text).map(|asked| {
             let offer = menu_offer(&self.row_display(row), &asked, Some(&snap.cwd));
             (snap, asked, offer)
         }))

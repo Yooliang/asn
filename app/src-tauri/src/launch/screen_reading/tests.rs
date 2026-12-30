@@ -63,7 +63,7 @@ fn _8930_問的時候_規則和畫面分開_畫面和選項都先遮過_太長�
 
 #[test]
 fn _8930_叫_claude_解讀_不給工具_不載入外掛和設定_不留對話_畫面不上命令列() {
-    let s = claude::spawn(PathBuf::from("claude"), PathBuf::from("/w"), vec![]);
+    let s = claude::spawn(PathBuf::from("claude"), PathBuf::from("/w"), vec![], ask::SYSTEM);
     let line = s.args.join("|");
     for want in ["-p|", "--model|haiku|", "--tools||", "--setting-sources||", "--strict-mcp-config|", "--no-session-persistence|"] {
         assert!(line.contains(want), "{want}：{line}");
