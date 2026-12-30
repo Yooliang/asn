@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 mod detected;
 mod held;
+pub(crate) mod holder;
 mod outstanding;
 mod probe;
 mod turns;
