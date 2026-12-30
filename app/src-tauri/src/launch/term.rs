@@ -301,6 +301,7 @@ struct Session {
     session_id: Option<String>,
     exit_nonce: Option<String>,
     partner_id: Option<PartnerId>,
+    opened_by: Option<String>,
 }
 
 struct SessionSnap {
@@ -390,6 +391,8 @@ struct StoreTerm {
     exit_nonce: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "stored_partner")]
     partner_id: Option<PartnerId>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "owner::stored_node")]
+    opened_by: Option<String>,
 }
 
 fn stored_partner<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<PartnerId>, D::Error> {
@@ -500,6 +503,8 @@ pub struct TermService<R, F> {
     session_names: SessionNames,
     asn_name_of: AsnNameOf,
     session_pids: term_ident::SessionPids,
+    login: Option<String>,
+    owners: Mutex<owner::Kept>,
     mux_base: Option<PathBuf>,
     watch_ledger: std::sync::Arc<super::watch_ledger::WatchLedger>,
     directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
@@ -583,6 +588,8 @@ mod login_send;
 mod login_since;
 mod plan_file;
 mod store_ops;
+mod owner;
+pub(crate) use self::owner::set_login_node;
 #[cfg(headless_term)]
 mod headless;
 #[cfg(headless_term)]
@@ -610,7 +617,7 @@ pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermRead
 #[cfg(term_host)]
 pub use self::facade::{set_global, start_remote};
 #[allow(unused_imports)]
-pub(crate) use self::facade::{cli_detectable, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, relabel_pi, note_closing, other_ai_rows, session_row_gone, stop_mux_partner, stop_other_ai, stop_own_gui};
+pub(crate) use self::facade::{cli_detectable, inherit_talk, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, relabel_pi, note_closing, other_ai_rows, session_row_gone, stop_mux_partner, stop_other_ai, stop_own_gui};
 #[allow(unused_imports)]
 #[cfg(all(term_host, not(test)))]
 pub(crate) use self::facade::{win_host};

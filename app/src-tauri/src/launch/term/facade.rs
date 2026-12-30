@@ -330,6 +330,18 @@ fn relabel_on_service(apply: impl FnOnce(&LiveTerms) -> Relabel) -> Relabel {
     }
 }
 
+pub(crate) fn inherit_talk(old: &str, new: &str) -> Result<(), String> {
+    #[cfg(all(term_host, not(test)))]
+    {
+        GLOBAL.get().map_or(Ok(()), |t| t.inherit_talk(old, new))
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    {
+        let _ = (old, new);
+        Ok(())
+    }
+}
+
 pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {
     relabel_on_service(|t| t.relabel_partner(old, new))
 }
