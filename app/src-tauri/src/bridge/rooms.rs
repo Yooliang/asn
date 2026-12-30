@@ -21,12 +21,10 @@ pub const ROOM_HINT: &str = "這是一則群組訊息。請先看下面的歷史
 pub const ACP_ROOM_NOTE: &str = "（這是群組訊息：跟你無關就不用回，回空白就好；不要為了這則訊息寫檔或執行指令，有話要說就直接回一段文字。）";
 pub const ACP_CARD_NOTE: &str = "（這是群組訊息：跟你無關就不用回，回空白就好。）";
 pub fn is_room_text(text: &str) -> bool {
-    text.starts_with("[群組 ")
+    text.starts_with("[群組 ") || super::mail::frame::read(text).is_some_and(|f| f.room.is_some())
 }
-/// 轉交點名訊息時附的上下文：前面最近幾則
 pub const CONTEXT_COUNT: usize = 5;
 
-/// 回覆含「（不需回覆）」或「[no-reply]」（不分大小寫）＝不貼回群組
 pub fn is_no_reply(text: &str) -> bool {
     text.contains("（不需回覆）") || text.to_lowercase().contains("[no-reply]")
 }
