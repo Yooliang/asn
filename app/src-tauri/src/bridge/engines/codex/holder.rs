@@ -30,7 +30,7 @@ pub(crate) fn window_holding(home: &Path, id: &str) -> Option<u32> {
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn talks_per_window(home: &Path, held: &ThreadIdSet) -> Vec<Vec<Held>> {
+pub(super) fn talks_per_window(home: &Path, held: &ThreadIdSet) -> Vec<(u32, Vec<Held>)> {
     let Ok(table) = std::fs::read_to_string("/proc/locks") else { return vec![] };
     let mut windows: Vec<(u32, Vec<Held>)> = vec![];
     for id in held {
@@ -41,11 +41,11 @@ pub(super) fn talks_per_window(home: &Path, held: &ThreadIdSet) -> Vec<Vec<Held>
             None => windows.push((pid, vec![talk])),
         }
     }
-    windows.retain(|(pid, talks)| talks.len() > 1 && !serves_many(*pid));
-    windows.into_iter().map(|(_, mut talks)| { talks.sort_by_key(|t| t.since); talks }).collect()
+    windows.retain(|(pid, _)| !serves_many(*pid));
+    windows
 }
 #[cfg(not(target_os = "linux"))]
-pub(super) fn talks_per_window(_home: &Path, _held: &ThreadIdSet) -> Vec<Vec<Held>> {
+pub(super) fn talks_per_window(_home: &Path, _held: &ThreadIdSet) -> Vec<(u32, Vec<Held>)> {
     vec![]
 }
 
