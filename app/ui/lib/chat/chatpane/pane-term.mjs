@@ -1,5 +1,3 @@
-// 對話區（setup 前段）：草稿與「＋」選單、夥伴操作進度、終端畫面、看別台電腦的畫面。
-// 從 chatpane.mjs 的 setup() 切出來的一段組合函式（#2479 清債，只搬不改）：照原順序被 setup() 呼叫，要用的東西由外面傳進來、做出來的東西回傳。
 import { hasSideCol } from '../../roster/merge.mjs'
 import { canOfferConsole, groupMenuItems, opsMenuItems, sameFriend } from '../actionbar.mjs'
 import { REMOTE_LABEL, REMOTE_TIP, askRemoteWhy, remoteEntry, useScreenGrant } from '../../term/term-remote.mjs'
