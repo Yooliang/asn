@@ -1,5 +1,6 @@
-use super::tests::codex;
+use super::tests::{codex, fake_server};
 use super::*;
+use crate::codex_library::tests::Here;
 
 #[test]
 fn _1917_codex_存著的帳號一起回報_使用中的不重複_舊後台的退路不帶() {
@@ -32,4 +33,29 @@ fn _1917_存檔裡認不得的廠牌_不當成_claude_讀回來() {
     let (odd, known) = ("e1111111-2222-3333-4444-555555555555", "e2222222-2222-3333-4444-555555555555");
     std::fs::write(taken_path(d.path()), json!([row(odd, "someday"), row(known, "grok")]).to_string()).unwrap();
     assert_eq!(taken_restore(d.path()).into_iter().map(|r| r.0).collect::<Vec<_>>(), [known]);
+}
+
+#[tokio::test]
+async fn _1917_codex_別台送來的切換_走到_codex_的帳號庫() {
+    const ID: &str = "19170001-2222-3333-4444-555555555555";
+    let here = Here::with(&["b@x.test", "a@x.test"]);
+    let data = tempfile::tempdir().unwrap();
+    let (url, seen) = fake_server(vec![json!({ "id": ID, "requested_by": "H", "vendor": "codex", "email": "b@x.test", "signed": true })]);
+    let relay = std::sync::Arc::new(Relay::new(url, "k".into(), "W".into(), "W-ASN".into()));
+    incoming_round(&relay, data.path(), local_switch_of, ASK_NO_SCREEN, &Mutex::new(String::new()), &|_| {}, &|| {}, &|| true).await.unwrap();
+    let off = crate::i18n::fixed("zh-Hant", "codex_account.off");
+    assert!(seen.lock().unwrap().iter().any(|r| r.contains("acct_switch_result") && r.contains(ID) && r.contains(off)), "{seen:?}");
+    assert_eq!(here.signed_in(), "a@x.test");
+    local_switch_of("codex")("b@x.test").unwrap();
+    assert_eq!(here.signed_in(), "b@x.test");
+}
+
+#[tokio::test]
+async fn _1917_codex_回報真的帶上這台存著的帳號() {
+    let _here = Here::with(&["b@x.test", "a@x.test"]);
+    let (url, seen) = fake_server(vec![]);
+    let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
+    report(&relay, &[], None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), None, &|_| {}).await.unwrap();
+    let sent = seen.lock().unwrap().iter().find(|r| r.contains("acct_report")).cloned().unwrap();
+    assert!(sent.contains("a@x.test") && sent.contains("b@x.test") && !sent.contains("FAKE"), "{sent}");
 }

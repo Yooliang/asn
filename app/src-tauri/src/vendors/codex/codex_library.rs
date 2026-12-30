@@ -50,8 +50,15 @@ pub struct Shelf {
     pub home: PathBuf,
 }
 
+#[cfg(test)]
+thread_local!(pub(crate) static TEST_SHELF: std::cell::RefCell<Option<Shelf>> = const { std::cell::RefCell::new(None) });
+
 impl Shelf {
     pub fn here() -> Shelf {
+        #[cfg(test)]
+        if let Some(at) = TEST_SHELF.with_borrow(Clone::clone) {
+            return at;
+        }
         Shelf { codex: crate::codex_accounts::codex_home(), home: crate::identity::home_dir() }
     }
 
@@ -212,4 +219,4 @@ pub async fn codex_account_switch(email: String) -> Result<SwitchOutcome, String
 
 #[cfg(test)]
 #[path = "codex_library_tests.rs"]
-mod tests;
+pub(crate) mod tests;

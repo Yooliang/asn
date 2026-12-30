@@ -33,6 +33,31 @@ impl Pc {
     }
 }
 
+pub(crate) struct Here(Pc);
+
+impl Here {
+    pub(crate) fn with(saved: &[&str]) -> Here {
+        let p = pc();
+        for email in saved {
+            p.sign_in(email, "1");
+            keep(&p.at).unwrap();
+        }
+        TEST_SHELF.set(Some(p.at.clone()));
+        crate::launch::codex_open::desk::TEST_MANAGE.set(Some(true));
+        Here(p)
+    }
+    pub(crate) fn signed_in(&self) -> String {
+        self.0.at.who().unwrap().unwrap().email
+    }
+}
+
+impl Drop for Here {
+    fn drop(&mut self) {
+        TEST_SHELF.set(None);
+        crate::launch::codex_open::desk::TEST_MANAGE.set(None);
+    }
+}
+
 #[test]
 fn _1917_codex_帳號_登入過的都記住_切過去再切回來都是最新的登入() {
     let p = pc();
