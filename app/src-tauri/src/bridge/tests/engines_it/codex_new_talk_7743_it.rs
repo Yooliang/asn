@@ -249,7 +249,7 @@ async fn _7743_換過一次又改了名_再開新對話_帶的是最近那個名
 
 #[test]
 fn _7743_替測試握著兩段對話的共用程序() {
-    let Some(dir) = std::env::var_os("ASN_TEST_HOLD_7743") else { return };
+    let Some(dir) = std::env::var_os("FAKE_CODEX_HOLD_LOCKS") else { return };
     let files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| std::fs::File::open(e.path()).unwrap()).collect();
     files.iter().for_each(|f| f.lock().unwrap());
     println!("held");
@@ -258,6 +258,7 @@ fn _7743_替測試握著兩段對話的共用程序() {
 
 #[tokio::test]
 async fn _7743_共用的背景服務握著好幾段_不當成同一扇視窗換對話() {
+    use crate::nowin::NoWindow;
     use std::io::{BufRead, BufReader};
     let d = tempfile::tempdir().unwrap();
     let t = ms();
@@ -266,8 +267,9 @@ async fn _7743_共用的背景服務握著好幾段_不當成同一扇視窗換�
     drop((hold(&cx, &one, t - 8_000), hold(&cx, &two, t - 3_000)));
     let me = "bridge::tests::engines_it::codex_new_talk_7743_it::_7743_替測試握著兩段對話的共用程序";
     let mut shared = std::process::Command::new(std::env::current_exe().unwrap())
+        .no_window()
         .args([me, "app-server", "--nocapture"])
-        .env("ASN_TEST_HOLD_7743", cx.dir.join("codex-home/thread-writer-locks"))
+        .env("FAKE_CODEX_HOLD_LOCKS", cx.dir.join("codex-home/thread-writer-locks"))
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .spawn()
