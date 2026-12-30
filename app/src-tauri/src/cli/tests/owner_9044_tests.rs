@@ -245,6 +245,7 @@ fn _9044_一直開著收信的_換人登入就停下來_不再領() {
     log_in(&f, JIA);
     note(&f, JIA, DEAD_BRIDGE);
     f.env.poll_ms = 50;
+    f.env.window_check_ms = 50;
     let env = f.env.clone();
     let watching = std::thread::spawn(move || go(&env, &["recv", "--watch"], ""));
     let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
@@ -253,6 +254,11 @@ fn _9044_一直開著收信的_換人登入就停下來_不再領() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     log_in(&f, YI);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !watching.is_finished() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    f.window_alive.store(false, Ordering::SeqCst);
     let (code, _, err) = watching.join().unwrap();
     assert!(code == 2 && err.contains("信留在後台"), "{code} {err}");
 }
