@@ -1,8 +1,8 @@
 use super::*;
 
-const GROK_SID: &str = "01a16c6d-6842-71c0-a78d-911586798d88";
+pub(super) const GROK_SID: &str = "01a16c6d-6842-71c0-a78d-911586798d88";
 
-fn grok_rig(r: &Rig, active: Value, with_dir: bool) {
+pub(super) fn grok_rig(r: &Rig, active: Value, with_dir: bool) {
     let home = r.tmp.path().join("grokhome");
     std::fs::create_dir_all(home.join("sessions").join("D%3A%5C專案")).unwrap();
     if with_dir {
@@ -14,10 +14,10 @@ fn grok_rig(r: &Rig, active: Value, with_dir: bool) {
     r.os().alive.lock().unwrap().insert(7001);
     r.os().started.lock().unwrap().insert(7001, NOW - 60_000);
 }
-fn grok_active(r: &Rig) -> Value {
+pub(super) fn grok_active(r: &Rig) -> Value {
     json!([{ "session_id": GROK_SID, "pid": 7001, "cwd": r.work.to_str().unwrap(), "opened_at": "2027-01-15T07:59:30Z" }])
 }
-fn adopt_run(r: &Rig, name: &str) -> OpResult {
+pub(super) fn adopt_run(r: &Rig, name: &str) -> OpResult {
     r.run("handover", json!({ "name": name }))
 }
 
@@ -122,4 +122,41 @@ fn 接手_工作者載入失敗的原因原樣回報_一般名字的換班接手
     assert_eq!(res.status, "failed");
     assert!(!res.detail.contains("grok"), "{}", res.detail);
     assert_eq!(a.calls.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn 接手_工作者那邊先查不過_原本的_grok_不關_工作者入口沒被叫() {
+    for why in ["沒有可以接手的 Grok 工作者設定", "開新夥伴的 grok 設定組不出來", "已經有同名的專屬工作者在用別的對話，沒辦法再開"] {
+        let r = rig(Opt::default());
+        grok_rig(&r, grok_active(&r), true);
+        let a = with_acp(&r, &["Grok"]);
+        *a.plan_fail_with.lock().unwrap() = Some(why.into());
+        let res = adopt_run(&r, "grok #7001（前景）");
+        assert_eq!(res.status, "failed", "{why}");
+        assert!(res.detail.contains(why) && res.detail.contains("原本的 grok 沒有動"), "{}", res.detail);
+        assert!(r.terminated().is_empty() && a.calls.lock().unwrap().is_empty(), "{why}：先查不過就不關、也不開工作者");
+        assert!(r.os().alive.lock().unwrap().contains(&7001), "{why}");
+    }
+}
+
+#[test]
+fn 接手_查到對話後_pid_換人或消失_不關也不接手() {
+    let r = rig(Opt::default());
+    grok_rig(&r, grok_active(&r), true);
+    let a = with_acp(&r, &["Grok"]);
+    let os = r.env.os.clone();
+    *a.on_plan.lock().unwrap() = Some(Box::new(move || { os.started.lock().unwrap().insert(7001, NOW - 1_000); }));
+    let res = adopt_run(&r, "grok #7001（前景）");
+    assert_eq!(res.status, "failed");
+    assert!(res.detail.contains("守門：這個程序不允許結束"), "{}", res.detail);
+    assert!(r.terminated().is_empty() && a.calls.lock().unwrap().is_empty(), "pid 換人就不關");
+    let r = rig(Opt::default());
+    grok_rig(&r, grok_active(&r), true);
+    let a = with_acp(&r, &["Grok"]);
+    let os = r.env.os.clone();
+    *a.on_plan.lock().unwrap() = Some(Box::new(move || { os.table.lock().unwrap().retain(|p| p.pid != 7001); }));
+    let res = adopt_run(&r, "grok #7001（前景）");
+    assert_eq!(res.status, "failed");
+    assert!(res.detail.contains("守門：這個程序不允許結束"), "{}", res.detail);
+    assert!(r.terminated().is_empty() && a.calls.lock().unwrap().is_empty(), "程序消失就不關");
 }

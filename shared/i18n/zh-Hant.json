@@ -265,6 +265,8 @@
   "partner.adopt_close_failed": "原本的 grok 沒能關掉，沒有接手：{why}",
   "partner.adopt_close_tail_failed": "原本的 grok 已結束，但收尾失敗，沒有接手：{why}",
   "partner.adopt_load_failed": "原本的 grok 已關閉，專屬工作者沒能載入那段對話（{why}）。對話還在，可以在終端機重新開 grok 接回同一段對話",
+  "partner.adopt_no_config": "沒有可以接手的 Grok 工作者設定",
+  "partner.adopt_plan_failed": "{why}；原本的 grok 沒有動",
   "partner.adopt_protected": "守門：這個程序不允許結束，所以沒有接手",
   "partner.adopt_still_running": "原本的 grok 還沒結束，為了不讓兩邊同時寫同一段對話，沒有接手",
   "partner.background_lost": "{name} 還在背景做的事停掉了，沒有做完。要的話請再交代一次。",

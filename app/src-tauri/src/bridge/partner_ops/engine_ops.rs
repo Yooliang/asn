@@ -271,7 +271,6 @@ impl PartnerOps {
         if self.typed_name_in_use(&name, NameScope::Windows { awaiting: true }) {
             return failed("這台電腦已經有同名的視窗，換個名字");
         }
-        // 3. 結束舊的（守門同 A2：程序要對得上、查不到啟動時間就不動）
         if (self.protect)(&op.name, pid) || os.started_ms(pid).is_none() {
             return failed(crate::i18n::text("zh-Hant", "partner.adopt_protected", &[]));
         }
@@ -354,6 +353,9 @@ impl PartnerOps {
         };
         if let Err(why) = crate::launch::config::allowed_cwd(&cfg, &found.cwd) {
             return failed(format!("{why}，所以沒有接手；{}", self.env.allow_folder_hint()));
+        }
+        if let Err(e) = acp.adopt_plan(&found.session_id, &found.cwd) {
+            return failed(crate::i18n::text("zh-Hant", "partner.adopt_plan_failed", &[("why", &e)]));
         }
         let table = os.processes();
         let still_same = table.iter().any(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") && started0.is_some() && os.started_ms(pid) == started0;
