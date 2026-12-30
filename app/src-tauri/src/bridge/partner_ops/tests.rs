@@ -2962,10 +2962,10 @@ fn pi_切換模型_錯誤翻成中文_忙碌逾時_不能用的動作_遠端開�
     let orphans: Vec<String> = std::fs::read_dir(&ctl).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string())
         .filter(|n| n.ends_with(".json") && !n.ends_with(".result.json") && !ctl.join(n.replace(".json", ".result.json")).exists()).collect();
     assert!(orphans.is_empty(), "沒回的請求要刪掉：{orphans:?}");
-    for op in ["handover", "resume", "restart", "info"] {
+    for op in ["resume", "restart", "info"] {
         let res = r.run(op, json!({ "name": "小丙", "new_name": "新名" }));
         assert_eq!(res.status, "failed", "{op}");
-        assert!(res.detail.contains("只能切換模型、改名、停下這一輪和關閉"), "{op}: {}", res.detail);
+        assert!(res.detail.contains("只能切換模型、改名、換班、停下這一輪和關閉"), "{op}: {}", res.detail);
     }
     let res = r.run("rename", json!({ "name": "小丙", "new_name": "新名" }));
     assert!(res.detail.contains("擴充太舊，不能改名"), "{}", res.detail);
