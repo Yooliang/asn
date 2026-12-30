@@ -1,19 +1,27 @@
 import { withAttachments, withRoomAttachments } from "./attachments.ts";
 import { signedRpc } from "./groups.ts";
-import { type LinkFrame, type LinkInternalDeps, linkInternalEnabled, pushLink } from "./link_internal.ts";
+import { type LinkFrame, type LinkInternalDeps, linkInternalEnabled, newsLink, pushLink } from "./link_internal.ts";
+import { withMailTips } from "./mail_tips.ts";
 import { handleNodeRoomAction, type RoomDeps } from "./rooms.ts";
+import { webPinOn } from "./web_pin.ts";
 
 export const LINK_BODY_FORMAT = 1;
 export const LINK_FRAME_MAX = 255 * 1024;
 
-export const LINK_COMMANDS = ["perm_req", "term_req", "secret_req", "acct_switch", "view_req", "fp_show"] as const;
+export const LINK_COMMANDS = ["perm_req", "term_req", "secret_req", "acct_switch", "view_req", "fp_show", "partner_op", "launch"] as const;
 
-export const LINK_ASKS = ["acct_ask"] as const;
+export const LINK_ASKS = ["acct_ask", "presence_ask"] as const;
 
 export type LinkCommand = (typeof LINK_COMMANDS)[number];
 export type LinkAsk = (typeof LINK_ASKS)[number];
 export type LinkRef = { mail: string } | { room: string; seq: number; topics: string[] } | { cmd: LinkCommand };
 export type LinkPushDeps = { room: RoomDeps; link: LinkInternalDeps };
+
+export const LINK_NEWS_NODES_MAX = 200;
+
+export type LinkNews = { kind: "roster" | "launchers" | "remote_update" } | { kind: "device_prefs" | "chat_pins"; rev: number } | { kind: "room_seen"; room: string; read_seq: number };
+export const ROSTER_NEWS: LinkNews = { kind: "roster" };
+export type NewsTo = { topics: string[] } | { from: string } | { user: string; from?: string };
 
 type Item = { seq: number; mail?: Record<string, unknown>; room?: string; room_seq?: number };
 type Taken = { node: string; tenant: string; user: string | null; items: Item[] };
@@ -22,6 +30,8 @@ type RoomReads = Map<string, Promise<Body | null>>;
 
 const kindOf = (item: Item): "mail" | "room" => item.mail ? "mail" : "room";
 
+export const linkBellOnly = (payload: Record<string, unknown>, ref?: LinkRef): boolean => payload.kind === "mail" && ref === undefined;
+
 export const linkPushWanted = (payload: Record<string, unknown>, ref?: LinkRef): boolean => (ref !== undefined && !("cmd" in ref)) || payload.kind === undefined;
 
 export function linkCommandOf(payload: Record<string, unknown>, ref?: LinkRef): LinkCommand | undefined {
@@ -29,13 +39,15 @@ export function linkCommandOf(payload: Record<string, unknown>, ref?: LinkRef): 
   return "node" in payload ? undefined : LINK_COMMANDS.find((kind) => kind === payload.kind);
 }
 
-function takeArgs(topic: string, ref?: LinkRef): Record<string, unknown> {
-  if (!ref || "cmd" in ref) return { p_topics: [topic] };
-  return "mail" in ref ? { p_topics: [topic], p_mail: ref.mail } : { p_topics: ref.topics, p_room: ref.room, p_room_seq: ref.seq };
+function takeArgs(topic: string, ref: LinkRef | undefined, pinned: boolean): Record<string, unknown> {
+  const pin = pinned ? { p_pin: true } : {};
+  if (!ref || "cmd" in ref) return { p_topics: [topic], ...pin };
+  return "mail" in ref ? { p_topics: [topic], p_mail: ref.mail, ...pin } : { p_topics: ref.topics, p_room: ref.room, p_room_seq: ref.seq, ...pin };
 }
 
-async function mailBody(deps: LinkPushDeps, item: Item): Promise<Body> {
-  return { messages: await withAttachments({ rpc: deps.room.rpc }, [item.mail]) };
+async function mailBody(deps: LinkPushDeps, node: string, item: Item): Promise<Body> {
+  const messages = await withAttachments({ rpc: deps.room.rpc }, [item.mail]);
+  return await withMailTips(deps.room.rpc, node, { messages }, { tips: "1" });
 }
 
 async function roomBody(deps: LinkPushDeps, taken: Taken, item: Item): Promise<Body | null> {
@@ -56,7 +68,7 @@ function roomBodyOnce(deps: LinkPushDeps, reads: RoomReads, taken: Taken, item: 
 async function frameOf(deps: LinkPushDeps, reads: RoomReads, taken: Taken, item: Item): Promise<LinkFrame> {
   const kind = kindOf(item);
   const bell: LinkFrame = { v: 1, t: "bell", kind };
-  const b = item.mail ? await mailBody(deps, item) : await roomBodyOnce(deps, reads, taken, item);
+  const b = item.mail ? await mailBody(deps, taken.node, item) : await roomBodyOnce(deps, reads, taken, item);
   if (!b) {
     console.warn("link_push read_failed", taken.node);
     return bell;
@@ -77,8 +89,9 @@ async function pushItems(deps: LinkPushDeps, reads: RoomReads, taken: Taken): Pr
 
 export async function pushDownlink(deps: LinkPushDeps, topic: string, ref?: LinkRef): Promise<void> {
   try {
-    const { data, error } = await deps.room.rpc("asn_relay_link_take", takeArgs(topic, ref));
+    const { data, error } = await deps.room.rpc("asn_relay_link_take", takeArgs(topic, ref, webPinOn(deps.link.env)));
     if (error) return console.warn("link_push take_failed");
+    if (ref && "mail" in ref && !data?.length) return void await pushMailBell({ rpc: deps.room.rpc, link: deps.link }, topic);
     const reads: RoomReads = new Map();
     const done = await Promise.allSettled(((data ?? []) as Taken[]).map((taken) => pushItems(deps, reads, taken)));
     if (done.some((d) => d.status === "rejected")) console.warn("link_push failed");
@@ -89,7 +102,7 @@ export async function pushDownlink(deps: LinkPushDeps, topic: string, ref?: Link
 
 type CommandDeps = { rpc: RoomDeps["rpc"]; link: LinkInternalDeps };
 
-async function commandTo(deps: CommandDeps, fn: string, args: Record<string, string>, kind: LinkCommand | LinkAsk): Promise<number | null> {
+async function commandTo(deps: CommandDeps, fn: string, args: Record<string, string>, frame: LinkFrame): Promise<number | null> {
   try {
     const { data, error } = await deps.rpc(fn, args);
     if (error) {
@@ -97,16 +110,60 @@ async function commandTo(deps: CommandDeps, fn: string, args: Record<string, str
       return null;
     }
     const target = data as { node: string; tenant: string } | null;
-    return target && await pushLink(deps.link, target.tenant, [target.node], { v: 1, t: "cmd", kind });
+    return target && await pushLink(deps.link, target.tenant, [target.node], frame);
   } catch {
     console.warn("link_push cmd_failed");
     return null;
   }
 }
 
+const cmdFrame = (kind: LinkCommand | LinkAsk): LinkFrame => ({ v: 1, t: "cmd", kind });
+
+export const pushMailBell = (deps: CommandDeps, topic: string): Promise<number | null> =>
+  commandTo(deps, "asn_relay_link_cmd_target", { p_topic: topic }, { v: 1, t: "bell", kind: "mail" });
+
 export async function pushCommand(deps: CommandDeps, topic: string, kind: LinkCommand): Promise<void> {
-  await commandTo(deps, "asn_relay_link_cmd_target", { p_topic: topic }, kind);
+  await commandTo(deps, "asn_relay_link_cmd_target", { p_topic: topic }, cmdFrame(kind));
 }
 
 export const askNode = (deps: CommandDeps, node: string, kind: LinkAsk): Promise<number | null> =>
-  linkInternalEnabled(deps.link.env) ? commandTo(deps, "asn_relay_link_cmd_node", { p_node: node }, kind) : Promise.resolve(null);
+  linkInternalEnabled(deps.link.env) ? commandTo(deps, "asn_relay_link_cmd_node", { p_node: node }, cmdFrame(kind)) : Promise.resolve(null);
+
+const newsArgs = (to: NewsTo): Record<string, unknown> =>
+  "topics" in to ? { p_topics: to.topics } : { ...("user" in to ? { p_user: to.user } : {}), ...(to.from === undefined ? {} : { p_from: to.from }) };
+
+type NewsNodes = { tenant: string; nodes: string[] }[];
+
+const newsNodes = (deps: CommandDeps, to: NewsTo) => deps.rpc("asn_relay_link_news_nodes", { ...newsArgs(to), ...(webPinOn(deps.link.env) ? { p_pin: true } : {}) });
+
+export async function newsReaches(deps: CommandDeps, user: string): Promise<boolean> {
+  if (!linkInternalEnabled(deps.link.env)) return false;
+  try {
+    const { data, error } = await newsNodes(deps, { user });
+    return !error && ((data ?? []) as NewsNodes).some((a) => a.nodes.length > 0);
+  } catch {
+    return false;
+  }
+}
+
+export async function pushNews(deps: CommandDeps, to: NewsTo, news: LinkNews): Promise<void> {
+  try {
+    const { data, error } = await newsNodes(deps, to);
+    if (error) return console.warn("link_push news_failed");
+    const accounts = (data ?? []) as NewsNodes;
+    await Promise.all(accounts.map((a) => newsLink(deps.link, a.tenant, a.nodes.slice(0, LINK_NEWS_NODES_MAX), { v: 1, t: "bell", ...news })));
+  } catch {
+    console.warn("link_push news_failed");
+  }
+}
+
+export async function pushPrefsAgain(deps: CommandDeps, user: string): Promise<void> {
+  try {
+    const { data, error } = await deps.rpc("asn_account_device_prefs", { p_user: user, p_prefs: null });
+    if (error) return console.warn("link_push prefs_failed");
+    const rev = data?.prefs?.rev;
+    if (typeof rev === "number") await pushNews(deps, { user }, { kind: "device_prefs", rev });
+  } catch {
+    console.warn("link_push prefs_failed");
+  }
+}

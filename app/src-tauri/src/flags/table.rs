@@ -26,12 +26,13 @@ const CFG_TEST: Pin = Pin::Unpinned("測試編譯裡刻意用不同的預設（c
 const NEEDS_APP: Pin = Pin::Unpinned("預設值寫在需要完整程式狀態的函式裡，單元測試建不出來");
 const BOOL_OFF: Pin = Pin::Unpinned("只在原始碼比對字串，沒有可單獨呼叫的讀取函式");
 
+/// 不是環境變數、但長得像的名字（程式常數名、測試輸出標記）：掃描器看到要放行
 pub static NOT_ENV: &[(&str, &str, &str)] = &[
     ("ASN_EXIT_GRACE", "launch/mux_restart.rs", "Rust 常數名（等舊終端服務收尾的秒數），不是環境變數"),
     ("ASN_TEST_PID", "launch/local/tests.rs", "測試子程序印給父測試看的輸出標記（ASN_TEST_PID=…），不是環境變數"),
-    ("ASN_RELAY_KEY_BY_PLATFORM", "mailroom/cloud_invite.rs", "只寫在給雲端代理的說明裡，由雲端代理的範本讀，這個程式不讀"),
 ];
 
+/// 字串裡以 `ASN_` 開頭、但不是完整名字的動態組名（檔名、前綴比較、格式字串）：（檔案, 片段）
 pub static DYNAMIC_OK: &[(&str, &str, &str)] = &[
     ("util/envc.rs", "ASN_","envc 內部：新名前綴檢查與測試組名，名字本身都登記在 PAIRS"),
 ];
@@ -97,7 +98,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_WINDOW_FALLBACK_MS", old!("ASN_WINDOW_FALLBACK_MS"), "30000", "視窗名單備援輪詢（毫秒）", &["lib/setup.rs"], NEEDS_APP),
     prod("ASN_WINDOW_STALE_MS", old!("ASN_WINDOW_STALE_MS"), "300000", "視窗名單過期時間（毫秒）", &["lib/setup.rs"], NEEDS_APP),
     prod("ASN_CLAUDE_AUTO_MS", old!("ASN_CLAUDE_AUTO_MS"), "60000", "Claude 帳號自動加入間隔（毫秒）", &["vendors/claude/claude_accounts/auto.rs"], NEEDS_APP),
-    prod("ASN_GROK_AUTO_MS", old!("ASN_GROK_AUTO_MS"), "60000", "Grok 帳號自動換間隔（毫秒）", &["lib/setup.rs"], NEEDS_APP),
+    prod("ASN_GROK_AUTO_MS", old!("ASN_GROK_AUTO_MS"), "60000", "Grok 帳號自動換間隔（毫秒）", &["vendors/grok/grok_accounts.rs"], NEEDS_APP),
     prod("ASN_PRESENCE_MS", old!("ASN_PRESENCE_MS"), "60000", "在線回報間隔（毫秒）", &["lib/setup.rs", "relay/presence_loop.rs"], NEEDS_APP),
     prod("ASN_CLAUDE_HOME", old!("ASN_CLAUDE_HOME"), "真實家目錄", "Claude 帳號讀哪個家目錄（也當測試隔離）", &["vendors/claude/claude_accounts/store.rs"], LOGIC),
     prod("ASN_GROK_HOME", old!("ASN_GROK_HOME"), "真實家目錄", "Grok 帳號讀哪個家目錄（也當測試隔離）", &["vendors/grok/grok_accounts.rs"], LOGIC),

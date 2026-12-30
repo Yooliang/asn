@@ -23,7 +23,7 @@ export function commit(checks = [[NODE, 'node-test', 'SUCCESS'], [BACK, 'edge-fu
   const live = { run: 'IN_PROGRESS', queue: 'QUEUED' };
   const state = (r) => ({ status: live[r] ?? 'COMPLETED', conclusion: live[r] ? null : r });
   const run = (workflow) => ({ event, workflow: { name: workflow } });
-  const nodes = checks.map(([workflow, name, r], i) => ({ databaseId: i + 1, name, ...state(r), startedAt: iso(i), completedAt: null, checkSuite: { workflowRun: run(workflow) } }));
+  const nodes = checks.map(([workflow, name, r, round], i) => ({ databaseId: i + 1, name, ...state(r), startedAt: iso(i), completedAt: null, checkSuite: { databaseId: round, workflowRun: run(workflow) } }));
   const suites = checks.map(([workflow, , r], i) => ({ databaseId: i + 1, ...state(r), branch: branch && { name: branch }, workflowRun: run(workflow) }));
   const shell = { databaseId: 0, status: 'QUEUED', conclusion: null, branch: null, workflowRun: null };
   return { statusCheckRollup: { contexts: wrap(nodes) }, checkSuites: wrap([shell, ...suites]) };

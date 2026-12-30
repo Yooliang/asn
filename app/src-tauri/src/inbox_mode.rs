@@ -11,13 +11,16 @@
 use crate::bridge::core::{BridgeLog, InboxSelf};
 use crate::bridge::roster::{self, Window};
 use crate::poll_pace::{Poll, PollWatch};
+use crate::ledger_rooms::Stand;
+use crate::private_fs::append_line_durable;
 use crate::relay::Relay;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::future::Future;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::Instant;
 use tokio::sync::Notify;
 
 pub(crate) mod host_state;
@@ -36,26 +39,6 @@ pub fn read_jsonl(path: &Path) -> Vec<Value> {
     String::from_utf8_lossy(&raw).lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).collect()
 }
 
-pub fn append_line_durable(path: &Path, line: &str) -> std::io::Result<()> {
-    let mut opts = std::fs::OpenOptions::new();
-    opts.create(true).append(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    let needs_nl = std::fs::read(path).map(|b| !b.is_empty() && b.last() != Some(&b'\n')).unwrap_or(false);
-    let mut f = opts.open(path)?;
-    let mut data = String::new();
-    if needs_nl {
-        data.push('\n');
-    }
-    data.push_str(line);
-    data.push('\n');
-    f.write_all(data.as_bytes())?;
-    f.sync_all()
-}
-
 pub fn ensure_dir(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     crate::private_fs::restrict_dir(dir);
@@ -66,13 +49,14 @@ pub fn ensure_dir(dir: &Path) -> std::io::Result<()> {
 pub struct InboxStore {
     dir: PathBuf,
     seen: HashSet<String>,
+    book: Option<book::Book>,
 }
 
 impl InboxStore {
     pub fn open(dir: &Path) -> std::io::Result<InboxStore> {
         ensure_dir(dir)?;
         let seen = read_jsonl(&dir.join(INBOX_FILE)).iter().filter_map(|m| m.get("id").and_then(Value::as_str).map(String::from)).collect();
-        Ok(InboxStore { dir: dir.to_path_buf(), seen })
+        Ok(InboxStore { dir: dir.to_path_buf(), seen, book: None })
     }
     pub fn inbox_file(&self) -> PathBuf {
         self.dir.join(INBOX_FILE)
@@ -153,37 +137,58 @@ impl MailApi for Relay {
 
 pub async fn pull_once<A: MailApi>(api: &A, store: &mut InboxStore, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
     let v = api.call("inbox", None).await?;
-    settle(api, store, v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(), now_iso, log).await
+    let mails = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+    let full = mails.len() >= INBOX_FULL;
+    let (acked, unwritten) = settle(api, store, mails, now_iso, log).await?;
+    store.note_full(full && acked + unwritten == 0, log);
+    if unwritten > 0 {
+        return Err(format!("{WRITE_FAILED}: {unwritten} mail(s) not written"));
+    }
+    Ok(acked)
 }
 
-async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
+const MARKS_MS: u64 = 2_000;
+const INBOX_FULL: usize = 50;
+pub(crate) const WRITE_FAILED: &str = "inbox write failed";
+
+async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<(usize, usize), String> {
     let mut ack_ids: Vec<String> = vec![];
+    let mut unwritten = 0;
     for m in mails {
         let Some(id) = m.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from) else { continue };
+        if store.booked(&m) {
+            continue;
+        }
         if !store.has(&id) {
+            match store.elsewhere(&id).await {
+                Some(Stand::Held) => continue,
+                Some(Stand::Open) if store.book_expected() => continue,
+                Some(Stand::Over) => {
+                    ack_ids.push(id);
+                    continue;
+                }
+                _ => {}
+            }
             if let Err(e) = store.append(&id, &record_of(&m, &now_iso())) {
-                log(&format!("inbox write failed id={id}: {e} (not acked; will retry)"));
+                log(&format!("{WRITE_FAILED} id={id}: {e} (not acked; will retry)"));
+                unwritten += 1;
                 continue;
             }
             log(&format!(
                 "mail stored id={id} from={}/{} expects_reply={}",
-                m.get("from_node").and_then(Value::as_str).unwrap_or(""),
-                m.get("from_agent").and_then(Value::as_str).unwrap_or(""),
+                crate::bridge::mail::head_name(m.get("from_node").and_then(Value::as_str).unwrap_or("")),
+                crate::bridge::mail::head_name(m.get("from_agent").and_then(Value::as_str).unwrap_or("")),
                 m.get("expects_reply").and_then(Value::as_bool).map(|b| b.to_string()).unwrap_or_else(|| "?".into())
             ));
         }
-        ack_ids.push(id); // 已在檔案裡（含先前 ack 失敗的）才 ack
+        ack_ids.push(id);
     }
     for chunk in ack_ids.chunks(100) {
         api.call("ack", Some(json!({ "ids": chunk }))).await?;
     }
-    Ok(ack_ids.len())
+    Ok((ack_ids.len(), unwritten))
 }
 
-// ---- 名單 ---------------------------------------------------------------------------------------
-
-/// 回報用視窗名單：收件匣視窗（閒置）＋本機執行中的 Claude 視窗（pid 以 alive 驗證；Linux 是 /proc；呼叫端的 alive 要自己含「是 claude 程序」）。
-/// 讀不到 sessions 資料夾（不是不存在）時只報收件匣視窗。
 pub fn roster_windows(name: &str, engine: &str, sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32) -> bool, now_ms: u64) -> Vec<Window> {
     let mut list: Vec<Window> = roster::read_local_with(sessions_dir, status_dir, |p, _| alive(p), 0, name, now_ms).unwrap_or_default();
     let mut me = Window::claude(name, Some("idle".into()), "", 0, now_ms, None);
@@ -207,15 +212,12 @@ pub struct InboxCfg {
     pub sessions_dir: crate::claude_dirs::Dirs,
     pub inflow: Arc<link::Inflow>,
     pub status_dir: PathBuf,
+    pub ledger_home: PathBuf,
     pub poll_ms: u64,
     pub roster_ms: u64,
-    /// 補拉失敗後的退避（毫秒），用完最後一個就一直用最後一個
     pub backoff_ms: Vec<u64>,
-    /// roster 403（沒有 can_roster）後多久才再試
     pub roster_403_retry_ms: u64,
-    /// 名單頂層 used_legacy_env 的來源（正式＝envc 的全域記錄；測試給自己的，不受別的測試影響）
     pub legacy_env: fn() -> Vec<String>,
-    /// 本機代理程序掃描，參數是要排除的 pid（正式＝procscan::scan_system_excluding；測試給假程序表，不掃測試機器）
     pub scan: fn(&[u32]) -> Vec<crate::bridge::procscan::ProcAgent>,
 }
 
@@ -229,6 +231,7 @@ impl InboxCfg {
             dir: inbox_dir(relay_home),
             sessions_dir: base.sessions_dir.clone(),
             status_dir: base.status_dir.clone(),
+            ledger_home: base.ledger_home.clone(),
             inflow: Default::default(),
             poll_ms: base.poll_ms,
             roster_ms: base.roster_ms,
@@ -242,8 +245,8 @@ impl InboxCfg {
 
 use crate::heartbeat::now_ms;
 
-async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u64, warned: &mut bool, own: &mut InboxSelf, log: &(dyn Fn(&str) + Sync)) {
-    if now_ms() < *blocked_until {
+async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Option<Instant>, warned: &mut bool, own: &mut InboxSelf, log: &(dyn Fn(&str) + Sync)) {
+    if blocked_until.is_some_and(|t| Instant::now() < t) {
         return;
     }
     let (name, engine, sd, st) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone());
@@ -280,7 +283,7 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
         }
         Err(e) => {
             if e.contains("403") {
-                *blocked_until = now_ms() + cfg.roster_403_retry_ms;
+                *blocked_until = Some(Instant::now() + Duration::from_millis(cfg.roster_403_retry_ms));
                 if !*warned {
                     log("roster forbidden (403): 這個節點沒有 can_roster；不再轟炸，每小時才重試一次");
                 }
@@ -295,7 +298,7 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
 #[derive(Default)]
 struct Retry {
     step: usize,
-    at: Option<u64>,
+    at: Option<Instant>,
 }
 
 impl Retry {
@@ -306,12 +309,12 @@ impl Retry {
         };
         let wait = backoff_ms.get(self.step).or(backoff_ms.last()).copied().unwrap_or(5_000);
         log(&format!("{what} failed ({why}): {e}; retry in {wait}ms"));
-        self.at = Some(now_ms() + wait);
+        self.at = Some(Instant::now() + Duration::from_millis(wait));
         self.step += 1;
     }
 
     fn due(&self) -> bool {
-        self.at.is_some_and(|t| now_ms() >= t)
+        self.at.is_some_and(|t| Instant::now() >= t)
     }
 }
 
@@ -319,7 +322,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     let lg = |m: &str| log.line(m);
     let iso = || crate::cli::iso(now_ms());
     let every = |ms: u64| {
-        let mut i = tokio::time::interval(std::time::Duration::from_millis(ms.max(10)));
+        let mut i = tokio::time::interval(Duration::from_millis(ms.max(10)));
         i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         i
     };
@@ -327,50 +330,60 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     let (mut roster_t, mut tick) = (every(cfg.roster_ms), every(250));
     roster_t.tick().await;
     tick.tick().await;
-    let (mut blocked, mut warned) = (0u64, false);
+    let (mut blocked, mut warned) = (None, false);
     let mut own = InboxSelf::new(&cfg.dir);
-    let mut cursors = crate::bridge::rooms::Cursors::load(&cfg.dir);
+    let mut read = rooms::Read::load(&cfg.dir, &lg);
+    store.keep_book(&cfg.ledger_home);
+    let mut marks = every(MARKS_MS);
     let (mut mail_retry, mut room_retry) = (Retry::default(), Retry::default());
     let (mut pulled, mut asked);
     macro_rules! mail {
         ($why:expr) => {
             let mail = pull_once(&*api, &mut store, &iso, &lg).await;
             host.note(&cfg.dir, now_ms(), &mail);
+            store.wipe_book_if_removed(&mail, &lg).await;
             mail_retry.settle("pull", $why, mail, &cfg.backoff_ms, &lg);
-            pulled = std::time::Instant::now();
+            pulled = Instant::now();
         };
     }
     macro_rules! room {
         ($why:expr) => {
-            room_retry.settle("room pull", $why, rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await, &cfg.backoff_ms, &lg);
-            asked = std::time::Instant::now();
+            room_retry.settle("room pull", $why, rooms::pull(&*api, &mut store, &mut read, &|at| own.who(at), now_ms(), &iso, &lg).await, &cfg.backoff_ms, &lg);
+            asked = Instant::now();
         };
     }
     macro_rules! pull {
         ($why:expr) => {
-            mail!($why);
-            room!($why);
+            if store.book_expected() {
+                room!($why);
+                mail!($why);
+            } else {
+                mail!($why);
+                room!($why);
+            }
         };
     }
     roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
     pull!("startup");
-    let poll_dur = std::time::Duration::from_millis(cfg.poll_ms.max(10));
+    let poll_dur = Duration::from_millis(cfg.poll_ms.max(10));
     let mut polls = api.polls();
     loop {
         let (slow, rooms_at) = (polls.is_slow(), asked + poll_dur);
         tokio::select! {
             _ = wake.notified() => { pull!("bell"); }
             arrived = cfg.inflow.take() => {
-                if arrived.pull {
+                let (letters, mails): (Vec<Value>, Vec<Value>) = arrived.mails.into_iter().partition(|m| store.book_expected() && m["room"].is_string());
+                if arrived.pull || !letters.is_empty() {
                     pull!("link");
                 }
                 if mail_retry.at.is_none() {
-                    mail_retry.settle("pull", "link mail", link::land(&*api, &mut store, arrived.mails, &iso, &lg).await, &cfg.backoff_ms, &lg);
+                    mail_retry.settle("pull", "link mail", link::land(&*api, &mut store, mails, &iso, &lg).await, &cfg.backoff_ms, &lg);
                 }
             }
             _ = polls.due(Poll::Mail, poll_dur, pulled) => { pull!("poll"); }
             _ = tokio::time::sleep_until(rooms_at.into()), if slow => { room!("poll"); }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
+            _ = marks.tick() => store.report_marks(&*api, &lg).await,
             _ = tick.tick() => {
                 if mail_retry.due() {
                     mail!("retry");
@@ -406,15 +419,23 @@ pub fn all_mails(dir: &Path) -> Vec<Value> {
     read_jsonl(&dir.join(INBOX_FILE)).into_iter().filter(|m| m.get("id").and_then(Value::as_str).map(|i| seen.insert(i.to_string())).unwrap_or(false)).collect()
 }
 
-/// 標成已處理：回 Ok(id)；前綴（至少 8 碼）要唯一，找不到或不唯一回 Err（給人看的訊息）；早就標過回 Ok(None)
-pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>, String> {
-    let mails = all_mails(dir);
-    let mut ids: Vec<String> = mails.iter().filter_map(|m| m.get("id").and_then(Value::as_str)).filter(|i| *i == want || (want.len() >= 8 && i.starts_with(want))).map(String::from).collect();
+fn matches_id(id: &str, want: &str) -> bool {
+    id == want || (want.len() >= 8 && id.starts_with(want))
+}
+
+pub(crate) fn only_id<'a>(all: impl Iterator<Item = &'a str>, want: &str) -> Result<String, String> {
+    let mut ids: Vec<&str> = all.filter(|id| matches_id(id, want)).collect();
+    ids.sort_unstable();
     ids.dedup();
     if ids.len() != 1 {
         return Err(format!("{}：{want}", if ids.is_empty() { "找不到這封信" } else { "前綴不唯一" }));
     }
-    let id = ids.remove(0);
+    Ok(ids[0].to_string())
+}
+
+pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>, String> {
+    let mails = all_mails(dir);
+    let id = only_id(mails.iter().filter_map(|m| m["id"].as_str()), want)?;
     if done_ids(dir).contains(&id) {
         return Ok(None);
     }
@@ -423,7 +444,12 @@ pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>
     Ok(Some(id))
 }
 
+pub(crate) mod book;
+
 pub mod link;
+
+#[cfg(test)]
+mod book_tests;
 
 #[cfg(test)]
 mod link_tests;
@@ -435,6 +461,9 @@ mod tests;
 
 #[cfg(test)]
 mod rooms_tests;
+
+#[cfg(test)]
+mod rooms_rename_8511_tests;
 
 #[cfg(test)]
 mod link_rooms_tests;

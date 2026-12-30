@@ -1,6 +1,7 @@
 import { isAsnWindow, withoutAsn } from './roster.mjs'
+import { t } from '../i18n/t.mjs'
 import { byName, uniqueStrings } from '../core/value.mjs'
-import { applyDeviceOrder } from '../device/device-order.mjs'
+import { applyDeviceOrder, withoutRemoved } from '../device/device-order.mjs'
 import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { ACTIVITY_LEVELS, PENDING_GROUP_KEYS, STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst } from './activity.mjs'
 import { ARCHIVE_GROUP_KEY, ARCHIVE_GROUP_LABEL, isArchived } from '../partner/archive.mjs'
@@ -22,6 +23,13 @@ const STATUS_LIST = ACTIVITY_LEVELS
 export const SORT_BYS = [{ key: 'recent', label: '最後對話' }, { key: 'name', label: '名字' }, { key: 'status', label: '狀態' }]
 export const DEFAULT_SORT_BY = 'recent'
 export const normalizeSortBy = v => (SORT_BYS.some(s => s.key === v) ? v : DEFAULT_SORT_BY)
+export const ROW_LINES = Object.freeze([
+  { key: 'words', get label() { return t('row_line.words') } },
+  { key: 'quota', get label() { return t('row_line.quota') } },
+  { key: 'account', get label() { return t('row_line.account') } },
+  { key: 'place', get label() { return t('row_line.place') } },
+].map(Object.freeze))
+export const normalizeRowLine = v => (ROW_LINES.some(l => l.key === v) ? v : '')
 export const sortByUsedBy = ({ tabDim, groupDim }) => (tabDim === 'status' ? '分頁依' : groupDim === 'status' ? '分組依' : '')
 export const sortByChoices = used => SORT_BYS.map(d => ({ value: d.key, label: d.label, disabled: d.key === 'status' && used !== '', title: d.key === 'status' && used ? `已用在${used}` : '' }))
 
@@ -38,14 +46,14 @@ const projectGroups = (items, projects) => {
 }
 
 export const applyGroupOrder = (groups, groupOrder) => { const rank = new Map(uniqueStrings(groupOrder).map((k, i) => [k, i])); return rank.size ? groups.map((g, i) => ({ g, i })).sort((a, b) => (rank.get(a.g.key) ?? rank.size + a.i) - (rank.get(b.g.key) ?? rank.size + b.i)).map(x => x.g) : groups }
-export function normalizeDims({ tabDim, groupDim, skin, groupOrder, groupPicked, sortBy } = {}) {
+export function normalizeDims({ tabDim, groupDim, skin, groupOrder, groupPicked, sortBy, rowLine } = {}) {
   const t = TAB_KEYS.includes(tabDim) ? tabDim : DEFAULT_DIMS.tabDim
   const opts = groupOptions(t, skin).map(d => d.key)
   const picked = groupPicked === true && GROUP_KEYS.includes(groupDim)
   const g = picked || opts.includes(groupDim) ? groupDim : opts.includes(DEFAULT_DIMS.groupDim) ? DEFAULT_DIMS.groupDim : firstDimBeside(t)
   const order = uniqueStrings(groupOrder)
   const sort = normalizeSortBy(sortBy)
-  return { tabDim: t, groupDim: g, ...(picked && { groupPicked: true }), ...(order.length && { groupOrder: order }), ...(sort !== DEFAULT_SORT_BY && { sortBy: sort }) }
+  return { tabDim: t, groupDim: g, ...(picked && { groupPicked: true }), ...(order.length && { groupOrder: order }), ...(sort !== DEFAULT_SORT_BY && { sortBy: sort }), ...(normalizeRowLine(rowLine) && { rowLine }) }
 }
 export const shownGroupDim = ({ narrow, skin, tabDim, groupDim, groupPicked } = {}) => {
   if (narrow) return groupPicked === true && GROUP_KEYS.includes(groupDim) ? groupDim : NARROW_GROUP_DIM
@@ -65,17 +73,18 @@ export const withTabDim = (cur, tabDim, skin) => {
   const next = normalizeDims({ ...cur, ...(steppedAside(cur) && { groupDim: DEFAULT_DIMS.groupDim }), tabDim, skin, groupPicked: false })
   return cur?.groupPicked === true ? { ...next, groupPicked: true } : next
 }
-export const ROSTER_KEYS = Object.freeze(['tabDim', 'groupDim', 'sortBy', 'groupOrder'])
+export const ROSTER_KEYS = Object.freeze(['tabDim', 'groupDim', 'sortBy', 'rowLine', 'groupOrder'])
 export function rosterPick(cur, key, value, { skin } = {}) {
   if (key === 'tabDim') return withTabDim(cur, value, skin)
   if (key === 'groupDim') return withGroupDim(cur, value, skin)
   if (key === 'sortBy') return { sortBy: normalizeSortBy(value) }
+  if (key === 'rowLine') return { rowLine: normalizeRowLine(value) }
   if (key === 'groupOrder') return { groupOrder: Array.isArray(value) ? value.filter(v => typeof v === 'string') : [] }
   return {}
 }
-const RESET_VALUE = { tabDim: DEFAULT_DIMS.tabDim, groupDim: '', sortBy: DEFAULT_SORT_BY }
+const RESET_VALUE = { tabDim: DEFAULT_DIMS.tabDim, groupDim: '', sortBy: DEFAULT_SORT_BY, rowLine: '' }
 export const rosterResetPicks = keys => ROSTER_KEYS.filter(k => k === 'groupOrder' || keys.includes(k)).map(k => ({ key: k, value: k === 'groupOrder' ? [] : RESET_VALUE[k] }))
-const rosterShape = (d, skin, narrow) => JSON.stringify([d.tabDim, narrow ? shownGroupDim({ narrow, skin, tabDim: d.tabDim, groupDim: d.groupDim, groupPicked: d.groupPicked }) : d.groupPicked === true ? d.groupDim : normalizeDims({ tabDim: d.tabDim, groupDim: d.groupDim, skin }).groupDim, d.groupPicked === true, normalizeSortBy(d.sortBy), uniqueStrings(d.groupOrder)])
+const rosterShape = (d, skin, narrow) => JSON.stringify([d.tabDim, narrow ? shownGroupDim({ narrow, skin, tabDim: d.tabDim, groupDim: d.groupDim, groupPicked: d.groupPicked }) : d.groupPicked === true ? d.groupDim : normalizeDims({ tabDim: d.tabDim, groupDim: d.groupDim, skin }).groupDim, d.groupPicked === true, normalizeSortBy(d.sortBy), normalizeRowLine(d.rowLine), uniqueStrings(d.groupOrder)])
 export const rosterAtDefault = (cur, keys, { skin, narrow } = {}) => rosterShape(rosterResetPicks(keys).reduce((d, p) => ({ ...d, ...rosterPick(d, p.key, p.value, { skin }) }), cur ?? {}), skin, narrow) === rosterShape(cur ?? {}, skin, narrow)
 export const DEVICES_GROUP_KEY = 'device:*'
 const groupRankOf = (rank, g) => rank.get(g.key) ?? (g.kind === 'device' ? rank.get(DEVICES_GROUP_KEY) : undefined)
@@ -121,7 +130,7 @@ export const moveGroupOrder = (groupDim, groupOrder, key, dir, opts = {}) => {
   rest.splice(prev ? rest.indexOf(prev) + 1 : 0, 0, ROOM_GROUP_KEY)
   return rest
 }
-export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.groupDim, groupOrder: uniqueStrings(cur.groupOrder), groupPicked: cur.groupPicked === true, sortBy: normalizeSortBy(cur.sortBy) })
+export const dimsToSave = (cur = {}) => ({ tabDim: cur.tabDim, groupDim: cur.groupDim, groupOrder: uniqueStrings(cur.groupOrder), groupPicked: cur.groupPicked === true, sortBy: normalizeSortBy(cur.sortBy), rowLine: normalizeRowLine(cur.rowLine) })
 
 const online = f => f.status !== 'offline'
 const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (online(f)) t.online++; if (!isArchived(f)) t.unread += f.unread || 0 } return t }
@@ -129,7 +138,7 @@ const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (onlin
 export function pageTabs(friends, dim, { selfNode, selfName = '', nodeNames = null, nodeOrder = [], deviceOrder = [], shown = [], removed = [], max = DEVICE_TAB_MAX, cloudOnline = [], hideEmptySelf = false, rooms = [] } = {}) {
   let all, hidden = []
   const seen = friends
-  if (dim !== 'device') friends = withoutAsn(friends)
+  if (dim !== 'device') friends = withoutRemoved(withoutAsn(friends), removed, { selfNode })
   if (dim === NO_DIM) {
     all = [sumTab({ key: 'all', label: '全部', short: '', dot: '', unread: 0, online: 0, total: 0 }, friends)]
   } else if (dim === 'status') {

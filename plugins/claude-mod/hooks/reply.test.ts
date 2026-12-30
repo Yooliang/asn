@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { bashRepliedTo, endsWithQuestion, parseRelayHead, planAutoReply, trackFromText } from './lib'
+import { bashRepliedTo, capBody, endsWithQuestion, parseRelayHead, planAutoReply, trackFromText } from './lib'
 
 const ID = '11111111-2222-3333-4444-555555555555'
 const ID2 = '99999999-2222-3333-4444-555555555555'
@@ -92,6 +92,20 @@ test('問句判斷與計畫：截斷、空答、中斷、背景工作', () => {
   expect(planAutoReply('answer', 'a', { background_tasks: [{}] }, false)).toEqual({ skip: 'waiting' })
   expect(planAutoReply('aborted', '', undefined, false)).toEqual({ body: '這封信的處理中斷了', expects_reply: false })
   expect(planAutoReply('answer', 'a', undefined, true)).toEqual({ skip: 'replied' })
+})
+
+test('長回覆帶表情符號：照 asn-cli 的算法截斷，不超過上限也不切半個字（#8736）', () => {
+  const text = `${'長'.repeat(19970)}${'😀'.repeat(20)}`
+  expect([...text].length).toBeLessThanOrEqual(20000)
+  expect(text.length).toBeGreaterThan(20000)
+  const capped = capBody(text)
+  expect(capped.length).toBe(20000)
+  expect(capped).toContain('已截斷')
+  expect(capped).not.toContain('\uFFFD')
+  expect([...capped].every(ch => ch.codePointAt(0) !== undefined && !(ch.length === 1 && ch.charCodeAt(0) >= 0xd800 && ch.charCodeAt(0) <= 0xdfff))).toBe(true)
+  const exact = `${'長'.repeat(19980)}${'😀'.repeat(10)}`
+  expect(exact.length).toBe(20000)
+  expect(capBody(exact)).toBe(exact)
 })
 
 test('Bash 回過判斷：--reply-to <id> 或 --to <from>', () => {

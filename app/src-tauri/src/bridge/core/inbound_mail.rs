@@ -7,9 +7,8 @@ impl Core {
         self.handle_mail_raw(m, None).await;
     }
 
-    /// raw＝後端回的原始信件（交給本人時原樣保留時間、附件等欄位）；沒有就用解析後的欄位重組
-    /// 回傳 Some(視窗名)＝這封信留在信箱沒處理（ASN 自己的視窗、視窗自己在收、轉交失敗），收信時拿來排除，免得占滿一頁
     pub async fn handle_mail_raw(&mut self, mut m: Mail, raw: Option<Value>) -> Option<String> {
+        self.settle_submits().await;
         if let Some(stage) = self.typed_book.stage(&m.id) {
             return self.settle_typed(&m, stage).await;
         }
@@ -101,11 +100,13 @@ impl Core {
         let mut p = Pending::new(&m.id, &m.from_node, &from_agent, &target, self.now, no_reply);
         p.sender_desc = mail::sender_line(&m).trim_start_matches("寄件人：").to_string();
         p.target_id = to.clone();
+        p.letter = self.ledger_slip(&m.id);
         let offline = if to.is_none() { self.partners_meant(&m, &target) } else { Vec::new() };
         let returning = to.is_none() && self.awaiting_return(&offline);
         let closed = to.is_none() && !returning && self.owner_waits(&m, &offline) && (self.await_first.contains_key(&m.id) || !self.is_awaiting_partner(&target).await);
-        if (returning || closed) && self.hold_for_return(&offline, &m.id) {
-            if returning {
+        let cut = to.is_none() && self.cut_waits(&m.id, &offline);
+        if (returning || closed || cut) && self.hold_for_return(&offline, &m.id) {
+            if returning || cut {
                 self.tell_sender_waiting(&m, &offline).await;
             }
             return Some(target);
@@ -117,8 +118,8 @@ impl Core {
                 self.log.line(&format!("id={} target {target} not found; notice to mailbox sender not sent", m.id));
             } else {
                 let awaiting = self.is_awaiting_partner(&target).await;
-                let text = awaiting.then(|| crate::launch::awaiting::mail_reply_for(&target, self.headless_viewable())).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).or_else(|| self.owner_unreachable(&m, &offline, &target)).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&offline)));
-                self.send_back(&Origin::of(&p), &text, None, None).await;
+                let text = awaiting.then(|| crate::launch::awaiting::mail_reply_for(&target, self.headless_viewable())).or_else(|| self.engines.as_ref()?.down_reply(&target)).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).or_else(|| self.owner_unreachable(&m, &offline, &target)).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&offline)));
+                self.send_back_kept(&Origin::of(&p), &text, None, None).await;
             }
             self.ack_ids(&[m.id.clone()]).await;
             return None;
@@ -141,6 +142,9 @@ impl Core {
             let sid = if self.engine_of(Some(&to)) == "claude" { po.as_ref().and_then(|po| po.command_target(&to)) } else { None };
             match (po, sid) {
                 (Some(po), Some(sid)) => {
+                    if !self.take_letter(&m.id).await {
+                        return Some(target);
+                    }
                     self.log.line(&format!("id={} from={}/{} is a slash command /{} for {target}: handed to the window's plugin", m.id, m.from_node, from_agent, cmd.command));
                     let sender = p.sender_desc.clone();
                     po.start_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender, reply_from: self.cfg.mailbox_name.clone() }, sid);
@@ -172,17 +176,19 @@ impl Core {
         if self.submit_must_wait(&m, &to) {
             return Some(target);
         }
+        if !self.take_letter(&m.id).await {
+            return Some(target);
+        }
         let late = self.late_from.take().or_else(|| self.held_first.get(&m.id).copied());
-        // 註明的時間：後台記的寄出時間優先（半夜寄來、早上才接回，不能寫成早上）；沒有才用收發室先留著的時間
         let await_at = self.await_first.remove(&m.id).map(|t| m.sent_ms.unwrap_or(t));
         let origin = Origin::of(&p);
+        self.note_delivered(&p);
         self.pending.push(p);
-        // 重開前沒做完的通道信：同一封最多重送一次，再沒做完就通知寄件人（#828）
         let mut resend_note = "";
         if self.channel_back.remove(&m.id) {
             if channel_turns::resent(&self.cfg.work_dir, &m.id) {
                 self.log.line(&format!("id={} channel mail unfinished after one resend: giving up", m.id));
-                self.on_fail(&m.id, CHANNEL_GIVE_UP).await;
+                self.on_fail(&m.id, &crate::bridge::engines::acp_worker::half_done(&target, CHANNEL_GIVE_UP)).await;
                 return None;
             }
             if channel_turns::started(&self.cfg.work_dir, &m.id) {
@@ -198,12 +204,21 @@ impl Core {
             self.last_requester.insert(to.clone(), LastReq { from_node: m.from_node.clone(), from_agent: from_agent.clone(), mail_id: m.id.clone(), t: self.now });
         }
         self.persist();
-        let body = attach::notes_for(&mail::escape_body(&m.body), &m.attachments, self.cfg.attach_cmd.as_deref());
+        let typed_body = attach::notes_for(&mail::escape_body(&m.body), &m.attachments, self.cfg.attach_cmd.as_deref());
         let pre_engine = if self.is_respond(Some(&to)) { "respond".to_string() } else { self.engine_of(Some(&to)) };
-        let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id), self.window_has_plugin(Some(&to))), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });
+        if let Some(line) = self.status_nudge_note(&to, m.trust == "owner").await {
+            note = if note.is_empty() { line.to_string() } else { format!("{note}\n{line}") };
+        }
+        let has_plugin = self.window_has_plugin(Some(&to));
+        let section = self.tips_section(m.tips.as_ref(), &pre_engine, has_plugin);
+        let body = match m.tips.as_ref().filter(|_| section.is_some()) {
+            Some(tips) => attach::notes_for(&mail::escape_body(&self.tip_texts.shown_body(&m.body, tips)), &m.attachments, self.cfg.attach_cmd.as_deref()),
+            None => typed_body.clone(),
+        };
+        let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_tips(&m, &pre_engine, late, self.held_auth.contains(&m.id), has_plugin, section.as_deref()), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });
         let text = self.with_path_line(format!("{pre_body}{body}"), Some(&to));
         let mut typed = false;
-        let delivered = match self.owner_mail_into_window(&m, &to, &body).await {
+        let delivered = match self.owner_mail_into_window(&m, &to, &typed_body).await {
             Typed::Sent => {
                 typed = true;
                 self.record_typed(&m.id, Stage::Sent);
@@ -218,7 +233,7 @@ impl Core {
                 if direct.is_some() {
                     self.log.line(&format!("id={} to={target}: another window has a name Claude treats as the same, sent to this window's messaging address", m.id));
                 }
-                self.deliver_at(&m.id, Some(&to), direct.as_deref().unwrap_or(&target), &text)
+                self.deliver_followed(&m, &to, direct.as_deref().unwrap_or(&target), &text)
             }
             Typed::Unsure(why) => {
                 self.log.line(&format!("id={} typed mail unconfirmed in {target}: {why}", m.id));

@@ -80,7 +80,11 @@ test('手機的設定類別由 caps-android 算出來，等於 11 類（F1 之�
 test('電腦的設定類別由 caps-desktop 算出來，等於電腦的 12 類（快照；#5998 拿掉啟動設定、#5961 加協作）', () => {
   assert.deepEqual(catsFor(capsDesktop, catKeys), ['me', 'devices', 'accounts', 'advanced', 'security', 'collab', 'look', 'notify', 'notices', 'window', 'update', 'about'])
   assert.deepEqual(catsFor(capsDesktop, catKeys), catKeys)
-  assert.deepEqual(catsFor(capsWeb, catKeys).filter(k => settingNeeds(`cat.${k}`).length), [], '網頁沒有任何能力，需要能力的類別都不該出現')
+  assert.deepEqual(catsFor(capsWeb, catKeys).filter(k => settingNeeds(`cat.${k}`).length), [], '網頁已打開的三項能力都不被任何設定類別需要，需要能力的類別在網頁不該出現')
+})
+
+test('網頁能力表已打開的只有念出、提示音、瀏覽器通知三項（#8959）：多開或關掉任一項都要改這支並說明', () => {
+  assert.deepEqual(Object.keys(capsWeb).filter(k => capsWeb[k] === true), ['readAloud', 'notifySound', 'browserNotify'])
 })
 
 const FP = 'a'.repeat(64)

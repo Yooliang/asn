@@ -353,15 +353,6 @@
    "test": "test/ui/account-card-2698.test.mjs"
   },
   {
-   "key": "hover|ui/parts/style-shell.css|.login-skip:hover",
-   "kind": "hover",
-   "file": "ui/parts/style-shell.css",
-   "anchor": ".login-skip:hover",
-   "status": "例外",
-   "note": "按鈕本來就可見，hover 只把不透明度補滿",
-   "test": "test/ui/touch-inventory-3184.test.mjs"
-  },
-  {
    "key": "hover|ui/parts/style-shell.css|.me-dp:hover::after,.me-dp:focus-visible::after",
    "kind": "hover",
    "file": "ui/parts/style-shell.css",
@@ -479,12 +470,12 @@
    "test": "test/ui/group-offline.test.mjs"
   },
   {
-   "key": "title|ui/lib/chat/actionbar.mjs|<button class=\"mbtn\" title=\"termTip\">",
+   "key": "title|ui/lib/chat/actionbar.mjs|<button class=\"mbtn\" title=\"termReady ? termTip : slot.window.reason\">",
    "kind": "title",
    "file": "ui/lib/chat/actionbar.mjs",
-   "anchor": "<button class=\"mbtn\" title=\"termTip\">",
+   "anchor": "<button class=\"mbtn\" title=\"termReady ? termTip : slot.window.reason\">",
    "status": "待補",
-   "note": "終端鈕的補充說明只在 title，觸控看不到（#3184）",
+   "note": "終端鈕的補充說明只在 title，觸控看不到；變灰的原因按下去會寫在對話底部（#3184）",
    "test": "test/ui/actionbar.test.mjs"
   },
   {
@@ -587,10 +578,10 @@
    "test": "test/ui/photo-zoom.test.mjs"
   },
   {
-   "key": "title|ui/lib/chat/chatpane/template.mjs|<button class=\"quote\" title=\"'跳到原訊息：' + markdownPlainText(msgQuote(m).excerpt, { ai: true ",
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<button class=\"quote\" title=\"'跳到原訊息：' + quoteText(m, i)\">",
    "kind": "title",
    "file": "ui/lib/chat/chatpane/template.mjs",
-   "anchor": "<button class=\"quote\" title=\"'跳到原訊息：' + markdownPlainText(msgQuote(m).excerpt, { ai: true ",
+   "anchor": "<button class=\"quote\" title=\"'跳到原訊息：' + quoteText(m, i)\">",
    "status": "例外",
    "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
    "test": "test/ui/touch-inventory-3184.test.mjs"
@@ -938,6 +929,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.limitsHead\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.limitsHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
    "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.loginHead\">",
    "kind": "title",
    "file": "ui/lib/settings/settings-panel.mjs",
@@ -960,6 +960,15 @@
    "kind": "title",
    "file": "ui/lib/settings/settings-panel.mjs",
    "anchor": "<asn-setting-section title=\"SECURITY_TEXT.viewHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.webIdleHead\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.webIdleHead\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
@@ -1674,6 +1683,24 @@
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/security-account.mjs|<asn-setting-section title=\"SECURITY_TEXT.photoHead\">",
+   "kind": "title",
+   "file": "ui/parts/security-account.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.photoHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/security-account.mjs|<asn-setting-section title=\"sec.head\">",
+   "kind": "title",
+   "file": "ui/parts/security-account.mjs",
+   "anchor": "<asn-setting-section title=\"sec.head\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/security-phone-7017.test.mjs"
   },
   {
    "key": "title|ui/parts/term-dialogs.mjs|<asn-dialog class=\"term-list-dlg\" title=\"接手既有視窗\">",

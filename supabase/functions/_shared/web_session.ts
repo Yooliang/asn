@@ -3,7 +3,7 @@ import { type AuthUser, bearerToken, type DropLink, type Reply } from "./account
 import { SIGN_HEADER, signedUserId } from "./owner_sign.ts";
 import { pushNoticeIfDue } from "./notice_push.ts";
 import type { PushDeps } from "./push_ctl.ts";
-import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
+import { NODE_ID_RE, SIGN_PUB_RE, UUID_RE as UUID } from "./id_format.ts";
 import { rpcCall } from "./rpc_call.ts";
 
 export const WEB_HEADER = "x-asn-web";
@@ -40,12 +40,12 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "partner_ops", "partner_archive", "partner_usage_since", "acct_list", "acct_switch", "acct_switch_status",
   "acct_switch_cancel", "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "term_view_report",
   "group_invite_create", "group_card_grant", "group_card_submit", "group_card_default_set", "group_card_empty_list", "group_card_find",
-  "group_note_list",
-  "link_token",
+  "group_note_list", "pair_open", "room_delivered", "room_ack",
+  "link_token", "web_key_publish",
 ]);
 
 export const WEB_READ_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  account_settings: ["ai_wake_limit", "other_account_auto", "web_idle_minutes"],
+  account_settings: ["ai_wake_limit", "other_account_auto", "web_idle_minutes", "security"],
 };
 
 export function webWriteBlocked(action: string, body: unknown): boolean {
@@ -60,7 +60,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "device_web_sessions", "device_web_logout", "device_web_logout_all", "device_web_pin_set",
   "register", "reissue", "liff_login", "liff_invite_preview", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
-  "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
+  "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave", "link_gone",
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
   "account_bootstrap", "account_notice_prefs",
   "account_flags",
@@ -77,7 +77,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "asn_setup_result", "asn_setup_code_put", "asn_update_result",
   "acct_share_create", "acct_share_revoke", "usage_report", "usage_list", "site_meeting_add", "site_release_upsert", "site_item_upsert", "push_register", "push_unregister",
   "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice", "compact_notice", "outbox_bad_notice", "no_plugin_notice", "mail_undone_notice", "app_crash_notice", "chat_note",
-  "set_name", "window_rename", "set_avatar", "set_partner_avatar",
+  "set_name", "window_rename", "set_avatar", "set_partner_avatar", "partner_status", "status_nudge",
   "jev_pair", "presence_token",
   "report", "report_get",
   "attach_sweep",
@@ -91,11 +91,11 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
   A: [
     "list", "whoami", "inbox", "ack", "inbox_peek", "resume", "chat_history", "read_sync", "avatar", "partner_avatar", "quota_read",
     "room_list", "room_read", "room_pin_get", "group_confirm_list", "group_invite_preview", "group_note_list",
-    "group_card_empty_list", "group_card_find",
+    "group_card_empty_list", "group_card_find", "pair_open", "room_delivered", "room_ack",
     "account_settings", "account_device_prefs", "account_chat_pins", "account_projects", "account_name",
     "send", "sent_status", "attach_init", "attach_commit", "attach_url", "room_post", "asn_presence", "tts", "tts_voices",
     "group_create", "group_rename", "group_leave", "group_invite_accept", "group_invite_revoke", "group_ai_remove",
-    "device_code_peek", "web_sessions_list", "web_logout_all", "web_logout", "web_logout_node",
+    "web_sessions_list", "web_logout_all", "web_logout", "web_logout_node",
     "web_pin_set", "web_pin_open", "web_lock",
   ],
   B: [
@@ -105,7 +105,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "acct_list", "acct_switch", "acct_switch_status", "acct_switch_cancel",
     "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "group_card_grant", "group_card_submit",
     "group_card_default_set",
-    "link_token",
+    "link_token", "web_key_publish",
   ],
   C: ["term_view_report", "group_invite_create"],
   D: [
@@ -113,7 +113,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "register", "reissue", "liff_login", "liff_invite_preview", "invite", "leave", "node_create", "node_claim", "node_rotate_key", "node_device_key",
     "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_update_request", "node_update_status",
     "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
-    "device_code_start", "device_code_poll", "device_code_approve", "device_key_publish", "device_key_alert", "device_key_bind_start",
+    "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "link_gone",
     "device_replace_candidates", "device_replace", "device_replace_dismiss",
     "account_bootstrap", "account_notice_prefs", "account_flags",
     "perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide", "perm_req_reply",
@@ -128,7 +128,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "acct_share_create", "acct_share_revoke", "usage_report", "usage_list", "site_record_write", "site_meeting_add", "site_release_upsert", "site_item_upsert",
     "push_register", "push_unregister",
     "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice",
-    "compact_notice", "outbox_bad_notice", "no_plugin_notice", "mail_undone_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "presence_token", "report", "report_get",
+    "compact_notice", "outbox_bad_notice", "no_plugin_notice", "mail_undone_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "partner_status", "status_nudge", "jev_pair", "presence_token", "report", "report_get",
     "attach_sweep", "group_upgrade", "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
     "room_card_use", "room_card_request",
   ],
@@ -247,6 +247,7 @@ export interface WebDeps {
   origins: readonly string[];
   pin?: boolean;
   dropLinks?: (tenant: string, nodes: string[]) => Promise<unknown>;
+  knockViews?: (topics: string[]) => Promise<unknown>;
 }
 
 export interface WebMe {
@@ -316,11 +317,16 @@ function parseNotice(v: unknown): WebNotice | null {
   return { notify: typeof o.notify === "string" ? o.notify : "failed", bell_topics: textsOf(o.bell_topics), mail_id: typeof o.mail_id === "string" ? o.mail_id : null };
 }
 
-function parseEnded(v: unknown): { tenant: string; nodes: string[] } | null {
+function parseEnded(v: unknown): { tenant: string; nodes: string[]; viewTopics: string[] } | null {
   const o = asRecord(v);
   const nodes = textsOf(o?.nodes);
-  return typeof o?.tenant === "string" && nodes.length > 0 ? { tenant: o.tenant, nodes } : null;
+  return typeof o?.tenant === "string" && nodes.length > 0 ? { tenant: o.tenant, nodes, viewTopics: textsOf(o.view_topics) } : null;
 }
+
+const viewTopicsOf = (d: Record<string, unknown>): { viewTopics?: string[] } => {
+  const t = textsOf(d.view_topics);
+  return t.length > 0 ? { viewTopics: t } : {};
+};
 
 export async function announceWebLogin(
   deps: { ring: (topic: string) => Promise<void>; push: PushDeps; background: (p: Promise<unknown>) => void },
@@ -363,6 +369,7 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
   if (!d) return reply(500, "internal");
   const ended = parseEnded(d.ended);
   if (ended) await deps.dropLinks?.(ended.tenant, ended.nodes);
+  if (ended && ended.viewTopics.length > 0) await deps.knockViews?.(ended.viewTopics);
   switch (d.error) {
     case undefined: break;
     case "signed_out": case "forbidden": case "bad_request": return reply(401, "unauthorized");
@@ -415,7 +422,7 @@ export async function webCredentialCheck(
 const NOT_WEB_TTL_MS = 60_000;
 const sessionKindCache = new Map<string, number>();
 
-type ActionReply = Reply & { bellTopics: string[]; notice?: WebNotice };
+type ActionReply = Reply & { bellTopics: string[]; notice?: WebNotice; viewTopics?: string[] };
 
 const LOGOUT_ERRORS: Record<string, { status: number; message: string }> = {
   not_found: { status: 404, message: "找不到這筆網頁登入，請重新整理登入清單再試。" },
@@ -441,7 +448,7 @@ const dropAllOf = (d: Record<string, unknown>): DropLink => {
 };
 
 const logoutReply = (d: Record<string, unknown>, dropLink: DropLink): ActionReply =>
-  ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d), dropLink });
+  ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d), dropLink, ...viewTopicsOf(d) });
 
 const nodeOfBody = (b: unknown): string | null => {
   const n = asRecord(b)?.node;
@@ -476,7 +483,20 @@ export async function handleWebAction(
     const r = await callRpc(deps, "asn_relay_web_logout_one", { p_user: who.user.id, p_node: node });
     return "data" in r ? logoutReply(r.data, { node }) : r;
   }
+  if (action === "web_key_publish") return await publishWebKey(deps, who, await body());
   return null;
+}
+
+async function publishWebKey(deps: Pick<WebDeps, "rpc">, who: { user: AuthUser; sessionId: string }, b: unknown): Promise<ActionReply> {
+  const pub = asRecord(b)?.sign_pub;
+  if (typeof pub !== "string" || !SIGN_PUB_RE.test(pub)) return { status: 400, body: { error: "bad_request" }, bellTopics: [] };
+  const { data, error } = await deps.rpc("asn_relay_web_key_publish", { p_user: who.user.id, p_session: who.sessionId, p_sign_pub: pub });
+  const d = asRecord(data);
+  if (!error && d?.ok === true) return { status: 200, body: { ok: true }, bellTopics: [] };
+  if (!error && d?.error === "locked") return { status: 403, body: { error: WEB_PIN_REQUIRED, ...pinNeeded({ pin: "enter" }) }, bellTopics: [] };
+  if (!error && (d?.error === "not_found" || d?.error === "forbidden")) return { status: 401, body: { error: "unauthorized" }, bellTopics: [] };
+  console.error("web_key_publish", error ?? d?.error);
+  return { status: 500, body: { error: "internal" }, bellTopics: [] };
 }
 
 export async function handleDeviceWebAction(

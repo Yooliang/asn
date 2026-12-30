@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_HOUR, type LiffDeps, handleLiffLogin, liffOrigins, SIGNUP_CONSENT_REQUIRED, SIGNUP_CONSENT_VERSION, verifyLineIdToken } from "./liff_login.ts";
-import { gateWebRequest, registerWebLogin, webCorsHeaders, webOrigins, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, webCredentialCheck, type WebDeps } from "./web_session.ts";
+import { LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_5_MIN, type LiffDeps, handleLiffLogin, liffOrigins, SIGNUP_CONSENT_REQUIRED, SIGNUP_CONSENT_VERSION, verifyLineIdToken } from "./liff_login.ts";
+import { gateWebRequest, registerWebLogin, webCorsHeaders, webOrigins, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, webCredentialCheck, type WebDeps, type WebGate } from "./web_session.ts";
 
 const LIFF = "https://liff.example.com";
 const CHANNEL = "1234567890";
@@ -17,7 +17,7 @@ interface RigOpts {
   deleteFails?: boolean;
   bootFails?: boolean;
   followFails?: boolean;
-  hitError?: "rate_limited";
+  hitError?: "rate_limited" | "line_too_often";
   hitOnlyLine?: boolean;
   existing?: Record<string, { user_id: string; auth_email: string }>;
   exchangeFails?: boolean;
@@ -70,7 +70,8 @@ function rig(o: RigOpts = {}) {
   return { deps, calls, created, deleted, logs, done };
 }
 const DEVICE = "d".repeat(32);
-const req = (extra: Partial<{ origin: string | null; body: unknown; device: string | null; register: (t: string) => Promise<boolean> }> = {}) => ({ origin: LIFF, ip: "1.2.3.4", device: DEVICE, body: { id_token: TOKEN, consent: SIGNUP_CONSENT_VERSION }, register: () => Promise.resolve(true), ...extra });
+const REGISTERED: WebGate = { kind: "web", me: { id: "w1", bell_topic: "b", role: "member", tenant_id: "t-1" }, user: { id: "u", email: null, name: null, sessionId: null }, sessionId: "s", notice: null };
+const req = (extra: Partial<{ origin: string | null; body: unknown; device: string | null; register: (t: string) => Promise<WebGate> }> = {}) => ({ origin: LIFF, ip: "1.2.3.4", device: DEVICE, body: { id_token: TOKEN, consent: SIGNUP_CONSENT_VERSION }, register: () => Promise.resolve(REGISTERED), ...extra });
 
 Deno.test("#4386 第一次登入：建帳號與租戶、記下 LINE 身分、換出正式登入憑證；帳號鍵是隨機值、不含 LINE 代號", async () => {
   const r = rig();
@@ -122,7 +123,7 @@ Deno.test("#4386 LINE 說無效、對象不對、發行者不對、過期、代�
 });
 
 Deno.test("#4386 限流：每個來源與每位 LINE 使用者各一個上限，超過回固定錯誤、不建帳號", async () => {
-  assert(LIFF_IP_MAX_PER_HOUR >= LIFF_LINE_MAX_PER_HOUR);
+  assert(LIFF_IP_MAX_PER_HOUR >= LIFF_LINE_MAX_PER_5_MIN);
   const r = rig({ hitError: "rate_limited" });
   const out = await handleLiffLogin(r.deps, req());
   r.done();
@@ -132,7 +133,17 @@ Deno.test("#4386 限流：每個來源與每位 LINE 使用者各一個上限，
   perLine.done();
   assertEquals([lineOut.status, perLine.created.length, perLine.calls.filter((c) => c.fn === "asn_relay_line_login_hit").length], [429, 0, 2]);
   const hit = r.calls[0];
-  assertEquals([hit.fn, hit.args.p_line_hash, hit.args.p_ip_max, hit.args.p_line_max], ["asn_relay_line_login_hit", null, LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_HOUR]);
+  assertEquals([hit.fn, hit.args.p_line_hash, hit.args.p_ip_max, hit.args.p_line_max], ["asn_relay_line_login_hit", null, LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_5_MIN]);
+});
+
+Deno.test("#7802 同一位 LINE 使用者開得太頻繁：回自己的錯誤代碼、不登入；IP 超過的還是原本的代碼", async () => {
+  for (const code of ["line_too_often", "rate_limited"] as const) {
+    const r = rig({ hitError: code, hitOnlyLine: true });
+    const out = await handleLiffLogin(r.deps, req());
+    r.done();
+    assertEquals([out.status, out.body, r.created.length], [429, { error: code }, 0]);
+  }
+  assertEquals(LIFF_LINE_MAX_PER_5_MIN, 10);
 });
 
 Deno.test("#4386 入口預設關：來源清單或頻道代號少一個就拒絕；只認清單裡的來源，網頁來源與其他來源不收", async () => {
@@ -227,7 +238,7 @@ Deno.test("#4386 剛發出的 LIFF 憑證：發出時就記成網頁登入，不
   const r = rig();
   r.deps.auth.exchange = () => Promise.resolve({ access_token: "acc.token.issued-0123456789abcdef", refresh_token: "r", expires_in: 3600, expires_at: 1 });
   const w = webRig(() => SID);
-  const register = async (token: string) => (await registerWebLogin(w.deps, { origin: LIFF, device: DEVICE, userAgent: "ua", token })).kind === "web";
+  const register = (token: string) => registerWebLogin(w.deps, { origin: LIFF, device: DEVICE, userAgent: "ua", token });
   const out = await handleLiffLogin(r.deps, req({ register }));
   r.done();
   assertEquals(out.status, 200);
@@ -242,7 +253,7 @@ Deno.test("#4386 沒有記成網頁登入的憑證（空窗）會被當一般登
 
 Deno.test("#4386 記網頁登入失敗：回 500、不交出任何登入憑證；網頁標頭缺或格式不對：400 且不建帳號", async () => {
   const r = rig();
-  const bad = await handleLiffLogin(r.deps, req({ register: () => Promise.resolve(false) }));
+  const bad = await handleLiffLogin(r.deps, req({ register: () => Promise.resolve({ kind: "none" }) }));
   assertEquals(bad.status, 500);
   assert(!("access_token" in bad.body) && !("refresh_token" in bad.body));
   const r2 = rig();
@@ -257,7 +268,7 @@ Deno.test("#4386 記網頁登入失敗：回 500、不交出任何登入憑證�
 Deno.test("#4386 記網頁登入在換出憑證之後、回應之前；憑證與網頁標頭帶給閘道，原樣不改", async () => {
   const r = rig();
   const seen: string[] = [];
-  const out = await handleLiffLogin(r.deps, req({ register: (t) => { seen.push(t); return Promise.resolve(true); } }));
+  const out = await handleLiffLogin(r.deps, req({ register: (t) => { seen.push(t); return Promise.resolve(REGISTERED); } }));
   r.done();
   assertEquals(seen, [out.body.access_token]);
   const w = webRig(() => SID);
@@ -382,7 +393,7 @@ const neverCreated = (r: ReturnType<typeof rig>) =>
 Deno.test("#4409 還沒有帳號、沒帶同意：回 409 signup_consent_required，不建帳號、不記身分、不補租戶、不交憑證", async () => {
   const r = rig();
   let registered = 0;
-  const out = await handleLiffLogin(r.deps, req({ body: { id_token: TOKEN }, register: () => { registered++; return Promise.resolve(true); } }));
+  const out = await handleLiffLogin(r.deps, req({ body: { id_token: TOKEN }, register: () => { registered++; return Promise.resolve(REGISTERED); } }));
   r.done();
   assertEquals([out.status, out.body], [409, { error: SIGNUP_CONSENT_REQUIRED }]);
   neverCreated(r);
@@ -461,4 +472,24 @@ Deno.test("#8152 換名字這一步失敗：照樣登入，log 只記函式名�
   const out = await handleLiffLogin(r.deps, req());
   r.done();
   assertEquals([out.status, r.logs], [200, ["asn_relay_line_name_follow 42883"]]);
+});
+
+Deno.test("#8458 看門不讓登入時說得出原因：帳號停用、登入的地方太多原樣帶回；其他的都算後台出錯，不說成 LINE 登入無效；一律不交出憑證", async () => {
+  const cases: [Record<string, unknown> | null, number, string][] = [
+    [{ error: "tenant_inactive" }, 403, "tenant_inactive"],
+    [{ error: "too_many", ended: { tenant: "t-1", nodes: ["w9"] } }, 429, "web_full"],
+    [{ error: "signed_out" }, 500, "internal"],
+    [{ error: "internal" }, 500, "internal"],
+    [null, 500, "internal"],
+  ];
+  for (const [touch, status, error] of cases) {
+    const r = rig({ existing: OLD_USER });
+    r.deps.auth.exchange = () => Promise.resolve({ access_token: "acc.token.issued-0123456789abcdef", refresh_token: "r", expires_in: 3600, expires_at: 1 });
+    const w = webRig(() => SID);
+    const deps = { ...w.deps, rpc: (fn: string, a: Record<string, unknown>) => fn === "asn_relay_web_touch" ? Promise.resolve({ data: touch, error: null }) : w.deps.rpc(fn, a) };
+    const out = await handleLiffLogin(r.deps, req({ register: (token) => registerWebLogin(deps, { origin: LIFF, device: DEVICE, userAgent: "ua", token }) }));
+    r.done();
+    assertEquals([out.status, out.body], [status, { error }], JSON.stringify(touch));
+    assertEquals(r.deleted, [], "帳號留著");
+  }
 });

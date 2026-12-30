@@ -14,6 +14,7 @@ const SLOWEST: Duration = Duration::from_secs(20);
 #[derive(serde::Deserialize)]
 struct RetryTable {
     safe: HashSet<String>,
+    unless: BTreeMap<String, Vec<String>>,
     keyed: BTreeMap<String, String>,
 }
 
@@ -31,8 +32,10 @@ fn whole_number(v: &Value) -> bool {
 
 pub(crate) fn can_resend(action: &str, query: &Map<String, Value>, body: Option<&Value>) -> bool {
     let table = retry_table();
-    let Some(key) = table.keyed.get(action) else { return table.safe.contains(action) };
-    match body.and_then(|b| b.get(key)).or_else(|| query.get(key)) {
+    let sent = |key: &str| body.and_then(|b| b.get(key)).or_else(|| query.get(key));
+    let writes = || table.unless.get(action).is_some_and(|keys| keys.iter().any(|k| sent(k).is_some_and(|v| !v.is_null())));
+    let Some(key) = table.keyed.get(action) else { return table.safe.contains(action) && !writes() };
+    match sent(key) {
         Some(v) if action == "room_read" => whole_number(v),
         Some(Value::String(s)) => !s.is_empty(),
         Some(v) => v.is_number(),
@@ -93,6 +96,36 @@ fn read_answer(frame: &Value, resend: bool) -> Answer {
 
 #[derive(Default)]
 pub(crate) struct Door(Mutex<Option<mpsc::UnboundedSender<Call>>>);
+
+#[derive(Clone)]
+pub(crate) struct LentDoor {
+    pub(crate) door: Arc<Door>,
+    pub(crate) base: String,
+}
+
+static ACCOUNT_DOOR: Mutex<Option<LentDoor>> = Mutex::new(None);
+
+pub(crate) fn lend_to_account(door: &Arc<Door>, base: &str) {
+    *lock(&ACCOUNT_DOOR) = Some(LentDoor { door: door.clone(), base: base.to_string() });
+}
+
+pub(crate) fn account_door() -> Option<LentDoor> {
+    lock(&ACCOUNT_DOOR).clone()
+}
+
+pub(crate) async fn ask_as_owner(lent: Option<&LentDoor>, relay_url: &str, token: &str, action: &str, node_key: Option<&str>, body: &Value) -> Answer {
+    if node_key.is_some() || token.is_empty() {
+        return Answer::Https;
+    }
+    let Some(l) = lent.filter(|l| l.base.trim_end_matches('/') == relay_url.trim_end_matches('/')) else { return Answer::Https };
+    let answer = l.door.ask(action, Some(body), Some(token), SLOWEST).await;
+    match &answer {
+        Answer::Lost => elog!("[ASN] account action {action} sent over the link got no answer"),
+        Answer::Done(status, _) if *status >= 500 => elog!("[ASN] account action {action} sent over the link: server HTTP {status}"),
+        _ => {}
+    }
+    answer
+}
 
 impl Door {
     pub(crate) fn is_open(&self) -> bool {

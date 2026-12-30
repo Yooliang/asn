@@ -68,11 +68,15 @@ struct Script {
 }
 
 pub(crate) fn token(text: &str) -> (u16, Value) {
-    (200, json!({"token": text, "expires_in": 90}))
+    (200, json!({"token": text, "expires_in": 90, "push": true}))
 }
 
 fn tokens(n: usize) -> Vec<(u16, Value)> {
     (1..=n).map(|i| token(&format!("tok-{i}"))).collect()
+}
+
+pub(crate) fn via_https() -> Value {
+    json!({"via": "https", "id": "m1", "seq": 1, "members": [], "rooms": [], "messages": []})
 }
 
 fn msg(seq: i64, kind: &str) -> Value {
@@ -87,7 +91,7 @@ async fn answer_token(mut sock: TcpStream, script: &Script) {
     }
     if !head.contains("action=link_token ") {
         script.tx.send(Seen::Http(head)).unwrap();
-        return reply(sock, 200, &json!({"via": "https"})).await;
+        return reply(sock, 200, &via_https()).await;
     }
     let (status, body) = script.tokens.lock().unwrap().pop_front().unwrap_or((404, json!({"error": "not_found"})));
     script.tx.send(Seen::Token(head.lines().next().unwrap_or_default().to_string())).unwrap();
@@ -159,7 +163,7 @@ pub(crate) async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option
     let base = format!("http://{}/relay", listener.local_addr().unwrap());
     let (tx, seen) = mpsc::unbounded_channel();
     let (gone_tx, gone) = mpsc::unbounded_channel();
-    let mail = Arc::new(Mutex::new(json!([])));
+    let mail = Arc::new(Mutex::new(json!({"messages": []})));
     let script = Arc::new(Script { tokens: Mutex::new(tokens.into()), opened: Mutex::new(0), used: Mutex::default(), say: Box::new(say), tx, gone: gone_tx, mail: mail.clone() });
     tokio::spawn(async move {
         while let Ok((sock, _)) = listener.accept().await {
@@ -224,6 +228,10 @@ fn rig_of(relay: Relay, settings: Option<Value>, pace: Pace) -> Rig {
     Rig { relay, logs, task, _dir: dir }
 }
 
+fn off() -> Option<Value> {
+    Some(json!({"version": 1, "link_enabled": false}))
+}
+
 fn on() -> Option<Value> {
     Some(json!({"version": 1, "link_enabled": true}))
 }
@@ -255,7 +263,8 @@ pub(crate) fn resumed(heard: Option<&str>) -> bool {
 }
 
 pub(crate) fn hello(kind: &str) -> Seen {
-    Seen::Text(format!(r#"{{"v":1,"t":"hello","kind":"{kind}","ver":"{}"}}"#, env!("CARGO_PKG_VERSION")))
+    let news = if kind == "app" { r#","news":2"# } else { "" };
+    Seen::Text(format!(r#"{{"v":1,"t":"hello","kind":"{kind}","ver":"{}"{news}}}"#, env!("CARGO_PKG_VERSION")))
 }
 
 fn once(first: Vec<Value>) -> impl Fn(usize, Option<&str>) -> Vec<Do> {
@@ -300,7 +309,7 @@ async fn _6221_手機_收到下行就發門鈴事件給畫面() {
 #[test]
 fn _6221_手機與電腦走同一段接線_不分平台() {
     let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-    let block = lib.split("if let Some(url) = anon_url.clone() {").nth(1).expect("有門鈴接線").split("link_run::hear(rings, url, topic, ").next().unwrap();
+    let block = lib.split("if let Some(url) = anon_url.clone() {").nth(1).expect("有門鈴接線").split_once("link_run::hear_with_bell(rings, url, topic, ").expect("有聽門鈴").0;
     let at = block.find("link_run::start(r.clone(), ").expect("有啟動連線層");
     let before: Vec<&str> = block[..at].trim_end().lines().rev().take(2).collect();
     assert!(before.iter().all(|l| !l.contains("cfg(")), "啟動連線層不能只給一個平台：{before:?}");
@@ -308,15 +317,23 @@ fn _6221_手機與電腦走同一段接線_不分平台() {
 }
 
 #[tokio::test]
-async fn _6221_旗標沒開或設定檔壞掉_不換憑證也不連線() {
-    for settings in [None, Some(json!({"version": 1})), Some(json!({"link_enabled": false})), Some(json!({"link_enabled": "true"})), Some(json!([1]))] {
-        let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
+async fn _6221_旗標明寫關著_不換憑證也不連線() {
+    let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
+    let rig = rig(&s.base, Some(json!({"version": 1, "link_enabled": false})), pace());
+    assert!(rig.task.is_none());
+    let mut rings = listen(&rig);
+    quiet(&mut s.seen, 150).await;
+    quiet(&mut rings, 20).await;
+    assert!(rig.logs.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn _8817_沒寫旗標或寫壞了_預設開() {
+    for settings in [None, Some(json!({"version": 1})), Some(json!({"link_enabled": "false"})), Some(json!({"link_enabled": null})), Some(json!([1]))] {
+        let s = server(vec![token("tok-1")], |_, _| vec![]).await;
         let rig = rig(&s.base, settings.clone(), pace());
-        assert!(rig.task.is_none(), "{settings:?}");
-        let mut rings = listen(&rig);
-        quiet(&mut s.seen, 150).await;
-        quiet(&mut rings, 20).await;
-        assert!(rig.logs.lock().unwrap().is_empty());
+        let task = rig.task.as_ref().unwrap_or_else(|| panic!("{settings:?} 要預設開"));
+        task.abort();
     }
 }
 

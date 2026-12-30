@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, env, ensureDir, writeAtomic, hasKey, keyHeader, migrateRelayUrl, LEGACY_RELAY_URL, NEW_RELAY_URL } from './lib.mjs'
+import { PAUSED_TEXT, accountPaused, cfg, env, ensureDir, writeAtomic, hasKey, keyByPlatform, keyHeader, migrateRelayUrl, LEGACY_RELAY_URL, NEW_RELAY_URL } from './lib.mjs'
 
 const SITE_CONFIG = 'https://relay.myasn.app/link/config.mjs'
 const args = process.argv.slice(2)
@@ -54,9 +54,9 @@ async function relayUrl() {
 
 const hostOf = u => { try { return new URL(u).host } catch { return u } }
 const NEXT_STEP = '還沒完成：接著照第 4 節建立收信、寄信與名單回報（登記夥伴編號、roster），跑第 8 節驗收；只看到 JOINED 不算加入完成，名單上還不會有你'
-async function call(base, action, body, own = false) {
+async function call(base, action, body, auth = {}) {
   let res
-  try { res = await fetch(`${base}?action=${action}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(own ? keyHeader() : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) }) } catch (e) { throw new Error(`連不到後端主機 ${hostOf(base)}（${e.message}）：先照第 1 節「連不到 ASN 時」請人放行 ${hostOf(base)}；走代理的環境另外確認 NODE_USE_ENV_PROXY=1 與 NODE_EXTRA_CA_CERTS（見第 1 節）`) }
+  try { res = await fetch(`${base}?action=${action}`, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...auth }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(20_000) }) } catch (e) { throw new Error(`連不到後端主機 ${hostOf(base)}（${e.message}）：先照第 1 節「連不到 ASN 時」請人放行 ${hostOf(base)}；走代理的環境另外確認 NODE_USE_ENV_PROXY=1 與 NODE_EXTRA_CA_CERTS（見第 1 節）`) }
   let data = null
   try { data = JSON.parse(await res.text()) } catch {}
   return { status: res.status, data: data ?? {} }
@@ -72,8 +72,8 @@ const savedAccount = () => { const e = readEnvFile(); return accountFrom(e.ASN_C
 async function reportAccount(base, a) {
   if (!a) return false
   try {
-    const r = await call(base, 'acct_report', { accounts: [{ vendor: a.vendor, email: a.account, current: true }] }, true)
-    if (r.status !== 200 || r.data.ok !== true || (Array.isArray(r.data.dropped) && r.data.dropped.length)) throw new Error(`HTTP ${r.status} ${r.data.error ?? (r.data.dropped ? '帳號格式不對' : '')}`.trim())
+    const r = await call(base, 'acct_report', { accounts: [{ vendor: a.vendor, email: a.account, current: true }] }, keyHeader())
+    if (r.status !== 200 || r.data.ok !== true || (Array.isArray(r.data.dropped) && r.data.dropped.length)) throw new Error(r.data.dropped ? `HTTP ${r.status} 帳號格式不對` : whyNot(r).trim())
     setEnvFile({ ASN_CLOUD_VENDOR: a.vendor, ASN_CLOUD_ACCOUNT: a.account })
     console.log(`ACCOUNT_REPORTED vendor=${a.vendor} account=${a.account}`)
     return true
@@ -83,6 +83,7 @@ async function reportAccount(base, a) {
   }
 }
 
+const whyNot = r => accountPaused(r.status, r.data) ? PAUSED_TEXT : `HTTP ${r.status} ${r.data.error ?? ''}`
 const readClaim = () => { try { return JSON.parse(fs.readFileSync(cfg.claim, 'utf8')) } catch { return null } }
 
 function tell(c) {
@@ -99,8 +100,8 @@ async function reportChannels(file) {
   if (!ok) bye(2, '頻道清單格式不對：[{"key":"英數與_-，最多 64 字","name":"頻道名，最多 60 字","self":true 或 false}]，最多 50 個')
   const channels = list.map(c => ({ key: c.key, name: c.name.trim(), self: c.self === true }))
   if (channels.filter(c => c.self).length > 1) bye(2, '只能有一個頻道標成 self（你自己所在的那個）')
-  const r = await call(await relayUrl(), 'cloud_channels_report', { channels }, true)
-  if (r.status !== 200 || r.data.ok !== true) bye(1, `回報頻道清單失敗（HTTP ${r.status} ${r.data.error ?? ''}）；稍後再跑一次`)
+  const r = await call(await relayUrl(), 'cloud_channels_report', { channels }, keyHeader())
+  if (r.status !== 200 || r.data.ok !== true) bye(1, `回報頻道清單失敗（${whyNot(r)}）；稍後再跑一次`)
   console.log(`CHANNELS_REPORTED count=${r.data.count ?? channels.length}`)
 }
 
@@ -109,17 +110,39 @@ const engineLine = vendor => {
   return VENDORS.includes(v) && !readEnvFile().ASN_CLOUD_ENGINE ? { ASN_CLOUD_ENGINE: v } : {}
 }
 
+async function retireDeadKey(ifAlive) {
+  if (keyByPlatform) bye(3, `${ifAlive}；金鑰由平台代帶，不在這台上`)
+  const fromEnv = env('RELAY_KEY')
+  if (!fromEnv && !fs.existsSync(cfg.keyFile)) return
+  ensureDir(cfg.home)
+  let r
+  try { r = await call(await relayUrl(), 'whoami', undefined, { 'x-relay-key': fromEnv || fs.readFileSync(cfg.keyFile, 'utf8').trim() }) } catch (e) { bye(1, `這台已經有節點金鑰，但問不到它還能不能用，先不重新申請，金鑰沒有動：${e.message}`) }
+  if (r.status === 200 && r.data.node) bye(3, ifAlive)
+  if (accountPaused(r.status, r.data)) bye(1, `${PAUSED_TEXT}；金鑰沒有動`)
+  if (r.status !== 401 || r.data.error !== 'unauthorized') bye(1, `這台已經有節點金鑰，但問不到它還能不能用（HTTP ${r.status} ${r.data.error ?? ''}），先不重新申請，金鑰沒有動；稍後再跑一次同一行`)
+  if (fromEnv) bye(3, '環境變數 ASN_RELAY_KEY 的金鑰已經失效。它比 relay.key 優先，留著的話申請到新的也用不到：請人先把這個環境變數拿掉，再跑一次同一行')
+  const kept = `${cfg.keyFile}.old-${Date.now()}`
+  fs.renameSync(cfg.keyFile, kept)
+  fs.rmSync(cfg.halt, { force: true })
+  console.error(`原本的節點金鑰已經失效，改名留底成 ${path.basename(kept)}，重新申請`)
+}
+
+function saveKey(key) {
+  writeAtomic(cfg.keyFile, key)
+  try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
+  fs.rmSync(cfg.halt, { force: true })
+}
+
 async function joinWithCode(code, rawName, vendor) {
-  if (hasKey() || fs.existsSync(cfg.keyFile)) bye(3, '這個頻道已經有節點金鑰了，不重新加入、也不覆蓋（見第 1 節「這台已經有節點時」）')
   const name = cleanName(rawName)
   if (!/^[A-Za-z0-9_-]{8,200}$/.test(code ?? '') || !name) bye(2, '用法：node claim.mjs --join <加入碼> --name <名字>（名字 1 到 40 個字）')
+  await retireDeadKey('這個頻道已經有節點金鑰了，不重新加入、也不覆蓋（見第 1 節「這台已經有節點時」）')
   ensureDir(cfg.home)
   const base = await relayUrl()
   for (let i = 0; i < 4; i++) {
     const r = await call(base, 'device_code_poll', { device_code: code })
     if (r.status === 200 && r.data.status === 'approved' && typeof r.data.key === 'string' && r.data.key) {
-      writeAtomic(cfg.keyFile, r.data.key)
-      try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
+      saveKey(r.data.key)
       setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...homePair, ASN_CLOUD_NAMES: name, ASN_CLOUD_JOINED: '1', ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null, ...engineLine(vendor) })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
       console.log(NEXT_STEP)
@@ -141,7 +164,7 @@ async function main() {
     if (!acct) { console.log('還沒有配對到帳號，不用回報（人從帳號卡的「雲端」欄配對後才有）'); process.exit(0) }
     process.exit((await reportAccount(await relayUrl(), acct)) ? 0 : 1)
   }
-  if (hasKey() || fs.existsSync(cfg.keyFile)) bye(3, '這台已經有節點金鑰了，不重新申請、也不覆蓋（見第 1 節「這台已經有節點時」）')
+  await retireDeadKey('這台已經有節點金鑰了，不重新申請、也不覆蓋（見第 1 節「這台已經有節點時」）')
   ensureDir(cfg.home)
   const base = await relayUrl()
   const claimedArg = (opt('--vendor') || opt('--account')) ? accountFrom(opt('--vendor'), opt('--account')) : null
@@ -153,7 +176,7 @@ async function main() {
     if (!saved || saved.vendor !== claimedArg.vendor || saved.account !== claimedArg.account) console.error(`警告：已有未過期的申請${saved ? `（自報 ${saved.vendor} ${saved.account}）` : '（沒有自報身分）'}，這次給的 --vendor ${claimedArg.vendor} --account ${claimedArg.account} 不會套用，接著等的是原來那組設備碼；要換自報身分，請等設備碼過期後重新申請`)
   }
   if (!c) {
-    const name = cleanName(opt('--name') ?? env('CLOUD_NAMES').split(',')[0])
+    const name = cleanName(opt('--name') ?? (env('CLOUD_NAMES') && cfg.names[0]))
     if (!name) bye(2, '請用 --name <名字> 告訴我你在 ASN 上的名字（1 到 40 個字）')
     const claimed = claimedArg
     const r = await call(base, 'device_code_start', { kind: 'cloud', name, ...(claimed ? { account: { vendor: claimed.vendor, email: claimed.account } } : {}) })
@@ -170,10 +193,9 @@ async function main() {
     let r
     try { r = await call(base, 'device_code_poll', { device_code: c.device_code }) } catch (e) { if (!toldUnreachable) { toldUnreachable = true; console.error(`等核准時${e.message}；設備碼還在，會繼續問到過期為止`) } continue }
     if (r.status === 200 && r.data.status === 'approved' && typeof r.data.key === 'string' && r.data.key) {
-      writeAtomic(cfg.keyFile, r.data.key)
-      try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
+      saveKey(r.data.key)
       const mine = accountFrom(r.data.account?.vendor, r.data.account?.email)
-      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...homePair, ...(mine ? {} : { ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null }), ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }), ...engineLine(mine?.vendor ?? c.claimed?.vendor) })
+      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...homePair, ASN_CLOUD_JOINED: null, ...(mine ? {} : { ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null }), ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }), ...engineLine(mine?.vendor ?? c.claimed?.vendor) })
       fs.rmSync(cfg.claim, { force: true })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
       console.log(NEXT_STEP)

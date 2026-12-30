@@ -17,6 +17,7 @@ import { signedRpc } from '../functions/_shared/groups.ts'
 closeAtEnd()
 const MIG = '20261224300000_link_push.sql'
 const DOWN = `../rollback/${MIG.replace('.sql', '_down.sql')}`
+const LATER_DOWN = '../rollback/20261227200000_link_take_pin_down.sql'
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
@@ -310,16 +311,19 @@ test('#6213 只推給有權看的收件人：沒進群組、已退出、看不�
   }
 })
 
-test('#6213 只推給收件人：一對一的信拿別人的門鈴去要，什麼都拿不到；同一封不推第二次；停用的節點不推', { skip }, async () => {
+test('#6213 只推給收件人：一對一的信拿別人的門鈴去要，內文一個字都拿不到，頂多敲一聲空門鈴；同一封內文不推第二次；停用的節點連門鈴都不敲', { skip }, async () => {
   const w = await world()
   const sent = await w.mail({ p_from_node: 'web1', p_to_node: 'pc1', p_to_agent: '小甲', p_body: SECRET_LINE })
   assert.deepEqual(w.pushed.map(p => p.nodes), [['pc1']])
   const lines = await logsOf(async () => { for (const node of ['web1', 'web2', 'web3', 'pc2', 'pc1']) await w.ring(`bell-${node}`, { kind: 'mail' }, { mail: sent.id }) })
-  assert.equal(w.pushed.length, 1)
+  const msgs = () => w.pushed.filter(p => p.frame.t === 'msg').length
+  assert.equal(msgs(), 1)
+  assert.deepEqual(w.pushed.slice(1).map(p => [p.nodes, p.frame]), ['pc2', 'pc1'].map(node => [[node], { v: 1, t: 'bell', kind: 'mail' }]))
   assert.deepEqual(lines, [])
+  const before = w.pushed.length
   await w.db.exec(`update relay.nodes set status = 'revoked' where id = 'pc1'; insert into relay.messages(id, from_node, to_node, body, tenant_id) values ('${uuid(3)}', 'web1', 'pc1', '停用後的信', '${T1}')`)
   await w.ring('bell-pc1', { kind: 'mail' }, { mail: uuid(3) })
-  assert.equal(w.pushed.length, 1)
+  assert.equal(w.pushed.length, before)
 })
 
 test('#6213 群組內文只推給網頁這種登入過的端：電腦節點不推，照舊走門鈴', { skip }, async () => {
@@ -389,9 +393,9 @@ test('#6213 推過的群組系統訊息不會擋住後面新的那一則', { ski
   assert.deepEqual(w.to('web1').map(f => f.b.messages[0].body), ['甲加入了群組', '乙加入了群組'])
 })
 
-test('#6213 inbox 不回的紀錄信（sys: 開頭）也不推', { skip }, async () => {
+test('#6213 inbox 不回的紀錄信（sys: 開頭、超過一小時）也不推', { skip }, async () => {
   const w = await world()
-  await w.db.exec(`insert into relay.messages(id, from_node, to_node, body, tenant_id, kind) values ('${uuid(3)}', 'pc1', 'web1', '改名紀錄', '${T1}', 'sys:partner_renamed')`)
+  await w.db.exec(`insert into relay.messages(id, from_node, to_node, body, tenant_id, kind, created_at) values ('${uuid(3)}', 'pc1', 'web1', '改名紀錄', '${T1}', 'sys:partner_renamed', now() - interval '61 minutes')`)
   await w.ring('bell-web1')
   await w.ring('bell-web1', { kind: 'mail' }, { mail: uuid(3) })
   assert.deepEqual(w.pushed, [])
@@ -411,7 +415,7 @@ test('#6213 送不到、資料庫出錯都不丟錯，後面幾則不再硬送�
   assert.deepEqual(await logsOf(() => w.ring('bell-web1')), ['link_internal push rejected 503'])
   assert.equal(tries, 1)
   const link = linkTo(async () => { throw new Error(SECRET_LINE) })
-  assert.deepEqual(await logsOf(() => pushDownlink({ ...w.deps, link }, 'bell-pc1', { mail: uuid(3) })), [])
+  assert.deepEqual(await logsOf(() => pushDownlink({ ...w.deps, link }, 'bell-pc1', { mail: uuid(3) })), ['link_internal push unreachable'])
   await w.db.exec(`insert into relay.messages(id, from_node, to_node, body, tenant_id) values ('${uuid(3)}', 'web1', 'pc1', '${SECRET_LINE}', '${T1}')`)
   assert.deepEqual(await logsOf(() => pushDownlink({ ...w.deps, link }, 'bell-pc1', { mail: uuid(3) })), ['link_internal push unreachable'])
   for (const [rpc, word] of [[async () => { throw new Error(SECRET_LINE) }, 'failed'], [async () => ({ data: null, error: { message: SECRET_LINE } }), 'take_failed']]) {
@@ -430,7 +434,8 @@ test('#6213 太大或讀不到內容：改送沒有序號的門鈴框，端照�
   const core = createLinkCore({ cursor: 4 })
   core.handle({ t: 'start', now: 0 })
   core.handle({ t: 'opened', now: 0 })
-  assert.deepEqual(core.handle({ t: 'frame', now: 1, frame: frames[0] }), [{ t: 'bell' }])
+  assert.deepEqual(core.handle({ t: 'frame', now: 1, frame: frames[0] }), [{ t: 'bell', kind: 'mail' }])
+  assert.deepEqual(core.handle({ t: 'frame', now: 2, frame: frames[1] }), [{ t: 'bell', kind: 'room' }])
 })
 
 test('#6213 回復再重套：序號接著往上走，不會退回舊號讓端誤以為收過', { skip }, async () => {
@@ -438,6 +443,7 @@ test('#6213 回復再重套：序號接著往上走，不會退回舊號讓端�
   await w.post('pc1', '小甲', '一')
   await w.post('pc1', '小甲', '二')
   const before = w.to('web1').at(-1).seq
+  await w.db.exec(readMigration(LATER_DOWN))
   await w.db.exec(readMigration(DOWN))
   const objects = `select (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'relay' and c.relname ~ '^link_(seq|log)(_|$)')
     + (select count(*) from pg_proc where proname in ('link_mail_view', 'asn_relay_link_take')) n`

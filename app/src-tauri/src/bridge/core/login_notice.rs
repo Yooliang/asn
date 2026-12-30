@@ -6,9 +6,8 @@ use super::*;
 const RETRY_MS: u64 = 60_000;
 
 impl Core {
-    /// 讀畫面（背景工作）最新判成 login 的視窗名；沒有桌面或測試時為空
     fn login_windows() -> Vec<String> {
-        #[cfg(all(feature = "gui", not(test)))]
+        #[cfg(all(term_host, not(test)))]
         {
             let login = crate::launch::claude_screen::status_code(crate::launch::claude_screen::ClaudeScreenKind::Login);
             return crate::launch::term::partner_notices().into_iter().filter(|n| n.code == login).map(|n| n.name).collect();
@@ -42,7 +41,7 @@ impl Core {
             .collect()
     }
 
-    pub(super) async fn login_notice_send(&mut self, now: u64, wins: &[LoginWin]) {
+    pub(in crate::bridge) async fn login_notice_send(&mut self, now: u64, wins: &[LoginWin]) {
         for win in self.login_alerts.due(now, wins) {
             let name = win.name.clone();
             let body = json!({ "window": login_window_text(&DisplayName::new(&name)), "kind": "login", "detail": Value::Null, "tool": Value::Null });

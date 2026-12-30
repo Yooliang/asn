@@ -1,5 +1,6 @@
 import { shownPhotos } from '../photo/photo.mjs'
 import { plainNetwork } from '../notice/plain-errors.mjs'
+import { isSuspended, suspendedError } from '../notice/suspended.mjs'
 import { createWindowHub as makeWindowHub } from './event-hub.mjs'
 import { host, makeHost, isInjected } from './host.mjs'
 const loadedHost = makeHost()
@@ -19,7 +20,7 @@ const logFail = (cmd, msg) => {
     const key = `${cmd}\n${text}`
     const now = Date.now()
     const last = recentFail.get(key)
-    if (last !== undefined && now - last < INVOKE_LOG_DEDUP_MS) return
+    if (last !== undefined && Math.abs(now - last) < INVOKE_LOG_DEDUP_MS) return
     if (recentFail.size >= 200) for (const [k, t] of recentFail) if (now - t >= INVOKE_LOG_DEDUP_MS) recentFail.delete(k)
     if (recentFail.size >= 200) recentFail.clear()
     recentFail.set(key, now)
@@ -30,6 +31,7 @@ export const invoke = async (cmd, args) => {
   try { return await H().invoke(cmd, args) } catch (e) {
     const msg = typeof e === 'string' ? e : (e?.message ?? String(e))
     logFail(cmd, msg)
+    if (isSuspended(msg)) throw suspendedError()
     const m = /^\s*\[(settings|report|rename|auth|stt|web):([a-z_]+)\]\s*/.exec(msg)
     const err = new Error(plainNetwork(m ? msg.slice(m[0].length) : msg))
     if (m) err.code = `${m[1]}:${m[2]}`
@@ -52,13 +54,15 @@ export const makeRelayApi = (call = invoke) => ({
   inbox: () => call('relay_inbox'),
   ack: ids => call('relay_ack', { ids }),
   send: payload => call('relay_send', { payload }),
-  history: (node, agent, partnerId, before, limit) => call('relay_chat_history', { node, agent: agent || null, partnerId: partnerId || null, before: before || null, limit: limit || null }),
+  history: (node, agent, partnerId, before, limit, held) => call('relay_chat_history', { node, agent: agent || null, partnerId: partnerId || null, before: before || null, limit: limit || null, ...(held ? { held } : {}) }),
   sentStatus: ids => call('relay_sent_status', { ids }).then(r => r?.status ?? []),
   readSync: body => call('relay_read_sync', { body }),
   avatar: node => call('relay_avatar', { node }),
   partnerAvatar: partner => call('relay_partner_avatar', { partner }),
   setAvatar: avatar => call('relay_set_avatar', { avatar }),
   sendAttachment: payload => call('relay_send_attachment', { payload }),
+  rooms: () => call('relay_rooms'),
+  pair: (action, body) => call('relay_pair', { action, body }),
 })
 export const relayApi = makeRelayApi()
 
@@ -69,7 +73,6 @@ export const transport = {
   taskManagerRestartMux: (confirmed = false) => invoke('task_manager_restart_mux', { confirmed }),
   localWindows: () => invoke('local_windows'),
   partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
-  rooms: () => invoke('relay_rooms'),
   partnerOp: body => invoke('relay_partner_op', { body }),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),
   selfWindowRegister: req => invoke('self_window_register', req),
@@ -170,6 +173,7 @@ export const shotApi = {
     return bytes.length ? new Blob([bytes], { type: 'image/png' }) : null
   },
 }
+const accountThen = async (key, on, after) => { await invoke('auth_account_security_set', { key, on }); return after() }
 export const webPinApi = Object.freeze({
   save: pin => invoke('web_pin_save', { pin }),
   open: pin => invoke('web_pin_open', { pin }),
@@ -179,6 +183,8 @@ export const authApi = {
   status: () => invoke('auth_status'),
   login: provider => { shownPhotos.clear(); return invoke('auth_login', { provider }) },
   cancel: () => invoke('auth_cancel'),
+  locked: () => invoke('auth_locked'),
+  unlock: () => invoke('auth_unlock'),
   logout: (stop = false) => { shownPhotos.clear(); return invoke('auth_logout', { stop: stop === true }) },
   accountInfo: () => invoke('auth_account_info'),
   setAccountName: name => invoke('auth_account_name_set', { name }),
@@ -186,6 +192,8 @@ export const authApi = {
   setOtherAccountAuto: on => invoke('auth_other_account_auto_set', { on }),
   getWebIdle: () => invoke('auth_web_idle_get'),
   setWebIdle: minutes => invoke('auth_web_idle_set', { minutes }),
+  getAccountSecurity: () => invoke('auth_account_security_get'),
+  setAccountSecurity: (key, on) => invoke('auth_account_security_set', { key, on }),
   getDevicePrefs: () => invoke('auth_device_prefs_get'),
   getNoticePrefs: () => invoke('auth_notice_prefs_get'),
   setNoticePref: (topic, level) => invoke('auth_notice_prefs_set', { topic, level }),
@@ -194,9 +202,9 @@ export const authApi = {
   getProjects: have => invoke('auth_projects_get', { have: have ?? null }),
   setProjects: projects => invoke('auth_projects_set', { projects }),
   setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
-  bind: () => invoke('auth_bind'),
+  bind: opts => invoke('auth_bind', opts),
+  takeOver: () => invoke('auth_take_over'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
-  skip: () => invoke('auth_skip_login'),
 }
 export const makeDeviceReplaceApi = (call = invoke) => ({
   candidates: () => call('relay_device_replace_candidates'),
@@ -208,7 +216,7 @@ export const makeWebSessionsApi = (call = invoke) => ({
   list: () => call('relay_device_web_sessions'),
   logout: node => call('relay_device_web_logout', { node }),
   logoutAll: () => call('relay_device_web_logout_all'),
-  setPin: (pin, old = null) => call('relay_device_web_pin_set', { pin, ...(old === null ? {} : { old }) }),
+  setPin: (pin, old = null, clientId = null) => call('relay_device_web_pin_set', { pin, ...(old === null ? {} : { old }), ...(clientId === null ? {} : { client_id: clientId }) }),
 })
 export const webSessionsApi = makeWebSessionsApi()
 export const cloudApi = {
@@ -272,7 +280,9 @@ export const makeRoomApi = (call = invoke, cmds = {}) => {
   }
 }
 export const roomApi = makeRoomApi()
-export const mobileRoomApi = makeRoomApi(invoke, { readCmd: 'android_room_read', postCmd: 'android_room_post' })
+const nativeRooms = api => ({ ...api, read: ({ held_to, ...args }) => api.read(held_to ? { ...args, heldTo: held_to } : args) })
+export const deskRoomApi = nativeRooms(roomApi)
+export const mobileRoomApi = nativeRooms(makeRoomApi(invoke, { readCmd: 'android_room_read', postCmd: 'android_room_post' }))
 export const makeKnownPeerApi = (call = invoke) => ({
   token: (action, node) => call('android_known_token', { action, node }),
   list: () => call('android_known_list'),
@@ -442,22 +452,22 @@ export const settingsApi = {
   guardSet: on => invoke('guard_set', { on }),
   guardResume: () => invoke('guard_resume'),
 }
-// 內建收發室橋的設定（狀態以 Rust 端為準）：每個設定都回新的狀態
 export const bridgeApi = {
   status: () => invoke('bridge_status'),
-  setRemoteLaunch: on => invoke('bridge_set_remote_launch', { on }),
+  setRemoteLaunch: on => accountThen('remote_launch', on, () => invoke('bridge_status')),
   setAutoResume: on => invoke('bridge_set_auto_resume', { on }),
   setCompactHandoff: (on, n, quotaPct) => invoke('bridge_set_compact_handoff', { on, n, quotaPct }),
   setTermServer: on => invoke('bridge_set_term_server', { on }),
-  retryRoster: () => invoke('bridge_retry_roster'),   // 主畫面橫幅「名單傳不上去」的重試：橋馬上重傳一次名單，回傳新的狀態（#2504）
-  retrySysAlert: () => invoke('bridge_retry_sys_alert'),   // 主畫面橫幅「系統告警寄不出去」的重試：橋馬上把寄不出去的告警再寄一次，回傳新的狀態（#2440）
-  retryPartnerSync: () => invoke('bridge_retry_partner_sync'),   // 主畫面橫幅「夥伴資料同步不上」的重試：橋馬上再同步一次，回傳新的狀態（#2559）
-  removeKeyless: () => invoke('bridge_remove_keyless'),   // 通知「內建通道夥伴現在不會出現在名單上」的移除全部舊筆（#2479）
-  fillKeyless: () => invoke('bridge_fill_keyless'),   // 同一則通知的「補好編號並重新載入」（#2702）：無參數，回成功補了幾位；失敗回白話字串
+  retryRoster: () => invoke('bridge_retry_roster'),
+  retrySysAlert: () => invoke('bridge_retry_sys_alert'),
+  retryPartnerSync: () => invoke('bridge_retry_partner_sync'),
+  removeKeyless: () => invoke('bridge_remove_keyless'),
+  fillKeyless: () => invoke('bridge_fill_keyless'),
   retryTermFetch: () => invoke('bridge_retry_term_fetch'),
-  setPermPhone: on => invoke('bridge_set_perm_phone', { on }),
-  setMobileView: on => invoke('bridge_set_mobile_view', { on }),
+  setPermPhone: on => accountThen('perm_phone', on, () => invoke('bridge_status')),
+  setMobileView: on => accountThen('mobile_view', on, () => invoke('bridge_status')),
   setScreenWatch: on => invoke('bridge_set_screen_watch', { on }),
+  setStatusNudge: on => invoke('bridge_set_status_nudge', { on }),
   setUnaddressedTo: name => invoke('bridge_set_unaddressed_to', { name }),
   takeover: () => invoke('bridge_takeover', { confirmed: true }),
 }
@@ -472,6 +482,8 @@ export const updateApi = {
 export const PHONE_ACCOUNT_CMDS = Object.freeze({ roster: 'android_acct_roster', remoteList: 'android_acct_list', remoteRequest: 'android_acct_switch', remoteStatus: 'android_acct_status' })
 export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteList = 'acct_remote_list', remoteRequest = 'acct_remote_request', remoteStatus = 'acct_remote_status' } = {}) => ({
   roster: () => call(roster),
+  ledgerRead: () => call('accounts_ledger_read'),
+  ledgerSave: (rev, quota, partners) => call('accounts_ledger_save', { rev, quota, partners }),
   list: () => call('claude_accounts_list'),
   current: () => call('claude_account_current'),
   grokList: () => call('grok_accounts_list'),
@@ -488,15 +500,14 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   remoteReport: () => call('acct_remote_report'),
   remoteList: node => call(remoteList, { node }),
   remoteAsk: node => call(remoteList, { node, ask: true }),
-  remoteRequest: (node, email, vendor) => call(remoteRequest, { node, email, vendor }),
+  remoteRequest: (node, email, vendor, clientId) => call(remoteRequest, { node, email, vendor, ...(clientId ? { clientId } : {}) }),
   remoteStatus: ids => call(remoteStatus, { ids }),
   remotePending: () => call('acct_remote_pending'),
   remoteApply: (id, confirmed) => call('acct_remote_apply', { id, confirmed }),
   remoteDecline: id => call('acct_remote_decline', { id }),
   allowGet: () => call('acct_remote_allow_get'),
-  allowSet: on => call('acct_remote_allow_set', { on }),
+  allowSet: on => call('auth_account_security_set', { key: 'allow_switch', on }).then(() => undefined),
 })
-// 啟動指引與設定頁的「登入」按鈕：開官方登入終端（list.js）
 export const cliLoginApi = {
   login: toolId => invoke('ai_cli_login', { toolId }),
 }
@@ -638,16 +649,14 @@ export const makeMobilePushApi = (call = invoke) => ({
 })
 export const mobilePushApi = makeMobilePushApi()
 
-// 手機替電腦切換帳號（設備卡的按鈕，m.js；#2106 ⑬）：只下指令，要本人簽章由 Rust 處理。失敗記錄只記指令名不記參數，所以 email 不會進 ui.log
 export const makeMobileAccountApi = (call = invoke) => ({
   list: node => call('android_acct_list', { node }),
-  switchTo: (node, email) => call('android_acct_switch', { node, email }),
+  switchTo: (node, email, clientId) => call('android_acct_switch', { node, email, ...(clientId ? { clientId } : {}) }),
   status: ids => call('android_acct_status', { ids }),
-  cancel: id => call('android_acct_cancel', { id }),   // 輪詢切換結果：失敗時出口已記一行，呼叫端不再多記
-  roster: () => call('android_acct_roster'),             // 帳號列表（#374），輪詢用
+  cancel: id => call('android_acct_cancel', { id }),
+  roster: () => call('android_acct_roster'),
 })
 export const mobileAccountApi = makeMobileAccountApi()
-// 讀額度設定與查詢代碼（quota-readers.mjs，#2106 ⑬）：金鑰與代碼都在 Rust，記錄只記指令名不記參數
 export const makeQuotaReadersApi = (call = invoke) => ({
   get: () => call('quota_readers_get'),
   set: (source, on) => call('quota_readers_set', { source, on }),

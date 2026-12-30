@@ -7,6 +7,9 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { CONTROL_CHARS } from "./control_chars.ts";
 import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
 import { WEB_IDLE_OPTIONS } from "./web_idle.ts";
+import { visibleName } from "./visible_name.ts";
+import type { LinkNews } from "./link_push.ts";
+import { type AccountSecurity, accountSecurity, securityPatch } from "./account_security.ts";
 
 export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins", "account_projects", "account_notice_prefs"]);
 
@@ -23,15 +26,24 @@ export interface AccountDeps {
   verifyJwt: (token: string) => Promise<AuthUser | null>;
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
   sha256Hex: (s: string) => Promise<string>;
-  /** 產生新的節點金鑰與門鈴頻道（測試可換成固定值） */
   newSecrets: () => { key: string; bellTopic: string };
+  tells?: (user: string) => Promise<boolean>;
 }
 
 export interface Reply {
   status: number;
   body: Record<string, unknown>;
   dropLink?: DropLink;
+  asked?: string;
+  news?: { user: string; what: LinkNews };
 }
+
+function savedNews(user: string, kind: "device_prefs" | "chat_pins", d: Record<string, unknown>, saved: unknown): Pick<Reply, "news"> {
+  const rev = (saved as { rev?: unknown } | null | undefined)?.rev;
+  return d?.changed === true && typeof rev === "number" ? { news: { user, what: { kind, rev } } } : {};
+}
+
+const updateNews = (user: string): Pick<Reply, "news"> => ({ news: { user, what: { kind: "remote_update" } } });
 
 export type DropLink = { node?: string; nodes?: string[] };
 
@@ -43,13 +55,12 @@ export function bearerToken(header: string | null | undefined): string | null {
   return m ? m[1] : null;
 }
 
-/** 顯示用的名字：去控制字元、限長；取不到就回 null */
 export function cleanDisplayName(v: unknown): string | null {
   if (typeof v !== "string") return null;
-  const s = v.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
+  const s = visibleName(v.replace(/[\u0000-\u001f\u007f-\u009f]/g, ""));
   if (!s) return null;
   const t = Array.from(s).slice(0, 40).join("");
-  return isReservedSender(s) || isReservedSender(t) ? null : t; // 寄件名保留字檢查（見 reserved_sender.ts）：帳號名、雲端代理名、登入帶來的名字都不能是系統通知的名字
+  return isReservedSender(s) || isReservedSender(t) ? null : t;
 }
 
 export interface NodeCreateInput {
@@ -200,7 +211,7 @@ export async function handleAccountAction(
     if (error) { console.error("node_claim", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { ok: true, already: d?.already === true, node: d?.node } };
+    return { status: 200, body: { ok: true, already: d?.already === true, node: d?.node }, ...(d?.already === true ? {} : updateNews(user.id)) };
   }
 
   if (action === "node_create") {
@@ -215,7 +226,7 @@ export async function handleAccountAction(
     if (error) { console.error("node_create", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    const reply = { status: 200, body: { id: d.id, key, bell_topic: d.bell_topic, rotated: d.rotated === true } };
+    const reply = { status: 200, body: { id: d.id, key, bell_topic: d.bell_topic, rotated: d.rotated === true }, ...(d.rotated === true ? {} : updateNews(user.id)) };
     return d.rotated === true && typeof d.id === "string" ? { ...reply, dropLink: { node: d.id } } : reply;
   }
 
@@ -253,7 +264,12 @@ export async function handleAccountAction(
       if (typeof o.other_account_auto !== "boolean") return { status: 400, body: { error: "bad_request" } };
       auto = o.other_account_auto;
     }
-    const { data, error } = await deps.rpc("asn_account_settings", { p_user: user.id, p_ai_wake_limit: limit, ...(auto === null ? {} : { p_other_account_auto: auto }) });
+    let security: Partial<AccountSecurity> | null = null;
+    if (o.security !== undefined && o.security !== null) {
+      security = securityPatch(o.security);
+      if (!security) return { status: 400, body: { error: "bad_request" } };
+    }
+    const { data, error } = await deps.rpc("asn_account_settings", { p_user: user.id, p_ai_wake_limit: limit, ...(auto === null ? {} : { p_other_account_auto: auto }), ...(security === null ? {} : { p_security: security }) });
     if (error) { console.error("account_settings", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
@@ -262,7 +278,8 @@ export async function handleAccountAction(
     if (idle.error && idleMinutes === null) console.error("account_settings web_idle read", idle.error);
     const idleData = idle.error ? null : (idle.data as Record<string, unknown> | null);
     if (typeof idleData?.error === "string") return mapError(idleData.error);
-    return { status: 200, body: { ai_wake_limit: d.ai_wake_limit, ...(typeof d.other_account_auto === "boolean" ? { other_account_auto: d.other_account_auto } : {}), ...(typeof idleData?.web_idle_minutes === "number" ? { web_idle_minutes: idleData.web_idle_minutes } : {}) } };
+    const stored = accountSecurity(d.security);
+    return { status: 200, body: { ai_wake_limit: d.ai_wake_limit, ...(typeof d.other_account_auto === "boolean" ? { other_account_auto: d.other_account_auto } : {}), ...(typeof idleData?.web_idle_minutes === "number" ? { web_idle_minutes: idleData.web_idle_minutes } : {}), ...(stored ? { security: stored } : {}) } };
   }
 
   if (action === "account_device_prefs") {
@@ -276,7 +293,7 @@ export async function handleAccountAction(
     if (error) { console.error("account_device_prefs", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: d?.stale === true ? { prefs: d.prefs ?? null, stale: true } : { prefs: d?.prefs ?? null } };
+    return { status: 200, body: d?.stale === true ? { prefs: d.prefs ?? null, stale: true } : { prefs: d?.prefs ?? null }, ...savedNews(user.id, "device_prefs", d, d?.prefs) };
   }
 
   if (action === "account_chat_pins") {
@@ -290,7 +307,7 @@ export async function handleAccountAction(
     if (error) { console.error("account_chat_pins", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { pins: d?.pins ?? null, owner: user.id, ...(d?.stale === true && { stale: true }) } };
+    return { status: 200, body: { pins: d?.pins ?? null, owner: user.id, ...(d?.stale === true && { stale: true }) }, ...savedNews(user.id, "chat_pins", d, d?.pins) };
   }
 
   if (action === "account_projects") {
@@ -326,13 +343,9 @@ export async function handleAccountAction(
     if (error) { console.error("node_update_request", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { ok: true, already: d?.already === true, state: d?.state } };
+    return { status: 200, body: { ok: true, already: d?.already === true, state: d?.state }, asked: node, ...(d?.already === true ? {} : updateNews(user.id)) };
   }
 
-  // 手機替自己帳號下的電腦「安裝並登入 Claude Code」（見 supabase/migrations/20261102140000_setup_requests.sql）：
-  // 身分一定是登入憑證驗過的本人（上面已驗），節點金鑰（AI 視窗拿得到的）建立不了；對別人的節點一律 not_found
-  // #933：多收種類（claude／codex／agy／grok，沒帶＝claude）與裝置碼型的請求本文、手機的設備簽章、發起手機的節點。
-  // 這裡只檢查型別與長度，內容規則（欄位一致、到期時間、手機是本人的且有設備公鑰）在資料庫函式；簽章只在電腦本機驗
   if (action === "node_setup_request") {
     const b = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     const node = b.node;
@@ -364,12 +377,10 @@ export async function handleAccountAction(
     if (error) { console.error("node_setup_request", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    // 這台已經有進行中的請求時，多帶那筆的種類（手機據此說「這台已經有一個進行中的請求」）
     const already = d?.already === true;
-    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin" || d?.mode === "relogin_phone") ? { mode: d.mode } : {}) } };
+    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin" || d?.mode === "relogin_phone") ? { mode: d.mode } : {}) }, asked: node };
   }
 
-  // #933：手機取回電腦放的密文（本人；只回自己送出的那一筆；取一次就清）。
   if (action === "node_setup_code_fetch") {
     const rid = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).rid : null;
     if (typeof rid !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(rid)) return { status: 400, body: { error: "bad_request" } };
@@ -402,12 +413,9 @@ export async function handleAccountAction(
   if (action === "node_update_status") {
     const { data, error } = await deps.rpc("asn_update_status", { p_user: user.id });
     if (error) { console.error("node_update_status", error); return { status: 500, body: { error: "internal" } }; }
-    return { status: 200, body: { nodes: Array.isArray(data) ? data : [] } };
+    return { status: 200, body: { nodes: Array.isArray(data) ? data : [], ...(await deps.tells?.(user.id) ? { tells: true } : {}) } };
   }
 
-  // 雲端代理邀請（issue #13，migration 20261022050000_cloud_agent_invite.sql）：
-  // 一律要登入憑證的本人（上面已驗過）；節點金鑰拿不到登入憑證，所以 AI 視窗與代理自己都做不了這三件事。
-  // cloud_node_create 發新金鑰，只在這次回應裡出現一次，資料庫只存雜湊；list 不含任何金鑰；revoke 只動自己邀請建立的雲端代理。
   if (action === "cloud_node_create") {
     const name = cleanDisplayName(body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).name : null);
     if (name === null) return { status: 400, body: { error: "bad_request" } };

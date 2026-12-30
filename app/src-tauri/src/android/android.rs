@@ -1,6 +1,3 @@
-//! 安卓版專屬：App 私有資料夾、開系統瀏覽器、收到的檔案存放。
-//! 整個模組只在安卓建置編進去（lib.rs 的 `#[cfg(target_os = "android")] mod android;`）。
-//! 登入的回呼網址與電腦版同一套（本機回送位址，見 auth.rs），所以後台的轉址白名單不用改。
 use crate::relay_cmds::api_signed_by_owner;
 use crate::{attach, relay_of, saved_loc, App};
 use std::path::PathBuf;
@@ -160,15 +157,13 @@ pub async fn android_acct_roster(app: State<'_, App>, auth: State<'_, crate::aut
     r.acct_roster_signed(token.as_deref()).await
 }
 
-/// 送出「切換成這個 email」的指令（對方電腦預設要使用者按同意才會換）。要本人簽章；沒登入回錯，不打後台。回 { id }
 #[tauri::command]
-pub async fn android_acct_switch(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, node: String, email: String) -> Result<serde_json::Value, String> {
+pub async fn android_acct_switch(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, node: String, email: String, client_id: Option<String>) -> Result<serde_json::Value, String> {
     let r = relay_of(&app)?;
     let token = crate::account::signing_token(&auth).await;
-    r.acct_switch_signed(&node, &email, token.as_deref()).await
+    r.acct_switch_signed(&node, &email, client_id.as_deref(), token.as_deref()).await
 }
 
-/// 查切換指令的結果（pending／taken／ok／failed／denied 與失敗原因）。回 { switches: [...] }
 #[tauri::command]
 pub async fn android_acct_status(app: State<'_, App>, ids: Vec<String>) -> Result<serde_json::Value, String> {
     relay_of(&app)?.acct_switch_status(&ids).await
@@ -195,12 +190,11 @@ pub async fn android_term_req_decide(app: State<'_, App>, auth: State<'_, crate:
 }
 
 #[tauri::command]
-pub async fn android_room_read(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, room: String, agent: Option<String>, since: u64, limit: Option<u64>, mark: bool) -> Result<serde_json::Value, String> {
+pub async fn android_room_read(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, room: String, agent: Option<String>, since: u64, limit: Option<u64>, mark: bool, held_to: Option<u64>) -> Result<serde_json::Value, String> {
     let token = crate::account::signing_token(&auth).await;
-    relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, token.as_deref()).await
+    relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, held_to, token.as_deref()).await
 }
 
-/// 在群組發言（限成員）：要本人簽章，後台才標成本人發言；沒登入回錯，不打後台。回 { seq, mentions }
 #[tauri::command]
 pub async fn android_room_post(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, body: serde_json::Value) -> Result<serde_json::Value, String> {
     let r = relay_of(&app)?;

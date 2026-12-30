@@ -14,7 +14,7 @@ fn screen(rig: &Rig) -> mpsc::UnboundedReceiver<String> {
                 continue;
             }
             let got = relay.api("inbox", None).await.unwrap_or_default();
-            for m in got.as_array().cloned().unwrap_or_default() {
+            for m in got["messages"].as_array().cloned().unwrap_or_default() {
                 let id = m["id"].as_str().unwrap().to_string();
                 if shown.insert(id.clone()) {
                     tx.send(id).ok();
@@ -105,7 +105,7 @@ async fn _6225_手機_回前景先補漏_連線還沒接上也看得到背景期
     quiet(&mut shown, 100).await;
     rig.relay.set_foreground(false);
     next(&mut s.gone).await;
-    *s.mail.lock().unwrap() = json!([{"id": "背景期間的信"}]);
+    *s.mail.lock().unwrap() = json!({"messages": [{"id": "背景期間的信"}]});
     quiet(&mut shown, 200).await;
     rig.relay.set_foreground(true);
     assert_eq!(next(&mut shown).await, "背景期間的信");
@@ -151,7 +151,7 @@ async fn _6225_手機_等著重試時回前景不必等完_後台沒開放的照
 #[tokio::test]
 async fn _6225_旗標關著_手機切換前景背景不連線也不多收() {
     let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
-    let rig = phone(&s.base, None, pace());
+    let rig = phone(&s.base, off(), pace());
     let mut rings = listen(&rig);
     for fg in [true, false, true] {
         rig.relay.set_foreground(fg);

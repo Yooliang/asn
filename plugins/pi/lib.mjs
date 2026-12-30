@@ -24,6 +24,15 @@ export const MAX_FILES = 4
 const SENT_LACKS_FILE = 5
 export const sendFiles = i => (Array.isArray(i?.files) ? i.files : []).map(f => String(f ?? '').trim()).filter(Boolean)
 
+export function buildStatusArgv(i, c) {
+  if (typeof i.text !== 'string') return { error: 'text 必填（空字串＝清掉狀態）' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: '尚未設定 asn-cli 路徑，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就設環境變數 ASN_CLI_PATH' }
+  const text = i.text.replace(/\s+/g, ' ').trim()
+  if (text.startsWith('--')) return { error: '狀態不能用 -- 開頭' }
+  return { argv: [cli, 'status', text || '--clear'] }
+}
+
 export function buildSendArgv(i, c) {
   const to = (i.to ?? '').trim()
   const room = (i.room ?? '').trim()
@@ -69,7 +78,7 @@ export function guardAsnSendInput(input) {
   return undefined
 }
 
-export function runSend(argv, exec, { timeoutMs = argv.includes('--file') ? 300000 : 60000, signal } = {}) {
+export function runSend(argv, exec, { timeoutMs = argv.includes('--file') ? 300000 : 120000, signal } = {}) {
   return new Promise((resolve) => {
     const [file, ...args] = argv
     exec(file, args, { timeout: timeoutMs, windowsHide: true, signal, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {

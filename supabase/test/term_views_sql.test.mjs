@@ -9,6 +9,7 @@ import { randomUUID as uuid } from 'node:crypto'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261107110000_term_views.sql'
+const REPORT = '20261228726000_view_ctl_knock.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
@@ -235,7 +236,8 @@ test('還原驗證：拿掉保護要變紅', { skip }, async () => {
   const a = await boot({ mutate: { [MIG]: s => s.replace(`where id = p_id and to_node = p_node and status = 'requested'`, `where id = p_id and status = 'requested'`) } })
   const s = await start(a)
   assert.deepEqual(await accept(a, s.id, { p_node: D }), { ok: true }, '沒有 to_node 檢查，D 能替 T 接受')
-  const b = await boot({ mutate: { [MIG]: s => s.replace(`p_state not in ('watching', 'paused', 'ended')`, `false`) } })
+  const noCheck = s => s.replace(`p_state not in ('watching', 'paused', 'ended')`, `false`)
+  const b = await boot({ mutate: { [MIG]: noCheck, [REPORT]: noCheck } })
   const c = await start(b)
   assert.equal((await report(b, c.id, '隨便寫')).status, 'requested', '沒有檢查時，不認得的狀態會直接過')
 })

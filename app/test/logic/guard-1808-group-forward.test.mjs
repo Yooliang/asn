@@ -48,7 +48,7 @@ test('#1486 守門：群組點名給內建通道（ACP）時，沒有回覆文�
 })
 
 test('#1486 守門：給內建通道的群組訊息多一行「不一定要回、不要動手」', () => {
-  const r = prod(src('bridge/rooms.rs'))
+  const r = prod(srcModule('bridge/rooms.rs'))
   assert.match(r, /pub const ACP_ROOM_NOTE: &str = "（這是群組訊息：跟你無關就不用回/)
   assert.match(r, /不要為了這則訊息寫檔或執行指令/)
   assert.match(r, /engine_id == "acp"[\s\S]{0,80}ACP_ROOM_NOTE/)

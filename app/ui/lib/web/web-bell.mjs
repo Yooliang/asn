@@ -15,6 +15,7 @@ export const bellRetryDelay = failures => Math.min(BELL_RETRY_MAX_MS, BELL_RETRY
 export const ringOf = kind => ({ kind: typeof kind === 'string' && /^[a-z_]{1,32}$/.test(kind) ? kind : null })
 export const realtimeUrl = (base, anon) => `${socketOrigin(base)}/realtime/v1/websocket?apikey=${encodeURIComponent(anon)}&vsn=1.0.0`
 export const joinFrame = (topic, ref) => JSON.stringify({ topic: `realtime:${topic}`, event: 'phx_join', payload: { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, postgres_changes: [], private: false } }, ref: String(ref), join_ref: '1' })
+export const broadcastFrame = (topic, event, payload, ref) => JSON.stringify({ topic: `realtime:${topic}`, event: 'broadcast', payload: { type: 'broadcast', event, payload }, ref: String(ref), join_ref: '1' })
 export const heartbeatFrame = ref => JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(ref), join_ref: '1' })
 
 export function classify(text, topic) {
@@ -26,7 +27,7 @@ export function classify(text, topic) {
   return { kind: 'other' }
 }
 
-export function createBell({ backend, base, anon, emit, onDown, onUp = () => {}, onWho = () => {}, makeSocket = url => new globalThis.WebSocket(url), setTimer = setTimeout, clearTimer = clearTimeout, setBeat = setInterval, clearBeat = clearInterval, log = console.warn }) {
+export function createBell({ backend, base, anon, emit, onDown, onUp = () => {}, onLost = () => {}, onWho = () => {}, makeSocket = url => new globalThis.WebSocket(url), setTimer = setTimeout, clearTimer = clearTimeout, setBeat = setInterval, clearBeat = clearInterval, log = console.warn }) {
   let failures = 0
   let socket = null
   let retry = null
@@ -49,8 +50,10 @@ export function createBell({ backend, base, anon, emit, onDown, onUp = () => {},
     if (s) { s.onclose = null; s.onerror = null; s.onmessage = null; try { s.close() } catch (e) { log('[ASN]', `關門鈴連線失敗：${String(e?.message ?? e)}`) } }
   }
   const fail = () => {
+    const joined = beat !== null
     close()
     if (!running) return
+    if (joined) onLost()
     failures += 1
     if (failures >= BELL_MAX_FAILURES) { running = false; onDown(failures); return }
     retry = setTimer(() => { retry = null; void connect() }, bellRetryDelay(failures))

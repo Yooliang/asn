@@ -41,6 +41,9 @@ pub fn build_launch_body(raw: &Value) -> Result<Value, String> {
         return Err("第一句話最多 4000 字".into());
     }
     let mut body = json!({ "node": node, "profile": profile, "name": name, "cwd": cwd, "first_message": first });
+    if let Some(c) = client_id_of(o) {
+        body["client_id"] = json!(c);
+    }
     let pi = launch_pi_fields(o)?;
     if let Some((provider, model)) = pi {
         body["pi_provider"] = json!(provider);
@@ -84,6 +87,17 @@ pub(super) fn is_uuid_str(s: &str) -> bool {
     b.len() == 36 && b.iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { c.is_ascii_hexdigit() })
 }
 
+pub(crate) fn with_press_id(mut body: Value, id: Option<&str>) -> Value {
+    if let Some(c) = id.filter(|c| is_uuid_str(c)) {
+        body["client_id"] = json!(c);
+    }
+    body
+}
+
+fn client_id_of(o: &serde_json::Map<String, Value>) -> Option<&str> {
+    o.get("client_id").and_then(Value::as_str).filter(|c| is_uuid_str(c))
+}
+
 pub fn build_launchers_body(ids: Option<&[String]>) -> Result<Value, String> {
     match ids {
         None => Ok(json!({})),
@@ -96,7 +110,7 @@ pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
     if is_uuid_str(id) { Ok(json!({ "id": id })) } else { Err("這次開窗的紀錄格式不對".into()) }
 }
 
-pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
+pub const PARTNER_OPS: [&str; 10] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove", "interrupt", "new_chat"];
 
 fn partner_id_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, String> {
     match o.get("partner_id") {
@@ -138,6 +152,9 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
     if let Some(n) = name {
         b["name"] = json!(n);
     }
+    if let Some(c) = client_id_of(o) {
+        b["client_id"] = json!(c);
+    }
     match op {
         "rename" => {
             let n = s("new_name").unwrap_or("");
@@ -153,19 +170,24 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
             }
             b["model"] = json!(m);
         }
-        "handover" => match o.get("note") {
-            None | Some(Value::Null) => {}
-            Some(Value::String(t)) => {
-                let t = t.trim();
-                if t.chars().count() > 1000 {
-                    return Err("補充的話最多 1000 字".into());
+        "handover" => {
+            match o.get("note") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(t)) => {
+                    let t = t.trim();
+                    if t.chars().count() > 1000 {
+                        return Err("補充的話最多 1000 字".into());
+                    }
+                    if !t.is_empty() {
+                        b["note"] = json!(t);
+                    }
                 }
-                if !t.is_empty() {
-                    b["note"] = json!(t);
-                }
+                Some(_) => return Err("補充的話格式不對".into()),
             }
-            Some(_) => return Err("補充的話格式不對".into()),
-        },
+            if o.get("with_handoff") == Some(&json!(true)) {
+                b["with_handoff"] = json!(true);
+            }
+        }
         _ => {}
     }
     Ok(b)
@@ -281,15 +303,14 @@ pub fn build_acct_ask_body(node: &str) -> Result<Value, String> {
     Ok(body)
 }
 
-pub fn build_acct_switch_body(node: &str, email: &str) -> Result<Value, String> {
+pub fn build_acct_switch_body(node: &str, email: &str, client_id: Option<&str>) -> Result<Value, String> {
     if !acct_node_ok(node) {
         return Err("設備代號不對".into());
     }
     let email = acct_email(email).ok_or("email 格式不對")?;
-    Ok(json!({ "node": node, "vendor": "claude", "email": email }))
+    Ok(with_press_id(json!({ "node": node, "vendor": "claude", "email": email }), client_id))
 }
 
-/// 一到二十個 UUID 的編號清單 → `{ "ids": [...] }`；不合就回 `err`
 fn uuid_ids_body(ids: &[String], err: &str) -> Result<Value, String> {
     if (1..=20).contains(&ids.len()) && ids.iter().all(|i| is_uuid_str(i)) {
         Ok(json!({ "ids": ids }))
@@ -299,12 +320,12 @@ fn uuid_ids_body(ids: &[String], err: &str) -> Result<Value, String> {
 }
 
 pub fn build_acct_status_body(ids: &[String]) -> Result<Value, String> {
-    uuid_ids_body(ids, "指令編號不對")
+    uuid_ids_body(ids, "要查的切換帳號紀錄格式不對")
 }
 
 pub fn build_acct_cancel_body(id: &str) -> Result<Value, String> {
     if !is_uuid_str(id) {
-        return Err("指令編號不對".into());
+        return Err("這次切換帳號的紀錄格式不對".into());
     }
     Ok(json!({ "id": id }))
 }
@@ -359,8 +380,7 @@ pub(super) fn valid_room_agent(s: &str) -> bool {
     s.chars().count() <= 60 && !s.contains('~') && !s.chars().any(|c| c.is_control())
 }
 
-/// 讀群組訊息的動作字串（手機用）：一定帶 since（沒帶後台會把已讀推進），mark＝讀完要不要標已讀
-pub fn build_room_read_action(room: &str, agent: Option<&str>, since: u64, limit: Option<u64>, mark: bool) -> Result<String, String> {
+pub fn build_room_read_action(room: &str, agent: Option<&str>, since: u64, limit: Option<u64>, mark: bool, held_to: Option<u64>) -> Result<String, String> {
     if !valid_room_id(room) {
         return Err("群組代號格式不對".into());
     }
@@ -374,10 +394,12 @@ pub fn build_room_read_action(room: &str, agent: Option<&str>, since: u64, limit
     if mark {
         a.push_str("&mark=1");
     }
+    if let Some(to) = held_to.filter(|to| *to > 0) {
+        a.push_str(&format!("&held_to={to}"));
+    }
     Ok(a)
 }
 
-/// 群組發言的內容（手機用）：只放行 room／body／from_agent／reply_to 四個欄位
 pub fn build_room_post_body(raw: &Value) -> Result<Value, String> {
     let o = raw.as_object().ok_or("發言的內容格式不對")?;
     let room = o.get("room").and_then(Value::as_str).unwrap_or("");
@@ -395,9 +417,11 @@ pub fn build_room_post_body(raw: &Value) -> Result<Value, String> {
         Some(Value::String(g)) if valid_room_agent(g) => b["from_agent"] = json!(g),
         Some(_) => return Err("視窗名格式不對".into()),
     }
-    // 回覆某則訊息（群組內序號，正整數）；不合格的當沒有引用，訊息照送
     if let Some(n) = o.get("reply_to").and_then(Value::as_u64).filter(|n| (1..1_000_000_000_000_000).contains(n)) {
         b["reply_to"] = json!(n);
+    }
+    if let Some(c) = o.get("client_id").and_then(Value::as_str).filter(|c| is_uuid_str(c)) {
+        b["client_id"] = json!(c);
     }
     Ok(b)
 }
@@ -412,11 +436,11 @@ pub const GROUP_CARDS_MAX: u64 = 99;
 
 pub const GROUP_CARD_FIND_MAX: usize = 40;
 
-pub const GROUP_ACTIONS: [&str; 20] = [
+pub const GROUP_ACTIONS: [&str; 21] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
     "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
     "group_rename", "group_note_list", "group_card_grant", "group_card_default_set", "group_card_empty_list", "group_card_find",
-    "group_member_remove", "group_card_submit",
+    "group_member_remove", "group_card_submit", "group_member_update",
 ];
 
 pub fn valid_invite_code(s: &str) -> bool {
@@ -517,6 +541,11 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 Some(Value::String(n)) => b["ai_note"] = json!(n),
                 Some(_) => return Err("身分備註格式不對".into()),
             }
+            match o.get("consent") {
+                None | Some(Value::Null) => {}
+                Some(Value::Bool(c)) => b["consent"] = json!(c),
+                Some(_) => return Err("額度同意格式不對".into()),
+            }
             for k in ["ask_cards", "exec_cards"] {
                 match o.get(k) {
                     None | Some(Value::Null) => {}
@@ -550,9 +579,12 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 None | Some(Value::Null) => false,
                 Some(v) => v.as_bool().ok_or("補卡方式不對")?,
             };
-            let n = o.get("count").and_then(Value::as_u64).filter(|n| *n >= u64::from(!set) && *n <= GROUP_CARDS_MAX).ok_or("張數不對")?;
+            let n = o.get("count").and_then(Value::as_u64).filter(|n| *n >= u64::from(!set) && *n <= GROUP_CARDS_MAX).ok_or("補卡張數要是 1 以上、不超過卡片上限的整數，請改小一點再補。")?;
             b["count"] = json!(n);
             b["set"] = json!(set);
+            if o.get("client_id").is_some_and(|v| !v.is_null()) {
+                b["client_id"] = json!(uuid("client_id")?);
+            }
         }
         "group_card_empty_list" => {}
         "group_card_default_set" => {
@@ -563,13 +595,23 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
         "group_card_find" => {
             let q = o.get("q").and_then(Value::as_str).map(str::trim)
                 .filter(|q| !q.is_empty() && q.chars().count() <= GROUP_CARD_FIND_MAX && !q.chars().any(char::is_control))
-                .ok_or("找人的字要 1 到 40 字")?;
+                .ok_or("要找的名字太長了，請改短一點再找。")?;
             b["q"] = json!(q);
         }
         "group_member_remove" => {
             b["room"] = json!(group_room(o)?);
             let m = o.get("member").and_then(Value::as_str).filter(|m| m.strip_prefix("x:").is_some_and(is_uuid_str)).ok_or("成員格式不對")?;
             b["member"] = json!(m);
+        }
+        "group_member_update" => {
+            b["room"] = json!(group_room(o)?);
+            let m = o.get("member").and_then(Value::as_str).filter(|m| m.strip_prefix("x:").is_some_and(is_uuid_str)).ok_or("成員格式不對")?;
+            b["member"] = json!(m);
+            b["ai_note"] = match o.get("ai_note") {
+                Some(Value::Null) => Value::Null,
+                Some(Value::String(n)) if n.chars().count() <= 50 && !n.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')) => json!(n),
+                _ => return Err("身分備註要 50 字以內、不能有換行".into()),
+            };
         }
         "group_rename" => {
             b["room"] = json!(group_room(o)?);

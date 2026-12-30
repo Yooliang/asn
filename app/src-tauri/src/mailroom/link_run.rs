@@ -1,5 +1,5 @@
 use crate::bell::{bell_kind, Ring};
-use crate::link_core::{version_note, LinkConfig, LinkCore, LINK_CLOSE_REPLACED};
+use crate::link_core::{version_note, LinkConfig, LinkCore, LINK_CLOSE_REPLACED, LINK_NEWS_LEVEL};
 use crate::link_uplink::{Answer, Desk, Door};
 use crate::poll_pace::{Health, PollPace};
 use crate::relay::presence_token::{fail_kind_of_err, parse_token, renew_delay, retry_delay, FailKind};
@@ -36,11 +36,15 @@ pub(crate) struct Rings {
     pub(crate) door: Arc<Door>,
     on: AtomicBool,
     pub(crate) polls: PollPace,
+    #[cfg(test)]
+    pub(crate) mid_turn: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    #[cfg(test)]
+    pub(crate) mid_read: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl Default for Rings {
     fn default() -> Rings {
-        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0, door: Default::default(), on: AtomicBool::new(false), polls: PollPace::default() }
+        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0, door: Default::default(), on: AtomicBool::new(false), polls: PollPace::default(), #[cfg(test)] mid_turn: Mutex::new(None), #[cfg(test)] mid_read: Mutex::new(None) }
     }
 }
 
@@ -53,12 +57,28 @@ impl Rings {
         self.out.send(ring).ok();
     }
 
+    pub(crate) fn has_ears(&self) -> bool {
+        self.out.receiver_count() > 0
+    }
+
     pub(crate) fn is_on(&self) -> bool {
         self.on.load(Ordering::Relaxed)
     }
 
-    pub(crate) fn foreground_turned(&self) {
-        self.turns.send_modify(|n| *n += 1);
+    pub(crate) fn turn_foreground(&self, change: impl FnOnce() -> bool) -> bool {
+        self.turns.send_if_modified(|n| {
+            let moved = change();
+            *n += u64::from(moved);
+            moved
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hold(hook: &Mutex<Option<Arc<dyn Fn() + Send + Sync>>>) {
+        let h = lock(hook).clone();
+        if let Some(h) = h {
+            h();
+        }
     }
 
     pub(crate) fn replaced(&self) -> bool {
@@ -96,10 +116,16 @@ impl Front {
         Front { relay, turns }
     }
 
+    fn left(&mut self) -> Option<Duration> {
+        let _seen = self.turns.borrow_and_update();
+        #[cfg(test)]
+        Rings::hold(&self.relay.link.mid_read);
+        self.relay.foreground_left()
+    }
+
     async fn here(&mut self) {
         loop {
-            self.turns.borrow_and_update();
-            if self.relay.foreground_left() != Some(Duration::ZERO) || self.turns.changed().await.is_err() {
+            if self.left() != Some(Duration::ZERO) || self.turns.changed().await.is_err() {
                 return;
             }
         }
@@ -107,7 +133,7 @@ impl Front {
 
     async fn gone(&mut self) {
         loop {
-            match self.relay.foreground_left() {
+            match self.left() {
                 None => std::future::pending().await,
                 Some(Duration::ZERO) => return,
                 Some(left) => tokio::select! {
@@ -132,7 +158,16 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-pub(crate) async fn hear(mut rings: broadcast::Receiver<Ring>, url: String, topic: String, on_ring: impl Fn(&Ring) + Send + 'static) {
+#[cfg(test)]
+#[path = "link_front_tests.rs"]
+mod front_tests;
+
+#[cfg(test)]
+pub(crate) async fn hear(rings: broadcast::Receiver<Ring>, url: String, topic: String, on_ring: impl Fn(&Ring) + Send + 'static) {
+    hear_with_bell(rings, url, topic, |_| {}, on_ring).await
+}
+
+pub(crate) async fn hear_with_bell(mut rings: broadcast::Receiver<Ring>, url: String, topic: String, bell: impl Fn(bool) + Send + 'static, on_ring: impl Fn(&Ring) + Send + 'static) {
     let on_ring = Arc::new(Mutex::new(on_ring));
     let by_bell = on_ring.clone();
     let by_link = async move {
@@ -144,7 +179,15 @@ pub(crate) async fn hear(mut rings: broadcast::Receiver<Ring>, url: String, topi
             }
         }
     };
-    tokio::join!(crate::bell::run(url, topic, move |ring| lock(&by_bell)(ring)), by_link);
+    let by_bell = move |ring: &Ring| {
+        match ring {
+            Ring::Down => return bell(false),
+            Ring::Joined => bell(true),
+            Ring::Bell(_) => {}
+        }
+        lock(&by_bell)(ring)
+    };
+    tokio::join!(crate::bell::run_with_down(url, topic, by_bell), by_link);
 }
 
 pub(crate) type RingTo = Arc<dyn Fn(Ring, &Value) + Send + Sync>;
@@ -503,7 +546,7 @@ where
     F: Fn() -> Fut,
     Fut: Future<Output = Result<Value, String>>,
 {
-    let core = LinkCore::new(pace.core).with_hello(kind, env!("CARGO_PKG_VERSION"));
+    let core = LinkCore::new(pace.core).with_hello(kind, env!("CARGO_PKG_VERSION")).with_news(if kind == "app" { LINK_NEWS_LEVEL } else { 0 });
     Link { url, fetch, pace, sinks, core, born: Instant::now(), failures: 0, told: None, pressed: None, mismatched: false, desk }.run(front).await
 }
 
@@ -519,10 +562,16 @@ pub(crate) fn start(relay: Arc<Relay>, data_dir: &Path, tell: impl Fn(bool) + Se
 }
 
 pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Option<crate::rt::JoinHandle<()>> {
-    let kind = relay.link_kind();
-    let (ring_to, log_to) = (relay.clone(), relay.clone());
-    start_to(relay, data_dir, pace, Arc::new(move |r, _| ring_to.link.ring(r)), Arc::new(move |l| log_to.log_line(l)), kind)
+    let log_to = relay.clone();
+    start_logged(relay, data_dir, pace, Arc::new(move |l| log_to.log_line(l)))
 }
+
+pub(crate) fn start_logged(relay: Arc<Relay>, data_dir: &Path, pace: Pace, log: LogTo) -> Option<crate::rt::JoinHandle<()>> {
+    let (kind, ring_to) = (relay.link_kind(), relay.clone());
+    start_to(relay, data_dir, pace, Arc::new(move |r, _| ring_to.link.ring(r)), log, kind)
+}
+
+const PRESENCE_ASK: &str = "presence_ask";
 
 pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: RingTo, log: LogTo, kind: &'static str) -> Option<crate::rt::JoinHandle<()>> {
     let flags = crate::settings::peek_in::<crate::settings::NamesDoc>(data_dir).value;
@@ -532,6 +581,9 @@ pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: Rin
     let url = link_url(relay.base())?;
     relay.link.on.store(true, Ordering::Relaxed);
     let front = Front::of(relay.clone());
+    if flags.link_uplink {
+        crate::link_uplink::lend_to_account(&relay.link.door, relay.base());
+    }
     let desk = Desk::new(flags.link_uplink.then(|| relay.link.door.clone()));
     let (health_to, dir, tell) = (relay.clone(), data_dir.to_path_buf(), log.clone());
     let health = move |h| {
@@ -539,10 +591,25 @@ pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: Rin
             tell(line);
         }
     };
+    let asked = relay.clone();
+    let ring: RingTo = Arc::new(move |r, frame| {
+        if is(frame, "cmd") && frame["kind"] == PRESENCE_ASK {
+            asked.presence_wake.notify_one();
+        } else {
+            ring(r, frame);
+        }
+    });
     let sinks = Sinks { ring, health: Arc::new(health), log };
     let fetch = move || {
         let r = relay.clone();
-        async move { r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await }
+        async move {
+            let got = r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await;
+            if let Ok(body) = &got {
+                r.link.polls.note_push(body["push"] == true);
+                r.link.polls.note_push_cmds(crate::link_asks::Asks::listed(&body["push_cmds"]));
+            }
+            got
+        }
     };
     Some(crate::rt::spawn(async move {
         tokio::join!(refill(front.clone(), sinks.ring.clone()), run(url, fetch, pace, sinks, desk, front, kind));

@@ -1,19 +1,35 @@
 use super::{InboxStore, MailApi};
 use crate::bridge::core::room_msgs::{first_cursor, ROOM_PAGE, ROOM_PAGES};
-use crate::bridge::rooms::{member_window, room_uuid, wake_hold, Cursors};
+use crate::bridge::room_seats::{members_of, Seats};
+use crate::bridge::rooms::{member_window, wake_hold, Cursors};
 use crate::cli::caller::http_status;
+use crate::partner::id::PartnerId;
 use crate::relay::encode_component;
 use serde_json::{json, Value};
 
-const KEEP: [&str; 9] = ["from", "from_name", "from_label", "from_display_label", "relation", "from_note", "from_ask_cards", "from_exec_cards", "wake"];
+const KEEP: [&str; 10] = ["from", "from_name", "from_label", "from_display_label", "relation", "from_note", "from_ask_cards", "from_exec_cards", "card_request", "wake"];
 
-pub fn record_of(room: &Value, member: &str, msg: &Value, received_at: &str) -> Value {
+pub struct Read {
+    pub cursors: Cursors,
+    pub seats: Seats,
+}
+
+impl Read {
+    pub fn load(dir: &std::path::Path, log: &(dyn Fn(&str) + Sync)) -> Read {
+        let (seats, note) = Seats::load(dir);
+        if let Some(n) = note {
+            log(&n);
+        }
+        Read { cursors: Cursors::load(dir), seats }
+    }
+}
+
+pub(super) fn record_of(room: &Value, (id, member): (&str, &str), msg: &Value, received_at: &str) -> Value {
     let text = |v: &Value, k: &str| v.get(k).cloned().unwrap_or(Value::Null);
-    let room_id = room.get("id").and_then(Value::as_str).unwrap_or("");
     let window = member_window(member);
     let mut r = super::record_of(msg, received_at);
-    r["id"] = json!(room_uuid(room_id, seq_of(msg), member));
-    r["room"] = json!(room_id);
+    r["id"] = json!(id);
+    r["room"] = text(room, "id");
     r["room_name"] = text(room, "name");
     r["seq"] = text(msg, "seq");
     r["from_node"] = text(msg, "from");
@@ -32,29 +48,38 @@ fn seq_of(v: &Value) -> u64 {
     v.get("seq").and_then(Value::as_u64).unwrap_or(0)
 }
 
-pub async fn pull<A: MailApi>(api: &A, store: &mut InboxStore, cursors: &mut Cursors, now: u64, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
+pub async fn pull<A: MailApi>(api: &A, store: &mut InboxStore, read: &mut Read, who: &(dyn Fn(&str) -> Option<PartnerId> + Sync), now: u64, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
     let list = match api.call("room_list", None).await {
         Err(e) if matches!(http_status(&e), Some(403 | 404)) => return Ok(0),
         r => r?,
     };
+    store.follow_book(api, &list, now, log).await;
     let (mut stored, mut failed) = (0, None);
     for room in list.get("rooms").and_then(Value::as_array).into_iter().flatten() {
         let Some(id) = room.get("id").and_then(Value::as_str) else { continue };
+        let here: Vec<(String, PartnerId)> = members_of(room).into_iter().filter_map(|m| Some((m.clone(), who(&member_window(&m))?))).collect();
+        if let Err(e) = read.seats.settle(room, &here, &mut read.cursors, now) {
+            log(&format!("rooms seats save failed: {e}"));
+        }
+        if store.book_group(api, room, &mut read.cursors, now, log).await {
+            continue;
+        }
         for mine in room.get("mine").and_then(Value::as_array).into_iter().flatten() {
             let Some(member) = mine.get("member").and_then(Value::as_str) else { continue };
-            match pull_member(api, store, cursors, (room, id, mine, member), now, now_iso, log).await {
+            match pull_member(api, store, read, (room, id, mine, member), now, now_iso, log).await {
                 Ok(n) => stored += n,
                 Err(e) => failed = failed.or(Some(format!("room={id} member={member}: {e}"))),
             }
         }
     }
+    store.close_book(api, now, log).await;
     failed.map_or(Ok(stored), Err)
 }
 
 async fn pull_member<A: MailApi>(
     api: &A,
     store: &mut InboxStore,
-    cursors: &mut Cursors,
+    Read { cursors, seats }: &mut Read,
     (room, id, mine, member): (&Value, &str, &Value, &str),
     now: u64,
     now_iso: &(dyn Fn() -> String + Sync),
@@ -80,9 +105,9 @@ async fn pull_member<A: MailApi>(
         let mut msgs: Vec<&Value> = page.get("messages").and_then(Value::as_array).into_iter().flatten().filter(|m| seq_of(m) > cur).collect();
         msgs.sort_by_key(|m| seq_of(m));
         for m in &msgs {
-            let mail = room_uuid(id, seq_of(m), member);
-            if m.get("for_me").and_then(Value::as_bool) == Some(true) && !wake_hold(m) && !store.has(&mail) {
-                if let Err(e) = store.append(&mail, &record_of(room, member, m, &now_iso())) {
+            let mail = seats.mail_id(id, seq_of(m), member);
+            if m.get("for_me").and_then(Value::as_bool) == Some(true) && !wake_hold(m) && !store.has(&mail) && store.elsewhere(&mail).await.is_none() {
+                if let Err(e) = store.append(&mail, &record_of(room, (&mail, member), m, &now_iso())) {
                     save(cursors, cur);
                     return Err(format!("#{} inbox write failed: {e}", seq_of(m)));
                 }

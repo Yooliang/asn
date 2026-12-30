@@ -1,9 +1,10 @@
 import { OPEN_WAIT_POLL_MS, REMOTE_AVAIL_RETRY_MS, isRemotePending, openWaitQuery, openWaitView, probeOpenWait, remotePendingView } from '../launch/open-wait.mjs'
-import { RemoteView, askRemote, useScreenGrant } from './term-remote.mjs'
+import { RemoteView, askRemoteWhy, useScreenGrant } from './term-remote.mjs'
 import { INPUT_LABEL, INPUT_TEXT, INPUT_TIP, RemoteInput } from './term-remote-input.mjs'
 import { plain } from '../chat/text.mjs'
 import { TermView } from './term-view.mjs'
 import { AsnButton, AsnNote } from '../core/ui-kit.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 export const RemoteOpen = {
   name: 'RemoteOpen',
@@ -34,11 +35,11 @@ export const OpenWaitPane = {
   emits: ['term', 'screen'],
   setup(props, { emit }) {
     const { ref, computed, watch, onMounted, onBeforeUnmount } = Vue
-    const state = ref(null), tick = ref(Date.now()), on = ref(false), typing = ref(false), avail = ref(null), blocked = ref('')
+    const state = ref(null), tick = ref(Date.now()), on = ref(false), typing = ref(false), avail = ref(null), cannot = ref(''), blocked = ref('')
     const remote = computed(() => isRemotePending(props.friend, props.selfNode))
     const query = () => (props.api?.pane ? openWaitQuery(props.friend, props.selfNode) : null)
     const view = computed(() => (remote.value
-      ? remotePendingView(props.friend, { hasView: Boolean(props.remoteViewApi), hasInput: Boolean(props.remoteInputApi), avail: avail.value, refused: blocked.value !== '' })
+      ? remotePendingView(props.friend, { hasView: Boolean(props.remoteViewApi), hasInput: Boolean(props.remoteInputApi), avail: avail.value, cannot: cannot.value, refused: blocked.value !== '' })
       : openWaitView(props.friend, state.value, { friends: props.friends, now: tick.value })))
     const open = computed(() => on.value && Boolean(view.value.button) && !view.value.buttonOff)
     const typingShown = computed(() => remote.value && open.value && typing.value && view.value.typeButton && !typeLocked.value)
@@ -48,11 +49,13 @@ export const OpenWaitPane = {
     let askedAt = 0
     async function probeRemote() {
       if (!remote.value || !props.remoteViewApi || avail.value === true || !props.active) return
-      if (Date.now() - askedAt < REMOTE_AVAIL_RETRY_MS) return
+      if (sinceMs(askedAt, Date.now()) < REMOTE_AVAIL_RETRY_MS) return
       askedAt = Date.now()
       const id = props.friend.id
-      const r = await askRemote(props.remoteViewApi, props.friend.node)
-      if (props.friend?.id === id) avail.value = r
+      const r = await askRemoteWhy(props.remoteViewApi, props.friend.node)
+      if (props.friend?.id !== id) return
+      avail.value = r.avail
+      cannot.value = r.why
     }
     let busy = false, timer = 0
     async function probe() {
@@ -70,7 +73,7 @@ export const OpenWaitPane = {
     onMounted(() => { void probe(); timer = setInterval(() => void probe(), OPEN_WAIT_POLL_MS) })
     onBeforeUnmount(() => clearInterval(timer))
     watch(() => props.active, v => { if (v) void probe(); else if (props.endOnLeave) on.value = false })
-    watch(() => props.friend?.id, () => { state.value = null; on.value = false; typing.value = false; blocked.value = ''; avail.value = null; askedAt = 0; void probe() })
+    watch(() => props.friend?.id, () => { state.value = null; on.value = false; typing.value = false; blocked.value = ''; avail.value = null; cannot.value = ''; askedAt = 0; void probe() })
     return { state, view, on, open, typing, typingShown, typeLocked, blocked, onRefused, remote, plain, INPUT_LABEL, INPUT_TIP }
   },
   template: `

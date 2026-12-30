@@ -16,16 +16,11 @@ const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const GUARD = /^token-.+-2105\.test\.mjs$/
 const HARDCODED = /\b(?:loading|referencing),\s*\[\s*(['"`])[^'"`]*\.html\1/
 const LOOKUP = /\b(pagesOf|pathsOf)\('([^']+)'\)/g
-const NOT_YET = new Set([
-  'account-card', 'ask-box', 'chat-media', 'choice-card', 'group', 'kit', 'launch-stage', 'line', 'mobile-css', 'modern',
-  'relogin-drawer', 'skin-common', 'style-base', 'style-settings', 'style-shell', 'update-panel', 'voice-screen',
-].flatMap(sheet => ['font', 'radius', 'spacing'].map(kind => `token-${kind}-${sheet}-2105.test.mjs`))
-  .concat(['token-font-about-panel-2105.test.mjs', 'token-radius-shared-look-2105.test.mjs']))
 
 const guards = fs.readdirSync(here).filter(f => GUARD.test(f)).map(file => ({ file, text: fs.readFileSync(path.join(here, file), 'utf8') }))
 const lookups = text => [...text.matchAll(LOOKUP)].map(m => ({ fn: m[1], sheet: m[2] }))
 const migrated = guards.filter(g => lookups(g.text).length)
-const hardcoded = list => list.filter(g => HARDCODED.test(g.text) && !NOT_YET.has(g.file)).map(g => g.file)
+const hardcoded = list => list.filter(g => HARDCODED.test(g.text)).map(g => g.file)
 
 function pinned(text) {
   const consts = Object.fromEntries([...text.matchAll(/\bconst (\w+_IMPORT) = "([^"\n]+)"/g)].map(m => [m[1], m[2].replaceAll("\\'", "'")]))
@@ -56,10 +51,8 @@ test('#6930 對照表：每張樣式檔、每個頁面都真的存在，頁面�
 })
 
 test('#6930 守門要查對照表：頁面名單不准再寫死在 token-*-2105 裡，新的守門也一樣', () => {
-  assert.ok(guards.length >= 69 && migrated.length >= 13, `${guards.length}／${migrated.length}`)
+  assert.ok(guards.length >= 69 && migrated.length >= 66, `${guards.length}／${migrated.length}`)
   assert.deepEqual(hardcoded(guards), [])
-  assert.ok(NOT_YET.size <= 53, `還沒換的清單只准減少，現在 ${NOT_YET.size}`)
-  for (const file of NOT_YET) assert.ok(guards.some(g => g.file === file), `${file} 不在了，從還沒換的清單拿掉`)
   const back = g => ({ ...g, text: g.text.replace(/\b(loading|referencing), (?:\[\.\.\.)?pa(?:ges|ths)Of\('[^']+'\)\]?/, (m, what) => `${what}, ['list/list.html']`) })
   const sample = migrated.filter(g => /\b(?:loading|referencing), (?:\[\.\.\.)?pa/.test(g.text))
   assert.equal(sample.length, migrated.length)
@@ -90,8 +83,7 @@ test('#6930 這支探針自己的匯入也釘住：換掉對照表或工廠函�
   for (const name of BANNED_NAMES) assert.deepEqual(importViolations(`${self}\nconst swap = ${name} => ${name}\n`), [`local redefinition: ${name}`])
 })
 
-test('#6930 對照表沒有多餘的列：每張樣式都有守門在查，或還在等著換', () => {
+test('#6930 對照表沒有多餘的列：每張樣式都有守門在查', () => {
   const used = new Set(migrated.flatMap(g => lookups(g.text).map(l => l.sheet)))
-  const waiting = guards.filter(g => NOT_YET.has(g.file)).map(g => g.text)
-  for (const sheet of Object.keys(SHEET_PAGES)) assert.ok(used.has(sheet) || waiting.some(t => t.includes(`'ui/${sheet}'`)), `${sheet} 沒有守門在用`)
+  for (const sheet of Object.keys(SHEET_PAGES)) assert.ok(used.has(sheet), `${sheet} 沒有守門在用`)
 })

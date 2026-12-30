@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
-import { createLiffApp, LiffApp, LIFF_CONSENT_TEXT, LIFF_JOINED_FAIL, LIFF_LIST_FAIL } from '../../ui/lib/liff/liff-app.mjs'
+import { createLiffApp, LiffApp, LIFF_CONSENT_TEXT, LIFF_JOINED_FAIL } from '../../ui/lib/liff/liff-app.mjs'
 import { createLiffHost } from '../../ui/lib/liff/liff-host.mjs'
 import { createLiffLogin } from '../../ui/lib/liff/liff-login.mjs'
 import { liffRoute } from '../../ui/lib/liff/liff-route.mjs'
@@ -19,6 +19,7 @@ const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? n
 function guest({ account = false, joined = false } = {}) {
   let known = account
   const lists = []
+  const clock = { t: 1_000_000, ticks: [] }
   const reply = (status, body) => new Response(JSON.stringify(body), { status })
   const answers = {
     liff_login: body => (known || body.consent ? (known = true, reply(200, { access_token: 'tok' })) : reply(409, { error: 'signup_consent_required' })),
@@ -34,13 +35,15 @@ function guest({ account = false, joined = false } = {}) {
   const login = createLiffLogin({ sdk, liffId: 'x', base: BASE, session, fetchFn, log: quiet })
   const host = createLiffHost({ backend: createBackend({ base: BASE, session, fetchFn, log: quiet }), login })
   let app
-  const m = mountComponent(LiffApp, Vue => ({ app: app = createLiffApp({ hostCall: host.invoke, nav: quiet, login, reactive: Vue.reactive, log: quiet }) }))
+  const m = mountComponent(LiffApp, Vue => ({ app: app = createLiffApp({ hostCall: host.invoke, nav: quiet, login, reactive: Vue.reactive, log: quiet, now: () => clock.t, every: fn => clock.ticks.push(fn) }) }))
   return {
     app, m, login,
     text: () => m.container.textContent.replace(/\s+/g, ' ').trim(),
     buttons: () => m.findAll('button').map(b => b.textContent.trim()),
     press: async label => { await m.trigger(m.findByText(label), 'click'); await settle() },
-    list: async ok => { assert.equal(lists.length, 1, '同時只讀一次清單'); lists.shift()(ok); await settle() },
+    waiting: () => lists.length,
+    pass: async ms => { clock.t += ms; for (const f of clock.ticks) f(); await settle() },
+    list: async (ok, n = 1) => { assert.equal(lists.length, n, '同時只讀一次清單'); lists.shift()(ok); await settle() },
   }
 }
 
@@ -95,7 +98,7 @@ for (const [who, arrive] of Object.entries(paths)) {
     const g = await arrive()
     try {
       await g.list(false)
-      assert.deepEqual([g.text(), g.buttons()], [`${LIFF_JOINED_FAIL}${STATUS_TEXT.retry}`, [STATUS_TEXT.retry]])
+      assert.deepEqual([g.text(), g.buttons()], [`${LIFF_JOINED_FAIL}${STATUS_TEXT.retry}回群組清單`, [STATUS_TEXT.retry, '回群組清單']])
       await g.press(STATUS_TEXT.retry)
       assert.deepEqual([g.text(), g.buttons()], [STATUS_TEXT.loading, []])
       await g.list(false)
@@ -107,14 +110,62 @@ for (const [who, arrive] of Object.entries(paths)) {
   })
 }
 
-test('#8145 不是剛加入的群組讀不到清單，照舊寫讀不到協作群組', async () => {
+test('#8145 #8458 不是剛加入的群組讀不到清單，不說已經加入，說讀到就會自動打開', async () => {
   const g = guest({ account: true })
   try {
     await g.login.boot()
     void g.app.open(liffRoute('/c/r1'))
     await settle()
     await g.list(false)
-    assert.ok(g.text().includes(LIFF_LIST_FAIL))
-    assert.ok(!g.text().includes(LIFF_JOINED_FAIL))
+    assert.equal(g.text(), `現在讀不到這個群組，讀到就會自動打開${STATUS_TEXT.retry}回群組清單`)
+    await g.pass(10_000)
+    await g.list(true)
+    assert.equal(g.m.find('.liff-title')?.textContent, '案子', '不用按重試')
+  } finally { g.m.unmount() }
+})
+
+for (const [who, arrive] of Object.entries(paths)) {
+  test(`#8150 ${who}：清單讀不到，不用按重試，讀到就自動進群組`, async () => {
+    const g = await arrive()
+    try {
+      await g.list(false)
+      await g.pass(10_000)
+      assert.ok(g.text().startsWith(LIFF_JOINED_FAIL), '自己再讀的時候這句還在')
+      await g.list(false)
+      assert.ok(g.text().startsWith(LIFF_JOINED_FAIL))
+      await g.pass(10_000)
+      assert.equal(g.waiting(), 0, '連續讀不到就隔久一點再讀')
+      await g.pass(10_000)
+      await g.list(true)
+      assert.equal(g.m.find('.liff-title')?.textContent, '案子')
+      await g.pass(60_000)
+      assert.equal(g.waiting(), 1, '進了群組照舊定時讀')
+    } finally { g.m.unmount() }
+  })
+}
+
+test('#8150 有人說話的通知一到也會再讀，讀到就進群組', async () => {
+  const g = await paths['已有帳號的人按加入群組']()
+  try {
+    await g.list(false)
+    void g.app.ring({ kind: 'room' })
+    await settle()
+    await g.list(true)
+    assert.equal(g.app.state.page, 'room')
+  } finally { g.m.unmount() }
+})
+
+test('#8150 清單讀到一半人已經回到群組清單：晚回來的不把人拉進群組', async () => {
+  const g = await paths['已有帳號的人按加入群組']()
+  try {
+    await g.list(false)
+    await g.pass(10_000)
+    void g.app.open(liffRoute('/'))
+    await settle()
+    assert.equal(g.waiting(), 2)
+    await g.list(true, 2)
+    await g.list(true)
+    assert.equal(g.app.state.page, 'list')
+    assert.ok(g.text().includes('案子'))
   } finally { g.m.unmount() }
 })

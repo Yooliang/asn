@@ -1,11 +1,13 @@
-// 呼叫資料庫函式、把錯誤轉成回應。各檔的錯誤碼對照表不同，所以 fail 由呼叫端帶進來。
+import { rpcMissing } from "./account_me.ts";
+
 // deno-lint-ignore no-explicit-any
 type Json = any;
 type RpcDeps = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }> };
 
 export function rpcCall<R>(fail: (code: string) => R, emptyAsObject = false, codeOnly = false) {
-  return async (deps: RpcDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | R> => {
-    const { data, error } = await deps.rpc(fn, args);
+  return async (deps: RpcDeps, fn: string, args: Record<string, unknown>, before?: Record<string, unknown>): Promise<{ data: Json } | R> => {
+    let { data, error } = await deps.rpc(fn, args);
+    if (error && before && rpcMissing(error)) ({ data, error } = await deps.rpc(fn, before));
     if (error) {
       if (codeOnly) {
         const code = (error as { code?: unknown } | null)?.code;

@@ -22,15 +22,18 @@ const settled = async w => {
   return conn
 }
 
-for (const value of [undefined, '0', 'true']) {
-  run(`#6218 旗標沒開（${value ?? '沒設'}）：不換憑證、不連常駐層、不寫游標，連線層的檔沒放也照常收信`, { env: value ? { ASN_CLOUD_LINK: value } : {}, omit: LINK_CODE }, async w => {
+const STARTUP = ['ack', 'asn_presence', 'inbox', 'partner_claim', 'partner_sync', 'room_list', 'roster', 'whoami']
+const SLOW_ROOMS = { 'recv.mjs': code => code.replace('async function roomList() {\n', '$&  await new Promise(done => setTimeout(done, 900))\n') }
+for (const [value, edit] of [[undefined, {}], ['0', {}], ['true', {}], ['true', SLOW_ROOMS]]) {
+  run(`#6218 旗標沒開（${value ?? '沒設'}${edit === SLOW_ROOMS ? '，#8963 機器慢、群組名單晚點才問' : ''}）：不換憑證、不連常駐層、不寫游標，連線層的檔沒放也照常收信`, { env: value ? { ASN_CLOUD_LINK: value } : {}, omit: LINK_CODE, edit }, async w => {
     w.st.mail(1)
-    await w.until(() => w.st.acks.length > 0 && w.count('partner_sync') > 0, '啟動那一輪收信與登記')
+    await w.until(() => STARTUP.every(action => w.count(action) > 0), '啟動那一輪每一種請求都問過')
     await w.quiet()
     assert.deepEqual(ids(w), [U(1)])
     assert.deepEqual([w.count('link_token'), w.conns.length, w.cursor()], [0, 0, null])
     assert.doesNotMatch(w.log(), /即時連線|link unavailable/)
-    assert.deepEqual([...new Set(w.st.reqs.map(r => r.action))].sort(), ['ack', 'asn_presence', 'inbox', 'partner_claim', 'partner_sync', 'room_list', 'roster', 'whoami'])
+    assert.deepEqual([...new Set(w.st.reqs.map(r => r.action))].sort(), STARTUP)
+    if (edit === SLOW_ROOMS) assert.match(fs.readFileSync(w.file('recv.mjs'), 'utf8'), /setTimeout\(done, 900\)/)
   })
 }
 
@@ -134,6 +137,22 @@ run('#6218 寫檔失敗：不確認、游標不前進；寫得進去之後補回
   await w.until(() => w.st.acks.flat().includes(U(2)), '補收後確認')
   assert.deepEqual(ids(w), [U(1), U(2)])
   await w.until(() => w.cursor().cursor === SEQ + 1, '游標跟上')
+})
+
+run('#6218 前一封寫檔失敗、後一封寫成：只確認寫成的那一封', { env: { ...ON, ASN_RECV_POLL_MS: '1500' } }, async w => {
+  const conn = await settled(w)
+  fs.renameSync(w.file('inbox.jsonl'), w.file('inbox.keep'))
+  fs.mkdirSync(w.file('inbox.jsonl'))
+  conn.push(mailFrame(SEQ + 1, { ...w.st.mail(2), id: U(8) }))
+  await w.until(() => /即時連線：常駐連線收到的訊息沒處理成功/.test(w.log()), '寫失敗的紀錄')
+  fs.rmdirSync(w.file('inbox.jsonl'))
+  fs.renameSync(w.file('inbox.keep'), w.file('inbox.jsonl'))
+  await w.until(() => w.cursor().cursor === SEQ + 1, '補拉完成')
+  const pulls = w.count('inbox')
+  conn.push(mailFrame(SEQ + 2, w.st.mail(3)))
+  await w.until(() => w.st.acks.flat().includes(U(3)), '後一封確認')
+  assert.equal(w.count('inbox'), pulls)
+  assert.deepEqual([w.ackedBeforeStored, w.st.acks.flat().includes(U(8)), ids(w)], [[], false, [U(1), U(2), U(3)]])
 })
 
 run('#6218 沒有序號的通知、看不懂的格式、群組都當門鈴去拉；本機指令略過並記一行', { env: ON }, async w => {

@@ -91,6 +91,7 @@ impl Desk {
             dir: dir.to_path_buf(),
             sessions_dir: dir.join("沒有sessions").into(),
             status_dir: dir.join("沒有status"),
+            ledger_home: dir.join("ledger-home"),
             inflow: self.inflow.clone(),
             poll_ms,
             roster_ms: 600_000,
@@ -99,7 +100,7 @@ impl Desk {
             legacy_env: Vec::new,
             scan: |_| vec![],
         };
-        let store = InboxStore { dir: dir.to_path_buf(), seen: HashSet::new() };
+        let store = InboxStore { dir: dir.to_path_buf(), seen: HashSet::new(), book: None };
         self.tasks.push(crate::rt::spawn(run_loop(self.api(), store, cfg, self.log(), self.wake.clone(), Arc::new(Notify::new()))));
     }
 
@@ -223,6 +224,7 @@ async fn _6217_第一個序號很大就整批補讀_之後的直接收() {
 async fn _6217_旗標沒開_不換憑證不連線_照舊靠門鈴與輪詢() {
     let mut s = server(vec![token("tok-1")], |_, _| vec![Do::Say(frame(1, C))]).await;
     let mut desk = Desk::new();
+    std::fs::write(desk.dir.path().join("settings.json"), r#"{"version":1,"link_enabled":false}"#).unwrap();
     desk.run(600_000);
     until("啟動先收一次", || desk.pulls() == 1).await;
     assert!(!desk.connect(&s));
@@ -316,10 +318,29 @@ fn _6217_兩種模式都接上連線層_關閉時一起收掉() {
     let src = crate::settings::src_scan::prod_source(include_str!("../headless.rs")).replace("\r\n", "\n");
     let (normal, inbox) = src.split_once("fn run_inbox(").expect("有收件匣模式");
     let at = |text: &str, needle: &str| text.find(needle).unwrap_or_else(|| panic!("少了 {needle}"));
-    assert!(at(normal, "crate::bridge::start_with(cfg, relay.clone(), anon_url, launch)") < at(normal, "crate::link_run::start(relay.clone(), &work_dir, |_| {})"), "橋先聽，再連線");
+    assert!(at(normal, "crate::bridge::start_with(cfg, relay.clone(), anon_url, launch)") < at(normal, "crate::link_run::start_logged(relay.clone(), &work_dir, Default::default(), Arc::new({ let log = acct_log.clone(); move |l| log.line(l) }))"), "橋先聽，再連線");
+    assert!(at(normal, "BridgeLog::new(Some(work_dir.join(\"bridge.log\")))") < at(normal, "crate::link_run::start_logged("), "連線的狀況記在 bridge.log");
     assert!(normal.contains("link.into_iter().for_each(|l| l.abort());"));
     assert!(at(inbox, "inbox_mode::link::start_link(relay.clone(), &work_dir, cfg.inflow.clone(), log.clone())") < at(inbox, "inbox_mode::run_loop("));
     assert!(inbox.contains("[bell, link].into_iter().flatten()"));
+}
+
+#[tokio::test]
+async fn _6187_一般模式的連線狀況寫進_bridge_log_旗標關著不寫() {
+    let start = |on: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("settings.json"), json!({"version": 1, "link_enabled": on}).to_string()).unwrap();
+        let file = dir.path().join("bridge.log");
+        let log = BridgeLog::new(Some(file.clone()));
+        let relay = Arc::new(Relay::new("http://127.0.0.1:1".into(), "fake-test-key".into(), "T".into(), "T".into()));
+        let task = crate::link_run::start_logged(relay, dir.path(), pace(), Arc::new(move |l| log.line(l)));
+        (dir, file, task)
+    };
+    let (_dir, file, task) = start(true);
+    until("連不上要記一行", || std::fs::read_to_string(&file).is_ok_and(|t| t.contains("即時連線暫時不通"))).await;
+    task.expect("旗標開了就啟動").abort();
+    let (_dir, file, task) = start(false);
+    assert!(task.is_none() && !file.exists());
 }
 
 #[tokio::test]
@@ -353,4 +374,18 @@ async fn _6219_常駐層不認得版本_收件匣模式記一行白話_照舊靠
     desk.wake.notify_one();
     until("門鈴照舊", || desk.acked().len() == 1).await;
     assert_eq!(ids(desk.dir.path()), vec![A]);
+}
+
+#[tokio::test]
+async fn _8821_只收信模式_來問在線的指令叫醒在線回報_不多拉一次信() {
+    let link = server(vec![token("tok-1")], |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Say(json!({"v": 1, "t": "cmd", "kind": "presence_ask"}))] } else { vec![] }).await;
+    let d = Desk::new();
+    let relay = Arc::new(Relay::new(link.base.clone(), "fake-key".into(), "T".into(), "T".into()));
+    d.turn_on();
+    let task = start_link_with(relay.clone(), d.dir.path(), d.inflow.clone(), d.log(), pace()).unwrap();
+    assert!(d.inflow.take().await.pull, "剛接上補一次");
+    let woke = tokio::time::timeout(Duration::from_secs(5), relay.presence_wake.notified()).await.is_ok();
+    let more = tokio::time::timeout(Duration::from_millis(100), d.inflow.take()).await.is_ok();
+    task.abort();
+    assert_eq!((woke, more), (true, false));
 }

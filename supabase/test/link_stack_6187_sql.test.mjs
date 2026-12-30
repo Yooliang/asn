@@ -55,6 +55,15 @@ test('#6187 整疊（真的後台、真的常駐層、真的資料庫）：網�
   assert.deepEqual([mail.status, heard(desk), heard(ph)], [200, [['mail', ['網頁寄一封']]], []], JSON.stringify(mail))
 })
 
+test('#6187 整疊：電腦領憑證時知道這個帳號推不推下行，帳號旗標拿掉後下一張就不發（#8817）', { skip }, async t => {
+  const { w, join } = await stack(t)
+  assert.equal((await w.ok('link_token', post(pc))).push, true)
+  assert.ok(await join(pc), '旗標開著連得上')
+  await w.db.exec(`update relay.tenants set features = features - 'link_push' where owner_user = '${U1}'`)
+  const off = await w.call('link_token', post(pc))
+  assert.deepEqual([off.status, off.body.error, 'token' in off.body], [403, 'link_off', false])
+})
+
 test('#6187 整疊：讀群組從上行來不記編號，續期用新憑證、用過的不收', { skip }, async t => {
   const { w, object, token, offer, join, ask } = await stack(t)
   const ph = await join(phone)
@@ -116,4 +125,19 @@ test('#6187 換鑰後，舊的連線在寬限結束時一起收掉：連上與�
   const fresh = await join({ as: 'key-pc-next' })
   assert.ok(Math.abs(fresh.attachment.connExp - now() - 1800) <= 2, String(fresh.attachment.connExp - now()))
   assert.equal((await w.call('link_token', post(pc))).status, 401)
+})
+
+test('#5162 兩人對話開著：信寫在對話裡、下行沒有內文可推，連線照樣敲一聲叫電腦來收，寄信與發言兩條路都有；旗標沒開就不敲', { skip }, async t => {
+  const { w, join } = await stack(t)
+  await w.db.query(`select public.asn_relay_dm_rooms_set(p_user => '${U1}', p_on => true)`)
+  const [ph, desk] = [await join(phone), await join(pc)]
+  const bells = ws => said(ws, 'bell').map(f => f.kind)
+  await w.ok('send', post(phone, { to_node: PC, to_agent: 'p01', body: '寄一封', as_person: true, expects_reply: false }))
+  assert.deepEqual([bells(desk), said(desk, 'msg'), bells(ph)], [['mail'], [], []])
+  const { room } = await w.ok('pair_open', post(phone, { node: PC, agent: 'p01' }))
+  await w.ok('room_post', post(phone, { room, body: '說一句' }))
+  assert.deepEqual([bells(desk), bells(ph)], [['mail', 'mail'], []])
+  await w.db.exec(`update relay.tenants set features = features - 'link_push' where owner_user = '${U1}'`)
+  await w.ok('room_post', post(phone, { room, body: '再一句' }))
+  assert.deepEqual(bells(desk), ['mail', 'mail'])
 })

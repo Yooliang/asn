@@ -22,7 +22,18 @@ test('認得的原因：後台那一句和下令那台狀態列的字一模一�
   for (const { code, op, detail } of golden.reasons) {
     assert.equal(CHAT_NOTE_TEXT[code], `：${runBanner({ view: view(op, detail) }).text}`, code)
   }
-  assert.deepEqual(Object.keys(CHAT_NOTE_TEXT).filter(k => k.startsWith('fail_')).sort(), golden.reasons.map(r => r.code).sort())
+  assert.deepEqual(Object.keys(CHAT_NOTE_TEXT).filter(k => k.startsWith('fail_')).sort(), [...golden.reasons, ...golden.queued].map(r => r.code).sort())
+})
+
+test('#8686 pi 排隊後才沒換成的三種原因：對話裡寫得出是哪一種', () => {
+  const line = code => chatNoteEntry({ kind: `sys:${code}`, body: 'x', nick: '小橘', rid: RID, t: 1 }).text
+  for (const { code, text } of golden.queued) assert.equal(line(code), `小橘${text}`, code)
+  assert.equal(line('fail_model_not_found'), '小橘：沒有成功：pi 找不到這個模型')
+})
+
+test('#8686 畫面還不認得的新代號：照後台寫好的整句顯示', () => {
+  const row = chatNoteEntry({ kind: 'sys:fail_from_the_future', body: '小橘：沒有成功：新的原因', nick: '小橘', rid: RID, t: 1 })
+  assert.equal(row.text, '小橘：沒有成功：新的原因')
 })
 
 test('詢問框三句不接名字；失敗那行接名字；判斷哪一種和 recordText 同一套', () => {
