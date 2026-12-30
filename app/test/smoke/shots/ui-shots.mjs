@@ -4,6 +4,7 @@ import crypto from 'node:crypto'
 import { capturePng, closeTarget, emulateReproducible, evalValue, makeBrowserSession, openTarget, secondsSince, sleep } from '../lib/cdp-lib.mjs'
 import { writeFileDeep } from '../../../../build/lib/file-out.mjs'
 import { outDirOf } from '../../../../build/lib/cli-flags.mjs'
+import { exitFlushed } from '../../../../build/lib/root.mjs'
 import { SCENARIOS, findBrowser, probeKind, probeSource } from '../smoke-lib.mjs'
 import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, waitQuiet, widenProbe, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS } from '../lib/scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input.mjs'
@@ -33,7 +34,7 @@ if (opts.list) {
   const cov = coverage(scenarios)
   if (opts.page || opts.maxWidth || opts.shard) cov.missing = []
   console.log(`共 ${scenarios.length} 個情境${cov.missing.length ? `；缺：${cov.missing.join('、')}` : ''}`)
-  process.exit(0)
+  await exitFlushed(0)
 }
 
 const out = outDirOf(opts.out, 'asn-ui-shots')
@@ -46,7 +47,7 @@ try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) {
   console.log(`畫面截圖比對已略過（工具沒有跑，不是「沒有差異」）：${e.message}`)
   console.log(`::warning::畫面截圖比對沒有跑：${e.message}`)
   writeReport(formatReport({ rows: [], meta: { ...baseMeta, skipped: e.message }, opts }))
-  process.exit(3)
+  await exitFlushed(3)
 }
 for (const [label, dir] of [['--base', baseUi], ['--new', newUi]]) {
   if (!fs.existsSync(path.join(dir, 'pages/list/list.html'))) fatal(`${label} ${dir} 不像 ui 資料夾（找不到 list.html）`)
@@ -210,17 +211,16 @@ await session.run({
   },
 })
 
-if (opts.repeat > 1) process.exit(repeatProblems === null || repeatProblems.length ? 3 : 0)
+if (opts.repeat > 1) await exitFlushed(repeatProblems === null || repeatProblems.length ? 3 : 0)
 const seconds = secondsSince(t0)
 const cov = coverage(scenarios)
-if (opts.page || opts.shard) cov.missing = []   // 只跑某頁或某一片時，矩陣本來就不完整，不當成缺漏警告
+if (opts.page || opts.shard) cov.missing = []
 const excluded = opts.includeUnstable ? [] : Object.entries(UNSTABLE_SCENARIOS).filter(([n]) => SCENARIOS.some(s => s.name === n && s.shot && (!opts.only.length || opts.only.some(f => n.includes(f)))))
 const meta = { ...baseMeta, browser: browserPath, seconds, excluded }
-// 中文字檢查一次都沒量到（第一個情境沒掛上、基準側出錯…）：不能當作通過，否則沒有 CJK 字型時全是方框也「一致」
 if (!cjk && !rows.some(r => r.name === '(整體)') && scenarios.length) cjk = { ok: false, missing: true, why: '中文字檢查一次都沒量到（情境沒有掛上或基準側出錯）' }
 const broken = toolBroken({ rows, meta, cjk })
 writeReport(formatReport({ rows, meta, cjk, coverageMissing: cov.missing, opts, intended }))
 const failed = strictFailed({ rows, cjk, opts, intended, countMismatch: rows.length !== scenarios.length && !rows.some(r => r.name === '(整體)') })
 console.log(`畫面截圖比對：${rows.length} 個情境、耗時 ${seconds} 秒、報告 ${path.join(out, 'report.md')}${cjk && !cjk.ok ? `\n🔴 中文字檢查失敗：${cjk.why}` : ''}`)
 if (broken) console.log(`::warning::畫面截圖比對工具自己壞了：${broken}`)
-process.exit(broken ? 3 : opts.strict && failed ? 1 : 0)
+await exitFlushed(broken ? 3 : opts.strict && failed ? 1 : 0)

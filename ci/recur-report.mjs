@@ -90,4 +90,4 @@ function main() {
   return 0
 }
 
-if (isMainScript(import.meta.url)) process.exit(main())
+if (isMainScript(import.meta.url)) process.exitCode = main()

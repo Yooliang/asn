@@ -5,6 +5,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolveLoose } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r?\n/)
@@ -24,15 +26,18 @@ test('#5657 resolveLoose 共用出口：外部 scheme 與 protocol-relative 不�
   assert.equal(resolveLoose('ui/a.html', '  javascript:x()'), '\0javascript:x()')
 })
 
-test('#5657 resolveLoose 已遷十二支 radius 守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-group-2105', 'token-radius-line-2105', 'token-radius-mobile-css-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105', 'token-radius-shared-look-2105', 'token-radius-skin-common-2105', 'token-radius-style-base-2105', 'token-radius-update-panel-2105']) {
+test('#5657 resolveLoose 已遷 radius 守門走共用出口、本地定義不再存在', () => {
+  const migrated = guardsImporting('resolveLoose', 'token-radius-scan-2105')
+  assert.ok(migrated.length >= 12, `已遷守門至少 12 支，只掃到 ${migrated.length} 支`)
+  assert.deepEqual(strayLocals('resolveLoose'), [], '守門不得自己寫一份 resolveLoose，要走共用')
+  for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bresolveLoose\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 resolveLoose')
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('resolveLoose'), name + ' 匯入清單要有裸名 resolveLoose、不准別名頂替')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'resolveLoose'"), name + ' 的 BANNED_NAMES 那行要釘住 resolveLoose')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('resolveLoose'), name + ' 的 BANNED_NAMES 那行要釘住 resolveLoose')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('resolveLoose'), name + ' 不得在匯入行之外綁定 resolveLoose')
   }

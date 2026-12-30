@@ -129,6 +129,7 @@ test('#6049 失敗：留在那則上、寫白話原因與重送、刪除；不�
   await w.press('retry')
   await waitFor(() => w.calls.length === 2, { what: '重送再發一次' })
   assert.equal(w.calls[1].photo, w.calls[0].photo, '重送用同一份已處理的內容，不重新處理')
+  assert.match(w.calls[0].photo.client_id, /^[0-9a-f-]{36}$/)
   assert.equal(w.calls[1].caption, '')
   assert.deepEqual(w.states(), ['busy'])
   w.P().log = [mineRow('att-9', 'a.txt')]
@@ -218,6 +219,24 @@ test('#6049 標註完按傳送失敗：輸入框已經有新打的字就不蓋�
   await w.answer(1, { ok: true })
   await settle(w.m)
   assert.equal(vm.draft, '', '成功就不把說明還回輸入框')
+})
+
+test('#7457 標註時把說明清掉：只送圖，輸入框的字留著；沒清掉就跟著圖送出、輸入框清空', async t => {
+  const w = await open(t)
+  t.after(stubCanvas(w.m))
+  const vm = w.m.container._vnode.component.subTree.component.proxy
+  const blob = new Blob(['x'], { type: 'image/png' })
+  vm.draft = '這句不要當說明'
+  vm.annot = { blob, name: 'shot.png', busy: false, msg: '' }
+  await vm.annotDone({ blob, caption: '' })
+  await waitFor(() => w.calls.length === 1, { what: '圖發出去' })
+  assert.equal(w.calls[0].caption, '')
+  assert.equal(vm.draft, '這句不要當說明')
+  vm.annot = { blob, name: 'shot2.png', busy: false, msg: '' }
+  await vm.annotDone({ blob, caption: '這句不要當說明' })
+  await waitFor(() => w.calls.length === 2, { what: '第二張發出去' })
+  assert.equal(w.calls[1].caption, '這句不要當說明')
+  assert.equal(vm.draft, '')
 })
 
 test('#6049 傳到一半換到別的對話：別人的對話看不到這則，換回來還在', async t => {

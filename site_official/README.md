@@ -8,7 +8,8 @@
 | 首頁 | `public/index.html` |
 | 隱私權政策 | `public/privacy.html`（網址 `/privacy`） |
 | 服務條款 | `public/terms.html`（網址 `/terms`） |
-| 主機核准頁 | `public/link/`（`/link/?code=ABCD-2345`；測試 `supabase/test/approve_page.test.mjs`；Supabase Redirect URLs 要加 `https://myasn.app/link/`、`https://myasn.app/link/**`、`https://www.myasn.app/link/`、`https://www.myasn.app/link/**`、`https://asnmessenger.web.app/link/`、`https://asnmessenger.web.app/link/**`（加新不刪舊）） |
+| 找不到頁面 | `public/404.html`（網址打錯時 Firebase 自動顯示） |
+| 公開設定 | `public/link/config.mjs`（雲端代理、Muse 外掛、時間軸頁在執行時讀，網址永久保留、不轉址；同資料夾以前的 8 碼核准頁已拿掉，#4161） |
 | 藍圖 | `public/roadmap.html`（`/roadmap`；各里程碑是寫在頁面裡的未來規劃，要改里程碑直接改這個檔；支援總表與待辦內容在資料庫，見下方；樣式 `home.css`＋`sub.css`；測試 `supabase/test/roadmap_page.test.mjs`） |
 | 版本更新 | `public/log.html`（`/log`；只列發版、最新在上，內容在資料庫；網址沿用 `/log`） |
 | 邀請加入頁 | `public/i/`（`/i/…`，有自己的腳本與較嚴的 CSP） |
@@ -24,7 +25,7 @@
 - 藍圖與版本更新兩頁用首頁的新版面（自帶頁首頁尾，樣式 `home.css` 加 `sub.css`），不在共用版面裡；改選單時這兩頁與首頁的選單要一起改（`site_layout.test.mjs` 會比對）。
 - 其餘頁的窄螢幕排版在 `style.css`（`.top`、`.nav`）；高亮不改字重，避免各頁寬度不同而換行位置不一樣。
 - 守門測試：`node --test --test-force-exit supabase/test/site_layout.test.mjs`（各頁共用區段與腳本一致、選單順序、高亮、Logo 與圖示檔、沒有行內樣式／腳本）。忘了跑腳本會變紅。
-- 不在共用版面內：`link/`（核准頁，自己的版面與較嚴的 CSP，只套網站圖示）、`ads/policy.html`（App 內嵌的廣告大頁，自帶樣式）。
+- 不在共用版面內：`ads/policy.html`（App 內嵌的廣告大頁，自帶樣式）。
 
 ## 藍圖（支援總表與待辦）與版本更新：內容在資料庫
 
@@ -65,12 +66,15 @@ npx --yes http-server site_official/public -p 5179
 只有 GitHub 的流程跑不起來、又必須馬上更新官網時，才在本機手動部署：
 
 ```
+node release/site_generate.mjs --site site_official --write
 cd site_official
 firebase deploy --only hosting --project asnmessenger
 ```
 
+第一行在 repo 根目錄跑，照 GitHub 上已公開的 Release 現算 `public/update/latest.json` 與首頁的下載連結（要有已登入的 `gh`）。main 裡這兩個檔不跟著發版更新，少了這一步，線上的版本會退回舊版。`firebase` 用 `release/FIREBASE_TOOLS_VERSION` 寫的版本。
+
 手動部署的前提：
-- `site_official/` 的內容要和 main 一致（先 `git pull`、沒有未提交的官網改動）；Firebase 每次部署都把整個網站換成這台電腦上的內容，內容比 main 舊或多了沒進 main 的東西，會把線上洗成那個樣子。
+- 除了上面現算的兩個檔，`site_official/` 的內容要和 main 一致（先 `git pull`、沒有其他未提交的官網改動）；現算的兩個檔不用提交；Firebase 每次部署都把整個網站換成這台電腦上的內容，內容比 main 舊或多了沒進 main 的東西，會把線上洗成那個樣子。
 - 部署前檢查（`release/site_predeploy.mjs`）會自動跑；沒過就是有問題，不要繞過。
 - 部署完要補一次線上核對：`node release/site_verify_online.mjs`；手動部署的改動也要提交進 main，否則下一次自動部署會蓋掉。
 - 部署前要擁有者確認（本節原本的規矩）。注意：這和專案守則 `CLAUDE.md` 所說「官網部署由負責的 session 自行判斷」不同，以哪個為準交給領隊與擁有者決定，本節先保留原文。

@@ -85,7 +85,12 @@ test('唯讀（自己開的程式、不能收信）與等待中（視窗開啟�
 test('別台電腦、沒有 transport、沒選到夥伴', () => {
   const w = view(F({ node: 'W' }))
   for (const k of ['window', 'subs']) assert.equal(w[k].reason, '視窗在另一台電腦上', k)
-  assert.equal(w.model.reason, '視窗在另一台電腦上')
+  assert.equal(w.model.reason, '這台電腦沒開放遠端管理', '跟手機一樣看那台開不開放（#8048）')
+  const open = { ...CTX, ops: { ...ops, machines: { ...ops.machines, W: { online: true, launcher: { profiles: [] } } } } }
+  assert.equal(view(F({ node: 'W' }), open).model.ok, true)
+  assert.equal(view(F({ node: 'W', receivable: false }), open).model.reason, '只能顯示，不能切換')
+  assert.equal(view(F({ node: 'W', engine: 'codex' }), open).model.ok, false)
+  assert.deepEqual([modelViaPartnerOp(F({ node: 'W' }), 'H'), modelViaPartnerOp(F(), 'H'), modelViaPartnerOp(null, 'H')], [true, false, false])
   const noApi = view(F(), { ...CTX, api: false })
   assert.equal(noApi.window.reason, NO_TERM_WHY)
   assert.equal(noApi.model.reason, '這個畫面不能切換模型')

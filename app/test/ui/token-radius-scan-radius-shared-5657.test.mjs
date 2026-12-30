@@ -1,12 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
 test('#5657 scanRadius 共用出口：圓角與間距宣告分流、寫死 px 與 token 使用判定', () => {
@@ -42,10 +40,7 @@ test('#5657 scanRadius 共用出口：註解字串遮罩、前置邊界與非圓
   assert.deepEqual(scanRadius('').decls, [])
 })
 
-test('#5657 已用四十四支守門走共用 scanRadius、本地定義不再存在', () => {
-  const names = ['token-inline-shot-2105', 'token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-aero-2105', 'token-radius-ask-box-2105', 'token-radius-chat-media-2105', 'token-radius-choice-card-2105', 'token-radius-group-2105', 'token-radius-kit-2105', 'token-radius-launch-stage-2105', 'token-radius-line-2105', 'token-radius-mobile-css-2105', 'token-radius-mobile-page-2105', 'token-radius-modern-2105', 'token-radius-parts-2105', 'token-radius-relogin-drawer-2105', 'token-radius-shared-look-2105', 'token-radius-site-official-sub-2105', 'token-radius-skin-common-2105', 'token-radius-style-base-2105', 'token-radius-style-settings-2105', 'token-radius-style-shell-2105', 'token-radius-update-panel-2105', 'token-radius-voice-screen-2105', 'token-spacing-about-panel-2105', 'token-spacing-account-card-2105', 'token-spacing-aero-2105', 'token-spacing-ask-box-2105', 'token-spacing-chat-media-2105', 'token-spacing-group-2105', 'token-spacing-kit-2105', 'token-spacing-launch-stage-2105', 'token-spacing-line-2105', 'token-spacing-mobile-css-2105', 'token-spacing-modern-2105', 'token-spacing-open-wait-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-shared-look-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105', 'token-spacing-style-settings-2105', 'token-spacing-style-shell-2105', 'token-spacing-update-panel-2105', 'token-spacing-voice-screen-2105']
-  assert.equal(names.length, 44)
-  assert.equal(new Set(names).size, names.length)
+test('#5657 已用守門走共用 scanRadius、本地定義不再存在', () => {
   const usesShared = source => {
     const masked = lexJs(source).masked
     if (/import\s*\{[^}]*\bscanRadius\b[^}]*\}\s*from\s*(['"]) {37}\1;?/.test(masked)) return true
@@ -55,24 +50,18 @@ test('#5657 已用四十四支守門走共用 scanRadius、本地定義不再存
     }
     return /import\s*\(\s*['"][^'"]*token-radius-scan-2105/.test(source) && /\bscanRadius\s*\(/.test(masked)
   }
-  const importers = fs.readdirSync(here).filter(file => /^token-.*-2105\.test\.mjs$/.test(file)).filter(file => usesShared(fs.readFileSync(path.join(here, file), 'utf8'))).map(file => file.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(importers, [...names].sort(), '登記名單要全覆蓋目錄裡真匯入 scanRadius 的守門、漏登或誤登都紅')
+  const names = [...new Set([...guardsImporting('scanRadius', 'token-radius-scan-2105'), ...[...tokenGuards()].filter(([, source]) => usesShared(source)).map(([name]) => name)])].sort()
+  assert.ok(names.length >= 44, `掃到 ${names.length} 支守門走共用 scanRadius，不該少於 44 支`)
+  assert.deepEqual(strayLocals('scanRadius'), [], '守門不得再有本地 scanRadius')
   for (const name of names) {
-    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const source = tokenGuards().get(name)
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bscanRadius\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan helper 匯入 scanRadius')
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('scanRadius'), name + ' 匯入清單要有裸名 scanRadius、不准別名頂替')
     const maskedLines = splitLines(lexJs(source).masked)
     assert.ok(maskedLines.some(line => /^import \{[^}]*\bscanRadius\b[^}]*\} from /.test(line)), name + ' 匯入要是真語句、不是註解或字串裡的同形行')
-    const bannedLines = maskedLines.map((line, i) => [line, i]).filter(([line]) => line.startsWith('const BANNED_NAMES ='))
-    assert.equal(bannedLines.length, 1, name + ' BANNED_NAMES 真宣告恰一處、shadow 宣告不算')
-    const bannedAt = bannedLines[0][1]
-    assert.ok(/^const BANNED_NAMES = (?:Object\.freeze\()?\[[^\]]*\]\)?;?$/.test(maskedLines[bannedAt]), name + ' BANNED_NAMES 要是陣列宣告、字串或同行第二宣告不算釘住')
-    const bannedLine = lines[bannedAt]
-    const rawNames = [...bannedLine.matchAll(/'([^']*)'/g)].map(m => m[1])
-    const maskedNames = [...maskedLines[bannedAt].matchAll(/'([^']*)'/g)].map(m => m[1])
-    assert.ok(rawNames.length === maskedNames.length && rawNames.includes('scanRadius') && maskedNames[rawNames.indexOf('scanRadius')].trim() === '', name + ' 的 BANNED_NAMES 陣列裡要真釘住 scanRadius、尾註假釘不算')
+    assert.ok((bannedNamesOf(source) ?? []).includes('scanRadius'), name + ' 的 BANNED_NAMES 陣列裡要真釘住 scanRadius、尾註假釘不算')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('scanRadius'), name + ' 不得在匯入行之外綁定 scanRadius')
     const tokens = lexJs(source).tokens

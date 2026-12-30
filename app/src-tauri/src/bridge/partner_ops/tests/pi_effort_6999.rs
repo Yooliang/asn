@@ -4,7 +4,7 @@ use crate::bridge::engines::pi_control::{control_dir, OLD_EXT_THINKING};
 fn window(r: &Rig, extra: Value) {
     let dir = r.env.pi_home.join(".asn").join("pi-windows");
     std::fs::create_dir_all(&dir).unwrap();
-    let mut v = json!({ "v": 1, "engine": "pi", "ext": 4, "sessionId": "psid", "name": "小丙", "pid": 4001, "cwd": "D:/g/x", "state": "idle", "model": "claude-sonnet-5", "provider": "anthropic", "at": NOW });
+    let mut v = json!({ "v": 1, "engine": "pi", "ext": 7, "sessionId": "psid", "name": "小丙", "pid": 4001, "cwd": "D:/g/x", "state": "idle", "model": "claude-sonnet-5", "provider": "anthropic", "at": NOW });
     for (key, value) in extra.as_object().unwrap() {
         v[key] = value.clone();
     }
@@ -65,7 +65,7 @@ fn _6999_只換思考強度_帶目前的提供者與型號() {
 
 #[test]
 fn _6999_擴充太舊又選了思考強度_不寫請求_請人更新_沒選就照舊送() {
-    let old = pi(json!({ "ext": 3 }), done("high"));
+    let old = pi(json!({ "ext": 6 }), done("high"));
     let res = ask(&old, "openai[gpt-6]", "high");
     assert_eq!((res.status, res.detail.as_str()), ("failed", OLD_EXT_THINKING));
     assert!(requests(&old).is_empty());
@@ -104,5 +104,5 @@ fn _6999_詳情回目前的型號與思考強度_舊擴充不帶那一欄() {
     assert_eq!((&now["engine"], &now["model"], &now["effort"], &now["status"]), (&json!("pi"), &json!("anthropic/claude-sonnet-5"), &json!("medium"), &json!("idle")));
     let unknown = info(json!({ "thinking": "<b>" }));
     assert_eq!(unknown.get("effort"), Some(&Value::Null));
-    assert!(info(json!({ "ext": 3, "thinking": "medium" })).get("effort").is_none());
+    assert!(info(json!({ "ext": 6, "thinking": "medium" })).get("effort").is_none());
 }

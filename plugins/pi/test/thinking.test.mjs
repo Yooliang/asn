@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { THINKING, parseRequest, switchModel, writeResult } from '../control.mjs'
-import { windowRecord } from '../inbox.mjs'
+import { EXT_VERSION, windowRecord } from '../inbox.mjs'
 import { tmpDir } from '../../../app/test/helpers/tmp-dir.mjs'
 
 const M = (provider, id) => ({ provider, id })
@@ -65,4 +65,10 @@ test('#6999 登記檔記目前的思考強度，讀不到或怪值不寫', () =>
   const rec = thinking => windowRecord({ sessionId: 's', name: 'n', pid: 1, cwd: '', state: 'idle', thinking, at: 1 }).thinking
   assert.equal(rec('high'), 'high')
   for (const bad of [undefined, null, '', 'A B', 5, 'x'.repeat(17)]) assert.equal(rec(bad), undefined)
+})
+
+test('#6999 電腦端用來認「收得下思考強度」的版本號，跟擴充報的對得上；5、6 版沒有這個功能，不能算', () => {
+  const rust = fs.readFileSync(new URL('../../../app/src-tauri/src/bridge/engines/pi_control.rs', import.meta.url), 'utf8')
+  const need = Number(/pub const THINKING_EXT: u64 = (\d+);/.exec(rust)[1])
+  assert.ok(need > 6 && need <= EXT_VERSION, `${need}`)
 })

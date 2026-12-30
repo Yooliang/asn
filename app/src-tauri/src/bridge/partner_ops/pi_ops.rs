@@ -9,6 +9,13 @@ pub(super) fn pi_switched_text(asked: Option<&str>, now: Option<&str>) -> String
     }
 }
 
+pub(super) fn effort_kept(asked: &str, done: Value) -> Result<Value, String> {
+    if asked.is_empty() || done.get("effort").is_some() {
+        return Ok(done);
+    }
+    Err(effort_left_text(done.get("model").and_then(Value::as_str), "pi 沒有換成思考強度，可能是這版 pi 太舊"))
+}
+
 impl PartnerOps {
     pub(super) fn info_pi(&self, window: &roster::Window) -> OpResult {
         let (home, sid) = (self.env.pi_home(), window.session_id.as_deref().unwrap_or_default());
@@ -35,10 +42,12 @@ impl PartnerOps {
         }
         if v.get("queued").and_then(Value::as_bool) == Some(true) {
             r["queued"] = json!(true);
+            r["tells_failure"] = json!(self.pi_queue_note(op, window, &v));
             return ok("pi 正在忙，已排隊：做完這一輪就會切換模型", Some(r));
         }
-        if effort.is_some() && now.is_none() {
-            return failed(effort_left_text(v.get("model").and_then(Value::as_str), "pi 沒有換成思考強度，可能是這版 pi 太舊"));
+        self.pi_queue_replaced(op);
+        if let Err(why) = effort_kept(&op.effort, v.clone()) {
+            return failed(why);
         }
         ok(pi_switched_text(effort, now), Some(r))
     }

@@ -23,6 +23,8 @@ pub enum ClaudeScreenKind {
     HeldMessage,
     SwitchModel,
     LoginCode,
+    FirstRun,
+    StartupAsk,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,21 +42,19 @@ pub struct ClaudeScreen {
     pub allow_once: Option<u32>,
     pub deny: Option<u32>,
     pub pickable: bool,
+    pub arrows: bool,
     pub submit: Option<u32>,
 }
 
 const CURSOR: char = '❯';
-/// 選單最後一項到畫面底部之間，最多容許的頁尾行數
 const MAX_FOOTER_LINES: usize = 3;
-/// 選項區底下「↑／↓ N more lines」最多認幾行（#2256）
 const MAX_MORE_MARKS: usize = 2;
 const OPTION_LOOKUP_LINES: usize = 8;
-/// 選單最多幾項：再多就不是認得的權限詢問
 const MAX_OPTIONS: usize = 9;
-/// 分隔線至少要有幾個線的字元
 const MIN_RULE_CHARS: usize = 10;
 const STATUS_LINE_MARKS: [&str; 6] = ["bypass permissions on", "auto mode on", "manual mode on", "accept edits on", "plan mode on", "? for shortcuts"];
-const FOOTER_PREFIXES: [&str; 4] = ["Esc to cancel", "Enter to confirm", "Enter to select", "Enter to continue"];
+const FOOTER_PREFIXES: [&str; 5] = ["Tab to amend", "Esc to cancel", "Enter to confirm", "Enter to select", "Enter to continue"];
+const PLAIN_PERMISSION: [&str; 2] = ["No", "Yes"];
 const QUESTION_FOOTER: &str = "Enter to select";
 const QUESTION_CHAT: &str = "Chat about this";
 const QUESTION_TYPE: &str = "Type something";
@@ -64,6 +64,7 @@ pub(crate) const TRUST_NO: &str = "No, exit";
 pub(crate) const TRUST_YES: &str = "Yes, I trust this folder";
 pub(crate) const BYPASS_YES: &str = "Yes, I accept";
 pub(crate) const TRUST_QUESTION: &str = "Quick safety check";
+const TRUST_TITLE: &str = "Trust this folder?";
 pub(crate) const BYPASS_QUESTION: &str = "Bypass Permissions mode";
 const EXTERNAL_TITLE: &str = "Allow external CLAUDE.md file imports?";
 const EXTERNAL_NO: &str = "No, disable external imports";
@@ -74,17 +75,15 @@ const SWITCH_MODEL_TITLE: &str = "Switch model?";
 const SWITCH_MODEL_YES: &str = "Yes, switch to ";
 const SWITCH_MODEL_NO: &str = "No, go back";
 const LOGIN_EXPIRED: &str = "Please run /login";
-const LOGIN_ERROR_HEADS: [&str; 3] = ["Login expired", "OAuth token revoked", "API Error"];
+const LOGIN_ERROR_HEADS: [&str; 4] = ["Login expired", "OAuth token revoked", "Not logged in", "API Error"];
 const LOGIN_ERROR_TAIL: &str = " · Please run /login";
+const LOGIN_ERROR_FIRST: &str = "Please run /login · API Error: 401 ";
+const NOTICE_MARK: char = '∷';
+const ARROW_REFUSED: [&str; 5] = [TRUST_NO, TRUST_YES, BYPASS_YES, EXTERNAL_NO, EXTERNAL_YES];
 
 fn is_login_error(body: &str) -> bool {
-    body.ends_with(LOGIN_ERROR_TAIL) && LOGIN_ERROR_HEADS.iter().any(|h| body.starts_with(h))
+    body.starts_with(LOGIN_ERROR_FIRST) || (body.ends_with(LOGIN_ERROR_TAIL) && LOGIN_ERROR_HEADS.iter().any(|h| body.starts_with(h)))
 }
-/// 登入逾時（#1792）：「Login reached its time limit · Please run /login」「Failed to authenticate: this login reached its time limit · Sign in again to continue」
-/// 「Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in a…」（被截斷）。不認行位置，認開頭：
-/// 去掉行首空白與 ⎿（真的登入錯誤掛在 ⎿ 底下）後，一開頭就是這兩句之一才算。句子中間才出現的都不算：
-/// ● 開頭的模型回覆、⎿ 底下的工具輸出（grep 結果、文件）、使用者訊息的回顯（收發室轉進來的信內文）。
-/// 「Could not refresh your login because another Claude Code process…」是暫時的，不是這兩句開頭，不算登入
 const LOGIN_TIME_LIMIT_HEADS: [&str; 2] = ["login reached its time limit", "failed to authenticate: this login reached its time limit"];
 
 fn is_login_time_limit(line: &str) -> bool {
@@ -116,13 +115,10 @@ const USAGE_MENU_TITLE: &str = "What do you want to do?";
 const USAGE_MENU_FOOTER: &str = "Enter to confirm";
 const USAGE_STOP: &str = "Stop and wait for limit to reset";
 const USAGE_WAIT: &str = "Wait here, then continue automatically";
-/// 畫面底部往回看幾行找登入失效；認不出輸入框時，找額度訊息也只看這麼多
 const NOTICE_LOOKBACK: usize = 8;
-/// 底部認不出的選單游標往上看幾行（真的選單底下可能還有預覽）
+const LOGIN_LOOKBACK: usize = 14;
 const MENU_CURSOR_LOOKBACK: usize = 16;
 
-/// 這個種類對應的固定代號（寫進狀態檔的只有它，不含畫面文字）。
-/// 代號、名單說明、提醒文字全部在 `screen_catalog::SCREEN_CATALOG`，這裡不再自己列一份（#1813）
 pub fn status_code(kind: ClaudeScreenKind) -> &'static str {
     super::screen_catalog::code_of(kind)
 }
@@ -155,17 +151,25 @@ pub(crate) fn strip_unsafe(s: &str) -> String {
         .collect()
 }
 
-/// 只有認得的權限詢問才有文字，其他畫面一律 None
+pub(crate) fn picks_by_arrows(screen: &ClaudeScreen) -> bool {
+    screen.kind == ClaudeScreenKind::Attention && screen.pickable && screen.arrows
+}
+
+pub(crate) fn needs_arrows(screen: &ClaudeScreen) -> bool {
+    screen.kind == ClaudeScreenKind::Permission && screen.allow_once != Some(1)
+}
+
 pub fn permission_text(screen: &str) -> Option<PromptText> {
-    if classify(screen)?.kind != ClaudeScreenKind::Permission {
-        return None;
-    }
+    let found = classify(screen).filter(|s| s.kind == ClaudeScreenKind::Permission)?;
     let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let end = lines.iter().rposition(|l| !l.trim().is_empty() && !is_rule(l))? + 1;
     let cursor = lines[..end].iter().rposition(|l| l.trim_start().starts_with(CURSOR))?;
     let top = lines[..cursor].iter().rposition(|l| is_rule(l) && l.trim().starts_with('─'));
     let start = top.map_or(0, |t| t + 1);
-    let kept: Vec<String> = lines[start..end].iter().map(|l| clean_prompt_line(l)).collect();
+    let mut kept: Vec<String> = lines[start..end].iter().map(|l| clean_prompt_line(l)).collect();
+    if needs_arrows(&found) {
+        kept[cursor - start] = hide_cursor(&kept[cursor - start]);
+    }
     let elided = kept.iter().any(|l| is_elision_line(l));
     let complete = top.is_some() && kept.len() <= PROMPT_TEXT_MAX_LINES && !elided;
     Some(PromptText { text: kept.join("\n"), complete, bind: String::new(), countdown_allowed: true })
@@ -199,6 +203,9 @@ pub fn classify(text: &str) -> Option<ClaudeScreen> {
     if login_code::is_login_code_page(lines) {
         return Some(screen(ClaudeScreenKind::LoginCode, "", Vec::new(), 0, None, None));
     }
+    if login_code::is_rejected_page(lines) {
+        return Some(screen(ClaudeScreenKind::Login, "", vec![ClaudeOption { n: 1, label: login_code::RETRY.to_string() }], 0, None, None));
+    }
     if let Some(q) = question_box(lines) {
         return Some(q.screen);
     }
@@ -207,6 +214,12 @@ pub fn classify(text: &str) -> Option<ClaudeScreen> {
     }
     if input_box_at_bottom(lines) {
         return notice_above_input(lines);
+    }
+    if first_run(text).is_some() {
+        return Some(screen(ClaudeScreenKind::FirstRun, "", vec![ClaudeOption { n: 1, label: FIRST_RUN_BUTTON.to_string() }], 0, None, None));
+    }
+    if let Some(p) = startup_ask(text) {
+        return Some(screen(ClaudeScreenKind::StartupAsk, "", p.options, p.cursor, None, None));
     }
     if let Some(p) = plan_screen(text) {
         return Some(screen(ClaudeScreenKind::PlanApproval, "", p.options, p.cursor, None, None));
@@ -256,10 +269,9 @@ fn is_rule(line: &str) -> bool {
     t.chars().next().is_some_and(is_line) && t.chars().last().is_some_and(is_line) && t.chars().filter(|c| is_line(*c)).count() >= MIN_RULE_CHARS
 }
 
-/// 輸入框還在，上方有 Claude 的錯誤訊息：只標狀態，不給按鈕。兩種都有時，靠下面（較新）的算數
 fn notice_above_input(lines: &[&str]) -> Option<ClaudeScreen> {
     let start = lines.len().saturating_sub(NOTICE_LOOKBACK);
-    let login = (start..lines.len()).rev().find(|&i| is_login_notice(lines[i]));
+    let login = (start..lines.len()).rev().find(|&i| is_login_notice(lines, i)).or_else(|| login_notice_row(lines));
     let usage = usage_notice_row(lines);
     let kind = match (login, usage) {
         (None, None) => return None,
@@ -269,17 +281,27 @@ fn notice_above_input(lines: &[&str]) -> Option<ClaudeScreen> {
     Some(screen(kind, "", Vec::new(), 0, None, None))
 }
 
-fn is_login_notice(line: &str) -> bool {
+fn is_login_notice(lines: &[&str], i: usize) -> bool {
+    let line = lines[i];
     let t = line.trim_start();
-    is_login_time_limit(t) || (t.starts_with('⎿') && is_login_error(t.trim_start_matches(['●', '⎿', ' '])))
+    if t.starts_with('⎿') && belongs_to_reply(lines, i) {
+        return false;
+    }
+    let own = t.strip_prefix('⎿').or_else(|| line.strip_prefix(NOTICE_MARK));
+    is_login_time_limit(t) || own.is_some_and(|body| is_login_error(body.trim_start()))
 }
 
-/// 還有效的額度提示在第幾行。這個判斷會讓人換帳號，所以寧可漏報：
-/// 要是 Claude 掛出來的錯誤行（不是對話或工具輸出裡引用的同一句話），而且之後對話沒有再往下走
+fn input_row(lines: &[&str]) -> Option<usize> {
+    (1..lines.len()).rev().find(|&i| lines[i].trim_start().starts_with(CURSOR) && is_rule(lines[i - 1]))
+}
+
+fn login_notice_row(lines: &[&str]) -> Option<usize> {
+    let above = &lines[..input_row(lines)? - 1];
+    (above.len().saturating_sub(LOGIN_LOOKBACK)..above.len()).rev().find(|&i| is_login_notice(above, i) && !conversation_moved_on(&above[i + 1..]))
+}
+
 fn usage_notice_row(lines: &[&str]) -> Option<usize> {
-    // 輸入框：最底下那個「分隔線接 ❯」。框裡和框下面（狀態列、代理清單）的字都不看
-    let input = (1..lines.len()).rev().find(|&i| lines[i].trim_start().starts_with(CURSOR) && is_rule(lines[i - 1]));
-    let (end, lookback) = input.map_or((lines.len(), NOTICE_LOOKBACK), |i| (i - 1, USAGE_LOOKBACK));
+    let (end, lookback) = input_row(lines).map_or((lines.len(), NOTICE_LOOKBACK), |i| (i - 1, USAGE_LOOKBACK));
     let above = &lines[..end];
     (end.saturating_sub(lookback)..end).rev().find(|&i| is_usage_error_row(above, i) && !conversation_moved_on(&above[i + 1..]))
 }
@@ -374,7 +396,7 @@ fn conversation_moved_on(after: &[&str]) -> bool {
 }
 
 fn screen(kind: ClaudeScreenKind, question: &str, options: Vec<ClaudeOption>, cursor: usize, allow_once: Option<u32>, deny: Option<u32>) -> ClaudeScreen {
-    ClaudeScreen { kind, question: question.to_string(), options, cursor, allow_once, deny, pickable: false, submit: None }
+    ClaudeScreen { kind, question: question.to_string(), options, cursor, allow_once, deny, pickable: false, arrows: false, submit: None }
 }
 
 struct Menu {
@@ -437,7 +459,7 @@ fn hangs_below_options(lines: &[&str], idx: usize) -> bool {
         return false;
     }
     let indent = line.chars().count() - t.chars().count();
-    lines[..idx].iter().rev().take(OPTION_LOOKUP_LINES).find_map(|l| option_text_column(l)).is_some_and(|column| indent < column)
+    lines[..idx].iter().rev().take(OPTION_LOOKUP_LINES).take_while(|l| !is_rule(l)).find_map(|l| option_text_column(l)).is_some_and(|column| indent < column)
 }
 
 fn menu_at_bottom(lines: &[&str]) -> Option<ClaudeScreen> {
@@ -535,13 +557,14 @@ fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> C
     let labels: Vec<&str> = m.options.iter().map(|o| o.label.as_str()).collect();
     let n_of = |want: &str| m.options.iter().find(|o| o.label == want).map(|o| o.n);
     let attention = |m: Menu| {
-        let pickable = single_cursor && m.numbered;
-        ClaudeScreen { pickable, ..screen(ClaudeScreenKind::Attention, &m.question, m.options, m.cursor, None, None) }
+        let arrows = single_cursor && !m.numbered && confirm_footer && (2..=MAX_OPTIONS).contains(&m.options.len()) && !m.options.iter().any(|o| ARROW_REFUSED.contains(&o.label.as_str()));
+        let pickable = single_cursor && m.numbered || arrows;
+        ClaudeScreen { pickable, arrows, ..screen(ClaudeScreenKind::Attention, &m.question, m.options, m.cursor, None, None) }
     };
     if !single_cursor {
         return attention(m);
     }
-    if !m.numbered && labels.len() == 2 && labels.contains(&TRUST_NO) && labels.contains(&TRUST_YES) && context.contains(TRUST_QUESTION) {
+    if !m.numbered && labels.len() == 2 && labels.contains(&TRUST_NO) && labels.contains(&TRUST_YES) && (context.contains(TRUST_QUESTION) || context.lines().any(|l| l.trim() == TRUST_TITLE)) {
         let (allow, deny) = (n_of(TRUST_YES), n_of(TRUST_NO));
         return screen(ClaudeScreenKind::TrustFolder, &m.question, m.options, m.cursor, allow, deny);
     }
@@ -571,6 +594,10 @@ fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> C
     }
     let asks = m.question.starts_with("Do you want to ") && m.question.ends_with('?');
     let yes_first = m.options.first().is_some_and(|o| o.n == 1 && o.label == "Yes");
+    if !m.numbered && asks && labels == PLAIN_PERMISSION {
+        let (allow, deny) = (n_of(PLAIN_PERMISSION[1]), n_of(PLAIN_PERMISSION[0]));
+        return screen(ClaudeScreenKind::Permission, &m.question, m.options, m.cursor, allow, deny);
+    }
     let deny = m.options.iter().rev().find(|o| o.label == "No" || o.label.starts_with("No,")).map(|o| o.n);
     if m.numbered && asks && yes_first && m.cursor == 0 && deny.is_some() {
         return screen(ClaudeScreenKind::Permission, &m.question, m.options, m.cursor, Some(1), deny);
@@ -651,6 +678,12 @@ fn unnumbered(lines: &[&str]) -> Option<Menu> {
     if block.iter().filter(|l| l.trim_start().starts_with(CURSOR)).count() != 1 {
         return None;
     }
+    let column = |l: &str| l.chars().take_while(|c| *c == ' ' || *c == CURSOR).count();
+    let above = block[..cursor].iter().take_while(|l| column(l) < column(block[cursor])).count();
+    let (start, block, cursor) = (start + above, &block[above..], cursor - above);
+    if block.len() < 2 {
+        return None;
+    }
     let options = block
         .iter()
         .enumerate()
@@ -690,6 +723,8 @@ mod sensitive_tests;
 #[cfg(test)]
 mod unknown_menu_tests;
 #[cfg(test)]
+mod arrow_menu_tests;
+#[cfg(test)]
 mod switch_model_tests;
 
 #[cfg(test)]
@@ -697,6 +732,8 @@ mod input_tests;
 
 #[cfg(test)]
 mod login_ask_tests;
+#[cfg(test)]
+mod real_358_tests;
 
 #[cfg(test)]
 mod external_imports_tests;
@@ -704,6 +741,12 @@ mod external_imports_tests;
 mod countdown;
 mod login_code;
 pub use self::login_code::{login_code_page, LoginCodePage};
+#[cfg(any(term_host, test))]
+pub(crate) use self::{login_code::{finishing_login, login_done}, phone::login_rejected};
+#[cfg(any(term_host, test))]
+mod login_mark;
+#[cfg(any(term_host, test))]
+pub(crate) use self::login_mark::{login_mark, LoginMark};
 #[cfg(test)]
 mod login_code_tests;
 #[cfg(test)]
@@ -717,15 +760,33 @@ mod other_account;
 #[cfg(test)]
 mod footer_case_tests;
 #[cfg(test)]
+mod plain_permission_tests;
+#[cfg(test)]
 mod other_account_tests;
 #[allow(unused_imports)]
 pub use self::other_account::{OtherAccountMenu, OtherAccountScreen, other_account_menu, other_account_screen, other_account_unseen};
 use self::other_account::{OTHER_ACCOUNT_HEADS, other_account_choices};
+mod first_run;
+#[cfg(test)]
+mod first_run_tests;
+pub use self::first_run::FIRST_RUN_BUTTON;
+use self::first_run::{first_run, first_run_text};
+mod startup_ask;
+#[cfg(test)]
+mod startup_ask_tests;
+use self::startup_ask::{startup_ask, startup_kind};
+pub(in crate::launch) use self::startup_ask::hidden_key_line;
 mod plan;
 #[cfg(test)]
 mod plan_tests;
+#[cfg(test)]
+mod new_ask_tests;
+#[cfg(test)]
+mod narrow_ask_tests;
 #[allow(unused_imports)]
 pub use self::plan::{PlanScreen, plan_screen, plan_text};
+#[cfg(test)]
+mod held_hint_tests;
 #[allow(unused_imports)]
 use self::held::{HELD_BODY_HEAD, HELD_BODY_LINE_MAX, HELD_BODY_MAX_LINES, HELD_CLAIMS, HELD_RULE, HELD_SENDER_MAX, HELD_TOTAL_TAIL, cap_chars, held_options, held_phone_text, held_total_lines};
 #[allow(unused_imports)]
@@ -733,6 +794,6 @@ pub use self::held::{HELD_TITLE, HeldView, held_bind, held_view, is_held_message
 #[allow(unused_imports)]
 use self::phone::{FULL_LABEL_MAX, hide_cursor, usage_phone_label};
 #[allow(unused_imports)]
-pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_CODE_KIND, LOGIN_CODE_PHONE_TEXT, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text};
+pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_CODE_KIND, LOGIN_CODE_PHONE_TEXT, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text, question_digit_rows};
 #[allow(unused_imports)]
-use self::question::{QuestionBox, is_free_input_row, multi_question, question_box, question_row};
+use self::question::{QuestionBox, is_free_input_row, multi_question, question_box, question_row, without_bar};

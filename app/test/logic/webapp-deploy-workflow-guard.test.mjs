@@ -27,7 +27,7 @@ const DEPLOY_CMD = `npx --yes "firebase-tools@$FB_VER" deploy --only hosting:${W
 const JOBS = ['scope', 'webapp-dryrun', 'webapp-deploy', 'notify', 'webapp-gate']
 const JOB_PERMS = { scope: 'contents: read|pull-requests: read', notify: 'issues: write', 'webapp-gate': 'contents: read' }
 const DEPLOY_STEPS = ['checkout', 'setup-node', '安裝依賴', '產生 ui/vendor', '建網頁版並記下這次的提交', '部署前檢查（簽核全部簽完才放行）', '寫入部署憑證暫存檔', '部署到 Firebase Hosting', '線上核對', '刪除憑證暫存檔']
-const DRY_STEPS = ['checkout', 'setup-node', '部署前檢查（演練）', 'firebase-tools 抓得到、能執行']
+const DRY_STEPS = ['checkout', '開跑前檢查機器工具', 'setup-node', '部署前檢查（演練）', 'firebase-tools 抓得到、能執行']
 const stepKey = s => s.name ?? (/^actions\/checkout@/.test(s.uses ?? '') ? 'checkout' : /^actions\/setup-node@/.test(s.uses ?? '') ? 'setup-node' : String(s.uses ?? s.id))
 const lines = s => String(s ?? '').split('\n').map(l => l.trim())
 
@@ -142,7 +142,7 @@ test('#4412 接發版那支的名稱跟 asn-release.yml 的 name: 一字不差�
 test('#4412 PR 事件絕不進真部署：真部署只在發版成功或主線手動觸發、開關打開時跑，逐條拿掉或放寬會紅', () => {
   assert.ok(flagged(mutate("(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')", "(github.event_name == 'pull_request')"), /PR 事件絕不能進真部署|webapp-deploy 的 if/))
   assert.ok(flagged(mutate("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", "github.event_name != 'workflow_run'"), /webapp-deploy 的 if/))
-  for (const cond of ["vars.ASN_WEBAPP_DEPLOY == 'on' && (", `${RUN}.conclusion == 'success' && `, `${RUN}.event == 'push' && `, ` && ${RUN}.head_repository.full_name == github.repository`, " && github.ref == 'refs/heads/main'"]) {
+  for (const cond of ["vars.ASN_WEBAPP_DEPLOY == 'on' && (", `${RUN}.conclusion == 'success' && `, `${RUN}.event == 'push' && `, ` && ${RUN}.head_repository.full_name == github.repository`, "'workflow_dispatch' && github.ref == 'refs/heads/main'"]) {
     const to = cond === "vars.ASN_WEBAPP_DEPLOY == 'on' && (" ? '(' : ''
     assert.ok(flagged(mutate(cond, to), /webapp-deploy 的 if/), cond)
   }

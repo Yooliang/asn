@@ -1,14 +1,14 @@
-// ASN pi 擴充：第一期 asn_send 寄信工具＋bash 守門（lib.mjs）；第二期視窗登記＋收信（inbox.mjs）。
 import { execFile } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
+import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
+import { claimLetter, createLetters } from './letters.mjs'
 import { nextRequests, pruneControl, switchModel, writeResult } from './control.mjs'
-import { buildSendArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
+import { MAX_FILES, buildSendArgv, buildStatusArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
 const HEARTBEAT_MS = 60_000
 const POLL_MS = 2_000
@@ -20,6 +20,15 @@ function loadFileConfig(): Record<string, string> {
     return JSON.parse(readFileSync(p, 'utf8'))
   } catch {
     return {}
+  }
+}
+
+function notedCli() {
+  try {
+    const { path } = JSON.parse(readFileSync(join(homedir(), '.asn', 'cli.json'), 'utf8'))
+    return typeof path === 'string' && isAbsolute(path) && existsSync(path) ? path : ''
+  } catch {
+    return ''
   }
 }
 
@@ -53,7 +62,7 @@ export default function (pi: ExtensionAPI) {
     name: 'asn_send',
     label: 'ASN 寄信',
     description:
-      '寄信給 ASN 收發室的成員或群組。寄給成員（to）一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。群組用 room（與 to 二選一，不計時）。回信時帶 reply_to（信件 id）。',
+      '寄信給 ASN 收發室的成員或群組。寄給成員（to）一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。群組用 room（與 to 二選一，不計時）。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
     promptSnippet: '寄 ASN 收發室信件（成員或群組）',
     promptGuidelines: [
       '用 asn_send 寄 ASN 信，不要在 bash 裡自己組寄信命令；寄給 to 時 expects_reply 必填。',
@@ -61,18 +70,34 @@ export default function (pi: ExtensionAPI) {
     parameters: Type.Object({
       to: Type.Optional(Type.String({ description: '成員代號或 節點/視窗名；與 room 二選一' })),
       room: Type.Optional(Type.String({ description: '群組 id；與 to 二選一' })),
-      body: Type.String({ description: '內文' }),
+      body: Type.Optional(Type.String({ description: '內文；只傳檔案時可以不給' })),
       expects_reply: Type.Optional(Type.Boolean({ description: '寄給 to 時必填：true＝等回信、false＝只是告知' })),
       reply_to: Type.Optional(Type.String({ description: '回信時帶被回的信件 id（uuid），選填' })),
+      files: Type.Optional(Type.Array(Type.String(), { maxItems: MAX_FILES, description: '要一起傳的檔案，寫完整路徑，選填。照片 png、jpg、webp；檔案 pdf、txt、md、json、csv、zip、docx、xlsx、pptx' })),
     }),
     async execute(_id, params, signal) {
       const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], details: {}, isError: true })
       const why = guardAsnSendInput(params)
       if (why) return fail(why)
-      const built = buildSendArgv(params, resolveConfig(process.env, loadFileConfig()))
+      const built = buildSendArgv(params, resolveConfig(process.env, loadFileConfig(), process.platform, notedCli(), existsSync))
       if ('error' in built) return fail(`asn_send 失敗：${built.error}`)
       const r = await runSend(built.argv, execFile, { signal })
       if (!r.ok) return fail(r.text)
+      return { content: [{ type: 'text' as const, text: r.text }], details: {} }
+    },
+  })
+
+  pi.registerTool({
+    name: 'asn_status',
+    label: 'ASN 狀態',
+    description: '回報你現在在做什麼（一句話，最多 60 字），同群組的人看得到，像真人的狀態文字。開始做事或換工作時更新；不發通知、不叫醒任何人。text 給空字串＝清掉。',
+    parameters: Type.Object({ text: Type.String({ description: '你現在在做什麼；空字串＝清掉' }) }),
+    async execute(_id, params, signal) {
+      const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], details: {}, isError: true })
+      const built = buildStatusArgv(params, resolveConfig(process.env, loadFileConfig(), process.platform, notedCli(), existsSync))
+      if ('error' in built) return fail(`asn_status 失敗：${built.error}`)
+      const r = await runSend(built.argv, execFile, { signal })
+      if (!r.ok) return fail(r.text.replace('asn_send', 'asn_status'))
       return { content: [{ type: 'text' as const, text: r.text }], details: {} }
     },
   })
@@ -100,16 +125,22 @@ function registerInbox(pi: ExtensionAPI) {
   let sid = ''
   let state: 'idle' | 'busy' = 'idle'
   let beat: () => void = () => {}
+  let letters: ReturnType<typeof createLetters> | null = null
   const seen = new Set<string>()
+  const announced = new Set<string>()
   const seenControl = new Set<string>()
+  let mail = ''
+  let error = ''
+  let failedMails: { mail: string; error: string }[] = []
   let controlBusy = false
-  // ASN 改過的名字（0.2 A4）：開場時從對話檔找回；之後 ASN 改名、使用者在 pi 裡 /name 都即時更新（「最後一次改的為準」）
   let asnName: { name: string; sessionWins: boolean } | null = null
 
   const stop = () => {
     for (const t of timers) clearInterval(t)
     timers = []
     beat = () => {}
+    letters?.leave()
+    letters = null
     if (sid) removeWindow(windowsDir, sid)
     sid = ''
   }
@@ -128,19 +159,53 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {
       try {
         const name = resolveWindowName({ env: process.env, sessionName: pi.getSessionName(), cwd: ctx.cwd, asn: asnName })
-        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, thinking: thinkingOf(pi), context: contextOf(ctx), totals: totalsOf(ctx), at: Date.now() }))
+        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, thinking: thinkingOf(pi), context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, at: Date.now() }))
       } catch {}
+    }
+    const book = createLetters({ inboxDir, sessionId: id, pid: process.pid, log: (text: string) => console.error(text) })
+    letters = book
+    try {
+      book.recover()
+    } catch (err) {
+      console.error(`ASN 看不到上次收到哪：${err instanceof Error ? err.message : String(err)}`)
+    }
+    const stuck = new Set<string>()
+    const claim = (mailId: string) => {
+      try {
+        return claimLetter(inboxDir, id, mailId)
+      } catch (err) {
+        stuck.add(mailId)
+        console.error(`ASN 拿不到信 ${mailId}，先收別封，等一下再試：${err instanceof Error ? err.message : String(err)}`)
+        return false
+      }
     }
     const poll = () => {
       try {
-        for (const e of nextEntries(inboxDir, id, seen, 5)) {
-          // 忙碌時排在整輪做完之後（followUp），不打斷進行中的工作；閒置時立刻開一輪
-          pi.sendMessage(
-            { customType: 'asn-mail', content: formatInjection(e), display: true, details: { id: e.id } },
-            { triggerTurn: true, deliverAs: ctx.isIdle() ? undefined : 'followUp' },
-          )
-          ackEntry(inboxDir, id, e.id) // 已交給 pi 才標記處理過
-          if (ctx.hasUI) ctx.ui.notify(`ASN 來信 ${e.id.slice(0, 8)}`, 'info')
+        const note = (text: string) => ctx.hasUI && ctx.ui.notify(text, 'info')
+        if (!ctx.isIdle()) {
+          for (const e of nextEntries(inboxDir, id, announced, 5)) {
+            if (e.ledger === true && announced.has(e.id)) continue
+            announced.add(e.id)
+            note(`ASN 來信 ${e.id.slice(0, 8)}，做完這一輪就處理`)
+          }
+          return
+        }
+        for (const e of nextEntries(inboxDir, id, seen, 1, stuck)) {
+          const followed = e.ledger === true
+          if (followed && !claim(e.id)) continue
+          if (followed) book.enter(e.id)
+          try {
+            pi.sendMessage(
+              { customType: 'asn-mail', content: formatInjection(e), display: true, details: { id: e.id } },
+              { triggerTurn: true },
+            )
+          } catch (err) {
+            if (followed) book.refused(e.id)
+            throw err
+          }
+          mail = e.id
+          if (!followed) ackEntry(inboxDir, id, e.id)
+          if (!announced.has(e.id)) note(`ASN 來信 ${e.id.slice(0, 8)}`)
         }
       } catch {}
     }
@@ -182,7 +247,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat()
     pruneDone(inboxDir, id, Date.now(), DONE_KEEP_MS)
     pruneControl(controlDir, id, Date.now(), DONE_KEEP_MS)
-    timers.push(setInterval(() => beat(), HEARTBEAT_MS), setInterval(poll, POLL_MS), setInterval(() => void pollControl(), POLL_MS))
+    timers.push(setInterval(() => { stuck.clear(); book.retry(); beat() }, HEARTBEAT_MS), setInterval(poll, POLL_MS), setInterval(() => void pollControl(), POLL_MS))
     for (const t of timers) t.unref?.()
     if (ctx.hasUI) ctx.ui.setStatus('asn', 'ASN 可收信')
   })
@@ -197,10 +262,18 @@ function registerInbox(pi: ExtensionAPI) {
 
   pi.on('agent_start', async () => {
     state = 'busy'
+    error = ''
+    letters?.started()
     beat()
+  })
+  pi.on('agent_end', async (event) => {
+    error = turnError(event.messages)
   })
   pi.on('agent_settled', async () => {
     state = 'idle'
+    if (error && mail) failedMails = [...failedMails, { mail, error }].slice(-10)
+    mail = ''
+    letters?.settled()
     beat()
   })
   pi.on('session_shutdown', async () => stop())

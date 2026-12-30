@@ -110,9 +110,6 @@ impl OpsEnv for LocalEnv {
     fn allow_folder_hint(&self) -> &'static str {
         self.0.allow_folder_hint()
     }
-    fn auto_handoff(&self) -> bool {
-        self.0.auto_handoff()
-    }
     fn now_ms(&self) -> u64 {
         self.0.now_ms()
     }
@@ -183,6 +180,9 @@ impl OpsEnv for LocalEnv {
     }
     fn headless_viewable(&self) -> Option<bool> {
         self.0.headless_viewable()
+    }
+    fn relabel_pi_terminal(&self, old: &str, new: &str) {
+        self.0.relabel_pi_terminal(old, new)
     }
     fn relabel_terminal(&self, old: &str, new: &str) {
         self.0.relabel_terminal(old, new)
@@ -291,7 +291,11 @@ impl PartnerOps {
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).writer = Some(w);
     }
 
-    /// 測試用：把巡檢的限速歸零，讓測試連續巡檢好幾次（正式程式照舊每 `TICK_MS` 一次）
+    #[cfg(test)]
+    pub(crate) fn compact_ran_at(&self, ms: u64) {
+        self.compact.lock().unwrap_or_else(|e| e.into_inner()).last_ms = ms;
+    }
+
     #[cfg(test)]
     pub(crate) fn compact_rewind_throttle(&self) {
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).last_ms = 0;
@@ -356,43 +360,25 @@ impl PartnerOps {
         let live: HashSet<&str> = wins.iter().map(|w| w.sid.as_str()).collect();
         st.progress.retain(|k, _| live.contains(k.as_str()));
         st.custom_why.retain(|k, _| live.contains(k.as_str()));
-        // 只把「是不是自訂設定資料夾」的布林交給用量畫面（原因字串可能含路徑，不外傳）
-        #[cfg(all(feature = "gui", desktop))]
         crate::bridge::usage_totals::publish_custom(wins.iter().map(|w| (w.sid.clone(), w.custom_config)));
         wins
     }
 
-    /// 巡檢一輪（內建收發室每個 tick 叫一次，這裡自己限速）：數次數、判斷、動手。`enabled`／`n` 是這台的設定
     pub(crate) async fn compact_tick(self: &Arc<Self>, enabled: bool, n: u32, quota_used_pct: u32) {
-        self.compact_patrol(enabled, n, quota_used_pct, compact::quota_now).await
+        self.compact_round(enabled, n, quota_used_pct, compact::quota_now).await
     }
 
-    /// 定時自動觸發的唯一入口：這台不做自動交接就整輪不巡（不叫人寫交接、不寄提醒）。手機、網頁按的「換班」走遠端待辦，不經這裡
-    pub(super) async fn compact_patrol(self: &Arc<Self>, enabled: bool, n: u32, quota_used_pct: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
-        if self.env.auto_handoff() {
-            self.compact_round(enabled, n, quota_used_pct, read_quota).await
-        }
-    }
-
-    /// 啟動時在 bridge.log 講一次這台不做自動交接
-    pub(crate) fn note_auto_handoff(&self) {
-        if !self.env.auto_handoff() {
-            self.log.line("這台是沒有視窗的版本，不做「壓縮次數到上限自動交接」；要換班請從網頁或手機按「換班」");
-        }
-    }
-
-    /// `compact_tick` 的本體；額度怎麼讀由呼叫端給（正式用 `compact::quota_now`，測試給固定值，不讀這台機器上真的額度）
     pub(crate) async fn compact_round(self: &Arc<Self>, enabled: bool, n: u32, quota_used_pct: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
-        self.compact_round_with(compact::take_manual(), enabled, n, quota_used_pct, read_quota).await
+        let new_window_seen = self.env.headless_viewable() != Some(false);
+        self.compact_round_with(compact::take_manual(), enabled && new_window_seen, n, quota_used_pct, read_quota).await
     }
 
-    /// `compact_round` 的本體；手動交接請求由呼叫端給（測試不經全程序共用的那一列隊伍）
     pub(super) async fn compact_round_with(self: &Arc<Self>, asks: Vec<compact::ManualAsk>, enabled: bool, n: u32, quota_used_pct: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
         let manual: Vec<String> = asks.iter().map(|(sid, _)| sid.clone()).collect();
         let now = self.env.now_ms();
         {
             let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
-            if manual.is_empty() && now.saturating_sub(st.last_ms) < TICK_MS {
+            if manual.is_empty() && crate::bridge::clock_step::in_last(now, st.last_ms, TICK_MS) {
                 return;
             }
             st.last_ms = now;
@@ -493,7 +479,7 @@ impl PartnerOps {
         compact::answer_manual(asked, compact::ManualAnswer::Started);
         let abandon = Arc::new(AtomicBool::new(false));
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).waiting.insert(sid.clone(), (count, abandon.clone()));
-        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), effort: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id, ask: AskFacts { who: if auto { Notifier::System } else { Notifier::User }, ctx_pct, compactions: Some(count) }, abandon: Some(abandon) };
+        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), effort: String::new(), session_id: String::new(), note: String::new(), with_handoff: true, by: String::new(), by_label: who, created_at: String::new(), partner_id, ask: AskFacts { who: if auto { Notifier::System } else { Notifier::User }, ctx_pct, compactions: Some(count) }, abandon: Some(abandon) };
         self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();
         let r = tokio::task::spawn_blocking(move || {

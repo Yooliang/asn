@@ -11,7 +11,7 @@
 use super::claude_install::{BrokenKind, Existing};
 use super::claude_login::LoginState;
 use super::login::{Outcome, Phone, Step};
-use super::phone::SecretPhone;
+use super::phone::{SecretPhone, PURPOSE, PURPOSE_RELOGIN};
 use crate::relay::Relay;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -30,35 +30,27 @@ pub enum Event {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Finish {
-    /// 裝好且登入驗證過
     Ready(String),
-    /// 本來就裝好也登入了，什麼都沒動
+    Relogged(String),
     AlreadyReady(String),
-    /// 重新登入的要求（#1592）：這台的 Claude 目前登入正常、沒有失效的證據，什麼都沒動
     LoginHealthy,
-    /// 剛裝好，但這台電腦本來就已經登入：沿用現有的登入，沒有跑登入
     InstalledKeptLogin(String),
-    /// 這台沒辦法背景登入，請退回開終端機
     NeedTerminal(String),
-    /// 人在這台電腦前按了「取消」（取消在每一步之間生效；正在下載或等手機貼授權碼的那一步會先做完）
     Cancelled,
     Declined,
     TimedOut,
     Failed(String),
 }
 
-/// 重新登入的固定句子（#1592）。回報到手機，不帶路徑、帳號、網址
 pub const LOGIN_HEALTHY: &str = "這台電腦的 Claude 目前已經授權，不需要再授權";
-pub const REFUSE_NOT_INSTALLED: &str = "這台電腦還沒安裝 Claude Code，重新登入不會替你安裝；要安裝請在這台電腦打開「允許從手機安裝並登入」";
+pub const REFUSE_NOT_INSTALLED: &str = "這台電腦還沒安裝 Claude Code，重新登入不會替你安裝；請先在這台電腦安裝，再按重來";
 pub const REFUSE_BROKEN: &str = "這台電腦的 Claude Code 看起來壞了，重新登入不會替你重新安裝；請在這台電腦上處理";
-/// 現有的 Claude Code 版本沒能確認（#3238）：不是壞了，所以不重裝、不動現有的檔案；安裝並登入與重新登入都停在這一句
 pub const UNKNOWN_TEXT: &str = "暫時無法確認這台電腦上的 Claude Code，請稍後再試";
 
 impl Finish {
-    /// 結果的類別，固定詞，只給 ui.log 用（不帶版本、路徑、網址、授權碼）
     pub fn tag(&self) -> &'static str {
         match self {
-            Finish::Ready(_) => "已重新登入",
+            Finish::Ready(_) | Finish::Relogged(_) => "已重新登入",
             Finish::AlreadyReady(_) | Finish::LoginHealthy => "登入正常",
             Finish::InstalledKeptLogin(_) => "沿用現有登入",
             Finish::NeedTerminal(_) => "需在終端機處理",
@@ -70,11 +62,11 @@ impl Finish {
     }
 }
 
-/// 依壞掉的原因挑一句固定文字（不帶路徑與系統錯誤）：簽章不對、跑不起來各一句
 fn by_broken(k: BrokenKind, bad_signature: &'static str, cannot_run: &'static str) -> &'static str {
-    match k {
-        BrokenKind::BadSignature => bad_signature,
-        BrokenKind::CannotRun => cannot_run,
+    if k == BrokenKind::CannotRun {
+        cannot_run
+    } else {
+        bad_signature
     }
 }
 
@@ -115,6 +107,7 @@ impl Done {
         if let Some(k) = self.replaced {
             v["replaced"] = serde_json::json!(if self.installed { replaced_after(k) } else { replaced_failed(k) });
             v["replaced_kind"] = serde_json::json!(match k {
+                #[cfg(any(not(unix), test))]
                 BrokenKind::BadSignature => "bad_signature",
                 BrokenKind::CannotRun => "cannot_run",
             });
@@ -146,6 +139,7 @@ impl Finish {
         use serde_json::json;
         match self {
             Finish::Ready(v) => json!({ "phase": "done", "ok": true, "text": format!("Claude Code {v} 已安裝並登入"), "version": v }),
+            Finish::Relogged(v) => json!({ "phase": "done", "ok": true, "text": format!("Claude Code {v} 已重新登入"), "version": v }),
             Finish::AlreadyReady(v) => json!({ "phase": "done", "ok": true, "already": true, "text": format!("這台電腦已經安裝 Claude Code {v} 並登入，沒有重新安裝或登入"), "version": v }),
             Finish::LoginHealthy => json!({ "phase": "done", "ok": true, "healthy": true, "text": LOGIN_HEALTHY }),
             Finish::InstalledKeptLogin(v) => json!({ "phase": "done", "ok": true, "kept_login": true, "text": format!("已安裝 Claude Code {v}，沿用這台電腦現有的登入"), "version": v }),
@@ -246,10 +240,13 @@ pub fn run_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) -> Done {
             elog!("現有的 claude.exe 的版本沒能確認，不重新安裝、不動它：{detail}");
             return Done { finish: Finish::Failed(UNKNOWN_TEXT.to_string()), replaced: None, installed: false };
         }
-        // 這裡明列兩種：之後再多一種現況，編譯會逼著回來決定它該不該重裝
+        #[cfg(unix)]
+        Existing::Refused(text, detail) => {
+            elog!("現有的 claude 不拿來登入，不動它：{detail}");
+            return Done { finish: Finish::NeedTerminal(text.to_string()), replaced: None, installed: false };
+        }
         existing @ (Existing::Missing | Existing::Broken(..)) => {
             if let Existing::Broken(k, detail) = &existing {
-                // 原因不丟掉：寫 log、進度事件、結果都帶到
                 elog!("現有的 claude.exe 不能用，將重新安裝官方版（{k:?}）：{detail}");
                 replaced = Some(*k);
             }
@@ -327,6 +324,11 @@ pub fn run_relogin_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) ->
             elog!("重新登入：現有的 claude.exe 的版本沒能確認，先不處理：{detail}");
             return done(Finish::Failed(UNKNOWN_TEXT.to_string()));
         }
+        #[cfg(unix)]
+        Existing::Refused(text, detail) => {
+            elog!("重新登入：現有的 claude 不拿來登入：{detail}");
+            return done(Finish::NeedTerminal(text.to_string()));
+        }
     };
     report(Event::Installed(version.clone()));
     if (s.cancelled)() {
@@ -344,7 +346,7 @@ pub fn run_relogin_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) ->
         return done(Finish::Cancelled);
     }
     let finish = match (s.login)(phone, &|st| report(Event::Login(st))) {
-        Outcome::Verified => Finish::Ready(version),
+        Outcome::Verified => Finish::Relogged(version),
         Outcome::NeedTerminal(t) => Finish::NeedTerminal(t),
         Outcome::Declined => Finish::Declined,
         Outcome::TimedOut => Finish::TimedOut,
@@ -363,14 +365,12 @@ pub type TokenFn = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 pub type EvidenceFn = Arc<dyn Fn() -> Option<&'static str> + Send + Sync>;
 
 pub fn start_claude(relay: Arc<Relay>, token: TokenFn, relogin_evidence: EvidenceFn, report: impl Fn(Event) + Send + 'static, done: impl FnOnce(Done) + Send + 'static) -> Result<(), String> {
-    let round = Round { thread: "asn-agent-setup", install: super::claude_install::install_here, flow: run_with };
+    let round = Round { thread: "asn-agent-setup", purpose: PURPOSE, install: super::claude_install::install_here, flow: run_with };
     spawn_round(round, relay, token, relogin_evidence, report, done)
 }
 
-/// 手機的「重新登入」入口（#1592）：和 `start_claude` 一樣佔同一把鎖、開獨立執行緒，但只走 `run_relogin_with`，
-/// 傳進去的「安裝」動作一律回錯，所以這條路不可能安裝、更新或下載任何東西
 pub fn start_claude_relogin(relay: Arc<Relay>, token: TokenFn, relogin_evidence: EvidenceFn, report: impl Fn(Event) + Send + 'static, done: impl FnOnce(Done) + Send + 'static) -> Result<(), String> {
-    let round = Round { thread: "asn-agent-relogin", install: || Err("重新登入不會安裝任何東西".to_string()), flow: run_relogin_with };
+    let round = Round { thread: "asn-agent-relogin", purpose: PURPOSE_RELOGIN, install: || Err("重新登入不會安裝任何東西".to_string()), flow: run_relogin_with };
     spawn_round(round, relay, token, relogin_evidence, report, done)
 }
 
@@ -379,6 +379,7 @@ pub fn start_claude_relogin(relay: Arc<Relay>, token: TokenFn, relogin_evidence:
 #[derive(Clone, Copy)]
 struct Round {
     thread: &'static str,
+    purpose: &'static str,
     install: fn() -> Result<String, String>,
     flow: fn(&Steps, &dyn Phone, &dyn Fn(Event)) -> Done,
 }
@@ -390,7 +391,7 @@ fn spawn_round(round: Round, relay: Arc<Relay>, token: TokenFn, relogin_evidence
     let spawned = std::thread::Builder::new().name(round.thread.into()).spawn(move || {
         let _busy = busy;
         let get = move || token();
-        let phone = SecretPhone { be: relay.as_ref(), token: &get, cancelled: is_cancelled, poll: Duration::from_secs(2) };
+        let phone = SecretPhone { purpose: round.purpose, be: relay.as_ref(), token: &get, cancelled: is_cancelled, poll: Duration::from_secs(2) };
         let steps = Steps {
             inspect: &super::claude_install::inspect_here,
             install: &round.install,

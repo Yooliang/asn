@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createPack } from '../collector/pack.mjs';
 import { createPeople } from '../collector/people.mjs';
+import { RIDE_LABEL } from '../collector/pack-rule.mjs';
 import { BODIES } from '../collector/queries.mjs';
 
 const ROLES = { OWNER: 'admin', MEMBER: 'write', COLLABORATOR: 'write' };
@@ -22,13 +23,13 @@ export function commit(checks = [[NODE, 'node-test', 'SUCCESS'], [BACK, 'edge-fu
   const live = { run: 'IN_PROGRESS', queue: 'QUEUED' };
   const state = (r) => ({ status: live[r] ?? 'COMPLETED', conclusion: live[r] ? null : r });
   const run = (workflow) => ({ event, workflow: { name: workflow } });
-  const nodes = checks.map(([workflow, name, r], i) => ({ databaseId: i + 1, name, ...state(r), startedAt: iso(i), completedAt: null, checkSuite: { workflowRun: run(workflow) } }));
+  const nodes = checks.map(([workflow, name, r, round], i) => ({ databaseId: i + 1, name, ...state(r), startedAt: iso(i), completedAt: null, checkSuite: { databaseId: round, workflowRun: run(workflow) } }));
   const suites = checks.map(([workflow, , r], i) => ({ databaseId: i + 1, ...state(r), branch: branch && { name: branch }, workflowRun: run(workflow) }));
   const shell = { databaseId: 0, status: 'QUEUED', conclusion: null, branch: null, workflowRun: null };
   return { statusCheckRollup: { contexts: wrap(nodes) }, checkSuites: wrap([shell, ...suites]) };
 }
 
-export function pr(number, { head = sha(number % 10), files = ['app/ui/a.mjs'], label = '可合併', labelAt = null, labelBy = 'MEMBER', checks, comments, body = '', closes = [], ...over } = {}) {
+export function pr(number, { head = sha(number > 15 ? number : number % 10), files = ['app/ui/a.mjs'], label = '可合併', labelAt = null, labelBy = 'MEMBER', checks, comments, body = '', closes = [], ...over } = {}) {
   return {
     number, title: `標題 ${number}`, body, isDraft: false, headRefOid: head, headRefName: `work/${number}`, baseRefName: 'main', isCrossRepository: false, mergeable: 'MERGEABLE',
     labels: { nodes: label ? [{ name: label }] : [] },
@@ -41,7 +42,8 @@ export function pr(number, { head = sha(number % 10), files = ['app/ui/a.mjs'], 
   };
 }
 
-export const full = (swap = {}) => [11, 12, 13, 14, 15].flatMap((n) => (n in swap ? [swap[n]].filter(Boolean) : [pr(n)]));
+export const TEN = Object.freeze([11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+export const full = (swap = {}) => TEN.flatMap((n) => (n in swap ? [swap[n]].filter(Boolean) : [pr(n)]));
 
 export function mainCommit(oid, results = {}, title = 'Merge pull request #1 from x/y') {
   const all = { [NODE]: 'SUCCESS', [BACK]: 'SUCCESS', [LINUX]: 'SUCCESS', ...results };
@@ -74,7 +76,8 @@ export function overview(prs, main = [mainCommit(M0)], older = []) {
   const packs = all.filter((p) => p.headRefName.startsWith('pack/') && !p.isCrossRepository);
   return {
     pullRequests: { nodes: prs },
-    labeled: { nodes: all.filter((p) => p.labels.nodes.length).map((p) => ({ number: p.number })) },
+    labeled: { nodes: all.filter((p) => p.labels.nodes.some((l) => l.name !== RIDE_LABEL)).map((p) => ({ number: p.number })) },
+    riding: { nodes: all.filter((p) => p.labels.nodes.some((l) => l.name === RIDE_LABEL)).map((p) => ({ number: p.number })) },
     packs: { nodes: packs.map((p) => ({ associatedPullRequests: { nodes: [{ number: p.number }] } })) },
     all,
     main,
