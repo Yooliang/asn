@@ -84,7 +84,7 @@ export function catSummary(key, s = {}, opts) {
       return join([notifySummary(s.notify, { toast: caps.desktopToast !== false, browser: caps.browserNotify === true && s.browserNotifyOn === true ? BROWSER_NOTIFY_TEXT.label : '' }), read])
     }
     case 'notices':
-      return opts?.noticesLocked === true ? WEB_LOCK_TEXT.notice : '系統通知要不要跳鎖屏'
+      return opts?.noticeLocked === true ? WEB_LOCK_TEXT.notice : '系統通知要不要跳鎖屏'
     case 'window': {
       const closeTo = s.trayOk === false ? '結束程式' : (CLOSE_LABEL[s.closeTo] ?? CLOSE_LABEL.tray)
       return s.autostartSupported ? `關閉時${closeTo}、開機啟動：${onOff(s.autostartOn)}` : `關閉時${closeTo}`
