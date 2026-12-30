@@ -17,6 +17,7 @@ test('#4401 設定首頁「通知設定」那一列的摘要：網頁寫點進�
 })
 
 test('#4401 接線：設定首頁摘要與通知設定頁的 locked 用同一個網頁判斷', () => {
-  assert.ok(read('pages/list/use-devices-voice.mjs').includes('noticesLocked: isWeb'))
-  assert.ok(read('lib/settings/settings-panel.mjs').includes(':locked="webLock"'))
+  assert.ok(read('pages/list/use-devices-voice.mjs').includes('}, { narrow: isNarrow({ mode: ui.mode, width: win.width }), mobile: isPhone, caps, noticesLocked: isWeb })'))
+  assert.ok(read('lib/settings/settings-panel.mjs').includes(`<notice-prefs-panel v-if="cat === 'notices'" :layout="panelLayout" :locked="webLock"></notice-prefs-panel>`))
+  assert.ok(read('lib/settings/settings-panel.mjs').includes('webLock: { type: Boolean, default: isWeb }'))
 })
