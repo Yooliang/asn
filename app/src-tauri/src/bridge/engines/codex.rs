@@ -558,11 +558,11 @@ impl Inner {
             return self.fail(&id, format!("信太長（{n} 字，上限 {}），Codex 轉交走命令列放不下", self.max_mail_chars));
         }
         if let Err(why) = takes_outside_words(w.path.as_deref().map(std::path::Path::new), self.allow_full_access) {
-            let key = match why {
-                NoOutsideWords::Unread => "codex.mail_no_policy",
-                NoOutsideWords::FullAccess => "codex.mail_no_sandbox",
-            };
-            return self.fail(&id, crate::i18n::text("zh-Hant", key, &[("name", &to), ("flag", ALLOW_FULL_ACCESS)]));
+            let said = [("name", to.as_str()), ("flag", ALLOW_FULL_ACCESS)];
+            return self.fail(&id, match why {
+                NoOutsideWords::Unread => crate::i18n::text("zh-Hant", "codex.mail_no_policy", &said),
+                NoOutsideWords::FullAccess => crate::i18n::text("zh-Hant", "codex.mail_no_sandbox", &said),
+            });
         }
         let args = vec!["queue".to_string(), "--thread".to_string(), w.thread_id.clone(), format!("--message={}", self.wrap(&id, &text))];
         if let Err(e) = run_codex(&self.bin, &args, &self.cenv, &self.ctx.work_dir, 30_000).await {
