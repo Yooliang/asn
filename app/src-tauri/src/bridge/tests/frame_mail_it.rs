@@ -200,3 +200,15 @@ async fn _9005_帶帳號那行的信沒送成_下一封補寫() {
     h.forward(signed_in(2, "甲", login), T0 + MIN).await;
     assert_eq!(login_lines(letters(&h).last().unwrap()), ["寄信人用 LINE 登入 ASN"]);
 }
+
+#[tokio::test]
+async fn _9005_群組裡每位寄信人的帳號各寫一次() {
+    use super::rooms_launch::{rmsg, room, set_rooms};
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let said = |n: u64, from: &str| rmsg(n, json!({"forMe": {"T-乙": true}, "from": from, "tips": {"v": tips::now_v(), "acts": [], "status": [], "login": {"name": "擁有者"}}}));
+    let msgs = vec![said(2, "W~甲"), said(3, "W~丙"), said(4, "W~甲")];
+    set_rooms(&h, vec![room(msgs, json!([{"member": "T~T-乙", "read_seq": 1}]))]);
+    h.core.pull("test", T0).await;
+    let got: Vec<usize> = letters(&h).iter().map(|t| login_lines(t).len()).collect();
+    assert_eq!(got, [1, 1, 0], "{:#?}", letters(&h));
+}
