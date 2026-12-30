@@ -380,14 +380,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 if partner {
                     elog!("{}", crate::launch::mux_watch::partner_exit_line(&term.id, code, false));
                 }
-                let exited = if partner { row_member(term.partner_id.as_ref(), &term.id, &term.title).map(|m| (m, code)) } else { None };
-                // 還沒認到代號的夥伴列：不進結束名單（不接回、不退信），這件事要留一行（#2479）
-                if partner && exited.is_none() {
+                let who = row_member(term.partner_id.as_ref(), &term.id, &term.title).filter(|_| partner);
+                if partner && who.is_none() {
                     view_log(&crate::launch::mux_watch::keyless_end_line(&term.id, code));
                 }
+                let exited = who.filter(|_| self.is_own_row(term.opened_by.as_deref())).map(|m| (m, code));
                 return Row::Gone { why: "窗格已經結束".to_string(), exited };
             }
-            // 只是清單裡沒有：距第一次沒看到滿 RETRY_FIRST 才移除，未滿先留著
             let aged = absent_since.is_some_and(|t| now.saturating_duration_since(t) >= RETRY_FIRST);
             return if aged {
                 Row::Gone { why: "終端服務的窗格清單裡持續沒有這一個".to_string(), exited: None }
