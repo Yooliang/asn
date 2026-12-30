@@ -267,6 +267,9 @@ impl Relay {
         let Some(answer) = got.as_ref().ok().and_then(|v| v.get("presence")).filter(|p| p.is_object() && p.get("error").is_none()) else { return };
         self.presence_answered(&ask, Ok(answer.clone()));
         *self.presence_covered_at.lock().unwrap() = Some(tokio::time::Instant::now());
+        if self.remote_asked() {
+            self.presence_wake.notify_one();
+        }
     }
 
     pub(super) fn presence_covered_after(&self, at: tokio::time::Instant) -> Option<tokio::time::Instant> {
