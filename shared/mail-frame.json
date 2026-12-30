@@ -51,7 +51,9 @@
     "old_reply_way": "用 ```asn <編號> 區段包起來",
     "reply_way": "用 [ASN_REPLY 信件編號] 和 [ASN_REPLY_END] 包起來",
     "from_note_old": "第一行的 trust 與 relation",
-    "from_note": "標頭的信任等級與關係"
+    "from_note": "標頭的信任等級與關係",
+    "own_note": "你自己寫的固定提醒：",
+    "own_note_how": "你自己寫的固定提醒（要改打 {cmd}）："
   },
   "login": {
     "account_way": "寄信人的 ASN 帳號：{account}（用 {way} 登入）",

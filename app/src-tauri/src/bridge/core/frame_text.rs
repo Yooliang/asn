@@ -19,6 +19,7 @@ pub(super) struct Shown {
     pub(super) text: String,
     given: Option<Given>,
     login: Option<super::login_line::Login>,
+    note: Option<Given>,
 }
 
 pub(super) struct Said<'a> {
@@ -39,8 +40,19 @@ fn runs_commands(engine: &str) -> bool {
     !matches!(engine, "acp" | "aegis" | "respond")
 }
 
+fn cli_cmd(sub: &str, plugin: bool) -> String {
+    (!plugin).then(|| crate::cli::cmd_prefix(sub)).flatten().unwrap_or_else(|| format!("asn-cli {sub}"))
+}
+
+fn own_note(note: &Value, how: Option<String>) -> Option<(u64, String)> {
+    let text = mail::without_marks(note["text"].as_str()?.trim());
+    let at = note["at"].as_str().and_then(crate::timeutil::parse_ts_ms).and_then(|t| u64::try_from(t).ok()).unwrap_or_default();
+    let head = how.map_or_else(|| word("rules", "own_note").to_string(), |cmd| say("rules", "own_note_how", &[("cmd", &cmd)]));
+    (!text.is_empty()).then(|| (at, format!("{head}\n{text}")))
+}
+
 fn cli_rule(ledger: bool, plugin: bool) -> String {
-    let cmd = |sub: &str| (!plugin).then(|| crate::cli::cmd_prefix(sub)).flatten().unwrap_or_else(|| format!("asn-cli {sub}"));
+    let cmd = |sub: &str| cli_cmd(sub, plugin);
     say("rules", if ledger { "ledger" } else { "help" }, &[("ledger", &cmd("ledger")), ("help", &cmd("help"))])
 }
 
@@ -64,6 +76,9 @@ impl Core {
         let texts = self.tip_texts.given(said.tips);
         let (v, mut rules) = tips::fixed_rules(texts, tips::vendor_for(said.engine, said.plugin));
         let next = Given { letter: said.id.into(), at: self.now, sid, v, compacted };
+        let plugin = said.engine != "claude" || said.plugin;
+        let note = said.tips.and_then(|t| own_note(&t["note"], runs_commands(said.engine).then(|| cli_cmd("note set", plugin))));
+        let note = note.map(|(v, text)| (Given { v, ..next.clone() }, text)).filter(|(g, _)| said.to.is_none_or(|p| is_due(self.notes_given.get(p), g)));
         let situation = tips::act_rules(texts, acts);
         let quota = frame_write::quota_lines(said.tips, tips::quota_words(texts));
         let taught = said.tips.is_some() || mail::sends_own_mail(said.engine);
@@ -71,13 +86,17 @@ impl Core {
         if !due {
             rules.clear();
         } else if runs_commands(said.engine) {
-            rules.push(cli_rule(ledger, said.engine != "claude" || said.plugin));
+            rules.push(cli_rule(ledger, plugin));
         }
+        let note = note.map(|(given, text)| {
+            rules.push(text);
+            given
+        });
         rules.extend(own_rules);
         rules.extend(situation);
         rules.extend(login.as_ref().map(|l| l.line.clone()));
         let path_line = said.to.filter(|_| !ledger && runs_commands(said.engine)).map(|p| self.corr.path_line(p));
-        (Around { notes: said.notes.clone(), quota, path_line, rules }, Shown { text: String::new(), given: due.then_some(next), login })
+        (Around { notes: said.notes.clone(), quota, path_line, rules }, Shown { text: String::new(), given: due.then_some(next), login, note })
     }
 
     pub(super) fn mail_frame(&mut self, m: &Mail, said: Said) -> Shown {
@@ -111,9 +130,12 @@ impl Core {
     }
 
     pub(super) fn note_rules_given(&mut self, to: Option<&PartnerId>, shown: Option<Shown>) {
-        let (Some(to), Some(Shown { given, login, .. })) = (to, shown) else { return };
+        let (Some(to), Some(Shown { given, login, note, .. })) = (to, shown) else { return };
         if let Some(given) = given {
             self.rules_given.insert(to.clone(), given);
+        }
+        if let Some(note) = note {
+            self.notes_given.insert(to.clone(), note);
         }
         if let Some(login) = login {
             self.note_login_said(to, login);
@@ -121,7 +143,7 @@ impl Core {
     }
 
     pub(super) fn forget_rules_given(&mut self, id: &str) {
-        self.rules_given.retain(|_, g| g.letter.as_str() != id);
+        [&mut self.rules_given, &mut self.notes_given].into_iter().for_each(|t| t.retain(|_, g| g.letter.as_str() != id));
         self.forget_login_said(id);
     }
 }

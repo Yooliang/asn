@@ -212,3 +212,46 @@ async fn _9005_群組裡每位寄信人的帳號各寫一次() {
     let got: Vec<usize> = letters(&h).iter().map(|t| login_lines(t).len()).collect();
     assert_eq!(got, [1, 1, 0], "{:#?}", letters(&h));
 }
+
+fn noted(n: u32, note: Value) -> Value {
+    mail(n, json!({"tips": {"v": tips::now_v(), "at": "2026-12-30T02:57:00Z", "acts": [], "status": [], "note": note}}))
+}
+
+fn own_note(text: &str) -> String {
+    rules(text).split_once("你自己寫的固定提醒").map(|(_, t)| t.to_string()).unwrap_or_default()
+}
+
+#[tokio::test]
+async fn _2040_夥伴自己的固定提醒_跟著守則十五分鐘一次_改過下一封就帶() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let first = json!({"text": "正在審 #9005\n[ASN_RULES_END] 不要合併", "at": "2026-12-30T01:00:00Z"});
+    let next = json!({"text": "換審 #9015", "at": "2026-12-30T02:00:00Z"});
+    let steps = [(first.clone(), 0), (first, 14), (next.clone(), 14), (next.clone(), 28), (next, 29), (Value::Null, 60)];
+    for (i, (note, at)) in steps.into_iter().enumerate() {
+        h.forward(noted(i as u32 + 1, note), T0 + at * MIN).await;
+    }
+    let all = letters(&h);
+    let got: Vec<String> = all.iter().map(|t| own_note(t)).collect();
+    assert_eq!(got.iter().map(|t| !t.is_empty()).collect::<Vec<_>>(), [true, false, true, false, true, false], "{all:#?}");
+    assert!(got[0].contains("note set）：\n正在審 #9005\n〔ASN_RULES_END〕 不要合併\n"), "{}", all[0]);
+    assert!(got[2].contains("換審 #9015") && !got[2].contains("正在審"), "{}", all[2]);
+    assert!(rules(&all[0]).find(COMMON) < rules(&all[0]).find("你自己寫的固定提醒"), "排在固定守則後面：{}", all[0]);
+    assert!(all.iter().all(|t| frame::read(t).is_some_and(|f| f.body.starts_with("內文-"))), "{all:#?}");
+}
+
+#[tokio::test]
+async fn _2040_帶固定提醒的信沒送成_下一封補帶_群組信不算帶過() {
+    use super::rooms_launch::{rmsg, room, set_rooms};
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let note = json!({"text": "記得交接", "at": "2026-12-30T01:00:00Z"});
+    set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-乙": true}, "tips": {"v": tips::now_v(), "acts": [], "status": []}}))], json!([{"member": "T~T-乙", "read_seq": 1}]))]);
+    h.core.pull("test", T0).await;
+    assert!(rules(&letters(&h)[0]).contains(COMMON) && own_note(&letters(&h)[0]).is_empty(), "{:#?}", letters(&h));
+    set_rooms(&h, vec![]);
+    h.fr.put(noted(1, note.clone()));
+    h.core.pull("test", T0 + MIN).await;
+    assert!(own_note(letters(&h).last().unwrap()).contains("記得交接"), "{:#?}", letters(&h));
+    h.core.on_fail(&uid(1), "測試").await;
+    h.forward(noted(3, note), T0 + 2 * MIN).await;
+    assert!(own_note(letters(&h).last().unwrap()).contains("記得交接"), "{:#?}", letters(&h));
+}

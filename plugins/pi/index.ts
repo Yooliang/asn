@@ -8,7 +8,7 @@ import { Type } from 'typebox'
 import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { claimLetter, createLetters } from './letters.mjs'
 import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
-import { MAX_FILES, buildSendArgv, buildStatusArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
+import { MAX_FILES, buildNoteArgv, buildSendArgv, buildStatusArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
 const HEARTBEAT_MS = 60_000
 const POLL_MS = 2_000
@@ -90,6 +90,21 @@ export default function (pi: ExtensionAPI) {
       if ('error' in built) return fail(`asn_status 失敗：${built.error}`)
       const r = await runSend(built.argv, execFile, { signal })
       if (!r.ok) return fail(r.text.replace('asn_send', 'asn_status'))
+      return { content: [{ type: 'text' as const, text: r.text }], details: {} }
+    },
+  })
+
+  pi.registerTool({
+    name: 'asn_set_note',
+    label: 'ASN 固定提醒',
+    description: '改你自己的固定提醒（最多 500 字，可以好幾行）：收信時會放在守則段帶給你，新開的視窗、對話壓縮之後、每隔 15 分鐘各帶一次，換班後照舊。適合放正在做什麼、一定要記得的事。每次給完整內容，會蓋掉原本那一份；text 給空字串＝清掉。不給 text＝看現在寫了什麼。你的擁有者看得到，不要放密碼或金鑰。',
+    parameters: Type.Object({ text: Type.Optional(Type.String({ description: '固定提醒的完整內容；空字串＝清掉；不給＝只看現在寫了什麼' })) }),
+    async execute(_id, params, signal) {
+      const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], details: {}, isError: true })
+      const built = buildNoteArgv(params, resolveConfig(process.env, loadFileConfig(), process.platform, notedCli(), existsSync))
+      if ('error' in built) return fail(`asn_set_note 失敗：${built.error}`)
+      const r = await runSend(built.argv, execFile, { signal })
+      if (!r.ok) return fail(r.text.replace('asn_send', 'asn_set_note'))
       return { content: [{ type: 'text' as const, text: r.text }], details: {} }
     },
   })

@@ -10,6 +10,7 @@ mod attach_cmd;
 mod avatar_cmd;
 mod inbox_cmd;
 pub mod note;
+mod note_cmd;
 pub(crate) mod caller;
 mod ledger_cmd;
 mod recv_ledger;
@@ -84,7 +85,7 @@ impl Io<'_> {
     }
 }
 
-pub const SUBCOMMANDS: [&str; 18] = ["replied", "send", "status", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate"];
+pub const SUBCOMMANDS: [&str; 19] = ["replied", "send", "status", "note", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate"];
 
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
@@ -95,6 +96,7 @@ const TOP_USAGE: &str = "用法：
   asn send   --room <群組id|群組名> --body \"<內文>\"
   asn send   --whoami
   asn status \"<一句話>\" | --clear   （回報自己現在在做什麼，同群組的人看得到）
+  asn note set \"...\" | show | clear   (asn note --help)
   asn who    [名字片段] [--json]   （列出所有夥伴的完整收件位址「節點/視窗名」；不確定 --to 怎麼寫先查這個）
   asn quota  [關鍵字] [--json]   （各帳號的額度剩多少、何時重置、哪些夥伴在用；讀這台電腦存的那一份帳號列表）
   asn recv   --once | --watch | --peek [--count-only]
@@ -136,6 +138,7 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
         match sub.as_str() {
             "send" => send::main(rest, env, io).await,
             "status" => status_cmd::main(rest, env, io).await,
+            "note" => note_cmd::main(rest, env, io).await,
             "recv" => recv::main(rest, env, io).await,
             "room" => room::main(rest, env, io).await,
             "ledger" => ledger_cmd::main(rest, env, io).await,

@@ -33,6 +33,15 @@ export function buildStatusArgv(i, c) {
   return { argv: [cli, 'status', text || '--clear'] }
 }
 
+export function buildNoteArgv(i, c) {
+  if (i.text !== undefined && typeof i.text !== 'string') return { error: 'text 要是文字（空字串＝清掉，不給＝只看）' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: '尚未設定 asn-cli 路徑，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就設環境變數 ASN_CLI_PATH' }
+  if (i.text === undefined) return { argv: [cli, 'note', 'show'] }
+  const text = i.text.trim()
+  return { argv: text ? [cli, 'note', 'set', text] : [cli, 'note', 'clear'] }
+}
+
 export function buildSendArgv(i, c) {
   const to = (i.to ?? '').trim()
   const room = (i.room ?? '').trim()

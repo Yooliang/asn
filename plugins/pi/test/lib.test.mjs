@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import http from 'node:http'
 import { execFile } from 'node:child_process'
-import { buildSendArgv, guardAsnSendInput, guardBash, mentionsPersonSignature, resolveConfig, runSend } from '../lib.mjs'
+import { buildNoteArgv, buildSendArgv, guardAsnSendInput, guardBash, mentionsPersonSignature, resolveConfig, runSend } from '../lib.mjs'
 
 const CLI = { asnCliPath: 'C:/ASN/asn-cli.exe' }
 
@@ -124,4 +124,12 @@ test('帶檔案的信給足時間；少附一個算寄出，說明照給', async
   assert.deepEqual(await runSend(['cli', 'send', '--file', '/t/a.png'], exec(5)), { ok: true, text: 'sent id=1\na.png 沒附上' })
   assert.equal((await runSend(['cli', 'send'], exec(4))).ok, false)
   assert.deepEqual(seen, [300000, 120000])
+})
+
+test('#2040 asn_set_note：給內容就整份換掉，空的清掉，不給只看；換行原樣帶過去', () => {
+  const cli = CLI.asnCliPath
+  assert.deepEqual(buildNoteArgv({ text: ' 第一行\n--第二行 ' }, CLI), { argv: [cli, 'note', 'set', '第一行\n--第二行'] })
+  assert.deepEqual(buildNoteArgv({ text: ' \n' }, CLI), { argv: [cli, 'note', 'clear'] })
+  assert.deepEqual(buildNoteArgv({}, CLI), { argv: [cli, 'note', 'show'] })
+  for (const [i, c] of [[{ text: 3 }, CLI], [{ text: null }, CLI], [{ text: 'x' }, {}]]) assert.ok('error' in buildNoteArgv(i, c))
 })

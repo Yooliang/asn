@@ -67,6 +67,18 @@ export function buildStatusArgv(i: { text?: unknown }, c: SendConfig): BuildResu
   return { argv: [cli, 'status', text || '--clear'] }
 }
 
+export const NOTE_DESCRIPTION = '改你自己的固定提醒（最多 500 字，可以好幾行）：收信時會放在守則段帶給你，新開的視窗、對話壓縮之後、每隔 15 分鐘各帶一次，換班後照舊。適合放正在做什麼、一定要記得的事。每次給完整內容，會蓋掉原本那一份；text 給空字串＝清掉。不給 text＝看現在寫了什麼。你的擁有者看得到，不要放密碼或金鑰。'
+export const NOTE_TEXT_HINT = '固定提醒的完整內容；空字串＝清掉；不給＝只看現在寫了什麼'
+
+export function buildNoteArgv(i: { text?: unknown }, c: SendConfig): BuildResult {
+  if (i.text !== undefined && typeof i.text !== 'string') return { error: 'text 要是文字（空字串＝清掉，不給＝只看）' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就到 /plugin 設定頁填 asn-cli 的完整路徑' }
+  if (i.text === undefined) return { argv: [cli, 'note', 'show'] }
+  const text = i.text.trim()
+  return { argv: text ? [cli, 'note', 'set', text] : [cli, 'note', 'clear'] }
+}
+
 export type CmdSegment = { tokens: string[]; raw: string }
 
 export function splitCommand(command: string): CmdSegment[] {

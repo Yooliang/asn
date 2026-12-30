@@ -1,4 +1,4 @@
-use super::caller::{explain, find_caller, http_status, identity, relay};
+use super::caller::{explain, find_caller, http_status, identity, relay, Caller};
 use super::env::Env;
 use super::{Fail, Io, R};
 use serde_json::json;
@@ -31,15 +31,20 @@ pub fn parse_args(argv: &[String]) -> R<Option<String>> {
     Ok(Some(text))
 }
 
+pub(super) fn own_partner(env: &Env, doing: &str) -> R<(Caller, String)> {
+    let caller = find_caller(env, doing)?;
+    let Some(partner) = caller.partner_id.as_ref().map(|p| p.to_string()) else {
+        return Err(Fail::new(2, "這個視窗還認不出是哪一位夥伴（剛開的視窗等一分鐘再試）"));
+    };
+    Ok((caller, partner))
+}
+
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let Some(text) = parse_args(argv)? else {
         io.outln(USAGE);
         return Ok(0);
     };
-    let caller = find_caller(env, "回報狀態")?;
-    let Some(partner) = caller.partner_id.as_ref().map(|p| p.to_string()) else {
-        return Err(Fail::new(2, "這個視窗還認不出是哪一位夥伴（剛開的視窗等一分鐘再試）"));
-    };
+    let (caller, partner) = own_partner(env, "回報狀態")?;
     let id = identity(env, true)?;
     let rl = relay(&id, &caller.name);
     rl.api("partner_status", Some(json!({ "partner_id": partner, "text": text }))).await.map_err(|e| {
