@@ -1,13 +1,5 @@
-//! 設定頁「已安裝的工具」（#1548 ④）：每家一列的狀態——版本、是不是最新版、登入狀態。只看不裝。
-//!
-//! - 版本：沿用偵測時 `--version` 的結果。
-//! - 最新版：只向安裝流程已在用的官方網址 GET 版本號（Claude stable 頻道、Codex latest 頻道、Gemini 官方 manifest），
-//!   不帶任何使用者資料；有逾時（`TimedFetch`，10 秒）、成功的結果記 6 小時；失敗、逾時、看不懂一律「暫時查不到」，絕不當成「過期」。
-//!   Grok、pi 沒有官方來源，一律「暫時查不到」。
-//! - 登入：只問各 CLI 自己的狀態指令（Claude `auth status`、Codex `login status`、pi `auth check`），絕不讀憑證檔；
-//!   Grok、Gemini 沒有可靠方式，一律「查不到」。
-
 use super::catalog::{tools, ToolDef};
+use super::models;
 use crate::agent_setup::net::{Fetch, TimedFetch};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -100,7 +92,7 @@ impl LatestCache {
         let v = match fetch() {
             Ok(v) => Some(v),
             Err(e) => {
-                elog!("[ASN] 查 {id} 最新版失敗（畫面顯示「暫時查不到」）：{e}");
+                elog!("[ASN] 查最新版失敗（畫面顯示「暫時查不到」）：{}", latest_failed(id, &e));
                 None
             }
         };
@@ -109,9 +101,12 @@ impl LatestCache {
     }
 }
 
+fn latest_failed(id: &str, why: &str) -> String {
+    format!("{id} {}", models::mask_reason(why))
+}
+
 static CACHE: std::sync::LazyLock<LatestCache> = std::sync::LazyLock::new(LatestCache::default);
 
-/// 各家官方版本來源；沒有來源的（Grok、pi）回 None
 fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, String>> {
     use crate::agent_setup::{agy_install, claude_install, codex_install};
     match id {
@@ -144,6 +139,9 @@ pub(super) const NOT_NEEDED: &str = "not_needed";
 
 pub fn login_for(id: &str, force: bool) -> Login {
     use crate::agent_setup::{claude_login, device_login};
+    if id == "grok" {
+        return login_of(grok::login_view(&grok::list_here(force)));
+    }
     let Some(exe) = super::resolve_binary(match id {
         "claude" | "codex" | "pi" => id,
         _ => return ("unknown", 0),
@@ -198,14 +196,28 @@ pub fn pi_login_view(providers: &serde_json::Value) -> Login {
 
 fn row_for(d: &ToolDef, force: bool, fetch: &(dyn Fetch + Sync), cache: &LatestCache) -> ToolStatusRow {
     let det = super::detect_row(d);
-    let mut r = ToolStatusRow { id: d.id.clone(), installed: det.binary_found, version: det.version.clone(), version_state: "unknown".into(), latest: String::new(), login: "unknown".into(), login_count: 0 };
-    if !det.binary_found {
-        return r;
-    }
-    let (vs, latest) = version_view(&det.version, latest_for(cache, &d.id, Instant::now(), force, fetch).as_deref());
+    let r = ToolStatusRow { id: d.id.clone(), installed: det.binary_found, version: det.version.clone(), version_state: "unknown".into(), latest: String::new(), login: "unknown".into(), login_count: 0 };
+    if det.binary_found { ask_both(r, force, fetch, cache) } else { r }
+}
+
+fn ask_both(mut r: ToolStatusRow, force: bool, fetch: &(dyn Fetch + Sync), cache: &LatestCache) -> ToolStatusRow {
+    let id = r.id.clone();
+    let ask_newest = || match id.as_str() {
+        "grok" => cache.get("grok", Instant::now(), force, grok::latest_here),
+        id => latest_for(cache, id, Instant::now(), force, fetch),
+    };
+    let (newest, (login, n)) = std::thread::scope(|s| {
+        let login = s.spawn(|| login_for(&id, force));
+        let newest = ask_newest();
+        let login = login.join().unwrap_or_else(|_| {
+            elog!("[ASN] the sign-in check of {id} stopped halfway");
+            ("unknown", 0)
+        });
+        (newest, login)
+    });
+    let (vs, latest) = version_view(&r.version, newest.as_deref());
     r.version_state = vs.as_str().into();
     r.latest = latest;
-    let (login, n) = login_for(&d.id, force);
     r.login = login.into();
     r.login_count = n;
     r
@@ -227,6 +239,7 @@ pub fn status_here(force: bool) -> ToolsStatusSnapshot {
     status_snapshot(force, &TimedFetch, &CACHE)
 }
 
+mod grok;
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,6 +275,29 @@ mod tests {
         f.pages.insert(CLAUDE_URL.into(), claude.map(String::from).map_err(String::from));
         f.pages.insert(CODEX_URL.into(), codex.map_err(String::from));
         f
+    }
+
+    #[test]
+    fn _1918_grok_沒按重新檢查就用記著的清單_按了才重問() {
+        let row = || ToolStatusRow { id: "grok".into(), installed: true, version: "1.0.100".into(), version_state: "unknown".into(), latest: String::new(), login: "unknown".into(), login_count: 0 };
+        let cache = LatestCache::default();
+        cache.get("grok", Instant::now(), false, || Ok("1.0.116".into()));
+        let kept = |_| {
+            models::remember(models::Vendor::Grok, models::VendorModels::unavailable(models::Vendor::Grok, models::Code::NotLoggedIn, ""));
+            let r = ask_both(row(), false, &TimedFetch, &cache);
+            (r.login == "out").then_some((r.version_state, r.latest))
+        };
+        assert_eq!((0..20).find_map(kept), Some(("behind".into(), "1.0.116".into())));
+        if super::super::resolve_binary("grok").is_none() {
+            let asked = ask_both(row(), true, &TimedFetch, &cache);
+            assert_eq!((asked.login.as_str(), asked.version_state.as_str()), ("unknown", "unknown"));
+        }
+    }
+
+    #[test]
+    fn _1918_查最新版失敗的原因_寫進記錄前先遮() {
+        let line = latest_failed("grok", "cannot open /home/alice/.grok for alice@example.com");
+        assert!(line.contains("grok") && line.contains("cannot open") && !line.contains("alice"), "{line}");
     }
 
     #[test]
@@ -360,8 +396,6 @@ mod tests {
         assert_eq!(pi_login_view(&p(&["unknown", "unknown"])), ("unknown", 0));
         assert_eq!(pi_login_view(&json!([])), ("unknown", 0));
         assert_eq!(pi_login_view(&json!("garbage")), ("unknown", 0));
-        // Grok、Gemini：沒有可靠方式，一律查不到（不跑任何指令）
-        assert_eq!(login_for("grok", false), ("unknown", 0));
         assert_eq!(login_for("agy", false), ("unknown", 0));
     }
 

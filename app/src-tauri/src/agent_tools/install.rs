@@ -87,7 +87,7 @@ pub fn install_tool(tool_id: &str, open_login_after: bool) -> InstallResult {
         !def.login_argv.is_empty(),
         was_installed,
         binary_found,
-        || super::status::login_for(&def.id, false).0,
+        || super::status::login_for(&def.id, true).0,
         || open_login_terminal(def).is_ok(),
     );
     InstallResult {

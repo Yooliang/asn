@@ -31,7 +31,6 @@ import { accountSwitchApi } from './ops-transport.mjs'
 import { accountPhoneApi, accountsApi } from './ops-transport.mjs'
 import { caps, isPhone, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
-import { submenuNext } from '../../lib/roster/menu-place.mjs'
 import { createTabStrip } from '../../lib/roster/tab-strip.mjs'
 import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
@@ -79,7 +78,7 @@ import {
   closeLaunchPicker, dlgLoginOut, dlgModels, launchDeviceRowsList, launchPicker, launchPickerKey,
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel, vendorLoginPorts
 } from './partner-dialog.mjs'
-import { buddyMenu, buddyModel, buddyModelBtn, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
+import { buddyMenu, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { createPointerSort } from '../../lib/core/pointer-sort.mjs'
 import { chatTabSortOptions, deviceTabSortOptions } from '../../lib/roster/tab-sort.mjs'
@@ -234,9 +233,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && chatTabMenu.value) closeChatTabMenu(); if (e.key === 'Escape' && roomMenu.value) closeRoomMenu(); if (e.key === 'Escape' && deviceMenu.value) closeDeviceMenu(); if (e.key === 'Escape') avMenu.value = false; launchPickerKey(e) })
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !buddyMenu.value) return
-      const r = submenuNext({ open: buddyModel.open }, 'escape')
-      if (r.consumed) buddyModel.open = false
-      else closeBuddyMenu()
+      closeBuddyMenu()
       e.preventDefault(); e.stopPropagation()
     }, true)
     window.addEventListener('blur', () => { if (chatTabMenu.value) closeChatTabMenu(); if (buddyMenu.value) closeBuddyMenu(); if (roomMenu.value) closeRoomMenu(); if (launchPicker.value) closeLaunchPicker(); if (deviceMenu.value) closeDeviceMenu(); avMenu.value = false })
@@ -385,7 +382,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     }
     const closeDeviceMenu = () => { deviceMenu.value = '' }
     const pageMenus = createPageMenuKeys([
-      { at: '.av-menu.buddy-subpop', open: () => Boolean(buddyMenu.value) && buddyModel.open, opener: () => buddyModelBtn.value, shut: () => { buddyModel.open = false } },
       { at: '.av-menu.room-menu', open: () => roomMenu.value, shut: closeRoomMenu },
       { at: '.av-menu.buddy-menu', open: () => buddyMenu.value, shut: closeBuddyMenu },
       { at: '.av-menu.ctab-menu', open: () => chatTabMenu.value, shut: closeChatTabMenu },

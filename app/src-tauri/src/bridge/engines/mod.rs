@@ -19,7 +19,7 @@ pub mod acp_worker;
 pub mod codex;
 #[allow(dead_code)]
 pub mod codex_ops;
-pub mod codex_state; pub mod codex_lock;
+pub mod codex_state; pub mod codex_lock; pub mod codex_shared;
 pub mod grok_adopt;
 pub mod mail_notes;
 pub mod partner_queue;
@@ -170,6 +170,9 @@ pub trait Engine: Send + Sync {
         None
     }
     fn window_pids(&self) -> Vec<u32> {
+        vec![]
+    }
+    fn service_pids(&self) -> Vec<u32> {
         vec![]
     }
     fn unreachable_reply(&self, _name: &str) -> Option<String> {
@@ -379,6 +382,9 @@ impl EngineSet {
     pub fn window_pids(&self) -> Vec<u32> {
         self.engines.iter().flat_map(|e| e.window_pids()).collect()
     }
+    pub fn service_pids(&self) -> Vec<u32> {
+        self.engines.iter().flat_map(|e| e.service_pids()).collect()
+    }
     pub fn always_replies(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.always_replies())
     }
@@ -433,10 +439,13 @@ impl EngineSet {
     pub fn has_result(&self) -> bool {
         !self.cache.lock().unwrap().is_empty()
     }
-    /// 所有引擎最近一次的名單（依引擎載入順序）
     pub fn windows(&self) -> Vec<Window> {
-        let g = self.cache.lock().unwrap();
-        self.engines.iter().flat_map(|e| g.get(e.id()).cloned().unwrap_or_default()).collect()
+        let mut list: Vec<Window> = {
+            let g = self.cache.lock().unwrap();
+            self.engines.iter().flat_map(|e| g.get(e.id()).cloned().unwrap_or_default()).collect()
+        };
+        super::own_windows::keep_windows(&mut list);
+        list
     }
     pub fn deliver(&self, engine: &str, at: &PartnerId, id: &str, to: &str, text: &str) -> Result<(), String> {
         match self.engines.iter().find(|e| e.id() == engine) {
