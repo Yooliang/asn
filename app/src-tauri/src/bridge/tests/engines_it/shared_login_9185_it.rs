@@ -72,6 +72,18 @@ async fn _9185_grok_換登入時剛好斷網_不當成登入失效_寄信的人�
 }
 
 #[tokio::test]
+async fn _9185_grok_換登入時斷網_原本的對話留著接著用() {
+    let state = tempfile::tempdir().unwrap();
+    let mut h = eh(Some(json!([grok("小葛")])), &[("FAKE_ACP_STATE", &state.path().display().to_string()), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
+    h.try_mail(1, "小葛", "先聊一句", "第1輪").await;
+    let talk = session_of(&h, "wid-小葛");
+    h.try_mail(2, "小葛", "@@GROK_BLIP", "連不上登入伺服器").await;
+    assert_eq!(session_of(&h, "wid-小葛"), talk);
+    assert_eq!(std::fs::read_dir(state.path()).unwrap().count(), 1, "沒有另外開新對話");
+    h.try_mail(3, "小葛", "接著做", "第2輪").await;
+}
+
+#[tokio::test]
 async fn _9185_codex_登出後兩個視窗都要登入_只寄一封_登回來就好了() {
     let t = now();
     let d = tempfile::tempdir().unwrap();
