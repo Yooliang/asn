@@ -69,6 +69,21 @@ fn _9045_有人關不掉後再按一次_先前關掉的還在名單() {
 }
 
 #[test]
+fn _9045_有人關不掉_畫面說的十分鐘和名單留的時間一樣() {
+    let d = tempfile::tempdir().unwrap();
+    let again = |after: u64| {
+        clear(d.path());
+        note(d.path(), State::Closing, &[row("甲", "s-1")], Some(1), NOW).unwrap();
+        mark(d.path(), State::Failed, NOW).unwrap();
+        note(d.path(), State::Closing, &[], Some(1), NOW + after).unwrap();
+        load(d.path()).unwrap().partners.len()
+    };
+    assert_eq!((again(10 * 60_000 - 1), again(10 * 60_000)), (1, 0));
+    let said = crate::i18n::text("zh-Hant", "logout.left", &[("names", "「乙」")]);
+    assert!(said.contains("十分鐘內登出的話，下次登入會接回來"), "{said}");
+}
+
+#[test]
 fn _9045_接到一半又登出_還沒接到的留在名單() {
     let d = tempfile::tempdir().unwrap();
     note(d.path(), State::Closing, &[row("甲", "s-1"), row("乙", "s-2")], Some(1), NOW).unwrap();

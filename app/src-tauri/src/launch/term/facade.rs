@@ -285,6 +285,29 @@ pub(crate) fn partner_rows() -> Vec<super::stuck_resume::PartnerRef> {
     }
 }
 
+pub(crate) fn other_ai_rows() -> Vec<super::stuck_resume::PartnerRef> {
+    #[cfg(all(term_host, not(test)))]
+    {
+        GLOBAL.get().map(|t| t.other_ai_rows()).unwrap_or_default()
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    {
+        Vec::new()
+    }
+}
+
+pub(crate) fn stop_other_ai(id: &str) -> Result<(), String> {
+    #[cfg(all(term_host, not(test)))]
+    {
+        GLOBAL.get().ok_or_else(|| "terminal service not ready".to_string())?.stop_other_ai(id)
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    {
+        let _ = id;
+        Err("no terminal service in this build".into())
+    }
+}
+
 /// 記著這個對話編號的夥伴視窗列（見 TermService::partner_by_session）；沒有畫面的建置、測試＝None
 pub(crate) fn partner_by_session(sid: &str) -> Option<super::stuck_resume::PartnerRef> {
     #[cfg(all(term_host, not(test)))]

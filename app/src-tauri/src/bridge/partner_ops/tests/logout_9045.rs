@@ -8,12 +8,16 @@ fn asn_rig(status: &'static str) -> Rig {
     let r = rig(Opt { allow_first: 0, status, ..Opt::default() });
     r.os().mux_sess.lock().unwrap().insert(220, "7".into());
     for pid in [220, 231] {
-        let file = r.sessions.join(format!("{pid}.json"));
-        let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        v["entrypoint"] = json!("cli");
-        std::fs::write(&file, v.to_string()).unwrap();
+        from_cli(&r, pid);
     }
     r
+}
+
+fn from_cli(r: &Rig, pid: u32) {
+    let file = r.sessions.join(format!("{pid}.json"));
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    v["entrypoint"] = json!("cli");
+    std::fs::write(&file, v.to_string()).unwrap();
 }
 
 fn close(r: &Rig) -> (Result<(), CloseFail>, Vec<Vec<Row>>) {
@@ -34,7 +38,7 @@ fn waiting_pane(id: &str, who: &str) -> PartnerRef {
 fn _9045_先存名單再關_遠端管理關著也關得掉_使用者自己開的不碰() {
     let r = asn_rig("busy");
     let open = r.ops.open_now(&Known::default()).unwrap();
-    assert_eq!(count(&open), OpenCount { open: 1, busy: 1, pi: 0, outside: 1 });
+    assert_eq!(count(&open), OpenCount { open: 1, busy: 1, pi: 0, outside: 1, other: 0 });
 
     let (out, saved) = close(&r);
     assert_eq!(out, Ok(()));
@@ -117,4 +121,40 @@ fn _9045_關到一半又冒出一位而名單存不進去_講還有誰沒關_不
         Ok(())
     });
     assert_eq!((out, times.get()), (Err(CloseFail::Left(vec!["晚到".into()])), 2));
+}
+
+#[test]
+fn _9045_終端裡的_grok_codex_另外算_一起關() {
+    let r = asn_rig("idle");
+    r.env.others.lock().unwrap().extend([PartnerRef { session_id: String::new(), ..waiting_pane("11", "小葛") }, waiting_pane("7", "目標")]);
+    assert_eq!(count(&r.ops.open_now(&Known::default()).unwrap()), OpenCount { open: 1, busy: 0, pi: 0, outside: 1, other: 1 });
+    let (out, saved) = close(&r);
+    assert_eq!(out, Ok(()));
+    assert!(r.os().mux_stopped.lock().unwrap().contains(&"11".to_string()), "窗格要關掉");
+    let engines: Vec<&str> = saved[0].iter().map(|p| p.engine.as_str()).collect();
+    assert_eq!(engines, ["claude", "terminal"], "這版接不回來，不能當成 Claude 去接");
+}
+
+#[test]
+fn _9045_收發室和_asn_自己的視窗不算也不關() {
+    let r = asn_rig("idle");
+    for (pid, name) in [(777, "收信的"), (778, "T-收發室")] {
+        write_session(&r.sessions, pid, &format!("sid-{pid}"), name, "idle", "/w");
+        from_cli(&r, pid);
+        r.os().alive.lock().unwrap().insert(pid);
+        r.os().table.lock().unwrap().push(p(pid, 1, "claude.exe"));
+        r.os().started.lock().unwrap().insert(pid, NOW - 60_000);
+        r.os().mux_sess.lock().unwrap().insert(pid, pid.to_string());
+    }
+    put_pi_window(&r, "T-ASN", 4002);
+    r.os().alive.lock().unwrap().insert(4002);
+    r.os().table.lock().unwrap().push(p(4002, 1, "node.exe"));
+    r.os().mux_sess.lock().unwrap().insert(4002, "12".into());
+    r.env.partners.lock().unwrap().extend([waiting_pane("777", "收信的"), waiting_pane("13", "T-收發室")]);
+    r.env.others.lock().unwrap().push(waiting_pane("12", "T-ASN"));
+    assert_eq!(count(&r.ops.open_now(&Known::default()).unwrap()), OpenCount { open: 1, busy: 0, pi: 0, outside: 1, other: 0 });
+    let (out, saved) = close(&r);
+    assert_eq!((out, saved[0].len()), (Ok(()), 1));
+    assert_eq!(*r.os().mux_stopped.lock().unwrap(), ["7"]);
+    assert!([777, 778, 4002].iter().all(|pid| !r.terminated().contains(pid)), "{:?}", r.terminated());
 }

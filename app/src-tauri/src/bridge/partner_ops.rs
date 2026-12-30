@@ -187,6 +187,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
+    fn other_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> {
+        Vec::new()
+    }
+    fn stop_other_pane(&self, id: &str) -> Result<(), String> {
+        Err(format!("no terminal service for {id}"))
+    }
     fn stop_pane(&self, id: &str) -> Result<(), String> {
         Err(format!("no terminal service for {id}"))
     }
@@ -281,6 +287,14 @@ impl OpsEnv for SystemOpsEnv {
     #[cfg(desktop)]
     fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         crate::launch::term::partner_rows().into_iter().filter(|p| p.mux).collect()
+    }
+    #[cfg(desktop)]
+    fn other_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> {
+        crate::launch::term::other_ai_rows()
+    }
+    #[cfg(desktop)]
+    fn stop_other_pane(&self, id: &str) -> Result<(), String> {
+        crate::launch::term::stop_other_ai(id)
     }
     #[cfg(desktop)]
     fn stop_pane(&self, id: &str) -> Result<(), String> {

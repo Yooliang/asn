@@ -68,6 +68,14 @@ test('#9045 登出前寫明開著幾位、幾位在做事、哪幾位要自己�
     assert.ok(ask.textContent.includes('夥伴繼續工作'))
     assert.doesNotMatch(ask.textContent, /中斷|信會留著|開著/)
   }, { partners: { open: 3, busy: 1, pi: 1, outside: 2 } })
+  for (const open of [0, 2]) {
+    await withPanel(async (m) => {
+      const ask = await openAsk(m)
+      await waitFor(() => ask.textContent.includes('終端裡還開著 1 位其他 AI（像 Grok、Codex），會一起關。看不出有沒有在做事，下次要自己再開。'), { what: '終端裡的 Grok、Codex' })
+      assert.equal(ask.textContent.includes('現在沒有夥伴開著。'), false)
+      assert.equal(ask.textContent.includes('現在開著 2 位，都閒著。'), open === 2)
+    }, { partners: { open, busy: 0, pi: 0, outside: 0, other: 1 } })
+  }
   await withPanel(async (m) => {
     const ask = await openAsk(m)
     await waitFor(() => ask.textContent.includes('現在沒有夥伴開著。'), { what: '沒有人開著' })

@@ -122,6 +122,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.stop_p(id, true)
     }
 
+    pub fn stop_other_ai(&self, id: &str) -> Result<(), String> {
+        if !self.other_ai_rows().iter().any(|p| p.id == id) {
+            return Err(MUX_GONE.into());
+        }
+        self.stop_p(id, true)
+    }
+
     pub(super) fn stop_p(&self, id: &str, partner_ok: bool) -> Result<(), String> {
         if self.is_adopted_id(id)? {
             let removed = {

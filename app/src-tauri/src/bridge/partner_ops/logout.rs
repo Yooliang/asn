@@ -5,6 +5,7 @@ use crate::launch::logout_list::Row;
 
 const AT_ONCE: usize = 8;
 const ROUNDS: usize = 3;
+const TERMINAL_ENGINE: &str = "terminal";
 
 #[derive(Clone)]
 enum Kind {
@@ -12,6 +13,7 @@ enum Kind {
     Pi(Box<roster::Window>),
     Worker,
     Pane(String),
+    Other(String),
 }
 
 #[derive(Clone)]
@@ -20,6 +22,7 @@ pub(crate) struct OpenPartner {
     pub by_asn: bool,
     pub busy: bool,
     kind: Kind,
+    guarded: bool,
 }
 
 impl OpenPartner {
@@ -27,7 +30,7 @@ impl OpenPartner {
         match &self.kind {
             Kind::Claude(pid) => Some(*pid),
             Kind::Pi(w) => Some(w.pid),
-            Kind::Worker | Kind::Pane(_) => None,
+            Kind::Worker | Kind::Pane(_) | Kind::Other(_) => None,
         }
     }
 }
@@ -38,11 +41,13 @@ pub(crate) struct OpenCount {
     pub busy: usize,
     pub pi: usize,
     pub outside: usize,
+    pub other: usize,
 }
 
 pub(crate) fn count(all: &[OpenPartner]) -> OpenCount {
-    let ours: Vec<&OpenPartner> = all.iter().filter(|p| p.by_asn).collect();
-    OpenCount { open: ours.len(), busy: ours.iter().filter(|p| p.busy).count(), pi: ours.iter().filter(|p| p.row.engine == PI_ENGINE).count(), outside: all.len() - ours.len() }
+    let (other, known): (Vec<&OpenPartner>, Vec<_>) = all.iter().partition(|p| matches!(p.kind, Kind::Other(_)));
+    let ours: Vec<&&OpenPartner> = known.iter().filter(|p| p.by_asn).collect();
+    OpenCount { open: ours.len(), busy: ours.iter().filter(|p| p.busy).count(), pi: ours.iter().filter(|p| p.row.engine == PI_ENGINE).count(), outside: known.len() - ours.len(), other: other.len() }
 }
 
 #[derive(Debug, PartialEq)]
@@ -85,17 +90,17 @@ impl PartnerOps {
                 None => recorded.map(|e| e.facts.perm.clone()).unwrap_or_default(),
             };
             row.perm.retain(|a| a != PERM_UNREAD);
-            OpenPartner { row, by_asn: switch::opened_by_asn(os, table, w.pid), busy: is_busy(&w), kind: Kind::Claude(w.pid) }
+            OpenPartner { row, by_asn: switch::opened_by_asn(os, table, w.pid), busy: is_busy(&w), guarded: (self.protect)(&w.name, w.pid), kind: Kind::Claude(w.pid) }
         };
-        Some(windows.into_iter().filter(|w| !(self.protect)(&w.name, w.pid)).map(one).collect())
+        Some(windows.into_iter().map(one).collect())
     }
 
     fn open_pi(&self, table: &[Proc]) -> Vec<OpenPartner> {
         let os = self.env.os();
         let dir = super::engines::pi::windows_dir(&self.env.pi_home());
         let windows = super::engines::pi::read_windows(&dir, self.env.now_ms(), |p| os.alive(p));
-        let one = |w: roster::Window| OpenPartner { row: self.row_of(&w, PI_ENGINE), by_asn: switch::opened_by_asn(os, table, w.pid), busy: is_busy(&w), kind: Kind::Pi(Box::new(w)) };
-        windows.into_iter().filter(|w| !(self.protect)(&w.name, w.pid)).map(one).collect()
+        let one = |w: roster::Window| OpenPartner { row: self.row_of(&w, PI_ENGINE), by_asn: switch::opened_by_asn(os, table, w.pid), busy: is_busy(&w), guarded: (self.protect)(&w.name, w.pid), kind: Kind::Pi(Box::new(w)) };
+        windows.into_iter().map(one).collect()
     }
 
     fn open_workers(&self) -> Vec<OpenPartner> {
@@ -105,7 +110,7 @@ impl PartnerOps {
             let info = acp.info(&live(&p)?)?;
             let busy = info.get("status").and_then(Value::as_str) == Some("busy");
             let row = Row { name: p.display.to_string(), id: Some(p.id), engine: ACP_ENGINE.into(), ..Row::default() };
-            Some(OpenPartner { row, by_asn: true, busy, kind: Kind::Worker })
+            Some(OpenPartner { row, by_asn: true, busy, guarded: false, kind: Kind::Worker })
         };
         directory.list().into_iter().filter(|p| p.engine.0 == ACP_ENGINE).filter_map(one).collect()
     }
@@ -114,10 +119,15 @@ impl PartnerOps {
         let one = |p: crate::launch::stuck_resume::PartnerRef| {
             let id = p.session_id.parse().ok().and_then(|s| self.directory.lock().unwrap().clone()?.by_session(&s));
             let row = Row { name: p.name, id, engine: CLAUDE_ENGINE.into(), session: p.session_id, cwd: p.cwd, ..Row::default() };
-            OpenPartner { row, by_asn: true, busy: false, kind: Kind::Pane(p.id) }
+            OpenPartner { row, by_asn: true, busy: false, guarded: false, kind: Kind::Pane(p.id) }
+        };
+        let other = |p: crate::launch::stuck_resume::PartnerRef| {
+            let row = Row { name: p.name, engine: TERMINAL_ENGINE.into(), cwd: p.cwd, ..Row::default() };
+            OpenPartner { row, by_asn: true, busy: false, guarded: false, kind: Kind::Other(p.id) }
         };
         let used: Vec<String> = seen.iter().filter_map(OpenPartner::pid).filter_map(|pid| self.env.os().mux_session_of(pid)).collect();
-        self.env.partner_panes().into_iter().filter(|p| !used.contains(&p.id)).map(one).collect()
+        let free = |p: &crate::launch::stuck_resume::PartnerRef| !used.contains(&p.id) && !(self.protect)(&p.name, 0);
+        self.env.partner_panes().into_iter().filter(free).map(one).chain(self.env.other_panes().into_iter().filter(free).map(other)).collect()
     }
 
     pub(crate) fn open_now(&self, known: &Known) -> Option<Vec<OpenPartner>> {
@@ -126,6 +136,7 @@ impl PartnerOps {
         all.extend(self.open_pi(&table));
         all.extend(self.open_panes(&all));
         all.extend(self.open_workers());
+        all.retain(|p| !p.guarded);
         Some(all)
     }
 
@@ -134,6 +145,7 @@ impl PartnerOps {
         match &p.kind {
             Kind::Worker => Ok(()),
             Kind::Pane(id) => self.env.stop_pane(id).or_else(|why| if self.env.partner_panes().iter().any(|p| p.id == *id) { Err(why) } else { Ok(()) }),
+            Kind::Other(id) => self.env.stop_other_pane(id).or_else(|why| if self.env.other_panes().iter().any(|p| p.id == *id) { Err(why) } else { Ok(()) }),
             Kind::Pi(w) => done(self.end_pi(w, &|| {})),
             Kind::Claude(pid) => done(self.close_here(&switch::resolve(self.env.os(), &self.dirs.sessions, *pid, None)?)),
         }

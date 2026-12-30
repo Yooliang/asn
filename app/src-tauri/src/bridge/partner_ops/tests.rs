@@ -126,7 +126,7 @@ struct FakeEnv {
     /// 「正在開」登記（測試自己一份，不碰全程序共用的）
     opening: Mutex<crate::launch::opening::Opening>,
     /// 終端對照表裡記著對話編號的夥伴視窗列（喚醒提示用）
-    partners: Mutex<Vec<crate::launch::stuck_resume::PartnerRef>>,
+    partners: Mutex<Vec<crate::launch::stuck_resume::PartnerRef>>, others: Mutex<Vec<crate::launch::stuck_resume::PartnerRef>>,
     /// 讀畫面對各位夥伴（照代號）判斷的畫面代號（逾時訊息用）
     screens: Mutex<Vec<(PartnerId, &'static str)>>,
     /// 等交接的上限與輪詢間隔（毫秒，假時鐘）；預設 50／1
@@ -154,7 +154,7 @@ impl OpsEnv for FakeEnv {
         self.screens.lock().unwrap().iter().find(|(p, _)| p == partner).map(|(_, c)| *c)
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.partners.lock().unwrap().iter().filter(|p| p.session_id == session).cloned().collect() }
-    fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.partners.lock().unwrap().iter().filter(|p| p.mux).cloned().collect() }
+    fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.partners.lock().unwrap().iter().filter(|p| p.mux).cloned().collect() } fn other_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.others.lock().unwrap().clone() } fn stop_other_pane(&self, id: &str) -> Result<(), String> { self.os.stop_mux_session(id)?; self.others.lock().unwrap().retain(|p| p.id != id); Ok(()) }
     fn stop_pane(&self, id: &str) -> Result<(), String> { self.partners.lock().unwrap().retain(|p| p.id != id); self.os.stop_mux_session(id) }
     fn claim_opening(&self, session: &str, who: &PartnerId) -> bool {
         self.opening.lock().unwrap().claim(session, who, NOW)
@@ -490,7 +490,7 @@ fn rig(o: Opt) -> Rig {
         pi_launch_fail: AtomicBool::new(false),
         pi_launch_registers: AtomicBool::new(true),
         opening: Mutex::new(Default::default()),
-        partners: Mutex::new(Vec::new()),
+        partners: Mutex::new(Vec::new()), others: Mutex::new(Vec::new()),
         screens: Mutex::new(Vec::new()),
         wait_ms: std::sync::atomic::AtomicU64::new(50),
         poll_ms: std::sync::atomic::AtomicU64::new(1),

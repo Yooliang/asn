@@ -4,10 +4,9 @@ const n = v => (Number.isInteger(v) && v > 0 ? v : 0)
 
 export function closeLines(c) {
   if (!c) return [t('logout.count_unknown')]
-  const open = n(c.open), busy = n(c.busy)
-  const first = !open ? t('logout.count_none') : busy ? t('logout.count_busy', { open, busy }) : t('logout.count', { open })
-  const more = [n(c.pi) && t('logout.count_pi', { n: n(c.pi) }), n(c.outside) && t('logout.count_outside', { n: n(c.outside) })].filter(Boolean)
-  return [first, ...more]
+  const open = n(c.open), busy = n(c.busy), other = n(c.other)
+  const first = !open ? !other && t('logout.count_none') : busy ? t('logout.count_busy', { open, busy }) : t('logout.count', { open })
+  return [first, n(c.pi) && t('logout.count_pi', { n: n(c.pi) }), other && t('logout.count_terminal', { n: other }), n(c.outside) && t('logout.count_outside', { n: n(c.outside) })].filter(Boolean)
 }
 
 export function logoutCloseState({ ref, computed }, api) {
