@@ -115,7 +115,7 @@ pub(crate) fn session_ready(sessions: &[serde_json::Value], name: &str, since_ms
 pub(super) fn partner_session_started(name: &str, since_ms: u64) -> bool {
     #[cfg(not(test))]
     {
-        session_ready(&super::console::read_sessions(crate::claude_dirs::session_dirs()), name, since_ms, &crate::heartbeat::pid_alive)
+        session_ready(&super::console::read_every_session(crate::claude_dirs::session_dirs()), name, since_ms, &crate::heartbeat::pid_alive)
     }
     #[cfg(test)]
     {
@@ -432,7 +432,7 @@ fn default_session_names() -> SessionNames {
     std::sync::Arc::new(|| {
         #[cfg(not(test))]
         {
-            crate::bridge::roster::read_sessions_with(crate::claude_dirs::session_dirs(), |p, _| crate::heartbeat::pid_alive(p), 0, "")
+            crate::bridge::roster::read_every_session_with(crate::claude_dirs::session_dirs(), |p, _| crate::heartbeat::pid_alive(p))
                 .unwrap_or_default()
                 .into_iter()
                 .filter_map(|w| w.session_id.map(|sid| (sid, w.name)))
@@ -505,6 +505,8 @@ pub struct TermService<R, F> {
     session_pids: term_ident::SessionPids,
     login: Option<String>,
     owners: Mutex<owner::Kept>,
+    only_own_since: Option<u64>,
+    settled: Mutex<BTreeMap<u32, (u64, String)>>,
     mux_base: Option<PathBuf>,
     watch_ledger: std::sync::Arc<super::watch_ledger::WatchLedger>,
     directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
@@ -618,7 +620,7 @@ pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermRead
 #[cfg(term_host)]
 pub use self::facade::{set_global, start_remote};
 #[allow(unused_imports)]
-pub(crate) use self::facade::{cli_detectable, inherit_talk, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, press_esc_in, relabel_partner, relabel_pi, note_closing, session_row_gone, stop_mux_partner, stop_own_gui, type_line_when};
+pub(crate) use self::facade::{cli_detectable, inherit_talk, env_notice_for, every_partner_row, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, press_esc_in, relabel_partner, relabel_pi, note_closing, session_row_gone, stop_mux_partner, stop_own_gui, type_line_when};
 #[allow(unused_imports)]
 #[cfg(all(term_host, not(test)))]
 pub(crate) use self::facade::{win_host};

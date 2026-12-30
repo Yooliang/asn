@@ -254,7 +254,7 @@ impl PartnerOps {
         }
         let os = self.env.os();
         let table = os.processes();
-        let live: Vec<(String, Option<String>)> = console::read_sessions(&self.dirs.sessions)
+        let live: Vec<(String, Option<String>)> = console::read_every_session(&self.dirs.sessions)
             .iter()
             .filter(|s| self.session_live(s, &table))
             .filter_map(|s| Some((s.get("name")?.as_str()?.to_string(), s.get("sessionId").and_then(Value::as_str).map(str::to_string))))
