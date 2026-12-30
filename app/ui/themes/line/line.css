@@ -297,7 +297,7 @@
 :root[data-skin="line"] #app.win .chatpane-main:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .conv:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .conv-main:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){background:#fff}
 :root[data-skin="line"] #app.win .conv:where(:not(.m-chat *)){padding:0;gap:0;overflow:hidden}
 :root[data-skin="line"] #app.win .conv-main:where(:not(.m-chat *)){border:0;border-radius:0;overflow:hidden}
-:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){overflow-x:hidden;--muted:#6b7078;--msg-st-muted:#6b7078;--msg-st-read:#2f6fb5}
+:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){--muted:#6b7078;--msg-st-muted:#6b7078;--msg-st-read:#2f6fb5}
 :root[data-skin="line"] #app.win .msg .m-body.tone-them:where(:not(.m-chat *)){background:#eef0f3}
 :root[data-skin="line"] #app.win .msg .m-body.tone-them:where(:not(.m-chat *))::before{background:#eef0f3}
 :root[data-skin="line"] #app.win .compose-row:where(:not(.m-chat *)){padding:0;border-top:1px solid #e6e4df;background:#fff}
