@@ -101,12 +101,9 @@ fn row_label(t: &StoreTerm) -> String {
 }
 
 impl<R: Runner, F: Fs> TermService<R, F> {
-    /// ASN 重啟、記憶體對照表是空的時候，用檔案把先前自己開的視窗放回來。
-    /// 找不到 WezTerm、沒有檔案、或版本不認得：什麼都不改。這條路徑不呼叫 kill_tree。
-    /// 暫時接不回的列留在 parked，由 [`Self::retry_parked`] 之後再試。
     pub fn reclaim(&self) -> Result<(), String> {
         let loaded = self.load_store()?;
-        let file = match loaded {
+        let mut file = match loaded {
             Loaded::Ready(file) => file,
             Loaded::Missing | Loaded::Foreign => return Ok(()),
         };
@@ -114,6 +111,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             Ok(d) => d,
             Err(_) => return Ok(()),
         };
+        self.adopt_ownerless(&mut file.terms);
         let w = self.wez(&dir);
         let mut restored: Vec<Session> = Vec::new();
         let mut parked: Vec<StoreTerm> = Vec::new();
@@ -437,6 +435,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 session_id: term.session_id.clone(),
                 exit_nonce: term.exit_nonce.clone(),
                 partner_id: term.partner_id.clone(),
+                opened_by: term.opened_by.clone(),
             },
         }
     }
