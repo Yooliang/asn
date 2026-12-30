@@ -190,11 +190,13 @@ mod codex_accounts;
 mod codex_quota;
 #[path = "vendors/gemini/gemini_quota.rs"] #[cfg(desktop)]
 mod gemini_quota;
+#[path = "vendors/deepseek/deepseek_balance.rs"] #[cfg(all(desktop, any(feature = "gui", test)))]
+mod deepseek_balance;
 #[path = "quota/quota_readers.rs"] #[cfg(desktop)]
 mod quota_readers;
 #[path = "vendors/claude/claude_extra.rs"] #[cfg(desktop)]
 mod claude_extra;
-#[path = "vendors/adapter.rs"] #[cfg(desktop)] mod vendor_adapter; #[path = "vendors/gemini/agy.rs"] #[cfg(desktop)] mod vendor_agy; #[path = "vendors/adapter_tests.rs"] #[cfg(test)] mod vendor_adapter_tests;
+#[path = "vendors/adapter.rs"] #[cfg(desktop)] mod vendor_adapter; #[path = "vendors/gemini/agy.rs"] #[cfg(desktop)] mod vendor_agy; #[path = "vendors/grok/adapter.rs"] #[cfg(desktop)] mod vendor_grok; #[path = "vendors/adapter_tests.rs"] #[cfg(test)] mod vendor_adapter_tests;
 #[path = "vendors/gemini/gemini_session.rs"] #[cfg(desktop)]
 mod gemini_session;
 #[path = "vendors/grok/grok_accounts.rs"] #[cfg(desktop)]
@@ -573,10 +575,10 @@ pub fn run() {
 
     #[cfg(desktop)]
     let term_data_dir = data_dir.clone();
-    // 自帶終端的服務：畫面命令（State）與開新夥伴（經 pi）、名單切前後景（全域）用同一份對照表（#475）
-    // #2498 H2：重開認回時要把視窗現名換成 ASN 用的名字，換算查「這段對話最後一個合規名」，要先告訴終端服務 known-partners.json 在哪
     #[cfg(desktop)]
     launch::term::set_known_file(work_dir.join(bridge::known::KNOWN_FILE));
+    #[cfg(desktop)]
+    launch::term::set_login_node(&node);
     #[cfg(desktop)]
     let terms = Arc::new(launch::term::live(&term_data_dir));
     #[cfg(desktop)]
@@ -621,6 +623,10 @@ pub fn run() {
         let log = auth_notice::file_signout_logger(if shot.is_some() { PathBuf::new() } else { work_dir.clone() });
         auth_state.on_signout = Some(auth_notice::signout_hook(log, emit));
         auth_state.on_login_change = shot.is_none().then(|| ledger_upkeep::forget_on_login_change(identity::relay_home()));
+        #[cfg(target_os = "android")]
+        {
+            auth_state.on_login_change = auth_notice::drop_grant_too(auth_state.on_login_change.take(), data_dir.clone());
+        }
         auth_state.on_note = Some(auth_notice::note_logger(if shot.is_some() { PathBuf::new() } else { work_dir.clone() }));
         auth_state.on_trouble = Some(Box::new(emit_auth_lost));
         auth_notice::set_log_dir(&if shot.is_some() { PathBuf::new() } else { work_dir.clone() });
@@ -641,14 +647,7 @@ pub fn run() {
     let anon_url = relay_obj.as_ref().zip(anon).and_then(|(r, a)| bell::ws_url(r.base(), &a));
     if let Some(r) = &relay_obj {
         r.set_owner_dir(work_dir.clone());
-        // 5xx 的回應內容寫進 ui.log（#1778）。ui_log 只有電腦版有；手機只印 stderr
-        #[cfg(all(desktop, feature = "gui"))]
-        {
-            let wd = work_dir.clone();
-            r.set_log_sink(Arc::new(move |line: &str| {
-                let _ = ui_log::append(&wd, &[format!("{} info {line}", quota_core::iso_secs(heartbeat::now_ms() as i64))]);
-            }));
-        }
+        r.set_log_sink(ui_log::relay_logger(work_dir.clone()));
     }
     #[cfg(desktop)]
     let bridge_mgr = bridge::Manager::new(relay_obj.clone(), anon_url.clone(), node.clone(), work_dir.clone(), bridge_data_dir);
@@ -692,7 +691,7 @@ pub fn run() {
             shot::shot_begin, shot::shot_image, shot::shot_ready, shot::shot_focus, shot::shot_pick, shot::shot_cancel, shot::shot_supported,
             claude_accounts::claude_accounts_list, claude_accounts::claude_account_current, claude_accounts::claude_account_save, claude_accounts::claude_account_switch, claude_accounts::claude_account_delete, claude_accounts::claude_account_undo, claude_mod::claude_mod_report, claude_mod::claude_mod_check, claude_quota::claude_quota_state,
             codex_accounts::codex_account_current, grok_accounts::grok_accounts_list, grok_accounts::grok_account_current, grok_accounts::grok_account_switch, usage::usage_summary,
-            quota_cmds::quota_readers_get, quota_cmds::quota_readers_set, quota_cmds::quota_minimax_add, quota_cmds::quota_minimax_remove, quota_cmds::quota_share_create, quota_cmds::quota_share_revoke,
+            quota_cmds::quota_readers_get, quota_cmds::quota_readers_set, quota_cmds::quota_minimax_add, quota_cmds::quota_minimax_remove, quota_cmds::quota_share_create, quota_cmds::quota_share_revoke, deepseek_balance::cmds::deepseek_balance_get, deepseek_balance::cmds::deepseek_balance_read, deepseek_balance::cmds::deepseek_key_save, deepseek_balance::cmds::deepseek_key_remove,
             relay_cmds::acct_remote_report, quota_cmds::acct_remote_list, quota_cmds::acct_roster, quota_cmds::accounts_ledger_read, quota_cmds::accounts_ledger_save, quota_cmds::acct_remote_request, quota_cmds::acct_remote_status, quota_cmds::acct_remote_pending, quota_cmds::acct_remote_apply, quota_cmds::acct_remote_decline, quota_cmds::acct_remote_allow_get, quota_cmds::agent_setup_remote_allow_get, remote_setup::claude_login_failed, quota_cmds::agent_setup_remote_allow_set, remote_setup::agent_setup_start, quota_cmds::agent_setup_plan, quota_cmds::agent_setup_cancel,
             settings_cmds::voice_cfg_get, settings_cmds::voice_cfg_set, tts::tts_voices, tts::tts_speak, stt::stt_status, stt::stt_install, stt::stt_transcribe,
             agent_tools::ai_cli_detect, agent_tools::ai_cli_status, agent_tools::ai_cli_install, agent_tools::ai_cli_login, stt::stt_cancel,
@@ -708,7 +707,7 @@ pub fn run() {
         account::auth_status, account::last_login_set_avatar, account::auth_login, account::auth_cancel, account::auth_locked, account::auth_unlock, account::auth_logout, account::auth_take_over, account::auth_account_info, account::auth_account_name_set, account::auth_other_account_auto_get, account::auth_other_account_auto_set, web_idle::auth_web_idle_get, web_idle::auth_web_idle_set, account_security::auth_account_security_get, account_security::auth_account_security_set, account::auth_device_prefs_get, account::auth_device_prefs_set, account::auth_chat_pins_get, account::auth_chat_pins_set, account::projects::auth_projects_get, account::projects::auth_projects_set, account::auth_notice_prefs_get, account::auth_notice_prefs_set, account::auth_bind,
         account::update_remote_request, account::update_remote_status, account::setup_remote_request, account::setup_remote_status, account::setup_device_request, account::setup_device_fetch, account::setup_device_cancel, account::claude_auth::setup_node_state, account::claude_auth::setup_node_key_fetch, account::claude_auth::setup_node_pair_clear,
         cloud_invite::cloud_agent_create, cloud_invite::cloud_agent_list, cloud_invite::cloud_agent_revoke, cloud_invite::cloud_agent_rename, cloud_invite::cloud_agent_approve, cloud_invite::cloud_agent_peek, cloud_invite::cloud_agent_claim, cloud_invite::cloud_channel_list, cloud_invite::cloud_channel_invite,
-        site_releases::site_releases, site_releases::update_feed::update_feed, android::relay_attachment_save, android::relay_attachment_saved_state, android::relay_attachment_saved_record, android::android_launchers, android::android_launch_cancel, android::android_push_register, android::android_push_unregister, android::android_launch, android::android_partner_op, android::android_partner_ops, android::android_partner_archive, android::android_partner_usage_since, android::android_acct_list, android::android_acct_roster, android::android_acct_switch, android::android_acct_status, android::android_acct_cancel, android::term_view_remote_available, android::term_view_remote_start, android::term_view_remote_input, android::term_view_remote_set, android::term_view_remote_stop, android::term_view_remote_granted, android::term_view_remote_revoke,android::android_known_list, android::android_known_challenge, android::android_known_answer, android::android_known_token, android::android_known_confirm, android::android_known_forget, android::android_known_restore, android::android_known_rename, android::android_term_req_list, android::android_term_req_decide, relay_cmds::perm_req_list, relay_cmds::perm_req_decide, relay_cmds::perm_req_reply, relay_cmds::secret_req_pending, relay_cmds::secret_req_reply, android::android_room_read, ledger_screen_cmds::ledger_screen_read, ledger_screen_cmds::ledger_screen_take, ledger_screen_cmds::ledger_screen_land, ledger_screen_cmds::ledger_screen_leave, android::android_room_post, relay_ui_cmds::relay_partner_list, relay_ui_cmds::relay_device_replace_candidates, relay_ui_cmds::relay_device_replace, relay_ui_cmds::relay_device_replace_dismiss, relay_ui_cmds::relay_device_web_sessions, relay_ui_cmds::relay_device_web_logout, relay_ui_cmds::relay_device_web_logout_all, relay_ui_cmds::relay_device_web_pin_set, relay_ui_cmds::relay_partner_succeed,
+        site_releases::site_releases, site_releases::update_feed::update_feed, android::relay_attachment_save, android::relay_attachment_saved_state, android::relay_attachment_saved_record, android::android_launchers, android::android_launch_cancel, android::android_push_register, android::android_push_unregister, android::android_launch, android::android_partner_op, android::android_partner_ops, android::android_partner_archive, android::android_partner_usage_since, android::android_acct_list, android::android_acct_roster, android::android_acct_switch, android::android_acct_status, android::android_acct_cancel, android::term_view_remote_available, android::term_view_remote_start, android::term_view_remote_input, android::term_view_remote_set, android::term_view_remote_stop, android::term_view_remote_granted, android::android_known_list, android::android_known_challenge, android::android_known_answer, android::android_known_token, android::android_known_confirm, android::android_known_forget, android::android_known_restore, android::android_known_rename, android::android_term_req_list, android::android_term_req_decide, relay_cmds::perm_req_list, relay_cmds::perm_req_decide, relay_cmds::perm_req_reply, relay_cmds::secret_req_pending, relay_cmds::secret_req_reply, android::android_room_read, ledger_screen_cmds::ledger_screen_read, ledger_screen_cmds::ledger_screen_take, ledger_screen_cmds::ledger_screen_land, ledger_screen_cmds::ledger_screen_leave, android::android_room_post, relay_ui_cmds::relay_partner_list, relay_ui_cmds::relay_device_replace_candidates, relay_ui_cmds::relay_device_replace, relay_ui_cmds::relay_device_replace_dismiss, relay_ui_cmds::relay_device_web_sessions, relay_ui_cmds::relay_device_web_logout, relay_ui_cmds::relay_device_web_logout_all, relay_ui_cmds::relay_device_web_pin_set, relay_ui_cmds::relay_partner_succeed,
     ]);
     let builder = builder
         .setup(move |app| {

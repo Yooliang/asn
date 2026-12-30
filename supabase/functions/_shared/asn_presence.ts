@@ -31,7 +31,7 @@ export interface AsnPresence {
 
 export const NEXT_WITHIN_MAX = 86400;
 
-export const CAPS_KEYS = ["login_phone", "ask_serve", "ask_show", "cloud_presence", "dm_sync"] as const;
+export const CAPS_KEYS = ["login_phone", "ask_serve", "ask_show", "cloud_presence", "partner_ops", "dm_sync"] as const;
 const CAPS_MAX = 99;
 
 export function parseNodeCaps(v: unknown): Record<string, number> | null {

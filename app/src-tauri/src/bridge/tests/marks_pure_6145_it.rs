@@ -15,10 +15,19 @@ fn put(dir: &std::path::Path, kind: &str, file: &str, body: &str) {
 #[test]
 fn 直接回信的記號_有檔才算已回() {
     let d = tempfile::tempdir().unwrap();
-    assert!(!replied_directly_in(d.path(), ID));
+    let none = Default::default();
+    assert!(!replied_directly_in(d.path(), &none, ID));
     put(d.path(), "replied", ID, "1");
-    assert!(replied_directly_in(d.path(), ID));
-    assert!(!replied_directly_in(d.path(), "aaaaaaaa-0000-0000-0000-000000000002"));
+    assert!(replied_directly_in(d.path(), &none, ID));
+    assert!(!replied_directly_in(d.path(), &none, "aaaaaaaa-0000-0000-0000-000000000002"));
+}
+
+#[test]
+fn _5162_帳本記了回過_資料夾沒有也算已回() {
+    let d = tempfile::tempdir().unwrap();
+    let ledger: crate::key_tables::MailIdSet = [ID.to_string()].into_iter().collect();
+    assert!(replied_directly_in(d.path(), &ledger, ID));
+    assert!(!replied_directly_in(d.path(), &ledger, "aaaaaaaa-0000-0000-0000-000000000002"));
 }
 
 #[test]

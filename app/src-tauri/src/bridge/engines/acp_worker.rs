@@ -45,7 +45,7 @@ pub trait Guard: Send + Sync {
     fn aside(&self, a: super::acp_aside::Aside);
 }
 
-pub use super::acp_client::ContextRead;
+pub use super::acp_client::{ContextRead, Spent};
 
 pub type ContextUsage = (u64, Option<u64>);
 
@@ -93,6 +93,9 @@ pub trait Driver: Send + Sync {
     }
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
+    }
+    fn take_spent(&self) -> Option<Spent> {
+        None
     }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
@@ -212,6 +215,7 @@ struct St {
     health: Health,
     health_reason: String,
     last_context: Option<(String, ContextUsage)>,
+    model_trial: Option<model_trial::ModelTrial>,
     last_try_at: u64,
     starting: bool,
     running: bool,
@@ -319,6 +323,7 @@ impl Worker {
                 auth_retry_at: 0,
                 net_retried: HashSet::new(),
                 record_model_pending: i.record_model_on_start.clone(),
+                model_trial: None,
                 last_context: None,
             }),
             i,
@@ -356,6 +361,14 @@ impl Worker {
     }
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
+    }
+    pub fn spent(&self) -> Option<(String, Spent)> {
+        let talk = self.session_id();
+        let driver = self.st.lock().unwrap().driver.clone();
+        if let Some(n) = driver.filter(|d| !talk.is_empty() && d.session_id() == talk).and_then(|d| d.take_spent()) {
+            self.i.store.spend(&self.i.cfg, &talk, n);
+        }
+        self.i.store.spent(&self.i.cfg)
     }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
@@ -517,17 +530,15 @@ impl Worker {
         }
         let me = self.clone();
         let on_exit: Arc<dyn Fn(String) + Send + Sync> = Arc::new(move |tail| {
-            let was_current = {
+            let ended = {
                 let mut s = me.st.lock().unwrap();
-                if s.driver_gen == gen && s.driver.is_some() {
-                    s.driver = None;
-                    true
-                } else {
-                    false
-                }
+                if s.driver_gen == gen { s.driver.take() } else { None }
             };
-            if was_current {
+            if let Some(d) = ended {
                 me.log(format!("驅動行程結束了{}", if tail.is_empty() { String::new() } else { format!("：{tail}") }));
+                if !tail.is_empty() {
+                    me.judge_model_trial(&WorkerError::classify(&tail, "crash", tail.as_str()), &d.session_id());
+                }
             }
         });
         let d = (self.i.make_driver)(DriverArgs {
@@ -571,13 +582,11 @@ impl Worker {
         Ok(d)
     }
 
-    fn record_model(&self, file: &std::path::Path, model: &str) -> Result<(), String> {
+    fn record_model(&self, file: &std::path::Path, model: &str) -> Result<Option<String>, String> {
         let key = self.i.cfg.key().filter(|k| !self.i.store.is_shared(k)).ok_or("這位夥伴的設定不完整或和別位重複，記不下模型，請到那台電腦的設定裡補齊，或改掉重複的那一位")?;
         super::acp_models::set(file, &key, model)
     }
 
-    /// 驅動用佇列項目帶來的型號啟動成功了：把「實際套用的型號」（st.model）記下來（見 acp_models），只寫一次。
-    /// 啟動失敗走不到這裡，所以檔案不會被動到；寫不進去只記 log（這次執行照型號跑，重開 ASN 後回到原本的）
     fn record_started_model(&self) {
         let (file, model) = {
             let mut s = self.st.lock().unwrap();
@@ -590,7 +599,10 @@ impl Worker {
             return;
         }
         match self.record_model(&file, &model) {
-            Ok(()) => self.log(format!("型號 {model} 啟動成功，已記下")),
+            Ok(before) => {
+                self.log(format!("型號 {model} 啟動成功，已記下"));
+                self.begin_model_trial(file, model, before);
+            }
             Err(e) => self.log(format!("型號 {model} 啟動成功，但沒記下來：{e}")),
         }
     }
@@ -700,10 +712,14 @@ mod stop_during_start_tests;
 #[cfg(test)]
 mod context_tests;
 
+#[cfg(test)]
+mod model_trial_tests;
+
 mod fail_notice;
+mod model_trial;
 pub use self::fail_notice::half_done;
 pub(in crate::bridge) use self::fail_notice::RECEIVED;
-pub(in crate::bridge::engines) use self::fail_notice::program_name;
+pub(in crate::bridge::engines) use self::fail_notice::{program_name, stopped_midway};
 use self::fail_notice::requester_for;
 mod turn_run;
 mod halt;

@@ -45,6 +45,7 @@ impl Core {
         let Some(me) = self.cfg.respond.clone() else { return };
         let left = std::mem::take(&mut self.respond_left);
         let open: Vec<(String, String)> = self.pending.iter().filter(|p| left.contains(&p.id) && matches!(p.state, State::Waiting | State::Notified)).filter_map(|p| Some((p.id.clone(), p.redo.clone()?))).collect();
+        self.ledger_replied(&open.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>()).await;
         for (id, text) in &open {
             if self.pending.iter().any(|p| p.id == *id && self.respond_answered(p)) {
                 self.on_fail(id, "").await;

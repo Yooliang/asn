@@ -57,6 +57,22 @@ async fn 代理不讓過_算連不上_錯誤裡沒有帳密() {
     }
 }
 
+#[tokio::test]
+async fn 代理開了通道卻不轉送_或整個不回_都不會一直等() {
+    for answer in ["HTTP/1.1 200 Connection established\r\n\r\n", ""] {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            head(&mut s).await;
+            s.write_all(answer.as_bytes()).await.unwrap();
+            std::future::pending::<()>().await;
+        });
+        let e = tokio::time::timeout(Duration::from_secs(10), dial_via("ws://bell.test/socket", &through(port))).await.expect("一直等").unwrap_err();
+        assert!(matches!(&e, Error::Io(io) if io.kind() == ErrorKind::TimedOut), "{e}");
+    }
+}
+
 #[test]
 fn 走不走代理_照網址和不經過代理的清單() {
     let go = |m: &Matcher, u: &str| way(m, &u.parse().unwrap()).map(|(_, to)| to);

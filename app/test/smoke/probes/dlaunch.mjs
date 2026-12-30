@@ -4,8 +4,8 @@ import { CLAUDE, detectTools, listScene } from '../smoke-launch.mjs'
 const DETECT = detectTools(['claude', 'codex', 'agy'])
 const STATUS = { tools: [{ id: 'claude', installed: true, login: 'in', login_count: 1 }, { id: 'codex', installed: true, login: 'out', login_count: 0 }, { id: 'agy', installed: true, login: 'unknown', login_count: 0 }] }
 
-export const dlaunchProbeSource = ({ step = 2, termServer = true } = {}) => `(async () => {
-  const want = ${JSON.stringify({ step, termServer })};
+export const dlaunchProbeSource = ({ step = 2, termServer = true, guide = false } = {}) => `(async () => {
+  const want = ${JSON.stringify({ step, termServer, guide })};
   ${SLEEP_JS}
   ${VIS_JS}
   ${AT_JS}
@@ -28,9 +28,9 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true } = {}) => `(as
     // 只看畫面上看得到的字（innerText 不含被收起的第 3 頁）
     const shown = dlg().innerText.replace(/\\s+/g, ' ');
     if (shown.includes('運行')) return { ok: false, why: '對話框畫面上還寫著「運行」：' + shown.slice(0, 160) };
-    const cardInfo = c => ({ label: txt(c.querySelector('.asn-choice-lb')), tag: txt(c.querySelector('.asn-choice-tag')), disabled: c.disabled === true })
+    const cardInfo = c => ({ label: txt(c.querySelector('.asn-choice-lb')), tag: txt(c.querySelector('.asn-choice-tag')), disabled: c.className.includes('off') })
     const got = cards().map(c => { const i = cardInfo(c); return i.label + '/' + i.tag + '/' + (i.disabled ? '灰' : '可') }).join('、');
-    const wantCards = 'Claude/終端畫面/可、Gemini/無終端畫面/可、Codex/尚未登入/可、Grok/尚未安裝/灰、DeepSeek/尚未安裝/灰、MiniMax/尚未安裝/灰';
+    const wantCards = 'Claude/終端畫面/可、Gemini/無終端畫面/可、Codex/尚未登入/灰、Grok/尚未安裝/灰、DeepSeek/尚未安裝/灰、MiniMax/尚未安裝/灰';
     if (got !== wantCards) return { ok: false, why: '廠牌卡與標示不對：' + got + '（應為 ' + wantCards + '）' };
     // 標示在卡片右邊、跟名稱同一行
     for (const c of cards()) {
@@ -41,15 +41,31 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true } = {}) => `(as
       if (c.scrollWidth > c.clientWidth + 1) return { ok: false, why: '卡片字被切掉：' + txt(c) };
     }
     if (!cards()[0].className.includes('on')) return { ok: false, why: 'Claude 沒有被選起來' };
-    // 反灰的點了也不會被選
-    for (const c of cards().filter(x => x.disabled)) { c.click(); await sleep(60) }
+    for (const c of cards().filter(x => x.className.includes('off'))) { c.click(); await sleep(60) }
     if (!cards()[0].className.includes('on') || cards().filter(c => c.className.includes('on')).length !== 1) return { ok: false, why: '點反灰的卡片之後選取變了' };
-    // 尚未登入的（Codex）只標字樣、不反灰：點了選得起來（偵測可能是快取，不能擋人），再點回 Claude；標示用主色、跟反灰的尚未安裝分開
     const codexTag = cards()[2].querySelector('.asn-choice-tag'), missTag = cards()[3].querySelector('.asn-choice-tag');
-    if (cards()[2].className.includes('off') || getComputedStyle(cards()[2]).opacity !== '1') return { ok: false, why: '尚未登入的 Codex 卡片被反灰了' };
     if (getComputedStyle(codexTag).color === getComputedStyle(missTag).color) return { ok: false, why: '尚未登入與尚未安裝的字樣顏色一樣，分不出來' };
-    cards()[2].click(); await sleep(150);
-    if (!cards()[2].className.includes('on')) return { ok: false, why: '點尚未登入的 Codex 沒有選起來' };
+    const arrow = cards()[2].querySelector('.asn-choice-go');
+    if (!arrow || !vis(arrow)) return { ok: false, why: '尚未登入的 Codex 那列沒有箭頭按鈕' };
+    if (cards().filter(c => c.querySelector('.asn-choice-go')).length !== 1) return { ok: false, why: '只有尚未登入的那列該有箭頭按鈕' };
+    const ab = arrow.getBoundingClientRect(), rb = cards()[2].getBoundingClientRect(), tb = codexTag.getBoundingClientRect();
+    if (ab.left < tb.right - 0.5 || ab.right > rb.right + 0.5 || ab.top < rb.top - 0.5 || ab.bottom > rb.bottom + 0.5) return { ok: false, why: '箭頭按鈕不在那列的最後面' };
+    if (getComputedStyle(arrow).opacity !== '1' || getComputedStyle(cards()[2]).opacity !== '1') return { ok: false, why: '箭頭按鈕跟著反灰了' };
+    const heights = cards().map(c => c.getBoundingClientRect().height);
+    if (Math.max(...heights) - Math.min(...heights) > 1) return { ok: false, why: '有箭頭的那列高度跟別列不一樣：' + heights.join('、') };
+    arrow.click(); await sleep(200);
+    const guide = () => [...dlg().querySelectorAll('.partner-step')].find(x => x.getAttribute('aria-label') === '去登入 Codex');
+    if (!guide() || !vis(guide())) return { ok: false, why: '按箭頭沒有進登入引導' };
+    if (cards().some(vis)) return { ok: false, why: '進了引導，廠牌清單還在' };
+    if (guide().querySelectorAll('li').length !== 3) return { ok: false, why: '引導不是三個步驟' };
+    if (want.guide) return { ok: true, why: '' };
+    const openBtn = [...guide().querySelectorAll('button')].find(b => txt(b) === '開登入視窗');
+    if (!openBtn) return { ok: false, why: '引導沒有「開登入視窗」' };
+    openBtn.click();
+    if (!(await waitFor(() => calls('ai_cli_login').length === 1, 40))) return { ok: false, why: '按「開登入視窗」沒有開登入視窗' };
+    if (JSON.stringify(calls('ai_cli_login')[0][1]) !== JSON.stringify({ toolId: 'codex' })) return { ok: false, why: '開的不是 Codex 的登入：' + JSON.stringify(calls('ai_cli_login')[0][1]) };
+    [...guide().querySelectorAll('button')].find(b => txt(b).includes('回廠牌列表')).click(); await sleep(200);
+    if (guide() || !vis(cards()[0])) return { ok: false, why: '按「回廠牌列表」沒有回到清單' };
     cards()[0].click(); await sleep(150);
     // 型號：Claude 有，選項是三個別名
     const pick = dlg().querySelector('.partner-model-pick select');
@@ -110,6 +126,12 @@ export default {
     scene('list-launch-dlg2-narrow', 2, true, '', 420),
     scene('list-launch-dlg2-modern-narrow', 2, true, 'modern', 420),
     scene('list-launch-dlg2-line-narrow', 2, true, 'line', 420),
+    scene('list-launch-login', { step: 2, guide: true }),
+    scene('list-launch-login-modern', { step: 2, guide: true }, true, 'modern'),
+    scene('list-launch-login-line', { step: 2, guide: true }, true, 'line'),
+    scene('list-launch-login-narrow', { step: 2, guide: true }, true, '', 420),
+    scene('list-launch-login-modern-narrow', { step: 2, guide: true }, true, 'modern', 420),
+    scene('list-launch-login-line-narrow', { step: 2, guide: true }, true, 'line', 420),
     scene('list-launch-dlg3', 3),
     scene('list-launch-dlg-submit', { step: 'submit' }, false),
     scene('list-launch-dlg-submit-bg', { step: 'submit', termServer: false }, false),

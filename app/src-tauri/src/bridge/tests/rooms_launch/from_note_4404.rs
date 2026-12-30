@@ -121,7 +121,7 @@ fn _4404_規格文件寫了同一句() {
 
 #[tokio::test]
 async fn _4404_備註只到轉交給自己的_ai_那一份_回覆_紀錄_排隊檔_失敗通知都沒有() {
-    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle")]).await;
     let me = json!({"T-視窗甲": true});
     room_with(&h, vec![
         guest(2, json!({"from_note": NOTE})),
