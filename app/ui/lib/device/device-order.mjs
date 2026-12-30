@@ -4,11 +4,10 @@
 import { isAsnWindow, isDeviceLiveStatus } from '../roster/roster.mjs'
 import { isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
 import { deviceNameOf } from './device-known.mjs'
+import { t } from '../i18n/t.mjs'
 
 const MAX_KEYS = 200
-// 不是設備的鍵（#1830）：「通知」對話的節點。舊存檔／後台的順序裡若有，讀與存都忽略
 export const NON_DEVICE_KEYS = Object.freeze(['notice'])
-// 設備列與設備順序的好友來源只有這一個：通知對話、已併進通知的舊列不是設備（#1830）。手機與電腦的設備頁、開新夥伴的設備清單都先過它
 export const deviceFriends = friends => (Array.isArray(friends) ? friends : []).filter(f => f && !isNoticeFriend(f) && !isMergedAway(f))
 export const normalizeKeys = v => {
   if (!Array.isArray(v)) return []
@@ -164,6 +163,7 @@ export const DEVICE_DETAIL_TEXT = Object.freeze({
   fewer: '收合',
   fingerprint: '指紋',
   newer: v => `有新版 ${v}`,
+  get newerCloud() { return t('device.newer_cloud') },
   latest: '已是最新',
   cloudKinds: Object.freeze({ 'cloud-agent-node': 'Node 版', 'cloud-agent-python': 'Python 版', muse: 'Muse' }),
   update: '更新',
