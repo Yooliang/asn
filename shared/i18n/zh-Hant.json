@@ -87,6 +87,7 @@
   "codex_mail.no_to": "沒有寫收件人（to）",
   "codex_mail.no_tool": "沒有「{name}」這個工具",
   "codex_mail.not_codex": "拒絕：只有 Codex 視窗裡才能用這個工具寄信",
+  "codex_mail.other_talk": "認不出這段對話是不是這扇視窗正在用的，沒有寄出。在視窗裡開過新對話的話，請使用者把視窗關掉再從 ASN 開",
   "codex_mail.outside": "這個檔案不在你的工作資料夾裡，沒有寄出：{file}",
   "codex_mail.own_only": "這個工具只能寄給使用者自己帳號底下的設備和夥伴",
   "codex_mail.reply_to": "回的是哪一封信，填那封信的 id（選填）",
