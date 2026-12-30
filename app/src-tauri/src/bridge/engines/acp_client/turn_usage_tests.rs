@@ -16,6 +16,8 @@ fn client(dir: &tempfile::TempDir, set: &[(&str, &str)]) -> AcpClient {
         log: Arc::new(|_| {}),
         on_permission: Arc::new(|_| -> BoxFut<'static, bool> { Box::pin(async { false }) }),
         on_activity: Arc::new(|| {}),
+        on_aside: Arc::new(|_| {}),
+        on_plan: Arc::new(|_| -> BoxFut<'static, bool> { Box::pin(async { false }) }),
         on_exit: Arc::new(|_| {}),
         on_end: None,
     })
