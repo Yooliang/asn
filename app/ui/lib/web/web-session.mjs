@@ -25,6 +25,11 @@ export function accountOfToken(token) {
   return typeof claims?.sub === 'string' && claims.sub ? claims.sub : emailOfToken(token)
 }
 
+export function loginOfToken(token) {
+  const claims = claimsOfToken(token)
+  return typeof claims?.session_id === 'string' ? claims.session_id : ''
+}
+
 export function createWebSession({ storage = undefined, random = globalThis.crypto } = {}) {
   let device = null
   let token = ''

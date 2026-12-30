@@ -172,9 +172,8 @@ fn 呼叫者_接進收發室的名字跟活著的視窗同名_不算() {
     crate::self_windows::write(&dir, &crate::self_windows::Entry { name: "pi-alice".into(), engine: "gemini".into(), pid: agy_pid, started_ms: started_at, at: started_at }).unwrap();
     let pd = f.rh().join("pi-windows");
     std::fs::create_dir_all(&pd).unwrap();
-    std::fs::write(pd.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": 9500, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    std::fs::write(pd.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": 9500, "cwd": "", "state": "idle", "at": crate::heartbeat::now_ms()}).to_string()).unwrap();
     assert!(find_caller(&env, "寄信").is_err(), "跟活著的 pi 視窗同名");
-    // 不同名：照常
     crate::self_windows::write(&dir, &crate::self_windows::Entry { name: "agy-1".into(), engine: "gemini".into(), pid: agy_pid, started_ms: started_at, at: started_at }).unwrap();
     assert_eq!(find_caller(&env, "寄信").unwrap().name, "agy-1");
 }
@@ -188,16 +187,13 @@ fn 呼叫者_pi_視窗登記的_pid_在父行程鏈上_優先於更上層的_cla
     let table: ProcTable = [(SELF_PID, (BASH_PID, "asn-cli.exe".to_string())), (BASH_PID, (pi_pid, "bash.exe".to_string())), (pi_pid, (CLAUDE_PID, "node.exe".to_string())), (CLAUDE_PID, (1, "claude.exe".to_string()))].into_iter().collect();
     let mut env = f.env.clone();
     env.procs = Arc::new(move || Ok(table.clone()));
-    // 沒有 pi 登記：往上找到 Claude 視窗
     assert_eq!(find_caller(&env, "寄信").unwrap().name, "上層Claude");
-    // 有登記：pi 自己
     let d = f.rh().join("pi-windows");
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": pi_pid, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": pi_pid, "cwd": "", "state": "idle", "at": crate::heartbeat::now_ms()}).to_string()).unwrap();
     let c = find_caller(&env, "寄信").unwrap();
     assert_eq!((c.name.as_str(), c.pid), ("pi-alice", pi_pid));
-    // 別人的 pid 登記不算（pid 不在鏈上）
-    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "別的pi", "pid": 7777, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "別的pi", "pid": 7777, "cwd": "", "state": "idle", "at": crate::heartbeat::now_ms()}).to_string()).unwrap();
     assert_eq!(find_caller(&env, "寄信").unwrap().name, "上層Claude");
 }
 
@@ -419,7 +415,7 @@ fn 呼叫者_接進收發室的視窗與_pi_視窗_也問快照檔認代號() {
     crate::self_windows::remove(&dir, agy_pid, agy_st);
     let d = f.rh().join("pi-windows");
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": agy_pid, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": agy_pid, "cwd": "", "state": "idle", "at": crate::heartbeat::now_ms()}).to_string()).unwrap();
     let c = find_caller(&env, "寄信").unwrap();
     assert_eq!((c.name.as_str(), c.partner_id.clone()), ("pi-alice", Some(id('c'))));
 }
@@ -450,7 +446,7 @@ fn 呼叫者_主機資料夾換了位置_還是認得家目錄底下登記的_pi
     let mut env = f.env.clone();
     env.procs = Arc::new(move || Ok(table.clone()));
     std::fs::create_dir_all(&env.pi_windows).unwrap();
-    std::fs::write(env.pi_windows.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": pi_pid, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    std::fs::write(env.pi_windows.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": pi_pid, "cwd": "", "state": "idle", "at": crate::heartbeat::now_ms()}).to_string()).unwrap();
     env.relay_home = f.rh().join("別的位置");
     let c = find_caller(&env, "寄信").unwrap();
     assert_eq!((c.name.as_str(), c.pid), ("pi-alice", pi_pid));

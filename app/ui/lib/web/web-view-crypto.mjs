@@ -86,6 +86,16 @@ async function eph() {
   return { privateKey: pair.privateKey, publicB64: await publicB64(pair.publicKey) }
 }
 
+export async function viewCryptoWorks() {
+  try {
+    await Promise.all([newDeviceKey(), eph()])
+    return true
+  } catch (e) {
+    console.warn('[ASN]', `web view crypto missing: ${String(e?.message ?? e)}`)
+    return false
+  }
+}
+
 async function sessionKeyFrom(raw) {
   try {
     const [aes, hkdf] = await coded('unsupported', () =>
