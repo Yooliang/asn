@@ -215,7 +215,7 @@ fn catch_up_wired(setup: &str) -> Result<(), String> {
     let gate = setup[..at].rfind("if handle.state::<App>().shot.is_none() {").ok_or("補漏要開在連線那一段裡")?;
     let from = setup[..gate].rfind(['{', '}', ';']).map_or(0, |i| i + 1);
     let stmt = &setup[from..at];
-    if !stmt.contains("r.signed_optional(action, body, Some(&token)).await") {
+    if !stmt.contains("r.signed_optional(action, r.resume_asking(action, body), Some(&token)).await") {
         return Err("補漏用簽過名的請求打後台".into());
     }
     if stmt.contains("cfg(") {
