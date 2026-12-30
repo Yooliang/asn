@@ -601,4 +601,8 @@ export const CATALOG = {
   "web.pair_unknown_action": { "zh-Hant": "不認得的兩人對話動作", "en": "Unknown two-person chat action" },
   "web.pin_exists": { "zh-Hant": "這個帳號已經有 PIN 了。剛才設到一半斷線的話，輸入剛才那一組就能打開", "en": "This account already has a PIN. If the connection dropped while you were setting it, enter the PIN you just chose." },
   "web.too_old": { "zh-Hant": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。", "en": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later." },
+  "worker_slash.hands_full": { "zh-Hant": "它正在處理上一個操作，請稍後再試", "en": "It is still working on the previous action. Try again later." },
+  "worker_slash.model_now": { "zh-Hant": "現在用的型號是 {model}。要換就打 /model 型號", "en": "It is using {model} now. To switch, type /model and a model name." },
+  "worker_slash.model_unknown": { "zh-Hant": "看不出現在用哪個型號。要換就打 /model 型號", "en": "The current model cannot be read. To switch, type /model and a model name." },
+  "worker_slash.not_here": { "zh-Hant": "沒執行 /{command}：它在背景跑，沒有終端可以打這個指令。這裡能用的是：/model 型號（切換模型）、/new（開新對話）、/stop（停下這一輪）。這一句沒有送給它；要當一般文字送，前面多打一個字就好", "en": "/{command} was not run: this partner works in the background and has no terminal to type it in. What works here: /model and a model name (switch model), /new (start a new chat), /stop (stop this turn). This line was not sent to it. To send it as plain text, put any character in front." },
 }

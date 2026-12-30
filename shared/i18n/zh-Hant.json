@@ -597,5 +597,9 @@
   "web.pair_body": "兩人對話的內容",
   "web.pair_unknown_action": "不認得的兩人對話動作",
   "web.pin_exists": "這個帳號已經有 PIN 了。剛才設到一半斷線的話，輸入剛才那一組就能打開",
-  "web.too_old": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。"
+  "web.too_old": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。",
+  "worker_slash.hands_full": "它正在處理上一個操作，請稍後再試",
+  "worker_slash.model_now": "現在用的型號是 {model}。要換就打 /model 型號",
+  "worker_slash.model_unknown": "看不出現在用哪個型號。要換就打 /model 型號",
+  "worker_slash.not_here": "沒執行 /{command}：它在背景跑，沒有終端可以打這個指令。這裡能用的是：/model 型號（切換模型）、/new（開新對話）、/stop（停下這一輪）。這一句沒有送給它；要當一般文字送，前面多打一個字就好"
 }

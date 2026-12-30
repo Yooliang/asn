@@ -58,8 +58,8 @@
           "why": "還沒寫"
         },
         "slash": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "只收 /model、/new、/clear、/stop，其他的不送過去並說明。測試跑過，沒有真的叫它的程式試"
         },
         "rename": {
           "status": "todo",
