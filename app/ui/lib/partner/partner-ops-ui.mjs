@@ -277,18 +277,18 @@ export function opDialogText(op, name, device = '', engine = 'claude', { elsewhe
   const title = { info: `${name} 的詳情`, rename: '改名', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }[op] ?? OP_LABEL[op] ?? ''
   switch (op) {
     case 'model': if (engine === 'acp') return {
-      title, lead: `要把「${name}」${where}內建通道的工作者換成哪個模型？請輸入模型代號，例如 grok-4.6。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
-      points: ['只能選這個工作者列得出來的模型；不在清單裡會被拒絕，並列出可以選的', 'Grok 直接換，不會重開', '工作者正在處理信件時不能換，等它做完再試', '選好的會記下來，重開 ASN 也照新的模型'],
+      title, lead: `要把${where}「${name}」換成哪個模型？請輸入模型代號，例如 grok-4.6。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
+      points: ['只能選這位背景夥伴列得出來的模型；不在清單裡會被拒絕，並列出可以選的', 'Grok 直接換，不會重開', '這位背景夥伴正在處理信件時不能換，等它做完再試', '選好的會記下來，重開 ASN 也照新的模型'],
     }
     return { title, lead: '', points: [], ok: '切換', auto: false }
     case 'rename': return {
       title, lead: `要把「${name}」改成什麼名字？名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭。`, ok: '改名', auto: false,
       points: engine === 'pi' ? ['視窗不會關，對話保留；pi 重開、接回同一段對話後名字還在', 'pi 正在工作時會先排隊，做完這一輪就改', '要新版的 pi ASN 擴充；舊的會請你先更新']
-        : engine === 'acp' ? ['對話保留，工作者會短暫重開（幾秒）', '寄給舊名字的信，7 天內會轉給新名字', '正在處理信件時不能改，等它做完再試'] : [],
+        : engine === 'acp' ? ['對話保留，這位背景夥伴會短暫重開（幾秒）', '寄給舊名字的信，7 天內會轉給新名字', '正在處理信件時不能改，等它做完再試'] : [],
     }
-    case 'close': if (engine === 'acp') return { title, lead: `要關閉「${name}」${where}內建通道的工作者嗎？會結束它的程序，這次不再收信；名單上留著、顯示「已停止」，按「重開」或重啟 ASN 後會恢復。`, points: [], ok: '關閉視窗', auto: false }
+    case 'close': if (engine === 'acp') return { title, lead: `要關閉${where}「${name}」嗎？它在背景執行、沒有視窗；關閉後這次不再收信，名單上留著、顯示「已停止」，按「重開」或重啟 ASN 後會恢復。`, points: [], ok: '關閉視窗', auto: false }
       return { title, lead: `關掉「${name}」${where}視窗？對話記錄會留著。`, points: [], ok: '關閉視窗', auto: false }
-    case 'restart': return { title, lead: `要重開「${name}」${where}內建通道的工作者嗎？會先結束它的程序，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '重開', auto: false }
+    case 'restart': return { title, lead: `要重開${where}「${name}」嗎？它在背景執行、沒有視窗；會先結束它這次的執行，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '重開', auto: false }
     case NEW_CHAT_OP: return { title, lead: t('partner.new_chat_ask', { name }), points: [t('partner.new_chat_forget'), t('partner.new_chat_mail'), t('partner.new_chat_fix')], ok: OP_LABEL[NEW_CHAT_OP], auto: false }
     case INTERRUPT_OP: return { title, lead: t('partner.interrupt_ask', { name }), points: [t('partner.interrupt_kept'), t('partner.interrupt_queue'), t('partner.interrupt_sender')], ok: OP_LABEL[INTERRUPT_OP], auto: false }
     case 'handover': if (engine === 'self_pull') return {
@@ -300,8 +300,8 @@ export function opDialogText(op, name, device = '', engine = 'claude', { elsewhe
       points: ['會先關掉原本的 pi（終端機留著），再用同一段對話開一個由 ASN 管理的 pi', '外面開的 pi 沒有 ASN 的擴充，ASN 看不到它忙不忙。它如果正在回覆或跑工具，這一輪會直接中斷，請先確認它閒著', '只有原本啟動時給的型號與供應商會帶過來。其他啟動參數（外掛、技能、系統提示、思考程度、工具清單、金鑰、第一句話與檔案、信任資料夾的選擇）和原本終端機裡設的環境變數都不會帶過來，要的話接手後自己再設', 'ASN 會找出這個 pi 正在用的那一段對話；找不到或不只一段就不會接手，什麼都不關', '剛開還沒講過話的 pi 找不到對話，請先在 pi 裡講一句再試', '新的 pi 名字是「pi-資料夾名」，接手後可以再改名', '如果新的沒開起來，對話檔還在，結果會附上手動接回的指令'],
     }
     if (engine === 'adopt') return {
-      title: '接手', lead: `要讓 ASN 的 Grok 工作者接手${where}「${name}」的對話嗎？`, ok: '接手', auto: false, ack: ADOPT_ACK,
-      points: ['ASN 會找出這個 grok 正在用的那一段對話，找不到或不只一段就不會接手，並告訴你原因', '另外開一個專屬的 Grok 工作者載入同一段對話，之後寄給它的信會接在這段對話後面，回覆照一般工作者寄回', '接手後請先關掉終端機那個 grok，兩邊同時用同一段對話可能互相覆蓋', 'ASN 不會替你關掉終端機裡的 grok'],
+      title: '接手', lead: `要讓 ASN 的 Grok 背景夥伴接手${where}「${name}」的對話嗎？`, ok: '接手', auto: false, ack: ADOPT_ACK,
+      points: ['ASN 會找出這個 grok 正在用的那一段對話，找不到或不只一段就不會接手，並告訴你原因', '另外開一位專屬的 Grok 背景夥伴載入同一段對話，之後寄給它的信會接在這段對話後面，回覆照一般夥伴寄回', '接手後請先關掉終端機那個 grok，兩邊同時用同一段對話可能互相覆蓋', 'ASN 不會替你關掉終端機裡的 grok'],
     }
     return engine === 'acp' ? {
       title, lead: t('partner.handover_bg_ask', { name }), ok: '開始換手', auto: false,

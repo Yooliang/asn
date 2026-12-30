@@ -22,6 +22,10 @@ pub(super) fn is_partner_window(profile: &str, kind: &str) -> bool {
     !kind.is_empty() || profile == "pi"
 }
 
+pub(super) fn wraps_exit(profile: &str, kind: &str) -> bool {
+    is_partner_window(profile, kind) || crate::vendor_adapter::for_asn_terminal(profile).is_some()
+}
+
 pub(super) fn is_launch_row(id: &str, title: &str, profile: &str, kind: &str, typed: &str) -> bool {
     is_partner_window(profile, kind) && partner_label(id, title) == Some(typed)
 }
