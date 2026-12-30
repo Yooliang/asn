@@ -132,7 +132,7 @@ pub(super) fn member_of(node: &str, me: &Caller, partner: Option<&PartnerId>) ->
 
 pub fn answered(env: &Env, node: &str, me: &Caller, letter: &str, io: &mut Io<'_>) {
     let member = member_of(node, me, partner_for_reading(env, me).as_ref());
-    let got = ledger_answered(&Ledger::at(&env.relay_home), &member, &letter.to_lowercase(), crate::heartbeat::now_ms() as i64);
+    let got = ledger_answered(&Ledger::at(&env.person_home("ledger")), &member, &letter.to_lowercase(), crate::heartbeat::now_ms() as i64);
     if let Some(why) = got["error"].as_str() {
         io.errln(&format!("回信已經寄出，但這台的收信帳本沒有記到（{why}）；同一封再交給你時不用再回。"));
     }
@@ -147,7 +147,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let me = find_caller(env, "讀帳本")?;
     let partner = partner_for_reading(env, &me);
     let member = member_of(&id.node, &me, partner.as_ref());
-    let rows = act(&Ledger::at(&env.relay_home), &member, &a, crate::heartbeat::now_ms() as i64);
+    let rows = act(&Ledger::at(&env.person_home("ledger")), &member, &a, crate::heartbeat::now_ms() as i64);
     let nothing = rows.as_ref().map_or_else(|e| e.code == 3, Vec::is_empty);
     if nothing && partner.is_none() {
         return Err(Fail::new(2, UNKNOWN_PARTNER));

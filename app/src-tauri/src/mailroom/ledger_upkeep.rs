@@ -117,13 +117,20 @@ pub(crate) fn ledger_sweep(w: &Writer, now: i64) -> Value {
     }))
 }
 
+fn left_behind(ledger: &Ledger) -> Option<Ledger> {
+    crate::person::left_behind(&ledger.root).map(|root| Ledger { root, step: ledger.step })
+}
+
 pub(crate) fn ledger_wipe(w: &Writer) -> Value {
-    flat(passed(w.ledger.accounts().clear()).and_then(|_| wipe_all(&w.ledger)))
+    let one = |ledger: &Ledger| passed(ledger.accounts().clear()).and_then(|_| wipe_all(ledger));
+    let old = left_behind(&w.ledger).map_or(Ok(json!({"ok": true})), |ledger| ledger.write_once(|_| one(&ledger)));
+    flat(one(&w.ledger).and_then(|done| old.map(|_| done)))
 }
 
 #[cfg(any(test, feature = "gui"))]
 pub(crate) fn ledger_forget(ledger: &Ledger) -> Value {
-    flat(passed(ledger.accounts().clear()).and_then(|_| {
+    let old = left_behind(ledger).map_or(Ok(json!({"ok": true})), |old| passed(old.accounts().clear()));
+    flat(passed(ledger.accounts().clear()).and(old).and_then(|_| {
         each_room(ledger, |_, book| {
             let mut room = ledger.room(book, Access::Make)?;
             room.seats.retain(|member, _| !is_person(member));

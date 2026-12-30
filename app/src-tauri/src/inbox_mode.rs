@@ -28,9 +28,8 @@ pub(crate) mod host_state;
 pub const INBOX_FILE: &str = "inbox.jsonl";
 pub const DONE_FILE: &str = "done.jsonl";
 
-/// 收件匣資料夾：`<ASN_HOME>/inbox`
-pub fn inbox_dir(relay_home: &Path) -> PathBuf {
-    relay_home.join("inbox")
+pub fn inbox_dir(home: &Path) -> PathBuf {
+    home.join("inbox")
 }
 
 
@@ -228,7 +227,7 @@ impl InboxCfg {
         InboxCfg {
             name,
             engine,
-            dir: inbox_dir(relay_home),
+            dir: inbox_dir(&crate::person::Person::of(relay_home, node).home_of("inbox")),
             sessions_dir: base.sessions_dir.clone(),
             status_dir: base.status_dir.clone(),
             ledger_home: base.ledger_home.clone(),

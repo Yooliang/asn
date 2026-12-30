@@ -12,7 +12,7 @@ const OWNER_FILE: &str = "login_owner.json";
 const SWITCH_FILE: &str = "account_switch.json";
 const DATA_FILES: [&str; 13] = ["asn-chats", "asn-me", "asn-onboard", "settings.", "acct-", "account-security.", "agent-setup-prefs", "bridge.json", "device_key", "device_known", "device-key", "view_seen", "term-remote"];
 const DATA_DIRS: [&str; 2] = ["consent", "received"];
-const PARTNER_DIRS: [&str; 2] = ["workers", "cwd"];
+const KEPT: [&str; 6] = ["workers", "cwd", "ledger", "handoff", "agents.json", "launcher.json"];
 
 const NOT_ASKED_TEXT: &str = "這台不需要換帳號，請重新開啟 ASN";
 const ENV_ID_TEXT: &str = "這台的 ASN 身分是用環境變數指定的，不能在這裡改";
@@ -137,7 +137,7 @@ fn clear(data_dir: &Path, relay_home: &Path, from: &str) -> Vec<PathBuf> {
     }
     let work = identity::work_dir(relay_home, from);
     for (name, path) in entries(&work) {
-        if !PARTNER_DIRS.contains(&name.as_str()) {
+        if !KEPT.iter().any(|k| name == *k || name.starts_with("agents.json.bak-")) {
             gone(path);
         }
     }

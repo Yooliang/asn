@@ -200,6 +200,15 @@ fn work_written(work_dir: &std::path::Path) -> Vec<String> {
     v
 }
 
+fn move_person_files(home: &std::path::Path, node: &str, work_dir: &std::path::Path) {
+    let said = crate::person::Person::of(home, node).move_in(crate::heartbeat::now_ms());
+    let log = crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log")));
+    for line in said {
+        log.line(&line);
+        say(&format!("asn-bridge：{line}"));
+    }
+}
+
 fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::path::Path, now_ms: i64) -> Result<crate::first_run::Outcome, String> {
     let others: Vec<&std::path::Path> = std::iter::once(home.primary.as_path()).chain(home.fallback.as_deref()).collect();
     let o = crate::first_run::run_at_startup_ignoring(work_dir, &work_written(work_dir), &others, &login_written(node), None, now_ms);
@@ -254,8 +263,9 @@ fn run(o: RunOpts) -> i32 {
         say(&format!("asn-bridge：建不了工作資料夾：{e}"));
         return 2;
     }
+    move_person_files(&id.relay_home, &id.node, &work_dir);
     crate::bridge::directory_snapshot::log_if_work_dir_outside_home(&work_dir);
-    crate::settings::atomic::sweep_stale_in_background(vec![work_dir.clone(), id.relay_home.clone()]); // #2171 清崩潰殘留的暫存檔（背景）
+    crate::settings::atomic::sweep_stale_in_background(vec![work_dir.clone(), id.relay_home.clone()]);
     let window = crate::default_window_name(&id.node);
     let relay = Arc::new(crate::relay::Relay::new(id.base_url.clone(), id.key.clone(), id.node.clone(), window));
     relay.set_owner_dir(work_dir.clone());

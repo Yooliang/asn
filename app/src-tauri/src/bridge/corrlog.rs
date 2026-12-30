@@ -37,10 +37,6 @@ fn split_header(text: &str) -> (Option<&str>, &str) {
     }
 }
 
-pub fn default_dir() -> PathBuf {
-    crate::home::system_item(&crate::identity::home_dir(), "handoff")
-}
-
 pub fn safe_name(name: &str) -> String {
     name.chars().map(|c| if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || (c as u32) < 0x20 { '_' } else { c }).collect()
 }

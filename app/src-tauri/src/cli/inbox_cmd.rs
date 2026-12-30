@@ -79,7 +79,7 @@ fn done_in_ledger(env: &Env, letter: &Shelved) -> Result<Option<String>, String>
     if letter.over {
         return Ok(None);
     }
-    finish(&env.relay_home, letter, crate::heartbeat::now_ms()).map_err(|why| crate::i18n::text(LANG, "inbox.ledger_not_done", &[("why", &why), ("id", &letter.id)]))?;
+    finish(&env.person_home("ledger"), letter, crate::heartbeat::now_ms()).map_err(|why| crate::i18n::text(LANG, "inbox.ledger_not_done", &[("why", &why), ("id", &letter.id)]))?;
     Ok(Some(letter.id.clone()))
 }
 
@@ -122,13 +122,13 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         io.outln(USAGE);
         return Ok(0);
     }
-    let dir = im::inbox_dir(&env.relay_home);
+    let dir = im::inbox_dir(&env.person_home("inbox"));
     if a.done_mode {
         if a.done.is_empty() {
             return Err(Fail::new(1, format!("--done 後面要給信件 id\n{USAGE}")));
         }
         let mut bad = 0;
-        let Reading { letters, broken } = shelved(&env.relay_home, &dir, crate::heartbeat::now_ms(), true);
+        let Reading { letters, broken } = shelved(&env.person_home("ledger"), &dir, crate::heartbeat::now_ms(), true);
         let stored: Vec<String> = im::all_mails(&dir).iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
         let only_ledger: Vec<Shelved> = letters.into_iter().filter(|l| !stored.contains(&l.id)).collect();
         for want in &a.done {
@@ -152,15 +152,15 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         return Ok(if bad > 0 { 1 } else { 0 });
     }
     let running = super::caller::identity(env, false).map_or(true, |i| lock::foreign_holder(&i.work_dir, env.self_pid, lock::holder_alive(&i.work_dir)).is_some());
-    if let Some(t) = im::host_state::trouble(&env.relay_home, crate::heartbeat::now_ms(), running) {
+    if let Some(t) = im::host_state::trouble(&env.person_home("inbox"), crate::heartbeat::now_ms(), running) {
         io.errln(&t);
     }
     let mut done = im::done_ids(&dir);
     let mut mails = im::all_mails(&dir);
-    let book = shelved(&env.relay_home, &dir, crate::heartbeat::now_ms(), a.all);
+    let book = shelved(&env.person_home("ledger"), &dir, crate::heartbeat::now_ms(), a.all);
     tell_broken(&book.broken, io);
     if !book.letters.is_empty() {
-        let mut texts = TipTexts::at(&env.relay_home);
+        let mut texts = TipTexts::at(&env.person_home("ledger"));
         let stored: crate::key_tables::MailIdSet = mails.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
         for letter in book.letters.into_iter().filter(|l| !stored.contains(&l.id)) {
             if letter.over {

@@ -199,6 +199,10 @@ pub struct Identity {
     pub anon: Option<String>,
 }
 
+pub fn node_now(h: &crate::home::HomeInfo) -> Option<String> {
+    resolve_parts(&h.primary, h.fallback.as_deref(), crate::envc::get("ASN_RELAY_ID"), None, None, DEFAULT_URL, false, &pid_alive).ok().map(|(node, _, _)| node)
+}
+
 pub fn from_env() -> bool {
     ["ASN_RELAY_ID", "ASN_RELAY_KEY"].iter().any(|k| crate::envc::get(k).is_some_and(|v| !v.trim().is_empty()))
 }

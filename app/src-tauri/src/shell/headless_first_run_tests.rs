@@ -244,3 +244,26 @@ fn 登記設備金鑰_bridge_log_只有_bind_行才不算舊痕跡() {
     assert!(!crate::key_bind::log_is_bind_only(&log));
     assert!(!crate::key_bind::log_is_bind_only(&t.path().join("沒有")));
 }
+
+#[test]
+fn 開啟時把收件匣搬進個人資料夾_記一行在_bridge_log() {
+    let t = tempfile::tempdir().unwrap();
+    let h = home_in(t.path());
+    login_writes(&h);
+    fs::create_dir_all(h.primary.join("inbox")).unwrap();
+    fs::write(h.primary.join("inbox").join("inbox.jsonl"), "{}\n").unwrap();
+    let work = work_of(&h);
+    prepare_work_dir(&h, NODE, &work, NOW).unwrap();
+    move_person_files(&h.primary, NODE, &work);
+    assert_eq!(fs::read_to_string(work.join("inbox").join("inbox.jsonl")).unwrap(), "{}\n");
+    assert!(fs::read_to_string(work.join("bridge.log")).unwrap().contains("收件匣已複製到個人資料夾"));
+}
+
+#[test]
+fn 搬家排在收信和開橋之前_兩種模式都先搬() {
+    let src = crate::settings::src_scan::prod_source(&crate::settings::src_scan::module_source("headless.rs"));
+    let call = src.find("    move_person_files(&id.relay_home").unwrap();
+    for later in ["return run_inbox(", "Config::from_env(&id.node, work_dir.clone())"] {
+        assert!(call < src.find(later).unwrap(), "{later}");
+    }
+}

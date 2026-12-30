@@ -68,8 +68,7 @@ impl Env {
         let backoff: Vec<u64> = var("ASN_PULL_BACKOFF_MS")
             .map(|raw| raw.split(',').filter_map(|s| s.trim().parse::<u64>().ok()).filter(|n| *n > 0).collect())
             .unwrap_or_default();
-        let home_info_primary = home_info.primary.clone();
-        Env {
+        let mut env = Env {
             relay_home: home_info.primary,
             relay_home_fallback: home_info.fallback,
             pi_windows: crate::bridge::engines::pi::windows_dir(&home),
@@ -92,10 +91,17 @@ impl Env {
             stale_ms: crate::heartbeat::stale_ms(),
             window_check_ms: 10_000,
             backoff_ms: if backoff.is_empty() { DEFAULT_BACKOFF_MS.to_vec() } else { backoff },
-            unattended: unattended_enabled(var("ASN_CLI_UNATTENDED").as_deref(), crate::inbox_mode::inbox_dir(&home_info_primary).is_dir(), cfg!(windows)),
+            unattended: false,
             inbox_name: var("ASN_INBOX_NAME").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
             cmd_prefix: None,
-        }
+        };
+        env.unattended = unattended_enabled(var("ASN_CLI_UNATTENDED").as_deref(), crate::inbox_mode::inbox_dir(&env.person_home("inbox")).is_dir(), cfg!(windows));
+        env
+    }
+
+    pub fn person_home(&self, item: &str) -> PathBuf {
+        let node = super::caller::identity(self, false).map(|i| i.node).unwrap_or_default();
+        crate::person::Person::of(&self.relay_home, &node).home_of(item)
     }
 
     pub fn prefix(&self, sub: &str) -> Option<String> {

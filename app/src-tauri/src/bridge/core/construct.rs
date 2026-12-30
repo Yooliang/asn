@@ -7,7 +7,7 @@ impl Core {
         let held = HeldStore::load(&cfg.work_dir);
         let (seats, seats_note) = super::super::room_seats::Seats::load(&cfg.work_dir);
         let first_lines = first_line::FirstLines::load(&cfg.work_dir);
-        let tip_texts = super::super::mail::tips::TipTexts::at(&if cfg!(test) { cfg.work_dir.clone() } else { crate::identity::relay_home() });
+        let tip_texts = super::super::mail::tips::TipTexts::at(&if cfg!(test) { cfg.work_dir.clone() } else { cfg.ledger_home.clone() });
         let (mut outbox, mut outbox_logs, outbox_notify) = outbox::Outbox::load(&cfg.work_dir);
         outbox.apply_tomb(now, &mut outbox_logs);
         let (room_outbox, room_outbox_note) = room_outbox::RoomOutbox::load(&cfg.work_dir, &seats);
