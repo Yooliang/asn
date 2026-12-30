@@ -156,7 +156,7 @@ test('本機廠牌列：沒偵測到 CLI＝尚未安裝（反灰），偵測到�
 })
 
 test('背景夥伴（Gemini、Grok 的內建通道）沒有看畫面入口；終端夥伴照舊有', () => {
-  for (const engine of ['gemini', 'agy', 'antigravity', 'acp', 'grok', 'Gemini', ' GROK ']) assert.equal(noWindowWhy({ engine, kind: '' }), '內建通道執行，沒有視窗', engine)
+  for (const engine of ['gemini', 'agy', 'antigravity', 'acp', 'grok', 'Gemini', ' GROK ']) assert.equal(noWindowWhy({ engine, kind: '' }), '在背景執行，沒有視窗', engine)
   for (const engine of ['claude', '', null, undefined, 'pi', 'codex']) assert.equal(noWindowWhy({ engine }), '', String(engine))
   assert.equal(noWindowWhy({}), '', '名單沒寫引擎（舊資料）當 Claude，不誤傷')
   assert.equal(noWindowWhy(null), '')

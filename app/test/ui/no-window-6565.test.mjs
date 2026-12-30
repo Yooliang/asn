@@ -50,7 +50,7 @@ test('#6565 手機：雲端代理沒有「訊息／終端」切換，有視窗�
 })
 
 test('#6565 沒有視窗的原因只有一份：對話上方那排跟看畫面入口問同一支', () => {
-  const cases = [['gemini', {}, '內建通道執行，沒有視窗'], ['grok', {}, '內建通道執行，沒有視窗'], ['muse', CLOUD, '在雲端執行，沒有視窗'], ['pi', {}, ''], ['codex', {}, ''], ['claude', {}, '']]
+  const cases = [['gemini', {}, '在背景執行，沒有視窗'], ['grok', {}, '在背景執行，沒有視窗'], ['muse', CLOUD, '在雲端執行，沒有視窗'], ['pi', {}, ''], ['codex', {}, ''], ['claude', {}, '']]
   for (const [engine, node, why] of cases) assert.equal(noWindowWhy(rosterFriend(engine, node)), why, engine)
   const slot = barSlots(rosterFriend('muse', CLOUD), { selfNode: 'N', ops: { loaded: true, signedIn: true } }).find(s => s.key === 'window')
   assert.deepEqual([slot.ok, slot.reason], [false, '在雲端執行，沒有視窗'])
