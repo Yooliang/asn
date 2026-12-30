@@ -224,7 +224,9 @@ pub async fn term_view_remote_start(window: tauri::WebviewWindow, app: State<'_,
     if !crate::consent::label_ok(window.label()) {
         return Err(crate::consent::VIEW_NOT_VERIFIED.into());
     }
-    crate::consent::gate_start(&app.data_dir, sc, &to_node, &partner, challenge.as_deref())?;
+    if let Err(e) = crate::consent::gate_start(&app.data_dir, sc, &to_node, challenge.as_deref())? {
+        elog!("[consent] the phone check was not kept, the next one asks again: {e}");
+    }
     let url = net.0.clone().ok_or("這支手機現在連不上即時頻道，不能看畫面")?;
     let relay = relay_of(&app)?;
     let handle = window.app_handle().clone();
@@ -238,19 +240,10 @@ pub async fn term_view_remote_start(window: tauri::WebviewWindow, app: State<'_,
 }
 
 #[tauri::command]
-pub fn term_view_remote_granted(window: tauri::WebviewWindow, to_node: String, partner: String) -> bool {
-    crate::consent::label_ok(window.label()) && crate::consent::granted(&to_node, &partner)
+pub fn term_view_remote_granted(window: tauri::WebviewWindow, app: State<'_, App>) -> bool {
+    crate::consent::label_ok(window.label()) && crate::consent::granted(&app.data_dir)
 }
 
-#[tauri::command]
-pub fn term_view_remote_revoke(window: tauri::WebviewWindow) {
-    if crate::consent::label_ok(window.label()) {
-        crate::consent::revoke_grant();
-    }
-}
-
-/// 本人在下方輸入框打的字（#1378）：和電腦版同名同參數。只送到開著的打字工作階段：那台接受了（那邊的人按過允許或符合免問）、
-/// 這台驗過那台的簽章之後才登記（view_d_input）；沒登記、已結束、停住的一律回錯。畫面藏起來（暫停）時也不送
 #[tauri::command]
 pub async fn term_view_remote_input(views: State<'_, std::sync::Arc<crate::view_remote::RemoteViews>>, inputs: State<'_, std::sync::Arc<crate::view_d_input::RemoteInputs>>, id: String, data: String, paste: Option<bool>) -> Result<(), String> {
     if views.want(&id) != crate::view_remote::Want::Watching {

@@ -92,7 +92,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'tasks_query', 'term_adopt', 'term_adopt_candidates', 'term_adopt_unlock', 'term_answer', 'term_env_notice', 'term_list', 'term_read', 'term_remote_offer_answer',
   'term_remote_offer_send', 'term_remote_pending', 'term_remote_withdraw', 'term_send', 'term_status', 'term_stop', 'term_view_available', 'term_view_close',
   'term_view_history', 'term_view_input', 'term_view_open', 'term_view_pane', 'term_view_remote_available', 'term_view_remote_granted', 'term_view_remote_input',
-  'term_view_remote_revoke', 'term_view_remote_set', 'term_view_remote_start', 'term_view_remote_stop', 'term_view_set', 'term_view_state', 'term_viewed_stop',
+  'term_view_remote_set', 'term_view_remote_start', 'term_view_remote_stop', 'term_view_set', 'term_view_state', 'term_viewed_stop',
   'toast_click', 'toast_painted', 'tray_available', 'ui_log', 'update_remote_request', 'update_remote_status',
   'usage_get', 'usage_recalc', 'usage_summary', 'vibrate', 'win_ctl',
 ])

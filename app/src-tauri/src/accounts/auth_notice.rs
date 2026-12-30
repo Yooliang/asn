@@ -194,7 +194,18 @@ pub fn signout_hook(log: Box<dyn Fn(&str) + Send + Sync>, emit: Box<dyn Fn() + S
     })
 }
 
-/// 毫秒 → `2026-10-24T12:00:00Z`（手機沒有 quota_core，所以實作在 timeutil；ui_log 也用這個，電腦與手機同一個寫法）
+#[cfg(any(target_os = "android", test))]
+pub fn drop_grant_too(next: Option<Box<dyn Fn() + Send + Sync>>, data_dir: PathBuf) -> Option<Box<dyn Fn() + Send + Sync>> {
+    Some(Box::new(move || {
+        if let Err(e) = crate::consent::revoke_grant(&data_dir) {
+            elog!("[consent] the phone check of the last login is still on this phone: {e}");
+        }
+        if let Some(f) = &next {
+            f();
+        }
+    }))
+}
+
 pub(crate) use crate::timeutil::iso_secs;
 
 #[cfg(test)]

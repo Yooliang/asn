@@ -1,5 +1,5 @@
 import { OPEN_WAIT_POLL_MS, REMOTE_AVAIL_RETRY_MS, isRemotePending, openWaitQuery, openWaitView, probeOpenWait, remotePendingView } from '../launch/open-wait.mjs'
-import { RemoteView, askRemote, useScreenGrant } from './term-remote.mjs'
+import { RemoteView, askRemote } from './term-remote.mjs'
 import { INPUT_LABEL, INPUT_TEXT, INPUT_TIP, RemoteInput } from './term-remote-input.mjs'
 import { plain } from '../chat/text.mjs'
 import { TermView } from './term-view.mjs'
@@ -19,7 +19,6 @@ export const RemoteOpen = {
       if (!props.typing) emit('type')
       nextTick(() => rin.value?.sendKey?.(k.seq))
     }
-    useScreenGrant({ api: () => props.remoteViewApi, shown: Vue.ref(true), friendId: () => props.friend?.id })
     return { machine: Vue.computed(() => props.friend?.device || props.friend?.machine || ''), rin, press }
   },
   template: `
