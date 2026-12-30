@@ -391,6 +391,11 @@ fn global() -> &'static ProbeCache {
     C.get_or_init(ProbeCache::default)
 }
 
+#[cfg(test)]
+pub(super) fn remember(vendor: Vendor, seen: VendorModels) {
+    global().put(vendor, seen, Instant::now());
+}
+
 pub(super) fn os_vars() -> Vec<(OsString, OsString)> {
     crate::appimage::vars_os()
 }

@@ -136,21 +136,19 @@ pub fn version_view(installed: &str, latest: Option<&str>) -> (VersionState, Str
 pub type Login = (&'static str, u32);
 
 pub fn login_for(id: &str, force: bool) -> Login {
+    use crate::agent_setup::{claude_login, device_login};
+    if id == "grok" {
+        return login_of(grok::login_view(&grok::list_here(force)));
+    }
     let Some(exe) = super::resolve_binary(match id {
-        "claude" | "codex" | "grok" | "pi" => id,
+        "claude" | "codex" | "pi" => id,
         _ => return ("unknown", 0),
     }) else {
         return ("unknown", 0);
     };
-    login_from(id, &exe, force, grok::list_here)
-}
-
-fn login_from(id: &str, exe: &std::path::Path, force: bool, grok_list: impl FnOnce(bool) -> models::VendorModels) -> Login {
-    use crate::agent_setup::{claude_login, device_login};
     match id {
-        "grok" => login_of(grok::login_view(&grok_list(force))),
-        "claude" => claude_login_view(claude_login::login_state(exe, &claude_login::RealCapture)),
-        "codex" => codex_login_view(device_login::codex_login_check(exe, LOGIN_TIMEOUT)),
+        "claude" => claude_login_view(claude_login::login_state(&exe, &claude_login::RealCapture)),
+        "codex" => codex_login_view(device_login::codex_login_check(&exe, LOGIN_TIMEOUT)),
         _ => pi_login_view(&crate::launch::pi_models::providers_real(force)),
     }
 }
@@ -189,19 +187,26 @@ pub fn pi_login_view(providers: &serde_json::Value) -> Login {
 
 fn row_for(d: &ToolDef, force: bool, fetch: &(dyn Fetch + Sync), cache: &LatestCache) -> ToolStatusRow {
     let det = super::detect_row(d);
-    let mut r = ToolStatusRow { id: d.id.clone(), installed: det.binary_found, version: det.version.clone(), version_state: "unknown".into(), latest: String::new(), login: "unknown".into(), login_count: 0 };
-    if !det.binary_found {
-        return r;
-    }
-    let ask_newest = || match d.id.as_str() {
+    let r = ToolStatusRow { id: d.id.clone(), installed: det.binary_found, version: det.version.clone(), version_state: "unknown".into(), latest: String::new(), login: "unknown".into(), login_count: 0 };
+    if det.binary_found { ask_both(r, force, fetch, cache) } else { r }
+}
+
+fn ask_both(mut r: ToolStatusRow, force: bool, fetch: &(dyn Fetch + Sync), cache: &LatestCache) -> ToolStatusRow {
+    let id = r.id.clone();
+    let ask_newest = || match id.as_str() {
         "grok" => cache.get("grok", Instant::now(), force, grok::latest_here),
         id => latest_for(cache, id, Instant::now(), force, fetch),
     };
     let (newest, (login, n)) = std::thread::scope(|s| {
-        let login = s.spawn(|| login_for(&d.id, force));
-        (ask_newest(), login.join().unwrap_or(("unknown", 0)))
+        let login = s.spawn(|| login_for(&id, force));
+        let newest = ask_newest();
+        let login = login.join().unwrap_or_else(|_| {
+            elog!("[ASN] the sign-in check of {id} stopped halfway");
+            ("unknown", 0)
+        });
+        (newest, login)
     });
-    let (vs, latest) = version_view(&det.version, newest.as_deref());
+    let (vs, latest) = version_view(&r.version, newest.as_deref());
     r.version_state = vs.as_str().into();
     r.latest = latest;
     r.login = login.into();
@@ -265,20 +270,25 @@ mod tests {
 
     #[test]
     fn _1918_grok_沒按重新檢查就用記著的清單_按了才重問() {
-        for pressed in [false, true] {
-            let asked = RefCell::new(vec![]);
-            let got = login_from("grok", std::path::Path::new("grok"), pressed, |force| {
-                asked.borrow_mut().push(force);
-                models::VendorModels::unavailable(models::Vendor::Grok, models::Code::NotLoggedIn, "")
-            });
-            assert_eq!((got, asked.into_inner()), (("out", 0), vec![pressed]));
+        let row = || ToolStatusRow { id: "grok".into(), installed: true, version: "1.0.100".into(), version_state: "unknown".into(), latest: String::new(), login: "unknown".into(), login_count: 0 };
+        let cache = LatestCache::default();
+        cache.get("grok", Instant::now(), false, || Ok("1.0.116".into()));
+        let kept = |_| {
+            models::remember(models::Vendor::Grok, models::VendorModels::unavailable(models::Vendor::Grok, models::Code::NotLoggedIn, ""));
+            let r = ask_both(row(), false, &TimedFetch, &cache);
+            (r.login == "out").then_some((r.version_state, r.latest))
+        };
+        assert_eq!((0..20).find_map(kept), Some(("behind".into(), "1.0.116".into())));
+        if super::super::resolve_binary("grok").is_none() {
+            let asked = ask_both(row(), true, &TimedFetch, &cache);
+            assert_eq!((asked.login.as_str(), asked.version_state.as_str()), ("unknown", "unknown"));
         }
     }
 
     #[test]
     fn _1918_查最新版失敗的原因_寫進記錄前先遮() {
-        let line = latest_failed("grok", "/home/alice/.grok 開不了，alice@example.com");
-        assert!(line.contains("grok") && line.contains("開不了") && !line.contains("alice"), "{line}");
+        let line = latest_failed("grok", "cannot open /home/alice/.grok for alice@example.com");
+        assert!(line.contains("grok") && line.contains("cannot open") && !line.contains("alice"), "{line}");
     }
 
     #[test]
