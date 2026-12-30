@@ -224,6 +224,8 @@
   "partner.new_chat_old": "ASN on that computer can't do this yet. Update it first",
   "partner.new_chat_told": "New conversation started. It wasn't asked for handover notes and only has the most recent messages",
   "partner.new_chat_who": "Not available for this kind of partner yet",
+  "partner.no_window_acp": "Runs in the background, so it has no window",
+  "partner.no_window_cloud": "Runs in the cloud, so it has no window",
   "partner.op_model_not_sent": "The earlier model switch is still running, so this one wasn't sent. Try again once it finishes.",
   "partner.op_model_queued": "Queued: the model will switch after the current turn. You won't be told if it fails.",
   "partner.op_model_queued_told": "Queued: the model will switch after the current turn. If it fails, you'll see it in the chat.",

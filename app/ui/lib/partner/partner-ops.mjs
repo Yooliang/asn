@@ -170,7 +170,10 @@ export function partnerEngine(friend) {
   return 'other'
 }
 
-const NO_WINDOW_WHY = Object.freeze({ acp: '內建通道執行，沒有視窗', cloud: '在雲端執行，沒有視窗' })
+const NO_WINDOW_WHY = Object.freeze({
+  get acp() { return t('partner.no_window_acp') },
+  get cloud() { return t('partner.no_window_cloud') },
+})
 export const noWindowWhy = friend => NO_WINDOW_WHY[partnerEngine(friend)] ?? ''
 
 export function isAiPartner(friend, ctx = {}) {
