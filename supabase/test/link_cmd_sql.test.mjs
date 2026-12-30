@@ -25,9 +25,7 @@ const WORLD = `
 const FLAG = (t, v) => `update relay.tenants set features = coalesce(features, '{}'::jsonb) || '{"link_push": ${v}}'::jsonb where id = '${t}'`
 
 async function freshDb() {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of migrationFiles()) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...migrationFiles().map(f => runnable(readMigration(f)))]))
   await db.exec(WORLD)
   return db
 }
