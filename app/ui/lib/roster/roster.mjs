@@ -158,7 +158,7 @@ export function buildFriends(members, { selfNode, selfName, now = Date.now() } =
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
         needsInput: live?.needsInput === true,
         ...statusOfRow(a),
-        ...(live && hasStateSource(a) ? { stateEntry: { partner_id: pid, state_source: a.state_source, detail: a.detail ?? null, progress_at: a.progress_at ?? null } } : {}),
+        ...(live && hasStateSource(a) ? { stateEntry: { partner_id: pid, state_source: a.state_source, detail: a.detail ?? null } } : {}),
         usage: usageOf(a.usage),
         archived: a.archived === true,
         ...(pid ? { partnerId: pid } : {}),

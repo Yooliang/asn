@@ -98,7 +98,7 @@ test('#6562 即時忙閒：照舊換忙閒，換不掉額度用完、要重新�
   assert.equal(viaPresence(claude({ detail: labelOf('login') }), 'i').status, 'login-required')
 })
 
-test('#6562 忙碌很久沒進度：在字表有「可能停滯」之前照忙碌顯示，不會變成狀態不明', () => {
+test('#6562 忙碌很久沒進度：照忙碌顯示，不另外標、也不會變成狀態不明', () => {
   assert.deepEqual(brief(rowOf(claude({ progress_at: NOW - 60 * 60_000 }))), ['busy', false])
   assert.equal(STATE_TO_SCREEN.maybe_stuck, 'busy')
 })
