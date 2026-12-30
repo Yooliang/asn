@@ -19,7 +19,7 @@ pub const SHARED: [&str; 13] = [
 static PAIRS: RwLock<Vec<(PathBuf, PathBuf)>> = RwLock::new(Vec::new());
 
 pub fn wanted() -> bool {
-    crate::flags::on_exact_1("ASN_OWN_WINDOWS")
+    crate::flags::on_default("ASN_OWN_WINDOWS")
 }
 
 const PHONE_SHELL: [&str; 2] = ["consent", "received"];
