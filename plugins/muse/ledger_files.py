@@ -128,12 +128,13 @@ def replace_file(path, text):
     draft = f"{path}.{os.getpid()}.tmp"
     fd = os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | AS_IS, 0o600)
     try:
-        write_all(fd, text)
+        try:
+            write_all(fd, text)
+        finally:
+            os.close(fd)
     except OSError:
         remove(draft)
         raise
-    finally:
-        os.close(fd)
     os.replace(draft, path)
     sync_dir(os.path.dirname(path))
 

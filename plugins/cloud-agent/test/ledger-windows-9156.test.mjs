@@ -30,8 +30,8 @@ test('#9156 Windows 不能把資料夾寫進磁碟：帳本照常收信，記錄
   assert.equal(ledger.openWriter(), true)
   const steps = cases[0].steps.filter(s => s.op[0] === 'sync' || s.op[0] === 'accept')
   assert.ok(steps.length >= 2)
-  for (const { op: [name, room, ...rest], got } of steps) {
-    const answer = (name === 'sync' ? book.ledgerSync : book.ledgerAccept)(ledger, { room }, ...rest)
+  for (const { op: [step, room, ...rest], got } of steps) {
+    const answer = (step === 'sync' ? book.ledgerSync : book.ledgerAccept)(ledger, { room }, ...rest)
     if (got.ok) assert.equal(answer.ok, true, JSON.stringify(answer))
   }
   ledger.closeWriter()
