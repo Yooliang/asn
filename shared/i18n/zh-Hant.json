@@ -56,6 +56,8 @@
   "device.this_browser": "這個瀏覽器",
   "device.this_computer": "這台電腦",
   "device.this_phone": "這支手機",
+  "engine.codex_not_here": "這台找不到 codex；裝好之後會自動接上，不用重開",
+  "err.agy_signature_unfinished": "agy 的數位簽章檢查沒有做完：{why}",
   "err.login_code.aborted": "送授權碼的過程中斷了，沒有確認有沒有送出",
   "err.login_code.box_used": "輸入列裡原本就有字，清不掉，沒有送出授權碼",
   "err.login_code.cancelled": "沒有拿到可用的授權碼，已取消，沒有送進終端",

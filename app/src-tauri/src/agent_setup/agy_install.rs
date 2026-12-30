@@ -192,7 +192,7 @@ pub fn launchable(program: &Path) -> Result<PathBuf, String> {
 }
 
 pub async fn launchable_async(program: PathBuf) -> Result<PathBuf, String> {
-    tokio::task::spawn_blocking(move || launchable(&program)).await.map_err(|e| format!("agy 的數位簽章檢查沒有做完：{e}"))?
+    tokio::task::spawn_blocking(move || launchable(&program)).await.map_err(|e| crate::i18n::text("zh-Hant", "err.agy_signature_unfinished", &[("why", &e.to_string())]))?
 }
 
 pub fn usable_in(sig: &dyn SignatureCheck, local_app_data: Option<&Path>, path_dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
