@@ -73,7 +73,6 @@ async function boot() {
   steps.push(mig)
   const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
-  // 代理 ag 曾在 ackedAgo 之前確認過一封信（＝存在的代理）
   const known = (ag, ackedAgo = '1 minute') => db.query(
     "insert into relay.messages(from_node, to_node, to_agent, body, created_at, acked_at) values ('S', 'PC', $1, 'b', now() - $2::interval - interval '1 minute', now() - $2::interval)", [ag, ackedAgo])
   const unacked = (ag, ago, n = 1) => db.query(
