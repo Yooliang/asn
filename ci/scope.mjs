@@ -210,6 +210,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/notice/suspended.mjs',
   'app/ui/lib/notice/sys-alert-bar.mjs',
   'app/ui/lib/partner-id.mjs',
+  'app/ui/lib/partner/ask-choice.mjs',
   'app/ui/lib/partner/awaiting.mjs',
   'app/ui/lib/partner/partner-line.mjs',
   'app/ui/lib/partner/partner-name.mjs',
