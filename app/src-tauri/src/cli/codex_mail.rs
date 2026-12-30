@@ -23,6 +23,7 @@ fn usage_text() -> &'static str {
 pub struct Place {
     pub codex_home: PathBuf,
     pub work: PathBuf,
+    pub runs_talk: fn(&Path, &str, u32) -> bool,
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
@@ -32,7 +33,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let vars = crate::appimage::vars();
     let codex_home = crate::bridge::engines::codex::codex_home(&vars, &crate::identity::home_dir());
     let work = std::env::current_dir().map_err(|e| Fail::new(1, crate::i18n::text("zh-Hant", "codex_mail.no_folder", &[("why", &e.to_string())])))?;
-    serve(env, io, &Place { codex_home, work }).await
+    serve(env, io, &Place { codex_home, work, runs_talk: crate::bridge::engines::codex::holder::runs_talk }).await
 }
 
 pub async fn serve(env: &Env, io: &mut Io<'_>, place: &Place) -> R<i32> {
@@ -102,7 +103,7 @@ async fn call(params: &Value, env: &Env, place: &Place) -> Value {
     let mut nothing = std::io::empty();
     let mut io = Io { out: &mut out, err: &mut err, stdin: &mut nothing };
     let done = match params.get("name").and_then(Value::as_str).unwrap_or("") {
-        SEND_TOOL => match (codex_caller(env, &place.codex_home, thread_of(params)), send_args(input, &place.work)) {
+        SEND_TOOL => match (codex_caller(env, place, thread_of(params)), send_args(input, &place.work)) {
             (Ok(me), Ok(argv)) => send::post(&argv, env, &mut io, &|| Ok(me.clone())).await,
             (Err(e), _) | (_, Err(e)) => Err(e),
         },
@@ -127,7 +128,7 @@ fn thread_of(params: &Value) -> &str {
     params.pointer("/_meta/threadId").or_else(|| params.pointer("/_meta/x-codex-turn-metadata/thread_id")).and_then(Value::as_str).unwrap_or("")
 }
 
-pub fn codex_caller(env: &Env, codex_home: &Path, thread: &str) -> R<Caller> {
+pub fn codex_caller(env: &Env, place: &Place, thread: &str) -> R<Caller> {
     let table = (env.procs)().map_err(|e| Fail::new(2, crate::i18n::text("zh-Hant", "codex_mail.no_processes", &[("why", &e.to_string())])))?;
     let mut pid = table.get(&env.self_pid).map_or(0, |x| x.0);
     let mut codex = None;
@@ -140,7 +141,10 @@ pub fn codex_caller(env: &Env, codex_home: &Path, thread: &str) -> R<Caller> {
         pid = *parent;
     }
     let pid = codex.ok_or_else(|| Fail::new(2, crate::i18n::fixed("zh-Hant", "codex_mail.not_codex")))?;
-    let name = read_name_index(codex_home).0.remove(thread).ok_or_else(|| Fail::new(2, crate::i18n::fixed("zh-Hant", "codex_mail.no_name")))?;
+    let name = read_name_index(&place.codex_home).0.remove(thread).ok_or_else(|| Fail::new(2, crate::i18n::fixed("zh-Hant", "codex_mail.no_name")))?;
+    if !(place.runs_talk)(&place.codex_home, thread, pid) {
+        return Err(Fail::new(2, crate::i18n::fixed("zh-Hant", "codex_mail.other_talk")));
+    }
     Ok(Caller { pid, name, partner_id: None, is_background: false })
 }
 

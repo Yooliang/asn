@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod held;
+pub(crate) mod holder;
 mod outstanding;
 mod probe;
 mod turns;
