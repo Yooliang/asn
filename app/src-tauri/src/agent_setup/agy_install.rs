@@ -76,7 +76,7 @@ fn install_inner(d: &Deps, tools: &Path, work: &Path, platform: &str, rec: &mut 
     let rel = resolve(d, platform)?;
     rec.version = Some(rel.version.clone());
     if let Some(now) = newer_already(d, &tools.join("agy.exe"), &rel.version) {
-        return Err(format!("這台已經是比較新的版本（{now}），官方現在給的是 {}，沒有更換。", rel.version));
+        return Err(crate::i18n::text("zh-Hant", "install.already_newer", &[("now", &now), ("offered", &rel.version)]));
     }
     let (path, mut guard) = vi::download_locked(d, &SPEC, &rel, work, "exe", rec)?;
     let new = tools.join("agy.exe.new");
@@ -127,7 +127,7 @@ fn install_inner(d: &Deps, tools: &Path, work: &Path, platform: &str, rec: &mut 
     let exe = tools.join("agy.exe");
     if let Err(e) = std::fs::rename(&new, &exe) {
         let _ = std::fs::remove_file(&new);
-        return Err(format!("無法換上新的 agy（可能正在執行，請先關掉用到 Gemini 的夥伴再試）：{e}"));
+        return Err(crate::i18n::text("zh-Hant", "install.agy_blocked", &[("why", &e.to_string())]));
     }
     // 已裝版本的記號（掉了只是多提示一次更新）：純狀態
     let _ = crate::settings::atomic::write(&tools.join(VERSION_FILE), rel.version.as_bytes(), crate::settings::atomic::STATE);
@@ -143,7 +143,9 @@ pub fn check_before_launch(sig: &dyn SignatureCheck, exe: &Path) -> Result<(), S
     }
 }
 
-pub const NOT_OURS: &str = "這台的 Gemini 不是 ASN 裝的，ASN 不能替它更新。它平常會自己更新；要手動更新請用原本安裝的方式。";
+fn not_ours() -> String {
+    crate::i18n::text("zh-Hant", "install.agy_not_ours", &[])
+}
 
 fn ours_in(local: &Path) -> PathBuf {
     local.join("ASN").join("tools").join("agy").join("agy.exe")
@@ -175,7 +177,7 @@ pub fn usable_here() -> Option<PathBuf> {
 
 fn install_unless_foreign(sig: &dyn SignatureCheck, found: Option<&Path>, local: &Path, path_dirs: impl Iterator<Item = PathBuf>, install: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
     match found {
-        Some(p) if p != ours_in(local) => Err(NOT_OURS.to_string()),
+        Some(p) if p != ours_in(local) => Err(not_ours()),
         Some(_) => install(),
         None => match official_in(sig, Some(local), path_dirs) {
             Some(p) => Ok(format!("這台已經有官方裝好的 agy（{}），直接用它，不另外安裝。", p.display())),
@@ -443,7 +445,7 @@ mod tests {
         let go = || { ran.set(ran.get() + 1); Ok("已安裝".to_string()) };
         let official = la.join("agy").join("bin").join("agy.exe");
         for foreign in [official.clone(), d.path().join("p").join("agy.exe")] {
-            assert_eq!(install_unless_foreign(&google(), Some(&foreign), &la, none(), go).unwrap_err(), NOT_OURS);
+            assert_eq!(install_unless_foreign(&google(), Some(&foreign), &la, none(), go).unwrap_err(), not_ours());
         }
         assert_eq!(ran.get(), 0);
         install_unless_foreign(&google(), Some(&ours_in(&la)), &la, none(), go).unwrap();

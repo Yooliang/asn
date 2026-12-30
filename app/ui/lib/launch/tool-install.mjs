@@ -1,27 +1,27 @@
 import { launchInstallOn } from '../core/flags.mjs'
+import { t } from '../i18n/t.mjs'
 import { errorString as errText, plainChineseError } from '../notice/plain-errors.mjs'
 import { MODEL_CATALOG } from './model-catalog.mjs'
 
-const again = (what, name) => `這次沒有${what} ${name}，可以再按一次；原因已記在記錄裡。`
 export const TOOL_INSTALL_TEXT = Object.freeze({
-  install: '進行安裝',
-  update: '進行更新',
-  confirmInstall: name => `要在這台電腦安裝 ${name} 嗎？ASN 會下載 ${name} 的官方檔案，驗過數位簽章才安裝；裝好後會開一個終端機視窗讓你登入。`,
-  confirmUpdate: name => `要把這台電腦的 ${name} 更新到最新版嗎？ASN 會下載 ${name} 的官方檔案，驗過數位簽章才安裝；完成後若還沒登入（或查不到登入狀態），會開一個終端機視窗讓你登入，已經登入就不開。`,
-  yesInstall: '同意並安裝',
-  yesUpdate: '同意並更新',
-  no: '先不要',
-  runningInstall: name => `正在安裝 ${name}，請稍候…`,
-  runningUpdate: name => `正在更新 ${name}，請稍候…`,
-  doneInstall: name => `${name} 已安裝完成。`,
-  doneUpdate: name => `${name} 已更新完成。`,
-  doneLogin: '請在剛開啟的終端機視窗登入。',
-  doneManualLogin: name => `登入終端機沒有開起來，請自己開終端機登入 ${name}。`,
-  failInstall: name => again('裝好', name),
-  failUpdate: name => again('更新好', name),
-  failWhy: (upd, name, why) => `這次沒有${upd ? '更新' : '裝'}好 ${name}：${why}`,
-  busyOther: name => `正在處理 ${name}，好了才能按。`,
-  notOurs: name => `這台的 ${name} 不是 ASN 裝的，請用原本安裝的方式更新。`,
+  get install() { return t('install.go_install') },
+  get update() { return t('install.go_update') },
+  confirmInstall: name => t('install.ask_install', { name }),
+  confirmUpdate: name => t('install.ask_update', { name }),
+  get yesInstall() { return t('install.yes_install') },
+  get yesUpdate() { return t('install.yes_update') },
+  get no() { return t('login.other_no') },
+  runningInstall: name => t('install.running_install', { name }),
+  runningUpdate: name => t('install.running_update', { name }),
+  doneInstall: name => t('install.done_install', { name }),
+  doneUpdate: name => t('install.done_update', { name }),
+  get doneLogin() { return t('install.done_login') },
+  doneManualLogin: name => t('install.done_manual_login', { name }),
+  failInstall: name => t('install.fail_install', { name }),
+  failUpdate: name => t('install.fail_update', { name }),
+  failWhy: (upd, name, why) => (upd ? t('install.fail_update_why', { name, why }) : t('install.fail_install_why', { name, why })),
+  busyOther: name => t('install.working_on', { name }),
+  notOurs: name => t('install.not_ours', { name }),
 })
 
 export const installToolName = toolId => MODEL_CATALOG.find(m => (m.toolId ?? m.id) === toolId)?.label ?? String(toolId ?? '')

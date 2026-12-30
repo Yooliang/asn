@@ -11,6 +11,14 @@ export const launchInstallOn = toolId => Object.hasOwn(INSTALL_BTN, toolId) && (
 
 export const agentInstallUiOn = () => AGENT_INSTALL_UI === true || globalThis.__smokeAgentInstallUi === true
 
+const installFlag = (name, value, page) => Object.freeze({
+  name,
+  value,
+  purpose: `進階設定 ${page} 頁的「進行安裝／進行更新」按鈕`,
+  readers: Object.freeze(['ui/lib/launch/tool-install.mjs', 'ui/pages/list/list.js']),
+  via: Object.freeze(['launchInstallOn']),
+})
+
 export const FLAGS = Object.freeze([
   Object.freeze({
     name: 'AGENT_INSTALL_UI',
@@ -19,27 +27,9 @@ export const FLAGS = Object.freeze([
     readers: Object.freeze(['ui/lib/device/new-computer-guide.mjs', 'ui/lib/settings/settings-panel.mjs', 'ui/pages/list/use-devices-voice.mjs']),
     via: Object.freeze(['agentInstallUiOn']),
   }),
-  Object.freeze({
-    name: 'LAUNCH_INSTALL_BTN',
-    value: LAUNCH_INSTALL_BTN,
-    purpose: '進階設定 Claude 頁的「進行安裝／進行更新」按鈕',
-    readers: Object.freeze(['ui/lib/launch/tool-install.mjs', 'ui/pages/list/list.js']),
-    via: Object.freeze(['launchInstallOn']),
-  }),
-  Object.freeze({
-    name: 'LAUNCH_INSTALL_CODEX_BTN',
-    value: LAUNCH_INSTALL_CODEX_BTN,
-    purpose: '進階設定 Codex 頁的「進行安裝／進行更新」按鈕',
-    readers: Object.freeze(['ui/lib/launch/tool-install.mjs', 'ui/pages/list/list.js']),
-    via: Object.freeze(['launchInstallOn']),
-  }),
-  Object.freeze({
-    name: 'LAUNCH_INSTALL_GEMINI_BTN',
-    value: LAUNCH_INSTALL_GEMINI_BTN,
-    purpose: '進階設定 Gemini 頁的「進行安裝／進行更新」按鈕',
-    readers: Object.freeze(['ui/lib/launch/tool-install.mjs', 'ui/pages/list/list.js']),
-    via: Object.freeze(['launchInstallOn']),
-  }),
+  installFlag('LAUNCH_INSTALL_BTN', LAUNCH_INSTALL_BTN, 'Claude'),
+  installFlag('LAUNCH_INSTALL_CODEX_BTN', LAUNCH_INSTALL_CODEX_BTN, 'Codex'),
+  installFlag('LAUNCH_INSTALL_GEMINI_BTN', LAUNCH_INSTALL_GEMINI_BTN, 'Gemini'),
   Object.freeze({
     name: 'PI_VIA_READY',
     value: PI_VIA_READY,

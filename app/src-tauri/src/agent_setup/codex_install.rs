@@ -244,7 +244,7 @@ fn install_and_tidy(d: &Deps, tools: &Path, work: &Path, arch: &str, retire: imp
     if let Some(before) = before {
         let left = drop_old_versions(tools, &before, retire);
         if !left.is_empty() {
-            rec.detail += &format!("舊版 {} 還清不掉，下次更新再清。", left.join("、"));
+            rec.detail += &crate::i18n::text("zh-Hant", "install.old_versions_left", &[("versions", &left.join("、"))]);
         }
     }
     (r, rec)
@@ -374,7 +374,9 @@ pub fn usable_here() -> Option<PathBuf> {
     official_on_path_in(&sig, std::env::split_paths(&path)).or_else(|| tools_dir().ok().and_then(|t| installed_in(&t)))
 }
 
-pub const NOT_OURS: &str = "這台的 Codex 不是 ASN 裝的，ASN 不能替它更新。請用原本安裝的方式更新。";
+fn not_ours() -> String {
+    crate::i18n::text("zh-Hant", "install.codex_not_ours", &[])
+}
 
 pub fn is_ours(found: &Path) -> bool {
     tools_dir().is_ok_and(|t| ours_in(found, &t))
@@ -386,7 +388,7 @@ fn ours_in(found: &Path, tools: &Path) -> bool {
 
 fn install_unless_foreign(found: Option<&Path>, tools: &Path, install: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
     match found {
-        Some(p) if !ours_in(p, tools) => Err(NOT_OURS.to_string()),
+        Some(p) if !ours_in(p, tools) => Err(not_ours()),
         _ => install(),
     }
 }
@@ -597,7 +599,7 @@ mod tests {
             let p = r.dir.path().join(foreign);
             assert!(!ours_in(&p, &tools(&r)), "{foreign}");
             let e = install_unless_foreign(Some(&p), &tools(&r), || run(&r).0).unwrap_err();
-            assert_eq!(e, NOT_OURS, "{foreign}");
+            assert_eq!(e, not_ours(), "{foreign}");
         }
         assert!(r.fetch.log.borrow().is_empty(), "不能更新的就不下載");
         assert_eq!(installed_in(&tools(&r)), Some(ours.clone()));
