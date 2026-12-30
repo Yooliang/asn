@@ -213,6 +213,7 @@ export default {
     return {
       ai_cli_detect: detectTools(['claude', 'codex', 'agy', 'pi']),
       agent_models: DLM_TABLES[k],
+      ...(scenario.probe.dlaunchModels.card === 'Codex' ? { ai_cli_status: { tools: [{ id: 'claude', installed: true, login: 'in', login_count: 1 }, { id: 'codex', installed: true, login: 'in', login_count: 1 }] } } : {}),
       pi_models: piRows,
       pi_providers: [{ provider: 'deepseek', state: 'ready' }, { provider: 'minimax', state: 'ready' }, { provider: 'anthropic', state: 'ready' }, { provider: 'xai', state: 'ready' }, { provider: 'openai-codex', state: 'ready' }],
     }

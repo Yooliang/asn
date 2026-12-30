@@ -369,7 +369,7 @@ test('#3492 官網最新版有發 Linux：落後的 Linux 設備照常寫有新�
   } finally { v.done() }
 })
 
-test('#5510 雲端詳情也有 ASN 版本區：有版本顯示版號與最新/落後，無版本寫尚未回報版本、不查遠端狀態', async () => {
+test('#5510 雲端詳情也有 ASN 版本區：有版本顯示版號、不拿電腦版版號說它落後，無版本寫尚未回報版本、不查遠端狀態', async () => {
   const v = open(rowOf('C'))
   try {
     await v.show()
@@ -378,12 +378,12 @@ test('#5510 雲端詳情也有 ASN 版本區：有版本顯示版號與最新/�
     assert.deepEqual(v.lines(), ['尚未回報版本'])
     assert.ok(!v.button())
     await v.show(rowOf('C', '0.3.12'))
-    await v.until('已是最新')
-    assert.deepEqual(v.lines(), ['0.3.12', '已是最新'])
+    await v.until('0.3.12')
+    assert.deepEqual(v.lines(), ['0.3.12'])
     assert.ok(!v.button(), '雲端不給遠端更新鈕')
     await v.show(rowOf('C', '0.3.8'))
-    await v.until('有新版 0.3.12')
-    assert.deepEqual(v.lines(), ['0.3.8', '有新版 0.3.12'])
+    await v.until('0.3.8')
+    assert.deepEqual(v.lines(), ['0.3.8'])
     assert.ok(!v.button())
     assert.equal(v.be.count('update_remote_status'), 0, '雲端不查遠端更新狀態')
   } finally { v.done() }
@@ -394,7 +394,7 @@ test('#5510 雲端詳情也有 ASN 版本區：有版本顯示版號與最新/�
     await w.until('暫時讀不到更新狀態')
     await w.show(rowOf('C', '0.3.8'))
     await waitFor(() => !w.card().textContent.includes('暫時讀不到更新狀態'), { what: '雲端版本區拿掉電腦的遠端狀態提示' })
-    assert.deepEqual(w.lines(), ['0.3.8', '有新版 0.3.12'], '雲端版本區不帶電腦的遠端狀態提示')
+    assert.deepEqual(w.lines(), ['0.3.8'], '雲端版本區不帶電腦的遠端狀態提示')
     assert.ok(!w.button())
   } finally { w.done() }
 })

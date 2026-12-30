@@ -52,7 +52,7 @@ import { PARTNER_ID_RE, parseSetPartnerAvatar, setReply } from "../_shared/partn
 import * as signal from "../_shared/signal.ts";
 import { b64uBytes, sha256Hex } from "../_shared/signal.ts";
 import { json } from "../_shared/http_json.ts";
-import { handleWhoami } from "../_shared/whoami.ts";
+import { whoamiBody } from "../_shared/whoami.ts";
 import { webLinkCaps } from "../_shared/link_token.ts";
 import { NODE_ID_RE as ID_RE, UUID_RE as UUID } from "../_shared/id_format.ts";
 import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
@@ -466,8 +466,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   if (action === "whoami" && req.method === "GET") {
     const whoRpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
     const mine = myCardDefaults(whoRpc, me.id);
-    const who = await handleWhoami({ rpc: whoRpc }, me);
-    return json(200, { ...who, ...inviteCaps(LIFF_INVITE_BASE, await mine), ...await webLinkCaps({ env: (k) => Deno.env.get(k), rpc: whoRpc }, me.id, web !== null) });
+    return json(200, { ...whoamiBody(me), ...inviteCaps(LIFF_INVITE_BASE, await mine), ...await webLinkCaps({ env: (k) => Deno.env.get(k), rpc: whoRpc }, me.id, web !== null) });
   }
   if (action === "account_flags" && req.method === "GET") {
     const r = await handleAccountFlags({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id);

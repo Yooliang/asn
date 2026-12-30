@@ -149,6 +149,9 @@ pub fn end_text(reason: &str) -> String {
     if reason == "no_response" {
         return crate::i18n::text("zh-Hant", "view_end.no_response", &[]);
     }
+    if reason == "verify_again" {
+        return crate::i18n::text("zh-Hant", "view_end.verify_again", &[]);
+    }
     match reason {
         "rejected" => "那台沒有接受，可能是現在沒有這個夥伴的畫面，或是那台沒有允許別台看",
         "mobile_off" => "帳號設定關掉了「允許移動設備查看終端」，所以看不了。要看請在電腦或手機的「設定 → 安全性」把它打開，再看一次",
@@ -325,7 +328,7 @@ mod tests {
         v.remove("s3");
         assert_eq!(v.take_end("s3"), None);
         assert_eq!(end_text("read_failed"), "那台電腦暫時讀不到畫面，可以試著重新啟動那台的終端服務，或稍後再看一次");
-        for code in ["read_failed", "window_gone", "seal_failed", "ctl_lost", "not_allowed", "session_gone", "input_idle", "input_stopped", "input_untrusted"] {
+        for code in ["read_failed", "window_gone", "seal_failed", "ctl_lost", "not_allowed", "session_gone", "verify_again", "input_idle", "input_stopped", "input_untrusted"] {
             let t = end_text(code);
             assert_ne!(t, end_text("沒有這個代碼"), "{code} 要有自己的一句話");
             assert!(!t.contains('_') && t.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{t}");
