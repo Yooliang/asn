@@ -20,8 +20,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const U1 = '11111111-1111-1111-1111-111111111111'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid);
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', role text default 'member', owner_user uuid, bell_topic text, unique (tenant_id, id));
     create table relay.asn_presence(node text, updated_at timestamptz default now());
@@ -29,11 +28,9 @@ async function setup() {
       select p_user is not null and exists (select 1 from relay.nodes n join relay.tenants t on t.id = n.tenant_id
         where n.id = p_node and n.status = 'active' and n.owner_user = p_user and t.owner_user = p_user) $$;
     insert into relay.tenants values ('${T1}', '${U1}');
-    insert into relay.nodes(id, tenant_id, role, owner_user, bell_topic) values ('W', '${T1}', 'member', '${U1}', 'bell-W'), ('H', '${T1}', 'owner', '${U1}', 'bell-H');`)
-  await db.exec(base)
-  for (const p of prior) await db.exec(p)
-  for (const m of MIGS) await db.exec(m)
-  return db
+    insert into relay.nodes(id, tenant_id, role, owner_user, bell_topic) values ('W', '${T1}', 'member', '${U1}', 'bell-W'), ('H', '${T1}', 'owner', '${U1}', 'bell-H');`]
+  steps.push(base, ...prior, ...MIGS)
+  return track(await PGlite.after(steps))
 }
 const one = async (db, sql, args) => (await db.query(sql, args)).rows[0].r
 // Edge Function 的 acct_report：舊表不帶 windows，再寫帳號列表
