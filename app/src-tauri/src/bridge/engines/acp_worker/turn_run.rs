@@ -48,12 +48,14 @@ impl Worker {
 ---
 ")).unwrap_or_default()) } else { String::new() }
         };
-        // 這一輪有沒有把開場說明送出去（後面幾條重送的路也算）：整輪成功才記指紋
         let mut sent_preamble = !first.is_empty();
         let remember = |d: &Arc<dyn Driver>| {
             let id = d.session_id();
             if !id.is_empty() && id != self.i.store.get(&cfg) {
                 self.i.store.set(&cfg, &id);
+            }
+            if let Some(n) = d.take_spent() {
+                self.i.store.spend(&cfg, &id, n);
             }
         };
         let mut r = self.drive(&d, format!("{first}{}", job.text)).await;
