@@ -2,6 +2,7 @@ import { USAGE_RECALC_TEXT, usageRecalcErrorText } from '../notice/plain-errors.
 import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, isCompactHot, pctOf } from '../account/context-usage.mjs'
 import { countOf } from './usage-format.mjs'
 import { formatCount } from '../i18n/format.mjs'
+import { t } from '../i18n/t.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 import { trimmed as nameOf } from '../core/value.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
@@ -20,7 +21,7 @@ export const USAGE_TEXT = Object.freeze({
   tokenDialog: '累積 token 明細',
   total: '這位夥伴合計',
   here: '本視窗',
-  sub: '其中子代理',
+  get sub() { return t('usage.sub') },
   before: '之前的視窗',
   cache: n => `快取讀取 ${n}`,
   acctUnknown: '帳號不明',

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { usageOf } from '../../ui/lib/roster/roster.mjs'
 import { mergeLocalUsage, usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { DEFAULT_LANG, setLang } from '../../ui/lib/i18n/lang.mjs'
 import { UsageBar, UsageSheet } from '../../ui/lib/usage/usage-bar.mjs'
 
 const doc = readFileSync(new URL('../../../docs/design/USAGE-VENDORS.md', import.meta.url), 'utf8')
@@ -45,6 +46,20 @@ test('#6430 上一段很短、新的一段已經超過它：看「之前的視�
   assert.deepEqual(rowsOf(mergeLocalUsage(short, moved)), [['total', '128 萬'], ['here', '9,000'], ['before', '128 萬']])
   const same = { ...LOCAL, here: 9_000, before: 1_270_000, total: 1_279_000 }
   assert.deepEqual(rowsOf(mergeLocalUsage(short, same)).map(r => r[0]), ['total', 'here', 'sub', 'before'], '還是同一段、只是本機數字比較新，照樣顯示')
+})
+
+test('#6430 夥伴在別台也開過視窗、後台的「之前的視窗」本來就比較大：只剩「本視窗變小」看得出換過對話，照樣不放上一段的子代理用量', () => {
+  const both = usageOf({ ...SYNCED, here: 410_000, sub: 90_000, before: 5_000_000, total: 5_410_000 })
+  const moved = { ...LOCAL, here: 20_000, before: 1_680_000, total: 1_700_000 }
+  assert.deepEqual(rowsOf(mergeLocalUsage(both, moved)).map(r => r[0]), ['total', 'here', 'before'])
+})
+
+test('#6416 換成英文後「其中子代理」那一行的字跟著換', t => {
+  t.after(() => setLang(DEFAULT_LANG))
+  const label = () => viewOf(usageOf(SYNCED)).tokens.rows.find(r => r.key === 'sub').label
+  assert.equal(label(), '其中子代理')
+  setLang('en')
+  assert.equal(label(), 'Of which subagents')
 })
 
 test('#6416 電腦明細浮層與手機抽屜畫同一份列，「其中子代理」沿用縮排列', () => {
