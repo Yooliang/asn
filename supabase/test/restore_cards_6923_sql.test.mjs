@@ -35,18 +35,8 @@ const INVITEE = `~u:${U2}`
 const KEY_NEW = `${NEW}~網站夥伴二號`, KEY_OLD = `${OLD}~網站夥伴`
 const KEPT = 'p_' + '1'.repeat(20), GONE = 'p_' + '2'.repeat(20)
 
-let base
-const baseDump = () => base ??= (async () => {
-  const db = new PGlite()
-  try {
-    await db.exec(SUPABASE_STUBS)
-    for (const f of before) await db.exec(runnable(readMigration(f)))
-    return await db.dumpDataDir('none')
-  } finally { await db.close() }
-})()
-
 async function world({ cards = true, acceptLater = false, both = false, fresh = false } = {}) {
-  const db = track(new PGlite({ loadDataDir: await baseDump() }))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...before.map(f => runnable(readMigration(f)))]))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '小明'), ('${T2}', '${U2}', '小美');
@@ -240,7 +230,7 @@ test('#6923 實跑：自動接上之後才接受的邀請不算進被清掉的�
 })
 
 async function sameNode(sessions) {
-  const db = track(new PGlite({ loadDataDir: await baseDump() }))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...before.map(f => runnable(readMigration(f)))]))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '小明'), ('${T2}', '${U2}', '小美');
