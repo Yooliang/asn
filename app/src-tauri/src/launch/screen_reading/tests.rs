@@ -96,6 +96,28 @@ fn _8930_密碼這類字後面沒有緊接著遮掉的值_整張畫面不送() {
 }
 
 #[test]
+fn _8930_值太長折到下一行_後半截後面還有別的字_整張不送() {
+    for width in [76, 100] {
+        let lead = "curl -X POST https://api.example.com/v1/items -H 'Accept: json' --token ";
+        let value = "swordfishand".repeat(40);
+        let (one, rest) = value.split_at(width - lead.len() % width);
+        let two = &rest[..18];
+        let split = format!("│ {lead}{one} │\n│ {two} --retry 3 --silent │\n│ Do you want to proceed? │");
+        assert!(mask(&split).contains(two), "規則自己遮不到，才要靠這一道：{}", mask(&split));
+        assert_eq!(safe(&split), None, "{split}");
+        let whole = format!("│ {lead}{one} │\n│ --retry 3 --silent │\n│ Do you want to proceed? │");
+        assert!(safe(&whole).is_some_and(|sent| !sent.contains("swordfish")), "下一行是別的參數就照送：{whole}");
+        let thrice = format!("│ {lead}{one} │\n│ {} │\n│ {} --silent │", &rest[..width], &rest[width..][..18]);
+        assert_eq!(safe(&thrice), None, "中間整行都是值，最後一小段也不能送：{thrice}");
+        let picks = format!("│ {lead}{one} │\n│ ❯ 1. Yes │\n│   2. No │");
+        assert!(safe(&picks).is_some_and(|sent| sent.contains("1. Yes")), "下一行是選項就照送：{picks}");
+        let loose = format!("│ {} │\n│ {lead}{} │\n│ Fetch the items │", "x ".repeat(80), &value[..12]);
+        assert!(safe(&loose).is_some_and(|sent| !sent.contains("swordfish")), "上一行還放得下，下一行就不是後半截：{loose}");
+    }
+    assert!(safe("export PASSWORD=hunter2\nBuild the site").is_some(), "短的一行不會是被折斷的");
+}
+
+#[test]
 fn _8930_一般的指令和選項不會被遮掉() {
     for s in include_str!("ordinary-samples.txt").lines() {
         assert_eq!(safe(s).as_deref(), Some(s));
