@@ -9,6 +9,8 @@ export const GAP_END_MS = 5_000
 export const RESEND_MS = 1_000
 export const RESEND_CHECK_MS = 300
 export const MAX_TYPING = 1
+export const FREE_CHECK_MS = 100
+export const FREE_WAIT_MS = 5_000
 
 const te = new TextEncoder()
 const td = new TextDecoder()
@@ -154,6 +156,9 @@ export function createTypingSlots({ log = console.warn, now = () => Date.now(), 
     }
   }
   return {
+    async freed() {
+      for (let waited = 0; waited < FREE_WAIT_MS && [...slots.keys()].some(id => !live(id)); waited += FREE_CHECK_MS) await sleep(FREE_CHECK_MS)
+    },
     reserve(id) {
       if (slots.size >= MAX_TYPING) throw new Error(t('view_input.too_many'))
       slots.set(id, { outbox: null, channel: null, stalled: false, watching: false })

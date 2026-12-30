@@ -190,17 +190,40 @@ test('#4406 頻道送字：進了頻道才送，格式跟電腦端一樣；沒�
   assert.equal(ch.send('input', { w: 'e' }), false)
 })
 
-test('#4406 按了結束或登出：當下就不再收字，也不補送還沒確認的', async () => {
+test('#4406 按了結束或登出：回報還沒跑完，當下就不再收字，正在加密的也不送，沒確認的不補送', async () => {
   for (const end of [r => r.views.stop(r.id), r => r.views.endAll('web_ended')]) {
     const r = await typing()
     await r.views.send(r.id, 'a', false)
-    end(r)
-    await assert.rejects(r.views.send(r.id, 'b', false), { message: zh('view_input.not_open') })
-    r.advance(RESEND_MS)
-    await until('結束', () => ended(r).length === 1)
+    haltRigs()
     await settle()
+    const sealing = r.views.send(r.id, 'b', false)
+    end(r)
+    await assert.rejects(sealing, { message: zh('view_input.not_open') })
+    await assert.rejects(r.views.send(r.id, 'c', false), { message: zh('view_input.not_open') })
+    assert.equal(ended(r).length, 0, '收尾還沒跑完，擋下來的是結束的記號')
     assert.equal(r.state.sent.length, 1)
   }
+})
+
+test('#4406 切走分頁的那一下那台剛好確認：照樣算收到，切回來不會誤判網路不穩', async () => {
+  const r = await typing()
+  await r.views.send(r.id, 'a', false)
+  r.views.pause(r.id, true)
+  await r.say({ ack: 1 })
+  r.advance(GAP_END_MS + 1)
+  await settle()
+  r.views.pause(r.id, false)
+  assert.equal(ended(r).length, 0)
+  assert.equal(r.state.sent.length, 1)
+})
+
+test('#4406 剛結束一個畫面的打字，馬上去另一個畫面打：等前一個收完就開始，不叫人先結束', async () => {
+  const r = await typing()
+  r.views.stop(r.id)
+  r.state.status = 'requested'
+  await r.views.start('t-node', '小丙', '工作機', 'input')
+  assert.equal(ended(r).length, 1)
+  assert.deepEqual(r.calls.filter(([a, b]) => a === 'term_view_start' || b.state === 'ended').map(([a]) => a), ['term_view_start', 'term_view_report', 'term_view_start'], '先跟後台說前一個結束')
 })
 
 test('#4406 打字等那台接受不套看畫面的兩分鐘，跟電腦端一樣等到這次到期', async () => {

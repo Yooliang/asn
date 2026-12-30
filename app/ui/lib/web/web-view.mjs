@@ -5,7 +5,7 @@ import { newDeviceKey, publicB64, viewCryptoWorks } from './web-view-crypto.mjs'
 import { loginOfToken } from './web-session.mjs'
 import { signedOutError } from './web-backend.mjs'
 
-export function createWebView({ backend, session, base, anon, emit, works = viewCryptoWorks, newKey = newDeviceKey, openChannel = o => createViewChannel({ base, anon, ...o }), log = console.warn, viewDeps = {} }) {
+export function createWebView({ backend, session, base, anon, emit, works = viewCryptoWorks, newKey = newDeviceKey, openChannel = o => createViewChannel({ base, anon, ...o }), log = console.warn, win = globalThis, viewDeps = {} }) {
   let login = { key: null, node: '' }
   const views = createWebRemoteViews({
     api: (action, body) => backend.call(action, { body }),
@@ -23,6 +23,11 @@ export function createWebView({ backend, session, base, anon, emit, works = view
     who = next
     login = { key: null, node: '' }
     views.endAll('web_ended')
+  })
+  win.addEventListener?.('pagehide', () => {
+    for (const id of views.endAll('viewer_ended')) {
+      backend.ping('term_view_report', { body: { id, state: 'ended' }, keepalive: true }).catch(e => log('[ASN]', `web view leave not reported: ${String(e?.message ?? e)}`))
+    }
   })
   let checked = null
   const available = () => (checked ??= works())

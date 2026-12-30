@@ -286,6 +286,7 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
   return {
     async start(toNode, partner, machine, scope = 'view') {
       if (scope !== 'view' && scope !== 'input') throw new Error(t('view_start.failed'))
+      if (scope === 'input') await typing.freed()
       if (views.size >= MAX_OPEN) throw new Error(t('view_start.too_many'))
       const id = uuid()
       const nowS = Math.floor(now() / 1000)
@@ -339,7 +340,9 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
       set(id, 'ended')
     },
     endAll(code) {
-      for (const id of [...views.keys()]) setEnd(id, code)
+      const ids = [...views.keys()]
+      for (const id of ids) setEnd(id, code)
+      return ids
     },
     open: () => views.size,
   }

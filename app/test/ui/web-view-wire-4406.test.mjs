@@ -31,7 +31,7 @@ async function rig({ on = {}, view = {} } = {}) {
   const nap = view.viewDeps?.sleep ?? tick
   const target = await subtle.generateKey({ name: 'Ed25519' }, true, ['sign'])
   const nodeNow = () => `web-${loginOfToken(session.token()) || session.token()}`
-  const calls = [], events = [], logs = [], keys = [], sent = []
+  const calls = [], events = [], logs = [], keys = [], sent = [], pings = []
   const peer = { onEvent: null, key: null, s: null, accept: true, ended: '' }
   const answers = {
     whoami: () => ({ node: nodeNow(), bell_topic: 'x' }),
@@ -52,6 +52,7 @@ async function rig({ on = {}, view = {} } = {}) {
     ...on,
   }
   const backend = {
+    ping: async (...a) => { pings.push(a) },
     call: async (action, opts) => {
       if (!session.signedIn()) throw Object.assign(new Error('尚未登入，請先登入'), { code: 'auth:signed_out' })
       calls.push([action, opts?.body])
@@ -71,7 +72,7 @@ async function rig({ on = {}, view = {} } = {}) {
   for (const name of [FRAME_EVENT, END_EVENT]) await host.listen(name, p => events.push([name, p]))
   const start = (partner = '小乙', scope) => host.invoke('term_view_remote_start', { toNode: 'pc-1', partner, machine: '工作機', ...(scope ? { scope } : {}) })
   const frame = async (seq, text) => c.sealWire(peer.key, te.encode(`asn-view-frame-v1|${peer.s.id}|t2d|${seq}`), seq, te.encode(JSON.stringify({ text, cursor_x: 0, cursor_y: 0, cols: 80, rows: 24 })))
-  return { session, sent, calls, events, logs, keys, peer, host, start, frame, names: () => calls.map(([a]) => a).filter(a => a !== 'term_view_report') }
+  return { session, sent, pings, calls, events, logs, keys, peer, host, start, frame, names: () => calls.map(([a]) => a).filter(a => a !== 'term_view_report') }
 }
 const ended = r => r.events.filter(([n]) => n === END_EVENT).map(([, p]) => p.text)
 
@@ -209,6 +210,19 @@ test('#4406 網頁打字走跟電腦同一組指令：講明是打字，字經�
   assert.deepEqual(await Promise.all(r.sent.map(async ([e, p]) => [e, (await openInput(ik, got.id, p.w)).keys])), [['input', { d: 'ls\r' }]])
   r.session.clearToken()
   await assert.rejects(r.host.invoke('term_view_remote_input', { id: got.id, data: 'x', paste: false }), e => e.message.includes(zh('view_input.not_open')), '登出當下就不收字')
+})
+
+test('#4406 關掉或重新整理網頁：當下就跟後台說結束，那台不用等，字也不再送', async () => {
+  const win = new EventTarget()
+  const r = await rig({ view: { win } })
+  const got = await r.start('小乙', 'input')
+  await until('開了頻道', () => r.peer.onEvent !== null)
+  win.dispatchEvent(new Event('pagehide'))
+  assert.deepEqual(r.pings, [['term_view_report', { body: { id: got.id, state: 'ended' }, keepalive: true }]])
+  await assert.rejects(r.host.invoke('term_view_remote_input', { id: got.id, data: 'x', paste: false }), e => e.message.includes(zh('view_input.not_open')))
+  await until('結束', () => ended(r).length === 1)
+  win.dispatchEvent(new Event('pagehide'))
+  assert.equal(r.pings.length, 1, '沒有開著的就不打後台')
 })
 
 test('#4406 網頁主機沒有看畫面的能力時，看和打字都說不支援', async () => {

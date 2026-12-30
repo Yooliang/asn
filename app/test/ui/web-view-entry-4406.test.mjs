@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { P, backend, mountPane, settle } from '../helpers/saved-loc-pane.mjs'
 import { ActionBar } from '../../ui/lib/chat/actionbar.mjs'
@@ -99,6 +100,12 @@ test('#4406 網頁打字：看著畫面打一句按送出，直接打進那台�
   assert.ok(typed.sent.every(a => a[0] === 'i1'))
   assert.deepEqual(m.emitted('send') ?? [], [], '不寄成訊息')
 }))
+
+test('#4406 網頁的名單頁把打字交給對話窗格，不因為是網頁就拿掉', () => {
+  const src = readFileSync(new URL('../../ui/pages/list/core-roster.mjs', import.meta.url), 'utf8')
+  assert.match(src, /remoteInput: remoteInputApi[^\n]*\} = transportsFor\(caps\)/)
+  assert.match(src, /^export \{ remoteInputApi as deskRemoteInput \}$/m)
+})
 
 test('#4406 網頁窄版看畫面時：按鍵按得了，按了就打進那台', () => withPane({ narrow: true }, async (m, _starts, frame, typed) => {
   await press(m, narrowBtn(m))
