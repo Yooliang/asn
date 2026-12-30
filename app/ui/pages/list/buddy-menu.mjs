@@ -112,7 +112,7 @@ export const buddyModel = reactive({ show: false, state: 'none', reason: '', cur
 function resetBuddyModel() { Object.assign(buddyModel, { show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null }) }
 export const buddySlots = computed(() => {
   const c = buddyMenuFriend.value
-  if (!c || !buddyOpItems.value.length || opNeverWorks('model', c)) return null
+  if (!c || !buddyOpItems.value.length || opNeverWorks('model', c, buddyOpsCtx.value)) return null
   const s = barSlots(c, { selfNode: info.node, api: true, ops: buddyOpsCtx.value, modelQuery: buddyModel.show ? buddyModel : null })
   return { model: s[2] }
 })
