@@ -31,17 +31,11 @@ impl StuckGuard {
     }
 }
 
-/// 一輪的對外動作
 pub trait Sink {
-    /// 開程序控制代碼（讀結束碼用）
     fn open(&self, pid: u32) -> Option<Box<dyn ProcHandle>>;
-    /// 事件記錄那一段的白話；沒有就 None
     fn event_text(&self, pid: Option<u32>) -> Option<String>;
-    /// 寫一行事故紀錄（程式紀錄與 mux.log）
     fn record(&self, line: &str);
-    /// 把夥伴交給自動接回（`resume` 為假＝十分鐘內第二次，只通知）。正式環境丟到另一條執行緒
-    fn resume(&self, partners: Vec<Member>, resume: bool);
-    /// 卡死處置（#1897 ④）：確認後結束記錄的終端服務；`expected`、`seq`＝判成心跳停了那一輪，心跳所屬的（程序編號, 建立時間）與停在的 seq。預設不處置（不接這個功能的環境、舊的測試用接收端）
+    fn resume(&self, inc: &Incident);
     fn dispose_stuck(&self, _expected: (u32, u64), _seq: u64) -> Disposal {
         Disposal::Cancelled("這個環境不處理卡死".to_string())
     }
@@ -173,9 +167,11 @@ fn report(inc: &Incident, reason: &str, last_alive: Option<u64>, event: Option<&
     if keyless > 0 {
         sink.record(&keyless_incident_line(keyless));
     }
-    queue_notice(ctx.work_dir, inc.partners.len(), inc.resume, now);
+    if !(inc.resume && inc.announced) {
+        queue_notice(ctx.work_dir, inc.partners.len(), inc.resume, now);
+    }
     if !inc.partners.is_empty() {
-        sink.resume(inc.partners.clone(), inc.resume);
+        sink.resume(inc);
     }
 }
 
@@ -367,8 +363,8 @@ mod tests {
         fn record(&self, line: &str) {
             self.records.borrow_mut().push(line.to_string());
         }
-        fn resume(&self, partners: Vec<Member>, resume: bool) {
-            self.resumes.borrow_mut().push((partners, resume));
+        fn resume(&self, inc: &Incident) {
+            self.resumes.borrow_mut().push((inc.partners.clone(), inc.resume));
         }
         fn dispose_stuck(&self, expected: (u32, u64), seq: u64) -> Disposal {
             self.args.set(Some((expected, seq)));
@@ -626,7 +622,7 @@ mod tests {
         assert_eq!(*rig.resumes.borrow(), vec![(s(&["甲"]), true)]);
         assert_eq!(e.mail_view(now), (s(&["甲"]), vec![]), "信先留著，不當成自己結束");
         assert_eq!(read_notice(e.dir.path()).map(|n| (n.0, n.1)), Some((1, true)));
-        assert_eq!((e.w.last_crash_resume_at, e.w.last_resume_at), (Some(now), None), "不占服務中斷的接回額度");
+        assert_eq!((e.w.crash_resumed.clone(), e.w.last_resume_at), (vec![("甲".into(), now)], None), "不占服務中斷的接回額度");
         assert!(rig.log().contains("夥伴程式異常結束（結束碼 0xC0000409）"), "{}", rig.log());
     }
 
@@ -654,10 +650,9 @@ mod tests {
         let inc = e.ended(&at(M2, &[]), &[], &["甲"], now, &rig).unwrap();
         assert_eq!((inc.partners.clone(), inc.resume), (s(&["乙", "甲"]), true));
         assert_eq!(*rig.resumes.borrow(), vec![(s(&["乙", "甲"]), true)], "只接回一次");
-        assert_eq!((e.w.last_resume_at, e.w.last_crash_resume_at), (Some(now), None));
+        assert_eq!((e.w.last_resume_at, e.w.crash_resumed.len()), (Some(now), 0));
         let log = rig.log();
         assert!(log.contains("這個平台讀不到結束碼；夥伴程式異常結束"), "服務原因後接當掉那句：{log}");
-        // 服務事故的名單原本只有當掉的那位（先拿掉了）：接回要重算
         let (mut e, rig) = (Env::new(), Rig::new(Disposal::Done));
         e.round(&at(M1, &["甲"]), 0, &rig);
         let inc = e.ended(&at(M2, &[]), &[], &["甲"], TICK_MS, &rig).unwrap();
@@ -694,15 +689,40 @@ mod tests {
         e.ended(&at(M1, &["乙", "丙"]), &[], &["甲"], TICK_MS, &rig).unwrap();
         clear_notice(e.dir.path());
         let now = 2 * TICK_MS;
-        let second = e.ended(&at(M1, &["丙"]), &[], &["乙"], now, &rig).unwrap();
-        assert!(!second.resume, "十分鐘內第二次只通知");
-        assert!(e.mail_view(now).0.contains(&"乙".into()), "仍保留");
+        let second = e.ended(&at(M1, &["丙"]), &[], &["甲"], now, &rig).unwrap();
+        assert!(!second.resume, "同一位十分鐘內第二次只通知");
+        assert!(e.mail_view(now).0.contains(&"甲".into()), "仍保留");
         assert_eq!(read_notice(e.dir.path()).map(|n| (n.0, n.1)), Some((1, false)));
         let service = e.round(&at(M2, &[]), 3 * TICK_MS, &rig).unwrap();
         assert_eq!((service.partners.clone(), service.resume), (s(&["丙"]), true));
-        // 滿十分鐘後當掉又可以接
-        let later = e.ended(&at(M2, &[]), &[], &["丁"], TICK_MS + crate::launch::mux_watch::RESUME_GAP_MS, &rig).unwrap();
+        let later = e.ended(&at(M2, &[]), &[], &["甲"], TICK_MS + crate::launch::mux_watch::RESUME_GAP_MS, &rig).unwrap();
         assert!(later.resume);
+    }
+
+    #[test]
+    fn _2736_不同的夥伴十分鐘內先後當掉_每一位都接回() {
+        let (mut e, rig) = (Env::new(), Rig::new(Disposal::Done));
+        e.round(&at(M1, &["甲", "乙", "丙"]), 0, &rig);
+        e.ended(&at(M1, &["乙", "丙"]), &[], &["甲"], TICK_MS, &rig).unwrap();
+        assert_eq!(read_notice(e.dir.path()).map(|n| (n.0, n.1)), Some((1, true)));
+        clear_notice(e.dir.path());
+        e.ended(&at(M1, &["丙"]), &[], &["乙"], 6 * TICK_MS, &rig).unwrap();
+        assert_eq!(read_notice(e.dir.path()), None, "十分鐘內講過正在接回，後面的只寄接回結果，不多占一小時六則的額度");
+        e.ended(&at(M1, &[]), &[], &["丙"], 7 * TICK_MS, &rig).unwrap();
+        assert_eq!(*rig.resumes.borrow(), vec![(s(&["甲"]), true), (s(&["乙"]), true), (s(&["丙"]), true)]);
+    }
+
+    #[test]
+    fn _2736_同一輪一位剛接回過一位沒有_只擋那一位_重開後還記得() {
+        let (mut e, rig) = (Env::new(), Rig::new(Disposal::Done));
+        e.round(&at(M1, &["甲", "乙"]), 0, &rig);
+        e.ended(&at(M1, &["乙"]), &[], &["甲"], TICK_MS, &rig).unwrap();
+        e.w = Watch::load(&e.dir.path().join(crate::launch::mux_watch::STATE_FILE), None);
+        let both = e.ended(&at(M1, &[]), &[], &["甲", "乙"], 2 * TICK_MS, &rig).unwrap();
+        assert_eq!((both.partners.clone(), both.resume, both.cooling.clone()), (s(&["甲", "乙"]), true, s(&["甲"])));
+        let gap = crate::launch::mux_watch::RESUME_GAP_MS;
+        let first_only = e.ended(&at(M1, &[]), &[], &["甲", "乙"], TICK_MS + gap, &rig).unwrap();
+        assert_eq!(first_only.cooling, s(&["乙"]), "各自從自己上次接回算十分鐘");
     }
 
     #[test]
