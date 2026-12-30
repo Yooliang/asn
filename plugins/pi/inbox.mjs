@@ -221,7 +221,7 @@ export const RESPONSIVE_NOTE = '你是 ASN 的聊天對象：耗時的工作（�
 const LEGACY_RESPONSIVE_NOTES = ['你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要問人時用寄信，不要用會跳選項框的工具（AskUserQuestion）；框沒人按時你會卡住，信也收不到。', '你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步），問其他夥伴請用寄信。']
 const hasResponsiveNote = text => text.split('\n').some(l => { const s = l.endsWith('\r') ? l.slice(0, -1) : l; return s === RESPONSIVE_NOTE || LEGACY_RESPONSIVE_NOTES.includes(s) })
 const hasReplyLine = text => text.split('\n').some(l => l.startsWith('【要回信】'))
-const isFrame = text => /^\[ASN_HEAD\]\r?\n/.test(text)
+const isFrame = text => /^\[ASN_HEAD\][^\S\n]*\n/.test(text)
 
 export function formatInjection(entry) {
   let text = String(entry.text)
