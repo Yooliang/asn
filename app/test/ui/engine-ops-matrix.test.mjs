@@ -72,7 +72,7 @@ test('ASN 自己跑的 Grok 背景工作者（名單 engine=grok、沒有 kind�
   assert.equal(ok(worker, 'handover').ok, true)
 })
 
-test('缺口：Codex 視窗應該能「關閉」', { todo: '電腦端只會找 Claude 的視窗，Codex 沒有對應的關閉路徑' }, () => {
+test('缺口：Codex 視窗應該能「關閉」', { todo: '寫好了，入口（CODEX_MANAGE_UI）先關著，等真機試過再打開' }, () => {
   assert.equal(ok(P('小乙', 'codex'), 'close').ok, true)
 })
 
