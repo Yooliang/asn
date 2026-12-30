@@ -215,9 +215,10 @@ pub(super) fn is_selected_marker(c: char) -> bool {
     matches!(c, '>' | '●' | '▶' | '❯')
 }
 
-/// 依終端種類找提問。pi 1.4 的選單用「→ 」當選中記號、其他選項只縮排，跟 grok 的「>」同一種樣式（#483）：
-/// 只在 pi 的終端把行首的「→」當成「>」解析；grok、agy 畫面裡的「→」（例如輸出裡的箭頭）一律當一般文字，不會被誤認成選單
 pub(super) fn classify_prompt_for(profile: &str, text: &str) -> Option<ScreenPrompt> {
+    if profile == "grok" {
+        return super::grok_prompt::grok_prompt(text).or_else(|| classify_prompt(text));
+    }
     if profile != "pi" {
         return classify_prompt(text);
     }
