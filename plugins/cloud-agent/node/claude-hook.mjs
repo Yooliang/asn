@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, env, makeLog } from './lib.mjs'
+import { cfg, env, heldNameOf, makeLog } from './lib.mjs'
 import { noteLimit, noteOk, noteTooFast } from './report-data.mjs'
 
 const log = makeLog(path.join(cfg.home, 'hook.log'))
@@ -40,7 +40,8 @@ async function onHook(h, name) {
   }
 }
 
-const name = env('CLOUD_HOOK_NAME') || cfg.names[0]
+const said = env('CLOUD_HOOK_NAME')
+const name = said ? heldNameOf(said) : cfg.names[0]
 const kept = process.argv[2]
 try {
   const text = fs.readFileSync(kept ?? 0, 'utf8')

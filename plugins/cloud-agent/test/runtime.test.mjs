@@ -64,7 +64,7 @@ test('參考實作 recv.mjs：信先寫進 inbox.jsonl 才 ack；金鑰被撤銷
     assert.equal(st.presences[0]?.kind, 'cloud-agent-node')
     assert.match(st.presences[0]?.version ?? '', /^\d+\.\d+\.\d+$/)
     assert.equal(st.presences[0]?.status, 'online')
-    assert.deepEqual(st.presences[0]?.caps, { cloud_presence: 1 })
+    assert.deepEqual(st.presences[0]?.caps, { cloud_presence: 1, partner_ops: 1 })
     assert.equal(st.presences[0]?.update_state, undefined, '不知道最新版就不編造 update_state')
     child.kill()
 

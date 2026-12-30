@@ -1,0 +1,53 @@
+import { api, cfg, saveName } from './lib.mjs'
+import { moveReport, rosterFields } from './report-data.mjs'
+
+const RESEND_MS = [500, 1500, 4000]
+const no = detail => ({ status: 'failed', detail })
+
+async function rename(people, i, name, renamed) {
+  if (!name) return no('沒有收到新名字，請再試一次')
+  const windows = people.map(({ name: now, partner_id, engine }, k) => ({ name: k === i ? name : now, partner_id, engine }))
+  let res
+  try { res = await api('partner_sync', { method: 'POST', body: { windows } }) }
+  catch (e) {
+    if (e.status < 500) return no('ASN 沒有收下這個名字，名字沒有改，請換一個')
+    await renamed(null)
+    return { status: 'unconfirmed', detail: 'ASN 沒有回應，還不確定有沒有改成' }
+  }
+  if (res.dropped?.length || res.refused?.includes(people[i].partner_id)) return no('ASN 沒有收下這個名字，名字沒有改，請換一個')
+  const was = cfg.names[i]
+  saveName(i, name)
+  moveReport(was, name)
+  await renamed({ i, was })
+  return { status: 'ok', result: { new_name: name } }
+}
+
+async function run(op, { people, presence, renamed }) {
+  const i = people.findIndex(p => p.partner_id && p.partner_id === op.partner_id)
+  if (i < 0) return no('這個雲端節點上沒有這位夥伴，請重新整理名單')
+  if (op.op === 'info') return { status: 'ok', result: { kind: 'cloud', engine: cfg.engine, status: rosterFields(cfg.names[i]).status ?? presence().status } }
+  if (op.op === 'rename') return await rename(people, i, op.new_name, renamed)
+  return no('這是雲端夥伴，沒有視窗，不能從這裡操作')
+}
+
+async function tell(id, answer, log) {
+  for (const wait of [...RESEND_MS, null]) {
+    try { await api('partner_op_result', { method: 'POST', body: { id, ...answer } }); return }
+    catch (e) {
+      if (e.status < 500 || wait === null) { log(`partner_op_result failed ${id}: ${e.message}`); return }
+      await new Promise(r => setTimeout(r, wait))
+    }
+  }
+}
+
+export async function takeOps({ partners, presence, renamed, log }) {
+  let ops
+  try { ({ ops } = await api('partner_op_pending')) } catch (e) { if (e.status !== 403 && e.status !== 404) log(`partner_op_pending failed: ${e.message}`); return }
+  for (const op of ops ?? []) {
+    let answer
+    try { answer = await run(op, { people: await partners(), presence, renamed }) }
+    catch (e) { log(`partner_op ${op.op} failed: ${e.message}`); answer = no('雲端夥伴那邊沒有做成，請稍後再試') }
+    log(`partner_op ${op.op} ${answer.status}`)
+    await tell(op.id, answer, log)
+  }
+}

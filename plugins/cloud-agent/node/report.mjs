@@ -1,4 +1,4 @@
-import { cfg, Fail } from './lib.mjs'
+import { cfg, Fail, nameOf } from './lib.mjs'
 import { noteLimit, noteOk } from './report-data.mjs'
 
 const USAGE = `用法：
@@ -14,7 +14,7 @@ function main(argv) {
     if (!/^--(as|until)$/.test(k) || i + 1 >= rest.length) throw new Fail(1, `不認得的參數，或少了內容：${k}\n${USAGE}`)
     a[k.slice(2)] = rest[++i]
   }
-  const name = a.as ?? cfg.names[0]
+  const name = a.as === undefined ? cfg.names[0] : nameOf(a.as)
   if (!cfg.names.includes(name)) throw new Fail(1, `ASN_CLOUD_NAMES 裡沒有「${a.as}」`)
   if (what === 'limit') {
     const until = a.until === undefined ? undefined : /^\d+$/.test(a.until) ? Number(a.until) * 1000 : Date.parse(a.until)

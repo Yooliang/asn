@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, ensureDir, oneAtATime, writeAtomic } from './lib.mjs'
+import { cfg, ensureDir, nameOf, oneAtATime, writeAtomic } from './lib.mjs'
 
 export const reportFile = path.join(cfg.home, 'report.json')
 const HOUR_MS = 3_600_000, LONGEST_MS = 8 * 24 * HOUR_MS
@@ -9,12 +9,20 @@ function readAll() {
   try { const d = JSON.parse(fs.readFileSync(reportFile, 'utf8')); return d && typeof d === 'object' && !Array.isArray(d) ? d : {} } catch { return {} }
 }
 export const reportOf = name => readAll()[name] ?? {}
-function change(name, edit) {
+function change(said, edit) {
   ensureDir(cfg.home)
   oneAtATime(reportFile, () => {
-    const all = readAll()
+    const all = readAll(), name = nameOf(said)
     all[name] = edit(all[name] ?? {})
     writeAtomic(reportFile, JSON.stringify(all))
+  })
+}
+
+export function moveReport(from, to) {
+  if (!readAll()[from]) return
+  oneAtATime(reportFile, () => {
+    const { [from]: mine, ...rest } = readAll()
+    writeAtomic(reportFile, JSON.stringify({ ...rest, [to]: mine }))
   })
 }
 

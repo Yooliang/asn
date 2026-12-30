@@ -1,4 +1,5 @@
 import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, headText, need, ownerOf, postOnce, publicAnonKey, readJsonl, recordOf, roomSender, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
+import { takeOps } from './ops.mjs'
 import { limitNotice, limitNow, reportOf, rosterFields } from './report-data.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -193,7 +194,7 @@ async function pull(why, scope = 'full') {
       const mark = link?.mark()
       let early, late = null
       try { early = await pullFirst() } catch (e) { late = e; ledger?.hold() }
-      if (cur === 'full') { pulledFull = true; await pullMail(mark, late !== null) }
+      if (cur === 'full') { pulledFull = true; await pullMail(mark, late !== null); await takeOps({ partners: () => partnersOf(agentsNow()), presence, renamed, log }) }
       if (late) throw late
       await pullRooms(early)
       cur = again
@@ -235,18 +236,21 @@ async function asnPresence() {
   const platform = { linux: 'linux', win32: 'windows', darwin: 'macos' }[process.platform]
   const body = { window_name: String(cfg.names[0] ?? 'Agent').slice(0, 40), version: ASN_VERSION,
     ...(platform ? { platform } : {}), status: pres.status === 'busy' ? 'busy' : pres.status === 'waiting' ? 'away' : 'online',
-    kind: 'cloud-agent-node', caps: { cloud_presence: 1 } }
+    kind: 'cloud-agent-node', caps: { cloud_presence: 1, ...(bellUp || cfg.pollMs <= OPS_WAIT_MS ? { partner_ops: 1 } : {}) } }
   const latest = verParts(latestVersion), mine = verParts(ASN_VERSION)
   if (latest && mine) body.update_state = latest.some((n, i) => n > mine[i] && latest.slice(0, i).every((m, j) => m === mine[j])) ? 'available' : 'current'
   try { await api('asn_presence', { method: 'POST', body }); presenceWarned = false }
   catch (e) { if (!presenceWarned) log(`asn_presence failed: ${e.message}（版本回報失敗不擋收信，下一輪再試）`); presenceWarned = true }
 }
-async function roster() {
-  if (halted || Date.now() < blockedUntil) return
+function agentsNow() {
   const pres = presence()
-  const agents = cfg.names.slice(0, 30).map(name => ({ name: name.slice(0, 60), status: pres.status, ...(pres.detail ? { detail: String(pres.detail).slice(0, 80) } : {}), cwd_label: 'cloud', engine: cfg.engine, ...rosterFields(name) }))
+  return cfg.names.slice(0, 30).map(name => ({ name: name.slice(0, 60), status: pres.status, ...(pres.detail ? { detail: String(pres.detail).slice(0, 80) } : {}), cwd_label: 'cloud', engine: cfg.engine, ...rosterFields(name) }))
+}
+async function roster(change) {
+  if (halted || Date.now() < blockedUntil) return
+  const agents = agentsNow()
   const hold = holdFields()
-  try { await api('roster', { method: 'POST', body: { agents, ...hold } }); if (warned) log('roster ok again'); warned = false; if (hold) heldUntil = hold.inbox_hold_until }
+  try { await api('roster', { method: 'POST', body: { agents: change ? agents.map((a, i) => (i === change.i ? { ...a, renamed_from: change.was } : a)) : agents, ...hold } }); if (warned) log('roster ok again'); warned = false; if (hold) heldUntil = hold.inbox_hold_until }
   catch (e) {
     if (e.status === 403) { blockedUntil = Date.now() + 3_600_000; if (!warned) log('roster forbidden (403): 沒有 can_roster，每小時才重試') }
     else if (!warned) log(`roster failed: ${e.message}`)
@@ -330,6 +334,12 @@ async function register(agents) {
   }
 }
 
+async function renamed(change) {
+  registered = false
+  if (change) await roster(change)
+}
+
+const OPS_WAIT_MS = 90_000
 let backoff = 1000
 async function connectBell(topic) {
   const anonKey = await publicAnonKey()
@@ -353,7 +363,7 @@ async function connectBell(topic) {
     if (joined && !closed) repace(() => { bellUp = true })
     let m; try { m = JSON.parse(ev.data) } catch { return }
     if (m.event === 'phx_reply' && m.topic === 'realtime:' + topic) {
-      if (m.payload?.status === 'ok') { backoff = 1000; joined = true; repace(() => { bellUp = true }); log('doorbell joined'); void pull('join') }
+      if (m.payload?.status === 'ok') { backoff = 1000; joined = true; repace(() => { bellUp = true }); log('doorbell joined'); void asnPresence(); void pull('join') }
       else { try { ws.close() } catch {}; die('join refused') }
     } else if (m.event === 'broadcast' && m.payload?.event === 'bell') { const scope = bellScope(m); if (scope) void pull('bell', scope) }
     else if (m.event === 'phx_error' || m.event === 'phx_close') { try { ws.close() } catch {}; die(m.event) }

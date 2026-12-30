@@ -35,8 +35,8 @@
       "why": "雲端夥伴沒有這種指令可以執行；送出前擋下並說明"
     },
     "rename": {
-      "status": "partial",
-      "why": "要在它自己那邊改；從 ASN 改的寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "close": {
       "status": "na",
@@ -90,7 +90,7 @@
     },
     "info": {
       "status": "partial",
-      "why": "只有基本資料；完整的寫好了，還沒進主線"
+      "why": "看得到引擎和狀態；型號、資料夾、用量要等自動回報那張"
     },
     "subagents": {
       "status": "partial",
