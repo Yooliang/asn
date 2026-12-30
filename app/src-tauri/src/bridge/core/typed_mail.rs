@@ -437,10 +437,12 @@ impl Core {
                     }
                     Verdict::Unsure => {
                         self.log.line(&format!("id={} submit not confirmed by the plugin", f.mail_id));
+                        self.forget_rules_given(&f.mail_id);
                         f.told || self.tell_flight(&f, SUBMIT_UNSURE_TEXT).await
                     }
                     Verdict::Missed(why) => {
                         self.log.line(&format!("id={} plugin refused the submit: {why}", f.mail_id));
+                        self.forget_rules_given(&f.mail_id);
                         f.told || self.typed_refused(&f.mail_id).await || self.tell_flight(&f, SUBMIT_MISSED_TEXT).await
                     }
                 };

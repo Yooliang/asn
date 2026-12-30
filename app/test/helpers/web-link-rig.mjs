@@ -1,7 +1,7 @@
 import worker from '../../../cloudflare/relay-proxy/worker.js'
 import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from '../../../supabase/functions/_shared/link_internal.ts'
 import { handleLinkToken, LINK_SECRET_ENV, LINK_WEB_ENV, webLinkCaps } from '../../../supabase/functions/_shared/link_token.ts'
-import { handleWhoami } from '../../../supabase/functions/_shared/whoami.ts'
+import { whoamiBody } from '../../../supabase/functions/_shared/whoami.ts'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
 import { createWebServices } from '../../ui/lib/web/web-services.mjs'
@@ -82,7 +82,7 @@ export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '
   const answer = async (url, init, calls = world.calls) => {
     const action = new URL(url).searchParams.get('action')
     calls.push(action)
-    if (action === 'whoami') return reply(200, { ...await handleWhoami({ rpc: async () => ({ data: '0.4.1', error: null }) }, ME), ...await webLinkCaps({ env: envOf, rpc: accountFlag }, ME.id, true) })
+    if (action === 'whoami') return reply(200, { ...whoamiBody(ME), ...await webLinkCaps({ env: envOf, rpc: accountFlag }, ME.id, true) })
     if (action === 'link_token') {
       const res = issue ? await issue() : await handleLinkToken({ env: envOf, now: () => Date.now() + world.tokenShift, limiter: { take: () => true }, rpc: accountFlag }, ME, true)
       if (res.ok) world.issued.push((await res.clone().json()).token)

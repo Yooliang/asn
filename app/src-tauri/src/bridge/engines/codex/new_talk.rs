@@ -31,6 +31,9 @@ impl Seats {
     fn drop_closed(&mut self) {
         self.0.retain(|pid, s| s.started.is_some() && crate::heartbeat::process_started_ms(*pid) == s.started);
     }
+    pub fn windows_in(&self, open: &[String]) -> Vec<u32> {
+        self.0.iter().filter(|(_, s)| open.contains(&s.talk.id)).map(|(pid, _)| *pid).collect()
+    }
 }
 
 #[derive(Default)]

@@ -31,7 +31,7 @@ pub(super) fn read(rollout: &Path, sid: &str, old: Option<&FileTokens>, every_ti
         Ok(Some((input, cache_read, output))) => {
             let now = FileTokens { input, output, cache_creation: 0, cache_read };
             let note = old.filter(|o| now.total() < o.total()).map(|o| (Told::Lower, format!("Codex 累積用量比帳上少（{} < {}），可能續接後重新起算，帳照舊取較大值", now.total(), o.total())));
-            (Ok((now, FileTokens::default())), note)
+            (Ok((now, super::codex_subs::total_under(rollout, sid))), note)
         }
         Ok(None) => (Err(PLAIN.to_string()), Some((Told::Unread, "Codex 對話檔裡還沒有讀得到的累積用量".to_string()))),
         Err(e) => (Err(PLAIN.to_string()), Some((Told::Unread, format!("Codex 對話檔打不開：{e}")))),

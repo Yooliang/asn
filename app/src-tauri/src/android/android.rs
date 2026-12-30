@@ -224,33 +224,29 @@ pub async fn term_view_remote_start(window: tauri::WebviewWindow, app: State<'_,
     if !crate::consent::label_ok(window.label()) {
         return Err(crate::consent::VIEW_NOT_VERIFIED.into());
     }
-    crate::consent::gate_start(&app.data_dir, sc, &to_node, &partner, challenge.as_deref())?;
+    let kept = crate::consent::gate_start(&app.data_dir, sc, &to_node, challenge.as_deref())?;
+    if let Err(e) = &kept {
+        elog!("[consent] the phone check was not kept, the next one asks again: {e}");
+    }
     let url = net.0.clone().ok_or("這支手機現在連不上即時頻道，不能看畫面")?;
     let relay = relay_of(&app)?;
     let handle = window.app_handle().clone();
     let backend = std::sync::Arc::new(crate::LiveBackend::new(handle.clone(), relay, app.data_dir.clone()));
     let begun = crate::view_d::start_view(backend.as_ref(), views.inner(), inputs.inner(), &app.node, to_node, partner, machine, scope.as_deref(), crate::auth::now_ms()).await?;
-    // 回給畫面的資料多帶有沒有確認過（不帶指紋）
     let started = crate::view_d::started_view_json(&begun);
     let sink = std::sync::Arc::new(crate::LiveSink::new(handle, window.label().to_string()));
+    if kept.is_ok() {
+        crate::rt::spawn(crate::consent::end_when_over(app.data_dir.clone(), views.inner().clone(), begun.id.clone()));
+    }
     crate::view_d::spawn_view(backend, sink, views.inner().clone(), inputs.inner().clone(), url, begun);
     Ok(started)
 }
 
 #[tauri::command]
-pub fn term_view_remote_granted(window: tauri::WebviewWindow, to_node: String, partner: String) -> bool {
-    crate::consent::label_ok(window.label()) && crate::consent::granted(&to_node, &partner)
+pub fn term_view_remote_granted(window: tauri::WebviewWindow, app: State<'_, App>) -> bool {
+    crate::consent::label_ok(window.label()) && crate::consent::granted(&app.data_dir)
 }
 
-#[tauri::command]
-pub fn term_view_remote_revoke(window: tauri::WebviewWindow) {
-    if crate::consent::label_ok(window.label()) {
-        crate::consent::revoke_grant();
-    }
-}
-
-/// 本人在下方輸入框打的字（#1378）：和電腦版同名同參數。只送到開著的打字工作階段：那台接受了（那邊的人按過允許或符合免問）、
-/// 這台驗過那台的簽章之後才登記（view_d_input）；沒登記、已結束、停住的一律回錯。畫面藏起來（暫停）時也不送
 #[tauri::command]
 pub async fn term_view_remote_input(views: State<'_, std::sync::Arc<crate::view_remote::RemoteViews>>, inputs: State<'_, std::sync::Arc<crate::view_d_input::RemoteInputs>>, id: String, data: String, paste: Option<bool>) -> Result<(), String> {
     if views.want(&id) != crate::view_remote::Want::Watching {
@@ -259,16 +255,13 @@ pub async fn term_view_remote_input(views: State<'_, std::sync::Arc<crate::view_
     crate::view_d_input::send(inputs.inner(), &id, &data, paste.unwrap_or(false), crate::auth::now_ms()).await
 }
 
-/// 打字的畫面不在前景（被藏起來）
 const NOT_SHOWN: &str = "畫面不在前景，這段沒有送出，請回到終端畫面再打";
 
-/// 暫停（畫面藏起來）或繼續
 #[tauri::command]
-pub fn term_view_remote_set(views: State<'_, std::sync::Arc<crate::view_remote::RemoteViews>>, id: String, paused: bool) {
-    crate::view_d::set_paused(views.inner(), &id, paused);
+pub fn term_view_remote_set(app: State<'_, App>, views: State<'_, std::sync::Arc<crate::view_remote::RemoteViews>>, id: String, paused: bool) {
+    crate::consent::set_paused(&app.data_dir, views.inner(), &id, paused);
 }
 
-/// 本人按「結束」
 #[tauri::command]
 pub fn term_view_remote_stop(views: State<'_, std::sync::Arc<crate::view_remote::RemoteViews>>, id: String) {
     crate::view_d::stop(views.inner(), &id);
