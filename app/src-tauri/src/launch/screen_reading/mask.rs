@@ -61,6 +61,7 @@ fn rules() -> &'static [(Regex, Swap)] {
     static R: OnceLock<Vec<(Regex, Swap)>> = OnceLock::new();
     R.get_or_init(|| {
         let (line, strong, said) = (words("line"), format!("{}|{}", words("line"), words("strong")), words("said"));
+        let type_in = words("type_in");
         let any = format!("{strong}|{}", words("value"));
         let named = r#"[A-Za-z0-9_-]*(?:\\?["'`\])])*(?:\s*\([^)]*\))?"#;
         let list: Vec<(String, Swap)> = vec![
@@ -79,7 +80,7 @@ fn rules() -> &'static [(Regex, Swap)] {
             (format!(r"(\s-U\s*[^\s%/]+%){VALUE}"), after_first),
             (format!(r"(?i)(\bnet\s+use\b.*?/user:\S+\s+){VALUE}"), after_first),
             (format!(r"(\bopenssl\b.*?\s-k\s+){VALUE}"), after_first),
-            (format!(r"(?i)(\b(?:enter|use|type|paste|輸入|输入)\s(?:(?:the|this|your|a)\s)?code:?\s+)(?-i:[A-Z0-9]{{3,}}(?:-[A-Z0-9]{{3,}})+)"), after_first),
+            (format!(r"(?i)(\b(?:{type_in})\s(?:(?:the|this|your|a)\s)?code:?\s+)(?-i:[A-Z0-9]{{3,}}(?:-[A-Z0-9]{{3,}})+)"), after_first),
             (r"(?i)(\b(?:echo|printf)\s+)[^|]+(\|.*(?:sudo\s+-S|stdin|passwd|login|token))".into(), between),
             (r"(?i)\bbearer\s+\S+".into(), whole),
             (r"\b[A-Za-z0-9]{4,8}(?:-[A-Za-z0-9]{4,8})+\b|\b[A-Z0-9]{8,12}\b".into(), if_code),
@@ -101,6 +102,30 @@ fn bare(line: &str) -> &str {
 
 fn in_run(c: &char) -> bool {
     c.is_ascii_alphanumeric() || "+/=_.~-".contains(*c)
+}
+
+fn asks_below() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| Regex::new(&format!(r"(?i)(?:{}|{}|{})[^:：]{{0,30}}[:：]\s*$", words("line"), words("strong"), words("value"))).unwrap())
+}
+
+fn picks_one() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| Regex::new(r"^(?:[❯›>→]\s*)?\d[.)]\s").unwrap())
+}
+
+fn hide_answers_below(lines: &mut [String]) {
+    for at in 0..lines.len() {
+        if !asks_below().is_match(bare(&lines[at])) {
+            continue;
+        }
+        let Some(below) = (at + 1..lines.len().min(at + 4)).find(|i| !bare(&lines[*i]).is_empty()) else { continue };
+        let answer = bare(&lines[below]).to_string();
+        if picks_one().is_match(&answer) {
+            continue;
+        }
+        lines[below] = lines[below].replace(&answer, HIDDEN);
+    }
 }
 
 fn hide_wrapped(lines: &mut [String]) {
@@ -134,6 +159,7 @@ pub(super) fn mask(text: &str) -> String {
             *line = HIDDEN.into();
         }
     }
+    hide_answers_below(&mut lines);
     hide_wrapped(&mut lines);
     lines.iter().map(|l| mask_line(l)).collect::<Vec<_>>().join("\n")
 }
