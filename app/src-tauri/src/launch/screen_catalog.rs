@@ -7,9 +7,6 @@
 //! - 名單上的說明：`label_of(code)`
 //! - 提醒與終端畫面上的一行提示：產出 `ui/lib/launch/stuck-screens.mjs`（前端不能呼叫 Rust 的同步函式，
 //!   而且網頁與手機版也要能用，所以由本檔的測試產出一份進版控的檔案；內容不一致測試就紅）
-//!
-//! 新增一種畫面：在 `ClaudeScreenKind` 加變體，再在 `SCREEN_CATALOG` 加一列，然後執行
-//! `ASN_REGEN_SCREENS=1 cargo test --lib screen_catalog` 重產前端檔案。其他地方不用、也不准再寫清單。
 
 #![cfg_attr(not(test), allow(dead_code))]
 
