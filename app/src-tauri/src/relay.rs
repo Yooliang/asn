@@ -224,6 +224,7 @@ mod bodies;
 mod builders;
 mod pair_bodies;
 mod client;
+mod resume_ride;
 mod inbox_calls;
 mod presence_loop;
 mod trouble;
