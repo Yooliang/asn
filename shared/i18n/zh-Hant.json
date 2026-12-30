@@ -224,6 +224,8 @@
   "partner.new_chat_old": "那台電腦的 ASN 還不能這樣開新對話，請先更新",
   "partner.new_chat_told": "已開新對話：沒有請它寫交接，新對話只帶著最近往來的信",
   "partner.new_chat_who": "這種夥伴還不能從這裡開新對話",
+  "partner.no_window_acp": "在背景執行，沒有視窗",
+  "partner.no_window_cloud": "在雲端執行，沒有視窗",
   "partner.op_model_not_sent": "上一次切換模型還在做，這次沒有送出。等它做完再試。",
   "partner.op_model_queued": "已排隊：它做完這一輪才會切換模型，沒換成不會另外通知。",
   "partner.op_model_queued_told": "已排隊：它做完這一輪才會切換模型，沒換成會在對話裡告訴你。",
