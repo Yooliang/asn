@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
 import { attachId, inWorld, realPdf, realWebp, webpWith } from './_attach-world.mjs'
 
 const TO = ['--to', 'W/小明', '--no-reply', '--body', 'x']
@@ -82,11 +81,11 @@ test('#6357 attach.mjs：不認得的型別拒絕存檔，不去下載', () => i
   assert.deepEqual(w.steps(), ['attach_url'])
 }))
 
-test('#6357 send.mjs --file：資料夾與具名管線不是檔案，講明原因，不連網路', { skip: process.platform === 'win32' && '這台沒有具名管線' }, () => inWorld({}, async w => {
-  const dir = path.join(w.dir, '資料夾.txt'), pipe = path.join(w.dir, '管線.txt')
+test('#6357 send.mjs --file：資料夾與裝置不是檔案，講明原因，不連網路', { skip: process.platform === 'win32' && '這台沒有 /dev/null' }, () => inWorld({}, async w => {
+  const dir = path.join(w.dir, '資料夾.txt'), device = path.join(w.dir, '裝置.txt')
   fs.mkdirSync(dir)
-  assert.equal(spawnSync('mkfifo', [pipe]).status, 0)
-  for (const f of [dir, pipe]) {
+  fs.symlinkSync('/dev/null', device)
+  for (const f of [dir, device]) {
     const r = await w.run('send.mjs', ...TO, '--file', f)
     assert.equal(r.status, 1)
     assert.ok(r.stderr.includes(`不是檔案：${f}`), r.stderr)
