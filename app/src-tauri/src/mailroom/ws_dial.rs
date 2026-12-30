@@ -12,7 +12,7 @@ use tokio_tungstenite::{client_async_tls, connect_async, MaybeTlsStream, WebSock
 type Dialed = (WebSocketStream<MaybeTlsStream<TcpStream>>, Response);
 
 const MAX_ANSWER: usize = 8 * 1024;
-const TUNNEL_WAIT: Duration = Duration::from_secs(20);
+const PROXY_WAIT: Duration = if cfg!(test) { Duration::from_secs(2) } else { Duration::from_secs(20) };
 
 pub async fn dial(req: impl IntoClientRequest + Unpin) -> Result<Dialed, Error> {
     dial_via(req, &Matcher::from_system()).await
@@ -21,8 +21,8 @@ pub async fn dial(req: impl IntoClientRequest + Unpin) -> Result<Dialed, Error> 
 async fn dial_via(req: impl IntoClientRequest + Unpin, proxies: &Matcher) -> Result<Dialed, Error> {
     let req = req.into_client_request()?;
     let Some((proxy, to)) = way(proxies, req.uri()) else { return connect_async(req).await };
-    let tunnel = tokio::time::timeout(TUNNEL_WAIT, tunnel(&proxy, &to)).await.unwrap_or_else(|_| Err(ErrorKind::TimedOut.into()));
-    client_async_tls(req, tunnel.map_err(Error::Io)?).await
+    let through = async { client_async_tls(req, tunnel(&proxy, &to).await.map_err(Error::Io)?).await };
+    tokio::time::timeout(PROXY_WAIT, through).await.unwrap_or_else(|_| Err(Error::Io(ErrorKind::TimedOut.into())))
 }
 
 fn way(proxies: &Matcher, uri: &Uri) -> Option<(Intercept, String)> {
