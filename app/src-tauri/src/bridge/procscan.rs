@@ -438,6 +438,7 @@ pub fn scan_excluding(table: &[ProcInfo], self_pid: u32, skip: &[u32]) -> Vec<Pr
         let (model, label) = model_of(args);
         out.push(ProcAgent { pid: p.pid, engine: engine.to_string(), model, label, background: is_background(engine, args), hidden: None, detail: None, place_unknown: false, partner_id: None });
     }
+    super::own_windows::keep_agents(&mut out);
     out.sort_by(|a, b| a.engine.cmp(&b.engine).then(a.pid.cmp(&b.pid)));
     out.truncate(MAX_AGENTS);
     out

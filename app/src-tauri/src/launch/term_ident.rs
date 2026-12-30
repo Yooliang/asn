@@ -56,7 +56,7 @@ pub(super) fn default_session_pids() -> SessionPids {
     Arc::new(|| {
         #[cfg(not(test))]
         {
-            let records = crate::launch::console::read_sessions(crate::claude_dirs::session_dirs());
+            let records = crate::launch::console::read_every_session(crate::claude_dirs::session_dirs());
             records.iter().filter_map(|s| u32::try_from(s.get("pid")?.as_u64()?).ok()).collect()
         }
         #[cfg(test)]
@@ -231,6 +231,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             g.parked.iter().filter_map(|t| marked(t.exit_nonce.as_deref(), parked_row(t))).collect()
         };
         self.term_among(os, pid, rows)
+    }
+
+    pub(super) fn row_opener(&self, os: &dyn Os, pid: u32) -> Option<String> {
+        self.spot_of_process(os, pid).and_then(|spot| self.opener_of_spot(&spot))
     }
 
     fn spot_of_process(&self, os: &dyn Os, pid: u32) -> Option<Spot> {
