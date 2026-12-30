@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
+import { memStore } from '../helpers.mjs'
 
 const warm = mountComponent({ render: () => null })
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
@@ -8,6 +9,9 @@ const { choicePlain, splitChoice } = await import('../../ui/lib/partner/ask-choi
 const { askDoneText, askLabel } = await import('../../ui/lib/partner/ask-reply.mjs')
 const { excerptOf, quoteShown, withoutQuote } = await import('../../ui/lib/chat/reply-quote.mjs')
 const { callReply } = await import('../../ui/lib/call/call-reply.mjs')
+const { AsnCore } = await import('../../ui/lib/core/core.mjs')
+const { lastWordsAt } = await import('../../ui/lib/mobile/mobile.mjs')
+const { roomItems } = await import('../../ui/lib/mobile/mobile-rooms.mjs')
 const { t } = await import('../../ui/lib/i18n/t.mjs')
 warm.unmount()
 
@@ -34,6 +38,8 @@ const me = (text, id = 'b', t = 2) => ({ k: 'me', text, t, id })
 test('#9068 認得題目和二到四個選項，標記不留在文字裡', () => {
   assert.deepEqual(splitChoice(LETTER), { asked: '兩個問題都找到了。\n\n要先修哪一個？', labels: ['登入畫面', '通知聲音'], full: FULL })
   assert.deepEqual(splitChoice(`${ask('選哪個？\n都可以改回來', '甲', '乙', '丙', '丁').replaceAll('\n', '\r\n')}\r\n`)?.labels, ['甲', '乙', '丙', '丁'])
+  for (const same of [BLOCK.replaceAll('[', ' \t['), BLOCK.replaceAll(']', '] '), BLOCK.replaceAll('\n', '\n  '), BLOCK.replaceAll('. ', '．'), BLOCK.replaceAll('. ', '：')]) assert.deepEqual(splitChoice(same)?.labels, ['登入畫面', '通知聲音'], same)
+  assert.equal(splitChoice(ask('\u200b\n選哪個？\n都可以', '甲', '乙')).asked, '\u200b\n選哪個？\n都可以')
   assert.deepEqual(splitChoice(BLOCK.replace('1. ', '1、').replace('2. ', '2）'))?.labels, ['登入畫面', '通知聲音'])
 })
 
@@ -73,6 +79,7 @@ for (const phone of [false, true]) {
       await p.settle()
       assert.deepEqual(p.labels(), ['登入畫面', '通知聲音'])
       assert.ok(!p.text().includes('ASN_ASK') && p.text().includes('要先修哪一個？'))
+      for (const label of p.labels()) assert.equal(p.text().split(label).length - 1, 1, `還沒選時「${label}」只出現在按鈕上`)
       await Promise.all([p.press('通知聲音'), p.press('登入畫面')])
       assert.deepEqual(p.sent(), [say(2, '通知聲音')])
       p.log.push(me(say(2, '通知聲音')))
@@ -108,6 +115,27 @@ test('#9068 同樣的選項以前選過，這次按完還沒送到之前也不�
     await p.press('通知聲音')
     assert.deepEqual(p.sent(), [say(1, '登入畫面')])
   } finally { p.m.unmount() }
+})
+
+test('#9068 收到信時的通知：題目和選項都在，標記不帶', async t => {
+  const partner = PAL.partnerId, notes = []
+  const mail = { id: '00000001-1111-4111-8111-111111111111', from_node: 'W', from_agent: '小明', from_partner_id: partner, to_agent: 'ME', body: LETTER, created_at: new Date(1_770_000_000_000).toISOString() }
+  const core = new AsnCore({
+    transport: { list: async () => ({ members: [{ id: 'T', agents: [] }, { id: 'W', agents: [{ name: '小明', status: 'idle', cwd_label: 'x', partner_id: partner }] }] }), inbox: async () => ({ messages: [mail] }), ack: async () => {} },
+    store: memStore(), selfNode: 'T', windowName: 'ME', now: () => 1_770_000_060_000, pollMs: 1e8, rosterMs: 1e8, localMs: 0, statusPollMs: 1e8, soonGapMs: 5,
+  })
+  core.on('notify', n => { if (n.kind === 'msg') notes.push(n.line) })
+  t.after(() => core.stop())
+  await core.start()
+  assert.equal(notes.length, 1)
+  for (const part of ['要先修哪一個？', '登入畫面', '通知聲音']) assert.ok(notes[0].includes(part), notes[0])
+  assert.ok(!notes[0].includes('ASN_ASK'), notes[0])
+})
+
+test('#9068 夥伴名單和群組名單的最後一句：看得到題目，標記不帶', () => {
+  const partner = lastWordsAt([them(LETTER)]).text
+  const [room] = roomItems([{ id: 'r1', name: '群組', last_body: BLOCK, last_from_name: '小寶', last_from_kind: 'ai', last_at: '2026-12-30T00:00:00Z', members: [] }])
+  for (const line of [partner, room.last]) assert.ok(line.includes('要先修哪一個？') && !line.includes('ASN_ASK'), line)
 })
 
 test('#9068 群組裡、別人寄來的、自己寫的都照文字顯示，不長按鈕', async () => {
