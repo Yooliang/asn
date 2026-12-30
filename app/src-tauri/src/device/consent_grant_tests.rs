@@ -188,6 +188,6 @@ async fn 開著的那一次_真的命令路徑_登出收回就結束() {
     tokio::time::sleep(OVER_CHECK_EVERY * 3).await;
     assert_eq!(views.want("v"), Want::Watching);
     revoke_grant(dir).unwrap();
-    watch.await.unwrap();
+    tokio::time::timeout(OVER_CHECK_EVERY * 3, watch).await.unwrap().unwrap();
     assert_eq!(views.take_end("v").as_deref(), Some(VERIFY_AGAIN));
 }
