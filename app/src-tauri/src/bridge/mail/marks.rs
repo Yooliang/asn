@@ -45,13 +45,6 @@ fn is_mark(key: &str) -> bool {
     key.strip_prefix("asn").is_some_and(|rest| MARKS.iter().any(|m| rest.strip_prefix(m).is_some_and(|tail| *m == "reply" || tail.is_empty() || tail == "end")))
 }
 
-fn may_grow(key: &str) -> bool {
-    MARKS.iter().any(|m| {
-        let whole = format!("asn{m}end");
-        whole.starts_with(key) || (*m == "reply" && key.starts_with("asnreply"))
-    })
-}
-
 fn mark_end(rest: &[(usize, char)]) -> Option<usize> {
     let nfkd = DecomposingNormalizerBorrowed::new_nfkd();
     let mut key = String::new();
@@ -63,9 +56,6 @@ fn mark_end(rest: &[(usize, char)]) -> Option<usize> {
             return None;
         }
         key.extend(nfkd.normalize_iter(std::iter::once(c)).map(latin).filter(char::is_ascii_lowercase));
-        if !may_grow(&key) {
-            return None;
-        }
     }
     None
 }
