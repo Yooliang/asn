@@ -6,7 +6,7 @@ pub struct ToolDetectRow {
     pub label: String,
     pub binary_found: bool,
     pub install_available: bool,
-    /// 已偵測到指令且 catalog 有登入流程時為 true（不讀取任何登入憑證）。
+    pub update_available: bool,
     pub login_available: bool,
     pub install_blurb: String,
     pub login_blurb: String,

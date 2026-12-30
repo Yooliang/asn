@@ -8,10 +8,9 @@
           "status": "done"
         },
         "install": {
-          "status": "ready",
-          "why": "分支已寫好，要先真機試過",
+          "status": "partial",
+          "why": "只有 Windows；還沒真的裝過，畫面入口先關著",
           "issues": [
-            6613,
             6625
           ]
         },

@@ -1,4 +1,5 @@
 use super::dup::{RoomDup, ROOM_DUP_CLOSED, ROOM_DUP_GAVE_UP};
+use super::frame_text::Said;
 use super::*;
 
 pub(crate) const ROOM_PAGE: usize = 100;
@@ -384,32 +385,38 @@ impl Core {
         let body = rooms::room_body(msg_shown, self.cfg.attach_cmd.as_deref());
         let mut head = rooms::room_text_tips(&room_name, &room_id, msg_shown, self.cfg.attach_cmd.as_deref(), self.cfg.room_cmd.as_deref(), waited_ms, &pre_engine, has_plugin, section.as_deref());
         head.truncate(head.len() - body.len());
-        let head = match late {
-            Some(t) => Self::with_late_line(head, t, self.hold_auth),
-            None => head,
-        };
         if let Some(t) = to.as_ref() {
             if let Some(line) = self.status_nudge_note(t, false).await {
                 note = if note.is_empty() { line.to_string() } else { format!("{note}\n{line}") };
             }
         }
+        let shown = self.reads_frame(to.as_ref()).then(|| {
+            let notes = late.map(|t| mail::hold_late_line(t, self.hold_auth)).into_iter().chain([note.clone()]).collect();
+            self.room_frame(&room_name, &room_id, msg_shown, waited_ms, Said { id: &id, to: to.as_ref(), engine: &pre_engine, plugin: has_plugin, tips: msg.get("tips"), notes })
+        });
+        let (head, body) = match (&shown, late) {
+            (Some(s), _) => (s.text.clone(), format!("{body}\n{}", mail::frame::BODY_END)),
+            (None, Some(t)) => (Self::with_late_line(head, t, self.hold_auth), body),
+            (None, None) => (head, body),
+        };
         let rest = format!(
             "{}{}\n{}",
             body,
-            if note.is_empty() { String::new() } else { format!("\n{note}") },
+            if note.is_empty() || shown.is_some() { String::new() } else { format!("\n{note}") },
             {
                 let late = late_msgs.text(waited_ms);
                 let ctx = rooms::context_text(&room_id, &prev, self.cfg.room_cmd.as_deref());
                 if late.is_empty() { ctx } else { format!("{ctx}\n{late}") }
             }
         );
-        let text = self.with_path_line(format!("{head}{rest}"), to.as_ref());
+        let text = self.sealed(format!("{head}{rest}"), to.as_ref());
         let sent = match to.as_ref() {
             Some(at) => self.deliver_known(&id, at, &named, false, &text),
             None => self.deliver(&id, &target, &text),
         };
         match sent {
             Ok(_) => {
+                self.note_rules_given(to.as_ref(), shown.and_then(|s| s.given));
                 self.log.line(&format!("handed room={room_id} #{seq} member={member} to={target}"));
                 self.note_if_notice(&id, msg.get("body").and_then(Value::as_str).unwrap_or(""), false);
                 self.up_remember(&id, &text, &room_name, msg.get("from").and_then(Value::as_str).unwrap_or(""));

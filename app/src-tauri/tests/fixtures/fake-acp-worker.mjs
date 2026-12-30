@@ -25,7 +25,9 @@ const holding = []
 let nextReq = 500
 const models = (process.env.FAKE_ACP_MODELS || '').split(',').filter(Boolean)
 let curModel = models[0] || ''
-const modelsField = () => models.length ? { models: { availableModels: models.map(id => ({ modelId: id, name: id.toUpperCase() })), currentModelId: curModel } } : {}
+const modelLimits = Object.fromEntries((process.env.FAKE_ACP_MODEL_LIMITS || '').split(',').filter(Boolean).map(x => { const [id, n] = x.split('='); return [id, Number(n)] }))
+const modelsField = () => models.length ? { models: { availableModels: models.map(id => ({ modelId: id, name: id.toUpperCase(), ...(id in modelLimits ? { _meta: { totalContextTokens: modelLimits[id] } } : {}) })), currentModelId: curModel } } : {}
+const metaUsed = Number(process.env.FAKE_ACP_META_USAGE)
 
 const rl = readline.createInterface({ input: process.stdin })
 rl.on('line', line => {
@@ -36,7 +38,7 @@ rl.on('line', line => {
   }
   if (m.method === 'authenticate') return out({ id: m.id, result: {} })
   if (m.method === 'session/new') {
-    if (process.env.FAKE_ACP_AUTH) return out({ id: m.id, error: { code: -32000, message: process.env.FAKE_ACP_AUTH === '1' ? 'Authentication required' : `Authentication required ${process.env.FAKE_ACP_AUTH}` } })   // 不是 1 時，值接在錯誤訊息後面（測錯誤文字有沒有遮蔽）
+    if (process.env.FAKE_ACP_AUTH) return out({ id: m.id, error: { code: -32000, message: process.env.FAKE_ACP_AUTH === '1' ? 'Authentication required' : `Authentication required ${process.env.FAKE_ACP_AUTH}` } })
     const id = `sess-${Math.random().toString(16).slice(2, 8)}`
     if (stateDir) fs.writeFileSync(sFile(id), JSON.stringify({ turns: 0 }))
     return out({ id: m.id, result: { sessionId: id, ...modelsField() } })
@@ -97,7 +99,8 @@ const introOf = text => {
 async function prompt(m) {
   const sid = m.params.sessionId
   const text = m.params.prompt.map(p => p.text).join('')
-  const body = text.includes('\n---\n') ? text.slice(text.indexOf('\n---\n') + 5) : text
+  const whole = text.includes('\n---\n') ? text.slice(text.indexOf('\n---\n') + 5) : text
+  const body = /^\[ASN_BODY\]\n([\s\S]*?)\n\[ASN_BODY_END\]/m.exec(whole)?.[1] ?? whole
   const results = []
   const req = async (kind, extra) => {
     const r = await ask(sid, { toolCallId: `t${nextReq}`, kind, title: `${kind} request`, ...extra })
@@ -172,11 +175,12 @@ async function prompt(m) {
   }
   const n = turnsOf(sid) + 1
   if (stateDir) fs.writeFileSync(sFile(sid), JSON.stringify({ turns: n }))
-  const reply = `收到：${body.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '').trim().slice(0, 60)} [${[`第${n}輪`, results.join(','), text.includes('背景工作者') ? '含說明' : '', text.includes('下一任') ? '接班' : '', curModel ? `模型=${curModel}` : ''].filter(Boolean).join(' ')}]${introOf(text)}`
+  const said = /^群組：/m.test(whole) ? whole : body
+  const reply = `收到：${said.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '').trim().slice(0, 60)} [${[`第${n}輪`, results.join(','), text.includes('背景工作者') ? '含說明' : '', text.includes('下一任') ? '接班' : '', curModel ? `模型=${curModel}` : ''].filter(Boolean).join(' ')}]${introOf(text)}`
   const usage = (process.env.FAKE_ACP_USAGE || '').split(',').map(Number)
   if (usage.length === 2 && usage.every(Number.isFinite)) out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'usage_update', used: usage[0], size: usage[1] } } })
   if (/@@LATE\s/.test(body)) await new Promise(r => setTimeout(r, 600))
   if (t0) say(sid, promptId, reply)
   else out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
-  out({ id: m.id, result: { stopReason: 'end_turn', ...(t0 ? { _meta: { promptId } } : {}) } })
+  out({ id: m.id, result: { stopReason: 'end_turn', _meta: { ...(t0 ? { promptId } : {}), ...(process.env.FAKE_ACP_META_USAGE && Number.isFinite(metaUsed) ? { totalTokens: metaUsed } : {}) } } })
 }
