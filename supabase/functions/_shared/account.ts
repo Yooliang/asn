@@ -90,6 +90,7 @@ const ERR_STATUS: Record<string, number> = {
   not_found: 404,
   asn_offline: 409,
   asn_outdated: 409,
+  login_window_unavailable: 409,
   unsupported_platform: 409,
   rate_limited: 429,
   too_large: 413,
@@ -351,11 +352,11 @@ export async function handleAccountAction(
     const node = b.node;
     if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };
     const kind = b.kind ?? "claude";
-    if (typeof kind !== "string" || !["claude", "codex", "agy", "grok"].includes(kind)) return { status: 400, body: { error: "bad_request" } };
-    // #1592：模式只有 install（安裝並登入，沒帶＝這個）與 relogin（只重新登入，電腦不會安裝任何東西）；重新登入只對 claude
+    if (typeof kind !== "string" || !["claude", "codex", "agy", "grok", "pi"].includes(kind)) return { status: 400, body: { error: "bad_request" } };
     const mode = b.mode ?? "install";
-    if (mode !== "install" && mode !== "relogin" && mode !== "relogin_phone") return { status: 400, body: { error: "bad_request" } };
+    if (mode !== "install" && mode !== "relogin" && mode !== "relogin_phone" && mode !== "login_window") return { status: 400, body: { error: "bad_request" } };
     if ((mode === "relogin" || mode === "relogin_phone") && kind !== "claude") return { status: 400, body: { error: "bad_request" } };
+    if ((mode === "login_window") !== (kind === "pi")) return { status: 400, body: { error: "bad_request" } };
     const opt = (v: unknown, re: RegExp, max: number) => v == null ? null : (typeof v === "string" && v.length <= max && re.test(v) ? v : undefined);
     const payload = opt(b.payload, /^[\x20-\x7e]+$/, 1024);
     const sig = opt(b.sig, /^[A-Za-z0-9_-]{86}$/, 86);
@@ -378,7 +379,7 @@ export async function handleAccountAction(
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
     const already = d?.already === true;
-    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin" || d?.mode === "relogin_phone") ? { mode: d.mode } : {}) }, asked: node };
+    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin" || d?.mode === "relogin_phone" || d?.mode === "login_window") ? { mode: d.mode } : {}) }, asked: node };
   }
 
   if (action === "node_setup_code_fetch") {

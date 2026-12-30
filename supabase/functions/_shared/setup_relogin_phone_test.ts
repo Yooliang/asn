@@ -101,5 +101,5 @@ Deno.test("relay/index.ts：能力在平台之後、取走請求之前寫入，�
   assert(platform > 0 && caps > platform && poll > caps);
   assert(src.slice(caps - 80, caps).includes('p.caps && p.status !== "offline"'));
   assert(src.slice(caps, caps + 200).includes('console.warn("set_node_caps"'));
-  assert(src.includes('if (s.data.mode === "relogin" || s.data.mode === "relogin_phone") setup.setup_mode = s.data.mode;'));
+  assert(src.includes('if (s.data.mode === "relogin" || s.data.mode === "relogin_phone" || s.data.mode === "login_window") setup.setup_mode = s.data.mode;'));
 });
