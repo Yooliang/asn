@@ -110,6 +110,8 @@ import { PARTNER_NAME_MAX } from '../../lib/partner/partner-name.mjs'
 import { accountLine, codexLine } from '../../lib/account/claude-accounts.mjs'
 import { createQuotaReaders, quotaReadersView } from '../../lib/account/quota-readers.mjs'
 import { createDeepseekBalance } from '../../lib/account/deepseek-balance.mjs'
+import { createPiLogins, piLoginLost } from '../../lib/account/pi-logins.mjs'
+import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { installView } from '../../lib/launch/agent-install.mjs'
 import { reloginSnap } from '../../lib/account/relogin-flow.mjs'
 import { pressReloginAsk } from '../../lib/account/auth-entry.mjs'
@@ -363,6 +365,7 @@ const app = createApp({
     if (caps.quotaReader) void quotaReaders.load()
     const deepseek = createDeepseekBalance({ invoke, reactive })
     if (caps.quotaReader) void deepseek.load()
+    const piLogins = createPiLogins({ providers: force => piLocalApi.piProviders(force), login: () => cliLoginApi.login('pi'), lost: () => piLoginLost(friends.value, info.node), errorText: plainMessage, reactive, log: (m, e) => console.info('[ASN]', m, String(e?.message ?? e)) })
     const switchAccountRow = v => {
       const vendor = v?.vendor === 'grok' ? 'grok' : 'claude'
       const email = String(v?.email ?? ''), node = String(v?.node ?? '')
@@ -409,7 +412,7 @@ const app = createApp({
       autoCheck: autoCheck.value, upd: { checking: upd.checking, installing: upd.phase === 'installing', manual: upd.manual, status: updateStatus({ checking: upd.checking, phase: upd.phase, info: upd.info, lastCheck: upd.lastCheck, error: upd.checkErr, current: info.version, hidden: upd.hidden }) },
       usage: { loading: usage.state.loading, error: usage.state.error, data: usage.state.data, updated: usage.state.updated },
       launch: { tools: launchToolRows.value.map(t => ({ ...t, view: toolStatusView(cliStatus.value[t.toolId ?? t.id], cliStatusBusy.value), install: installRowView({ enabled: launchInstallOn(t.toolId ?? t.id), toolId: t.toolId ?? t.id, installAvail: cliTools.value[t.toolId ?? t.id]?.install_available, updateAvail: cliTools.value[t.toolId ?? t.id]?.update_available, installed: t.installed, status: cliStatus.value[t.toolId ?? t.id], ui: toolInstall.state }) })), checking: cliStatusBusy.value, maxPerHour: launchPrefs.maxPerHour, claudeRemoteControl: launchPrefs.claudeRemoteControl === true, cwdList: launchPrefs.cwdAllow, cwdSuggest: suggestCwds(launchPrefs.cwdAllow, launchPrefs.recentCwd, 3, platformOf(info.node)), cwdMsg: launchCwdMsg.value, msg: launchMsg.value, unread: launchPrefsUnread.value, remoteControlMsg: remoteControlMsg.value, accountSecurityPending: launchPrefs.accountSecurityPending },
-      piSetup: piSetupView(piSetup.raw, piSetup),
+      piSetup: piSetupView(piSetup.raw, piSetup), piLogins: piLocalApi && piSetup.raw?.pi === true ? piLogins.view() : null,
       version: info.version, deviceName: selfDeviceName.value, uiLogMsg: uiLogMsg.value,
       log: buildLogView({ entries: releases.entries, current: info.version, available: upd.phase === 'idle' ? null : upd.info }),
       logNote: releasesNote(releases), logRetry: releases.phase === 'error',
@@ -524,6 +527,10 @@ const app = createApp({
         case 'launch-cwd-remove': await removeLaunchCwd(String(value ?? '')); break
         case 'launch-cwd-suggest': await addSuggestedCwd(String(value ?? '')); break
         case 'mod-install': await accounts.installMod(); break
+        case 'pi-logins-read': await piLogins.read(); break
+        case 'pi-logins-recheck': await piLogins.recheck(); break
+        case 'pi-logins-open': await piLogins.open(String(value ?? '')); break
+        case 'pi-logins-leave': piLogins.leave(); break
         case 'pi-setup-ask': piSetup.confirm = true; sayPiSetup(''); break
         case 'pi-setup-cancel': piSetup.confirm = false; break
         case 'pi-setup-install': await runPiSetup(() => piLocalApi.piSetupInstall(), PI_SETUP_TEXT.installed); break
