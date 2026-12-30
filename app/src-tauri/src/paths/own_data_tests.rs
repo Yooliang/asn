@@ -110,12 +110,13 @@ fn _9041_換走的人還沒清完_不知道是誰的_還沒登入_都照用原�
 #[test]
 fn _9041_別的還在跑_搬不成_有連結_都照用原位_下次再搬() {
     let mut pc = Pc::new();
-    pc.busy = Some("another one");
-    pc.stays("甲", "another one");
-    pc.busy = None;
+    fs::create_dir_all(pc.d.path().join(".asn")).unwrap();
     fs::write(pc.work("甲"), "這裡是檔案，建不了資料夾").unwrap();
     pc.stays("甲", "cannot create");
     fs::remove_file(pc.work("甲")).unwrap();
+    pc.busy = Some("another one");
+    pc.stays("甲", "another one");
+    pc.busy = None;
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(pc.d.path().join("別處.json"), pc.at().join("voice.json")).unwrap();
