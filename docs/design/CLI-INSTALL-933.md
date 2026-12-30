@@ -112,7 +112,7 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
   - **執行檔**：必須在 `https://storage.googleapis.com/antigravity-public/antigravity-cli/` 底下，路徑只收英數字與 `.` `_` `-` `/`，不收 `..`、`?`、`#`、`%`。兩者都不跟轉址。
   - **白名單共用**：`Spec` 加路徑前綴，三家同一套檢查（`url_allowed`）。
   - **放哪裡**：`%LOCALAPPDATA%\ASN\tools\agy\agy.exe`，不分版本資料夾；不跑 `agy install`、不動 PATH。已有官方的（`%LOCALAPPDATA%\agy\bin\agy.exe` 或 PATH 上的，簽署者 `Google LLC`）就直接用。
-  - **每次啟動前重驗**：agy 會在背景自己更新，所以每次啟動 agy 前都要重驗簽署者，驗不過就不啟動、提示重新安裝（`check_before_launch`、`usable_here()` 每次重驗）。
+  - **每次啟動前重驗**：agy 會在背景自己更新，所以每次啟動 agy 前都要重驗簽署者，驗不過就不啟動、提示重新安裝。起 agy 的五個地方都先問 `agy_install::launchable`（#7004），有守門測試。
 - 測試同 PR-3，另加：白名單擋別人的 bucket、百分比編碼、`..`、查詢字串；啟動前重驗；官方優先。
 
 ### PR-5 登入：補「裝置碼型」與「只能在電腦前登入」

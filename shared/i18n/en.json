@@ -59,6 +59,8 @@
   "device.this_browser": "this browser",
   "device.this_computer": "this computer",
   "device.this_phone": "this phone",
+  "engine.codex_not_here": "Codex wasn't found on this computer. Once it's installed, ASN connects to it by itself, with no restart.",
+  "err.agy_signature_unfinished": "Couldn't finish checking agy's digital signature: {why}",
   "err.login_code.aborted": "Sending the code was interrupted, and it isn't clear whether it went through",
   "err.login_code.box_used": "There was already text in the input line and it couldn't be cleared, so the code wasn't sent",
   "err.login_code.cancelled": "No usable code arrived. It was canceled, and nothing was sent to the terminal",
