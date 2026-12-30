@@ -105,16 +105,66 @@ fn _8930_值太長折到下一行_後半截後面還有別的字_整張不送() 
         let split = format!("│ {lead}{one} │\n│ {two} --retry 3 --silent │\n│ Do you want to proceed? │");
         assert!(mask(&split).contains(two), "規則自己遮不到，才要靠這一道：{}", mask(&split));
         assert_eq!(safe(&split), None, "{split}");
+        for half in ["123456+swordfish", "!swordfish"] {
+            let front = format!("│ {lead}{one} │\n│ {half} --retry 3 │");
+            assert!(mask(&front).contains("swordfish"), "{}", mask(&front));
+            assert_eq!(safe(&front), None, "後半截只遮到前面一段、或用符號開頭，也不能送：{front}");
+        }
+        let all = format!("│ {lead}{one} │\n│ 123456 --retry 3 │");
+        assert!(safe(&all).is_some_and(|sent| !sent.contains("123456")), "後半截整段都遮掉了就照送：{all}");
         let whole = format!("│ {lead}{one} │\n│ --retry 3 --silent │\n│ Do you want to proceed? │");
         assert!(safe(&whole).is_some_and(|sent| !sent.contains("swordfish")), "下一行是別的參數就照送：{whole}");
         let thrice = format!("│ {lead}{one} │\n│ {} │\n│ {} --silent │", &rest[..width], &rest[width..][..18]);
         assert_eq!(safe(&thrice), None, "中間整行都是值，最後一小段也不能送：{thrice}");
         let picks = format!("│ {lead}{one} │\n│ ❯ 1. Yes │\n│   2. No │");
         assert!(safe(&picks).is_some_and(|sent| sent.contains("1. Yes")), "下一行是選項就照送：{picks}");
+        let words = format!("│ {lead}{one} │\n│ 確定要執行這個指令嗎 會覆蓋檔案 │");
+        assert!(safe(&words).is_some_and(|sent| sent.contains("確定要執行")), "下一行是中文就照送：{words}");
+        let wider = format!("│ {} │\n│ │\n{split}", "x ".repeat(width / 2 + 3).trim());
+        assert_eq!(safe(&wider), None, "畫面上別的一行寬一點，也看得出是折斷的：{wider}");
         let loose = format!("│ {} │\n│ {lead}{} │\n│ Fetch the items │", "x ".repeat(80), &value[..12]);
         assert!(safe(&loose).is_some_and(|sent| !sent.contains("swordfish")), "上一行還放得下，下一行就不是後半截：{loose}");
     }
     assert!(safe("export PASSWORD=hunter2\nBuild the site").is_some(), "短的一行不會是被折斷的");
+}
+
+fn wrapped(line: &str, width: usize) -> Vec<String> {
+    let mut rows = vec![String::new()];
+    for word in line.split(' ') {
+        let mut word = word;
+        if !rows.last().unwrap().is_empty() && rows.last().unwrap().len() + 1 + word.len() > width {
+            rows.push(String::new());
+        } else if !rows.last().unwrap().is_empty() {
+            rows.last_mut().unwrap().push(' ');
+        }
+        while word.len() > width {
+            rows.last_mut().unwrap().push_str(&word[..width]);
+            rows.push(String::new());
+            word = &word[width..];
+        }
+        rows.last_mut().unwrap().push_str(word);
+    }
+    rows
+}
+
+#[test]
+fn _8930_同一行指令折在哪裡都一樣_折之前遮得到的_折了也不會送出去() {
+    let (mut sent, mut all) = (0, 0);
+    for value in ["swordfishandchips", "horse$battery!staple", "horse$battery!staple%stable$horse!battery%staple$stable!horse%battery$staple!stable"] {
+        for line in ["mysql -h db.example.com -u root -pV shop -e 'select 1 from users'", "git clone https://me:V@git.example.com/team/repo.git work", "docker login registry.example.com -u me --password V && docker compose pull", "npx publish-tool --registry registry.example.com --pat V --dry-run"] {
+            let (line, parts) = (line.replace('V', value), value.as_bytes().windows(8).map(|w| std::str::from_utf8(w).unwrap()));
+            assert!(safe(&line).is_some_and(|out| !parts.clone().any(|part| out.contains(part))), "沒折的時候就要遮得到：{line}");
+            for width in 44..100 {
+                let screen = format!("{}\n❯ 1. Yes\n\n", wrapped(&line, width).join("\n"));
+                let out = safe(&screen);
+                assert!(!out.as_ref().is_some_and(|out| parts.clone().any(|part| out.contains(part))), "{screen}\n{out:?}");
+                (sent, all) = (sent + usize::from(out.is_some()), all + 1);
+            }
+        }
+    }
+    assert!(sent * 2 > all, "折了多半還是照送：{sent}／{all}");
+    let plain = wrapped("npm run build -- --verbose && cp -r dist/assets /var/www/html/releases/latest/assets && systemctl reload nginx", 60).join("\n");
+    assert_eq!(safe(&plain).as_deref(), Some(plain.as_str()));
 }
 
 #[test]
