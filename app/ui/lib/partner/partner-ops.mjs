@@ -58,18 +58,16 @@ export const REASON = {
   restartOnlyAcp: '「重開」只用在背景夥伴；一般視窗請用「換班接手」',
   get notWorking() { return t('partner.interrupt_idle') },
   get claudeInterrupt() { return t('partner.interrupt_claude') },
-  get piInterrupt() { return t('partner.interrupt_pi') },
   get newChatWho() { return t('partner.new_chat_who') },
   webRename: '網頁不能改視窗的名字，請在手機或電腦上改',
 }
 const ACP_WHY = {
   resume: '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['rename', 'model', 'close']
+export const PI_OPS = ['rename', 'model', 'close', INTERRUPT_OP]
 const PI_WHY = {
   info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
-  get [INTERRUPT_OP]() { return REASON.piInterrupt },
   get [NEW_CHAT_OP]() { return REASON.newChatWho },
   restart: REASON.restartOnlyAcp,
 }
@@ -218,10 +216,10 @@ function itemReason(key, friend, engine, offline, ctx) {
   if (engine === 'other') return REASON.otherEngine
   const label = OP_LABEL[key]
   if (engine === 'pi') {
-    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline   // 喚醒（#468）：關掉的 pi 用同一段對話重開
+    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
     if (!PI_OPS.includes(key)) return PI_WHY[key]
     if (offline) return `這個 pi 視窗已離線，現在不能「${label}」`
-    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
+    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx) || (key === INTERRUPT_OP && !mayBeWorking(friend) ? REASON.notWorking : '')
   }
   if (engine === 'acp') {
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
@@ -237,13 +235,8 @@ function itemReason(key, friend, engine, offline, ctx) {
   return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
 }
 
-// 畫面上有這個在線視窗、卻沒有夥伴代號（#2727：剛開不久，電腦還沒和後台對上號）：認人只認代號、不拿名字去送，所以現在不能從手機操作。
-// 真實名單（buildFriends）會把「在線、非程序條目、沒有合法代號」的列丟掉（只進 skipped），所以會走到這裡的只有：
-// 電腦版名單的「啟動中」暫時列（pendingFriend 只在電腦版「新增夥伴」對話框與名單用，手機名單沒有這種列），
-// 以及沒帶 kind、名字是程序名樣子、引擎是 claude 或 pi 的舊程序名條目（手機只有這一種）。手機的主要保護是電腦端退回這一句（NO_RETRY_HEADS）
-// 排在登入、電腦在線、開放遠端管理這些條件之後：那些條件擋住時先講那些
 function unpairedReason(key, friend, ctx) {
-  return ONLINE_OPS.includes(key) && !friend.partnerId ? notPairedYetText(ctx) : ''
+  return (key === INTERRUPT_OP || ONLINE_OPS.includes(key)) && !friend.partnerId ? notPairedYetText(ctx) : ''
 }
 
 function gateReason(key, friend, ctx) {

@@ -703,7 +703,7 @@ mod context_tests;
 mod fail_notice;
 pub use self::fail_notice::half_done;
 pub(in crate::bridge) use self::fail_notice::RECEIVED;
-pub(in crate::bridge::engines) use self::fail_notice::program_name;
+pub(in crate::bridge::engines) use self::fail_notice::{program_name, stopped_midway};
 use self::fail_notice::requester_for;
 mod turn_run;
 mod halt;

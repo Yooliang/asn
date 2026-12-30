@@ -16,7 +16,12 @@ pub(super) fn status_of(v: &Value) -> Option<&'static str> {
     }
 }
 
+const ABORTED: &str = "aborted";
+
 fn why(shown: &str, error: &str) -> String {
+    if error == ABORTED {
+        return super::acp_worker::stopped_midway(shown);
+    }
     match classify_failure(error) {
         Some("quota") if error.to_lowercase().contains("extra usage") => crate::i18n::text("zh-Hant", "quota.extra_spent_who", &[("name", &shown.to_string())]),
         Some("quota") => format!("{shown} 的額度用完了（或被限流），請稍後再試。"),
