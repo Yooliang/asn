@@ -1,10 +1,7 @@
 import { isPartnerId } from '../partner-id.mjs'
+import { liveScreenOf } from './partner-state.mjs'
 
-const CODE_STATUS = Object.freeze({
-  b: { status: 'busy', needsInput: false },
-  i: { status: 'online', needsInput: false },
-  w: { status: 'away', needsInput: true },
-})
+const CODE_STATUS = Object.freeze({ b: 'busy', i: 'idle', w: 'waiting' })
 const SWAPPABLE = new Set(['online', 'busy', 'away'])
 
 const codeOf = (presence, f) => {
@@ -15,12 +12,13 @@ const codeOf = (presence, f) => {
   return typeof code === 'string' && Object.prototype.hasOwnProperty.call(CODE_STATUS, code) ? CODE_STATUS[code] : null
 }
 
-export function overlayPresence(friends, selfNode, presence) {
+export function overlayPresence(friends, selfNode, presence, now = Date.now()) {
   let next = null
   for (const [id, f] of friends) {
     if (!isPartnerId(f.partnerId) || f.node === selfNode || f.cloudNode || f.panel) continue
     const listed = f.backendStatus ?? f.status
-    const want = SWAPPABLE.has(listed) ? codeOf(presence, f) : null
+    const code = SWAPPABLE.has(listed) ? codeOf(presence, f) : null
+    const want = code ? liveScreenOf({ ...f.stateEntry, status: code }, now) : null
     let to = null
     if (want) {
       if (f.status !== want.status || (f.needsInput === true) !== want.needsInput || f.fromPresence !== true) to = { ...f, ...want, fromPresence: true }

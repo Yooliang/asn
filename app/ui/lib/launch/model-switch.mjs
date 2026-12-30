@@ -1,11 +1,10 @@
 import { t } from '../i18n/t.mjs'
 import { claudeChoices } from './model-choices.mjs'
-import { partnerEngine } from '../partner/partner-ops.mjs'
+import { noWindowWhy } from '../partner/partner-ops.mjs'
 import { withTimeout } from '../partner/partner-launch-ui.mjs'
 import { waitsChoice } from '../notice/ask-box.mjs'
 
 export const MODEL_QUERY_TIMEOUT_MS = 2500
-export const BG_NO_WINDOW = '在背景執行，沒有視窗'
 
 export function modelRoute(friend, selfNode) {
   const engine = partnerEngine(friend)
@@ -19,7 +18,8 @@ export function modelRoute(friend, selfNode) {
 export function modelSwitchBlock(friend, { selfNode, engine }) {
   if (!friend) return '沒有選到夥伴'
   if (friend.pending) return '視窗還在開啟中'
-  if (partnerEngine(friend) === 'acp') return BG_NO_WINDOW
+  const why = noWindowWhy(friend)
+  if (why) return why
   if (engine !== 'claude') return '這個引擎還不能切換模型'
   if (friend.node !== selfNode) return '視窗在另一台電腦上'
   return ''
