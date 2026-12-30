@@ -43,7 +43,7 @@ async fn 改走退回重打的那一封_重測通過恢復原文替換之後_內
 #[tokio::test]
 async fn 改走退回重打的那一封_強制生效時_內容不符仍可改交短版() {
     let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
-    on(&mut h, true); // ASN_FORWARD_EXACT_UNVERIFIED=1
+    on(&mut h, true);
     let _n = set_fake(&mut h, vec![Outcome::Passed("ok".into())]);
     h.fr.put(mail(1, json!({"body": "第一封內文"})));
     h.fr.put(mail(2, json!({"body": "第二封內文"})));
