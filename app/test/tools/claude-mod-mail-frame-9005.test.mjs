@@ -42,6 +42,7 @@ test('#9005 收發室代送的新格式認得出來；別人代送的照舊不�
   assert.equal(isForwarded(wrap(letter)), true)
   assert.equal(parseRelayHead(unwrapDelivery(wrap(letter), 'H-收發室')).from, OWNER)
   assert.equal(parseRelayHead(unwrapDelivery(wrap(letter), 'H2-收發室')), undefined)
+  assert.equal(parseRelayHead(`<pasted_content id="a1b2">\n${letter}\n</pasted_content id="a1b2">`)?.from, OWNER, '貼進來的外框先拆')
 })
 
 test('#9005 忙的時候插進新格式的信會提醒逐封回；群組的不算', () => {
@@ -52,7 +53,7 @@ test('#9005 忙的時候插進新格式的信會提醒逐封回；群組的不�
     return turns.appended(row, true, trackFromText(text, ''))
   }
   const second = caseOf('行尾是 CRLF').replaceAll('\r\n', '\n').replaceAll(ID, ID2)
-  assert.match(insert(second), new RegExp(`reply_to=${ID2}`))
+  assert.deepEqual(insert(second), [{ from: OWNER, id: ID }, { from: 'W/my partner', id: ID2 }])
   assert.equal(insert(caseOf('群組來信')), undefined)
   assert.equal(carriesFrame('先說 [ASN_HEAD] 是什麼'), false)
 })
@@ -63,6 +64,17 @@ test('#9005 [ASN_REPLY 編號] 到 [ASN_REPLY_END] 包住的字認得出來，�
   assert.deepEqual(blocks('[ASN_REPLY]\n好\n[ASN_REPLY_END]'), [{ body: '好', closed: true }])
   assert.deepEqual(blocks(`[ASN_REPLY ${ID}] 好了 [ASN_REPLY_END]`), [{ id: ID, body: '好了', closed: true }])
   assert.deepEqual(blocks(`[ASN_REPLY ${ID}]\n貼指令：\n\`\`\`sh\nls\n\`\`\`\n[ASN_REPLY_END]`), [{ id: ID, body: '貼指令：\n```sh\nls\n```', closed: true }])
+  for (const mark of ['```', '````', '~~~']) {
+    const sample = `前\n${mark}text\n[ASN_REPLY ${ID2}]\n範例\n[ASN_REPLY_END]\n${mark}\n後`
+    assert.deepEqual(blocks(`[ASN_REPLY ${ID}]\n${sample}\n[ASN_REPLY_END]`), [{ id: ID, body: sample, closed: true }], '回覆裡放格式範例，整封一起寄')
+  }
+  assert.deepEqual(blocks(`[ASN_REPLY ${ID}] \`\`\`\n[ASN_REPLY_END]\n\`\`\`\n[ASN_REPLY_END]`), [{ id: ID, body: '```\n[ASN_REPLY_END]\n```', closed: true }])
+  assert.deepEqual(blocks(`[ASN_REPLY ${ID}]\n\`\`\`\n沒收尾的程式碼\n[ASN_REPLY_END]\n[ASN_REPLY ${ID2}]\n乙\n[ASN_REPLY_END]`), [{ id: ID, body: '```\n沒收尾的程式碼', closed: true }, { id: ID2, body: '乙', closed: true }])
+  assert.deepEqual(blocks(`   [asn_reply ${ID}]\n好\n[asn_reply_end]  `), [{ id: ID, body: '好', closed: true }])
+  assert.deepEqual(blocks('[ASN_REPLY AAAAAAAA-2222-3333-4444-55555555BBBB]\n好\n[ASN_REPLY_END]'), [{ id: 'aaaaaaaa-2222-3333-4444-55555555bbbb', body: '好', closed: true }])
+  const nested = `\`\`\`\`\n\`\`\`\n[ASN_REPLY_END]\n\`\`\`\`\n後`
+  assert.deepEqual(blocks(`[ASN_REPLY ${ID}]\n${nested}\n[ASN_REPLY_END]`), [{ id: ID, body: nested, closed: true }], '收尾要跟開頭一樣長')
+  assert.deepEqual(blocks(`    [ASN_REPLY ${ID}]\n縮排四格是範例\n[ASN_REPLY_END]`), [])
   assert.deepEqual(blocks(`[ASN_REPLY ${ID}]\n甲\n[ASN_REPLY ${ID2}]\n乙\n[ASN_REPLY_END]`), [{ id: ID, body: '甲', closed: true }, { id: ID2, body: '乙', closed: true }])
   assert.deepEqual(blocks(`[ASN_REPLY ${ID}]\n忘了收尾`), [{ id: ID, body: '忘了收尾', closed: false }])
   assert.deepEqual(blocks(`\`\`\`asn ${ID}\n舊寫法\n\`\`\`\n[ASN_REPLY ${ID2}]\n新寫法\n[ASN_REPLY_END]`), [{ id: ID, body: '舊寫法', closed: true }, { id: ID2, body: '新寫法', closed: true }])
@@ -79,7 +91,15 @@ test('#9005 新寫法的回覆寄到信上的回信位址，帶那封的編號',
   await outbox.row(io, 'row-1', `[ASN_REPLY ${ID}]\n收到\n[ASN_REPLY_END]`)
   assert.deepEqual(sent, [{ to: OWNER, body: '收到', expects_reply: false, reply_to: ID }])
   const closed = turns.close('t1')
-  assert.deepEqual(turns.settle(closed, 'answer', false).remind, [])
+  assert.deepEqual(turns.settle(closed, 'answer', false, { answers: new Map([[ID, 'replied']]) }).remind, [])
+})
+
+test('#9005 外掛用到的檔都包進安裝檔，漏一個外掛就載不起來', () => {
+  const hooks = new URL('../../../plugins/claude-mod/hooks/', import.meta.url)
+  const packed = Object.values(JSON.parse(read('app/src-tauri/tauri.conf.json')).bundle.resources)
+  const used = fs.readdirSync(hooks).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts')).flatMap(f => [...fs.readFileSync(new URL(f, hooks), 'utf8').matchAll(/from '\.\/([^']+)'/g)].map(m => `${m[1].replace(/\.ts$/, '')}.ts`))
+  assert.ok(used.includes('frame.ts'))
+  assert.deepEqual([...new Set(used)].filter(f => !packed.includes(`claude-mod/hooks/${f}`)), [])
 })
 
 test('#9005 外掛回報看得懂哪一種來信格式，開場說明兩種開頭都講', () => {

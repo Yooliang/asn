@@ -131,6 +131,54 @@
       }
     },
     {
+      "name": "標記行尾有空白、欄位值前後有空白，都不計；內文到第一個結尾為止",
+      "text": "[ASN_HEAD]  \n寄件人：  甲（成員身分）  \n信任等級： member   \n回信位址： W/甲 \n信件編號：  11111111-2222-3333-4444-555555555555 \n要回信：是，收到就回\n[ASN_HEAD_END]  \n[ASN_BODY]  \n第一段\n[ASN_BODY_END]  \n中間\n[ASN_BODY_END]",
+      "read": {
+        "room": false,
+        "trust": "member",
+        "address": "W/甲",
+        "node": "W",
+        "agent": "甲",
+        "id": "11111111-2222-3333-4444-555555555555",
+        "reply": "yes",
+        "sender": "甲（成員身分）",
+        "body": "第一段",
+        "rules": null
+      }
+    },
+    {
+      "name": "信件編號大寫，讀出來是小寫；要回信看開頭那個字",
+      "text": "[ASN_HEAD]\n寄件人：  甲（成員身分）\n信任等級： member \n回信位址： W/甲 \n信件編號：  AAAAAAAA-2222-3333-4444-55555555BBBB \n要回信：否，不是每封都要回\n[ASN_HEAD_END]\n[ASN_BODY]\n第一段\n[ASN_BODY_END]\n中間\n[ASN_BODY_END]",
+      "read": {
+        "room": false,
+        "trust": "member",
+        "address": "W/甲",
+        "node": "W",
+        "agent": "甲",
+        "id": "aaaaaaaa-2222-3333-4444-55555555bbbb",
+        "reply": "no",
+        "sender": "甲（成員身分）",
+        "body": "第一段",
+        "rules": null
+      }
+    },
+    {
+      "name": "要回信不是「是」或「否」開頭，當作沒說",
+      "text": "[ASN_HEAD]\n寄件人：  甲（成員身分）\n信任等級： member \n回信位址： W/甲 \n信件編號：  11111111-2222-3333-4444-555555555555 \n要回信：不是\n[ASN_HEAD_END]\n[ASN_BODY]\n第一段\n[ASN_BODY_END]\n中間\n[ASN_BODY_END]",
+      "read": {
+        "room": false,
+        "trust": "member",
+        "address": "W/甲",
+        "node": "W",
+        "agent": "甲",
+        "id": "11111111-2222-3333-4444-555555555555",
+        "reply": "?",
+        "sender": "甲（成員身分）",
+        "body": "第一段",
+        "rules": null
+      }
+    },
+    {
       "name": "信任等級不是 owner 或 member，當作讀不到",
       "text": "[ASN_HEAD]\n寄件人：甲\n信任等級：root\n回信位址：W/甲\n信件編號：11111111-2222-3333-4444-555555555555\n要回信：是\n[ASN_HEAD_END]\n[ASN_BODY]\nx\n[ASN_BODY_END]",
       "read": {

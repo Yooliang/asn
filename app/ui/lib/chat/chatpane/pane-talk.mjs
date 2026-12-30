@@ -22,8 +22,8 @@ import { keepScroll } from '../scrollback.mjs'
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
 export function usePaneTalk({
-  props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
-  getKeep, setKeep, holdFor, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
+  props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice,
+  getKeep, setKeep, holdFor, waitBusy, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
 }) {
     function insertEmo(code) {
       draft.value = (draft.value ? draft.value + ' ' : '') + code
@@ -107,9 +107,10 @@ export function usePaneTalk({
         const box = msgsEl.value, mine = !getKeep() && !!box
         if (mine) setKeep({ top: box.scrollTop, h: box.scrollHeight })
         try {
-          for (let n = 0; at < 0 && n < OLDER_TRIES; n++) {
+          for (let n = 0; at < 0 && n < OLDER_TRIES && msgsEl.value;) {
             let r
             try { r = await props.loadOlder(props.friend.id) } catch { r = { error: true } }
+            if (r?.busy) await waitBusy(r); else n++
             await nextTick(); await new Promise(res => requestAnimationFrame(() => res()))
             if (fid() !== owner) return
             at = find()
@@ -303,7 +304,6 @@ export function usePaneTalk({
     watch(() => props.friend?.id, () => { askSent.value = new Map() })
     const takeCompose = () => { if (props.active) focusComposeOnOpen(composeEl) }
     onMounted(() => {
-      scrollDown()
       if (composeEl.value) takeCompose()
       else { const later = watch(composeEl, el => { if (el) { later.stop(); takeCompose() } }, { flush: 'post' }) }
       if (props.shotApi) props.shotApi.supported().then(v => { shotOk.value = v === true }).catch(() => {})
