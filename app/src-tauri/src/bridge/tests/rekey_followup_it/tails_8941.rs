@@ -100,6 +100,7 @@ async fn _8941_一直搬不動_只記一行_七天後放掉也記一行() {
     }
     assert_eq!(m.core.log.count("correspondence log not moved"), 1, "同一件事不洗版");
     assert_eq!(m.left().len(), 1);
+    soon("用量搬完，只剩往來記錄", || m.noted().len() == 1);
     m.core.refresh_roster(T0 + 10_000 + 7 * 24 * 60 * MIN).await;
     soon("放了七天還是不行就不再試", || m.noted().is_empty());
     assert_eq!(m.core.log.count("giving up"), 1);
