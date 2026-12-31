@@ -557,7 +557,6 @@ struct FakeEnv {
     allow: Vec<PathBuf>,
     max_per_hour: u32,
     appear: bool,
-    appear_after_ms: u64,
     fail_start: bool,
     config_err: Mutex<Option<String>>,
     /// 設定裡多放 grok（背景）與 pi（視窗）
@@ -607,7 +606,6 @@ impl FakeEnv {
             allow: vec![canonical_launch_cwd(&allow.to_string_lossy()).unwrap()],
             max_per_hour: 6,
             appear: true,
-            appear_after_ms: 0,
             fail_start: false,
             config_err: Mutex::new(None),
             extra_profiles: false,
@@ -741,12 +739,7 @@ impl LaunchEnv for FakeEnv {
             return Err("找不到執行檔".into());
         }
         if self.appear {
-            let (dir, name, ms) = (self.sessions.clone(), name.to_string(), self.appear_after_ms);
-            let n = self.started.lock().unwrap().len() as u32;
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(ms));
-                put_session(&dir, 6000 + n, &name, "idle", 500);
-            });
+            put_session(&self.sessions, 6000 + self.started.lock().unwrap().len() as u32, name, "idle", 500);
         }
         Ok(4242)
     }
@@ -1072,7 +1065,7 @@ async fn 遠端開視窗_開不起來回報_failed_本機沒有啟動設定回�
 #[tokio::test]
 async fn 遠端開視窗_逾時時讀到信任資料夾或略過權限畫面_回對應說明_沒讀到維持原句() {
     for (code, want) in [("trust", crate::launch::stuck_notice::trust_message(&crate::partner::id::DisplayName::new("T-卡1"))), ("bypass_warning", crate::launch::stuck_notice::bypass_message(&crate::partner::id::DisplayName::new("T-卡1")))] {
-        let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| { e.appear = false; e.screens.lock().unwrap().push(("T-卡1".into(), code)); }), (100, 400, 20)).await;
+        let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| { e.appear = false; e.screens.lock().unwrap().push(("T-卡1".into(), code)); }), (100, 60_000, 20)).await;
         let cwd = l.proj.path().to_path_buf();
         l.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-卡1", &cwd, json!({})));
         l.h.core.pull("bell", T0).await;
@@ -1084,17 +1077,19 @@ async fn 遠端開視窗_逾時時讀到信任資料夾或略過權限畫面_回
 
 #[tokio::test]
 async fn 遠端開視窗_太久沒出現先回_unconfirmed_之後出現再補_ok() {
-    let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| e.appear_after_ms = 400), (150, 5_000, 20)).await;
+    let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| e.appear = false), (100, 60_000, 20)).await;
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-新1", &cwd, json!({"first_message": "嗨"})));
     l.h.core.pull("bell", T0).await;
+    wait_until(|| !results(&l.h).is_empty()).await;
+    put_session(l.h.sessions.path(), 6001, "T-新1", "idle", 500);
     wait_until(|| results(&l.h).len() >= 2).await;
     let r = results(&l.h);
     assert_eq!((r[0]["status"].as_str(), r[0]["detail"].as_str()), (Some("unconfirmed"), Some(launcher::TRUST_HINT.as_str())));
     assert_eq!(r[1]["status"], "ok");
     assert_eq!(l.rx.recv().await.unwrap().name, "T-新1");
     // 一直沒出現：放棄，不回 ok
-    let mut g = lharness(|s, p| FakeEnv::with(s, p, |e| e.appear = false), (50, 300, 20)).await;
+    let mut g = lharness(|s, p| FakeEnv::with(s, p, |e| e.appear = false), (50, 2_000, 20)).await;
     let cwd = g.proj.path().to_path_buf();
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-新1", &cwd, json!({})));
     g.h.core.pull("bell", T0).await;
@@ -1216,11 +1211,11 @@ async fn 遠端開背景夥伴_失敗回中文原因_排佇列就失敗_引擎�
 
 #[tokio::test]
 async fn 遠端開背景夥伴_引擎一直沒處理先回_unconfirmed_並講原因() {
-    let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| e.extra_profiles = true), (100, 400, 20)).await;
+    let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| e.extra_profiles = true), (100, 2_000, 20)).await;
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "grok"})));
     l.h.core.pull("bell", T0).await;
-    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    wait_until(|| !results(&l.h).is_empty() && !l.l.busy()).await;
     let r = results(&l.h);
     assert_eq!(r.iter().map(|x| x["status"].as_str().unwrap()).collect::<Vec<_>>(), vec!["unconfirmed"]);
     assert_eq!(r[0]["detail"], launcher::BG_HINT);
@@ -1237,7 +1232,7 @@ async fn 遠端開_pi_走視窗啟動_不排佇列_沒出現時提示講_pi_的�
     assert_eq!(l.env.started.lock().unwrap()[0].0, "pi");
     assert!(l.env.enqueued.lock().unwrap().is_empty());
     let _ = l.rx.recv().await;
-    let mut g = lharness(|s, p| FakeEnv::with(s, p, |e| { e.extra_profiles = true; e.appear = false; }), (50, 300, 20)).await;
+    let mut g = lharness(|s, p| FakeEnv::with(s, p, |e| { e.extra_profiles = true; e.appear = false; }), (50, 60_000, 20)).await;
     let cwd = g.proj.path().to_path_buf();
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "小皮", &cwd, json!({"profile": "pi"})));
     g.h.core.pull("bell", T0).await;
