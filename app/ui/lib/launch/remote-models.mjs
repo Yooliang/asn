@@ -8,11 +8,6 @@ export const CLAUDE_ALIAS_LABEL = '別名（最新版）'
 
 export const PENDING_TIMEOUT_MS = 10 * 60 * 1000
 
-export const LAUNCH_MODEL_RULES = Object.freeze({
-  vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v),
-  narrow: v => v !== 'codex',
-})
-
 const same = (s) => Object.freeze({ local: s, remote: s })
 export const CODE_TEXT = Object.freeze({
   ok: same('沒有可選的型號'),
