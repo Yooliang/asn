@@ -172,6 +172,22 @@ async fn _8809_時間往回調_正在做的那封馬上重新押著_別人領不
 }
 
 #[tokio::test]
+async fn _8809_時間往回調_還在等下一次的那封_時間一到馬上重新押著() {
+    let mut h = typed_while_fast().await;
+    errs(&h, FAST + MIN, FAST + MIN);
+    h.core.tick(FAST + MIN).await;
+    submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.pull("poll", FAST + 2 * MIN + 1_000).await;
+    assert_eq!(steps(&h), ["claimed", "injected", "failed", "claimed", "injected"]);
+    turn(&h, "busy", "t3", FAST + MIN);
+    h.core.clock_back(2 * MIN, FAST + 30_000);
+    h.core.tick(FAST + 30_000).await;
+    assert_eq!(steps(&h).len(), 5);
+    h.core.tick(FAST + 2 * MIN + 1_000).await;
+    assert_eq!(steps(&h)[5..], ["claimed", "injected"]);
+}
+
+#[tokio::test]
 async fn _8809_時間往回調_四次都沒做完的照樣十五分鐘內通知擁有者() {
     let mut h = harness(&TWO).await;
     h.fr.pair(&[(HER, "T-乙")]);
