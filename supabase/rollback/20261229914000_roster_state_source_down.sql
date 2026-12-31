@@ -8,7 +8,7 @@ begin
   if position('state_source' in v_def) > 0 then
     for v_step in select s from jsonb_array_elements(jsonb_build_array(
       jsonb_build_object('was', 'elevated, declared_partner_id, state_source)', 'now', 'elevated, declared_partner_id)', 'times', 1),
-      jsonb_build_object('was', E'                then a.v->>''partner_id'' end,\n           case when a.v->>''state_source'' in (''claude-plugin'', ''claude-session'', ''claude-screen'', ''codex-app-server'', ''grok-screen'', ''pi-registry'', ''pi-screen'', ''acp-worker'', ''muse-heartbeat'') then a.v->>''state_source'' end', 'now', '                then a.v->>''partner_id'' end', 'times', 1)
+      jsonb_build_object('was', E'                then a.v->>''partner_id'' end,\n           case when a.v->>''state_source'' in (''claude-plugin'', ''claude-session'', ''claude-screen'', ''codex-app-server'', ''codex-screen'', ''grok-screen'', ''pi-registry'', ''pi-screen'', ''acp-worker'', ''muse-heartbeat'') then a.v->>''state_source'' end', 'now', '                then a.v->>''partner_id'' end', 'times', 1)
     )) as t(s) loop
       if char_length(v_def) - char_length(replace(v_def, v_step->>'was', '')) <> char_length(v_step->>'was') * (v_step->>'times')::int then
         raise exception 'asn_relay_roster 的內容和預期不同，state_source 拿不掉';
