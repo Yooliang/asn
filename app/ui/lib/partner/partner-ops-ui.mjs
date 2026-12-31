@@ -309,7 +309,7 @@ export function opDialogText(op, name, device = '', engine = 'claude', { elsewhe
       points: [t('partner.handover_bg_write'), t('partner.handover_bg_new'), t('partner.handover_bg_fail'), ...(elsewhere ? [t('partner.handover_bg_old_pc')] : [])],
     } : {
       title, lead: `要讓「${name}」${where}視窗換班接手嗎？`, ok: '開始換手', auto: false,
-      points: ['通知它該換手了：手上有子代理就讓它做完收尾，再把交接寫到一個檔案，要寫到接手的人不用回頭問（最多等 3 小時，寫完才往下走，不用再按任何東西；等到上限還沒寫完就不換班，舊視窗不會被自動關掉）', '寫完才關掉它的視窗；真的卡住不想等，可以從選單按「關閉視窗」', '用同一個名字開一個新的，新夥伴會先讀交接檔和前任最後的對話紀錄，接著把工作做下去'],
+      points: ['通知它該換手了：手上有子代理就讓它做完收尾，再把交接寫到一個檔案，要寫到接手的人不用回頭問（最多等 3 小時，寫完才往下走，不用再按任何東西；等到上限還沒寫完就不換班，舊視窗不會被自動關掉）', '寫完才關掉它的視窗；真的卡住不想等，可以從選單按「關閉視窗」', '用同一個名字開一個新的，新夥伴會先讀交接檔和前任最後的對話紀錄，接著把工作做下去', ...(engine === 'pi' ? [t('partner.handover_pi_args')] : [])],
     }
     case 'resume': return { title, lead: `叫醒「${name}」${where}視窗，接回原本的對話。`, points: [], ok: '喚醒', auto: true }
     default: return { title, lead: '', points: [], ok: '確定', auto: op === 'info' }

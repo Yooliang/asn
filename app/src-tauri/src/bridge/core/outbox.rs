@@ -356,6 +356,11 @@ impl Core {
         }
     }
 
+    async fn post_kept(&self, it: &OutboxItem) -> Result<Value, String> {
+        let way = self.way_back(&it.reply_to, (&it.to_node, &it.to_agent), &it.from_agent).await;
+        self.post_letter(way, it.request_body(), Some(REPLY_SEND_TIMEOUT)).await
+    }
+
     pub(super) async fn send_reply(&mut self, from: &str, o: &Origin, body: &str, expects: Option<bool>) -> ReplyOutcome {
         if self.outbox.was_given_up(&o.id) {
             self.drop_late_part(from, o);
@@ -391,7 +396,7 @@ impl Core {
         if self.outbox.waits_for(&o.sender()) && matches!(self.outbox_store(item.clone(), true).await, ReplyOutcome::Stored) {
             return ReplyOutcome::Stored;
         }
-        match self.relay.api_with("send", Some(item.request_body()), REPLY_SEND_TIMEOUT).await {
+        match self.post_kept(&item).await {
             Ok(v) => {
                 self.log_attach_missing(&o.id, &v);
                 self.outbox.sent_one(self.now);
@@ -581,14 +586,14 @@ impl Core {
 
     async fn outbox_resend(&mut self, mut it: OutboxItem) -> Resend {
         let now = self.now;
-        let mut res = if it.notice { self.send_notice(&it).await } else { self.relay.api_with("send", Some(it.request_body()), REPLY_SEND_TIMEOUT).await };
+        let mut res = if it.notice { self.send_notice(&it).await } else { self.post_kept(&it).await };
         if let Err(e) = &res {
             if !it.attachment_ids.is_empty() && attach_gone(e) {
                 self.log.line(&format!("reply id={} attachments expired: resending without them", it.reply_to));
                 it.attachment_ids.clear();
                 it.body = format!("{}\n{ATTACH_GONE_TRAILER}", it.body);
                 self.outbox_update(&it);
-                res = self.relay.api_with("send", Some(it.request_body()), REPLY_SEND_TIMEOUT).await;
+                res = self.post_kept(&it).await;
             }
         }
         match res {

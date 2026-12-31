@@ -184,6 +184,15 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _titles: &[String]) -> Result<String, String> {
         Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))
     }
+    fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
+        crate::launch::local::start_pi_fresh(config, name, cwd, session_id, first_words)
+    }
+    fn pi_can_join(&self) -> Result<(), String> {
+        match crate::launch::pi::resolve_ext_state() {
+            crate::launch::pi::ExtState::Missing => Err(crate::launch::pi::NO_EXTENSION_MSG.into()),
+            _ => Ok(()),
+        }
+    }
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
@@ -341,9 +350,8 @@ impl OpsEnv for SystemOpsEnv {
         }
     }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
-        // 走收發室既有的投遞：寄一封給自己這台電腦、指定那個視窗的信，橋收到後照一般來信轉進視窗
         let body = json!({ "to_node": self.relay.node, "to_agent": to, "body": text, "from_agent": self.relay.window_name(), "expects_reply": false });
-        crate::rt::block_on(self.relay.api("send", Some(body))).map(|_| ())
+        crate::rt::block_on(crate::letter_post::post_letter(&*self.relay, crate::letter_post::Way::Old, body, &|_| {})).map(|_| ())
     }
     fn progress(&self, op_id: &str, detail: &str) -> Result<(), String> {
         crate::rt::block_on(self.relay.api("partner_op_progress", Some(json!({ "id": op_id, "detail": detail })))).map(|_| ())
@@ -604,13 +612,11 @@ pub(crate) struct CommandJob {
     pub window: String,
     pub command: String,
     pub args: String,
-    /// 寄件人（回信對象）
     pub from_node: String,
     pub from_agent: String,
-    /// 寄件人說明（給往來記錄看）
     pub sender: String,
-    /// 回信用的寄件視窗名（收發室）
     pub reply_from: String,
+    pub seat: Option<crate::letter_post::LetterSeat>,
 }
 
 pub(crate) struct PartnerOps {
@@ -744,6 +750,7 @@ mod engine_ops;
 mod codex_handover;
 mod codex_manage;
 mod codex_takeover;
+mod pi_handover;
 mod dispatch;
 mod mod_ops;
 mod pi_ops;
