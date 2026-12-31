@@ -32,7 +32,7 @@ pub fn valid_data_url(s: &str) -> bool {
 }
 
 pub fn load(dir: &Path) -> Option<LastLogin> {
-    let v: LastLogin = serde_json::from_str(&std::fs::read_to_string(dir.join(FILE)).ok()?).ok()?;
+    let v: LastLogin = serde_json::from_str(&std::fs::read_to_string(crate::own_data::shared(dir).join(FILE)).ok()?).ok()?;
     if !crate::auth::provider_ok(&v.provider) {
         return None;
     }
@@ -52,11 +52,9 @@ pub fn view(dir: &Path) -> Option<LastLoginView> {
 fn write(dir: &Path, l: &LastLogin) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("建立資料夾失敗：{e}"))?;
     let text = serde_json::to_string(l).map_err(|e| e.to_string())?;
-    // 純狀態（掉了只是不記得上次用哪種登入）：不 fsync；暫存檔名由統一寫入決定（不再用固定名）
-    crate::settings::atomic::write(&dir.join(FILE), text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("寫入失敗：{e}"))
+    crate::settings::atomic::write(&crate::own_data::shared(dir).join(FILE), text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("寫入失敗：{e}"))
 }
 
-/// 登入成功：記下登入方式與帳號頭像；之前記的「這台大頭貼」保留
 pub fn save_login(dir: &Path, provider: &str, account_avatar: Option<String>) -> Result<(), String> {
     if !crate::auth::provider_ok(provider) {
         return Err("不支援這種登入方式".into());
