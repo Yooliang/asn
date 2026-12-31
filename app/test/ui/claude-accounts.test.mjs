@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { OTHER_VENDORS, SWITCH_NOTICE, accountLine, codexLine, createAccountsUi, isFinalStatus, remoteStatusText } from '../../ui/lib/account/claude-accounts.mjs'
+import { switchNotice } from '../../ui/lib/account/switch-vendors.mjs'
+import { OTHER_VENDORS, accountLine, codexLine, createAccountsUi, isFinalStatus, remoteStatusText } from '../../ui/lib/account/claude-accounts.mjs'
 import { BAD_REQUEST_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
 import { ROSTER_POLL_MS } from '../../ui/lib/account/account-roster.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
@@ -43,7 +44,7 @@ test('切換成功要說不用重開 Claude 視窗，指令只帶 email；失敗
   const { f, ui } = mk({ claude_accounts_list: [], claude_account_current: null, codex_account_current: null, claude_account_switch: a => ({ email: a.email }), acct_remote_report: {} })
   await ui.switchTo('b@x.test')
   assert.deepEqual(f.calls[0], ['claude_account_switch', { email: 'b@x.test' }])
-  assert.ok(ui.state.msg.includes(SWITCH_NOTICE) && SWITCH_NOTICE.includes('不用重開'))
+  assert.ok(ui.state.msg.includes(switchNotice('claude')) && switchNotice('claude').includes('不用重開'))
   const ui2 = mk({ claude_account_switch: new Error('目前登入的帳號還沒加入帳號庫'), claude_accounts_list: [], claude_account_current: null, codex_account_current: null }).ui
   await ui2.switchTo('b@x.test')
   assert.match(ui2.state.msg, /還沒加入帳號庫/)
@@ -254,7 +255,7 @@ test('手機要求切換後的彈窗：Claude 不說要重開、不提已併掉�
   assert.ok(block.includes('不用再到這台確認') === false, '舊選項已整合進「允許別台設備替你的電腦切換帳號」')
   assert.ok(block.includes('「{{ SECURITY_TEXT.allowSwitch }}」'))
   assert.ok(!/Claude 視窗要關掉重開/.test(block), 'Claude 切換不用重開')
-  assert.ok(/Grok 視窗要關掉重開/.test(block), 'Grok 還是要重開')
+  assert.equal(block.match(/v-if="reopensAfterSwitch\(item\.vendor\)">[^<]*\{\{ vendorName\(item\.vendor\) \}\} 視窗要關掉重開/g)?.length, 2, 'Grok、Codex 還是要重開')
 })
 
 test('#1883 只重讀額度查詢狀態：不重抓帳號清單；讀不到（舊版沒有這個指令）維持原樣；形狀不對當作還沒讀到', async () => {
