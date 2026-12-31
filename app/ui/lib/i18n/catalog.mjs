@@ -518,6 +518,8 @@ export const CATALOG = {
   "logout.not_saved": { "zh-Hant": "名單存不下來，可能是磁碟滿了，所以沒有關夥伴，也沒有登出。清出空間後再試一次，或不選「關掉 AI 夥伴」，只登出。", "en": "The list couldn't be saved, maybe because the disk is full. No partner was closed and you're still signed in. Free some space and try again, or turn off “Close AI partners” to just sign out." },
   "logout.stopped": { "zh-Hant": "已登出並關掉夥伴，登入後才會收發信。", "en": "Signed out with partners closed. Mail starts again after you sign in." },
   "logout.yes": { "zh-Hant": "登出", "en": "Sign out" },
+  "mail.auto_asks": { "zh-Hant": "（對方在問）", "en": "(The sender is asking)" },
+  "mail.auto_paused": { "zh-Hant": "（自動來回好幾次了，先停在這裡。要繼續請再寄一封。）", "en": "(These automatic replies have gone back and forth several times, so this one stops here. Send a new message to go on.)" },
   "mail.held_cut": { "zh-Hant": "「{name}」處理到一半視窗關了；這封先留著，等它回來會再交給它一次（最多等 {hours} 小時，不用重寄）。", "en": "\"{name}\" closed partway through this message. It is kept and will be handed over once more when \"{name}\" is back (for up to {hours} hours, no need to resend)." },
   "mail.held_lost": { "zh-Hant": "「{name}」的視窗意外關了，還沒接回來；信已收到、先留著，接回來後會送出（最多等 {hours} 小時，不用重寄；送到時會註明原本幾點收到）。", "en": "The window of \"{name}\" closed unexpectedly and is not back yet. The message is kept and will be delivered when it is back (for up to {hours} hours, no need to resend; it will say when it first arrived)." },
   "mail.letter_incomplete": { "zh-Hant": "這封信的資料不完整，沒有送出", "en": "This message is incomplete, so it was not delivered" },
