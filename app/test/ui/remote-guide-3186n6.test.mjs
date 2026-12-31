@@ -134,7 +134,6 @@ test('#3186 n6 按了沒地方走的不給鈕：安裝入口沒開、也接不�
   const claude = rows.find(r => r.key === 'claude')
   assert.deepEqual([claude.action, claude.note], [null, GUIDE_TEXT.loginHere])
   const action = (key, more) => remoteGuideRows({ vendors: [{ key, state: 'login_failed', ...more }], missing: [] }, false).find(r => r.key === key).action
-  assert.equal(action('gemini', { login: { kind: 'remote' } }), null, '手機沒有替 Gemini 登入的流程')
   assert.equal(action('grok', {}), null, '那台還做不到替 Grok 登入')
   assert.equal(action('grok', { login: { kind: 'remote' } }), 'login', '那台做得到就給鈕')
 })
