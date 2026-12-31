@@ -1,8 +1,10 @@
 import { engineKey } from '../roster/tabs.mjs'
+import { remotePi } from '../mobile/mobile-launch.mjs'
+import { closedWhy } from '../partner/partner-ops.mjs'
 import { VENDOR_LOGIN_TEXT, createVendorLogin } from '../launch/vendor-login.mjs'
 import { t } from '../i18n/t.mjs'
 
-export const PI_LOGIN_NAMES = Object.freeze({ anthropic: 'Anthropic（Claude）', 'openai-codex': 'OpenAI Codex', openai: 'OpenAI', xai: 'xAI（Grok）', google: 'Google（Gemini）', deepseek: 'DeepSeek', minimax: 'MiniMax', qwen: 'Qwen' })
+export const PI_LOGIN_NAMES = Object.freeze({ anthropic: 'Anthropic（Claude）', 'openai-codex': 'OpenAI Codex', openai: 'OpenAI', xai: 'xAI（Grok）', google: 'Google（Gemini）', 'google-ai-ultra': 'Google AI Ultra（Gemini）', deepseek: 'DeepSeek', minimax: 'MiniMax', qwen: 'Qwen' })
 const STATES = Object.freeze({ ready: 'in', not_ready: 'out', unknown: 'unknown' })
 const RANK = Object.freeze({ lost: 0, in: 1, out: 2, unknown: 3 })
 const SAFE = /^[a-z0-9][a-z0-9-]{0,39}$/
@@ -46,8 +48,15 @@ export function piLoginRows(states, lost = {}) {
   return rows.sort((a, b) => RANK[a.state] - RANK[b.state])
 }
 
+export function piLoginsAway(launcher, held = {}, closed = '') {
+  const { installed, models } = remotePi(launcher)
+  const states = Object.fromEntries(models.map(m => [m.provider, 'in']))
+  const rows = piLoginRows(states, lostNames(held))
+  return installed || rows.length || closed ? { rows, listed: models.length > 0, ...(closed ? { closed } : {}) } : null
+}
+
 export function createPiLogins({ providers, login, reactive = x => x, errorText = e => String(e?.message ?? e), log = () => {}, ...clock }) {
-  const s = reactive({ states: null, reading: false, failed: false, held: {} })
+  const s = reactive({ states: null, reading: false, failed: false, held: {}, away: {}, piOn: [] })
   let running = null
   const lost = () => lostNames(s.held)
   const query = async force => {
@@ -58,9 +67,9 @@ export function createPiLogins({ providers, login, reactive = x => x, errorText 
     } catch (e) {
       s.failed = true
       log('pi login check failed', e)
-    } finally { running = null }
+    }
   }
-  const ask = force => (running ??= query(force))
+  const ask = force => (running ??= query(force).finally(() => { running = null }))
   const readNow = async force => {
     if (s.reading) return
     s.reading = true
@@ -76,6 +85,8 @@ export function createPiLogins({ providers, login, reactive = x => x, errorText 
     isIn: at => !lost()[at.id] && s.states?.[at.id] === 'in',
   })
   const see = (friends, node) => {
+    s.away = Object.fromEntries([...new Set((friends ?? []).map(f => f?.node))].filter(n => n && n !== node).map(n => [n, piLoginLost(friends, n, s.away[n])]))
+    s.piOn = [...new Set((friends ?? []).filter(f => engineKey(f) === 'pi').map(f => f.node))]
     const next = piLoginLost(friends, node, s.held)
     if (JSON.stringify(next) === JSON.stringify(s.held)) return
     const waited = Boolean(lost()[flow.state.id])
@@ -92,16 +103,19 @@ export function createPiLogins({ providers, login, reactive = x => x, errorText 
     await readNow(true)
     if (flow.state.id) void flow.recheck()
   }
+  const closedOf = (launcher, machine, n) => (!launcher && machine && s.piOn.includes(n) ? closedWhy(machine) : '')
+  const away = (launchers, machines) => Object.fromEntries([...new Set([...Object.keys(launchers ?? {}), ...Object.keys(s.away)])].map(n => [n, piLoginsAway(launchers?.[n], s.away[n], closedOf(launchers?.[n], machines?.[n], n))]).filter(([, v]) => v))
   const view = () => {
     const f = flow.state
     return { rows: piLoginRows(s.states ?? {}, lost()), reading: s.reading, failed: s.failed, opening: f.opening ? f.id : '', asked: f.opening ? '' : f.id, error: f.error, gaveUp: f.gaveUp }
   }
-  return { show: () => { flow.back(); return readNow(false) }, see, open, recheck, leave: flow.back, view }
+  return { show: () => { flow.back(); return readNow(false) }, see, open, recheck, leave: flow.back, view, away }
 }
 
 export const PI_LOGIN_TEXT = Object.freeze({
   get title() { return t('pi_logins.title') },
   get note() { return t('pi_logins.note') },
+  awayNote: (st, online) => (!online ? t('pi_logins.away_offline') : st.failed ? t('pi_logins.away_failed') : st.listed ? t('pi_logins.away') : st.closed ? t('pi_logins.away_closed', { why: st.closed }) : t('pi_logins.away_unlisted')),
   get reading() { return t('pi_logins.reading') },
   get failed() { return t('pi_logins.failed') },
   get login() { return t('pi_logins.login') },

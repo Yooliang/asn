@@ -24,6 +24,14 @@ test('#5507 文件：三處 ASN_VERSION 主版號一致（recv.mjs／poll.py／p
   assert.match(doc, /舊代理不送也不擋收信，只顯示版本不明/)
 })
 
+test('#7376 文件：2.7.2 用一句話講怎麼分常駐與工作時才在，並講明舊後台不受影響', () => {
+  assert.match(doc, /你自己停下來之後，還有沒有程式在收信/)
+  assert.match(doc, /`1` 是常駐，`2` 是工作時才在/)
+  assert.match(doc, /常駐的不要報 `2`/)
+  assert.match(doc, /舊後台會丟掉這個鍵，收發信照常/)
+  assert.match(doc, /\| `ASN_CLOUD_RESIDENT`（選用） \|/)
+})
+
 test('#3751 文件：走代理要設的變數、排程太稀的環境怎麼做，都寫明', () => {
   assert.match(doc, /Node 內建的 `fetch` 預設不讀 `HTTPS_PROXY`/)
   assert.match(doc, /`NODE_USE_ENV_PROXY=1`（Node 22\.21 以上才有）/)

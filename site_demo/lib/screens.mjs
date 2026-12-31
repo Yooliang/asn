@@ -206,7 +206,7 @@ export const SCREENS = Object.freeze([
     shot(DESK, 'group', SAY.group, { groupTab: true, groupMsgs: true }, CHAT, WITH_PARTNERS),
   ] },
   { id: 'd-group', title: '群組', states: [
-    shot(DESK, 'invite', SAY.invite, { groupTab: true }, [...GROUP_MENU, { wait: '.gs-panel .gs-askcards' }], { ...WITH_PARTNERS, ...GROUP_ACTS }),
+    shot(DESK, 'invite', SAY.invite, { groupTab: true }, [...GROUP_MENU, { click: '.gs-panel .gs-line button', text: '設定' }, { wait: '.gs-panel .gs-askcards' }], { ...WITH_PARTNERS, ...GROUP_ACTS }),
     shot(DESK, 'card', SAY.cardSubmit, { groupTab: true }, [...CHAT, { wait: '.m-card-submit .m-card-summary', text: '週報' }], { ...WITH_PARTNERS, ...GROUP_ACTS, ...GROUP_CARD }),
     shot(DESK, 'members', SAY.members, { groupTab: true }, [...groupMenu('成員與設定'), { wait: '.gs-panel .gs-members', text: '這位是會計師' }], { ...WITH_PARTNERS, ...GROUP_MEMBERS }),
   ] },
