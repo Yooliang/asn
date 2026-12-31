@@ -38,7 +38,7 @@ fn _5162_recv_開關關著_問的事照舊_不建帳本() {
     assert_eq!(bodies(&recv(&f, &["--once"]).0), ["第1封"]);
     recv(&f, &["--once"]);
     assert_eq!(w.fake.actions(), ["inbox", "ack", "inbox"]);
-    assert!(!f.env.relay_home.join("ledger").exists());
+    assert!(!f.env.person_home("ledger").join("ledger").exists());
 }
 
 #[test]
@@ -54,9 +54,9 @@ fn _5162_recv_開關打開_印的那一行和舊路逐字相同_只收自己的_
     assert_eq!((c, now.as_str()), (0, was.as_str()), "{err}");
     assert_eq!((w.seat(ME).done, w.seat(HER).done, w.seat(HER).delivered), (vec![1, 2, 3], vec![1], 3), "別人的信只算送達");
     assert!(w.fake.of("ack").is_empty(), "照帳本回報，不走舊的確認");
-    let notes: Vec<_> = events(&f.env.relay_home, PAIR).iter().map(|e| json!([e[0], e[1]])).collect();
+    let notes: Vec<_> = events(&f.env.person_home("ledger"), PAIR).iter().map(|e| json!([e[0], e[1]])).collect();
     assert_eq!(notes, [json!(["claimed", 1]), json!(["done", 1]), json!(["claimed", 3]), json!(["done", 3])]);
-    assert!(Ledger::at(&f.env.relay_home).writer().is_ok(), "別的收信程式接得上");
+    assert!(Ledger::at(&f.env.person_home("ledger")).writer().is_ok(), "別的收信程式接得上");
     w.say(ME, 4);
     assert_eq!(bodies(&recv(&f, &["--once"]).0), ["第4封"]);
     let her = beside(&f, fx(&w.fake.url(), Some("T-視窗乙")));
@@ -72,7 +72,7 @@ fn beside(f: &Fx, mut other: Fx) -> Fx {
 fn _5162_recv_收信程式開著_從它寫好的帳本收_別人領走的不印() {
     let w = World::start().on(&[(ME, "T-視窗甲")]);
     let f = fx(&w.fake.url(), Some("T-視窗甲"));
-    let writer = Ledger::at(&f.env.relay_home).writer().unwrap();
+    let writer = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     written(&writer, 1..=1);
     let now = crate::heartbeat::now_ms() as i64;
     assert_eq!(ledger_claim(&writer.ledger, &json!({ "room": PAIR }), ME, "cli-1", now)["claimed"], json!([1]));
@@ -87,7 +87,7 @@ fn _5162_recv_收信程式開著_從它寫好的帳本收_別人領走的不印(
 fn _5162_recv_寫帳本的那支還沒收到_等不到就照舊從信箱收() {
     let w = World::start().on(&[(ME, "T-視窗甲")]);
     let f = fx(&w.fake.url(), Some("T-視窗甲"));
-    let writer = Ledger::at(&f.env.relay_home).writer().unwrap();
+    let writer = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     written(&writer, 1..=1);
     (1..=2).for_each(|n| w.say(ME, n));
     let (got, err) = recv(&f, &["--once"]);
@@ -121,13 +121,29 @@ fn _5162_peek_做完還沒回報的不算未讀() {
 }
 
 #[test]
+fn _9040_inbox_個人的檔案分開放之後認不出是哪個節點_直說_不拿舊位置的信來列() {
+    let w = World::start().on(&[]);
+    let mut f = fx(&w.fake.url(), Some("T-視窗甲"));
+    f.env.relay_id = None;
+    let old = crate::inbox_mode::inbox_dir(&f.env.relay_home);
+    crate::inbox_mode::ensure_dir(&old).unwrap();
+    crate::private_fs::append_line_durable(&old.join("inbox.jsonl"), &crate::inbox_mode::record_of(&said(9, "T-視窗甲"), "x").to_string()).unwrap();
+    let list = |f: &Fx| go(&f.env, &["inbox", "--json"], "");
+    assert_eq!((list(&f).0, list(&f).1.lines().count()), (0, 1), "還沒分開放：不用節點也列得出來");
+    std::fs::write(f.env.relay_home.join(crate::person::OLD_FILES_OWNER), "w01").unwrap();
+    let (code, out, err) = list(&f);
+    assert_eq!((code, out.as_str()), (1, ""), "{err}");
+    assert!(!err.is_empty());
+}
+
+#[test]
 fn _5162_inbox_帳本和舊信箱檔的一起列_標完成各記各的() {
     let w = World::start().on(&[(ME, "T-視窗甲")]);
     let f = fx(&w.fake.url(), Some("T-視窗甲"));
-    let dir = crate::inbox_mode::inbox_dir(&f.env.relay_home);
+    let dir = crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"));
     crate::inbox_mode::ensure_dir(&dir).unwrap();
     crate::private_fs::append_line_durable(&dir.join("inbox.jsonl"), &crate::inbox_mode::record_of(&said(9, "T-視窗甲"), "x").to_string()).unwrap();
-    written(&Ledger::at(&f.env.relay_home).writer().unwrap(), 1..=2);
+    written(&Ledger::at(&f.env.person_home("ledger")).writer().unwrap(), 1..=2);
     let list = |how: &[&str]| {
         let args: Vec<&str> = ["inbox", "--json"].iter().chain(how).copied().collect();
         let (c, out, err) = go(&f.env, &args, "");
@@ -139,12 +155,12 @@ fn _5162_inbox_帳本和舊信箱檔的一起列_標完成各記各的() {
     let (c, out, _) = go(&f.env, &["inbox", "--done", &letter_id(1), &letter_id(9)], "");
     assert_eq!((c, out), (0, format!("done {}\ndone {}\n", letter_id(1), letter_id(9))));
     assert_eq!(list(&["--all"]), [row(1, true), row(2, false), row(9, true)]);
-    assert_eq!(events(&f.env.relay_home, PAIR), [json!(["claimed", 1, "inbox"]), json!(["done", 1, "inbox"])]);
+    assert_eq!(events(&f.env.person_home("ledger"), PAIR), [json!(["claimed", 1, "inbox"]), json!(["done", 1, "inbox"])]);
     let (c, out, _) = go(&f.env, &["inbox", "--done", &letter_id(1)], "");
     assert_eq!((c, out), (0, format!("早就標過了：{}\n", letter_id(1))));
     let (c, out, _) = go(&f.env, &["inbox", "--done", "00000000"], "");
     assert_eq!((c, out.as_str()), (1, "前綴不唯一：00000000\n"));
-    std::fs::write(Ledger::at(&f.env.relay_home).file("dm-broken", "state.json"), "{").unwrap();
+    std::fs::write(Ledger::at(&f.env.person_home("ledger")).file("dm-broken", "state.json"), "{").unwrap();
     let (c, out, err) = go(&f.env, &["inbox", "--done", "ffffffff"], "");
     assert_eq!((c, out.as_str()), (1, "找不到這封信：ffffffff\n"));
     assert!(err.contains("對話 dm-broken 的收信帳本讀不到"), "{err}");
@@ -161,7 +177,7 @@ fn _1917_帳本裡的信帶著提示_recv_和_inbox_都另外放_內文只有對
     let (got, _) = recv(&f, &["--once"]);
     assert_eq!(bodies(&got), ["第1封"]);
     assert!(got[0]["tips"].as_str().unwrap().contains("你自己：額度還夠"), "{got:?}");
-    crate::inbox_mode::ensure_dir(&crate::inbox_mode::inbox_dir(&f.env.relay_home)).unwrap();
+    crate::inbox_mode::ensure_dir(&crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"))).unwrap();
     let (_, text, _) = go(&f.env, &["inbox"], "");
     assert!(text.contains("你自己：額度還夠") && text.contains("第2封") && !text.contains("第1封"), "{text}");
     let (_, row, _) = go(&f.env, &["inbox", "--json"], "");
@@ -187,7 +203,7 @@ fn _5162_recv_後台只給夥伴編號_第一封就印_重開也認得() {
 fn _5162_recv_別的程式在寫_帳本也沒說這個位子是誰的_從信箱收不漏() {
     let w = World::start().on(&[(AI, "T-視窗甲")]);
     let f = fx(&w.fake.url(), Some("T-視窗甲"));
-    let writer = Ledger::at(&f.env.relay_home).writer().unwrap();
+    let writer = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     let seat = |label: serde_json::Value| json!({ "kind": "pair", "members": [{ "id": AI, "visible_from_seq": 0, "label": label }] });
     let row = |n: u64| {
         let l = said(n, "T-視窗甲");
@@ -212,7 +228,7 @@ fn _5162_recv_別的程式在寫_帳本也沒說這個位子是誰的_從信箱�
 fn _5162_recv_領的時候寫不進帳本_改從信箱收_不當成別人拿走() {
     let w = World::start().on(&[(ME, "T-視窗甲")]);
     let f = fx(&w.fake.url(), Some("T-視窗甲"));
-    let writer = Ledger::at(&f.env.relay_home).writer().unwrap();
+    let writer = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     written(&writer, 1..=1);
     w.say(ME, 1);
     let log = writer.ledger.file(PAIR, "ledger.jsonl");
@@ -229,7 +245,7 @@ fn _5162_recv_開關關掉_印過還沒回報的不重印_別人領著的不印(
     w.say(ME, 1);
     w.down.lock().unwrap().push("room_ack".into());
     assert_eq!(bodies(&recv(&f, &["--once"]).0), ["第1封"]);
-    let writer = Ledger::at(&f.env.relay_home).writer().unwrap();
+    let writer = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     written(&writer, 2..=2);
     assert_eq!(ledger_claim(&writer.ledger, &json!({ "room": PAIR }), ME, "cli-1", crate::heartbeat::now_ms() as i64)["claimed"], json!([2]));
     drop(writer);
@@ -245,7 +261,7 @@ fn _5162_recv_說這台被移除就清掉帳本_不認得金鑰不清() {
     let f = fx(&w.fake.url(), Some("T-視窗甲"));
     w.say(ME, 1);
     recv(&f, &["--once"]);
-    let kept = || !events(&f.env.relay_home, PAIR).is_empty();
+    let kept = || !events(&f.env.person_home("ledger"), PAIR).is_empty();
     for why in [Some("unknown"), None, Some("revoked")] {
         let mut dm = w.dm.lock().unwrap();
         (dm.refuse, dm.refuse_reason) = (true, why);
@@ -259,7 +275,7 @@ fn _5162_recv_說這台被移除就清掉帳本_不認得金鑰不清() {
 fn _5162_recv_只用一次的也會跟寄件人說四次沒做完() {
     let w = World::start().on(&[(ME, "T-視窗甲")]);
     let f = fx(&w.fake.url(), Some("T-視窗甲"));
-    let writer = Ledger::at(&f.env.relay_home).writer().unwrap();
+    let writer = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     written(&writer, 1..=1);
     w.say(ME, 1);
     for n in (1..=4).rev() {
