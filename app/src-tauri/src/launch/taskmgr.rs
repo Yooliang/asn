@@ -431,14 +431,11 @@ pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, no
     use crate::bridge::{engines, known, procscan, roster};
     let home = crate::identity::home_dir();
     let now = crate::heartbeat::now_ms();
-    // read_local_with 什麼都讀不到才回 None（回錯、整張清單不出）。只有部分資料夾讀不開時清單照出，
-    // 但 claude_ok 是 false：不拿「名單上沒有」判斷接回中、等確認
     let dirs = crate::claude_dirs::session_dirs();
     let claude_ok = crate::claude_dirs::complete(&dirs);
-    let claude_read = roster::read_local_with(dirs, &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now);
+    let claude_read = roster::read_local_with(dirs, &crate::home::plugin_dir(&home).join("status"), crate::heartbeat::session_alive, 0, "", now);
     let claude = claude_read.ok_or_else(|| "讀不到本機視窗清單".to_string())?;
     let pi = engines::pi::read_windows(&engines::pi::windows_dir(&home), now, crate::heartbeat::pid_alive);
-    // 已登記成視窗的程序不再列成「自己開的」（同名單的做法）
     let skip: Vec<u32> = claude.iter().chain(pi.iter()).map(|w| w.pid).filter(|p| *p != 0).collect();
     let procs = procscan::scan_system_excluding(&skip);
     let known_entries = known::Known::load(&work_dir.join(known::KNOWN_FILE), now).entries();

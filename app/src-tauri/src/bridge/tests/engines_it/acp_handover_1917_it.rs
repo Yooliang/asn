@@ -154,6 +154,7 @@ async fn _1917_寫交接時斷線_說服務連不上_不叫人開新對話_原�
     mail(&mut h, 1, "斷線甲", "先聊一句").await;
     wait_not_busy(&admin, "斷線甲").await;
     assert_eq!(write(&admin, "斷線甲", "@@NET").await, offline);
+    assert_eq!(write(&admin, "斷線甲", "@@GROK_BLIP").await, offline, "換登入時斷線也是連不上，不是要登入");
     assert!(mail(&mut h, 2, "斷線甲", "接著做").await.contains("第2輪"), "{:?}", h.bodies());
 
     let state = tempfile::tempdir().unwrap();
