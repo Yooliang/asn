@@ -31,16 +31,13 @@ export function piBackends(friends) {
   return keys
 }
 const vendorKey = e => { const k = String(e ?? '').trim().toLowerCase(); return VENDOR_OF[k] ?? k }
-// 一台的啟動器 profiles：電腦版放 { profiles }，手機版放整筆電腦設定 { launcher: { profiles } }；沒開放（沒有）回 null
 export const profilesOf = l => (Array.isArray(l?.profiles) ? l.profiles : Array.isArray(l?.launcher?.profiles) ? l.launcher.profiles : null)
-// 算「這台有哪些 AI／裝了哪些」用的 profiles：去掉 asn終端（mode: 'term'，gemini-term／grok-term）。那兩個是遠端開進 asn終端用的虛擬項目，
-// 用的是 Gemini／Grok 本身的登入，不是另外的 CLI，不能在登入狀態列成「Gemini-term 已安裝未登入」
 export const vendorProfilesOf = l => (profilesOf(l) ?? []).filter(p => !isTermProfile(p))
 
-// 一個廠商底下的帳號 → 顯示用的字
-function accountView(rows, { loggedOut = false } = {}) {
+function accountView(rows, { loggedOut = false, noLogin = false } = {}) {
   const cur = rows.find(a => a.current)
   const others = rows.filter(a => a !== cur)
+  if (!rows.length && noLogin) return { text: STATE_TEXT[STATE.NOT_NEEDED], reported: true, extra: '' }
   if (!rows.length) return { text: loggedOut ? '目前沒有登入' : NOT_REPORTED, reported: loggedOut, extra: '' }
   if (!cur) return { text: '尚未選用帳號', reported: true, extra: `${rows.length} 個帳號：${rows.map(accountLine).join('、')}` }
   return { text: accountLine(cur), reported: true, extra: others.length ? `另有 ${others.length} 個帳號：${others.map(accountLine).join('、')}` : '' }
@@ -117,12 +114,13 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     const ago = !isSelf && rep && !rep.error ? agoText(rep.reportedAt, now) : ''
     const vendors = [...keys].sort((a, b) => engineRank(a) - engineRank(b) || a.localeCompare(b)).map(k => {
       const list = accts[k] ?? []
-      const v = accountView(list, { loggedOut: isSelf && (k === 'claude' || k === 'codex') })
+      const noLogin = k === 'codex' && isSelf && self.codex?.noLogin === true
+      const v = accountView(list, { loggedOut: isSelf && (k === 'claude' || k === 'codex'), noLogin })
       const canPick = (k === 'claude' || k === 'grok') && !isSelf && list.length >= 2
       const switchable = canPick && rep?.asnOnline === true
       const via = k === 'pi' ? piBackends(mine) : []
       const note = k === 'gemini' && !list.length ? { note: ROSTER_TEXT.geminiOff } : {}
-      const st = vendorState({ isSelf, rep, accounts: list, installed: installedOf(k), now })
+      const st = vendorState({ isSelf, rep, accounts: list, installed: installedOf(k), noLogin, now })
       const action = installAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state })
       const login = loginAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state, caps: machines[node]?.caps ?? null, own: profilesOf(launchers[node])?.find(p => p?.id === k)?.login ?? '' })
       const relogin = authorizeAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state, caps: machines[node]?.caps ?? null }) ?? localReloginAction({ vendor: k, isSelf, phone, state: st.state })

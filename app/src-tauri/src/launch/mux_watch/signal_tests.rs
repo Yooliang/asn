@@ -68,6 +68,7 @@ fn _3681_服務連續兩輪看不到_接回恰好一次() {
     assert!(r.round(&gone, &[], 121_000).is_none());
     assert_eq!(*r.out.resumes.borrow(), vec![(vec![who()], true)], "接回恰好一次");
     assert_eq!(read_notice(r.dir.path()).map(|n| (n.0, n.1)), Some((1, true)));
+    assert_eq!(crate::launch::mux_watch::read_crash_notice(r.dir.path()), None, "服務中斷的通知照舊只帶人數");
 }
 
 #[cfg(not(windows))]
@@ -78,7 +79,7 @@ fn _3681_結束碼_137_139_134_都算崩潰_會接回並通知() {
         let inc = r.round(&alive(), &[(who(), code)], 31_000).expect("當掉要有事故");
         assert!(inc.resume);
         assert_eq!(*r.out.resumes.borrow(), vec![(vec![who()], true)], "結束碼 {code}");
-        assert_eq!(read_notice(r.dir.path()).map(|n| (n.0, n.1)), Some((1, true)), "結束碼 {code}");
+        assert_eq!(crate::launch::mux_watch::read_crash_notice(r.dir.path()).map(|n| (n.names, n.resumed)), Some((vec![who().label], true)), "結束碼 {code}");
         assert!(r.out.records.borrow().join("\n").contains(&format!("結束碼 {code}")), "結束碼 {code}");
     }
 }
