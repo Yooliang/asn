@@ -83,7 +83,7 @@ async fn _9413_只寫房間的寄不進去_或抬頭寫錯_告訴寫的人_不�
         (format!("room={ROOM} reply=no"), Some((403, "not_member")), "沒有寄出去（你不在這個房間裡"),
         (format!("room={ROOM} reply=no"), Some((503, "gateway")), "連線或後台暫時有問題"),
         (format!("room={other} re={} reply=no", uid(1)), None, "找不到信件"),
-        ("room=G-小組 reply=no".to_string(), None, "不是一對一房間的編號"),
+        ("room=G-小組 reply=no".to_string(), None, "不是一對一的房間"),
         (format!("room={ROOM} reply=no"), Some((409, "not_receivable")), "對方現在不能收信"),
         (format!("room={ROOM} reply=no"), Some((400, "bad_body")), "後台拒絕"),
         (format!("room={ROOM}"), None, "少了 reply=yes 或 reply=no"),
