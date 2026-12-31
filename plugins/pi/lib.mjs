@@ -35,6 +35,15 @@ export function buildStatusArgv(i, c) {
   return { argv: [cli, 'status', text || '--clear'] }
 }
 
+export function buildNoteArgv(i, c) {
+  if (i.text !== undefined && typeof i.text !== 'string') return { error: 'text 要是文字（空字串＝清掉，不給＝只看）' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: NO_CLI }
+  if (i.text === undefined) return { argv: [cli, 'note', 'show'] }
+  const text = i.text.trim()
+  return { argv: text ? [cli, 'note', 'set', text] : [cli, 'note', 'clear'] }
+}
+
 export function buildWhoArgv(i, c) {
   if (i.name !== undefined && typeof i.name !== 'string') return { error: 'name 要給文字，不給就列出全部' }
   const cli = (c.asnCliPath ?? '').trim()

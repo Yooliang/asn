@@ -73,6 +73,7 @@ fn 控制序列去掉_只留文字() {
     assert_eq!(strip_ansi("\u{1b}[32mhttps://claude.ai/x\u{1b}[0m\r"), "https://claude.ai/x");
     assert_eq!(strip_ansi("a\u{1b}]8;;https://x\u{7}b"), "ab");
     assert_eq!(strip_ansi("平常文字"), "平常文字");
+    assert_eq!(strip_ansi("\u{1b}(B\u{1b}[0m收到\u{1b}(B\u{1b}[0m"), "收到");
 }
 
 #[test]

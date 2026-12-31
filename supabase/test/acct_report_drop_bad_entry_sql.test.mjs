@@ -89,8 +89,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const U1 = '11111111-1111-1111-1111-111111111111'
 
 async function setup(stage = 'mig') {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid);
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', role text default 'member', owner_user uuid, bell_topic text, name text, kind text, platform text, unique (tenant_id, id));
     create table relay.asn_presence(node text, updated_at timestamptz default now());
@@ -103,15 +102,10 @@ async function setup(stage = 'mig') {
     create function public.asn_relay_send_notice(p_node text, p_topic text, p_body text, p_limit integer default 3, p_window interval default interval '1 hour') returns jsonb language plpgsql as $$
       declare v_id uuid; begin
         insert into relay.sent(node, topic, body) values (p_node, p_topic, p_body) returning id into v_id;
-        return jsonb_build_object('ok', true, 'notify', 'sent', 'bell_topics', jsonb_build_array('bell-' || p_node), 'send', jsonb_build_object('id', v_id)); end $$;`)
-  await db.exec(base)
-  for (const p of priorMigs) await db.exec(p)
-  for (const f of [roster, lock, gem, reset, flags, share, wk, simplify, dropExp, usable, latest, prev, lapsed]) await db.exec(f)
-  await db.exec(body(unnamed, 'relay.device_label'))
-  await db.exec(body(unnamed, 'public.asn_relay_acct_report'))
-  if (stage === 'mig' || stage === 'down') await db.exec(mig)
-  if (stage === 'down') await db.exec(down)
-  return db
+        return jsonb_build_object('ok', true, 'notify', 'sent', 'bell_topics', jsonb_build_array('bell-' || p_node), 'send', jsonb_build_object('id', v_id)); end $$;`, base, ...priorMigs, ...[roster, lock, gem, reset, flags, share, wk, simplify, dropExp, usable, latest, prev, lapsed], body(unnamed, 'relay.device_label'), body(unnamed, 'public.asn_relay_acct_report')]
+  if (stage === 'mig' || stage === 'down') steps.push(mig)
+  if (stage === 'down') steps.push(down)
+  return track(await PGlite.after(steps))
 }
 const rep = async (db, rows, node = 'W') => (await db.query('select public.asn_relay_acct_report($1, $2::jsonb) r', [node, JSON.stringify(rows)])).rows[0].r
 const ros = async (db, rows, node = 'W') => (await db.query('select public.asn_relay_acct_roster_report($1, $2::jsonb) r', [node, JSON.stringify(rows)])).rows[0].r
