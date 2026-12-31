@@ -1606,12 +1606,12 @@ async fn agy_遠端管理_重開保留對話_換班接手換新對話() {
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     let info = admin.info("Gemini").unwrap();
     assert_eq!((info["has_session"].clone(), info["load_session"].clone()), (json!(true), json!(true)));
-    // 回信寄出後工作者還在收尾（狀態仍是忙碌），這時重開／換班會被拒絕「工作者正在處理信件」：先等它閒下來（#994）
+    assert_eq!(info["compactions"], json!(0), "#6489：新對話的壓縮次數從 0 數起，詳情要帶這個數字，不是沒有這個欄位：{info}");
     wait_not_busy(&admin, "Gemini").await;
     admin.restart("Gemini").unwrap();
     h.put_pull(to_agent(2, "Gemini", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
-    assert!(h.bodies()[1].contains("[第2輪 full"), "{}", h.bodies()[1]);
+    assert!(h.bodies()[1].contains("[第2輪 full"), "{}", h.bodies()[1]); assert_eq!(admin.info("Gemini").unwrap()["compactions"], json!(0), "#6489：重開換了驅動，同一段對話的壓縮次數照帳本接著，不歸零也不消失");
     wait_not_busy(&admin, "Gemini").await;
     admin.new_chat("Gemini", "").unwrap();
     h.put_pull(to_agent(3, "Gemini", "三")).await;
@@ -1783,6 +1783,7 @@ async fn acp_移除_名冊裡的工作者_結束程序_刪名冊與記下的模�
     set_model_blocking(&admin, &name, "grok-4.6").await.unwrap();
     let key = adopted_key(&h);
     assert_eq!(recorded_models(&h)["models"][&key], json!("grok-4.6"));
+    engines::acp_missed::note(h.work.path(), &engines::acp_config::WorkerKey::new(&key).unwrap(), "grok-9").unwrap();
     let r = remove_blocking(&admin, &name).await.unwrap();
     assert_eq!((r["pid"].as_u64(), r["removed"].clone()), (Some(pid), json!(true)));
     for _ in 0..100 {
@@ -1797,6 +1798,7 @@ async fn acp_移除_名冊裡的工作者_結束程序_刪名冊與記下的模�
     assert!(h.set.windows().iter().all(|w| w.name != name), "名單上看不到");
     assert!(engines::acp_admin::read_adopted(&h.work.path().join("acp-adopted.json")).is_empty(), "接手名冊刪掉了");
     assert!(recorded_models(&h)["models"].get(&key).is_none(), "記下的模型刪掉了");
+    assert_eq!(read_json(&h, engines::acp_missed::MISSED_FILE)["missed"], json!([]), "型號沒起來的記錄也刪掉了");
     assert_eq!(std::fs::read_to_string(cwd.join("筆記.md")).unwrap(), "留著", "工作資料夾的檔案留著");
     assert!(h.set.windows().iter().any(|w| w.name == "Grok"), "其他工作者不動");
     let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;

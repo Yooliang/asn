@@ -10,6 +10,7 @@ import { formatCount } from '../i18n/format.mjs'
 import { USAGE_TEXT } from '../usage/usage-model.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
+import { effortLabel } from '../launch/model-choices.mjs'
 import { t } from '../i18n/t.mjs'
 import { engineLabel } from '../roster/tabs.mjs'
 import { slashCommandOf } from '../chat/slash.mjs'
@@ -282,9 +283,6 @@ export function opFormError(friend, op, input = {}, item = null) {
     if (!NAME_RE.test(n)) return NAME_RULE_ERR
     if (sameAsCurrentName(friend, n)) return '新名字和現在一樣'
   }
-  if (op === 'model' && partnerEngine(friend) === 'pi') { if (!piModelWire(input.model)) return PI_MODEL_HINT }
-  else if (op === 'model' && partnerEngine(friend) === 'acp') { if (!ACP_MODEL_RE.test(String(input.model ?? '').trim())) return ACP_MODEL_HINT }
-  else if (op === 'model' && !MODEL_RE.test(String(input.model ?? '').trim())) return '請選一個模型（只能用英數與 . _ [ ] -）'
   if (op === 'handover' && isGrokAdoptable(friend) && input.ack !== true) return '請先勾選確認：會先關掉終端機那個 grok，正在做的事會被中斷'
   if (op === 'handover' && isPiAdoptable(friend) && input.ack !== true) return '請先勾選確認：會先關掉原本的 pi'
   if (op === 'handover' && String(input.note ?? '').trim().length > NOTE_MAX) return OP_TEXT.noteTooLong
@@ -594,6 +592,8 @@ export function infoRows(result, friend = null) {
   add('PID', Number.isInteger(pid) && pid > 0 ? pid : '')
   const model = pick(r, 'model')
   add('模型', model != null ? short(model, 80) : '')
+  const effort = pick(r, 'effort')
+  add(t('model.effort'), typeof effort === 'string' ? short(effortLabel(effort), 20) : '')
   const engine = pick(r, 'engine')
   add('引擎', engine != null ? engineText(String(engine).trim().toLowerCase()) : '')
   const cwd = pick(r, 'cwd', 'workdir', 'work_dir')
@@ -623,6 +623,7 @@ export function infoRows(result, friend = null) {
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')
   const noLimit = friend && friend.contextPct == null && friend.contextLimit == null ? { used: friend.contextUsed } : null
   add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || contextText(noLimit) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
+  if (Number.isInteger(r.compactions) && r.compactions >= 0) add(t('partner.compactions_label'), t('partner.compactions_count', { count: r.compactions }))
   const perm = r.permissions && typeof r.permissions === 'object' && !Array.isArray(r.permissions) ? r.permissions : null
   if (perm) {
     const text = ['read', 'write', 'execute', 'network'].filter(k => VERDICT_TEXT[perm[k]]).map(k => `${PERM_LABEL[k]}${VERDICT_TEXT[perm[k]]}`).join('、')

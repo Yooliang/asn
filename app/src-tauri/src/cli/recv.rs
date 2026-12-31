@@ -191,12 +191,12 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 Fail::new(4, format!("查詢未讀失敗：{}", explain(e)))
             }
         })?;
-        io.outln(&peek_line(&still_unread(v, &env.relay_home).await, a.count_only));
+        io.outln(&peek_line(&still_unread(v, &env.person_home("ledger")).await, a.count_only));
         return Ok(0);
     }
     let mut printed: crate::key_tables::MailIdSet = HashSet::new();
     let mut broken: Option<Broken> = None;
-    let mut texts = TipTexts::at(&env.relay_home);
+    let mut texts = TipTexts::at(&env.person_home("ledger"));
     let mut shelf = Shelf::of(env, &me).await;
     macro_rules! pull_shelf {
         () => {{
@@ -241,7 +241,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 if broken.is_some() {
                     return Ok(0);
                 }
-                let elsewhere = if mails.is_empty() { Default::default() } else { stands(&env.relay_home, now_ms()).await };
+                let elsewhere = if mails.is_empty() { Default::default() } else { stands(&env.person_home("ledger"), now_ms()).await };
                 let mut ids: Vec<String> = vec![];
                 for m in mails {
                     if !m.get("to_agent").and_then(Value::as_str).is_some_and(|t| is_window(t, &me.name)) {
