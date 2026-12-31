@@ -35,8 +35,8 @@ PGlite = await fastPGlite() // 沒裝回 null（略過實跑）；其他錯誤�
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 closeAtEnd()
 
-const OWNER = '00000000-0000-0000-0000-0000000000a1' // 擁有 H 的人
-const OTHER = '00000000-0000-0000-0000-0000000000a2' // 憑證有效但不擁有 H
+const OWNER = '00000000-0000-0000-0000-0000000000a1'
+const OTHER = '00000000-0000-0000-0000-0000000000a2'
 const T = '00000000-0000-0000-0000-0000000000f1'
 
 async function boot({ upgrade = true } = {}) {
