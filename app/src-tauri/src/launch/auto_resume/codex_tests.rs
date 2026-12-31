@@ -7,7 +7,7 @@ use crate::launch::config::LaunchConfig;
 use crate::launch::profiles::{LaunchMode, Profile};
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
-use std::sync::atomic::Ordering::SeqCst;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 use std::sync::Mutex;
 
 fn codex(label: &str) -> KnownEntry {
@@ -99,11 +99,14 @@ struct Table {
     taken: Option<&'static str>,
     fail: bool,
     opened: Mutex<Vec<(String, String, String)>>,
+    held: AtomicBool,
+    lets_go: Option<bool>,
+    asked: AtomicU32,
 }
 
 impl Desk for Table {
     fn recorded(&self, _id: &str) -> bool { true }
-    fn opened_ms(&self, _id: &str) -> Option<u64> { None }
+    fn opened_ms(&self, _id: &str) -> Option<u64> { self.held.load(SeqCst).then_some(1) }
     fn open_labels(&self, _except: &str) -> Vec<String> { self.taken.iter().map(|t| t.to_string()).collect() }
     fn look(&self, _id: &str) -> Result<Option<Look>, String> { Ok(self.look.clone()) }
     fn rename(&self, _id: &str, _label: &str) -> Result<(), String> { panic!("接回不改名") }
@@ -117,43 +120,14 @@ impl Desk for Table {
     fn stop_turn(&self, _os: &dyn crate::launch::switch::Os, _pid: Option<u32>, _id: &str) -> Result<Stopped, String> { panic!("接回不叫停") }
     fn hold_mail(&self, _id: &str, _hold: bool) { panic!("接回不扣信") }
     fn open_talks(&self) -> Vec<crate::bridge::engines::codex_ops::OpenTalk> { panic!("接回不用認視窗") }
-    fn release(&self, _id: &str) { panic!("接回不關視窗") }
-}
-
-struct Held {
-    lets_go: bool,
-    open: std::sync::atomic::AtomicBool,
-    asked: std::sync::atomic::AtomicU32,
-}
-
-impl Desk for Held {
-    fn recorded(&self, _id: &str) -> bool { true }
-    fn opened_ms(&self, _id: &str) -> Option<u64> { self.open.load(SeqCst).then_some(1) }
-    fn open_labels(&self, _except: &str) -> Vec<String> { vec![] }
-    fn look(&self, _id: &str) -> Result<Option<Look>, String> { panic!("不用讀對話") }
-    fn rename(&self, _id: &str, _label: &str) -> Result<(), String> { panic!("不改名") }
-    fn resume(&self, _c: &LaunchConfig, _label: &str, _cwd: &str, _id: &str) -> Result<u32, String> { panic!("這裡不開") }
-    fn open_talks(&self) -> Vec<crate::bridge::engines::codex_ops::OpenTalk> { panic!("不用認視窗") }
     fn release(&self, _id: &str) {
         self.asked.fetch_add(1, SeqCst);
-        self.open.store(!self.lets_go, SeqCst);
+        self.held.store(!self.lets_go.expect("接回不關視窗"), SeqCst);
     }
 }
 
-#[test]
-fn _9173_視窗關了_背景服務還佔著對話_先請它放開再接回() {
-    let ask = |open: bool, lets_go, window: bool| {
-        let d = Held { lets_go, open: open.into(), asked: 0.into() };
-        (super::codex::in_a_window(&d, "s", &|| window, &|_| {}), d.asked.load(SeqCst))
-    };
-    assert_eq!(ask(true, true, false), (false, 1), "放開了就照常接回");
-    assert_eq!(ask(true, false, false), (true, 1), "放不開就不另開一個");
-    assert_eq!(ask(true, true, true), (true, 0), "視窗還開著：不動它");
-    assert_eq!(ask(false, true, false), (false, 0));
-}
-
 fn table(cwd: &Path) -> Table {
-    Table { look: Some(Look { cwd: cwd.to_string_lossy().into(), model: None, effort: None, started_ms: None, status: "idle", rollout: None }), taken: None, fail: false, opened: Mutex::new(vec![]) }
+    Table { look: Some(Look { cwd: cwd.to_string_lossy().into(), model: None, effort: None, started_ms: None, status: "idle", rollout: None }), taken: None, fail: false, opened: Mutex::new(vec![]), held: AtomicBool::new(false), lets_go: None, asked: AtomicU32::new(0) }
 }
 
 fn config(allow: &Path) -> LaunchConfig {
@@ -191,4 +165,16 @@ fn _1917_接回_codex_接不了的各講原因_而且不佔著登記() {
     let mut none = config(d.path());
     none.profiles.clear();
     assert!(why(&none, table(d.path())).contains("沒有可用的 Codex"));
+}
+
+#[test]
+fn _9173_視窗關了_背景服務還佔著對話_先請它放開再接回() {
+    let ask = |open: bool, lets_go, window: bool| {
+        let d = Table { held: open.into(), lets_go: Some(lets_go), ..table(Path::new("/w")) };
+        (super::codex::in_a_window(&d, "s", &|| window, &|_| {}), d.asked.load(SeqCst))
+    };
+    assert_eq!(ask(true, true, false), (false, 1), "放開了就照常接回");
+    assert_eq!(ask(true, false, false), (true, 1), "放不開就不另開一個");
+    assert_eq!(ask(true, true, true), (true, 0), "視窗還開著：不動它");
+    assert_eq!(ask(false, true, false), (false, 0));
 }
