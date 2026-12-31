@@ -151,7 +151,6 @@ const dropRecorded = (recorded, fixed) => {
   const done = new Set(fixed)
   return String(recorded).split(SEP).filter(m => !done.has(m)).join(SEP)
 }
-/** 名單縮水（有人補好、拿到編號）時，把記錄收成「記錄 ∩ 現有成員」：修好又壞的同一位不會被當成舊成員而不再提醒 */
 const shrinkRecord = (recorded, members) => {
   if (!recorded) return ''
   const now = new Set(members)
