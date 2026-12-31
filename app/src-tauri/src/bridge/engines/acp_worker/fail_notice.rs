@@ -77,10 +77,10 @@ impl Worker {
         }
         {
             let mut s = self.st.lock().unwrap();
-            if now_ms().saturating_sub(s.owner_notice_at.get(kind).copied().unwrap_or(0)) < OWNER_NOTICE_COOLDOWN_MS {
+            if steady_ms().saturating_sub(s.owner_notice_at.get(kind).copied().unwrap_or(0)) < OWNER_NOTICE_COOLDOWN_MS {
                 return;
             }
-            s.owner_notice_at.insert(kind, now_ms());
+            s.owner_notice_at.insert(kind, steady_ms());
         }
         for t in &explicit {
             self.send_notice(t, format!("［工作者狀態］{text}"));

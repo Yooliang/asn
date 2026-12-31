@@ -10,10 +10,9 @@ impl Worker {
         format!("\n\n（備註：{} 想做的這些動作依這個工作者的政策被拒絕了：\n{}）", self.i.cfg.name, denied.iter().take(5).map(|d| format!("- {}", d.summary)).collect::<Vec<_>>().join("\n"))
     }
 
-    /// 這次可不可以做「登入失效自動重開」：距上次超過一小時才行，行就記下時間
     pub(super) fn take_auth_retry(&self) -> bool {
         let mut s = self.st.lock().unwrap();
-        let now = now_ms();
+        let now = steady_ms();
         if now.saturating_sub(s.auth_retry_at) < AUTH_RETRY_COOLDOWN_MS && s.auth_retry_at != 0 {
             return false;
         }

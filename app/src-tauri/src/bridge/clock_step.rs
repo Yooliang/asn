@@ -1,3 +1,4 @@
+use std::sync::OnceLock;
 use std::time::Instant;
 
 const SLACK_MS: u64 = 5_000;
@@ -19,6 +20,12 @@ impl ClockStep {
     }
 }
 
+pub fn steady_ms() -> u64 {
+    static WALL_AT_BOOT: OnceLock<u64> = OnceLock::new();
+    let up = crate::boottime::now_boot().as_millis() as u64;
+    WALL_AT_BOOT.get_or_init(|| crate::heartbeat::now_ms().saturating_sub(up)) + up
+}
+
 pub fn in_last(now: u64, at: u64, span_ms: u64) -> bool {
     now.checked_sub(at).is_some_and(|gone| gone < span_ms)
 }
@@ -26,6 +33,7 @@ pub fn in_last(now: u64, at: u64, span_ms: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clock_set_back_tests::{alone, set_back};
     use std::time::Duration;
 
     const H8: u64 = 8 * 3_600_000;
@@ -40,6 +48,19 @@ mod tests {
         assert_eq!(c.back_by(s(3), H8 * 2 - 3_000), None);
         assert_eq!(c.back_by(s(4), H8), Some(H8 - 2_000));
         assert_eq!(c.back_by(s(5), H8 + 1_000), None);
+    }
+
+    #[test]
+    fn _8809_電腦時鐘往回撥_經過多久照算() {
+        if !alone(module_path!(), "_8809_電腦時鐘往回撥_經過多久照算") {
+            return;
+        }
+        let before = steady_ms();
+        set_back();
+        std::thread::sleep(Duration::from_millis(20));
+        let gone = steady_ms() - before;
+        assert!((20..60_000).contains(&gone), "{gone}");
+        assert!(crate::heartbeat::now_ms() < before);
     }
 
     #[test]

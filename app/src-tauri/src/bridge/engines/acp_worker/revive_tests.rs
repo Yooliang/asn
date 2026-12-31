@@ -156,6 +156,23 @@ async fn admin_stop_之後列名單不會再把它喚回() {
 }
 
 #[tokio::test]
+async fn _8809_過了重試間隔_電腦時鐘往回撥也照樣喚回() {
+    if !crate::clock_set_back_tests::alone(module_path!(), "_8809_過了重試間隔_電腦時鐘往回撥也照樣喚回") {
+        return;
+    }
+    let r = rig(true, false);
+    r.w.start();
+    assert!(wait(|| r.w.st.lock().unwrap().health == Health::Unavailable && r.settled()).await);
+    r.w.st.lock().unwrap().last_try_at -= 60_000;
+    crate::clock_set_back_tests::set_back();
+    r.w.maybe_revive();
+    assert!(wait(|| r.count() == 2 && r.settled()).await);
+    r.w.maybe_revive();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(r.count(), 2, "剛試過，要再等一分鐘");
+}
+
+#[tokio::test]
 async fn stop_之後列名單不會再把它喚回() {
     let r = rig(true, false);
     unavailable_and_revivable(&r).await;

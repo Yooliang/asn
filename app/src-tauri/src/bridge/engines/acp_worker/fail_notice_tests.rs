@@ -1,5 +1,6 @@
 use super::fail_notice::{program_name, requester_for};
 use super::*;
+use crate::clock_set_back_tests::{alone, set_back};
 
 fn job(device: &str, seat: &str) -> Job {
     Job { id: "1".into(), text: String::new(), sender_node: device.into(), sender_agent: seat.into(), no_reply: false, room: false }
@@ -39,8 +40,12 @@ fn worker(protocol: &str) -> (Arc<Worker>, tempfile::TempDir) {
 }
 
 fn worker_with(protocol: &str, command: &str) -> (Arc<Worker>, tempfile::TempDir) {
+    worker_asking(protocol, command, serde_json::json!({}))
+}
+
+fn worker_asking(protocol: &str, command: &str, ask: serde_json::Value) -> (Arc<Worker>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let cfg = crate::bridge::engines::acp_config::normalize_worker(&serde_json::json!({"name": "Gem", "engine": "acp", "command": command, "protocol": protocol}), dir.path(), 0).unwrap().0;
+    let cfg = crate::bridge::engines::acp_config::normalize_worker(&serde_json::json!({"name": "Gem", "engine": "acp", "command": command, "protocol": protocol, "ask": ask}), dir.path(), 0).unwrap().0;
     let w = Worker::new(WorkerInit {
         cfg: Arc::new(cfg),
         env: Arc::new(crate::bridge::engines::acp_sensitive::env_without_homes()),
@@ -57,6 +62,29 @@ fn worker_with(protocol: &str, command: &str) -> (Arc<Worker>, tempfile::TempDir
         record_model_on_start: None,
     });
     (w, dir)
+}
+
+#[tokio::test]
+async fn _8809_過了一小時_電腦時鐘往回撥也照樣再重開一次登入_再通知一次主人() {
+    if !alone(module_path!(), "_8809_過了一小時_電腦時鐘往回撥也照樣再重開一次登入_再通知一次主人") {
+        return;
+    }
+    let (w, _dir) = worker_asking("acp", "x", serde_json::json!({ "notify": [{ "node": "PC1", "agent": "甲" }] }));
+    let noticed = || w.st.lock().unwrap().owner_notice_at.get("auth").copied().unwrap_or(0);
+    assert!(w.take_auth_retry());
+    assert!(!w.take_auth_retry(), "一小時內只試一次");
+    w.notice_owners("auth", "要登入", None);
+    let hour_ago = noticed() - OWNER_NOTICE_COOLDOWN_MS;
+    {
+        let mut s = w.st.lock().unwrap();
+        s.auth_retry_at = hour_ago;
+        s.owner_notice_at.insert("auth", hour_ago);
+    }
+    set_back();
+    assert!(w.take_auth_retry());
+    assert!(!w.take_auth_retry());
+    w.notice_owners("auth", "要登入", None);
+    assert!(noticed() > hour_ago);
 }
 
 #[tokio::test]
