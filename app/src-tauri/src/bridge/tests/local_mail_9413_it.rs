@@ -50,8 +50,8 @@ async fn _9413_額度用完先等著_恢復後只交一次() {
     assert_eq!(h.core.pending[0].state, State::Held);
     h.core.tick(now + 60_000).await;
     assert_eq!(h.said().len(), 1, "額度還沒恢復");
-    for minutes in [240, 245] {
-        h.core.tick(now + minutes * 60_000).await;
+    for later in [0, 31_000] {
+        h.core.tick(now + 4 * 3_600_000 + later).await;
     }
     assert_eq!(h.said().len(), 2, "{:?}", h.said());
 }
@@ -141,7 +141,7 @@ async fn _9413_一交代就叫醒橋_不用等下一次巡檢() {
     let H { mut core, sink, fr, work, .. } = harness(&[("T-乙", "idle")]).await;
     (core.cfg.poll_ms, core.cfg.roster_ms, core.cfg.tick_ms) = (3_600_000, 3_600_000, 3_600_000);
     let env = SystemOpsEnv { data_dir: work.path().into(), relay: core.relay.clone(), local_mail: core.local_mail() };
-    let ((_lines, lrx), (_events, erx)) = (mpsc::unbounded_channel(), mpsc::unbounded_channel());
+    let ((_lines, lrx), (_events, erx)) = (tokio::sync::mpsc::unbounded_channel(), tokio::sync::mpsc::unbounded_channel());
     let task = tokio::spawn(super::super::run_loop(core, lrx, None, erx, Arc::default(), Arc::default(), Arc::default(), Arc::default()));
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     env.tell("T-乙", "請把交接寫到 X").unwrap();
