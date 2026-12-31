@@ -58,7 +58,6 @@ pub trait AcpAdmin: Send + Sync {
     }
 }
 
-/// 工作者清單的一位：以固定編號鍵認人；`name` 是顯示名，也是寄信的收件地址（改名＝整筆換掉）
 pub struct Slot {
     pub key: WorkerKey,
     pub name: String,
@@ -599,7 +598,6 @@ impl AcpAdmin for AcpAdminImpl {
     }
 }
 
-/// 測試用：照畫面上的名字找到那一位的固定編號鍵，再叫管理入口
 #[cfg(test)]
 pub mod by_shown {
     use super::{AcpAdmin, WorkerKey};

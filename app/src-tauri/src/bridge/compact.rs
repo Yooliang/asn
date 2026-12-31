@@ -303,12 +303,10 @@ pub struct Win {
     pub custom_config: bool,
     /// 上下文用量；讀不到（沒有狀態檔、過期、沒有用量欄位）是 None，退回壓縮完才叫
     pub context: Option<Ctx>,
-    /// 最近一筆壓縮標記的時間（毫秒），沒壓縮過是 0：用量讀數要比它新才算數
     pub last_compact_ms: u64,
     pub own_quota: Option<Quota>,
 }
 
-/// 通知信的種類（對應後台 compact_notice 的 kind）
 #[derive(Clone, Debug, PartialEq)]
 pub enum MailKind {
     Auto { pct5: Option<u32> },
@@ -490,7 +488,6 @@ impl Tracker {
                 s.phase = if self.ledger.get(&key).is_some_and(|r| r.round > 0) { Phase::Remind(Why::Failed) } else { Phase::Counting };
                 continue;
             }
-            // 這個視窗可能用自訂設定資料夾：額度不能代表它，當讀不到
             let q = if w.custom_config { &Quota::Unknown } else { w.own_quota.as_ref().unwrap_or(i.quota) };
             let verdict = judge(i.enabled, q, i.quota_used_pct);
             if verdict.is_ok() {
