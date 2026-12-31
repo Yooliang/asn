@@ -54,6 +54,7 @@ mod plain_words_tests;
 mod owner_9044_tests;
 mod note_tests;
 mod status_tests;
+mod term_caller_tests;
 
 pub const SELF_PID: u32 = 9001;
 pub const BASH_PID: u32 = 9002;
