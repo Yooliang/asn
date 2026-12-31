@@ -109,12 +109,12 @@ impl Driver for AcpDriver {
     }
     fn set_model(&self, model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async move {
-            let Some(client) = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()) else { return Err("工作者沒有在跑".to_string()) };
+            let Some(client) = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()) else { return Err("背景夥伴沒有在跑".to_string()) };
             let sid = self.session_id();
             if sid.is_empty() {
-                return Err("工作者還沒有對話，稍後再試".into());
+                return Err("背景夥伴還沒有對話，稍後再試".into());
             }
-            self.send_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
+            self.send_model(&client, &sid, &model).await.map_err(|e| format!("背景夥伴拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
             self.sh.models.lock().unwrap().1 = Some(model);
             Ok(())
         })
@@ -287,7 +287,7 @@ impl Driver for AcpDriver {
                 }
                 Some(Err(e)) => {
                     if self.sh.stopped.load(Ordering::SeqCst) {
-                        return Err(WorkerError::new("stopped", "工作者被停止"));
+                        return Err(WorkerError::new("stopped", "背景夥伴被停止"));
                     }
                     Err(self.classify(&e, ""))
                 }
@@ -368,13 +368,13 @@ impl AcpEngine {
     }
 
     fn add_partner(&self, cfg: WorkerCfg, pinned: bool, here: bool) -> Result<Option<WorkerKey>, String> {
-        let store = self.store.lock().unwrap().clone().ok_or("工作者管理還沒啟動")?;
+        let store = self.store.lock().unwrap().clone().ok_or("背景夥伴的管理還沒啟動")?;
         let mut replaced = None;
         {
             let mut ws = self.workers.lock().unwrap();
             if let Some(i) = ws.iter().position(|s| names_clash(&s.name, &cfg.name)) {
                 if ws[i].handle.listed() && !ws[i].handle.admin_stopped() {
-                    return Err(format!("已經有叫「{}」的工作者", cfg.name));
+                    return Err(format!("已經有叫「{}」的背景夥伴", cfg.name));
                 }
                 let old = ws.remove(i);
                 old.handle.stop();
@@ -391,7 +391,7 @@ impl AcpEngine {
         if pinned && here {
             w.model_chosen_here();
         }
-        let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;
+        let slot = Slot::of(w.clone()).ok_or("這位背景夥伴的設定不完整，沒辦法開起來")?;
         self.workers.lock().unwrap().push(slot);
         w.start();
         // 不記工作資料夾（#2832）：每開一位新夥伴都會寫這一行，完整路徑含使用者的家目錄名，而本機的記錄檔寫入時只遮 email
@@ -676,7 +676,7 @@ impl Engine for AcpEngine {
                     let (env, work_dir) = (queue_env.lock().unwrap().clone(), ctx.work_dir.clone());
                     Arc::new(move |cwd: &str| {
                         let req = super::partner_queue::Req { profile: "grok".into(), name: super::grok_adopt::worker_name(cwd, ""), cwd: cwd.to_string(), model: None, here: false };
-                        super::partner_queue::build_cfg(&*env, &req, &work_dir).map_err(|e| format!("這台電腦沒有現成的 Grok 內建通道工作者，改用「開新夥伴」的 grok 設定也開不起來：{e}"))
+                        super::partner_queue::build_cfg(&*env, &req, &work_dir).map_err(|e| format!("這台電腦沒有現成的 Grok 背景夥伴，改用「開新夥伴」的 grok 設定也開不起來：{e}"))
                     })
                 },
             })
@@ -731,7 +731,7 @@ impl Engine for AcpEngine {
     }
 
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
-        let Some(w) = holding(&self.workers.lock().unwrap(), to).map(|s| s.handle.clone()) else { return Err(format!("沒有名叫 {to} 的 acp 工作者")) };
+        let Some(w) = holding(&self.workers.lock().unwrap(), to).map(|s| s.handle.clone()) else { return Err(format!("沒有名叫 {to} 的背景夥伴")) };
         let (node, agent, body) = parse_mail_text(text);
         // 在等授權的是哪一位照固定編號鍵找；收件名只用來認出這封信寄給誰
         let answered = w.cfg().key().map(|k| self.approvals.handle_reply(&k, &node, &agent, &body)).filter(|r| r.handled);

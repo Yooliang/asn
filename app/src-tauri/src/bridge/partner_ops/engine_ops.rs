@@ -34,7 +34,7 @@ impl PartnerOps {
                     // 模型代號由工作者再比對可選清單（Grok：agent 列出的；agy：agy models），不在清單裡就拒絕
                     return match acp.set_model(key, op.model.trim()) {
                         Ok(r) => {
-                            let how = if r["restarted"] == json!(true) { "工作者帶同一段對話重開了，對話保留" } else { "沒有重開，對話保留" };
+                            let how = if r["restarted"] == json!(true) { "帶同一段對話重開了，對話保留" } else { "沒有重開，對話保留" };
                             let keep = if r["saved"] == json!(false) { "；但沒能記下來，重開 ASN 後會回到原本的模型" } else { "" };
                             ok(&format!("已切換模型：{how}{keep}"), Some(r))
                         }
@@ -44,14 +44,14 @@ impl PartnerOps {
                 if op.op == "remove" {
                     self.stage(op, "closing");
                     return match acp.remove(key) {
-                        Ok(r) => ok("已移除：結束了工作者的程序，並從夥伴記錄刪掉；工作資料夾的檔案留著", Some(r)),
+                        Ok(r) => ok("已移除：關掉了它，並從夥伴記錄刪掉；工作資料夾的檔案留著", Some(r)),
                         Err(e) => failed(e),
                     };
                 }
                 if op.op == "close" {
                     self.stage(op, "closing");
                     return match acp.stop(key) {
-                        Ok(r) => ok("已結束工作者的程序，本次不再收信；名單上顯示「已停止」，按「重開」或重啟 ASN 後恢復（沒有改任何設定）", Some(r)),
+                        Ok(r) => ok("已關掉，這次不再收信；名單上顯示「已停止」，按「重開」或重啟 ASN 後恢復（沒有改任何設定）", Some(r)),
                         Err(e) => failed(e),
                     };
                 }
@@ -63,7 +63,7 @@ impl PartnerOps {
                     };
                     self.stage(op, "opening");
                     return match acp.wait_started(key, RESTART_WAIT) {
-                        Ok(()) => ok("已結束工作者的程序，ASN 會重新啟動它，對話保留", Some(r)),
+                        Ok(()) => ok("已關掉，ASN 會重新啟動它，對話保留", Some(r)),
                         Err(e) => failed(format!("舊的關掉了，但沒有重新開起來：{e}")),
                     };
                 }
@@ -322,7 +322,7 @@ impl PartnerOps {
         if !crate::bridge::own_windows::is_own(pid, None) || !os.processes().iter().any(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") {
             return failed("這個 grok 已經不在執行了（名單可能過期），所以沒有接手");
         }
-        let Some(acp) = self.acp_admin() else { return failed("這台電腦的 ASN 沒有載入內建通道功能，無法接手") };
+        let Some(acp) = self.acp_admin() else { return failed("這台電腦的 ASN 沒有載入背景夥伴的功能，無法接手") };
         let Some(home) = self.grok_home.lock().unwrap().clone() else { return failed("找不到 grok 的資料夾位置，無法接手") };
         let active = match ga::read_active(&home) {
             Ok(t) => t,
@@ -344,7 +344,7 @@ impl PartnerOps {
             Ok(r) => {
                 let name = r.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                 let already = r.get("already").and_then(Value::as_bool) == Some(true);
-                let detail = format!("{}專屬工作者「{name}」，之後寄給它的信會接在同一段對話後面。請先關掉終端機那個 grok（ASN 不會替你關），兩邊同時用同一段對話可能互相覆蓋", if already { "已經接手過了：" } else { "已開好" });
+                let detail = format!("{}背景夥伴「{name}」，之後寄給它的信會接在同一段對話後面。請先關掉終端機那個 grok（ASN 不會替你關），兩邊同時用同一段對話可能互相覆蓋", if already { "已經接手過了：" } else { "已開好" });
                 ok(detail, Some(json!({ "kind": "adopt", "name": name, "already": already })))
             }
             Err(e) => failed(e),

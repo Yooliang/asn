@@ -7,7 +7,7 @@ impl Worker {
         if denied.is_empty() {
             return String::new();
         }
-        format!("\n\n（備註：{} 想做的這些動作依這個工作者的政策被拒絕了：\n{}）", self.i.cfg.name, denied.iter().take(5).map(|d| format!("- {}", d.summary)).collect::<Vec<_>>().join("\n"))
+        format!("\n\n（備註：{} 想做的這些動作依它的權限設定被拒絕了：\n{}）", self.i.cfg.name, denied.iter().take(5).map(|d| format!("- {}", d.summary)).collect::<Vec<_>>().join("\n"))
     }
 
     /// 這次可不可以做「登入失效自動重開」：距上次超過一小時才行，行就記下時間
@@ -100,7 +100,7 @@ impl Worker {
                 let gone = { let s = self.st.lock().unwrap(); s.admin_stopped || s.stopping };
                 if gone {
                     self.log("等待重試期間工作者已被關閉：不再重試");
-                    return Err(WorkerError::new("agent", "工作者已被關閉，這封信沒有再重試"));
+                    return Err(WorkerError::new("agent", "背景夥伴已被關閉，這封信沒有再重試"));
                 }
                 d = self.driver_for_turn(self.base_full()).await?;
                 let first = if first.is_empty() && d.resume_lost() { preamble_for(&cfg) } else { first.clone() };

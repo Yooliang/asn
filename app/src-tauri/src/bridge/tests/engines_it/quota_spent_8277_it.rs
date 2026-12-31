@@ -50,7 +50,7 @@ async fn gemini_grok_額度用完和_402_寄件人都是同一句_名單和通�
         assert_eq!(told(&mut h, 1, name, QUOTA).await, said(name));
         assert_eq!(status(&mut h).await, "quota");
         let owner = h.notices.lock().unwrap()[0].body.clone();
-        assert!(owner.starts_with(&format!("［工作者狀態］{name} 的額度用完了（或被限流），請稍後再試。")), "{owner}");
+        assert!(owner.starts_with(&format!("［背景夥伴狀態］{name} 的額度用完了（或被限流），請稍後再試。")), "{owner}");
         assert_eq!(told(&mut h, 2, name, UNPAID).await, said(name));
         let next = told(&mut h, 3, name, "恢復了嗎").await;
         assert!(next.contains("收到：恢復了嗎"), "{next}");

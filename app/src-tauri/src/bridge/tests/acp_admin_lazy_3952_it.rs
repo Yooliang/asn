@@ -24,7 +24,7 @@ async fn _3952_引擎啟動前先拿的管理入口_啟動後改名不再回工�
     };
     let set = engines::build(&ctx, Some("acp")).expect("有載入的引擎");
     let admin = ByShown(set.acp_admin().expect("有載入 ACP 引擎"));
-    assert_eq!(admin.rename("Gemini", "新名字").unwrap_err(), "工作者管理還沒啟動");
+    assert_eq!(admin.rename("Gemini", "新名字").unwrap_err(), "背景夥伴的管理還沒啟動");
     set.start();
     let e = admin.rename("Gemini", "新名字").unwrap_err();
     assert_eq!(e, "還沒有對話，請先寄一封信給它", "啟動後入口可用，寫在設定檔的也能改名（#3951），只剩還沒有對話這一擋");

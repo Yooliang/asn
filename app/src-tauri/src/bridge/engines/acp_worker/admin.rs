@@ -16,7 +16,7 @@ fn run_blocking<T: Send + 'static>(fut: impl std::future::Future<Output = T> + S
     crate::rt::spawn(async move {
         let _ = tx.send(fut.await);
     });
-    rx.recv_timeout(wait).map_err(|_| "工作者太久沒有回應，稍後再試".to_string())
+    rx.recv_timeout(wait).map_err(|_| "背景夥伴太久沒有回應，稍後再試".to_string())
 }
 
 /// 換班接手給新對話的第一則提示（比照 Claude 視窗的接班說明）：ACP 工作者沒有前任的對話紀錄檔可讀，
@@ -135,7 +135,7 @@ impl Worker {
 
     pub(super) fn admin_busy(s: &super::St) -> Result<(), String> {
         if s.stopping {
-            return Err("這個工作者正在關閉".into());
+            return Err("這位背景夥伴正在關閉".into());
         }
         if s.held {
             return Err(crate::i18n::text(super::handoff::LANG, "handoff.writing", &[]));
@@ -162,7 +162,7 @@ impl Worker {
     /// 「重開」「換班接手」或 ASN 重啟可恢復。回被結束的 pid（本來就沒在跑 0）
     pub fn admin_stop(self: &Arc<Self>) -> Result<u32, String> {
         if self.st.lock().unwrap().admin_stopped {
-            return Err("這個工作者已經關閉了".into());
+            return Err("這位背景夥伴已經關閉了".into());
         }
         let (pid, d) = self.take_driver_for_admin()?;
         self.st.lock().unwrap().admin_stopped = true;
@@ -270,7 +270,7 @@ impl Worker {
     }
 
     pub(super) fn down_text(&self, reason: &str) -> String {
-        format!("{} 工作者目前沒有在跑：{reason}", self.i.cfg.name)
+        format!("{} 目前沒有在跑：{reason}", self.i.cfg.name)
     }
 
     pub fn down_reply(&self) -> Option<String> {
@@ -288,15 +288,15 @@ impl Worker {
         {
             let s = self.st.lock().unwrap();
             if s.admin_stopped {
-                return Err("這個工作者已經關閉了，先「重開」再切換模型".into());
+                return Err("這位背景夥伴已經關閉了，先「重開」再切換模型".into());
             }
             Self::admin_busy(&s)?;
         }
         if self.i.cfg.protocol == "acp" {
-            let d = self.st.lock().unwrap().driver.clone().filter(|d| d.alive()).ok_or("工作者沒有在跑，先「重開」再切換模型")?;
+            let d = self.st.lock().unwrap().driver.clone().filter(|d| d.alive()).ok_or("背景夥伴沒有在跑，先「重開」再切換模型")?;
             let list = d.models();
             if list.is_empty() {
-                return Err("這個工作者沒有列出可選的模型，不能從這裡切換".into());
+                return Err("這位背景夥伴沒有列出可選的模型，不能從這裡切換".into());
             }
             if !list.iter().any(|m| m == model) {
                 return Err(crate::bridge::engines::acp_models::not_listed(model, &list));

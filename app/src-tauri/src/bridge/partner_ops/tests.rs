@@ -2349,7 +2349,7 @@ impl AcpAdmin for FakeAcp {
     fn set_model(&self, key: &WorkerKey, model: &str) -> Result<Value, String> {
         self.calls.lock().unwrap().push(format!("model {} {model}", self.shown(key)));
         if model == "grok-9" {
-            return Err("「grok-9」不在這個工作者可選的模型裡。可選：grok-4.7".into());
+            return Err("「grok-9」不在這位背景夥伴可選的模型裡。可選：grok-4.7".into());
         }
         Ok(json!({ "kind": "acp", "pid": 4321, "model": model, "restarted": model.starts_with("gemini"), "saved": true }))
     }
@@ -2448,7 +2448,7 @@ fn 接手_做不到就不接手_回中文原因_工作者入口完全沒被呼�
     none(&r, &a, "grok #7001（前景）", "找不到 grok 的資料夾位置");
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
-    assert!(adopt_run(&r, "grok #7001（前景）").detail.contains("沒有載入內建通道功能"));
+    assert!(adopt_run(&r, "grok #7001（前景）").detail.contains("沒有載入背景夥伴的功能"));
     let r = rig(Opt { allow_first: 0, ..Opt::default() });
     grok_rig(&r, grok_active(&r), true);
     let a = with_acp(&r, &["Grok"]);
@@ -2460,7 +2460,7 @@ fn 接手_工作者載入失敗的原因原樣回報_一般名字的換班接手
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
     let a = with_acp(&r, &["Grok"]);
-    *a.fail_with.lock().unwrap() = Some("專屬工作者沒能載入那段對話，已撤掉：載入那段對話失敗：session not found".into());
+    *a.fail_with.lock().unwrap() = Some("背景夥伴沒能載入那段對話，已撤掉：載入那段對話失敗：session not found".into());
     let res = adopt_run(&r, "grok #7001（前景）");
     assert_eq!(res.status, "failed");
     assert!(res.detail.contains("沒能載入那段對話"));
@@ -2500,12 +2500,12 @@ fn acp_切換模型_交給工作者比對清單_結果寫明有沒有重開_被�
     let r = rig(Opt::default());
     let a = with_acp(&r, &["Gemini"]);
     let res = acp_run(&r, "model", json!({ "model": "gemini-3.8-flash-high" }));
-    assert_eq!((res.status, res.detail.as_str()), ("ok", "已切換模型：工作者帶同一段對話重開了，對話保留"));
+    assert_eq!((res.status, res.detail.as_str()), ("ok", "已切換模型：帶同一段對話重開了，對話保留"));
     let res = acp_run(&r, "model", json!({ "model": "grok-4.6" }));
     assert_eq!((res.status, res.detail.as_str()), ("ok", "已切換模型：沒有重開，對話保留"));
     let res = acp_run(&r, "model", json!({ "model": "grok-9" }));
     assert_eq!(res.status, "failed");
-    assert!(res.detail.contains("不在這個工作者可選的模型裡"), "{}", res.detail);
+    assert!(res.detail.contains("不在這位背景夥伴可選的模型裡"), "{}", res.detail);
     assert_eq!(a.calls.lock().unwrap().len(), 3);
     assert!(r.terminated().is_empty() && r.launched().is_empty(), "不用名稱找程序、不開視窗");
 }
@@ -2518,7 +2518,7 @@ fn acp_移除_交給工作者_被拒照實回_遠端開關關著不做_不是內
     assert_eq!(res.status, "failed");
     assert!(res.detail.contains("另外設定的") && !res.detail.contains("agents.json"), "{}", res.detail);
     let res = r.run("remove", json!({ "name": "小葛" }));
-    assert_eq!((res.status, res.detail.as_str()), ("ok", "已移除：結束了工作者的程序，並從夥伴記錄刪掉；工作資料夾的檔案留著"));
+    assert_eq!((res.status, res.detail.as_str()), ("ok", "已移除：關掉了它，並從夥伴記錄刪掉；工作資料夾的檔案留著"));
     assert_eq!(*a.calls.lock().unwrap(), vec!["remove Gemini".to_string(), "remove 小葛".to_string()]);
     let res = r.run("remove", json!({}));
     assert_eq!((res.status, res.detail.as_str()), ("failed", UNSUPPORTED), "不是內建通道的工作者不能移除");

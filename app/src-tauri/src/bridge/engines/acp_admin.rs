@@ -26,15 +26,15 @@ pub trait AcpAdmin: Send + Sync {
         Err(crate::i18n::text("zh-Hant", "partner.interrupt_cannot", &[]))
     }
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
-        Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
+        Err("這台電腦的 ASN 還不能切換這類背景夥伴的模型".into())
     }
     /// 移除這個夥伴：結束程序，從名冊與記下的模型刪掉；中途失敗就回報做到哪一步
     fn remove(&self, _key: &WorkerKey) -> Result<Value, String> {
-        Err("這台電腦的 ASN 還不能移除這類工作者".into())
+        Err("這台電腦的 ASN 還不能移除這類背景夥伴".into())
     }
     /// 改名：對話與工作資料夾不變，用新名字重開；中途失敗就恢復原名
     fn rename(&self, _key: &WorkerKey, _new_name: &str) -> Result<Value, String> {
-        Err("這台電腦的 ASN 還不能替這類工作者改名".into())
+        Err("這台電腦的 ASN 還不能替這類背景夥伴改名".into())
     }
     fn ready_to_hand_over(&self, _key: &WorkerKey) -> Result<(), String> {
         Err(crate::i18n::text("zh-Hant", "handoff.cannot", &[]))
@@ -48,7 +48,7 @@ pub trait AcpAdmin: Send + Sync {
     }
     fn new_chat(&self, key: &WorkerKey, note: &str) -> Result<Value, String>;
     fn adopt(&self, _session_id: &str, _cwd: &str) -> Result<Value, String> {
-        Err("沒有可以接手的 Grok 工作者設定".into())
+        Err("這台電腦沒有可以接手 Grok 的設定".into())
     }
 }
 
@@ -89,7 +89,7 @@ pub fn keyed<'a>(ws: &'a [Slot], key: &WorkerKey) -> Option<&'a Slot> {
 }
 
 pub const NOT_FOUND: &str = "找不到這個工作者";
-pub const KEY_SHARED: &str = "有兩位工作者的設定重複了，ASN 分不清是哪一位，請到那台電腦的設定裡改掉其中一位";
+pub const KEY_SHARED: &str = "有兩位背景夥伴的設定重複了，ASN 分不清是哪一位，請到那台電腦的設定裡改掉其中一位";
 pub const ROSTER_UNREADABLE: &str = "這台電腦暫時讀不到夥伴的記錄，什麼都沒動，請稍後再試";
 
 const RENAME_OUTSIDE_CONFIG: &str = "這位是另外設定的，請到那台電腦改名";
@@ -467,12 +467,12 @@ impl AcpAdmin for AcpAdminImpl {
         if let Some(dir) = self.models_file.parent() {
             super::acp_missed::clear(dir, key.as_str()).map_err(|e| half(REMOVE_HALF_MODEL, "missed model note left behind", e))?;
         }
-        super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
+        super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（這位夥伴不會再回來）", e))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
 
     fn rename(&self, key: &WorkerKey, new_name: &str) -> Result<Value, String> {
-        let env = (self.adopt)().ok_or("工作者管理還沒啟動")?;
+        let env = (self.adopt)().ok_or("背景夥伴的管理還沒啟動")?;
         let mut ws = self.workers.lock().unwrap();
         let current = position(&ws, key).map(|i| ws[i].name.clone()).unwrap_or_default();
         let (i, roster) = self.rename_check(&ws, key, new_name).inspect_err(|e| env.store.note(format!("acp: 工作者 {current} 改名為 {new_name} 擋下：{e}")))?;
@@ -522,7 +522,7 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
-        let env = (self.adopt)().ok_or("沒有可以接手的 Grok 工作者設定")?;
+        let env = (self.adopt)().ok_or("這台電腦沒有可以接手 Grok 的設定")?;
         let using = self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && env.store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone());
         if let Some(name) = using {
             return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
@@ -549,13 +549,13 @@ impl AcpAdmin for AcpAdminImpl {
                 if env.store.get(w.cfg()) == session_id {
                     return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
                 }
-                return Err("已經有同名的專屬工作者在用別的對話，沒辦法再開".into());
+                return Err("已經有同名的背景夥伴在用別的對話，沒辦法再開".into());
             }
         }
         let cfg = Arc::new(super::grok_adopt::adopted_cfg(&base, &name, cwd, session_id));
         env.store.set(&cfg, session_id);
         let w = (env.make)(cfg.clone());
-        let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;
+        let slot = Slot::of(w.clone()).ok_or("這位背景夥伴的設定不完整，沒辦法開起來")?;
         let key = slot.key.clone();
         w.mark_adopted();
         self.workers.lock().unwrap().push(slot);
@@ -576,7 +576,7 @@ impl AcpAdmin for AcpAdminImpl {
             w.stop();
             self.workers.lock().unwrap().retain(|s| s.key != key);
             env.store.clear(&cfg);
-            return Err(format!("專屬工作者沒能載入那段對話，已撤掉：{e}"));
+            return Err(format!("背景夥伴沒能載入那段對話，已撤掉：{e}"));
         }
         // 成功才寫進接手名冊。寫不進去時工作者照跑，只是重啟後不會回來：記一行
         if let Err(e) = remember_adopted(&env.file, json!({ "name": name, "session_id": session_id, "cwd": cwd, "worker_id": cfg.worker_id })) {
