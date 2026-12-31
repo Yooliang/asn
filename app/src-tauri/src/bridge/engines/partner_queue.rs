@@ -105,7 +105,7 @@ pub fn claim(work_dir: &Path) -> Result<Vec<String>, String> {
     Ok(String::from_utf8_lossy(&bytes).lines().map(|l| l.trim().trim_start_matches('\u{feff}').to_string()).filter(|l| !l.is_empty()).collect())
 }
 
-pub const ACP_VENDORS: [&str; 3] = ["grok", "minimax", "deepseek"];
+pub const ACP_VENDORS: [&str; 2] = ["grok", "minimax"];
 
 pub fn protocol_and_roster(profile_id: &str) -> (&'static str, &'static str) {
     if let Some(vendor) = ACP_VENDORS.into_iter().find(|v| *v == profile_id) {
@@ -136,7 +136,6 @@ pub fn build_cfg(env: &dyn QueueEnv, req: &Req, work_dir: &Path) -> Result<Worke
         "name": req.name, "engine": "acp", "protocol": protocol, "command": command, "args": args, "cwd": cwd,
         "roster_engine": roster, "label": prof.label,
         "permissions": permissions_for(&req.profile),
-        "env_pass": if req.profile == "deepseek" { json!(["DSH_HOME"]) } else { json!([]) },
     });
     let (mut cfg, _warnings) = normalize_worker(&raw, work_dir, 0).map_err(|e| format!("工作者設定不合法：{e}"))?;
     if let Some(m) = &req.model {

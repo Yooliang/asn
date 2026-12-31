@@ -84,7 +84,7 @@ fn desktop_codex_in(bin_dir: &std::path::Path) -> Option<PathBuf> {
     best.map(|(_, _, p)| p)
 }
 
-const PACKAGE_MANAGED: &[&str] = &["pi", "mcode", "dsh"];
+const PACKAGE_MANAGED: &[&str] = &["pi", "mcode"];
 
 fn package_manager_binary(name: &str) -> Option<PathBuf> {
     if crate::flags::test_var("ASN_MOCK_BIN_DIR").is_some() {
@@ -232,12 +232,10 @@ mod tests {
         std::fs::write(npm.join(file), b"x").unwrap();
         assert_eq!(find_in_dirs(&dirs, "pi"), Some(npm.join(file)), "npm 排在 pnpm 前面");
         std::fs::write(npm.join(if cfg!(windows) { "claude.cmd" } else { "claude" }), b"x").unwrap();
-        for tool in ["mcode", "dsh"] {
-            assert_eq!(find_in_dirs(&dirs, tool), None, "{tool} 沒裝");
-            std::fs::write(npm.join(if cfg!(windows) { format!("{tool}.cmd") } else { tool.to_string() }), b"x").unwrap();
-            assert!(find_in_dirs(&dirs, tool).is_some(), "{tool} 官方也是 npm 裝的");
-        }
-        assert_eq!(find_in_dirs(&dirs, "claude"), None, "只替用 npm 裝的那幾種找；其他工具照舊只看 PATH");
+        assert_eq!(find_in_dirs(&dirs, "mcode"), None);
+        std::fs::write(npm.join(if cfg!(windows) { "mcode.cmd" } else { "mcode" }), b"x").unwrap();
+        assert!(find_in_dirs(&dirs, "mcode").is_some(), "MiniMax 官方也是 npm 裝的");
+        assert_eq!(find_in_dirs(&dirs, "claude"), None, "只替用 npm 裝的那兩種找；其他工具照舊只看 PATH");
         assert_eq!(package_manager_dirs(&home, None, None)[0], home.join("scoop").join("shims"), "沒有 APPDATA 就跳過");
         std::fs::remove_dir_all(&root).unwrap();
     }

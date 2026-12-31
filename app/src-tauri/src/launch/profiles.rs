@@ -143,7 +143,7 @@ pub(crate) fn pi_profile(cmd: &str) -> Profile {
     }
 }
 
-pub(crate) const OWN_PROGRAMS: [(&str, &str, &str, &[&str]); 2] = [("deepseek", "DeepSeek", "dsh", &["--profile", "acp"]), ("minimax", "MiniMax Code", "mcode", &["acp"])];
+pub(crate) const OWN_PROGRAMS: [(&str, &str, &str, &[&str]); 1] = [("minimax", "MiniMax Code", "mcode", &["acp"])];
 
 pub(crate) fn own_profile(label: &str, cmd: &str, args: &[&str]) -> Profile {
     Profile {
