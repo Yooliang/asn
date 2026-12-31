@@ -449,7 +449,7 @@ pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, no
     let skip: Vec<u32> = claude.iter().chain(pi.iter()).map(|w| w.pid).filter(|p| *p != 0).collect();
     let table = if procscan::enabled() { procscan::system_table() } else { vec![] };
     let open = engines.map(|e| e.open_windows()).unwrap_or_default();
-    let services = codex_shared::service_pids(&codex::codex_home(&std::env::vars().collect::<Vec<_>>(), &home));
+    let services = codex_shared::service_pids(&codex::codex_home(&crate::appimage::vars(), &home));
     let (procs, partner_of) = own_programs(&table, std::process::id(), &skip, &open, &services);
     let known_entries = known::Known::load(&work_dir.join(known::KNOWN_FILE), now).entries();
     let mailbox = crate::envc::get("ASN_MAILBOX_NAME").filter(|s| !s.trim().is_empty()).unwrap_or_else(|| format!("{node}-收發室"));

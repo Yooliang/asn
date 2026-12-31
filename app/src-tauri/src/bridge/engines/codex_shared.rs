@@ -197,6 +197,9 @@ mod tests {
         let (first, second) = (talk(&id(BORN), "/p"), talk(&id(BORN + 10_000), "/p"));
         let two = [open(5, BORN - 1_000, "/p", &[]), open(6, BORN + 9_000, "/p", &[])];
         assert_eq!(ask(&[first.clone(), second.clone()], &[], &two), [5, 6]);
+        let mut whose: Vec<(u32, String)> = match_seats(&[second.clone(), first.clone()], &[], two.iter().flatten().cloned().collect(), &[]).into_iter().map(|w| (w.pid, w.session_id)).collect();
+        whose.sort();
+        assert_eq!(whose, [(5, first.id.clone()), (6, second.id.clone())], "各認各的，不能對調");
         assert_eq!(ask(&[second.clone()], &[first.id.clone()], &two), [6], "沒取名的那段先配走它自己的視窗");
         assert_eq!(ask(&[second.clone()], &[first.id.clone()], &two[..1]), [0u32; 0], "夥伴的視窗關了，不拿別人的來抵");
         assert_eq!(ask(&[second.clone()], &[], &two), [0u32; 0], "兩個都有可能就不猜");
