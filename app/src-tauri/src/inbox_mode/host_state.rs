@@ -108,12 +108,12 @@ pub(crate) fn writable(dir: &Path, open: &dyn Fn(&Path) -> std::io::Result<File>
     res.and(gone)
 }
 
-pub(crate) fn trouble(relay_home: &Path, now: u64, running: bool) -> Option<String> {
-    trouble_with(relay_home, now, running, &crate::private_fs::open_append)
+pub(crate) fn trouble(home: &Path, now: u64, running: bool) -> Option<String> {
+    trouble_with(home, now, running, &crate::private_fs::open_append)
 }
 
-pub(crate) fn trouble_with(relay_home: &Path, now: u64, running: bool, open: &dyn Fn(&Path) -> std::io::Result<File>) -> Option<String> {
-    let dir = inbox_dir(relay_home);
+pub(crate) fn trouble_with(home: &Path, now: u64, running: bool, open: &dyn Fn(&Path) -> std::io::Result<File>) -> Option<String> {
+    let dir = inbox_dir(home);
     let s = read(&dir);
     let last = s.as_ref().and_then(|s| s.ok_at).map(|t| format!("最後一次收信成功是{}前。", span(now.saturating_sub(t)))).unwrap_or_default();
     let cant_write = || format!("注意：收到的信寫不進這台的信箱，新的信還留在 ASN 沒有收下。{last}請檢查這台的磁碟空間，和 ASN 資料夾裡 inbox 這個資料夾能不能寫入；修好後會自己補收");

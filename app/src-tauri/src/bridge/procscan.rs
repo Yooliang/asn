@@ -57,7 +57,7 @@ impl ProcAgent {
         } else {
             "（前景）"
         };
-        let engine = if self.engine == "muse-code" { "muse" } else { self.engine.as_str() };
+        let engine = if self.engine == MUSE_CODE { "muse" } else { self.engine.as_str() };
         match &self.label {
             Some(l) => format!("{engine} · {l} #{}{place}", self.pid),
             None => format!("{engine} #{}{place}", self.pid),
@@ -119,12 +119,14 @@ fn engine_of_name(stem: &str) -> Option<&'static str> {
         "grok" => "grok",
         "mcode" | "minimax-code" => "minimax",
         "dsh" => "deepseek",
-        s if s == "muse" || s.starts_with("muse-bin-") => "muse-code",
+        s if s == "muse" || s.starts_with("muse-bin-") => MUSE_CODE,
         _ => return None,
     })
 }
 
 /// 腳本路徑（node／bun 跑的那支）→ 引擎
+const MUSE_CODE: &str = "muse-code";
+
 fn engine_of_script(script: &str) -> Option<&'static str> {
     let p = script.replace('\\', "/").to_lowercase();
     if p.contains("/@anthropic-ai/claude-code/") || p.contains("/claude-code/") {
@@ -147,7 +149,7 @@ fn engine_of_script(script: &str) -> Option<&'static str> {
     }
     let base = p.rsplit('/').next().unwrap_or("");
     let stem = base.rsplit_once('.').map(|x| x.0).unwrap_or(base);
-    engine_of_name(stem)
+    engine_of_name(stem).filter(|e| *e != MUSE_CODE)
 }
 
 /// 這個程序是不是 pi（直接跑 pi，或 node／bun 跑 pi 的腳本）。exe＝執行檔名；cmdline＝含第 0 項的命令列（0.2 A5 接手用）

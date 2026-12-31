@@ -5,7 +5,7 @@ import { onTaskAwayText } from '../partner/partner-status.mjs'
 import { DEVICE_DETAIL_TEXT, deviceFriends, isDeviceHidden, isDeviceOnline, isDeviceRemoved } from './device-order.mjs'
 import { MODEL_CATALOG, isTermProfile } from '../launch/model-catalog.mjs'
 import { engineKey, engineRank } from '../roster/tabs.mjs'
-import { MUSE_CODE_ENGINE } from '../partner/partner-vendor.mjs'
+import { MUSE_CODE_ENGINE, SERVICE_ENGINE } from '../partner/partner-vendor.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
 import { accountLine, loginIncomplete, loginFailed, usableAtText } from '../account/claude-accounts.mjs'
 import { deviceIdentity } from './device-identity.mjs'
@@ -16,8 +16,8 @@ import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, UNSORTED_TEXT, deviceReportStatus, deviceStateLine, engineEvidence, installAction, isCloudNode, loginAction, localReloginAction, authorizeAction, rememberCloud, reportFreshness, reportNote, vendorState } from './device-state.mjs'
 
 export const NOT_REPORTED = '未回報'
-const VENDOR_OF = { gpt: 'codex', [MUSE_CODE_ENGINE]: 'muse' }
-const SKIP = new Set(['asn', 'other', ''])
+const VENDOR_OF = { gpt: 'codex', [MUSE_CODE_ENGINE]: 'muse', mcode: 'minimax' }
+const SKIP = new Set(['asn', 'other', '', SERVICE_ENGINE])
 export const VENDOR_LABEL = { claude: 'Claude', codex: 'OpenAI（Codex）', gemini: 'Gemini', grok: 'Grok', pi: 'Pi', acp: '背景夥伴', deepseek: 'DeepSeek', minimax: 'MiniMax', aegis: 'Aegis' }
 const vendorLabel = k => VENDOR_LABEL[k] ?? k.charAt(0).toUpperCase() + k.slice(1)
 const PI_VIA_LABEL = { claude: 'Claude', gpt: 'OpenAI', gemini: 'Gemini', grok: 'Grok', deepseek: 'DeepSeek', minimax: 'MiniMax' }

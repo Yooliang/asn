@@ -55,28 +55,40 @@ pub(super) fn logged_in(exe: &Path, args: &[&str], timeout: Duration) -> Option<
 
 const TOLD_TTL: Duration = Duration::from_secs(300);
 const NOT_IN_TTL: Duration = Duration::from_secs(30);
+const NOT_IN_TTL_MAX: Duration = Duration::from_secs(240);
 
 #[derive(Default)]
 struct Told {
     asked: Option<Instant>,
     state: &'static str,
+    same: u32,
+}
+
+impl Told {
+    fn keep(&self) -> Duration {
+        if self.state == "in" { TOLD_TTL } else { (NOT_IN_TTL * 2u32.pow(self.same.min(3))).min(NOT_IN_TTL_MAX) }
+    }
+
+    fn learn(&mut self, state: &'static str) {
+        self.same = if self.state == state { self.same.saturating_add(1) } else { 0 };
+        self.state = state;
+    }
 }
 
 fn last_told(told: &'static Mutex<Told>, now: Instant, ask: fn() -> &'static str, spawn: &dyn Fn(Box<dyn FnOnce() + Send>)) -> &'static str {
     let mut g = told.lock().unwrap_or_else(|e| e.into_inner());
-    let keep = if g.state == "in" { TOLD_TTL } else { NOT_IN_TTL };
-    if g.asked.is_none_or(|at| now.saturating_duration_since(at) >= keep) {
+    if g.asked.is_none_or(|at| now.saturating_duration_since(at) >= g.keep()) {
         g.asked = Some(now);
         spawn(Box::new(move || {
             let state = ask();
-            told.lock().unwrap_or_else(|e| e.into_inner()).state = state;
+            told.lock().unwrap_or_else(|e| e.into_inner()).learn(state);
         }));
     }
     g.state
 }
 
 pub fn mcode_login_told() -> &'static str {
-    static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "" });
+    static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "", same: 0 });
     last_told(&TOLD, Instant::now(), || super::status::login_for("mcode", false).0, &|job| {
         std::thread::spawn(job);
     })
@@ -152,7 +164,7 @@ mod tests {
 
     #[test]
     fn mcode_登入了沒_1918_報名單不等它問完_隔五分鐘才再問() {
-        static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "" });
+        static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "", same: 0 });
         let jobs: RefCell<Vec<Box<dyn FnOnce() + Send>>> = RefCell::new(vec![]);
         let at = |now: Instant| last_told(&TOLD, now, || "out", &|j| jobs.borrow_mut().push(j));
         let t = Instant::now();
@@ -162,5 +174,16 @@ mod tests {
         assert_eq!((at(t + NOT_IN_TTL), jobs.borrow().len()), ("out", 1), "沒登入的快一點再問，再問的時候先給上次的答案");
         TOLD.lock().unwrap().state = "in";
         assert_eq!((at(t + NOT_IN_TTL * 3), jobs.borrow().len()), ("in", 1), "登入了就久一點再問");
+    }
+
+    #[test]
+    fn mcode_登入了沒_1918_一直沒登入就越問越久_最久四分鐘_狀態一變從頭算() {
+        let mut told = Told::default();
+        let keeps: Vec<u64> = std::iter::repeat_with(|| { told.learn("out"); told.keep().as_secs() }).take(6).collect();
+        assert_eq!(keeps, [30, 60, 120, 240, 240, 240], "別台按「去登入」等五分鐘，四分鐘內一定會再問一次");
+        told.learn("in");
+        assert_eq!(told.keep(), TOLD_TTL);
+        told.learn("out");
+        assert_eq!(told.keep(), NOT_IN_TTL);
     }
 }

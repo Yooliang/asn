@@ -32,11 +32,8 @@ pub struct LoginOpts {
 
 #[derive(Debug, PartialEq, Eq, Default, Clone)]
 pub struct RunOpts {
-    /// 只有引擎：不啟動 `claude -p` 收發室 worker
     pub engine_only: bool,
-    /// 收件匣模式：不啟動 worker、不需 Aegis，收到的信存進 `<ASN_HOME>/inbox/inbox.jsonl`，由代理用 `asn-cli inbox` 讀、自己用 `asn-cli send` 回信
     pub inbox: bool,
-    /// 自動回信模式：worker 自己當一個對外可收信的視窗（名字取 ASN_INBOX_NAME，預設節點代號），收到的信與群組訊息由它回答並寄回
     pub respond: bool,
 }
 
@@ -44,7 +41,7 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
   login          還沒有金鑰時用：印出短碼，請人在已登入的 ASN 輸入核准，金鑰自動存進資料夾的 <代號>.key（權限 600，不會顯示）\n\
   run            讀資料夾（ASN_HOME，預設 ~/.asn，舊的 ~/.irori-relay 也認）裡的節點金鑰，啟動內建的收發信核心（收信、門鈴、名單回報）\n\
   --engine-only  只有引擎：不啟動 claude -p 的自動回信 worker（也可設環境變數 ASN_BRIDGE_ENGINE_ONLY=1）\n\
-  --inbox        收件匣模式：不啟動 worker、不需 Aegis；信先存進 <ASN_HOME>/inbox/inbox.jsonl（fsync 後才 ack），代理用 asn-cli inbox 讀、asn-cli send 回信\n\
+  --inbox        收件匣模式：不啟動 worker、不需 Aegis；信先存進 <ASN_HOME>/machine-<節點>/inbox/inbox.jsonl（fsync 後才 ack），代理用 asn-cli inbox 讀、asn-cli send 回信\n\
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_BRIDGE_INBOX=1）\n\
   --respond      自動回信模式：沒有互動視窗的 Linux 主機，讓內建 claude -p 自己當一個可收信的視窗（名單回報、收信、群組叫醒都由它回答並寄回；需已登入 claude）\n\
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\
@@ -184,8 +181,6 @@ fn login(o: LoginOpts) -> i32 {
     })
 }
 
-/// login 會寫進家目錄的項目名（金鑰檔、節點代號檔），加上工作資料夾本身（空的不算舊電腦；裡面有東西另外由 data_dir 那一關擋）。
-/// 判斷「全新」時這些不算「有東西」，否則先 login 再 run 的每一台新機器都會被當成舊電腦（#2863）。名單只收 login 自己寫的，其餘一律保守算舊電腦
 fn login_written(node: &str) -> Vec<String> {
     let mut v = crate::device_login::saved_names(node);
     v.extend(crate::identity::work_dir(std::path::Path::new(""), node).file_name().map(|n| n.to_string_lossy().to_string()));
@@ -208,10 +203,12 @@ fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::pa
         crate::first_run::Outcome::Fresh { switch: Ok(()), .. } => Some("新裝預設已套用（允許其他設備看這台的畫面與開關視窗）".to_string()),
         other => crate::first_run::log_line(other),
     };
+    let log = crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log")));
     if let Some(line) = line {
-        crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log"))).line(&format!("first-run: {line}"));
+        log.line(&format!("first-run: {line}"));
         say(&format!("asn-bridge：{line}"));
     }
+    crate::person::Person::of(&home.primary, node).move_in(now_ms as u64).iter().for_each(|line| log.line(line));
     Ok(o)
 }
 
@@ -255,7 +252,7 @@ fn run(o: RunOpts) -> i32 {
         return 2;
     }
     crate::bridge::directory_snapshot::log_if_work_dir_outside_home(&work_dir);
-    crate::settings::atomic::sweep_stale_in_background(vec![work_dir.clone(), id.relay_home.clone()]); // #2171 清崩潰殘留的暫存檔（背景）
+    crate::settings::atomic::sweep_stale_in_background(vec![work_dir.clone(), id.relay_home.clone()]);
     let window = crate::default_window_name(&id.node);
     let relay = Arc::new(crate::relay::Relay::new(id.base_url.clone(), id.key.clone(), id.node.clone(), window));
     relay.set_owner_dir(work_dir.clone());
