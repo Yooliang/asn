@@ -74,6 +74,7 @@ test('#594 別台的授權分頁：只看得到狀態，沒有登入和重新檢
   })
   await page(device({ key: 'K' }), away, m => assertNoEl(m, '[data-vendor="pi"]', '沒回報的那台'))
   await page(device({ key: 'M', self: true }), away, m => assertNoEl(m, '[data-vendor="pi"]', '這台用自己查的'))
+  await page(device({ key: 'H', self: true }), {}, m => assertNoEl(m, '[data-vendor="pi"]', '讀不到別台的回報，跟這台無關'), true)
 })
 
 test('#594 別台的授權分頁：離線、沒有清單、讀不到，各說一句，不會變成已登入或整塊不見', async () => {
