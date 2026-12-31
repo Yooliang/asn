@@ -17,21 +17,12 @@ const RULES = [
   { what: '直接送手機推播', find: /\bfcm\s*[!?]?\s*\.\s*send\b/, only: [`${SHARED}/push_ctl.ts`], go: 'push_ctl.ts 的 notifyPush' },
 ]
 
-const isTest = name => /(_test\.ts|\.test\.m?js)$/.test(name)
-const isCode = name => /\.(ts|js|mjs|sql)$/.test(name) && !isTest(name)
+const isCode = file => /\.(ts|js|mjs|sql)$/.test(file) && !/(_test\.ts|\.test\.m?js)$/.test(file)
 
-function readAll(places) {
-  const out = {}
-  const walk = rel => {
-    for (const e of fs.readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {
-      if (e.name === 'node_modules') continue
-      if (e.isDirectory()) walk(`${rel}/${e.name}`)
-      else if (isCode(e.name)) out[`${rel}/${e.name}`] = fs.readFileSync(path.join(ROOT, rel, e.name), 'utf8')
-    }
-  }
-  places.forEach(walk)
-  return out
-}
+const readAll = places => Object.fromEntries(places.flatMap(place => fs.readdirSync(path.join(ROOT, place), { recursive: true })
+  .map(rel => `${place}/${rel.split(path.sep).join('/')}`)
+  .filter(file => isCode(file) && !file.includes('/node_modules/'))
+  .map(file => [file, fs.readFileSync(path.join(ROOT, file), 'utf8')])))
 
 const strays = files => RULES.flatMap(r => Object.entries(files)
   .filter(([file, text]) => r.find.test(text) && !r.only.includes(file))
