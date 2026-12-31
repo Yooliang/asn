@@ -19,9 +19,6 @@ fn run_blocking<T: Send + 'static>(fut: impl std::future::Future<Output = T> + S
     rx.recv_timeout(wait).map_err(|_| "背景夥伴太久沒有回應，稍後再試".to_string())
 }
 
-/// 換班接手給新對話的第一則提示（比照 Claude 視窗的接班說明）：ACP 工作者沒有前任的對話紀錄檔可讀，
-/// 換手時也沒有請前任寫交接，所以明說「從空白開始」，請它先向寄件人確認進度；使用者補的話換行附上。
-/// `shown` 只是寫進提示的顯示名（型別上比不了、當不了鍵）
 pub fn handover_prompt(shown: &DisplayName, note: &str, history: &str) -> String {
     let mut s = format!(
         "你是『{shown}』的下一任，前任的對話已經換掉了。這類工作者沒有可以讀的前任對話紀錄，換手時也沒有請前任寫交接，所以你不會記得前任做過什麼。\
@@ -158,8 +155,6 @@ impl Worker {
         Ok((pid, d))
     }
 
-    /// 關閉（停止本次執行）：結束驅動程序，不再收信，名單上暫時看不到；只改記憶體狀態，不動 agents.json 等設定檔。
-    /// 「重開」「換班接手」或 ASN 重啟可恢復。回被結束的 pid（本來就沒在跑 0）
     pub fn admin_stop(self: &Arc<Self>) -> Result<u32, String> {
         if self.st.lock().unwrap().admin_stopped {
             return Err("這位背景夥伴已經關閉了".into());

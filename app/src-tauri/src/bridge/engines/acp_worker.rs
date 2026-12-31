@@ -685,13 +685,11 @@ impl Worker {
         }
     }
 
-    /// 收一封信排隊。排得進去就回報已轉交，並開始處理
     pub fn enqueue(self: &Arc<Self>, job: Job) {
         if self.st.lock().unwrap().admin_stopped {
             let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{} 已被關閉（在夥伴管理按了關閉），這封信沒有處理；在夥伴管理按「重開」或重啟 ASN 後恢復", self.i.cfg.name)));
             return;
         }
-        // 改名、移除途中已經停掉的舊工作者：明說沒處理，不讓信卡在不會再跑的佇列裡
         if self.st.lock().unwrap().stopping {
             let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{} 正在關閉，這封信沒有處理", self.i.cfg.name)));
             return;
@@ -723,7 +721,6 @@ impl Worker {
             (s.queue.drain(..).collect::<Vec<_>>(), s.driver.take(), s.pending.take())
         };
         self.cancel_approvals();
-        // 重開 ASN 時這些事件沒人收，信還在後台信箱，重開後照常收；ASN 還開著（改名、移除）才會走到通知與 ack
         for j in queued {
             let ev = if j.no_reply { EngineEvent::Replied(j.id) } else { EngineEvent::Fail(j.id, format!("{} 正在關閉，這封信沒有處理", self.i.cfg.name)) };
             let _ = self.i.events.send(ev);

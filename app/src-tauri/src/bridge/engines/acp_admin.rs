@@ -28,11 +28,9 @@ pub trait AcpAdmin: Send + Sync {
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能切換這類背景夥伴的模型".into())
     }
-    /// 移除這個夥伴：結束程序，從名冊與記下的模型刪掉；中途失敗就回報做到哪一步
     fn remove(&self, _key: &WorkerKey) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能移除這類背景夥伴".into())
     }
-    /// 改名：對話與工作資料夾不變，用新名字重開；中途失敗就恢復原名
     fn rename(&self, _key: &WorkerKey, _new_name: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能替這類背景夥伴改名".into())
     }
@@ -578,7 +576,6 @@ impl AcpAdmin for AcpAdminImpl {
             env.store.clear(&cfg);
             return Err(format!("背景夥伴沒能載入那段對話，已撤掉：{e}"));
         }
-        // 成功才寫進接手名冊。寫不進去時工作者照跑，只是重啟後不會回來：記一行
         if let Err(e) = remember_adopted(&env.file, json!({ "name": name, "session_id": session_id, "cwd": cwd, "worker_id": cfg.worker_id })) {
             env.store.note(format!("acp: adopted roster not saved, this worker will not survive a restart: {e}"));
         }

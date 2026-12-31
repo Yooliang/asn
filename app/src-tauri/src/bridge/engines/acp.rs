@@ -394,7 +394,6 @@ impl AcpEngine {
         let slot = Slot::of(w.clone()).ok_or("這位背景夥伴的設定不完整，沒辦法開起來")?;
         self.workers.lock().unwrap().push(slot);
         w.start();
-        // 不記工作資料夾（#2832）：每開一位新夥伴都會寫這一行，完整路徑含使用者的家目錄名，而本機的記錄檔寫入時只遮 email
         self.ctx.log(format!("acp: 動態啟動工作者 {name}（protocol={protocol}）"));
         Ok(replaced)
     }
@@ -733,7 +732,6 @@ impl Engine for AcpEngine {
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
         let Some(w) = holding(&self.workers.lock().unwrap(), to).map(|s| s.handle.clone()) else { return Err(format!("沒有名叫 {to} 的背景夥伴")) };
         let (node, agent, body) = parse_mail_text(text);
-        // 在等授權的是哪一位照固定編號鍵找；收件名只用來認出這封信寄給誰
         let answered = w.cfg().key().map(|k| self.approvals.handle_reply(&k, &node, &agent, &body)).filter(|r| r.handled);
         if let Some(r) = answered {
             let _ = self.ctx.events.send(EngineEvent::Sent(id.to_string()));

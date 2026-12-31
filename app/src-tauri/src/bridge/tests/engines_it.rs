@@ -866,7 +866,6 @@ async fn agy_沒登入_額度用完_回報並標示狀態_通知指定的人() {
     assert_eq!(h.last_roster()["agents"][0]["status"], "login-required");
     let n = h.notices.lock().unwrap().clone();
     assert!(n.iter().any(|x| x.to_node == "PC1" && x.body.starts_with("［背景夥伴狀態］")), "{n:?}");
-    // 好了之後下一封成功並恢復 idle（agy 重新啟動；@@AUTH 只會讓那一封失敗）
     h.put_pull(to_agent(2, "Gemini", "好了")).await;
     h.wait("成功", |h| h.bodies().iter().any(|b| b.contains("收到：好了"))).await;
     h.set.refresh_all().await;
