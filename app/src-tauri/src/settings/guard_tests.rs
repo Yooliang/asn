@@ -66,6 +66,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("launch/auto_resume/pending.rs", 2),
     ("launch/mux_round.rs", 1),
     ("bridge/handover_next.rs", 1),
+    ("bridge/core/identity/unmoved.rs", 1),
     ("launch/mux_watch/blind_notice.rs", 2),
     ("launch/mux_watch/crash_notice.rs", 1),
     ("launch/wezterm_fetch/fail_state.rs", 2),

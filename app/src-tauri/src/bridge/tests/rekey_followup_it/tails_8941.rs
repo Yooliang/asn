@@ -87,7 +87,7 @@ async fn _8941_往來記錄當下搬不動_之後再搬_搬好就不再記著() 
 }
 
 #[tokio::test]
-async fn _8941_一直搬不動_只記一行_每分鐘才試一次_七天後放掉() {
+async fn _8941_一直搬不動_只記一行_七天後放掉也記一行() {
     let mut m = Move::new().await;
     CorrLog::new(m.core.cfg.handoff_dir.clone()).append(&m.temp, "T-乙", &letter(T0, "id-1", "信")).unwrap();
     std::fs::create_dir_all(blocked_target(&m)).unwrap();
@@ -99,6 +99,7 @@ async fn _8941_一直搬不動_只記一行_每分鐘才試一次_七天後放�
     assert_eq!(m.left().len(), 1);
     m.core.refresh_roster(T0 + 10_000 + 7 * 24 * 60 * MIN).await;
     assert!(m.left().is_empty(), "放了七天還是不行就不再試：{:?}", m.left());
+    assert_eq!(m.core.log.count("giving up"), 1);
 }
 
 #[tokio::test]
@@ -152,18 +153,67 @@ async fn _8941_還沒搬成又換一次編號_之後直接搬到最新的() {
 }
 
 #[test]
-fn _8941_上次寫好了但舊檔沒刪掉_再搬一次不會多出重複的信() {
+fn _8941_舊檔被占住_再試幾次都不動新的那份_也不多生封存_放開後才搬() {
+    use crate::bridge::corrlog::MAX_ENTRIES;
     let dir = tempfile::tempdir().unwrap();
     let corr = CorrLog::new(dir.path().to_path_buf());
     let (old, new): (PartnerId, PartnerId) = (PID_B.parse().unwrap(), NEW_ID.parse().unwrap());
-    corr.append(&old, "T-乙", &letter(T0, "id-1", "已經搬過的信")).unwrap();
-    let before = std::fs::read(pid_file_of(dir.path(), PID_B)).unwrap();
-    assert!(corr.rekey(&old, &new, "T-乙", T0 + 1_000).unwrap());
-    corr.append(&new, "T-乙", &letter(T0 + 2_000, "id-2", "換號後的信")).unwrap();
-    std::fs::write(pid_file_of(dir.path(), PID_B), before).unwrap();
-    assert!(corr.rekey(&old, &new, "T-乙", T0 + 3_000).unwrap());
+    for i in 0..MAX_ENTRIES as u64 {
+        corr.append(&old, "T-乙", &letter(T0 + i * 1_000, "id-1", &format!("第{i:03}封"))).unwrap();
+    }
+    corr.append(&new, "T-乙", &letter(T0 + 900_000, "id-2", "換號後的信")).unwrap();
+    let archives = || std::fs::read_dir(dir.path().join("archive")).map(|d| d.count()).unwrap_or(0);
+    let before = std::fs::read(pid_file_of(dir.path(), NEW_ID)).unwrap();
+    let held = pid_file_of(dir.path(), PID_B).with_extension("md.moving");
+    std::fs::create_dir(&held).unwrap();
+    for i in 0..3 {
+        assert!(corr.rekey(&old, &new, "T-乙", T0 + 1_000_000 + i * MIN).is_err());
+    }
+    assert_eq!((std::fs::read(pid_file_of(dir.path(), NEW_ID)).unwrap(), archives()), (before, 0), "還搬不動：新的那份和封存都不變");
+    std::fs::remove_dir(&held).unwrap();
+    assert!(corr.rekey(&old, &new, "T-乙", T0 + 1_000_000 + 9 * MIN).unwrap());
     let text = std::fs::read_to_string(pid_file_of(dir.path(), NEW_ID)).unwrap();
-    assert_eq!((text.matches("已經搬過的信").count(), text.matches("換號後的信").count()), (1, 1), "{text}");
+    assert!(text.contains("換號後的信") && text.contains(&format!("第{:03}封", MAX_ENTRIES - 1)));
+    assert_eq!(archives(), 1, "最舊的只封存一次");
+    assert!(!held.exists() && !pid_file_of(dir.path(), PID_B).exists(), "舊編號不留檔");
+}
+
+#[test]
+fn _8941_上次搬到一半就關掉_再搬一次兩段都接上_不重複() {
+    let dir = tempfile::tempdir().unwrap();
+    let corr = CorrLog::new(dir.path().to_path_buf());
+    let (old, new): (PartnerId, PartnerId) = (PID_B.parse().unwrap(), NEW_ID.parse().unwrap());
+    corr.append(&old, "T-乙", &letter(T0, "id-1", "搬到一半的信")).unwrap();
+    std::fs::rename(pid_file_of(dir.path(), PID_B), pid_file_of(dir.path(), PID_B).with_extension("md.moving")).unwrap();
+    corr.append(&old, "T-乙", &letter(T0 + 1_000, "id-2", "後來又寫的信")).unwrap();
+    assert!(corr.rekey(&old, &new, "T-乙", T0 + 2_000).unwrap());
+    let text = std::fs::read_to_string(pid_file_of(dir.path(), NEW_ID)).unwrap();
+    assert_eq!((text.matches("搬到一半的信").count(), text.matches("後來又寫的信").count()), (1, 1), "{text}");
+    assert!(!corr.rekey(&old, &new, "T-乙", T0 + 3_000).unwrap(), "搬完就沒有剩的");
+}
+
+#[tokio::test]
+async fn _8941_用量還在排隊搬就又換一次編號_最後都在最新的編號() {
+    let mut m = Move::new().await;
+    usage_totals::save(m.data.path(), &Book { windows: vec![usage_row(&m.temp, "s-now", 300, T0)] }).unwrap();
+    let held = usage_totals::hold_book_for_test();
+    let real = m.rename(T0 + 10_000).await;
+    let newest: PartnerId = NEW_ID.parse().unwrap();
+    m.core.test_move_id(&real, &newest);
+    drop(held);
+    let book = || usage_totals::load(m.data.path()).unwrap();
+    soon("搬到最新的編號", || book().find(&newest, "s-now").is_some());
+    assert_eq!(book().windows.len(), 1, "{:?}", book());
+}
+
+#[tokio::test]
+async fn _8941_記著沒搬成的那個檔壞了_寫進記錄_照樣跑() {
+    let rig = Rig::new(&[(5001, "T-乙")]);
+    std::fs::write(rig.work.path().join(LEFT_FILE), "{壞的").unwrap();
+    let mut core = rig.core(T0);
+    core.refresh_roster(T0).await;
+    assert_eq!(core.log.count("id-moves.json unreadable"), 1);
+    assert_eq!(core.roster.len(), 1);
 }
 
 #[test]
@@ -188,11 +238,12 @@ fn _8941_正在寫的那一筆_換號要等它寫完再搬_不會掉在舊編號
 
 #[tokio::test]
 async fn _8941_剛換班就拿到正式編號_又重開_接回換班後的那段對話() {
-    use crate::bridge::known::{Known, WindowFacts};
+    use crate::bridge::known::{Known, KNOWN_FILE};
     let now = crate::heartbeat::now_ms();
     let mut m = Move::new().await;
     let ops = PartnerOps::system(m.core.relay.clone(), m.core.log.clone(), m.data.path().to_path_buf(), m.core.cfg.handoff_dir.clone(), m.rig.sessions.path().to_path_buf(), m.core.cfg.status_dir.clone(), &m.core.cfg.home, "T-收發室".into(), Arc::new(|| 0));
     m.core.set_partner_ops(ops);
+    put_session_with_id(m.rig.sessions.path(), 5001, "T-乙", OLD_TALK);
     handover_next::note(m.data.path(), &m.temp, OLD_TALK, &SID.parse().unwrap(), now).unwrap();
     let real = m.rename(T0 + 10_000).await;
     m.core.refresh_roster(T0 + 20_000).await;
@@ -200,9 +251,8 @@ async fn _8941_剛換班就拿到正式編號_又重開_接回換班後的那段
     let projects = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(projects.path().join("work")).unwrap();
     std::fs::write(projects.path().join("work").join(format!("{SID}.jsonl")), "{}").unwrap();
-    let mut known = Known::default();
-    known.touch(&real, "T-乙", "claude", now);
-    known.set_facts(&real, WindowFacts { session: OLD_TALK.into(), cwd: "D:/w".into(), asn_opened: true, perm: Vec::new(), hidden: false });
+    let known = Known::load(&m.rig.work.path().join(KNOWN_FILE), T0 + 20_000);
+    assert_eq!(known.entries()[0].facts.session, OLD_TALK, "前提：收發室存的還是換班前那段");
     let back = crate::launch::auto_resume::known_entries(&known, m.data.path(), projects.path(), now);
     assert_eq!(back[0].facts.session, SID, "接回換班後的那段，不是換班前的");
 }

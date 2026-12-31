@@ -1,4 +1,4 @@
-use super::unmoved::Kept;
+use super::unmoved::IdFile;
 use super::*;
 
 impl Core {
@@ -7,25 +7,25 @@ impl Core {
             self.log.line(&format!("reply outbox not moved from {from} to {to}: {e}"));
         }
         self.unmoved.follow(from, to);
-        for what in [Kept::Letters, Kept::Usage] {
-            self.move_kept(what, from, to);
+        for file in [IdFile::Letters, IdFile::Usage] {
+            self.move_file(file, from, to, self.now);
         }
     }
 
     pub(in crate::bridge::core) fn retry_unmoved(&mut self, now: u64) {
-        for (what, from, to) in self.unmoved.due(now) {
-            self.move_kept(what, &from, &to);
+        for (file, from, to) in self.unmoved.due(now) {
+            self.move_file(file, &from, &to, now);
         }
     }
 
-    fn move_kept(&self, what: Kept, from: &PartnerId, to: &PartnerId) {
-        let now = self.now;
-        match what {
-            Kept::Letters => self.unmoved.settle(what, from, to, self.corr.rekey(from, to, &self.shown_of(to), now), now),
-            Kept::Usage => {
+    fn move_file(&self, file: IdFile, from: &PartnerId, to: &PartnerId, now: u64) {
+        match file {
+            IdFile::Letters => self.unmoved.settle(file, from, to, self.corr.rekey(from, to, &self.shown_of(to), now), now),
+            IdFile::Usage => {
                 let Some(dir) = self.cfg.data_dir.clone() else { return };
-                let (unmoved, old, new) = (self.unmoved.clone(), from.clone(), to.clone());
-                crate::bridge::usage_totals::rekey_later(dir, from.clone(), to.clone(), move |res| unmoved.settle(what, &old, &new, res, now));
+                let (unmoved, directory, old, new) = (self.unmoved.clone(), self.identity.directory.clone(), from.clone(), to.clone());
+                let newest = move || directory.now_id(&new);
+                crate::bridge::usage_totals::rekey_later(dir, from.clone(), newest.clone(), move |res| unmoved.settle(file, &old, &newest(), res, now));
             }
         }
     }

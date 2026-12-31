@@ -4,30 +4,30 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-pub(in crate::bridge) const FILE: &str = "id-moves.json";
+const FILE: &str = "id-moves.json";
 const RETRY_MS: u64 = 60_000;
 const KEEP_MS: u64 = 7 * 24 * 3_600_000;
 const MAX: usize = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(in crate::bridge) enum Kept {
+pub(in crate::bridge) enum IdFile {
     Letters,
     Usage,
 }
 
-impl Kept {
+impl IdFile {
     fn label(self) -> &'static str {
         match self {
-            Kept::Letters => "correspondence log",
-            Kept::Usage => "usage totals",
+            IdFile::Letters => "correspondence log",
+            IdFile::Usage => "usage totals",
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Left {
-    what: Kept,
+    file: IdFile,
     from: PartnerId,
     to: PartnerId,
     at: u64,
@@ -36,15 +36,15 @@ struct Left {
 }
 
 pub(in crate::bridge) struct Unmoved {
-    file: PathBuf,
+    path: PathBuf,
     left: Mutex<Vec<Left>>,
     log: Arc<BridgeLog>,
 }
 
 impl Unmoved {
     pub(in crate::bridge) fn load(work_dir: &Path, log: Arc<BridgeLog>) -> Unmoved {
-        let file = work_dir.join(FILE);
-        let left = match std::fs::read_to_string(&file) {
+        let path = work_dir.join(FILE);
+        let left = match std::fs::read_to_string(&path) {
             Ok(t) => serde_json::from_str(&t).unwrap_or_else(|e| {
                 log.line(&format!("{FILE} unreadable, moves left from last time are not retried: {e}"));
                 Vec::new()
@@ -55,22 +55,28 @@ impl Unmoved {
                 Vec::new()
             }
         };
-        Unmoved { file, left: Mutex::new(left), log }
+        Unmoved { path, left: Mutex::new(left), log }
     }
 
-    fn left(&self) -> MutexGuard<'_, Vec<Left>> {
+    fn lock(&self) -> MutexGuard<'_, Vec<Left>> {
         self.left.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn save(&self, left: &[Left]) {
-        let saved = serde_json::to_string(left).map_err(|e| e.to_string()).and_then(|t| crate::settings::atomic::write(&self.file, t.as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string()));
+        let saved = serde_json::to_string(left).map_err(|e| e.to_string()).and_then(|t| crate::settings::atomic::write(&self.path, t.as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string()));
         if let Err(e) = saved {
             self.log.line(&format!("{FILE} save failed: {e}"));
         }
     }
 
+    fn give_up(&self, old: Vec<Left>) {
+        for l in old {
+            self.log.line(&format!("{} still not moved from {} to {}, giving up", l.file.label(), l.from, l.to));
+        }
+    }
+
     pub(super) fn follow(&self, from: &PartnerId, to: &PartnerId) {
-        let mut left = self.left();
+        let mut left = self.lock();
         if !left.iter().any(|l| l.to == *from) {
             return;
         }
@@ -81,35 +87,36 @@ impl Unmoved {
         self.save(&left);
     }
 
-    pub(super) fn due(&self, now: u64) -> Vec<(Kept, PartnerId, PartnerId)> {
-        let mut left = self.left();
-        let before = left.len();
-        left.retain(|l| now.saturating_sub(l.at) < KEEP_MS);
-        if left.len() != before {
+    pub(super) fn due(&self, now: u64) -> Vec<(IdFile, PartnerId, PartnerId)> {
+        let mut left = self.lock();
+        if left.iter().any(|l| now.saturating_sub(l.at) >= KEEP_MS) {
+            let (old, rest) = left.drain(..).partition(|l| now.saturating_sub(l.at) >= KEEP_MS);
+            *left = rest;
+            self.give_up(old);
             self.save(&left);
         }
         let due = left.iter_mut().filter(|l| now.abs_diff(l.tried) >= RETRY_MS);
         due.map(|l| {
             l.tried = now;
-            (l.what, l.from.clone(), l.to.clone())
+            (l.file, l.from.clone(), l.to.clone())
         })
         .collect()
     }
 
-    pub(super) fn settle(&self, what: Kept, from: &PartnerId, to: &PartnerId, res: Result<bool, String>, now: u64) {
-        let mut left = self.left();
-        let at = left.iter().position(|l| l.what == what && l.from == *from && l.to == *to);
+    pub(super) fn settle(&self, file: IdFile, from: &PartnerId, to: &PartnerId, res: Result<bool, String>, now: u64) {
+        let mut left = self.lock();
+        let at = left.iter().position(|l| l.file == file && l.from == *from);
         match (res, at) {
             (Ok(_), None) | (Err(_), Some(_)) => return,
-            (Ok(_), Some(i)) => {
+            (Ok(moved), Some(i)) => {
                 left.remove(i);
-                self.log.line(&format!("{} moved from {from} to {to} on a later try", what.label()));
+                self.log.line(&format!("{} {} from {from} to {to} on a later try", file.label(), if moved { "moved" } else { "had nothing left to move" }));
             }
             (Err(e), None) => {
-                self.log.line(&format!("{} not moved from {from} to {to}: {e} (will retry)", what.label()));
-                left.push(Left { what, from: from.clone(), to: to.clone(), at: now, tried: now });
+                self.log.line(&format!("{} not moved from {from} to {to}: {e} (will retry)", file.label()));
+                left.push(Left { file, from: from.clone(), to: to.clone(), at: now, tried: now });
                 let over = left.len().saturating_sub(MAX);
-                left.drain(..over);
+                self.give_up(left.drain(..over).collect());
             }
         }
         self.save(&left);

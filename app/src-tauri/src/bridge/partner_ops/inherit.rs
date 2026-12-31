@@ -42,7 +42,7 @@ impl PartnerOps {
             self.log.line(&e);
         }
         let Some(dir) = self.env.handover_next_dir() else { return };
-        if let Err(e) = handover_next::note(&dir, id, old, new, self.env.now_ms()) {
+        if let Err(e) = handover_next::note(&dir, &self.now_id(id), old, new, self.env.now_ms()) {
             self.log.line(&format!("{} save failed: {e}", handover_next::FILE));
         }
     }

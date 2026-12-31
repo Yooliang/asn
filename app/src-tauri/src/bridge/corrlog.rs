@@ -271,23 +271,27 @@ impl CorrLog {
         }
         let _g = files_lock();
         let (old_id, new_id) = (from.to_string(), to.to_string());
-        let old_file = pid_file_of(&self.dir, &old_id);
-        let old = read_existing(&old_file)?;
-        if old.is_empty() {
-            return Ok(false);
+        let (old_file, new_file) = (pid_file_of(&self.dir, &old_id), pid_file_of(&self.dir, &new_id));
+        let taken = old_file.with_extension("md.moving");
+        let mut moved = false;
+        loop {
+            let new = read_existing(&new_file)?;
+            let mut old = read_existing(&taken)?;
+            if old.is_empty() {
+                old = read_existing(&old_file)?;
+                if old.is_empty() {
+                    return Ok(moved);
+                }
+                std::fs::rename(&old_file, &taken).map_err(|e| format!("old correspondence log {} is in use: {e}", old_file.display()))?;
+            }
+            let mut entries: Vec<String> = [&old, &new].into_iter().flat_map(|t| split_entries(split_header(t).1)).map(|e| if e.ends_with('\n') { e.to_string() } else { format!("{e}\n") }).collect();
+            entries.sort_by(|a, b| entry_stamp(a).cmp(entry_stamp(b)));
+            let text = self.rotate(&new_id, entries.concat(), now_ms)?;
+            let text = format!("{}\n\n{text}", header_line(&new_id, shown));
+            crate::settings::atomic::write(&new_file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("correspondence log {} not saved: {e}", new_file.display()))?;
+            std::fs::remove_file(&taken).or_else(|_| std::fs::write(&taken, "")).map_err(|e| format!("old correspondence log {} not removed: {e}", taken.display()))?;
+            moved = true;
         }
-        let new_file = pid_file_of(&self.dir, &new_id);
-        let new = read_existing(&new_file)?;
-        let entries_of = |t: &str| -> Vec<String> { split_entries(split_header(t).1).into_iter().map(|e| if e.ends_with('\n') { e.to_string() } else { format!("{e}\n") }).collect() };
-        let mut entries = entries_of(&old);
-        let copied: std::collections::HashSet<String> = entries.iter().cloned().collect();
-        entries.extend(entries_of(&new).into_iter().filter(|e| !copied.contains(e)));
-        entries.sort_by(|a, b| entry_stamp(a).cmp(entry_stamp(b)));
-        let text = self.rotate(&new_id, entries.concat(), now_ms)?;
-        let text = format!("{}\n\n{text}", header_line(&new_id, shown));
-        crate::settings::atomic::write(&new_file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("correspondence log {} not saved: {e}", new_file.display()))?;
-        std::fs::remove_file(&old_file).map_err(|e| format!("old correspondence log {} not removed: {e}", old_file.display()))?;
-        Ok(true)
     }
 
     fn rotate(&self, stem: &str, text: String, now_ms: u64) -> Result<String, String> {

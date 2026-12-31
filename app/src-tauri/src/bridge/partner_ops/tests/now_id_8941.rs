@@ -85,3 +85,25 @@ fn _8941_換班紀錄跟著換號_沒換號的不改() {
     t.r.ops.settle_handover_next(&[]);
     assert_eq!(who(), vec![REAL.to_string(), nobody().to_string()]);
 }
+
+#[test]
+fn _8941_換號以後才寫的換班紀錄_直接記新編號() {
+    let t = renamed();
+    let dir = t.r.ops.env.handover_next_dir().unwrap();
+    t.rename(&t.temp, &t.real);
+    t.r.ops.note_handover_next(&t.temp, "sid-220", &NEXT.parse().unwrap());
+    assert_eq!(handover_next::load(&dir, NOW)[0].partner_id, REAL);
+}
+
+#[test]
+fn _8941_動作做到一半換號_照樣找得到那個視窗_結果也寫進新編號的往來記錄() {
+    let t = renamed();
+    with_mod(&t.r);
+    let op = mk_op("handover", json!({ "partner_id": t.temp }));
+    assert_eq!(t.r.ops.command_target(&t.temp).as_deref(), Some("sid-220"), "前提：換號前找得到");
+    t.rename(&t.temp, &t.real);
+    assert_eq!(t.r.ops.command_target(&t.temp).as_deref(), Some("sid-220"));
+    assert_eq!(t.r.ops.find_target(&op).map(|w| w.pid), Ok(220));
+    t.r.ops.record(&op, &failed("做到一半"));
+    assert!(t.letters(&t.real).contains("做到一半"));
+}
