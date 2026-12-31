@@ -87,6 +87,10 @@ fn _8809_時間往回調_手上那封重新押著_還不能押的先留著_別�
     assert_eq!(keep(1, T0)["later"], Value::Null);
     assert_eq!(take(&d, 1, "two", T0 + MINUTE)["error"], "taken");
 
+    ok(take(&d, 1, "one", fast));
+    ok(take(&d, 1, "one", T0 + 5 * MINUTE));
+    assert_eq!(take(&d, 1, "two", T0 + 6 * MINUTE)["error"], "taken");
+
     ok(take(&d, 2, "one", fast));
     ok(d.mark(A, json!({"step": "failed", "by": "one", "seqs": [2]}), fast));
     ok(take(&d, 2, "one", fast + 20 * MINUTE));

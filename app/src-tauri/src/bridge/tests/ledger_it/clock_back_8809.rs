@@ -158,6 +158,19 @@ async fn _8809_收發室那一輪慢了幾秒_出錯又關掉的照樣再給() {
 }
 
 #[tokio::test]
+async fn _8809_收發室那一輪卡了一分多鐘_出錯又關掉的照樣再給() {
+    let mut h = window("idle").await;
+    submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(1, own_letter(1));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    errs(&h, T0 + 3 * MIN, T0 + 3 * MIN);
+    h.core.stall_for_test(2 * MIN + 5_000);
+    h.core.ledger_tick_for_test(T0 + MIN).await;
+    assert_eq!((failed(&h), acked(&h)), (1, json!(0)));
+}
+
+#[tokio::test]
 async fn _8809_時間往回調_正在做的那封馬上重新押著_別人領不走() {
     let mut h = typed_while_fast().await;
     turn(&h, "busy", "t2", T0 + MIN);

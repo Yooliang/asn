@@ -142,8 +142,12 @@ impl Core {
         Ok(())
     }
 
+    fn ahead_limit(&self) -> u64 {
+        self.now + self.ledger.tick_at.elapsed().as_millis() as u64 + STATUS_AHEAD_MS
+    }
+
     fn letter_step(&self, sid: &str, id: &str, given: u64, landed: Option<u64>) -> Result<Option<LetterStep>, roster::Torn> {
-        let soon = self.now + STATUS_AHEAD_MS;
+        let soon = self.ahead_limit();
         let this_time = |at: u64| if given > self.now { at >= given || (landed.unwrap_or(0)..=soon).contains(&at) } else { (given..=soon).contains(&at) };
         Ok(roster::mod_letter(&self.cfg.status_dir, sid, id)?.filter(|s| !matches!(s, LetterStep::Fail(at) if !this_time(*at))))
     }
@@ -263,10 +267,10 @@ impl Core {
     }
 
     fn settled_since(&mut self, id: &str, at: u64) -> u64 {
-        let now = self.now;
+        let (now, soon) = (self.now, self.ahead_limit());
         let Some(slip) = self.ledger_slip_mut(id) else { return at };
         let known = slip.stopped.filter(|t| t.status_at == at);
-        let stopped = known.unwrap_or(Stopped { status_at: at, since: if at > now + STATUS_AHEAD_MS { now } else { at } });
+        let stopped = known.unwrap_or(Stopped { status_at: at, since: if at > soon { now } else { at } });
         slip.stopped = Some(stopped);
         stopped.since
     }

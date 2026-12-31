@@ -67,6 +67,10 @@ pub(crate) fn ledger_keep(ledger: &Ledger, book: &Value, member: &str, seq: i64,
     flat(take(ledger, book, member, seq, by, now, true))
 }
 
+pub(super) fn taken_later(letter: &Value, now: i64) -> bool {
+    letter["by"].is_string() && now < number(&letter["claimed_at"]) - SKEW_MS
+}
+
 fn take(ledger: &Ledger, book: &Value, member: &str, seq: i64, by: &str, now: i64, never_let_go: bool) -> Answer<Value> {
     if by.is_empty() {
         return Err(refuse("bad_request"));
@@ -76,11 +80,11 @@ fn take(ledger: &Ledger, book: &Value, member: &str, seq: i64, by: &str, now: i6
     if !hand.rows.iter().any(|r| seq_of(r) == seq && hand.owed(r, member)) {
         return Err(refuse("no_message"));
     }
-    let mine = never_let_go && hand.letter(seq)["by"] == by;
-    let set_back = mine && now < number(&hand.letter(seq)["claimed_at"]) - SKEW_MS;
-    let since = if mine { now.min(number(&hand.letter(seq)["until"])) } else { now };
+    let mine = hand.letter(seq)["by"] == by;
+    let set_back = mine && taken_later(hand.letter(seq), now);
+    let since = if mine && never_let_go { now.min(number(&hand.letter(seq)["until"])) } else { now };
     if !hand.free(seq, by, since) {
-        return if set_back { Ok(json!({"ok": true, "later": true})) } else { Err(refuse("taken")) };
+        return if set_back && never_let_go { Ok(json!({"ok": true, "later": true})) } else { Err(refuse("taken")) };
     }
     let held = |s: i64| s == seq || hand.letter(s)["by"].is_string();
     let first_left = hand.rows.iter().filter(|r| hand.owed(r, member)).map(seq_of).find(|s| !held(*s));

@@ -39,13 +39,14 @@ pub(super) struct LedgerMail {
     places: crate::key_tables::MailIdTable<(String, String, i64)>,
     pub(super) replied: crate::key_tables::MailIdSet,
     not_found: crate::key_tables::MailIdTable<u64>,
+    pub(super) tick_at: std::time::Instant,
     more_coming: bool,
     pub(super) undone_unsaved: Option<Value>,
 }
 
 impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
-        LedgerMail { rooms: LedgerRooms::at(home), titles: HashMap::new(), slips: HashMap::new(), cut: HashMap::new(), owed: HashMap::new(), places: HashMap::new(), replied: Default::default(), not_found: Default::default(), more_coming: false, undone_unsaved: None }
+        LedgerMail { rooms: LedgerRooms::at(home), titles: HashMap::new(), slips: HashMap::new(), cut: HashMap::new(), owed: HashMap::new(), places: HashMap::new(), replied: Default::default(), not_found: Default::default(), tick_at: std::time::Instant::now(), more_coming: false, undone_unsaved: None }
     }
 
     pub(super) fn cut_times(&mut self) -> impl Iterator<Item = &mut u64> {
@@ -464,6 +465,11 @@ impl Core {
     pub(in crate::bridge) async fn ledger_tick_for_test(&mut self, now: u64) {
         self.now = now;
         self.ledger_tick().await;
+    }
+
+    #[cfg(test)]
+    pub(in crate::bridge) fn stall_for_test(&mut self, ms: u64) {
+        self.ledger.tick_at = std::time::Instant::now().checked_sub(std::time::Duration::from_millis(ms)).unwrap();
     }
 
     pub(super) async fn ledger_replied(&mut self, ids: &[String]) {
