@@ -499,6 +499,11 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
         v.log = [`接手 pi：原本的 pi 已關閉${row.result.kept_terminal === false ? '' : '（終端機留著）'}，用同一段對話開了由 ASN 管理的 pi${who ? `「${who}」` : ''}${lost.length ? `；沒帶過來的參數：${lost.join(' ')}` : ''}`]
         return v
       }
+      if (op === 'handover' && row.result?.kind === 'grok_term') {
+        const term = typeof row.result.name === 'string' ? short(row.result.name, 60) : 'grok'
+        v.text = t('partner.adopt_term_done', { term })
+        return v
+      }
       if (op === 'handover' && row.result?.kind === 'adopt') {
         const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
         v.text = row.result.already === true ? `已經接手過了${who ? `（專屬背景夥伴「${who}」）` : ''}` : `已接手，專屬背景夥伴${who ? `「${who}」` : ''}載入了同一段對話`

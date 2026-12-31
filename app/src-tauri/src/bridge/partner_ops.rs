@@ -180,7 +180,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_session(config, name, cwd, session_file)
     }
-    /// 終端對照表裡記著這個對話編號的夥伴視窗列（同編號兩列以上＝空）。喚醒被擋時用它分辨「是不是 ASN 開的、卡住的接回」。預設沒有
+    fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
+        Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))
+    }
+    fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _titles: &[String]) -> Result<String, String> {
+        Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))
+    }
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
@@ -262,6 +267,14 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn launch_config_here(&self) -> Result<LaunchConfig, String> {
         super::launcher::SystemEnv::new(self.data_dir.clone()).config_here()
+    }
+    #[cfg(term_host)]
+    fn grok_term_ready(&self, config: &LaunchConfig) -> Result<(), String> {
+        crate::launch::term::grok_ready(config)
+    }
+    #[cfg(term_host)]
+    fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> {
+        crate::launch::term::resume_grok(cwd, session_id, titles, config)
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         #[cfg(desktop)]
