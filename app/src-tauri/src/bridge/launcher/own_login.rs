@@ -34,17 +34,17 @@ mod tests {
 
     #[test]
     fn _1918_每一家自己的程式都回報登入狀態_沒有查法的照實說查不到() {
-        assert_eq!(of_this_computer().iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["minimax", "muse"]);
+        assert_eq!(of_this_computer().iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["mcode", "muse"]);
         assert_eq!(told("沒有查法"), "unknown");
     }
 
     #[test]
     fn _1918_自己的程式登入了沒_寫在那個開法上_沒說的不寫() {
-        let mut profiles = json!([{ "id": "claude" }, { "id": "grok" }, { "id": "minimax" }]);
-        put(&mut profiles, &[("grok".into(), "in"), ("minimax".into(), "maybe"), ("muse".into(), "out")]);
-        assert_eq!(profiles, json!([{ "id": "claude" }, { "id": "grok", "login": "in" }, { "id": "minimax" }]));
-        put(&mut profiles, &[("minimax".into(), "unknown"), ("claude".into(), "out")]);
-        assert_eq!(profiles, json!([{ "id": "claude", "login": "out" }, { "id": "grok", "login": "in" }, { "id": "minimax", "login": "unknown" }]));
+        let mut profiles = json!([{ "id": "claude" }, { "id": "grok" }, { "id": "mcode" }]);
+        put(&mut profiles, &[("grok".into(), "in"), ("mcode".into(), "maybe"), ("muse".into(), "out")]);
+        assert_eq!(profiles, json!([{ "id": "claude" }, { "id": "grok", "login": "in" }, { "id": "mcode" }]));
+        put(&mut profiles, &[("mcode".into(), "unknown"), ("claude".into(), "out")]);
+        assert_eq!(profiles, json!([{ "id": "claude", "login": "out" }, { "id": "grok", "login": "in" }, { "id": "mcode", "login": "unknown" }]));
         let mut none = Value::Null;
         put(&mut none, &[("claude".into(), "in")]);
         assert_eq!(none, Value::Null);
