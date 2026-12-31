@@ -1,6 +1,3 @@
-//! #933 PR-5b 電腦端：手機要求替這台登入裝置碼型 CLI（Codex、Grok）。
-//! 跑 `login --device-auth`；讀到網址＋代碼時不顯示在這台（本人不在這台前面），改加密交給後台轉給發起的手機。
-//! 請求的檢查與加密格式在 crate::device_relay（手機共用）。
 use super::device_login::{Codex, DeviceCode, DeviceEngine, Grok, MiniMax, Outcome, Show};
 use crate::device_id::DeviceKey;
 use crate::device_relay::{seal, Request, Sealed};

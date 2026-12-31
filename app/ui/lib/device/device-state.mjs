@@ -121,14 +121,8 @@ export function installAction({ vendor, isSelf = false, phone = false, online = 
   return { kind: 'remote' }
 }
 
-/** 手機能替別台電腦登入的廠商（裝置碼型） */
 export const LOGIN_VENDOR_KEYS = Object.freeze(['codex', 'grok', 'minimax'])
 
-/**
- * 這家 AI 在這台設備上有沒有「從手機替這台登入」可以按（只登入，不安裝）。
- * → null（沒有）或 { kind: 'remote' }。
- * 只給別台電腦：在線、ASN 在線、確定已安裝但沒登入（或登入失效）。不知道有沒有裝、未安裝、已登入、沒收到回報的都不給
- */
 export function loginAction({ vendor, isSelf = false, phone = false, online = false, asnOnline = true, state = '', caps = null, own = '' } = {}) {
   if (!LOGIN_VENDOR_KEYS.includes(vendor) || isSelf || phone) return null
   if (vendor !== 'codex' && !(Number(caps?.[`login_${vendor}`]) >= 1)) return null

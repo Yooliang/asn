@@ -24,10 +24,6 @@ export function makeErrorText(table) {
 }
 export const errorText = makeErrorText(ERR)
 
-// 登入網址（#628）：請求可以附一個官方登入頁的網址，讓本人在手機上打開、授權、把授權碼貼回。
-// 不信 Rust 端或後台回來的內容，這裡再驗一次（與 Rust 的 secret_remote/link.rs、資料庫約束、Edge Function 同一條規則）：
-// 只收 https；主機是 LOGIN_HOSTS 的網域本身或其子網域、或 LOGIN_EXACT_HOSTS 的主機本身（#933）；埠只能 443；不能帶帳號密碼；整串只許可見 ASCII 且沒有反斜線。
-// 清單的唯一來源是 supabase/functions/_shared/login_domains.json（suffix／exact），這裡的兩份由一致性測試比對
 export const LOGIN_HOSTS = ['claude.ai', 'claude.com', 'anthropic.com']
 export const LOGIN_EXACT_HOSTS = ['auth.openai.com', 'accounts.x.ai']
 export function plainHttpsHost(url) {
