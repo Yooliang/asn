@@ -1,5 +1,7 @@
 use super::super::tests::{count_cmd, default_profiles, make};
-use super::super::prompt::{classify_prompt_for, encode_keys, grok_input_box, InputBox};
+use super::super::prompt::{classify_prompt_for, encode_keys};
+use crate::vendor_adapter::Resting;
+use crate::vendor_grok::screen::input_box;
 use super::*;
 
 fn screen(sample: &str) -> String {
@@ -62,10 +64,10 @@ fn _5035_閒置_忙碌_一般回覆_拒絕以後_都不是提問() {
 
 #[test]
 fn _5035_輸入框裡淡色的建議不算使用者打的字() {
-    assert!(matches!(grok_input_box(&screen("idle-suggestion")), InputBox::Empty));
-    assert!(matches!(grok_input_box(&screen("typed")), InputBox::Typing));
+    assert_eq!(input_box(&screen("idle-suggestion")), Resting::Ready);
+    assert_eq!(input_box(&screen("typed")), Resting::Typing);
     let half = screen("idle-suggestion").replace("Tab/→:accept suggestion  │  Shift+Tab:mode", "Enter:send  │  Tab/→:accept suggestion");
-    assert!(matches!(grok_input_box(&half), InputBox::Typing), "接著建議打了幾個字，就是有字");
+    assert_eq!(input_box(&half), Resting::Typing, "接著建議打了幾個字，就是有字");
 }
 
 #[test]

@@ -355,14 +355,12 @@ pub(crate) fn agy_listed<'a>(status: crate::agent_tools::models::Status, ids: im
     Ok(ids.into_iter().any(|id| id == model))
 }
 
-/// 排進佇列前用消化端同一套規則先驗一次（授權資料夾、名字、執行檔），不通過就當場回中文原因；通過才附加一行
 pub fn queue_background(env: &dyn pq::QueueEnv, profile: &str, name: &str, cwd: &str, model: Option<&str>, work_dir: &Path) -> Result<(), String> {
-    let req = pq::Req { profile: profile.into(), name: name.into(), cwd: cwd.into(), model: model.map(String::from) };
+    let req = pq::Req { profile: profile.into(), name: name.into(), cwd: cwd.into(), model: model.map(String::from), here: false };
     pq::build_cfg(env, &req, work_dir)?;
-    crate::launch::local::enqueue_background(work_dir, profile, name, cwd, model)
+    crate::launch::local::enqueue_background(work_dir, profile, name, cwd, model, false)
 }
 
-// ---- 流程 ------------------------------------------------------------------------------------------------
 
 pub struct Launcher {
     relay: Arc<Relay>,
