@@ -24,11 +24,17 @@ pub(super) struct RoomReply {
     pub notice: bool,
     #[serde(default)]
     pub who: Option<PartnerId>,
+    #[serde(default)]
+    pub maybe_posted: bool,
 }
 
 impl RoomReply {
     fn room_ref(&self) -> RoomRef {
         RoomRef { id: self.room.clone(), seq: self.seq, window: self.window.clone(), member: self.member.clone() }
+    }
+
+    fn worth_again(&self, err: &str) -> bool {
+        no_answer(err) || (self.notice || self.maybe_posted) && crate::relay::is_transient_api_err(err)
     }
 }
 
@@ -38,6 +44,15 @@ pub(super) struct RoomOutbox {
     items: Vec<RoomReply>,
     attempts: u32,
     next_at: u64,
+}
+
+fn no_answer(err: &str) -> bool {
+    let answered = [" HTTP 429", " HTTP 500"].iter().any(|said| err.contains(said));
+    crate::relay::is_transient_api_err(err) && !answered
+}
+
+fn maybe_posted(err: &str) -> bool {
+    no_answer(err) && !crate::relay::never_sent(err)
 }
 
 fn read_items(file: &std::path::Path) -> (Vec<RoomReply>, Option<String>) {
@@ -99,6 +114,21 @@ impl RoomOutbox {
         }
     }
 
+    fn move_back_and_wait(&mut self, it: &RoomReply, now: u64) {
+        let stays = |i: &RoomReply| if it.notice { i.client_id != it.client_id } else { i.room != it.room };
+        let (first, last): (Vec<_>, Vec<_>) = std::mem::take(&mut self.items).into_iter().partition(stays);
+        self.items = first.into_iter().chain(last).collect();
+        self.attempts += 1;
+        self.next_at = now + outbox::retry_gap(self.attempts.min(3));
+    }
+
+    fn note_maybe_posted(&mut self, client_id: &str, log: &BridgeLog) {
+        self.items.iter_mut().filter(|i| i.client_id == client_id).for_each(|i| i.maybe_posted = true);
+        if let Err(e) = self.save() {
+            log.line(&format!("room reply outbox not saved, the note that a reply may already be posted is only in memory: {e}"));
+        }
+    }
+
     fn waits_for(&self, room: &str) -> bool {
         self.items.iter().any(|i| i.room == room)
     }
@@ -132,17 +162,17 @@ impl Core {
             }
             Err(e) => e,
         };
-        if (behind || crate::relay::never_sent(&err)) && self.hold_room_reply(from, id, (r, who), (done, text), client_id) {
+        if (behind || no_answer(&err)) && self.hold_room_reply(from, id, (r, who), (done, text), (client_id, maybe_posted(&err))) {
             return "queued";
         }
         self.tell_room_reply_failed(from, id, &err, (done, text)).await;
         "false"
     }
 
-    fn hold_room_reply(&mut self, from: &str, id: &str, (r, who): (&RoomRef, Option<&PartnerId>), (done, text): (usize, &str), client_id: String) -> bool {
+    fn hold_room_reply(&mut self, from: &str, id: &str, (r, who): (&RoomRef, Option<&PartnerId>), (done, text): (usize, &str), (client_id, maybe_posted): (String, bool)) -> bool {
         self.hold_room_item(RoomReply {
             id: id.to_string(), from: from.to_string(), room: r.id.clone(), seq: r.seq, window: r.window.clone(), member: r.member.clone(),
-            body: text.to_string(), done, first_failed_at: self.now, client_id, notice: false, who: who.cloned(),
+            body: text.to_string(), done, first_failed_at: self.now, client_id, notice: false, who: who.cloned(), maybe_posted,
         })
     }
 
@@ -154,7 +184,7 @@ impl Core {
         }
         keep.then(|| self.hold_room_item(RoomReply {
             id: id.to_string(), from: String::new(), room: r.id.clone(), seq: r.seq, window: r.window.clone(), member: r.member.clone(),
-            body: body.to_string(), done: 0, first_failed_at: self.now, client_id, notice: true, who: who.cloned(),
+            body: body.to_string(), done: 0, first_failed_at: self.now, client_id, notice: true, who: who.cloned(), maybe_posted: maybe_posted(&e),
         }))
     }
 
@@ -174,7 +204,7 @@ impl Core {
             self.room_outbox.attempts = 1;
             self.room_outbox.next_at = self.now + outbox::retry_gap(1);
         }
-        self.log.line(&format!("room reply id={id} room={room} kept until the connection is back ({} waiting)", self.room_outbox.items.len()));
+        self.log.line(&format!("room reply id={id} room={room} kept to be posted again ({} waiting)", self.room_outbox.items.len()));
         true
     }
 
@@ -186,13 +216,11 @@ impl Core {
             let Some(it) = self.room_outbox.items.first().cloned() else { break };
             let result = self.post_room_seated(&it.room_ref(), it.who.as_ref(), &it.body, &it.client_id).await;
             if let Err(e) = &result {
-                let again = if it.notice { crate::relay::is_transient_api_err(e) } else { crate::relay::never_sent(e) };
-                if again && now.saturating_sub(it.first_failed_at) < ROOM_OUTBOX_GIVE_UP_MS {
-                    if it.notice {
-                        self.room_outbox.items.rotate_left(1);
+                if it.worth_again(e) && now.saturating_sub(it.first_failed_at) < ROOM_OUTBOX_GIVE_UP_MS {
+                    if maybe_posted(e) && !it.maybe_posted {
+                        self.room_outbox.note_maybe_posted(&it.client_id, &self.log);
                     }
-                    self.room_outbox.attempts += 1;
-                    self.room_outbox.next_at = now + outbox::retry_gap(self.room_outbox.attempts.min(3));
+                    self.room_outbox.move_back_and_wait(&it, now);
                     return;
                 }
             }
