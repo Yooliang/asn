@@ -309,6 +309,18 @@ test('主程式：找不到瀏覽器＝結束碼 3（不是 0），並寫出帶�
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
+test('#9307 --jobs n：每一份各開一個自己的瀏覽器，不在同一個瀏覽器裡開好幾個分頁', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-shots-jobs-'))
+  const ui = fileURLToPath(new URL('../../ui/', import.meta.url))
+  const script = fileURLToPath(new URL('../smoke/shots/ui-shots.mjs', import.meta.url))
+  for (const [args, want] of [[['--jobs', '3'], 3], [[], 1], [['--jobs', '3', '--shard', `1/${shotScenarios(SCENARIOS).length}`], 1]]) {
+    const r = spawnSync(process.execPath, [script, '--base', ui, '--new', ui, '--out', dir, '--browser', process.execPath, ...args], { encoding: 'utf8' })
+    assert.equal(new Set(r.stdout.match(/（PID \d+）/g)).size, want, r.stdout)
+    assert.equal(r.status, 3, `瀏覽器開不起來要算工具自己壞了：${r.stdout}${r.stderr}`)
+  }
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
 test('#3251 --page／--shard i/n：只挑一頁；各片互不重疊、合起來剛好是全部；壞格式有清楚的錯', () => {
   const picked = shotScenarios(SCENARIOS, [], { page: 'list' })
   assert.ok(picked.length >= 6 && picked.every(s => pageOf(s) === 'list'), '至少要有 6 個情境，6 片才都分得到')

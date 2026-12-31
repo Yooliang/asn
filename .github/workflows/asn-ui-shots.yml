@@ -166,19 +166,14 @@ jobs:
             bash "$GITHUB_WORKSPACE/new/ci/apt-install.sh" --no-install-recommends fonts-noto-cjk || echo "::warning::中文字型安裝失敗，報告會標出警告"
           fi
 
-      # 只報告：continue-on-error，結束碼不影響 PR。找不到 Chrome 等「工具自己壞了」的情況，腳本結束碼固定為 3（步驟顯示警告、摘要最上面寫明，不能當成沒有差異）。
-      # --limit 60：本機實測全部 246 個情境（基準與新版各跑一次）要 34 分鐘，每情境平均 8.3 秒；60 個約 8 分鐘，
-      # 挑法是「頁面×寬度×外觀」輪流各取，手機 412／360、電腦 900、三套外觀都涵蓋。要跑全部：手動觸發並把 60 拿掉（T3 再決定）
       - name: 跑畫面截圖比對（只報告）
         id: shots
         continue-on-error: true
         working-directory: new/app
         shell: bash
         run: |
-          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --limit 60
+          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --limit 60 --jobs 3
 
-      # 手機觸控目標棘輪（T3）：在 CI 上真的量一次，跟 test/golden/hit-targets-baseline.json 比；只報告（continue-on-error），
-      # 有新增或惡化時步驟轉黃、摘要最上面寫明；本機要擋的檢查見 node --test test/tools/hit-targets.test.mjs（設 ASN_HIT_TARGETS_LATEST）
       - name: 量手機觸控目標（只報告）
         id: hit
         continue-on-error: true
@@ -577,7 +572,7 @@ jobs:
         working-directory: new/app
         shell: bash
         run: |
-          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --page list --max-width 500 --shard ${{ matrix.shard }}/6 --strict --mobile-tolerance
+          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --page list --max-width 500 --shard ${{ matrix.shard }}/6 --jobs 3 --strict --mobile-tolerance
 
       - name: 報告寫進摘要
         if: always()

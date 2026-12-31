@@ -25,7 +25,7 @@ export const mobileGateProblems = src => {
   if (/self-hosted/.test(mobile)) p.push('手機組不准寫死 self-hosted')
   if (!/find "\$GITHUB_WORKSPACE" -mindepth 1 -delete/.test(mobile) || !/rm -rf "\$RUNNER_TEMP\/ui-shots"/.test(mobile)) p.push('手機組第一步要清掉自架機器上留下的工作目錄與暫存')
   const cmd = mobile.split('\n').find(l => /ui-shots\.mjs/.test(l)) ?? ''
-  for (const [re, why] of [[/--strict/, '--strict'], [/--mobile-tolerance(\s|$)/, '--mobile-tolerance（容差常數）'], [/^(?!.*--(pixel|color)-tolerance)/, '手機組不准在 workflow 寫死容許值數字'], [/--page list --max-width 500(\s|$)/, '--page list --max-width 500（清單頁窄版）'], [/--shard \$\{\{ matrix\.shard \}\}\/6/, '--shard 分片'], [/^(?!.*--limit)/, '不准 --limit（要全跑）']]) {
+  for (const [re, why] of [[/--strict/, '--strict'], [/--mobile-tolerance(\s|$)/, '--mobile-tolerance（容差常數）'], [/^(?!.*--(pixel|color)-tolerance)/, '手機組不准在 workflow 寫死容許值數字'], [/--page list --max-width 500(\s|$)/, '--page list --max-width 500（清單頁窄版）'], [/--shard \$\{\{ matrix\.shard \}\}\/6/, '--shard 分片'], [/^(?!.*--limit)/, '不准 --limit（要全跑）'], [/--jobs [2-4](\s|$)/, '--jobs（幾個瀏覽器同時截圖）']]) {
     if (!re.test(cmd)) p.push(`手機組的指令缺少 ${why}`)
   }
   if (!/shard: \[1, 2, 3, 4, 5, 6\]/.test(mobile)) p.push('matrix 要有 6 片')
@@ -72,7 +72,7 @@ test('#3251 手機畫面比對：目前的 workflow 通過守門', () => assert.
 test('#3251 守門自我測試：拿掉或改鬆任一條件都要紅（改的是記憶體裡的文字，不碰檔案）', () => {
   const broken = (from, to) => { assert.ok(WF.includes(from), `找不到要改的段落：${from}`); return mobileGateProblems(WF.replace(from, to)).length }
   const MOB = '    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6]'
-  const M = '--page list --max-width 500 --shard ${{ matrix.shard }}/6 --strict --mobile-tolerance'
+  const M = '--page list --max-width 500 --shard ${{ matrix.shard }}/6 --jobs 3 --strict --mobile-tolerance'
   assert.ok(broken(' --strict --mobile-tolerance', ' --mobile-tolerance') > 0, '拿掉 --strict')
   assert.ok(broken(MOB, MOB.replace(RUNS_ON, 'self-hosted')) > 0, 'runs-on 寫死 self-hosted')
   assert.ok(broken(MOB, MOB.replace(RUNS_ON, "${{ fromJSON(vars.UI_SHOTS_RUNS_ON || '\"ubuntu-24.04\"') }}")) > 0, 'runs-on 拿掉 fork 的 PR 一律用 GitHub 機器的退路')
@@ -83,6 +83,8 @@ test('#3251 守門自我測試：拿掉或改鬆任一條件都要紅（改的�
   assert.ok(broken('--mobile-tolerance\n', '--pixel-tolerance 0.001\n') > 0, '容許值放寬且不用常數')
   assert.ok(broken('--mobile-tolerance\n', '--pixel-tolerance 0\n') > 0, '改回寫死的容許值')
   assert.ok(broken(M, M + ' --limit 60') > 0, '加 --limit')
+  assert.ok(broken(M, M.replace(' --jobs 3', '')) > 0, '一個瀏覽器從頭跑到尾')
+  assert.ok(broken(M, M.replace('--jobs 3', '--jobs 8')) > 0, '4 核的機器開太多瀏覽器')
   assert.ok(broken('--page list --max-width 500 --shard', '--shard') > 0, '拿掉 --page list --max-width 500')
   assert.ok(broken('--page list --max-width 500 --shard', '--page list --shard') > 0, '拿掉 --max-width 500')
   assert.ok(broken('--page list --max-width 500 --shard', '--max-width 500 --shard') > 0, '拿掉 --page list')
