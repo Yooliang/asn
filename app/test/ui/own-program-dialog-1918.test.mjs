@@ -59,13 +59,13 @@ test('#1918 這台沒有 pi、MiniMax 自己的程式沒登入：先去登入；
     mcodeLogin = 'in'
     await dlg.vendorLogin.recheck()
     await until(() => dlg.partnerDlg.vendor === 'minimax')
-    assert.deepEqual([dlg.vendorLogin.state.id, dlg.partnerDlg.vendor, dlg.partnerDlg.profile, dlg.partnerCanRun.value], ['', 'minimax', 'minimax', true])
+    assert.deepEqual([dlg.vendorLogin.state.id, dlg.partnerDlg.vendor, dlg.partnerDlg.profile, dlg.partnerCanRun.value], ['', 'minimax', 'mcode', true])
   })
 })
 
 test('#1918 這台有 pi 而且登入了這一家：照舊經 pi；pi 沒登入、自己的程式登入了，就用自己的', async () => {
   const tools = { claude: { binary_found: true }, pi: { binary_found: true }, mcode: { binary_found: true } }
-  for (const [models, want] of [[[{ provider: 'minimax', model: 'MiniMax-M3.1' }], 'pi'], [[{ provider: 'xai', model: 'grok-4.7' }], 'minimax']]) {
+  for (const [models, want] of [[[{ provider: 'minimax', model: 'MiniMax-M3.1' }], 'pi'], [[{ provider: 'xai', model: 'grok-4.7' }], 'mcode']]) {
     await on('self', () => { mcodeLogin = 'in'; cliTools.value = tools; Object.assign(dlg.piInfo, { models, providers: {}, at: Date.now(), done: true }) }, async () => {
       assert.deepEqual([card('minimax').profileId, card('minimax').disabled], [want, false])
     })
@@ -73,7 +73,7 @@ test('#1918 這台有 pi 而且登入了這一家：照舊經 pi；pi 沒登入�
 })
 
 test('#1918 替別台開、那台自己的程式沒登入：去登入寫要打哪個指令；那台回報登入了就回來選好', async () => {
-  const there = login => ({ desk2: { profiles: [{ id: 'claude' }, { id: 'minimax', mode: 'background', engine: 'acp', login }], cwd_allow: ['D:/work'] } })
+  const there = login => ({ desk2: { profiles: [{ id: 'claude' }, { id: 'mcode', mode: 'background', engine: 'acp', login }], cwd_allow: ['D:/work'] } })
   await on('desk2', () => { remoteLaunchers.value = there('out') }, async () => {
     assert.equal(card('minimax').badge.kind, 'loggedOut')
     dlg.startVendorLogin(card('minimax'))
@@ -81,6 +81,6 @@ test('#1918 替別台開、那台自己的程式沒登入：去登入寫要打�
     farLaunchers = there('in')
     await dlg.vendorLogin.recheck()
     await until(() => dlg.partnerDlg.vendor === 'minimax')
-    assert.deepEqual([dlg.partnerDlg.vendor, dlg.partnerDlg.profile], ['minimax', 'minimax'])
+    assert.deepEqual([dlg.partnerDlg.vendor, dlg.partnerDlg.profile], ['minimax', 'mcode'])
   })
 })
