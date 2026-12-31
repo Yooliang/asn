@@ -398,15 +398,17 @@ impl Worker {
         if s.health != next {
             let prev = s.health;
             drop(s);
-            self.log(format!("狀態 {} → {}{}", prev.name(), next.name(), if reason.is_empty() { String::new() } else { format!("（{reason}）") }));
+            self.log_health(prev, next, reason);
             s = self.st.lock().unwrap();
         }
         s.health = next;
         s.health_reason = reason.to_string();
     }
 
-    // ---- 問人 ----
-    /// 取消這一位等著的授權（照拒絕結案）
+    fn log_health(&self, prev: Health, next: Health, reason: &str) {
+        self.log(format!("狀態 {} → {}{}", prev.name(), next.name(), if reason.is_empty() { String::new() } else { format!("（{reason}）") }));
+    }
+
     pub(super) fn cancel_approvals(&self) {
         if let Some(key) = self.i.cfg.key() {
             self.i.approvals.cancel_all(&key);
@@ -556,21 +558,30 @@ impl Worker {
         });
         self.st.lock().unwrap().pending = Some(d.clone());
         let r = d.start().await;
-        let stopped = {
+        let (stopped, back_up) = {
             let mut s = self.st.lock().unwrap();
             s.starting = false;
             s.pending = None;
             let stopped = s.stopping || s.driver_gen != gen;
-            if !stopped && r.is_ok() {
+            let up = !stopped && r.is_ok();
+            let back_up = up && s.health == Health::Unavailable;
+            if up {
                 s.driver = Some(d.clone());
             }
-            stopped
+            if back_up {
+                s.health = Health::Ok;
+                s.health_reason.clear();
+            }
+            (stopped, back_up)
         };
         if stopped {
             d.stop();
             return Err(WorkerError::new("stopped", "工作者被停止"));
         }
         r?;
+        if back_up {
+            self.log_health(Health::Unavailable, Health::Ok, "");
+        }
         if let Err(e) = self.i.events.send(EngineEvent::RosterChanged("acp")) {
             self.log(&format!("通知名單更新失敗：{e}"));
         }
@@ -625,11 +636,10 @@ impl Worker {
                         me.set_health(Health::Ok, "");
                     }
                 }
-                // 啟動中被停止：不是故障，不改健康狀態、不記啟動錯誤、不通知
                 Err(e) if e.code == "stopped" => {}
                 Err(e) => {
-                    me.st.lock().unwrap().start_error = e.message.clone();
-                    me.apply_failure(e, None);
+                    let e = me.apply_failure(e, None);
+                    me.st.lock().unwrap().start_error = e.message;
                 }
             }
         });
