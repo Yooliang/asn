@@ -3,7 +3,7 @@ import { t } from '../i18n/t.mjs'
 import { isCloudAgentDevice, isCloudWithoutLaunchItems } from '../device/presence.mjs'
 import { deviceFriends, isDeviceOnline, launchDeviceEntries } from '../device/device-order.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
-import { MODEL_CATALOG, vendorRows } from '../launch/model-catalog.mjs'
+import { MODEL_CATALOG, rowsOffered, vendorRows } from '../launch/model-catalog.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendorRows, piStandIn, piVendorState } from '../launch/pi-models.mjs'
 import { autoRunFor, vendorCards } from '../launch/auto-run.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
@@ -115,7 +115,7 @@ export function launchVendorCards(launcher, { loggedOut = {} } = {}) {
   const pi = remotePi(launcher)
   const present = launchVendors(launcher)
   const byId = new Map(present.map(v => [v.id, v]))
-  const listed = vendorRows(MODEL_CATALOG).filter(m => m.id !== 'codex').map(m => piStandIn(byId.get(m.id) ?? { ...m, installed: false }, { ...pi, channels: PI_ONLY_CHANNELS, tellUnread: true }))
+  const listed = vendorRows(rowsOffered(m => byId.has(m.id))).filter(m => m.id !== 'codex').map(m => piStandIn(byId.get(m.id) ?? { ...m, installed: false }, { ...pi, channels: PI_ONLY_CHANNELS, tellUnread: true }))
   const custom = present.filter(v => !v.viaPiOnly && !MODEL_CATALOG.some(m => m.id === v.id))
   const piOut = {}
   const piOnly = PI_ONLY_VENDORS.map(v => {

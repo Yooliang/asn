@@ -1,4 +1,4 @@
-use super::catalog::{tools, ToolDef};
+use super::catalog::{offered_tools, ToolDef};
 use super::models;
 use crate::agent_setup::net::{Fetch, TimedFetch};
 use serde::Serialize;
@@ -225,9 +225,9 @@ fn ask_both(mut r: ToolStatusRow, force: bool, fetch: &(dyn Fetch + Sync), cache
 }
 
 pub fn status_snapshot(force: bool, fetch: &(dyn Fetch + Sync), cache: &LatestCache) -> ToolsStatusSnapshot {
-    let defs = tools();
+    let defs = offered_tools();
     let rows = std::thread::scope(|s| {
-        let jobs: Vec<_> = defs.iter().map(|d| (d, s.spawn(move || row_for(d, force, fetch, cache)))).collect();
+        let jobs: Vec<_> = defs.iter().map(|d| (*d, s.spawn(move || row_for(d, force, fetch, cache)))).collect();
         jobs.into_iter()
             .map(|(d, h)| h.join().unwrap_or_else(|_| ToolStatusRow { id: d.id.clone(), installed: false, version: String::new(), version_state: "unknown".into(), latest: String::new(), login: "unknown".into(), login_count: 0 }))
             .collect()

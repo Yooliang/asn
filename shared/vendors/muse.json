@@ -5,16 +5,16 @@
     "local": {
       "items": {
         "detect": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "install": {
           "status": "todo",
           "why": "官方只給安裝指令，沒有附簽章說明；能不能一鍵安裝要等簽章規定怎麼定（#6593）"
         },
         "login": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "畫面會請人在那台打開終端機執行 muse login，用 Meta 帳號登入；ASN 還沒辦法替人按。電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "phone-login": {
           "status": "todo",
@@ -67,32 +67,32 @@
           "why": "還沒寫"
         },
         "rename": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "close": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過；忙的時候關不掉"
         },
         "resume": {
-          "status": "todo",
-          "why": "官方說明沒寫舊對話怎麼接，要看它的連線協定（muse schema）"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過；接不接得回舊對話，要看它的連線協定（muse schema）"
         },
         "come-back": {
           "status": "ready",
           "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "switch-model": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過；讀不到型號清單，要自己填型號"
         },
         "effort": {
           "status": "todo",
           "why": "還沒寫"
         },
         "handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "auto-handover": {
           "status": "todo",
@@ -103,8 +103,8 @@
           "why": "還沒寫"
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "busy": {
           "status": "ready",
@@ -123,8 +123,8 @@
           "why": "還沒寫"
         },
         "info": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "subagents": {
           "status": "todo",

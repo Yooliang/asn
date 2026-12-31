@@ -24,6 +24,7 @@ import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
 import { LABEL_HIDDEN_MARKS, visibleName } from '../partner/partner-name.mjs'
+import { vendorOfEngine } from '../partner/partner-vendor.mjs'
 import { KIND_BADGE, givenLabel, isAiMember, isGuestRoom, kindOf, memberNames, memberPartners, roomInitial, safeLabel, shownLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
 import { cutText } from '../core/value.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
@@ -45,7 +46,7 @@ export function speakerStates(members) {
     // pi 只是執行殼：後台帶了提供者（provider）就用它對到廠商，對不到才維持 pi 的圖
     const engine = String(m.engine ?? '').trim().toLowerCase()
     const piVendor = engine === 'pi' && typeof m.provider === 'string' ? modelVendorKey(`${m.provider.trim()}/x`) : null
-    out[m.key] = { vendor: piVendor ?? engine, off: m.online === false }
+    out[m.key] = { vendor: piVendor ?? vendorOfEngine(engine), off: m.online === false }
   }
   return out
 }

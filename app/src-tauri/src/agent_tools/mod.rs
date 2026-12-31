@@ -14,7 +14,9 @@ mod types;
 pub use status::{compare_versions, status_here, ToolsStatusSnapshot, VersionState};
 pub use types::{InstallResult, ToolDetectRow, ToolsDetectSnapshot};
 
-use catalog::{tool, InstallKind, tools};
+use catalog::{offered_tools, tool, InstallKind};
+#[cfg(test)]
+use catalog::tools;
 use detect::binary_on_path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -95,9 +97,9 @@ pub(crate) fn detect_row(d: &catalog::ToolDef) -> ToolDetectRow {
 
 /// 五家同時問版本（各自最多 5 秒），整份偵測不會被某一家拖太久
 pub fn detect_snapshot() -> ToolsDetectSnapshot {
-    let defs = tools();
+    let defs = offered_tools();
     let rows = std::thread::scope(|s| {
-        let jobs: Vec<_> = defs.iter().map(|d| (d, s.spawn(move || detect_row(d)))).collect();
+        let jobs: Vec<_> = defs.iter().map(|d| (*d, s.spawn(move || detect_row(d)))).collect();
         jobs.into_iter().map(|(d, h)| h.join().unwrap_or_else(|_| row(d))).collect()
     });
     ToolsDetectSnapshot { checked_at: checked_at(), tools: rows }
@@ -171,7 +173,7 @@ mod tests {
 
     #[test]
     fn 工具清單載入() {
-        assert_eq!(tools().len(), 6);
+        assert_eq!(tools().len(), 7);
     }
 
     #[test]
