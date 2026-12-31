@@ -3,6 +3,7 @@ use crate::bridge::roster::Window;
 use crate::launch::mark_book::Typed;
 use crate::launch::typing::agy::Agy;
 use crate::launch::typing::{open_book, AgentScreen, AgentTerm, AgentTerms, Screen, ScreenBook, Typist};
+use crate::partner::id::PartnerId;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -13,6 +14,7 @@ mod tests;
 const PATIENCE_MS: u64 = 30 * 60_000;
 const LONG_DIR: &str = "typed-screen-mails";
 const GONE_WINDOW: &str = "它的終端視窗已經結束或讀不到";
+const TWO_WINDOWS: &str = "它有兩個終端視窗，先關掉其中一個";
 
 pub(crate) struct TypedKind {
     id: &'static str,
@@ -26,7 +28,7 @@ pub(crate) const AGY: TypedKind = TypedKind { id: "agy-term", profile: "agy", la
 #[derive(Clone)]
 struct Letter {
     id: String,
-    term: String,
+    at: PartnerId,
     text: String,
     since: u64,
 }
@@ -62,11 +64,12 @@ impl Desk {
         let now = (self.clock)();
         let live = self.terms.agent_terms(self.kind.profile);
         for letter in self.heads() {
-            let outcome = if live.iter().any(|t| t.id == letter.term) {
-                let typist = Typist { port: &*self.terms, agent: self.kind.agent, book: &self.book, long_dir: &self.long_dir, pause: &*self.pause, now };
-                typist.type_mail(&letter.term, &letter.id, &letter.text)
-            } else {
-                Typed::Skipped(GONE_WINDOW.into())
+            let outcome = match seat_of(&live, &letter.at) {
+                Ok(seat) => {
+                    let typist = Typist { port: &*self.terms, agent: self.kind.agent, book: &self.book, long_dir: &self.long_dir, pause: &*self.pause, now };
+                    typist.type_mail(&seat.id, &letter.id, &letter.text)
+                }
+                Err(why) => Typed::Skipped(why.into()),
             };
             let event = match outcome {
                 Typed::Sent => EngineEvent::Sent(letter.id.clone()),
@@ -83,7 +86,7 @@ impl Desk {
 
     fn heads(&self) -> Vec<Letter> {
         let queue = self.queue.lock().unwrap();
-        queue.iter().enumerate().filter(|(at, l)| queue[..*at].iter().all(|earlier| earlier.term != l.term)).map(|(_, l)| l.clone()).collect()
+        queue.iter().enumerate().filter(|(at, l)| queue[..*at].iter().all(|earlier| earlier.at != l.at)).map(|(_, l)| l.clone()).collect()
     }
 
     fn gave_up(&self, id: &str, why: &str) -> String {
@@ -92,15 +95,6 @@ impl Desk {
             unsure(why)
         } else {
             format!("等了 {} 分鐘還是打不進它的終端：{why}", PATIENCE_MS / 60_000)
-        }
-    }
-
-    fn named(&self, name: &str) -> Result<AgentTerm, String> {
-        let mut hits = self.terms.agent_terms(self.kind.profile).into_iter().filter(|t| t.name == name);
-        match (hits.next(), hits.next()) {
-            (Some(one), None) => Ok(one),
-            (Some(_), Some(_)) => Err(format!("有兩個終端視窗都叫「{name}」，先改掉其中一個的名字")),
-            (None, _) => Err(format!("找不到叫「{name}」的終端視窗，{GONE_WINDOW}")),
         }
     }
 
@@ -136,6 +130,15 @@ impl Desk {
     }
 }
 
+fn seat_of<'a>(live: &'a [AgentTerm], at: &PartnerId) -> Result<&'a AgentTerm, &'static str> {
+    let mut hits = live.iter().filter(|t| t.partner_id.as_ref() == Some(at));
+    match (hits.next(), hits.next()) {
+        (Some(one), None) => Ok(one),
+        (Some(_), Some(_)) => Err(TWO_WINDOWS),
+        (None, _) => Err(GONE_WINDOW),
+    }
+}
+
 fn unsure(why: &str) -> String {
     format!("已經打進它的終端，但看不出有沒有送出，不會重打。請到它的終端看一下（{why}）")
 }
@@ -154,11 +157,15 @@ impl Engine for TypedEngine {
         Box::pin(async move { tokio::task::spawn_blocking(move || desk.terms.agent_terms(desk.kind.profile).into_iter().map(|t| desk.window_of(t)).collect()).await.ok() })
     }
 
-    fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
-        let term = self.0.named(to)?.id;
+    fn deliver(&self, _id: &str, to: &str, _text: &str) -> Result<(), String> {
+        Err(format!("「{to}」的終端視窗只能照夥伴代號收信"))
+    }
+
+    fn deliver_at(&self, at: &PartnerId, id: &str, to: &str, text: &str) -> Result<(), String> {
+        seat_of(&self.0.terms.agent_terms(self.0.kind.profile), at).map_err(|why| format!("「{to}」：{why}"))?;
         let mut queue = self.0.queue.lock().unwrap();
         if queue.iter().all(|l| l.id != id) {
-            queue.push(Letter { id: id.into(), term, text: text.into(), since: (self.0.clock)() });
+            queue.push(Letter { id: id.into(), at: at.clone(), text: text.into(), since: (self.0.clock)() });
         }
         Ok(())
     }
