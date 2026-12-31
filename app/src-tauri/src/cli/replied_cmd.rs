@@ -95,7 +95,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let work_dir = me.work_dir;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
     let saved = pending::load_state(&work_dir.join("pending.json"), now, u64::MAX / 4).pending;
-    let ledger = ledger_said(&env.relay_home, &work_dir, &me.node, &ids, &saved);
+    let ledger = ledger_said(&env.person_home("ledger"), &work_dir, &me.node, &ids, &saved);
     let rows: Vec<(&str, Answer)> = ids.iter().map(|id| (*id, answer(&work_dir, &ledger, id, &saved))).collect();
     if as_json {
         let o: Map<String, Value> = rows.iter().map(|(id, a)| (id.to_string(), json!(a.code()))).collect();

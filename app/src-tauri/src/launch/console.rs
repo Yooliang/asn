@@ -115,7 +115,7 @@ fn load_sources(req: &PartnerConsoleReq, sessions: Option<crate::claude_dirs::Di
         src.pi_windows = wins.iter().map(|w| (w.name.clone(), w.pid)).collect();
     }
     if engine != "claude" && !engine.is_empty() && engine != "pi" {
-        let agents = crate::identity::relay_home().join("agents.json");
+        let agents = crate::person::here("agents.json");
         src.workers = crate::bridge::engines::acp_config::load_workers_config(&agents, &crate::identity::relay_home()).workers.iter().map(|w| w.name.clone()).collect();
     }
     src
