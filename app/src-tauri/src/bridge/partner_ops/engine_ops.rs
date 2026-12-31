@@ -1,5 +1,12 @@
 use super::*;
 
+pub(super) struct ClosablePi {
+    pub pid: u32,
+    pub host: Option<u32>,
+    pub allowed: Vec<u32>,
+    pub kept_terminal: bool,
+}
+
 fn switch_acp(acp: &dyn AcpAdmin, key: &WorkerKey, model: &str, effort: &str) -> OpResult {
     let switched = match model {
         "" if !effort.is_empty() => None,
@@ -152,6 +159,9 @@ impl PartnerOps {
         if op.op == "rename" {
             return self.rename_pi(op, window);
         }
+        if op.op == "handover" {
+            return self.handover_pi(op, window);
+        }
         if op.op == "info" {
             return self.info_pi(window);
         }
@@ -159,7 +169,7 @@ impl PartnerOps {
             return self.stop_pi(window);
         }
         if op.op != "model" {
-            return failed("pi 視窗目前只能看詳情、切換模型、改名、停下這一輪和關閉，其他操作尚未開放");
+            return failed("pi 視窗目前只能看詳情、切換模型、改名、換班、停下這一輪和關閉，其他操作尚未開放");
         }
         self.switch_pi(op, window)
     }
@@ -193,9 +203,35 @@ impl PartnerOps {
         }
     }
 
-    /// pi 視窗「關閉」（0.2 A2）：守門同 Claude 視窗——只結束 pi 擴充登記的那個 pi 程序與它的子孫，
-    /// 永遠不碰 ASN 自己與它的祖先、不碰同輩程序；登記的 pid 現在跑的不是 pi（名單過期、pid 被重用）就不動。
-    /// ASN 開的（有承載殼）先送關閉訊息、連殼一起收；使用者自己開的不送（會把整個終端機關掉），只結束 pi，留下終端機
+    pub(super) fn closable_pi(&self, window: &roster::Window) -> Result<ClosablePi, String> {
+        let os = self.env.os();
+        let dir = super::engines::pi::windows_dir(&self.env.pi_home());
+        let Some(w) = super::engines::pi::read_windows(&dir, self.env.now_ms(), |p| os.alive(p)).into_iter().find(|w| w.pid == window.pid && w.session_id == window.session_id) else {
+            return Err(PI_WINDOW_GONE.into());
+        };
+        if (self.protect)(&w.name, w.pid) {
+            return Err(PROTECTED.into());
+        }
+        let table = os.processes();
+        if !table.iter().any(|p| p.pid == w.pid && PI_PROC_STEMS.contains(&switch::exe_stem(&p.name).as_str())) {
+            return Err("這個 pi 已經不在執行了（名單可能過期），所以沒有關閉".into());
+        }
+        if !os.started_ms(w.pid).is_some_and(|st| st <= w.updated_at) {
+            return Err("這個 pi 已經不在執行了（程序跟名單上的對不上），所以沒有關閉".into());
+        }
+        let host = switch::asn_host_of(os, &table, w.pid);
+        let allowed = switch::kill_set_with(&table, w.pid, host, os.own_pid(), &|p| os.started_ms(p));
+        if !allowed.contains(&w.pid) {
+            return Err("守門：這個程序不允許結束".into());
+        }
+        Ok(ClosablePi { pid: w.pid, host, allowed, kept_terminal: !switch::opened_by_asn(os, &table, w.pid) })
+    }
+
+    pub(super) fn close_found_pi(&self, c: &ClosablePi, starting: &dyn Fn()) -> Result<(), String> {
+        starting();
+        switch::close_session(self.env.os(), &self.env.timing(), c.pid, &c.allowed, c.host, c.host.is_some())
+    }
+
     pub(super) fn close_pi(&self, op: &Op, window: &roster::Window) -> OpResult {
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
@@ -204,41 +240,16 @@ impl PartnerOps {
     }
 
     pub(super) fn end_pi(&self, window: &roster::Window, starting: &dyn Fn()) -> OpResult {
-        let os = self.env.os();
-        let dir = super::engines::pi::windows_dir(&self.env.pi_home());
-        let Some(w) = super::engines::pi::read_windows(&dir, self.env.now_ms(), |p| os.alive(p)).into_iter().find(|w| w.pid == window.pid && w.session_id == window.session_id) else {
-            return failed(PI_WINDOW_GONE);
+        let c = match self.closable_pi(window) {
+            Ok(c) => c,
+            Err(why) => return failed(why),
         };
-        if (self.protect)(&w.name, w.pid) {
-            return failed(PROTECTED);
-        }
-        let table = os.processes();
-        if !table.iter().any(|p| p.pid == w.pid && PI_PROC_STEMS.contains(&switch::exe_stem(&p.name).as_str())) {
-            return failed("這個 pi 已經不在執行了（名單可能過期），所以沒有關閉");
-        }
-        // 身分核對（asn真 審 #433）：登記檔 5 分鐘內有心跳就算有效，pi 若在這段時間當掉、pid 又被別的 node 拿去用，
-        // 只看程序名分不出來。程序的啟動時間一定要早於（或等於）最後一次心跳；查不到啟動時間也拒絕——寧可關不掉，也不要關錯
-        if !os.started_ms(w.pid).is_some_and(|st| st <= w.updated_at) {
-            return failed("這個 pi 已經不在執行了（程序跟名單上的對不上），所以沒有關閉");
-        }
-        let host = switch::asn_host_of(os, &table, w.pid);
-        let allowed = switch::kill_set_with(&table, w.pid, host, os.own_pid(), &|p| os.started_ms(p));
-        if !allowed.contains(&w.pid) {
-            return failed("守門：這個程序不允許結束");
-        }
-        let kept = !switch::opened_by_asn(os, &table, w.pid);
-        starting();
-        if let Err(e) = switch::close_session(os, &self.env.timing(), w.pid, &allowed, host, host.is_some()) {
+        if let Err(e) = self.close_found_pi(&c, starting) {
             return failed(e);
         }
-        ok(if kept { "已結束 pi；原本的終端機分頁會留下" } else { "已關閉視窗" }, Some(json!({ "engine": "pi", "pid": w.pid, "kept_terminal": kept })))
+        ok(if c.kept_terminal { "已結束 pi；原本的終端機分頁會留下" } else { "已關閉視窗" }, Some(json!({ "engine": "pi", "pid": c.pid, "kept_terminal": c.kept_terminal })))
     }
 
-    /// 接手使用者自己開的 pi（0.2 A5）。順序照 asn真 定的：先關舊的、確認真的結束，才帶 --session 開新的（原本的 pi 沒有 ASN 擴充，
-    /// 不知道它是不是正在回覆；先開新的會有一段時間兩邊同時寫同一段對話）。
-    /// 1. 找出它在用的對話（pi_adopt::resolve；不唯一、剛開還沒講話都拒絕）  2. 名字、資料夾白名單、上限照開新夥伴的檢查
-    /// 3. 用 A2「關閉 pi」那套結束舊的（只結束那個 pi 與子孫，終端機留著）  4. 確認舊程序結束  5. 帶 --session 開新的  6. 等新的登記上名單。
-    /// 第 5、6 步失敗：對話檔還在，照實回報「原本的 pi 已關閉，新的沒開起來」並附手動接回的指令
     pub(super) fn execute_pi_adopt(&self, op: &Op, pid: u32) -> OpResult {
         use super::engines::pi_adopt as pa;
         if !self.env.allow_remote() {

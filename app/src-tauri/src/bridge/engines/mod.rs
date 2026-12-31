@@ -23,7 +23,8 @@ pub mod grok_adopt;
 pub mod mail_notes;
 pub mod partner_queue;
 pub mod pi;
-mod pi_fail;
+pub(crate) mod pi_fail;
+pub mod pi_hold;
 pub mod pi_letters;
 #[allow(dead_code)]
 pub mod pi_control;

@@ -7,7 +7,7 @@ import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
 const EFFORT_RE = /^[a-z]{1,16}$/
 const INFO_WAIT_MS = 12000
 const levelsOf = raw => (Array.isArray(raw) ? raw : []).filter(id => typeof id === 'string' && EFFORT_RE.test(id)).map(id => ({ id, label: effortLabel(id) }))
-const typeIn = note => ({ note, placeholder: t('model.grok_example'), problem: v => (ACP_MODEL_RE.test(v) ? '' : ACP_MODEL_HINT) })
+export const typeIn = (note, placeholder = t('model.grok_example')) => ({ note, placeholder, problem: v => (ACP_MODEL_RE.test(v) ? '' : ACP_MODEL_HINT) })
 
 export function workerChoices(list, current, effect = t('model.worker_effect')) {
   const models = list.map(m => ({ id: m.id, label: m.label })), code = String(current ?? '').trim()

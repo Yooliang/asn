@@ -186,7 +186,7 @@ fn 夥伴那份只寄信_原始碼不出現任何送鍵函式() {
     for f in ["confirm_send", "send_line_and_enter", "send_input", "send_bytes", "send_text", "send_line", "send_enter", "term_send", ".answer("] {
         assert!(!src.contains(f), "stuck_prompt_notice 不得出現送鍵函式 {f}");
     }
-    assert!(src.contains(r#"self.relay.api("send""#), "夥伴那份經由寄信（relay send）送出");
+    assert!(src.contains("self.post_letter(Way::Old, body"), "夥伴那份經由寄信（relay send）送出");
 }
 
 #[tokio::test]
