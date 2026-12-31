@@ -1,4 +1,6 @@
-use crate::vendor_adapter::VendorAdapter;
+use crate::vendor_adapter::{Resting, VendorAdapter};
+
+pub mod screen;
 
 pub struct Grok;
 
@@ -34,6 +36,10 @@ impl VendorAdapter for Grok {
 
     fn remote_background(&self) -> bool {
         true
+    }
+
+    fn resting(&self, screen: &str) -> Option<Resting> {
+        Some(if screen::processing(screen) { Resting::Working } else { screen::input_box(screen) })
     }
 
     fn model_rows<'a>(&self, listed: &'a str) -> Vec<(&'a str, &'a str)> {

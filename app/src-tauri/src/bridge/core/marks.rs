@@ -3,7 +3,7 @@ use super::*;
 
 impl Core {
     pub(super) fn self_pull_dir(&self) -> std::path::PathBuf {
-        crate::self_windows::dir_in(&self.cfg.ledger_home)
+        crate::self_windows::dir_in(&self.cfg.system_home)
     }
 
     pub(super) fn self_pull_registered(&self, name: &str) -> bool {

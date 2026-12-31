@@ -1,4 +1,8 @@
 use super::*;
+#[path = "grok_adopt_args_6523.rs"]
+mod grok_adopt_args_6523;
+#[path = "grok_adopt_busy_6515.rs"]
+mod grok_adopt_busy_6515;
 
 type Ready = Box<dyn Fn() -> Result<(), String> + Send>;
 type Open = Box<dyn Fn() -> Result<(), String> + Send>;

@@ -6,9 +6,9 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildIndex, formatResult, searchIndex, DEFAULT_LIMIT } from '../helpers/export-index.mjs'
+import { findOutlets, formatOutlets, readOutlets } from '../helpers/outlet-map.mjs'
 import { isMainScript } from '../../../build/lib/root.mjs'
 
-/** 解析命令列：{ keywords, any, limit, root } */
 export function parseArgs(argv) {
   const out = { keywords: [], any: false, limit: DEFAULT_LIMIT, root: null }
   for (let i = 0; i < argv.length; i++) {
@@ -27,7 +27,10 @@ if (isMainScript(import.meta.url)) {
     const a = parseArgs(process.argv.slice(2))
     const appRoot = a.root ? path.resolve(a.root) : fileURLToPath(new URL('../../', import.meta.url))
     const entries = buildIndex(appRoot, { dirs: ['ui/lib'], prefix: a.root ? '' : 'app/' })
-    console.log(formatResult(searchIndex(entries, a.keywords, a), a.keywords, a.root ? 'ui/lib' : 'app/ui/lib'))
+    const map = a.root || !a.keywords.length ? null : readOutlets(path.join(appRoot, '..'))
+    const outlets = map ? findOutlets(map, a.keywords, a) : []
+    console.log(formatResult(searchIndex(entries, a.keywords, a), a.keywords, a.root ? 'ui/lib' : 'app/ui/lib', outlets.length))
+    if (map) process.stdout.write(formatOutlets(outlets, map.errors, a.limit))
   } catch (e) {
     console.error(`find-existing：${e.message}`)
     process.exitCode = 2

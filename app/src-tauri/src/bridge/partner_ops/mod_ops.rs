@@ -27,7 +27,7 @@ fn effort_no_reply() -> String {
     crate::i18n::text("zh-Hant", "partner.effort_no_reply", &[])
 }
 
-fn effort_left_text(model: Option<&str>, why: &str) -> String {
+pub(super) fn effort_left_text(model: Option<&str>, why: &str) -> String {
     model.map_or_else(|| why.to_string(), |m| format!("模型已換成 {m}，但是{why}"))
 }
 
