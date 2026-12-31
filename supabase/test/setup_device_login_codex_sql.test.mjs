@@ -32,12 +32,9 @@ PGlite = await fastPGlite() // 沒裝回 null（略過實跑）；其他錯誤�
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 async function boot(down = false) {
-  const db = track(new PGlite())
-  await db.exec('create role service_role; create role anon; create role authenticated; create schema relay;')
-  await db.exec(grab(SETUP, 'create or replace function relay.setup_version_ok('))
-  await db.exec(grab(PREV, FN))
-  await db.exec(MIG)
-  if (down) await db.exec(DOWN)
+  const steps = ['create role service_role; create role anon; create role authenticated; create schema relay;',
+    grab(SETUP, 'create or replace function relay.setup_version_ok('), grab(PREV, FN), MIG, ...(down ? [DOWN] : [])]
+  const db = track(await PGlite.after(steps))
   return async (v, k) => (await db.query('select relay.setup_kind_version_ok($1, $2) ok', [v, k])).rows[0].ok
 }
 
