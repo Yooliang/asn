@@ -353,7 +353,7 @@
     "app/src-tauri/src/logging/log_report.rs": 8,
     "app/src-tauri/src/logging/ui_log.rs": 9,
     "app/src-tauri/src/mailroom/bell.rs": 2,
-    "app/src-tauri/src/mailroom/cloud_invite.rs": 25,
+    "app/src-tauri/src/mailroom/cloud_invite.rs": 24,
     "app/src-tauri/src/mailroom/invite_link.rs": 1,
     "app/src-tauri/src/mailroom/link_core.rs": 3,
     "app/src-tauri/src/mailroom/link_run.rs": 12,
