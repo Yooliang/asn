@@ -113,6 +113,7 @@ export const desktopExtras = {
   claudeTakeoverQuery: req => invoke('claude_takeover_query', { req }),
   claudeTakeoverRun: req => invoke('claude_takeover_run', { req }),
   subagentsQuery: req => invoke('subagents_query', { req }),
+  partnerDoing: partnerId => invoke('partner_doing', { partnerId }),
   tasksQuery: req => invoke('tasks_query', { req }),
   launchCwdCandidates: () => invoke('launch_cwd_candidates'),
   launchCwdBrowse: () => invoke('launch_cwd_browse'),
