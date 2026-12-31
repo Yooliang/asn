@@ -1,6 +1,6 @@
 use super::{checked_file, not_older, remember, run, signed, AskVersion, Fail, Net, Tool, ASK_TIMEOUT, LANG};
 use crate::agent_setup::net::Fetch;
-use crate::agent_setup::verified_install::{discard, version_in_output, Record};
+use crate::agent_setup::verified_install::{discard, remove_with_retry, version_in_output, Record};
 use crate::i18n::text;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -54,30 +54,48 @@ fn unpack(tgz: &Path, want: &str, out: &mut dyn Write) -> Result<(), String> {
     Err(format!("{want} is not in the file"))
 }
 
+#[cfg(unix)]
 fn runnable(path: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
-    let _ = path;
+    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+}
+
+#[cfg(not(unix))]
+fn runnable(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
+fn same_as(to: &Path, new: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(to.file_name().unwrap_or_default(), new)
+}
+
+#[cfg(not(unix))]
+fn same_as(to: &Path, new: &Path) -> io::Result<()> {
+    std::fs::copy(to, new).map(|_| ())
+}
+
+fn clear(path: &Path) {
+    if path.symlink_metadata().is_ok() {
+        remove_with_retry(path);
+    }
+}
+
 fn point(exe: &Path, to: &Path) -> io::Result<()> {
-    let new = exe.with_extension("asn-new");
-    let _ = std::fs::remove_file(&new);
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(to.file_name().unwrap_or_default(), &new)?;
-    #[cfg(not(unix))]
-    std::fs::copy(to, &new)?;
-    let old = exe.with_extension("asn-old");
-    let _ = std::fs::remove_file(&old);
+    let (new, old) = (exe.with_extension("asn-new"), exe.with_extension("asn-old"));
+    clear(&new);
+    same_as(to, &new)?;
     if cfg!(windows) && exe.exists() {
+        clear(&old);
         std::fs::rename(exe, &old)?;
     }
-    std::fs::rename(&new, exe).inspect_err(|_| {
-        let _ = std::fs::rename(&old, exe);
-        let _ = std::fs::remove_file(&new);
-    })?;
-    let _ = std::fs::remove_file(&old);
+    if let Err(e) = std::fs::rename(&new, exe) {
+        clear(&new);
+        if old.exists() {
+            std::fs::rename(&old, exe)?;
+        }
+        return Err(e);
+    }
+    clear(&old);
     Ok(())
 }
 
@@ -126,7 +144,7 @@ fn put(t: &Tool, version: &str, tgz: &Path, exe: &Path, ask: AskVersion) -> Resu
         std::fs::rename(&new, &file).map_err(in_use)?;
         point(exe, &file).map_err(in_use)
     };
-    steps().inspect_err(|_| drop(std::fs::remove_file(&new)))?;
+    steps().inspect_err(|_| clear(&new))?;
     Ok(file)
 }
 
