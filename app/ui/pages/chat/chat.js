@@ -146,7 +146,7 @@ const app = createApp({
       commandsFor,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
-      ...splitPane({ id, remoteView, hub: eventHub, emit, snap: () => snap.value, bar: () => paneEl.value?.abEl, computed }), remoteInputApi,
+      ...splitPane({ id, remoteView, hub: eventHub, emit, bar: () => paneEl.value?.abEl, computed }), remoteInputApi,
       gone,
       pageNetwork,
       paneEl,

@@ -1,4 +1,4 @@
-import { api, cfg, Fail, need, partnerIdAt } from './lib.mjs'
+import { api, cfg, Fail, nameOf, need, partnerIdAt } from './lib.mjs'
 
 const MAX = 60
 const USAGE = '用法：node status.mjs "<一句話>" [--as <名字>] | --clear [--as <名字>]（最多 60 字，用引號包起來）'
@@ -8,7 +8,7 @@ function parse(argv) {
   const a = { as: cfg.names[0] }, said = []
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--clear') a.clear = true
-    else if (argv[i] === '--as' && i + 1 < argv.length) a.as = argv[++i].trim()
+    else if (argv[i] === '--as' && i + 1 < argv.length) a.as = nameOf(argv[++i].trim())
     else if (argv[i].startsWith('--')) throw new Fail(1, `不認得的參數 ${argv[i]}\n${USAGE}`)
     else said.push(argv[i])
   }

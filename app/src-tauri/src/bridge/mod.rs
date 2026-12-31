@@ -363,6 +363,10 @@ impl Manager {
             return;
         }
         g.error = None;
+        if crate::launch::logout_list::stopped(&self.work_dir) {
+            g.error = Some(crate::i18n::text("zh-Hant", "logout.stopped", &[]));
+            return;
+        }
         let Some(relay) = self.relay.clone() else {
             g.error = Some("這台電腦還沒有節點金鑰，請先登入".into());
             return;

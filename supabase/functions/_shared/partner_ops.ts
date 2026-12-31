@@ -17,6 +17,7 @@ import { UUID_RE } from "./id_format.ts";
 export const PARTNER_OPS = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove", "interrupt", "new_chat"] as const;
 export const NOTE_MAX = 1000;
 export const RESULT_MAX_BYTES = 4096;
+const EFFORT_RE = /^[a-z]{1,16}$/;
 const STAGE_RE = /^stage:[a-z]{1,20}(:[0-9]{1,3})?$/;
 
 const ERROR_TEXT: Record<string, string> = {
@@ -26,6 +27,7 @@ const ERROR_TEXT: Record<string, string> = {
   no_launcher: "這台電腦沒有開放遠端管理視窗",
   bad_name: `新名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭`,
   bad_model: "模型名稱只能用英數與 . _ : / @ + [ ] -，開頭要是英數，1～100 字",
+  bad_effort: "思考強度的格式不對",
   bad_note: `補充的話最多 ${NOTE_MAX} 字`,
   name_taken: "這台電腦已經有同名的視窗（或剛用過），換個名字",
   busy: "這個視窗還有一個操作在進行中，等它完成再試",
@@ -47,7 +49,7 @@ export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, bod
 
 export type PartnerOpRequest = {
   node: string; name: string | null; partner_id?: string; op: (typeof PARTNER_OPS)[number];
-  new_name: string | null; model: string | null; note: string | null; with_handoff?: true;
+  new_name: string | null; model: string | null; effort?: string; note: string | null; with_handoff?: true;
 };
 
 
@@ -77,8 +79,12 @@ export function parsePartnerOp(b: Json): PartnerOpRequest | { error: string } {
     if (typeof b.new_name !== "string" || !LAUNCH_NAME_RE.test(b.new_name) || isReservedSender(b.new_name)) return { error: "bad_name" };
     out.new_name = b.new_name;
   } else if (op === "model") {
-    if (!isValidModelId(b.model)) return { error: "bad_model" };
-    out.model = b.model;
+    const effort = b.effort == null || b.effort === "" ? null : b.effort;
+    if (effort !== null && (typeof effort !== "string" || !EFFORT_RE.test(effort))) return { error: "bad_effort" };
+    const noModel = b.model == null || b.model === "";
+    if (!(noModel && effort !== null) && !isValidModelId(b.model)) return { error: "bad_model" };
+    out.model = noModel ? null : b.model as string;
+    if (effort !== null) out.effort = effort;
   } else if (op === "handover") {
     if (b.note != null) {
       if (typeof b.note !== "string") return { error: "bad_note" };
@@ -103,6 +109,7 @@ export async function requestPartnerOp(deps: LaunchDeps, actor: string, raw: Jso
     p_actor: actor, p_signed_user: signedUser, p_node: req.node, p_name: req.name, p_op: req.op,
     p_new_name: req.new_name, p_model: req.with_handoff ? "with_handoff" : req.model, p_note: req.note,
     ...(req.partner_id ? { p_partner_id: req.partner_id } : {}),
+    ...(req.effort ? { p_effort: req.effort } : {}),
   };
   const r = await call(deps, "asn_relay_partner_op", { ...args, ...clientIdArg(raw.client_id) }, args);
   if (isReply(r)) return r;
