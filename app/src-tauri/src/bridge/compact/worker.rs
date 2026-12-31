@@ -12,13 +12,13 @@ fn weekly_quota(windows: &[Value], now_ms: i64) -> Quota {
     }
 }
 
-fn own_quota(engine: &str, now_ms: i64) -> Quota {
-    if engine != "grok" {
-        return Quota::Unknown;
-    }
-    let Some(login) = crate::grok_accounts::current_login(&crate::grok_accounts::grok_home()) else { return Quota::Unknown };
-    let read = crate::quota_readers::report_extras(now_ms).grok;
-    weekly_quota(read.get(&login.email).map(Vec::as_slice).unwrap_or_default(), now_ms)
+fn grok_weekly(now_ms: i64) -> Vec<Value> {
+    let login = crate::grok_accounts::current_login(&crate::grok_accounts::grok_home());
+    login.and_then(|l| crate::quota_readers::report_extras(now_ms).grok.get(&l.email).cloned()).unwrap_or_default()
+}
+
+fn own_quota(engine: &str, now_ms: i64, grok: impl FnOnce(i64) -> Vec<Value>) -> Quota {
+    if engine == "grok" { weekly_quota(&grok(now_ms), now_ms) } else { Quota::Unknown }
 }
 
 impl Worker {
@@ -26,7 +26,7 @@ impl Worker {
         let c = self.compacted()?;
         let cfg = self.cfg();
         let context = self.context_usage().and_then(|(used, size)| usage_pct(used, size?)).map(|pct| Ctx { pct, at: c.read_ms });
-        let own = Some(Own { quota: own_quota(&cfg.roster_engine, crate::heartbeat::now_ms() as i64), busy: self.ready_to_hand_over().is_err() || !self.background().is_empty() });
+        let own = Some(Own { quota: own_quota(&cfg.roster_engine, crate::heartbeat::now_ms() as i64, grok_weekly), busy: self.ready_to_hand_over().is_err() || !self.background().is_empty() });
         Some(Win { sid: self.session_id(), name: cfg.name.clone(), count: c.times, custom_config: false, context, last_compact_ms: c.last_ms, own })
     }
 }

@@ -10,5 +10,7 @@ fn _1917_grok_的額度只有每週那一條_太舊_未來的_沒讀到都當不
         assert_eq!(weekly_quota(&week(at), now), Quota::Unknown, "{at}");
     }
     assert_eq!(weekly_quota(&[], now), Quota::Unknown);
-    assert_eq!(own_quota("gemini", now), Quota::Unknown, "讀不到額度的只提醒，不自動換");
+    let left = |_| week("2026-12-27T09:50:00Z");
+    assert_eq!(own_quota("grok", now, left), Quota::WeeklyOnly { week: 40.0 });
+    assert_eq!(own_quota("gemini", now, left), Quota::Unknown, "別家不能拿 Grok 的額度當自己的");
 }
