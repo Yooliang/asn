@@ -407,6 +407,7 @@ const DIRECT_NOTE: &str = "（這個視窗自己用命令列回了信，內文�
 pub struct Core {
     pub cfg: Config,
     pub(super) relay: Arc<Relay>,
+    down: Vec<Window>,
     sink: Arc<dyn WorkerSink>,
     pub parser: Parser,
     pub log: Arc<BridgeLog>,

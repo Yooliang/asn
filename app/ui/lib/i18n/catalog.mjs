@@ -590,6 +590,7 @@ export const CATALOG = {
   "partner.new_chat_who": { "zh-Hant": "這種夥伴還不能從這裡開新對話", "en": "Not available for this kind of partner yet" },
   "partner.no_window_acp": { "zh-Hant": "在背景執行，沒有視窗", "en": "Runs in the background, so it has no window" },
   "partner.no_window_cloud": { "zh-Hant": "在雲端執行，沒有視窗", "en": "Runs in the cloud, so it has no window" },
+  "partner.not_running_why": { "zh-Hant": "原因", "en": "Reason" },
   "partner.on_task": { "zh-Hant": "工作時才在", "en": "Online only when working" },
   "partner.op_bad_effort": { "zh-Hant": "思考強度的格式不對", "en": "The thinking effort isn't valid" },
   "partner.op_effort_done": { "zh-Hant": "已切換思考強度。", "en": "Thinking effort switched." },
