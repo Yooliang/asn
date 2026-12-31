@@ -36,19 +36,19 @@ const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 async function boot(keep = false) {
-  const db = track(new PGlite())
-  if (keep) keepUntilEnd(db)
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const old = sql => sql.slice(sql.indexOf('create or replace function public.asn_relay_mux_'))
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, status text default 'active', owner_user uuid);
     create table relay.sent(n serial, topic text, body text);
     create function relay.device_label(p text) returns text language sql as $$ select '未命名裝置' $$;
     create function public.asn_user_owns_node(u uuid, n text) returns boolean language sql as $$ select u is not null $$;
     create function public.asn_relay_send_notice(p_node text, p_topic text, p_body text, p_max integer, p_win interval) returns jsonb language plpgsql as $$
       begin insert into relay.sent(topic, body) values (p_topic, p_body); return jsonb_build_object('notify', 'sent', 'bell_topics', '[]'::jsonb); end $$;
-    insert into relay.nodes(id, name, owner_user) values ('H', '工作機', 'aaaaaaaa-0000-0000-0000-00000000000a');`)
-  const old = sql => sql.slice(sql.indexOf('create or replace function public.asn_relay_mux_'))
-  await db.exec(`${old(oldDown).split('-- asn_relay_mux_blind_notice')[0]}\n${old(oldResume).replace(/\ncommit;[\s\S]*/, '')}`)
-  if (keep) await db.exec(mig)
+    insert into relay.nodes(id, name, owner_user) values ('H', '工作機', 'aaaaaaaa-0000-0000-0000-00000000000a');`,
+    `${old(oldDown).split('-- asn_relay_mux_blind_notice')[0]}\n${old(oldResume).replace(/\ncommit;[\s\S]*/, '')}`,
+    ...(keep ? [mig] : [])]
+  const db = track(await PGlite.after(steps))
+  if (keep) keepUntilEnd(db)
   const said = async (sql, args) => {
     const r = (await db.query(`select ${sql} r`, args)).rows[0].r
     if (r.error) return r.error
