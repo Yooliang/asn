@@ -139,15 +139,18 @@ export function buildLocalNotices({ asks = [], launch = null, keyless = null, un
   return [...rows, ...notifiedRows(notified, now, friends)]
 }
 
-export function pruneDismissed(dismissed, { keyless = null, unnumberedList = null } = {}) {
+export function pruneDismissed(dismissed, { keyless = null, numberedList = null, unnumberedList = null } = {}) {
   const out = { ...readEmpty(), ...dismissed }
   if (keyless && !(keyless.removable?.length || keyless.config?.length || keyless.sameName?.length) && !keyless.stuck) out[KEYLESS_KIND] = ''
   else if (keyless) out[KEYLESS_KIND] = shrinkRecord(out[KEYLESS_KIND], [...(keyless.removable ?? []), ...(keyless.config ?? []), ...(keyless.sameName ?? []), ...(keyless.stuck?.names ?? [])])
-  if (Array.isArray(unnumberedList) && !unnumberedList.length) out[UNNUMBERED_KIND] = ''
-  else if (Array.isArray(unnumberedList)) out[UNNUMBERED_KIND] = shrinkRecord(out[UNNUMBERED_KIND], unnumberedMembers(unnumberedList))
+  if (Array.isArray(numberedList)) out[UNNUMBERED_KIND] = dropRecorded(out[UNNUMBERED_KIND], unnumberedMembers(numberedList), Array.isArray(unnumberedList) ? unnumberedMembers(unnumberedList) : [])
   return out
 }
-/** 名單縮水（有人補好、拿到編號）時，把記錄收成「記錄 ∩ 現有成員」：修好又壞的同一位不會被當成舊成員而不再提醒 */
+const dropRecorded = (recorded, fixed, stillUnnumbered) => {
+  if (!recorded) return ''
+  const done = new Set(fixed), still = new Set(stillUnnumbered)
+  return String(recorded).split(SEP).filter(m => !done.has(m) || still.has(m)).join(SEP)
+}
 const shrinkRecord = (recorded, members) => {
   if (!recorded) return ''
   const now = new Set(members)
@@ -188,7 +191,7 @@ export function createLocalNoticeStore({ reactive = x => x, storage = undefined 
   const save = () => void writeDismissed(st, store)
   return {
     st,
-    dismiss(row) { if (row && row.kind in st) { st[row.kind] = row.batch; save() } },
+    dismiss(row) { if (row && row.kind in st) { st[row.kind] = row.kind === UNNUMBERED_KIND ? sortedUnique([...String(st[row.kind] ?? '').split(SEP), ...String(row.batch ?? '').split(SEP)].filter(Boolean)).join(SEP) : row.batch; save() } },
     prune(inputs) {
       const next = pruneDismissed(st, inputs)
       let changed = false
