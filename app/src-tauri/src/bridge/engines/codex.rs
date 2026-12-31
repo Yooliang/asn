@@ -36,7 +36,7 @@ pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
 
 use crate::heartbeat::now_ms;
 
-fn login_required(acc: &Value) -> bool {
+pub(crate) fn login_required(acc: &Value) -> bool {
     acc.get("account").map(Value::is_null).unwrap_or(true) && acc.get("requiresOpenaiAuth").and_then(Value::as_bool) != Some(false)
 }
 
