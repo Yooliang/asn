@@ -123,7 +123,6 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       const switchable = canPick && rep?.asnOnline === true
       // pi：列出它背後用的廠商（Claude、DeepSeek…）；只有一家時圖示也換成那一家，對不到就維持 Pi 的圖與名字
       const via = k === 'pi' ? piBackends(mine) : []
-      // 有 Gemini 但列表裡沒有它的帳號：還沒讀到額度，提示開 Gemini 視窗
       const note = k === 'gemini' && !list.length ? { note: ROSTER_TEXT.geminiOff } : {}
       const st = vendorState({ isSelf, rep, accounts: list, installed: installedOf(k), now })
       const action = installAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state })
