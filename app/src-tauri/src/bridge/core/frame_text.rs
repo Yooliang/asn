@@ -37,7 +37,7 @@ pub(super) fn is_due(last: Option<&Given>, next: &Given) -> bool {
 }
 
 fn runs_commands(engine: &str) -> bool {
-    !matches!(engine, "acp" | "aegis" | "respond")
+    !matches!(engine, "acp" | "respond") && !crate::bridge::engines::service::is_service(engine)
 }
 
 fn cli_cmd(sub: &str, plugin: bool) -> String {
@@ -177,6 +177,6 @@ mod tests {
     fn _9005_查帳本那句_帳本開著才有_內建通道沒有() {
         assert_eq!(cli_rule(true, true), "查以前聊過什麼用 asn-cli ledger。ASN 的其他用法打 asn-cli help。");
         assert_eq!(cli_rule(false, true), "ASN 的其他用法打 asn-cli help。");
-        assert_eq!(["claude", "pi", "codex", "acp", "aegis", "respond"].map(runs_commands), [true, true, true, false, false, false]);
+        assert_eq!(["claude", "pi", "codex", "acp", "aegis", "service", "respond"].map(runs_commands), [true, true, true, false, false, false, false]);
     }
 }
