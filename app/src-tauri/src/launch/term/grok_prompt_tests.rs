@@ -1,5 +1,4 @@
 use super::super::tests::{count_cmd, default_profiles, make};
-use super::super::prompt::{classify_prompt_for, encode_keys};
 use crate::vendor_adapter::Resting;
 use crate::vendor_grok::screen::input_box;
 use super::*;
@@ -14,7 +13,7 @@ fn seen(sample: &str) -> (&'static str, String, Vec<String>, u32) {
 }
 
 fn key(sample: &str, n: u32) -> Option<String> {
-    grok_pick(&screen(sample), n).map(|k| encode_keys(&[k]).unwrap())
+    vendor_pick("grok", &screen(sample), n).map(|k| encode_keys(&[k]).unwrap())
 }
 
 #[test]
@@ -57,8 +56,8 @@ fn _5035_閒置_忙碌_一般回覆_拒絕以後_都不是提問() {
         assert!(classify_prompt_for("grok", &screen(name)).is_none(), "{name}");
     }
     let asked = screen("approve-command");
-    assert!(grok_prompt(&asked.replace("Tab:next option", "")).is_none(), "少了底部那一句就不認");
-    assert!(grok_prompt(&format!("{asked}\n後面又有別的字\n")).is_none());
+    assert!(vendor_menu("grok", &asked.replace("Tab:next option", "")).is_none(), "少了底部那一句就不認");
+    assert!(vendor_menu("grok", &format!("{asked}\n後面又有別的字\n")).is_none());
     assert!(classify_prompt_for("claude", &asked).is_none(), "只在 Grok 的終端這樣看");
 }
 
