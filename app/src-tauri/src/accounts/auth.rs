@@ -543,7 +543,7 @@ pub(crate) fn jwt_sub(token: &str) -> Option<String> {
 
 #[path = "auth/tests.rs"]
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 #[path = "auth/clock_tests.rs"]
 #[cfg(test)]

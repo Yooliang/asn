@@ -70,7 +70,7 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
     let (command, mut args, cwd) = build_spawn_spec(&config, &launch_req)?;
     if prof.engine == "pi" {
         args.extend(pi_model_args);
-        let files = crate::identity::relay_home().join("pi-first");
+        let files = crate::person::own_here("pi-first");
         let plan = super::pi::plan(&req.name, &args, super::pi::resolve_ext_state(), &req.first_message, &files, now_ms())?;
         let opened = super::pi_term::open_pi_real(&req.name, &command, &plan.args, &cwd, false, &plan.env)?;
         let mut out = json!({ "ok": true, "mode": "window", "pid": opened.pid, "resumed": false, "in_term_service": opened.in_term_service, "first_message_sent": !req.first_message.trim().is_empty() });
@@ -171,10 +171,9 @@ pub fn start_remote_window(config: &super::config::LaunchConfig, profile: &str, 
     super::pretrust::ensure_claude_cwd_trusted(&prof.engine, cwd);
     let req = LaunchReq { profile, name, cwd: cwd.to_string() };
     let (command, mut args, cwd) = build_spawn_spec(config, &req)?;
-    // pi：同本機開窗，載入收信擴充、帶名字環境變數（找不到擴充就報錯，不開一個不會收信的 pi）。第一句話由橋在視窗出現後經收發室送進去
     if prof.engine == "pi" {
         args.extend(pi_args.iter().cloned());
-        let files = crate::identity::relay_home().join("pi-first");
+        let files = crate::person::own_here("pi-first");
         let plan = super::pi::plan(name, &args, super::pi::resolve_ext_state(), "", &files, now_ms())?;
         return super::pi_term::open_pi_real(name, &command, &plan.args, &cwd, false, &plan.env).map(|o| o.pid);
     }
@@ -262,7 +261,7 @@ pub fn start_pi_session(config: &super::config::LaunchConfig, name: &str, cwd: &
     let req = LaunchReq { profile: "pi", name, cwd: cwd.to_string() };
     let (command, mut args, cwd) = build_spawn_spec(config, &req)?;
     args.extend(["--session".to_string(), session_file.to_string()]);
-    let files = crate::identity::relay_home().join("pi-first");
+    let files = crate::person::own_here("pi-first");
     let plan = super::pi::plan(name, &args, super::pi::resolve_ext_state(), "", &files, now_ms())?;
     super::pi_term::open_pi_real(name, &command, &plan.args, &cwd, false, &plan.env).map(|o| o.pid)
 }

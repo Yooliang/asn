@@ -32,10 +32,8 @@ const tableOnly = priority.slice(0, priority.indexOf('create or replace function
 const oldScore = fnText(priority, 'relay.notice_score')
 
 async function boot({ features = null } = {}) {
-  const db = track(new PGlite())
-  await db.exec(BASE)
-  await db.exec(`${tableOnly}\n${oldScore}\ncommit;`)
-  await db.exec(mig)
+  const steps = [BASE, `${tableOnly}\n${oldScore}\ncommit;`, mig]
+  const db = track(await PGlite.after(steps))
   const t = (await db.query('insert into relay.tenants (owner_user, features) values ($1, $2) returning id', [OWNER, features])).rows[0].id
   await db.query('insert into relay.nodes (id, tenant_id) values ($1, $2)', ['na', t])
   return db

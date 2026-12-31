@@ -65,8 +65,7 @@ closeAtEnd()
 const T1 = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 
 async function boot(apply = true) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', name text, kind text default 'claude', machine text,
       can_invite boolean default false, can_roster boolean default true, roster_bell_at timestamptz, bell_topic text,
       last_seen_at timestamptz default now(), claude_mod jsonb, claude_mod_at timestamptz, avatar text, avatar_updated_at timestamptz, last_active_at timestamptz);
@@ -76,12 +75,10 @@ async function boot(apply = true) {
       model text, hidden boolean, seen_at timestamptz default now(), primary key (node, name));
     create table relay.partner_archives(tenant_id uuid, node text, key text);
     create table relay.asn_presence(node text, window_name text, version text, status text, psm text, updated_at timestamptz default now());
-    insert into relay.nodes(id, tenant_id, name) values ('H', '${T1}', '家用機');`)
-  // 現行（舊）定義：先套上一版的兩個函式，再套這支 migration
-  await db.exec(fnOf(prevRoster, 'asn_relay_roster'))
-  await db.exec(fnOf(prevList, 'asn_relay_list'))
-  if (apply) await db.exec(mig)
-  return db
+    insert into relay.nodes(id, tenant_id, name) values ('H', '${T1}', '家用機');`,
+  fnOf(prevRoster, 'asn_relay_roster'), fnOf(prevList, 'asn_relay_list')]
+  if (apply) steps.push(mig)
+  return track(await PGlite.after(steps))
 }
 const roster = async (db, agents) => (await db.query('select public.asn_relay_roster($1, $2::jsonb) r', ['H', JSON.stringify(agents)])).rows[0].r
 const listOf = async db => (await db.query('select public.asn_relay_list($1::uuid) r', [T1])).rows[0].r[0]

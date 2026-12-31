@@ -57,6 +57,7 @@ impl Worker {
             if let Some(n) = d.take_spent() {
                 self.i.store.spend(&cfg, &id, n);
             }
+            self.flush_compactions(d);
         };
         let mut r = self.drive(&d, format!("{first}{}", job.text)).await;
         remember(&d);
@@ -272,8 +273,10 @@ impl Worker {
             self.log(format!("記不下這封開始了 id={}：{e}", job.id));
         }
         let mut keep_mark = false;
+        let doing = crate::bridge::engines::acp_doing::board().turn(self.i.cfg.key(), &job.id);
         let turn = self.run_turn(&job).await;
         let answered = turn.is_ok();
+        doing.over(answered);
         match turn {
             Ok(res) => {
                 self.end_model_trial();

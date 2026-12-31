@@ -20,8 +20,8 @@ function rig() {
   const pids = h => { try { return fs.readFileSync(path.join(h, 'pids'), 'utf8').trim().split('\n').map(Number) } catch { return [] } }
   return {
     root, bin, home, pids, runtime,
-    mail: (h, id) => fs.appendFileSync(path.join(h, 'inbox', 'inbox.jsonl'), JSON.stringify({ id }) + '\n'),
-    run: (h, binPath = bin) => spawnSync('bash', [HOOK], { encoding: 'utf8', timeout: 20000, env: { PATH: process.env.PATH, HOME: root, HATCH_HOOK_RUNTIME: rt, ASN_HOME: h, ASN_BRIDGE_BIN: binPath, ASN_INBOX_NAME: '甲' } }).stdout,
+    mail: (h, id, at = 'inbox') => { fs.mkdirSync(path.join(h, at), { recursive: true }); fs.appendFileSync(path.join(h, at, 'inbox.jsonl'), JSON.stringify({ id }) + '\n') },
+    run: (h, binPath = bin, env = {}) => spawnSync('bash', [HOOK], { encoding: 'utf8', timeout: 20000, env: { PATH: process.env.PATH, HOME: root, HATCH_HOOK_RUNTIME: rt, ASN_HOME: h, ASN_BRIDGE_BIN: binPath, ASN_INBOX_NAME: '甲', ...env } }).stdout,
     done: () => { for (const h of homes) for (const p of pids(h)) try { process.kill(p) } catch {} ; fs.rmSync(root, { recursive: true, force: true }) },
   }
 }
@@ -167,5 +167,25 @@ test('#3382 inbox 與 done 裡的毒行不會讓 hook 爆掉', { skip }, () => {
     assert.match(out, /WAKE .*"m1"/)
     assert.doesNotMatch(out, /"123"/, '數字 id 不當新信叫醒')
     assert.match(out, /"new_count":1/, '毒行不計入新信數')
+  } finally { r.done() }
+})
+
+test('#9040 信收在這個節點自己的資料夾：照登入的節點或指定的節點找，還沒搬的看舊位置，不看別人的', { skip }, () => {
+  const r = rig()
+  try {
+    const h = r.home('a')
+    const at = node => `machine-${node}/inbox`
+    fs.writeFileSync(path.join(h, 'node'), 'mu-1\n')
+    r.mail(h, 'old-1')
+    assert.match(r.run(h), /WAKE .*"old-1"/, '還沒搬過來')
+    r.mail(h, 'new-1', at('mu-1'))
+    r.mail(h, 'old-2')
+    r.mail(h, 'other-1', at('mu-2'))
+    const own = r.run(h)
+    assert.match(own, /WAKE .*"new-1"/)
+    assert.doesNotMatch(own, /old-2|other-1/)
+    assert.match(r.run(h, r.bin, { ASN_RELAY_ID: 'mu-2' }), /WAKE .*"other-1"/, '指定的節點優先')
+    fs.writeFileSync(path.join(h, 'old-files-owner'), 'mu-1\n')
+    assert.match(r.run(h, r.bin, { ASN_RELAY_ID: 'mu-3' }), /SILENT ASN 沒有新信/, '舊位置是別人的就不看')
   } finally { r.done() }
 })

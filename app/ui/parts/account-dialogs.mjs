@@ -13,10 +13,11 @@ export const AsnDeviceAcct = {
     title: { type: String, required: true },
     view: { type: Object, required: true },
     busy: { type: Boolean, default: false },
+    layout: { type: String, default: 'split' },
   },
   emits: ['close', 'pick', 'switch'],
   setup: () => ({ CONFIRM_NOTE, CLOSE_NOTE }),
-  template: `<asn-dialog layout="split" :title="title" @close="$emit('close')">
+  template: `<asn-dialog :layout="layout" show-title :title="title" @close="$emit('close')">
     <div><asn-note>{{ view.onlineText }}</asn-note><p class="asn-lead">{{ view.currentText }}</p><asn-note>{{ view.reportedText }}</asn-note></div>
     <ul class="acct-list" v-if="view.rows.length">
       <li v-for="a in view.rows" :key="a.email">
