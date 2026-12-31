@@ -148,7 +148,6 @@
     "app/src-tauri/src/bridge/launcher/hints.rs": 28,
     "app/src-tauri/src/bridge/launcher/late.rs": 9,
     "app/src-tauri/src/bridge/launcher/remember.rs": 1,
-    "app/src-tauri/src/bridge/launcher/remote_model.rs": 1,
     "app/src-tauri/src/bridge/launcher/self_verify.rs": 1,
     "app/src-tauri/src/bridge/launcher/stuck.rs": 4,
     "app/src-tauri/src/bridge/mail.rs": 26,

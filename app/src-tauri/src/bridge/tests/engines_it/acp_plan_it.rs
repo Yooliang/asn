@@ -172,3 +172,20 @@ async fn _8303_後台不收這封詢問_才算沒寄出去() {
     let bad = send("後台不收");
     tokio::time::timeout(sec(20), bad.notified()).await.expect("後台不收要讓等的人知道");
 }
+
+#[tokio::test]
+async fn _9413_引擎寄給擁有者的詢問_開關開著就寄進和本人的房間() {
+    let fr = FakeRelay::start();
+    fr.pair(&[("n:T/小格", "小格")]);
+    let relay = Arc::new(Relay::new(fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
+    relay.pairs_on.store(true, std::sync::atomic::Ordering::Relaxed);
+    let notify = crate::bridge::start_run::engine_notifier(relay, Arc::new(BridgeLog::new(None)));
+    notify(Notice { to_node: OWNER_NODE.into(), to_agent: None, body: "可以改這個檔嗎".into(), from_agent: "小格".into(), lost: Default::default() });
+    let t0 = std::time::Instant::now();
+    while fr.st.lock().unwrap().dm.posts.is_empty() && t0.elapsed() < std::time::Duration::from_secs(20) {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let s = fr.st.lock().unwrap();
+    assert_eq!((s.dm.posts.len(), s.sent.len()), (1, 0));
+    assert_eq!((&s.dm.posts[0]["body"], &s.dm.posts[0]["from_agent"]), (&json!("可以改這個檔嗎"), &json!("小格")));
+}

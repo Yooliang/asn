@@ -1,5 +1,6 @@
 use super::super::login_alert::login_window_text;
 use super::*;
+use crate::letter_post::Way;
 use crate::launch::stuck_prompt::{StuckPrompt, PARTNER_SWITCH_TEXT, PARTNER_TEXT};
 
 const RETRY_MS: u64 = 60_000;
@@ -118,7 +119,7 @@ impl Core {
     async fn stuck_notice_partner(&self, p: &StuckPrompt) -> bool {
         let text = if p.switch_model { PARTNER_SWITCH_TEXT } else { PARTNER_TEXT };
         let body = json!({ "to_node": self.cfg.node, "to_agent": p.name, "body": text, "from_agent": self.cfg.mailbox_name, "expects_reply": false });
-        match self.relay.api("send", Some(body)).await {
+        match self.post_letter(Way::Old, body, None).await {
             Ok(_) => {
                 self.log.line(&format!("stuck-prompt partner window={} sent", p.name));
                 true

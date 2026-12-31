@@ -1,8 +1,7 @@
-//! Core：把結果寄回給寄件人。
 use super::*;
+use crate::letter_post::Way;
 
 impl Core {
-    /// 測試用：直接寄一則給 node/agent（走和正式一樣的 send_back，含設備名前綴）
     #[cfg(test)]
     pub(in crate::bridge) async fn send_back_for_test(&self, node: &str, agent: &str, body: &str, from: Option<&PartnerId>) -> bool {
         let o = Origin { id: "00000000-0000-0000-0000-000000000009".into(), from_node: node.into(), from_agent: agent.into() };
@@ -46,7 +45,11 @@ impl Core {
         if let Some(e) = expects_reply {
             b["expects_reply"] = json!(e);
         }
-        self.relay.api("send", Some(b)).await.map(|_| ()).inspect_err(|e| self.log.line(&format!("send back failed id={}: {e}", o.id)))
+        let way = match from {
+            Some(_) => self.way_back(&o.id, (&o.from_node, &o.from_agent), &self.sender_name(from)).await,
+            None => Way::Old,
+        };
+        self.post_letter(way, b, None).await.map(|_| ()).inspect_err(|e| self.log.line(&format!("send back failed id={}: {e}", o.id)))
     }
 
     pub(super) fn sender_name(&self, from: Option<&PartnerId>) -> String {
