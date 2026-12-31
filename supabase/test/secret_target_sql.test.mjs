@@ -92,7 +92,6 @@ const LINK = 'https://claude.ai/oauth/authorize?client_id=C&state=S&code_challen
 const pub = n => String(n).padStart(43, 'P')
 const CIPHER = 'C'.repeat(120)
 
-// mode：'new'＝套用本次 migration；'old'＝只到上一版（驗證新測試在舊程式上會紅）；'down'＝套用後再回復
 async function boot(mode = 'new') {
   const stub = `create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, machine text, kind text, status text default 'active', owner_user uuid, last_seen_at timestamptz,
