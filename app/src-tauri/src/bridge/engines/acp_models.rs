@@ -15,10 +15,8 @@ pub type Models = HashMap<WorkerKey, String>;
 /// 列 agy 可選模型最多等這麼久
 pub const AGY_MODELS_TIMEOUT: Duration = Duration::from_secs(20);
 
-/// 模型代號只收英數與 . _ -，開頭要是英數（不會被當成旗標），最多 60 字
 pub fn valid_model(m: &str) -> bool {
-    let b = m.as_bytes();
-    !b.is_empty() && b.len() <= 60 && b[0].is_ascii_alphanumeric() && b.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+    crate::model_id::valid_model_id(m)
 }
 
 /// 檔案讀到哪裡（分法同對話帳本 acp_worker/store.rs）
@@ -242,11 +240,11 @@ mod tests {
     }
 
     #[test]
-    fn 模型代號_只收英數與點底線連字號_開頭不能是符號() {
-        for ok in ["grok-4.7", "gemini-3.8-flash-high", "a", "x_1"] {
+    fn 模型代號_照統一規則_含冒號小老鼠加號斜線中括號都收_開頭不能是符號() {
+        for ok in ["grok-4.7", "gemini-3.8-flash-high", "a", "x_1", "a:b", "a@b", "a+b", "provider/model", "opus[1m]", &"a".repeat(100)] {
             assert!(valid_model(ok), "{ok}");
         }
-        for bad in ["", "-x", ".x", "a b", "a/b", "a[b]", "a;rm", &"a".repeat(61)] {
+        for bad in ["", "-x", ".x", "a b", "a;rm", "a//b", "a/../x", "a/", &"a".repeat(101)] {
             assert!(!valid_model(bad), "{bad}");
         }
     }

@@ -1676,7 +1676,7 @@ async fn acp_切換模型_清單外的被拒絕並列出可選的_不合法的�
     wait_pid(&admin, "Grok", |_| true).await;
     let e = set_model_blocking(&admin, "Grok", "grok-9").await.unwrap_err();
     assert!(e.contains("不在這個工作者可選的模型裡") && e.contains("grok-4.7、grok-4.6"), "{e}");
-    for bad in ["-x", "a b", "a/b", ""] {
+    for bad in ["-x", "a b", "a//b", ""] {
         assert!(set_model_blocking(&admin, "Grok", bad).await.unwrap_err().contains("只能用英數"), "{bad}");
     }
     assert!(!h.work.path().join(engines::acp_models::MODELS_FILE).exists(), "被拒絕時不記");

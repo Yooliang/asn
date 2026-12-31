@@ -36,7 +36,6 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, agy_listed: &
         if profile_id != "gemini" {
             return Err(MODEL_BG_UNSUPPORTED.into());
         }
-        // 記下的模型載入時會濾掉不合窄規則的代號，所以先擋下，不讓它被無聲丟掉
         if !bg_model_valid(&m) {
             return Err(MODEL_BG_FORMAT.into());
         }

@@ -223,6 +223,8 @@ fn 開新夥伴選型號_claude視窗帶model_內建通道記下_其他廠牌報
     assert!(launch_model_plan("grok", false, "x-1").is_err(), "其他廠牌視窗仍不能指定");
     assert!(launch_model_plan("claude", false, "--dangerously").is_err(), "不能以 - 開頭（會被當成旗標）");
     assert!(launch_model_plan("claude", false, "a b").is_err());
+    assert_eq!(launch_model_plan("claude", false, "opus[1m]"), Ok(ModelPlan::Arg("opus[1m]".into())));
+    assert_eq!(launch_model_plan("gemini", true, "a:b@c+d"), Ok(ModelPlan::Record("a:b@c+d".into())));
 }
 
 #[test]
