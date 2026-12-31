@@ -387,8 +387,7 @@ export const PartnerOpDialog = {
     return { text, typed, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew, name, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere }
   },
   template: `
-<asn-dialog :layout="layout" :title="text.title" :backdrop-close="layout !== 'stack' || !typed" @input="typed = true" :initial-focus="isSelfPull || op === 'rename' ? '.set-input' : ''" @close="close">
-  <h2 v-if="layout === 'stack'" class="m-ops-h">{{ text.title }}</h2>
+<asn-dialog :layout="layout" show-title :title="text.title" :backdrop-close="layout !== 'stack' || !typed || st.phase !== 'form'" @input="typed = true" :initial-focus="isSelfPull || op === 'rename' ? '.set-input' : ''" @close="close">
   <template v-if="st.phase === 'form'">
     <p class="asn-lead" v-if="text.lead">{{ text.lead }}</p>
     <label class="op-field" v-if="isSelfPull">名字
