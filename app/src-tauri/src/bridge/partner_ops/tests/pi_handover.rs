@@ -293,6 +293,7 @@ fn pi_換班_等交接時進來的信先留著_不讓舊的看一半就被關_�
         if !inbox(&late, OLD).join("held").join("during.json").exists() && inbox(&late, OLD).join("held").exists() {
             mail(&late, OLD, "during");
         }
+        assert_eq!(pi_hold::settle_held(&late, |_| true).unwrap(), 0, "等交接的時候，巡檢搬不動");
     });
     let res = hand_over(&r);
     assert_eq!(res.status, "ok", "{}", res.detail);
@@ -338,6 +339,17 @@ fn pi_換班_等的時候這台變成開不了視窗_舊的不關() {
     pi_is_awake(&r, move || *env.blocked.lock().unwrap() = Some("這台現在開不了新視窗".into()));
     let res = hand_over(&r);
     assert!(res.status == "failed" && res.detail.contains("原本的視窗沒有關閉"), "{}", res.detail);
+    untouched(&r);
+}
+
+#[test]
+fn pi_換班_等的時候主人關掉遠端管理_舊的不關() {
+    let r = scene();
+    let env = r.env.clone();
+    pi_is_awake(&r, move || env.allow_first.store(0, Ordering::SeqCst));
+    let res = hand_over(&r);
+    assert_eq!((res.status, res.detail.as_str()), ("failed", CONSENT_OFF));
+    assert_eq!(asked().len(), 1);
     untouched(&r);
 }
 
