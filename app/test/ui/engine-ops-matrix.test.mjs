@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MENU_KEYS, MODEL_RE, REASON, buildOpRequest, infoRows, menuItems, opFormError, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
+import { GUIDES } from '../../ui/lib/settings/guides.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
@@ -34,6 +35,8 @@ test('#1918 pi 視窗的詳情：型號、資料夾、開了多久、用量都�
   assert.ok(rows['開啟時間'] && /25%/.test(rows['上下文用量']), JSON.stringify(rows))
   assert.ok(!('ASN 外掛' in rows) && !('Claude 外掛' in rows))
   assert.equal(ok(P('小丙', 'pi', { status: 'offline' }), 'info').ok, false)
+  const said = GUIDES.flatMap(g => g.blocks).map(b => b.t ?? '').find(t => t.startsWith('「詳情」：看它用的模型'))
+  assert.ok(said && !said.includes('pi'), said)
 })
 
 test('現況：不能用的項目都有寫明原因（Codex＝尚未實機驗證；pi 開放詳情、改名、切換模型與關閉，其餘各有說明；雲端＝沒有視窗）', () => {
