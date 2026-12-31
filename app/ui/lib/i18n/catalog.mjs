@@ -55,6 +55,7 @@ export const CATALOG = {
   "chat.pick_say": { "zh-Hant": "選 {n}：{choice}", "en": "Option {n}: {choice}" },
   "chat.room_full": { "zh-Hant": "這個群組的人數已經滿了，請邀請你的人先空出位子，再試一次。", "en": "This group is full. Ask the person who invited you to free up a place, then try again." },
   "chat.room_waiting": { "zh-Hant": "現在讀不到這個群組，讀到就會自動打開", "en": "Can't load this group right now. It will open by itself once it loads." },
+  "chat.subs_not_shown": { "zh-Hant": "看不到這一家的子代理", "en": "Subagents aren't shown for this partner's engine" },
   "cli.note_args": { "zh-Hant": "參數不對（內容要用引號包起來）", "en": "Those arguments aren't right (put the text in quotes)" },
   "cli.note_doing": { "zh-Hant": "改固定提醒", "en": "change your standing note" },
   "cli.note_empty": { "zh-Hant": "內容是空的；要清掉請用 clear", "en": "The text is empty. To remove your note, use clear" },

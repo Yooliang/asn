@@ -63,11 +63,13 @@ test('ACP 工作者（名單上 engine 是 gemini／grok）：第 2 格「ACP �
   assert.equal(view(F({ engine: 'grok', kind: 'grok', node: 'G' })).window.label, '終端', '雲端代理不是 ACP')
 })
 
-test('pi 視窗：切換模型可按（向 pi 查清單）、子代理不適用；別台電腦的 pi 照右鍵規則', () => {
+test('pi 視窗：切換模型可按（向 pi 查清單）、子代理看得到；別台電腦的 pi 照右鍵規則', () => {
   const v = view(F({ engine: 'pi' }))
   assert.equal(v.model.ok, true)
   assert.equal(modelRoute(F({ engine: 'pi' }), 'H'), 'pi')
-  assert.equal(v.subs.reason, '只有 Claude 有子代理')
+  assert.deepEqual([v.subs.ok, v.subs.reason], [true, ''])
+  assert.equal(view(F({ engine: 'codex' })).subs.reason, '看不到這一家的子代理')
+  assert.equal(view(F({ engine: 'pi', node: 'W' })).subs.reason, '視窗在另一台電腦上')
   assert.equal(v.window.label, '終端', 'pi 照一般夥伴放「終端」')
   assert.deepEqual([modelRoute(F(), 'H'), modelRoute(F({ node: 'W' }), 'H')], ['local', 'remote'], 'Claude 用同一個切換模型框')
 })

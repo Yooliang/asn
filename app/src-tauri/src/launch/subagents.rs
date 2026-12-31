@@ -176,22 +176,40 @@ pub(super) fn query_with(sessions: impl Into<crate::claude_dirs::Dirs>, pid: Opt
         return none(true);
     }
     let Some(text) = read_tail(&file) else { return none(false) };
-    let all = running_subagents(&text, since_ms(pid));
-    let count = all.len();
-    let items: Vec<Running> = all.into_iter().take(MAX_ITEMS).collect();
-    json!({ "ok": true, "known": true, "count": count, "items": items })
+    listed(running_subagents(&text, since_ms(pid)))
 }
 
 fn started_at(pid: u32) -> i64 {
     crate::heartbeat::process_started_ms(pid).and_then(|t| i64::try_from(t).ok()).unwrap_or(0)
 }
 
+fn pi_tasks(home: &Path, pid: u32, now_ms: u64, started: &dyn Fn(u32) -> Option<u64>) -> Option<Option<Vec<Running>>> {
+    let dir = crate::bridge::engines::pi::windows_dir(home);
+    let window = crate::bridge::engines::pi::read_windows(&dir, now_ms, |p| p == pid).into_iter().next()?;
+    if started(pid).is_none_or(|at| at > window.updated_at) {
+        return None;
+    }
+    let seen = crate::bridge::engines::pi::subagents_of(&dir, window.session_id.as_deref()?);
+    Some(seen.map(|all| all.into_iter().map(|(id, name)| Running { id, description: short(&name), kind: String::new() }).collect()))
+}
+
+fn listed(all: Vec<Running>) -> Value {
+    let count = all.len();
+    let items: Vec<Running> = all.into_iter().take(MAX_ITEMS).collect();
+    json!({ "ok": true, "known": true, "count": count, "items": items })
+}
+
 pub fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
+    if let Some(tasks) = req.window.as_ref().and_then(|w| w.as_ref().ok()).and_then(|pid| pi_tasks(&crate::identity::home_dir(), *pid, crate::heartbeat::now_ms(), &crate::heartbeat::process_started_ms)) {
+        return Ok(tasks.map_or_else(|| none(false), listed));
+    }
     Ok(query_with(crate::claude_dirs::session_dirs(), req.window.and_then(Result::ok), alive, SystemTime::now(), started_at))
 }
 
 #[cfg(test)]
 mod background_tests;
+#[cfg(test)]
+mod pi_1918_tests;
 
 #[cfg(test)]
 mod tests {
