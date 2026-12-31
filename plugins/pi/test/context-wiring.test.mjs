@@ -18,7 +18,7 @@ nodeModule.registerHooks({
 const { default: extension } = await import('../index.ts')
 const SID = '11111111-1111-4111-8111-111111111111'
 
-async function start(t, getContextUsage, getEntries = () => [], getHeader = () => ({ type: 'session', id: SID, timestamp: '2026-12-18T00:00:00.000Z' })) {
+async function start(t, getContextUsage, getEntries = () => [], getHeader = () => ({ type: 'session', id: SID, timestamp: '2026-12-18T00:00:00.000Z' }), more = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-ctx-'))
   const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
   process.env.HOME = home
@@ -28,6 +28,7 @@ async function start(t, getContextUsage, getEntries = () => [], getHeader = () =
     on: (name, fn) => handlers.set(name, [...(handlers.get(name) ?? []), fn]),
     registerTool: () => {},
     getSessionName: () => undefined,
+    ...more.pi,
   }
   const ctx = {
     mode: 'tui',
@@ -36,7 +37,7 @@ async function start(t, getContextUsage, getEntries = () => [], getHeader = () =
     isIdle: () => true,
     model: { id: 'claude-x', provider: 'anthropic' },
     sessionManager: { getSessionId: () => SID, getEntries, getHeader },
-    modelRegistry: { getAvailable: () => [], getAll: () => [] },
+    modelRegistry: { getAvailable: () => more.models ?? [], getAll: () => more.models ?? [] },
     ...(getContextUsage ? { getContextUsage } : {}),
   }
   const fire = async (name) => {
@@ -52,6 +53,7 @@ async function start(t, getContextUsage, getEntries = () => [], getHeader = () =
   await fire('session_start')
   const file = path.join(home, '.asn', 'pi-windows', `${SID}.json`)
   return {
+    home,
     read: () => JSON.parse(fs.readFileSync(file, 'utf8')),
     fire,
     stop: async () => {
@@ -129,5 +131,33 @@ test('#2760 pi 每次更新登記都把對話裡的累積用量寫進 usageTotal
   entries = [{ ...reply(100, 20, 1000, 50), timestamp: '2026-12-18T09:00:00.000Z' }, { ...reply(1, 2, 3, 4), timestamp: '2026-12-18T10:01:00.000Z' }]
   await s.fire('agent_settled')
   assert.deepEqual(s.read().usageTotal, { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 }, '分支出來的對話：帶對話開頭去分新舊，只算分支之後的')
+  await s.stop()
+})
+
+test('#6999 收到換型號加思考強度的請求：先換型號再換檔，結果寫實際的檔位，登記檔跟著更新；自己在 pi 裡換檔也馬上更新', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let level = 'medium'
+  const calls = []
+  const s = await start(t, undefined, undefined, undefined, {
+    models: [{ provider: 'openai', id: 'gpt-6' }],
+    pi: {
+      setModel: async m => { calls.push(m.id); level = 'medium'; return true },
+      setThinkingLevel: l => { calls.push(l); level = 'low' },
+      getThinkingLevel: () => level,
+    },
+  })
+  assert.equal(s.read().thinking, 'medium')
+  const dir = path.join(s.home, '.asn', 'pi-control', SID)
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'm1.json'), JSON.stringify({ v: 1, id: 'm1', op: 'set_model', provider: 'openai', model: 'gpt-6', thinking: 'high', at: 1 }))
+  t.mock.timers.tick(2000)
+  for (let i = 0; i < 20; i += 1) await Promise.resolve()
+  const result = JSON.parse(fs.readFileSync(path.join(dir, 'm1.result.json'), 'utf8'))
+  assert.deepEqual([result.ok, result.model, result.provider, result.thinking], [true, 'gpt-6', 'openai', 'low'])
+  assert.deepEqual(calls, ['gpt-6', 'high'])
+  assert.equal(s.read().thinking, 'low')
+  level = 'max'
+  await s.fire('thinking_level_select')
+  assert.equal(s.read().thinking, 'max')
   await s.stop()
 })
