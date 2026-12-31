@@ -7575,11 +7575,15 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
-    "button|取消#1",
-    "button|只登出#1",
-    "button|登出並關閉 ASN#1"
+    "switch|關掉 AI 夥伴#1",
+    "button|取消#1"
    ],
-   "calls": [],
+   "calls": [
+    {
+     "cmd": "logout_partners",
+     "args": null
+    }
+   ],
    "prefs": [],
    "storage": [],
    "dialog": null,
@@ -7593,9 +7597,6 @@
    "label": "取消",
    "nth": 1,
    "input": "按一下",
-   "reveals": [
-    "button|登出#1"
-   ],
    "calls": [],
    "prefs": [],
    "storage": [],
@@ -7606,71 +7607,11 @@
    "platform": "desk",
    "cat": "me",
    "via": "button|登出#1",
-   "kind": "button",
-   "label": "只登出",
+   "kind": "switch",
+   "label": "關掉 AI 夥伴",
    "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|登出#1"
-   ],
-   "calls": [
-    {
-     "cmd": "auth_logout",
-     "args": {
-      "stop": false
-     },
-     "err": "command auth_logout not found"
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "auth_account_info",
-     "args": null
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "button|登出#1",
-   "kind": "button",
-   "label": "登出並關閉 ASN",
-   "nth": 1,
-   "input": "按一下",
-   "reveals": [
-    "button|登出#1"
-   ],
-   "calls": [
-    {
-     "cmd": "auth_logout",
-     "args": {
-      "stop": true
-     },
-     "err": "command auth_logout not found"
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "auth_status",
-     "args": null
-    },
-    {
-     "cmd": "auth_account_info",
-     "args": null
-    }
-   ],
+   "input": "勾選",
+   "calls": [],
    "prefs": [],
    "storage": [],
    "dialog": null,
