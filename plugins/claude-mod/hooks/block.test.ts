@@ -468,3 +468,14 @@ test('#5233 區段寄信指令失敗、編號是夥伴的信：狀態檔都記�
   expect(r.segment()).toMatchObject({ id: B, ok: false })
   expect(r.segment()?.detail).toContain('夥伴')
 })
+
+test('#9412 本人的信有房間編號：區段寄進房間；同一句再用 asn_send 給房間編號不會寄兩次；舊格式的信照舊寄回信位址', OPT, async ($, on) => {
+  const r = await rig($, on)
+  const room = 'dm-0a1b2c3d4e5f60718293'
+  await start($, `[ASN_HEAD]\n寄件人：甲\n信任等級：owner\n回信位址：${OWNER}\n房間編號：${room}\n房間序號：8\n收件人：T-甲\n信件編號：${A}\n要回信：是\n[ASN_HEAD_END]\n\n[ASN_BODY]\n在嗎\n[ASN_BODY_END]`)
+  await say($, block('在', A))
+  await say($, block('舊格式那封', B))
+  const again = await $.tool.call({ tool: 'mcp__asn__asn_send', room, body: '在', expects_reply: false, reply_to: '8' } as never)
+  expect(JSON.stringify(again)).toContain('已寄過')
+  expect(r.ran).toEqual([[CLI, 'send', '--pair', room, '--body', '在', '--no-reply', '--reply-to', A], sendArgv('舊格式那封', B)])
+})

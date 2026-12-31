@@ -38,6 +38,7 @@ const USAGE: &str = "用法：
   --reply | --no-reply  寄給成員／視窗、一對一房間（含回信 --reply-to）時二選一、一定要給，兩個不能同時給：
                      --reply＝我在等對方回信（ASN 10 分鐘沒收到回覆會提醒）；--no-reply＝只是告知，不用回、不會提醒。
                      結果以欄位送給後端，不會在內文加標記。--room 群組本來就不計時，給了會忽略（印一行說明）。
+  --pair <dm-…>      跟 --room 給一對一房間編號一樣，只收 dm-。給外掛、擴充用：還不會寄一對一房間的舊版 asn 不認得它，會直接擋下，不會寄出缺欄位的信。
   --body-file <檔>   內文從檔案讀；--body -  內文從 stdin 讀
   --file <路徑>      附件，可重複，一封至多 {MAX_FILES} 個（--to、--room 都能用；內文可省略，只有附件時內文就是附件清單）。
                      照片收 png、jpg、webp（png、jpg 會自動轉成 webp、太大會縮小；webp 原檔寄出，至多 5 MB）；
@@ -56,6 +57,7 @@ fn usage() -> String {
 pub struct Args {
     pub to: Option<String>,
     pub room: Option<String>,
+    pub pair: bool,
     pub body: Option<String>,
     pub body_file: Option<String>,
     pub reply_to: Option<String>,
@@ -78,6 +80,7 @@ pub fn parse_args(argv: &[String]) -> R<Args> {
         match k {
             "--to" => a.to = Some(need()?),
             "--room" => a.room = Some(need()?),
+            "--pair" => (a.room, a.pair) = (Some(need()?), true),
             "--body" => a.body = Some(need()?),
             "--body-file" => a.body_file = Some(need()?),
             "--reply-to" => a.reply_to = Some(need()?),
@@ -176,6 +179,9 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
         return Err(Fail::new(1, format!("--to 與 --room 要二選一\n{}", usage())));
     }
     let pair = a.room.as_deref().map(str::trim).filter(|r| crate::relay::valid_pair_room(r));
+    if a.pair && pair.is_none() {
+        return Err(Fail::new(1, crate::i18n::text("zh-Hant", "send.pair_only", &[])));
+    }
     let (expects_reply, note) = resolve_reply_flag(a.reply, a.no_reply, a.room.is_some() && pair.is_none())?;
     let mut body = match (&a.body_file, &a.body) {
         (Some(f), _) => super::text_in::text_file(f)?,

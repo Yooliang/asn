@@ -2,6 +2,7 @@ use super::*;
 use crate::cli::codex_mail::{self, serve, Place};
 
 const CODEX_PID: u32 = 9501;
+const PAIR: &str = "dm-0123456789abcdef0123";
 const THREAD: &str = "01a2b5d4-c0c5-7192-893f-f8e5443265ff";
 const FIRST_LINES: &str = r#"{"jsonrpc":"2.0","id":0,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"codex-mcp-client","title":"Codex","version":"0.180.0"}}}
@@ -83,6 +84,38 @@ fn _7814_主動寄信給別的夥伴_要等回信() {
 }
 
 #[test]
+fn _9412_用房間編號寄_一對一帶要不要回信和回哪一封_群組不帶() {
+    let asked = "00000000-0000-4000-8000-000000000002";
+    let b = Fake::start(move |req: &Req, _: u16| match req.action().as_str() {
+        "room_post" => Resp::ok(json!({ "seq": 12, "id": asked })),
+        "room_read" => Resp::ok(json!({ "messages": [{ "seq": 2, "legacy_id": asked }], "last_seq": 2 })),
+        _ => Resp::json(404, json!({ "error": "not_found" })),
+    });
+    let s = seat(&b.url(), "codex");
+    for input in [
+        json!({ "room": PAIR, "body": "在嗎", "expects_reply": true }),
+        json!({ "room": PAIR, "body": "好了", "expects_reply": false, "reply_to": asked }),
+        json!({ "room": PAIR, "body": "好了", "expects_reply": false, "reply_to": "2" }),
+        json!({ "room": "asn-dev", "body": "大家好", "expects_reply": true }),
+    ] {
+        let (ok, said) = use_tool(&s, "send_mail", input.clone());
+        assert!(ok, "{input}：{said}");
+    }
+    let sent: Vec<Value> = b.of("room_post").iter().map(|r| no_cid(r.json())).collect();
+    let mail = |body: &str, expects: bool, to: Value| {
+        let mut m = json!({ "room": PAIR, "from_agent": "新寇", "body": body, "expects_reply": expects });
+        if !to.is_null() {
+            m["reply_to"] = to;
+        }
+        m
+    };
+    assert_eq!(sent, [mail("在嗎", true, Value::Null), mail("好了", false, json!(2)), mail("好了", false, json!(2)), json!({ "room": "asn-dev", "from_agent": "新寇", "body": "大家好" })]);
+    let tools = ask(&s, FIRST_LINES).remove(2);
+    let input = &tools["result"]["tools"][0]["inputSchema"];
+    assert!(input["properties"]["room"].is_object() && input["required"] == json!(["expects_reply"]), "{input}");
+}
+
+#[test]
 fn _7814_資料夾外面的檔案_沒寫的欄位_寄給別人的帳號_都不寄() {
     let b = backend(200);
     let s = seat(&b.url(), "codex");
@@ -98,6 +131,8 @@ fn _7814_資料夾外面的檔案_沒寫的欄位_寄給別人的帳號_都不�
         (json!({ "to": "w02/ASN", "files": [""], "expects_reply": false }), "找不到檔案"),
         (json!({ "to": "w02/ASN", "body": "hi" }), "expects_reply"),
         (json!({ "body": "hi", "expects_reply": false }), "收件人"),
+        (json!({ "to": "w02/ASN", "room": PAIR, "body": "hi", "expects_reply": false }), "只能填一個"),
+        (json!({ "room": PAIR, "body": "hi" }), "expects_reply"),
         (json!({ "to": "w02/ASN", "body": "-", "expects_reply": false }), "沒有寄出"),
         (json!({ "to": "u:0123456789ab", "body": "hi", "expects_reply": false }), "自己帳號底下"),
         (json!({ "to": "T/新寇", "body": "hi", "expects_reply": false }), "收件人就是你自己"),

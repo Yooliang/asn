@@ -243,3 +243,21 @@ fn _9410_群組照舊_不計時也不必選() {
     assert_eq!(no_cid(b.of("room_post")[0].json()), json!({ "room": "g1", "body": "好了", "from_agent": "T-視窗甲" }));
     assert!(!f.work().join("sent").exists());
 }
+
+#[test]
+fn _9412_外掛用的那個參數_和給房間編號寄出去的一樣_不是一對一房間就不寄() {
+    let b = server();
+    let f = window(&b.url());
+    for flag in ["--room", "--pair"] {
+        let (c, out, err) = go(&f.env, &["send", flag, ROOM, "--body", flag, "--reply"], "");
+        assert!(c == 0 && out.contains(&format!("room={ROOM} seq=9")), "{flag}：{out}{err}");
+    }
+    let sent: Vec<Value> = b.of("room_post").iter().map(|r| no_cid(r.json())).collect();
+    let mail = |body: &str| json!({ "room": ROOM, "from_agent": "T-視窗甲", "body": body, "expects_reply": true });
+    assert_eq!(sent, [mail("--room"), mail("--pair")]);
+    for bad in ["asn-dev", "dm-0123", "DM-0123456789ABCDEF0123"] {
+        let (c, _, err) = go(&f.env, &["send", "--pair", bad, "--body", "x", "--reply"], "");
+        assert!(c == 1 && err.contains("不是一對一房間的編號"), "{bad}：{err}");
+    }
+    assert_eq!(b.of("room_post").len(), 2, "不對的編號沒有打後台");
+}
