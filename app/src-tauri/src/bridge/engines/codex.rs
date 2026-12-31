@@ -20,6 +20,7 @@ pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
 mod outstanding;
 mod probe;
+mod relogin;
 mod turns;
 pub use detected::codex_here;
 
@@ -264,6 +265,7 @@ struct Inner {
     reader: tokio::sync::Mutex<Option<Rpc>>,
     login: Mutex<Option<login::Stamp>>,
     live: Mutex<Option<Rpc>>,
+    reader_login: Mutex<Option<std::time::SystemTime>>,
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
     parked: Mutex<Vec<mail_hold::Letter>>,
@@ -312,6 +314,7 @@ impl CodexEngine {
             reader: tokio::sync::Mutex::new(None),
             login: Mutex::new(None),
             live: Mutex::new(None),
+            reader_login: Mutex::new(None),
             queue_tx: Mutex::new(None),
             warned: Mutex::new(HashSet::new()),
             parked: Mutex::new(vec![]),
@@ -348,6 +351,7 @@ impl Inner {
             let mut g = self.reader.lock().await;
             if g.as_ref().map(|r| !r.alive()).unwrap_or(true) {
                 *g = None;
+                *self.reader_login.lock().unwrap() = relogin::login_written(&self.home);
                 let bin = self.bin();
                 let mut args = bin.pre;
                 args.push("app-server".into());
@@ -398,7 +402,7 @@ impl Inner {
         }
         self.renew_reader_after_login().await;
         let mut next = Health { t: now_ms(), ok: true, ..Default::default() };
-        match self.request("account/read", json!({ "refreshToken": false })).await {
+        match self.account(force).await {
             Err(e) => {
                 let mut h = self.health.lock().unwrap();
                 h.t = now_ms();

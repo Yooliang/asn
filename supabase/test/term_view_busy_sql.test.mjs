@@ -34,11 +34,11 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const ID = '11111111-2222-3333-4444-555555555555'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.term_views(id uuid primary key, to_node text, status text, end_reason text, ended_at timestamptz,
       topic text, d_eph_pub text, d_sig text, t_eph_pub text, t_sig text);
-    insert into relay.term_views(id, to_node, status, topic) values ('${ID}', 'T', 'live', 'ti_x');`)
+    insert into relay.term_views(id, to_node, status, topic) values ('${ID}', 'T', 'live', 'ti_x');`]
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   const stop = async reason => (await q('select public.asn_relay_term_view_stop($1, $2, $3) r', ['T', ID, reason]))[0].r
   return { db, q, stop }

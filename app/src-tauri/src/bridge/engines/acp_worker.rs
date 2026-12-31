@@ -221,6 +221,7 @@ struct St {
     model_trial: Option<model_trial::ModelTrial>,
     gone_early: Option<String>,
     last_try_at: u64,
+    login_lost_at: Option<std::time::SystemTime>,
     starting: bool,
     running: bool,
     held: bool,
@@ -236,20 +237,15 @@ struct St {
     turn_grant: crate::key_tables::GrantCategorySet,
     driver: Option<Arc<dyn Driver>>,
     driver_gen: u64,
-    /// 正在啟動、還沒指給 driver 的驅動：停止時要能一併停掉，不然啟動完成後行程沒人管
     pending: Option<Arc<dyn Driver>>,
-    /// 換班接手後的第一則提示（新對話成功處理第一輪才清掉）
     handover: Option<String>,
-    /// 最近一次啟動驅動失敗的原因（成功啟動就清空）。接手要靠它知道載入有沒有成功
     start_error: String,
-    /// 實際要用的模型：啟動時＝設定（已套用記下的模型），遠端「切換模型」後換成新的。下次啟動驅動就用它
+    start_seq: u64,
     model: String,
-    /// 最近一次「登入失效（401）自動重開驅動再試一次」的時間；一小時內不重複，登入真的壞了才不會一直重開（#517）
     auth_retry_at: u64,
-    /// 已經做過「等 10 秒自動再試一次」的信編號（上限幾十筆）。核心延遲補送同一則時不再內部重試，免得一次補送實際送出兩次（#1670）
     net_retried: HashSet<MailId>,
-    /// 還沒記下來的型號記錄（見 WorkerInit.record_model_on_start）：驅動第一次啟動成功時寫一次就清掉
     record_model_pending: Option<std::path::PathBuf>,
+    chosen_here: bool,
 }
 
 pub struct WorkerInit {
@@ -306,6 +302,7 @@ impl Worker {
                 health: Health::Ok,
                 health_reason: String::new(),
                 last_try_at: 0,
+                login_lost_at: None,
                 starting: false,
                 running: false,
                 held: false,
@@ -323,10 +320,12 @@ impl Worker {
                 pending: None,
                 handover: intro,
                 start_error: String::new(),
+                start_seq: 0,
                 model: i.cfg.model.clone(),
                 auth_retry_at: 0,
                 net_retried: HashSet::new(),
                 record_model_pending: i.record_model_on_start.clone(),
+                chosen_here: false,
                 model_trial: None,
                 gone_early: None,
                 last_context: None,
@@ -411,15 +410,17 @@ impl Worker {
         if s.health != next {
             let prev = s.health;
             drop(s);
-            self.log(format!("狀態 {} → {}{}", prev.name(), next.name(), if reason.is_empty() { String::new() } else { format!("（{reason}）") }));
+            self.log_health(prev, next, reason);
             s = self.st.lock().unwrap();
         }
         s.health = next;
         s.health_reason = reason.to_string();
     }
 
-    // ---- 問人 ----
-    /// 取消這一位等著的授權（照拒絕結案）
+    fn log_health(&self, prev: Health, next: Health, reason: &str) {
+        self.log(format!("狀態 {} → {}{}", prev.name(), next.name(), if reason.is_empty() { String::new() } else { format!("（{reason}）") }));
+    }
+
     pub(super) fn cancel_approvals(&self) {
         if let Some(key) = self.i.cfg.key() {
             self.i.approvals.cancel_all(&key);
@@ -580,21 +581,31 @@ impl Worker {
         if r.is_ok() && !called_off(&self.st.lock().unwrap()) {
             self.record_started_model();
         }
-        let (stopped, gone) = {
+        let (stopped, gone, back_up) = {
             let mut s = self.st.lock().unwrap();
             s.starting = false;
             s.pending = None;
             let stopped = called_off(&s);
-            if !stopped && r.is_ok() && s.gone_early.is_none() {
+            let up = !stopped && r.is_ok() && s.gone_early.is_none();
+            let back_up = up && s.health == Health::Unavailable;
+            if up {
                 s.driver = Some(d.clone());
             }
-            (stopped, s.gone_early.take())
+            if back_up {
+                s.health = Health::Ok;
+                s.health_reason.clear();
+            }
+            (stopped, s.gone_early.take(), back_up)
         };
         if stopped {
             d.stop();
             return Err(WorkerError::new("stopped", "工作者被停止"));
         }
+        self.settle_missed_model(r.is_ok());
         r?;
+        if back_up {
+            self.log_health(Health::Unavailable, Health::Ok, "");
+        }
         if let Some(tail) = gone {
             self.driver_gone(&tail, &d.session_id());
         }
@@ -628,6 +639,7 @@ impl Worker {
                 None => return,
             }
         };
+        self.forget_missed_model();
         if model.is_empty() {
             return;
         }
@@ -650,27 +662,37 @@ impl Worker {
     }
     fn warm(self: &Arc<Self>) {
         let me = self.clone();
+        let seq = {
+            let mut s = self.st.lock().unwrap();
+            s.start_error.clear();
+            s.start_seq += 1;
+            s.start_seq
+        };
         crate::rt::spawn(async move {
             match me.ensure_driver(me.base_full()).await {
                 Ok(_) => {
-                    me.st.lock().unwrap().start_error.clear();
                     if me.st.lock().unwrap().health == Health::Unavailable {
                         me.set_health(Health::Ok, "");
                     }
                 }
-                // 啟動中被停止：不是故障，不改健康狀態、不記啟動錯誤、不通知
                 Err(e) if e.code == "stopped" => {}
                 Err(e) => {
-                    me.st.lock().unwrap().start_error = e.message.clone();
-                    me.apply_failure(e, None);
+                    let e = me.apply_failure(e, None);
+                    let mut s = me.st.lock().unwrap();
+                    if s.start_seq == seq {
+                        s.start_error = e.message;
+                    } else if s.health == Health::Unavailable && s.driver.as_ref().is_some_and(|d| d.alive()) {
+                        drop(s);
+                        me.set_health(Health::Ok, "");
+                    }
                 }
             }
         });
     }
     pub fn maybe_revive(self: &Arc<Self>) {
+        self.see_login_back();
         let go = {
             let s = self.st.lock().unwrap();
-            // 已停止、已被遠端管理關閉的不喚回：否則列名單時會把它重新暖機，留下沒人管的驅動程序（#2462）
             s.health == Health::Unavailable && !s.starting && !s.stopping && !s.admin_stopped && now_ms().saturating_sub(s.last_try_at) > REVIVE_AFTER_MS
         };
         if go {
@@ -752,6 +774,7 @@ mod model_trial_tests;
 
 mod fail_notice;
 mod model_trial;
+mod model_missed;
 pub use self::fail_notice::half_done;
 pub(in crate::bridge) use self::fail_notice::RECEIVED;
 pub(in crate::bridge::engines) use self::fail_notice::{program_name, stopped_midway};

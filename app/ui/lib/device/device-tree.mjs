@@ -5,7 +5,7 @@ import { onTaskAwayText } from '../partner/partner-status.mjs'
 import { DEVICE_DETAIL_TEXT, deviceFriends, isDeviceHidden, isDeviceOnline, isDeviceRemoved } from './device-order.mjs'
 import { MODEL_CATALOG, isTermProfile } from '../launch/model-catalog.mjs'
 import { engineKey, engineRank } from '../roster/tabs.mjs'
-import { MUSE_CODE_ENGINE } from '../partner/partner-vendor.mjs'
+import { MUSE_CODE_ENGINE, SERVICE_ENGINE } from '../partner/partner-vendor.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
 import { accountLine, loginIncomplete, loginFailed, usableAtText } from '../account/claude-accounts.mjs'
 import { deviceIdentity } from './device-identity.mjs'
@@ -18,7 +18,7 @@ import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, UNSORTED
 
 export const NOT_REPORTED = '未回報'
 const VENDOR_OF = { gpt: 'codex', [MUSE_CODE_ENGINE]: 'muse' }
-const SKIP = new Set(['asn', 'other', ''])
+const SKIP = new Set(['asn', 'other', '', SERVICE_ENGINE])
 export const VENDOR_LABEL = { claude: 'Claude', codex: 'OpenAI（Codex）', gemini: 'Gemini', grok: 'Grok', pi: 'Pi', acp: '背景夥伴', deepseek: 'DeepSeek', minimax: 'MiniMax', aegis: 'Aegis' }
 const vendorLabel = k => VENDOR_LABEL[k] ?? k.charAt(0).toUpperCase() + k.slice(1)
 const PI_VIA_LABEL = { claude: 'Claude', gpt: 'OpenAI', gemini: 'Gemini', grok: 'Grok', deepseek: 'DeepSeek', minimax: 'MiniMax' }
@@ -148,7 +148,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     return {
       key: node, label, realLabel: displayDeviceName(realNames?.[node]) || named, named: Boolean(named), identity: deviceIdentity({ node, label, named: Boolean(named), platform, phone, online: isOn, createdMs: nodeFacts?.[node]?.createdMs ?? 0, seenMs: nodeFacts?.[node]?.seenMs ?? 0, version: asnVersion, now }), self: isSelf, platform, phone, cloud, missing, cloudStore, stateLine: deviceStateLine({ vendors, missing, phone, online: isOn, self: isSelf, cloud }), reportStatus, reportTag: unsorted ? UNSORTED_TEXT.tag : reportStatus === 'failed' ? REPORT_TEXT.failedTag : '', reportNote: unsorted ? { text: UNSORTED_TEXT.note, kind: 'empty' } : reportNote(reportStatus), hidden: mine.length > 0 && isDeviceHidden(node, friends, { selfNode, shown, cloudOnline }), removed: isDeviceRemoved(node, removed, { selfNode }), kind: phone ? '手機' : '電腦', kindLabel: deviceKindLabel({ kind: phone ? '手機' : '電腦', cloud }), online: isOn, onlineText: isOn ? '在線' : onTaskText || '離線中', onTaskText, ...(Number.isFinite(nodeFacts?.[node]?.seenMs) && nodeFacts[node].seenMs > 0 ? { seenMs: nodeFacts[node].seenMs } : {}),
       reportedText: ago ? `帳號最後回報：${ago}` : (!isSelf && rep?.error ? '帳號回報讀取失敗' : ''),
-      asnOnline: isSelf || rep?.asnOnline === true, ...(rep?.authState ? { authState: rep.authState } : {}), asnVersion, cloudKind: cloud ? DEVICE_DETAIL_TEXT.cloudKinds[cloudState[node]?.kind] ?? '' : '', updateState: cloud ? cloudState[node]?.updateState ?? '' : '', asnLastAt: asnLast[node]?.updatedAt || '', caps: machines[node]?.caps ?? null, vendors, empty: vendors.length ? '' : '這台設備還沒有回報任何廠商',
+      asnOnline: isSelf || rep?.asnOnline === true, ...(rep?.authState ? { authState: rep.authState } : {}), asnVersion, cloudKind: cloud ? DEVICE_DETAIL_TEXT.cloudKinds[cloudState[node]?.kind] ?? '' : '', updateState: cloud ? cloudState[node]?.updateState ?? '' : '', asnLastAt: asnLast[node]?.updatedAt || '', caps: machines[node]?.caps ?? null, vendors, empty: vendors.length ? '' : '這台設備還沒有回報任何廠商', ...(!vendors.length && mine.some(f => engineKey(f) === SERVICE_ENGINE) ? { serviceOnly: true } : {}),
     }
   })
 }

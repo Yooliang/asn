@@ -8,6 +8,7 @@ pub mod acp_client;
 pub mod acp_config;
 pub mod acp_doing;
 pub mod agy_quiet;
+pub mod acp_missed;
 pub mod acp_models;
 pub mod acp_policy;
 pub mod acp_renames;
@@ -29,6 +30,8 @@ pub mod pi_control;
 pub mod pi_adopt;
 pub mod pi_args;
 pub mod rpc;
+#[cfg(all(test, desktop))]
+pub mod term_typed;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]
@@ -131,6 +134,9 @@ pub trait Engine: Send + Sync {
     fn id(&self) -> &'static str;
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>>;
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String>;
+    fn deliver_at(&self, _at: &PartnerId, id: &str, to: &str, text: &str) -> Result<(), String> {
+        self.deliver(id, to, text)
+    }
     fn deliver_followed(&self, _id: &str, _to: &str, _text: &str) -> Option<Result<(String, u32), String>> {
         None
     }
@@ -470,7 +476,7 @@ impl EngineSet {
     pub fn deliver(&self, engine: &str, at: &PartnerId, id: &str, to: &str, text: &str) -> Result<(), String> {
         match self.engines.iter().find(|e| e.id() == engine) {
             Some(e) => {
-                let Some((files, mut turn)) = self.files_for(engine, at, text) else { return e.deliver(id, to, text) };
+                let Some((files, mut turn)) = self.files_for(engine, at, text) else { return e.deliver_at(at, id, to, text) };
                 let (e, events, id, to, text) = (e.clone(), self.events.clone(), id.to_string(), to.to_string(), text.to_string());
                 crate::rt::spawn(async move {
                     let text = files.fill(text).await;

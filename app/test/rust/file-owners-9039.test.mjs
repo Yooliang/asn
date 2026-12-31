@@ -57,3 +57,27 @@ test('故意加一個沒登記的檔、一行自己組的路徑，都抓得到',
   for (const line of ['home.join(".asn").join("x")', 'home.join(".asn/x")', 'format!("{}/.asn/x", home)', 'concat!("$HOME", "/.asn")', 'use crate::home::{NEW_NAME, resolve};', 'home_dir().join(crate::home::NEW_NAME)']) assert.match(line, OWN_PATH)
   assert.doesNotMatch('crate::home::plugin_dir(&home).join("status")', OWN_PATH)
 })
+
+test('#9041 換人登入時留在原位的名單，跟清單上歸系統、放電腦版資料夾的那幾列一致', () => {
+  const place = (part, where) => DOC.split(`\n## ${part}\n`)[1].split('\n## ')[0].split('\n').filter(l => l.split('|')[2]?.trim() === where).map(l => l.split('`')[1].replace(/\/$/, ''))
+  const list = sources['paths/own_data.rs'].match(/const SHARED: [^=]*= \[([\s\S]*?)\];/)[1]
+  const value = (file, name) => sources[file].match(new RegExp(`const ${name}: &str = "([^"]+)"`))[1]
+  const stay = [...list.matchAll(/"([^"]+)"|(\w+)::([A-Z_]+)|\b([A-Z]+)\b/g)].map(([, text, mod, name, here]) => text ?? (mod ? value({ datadir: 'paths/datadir.rs', secret_file: 'device/secret_file.rs' }[mod], name) : value('paths/own_data.rs', here)))
+  const kept = name => stay.some(s => name.startsWith(s))
+  const system = place('歸系統', '電腦版資料夾'), own = place('歸個人', '電腦版個人資料夾')
+  assert.ok(system.length > 10 && own.length > 25, `${system.length} ${own.length}`)
+  assert.deepEqual(system.filter(n => !kept(n)), [], '歸系統的要加進 own_data.rs 的 SHARED，不然會被搬走')
+  assert.deepEqual(own.filter(kept), [], '歸個人的不能留在原位')
+  assert.deepEqual(stay.filter(s => !system.some(n => n.startsWith(s))), [], '名單上的都寫在清單裡')
+  assert.deepEqual(place('歸個人', '電腦版資料夾'), [])
+})
+
+const OWN_ITEM = /\b(?:relay_home|primary)\b(?:\(\))?\)?\s*\.join\("(?:ledger|handoff|inbox|pi-first|agents\.json|launcher\.json)"\)|\b(?:Ledger|LedgerRooms|Accounts|TipTexts|ScreenBook)::at\(\s*&(?:[\w.]|::)*(?:relay_home|primary)\b|\binbox_dir\(\s*&(?:[\w.]|::)*(?:relay_home|primary)\b|\bsystem_item\([^;]*"(?:handoff|ledger|inbox)"/
+const OLD_COPY = 'accounts/account/account_switch.rs'
+
+test('個人的帳本、往來記錄、收件匣和手寫設定，不准直接拿系統資料夾組路徑', () => {
+  const own = Object.entries(sources).filter(([, text]) => OWN_ITEM.test(text)).map(([f]) => f)
+  assert.deepEqual(own, [OLD_COPY], `用 paths/person.rs 的 place()、here()，見 docs/檔案歸屬清單.md；${OLD_COPY} 是清搬家前留在舊位置的那份`)
+  for (const line of ['identity::relay_home().join("agents.json")', 'Ledger::at(&env.relay_home)', 'TipTexts::at(&crate::identity::relay_home())', 'inbox_dir(&env.relay_home)', 'relay_home.join("inbox")', 'crate::home::system_item(&home, "handoff")']) assert.match(line, OWN_ITEM)
+  for (const line of ['crate::person::here("agents.json")', 'Ledger::at(&env.person_home("ledger"))', 'relay_home().join("setup")', 'self_windows::dir_in(&env.relay_home)']) assert.doesNotMatch(line, OWN_ITEM)
+})
