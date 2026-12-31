@@ -59,6 +59,12 @@ as $function$
    limit 1;
 $function$;
 
+create or replace function relay.screen_reads_sweep()
+ returns void language sql security definer set search_path to ''
+as $function$
+  delete from relay.screen_reads where expires_at <= now();
+$function$;
+
 create or replace function public.asn_relay_screen_read_ask(p_node text, p_hash text, p_screen jsonb)
  returns jsonb language plpgsql security definer set search_path to ''
 as $function$
@@ -71,7 +77,7 @@ begin
   if p_node is null or p_hash is null or p_hash !~ '^[0-9a-f]{64}$' or p_screen is null or jsonb_typeof(p_screen) <> 'object' or octet_length(p_screen::text) > 32000 then
     return jsonb_build_object('error', 'bad_request');
   end if;
-  delete from relay.screen_reads where expires_at <= now();
+  perform relay.screen_reads_sweep();
   delete from relay.screen_read_counts where hour < now() - interval '1 day';
   v_reader := relay.screen_reader_for(p_node);
   if v_reader is null then
@@ -139,6 +145,7 @@ end;
 $function$;
 
 revoke all on function relay.screen_reader_for(text) from public, anon, authenticated;
+revoke all on function relay.screen_reads_sweep() from public, anon, authenticated;
 revoke all on function public.asn_relay_screen_read_ask(text, text, jsonb) from public, anon, authenticated;
 revoke all on function public.asn_relay_screen_read_take(text) from public, anon, authenticated;
 revoke all on function public.asn_relay_screen_read_answer(text, uuid, jsonb) from public, anon, authenticated;
@@ -147,5 +154,8 @@ grant execute on function public.asn_relay_screen_read_ask(text, text, jsonb) to
 grant execute on function public.asn_relay_screen_read_take(text) to service_role;
 grant execute on function public.asn_relay_screen_read_answer(text, uuid, jsonb) to service_role;
 grant execute on function public.asn_relay_screen_read_get(text, uuid) to service_role;
+
+select cron.unschedule('asn-screen-read-sweep') where exists (select 1 from cron.job where jobname = 'asn-screen-read-sweep');
+select cron.schedule('asn-screen-read-sweep', '* * * * *', $$ select relay.screen_reads_sweep(); $$);
 
 commit;

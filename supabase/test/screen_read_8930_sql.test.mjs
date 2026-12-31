@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { destructiveParts } from '../../release/migration_risk.mjs'
 import { closeAtEnd } from './_pglite_close.mjs'
 import { HASH, OTHER, PC, PH, PH_OLD, caps, boot, files, rd, read, rpc, skip } from './_perm_ask_boot.mjs'
 
@@ -21,6 +22,7 @@ const ask = (db, o = {}) => rpc(db, 'asn_relay_screen_read_ask', { p_node: o.nod
 const take = (db, node = PH) => rpc(db, 'asn_relay_screen_read_take', { p_node: node })
 const answer = (db, id, reading = READING, node = PH) => rpc(db, 'asn_relay_screen_read_answer', { p_node: node, p_id: id, p_reading: reading === null ? null : JSON.stringify(reading) })
 const get = (db, id, node = PC) => rpc(db, 'asn_relay_screen_read_get', { p_node: node, p_id: id })
+const sweeps = async db => (await db.query("select schedule, command from cron.job where jobname = 'asn-screen-read-sweep'")).rows
 const rows = async db => (await db.query('select node, reader, status, screen, reading from relay.screen_reads')).rows
 
 test('#8930 靜態：版本號沒撞、包在交易裡、沒有註解、只給 service_role，退回去乾淨', { skip }, async () => {
@@ -30,8 +32,10 @@ test('#8930 靜態：版本號沒撞、包在交易裡、沒有註解、只給 s
     assert.match(sql, /^commit;$/m)
     assert.doesNotMatch(sql, /--|grant [^;]*to (anon|authenticated|public)/)
   }
+  assert.deepEqual(destructiveParts(mig), [], '自動部署不會停下來等人')
   const db = await open()
   await db.exec(down)
+  assert.deepEqual(await sweeps(db), [], '清理的排程也退掉')
   assert.equal((await caps(db, PC, { screen_read: 1 })).error, 'bad_request')
   assert.deepEqual(await caps(db, PC, { ask_show: 2, dm_sync: 1 }), { ok: true })
   await db.exec(mig)
@@ -103,4 +107,18 @@ test('#8930 讀不出來、放太久、一小時問太多次、內容不對', { 
     await db.exec('delete from relay.screen_reads')
   }
   assert.equal((await ask(db)).nobody, true, '超過就當沒有別台')
+})
+
+test('#8930 沒有人再問，過期的畫面也每分鐘清一次，還沒到的不動', { skip }, async () => {
+  const db = await open()
+  const old = await ask(db)
+  await db.exec("update relay.screen_reads set expires_at = now() - interval '1 second'")
+  await caps(db, PH_OLD, { screen_read: 1 })
+  const [job, ...more] = await sweeps(db)
+  assert.deepEqual([job.schedule, more], ['* * * * *', []])
+  await db.query("insert into relay.screen_reads (node, reader, hash, screen) values ($1, $2, $3, '{}')", [PC, PH_OLD, HASH])
+  await db.exec(job.command)
+  const left = (await db.query('select id, reader from relay.screen_reads')).rows
+  assert.deepEqual(left.map(r => r.reader), [PH_OLD])
+  assert.notEqual(left[0].id, old.id)
 })
