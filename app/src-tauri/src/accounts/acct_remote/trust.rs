@@ -77,11 +77,17 @@ pub struct Pending {
     pub vendor: String,
 }
 
+pub(super) const VENDOR_WHY: &str = "這個服務的帳號還不能從這裡切換";
+
+pub(super) fn switch_vendor(vendor: &str) -> Option<&'static str> {
+    ["claude", "grok", "codex"].into_iter().find(|v| *v == vendor && (*v != "codex" || crate::launch::codex_open::desk::manage_on()))
+}
+
 pub fn parse_pending(row: &Value) -> Result<(String, String, String), String> {
     let id = row.get("id").and_then(Value::as_str).filter(|s| is_uuid(s)).ok_or("指令編號不對")?;
     let by = row.get("requested_by").and_then(Value::as_str).filter(|s| valid_node(s)).ok_or("發起端不對")?;
-    if !matches!(row.get("vendor").and_then(Value::as_str), Some("claude" | "grok")) {
-        return Err("目前只支援切換 Claude、Grok 帳號".into());
+    if row.get("vendor").and_then(Value::as_str).and_then(switch_vendor).is_none() {
+        return Err(VENDOR_WHY.into());
     }
     let email = row.get("email").and_then(Value::as_str).and_then(claude_accounts::normalize_email).ok_or("email 格式不對")?;
     Ok((id.to_string(), email, by.to_string()))
