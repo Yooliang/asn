@@ -411,3 +411,31 @@ fn _2706_對話記在哪幾位名下_對照表與各列都算_依代號排_不�
     assert_eq!(dir.session_holders(&s), [p(2)], "同一位不重複");
     assert!(dir.session_holders(&"sess-0002".parse().unwrap()).is_empty(), "別段對話不受影響");
 }
+
+#[cfg(desktop)]
+#[test]
+fn _9256_背景夥伴的步驟_照代號找得到_只給那一位() {
+    use crate::bridge::engines::acp_config::WorkerKey;
+    use crate::bridge::engines::acp_doing::{news_of, of_agy, runs_of, Board};
+    let w = |id: &str| WorkerKey::new(id).unwrap();
+    let dir = directory();
+    let acp = Engine("acp".into());
+    {
+        let mut state = dir.state.write().unwrap();
+        state.workers.insert((acp.clone(), "w1".into()), p(1));
+        state.workers.insert((acp.clone(), "w2".into()), p(2));
+        state.workers.insert((Engine("codex".into()), "w3".into()), p(1));
+    }
+    assert_eq!((dir.by_worker(&acp, "w1"), dir.by_worker(&acp, "w3"), dir.by_worker(&acp, "")), (Some(p(1)), None, None));
+    let board: std::sync::Arc<Board> = Default::default();
+    let first = board.turn(Some(w("w1")), "m1");
+    let _other = board.turn(Some(w("w2")), "m2");
+    board.step(&w("w1"), of_agy(&serde_json::json!({ "step_index": 1, "state": "DONE", "tool_name": "read_file", "tool_info": { "parameters": { "Path": "/w/a.txt" } } })));
+    first.over(true);
+    let runs = runs_of(&board, &dir, &p(1));
+    assert_eq!((runs.len(), runs[0]["mail"].as_str(), runs[0]["steps"][0]["f"].as_str()), (1, Some("m1"), Some("a.txt")), "{runs:?}");
+    assert!(runs_of(&board, &dir, &p(3)).is_empty());
+    let news = news_of(&board, &dir, &w("w2")).unwrap();
+    assert_eq!((news["partner_id"].as_str(), news["run"]["mail"].as_str()), (Some(p(2).to_string().as_str()), Some("m2")));
+    assert!(news_of(&board, &dir, &w("還沒對上號")).is_none());
+}

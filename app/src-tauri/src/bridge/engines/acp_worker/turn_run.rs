@@ -272,8 +272,10 @@ impl Worker {
             self.log(format!("記不下這封開始了 id={}：{e}", job.id));
         }
         let mut keep_mark = false;
+        let doing = crate::bridge::engines::acp_doing::board().turn(self.i.cfg.key(), &job.id);
         let turn = self.run_turn(&job).await;
         let answered = turn.is_ok();
+        doing.over(answered);
         match turn {
             Ok(res) => {
                 self.end_model_trial();
