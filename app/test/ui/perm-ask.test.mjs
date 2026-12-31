@@ -116,7 +116,7 @@ test('守門：框開著時才輪詢、只在前景、關框或切背景就停',
   assert.match(tick, /const cur = pq\.cur/)
   assert.match(tick, /!cur \|\| pq\.busy \|\| pq\.waiting \|\| pq\.result \|\| !screen\.visible\(\)\) return/)
   assert.match(tick, /raw = await api\.permReqList\(\)/)
-  assert.match(tick, /pqNote\(pqList\(raw, pqDeviceName\)\)/, '同一次查到的清單順手更新頂端那一條，不多查一次')
+  assert.match(tick, /const rows = pqList\(raw, pqDeviceName\)\n\s+pqNote\(rows\)/, '同一次查到的清單順手更新頂端那一條，不多查一次')
   assert.match(tick, /if \(out && pq\.cur === cur && !pq\.busy && !pq\.waiting && !pq\.result\)/, '只有純函式說要收（alive===false）才收；null 不收')
   assert.match(tick, /const out = pqWatchOutcome\(pqStill\(raw, cur\.id\), pqExpired\(raw, cur\)\)/, '呈現方式交給純函式')
   assert.match(tick, /pq\.result = out; pqAutoArm\(\)/, '輪詢發現已處理：寫入結果並排自動收框')

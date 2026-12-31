@@ -77,6 +77,7 @@ const defaults = () => {
     { token: 'app.other-account-auto', startsWith: '開', code: [['../supabase/migrations/20261207210000_other_account_auto.sql', /'other_account_auto'\) is distinct from 'false'::jsonb/]] },
     { token: 'app.web-idle', startsWith: '4 小時', code: [['../supabase/functions/_shared/web_idle.ts', /WEB_IDLE_DEFAULT = 240;/]] },
     { token: 'app.photo-location', startsWith: '關', code: [['../supabase/functions/_shared/account_security_start.json', /"keep_photo_location": false/]] },
+    { token: 'app.screen-reading', startsWith: '開', code: [['../supabase/functions/_shared/account_security_start.json', /"screen_reading": true/]] },
     { token: 'launch-remote-control', startsWith: '關', code: [['../supabase/functions/_shared/account_security_start.json', /"remote_control": false/]] },
     { token: 'app.notice-levels', startsWith: '後台各種類的基本分數', code: [['../supabase/migrations/20261216130000_notice_priority.sql', /\('app_crash', 80, true\)/]] },
     { token: 'app.me-status', includes: ['在線'], code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },

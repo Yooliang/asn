@@ -1,8 +1,9 @@
 import { SUB_LAPSED_TEXT, rosterLookup, rosterQuota, subLapsedOf } from '../account/account-roster.mjs'
-import { displayVendorKey, engineLabel } from '../roster/tabs.mjs'
+import { displayVendorKey, engineKey, engineLabel } from '../roster/tabs.mjs'
 import { usageAccountOf } from '../usage/usage-account.mjs'
 import { t } from '../i18n/t.mjs'
 import { partnerLine } from './partner-line.mjs'
+import { SERVICE_ENGINE } from './partner-vendor.mjs'
 
 export const needsAccounts = v => v === 'quota' || v === 'account'
 
@@ -28,6 +29,7 @@ export function rowLineOf(mode, friend, { words = null, now = Date.now(), roster
   if (mode === 'words') return partnerLine(friend, words, now) ?? missing('msg', ROW_LINE_TEXT.noWords)
   if (mode === 'place') return plainRow('tabs', [device, place || ROW_LINE_TEXT.noPlace].filter(Boolean).join('・'))
   if (!needsAccounts(mode)) return null
+  if (engineKey(friend) === SERVICE_ENGINE) return missing(mode === 'quota' ? 'usage' : 'accounts', t('row_line.service_no_account'))
   const used = usageAccountOf(friend, roster)
   if (mode === 'quota') return quotaRow(used?.email ? rosterLookup(roster)(used.vendor, used.email) : null, now)
   const vendor = engineLabel(displayVendorKey(friend))
