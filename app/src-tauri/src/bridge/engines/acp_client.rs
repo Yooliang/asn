@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use super::acp_aside::{Aside, Talk};
+use super::acp_effort::Told;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextRead {
@@ -41,6 +42,7 @@ pub struct AcpClient {
     main: Arc<Mutex<String>>,
     usage: Arc<Mutex<SessionIdTable<ContextRead>>>,
     meta: Arc<Mutex<SessionIdTable<MetaUsage>>>,
+    effort: Arc<Mutex<SessionIdTable<Told>>>,
     left: Left,
     spent: Arc<Mutex<Tally>>,
 }
@@ -136,6 +138,8 @@ impl AcpClient {
         let u2 = usage.clone();
         let meta: Arc<Mutex<SessionIdTable<MetaUsage>>> = Arc::new(Mutex::new(HashMap::new()));
         let m2 = meta.clone();
+        let effort: Arc<Mutex<SessionIdTable<Told>>> = Default::default();
+        let e2 = effort.clone();
         let ulog = o.log.clone();
         let (perm, plan, act) = (o.on_permission.clone(), o.on_plan.clone(), o.on_activity.clone());
         let rpc = Rpc::spawn(SpawnOpts {
@@ -160,6 +164,11 @@ impl AcpClient {
                     let ours = m.pointer("/params/sessionId").and_then(Value::as_str).is_some_and(|s| !s.is_empty() && *main2.lock().unwrap() == s);
                     if let Some(step) = super::acp_doing::of_acp(&u).filter(|_| ours) {
                         aside(Aside::Step(step));
+                    }
+                    if u.get("sessionUpdate").and_then(Value::as_str) == Some("config_option_update") {
+                        if let Some(told) = e2.lock().unwrap().get_mut(m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("")) {
+                            told.heard(&u);
+                        }
                     }
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
@@ -216,7 +225,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, main, usage, meta, left, spent })
+        Ok(AcpClient { rpc, chunks, main, usage, meta, effort, left, spent })
     }
 
     pub fn pid(&self) -> u32 {
@@ -256,6 +265,7 @@ impl AcpClient {
         let sid = r.get("sessionId").and_then(Value::as_str).map(String::from).ok_or(RpcError { message: "session/new: 沒有回 sessionId".into(), code: None })?;
         self.keep_only(&sid);
         self.remember_limit(&sid, &r);
+        self.effort.lock().unwrap().entry(sid.clone()).or_default().opened(&r);
         Ok((sid, r))
     }
     pub async fn set_model(&self, sid: &str, model_id: &str) -> Result<(), RpcError> {
@@ -264,10 +274,21 @@ impl AcpClient {
         self.apply_limit(sid, limit);
         Ok(())
     }
-    pub async fn set_option(&self, sid: &str, option_id: &str, value: &str) -> Result<Value, RpcError> {
+    async fn send_option(&self, sid: &str, option_id: &str, value: &str) -> Result<Value, RpcError> {
         let r = self.rpc.request("session/set_config_option", json!({ "sessionId": sid, "configId": option_id, "value": value }), REQUEST_TIMEOUT_MS).await?;
+        self.effort.lock().unwrap().entry(sid.to_string()).or_default().heard(&r);
+        Ok(r)
+    }
+    pub async fn set_option(&self, sid: &str, option_id: &str, value: &str) -> Result<Value, RpcError> {
+        let r = self.send_option(sid, option_id, value).await?;
         self.apply_limit(sid, None);
         Ok(r)
+    }
+    pub async fn set_effort(&self, sid: &str, option_id: &str, level: &str) -> Result<(), RpcError> {
+        self.send_option(sid, option_id, level).await.map(|_| ())
+    }
+    pub fn effort(&self, sid: &str) -> Told {
+        self.effort.lock().unwrap().get(sid).cloned().unwrap_or_default()
     }
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
         self.reopen("session/load", sid, cwd).await
@@ -280,6 +301,7 @@ impl AcpClient {
         self.chunks.lock().unwrap().insert(sid.to_string(), Talk::default());
         *self.main.lock().unwrap() = sid.to_string();
         self.remember_limit(sid, &r);
+        self.effort.lock().unwrap().entry(sid.to_string()).or_default().opened(&r);
         Ok(r)
     }
     pub fn cancel(&self, sid: &str) {
@@ -342,6 +364,7 @@ impl AcpClient {
         self.usage.lock().unwrap().retain(|k, _| k == sid);
         *self.spent.lock().unwrap() = Tally::default();
         self.meta.lock().unwrap().retain(|k, _| k == sid);
+        self.effort.lock().unwrap().retain(|k, _| k == sid);
     }
     pub fn lost(&self) -> Vec<String> {
         self.chunks.lock().unwrap().values_mut().flat_map(Talk::lost).collect()

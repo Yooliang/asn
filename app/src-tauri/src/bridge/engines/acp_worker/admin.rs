@@ -1,7 +1,7 @@
-//! 工作者的遠端管理（詳情、重開、換班接手）。放在 acp_worker 的子模組，才讀得到它的私有欄位。
-//! 只動收發室自己啟動、記錄在案的驅動程序：結束的是驅動回報的那個 pid（帳本上的那一個），絕不用名稱比對找程序。
 use super::Worker;
 use crate::bridge::engines::acp_config::WorkerCfg;
+use crate::bridge::engines::acp_effort::{no_effort, Told, EFFORTS_FILE};
+use crate::bridge::engines::acp_models;
 use crate::partner::id::DisplayName;
 use std::path::Path;
 use std::sync::Arc;
@@ -72,6 +72,7 @@ pub struct WorkerSnapshot {
     pub has_session: bool,
     pub load_session: Option<bool>,
     pub compactions: Option<u64>,
+    pub effort: Told,
 }
 
 impl Worker {
@@ -99,6 +100,7 @@ impl Worker {
             },
             has_session: !self.i.store.get(cfg).is_empty(),
             load_session: d.as_ref().and_then(|d| d.load_session()),
+            effort: d.as_ref().map(|d| d.effort()).unwrap_or_default(),
             compactions: {
                 if let Some(d) = d.as_ref() {
                     self.flush_compactions(d);
@@ -302,11 +304,15 @@ impl Worker {
                 return Err(crate::bridge::engines::acp_models::not_listed(model, &list));
             }
             let pid = d.pid();
-            let m = model.to_string();
-            run_blocking(async move { d.set_model(m).await }, SET_MODEL_WAIT)??;
+            let (m, on) = (model.to_string(), d.clone());
+            run_blocking(async move { on.set_model(m).await }, SET_MODEL_WAIT)??;
             self.st.lock().unwrap().model = model.to_string();
             let saved = self.save_model(models_file, model);
             self.log(format!("遠端管理：切換模型為 {model}（原生切換，沒有重開）"));
+            let me = self.clone();
+            if let Err(e) = run_blocking(async move { me.restore_effort(&d).await }, SET_MODEL_WAIT) {
+                self.log(format!("saved thinking effort after switching to {model}: {e}"));
+            }
             let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
 
             return Ok((pid, false, saved));
@@ -327,6 +333,39 @@ impl Worker {
         self.warm();
         let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
         Ok((pid, true, saved))
+    }
+
+    pub fn admin_set_effort(self: &Arc<Self>, level: &str) -> Result<(u32, bool), String> {
+        let d = {
+            let s = self.st.lock().unwrap();
+            if !s.admin_stopped {
+                Self::admin_busy(&s)?;
+            }
+            s.driver.clone().filter(|d| d.alive() && !s.admin_stopped).ok_or_else(|| crate::i18n::text("zh-Hant", "acp.effort_down", &[]))?
+        };
+        let e = d.effort().current.ok_or_else(no_effort)?;
+        if !e.has(level) {
+            return Err(e.not_listed(level));
+        }
+        let (pid, want) = (d.pid(), level.to_string());
+        run_blocking(async move { d.set_effort(want).await }, SET_MODEL_WAIT)??;
+        let saved = self.effort_key().ok_or_else(|| "no usable worker id".to_string()).and_then(|k| acp_models::set(&self.i.work_dir.join(EFFORTS_FILE), &k, level));
+        self.log(format!("thinking effort set to {level} without a restart{}", saved.as_ref().err().map(|e| format!(", not remembered: {e}")).unwrap_or_default()));
+        Ok((pid, saved.is_ok()))
+    }
+
+    fn effort_key(&self) -> Option<crate::bridge::engines::acp_config::WorkerKey> {
+        self.i.cfg.key().filter(|k| !self.i.store.is_shared(k))
+    }
+
+    pub(super) async fn restore_effort(&self, d: &Arc<dyn super::Driver>) {
+        let Some(want) = self.effort_key().and_then(|k| acp_models::load(&self.i.work_dir.join(EFFORTS_FILE), &|m| self.log(m)).remove(&k)) else { return };
+        let Some(e) = d.effort().current.filter(|e| e.now != want) else { return };
+        let done = if e.has(&want) { d.set_effort(want.clone()).await } else { Err(format!("this model offers {:?}", e.levels)) };
+        self.log(match done {
+            Ok(()) => format!("saved thinking effort {want} applied"),
+            Err(why) => format!("saved thinking effort {want} was not applied, staying on {}: {why}", e.now),
+        });
     }
 
     fn save_model(&self, file: &Path, model: &str) -> bool {

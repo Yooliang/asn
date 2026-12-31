@@ -5,6 +5,7 @@ use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_aside::Aside;
 use super::acp_client::{AcpClient, AcpOpts};
+use super::acp_effort::Told;
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
 use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Guard, Job, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
@@ -118,6 +119,14 @@ impl Driver for AcpDriver {
             self.sh.models.lock().unwrap().1 = Some(model);
             Ok(())
         })
+    }
+    fn effort(&self) -> Told {
+        let sid = self.session_id();
+        self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map(|c| c.effort(&sid)).unwrap_or_default()
+    }
+    fn set_effort(&self, level: String) -> BoxFut<'_, Result<(), String>> {
+        let client = self.sh.client.lock().unwrap().clone().filter(|c| c.alive());
+        Box::pin(super::acp_effort::switch(client, self.session_id(), level, self.a.log.clone()))
     }
     fn touch(&self) {
         self.sh.last_activity.store(now_ms(), Ordering::SeqCst);

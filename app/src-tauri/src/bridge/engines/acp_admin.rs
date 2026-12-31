@@ -28,11 +28,12 @@ pub trait AcpAdmin: Send + Sync {
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
     }
-    /// 移除這個夥伴：結束程序，從名冊與記下的模型刪掉；中途失敗就回報做到哪一步
+    fn set_effort(&self, _key: &WorkerKey, _level: &str) -> Result<Value, String> {
+        Err(super::acp_effort::no_effort())
+    }
     fn remove(&self, _key: &WorkerKey) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能移除這類工作者".into())
     }
-    /// 改名：對話與工作資料夾不變，用新名字重開；中途失敗就恢復原名
     fn rename(&self, _key: &WorkerKey, _new_name: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能替這類工作者改名".into())
     }
@@ -396,7 +397,7 @@ impl AcpAdmin for AcpAdminImpl {
         let s = self.find(key)?.snapshot();
         let model = Some(s.model.trim()).filter(|m| !m.is_empty());
         let [r, w, e, n] = s.permissions;
-        Some(json!({
+        Some(s.effort.told_in(json!({
             "pid": s.pid,
             "model": model,
             "engine": s.engine_label,
@@ -409,7 +410,7 @@ impl AcpAdmin for AcpAdminImpl {
             "has_session": s.has_session,
             "load_session": s.load_session,
             "compactions": s.compactions,
-        }))
+        })))
     }
 
     fn restart(&self, key: &WorkerKey) -> Result<Value, String> {
@@ -439,6 +440,11 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "acp", "pid": pid, "model": model, "restarted": restarted, "saved": saved }))
     }
 
+    fn set_effort(&self, key: &WorkerKey, level: &str) -> Result<Value, String> {
+        let (pid, saved) = self.find(key).ok_or_else(|| self.missing(key))?.admin_set_effort(level)?;
+        Ok(json!({ "kind": "acp", "pid": pid, "effort": level, "restarted": false, "effort_saved": saved }))
+    }
+
     fn remove(&self, key: &WorkerKey) -> Result<Value, String> {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let (in_partners, in_adopted) = self.memberships(key, "移除")?;
@@ -464,7 +470,7 @@ impl AcpAdmin for AcpAdminImpl {
             })
             .map_err(|e| half(REMOVE_HALF_ADOPTED, "接手夥伴的記錄沒清掉，重啟 ASN 後它會回來", e))?;
         }
-        super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
+        super::acp_models::remove(&self.models_file, key).and_then(|_| super::acp_models::remove(&self.models_file.with_file_name(super::acp_effort::EFFORTS_FILE), key)).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
 
@@ -595,7 +601,6 @@ pub mod by_shown {
     pub struct ByShown(pub Arc<dyn AcpAdmin>);
 
     impl ByShown {
-        /// 沒有叫這個名字的就交一把不存在的鍵，回覆是管理入口自己的「找不到」
         fn key(&self, shown: &str) -> WorkerKey {
             self.0.key_of(shown).unwrap_or_else(|| WorkerKey::new("test-no-such-worker").unwrap())
         }
@@ -616,6 +621,9 @@ pub mod by_shown {
         }
         pub fn set_model(&self, shown: &str, model: &str) -> Result<Value, String> {
             self.0.set_model(&self.key(shown), model)
+        }
+        pub fn set_effort(&self, shown: &str, level: &str) -> Result<Value, String> {
+            self.0.set_effort(&self.key(shown), level)
         }
         pub fn remove(&self, shown: &str) -> Result<Value, String> {
             self.0.remove(&self.key(shown))
