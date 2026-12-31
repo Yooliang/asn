@@ -30,6 +30,7 @@
   - 結束碼沿用：0 正常、2 設定錯（找不到金鑰、建不了資料夾）、3 另一個收信者在跑。
 - `asn-cli inbox [--all|--unread|--json|--done <id>…]`：讀 `inbox.jsonl`、標記已處理（寫 `done.jsonl`，可給前 8 碼以上唯一前綴；帳本裡的信記在帳本）。只讀本機檔案，不連後台。收信的程式沒在跑、登入失效、連不上超過 3 分鐘時，另外在標準錯誤寫一行（主機把狀況記在 `<ASN_HOME>/machine-<節點>/inbox/host-state`，#7975）；信照列、結束碼與 `--json` 的輸出不變。輸出格式照 `inbox.mjs`（抬頭、寄件人說明、內文跳脫、附件下載提示）。回信是代理自己呼叫 `asn-cli send --to <from_node>/<from_agent> --reply-to <id> … (--reply|--no-reply)`，橋不自動回。
 - 代理回報自己的狀況（`asn-cli report ok｜limit｜quota｜usage`，#9240）：額度用完、登入失效、額度剩多少、型號、位置和對話用量只有代理自己知道，記在 `<ASN_HOME>/machine-<節點>/inbox/report.json`，指令寫、橋讀。額度用完和登入失效蓋過忙閒；額度用完到恢復時間就自己消失，不知道時間的一小時後消失，登入失效要代理回報 `ok` 才消失。額度併進這台原本的帳號回報，這台自己讀得到的不蓋掉。要先設 `ASN_CLI_UNATTENDED=1`。程式在 `src/inbox_mode/report.rs`、`src/cli/report_cmd.rs`。
+- 主人在 ASN 看詳情、改名（#9236）：收件匣模式收到門鈴、即時連線或輪詢時取走操作，只認自己那一位。詳情回型號、位置、開始時間、忙閒和上下文，沒回報過的不寫；改名用原本的夥伴編號，後台收下才算數，存在 `<ASN_HOME>/machine-<節點>/inbox/name.json`，重開和 `asn-cli send` 都用新名字，之後主機把 `ASN_INBOX_NAME` 改成別的就以主機為準。改名後的第一份名單帶 `renamed_from`，群組裡的名字才會跟著改。其他操作沒有視窗可以做，當場回失敗。後台要把這台當雲端夥伴，ASN 的選單才會出現（#9240 第 6 項）。程式在 `src/inbox_mode/ops.rs`。
 - 無人值守寄信（`ASN_CLI_UNATTENDED`）：收件匣節點上的 cron、腳本或 `claude -p` 沒有 Claude 視窗，原本 `asn-cli send` 會被「只有在 Claude 視窗裡執行才能寄信」擋下。三個條件**同時成立**才放行，預設全關：
   1. 不是 Windows（Windows 永遠要視窗驗證；在 Windows 上建資料夾加環境變數也繞不過）；
   2. 執行 `asn-cli` 的環境有 `ASN_CLI_UNATTENDED=1`（也認 true／yes／on）。注意是 **cli 這一側**的環境（cron 的 crontab、腳本的 export、代理的環境），不是 systemd 單元的環境；

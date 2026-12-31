@@ -15,6 +15,7 @@ pub struct Report {
     pub at: u64,
     pub model: Option<String>,
     pub cwd: Option<String>,
+    pub started_at: Option<u64>,
     pub context_used: Option<u64>,
     pub context_limit: Option<u64>,
     pub usage: Option<Usage>,

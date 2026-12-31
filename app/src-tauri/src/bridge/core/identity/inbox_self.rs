@@ -17,11 +17,22 @@ pub struct InboxSelf {
     dropped_told: Vec<String>,
     usage_sent: Option<Value>,
     unread_told: Option<String>,
+    listed: Vec<Window>,
+    was: Option<String>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Renamed {
+    Done,
+    Refused,
+    Taken,
+    NotNow,
+    Unknown,
 }
 
 impl InboxSelf {
     pub fn new(dir: &Path) -> InboxSelf {
-        InboxSelf { identity: Identity::new(), dir: dir.to_path_buf(), claim_off: false, sync_off: false, claim_warned: false, sync_warned: false, unsaved_told: false, dropped_told: Vec::new(), usage_sent: None, unread_told: None }
+        InboxSelf { identity: Identity::new(), dir: dir.to_path_buf(), claim_off: false, sync_off: false, claim_warned: false, sync_warned: false, unsaved_told: false, dropped_told: Vec::new(), usage_sent: None, unread_told: None, listed: Vec::new(), was: None }
     }
 
     pub fn unread(&mut self, why: Option<String>, log: &(dyn Fn(&str) + Sync)) {
@@ -50,6 +61,48 @@ impl InboxSelf {
         self.save(now, log);
         self.claim(api, windows, now, log).await;
         self.report(api, windows, usage, now, log).await;
+        self.listed = windows.to_vec();
+    }
+
+    pub fn is_me(&self, asked: Option<&PartnerId>) -> bool {
+        asked.is_some() && self.listed.first().and_then(|me| me.partner_id.as_ref()) == asked
+    }
+
+    pub fn renamed(&mut self, was: String) {
+        self.was.get_or_insert(was);
+    }
+
+    pub fn name_before(&self) -> Option<String> {
+        self.was.clone()
+    }
+
+    pub fn name_told(&mut self) {
+        self.was = None;
+    }
+
+    pub async fn rename<A: MailApi>(&self, api: &A, to: &str) -> Renamed {
+        if self.sync_off {
+            return Renamed::NotNow;
+        }
+        let mut ready: Vec<Window> = self.listed.iter().filter(|w| w.partner_id.as_ref().is_some_and(|id| !self.identity.is_unreported(id))).cloned().collect();
+        let Some(me) = ready.first_mut().filter(|w| w.worker_id.as_deref() == Some(INBOX_WORKER_ID)) else { return Renamed::NotNow };
+        me.name = to.to_string();
+        let Some(id) = me.partner_id.clone() else { return Renamed::NotNow };
+        if !roster::partner_sync_dups(&ready).is_empty() {
+            return Renamed::Taken;
+        }
+        match api.call("partner_sync", Some(roster::partner_body_with_usage(&ready, None, &[]))).await {
+            Ok(v) => {
+                let answer = roster::parse_partner_answer(&v);
+                let done = answer.accepted.contains(&id) || answer.replaced.iter().any(|(from, _)| *from == id);
+                if done { Renamed::Done } else { Renamed::Refused }
+            }
+            Err(e) => match crate::cli::http_status(&e) {
+                Some(400) => Renamed::Refused,
+                Some(401..=499) => Renamed::NotNow,
+                _ => Renamed::Unknown,
+            },
+        }
     }
 
     pub fn who(&self, address: &str) -> Option<PartnerId> {

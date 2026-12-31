@@ -89,6 +89,7 @@ fn cfg_for(dir: &Path) -> InboxCfg {
         roster_403_retry_ms: 3_600_000,
         legacy_env: Vec::new,
         scan: |_| vec![],
+        ops: None,
     }
 }
 
