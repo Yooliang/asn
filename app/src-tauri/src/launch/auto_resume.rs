@@ -1,10 +1,3 @@
-//! 電腦重開後自動接回夥伴（#767）。
-//! 只在「真的換了一次開機」才接：存檔（known-partners.json，與 #766 共用）記的開機時間和現在不同，而且不是使用者自己結束 ASN 的。
-//! 只接 ASN 開的 Claude 視窗，用原本的對話編號與原本的權限旗標；一次一個，等它出現在 session 檔才開下一個。
-//! 這裡不代答任何提示：停在信任、略過權限警告、權限框的視窗不會產生 session 檔，算失敗，視窗留著給本人處理；
-//! 信的部分照 #766：接不回來的夥伴，信留著等到 12 小時。
-//! 未登入就全部停下，等重新登入再接（同樣的權杖開再多視窗也只會失敗）；空記憶體低於 3 GB 暫停。整個流程最多 12 小時。
-//! 結果寫進狀態檔給畫面顯示「已自動接回 N 位」與接不回來的名字，不含對話內容。
 use super::mux_watch::Member;
 use crate::bridge::known::{same_boot, KnownEntry};
 use crate::partner::id::{PartnerId, SessionId};
@@ -18,6 +11,8 @@ mod perm;
 pub use perm::{perm_args_from_argv, perm_args_from_cmdline};
 pub(crate) use perm::{with_recorded_perm, PERM_UNREAD};
 pub mod pending;
+mod pi_side;
+use pi_side::{is_pi, resumable};
 mod reason;
 mod codex;
 #[cfg(term_host)]
@@ -58,7 +53,6 @@ const BYPASS_FLAG: &str = "--dangerously-skip-permissions";
 const ALLOW_BYPASS_FLAG: &str = "--allow-dangerously-skip-permissions";
 const MODE_FLAG: &str = "--permission-mode";
 
-const PI_MANUAL: &str = "pi 視窗還不會自動接回，請手動喚醒";
 const TOO_MANY: &str = "一次要接回的夥伴太多，這位請手動喚醒";
 const NOT_SEEN: &str = "視窗開了，但一直沒看到它上線，可能停在確認畫面，請到它的視窗看一下";
 const NOT_SEEN_SHOWN: &str = "視窗開了，但一直沒看到它上線，可能停在確認畫面。它原本是隱藏的，已經把它的視窗顯示出來，請到它的視窗看一下";
@@ -171,7 +165,7 @@ pub fn pick(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>
 }
 
 fn eligible(entries: Vec<KnownEntry>, archived: &std::collections::HashSet<PartnerId>) -> Vec<KnownEntry> {
-    let opened: Vec<KnownEntry> = entries.into_iter().filter(|e| e.facts.asn_opened && (e.engine == "claude" || e.engine == "pi" || codex::back(e))).collect();
+    let opened: Vec<KnownEntry> = entries.into_iter().filter(|e| e.facts.asn_opened && resumable(e)).collect();
     latest_per_session(opened).into_iter().filter(|e| !e.id.as_ref().is_some_and(|id| archived.contains(id))).collect()
 }
 
@@ -193,8 +187,8 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             deps.finished(&entries[i - 1]);
         }
         let mut fail = |st: &mut Status, why: String| st.failed.push(Failed { name: e.name.clone(), reason: why });
-        if e.engine != "claude" && !codex::back(e) {
-            fail(&mut st, PI_MANUAL.to_string());
+        if !resumable(e) {
+            fail(&mut st, crate::i18n::text("zh-Hant", "partner.resume_by_hand", &[]));
             continue;
         }
         if i >= MAX_ENTRIES {
@@ -274,7 +268,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             let shown = deps.reveal(e);
             fail(&mut st, (if shown { NOT_SEEN_SHOWN } else { NOT_SEEN_HIDDEN }).to_string());
         } else {
-            fail(&mut st, NOT_SEEN.to_string());
+            fail(&mut st, if is_pi(e) { pi_side::not_seen() } else { NOT_SEEN.to_string() });
         }
         push(&st, "running");
         if i + 1 < entries.len() {
@@ -312,7 +306,7 @@ pub fn crash_entries(members: &[Member], known: Vec<KnownEntry>, archived: &std:
         .iter()
         .filter(|m| !archived.contains(&m.id))
         .filter_map(|m| {
-            let found = known.iter().find(|e| e.id.as_ref() == Some(&m.id) && (e.engine == "claude" || codex::back(e))).map(|e| newest_row_of_session(&known, e));
+            let found = known.iter().find(|e| e.id.as_ref() == Some(&m.id) && resumable(e)).map(|e| newest_row_of_session(&known, e));
             let row = found.unwrap_or_else(|| KnownEntry {
                 id: Some(m.id.clone()),
                 name: m.label.clone(),
@@ -604,15 +598,22 @@ impl Deps for RealDeps {
         }
     }
     fn live(&self, e: &KnownEntry) -> bool {
+        let in_term = |id: &PartnerId| super::term::global().is_some_and(|t| t.partner_alive(id));
+        if is_pi(e) {
+            return e.id.as_ref().is_some_and(in_term) || pi_side::Pi::real().live(e, self.now());
+        }
         if codex::back(e) {
             return codex::is_open(e);
         }
-        already_live_for(&super::switch::RealOs, &super::console::read_every_session(&self.sessions), &e.facts.session, e.id.as_ref(), &|id| super::term::global().is_some_and(|t| t.partner_alive(id)))
+        already_live_for(&super::switch::RealOs, &super::console::read_every_session(&self.sessions), &e.facts.session, e.id.as_ref(), &in_term)
     }
     fn unclaim(&self, e: &KnownEntry) {
         release_for(e);
     }
     fn still_starting(&self, e: &KnownEntry) -> bool {
+        if is_pi(e) {
+            return pi_side::Pi::real().starting(e, self.launched.pid_of(e));
+        }
         if codex::back(e) {
             return crate::bridge::engines::codex_ops::window_of_session(&super::switch::RealOs, &e.facts.session).is_some();
         }
@@ -627,6 +628,11 @@ impl Deps for RealDeps {
         super::cwds::allow_consented(&mut config, &e.facts.cwd, &self.data_dir);
         super::win_term::clear_native_why();
         self.reset.begin();
+        if is_pi(e) {
+            pi_side::reopen(&config, e, self.now(), &self.launched)?;
+            self.note_native(e);
+            return Ok(());
+        }
         if codex::back(e) {
             let pid = codex::open(&config, e, &super::codex_open::desk::RealDesk)?;
             self.launched.record(&e.facts.session, &e.name, pid);
@@ -657,6 +663,9 @@ impl Deps for RealDeps {
         super::console::show_partner_window(&e.engine, &self.launched.shown_as(e), self.launched.pid_of(e))
     }
     fn appeared(&self, e: &KnownEntry) -> bool {
+        if is_pi(e) {
+            return pi_side::Pi::real().online(e, self.now());
+        }
         if codex::back(e) {
             return codex::is_open(e);
         }
@@ -762,6 +771,8 @@ mod log_tests;
 mod partner_live_tests;
 #[cfg(test)]
 mod no_record_tests;
+#[cfg(test)]
+mod pi_run_tests;
 mod reset_note;
 #[cfg(test)]
 mod reset_2498_tests;
