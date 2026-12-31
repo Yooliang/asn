@@ -525,7 +525,7 @@ pub fn redact(s: &str) -> String {
     t.into_owned()
 }
 
-fn clip(s: &str, n: usize) -> String {
+pub(super) fn clip(s: &str, n: usize) -> String {
     let t = redact(s);
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
     if t.chars().count() > n { format!("{}…", t.chars().take(n).collect::<String>()) } else { t.to_string() }
