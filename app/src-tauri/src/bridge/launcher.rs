@@ -70,6 +70,7 @@ pub trait LaunchEnv: Send + Sync {
     fn models(&self) -> Value {
         Value::Null
     }
+    fn own_logins(&self) -> Vec<(String, &'static str)> { Vec::new() }
     fn remote_consent(&self) -> bool {
         false
     }
@@ -119,7 +120,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     }
     match p.mode {
         LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi" || crate::launch::codex_open::desk::opens_remotely(&p.engine),
-        LaunchMode::Background => vendor_adapter::by_launch_key(id).is_some_and(|v| v.remote_background()) && p.engine == "acp",
+        LaunchMode::Background => (own_login::is_own(id) || vendor_adapter::by_launch_key(id).is_some_and(|v| v.remote_background())) && p.engine == "acp",
     }
 }
 
@@ -302,6 +303,9 @@ impl LaunchEnv for SystemEnv {
     fn models(&self) -> Value {
         crate::agent_tools::models::report_value()
     }
+    fn own_logins(&self) -> Vec<(String, &'static str)> {
+        own_login::of_this_computer()
+    }
     fn remote_consent(&self) -> bool {
         super::remote_management_on(&self.data_dir)
     }
@@ -415,6 +419,7 @@ impl Launcher {
             Ok(c) => {
                 *self.warned.lock().unwrap() = String::new();
                 let mut s = summary(&c);
+                own_login::put(&mut s["profiles"], &self.env.own_logins());
                 s["launch_model"] = json!(true);
                 s["launch_model_vendors"] = json!(remote_model_vendors());
                 if c.profiles.values().any(|p| p.engine == "pi") {
@@ -776,6 +781,7 @@ mod fresh;
 mod open_titles; pub use open_titles::{codex_titles, open_titles};
 mod late;
 mod late_keep;
+mod own_login;
 mod self_verify;
 mod remember;
 mod hints;

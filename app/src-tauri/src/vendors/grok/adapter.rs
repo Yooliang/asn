@@ -1,5 +1,6 @@
-use crate::vendor_adapter::{ModelList, ModelRows, Resting, VendorAdapter};
+use crate::vendor_adapter::{Menu, ModelList, ModelRows, Resting, VendorAdapter};
 
+pub mod menu;
 pub mod screen;
 
 pub struct Grok;
@@ -32,6 +33,10 @@ impl VendorAdapter for Grok {
 
     fn resting(&self, screen: &str) -> Option<Resting> {
         Some(if screen::processing(screen) { Resting::Working } else { screen::input_box(screen) })
+    }
+
+    fn menu(&self, screen: &str) -> Option<Menu> {
+        menu::read(screen)
     }
 
     fn model_list(&self) -> ModelList {
