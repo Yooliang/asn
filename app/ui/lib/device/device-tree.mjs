@@ -118,7 +118,6 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     const vendors = [...keys].sort((a, b) => engineRank(a) - engineRank(b) || a.localeCompare(b)).map(k => {
       const list = accts[k] ?? []
       const v = accountView(list, { loggedOut: isSelf && (k === 'claude' || k === 'codex') })
-      // Claude 與 Grok 的帳號能切換，而且對方電腦的 ASN 要在線、至少有兩個帳號
       const canPick = (k === 'claude' || k === 'grok') && !isSelf && list.length >= 2
       const switchable = canPick && rep?.asnOnline === true
       const via = k === 'pi' ? piBackends(mine) : []
