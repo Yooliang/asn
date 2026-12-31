@@ -3,7 +3,7 @@ import { opLineNote, runFor } from '../../lib/mobile/mobile-ops.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { focusMenu, openedByKey } from '../../lib/core/menu-keys.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
-import { chatBarApi, launchApi, localTermApi, opsApi, partnerNoticeApi } from './ops-transport.mjs'
+import { chatBarApi, launchApi, localTermApi, opDialogApi, opsApi, partnerNoticeApi } from './ops-transport.mjs'
 import { DISMISS_PENDING_KEY, applyLaunchStuck, dismissPending, resolvePending, settlePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import { placeMenu } from '../../lib/roster/menu-place.mjs'
@@ -12,6 +12,8 @@ import { winSize } from '../../lib/core/win-size.mjs'
 import { createOpRunner, loadOpsContext, makeOpRun, pageFlights } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
 import { dialogWatching } from '../../lib/launch/launch-stage.mjs'
+import { termUnnamed } from '../../lib/mobile/mobile-launch.mjs'
+import { t } from '../../lib/i18n/t.mjs'
 import { initialOpsCtx, opNeverWorks, sharedWhy } from '../../lib/partner/partner-ops.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
 import { NOTE_KEY } from '../../lib/partner/partner-note.mjs'
@@ -19,9 +21,10 @@ import {
   collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
   launchFailedNoticeText, shouldActOnLaunchTimeout, termServiceTrustNoticeText
 } from '../../lib/partner/partner-launch-notify.mjs'
-import { bindSwitchAsk, canOfferModelSwitch, createModelSwitcher } from '../../lib/launch/model-switch.mjs'
+import { bindSwitchAsk, modelRoute } from '../../lib/launch/model-switch.mjs'
+import { modelSwitcherFor } from '../../lib/launch/model-switchers.mjs'
 import {
-  barSlots, friendEngine, groupMenuItems, partnerMenuItems
+  barSlots, groupMenuItems, partnerMenuItems
 } from '../../lib/chat/actionbar.mjs'
 import { arrangeMenu } from '../../lib/partner/partner-menu.mjs'
 import { pinMenuItem } from '../../lib/chat/chat-pins.mjs'
@@ -82,7 +85,7 @@ export function openPartnerOp(it) {
   const f = buddyMenuFriend.value
   if (!f || !it?.ok) return
   closeBuddyMenu()
-  if (it.key === 'model' && canOfferModelSwitch(f, { selfNode: info.node, engine: friendEngine(f) })) { Object.assign(modelPick, { open: true, friend: f, busy: false }); return }
+  if (it.key === 'model' && modelRoute(f, info.node) !== 'op') { Object.assign(modelPick, { open: true, friend: f, busy: false }); return }
   if (it.key === DISMISS_PENDING_KEY && f.pending === true) { launchPending.value = dismissPending(launchPending.value, f.id); return }
   if (it.key === 'archive' || it.key === 'unarchive') { void setArchived(f, it.key === 'archive'); return }
   if (it.key === NOTE_KEY) { Object.assign(noteDlg, { open: true, friend: f }); return }
@@ -108,7 +111,8 @@ export async function handoverFromCard(friend, e) {
 }
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
 export const modelPick = reactive({ open: false, friend: null, busy: false })
-export const modelSwitcher = createModelSwitcher({ transport: chatBarApi, log: m => console.info('[ASN]', m) })
+export const modelSwitcher = computed(() => modelSwitcherFor(modelPick.friend, { selfNode: info.node, api: opDialogApi, local: chatBarApi }))
+export const onModelRun = opRunner.onRun(() => modelPick.friend)
 export function closeModelPick() { closeUnlessBusy(modelPick) }
 bindSwitchAsk(watch, modelPick, () => friends.value.find(f => f.id === modelPick.friend?.id))
 export function onModelRecord(e) { if (e.friendId && !isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, undefined, e.look) }
@@ -177,9 +181,8 @@ async function pollLaunchResults() {
         console.info('[ASN] 開新夥伴失敗', fail.detail)
         showLaunchNotice(launchFailedNoticeText(fail.name, fail.detail))
       }
-      // 開好了而且那台回報了實際用的型號：用不打斷操作的右下角提示告訴使用者（沒回報就不講型號，不拿選的值頂替）
+      for (const row of rows.filter(termUnnamed)) showLaunchNotice({ title: t('launch.term_unnamed_title'), body: row.detail })
       for (const ok of collectLaunchModelUsed(rows, trackSnap)) showLaunchOkToast(ok)
-      // 已經有結果（開好或失敗）的追蹤項目從清單拿掉
       for (const row of rows) {
         if (row.status === 'ok' || row.status === 'failed') {
           launchTrack.value = launchTrack.value.filter(t => t.id !== row.id)

@@ -31,11 +31,11 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 closeAtEnd()
 
 async function boot({ upgrade = true } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text not null default 'active');
-    insert into relay.nodes(id) values ('PC'), ('PC2'); insert into relay.nodes(id, status) values ('GONE', 'revoked');`)
-  if (upgrade) await db.exec(mig)
+    insert into relay.nodes(id) values ('PC'), ('PC2'); insert into relay.nodes(id, status) values ('GONE', 'revoked');`]
+  if (upgrade) steps.push(mig)
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   const set = async (n, v, i) => (await q('select public.asn_relay_set_remote_flags($1, $2, $3) r', [n, v, i]))[0].r
   const get = async n => (await q('select remote_view v, remote_input i, remote_flags_at at from relay.nodes where id = $1', [n]))[0]
