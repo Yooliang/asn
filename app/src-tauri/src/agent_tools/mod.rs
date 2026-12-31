@@ -31,8 +31,11 @@ fn checked_at() -> String {
 
 fn row(def: &catalog::ToolDef) -> ToolDetectRow {
     let binary_found = binary_on_path(&def.binary);
-    // 只有寫好「驗過再執行」流程的工具、而且在 Windows 上，才算能由 ASN 安裝（#933：不執行下載來的腳本）
-    let install_available = def.install == InstallKind::Verified && cfg!(windows);
+    let install_available = match def.install {
+        InstallKind::Verified => cfg!(windows),
+        InstallKind::Npm => crate::agent_setup::npm_install::ready(),
+        InstallKind::Manual => false,
+    };
     let login_available = binary_found && !def.login_argv.is_empty();
     ToolDetectRow {
         id: def.id.clone(),
@@ -172,9 +175,9 @@ mod tests {
     }
 
     #[test]
-    fn 能安裝的只有_windows_上的_claude_codex_agy() {
+    fn 能安裝的只有_windows_上的_claude_codex_agy_和有_npm_時的_pi() {
         for def in tools() {
-            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str());
+            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str()) || def.id == "pi" && crate::agent_setup::npm_install::ready();
             assert_eq!(row(def).install_available, want, "{}", def.id);
         }
     }
@@ -184,7 +187,7 @@ mod tests {
         for def in tools() {
             let r = row(def);
             if r.install_available {
-                assert!(r.install_blurb.contains("驗過數位簽章"), "{}：{}", def.id, r.install_blurb);
+                assert!(r.install_blurb.contains("驗過數位簽章") || r.install_blurb.contains("核對過 npm 的簽章"), "{}：{}", def.id, r.install_blurb);
             } else {
                 assert!(r.install_blurb.contains("官網"), "{}：{}", def.id, r.install_blurb);
                 assert!(!r.install_blurb.contains("將從"), "{}：{}", def.id, r.install_blurb);

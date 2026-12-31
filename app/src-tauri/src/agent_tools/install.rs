@@ -1,9 +1,3 @@
-//! 使用者明確按下安裝後，才呼叫安裝流程；成功後可選擇開啟「登入用」終端機（不是一般啟動捷徑）。
-//!
-//! #933：ASN **不執行任何下載來的腳本**（不 `irm 網址 | iex`、不 `curl | sh`、不 `npm install -g`）。
-//! 能一鍵安裝的只有清單標 `verified` 的工具，走 `agent_setup` 裡「下載、比對雜湊、驗數位簽章，通過才執行」的流程；
-//! 其他一律回「請到官網安裝」，不啟動任何子程序。新增一家要先在 `agent_setup` 寫好驗證式安裝，再把清單改成 `verified`。
-
 use super::catalog::{tool, InstallKind, ToolDef};
 use super::detect::binary_on_path;
 use super::types::InstallResult;
@@ -119,7 +113,17 @@ fn run_install(def: &ToolDef) -> Result<String, String> {
     match def.install {
         InstallKind::Manual => Err(manual_text(def)),
         InstallKind::Verified => run_verified(def),
+        InstallKind::Npm => run_npm(def),
     }
+}
+
+fn run_npm(def: &ToolDef) -> Result<String, String> {
+    use crate::agent_setup::npm_install;
+    let npm = npm_install::of(&def.id).ok_or_else(|| manual_text(def))?;
+    npm_install::install_here(&def.label, &def.binary, npm).map_err(|e| {
+        elog!("[ASN] {} was not installed: {}", def.id, e.raw);
+        e.shown
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,7 +161,7 @@ pub(super) fn updatable_here(def: &ToolDef) -> bool {
         Some(Installer::Claude) => true,
         Some(Installer::Codex) => ours(crate::agent_setup::codex_install::is_ours),
         Some(Installer::Agy) => ours(crate::agent_setup::agy_install::is_ours),
-        None => false,
+        None => crate::agent_setup::npm_install::updatable(&def.id, super::detect::resolve_binary(&def.binary)),
     }
 }
 
@@ -265,7 +269,7 @@ mod tests {
 
     #[test]
     fn 請使用者到官網的工具_不安裝也不開登入() {
-        for id in ["grok", "pi"] {
+        for id in ["grok"] {
             let r = install_tool(id, true);
             assert!(!r.ok, "{id} 不能由 ASN 安裝");
             assert!(!r.opened_login, "{id} 沒裝成就不開登入終端機");
@@ -299,8 +303,8 @@ mod tests {
         assert!(e.contains("請到官網"), "{e}");
     }
 
-    /// 一行程式碼像不像「把下載來的腳本直接執行」或 npm 全域安裝；像的話回原因。
-    /// 比對字串用拼接組出來，免得守衛自己被自己抓到；只認真正會執行的寫法，不抓 `confirm `、閉包 `|_| sh` 這類巧合
+    const GLOBAL_NPM: &str = "npm 全域安裝";
+
     fn suspicious(line: &str) -> Option<&'static str> {
         let low = line.to_ascii_lowercase();
         let has = |a: &str, b: &str| low.contains(&[a, b].concat());
@@ -320,7 +324,7 @@ mod tests {
             return Some("下載後管線交給 shell");
         }
         if has("\"install\", ", "\"-g\"") || has("\"i\", ", "\"-g\"") {
-            return Some("npm 全域安裝");
+            return Some(GLOBAL_NPM);
         }
         None
     }
@@ -386,22 +390,22 @@ mod tests {
                     continue;
                 }
                 files += 1;
-                // 權限框危險字判斷（#1445）要認得「下載後直接執行」的寫法，檔案裡本來就是這些字樣；它只比對文字、不執行任何東西
                 if p.ends_with(std::path::Path::new("launch").join("perm_risk.rs")) {
                     continue;
                 }
+                let only_npm = p.ends_with(std::path::Path::new("agent_setup").join("npm_install.rs"));
                 let src = std::fs::read_to_string(&p).unwrap();
                 for (n, line) in src.lines().enumerate() {
                     if line.trim_start().starts_with("//") {
                         continue;
                     }
-                    if let Some(why) = suspicious(line) {
+                    if let Some(why) = suspicious(line).filter(|why| !(only_npm && *why == GLOBAL_NPM)) {
                         hits.push(format!("{}:{}：{why}", p.display(), n + 1));
                     }
                 }
             }
         }
         assert!(files > 50, "守衛沒讀到程式碼（{files} 個檔）");
-        assert!(hits.is_empty(), "不能執行下載來的腳本或 npm 全域安裝：\n{}", hits.join("\n"));
+        assert!(hits.is_empty(), "不能執行下載來的腳本；npm 全域安裝只能寫在 agent_setup/npm_install.rs：\n{}", hits.join("\n"));
     }
 }
