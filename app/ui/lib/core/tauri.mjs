@@ -417,7 +417,14 @@ export const linkApi = {
   openUrl: url => invoke('open_url', { url }),
   invitePending: () => invoke('invite_pending'),
 }
-// 系統匣與狀態回報（#2106 ⑨）：未讀總數、在線狀態、正在聽的歌、官網廣告。開關與讀取都在 Rust
+export const quotaWidgetApi = {
+  view: ({ lang, offsetMin, refresh }) => invoke('quota_widget_view', { lang, offsetMin, refresh }),
+  prefs: () => invoke('quota_widget_prefs'),
+  pin: on => invoke('quota_widget_pin', { on }),
+  fold: on => invoke('quota_widget_fold', { on }),
+  fit: (w, h) => invoke('quota_widget_fit', { w, h }),
+  drag: () => invoke('quota_widget_drag'),
+}
 export const trayApi = {
   setUnread: n => invoke('set_tray_unread', { n }),
   setPresence: (status, psm) => invoke('set_presence', { status, psm }),
