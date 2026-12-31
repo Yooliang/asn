@@ -82,6 +82,13 @@ pub fn mcode_login_told() -> &'static str {
     })
 }
 
+pub fn muse_login_told() -> &'static str {
+    static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "" });
+    last_told(&TOLD, Instant::now(), || super::status::login_for("muse", false).0, &|job| {
+        std::thread::spawn(job);
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
