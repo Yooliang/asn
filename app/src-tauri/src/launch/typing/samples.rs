@@ -2,11 +2,11 @@ pub(super) const RULE: &str = "────────────────�
 
 pub(super) const MODEL: &str = "                                                           Gemini Neon · high";
 
-pub(super) fn boxed(above: &str, inside: &str, footer: &str) -> String {
+pub(crate) fn boxed(above: &str, inside: &str, footer: &str) -> String {
     format!("{above}\n{RULE}\n{inside}\n{RULE}\n{footer}\n")
 }
 
-pub(super) fn idle() -> String {
+pub(crate) fn idle() -> String {
     boxed("> 忙碌時插入的第二則：只回「收到二」。\n  收到二", ">", "? for shortcuts                                            Gemini Neon · high")
 }
 
@@ -20,7 +20,7 @@ pub(super) fn pasted_long() -> String {
     boxed("", "> [Pasted text #1 +201 lines]", MODEL)
 }
 
-pub(super) fn generating() -> String {
+pub(crate) fn generating() -> String {
     boxed(
         "> 請寫一篇 500 字左右的短文介紹台灣的春天，不要用任何工具。\n⣽ Generating...",
         ">",
@@ -57,4 +57,9 @@ esc to cancel                              Gemini Neon · high · ⚑ 1 needs yo
 
 pub(super) fn ended() -> String {
     boxed("> /exit\n  這個 /exit 被當作一般訊息送出了…", ">", MODEL)
+}
+
+pub(super) fn grok(sample: &str) -> String {
+    let read = |dir: &str| std::fs::read_to_string(format!("{}/tests/fixtures/{dir}/grok-{sample}.txt", env!("CARGO_MANIFEST_DIR")));
+    read("typing-screens").or_else(|_| read("term-screens")).unwrap()
 }

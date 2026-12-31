@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { makeRelayApi, relayApi, transport } from '../../ui/lib/core/tauri.mjs'
+import { mailTransport, makeRelayApi, relayApi } from '../../ui/lib/core/tauri.mjs'
 import { DEFAULT_IMPLS, TRANSPORT_METHODS } from '../../ui/shells/transports.mjs'
 
 const tauriSrc = fs.readFileSync(new URL('../../ui/lib/core/tauri.mjs', import.meta.url), 'utf8')
@@ -9,7 +9,7 @@ const tauriSrc = fs.readFileSync(new URL('../../ui/lib/core/tauri.mjs', import.m
 test('#4381 收寄信的方法只有一份：電腦、手機、網頁拿到的是同一組函式', () => {
   assert.deepEqual(Object.keys(makeRelayApi(async () => null)).sort(), [...TRANSPORT_METHODS.relay].sort())
   for (const m of TRANSPORT_METHODS.relay) {
-    assert.equal(transport[m], relayApi[m], `電腦的 ${m} 不是工廠那一份`)
+    assert.equal(mailTransport[m], relayApi[m], `電腦的 ${m} 不是工廠那一份`)
     assert.equal(DEFAULT_IMPLS.desktop.relay[m], relayApi[m], `電腦傳輸的 ${m}`)
     assert.equal(DEFAULT_IMPLS.phone.relay[m], relayApi[m], `手機傳輸的 ${m}`)
     assert.equal(DEFAULT_IMPLS.web.relay[m], relayApi[m], `網頁傳輸的 ${m}`)

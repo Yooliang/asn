@@ -40,8 +40,7 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const A = 'aaaaaaaa-0000-0000-0000-00000000000a'
 
 async function boot(sql) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, status text default 'active', owner_user uuid);
     create table relay.notice_priority(topic text primary key, priority integer, adjustable boolean);
     create table relay.sent(node text, topic text, body text, max_n int, win text);
@@ -55,8 +54,9 @@ async function boot(sql) {
         return jsonb_build_object('ok', true, 'notify', 'sent', 'bell_topics', '["bell-x"]'::jsonb);
       end $$;
     insert into relay.nodes(id, name, owner_user) values ('H', '30家用', '${A}'), ('H2', '另一台', '${A}'), ('NOOWNER', '無主', null);
-    insert into relay.nodes(id, name, status, owner_user) values ('OFF', '停用', 'disabled', '${A}');`)
-  await db.exec(sql)
+    insert into relay.nodes(id, name, status, owner_user) values ('OFF', '停用', 'disabled', '${A}');`]
+  steps.push(sql)
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   const call = async n => (await q('select public.asn_relay_no_plugin_notice($1) r', [n]))[0].r
   const sent = async () => q('select node, topic, body, max_n, win from relay.sent order by ctid')

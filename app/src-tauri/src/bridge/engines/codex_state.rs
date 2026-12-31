@@ -114,8 +114,8 @@ pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Optio
 }
 
 pub(crate) fn born_ms(id: &str) -> Option<u64> {
-    let head: String = id.chars().filter(|c| *c != '-').take(13).collect();
-    (head.len() == 13 && head.ends_with('7')).then(|| u64::from_str_radix(&head[..12], 16).ok()).flatten()
+    let hex: String = id.chars().filter(|c| *c != '-').collect();
+    (hex.len() == 32 && hex.is_ascii() && &hex[12..13] == "7").then(|| u64::from_str_radix(&hex[..12], 16).ok()).flatten()
 }
 
 const DAY_MS: u64 = 86_400_000;
@@ -278,6 +278,25 @@ fn scan_tail<T>(rollout: &Path, chunk: usize, max_bytes: u64, needle: &str, pars
         }
     }
     None
+}
+
+pub const ALLOW_FULL_ACCESS: &str = "ASN_CODEX_ALLOW_FULL_ACCESS";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoOutsideWords {
+    Unread,
+    FullAccess,
+}
+
+pub fn takes_outside_words(rollout: Option<&Path>, allow_full: bool) -> Result<(), NoOutsideWords> {
+    if allow_full {
+        return Ok(());
+    }
+    match rollout.and_then(|p| read_policy(p, 1 << 20, 64 << 20)) {
+        None => Err(NoOutsideWords::Unread),
+        Some(p) if is_full_access(&p) => Err(NoOutsideWords::FullAccess),
+        Some(_) => Ok(()),
+    }
 }
 
 pub fn is_full_access(p: &Policy) -> bool {

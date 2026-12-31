@@ -2,7 +2,7 @@ use super::super::pi_reopen::{open_once, NotOpened, Opened, Steps};
 use super::super::config::{check_launch, LaunchConfig, LaunchReq};
 use super::super::opening::{self, Opener};
 use super::super::switch::Os;
-use super::KnownEntry;
+use super::{KnownEntry, Launched};
 use crate::bridge::engines::pi_session;
 use crate::i18n;
 use std::path::{Path, PathBuf};
@@ -18,8 +18,8 @@ pub(super) fn is_pi(e: &KnownEntry) -> bool {
     e.engine == PI
 }
 
-pub(super) fn resumable(engine: &str) -> bool {
-    engine == "claude" || engine == PI
+pub(super) fn resumable(e: &KnownEntry) -> bool {
+    e.engine == "claude" || is_pi(e) || super::codex::back(e)
 }
 
 type Seen = Vec<(String, Option<String>)>;
@@ -45,6 +45,13 @@ impl Pi<'static> {
             claude: &super::super::resume_name::live_windows_real,
         }
     }
+}
+
+pub(super) fn reopen(config: &LaunchConfig, e: &KnownEntry, now: u64, launched: &Launched) -> Result<(), String> {
+    if let Some(pid) = Pi::real().launch(config, e, now)? {
+        launched.record(&e.facts.session, &e.name, pid);
+    }
+    Ok(())
 }
 
 impl Pi<'_> {

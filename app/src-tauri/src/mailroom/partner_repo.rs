@@ -286,10 +286,9 @@ fn shared_cache() -> &'static Cache {
     C.get_or_init(Cache::default)
 }
 
-/// 命令用：讀本機視窗清單（同「local_windows」），照程序編號查它的倉庫
 pub fn lookup_pid(pid: u32) -> Option<String> {
     let home = crate::identity::home_dir();
-    let l = crate::bridge::roster::read_local_with(crate::claude_dirs::session_dirs(), &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", crate::heartbeat::now_ms())?;
+    let l = crate::bridge::roster::read_local_with(crate::claude_dirs::session_dirs(), &crate::home::plugin_dir(&home).join("status"), crate::heartbeat::session_alive, 0, "", crate::heartbeat::now_ms())?;
     let windows: Vec<(u32, String)> = l.into_iter().map(|w| (w.pid, w.cwd)).collect();
     repo_for_pid(&windows, pid, shared_cache(), Instant::now())
 }

@@ -65,22 +65,21 @@ const BASE = `create role service_role; create role anon; create role authentica
     returns jsonb language plpgsql as $$ begin insert into relay.messages(from_node, from_agent, to_node, body) values (p_from_node, p_from_agent, p_to_node, p_body); return jsonb_build_object('ok', true); end $$;`
 
 export async function boot(stage = 'mig') {
-  const db = track(new PGlite())
-  await db.exec(BASE)
   const cut = (t, mark) => t.slice(0, t.indexOf(mark)) + '\ncommit;'
-  for (const sql of [cut(SRC.setup, '-- 清理：'), cut(SRC.watch, '-- ===cron==='), SRC.plat, SRC.device, SRC.codex, SRC.mode, SRC.strict]) await db.exec(sql)
-  await db.exec(SRC.secret.match(/alter table relay\.setup_requests add column if not exists requester_phone[^;]*;/)[0])
-  await db.exec(grab(SRC.window, 'create or replace function relay.online_window()'))
-  await db.exec(grab(SRC.sessions, 'create or replace function public.asn_relay_setup_poll('))
-  await db.exec('drop function if exists public.asn_setup_request(uuid, text, text, text, text, text, text);')
-  await db.exec(grab(SRC.window, 'CREATE OR REPLACE FUNCTION public.asn_setup_request('))
-  await db.exec(grab(SRC.online, 'create or replace function relay.node_online('))
-  await db.exec(grab(SRC.online, 'create or replace function public.asn_relay_launchers('))
-  if (stage === 'mig' || stage === 'down') await db.exec(MIG)
-  if (stage === 'down') await db.exec(DOWN)
-  if (stage === 'gate' || stage === 'gatedown') await db.exec(MIG)
-  if (stage === 'gate' || stage === 'gatedown') await db.exec(GATE)
-  if (stage === 'gatedown') await db.exec(GATE_DOWN)
+  const steps = [BASE,
+    cut(SRC.setup, '-- 清理：'), cut(SRC.watch, '-- ===cron==='), SRC.plat, SRC.device, SRC.codex, SRC.mode, SRC.strict,
+    SRC.secret.match(/alter table relay\.setup_requests add column if not exists requester_phone[^;]*;/)[0],
+    grab(SRC.window, 'create or replace function relay.online_window()'),
+    grab(SRC.sessions, 'create or replace function public.asn_relay_setup_poll('),
+    'drop function if exists public.asn_setup_request(uuid, text, text, text, text, text, text);',
+    grab(SRC.window, 'CREATE OR REPLACE FUNCTION public.asn_setup_request('),
+    grab(SRC.online, 'create or replace function relay.node_online('),
+    grab(SRC.online, 'create or replace function public.asn_relay_launchers('),
+    ...(stage === 'mig' || stage === 'down' ? [MIG] : []),
+    ...(stage === 'down' ? [DOWN] : []),
+    ...(stage === 'gate' || stage === 'gatedown' ? [MIG, GATE] : []),
+    ...(stage === 'gatedown' ? [GATE_DOWN] : [])]
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   const node = async (id, o = {}) => {
     await db.query('insert into relay.nodes(id, owner_user, platform, last_seen_at, status) values ($1,$2,$3, now(), $4)', [id, o.owner ?? U1, o.platform ?? null, o.status ?? 'active'])

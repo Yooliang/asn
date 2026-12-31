@@ -1,8 +1,6 @@
-//! 通用 ACP 引擎：由內建橋依 `~/.asn/agents.json` 長駐啟動一批「工作者」（背景 AI，例如 Gemini），
-//! 名單上以工作者名出現（roster 的 engine 欄位＝設定的 roster_engine，例如 gemini）；收到信就送一輪、把回覆寄回。
-//! 對應 engines/acp.mjs 與 acp-driver-acp.mjs。兩種驅動：`acp`（標準 ACP，Gemini CLI 的 --experimental-acp 等）在這個檔案，
-//! `agy-stream`（Antigravity CLI 原生 stream-json）在 acp_agy.rs。
+mod options;
 mod roster;
+use options::{ModelOption, Reopen};
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_aside::Aside;
@@ -32,13 +30,11 @@ struct Shared {
     denied: Mutex<Option<Vec<Denied>>>,
     last_activity: AtomicU64,
     stopped: AtomicBool,
-    /// agent 宣告的 loadSession：0＝還不知道、1＝支援、2＝不支援
     can_load: AtomicU8,
-    /// agent 列出的可選模型與目前的模型（session/new、session/load 回的 models）
     models: Mutex<(Vec<String>, Option<String>)>,
+    model_option: Mutex<Option<ModelOption>>,
 }
 
-/// 從 session/new、session/load 的回應讀出 (可選的模型, 目前的模型)；沒有 models 回 None
 pub fn session_models(r: &Value) -> Option<(Vec<String>, Option<String>)> {
     let m = r.get("models")?;
     let list = m.get("availableModels").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("modelId").and_then(Value::as_str)).filter(|x| super::acp_models::valid_model(x)).map(String::from).collect();
@@ -58,31 +54,7 @@ pub(crate) fn roster_session_ok(s: &str) -> bool {
 impl AcpDriver {
     pub fn new(a: DriverArgs) -> AcpDriver {
         let sid = a.session_id.clone();
-        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)) }) }
-    }
-
-    /// 設定裡有模型（含切換模型記下的）：在 session/new 或 session/load 之後補一次 session/set_model。
-    /// 不在對方列出的可選模型裡、或切換失敗，就記 log 照預設跑，不讓工作者起不來
-    async fn apply_recorded_model(&self, client: &AcpClient, sid: &str) {
-        let want = self.a.cfg.model.trim();
-        if want.is_empty() {
-            return;
-        }
-        let (list, cur) = self.sh.models.lock().unwrap().clone();
-        if cur.as_deref() == Some(want) {
-            return;
-        }
-        if !list.iter().any(|m| m == want) {
-            (self.a.log)(format!("記下的模型 {want} 不在這個 agent 列出的可選模型裡，照預設跑"));
-            return;
-        }
-        match client.set_model(sid, want).await {
-            Ok(()) => {
-                self.sh.models.lock().unwrap().1 = Some(want.to_string());
-                (self.a.log)(format!("已套用記下的模型 {want}"));
-            }
-            Err(e) => (self.a.log)(format!("套用記下的模型 {want} 失敗，照預設跑：{}", e.message)),
-        }
+        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None) }) }
     }
 
     fn classify(&self, e: &RpcError, ctx: &str) -> WorkerError {
@@ -142,7 +114,7 @@ impl Driver for AcpDriver {
             if sid.is_empty() {
                 return Err("工作者還沒有對話，稍後再試".into());
             }
-            client.set_model(&sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
+            self.send_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
             self.sh.models.lock().unwrap().1 = Some(model);
             Ok(())
         })
@@ -225,7 +197,8 @@ impl Driver for AcpDriver {
                 if !cfg.auth_method.is_empty() {
                     client.authenticate(&cfg.auth_method).await?;
                 }
-                let can_load = init.pointer("/agentCapabilities/loadSession").and_then(Value::as_bool) == Some(true);
+                let reopen = Reopen::of(&init);
+                let can_load = reopen.possible();
                 self.sh.can_load.store(if can_load { 1 } else { 2 }, Ordering::SeqCst);
                 let cwd = cfg.cwd.to_string_lossy().to_string();
                 let mut sid = self.sh.sid.lock().unwrap().clone();
@@ -234,15 +207,15 @@ impl Driver for AcpDriver {
                     if sid.is_empty() || !can_load {
                         return Err(RpcError { message: "這個 agent 沒有宣告能載入既有的對話，沒辦法接手".into(), code: None });
                     }
-                    match client.load_session(&sid, &cwd).await {
+                    match reopen.run(&client, &sid, &cwd).await {
                         Ok(r) => resp = Some(r),
                         Err(e) => return Err(RpcError { message: format!("載入那段對話失敗：{}", e.message), code: e.code }),
                     }
                 } else if !sid.is_empty() && can_load {
-                    match client.load_session(&sid, &cwd).await {
+                    match reopen.run(&client, &sid, &cwd).await {
                         Ok(r) => resp = Some(r),
                         Err(e) => {
-                            (self.a.log)(format!("session/load 失敗，改開新的：{}", e.message));
+                            (self.a.log)(format!("接回對話失敗（{reopen:?}），改開新的：{}", e.message));
                             self.sh.resume_lost.store(true, Ordering::SeqCst);
                             sid.clear();
                         }
@@ -259,6 +232,9 @@ impl Driver for AcpDriver {
                 *self.sh.sid.lock().unwrap() = sid.clone();
                 if let Some(m) = resp.as_ref().and_then(session_models) {
                     *self.sh.models.lock().unwrap() = m;
+                }
+                if let Some(o) = resp.as_ref().and_then(ModelOption::of) {
+                    self.keep_option(o);
                 }
                 self.apply_recorded_model(&client, &sid).await;
                 Ok(())
@@ -391,11 +367,7 @@ impl AcpEngine {
         *self.queue_env.lock().unwrap() = env;
     }
 
-    /// 動態加一個背景工作者（開新夥伴）。同名且還在名單上（沒被關閉）＝失敗；同名但已被關閉／起不來＝換成新的，
-    /// 回被換下來那一位的固定編號鍵。
-    /// pinned＝佇列項目帶了型號（cfg.model 就是項目的）：工作者建立時以項目為準、不被記下的模型蓋掉，
-    /// 等它真的用這個型號啟動成功才把型號記下來
-    fn add_partner(&self, cfg: WorkerCfg, pinned: bool) -> Result<Option<WorkerKey>, String> {
+    fn add_partner(&self, cfg: WorkerCfg, pinned: bool, here: bool) -> Result<Option<WorkerKey>, String> {
         let store = self.store.lock().unwrap().clone().ok_or("工作者管理還沒啟動")?;
         let mut replaced = None;
         {
@@ -406,14 +378,19 @@ impl AcpEngine {
                 }
                 let old = ws.remove(i);
                 old.handle.stop();
+                if let Err(e) = super::acp_missed::clear(&self.ctx.work_dir, old.key.as_str()) {
+                    self.ctx.log(format!("acp: missed model note not cleared: {e}"));
+                }
                 replaced = Some(old.key);
             }
         }
         std::fs::create_dir_all(&cfg.cwd).map_err(|e| format!("工作資料夾建不起來（{}）：{e}", cfg.cwd.display()))?;
         let name = cfg.name.clone();
         let protocol = cfg.protocol.clone();
-        // 權限在 build_cfg 時就固定（Gemini 一律放行寫檔與執行指令），重開、換班接手、換模型都沿用同一份 cfg，不需另外重算
         let w = make_worker_with(&self.ctx, &self.approvals, &self.make_driver, Arc::new(cfg), store, pinned);
+        if pinned && here {
+            w.model_chosen_here();
+        }
         let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;
         self.workers.lock().unwrap().push(slot);
         w.start();
@@ -436,9 +413,8 @@ impl AcpEngine {
                 continue;
             }
             let name = cfg.name.clone();
-            match self.add_partner(cfg, false) {
+            match self.add_partner(cfg, false, false) {
                 Ok(Some(old)) => {
-                    // 同名但已關閉／起不來的舊的被換掉了：比照「開新夥伴」清掉名冊裡舊的那一列，免得重開後名冊與設定檔同名兩位互撞
                     if let Err(e) = pq::forget(&self.ctx.work_dir.join(pq::PARTNERS_FILE), &old) {
                         self.ctx.log(format!("acp: 補編號換掉了同名的舊夥伴「{name}」，但名冊舊列沒能清掉：{e}"));
                     }
@@ -488,10 +464,9 @@ impl AcpEngine {
                 }
             };
             let r = pq::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|mut cfg| {
-                // 開新夥伴＝新建：這裡才給固定編號鍵（#2479）。build_cfg 也用在重啟建回與接手的底，不在那裡給
                 cfg.worker_id = new_worker_id();
                 let made = (cfg.cwd.display().to_string(), cfg.worker_id.clone());
-                self.add_partner(cfg, req.model.is_some()).map(|replaced| (made, replaced))
+                self.add_partner(cfg, req.model.is_some(), req.here).map(|replaced| (made, replaced))
             });
             match r {
                 Ok(((cwd, worker_id), replaced)) => {
@@ -700,7 +675,7 @@ impl Engine for AcpEngine {
                 base: {
                     let (env, work_dir) = (queue_env.lock().unwrap().clone(), ctx.work_dir.clone());
                     Arc::new(move |cwd: &str| {
-                        let req = super::partner_queue::Req { profile: "grok".into(), name: super::grok_adopt::worker_name(cwd, ""), cwd: cwd.to_string(), model: None };
+                        let req = super::partner_queue::Req { profile: "grok".into(), name: super::grok_adopt::worker_name(cwd, ""), cwd: cwd.to_string(), model: None, here: false };
                         super::partner_queue::build_cfg(&*env, &req, &work_dir).map_err(|e| format!("這台電腦沒有現成的 Grok 內建通道工作者，改用「開新夥伴」的 grok 設定也開不起來：{e}"))
                     })
                 },
