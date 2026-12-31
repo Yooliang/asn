@@ -11,7 +11,7 @@ import {
   remoteModelRows, foregroundOnlyProfile
 } from '../../lib/partner/partner-launch-ui.mjs'
 import {
-  launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
+  LAUNCH_MODEL_RULES, launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
 } from '../../lib/launch/remote-launch-models.mjs'
 import { launchModelChoices, vendorRows } from '../../lib/launch/model-catalog.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
@@ -88,9 +88,9 @@ export const dlgVendorNote = computed(() => {
 })
 const launchModelViews = ref({})
 const remoteModelViews = ref({})
-const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex', onChange: viewsSetter(launchModelViews) })
+const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), ...LAUNCH_MODEL_RULES, onChange: viewsSetter(launchModelViews) })
 const remoteModelLoader = createModelLoader({
-  where: 'remote', vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex',
+  where: 'remote', ...LAUNCH_MODEL_RULES,
   fetch: async ({ force, retry }) => { if (force || retry) await refreshLaunchers(); return remoteLaunchers.value[partnerDlg.node] ?? null },
   onChange: viewsSetter(remoteModelViews),
 })
