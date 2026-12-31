@@ -186,3 +186,88 @@ test('#6593 沒有說明可用時照官網的話補一句；別台缺 pi 也講�
   assert.equal(there.gaveUpText, '那台還沒有回報 pi。裝好了就按「重新檢查」。')
   assert.match(vendorInstallPlan(ds, { local: true }).gaveUpText, /^還沒找到 pi。/)
 })
+
+test('#6593 安裝說明的框唸得出是哪一家；時間到，畫面換成「還沒找到」那一句', async () => {
+  await openWithout(['claude'])
+  const v = await mount()
+  try {
+    await v.click(v.row('Codex').lastElementChild)
+    assert.ok(v.box.querySelector('[role="group"][aria-label="看 Codex 的安裝說明"]'))
+    dlg.vendorLogin.state.gaveUp = true
+    await settle()
+    assert.ok(v.box.textContent.includes(I.gaveUp('Codex')))
+    assert.ok(!v.box.textContent.includes(I.watching('Codex')))
+  } finally { await shut(v) }
+})
+
+test('#6593 pi 裝好了但這一版沒有那一家：不卡在安裝說明，回清單、不替他選', async () => {
+  await openWithout(['claude'])
+  const v = await mount()
+  try {
+    await v.click(v.row('DeepSeek').lastElementChild)
+    answer('ai_cli_detect', () => detected(['claude', 'pi']))
+    answer('pi_models', () => [])
+    answer('pi_providers', () => [{ provider: 'deepseek', state: 'missing' }])
+    await v.click(v.btn(T.recheck))
+    assert.equal(dlg.vendorLogin.state.id, '')
+    assert.equal(dlg.partnerDlg.vendor, 'claude')
+  } finally { await shut(v) }
+})
+
+test('#6593 替別台裝 pi：這台自己有 pi 不算那台裝好', async () => {
+  await openWithout(['claude', 'pi'])
+  const machines = { machines: [{ node: 'desk2', online: true, launcher: { profiles: [{ id: 'claude', label: 'claude' }], cwd_allow: ['D:/work'] } }], launches: [] }
+  answer('relay_launchers', () => machines)
+  remoteLaunchers.value = { desk2: machines.machines[0].launcher }
+  Object.assign(dlg.partnerDlg, { node: 'desk2', deviceLabel: '家用機' })
+  const v = await mount()
+  try {
+    await v.click(v.row('DeepSeek').lastElementChild)
+    await v.click(v.btn(T.recheck))
+    assert.equal(dlg.vendorLogin.state.id, 'deepseek')
+  } finally { await shut(v) }
+})
+
+test('#6593 Gemini 要裝的是 Antigravity 的 agy：這台、別台都講得出來', async () => {
+  await openWithout(['claude'])
+  const machines = { machines: [{ node: 'desk2', online: true, launcher: { profiles: [{ id: 'claude', label: 'claude' }], cwd_allow: ['D:/work'] } }], launches: [] }
+  answer('relay_launchers', () => machines)
+  remoteLaunchers.value = { desk2: machines.machines[0].launcher }
+  const v = await mount()
+  try {
+    for (const node of ['self', 'desk2']) {
+      Object.assign(dlg.partnerDlg, { node, deviceLabel: node })
+      await settle()
+      await v.click(v.row('Gemini').lastElementChild)
+      assert.match(stepsOf(v)[0], /Antigravity.*agy|agy.*Antigravity/, node)
+      assert.match(stepsOf(v)[0], /不是舊版 gemini 指令/, node)
+    }
+  } finally { await shut(v) }
+  assert.match(vendorInstallPlan({ id: 'gemini', label: 'Gemini' }, { local: true }).steps[0], /Antigravity.*agy/)
+})
+
+test('#6593 這台還沒查到有沒有裝：不給箭頭，查到了才給；別台照那台的回報', async () => {
+  await openWithout(['claude'])
+  const found = cliTools.value
+  const v = await mount()
+  const arrow = label => v.row(label).lastElementChild.getAttribute('aria-label')
+  try {
+    cliTools.value = {}
+    await settle()
+    for (const label of ['Claude', 'Codex', 'DeepSeek']) {
+      assert.equal(v.row(label).querySelector('.asn-choice-tag').textContent, '尚未安裝')
+      assert.ok(!v.row(label).querySelector('button[aria-label*="安裝說明"]'), label)
+    }
+    dlg.startVendorLogin(dlg.dlgVendors.value.find(m => m.id === 'codex'))
+    assert.equal(dlg.vendorLogin.state.id, '')
+    cliTools.value = { ...found, pi: undefined }
+    await settle()
+    assert.equal(arrow('Codex'), '看 Codex 的安裝說明')
+    assert.ok(!v.row('DeepSeek').querySelector('button[aria-label*="安裝說明"]'))
+    cliTools.value = {}
+    remoteLaunchers.value = { desk2: { profiles: [{ id: 'claude', label: 'claude' }], cwd_allow: ['D:/work'] } }
+    Object.assign(dlg.partnerDlg, { node: 'desk2', deviceLabel: '家用機' })
+    await settle()
+    assert.equal(arrow('Grok'), '看 Grok 的安裝說明')
+  } finally { await shut(v) }
+})

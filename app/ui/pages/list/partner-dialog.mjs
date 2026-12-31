@@ -142,7 +142,8 @@ export const vendorLogin = createVendorLogin({
   log: (m, e) => console.info('[ASN]', m, String(e?.message ?? e)),
 })
 const GO_TEXT = Object.freeze({ loggedOut: VENDOR_LOGIN_TEXT.go, missing: VENDOR_INSTALL_TEXT.go })
-export const vendorLoginGo = m => (m.piLacks ? '' : GO_TEXT[m.badge.kind]?.(m.label) ?? '')
+const looked = m => dlgRemote.value || Boolean(cliTools.value[m.viaPiOnly ? 'pi' : m.toolId ?? m.id])
+export const vendorLoginGo = m => (m.piLacks || (m.badge.kind === 'missing' && !looked(m)) ? '' : GO_TEXT[m.badge.kind]?.(m.label) ?? '')
 const installHintOf = m => (m.viaPiOnly ? modelUiRow({ toolId: 'pi' }, cliTools.value.pi).installHint : m.installHint)
 export function startVendorLogin(m) {
   if (!vendorLoginGo(m)) return
