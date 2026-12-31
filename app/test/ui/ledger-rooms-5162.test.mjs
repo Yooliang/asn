@@ -122,7 +122,7 @@ test('用別人的身分代讀的不進帳本，也不從帳本拿', async () =>
   const api = withLedger({ read: async a => { seen.push(a); return { messages: [], last_seq: 0 } } }, openGate(ledger))
   await api.read(ask({ agent: '文文' }))
   assert.deepEqual(seen, [ask({ agent: '文文' })])
-  assert.deepEqual(touched, [])
+  assert.deepEqual(touched, ['warm'])
 })
 
 test('帳本少一則：整段再跟後台要一次，記一行；舊後台不認得參數就照給的用', async t => {

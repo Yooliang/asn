@@ -74,7 +74,7 @@ pub(super) fn reason_code(detail: &str) -> Option<&'static str> {
         ("fail_folder_blocked", "原本的工作資料夾不在這台電腦允許的清單內，不能從遠端喚醒"),
         ("fail_no_pi", "這台電腦的啟動設定裡沒有 pi，無法喚醒"),
         ("fail_unseen", crate::claude_dirs::UNSEEN_REFUSAL),
-        ("fail_pi_never_talked", PI_NEVER_TALKED),
+        ("fail_pi_never_talked", super::engines::pi_session::never_talked()),
     ]
     .into_iter()
     .find(|(_, text)| *text == detail)
@@ -152,12 +152,13 @@ impl PartnerOps {
         r
     }
 
-    /// Claude 換班（`handover`）做完記一行。舊視窗關了沒看那個程序還在不在，不看失敗句子。
-    /// 作罷（前任又被壓縮）不記。換班成功且後台回了編號就在結果帶 `note_rid`（下令的畫面用附交接檔位置的那一行取代它），其餘寄出去了標 `noted`，下令的畫面看到就不再另寫本機那一行。
     pub(super) fn noted_handover(&self, op: &Op, t: switch::Target) -> OpResult {
-        let old_pid = t.pid;
+        self.with_handover_note(op, t.pid, || self.handover(op, t))
+    }
+
+    pub(super) fn with_handover_note(&self, op: &Op, old_pid: u32, run: impl FnOnce() -> OpResult) -> OpResult {
         self.handover_claude(&op.id, &op.partner_id);
-        let mut r = self.handover(op, t);
+        let mut r = run();
         if r.status == "abandoned" {
             return r;
         }

@@ -202,7 +202,7 @@ impl Core {
         };
         self.log.line(&format!("id={} from={}/{from_agent}: owner asked to close duplicate window pid={pid} of {target}", m.id, m.from_node));
         let sender = mail::sender_line(m).trim_start_matches("寄件人：").to_string();
-        let job = CommandJob { mail_id: m.id.clone(), partner: to.0.clone(), window: target.to_string(), command: dup_session::CLOSE_CMD.into(), args: pid.to_string(), from_node: m.from_node.clone(), from_agent, sender, reply_from: target.to_string() };
+        let job = CommandJob { mail_id: m.id.clone(), partner: to.0.clone(), window: target.to_string(), command: dup_session::CLOSE_CMD.into(), args: pid.to_string(), from_node: m.from_node.clone(), from_agent, sender, reply_from: target.to_string(), seat: self.letter_seat(&m.id) };
         po.start_close_dup(job, to.1.to_vec(), pid);
         Some(target.to_string())
     }

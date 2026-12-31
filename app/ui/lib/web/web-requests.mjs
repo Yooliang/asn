@@ -15,6 +15,7 @@ export const READ_SYNC_MAX = 100
 
 export const WEB_GROUP_ACTIONS = Object.freeze(['group_create', 'group_rename', 'group_leave', 'group_invite_accept', 'group_invite_revoke', 'group_ai_remove', 'group_invite_preview', 'group_confirm_list', 'group_confirm_decide', 'group_ai_add', 'group_allow_others', 'group_invite_create', 'group_note_list', 'group_card_grant', 'group_card_default_set', 'group_card_empty_list', 'group_card_find', 'group_card_submit'])
 
+const NUDGE_NO_REPLY = '震動不等回信（expects_reply 要是 false）'
 export const bodyTooLong = () => `內文太長，上限 ${WEB_BODY_MAX} 字`
 export const bad = text => Object.assign(new Error(text), { code: 'web:bad_request' })
 export const object = (v, what) => { if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad(`${what}格式不對`); return v }
@@ -37,7 +38,7 @@ export function sendBody({ payload }, newId = newClientId) {
   if (!body) throw bad('內文是空的')
   if ([...body].length > WEB_BODY_MAX) throw bad(bodyTooLong())
   if (typeof o.expects_reply !== 'boolean') throw bad('expects_reply 一定要明說（true 或 false）')
-  if (nudge && o.expects_reply) throw bad('震動不等回信（expects_reply 要是 false）')
+  if (nudge && o.expects_reply) throw bad(NUDGE_NO_REPLY)
   return clean({
     to_node: toNode,
     to_agent: typeof o.to_agent === 'string' ? o.to_agent : undefined,
@@ -92,7 +93,10 @@ export const WEB_PAIR_ACTIONS = Object.freeze(['pair_open', 'room_read', 'room_p
 
 export function pairRequest({ action, body }) {
   if (!WEB_PAIR_ACTIONS.includes(action)) throw bad(t('web.pair_unknown_action'))
-  return { action, body: object(body ?? {}, t('web.pair_body')) }
+  const { nudge, ...rest } = object(body ?? {}, t('web.pair_body'))
+  if (action !== 'room_post' || nudge !== true) return { action, body: rest }
+  if (rest.expects_reply === true) throw bad(NUDGE_NO_REPLY)
+  return { action, body: { ...rest, body: nudgeBody(WEB_WINDOW_NAME) } }
 }
 
 export function groupRequest({ action, body }) {

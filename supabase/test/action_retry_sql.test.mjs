@@ -20,11 +20,14 @@ const secondLater = body => JSON.parse(JSON.stringify(body), (k, v) => (k === 's
 const BY_WINDOW = [
   ['inbox', { ...EVIDENCE.inbox, req: () => get(pc, { agent: 'p01' }), has: b => b.messages.length === 1, form: '（指定視窗）' }],
   ['ack', { ...EVIDENCE.ack, req: () => ({ ...post(pc, { ids: [id(1)] }), query: { agent: 'p01' } }), form: '（指定視窗）' }],
+  ['send', { ...EVIDENCE.send, pairs: true, writes: ['relay.room_messages'], form: '（兩人聊天室）' }],
+  ['inbox', { ...EVIDENCE.inbox, pairs: true, form: '（兩人聊天室）' }],
+  ['ack', { ...EVIDENCE.ack, pairs: true, form: '（兩人聊天室）' }],
 ]
 
 for (const [action, e] of [...Object.entries(EVIDENCE), ...BY_WINDOW]) {
   test(`#6205 連送兩次等於送一次：${action}${e.form ?? ''}`, { skip }, async () => {
-    const w = await world()
+    const w = await world({ pairs: e.pairs })
     await e.before?.(w)
     const req = e.req(w)
     const start = await snapshot(w.db)
