@@ -677,7 +677,8 @@ impl Deps for RealDeps {
 }
 
 pub(crate) fn known_entries(known: &crate::bridge::known::Known, data_dir: &Path, projects: impl Into<crate::claude_dirs::Dirs>, now: u64) -> Vec<KnownEntry> {
-    let mut entries = crate::bridge::handover_next::apply(data_dir, projects, known.entries(), now);
+    let handed = crate::bridge::handover_next::apply(data_dir, projects, known.entries(), now);
+    let mut entries = codex::after_swap(data_dir, handed, now);
     entries.retain(|e| crate::bridge::own_windows::is_own(0, Some(&e.facts.session)));
     entries
 }

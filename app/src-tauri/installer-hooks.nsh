@@ -103,6 +103,22 @@
   Pop $R9
 !macroend
 
+!macro ASN_DROP_OWN_DESKTOP ID HOME
+  Push $R7
+  Push $R8
+  FindFirst $R7 $R8 "${HOME}\machine-*"
+  asn_own_${ID}:
+    StrCmp $R8 "" asn_own_done_${ID}
+    !insertmacro ASN_RMDIR_RETRY ${ID}1 "${HOME}\$R8\desktop"
+    !insertmacro ASN_RMDIR_RETRY ${ID}2 "${HOME}\$R8\desktop.migrating"
+    FindNext $R7 $R8
+    Goto asn_own_${ID}
+  asn_own_done_${ID}:
+  FindClose $R7
+  Pop $R8
+  Pop $R7
+!macroend
+
 !macro NSIS_HOOK_POSTUNINSTALL
   Delete "$INSTDIR\asn-installed"
   Delete "$INSTDIR\asn-cli.old"
@@ -120,5 +136,16 @@
     RMDir "$INSTDIR"
     !insertmacro ASN_RMDIR_RETRY 61542 "$APPDATA\${BUNDLEID}"
     !insertmacro ASN_RMDIR_RETRY 61543 "$LOCALAPPDATA\${BUNDLEID}"
+    Push $R6
+    ReadEnvStr $R6 ASN_HOME
+    ${If} $R6 == ""
+      ReadEnvStr $R6 IRORI_HOME
+    ${EndIf}
+    ${If} $R6 != ""
+      !insertmacro ASN_DROP_OWN_DESKTOP 90411 "$R6"
+    ${EndIf}
+    !insertmacro ASN_DROP_OWN_DESKTOP 90412 "$PROFILE\.asn"
+    !insertmacro ASN_DROP_OWN_DESKTOP 90413 "$PROFILE\.irori-relay"
+    Pop $R6
   ${EndIf}
 !macroend

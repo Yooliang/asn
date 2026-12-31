@@ -3,7 +3,7 @@ use super::KnownEntry;
 use super::RealDeps;
 #[cfg(term_host)]
 use crate::launch::codex_open::desk::RealDesk;
-use crate::launch::codex_open::desk::manage_on;
+use crate::launch::codex_open::desk::{codex_home_here, manage_on};
 #[cfg(any(term_host, test))]
 use crate::launch::codex_open::desk::{codex_profile, Desk, no_profile_text};
 #[cfg(any(term_host, test))]
@@ -12,7 +12,6 @@ use crate::launch::config::{check_launch, LaunchConfig, LaunchReq};
 use crate::launch::opening::{self, Opener};
 #[cfg(term_host)]
 use crate::partner::id::SessionId;
-#[cfg(any(term_host, test))]
 use std::path::Path;
 
 #[cfg(any(term_host, test))]
@@ -22,6 +21,13 @@ const LET_GO_POLL_MS: u64 = 500;
 
 pub(in crate::launch) fn back(e: &KnownEntry) -> bool {
     e.engine == crate::bridge::engines::codex::ENGINE_ID && manage_on()
+}
+
+pub(super) fn after_swap(data_dir: &Path, entries: Vec<KnownEntry>, now: u64) -> Vec<KnownEntry> {
+    if !manage_on() {
+        return entries;
+    }
+    crate::bridge::handover_next::apply_codex(data_dir, &codex_home_here(), entries, now)
 }
 
 pub(super) fn without_login_first(mut entries: Vec<KnownEntry>) -> Vec<KnownEntry> {
