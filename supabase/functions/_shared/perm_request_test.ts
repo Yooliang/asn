@@ -205,6 +205,10 @@ Deno.test("#6449 建立：要打字的、按完要接著說的另外標在同一
   assertEquals((await handlePermReqAction(m.deps, me, "perm_req_create", { ...ok, ...extra }, null)).status, 200);
   assertEquals(m.calls.map((c) => c.fn), ["asn_relay_perm_req_create", "asn_relay_perm_req_marks"]);
   assertEquals(m.calls[1].args, { p_node: me.id, p_id: ID, p_hash: H, p_marks: { typed, tells: [2] } });
+  const rough = mk({ id: ID, expires_at: "t", bell_topics: [] });
+  await handlePermReqAction(rough.deps, me, "perm_req_create", { ...ok, options_typed: Array.from({ length: 12 }, () => ({ n: 3, label: "Type\u001b here" })) }, null);
+  const marks = rough.calls[1].args.p_marks as { typed: { label: string }[] };
+  assertEquals([marks.typed.length, marks.typed[0].label], [9, "Type  here"]);
   for (const none of [{}, { options_typed: null, tells_after: 3 }, { options_typed: [], tells_after: [] }]) {
     const plain = mk({ id: ID, expires_at: "t", bell_topics: [] });
     await handlePermReqAction(plain.deps, me, "perm_req_create", { ...ok, ...none }, null);

@@ -78,6 +78,7 @@ fn _6449_要自己打字的那一項單獨列出來_不混進能按的_全是勾
         assert_eq!((typed(&on), menu(&on).unwrap().rows.len()), (own(3), 2), "停在打字那一項：{file}");
     }
     assert_eq!(typed(&screen("grok-ask-options").replace("Type your answer here", "我自己打到一半的字")), vec![], "已經在打的字不當成選項");
+    assert_eq!(typed(&screen("grok-ask-options").replace("┃  z (○)", "   z (○)")), vec![], "不在同一個框裡的不算");
     assert_eq!(typed(&screen("grok-ask-multi")), vec![], "勾選的一項都不能按，照舊請人去電腦");
     for file in ["codex-approve-command", "grok-approve-command", "pi-trust-folder"] {
         assert_eq!(typed(&screen(file)), vec![], "{file}");
