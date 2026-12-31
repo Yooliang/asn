@@ -336,7 +336,7 @@ impl PartnerOps {
         };
         let started0 = os.started_ms(pid);
         let line = os.cmdline(pid).filter(|l| !l.trim().is_empty());
-        let args = super::engines::pi_adopt::split_cmdline(line.as_deref().unwrap_or_default());
+        let args = switch::parse_cmdline(line.as_deref().unwrap_or_default());
         if super::procscan::runs_in_background(&me.name, &args) || os.stdin_on_terminal(pid) == Some(false) {
             return failed(crate::i18n::text("zh-Hant", "partner.adopt_background", &[]));
         }
