@@ -392,7 +392,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             .collect()
     }
 
-    /// 記著這個對話編號的夥伴視窗列；沒有、或同一個編號對到兩列以上（不猜）＝None。只讀
+    pub fn other_ai_rows(&self) -> Vec<super::stuck_resume::PartnerRef> {
+        let g = self.inner.lock().unwrap();
+        let named = |s: &Session| partner_label(&s.id, &s.title).unwrap_or(&s.profile).to_string();
+        let row = |s: &Session| super::stuck_resume::PartnerRef { id: s.id.clone(), name: named(s), session_id: String::new(), mux: true, gui_pid: s.window.gui_pid, started_ms: s.window.started_ms, cwd: s.cwd.clone() };
+        self.own_rows(&g).filter(|s| s.window.mux && s.kind != super::win_term::KIND_CLAUDE).map(row).collect()
+    }
+
     pub fn partner_by_session(&self, sid: &str) -> Option<super::stuck_resume::PartnerRef> {
         let mut hits = self.partner_refs().into_iter().filter(|p| p.session_id == sid);
         let first = hits.next()?;
