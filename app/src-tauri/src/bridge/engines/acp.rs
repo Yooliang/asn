@@ -727,6 +727,10 @@ impl Engine for AcpEngine {
         })
     }
 
+    fn down_windows(&self) -> Vec<Window> {
+        self.workers.lock().unwrap().iter().filter(|s| !s.handle.listed()).map(|s| Window { status: Some("stopped".into()), ..Self::window_of(&s.handle) }).collect()
+    }
+
     fn down_reply(&self, asked: &str) -> Option<String> {
         self.workers.lock().unwrap().iter().find(|s| names_clash(&s.name, asked))?.handle.down_reply()
     }
