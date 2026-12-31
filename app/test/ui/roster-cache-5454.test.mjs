@@ -95,7 +95,7 @@ test('#5454 登入、登出：快取清掉（換人不會看到上一個人的�
   const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
   const panel = read('lib/account/login-panel.mjs'), page = read('pages/login/login.js'), web = read('pages/list/web-other-mount.mjs')
   assert.match(panel, /clearRosterCache\(\); await authApi\.login\(key\)/)
-  assert.match(panel, /clearRosterCache\(\)\n\s*await authApi\.logout\(stop === true\)/)
+  assert.match(panel, /clearRosterCache\(\)\n\s*await authApi\.logout\(close === true\)/)
   assert.match(page, /clearRosterCache\(\); await authApi\.login\(key\)/)
   assert.match(page, /clearRosterCache\(\); await authApi\.logout\(false\)/)
   assert.match(web, /clearCache = clearRosterCache,[\s\S]*clearCache\(\); await auth\.logout\(false\)/)

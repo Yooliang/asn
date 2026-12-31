@@ -71,7 +71,7 @@ pub fn strip_ansi(s: &str) -> String {
                         break;
                     }
                 }
-            } else {
+            } else if matches!(it.next(), Some('(' | ')')) {
                 it.next();
             }
         } else if c != '\r' {
