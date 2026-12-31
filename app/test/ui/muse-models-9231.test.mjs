@@ -28,7 +28,7 @@ test('#9231 對話中切換：向 Muse 要清單，現在用的那個標出來�
   assert.deepEqual(asked, [{ vendor: 'muse', force: true }])
   assert.deepEqual(st.choices.models.map(m => m.id), models.map(m => m.id))
   assert.equal(nowText(st.choices), 'muse-ember-1.1')
-  assert.match(st.choices.effect, /不會重開，對話保留/)
+  assert.match(st.choices.effect, /對話會保留/)
   assert.deepEqual(['P', 'Q'].map(n => modelRoute(friend, n)), ['muse', 'muse'])
   assert.notEqual(modelRoute({ ...friend, engine: 'muse' }, 'P'), 'muse')
 })

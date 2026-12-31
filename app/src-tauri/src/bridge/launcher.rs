@@ -356,12 +356,11 @@ impl SystemEnv {
 }
 
 pub fn queue_background(env: &dyn pq::QueueEnv, profile: &str, name: &str, cwd: &str, model: Option<&str>, work_dir: &Path) -> Result<(), String> {
-    let req = pq::Req { profile: profile.into(), name: name.into(), cwd: cwd.into(), model: model.map(String::from) };
+    let req = pq::Req { profile: profile.into(), name: name.into(), cwd: cwd.into(), model: model.map(String::from), here: false };
     pq::build_cfg(env, &req, work_dir)?;
-    crate::launch::local::enqueue_background(work_dir, profile, name, cwd, model)
+    crate::launch::local::enqueue_background(work_dir, profile, name, cwd, model, false)
 }
 
-// ---- 流程 ------------------------------------------------------------------------------------------------
 
 pub struct Launcher {
     relay: Arc<Relay>,
