@@ -2,13 +2,10 @@ use super::super::pi_reopen::{open_once, NotOpened, Opened, Steps};
 use super::super::config::{check_launch, LaunchConfig, LaunchReq};
 use super::super::opening::{self, Opener};
 use super::super::switch::Os;
-use super::{native_note, KnownEntry, Launched};
+use super::{KnownEntry, Launched};
 use crate::bridge::engines::pi_session;
 use crate::i18n;
-use crate::partner::id::SessionId;
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 const PI: &str = "pi";
 const LANG: &str = "zh-Hant";
@@ -21,14 +18,8 @@ pub(super) fn is_pi(e: &KnownEntry) -> bool {
     e.engine == PI
 }
 
-pub(super) fn resumable(engine: &str) -> bool {
-    engine == "claude" || engine == PI
-}
-
-pub(super) fn without_login_first(mut entries: Vec<KnownEntry>) -> Vec<KnownEntry> {
-    let first = entries.len().min(super::MAX_ENTRIES);
-    entries[..first].sort_by_key(|e| !is_pi(e));
-    entries
+pub(super) fn resumable(e: &KnownEntry) -> bool {
+    e.engine == "claude" || is_pi(e) || super::codex::back(e)
 }
 
 type Seen = Vec<(String, Option<String>)>;
@@ -56,11 +47,10 @@ impl Pi<'static> {
     }
 }
 
-pub(super) fn reopen(config: &LaunchConfig, e: &KnownEntry, now: u64, launched: &Launched, native: &Mutex<HashSet<SessionId>>) -> Result<(), String> {
+pub(super) fn reopen(config: &LaunchConfig, e: &KnownEntry, now: u64, launched: &Launched) -> Result<(), String> {
     if let Some(pid) = Pi::real().launch(config, e, now)? {
         launched.record(&e.facts.session, &e.name, pid);
     }
-    native_note::note(&e.facts.session, native);
     Ok(())
 }
 

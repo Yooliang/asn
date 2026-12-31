@@ -8,11 +8,13 @@ use std::path::Path;
 #[cfg(term_host)]
 pub mod at_login;
 mod perm;
+pub use perm::{perm_args_from_argv, perm_args_from_cmdline};
 pub(crate) use perm::{with_recorded_perm, PERM_UNREAD};
 pub mod pending;
 mod pi_side;
-use pi_side::{is_pi, resumable, without_login_first};
+use pi_side::{is_pi, resumable};
 mod reason;
+mod codex;
 #[cfg(term_host)]
 mod cooling;
 pub use reason::{reason_kind, reason_kinds};
@@ -163,12 +165,12 @@ pub fn pick(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>
 }
 
 fn eligible(entries: Vec<KnownEntry>, archived: &std::collections::HashSet<PartnerId>) -> Vec<KnownEntry> {
-    let opened: Vec<KnownEntry> = entries.into_iter().filter(|e| e.facts.asn_opened && resumable(&e.engine)).collect();
+    let opened: Vec<KnownEntry> = entries.into_iter().filter(|e| e.facts.asn_opened && resumable(e)).collect();
     latest_per_session(opened).into_iter().filter(|e| !e.id.as_ref().is_some_and(|id| archived.contains(id))).collect()
 }
 
 pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
-    let entries = without_login_first(entries);
+    let entries = codex::without_login_first(entries);
     let started = deps.began_at().unwrap_or_else(|| deps.now());
     let deadline = started + LIMIT_MS;
     let Settled { skipped, failed } = deps.settled_before();
@@ -185,7 +187,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             deps.finished(&entries[i - 1]);
         }
         let mut fail = |st: &mut Status, why: String| st.failed.push(Failed { name: e.name.clone(), reason: why });
-        if !resumable(&e.engine) {
+        if !resumable(e) {
             fail(&mut st, crate::i18n::text("zh-Hant", "partner.resume_by_hand", &[]));
             continue;
         }
@@ -203,7 +205,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
         }
         let mut gave_up = None;
         loop {
-            if !is_pi(e) && deps.login() == Login::Out {
+            if e.engine == "claude" && deps.login() == Login::Out {
                 if deps.now() >= deadline {
                     gave_up = Some(NO_LOGIN);
                     break;
@@ -304,7 +306,7 @@ pub fn crash_entries(members: &[Member], known: Vec<KnownEntry>, archived: &std:
         .iter()
         .filter(|m| !archived.contains(&m.id))
         .filter_map(|m| {
-            let found = known.iter().find(|e| e.id.as_ref() == Some(&m.id) && resumable(&e.engine)).map(|e| newest_row_of_session(&known, e));
+            let found = known.iter().find(|e| e.id.as_ref() == Some(&m.id) && resumable(e)).map(|e| newest_row_of_session(&known, e));
             let row = found.unwrap_or_else(|| KnownEntry {
                 id: Some(m.id.clone()),
                 name: m.label.clone(),
@@ -411,40 +413,6 @@ pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: 
     st
 }
 
-/// 從啟動參數取出權限旗標，只留認得的。接回時照這份，不看現在的 profile
-pub fn perm_args_from_argv(argv: &[String]) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut it = argv.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            BYPASS_FLAG | ALLOW_BYPASS_FLAG => out.push(a.clone()),
-            MODE_FLAG => {
-                if let Some(m) = it.next().filter(|m| PERMISSION_MODES.contains(&m.as_str())) {
-                    out.extend([MODE_FLAG.to_string(), m.clone()]);
-                }
-            }
-            _ => {
-                if let Some(m) = a.strip_prefix("--permission-mode=").filter(|m| PERMISSION_MODES.contains(m)) {
-                    out.extend([MODE_FLAG.to_string(), m.to_string()]);
-                }
-            }
-        }
-    }
-    out
-}
-
-/// 程序的命令列（一整串）取權限旗標。這幾個旗標與值都沒有空白，所以切空白、去引號就夠
-pub fn perm_args_from_cmdline(line: &str) -> Vec<String> {
-    let argv: Vec<String> = line.split_whitespace().map(|a| a.trim_matches(['"', '\'']).to_string()).collect();
-    perm_args_from_argv(&argv)
-}
-
-/// 接回用的參數：profile 的參數拿掉權限旗標，換上原本的（存檔再驗一次），最前面加 --resume。
-/// 自訂的包裝指令、或 profile 自己指定了對話，這裡不猜，回錯
-///
-/// 名字（#2493）：`-n` 與 `--remote-control` 的值不直接用存檔名（`stored`，副本），一律問 `resume_name` 出口：
-/// 對話有名字就拿掉 `-n`（接回帶 -n 會把對話改回舊名）、`--remote-control` 用現名。
-/// `projects_root`＝None 用真實的 Claude 設定資料夾。回 (參數, 名字結果)：視窗標題、登記都要用名字結果的 `name`
 pub fn resumed_args(command: &str, profile_args: &[String], session: &str, perm: &[String], projects_root: Option<&Path>, cwd: &str, stored: &str) -> Result<(Vec<String>, super::resume_name::ResumeName), String> {
     if !super::resume::is_claude_command(command) {
         return Err("啟動設定不是直接開 Claude，不能自動接回".to_string());
@@ -634,6 +602,9 @@ impl Deps for RealDeps {
         if is_pi(e) {
             return e.id.as_ref().is_some_and(in_term) || pi_side::Pi::real().live(e, self.now());
         }
+        if codex::back(e) {
+            return codex::is_open(e);
+        }
         already_live_for(&super::switch::RealOs, &super::console::read_every_session(&self.sessions), &e.facts.session, e.id.as_ref(), &in_term)
     }
     fn unclaim(&self, e: &KnownEntry) {
@@ -642,6 +613,9 @@ impl Deps for RealDeps {
     fn still_starting(&self, e: &KnownEntry) -> bool {
         if is_pi(e) {
             return pi_side::Pi::real().starting(e, self.launched.pid_of(e));
+        }
+        if codex::back(e) {
+            return crate::bridge::engines::codex_ops::window_of_session(&super::switch::RealOs, &e.facts.session).is_some();
         }
         super::live_process::real_resumes(&e.facts.session)
     }
@@ -655,7 +629,15 @@ impl Deps for RealDeps {
         super::win_term::clear_native_why();
         self.reset.begin();
         if is_pi(e) {
-            return pi_side::reopen(&config, e, self.now(), &self.launched, &self.native);
+            pi_side::reopen(&config, e, self.now(), &self.launched)?;
+            self.note_native(e);
+            return Ok(());
+        }
+        if codex::back(e) {
+            let pid = codex::open(&config, e, &super::codex_open::desk::RealDesk)?;
+            self.launched.record(&e.facts.session, &e.name, pid);
+            self.note_native(e);
+            return Ok(());
         }
         let (pid, used) = super::local::start_resumed_window(&config, &self.work_dir, e.id.as_ref(), &e.name, &e.facts.cwd, &e.facts.session, &e.facts.perm, e.facts.hidden)?;
         if used != e.name {
@@ -663,7 +645,7 @@ impl Deps for RealDeps {
         }
         self.launched.record(&e.facts.session, &used, pid);
         self.reset.note(&e.facts.session);
-        native_note::note(&e.facts.session, &self.native);
+        self.note_native(e);
         Ok(())
     }
     fn opened_native(&self, e: &KnownEntry) -> bool {
@@ -683,6 +665,9 @@ impl Deps for RealDeps {
     fn appeared(&self, e: &KnownEntry) -> bool {
         if is_pi(e) {
             return pi_side::Pi::real().online(e, self.now());
+        }
+        if codex::back(e) {
+            return codex::is_open(e);
         }
         let live: Vec<String> = crate::bridge::roster::read_sessions_with(&self.sessions, crate::heartbeat::session_alive, 0, "").unwrap_or_default().into_iter().filter_map(|w| w.session_id).collect();
         appeared_in(&live, &e.facts.session)
@@ -770,6 +755,8 @@ mod archive_wait;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod codex_tests;
+#[cfg(test)]
 mod boot_tests;
 #[cfg(test)]
 mod key_tests;
@@ -786,7 +773,5 @@ mod no_record_tests;
 #[cfg(test)]
 mod pi_run_tests;
 mod reset_note;
-#[cfg(term_host)]
-mod native_note;
 #[cfg(test)]
 mod reset_2498_tests;

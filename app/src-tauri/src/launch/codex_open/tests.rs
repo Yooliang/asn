@@ -414,9 +414,8 @@ fn 守門_建對話的_sandbox_只准_read_only() {
     }
 }
 
-// ---- 真的 app-server 轉接（用 node 假程式，沒有 node 就略過）----
 
-fn node_ok() -> bool {
+pub(super) fn node_ok() -> bool {
     let exts: &[&str] = if cfg!(windows) { &["exe", "cmd", "bat"] } else { &[""] };
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| exts.iter().any(|e| d.join(if e.is_empty() { "node".to_string() } else { format!("node.{e}") }).is_file())))
 }
@@ -434,7 +433,7 @@ else w({id:m.id,result:{}});}});
 process.stdin.on('end',()=>{fs.appendFileSync(log,'EXIT\n');process.exit(0)});
 "#;
 
-fn launch_fake(log: &std::path::Path) -> Launch {
+pub(super) fn launch_fake(log: &std::path::Path) -> Launch {
     Launch { command: "node".into(), args: vec!["-e".into(), FAKE_APP_SERVER.into(), log.to_string_lossy().into_owned()], cwd: std::env::temp_dir(), env: std::env::vars().collect(), log: std::sync::Arc::new(|_| {}) }
 }
 
