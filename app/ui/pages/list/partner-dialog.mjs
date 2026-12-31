@@ -92,7 +92,7 @@ const launchModelViews = ref({})
 const remoteModelViews = ref({})
 const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), vendorLabel: launchVendorLabel, narrow: v => v !== 'codex', onChange: viewsSetter(launchModelViews) })
 const remoteModelLoader = createModelLoader({
-  where: 'remote', vendorLabel: launchVendorLabel,
+  where: 'remote', vendorLabel: launchVendorLabel, narrow: v => v !== 'codex',
   fetch: async ({ force, retry }) => { if (force || retry) await refreshLaunchers(); return remoteLaunchers.value[partnerDlg.node] ?? null },
   onChange: viewsSetter(remoteModelViews),
 })

@@ -95,13 +95,11 @@ const capital = s => s.charAt(0).toUpperCase() + s.slice(1)
 export const CLAUDE_ALIAS_MODELS = Object.freeze(CLAUDE_ALIASES.map(id => Object.freeze({ id, family: id, label: capital(id) })))
 
 export const LAUNCH_MODEL_RUN = { claude: 'term', codex: 'term', gemini: 'acp', muse: 'acp' }
-const LOCAL_ONLY_VENDORS = ['codex']
 export const NO_ENGINE_NOTE = '這個啟動設定沒有寫明是哪一家，不能指定型號'
 const engineAccepts = (vendorId, run, engine) => run === 'acp' || engine === vendorId
-export function launchModelChoices(vendorId, run, { engine = '', remote = false } = {}) {
+export function launchModelChoices(vendorId, run, { engine = '' } = {}) {
   const none = { show: false, kind: '', vendor: '', models: [], note: '' }
   if (LAUNCH_MODEL_RUN[vendorId] !== run) return none
-  if (remote && LOCAL_ONLY_VENDORS.includes(vendorId)) return none
   if (!engineAccepts(vendorId, run, engine)) return engine === '' ? { ...none, note: NO_ENGINE_NOTE } : none
   if (vendorId === 'claude') return { show: true, kind: 'aliases', vendor: '', models: CLAUDE_ALIAS_MODELS.map(m => ({ id: m.id, label: `${m.label}・${CLAUDE_ALIAS_LABEL}` })), note: '' }
   return { show: true, kind: 'list', vendor: vendorId, models: [], note: '' }

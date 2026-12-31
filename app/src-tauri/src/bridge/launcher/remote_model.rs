@@ -1,11 +1,16 @@
 use super::*;
 
-pub const REMOTE_MODEL_VENDORS: [&str; 3] = ["claude", "gemini", "muse"];
+pub const REMOTE_MODEL_VENDORS: [&str; 4] = ["claude", "codex", "gemini", "muse"];
 const MUSE: &str = "muse";
 const MUSE_LABEL: &str = "Muse Code";
 
 pub(super) fn remote_model_vendors() -> Vec<&'static str> {
-    REMOTE_MODEL_VENDORS.into_iter().filter(|v| *v != MUSE || muse_offered()).collect()
+    let on = |v: &str| match v {
+        MUSE => muse_offered(),
+        super::engines::codex::ENGINE_ID => crate::launch::codex_open::desk::manage_on(),
+        _ => true,
+    };
+    REMOTE_MODEL_VENDORS.into_iter().filter(|v| on(v)).collect()
 }
 
 fn muse_offered() -> bool {
@@ -116,11 +121,16 @@ mod tests {
     #[test]
     fn 回報能選型號的廠牌_跟真的收不收一致_1917() {
         for on in [false, true] {
-            TEST_MUSE.set(Some(on));
-            assert_eq!(remote_model_vendors().contains(&MUSE), on);
-            told_is_what_we_take();
+            for codex_on in [false, true] {
+                TEST_MUSE.set(Some(on));
+                crate::launch::codex_open::desk::TEST_MANAGE.set(Some(codex_on));
+                told_is_what_we_take();
+                let told = remote_model_vendors();
+                assert_eq!((told.contains(&MUSE), told.contains(&"codex")), (on, codex_on));
+            }
         }
         TEST_MUSE.set(None);
+        crate::launch::codex_open::desk::TEST_MANAGE.set(None);
     }
 
     #[test]
