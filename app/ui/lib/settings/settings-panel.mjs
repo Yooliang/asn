@@ -556,7 +556,7 @@ export const SettingsPanel = {
                 </ul>
                 <small>重開機後會自動接回的名字；要接回請按「喚醒」，不在這裡停止。</small>
               </details>
-              <asn-dialog v-if="st.taskMgr.confirm" :title="st.taskMgr.confirm.title" @close="act('tm-cancel')">
+              <asn-dialog v-if="st.taskMgr.confirm" :layout="panelLayout" show-title :busy="st.taskMgr.confirm.busy" :title="st.taskMgr.confirm.title" @close="act('tm-cancel')">
                 <div class="tm-facts"><p v-for="l in st.taskMgr.confirm.lines" :key="l">{{ l }}</p></div>
                 <asn-note v-for="n in st.taskMgr.confirm.notes" :key="n">{{ n }}</asn-note>
                 <asn-status v-if="st.taskMgr.confirm.result" :kind="st.taskMgr.confirm.busy ? 'busy' : 'fail'" :text="st.taskMgr.confirm.result"></asn-status>
@@ -752,7 +752,7 @@ export const SettingsPanel = {
       <template v-if="catKey === 'about'">
         <asn-about-panel :about="about" :version="st.version" :layout="aboutLayout" :show-log-viewer="aboutLogViewer" :show-log-share="aboutLogShare" :log-msg="st.uiLogMsg" @open-link="url => act('open-link', url)" @open-update="act('open-update')" @open-guide="act('open-guide')" @open-log="act('open-ui-log')" @share-log="act('share-ui-log')"></asn-about-panel>
       </template>
-      <takeover-dialog v-if="st.taskMgr && st.taskMgr.takeover" v-bind="st.taskMgr.takeover" @close="act('tm-cancel')"></takeover-dialog>
+      <takeover-dialog v-if="st.taskMgr && st.taskMgr.takeover" v-bind="st.taskMgr.takeover" :layout="panelLayout" @close="act('tm-cancel')"></takeover-dialog>
       <asn-forget-confirm v-if="forgetBox" :box="forgetBox" :cancel="KNOWN.forgetCancel" :layout="panelLayout" @yes="forget.yes" @no="forget.no"></asn-forget-confirm>
     </div>`,
 }

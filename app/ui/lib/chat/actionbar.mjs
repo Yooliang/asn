@@ -375,6 +375,7 @@ export const ActionBar = {
     skin: { type: String, default: '' },
     showBack: { type: Boolean, default: false },
     phone: { type: Boolean, default: false },
+    layout: { type: String, default: 'split' },
     term: { type: Object, default: null },
     screen: { type: Object, default: null },
     network: { type: Object, default: null },
@@ -584,12 +585,12 @@ export const ActionBar = {
       </ul>
     </div>
   </template>
-  <takeover-dialog v-if="takeoverDlg.open" :api="api" :partner-id="takeoverDlg.partnerId" :name="takeoverDlg.name" @close="takeoverDlg.open = false" @done="onTakenOver"></takeover-dialog>
-  <partner-op-dialog v-if="opDlg.open" :friend="friend" :op="opDlg.item.key" :item="opDlg.item" :api="api" :self-node="selfNode" @close="opDlg.open = false" @run="onOpRun" @launch-new="onLaunchNew"></partner-op-dialog>
+  <takeover-dialog v-if="takeoverDlg.open" :layout="layout" :api="api" :partner-id="takeoverDlg.partnerId" :name="takeoverDlg.name" @close="takeoverDlg.open = false" @done="onTakenOver"></takeover-dialog>
+  <partner-op-dialog v-if="opDlg.open" :layout="layout" :friend="friend" :op="opDlg.item.key" :item="opDlg.item" :api="api" :self-node="selfNode" @close="opDlg.open = false" @run="onOpRun" @launch-new="onLaunchNew"></partner-op-dialog>
   <teleport :to="opSlot" :disabled="!opSlot" v-if="!opLine"><partner-op-strip :runner="opRunner" :runs="opRun.runs" :only="friend && friend.id"></partner-op-strip></teleport>
   <ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="../../img/ab-group.svg" tip="邀請、加 AI、成員與設定" :items="groupAll" @pick="pickGroup"></ops-menu-button>
   <ops-menu-button v-if="(!isRoom && api) || opsAll.length" :items="opsAll" :disabled="!isRoom && !slot.manage.ok" :reason="slot.manage.reason" @pick="pickOps"></ops-menu-button>
-  <asn-model-picker v-if="modelPick.open" :friend="modelPick.friend" :switcher="switcher" @busy="modelPick.busy = $event" @close="closeModelPick" @run="onModelRun" @record="$emit('op-record', $event)"></asn-model-picker>
+  <asn-model-picker v-if="modelPick.open" :layout="layout" :friend="modelPick.friend" :switcher="switcher" @busy="modelPick.busy = $event" @close="closeModelPick" @run="onModelRun" @record="$emit('op-record', $event)"></asn-model-picker>
 </div>
 <div class="mbar" v-if="showBar" role="toolbar" aria-label="對話標頭">
   <button class="mbar-back" type="button" v-if="skin === 'line' && showBack" aria-label="返回名單" title="返回名單" @click="$emit('back')"><line-icon name="back" :size="22"></line-icon></button>

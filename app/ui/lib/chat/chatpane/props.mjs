@@ -42,6 +42,7 @@ export const CHATPANE_PROPS = {
     roomCards: { type: Array, default: () => [] },
     roomCard: { type: Object, default: null },
     roomCardLayout: { type: String, default: 'split' },
+    dialogLayout: { type: String, default: 'split' },
     roomUnread: { type: String, default: '' },
     groupMenu: { type: Boolean, default: false },
     skin: { type: String, default: '' },

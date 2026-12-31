@@ -86,7 +86,7 @@ export const initialTakeover = () => ({ phase: 'checking', look: null, reason: '
 export const TakeoverDialog = {
   name: 'TakeoverDialog',
   components: { AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus },
-  props: { api: { type: Object, default: null }, partnerId: { type: String, required: true }, name: { type: String, default: '' } },
+  props: { api: { type: Object, default: null }, partnerId: { type: String, required: true }, name: { type: String, default: '' }, layout: { type: String, default: 'split' } },
   emits: ['close', 'done'],
   setup(props, { emit }) {
     const { computed, inject, reactive, onMounted } = globalThis.Vue
@@ -101,7 +101,7 @@ export const TakeoverDialog = {
     return { st, T: TAKEOVER_TEXT, points, heading, submit, close, check: flow.check, copy: () => copyManualCommand(st) }
   },
   template: `
-<asn-dialog :title="heading" @close="close">
+<asn-dialog :layout="layout" show-title :title="heading" :busy="st.phase === 'busy'" @close="close">
   <asn-status kind="busy" :text="T.checking" v-if="st.phase === 'checking'"></asn-status>
   <template v-else-if="st.phase === 'confirm'">
     <p class="asn-lead">{{ T.lead(name) }}</p>
