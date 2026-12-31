@@ -262,7 +262,7 @@ struct Inner {
     outstanding: Mutex<HashMap<String, Out>>,
     saved: Mutex<String>,
     clock: Mutex<ClockStep>,
-    early_locks: Mutex<crate::key_tables::ThreadIdTable<u64>>,
+    early_locks: Mutex<crate::key_tables::SessionIdTable<u64>>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
     live: Mutex<Option<Rpc>>,
