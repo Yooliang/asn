@@ -264,3 +264,13 @@ async fn _9300_上一次的失敗還沒收尾就重開_不會把上一次的原�
     r.made.lock().unwrap()[1].release.store(true, Ordering::SeqCst);
     assert!(wait(|| !r.w.st.lock().unwrap().start_error.is_empty()).await, "這一次自己起不來，要交出自己的原因");
 }
+
+#[tokio::test]
+async fn _9300_按下重開的當下_上一次的失敗原因就清掉() {
+    let r = rig(true, false);
+    r.w.start();
+    assert!(wait(|| !r.w.st.lock().unwrap().start_error.is_empty()).await);
+    r.hold.store(true, Ordering::SeqCst);
+    r.w.admin_restart().unwrap();
+    assert_eq!(r.w.st.lock().unwrap().start_error, "");
+}
