@@ -353,7 +353,8 @@ impl Rpc {
         let r = match m.get("error") {
             Some(e) if !e.is_null() => {
                 let msg = e.get("message").and_then(Value::as_str).map(String::from).unwrap_or_else(|| e.to_string());
-                Err(RpcError { message: format!("{method}: {msg}"), code: e.get("code").and_then(Value::as_i64) })
+                let more = e.pointer("/data/message").and_then(Value::as_str).filter(|d| !msg.contains(d)).map(|d| format!(": {d}")).unwrap_or_default();
+                Err(RpcError { message: format!("{method}: {msg}{more}"), code: e.get("code").and_then(Value::as_i64) })
             }
             _ => Ok(m.get("result").cloned().unwrap_or(Value::Null)),
         };

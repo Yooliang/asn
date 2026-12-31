@@ -60,7 +60,7 @@ pub(super) async fn local_windows() -> Result<Value, String> {
         if !crate::claude_dirs::complete(&dirs) {
             return None;
         }
-        bridge::roster::read_local_all(dirs, &home.join(".asn").join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
+        bridge::roster::read_local_all(dirs, &home::plugin_dir(&home).join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
     })
     .await
     .map_err(|e| e.to_string())?;

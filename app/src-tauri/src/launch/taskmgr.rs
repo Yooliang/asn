@@ -443,7 +443,7 @@ pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, no
     let now = crate::heartbeat::now_ms();
     let dirs = crate::claude_dirs::session_dirs();
     let claude_ok = crate::claude_dirs::complete(&dirs);
-    let claude_read = roster::read_local_with(dirs, &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now);
+    let claude_read = roster::read_local_with(dirs, &crate::home::plugin_dir(&home).join("status"), crate::heartbeat::session_alive, 0, "", now);
     let claude = claude_read.ok_or_else(|| "讀不到本機視窗清單".to_string())?;
     let pi = pi::read_windows(&pi::windows_dir(&home), now, crate::heartbeat::pid_alive);
     let skip: Vec<u32> = claude.iter().chain(pi.iter()).map(|w| w.pid).filter(|p| *p != 0).collect();

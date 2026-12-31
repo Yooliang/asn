@@ -1,9 +1,5 @@
-//! 內建橋的其他引擎（第五段）：ACP 背景工作者（Gemini 等）與 Codex 視窗。設計見 docs/design/BRIDGE-ENGINES.md。
-//! 轉接器介面：列名單、轉交一封信、
-//! 非同步回報「已轉交／失敗／回覆」。Claude 引擎仍走原本的收發室 worker（worker.rs），不在這裡。
-//! 所有引擎的子程序都是無視窗、乾淨環境（ACP 用白名單、Codex 用過濾清單），PID 記進 engine.pids，ASN 結束或下次啟動時只關記下的 PID。
 pub mod acp;
-pub mod aegis;
+pub mod service;
 pub mod acp_admin;
 pub mod acp_agy;
 pub mod acp_aside;
@@ -142,6 +138,9 @@ pub trait Engine: Send + Sync {
     }
     fn reads_frame(&self, _sid: &str) -> bool {
         true
+    }
+    fn failed_provider(&self, _sid: &str) -> Option<String> {
+        None
     }
     fn start(&self);
     fn stop(&self);
@@ -378,6 +377,9 @@ impl EngineSet {
     pub fn reads_frame(&self, engine: &str, sid: &str) -> bool {
         self.engines.iter().find(|e| e.id() == engine).is_none_or(|e| e.reads_frame(sid))
     }
+    pub fn failed_provider(&self, engine: &str, sid: &str) -> Option<String> {
+        self.engines.iter().find(|e| e.id() == engine).and_then(|e| e.failed_provider(sid))
+    }
     pub fn poll(&self) {
         for e in &self.engines {
             e.poll();
@@ -555,10 +557,9 @@ pub const PI_NOT_REGISTERED: &str = "這個 pi 沒有接上 ASN：沒裝 ASN 的
 pub fn build(ctx: &EngineCtx, spec: Option<&str>) -> Option<Arc<EngineSet>> {
     let (want_acp, want_codex) = selected(spec, &ctx.agents_file);
     let mut v: Vec<Arc<dyn Engine>> = vec![];
-    if spec.is_some_and(|s| s.split(',').any(|x| x.trim().eq_ignore_ascii_case("aegis"))) {
-        v.push(Arc::new(aegis::AegisEngine::new(ctx.clone())));
+    for cfg in service::configured(&ctx.env, spec) {
+        v.push(Arc::new(service::ServiceEngine::new(ctx.clone(), cfg)));
     }
-    // 內建橋自己要能消化「開新夥伴」寫下的背景工作者請求（partner-queue.jsonl），所以沒設 ASN_ENGINES 時 acp 一律載入（沒有 agents.json 也一樣）
     if want_acp || spec.is_none() {
         v.push(Arc::new(acp::AcpEngine::new(ctx.clone(), None)));
     }

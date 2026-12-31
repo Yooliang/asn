@@ -669,11 +669,12 @@ pub fn classify_failure(text: &str) -> Option<&'static str> {
         || squeezed.contains("out of credits")
         || squeezed.contains("extra usage")
         || squeezed.contains("credit balance is too low")
+        || ["insufficient balance", "insufficient_balance", "insufficient credit"].iter().any(|k| squeezed.contains(k))
         || squeezed.contains("額度");
     if quota {
         return Some("quota");
     }
-    let auth = ["not logged in", "not loggedin", "not signed in", "not signedin", "authenticat", "unauthori", "oauth", "invalid_grant", "invalid grant", "請登入", "尚未登入", "登入失效"].iter().any(|k| squeezed.contains(k))
+    let auth = ["not logged in", "not loggedin", "not signed in", "not signedin", "authenticat", "unauthori", "oauth", "invalid_grant", "invalid grant", "invalid api key", "invalid_api_key", "請登入", "尚未登入", "登入失效"].iter().any(|k| squeezed.contains(k))
         || ["login", "log in", "sign in", "credential", "credentials"].iter().any(|k| {
             let mut from = 0;
             while let Some(i) = squeezed[from..].find(k) {
@@ -695,12 +696,17 @@ pub fn classify_failure(text: &str) -> Option<&'static str> {
     None
 }
 
-/// 引擎回報的錯誤是不是「網路暫時斷了」（連線被中斷、被重設、DNS／TLS 失敗）。這類通常幾秒後就好，值得自動再試一次；
-/// 登入、額度已經先分過類，這裡不會誤判它們（先判 [`classify_failure`]）。只認明確的網路字眼，認不出來的當一般錯誤
 pub fn is_network_error(text: &str) -> bool {
-    if classify_failure(text).is_some() {
-        return false;
-    }
+    classify_failure(text).is_none() && says_network(text)
+}
+
+fn only_cut_off(text: &str) -> bool {
+    let t = text.to_lowercase();
+    let refused = ["invalid_grant", "unauthori", "401"].iter().any(|k| t.contains(k));
+    t.contains("still signed in and will recover") || !refused && t.contains("oauth") && says_network(&t)
+}
+
+pub(super) fn says_network(text: &str) -> bool {
     let t = text.to_lowercase();
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
     [
@@ -759,7 +765,11 @@ impl WorkerError {
         WorkerError { code, message: message.into(), spawn_failed: false, summary: None, had_steps: false, redirect: None, reread: None, service_down: false }
     }
     pub fn classify(text: &str, fallback: &'static str, message: impl Into<String>) -> WorkerError {
-        WorkerError::new(classify_failure(text).unwrap_or(fallback), message)
+        let code = classify_failure(text).unwrap_or(fallback);
+        WorkerError { service_down: code == "auth" && only_cut_off(text), ..WorkerError::new(code, message) }
+    }
+    pub fn needs_login(&self) -> bool {
+        self.code == "auth" && !self.service_down
     }
     pub fn may_be_offline(&self) -> bool {
         self.service_down || is_network_error(&self.message) || upstream_5xx(&self.message).is_some()
