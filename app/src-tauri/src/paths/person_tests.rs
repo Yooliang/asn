@@ -277,8 +277,10 @@ fn _9046_同一個人換了節點編號_往來記錄和收件匣搬過來_帳本
         assert_eq!((c.at("w09", item), c.mails(&format!("{own}/{item}"))), (format!("{own}/{item}"), c.mails(item)));
     }
     assert!(!c.home().join(own).join(LEDGER).exists());
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    c.write("machine-w09/handoff/p_2.md", "換編號以後寫的");
     c.write("machine-w01/inbox/inbox.jsonl", "{\"id\":\"a\"}\n{\"id\":\"b\"}\n");
-    assert_eq!(c.person("w09").move_in(NOW).len(), 1);
+    assert_eq!(c.person("w09").move_in(NOW).len(), 1, "自己現在這份不算舊的");
     assert!(c.mails(&format!("{own}/inbox"))["inbox.jsonl"].contains("\"b\""), "舊編號那邊後來又收到的接過來");
 }
 
@@ -371,7 +373,7 @@ fn 電腦版開啟時_等舊程式結束_新裝判斷完才搬_搬完才有人�
     let run = &src[src.find("pub fn run()").unwrap()..];
     let call = run.find("person::Person::of(").unwrap();
     assert!(run[..call].trim_end().ends_with("if shot.is_none() {"), "截圖模式不搬");
-    for before in ["ui_log::settle_after_pid(", "account::switch::finish_at_startup(", "first_run::run_at_startup("] {
+    for before in ["ui_log::settle_after_pid(", "own_data::at_startup(", "first_run::run_at_startup("] {
         assert!(run.find(before).unwrap() < call, "{before}");
     }
     for later in ["launch::term::set_global(", "forget_on_login_change(", "launch::auto_resume::start(", "bridge::Manager::new("] {
