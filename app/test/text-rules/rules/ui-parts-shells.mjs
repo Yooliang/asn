@@ -72,7 +72,7 @@ export default {
     { op: 'match', pat: /<asn-button state="danger" class="dv-reaccept"[^>]*@click="\$emit\('ask'\)">\{\{ reaccept \}\}/, why: '電腦：按「重新認這台」先問，確認句寫明會發生什麼；確認才送 known-forget（行為同原本的忘記），取消不送', from: 'device-detail-1860c.test.mjs:131', msg: '危險鈕', lf: true },
     { op: 'match', pat: /<asn-dialog :title="box\.title"/, why: '電腦：按「重新認這台」先問，確認句寫明會發生什麼；確認才送 known-forget（行為同原本的忘記），取消不送', from: 'device-detail-1860c.test.mjs:133', lf: true },
     { op: 'match', pat: /<div class="m-dv-block" role="alert" v-else>/, why: '手機：被擋下才出提示與「重新認這台」（原位確認，確認才走原本的忘記）；沒有常駐的「忘記這台」', from: 'device-detail-1860c.test.mjs:153', lf: true },
-    { op: 'match', pat: /<asn-dialog :title="box\.title" initial-focus="\.forget-cancel" @close="\$emit\('no'\)">/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:48', lf: true },
+    { op: 'match', pat: /<asn-dialog :title="box\.title" :layout="layout" show-title initial-focus="\.forget-cancel" @close="\$emit\('no'\)">/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:48', lf: true },
     { op: 'match', pat: /<asn-button class="forget-cancel" @click="\$emit\('no'\)">\{\{ cancel \}\}/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:49', lf: true },
     { op: 'match', pat: /\$emit\('yes'\)">\{\{ box\.yes \}\}/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:50', msg: '確認鈕的字跟著問的是哪一種', lf: true },
   ],
