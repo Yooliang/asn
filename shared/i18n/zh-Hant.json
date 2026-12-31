@@ -463,6 +463,8 @@
   "partner.cloud_no_slash": "雲端夥伴不會執行「/{command}」這種指令，請改用一般的話說。",
   "partner.cloud_offline": "雲端夥伴現在不在線",
   "partner.cloud_unread": "讀不到",
+  "partner.compactions_count_other": "已壓縮 {count} 次",
+  "partner.compactions_label": "壓縮",
   "partner.effort_no_reply": "視窗的外掛沒有回應，思考強度沒換",
   "partner.handover_bg_ask": "要讓「{name}」換班接手嗎？",
   "partner.handover_bg_done": "已換班，新的對話會帶著交接，下一封信來就接著做",
