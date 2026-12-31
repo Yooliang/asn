@@ -121,8 +121,8 @@ export function installAction({ vendor, isSelf = false, phone = false, online = 
   return { kind: 'remote' }
 }
 
-/** 手機能替別台電腦登入的廠商（裝置碼型；Grok 等驗證過的安裝上線後再加） */
-export const LOGIN_VENDOR_KEYS = Object.freeze(['codex', 'minimax'])
+/** 手機能替別台電腦登入的廠商（裝置碼型） */
+export const LOGIN_VENDOR_KEYS = Object.freeze(['codex', 'grok', 'minimax'])
 
 /**
  * 這家 AI 在這台設備上有沒有「從手機替這台登入」可以按（只登入，不安裝）。
@@ -131,7 +131,8 @@ export const LOGIN_VENDOR_KEYS = Object.freeze(['codex', 'minimax'])
  */
 export function loginAction({ vendor, isSelf = false, phone = false, online = false, asnOnline = true, state = '', caps = null, own = '' } = {}) {
   if (!LOGIN_VENDOR_KEYS.includes(vendor) || isSelf || phone) return null
-  const out = vendor === 'minimax' ? own === 'out' && Number(caps?.login_minimax) >= 1 : [STATE.INSTALLED_LOGGED_OUT, STATE.LOGIN_FAILED].includes(state)
+  if (vendor !== 'codex' && !(Number(caps?.[`login_${vendor}`]) >= 1)) return null
+  const out = vendor === 'minimax' ? own === 'out' : [STATE.INSTALLED_LOGGED_OUT, STATE.LOGIN_FAILED].includes(state)
   if (!out) return null
   if (!online || asnOnline !== true) return null
   return { kind: 'remote' }

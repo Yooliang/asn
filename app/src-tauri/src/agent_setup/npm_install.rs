@@ -10,6 +10,7 @@ use std::time::Duration;
 
 mod native_part;
 mod node_range;
+mod one_file;
 mod signed;
 
 use native_part::{NativePart, SQLITE};
@@ -18,9 +19,14 @@ pub struct NpmTool {
     pub tool: &'static str,
     pub package: &'static str,
     part: Option<&'static NativePart>,
+    one_file: bool,
 }
 
-pub const TOOLS: &[NpmTool] = &[NpmTool { tool: "pi", package: "@earendil-works/pi-coding-agent", part: None }, NpmTool { tool: "mcode", package: "@minimax-ai/code", part: Some(&SQLITE) }];
+pub const TOOLS: &[NpmTool] = &[
+    NpmTool { tool: "pi", package: "@earendil-works/pi-coding-agent", part: None, one_file: false },
+    NpmTool { tool: "mcode", package: "@minimax-ai/code", part: Some(&SQLITE), one_file: false },
+    NpmTool { tool: "grok", package: "@xai-official/grok", part: None, one_file: true },
+];
 
 const LANG: &str = "zh-Hant";
 const HOST: &str = "registry.npmjs.org";
@@ -62,7 +68,7 @@ pub fn latest_version(fetch: &dyn Fetch, npm: &NpmTool) -> Result<String, String
 }
 
 pub fn updatable(tool: &str, found: Option<PathBuf>) -> bool {
-    of(tool).zip(found).is_some_and(|(npm, exe)| npm.owns(&exe))
+    of(tool).zip(found).is_some_and(|(npm, exe)| if npm.one_file { one_file::ours(&exe) } else { npm.owns(&exe) })
 }
 
 impl NpmTool {
@@ -75,8 +81,8 @@ impl NpmTool {
     }
 }
 
-pub fn ready() -> bool {
-    Here::find().is_some()
+pub fn ready(tool: &str) -> bool {
+    of(tool).is_some_and(|npm| if npm.one_file { one_file::build().is_some() } else { Here::find().is_some() })
 }
 
 pub fn install_here(label: &str, binary: &str, npm: &'static NpmTool) -> Result<String, Fail> {
@@ -84,6 +90,7 @@ pub fn install_here(label: &str, binary: &str, npm: &'static NpmTool) -> Result<
     let tool = Tool { label, binary, npm };
     let home = kept::here();
     let (r, rec) = with_record(&tool, |rec| match Here::find() {
+        _ if npm.one_file => one_file::install_here(&tool, &home, rec),
         Some(here) => install(&tool, &Net, &here, &home, rec),
         None => Err(Fail::new(text(LANG, "npm.no_node", &[("app", label)]), "node or npm not found")),
     });
@@ -106,16 +113,18 @@ pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, home: &Path, rec: &
     rec.signer = Some("npm registry".into());
     check_node(t, &release.node, m)?;
     let exe = global_bin(m)?.join(program_file(t.binary));
-    if let Some(now) = newer_already(m, &exe, version) {
-        return Err(Fail::new(text(LANG, "install.already_newer", &[("now", &now), ("offered", version)]), format!("{} is {now}, npm has {version}", exe.display())));
-    }
+    not_older(&exe, version, &|exe| m.program_version(exe))?;
     let (file, guard) = checked_file(t, fetch, &release, &home.join("downloads"), rec)?;
     let done = finish(t, fetch, m, &exe, version, file, guard)?;
     let dir = t.npm.package.split('/').fold(modules_of(&exe), |p, s| p.join(s));
-    if let Err(e) = kept::keep(home, t.npm.tool, &exe, Some(&dir)) {
+    remember(t, home, &exe, Some(&dir));
+    Ok(done)
+}
+
+fn remember(t: &Tool, home: &Path, exe: &Path, dir: Option<&Path>) {
+    if let Err(e) = kept::keep(home, t.npm.tool, exe, dir) {
         elog!("[ASN] could not note which {} was installed, so a phone cannot sign it in: {e}", t.label);
     }
-    Ok(done)
 }
 
 fn modules_of(exe: &Path) -> PathBuf {
@@ -165,9 +174,13 @@ fn check_node(t: &Tool, want: &str, m: &dyn Machine) -> Result<(), Fail> {
     }
 }
 
-fn newer_already(m: &dyn Machine, exe: &Path, offered: &str) -> Option<String> {
-    let now = parse_version(&m.program_version(exe).ok()?.1)?;
-    (compare_versions(offered, &now) == VersionState::Behind).then_some(now)
+type AskVersion<'a> = &'a dyn Fn(&Path) -> Result<(i32, String), String>;
+
+fn not_older(exe: &Path, offered: &str, ask: AskVersion) -> Result<(), Fail> {
+    match ask(exe).ok().and_then(|(_, out)| parse_version(&out)).filter(|now| compare_versions(offered, now) == VersionState::Behind) {
+        Some(now) => Err(Fail::new(text(LANG, "install.already_newer", &[("now", &now), ("offered", offered)]), format!("{} is {now}, npm has {offered}", exe.display()))),
+        None => Ok(()),
+    }
 }
 
 fn answers(m: &dyn Machine, exe: &Path, version: &str) -> bool {

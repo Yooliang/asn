@@ -5,7 +5,7 @@ import { loginLinkHost, plainHttpsHost } from '../notice/secret-ask.mjs'
 import { modernPageNames } from '../partner/partner-launch-ui.mjs'
 
 export const POLL_MS = 3000
-export const VENDORS = Object.freeze({ codex: 'Codex', minimax: 'MiniMax' })
+export const VENDORS = Object.freeze({ codex: 'Codex', grok: 'Grok', minimax: 'MiniMax' })
 /** 各家登入頁的主機（完全相等才收；要和 Rust 的 device_relay.rs 的 CLAUDE／CODEX／GROK_LOGIN_HOSTS 完全一致，有測試比對）：網址交給畫面之前，除了共同規則（https、ASCII、沒帳密、埠 443、官方網域）還要是這一家的 */
 export const VENDOR_HOSTS = Object.freeze({ claude: Object.freeze(['claude.ai', 'claude.com']), codex: Object.freeze(['auth.openai.com']), grok: Object.freeze(['accounts.x.ai']), minimax: Object.freeze(['account.minimax.cn', 'account.minimax.io']) })
 

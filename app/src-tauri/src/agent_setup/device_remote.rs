@@ -1,7 +1,7 @@
 //! #933 PR-5b 電腦端：手機要求替這台登入裝置碼型 CLI（Codex、Grok）。
 //! 跑 `login --device-auth`；讀到網址＋代碼時不顯示在這台（本人不在這台前面），改加密交給後台轉給發起的手機。
 //! 請求的檢查與加密格式在 crate::device_relay（手機共用）。
-use super::device_login::{Codex, DeviceCode, DeviceEngine, MiniMax, Outcome, Show};
+use super::device_login::{Codex, DeviceCode, DeviceEngine, Grok, MiniMax, Outcome, Show};
 use crate::device_id::DeviceKey;
 use crate::device_relay::{seal, Request, Sealed};
 use std::sync::{Arc, Mutex};
@@ -15,12 +15,18 @@ pub fn vendor_name(kind: &str) -> &'static str {
     }
 }
 
-/// 這台用哪個執行檔登入。Codex 用驗證過的安裝；Grok 等驗證過的安裝上線後才支援
-pub fn engine_here(kind: &str) -> Result<Box<dyn DeviceEngine + Send>, String> {
+type Engine = Box<dyn DeviceEngine + Send>;
+
+fn kept(label: &str, tool: &str, engine: fn(std::path::PathBuf) -> Engine) -> Result<Engine, String> {
+    super::kept::unchanged_here(tool).map(engine).ok_or_else(|| crate::i18n::text("zh-Hant", "npm.not_kept", &[("app", label)]))
+}
+
+/// 這台用哪個執行檔登入。Codex 用驗證過的安裝；MiniMax、Grok 只用 ASN 自己裝、沒被換過的那一份
+pub fn engine_here(kind: &str) -> Result<Engine, String> {
     match kind {
-        "codex" => super::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
-        "minimax" => super::kept::unchanged_here("mcode").map(|exe| Box::new(MiniMax { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| crate::i18n::text("zh-Hant", "mcode.login_not_ours", &[])),
-        "grok" => Err("這台電腦還不支援由手機替你登入 Grok".to_string()),
+        "codex" => super::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Engine).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
+        "minimax" => kept("MiniMax Code", "mcode", |exe| Box::new(MiniMax { exe })),
+        "grok" => kept("Grok CLI", "grok", |exe| Box::new(Grok { exe })),
         _ => Err("不支援的登入種類".to_string()),
     }
 }
