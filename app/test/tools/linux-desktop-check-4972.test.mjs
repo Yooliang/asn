@@ -77,10 +77,14 @@ test('#9306 相依套件換了，主線會先編一次存快取，之後的 PR �
     const out = []
     if (String(on.push?.branches) !== 'main') out.push('只有主線推上去才存快取')
     for (const f of ['app/src-tauri/Cargo.lock', 'app/src-tauri/Cargo.toml', '.github/workflows/asn-linux-desktop-check.yml']) if (!on.push?.paths?.includes(f)) out.push(`改了 ${f} 要重存快取`)
+    if (jobs['desktop-check']['runs-on'] !== 'ubuntu-24.04') out.push('存快取的主線和讀快取的 PR 要在同一種機器：資料夾位置不同就讀不到')
+    if (String(cache?.with?.['cache-on-failure']) !== 'true') out.push('後面的實跑紅了，編好的相依套件還是要存')
     if (cache?.with?.['save-if'] !== "${{ github.ref == 'refs/heads/main' }}") out.push('主線那一次要真的存')
     return out
   }
   assert.deepEqual(problems(raw), [])
   assert.ok(problems(raw.replace(/  push:\n[\s\S]*?(?=  pull_request:)/, '')).length > 0, '主線不跑就永遠存不進去')
   assert.ok(problems(raw.replace("save-if: ${{ github.ref == 'refs/heads/main' }}", 'save-if: false')).length > 0)
+  assert.ok(problems(raw.replace('    runs-on: ubuntu-24.04\n', "    runs-on: ${{ vars.X && 'x' || 'ubuntu-24.04' }}\n")).some(p => /同一種機器/.test(p)))
+  assert.ok(problems(raw.replace('          cache-on-failure: true\n', '')).some(p => /還是要存/.test(p)))
 })

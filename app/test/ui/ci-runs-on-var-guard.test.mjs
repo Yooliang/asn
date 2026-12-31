@@ -11,7 +11,6 @@ const expr = packRunsOn
 export const MOVABLE = Object.freeze({
   'asn-backend-tests.yml': ['scope', 'edge-functions-run', 'edge-functions-gate', 'cloud-skill-doc', 'owner-names-guard'],
   'asn-linux-build.yml': ['scope', 'sql-tests', 'bridge-check', 'headless-test', 'android-check', 'android-kotlin', 'smoke-ui', 'smoke-ui-gate', 'rust-check', 'rust-test', 'build', 'linux-build-gate'],
-  'asn-linux-desktop-check.yml': ['desktop-check'],
   'asn-node-tests.yml': ['scope', 'node-test-run', 'plugin-tests', 'console-tests', 'node-test-gate'],
   'asn-pr-checklist.yml': ['pr-checklist'],
   'asn-ui-shots.yml': ['changes', 'ui-shots', 'web-preview', 'web-app', 'web-preview-gate', 'ui-shots-effects', 'ui-shots-effects-merge', 'ui-shots-mobile', 'ui-shots-mobile-gate', 'ui-shots-repeat'],
