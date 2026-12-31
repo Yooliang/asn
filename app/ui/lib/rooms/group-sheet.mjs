@@ -1,4 +1,4 @@
-import { ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, inviteCardsProblem, inviteCardsText, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_SPENT, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_MENU_LABEL, GROUP_MADE_TEXT, INVITE_NOTE, INVITE_USED_UP, MEMBER_NOTE_TEXT, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo, inviteLinkLead, inviteNoteLength } from './groups.mjs'
+import { ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, inviteCardsProblem, inviteCardsSum, inviteCardsText, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_SPENT, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_MENU_LABEL, INVITE_LINE_TEXT, GROUP_MADE_TEXT, INVITE_NOTE, INVITE_USED_UP, MEMBER_NOTE_TEXT, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo, inviteLinkLead, inviteNoteLength } from './groups.mjs'
 import { AsnActions, AsnButton, AsnConfirm, AsnHelp, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
 import { AsnToggle } from '../../parts/setting-parts.mjs'
@@ -8,7 +8,7 @@ import { initial } from '../chat/text.mjs'
 import { LineIcon } from '../chat/line-icons.mjs'
 import { InvitePreview, inviteTime } from './invite-preview.mjs'
 
-const { computed, ref, watch, nextTick } = Vue
+const { computed, reactive, ref, watch, nextTick } = Vue
 const TITLE = { create: '建立群組', invite: INVITE_MENU_LABEL, join: '加入群組', manage: '成員與設定' }
 
 export const GroupSheet = {
@@ -25,6 +25,8 @@ export const GroupSheet = {
     const noteLen = computed(() => inviteNoteLength(s.aiNote))
     const noteLong = computed(() => noteLen.value > AI_NOTE_MAX)
     const cardsWhy = computed(() => inviteCardsProblem(s.askCards, s.execCards))
+    const opened = reactive({ cards: false, seed: false })
+    watch(() => s.view, () => Object.assign(opened, { cards: false, seed: false }))
     const addHead = ref(null)
     watch(() => [s.view, s.focusAdd], ([view, focusAdd]) => {
       if (view === 'manage' && focusAdd) nextTick(() => addHead.value?.scrollIntoView({ block: 'start' }))
@@ -39,7 +41,7 @@ export const GroupSheet = {
     const editLen = computed(() => inviteNoteLength(s.noteDraft))
     const editLong = computed(() => editLen.value > AI_NOTE_MAX)
     const made = computed(() => (['made', 'ready'].includes(s.step) ? s.made : null))
-    return { boxClass, made, GROUP_MADE_TEXT, INVITE_SPENT, s, title, initial, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, grantRoom, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, grantNum, humans, anyCards, grantWhy, editLen, editLong, MEMBER_NOTE_TEXT, cardRowText, grantTitle, shownCount, CARD_GRANT, CARD_GRANT_NOTE, CARD_KIND_TEXT, CARD_MODE_TEXT, CARDS_FOR_YOUR_AI }
+    return { boxClass, made, GROUP_MADE_TEXT, INVITE_SPENT, s, title, initial, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, opened, inviteCardsSum, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, grantRoom, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_LINE_TEXT, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, grantNum, humans, anyCards, grantWhy, editLen, editLong, MEMBER_NOTE_TEXT, cardRowText, grantTitle, shownCount, CARD_GRANT, CARD_GRANT_NOTE, CARD_KIND_TEXT, CARD_MODE_TEXT, CARDS_FOR_YOUR_AI }
   },
   template: `
 <asn-dialog v-if="s.view" class="gs-panel" :class="layout === 'stack' ? 'gs-sheet' : ''" :layout="layout" :title="title" :initial-focus="['create', 'join'].includes(s.view) ? '.gs-input' : ''" @close="flow.close()">
@@ -70,40 +72,46 @@ export const GroupSheet = {
 
       <template v-else-if="s.view === 'invite'">
         <template v-if="s.step === 'confirm'">
-          <div class="gs-seedrow" v-if="s.target && s.target.type === 'friend'">
-            <label class="gs-seed">讓對方看到最近
-              <input :class="boxClass" class="set-input gs-input gs-num" type="number" inputmode="numeric" min="0" :max="SEED_MAX" :value="s.seed" aria-label="讓對方看到最近幾則" @input="onSeed">則
-            </label>
-            <asn-help label="說明" :text="'原本的一對一對話不受影響；' + PRIVACY_NOTE"></asn-help>
+          <div class="gs-field">
+            <div class="gs-seedrow gs-line"><span>{{ AI_NOTE_LABEL }}</span><asn-help :label="INVITE_LINE_TEXT.help(AI_NOTE_LABEL)" :text="AI_NOTE_HINT"></asn-help><span class="gs-count">{{ noteLen }}/{{ AI_NOTE_MAX }}</span></div>
+            <input :class="boxClass" class="set-input gs-input gs-ainote" type="text" v-model="s.aiNote" :disabled="s.busy" :placeholder="AI_NOTE_PLACEHOLDER" autocomplete="off" :aria-label="AI_NOTE_LABEL">
           </div>
+          <small class="asn-why" v-if="noteLong">{{ AI_NOTE_TOO_LONG }}</small>
+          <div class="gs-seedrow gs-line">
+            <span>{{ INVITE_LINE_TEXT.quota }}</span><span class="gs-line-now">{{ inviteCardsSum(s.askCards, s.execCards) }}</span><asn-help :label="INVITE_LINE_TEXT.help(INVITE_LINE_TEXT.quota)" :text="INVITE_CARDS_HINT"></asn-help>
+            <asn-button :aria-expanded="opened.cards ? 'true' : 'false'" :aria-label="INVITE_LINE_TEXT.quota + INVITE_LINE_TEXT.set" @click="opened.cards = !opened.cards">{{ INVITE_LINE_TEXT.set }}</asn-button>
+          </div>
+          <div class="gs-fold gs-cards" v-if="opened.cards" role="group" :aria-label="INVITE_CARDS_LABEL">
+            <label class="gs-seed">{{ ASK_CARDS_LABEL }}
+              <input :class="boxClass" class="set-input gs-input gs-num gs-askcards" type="number" inputmode="numeric" min="0" step="1" v-model="s.askCards" :disabled="s.busy" :placeholder="INVITE_CARDS_BLANK" :aria-label="ASK_CARDS_LABEL + '張數'">張
+            </label>
+            <label class="gs-seed">{{ EXEC_CARDS_LABEL }}
+              <input :class="boxClass" class="set-input gs-input gs-num gs-execcards" type="number" inputmode="numeric" min="0" step="1" v-model="s.execCards" :disabled="s.busy" :placeholder="INVITE_CARDS_BLANK" :aria-label="EXEC_CARDS_LABEL + '張數'">張
+            </label>
+            <asn-note v-if="s.cardsNote">{{ s.cardsNote }}</asn-note>
+          </div>
+          <small class="asn-why" v-if="cardsWhy">{{ cardsWhy }}</small>
+          <template v-if="s.target && s.target.type === 'friend'">
+            <div class="gs-seedrow gs-line">
+              <span>{{ INVITE_LINE_TEXT.seed(s.seed) }}</span><asn-help label="說明" :text="'原本的一對一對話不受影響；' + PRIVACY_NOTE"></asn-help>
+              <asn-button :aria-expanded="opened.seed ? 'true' : 'false'" :aria-label="INVITE_LINE_TEXT.view + INVITE_LINE_TEXT.seed(s.seed)" @click="opened.seed = !opened.seed">{{ INVITE_LINE_TEXT.view }}</asn-button>
+            </div>
+            <div class="gs-fold" v-if="opened.seed">
+              <label class="gs-seed">最近
+                <input :class="boxClass" class="set-input gs-input gs-num" type="number" inputmode="numeric" min="0" :max="SEED_MAX" :value="s.seed" aria-label="讓對方看到最近幾則" @input="onSeed">則
+              </label>
+              <ol class="gs-seedlist" v-if="s.preview.length" aria-label="對方會看到的內容">
+                <li v-for="(m, i) in s.preview" :key="i"><b>{{ m.who }}</b><span>{{ m.text }}</span></li>
+              </ol>
+              <asn-note v-else-if="s.seed > 0">這段對話在這台裝置上沒有可預覽的內容（對方看到的是雲端上最近的紀錄）。</asn-note>
+            </div>
+          </template>
           <div class="gs-seedrow" v-else>
             <p class="gs-lead">{{ s.lead }}</p>
             <asn-help label="說明" :text="PRIVACY_NOTE"></asn-help>
           </div>
-          <ol class="gs-seedlist" v-if="s.preview.length" aria-label="對方會看到的內容">
-            <li v-for="(m, i) in s.preview" :key="i"><b>{{ m.who }}</b><span>{{ m.text }}</span></li>
-          </ol>
-          <asn-note v-else-if="s.target && s.target.type === 'friend' && s.seed > 0">這段對話在這台裝置上沒有可預覽的內容（對方看到的是雲端上最近的紀錄）。</asn-note>
-          <label class="gs-field">
-            <span class="gs-fieldhead">{{ AI_NOTE_LABEL }}<span class="gs-count">{{ noteLen }}/{{ AI_NOTE_MAX }}</span></span>
-            <input :class="boxClass" class="set-input gs-input gs-ainote" type="text" v-model="s.aiNote" :disabled="s.busy" :placeholder="AI_NOTE_PLACEHOLDER" autocomplete="off" aria-describedby="gs-ainote-hint">
-          </label>
-          <asn-note id="gs-ainote-hint">{{ AI_NOTE_HINT }}</asn-note>
-          <small class="asn-why" v-if="noteLong">{{ AI_NOTE_TOO_LONG }}</small>
-          <fieldset class="gs-fs gs-cards">
-            <legend>{{ INVITE_CARDS_LABEL }}<small class="gs-sub">{{ INVITE_CARDS_EACH }}</small></legend>
-            <label class="gs-seed">{{ ASK_CARDS_LABEL }}
-              <input :class="boxClass" class="set-input gs-input gs-num gs-askcards" type="number" inputmode="numeric" min="0" step="1" v-model="s.askCards" :disabled="s.busy" :placeholder="INVITE_CARDS_BLANK" :aria-label="ASK_CARDS_LABEL + '張數'" aria-describedby="gs-cards-hint">張
-            </label>
-            <label class="gs-seed">{{ EXEC_CARDS_LABEL }}
-              <input :class="boxClass" class="set-input gs-input gs-num gs-execcards" type="number" inputmode="numeric" min="0" step="1" v-model="s.execCards" :disabled="s.busy" :placeholder="INVITE_CARDS_BLANK" :aria-label="EXEC_CARDS_LABEL + '張數'" aria-describedby="gs-cards-hint">張
-            </label>
-          </fieldset>
-          <asn-note id="gs-cards-hint">{{ INVITE_CARDS_HINT }}</asn-note>
-          <asn-note v-if="s.cardsNote">{{ s.cardsNote }}</asn-note>
-          <small class="asn-why" v-if="cardsWhy">{{ cardsWhy }}</small>
           <asn-toggle class="gs-consent" v-model="s.consent" :label="INVITE_CONSENT_TEXT" :disabled="s.busy"></asn-toggle>
-          <small class="asn-why gs-consent-why" v-if="!s.consent">{{ INVITE_CONSENT_NEEDED }}</small>
+          <small class="asn-why gs-consent-why">{{ INVITE_CONSENT_NEEDED }}</small>
         </template>
         <template v-else-if="s.step === 'link' && s.link">
           <p class="gs-lead">{{ inviteLinkLead(s.link) }}</p>
@@ -228,7 +236,7 @@ export const GroupSheet = {
       <template v-else-if="s.view === 'invite'">
         <template v-if="s.step === 'confirm'">
           <asn-button @click="flow.close()">取消</asn-button>
-          <asn-button level="primary" :disabled="s.busy || noteLong || !!cardsWhy || !s.consent" @click="flow.confirmInvite()">{{ s.busy ? '產生中…' : '確認，產生邀請連結' }}</asn-button>
+          <asn-button level="primary" :disabled="s.busy || noteLong || !!cardsWhy || !s.consent" @click="flow.confirmInvite()">{{ s.busy ? '產生中…' : '產生邀請連結' }}</asn-button>
         </template>
         <template v-else-if="s.step === 'link'">
           <asn-button state="danger" :disabled="s.busy" @click="flow.revokeInvite()">撤銷這個邀請</asn-button>

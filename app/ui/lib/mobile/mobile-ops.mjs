@@ -19,7 +19,6 @@ export function chatPageState(friends, lastId) {
 
 export const OP_STEP = { rename: 'form', model: 'pick', close: 'confirm', handover: 'confirm', restart: 'confirm', remove: 'confirm', info: 'run', resume: 'run', [INTERRUPT_OP]: 'confirm', [NEW_CHAT_OP]: 'confirm' }
 export const opStep = op => OP_STEP[op] ?? ''
-export const showsInSheet = op => op === 'info'
 
 const runKey = id => (typeof id === 'string' && id.length > 0 ? id : '')
 export const runFor = (runs, id) => (runKey(id) && runs && Object.prototype.hasOwnProperty.call(runs, id) ? runs[id] : null)
