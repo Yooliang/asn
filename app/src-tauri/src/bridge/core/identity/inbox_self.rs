@@ -64,6 +64,10 @@ impl InboxSelf {
         self.listed = windows.to_vec();
     }
 
+    pub fn knows_me(&self) -> bool {
+        !self.listed.is_empty()
+    }
+
     pub fn is_me(&self, asked: Option<&PartnerId>) -> bool {
         asked.is_some() && self.listed.first().and_then(|me| me.partner_id.as_ref()) == asked
     }
@@ -88,7 +92,7 @@ impl InboxSelf {
         let Some(me) = ready.first_mut().filter(|w| w.worker_id.as_deref() == Some(INBOX_WORKER_ID)) else { return Renamed::NotNow };
         me.name = to.to_string();
         let Some(id) = me.partner_id.clone() else { return Renamed::NotNow };
-        if !roster::partner_sync_dups(&ready).is_empty() {
+        if ready[1..].iter().any(|other| !roster::partner_sync_dups(&[ready[0].clone(), other.clone()]).is_empty()) {
             return Renamed::Taken;
         }
         match api.call("partner_sync", Some(roster::partner_body_with_usage(&ready, None, &[]))).await {

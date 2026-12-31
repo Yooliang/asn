@@ -503,7 +503,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         }
     };
     let log = Arc::new(BridgeLog::new(Some(work_dir.join("bridge.log"))));
-    crate::inbox_mode::ops::arm(&mut cfg, &relay, &log, anon_url.is_some());
+    crate::inbox_mode::ops::arm(&mut cfg, &relay, &log);
     log.line(&inbox_start_line(node, &cfg.name, store.len()));
     say(&format!("asn-bridge {} 啟動（收件匣模式）：節點 {node}，視窗名 {}，信存在 {}", env!("CARGO_PKG_VERSION"), cfg.name, cfg.dir.display()));
     crate::rt::block_on(async move {

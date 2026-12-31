@@ -1,6 +1,7 @@
 use super::{link::Inflow, presence, report, roster_windows, InboxCfg, MailApi};
 use crate::bridge::core::{BridgeLog, InboxSelf, Renamed};
 use crate::bridge::name_gate::is_compliant;
+use crate::bell::{bridge_pull, BridgePull, Ring};
 use crate::bridge::ResultOutbox;
 use crate::handed::{asking, Got, Handed};
 use crate::heartbeat::now_ms;
@@ -40,25 +41,27 @@ pub struct Hands {
     handed: Handed,
     off: AtomicBool,
     warned: AtomicBool,
+    owed: AtomicBool,
 }
 
 impl Hands {
     fn new(relay: Arc<Relay>, log: Arc<BridgeLog>, dir: &Path, configured: &str) -> Hands {
         let file = dir.join("unsent-op-results.json");
-        Hands { configured: configured.to_string(), handed: Handed::of(Some(&file)), results: ResultOutbox::new(relay, log, Some(file)), off: AtomicBool::new(false), warned: AtomicBool::new(false) }
+        Hands { configured: configured.to_string(), handed: Handed::of(Some(&file)), results: ResultOutbox::new(relay, log, Some(file)), off: AtomicBool::new(false), warned: AtomicBool::new(false), owed: AtomicBool::new(false) }
+    }
+
+    pub(super) fn owed(&self) -> bool {
+        self.owed.load(Ordering::Relaxed)
     }
 }
 
-pub fn arm(cfg: &mut InboxCfg, relay: &Arc<Relay>, log: &Arc<BridgeLog>, has_bell: bool) {
+pub fn arm(cfg: &mut InboxCfg, relay: &Arc<Relay>, log: &Arc<BridgeLog>) {
     let configured = std::mem::take(&mut cfg.name);
     cfg.name = name_here(&cfg.dir, &configured);
-    cfg.ops = Some(Arc::new(Hands::new(relay.clone(), log.clone(), &cfg.dir, &configured)));
-    say_able(relay, has_bell, cfg.poll_ms);
-}
-
-pub(super) fn say_able(relay: &Relay, has_bell: bool, poll_ms: u64) {
-    let able = has_bell || poll_ms <= PICKED_UP_MS;
-    relay.set_caps_source(CAP, Arc::new(move || able.then(|| json!({ CAP: 1 }))));
+    let hands = Arc::new(Hands::new(relay.clone(), log.clone(), &cfg.dir, &configured));
+    cfg.ops = Some(hands.clone());
+    let (inflow, often) = (cfg.inflow.clone(), cfg.poll_ms <= PICKED_UP_MS);
+    relay.set_caps_source(CAP, Arc::new(move || (!hands.off.load(Ordering::Relaxed) && (often || inflow.hears())).then(|| json!({ CAP: 1 }))));
 }
 
 struct Answer {
@@ -101,30 +104,28 @@ async fn rename<A: MailApi>(api: &A, cfg: &mut InboxCfg, configured: &str, own: 
     if !is_compliant(to) {
         return (no(text("zh-Hant", "ops.inbox_bad_name", &[])), false);
     }
-    let was = cfg.name.clone();
-    if let Err(e) = keep_name(&cfg.dir, configured, to) {
-        elog!("[inbox] new name not saved: {e}");
-        return (no(text("zh-Hant", "ops.inbox_name_unsaved", &[])), false);
-    }
-    let answer = match own.rename(api, to).await {
+    match own.rename(api, to).await {
         Renamed::Done => {
-            cfg.name = to.to_string();
-            own.renamed(was);
-            return (Answer { status: "ok", detail: String::new(), result: Some(json!({ "new_name": to })) }, true);
+            if let Err(e) = keep_name(&cfg.dir, configured, to) {
+                elog!("[inbox] new name not saved: {e}");
+                return (no(text("zh-Hant", "ops.inbox_name_unsaved", &[])), true);
+            }
+            own.renamed(std::mem::replace(&mut cfg.name, to.to_string()));
+            (Answer { status: "ok", detail: String::new(), result: Some(json!({ "new_name": to })) }, true)
         }
         Renamed::Refused => (no(text("zh-Hant", "ops.inbox_bad_name", &[])), false),
         Renamed::Taken => (no(text("zh-Hant", "ops.inbox_name_taken", &[])), false),
         Renamed::NotNow => (no(text("zh-Hant", "ops.inbox_not_now", &[])), false),
         Renamed::Unknown => (Answer { status: "unconfirmed", detail: text("zh-Hant", "ops.inbox_unsure", &[]), result: None }, true),
-    };
-    if let Err(e) = keep_name(&cfg.dir, configured, &was) {
-        elog!("[inbox] old name not put back: {e}");
     }
-    answer
 }
 
 pub(super) async fn take<A: MailApi>(api: &A, cfg: &mut InboxCfg, own: &mut InboxSelf, log: &(dyn Fn(&str) + Sync)) -> bool {
     let Some(hands) = cfg.ops.clone().filter(|h| !h.off.load(Ordering::Relaxed)) else { return false };
+    hands.owed.store(!own.knows_me(), Ordering::Relaxed);
+    if hands.owed() {
+        return false;
+    }
     let (asked, unsent) = (asking(), hands.results.unsent());
     let got = match api.call("partner_op_pending", Some(json!({ "again": true }))).await {
         Ok(got) => got,
@@ -168,9 +169,25 @@ pub(super) async fn take<A: MailApi>(api: &A, cfg: &mut InboxCfg, own: &mut Inbo
 }
 
 impl Inflow {
-    pub fn ring_ops(&self, ring: &crate::bell::Ring) {
-        if crate::bell::bridge_pull(ring) == crate::bell::BridgePull::Full {
+    fn hears(&self) -> bool {
+        self.bell_up.load(Ordering::Relaxed) || self.link_up.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn ring_ops(&self, ring: &Ring, up: &AtomicBool) {
+        match ring {
+            Ring::Joined => up.store(true, Ordering::Relaxed),
+            Ring::Down => up.store(false, Ordering::Relaxed),
+            Ring::Bell(_) => {}
+        }
+        if bridge_pull(ring) == BridgePull::Full {
             self.ops.notify_one();
+        }
+    }
+
+    pub(super) fn bell(&self, ring: &Ring, wake: &tokio::sync::Notify) {
+        self.ring_ops(ring, &self.bell_up);
+        if bridge_pull(ring) != BridgePull::None {
+            wake.notify_one();
         }
     }
 }

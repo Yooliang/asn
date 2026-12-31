@@ -2,6 +2,7 @@ use super::tests::cfg_for;
 use super::*;
 use crate::cli::testsupport::{Fake, Req, Resp};
 use serde_json::json;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 const ME: &str = "p_11111111111111111111";
@@ -13,6 +14,8 @@ struct Desk {
     fake: Fake,
     ops: Rows,
     sync: Arc<Mutex<fn(&Value) -> Resp>>,
+    down: Arc<AtomicBool>,
+    every_ms: (u64, u64),
     stop: Arc<Notify>,
     inflow: Arc<link::Inflow>,
 }
@@ -29,15 +32,17 @@ fn asks_new(asked: &Value) -> bool {
 fn desk() -> Desk {
     let ops: Rows = Default::default();
     let sync: Arc<Mutex<fn(&Value) -> Resp>> = Arc::new(Mutex::new(taken));
-    let (rows, answer) = (ops.clone(), sync.clone());
+    let down: Arc<AtomicBool> = Default::default();
+    let (rows, answer, broken) = (ops.clone(), sync.clone(), down.clone());
     let fake = Fake::start(move |req: &Req, _| match req.action().as_str() {
         "inbox" => Resp::ok(json!({ "messages": [] })),
         "partner_claim" => Resp::ok(json!({ "partner_id": ME })),
         "partner_sync" => (*answer.lock().unwrap())(&req.json()),
         "partner_op_pending" => Resp::ok(json!({ "ops": std::mem::take(&mut *rows.lock().unwrap()) })),
+        "roster" if broken.load(Ordering::SeqCst) => Resp::json(503, json!({ "error": "down" })),
         _ => Resp::ok(json!({ "ok": true })),
     });
-    Desk { dir: tempfile::tempdir().unwrap(), fake, ops, sync, stop: Arc::new(Notify::new()), inflow: Default::default() }
+    Desk { dir: tempfile::tempdir().unwrap(), fake, ops, sync, down, every_ms: (600_000, 600_000), stop: Arc::new(Notify::new()), inflow: Default::default() }
 }
 
 fn ring_all() -> crate::bell::Ring {
@@ -49,8 +54,8 @@ impl Desk {
         let dir = self.dir.path();
         let relay = Arc::new(Relay::new(self.fake.url(), "k".into(), "T".into(), "T".into()));
         let log = Arc::new(BridgeLog::new(None));
-        let mut cfg = InboxCfg { poll_ms: 600_000, roster_ms: 600_000, engine: "muse".into(), inflow: self.inflow.clone(), ..cfg_for(dir, "皮皮") };
-        ops::arm(&mut cfg, &relay, &log, true);
+        let mut cfg = InboxCfg { poll_ms: self.every_ms.0, roster_ms: self.every_ms.1, engine: "muse".into(), inflow: self.inflow.clone(), ..cfg_for(dir, "皮皮") };
+        ops::arm(&mut cfg, &relay, &log);
         tokio::spawn(run_loop(relay, InboxStore::open(dir).unwrap(), cfg, log, Arc::new(Notify::new()), self.stop.clone()))
     }
 
@@ -58,7 +63,13 @@ impl Desk {
         let mut row = json!({ "id": id, "partner_id": ME });
         row.as_object_mut().unwrap().extend(op.as_object().unwrap().clone());
         self.ops.lock().unwrap().push(row);
-        self.inflow.ring_ops(&ring_all());
+        if self.every_ms.0 > 1_000 {
+            self.inflow.arrive(&ring_all(), &json!({}));
+        }
+        self.told(id).await
+    }
+
+    async fn told(&self, id: &str) -> Value {
         for _ in 0..200 {
             if let Some(told) = self.fake.of("partner_op_result").iter().map(|r| r.json()).find(|r| r["id"] == id) {
                 return told;
@@ -148,11 +159,92 @@ async fn _9236_後台不收新名字就不改_沒回應就說還不確定_名字
     d.stop(run).await;
 }
 
+#[tokio::test]
+async fn _9236_輪詢也會取走_開起來時已經在等的也做() {
+    let mut d = desk();
+    d.every_ms.0 = 60;
+    d.ops.lock().unwrap().push(json!({ "id": "早就在等", "partner_id": ME, "op": "info" }));
+    let run = d.start();
+    assert_eq!(d.told("早就在等").await["status"], "ok");
+    assert_eq!(d.answered("輪詢", json!({ "op": "info" })).await["status"], "ok");
+    d.stop(run).await;
+}
+
+#[tokio::test]
+async fn _9236_第一份名單沒送成_先不取走_送成了再做_不會說沒有這位() {
+    let mut d = desk();
+    d.every_ms.1 = 80;
+    d.down.store(true, Ordering::SeqCst);
+    d.ops.lock().unwrap().push(json!({ "id": "a", "partner_id": ME, "op": "info" }));
+    let run = d.start();
+    d.rosters(2).await;
+    assert!(d.fake.of("partner_op_pending").is_empty());
+    d.down.store(false, Ordering::SeqCst);
+    assert_eq!(d.told("a").await["status"], "ok");
+    d.stop(run).await;
+}
+
+#[tokio::test]
+async fn _9236_改名後那份名單沒送成_下一份還帶著舊名字() {
+    let mut d = desk();
+    d.every_ms.1 = 80;
+    let run = d.start();
+    d.rosters(1).await;
+    d.down.store(true, Ordering::SeqCst);
+    assert_eq!(d.answered("a", json!({ "op": "rename", "new_name": "小雨" })).await["status"], "ok");
+    let failed = d.fake.of("roster").len();
+    d.rosters(failed + 2).await;
+    d.down.store(false, Ordering::SeqCst);
+    let before = d.fake.of("roster").len();
+    let rows = d.rosters(before + 3).await;
+    let with_old = rows.iter().filter(|r| r["renamed_from"] == "皮皮").count();
+    assert!(with_old > 2 && rows.last().unwrap().get("renamed_from").is_none(), "送成了就不再帶：{rows:?}");
+    d.stop(run).await;
+}
+
+#[tokio::test]
+async fn _9236_存不下新名字就不改_馬上報回舊名字() {
+    let d = desk();
+    let run = d.start();
+    d.rosters(1).await;
+    std::fs::create_dir(d.dir.path().join("name.json")).unwrap();
+    assert_eq!(d.answered("a", json!({ "op": "rename", "new_name": "小雨" })).await["status"], "failed");
+    assert_eq!(d.rosters(2).await[1]["name"], "皮皮");
+    d.stop(run).await;
+}
+
 #[test]
-fn _9236_收得到才說自己會收_輪詢太久又沒有門鈴就不說() {
-    let relay = Relay::new("http://127.0.0.1:9".into(), "k".into(), "T".into(), "T".into());
-    for (bell, poll_ms, able) in [(false, 90_000, true), (true, 600_000, true), (false, 90_001, false)] {
-        ops::say_able(&relay, bell, poll_ms);
-        assert_eq!(relay.caps().is_some_and(|c| c["partner_ops"] == 1), able, "{bell} {poll_ms}");
+fn _9236_收得到才說自己會收_門鈴和即時連線都斷了又很久才輪詢一次就不說() {
+    let d = tempfile::tempdir().unwrap();
+    let relay = Arc::new(Relay::new("http://127.0.0.1:9".into(), "k".into(), "T".into(), "T".into()));
+    let able = || relay.caps().is_some_and(|c| c["partner_ops"] == 1);
+    let armed = |poll_ms: u64| {
+        let mut cfg = InboxCfg { poll_ms, ..cfg_for(d.path(), "皮皮") };
+        ops::arm(&mut cfg, &relay, &Arc::new(BridgeLog::new(None)));
+        cfg.inflow
+    };
+    armed(90_000);
+    assert!(able());
+    let inflow = armed(90_001);
+    assert!(!able());
+    let wake = Notify::new();
+    inflow.bell(&crate::bell::Ring::Joined, &wake);
+    assert!(able());
+    inflow.arrive(&crate::bell::Ring::Joined, &json!({}));
+    inflow.bell(&crate::bell::Ring::Down, &wake);
+    assert!(able(), "還有即時連線");
+    inflow.arrive(&crate::bell::Ring::Down, &json!({}));
+    assert!(!able());
+}
+
+#[tokio::test]
+async fn _9236_門鈴響了_信和操作都去看() {
+    let (inflow, wake) = (link::Inflow::default(), Notify::new());
+    inflow.bell(&ring_all(), &wake);
+    for rung in [&wake, &inflow.ops] {
+        tokio::time::timeout(Duration::from_secs(1), rung.notified()).await.unwrap();
     }
+    inflow.bell(&crate::bell::Ring::Bell(crate::bell::BellKind::Scoped("room".into())), &wake);
+    wake.notified().await;
+    assert!(tokio::time::timeout(Duration::from_millis(50), inflow.ops.notified()).await.is_err(), "只有群組的門鈴不用多問一次");
 }

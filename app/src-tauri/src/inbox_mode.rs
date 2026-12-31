@@ -426,7 +426,12 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
             }
             _ = cfg.inflow.ops.notified() => ops!(),
             _ = tokio::time::sleep_until(rooms_at.into()), if slow => { room!("poll"); }
-            _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
+            _ = roster_t.tick() => {
+                roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
+                if cfg.ops.as_ref().is_some_and(|hands| hands.owed()) {
+                    ops!();
+                }
+            }
             _ = marks.tick() => store.report_marks(&*api, &lg).await,
             _ = tick.tick() => {
                 if mail_retry.due() {
@@ -445,12 +450,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
 pub fn spawn_bell(relay: Arc<Relay>, url: String, wake: Arc<Notify>, inflow: Arc<link::Inflow>, log: Arc<BridgeLog>) -> crate::rt::JoinHandle<()> {
     crate::rt::spawn(async move {
         let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| log.line(&format!("whoami failed: {e}"))).await;
-        crate::bell::run(url, topic, move |ring| {
-            inflow.ring_ops(ring);
-            if crate::bell::bridge_pull(ring) != crate::bell::BridgePull::None {
-                wake.notify_one();
-            }
-        }).await;
+        crate::bell::run(url, topic, move |ring| inflow.bell(ring, &wake)).await;
     })
 }
 
