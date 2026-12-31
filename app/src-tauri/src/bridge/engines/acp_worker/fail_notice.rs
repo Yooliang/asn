@@ -1,6 +1,7 @@
 use super::halt::HALTED;
 use super::*;
 use crate::bridge::engines::acp_approvals::ROOM_FROM;
+use crate::bridge::engines::acp_policy::out_of_balance;
 
 pub(in crate::bridge) const RECEIVED: &str = "收到了，但";
 const HALF_DONE_TAIL: &str = "這一輪可能做了一半，再寄一次之前先看一下。";
@@ -29,6 +30,7 @@ impl Worker {
         let clip = |n: usize| safe.chars().take(n).collect::<String>();
         match e.code {
             "auth" => format!("{name} 需要登入：帳號登入失效或還沒登入。{how}，好了再寄一次。"),
+            "quota" if out_of_balance(&e.message) => crate::i18n::text("zh-Hant", "quota.balance_spent_who", &[("name", &name.to_string())]),
             "quota" => format!("{name} 的額度用完了（或被限流），請稍後再試。"),
             "timeout" => half(format!("太久沒有動靜（超過 {} 分鐘），已中止。", (cfg.turn_timeout_ms as f64 / 60000.0).round() as u64)),
             "turn-too-long" => half(format!("超過整輪上限（{} 分鐘），已中止。事情太長的話，請拆小一點再寄。", (cfg.turn_max_ms as f64 / 60000.0).round() as u64)),

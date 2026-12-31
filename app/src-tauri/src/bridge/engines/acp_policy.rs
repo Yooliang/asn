@@ -668,8 +668,7 @@ pub fn classify_failure(text: &str) -> Option<&'static str> {
         || squeezed.contains("exceeded your")
         || squeezed.contains("out of credits")
         || squeezed.contains("extra usage")
-        || squeezed.contains("credit balance is too low")
-        || ["insufficient balance", "insufficient_balance", "insufficient credit"].iter().any(|k| squeezed.contains(k))
+        || out_of_balance(text)
         || squeezed.contains("額度");
     if quota {
         return Some("quota");
@@ -765,6 +764,11 @@ impl WorkerError {
     pub fn may_be_offline(&self) -> bool {
         self.service_down || is_network_error(&self.message) || upstream_5xx(&self.message).is_some()
     }
+}
+
+pub fn out_of_balance(text: &str) -> bool {
+    let t = text.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    ["credit balance is too low", "insufficient balance", "insufficient_balance", "insufficient credit"].iter().any(|k| t.contains(k))
 }
 
 #[cfg(test)]
