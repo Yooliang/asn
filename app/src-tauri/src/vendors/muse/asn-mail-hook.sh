@@ -2,18 +2,31 @@
 set -euo pipefail
 source "$HATCH_HOOK_RUNTIME"
 
-ASN_HOME_DIR="${ASN_HOME:-$HOME/workspace/asn-relay-bridge}"
-BRIDGE_BIN="${ASN_BRIDGE_BIN:-$HOME/workspace/asn-bridge-bin/asn-bridge}"
+ASN_HOME_DIR="${ASN_HOME:?請先設 ASN_HOME}"
+BRIDGE_BIN="${ASN_BRIDGE_BIN:?請先設 ASN_BRIDGE_BIN}"
 INBOX_DIR="$ASN_HOME_DIR/inbox"
 STATE_DIR="$HOME/hooks/state"
-ANNOUNCED="$STATE_DIR/asn-bridge-announced.txt"
-mkdir -p "$STATE_DIR" "$INBOX_DIR"
+ANNOUNCED="$STATE_DIR/asn-bridge-announced-$(printf %s "$ASN_HOME_DIR" | md5sum | cut -c1-8).txt"
+mkdir -p "$STATE_DIR"
 touch "$ANNOUNCED"
 
-if [ -x "$BRIDGE_BIN" ] && [ "${HATCH_HOOK_DRY_RUN:-0}" != "1" ]; then
+exec 9>"$STATE_DIR/asn-bridge-hook.lock"
+flock -n 9 || { silent "ASN hook 上一輪還在跑" '{"new_count":0}'; exit 0; }
+if [ "${HATCH_HOOK_DRY_RUN:-0}" != "1" ]; then
+  if [ ! -x "$BRIDGE_BIN" ]; then
+    wake "ASN 橋執行檔不存在，收信未啟動" '{"bridge_missing":true}'
+    exit 0
+  fi
   if ! pgrep -f "^$BRIDGE_BIN run --inbox" >/dev/null 2>&1; then
-    ASN_HOME="$ASN_HOME_DIR" ASN_INBOX_NAME="${ASN_INBOX_NAME:-皮皮}" ASN_INBOX_ENGINE="${ASN_INBOX_ENGINE:-muse}" \
+    mkdir -p "$ASN_HOME_DIR"
+    ASN_HOME="$ASN_HOME_DIR" ASN_INBOX_NAME="${ASN_INBOX_NAME:?請先設 ASN_INBOX_NAME}" ASN_INBOX_ENGINE="${ASN_INBOX_ENGINE:-muse}" \
       nohup "$BRIDGE_BIN" run --inbox >> "$ASN_HOME_DIR/bridge.out" 2>&1 &
+    BRIDGE_PID=$!
+    sleep 2
+    if ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
+      wake "ASN 橋拉起即結束，收信未啟動" '{"bridge_dead":true}'
+      exit 0
+    fi
     log "ASN bridge inbox started" '{}'
   fi
 fi
@@ -62,4 +75,8 @@ if [ "${HATCH_HOOK_DRY_RUN:-0}" != "1" ]; then
 fi
 IDS_JSON="$(printf '%s\n' "$NEW_IDS" | python3 -c 'import json,sys; print(json.dumps([l.strip()[:64] for l in sys.stdin if l.strip()]))')"
 log "ASN new mail detected" "{\"new_count\":$COUNT}"
+if [ "${HATCH_HOOK_DRY_RUN:-0}" = "1" ]; then
+  silent "ASN dry-run 不叫醒" "{\"new_count\":$COUNT}"
+  exit 0
+fi
 wake "ASN 有 $COUNT 封新信" "{\"new_count\":$COUNT,\"ids\":$IDS_JSON}"

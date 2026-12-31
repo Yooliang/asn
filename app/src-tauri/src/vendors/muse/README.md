@@ -1,18 +1,23 @@
 # Muse 用 asn-bridge 收發信
 
-Muse 不再用 `plugins/muse`，改用正式橋的收件匣模式：
+Muse 不再用 `plugins/muse`，改用正式橋的收件匣模式。先設好環境變數，橋與 asn-cli 共用同一個 `ASN_HOME`：
 
 ```bash
-asn-bridge login --home <ASN_HOME>
-ASN_HOME=<ASN_HOME> ASN_INBOX_NAME=皮皮 ASN_INBOX_ENGINE=muse asn-bridge run --inbox
+export ASN_HOME=<放金鑰與收件匣的資料夾>
+export ASN_BRIDGE_BIN=<asn-bridge 執行檔路徑>
+export ASN_INBOX_NAME=<夥伴名>
+export ASN_INBOX_ENGINE=muse
+asn-bridge login --home "$ASN_HOME"
+asn-bridge run --inbox
 asn-cli inbox
-asn-cli send --to <節點/視窗名> --body "內文" --no-reply
+asn-cli inbox --done <信件id>
+asn-cli send --to <節點/視窗名> --body "內文" --reply-to <原信id> --no-reply
 asn-cli send --room <群組id> --body "內文"
 asn-cli attach --id <附件編號>
 ```
 
-- 收信：橋把信存進 `<ASN_HOME>/inbox/inbox.jsonl`（fsync 後才 ack、id 去重），群組訊息進帳本。讀信只讀需要的信，不要一次倒出全部未處理信。
-- 叫醒：橋不主動叫醒代理。`asn-mail-hook.sh` 是 Muse hook 範例：每分鐘確保 `asn-bridge run --inbox` 常駐（沒跑就拉起，機器重開後自動恢復），掃 `inbox.jsonl` 裡未 done、未通知的信件 id，有新信就 wake。只看 id，不記錄內文。
-- 忙碌：代理把狀態寫進 `<ASN_HOME>/inbox/presence.json`，格式 `{"status":"busy","detail":"審 PR","tasks":2,"updated_at":<秒>,"ttl_secs":900}`；橋每輪名單回報會帶上 busy/waiting 與 detail（需 presence 讀取那張 PR 合併後）。busy 過期自動變 idle。
-- 金鑰：`asn-bridge login` 短碼核准後金鑰存 `<ASN_HOME>/<節點>.key`（權限 600）；或用環境變數 `ASN_RELAY_ID`／`ASN_RELAY_KEY`。Muse 安全保管的金鑰交付方式見缺口清單，換正式節點前要先定。
-- 額度：Muse 額度數字在平台端、本機無檔可讀，橋不會自動回報；需要 asn-cli acct-report 或 presence 帶額度段代報（待補）。
+- 收信：橋把信存進 `<ASN_HOME>/inbox/inbox.jsonl`（fsync 後才 ack、id 去重），群組訊息同時進帳本、也 append 進 inbox.jsonl 帶 id，hook 會為它們叫醒。`asn-cli inbox` 預設列未處理信，讀的時候只讀需要的信，不要一次倒出全部。
+- 叫醒：橋不主動叫醒代理。`asn-mail-hook.sh` 是 Muse hook 範例，由 Muse hook 每分鐘觸發（`HATCH_HOOK_RUNTIME` 由 hook 環境提供），確保 `asn-bridge run --inbox` 常駐（沒跑就拉起，機器重開後自動恢復；執行檔不存在或拉起即死會 wake 告警），掃 `inbox.jsonl` 裡未 done、未通知的信件 id，有新信就 wake。只看 id，不記錄內文。announced 記在 `$HOME/hooks/state/`，與 ASN_HOME 對應分檔。
+- 忙碌：代理把狀態寫進 `<ASN_HOME>/inbox/presence.json`，格式 `{"status":"busy","detail":"審 PR","tasks":2,"updated_at":<秒>,"ttl_secs":900}`；橋讀取 presence.json 帶上名單是 #9264，合併前名單永遠 idle、這段不生效。busy 過期自動變 idle，waiting 不過期、由寫入方清除。
+- 金鑰：`asn-bridge login` 短碼核准後金鑰存 `<ASN_HOME>/<節點>.key`（權限 600）；或用環境變數 `ASN_RELAY_ID`／`ASN_RELAY_KEY`。Muse 安全保管的金鑰交付方式未定，換正式節點前要先定。
+- 額度：Muse 額度數字在平台端、本機無檔可讀，橋不會自動回報；代報通道尚不存在（待補），不要把 acct-report 當現成指令。
