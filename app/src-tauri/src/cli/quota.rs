@@ -28,7 +28,7 @@ fn when(v: &Value) -> Option<String> {
 }
 
 pub(super) fn book(env: &Env) -> R<Value> {
-    let book = Accounts::at(&env.relay_home).read();
+    let book = Accounts::at(&env.person_home("ledger")).read();
     match text(&book, "error") {
         "" => Ok(book),
         "no_snapshot" => Err(Fail::new(4, NO_LIST)),

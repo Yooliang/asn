@@ -26,7 +26,7 @@ export const TOOL_INSTALL_TEXT = Object.freeze({
 
 export const installToolName = toolId => MODEL_CATALOG.find(m => (m.toolId ?? m.id) === toolId)?.label ?? String(toolId ?? '')
 
-const MANUAL = Object.freeze({ codex: () => t('install.manual_codex'), agy: () => t('install.manual_agy') })
+const MANUAL = Object.freeze({ claude: () => t('install.manual_claude'), codex: () => t('install.manual_codex'), agy: () => t('install.manual_agy') })
 export const manualInstallHint = toolId => (Object.hasOwn(MANUAL, toolId) && !launchInstallOn(toolId) ? MANUAL[toolId]() : '')
 
 export function installBtnKind({ enabled, toolId, installAvail, updateAvail, installed, status } = {}) {
