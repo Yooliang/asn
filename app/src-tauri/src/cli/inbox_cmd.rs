@@ -85,7 +85,7 @@ fn fmt_room(m: &Value, room: &str, cmd: Option<&str>, me: &str) -> String {
 
 fn fmt(m: &Value, cmd: Option<&str>) -> String {
     let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("");
-    if let Some(room) = m.get("room").and_then(Value::as_str) {
+    if let Some(room) = m.get("room").and_then(Value::as_str).filter(|_| m.get("room_name").is_some()) {
         let me = cmd.and_then(|c| c.strip_suffix(" attach")).unwrap_or("asn-cli");
         return fmt_room(m, room, cmd, me);
     }
@@ -102,11 +102,12 @@ fn fmt(m: &Value, cmd: Option<&str>) -> String {
     };
     let to = if s("to_agent").is_empty() { "（未指定）".to_string() } else { head_name(s("to_agent")) };
     let rt = if s("reply_to").is_empty() { String::new() } else { format!(" reply_to={}", s("reply_to")) };
+    let place = mail.as_ref().and_then(|x| x.place.as_ref()).map(|(room, seq)| format!(" room={} seq={seq}", head_name(room))).unwrap_or_default();
     let who = mail.as_ref().map(sender_line).unwrap_or_default();
     let voice = if m.get("voice").and_then(Value::as_bool) == Some(true) { "\n（語音通話中寄出，內文是語音辨識的文字）" } else { "" };
     let tips = tips_line(m);
     let body = body_with_notes(&escape_body(s("body")), m.get("attachments"), cmd);
-    format!("[{}] {} to={to} from={from} ({reply}){rt}\n{tips}{who}{voice}\n{body}\n", s("id"), s("created_at"))
+    format!("[{}] {} to={to} from={from} ({reply}){rt}{place}\n{tips}{who}{voice}\n{body}\n", s("id"), s("created_at"))
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {

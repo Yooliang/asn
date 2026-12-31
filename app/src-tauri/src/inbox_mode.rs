@@ -103,6 +103,10 @@ pub fn record_of(m: &Value, received_at: &str) -> Value {
             r[k] = json!(s);
         }
     }
+    if let Some((room, seq)) = m["room"].as_str().filter(|r| !r.is_empty()).zip(m["seq"].as_u64()) {
+        r["room"] = json!(room);
+        r["seq"] = json!(seq);
+    }
     if m.get("voice").and_then(Value::as_bool) == Some(true) {
         r["voice"] = json!(true);
     }
