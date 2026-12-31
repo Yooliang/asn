@@ -9,6 +9,10 @@ KEY="$(printf %s "$ASN_HOME_DIR" | md5sum | cut -c1-8)"
 ANNOUNCED="$STATE_DIR/asn-bridge-announced-$KEY.txt"
 PID_FILE="$STATE_DIR/asn-bridge-$KEY.pid"
 ALERTED="$STATE_DIR/asn-bridge-alerted-$KEY.txt"
+CLI_BIN="${ASN_CLI_BIN:-}"
+if [ -z "$CLI_BIN" ] && [ -x "$(dirname "$BRIDGE_BIN")/asn-cli" ]; then
+  CLI_BIN="$(dirname "$BRIDGE_BIN")/asn-cli"
+fi
 mkdir -p "$STATE_DIR"
 touch "$ANNOUNCED"
 
@@ -103,7 +107,35 @@ if [ "${HATCH_HOOK_DRY_RUN:-0}" != "1" ]; then
   fi
 fi
 
-NEW_IDS="$(INBOX_DIR="$(inbox_dir)" ANNOUNCED="$ANNOUNCED" python3 - <<'PY'
+NEW_IDS=""
+CLI_OK=0
+if [ -n "$CLI_BIN" ] && [ -x "$CLI_BIN" ]; then
+  if CLI_OUT="$(ASN_HOME="$ASN_HOME_DIR" "$CLI_BIN" inbox --json 2>/dev/null)"; then
+    CLI_OK=1
+  fi
+fi
+if [ "$CLI_OK" = "1" ]; then
+  NEW_IDS="$(printf '%s\n' "$CLI_OUT" | ANNOUNCED="$ANNOUNCED" python3 -c '
+import json, os, sys
+try:
+    announced = {line.strip() for line in open(os.environ["ANNOUNCED"], encoding="utf-8") if line.strip()}
+except FileNotFoundError:
+    announced = set()
+seen = set()
+for line in sys.stdin:
+    try:
+        rec = json.loads(line)
+    except ValueError:
+        continue
+    if not isinstance(rec, dict):
+        continue
+    mid = rec.get("id")
+    if isinstance(mid, str) and mid and mid not in seen and mid not in announced:
+        seen.add(mid)
+        print(mid)
+')"
+else
+  NEW_IDS="$(INBOX_DIR="$(inbox_dir)" ANNOUNCED="$ANNOUNCED" python3 - <<'PYEOF'
 import json, os
 inbox = os.environ["INBOX_DIR"]
 def read_jsonl(name):
@@ -114,27 +146,31 @@ def read_jsonl(name):
                 line = line.strip()
                 if line:
                     try:
-                        out.append(json.loads(line))
+                        rec = json.loads(line)
                     except ValueError:
-                        pass
+                        continue
+                    if isinstance(rec, dict):
+                        out.append(rec)
     except FileNotFoundError:
         pass
     return out
-done = {d.get("id") for d in read_jsonl("done.jsonl")}
+done = {d["id"] for d in read_jsonl("done.jsonl") if isinstance(d.get("id"), str)}
 try:
     with open(os.environ["ANNOUNCED"], encoding="utf-8") as f:
         announced = {line.strip() for line in f if line.strip()}
 except FileNotFoundError:
     announced = set()
 seen = set()
-for name in ("inbox.jsonl",):
-    for m in read_jsonl(name):
-        mid = m.get("id") or (f"room:{m.get('room')}:{m.get('seq')}" if m.get("room") and m.get("seq") is not None else None)
-        if mid and mid not in seen and mid not in done and mid not in announced:
-            seen.add(mid)
-            print(mid)
-PY
+for m in read_jsonl("inbox.jsonl"):
+    mid = m.get("id")
+    if not isinstance(mid, str) or not mid:
+        mid = f"room:{m.get('room')}:{m.get('seq')}" if m.get("room") and m.get("seq") is not None else None
+    if mid and mid not in seen and mid not in done and mid not in announced:
+        seen.add(mid)
+        print(mid)
+PYEOF
 )"
+fi
 
 if [ -z "$NEW_IDS" ]; then
   silent "ASN 沒有新信" '{"new_count":0}'

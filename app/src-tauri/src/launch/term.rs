@@ -582,6 +582,7 @@ mod lookup;
 mod open_wait;
 mod partner_menu;
 mod peek;
+mod talk_moved;
 pub use self::open_wait::OpenPane;
 mod mux_ops;
 mod status;
@@ -631,10 +632,10 @@ pub(crate) use self::facade::{win_host};
 pub(crate) use self::facade::{global, pi_host};
 #[allow(unused_imports)]
 #[cfg(test)]
-pub(crate) use self::facade::{set_test_term_pid, set_test_term_state};
+pub(crate) use self::facade::{input_is_empty, set_test_term_pid, set_test_term_state};
 #[allow(unused_imports)]
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) use self::facade::{mux_row_of_process};
+pub(crate) use self::facade::{mux_row_of_process, press_esc_in, type_line_when};
 #[allow(unused_imports)]
 #[cfg_attr(windows, allow(dead_code))]
 pub(crate) use self::facade::{mux_partner_named};

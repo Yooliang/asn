@@ -28,7 +28,7 @@ impl crate::launch::switch::Os for Procs {
 type FakeSvc = TermService<FakeRunner, FakeFs>;
 
 fn seen(pid: u32, session: Option<&str>) -> TermSeen {
-    TermSeen { pid, session: session.map(String::from), partner: code_of("小乙"), waiting: false }
+    TermSeen { pid, session: session.map(String::from), partner: code_of("小乙"), waiting: false, before: vec![] }
 }
 
 fn signed_in(rig: &Rig, node: Option<&str>) -> FakeSvc {

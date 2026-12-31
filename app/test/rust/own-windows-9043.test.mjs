@@ -59,6 +59,7 @@ const ALL_ROWS = {
   'launch/term/setup.rs': 1,
   'launch/term/status.rs': 7,
   'launch/term/store_ops.rs': 3,
+  'launch/term/talk_moved.rs': 2,
   'launch/term_ident.rs': 16,
   'launch/term_reclaim.rs': 5,
   'launch/term_state.rs': 3,

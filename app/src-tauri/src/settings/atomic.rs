@@ -14,13 +14,9 @@ pub struct Opts {
     pub create_dirs: bool,
 }
 
-/// 設定類：斷電後要還在
 pub const SETTINGS: Opts = Opts { fsync: true, private: false, create_dirs: true };
-/// 裝著還沒送達信件的佇列、pending：斷電後要還在
-pub const QUEUE: Opts = Opts { fsync: true, private: false, create_dirs: true };
-/// 帳號 auth 這類設定：同設定類（fsync），另外只有本人可讀（Unix 0600；Windows 沿用資料夾權限）
+pub const QUEUE: Opts = Opts { fsync: true, private: true, create_dirs: true };
 pub const SECRET_SETTINGS: Opts = Opts { fsync: true, private: true, create_dirs: true };
-/// 快取與純狀態：掉了可以重建，不付 fsync 的錢
 pub const STATE: Opts = Opts { fsync: false, private: false, create_dirs: true };
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
