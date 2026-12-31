@@ -16,6 +16,7 @@ use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::bridge::clock_step::steady_ms;
 use crate::heartbeat::now_ms;
 use crate::text_clip::clip_chars;
 
@@ -120,7 +121,7 @@ impl Driver for AcpDriver {
         })
     }
     fn touch(&self) {
-        self.sh.last_activity.store(now_ms(), Ordering::SeqCst);
+        self.sh.last_activity.store(steady_ms(), Ordering::SeqCst);
     }
 
     fn start(&self) -> BoxFut<'_, Result<(), WorkerError>> {
@@ -168,7 +169,7 @@ impl Driver for AcpDriver {
                         ok
                     })
                 }),
-                on_activity: Arc::new(move || sh_act.last_activity.store(now_ms(), Ordering::SeqCst)),
+                on_activity: Arc::new(move || sh_act.last_activity.store(steady_ms(), Ordering::SeqCst)),
                 on_exit: Arc::new(move |_why| {
                     if !sh_exit.stopped.load(Ordering::SeqCst) {
                         let client = sh_exit.client.lock().unwrap().clone();
@@ -260,7 +261,7 @@ impl Driver for AcpDriver {
                 *d = Some(vec![]);
             }
             let sid = self.session_id();
-            let started = now_ms();
+            let started = steady_ms();
             self.touch();
             let prompt = client.prompt(&sid, &text, max_ms + 5000);
             tokio::pin!(prompt);
@@ -268,11 +269,11 @@ impl Driver for AcpDriver {
             let result = loop {
                 let last = self.sh.last_activity.load(Ordering::SeqCst);
                 let wake = (last + timeout_ms).min(started + max_ms);
-                let wait = wake.saturating_sub(now_ms()).max(1);
+                let wait = wake.saturating_sub(steady_ms()).max(1);
                 tokio::select! {
                     r = &mut prompt => break Some(r),
                     _ = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {
-                        let (n, last) = (now_ms(), self.sh.last_activity.load(Ordering::SeqCst));
+                        let (n, last) = (steady_ms(), self.sh.last_activity.load(Ordering::SeqCst));
                         if n >= started + max_ms { too_long = true; break None }
                         if n >= last + timeout_ms { break None }
                     }
@@ -754,6 +755,10 @@ impl Engine for AcpEngine {
         let (w, to) = found.ok_or_else(super::partner_gone)?;
         self.hand(&w, id, &to, text);
         Ok(())
+    }
+
+    fn down_windows(&self) -> Vec<Window> {
+        self.workers.lock().unwrap().iter().filter(|s| !s.handle.listed()).map(|s| Window { status: Some("stopped".into()), ..Self::window_of(&s.handle) }).collect()
     }
 
     fn down_reply(&self, asked: &str) -> Option<String> {

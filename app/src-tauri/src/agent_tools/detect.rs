@@ -84,10 +84,8 @@ fn desktop_codex_in(bin_dir: &std::path::Path) -> Option<PathBuf> {
     best.map(|(_, _, p)| p)
 }
 
-/// 用套件管理員全域安裝、PATH 可能還沒跟上的工具（#394：ASN 開機自動啟動、或比 pi 早開，拿到的 PATH 是舊的）
-const PACKAGE_MANAGED: &[&str] = &["pi"];
+const PACKAGE_MANAGED: &[&str] = &["pi", "mcode"];
 
-/// 測試用假的執行檔資料夾時不看真實的安裝位置（不然這台剛好裝了 pi，測試就分不出「沒有 pi」）
 fn package_manager_binary(name: &str) -> Option<PathBuf> {
     if crate::flags::test_var("ASN_MOCK_BIN_DIR").is_some() {
         return None;
@@ -134,6 +132,7 @@ fn known_home_binary(home: &std::path::Path, name: &str) -> Option<PathBuf> {
     let (dir, files): (PathBuf, [&str; 2]) = match name {
         "grok" => (home.join(".grok").join("bin"), ["grok.exe", "grok"]),
         "claude" => (home.join(".local").join("bin"), ["claude.exe", "claude"]),
+        "muse" => (home.join(".local").join("bin"), ["muse.exe", "muse"]),
         _ => return None,
     };
     files.iter().map(|n| dir.join(n)).find(|p| p.is_file())
@@ -190,7 +189,7 @@ mod tests {
         let exe = bin.join(if cfg!(windows) { "grok.exe" } else { "grok" });
         std::fs::write(&exe, b"x").unwrap();
         assert_eq!(known_home_binary(&home, "grok"), Some(exe));
-        assert_eq!(known_home_binary(&home, "codex"), None, "只有 grok、claude 有這個固定位置");
+        assert_eq!(known_home_binary(&home, "codex"), None, "只有 grok、claude、muse 有這個固定位置");
         std::fs::remove_dir_all(&home).unwrap();
     }
 
@@ -205,6 +204,17 @@ mod tests {
         assert_eq!(known_home_binary(&home, "claude"), Some(exe));
         assert_eq!(known_home_binary(&home, "grok"), None, "claude 的位置不能讓 grok 也被找到");
         std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn _3410_muse_不在_path_時看官方安裝程式放的_local_bin() {
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join(".local").join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        assert_eq!(known_home_binary(home.path(), "muse"), None);
+        let exe = bin.join(if cfg!(windows) { "muse.exe" } else { "muse" });
+        std::fs::write(&exe, b"x").unwrap();
+        assert_eq!(known_home_binary(home.path(), "muse"), Some(exe));
     }
 
     #[test]
@@ -234,7 +244,10 @@ mod tests {
         std::fs::write(npm.join(file), b"x").unwrap();
         assert_eq!(find_in_dirs(&dirs, "pi"), Some(npm.join(file)), "npm 排在 pnpm 前面");
         std::fs::write(npm.join(if cfg!(windows) { "claude.cmd" } else { "claude" }), b"x").unwrap();
-        assert_eq!(find_in_dirs(&dirs, "claude"), None, "只替 pi 找；其他工具照舊只看 PATH");
+        assert_eq!(find_in_dirs(&dirs, "mcode"), None);
+        std::fs::write(npm.join(if cfg!(windows) { "mcode.cmd" } else { "mcode" }), b"x").unwrap();
+        assert!(find_in_dirs(&dirs, "mcode").is_some(), "MiniMax 官方也是 npm 裝的");
+        assert_eq!(find_in_dirs(&dirs, "claude"), None, "只替用 npm 裝的那兩種找；其他工具照舊只看 PATH");
         assert_eq!(package_manager_dirs(&home, None, None)[0], home.join("scoop").join("shims"), "沒有 APPDATA 就跳過");
         std::fs::remove_dir_all(&root).unwrap();
     }
