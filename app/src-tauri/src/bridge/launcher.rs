@@ -355,15 +355,6 @@ impl SystemEnv {
     }
 }
 
-/// agy 型號清單核對（吃快照的純函式，讓清單沒有或讀不到的情況可以直接測）：
-/// 狀態不是 Ok＝讀不到清單，回錯誤；清單裡沒有這個型號回 false
-pub(crate) fn agy_listed<'a>(status: crate::agent_tools::models::Status, ids: impl IntoIterator<Item = &'a str>, model: &str) -> Result<bool, String> {
-    if status != crate::agent_tools::models::Status::Ok {
-        return Err(AGY_LIST_UNREADABLE.into());
-    }
-    Ok(ids.into_iter().any(|id| id == model))
-}
-
 /// 排進佇列前用消化端同一套規則先驗一次（授權資料夾、名字、執行檔），不通過就當場回中文原因；通過才附加一行
 pub fn queue_background(env: &dyn pq::QueueEnv, profile: &str, name: &str, cwd: &str, model: Option<&str>, work_dir: &Path) -> Result<(), String> {
     let req = pq::Req { profile: profile.into(), name: name.into(), cwd: cwd.into(), model: model.map(String::from) };
@@ -795,7 +786,7 @@ mod stuck;
 #[allow(unused_imports)]
 pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
-use self::remote_model::{bg_model_valid, remote_model_vendors};
+use self::remote_model::{agy_listed, bg_model_valid, remote_model_vendors};
 #[allow(unused_imports)]
 pub use self::remote_model::{RemoteModel, confirmed_bg_model, remote_model_field, remote_model_plan};
 
