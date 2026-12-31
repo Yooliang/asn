@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FID, reopenWithUnread } from '../helpers/unread-reopen-rig.mjs'
-import { settle } from '../helpers/narrow-sheet-rig.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { deskMe } from '../smoke/smoke-me.mjs'
 import { roomChatId } from '../../ui/lib/mobile/mobile-rooms.mjs'
 
+const settle = async () => { for (let i = 0; i < 6; i++) { await new Promise(done => setTimeout(done, 0)); await globalThis.Vue.nextTick() } }
 const AT = new Date().toISOString(), ME = '~u:me'
 const room = id => ({ id, name: id, is_host: true, last_seq: 2, last_at: AT, members: [{ key: ME, label: '小明', member_kind: 'human', role: 'owner', mine: true }], mine: [{ member: ME, unread: 0 }] })
 const only = (...ids) => ({ relay_rooms: { rooms: ids.map(room), left_rooms: ['a', 'b'].filter(id => !ids.includes(id)).map(id => ({ id, name: id })), signed: true } })

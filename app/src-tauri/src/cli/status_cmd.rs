@@ -34,7 +34,7 @@ pub fn parse_args(argv: &[String]) -> R<Option<String>> {
 pub(super) fn own_partner(env: &Env, doing: &str) -> R<(Caller, String)> {
     let caller = find_caller(env, doing)?;
     let Some(partner) = caller.partner_id.as_ref().map(|p| p.to_string()) else {
-        return Err(Fail::new(2, "這個視窗還認不出是哪一位夥伴（剛開的視窗等一分鐘再試）"));
+        return Err(super::owner::absent_or(env, Fail::new(2, "這個視窗還認不出是哪一位夥伴（剛開的視窗等一分鐘再試）")));
     };
     Ok((caller, partner))
 }
