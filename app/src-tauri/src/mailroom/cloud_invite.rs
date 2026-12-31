@@ -132,7 +132,7 @@ fn claim_err(e: CallErr) -> String {
     if e.code.is_empty() { e.text } else { claim_error_text(&e.code) }
 }
 
-pub const BIND_VENDORS: [&str; 4] = ["claude", "codex", "grok", "muse"];
+pub const BIND_VENDORS: [&str; 5] = ["claude", "codex", "gemini", "grok", "muse"];
 
 pub fn bind_account(vendor: &str, account: &str) -> Result<Option<Value>, String> {
     let vendor = vendor.trim();
@@ -445,13 +445,14 @@ mod tests {
         assert!(claim_body("ABC", "", "", "", "").unwrap_err().contains("設備碼"));
         assert!(claim_body("ABCD-2345", &"字".repeat(41), "", "", "").is_err());
         assert_eq!(claim_body("ABCD-2345", "", "claude", " Me@Example.test ", "").unwrap(), json!({ "user_code": "ABCD-2345", "account": { "vendor": "claude", "email": "me@example.test" } }));
-        assert!(claim_body("ABCD-2345", "", "gemini", "me@example.test", "").is_err());
+        assert!(claim_body("ABCD-2345", "", "minimax", "me@example.test", "").is_err());
         assert!(claim_body("ABCD-2345", "", "claude", "不是信箱", "").is_err());
         assert!(claim_body("ABCD-2345", "", "claude", "", "").is_err());
         assert!(claim_error_text("invalid_code").contains("請雲端代理重新給你一組"));
         assert!(!claim_error_text("invalid_code").contains("短碼"));
         assert!(claim_error_text("invalid_code").contains("10 分鐘"));
         assert_eq!(claim_body("ABCD-2345", "", "muse", "Me@Example.test", "").unwrap(), json!({ "user_code": "ABCD-2345", "account": { "vendor": "muse", "email": "me@example.test" } }), "#3835 muse 要能綁");
+        assert_eq!(claim_body("ABCD-2345", "", "gemini", "me@example.test", "").unwrap()["account"]["vendor"], "gemini", "#1918 gemini 要能綁");
         assert_eq!(claim_error_text("account_mismatch"), "代理自報的帳號和要綁的不一樣，沒有加入。請核對後重新申請。");
     }
 
@@ -532,7 +533,7 @@ mod tests {
         assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap_err(), claim_error_text("invalid_code"));
         let (url, _) = fake_server(200, r#"{"kind":"cloud","name":"麻糬","age_s":60,"claimed":{"vendor":"muse","email":"Mochi@Example.test"},"account_state":"new","key":"LEAK"}"#.into());
         assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap(), json!({ "kind": "cloud", "name": "麻糬", "age_s": 60, "claimed": { "vendor": "muse", "email": "mochi@example.test" }, "account_state": "new" }), "#3835 自報身分要透傳、其他欄位不帶");
-        let (url, _) = fake_server(200, r#"{"kind":"cloud","name":"x","age_s":60,"claimed":{"vendor":"gemini","email":"a@example.test"},"account_state":"existing"}"#.into());
+        let (url, _) = fake_server(200, r#"{"kind":"cloud","name":"x","age_s":60,"claimed":{"vendor":"minimax","email":"a@example.test"},"account_state":"existing"}"#.into());
         assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap(), json!({ "kind": "cloud", "name": "x", "age_s": 60 }), "不合格的自報身分不透傳");
     }
 
