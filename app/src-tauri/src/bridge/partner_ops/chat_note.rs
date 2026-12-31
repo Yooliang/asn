@@ -74,7 +74,7 @@ pub(super) fn reason_code(detail: &str) -> Option<&'static str> {
         ("fail_folder_blocked", "原本的工作資料夾不在這台電腦允許的清單內，不能從遠端喚醒"),
         ("fail_no_pi", "這台電腦的啟動設定裡沒有 pi，無法喚醒"),
         ("fail_unseen", crate::claude_dirs::UNSEEN_REFUSAL),
-        ("fail_pi_never_talked", PI_NEVER_TALKED),
+        ("fail_pi_never_talked", super::engines::pi_session::never_talked()),
     ]
     .into_iter()
     .find(|(_, text)| *text == detail)

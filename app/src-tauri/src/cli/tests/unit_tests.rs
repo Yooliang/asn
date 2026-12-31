@@ -236,7 +236,7 @@ fn id(c: char) -> PartnerId {
 }
 
 fn entry(pid: u32, who: &PartnerId, window_started: u64) -> Entry {
-    Entry { pid, partner_id: who.clone(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started, acp_sender: None, own_only: false }
+    Entry { pid, partner_id: who.clone(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started, acp_sender: None, term_sender: None, own_only: false }
 }
 
 fn put_entries(f: &Fx, entries: &[Entry]) {

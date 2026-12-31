@@ -396,7 +396,10 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn info(&self, key: &WorkerKey) -> Option<Value> {
-        Some(self.find(key)?.snapshot().told())
+        let found = self.find(key)?;
+        let mut told = found.snapshot().told();
+        told["not_running_why"] = json!(found.down_reply());
+        Some(told)
     }
 
     fn restart(&self, key: &WorkerKey) -> Result<Value, String> {

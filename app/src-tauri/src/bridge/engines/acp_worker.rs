@@ -23,6 +23,7 @@ pub fn set_net_retry_ms_for_test(ms: u64) {
 #[cfg(test)]
 pub(crate) mod test_hooks;
 
+use crate::bridge::clock_step::steady_ms;
 use crate::heartbeat::now_ms;
 
 #[derive(Clone, Debug)]
@@ -538,7 +539,7 @@ impl Worker {
             let mut s = self.st.lock().unwrap();
             s.driver_gen += 1;
             s.starting = true;
-            s.last_try_at = now_ms();
+            s.last_try_at = steady_ms();
             s.gone_early = None;
             (s.driver.take(), s.driver_gen)
         };
@@ -682,11 +683,15 @@ impl Worker {
                 Err(e) => {
                     let e = me.apply_failure(e, None);
                     let mut s = me.st.lock().unwrap();
-                    if s.start_seq == seq {
+                    if s.driver.as_ref().is_some_and(|d| d.alive()) {
+                        if s.health == Health::Unavailable {
+                            s.health = Health::Ok;
+                            s.health_reason.clear();
+                            drop(s);
+                            me.log_health(Health::Unavailable, Health::Ok, "");
+                        }
+                    } else if s.start_seq == seq {
                         s.start_error = e.message;
-                    } else if s.health == Health::Unavailable && s.driver.as_ref().is_some_and(|d| d.alive()) {
-                        drop(s);
-                        me.set_health(Health::Ok, "");
                     }
                 }
             }
@@ -696,7 +701,7 @@ impl Worker {
         self.see_login_back();
         let go = {
             let s = self.st.lock().unwrap();
-            s.health == Health::Unavailable && !s.starting && !s.stopping && !s.admin_stopped && now_ms().saturating_sub(s.last_try_at) > REVIVE_AFTER_MS
+            s.health == Health::Unavailable && !s.starting && !s.stopping && !s.admin_stopped && steady_ms().saturating_sub(s.last_try_at) > REVIVE_AFTER_MS
         };
         if go {
             self.warm();
