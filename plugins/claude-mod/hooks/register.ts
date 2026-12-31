@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { MAX_FILES, buildSendArgv, buildStatusArgv, buildWhoArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, SEND_TIMEOUT_MS, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, STATUS_DESCRIPTION, STATUS_TEXT_HINT, WHO_DESCRIPTION, WHO_NAME_HINT, type SendConfig, type StopLike, createPace } from './lib'
+import { MAX_FILES, buildNoteArgv, buildSendArgv, buildStatusArgv, buildWhoArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, SEND_TIMEOUT_MS, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, NOTE_DESCRIPTION, NOTE_TEXT_HINT, STATUS_DESCRIPTION, STATUS_TEXT_HINT, WHO_DESCRIPTION, WHO_NAME_HINT, type SendConfig, type StopLike, createPace } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, mergedNote, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { readFrame } from './frame'
 import { createLetters } from './letters'
@@ -9,6 +9,7 @@ import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, quest
 
 const TOOL = 'mcp__asn__asn_send'
 const STATUS_TOOL = 'mcp__asn__asn_status'
+const NOTE_TOOL = 'mcp__asn__asn_set_note'
 const WHO_TOOL = 'mcp__asn__asn_who'
 const SENT_LACKS_FILE = 5
 
@@ -198,6 +199,12 @@ export const register: Register = (on, options) => {
       },
     })
     await $.tool.register({
+      name: 'asn_set_note',
+      isDeferred: false,
+      description: NOTE_DESCRIPTION,
+      inputSchema: { type: 'object', properties: { text: { type: 'string', description: NOTE_TEXT_HINT } } },
+    })
+    await $.tool.register({
       name: 'asn_who',
       isDeferred: false,
       description: WHO_DESCRIPTION,
@@ -213,6 +220,14 @@ export const register: Register = (on, options) => {
     if (r.exitCode !== 0) return { result: `asn_status 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`, isError: true } as never
     return { result: r.stdout.trim() } as never
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_status 發生內部錯誤' }))
+
+  on('tool.call', { tool: NOTE_TOOL }, async ($, e) => {
+    const built = buildNoteArgv(e as never, await findCli($, cfg()))
+    if ('error' in built) return { result: `asn_set_note 失敗：${built.error}`, isError: true } as never
+    const r = await $.process.run(built.argv, { timeoutMs: 30000 })
+    if (r.exitCode !== 0) return { result: `asn_set_note 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`, isError: true } as never
+    return { result: r.stdout.trim() } as never
+  }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_set_note 發生內部錯誤' }))
 
   on('tool.call', { tool: WHO_TOOL }, async ($, e) => {
     const built = buildWhoArgv(e as never, await findCli($, cfg()))

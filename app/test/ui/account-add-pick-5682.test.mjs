@@ -62,7 +62,7 @@ test('窄版：每列只有一個「＋」，按了才從下方升起抽屜，�
   const t = await setup('stack')
   try {
     const bars = t.m.findAll('[data-addbar]')
-    assert.equal(bars.length, 4)
+    assert.equal(bars.length, 5)
     assert.ok(bars.every(b => b.querySelectorAll('button').length === 1 && b.querySelector('button').textContent === '＋'))
     assert.equal(claudeAdd(t.m).getAttribute('aria-label'), ADD_PICK_TEXT.title('Claude'))
     assertNoEl(t.m.document.body, '.m-ops', '還沒按之前沒有抽屜')
@@ -180,7 +180,7 @@ test('選定之後到跳頁完成之前，再按「＋」不會開第二個抽�
 })
 
 test('每個能新增的廠商：寬版兩個鈕、抽屜兩個選項（不會只剩一種）', async () => {
-  const addable = VIEW.vendors.filter(v => ['claude', 'codex', 'grok', 'muse'].includes(v.key)).map(v => v.key)
+  const addable = VIEW.vendors.filter(v => ['claude', 'codex', 'gemini', 'grok', 'muse'].includes(v.key)).map(v => v.key)
   const wide = await setup('split')
   try {
     for (const key of addable) assert.equal(wide.m.find(`[data-vendor="${key}"] [data-addbar]`).querySelectorAll('button').length, 2, key)
