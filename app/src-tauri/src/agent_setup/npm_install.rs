@@ -1,3 +1,4 @@
+use super::kept;
 use super::net::{Fetch, RealFetch, RedirectFetch};
 use super::proc::{run_capture_with, CaptureOpts};
 use super::verified_install::{discard, hash_open_file, open_locked, remove_with_retry, version_in_output, write_record, HashAlgo, InstallBusy, Record};
@@ -7,7 +8,6 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-mod kept;
 mod native_part;
 mod node_range;
 mod signed;
@@ -82,25 +82,13 @@ pub fn ready() -> bool {
 pub fn install_here(label: &str, binary: &str, npm: &'static NpmTool) -> Result<String, Fail> {
     let _busy = InstallBusy::take().map_err(|e| Fail::new(e.clone(), e))?;
     let tool = Tool { label, binary, npm };
-    let home = setup_home();
+    let home = kept::here();
     let (r, rec) = with_record(&tool, |rec| match Here::find() {
         Some(here) => install(&tool, &Net, &here, &home, rec),
         None => Err(Fail::new(text(LANG, "npm.no_node", &[("app", label)]), "node or npm not found")),
     });
     write_record(&home, &rec);
     r
-}
-
-fn setup_home() -> PathBuf {
-    crate::identity::relay_home().join("setup")
-}
-
-pub fn kept(tool: &str) -> Option<PathBuf> {
-    kept::unchanged(&setup_home(), of(tool)?)
-}
-
-pub fn has_kept(tool: &str) -> bool {
-    kept::noted(&setup_home(), tool).is_some()
 }
 
 pub fn with_record(t: &Tool, run: impl FnOnce(&mut Record) -> Result<String, Fail>) -> (Result<String, Fail>, Record) {
@@ -120,7 +108,8 @@ pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, home: &Path, rec: &
     let exe = global_bin(m)?.join(program_file(t.binary));
     let (file, guard) = checked_file(t, fetch, &release, &home.join("downloads"), rec)?;
     let done = finish(t, fetch, m, &exe, version, file, guard)?;
-    if let Err(e) = kept::keep(home, t.npm, &exe) {
+    let dir = t.npm.package.split('/').fold(modules_of(&exe), |p, s| p.join(s));
+    if let Err(e) = kept::keep(home, t.npm.tool, &exe, Some(&dir)) {
         elog!("[ASN] could not note which {} was installed, so a phone cannot sign it in: {e}", t.label);
     }
     Ok(done)

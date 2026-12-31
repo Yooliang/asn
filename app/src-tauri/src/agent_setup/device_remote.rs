@@ -19,7 +19,7 @@ pub fn vendor_name(kind: &str) -> &'static str {
 pub fn engine_here(kind: &str) -> Result<Box<dyn DeviceEngine + Send>, String> {
     match kind {
         "codex" => super::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
-        "minimax" => super::npm_install::kept("mcode").map(|exe| Box::new(MiniMax { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| crate::i18n::text("zh-Hant", "mcode.login_not_ours", &[])),
+        "minimax" => super::kept::unchanged_here("mcode").map(|exe| Box::new(MiniMax { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| crate::i18n::text("zh-Hant", "mcode.login_not_ours", &[])),
         "grok" => Err("這台電腦還不支援由手機替你登入 Grok".to_string()),
         _ => Err("不支援的登入種類".to_string()),
     }
