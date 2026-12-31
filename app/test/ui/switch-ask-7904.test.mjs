@@ -35,6 +35,7 @@ const { STUCK_SCREENS } = await import('../../ui/lib/launch/stuck-screens.mjs')
 const { pageScreen } = await import('../../ui/shells/page-screen.mjs')
 const menu = await import('../../ui/pages/list/buddy-menu.mjs')
 const { core, friends } = await import('../../ui/pages/list/core-roster.mjs')
+const { info } = await import('../../ui/pages/list/startup-prefs.mjs')
 
 const ASKS = STUCK_SCREENS.find(s => s.code === 'switch_model').label
 const SWITCHING = claudeChoices(QUERY).busy
@@ -112,10 +113,11 @@ test('#7904 收起來之後又開一次：前一次的結果不寫進後一次�
 
 test('#7904 名單右鍵：問的是這一位才收，結果照舊留在這一位的對話', async t => {
   runs.length = 0
+  info.node = 'M1'
   const other = friend({ id: 'M1/other', partnerId: 'p_1123456789abcdef0123', nick: 'Nora', agent: 'Nora' })
   const kept = t.mock.method(core, 'addBarRecord', () => {})
   friends.value = [friend(), other]
-  const page = { render: () => (menu.modelPick.open ? Vue.h(AsnModelPicker, { friend: menu.modelPick.friend, switcher: menu.modelSwitcher, onBusy: on => { menu.modelPick.busy = on }, onClose: menu.closeModelPick, onRecord: menu.onModelRecord }) : null) }
+  const page = { render: () => (menu.modelPick.open ? Vue.h(AsnModelPicker, { friend: menu.modelPick.friend, switcher: menu.modelSwitcher.value, onBusy: on => { menu.modelPick.busy = on }, onClose: menu.closeModelPick, onRecord: menu.onModelRecord }) : null) }
   const host = win.document.body.appendChild(win.document.createElement('div'))
   const app = Vue.createApp(page)
   app.mount(host)

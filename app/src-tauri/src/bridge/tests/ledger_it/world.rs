@@ -18,14 +18,19 @@ pub(crate) fn letter_id(n: u64) -> String {
     format!("00000000-0000-4000-8000-{n:012}")
 }
 
+fn today(at: String) -> String {
+    let now = crate::timeutil::iso_secs(crate::heartbeat::now_ms() as i64);
+    format!("{}T{at}+00:00", &now[..10])
+}
+
 pub(crate) fn said(n: u64, to: &str) -> Value {
     json!({ "id": letter_id(n), "from_node": "W", "from_agent": "W-政策", "to_agent": to, "reply_to": null, "trust": "member", "from_owner": true, "sender_device": "工作機", "sender_engine": "claude",
-        "body": format!("第{n}封"), "expects_reply": true, "voice": false, "created_at": format!("2026-12-24T00:00:{:02}+00:00", n % 60) })
+        "body": format!("第{n}封"), "expects_reply": true, "voice": false, "created_at": today(format!("00:00:{:02}", n % 60)) })
 }
 
 pub(crate) fn mention(seq: u64, whom: &[&str]) -> Value {
     let me: serde_json::Map<String, Value> = whom.iter().map(|w| (w.to_string(), json!(true))).collect();
-    json!({ "seq": seq, "from": "W~W-政策", "from_name": "政策", "from_label": "政策（王小明）", "from_kind": "ai", "relation": "mine_ai", "trust": "member", "body": format!("群組第{seq}則"), "mentions": [], "at": format!("2026-12-24T00:01:{:02}+00:00", seq % 60), "forMe": me })
+    json!({ "seq": seq, "from": "W~W-政策", "from_name": "政策", "from_label": "政策（王小明）", "from_kind": "ai", "relation": "mine_ai", "trust": "member", "body": format!("群組第{seq}則"), "mentions": [], "at": today(format!("00:01:{:02}", seq % 60)), "forMe": me })
 }
 
 fn group_page(groups: &[Value], req: &Req) -> Option<Resp> {

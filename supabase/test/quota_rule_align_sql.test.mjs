@@ -52,8 +52,7 @@ const U2 = '22222222-2222-2222-2222-222222222222'
 const MIN = 60_000
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid);
     create table relay.partners(partner_id text primary key, node text, engine text, current_session text, model text);
     create table relay.partner_sessions(partner_id text, session_id text, usage_custom_config boolean);
@@ -62,12 +61,8 @@ async function setup() {
       seen_at timestamptz not null default now(), seen_node text, share_hash text, reporters text[]);
     create function public.asn_user_owns_node(p_user uuid, p_node text) returns boolean language sql stable security definer set search_path = '' as $$
       select p_user is not null and exists (select 1 from relay.nodes n where n.id = p_node and n.status = 'active' and n.owner_user = p_user) $$;
-    insert into relay.nodes values ('Z', 'active', '${U1}'), ('W', 'active', '${U1}'), ('H', 'active', '${U1}'), ('X', 'active', '${U2}');`)
-  await db.exec(fnOf(rosterMig, 'public.asn_relay_acct_roster'))
-  await db.exec(before)
-  await db.exec(mig)
-  await db.exec(piMig)
-  return db
+    insert into relay.nodes values ('Z', 'active', '${U1}'), ('W', 'active', '${U1}'), ('H', 'active', '${U1}'), ('X', 'active', '${U2}');`, fnOf(rosterMig, 'public.asn_relay_acct_roster'), before, mig, piMig]
+  return track(await PGlite.after(steps))
 }
 const one = async (db, sql, args) => (await db.query(sql, args)).rows[0]?.r
 

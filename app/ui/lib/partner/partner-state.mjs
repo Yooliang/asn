@@ -39,6 +39,7 @@ export const STATE_SOURCES = Object.freeze({
   'claude-screen': Object.freeze({ engine: 'claude', via: SCREEN_VIA, tells: Object.freeze(['waiting', 'held']) }),
   'codex-screen': Object.freeze({ engine: 'codex', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
   'codex-app-server': Object.freeze({ engine: 'codex', via: ENGINE_VIA, tells: Object.freeze(['busy', 'held']) }),
+  'codex-screen': Object.freeze({ engine: 'codex', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
   'grok-screen': Object.freeze({ engine: 'grok', via: SCREEN_VIA, tells: Object.freeze(['busy', 'waiting']) }),
   'pi-registry': Object.freeze({ engine: 'pi', via: ENGINE_VIA, tells: Object.freeze(['busy']) }),
   'pi-screen': Object.freeze({ engine: 'pi', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
