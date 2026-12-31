@@ -41,6 +41,16 @@ fn _5035_提問畫面認得_自己打字那一項不列_可以複選的不代答
 }
 
 #[test]
+fn _1918_很長的問題只留開頭_不能替人按的只留結尾() {
+    let long = "問".repeat(PROMPT_TEXT_CHARS + 50);
+    let ask = format!("┃ 頭{long}\n┃ 1 (○) 要\n┃ 2 (●) 不要\nTab:next option");
+    let menu = classify_prompt_for("grok", &ask).unwrap();
+    assert!(menu.kind == "menu" && menu.text.starts_with('頭') && menu.text.chars().count() == PROMPT_TEXT_CHARS);
+    let many = classify_prompt_for("grok", &ask.replace("(○)", "[ ]").replace("(●)", "[x]")).unwrap();
+    assert!(many.kind == "unknown_prompt" && many.text.ends_with("不要") && many.text.chars().count() == PROMPT_TEXT_CHARS);
+}
+
+#[test]
 fn _5035_送的是畫面上那一項前面的數字() {
     assert_eq!(key("approve-command", 1), Some("2".into()));
     assert_eq!(key("approve-command", 2), Some("3".into()));
