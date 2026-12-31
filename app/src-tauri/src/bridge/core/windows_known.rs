@@ -20,19 +20,18 @@ impl Core {
         window_probe_when(!cfg!(test))
     }
 
-    /// #767：把 Claude 視窗接回要用的資料記進存檔。程序編號沒變就不重查（查程序表有開銷）
     pub(super) fn note_window_facts(&mut self) {
-        let windows: Vec<(PartnerId, u32, String, String, bool)> = self
+        let windows: Vec<(PartnerId, u32, String, String, bool, bool)> = self
             .roster
             .iter()
-            .filter(|w| w.name != self.cfg.mailbox_name && w.engine == "claude")
+            .filter(|w| w.name != self.cfg.mailbox_name && (w.engine == "claude" || w.engine == "pi"))
             .filter_map(|w| {
                 let id = w.partner_id.clone().filter(|id| !self.identity.is_unreported(id) && !self.just_closed.contains(id))?;
-                Some((id, w.pid, w.session_id.clone().unwrap_or_default(), w.cwd.clone(), w.hidden == Some(true)))
+                Some((id, w.pid, w.session_id.clone().unwrap_or_default(), w.cwd.clone(), w.hidden == Some(true), w.engine == "claude"))
             })
             .collect();
         self.probed.retain(|pid, _| windows.iter().any(|w| w.1 == *pid));
-        for (id, pid, session, cwd, hidden) in windows {
+        for (id, pid, session, cwd, hidden, claude) in windows {
             let cached = self.probed.get(&pid).cloned();
             let (asn_opened, mut perm) = match cached {
                 Some(c) => c,
@@ -42,12 +41,14 @@ impl Core {
                     got
                 }
             };
-            if perm.iter().any(|a| a == crate::launch::auto_resume::PERM_UNREAD) {
+            if !claude || perm.iter().any(|a| a == crate::launch::auto_resume::PERM_UNREAD) {
                 perm.clear();
             } else {
                 self.known.note_mode(&session, &perm);
             }
-            self.known.note_home(&session, &id, &cwd);
+            if claude {
+                self.known.note_home(&session, &id, &cwd);
+            }
             self.known.set_facts(&id, super::known::WindowFacts { session, cwd, asn_opened, perm, hidden });
         }
         self.note_codex_facts();
@@ -93,13 +94,13 @@ impl Core {
                 self.known.touch(id, n, e, now);
             }
         }
-        let workers: Vec<_> = self.roster.iter().filter(|w| w.engine == "acp").filter_map(|w| Some((crate::bridge::engines::acp_config::WorkerKey::new(w.worker_id.as_deref()?)?, w.partner_id.clone()?))).collect();
+        let workers: Vec<_> = self.shown_windows().filter(|w| w.engine == "acp").filter_map(|w| Some((crate::bridge::engines::acp_config::WorkerKey::new(w.worker_id.as_deref()?)?, w.partner_id.clone()?))).collect();
         self.known.note_acp_workers(workers, now);
         let back: Vec<PartnerId> = self.awaiting.keys().filter(|id| self.address_back(id, &here)).cloned().collect();
         for id in back {
             self.awaiting.remove(&id);
         }
-        let live: Vec<String> = self.roster.iter().map(|w| w.name.clone()).collect();
+        let live: Vec<String> = self.shown_windows().map(|w| w.name.clone()).collect();
         self.known.assign_all(&live);
         self.note_window_facts();
         self.note_seats();

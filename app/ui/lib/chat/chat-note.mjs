@@ -46,7 +46,7 @@ export const CHAT_NOTE_TEXT = {
   fail_folder_blocked: failed('原本的工作資料夾不在這台電腦允許的清單內，不能從遠端喚醒'),
   fail_no_pi: failed('這台電腦的啟動設定裡沒有 pi，無法喚醒'),
   fail_unseen: again('暫時讀不到這段對話有沒有開著，沒有開新夥伴（持續如此請到那台電腦檢查）'),
-  fail_pi_never_talked: failed('這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴'),
+  get fail_pi_never_talked() { return failed(t('pi.never_talked')) },
   get fail_model_not_found() { return t('chat.note_model_not_found') },
   get fail_model_no_key() { return t('chat.note_model_no_key') },
   get fail_model_ambiguous() { return t('chat.note_model_ambiguous') },

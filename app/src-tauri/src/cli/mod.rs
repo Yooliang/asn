@@ -34,6 +34,7 @@ mod secret;
 mod send;
 mod site_cmd;
 mod status_cmd;
+mod term_caller;
 mod text_in;
 mod unsure;
 mod upload;
