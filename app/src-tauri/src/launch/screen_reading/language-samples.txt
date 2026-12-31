@@ -46,6 +46,8 @@ vi Khóa bí mật: swordfish ⟶ swordfish
 vi Mã xác minh là 4821 ⟶ 4821
 vi Mã thông báo: swordfish ⟶ swordfish
 vi Nhập mật khẩu:\nswordfish ⟶ swordfish
+vi Mat khau: hunter2 ⟶ hunter2
+vi Ma xac nhan: 4821 ⟶ 4821
 th รหัสผ่าน: hunter2 ⟶ hunter2
 th คีย์ส่วนตัว: swordfish ⟶ swordfish
 th รหัสยืนยันคือ 4821 ⟶ 4821
@@ -62,6 +64,7 @@ tr Gizli anahtar: swordfish ⟶ swordfish
 tr Doğrulama kodu: 4821 ⟶ 4821
 tr Belirteç: swordfish ⟶ swordfish
 tr Şifrenizi girin:\nswordfish ⟶ swordfish
+tr Sifre: hunter2 ⟶ hunter2
 pl Nowe hasło: hunter2 ⟶ hunter2
 pl Klucz prywatny: swordfish ⟶ swordfish
 pl Kod weryfikacyjny jest 4821 ⟶ 4821
@@ -74,3 +77,22 @@ others סיסמה: hunter2 ⟶ hunter2
 others पासवर्ड: hunter2 ⟶ hunter2
 others Lösenord: hunter2 ⟶ hunter2
 others Heslo: hunter2 ⟶ hunter2
+others Kodeord: hunter2 ⟶ hunter2
+others Parool: hunter2 ⟶ hunter2
+others Paswoord: hunter2 ⟶ hunter2
+others Zaporka: hunter2 ⟶ hunter2
+others Zaporku: hunter2 ⟶ hunter2
+others Zaporke: hunter2 ⟶ hunter2
+others Sleutel: swordfish ⟶ swordfish
+others Toegangscode: 4821 ⟶ 4821
+others Nyckel: swordfish ⟶ swordfish
+others Engangskode: 4821 ⟶ 4821
+others Avain: swordfish ⟶ swordfish
+others Avaimen: swordfish ⟶ swordfish
+others Avaimet: swordfish ⟶ swordfish
+others Tunnusluku: 4821 ⟶ 4821
+others Kulcs: swordfish ⟶ swordfish
+others Kulcsot: swordfish ⟶ swordfish
+others Kulcsa: swordfish ⟶ swordfish
+others Cheie: swordfish ⟶ swordfish
+others Cod de verificare: 4821 ⟶ 4821
