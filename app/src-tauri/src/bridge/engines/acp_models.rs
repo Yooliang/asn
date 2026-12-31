@@ -9,7 +9,6 @@ use std::time::Duration;
 pub const MODELS_FILE: &str = "acp-model-choices.json";
 const VERSION: u64 = 1;
 
-/// 固定編號鍵 → 選好的模型
 pub type Models = HashMap<WorkerKey, String>;
 
 pub const AGY_MODELS_TIMEOUT: Duration = Duration::from_secs(20);
@@ -19,13 +18,9 @@ pub fn valid_model(m: &str) -> bool {
 }
 
 enum Disk {
-    /// 讀成了，或沒有檔
     Usable(Models),
-    /// 壞檔：當沒有，之後寫入時蓋掉
     Damaged(String),
-    /// 暫時讀不到：不寫
     Unread(String),
-    /// 較新版本寫的：不用、不覆寫
     Newer(String),
 }
 
