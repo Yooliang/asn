@@ -48,8 +48,7 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 
 async function boot(fn) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', owner_user uuid, name text, launcher jsonb, bell_topic text, last_seen_at timestamptz default now());
     create table relay.partners(partner_id text primary key, tenant_id uuid, node text, current_name text, current_session text, engine text, updated_at timestamptz default now());
     create table relay.partner_names(partner_id text, name text, renamed_at timestamptz default now());
@@ -62,10 +61,8 @@ async function boot(fn) {
     insert into relay.nodes(id, tenant_id, owner_user, name, launcher, bell_topic) values
       ('P','${T1}','${U1}','手機', null, 'bell-P'),
       ('H','${T1}','${U1}','家用機', '{"profiles":[{"id":"claude"}]}', 'bell-H');
-    insert into relay.roster(node, name, engine) values ('H','小文','claude'), ('H','小武','claude');`)
-  await db.exec(read('../migrations/20261022120000_partner_ops.sql'))
-  await db.exec(read('../migrations/20261028100000_partner_ops_remove.sql'))
-  await db.exec(fn)
+    insert into relay.roster(node, name, engine) values ('H','小文','claude'), ('H','小武','claude');`, read('../migrations/20261022120000_partner_ops.sql'), read('../migrations/20261028100000_partner_ops_remove.sql'), fn]
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   const op = async (o = {}) => (await q('select public.asn_relay_partner_op($1,$2,$3,$4,$5,$6,$7,$8) r',
     ['P', U1, 'H', o.name ?? '小文', o.op ?? 'close', o.new_name ?? null, o.model ?? null, o.note ?? null]))[0].r

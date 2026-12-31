@@ -20,14 +20,12 @@ impl Default for Settings {
     }
 }
 
-#[cfg(test)]
 pub fn settings_path(home: &Path) -> PathBuf {
-    home.join(".asn").join(FILE)
+    crate::home::system_item(home, FILE)
 }
 
-/// `~/.asn`（放 quota-readers.json 的資料夾）
 pub(super) fn dir_of(home: &Path) -> PathBuf {
-    home.join(".asn")
+    settings_path(home).parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
 pub(super) fn from_doc(d: QuotaReadersDoc) -> Settings {
