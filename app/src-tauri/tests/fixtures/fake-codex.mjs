@@ -115,7 +115,7 @@ if (argv[0] === '--version') {
     const find = id => st.threads.find(t => t.id === id)
     switch (m.method) {
       case 'initialize': return reply(m.id, { userAgent: 'fake-codex', codexHome: HOME })
-      case 'account/read': return reply(m.id, st.login === false ? { account: null, requiresOpenaiAuth: true } : { account: { type: 'chatgpt', planType: 'plus' }, requiresOpenaiAuth: true })
+      case 'account/read': return reply(m.id, st.accountRead ?? (st.login === false ? { account: null, requiresOpenaiAuth: true } : { account: { type: 'chatgpt', planType: 'plus' }, requiresOpenaiAuth: true }))
       case 'account/rateLimits/read': return reply(m.id, { ordinaryUsageAllowed: !st.limit, rateLimits: { primary: { usedPercent: st.limit ? 100 : 5, windowDurationMins: 300, resetsAt: 1791058114 }, secondary: { usedPercent: 1, windowDurationMins: 10080, resetsAt: 1791644914 }, rateLimitReachedType: st.limit ? 'primary' : null } })
       case 'thread/read': { const t = find(m.params.threadId); return t ? reply(m.id, { thread: summary(t) }) : error(m.id, 'no rollout found') }
       case 'thread/turns/list': {

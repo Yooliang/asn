@@ -76,10 +76,9 @@ test('靜態：網頁節點的十個上限函式不在這張裡', () => {
 })
 
 async function setup() {
-  const db = track(new PGlite())
   const U = '11111111-1111-1111-1111-111111111111'
   const T = 'aaaaaaaa-0000-0000-0000-000000000001'
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, id_prefix text, status text default 'active', owner_name text);
     create table relay.nodes(id text primary key, name text, key_hash text not null, bell_topic text not null, kind text, role text default 'member',
       can_invite boolean default false, machine text, status text default 'active', last_seen_at timestamptz, tenant_id uuid, owner_user uuid,
@@ -88,9 +87,10 @@ async function setup() {
     insert into relay.tenants values ('${T}', '${U}', 't1-', 'active', '良糕');
     create function relay.asn_ensure_tenant(p_user uuid, p_x text) returns relay.tenants language sql as
       $$ select * from relay.tenants where owner_user = p_user $$;
-    set check_function_bodies = off;`)
+    set check_function_bodies = off;`]
   const pieces = mig.slice(mig.indexOf('create or replace function relay.node_cap_total'), mig.indexOf('create or replace function public.asn_device_code_approve'))
-  await db.exec(pieces)
+  steps.push(pieces)
+  const db = track(await PGlite.after(steps))
   const add = (n, o = {}) => db.query(
     `insert into relay.nodes(id, name, key_hash, bell_topic, kind, tenant_id, owner_user, created_via, status) values ($1, 'x', 'h' || $1, 'b' || $1, $2, $3, $4, $5, $6)`,
     [n, o.kind ?? 'other', T, U, o.via ?? null, o.status ?? 'active'])

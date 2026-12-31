@@ -413,6 +413,7 @@ struct StartupInfo {
     platform: Option<&'static str>,
     needs_login: bool,
     has_node: bool,
+    partners_closed: bool,
     last_login: Option<lastlogin::LastLoginView>,
     shot: bool,
     poll_ms: u64,
@@ -436,6 +437,7 @@ fn startup_info(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Startu
         platform: crate::relay::platform_name(),
         needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in || account::shot_without_login(&app.data_dir, app.shot.is_some())) || account::switch::held(&app.data_dir, &auth),
         has_node: app.relay.is_some(),
+        partners_closed: account::logout::partners_closed(&app),
         last_login: lastlogin::view(&app.data_dir),
         shot: app.shot.is_some(),
         poll_ms: env_ms("ASN_POLL_MS", 120_000),
@@ -638,6 +640,8 @@ pub fn run() {
             }
         }
     }
+    #[cfg(desktop)]
+    account::logout::at_startup(is_shot, &work_dir, &term_data_dir, &auth_state);
     let (now_wake, now_wake_rx) = std::sync::mpsc::channel::<()>();
     #[cfg(desktop)]
     let now_wake_rx = std::sync::Mutex::new(Some(now_wake_rx));
@@ -696,7 +700,7 @@ pub fn run() {
             settings_cmds::voice_cfg_get, settings_cmds::voice_cfg_set, tts::tts_voices, tts::tts_speak, stt::stt_status, stt::stt_install, stt::stt_transcribe,
             agent_tools::ai_cli_detect, agent_tools::ai_cli_status, agent_tools::ai_cli_install, agent_tools::ai_cli_login, stt::stt_cancel,
             wins::open_chat, wins::open_panel, wins::ui_scale_cmds::ui_scale_apply, wins::ui_scale_cmds::ui_scale_set, wins::ui_scale_cmds::ui_scale_step, wins::close_panels, wins::chat_visible, wins::window_watched, wins::close_chats, wins::open_windows, wins::main_visible, wins::show_main, wins::main_layout, wins::shake, wins::show_toast, wins::toast_painted, wins::toast_click, wins::setup_progress_snapshot, wins::win_ctl, wins::frame_native, wins::set_frame, wins::take_shot, system_cmds::capture_ui_ready,
-            account::auth_status, account::last_login_set_avatar, account::auth_login, account::auth_cancel, account::auth_locked, account::auth_unlock, account::auth_logout, account::auth_take_over, account::auth_account_info, account::auth_account_name_set, account::auth_other_account_auto_get, account::auth_other_account_auto_set, web_idle::auth_web_idle_get, web_idle::auth_web_idle_set, account_security::auth_account_security_get, account_security::auth_account_security_set,account::auth_device_prefs_get, account::auth_device_prefs_set, account::auth_chat_pins_get, account::auth_chat_pins_set, account::projects::auth_projects_get, account::projects::auth_projects_set, account::auth_notice_prefs_get, account::auth_notice_prefs_set, account::auth_bind, account::update_remote_request, account::update_remote_status, account::setup_remote_request, account::setup_remote_status, account::setup_device_request, account::setup_device_fetch, account::setup_device_cancel, account::claude_auth::setup_node_state, account::claude_auth::setup_node_key_fetch, account::claude_auth::setup_node_pair_clear,
+            account::auth_status, account::last_login_set_avatar, account::auth_login, account::auth_cancel, account::auth_locked, account::auth_unlock, account::auth_logout, account::logout::desktop::logout_partners, account::auth_take_over, account::auth_account_info, account::auth_account_name_set, account::auth_other_account_auto_get, account::auth_other_account_auto_set, web_idle::auth_web_idle_get, web_idle::auth_web_idle_set, account_security::auth_account_security_get, account_security::auth_account_security_set,account::auth_device_prefs_get, account::auth_device_prefs_set, account::auth_chat_pins_get, account::auth_chat_pins_set, account::projects::auth_projects_get, account::projects::auth_projects_set, account::auth_notice_prefs_get, account::auth_notice_prefs_set, account::auth_bind, account::update_remote_request, account::update_remote_status, account::setup_remote_request, account::setup_remote_status, account::setup_device_request, account::setup_device_fetch, account::setup_device_cancel, account::claude_auth::setup_node_state, account::claude_auth::setup_node_key_fetch, account::claude_auth::setup_node_pair_clear,
             cloud_invite::cloud_agent_create, cloud_invite::cloud_agent_list, cloud_invite::cloud_agent_revoke, cloud_invite::cloud_agent_rename, cloud_invite::cloud_agent_approve, cloud_invite::cloud_agent_peek, cloud_invite::cloud_agent_claim, cloud_invite::cloud_channel_list, cloud_invite::cloud_channel_invite,
             site_releases::site_releases, site_releases::update_feed::update_feed, tray::set_close_to_tray, tray::set_tray_unread, tray::tray_available, tray::autostart_supported, tray::autostart_get, tray::autostart_blocked, tray::autostart_note, guard::guard_get, guard::guard_set, guard::guard_resume, tray::autostart_set, updater::update_check, updater::update_install, perm_remote::ask_local::partner_ask_offer, perm_remote::ask_local::partner_ask_choose, relay_cmds::perm_req_list, relay_cmds::perm_req_decide, relay_cmds::perm_req_reply, relay_cmds::secret_req_pending, relay_cmds::secret_req_reply,
         ]);

@@ -15,7 +15,7 @@ globalThis.__TAURI__ = {
 }
 const { AsnConfirm } = await import('../../ui/lib/core/ui-kit.mjs')
 const { LogoutPanel } = await import('../../ui/lib/account/login-panel.mjs')
-const { LOGOUT_CANCEL_LABEL, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL } = await import('../../ui/lib/account/login.mjs')
+const { LOGOUT_CANCEL_LABEL } = await import('../../ui/lib/account/login.mjs')
 
 const spyScroll = (m) => {
   const proto = m.window.HTMLElement.prototype
@@ -47,7 +47,7 @@ test('#8024 共用確認框一出現就捲到整塊看得見（nearest：本來�
   } finally { spy.restore(); m.unmount() }
 })
 
-test('#8024 設定「個人」按「登出」：兩行說明＋三顆鈕那一塊出現時捲進畫面', async () => {
+test('#8024 設定「個人」按「登出」：開關、說明和兩顆鈕那一塊出現時捲進畫面', async () => {
   signedIn = true
   const m = mountComponent(LogoutPanel)
   const spy = spyScroll(m)
@@ -57,14 +57,16 @@ test('#8024 設定「個人」按「登出」：兩行說明＋三顆鈕那一�
     await m.trigger(btn, 'click')
     const ask = m.find('[role=alertdialog][aria-label="確認登出"]')
     assert.ok(ask, '出現確認登出框')
-    assert.deepEqual(m.findAll('button', ask).map((b) => b.textContent.trim()), [LOGOUT_CANCEL_LABEL, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL])
+    assert.deepEqual(m.findAll('button', ask).map((b) => b.textContent.trim()), ['關掉 AI 夥伴', LOGOUT_CANCEL_LABEL, '登出'])
     await waitFor(() => spy.calls.length > 0, { what: '確認區捲進畫面' })
-    assert.equal(spy.calls.length, 1, '只捲一次')
-    assert.equal(spy.calls[0].el, ask, '捲的是整塊確認區，三顆鈕都在裡面')
-    assert.deepEqual(spy.calls[0].arg, { block: 'nearest' })
+    for (const c of spy.calls) {
+      assert.equal(c.el, ask, '捲的是整塊確認區，兩顆鈕都在裡面')
+      assert.deepEqual(c.arg, { block: 'nearest' })
+    }
+    const before = spy.calls.length
     await m.trigger(m.findByText(LOGOUT_CANCEL_LABEL, 'button', ask), 'click')
     await m.nextTick()
-    assert.equal(spy.calls.length, 1, '取消收起時不再捲')
+    assert.equal(spy.calls.length, before, '取消收起時不再捲')
   } finally { spy.restore(); m.unmount() }
 })
 
