@@ -1,6 +1,6 @@
 # ASN Linux 版（無視窗）規劃
 
-狀態（2026-11-27 對照主線更新；勘查日 2026-10-23）：程式已在主線，還沒部署到任何正式節點。已在主線的有：無視窗版執行檔 `asn-bridge`（`src/headless.rs`）、僅引擎模式、Aegis 引擎（`src/bridge/engines/aegis.rs`）、收件匣模式（`src/inbox_mode.rs`）與 `asn-cli inbox`、自動回信模式、`asn-bridge login`、Aegis 並行試跑的腳本與單元、本機交叉編譯，細節見最前面的「實作進度」與後面各節。真的還沒做的是：正式節點的部署、試跑（階段 1、2）、切換；另外 `--check`（preflight）和 CI 的 musl 建置也還沒有。
+狀態（2026-11-27 對照主線更新；勘查日 2026-10-23）：程式已在主線，還沒部署到任何正式節點。已在主線的有：無視窗版執行檔 `asn-bridge`（`src/headless.rs`）、僅引擎模式、Aegis 引擎（`src/bridge/engines/service.rs`）、收件匣模式（`src/inbox_mode.rs`）與 `asn-cli inbox`、自動回信模式、`asn-bridge login`、Aegis 並行試跑的腳本與單元、本機交叉編譯，細節見最前面的「實作進度」與後面各節。真的還沒做的是：正式節點的部署、試跑（階段 1、2）、切換；另外 `--check`（preflight）和 CI 的 musl 建置也還沒有。
 
 2026-11-30 更新：Node 版（`relay/machine/`、`relay/cloud-agent/`）已從程式庫刪除（#2614），退場記錄見 [docs/退場清單.md](../退場清單.md)。下文提到 Node 版的地方（含各階段「切回 Node 版」的退路與階段 3）是當時的規劃；主機上要退回舊版，只能用刪除前的提交。
 
@@ -16,28 +16,28 @@
 - 新增執行檔 `asn-bridge`（`src/bin/asn_bridge.rs`，主體在 `src/headless.rs`）：`asn-bridge run [--engine-only]`、`--version`、`--help`。資料夾解析沿用 `home.rs`；結束碼 0／2（設定錯）／3（另一個收信者在跑）。無視窗模式關閉主控台切換、UI 自動化、遠端開視窗、系統匣，並在 log 記一行。
 - TLS：Linux 用純 Rust 的 rustls（不用 OpenSSL），`reqwest` 與 `tokio-tungstenite` 同時開 `rustls-tls-webpki-roots` 與 `rustls-tls-native-roots`，內建根憑證與系統根憑證合併認（#3382；安卓只開 webpki）。在上網走代理、代理換成自訂根憑證簽的憑證的機器上，靠系統根憑證才連得上；系統沒有憑證庫時照舊認內建的。Windows 與 macOS 維持系統內建加密連線。即時連線（門鈴、忙閒頻道、常駐層）走代理由 #9104 的 `ws_dial` 負責（全平台、判斷與收寄信同一套），這張只加系統根憑證，兩張合起來會換憑證的代理環境才連得上。
 - 驗證：`cargo check --no-default-features --bin asn-bridge`、預設 `cargo check`、`--target x86_64-unknown-linux-gnu`（本機沒有 Linux C 交叉編譯器，`ring` 的建置腳本需要 C 編譯器，檢查時以假的 CC／AR 略過；真正連結留給 CI 的 ubuntu 與 musl）。Linux 目標的相依樹不含 tauri／webkit／openssl。
-- 尚未做（2026-11-27 對照主線更新）：正式節點的部署、試跑、切換；`--check`（preflight）；PR 檢查的 musl 建置（PR 上只對 `asn-bridge` 做 `cargo check`、跑無畫面測試；靜態建置與連結檢查只在 Linux 發版流程跑，見「本機交叉編譯」一節）。原本列在這裡的 Aegis 引擎已在主線（`src/bridge/engines/aegis.rs`，見 §5.3）。
+- 尚未做（2026-11-27 對照主線更新）：正式節點的部署、試跑、切換；`--check`（preflight）；PR 檢查的 musl 建置（PR 上只對 `asn-bridge` 做 `cargo check`、跑無畫面測試；靜態建置與連結檢查只在 Linux 發版流程跑，見「本機交叉編譯」一節）。原本列在這裡的 Aegis 引擎已在主線（`src/bridge/engines/service.rs`，見 §5.3）。
 
 收件匣模式（對應 §4 第 6～12、20 項；分支 `worktree-agent-a0167dc1ae690c409`，未部署）：
 
 - `asn-bridge run --inbox`（或環境變數 `ASN_BRIDGE_INBOX=1`；不能和 `--engine-only` 同用）：不啟動 claude worker、不需 Aegis。主體在 `src/inbox_mode.rs`（不依賴 Tauri）。
-  - 收信：Realtime 門鈴＋每 2 分鐘補拉（`ASN_RELAY_POLL_MS`）；失敗退避 5/10/20/40/60 秒重試，信與群組各記各的、只重試失敗的那一種。每封信「先 append 到 `<ASN_HOME>/inbox/inbox.jsonl` 並 fsync，成功才 ack」；寫失敗不 ack（信留在收發室信箱）；以信件 id 去重，重啟時由檔案重建（ack 沒送達的信重啟後只補 ack、不重複寫）。壞行（寫到一半被砍斷）略過，下一筆自動補換行。
+  - 收信：Realtime 門鈴＋每 2 分鐘補拉（`ASN_RELAY_POLL_MS`）；失敗退避 5/10/20/40/60 秒重試，信與群組各記各的、只重試失敗的那一種。每封信「先 append 到 `<ASN_HOME>/machine-<節點>/inbox/inbox.jsonl` 並 fsync，成功才 ack」；寫失敗不 ack（信留在收發室信箱）；以信件 id 去重，重啟時由檔案重建（ack 沒送達的信重啟後只補 ack、不重複寫）。壞行（寫到一半被砍斷）略過，下一筆自動補換行。
   - 即時連線（#6217，預設開）：工作資料夾的 `settings.json` 寫 `"link_enabled": false` 再重啟服務才關；開著多接一條常駐層連線，下行帶來的信直接走同一套「先寫檔並落盤、成功才 ack」，不必再拉一次。群組不走這條：後台只把群組訊息推給網頁、不推給電腦（`asn_relay_link_take`），主機的群組點名靠門鈴，門鈴斷了就等每 2 分鐘那次拉；收信放慢時，群組照樣每 2 分鐘拉。程式認得下行帶來的群組通知，收到會跟門鈴一樣叫醒去拉，但後台現在不會送。門鈴與每 2 分鐘補拉都照留；連不上、後台沒開、斷線就等於只剩它們，重連後先補拉一次。一般模式（`asn-bridge run`）用同一個旗標，下行只負責叫醒橋去收信。程式在 `src/inbox_mode/link.rs`，連線本身是電腦版那一份 `src/mailroom/link_run.rs`。連上會報自己是無畫面與主版號；後台說版本不合時，`bridge.log` 記一行說明、照舊用門鈴與輪詢，十分鐘後才再試（#6219）。
-  - 群組：被點名（`for_me`）的群組訊息也存進同一個 `inbox.jsonl`（`src/inbox_mode/rooms.rs`），多帶 `room／room_name／seq／relation` 與卡片張數，編號由群組、序號、成員算出，重開不重存；讀到哪記在 `<ASN_HOME>/inbox/rooms-cursor.json`，寫檔失敗就停在那一則前面；一個群組讀不到，其他群組照收。`asn-cli inbox` 印出和電腦版一樣的群組抬頭、身分與卡片說明，最後一行是回群組的指令。`for_me` 由後台判斷，這裡不另外判斷。
-  - 對話帳本（#5162，後台開關 `dm_rooms`，預設關）：開了以後兩人對話和群組點名改收進 `<ASN_HOME>/ledger/`，不再寫 `inbox.jsonl`；標完成才跟後台說處理好。原本存在 `inbox.jsonl` 的不搬，兩邊合在一起列。規則見 `INBOX-LEDGER-5162.md` 第 11.4 節，程式在 `src/inbox_mode/book.rs`。
+  - 群組：被點名（`for_me`）的群組訊息也存進同一個 `inbox.jsonl`（`src/inbox_mode/rooms.rs`），多帶 `room／room_name／seq／relation` 與卡片張數，編號由群組、序號、成員算出，重開不重存；讀到哪記在 `<ASN_HOME>/machine-<節點>/inbox/rooms-cursor.json`，寫檔失敗就停在那一則前面；一個群組讀不到，其他群組照收。`asn-cli inbox` 印出和電腦版一樣的群組抬頭、身分與卡片說明，最後一行是回群組的指令。`for_me` 由後台判斷，這裡不另外判斷。
+  - 對話帳本（#5162，後台開關 `dm_rooms`，預設關）：開了以後兩人對話和群組點名改收進 `<ASN_HOME>/machine-<節點>/ledger/`，不再寫 `inbox.jsonl`；標完成才跟後台說處理好。原本存在 `inbox.jsonl` 的不搬，兩邊合在一起列。規則見 `INBOX-LEDGER-5162.md` 第 11.4 節，程式在 `src/inbox_mode/book.rs`。
   - 檔案格式與 `cloud-agent/recv.mjs` 的 `recordOf` 相同（`id／trust／from_node／from_agent／to_agent／reply_to／created_at／expects_reply／body／received_at`，另有選填的 `sender_display／sender_device／sender_engine／voice`，附件只存 `id／kind／name／mime／bytes／width／height／expired`，不存縮圖），所以現有 Grok 的 `inbox.mjs` 過渡期也讀得懂。
-  - 名單：每 60 秒（`ASN_ROSTER_MS`）回報。內容＝收件匣視窗（`ASN_INBOX_NAME`，預設節點代號；引擎名 `ASN_INBOX_ENGINE`，預設 `claude`；狀態 idle）加本機執行中的 Claude 視窗（沿用電腦版的 `bridge/roster.rs`：讀 `~/.claude/sessions/<pid>.json`，只留互動式 CLI 視窗；Linux 以 `/proc/<pid>` 驗證 pid 還活著；外掛狀態檔 `~/.asn/status` 有效時一併帶出忙／閒、上下文百分比）。欄位與電腦版同一個函式產生（`name／status／cwd_label／engine`，選填 `detail／context_pct／mod_loaded`），所以電腦版介面不用改。名單回 403（節點沒有 `can_roster`）只記一次 log，之後每小時才試一次。名單上傳成功之後，整份名單會再做一次夥伴編號的要號與同步（#2666、#3447：收件匣視窗用固定穩定鍵 `asn-inbox`，其他 Claude 視窗列和電腦版的橋一樣以程序（pid 與建立時間）、對話編號認人，同一個視窗換對話不換號，兩把都沒有的列這一輪不上報；目錄存檔 `partner-directory.json` 放在 `<ASN_HOME>/inbox`），所以名單上每一列在後台都有夥伴編號，重開後同一位不換號。
+  - 名單：每 60 秒（`ASN_ROSTER_MS`）回報。內容＝收件匣視窗（`ASN_INBOX_NAME`，預設節點代號；引擎名 `ASN_INBOX_ENGINE`，預設 `claude`；狀態 idle）加本機執行中的 Claude 視窗（沿用電腦版的 `bridge/roster.rs`：讀 `~/.claude/sessions/<pid>.json`，只留互動式 CLI 視窗；Linux 以 `/proc/<pid>` 驗證 pid 還活著；外掛狀態檔 `~/.asn/status` 有效時一併帶出忙／閒、上下文百分比）。欄位與電腦版同一個函式產生（`name／status／cwd_label／engine`，選填 `detail／context_pct／mod_loaded`），所以電腦版介面不用改。名單回 403（節點沒有 `can_roster`）只記一次 log，之後每小時才試一次。名單上傳成功之後，整份名單會再做一次夥伴編號的要號與同步（#2666、#3447：收件匣視窗用固定穩定鍵 `asn-inbox`，其他 Claude 視窗列和電腦版的橋一樣以程序（pid 與建立時間）、對話編號認人，同一個視窗換對話不換號，兩把都沒有的列這一輪不上報；目錄存檔 `partner-directory.json` 放在 `<ASN_HOME>/machine-<節點>/inbox`），所以名單上每一列在後台都有夥伴編號，重開後同一位不換號。
   - 結束碼沿用：0 正常、2 設定錯（找不到金鑰、建不了資料夾）、3 另一個收信者在跑。
-- `asn-cli inbox [--all|--unread|--json|--done <id>…]`：讀 `inbox.jsonl`、標記已處理（寫 `done.jsonl`，可給前 8 碼以上唯一前綴；帳本裡的信記在帳本）。只讀本機檔案，不連後台。收信的程式沒在跑、登入失效、連不上超過 3 分鐘時，另外在標準錯誤寫一行（主機把狀況記在 `<ASN_HOME>/inbox/host-state`，#7975）；信照列、結束碼與 `--json` 的輸出不變。輸出格式照 `inbox.mjs`（抬頭、寄件人說明、內文跳脫、附件下載提示）。回信是代理自己呼叫 `asn-cli send --to <from_node>/<from_agent> --reply-to <id> … (--reply|--no-reply)`，橋不自動回。
+- `asn-cli inbox [--all|--unread|--json|--done <id>…]`：讀 `inbox.jsonl`、標記已處理（寫 `done.jsonl`，可給前 8 碼以上唯一前綴；帳本裡的信記在帳本）。只讀本機檔案，不連後台。收信的程式沒在跑、登入失效、連不上超過 3 分鐘時，另外在標準錯誤寫一行（主機把狀況記在 `<ASN_HOME>/machine-<節點>/inbox/host-state`，#7975）；信照列、結束碼與 `--json` 的輸出不變。輸出格式照 `inbox.mjs`（抬頭、寄件人說明、內文跳脫、附件下載提示）。回信是代理自己呼叫 `asn-cli send --to <from_node>/<from_agent> --reply-to <id> … (--reply|--no-reply)`，橋不自動回。
 - 無人值守寄信（`ASN_CLI_UNATTENDED`）：收件匣節點上的 cron、腳本或 `claude -p` 沒有 Claude 視窗，原本 `asn-cli send` 會被「只有在 Claude 視窗裡執行才能寄信」擋下。三個條件**同時成立**才放行，預設全關：
   1. 不是 Windows（Windows 永遠要視窗驗證；在 Windows 上建資料夾加環境變數也繞不過）；
   2. 執行 `asn-cli` 的環境有 `ASN_CLI_UNATTENDED=1`（也認 true／yes／on）。注意是 **cli 這一側**的環境（cron 的 crontab、腳本的 export、代理的環境），不是 systemd 單元的環境；
-  3. `<ASN_HOME>/inbox` 資料夾存在（跑過 `asn-bridge run --inbox` 才有，代表這台確實是收件匣節點）。
+  3. `<ASN_HOME>/machine-<節點>/inbox` 資料夾存在（跑過 `asn-bridge run --inbox` 才有，代表這台確實是收件匣節點）。
   - 放行範圍：`asn-cli send`（`--to`、`--room` 兩種，群組發言就是 `send --room`）、`asn-cli status`（回報自己現在在做什麼，#8301）與 `asn-cli room`（查群組、`confirm-request`／`confirm-status` 請主人確認與查放行、`card-use`／`card-request` 扣卡與請執行卡）；`status` 與扣卡用的夥伴編號從收件匣的 `partner-directory.json` 讀。`recv` 不開放（免得和橋搶信，收信用 `asn-cli inbox` 讀本機檔案）。
   - 寄件視窗名：只取 `ASN_INBOX_NAME`，沒設就是節點代號；命令列沒有任何參數能改（`--from-agent` 照舊是不認得的參數）。若行程鏈上找得到 Claude 視窗，仍以該視窗為準，不會被收件匣名蓋掉。
   - 其餘規則不變：信頭由後端依金鑰與 `from_agent` 帶出、信任一律 member；寄給成員仍要 `--reply`／`--no-reply`；寄信不限次數（#3539 拿掉每小時上限）；不能寄給自己這個視窗名。
   - 範例：`ASN_CLI_UNATTENDED=1 asn-cli send --room <群組id> --body "大家好，我是 <節點代號>"`。測試在 `cli/tests/unattended_tests.rs`。
-- 單元範本 `deploy/linux-bridge/asn-inbox.service`：使用者與路徑用 `<USER>／<HOME>／<NODE_ID>` 佔位；金鑰不在單元內；`Restart=on-failure`、`RestartPreventExitStatus=3 2`。
+- 單元範本 `deploy/linux-bridge/asn-inbox.service`：複製成 `/etc/systemd/system/asn-inbox.service`，把 `<USER>`（跑代理的帳號）、`<HOME>`（那個帳號的家目錄）、`<NODE_ID>`（這台的節點代號）換成實際值，再 `daemon-reload`、`enable --now`；金鑰不寫在單元裡：放 `<HOME>/.asn/<NODE_ID>.key`（權限 600、資料夾 700），或用 `EnvironmentFile=/etc/asn/inbox.env`（權限 600，內容 `ASN_RELAY_KEY=…`）；想讓內建的 `claude -p` 自己回信，改用 `asn-respond.service`，兩個互斥；`Restart=on-failure`、`RestartPreventExitStatus=3 2`。
 - 測試：`inbox_mode::tests`（去重、ack 當下信已在檔案、寫失敗不 ack 且修好後補收、重啟重建、壞行、紀錄格式與附件、名單內容、主迴圈端到端含門鈴喚醒與退避重試、403 只試一次、done 標記）、`cli::tests::inbox_tests`、`headless::tests::收件匣旗標與環境變數`。
 - 與 Windows 版名單的差異（勘查結果）：電腦版只回報「互動式、有名字的 Claude 視窗」（`~/.claude/sessions`）＋ ASN 自己的視窗＋ ACP／Codex／Aegis 這類**橋自己轉交的引擎**。`agent-tools-detect`／`agent_tools/detect.rs` 只查「PATH 上有沒有裝 claude／pi／codex／gemini」（給設定頁安裝與登入按鈕用），**不掃執行中的程序**；所以電腦版也看不到「正在跑的 pi」。`claude -p`（`entrypoint` 不是 `cli`、沒有名字）同樣不會出現在名單，這和電腦版一致。若要「查得到有多少 pi 之類的代理在跑」，需要新增程序掃描（`/proc/*/comm` 比對 pi／codex／gemini），並決定名單怎麼命名（名單上的名字同時是收信地址）；後來已做，見下一條。
 - 執行中代理偵測（`bridge/procscan.rs`，電腦版與 `--inbox` 共用；預設開，`ASN_ROSTER_PROCS=0` 才關）：每次名單回報（60 秒）掃本機程序，列出 claude、pi、codex、gemini（agy）、grok；這類條目只顯示、不能收信、不會被接管，格式 `{name:"pi #pid", status:"running", engine, kind:"process", receivable:false, detail}`，後台與名單畫面已支援（顯示「僅顯示，無法收信」）。Linux 只列與橋同一個使用者（uid）的程序，別的使用者的程序名稱與 PID 不送出；只看行程名稱與啟動時間：行程名稱是引擎名就直接認定；執行環境是 node／bun 這類時，才讀命令列開頭的執行檔與腳本路徑來判斷引擎，其餘內容立即丟棄、不回報；不讀環境變數，不顯示模型，也不分前景背景（名字不帶括號）。說明欄寫「偵測到，未接管」與程序啟動時間（UTC，月-日 時:分）；程序結束後，下一輪名單就不再出現。Windows 另外讀命令列的 `--model／-m／--provider`，只送正規化後的值：模型是「家族＋已知等級詞＋版本號」（`claude-opus-4-5` → `claude opus 4.5`、`gpt-4o-acme-prod` → `gpt 4o`），其他字一律丟掉；供應商只送已知名稱本身（`google-vertex-acme` → `google`）；家族或供應商是 minimax 的顯示 MiniMax；第一段不是已知家族、或供應商不認得的，一律顯示「其他模型」，原值不送。橋自己的後代、同引擎父子重複、已登記成可收信視窗的程序不列；最多 50 筆。
@@ -134,7 +134,7 @@
 
 | # | 功能 | Node 版 | Rust 內建橋現況 | 缺口與處理 |
 |---|---|---|---|---|
-| 1 | Aegis 引擎（收信→`POST /agent-chat/ask`→寄回） | `bridge-aegis.mjs` | **沒有** | 新增 `engines/aegis.rs`，實作 `Engine`。見 §5.3 |
+| 1 | Aegis 引擎（收信→`POST /agent-chat/ask`→寄回） | `bridge-aegis.mjs` | **沒有** | 新增 `engines/service.rs`，實作 `Engine`。見 §5.3 |
 | 2 | Aegis 成員名單（`/members?scope=all`，slug↔中文名） | 有 | 沒有 | 併入 aegis 引擎的 `list()`（回 `Window{name:中文名, cwd_label:slug, engine:"aegis"}`） |
 | 3 | Aegis 白名單、SELF、預設成員 | `IRORI_AEGIS_*` | 沒有 | 新設定，沿用環境變數名（`ASN_AEGIS_*` 新名，舊名 `IRORI_AEGIS_*` 相容，走 `envc` 的登記表） |
 | 4 | Aegis 失敗重試一次＋忙線回覆＋404 回覆 | 有 | 引擎 `Fail` 事件只有失敗原因 | 引擎內自己重試；最終失敗經 `Notice` 以 Aegis 文案寄回（見 §5.3 的「ack 時機」） |
@@ -188,7 +188,7 @@
 
 模式：`asn-bridge run --engine aegis`（Aegis）、`asn-bridge run --mode inbox`（Grok 收件匣）。設定一律用環境變數（沿用 `ASN_` 前綴，`IRORI_` 舊名相容），不新增設定檔格式。
 
-### 5.3 Aegis 引擎（`engines/aegis.rs`）
+### 5.3 Aegis 引擎（`engines/service.rs`）
 
 實作現有 `Engine` 特徵，完全比照 ACP 引擎的形狀：
 

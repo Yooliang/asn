@@ -116,7 +116,7 @@ fn _8735_recv_收信帳本_印不出去的放回去_印好的照樣回報_下次
     assert_eq!((code, got), (4, vec!["第1封".to_string()]), "{err}");
     assert!(err.contains(PLAIN), "{err}");
     assert_eq!(w.seat(ME).done, [1]);
-    let notes: Vec<_> = events(&f.env.relay_home, PAIR).iter().map(|e| json!([e[0], e[1]])).collect();
+    let notes: Vec<_> = events(&f.env.person_home("ledger"), PAIR).iter().map(|e| json!([e[0], e[1]])).collect();
     assert_eq!(notes, [json!(["claimed", 1]), json!(["done", 1]), json!(["claimed", 2]), json!(["failed", 2])]);
     let asked = w.fake.of("inbox").len();
     assert_eq!(recv_with_room(&f, 0).0, 4);
@@ -139,7 +139,7 @@ fn _8735_recv_印不出去就停手_別的位子別段對話的信都不先領()
     w.dm.lock().unwrap().rooms.insert(other.into(), DmRoom { last: 1, letters: vec![far], seats });
     let f = fx(&w.fake.url(), Some("T-視窗甲"));
     assert_eq!(recv_with_room(&f, 0).0, 4);
-    let claimed = |room: &str| events(&f.env.relay_home, room).iter().filter(|e| e[0] == "claimed").count();
+    let claimed = |room: &str| events(&f.env.person_home("ledger"), room).iter().filter(|e| e[0] == "claimed").count();
     assert_eq!(claimed(PAIR) + claimed(other), 1);
     assert!(recv_all(&f).contains(&"第3封".to_string()));
 }
@@ -148,7 +148,7 @@ fn _8735_recv_印不出去就停手_別的位子別段對話的信都不先領()
 fn _8735_recv_別的程式在寫帳本_印不出去的不替它確認() {
     let w = World::start().on(&[(ME, "T-視窗甲")]);
     let f = fx(&w.fake.url(), Some("T-視窗甲"));
-    let writer = Ledger::at(&f.env.relay_home).writer().unwrap();
+    let writer = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     written(&writer, 2);
     (1..=2).for_each(|n| w.say(ME, n));
     let (code, got, err) = recv_with_room(&f, 1);

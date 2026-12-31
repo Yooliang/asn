@@ -87,6 +87,7 @@ const USAGE_VENDORS: &[UsageVendor] = &[
     UsageVendor { engine: "codex", patrol: Patrol::Yes, handoff: false },
     UsageVendor { engine: "pi", patrol: Patrol::Yes, handoff: false },
     UsageVendor { engine: "acp", patrol: Patrol::IfCounted, handoff: false },
+    UsageVendor { engine: "service", patrol: Patrol::NoTotalsSource, handoff: false },
     UsageVendor { engine: "aegis", patrol: Patrol::NoTotalsSource, handoff: false },
     UsageVendor { engine: "agy", patrol: Patrol::NoTotalsSource, handoff: false },
 ];
@@ -188,7 +189,7 @@ mod tests {
             assert_eq!(out.len(), 1, "{} 的用量列照樣送出", v.engine);
             assert_eq!(out[0].get("compact_limit").is_some(), v.handoff, "{} 帶不帶自動交接次數要照表", v.engine);
         }
-        for engine in ["acp", "aegis"] {
+        for engine in ["acp", "service", "aegis"] {
             let mut w = win("乙", Some("sess-row"), Some("p_0123456789abcdef0123"));
             w.engine = engine.into();
             assert!(usage_targets(&[w]).is_empty(), "{engine} 視窗不巡");

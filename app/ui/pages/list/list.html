@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="../../parts/account-card.css">
 <link rel="stylesheet" href="../../parts/quota-wall.css">
 <link rel="stylesheet" href="../../parts/ask-box.css">
+<link rel="stylesheet" href="../../parts/doing.css">
 <link rel="stylesheet" href="../../parts/choice-card.css">
 <link rel="stylesheet" href="../../parts/launch-stage.css">
 <link rel="stylesheet" href="../../parts/relogin-drawer.css">
@@ -204,7 +205,7 @@
           <asn-phone-head v-else chat back :title="fourthTitle" :sub="fourthPage && fourthPage.kind === 'guide' && !narrowSet.guideOpen ? GUIDE_ENTRY_SUB : ''" @back="fourthBack"></asn-phone-head>
           <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : fourthPage && fourthPage.kind === 'guide' ? 'm-guide' : 'm-set-detail'">
             <asn-guide-page v-if="fourthPage && fourthPage.kind === 'guide'" :guides="narrowSet.guides" :open="narrowSet.guideOpen" @pick="narrowSet.pickGuide"></asn-guide-page>
-            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :cloud-key="narrowLeave.setKey" :keep-key="keepKey" :add-pick="addPick" :quota-wall="quotaWall" :peer-verify="peerVerify" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @launch="openPartnerDlgOn" @buddy="narrowDevice.openBuddy"></settings-panel>
+            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :cloud-key="narrowLeave.setKey" :forget-hold="forgetHold" :keep-key="keepKey" :add-pick="addPick" :quota-wall="quotaWall" :peer-verify="peerVerify" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @launch="openPartnerDlgOn" @buddy="narrowDevice.openBuddy"></settings-panel>
           </div>
         </section>
         <section class="m-pgin m-chat" aria-label="通知" v-if="paneOnly !== '' && !fourthViewing">
@@ -270,7 +271,7 @@
       <asn-dialog v-if="narrow.usageOpen && narrow.usageView" layout="stack" class="m-body" :title="narrow.text.sheetTitle" @close="narrow.closeUsage">
         <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage"></usage-sheet>
       </asn-dialog>
-      <chat-pane v-for="t in mergedTabs" :key="t.id" :class="{ 'pane-off': !(view === 'chat' && t.id === ui.active) }" :friend="t" :me="me" :log="logs[t.id]" :photo-log="wideLogs[t.id]" :friend-av="avOf(t)" :me-av="meAv" :avatars="avatars" :event-hub="eventHub" :win-mode="ui.mode" :skin="skin" :open-member="openMember" :show-back="paneOnly === 'chat'" @back="backToList" :dp-mode="lookNow.dpMode" :bubble="lookNow.bubble" :toolbar="ui.toolbar" :dp-collapsed="sideFolded" :dp-locked="sideLocked" :active="view === 'chat' && t.id === ui.active" :view-active="narrow.viewActive(t.id)" :voice="voice" :hint-names="paneNames(t)" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :pi-models-for="remotePiModelsFor" :being-viewed="beingViewed" @viewed-stop="stopBeingViewed" :op-note="opNoteOf(t.id)" @op-hold="opRunner.hold(t.id)" @op-release="opRunner.release(t.id)" :screen="listScreen" :network="pageNetwork" @remote-started="r => peerVerify && peerVerify.onRemoteStarted(r)" @remote-ended="peerVerify && peerVerify.onRemoteEnded()"
+      <chat-pane v-for="t in mergedTabs" :key="t.id" :class="{ 'pane-off': !(view === 'chat' && t.id === ui.active) }" :friend="t" :me="me" :log="logs[t.id]" :photo-log="wideLogs[t.id]" :friend-av="avOf(t)" :me-av="meAv" :avatars="avatars" :event-hub="eventHub" :win-mode="ui.mode" :skin="skin" :open-member="openMember" :show-back="paneOnly === 'chat'" @back="backToList" :dp-mode="lookNow.dpMode" :bubble="lookNow.bubble" :toolbar="ui.toolbar" :dp-collapsed="sideFolded" :dp-locked="sideLocked" :active="view === 'chat' && t.id === ui.active" :view-active="narrow.viewActive(t.id)" :voice="voice" :hint-names="paneNames(t)" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :being-viewed="beingViewed" @viewed-stop="stopBeingViewed" :op-note="opNoteOf(t.id)" @op-hold="opRunner.hold(t.id)" @op-release="opRunner.release(t.id)" :screen="listScreen" :network="pageNetwork" @remote-started="r => peerVerify && peerVerify.onRemoteStarted(r)" @remote-ended="peerVerify && peerVerify.onRemoteEnded()"
         :room-cards="hub.st.cards[t.id.slice(5)]" :group-menu="true" @group-menu="op => openGroupMenu(t.id, op)" @group-decide="(cid, ok) => decideCard(t.id, cid, ok)" :room-card="view === 'chat' && paneOnly !== 'list' && t.id === ui.active ? hub.cardViewOf(t.id.slice(5)) : null" :room-card-layout="paneOnly !== '' ? 'stack' : 'split'" @group-card-submit="(rid, ok) => submitCard(t.id, rid, ok)" @group-card-skip="rid => skipCard(t.id, rid)" :room-unread="hub.st.readErr[t.id.slice(5)] || ''" @room-retry="retryRoom(t.id)" @unsent="(n, key) => actUnsent(t.id, n, key)"
         :photo-api="photoApi" :shot-api="shotApi" :usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit" :load-older="loadOlder" @call-state="on => setPaneCall(t.id, on)" @send="(text, opts) => sendTo(t.id, text, opts)" @nudge="nudgeTo(t.id)" @bar-record="addBarRecord" @attach="(p, cap, done) => sendAttachTo(t.id, p, cap, done)" @toggle-dp="toggleDp" v-bind="narrow.paneProps" @usage-open="narrow.openUsage" @urls-open="narrow.openUrls" @viewer="open => narrow.onViewer(t.id, open)" :ref="paneRef(t.id)" :ask-box="t.id === ui.active ? askBox : null" :ask-body="t.id === ui.active ? askBody : null" @ask-open="openAskTerm" :handover="onHandover" :handover-busy="!!opRun.handing?.[t.id]"></chat-pane>
       <div class="pane term-pane" :class="{ 'term-pane-live': !termPaneRow.adopted }" v-if="view === 'chat' && termPaneActive">
@@ -353,14 +354,14 @@
     <li v-for="it in roomMenuItems" :key="it.key"><button type="button" role="menuitem" :class="{ off: it.ok === false }" :aria-disabled="it.ok === false ? 'true' : 'false'" :aria-describedby="it.ok === false ? 'room-why-' + it.key : null" @click="it.ok === false || roomMenuPick(it.key)"><span class="mi-t">{{ it.label }}</span><small class="asn-why" :id="'room-why-' + it.key" v-if="it.ok === false">{{ it.reason }}</small></button></li>
   </ul>
   <asn-project-menu v-if="projectMenu" :title="projectMenu.title" :items="projectMenuItems" :radio="!projectMenu.project" :at="projectMenu.at" @pick="pickProjectMenu" @close="closeProjectMenu"></asn-project-menu>
-  <asn-project-dlg v-if="projectDlg.open" :dlg="projectDlg" @close="closeProjectDlg" @submit="submitProjectDlg"></asn-project-dlg>
-  <partner-op-dialog v-if="opDlg.open" :friend="opDlg.friend" :op="opDlg.op" :item="opDlg.item" :api="opDialogApi" :self-node="selfNode" :taken="opDlg.taken" :pi-models="opDlg.friend.node === selfNode ? piLocalApi?.piModels : remotePiModelsFor(opDlg.friend.node)" @close="closeOpDlg" @done="onPartnerOpDone" @launch-new="launchNewFromOp" @run="onOpRun"></partner-op-dialog>
+  <asn-project-dlg v-if="projectDlg.open" :dlg="projectDlg" :layout="paneOnly ? 'stack' : 'split'" @close="closeProjectDlg" @submit="submitProjectDlg"></asn-project-dlg>
+  <partner-op-dialog v-if="opDlg.open" :friend="opDlg.friend" :op="opDlg.op" :item="opDlg.item" :layout="paneOnly ? 'stack' : 'split'" :api="opDialogApi" :self-node="selfNode" :taken="opDlg.taken" @close="closeOpDlg" @done="onPartnerOpDone" @launch-new="launchNewFromOp" @run="onOpRun"></partner-op-dialog>
   <asn-term-close v-if="termClose.open" :st="termClose" @cancel="termCloseCancel" @confirm="termCloseConfirm"></asn-term-close>
-  <asn-model-picker v-if="modelPick.open" :friend="modelPick.friend" :switcher="modelSwitcher" :layout="paneOnly ? 'stack' : 'split'" @busy="modelPick.busy = $event" @close="closeModelPick" @record="onModelRecord"></asn-model-picker>
+  <asn-model-picker v-if="modelPick.open" :friend="modelPick.friend" :switcher="modelSwitcher" :layout="paneOnly ? 'stack' : 'split'" @busy="modelPick.busy = $event" @close="closeModelPick" @run="onModelRun" @record="onModelRecord"></asn-model-picker>
   <ul class="av-menu device-menu" v-if="deviceMenu" :style="{ left: deviceMenuPos.x + 'px', top: deviceMenuPos.y + 'px' }" role="menu" @click.stop>
     <li><button type="button" role="menuitem" @click="deviceMenuSwitch">切換這台的 Claude 帳號…</button></li>
   </ul>
-  <asn-device-acct v-if="deviceAcct.node" :title="deviceAcctTitleText" :view="deviceAcctView" :busy="Boolean(accounts.state.remote.busy)" @close="closeDeviceAcct" @pick="deviceAcct.selected = $event" @switch="deviceAcctSubmit"></asn-device-acct>
+  <asn-device-acct v-if="deviceAcct.node" :title="deviceAcctTitleText" :layout="paneOnly ? 'stack' : 'split'" :view="deviceAcctView" :busy="Boolean(accounts.state.remote.busy)" @close="closeDeviceAcct" @pick="deviceAcct.selected = $event" @switch="deviceAcctSubmit"></asn-device-acct>
   <asn-acct-incoming v-if="accounts.state.incoming.length" :item="accounts.state.incoming[0]" @decline="accounts.decline($event)" @approve="accounts.approve($event)"></asn-acct-incoming>
   <asn-acct-done v-if="accounts.state.done.length" :item="accounts.state.done[0]" @undo="accounts.undo($event)" @dismiss="accounts.dismissDone($event)"></asn-acct-done>
   <ul class="av-menu launch-picker" ref="launchPickerEl" v-if="launchPicker" :style="{ left: launchPickerPos.x + 'px', top: launchPickerPos.y + 'px' }" role="menu" @click.stop>
@@ -377,8 +378,8 @@
     <li><button type="button" role="menuitem" @click="closeLaunchPicker(); groupFlow.openJoin()">加入群組…</button></li>
   </ul>
 
-  <asn-launch-notice v-if="launchNotice.open" :notice="launchNotice" @close="closeLaunchNotice" @open-log="openLaunchLogFolder" @go="id => { closeLaunchNotice(); openChat(id) }"></asn-launch-notice>
-  <asn-dialog v-if="partnerDlg.open" class="partner-dlg" title="開新夥伴" :backdrop-close="!partnerDlg.firstMessage" @close="dismissPartnerDlg">
+  <asn-launch-notice v-if="launchNotice.open" :notice="launchNotice" :layout="paneOnly ? 'stack' : 'split'" @close="closeLaunchNotice" @open-log="openLaunchLogFolder" @go="id => { closeLaunchNotice(); openChat(id) }"></asn-launch-notice>
+  <asn-dialog v-if="partnerDlg.open" class="partner-dlg" title="開新夥伴" show-title :layout="paneOnly ? 'stack' : 'split'" :backdrop-close="paneOnly ? Boolean(partnerDlg.progress) || !(partnerDlg.firstMessage || partnerDlg.named) : !partnerDlg.firstMessage" @close="dismissPartnerDlg">
       <p class="partner-node" v-if="partnerDlg.step > 1 &amp;&amp; partnerDlg.node &amp;&amp; partnerDlg.node !== selfNode &amp;&amp; partnerDlg.deviceLabel">設備：{{ partnerDlg.deviceLabel }}</p>
       <asn-launch-stage :form-step="partnerDlg.step" :picked="!!partnerDlg.node" :progress="partnerDlg.progress" :can-view="true" :chips="partnerChips"></asn-launch-stage>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 1" class="partner-step">
@@ -409,6 +410,7 @@
               <option v-if="partnerDlg.model &amp;&amp; !launchModelPick" :value="partnerDlg.model" disabled>{{ partnerDlg.model }}</option>
             </select>
           </label>
+          <asn-note kind="info" v-if="dlgPiPick &amp;&amp; piChoice.note">{{ piChoice.note }}</asn-note>
           <asn-note kind="info" aria-label="型號清單說明" v-if="!dlgPiPick &amp;&amp; launchModel.show &amp;&amp; launchModel.hint">{{ launchModel.hint }}</asn-note>
           <asn-note kind="warn" v-if="!dlgPiPick &amp;&amp; launchModel.note &amp;&amp; launchModel.canRetry" aria-label="型號清單狀況" :action-label="launchModel.retryLabel || '重新讀取'" @action="reloadLaunchModels">{{ launchModel.note }}</asn-note>
           <asn-status kind="warn" v-else-if="!dlgPiPick &amp;&amp; launchModel.note" aria-label="型號清單狀況" :text="launchModel.note"></asn-status>
@@ -438,8 +440,8 @@
         <asn-button v-for="a in partnerActions" :key="a" :level="a === 'chat' || a === 'retry' || a === 'roster' || a === 'view' ? 'primary' : 'secondary'" @click="partnerAct(a)">{{ LAUNCH_ACTION_TEXT[a] }}</asn-button>
       </asn-actions>
       <asn-actions class="partner-actions" v-else>
-        <asn-button v-if="partnerDlg.step === 1" @click="closePartnerDlg">取消</asn-button>
-        <asn-button v-else :disabled="partnerDlg.busy" @click="partnerBack">〈 上一步</asn-button>
+        <asn-button v-if="paneOnly || partnerDlg.step === 1" :disabled="partnerDlg.busy" @click="closePartnerDlg">取消</asn-button>
+        <asn-button v-if="partnerDlg.step > 1" :disabled="partnerDlg.busy" @click="partnerBack">〈 上一步</asn-button>
         <asn-button level="primary" :state="partnerDlg.step === 3 &amp;&amp; partnerDlg.busy ? 'busy' : ''" :disabled="partnerDlg.step < 3 ? !partnerCanNext : !partnerCanRun" @click="partnerDlg.step < 3 ? partnerNext() : submitPartnerDlg()">{{ partnerDlg.step < 3 ? '下一步 〉' : partnerDlg.busy ? '送出中…' : '開始' }}</asn-button>
       </asn-actions>
   </asn-dialog>
@@ -453,8 +455,8 @@
 
   <asn-term-unlock v-if="adopt.unlockAsk" :ask="adopt.unlockAsk" :busy="!!adopt.busy" @cancel="adoptUnlockCancel" @allow="adoptUnlockConfirm"></asn-term-unlock>
 
-<group-sheet :flow="groupFlow" :roster="rosterGap" @roster-retry="rosterRetry"></group-sheet>
-<asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim"></asn-cloud-claim>
+<group-sheet :flow="groupFlow" :roster="rosterGap" :layout="paneOnly ? 'stack' : 'split'" @roster-retry="rosterRetry"></group-sheet>
+<asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim" :layout="paneOnly ? 'stack' : 'split'"></asn-cloud-claim>
 <asn-leave-ask :st="narrowLeaveSt" @answer="narrowLeave.answer"></asn-leave-ask>
 <asn-narrow-asks :asks="narrowAsks"></asn-narrow-asks>
 <asn-peer-verify v-if="peerVerify" :vp="peerVerify.vp" :title="peerVerify.title()" :body="peerVerify.body" :texts="peerVerify.texts" @choose="peerVerify.choosePeer" @sheet-close="peerVerify.closePeerSheet"></asn-peer-verify>

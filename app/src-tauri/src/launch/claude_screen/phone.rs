@@ -151,6 +151,10 @@ pub struct FullOption {
 
 pub(super) const FULL_LABEL_MAX: usize = 200;
 
+pub fn phone_label(label: &str) -> String {
+    cap_chars(&strip_unsafe(label), FULL_LABEL_MAX - 1)
+}
+
 pub fn phone_options_full(screen: &ClaudeScreen) -> Vec<FullOption> {
     let choices = if screen.kind == ClaudeScreenKind::Login {
         login_choices(screen)
@@ -161,7 +165,7 @@ pub fn phone_options_full(screen: &ClaudeScreen) -> Vec<FullOption> {
     };
     choices
         .iter()
-        .filter_map(|o| Some(FullOption { n: o.n, kind: full_kind(screen, o)?, label: cap_chars(&strip_unsafe(&o.label), FULL_LABEL_MAX - 1) }))
+        .filter_map(|o| Some(FullOption { n: o.n, kind: full_kind(screen, o)?, label: phone_label(&o.label) }))
         .collect()
 }
 
