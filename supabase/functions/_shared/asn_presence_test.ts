@@ -102,6 +102,7 @@ Deno.test("parseAsnPresence：雲端代理的種類與更新狀態只收白名�
 Deno.test("parseNodeCaps：舊版回報的 room_perm 照收不記，其餘鍵照常（#6852）", () => {
   assertEquals(parseNodeCaps({ room_perm: 1 }), null);
   assertEquals(parseNodeCaps({ room_perm: 1, dm_sync: 1 }), { dm_sync: 1 });
+  assertEquals(parseNodeCaps({ login_phone: 1, login_minimax: 1 }), { login_phone: 1, login_minimax: 1 });
 });
 
 Deno.test("parseNodeCaps：雲端代理的 cloud_presence 收得進來", () => {

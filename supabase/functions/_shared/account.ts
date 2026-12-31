@@ -351,7 +351,7 @@ export async function handleAccountAction(
     const node = b.node;
     if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };
     const kind = b.kind ?? "claude";
-    if (typeof kind !== "string" || !["claude", "codex", "agy", "grok"].includes(kind)) return { status: 400, body: { error: "bad_request" } };
+    if (typeof kind !== "string" || !["claude", "codex", "agy", "grok", "minimax"].includes(kind)) return { status: 400, body: { error: "bad_request" } };
     // #1592：模式只有 install（安裝並登入，沒帶＝這個）與 relogin（只重新登入，電腦不會安裝任何東西）；重新登入只對 claude
     const mode = b.mode ?? "install";
     if (mode !== "install" && mode !== "relogin" && mode !== "relogin_phone") return { status: 400, body: { error: "bad_request" } };
