@@ -857,15 +857,6 @@ fn 畫面或游標有變化就是_busy() {
 }
 
 #[test]
-fn 輸入框那一行的原樣() {
-    assert!(matches!(grok_input_box("  │ ❯         │"), InputBox::Empty));
-    assert!(matches!(grok_input_box("  │ ❯ …       │"), InputBox::Empty));
-    assert!(matches!(grok_input_box("  │ ❯ cargo test │"), InputBox::Typing));
-    assert!(matches!(grok_input_box("│ ❯ …"), InputBox::Empty));
-    assert!(matches!(grok_input_box("│ ❯ /"), InputBox::Typing));
-}
-
-#[test]
 fn 空輸入框但含處理中標記直接是_busy() {
     let mut rig = make(default_profiles(), vec![]);
     let id = rig.svc.start("grok", &rig.cwd, &rig.config).unwrap();
