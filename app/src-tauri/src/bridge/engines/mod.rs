@@ -149,6 +149,9 @@ pub trait Engine: Send + Sync {
     fn failed_provider(&self, _sid: &str) -> Option<String> {
         None
     }
+    fn will_report(&self, _id: &str) -> bool {
+        false
+    }
     fn start(&self);
     fn stop(&self);
     fn poll(&self) {}
@@ -395,6 +398,9 @@ impl EngineSet {
     /// 這個引擎代號的信是不是「寄回成功才 ack」
     pub fn ack_after_reply(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.ack_after_reply())
+    }
+    pub fn will_report(&self, id: &str) -> bool {
+        self.engines.iter().any(|e| e.will_report(id))
     }
     pub fn open_windows(&self) -> Vec<OpenWindow> {
         self.engines.iter().flat_map(|e| e.open_windows()).collect()

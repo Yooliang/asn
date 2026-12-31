@@ -149,7 +149,8 @@ impl Core {
         if self.fwd_turn_open.is_some_and(|t| now.saturating_sub(t) > self.cfg.forward_timeout_ms) {
             self.end_fwd_turn("timeout");
         }
-        let ids: Vec<String> = self.pending.iter().map(|p| p.id.clone()).collect();
+        let held_by_engine = |p: &Pending| p.state == State::Forwarding && self.engines.as_ref().is_some_and(|e| e.will_report(&p.id));
+        let ids: Vec<String> = self.pending.iter().filter(|p| !held_by_engine(p)).map(|p| p.id.clone()).collect();
         for id in ids {
             let Some(i) = self.idx(&id) else { continue };
             let p = self.pending[i].clone();

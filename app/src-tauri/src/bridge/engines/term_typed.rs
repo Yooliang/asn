@@ -3,13 +3,14 @@ use crate::bridge::roster::Window;
 use crate::launch::mark_book::Typed;
 use crate::launch::typing::agy::Agy;
 use crate::launch::typing::{open_book, AgentScreen, AgentTerm, AgentTerms, Screen, ScreenBook, Typist};
+use crate::key_tables::MailIdSet;
 use crate::partner::id::PartnerId;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 const PATIENCE_MS: u64 = 30 * 60_000;
 const LONG_DIR: &str = "typed-screen-mails";
@@ -23,7 +24,7 @@ pub(crate) struct TypedKind {
     agent: &'static (dyn AgentScreen + Sync),
 }
 
-pub(crate) const AGY: TypedKind = TypedKind { id: "agy-term", profile: "agy", label: "gemini", agent: &Agy };
+pub(crate) const AGY: TypedKind = TypedKind { id: crate::bridge::directory_snapshot::TERM_ENGINE, profile: "agy", label: "gemini", agent: &Agy };
 
 #[derive(Clone)]
 struct Letter {
@@ -46,6 +47,7 @@ struct Desk {
     book: ScreenBook,
     long_dir: PathBuf,
     queue: Mutex<Vec<Letter>>,
+    taken: Mutex<MailIdSet>,
     typing: AtomicBool,
 }
 
@@ -55,7 +57,7 @@ impl TypedEngine {
     pub(crate) fn new(ctx: EngineCtx, kind: TypedKind, terms: Terms, clock: Clock, pause: Pause) -> TypedEngine {
         let book = open_book(&ctx.work_dir, clock());
         let long_dir = ctx.work_dir.join(LONG_DIR);
-        TypedEngine(Arc::new(Desk { ctx, kind, terms, clock, pause, book, long_dir, queue: Default::default(), typing: Default::default() }))
+        TypedEngine(Arc::new(Desk { ctx, kind, terms, clock, pause, book, long_dir, queue: Default::default(), taken: Default::default(), typing: Default::default() }))
     }
 }
 
@@ -98,7 +100,13 @@ impl Desk {
         }
     }
 
-    fn window_of(&self, term: AgentTerm) -> Window {
+    fn windows(&self) -> Vec<Window> {
+        let pids = self.terms.agent_pids(self.kind.profile);
+        let pid_of = |row: &str| pids.iter().find(|(id, _)| id == row).map_or(0, |found| found.1);
+        self.terms.agent_terms(self.kind.profile).into_iter().map(|t| self.window_of(pid_of(&t.id), t)).collect()
+    }
+
+    fn window_of(&self, pid: u32, term: AgentTerm) -> Window {
         let status = self.terms.text(&term.id).ok().and_then(|screen| match self.kind.agent.read(&screen) {
             Screen::Busy | Screen::Filled { busy: true, .. } => Some("busy"),
             Screen::Ready | Screen::Filled { busy: false, .. } => Some("idle"),
@@ -108,7 +116,7 @@ impl Desk {
             name: term.name,
             status: status.map(str::to_string),
             cwd: term.cwd,
-            pid: 0,
+            pid,
             updated_at: term.started_ms.unwrap_or(0),
             session_id: None,
             engine: self.kind.id.into(),
@@ -154,7 +162,7 @@ impl Engine for TypedEngine {
 
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>> {
         let desk = self.0.clone();
-        Box::pin(async move { tokio::task::spawn_blocking(move || desk.terms.agent_terms(desk.kind.profile).into_iter().map(|t| desk.window_of(t)).collect()).await.ok() })
+        Box::pin(async move { tokio::task::spawn_blocking(move || desk.windows()).await.ok() })
     }
 
     fn deliver(&self, _id: &str, to: &str, _text: &str) -> Result<(), String> {
@@ -167,7 +175,12 @@ impl Engine for TypedEngine {
         if queue.iter().all(|l| l.id != id) {
             queue.push(Letter { id: id.into(), at: at.clone(), text: text.into(), since: (self.0.clock)() });
         }
+        self.0.taken.lock().unwrap().insert(id.into());
         Ok(())
+    }
+
+    fn will_report(&self, id: &str) -> bool {
+        self.0.taken.lock().unwrap().contains(id)
     }
 
     fn poll(&self) {
