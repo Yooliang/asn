@@ -76,7 +76,7 @@ test('#7181 名單右鍵：雲端代理與 Codex 不列「切換模型」；別�
     await menu.openBuddyMenu(f, { clientX: 1, clientY: 1 })
     await settle()
     assert.equal(menu.buddySlots.value, null, `${f.id} 不該有「切換模型」`)
-    assert.deepEqual(menu.buddyMenuView.value.rows.map(r => r.key), ['archive'], `${f.id} 只剩封存`)
+    assert.deepEqual(menu.buddyMenuView.value.rows.map(r => r.key), f.engine === 'codex' ? ['note', 'archive'] : ['archive'], `${f.id} 只剩不必動到視窗的項目`)
   }
   await menu.openBuddyMenu(F('remote', { node: 'other' }), { clientX: 1, clientY: 1 })
   await settle()

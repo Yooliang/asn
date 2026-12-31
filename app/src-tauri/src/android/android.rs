@@ -353,3 +353,8 @@ pub async fn android_known_rename(window: tauri::WebviewWindow, app: State<'_, A
     r.presence_wake.notify_one();
     Ok(crate::follow_self_rename(&app, r.as_ref(), &node, v))
 }
+
+#[tauri::command]
+pub async fn android_partner_note(app: State<'_, App>, partner_id: crate::partner::id::PartnerId) -> Result<serde_json::Value, String> {
+    relay_of(&app)?.api(&format!("partner_note&partner={partner_id}"), None).await
+}

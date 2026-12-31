@@ -10,6 +10,8 @@ import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../part
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
 import { WAKE_ENGINES, initialOpsCtx, menuItems, noWindowWhy, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
 import { archiveResultText, runArchive } from '../partner/archive.mjs'
+import { NOTE_KEY } from '../partner/partner-note.mjs'
+import { AsnPartnerNote } from '../../parts/partner-note.mjs'
 import { usePaneTell } from './chatpane/pane-bar.mjs'
 import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
@@ -362,7 +364,7 @@ const WAKE_TIP = '叫醒這個夥伴，接回原本的對話'
 
 export const ActionBar = {
   name: 'ActionBar',
-  components: { TakeoverDialog, PartnerOpDialog, PartnerOpStrip, AsnModelPicker, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, LineIcon },
+  components: { TakeoverDialog, AsnPartnerNote, PartnerOpDialog, PartnerOpStrip, AsnModelPicker, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, LineIcon },
   props: {
     opSlot: { type: Object, default: null },
     opLine: { type: Boolean, default: false },
@@ -393,6 +395,7 @@ export const ActionBar = {
     const root = ref(null)
     const opsCtx = reactive(initialOpsCtx())
     const opDlg = reactive({ open: false, item: null })
+    const noteOpen = ref(false)
     const opRun = reactive({ runs: {} })
     const opRunner = createOpRunner({ api: props.api, state: opRun, flights: pageFlights, onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false && Boolean(root.value) })
     const onOpRun = opRunner.onRun(() => props.friend)
@@ -496,6 +499,7 @@ export const ActionBar = {
         else tell('archive_failed', { text: archiveResultText(props.friend, r) })
         return
       }
+      if (op === NOTE_KEY) { noteOpen.value = true; return }
       Object.assign(opDlg, { open: true, item: { key: op, ok: true, reason: '' } })
     }
     const canRestart = computed(() => Boolean(!lite.value && !isRoom.value && props.api && opsAll.value.find(i => i.key === 'p:restart')?.ok))
@@ -546,11 +550,11 @@ export const ActionBar = {
     onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onMenuKey); startSubs(); void loadOps() })
     onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onMenuKey); stopSubs(); opsRetry.stop() })
     watch(() => props.active, a => { if (a) { void loadSubs(); void loadOps() } })
-    watch(() => props.friend?.id, () => { subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; opsRetry.ok(); startSubs(); void loadOps() })
+    watch(() => props.friend?.id, () => { subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; noteOpen.value = false; opsRetry.ok(); startSubs(); void loadOps() })
     watch(() => props.friend?.status, () => { void loadOps() })
     watch(showSubs, () => startSubs())
     watch(() => slot.value.tasks.ok, ok => { if (!ok) tasks.open = false })
-    return { canRestart, restartPartner, viewEntry, canHandover, startHandover, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, subs, subView, toggleSubs, onModel, modelPick, closeModelPick, switcher, ACP_LABEL, TERM_BTN_TERM, CALL_TIP, MODEL_TIP, WAKE_TIP }
+    return { canRestart, restartPartner, viewEntry, canHandover, startHandover, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, noteOpen, piModels, startCall, subs, subView, toggleSubs, onModel, modelPick, closeModelPick, switcher, ACP_LABEL, TERM_BTN_TERM, CALL_TIP, MODEL_TIP, WAKE_TIP }
   },
   template: `
 <div class="actionbar" ref="root" v-if="showBar" role="toolbar" aria-label="代理功能列">
@@ -595,6 +599,7 @@ export const ActionBar = {
   </template>
   <takeover-dialog v-if="takeoverDlg.open" :api="api" :partner-id="takeoverDlg.partnerId" :name="takeoverDlg.name" @close="takeoverDlg.open = false" @done="onTakenOver"></takeover-dialog>
   <partner-op-dialog v-if="opDlg.open" :friend="friend" :op="opDlg.item.key" :item="opDlg.item" :api="api" :self-node="selfNode" :pi-models="piModels" @close="opDlg.open = false" @run="onOpRun" @launch-new="onLaunchNew"></partner-op-dialog>
+  <asn-partner-note v-if="noteOpen" :friend="friend" :api="api" @close="noteOpen = false"></asn-partner-note>
   <teleport :to="opSlot" :disabled="!opSlot" v-if="!opLine"><partner-op-strip :runner="opRunner" :runs="opRun.runs" :only="friend && friend.id"></partner-op-strip></teleport>
   <ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="../../img/ab-group.svg" tip="邀請、加 AI、成員與設定" :items="groupAll" @pick="pickGroup"></ops-menu-button>
   <ops-menu-button v-if="(!isRoom && api) || opsAll.length" :items="opsAll" :disabled="!isRoom && !slot.manage.ok" :reason="slot.manage.reason" @pick="pickOps"></ops-menu-button>

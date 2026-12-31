@@ -96,14 +96,15 @@ test('remoteInput：send／pause／stop 相同；start 手機只多一次性憑�
   assert.deepEqual(rest, dArgs, '拿掉 challenge 之後逐欄相同')
 })
 
-test('partnerOps：管理夥伴四個方法，兩邊只差指令前綴（relay_ 對 android_），參數逐筆相同', async () => {
+test('partnerOps：管理夥伴五個方法，兩邊只差指令前綴（relay_ 對 android_），參數逐筆相同', async () => {
   const both = await sendBoth(phoneImpls(), async t => {
     await t.partnerOps.partnerOp({ node: 'N', op: 'rename' }); await t.partnerOps.partnerOps(['o1', 'o2'])
     await t.partnerOps.partnerArchive({ partner_id: 'p1', archived: true }); await t.partnerOps.partnerUsageSince({ node: 'N', partner_id: 'p1' })
+    await t.partnerOps.partnerNote('p1')
   })
-  assert.equal(both.desktop.length, TRANSPORT_METHODS.partnerOps.length, '4 個方法各送一筆')
-  assert.deepEqual(both.desktop.map(c => c[0]), ['relay_partner_op', 'relay_partner_ops', 'relay_partner_archive', 'relay_partner_usage_since'])
-  assert.deepEqual(both.phone.map(c => c[0]), ['android_partner_op', 'android_partner_ops', 'android_partner_archive', 'android_partner_usage_since'])
+  assert.equal(both.desktop.length, TRANSPORT_METHODS.partnerOps.length, '5 個方法各送一筆')
+  assert.deepEqual(both.desktop.map(c => c[0]), ['relay_partner_op', 'relay_partner_ops', 'relay_partner_archive', 'relay_partner_usage_since', 'relay_partner_note'])
+  assert.deepEqual(both.phone.map(c => c[0]), ['android_partner_op', 'android_partner_ops', 'android_partner_archive', 'android_partner_usage_since', 'android_partner_note'])
   assert.deepEqual(both.phone.map(c => c[1]), both.desktop.map(c => c[1]))
 })
 

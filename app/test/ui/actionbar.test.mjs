@@ -93,8 +93,8 @@ test('一對一「管理」選單（#539 瘦身）：沒有前後景切換、切
   const ctx = { loaded: true, signedIn: true, machines: { H: { online: true, launcher: true } } }
   const inv = opsMenuItems(f)
   const it = managePanelItems(f, ctx, inv, { selfNode: 'H' })
-  assert.deepEqual(it.map(i => i.key), ['p:info', 'p:rename', 'p:handover', 'p:close', 'p:archive', 'invite'])
-  assert.deepEqual(it.map(i => i.ok), [true, true, true, true, true, true], '在線：每一項都能按；重開只給內建通道，一般視窗不列（#5890）')
+  assert.deepEqual(it.map(i => i.key), ['p:info', 'p:note', 'p:rename', 'p:handover', 'p:close', 'p:archive', 'invite'])
+  assert.deepEqual(it.map(i => i.ok), [true, true, true, true, true, true, true], '在線：每一項都能按；重開只給內建通道，一般視窗不列（#5890）')
   for (const i of it) { assert.equal(Boolean(i.reason), !i.ok, i.key); assert.ok(i.reason.length <= 20, `${i.key}：${i.reason}`) }
   const { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } = await import('../../ui/lib/partner/partner-ops.mjs')
   assert.ok(NOT_PAIRED_YET_DESKTOP_TEXT.length > 20, '前提：這句本來就超過 20 字，才需要列為例外')
