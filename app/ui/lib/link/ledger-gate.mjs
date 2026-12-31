@@ -29,7 +29,12 @@ export function createLedgerGate({ ledger }) {
 
   return {
     get on() { return on },
-    note(r) { if (r && typeof r === 'object') on = r.dm_rooms === true },
+    note(r) {
+      if (!r || typeof r !== 'object') return
+      const before = on
+      on = r.dm_rooms === true
+      if (on && !before) void guarded('open', () => ledger.warm?.())
+    },
     get turn() { return turn },
     async heldHead(book, range) {
       const r = await guarded('read', () => ledger.read(book, range))
@@ -46,6 +51,8 @@ export function createLedgerGate({ ledger }) {
       if (took === false) ledgerLog(`ledger did not take ${page.messages.length} row(s) of ${book} after ${page.since}`)
     },
     land: (book, messages) => guarded('write', () => ledger.land(book, messages)),
+    roomOf: peer => guarded('read', () => ledger.roomOf?.(peer)),
+    pair: (peer, room) => guarded('write', () => ledger.pair?.(peer, room)),
     drop(book) { turn += 1; void guarded('drop', () => ledger.drop(book)) },
     forget() { turn += 1; void guarded('clear', () => ledger.clear()) },
   }

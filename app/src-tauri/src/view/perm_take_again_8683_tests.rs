@@ -100,7 +100,7 @@ async fn _8683_手上沒有框但結果還沒送到_排程那層照樣領取補�
     p.tracker.take(ID);
     p.tracker.told.keep(ID, "done", "", NOW);
     assert!(!p.tracker.has_active() && p.tracker.waiting(), "沒有在等答案的框，但還有結果要補");
-    assert!(live::tick(&p.relay, &p.terms, p.dir.path(), &mut p.tracker, true).await, "排程那層要照樣領取");
+    assert!(live::tick(&p.relay, &p.terms, p.dir.path(), &mut p.tracker, Vec::new(), true).await, "排程那層要照樣領取");
     assert_eq!(told(&b), [("done".to_string(), String::new())], "原本的結果補送出去");
     assert_eq!(b.bodies("perm_req_take").len(), 1, "真的去領了");
     assert!(!p.tracker.waiting(), "送到就停");
