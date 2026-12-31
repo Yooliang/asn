@@ -64,7 +64,7 @@ async function on(node, setup, run) {
   try { await run() } finally {
     dlg.vendorLogin.back()
     Object.assign(dlg.partnerDlg, { open: false, step: 1, node: '', vendor: '', profile: 'claude' })
-    Object.assign(dlg.piInfo, { models: [], providers: {}, done: false })
+    Object.assign(dlg.piInfo, { models: [], providers: {}, auth: {}, done: false })
     cliTools.value = {}
     remoteLaunchers.value = {}
     await Vue.nextTick()
@@ -113,6 +113,23 @@ test('#1918 pi 有這一家：能選，選了看得到是用訂閱還是金鑰',
       assert.ok(r.text.includes(t(note)), note)
     })
   }
+})
+
+test('#9234 Muse 在 pi 登入好：自己認出來，開之前看得到是訂閱還是另外計費的金鑰', async () => {
+  const shell = globalThis.__TAURI__.core
+  const before = shell.invoke
+  try {
+    for (const [auth, note] of [['oauth', 'pi.muse_plan'], ['api_key', 'pi.muse_key']]) {
+      await on('self', local({ models: [], providers: { meta: 'not_ready' } }), async () => {
+        shell.invoke = async cmd => ({ pi_models: [{ provider: 'meta', model: 'muse-spark-1.2' }], pi_providers: [{ provider: 'meta', state: 'ready', auth }] })[cmd] ?? null
+        await dlg.startVendorLogin(dlg.dlgVendors.value.find(m => m.id === 'muse'))
+        await dlg.vendorLogin.recheck()
+        await Vue.nextTick()
+        const r = await pickAndRead('muse')
+        assert.deepEqual([r.picked, r.text.includes(t(note))], [true, true], auth)
+      })
+    }
+  } finally { shell.invoke = before }
 })
 
 test('#1918 沒裝 pi、pi 太舊沒有這一家、這台還沒查到 pi：照舊寫尚未安裝，不說成沒登入', async () => {
