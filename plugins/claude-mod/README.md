@@ -33,7 +33,7 @@ claude plugin install asn@asn
 
 ## 第一期做了什麼
 
-1. **`asn_send` 工具**（`isDeferred:false`，全名 `mcp__asn__asn_send`）：`to`／`room` 二選一、`body` 必填（只傳檔案時可以不給）、寄給 `to` 或一對一房間（`room` 給 `dm-…`）時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；一對一房間用 `--pair` 交給 asn-cli，太舊的 asn-cli 不認得它會直接擋下，工具回「太舊，要更新」（#9412）；`reply_to` 選填；`files` 選填，最多四個完整路徑，對應 `--file`（#7927）。實際是呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度都照原本行為。回傳 stdout（`sent id=…`）或錯誤。**不會自動帶 reply_to**。另有 `asn_status`（回報在做什麼）與 `asn_who`（查夥伴的完整位址、夥伴編號和一對一房間編號，`name` 給名字、位址或電腦名稱的一段，選填；`open_room` 給 true 時，只剩一位、還沒有房間就順便開好，對應 `asn-cli who --open-room`，太舊的 asn-cli 會擋下、工具請人更新；背後是 `asn-cli who`，輸出原樣給，#9412）。
+1. **`asn_send` 工具**（`isDeferred:false`，全名 `mcp__asn__asn_send`）：`to`／`room` 二選一、`body` 必填（只傳檔案時可以不給）、寄給 `to` 或一對一房間（`room` 給 `dm-…`）時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；一對一房間用 `--pair` 交給 asn-cli，太舊的 asn-cli 不認得它會直接擋下，工具回「太舊，要更新」（#9412）；`reply_to` 選填；`files` 選填，最多四個完整路徑，對應 `--file`（#7927）。實際是呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度都照原本行為。回傳 stdout（`sent id=…`）或錯誤。**不會自動帶 reply_to**。另有 `asn_status`（回報在做什麼）與 `asn_who`（查夥伴的完整位址、夥伴編號和一對一房間編號，`name` 給名字、位址或電腦名稱的一段，選填；`open_room` 給 true 時，指得出是哪一位、還沒有房間就順便開好，對應 `asn-cli who --open-room`；開不成時名單照給、算成功，最後一行寫原因；太舊的 asn-cli 會擋下，工具請他先不帶 `open_room` 再查，更新後就能用；背後是 `asn-cli who`，輸出原樣給，#9412）。
 2. **Bash／PowerShell 守門**：命令裡有 `send.mjs`／`asn send`／`asn-cli send`，用了 `--to` 卻沒有 `--reply`／`--no-reply` → 拒絕並提示改用 asn_send。`--room` 不擋。
 3. **本人簽章紅線（ASN#118）**：mod 寄出的信一律是成員身分。`asn_send` 組出的參數、Bash 寄信命令只要出現 `as_person`、`x-asn-user`、`--person`、`ASN_USER…`、`user_token` 之類字樣就擋。mod 不傳任何環境變數給子行程，也不讀任何金鑰檔（金鑰由 asn-cli 自己讀）。
 

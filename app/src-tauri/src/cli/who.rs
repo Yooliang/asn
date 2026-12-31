@@ -10,7 +10,7 @@ const USAGE: &str = "用法：
   asn who [名字片段] [--json] [--open-room]
   列出所有夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦、用哪個帳號，最後是夥伴編號（p_…）和我跟他的一對一房間（dm-…，開過才有）。寄信時 --to 照第一欄寫。
   帳號那一欄：這台有帳號列表、又知道是哪個帳號時才有；額度看 asn quota。
-  名字片段：只列名字或位址含這段字的（不分大小寫）。--json：每位一個物件（address、node、name、online、device、receivable、background、here、account、partner_id、room；不知道的是 null）。--open-room：名單只剩一位、還沒有房間時順便開好，最後一欄就有編號。";
+  名字片段：只列名字、位址或電腦名稱含這段字的（不分大小寫），也可以給整個夥伴編號。--json：每位一個物件（address、node、name、online、device、receivable、background、here、account、partner_id、room；不知道的是 null）。--open-room：名單只剩一位（或片段就是某一位的名字、完整位址、夥伴編號）、還沒有房間時順便開好，最後一欄就有編號。";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WhoRow {
@@ -38,12 +38,12 @@ pub fn who_rows(members: &Value, my_node: &str, filter: &str) -> Vec<WhoRow> {
             for ag in m.get(key).and_then(Value::as_array).into_iter().flatten() {
                 let Some(name) = ag.get("name").and_then(Value::as_str) else { continue };
                 let address = format!("{node}/{name}");
-                if !want.is_empty() && !address.to_lowercase().contains(&want) && !device.to_lowercase().contains(&want) {
-                    continue;
-                }
                 let receivable = ag.get("receivable").and_then(Value::as_bool) != Some(false);
                 let background = ag.get("hidden").and_then(Value::as_bool) == Some(true);
                 let partner_id = ag.get("partner_id").and_then(Value::as_str).map(String::from);
+                if !want.is_empty() && !address.to_lowercase().contains(&want) && !device.to_lowercase().contains(&want) && partner_id.as_ref() != Some(&want) {
+                    continue;
+                }
                 rows.push(WhoRow { address, node: node.to_string(), name: name.to_string(), online, device: device.clone(), receivable, background, here: node == my_node, key: partner_id.as_ref().map(|id| format!("{node}/{id}")).unwrap_or_default(), account: None, partner_id, room: None });
             }
         }
@@ -111,7 +111,7 @@ pub async fn list(argv: &[String], env: &Env, io: &mut Io<'_>, caller: &dyn Fn()
         }
         _ => {}
     }
-    let not_open = if open_room { pair_rooms::open_only(&rl, &me, &mut rows).await.err() } else { None };
+    let not_open = if open_room { pair_rooms::open_only(&rl, &me, &mut rows, filter.trim()).await.err() } else { None };
     if json_out {
         let v: Vec<Value> = rows
             .iter()
@@ -125,10 +125,12 @@ pub async fn list(argv: &[String], env: &Env, io: &mut Io<'_>, caller: &dyn Fn()
             io.outln(&who_line(r));
         }
     }
-    match not_open {
-        Some(why) if json_out => io.errln(&why.msg),
-        Some(why) => io.outln(&why.msg),
-        None => {}
+    if let Some(why) = not_open {
+        let said = crate::i18n::text("zh-Hant", "who.not_open", &[("why", &why.msg)]);
+        match json_out {
+            true => io.errln(&said),
+            false => io.outln(&said),
+        }
     }
     Ok(0)
 }

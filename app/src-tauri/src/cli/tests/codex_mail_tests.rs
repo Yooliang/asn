@@ -215,4 +215,6 @@ fn _9412_查地址_列得出跟這扇視窗的房間_open_room_順便開好() {
     let (ok, said) = use_tool(&s, "find_partner", json!({ "name": "小丙", "open_room": true }));
     assert!(ok && said == "w02/小丙\t在線\t家用機\tdm-bbbbbbbbbbbbbbbbbbbb", "{said}");
     assert_eq!(b.of("pair_open")[0].json()["from_agent"], "新寇");
+    let (ok, said) = use_tool(&s, "find_partner", json!({ "name": "小丙", "open_room": "true" }));
+    assert!(!ok && said.contains("open_room") && b.of("pair_open").len() == 1, "{said}");
 }

@@ -155,14 +155,17 @@ async fn opened(rl: &Relay, me: &Caller, mut ask: Value) -> R<String> {
     got["room"].as_str().filter(|r| valid_pair_room(r)).map(String::from).ok_or_else(|| backend("pair_open answered without a room".into()))
 }
 
-pub(super) async fn open_only(rl: &Relay, me: &R<Caller>, rows: &mut [WhoRow]) -> R<()> {
-    match rows {
-        [] => Ok(()),
-        [only] if only.room.is_some() => Ok(()),
-        [only] => {
-            only.room = Some(opened(rl, me.as_ref().map_err(Clone::clone)?, ask_of(only)).await?);
-            Ok(())
-        }
-        _ => Err(Fail::new(1, i18n::text(LANG, "who.open_many", &[]))),
+pub(super) async fn open_only(rl: &Relay, me: &R<Caller>, rows: &mut [WhoRow], want: &str) -> R<()> {
+    let is = |r: &WhoRow| [Some(&r.address), Some(&r.name), r.partner_id.as_ref()].into_iter().flatten().any(|s| s.eq_ignore_ascii_case(want));
+    let (none, alone) = (rows.is_empty(), rows.len() == 1);
+    let mut fits = rows.iter_mut().filter(|r| alone || is(r));
+    let only = match (fits.next(), fits.next()) {
+        (Some(only), None) => only,
+        _ if none => return Ok(()),
+        _ => return Err(Fail::new(1, i18n::text(LANG, "who.open_many", &[]))),
+    };
+    if only.room.is_none() {
+        only.room = Some(opened(rl, me.as_ref().map_err(Clone::clone)?, ask_of(only)).await?);
     }
+    Ok(())
 }

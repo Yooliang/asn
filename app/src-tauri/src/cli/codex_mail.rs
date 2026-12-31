@@ -165,7 +165,10 @@ fn find_args(input: &Value) -> R<Vec<String>> {
     if name.starts_with("--") {
         return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.bad_name")));
     }
-    let open = input.get("open_room") == Some(&Value::Bool(true));
+    let open = match input.get("open_room") {
+        None | Some(Value::Null) => false,
+        Some(v) => v.as_bool().ok_or_else(|| Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.bad_open")))?,
+    };
     Ok([Some(name).filter(|n| !n.is_empty()), open.then_some(who::OPEN_ROOM)].into_iter().flatten().map(String::from).collect())
 }
 
