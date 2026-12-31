@@ -1,4 +1,5 @@
-use crate::datadir::{self, Outcome};
+use crate::carry::{copy_synced, Outcome};
+use crate::datadir;
 use crate::heartbeat;
 use crate::settings::atomic;
 use serde::Deserialize;
@@ -79,7 +80,10 @@ pub fn enter(s: &Start) -> (PathBuf, Option<String>) {
     } else if mine {
         match bring(s, &own) {
             Outcome::Blocked(why) | Outcome::Failed(why) => return stay(why),
-            Outcome::Copied { files, bytes } => line = Some(format!("own data: copied {files} files, {bytes} bytes; the old place is kept")),
+            Outcome::Copied { files, bytes, links } => {
+                let left = if links.is_empty() { String::new() } else { format!("; links are not copied: {}", links.join(", ")) };
+                line = Some(format!("own data: copied {files} files, {bytes} bytes; the old place is kept{left}"));
+            }
             _ => {}
         }
     }
@@ -121,7 +125,7 @@ fn bring(s: &Start, own: &Path) -> Outcome {
         return Outcome::Failed(format!("cannot create the machine folder: {e}"));
     }
     let skip: Vec<&str> = skip.iter().map(String::as_str).collect();
-    datadir::migrate_dir(s.at, own, &skip, s.busy, &|a, b| std::fs::copy(a, b), s.now_secs)
+    datadir::migrate_dir(s.at, own, &skip, s.busy, &copy_synced, s.now_secs)
 }
 
 fn changed_since(at: &Path) -> Option<usize> {
