@@ -232,7 +232,6 @@ struct St {
     turn_grant: crate::key_tables::GrantCategorySet,
     driver: Option<Arc<dyn Driver>>,
     driver_gen: u64,
-    /// 正在啟動、還沒指給 driver 的驅動：停止時要能一併停掉，不然啟動完成後行程沒人管
     pending: Option<Arc<dyn Driver>>,
     handover: Option<String>,
     start_error: String,
