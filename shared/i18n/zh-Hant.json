@@ -728,6 +728,7 @@
   "row_line.service_no_account": "自訂服務，沒有帳號和額度",
   "row_line.title": "夥伴第二行",
   "row_line.words": "狀態／訊息",
+  "send.example": "{cmd} --room <房間編號> --body \"內文\" --no-reply",
   "send.pair_bad_ref": "--reply-to 要是這個房間的序號，或信件編號（uuid）",
   "send.pair_no_letter": "這個房間裡找不到要回的那一封，信沒有寄出。確認序號或信件編號，很久以前的信請給房間序號；那一封不在這個房間的話，用 --to 寄",
   "send.pair_not_checked": "還沒查到要回的那一封，信沒有寄出，等一下照原樣再跑一次",

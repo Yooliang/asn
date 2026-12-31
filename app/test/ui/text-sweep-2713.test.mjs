@@ -178,6 +178,7 @@ const ZH_HANT_ALLOW = Object.fromEntries([
   'room.open_not_yet',
   'room.open_usage',
   'room.pair_not_mine',
+  'send.example',
   'send.pair_bad_ref',
   'send.pair_no_letter',
   'send.pair_not_member',

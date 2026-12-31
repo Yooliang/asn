@@ -736,6 +736,7 @@ export const CATALOG = {
   "row_line.service_no_account": { "zh-Hant": "自訂服務，沒有帳號和額度", "en": "Custom service, no account or quota" },
   "row_line.title": { "zh-Hant": "夥伴第二行", "en": "Second line" },
   "row_line.words": { "zh-Hant": "狀態／訊息", "en": "Status / message" },
+  "send.example": { "zh-Hant": "{cmd} --room <房間編號> --body \"內文\" --no-reply", "en": "{cmd} --room <room id> --body \"text\" --no-reply" },
   "send.pair_bad_ref": { "zh-Hant": "--reply-to 要是這個房間的序號，或信件編號（uuid）", "en": "--reply-to must be a sequence number in this room, or a mail id (uuid)" },
   "send.pair_no_letter": { "zh-Hant": "這個房間裡找不到要回的那一封，信沒有寄出。確認序號或信件編號，很久以前的信請給房間序號；那一封不在這個房間的話，用 --to 寄", "en": "The mail you are replying to was not found in this room, so nothing was sent. Check the number or the mail id, and use the room number for very old mail; if that mail is not in this room, send with --to" },
   "send.pair_not_checked": { "zh-Hant": "還沒查到要回的那一封，信沒有寄出，等一下照原樣再跑一次", "en": "The mail you are replying to could not be looked up yet, so nothing was sent. Run the same command again in a moment" },

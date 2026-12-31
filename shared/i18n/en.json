@@ -736,6 +736,7 @@
   "row_line.service_no_account": "Custom service, no account or quota",
   "row_line.title": "Second line",
   "row_line.words": "Status / message",
+  "send.example": "{cmd} --room <room id> --body \"text\" --no-reply",
   "send.pair_bad_ref": "--reply-to must be a sequence number in this room, or a mail id (uuid)",
   "send.pair_no_letter": "The mail you are replying to was not found in this room, so nothing was sent. Check the number or the mail id, and use the room number for very old mail; if that mail is not in this room, send with --to",
   "send.pair_not_checked": "The mail you are replying to could not be looked up yet, so nothing was sent. Run the same command again in a moment",
