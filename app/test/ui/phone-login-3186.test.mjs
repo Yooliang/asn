@@ -37,7 +37,7 @@ test('#4173 手機（沒有開機自動啟動）按登出：先原位確認、�
     assert.equal(reloads, 0, '按第一下還沒重載')
     await m.trigger(m.findByText('登出', 'button', confirm), 'click')
     await waitFor(() => reloads === 1, { what: '登出後重載' })
-    assert.deepEqual(calls.filter(([c]) => c === 'auth_logout'), [['auth_logout', { stop: false }]])
+    assert.deepEqual(calls.filter(([c]) => c === 'auth_logout'), [['auth_logout', { closePartners: false }]])
   } finally { m.unmount() }
 })
 
