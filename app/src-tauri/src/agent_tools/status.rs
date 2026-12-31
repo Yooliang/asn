@@ -135,6 +135,8 @@ pub fn version_view(installed: &str, latest: Option<&str>) -> (VersionState, Str
 
 pub type Login = (&'static str, u32);
 
+pub(super) const NOT_NEEDED: &str = "not_needed";
+
 pub fn login_for(id: &str, force: bool) -> Login {
     use crate::agent_setup::{claude_login, device_login};
     if id == "grok" {
@@ -148,7 +150,7 @@ pub fn login_for(id: &str, force: bool) -> Login {
     };
     match id {
         "claude" => claude_login_view(claude_login::login_state(&exe, &claude_login::RealCapture)),
-        "codex" => codex_login_view(device_login::codex_login_check(&exe, LOGIN_TIMEOUT)),
+        "codex" => codex_login(device_login::codex_login_check(&exe, LOGIN_TIMEOUT), || crate::launch::codex_open::own_provider::codex_needs_no_login(force)),
         "mcode" => login_of(super::acp_login::logged_in(&exe, &["acp"], LOGIN_TIMEOUT)),
         _ => pi_login_view(&crate::launch::pi_models::providers_real(force)),
     }
@@ -166,6 +168,13 @@ fn login_of(answer: Option<bool>) -> Login {
 pub fn claude_login_view(s: crate::agent_setup::claude_login::LoginState) -> Login {
     use crate::agent_setup::claude_login::LoginState as S;
     login_of(match s { S::In => Some(true), S::Out => Some(false), S::Unknown(_) => None })
+}
+
+fn codex_login(answer: crate::agent_setup::device_login::Check, needs_no_login: impl FnOnce() -> bool) -> Login {
+    match codex_login_view(answer) {
+        ("out", _) if needs_no_login() => (NOT_NEEDED, 0),
+        view => view,
+    }
 }
 
 pub fn codex_login_view(c: crate::agent_setup::device_login::Check) -> Login {
@@ -378,7 +387,10 @@ mod tests {
         assert_eq!(codex_login_view(Check::Yes), ("in", 0));
         assert_eq!(codex_login_view(Check::No), ("out", 0));
         assert_eq!(codex_login_view(Check::Unknown("x".into())), ("unknown", 0));
-        // pi：任一家 ready 就是已登入並帶家數；只有 not_ready／missing 是沒登入；全部 unknown 是查不到
+        assert_eq!((codex_login(Check::No, || true), codex_login(Check::No, || false)), (("not_needed", 0), ("out", 0)));
+        for (sure, shown) in [(Check::Yes, "in"), (Check::Unknown("x".into()), "unknown")] {
+            assert_eq!(codex_login(sure, || panic!("沒說沒登入就不用再問")), (shown, 0));
+        }
         let p = |a: &[&str]| json!(a.iter().map(|s| json!({ "provider": "p", "state": s })).collect::<Vec<_>>());
         assert_eq!(pi_login_view(&p(&["ready", "not_ready", "ready", "missing"])), ("in", 2));
         assert_eq!(pi_login_view(&p(&["not_ready", "missing"])), ("out", 0));

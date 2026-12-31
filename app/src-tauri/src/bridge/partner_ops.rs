@@ -376,6 +376,7 @@ pub(crate) struct Op {
     pub op: String,
     pub new_name: String,
     pub model: String,
+    pub effort: String,
     pub session_id: String,
     pub note: String,
     pub with_handoff: bool,
@@ -395,7 +396,7 @@ pub(crate) struct Op {
 impl Op {
     fn parse(v: &Value) -> Op {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), session_id: s("session_id"), note: s("note"), with_handoff: v.get("with_handoff") == Some(&json!(true)), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id"), ask: AskFacts::default(), abandon: None }
+        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), effort: s("effort"), session_id: s("session_id"), note: s("note"), with_handoff: v.get("with_handoff") == Some(&json!(true)), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id"), ask: AskFacts::default(), abandon: None }
     }
     fn who(&self) -> String {
         let l = clean(&self.by_label, 40);
@@ -405,7 +406,11 @@ impl Op {
         match self.op.as_str() {
             "info" => "查看詳情".into(),
             "rename" => format!("改名為「{}」", clean(&self.new_name, PARTNER_NAME_MAX)),
-            "model" => format!("切換模型為 {}", clean(&self.model, 60)),
+            "model" => match (clean(&self.model, 60), clean(&self.effort, 10)) {
+                (m, e) if e.is_empty() => format!("切換模型為 {m}"),
+                (m, e) if m.is_empty() => crate::i18n::text("zh-Hant", "partner.what_effort", &[("effort", &e)]),
+                (m, e) => crate::i18n::text("zh-Hant", "partner.what_model_effort", &[("model", &m), ("effort", &e)]),
+            },
             "close" => "關閉視窗".into(),
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
