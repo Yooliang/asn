@@ -29,8 +29,8 @@
           "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "pick-model": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過；清單照官方說明的「muse exec --list-models」讀，讀不懂時選不了"
         },
         "mail-in": {
           "status": "ready",
@@ -84,11 +84,11 @@
         },
         "switch-model": {
           "status": "partial",
-          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過；讀不到型號清單，要自己填型號"
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "effort": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "等背景夥伴共用的思考強度進主線再接（#6998）"
         },
         "handover": {
           "status": "partial",

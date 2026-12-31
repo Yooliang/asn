@@ -49,6 +49,9 @@ pub trait LaunchEnv: Send + Sync {
     fn agy_model_listed(&self, _model: &str) -> Result<bool, String> {
         Err(AGY_LIST_UNREADABLE.into())
     }
+    fn muse_model_listed(&self, _model: &str) -> Result<bool, String> {
+        Err(remote_model::muse_unreadable())
+    }
     /// 這台電腦上有沒有同名而且還活著的夥伴視窗（#654）：名單快取之外再即時查一次（程序編號、啟動時間都核對），
     /// 擋住「名單還沒更新、視窗還沒上線」時遠端又開出第二個同名視窗。預設沒有（測試用的環境不用查）
     fn live_window(&self, _engine: &str, _name: &str) -> bool {
@@ -272,6 +275,10 @@ impl LaunchEnv for SystemEnv {
         // 讀快取、不等：使用者能選到這個型號，代表清單早就回報過；清單讀不到（沒裝、沒登入、還在第一次讀取）就拒絕，不放行沒核對過的
         let v = snapshot(Vendor::Gemini);
         agy_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)
+    }
+    fn muse_model_listed(&self, model: &str) -> Result<bool, String> {
+        use crate::agent_tools::models::{snapshot, Vendor};
+        remote_model::muse_listed(&snapshot(Vendor::Muse), model)
     }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
         self.open(config, profile, name, cwd, pi_args, model, None)
@@ -600,7 +607,7 @@ impl Launcher {
         // 遠端指定的型號（#2353）：先驗再用；用不上就明確回錯，不退回預設型號。agy 清單在快取裡讀，仍放背景執行緒
         let (me1, l1, prof1, pid1) = (self.clone(), l.clone(), cfg.profiles.get(&profile).cloned(), profile.clone());
         let model_plan = match tokio::task::spawn_blocking(move || match &prof1 {
-            Some(p) => remote_model_plan(&l1, &pid1, p, &|m| me1.env.agy_model_listed(m)),
+            Some(p) => remote_model_plan(&l1, &pid1, p, &|m| remote_model::bg_model_listed(me1.env.as_ref(), &pid1, m)),
             None => Err("沒有這個啟動設定".to_string()),
         })
         .await

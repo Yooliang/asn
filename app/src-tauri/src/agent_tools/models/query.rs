@@ -13,7 +13,7 @@ impl Vendor {
 /// 要查哪幾家：不帶＝全部；帶了就只那一家，不合法回白話錯誤
 pub fn pick_vendors(vendor: Option<&str>) -> Result<Vec<Vendor>, String> {
     match vendor {
-        None => Ok(Vendor::ALL.to_vec()),
+        None => Ok(Vendor::here()),
         Some(s) => Vendor::from_id(s).map(|v| vec![v]).ok_or_else(|| "不認得的廠牌".to_string()),
     }
 }

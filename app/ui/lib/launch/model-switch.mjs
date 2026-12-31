@@ -3,6 +3,7 @@ import { claudeChoices } from './model-choices.mjs'
 import { noWindowWhy, partnerEngine } from '../partner/partner-ops.mjs'
 import { withTimeout } from '../partner/partner-launch-ui.mjs'
 import { waitsChoice } from '../notice/ask-box.mjs'
+import { MUSE_CODE_ENGINE } from '../partner/partner-vendor.mjs'
 
 export const MODEL_QUERY_TIMEOUT_MS = 2500
 
@@ -10,6 +11,7 @@ export function modelRoute(friend, selfNode) {
   const engine = partnerEngine(friend)
   const worker = engine === 'acp' ? String(friend.engine).toLowerCase() : ''
   if (worker === 'gemini' || worker === 'grok') return worker
+  if (worker === MUSE_CODE_ENGINE) return 'muse'
   if (engine === 'pi') return 'pi'
   if (engine !== 'claude') return 'op'
   return friend?.node === selfNode ? 'local' : 'remote'
