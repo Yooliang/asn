@@ -22,3 +22,25 @@ Press enter to confirm or esc to cancel
 docker run -p 8080:80 nginx
 Working (12s, ↓ 3.2k tokens)
 Total tokens used: 12.4k
+ファイル: src/main.rs
+コマンド: npm run build
+テストを実行します。よろしいですか？
+パッケージ「lodash」をインストールする
+설명: 테스트를 실행합니다
+패키지: lodash
+Descripción: Instala las dependencias del proyecto
+¿Desea continuar?
+Título: hola mundo
+Répertoire : build
+Vérifie le format du code et corrige les erreurs
+Größe: 12 kB
+Führt die Tests im Ordner app aus
+Descrição: roda os testes
+Команда: npm test
+Удаляет папку build
+Phiên bản: 2.1.3
+Thư mục: dist
+คำสั่ง: npm test
+Menjalankan pengujian di folder app
+Açıklama: testleri çalıştırır
+Ścieżka: src/main.rs

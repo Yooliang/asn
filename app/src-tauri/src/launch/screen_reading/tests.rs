@@ -76,6 +76,8 @@ fn _8930_密碼這類字後面沒有緊接著遮掉的值_整張畫面不送() {
         ("Password:\n(8 or more characters)\nswordfish", "swordfish"),
         ("Password: (8 or more characters)\nswordfish", "swordfish"),
         ("Password: type it below\nmy cat is white", "white"),
+        ("Contraseña nueva: hunter2", "hunter2"),
+        ("비밀번호 다시 hunter2", "hunter2"),
     ] {
         assert!(mask(shown).contains(secret), "這一種規則遮不到，才要靠保底：{shown}");
         assert_eq!(safe(shown), None, "{shown}");
@@ -250,4 +252,49 @@ fn _8930_一小時有次數上限_過了才再問() {
     assert!(!r.reserve(&late, 100));
     assert!(!r.reserve(&late, HOUR_MS - 1));
     assert!(r.reserve(&late, HOUR_MS));
+}
+
+fn speaks(lang: &str) {
+    let mine: Vec<&str> = include_str!("language-samples.txt").lines().filter_map(|l| l.strip_prefix(lang)?.strip_prefix(' ')).collect();
+    assert!(mine.len() >= 5, "{lang}");
+    for line in mine {
+        let (shown, secret) = line.rsplit_once(" ⟶ ").unwrap();
+        let shown = shown.replace("\\n", "\n");
+        assert!(!mask(&shown).contains(secret), "{lang}：{shown}\n{}", mask(&shown));
+        let sent = safe(&shown);
+        assert!(!sent.as_ref().is_some_and(|s| s.contains(secret)), "{lang}：{shown}");
+        assert!(sent.is_some() || shown.contains('\n'), "字表認得就遮掉再送，不是整張不送：{lang} {shown}");
+    }
+}
+
+macro_rules! languages {
+    ($($name:ident $lang:literal)*) => { $(#[test] fn $name() { speaks($lang); })* };
+}
+
+languages! {
+    _8930_字樣_日文 "ja"
+    _8930_字樣_韓文 "ko"
+    _8930_字樣_西班牙文 "es"
+    _8930_字樣_法文 "fr"
+    _8930_字樣_德文 "de"
+    _8930_字樣_葡萄牙文 "pt"
+    _8930_字樣_義大利文 "it"
+    _8930_字樣_俄文 "ru"
+    _8930_字樣_越南文 "vi"
+    _8930_字樣_泰文 "th"
+    _8930_字樣_印尼文 "id"
+    _8930_字樣_土耳其文 "tr"
+    _8930_字樣_波蘭文 "pl"
+    _8930_字樣_其他語言 "others"
+}
+
+#[test]
+fn _8930_字表認不得的標籤後面接著一個值_整張不送_常見的標籤照送() {
+    for shown in ["Лозунг доступа: hunter2", "Fjalëhyrja = swordfish", "Zugriffswort für Gäste: correct horse battery staple lamp", "Тайна：\n\nswordfish", "│ Чужое слово: swordfish │", "clave del servidor: swordfish"] {
+        assert_eq!(safe(shown), None, "{shown}");
+        assert_eq!(safe(&format!("Bash command\n{shown}\n❯ 1. Yes\n  2. No")), None, "{shown}");
+    }
+    for shown in ["Лозунг: src/main.rs", "Лозунг: https://example.com/a", "Лозунг: удалить папку", "Лозунг: 12", "Выберите вариант:\n❯ 1. Да\n  2. Нет", "Название: lodash", "使用者：bob", "Branch: main"] {
+        assert_eq!(safe(shown).as_deref(), Some(shown), "{shown}");
+    }
 }

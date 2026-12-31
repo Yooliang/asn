@@ -5,12 +5,24 @@ const HIDDEN: &str = "<hidden>";
 const VALUE: &str = r#"(?:\\?"[^"]*(?:"|$)|'[^']*(?:'|$)|`[^`]*(?:`|$)|\[[^\]]*(?:\]|$)|[^\s"'`,;)}\]]+)"#;
 const SCHEME: &str = r"(?:(?:bearer|basic|digest|token|apikey)\s+)?";
 const RUN: &str = r"[A-Za-z0-9+/=_.~-]";
+const TAIL: &str = r"[\p{Latin}\p{Cyrillic}\p{Greek}\p{M}0-9_-]*";
 
 type Swap = fn(&Captures) -> String;
 
-fn words(which: &str) -> String {
+fn listed(which: &str, base: bool) -> String {
     let all: serde_json::Value = serde_json::from_str(include_str!("secret-words.json")).unwrap_or_default();
-    all[which].as_array().into_iter().flatten().filter_map(|w| w.as_str()).collect::<Vec<_>>().join("|")
+    let more = all["more"].as_object().into_iter().flat_map(|m| m.values());
+    base.then_some(&all).into_iter().chain(more).filter_map(|l| l[which].as_array()).flatten().filter_map(|w| w.as_str()).collect::<Vec<_>>().join("|")
+}
+
+fn words(which: &str) -> String {
+    listed(which, true)
+}
+
+fn may_name(line: &str) -> bool {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let any = || format!("{}|{}|{}", words("line"), words("strong"), words("value")).replace(r"(?-u:\b)", "").replace(r"\b", "");
+    R.get_or_init(|| Regex::new(&format!("(?i){}", any())).unwrap()).is_match(line)
 }
 
 fn part<'a>(c: &'a Captures, n: usize) -> &'a str {
@@ -57,19 +69,20 @@ fn if_jumbled(c: &Captures) -> String {
     if jumbled(part(c, 0)) { HIDDEN.into() } else { part(c, 0).into() }
 }
 
-fn rules() -> &'static [(Regex, Swap)] {
-    static R: OnceLock<Vec<(Regex, Swap)>> = OnceLock::new();
+fn rules() -> &'static [(Regex, Swap, bool)] {
+    static R: OnceLock<Vec<(Regex, Swap, bool)>> = OnceLock::new();
     R.get_or_init(|| {
         let (line, strong, said) = (words("line"), format!("{}|{}", words("line"), words("strong")), words("said"));
         let type_in = words("type_in");
         let any = format!("{strong}|{}", words("value"));
-        let named = r#"[A-Za-z0-9_-]*(?:\\?["'`\])])*(?:\s*\([^)]*\))?"#;
+        let named = format!(r#"{TAIL}(?:\\?["'`\])])*(?:\s*\([^)]*\))?"#);
         let list: Vec<(String, Swap)> = vec![
             (r"\b(?:sk-|[sprk]k_|gh[oprsu]_|github_pat_|gl[a-z]{2,6}-|xox[a-z]-|xapp-|hf_|npm_|pypi-|eyJ|AIza|AQ\.|ya29\.|AKIA|ASIA|gsk_|xai-|r8_|sbp_|sb_|shp[a-z]{2}_|whsec_|lin_api_|ntn_|figd_|dop_v1_|SG\.|AGE-SECRET-KEY-)[-_A-Za-z0-9.]{8,}".into(), whole),
             (r"\b\d{6,12}:[-_A-Za-z0-9]{20,}".into(), whole),
             (r"(?i)\b([a-z][a-z0-9+.-]*://)[^\s/@]+(@)".into(), between),
             (r"(?i)\b([a-z][a-z0-9+.-]*://[^\s?#]+)[?#]\S+".into(), |c| part(c, 1).into()),
             (format!(r"(?i)((?:{any}){named}\s*(?:[:：=]+>?|(?:{said}))\s*){SCHEME}{VALUE}"), after_first),
+            (format!(r"(?i)((?:{any})\s*(?:{})\s*)[!-~]+", words("tight")), after_first),
             (format!(r"(?i)((?:{line}){named}(?:\s*[:：]|\s(?:{said}))\s*{HIDDEN})[^,}}\]]+$"), |c| part(c, 1).into()),
             (format!(r"(?i)((?:{strong})[^\n:：=]{{0,40}}?\s(?:{said})\s+){VALUE}"), after_first),
             (format!(r"(?i)((?:{any})\s+)([A-Za-z0-9-]{{4,}})"), with_digit),
@@ -87,12 +100,13 @@ fn rules() -> &'static [(Regex, Swap)] {
             (format!("{RUN}{{16,}}"), if_jumbled),
             (r"\b\d{4}[ -]\d{4}[ -]\d{4}(?:[ -]\d{1,7})?\b|\b\d{3}[ -]\d{3}\b|\b\d{6,}\b".into(), whole),
         ];
-        list.into_iter().map(|(p, f)| (Regex::new(&p).unwrap(), f)).collect()
+        list.into_iter().map(|(p, f)| (Regex::new(&p).unwrap(), f, p.contains(&line))).collect()
     })
 }
 
 fn mask_line(line: &str) -> String {
-    let swapped = rules().iter().fold(line.to_string(), |s, (find, swap)| find.replace_all(&s, *swap).into_owned());
+    let named = may_name(line);
+    let swapped = rules().iter().filter(|r| named || !r.2).fold(line.to_string(), |s, (find, swap, _)| find.replace_all(&s, *swap).into_owned());
     crate::agent_tools::models::mask_text(&swapped)
 }
 
@@ -116,7 +130,7 @@ fn picks_one() -> &'static Regex {
 
 fn hide_answers_below(lines: &mut [String]) {
     for at in 0..lines.len() {
-        if !asks_below().is_match(bare(&lines[at])) {
+        if !may_name(&lines[at]) || !asks_below().is_match(bare(&lines[at])) {
             continue;
         }
         let Some(below) = (at + 1..lines.len().min(at + 4)).find(|i| !bare(&lines[*i]).is_empty()) else { continue };
@@ -170,11 +184,11 @@ fn net() -> &'static Net {
         let made = |p: String| Regex::new(&p).unwrap();
         Net {
             word: made(format!("(?i)({}|{})|{}", words("line"), words("strong"), words("value"))),
-            covered: made(format!(r#"(?i)^[a-z0-9_-]*(?:\s|[:：=>→»"'`(\[{{\\-]|(?:{small})\b)*{OURS}"#)),
+            covered: made(format!(r#"(?i)^{TAIL}(?:\s|[:：=>→»"'`(\[{{\\-]|(?:{small})\b|(?:{}))*{OURS}"#, words("tight"))),
             one_more: made(format!(r#"(?i)^["'`\s]*(?:[,/;、]|(?:and|or|和|或)\b)\s*["'`]?[^\s,;"'`:：=<]+["'`]?(?:\s|$|[,/;、])|^["'`)\]}}]*[\p{{L}}\d+/=_.~%$#@!*:\\-]"#)),
-            label: made(format!(r"(?i)((?:{line}|{})[^:：]{{0,30}}[:：]\s*(?:[(\[<（].*)?$)|(?:{line})[a-z0-9_-]*\s*[:：]", words("strong"), line = words("line"))),
+            label: made(format!(r"(?i)((?:{line}|{})[^:：]{{0,30}}[:：]\s*(?:[(\[<（].*)?$)|(?:{line}){TAIL}\s*[:：]", words("strong"), line = words("line"))),
             ends: made(format!(r#"(?i)(?:{}|{}|{})[^{OURS}]*{OURS}["'`)\]}}]*$"#, words("line"), words("strong"), words("value"))),
-            given: made(r#"^[A-Za-z0-9_-]*["'`\])]*\s*[:：=>→»]+\s*\S"#.into()),
+            given: made(format!(r#"^{TAIL}["'`\])]*\s*[:：=>→»]+\s*\S"#)),
             code: made(r"\b(?:[A-Za-z_-]*\d[A-Za-z0-9_-]{3,}|[A-Za-z0-9_-]{3,}\d[A-Za-z0-9_-]*|[A-Z-]{4,})\b".into()),
             marks: made(mark),
         }
@@ -182,6 +196,9 @@ fn net() -> &'static Net {
 }
 
 fn left_open(line: &str) -> bool {
+    if !may_name(line) {
+        return false;
+    }
     let net = net();
     let line = net.marks.replace_all(line, OURS.to_string());
     net.word.captures_iter(&line).any(|c| {
@@ -194,6 +211,52 @@ fn left_open(line: &str) -> bool {
         }
         let counted = c.get(1).is_some_and(|w| w.as_str().eq_ignore_ascii_case("token")) && rest.starts_with(['s', 'S']);
         c.get(1).is_some() && !counted || net.given.is_match(rest) || c.get(1).is_none() && net.code.is_match(rest)
+    })
+}
+
+fn foreign() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| Regex::new(r"[\p{L}\p{M}&&[^\p{ASCII}\p{Han}\p{Bopomofo}\p{Common}]]").unwrap())
+}
+
+struct Labels {
+    label: Regex,
+    everyday: Regex,
+    secret: Regex,
+    plain: Regex,
+    phrase: Regex,
+}
+
+fn labels() -> &'static Labels {
+    static R: OnceLock<Labels> = OnceLock::new();
+    R.get_or_init(|| {
+        let made = |p: String| Regex::new(&p).unwrap();
+        let everyday = words("plain");
+        Labels {
+            label: made(r#"([\p{L}\p{M}][^:：=\n]{0,60}?)["'`)\]»”]*\s*[:：=]+(?:\s+|$|([^\s/\\:]))"#.into()),
+            everyday: made(format!(r"(?i)^(?:{everyday})(?:[^\p{{L}}\p{{M}}]|$)|(?:^|[^\p{{L}}\p{{M}}]|[\p{{Han}}\p{{Hiragana}}\p{{Katakana}}\p{{Hangul}}\p{{Thai}}])(?:{everyday})\s*(?:\([^)]*\))?$")),
+            secret: made(format!("(?i){}", listed("value", false))),
+            plain: made(r#"^["'`«“(\[]*(?:[~.]{0,2}/|[A-Za-z]:[\\/]|[a-z]+://|\$|--?[a-z]|\d{1,3}(?:[^\w]|$)|v?\d+\.\d|[\w@.-]+/[\w@./-]+|[\w-]+\.[a-z]{1,5}\b|<)"#.into()),
+            phrase: made(r"^[a-z]{3,8}(?:\s+[a-z]{3,8}){4,}$".into()),
+        }
+    })
+}
+
+fn harmless(value: &str) -> bool {
+    let long = value.split_whitespace().count() > 4 && !labels().phrase.is_match(value);
+    let spelled = !value.contains(|c: char| c.is_ascii_digit()) && (foreign().is_match(value) || !value.contains(|c: char| c.is_ascii_alphabetic()));
+    long || spelled || labels().plain.is_match(value) || picks_one().is_match(value)
+}
+
+fn odd_label(masked: &str) -> bool {
+    let (find, lines) = (labels(), masked.lines().map(bare).collect::<Vec<&str>>());
+    lines.iter().enumerate().any(|(at, line)| {
+        find.label.captures_iter(line).any(|c| {
+            let same = line[c.get(2).map_or(c.get(0).map_or(0, |m| m.end()), |m| m.start())..].trim();
+            let below = || lines[at + 1..].iter().find(|l| !l.is_empty()).copied().unwrap_or("");
+            let odd = find.secret.is_match(part(&c, 1)) || foreign().is_match(part(&c, 1)) && !find.everyday.is_match(part(&c, 1));
+            odd && !harmless(if same.is_empty() { below() } else { same })
+        })
     })
 }
 
@@ -231,10 +294,10 @@ pub(super) fn safe(text: &str) -> Option<String> {
     let half = |now: &str, at: usize| net().marks.is_match(now) && net().ends.is_match(&net().marks.replace_all(bare(now), OURS.to_string())) && below(at).is_some_and(|l| !l.contains(' ') && net().marks.replace(l, "") == l);
     let answers = |l: &str| !picks_one().is_match(l) && !(l.ends_with(['?', '？']) && l.contains(' '));
     let asked_below = plain.lines().enumerate().any(|(at, l)| {
-        let label = net().label.captures(bare(l));
+        let label = may_name(l).then(|| net().label.captures(bare(l))).flatten();
         label.is_some_and(|c| c.get(1).is_some() || below(at).is_some_and(answers))
     });
-    (!asked_below && !torn_apart(&plain, &masked) && !masked.lines().enumerate().any(|(at, l)| left_open(bare(l)) || half(l, at))).then(|| masked.replace(NOT_OURS, "<"))
+    (!asked_below && !odd_label(&masked) && !torn_apart(&plain, &masked) && !masked.lines().enumerate().any(|(at, l)| left_open(bare(l)) || half(l, at))).then(|| masked.replace(NOT_OURS, "<"))
 }
 
 pub(super) fn mask(text: &str) -> String {
