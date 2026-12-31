@@ -98,7 +98,7 @@ impl WorkerSnapshot {
         if self.protocol == "acp" {
             out["efforts"] = json!(self.effort.as_ref().map(|e| e.levels.clone()).unwrap_or_default());
         }
-        if let Some(e) = self.effort.filter(|e| !e.now.is_empty()) {
+        if let Some(e) = self.effort.filter(|e| e.has(&e.now)) {
             out["effort"] = json!(e.now);
         }
         if !self.model_efforts.is_empty() {
@@ -338,8 +338,12 @@ impl Worker {
                 return Err(crate::bridge::engines::acp_models::not_listed(model, &list));
             }
             let pid = d.pid();
-            let m = model.to_string();
-            run_blocking(async move { d.set_model(m).await }, SET_MODEL_WAIT)??;
+            let (m, on) = (model.to_string(), d.clone());
+            run_blocking(async move { on.set_model(m).await }, SET_MODEL_WAIT)??;
+            let me = self.clone();
+            if let Err(e) = run_blocking(async move { me.restore_effort(&d).await }, SET_MODEL_WAIT) {
+                self.log(format!("saved thinking effort not applied after switching to {model}: {e}"));
+            }
             self.st.lock().unwrap().model = model.to_string();
             let saved = self.save_model(models_file, model);
             self.log(format!("遠端管理：切換模型為 {model}（原生切換，沒有重開）"));

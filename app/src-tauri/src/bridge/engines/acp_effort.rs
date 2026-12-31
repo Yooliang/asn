@@ -7,6 +7,7 @@ pub const EFFORTS_FILE: &str = "acp-effort-choices.json";
 
 const THOUGHT_LEVEL: &str = "thought_level";
 const EFFORT_ID: &str = "reasoning_effort";
+const MODELS_TOLD: usize = 20;
 const LOW_TO_HIGH: [&str; 8] = ["off", "none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -23,7 +24,7 @@ pub struct ModelLevels {
 }
 
 pub fn told(all: &[ModelLevels]) -> Value {
-    Value::Object(all.iter().map(|m| (m.model.clone(), json!(m.levels))).collect::<Map<_, _>>())
+    Value::Object(all.iter().take(MODELS_TOLD).map(|m| (m.model.clone(), json!(m.levels))).collect::<Map<_, _>>())
 }
 
 pub fn no_effort() -> String {
@@ -39,7 +40,8 @@ fn str_of<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
 }
 
 fn levels_of(rows: &Value) -> Vec<String> {
-    let mut levels: Vec<String> = rows.as_array().into_iter().flatten().filter_map(|o| str_of(o, "value").filter(|v| valid_level(v)).map(String::from)).collect();
+    let flat = rows.as_array().into_iter().flatten().flat_map(|o| o.get("options").and_then(Value::as_array).cloned().unwrap_or_else(|| vec![o.clone()]));
+    let mut levels: Vec<String> = flat.filter_map(|o| str_of(&o, "value").filter(|v| valid_level(v)).map(String::from)).collect();
     levels.sort_by_key(|v| LOW_TO_HIGH.iter().position(|k| k == v).unwrap_or(LOW_TO_HIGH.len()));
     levels.dedup();
     levels
@@ -122,6 +124,16 @@ mod tests {
         let want = json!({ "grok-4.6": ["low", "medium", "high", "xhigh"], "grok-4.5": ["low", "medium", "high"], "loc-a": ["low", "high"] });
         assert_eq!(told(&all), want);
         assert_eq!(model_efforts(&json!({ "configOptions": [] })), None, "回應沒帶型號清單時，留著先前那份");
+    }
+
+    #[test]
+    fn _6998_檔位分了組也讀得到_型號太多只帶前二十個_免得整份詳情送不出去() {
+        let grouped = json!([{ "id": "x", "category": "thought_level", "options": [{ "name": "g", "options": [{ "value": "high" }, { "value": "low" }] }, { "value": "max" }] }]);
+        assert_eq!(effort_of(&grouped).unwrap().levels, ["low", "high", "max"]);
+        let many: Vec<ModelLevels> = (0..80).map(|i| ModelLevels { model: format!("{i:060}"), levels: LOW_TO_HIGH.map(String::from).to_vec() }).collect();
+        let sent = told(&many);
+        assert_eq!(sent.as_object().unwrap().len(), 20);
+        assert!(sent.to_string().len() < 3000, "後台一份結果最多收 4096 位元組");
     }
 
     #[test]

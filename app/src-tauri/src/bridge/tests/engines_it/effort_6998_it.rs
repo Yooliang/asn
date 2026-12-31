@@ -146,6 +146,19 @@ async fn _6998_換了但記不下來_照實說_不蓋掉較新版本寫的檔() 
 }
 
 #[tokio::test]
+async fn _6998_換到沒有檔位的型號再換回來_記下的那一檔還在() {
+    let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
+    let h = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.6,grok-mini"), ("FAKE_ACP_EFFORTS", "grok-4.6=low/high")], "acp", &[]).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    wait_pid(&admin, "Grok", |_| true).await;
+    set_effort_blocking(&admin, "Grok", "low").await.unwrap();
+    set_model_blocking(&admin, "Grok", "grok-mini").await.unwrap();
+    assert!(admin.info("Grok").unwrap().get("effort").is_none());
+    set_model_blocking(&admin, "Grok", "grok-4.6").await.unwrap();
+    assert_eq!(admin.info("Grok").unwrap()["effort"], "low", "它自己會回到預設的 high");
+}
+
+#[tokio::test]
 async fn _6998_移除夥伴時_記下的思考強度也刪掉() {
     let state = tempfile::tempdir().unwrap();
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
