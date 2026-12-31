@@ -29,8 +29,7 @@ const HOUR = 3600_000
 const NONE = { state: 'unknown', window: null, resets_at: null, read_at: null }
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid);
     create table relay.partners(partner_id text primary key, node text, engine text, current_session text);
     create table relay.partner_sessions(partner_id text, session_id text, usage_custom_config boolean);
@@ -39,10 +38,8 @@ async function setup() {
     create table relay.messages(id uuid primary key default gen_random_uuid(), from_node text, to_node text, to_agent text, to_partner_id text, person_user uuid, fanout_id uuid);
     create function public.asn_user_owns_node(p_user uuid, p_node text) returns boolean language sql stable security definer set search_path = '' as $$
       select p_user is not null and exists (select 1 from relay.nodes n where n.id = p_node and n.status = 'active' and n.owner_user = p_user) $$;
-    insert into relay.nodes values ('A', 'active', '${U1}'), ('B', 'active', '${U1}'), ('X', 'active', '${U2}');`)
-  await db.exec(pq)
-  await db.exec(mig)
-  return db
+    insert into relay.nodes values ('A', 'active', '${U1}'), ('B', 'active', '${U1}'), ('X', 'active', '${U2}');`, pq, mig]
+  return track(await PGlite.after(steps))
 }
 const win = (pct, now, ahead) => [{ name: 'weekly', left_pct: pct, read_at: iso(now - 60_000), read_node: 'B', resets_at: iso(now + ahead) }]
 const partner = async (db, id, email, windows) => {
