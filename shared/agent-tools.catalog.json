@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "comment": "issue #23 開新視窗偵測用的工具清單，Rust（agent_tools/catalog.rs）編譯時載入。install.kind：verified＝ASN 自己下載、比對雜湊、驗數位簽章後安裝；npm＝核對過 npm 的簽章，再用這台電腦的 npm 安裝（只有 pi 和 DeepSeek，規則在 CLI-INSTALL-933.md 第 1.1 節）；manual＝請使用者到官網安裝，ASN 只偵測。不放任何安裝腳本網址（#933：不執行下載來的腳本）。",
+  "comment": "issue #23 開新視窗偵測用的工具清單，Rust（agent_tools/catalog.rs）編譯時載入。install.kind：verified＝ASN 自己下載、比對雜湊、驗數位簽章後安裝；npm＝核對過 npm 的簽章，再用這台電腦的 npm 安裝（只有 pi，規則在 CLI-INSTALL-933.md 第 1.1 節）；manual＝請使用者到官網安裝，ASN 只偵測。不放任何安裝腳本網址（#933：不執行下載來的腳本）。",
   "tools": [
     {
       "id": "claude",

@@ -211,7 +211,7 @@ fn _1918_查得到_npm_上的最新版_只有_npm_裝的那一份才由_asn_更�
     #[cfg(unix)]
     std::os::unix::fs::symlink(inside.join("cli.js"), &exe).unwrap();
     assert!(updatable("pi", Some(exe.clone())), "npm 裝的");
-    for (tool, found, why) in [("pi", Some(alone), "別種方式裝的"), ("pi", None, "沒裝"), ("dsh", Some(exe.clone()), "別家的資料夾"), ("grok", Some(exe), "不走 npm 的")] {
+    for (tool, found, why) in [("pi", Some(alone), "別種方式裝的"), ("pi", None, "沒裝"), ("grok", Some(exe), "不走 npm 的")] {
         assert!(!updatable(tool, found), "{why}：不由 ASN 更新");
     }
 }
