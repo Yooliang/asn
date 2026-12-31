@@ -81,12 +81,18 @@ others Kodeord: hunter2 ⟶ hunter2
 others Parool: hunter2 ⟶ hunter2
 others Paswoord: hunter2 ⟶ hunter2
 others Zaporka: hunter2 ⟶ hunter2
+others Zaporku: hunter2 ⟶ hunter2
+others Zaporke: hunter2 ⟶ hunter2
 others Sleutel: swordfish ⟶ swordfish
 others Toegangscode: 4821 ⟶ 4821
 others Nyckel: swordfish ⟶ swordfish
 others Engangskode: 4821 ⟶ 4821
 others Avain: swordfish ⟶ swordfish
+others Avaimen: swordfish ⟶ swordfish
+others Avaimet: swordfish ⟶ swordfish
 others Tunnusluku: 4821 ⟶ 4821
 others Kulcs: swordfish ⟶ swordfish
+others Kulcsot: swordfish ⟶ swordfish
+others Kulcsa: swordfish ⟶ swordfish
 others Cheie: swordfish ⟶ swordfish
 others Cod de verificare: 4821 ⟶ 4821
