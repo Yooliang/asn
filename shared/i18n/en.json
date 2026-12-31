@@ -840,5 +840,7 @@
   "web.pair_unknown_action": "Unknown two-person chat action",
   "web.pin_exists": "This account already has a PIN. If the connection dropped while you were setting it, enter the PIN you just chose.",
   "web.too_old": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later.",
+  "who.empty": "The list is empty",
+  "who.no_match": "No partner matches",
   "who.rooms_unread": "One-to-one room numbers could not be looked up this time. The other columns are unaffected."
 }

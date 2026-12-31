@@ -1,5 +1,4 @@
-use super::caller::{backend, http_status, partner_for_reading, Caller};
-use super::env::Env;
+use super::caller::{backend, http_status, Caller};
 use super::ledger_cmd::member_of;
 use super::who::{who_rows, WhoRow};
 use super::{Fail, Io, R};
@@ -10,19 +9,18 @@ use serde_json::{json, Value};
 
 const LANG: &str = "zh-Hant";
 
-pub(super) fn known_member(env: &Env, node: &str, me: &Caller) -> Option<String> {
-    partner_for_reading(env, me).map(|p| member_of(node, me, Some(&p)))
-}
-
 pub(super) fn listed_member(members: &Value, node: &str, me: &Caller) -> String {
+    if me.partner_id.is_some() {
+        return member_of(node, me, me.partner_id.as_ref());
+    }
     let mine = format!("{node}/{}", me.name);
     let id = who_rows(members, node, "").into_iter().find(|r| r.address == mine).and_then(|r| r.partner_id);
     id.map_or_else(|| member_of(node, me, None), |id| format!("p:{id}"))
 }
 
-pub(super) async fn my_member(rl: &Relay, env: &Env, node: &str, me: &Caller, io: &mut Io<'_>) -> String {
-    if let Some(known) = known_member(env, node, me) {
-        return known;
+pub(super) async fn my_member(rl: &Relay, node: &str, me: &Caller, io: &mut Io<'_>) -> String {
+    if me.partner_id.is_some() {
+        return member_of(node, me, me.partner_id.as_ref());
     }
     match rl.list().await {
         Ok(got) => listed_member(&got["members"], node, me),

@@ -725,6 +725,7 @@
         "plugins/muse/poll.py"
       ],
       "room_read": [
+        "app/src-tauri/src/cli/pair_rooms.rs",
         "app/src-tauri/src/cli/send_pair.rs",
         "app/src-tauri/src/mailroom/ledger_rooms.rs",
         "plugins/cloud-agent/node/ledger-mail.mjs",

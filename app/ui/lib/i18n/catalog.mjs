@@ -840,5 +840,7 @@ export const CATALOG = {
   "web.pair_unknown_action": { "zh-Hant": "不認得的兩人對話動作", "en": "Unknown two-person chat action" },
   "web.pin_exists": { "zh-Hant": "這個帳號已經有 PIN 了。剛才設到一半斷線的話，輸入剛才那一組就能打開", "en": "This account already has a PIN. If the connection dropped while you were setting it, enter the PIN you just chose." },
   "web.too_old": { "zh-Hant": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。", "en": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later." },
+  "who.empty": { "zh-Hant": "名單是空的", "en": "The list is empty" },
+  "who.no_match": { "zh-Hant": "沒有符合的夥伴", "en": "No partner matches" },
   "who.rooms_unread": { "zh-Hant": "一對一房間編號這次查不到，其他欄位照常。", "en": "One-to-one room numbers could not be looked up this time. The other columns are unaffected." },
 }

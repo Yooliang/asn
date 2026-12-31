@@ -95,7 +95,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     match (&pairs, &me) {
         (Ok(list), Some(me)) => {
-            let member = pair_rooms::known_member(env, &id.node, me).unwrap_or_else(|| pair_rooms::listed_member(&r["members"], &id.node, me));
+            let member = pair_rooms::listed_member(&r["members"], &id.node, me);
             rows.iter_mut().for_each(|row| row.room = pair_rooms::mine(list, &member).find(|p| pair_rooms::is_with(p, row)).and_then(|p| p["room"].as_str()).map(String::from))
         }
         (Err(e), _) => {
@@ -111,7 +111,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             .collect();
         io.outln(&Value::Array(v).to_string());
     } else if rows.is_empty() {
-        io.outln(if filter.is_empty() { "名單是空的" } else { "沒有符合的夥伴" });
+        io.outln(&if filter.is_empty() { crate::i18n::text("zh-Hant", "who.empty", &[]) } else { crate::i18n::text("zh-Hant", "who.no_match", &[]) });
     } else {
         for r in &rows {
             io.outln(&who_line(r));

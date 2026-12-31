@@ -379,7 +379,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if a.rooms {
         let mut pairs = Vec::new();
         if list["pairs"].as_array().is_some_and(|p| !p.is_empty()) {
-            let member = pair_rooms::my_member(&rl, env, &id.node, &me, io).await;
+            let member = pair_rooms::my_member(&rl, &id.node, &me, io).await;
             pairs.extend(pair_rooms::mine(&list, &member).map(|p| pair_rooms::as_group(p, &my_key)));
         }
         if mine.is_empty() {
