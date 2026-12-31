@@ -156,7 +156,6 @@ impl Worker {
             let mut s = self.st.lock().unwrap();
             let was = (s.need_preamble, s.handover.replace(first_words.to_string()), s.admin_stopped);
             s.need_preamble = true;
-            s.start_error.clear();
             (s.driver.take(), was)
         };
         let pid = d.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid());

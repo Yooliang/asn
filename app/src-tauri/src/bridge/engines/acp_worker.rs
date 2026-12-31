@@ -232,19 +232,13 @@ struct St {
     turn_grant: crate::key_tables::GrantCategorySet,
     driver: Option<Arc<dyn Driver>>,
     driver_gen: u64,
-    /// 正在啟動、還沒指給 driver 的驅動：停止時要能一併停掉，不然啟動完成後行程沒人管
     pending: Option<Arc<dyn Driver>>,
-    /// 換班接手後的第一則提示（新對話成功處理第一輪才清掉）
     handover: Option<String>,
-    /// 最近一次啟動驅動失敗的原因（成功啟動就清空）。接手要靠它知道載入有沒有成功
     start_error: String,
-    /// 實際要用的模型：啟動時＝設定（已套用記下的模型），遠端「切換模型」後換成新的。下次啟動驅動就用它
+    start_seq: u64,
     model: String,
-    /// 最近一次「登入失效（401）自動重開驅動再試一次」的時間；一小時內不重複，登入真的壞了才不會一直重開（#517）
     auth_retry_at: u64,
-    /// 已經做過「等 10 秒自動再試一次」的信編號（上限幾十筆）。核心延遲補送同一則時不再內部重試，免得一次補送實際送出兩次（#1670）
     net_retried: HashSet<MailId>,
-    /// 還沒記下來的型號記錄（見 WorkerInit.record_model_on_start）：驅動第一次啟動成功時寫一次就清掉
     record_model_pending: Option<std::path::PathBuf>,
 }
 
@@ -319,6 +313,7 @@ impl Worker {
                 pending: None,
                 handover: intro,
                 start_error: String::new(),
+                start_seq: 0,
                 model: i.cfg.model.clone(),
                 auth_retry_at: 0,
                 net_retried: HashSet::new(),
@@ -628,6 +623,12 @@ impl Worker {
     }
     fn warm(self: &Arc<Self>) {
         let me = self.clone();
+        let seq = {
+            let mut s = self.st.lock().unwrap();
+            s.start_error.clear();
+            s.start_seq += 1;
+            s.start_seq
+        };
         crate::rt::spawn(async move {
             match me.ensure_driver(me.base_full()).await {
                 Ok(_) => {
@@ -639,7 +640,10 @@ impl Worker {
                 Err(e) if e.code == "stopped" => {}
                 Err(e) => {
                     let e = me.apply_failure(e, None);
-                    me.st.lock().unwrap().start_error = e.message;
+                    let mut s = me.st.lock().unwrap();
+                    if s.start_seq == seq {
+                        s.start_error = e.message;
+                    }
                 }
             }
         });
