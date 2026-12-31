@@ -47,10 +47,24 @@ impl Worker {
         }
     }
 
+    pub(super) fn see_login_back(&self) {
+        let lost_at = {
+            let s = self.st.lock().unwrap();
+            s.login_lost_at.filter(|_| s.health == Health::LoginRequired)
+        };
+        let back = |at| self.i.cfg.roster_engine == "grok" && crate::grok_accounts::logged_in_since(&self.i.real_home, at);
+        if lost_at.is_some_and(back) {
+            self.set_health(Health::Ok, "");
+        }
+    }
+
     pub(super) fn apply_failure(&self, e: WorkerError, job: Option<&Job>) -> WorkerError {
         let short: String = redact(&e.message).chars().take(120).collect();
         match e.code {
-            "auth" if e.needs_login() => self.set_health(Health::LoginRequired, &short),
+            "auth" if e.needs_login() => {
+                self.set_health(Health::LoginRequired, &short);
+                self.st.lock().unwrap().login_lost_at = Some(std::time::SystemTime::now());
+            }
             "quota" => self.set_health(Health::Quota, &short),
             "crash" if e.spawn_failed => self.set_health(Health::Unavailable, &short),
             _ => {}
