@@ -152,15 +152,15 @@ const AsnCloudChannelsBody = {
 export const AsnCloudClaim = {
   name: 'AsnCloudClaim',
   components: { AsnDialog, AsnCloudClaimBody, AsnCloudChannelsBody },
-  props: { flow: { type: Object, required: true } },
+  props: { flow: { type: Object, required: true }, layout: { type: String, default: 'split' } },
   setup(props) {
     const { computed } = globalThis.Vue
     return { st: computed(() => props.flow.state), ps: computed(() => props.flow.partners?.state ?? { open: false }), T: CLAIM_TEXT, C: CHANNEL_TEXT }
   },
   template: `<template v-if="st.open">
-    <asn-dialog layout="split" class="cc-modal" :title="T.title" initial-focus=".cc-box" @close="flow.hide()"><asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body></asn-dialog>
+    <asn-dialog :layout="layout" show-title class="cc-modal" :title="T.title" :backdrop-close="layout !== 'stack' || st.stage === 'joined' || !st.boxes.some(Boolean)" initial-focus=".cc-box" @close="flow.hide()"><asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body></asn-dialog>
   </template>
   <template v-if="ps.open">
-    <asn-dialog layout="split" :title="C.title" initial-focus=".cch-bring, .cch-input, .cch-copy" @close="flow.partners.hide()"><asn-cloud-channels-body :flow="flow.partners"></asn-cloud-channels-body></asn-dialog>
+    <asn-dialog :layout="layout" show-title :title="C.title" :backdrop-close="layout !== 'stack' || ps.stage !== 'naming'" initial-focus=".cch-bring, .cch-input, .cch-copy" @close="flow.partners.hide()"><asn-cloud-channels-body :flow="flow.partners"></asn-cloud-channels-body></asn-dialog>
   </template>`,
 }

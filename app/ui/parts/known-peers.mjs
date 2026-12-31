@@ -62,9 +62,10 @@ export const AsnForgetConfirm = {
   props: {
     box: { type: Object, required: true },
     cancel: { type: String, default: '' },
+    layout: { type: String, default: 'split' },
   },
   emits: ['yes', 'no'],
-  template: `<asn-dialog :title="box.title" initial-focus=".forget-cancel" @close="$emit('no')">
+  template: `<asn-dialog :title="box.title" :layout="layout" show-title initial-focus=".forget-cancel" @close="$emit('no')">
       <asn-note class="keep-lines">{{ box.text }}</asn-note>
       <asn-actions class="partner-actions">
         <asn-button class="forget-cancel" @click="$emit('no')">{{ cancel }}</asn-button>
