@@ -561,7 +561,7 @@ mod golden;
 #[cfg(test)]
 mod tests;
 
-mod prompt; pub(super) mod grok_prompt;
+mod prompt;
 mod names;
 mod notices;
 mod mismatch;
@@ -662,7 +662,7 @@ pub use self::notices::{partner_notices, partner_phone_answer, partner_phone_off
 #[cfg(feature = "gui")]
 pub use self::notices::screen_watch_active;
 #[allow(unused_imports)]
-use self::prompt::{AnswerKey, HELD_CHANGED, HELD_HALF, HELD_STEP_TRIES, HELD_STEP_WAIT, HELD_STILL, OTHER_ACCOUNT_HALF, OTHER_ACCOUNT_REMEMBER_AT, OTHER_ACCOUNT_SECOND_TRIES, OTHER_ACCOUNT_STEP_WAIT, PARTNER_ENDED, PLAN_UNREADABLE, PROMPT_GONE, PROMPT_TAIL_LINES, ScreenPrompt, USAGE_CHANGED, USAGE_HALF, USAGE_MAX_MOVES, USAGE_STEP_TRIES, USAGE_STEP_WAIT, USAGE_STILL, USAGE_UNSURE, at_bottom, block_around, cap_tail, classify_prompt, classify_prompt_for, clean_text, describe_keys, encode_key, encode_keys, is_selected_marker, is_unselected_marker, menu_keys, nonblank_after, normalize_title, parse_menu_block, plain_sibling, prompt_hash, sibling_label, split_marker, trust_keys, unknown_status, waiting_status};
+use self::prompt::{AnswerKey, HELD_CHANGED, HELD_HALF, HELD_STEP_TRIES, HELD_STEP_WAIT, HELD_STILL, OTHER_ACCOUNT_HALF, OTHER_ACCOUNT_REMEMBER_AT, OTHER_ACCOUNT_SECOND_TRIES, OTHER_ACCOUNT_STEP_WAIT, PARTNER_ENDED, PLAN_UNREADABLE, PROMPT_GONE, PROMPT_TAIL_LINES, ScreenPrompt, USAGE_CHANGED, USAGE_HALF, USAGE_MAX_MOVES, USAGE_STEP_TRIES, USAGE_STEP_WAIT, USAGE_STILL, USAGE_UNSURE, at_bottom, block_around, cap_tail, classify_prompt, classify_prompt_for, describe_keys, encode_key, encode_keys, is_selected_marker, is_unselected_marker, menu_keys, nonblank_after, normalize_title, parse_menu_block, plain_sibling, prompt_hash, sibling_label, split_marker, trust_keys, unknown_status, vendor_pick, waiting_status};
 #[allow(unused_imports)]
 use self::watch::{BACKGROUND_PARTNERS, collect_at_start};
 #[allow(unused_imports)]

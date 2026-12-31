@@ -266,7 +266,7 @@ fn _8930_一小時有次數上限_過了才再問() {
 
 fn offer(text: &str, options: &[(u32, &str)]) -> crate::launch::term::PhoneOffer {
     let options = options.iter().map(|(n, label)| crate::launch::claude_screen::ClaudeOption { n: *n, label: label.to_string() }).collect();
-    crate::launch::term::PhoneOffer { name: "小乙".into(), text: text.into(), complete: true, options, options_full: Vec::new(), risk: Default::default(), full_len: 0, hash: "h".into() }
+    crate::launch::term::PhoneOffer { name: "小乙".into(), text: text.into(), complete: true, options, options_full: Vec::new(), options_typed: Vec::new(), tells_after: Vec::new(), risk: Default::default(), full_len: 0, hash: "h".into() }
 }
 
 #[test]

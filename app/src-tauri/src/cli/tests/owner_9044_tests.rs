@@ -26,7 +26,7 @@ fn note(f: &Fx, node: &str, bridge_pid: u32) {
 
 fn note_in(home: &Path, node: &str, bridge_pid: u32, own_only: bool) {
     let bridge_started = if bridge_pid == BRIDGE_PID { BRIDGE_ST } else { 1 };
-    let e = Entry { pid: CLAUDE_PID, partner_id: "p_aaaaaaaaaaaaaaaaaaaa".parse().unwrap(), bridge_pid, bridge_started, window_started: WIN_ST, acp_sender: None, own_only };
+    let e = Entry { pid: CLAUDE_PID, partner_id: "p_aaaaaaaaaaaaaaaaaaaa".parse().unwrap(), bridge_pid, bridge_started, window_started: WIN_ST, acp_sender: None, term_sender: None, own_only };
     directory_snapshot::sync(&home.join(format!("machine-{node}")), &[e]).unwrap();
 }
 

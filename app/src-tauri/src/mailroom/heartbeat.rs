@@ -22,7 +22,11 @@ pub struct Heartbeat {
 }
 
 pub fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    #[cfg(test)]
+    return now - crate::clock_set_back_tests::back_ms();
+    #[cfg(not(test))]
+    now
 }
 
 pub fn self_recv_dir(work_dir: &Path) -> PathBuf {
