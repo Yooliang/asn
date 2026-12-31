@@ -101,3 +101,14 @@ test('#6587 開在這台（真 pi 清單）：畫面上能選的在上，尚未�
     assert.deepEqual(await shownVendors(), [['Claude', '終端畫面'], ['Gemini', '無終端畫面'], ['MiniMax', '終端畫面'], ['Codex', '尚未登入'], ['DeepSeek', '尚未登入'], ['Grok', '尚未安裝']])
   } finally { dlg.partnerDlg.node = ''; dlg.dlgLoginOut.value = {}; cliTools.value = {} }
 })
+
+test('#3410 這台沒報 Muse Code 就不列它，報了才列', () => {
+  const before = cliTools.value
+  const listed = () => dlg.launchToolRows.value.map(r => r.id)
+  try {
+    cliTools.value = { claude: true }
+    assert.deepEqual(listed(), MODEL_CATALOG.filter(m => m.id !== 'muse').map(m => m.id))
+    cliTools.value = { claude: true, muse: false }
+    assert.deepEqual(listed(), MODEL_CATALOG.map(m => m.id))
+  } finally { cliTools.value = before }
+})
