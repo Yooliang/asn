@@ -35,6 +35,9 @@ impl PartnerOps {
         if (self.protect)(name, 0) {
             return failed(PROTECTED);
         }
+        if unlisted && self.env.codex_manage() && self.env.codex_desk().recorded(sid) {
+            return self.resume_codex(name, &partner, sid, inherit);
+        }
         let os = self.env.os();
         let sessions = console::read_every_session(&self.dirs.sessions);
         let table = os.processes();
