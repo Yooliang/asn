@@ -4,6 +4,7 @@
 use super::device_login::{Codex, DeviceCode, DeviceEngine, Grok, MiniMax, Outcome, Show};
 use crate::device_id::DeviceKey;
 use crate::device_relay::{seal, Request, Sealed};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub fn vendor_name(kind: &str) -> &'static str {
@@ -17,16 +18,20 @@ pub fn vendor_name(kind: &str) -> &'static str {
 
 type Engine = Box<dyn DeviceEngine + Send>;
 
-fn kept(label: &str, tool: &str, engine: fn(std::path::PathBuf) -> Engine) -> Result<Engine, String> {
-    super::kept::unchanged_here(tool).map(engine).ok_or_else(|| crate::i18n::text("zh-Hant", "npm.not_kept", &[("app", label)]))
+fn kept(home: &Path, label: &str, tool: &str, engine: fn(PathBuf) -> Engine) -> Result<Engine, String> {
+    super::kept::unchanged(home, tool).map(engine).ok_or_else(|| crate::i18n::text("zh-Hant", "npm.not_kept", &[("app", label)]))
 }
 
 /// 這台用哪個執行檔登入。Codex 用驗證過的安裝；MiniMax、Grok 只用 ASN 自己裝、沒被換過的那一份
 pub fn engine_here(kind: &str) -> Result<Engine, String> {
+    engine_in(&super::kept::here(), kind)
+}
+
+fn engine_in(home: &Path, kind: &str) -> Result<Engine, String> {
     match kind {
         "codex" => super::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Engine).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
-        "minimax" => kept("MiniMax Code", "mcode", |exe| Box::new(MiniMax { exe })),
-        "grok" => kept("Grok CLI", "grok", |exe| Box::new(Grok { exe })),
+        "minimax" => kept(home, "MiniMax Code", "mcode", |exe| Box::new(MiniMax { exe })),
+        "grok" => kept(home, "Grok CLI", "grok", |exe| Box::new(Grok { exe })),
         _ => Err("不支援的登入種類".to_string()),
     }
 }
@@ -173,9 +178,11 @@ mod tests {
     }
 
     #[test]
-    fn grok_與不認得的種類_先不跑() {
-        assert!(engine_here("grok").is_err());
-        assert!(engine_here("claude").is_err());
+    fn 不是_asn_裝的_grok_minimax_和不認得的種類_不跑() {
+        let home = tempfile::tempdir().unwrap();
+        for (kind, says) in [("grok", "Grok CLI"), ("minimax", "MiniMax Code"), ("claude", "不支援的登入種類")] {
+            assert!(engine_in(home.path(), kind).map(|_| ()).unwrap_err().contains(says), "{kind}");
+        }
     }
 
     #[test]

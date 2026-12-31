@@ -62,10 +62,6 @@ pub fn here() -> PathBuf {
     crate::identity::relay_home().join("setup")
 }
 
-pub fn unchanged_here(tool: &str) -> Option<PathBuf> {
-    unchanged(&here(), tool)
-}
-
 pub fn has_here(tool: &str) -> bool {
     has(&here(), tool)
 }
