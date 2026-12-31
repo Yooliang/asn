@@ -550,6 +550,7 @@ export const CATALOG = {
   "row_line.quota": { "zh-Hant": "額度／到期", "en": "Quota / reset" },
   "row_line.title": { "zh-Hant": "夥伴第二行", "en": "Second line" },
   "row_line.words": { "zh-Hant": "狀態／訊息", "en": "Status / message" },
+  "service.url_not_local": { "zh-Hant": "自訂服務「{name}」的網址只能是這台主機自己的（127.0.0.1、localhost），請改 {key}", "en": "The address of the custom service \"{name}\" must be on this machine (127.0.0.1 or localhost). Change {key}." },
   "settings.log_share": { "zh-Hant": "傳送記錄", "en": "Send log" },
   "settings.log_share_empty": { "zh-Hant": "這支手機還沒有記錄可以傳", "en": "This phone has no log to send yet" },
   "settings.log_share_failed": { "zh-Hant": "記錄傳不出去，請再試一次", "en": "The log couldn't be sent. Please try again" },

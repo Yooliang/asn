@@ -1,6 +1,5 @@
 use super::super::acp_policy::clip;
 use regex::Regex;
-use std::collections::HashSet;
 use std::sync::OnceLock;
 
 const CUT: &str = "…";
@@ -18,14 +17,17 @@ const LONG_WORD: usize = 24;
 const LONG_NAME: usize = 12;
 
 #[derive(serde::Deserialize)]
-struct Known {
-    programs: HashSet<String>,
-    options: HashSet<String>,
-    words: HashSet<String>,
+struct Known<'a> {
+    #[serde(borrow)]
+    programs: Vec<&'a str>,
+    #[serde(borrow)]
+    options: Vec<&'a str>,
+    #[serde(borrow)]
+    words: Vec<&'a str>,
 }
 
 struct Looks {
-    known: Known,
+    known: Known<'static>,
     file: Regex,
     short: Regex,
     given: Regex,
@@ -163,7 +165,7 @@ fn one(words: &[Piece], deep: bool) -> Option<String> {
     if SKIPPED.contains(&program.as_str()) {
         return None;
     }
-    if !l.known.programs.contains(&program) && !l.file.is_match(&program) {
+    if !l.known.programs.contains(&program.as_str()) && !l.file.is_match(&program) {
         return Some(CUT.into());
     }
     let rest: Vec<Option<String>> = rest.collect();
@@ -191,20 +193,20 @@ fn one(words: &[Piece], deep: bool) -> Option<String> {
             put(&mut said, CUT);
         } else if word.starts_with('-') {
             let (bare, has) = word.split_once('=').map_or((word.as_str(), false), |(n, _)| (n, true));
-            let shown = l.short.is_match(bare) || l.known.options.contains(bare);
+            let shown = l.short.is_match(bare) || l.known.options.contains(&bare);
             put(&mut said, if shown { bare } else { CUT });
             if has && shown {
                 put(&mut said, CUT);
             }
             secret = l.private.is_match(bare);
             flag = (!has).then(|| bare.to_string());
-        } else if after.as_deref() == Some("-m") && program.starts_with("python") && l.known.words.contains(&word) {
+        } else if after.as_deref() == Some("-m") && program.starts_with("python") && l.known.words.contains(&word.as_str()) {
             put(&mut said, &word);
         } else if after.is_none() && l.link.is_match(&word) {
             put(&mut said, &site(&word));
         } else if after.as_deref().is_none_or(|f| !name.contains(' ') && (runs || !TAKES_VALUE.contains(&f))) && l.file.is_match(name) && !(name.contains(' ') && l.private.is_match(name)) {
             put(&mut said, name);
-        } else if after.is_none() && plain < WORDS_SHOWN && said.len() == plain + 1 && l.known.words.contains(&word) && (plain == 0 || said.last().is_some_and(|w| TWO_WORDS.contains(&w.as_str()))) {
+        } else if after.is_none() && plain < WORDS_SHOWN && said.len() == plain + 1 && l.known.words.contains(&word.as_str()) && (plain == 0 || said.last().is_some_and(|w| TWO_WORDS.contains(&w.as_str()))) {
             plain += 1;
             put(&mut said, &word);
         } else {

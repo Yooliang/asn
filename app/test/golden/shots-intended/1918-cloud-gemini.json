@@ -1,0 +1,30 @@
+{
+  "reason": "#1918 帳號頁 Gemini 那一列跟其他廠牌一樣，多「＋一般設備」「＋雲端代理」兩顆（窄的畫面是一顆「＋」），打開帳號卡也多一列「雲端」；那一列因此高 9～13px，下面的內容一起往下。",
+  "scenarios": [
+    "list-390-account-aero",
+    "list-390-account-line",
+    "list-390-account-modern",
+    "list-acct-devbtn",
+    "list-acct-devbtn-520",
+    "list-drelogin-drawer",
+    "list-drelogin-drawer-390",
+    "list-drelogin-local",
+    "list-drelogin-pending",
+    "list-drelogin-pending-390",
+    "list-drelogin-remote",
+    "list-merged-280",
+    "list-merged-360",
+    "list-roster-gemini-360",
+    "list-set-accounts-aero",
+    "list-set-accounts-empty",
+    "list-set-accounts-line",
+    "list-set-accounts-modern",
+    "list-set-narrow-accounts-aero",
+    "list-set-narrow-accounts-line",
+    "list-set-narrow-accounts-modern",
+    "m-set-accounts-aero",
+    "m-set-accounts-empty",
+    "m-set-accounts-line",
+    "m-set-accounts-modern"
+  ]
+}
