@@ -242,10 +242,9 @@ fn screen_label(code: &str) -> Option<&'static str> {
     crate::launch::screen_catalog::label_of(code)
 }
 
-/// 畫面判斷只改說明，不改名單狀態：信件要不要轉、提醒什麼時候送都照舊
-fn apply_screen_codes(windows: &mut [Window], dir: &Path, now_ms: u64) {
+pub(super) fn apply_screen_codes(windows: &mut [Window], dir: &Path, now_ms: u64) {
     for w in windows.iter_mut() {
-        let Some(sid) = w.session_id.clone().filter(|s| w.engine == "claude" && valid_sid(s)) else { continue };
+        let Some(sid) = w.session_id.clone().filter(|s| valid_sid(s)) else { continue };
         let path = dir.join(format!("{sid}.json"));
         if std::fs::metadata(&path).map(|m| m.len() > SCREEN_MAX_BYTES).unwrap_or(true) {
             continue;
