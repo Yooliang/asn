@@ -1,9 +1,9 @@
 use super::*;
 use crate::bridge::engines::Engine;
 
-type Lines = Arc<std::sync::Mutex<Vec<String>>>;
+pub(super) type Lines = Arc<std::sync::Mutex<Vec<String>>>;
 
-fn engine(d: &Path, extra: &[(&str, &str)]) -> (Cx, engines::codex::CodexEngine, Lines) {
+pub(super) fn engine(d: &Path, extra: &[(&str, &str)]) -> (Cx, engines::codex::CodexEngine, Lines) {
     engine_of(d, codex_fx(d, threads(), &OPEN, true, false, extra))
 }
 
