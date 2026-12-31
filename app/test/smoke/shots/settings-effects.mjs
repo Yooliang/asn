@@ -111,7 +111,7 @@ const recordOne = async (lane, sc) => {
 }
 console.log(`設定效果紀錄：瀏覽器 ${browserPath}，同時開 ${Math.min(opts.lanes, scenarios.length)} 個；情境 ${scenarios.length} 個`)
 await runLanes({
-  lanes: opts.lanes, jobs: heaviestFirst(scenarios, weightOf), work: recordOne, onError: e => failed.push(`整體：${e.message}`),
+  lanes: opts.lanes, jobs: heaviestFirst(scenarios, weightOf), work: recordOne, alive: lane => lane.cdp.alive(), onError: e => failed.push(`整體：${e.message}`),
   open: body => {
     const session = makeBrowserSession({ dirs: [ui] })
     return session.run({ browserPath, tmpPrefix: 'asn-fx-', fatal, launch: { fixedScale: true }, onError: e => { throw e }, body: (cdp, [base]) => body({ cdp, base, live: { page: null, sc: null } }) })
@@ -127,7 +127,7 @@ if (shard) {
   fs.mkdirSync(out, { recursive: true })
   const rawFile = path.join(out, 'settings-effects-raw.json')
   fs.writeFileSync(rawFile, rawText)
-  console.log(`設定效果紀錄（分片 ${opts.shard}）：${scenarios.length - failed.length}/${scenarios.length} 個情境、原始控制項 ${entries.length} 個、耗時 ${Math.round((Date.now() - t0) / 1000)} 秒、結果 ${rawFile}（比對由合併步驟做）`)
+  console.log(`設定效果紀錄（分片 ${opts.shard}）：${recorded.size}/${scenarios.length} 個情境、原始控制項 ${entries.length} 個、耗時 ${Math.round((Date.now() - t0) / 1000)} 秒、結果 ${rawFile}（比對由合併步驟做）`)
   if (failed.length) { console.error(`🔴 有情境沒跑完（不能當成沒有差異）：\n  ${failed.join('\n  ')}`); await exitFlushed(1) }
   await exitFlushed(0)
 }

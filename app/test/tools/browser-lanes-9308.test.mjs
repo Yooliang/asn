@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import test from 'node:test'
 import { laneCount } from '../../../build/lib/cli-flags.mjs'
 import { stepsOf, jobsOf } from '../helpers/workflow-model.mjs'
-import { runLanes } from '../smoke/lib/lanes.mjs'
+import { connect } from '../smoke/lib/cdp-lib.mjs'
+import { runLanes, shareOf } from '../smoke/lib/lanes.mjs'
 import { heaviestFirst } from '../smoke/shots/settings-effects-lib.mjs'
 
 const tick = () => new Promise(r => setImmediate(r))
@@ -42,6 +43,49 @@ test('#9308 全部都開不起來：沒做到的不能當成做完', async () =>
   const errors = []
   await runLanes({ lanes: 2, jobs: [1, 2, 3], onError: e => errors.push(e.message), open: async () => { throw new Error('開不起來') }, work: assert.fail })
   assert.deepEqual(errors, ['開不起來', '開不起來', '還有 3 項沒有做到'])
+})
+
+test('#9308 有一項做到一半出錯：講得出是哪一項，同一個瀏覽器接著做下一項', async () => {
+  const { seen, open } = lanesOf()
+  const done = [], errors = []
+  await runLanes({ lanes: 1, jobs: [{ name: '甲', bad: true }, { name: '乙' }], open, onError: e => errors.push(e.message), work: async (lane, job) => { if (job.bad) throw new Error('畫不出來'); done.push(job.name) } })
+  assert.deepEqual([done, errors, seen.opened], [['乙'], ['甲：畫不出來'], 1])
+})
+
+test('#9308 瀏覽器做到一半關掉：只有手上那一項算失敗，剩下的留給還開著的做', async () => {
+  const { open } = lanesOf()
+  const tried = [], errors = []
+  await runLanes({ lanes: 2, jobs: [1, 2, 3, 4, 5, 6], open, alive: lane => lane !== 1, onError: e => errors.push(e.message), work: async (lane, job) => { await tick(); tried.push([lane, job]); if (lane === 1) throw new Error('連線斷了') } })
+  assert.deepEqual(tried.map(t => t[1]).sort(), [1, 2, 3, 4, 5, 6])
+  assert.equal(tried.filter(t => t[0] === 1).length, 1)
+  assert.deepEqual(errors, ['1：連線斷了', '有一個瀏覽器中途關掉了，剩下的由別的做'])
+})
+
+test('#9308 瀏覽器自己關掉：等著的和之後的要求都要馬上失敗，不能一直等；自己收掉的不算', async t => {
+  const Real = globalThis.WebSocket
+  t.after(() => { globalThis.WebSocket = Real })
+  const made = []
+  globalThis.WebSocket = class { constructor() { made.push(this); setImmediate(() => this.onopen()) } send() {} close() { this.onclose() } }
+  const cdp = await connect('ws://x')
+  const waiting = cdp.send('Target.getTargets')
+  assert.equal(cdp.alive(), true)
+  made[0].onclose()
+  await assert.rejects(waiting, /斷了/)
+  await assert.rejects(cdp.send('Page.enable'), /斷了/)
+  assert.equal(cdp.alive(), false)
+  const mine = await connect('ws://x')
+  let failed = false
+  mine.send('Browser.close').catch(() => { failed = true })
+  mine.close()
+  await tick()
+  assert.equal(failed, false)
+})
+
+test('#9308 目錄頁分段：各段合起來是全部，沒有少也沒有重複', () => {
+  for (const [count, parts] of [[46, 3], [46, 1], [2, 3], [7, 2]]) {
+    const all = [...Array(parts).keys()].flatMap(part => shareOf(count, part, parts))
+    assert.deepEqual(all.sort((a, b) => a - b), [...Array(count).keys()], `${count} 格分 ${parts} 段`)
+  }
 })
 
 test('#9308 重的先做；沒有紀錄可以估的當最重，順序照舊', () => {

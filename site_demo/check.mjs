@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { capturePng, closeTarget, evalValue, listenLocal, makeBrowserSession, openTarget } from '../app/test/smoke/lib/cdp-lib.mjs'
-import { runLanes } from '../app/test/smoke/lib/lanes.mjs'
+import { runLanes, shareOf } from '../app/test/smoke/lib/lanes.mjs'
 import { findBrowser } from '../app/test/smoke/smoke-lib.mjs'
 import { eachFlag, laneCount, printVerdict, takeDriverFlag } from '../build/lib/cli-flags.mjs'
 import { writeFileDeep } from '../build/lib/file-out.mjs'
@@ -108,7 +108,7 @@ const checkCatalog = (cdp, base, { skin, shots, views, part, parts }, timeoutMs)
   if (!rows) throw new Error('目錄頁左邊沒有任何情境可選')
   for (const { key: device } of views) {
     await evalValue(S, `document.querySelector('.devices button[data-key="${device}"]').click()`)
-    for (let i = part; i < rows; i += parts) {
+    for (const i of shareOf(rows, part, parts)) {
       const at = await evalValue(S, `(() => { document.querySelectorAll('.menu button')[${i}].click(); const q = new URLSearchParams(location.search); return q.get('device') + '：' + q.get('at') })()`)
       if (!(await until(S, STAGE_READY, timeoutMs))) throw new Error(`「${at}」舞台上的畫面一直沒有畫好`)
       await nap(SETTLE_MS)
@@ -212,7 +212,7 @@ const run = async () => {
     })),
   ]
   await runLanes({
-    lanes: opts.lanes, jobs: tasks, onError: e => failed.push(`瀏覽器出錯：${e.message}`),
+    lanes: opts.lanes, jobs: tasks, alive: cdp => cdp.alive(), onError: e => failed.push(e.message),
     open: body => {
       const session = makeBrowserSession({ dirs: [] })
       return session.run({ browserPath, tmpPrefix: 'asn-web-check-', fatal: m => { throw new Error(m) }, onError: e => { throw e }, body })
