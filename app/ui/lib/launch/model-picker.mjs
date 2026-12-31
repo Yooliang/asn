@@ -4,12 +4,15 @@ import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { PICK_TEXT, nowText, pickChange, pickModel, pickSections, pickText, startPick } from './model-choices.mjs'
 import { copyManualCommand, modelRecord, submitSwitch } from './model-switch.mjs'
 
-const LONG_NAME = 16
+const LONG_NAME = 24
+const WIDE_NAME = 12
 
 export function pickColumns(section, layout) {
   if (section.key === 'effort') return section.items.length
   if (section.key === 'version') return 3
-  if (section.items.some(i => i.label.length > LONG_NAME)) return 1
+  const longest = Math.max(...section.items.map(i => i.label.length))
+  if (longest > LONG_NAME) return 1
+  if (longest > WIDE_NAME) return 2
   if (section.items.length !== 4) return 3
   return layout === 'stack' ? 2 : 4
 }
@@ -27,7 +30,7 @@ export const AsnModelPicker = {
   setup(props, { emit }) {
     const { ref, reactive, computed, onMounted, onBeforeUnmount, watch } = globalThis.Vue
     const name = props.friend.agent || props.friend.nick || ''
-    let gone = false
+    const gone = new AbortController()
     const found = ref(null)
     const sel = ref(null)
     const run = reactive({ busy: false, done: '', error: '', manual: '', copied: false })
@@ -35,10 +38,10 @@ export const AsnModelPicker = {
     const change = computed(() => (choices.value ? pickChange(choices.value, sel.value) : {}))
     const same = computed(() => !Object.keys(change.value).length)
     const sections = computed(() => pickSections(choices.value, sel.value).map(s => ({ ...s, columns: pickColumns(s, props.layout) })))
-    async function load() {
+    async function load(force = false) {
       found.value = null
-      const st = await props.switcher.query(props.friend, () => gone)
-      if (gone) return
+      const st = await props.switcher.query(props.friend, { signal: gone.signal, force })
+      if (gone.signal.aborted) return
       if (st.state === 'none') console.info('[ASN] no window to switch the model in', st.reason)
       if (st.choices) sel.value = startPick(st.choices)
       found.value = st
@@ -54,8 +57,8 @@ export const AsnModelPicker = {
       await submitSwitch(run, () => props.switcher.run(st, want), r => props.onRecord?.({ friendId, ...modelRecord(name, r) }))
     }
     watch(() => run.busy, on => emit('busy', on), { flush: 'sync' })
-    onMounted(load)
-    onBeforeUnmount(() => { gone = true })
+    onMounted(() => load())
+    onBeforeUnmount(() => gone.abort())
     return { t, T: PICK_TEXT, name, found, sel, run, choices, same, sections, load, pick, submit, nowText, pickText, copy: () => copyManualCommand(run) }
   },
   template: `<asn-dialog :layout="layout" :class="layout === 'stack' ? 'm-body' : ''" :title="T.title" :busy="run.busy" @close="!run.busy && $emit('close')">
@@ -72,7 +75,7 @@ export const AsnModelPicker = {
     </template>
     <template v-else>
       <asn-note v-if="choices">{{ t('model.now_is', { name }) }} <strong>{{ nowText(choices) }}</strong></asn-note>
-      <asn-note kind="warn" v-if="found.reason" :action-label="t('model.again')" @action="load">{{ found.reason }}</asn-note>
+      <asn-note kind="warn" v-if="found.reason" :action-label="t('model.again')" @action="load(true)">{{ found.reason }}</asn-note>
       <template v-if="choices">
         <div class="mp-sec" v-for="s in sections" :key="s.key" role="group" :aria-label="s.label" :data-pick="s.key">
           <div class="mp-name" aria-hidden="true">{{ s.label }}</div>

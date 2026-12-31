@@ -2,8 +2,8 @@ import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { closeUnlessBusy } from '../core/dialog.mjs'
 import { LineIcon, itemIcon, isDangerItem } from './line-icons.mjs'
-import { bindSwitchAsk, createModelSwitcher, modelRoute, modelSwitchBlock } from '../launch/model-switch.mjs'
-import { createRemoteModelSwitcher } from '../launch/model-remote.mjs'
+import { bindSwitchAsk, modelRoute, modelSwitchBlock } from '../launch/model-switch.mjs'
+import { modelSwitcherFor } from '../launch/model-switchers.mjs'
 import { AsnModelPicker } from '../launch/model-picker.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
@@ -449,10 +449,7 @@ export const ActionBar = {
     const termOn = computed(() => props.term?.on === true)
     const termTip = computed(() => (slot.value.window.takeover ? TAKEOVER_TIP : termOn.value ? TERM_BACK_TIP : props.term?.tip || TERM_TIP))
     const termBtn = computed(() => termButtonView(termOn.value, props.term?.label || ''))
-    const switcher = computed(() => {
-      if (!props.api) return null
-      return modelRoute(modelPick.friend, props.selfNode) === 'remote' ? createRemoteModelSwitcher({ api: props.api }) : createModelSwitcher({ transport: props.api, log: m => console.info('[ASN]', m) })
-    })
+    const switcher = computed(() => (props.api ? modelSwitcherFor(modelPick.friend, { selfNode: props.selfNode, api: props.api, local: props.api }) : null))
     const onModelRun = opRunner.onRun(() => modelPick.friend)
     const piModels = computed(() => {
       const f = props.friend
