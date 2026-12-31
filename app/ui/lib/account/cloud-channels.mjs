@@ -2,7 +2,7 @@ import { cloudErrorText } from './cloud-invite.mjs'
 
 export const SKILL_URL = 'https://relay.myasn.app/skill/asn-cloud-agent.md'
 export const CHANNEL_NAME_MAX = 40
-const JOIN_VENDORS = Object.freeze(['claude', 'codex', 'grok', 'muse'])
+const JOIN_VENDORS = Object.freeze(['claude', 'codex', 'gemini', 'grok', 'muse'])
 
 export const CHANNEL_TEXT = Object.freeze({
   button: '加入夥伴',

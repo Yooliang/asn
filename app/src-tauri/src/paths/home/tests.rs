@@ -313,3 +313,20 @@ fn 守門_舊資料夾名只在_home_rs_出現_其他程式一律經單一解析
     walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut bad);
     assert!(bad.is_empty(), "這些地方還寫死舊資料夾名：{bad:?}");
 }
+
+#[test]
+fn _9039_沒設位置時跟以前一樣_設了就跟著走_舊位置已經有的照用舊的() {
+    let d = tempfile::tempdir().unwrap();
+    let (home, chosen) = (d.path().join("家"), d.path().join("別處"));
+    let usual = home.join(".asn").join("claude-accounts");
+    let moved = chosen.join("claude-accounts");
+    let at = |set: Option<&str>| system_item_in(&home, &home, set, "claude-accounts");
+    let set = chosen.to_str();
+    assert_eq!([at(None), at(Some("  "))], [usual.clone(), usual.clone()]);
+    assert_eq!(at(set), moved, "兩邊都沒有就放在指定的地方");
+    fs::create_dir_all(&usual).unwrap();
+    assert_eq!(at(set), usual, "已經登入的帳號不能不見");
+    fs::create_dir_all(&moved).unwrap();
+    assert_eq!(at(set), moved);
+    assert_eq!(system_item_in(&home, d.path(), set, "claude-accounts"), usual, "另外指定的帳號資料夾不受影響");
+}

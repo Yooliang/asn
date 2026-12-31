@@ -30,15 +30,13 @@ pub(super) fn cj_path(home: &Path) -> PathBuf {
 }
 
 pub(super) fn store_root(home: &Path) -> PathBuf {
-    home.join(".asn").join("claude-accounts")
+    crate::home::system_item(home, "claude-accounts")
 }
 
 pub(super) fn backup_dir(home: &Path) -> PathBuf {
-    home.join(".asn").join("claude-backup")
+    crate::home::system_item(home, "claude-backup")
 }
 
-/// email 正規化：去頭尾空白、轉小寫；必須剛好一個 `@`、兩邊都有字、3～120 字，
-/// 不含空白、控制字元或檔名禁用字元。不合格回 None。
 pub fn normalize_email(s: &str) -> Option<String> {
     crate::relay::acct_email(s)
 }
