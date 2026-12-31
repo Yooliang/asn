@@ -127,7 +127,7 @@ test('#4398 身分備註超過上限：建立鈕變灰並說明，不送出；em
     t.flow.openInvite({ type: 'friend', friend: FRIEND }); t.flow.state.consent = true; await t.m.nextTick()
     await t.type('😀'.repeat(AI_NOTE_MAX))
     assert.equal(t.text('.gs-count'), `${AI_NOTE_MAX}/${AI_NOTE_MAX}`)
-    assert.equal(t.findAll('.gs-body .asn-why').length, 0)
+    assert.equal(t.findAll('.gs-body .asn-why:not(.gs-consent-why)').length, 0)
     await t.type('😀'.repeat(AI_NOTE_MAX + 1))
     assert.equal(t.text('.gs-count'), `${AI_NOTE_MAX + 1}/${AI_NOTE_MAX}`)
     assert.equal(t.text('.gs-body .asn-why'), AI_NOTE_TOO_LONG.replace(/\s+/g, ''))

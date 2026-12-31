@@ -1,0 +1,17 @@
+{
+  "reason": "#9247 「邀請成員」縮成四行，細項按了才展開；list-invite-* 是這次新加的情境，list-group-drawer-*-invite* 是同一個畫面。",
+  "scenarios": [
+    "list-group-drawer-1100-invite",
+    "list-group-drawer-390-invite-aero",
+    "list-group-drawer-390-invite-line",
+    "list-group-drawer-390-invite-modern",
+    "list-invite-1100",
+    "list-invite-320-seed",
+    "list-invite-390-aero",
+    "list-invite-390-cards",
+    "list-invite-390-line",
+    "list-invite-390-modern",
+    "list-invite-390-on",
+    "list-invite-390-seed"
+  ]
+}
