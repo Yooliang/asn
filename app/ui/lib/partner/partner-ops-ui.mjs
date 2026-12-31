@@ -281,15 +281,11 @@ export function opDialogText(op, name, device = '', engine = 'claude', { elsewhe
   const where = device ? `在「${device}」上的` : ''
   const title = { info: `${name} 的詳情`, rename: '改名', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }[op] ?? OP_LABEL[op] ?? ''
   switch (op) {
-    case 'model': if (engine === 'acp') return {
-      title, lead: `要把${where}「${name}」換成哪個模型？請輸入模型代號，例如 grok-4.6。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
-      points: ['只能選這位背景夥伴列得出來的模型；不在清單裡會被拒絕，並列出可以選的', 'Grok 直接換，不會重開', '這位背景夥伴正在處理信件時不能換，等它做完再試', '選好的會記下來，重開 ASN 也照新的模型'],
-    }
-    return { title, lead: '', points: [], ok: '切換', auto: false }
     case 'rename': return {
       title, lead: `要把「${name}」改成什麼名字？名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭。`, ok: '改名', auto: false,
       points: engine === 'pi' ? ['視窗不會關，對話保留；pi 重開、接回同一段對話後名字還在', 'pi 正在工作時會先排隊，做完這一輪就改', '要新版的 pi ASN 擴充；舊的會請你先更新']
-        : engine === 'acp' ? ['對話保留，這位背景夥伴會短暫重開（幾秒）', '寄給舊名字的信，7 天內會轉給新名字', '正在處理信件時不能改，等它做完再試'] : [],
+        : engine === 'acp' ? ['對話保留，這位背景夥伴會短暫重開（幾秒）', '寄給舊名字的信，7 天內會轉給新名字', '正在處理信件時不能改，等它做完再試']
+        : engine === 'codex' ? [t('rename.codex_keeps_window'), t('rename.codex_footer_later')] : [],
     }
     case 'close': if (engine === 'acp') return { title, lead: `要關閉${where}「${name}」嗎？它在背景執行、沒有視窗；關閉後這次不再收信，名單上留著、顯示「已停止」，按「重開」或重啟 ASN 後會恢復。`, points: [], ok: '關閉視窗', auto: false }
       return { title, lead: `關掉「${name}」${where}視窗？對話記錄會留著。`, points: [], ok: '關閉視窗', auto: false }
@@ -340,7 +336,7 @@ export const PartnerOpDialog = {
     const { ref, reactive, computed, onMounted, onBeforeUnmount } = globalThis.Vue
     const name = props.friend.agent || props.friend.nick
     const text = computed(() => opDialogText(props.op, name, props.friend.device, dialogEngine(props.friend), { elsewhere: !props.selfNode || props.friend.node !== props.selfNode }))
-    const form = reactive({ newName: name, note: '', ack: false, model: '' })
+    const form = reactive({ newName: name, note: '', ack: false })
     const st = reactive({ phase: 'form', error: '', busy: false, view: null })
     let closed = false
     const typed = ref(false)
@@ -366,7 +362,7 @@ export const PartnerOpDialog = {
       if (isSelfPull) { await submitSelfPull(); return }
       const err = opFormError(props.friend, props.op, form, props.item)
       if (err) { st.error = err; return }
-      if (props.op !== 'info') { st.error = ''; closed = true; emit('run', { op: props.op, input: { newName: form.newName, model: form.model, note: form.note, ack: form.ack } }); emit('close'); return }
+      if (props.op !== 'info') { st.error = ''; closed = true; emit('run', { op: props.op, input: { newName: form.newName, note: form.note, ack: form.ack } }); emit('close'); return }
       st.error = ''; st.busy = true; st.phase = 'progress'
       st.view = opProgressView(null, { op: props.op })
       const v = await runPartnerOp(props.api, props.friend, props.op, form, { onUpdate: x => { if (!closed) st.view = x }, cancelled: () => closed })
@@ -387,8 +383,7 @@ export const PartnerOpDialog = {
     return { text, typed, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew, name, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere }
   },
   template: `
-<asn-dialog :layout="layout" :title="text.title" :backdrop-close="layout !== 'stack' || !typed" @input="typed = true" :initial-focus="isSelfPull || op === 'rename' ? '.set-input' : ''" @close="close">
-  <h2 v-if="layout === 'stack'" class="m-ops-h">{{ text.title }}</h2>
+<asn-dialog :layout="layout" show-title :title="text.title" :backdrop-close="layout !== 'stack' || !typed || st.phase !== 'form'" @input="typed = true" :initial-focus="isSelfPull || op === 'rename' ? '.set-input' : ''" @close="close">
   <template v-if="st.phase === 'form'">
     <p class="asn-lead" v-if="text.lead">{{ text.lead }}</p>
     <label class="op-field" v-if="isSelfPull">名字
@@ -396,9 +391,6 @@ export const PartnerOpDialog = {
     </label>
     <label class="op-field" v-if="op === 'rename'">新名字
       <input class="set-input" type="text" v-model="form.newName" :maxlength="PARTNER_NAME_MAX" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="新名字" @keydown.enter.prevent="submit">
-    </label>
-    <label class="op-field" v-if="op === 'model'">模型
-      <input class="set-input" type="text" v-model="form.model" maxlength="101" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="text.placeholder" aria-label="模型" @keydown.enter.prevent="submit">
     </label>
     <ul class="model-points" v-if="text.points.length"><li v-for="p in text.points" :key="p">{{ p }}</li></ul>
     <label class="op-field op-ack" v-if="text.ack"><input type="checkbox" v-model="form.ack"> {{ text.ack }}</label>

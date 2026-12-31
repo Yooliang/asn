@@ -165,7 +165,7 @@ function pageTwo() {
   const from = html.indexOf('<asn-vendor-login ')
   const end = html.indexOf('</asn-choice-group>', from)
   assert.ok(from > 0 && end > from, '引導畫面跟廠牌清單在同一個對話框的第 2 頁')
-  const prev = html.match(/<asn-button v-else ([^>]*)>〈 上一步<\/asn-button>/)
+  const prev = html.match(/<asn-button v-if="partnerDlg\.step > 1" ([^>]*)>〈 上一步<\/asn-button>/)
   assert.ok(prev, '清單頁的「上一步」')
   return `<div>${html.slice(from, end)}</asn-choice-group></div><asn-button class="next" :disabled="!partnerCanNext" @click="partnerNext">下一步</asn-button><asn-button class="prev" ${prev[1]}>上一步</asn-button></div>`
 }
@@ -285,7 +285,9 @@ test('#6581 還沒安裝的那一列就算是預設那一家，也不會顯示�
   Object.assign(dlg.partnerDlg, { open: true, node: 'self', step: 2, vendor: '', profile: 'claude' })
   const v = await mount()
   try {
-    assert.equal(v.row('Claude').disabled, true)
+    assert.ok(v.row('Claude').classList.contains('off'))
+    await v.click(v.row('Claude'))
+    assert.equal(dlg.partnerDlg.vendor, '', '點了也選不起來')
     assert.ok(!v.row('Claude').classList.contains('on'))
   } finally { v.done(); await closeAll() }
 })

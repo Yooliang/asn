@@ -90,7 +90,7 @@ export const watchConfirmDismiss = (root, busy, cancel) => {
 
 export const AsnDialog = {
   inheritAttrs: false,
-  props: { title: { type: String, required: true }, initialFocus: { type: String, default: '' }, layout: { type: String, default: 'split' }, backdropClose: { type: Boolean, default: true }, busy: { type: Boolean, default: false } },
+  props: { title: { type: String, required: true }, initialFocus: { type: String, default: '' }, layout: { type: String, default: 'split' }, backdropClose: { type: Boolean, default: true }, busy: { type: Boolean, default: false }, showTitle: { type: Boolean, default: false } },
   emits: ['close'],
   setup(props, { emit }) {
     const { onMounted, onBeforeUnmount, ref, nextTick } = globalThis.Vue
@@ -153,7 +153,7 @@ export const AsnDialog = {
   template: `<teleport to="body">
   <div v-if="layout === 'stack'" class="m-ops sheet" :class="{ 'is-drag': phase === 'drag', 'is-settle': phase === 'settle' }" :style="{ '--sheet-dy': dy + 'px' }" @click.self="backdropClose && requestClose()">
     <div class="m-ops-grip" aria-hidden="true" @pointerdown="drag.down" @pointermove="drag.move" @pointerup="drag.up" @pointercancel="drag.cancel" @touchstart.stop @touchmove.stop @touchend.stop><i></i></div>
-    <section class="m-ops-panel" ref="box" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" v-bind="$attrs"><slot></slot></section>
+    <section class="m-ops-panel" ref="box" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" v-bind="$attrs"><h2 v-if="showTitle" class="m-ops-h">{{ title }}</h2><slot></slot></section>
   </div>
   <div v-else class="dlg-back" @mousedown.self="backdropClose && requestClose()">
     <div class="dlg" ref="box" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" v-bind="$attrs">

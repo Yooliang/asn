@@ -4,12 +4,14 @@ import { HEADLESS_ON_HINT, closedReasonOf, modernPageNames } from './partner-lau
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
+import { codexManageOn } from '../core/flags.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { isSuspended } from '../notice/suspended.mjs'
 import { formatCount } from '../i18n/format.mjs'
 import { USAGE_TEXT } from '../usage/usage-model.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
+import { effortLabel } from '../launch/model-choices.mjs'
 import { t } from '../i18n/t.mjs'
 import { engineLabel } from '../roster/tabs.mjs'
 import { slashCommandOf } from '../chat/slash.mjs'
@@ -73,6 +75,11 @@ const PI_WHY = {
   info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
   get [NEW_CHAT_OP]() { return REASON.newChatWho },
+  restart: REASON.restartOnlyAcp,
+}
+export const CODEX_OPS = ['info', 'rename', 'close']
+const CODEX_WHY = {
+  get model() { return t('ops.codex_no_model') },
   restart: REASON.restartOnlyAcp,
 }
 const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
@@ -139,10 +146,8 @@ export function sharedWhy(items) {
   return { notes, rows }
 }
 
-/** 能喚醒的引擎（#468）：大按鈕的「喚醒」與名單保留離線列共用 */
-export const WAKE_ENGINES = Object.freeze(['claude', 'pi'])
+export const WAKE_ENGINES = Object.freeze(['claude', 'pi', ...(codexManageOn() ? ['codex'] : [])])
 
-// 這位夥伴屬於哪一類：claude（名單沒寫引擎也算）、acp、cloud、pi，其他（Codex 等）回 other
 export function partnerEngine(friend) {
   const engine = String(friend?.engine ?? '').trim().toLowerCase()
   const kind = String(friend?.kind ?? '').trim().toLowerCase()
@@ -152,6 +157,7 @@ export function partnerEngine(friend) {
   if (!engine || engine === 'claude') return 'claude'
   if (ACP_ENGINES.has(engine) || engine === 'grok') return 'acp'
   if (engine === 'pi') return 'pi'
+  if (engine === 'codex' && codexManageOn()) return 'codex'
   return 'other'
 }
 
@@ -182,7 +188,7 @@ export const cloudTakesOps = (friend, ctx = {}) => Number(ctx.machines?.[friend?
 export function isManageable(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return false
   const e = partnerEngine(friend)
-  return e === 'claude' || e === 'acp' || e === 'pi' || (e === 'cloud' && cloudTakesOps(friend, ctx))
+  return e === 'claude' || e === 'acp' || e === 'pi' || e === 'codex' || (e === 'cloud' && cloudTakesOps(friend, ctx))
 }
 
 export const MENU_GROUPS = Object.freeze([[INTERRUPT_OP, 'resume', 'restart'], ['model', 'info', 'rename', 'handover', NEW_CHAT_OP], ['close']])
@@ -214,6 +220,12 @@ function itemReason(key, friend, engine, offline, ctx) {
     if (!PI_OPS.includes(key)) return PI_WHY[key]
     if (offline) return `這個 pi 視窗已離線，現在不能「${label}」`
     return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx) || (key === INTERRUPT_OP && !mayBeWorking(friend) ? REASON.notWorking : '')
+  }
+  if (engine === 'codex') {
+    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
+    if (!CODEX_OPS.includes(key)) return CODEX_WHY[key] ?? REASON.otherEngine
+    if (offline) return t('ops.codex_offline', { action: label })
+    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
   }
   if (engine === 'acp') {
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
@@ -284,9 +296,6 @@ export function opFormError(friend, op, input = {}, item = null) {
     if (!NAME_RE.test(n)) return NAME_RULE_ERR
     if (sameAsCurrentName(friend, n)) return '新名字和現在一樣'
   }
-  if (op === 'model' && partnerEngine(friend) === 'pi') { if (!piModelWire(input.model)) return PI_MODEL_HINT }
-  else if (op === 'model' && partnerEngine(friend) === 'acp') { if (!ACP_MODEL_RE.test(String(input.model ?? '').trim())) return ACP_MODEL_HINT }
-  else if (op === 'model' && !MODEL_RE.test(String(input.model ?? '').trim())) return '請選一個模型（只能用英數與 . _ [ ] -）'
   if (op === 'handover' && isGrokAdoptable(friend) && input.ack !== true) return '請先勾選確認：接手後要先關掉終端機那個 grok'
   if (op === 'handover' && isPiAdoptable(friend) && input.ack !== true) return '請先勾選確認：會先關掉原本的 pi'
   if (op === 'handover' && String(input.note ?? '').trim().length > NOTE_MAX) return OP_TEXT.noteTooLong
@@ -591,6 +600,8 @@ export function infoRows(result, friend = null) {
   add('PID', Number.isInteger(pid) && pid > 0 ? pid : '')
   const model = pick(r, 'model')
   add('模型', model != null ? short(model, 80) : '')
+  const effort = pick(r, 'effort')
+  add(t('model.effort'), typeof effort === 'string' ? short(effortLabel(effort), 20) : '')
   const engine = pick(r, 'engine')
   add('引擎', engine != null ? engineText(String(engine).trim().toLowerCase()) : '')
   const cwd = pick(r, 'cwd', 'workdir', 'work_dir')

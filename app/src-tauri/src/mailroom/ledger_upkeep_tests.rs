@@ -1,7 +1,7 @@
 use super::inbox_ledger::seq_of;
 use super::ledger_cloud::*;
 use super::ledger_desk::*;
-use super::ledger_files::Access;
+use super::ledger_files::{Access, Ledger};
 use super::ledger_kit_tests::*;
 use super::ledger_process_tests::{all_ok, child, numbers};
 use super::ledger_upkeep::*;
@@ -143,6 +143,25 @@ fn 清除_整台清到只剩鎖檔_只清本人就別人照舊() {
     assert_eq!(names, vec![std::ffi::OsString::from("r1.lock")]);
     assert_eq!(std::fs::read_dir(d.ledger.root.join("archive")).unwrap().count(), 0);
     assert_eq!(ok(ledger_boot(&w))["rooms"], json!({}));
+}
+
+#[test]
+fn 搬進個人資料夾之後_舊位置留的那份跟著清_別人的那份不碰() {
+    let d = desk();
+    d.with_letters(&d.writer(), 1);
+    std::fs::write(d.ledger.root.join("accounts.json"), "{}").unwrap();
+    let at = |node: &str| crate::person::Person::of(d.home.path(), node);
+    assert_eq!(at("w01").move_in(1).len(), 1);
+    let (mine, other) = (Ledger::at(&at("w01").home_of("ledger")), Ledger::at(&at("w02").home_of("ledger")));
+    let left = |ledger: &Ledger| (ledger.root.join("accounts.json").exists(), ledger.file("r1", "jsonl").exists());
+    assert!(mine.root != d.ledger.root && other.root != d.ledger.root);
+    ok(ledger_forget(&other));
+    ok(other.write_once(|w| Ok(ledger_wipe(w))).ok().unwrap());
+    assert_eq!([left(&mine), left(&d.ledger)], [(true, true), (true, true)]);
+    ok(ledger_forget(&mine));
+    assert_eq!([left(&mine), left(&d.ledger)], [(false, true), (false, true)], "登出只清帳號清單");
+    ok(mine.write_once(|w| Ok(ledger_wipe(w))).ok().unwrap());
+    assert_eq!([left(&mine), left(&d.ledger)], [(false, false), (false, false)], "這台被移除就整份清掉");
 }
 
 #[test]
