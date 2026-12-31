@@ -216,7 +216,7 @@ fn _3410_muse_自己在終端機開的列得進名單_型號只送認得的字_�
         let v: Vec<String> = cmd.split(' ').map(String::from).collect();
         scan(&[ProcInfo { pid: 7, ppid: 1, exe: v[0].clone(), cmdline: v, start_secs: None, light: false }], 999).first().map(|a| (a.engine.clone(), a.name()))
     };
-    let seen = |name: &str| Some(("muse-code".to_string(), name.to_string()));
+    let seen = |line: &str| Some(("muse-code".to_string(), line.to_string()));
     assert_eq!(one("muse --model muse-spark-1.2-acme"), seen("muse · muse spark 1.2 #7（前景）"));
     assert_eq!((one("muse.exe exec fix"), one("/home/u/.local/bin/muse-bin-1.4.0 acp")), (seen("muse #7（背景）"), seen("muse #7（背景）")));
     assert_eq!((one("muse login"), one("muse --version"), one("musescore a.mscz")), (None, None, None));
