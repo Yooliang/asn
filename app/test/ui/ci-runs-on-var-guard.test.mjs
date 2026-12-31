@@ -115,7 +115,7 @@ test('#6972 守門自我測試：改壞任一條都要紅（改的是記憶體�
   assert.ok(broken('asn-linux-build.yml', "      max-parallel: ${{ ((", "      max-parallel: ${{ (github.head_ref == 'x' && ((") > 0, '同時跑的份數條件和 runs-on 不是同一句')
   assert.ok(broken('asn-linux-build.yml', '      max-parallel:', '      max-parallel-off:') > 0, '拿掉資料庫測試同時跑的份數')
   assert.ok(moved('asn-release.yml', 'attest', ub) > 0, '發版的工作搬走')
-  for (const j of ['windows-check', 'windows-real']) assert.ok(moved('asn-linux-build.yml', j, expr('windows-latest')) > 0, `Windows 的 ${j} 搬走`)
+  assert.ok(moved('asn-linux-build.yml', 'windows-check', expr('windows-latest')) > 0, 'Windows 的 windows-check 搬走')
   assert.ok(moved('wezterm-build.yml', 'cycle-test', ub) > 0, 'ubuntu-22.04 的工作搬走')
   assert.ok(moved('console-deploy.yml', 'console-deploy', expr('ubuntu-latest')) > 0, '有密鑰的部署工作搬走')
   assert.ok(moved('asn-issue-status.yml', 'merged', ub) > 0, '單的狀態自動換搬走')

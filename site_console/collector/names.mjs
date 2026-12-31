@@ -29,7 +29,6 @@ const JOBS = {
   'android-check': ['手機版編譯', 'build'],
   'android-kotlin': ['Android 測試', 'test'],
   'windows-check': ['Windows 版檢查', 'build'],
-  'windows-real': ['Windows 版實機測試', 'test'],
   'smoke-ui': ['開畫面試跑', 'test'],
   'smoke-ui-gate': ['開畫面試跑（彙總）', 'test'],
   'linux-build-gate': ['編譯與測試（彙總）', 'build'],

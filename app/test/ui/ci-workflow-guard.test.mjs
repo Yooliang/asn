@@ -169,8 +169,8 @@ const splitJobProblems = src => {
   const RUST = /^\s+if: \$\{\{ needs\.scope\.outputs\.rust == 'true' \}\}\s*$/
   const RUST_PACK = /^    if: \$\{\{ needs\.scope\.outputs\.rust == 'true' && \(github\.event_name != 'pull_request' \|\| startsWith\(github\.head_ref, 'pack\/'\)\) \}\}\s*$/
   const WINDOWS = /^\s+if: \$\{\{ needs\.scope\.outputs\.windows == 'true' \}\}\s*(#.*)?$/
-  const SCOPED = { 'bridge-check': RUST, 'headless-test': RUST, 'android-check': RUST, 'rust-check': RUST, 'rust-test': RUST_PACK, 'windows-check': WINDOWS, 'windows-real': WINDOWS, 'android-kotlin': /^\s+if: \$\{\{ needs\.scope\.outputs\.android == 'true' \}\}\s*(#.*)?$/, 'smoke-ui': /^\s+if: \$\{\{ needs\.scope\.outputs\.smoke == 'true' \}\}\s*(#.*)?$/, 'sql-tests': /^\s+if: \$\{\{ needs\.scope\.outputs\.sql == 'true' \}\}\s*(#.*)?$/ }
-  for (const j of ['smoke-ui', 'windows-check', 'windows-real', 'android-kotlin', 'sql-tests', 'bridge-check', 'headless-test', 'android-check', 'rust-check', 'rust-test', 'build']) {
+  const SCOPED = { 'bridge-check': RUST, 'headless-test': RUST, 'android-check': RUST, 'rust-check': RUST, 'rust-test': RUST_PACK, 'windows-check': WINDOWS, 'android-kotlin': /^\s+if: \$\{\{ needs\.scope\.outputs\.android == 'true' \}\}\s*(#.*)?$/, 'smoke-ui': /^\s+if: \$\{\{ needs\.scope\.outputs\.smoke == 'true' \}\}\s*(#.*)?$/, 'sql-tests': /^\s+if: \$\{\{ needs\.scope\.outputs\.sql == 'true' \}\}\s*(#.*)?$/ }
+  for (const j of ['smoke-ui', 'windows-check', 'android-kotlin', 'sql-tests', 'bridge-check', 'headless-test', 'android-check', 'rust-check', 'rust-test', 'build']) {
     const t = jobText(src, j)
     const okIf = SCOPED[j] ?? PR_SKIP
     if (t !== null && (t.match(/^    if:.*$/gm) ?? []).some(l => !okIf.test(l))) problems.push(`${j} job 層級的 if: 只准是「PR 不跑」或讀 scope（${j} 在主線層必須照跑）`)
@@ -258,7 +258,6 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   assert.ok(splitJobProblems(src.replace(RUST_PACK_IF, "${{ needs.scope.outputs.rust == 'true' && github.event_name == 'pull_request' }}")).some(p => /rust-test job 層級/.test(p)), 'rust-test 在主線不跑')
   assert.ok(splitJobProblems(src.replace(`  rust-check:\n${jobText(src, 'rust-check')}`, '')).some(p => /沒有 rust-check job/.test(p)), '拿掉 rust-check')
   assert.ok(splitJobProblems(src.replace("        if: ${{ github.event_name == 'pull_request' }}\n        run: node ../release/prep.mjs\n", '        run: echo\n')).some(p => /要先跑 prep/.test(p)), 'rust-test 拿掉 prep')
-  assert.ok(splitJobProblems(src.replace(/(  windows-real:\n    needs: scope\n    if: [^\n]*)outputs\.windows/, '$1outputs.android')).some(p => /windows-real job 層級/.test(p)), 'windows-real 讀錯 scope 輸出')
   for (const j of ['bridge-check', 'headless-test', 'android-check', 'rust-check']) {
     const t = jobText(src, j)
     assert.ok(t, `找不到 ${j}`)
