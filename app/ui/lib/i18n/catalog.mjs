@@ -41,6 +41,8 @@ export const CATALOG = {
   "chat.ask_group": { "zh-Hant": "要不要放行", "en": "Allow this request?" },
   "chat.back_to_rooms": { "zh-Hant": "回群組清單", "en": "Back to groups" },
   "chat.line_too_often": { "zh-Hant": "開得太頻繁了，請五分鐘後再來", "en": "You've opened this too often. Come back in five minutes." },
+  "chat.model_missed": { "zh-Hant": "原本選的 {wanted} 沒起來，這次用 {used}", "en": "{wanted}, the model you picked, didn't start. Using {used} this time" },
+  "chat.model_missed_default": { "zh-Hant": "原本選的 {wanted} 沒起來，這次用預設的型號", "en": "{wanted}, the model you picked, didn't start. Using the default model this time" },
   "chat.no_such_message": { "zh-Hant": "群組裡還沒有第 {n} 則。", "en": "Message {n} isn't in this group yet." },
   "chat.note_model_ambiguous": { "zh-Hant": "：沒有成功：有好幾個提供者都有這個模型，請用「提供者/模型」指定", "en": ": didn't work: several providers have this model. Use provider/model" },
   "chat.note_model_no_key": { "zh-Hant": "：沒有成功：這個模型在這台電腦的 pi 沒有設定金鑰，不能用", "en": ": didn't work: pi on this computer has no key for this model" },

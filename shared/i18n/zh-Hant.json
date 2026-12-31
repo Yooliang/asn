@@ -39,6 +39,8 @@
   "chat.ask_group": "要不要放行",
   "chat.back_to_rooms": "回群組清單",
   "chat.line_too_often": "開得太頻繁了，請五分鐘後再來",
+  "chat.model_missed": "原本選的 {wanted} 沒起來，這次用 {used}",
+  "chat.model_missed_default": "原本選的 {wanted} 沒起來，這次用預設的型號",
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
   "chat.note_model_ambiguous": "：沒有成功：有好幾個提供者都有這個模型，請用「提供者/模型」指定",
   "chat.note_model_no_key": "：沒有成功：這個模型在這台電腦的 pi 沒有設定金鑰，不能用",
