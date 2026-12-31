@@ -2,9 +2,10 @@ use super::prompt::{cap_tail, clean_text, AnswerKey, ScreenPrompt};
 use super::{TermOption, PROMPT_TEXT_CHARS};
 use crate::text_clip::clip_chars;
 
-const EDGE: char = '┃';
+pub(in crate::launch) const EDGE: char = '┃';
 const PICK_FOOTERS: [&str; 2] = ["Tab:next option", "Tab:next answer"];
-const HINTS: [&str; 2] = ["←/→ widen/narrow scope", "↑/↓ navigate"];
+pub(in crate::launch) const ASK_HINT: &str = "↑/↓ navigate";
+const HINTS: [&str; 2] = ["←/→ widen/narrow scope", ASK_HINT];
 
 struct Row {
     key: Option<char>,
