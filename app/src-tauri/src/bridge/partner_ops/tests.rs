@@ -3395,7 +3395,7 @@ const SID_PI: &str = "01a19067-d6cf-72d2-8995-c9e714ffa73b";
 
 #[test]
 fn 對話編號像不像_pi() {
-    assert!(looks_like_pi_sid(SID_PI));
+    use super::engines::pi_session::looks_like_pi_sid; assert!(looks_like_pi_sid(SID_PI));
     assert!(!looks_like_pi_sid("aaaaaaaa-1111-4222-8333-444444444444"), "v4 是 Claude 的");
     assert!(!looks_like_pi_sid(SID_A) && !looks_like_pi_sid(SID));
     assert!(!looks_like_pi_sid("01a19067-d6cf-72d2-8995-c9e714ffa73"), "長度不對");
@@ -3405,10 +3405,10 @@ fn 對話編號像不像_pi() {
 #[test]
 fn pi_喚醒_還沒講過話_說沒有紀錄檔_不說壞掉() {
     let r = rig(Opt::default());
-    put_pi_file(&r, SID_A, SID_A); // sessions 資料夾在，只是沒有這個編號
+    put_pi_file(&r, SID_A, SID_A);
     *r.env.cfg.lock().unwrap() = Ok(pi_adopt_cfg(&r));
     let res = resume(&r, "Pi妹妹", SID_PI);
-    assert_eq!((res.status, res.detail.as_str()), ("failed", PI_NEVER_TALKED));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", super::engines::pi_session::never_talked()));
     assert!(res.detail.contains("還沒講過話") && res.detail.contains("開新的夥伴"));
     assert!(r.env.pi_launched.lock().unwrap().is_empty());
 }
@@ -3419,7 +3419,7 @@ fn pi_喚醒_設定資料夾不在_說找不到設定資料夾並提示環境變
     *r.env.cfg.lock().unwrap() = Ok(pi_adopt_cfg(&r));
     assert!(!r.env.pi_home.join(".pi").join("agent").join("sessions").exists());
     let res = resume(&r, "Pi妹妹", SID_PI);
-    assert_eq!(res.detail, PI_NO_AGENT_DIR);
+    assert_eq!(res.detail, super::engines::pi_session::no_agent_dir());
     assert!(res.detail.contains("PI_CODING_AGENT_DIR"));
 }
 
