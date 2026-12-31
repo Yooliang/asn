@@ -41,7 +41,7 @@ fn put_in(f: &Fx, room: &str, seats: &[&str], read_seq: u64, since: u64, views: 
 
 fn partner_fx(url: &str) -> Fx {
     let f = fx(url, Some("T-視窗甲"));
-    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None };
+    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None, own_only: false };
     directory_snapshot::sync(&f.work(), &[e]).unwrap();
     f
 }

@@ -150,7 +150,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let rows = act(&Ledger::at(&env.person_home("ledger")), &member, &a, crate::heartbeat::now_ms() as i64);
     let nothing = rows.as_ref().map_or_else(|e| e.code == 3, Vec::is_empty);
     if nothing && partner.is_none() {
-        return Err(Fail::new(2, UNKNOWN_PARTNER));
+        return Err(super::owner::absent_or(env, Fail::new(2, UNKNOWN_PARTNER)));
     }
     for line in rows? {
         io.outln(&line.to_string());

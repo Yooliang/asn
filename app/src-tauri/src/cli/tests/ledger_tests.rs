@@ -16,7 +16,7 @@ fn letter(n: u32) -> String {
 
 fn desk_at(url: &str, seat: &str) -> Fx {
     let f = fx(url, Some("T-視窗甲"));
-    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None };
+    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None, own_only: false };
     directory_snapshot::sync(&f.work(), &[e]).unwrap();
     let w = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     let book = json!({ "room": ROOM });
@@ -82,6 +82,30 @@ fn _5162_回信寄成功_同一封在帳本記成做完並已回_沒寄成或不
     assert_eq!((c, err.as_str()), (0, ""));
     let added: Vec<_> = lines(&events()[before.len()..]).iter().map(|e| json!([e["e"], e["seq"]])).collect();
     assert_eq!(added, [json!(["done", 2]), json!(["replied", 2])]);
+}
+
+#[test]
+fn _9040_換人登入後_開著的視窗查帳本和回信記帳_動的還是開它的人的資料夾() {
+    let b = Fake::start(|r, _| match r.action().as_str() {
+        "send" => Resp::json(200, json!({ "id": letter(9) })),
+        _ => Resp::json(404, json!({ "error": "not_found" })),
+    });
+    let mut f = desk_at(&b.url(), &format!("p:{ME}"));
+    let mine = f.env.person_home("ledger");
+    let e = Entry { own_only: true, ..directory_snapshot::read(&f.work(), CLAUDE_PID).unwrap() };
+    directory_snapshot::sync(&f.work(), &[e]).unwrap();
+    std::fs::write(f.rh().join("Y.key"), "fake-yi-key").unwrap();
+    std::fs::write(f.rh().join("node"), "Y").unwrap();
+    f.env.relay_id = None;
+    f.env.owner.on = true;
+    let (c, out, err) = go(&f.env, &["ledger", "list"], "");
+    assert_eq!((c, lines(&out).len()), (0, 1), "{err}");
+    let events = || std::fs::read_to_string(mine.join("ledger").join("rooms").join(format!("{ROOM}.ledger.jsonl"))).unwrap_or_default();
+    let before = events();
+    let (c, _, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "回", "--no-reply", "--reply-to", &letter(2)], "");
+    assert_eq!((c, err.as_str()), (0, ""));
+    assert_eq!(lines(&events()[before.len()..]).iter().map(|e| e["e"].clone()).collect::<Vec<_>>(), [json!("done"), json!("replied")]);
+    assert_eq!((mine, f.rh().join("machine-Y").join("ledger").exists()), (f.work(), false));
 }
 
 #[test]
