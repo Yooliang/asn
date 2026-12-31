@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { ROW_LINE_TEXT, rowLineOf } from '../../ui/lib/partner/row-line.mjs'
+import { AsnDeviceDetail } from '../../ui/parts/device-detail.mjs'
+import { mountComponent } from '../helpers/render.mjs'
 import { withCodes } from '../fake-relay.mjs'
 
 const member = (extra = {}) => ({ name: '甲', status: 'idle', cwd_label: '我的服務', engine: 'service', detail: null, ...extra })
@@ -25,9 +27,20 @@ test('_9281_第二行選帳號或額度_自訂服務不寫成認不出帳號_別
   }
 })
 
-test('_9281_整台只有自訂服務_設備頁不寫成還沒回報_沒有夥伴的照舊', () => {
-  const dev = agents => buildDeviceTree({ friends: friendsOf(...agents) }).find(d => d.key === 'H')
-  assert.equal(dev([member()]).empty, '這台只有自訂服務的夥伴，不用登入廠商')
-  assert.equal(dev([member(), member({ name: '丙', engine: 'codex' })]).empty, '')
-  assert.equal(dev([member({ engine: null })]).empty, '這台設備還沒有回報任何廠商')
+test('_9281_整台只有自訂服務_授權分頁畫出不用登入_不列四家_電腦手機都一樣_有別家照舊', () => {
+  const auth = (agents, layout) => {
+    const dev = buildDeviceTree({ friends: friendsOf(...agents) }).find(d => d.key === 'H')
+    const m = mountComponent(AsnDeviceDetail, { dev, layout, pane: 'auth' })
+    const out = { text: m.container.textContent, cards: m.container.querySelectorAll('.dv-auth .set-card').length }
+    m.unmount()
+    return out
+  }
+  for (const layout of ['split', 'stack']) {
+    const only = auth([member()], layout)
+    assert.equal(only.cards, 0)
+    assert.ok(only.text.includes('這台只有自訂服務的夥伴，不用登入廠商'), only.text)
+    const mixed = auth([member(), member({ name: '丙', engine: 'codex' })], layout)
+    assert.equal(mixed.cards, 4)
+    assert.ok(!mixed.text.includes('不用登入廠商'))
+  }
 })
