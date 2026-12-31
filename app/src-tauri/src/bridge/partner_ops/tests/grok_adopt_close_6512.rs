@@ -21,6 +21,12 @@ impl FakeTerm {
     fn open_nothing(&self) {
         *self.on_open.lock().unwrap() = None;
     }
+    pub(super) fn when_ready(&self, f: impl Fn() + Send + 'static) {
+        *self.on_ready.lock().unwrap() = Some(Box::new(move || {
+            f();
+            Ok(())
+        }));
+    }
     pub(super) fn ready(&self) -> Result<(), String> {
         self.on_ready.lock().unwrap().as_ref().map_or(Ok(()), |f| f())
     }
@@ -64,7 +70,7 @@ pub(super) fn adopt_run(r: &Rig, entry: &str) -> OpResult {
     r.run("handover", json!({ "name": entry }))
 }
 
-fn untouched(r: &Rig, why: &str) {
+pub(super) fn untouched(r: &Rig, why: &str) {
     assert!(r.terminated().is_empty() && r.os().closed.lock().unwrap().is_empty(), "{why}：原本的程序不能動");
     assert!(r.env.grok_term.opened.lock().unwrap().is_empty(), "{why}：不能開終端");
 }
@@ -282,6 +288,8 @@ fn _6515_背景跑的_grok_不能接手_包括_asn_自己的工作者() {
         ("grok -p 整理這個資料夾", None, true),
         ("grok --single 整理這個資料夾", None, true),
         ("grok --single=整理這個資料夾", None, true),
+        ("grok --prompt-file todo.txt", None, true),
+        ("grok --prompt-json=[]", None, true),
         ("grok", Some(false), true),
         ("grok", Some(true), false),
         ("grok", None, false),

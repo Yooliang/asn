@@ -133,7 +133,7 @@ export { isProcessEntry } from '../roster/roster.mjs'
 export const PROCESS_WHY = '只能顯示，不能管理'
 
 export const ADOPT_LABEL = '接手'
-export const ADOPT_ACK = '我已了解：會先關掉終端機那個 grok；ASN 看不到它忙不忙，正在做的事會被中斷'
+export const ADOPT_ACK = '我已了解：會先關掉終端機那個 grok；看不出它忙不忙的時候，正在做的事會被中斷'
 export const isGrokAdoptable = f => isProcessEntry(f) && /^grok\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const isPiAdoptable = f => isProcessEntry(f) && /^pi\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#\d+(（前景）)?\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const SELF_PULL_LABEL = '接進收發室'

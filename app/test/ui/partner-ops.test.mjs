@@ -48,7 +48,7 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
   const f = GROK()
   const item = menuItems(f, ctx).find(i => i.key === 'handover')
   assert.match(ADOPT_ACK, /會先關掉終端機那個 grok/)
-  assert.match(ADOPT_ACK, /看不到它忙不忙，正在做的事會被中斷/)
+  assert.match(ADOPT_ACK, /看不出它忙不忙的時候，正在做的事會被中斷/)
   assert.match(opFormError(f, 'handover', { note: '' }, item), /勾選/)
   assert.equal(opFormError(f, 'handover', { ack: true }, item), '')
   assert.equal(opFormError(W('H', '小文'), 'handover', {}, menuItems(W('H', '小文'), ctx).find(i => i.key === 'handover')), '', '一般夥伴不受影響')

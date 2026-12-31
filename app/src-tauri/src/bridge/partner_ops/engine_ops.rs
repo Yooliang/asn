@@ -323,7 +323,7 @@ impl PartnerOps {
     }
 
     pub(super) fn execute_adopt(&self, op: &Op, pid: u32) -> OpResult {
-        use super::engines::grok_adopt as ga;
+        use super::engines::{grok_adopt as ga, grok_busy::{doing, Doing}};
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }
@@ -381,6 +381,11 @@ impl PartnerOps {
         let allowed = switch::kill_set_with(&table, pid, host, os.own_pid(), &|p| os.started_ms(p));
         if !allowed.contains(&pid) {
             return failed(crate::i18n::text("zh-Hant", "partner.adopt_protected", &[]));
+        }
+        match doing(&home, &found.session_id) {
+            Doing::Nothing => {}
+            Doing::Working => return failed(crate::i18n::text("zh-Hant", "partner.adopt_busy", &[])),
+            Doing::Asking => return failed(crate::i18n::text("zh-Hant", "partner.adopt_asking", &[])),
         }
         self.stage(op, "closing");
         if let Err(e) = switch::close_session(os, &self.env.timing(), pid, &allowed, host, host.is_some()) {
