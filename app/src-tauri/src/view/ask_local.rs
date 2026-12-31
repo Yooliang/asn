@@ -16,7 +16,7 @@ use crate::launch::term::LiveTerms;
 use crate::partner::id::PartnerId;
 
 #[tauri::command]
-pub(crate) async fn partner_ask_offer(app: State<'_, crate::App>, terms: State<'_, Arc<LiveTerms>>, partner_id: PartnerId, lang: String) -> Result<Option<Value>, String> {
+pub(crate) async fn partner_ask_offer(app: State<'_, crate::App>, terms: State<'_, Arc<LiveTerms>>, partner_id: PartnerId, lang: Option<String>) -> Result<Option<Value>, String> {
     let waiting = launch::term::askable_partners().contains(&partner_id);
     if !waiting {
         return Ok(None);
@@ -25,7 +25,7 @@ pub(crate) async fn partner_ask_offer(app: State<'_, crate::App>, terms: State<'
     let offer = launch::blocking_timeout(move || Ok(launch::term::partner_phone_offer(&terms, &partner_id).ok().filter(|o| !o.is_login_code()))).await?;
     Ok(offer.map(|o| {
         let mut body = crate::perm_remote::offer_body(&o);
-        launch::screen_reading::add_to(&app.data_dir, &o, &lang, &mut body);
+        launch::screen_reading::add_to(&app.data_dir, &o, lang.as_deref(), &mut body);
         body
     }))
 }
