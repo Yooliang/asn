@@ -755,7 +755,7 @@ mod tests {
         const GUI_ONLY: &[&str] = &[
             "presence.rs", "input_consent.rs", "lib.rs", "main.rs", "rt.rs", "headless.rs", "account.rs", "ads.rs", "tray.rs", "updater.rs", "wins.rs", "shot.rs", "tts.rs", "stt.rs", "usage.rs", "cloud_invite.rs", "android.rs",
             "claude_mod.rs", "claude_accounts.rs", "codex_accounts.rs", "codex_library.rs", "dialog.rs", "desktop.rs", "tests.rs", "claude_auth.rs", "projects.rs", "web_idle.rs", "account_security.rs",
-            "relaunch.rs", "fp_show.rs", "account_switch.rs", "guard.rs",
+            "relaunch.rs", "fp_show.rs", "account_switch.rs", "account_logout.rs", "guard.rs",
             "ask_local.rs", "webview_watch.rs", "ui_scale_cmds.rs", "fixed.rs", "desk_note.rs", "fit_screen.rs",
         ];
         fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {

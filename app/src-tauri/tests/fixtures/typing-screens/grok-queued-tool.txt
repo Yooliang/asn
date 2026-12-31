@@ -1,0 +1,34 @@
+
+  ~/work/demo                                                             105 / 200k │ [Dashboard]
+
+
+     ❯ 工具「run_terminal_command」{"command":"sleep 12; echo hi","description":"等一    4:30 PM
+       下"}
+
+
+     我來做                                                                              4:30 PM
+
+     ◆ Running 等一下
+
+
+
+
+
+
+
+
+
+
+
+    #1 2
+
+    ⠧ 等一下… 6.0s                                                             6.0s ⇣105 [↓][stop]
+
+                                                                       Queued · Enter to send now
+
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ ❯                                                                                            │
+  ╰─────────────────────────────────────────────────────────────────────────────────────── fake ─╯
+
+  Enter:send now  │  Shift+Tab:mode  │  Ctrl+c:cancel  │  Ctrl+b:send to bg  │  Ctrl+;:queue
+
