@@ -297,7 +297,8 @@ fn 視窗與夥伴的框帶什麼種類_信任資料夾是視窗_登入是登入
 fn 守門_名單上的夥伴只用一份名單_進定時請求要過能力閘門() {
     let perm = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("view/perm_remote.rs"));
     let tick = perm.split("pub async fn tick(").nth(1).unwrap().split("\n    }\n").next().unwrap();
-    for need in ["current_offers(", "e.body()", "send_create(", "create_failed("] {
+    assert!(perm.contains("&mut tracker, current_offers(&terms).await, take_due)"), "每一輪問的就是這份名單");
+    for need in ["e.body()", "send_create(", "create_failed("] {
         assert!(tick.contains(need), "tick 要用 {need}");
     }
     let offers = perm.split("async fn current_offers(").nth(1).unwrap().split("\n    }\n").next().unwrap();
