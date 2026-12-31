@@ -160,7 +160,7 @@ mod tests {
     fn 按重新讀取_每家都走真讀取且帶_force_不碰快取() {
         let (r, probed, snapped) = run(None, true, 2);
         assert!(r.is_ok());
-        assert_eq!(probed.len(), Vendor::ALL.len(), "每家都讀一次");
+        assert_eq!(probed.len(), Vendor::here().len(), "每家都讀一次");
         assert!(probed.iter().all(|(_, f)| *f), "按重新讀取＝probe(v, true)，不能是快取：{probed:?}");
         assert!(snapped.is_empty(), "force 時不該走快取快照：{snapped:?}");
     }
@@ -170,7 +170,7 @@ mod tests {
         let (r, probed, snapped) = run(None, false, 2);
         assert!(r.is_ok());
         assert!(probed.is_empty(), "沒按重新讀取就不該讀：{probed:?}");
-        assert_eq!(snapped, Vendor::ALL.to_vec(), "照固定順序各取一次快照");
+        assert_eq!(snapped, Vendor::here(), "照固定順序各取一次快照");
     }
 
     #[test]
@@ -188,7 +188,7 @@ mod tests {
             let (r, _, _) = run(None, force, 250);
             let v = r.unwrap();
             let arr = v["models"].as_array().unwrap();
-            assert_eq!(arr.len(), Vendor::ALL.len());
+            assert_eq!(arr.len(), Vendor::here().len());
             for item in arr {
                 assert_eq!(item["models"].as_array().unwrap().len(), LOCAL_MAX_MODELS, "force={force}：每家只留 200 筆");
             }
@@ -197,7 +197,7 @@ mod tests {
 
     #[test]
     fn 廠牌驗證_不帶是全部_帶了只一家_不合法回錯誤() {
-        assert_eq!(pick_vendors(None).unwrap(), Vendor::ALL.to_vec());
+        assert_eq!(pick_vendors(None).unwrap(), Vendor::here());
         assert_eq!(pick_vendors(Some("gemini")).unwrap(), vec![Vendor::Gemini]);
         assert_eq!(pick_vendors(Some("grok")).unwrap(), vec![Vendor::Grok]);
         for bad in ["", "agy", "Claude", " pi", "pi ", "Grok", "pi;rm", "../pi"] {
