@@ -13,6 +13,7 @@ import { deviceIdentity } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
 import { deviceAsn, isCloudAgentDevice } from './presence.mjs'
 import { ROSTER_TEXT, nodeLabelOf, rosterAccountsOn, rosterLookup, rosterOk, rosterQuota, rosterUseOn, selfClaudeQuota } from '../account/account-roster.mjs'
+import { canSwitchVendor } from '../account/switch-vendors.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, UNSORTED_TEXT, deviceReportStatus, deviceStateLine, engineEvidence, installAction, isCloudNode, loginAction, localReloginAction, authorizeAction, rememberCloud, reportFreshness, reportNote, vendorState } from './device-state.mjs'
 
@@ -44,7 +45,13 @@ function accountView(rows, { loggedOut = false, noLogin = false } = {}) {
   return { text: accountLine(cur), reported: true, extra: others.length ? `另有 ${others.length} 個帳號：${others.map(accountLine).join('、')}` : '' }
 }
 
-export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, roster = null, claudeState = null, selfIsPhone = false, selfIsWeb = false, now = Date.now(), cloudNodes = [], nodeNames = null, realNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
+function codexAccounts(text, saved) {
+  const cur = saved.find(a => a.current === true)
+  const now = cur ? { email: cur.email, plan: cur.plan, current: true } : { email: text, plan: '', current: true }
+  return [now, ...saved.filter(a => a !== cur).map(a => ({ email: a.email, plan: a.plan, current: false }))]
+}
+
+export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, codexSaved = [], roster = null, claudeState = null, selfIsPhone = false, selfIsWeb = false, now = Date.now(), cloudNodes = [], nodeNames = null, realNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
   const friends = deviceFriends(allFriends)
   const rows = launchDeviceRows(friends, { selfNode, nodeNames, nodeOrder, deviceOrder, withMembers: true, cloudOnline }).filter(d => !isWebNode(d.key, nodeKinds) && !(selfIsWeb && d.key === selfNode))
   const look = rosterLookup(roster)
@@ -98,7 +105,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       if (accts.claude.length) keys.add('claude')
       accts.grok = (self.grok ?? []).map(a => ({ email: a.email, plan: '', current: a.current === true }))
       if (accts.grok.length) keys.add('grok')
-      if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = [{ email: self.codex.text, plan: '', current: true }] }
+      if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = codexAccounts(self.codex.text, codexSaved) }
     } else if (rep && !rep.error) {
       const usedNow = rosterUseOn(roster, node)
       for (const a of rep.accounts ?? []) {
@@ -117,7 +124,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       const list = accts[k] ?? []
       const noLogin = k === 'codex' && codexNoLogin
       const v = accountView(list, { loggedOut: isSelf && (k === 'claude' || k === 'codex'), noLogin })
-      const canPick = (k === 'claude' || k === 'grok') && !isSelf && list.length >= 2
+      const canPick = canSwitchVendor(k) && !isSelf && list.length >= 2
       const switchable = canPick && rep?.asnOnline === true
       const via = k === 'pi' ? piBackends(mine) : []
       const note = k === 'gemini' && !list.length ? { note: ROSTER_TEXT.geminiOff } : {}
