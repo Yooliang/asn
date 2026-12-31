@@ -297,7 +297,6 @@ pub struct Ctx {
 pub struct Win {
     pub sid: String,
     pub name: String,
-    /// 已壓縮次數（開窗之後）；輪數＝count＋1
     pub count: u32,
     pub custom_config: bool,
     pub context: Option<Ctx>,
