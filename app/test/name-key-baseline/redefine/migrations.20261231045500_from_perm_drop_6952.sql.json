@@ -1,0 +1,3 @@
+[
+  { "file": "supabase/migrations/20261231045500_from_perm_drop_6952.sql", "fn": "public.asn_relay_group_read", "count": 2, "reason": "重定義：讀群組呼叫 room_reader_perm 不再傳已刪的 from_perm（#6952），簽名不變；認讀者沿用前一版（20261229140000），處數不增加", "task": "E2" }
+]

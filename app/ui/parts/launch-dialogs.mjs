@@ -8,9 +8,9 @@ const KIT = Object.freeze({ AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus
 export const AsnLaunchNotice = {
   name: 'AsnLaunchNotice',
   components: KIT,
-  props: { notice: { type: Object, required: true } },
+  props: { notice: { type: Object, required: true }, layout: { type: String, default: 'split' } },
   emits: ['close', 'go', 'open-log'],
-  template: `<asn-dialog layout="split" :title="notice.title" @close="$emit('close')">
+  template: `<asn-dialog :layout="layout" show-title :title="notice.title" @close="$emit('close')">
     <p class="asn-lead">{{ notice.body }}</p>
     <asn-note v-if="notice.logPath">記錄檔：<code>{{ notice.logPath }}</code></asn-note>
     <asn-actions class="partner-actions">

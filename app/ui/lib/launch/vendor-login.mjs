@@ -59,8 +59,8 @@ export function vendorLoginPlan(row, { local = false, device = '' } = {}) {
   const T = VENDOR_LOGIN_TEXT
   const label = String(row?.label ?? '')
   const viaPi = row?.viaPiOnly === true
-  if (local) return { tool: viaPi ? 'pi' : String(row?.toolId ?? row?.id ?? ''), canOpen: true, steps: [viaPi ? T.openPi : T.openHere, viaPi ? T.inPi(label) : T.onScreen(label), T.autoBack] }
-  return { tool: '', canOpen: false, steps: [T.goThere(device), viaPi ? T.piThere(label) : T.runThere(VENDOR_LOGIN_CLI[row?.id] ?? row?.id ?? '', label), T.autoBackThere] }
+  if (local) return { tool: viaPi ? 'pi' : String(row?.toolId ?? row?.id ?? ''), canOpen: true, steps: [viaPi ? T.openPi : T.openHere, viaPi ? T.inPi(row?.loginAs ?? label) : T.onScreen(label), T.autoBack] }
+  return { tool: '', canOpen: false, steps: [T.goThere(device), viaPi ? T.piThere(row?.loginAs ?? label) : T.runThere(VENDOR_LOGIN_CLI[row?.id] ?? row?.id ?? '', label), T.autoBackThere] }
 }
 
 const loginWords = (label, local) => {

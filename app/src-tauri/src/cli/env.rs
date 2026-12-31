@@ -33,6 +33,7 @@ pub struct Env {
     pub unattended: bool,
     pub inbox_name: Option<String>,
     pub cmd_prefix: Option<String>,
+    pub owner: super::owner::Owner,
 }
 
 fn var(k: &str) -> Option<String> {
@@ -44,10 +45,6 @@ fn num(k: &str, d: u64) -> u64 {
 
 pub const DEFAULT_BACKOFF_MS: [u64; 5] = [5_000, 10_000, 20_000, 40_000, 60_000];
 
-/// 無人值守寄信（Linux 收件匣節點的 cron／腳本）要同時滿足三件事，缺一不可：
-/// 1. 不是 Windows（Windows 永遠要 Claude 視窗驗證，建資料夾加環境變數也繞不過）；
-/// 2. 環境變數 `ASN_CLI_UNATTENDED` 是 1／true／yes／on；
-/// 3. `$ASN_HOME/inbox` 資料夾存在（`asn-bridge run --inbox` 設定過的收件匣節點才有）。
 pub fn unattended_enabled(raw: Option<&str>, inbox_dir_exists: bool, is_windows: bool) -> bool {
     let on = raw.map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")).unwrap_or(false);
     on && inbox_dir_exists && !is_windows
@@ -68,8 +65,7 @@ impl Env {
         let backoff: Vec<u64> = var("ASN_PULL_BACKOFF_MS")
             .map(|raw| raw.split(',').filter_map(|s| s.trim().parse::<u64>().ok()).filter(|n| *n > 0).collect())
             .unwrap_or_default();
-        let home_info_primary = home_info.primary.clone();
-        Env {
+        let mut env = Env {
             relay_home: home_info.primary,
             relay_home_fallback: home_info.fallback,
             pi_windows: crate::bridge::engines::pi::windows_dir(&home),
@@ -92,10 +88,20 @@ impl Env {
             stale_ms: crate::heartbeat::stale_ms(),
             window_check_ms: 10_000,
             backoff_ms: if backoff.is_empty() { DEFAULT_BACKOFF_MS.to_vec() } else { backoff },
-            unattended: unattended_enabled(var("ASN_CLI_UNATTENDED").as_deref(), crate::inbox_mode::inbox_dir(&home_info_primary).is_dir(), cfg!(windows)),
+            unattended: false,
             inbox_name: var("ASN_INBOX_NAME").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
             cmd_prefix: None,
+            owner: super::owner::Owner::from_process(),
+        };
+        if let Some(raw) = var("ASN_CLI_UNATTENDED") {
+            env.unattended = unattended_enabled(Some(&raw), crate::inbox_mode::inbox_dir(&env.person_home("inbox")).is_dir(), cfg!(windows));
         }
+        env
+    }
+
+    pub fn person_home(&self, item: &str) -> PathBuf {
+        let node = super::caller::identity(self, false).map(|i| i.node).unwrap_or_default();
+        crate::person::Person::of(&self.relay_home, &node).home_of(item)
     }
 
     pub fn prefix(&self, sub: &str) -> Option<String> {
