@@ -1,4 +1,5 @@
 use crate::vendor_agy::Agy;
+use crate::vendor_codex::Codex;
 use crate::vendor_grok::Grok;
 
 pub struct ChannelStart<'a> {
@@ -9,11 +10,25 @@ pub struct ChannelStart<'a> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModelList {
+    pub args: &'static [&'static str],
+    pub with_stderr: bool,
+}
+
+pub type ModelRows = Vec<(String, String)>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resting {
     Working,
     Ready,
     Typing,
     Unsure,
+}
+
+pub struct Menu {
+    pub text: String,
+    pub options: Vec<(char, String)>,
+    pub cursor: u32,
 }
 
 pub trait VendorAdapter: Sync {
@@ -23,19 +38,27 @@ pub trait VendorAdapter: Sync {
     fn program(&self) -> &'static str;
     fn launch_key(&self) -> &'static str;
     fn in_asn_terminal(&self) -> bool;
-    fn terminal_keeps_exit(&self) -> bool;
-    fn terminal_args(&self, offered: &dyn Fn() -> Vec<String>) -> Vec<String>;
+    fn terminal_keeps_exit(&self) -> bool {
+        false
+    }
+    fn terminal_args(&self, _offered: &dyn Fn() -> Vec<String>) -> Vec<String> {
+        vec![]
+    }
     fn remote_background(&self) -> bool;
     fn resting(&self, _screen: &str) -> Option<Resting> {
+        None
+    }
+    fn menu(&self, _screen: &str) -> Option<Menu> {
         None
     }
     fn channel_args(&self, start: &ChannelStart) -> Vec<String> {
         start.before.to_vec()
     }
-    fn model_rows<'a>(&self, listed: &'a str) -> Vec<(&'a str, &'a str)>;
+    fn model_list(&self) -> ModelList;
+    fn model_rows(&self, listed: &str) -> Result<ModelRows, String>;
 }
 
-pub const ADAPTERS: [&dyn VendorAdapter; 2] = [&Agy, &Grok];
+pub const ADAPTERS: [&dyn VendorAdapter; 3] = [&Codex, &Agy, &Grok];
 
 pub fn by_program(program: &str) -> Option<&'static dyn VendorAdapter> {
     ADAPTERS.into_iter().find(|a| a.program() == program)

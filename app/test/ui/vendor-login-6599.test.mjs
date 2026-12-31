@@ -25,6 +25,7 @@ globalThis.__TAURI__ = {
 
 const dlg = await import('../../ui/pages/list/partner-dialog.mjs')
 const { cliStatus, cliTools, remoteLaunchers } = await import('../../ui/pages/list/launch-state.mjs')
+const { STATE, canUse } = await import('../../ui/lib/device/device-state.mjs')
 const { AsnChoiceCard, AsnChoiceGroup } = await import('../../ui/parts/choice-card.mjs')
 const { AsnVendorLogin } = await import('../../ui/parts/launch-dialogs.mjs')
 const { AsnButton } = await import('../../ui/lib/core/ui-kit.mjs')
@@ -407,9 +408,9 @@ test('#6599 別台的登入狀態：先問那一台再重讀；那台真的回�
   const log = []
   const ports = {}
   let confirmed = false
-  let states = { claude: 'IN' }
+  let states = { claude: STATE.LOGGED_IN }
   const deps = {
-    vendorLoginPorts: ports, STATE: { LOGGED_IN: 'IN' }, deviceTree: { value: [{ key: 'desk2' }, { key: 'self' }] }, vendorStatesOf: d => (d ? states : {}),
+    vendorLoginPorts: ports, canUse, deviceTree: { value: [{ key: 'desk2' }, { key: 'self' }] }, vendorStatesOf: d => (d ? states : {}),
     accounts: { refresh: async () => { log.push('讀這台') }, loadReports: async n => { log.push(`重讀 ${n}`) } },
     loginAsk: { start: async n => { log.push(`問 ${n}`) }, confirmed: n => n === 'desk2' && confirmed },
   }
@@ -421,9 +422,11 @@ test('#6599 別台的登入狀態：先問那一台再重讀；那台真的回�
   assert.equal(ports.accountIn(there), false, '那台還沒回，不拿舊的回報當登入好')
   confirmed = true
   assert.equal(ports.accountIn(there), true)
-  states = { claude: 'OUT' }
+  states = { claude: STATE.LOGGED_OUT }
   assert.equal(ports.accountIn(there), false)
-  states = { grok: 'IN' }
+  states = { claude: STATE.NOT_NEEDED }
+  assert.equal(ports.accountIn(there), true, '#9303 接自己的供應商，不用登入也算可以用')
+  states = { grok: STATE.LOGGED_IN }
   assert.equal(ports.accountIn({ id: 'grok', node: 'self', local: true }), true, '這台不用等別台回')
 })
 
