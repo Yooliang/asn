@@ -5,9 +5,9 @@ import { randomUUID } from 'node:crypto'
 import { makeRelayApi } from '../../app/ui/lib/core/tauri.mjs'
 import { createDmState, withPairs } from '../../app/ui/lib/chat/pair-transport.mjs'
 import { nudgeBody } from '../../app/ui/lib/chat/text.mjs'
-import { bytesBase64 } from '../../app/ui/lib/web/web-attach.mjs'
-import { createWebHost } from '../../app/ui/lib/web/web-host.mjs'
+import { bytesBase64, sendAttachment } from '../../app/ui/lib/web/web-attach.mjs'
 import { WEB_WINDOW_NAME } from '../../app/ui/lib/web/web-presence.mjs'
+import { pairRequest, sendBody } from '../../app/ui/lib/web/web-requests.mjs'
 import { compatWorlds } from './_dm_world.mjs'
 import { U1, T1, WEB, W1 } from './_dm_fixture.mjs'
 
@@ -33,8 +33,13 @@ async function browser(w) {
     if (st.lose === action) { st.lose = null; throw new Error('連線失敗：逾時') }
     return r.body
   } }
-  const host = createWebHost({ backend, base: BASE, fetchFn: async () => ({ ok: true }) })
-  const api = makeRelayApi((cmd, args) => host.invoke(cmd, args))
+  const commands = {
+    relay_rooms: () => backend.call('room_list'),
+    relay_send: args => backend.call('send', { body: sendBody(args) }),
+    relay_send_attachment: ({ payload }) => sendAttachment({ backend, base: BASE, fetchFn: async () => ({ ok: true }) }, payload, { sendBody }),
+    relay_pair: args => { const { action, body } = pairRequest(args); return backend.call(action, { body }) },
+  }
+  const api = makeRelayApi((cmd, args) => commands[cmd](args))
   const start = async () => {
     const dm = createDmState()
     dm.note(await api.rooms())
