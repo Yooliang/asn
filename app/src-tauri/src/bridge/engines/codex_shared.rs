@@ -1,3 +1,4 @@
+use super::OpenWindow;
 use std::path::Path;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -7,17 +8,24 @@ pub struct Talk {
     pub cwd: String,
 }
 
+impl Talk {
+    #[cfg(any(target_os = "linux", test))]
+    fn at(&self, pid: u32) -> OpenWindow {
+        OpenWindow { pid, name: self.name.clone(), cwd: self.cwd.clone(), session_id: self.id.clone() }
+    }
+}
+
 #[cfg(target_os = "linux")]
-pub fn window_pids(home: &Path, partners: &[Talk]) -> Vec<u32> {
+pub fn windows(home: &Path, partners: &[Talk]) -> Vec<OpenWindow> {
     use super::codex_lock::holders;
     let services = service_pids(home);
-    let ids: Vec<String> = partners.iter().map(|t| t.id.clone()).collect();
-    let mut out = holders(home, &ids);
-    out.retain(|p| !services.contains(p));
+    let holders_of = |id: &String| holders(home, std::slice::from_ref(id));
+    let mut out: Vec<OpenWindow> = partners.iter().flat_map(|t| holders_of(&t.id).into_iter().map(|pid| t.at(pid))).filter(|w| !services.contains(&w.pid)).collect();
     if services.is_empty() {
         return out;
     }
-    let by_service = |id: &String| holders(home, std::slice::from_ref(id)).iter().any(|p| services.contains(p));
+    let ids: Vec<&String> = partners.iter().map(|t| &t.id).collect();
+    let by_service = |id: &String| holders_of(id).iter().any(|p| services.contains(p));
     let shared: Vec<Talk> = partners.iter().filter(|t| by_service(&t.id)).cloned().collect();
     if shared.is_empty() {
         return out;
@@ -30,7 +38,7 @@ pub fn window_pids(home: &Path, partners: &[Talk]) -> Vec<u32> {
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn window_pids(_home: &Path, _partners: &[Talk]) -> Vec<u32> {
+pub fn windows(_home: &Path, _partners: &[Talk]) -> Vec<OpenWindow> {
     vec![]
 }
 
@@ -105,10 +113,10 @@ fn born_ms(thread: &str) -> Option<u64> {
 const FIRST_TALK_WITHIN_MS: u64 = 60_000;
 
 #[cfg(any(target_os = "linux", test))]
-fn match_seats(partners: &[Talk], others: &[String], mut free: Vec<Seat>, taken: &[u32]) -> Vec<u32> {
+fn match_seats(partners: &[Talk], others: &[String], mut free: Vec<Seat>, taken: &[u32]) -> Vec<OpenWindow> {
     free.retain(|s| !taken.contains(&s.pid));
     let mut out = vec![];
-    let mut waiting: Vec<(u64, Option<&Path>)> = others.iter().filter_map(|id| Some((born_ms(id)?, None))).collect();
+    let mut waiting: Vec<(u64, Option<&Talk>)> = others.iter().filter_map(|id| Some((born_ms(id)?, None))).collect();
     for t in partners {
         let by = |word: &str| -> Vec<u32> { free.iter().filter(|s| !word.is_empty() && s.resumed.as_deref().is_some_and(|r| r.eq_ignore_ascii_case(word))).map(|s| s.pid).collect() };
         let mut hits = by(&t.id);
@@ -116,23 +124,21 @@ fn match_seats(partners: &[Talk], others: &[String], mut free: Vec<Seat>, taken:
             hits = Some(by(&t.name)).filter(|h| h.len() == 1).unwrap_or_default();
         }
         if hits.is_empty() {
-            waiting.extend(born_ms(&t.id).map(|b| (b, Some(Path::new(&t.cwd)))));
+            waiting.extend(born_ms(&t.id).map(|b| (b, Some(t))));
         }
-        out.extend(hits);
+        out.extend(hits.into_iter().map(|pid| t.at(pid)));
     }
     free.retain(|s| s.resumed.is_none());
     loop {
         let mut picks: Vec<(u64, u32, usize)> = vec![];
-        for (i, (born, cwd)) in waiting.iter().enumerate() {
-            let mut fits = free.iter().filter(|s| cwd.is_none_or(|c| c == s.cwd) && s.started_ms <= *born && born - s.started_ms <= FIRST_TALK_WITHIN_MS);
+        for (i, (born, talk)) in waiting.iter().enumerate() {
+            let mut fits = free.iter().filter(|s| talk.is_none_or(|t| Path::new(&t.cwd) == s.cwd) && s.started_ms <= *born && born - s.started_ms <= FIRST_TALK_WITHIN_MS);
             if let (Some(s), None) = (fits.next(), fits.next()) {
                 picks.push((born - s.started_ms, s.pid, i));
             }
         }
         let Some((_, pid, i)) = picks.into_iter().min() else { return out };
-        if waiting.remove(i).1.is_some() {
-            out.push(pid);
-        }
+        out.extend(waiting.remove(i).1.map(|t| t.at(pid)));
         free.retain(|s| s.pid != pid);
     }
 }
@@ -159,7 +165,8 @@ mod tests {
     }
 
     fn ask(partners: &[Talk], others: &[String], seats: &[Option<Seat>]) -> Vec<u32> {
-        let mut got = match_seats(partners, others, seats.iter().flatten().cloned().collect(), &[99]);
+        let found = match_seats(partners, others, seats.iter().flatten().cloned().collect(), &[99]);
+        let mut got: Vec<u32> = found.iter().map(|w| w.pid).collect();
         got.sort_unstable();
         got
     }
@@ -190,6 +197,9 @@ mod tests {
         let (first, second) = (talk(&id(BORN), "/p"), talk(&id(BORN + 10_000), "/p"));
         let two = [open(5, BORN - 1_000, "/p", &[]), open(6, BORN + 9_000, "/p", &[])];
         assert_eq!(ask(&[first.clone(), second.clone()], &[], &two), [5, 6]);
+        let mut whose: Vec<(u32, String)> = match_seats(&[second.clone(), first.clone()], &[], two.iter().flatten().cloned().collect(), &[]).into_iter().map(|w| (w.pid, w.session_id)).collect();
+        whose.sort();
+        assert_eq!(whose, [(5, first.id.clone()), (6, second.id.clone())], "各認各的，不能對調");
         assert_eq!(ask(&[second.clone()], &[first.id.clone()], &two), [6], "沒取名的那段先配走它自己的視窗");
         assert_eq!(ask(&[second.clone()], &[first.id.clone()], &two[..1]), [0u32; 0], "夥伴的視窗關了，不拿別人的來抵");
         assert_eq!(ask(&[second.clone()], &[], &two), [0u32; 0], "兩個都有可能就不猜");
@@ -240,6 +250,6 @@ mod tests {
         assert_eq!(service_pids(d.path()), [0u32; 0]);
         put("daemon.pid", ticks);
         assert_eq!(service_pids(d.path()), [me]);
-        assert_eq!(window_pids(d.path(), &[]), [0u32; 0], "背景服務不是視窗，分開回報");
+        assert_eq!(windows(d.path(), &[]), [], "背景服務不是視窗，分開回報");
     }
 }

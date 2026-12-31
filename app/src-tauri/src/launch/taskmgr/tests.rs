@@ -51,7 +51,7 @@ pub(super) fn os(table: Vec<Proc>, mem: &[(u32, u64)], started: &[(u32, u64)]) -
 }
 
 pub(super) fn src(claude: Vec<Window>) -> Sources {
-    Sources { claude, claude_ok: true, pi: vec![], procs: vec![], terms: vec![], partners: vec![], all_sessions: Some(vec![]), known: vec![], protected: vec![], own_pid: 0, now_ms: NOW }
+    Sources { claude, claude_ok: true, pi: vec![], procs: vec![], partner_of: Default::default(), terms: vec![], partners: vec![], all_sessions: Some(vec![]), known: vec![], protected: vec![], own_pid: 0, now_ms: NOW }
 }
 
 pub(super) fn claude(name: &str, pid: u32) -> Window {
