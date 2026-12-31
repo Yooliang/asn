@@ -20,16 +20,19 @@ export function createDmState() {
 }
 
 const OLD_WAY = Symbol('old way')
+const LOOK_BACK = 100
 const windowRefused = e => isSignedOut(e) || /HTTP 4(?!29)\d\d\b/.test(msgOf(e))
 const roomRefused = e => isSignedOut(e) || /HTTP 40[34]\b/.test(msgOf(e))
+const fileRefused = e => isSignedOut(e) || /^room_post HTTP (?:40[34]\b|400 bad_attachment\b)/.test(msgOf(e))
 const switchedOff = e => /HTTP 40[34]\b.*not_(?:found|member)/.test(msgOf(e))
 
 export function withPairs(base, { dm, newId = newClientId }) {
   const seats = new Map()
   const usable = () => dm.on && typeof base.pair === 'function'
 
-  async function ask(action, body, refused) {
-    try { return await base.pair(action, body) } catch (e) {
+  const ask = (action, body, refused) => tryRoom(action, () => base.pair(action, body), refused)
+  async function tryRoom(action, go, refused) {
+    try { return await go() } catch (e) {
       if (!refused(e)) throw e
       console.info('[ASN]', `${action} refused, sending the old way: ${msgOf(e)}`)
       if (switchedOff(e)) dm.off()
@@ -44,9 +47,44 @@ export function withPairs(base, { dm, newId = newClientId }) {
     return r.room
   }
 
-  async function post(room, payload, reply) {
-    const r = await ask('room_post', { room, body: payload.body, client_id: isId(payload.client_id) ? payload.client_id : newId(), ...(reply ? { reply_to: reply } : {}), ...(typeof payload.expects_reply === 'boolean' ? { expects_reply: payload.expects_reply } : {}), ...(payload.voice === true ? { voice: true } : {}) }, roomRefused)
+  const checked = r => {
     if (r !== OLD_WAY && (!isId(r?.id) || !(seqOf(r.seq) || r.duplicate === true))) throw new Error(t('chat.pair_no_seq'))
+    return r
+  }
+
+  async function post(room, payload, reply) {
+    const said = payload.nudge === true ? { nudge: true } : { body: payload.body }
+    return checked(await ask('room_post', { room, ...said, client_id: isId(payload.client_id) ? payload.client_id : newId(), ...(reply ? { reply_to: reply } : {}), ...(typeof payload.expects_reply === 'boolean' ? { expects_reply: payload.expects_reply } : {}), ...(payload.voice === true ? { voice: true } : {}) }, roomRefused))
+  }
+
+  const seat = (id, room, seq) => { if (isId(id) && isRoom(room) && seqOf(seq)) seats.set(id, { room, seq }) }
+
+  async function lookBack(room, id) {
+    try {
+      const r = await base.pair('room_read', { room, limit: LOOK_BACK, tail: true, mark: false })
+      for (const m of Array.isArray(r?.messages) ? r.messages : []) seat(m?.legacy_id, room, m?.seq)
+    } catch (e) { console.info('[ASN]', `room_read failed, cannot find the letter being answered: ${msgOf(e)}`) }
+    return seats.get(id)
+  }
+
+  async function seatOf(payload) {
+    const known = payload.reply_to ? seats.get(payload.reply_to) : null
+    const room = await open(payload)
+    if (room === OLD_WAY || !payload.reply_to) return { room }
+    const back = known ?? await lookBack(room, payload.reply_to)
+    if (back?.room === room) return { room, seq: back.seq }
+    console.info('[ASN]', 'the letter being answered is not in this room, sending the old way')
+    return { room: OLD_WAY }
+  }
+
+  async function sendAttachment(payload) {
+    if (!usable()) return base.sendAttachment(payload)
+    const { room, seq } = await seatOf(payload)
+    if (room === OLD_WAY) return base.sendAttachment(payload)
+    const { to_node: _node, to_agent: _agent, reply_to: _letter, person: _person, ...file } = payload
+    const r = checked(await tryRoom('room_post', () => base.sendAttachment({ ...file, room, ...(seq ? { reply_to: seq } : {}) }), fileRefused))
+    if (r === OLD_WAY) return base.sendAttachment(payload)
+    seat(r.id, room, r.seq)
     return r
   }
 
@@ -54,19 +92,17 @@ export function withPairs(base, { dm, newId = newClientId }) {
     ...base,
     async inbox() {
       const r = await base.inbox()
-      for (const m of Array.isArray(r?.messages) ? r.messages : []) if (isId(m?.id) && isRoom(m.room) && seqOf(m.seq)) seats.set(m.id, { room: m.room, seq: m.seq })
+      for (const m of Array.isArray(r?.messages) ? r.messages : []) seat(m?.id, m?.room, m?.seq)
       return r
     },
     async send(payload) {
-      if (!usable() || typeof payload?.body !== 'string') return base.send(payload)
-      const back = payload.reply_to ? seats.get(payload.reply_to) : null
-      if (payload.reply_to && !back) return base.send(payload)
-      const room = await open(payload)
-      if (room === OLD_WAY || (back && back.room !== room)) return base.send(payload)
-      const r = await post(room, payload, back?.seq)
+      if (!usable() || !(payload?.nudge === true || typeof payload?.body === 'string')) return base.send(payload)
+      const { room, seq } = await seatOf(payload)
+      const r = room === OLD_WAY ? OLD_WAY : await post(room, payload, seq)
       if (r === OLD_WAY) return base.send(payload)
-      if (seqOf(r.seq)) seats.set(r.id, { room, seq: r.seq })
+      seat(r.id, room, r.seq)
       return { id: r.id }
     },
+    ...(typeof base.sendAttachment === 'function' ? { sendAttachment } : {}),
   }
 }

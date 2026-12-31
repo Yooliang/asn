@@ -3,6 +3,7 @@ use crate::ledger_desk::{ledger_mark, ledger_read, ledger_replied, seat_in};
 use crate::ledger_files::Writer;
 use crate::ledger_hand::{ledger_keep, ledger_take, BRIDGE as BY};
 use crate::ledger_pace::RENEW_MS;
+use crate::letter_post::LetterSeat;
 use crate::ledger_rooms::{book, failed, mail_of, pairs_by_room, partners_in, room_msg_of, Ask, Kind, LedgerRooms, Seat, Wire};
 
 const LOOK_AGAIN_MS: u64 = 10 * 60 * 1000;
@@ -33,11 +34,12 @@ pub(super) struct LedgerMail {
     not_found: crate::key_tables::MailIdTable<u64>,
     more_coming: bool,
     pub(super) undone_unsaved: Option<Value>,
+    pub(super) letter_seats: crate::key_tables::MailIdTable<LetterSeat>,
 }
 
 impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
-        LedgerMail { rooms: LedgerRooms::at(home), titles: HashMap::new(), slips: HashMap::new(), cut: HashMap::new(), owed: HashMap::new(), places: HashMap::new(), replied: Default::default(), not_found: Default::default(), more_coming: false, undone_unsaved: None }
+        LedgerMail { rooms: LedgerRooms::at(home), titles: HashMap::new(), slips: HashMap::new(), cut: HashMap::new(), owed: HashMap::new(), places: HashMap::new(), replied: Default::default(), not_found: Default::default(), more_coming: false, undone_unsaved: None, letter_seats: HashMap::new() }
     }
 
     pub(super) fn cut_times(&mut self) -> impl Iterator<Item = &mut u64> {
@@ -51,6 +53,7 @@ impl LedgerMail {
         self.not_found.clear();
         self.cut.clear();
         self.owed.clear();
+        self.letter_seats.clear();
     }
 }
 
@@ -82,6 +85,7 @@ impl Core {
     }
 
     pub(super) async fn ledger_follow(&mut self, list: &Value) -> bool {
+        self.relay.pairs_on.store(list["dm_rooms"] == true, std::sync::atomic::Ordering::Relaxed);
         let was = self.ledger.rooms.on();
         let on = self.ledger.rooms.follow(list, self.now, &|l: &str| self.log.line(l)).await;
         if on && !was {

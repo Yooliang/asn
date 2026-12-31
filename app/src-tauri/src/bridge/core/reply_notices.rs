@@ -32,7 +32,7 @@ impl Core {
             if let Some(a) = &h.to_agent {
                 b["to_agent"] = json!(a);
             }
-            match self.relay.api("send", Some(b)).await {
+            match self.post_letter(self.way_first(from), b, None).await {
                 Ok(r) => {
                     let nid = r.get("id").and_then(Value::as_str).unwrap_or("?");
                     self.log.line(&format!("new mail from {from} -> {}/{} id={nid} sent=true reply={}", h.to_node, h.to_agent.clone().unwrap_or_default(), h.reply.clone().unwrap_or_default()));

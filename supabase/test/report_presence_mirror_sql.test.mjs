@@ -93,7 +93,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const PC = 'wrk9b2', PH = 'phn1a1'
 const SEED = `
     insert into auth.users(id, email) values ('${U1}', 'a@x.y');
-    insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者');
+    insert into relay.tenants(id, owner_user, owner_name, features) values ('${T1}', '${U1}', '擁有者', '{"dm_rooms": false}');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine, platform) values
       ('${PC}', '工作機', 'k1', 'bell-pc', 'member', '${T1}', '${U1}', 'active', '電腦', 'windows'),
       ('${PH}', '手機', 'k2', 'bell-ph', 'member', '${T1}', '${U1}', 'active', '手機', 'android');`
