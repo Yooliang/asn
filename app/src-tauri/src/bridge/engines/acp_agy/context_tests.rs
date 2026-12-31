@@ -26,6 +26,7 @@ fn args(dir: &std::path::Path) -> DriverArgs {
         env: Arc::new(crate::bridge::engines::acp_sensitive::env_without_homes()),
         log: Arc::new(|_| {}),
         session_id: String::new(),
+        compactions: None,
         full_access: false,
         guard: Arc::new(AllowAll),
         on_exit: Arc::new(|_| {}),
@@ -129,6 +130,33 @@ fn _6489_壓縮次數_只數做完的壓縮步驟_同一步重送不重複_子�
     begin(&d);
     on_event(&d.sh, &d.a, no_index);
     assert_eq!(d.compactions(), Some(3), "下一輪沒帶編號的是新的一次，不能當上一輪的重送");
+}
+
+#[test]
+fn _6489_壓縮次數_換驅動接著數_舊對話沒紀錄就不列() {
+    let dir = tempfile::tempdir().unwrap();
+    let checkpoint = |d: &AgyDriver, index: u64| {
+        on_event(&d.sh, &d.a, json!({"event": "step_update", "step_update": {"conversation_id": "c1", "step_index": index, "state": "DONE", "step_type": "checkpoint", "usage": {"input_tokens": 2407, "cache_read_tokens": 10119, "output_tokens": 1726}}}));
+    };
+    let resumed = |compactions: Option<u64>| {
+        let mut a = args(dir.path());
+        a.session_id = "c1".to_string();
+        a.compactions = compactions;
+        let d = AgyDriver::new(a);
+        begin(&d);
+        d
+    };
+    let d = resumed(Some(2));
+    assert_eq!(d.compactions(), Some(2), "接回同一段對話，次數從帳本接著");
+    checkpoint(&d, 1);
+    assert_eq!(d.compactions(), Some(3), "換了驅動也不歸零");
+    let d = resumed(d.compactions());
+    checkpoint(&d, 1);
+    assert_eq!(d.compactions(), Some(4), "再換一個驅動還是接著數");
+    let d = resumed(None);
+    assert_eq!(d.compactions(), None, "舊對話帳本沒有這個數字，整列不列，不寫 0");
+    checkpoint(&d, 1);
+    assert_eq!(d.compactions(), None, "不知道之前壓縮過幾次，看到一次也不能寫成總共 1 次");
 }
 
 mod totals_3322 {

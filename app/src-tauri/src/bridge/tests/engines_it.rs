@@ -1606,12 +1606,12 @@ async fn agy_遠端管理_重開保留對話_換班接手換新對話() {
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     let info = admin.info("Gemini").unwrap();
     assert_eq!((info["has_session"].clone(), info["load_session"].clone()), (json!(true), json!(true)));
-    assert_eq!(info["compactions"], json!(0), "#6489：agy 詳情結果要帶本次啟動以來的壓縮次數，還沒壓縮過是 0，不是沒有這個欄位：{info}");
+    assert_eq!(info["compactions"], json!(0), "#6489：新對話的壓縮次數從 0 數起，詳情要帶這個數字，不是沒有這個欄位：{info}");
     wait_not_busy(&admin, "Gemini").await;
     admin.restart("Gemini").unwrap();
     h.put_pull(to_agent(2, "Gemini", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
-    assert!(h.bodies()[1].contains("[第2輪 full"), "{}", h.bodies()[1]);
+    assert!(h.bodies()[1].contains("[第2輪 full"), "{}", h.bodies()[1]); assert_eq!(admin.info("Gemini").unwrap()["compactions"], json!(0), "#6489：重開換了驅動，同一段對話的壓縮次數照帳本接著，不歸零也不消失");
     wait_not_busy(&admin, "Gemini").await;
     admin.new_chat("Gemini", "").unwrap();
     h.put_pull(to_agent(3, "Gemini", "三")).await;

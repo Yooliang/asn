@@ -119,6 +119,7 @@ pub struct DriverArgs {
     pub env: Arc<Vec<(String, String)>>,
     pub log: Log,
     pub session_id: String,
+    pub compactions: Option<u64>,
     pub full_access: bool,
     pub guard: Arc<dyn Guard>,
     /// 驅動的行程自己結束了（參數是 stderr 尾巴）
@@ -373,6 +374,14 @@ impl Worker {
         }
         self.i.store.spent(&self.i.cfg)
     }
+    pub fn flush_compactions(&self, driver: &Arc<dyn Driver>) {
+        let id = driver.session_id();
+        if !id.is_empty() {
+            if let Some(n) = driver.compactions() {
+                self.i.store.set_compactions(&self.i.cfg, &id, n);
+            }
+        }
+    }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
         let mut s = self.st.lock().unwrap();
@@ -529,6 +538,7 @@ impl Worker {
             (s.driver.take(), s.driver_gen)
         };
         if let Some(d) = old {
+            self.flush_compactions(&d);
             d.stop();
         }
         let me = self.clone();
@@ -552,6 +562,7 @@ impl Worker {
                 Arc::new(move |m| log(format!("[{name}] {m}")))
             },
             session_id: self.i.store.get(&self.i.cfg),
+            compactions: self.i.store.compactions(&self.i.cfg).filter(|(sid, _)| *sid == self.i.store.get(&self.i.cfg)).map(|(_, n)| n),
             full_access,
             guard: Arc::new(WorkerGuard(self.clone())),
             on_exit,
@@ -692,9 +703,11 @@ impl Worker {
             let _ = self.i.events.send(ev);
         }
         if let Some(d) = d {
+            self.flush_compactions(&d);
             d.stop();
         }
         if let Some(d) = starting {
+            self.flush_compactions(&d);
             d.stop();
         }
     }
