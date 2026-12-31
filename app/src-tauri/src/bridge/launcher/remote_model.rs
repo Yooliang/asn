@@ -28,6 +28,13 @@ pub(super) fn bg_model_listed(env: &dyn LaunchEnv, profile_id: &str, model: &str
     if profile_id == MUSE { env.muse_model_listed(model) } else { env.agy_model_listed(model) }
 }
 
+pub(crate) fn agy_listed<'a>(status: crate::agent_tools::models::Status, ids: impl IntoIterator<Item = &'a str>, model: &str) -> Result<bool, String> {
+    if status != crate::agent_tools::models::Status::Ok {
+        return Err(AGY_LIST_UNREADABLE.into());
+    }
+    Ok(ids.into_iter().any(|id| id == model))
+}
+
 pub(crate) fn muse_listed(v: &crate::agent_tools::models::VendorModels, model: &str) -> Result<bool, String> {
     if v.status != crate::agent_tools::models::Status::Ok {
         return Err(muse_unreadable());
