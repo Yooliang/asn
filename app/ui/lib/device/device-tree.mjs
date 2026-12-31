@@ -121,7 +121,6 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       // Claude 與 Grok 的帳號能切換，而且對方電腦的 ASN 要在線、至少有兩個帳號
       const canPick = (k === 'claude' || k === 'grok') && !isSelf && list.length >= 2
       const switchable = canPick && rep?.asnOnline === true
-      // pi：列出它背後用的廠商（Claude、DeepSeek…）；只有一家時圖示也換成那一家，對不到就維持 Pi 的圖與名字
       const via = k === 'pi' ? piBackends(mine) : []
       const note = k === 'gemini' && !list.length ? { note: ROSTER_TEXT.geminiOff } : {}
       const st = vendorState({ isSelf, rep, accounts: list, installed: installedOf(k), now })
