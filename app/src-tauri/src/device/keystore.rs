@@ -59,7 +59,8 @@ pub trait SecretStore: Send + Sync {
 }
 
 pub fn attrs(data_dir: &Path) -> Vec<(String, String)> {
-    let dir = data_dir.to_string_lossy();
+    let at = crate::own_data::shared(data_dir);
+    let dir = at.to_string_lossy();
     let h = Sha256::digest(format!("asn-wrap-dir-v1\n{dir}").as_bytes());
     let user_dir = hex_of(&h[..16]);
     vec![("app".into(), "asn".into()), ("purpose".into(), "wrap-v1".into()), ("user_dir".into(), user_dir)]
@@ -212,12 +213,10 @@ pub fn choose(any_sealed: bool, probed: Protection) -> Protection {
     }
 }
 
-/// 資料夾裡兩個受保護的檔案，有沒有任一個已經包過
 pub fn any_sealed(data_dir: &Path) -> bool {
-    ["login.bin", "device_key.bin"].iter().any(|f| std::fs::read(data_dir.join(f)).is_ok_and(|b| is_sealed(&b) || is_sealed_text(&b)))
+    [crate::own_data::shared(data_dir).join("login.bin"), data_dir.join("device_key.bin")].iter().any(|f| std::fs::read(f).is_ok_and(|b| is_sealed(&b) || is_sealed_text(&b)))
 }
 
-/// 設備金鑰檔外面還包一層 base64（device_id 寫的格式），看裡面是不是包過的
 fn is_sealed_text(b: &[u8]) -> bool {
     use base64::Engine;
     std::str::from_utf8(b).ok().and_then(|t| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(t.trim()).ok()).is_some_and(|d| is_sealed(&d))

@@ -88,7 +88,7 @@ fn request_cancel(n: &tokio::sync::Notify) {
 }
 
 pub fn stt_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join("stt")
+    crate::own_data::shared(data_dir).join("stt")
 }
 pub fn engine_dir(data_dir: &Path) -> PathBuf {
     stt_dir(data_dir).join(format!("engine-{ENGINE_TAG}"))
