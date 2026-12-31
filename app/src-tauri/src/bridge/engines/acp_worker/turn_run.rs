@@ -57,6 +57,7 @@ impl Worker {
             if let Some(n) = d.take_spent() {
                 self.i.store.spend(&cfg, &id, n);
             }
+            self.flush_compactions(d);
         };
         let mut r = self.drive(&d, format!("{first}{}", job.text)).await;
         remember(&d);
