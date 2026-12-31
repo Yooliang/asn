@@ -1,51 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { randomBytes, randomUUID } from 'node:crypto'
-import { withoutHeldTalk } from '../../../supabase/functions/_shared/held_rows.ts'
+import { DM, NOW, PID, ask, backend, kept, newKey, page, readAll, rest, until, used } from '../helpers/web-ledger-rig.mjs'
 import { fakeIdb } from '../helpers/fake-idb.mjs'
 import { hubOn, ROOM, roomBackend } from '../helpers/ledger-room-rig.mjs'
-import { createCredentialStore } from '../../ui/lib/account/browser-credential.mjs'
-import { startBrowserLogin } from '../../ui/lib/account/browser-login.mjs'
-import { createIdleWatch } from '../../ui/lib/web/web-idle-watch.mjs'
-import { createWebLedger, forgetOnLeave } from '../../ui/lib/web/web-ledger.mjs'
-import { createWebLogin } from '../../ui/lib/web/web-login.mjs'
-import { createWebSession } from '../../ui/lib/web/web-session.mjs'
+import { createWebLedger } from '../../ui/lib/web/web-ledger.mjs'
 import { createWebVault, VAULT_STORE } from '../../ui/lib/web/web-vault.mjs'
-import { DEFAULT_IMPLS, transportsFor } from '../../ui/shells/transports.mjs'
-import { capsWeb } from '../../ui/shells/caps-web.mjs'
-import { U } from '../fake-relay.mjs'
-
-const DM = 'dm-0123456789abcdef0123', PID = 'p_0123456789abcdef0123'
-const at = n => new Date(Date.parse('2026-12-29T01:00:00Z') + n * 1000).toISOString()
-const talk = n => ({ id: U(n), dir: n % 2 ? 'me' : 'them', body: `私下第 ${n} 則`, created_at: at(n), from_node: 'W', attachments: [], room: DM, seq: n })
-const NOW = Date.parse('2026-12-31T00:00:00Z')
-const ask = (over = {}) => ({ room: ROOM, agent: null, since: 0, limit: 50, mark: true, ...over })
-const bodies = r => r.messages.map(m => m.body)
-const rest = (ms = 5) => new Promise(ok => { setTimeout(ok, ms) })
-const kept = idb => idb.rows(VAULT_STORE)
-const until = async cond => { for (let i = 0; i < 400 && !cond(); i++) await rest(); assert.ok(cond(), '等到了') }
-const newKey = () => ({ id: randomUUID(), key: randomBytes(32).toString('base64url') })
-const token = (sub, more = {}) => `h.${Buffer.from(JSON.stringify({ sub, ...more })).toString('base64url')}.s`
-const local = () => { const m = new Map(); return { m, getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)) }, removeItem: k => { m.delete(k) } } }
-
-function backend() {
-  const b = roomBackend(), talks = [talk(1), talk(2), talk(3)], held = []
-  b.say('午餐吃什麼'); b.mine('便當'); b.photo('看這張')
-  return { b, talks, held, history: async (...a) => { held.push(a[5]); return { messages: withoutHeldTalk(structuredClone(talks), a[5]) } } }
-}
-
-function page(t, back, { idb, askKey, now = () => NOW, vaultOver = {} }) {
-  const lines = [], asked = []
-  const vault = createWebVault({ ask: async () => { asked.push(1); return await askKey() }, idb, saveWaitMs: 0, log: (...a) => lines.push(a.join(' ')), ...vaultOver })
-  const web = DEFAULT_IMPLS.web
-  const api = transportsFor(capsWeb, { ...DEFAULT_IMPLS, web: { ...web, ledger: () => createWebLedger({ shelf: () => vault, now }), relay: { ...web.relay, history: back.history }, rooms: { ...web.rooms, rooms: () => back.b.rooms(), read: a => back.b.readRoom(a) } } })
-  return { api, vault, lines, asked, talk: () => api.relay.history('W', 'W-政策', PID) }
-}
-
-async function readAll(p) {
-  await p.api.rooms.rooms()
-  return [bodies(await p.api.rooms.read(ask())), bodies(await p.talk())]
-}
 
 test('#9425 重開網頁：群組和好友第一次打開就從瀏覽器拿內文，後台少傳，畫面的字相同', async t => {
   const back = backend(), idb = fakeIdb(), key = newKey()
@@ -217,173 +176,6 @@ test('#9425 後台說已經不是成員：存在瀏覽器的那一格也拿掉�
   await until(() => kept(idb).length === 2)
 })
 
-function browser(t, { pin = false } = {}) {
-  const back = backend(), idb = fakeIdb(), store = local(), tabStore = local(), keys = new Map(), reloads = []
-  let clock = NOW
-  const server = { ended: new Set(), pin, locked: false }
-  const sid = tok => JSON.parse(Buffer.from(tok.split('.')[1], 'base64url')).session_id
-  function open({ search = '', fetchFn = async () => { throw new Error('offline') } } = {}) {
-    const session = createWebSession({ storage: store })
-    const credentials = createCredentialStore({ storage: store, now: () => clock })
-    const calls = {
-      web_ledger_key: tok => { if (server.locked) throw new Error('web_pin'); if (!keys.has(sid(tok))) keys.set(sid(tok), newKey()); return keys.get(sid(tok)) },
-      web_lock: () => { if (server.pin) { server.locked = true; return { pin: 'enter' } } return {} },
-    }
-    const call = async (action, { token: tok = session.token() } = {}) => { if (server.ended.has(sid(tok))) throw Object.assign(new Error('401'), { code: 'auth:signed_out' }); return calls[action](tok) }
-    const p = page(t, back, { idb, askKey: () => call('web_ledger_key') })
-    const timers = { setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0 }
-    const idle = createIdleWatch({ session, storage: store, win: { addEventListener() {} }, now: () => clock, timers, log() {} })
-    const login = createWebLogin({
-      session, store: credentials, base: 'https://b.test', anon: 'a', now: () => clock, local: store, idle, timers, log() {}, locks: null,
-      fetchFn,
-      page: { session: tabStore, search: () => search, reload: () => reloads.push(1), clean() {}, cover() {} },
-      backend: { call, ping: async (_a, o) => { server.ended.add(sid(o.token)); keys.delete(sid(o.token)) } },
-      onEnd: () => { void p.vault.wipe() },
-    })
-    forgetOnLeave(session, p.api.forgetLedger)
-    return { ...p, login, session }
-  }
-  const accessOf = (sub, id) => token(sub, { session_id: id })
-  const signIn = (sub, id) => createCredentialStore({ storage: store, now: () => clock }).save({ access: accessOf(sub, id), refresh: 'r', expiresAt: clock + 3600_000 })
-  return { back, idb, store, tabStore, keys, server, reloads, open, signIn, accessOf, pass: ms => { clock += ms } }
-}
-
-async function used(t, over) {
-  const w = browser(t, over)
-  w.signIn('u1', 'login-1')
-  const tab = w.open()
-  await tab.login.boot()
-  await readAll(tab)
-  await until(() => kept(w.idb).length === 3)
-  return { w, tab }
-}
-
-test('#9425 登入著重開：還在；密碼沒有寫進瀏覽器的任何儲存', async t => {
-  const { w } = await used(t)
-  const again = w.open()
-  await again.login.boot()
-  await readAll(again)
-  assert.equal(w.back.b.calls.at(-1).held_to, 3)
-  const { key } = w.keys.get('login-1')
-  for (const s of [w.store, w.tabStore]) assert.equal([...s.m.values()].join('\n').includes(key), false)
-})
-
-test('#9425 按登出：瀏覽器存的全部清掉，後台那把也沒了；登出後才寫完的不會留下', async t => {
-  const { w, tab } = await used(t)
-  w.back.b.say('登出前最後一則')
-  tab.api.rooms.landed(ROOM, w.back.b.pushed(4))
-  await tab.login.logout()
-  await rest(40)
-  assert.deepEqual([kept(w.idb), w.keys.size], [[], 0])
-  const next = w.open()
-  await next.login.boot()
-  await rest(40)
-  assert.deepEqual([kept(w.idb), next.asked], [[], []])
-})
-
-test('#9425 登出時還在路上的那一頁，回來後不會再存', async t => {
-  const { w, tab } = await used(t)
-  const real = w.back.b.readRoom.bind(w.back.b)
-  let go
-  w.back.b.readRoom = async a => { const r = await real(a); await new Promise(ok => { go = ok }); return r }
-  w.back.b.say('還在路上')
-  const late = tab.api.rooms.read(ask({ since: 3 }))
-  await until(() => go)
-  await tab.login.logout()
-  go()
-  await late
-  await rest(40)
-  assert.deepEqual(kept(w.idb), [])
-})
-
-test('#9425 同一個瀏覽器的另一個分頁：跟著登出，也不會再寫回去', async t => {
-  const { w, tab } = await used(t)
-  const other = w.open()
-  await other.login.boot()
-  await readAll(other)
-  const oldValue = w.store.getItem('asnBrowserCredential')
-  await tab.login.logout()
-  w.back.b.say('另一個分頁收到的')
-  other.api.rooms.landed(ROOM, w.back.b.pushed(4))
-  other.login.storageChanged({ key: 'asnBrowserCredential', newValue: null, oldValue })
-  await rest(40)
-  assert.deepEqual(kept(w.idb), [])
-})
-
-test('#9425 從別台登出、登入滿 14 天、閒置到期：下次打開或下一個請求就清掉', async t => {
-  const gone = await used(t)
-  gone.tab.login.expireFromBackend('unauthorized', gone.tab.session.token())
-  await rest(40)
-  assert.deepEqual(kept(gone.w.idb), [])
-  for (const days of [14, 1]) {
-    const { w } = await used(t)
-    w.pass(days * 86400000)
-    const later = w.open()
-    await later.login.boot()
-    await rest(40)
-    assert.equal(later.session.signedIn(), false)
-    assert.deepEqual(kept(w.idb), [], `${days} 天`)
-  }
-})
-
-test('#9425 沒登出就換另一個帳號登入：上一個帳號的清掉，讀不到', async t => {
-  const { w } = await used(t)
-  w.signIn('u2', 'login-2')
-  const next = w.open()
-  await next.login.boot()
-  await readAll(next)
-  assert.equal(w.back.b.calls.at(-1).held_to, undefined)
-  await until(() => kept(w.idb).length === 3)
-  assert.ok(kept(w.idb).every(([k]) => k.startsWith(`${w.keys.get('login-2').id}/`)))
-})
-
-test('#9425 用 PIN 鎖住：密文留著、分頁裡的密碼收起來；打開後重開還能用', async t => {
-  const { w, tab } = await used(t, { pin: true })
-  await tab.login.lock()
-  assert.equal(w.reloads.length, 1)
-  const locked = w.open()
-  await locked.login.boot()
-  await rest(40)
-  assert.deepEqual([locked.session.signedIn(), kept(w.idb).length, locked.asked], [false, 3, []])
-  assert.equal(await tab.vault.load(`book:${ROOM}`), null, '原本那一頁也解不開了')
-  w.server.locked = false
-  createIdleWatch({ session: tab.session, storage: w.store, now: () => NOW }).begin()
-  const opened = w.open()
-  await opened.login.boot()
-  await readAll(opened)
-  assert.equal(w.back.b.calls.at(-1).held_to, 3)
-})
-
-test('#9425 網頁關著時登入就沒了：下次打開沒有憑證，先前存的照樣清掉', async t => {
-  const { w } = await used(t)
-  w.store.removeItem('asnBrowserCredential')
-  const later = w.open()
-  await later.login.boot()
-  await rest(40)
-  assert.deepEqual([later.session.signedIn(), kept(w.idb), later.asked], [false, [], []])
-})
-
-test('#9425 登入完成的當下就先清掉先前存的，不等新密碼', async t => {
-  const { w } = await used(t)
-  w.store.removeItem('asnBrowserCredential')
-  const url = await startBrowserLogin({ base: 'https://b.test', provider: 'google', storage: w.tabStore, origin: 'https://w.test', pathname: '/' })
-  const state = new URL(new URL(url).searchParams.get('redirect_to')).searchParams.get('state')
-  const back = w.open({ search: `?state=${state}&code=c`, fetchFn: async () => new Response(JSON.stringify({ access_token: w.accessOf('u1', 'login-9'), refresh_token: 'r', expires_in: 3600 })) })
-  await back.login.boot()
-  await rest(40)
-  assert.deepEqual([back.session.signedIn(), kept(w.idb), back.asked], [true, [], []])
-})
-
-test('#9425 同一個人在另一個分頁又登入一次：這一頁改用新的密碼，舊的不留', async t => {
-  const { w, tab } = await used(t)
-  const oldValue = w.store.getItem('asnBrowserCredential')
-  w.signIn('u1', 'login-2')
-  tab.login.storageChanged({ key: 'asnBrowserCredential', newValue: w.store.getItem('asnBrowserCredential'), oldValue })
-  await readAll(tab)
-  await until(() => kept(w.idb).length === 3 && kept(w.idb).every(([k]) => k.startsWith(`${w.keys.get('login-2').id}/`)))
-  assert.equal(tab.asked.length, 2)
-})
-
 function slowCrypto(step) {
   const real = globalThis.crypto, seen = { made: [], raw: [] }
   const subtle = new Proxy(real.subtle, { get: (s, k) => async (...a) => {
@@ -477,13 +269,6 @@ test('#9425 正在存別的對話時被移出：那一格不會又寫回去', as
   await slow.vault.drop('book:c')
   await rest(100)
   assert.deepEqual(kept(idb), [])
-})
-
-test('#9425 瀏覽器把資料庫連線關了：登出時重開一條，照樣清乾淨', async t => {
-  const { w, tab } = await used(t)
-  for (const line of w.idb.lines) line.dead = true
-  await tab.vault.wipe()
-  assert.deepEqual([kept(w.idb), tab.lines], [[], []])
 })
 
 function shelfOf(first = {}) {
