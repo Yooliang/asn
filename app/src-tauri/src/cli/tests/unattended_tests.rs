@@ -25,6 +25,21 @@ fn 啟用條件_要環境變數加收件匣資料夾且不是_windows() {
 }
 
 #[test]
+fn _9040_無人值守看的是這個節點自己的收件匣_別人留在舊位置的不算() {
+    let f = headless("http://127.0.0.1:9", false, None);
+    std::fs::create_dir_all(f.rh().join("inbox")).unwrap();
+    std::fs::write(f.rh().join("old-files-owner"), "Y").unwrap();
+    assert!(!f.env.unattended_by(Some("1"), false));
+    std::fs::create_dir_all(f.work().join("inbox")).unwrap();
+    assert!(f.env.unattended_by(Some("1"), false));
+    assert!(!f.env.unattended_by(None, false));
+    std::fs::remove_dir(f.rh().join("inbox")).unwrap();
+    std::fs::create_dir_all(f.rh().join("ledger")).unwrap();
+    std::fs::write(f.rh().join("old-files-owner"), "T").unwrap();
+    assert!(f.env.unattended_by(Some("1"), false), "帳本還沒搬過來，不影響收件匣");
+}
+
+#[test]
 fn 預設關閉_沒有視窗照舊拒絕_不打後端() {
     let b = backend(200);
     let f = headless(&b.url(), false, Some("T-收件匣"));
