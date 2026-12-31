@@ -748,6 +748,7 @@ mod codex_manage;
 mod codex_takeover;
 mod dispatch;
 mod mod_ops;
+mod pi_ops;
 pub(crate) use self::mod_ops::ask_id;
 mod basic_ops;
 mod reopen_retry;

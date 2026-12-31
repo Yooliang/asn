@@ -1,15 +1,10 @@
-// 開新夥伴「經 pi」（#351）：廠牌 → pi 提供者、這家能不能經 pi、有哪些模型、開 pi 時帶什麼參數。純邏輯，node 與瀏覽器都能跑。
-// 資料來源是後端 pi_models（pi --list-models 解析）與 pi_providers（pi auth check --json，不帶 --credentials）；清單依這台設定的憑證而變，打開對話框時才查，不寫死。
-// pi 1.4.0 沒有 Qwen；Gemini 的訂閱登入已被拿掉，所以不建議經 pi（#748）。
+import { t } from '../i18n/t.mjs'
 
-/** 廠牌（目錄 id，或只能經 pi 的廠牌 id）→ pi 的提供者名稱 */
 export const VENDOR_PI_PROVIDER = Object.freeze({ claude: 'anthropic', codex: 'openai-codex', grok: 'xai', deepseek: 'deepseek', minimax: 'minimax', aegis: 'aegis' })
-/** 只能經 pi 開的廠牌（目錄上沒有自己的 CLI 列）；只有 pi 真的列得到它的模型時才出現在廠牌清單 */
 export const PI_ONLY_VENDORS = Object.freeze([{ id: 'deepseek', label: 'DeepSeek' }, { id: 'minimax', label: 'MiniMax' }])
 
-const SAFE = /^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,99}$/   // 提供者與模型名稱只收這些字元（跟後端 pi_models.rs 的 safe_name 一致），避免把奇怪字串帶進啟動參數
+const SAFE = /^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,99}$/
 
-/** 後端 pi_models 的回應 → 乾淨的 [{ provider, model, thinking, images }]；壞資料丟掉 */
 export function cleanPiModels(list) {
   const out = [], seen = new Set()
   for (const m of Array.isArray(list) ? list : []) {
@@ -23,9 +18,40 @@ export function cleanPiModels(list) {
 
 export const OTHER_REGIONS = Object.freeze({ minimax: ['minimax-cn'] })
 
+const GEMINI_PI_WAYS = Object.freeze([
+  { provider: 'google-ai-ultra', key: 'plan', prefer: 'gemini-helium' },
+  { provider: 'google', key: 'key', prefer: 'gemini-4-argon' },
+])
+export const GEMINI_PI_PROVIDERS = Object.freeze(GEMINI_PI_WAYS.map(w => w.provider))
+
+const NOT_FOR_CHAT = /deep-research|gemma|robotics/
+
+function geminiDefault(models, prefer) {
+  const names = models.map(m => m.model)
+  return names.includes(prefer) ? prefer : names.find(n => !NOT_FOR_CHAT.test(n)) ?? names[0] ?? ''
+}
+
+const geminiNote = key => (key === 'plan' ? t('pi.gemini_plan') : t('pi.gemini_key'))
+
+function geminiPiChoice(models, providers) {
+  const tried = GEMINI_PI_WAYS.map(w => {
+    const c = providerChoice(w.provider, models, providers)
+    return { ...c, defaultModel: geminiDefault(c.models, w.prefer), note: geminiNote(w.key) }
+  })
+  const usable = tried.find(c => c.ok)
+  if (usable) return usable
+  const last = tried.at(-1)
+  return { ...last, note: '', why: providers?.[last.provider] === 'provider_not_found' ? last.why : t('pi.gemini_login') }
+}
+
 export function piChoiceFor(vendorId, models, providers = {}) {
+  if (vendorId === 'gemini') return geminiPiChoice(models, providers)
   const provider = VENDOR_PI_PROVIDER[vendorId] ?? ''
-  if (!provider) return { provider: '', ok: false, why: vendorId === 'gemini' ? 'pi 已拿掉 Gemini 訂閱登入，不建議經 pi' : '這一家不能經 pi', models: [], defaultModel: '' }
+  if (!provider) return { provider: '', ok: false, why: '這一家不能經 pi', models: [], defaultModel: '' }
+  return providerChoice(provider, models, providers)
+}
+
+function providerChoice(provider, models, providers) {
   const status = providers?.[provider]
   if (status === 'provider_not_found') return { provider, ok: false, why: `這版 pi 沒有 ${provider}`, models: [], defaultModel: '' }
   const mine = cleanPiModels(models).filter(m => m.provider === provider)
@@ -34,10 +60,6 @@ export function piChoiceFor(vendorId, models, providers = {}) {
   return { provider, ok: true, why: '', models: mine, defaultModel: mine[0].model }
 }
 
-/**
- * 後端 pi_providers 的回應 [{ provider, state }]（state：ready／not_ready／missing／unknown，#363）→ piChoiceFor 用的對照表
- * { provider: 'ready'|'not_ready'|'provider_not_found' }；unknown 和壞資料不放（＝沒查到）
- */
 export function providerStates(list) {
   const map = { ready: 'ready', not_ready: 'not_ready', missing: 'provider_not_found' }
   const out = {}
@@ -48,7 +70,15 @@ export function providerStates(list) {
   return out
 }
 
-/** 廠牌清單要多出來的「只能經 pi」廠牌：pi 列得到模型的才出現 */
+export const STAND_IN_VENDORS = Object.freeze(['gemini'])
+export function piStandIn(row, { installed = false, models = [], providers = {}, channels = null, tellUnread = false } = {}) {
+  if (row?.installed !== false || !installed || !STAND_IN_VENDORS.includes(row.id)) return row
+  const known = models.length > 0 || Object.keys(providers).length > 0
+  const { missing, loggedOut } = piVendorState(row.id, models, providers, { known })
+  if (missing || (!known && !tellUnread)) return row
+  return { ...row, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: true, channels, piLoggedOut: loggedOut, loginAs: t('pi.gemini_ways') }
+}
+
 export function piOnlyVendorRows(models, providers = {}) {
   return PI_ONLY_VENDORS.filter(v => piChoiceFor(v.id, models, providers).ok).map(v => ({ ...v, viaPiOnly: true }))
 }

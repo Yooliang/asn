@@ -28,11 +28,12 @@ struct Cur {
     wait_until: u64,
     timers: crate::key_tables::StepIdSet,
     counted: crate::key_tables::StepIdSet,
+    compacted: crate::key_tables::StepIdSet,
 }
 
 impl Cur {
     fn new(tx: Option<oneshot::Sender<Result<TurnResult, WorkerError>>>) -> Cur {
-        Cur { tx, denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new(), counted: HashSet::new() }
+        Cur { tx, denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new(), counted: HashSet::new(), compacted: HashSet::new() }
     }
 }
 
@@ -43,17 +44,36 @@ struct Shared {
     cur: Mutex<Option<Cur>>,
     last_activity: AtomicU64,
     context: Mutex<Option<(String, u64)>>,
+    compact_count: Mutex<Option<(String, u64)>>,
     usage_told: AtomicBool,
 }
 
 impl Shared {
-    fn new(sid: String) -> Shared {
-        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None), usage_told: AtomicBool::new(false) }
+    fn new(sid: String, compactions: Option<u64>) -> Shared {
+        let compact_count = compactions.filter(|_| !sid.is_empty()).map(|n| (sid.clone(), n));
+        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None), compact_count: Mutex::new(compact_count), usage_told: AtomicBool::new(false) }
+    }
+
+    fn note_conversation(&self, conv: &str, fresh: bool) {
+        if conv.is_empty() {
+            return;
+        }
+        let mut sid = self.sid.lock().unwrap();
+        if *sid == conv {
+            return;
+        }
+        *sid = conv.to_string();
+        *self.compact_count.lock().unwrap() = fresh.then(|| (conv.to_string(), 0));
     }
 
     fn context_read(&self) -> ContextRead {
         let sid = self.sid.lock().unwrap().clone();
         self.context.lock().unwrap().as_ref().filter(|(s, _)| *s == sid).map_or(ContextRead::Unheard, |(_, used)| ContextRead::UsedOnly(*used))
+    }
+
+    fn compactions(&self) -> Option<u64> {
+        let sid = self.sid.lock().unwrap().clone();
+        self.compact_count.lock().unwrap().as_ref().filter(|(s, _)| *s == sid).map(|(_, n)| *n)
     }
 
     fn finish(&self, r: Result<TurnResult, WorkerError>) {
@@ -78,7 +98,8 @@ pub struct AgyDriver {
 impl AgyDriver {
     pub fn new(a: DriverArgs) -> AgyDriver {
         let sid = a.session_id.clone();
-        AgyDriver { a, sh: Arc::new(Shared::new(sid)) }
+        let compactions = a.compactions;
+        AgyDriver { a, sh: Arc::new(Shared::new(sid, compactions)) }
     }
 
     fn kill(&self, why: &'static str) {
@@ -135,9 +156,7 @@ fn on_event(sh: &Arc<Shared>, a: &DriverArgs, ev: Value) {
                 sh.resume_lost.store(true, Ordering::SeqCst);
                 (a.log)(format!("agy 找不到先前的 conversation {}，已開新的 {conv}", a.session_id));
             }
-            if !conv.is_empty() {
-                *sh.sid.lock().unwrap() = conv.to_string();
-            }
+            sh.note_conversation(conv, a.session_id.is_empty() || conv != a.session_id);
         }
         "step_update" => {
             if sh.cur.lock().unwrap().is_some() {
@@ -146,7 +165,7 @@ fn on_event(sh: &Arc<Shared>, a: &DriverArgs, ev: Value) {
         }
         "result" => {
             if sh.cur.lock().unwrap().is_some() {
-                on_result(sh, ev.get("result").cloned().unwrap_or(Value::Null));
+                on_result(sh, a, ev.get("result").cloned().unwrap_or(Value::Null));
             }
         }
         _ => {}
@@ -174,14 +193,35 @@ fn context_of_response(s: &Value) -> Option<u64> {
     Some(token_count(usage, "input_tokens")?.saturating_add(cached)).filter(|n| *n > 0)
 }
 
+fn count_compaction(sh: &Arc<Shared>, s: &Value) {
+    let text = |k: &str| s.get(k).and_then(Value::as_str);
+    if text("step_type") != Some("checkpoint") || text("state") != Some("DONE") {
+        return;
+    }
+    let sid = sh.sid.lock().unwrap().clone();
+    if sid.is_empty() || text("conversation_id").is_some_and(|c| !c.is_empty() && c != sid) {
+        return;
+    }
+    let step = s.get("step_index").map(|v| v.to_string()).unwrap_or_default();
+    if !sh.cur.lock().unwrap().as_mut().is_some_and(|c| c.compacted.insert(step)) {
+        return;
+    }
+    let mut g = sh.compact_count.lock().unwrap();
+    if let Some((owner, n)) = g.as_mut() {
+        if *owner == sid {
+            *n = n.saturating_add(1);
+        }
+    }
+}
+
 fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
     if let Some(conv) = s.get("conversation_id").and_then(Value::as_str).filter(|c| !c.is_empty()) {
-        let mut g = sh.sid.lock().unwrap();
-        if g.is_empty() {
-            *g = conv.to_string();
+        if sh.sid.lock().unwrap().is_empty() {
+            sh.note_conversation(conv, a.session_id.is_empty());
         }
     }
     totals::count_step(sh, a, &s);
+    count_compaction(sh, &s);
     if let Some(used) = context_of_response(&s) {
         let sid = sh.sid.lock().unwrap().clone();
         if s.get("conversation_id").and_then(Value::as_str).is_none_or(|c| c.is_empty() || c == sid) {
@@ -252,9 +292,9 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
     }
 }
 
-fn on_result(sh: &Arc<Shared>, r: Value) {
+fn on_result(sh: &Arc<Shared>, a: &DriverArgs, r: Value) {
     if let Some(conv) = r.get("conversation_id").and_then(Value::as_str).filter(|c| !c.is_empty()) {
-        *sh.sid.lock().unwrap() = conv.to_string();
+        sh.note_conversation(conv, a.session_id.is_empty() || conv != a.session_id);
     }
     let (violation, mut denied) = {
         let g = sh.cur.lock().unwrap();
@@ -305,6 +345,9 @@ impl Driver for AgyDriver {
     }
     fn context_read(&self) -> ContextRead {
         self.sh.context_read()
+    }
+    fn compactions(&self) -> Option<u64> {
+        self.sh.compactions()
     }
     fn touch(&self) {
         self.sh.last_activity.store(now_ms(), Ordering::SeqCst);
@@ -401,7 +444,7 @@ pub(crate) fn run_events_for_test(a: &DriverArgs, events: Vec<Value>) -> Option<
 
 #[cfg(test)]
 pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, UnparsedLine>>) -> Option<WorkerError> {
-    let sh = Arc::new(Shared::new(String::new()));
+    let sh = Arc::new(Shared::new(String::new(), None));
     let (tx, mut rx) = oneshot::channel();
     *sh.cur.lock().unwrap() = Some(Cur::new(Some(tx)));
     for l in lines {
