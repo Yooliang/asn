@@ -5,6 +5,9 @@ impl Core {
         if let Err(e) = self.outbox.rekey(from, to) {
             self.log.line(&format!("reply outbox not moved from {from} to {to}: {e}"));
         }
+        if let Err(e) = crate::bridge::core::marks::rekey_delivered(&self.cfg.work_dir, from, to) {
+            self.log.line(&format!("delivery records not moved from {from} to {to}: {e}"));
+        }
         let shown = self.shown_of(to);
         if let Err(e) = self.corr.rekey(from, to, &shown, self.now) {
             self.log.line(&format!("correspondence log not moved from {from} to {to}: {e}"));

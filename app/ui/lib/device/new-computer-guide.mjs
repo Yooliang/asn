@@ -75,6 +75,10 @@ export function localVendorStates({ detected = false, accountsReady = false, ins
 }
 
 const usesEdge = platform => !['linux', 'macos'].includes(platform)
+export function guideSiteOf(key, platform) {
+  const v = GUIDE_VENDORS.find(x => x.key === key)
+  return v ? { before: '到 ', name: v.siteName, after: ' 下載安裝', url: v.url, edge: usesEdge(platform) } : null
+}
 
 export function guideRows({ states = {}, isSelf = true, installUi = AGENT_INSTALL_UI, installAvail = {}, remote = {}, platform = '' } = {}) {
   return GUIDE_VENDORS.map(v => {
@@ -85,7 +89,7 @@ export function guideRows({ states = {}, isSelf = true, installUi = AGENT_INSTAL
     if (st === STATE.NOT_INSTALLED) {
       if (canInstall) return { ...base, action: 'install' }
       const note = (isSelf ? v.missing : v.missingRemote) ?? `還沒裝 ${v.label}，裝好後這裡會出現「開一個視窗」。`
-      return { ...base, note, site: { before: '到 ', name: v.siteName, after: ' 下載安裝', url: v.url, edge: usesEdge(platform) } }
+      return { ...base, note, site: guideSiteOf(v.key, platform) }
     }
     if (v.key === 'gemini' || canUse(st)) return { ...base, action: 'open' }
     if (isSelf) return { ...base, action: 'login' }

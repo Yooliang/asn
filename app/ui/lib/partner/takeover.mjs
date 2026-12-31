@@ -4,6 +4,8 @@ import { copyManualCommand } from '../launch/model-switch.mjs'
 import { hasCjk } from '../notice/plain-errors.mjs'
 import { modernPageNames } from './partner-launch-ui.mjs'
 import { partnerEngine } from './partner-ops.mjs'
+import { codexManageOn } from '../core/flags.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const TAKEOVER_API = 'asn:takeover-api'
 export const TAKEOVER_LABEL = '接手'
@@ -30,6 +32,9 @@ export const TAKEOVER_TEXT = Object.freeze({
   failed: '接手沒有完成。請看這位夥伴還在不在；不在的話按「喚醒」接回。',
   manual: '把下面這行貼到終端機，可以接回同一段對話：',
 })
+
+export const takeoverPoints = engine => (engine === 'codex' ? [t('takeover.codex_closes'), TAKEOVER_TEXT.points[1], t('takeover.codex_options'), ...TAKEOVER_TEXT.points.slice(2)] : TAKEOVER_TEXT.points)
+const canTakeOver = engine => engine === 'claude' || (engine === 'codex' && codexManageOn())
 
 const plain = (text, fallback) => (hasCjk(String(text ?? '')) ? modernPageNames(text) : fallback)
 
@@ -92,14 +97,15 @@ export const TakeoverDialog = {
     const close = () => { if (st.phase !== 'busy') emit('close') }
     onMounted(() => void flow.check())
     const heading = computed(() => `${TAKEOVER_LABEL}「${props.name}」`)
-    return { st, T: TAKEOVER_TEXT, heading, submit, close, check: flow.check, copy: () => copyManualCommand(st) }
+    const points = computed(() => takeoverPoints(st.look?.engine))
+    return { st, T: TAKEOVER_TEXT, points, heading, submit, close, check: flow.check, copy: () => copyManualCommand(st) }
   },
   template: `
 <asn-dialog :title="heading" @close="close">
   <asn-status kind="busy" :text="T.checking" v-if="st.phase === 'checking'"></asn-status>
   <template v-else-if="st.phase === 'confirm'">
     <p class="asn-lead">{{ T.lead(name) }}</p>
-    <ul class="model-points"><li v-for="p in T.points" :key="p">{{ p }}</li></ul>
+    <ul class="model-points"><li v-for="p in points" :key="p">{{ p }}</li></ul>
   </template>
   <asn-status kind="busy" :text="T.busy" v-else-if="st.phase === 'busy'"></asn-status>
   <template v-else-if="st.phase === 'done'">
@@ -120,7 +126,7 @@ export const TakeoverDialog = {
 </asn-dialog>`,
 }
 
-export const showTakeoverElsewhere = (result, friend, selfNode) => result?.engine === 'claude' && result.opened_by === 'user' && friend?.node !== selfNode
+export const showTakeoverElsewhere = (result, friend, selfNode) => canTakeOver(result?.engine) && result.opened_by === 'user' && friend?.node !== selfNode
 
 export const TakeoverElsewhere = {
   name: 'TakeoverElsewhere',
@@ -140,7 +146,7 @@ export function createTakeoverLook({ api, friend, selfNode, active = () => true,
   let held = ''
   const target = () => {
     const f = friend()
-    const own = f && !f.room && !f.pending && f.partnerId && f.node === selfNode() && f.status !== 'offline' && partnerEngine(f) === 'claude'
+    const own = f && !f.room && !f.pending && f.partnerId && f.node === selfNode() && f.status !== 'offline' && canTakeOver(partnerEngine(f))
     return own ? f.partnerId : ''
   }
   async function refresh() {
