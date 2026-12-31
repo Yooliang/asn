@@ -4,6 +4,7 @@ import { isAsnWindow, isDeviceLiveStatus } from '../roster/roster.mjs'
 import { applyDeviceOrder, isDeviceOnline, isDeviceRemoved, launchDeviceEntries, normalizeKeys } from '../device/device-order.mjs'
 import { deviceNameOf } from '../device/device-known.mjs'
 import { isCloudAgentDevice } from '../device/presence.mjs'
+import { MUSE_CODE_ENGINE } from './partner-vendor.mjs'
 
 export const LINUX_CLOSED = '這台是 Linux 設備，沒有設定畫面。要開放的話，請在那台的 ~/.asn/launcher.json 寫好 profiles 和 cwd_allow（工作資料夾白名單），或設環境變數 ASN_LAUNCH_AUTO=1 讓它自動偵測，再重啟 ASN 機器橋。沒有桌面時會用 tmux 開（需要 tmux 3.2 以上）'
 export const HEADLESS_ON_HINT = '到手機或電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備」開頭的那一項'
@@ -124,6 +125,7 @@ export function engineForProfile(profileId) {
   if (row.profileId === 'gemini') return 'gemini'
   if (row.profileId === 'grok') return 'grok'
   if (row.profileId === 'pi') return 'pi'
+  if (row.profileId === 'muse') return MUSE_CODE_ENGINE
   return 'claude'
 }
 
