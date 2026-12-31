@@ -41,7 +41,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
     }
 
-    fn is_claude_row(&self, id: &str) -> bool {
+    pub(super) fn is_claude_row(&self, id: &str) -> bool {
         self.inner.lock().unwrap().sessions.iter().any(|s| s.id == id && s.kind == win_term::KIND_CLAUDE)
     }
 }

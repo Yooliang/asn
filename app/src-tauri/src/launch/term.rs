@@ -244,9 +244,9 @@ const PANE_GONE: &str = "這個窗格已經不在了";
 pub(crate) const VIEW_IN_APP: &str = "在對話裡按「終端」看這位夥伴";
 const TRUNC_MARK: &str = "…（已截斷）";
 const GROK_INPUT_MARK: &str = "│ ❯";
-const GROK_TRUST_MARK: &str = "Do you trust the contents of this directory";
-const GROK_BUSY_STOP: &str = "[stop]";
-const GROK_BUSY_CANCEL: &str = "Ctrl+c:cancel";
+pub(super) const GROK_TRUST_MARK: &str = "Do you trust the contents of this directory";
+pub(super) const GROK_BUSY_STOP: &str = "[stop]";
+pub(super) const GROK_BUSY_CANCEL: &str = "Ctrl+c:cancel";
 const PROMPT_TEXT_CHARS: usize = 500;
 const PROMPT_TEXT_LINES: usize = 40;
 const MAX_MENU_DOWN: u32 = 20;
@@ -539,6 +539,8 @@ mod adopt_release_tests;
 mod asked_tests;
 #[cfg(test)]
 mod plan_file_tests;
+#[cfg(test)]
+mod rename_report_tests;
 
 #[cfg(all(test, feature = "gui"))]
 mod directory_tests;
@@ -561,7 +563,7 @@ mod golden;
 #[cfg(test)]
 mod tests;
 
-mod prompt; mod grok_prompt;
+mod prompt; pub(super) mod grok_prompt;
 mod names;
 mod notices;
 mod mismatch;
@@ -578,6 +580,7 @@ mod read;
 mod port_impl;
 mod lookup;
 mod open_wait;
+mod partner_menu;
 mod peek;
 pub use self::open_wait::OpenPane;
 mod mux_ops;
@@ -619,7 +622,7 @@ pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermRead
 #[cfg(term_host)]
 pub use self::facade::{set_global, start_remote};
 #[allow(unused_imports)]
-pub(crate) use self::facade::{cli_detectable, inherit_talk, env_notice_for, every_partner_row, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, relabel_pi, note_closing, session_row_gone, stop_mux_partner, stop_own_gui};
+pub(crate) use self::facade::{cli_detectable, inherit_talk, env_notice_for, every_partner_row, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, relabel_pi, note_closing, other_ai_rows, session_row_gone, stop_mux_partner, stop_other_ai, stop_own_gui};
 #[allow(unused_imports)]
 #[cfg(all(term_host, not(test)))]
 pub(crate) use self::facade::{win_host};

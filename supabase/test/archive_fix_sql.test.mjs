@@ -40,8 +40,7 @@ const PID = 'p_fdddfe7beb8947ba8643'
 const PID2 = 'p_0123456789abcdef0123'
 
 async function setup(m) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', can_invite boolean default true, can_roster boolean default true,
       name text, kind text, machine text, avatar text, avatar_updated_at timestamptz, last_seen_at timestamptz default now());
     create table relay.roster(node text, name text, status text, cwd_label text, detail text, engine text, context_pct smallint, seen_at timestamptz default now(), primary key (node, name));
@@ -49,10 +48,10 @@ async function setup(m) {
     create table relay.partners(node text, current_name text, partner_id text);
     create table relay.partner_archives(tenant_id uuid, key text, node text, name text);
     insert into relay.nodes(id, tenant_id, name) values ('H', '${T1}', '家用機'), ('W', '${T1}', '工作機'), ('X', '${T2}', '別租戶');
-    insert into relay.partners values ('H', 'asn', '${PID}'), ('H', '小文', '${PID2}');`)
-  await db.exec(prevSql)
-  if (m) await db.exec(m)
-  return db
+    insert into relay.partners values ('H', 'asn', '${PID}'), ('H', '小文', '${PID2}');`]
+  steps.push(prevSql)
+  if (m) steps.push(m)
+  return track(await PGlite.after(steps))
 }
 const list = async (db, t = T1) => (await db.query('select public.asn_relay_list($1) r', [t])).rows[0].r
 
