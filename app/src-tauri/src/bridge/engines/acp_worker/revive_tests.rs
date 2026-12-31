@@ -54,8 +54,9 @@ struct Rig {
     w: WorkerHandle,
     made: Arc<Mutex<Vec<Arc<Fake>>>>,
     hold: Arc<AtomicBool>,
+    fail: Arc<AtomicBool>,
     making: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>,
-    on_log: Arc<Mutex<Option<Box<dyn Fn(&str) + Send>>>>,
+    on_log: Arc<Mutex<Option<Arc<dyn Fn(&str) + Send + Sync>>>>,
     notices: Arc<AtomicUsize>,
     rx: tokio::sync::mpsc::UnboundedReceiver<EngineEvent>,
     _dir: tempfile::TempDir,
@@ -83,19 +84,19 @@ impl Rig {
     }
 }
 
-fn rig(fail_spawn: bool, hold: bool) -> Rig {
+fn rig(fail: bool, hold: bool) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let cfg = normalize_worker(&serde_json::json!({"name": "A", "engine": "acp", "command": "x", "protocol": "acp"}), std::path::Path::new("/wd"), 0).unwrap().0;
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let made: Arc<Mutex<Vec<Arc<Fake>>>> = Arc::new(Mutex::new(vec![]));
-    let hold = Arc::new(AtomicBool::new(hold));
+    let (fail, hold) = (Arc::new(AtomicBool::new(fail)), Arc::new(AtomicBool::new(hold)));
     let notices = Arc::new(AtomicUsize::new(0));
     let making: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>> = Arc::new(Mutex::new(None));
-    let on_log: Arc<Mutex<Option<Box<dyn Fn(&str) + Send>>>> = Arc::new(Mutex::new(None));
-    let (m2, h2, k2) = (made.clone(), hold.clone(), making.clone());
+    let on_log: Arc<Mutex<Option<Arc<dyn Fn(&str) + Send + Sync>>>> = Arc::new(Mutex::new(None));
+    let (m2, h2, k2, f2) = (made.clone(), hold.clone(), making.clone(), fail.clone());
     let make_driver: super::MakeDriver = Arc::new(move |_a| {
         let mut g = m2.lock().unwrap();
-        let f = Arc::new(Fake { id: format!("d{}", g.len() + 1), alive: AtomicBool::new(true), stopped: AtomicBool::new(false), release: AtomicBool::new(!h2.load(Ordering::SeqCst)), fail_spawn });
+        let f = Arc::new(Fake { id: format!("d{}", g.len() + 1), alive: AtomicBool::new(true), stopped: AtomicBool::new(false), release: AtomicBool::new(!h2.load(Ordering::SeqCst)), fail_spawn: f2.load(Ordering::SeqCst) });
         g.push(f.clone());
         drop(g);
         if let Some(run) = k2.lock().unwrap().take() {
@@ -108,7 +109,8 @@ fn rig(fail_spawn: bool, hold: bool) -> Rig {
         cfg: Arc::new(cfg),
         env: Arc::new(crate::bridge::engines::acp_sensitive::env_without_homes()),
         log: Arc::new(move |line: String| {
-            if let Some(hear) = l2.lock().unwrap().as_ref() {
+            let hear = l2.lock().unwrap().clone();
+            if let Some(hear) = hear {
                 hear(&line);
             }
         }),
@@ -125,7 +127,7 @@ fn rig(fail_spawn: bool, hold: bool) -> Rig {
         real_home: dir.path().to_path_buf(),
         record_model_on_start: None,
     });
-    Rig { w, made, hold, making, on_log, notices, rx, _dir: dir }
+    Rig { w, made, hold, fail, making, on_log, notices, rx, _dir: dir }
 }
 
 async fn wait(f: impl Fn() -> bool) -> bool {
@@ -226,7 +228,7 @@ async fn 起不來時先標成不可用_才交出原因_等結果的人不會看
     let r = rig(true, false);
     let (w, early) = (Arc::downgrade(&r.w), Arc::new(Mutex::new(vec![])));
     let seen = early.clone();
-    *r.on_log.lock().unwrap() = Some(Box::new(move |line| {
+    *r.on_log.lock().unwrap() = Some(Arc::new(move |line| {
         if line.contains("unavailable") {
             seen.lock().unwrap().push(w.upgrade().unwrap().st.lock().unwrap().start_error.clone());
         }
@@ -244,4 +246,55 @@ async fn 重新起來時_驅動一交出去狀態就是可用() {
     r.w.ensure_driver(false).await.unwrap();
     let s = r.w.st.lock().unwrap();
     assert_eq!((s.health, s.health_reason.as_str()), (Health::Ok, ""));
+}
+
+#[tokio::test]
+async fn _9300_上一次的失敗還沒收尾就重開_不會把上一次的原因交給這一次() {
+    let r = rig(true, false);
+    let (w, hold, again) = (Arc::downgrade(&r.w), r.hold.clone(), AtomicBool::new(true));
+    *r.on_log.lock().unwrap() = Some(Arc::new(move |line| {
+        if line.contains("unavailable") && again.swap(false, Ordering::SeqCst) {
+            hold.store(true, Ordering::SeqCst);
+            w.upgrade().unwrap().admin_restart().unwrap();
+        }
+    }));
+    r.w.start();
+    assert!(wait(|| r.count() == 2).await, "重開的那一次要開始啟動");
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(r.w.st.lock().unwrap().start_error, "", "這一次還在啟動，不該已經有失敗原因");
+    r.made.lock().unwrap()[1].release.store(true, Ordering::SeqCst);
+    assert!(wait(|| !r.w.st.lock().unwrap().start_error.is_empty()).await, "這一次自己起不來，要交出自己的原因");
+}
+
+#[tokio::test]
+async fn _9300_按下重開的當下_上一次的失敗原因就清掉() {
+    let r = rig(true, false);
+    r.w.start();
+    assert!(wait(|| !r.w.st.lock().unwrap().start_error.is_empty()).await);
+    r.hold.store(true, Ordering::SeqCst);
+    r.w.admin_restart().unwrap();
+    assert_eq!(r.w.st.lock().unwrap().start_error, "");
+}
+
+#[tokio::test]
+async fn _9300_重開已經成功_上一次晚到的收尾不會把它標成不可用() {
+    let r = rig(true, false);
+    let (w, fail, again) = (Arc::downgrade(&r.w), r.fail.clone(), AtomicBool::new(true));
+    *r.on_log.lock().unwrap() = Some(Arc::new(move |line| {
+        if line.contains("unavailable") && again.swap(false, Ordering::SeqCst) {
+            fail.store(false, Ordering::SeqCst);
+            let w = w.upgrade().unwrap();
+            std::thread::spawn(move || {
+                w.admin_restart().unwrap();
+                w.wait_started(std::time::Duration::from_secs(5)).unwrap();
+            })
+            .join()
+            .unwrap();
+        }
+    }));
+    r.w.start();
+    assert!(wait(|| r.w.st.lock().unwrap().driver.is_some()).await);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(r.w.down_reply(), None, "已經開起來了，寄給它的信不該被退");
+    assert_eq!(r.w.st.lock().unwrap().start_error, "");
 }

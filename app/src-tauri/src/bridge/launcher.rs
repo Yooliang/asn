@@ -118,7 +118,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
         return false;
     }
     match p.mode {
-        LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi",
+        LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi" || crate::launch::codex_open::desk::opens_remotely(&p.engine),
         LaunchMode::Background => vendor_adapter::by_launch_key(id).is_some_and(|v| v.remote_background()) && p.engine == "acp",
     }
 }
@@ -667,7 +667,7 @@ impl Launcher {
         if claude_window { crate::launch::window_launch::bind(&name, &id); }
         let me = self.clone();
         tokio::spawn(async move {
-            let hint = if is_pi { PI_HINT } else { TRUST_HINT.as_str() };
+            let hint = hints::window_hint(&engine);
             let hint = if me.env.windowless() { headless_hint(hint, me.env.screen_viewable()) } else { hint };
             let late = me.wait_for_window(l, hint, used, late_sid).await;
             me.inflight.lock().unwrap().remove(&lower);
@@ -768,10 +768,12 @@ mod tests;
 #[cfg(test)]
 mod here_7443;
 #[cfg(test)]
+mod codex_1917;
+#[cfg(test)]
 mod report_again_8493_tests;
 pub(crate) mod cancel;
 mod fresh;
-mod open_titles; pub use open_titles::open_titles;
+mod open_titles; pub use open_titles::{codex_titles, open_titles};
 mod late;
 mod late_keep;
 mod self_verify;
