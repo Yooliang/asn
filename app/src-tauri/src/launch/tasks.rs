@@ -1,11 +1,3 @@
-//! 對話上方「工作項目」大按鈕的列表（#539 之三）：這個本機 Claude 視窗正在跑哪些背景工作。
-//! 資料來源：ASN 的 Claude Code 外掛寫的狀態檔 `~/.asn/status/<sessionId>.json` 裡的 `tasks`
-//! （外掛從 Stop hook 的 background_tasks 取 id／說明／類型，不存指令全文）。
-//! 視窗名字 → sessions/<pid>.json 找 sessionId（同子代理查詢）→ 讀狀態檔。全程只讀檔、不啟動子程序。
-//! 狀態檔是別的程式寫的：只取看得懂的字串欄位、再截一次長度；檔太大、壞檔、sessionId 不符、過期一律當沒有。
-//! 舊版外掛沒有 tasks：只從 detail「背景工作 N 件」讀件數，列表空著。
-//! #1368：每筆多一個 st（run＝在跑／idle＝閒置，白名單，其他或缺一律當在跑）；回傳 count 只算在跑的、idle 另給閒置件數
-//! （新版外掛 detail 是「背景工作 N 件・閒置 M 件」；沒有「閒置」那段就是 0）。
 use super::console;
 use crate::bridge::engines::acp_aside::Work;
 use crate::bridge::roster::{valid_sid, MOD_BUSY_MAX_AGE_MS};
