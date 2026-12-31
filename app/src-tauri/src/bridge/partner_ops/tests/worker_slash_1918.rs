@@ -2,7 +2,7 @@ use super::*;
 
 fn typed_to(r: &Rig, id: PartnerId, shown: &str, line: &str) -> (bool, String) {
     let s = crate::bridge::slash::parse_body(line).unwrap();
-    let job = CommandJob { mail_id: "m1".into(), partner: id, window: shown.into(), command: s.command, args: s.args, from_node: "P".into(), from_agent: "u:1".into(), sender: "擁有者".into(), reply_from: "收發室".into() };
+    let job = CommandJob { mail_id: "m1".into(), partner: id, window: shown.into(), command: s.command, args: s.args, from_node: "P".into(), from_agent: "u:1".into(), sender: "擁有者".into(), reply_from: "收發室".into(), seat: None };
     r.ops.worker_command(&job)
 }
 
