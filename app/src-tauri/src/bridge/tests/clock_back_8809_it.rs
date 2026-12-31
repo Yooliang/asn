@@ -179,3 +179,38 @@ async fn _8809_時間往回調_重新登入了照樣馬上試送() {
     h.core.tick(TQ + 125_000).await;
     assert_eq!(h.said().len(), before + 1);
 }
+
+const M: u64 = 60_000;
+
+#[tokio::test]
+async fn _8809_時間往回調_先到的信記的時間沒超過現在_後到的超過_還是先送先到的() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.fr.put(mail(1, json!({})));
+    h.core.pull("test", TQ + HOUR).await;
+    h.core.on_worker_line(quota_line(RESETS_S + 3600), TQ + HOUR + 1_000).await;
+    h.fr.put(mail(2, json!({})));
+    h.core.pull("test", TQ + HOUR + 50 * M).await;
+    h.core.clock_back(HOUR, TQ + 61 * M);
+    h.core.tick(TQ + 61 * M).await;
+    let first = if h.said().last().unwrap().contains(&uid(1)) { 1 } else { 2 };
+    worker_ok(&mut h.core, &uid(first), TQ + 61 * M + 1_000).await;
+    h.core.tick(TQ + 62 * M).await;
+    let said = h.said();
+    let order: Vec<_> = said[1..].iter().map(|l| if l.contains(&uid(1)) { 1 } else { 2 }).collect();
+    assert_eq!(order, [1, 2]);
+}
+
+#[tokio::test]
+async fn _8809_時間往回調_先到的是群組訊息_記的時間沒超過現在_後到的信超過_還是先試送群組訊息() {
+    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    h.core.on_worker_line(quota_line(RESETS_S + 3600), TQ + HOUR).await;
+    set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-視窗甲": true}}))], json!([{"member": "T~T-視窗甲", "read_seq": 1}]))]);
+    h.core.pull_rooms(TQ + HOUR + 1_000).await;
+    h.fr.put(mail(1, json!({"to_agent": "T-視窗甲"})));
+    h.core.pull("test", TQ + HOUR + 50 * M).await;
+    assert!(h.said().is_empty(), "前提：兩則都扣著 {:?}", h.said());
+    h.core.clock_back(HOUR, TQ + 61 * M);
+    h.core.tick(TQ + 61 * M).await;
+    let said = h.said();
+    assert!(said.len() == 1 && !said[0].contains(&uid(1)), "{said:?}");
+}

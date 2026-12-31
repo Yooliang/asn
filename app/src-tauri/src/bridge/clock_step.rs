@@ -27,6 +27,14 @@ pub fn moved_back(at: u64, by_ms: u64, now: u64) -> u64 {
     if at > now { at.saturating_sub(by_ms).min(now) } else { at }
 }
 
+pub fn first_moved(times: impl Iterator<Item = u64>, by_ms: u64, now: u64) -> u64 {
+    times.filter(|at| *at > now).map(|at| moved_back(at, by_ms, now)).min().unwrap_or(u64::MAX)
+}
+
+pub fn moved_back_in_order(at: u64, by_ms: u64, now: u64, first: u64) -> u64 {
+    if at > now { moved_back(at, by_ms, now) } else { at.min(first.saturating_sub(1)) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
