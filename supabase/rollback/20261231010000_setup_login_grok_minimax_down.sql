@@ -43,7 +43,7 @@ begin
     ('asn_relay_setup_poll', '(''codex'', ''grok'', ''minimax'')', '(''codex'', ''grok'')'),
     ('asn_relay_setup_code_put', '(''codex'', ''grok'', ''minimax'')', '(''codex'', ''grok'')'),
     ('asn_setup_request', 'if (p_mode = ''relogin_phone'' and not relay.node_cap_fresh(p_node, ''login_phone'')) or (p_kind in (''grok'', ''minimax'') and not relay.node_cap_fresh(p_node, ''login_'' || p_kind)) then', 'if p_mode = ''relogin_phone'' and not relay.node_cap_fresh(p_node, ''login_phone'') then'),
-    ('asn_relay_set_node_caps', '(''login_phone'', ''login_grok'', ''login_minimax'', ''partner_ops''', '(''login_phone'', ''partner_ops''')
+    ('asn_relay_set_node_caps', '''dm_sync'', ''login_grok'', ''login_minimax'')', '''dm_sync'')')
   ) t(fn, was, now) loop
     select p.oid into strict v_fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname = v_row.fn;
