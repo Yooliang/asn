@@ -6,28 +6,88 @@ ASN_HOME_DIR="${ASN_HOME:?請先設 ASN_HOME}"
 BRIDGE_BIN="${ASN_BRIDGE_BIN:?請先設 ASN_BRIDGE_BIN}"
 INBOX_DIR="$ASN_HOME_DIR/inbox"
 STATE_DIR="$HOME/hooks/state"
-ANNOUNCED="$STATE_DIR/asn-bridge-announced-$(printf %s "$ASN_HOME_DIR" | md5sum | cut -c1-8).txt"
+KEY="$(printf %s "$ASN_HOME_DIR" | md5sum | cut -c1-8)"
+ANNOUNCED="$STATE_DIR/asn-bridge-announced-$KEY.txt"
+PID_FILE="$STATE_DIR/asn-bridge-$KEY.pid"
+ALERTED="$STATE_DIR/asn-bridge-alerted-$KEY.txt"
 mkdir -p "$STATE_DIR"
 touch "$ANNOUNCED"
 
-exec 9>"$STATE_DIR/asn-bridge-hook.lock"
+alert_once() {
+  if [ "$(cat "$ALERTED" 2>/dev/null || true)" = "$1" ]; then
+    silent "ASN 橋仍未啟動（已告警過）" '{"bridge_alerted":true}'
+  elif wake "$2" "$3"; then
+    printf %s "$1" > "$ALERTED"
+  fi
+}
+
+bridge_pids() {
+  BRIDGE_BIN="$BRIDGE_BIN" python3 - <<'PY'
+import os
+want = os.environ["BRIDGE_BIN"] + " run --inbox"
+for pid in os.listdir("/proc"):
+    if not pid.isdigit():
+        continue
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            cmd = f.read().decode("utf-8", "replace").replace("\0", " ").strip()
+    except OSError:
+        continue
+    if cmd == want or cmd.startswith(want + " "):
+        print(pid)
+PY
+}
+
+pid_is_bridge() {
+  case "$1" in ''|*[!0-9]*) return 1 ;; esac
+  bridge_pids | grep -qxF "$1" || return 1
+  local env_home=""
+  if [ -r "/proc/$1/environ" ]; then
+    env_home="$(tr '\0' '\n' < "/proc/$1/environ" | grep '^ASN_HOME=' | head -n 1 || true)"
+  fi
+  [ -z "$env_home" ] || [ "$env_home" = "ASN_HOME=$ASN_HOME_DIR" ]
+}
+
+bridge_running() {
+  local pid
+  pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  if pid_is_bridge "$pid"; then
+    return 0
+  fi
+  for pid in $(bridge_pids || true); do
+    if pid_is_bridge "$pid" && [ -r "/proc/$pid/environ" ] \
+      && tr '\0' '\n' < "/proc/$pid/environ" | grep -qxF "ASN_HOME=$ASN_HOME_DIR"; then
+      printf %s "$pid" > "$PID_FILE"
+      return 0
+    fi
+  done
+  return 1
+}
+
+exec 9>"$STATE_DIR/asn-bridge-hook-$KEY.lock"
 flock -n 9 || { silent "ASN hook 上一輪還在跑" '{"new_count":0}'; exit 0; }
 if [ "${HATCH_HOOK_DRY_RUN:-0}" != "1" ]; then
+  BRIDGE_OK=0
   if [ ! -x "$BRIDGE_BIN" ]; then
-    wake "ASN 橋執行檔不存在，收信未啟動" '{"bridge_missing":true}'
-    exit 0
-  fi
-  if ! pgrep -f "^$BRIDGE_BIN run --inbox" >/dev/null 2>&1; then
+    alert_once missing "ASN 橋執行檔不存在，收信未啟動" '{"bridge_missing":true}'
+  elif bridge_running; then
+    BRIDGE_OK=1
+  else
     mkdir -p "$ASN_HOME_DIR"
     ASN_HOME="$ASN_HOME_DIR" ASN_INBOX_NAME="${ASN_INBOX_NAME:?請先設 ASN_INBOX_NAME}" ASN_INBOX_ENGINE="${ASN_INBOX_ENGINE:-muse}" \
-      nohup "$BRIDGE_BIN" run --inbox >> "$ASN_HOME_DIR/bridge.out" 2>&1 &
+      nohup "$BRIDGE_BIN" run --inbox >> "$ASN_HOME_DIR/bridge.out" 2>&1 9>&- &
     BRIDGE_PID=$!
+    printf %s "$BRIDGE_PID" > "$PID_FILE"
     sleep 2
-    if ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
-      wake "ASN 橋拉起即結束，收信未啟動" '{"bridge_dead":true}'
-      exit 0
+    if kill -0 "$BRIDGE_PID" 2>/dev/null; then
+      BRIDGE_OK=1
+      log "ASN bridge inbox started" '{}'
+    else
+      alert_once dead "ASN 橋拉起即結束，收信未啟動" '{"bridge_dead":true}'
     fi
-    log "ASN bridge inbox started" '{}'
+  fi
+  if [ "$BRIDGE_OK" = "1" ]; then
+    rm -f "$ALERTED"
   fi
 fi
 
@@ -70,13 +130,12 @@ if [ -z "$NEW_IDS" ]; then
 fi
 
 COUNT="$(printf '%s\n' "$NEW_IDS" | wc -l | tr -d ' ')"
-if [ "${HATCH_HOOK_DRY_RUN:-0}" != "1" ]; then
-  printf '%s\n' "$NEW_IDS" >> "$ANNOUNCED"
-fi
 IDS_JSON="$(printf '%s\n' "$NEW_IDS" | python3 -c 'import json,sys; print(json.dumps([l.strip()[:64] for l in sys.stdin if l.strip()]))')"
 log "ASN new mail detected" "{\"new_count\":$COUNT}"
 if [ "${HATCH_HOOK_DRY_RUN:-0}" = "1" ]; then
   silent "ASN dry-run 不叫醒" "{\"new_count\":$COUNT}"
   exit 0
 fi
-wake "ASN 有 $COUNT 封新信" "{\"new_count\":$COUNT,\"ids\":$IDS_JSON}"
+if wake "ASN 有 $COUNT 封新信" "{\"new_count\":$COUNT,\"ids\":$IDS_JSON}"; then
+  printf '%s\n' "$NEW_IDS" >> "$ANNOUNCED"
+fi
