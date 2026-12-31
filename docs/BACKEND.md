@@ -346,9 +346,18 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 
 ### 打開與關回 `dm_rooms`（一對一改走兩人聊天室，#3069）
 
-在正式環境打開、關回、搬舊信，都要先問擁有者。下面用部署的那個後台角色跑，`帳號` 是使用者的 uuid。搬信、寫回那兩支一次只做一批：把回傳的 `next` 原樣帶進下一次，直到 `done` 是 `true`；中途停掉就從頭再跑，不會重複。
+全部帳號預設就是開（擁有者 2026-12-31 定，migration `20270101004500_dm_rooms_default_on.sql`），舊信不搬：改預設那一刻還沒收的信照樣收得到，往來記錄兩段接在一起。平常不用做下面的事，出事要關回來才用。
 
-打開：
+**部署這支 migration 的前後**（只讀，只看數字）：
+
+1. 部署前後各看一次有沒有帳號明寫關：`select count(*) from relay.tenants where features -> 'dm_rooms' = 'false'::jsonb;`。不是 0 的，用下面「打開」第 3 步逐一打開。
+2. 部署後看每個帳號都開了：`select count(*) from relay.tenants t where t.owner_user is not null and not relay.dm_rooms_on(t.owner_user);`，要是 0。
+
+**全部關回去**：套 `supabase/rollback/20270101004500_dm_rooms_default_on_down.sql`，再**馬上**對每個變成關的帳號做下面「關回」的第 2、3 步；哪些帳號變成關：`select owner_user from relay.tenants where owner_user is not null and not relay.dm_rooms_on(owner_user);`。明寫開的帳號（擁有者自己的）不受影響，也要關的話另外做第 1 步。
+
+在正式環境關回、搬舊信，都要先問擁有者。下面用部署的那個後台角色跑，`帳號` 是使用者的 uuid。搬信、寫回那兩支一次只做一批：把回傳的 `next` 原樣帶進下一次，直到 `done` 是 `true`；中途停掉就從頭再跑，不會重複。
+
+打開一個明寫關的帳號（不搬舊信就只做第 3 步）：
 
 1. 開關還關著時搬舊信：`select relay.dm_migrate_step('帳號');`，之後 `select relay.dm_migrate_step('帳號', '上一次的 next');`。
 2. 核對：`select * from relay.dm_migration_check('帳號');`，`missing_letters` 要是 0 才往下。
