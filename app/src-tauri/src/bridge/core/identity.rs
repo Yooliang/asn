@@ -16,6 +16,7 @@ mod inbox_self;
 mod rekey_files;
 mod rekey_notices;
 mod stall;
+pub(super) mod unmoved;
 mod vet;
 mod withheld;
 pub use inbox_self::{InboxSelf, INBOX_WORKER_ID};
