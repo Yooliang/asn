@@ -42,12 +42,17 @@ test('回的成員清單跟原本一字不差：自己的、別人的、真人�
   const rows = await val(`select g, t, before.room_members_view(g, t) as was, relay.room_members_view(g, t) as now
     from unnest(array['g1', 'g2', '沒有這個群組']) g, unnest(array['${uuid(11)}', '${uuid(12)}', '${uuid(13)}', null]::uuid[]) t`)
   assert.equal(rows.length, 12)
-  for (const r of rows) assert.deepEqual(r.now, r.was)
+  const strip = v => v?.map(({ room_perm, ...m }) => m)
+  for (const r of rows) {
+    assert.deepEqual(r.now, strip(r.was))
+    assert.ok(r.now.every(m => !('room_perm' in m)), '最新版不再帶 room_perm')
+  }
+  assert.ok(rows[0].was.some(m => 'room_perm' in m), '舊版有帶 room_perm，只去掉這一鍵比對')
   const g1 = rows[0].now
   assert.ok(g1.length > 100)
   for (const f of ['partner_id', 'provider', 'engine', 'node_role', 'status_text', 'status_at']) assert.ok(g1.some(m => m[f]), `資料裡要有 ${f}`)
   assert.deepEqual([...new Set(g1.map(m => m.kind))].sort(), ['ai', 'gemini', 'human', 'other', 'owner', 'window'])
-  assert.ok(new Set(g1.map(m => `${m.online} ${m.room_perm}`)).size > 3)
+  assert.ok(new Set(rows[0].was.map(m => `${m.online} ${m.room_perm}`)).size > 3)
 })
 
 test('三種顯示用的名字跟別處共用的算法一樣', { skip }, async () => {
