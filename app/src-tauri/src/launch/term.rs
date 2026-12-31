@@ -623,7 +623,7 @@ pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermRead
 #[cfg(term_host)]
 pub use self::facade::{set_global, start_remote};
 #[allow(unused_imports)]
-pub(crate) use self::facade::{cli_detectable, inherit_talk, env_notice_for, every_partner_row, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, press_esc_in, relabel_partner, relabel_pi, note_closing, session_row_gone, stop_mux_partner, stop_own_gui, type_line_when, other_ai_rows, stop_other_ai};
+pub(crate) use self::facade::{cli_detectable, inherit_talk, env_notice_for, every_partner_row, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, relabel_pi, note_closing, other_ai_rows, session_row_gone, stop_mux_partner, stop_other_ai, stop_own_gui};
 #[allow(unused_imports)]
 #[cfg(all(term_host, not(test)))]
 pub(crate) use self::facade::{win_host};
@@ -635,7 +635,7 @@ pub(crate) use self::facade::{global, pi_host};
 pub(crate) use self::facade::{input_is_empty, set_test_term_pid, set_test_term_state};
 #[allow(unused_imports)]
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) use self::facade::{mux_row_of_process};
+pub(crate) use self::facade::{mux_row_of_process, press_esc_in, type_line_when};
 #[allow(unused_imports)]
 #[cfg_attr(windows, allow(dead_code))]
 pub(crate) use self::facade::{mux_partner_named};
