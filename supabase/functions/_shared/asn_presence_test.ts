@@ -103,6 +103,7 @@ Deno.test("parseNodeCaps：舊版回報的 room_perm 照收不記，其餘鍵照
   assertEquals(parseNodeCaps({ room_perm: 1 }), null);
   assertEquals(parseNodeCaps({ room_perm: 1, dm_sync: 1 }), { dm_sync: 1 });
   assertEquals(parseNodeCaps({ login_phone: 1, login_grok: 1, login_minimax: 1 }), { login_phone: 1, login_grok: 1, login_minimax: 1 });
+  assertEquals(parseNodeCaps({ codex_no_login: 1 }), { codex_no_login: 1 });
 });
 
 Deno.test("parseNodeCaps：雲端代理的 cloud_presence 收得進來", () => {
