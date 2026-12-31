@@ -21,6 +21,7 @@ fn backend(status: u16, error: &'static str, note: Value) -> Fake {
 
 #[test]
 fn _2040_固定提醒_好幾行原樣送出_金鑰先遮掉_清掉送空字串() {
+    assert!(crate::cli::is_subcommand(&["note".to_string()]), "執行檔要認得這個指令，不能去開視窗");
     let b = backend(200, "", Value::Null);
     let f = known(&b.url());
     let (c, out, err) = go(&f.env, &["note", "set", " 先看 #9005\r\n  token=abcdef123456\n"], "");
