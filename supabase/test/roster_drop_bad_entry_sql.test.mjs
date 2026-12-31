@@ -68,7 +68,7 @@ async function boot(apply = true) {
     create table relay.partners(partner_id text primary key, node text references relay.nodes(id), current_name text, last_active_at timestamptz);
     create table relay.roster(node text, name text, status text, cwd_label text, engine text, detail text, context_pct smallint, mod_loaded boolean, kind text, receivable boolean,
       model text, hidden boolean, elevated boolean, seen_at timestamptz default now(), primary key (node, name));
-    insert into relay.nodes(id) values ('H');`, fnOf(prev, 'asn_relay_roster')] // 改之前的定義
+    insert into relay.nodes(id) values ('H');`, fnOf(prev, 'asn_relay_roster')]
   if (apply) steps.push(mig)
   return track(await PGlite.after(steps))
 }
