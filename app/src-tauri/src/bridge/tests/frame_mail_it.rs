@@ -127,6 +127,34 @@ async fn _9005_舊外掛照舊格式_新外掛和沒有外掛的寫新格式() {
 }
 
 #[tokio::test]
+async fn _9005_沒載入外掛的視窗_寄信指令跟著固定守則_十五分鐘內不重複() {
+    use super::rooms_launch::{rmsg, room, set_rooms};
+    let open = || async {
+        let mut h = harness(&[("T-乙", "idle")]).await;
+        put_session_with_id(h.sessions.path(), 5000, "T-乙", "sess-no-plugin");
+        h.core.refresh_roster(T0).await;
+        h
+    };
+    let (v, how) = (tips::now_v(), "寄信：");
+    let mut h = open().await;
+    for (n, at) in [(1, 0), (2, 14), (3, 15)] {
+        h.forward(with_tips(n, v, &[], 62), T0 + at * MIN).await;
+    }
+    let all = letters(&h);
+    assert_eq!(all.iter().map(|t| rules(t).matches(how).count()).collect::<Vec<_>>(), [1, 0, 1], "{all:#?}");
+    assert!(!all[1].contains("[ASN_RULES]") && all[1].contains("--reply-to"), "第二封沒有守則段，要回信那行照樣有指令：{}", all[1]);
+
+    let mut h = open().await;
+    set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-乙": true}, "tips": {"v": v, "acts": [], "status": []}}))], json!([{"member": "T~T-乙", "read_seq": 1}]))]);
+    h.core.pull("test", T0).await;
+    set_rooms(&h, vec![]);
+    h.forward(with_tips(1, v, &[], 62), T0 + MIN).await;
+    let all = letters(&h);
+    assert_eq!(all.iter().map(|t| rules(t).matches(how).count()).collect::<Vec<_>>(), [1, 0], "群組那封帶過固定守則，寄信指令也要在裡面：{all:#?}");
+    assert!(rules(&all[0]).contains("回這個群組："), "{}", all[0]);
+}
+
+#[tokio::test]
 async fn _9005_本人的信直接送進視窗也是三段_舊外掛只送內文() {
     for (format, framed) in [(None, false), (Some(2), true)] {
         let mut h = ready_with("idle", "asn@0.3.26").await;

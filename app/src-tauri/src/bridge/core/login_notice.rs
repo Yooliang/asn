@@ -21,6 +21,7 @@ impl Core {
         let mut wins = self.login_wins(&Self::login_windows());
         let engines = self.engines.clone();
         wins.extend(self.pi_logins.see(now, &self.roster, |sid| engines.as_ref()?.failed_provider("pi", sid)));
+        wins.extend(self.shared_logins.see(now, &self.roster));
         self.login_notice_send(now, &wins).await;
     }
 

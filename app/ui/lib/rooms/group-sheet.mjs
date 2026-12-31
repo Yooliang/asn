@@ -14,10 +14,11 @@ const TITLE = { create: '建立群組', invite: INVITE_MENU_LABEL, join: '加入
 export const GroupSheet = {
   name: 'GroupSheet',
   components: { AsnActions, AsnButton, AsnConfirm, AsnDialog, AsnHelp, AsnNote, AsnStatus, AsnToggle, InvitePreview, LineIcon },
-  props: { flow: { type: Object, required: true }, roster: { type: Object, default: null } },
+  props: { flow: { type: Object, required: true }, roster: { type: Object, default: null }, layout: { type: String, default: 'split' } },
   emits: ['roster-retry'],
   setup(props) {
     const s = props.flow.state
+    const boxClass = computed(() => (props.layout === 'stack' ? 'm-ops-input' : ''))
     const title = computed(() => (s.view === 'manage' && s.roomName ? `${s.roomName}：成員與設定` : TITLE[s.view] ?? ''))
     const fmtTime = inviteTime
     const onSeed = ev => props.flow.setSeed(ev.target.value)
@@ -38,10 +39,11 @@ export const GroupSheet = {
     const editLen = computed(() => inviteNoteLength(s.noteDraft))
     const editLong = computed(() => editLen.value > AI_NOTE_MAX)
     const made = computed(() => (['made', 'ready'].includes(s.step) ? s.made : null))
-    return { made, GROUP_MADE_TEXT, INVITE_SPENT, s, title, initial, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, grantRoom, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, grantNum, humans, anyCards, grantWhy, editLen, editLong, MEMBER_NOTE_TEXT, cardRowText, grantTitle, shownCount, CARD_GRANT, CARD_GRANT_NOTE, CARD_KIND_TEXT, CARD_MODE_TEXT, CARDS_FOR_YOUR_AI }
+    return { boxClass, made, GROUP_MADE_TEXT, INVITE_SPENT, s, title, initial, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, grantRoom, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, grantNum, humans, anyCards, grantWhy, editLen, editLong, MEMBER_NOTE_TEXT, cardRowText, grantTitle, shownCount, CARD_GRANT, CARD_GRANT_NOTE, CARD_KIND_TEXT, CARD_MODE_TEXT, CARDS_FOR_YOUR_AI }
   },
   template: `
-<asn-dialog v-if="s.view" class="gs-panel" :title="title" :initial-focus="['create', 'join'].includes(s.view) ? '.gs-input' : ''" @close="flow.close()">
+<asn-dialog v-if="s.view" class="gs-panel" :class="layout === 'stack' ? 'gs-sheet' : ''" :layout="layout" :title="title" :initial-focus="['create', 'join'].includes(s.view) ? '.gs-input' : ''" @close="flow.close()">
+    <h2 v-if="layout === 'stack'" class="m-ops-h">{{ title }}</h2>
     <div class="gs-body">
 
       <template v-if="made">
@@ -52,7 +54,7 @@ export const GroupSheet = {
       <template v-else-if="s.view === 'create'">
         <asn-note v-if="s.made && s.made.how === 'create'" role="status">{{ GROUP_MADE_TEXT.already(s.made.title) }}</asn-note>
         <label class="gs-field">群組名稱
-          <input class="gs-input" v-model="s.name" :maxlength="GROUP_NAME_MAX" autocomplete="off" spellcheck="false" placeholder="例如：財務小組" @keydown.enter.prevent="flow.submitCreate()">
+          <input :class="boxClass" class="set-input gs-input" v-model="s.name" :maxlength="GROUP_NAME_MAX" autocomplete="off" spellcheck="false" placeholder="例如：財務小組" @keydown.enter.prevent="flow.submitCreate()">
         </label>
         <fieldset class="gs-fs" v-if="s.choices.length">
           <legend>要帶進群組的我的夥伴（可以不選）</legend>
@@ -70,7 +72,7 @@ export const GroupSheet = {
         <template v-if="s.step === 'confirm'">
           <div class="gs-seedrow" v-if="s.target && s.target.type === 'friend'">
             <label class="gs-seed">讓對方看到最近
-              <input class="gs-input gs-num" type="number" inputmode="numeric" min="0" :max="SEED_MAX" :value="s.seed" aria-label="讓對方看到最近幾則" @input="onSeed">則
+              <input :class="boxClass" class="set-input gs-input gs-num" type="number" inputmode="numeric" min="0" :max="SEED_MAX" :value="s.seed" aria-label="讓對方看到最近幾則" @input="onSeed">則
             </label>
             <asn-help label="說明" :text="'原本的一對一對話不受影響；' + PRIVACY_NOTE"></asn-help>
           </div>
@@ -84,17 +86,17 @@ export const GroupSheet = {
           <asn-note v-else-if="s.target && s.target.type === 'friend' && s.seed > 0">這段對話在這台裝置上沒有可預覽的內容（對方看到的是雲端上最近的紀錄）。</asn-note>
           <label class="gs-field">
             <span class="gs-fieldhead">{{ AI_NOTE_LABEL }}<span class="gs-count">{{ noteLen }}/{{ AI_NOTE_MAX }}</span></span>
-            <input class="gs-input gs-ainote" type="text" v-model="s.aiNote" :disabled="s.busy" :placeholder="AI_NOTE_PLACEHOLDER" autocomplete="off" aria-describedby="gs-ainote-hint">
+            <input :class="boxClass" class="set-input gs-input gs-ainote" type="text" v-model="s.aiNote" :disabled="s.busy" :placeholder="AI_NOTE_PLACEHOLDER" autocomplete="off" aria-describedby="gs-ainote-hint">
           </label>
           <asn-note id="gs-ainote-hint">{{ AI_NOTE_HINT }}</asn-note>
           <small class="asn-why" v-if="noteLong">{{ AI_NOTE_TOO_LONG }}</small>
           <fieldset class="gs-fs gs-cards">
             <legend>{{ INVITE_CARDS_LABEL }}<small class="gs-sub">{{ INVITE_CARDS_EACH }}</small></legend>
             <label class="gs-seed">{{ ASK_CARDS_LABEL }}
-              <input class="gs-input gs-num gs-askcards" type="number" inputmode="numeric" min="0" step="1" v-model="s.askCards" :disabled="s.busy" :placeholder="INVITE_CARDS_BLANK" :aria-label="ASK_CARDS_LABEL + '張數'" aria-describedby="gs-cards-hint">張
+              <input :class="boxClass" class="set-input gs-input gs-num gs-askcards" type="number" inputmode="numeric" min="0" step="1" v-model="s.askCards" :disabled="s.busy" :placeholder="INVITE_CARDS_BLANK" :aria-label="ASK_CARDS_LABEL + '張數'" aria-describedby="gs-cards-hint">張
             </label>
             <label class="gs-seed">{{ EXEC_CARDS_LABEL }}
-              <input class="gs-input gs-num gs-execcards" type="number" inputmode="numeric" min="0" step="1" v-model="s.execCards" :disabled="s.busy" :placeholder="INVITE_CARDS_BLANK" :aria-label="EXEC_CARDS_LABEL + '張數'" aria-describedby="gs-cards-hint">張
+              <input :class="boxClass" class="set-input gs-input gs-num gs-execcards" type="number" inputmode="numeric" min="0" step="1" v-model="s.execCards" :disabled="s.busy" :placeholder="INVITE_CARDS_BLANK" :aria-label="EXEC_CARDS_LABEL + '張數'" aria-describedby="gs-cards-hint">張
             </label>
           </fieldset>
           <asn-note id="gs-cards-hint">{{ INVITE_CARDS_HINT }}</asn-note>
@@ -108,14 +110,14 @@ export const GroupSheet = {
           <div class="gs-field gs-linkfield">
             <span class="gs-linkhead">{{ INVITE_FOR_ASN }}</span>
             <asn-actions class="gs-linkrow">
-              <input class="gs-input gs-link" readonly :value="s.link.share" :aria-label="'ASN 邀請' + (s.link.link ? '連結' : '碼')" @focus="$event.target.select()">
+              <input :class="boxClass" class="set-input gs-input gs-link" readonly :value="s.link.share" :aria-label="'ASN 邀請' + (s.link.link ? '連結' : '碼')" @focus="$event.target.select()">
               <asn-button level="primary" :aria-label="INVITE_COPY + ' ASN 邀請' + (s.link.link ? '連結' : '碼')" @click="flow.copyLink('asn')">{{ s.copied === 'asn' ? INVITE_COPIED : INVITE_COPY }}</asn-button>
             </asn-actions>
           </div>
           <div class="gs-field gs-linkfield">
             <span class="gs-linkhead">{{ INVITE_FOR_LINE }}</span>
             <asn-actions class="gs-linkrow" v-if="s.link.lineLink">
-              <input class="gs-input gs-link" readonly :value="s.link.lineLink" aria-label="LINE 邀請連結" @focus="$event.target.select()">
+              <input :class="boxClass" class="set-input gs-input gs-link" readonly :value="s.link.lineLink" aria-label="LINE 邀請連結" @focus="$event.target.select()">
               <asn-button level="primary" :aria-label="INVITE_COPY + ' LINE 邀請連結'" @click="flow.copyLink('line')">{{ s.copied === 'line' ? INVITE_COPIED : INVITE_COPY }}</asn-button>
             </asn-actions>
             <small class="asn-why" v-else>{{ INVITE_LINE_UNAVAILABLE }}</small>
@@ -131,7 +133,7 @@ export const GroupSheet = {
       <template v-else-if="s.view === 'join'">
         <template v-if="s.step === 'input'">
           <label class="gs-field">邀請連結或邀請碼
-            <input class="gs-input" v-model="s.input" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="INVITE_INPUT_HINT" @paste="flow.pasteInvite($event)" @keydown.enter.prevent="flow.lookup()">
+            <input :class="boxClass" class="set-input gs-input" v-model="s.input" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="INVITE_INPUT_HINT" @paste="flow.pasteInvite($event)" @keydown.enter.prevent="flow.lookup()">
           </label>
         </template>
         <invite-preview v-else-if="s.step === 'preview' && s.join" :join="s.join"></invite-preview>
@@ -140,7 +142,7 @@ export const GroupSheet = {
       <template v-else-if="s.view === 'manage'">
         <template v-if="s.host">
           <label class="gs-field">群組名稱
-            <input class="gs-input" v-model="s.newName" :maxlength="GROUP_NAME_MAX" autocomplete="off" spellcheck="false" @keydown.enter.prevent="flow.rename()">
+            <input :class="boxClass" class="set-input gs-input" v-model="s.newName" :maxlength="GROUP_NAME_MAX" autocomplete="off" spellcheck="false" @keydown.enter.prevent="flow.rename()">
           </label>
           <asn-actions><asn-button level="secondary" :disabled="s.busy || !flow.canRename()" :title="flow.canRename() ? null : '先把名稱改成別的（不能空白）'" @click="flow.rename()">改名</asn-button></asn-actions>
         </template>
@@ -152,7 +154,7 @@ export const GroupSheet = {
               <fieldset class="gs-fs">
                 <label class="gs-field">
                   <span class="gs-fieldhead">{{ AI_NOTE_LABEL }}<span class="gs-count">{{ editLen }}/{{ AI_NOTE_MAX }}</span></span>
-                  <input class="gs-input" type="text" v-model="s.noteDraft" :disabled="s.busy" :placeholder="AI_NOTE_PLACEHOLDER" autocomplete="off" :aria-describedby="'gs-note-hint-' + m.ref" @keydown.enter.prevent="flow.saveNote(m.ref)">
+                  <input :class="boxClass" class="set-input gs-input" type="text" v-model="s.noteDraft" :disabled="s.busy" :placeholder="AI_NOTE_PLACEHOLDER" autocomplete="off" :aria-describedby="'gs-note-hint-' + m.ref" @keydown.enter.prevent="flow.saveNote(m.ref)">
                 </label>
                 <asn-note :id="'gs-note-hint-' + m.ref">{{ AI_NOTE_HINT }}</asn-note>
                 <small class="asn-why" v-if="editLong">{{ AI_NOTE_TOO_LONG }}</small>
@@ -180,7 +182,7 @@ export const GroupSheet = {
           <label class="gs-pick" v-for="k in ['ask', 'exec']" :key="k"><input type="radio" name="gs-grant-kind" :value="k" v-model="s.grant.kind" :disabled="s.busy">{{ CARD_KIND_TEXT[k] }}（現在 {{ shownCount(s.grant[k]) }}）</label>
           <label class="gs-pick" v-for="k in ['add', 'set']" :key="k"><input type="radio" name="gs-grant-mode" :value="k" v-model="s.grant.mode" :disabled="s.busy">{{ CARD_MODE_TEXT[k] }}</label>
           <label class="gs-seed">張數
-            <input ref="grantNum" class="gs-input gs-num" type="number" inputmode="numeric" min="0" v-model="s.grant.count" :disabled="s.busy" aria-label="張數" aria-describedby="gs-grant-room" @keydown.enter.prevent="flow.submitGrant()">
+            <input ref="grantNum" :class="boxClass" class="set-input gs-input gs-num" type="number" inputmode="numeric" min="0" v-model="s.grant.count" :disabled="s.busy" aria-label="張數" aria-describedby="gs-grant-room" @keydown.enter.prevent="flow.submitGrant()">
           </label>
           <asn-note id="gs-grant-room">{{ grantRoom }}</asn-note>
           <small class="asn-why" v-if="grantWhy">{{ grantWhy }}</small>
