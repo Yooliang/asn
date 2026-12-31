@@ -21,7 +21,7 @@ export const chatNotesProbeSource = mode => `(async () => {
     if (!text.includes('目前離線，訊息會先留在 ASN，對方上線後才收得到')) return { ok: false, why: '離線橫幅字不對：' + text };
     if (!note.classList.contains('asn-note-info')) return { ok: false, why: '離線是資訊，要是 info 橫幅' };
     if (btn) return { ok: false, why: '離線橫幅不該有鈕' };
-  } else if (!text.includes('已停止，寄來的信不會處理')) return { ok: false, why: '橫幅字不對：' + text };
+  } else if (!text.includes('已停止，現在不會處理寄來的信')) return { ok: false, why: '橫幅字不對：' + text };
   else if (want === 'restart') {
     if (!note.classList.contains('asn-note-warn')) return { ok: false, why: '能重開時要是 warn 橫幅' };
     if (!btn || (btn.textContent || '').trim() !== '重開') return { ok: false, why: 'warn 橫幅要有「重開」鈕' };

@@ -1,5 +1,7 @@
 use super::acp_config::{WorkerCfg, WorkerKey};
-use super::acp_worker::{admin::LoadState, handoff::NoHandoff, Store, WorkerHandle};
+use super::acp_worker::admin::LoadState;
+use super::acp_worker::handoff::NoHandoff;
+use super::acp_worker::{Store, WorkerHandle};
 use super::{EngineEvent, EventTx, KeylessList};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -393,7 +395,8 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn info(&self, key: &WorkerKey) -> Option<Value> {
-        let s = self.find(key)?.snapshot();
+        let found = self.find(key)?;
+        let s = found.snapshot();
         let model = Some(s.model.trim()).filter(|m| !m.is_empty());
         let [r, w, e, n] = s.permissions;
         Some(json!({
@@ -409,6 +412,7 @@ impl AcpAdmin for AcpAdminImpl {
             "has_session": s.has_session,
             "load_session": s.load_session,
             "compactions": s.compactions,
+            "not_running_why": found.down_reply(),
         }))
     }
 
@@ -593,51 +597,7 @@ impl AcpAdmin for AcpAdminImpl {
 }
 
 #[cfg(test)]
-pub mod by_shown {
-    use super::{AcpAdmin, WorkerKey};
-    use serde_json::Value;
-    use std::sync::Arc;
-
-    #[derive(Clone)]
-    pub struct ByShown(pub Arc<dyn AcpAdmin>);
-
-    impl ByShown {
-        /// 沒有叫這個名字的就交一把不存在的鍵，回覆是管理入口自己的「找不到」
-        fn key(&self, shown: &str) -> WorkerKey {
-            self.0.key_of(shown).unwrap_or_else(|| WorkerKey::new("test-no-such-worker").unwrap())
-        }
-        pub fn has_worker(&self, shown: &str) -> bool {
-            self.0.has_worker(&self.key(shown))
-        }
-        pub fn info(&self, shown: &str) -> Option<Value> {
-            self.0.info(&self.key(shown))
-        }
-        pub fn restart(&self, shown: &str) -> Result<Value, String> {
-            self.0.restart(&self.key(shown))
-        }
-        pub fn stop(&self, shown: &str) -> Result<Value, String> {
-            self.0.stop(&self.key(shown))
-        }
-        pub fn halt_turn(&self, shown: &str) -> Result<Value, String> {
-            self.0.halt_turn(&self.key(shown))
-        }
-        pub fn set_model(&self, shown: &str, model: &str) -> Result<Value, String> {
-            self.0.set_model(&self.key(shown), model)
-        }
-        pub fn remove(&self, shown: &str) -> Result<Value, String> {
-            self.0.remove(&self.key(shown))
-        }
-        pub fn rename(&self, shown: &str, to: &str) -> Result<Value, String> {
-            self.0.rename(&self.key(shown), to)
-        }
-        pub fn new_chat(&self, shown: &str, note: &str) -> Result<Value, String> {
-            self.0.new_chat(&self.key(shown), note)
-        }
-        pub fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
-            self.0.adopt(session_id, cwd)
-        }
-    }
-}
+pub mod by_shown;
 
 #[cfg(test)]
 mod tests {

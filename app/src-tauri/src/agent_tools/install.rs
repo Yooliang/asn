@@ -161,7 +161,7 @@ pub(super) fn updatable_here(def: &ToolDef) -> bool {
         Some(Installer::Claude) => true,
         Some(Installer::Codex) => ours(crate::agent_setup::codex_install::is_ours),
         Some(Installer::Agy) => ours(crate::agent_setup::agy_install::is_ours),
-        None => false,
+        None => crate::agent_setup::npm_install::updatable(&def.id, super::detect::resolve_binary(&def.binary)),
     }
 }
 
@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn 請使用者到官網的工具_不安裝也不開登入() {
-        for id in ["grok", "pi"] {
+        for id in ["grok"] {
             let r = install_tool(id, true);
             assert!(!r.ok, "{id} 不能由 ASN 安裝");
             assert!(!r.opened_login, "{id} 沒裝成就不開登入終端機");
@@ -356,6 +356,7 @@ mod tests {
         assert_eq!(line("grok"), "grok login");
         assert_eq!(line("agy"), "agy");
         assert_eq!(line("pi"), "pi");
+        assert_eq!(line("mcode"), "mcode login");
         assert_eq!(unix_login_line("/home/me/my tools/claude", login_args(tool("claude").unwrap())), "'/home/me/my tools/claude' auth login");
     }
 
