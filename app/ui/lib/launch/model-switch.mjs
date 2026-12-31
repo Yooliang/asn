@@ -1,15 +1,20 @@
+import { t } from '../i18n/t.mjs'
 import { claudeChoices } from './model-choices.mjs'
-import { noWindowWhy } from '../partner/partner-ops.mjs'
+import { noWindowWhy, partnerEngine } from '../partner/partner-ops.mjs'
 import { withTimeout } from '../partner/partner-launch-ui.mjs'
 import { waitsChoice } from '../notice/ask-box.mjs'
 
 export const MODEL_QUERY_TIMEOUT_MS = 2500
 
-export function canOfferModelSwitch(friend, { selfNode, engine }) {
-  return !modelSwitchBlock(friend, { selfNode, engine })
+export function modelRoute(friend, selfNode) {
+  const engine = partnerEngine(friend)
+  const maker = String(friend?.engine).toLowerCase()
+  if (engine === 'acp') return ['gemini', 'grok'].includes(maker) ? maker : 'worker'
+  if (engine === 'pi') return 'pi'
+  if (engine !== 'claude') return ''
+  return friend?.node === selfNode ? 'local' : 'remote'
 }
 
-/** 「切換模型」為什麼不能用（能用回空字串）：選單固定顯示這一項，不能用時把原因寫在項目下面。判斷與 canOfferModelSwitch 完全相同。 */
 export function modelSwitchBlock(friend, { selfNode, engine }) {
   if (!friend) return '沒有選到夥伴'
   if (friend.pending) return '視窗還在開啟中'
@@ -22,7 +27,7 @@ export function modelSwitchBlock(friend, { selfNode, engine }) {
 
 export function switchState(q) {
   if (!q || !q.ok || !q.canSwitch) return { state: 'none', reason: q?.reason || '找不到這個視窗', choices: null }
-  return { state: q.idle ? 'ready' : 'busy', reason: q.idle ? '' : (q.reason || '對話進行中，等它閒置再切換'), choices: claudeChoices(q) }
+  return { state: q.idle ? 'ready' : 'busy', reason: q.idle ? '' : (q.reason || t('model.wait_idle')), choices: claudeChoices(q) }
 }
 
 export async function copyManualCommand(dlg) {
@@ -58,7 +63,8 @@ export function resultView(r, targetLabel = '') {
 
 export function createModelSwitcher({ transport, log = () => {} } = {}) {
   return {
-    async query(partnerId) {
+    async query(friend) {
+      const partnerId = friend?.partnerId
       const q = partnerId && typeof transport?.modelSwitchQuery === 'function' ? await withTimeout(transport.modelSwitchQuery({ partner_id: partnerId }), MODEL_QUERY_TIMEOUT_MS) : null
       return { ...switchState(q), raw: q, partnerId }
     },

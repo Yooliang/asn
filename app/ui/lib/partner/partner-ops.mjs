@@ -4,13 +4,14 @@ import { HEADLESS_ON_HINT, closedReasonOf, modernPageNames } from './partner-lau
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
+import { codexManageOn } from '../core/flags.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { isSuspended } from '../notice/suspended.mjs'
 import { formatCount } from '../i18n/format.mjs'
 import { USAGE_TEXT } from '../usage/usage-model.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
-import { codexManageOn } from '../core/flags.mjs'
+import { effortLabel } from '../launch/model-choices.mjs'
 import { t } from '../i18n/t.mjs'
 import { engineLabel } from '../roster/tabs.mjs'
 import { slashCommandOf } from '../chat/slash.mjs'
@@ -69,9 +70,8 @@ export const REASON = {
 const ACP_WHY = {
   resume: '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['rename', 'model', 'close', 'interrupt']
+export const PI_OPS = ['info', 'rename', 'model', 'close', 'interrupt']
 const PI_WHY = {
-  info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
   get [NEW_CHAT_OP]() { return REASON.newChatWho },
   restart: REASON.restartOnlyAcp,
@@ -97,21 +97,6 @@ export function piModelWire(input) {
 }
 export const ACP_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
 export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high（只能用英數與 . _ -，最多 60 字）'
-export function piModelChoices(models, current = '') {
-  const groups = []
-  for (const m of Array.isArray(models) ? models : []) {
-    const value = `${m?.provider ?? ''}/${m?.model ?? ''}`
-    if (!piModelWire(value)) continue
-    let g = groups.find(x => x.provider === m.provider)
-    if (!g) groups.push((g = { provider: m.provider, options: [] }))
-    if (!g.options.some(o => o.value === value)) g.options.push({ value, label: m.model })
-  }
-  const all = groups.flatMap(g => g.options.map(o => o.value))
-  const cur = String(current ?? '').trim()
-  return { groups, selected: all.includes(cur) ? cur : all[0] ?? '' }
-}
-export const PI_MODEL_PICK_ERR = '請從清單選一個模型'
-export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替你的電腦開新夥伴」才會有），請照 pi 裡的名稱輸入'
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 99 字）'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
 export const LOST_TEXT = '沒有查到結果，請查看名單確認'
@@ -310,9 +295,6 @@ export function opFormError(friend, op, input = {}, item = null) {
     if (!NAME_RE.test(n)) return NAME_RULE_ERR
     if (sameAsCurrentName(friend, n)) return '新名字和現在一樣'
   }
-  if (op === 'model' && partnerEngine(friend) === 'pi') { if (!piModelWire(input.model)) return PI_MODEL_HINT }
-  else if (op === 'model' && partnerEngine(friend) === 'acp') { if (!ACP_MODEL_RE.test(String(input.model ?? '').trim())) return ACP_MODEL_HINT }
-  else if (op === 'model' && !MODEL_RE.test(String(input.model ?? '').trim())) return '請選一個模型（只能用英數與 . _ [ ] -）'
   if (op === 'handover' && isGrokAdoptable(friend) && input.ack !== true) return '請先勾選確認：接手後要先關掉終端機那個 grok'
   if (op === 'handover' && isPiAdoptable(friend) && input.ack !== true) return '請先勾選確認：會先關掉原本的 pi'
   if (op === 'handover' && String(input.note ?? '').trim().length > NOTE_MAX) return OP_TEXT.noteTooLong
@@ -324,7 +306,11 @@ export function opFormError(friend, op, input = {}, item = null) {
 export function buildOpRequest(friend, op, input = {}) {
   const req = { node: friend.node, op, ...(friend.partnerId ? { partner_id: friend.partnerId } : { name: friend.agent }) }
   if (op === 'rename') req.new_name = String(input.newName ?? '').trim()
-  if (op === 'model') req.model = partnerEngine(friend) === 'pi' ? piModelWire(input.model) : String(input.model ?? '').trim()
+  if (op === 'model') {
+    const model = partnerEngine(friend) === 'pi' ? piModelWire(input.model) : String(input.model ?? '').trim()
+    if (model || !input.effort) req.model = model
+    if (input.effort) req.effort = input.effort
+  }
   if (op === 'handover') {
     const note = String(input.note ?? '').trim()
     if (note) req.note = note
@@ -334,8 +320,8 @@ export function buildOpRequest(friend, op, input = {}) {
 }
 
 export function opAsk(friend, op, input) {
-  const { new_name: newName, model, note } = buildOpRequest(friend, op, input)
-  const text = newName || model || note || ''
+  const { new_name: newName, model, effort, note } = buildOpRequest(friend, op, input)
+  const text = newName || [model, effort].filter(Boolean).join(' ') || note || ''
   let mark = 0x811c9dc5
   for (let i = 0; i < text.length; i++) mark = Math.imul(mark ^ text.charCodeAt(i), 0x01000193) >>> 0
   return text && `${text.length}.${mark.toString(36)}`
@@ -385,6 +371,7 @@ const CODE_TEXT = {
   no_launcher: REASON.closed,
   bad_name: NAME_RULE_ERR,
   bad_model: '模型名稱只能用英數與 . _ : / @ + [ ] -，開頭要是英數，1～100 字',
+  get bad_effort() { return t('partner.op_bad_effort') },
   bad_note: OP_TEXT.noteTooLong,
   name_taken: '電腦上已經有同名的視窗，換個名字',
   busy: '這個視窗還有一個操作在進行中，等它完成再試；如果是換班卡住了，可以改按「關閉視窗」',
@@ -518,6 +505,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
         return v
       }
       if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉背景夥伴：只結束這次執行，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
+      if (op === 'model' && !queued && row.result?.effort) v.text = row.result.model ? t('partner.op_model_and_effort_done') : t('partner.op_effort_done')
       if (op === INTERRUPT_OP && row.result?.kind !== 'acp' && hasCjk(row.detail)) v.text = short(row.detail, 200)
       if (op === 'handover' && row.result?.kind === 'acp') v.text = row.result.handoff_done === true ? t('partner.handover_bg_done') : t('partner.handover_bg_old')
       if (op === 'resume' && row.result?.fresh === true) v.text = '已喚醒。之前沒有對話紀錄，從頭開始。'
@@ -612,7 +600,7 @@ export function infoRows(result, friend = null) {
   const model = pick(r, 'model')
   add('模型', model != null ? short(model, 80) : '')
   const effort = pick(r, 'effort')
-  add(t('info.effort'), effort != null ? short(effort, 20) : '')
+  add(t('model.effort'), typeof effort === 'string' ? short(effortLabel(effort), 20) : '')
   const engine = pick(r, 'engine')
   add('引擎', engine != null ? engineText(String(engine).trim().toLowerCase()) : '')
   const cwd = pick(r, 'cwd', 'workdir', 'work_dir')
@@ -634,14 +622,14 @@ export function infoRows(result, friend = null) {
   add('外殼', names.join(' → '))
   const mod = pick(r, 'mod', 'mod_installed', 'asn_mod')
   const modOn = typeof mod === 'boolean' ? mod : mod && typeof mod === 'object' ? mod.installed !== false : null
-  const devMod = friend && typeof friend === 'object' ? friend.deviceMod : null
+  const devMod = friend && typeof friend === 'object' && ['', 'claude'].includes(String(engine ?? '').toLowerCase()) ? friend.deviceMod : null
   if (devMod) {
-    // 這個視窗有沒有載入：詳情是電腦當場查的，優先；沒有才用名單帶的
     const loaded = modOn != null ? modOn : typeof friend.modLoaded === 'boolean' ? friend.modLoaded : null
     add('Claude 外掛', claudeModText(devMod, loaded))
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')
   const noLimit = friend && friend.contextPct == null && friend.contextLimit == null ? { used: friend.contextUsed } : null
   add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || contextText(noLimit) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
+  if (Number.isInteger(r.compactions) && r.compactions >= 0) add(t('partner.compactions_label'), t('partner.compactions_count', { count: r.compactions }))
   const perm = r.permissions && typeof r.permissions === 'object' && !Array.isArray(r.permissions) ? r.permissions : null
   if (perm) {
     const text = ['read', 'write', 'execute', 'network'].filter(k => VERDICT_TEXT[perm[k]]).map(k => `${PERM_LABEL[k]}${VERDICT_TEXT[perm[k]]}`).join('、')

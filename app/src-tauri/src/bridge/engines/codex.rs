@@ -20,6 +20,7 @@ pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
 mod outstanding;
 mod probe;
+mod relogin;
 mod turns;
 pub use detected::codex_here;
 
@@ -38,6 +39,14 @@ pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
 }
 
 use crate::heartbeat::now_ms;
+
+pub(crate) fn login_required(acc: &Value) -> bool {
+    acc.get("account").map(Value::is_null).unwrap_or(true) && acc.get("requiresOpenaiAuth").and_then(Value::as_bool) != Some(false)
+}
+
+fn has_account(acc: &Value) -> bool {
+    acc.get("account").map(|v| !v.is_null()).unwrap_or(false)
+}
 
 fn num(env: &[(String, String)], k: &str, d: u64) -> u64 {
     env_get(env, k).and_then(|v| v.trim().parse::<u64>().ok()).filter(|n| *n > 0).unwrap_or(d)
@@ -129,7 +138,8 @@ pub(crate) async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, S
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
-    let out = match tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), cmd.output()).await {
+    let child = crate::agent_setup::proc::spawn_retrying_busy(|| cmd.spawn()).map_err(|e| e.to_string())?;
+    let out = match tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), child.wait_with_output()).await {
         Ok(Ok(o)) => o,
         Ok(Err(e)) => return Err(e.to_string()),
         Err(_) => return Err(crate::err_code::TIMED_OUT.into()),
@@ -239,7 +249,7 @@ struct Inner {
     outstanding_max_ms: u64,
     drain_warn_ms: u64,
     max_mail_chars: usize,
-    open_threads: Mutex<Vec<String>>,
+    open_talks: Mutex<Vec<super::codex_shared::Talk>>,
     exists_only: bool,
     allow_full_access: bool,
     reply_note: bool,
@@ -253,6 +263,7 @@ struct Inner {
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
     live: Mutex<Option<Rpc>>,
+    reader_login: Mutex<Option<std::time::SystemTime>>,
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
     parked: Mutex<Vec<mail_hold::Letter>>,
@@ -292,13 +303,14 @@ impl CodexEngine {
             probe: tokio::sync::Mutex::new(probe::Probe::default()),
             usable: AtomicBool::new(false),
             health: Mutex::new(Health { ok: true, ..Default::default() }),
-            open_threads: Mutex::new(vec![]),
+            open_talks: Mutex::new(vec![]),
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
             saved: Mutex::new(String::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
             live: Mutex::new(None),
+            reader_login: Mutex::new(None),
             queue_tx: Mutex::new(None),
             warned: Mutex::new(HashSet::new()),
             parked: Mutex::new(vec![]),
@@ -335,6 +347,7 @@ impl Inner {
             let mut g = self.reader.lock().await;
             if g.as_ref().map(|r| !r.alive()).unwrap_or(true) {
                 *g = None;
+                *self.reader_login.lock().unwrap() = relogin::login_written(&self.home);
                 let bin = self.bin();
                 let mut args = bin.pre;
                 args.push("app-server".into());
@@ -384,7 +397,7 @@ impl Inner {
             return cur;
         }
         let mut next = Health { t: now_ms(), ok: true, ..Default::default() };
-        match self.request("account/read", json!({ "refreshToken": false })).await {
+        match self.account(force).await {
             Err(e) => {
                 let mut h = self.health.lock().unwrap();
                 h.t = now_ms();
@@ -393,11 +406,11 @@ impl Inner {
                 return self.health.lock().unwrap().clone();
             }
             Ok(acc) => {
-                if acc.get("account").map(Value::is_null).unwrap_or(true) {
+                if login_required(&acc) {
                     next.ok = false;
                     next.status = "login-required".into();
                     next.reason = "Codex 還沒登入 ChatGPT（請在這台電腦執行 codex login）".into();
-                } else {
+                } else if has_account(&acc) {
                     let ty = acc.pointer("/account/type").and_then(Value::as_str).unwrap_or("").to_string();
                     match self.request("account/rateLimits/read", Value::Null).await {
                         Ok(rl) => {
@@ -518,7 +531,7 @@ impl Inner {
             out.push(w);
         }
         *self.by_name.lock().unwrap() = map;
-        *self.open_threads.lock().unwrap() = out.iter().filter_map(|w| w.session_id.clone()).collect();
+        *self.open_talks.lock().unwrap() = out.iter().filter_map(|w| Some(super::codex_shared::Talk { id: w.session_id.clone()?, name: w.name.clone(), cwd: w.cwd.clone() })).collect();
         Some(out)
     }
 
@@ -669,11 +682,14 @@ impl Engine for CodexEngine {
     fn holding(&self, id: &str) -> bool {
         self.i.parked.lock().unwrap().iter().any(|l| l.id == id)
     }
-    fn window_pids(&self) -> Vec<u32> {
-        let open = self.i.open_threads.lock().unwrap().clone();
-        let mut pids = super::codex_lock::holders(&self.i.home, &open);
-        pids.extend(self.i.seats.lock().unwrap().windows_in(&open));
-        pids
+    fn open_windows(&self) -> Vec<super::OpenWindow> {
+        let open = self.i.open_talks.lock().unwrap().clone();
+        let mut out = super::codex_shared::windows(&self.i.home, &open);
+        out.extend(self.i.seats.lock().unwrap().windows_in(&open));
+        out
+    }
+    fn service_pids(&self) -> Vec<u32> {
+        super::codex_shared::service_pids(&self.i.home)
     }
     fn start(&self) {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, String)>();

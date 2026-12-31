@@ -1,9 +1,8 @@
 use super::*;
+use crate::auth::tests::{fake_auth_server_after, leave_once_arrived, RENEWED};
 use crate::auth::{AuthState, FileStore, Protector, StoredLogin, TokenStore};
-use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 #[derive(Default)]
 struct Safe {
@@ -80,27 +79,6 @@ fn 解鎖視窗按取消不算錯_其他原因照報() {
     assert_eq!(wrap(&s).unlock(), Err(NOT_NOW.to_string()));
 }
 
-fn slow_login_server() -> (String, std::thread::JoinHandle<()>) {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let base = format!("http://{}", l.local_addr().unwrap());
-    let h = std::thread::spawn(move || {
-        let (mut s, _) = l.accept().unwrap();
-        let (mut got, mut buf) = (Vec::new(), [0u8; 4096]);
-        while !String::from_utf8_lossy(&got).contains("refresh_token\":") {
-            let n = s.read(&mut buf).unwrap();
-            got.extend_from_slice(&buf[..n]);
-        }
-        std::thread::sleep(Duration::from_millis(200));
-        let body = r#"{"access_token":"AT2","refresh_token":"RT2","expires_in":3600}"#;
-        s.write_all(format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes()).unwrap();
-    });
-    (base, h)
-}
-
-async fn give_up_early(a: &AuthState, base: &str) {
-    assert!(tokio::time::timeout(Duration::from_millis(50), a.access_token(&reqwest::Client::new(), base, "A")).await.is_err());
-}
-
 const NOWHERE: &str = "http://127.0.0.1:9";
 
 struct Lockable(Arc<AtomicBool>);
@@ -149,8 +127,8 @@ async fn 金鑰庫鎖著時讀登入回錯_解鎖後登入還在() {
 async fn 換憑證途中金鑰庫鎖上_新憑證留著_解鎖後補存() {
     let d = tempfile::tempdir().unwrap();
     let (a, locked) = lockable_with(d.path(), "RT1");
-    let (base, h) = slow_login_server();
-    give_up_early(&a, &base).await;
+    let (p, h) = fake_auth_server_after(200, "200 OK", RENEWED);
+    leave_once_arrived(&a, p).await;
     locked.store(true, Ordering::SeqCst);
     h.join().unwrap();
     let c = reqwest::Client::new();
@@ -166,8 +144,8 @@ async fn 換憑證途中金鑰庫鎖上_新憑證留著_解鎖後補存() {
 async fn 換憑證途中鎖上又登出_不會復活() {
     let d = tempfile::tempdir().unwrap();
     let (a, locked) = lockable_with(d.path(), "RT1");
-    let (base, h) = slow_login_server();
-    give_up_early(&a, &base).await;
+    let (p, h) = fake_auth_server_after(200, "200 OK", RENEWED);
+    leave_once_arrived(&a, p).await;
     locked.store(true, Ordering::SeqCst);
     a.sign_out().unwrap();
     h.join().unwrap();

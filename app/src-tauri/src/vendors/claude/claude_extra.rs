@@ -61,9 +61,8 @@ pub fn modified_ms(dir: &Path) -> Option<i64> {
     t.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as i64)
 }
 
-// ---------- 換新失敗的記號：跨重開也算數 ----------
 fn stops_path(home: &Path) -> PathBuf {
-    home.join(".asn").join(STOPS)
+    crate::home::system_item(home, STOPS)
 }
 fn load_stops(home: &Path) -> HashMap<String, i64> {
     std::fs::read_to_string(stops_path(home)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()

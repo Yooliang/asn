@@ -70,8 +70,9 @@ async function open(t) {
     seen.idle = true
     await fire('agent_settled')
   }
-  const failed = () => JSON.parse(fs.readFileSync(path.join(home, '.asn', 'pi-windows', `${SID}.json`), 'utf8')).failedMails
-  return { seen, fire, ask, answer, work, settle, failed }
+  const record = () => JSON.parse(fs.readFileSync(path.join(home, '.asn', 'pi-windows', `${SID}.json`), 'utf8'))
+  const failed = () => record().failedMails
+  return { seen, fire, ask, answer, work, settle, failed, record }
 }
 
 test('#1918 pi 忙的時候也收得到「停下這一輪」；那封信記成被停止，下一封照常做完不受影響', async t => {
@@ -135,4 +136,15 @@ test('#1918 停不下來就說沒停成，那封不算被停止；停下時剛�
   assert.equal((await s.ask('a2', { op: 'abort' })).ok, true)
   await s.settle([{ role: 'assistant', stopReason: 'error', errorMessage: 'overloaded' }])
   assert.deepEqual(s.failed(), [{ mail: 'm2', error: 'aborted' }])
+})
+
+test('#594 這一輪出錯時寫下是哪一家壞的：看那一輪用的，不看現在選的；下一輪好了就不留', async t => {
+  const s = await open(t)
+  await s.work('m1')
+  await s.settle([{ role: 'assistant', stopReason: 'error', provider: 'anthropic', errorMessage: 'OAuth refresh failed for anthropic' }])
+  assert.deepEqual((({ provider, errorProvider }) => [provider, errorProvider])(s.record()), ['deepseek', 'anthropic'])
+  await s.work('m2')
+  assert.equal(s.record().errorProvider, undefined)
+  await s.settle([{ role: 'assistant', stopReason: 'stop', provider: 'deepseek' }])
+  assert.deepEqual((({ error, errorProvider }) => [error, errorProvider])(s.record()), [undefined, undefined])
 })

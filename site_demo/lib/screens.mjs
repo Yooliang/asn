@@ -44,7 +44,7 @@ const DESK_MEMBERS = [{ id: 'P', agents: [agent('demo'), agent('報表', { statu
 const WITH_PARTNERS = { relay_list: { members: DESK_MEMBERS } }
 const NO_PARTNERS = { relay_list: { members: [{ id: 'P', name: '測試機', agents: [] }] } }
 
-const DLG = '.dlg-back .partner-dlg'
+const DLG = ':is(.dlg-back, .m-ops) .partner-dlg'
 const D_LAUNCH = [{ click: '.ttab-partners, .m-tabs [data-tab="list"]' }, { click: '.ng-card .ng-row[data-vendor="claude"] button' }, { wait: `${DLG} .lst-steps` }]
 const NEXT = { click: `${DLG} .partner-actions .asn-btn.lv-primary`, text: '下一步' }
 const OPENING = [...D_LAUNCH, NEXT, { click: `${DLG} .partner-actions .asn-btn.lv-primary`, text: '開始' }, { click: '.buddy.pending' }, { wait: '.open-wait .asn-btn' }]
@@ -206,7 +206,7 @@ export const SCREENS = Object.freeze([
     shot(DESK, 'group', SAY.group, { groupTab: true, groupMsgs: true }, CHAT, WITH_PARTNERS),
   ] },
   { id: 'd-group', title: '群組', states: [
-    shot(DESK, 'invite', SAY.invite, { groupTab: true }, [...GROUP_MENU, { wait: '.gs-panel .gs-askcards' }], { ...WITH_PARTNERS, ...GROUP_ACTS }),
+    shot(DESK, 'invite', SAY.invite, { groupTab: true }, [...GROUP_MENU, { click: '.gs-panel .gs-line button', text: '設定' }, { wait: '.gs-panel .gs-askcards' }], { ...WITH_PARTNERS, ...GROUP_ACTS }),
     shot(DESK, 'card', SAY.cardSubmit, { groupTab: true }, [...CHAT, { wait: '.m-card-submit .m-card-summary', text: '週報' }], { ...WITH_PARTNERS, ...GROUP_ACTS, ...GROUP_CARD }),
     shot(DESK, 'members', SAY.members, { groupTab: true }, [...groupMenu('成員與設定'), { wait: '.gs-panel .gs-members', text: '這位是會計師' }], { ...WITH_PARTNERS, ...GROUP_MEMBERS }),
   ] },

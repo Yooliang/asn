@@ -8,7 +8,7 @@ import { CLAUDE_ALIASES, CLAUDE_ALIAS_LABEL } from './remote-models.mjs'
 export const MODEL_CATALOG = [
   { id: 'claude', toolId: 'claude', profileId: 'claude', label: 'Claude', mode: 'window', modeLabel: '開在 ASN 終端，可以收發信', channels: { term: { status: 'window', why: '開在 ASN 終端，靠 ASN 外掛收發信' }, acp: { status: 'no', why: 'Claude 不支援' }, pi: { status: 'untested', why: 'pi 可以用 Claude 訂閱登入' } } },
   { id: 'codex', toolId: 'codex', profileId: 'codex', label: 'Codex', mode: 'window', modeLabel: '開在 ASN 終端', channels: { term: { status: 'window', why: '開在 ASN 終端' }, acp: { status: 'no', why: 'Codex 不支援' }, pi: { status: 'untested', why: 'pi 有 openai-codex 提供者' } } },
-  { id: 'gemini', toolId: 'agy', profileId: 'gemini', label: 'Gemini', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: '可以開在 ASN 終端，但收不到信' }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'no', why: 'pi 不支援 Gemini 訂閱登入' } } },
+  { id: 'gemini', toolId: 'agy', profileId: 'gemini', label: 'Gemini', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: '可以開在 ASN 終端，但收不到信' }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'untested', why: 'pi 可以用 Google AI Ultra 訂閱或 Gemini 金鑰' } } },
   { id: 'grok', toolId: 'grok', profileId: 'grok', label: 'Grok', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: '可以開在 ASN 終端，但收不到信' }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'untested', why: 'pi 有 xai 提供者' } } },
   { id: 'pi', toolId: 'pi', profileId: 'pi', label: 'pi', mode: 'window', modeLabel: '開在 ASN 終端', foregroundOnly: true, channelOnly: true, channels: { term: { status: 'window', why: '開在 ASN 終端，靠 pi 擴充收發信' }, acp: { status: 'no', why: 'pi 不支援' }, pi: { status: 'ok', why: '可以切換提供者和模型' } } },
 ]
@@ -88,32 +88,8 @@ export function customRunOptions(row) {
   }
 }
 
-/**
- * Claude 可切換的模型（對話中途換模型用；--model 接受這些別名）。
- * family 用來和啟動參數裡的 --model 比對（別名 opus、完整名稱 claude-opus-4-5、帶 [1m] 後綴都算同一家）。
- */
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1)
-/**
- * Claude 切換模型的選項（#2355 D1）：Claude CLI 沒有列型號的指令，所以只放別名（fable、opus、sonnet），別名永遠指向最新版。
- * family 用來和啟動參數裡的 --model 比對（別名 opus、完整名稱 claude-opus-4-5、帶 [1m] 後綴都算同一家）；
- * 不在別名裡的（例如 haiku）認不得就原樣顯示啟動參數。
- */
 export const CLAUDE_ALIAS_MODELS = Object.freeze(CLAUDE_ALIASES.map(id => Object.freeze({ id, family: id, label: capital(id) })))
-
-/**
- * 「切換模型」共用的型號清單（#539 之四，#1556 第 4 點：兩邊是同一份）。
- * engine：claude／pi／gemini／grok／codex…（ACP 工作者用名單上的 engine，例如 gemini）。
- * 只有 Claude 有固定的別名清單；pi 沒有固定清單：傳入向 pi 查到的清單（pi-models.mjs 的 cleanPiModels 結果），原樣回傳。
- * Gemini（agy）的清單改向本機讀（remote-models.mjs 的 modelState，#2355），這裡回空陣列。
- * 回 [{ id, label }]；回空陣列＝這裡沒有清單，畫面退回手動輸入代號（grok、codex 目前如此）。
- */
-export function switchModelsFor(engine, { piModels = null } = {}) {
-  switch (String(engine ?? '').toLowerCase()) {
-    case 'claude': return CLAUDE_ALIAS_MODELS
-    case 'pi': return Array.isArray(piModels) ? piModels : []
-    default: return []
-  }
-}
 
 export const LAUNCH_MODEL_RUN = { claude: 'term', codex: 'term', gemini: 'acp' }
 export const NO_ENGINE_NOTE = '這個啟動設定沒有寫明是哪一家，不能指定型號'

@@ -102,11 +102,9 @@ const STUB = `
   grant usage on all sequences in schema realtime to authenticated, anon;`
 
 async function boot({ withRealtime = true, migrate = true } = {}) {
-  const db = track(new PGlite())
-  if (withRealtime) await db.exec(STUB)
-  else await db.exec('create role anon; create role authenticated;')
-  if (migrate) await db.exec(up)
-  return db
+  const steps = [withRealtime ? STUB : 'create role anon; create role authenticated;']
+  if (migrate) steps.push(up)
+  return track(await PGlite.after(steps))
 }
 
 async function asRole(db, claims, topic, run) {
