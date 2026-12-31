@@ -50,6 +50,7 @@ mod unit_tests;
 mod usage_tests;
 mod plain_words_tests;
 mod owner_9044_tests;
+mod note_tests;
 mod status_tests;
 
 pub const SELF_PID: u32 = 9001;
