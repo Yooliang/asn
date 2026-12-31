@@ -29,7 +29,6 @@ pub(super) fn put(profiles: &mut Value, logins: &[(String, &'static str)]) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{LaunchEnv, SystemEnv};
     use super::*;
 
     #[test]
@@ -53,6 +52,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn _1918_裝了_mcode_就有這個開法_而且真的問得出登入了沒() {
+        use crate::bridge::launcher::{LaunchEnv, SystemEnv};
+        use crate::nowin::NoWindow;
         const CHILD: &str = "OWN_LOGIN_TEST_CHILD";
         let dir = tempfile::tempdir().unwrap();
         if std::env::var_os(CHILD).is_some() {
@@ -76,6 +77,7 @@ mod tests {
         std::fs::write(&mcode, format!("#!/bin/sh\n[ \"$1\" = acp ] || exit 1\ncat '{at}/initialize'\nif [ -n \"$MINIMAX_API_KEY\" ]; then cat '{at}/session_list_logged_in'; else cat '{at}/session_list_logged_out'; fi\ncat >/dev/null\n")).unwrap();
         std::fs::set_permissions(&mcode, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .no_window()
             .args(["bridge::launcher::own_login::tests::_1918_裝了_mcode_就有這個開法_而且真的問得出登入了沒", "--exact", "--nocapture"])
             .envs([("ASN_MOCK_BIN_DIR", dir.path().as_os_str()), (CHILD, "1".as_ref()), ("MINIMAX_API_KEY", "x".as_ref())])
             .output()
