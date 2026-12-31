@@ -1,6 +1,20 @@
+pub(crate) mod agents;
+mod daemon;
+pub(crate) mod desk;
+mod mail_tool;
 mod opened;
+pub(crate) mod own_provider;
 mod server;
+pub(crate) mod slash;
+pub(crate) mod stop;
+pub(crate) mod succeed;
 mod trust;
+#[cfg(test)]
+mod desk_tests;
+#[cfg(test)]
+mod slash_tests;
+#[cfg(test)]
+mod talk_tests;
 #[cfg(test)]
 mod trust_tests;
 #[cfg(test)]
@@ -125,7 +139,16 @@ fn append_resume(args: &[String], command: &str, thread_id: &str) -> Vec<String>
     out
 }
 
-/// 組好最後的啟動參數（直接改 args）：建一段新對話，尾端補 `resume <新代號>`；使用者自己寫了別的接續寫法就不碰
+fn insert_config(args: &mut Vec<String>, command: &str, value: &str) {
+    if is_string_form(command, args) {
+        let at = args[1].rfind(" resume ").unwrap_or(args[1].len());
+        args[1].insert_str(at, &format!(" -c {}", shell_quote(value)));
+    } else {
+        let at = args.iter().position(|a| a == "resume").unwrap_or(args.len());
+        args.splice(at..at, ["-c".to_string(), value.to_string()]);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn apply_core(
     args: &mut Vec<String>,
@@ -189,11 +212,16 @@ pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engin
     }
     let out = apply_real_inner(args, command, name, cwd, model, &env);
     if out.is_ok() {
-        let home = crate::bridge::engines::codex::codex_home(&env, &crate::identity::home_dir());
-        trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
+        add_run_config(args, command, cwd, &env);
     }
     super::opening::release("", typed);
     out
+}
+
+fn add_run_config(args: &mut Vec<String>, command: &str, cwd: &str, env: &[(String, String)]) {
+    let home = crate::bridge::engines::codex::codex_home(env, &crate::identity::home_dir());
+    trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
+    mail_tool::add_mail_tool(args, command, crate::cli::cli_exe().as_deref(), &home, &|m| elog!("{m}"));
 }
 
 fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str, model: Option<&str>, env: &[(String, String)]) -> Result<(), String> {
@@ -210,9 +238,13 @@ fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str
     apply_core(args, command, name, candidates, &locked, cwd, model, &mut open, &log)
 }
 
-fn real_launch(env: &[(String, String)], cwd: &str) -> Result<Launch, String> {
+pub(crate) fn codex_command(env: &[(String, String)]) -> Result<(String, Vec<String>), String> {
     let bin = crate::bridge::engines::codex::codex_here(env).ok_or_else(|| "找不到 codex 執行檔".to_string())?;
-    let (command, mut args) = (bin.command, bin.pre);
+    Ok((bin.command, bin.pre))
+}
+
+fn real_launch(env: &[(String, String)], cwd: &str) -> Result<Launch, String> {
+    let (command, mut args) = codex_command(env)?;
     args.push("app-server".into());
     Ok(Launch {
         command,

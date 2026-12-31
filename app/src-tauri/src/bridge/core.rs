@@ -68,6 +68,7 @@ mod status_nudge; mod ledger_mail; mod ledger_nudge; mod typed_turn; pub(crate) 
 mod construct;
 mod state_files; mod reply_parts;
 mod windows_known;
+pub(crate) mod codex_known;
 pub(crate) mod marks;
 mod respond_gap;
 mod send_back_ops;
@@ -89,6 +90,8 @@ mod later;
 pub(crate) mod room_msgs;
 mod tick_ops;
 mod tip_calls;
+mod frame_text;
+mod login_line;
 
 use super::engines;
 use super::forward_gate;
@@ -187,6 +190,7 @@ pub struct Config {
     pub engine_only: bool,
     pub respond: Option<String>,
     pub ledger_home: PathBuf,
+    pub system_home: PathBuf,
     pub view_gate: Option<fn(&std::path::Path) -> bool>,
     pub view_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
     pub perm_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
@@ -206,7 +210,9 @@ impl Config {
         };
         let (work_dir_agents, work_dir_home) = (work_dir.join("agents.json"), work_dir.join("home"));
         let home = crate::identity::home_dir();
-        let ledger_home = if cfg!(test) { work_dir.join("ledger-home") } else { crate::identity::relay_home() };
+        let system_home = if cfg!(test) { work_dir.join("ledger-home") } else { crate::identity::relay_home() };
+        let mine = crate::person::Person::of(&system_home, node);
+        let ledger_home = if cfg!(test) { system_home.clone() } else { mine.home_of("ledger") };
         let list = |k: &str| crate::envc::get(k).unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect::<Vec<_>>();
         Config {
             node: node.into(),
@@ -218,7 +224,7 @@ impl Config {
             extra_allow: list("ASN_RELAY_ALLOW"),
             work_dir,
             sessions_dir: crate::claude_dirs::session_dirs(),
-            status_dir: home.join(".asn").join("status"),
+            status_dir: crate::home::plugin_dir(&home).join("status"),
             poll_ms: env_u64("ASN_RELAY_POLL_MS", 120_000),
             roster_ms: env_u64("ASN_ROSTER_MS", 60_000),
             watch_ms: 1_000,
@@ -245,9 +251,7 @@ impl Config {
             attach_cmd: attach::attach_cmd_from_env(),
             room_cmd: attach::room_cmd_from_env(),
             room_stagger_ms: env_u64("ASN_ROOM_STAGGER_MS", rooms::STAGGER_DEFAULT_MS),
-            // 測試時絕不碰真實家目錄：往來記錄放進工作資料夾底下
-            handoff_dir: if cfg!(test) { test_handoff } else { corrlog::default_dir() },
-            // 測試時絕不碰真實的設定與 ~/.codex：只載 Claude，路徑都放進工作資料夾底下
+            handoff_dir: if cfg!(test) { test_handoff } else { mine.place("handoff") },
             engines: engines.spec,
             view_gate: None,
             view_wake: None,
@@ -255,12 +259,13 @@ impl Config {
             acct_wake: false,
             engines_pi_added: engines.pi_added,
             engine_env: crate::appimage::vars(),
-            agents_file: if cfg!(test) { work_dir_agents } else { crate::envc::get_os("ASN_AGENTS_FILE").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::identity::relay_home().join("agents.json")) },
+            agents_file: if cfg!(test) { work_dir_agents } else { crate::envc::get_os("ASN_AGENTS_FILE").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| mine.place("agents.json")) },
             home: if cfg!(test) { work_dir_home } else { home },
             engine_refresh_ms: env_u64("ASN_ROSTER_MS", 60_000),
             engine_only: false,
             respond: None,
             ledger_home,
+            system_home,
         }
     }
 }
@@ -402,6 +407,7 @@ const DIRECT_NOTE: &str = "（這個視窗自己用命令列回了信，內文�
 pub struct Core {
     pub cfg: Config,
     pub(super) relay: Arc<Relay>,
+    down: Vec<Window>,
     sink: Arc<dyn WorkerSink>,
     pub parser: Parser,
     pub log: Arc<BridgeLog>,
@@ -480,6 +486,9 @@ pub struct Core {
     seats: super::room_seats::Seats,
     first_lines: first_line::FirstLines,
     tip_texts: super::mail::tips::TipTexts,
+    rules_given: HashMap<PartnerId, frame_text::Given>,
+    notes_given: HashMap<PartnerId, frame_text::Given>,
+    logins_said: HashMap<PartnerId, login_line::LoginsSaid>,
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,
     partner_ops: Option<Arc<PartnerOps>>,
@@ -487,6 +496,7 @@ pub struct Core {
     claude_roster: Vec<Window>,
     snapshot_err: Option<String>,
     corr: CorrLog,
+    unmoved: Arc<identity::unmoved::Unmoved>,
     identity: identity::Identity,
     partner_off: bool,
     partner_warned: bool,
@@ -555,6 +565,8 @@ pub struct Core {
     wait_alerts: super::wait_alert::WaitAlerts,
     wait_retry_at: u64,
     login_alerts: super::login_alert::LoginAlerts,
+    pi_logins: super::login_alert::PiLogins,
+    shared_logins: super::login_shared::SharedLogins,
     login_retry_at: u64,
     stuck_todo: Vec<stuck_prompt_notice::StuckItem>,
     stuck_retry_at: u64,
@@ -574,6 +586,8 @@ pub struct Core {
     known: super::known::Known,
     pub window_probe: Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>>,
     probed: HashMap<u32, (bool, Vec<String>)>,
+    pub codex_probe: Option<codex_known::CodexProbe>,
+    codex_probed: crate::key_tables::SessionIdTable<codex_known::Opened>,
     seen_run: HashSet<PartnerId>,
     missing: HashMap<PartnerId, u64>,
     started_at: u64,
@@ -601,6 +615,7 @@ pub struct Core {
     name_rule_told: HashMap<name_notice::ToldKey, String>,
     relabel_told: HashMap<name_notice::ToldKey, (String, String)>,
     terms_noted: (Vec<crate::launch::term::term_ident::TermSeen>, u64, u64),
+    talks_moved: Vec<term_note::Moved>,
     room_gave_up: Vec<String>,
     term_noter: term_note::TermNoter,
     term_layout: term_note::TermLayout,

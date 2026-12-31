@@ -9,6 +9,7 @@ mod mainline;
 mod pi;
 mod renamed;
 mod report;
+mod respond;
 mod revoked;
 mod screen;
 mod tips;
@@ -28,7 +29,7 @@ const ROOM: &str = "dm-00000000000000000001";
 const HER: &str = "n:T/T-乙";
 const HIM: &str = "n:T/T-甲";
 
-fn letter(n: u32, extra: Value) -> Value {
+pub(super) fn letter(n: u32, extra: Value) -> Value {
     let mut m = mail(n, json!({ "created_at": format!("2023-11-14T22:{:02}:{:02}.000000+00:00", n / 60 % 60, n % 60), "sender_device": "工作機", "sender_engine": "claude", "from_owner": true, "voice": false }));
     for (k, v) in extra.as_object().unwrap() {
         m[k] = v.clone();
@@ -37,7 +38,7 @@ fn letter(n: u32, extra: Value) -> Value {
 }
 
 impl FakeRelay {
-    fn pair(&self, seats: &[(&str, &str)]) {
+    pub(super) fn pair(&self, seats: &[(&str, &str)]) {
         let mut s = self.st.lock().unwrap();
         s.dm.on = true;
         let seats = seats.iter().map(|(id, label)| (id.to_string(), DmSeat { label: label.to_string(), ..Default::default() })).collect();
@@ -48,7 +49,7 @@ impl FakeRelay {
         self.say_to(HER, seq, l);
     }
 
-    fn say_to(&self, seat: &str, seq: u64, mut l: Value) {
+    pub(super) fn say_to(&self, seat: &str, seq: u64, mut l: Value) {
         l["seq"] = json!(seq);
         l["seat"] = json!(seat);
         let mut s = self.st.lock().unwrap();
@@ -66,14 +67,18 @@ impl FakeRelay {
     }
 }
 
+pub(super) fn steps_in(work: &std::path::Path) -> Vec<(String, u64)> {
+    let text = std::fs::read_to_string(work.join("ledger-home/ledger/rooms").join(format!("{ROOM}.ledger.jsonl"))).unwrap_or_default();
+    text.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).map(|e| (e["e"].as_str().unwrap().to_string(), e["seq"].as_u64().unwrap())).collect()
+}
+
 impl H {
     fn ledger(&self) -> std::path::PathBuf {
         self.work.path().join("ledger-home").join("ledger")
     }
 
     fn events(&self) -> Vec<(String, u64)> {
-        let text = std::fs::read_to_string(self.ledger().join("rooms").join(format!("{ROOM}.ledger.jsonl"))).unwrap_or_default();
-        text.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).map(|e| (e["e"].as_str().unwrap().to_string(), e["seq"].as_u64().unwrap())).collect()
+        steps_in(self.work.path())
     }
 
     fn state(&self) -> Value {
@@ -84,6 +89,11 @@ impl H {
         let dir = self.work.path().join("replied");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(uid(n)), T0.to_string()).unwrap();
+    }
+
+    fn answered_in_ledger(&self, member: &str, n: u32, at: u64) {
+        let got = crate::ledger_desk::ledger_answered(&crate::ledger_files::Ledger::at(&self.work.path().join("ledger-home")), member, &uid(n), at as i64);
+        assert_eq!(got["error"], Value::Null, "{got}");
     }
 
     async fn reopened(self, now: u64) -> H {
@@ -112,7 +122,7 @@ impl H {
     }
 
     fn texts(&self) -> Vec<String> {
-        self.said().iter().map(|t| t.lines().filter(|l| !l.starts_with("你與收發室的往來記錄在：")).collect::<Vec<_>>().join("\n")).collect()
+        self.said().iter().map(|t| t.lines().filter(|l| !["你與收發室的往來記錄在：", "ASN 的其他用法打 ", "查以前聊過什麼用 "].iter().any(|s| l.starts_with(s))).collect::<Vec<_>>().join("\n")).collect()
     }
 }
 
@@ -240,7 +250,7 @@ async fn _5162_同一台兩位各寄對方_一次讀回來_各拿各的() {
     let asked = h.fr.calls("room_read").into_iter().skip(reads).filter(|b| b["by_node"] == true).count();
     assert_eq!(asked, 1);
     assert_eq!(h.said().len(), 2);
-    assert!(h.said()[0].contains(" to=T-乙 ") && h.said()[1].contains(" to=T-甲 "), "{:?}", h.said());
+    assert!(h.said()[0].contains("\n收件人：T-乙\n") && h.said()[1].contains("\n收件人：T-甲\n"), "{:?}", h.said());
 }
 
 #[tokio::test]

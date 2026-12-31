@@ -27,6 +27,8 @@ export function mentionsPersonSignature(text: string): boolean {
   return PERSON_RE.test(text)
 }
 
+const NO_CLI = '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就到 /plugin 設定頁填 asn-cli 的完整路徑'
+
 export type BuildResult = { argv: string[] } | { error: string }
 
 export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
@@ -39,7 +41,7 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
   if (to && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
-  if (!cli) return { error: '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就到 /plugin 設定頁填 asn-cli 的完整路徑' }
+  if (!cli) return { error: NO_CLI }
 
   const argv = [cli, 'send']
   if (to) argv.push('--to', to)
@@ -61,10 +63,34 @@ export const STATUS_TEXT_HINT = '你現在在做什麼；空字串＝清掉'
 export function buildStatusArgv(i: { text?: unknown }, c: SendConfig): BuildResult {
   if (typeof i.text !== 'string') return { error: 'text 必填（空字串＝清掉狀態）' }
   const cli = (c.asnCliPath ?? '').trim()
-  if (!cli) return { error: '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就到 /plugin 設定頁填 asn-cli 的完整路徑' }
+  if (!cli) return { error: NO_CLI }
   const text = i.text.replace(/\s+/g, ' ').trim()
   if (text.startsWith('--')) return { error: '狀態不能用 -- 開頭' }
   return { argv: [cli, 'status', text || '--clear'] }
+}
+
+export const NOTE_DESCRIPTION = '改你自己的固定提醒（最多 500 字，可以好幾行）：收信時會放在守則段帶給你，新開的視窗、對話壓縮之後、每隔 15 分鐘各帶一次，換班後照舊。適合放正在做什麼、一定要記得的事。每次給完整內容，會蓋掉原本那一份；text 給空字串＝清掉。不給 text＝看現在寫了什麼。你的擁有者看得到，不要放密碼或金鑰。'
+export const NOTE_TEXT_HINT = '固定提醒的完整內容；空字串＝清掉；不給＝只看現在寫了什麼'
+
+export function buildNoteArgv(i: { text?: unknown }, c: SendConfig): BuildResult {
+  if (i.text !== undefined && typeof i.text !== 'string') return { error: 'text 要是文字（空字串＝清掉，不給＝只看）' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: NO_CLI }
+  if (i.text === undefined) return { argv: [cli, 'note', 'show'] }
+  const text = i.text.trim()
+  return { argv: text ? [cli, 'note', 'set', text] : [cli, 'note', 'clear'] }
+}
+
+export const WHO_DESCRIPTION = '查夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦。寄信前不確定位址就先查，asn_send 的 to 照第一欄寫。'
+export const WHO_NAME_HINT = '名字、位址或電腦名稱的一段，不分大小寫，選填；不給就列出全部'
+
+export function buildWhoArgv(i: { name?: unknown }, c: SendConfig): BuildResult {
+  if (i.name !== undefined && typeof i.name !== 'string') return { error: 'name 要給文字，不給就列出全部' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: NO_CLI }
+  const name = (i.name ?? '').replace(/\s+/g, ' ').trim()
+  if (name.startsWith('-')) return { error: 'name 不能用 - 開頭' }
+  return { argv: [cli, 'who', ...(name ? [name] : [])] }
 }
 
 export type CmdSegment = { tokens: string[]; raw: string }

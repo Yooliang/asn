@@ -1,7 +1,4 @@
-// 「這台電腦還沒有 AI 夥伴，選一個開始」新手引導卡（#1605）的純邏輯：什麼時候出現、四家各給什麼動作、要說的話。
-// node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。狀態一律沿用既有判斷（device-state.mjs 的 vendorState／installAction），不另寫偵測。
-// 電腦版（list.js）與手機版（m.js）用同一份：電腦版看本機偵測，手機版看那台電腦的設備卡狀態。
-import { STATE, installAction, vendorState } from './device-state.mjs'
+import { STATE, canUse, installAction, vendorState } from './device-state.mjs'
 import { AGENT_INSTALL_UI } from '../core/flags.mjs'
 import { normalizeSearchQuery } from '../chat/search.mjs'
 import { getLocal, removeLocal, setLocal } from '../settings/local-prefs.mjs'
@@ -63,28 +60,25 @@ export const GUIDE_VENDORS = Object.freeze([
 export function guideApplies({ conn = '', rosterLoaded = false, query = '', localWindows = 0, hosts = true } = {}) {
   return hosts === true && conn === 'on' && rosterLoaded === true && !normalizeSearchQuery(query) && Number(localWindows) === 0
 }
-/** 卡片要不要顯示 */
 export const guideVisible = (o = {}) => guideApplies(o) && o.hidden !== true
-/** 「顯示新手引導」那一行要不要出現：卡片本來會出現、但被「先不用」收起來了 */
 export const guideReshowVisible = (o = {}) => guideApplies(o) && o.hidden === true
 
-/**
- * 本機四家的狀態（電腦版）。detected：ai_cli_detect 回來了；accountsReady：帳號讀過了；
- * installed：{ claude, codex, gemini, grok } → 布林；accounts：{ claude, codex, grok } → [{ email, current }]（Gemini 偵測不到登入，不看）
- * → { claude, codex, gemini, grok } 各是 STATE 鍵；還沒查好是 null
- */
-export function localVendorStates({ detected = false, accountsReady = false, installed = {}, accounts = {} } = {}) {
+export function localVendorStates({ detected = false, accountsReady = false, installed = {}, accounts = {}, noLogin = {}, asking = {} } = {}) {
   const out = {}
   for (const v of GUIDE_VENDORS) {
     if (!detected || !accountsReady) { out[v.key] = null; continue }
-    // 沒裝就開不了視窗：就算帳號庫裡有帳號也算未安裝
     if (installed[v.key] !== true) { out[v.key] = STATE.NOT_INSTALLED; continue }
-    out[v.key] = vendorState({ isSelf: true, accounts: accounts[v.key] ?? [], installed: true }).state
+    if (asking[v.key] === true) { out[v.key] = null; continue }
+    out[v.key] = vendorState({ isSelf: true, accounts: accounts[v.key] ?? [], installed: true, noLogin: noLogin[v.key] === true }).state
   }
   return out
 }
 
 const usesEdge = platform => !['linux', 'macos'].includes(platform)
+export function guideSiteOf(key, platform) {
+  const v = GUIDE_VENDORS.find(x => x.key === key)
+  return v ? { before: '到 ', name: v.siteName, after: ' 下載安裝', url: v.url, edge: usesEdge(platform) } : null
+}
 
 export function guideRows({ states = {}, isSelf = true, installUi = AGENT_INSTALL_UI, installAvail = {}, remote = {}, platform = '' } = {}) {
   return GUIDE_VENDORS.map(v => {
@@ -95,9 +89,9 @@ export function guideRows({ states = {}, isSelf = true, installUi = AGENT_INSTAL
     if (st === STATE.NOT_INSTALLED) {
       if (canInstall) return { ...base, action: 'install' }
       const note = (isSelf ? v.missing : v.missingRemote) ?? `還沒裝 ${v.label}，裝好後這裡會出現「開一個視窗」。`
-      return { ...base, note, site: { before: '到 ', name: v.siteName, after: ' 下載安裝', url: v.url, edge: usesEdge(platform) } }
+      return { ...base, note, site: guideSiteOf(v.key, platform) }
     }
-    if (v.key === 'gemini' || st === STATE.LOGGED_IN) return { ...base, action: 'open' }
+    if (v.key === 'gemini' || canUse(st)) return { ...base, action: 'open' }
     if (isSelf) return { ...base, action: 'login' }
     if (canInstall) return { ...base, action: 'install' }
     if (remote.login?.[v.key] === true) return { ...base, action: 'login' }

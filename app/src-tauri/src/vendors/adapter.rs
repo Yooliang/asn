@@ -1,4 +1,6 @@
 use crate::vendor_agy::Agy;
+use crate::vendor_codex::Codex;
+use crate::vendor_grok::Grok;
 
 pub struct ChannelStart<'a> {
     pub before: &'a [String],
@@ -7,19 +9,56 @@ pub struct ChannelStart<'a> {
     pub full_access: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModelList {
+    pub args: &'static [&'static str],
+    pub with_stderr: bool,
+}
+
+pub type ModelRows = Vec<(String, String)>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resting {
+    Working,
+    Ready,
+    Typing,
+    Unsure,
+}
+
+pub struct Menu {
+    pub text: String,
+    pub options: Vec<(char, String)>,
+    pub cursor: u32,
+}
+
 pub trait VendorAdapter: Sync {
     #[cfg(test)]
     fn id(&self) -> &'static str;
+    fn label(&self) -> &'static str;
     fn program(&self) -> &'static str;
     fn launch_key(&self) -> &'static str;
     fn in_asn_terminal(&self) -> bool;
-    fn terminal_args(&self, offered: Vec<String>) -> Vec<String>;
+    fn terminal_keeps_exit(&self) -> bool {
+        false
+    }
+    fn terminal_args(&self, _offered: &dyn Fn() -> Vec<String>) -> Vec<String> {
+        vec![]
+    }
     fn remote_background(&self) -> bool;
-    fn channel_args(&self, start: &ChannelStart) -> Vec<String>;
-    fn model_rows<'a>(&self, listed: &'a str) -> Vec<(&'a str, &'a str)>;
+    fn resting(&self, _screen: &str) -> Option<Resting> {
+        None
+    }
+    fn menu(&self, _screen: &str) -> Option<Menu> {
+        None
+    }
+    fn channel_args(&self, start: &ChannelStart) -> Vec<String> {
+        start.before.to_vec()
+    }
+    fn model_list(&self) -> ModelList;
+    fn model_rows(&self, listed: &str) -> Result<ModelRows, String>;
 }
 
-pub const ADAPTERS: [&dyn VendorAdapter; 1] = [&Agy];
+pub const ADAPTERS: [&dyn VendorAdapter; 3] = [&Codex, &Agy, &Grok];
 
 pub fn by_program(program: &str) -> Option<&'static dyn VendorAdapter> {
     ADAPTERS.into_iter().find(|a| a.program() == program)
@@ -31,4 +70,12 @@ pub fn by_launch_key(key: &str) -> Option<&'static dyn VendorAdapter> {
 
 pub fn for_asn_terminal(program: &str) -> Option<&'static dyn VendorAdapter> {
     by_program(program).filter(|a| a.in_asn_terminal())
+}
+
+pub fn asn_terminal_id(v: &dyn VendorAdapter) -> String {
+    format!("{}-term", v.launch_key())
+}
+
+pub fn by_asn_terminal_id(id: &str) -> Option<&'static dyn VendorAdapter> {
+    ADAPTERS.into_iter().find(|a| a.in_asn_terminal() && asn_terminal_id(*a) == id)
 }

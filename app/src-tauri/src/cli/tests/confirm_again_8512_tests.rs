@@ -152,7 +152,7 @@ fn card(reply: Value) -> (Vec<(i32, String, String)>, Vec<Value>) {
         _ => Resp::json(404, json!({})),
     });
     let f = fx(&b.url(), Some("T-視窗甲"));
-    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None };
+    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None, term_sender: None, own_only: false };
     directory_snapshot::sync(&f.work(), &[e]).unwrap();
     let runs = (0..2).map(|_| go(&f.env, &["room", "card-request", "--room", "客服群", "--seq", "7", "--summary", "改首頁標題"], "")).collect();
     (runs, b.of("room_card_request").iter().map(Req::json).collect())

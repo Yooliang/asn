@@ -99,7 +99,10 @@ async fn pi_這一輪出錯_寄件人收到原因_只說一次_名單標出來_�
         ("429: You have exceeded your current quota", "quota", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
         ("402: Payment Required", "idle", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
         (r#"400 {"type":"error","error":{"type":"invalid_request_error","message":"Third-party apps now draw from your extra usage, not your plan limits. Add more at claude.ai/settings/usage and keep going."#, "quota", "小派 的加購用量用完了（Claude 經 pi 扣的是加購用量，不是方案額度，要到 Claude 網站的用量設定加購才能繼續），這封可能沒做完，再寄一次之前先看一下。"),
-        (r#"400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase cr"#, "quota", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
+        (r#"400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase cr"#, "quota", "小派 的餘額用完了（要到它那一家的網站加值才能繼續），這封可能沒做完，再寄一次之前先看一下。"),
+        ("402 Insufficient Balance", "quota", "小派 的餘額用完了（要到它那一家的網站加值才能繼續），這封可能沒做完，再寄一次之前先看一下。"),
+        ("insufficient balance (1008)", "quota", "小派 的餘額用完了（要到它那一家的網站加值才能繼續），這封可能沒做完，再寄一次之前先看一下。"),
+        ("aborted", "idle", "小派 收到了，但沒有做完：中途被停止。這一輪可能做了一半，再寄一次之前先看一下。"),
         ("模型不認得這個參數", "idle", "轉交給 小派 失敗：小派 這一輪出錯：模型不認得這個參數"),
     ];
     for (n, (error, status, says)) in cases.into_iter().enumerate() {
@@ -124,10 +127,10 @@ async fn pi_這一輪出錯_寄件人收到原因_只說一次_名單標出來_�
         assert_eq!(sent[n]["reply_to"], json!(uid(n as u32 + 1)));
         assert_eq!(sent[n]["body"], json!(format!("[收發室] {says}")));
     }
-    for n in [7, 8] {
+    for n in [10, 11] {
         fr.put(mail(n, json!({"to_agent": "小派", "expects_reply": true, "body": "幫我看"})));
         core.pull("test", now()).await;
-        let (dir, name) = if n == 7 { (work.path().join("replied"), uid(n)) } else { (work.path().join("sent"), crate::bridge::core::sent_mark_name("小派", "W", "W-政策")) };
+        let (dir, name) = if n == 10 { (work.path().join("replied"), uid(n)) } else { (work.path().join("sent"), crate::bridge::core::sent_mark_name("小派", "W", "W-政策")) };
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(name), (now() + 1_000).to_string()).unwrap();
         put("429 quota", json!([{ "mail": uid(n), "error": "429 quota" }]));
@@ -138,7 +141,7 @@ async fn pi_這一輪出錯_寄件人收到原因_只說一次_名單標出來_�
             core.on_engine_event(ev, now()).await;
         }
         assert_eq!(fails, 1);
-        assert_eq!(fr.sent().len(), 6, "已經回過信，同一輪後面才出錯，不再說失敗：{n}");
+        assert_eq!(fr.sent().len(), 9, "已經回過信，同一輪後面才出錯，不再說失敗：{n}");
     }
     let msg = json!({"seq": 2, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": "幫我看", "mentions": [], "at": "t", "forMe": {"小派": true}});
     fr.st.lock().unwrap().rooms = vec![json!({"id": "R1", "name": "專案群", "last_seq": 2, "mine": [{"member": "T~小派", "read_seq": 1}], "messages": [msg]})];
@@ -162,8 +165,8 @@ async fn pi_這一輪出錯_寄件人收到原因_只說一次_名單標出來_�
 }
 
 #[tokio::test]
-async fn pi_擴充說看得懂提示才給提示區段_舊擴充照舊給原本那一行() {
-    for (reads, sid) in [(json!(1), "019aaaaa-t1p1"), (Value::Null, "019aaaaa-t1p2")] {
+async fn pi_擴充看得懂三段格式才寫三段_看得懂提示才給提示區段_舊擴充照舊給原本那一行() {
+    for (reads, format, sid) in [(json!(1), Value::Null, "019aaaaa-t1p1"), (Value::Null, Value::Null, "019aaaaa-t1p2"), (json!(1), json!(2), "019aaaaa-t1p3")] {
         let fr = FakeRelay::start();
         let (work, home, sessions) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel::<EngineEvent>();
@@ -173,13 +176,21 @@ async fn pi_擴充說看得懂提示才給提示區段_舊擴充照舊給原本�
         core.set_engines(set.clone());
         let wd = crate::bridge::engines::pi::windows_dir(home.path());
         std::fs::create_dir_all(&wd).unwrap();
-        std::fs::write(wd.join(format!("{sid}.json")), json!({ "v": 1, "engine": "pi", "sessionId": sid, "name": "小派", "pid": std::process::id(), "cwd": "/g", "state": "idle", "tips": reads, "at": now() }).to_string()).unwrap();
+        std::fs::write(wd.join(format!("{sid}.json")), json!({ "v": 1, "engine": "pi", "sessionId": sid, "name": "小派", "pid": std::process::id(), "cwd": "/g", "state": "idle", "tips": reads, "mailFormat": format, "at": now() }).to_string()).unwrap();
         set.refresh_all().await;
         core.refresh_roster(now()).await;
         fr.put(mail(1, json!({"to_agent": "小派", "expects_reply": true, "body": "幫我看", "tips": {"v": crate::bridge::mail::tips::now_v(), "at": "2026-12-27T12:15:00Z", "vendor": "pi", "acts": ["call"], "status": []}})));
         core.pull("test", now()).await;
         let f = home.path().join(".asn").join("pi-inbox").join(sid).join(format!("{}.json", uid(1)));
         let t = serde_json::from_str::<Value>(&std::fs::read_to_string(&f).unwrap()).unwrap()["text"].as_str().unwrap().to_string();
+        let frame = crate::bridge::mail::frame::read(&t);
+        assert_eq!(frame.is_some(), format == 2, "{t}");
+        if let Some(f) = frame {
+            assert_eq!((f.body.as_str(), f.node.as_str(), f.reply), ("幫我看", "W", Some(true)), "{t}");
+            assert!(t.contains("語音通話中，請簡短口語回答") && t.contains("asn-cli help") && t.contains("asn-cli send"), "{t}");
+            set.stop();
+            continue;
+        }
         let old = crate::bridge::mail::responsive_note("pi");
         assert_eq!((t.contains("[ASN 提示 固定]"), t.lines().any(|l| l == old)), (!reads.is_null(), reads.is_null()), "{t}");
         assert!(t.contains("語音通話中，請簡短口語回答") && t.contains("[ASN 提示結束]\n幫我看\n"), "{t}");

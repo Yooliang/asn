@@ -1,7 +1,8 @@
 use super::ModelEntry;
-use crate::vendor_adapter::VendorAdapter;
+use crate::vendor_adapter::{ModelRows, VendorAdapter};
 use crate::vendor_agy::Agy;
-use serde_json::Value;
+use crate::vendor_codex::Codex;
+use crate::vendor_grok::Grok;
 
 pub const MAX_MODELS: usize = 300;
 pub const REPORT_MAX_MODELS: usize = 50;
@@ -44,12 +45,12 @@ fn push_unique(out: &mut Vec<ModelEntry>, id: &str, name: &str) -> bool {
 }
 
 pub fn parse_agy(stdout: &str) -> Vec<ModelEntry> {
+    collect(Agy.model_rows(strip_bom(stdout)).unwrap_or_default())
+}
+
+fn collect(rows: ModelRows) -> Vec<ModelEntry> {
     let mut out = Vec::new();
-    for (id, name) in Agy.model_rows(strip_bom(stdout)) {
-        if !push_unique(&mut out, id, name) {
-            break;
-        }
-    }
+    rows.iter().all(|(id, name)| push_unique(&mut out, id, name));
     out
 }
 
@@ -64,25 +65,10 @@ pub fn parse_pi(text: &str) -> Vec<ModelEntry> {
     out
 }
 
-/// `codex debug models` 的 JSON：只收 `visibility == "list"` 的（`hide` 是 CLI 自己不給人選的內部型號，
-/// 例如 gpt-reserve、codex-auto-review），照 `priority` 由小到大排（沒有的排最後，同分照原順序）。
-/// 不是合法 JSON、或沒有 `models` 陣列＝回錯誤原因（給 log）
 pub fn parse_codex(text: &str) -> Result<Vec<ModelEntry>, String> {
-    let v: Value = serde_json::from_str(text.trim().trim_start_matches('\u{feff}')).map_err(|e| format!("輸出不是合法的 JSON：{e}"))?;
-    let arr = v.get("models").and_then(Value::as_array).ok_or_else(|| "輸出缺少 models 陣列".to_string())?;
-    let mut rows: Vec<(i64, &Value)> = arr.iter().filter(|m| m.get("visibility").and_then(Value::as_str) == Some("list")).map(|m| (m.get("priority").and_then(Value::as_i64).unwrap_or(i64::MAX), m)).collect();
-    rows.sort_by_key(|(p, _)| *p);
-    let mut out = Vec::new();
-    for (_, m) in rows {
-        let Some(slug) = m.get("slug").and_then(Value::as_str) else { continue };
-        if !push_unique(&mut out, slug.trim(), m.get("display_name").and_then(Value::as_str).unwrap_or("")) {
-            break;
-        }
-    }
-    Ok(out)
+    Ok(collect(Codex.model_rows(text.trim().trim_start_matches('\u{feff}'))?))
 }
 
-/// `grok models` 解析後的結果：預設型號（沒寫＝None）與可用清單
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GrokModels {
     #[cfg_attr(not(test), allow(dead_code))]
@@ -132,7 +118,7 @@ pub fn parse_grok(text: &str) -> Result<GrokModels, GrokFail> {
     if !GROK_LOGGED_IN.iter().any(|m| head.contains(m)) {
         return Err(GrokFail::Unreadable(format!("第一行看不出登入狀態（{} 字）", first.chars().count())));
     }
-    let (mut default, mut in_list, mut out) = (None, false, Vec::new());
+    let (mut default, mut in_list) = (None, false);
     for line in lines {
         const DEFAULT_KEY: &str = "default model:";
         if let Some(rest) = line.get(..DEFAULT_KEY.len()).filter(|p| p.eq_ignore_ascii_case(DEFAULT_KEY)).map(|_| &line[DEFAULT_KEY.len()..]) {
@@ -149,20 +135,19 @@ pub fn parse_grok(text: &str) -> Result<GrokModels, GrokFail> {
         if (mark == '*' || rest.contains("(default)")) && valid_model_id(id) {
             default = Some(id.to_string());
         }
-        if !push_unique(&mut out, id, id) {
-            break;
-        }
     }
+    let out = collect(Grok.model_rows(strip_bom(text)).unwrap_or_default());
     if out.is_empty() {
         return Err(GrokFail::Unreadable("已登入但清單裡沒有任何可用型號".into()));
     }
     Ok(GrokModels { default, models: out })
 }
 
-/// `grok --help` 的「Commands:」段裡有沒有 `models` 這個子指令。嚴格判斷：只看 `Commands:` 那一段（到空行或不縮排的行為止），
-/// 一行要是「縮排＋models＋空白（或行尾）」才算；選項說明、別的指令說明裡剛好出現 models 這個字不算。
-/// 沒有這個子指令的舊版，`grok models` 的 models 會被當成提示詞開一段真的對話，所以一定要先用這個確認
 pub fn grok_help_has_models(help: &str) -> bool {
+    grok_help_has(help, "models")
+}
+
+pub fn grok_help_has(help: &str, command: &str) -> bool {
     let mut in_commands = false;
     for line in strip_bom(help).lines() {
         if !in_commands {
@@ -173,7 +158,7 @@ pub fn grok_help_has_models(help: &str) -> bool {
             in_commands = line.trim() == "Commands:";
             continue;
         }
-        if line.trim_start().strip_prefix("models").is_some_and(|r| r.is_empty() || r.starts_with(char::is_whitespace)) {
+        if line.trim_start().strip_prefix(command).is_some_and(|r| r.is_empty() || r.starts_with(char::is_whitespace)) {
             return true;
         }
     }

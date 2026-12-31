@@ -1,0 +1,11 @@
+{
+  "reason": "#6593 第二段：開新夥伴的安裝說明底下多一行「到 Grok 官網下載安裝」，Windows 再多一行 Edge 擋下載時怎麼按，跟首頁引導卡同一份；對話框因此高一點、位置往上。首頁引導卡長相不變。",
+  "scenarios": [
+    "list-launch-install",
+    "list-launch-install-line",
+    "list-launch-install-line-narrow",
+    "list-launch-install-modern",
+    "list-launch-install-modern-narrow",
+    "list-launch-install-narrow"
+  ]
+}

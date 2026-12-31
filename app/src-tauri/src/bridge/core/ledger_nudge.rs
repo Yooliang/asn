@@ -39,7 +39,7 @@ impl Core {
             None => self.ledger_agent(member).and_then(|name| self.partner_at(&name)),
         }?;
         let w = self.window(Some(&to))?;
-        let by_itself = matches!(w.engine.as_str(), "acp" | "aegis") || w.is_self_pull() || self.is_respond(Some(&to)) || self.relay.active_names().contains(&w.name);
+        let by_itself = w.engine == "acp" || crate::bridge::engines::service::is_service(&w.engine) || w.is_self_pull() || self.is_respond(Some(&to)) || self.relay.active_names().contains(&w.name);
         let held = self.via_worker(Some(&to)) && self.quota_active(self.now);
         (!by_itself && !held).then_some(to)
     }
@@ -182,9 +182,14 @@ impl Core {
         true
     }
 
+    fn late_unanswered(&self, p: &Pending) -> bool {
+        p.letter && !p.no_reply && !p.chased && !p.replied && matches!(p.state, State::Waiting | State::Notified) && self.now.saturating_sub(p.t) >= NO_REPLY_MS
+    }
+
     pub(super) async fn tell_owner_unanswered(&mut self) {
-        let late = |p: &Pending| p.letter && !p.no_reply && !p.chased && !p.replied && matches!(p.state, State::Waiting | State::Notified) && self.now.saturating_sub(p.t) >= NO_REPLY_MS;
-        let quiet: Vec<(String, Option<PartnerId>)> = self.pending.iter().filter(|p| late(p) && !self.replied_directly(&p.id) && !self.sent_to_sender(p)).map(|p| (p.id.clone(), p.target_id.clone())).collect();
+        let due: Vec<String> = self.pending.iter().filter(|p| self.late_unanswered(p)).map(|p| p.id.clone()).collect();
+        self.ledger_replied(&due).await;
+        let quiet: Vec<(String, Option<PartnerId>)> = self.pending.iter().filter(|p| self.late_unanswered(p) && !self.replied_directly(&p.id) && !self.sent_to_sender(p)).map(|p| (p.id.clone(), p.target_id.clone())).collect();
         let mut by_partner: Vec<(Option<PartnerId>, Vec<String>)> = Vec::new();
         for (id, to) in quiet {
             match by_partner.iter_mut().find(|(p, _)| *p == to) {

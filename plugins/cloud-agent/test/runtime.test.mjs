@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { startFakeRelay, FAKE_KEY, U } from '../../../supabase/test/_skill_fake_relay.mjs'
 import { blocks, cleanEnv, doc, install, pollSource, runNode, runPython, sleep, tmp } from './_helpers.mjs'
 
@@ -64,7 +64,7 @@ test('參考實作 recv.mjs：信先寫進 inbox.jsonl 才 ack；金鑰被撤銷
     assert.equal(st.presences[0]?.kind, 'cloud-agent-node')
     assert.match(st.presences[0]?.version ?? '', /^\d+\.\d+\.\d+$/)
     assert.equal(st.presences[0]?.status, 'online')
-    assert.deepEqual(st.presences[0]?.caps, { cloud_presence: 1 })
+    assert.deepEqual(st.presences[0]?.caps, { cloud_presence: 1, residency: 1, partner_ops: 1 }, '常駐範本報常駐')
     assert.equal(st.presences[0]?.update_state, undefined, '不知道最新版就不編造 update_state')
     child.kill()
 
@@ -121,8 +121,12 @@ test('參考實作 poll.py：登記被拒不擋收信；群組成員只有節點
     assert.equal(reads.at(-1)?.query.as_agent, 'Agent', '成員是節點~名字時帶 as_agent')
     assert.ok(st.presences.length >= 2, 'poll 每輪都要送 asn_presence')
     assert.equal(st.presences[0]?.kind, 'cloud-agent-python')
+    assert.deepEqual(st.presences[0]?.caps, { cloud_presence: 1, residency: 2 }, '排程範本第一次回報就說工作時才在')
     assert.match(st.presences[0]?.version ?? '', /^\d+\.\d+\.\d+$/)
     assert.equal(st.presences[0]?.window_name, 'Agent')
+    const always = await runPython([path.join(d, 'poll.py')], { ...env, ASN_CLOUD_RESIDENT: '1' })
+    assert.equal(always.status, 0, always.stderr)
+    assert.equal(st.presences.at(-1)?.caps?.residency, 1, '一直跑著的排程設了就報常駐')
     st.presenceStatus = 404
     const r3 = await runPython([path.join(d, 'poll.py')], env)
     assert.equal(r3.status, 0, 'asn_presence 被舊後台拒絕不能擋收信：' + r3.stderr)
@@ -394,18 +398,18 @@ test('文件：門鈴 anon 沒設環境變數時現讀官網公開設定，無�
   } finally { fs.rmSync(d, { recursive: true, force: true }) }
 })
 
-test('#5117 attach.mjs：OFFICIAL_HOSTS 照後端網址分流（relay 只認 relay、Supabase 互認、自訂只認同主機）', async () => {
-  const src = blocks()['attach.mjs']
-  assert.match(src, /OFFICIAL_HOSTS = baseHost === RELAY_HOST \? \[RELAY_HOST\] : baseHost === LEGACY_HOST \? \[RELAY_HOST, LEGACY_HOST\] : \[baseHost\]/)
+test('#5117 附件網址：主機照後端網址分流（relay 只認 relay、Supabase 互認、自訂只認同主機），通訊協定也要一樣', async () => {
+  const { officialHosts, onRelayHost } = await import('../node/lib.mjs')
   const RELAY = 'relay.myasn.app', LEGACY = 'etccgmkrosbzpltudlgt.supabase.co'
-  const pick = baseHost => {
-    const m = /const RELAY_HOST = '([^']+)', LEGACY_HOST = '([^']+)'/.exec(src)
-    assert.deepEqual([m[1], m[2]], [RELAY, LEGACY])
-    return baseHost === m[1] ? [m[1]] : baseHost === m[2] ? [m[1], m[2]] : [baseHost]
-  }
-  assert.deepEqual(pick(RELAY), [RELAY])
-  assert.deepEqual(pick(LEGACY), [RELAY, LEGACY])
-  assert.deepEqual(pick('relay.example.test'), ['relay.example.test'])
+  assert.deepEqual(officialHosts(RELAY), [RELAY])
+  assert.deepEqual(officialHosts(LEGACY), [RELAY, LEGACY])
+  assert.deepEqual(officialHosts('relay.example.test'), ['relay.example.test'])
+  const official = `https://${RELAY}`
+  assert.equal(onRelayHost(`https://${RELAY}/storage/v1/x?token=1`, official), true)
+  assert.equal(onRelayHost(`https://${LEGACY}/storage/v1/x`, official), false)
+  assert.equal(onRelayHost(`http://${RELAY}/storage/v1/x`, official), false, '正式環境只收 https')
+  assert.equal(onRelayHost(`https://${RELAY}:8443/x`, official), false)
+  for (const bad of [undefined, null, '', 'not a url']) assert.equal(onRelayHost(bad, official), false)
 })
 
 test('參考實作 recv.mjs：門鈴照種類分流，群組鈴只拉群組、名單等無關鈴不拉、沒帶種類照舊全拉、全拉失敗後群組鈴不吞掉 inbox 重試（#4927）', async () => {
@@ -441,7 +445,7 @@ globalThis.WebSocket = class {
 }
 `)
     const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudx', ASN_RELAY_KEY: FAKE_KEY, ASN_RELAY_ANON_KEY: 'fake-anon', ASN_RECV_POLL_MS: '600000', ASN_TEST_BELL_FILE: bellFile })
-    child = spawn(process.execPath, ['--import', path.join(d, 'bell-stub.mjs'), path.join(d, 'recv.mjs')], { env, stdio: 'ignore', windowsHide: true })
+    child = spawn(process.execPath, ['--import', pathToFileURL(path.join(d, 'bell-stub.mjs')).href, path.join(d, 'recv.mjs')], { env, stdio: 'ignore', windowsHide: true })
     const count = action => st.reqs.filter(q => q.action === action).length
     const waitFor = async (fn, what) => { for (let i = 0; i < 80 && !fn(); i++) await sleep(100); assert.ok(fn(), what) }
     await waitFor(() => count('inbox') >= 1 && count('room_list') >= 1, '啟動全拉沒跑完')

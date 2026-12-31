@@ -66,12 +66,15 @@ export const makeRelayApi = (call = invoke) => ({
 })
 export const relayApi = makeRelayApi()
 
-export const transport = {
+export const mailTransport = {
   ...relayApi,
+  localWindows: () => invoke('local_windows'),
+}
+
+export const desktopExtras = {
   taskManagerList: () => invoke('task_manager_list'),
   taskManagerRestartAsn: () => invoke('task_manager_restart_asn'),
   taskManagerRestartMux: (confirmed = false) => invoke('task_manager_restart_mux', { confirmed }),
-  localWindows: () => invoke('local_windows'),
   partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
   partnerOp: body => invoke('relay_partner_op', { body }),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),
@@ -89,11 +92,12 @@ export const transport = {
   cliInstall: toolId => invoke('ai_cli_install', { toolId }),
   partnerLaunchLocal: req => invoke('partner_launch_local', { req }),
   termEnvNotice: () => invoke('term_env_notice'),
-  partnerAskOffer: partnerId => invoke('partner_ask_offer', { partnerId }),
+  partnerAskOffer: (partnerId, lang) => invoke('partner_ask_offer', { partnerId, lang }),
   partnerAskChoose: (partnerId, hash, n) => invoke('partner_ask_choose', { partnerId, hash, n }),
   autoResumeStatus: () => invoke('auto_resume_status'),
   partnerNoticesActive: () => invoke('partner_notices_active'),
   partnerNotices: () => invoke('partner_notices'),
+  missedModels: done => invoke('missed_models', { done: done ?? null }),
   termList: () => invoke('term_list'),
   termStatus: req => invoke('term_status', { req }),
   termRead: req => invoke('term_read', { req }),
@@ -109,6 +113,7 @@ export const transport = {
   claudeTakeoverQuery: req => invoke('claude_takeover_query', { req }),
   claudeTakeoverRun: req => invoke('claude_takeover_run', { req }),
   subagentsQuery: req => invoke('subagents_query', { req }),
+  partnerDoing: partnerId => invoke('partner_doing', { partnerId }),
   tasksQuery: req => invoke('tasks_query', { req }),
   launchCwdCandidates: () => invoke('launch_cwd_candidates'),
   launchCwdBrowse: () => invoke('launch_cwd_browse'),
@@ -116,7 +121,6 @@ export const transport = {
   launchCwdAdd: cwd => invoke('launch_cwd_add', { cwd }),
   launchPrefsGet: () => invoke('launch_prefs_get'),
   launchPrefsSet: prefs => invoke('launch_prefs_set', { prefs }),
-  claudeQuotaState: () => invoke('claude_quota_state'),
   piModels: force => invoke('pi_models', { force: force === true }),
   agentModels: ({ vendor, force } = {}) => invoke('agent_models', { vendor: vendor ?? null, force: force === true }),
   piProviders: force => invoke('pi_providers', { force: force === true }),
@@ -185,7 +189,8 @@ export const authApi = {
   cancel: () => invoke('auth_cancel'),
   locked: () => invoke('auth_locked'),
   unlock: () => invoke('auth_unlock'),
-  logout: (stop = false) => { shownPhotos.clear(); return invoke('auth_logout', { stop: stop === true }) },
+  logout: (closePartners = false) => { shownPhotos.clear(); return invoke('auth_logout', { closePartners: closePartners === true }) },
+  logoutPartners: () => invoke('logout_partners'),
   accountInfo: () => invoke('auth_account_info'),
   setAccountName: name => invoke('auth_account_name_set', { name }),
   getOtherAccountAuto: () => invoke('auth_other_account_auto_get'),
@@ -306,8 +311,7 @@ export const makeRemoteStartApi = (call = invoke) => ({
   start: (toNode, partner, machine) => call('term_view_remote_start', { toNode, partner, machine: machine || null }),
   startView: (toNode, partner, machine, challenge) => call('term_view_remote_start', { toNode, partner, machine: machine || null, challenge }),
   startInput: (toNode, partner, machine, challenge) => call('term_view_remote_start', { toNode, partner, machine: machine || null, scope: 'input', challenge }),
-  granted: (toNode, partner) => call('term_view_remote_granted', { toNode, partner }),
-  revoke: () => call('term_view_remote_revoke'),
+  granted: () => call('term_view_remote_granted'),
 })
 export const shotOverlayApi = {
   image: index => invoke('shot_image', { index }),
@@ -664,4 +668,10 @@ export const makeQuotaReadersApi = (call = invoke) => ({
   minimaxRemove: email => call('quota_minimax_remove', { email }),
   shareCreate: (vendor, account) => call('quota_share_create', { vendor, account }),
   shareRevoke: (vendor, account) => call('quota_share_revoke', { vendor, account }),
+})
+export const makeDeepseekApi = (call = invoke) => ({
+  get: () => call('deepseek_balance_get'),
+  read: () => call('deepseek_balance_read'),
+  saveKey: key => call('deepseek_key_save', { key }),
+  removeKey: () => call('deepseek_key_remove'),
 })

@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use crate::key_tables::SessionIdTable;
 
-pub mod codex;
+pub mod acp;
+pub mod agy;
+pub mod codex; mod codex_subs;
 pub mod pi;
 mod custom;
 pub use custom::{custom_of, publish_custom, rows_with_custom};
@@ -296,8 +298,15 @@ fn update(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, fresh: bool, now
     Ok(v)
 }
 
+#[cfg(test)]
 pub fn rekey(dir: &Path, from: &PartnerId, to: &PartnerId) -> Result<bool, String> {
+    rekey_to(dir, from, || to.clone())
+}
+
+pub fn rekey_to(dir: &Path, from: &PartnerId, to: impl FnOnce() -> PartnerId) -> Result<bool, String> {
     let _w = lock(&BOOK_LOCK);
+    let to = &to();
+    agy::rekey(from, to);
     let mut book = load(dir)?;
     if !book.windows.iter().any(|w| w.partner_id == *from) {
         return Ok(false);
@@ -322,12 +331,8 @@ pub fn rekey(dir: &Path, from: &PartnerId, to: &PartnerId) -> Result<bool, Strin
     Ok(true)
 }
 
-pub fn rekey_later(dir: PathBuf, from: PartnerId, to: PartnerId, log: std::sync::Arc<crate::bridge::core::BridgeLog>) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
-        if let Err(e) = rekey(&dir, &from, &to) {
-            log.line(&format!("usage totals not moved from {from} to {to}: {e}"));
-        }
-    })
+pub fn rekey_later(dir: PathBuf, from: PartnerId, to: impl FnOnce() -> PartnerId + Send + 'static, done: impl FnOnce(Result<bool, String>) + Send + 'static) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || done(rekey_to(&dir, &from, to)))
 }
 
 #[cfg(test)]
@@ -374,6 +379,18 @@ pub fn recalc_pi(dir: &Path, who: &PartnerId, sid: &str, total: Option<FileToken
     recalc_from(dir, who, sid, Src::Pi(total), now_ms)
 }
 
+pub fn recalc_agy(dir: &Path, who: &PartnerId, sid: &str, now_ms: u64) -> Result<UsageView, String> {
+    let _w = lock(&BOOK_LOCK);
+    let mut book = load(dir)?;
+    let target: Target = (who.clone(), sid.to_string(), None);
+    let taken = agy::refresh(&mut book, &[target], now_ms, &mut Vec::new());
+    if !taken.is_empty() {
+        save(dir, &book)?;
+        agy::settle(&taken);
+    }
+    book.view(who, sid, now_ms).map(|v| with_custom(v, sid)).ok_or_else(|| crate::i18n::text("zh-Hant", "err.no_usage_yet", &[]))
+}
+
 fn recalc_from(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, now_ms: u64) -> Result<UsageView, String> {
     let Some(_busy) = RecalcGuard::try_begin(&recalc_key(dir, sid)) else { return Err("正在重新計算，請稍候".to_string()) };
     update(dir, who, sid, src, true, now_ms).map(|v| with_custom(v, sid))
@@ -382,6 +399,12 @@ fn recalc_from(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, now_ms: u64
 #[cfg(test)]
 pub fn refresh(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
     update(dir, who, sid, Src::Claude(transcript), false, now_ms).map(|v| with_custom(v, sid))
+}
+
+pub fn told_totals() -> SessionIdTable<Option<FileTokens>> {
+    let mut all = pi::totals();
+    all.extend(acp::totals().into_iter().map(|(sid, t)| (sid, Some(t))));
+    all
 }
 
 pub const TICK_MS: u64 = 30_000;
@@ -397,6 +420,9 @@ fn refresh_targets(sc: &mut Scanner, book: &mut Book, roots: &[PathBuf], rollout
     let mut rows = Vec::new();
     let mut changed = false;
     for (who, sid, compact) in targets {
+        if agy::is_counted(sid) {
+            continue;
+        }
         let old = book.find(who, sid).map(|w| &w.main);
         let other = match (pis.get(sid), rollouts.get(sid)) {
             (Some(t), _) => Some(pi::read(*t, sid, old, false)),
@@ -450,20 +476,19 @@ pub fn refresh_all_from(dir: &Path, roots: &[PathBuf], rollouts: &SessionIdTable
     let mut g = lock(&SCANNER);
     let sc = g.get_or_insert_with(Scanner::default);
     let (mut told_g, mut cached_g) = (lock(&MISSING_TOLD), lock(&CACHED));
-    if targets.is_empty() {
-        // 一個視窗都沒有：只清記錄與快取，不必讀存檔
+    if targets.is_empty() && !agy::has_pending() {
         prune(sc, targets, told_g.get_or_insert_with(Default::default), cached_g.get_or_insert_with(Default::default));
         return Vec::new();
     }
     let Ok(mut book) = load(dir) else { return Vec::new() };
     let mut newly = Vec::new();
-    let (rows, changed) = refresh_targets(sc, &mut book, roots, rollouts, pis, targets, now_ms, told_g.get_or_insert_with(Default::default), cached_g.get_or_insert_with(Default::default), &mut newly);
+    let (mut rows, changed) = refresh_targets(sc, &mut book, roots, rollouts, pis, targets, now_ms, told_g.get_or_insert_with(Default::default), cached_g.get_or_insert_with(Default::default), &mut newly);
     for sid in newly {
         elog!("[用量合計] 巡檢找不到對話檔，對話編號長度 {}", sid.len());
     }
-    // 一輪只存一次。存失敗 `save` 已寫 log；這一輪的列照樣送（帳在記憶體裡是對的）
-    if changed {
-        let _ = save(dir, &book);
+    let taken = agy::refresh(&mut book, targets, now_ms, &mut rows);
+    if (changed || !taken.is_empty()) && save(dir, &book).is_ok() {
+        agy::settle(&taken);
     }
     rows
 }
@@ -485,12 +510,13 @@ pub fn tick_due(now_ms: u64, last_ms: u64, running: bool) -> bool {
 
 pub fn tick(dir: PathBuf, targets: Vec<Target>, now_ms: u64) {
     use std::sync::atomic::Ordering::SeqCst;
+    agy::own(&targets);
     if !tick_due(now_ms, LAST_MS.load(SeqCst), RUNNING.load(SeqCst)) || RUNNING.swap(true, SeqCst) {
         return;
     }
     LAST_MS.store(now_ms, SeqCst);
     spawn_round(move || {
-        let rows = refresh_all_from(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &pi::totals(), &targets, now_ms);
+        let rows = refresh_all_from(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &told_totals(), &targets, now_ms);
         publish(&dir, now_ms, rows);
     });
 }
@@ -549,3 +575,7 @@ mod tests;
 mod codex_tests;
 #[cfg(test)]
 mod pi_tests;
+#[cfg(test)]
+mod acp_tests;
+#[cfg(test)]
+mod agy_tests;

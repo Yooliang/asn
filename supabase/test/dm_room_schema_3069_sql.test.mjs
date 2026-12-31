@@ -62,13 +62,13 @@ const PHN = 'phn7a1', W1 = 'wrk9b2', W2 = 'wrk9b3', Q2 = 'oth3c4'
 const P1 = 'p_00000000000000000001', P2 = 'p_00000000000000000002'
 const ME = `u:${U1}`, AI1 = `p:${P1}`, AI2 = `p:${P2}`
 
-let base
-const baseDump = () => base ??= (async () => {
-  const db = new PGlite()
-  try {
-    await db.exec(SUPABASE_STUBS)
-    for (const f of before) await db.exec(runnable(readMigration(f)))
-    await db.exec(`
+const rpcOf = db => async (fn, args) => {
+  const keys = Object.keys(args)
+  return (await db.query(`select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`, keys.map(k => args[k]))).rows[0].r
+}
+const one = async (db, sql, args = []) => Object.values((await db.query(sql, args)).rows[0])[0]
+async function open(apply = true) {
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...before.map(f => runnable(readMigration(f))), `
       insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
       insert into relay.tenants(id, owner_user, owner_name, features) values ('${T1}', '${U1}', '甲', '{"ai_wake_limit": 7}'), ('${T2}', '${U2}', '乙', '{}');
       insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine, platform) values
@@ -77,18 +77,7 @@ const baseDump = () => base ??= (async () => {
         ('${W2}', '辦公機', 'k3', 'bell-w2', 'member', '${T1}', '${U1}', 'active', '工作機', 'linux'),
         ('${Q2}', '乙的手機', 'k4', 'bell-q2', 'member', '${T2}', '${U2}', 'active', '手機', 'android');
       insert into relay.partners(partner_id, tenant_id, node, current_name) values ('${P1}', '${T1}', '${W1}', 'p01'), ('${P2}', '${T1}', '${W2}', 'p02');
-      insert into relay.roster(node, name, engine, seen_at) values ('${W1}', 'p01', 'claude', now()), ('${W2}', 'p02', 'claude', now());`)
-    return await db.dumpDataDir('none')
-  } finally { await db.close() }
-})()
-
-const rpcOf = db => async (fn, args) => {
-  const keys = Object.keys(args)
-  return (await db.query(`select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`, keys.map(k => args[k]))).rows[0].r
-}
-const one = async (db, sql, args = []) => Object.values((await db.query(sql, args)).rows[0])[0]
-async function open(apply = true) {
-  const db = track(new PGlite({ loadDataDir: await baseDump() }))
+      insert into relay.roster(node, name, engine, seen_at) values ('${W1}', 'p01', 'claude', now()), ('${W2}', 'p02', 'claude', now());`]))
   if (apply) { await db.exec(mig); await db.exec(readMigration(IDX)) }
   return { db, rpc: rpcOf(db) }
 }

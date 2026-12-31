@@ -58,7 +58,7 @@ fn _6434_codex_夥伴照對話代號認到自己的終端_同名的兩位不互�
     *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-2", "ASN:2", 10, 0);
     let (second, _) = rig.svc.start_window(Path::new(&rig.cwd), &codex_spec(other)).unwrap();
     let (a, b) = (code_of("小乙"), code_of("同名的另一位"));
-    let seen = |session: &str, who: &crate::partner::id::PartnerId| crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(session.into()), partner: who.clone(), waiting: false };
+    let seen = |session: &str, who: &crate::partner::id::PartnerId| crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(session.into()), partner: who.clone(), waiting: false, before: vec![] };
     rig.svc.note_partners(&NoProcs, &[seen(THREAD, &a), seen(other, &b)]).unwrap();
     assert_eq!(rig.svc.term_id_of_partner(Some(&a)), Ok(first.clone()));
     assert_eq!(rig.svc.term_id_of_partner(Some(&b)), Ok(second.clone()));
@@ -78,4 +78,53 @@ fn _6434_codex_認到了也不進終端服務監看的名單_接回與退信照�
     let seen = rig.svc.mux_snapshot().expect("監看快照");
     assert!(seen.partners.is_empty());
     assert_eq!(seen.keyless, 1);
+}
+
+#[test]
+fn _7743_codex_在視窗裡開了新對話_還是認得到原本那個終端_存檔也跟著換() {
+    let (rig, _) = mux_rig();
+    let id = open_codex(&rig);
+    let (mid, now) = ("00000000-0000-7000-8000-00000000000c", "00000000-0000-7000-8000-00000000000d");
+    let who = code_of("小乙");
+    let seen = |before: &[&str]| crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(now.into()), partner: who.clone(), waiting: false, before: before.iter().map(|b| b.to_string()).collect() };
+    rig.svc.note_partners(&NoProcs, &[seen(&[])]).unwrap();
+    assert!(rig.svc.term_id_of_partner(Some(&who)).is_err(), "不知道換過對話就不猜");
+    rig.svc.note_partners(&NoProcs, &[seen(&[mid, THREAD])]).unwrap();
+    assert_eq!(rig.svc.term_id_of_partner(Some(&who)), Ok(id));
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
+    assert_eq!(v["terms"][0]["session_id"], now);
+    rig.svc.note_partners(&NoProcs, &[seen(&[])]).unwrap();
+    assert!(rig.svc.term_id_of_partner(Some(&who)).is_ok(), "ASN 重開後不用再靠換過的紀錄");
+}
+
+#[test]
+fn _7743_換了對話_暫時接不回的列也跟著換_別家的列不動() {
+    let (rig, _) = mux_rig();
+    let now = "00000000-0000-7000-8000-00000000000d";
+    let kept = |id: &str, engine: &str| serde_json::from_str::<StoreTerm>(&row(id, "window", "1000", &format!(r#","kind":"window","engine":"{engine}","session_id":"{THREAD}""#))).unwrap();
+    rig.svc.inner.lock().unwrap().parked.extend([kept("8", "codex"), kept("9", "grok")]);
+    let seen = crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(now.into()), partner: code_of("小乙"), waiting: false, before: vec![THREAD.into()] };
+    rig.svc.note_partners(&NoProcs, &[seen]).unwrap();
+    let g = rig.svc.inner.lock().unwrap();
+    let got: Vec<_> = g.parked.iter().map(|r| (r.engine.as_str(), r.session_id.as_deref())).collect();
+    assert_eq!(got, [("codex", Some(now)), ("grok", Some(THREAD))]);
+}
+
+#[test]
+fn _9045_登出要關的其他_ai_窗格_codex_和終端面板都算_claude_不算_關得掉() {
+    let (rig, _) = mux_rig();
+    let claude = open_partner(&rig);
+    *rig.runner.inner.spawn_out.borrow_mut() = "10\n".into();
+    *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-2", "ASN:2", 10, 0);
+    let (codex, _) = rig.svc.start_window(Path::new(&rig.cwd), &codex_spec(THREAD)).unwrap();
+    *rig.runner.inner.spawn_out.borrow_mut() = "11\n".into();
+    *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-3", "ASN:3", 11, 0);
+    let grok = rig.svc.start("grok", &rig.cwd, &rig.config).unwrap();
+    let got: Vec<(String, String)> = rig.svc.other_ai_rows().into_iter().map(|p| (p.id, p.name)).collect();
+    assert_eq!(got, [(codex.clone(), "小乙".to_string()), (grok.clone(), "grok".to_string())]);
+    for id in [&codex, &grok] {
+        rig.svc.stop_other_ai(id).unwrap();
+    }
+    assert!(rig.svc.other_ai_rows().is_empty());
+    assert!(rig.svc.stop_other_ai(&claude).is_err(), "Claude 走自己的那條");
 }

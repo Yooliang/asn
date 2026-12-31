@@ -101,12 +101,15 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     tray::init(&handle, me_flags.close_to_tray);
     tray::build(&handle);
     if handle.state::<App>().shot.is_none() {
-        let h = handle.clone();
+        let (h, dir) = (handle.clone(), work_dir.clone());
         let every = std::time::Duration::from_millis(env_ms("ASN_WINDOW_FALLBACK_MS", 30_000));
         let stale = std::time::Duration::from_millis(env_ms("ASN_WINDOW_STALE_MS", relay::UI_STALE_MS));
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(every).await;
+                if launch::logout_list::stopped(&dir) {
+                    continue;
+                }
                 let Some(r) = h.state::<App>().relay.clone() else { return };
                 match r.fallback_tick(heartbeat::now_ms(), r.link.polls.screen_stale(stale).as_millis() as u64).await {
                     Ok(n) if n > 0 => {
@@ -132,6 +135,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         tauri::async_runtime::spawn(grok_accounts::auto_loop(grok_accounts::AUTO_FIRST, grok_accounts::auto_every(), move |o| {
             let _ = h.emit("grok-account-auto", o);
         }, |line| elog!("{line}")));
+    }
+    if handle.state::<App>().shot.is_none() {
+        tauri::async_runtime::spawn(doing_cmds::tell_windows(handle.clone()));
     }
     if handle.state::<App>().shot.is_none() {
         tauri::async_runtime::spawn(async {
@@ -225,6 +231,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         }
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
+            launch::codex_open::own_provider::tell_other_devices(&r);
             let (r6, r7, wd6, wd7) = (r.clone(), r.clone(), work_dir.clone(), work_dir.clone());
             let every = std::time::Duration::from_secs(300);
             tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone(), wd7.clone()), move || report_accounts(r6.clone(), wd6.clone())));

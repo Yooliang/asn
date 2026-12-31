@@ -52,10 +52,11 @@ import { PARTNER_ID_RE, parseSetPartnerAvatar, setReply } from "../_shared/partn
 import * as signal from "../_shared/signal.ts";
 import { b64uBytes, sha256Hex } from "../_shared/signal.ts";
 import { json } from "../_shared/http_json.ts";
-import { handleWhoami } from "../_shared/whoami.ts";
+import { whoamiBody } from "../_shared/whoami.ts";
 import { webLinkCaps } from "../_shared/link_token.ts";
 import { NODE_ID_RE as ID_RE, UUID_RE as UUID } from "../_shared/id_format.ts";
 import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
+import { noteReply, parsePartnerNote } from "../_shared/partner_note.ts";
 import { parsePartnerStatus, parseStatusNudge } from "../_shared/partner_status.ts";
 import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_shared/launch.ts";
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
@@ -63,6 +64,7 @@ import { ACCT_ACTIONS, handleAcctAction, requireSignedFlag } from "../_shared/ac
 import { handleQuotaRead, handleQuotaShare, QUOTA_READ_ACTION, QUOTA_SHARE_ACTIONS } from "../_shared/quota_read.ts";
 import { handleTermReqAction, TERM_REQ_ACTIONS, TERM_REQ_SIGNED_ACTIONS } from "../_shared/term_request.ts";
 import { handlePermReqAction, PERM_REQ_ACTIONS, PERM_REQ_SIGNED_ACTIONS } from "../_shared/perm_request.ts";
+import { handleScreenReadAction, SCREEN_READ_ACTIONS } from "../_shared/screen_read.ts";
 import { FP_SHOW_ACTIONS, FP_SHOW_SIGNED_ACTIONS, handleFpShowAction } from "../_shared/fp_show.ts";
 import { handleReport, handleReportGet } from "../_shared/report.ts";
 import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNABLE_ACTIONS, handleDevicePairAction } from "../_shared/device_pair.ts";
@@ -466,8 +468,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   if (action === "whoami" && req.method === "GET") {
     const whoRpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
     const mine = myCardDefaults(whoRpc, me.id);
-    const who = await handleWhoami({ rpc: whoRpc }, me);
-    return json(200, { ...who, ...inviteCaps(LIFF_INVITE_BASE, await mine), ...await webLinkCaps({ env: (k) => Deno.env.get(k), rpc: whoRpc }, me.id, web !== null) });
+    return json(200, { ...whoamiBody(me), ...inviteCaps(LIFF_INVITE_BASE, await mine), ...await webLinkCaps({ env: (k) => Deno.env.get(k), rpc: whoRpc }, me.id, web !== null) });
   }
   if (action === "account_flags" && req.method === "GET") {
     const r = await handleAccountFlags({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id);
@@ -488,6 +489,22 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (data?.error === "not_found") return json(404, { error: "not_found" });
     if (data?.error) return json(400, { error: data.error });
     return json(200, data);
+  }
+  if (action === "partner_note_set" && req.method === "POST") {
+    const p = parsePartnerNote(await req.json().catch(() => null));
+    if (!p.ok) return json(400, { error: p.error });
+    const { data, error } = await db.rpc("asn_relay_partner_note_set", { p_node: me.id, p_partner_id: p.value.partner_id, p_text: p.value.text });
+    if (error) { console.error("partner note write failed"); return json(500, { error: "internal" }); }
+    const r = noteReply(data);
+    return json(r.status, r.body);
+  }
+  if (action === "partner_note" && req.method === "GET") {
+    const partner = url.searchParams.get("partner") ?? "";
+    if (!PARTNER_ID_RE.test(partner)) return json(400, { error: "bad_request" });
+    const { data, error } = await db.rpc("asn_relay_partner_note", { p_node: me.id, p_partner_id: partner });
+    if (error) { console.error("partner note read failed"); return json(500, { error: "internal" }); }
+    const r = noteReply(data);
+    return json(r.status, r.body);
   }
   if (action === "status_nudge" && req.method === "POST") {
     const p = parseStatusNudge(await req.json().catch(() => null));
@@ -734,7 +751,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   if (action === "mux_down_notice" && req.method === "POST") {
     const p = parseMuxDownNotice(await req.json().catch(() => null));
     if (!p) return json(400, { error: "bad_request" });
-    const { data, error } = await db.rpc("asn_relay_mux_down_notice", { p_node: me.id, p_count: p.count, p_resumed: p.resumed });
+    const { data, error } = await db.rpc("asn_relay_mux_down_notice", { p_node: me.id, p_count: p.count, p_resumed: p.resumed, ...(p.names ? { p_names: p.names } : {}) });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error) return json(400, { error: data.error });
@@ -1122,6 +1139,11 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
     const signedFp = FP_SHOW_SIGNED_ACTIONS.has(action) ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
     const r = await handleFpShowAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, params, signedFp);
+    return json(r.status, r.body);
+  }
+  if (action && SCREEN_READ_ACTIONS.has(action)) {
+    const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
+    const r = await handleScreenReadAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, raw);
     return json(r.status, r.body);
   }
   if (action && DEVICE_PAIR_ACTIONS.has(action)) {

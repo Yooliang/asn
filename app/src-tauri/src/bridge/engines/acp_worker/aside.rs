@@ -1,5 +1,6 @@
 use super::*;
 use crate::bridge::engines::acp_aside::Aside;
+use crate::bridge::engines::acp_doing::board;
 
 const TASKS_MAX: usize = 200;
 pub const OLD_TIMER: &str = "timer:";
@@ -90,6 +91,12 @@ impl Worker {
                 let before = std::mem::replace(&mut s.asides.open, open.clone());
                 before.iter().filter(|id| !open.contains(id)).for_each(|id| self.tell_open(id, false));
                 open.iter().filter(|id| !before.contains(id)).for_each(|id| self.tell_open(id, true));
+            }
+            Aside::Step(seen) => {
+                drop(s);
+                if let Some(worker) = self.i.cfg.key() {
+                    board().step(&worker, seen);
+                }
             }
             Aside::Lost(tasks) => {
                 let mut told: Vec<Job> = vec![];

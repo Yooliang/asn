@@ -1,11 +1,12 @@
-// 開新夥伴：對話框狀態、預設名字、啟動中列、輪詢遠端 launch 結果。
 import { MODEL_CATALOG } from '../launch/model-catalog.mjs'
+import { manualInstallHint } from '../launch/tool-install.mjs'
 import { hasTyped } from '../partner-id.mjs'
 import { OPENING_TEXT } from '../launch/open-wait.mjs'
 import { stuckFromRow, stuckShortOf } from '../launch/stuck-where.mjs'
 import { NO_PROJECT_KEY, PROJECT_DIM } from '../roster/dims.mjs'
 import { NO_PROJECT_LABEL } from '../roster/projects.mjs'
 import { displayVendorKey, engineLabel } from '../roster/tabs.mjs'
+import { termUnnamed } from '../mobile/mobile-launch.mjs'
 
 export { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 
@@ -43,7 +44,7 @@ export function pendingFriend({ node, device, name, profileId, mode, inTermServi
 export const withLaunchId = (pending, pendId, launchId) => pending.map(p => (p.id === pendId ? { ...p, launchId } : p))
 
 export function applyLaunchStuck(pending, tracks, rows) {
-  const gone = new Set((rows ?? []).filter(r => r.status === 'failed' || (r.cancel_status === 'done' && (r.cancel_outcome === 'closed' || r.cancel_outcome === 'gone'))).map(r => r.id))
+  const gone = new Set((rows ?? []).filter(r => r.status === 'failed' || termUnnamed(r) || (r.cancel_status === 'done' && (r.cancel_outcome === 'closed' || r.cancel_outcome === 'gone'))).map(r => r.id))
   const kept = gone.size ? pending.filter(p => !gone.has(p.launchId) && !tracks.some(t => t.pendingId === p.id && gone.has(t.id))) : pending
   let changed = kept.length !== pending.length
   const next = kept.map(p => {
@@ -110,7 +111,7 @@ export function modelUiRow(catalogItem, tool) {
   return {
     ...catalogItem,
     installed,
-    installHint: tool?.install_blurb ?? tool?.installHint ?? tool?.install_hint ?? '',
+    installHint: (tool && manualInstallHint(catalogItem.toolId ?? catalogItem.id)) || (tool?.install_blurb ?? tool?.installHint ?? tool?.install_hint ?? ''),
     version: tool?.version ?? '',
   }
 }

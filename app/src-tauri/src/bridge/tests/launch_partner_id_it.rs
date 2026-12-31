@@ -27,9 +27,11 @@ struct Env {
 }
 
 impl LaunchEnv for Env {
+    fn own_logins(&self) -> Vec<(String, &'static str)> {
+        vec![("claude".to_string(), "out")]
+    }
     fn config(&self, _fresh: bool) -> Result<LaunchConfig, String> {
         let mut profiles = std::collections::HashMap::new();
-        // 舊的接續與對話編號都要被清掉；名字照原樣
         let args = ["--resume", "舊對話", "--session-id", "舊編號", "-n", "{name}", "--remote-control", "{name}"].iter().map(|s| s.to_string()).collect();
         profiles.insert("claude".to_string(), Profile { label: "Claude".into(), command: "C:\\fake\\claude.exe".into(), args, engine: self.engine.into(), mode: LaunchMode::Window, disabled: false, disabled_reason: String::new() });
         Ok(LaunchConfig { profiles, cwd_allow: vec![crate::launch::config::canonical_launch_cwd(&self.cwd.to_string_lossy()).unwrap()], max_per_hour: 6 })
@@ -259,7 +261,7 @@ const CHAIN_FIXTURE: &str = include_str!("../../../../../supabase/test/fixtures/
 const CHAIN_SESSION: &str = "00000000-0000-4000-8000-000000002727";
 
 fn remote_op(action: &str, partner_id: &str) -> crate::bridge::partner_ops::Op {
-    crate::bridge::partner_ops::Op { id: "op-2727".into(), name: "舊名".into(), op: action.into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), with_handoff: false, by: "PC1".into(), by_label: String::new(), created_at: String::new(), partner_id: partner_id.into(), ask: Default::default(), abandon: None }
+    crate::bridge::partner_ops::Op { id: "op-2727".into(), name: "舊名".into(), op: action.into(), new_name: String::new(), model: String::new(), effort: String::new(), session_id: String::new(), note: String::new(), with_handoff: false, by: "PC1".into(), by_label: String::new(), created_at: String::new(), partner_id: partner_id.into(), ask: Default::default(), abandon: None }
 }
 
 #[tokio::test]
@@ -284,4 +286,12 @@ async fn _2727_整鏈_電腦送出的夥伴同步原文與共用檔逐字相同_
     let done = ops.addressed_op(&remote_op("close", RESERVED)).expect("手機名單上的編號（後台段測試斷言它就是預留編號）電腦認得");
     assert_eq!((done.name.as_str(), done.partner_id.as_str()), (WINDOW, RESERVED));
     assert!(ops.addressed_op(&remote_op("close", "p_00000000000000000000")).is_err(), "對照：認不得的編號照樣退回");
+}
+
+#[tokio::test]
+async fn _1918_名單帶的啟動設定_寫上自己的程式登入了沒() {
+    let rig = Rig::new("claude", false);
+    let relay = Arc::new(Relay::new(rig.fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
+    let (l, _rx) = Launcher::new_with(relay, Arc::new(BridgeLog::new(None)), rig.work.path().to_path_buf(), rig.env.clone(), Arc::new(|| None), (60_000, 90_000, 100));
+    assert_eq!(l.summary()["profiles"][0]["login"], "out");
 }

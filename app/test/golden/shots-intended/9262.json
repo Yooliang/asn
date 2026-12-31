@@ -1,0 +1,7 @@
+{
+  "reason": "#9262 兩個新情境，主線沒有這兩張：重開後改用別的型號時，那位夥伴的對話多一行系統小字；原本的畫面不變。",
+  "scenarios": [
+    "list-model-missed",
+    "list-model-missed-narrow"
+  ]
+}

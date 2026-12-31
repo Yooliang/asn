@@ -109,6 +109,9 @@ import { PI_REMOTE_VERSION_NOTE } from '../../lib/mobile/mobile-launch.mjs'
 import { PARTNER_NAME_MAX } from '../../lib/partner/partner-name.mjs'
 import { accountLine, codexLine } from '../../lib/account/claude-accounts.mjs'
 import { createQuotaReaders, quotaReadersView } from '../../lib/account/quota-readers.mjs'
+import { createDeepseekBalance } from '../../lib/account/deepseek-balance.mjs'
+import { createPiLogins } from '../../lib/account/pi-logins.mjs'
+import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { installView } from '../../lib/launch/agent-install.mjs'
 import { reloginSnap } from '../../lib/account/relogin-flow.mjs'
 import { pressReloginAsk } from '../../lib/account/auth-entry.mjs'
@@ -159,26 +162,24 @@ import { createTermTell } from './term-tell.mjs'
 import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
   forgetKnown, restoreKnown, known, launchCwdMsg,launchMsg, launchNotice, launchPrefs, loadLaunchPrefs, loadPiSetup, remoteControlMsg, openLaunchLogFolder, piSetup,
-  refreshCliStatus, refreshCliTools, refreshKnown, remotePiModelsFor, removeLaunchCwd, renameDevice, replaceFlow,
+  refreshCliStatus, refreshCliTools, refreshKnown, removeLaunchCwd, renameDevice, replaceFlow,
   ensureLaunchPrefs, launchPrefsUnread, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, sayPiSetup, setKnownLoginOk, setRemoteControl, stopBeingViewed,
-  toolInstall, uiLogMsg
+  toolInstall, launchersSeen, remoteLaunchers, remoteMachines, uiLogMsg
 } from './launch-state.mjs'
 import {
-  browsePartnerCwd, closeLaunchPicker, closePartnerDlg, dismissPartnerDlg, dlgAuto, dlgModels, dlgPiPick, dlgRemote, dlgRow,
-  dlgVendors, focusSearch, launchDisableReasonFor, launchModel, launchModelPick, launchPicker,
-  launchPickerEl, launchPickerPos, launchToolRows, openPartnerDlg, openPartnerDlgOn, partnerActions, partnerCanNext, partnerCanRun,
+  browsePartnerCwd, closeLaunchPicker, closePartnerDlg, dismissPartnerDlg, dlgModels, dlgPiPick, dlgRemote, dlgRow,
+  dlgVendorNote, dlgVendors, focusSearch, launchDisableReasonFor, launchModel, launchModelPick, launchPicker,
+  launchPickerEl, launchPickerPos, launchToolRows, openGuideSite, openPartnerDlg, openPartnerDlgOn, partnerActions, partnerCanNext, partnerCanRun,
   partnerChips, partnerCwdChoices, partnerDeviceRows, partnerDevKey, partnerDlg,
-  partnerFgOnly, partnerModels, partnerNext, piChoice, pickPartnerDevice, pickPartnerModel,
-  reloadLaunchModels, searchInput, termOpSlotEl
+  partnerBack, partnerFgOnly, partnerModels, partnerNext, piChoice, pickPartnerDevice, pickPartnerModel,
+  reloadLaunchModels, searchInput, startVendorLogin, termOpSlotEl, vendorLogin, vendorLoginGo, vendorModelLabel, vendorModelShown, vendorPicked
 } from './partner-dialog.mjs'
 import {
-  buddyMenu, buddyMenuEl, buddyMenuPos, buddyMenuProject, buddyMenuTitle, buddyMenuTogglePin, buddyMenuView, buddyModel,
-  setBuddyModelBtn, buddyModelItem, buddyModelLabel, buddyModelOp, buddyModelWhy,
-  buddyPin, buddySlots, buddySubEl, buddySubEnabled, buddySubPos, buddyWhyOf, closeBuddyMenu,
-  closeModelDlg, closeOpDlg, copyModelManual, launchNewFromOp, modelDlg, modelDlgText, onOpRun, opNoteOf,
+  buddyMenu, buddyMenuEl, buddyMenuPos, buddyMenuProject, buddyMenuTitle, buddyMenuTogglePin, buddyMenuView,
+  buddyModelItem, buddyPin, buddySlots, buddyWhyOf, closeBuddyMenu,
+  closeModelPick, closeOpDlg, launchNewFromOp, modelPick, modelSwitcher, onModelRecord, onModelRun, onOpRun, opNoteOf,
   buddyOpsCtx, listRowPressOf, onPartnerOpDone, opDlg, opRun, opRunner, openBuddyMenu, openLaunchPicker, openPartnerOp, openPartnerOpFor, openRoomMenu, refreshOpsCtx, handoverFromCard,
-  pickBuddyModel, openModelConfirm, roomMenu, roomMenuEl, roomMenuItems, roomMenuPos, roomMenuProject, roomMenuTogglePin, roomPin,
-  subEvent, submitModelDlg
+  roomMenu, roomMenuEl, roomMenuItems, roomMenuPos, roomMenuProject, roomMenuTogglePin, roomPin
 } from './buddy-menu.mjs'
 import {
   activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, retryRoom, actUnsent, skipCard, submitCard, groupFlow, narrowGoto, panelHello, setWideDevicePick,
@@ -203,6 +204,7 @@ import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
 import { bindNarrowBoxBack, bindNarrowClaimBack, bindNarrowGroupBack } from './narrow-claim-back.mjs'
+import { createSheetHold } from '../../lib/mobile/sheet-back.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { useAddPick } from './use-add-pick.mjs'
 import { usePlusMenu } from './use-plus-menu.mjs'
@@ -233,7 +235,8 @@ import { AsnTermAdopt, AsnTermClose, AsnTermList, AsnTermPaneAsk, AsnTermPrompt,
 import { AsnPaneBox } from '../../parts/pane-box.mjs'
 import { AsnChoiceCard, AsnChoiceGroup } from '../../parts/choice-card.mjs'
 import { AsnAcctDone, AsnAcctIncoming, AsnDeviceAcct } from '../../parts/account-dialogs.mjs'
-import { AsnLaunchNotice, AsnModelDlg } from '../../parts/launch-dialogs.mjs'
+import { AsnLaunchNotice, AsnVendorLogin } from '../../parts/launch-dialogs.mjs'
+import { AsnModelPicker } from '../../lib/launch/model-picker.mjs'
 import { PROJECT_MOVE_LABEL, PROJECT_NEW_LABEL, openProjectAdd, addProjectParts, closeProjectDlg, closeProjectMenu, isProjectChat, pickProjectMenu, projectDlg, projectMenu, projectMenuItems, submitProjectDlg } from './project-menu.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
@@ -328,8 +331,13 @@ const app = createApp({
     const quotaWall = useQuotaWall({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     const acctView = accountViewState()
     bindNarrowBoxBack('partner-op', { state: opDlg, hide: closeOpDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    bindNarrowBoxBack('model-pick', { state: modelPick, hide: closeModelPick }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowGroupBack({ flow: groupFlow, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     bindNarrowBoxBack('new-partner', { state: partnerDlg, hide: dismissPartnerDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    bindNarrowBoxBack('launch-notice', { state: launchNotice, hide: closeLaunchNotice }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    bindNarrowBoxBack('project-dlg', { state: projectDlg, hide: closeProjectDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    bindNarrowBoxBack('device-acct', { state: { get open() { return deviceAcct.node !== '' } }, hide: closeDeviceAcct }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    const forgetHold = createSheetHold({ record: 'forget-device', nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     const wideCloudKey = isPhone ? has => narrowLeave.setKey(has, () => { void cloudClaim.add.leave() }) : null
     const newKey = () => Boolean(cloudClaim.add.state.secret)
     const keepKey = createKeyAcrossLayouts({
@@ -360,7 +368,10 @@ const app = createApp({
     }))
     const quotaReaders = createQuotaReaders({ invoke, onShareChanged: () => { void accounts.refreshRoster() }, reactive })
     if (caps.quotaReader) void quotaReaders.load()
-    // 帳號卡設備列的「切換」：不跳框，結果在那一列下方原位顯示；成功後重讀列表，卡片頂端與設備列一起變（#2111 ③）
+    const deepseek = createDeepseekBalance({ invoke, reactive })
+    if (caps.quotaReader) void deepseek.load()
+    const piLogins = createPiLogins({ providers: force => piLocalApi.piProviders(force), login: () => cliLoginApi.login('pi'), errorText: plainMessage, reactive, log: (m, e) => console.info('[ASN]', m, String(e?.message ?? e)) })
+    watch(friends, rows => piLogins.see(rows, info.node), { immediate: true })
     const switchAccountRow = v => {
       const vendor = v?.vendor === 'grok' ? 'grok' : 'claude'
       const email = String(v?.email ?? ''), node = String(v?.node ?? '')
@@ -390,7 +401,7 @@ const app = createApp({
       tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, groupOrder: dims.groupOrder ?? [], sortBy: normalizeSortBy(dims.sortBy), rowLine: normalizeRowLine(dims.rowLine), projects: projectsShown.value.list.map(p => ({ id: p.id, name: p.name })),
       voice: caps.shellVoice ? phoneVoice.view() : { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, voicesFailed: voicesFailed.value, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value, sttHelp: sttText.value },
       taskMgr: taskMgr.view(),
-      remoteUpdates: remoteFlow.state(), devices: deviceTree.value, rosterUnread: rosterUnread.value, myAccounts: myAccounts.value, quotaReaders: quotaReadersView(quotaReaders.state),
+      remoteUpdates: remoteFlow.state(), devices: deviceTree.value, rosterUnread: rosterUnread.value, myAccounts: myAccounts.value, quotaReaders: { ...quotaReadersView(quotaReaders.state), deepseek: { ...deepseek.state } },
       install: installView(agentInstall.state),
       relogin: reloginSnap(reloginFlow.state),
       accounts: {
@@ -406,8 +417,8 @@ const app = createApp({
       bridge: bridge.shown ? { compactHandoff: bridge.compactHandoff, compactN: bridge.compactN, compactQuotaPct: bridge.compactQuotaPct, enabled: bridge.enabled, running: bridge.running, legacy: bridge.legacy, takeoverAllowed: bridge.takeoverAllowed, remoteLaunch: bridge.remoteLaunch, autoResume: bridge.autoResume, screenWatch: bridge.screenWatch, statusNudge: bridge.statusNudge, permPhone: bridge.permPhone, mobileView: bridge.mobileView, termServer: bridge.termServer, termServerSupported: bridge.termServerSupported, termServerMissing: bridge.termServerMissing, termServerFixed: bridge.termServerFixed, keyProtection: bridge.keyProtection, termServerActive: bridge.termServerActive, termServerWhy: bridge.termServerWhy, envNotice: bridge.envNotice,termServerLocked: bridge.termServerLocked, termServerBackground: bridge.termServerBackground, termFetch: bridge.termFetch, termFetchKind: bridge.termFetchKind, termFetchDetail: bridge.termFetchDetail, unaddressedTo: bridge.unaddressedTo, unaddressedMissing: bridge.unaddressedMissing, error: bridge.error, failAt: bridge.failAt, busy: bridge.busy, confirm: bridge.confirm } : null,
       autoCheck: autoCheck.value, upd: { checking: upd.checking, installing: upd.phase === 'installing', manual: upd.manual, status: updateStatus({ checking: upd.checking, phase: upd.phase, info: upd.info, lastCheck: upd.lastCheck, error: upd.checkErr, current: info.version, hidden: upd.hidden }) },
       usage: { loading: usage.state.loading, error: usage.state.error, data: usage.state.data, updated: usage.state.updated },
-      launch: { tools: launchToolRows.value.map(t => ({ ...t, view: toolStatusView(cliStatus.value[t.toolId ?? t.id], cliStatusBusy.value), install: installRowView({ enabled: launchInstallOn(), toolId: t.toolId ?? t.id, installAvail: cliTools.value[t.toolId ?? t.id]?.install_available, installed: t.installed, status: cliStatus.value[t.toolId ?? t.id], ui: toolInstall.state }) })), checking: cliStatusBusy.value, maxPerHour: launchPrefs.maxPerHour, claudeRemoteControl: launchPrefs.claudeRemoteControl === true, cwdList: launchPrefs.cwdAllow, cwdSuggest: suggestCwds(launchPrefs.cwdAllow, launchPrefs.recentCwd, 3, platformOf(info.node)), cwdMsg: launchCwdMsg.value, msg: launchMsg.value, unread: launchPrefsUnread.value, remoteControlMsg: remoteControlMsg.value, accountSecurityPending: launchPrefs.accountSecurityPending },
-      piSetup: piSetupView(piSetup.raw, piSetup),
+      launch: { tools: launchToolRows.value.map(t => ({ ...t, view: toolStatusView(cliStatus.value[t.toolId ?? t.id], cliStatusBusy.value), install: installRowView({ enabled: launchInstallOn(t.toolId ?? t.id), toolId: t.toolId ?? t.id, installAvail: cliTools.value[t.toolId ?? t.id]?.install_available, updateAvail: cliTools.value[t.toolId ?? t.id]?.update_available, installed: t.installed, status: cliStatus.value[t.toolId ?? t.id], ui: toolInstall.state }) })), checking: cliStatusBusy.value, maxPerHour: launchPrefs.maxPerHour, claudeRemoteControl: launchPrefs.claudeRemoteControl === true, cwdList: launchPrefs.cwdAllow, cwdSuggest: suggestCwds(launchPrefs.cwdAllow, launchPrefs.recentCwd, 3, platformOf(info.node)), cwdMsg: launchCwdMsg.value, msg: launchMsg.value, unread: launchPrefsUnread.value, remoteControlMsg: remoteControlMsg.value, accountSecurityPending: launchPrefs.accountSecurityPending },
+      piSetup: piSetupView(piSetup.raw, piSetup), piLogins: piLocalApi && piSetup.raw?.pi === true ? piLogins.view() : null, piLoginsAway: { of: piLogins.away(remoteLaunchers.value, remoteMachines.value), failed: launchersSeen.value === 'failed' },
       version: info.version, deviceName: selfDeviceName.value, uiLogMsg: uiLogMsg.value,
       log: buildLogView({ entries: releases.entries, current: info.version, available: upd.phase === 'idle' ? null : upd.info }),
       logNote: releasesNote(releases), logRetry: releases.phase === 'error',
@@ -451,6 +462,9 @@ const app = createApp({
         case 'quota-refresh': await quotaReaders.setRefresh(value); break
         case 'quota-mm-add': await quotaReaders.addMinimax(value); break
         case 'quota-mm-remove': await quotaReaders.removeMinimax(value); break
+        case 'deepseek-key-save': await deepseek.saveKey(value); break
+        case 'deepseek-key-remove': await deepseek.removeKey(); break
+        case 'deepseek-balance-read': await deepseek.read(); break
         case 'quota-share': await quotaReaders.share(value); break
         case 'quota-unshare': await quotaReaders.unshare(value); break
         case 'quota-copy': await quotaReaders.copyCode(); break
@@ -519,6 +533,10 @@ const app = createApp({
         case 'launch-cwd-remove': await removeLaunchCwd(String(value ?? '')); break
         case 'launch-cwd-suggest': await addSuggestedCwd(String(value ?? '')); break
         case 'mod-install': await accounts.installMod(); break
+        case 'pi-logins-read': await piLogins.show(); break
+        case 'pi-logins-recheck': await piLogins.recheck(); break
+        case 'pi-logins-open': await piLogins.open(String(value ?? '')); break
+        case 'pi-logins-leave': piLogins.leave(); break
         case 'pi-setup-ask': piSetup.confirm = true; sayPiSetup(''); break
         case 'pi-setup-cancel': piSetup.confirm = false; break
         case 'pi-setup-install': await runPiSetup(() => piLocalApi.piSetupInstall(), PI_SETUP_TEXT.installed); break
@@ -553,6 +571,7 @@ const app = createApp({
       if (k === SECURITY_KEY) void ensureLaunchPrefs()
       if (advancedVendorOf(k) === 'pi') void loadPiSetup()
       if (advancedVendorOf(k) === 'claude') void accounts.refreshMod()
+      if (normalizeCatKey(k) === 'devices') { void loadPiSetup(); void refreshCliStatus(false) }
       if (['devices', 'accounts'].includes(normalizeCatKey(k))) { void accounts.openPage() }
       else if (k) void accounts.refreshQuota()
     }
@@ -631,21 +650,21 @@ const app = createApp({
       tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, actUnsent, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, lampSay, statusNote, tabSay, remoteBtn, requestRemoteUpdate,
       narrowDevice, wideDev, wideDevice,
       view, settingCats: wideSettingCats({ phone: isPhone, caps }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
-      selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
-      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: partnerDeviceRows, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
+      selfNode: info.node, opDialogApi, chatBarApi, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
+      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: partnerDeviceRows, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext, partnerBack, vendorLogin, vendorLoginGo, startVendorLogin, openGuideSite, vendorModelLabel, vendorModelShown, vendorPicked,
       termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
       beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
-      dlgRow, dlgVendors, dlgRemote, PI_REMOTE_VERSION_NOTE, piChoice, dlgAuto, dlgPiPick, partnerCanRun, launchModel, launchModelPick, reloadLaunchModels, termWaitCount, openWaitingTerm,
+      dlgRow, dlgVendors, dlgVendorNote, dlgRemote, PI_REMOTE_VERSION_NOTE, piChoice, dlgPiPick, partnerCanRun, launchModel, launchModelPick, reloadLaunchModels, termWaitCount, openWaitingTerm,
       adopt, adoptLoad, adoptClose, adoptDo, adoptRelease, adoptUnlockAsk, adoptUnlockCancel, adoptUnlockConfirm,
       partnerActions, partnerChips, partnerAct, LAUNCH_ACTION_TEXT,
       openPartnerDlg, openPartnerDlgOn, closePartnerDlg, dismissPartnerDlg, partnerDlg, PARTNER_NAME_MAX, partnerFgOnly, partnerModels, dlgModels, partnerCwdChoices, browsePartnerCwd, CWD_EMPTY_HINT, pickPartnerModel, submitPartnerDlg,
       launchNotice, closeLaunchNotice, openLaunchLogFolder,
-      opDlg, closeOpDlg, launchNewFromOp, opRun, opRunner, onOpRun, opNoteOf, onHandover, openPartnerOp, buddyMenuEl, buddySubEl, setBuddyModelBtn, buddySubPos, buddySubEnabled, subEvent,
+      opDlg, closeOpDlg, launchNewFromOp, opRun, opRunner, onOpRun, opNoteOf, onHandover, openPartnerOp, buddyMenuEl,
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, PROJECT_MOVE_LABEL, PROJECT_NEW_LABEL, openProjectAdd, isProjectChat, closeProjectDlg, closeProjectMenu, pickProjectMenu, projectDlg, projectMenu, projectMenuItems, submitProjectDlg, buddyMenuProject, roomMenuProject,
-      buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
+      buddyMenuView, buddyWhyOf, modelPick, modelSwitcher, closeModelPick, onModelRecord, onModelRun,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
+      forgetHold, narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
       phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plus, narrowHead, narrowHeadSub,
     }
   },
@@ -675,13 +694,14 @@ app.component('asn-term-list', AsnTermList)
 app.component('asn-term-adopt', AsnTermAdopt)
 app.component('asn-term-unlock', AsnTermUnlock)
 app.component('asn-term-close', AsnTermClose)
-app.component('asn-model-dlg', AsnModelDlg)
+app.component('asn-model-picker', AsnModelPicker)
 addProjectParts(app)
 app.component('ptr-zone', makePtrZone({ computed }))
 app.component('asn-device-acct', AsnDeviceAcct)
 app.component('asn-acct-incoming', AsnAcctIncoming)
 app.component('asn-acct-done', AsnAcctDone)
 app.component('asn-launch-notice', AsnLaunchNotice)
+app.component('asn-vendor-login', AsnVendorLogin)
 app.component('asn-pane-box', AsnPaneBox)
 app.component('asn-choice-card', AsnChoiceCard)
 app.component('asn-choice-group', AsnChoiceGroup)

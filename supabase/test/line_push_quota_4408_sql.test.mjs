@@ -11,8 +11,9 @@ const LINE = 'U' + '2'.repeat(32)
 const FULL = () => new Response(JSON.stringify({ message: 'You have reached your monthly limit.' }), { status: 429 })
 const OK = () => new Response('{}', { status: 200 })
 
-async function boot() {
+async function boot({ realMonth = false } = {}) {
   const w = await world()
+  if (!realMonth) await w.db.exec(`create or replace function relay.line_push_month_start() returns timestamptz language sql stable set search_path to '' as $f$ select now() - interval '30 days' $f$`)
   await w.db.query(`insert into relay.line_identities(line_user_id, user_id, auth_email) values ($1, $2, $3)`, [LINE, U2, `${LINE}@line.invalid`])
   let reply = OK
   w.backend.outside = url => (String(url).includes('api.line.me') ? reply() : undefined)
@@ -130,7 +131,7 @@ test('#4408 重跑一樣；回復後照舊每則都打 LINE（舊的行為）', 
 })
 
 test('#4408 每月從台北時間月初算：台北的月初之後撞到的算這個月，之前撞到的不算', { skip }, async () => {
-  const w = await boot()
+  const w = await boot({ realMonth: true })
   assert.equal(await w.say('一', FULL), 1)
   const taipei = new Date(Date.now() + 8 * 3600e3)
   const start = Date.UTC(taipei.getUTCFullYear(), taipei.getUTCMonth(), 1) - 8 * 3600e3

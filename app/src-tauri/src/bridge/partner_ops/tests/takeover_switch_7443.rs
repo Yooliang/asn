@@ -24,9 +24,13 @@ impl OpsEnv for SwitchOff {
 }
 
 fn switched_off(c: &takeover_4974::Case) -> Arc<PartnerOps> {
+    ops_over(c, Arc::new(SwitchOff(c.r.env.clone())))
+}
+
+pub(super) fn ops_over(c: &takeover_4974::Case, env: Arc<dyn OpsEnv>) -> Arc<PartnerOps> {
     let relay = Arc::new(Relay::new("http://127.0.0.1:1/".into(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let dirs = OpsDirs { sessions: (&c.r.sessions).into(), status: c.r.status.clone(), control: c.r.control.clone(), projects: (&c.r.projects).into() };
-    let ops = PartnerOps::new(relay, c.r.log.clone(), c.r.handoff.clone(), Arc::new(SwitchOff(c.r.env.clone())), dirs, Arc::new(|_, _| false));
+    let ops = PartnerOps::new(relay, c.r.log.clone(), c.r.handoff.clone(), env, dirs, Arc::new(|_, _| false));
     ops.set_directory(c.r.ops.directory.lock().unwrap().clone().unwrap());
     ops
 }

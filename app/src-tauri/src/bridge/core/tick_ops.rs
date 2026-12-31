@@ -6,6 +6,9 @@ impl Core {
         self.now = now;
         if let Some(e) = self.engines.clone() {
             e.refresh_one("pi").await;
+            if crate::launch::codex_open::desk::manage_on() {
+                e.refresh_one(crate::bridge::engines::codex::ENGINE_ID).await;
+            }
         }
         self.refresh_roster(now).await;
         self.note_launched_id(&ev);
@@ -16,9 +19,6 @@ impl Core {
         }
     }
 
-    // ---- 逾時 ----
-    /// 轉交後 nudge_ms 還沒看到回覆、收件視窗已回到閒置：提醒收件視窗一次（同一份 pending 狀態機，旗標 nudged 不重複）。
-    /// 視窗忙碌（或狀態不是 idle，例如使用者正在打字）不插話，下一輪再看；回了就不提醒
     pub(super) async fn nudge_window(&mut self, id: &str) {
         let Some(i) = self.idx(id) else { return };
         let p = self.pending[i].clone();
@@ -28,6 +28,12 @@ impl Core {
         }
         let idle = self.window(p.target_id.as_ref()).is_some_and(|a| a.status.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("idle")));
         if !idle {
+            return;
+        }
+        self.ledger_replied(&[id.to_string()]).await;
+        let Some(i) = self.idx(id) else { return };
+        if self.replied_directly(id) {
+            self.pending[i].nudged = true;
             return;
         }
         self.pending[i].nudged = true;
@@ -41,9 +47,8 @@ impl Core {
         self.persist();
     }
 
-    /// 一封「超過等待時間還沒回」的信：不再通知寄件人（寄件人看已讀狀態就知道；擁有者 10/22 裁示）。
-    /// 只把信轉成 Notified（保留著等遲到的回覆照常寄回）；已經回過的直接清掉
     pub(super) async fn settle_timeout(&mut self, id: &str) {
+        self.ledger_replied(&[id.to_string()]).await;
         let Some(i) = self.idx(id) else { return };
         let now = self.now;
         if self.pending[i].replied {
@@ -115,6 +120,7 @@ impl Core {
         self.auto_continue_tick(now).await;
         self.account_security_tick(now).await;
         self.mux_notice_tick(now).await;
+        self.crash_notice_tick(now).await;
         self.mux_resume_notice_tick(now).await;
         self.compact_handoff_tick().await;
         if let (None, Some(ops)) = (&self.cfg.respond, self.partner_ops.clone()) {
@@ -150,13 +156,13 @@ impl Core {
         for id in ids {
             let Some(i) = self.idx(&id) else { continue };
             let p = self.pending[i].clone();
+            if p.state == State::Forwarding && self.engines.as_ref().is_some_and(|e| e.holding(&id)) {
+                self.pending[i].t0 = now;
+                continue;
+            }
             if p.state == State::Forwarding && now.saturating_sub(p.t0) > self.cfg.forward_timeout_ms {
-                // 額度扣住期間試送的那一封沒等到 worker 的任何回報：沒回應不是額度用完的證據（worker 可能卡死或壞了），
-                // 所以不延長暫停。已經過了暫停時間才試送的，第一次沒回應就解除；還沒到的，連續第二次沒回應才解除。
-                // 還沒解除時這封回到扣住（不寄逾時通知、不 ack、不記轉交逾時），一小時後再試；解除時走下面一般的逾時流程
                 if self.probe_id.as_deref() == Some(id.as_str()) {
                     if self.quota_probe_miss("probe unanswered") {
-                        // 已解除：這封走下面一般的逾時流程
                     } else {
                         self.quota_hold_forwarding();
                         self.persist();
@@ -177,6 +183,7 @@ impl Core {
                     }
                     continue;
                 }
+                self.ledger_replied(&[id.clone()]).await;
                 if self.answered_anyway(&p) {
                     self.log.line(&format!("forward unconfirmed but {} already replied id={id}: no timeout notice", p.target));
                     self.ack_ids(&[id.clone()]).await;

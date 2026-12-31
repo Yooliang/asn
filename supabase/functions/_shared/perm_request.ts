@@ -1,3 +1,4 @@
+import { NOT_ONE_LINE } from "./groups.ts";
 import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
 import { rpcCall } from "./rpc_call.ts";
@@ -101,6 +102,32 @@ export function parseCreate(b: Json): PermCreate | null {
   return { window_name: nameOk ? name : null, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen, ...(partner ? { partner_id: partner } : {}), ...(launchId ? { launch_id: launchId } : {}), ...(askKind ? { ask_kind: askKind } : {}), ...(isCode ? { login_url: b.login_url, req_pub: b.req_pub } : {}) };
 }
 
+type Marks = { typed: { n: number; label: string }[]; tells: number[] };
+
+export function parseMarks(b: Json): Marks | null {
+  const list = <T>(v: unknown): T[] => Array.isArray(v) ? v.slice(0, OPTIONS_MAX) : [];
+  const isN = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= OPTIONS_MAX + 1;
+  const typed = list<Json>(b?.options_typed).filter((o) => isN(o?.n) && typeof o.label === "string" && o.label.trim().length > 0).map((o) => ({ n: o.n, label: o.label.replace(/\p{Cc}/gu, " ").slice(0, LABEL_MAX) }));
+  const tells = list<unknown>(b?.tells_after).filter(isN);
+  return typed.length || tells.length ? { typed, tells } : null;
+}
+
+const PLAIN_MAX = 200;
+const OPTION_PLAIN_MAX = 80;
+const plainOf = (v: unknown, max: number): string | null => typeof v === "string" && v.trim().length > 0 && v.length <= max && !NOT_ONE_LINE.test(v) ? v : null;
+
+export function parseReading(v: Json): { plain: string; options: { n: number; plain: string }[] } | null {
+  const plain = plainOf(v?.plain, PLAIN_MAX);
+  if (plain === null || !Array.isArray(v.options) || v.options.length > OPTIONS_MAX) return null;
+  const options: { n: number; plain: string }[] = [];
+  for (const o of v.options) {
+    const each = plainOf(o?.plain, OPTION_PLAIN_MAX);
+    if (each === null || !Number.isInteger(o.n) || o.n < 1 || o.n > 9 || options.some(x => x.n === o.n)) return null;
+    options.push({ n: o.n, plain: each });
+  }
+  return { plain, options };
+}
+
 const call = rpcCall(fail, true);
 const callQuiet = rpcCall(fail, true, true);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
@@ -118,6 +145,8 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
       ...(c.login_url ? { p_login_url: c.login_url, p_req_pub: c.req_pub } : {}),
     });
     if (isReply(r)) return r;
+    const marks = parseMarks(params);
+    if (marks && typeof r.data.id === "string") await callQuiet(deps, "asn_relay_perm_req_marks", { p_node: me.id, p_id: r.data.id, p_hash: c.hash, p_marks: marks });
     const topics = Array.isArray(r.data.bell_topics) ? r.data.bell_topics.filter((t: unknown) => typeof t === "string") : [];
     await Promise.all(topics.map((t: string) => deps.ring(t)));
     const quiet = params?.quiet === true;
@@ -132,6 +161,13 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     const { id, status, detail } = params ?? {};
     if (typeof id !== "string" || !UUID_RE.test(id) || !["done", "failed", "cancelled"].includes(status)) return fail("bad_request");
     const r = await call(deps, "asn_relay_perm_req_result", { p_node: me.id, p_id: id, p_status: status, p_detail: typeof detail === "string" ? detail.slice(0, DETAIL_MAX) : null });
+    return isReply(r) ? r : { status: 200, body: { ok: true } };
+  }
+  if (action === "perm_req_reading") {
+    const { id, hash } = params ?? {};
+    const reading = parseReading(params?.reading);
+    if (typeof id !== "string" || !UUID_RE.test(id) || typeof hash !== "string" || !HASH_RE.test(hash) || !reading) return fail("bad_request");
+    const r = await callQuiet(deps, "asn_relay_perm_req_reading", { p_node: me.id, p_id: id, p_hash: hash, p_reading: reading });
     return isReply(r) ? r : { status: 200, body: { ok: true } };
   }
   if (action === "perm_req_list") {
@@ -163,5 +199,5 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
   return NOT_DONE;
 }
 
-export const PERM_REQ_ACTIONS = new Set(["perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide", "perm_req_reply"]);
+export const PERM_REQ_ACTIONS = new Set(["perm_req_create", "perm_req_take", "perm_req_result", "perm_req_reading", "perm_req_list", "perm_req_decide", "perm_req_reply"]);
 export const PERM_REQ_SIGNED_ACTIONS = new Set(["perm_req_list", "perm_req_decide", "perm_req_reply"]);

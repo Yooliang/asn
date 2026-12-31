@@ -7,6 +7,7 @@ use crate::launch::profiles::{LaunchMode, Profile};
 use super::engines::acp_config::WorkerKey;
 use super::engines::partner_queue as pq;
 use crate::relay::Relay;
+use crate::vendor_adapter;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -69,6 +70,7 @@ pub trait LaunchEnv: Send + Sync {
     fn models(&self) -> Value {
         Value::Null
     }
+    fn own_logins(&self) -> Vec<(String, &'static str)> { Vec::new() }
     fn remote_consent(&self) -> bool {
         false
     }
@@ -99,36 +101,28 @@ pub trait LaunchEnv: Send + Sync {
         false
     }
     fn close_unmatched(&self, _session: &str, _paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::no_service() }
-    /// 在 asn終端開 agy／grok，回終端編號。只收 tool、name、cwd，指令來自本機設定；config 的資料夾白名單是遠端設定的，不替資料夾補授權
-    fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<String, String> {
+    fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<(String, bool), String> {
         Err("這台電腦不能開 asn終端".into())
     }
 }
 
-/// asn終端的固定項目：（遠端用的 id, 顯示名稱, 終端工具, 本機啟動設定裡的項目編號）。遠端只能指名這兩個 id，別的一律不收
-const TERM_PROFILES: [(&str, &str, &str, &str); 2] = [("gemini-term", "Gemini（asn終端）", "agy", "gemini"), ("grok-term", "Grok（asn終端）", "grok", "grok")];
-
-/// 遠端要開的是 asn終端嗎：是就回終端工具（agy 或 grok），完全相等才算，其他 id 回 None
 pub fn remote_term_tool(id: &str) -> Option<&'static str> {
-    TERM_PROFILES.iter().find(|r| r.0 == id).map(|r| r.2)
+    vendor_adapter::by_asn_terminal_id(id).map(|v| v.program())
 }
 
 fn term_config_key(tool: &str) -> &'static str {
-    TERM_PROFILES.iter().find(|r| r.2 == tool).map(|r| r.3).unwrap_or("")
+    vendor_adapter::for_asn_terminal(tool).map_or("", |v| v.launch_key())
 }
 
-/// 遠端可以開哪些項目：Claude 視窗（沒寫引擎的自訂 profile 視為 Claude）、pi 視窗、Grok／Gemini 背景工作者。
-/// Codex 尚未實機驗證，不開放；其他背景設定（自訂 id）不開放，因為工作者的協定與名單引擎名是依 id 對應的。
 pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     if p.disabled {
         return false;
     }
     match p.mode {
-        LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi",
-        LaunchMode::Background => (id == "grok" || crate::vendor_adapter::by_launch_key(id).is_some_and(|v| v.remote_background())) && p.engine == "acp",
+        LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi" || crate::launch::codex_open::desk::opens_remotely(&p.engine),
+        LaunchMode::Background => (own_login::is_own(id) || vendor_adapter::by_launch_key(id).is_some_and(|v| v.remote_background())) && p.engine == "acp",
     }
 }
-
 
 pub fn build_remote_config(launcher_file: &Path, bootstrap: Option<Bootstrap>, extra_allow: Vec<String>, consent: bool) -> Result<LaunchConfig, String> {
     if !consent && !launcher_file.is_file() {
@@ -214,20 +208,19 @@ pub fn summary(cfg: &LaunchConfig) -> Value {
 
 pub struct SystemEnv {
     pub data_dir: PathBuf,
-    /// 啟動設定檔的位置（測試指到自己的暫存檔，不動整個行程共用的環境變數）
-    pub(crate) file: PathBuf,
+    pub(crate) file: Option<PathBuf>,
     cache: Mutex<Option<(std::time::Instant, bool, Result<LaunchConfig, String>)>>,
 }
 
 impl SystemEnv {
     pub fn new(data_dir: PathBuf) -> SystemEnv {
-        SystemEnv { data_dir, file: crate::launch::config::launcher_config_path(), cache: Mutex::new(None) }
+        SystemEnv { data_dir, file: None, cache: Mutex::new(None) }
     }
     pub(crate) fn config_here(&self) -> Result<LaunchConfig, String> {
         self.build(true)
     }
     fn build(&self, consent: bool) -> Result<LaunchConfig, String> {
-        self.build_from(self.file.clone(), consent)
+        self.build_from(self.file.clone().unwrap_or_else(crate::launch::config::launcher_config_path), consent)
     }
     pub(crate) fn build_from(&self, file: PathBuf, consent: bool) -> Result<LaunchConfig, String> {
         self.build_at(file, consent, &crate::identity::home_dir())
@@ -310,6 +303,9 @@ impl LaunchEnv for SystemEnv {
     fn models(&self) -> Value {
         crate::agent_tools::models::report_value()
     }
+    fn own_logins(&self) -> Vec<(String, &'static str)> {
+        own_login::of_this_computer()
+    }
     fn remote_consent(&self) -> bool {
         super::remote_management_on(&self.data_dir)
     }
@@ -332,7 +328,7 @@ impl LaunchEnv for SystemEnv {
         crate::launch::term::cli_detectable(config, tool)
     }
     fn close_unmatched(&self, session: &str, paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::close_unmatched_here(session, paired) }
-    fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String> {
+    fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<(String, bool), String> {
         #[cfg(term_host)]
         {
             let terms = crate::launch::term::global().ok_or_else(|| "終端服務還沒準備好".to_string())?;
@@ -363,14 +359,12 @@ pub(crate) fn agy_listed<'a>(status: crate::agent_tools::models::Status, ids: im
     Ok(ids.into_iter().any(|id| id == model))
 }
 
-/// 排進佇列前用消化端同一套規則先驗一次（授權資料夾、名字、執行檔），不通過就當場回中文原因；通過才附加一行
 pub fn queue_background(env: &dyn pq::QueueEnv, profile: &str, name: &str, cwd: &str, model: Option<&str>, work_dir: &Path) -> Result<(), String> {
-    let req = pq::Req { profile: profile.into(), name: name.into(), cwd: cwd.into(), model: model.map(String::from) };
+    let req = pq::Req { profile: profile.into(), name: name.into(), cwd: cwd.into(), model: model.map(String::from), here: false };
     pq::build_cfg(env, &req, work_dir)?;
-    crate::launch::local::enqueue_background(work_dir, profile, name, cwd, model)
+    crate::launch::local::enqueue_background(work_dir, profile, name, cwd, model, false)
 }
 
-// ---- 流程 ------------------------------------------------------------------------------------------------
 
 pub struct Launcher {
     relay: Arc<Relay>,
@@ -380,6 +374,7 @@ pub struct Launcher {
     names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>,
     tx: mpsc::UnboundedSender<Launched>,
     handed: Handed,
+    resumed: Mutex<crate::key_tables::RequestIdSet>,
     inflight: Mutex<HashSet<String>>,
     reopen: self_verify::Reopen,
     warned: Mutex<String>,
@@ -406,7 +401,7 @@ impl Launcher {
         let results = ResultOutbox::new(relay.clone(), log.clone(), Some(work_dir.join("unsent-launch-results.json")));
         let l = Launcher {
             results,
-            handed: Handed::of(Some(&work_dir)), relay, log, work_dir, env, names, tx, inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
+            handed: Handed::of(Some(&work_dir)), resumed: Mutex::default(), relay, log, work_dir, env, names, tx, inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
             confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2, bg_model_grace_ms,
         };
         (Arc::new(l), rx)
@@ -424,6 +419,7 @@ impl Launcher {
             Ok(c) => {
                 *self.warned.lock().unwrap() = String::new();
                 let mut s = summary(&c);
+                own_login::put(&mut s["profiles"], &self.env.own_logins());
                 s["launch_model"] = json!(true);
                 s["launch_model_vendors"] = json!(remote_model_vendors());
                 if c.profiles.values().any(|p| p.engine == "pi") {
@@ -437,11 +433,10 @@ impl Launcher {
                 if models.is_array() {
                     s["models"] = models;
                 }
-                // asn終端：三個條件都成立才帶；每次回報都重算（服務關掉、同意撤銷、CLI 不見，下一次摘要就沒有）
-                for (id, label, tool, _) in TERM_PROFILES {
-                    if self.term_gate(&c, tool).is_ok() {
+                for v in vendor_adapter::ADAPTERS.into_iter().filter(|v| v.in_asn_terminal()) {
+                    if self.term_gate(&c, v.program()).is_ok() {
                         if let Some(a) = s["profiles"].as_array_mut() {
-                            a.push(json!({ "id": id, "label": label, "engine": tool, "mode": "term" }));
+                            a.push(json!({ "id": vendor_adapter::asn_terminal_id(v), "label": format!("{}（asn終端）", v.label()), "engine": v.program(), "mode": "term" }));
                         }
                     }
                 }
@@ -558,8 +553,9 @@ impl Launcher {
         self.results.resend();
         for l in v.get("launches").and_then(Value::as_array).cloned().unwrap_or_default() {
             match self.handed.got(&l, asked, &unsent) {
-                Got::Do => self.begin(l).await,
                 Got::Had => {}
+                _ if self.is_resumed(&l) => self.report_still_waiting(&l).await,
+                Got::Do => self.begin(l).await,
                 Got::Refuse(why) => self.report(&l, "failed", why).await,
             }
         }
@@ -676,7 +672,7 @@ impl Launcher {
         if claude_window { crate::launch::window_launch::bind(&name, &id); }
         let me = self.clone();
         tokio::spawn(async move {
-            let hint = if is_pi { PI_HINT } else { TRUST_HINT.as_str() };
+            let hint = hints::window_hint(&engine);
             let hint = if me.env.windowless() { headless_hint(hint, me.env.screen_viewable()) } else { hint };
             let late = me.wait_for_window(l, hint, used, late_sid).await;
             me.inflight.lock().unwrap().remove(&lower);
@@ -715,9 +711,10 @@ impl Launcher {
         let started = tokio::task::spawn_blocking(move || env.start_term(&cfg, tool, &n2, &cwd)).await.map_err(|e| format!("背景工作失敗：{e}")).and_then(|r| r);
         self.inflight.lock().unwrap().remove(&lower);
         match started {
-            Ok(id) => {
+            Ok((id, named)) => {
                 self.record(&l, "spawned", &format!("term={id}"));
-                self.report(&l, "ok", &format!("{name} 已在 asn終端開啟")).await;
+                let note = if named { String::new() } else { crate::i18n::text("zh-Hant", "launch.term_unnamed_note", &[]) };
+                self.report(&l, "ok", &(crate::i18n::text("zh-Hant", "launch.term_opened", &[("name", &name)]) + &note)).await;
             }
             Err(e) => self.report(&l, "failed", &format!("開不起來：{e}")).await,
         }
@@ -776,11 +773,15 @@ mod tests;
 #[cfg(test)]
 mod here_7443;
 #[cfg(test)]
+mod codex_1917;
+#[cfg(test)]
 mod report_again_8493_tests;
 pub(crate) mod cancel;
 mod fresh;
-mod open_titles; pub use open_titles::open_titles;
+mod open_titles; pub use open_titles::{codex_titles, open_titles};
 mod late;
+mod late_keep;
+mod own_login;
 mod self_verify;
 mod remember;
 mod hints;

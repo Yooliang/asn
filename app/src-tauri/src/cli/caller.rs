@@ -66,7 +66,7 @@ pub(super) fn partner_for_reading(env: &Env, me: &Caller) -> Option<PartnerId> {
     me.partner_id.clone().or_else(|| directory_snapshot::read(&work_dir, me.pid).filter(|e| matches_note(env, e, me.pid)).map(|e| e.partner_id))
 }
 
-fn matches_note(env: &Env, e: &directory_snapshot::Entry, pid: u32) -> bool {
+pub(super) fn matches_note(env: &Env, e: &directory_snapshot::Entry, pid: u32) -> bool {
     e.bridge_pid != 0
         && e.bridge_started != 0
         && e.window_started != 0
@@ -92,6 +92,7 @@ pub struct Evidence {
     pub via_env: Option<Caller>,
     pub env_socket: String,
     pub pi_stale: Option<u32>,
+    pub term_refused: Option<&'static str>,
 }
 
 pub fn read_session(dirs: &crate::claude_dirs::Dirs, pid: u32) -> Option<Value> {
@@ -130,6 +131,15 @@ fn name_in_use_by_live_window(env: &Env, name: &str) -> bool {
     claude || crate::bridge::engines::pi::read_windows(&env.pi_windows, crate::heartbeat::now_ms(), |p| (env.alive)(p)).iter().any(|w| same_name(&w.name, name))
 }
 
+pub(super) fn socket_session(env: &Env) -> Option<(u32, Value)> {
+    let socket = env.socket.as_deref().filter(|s| !s.is_empty())?;
+    session_pids(&env.sessions_dir).into_iter().find_map(|pid| {
+        let s = read_session(&env.sessions_dir, pid)?;
+        let here = s.get("messagingSocketPath").and_then(Value::as_str) == Some(socket) && (env.alive)(pid) && session_is_current(env, pid);
+        here.then_some((pid, s))
+    })
+}
+
 pub fn inspect(env: &Env) -> Evidence {
     let mut ev = Evidence { env_socket: env.socket.clone().unwrap_or_default(), ..Default::default() };
     let table: Option<ProcTable> = match (env.procs)() {
@@ -165,6 +175,21 @@ pub fn inspect(env: &Env) -> Evidence {
                 ev.pi_stale = Some(pid);
                 break;
             }
+            if let Some(found) = super::term_caller::term_caller(env, table, pid) {
+                let note = match found {
+                    Ok(c) => {
+                        let note = crate::i18n::text("zh-Hant", "cli.term_window_label", &[("name", &c.name)]);
+                        ev.via_chain = Some(c);
+                        note
+                    }
+                    Err(why) => {
+                        ev.term_refused = Some(why);
+                        crate::i18n::text("zh-Hant", "cli.term_window_label_refused", &[("why", why)])
+                    }
+                };
+                ev.chain.push(ChainItem { pid, name: proc_name(pid), session: Some(note) });
+                break;
+            }
             if let Some(c) = acp_caller(env, pid) {
                 ev.chain.push(ChainItem { pid, name: proc_name(pid), session: Some(format!("{}（背景工作者）", c.name)) });
                 ev.via_chain = Some(c);
@@ -193,15 +218,8 @@ pub fn inspect(env: &Env) -> Evidence {
             hops += 1;
         }
     }
-    if !ev.env_socket.is_empty() && ev.pi_stale.is_none() {
-        for pid in session_pids(&env.sessions_dir) {
-            if let Some(s) = read_session(&env.sessions_dir, pid) {
-                if s.get("messagingSocketPath").and_then(Value::as_str) == Some(ev.env_socket.as_str()) && (env.alive)(pid) && session_is_current(env, pid) {
-                    ev.via_env = Some(claude_caller(env, pid, &s));
-                    break;
-                }
-            }
-        }
+    if !ev.env_socket.is_empty() && ev.pi_stale.is_none() && ev.term_refused.is_none() {
+        ev.via_env = socket_session(env).map(|(pid, s)| claude_caller(env, pid, &s));
     }
     ev
 }
@@ -211,6 +229,10 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
     if let Some(pid) = ev.pi_stale {
         elog!("caller: pi window pid {pid} has a registration in {} but it is stale or unreadable", env.pi_windows.display());
         return Err(Fail::new(2, crate::i18n::text("zh-Hant", "cli.pi_window_stale", &[])));
+    }
+    if let Some(why) = ev.term_refused {
+        elog!("caller: terminal window refused: {why}");
+        return Err(Fail::new(2, crate::i18n::text("zh-Hant", "cli.term_window_refused", &[("what", what), ("why", why)])));
     }
     if let Some(hit) = ev.via_chain.clone().or(ev.via_env.clone()) {
         if hit.is_background && what == "收信" {
@@ -227,7 +249,7 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
             Some(n) => n,
             None => identity(env, false)?.node,
         };
-        let partner_id = crate::inbox_mode::own_partner(&crate::inbox_mode::inbox_dir(&env.relay_home));
+        let partner_id = crate::inbox_mode::own_partner(&crate::inbox_mode::inbox_dir(&env.person_home("inbox")));
         return Ok(Caller { pid: env.self_pid, name, partner_id, is_background: false });
     }
     let why = ev.table_error.map(|e| format!("；讀行程表失敗：{e}")).unwrap_or_default();
@@ -244,13 +266,22 @@ pub struct Ident {
 }
 
 pub fn identity(env: &Env, need_key: bool) -> R<Ident> {
+    let opener = super::owner::node_of_opener(env)?;
+    let gone = |f: Fail| if opener.is_some() && login_node(env).ok() != opener { super::owner::key_gone(&f.msg) } else { f };
+    ident_of(env, opener.clone(), need_key).map_err(gone)
+}
+
+pub(super) fn login_node(env: &Env) -> R<String> {
+    ident_of(env, None, false).map(|i| i.node)
+}
+
+fn ident_of(env: &Env, node: Option<String>, need_key: bool) -> R<Ident> {
     let alive = env.alive.clone();
     let base_url = crate::identity::base_url(env.relay_url.clone());
-    // 主要位置找不到的項目回頭找後備位置（遷移被打斷時，Claude 外掛的 asn_send 走這裡，不能因此寄不出信）
     let (node, key, anon) = crate::identity::resolve_parts(
         &env.relay_home,
         env.relay_home_fallback.as_deref(),
-        env.relay_id.clone(),
+        node.or_else(|| env.relay_id.clone()),
         env.relay_key.clone(),
         env.anon_key.clone(),
         &base_url,

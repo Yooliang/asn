@@ -42,20 +42,27 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 ## 各家的差別寫在哪裡（電腦端）
 
-一家一個檔，實作 `app/src-tauri/src/vendors/adapter.rs` 的 `VendorAdapter`，再加進同一檔的 `ADAPTERS`。現在只有 Gemini（`agy`）搬過來，在 `app/src-tauri/src/vendors/gemini/agy.rs`；其他六家照舊，之後一家一張單搬。
+一家一個檔，實作 `app/src-tauri/src/vendors/adapter.rs` 的 `VendorAdapter`，再加進同一檔的 `ADAPTERS`。現在搬過來的有 Gemini（`agy`，在 `app/src-tauri/src/vendors/gemini/agy.rs`）、Grok（在 `app/src-tauri/src/vendors/grok/adapter.rs`）和 Codex（在 `app/src-tauri/src/vendors/codex/adapter.rs`，先搬列型號）；其他四家照舊，之後一家一張單搬。
 
 | 函式 | 交什麼 |
 |---|---|
 | `id` | 廠商代號，跟 `shared/vendors/<代號>.json` 同一個 |
+| `label` | 給人看的名字。手機選「哪一家（asn終端）」就用它 |
 | `program`、`launch_key` | 執行檔的名字、啟動設定裡的代號。Gemini 是 `agy` 和 `gemini` |
 | `in_asn_terminal` | 能不能開在 ASN 自帶的終端 |
-| `terminal_args` | 開在終端時多帶的參數。從核心給的那一組挑，認不得就不帶 |
+| `terminal_keeps_exit` | 開在終端時要不要記下它怎麼結束的 |
+| `terminal_args` | 開在終端時多帶的參數。核心給一個「去拿那一組」的函式，用得到的那家才拿，認不得就不帶 |
 | `remote_background` | 別台電腦能不能開它的背景夥伴 |
-| `channel_args` | 內建通道的啟動參數 |
-| `model_rows` | 把「列型號」的輸出拆成代號和顯示名 |
+| `resting` | 看終端畫面說它在忙、有空、輸入框有字、還是看不出來。沒有這種規則的不寫。取樣兩次、比對有沒有變，由核心做 |
+| `menu` | 這一家的選單長得跟大家不一樣時才寫：問題、每一項要按的鍵和字、現在停在哪一項。認得是選單但不能替人按（例如可以複選），就給空的選項。不寫就用共用的判讀。畫面和代答都問這一支，按哪一項一律由人決定 |
+| `channel_args` | 內建通道的啟動參數。不寫就照啟動設定原樣 |
+| `model_list` | 列型號用哪一句指令、要不要連錯誤輸出一起讀 |
+| `model_rows` | 把「列型號」的輸出拆成代號和顯示名。讀不懂就回原因，寫進記錄 |
 
 - 這一側只描述，不開程式、不讀寫檔、不連線。要不要照做由核心決定：執行檔檔名、控制字元、允許的資料夾，檢查都留在原本的地方。
 - 還沒搬的 `agy` 部分：安裝、登入、讀額度、工具分類。
+- 還沒搬的 Grok 部分：安裝位置、登入、讀額度、接手。
+- 還沒搬的 Codex 部分：開視窗、收信、換班、接手、登入、讀額度。
 
 ## 收信、交信：照對話帳本
 

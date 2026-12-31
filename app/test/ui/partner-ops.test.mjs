@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { ACP_OPS, HANDOVER_GIVE_UP_MS, MENU_KEYS, ONLINE_OPS, OPS, OP_GIVE_UP_MS, QUEUE_GIVE_UP_MS, REASON, STALE_TEXT, buildOpRequest, infoRows, isAiPartner, isManageable, menuItems, opErrorText, opFormError, opProgressView, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
+import { PI_EFFORTS } from '../../ui/lib/launch/model-choices.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 import { PID, fid } from '../fake-relay.mjs'
@@ -145,8 +146,6 @@ test('送出前檢查與請求內容：只放該動作的欄位；節點與夥�
   assert.equal(opFormError(f, 'rename', { newName: '長'.repeat(60) }), '', '剛好 60 字通過')
   for (const bad of ['', '-rf', 'a b', 'a;b', 'x'.repeat(61), '長'.repeat(61)]) assert.match(opFormError(f, 'rename', { newName: bad }), /名字/, bad)
   assert.match(opFormError(f, 'rename', { newName: '小文' }), /一樣/)
-  assert.equal(opFormError(f, 'model', { model: 'opus[1m]' }), '')
-  for (const bad of ['', 'a b', 'x;y', 'm'.repeat(61)]) assert.match(opFormError(f, 'model', { model: bad }), /模型/, bad)
   assert.match(opFormError(f, 'handover', { note: 'x'.repeat(1001) }), /1000/)
   assert.equal(opFormError(f, 'handover', { note: 'x'.repeat(1000) }), '')
   assert.match(opFormError(f, 'kill'), /不認得/)
@@ -358,13 +357,20 @@ test('重開：只送節點、夥伴代號、動作；送出前不用填任何�
 test('ACP 工作者的詳情：引擎、模型、權限、工作資料夾、程序、對話接續都是中文標籤；沒有的欄位不列', () => {
   const rows = Object.fromEntries(infoRows({
     pid: 4321, model: 'gemini-2.5-pro', engine: 'gemini', cwd: 'D:\\w\\Gemini', status: 'idle', kind: 'acp',
-    permissions: { read: 'allow', write: 'deny', execute: 'ask', network: 'allow', other: 'allow' }, process_running: true, has_session: true, load_session: true,
+    permissions: { read: 'allow', write: 'deny', execute: 'ask', network: 'allow', other: 'allow' }, process_running: true, has_session: true, load_session: true, compactions: 2,
   }).map(r => [r.label, r.value]))
-  assert.deepEqual(rows, { PID: '4321', 模型: 'gemini-2.5-pro', 引擎: 'Gemini', 工作資料夾: 'D:\\w\\Gemini', 狀態: '閒置', 權限: '讀取允許、寫入拒絕、執行詢問、上網允許', 程序: '執行中', 對話接續: '重開後接續上次的對話' })
+  assert.deepEqual(rows, { PID: '4321', 模型: 'gemini-2.5-pro', 引擎: 'Gemini', 工作資料夾: 'D:\\w\\Gemini', 狀態: '閒置', 壓縮: '已壓縮 2 次', 權限: '讀取允許、寫入拒絕、執行詢問、上網允許', 程序: '執行中', 對話接續: '重開後接續上次的對話' })
   const none = Object.fromEntries(infoRows({ engine: 'gemini', process_running: false, has_session: false, permissions: { read: 'evil' } }).map(r => [r.label, r.value]))
   assert.deepEqual(none, { 引擎: 'Gemini', 程序: '沒有在跑', 對話接續: '還沒有對話紀錄' }, '看不懂的權限值不列')
+  const why = 'Gemini 工作者目前沒有在跑：工作資料夾不見了'
+  const reason = r => infoRows({ engine: 'gemini', ...r }).find(x => x.label === '原因')?.value
+  assert.equal(reason({ status: 'stopped', process_running: false, not_running_why: why }), why, '#3026 起不來的寫得出原因')
+  assert.equal(reason({ process_running: true, not_running_why: why }), undefined)
+  assert.equal(reason({ process_running: false, not_running_why: null }), undefined, '本人關掉的、舊版電腦沒帶原因的，不列空的一行')
   assert.equal(Object.fromEntries(infoRows({ has_session: true, load_session: false }).map(r => [r.label, r.value])).對話接續, '重開後會開新的對話')
   assert.ok(!infoRows({ has_session: true, load_session: null }).some(r => r.label === '對話接續'), '還不知道就不列')
+  assert.equal(Object.fromEntries(infoRows({ compactions: 0 }).map(r => [r.label, r.value])).壓縮, '已壓縮 0 次', '0 次也要列，跟沒有數字分得出來')
+  for (const bad of [null, undefined, -1, 1.5, '2', NaN]) assert.ok(!infoRows({ compactions: bad }).some(r => r.label === '壓縮'), `不是非負整數不列：${bad}`)
 })
 
 test('換班接手完成：舊版電腦端的 ACP 工作者沒有寫交接，照實說是開新對話', () => {
@@ -448,4 +454,15 @@ test('#2863 無頭機詳情：Claude 夥伴拿不到上下文用量時，那一�
   assert.equal(infoRows({ ...headless, mod_installed: true, context: { used: 123000, limit: 1000000, percent: 12 } }).at(-1).value, '已用 12%（12.3 萬 / 100 萬）')
   assert.ok(!infoRows({ pid: 7, engine: 'gemini', process_running: true }).some(r => r.label === '上下文用量'), '內建通道的工作者沒有這個概念，不列')
   assert.ok(!infoRows({ pid: 7 }).some(r => r.label === '上下文用量'), '不知道引擎的不加')
+})
+
+test('#6467 詳情「思考強度」：電腦回報帶檔位就在「模型」之後多一列，用抽屜同一套中文；沒帶（舊版電腦、讀不到）就沒有這一列', () => {
+  const report = { pid: 4321, model: 'claude-opus-5-5', engine: 'claude', cwd: '/home/pi/work', started_at: 1760000000123, status: 'busy', opened_by: 'user', shell_chain: ['bash', 'claude'], mod_installed: true }
+  const before = infoRows(report)
+  assert.ok(!before.some(r => r.label === '思考強度'))
+  const after = infoRows({ ...report, effort: 'high' })
+  assert.deepEqual(after.slice(0, 4), [{ label: 'PID', value: '4321' }, { label: '模型', value: 'claude-opus-5-5' }, { label: '思考強度', value: '高' }, { label: '引擎', value: 'Claude' }])
+  assert.deepEqual(after.filter(r => r.label !== '思考強度'), before)
+  for (const e of PI_EFFORTS) assert.deepEqual(infoRows({ effort: e.id }), [{ label: '思考強度', value: e.label }], e.id)
+  for (const none of [null, undefined, '', ' ', 3, {}, []]) assert.deepEqual(infoRows({ ...report, effort: none }), before, String(none))
 })

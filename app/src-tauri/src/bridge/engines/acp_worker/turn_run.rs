@@ -10,10 +10,9 @@ impl Worker {
         format!("\n\n（備註：{} 想做的這些動作依這個工作者的政策被拒絕了：\n{}）", self.i.cfg.name, denied.iter().take(5).map(|d| format!("- {}", d.summary)).collect::<Vec<_>>().join("\n"))
     }
 
-    /// 這次可不可以做「登入失效自動重開」：距上次超過一小時才行，行就記下時間
     pub(super) fn take_auth_retry(&self) -> bool {
         let mut s = self.st.lock().unwrap();
-        let now = now_ms();
+        let now = steady_ms();
         if now.saturating_sub(s.auth_retry_at) < AUTH_RETRY_COOLDOWN_MS && s.auth_retry_at != 0 {
             return false;
         }
@@ -48,13 +47,16 @@ impl Worker {
 ---
 ")).unwrap_or_default()) } else { String::new() }
         };
-        // 這一輪有沒有把開場說明送出去（後面幾條重送的路也算）：整輪成功才記指紋
         let mut sent_preamble = !first.is_empty();
         let remember = |d: &Arc<dyn Driver>| {
             let id = d.session_id();
             if !id.is_empty() && id != self.i.store.get(&cfg) {
                 self.i.store.set(&cfg, &id);
             }
+            if let Some(n) = d.take_spent() {
+                self.i.store.spend(&cfg, &id, n);
+            }
+            self.flush_compactions(d);
         };
         let mut r = self.drive(&d, format!("{first}{}", job.text)).await;
         remember(&d);
@@ -157,9 +159,9 @@ impl Worker {
             d = self.driver_for_turn(self.base_full()).await?;
             r = self.drive(&d, format!("{first}{}", job.text)).await;
             remember(&d);
-            self.log(if r.is_ok() { "重開後恢復正常" } else { "重開後仍然登入失效" });
+            self.log(if r.is_ok() { "重開後恢復正常" } else { "重開後仍然不行" });
             let dropped = self.i.store.get(&cfg);
-            if r.as_ref().err().map(|e| e.code == "auth").unwrap_or(false) && !dropped.is_empty() {
+            if r.as_ref().err().is_some_and(|e| e.needs_login()) && !dropped.is_empty() {
                 self.log(format!("存著的對話 {dropped} 重開後仍然 401：丟掉它，改開新對話再試一次"));
                 self.i.store.clear(&cfg);
                 let prompt = admin::handover_prompt(&crate::partner::id::DisplayName::new(&cfg.name), &format!("前任的對話（{dropped}）綁著過期的登入，重開後仍然 401，已改開新對話。"), &self.history(Some(&job.id)));
@@ -270,10 +272,13 @@ impl Worker {
             self.log(format!("記不下這封開始了 id={}：{e}", job.id));
         }
         let mut keep_mark = false;
+        let doing = crate::bridge::engines::acp_doing::board().turn(self.i.cfg.key(), &job.id);
         let turn = self.run_turn(&job).await;
         let answered = turn.is_ok();
+        doing.over(answered);
         match turn {
             Ok(res) => {
+                self.end_model_trial();
                 self.turn_went_well();
                 ev(EngineEvent::TurnOk { worker: name.clone(), id: job.id.clone() });
                 let said = res.text.trim();
@@ -299,9 +304,9 @@ impl Worker {
                 }
             }
             Err(e) => {
+                self.judge_model_trial(&e, &self.session_id());
                 let err = self.apply_failure(e, Some(&job));
                 self.log(format!("這一輪失敗 id={} code={}：{}", job.id, err.code, err.message));
-                // 工作者被停止：重開 ASN 時事件沒人收，記號要留給重開後判斷；ASN 還開著的話核心收到事件會清掉
                 keep_mark = err.code == "stopped";
                 if job.no_reply {
                     ev(EngineEvent::Replied(job.id.clone()));
@@ -332,7 +337,8 @@ impl Worker {
     }
 
     pub(super) fn drop_broken_driver(&self, code: &str) {
-        if !matches!(code, "timeout" | "turn-too-long" | "violation" | "crash" | "auth" | "quota") {
+        let exits_after_error = code == "agent" && self.i.cfg.protocol == "agy-stream";
+        if !exits_after_error && !matches!(code, "timeout" | "turn-too-long" | "violation" | "crash" | "auth" | "quota") {
             return;
         }
         let d = self.st.lock().unwrap().driver.take();

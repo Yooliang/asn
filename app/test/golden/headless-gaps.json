@@ -48,6 +48,10 @@
       "n": 5,
       "why": "同一件事的說明文字，電腦版叫人看設定頁，無畫面版叫人下指令"
     },
+    "launch/mod.rs": {
+      "n": 1,
+      "why": "選項畫面的解讀現在只給這台電腦的詢問框用；手機和別台看得到的那一張（#8930）會讓沒畫面的橋也有，這行跟著拿掉"
+    },
     "launch/mux_watch.rs": {
       "n": 1,
       "why": "寫 ui.log 的出口；無畫面版傳寫 bridge.log 的那一個"
@@ -92,6 +96,10 @@
       "n": 2,
       "why": "設定頁的外掛狀態與重裝按鈕"
     },
+    "vendors/deepseek/deepseek_balance.rs": {
+      "n": 1,
+      "why": "設定頁填 DeepSeek 金鑰、看餘額的指令"
+    },
     "vendors/gemini/gemini_session.rs": {
       "n": 1,
       "why": "電腦版的 agy 面板帶的狀態列設定，靠隨安裝包附的檔案"
@@ -111,6 +119,8 @@
     "ads": "畫面上的廣告",
     "boottime": "啟動耗時記錄，量的是開視窗",
     "cloud_invite": "本機畫面的雲端邀請按鈕",
+    "deepseek_balance": "設定頁填 DeepSeek 金鑰、看餘額，只有畫面用得到",
+    "doing_cmds": "把夥伴的步驟交給本機畫面；收集步驟的程式兩版共用",
     "fp_show": "在這台螢幕上跳出指紋視窗給手機核對",
     "guard": "桌面程式閃退後重開與提示；無畫面版由系統服務重開",
     "input_method": "輸入法",

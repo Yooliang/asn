@@ -169,6 +169,25 @@ async fn _5162_外掛事後說沒送進去_改由收發室轉交_不叫他重寄
 }
 
 #[tokio::test]
+async fn _9005_外掛事後說沒送進去_改由收發室轉交的那份也帶守則() {
+    let mut h = window("busy").await;
+    let status = |control: Value| json!({ "state": "busy", "plugin": NEW, "turnId": "t9", "at": T0 + 4_000, "mailFormat": 2, "control": control });
+    put_status(&h, status(Value::Null));
+    let calls = submitter(&mut h, vec![not_back_yet()]);
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(1, own_letter(1));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    let (ask, first) = calls.lock().unwrap().last().map(|c| (c.1.clone(), c.3.clone())).unwrap();
+    put_status(&h, status(json!({ "id": ask, "ok": false, "detail": "submit ms=3 wait=false asUser=true next=drop reason=別的指令" })));
+    h.core.tick(T0 + 5_000).await;
+    h.core.pull("retry", T0 + 5_001).await;
+    assert_eq!((count(&calls), h.said().len()), (1, 1));
+    for text in [&first, &h.said()[0]] {
+        assert!(text.contains("[ASN_RULES]") && text.contains("信裡不要貼密碼、金鑰或一次性代碼。"), "{text}");
+    }
+}
+
+#[tokio::test]
 async fn _5162_還沒回報就重開_重開後照樣核對_送到了才算進去() {
     let (h, asked) = typed_one("busy", not_back_yet()).await;
     let mut h = h.reopened(T0 + 2_000).await;
@@ -402,4 +421,40 @@ async fn _5162_本人按停的算做完_出錯以前已經回過的也算() {
     stops(&h, "t2", "出錯", T0 + MIN);
     h.core.tick(T0 + MIN + 6_000).await;
     assert_eq!(acked(&h), 1);
+}
+
+#[tokio::test]
+async fn _5162_回信寄出後那一輪馬上出錯_只有帳本記了回過_不再給一次() {
+    let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+    h.answered_in_ledger(HER, 1, T0 + MIN - 1);
+    stops(&h, "t2", "出錯", T0 + MIN);
+    h.core.tick(T0 + MIN + 6_000).await;
+    assert_eq!(acked(&h), 1);
+    assert!(!steps(&h).contains(&"failed".to_string()), "{:?}", steps(&h));
+}
+
+#[tokio::test]
+async fn _8809_時間往回調_做到一半視窗關了的信照樣十二小時退回() {
+    const H8: u64 = 8 * 60 * MIN;
+    let mut h = window("idle").await;
+    let _calls = submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.pull("startup", T0 + 1).await;
+    let mut sent = own_letter(1);
+    sent["created_at"] = json!(crate::quota_core::iso_secs((T0 - H8) as i64));
+    h.fr.say(1, sent);
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    turn(&h, "busy", "t2", T0 + 6_000);
+    h.core.tick(T0 + 7_000).await;
+    std::fs::remove_file(h.sessions.path().join("5000.json")).unwrap();
+    put_session(h.sessions.path(), 5002, "T-丙", "idle", 100);
+    h.core.refresh_roster(T0 + MIN).await;
+    h.core.tick(T0 + MIN).await;
+    h.core.tick(T0 + MIN + GONE).await;
+    h.core.pull("poll", T0 + 2 * MIN).await;
+    assert_eq!(acked(&h), json!(0));
+    h.core.clock_back(H8, T0 - H8 + 3 * MIN);
+    h.core.pull("poll", T0 - H8 + 11 * 60 * MIN).await;
+    assert_eq!(acked(&h), json!(0));
+    h.core.pull("poll", T0 - H8 + 13 * 60 * MIN).await;
+    assert_eq!(acked(&h), json!(1));
 }

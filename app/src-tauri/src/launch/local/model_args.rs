@@ -77,6 +77,7 @@ pub(crate) fn remote_model_args(engine: &str, args: &[String], model: &str) -> R
             Ok(out)
         }
         "" => Err(MODEL_NO_ENGINE.into()),
+        e if crate::launch::codex_open::desk::opens_remotely(e) => Ok(args.to_vec()),
         _ => Err(MODEL_NO_VENDOR.into()),
     }
 }

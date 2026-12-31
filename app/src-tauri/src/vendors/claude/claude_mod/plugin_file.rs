@@ -25,7 +25,7 @@ pub(super) fn seen(report: Option<Value>, listed: Option<bool>) -> Option<Value>
 }
 
 pub(super) fn forget_marker(data_dir: &Path) {
-    match std::fs::remove_file(data_dir.join(MARKER_FILE)) {
+    match std::fs::remove_file(crate::own_data::shared(data_dir).join(MARKER_FILE)) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => elog!("[claude-mod] 清標記檔失敗：{e}"),
         _ => {}
     }

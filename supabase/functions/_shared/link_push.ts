@@ -126,8 +126,12 @@ export async function pushCommand(deps: CommandDeps, topic: string, kind: LinkCo
   await commandTo(deps, "asn_relay_link_cmd_target", { p_topic: topic }, cmdFrame(kind));
 }
 
-export const askNode = (deps: CommandDeps, node: string, kind: LinkAsk): Promise<number | null> =>
-  linkInternalEnabled(deps.link.env) ? commandTo(deps, "asn_relay_link_cmd_node", { p_node: node }, cmdFrame(kind)) : Promise.resolve(null);
+export async function askNode(deps: CommandDeps, node: string, kind: LinkAsk): Promise<number | null> {
+  if (!linkInternalEnabled(deps.link.env)) return null;
+  const ask = () => commandTo(deps, "asn_relay_link_cmd_node", { p_node: node }, cmdFrame(kind));
+  const sent = await ask();
+  return sent === 0 && kind === "presence_ask" ? await ask() : sent;
+}
 
 const newsArgs = (to: NewsTo): Record<string, unknown> =>
   "topics" in to ? { p_topics: to.topics } : { ...("user" in to ? { p_user: to.user } : {}), ...(to.from === undefined ? {} : { p_from: to.from }) };

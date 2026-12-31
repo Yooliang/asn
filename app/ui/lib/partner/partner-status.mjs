@@ -15,18 +15,10 @@ export const RAW_STATUS = Object.freeze({
   stopped: { to: 'stopped', text: '已停止', origin: 'bridge' },
   'login-required': { to: 'login-required', text: '要重新登入', origin: 'bridge' },
   quota: { to: 'quota', text: '額度用完', origin: 'bridge' },
-  limit: { to: 'quota', text: '額度用完', origin: 'bridge' },   // Codex 的額度用完
-  unavailable: { to: 'unavailable', text: '暫時不可用', origin: 'external' },   // 橋不會把它送進名單（不可用的工作者不列出）；只保留給舊版或別的來源，畫面照實顯示「暫時不可用」而不是「狀態不明」
+  limit: { to: 'quota', text: '額度用完', origin: 'bridge' },
+  unavailable: { to: 'unavailable', text: '暫時不可用', origin: 'external' },
 })
 
-/**
- * 畫面狀態的屬性：
- * label＝對話視窗的狀態字；plate＝名牌狀態字；note＝名單上名字後面的灰字（空＝不加）；
- * rank＝挑夥伴進群組時的排序（小的在前，null＝排在最後）；live＝這台設備算不算在線（設備層級用，roster.mjs 由它產生設備在線清單）。
- * announces＝「已經登入」通知：從離線或要重新登入轉成這個狀態時才發（獨立旗標，不從別的欄位推導）。
- *   發：線上、忙碌、暫離、等你按確認；不發：執行中（程序掃描條目，每次本機啟動一個 CLI 都會出現）、已停止、
- *   要重新登入、額度用完、狀態不明、暫時不可用。
- */
 export const SCREEN_STATUS = Object.freeze({
   online: { label: '線上', plate: '在線', note: '', rank: 0, live: true, announces: true },
   busy: { label: '忙碌', plate: '忙碌', note: '忙碌', rank: 1, live: true, announces: true },
@@ -95,4 +87,6 @@ export function announcesLogin(prev, next) {
 export const MY_STATUS_OPTIONS = Object.freeze(Object.fromEntries(['online', 'busy', 'away', 'offline'].map(k => [k, STATUS_LABEL[k]])))
 export const myStatusOf = saved => (Object.hasOwn(MY_STATUS_OPTIONS, saved ?? '') ? saved : 'online')
 
-export const friendStatusText = f => (f?.awaiting === true ? STATUS_LABEL.awaiting : has(STATUS_LABEL, f?.status) ? STATUS_LABEL[f.status] : '')
+export const onTaskAwayText = f => (f?.status === 'offline' && f?.onTask === true ? t('partner.on_task') : '')
+
+export const friendStatusText = f => onTaskAwayText(f) || (f?.awaiting === true ? STATUS_LABEL.awaiting : has(STATUS_LABEL, f?.status) ? STATUS_LABEL[f.status] : '')

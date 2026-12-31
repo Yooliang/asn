@@ -326,24 +326,6 @@
    "test": "test/ui/usage-bar-2708.test.mjs"
   },
   {
-   "key": "hover|ui/pages/list/list.html|@mouseenter=\"subEvent('hover')\"",
-   "kind": "hover",
-   "file": "ui/pages/list/list.html",
-   "anchor": "@mouseenter=\"subEvent('hover')\"",
-   "status": "已有觸控替代",
-   "note": "點按同樣開關子選單（@click subEvent），hover 只是滑鼠捷徑",
-   "test": "test/ui/menu-place.test.mjs"
-  },
-  {
-   "key": "hover|ui/pages/list/list.html|@mouseenter=\"subEvent('hover')\"#2",
-   "kind": "hover",
-   "file": "ui/pages/list/list.html",
-   "anchor": "@mouseenter=\"subEvent('hover')\"",
-   "status": "已有觸控替代",
-   "note": "點按同樣開關子選單（@click subEvent），hover 只是滑鼠捷徑",
-   "test": "test/ui/menu-place.test.mjs"
-  },
-  {
    "key": "hover|ui/parts/account-card.mjs|@pointerenter=\"hoverIn(b.node, $event)\"",
    "kind": "hover",
    "file": "ui/parts/account-card.mjs",
@@ -387,15 +369,6 @@
    "status": "已有觸控替代",
    "note": "可聚焦，點按聚焦顯示同一額度卡；手機另有標題與抽屜",
    "test": "test/ui/usage-bar-2708.test.mjs"
-  },
-  {
-   "key": "title|ui/lib/chat/actionbar.mjs|<asn-dialog title=\"dlgText.title\">",
-   "kind": "title",
-   "file": "ui/lib/chat/actionbar.mjs",
-   "anchor": "<asn-dialog title=\"dlgText.title\">",
-   "status": "例外",
-   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
-   "test": "test/ui/dialog-shell.test.mjs"
   },
   {
    "key": "title|ui/lib/chat/actionbar.mjs|<button class=\"abtn\" title=\"disabled ? reason : tip\">",
@@ -792,6 +765,15 @@
    "status": "待補",
    "note": "分段鈕停用原因只在 title，觸控看不到（#3184）",
    "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/launch/model-picker.mjs|<asn-dialog title=\"T.title\">",
+   "kind": "title",
+   "file": "ui/lib/launch/model-picker.mjs",
+   "anchor": "<asn-dialog title=\"T.title\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/model-picker-6994.test.mjs"
   },
   {
    "key": "title|ui/lib/partner/partner-ops-ui.mjs|<asn-dialog title=\"text.title\">",
@@ -1262,15 +1244,6 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
-   "key": "title|ui/pages/list/list.html|<button title=\"buddyModelWhy\">",
-   "kind": "title",
-   "file": "ui/pages/list/list.html",
-   "anchor": "<button title=\"buddyModelWhy\">",
-   "status": "變灰說明",
-   "note": "不能按時變灰，原因有可見小字且 aria-describedby 指到它，title 只是重複",
-   "test": "test/ui/touch-inventory-3184.test.mjs"
-  },
-  {
    "key": "title|ui/pages/list/list.html|<button title=\"buddyPin.why\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
@@ -1523,15 +1496,6 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/parts/launch-dialogs.mjs|<asn-dialog title=\"text.title\">",
-   "kind": "title",
-   "file": "ui/parts/launch-dialogs.mjs",
-   "anchor": "<asn-dialog title=\"text.title\">",
-   "status": "例外",
-   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
-   "test": "test/ui/dialog-shell.test.mjs"
-  },
-  {
    "key": "title|ui/parts/leave-ask.mjs|<asn-dialog class=\"m-leave\" title=\"st.text.title\">",
    "kind": "title",
    "file": "ui/parts/leave-ask.mjs",
@@ -1692,6 +1656,15 @@
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/security-account.mjs|<asn-setting-section title=\"SECURITY_TEXT.readingHead\">",
+   "kind": "title",
+   "file": "ui/parts/security-account.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.readingHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/security-page-5998.test.mjs"
   },
   {
    "key": "title|ui/parts/security-account.mjs|<asn-setting-section title=\"sec.head\">",

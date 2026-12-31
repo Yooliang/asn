@@ -112,7 +112,7 @@ pub struct Relay {
     presence_kind: std::sync::OnceLock<&'static str>,
     trouble: Mutex<Option<String>>,
     presence_live_ms: AtomicU64,
-    presence_live_on: bool,
+    presence_said: Mutex<Option<presence_loop::Said>>,
     roster_names: Mutex<Option<Vec<String>>>,
     roster_kept_at: Mutex<Option<tokio::time::Instant>>,
     presence_riding: Mutex<Option<client::PresenceAsk>>,
@@ -167,6 +167,8 @@ mod held_5162_tests;
 #[cfg(test)]
 mod not_json_8148_tests;
 #[cfg(test)]
+mod server_error_log_1939_tests;
+#[cfg(test)]
 mod group_rename_tests;
 #[cfg(test)]
 mod group_create_once_7838_tests;
@@ -200,6 +202,8 @@ mod group_invite_cards_5901_tests;
 mod group_invite_consent_6854_tests;
 #[cfg(test)]
 mod closed_port_3031_tests;
+#[cfg(test)]
+pub(crate) use closed_port_3031_tests::closed_port;
 #[cfg(test)]
 pub(crate) mod entry_tests;
 #[cfg(test)]

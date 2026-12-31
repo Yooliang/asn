@@ -25,7 +25,9 @@ const holding = []
 let nextReq = 500
 const models = (process.env.FAKE_ACP_MODELS || '').split(',').filter(Boolean)
 let curModel = models[0] || ''
-const modelsField = () => models.length ? { models: { availableModels: models.map(id => ({ modelId: id, name: id.toUpperCase() })), currentModelId: curModel } } : {}
+const modelLimits = Object.fromEntries((process.env.FAKE_ACP_MODEL_LIMITS || '').split(',').filter(Boolean).map(x => { const [id, n] = x.split('='); return [id, Number(n)] }))
+const modelsField = () => models.length ? { models: { availableModels: models.map(id => ({ modelId: id, name: id.toUpperCase(), ...(id in modelLimits ? { _meta: { totalContextTokens: modelLimits[id] } } : {}) })), currentModelId: curModel } } : {}
+const metaUsed = Number(process.env.FAKE_ACP_META_USAGE)
 
 const rl = readline.createInterface({ input: process.stdin })
 rl.on('line', line => {
@@ -36,7 +38,7 @@ rl.on('line', line => {
   }
   if (m.method === 'authenticate') return out({ id: m.id, result: {} })
   if (m.method === 'session/new') {
-    if (process.env.FAKE_ACP_AUTH) return out({ id: m.id, error: { code: -32000, message: process.env.FAKE_ACP_AUTH === '1' ? 'Authentication required' : `Authentication required ${process.env.FAKE_ACP_AUTH}` } })   // 不是 1 時，值接在錯誤訊息後面（測錯誤文字有沒有遮蔽）
+    if (process.env.FAKE_ACP_AUTH) return out({ id: m.id, error: { code: -32000, message: process.env.FAKE_ACP_AUTH === '1' ? 'Authentication required' : `Authentication required ${process.env.FAKE_ACP_AUTH}` } })
     const id = `sess-${Math.random().toString(16).slice(2, 8)}`
     if (stateDir) fs.writeFileSync(sFile(id), JSON.stringify({ turns: 0 }))
     return out({ id: m.id, result: { sessionId: id, ...modelsField() } })
@@ -76,12 +78,14 @@ async function background(sessionId, task, file) {
   finished(sessionId, task)
 }
 const timer = (sessionId, kind, name, more = {}) => out({ method: `_x.ai/scheduled_task_${kind}`, params: { sessionId, update: { sessionUpdate: `scheduled_task_${kind}`, task_id: `定時-${name}`, ...more } } })
+const turnUsage = () => process.env.FAKE_ACP_TURN_USAGE ? { usage: JSON.parse(process.env.FAKE_ACP_TURN_USAGE) } : {}
+const ended = (sessionId, prompt_id) => out({ method: '_x.ai/session_notification', params: { sessionId, update: { sessionUpdate: 'turn_completed', prompt_id, ...turnUsage() } } })
 function finished(sessionId, task) {
   const own = `task-completed-${task}`
   running(sessionId, own)
   say(sessionId, own, `${task}的`)
   say(sessionId, own, '結果')
-  out({ method: '_x.ai/session_notification', params: { sessionId, update: { sessionUpdate: 'turn_completed', prompt_id: own } } })
+  ended(sessionId, own)
 }
 const askPlan = (sessionId, planContent) => new Promise(resolve => {
   const id = nextReq++
@@ -97,7 +101,8 @@ const introOf = text => {
 async function prompt(m) {
   const sid = m.params.sessionId
   const text = m.params.prompt.map(p => p.text).join('')
-  const body = text.includes('\n---\n') ? text.slice(text.indexOf('\n---\n') + 5) : text
+  const whole = text.includes('\n---\n') ? text.slice(text.indexOf('\n---\n') + 5) : text
+  const body = /^\[ASN_BODY\]\n([\s\S]*?)\n\[ASN_BODY_END\]/m.exec(whole)?.[1] ?? whole
   const results = []
   const req = async (kind, extra) => {
     const r = await ask(sid, { toolCallId: `t${nextReq}`, kind, title: `${kind} request`, ...extra })
@@ -149,9 +154,22 @@ async function prompt(m) {
     return out({ id: m.id, result: { stopReason: 'end_turn' } })
   }
   if (/@@MUTE/.test(body)) return out({ id: m.id, result: { stopReason: 'end_turn' } })
+  if (/@@GROK_(BLIP|LOST)/.test(body)) {
+    const blip = /@@GROK_BLIP/.test(body) ? '\n\nAuthentication is temporarily unavailable (often a network blip right after wake). Your session is still signed in and will recover automatically — retry in a few seconds; no need to run /login.' : ''
+    return out({ id: m.id, error: { code: -32603, message: 'Internal error', data: { message: `Unauthorized (401) from https://example.test/v1/chat/completions: Unauthorized\n\n  Model:     grok-4.6\n  Auth:      Oidc\n  Version:   1.0.122\n  Available: (none)${blip}`, http_status: 401 } } })
+  }
   if (/@@UP502/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'API error (attempt 1): request failed (code 502): HTML response' } })
-  if ((t = /@@ERR\s+(.+)/.exec(body))) return out({ id: m.id, error: { code: -32603, message: t[1] } })
+  if ((t = /@@ERR\s+(.+)/.exec(body))) {
+    if (process.env.FAKE_ACP_TURN_TOLD === '1') ended(sid, promptId)
+    return out({ id: m.id, error: { code: -32603, message: t[1] } })
+  }
   if (/@@NET/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'request failed: Post "https://example.googleapis.com/v1:stream": read tcp 192.168.0.101:5->1.2.3.4:443: wsarecv: A connection attempt failed' } })
+  if ((t = /@@STEPS\s+(\[.*\])/.exec(body))) {
+    for (const { gate: until, from, ...update } of JSON.parse(t[1])) {
+      while (until && !fs.existsSync(until)) await new Promise(r => setTimeout(r, 20))
+      if (!until) out({ method: 'session/update', params: { sessionId: from ?? sid, update } })
+    }
+  }
   if ((t = /@@GATE\s+(\S+)/.exec(body))) while (!fs.existsSync(t[1])) await new Promise(r => setTimeout(r, 20))
   for (const p of body.matchAll(/@@PLAN(?:[ \t]+(.+))?/g)) {
     planning = true
@@ -172,11 +190,15 @@ async function prompt(m) {
   }
   const n = turnsOf(sid) + 1
   if (stateDir) fs.writeFileSync(sFile(sid), JSON.stringify({ turns: n }))
-  const reply = `收到：${body.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '').trim().slice(0, 60)} [${[`第${n}輪`, results.join(','), text.includes('背景工作者') ? '含說明' : '', text.includes('下一任') ? '接班' : '', curModel ? `模型=${curModel}` : ''].filter(Boolean).join(' ')}]${introOf(text)}`
+  const said = /^群組：/m.test(whole) ? whole : body
+  const reply = `收到：${said.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '').trim().slice(0, 60)} [${[`第${n}輪`, results.join(','), text.includes('背景工作者') ? '含說明' : '', text.includes('下一任') ? '接班' : '', curModel ? `模型=${curModel}` : ''].filter(Boolean).join(' ')}]${introOf(text)}`
   const usage = (process.env.FAKE_ACP_USAGE || '').split(',').map(Number)
   if (usage.length === 2 && usage.every(Number.isFinite)) out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'usage_update', used: usage[0], size: usage[1] } } })
   if (/@@LATE\s/.test(body)) await new Promise(r => setTimeout(r, 600))
   if (t0) say(sid, promptId, reply)
   else out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
-  out({ id: m.id, result: { stopReason: 'end_turn', ...(t0 ? { _meta: { promptId } } : {}) } })
+  const told = process.env.FAKE_ACP_TURN_TOLD === '1'
+  if (told) ended(sid, promptId)
+  const contextUsed = process.env.FAKE_ACP_META_USAGE && Number.isFinite(metaUsed) ? { totalTokens: metaUsed } : {}
+  out({ id: m.id, result: { stopReason: /@@CANCELLED/.test(body) ? 'cancelled' : 'end_turn', _meta: { ...(t0 || told ? { promptId } : {}), ...turnUsage(), ...contextUsed } } })
 }

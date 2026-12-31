@@ -79,11 +79,16 @@ test('守門：所有函式的最新定義都不准再直接拿 updated_at、see
 })
 
 test('守門：這次改寫的每支函式，所有 migration 的最新定義都還在用共用判斷（後來的 PR 整支重寫也退不回去）', () => {
+  const shared = /relay\.(presence_live|roster_live|bell_reachable|room_member_presence)\(|live_until = null/
   for (const k of mine.keys()) {
     if (['relay.presence_live', 'relay.roster_live', 'relay.bell_reachable', 'public.asn_relay_presence_live'].includes(k)) continue
     const { f, v } = now.get(k)
-    assert.match(v, /relay\.(presence_live|roster_live|bell_reachable)\(|live_until = null/, `${k}（${f}）`)
+    assert.match(v, shared, `${k}（${f}）`)
   }
+  const view = now.get('relay.room_members_view').v
+  assert.match(view, /relay\.room_member_presence\(/, '成員清單的在線走 room_member_presence')
+  assert.doesNotMatch(view.replaceAll('relay.room_member_presence(', 'relay.room_member_presence_gone('), shared, '拿掉這條路守門要紅')
+  assert.match(now.get('relay.room_member_presence').v, /relay\.(presence_live|roster_live|bell_reachable)\(/, 'room_member_presence 本身走共用判斷')
 })
 
 test('守門的正則抓得到舊寫法：換行、大於等於、case 寫法、取最大值、名單鈴十分鐘', () => {

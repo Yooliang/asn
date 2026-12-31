@@ -102,6 +102,8 @@ Deno.test("parseAsnPresence：雲端代理的種類與更新狀態只收白名�
 Deno.test("parseNodeCaps：舊版回報的 room_perm 照收不記，其餘鍵照常（#6852）", () => {
   assertEquals(parseNodeCaps({ room_perm: 1 }), null);
   assertEquals(parseNodeCaps({ room_perm: 1, dm_sync: 1 }), { dm_sync: 1 });
+  assertEquals(parseNodeCaps({ login_phone: 1, login_grok: 1, login_minimax: 1 }), { login_phone: 1, login_grok: 1, login_minimax: 1 });
+  assertEquals(parseNodeCaps({ codex_no_login: 1 }), { codex_no_login: 1 });
 });
 
 Deno.test("parseNodeCaps：雲端代理的 cloud_presence 收得進來", () => {
@@ -183,4 +185,10 @@ Deno.test("#8822 寫在線：資料庫還沒有有效期函式、設有效期失
   assertEquals(logs.map((l) => l.split(" ")[0]), ["warn", "error", "error", "error"]);
   assertEquals(liveSecondsOf({ ok: true }), {});
   assertEquals(liveSecondsOf({ live_seconds: "600" }), {});
+});
+
+Deno.test("parseNodeCaps：residency 收 1（常駐）與 2（工作時才在），跟其他鍵一起帶（#7375）", () => {
+  assertEquals(parseNodeCaps({ cloud_presence: 1, residency: 2 }), { cloud_presence: 1, residency: 2 });
+  assertEquals(parseNodeCaps({ residency: 1 }), { residency: 1 });
+  assertEquals(parseNodeCaps({ cloud_presence: 1, residency: "2" }), { cloud_presence: 1 });
 });

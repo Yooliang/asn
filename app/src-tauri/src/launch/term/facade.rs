@@ -100,6 +100,10 @@ pub(super) static GLOBAL: std::sync::OnceLock<std::sync::Arc<LiveTerms>> = std::
 
 #[cfg(term_host)]
 pub fn set_global(t: std::sync::Arc<LiveTerms>) {
+    if t.keeps_only_own() {
+        let terms = t.clone();
+        crate::bridge::own_windows::install(Box::new(move |pid, talk| terms.is_own_window(&crate::launch::switch::RealOs, pid, talk)));
+    }
     let _ = GLOBAL.set(t);
 }
 
@@ -273,19 +277,30 @@ pub(crate) fn partner_term_state_of(os: &dyn super::switch::Os, pid: u32) -> Opt
     }
 }
 
-/// 對照表裡所有的夥伴視窗列（見 TermService::partner_rows）；沒有畫面的建置、測試＝空
-pub(crate) fn partner_rows() -> Vec<super::stuck_resume::PartnerRef> {
+fn rows_on_service(read: impl FnOnce(&LiveTerms) -> Vec<super::stuck_resume::PartnerRef>) -> Vec<super::stuck_resume::PartnerRef> {
     #[cfg(all(term_host, not(test)))]
     {
-        GLOBAL.get().map(|t| t.partner_rows()).unwrap_or_default()
+        GLOBAL.get().map(|t| read(t)).unwrap_or_default()
     }
     #[cfg(not(all(term_host, not(test))))]
     {
+        let _ = read;
         Vec::new()
     }
 }
 
-/// 記著這個對話編號的夥伴視窗列（見 TermService::partner_by_session）；沒有畫面的建置、測試＝None
+pub(crate) fn every_partner_row() -> Vec<super::stuck_resume::PartnerRef> {
+    rows_on_service(|t| t.every_partner_row())
+}
+
+pub(crate) fn partner_rows() -> Vec<super::stuck_resume::PartnerRef> {
+    rows_on_service(|t| t.partner_rows())
+}
+
+pub(crate) fn other_ai_rows() -> Vec<super::stuck_resume::PartnerRef> {
+    rows_on_service(|t| t.other_ai_rows())
+}
+
 pub(crate) fn partner_by_session(sid: &str) -> Option<super::stuck_resume::PartnerRef> {
     #[cfg(all(term_host, not(test)))]
     {
@@ -311,6 +326,49 @@ pub(crate) fn session_row_gone(sid: &str) -> bool {
     }
 }
 
+fn no_pane_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "term.not_ours")
+}
+
+pub(crate) fn press_esc_in(os: &dyn super::switch::Os, pid: u32) -> Result<(), String> {
+    #[cfg(all(term_host, not(test)))]
+    {
+        let t = GLOBAL.get().ok_or(no_pane_text())?;
+        let id = t.term_of_process_with_parked(os, pid).ok_or(no_pane_text())?;
+        t.view_input(&id.0, "\u{1b}", false)
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    {
+        let _ = (os, pid);
+        Err(no_pane_text().into())
+    }
+}
+
+pub(crate) fn type_line_when(os: &dyn super::switch::Os, pid: u32, empty: &str, line: &str) -> Result<bool, String> {
+    #[cfg(all(term_host, not(test)))]
+    {
+        let t = GLOBAL.get().ok_or(no_pane_text())?;
+        let id = t.term_of_process_with_parked(os, pid).ok_or(no_pane_text())?.0;
+        if !input_is_empty(&t.read(&id, 60)?, empty) {
+            return Ok(false);
+        }
+        t.view_input(&id, line, true)?;
+        t.view_input(&id, "\r", false)?;
+        Ok(true)
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    {
+        let _ = (os, pid, empty, line);
+        Err(no_pane_text().into())
+    }
+}
+
+#[cfg(any(term_host, test))]
+pub(crate) fn input_is_empty(screen: &str, empty: &str) -> bool {
+    let mark = empty.chars().next().unwrap_or_default();
+    screen.lines().rev().map(str::trim).find(|l| l.starts_with(mark)).is_some_and(|l| l == empty)
+}
+
 fn relabel_on_service(apply: impl FnOnce(&LiveTerms) -> Relabel) -> Relabel {
     #[cfg(all(term_host, not(test)))]
     {
@@ -320,6 +378,18 @@ fn relabel_on_service(apply: impl FnOnce(&LiveTerms) -> Relabel) -> Relabel {
     {
         let _ = apply;
         Relabel::NoRows
+    }
+}
+
+pub(crate) fn inherit_talk(old: &str, new: &str) -> Result<(), String> {
+    #[cfg(all(term_host, not(test)))]
+    {
+        GLOBAL.get().map_or(Ok(()), |t| t.inherit_talk(old, new))
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    {
+        let _ = (old, new);
+        Ok(())
     }
 }
 
@@ -397,17 +467,24 @@ pub(crate) fn mux_console_set(id: &str, visible: bool) -> serde_json::Value {
     }
 }
 
-/// B2c：關共用 mux 裡的夥伴視窗（關窗格、收看畫面的 GUI，不動 mux）；沒有畫面的建置、測試一律不動
-pub(crate) fn stop_mux_partner(id: &str) -> Result<(), String> {
+fn stop_on_service(stop: impl FnOnce(&LiveTerms) -> Result<(), String>) -> Result<(), String> {
     #[cfg(all(term_host, not(test)))]
     {
-        GLOBAL.get().ok_or_else(|| "終端服務還沒準備好".to_string())?.stop_partner(id)
+        stop(GLOBAL.get().ok_or_else(|| "終端服務還沒準備好".to_string())?)
     }
     #[cfg(not(all(term_host, not(test))))]
     {
-        let _ = id;
+        let _ = stop;
         Err("這個建置沒有自帶的終端".into())
     }
+}
+
+pub(crate) fn stop_mux_partner(id: &str) -> Result<(), String> {
+    stop_on_service(|t| t.stop_partner(id))
+}
+
+pub(crate) fn stop_other_ai(id: &str) -> Result<(), String> {
+    stop_on_service(|t| t.stop_other_ai(id))
 }
 
 pub const HELD_ANSWER_REFUSED: &str = "這個窗格正在等你確認一則外來訊息，這裡不能代答";
@@ -502,15 +579,14 @@ impl super::pi_term::PiTermHost for LiveTerms {
     }
 }
 
-#[cfg(term_host)]
-pub fn start_remote(terms: &LiveTerms, tool: &str, name: &str, cwd: &str, config: &LaunchConfig) -> Result<String, String> {
+#[cfg(any(term_host, test))]
+pub fn start_remote<R: Runner, F: Fs>(terms: &TermService<R, F>, tool: &str, name: &str, cwd: &str, config: &LaunchConfig) -> Result<(String, bool), String> {
     terms.ensure_config()?;
     let id = terms.start(tool, cwd, config)?;
-    let _ = terms.rename(&id, name);
-    Ok(id)
+    let renamed = terms.rename(&id, name).inspect_err(|e| elog!("遠端開 asn終端：分頁名字沒有改成功（終端 {id}，名字 {name}）：{e}"));
+    Ok((id, renamed.is_ok()))
 }
 
-/// 本機啟動設定裡找得到這個終端工具嗎（只看設定與檔案是否存在／PATH，不下載、不執行）。tool＝agy 或 grok
 pub(crate) fn cli_detectable(config: &LaunchConfig, tool: &str) -> bool {
     resolve_command(tool, config).is_ok_and(|c| crate::bridge::engines::partner_queue::binary_exists(&c))
 }

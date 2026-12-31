@@ -122,7 +122,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
     let log_dir = work_dir.to_path_buf();
     let spawned = std::thread::Builder::new().name("asn-screen-watch".into()).spawn(move || {
         let stuck = super::stuck_prompt::StuckWatch::load(&log_dir.join(super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());
-        let mut watch = super::screen_loop::ScreenLoop::new(cfg!(headless_term), Some(crate::identity::home_dir().join(".asn")), Some(stuck));
+        let mut watch = super::screen_loop::ScreenLoop::new(cfg!(headless_term), Some(crate::home::plugin_dir(&crate::identity::home_dir())), Some(stuck));
         loop {
             std::thread::sleep(std::time::Duration::from_millis(TICK_MS));
             let read = auto::should_read(!user_off(), auto::wanted());
@@ -173,25 +173,28 @@ pub fn live(data_dir: &Path) -> LiveTerms {
 }
 
 #[cfg(all(test, term_host))]
+pub fn files_of(terms: &LiveTerms) -> (PathBuf, PathBuf) {
+    (terms.store.clone(), terms.config_file.clone())
+}
+
+#[cfg(all(test, term_host))]
 pub fn live_for_test(data_dir: &Path) -> LiveTerms {
     live_with(data_dir, Some(crate::test_guard::mux_base()), false, std::sync::Arc::new(super::watch_ledger::WatchLedger::new()))
 }
 
-/// `live` 的本體：mux 的上層資料夾與「是否開背景工作」都由呼叫的人給。
-/// `background`＝false 時不開：背景取 WezTerm（wezterm_fetch）與啟動時收空 mux（asn-mux-collect，會對真的 mux 下 stop）；
-/// 也不寫 `win_term` 的程序共用開關（#2722：測試同一個程序平行跑，寫了又沒還原，別支測試看到的就不是預設值）
 #[cfg(term_host)]
 pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: bool, ledger: std::sync::Arc<super::watch_ledger::WatchLedger>) -> LiveTerms {
-    let mut svc = TermService::from_env(data_dir.join("wezterm-term.lua"), data_dir.join("wezterm-terms.json"), crate::identity::home_dir(), wezterm::RealRunner, wezterm::RealFs);
+    let at = crate::own_data::shared(data_dir);
+    let mut svc = TermService::from_env(at.join("wezterm-term.lua"), at.join("wezterm-terms.json"), crate::identity::home_dir(), wezterm::RealRunner, wezterm::RealFs);
     svc.set_watch_ledger(ledger);
     svc.mux_base = mux_base;
-    // agy 終端只有視窗版開得了（終端面板、遠端開 asn終端）
+    svc.set_login(owner::login_node());
+    if crate::bridge::own_windows::wanted() {
+        svc.keep_only_own(crate::heartbeat::now_ms());
+    }
     #[cfg(not(headless_term))]
     svc.set_agy_args(Box::new(crate::gemini_session::live_args));
-    // B2b 開關：Windows 預設開在共用的 mux 裡（0.2.4），ASN_TERM_MUX=0 才關。啟動時讀一次（要在 reclaim 之前，認領 mux 的列要看它）
-    // #611：mux 建立在 WezTerm 開窗之上——ASN_TERM_WEZTERM 關著時 mux 無效（關係定義在 win_term::switches_from）
     let (env_wez, env_mux) = (crate::flags::switch_raw(super::win_term::ENV_WEZTERM), crate::flags::switch_raw(super::win_term::ENV_MUX));
-    // Linux 等其他平台：預設關，本人在設定頁打開、而且 PATH 上找得到 wezterm 才開（0.2.9）
     let (wez, mux) = if cfg!(windows) {
         super::win_term::switches_from(env_wez.as_deref(), env_mux.as_deref())
     } else {

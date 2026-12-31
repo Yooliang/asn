@@ -14,18 +14,22 @@ const MARK_WAIT_MS = 60_000
 const UNINSTALL_TIMEOUT_MS = 60_000
 const GONE_WAIT_MS = 15_000
 const STEP_TIMEOUT_MS = 60_000
+const REINSTALL_TIMEOUT_MS = 120_000
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 export const parseJsonLines = text => String(text).split('\n').map(l => l.trim()).filter(Boolean).map(l => JSON.parse(l))
 
+export const exitCodeFrom = text => (/^-?\d+$/.test(String(text ?? '').trim()) ? Number(text) : '讀不到，解除安裝程式可能沒有開起來')
+
 export async function checkUninstall({ setup, dir, version, deps, now = Date.now }) {
   const stages = [], startedAt = now()
-  const stage = (id, problems) => stages.push({ id, problems, reportOnly: true })
-  const inBudget = () => { if (now() - startedAt > UNINSTALL_BUDGET_MS) throw new Error('已經花掉太多時間，剩下的不跑，免得拖住發版') }
+  const stage = (id, problems) => stages.push({ id, problems })
+  const inBudget = () => { if (now() - startedAt > UNINSTALL_BUDGET_MS) throw new Error(`超過 ${UNINSTALL_BUDGET_MS / 60_000} 分鐘還沒跑完，一般方式的解除安裝沒有測到`) }
   try {
     for (const [id, mode] of [['uninstallUpdate', 'update'], ['uninstall', 'plain']]) {
       if (mode === 'plain') {
-        const exitCode = await deps.install({ setup, dir, mode: 'plain', timeoutMs: STEP_TIMEOUT_MS })
+        inBudget()
+        const exitCode = await deps.install({ setup, dir, mode: 'plain', timeoutMs: REINSTALL_TIMEOUT_MS })
         const problems = judgeInstall({ exitCode, ...(await deps.observe(dir)) }, version)
         if (problems.length) throw new Error(`更新用的解除安裝之後重裝不起來：${problems.join('；')}`)
         inBudget()
@@ -36,7 +40,6 @@ export async function checkUninstall({ setup, dir, version, deps, now = Date.now
       const exitCode = await deps.uninstall({ dir, mode })
       const after = await deps.traces(dir)
       stage(id, judgeUninstall({ mode, exitCode, before, after, canaries: await deps.readCanaries(planted) }))
-      inBudget()
     }
   } catch (e) { stage('uninstallRun', [String(e?.message ?? e)]) }
   return stages
@@ -211,7 +214,7 @@ export function realDeps({ work, repo, env = process.env }) {
     async uninstall({ dir, mode }) {
       const cmd = uninstallCommand(dir, mode)
       const script = `$p = Start-Process -FilePath '${cmd.file}' -ArgumentList ${cmd.args.map(a => `'${a}'`).join(',')} -Wait -PassThru; Write-Output $p.ExitCode; exit 0`
-      const exitCode = Number(powershell(script, spawnSync, UNINSTALL_TIMEOUT_MS))
+      const exitCode = exitCodeFrom(powershell(script, spawnSync, UNINSTALL_TIMEOUT_MS))
       const deadline = Date.now() + GONE_WAIT_MS
       while (Date.now() < deadline && fs.existsSync(cmd.file)) await sleep(500)
       return exitCode
@@ -262,7 +265,6 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   console.log(md)
   if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `${md}\n`)
   for (const f of result.failures) console.log(`::error::安裝檢查沒過（${f.label}）：${f.problems.join('；')}`)
-  for (const n of result.notes) console.log(`::warning::只報告不擋（${n.label}）：${n.problems.join('；')}`)
   return result.ok ? 0 : 1
 }
 

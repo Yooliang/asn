@@ -1,0 +1,24 @@
+
+  /h/<user>/demo                                    2.8k / 200k │ [Dashboard]
+
+
+     ❯ 多選 1                                                        9:57 PM
+
+
+
+
+    ◆ Waiting for answers: 要裝哪些？…                      0.0s ⇣2.77k [stop]
+
+  ┃
+  ┃  要裝哪些？
+  ┃
+  ┃
+  ┃  1 [ ] 甲  a
+  ┃  2 [ ] 乙  b
+  ┃  z [ ] Type your answer here
+  ┃
+  ┃  ↑/↓ navigate · y copy                                    Enter:submit
+  ┃
+
+  Tab:next answer  │  Esc:scrollback  │  Shift+x:dismiss
+
