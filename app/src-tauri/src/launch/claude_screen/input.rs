@@ -8,15 +8,21 @@ const MAX_FOOTER_ROWS: usize = 4;
 const SUGGESTION_WRAP_INDENT: usize = 20;
 const PASTE_PLACEHOLDER_HEAD: &str = "[Pastedtext#";
 
+const DIM: usize = 2;
+const REVERSED: usize = 7;
+
 #[derive(Clone, Copy, Default)]
-struct Style {
-    dim: bool,
-    reversed: bool,
+pub(crate) struct Style([bool; 8]);
+
+impl Style {
+    pub(crate) fn has(self, code: usize) -> bool {
+        self.0[code]
+    }
 }
 
-struct Cell {
-    ch: char,
-    style: Style,
+pub(crate) struct Cell {
+    pub(crate) ch: char,
+    pub(crate) style: Style,
 }
 
 struct Frame {
@@ -32,12 +38,11 @@ fn apply_sgr(params: &str, style: &mut Style) {
         if token.contains(':') {
             continue;
         }
-        match token.parse::<u32>().unwrap_or(0) {
+        match token.parse::<usize>().unwrap_or(0) {
             0 => *style = Style::default(),
-            22 => style.dim = false,
-            2 => style.dim = true,
-            7 => style.reversed = true,
-            27 => style.reversed = false,
+            on @ 1..=7 => style.0[on] = true,
+            22 => style.0[DIM] = false,
+            off @ 23..=27 => style.0[off - 20] = false,
             38 | 48 | 58 => {
                 let skip = match it.next() {
                     Some("5") => 1,
@@ -53,7 +58,7 @@ fn apply_sgr(params: &str, style: &mut Style) {
     }
 }
 
-fn parse(escaped: &str) -> Vec<Vec<Cell>> {
+pub(crate) fn parse(escaped: &str) -> Vec<Vec<Cell>> {
     let mut rows: Vec<Vec<Cell>> = vec![Vec::new()];
     let mut style = Style::default();
     let mut chars = escaped.chars().peekable();
@@ -162,10 +167,10 @@ fn empty_prompt_in(escaped: &str, cursor_x: i64, cursor_y: i64, under_login: boo
     let marked = cells.next().is_some_and(|c| c.ch == CURSOR) && cells.next().map_or(true, |c| c.ch.is_whitespace());
     let words: Vec<Style> = cells.filter(|c| !c.ch.is_whitespace()).map(|c| c.style).collect();
     let hint = match words.split_first() {
-        Some((first, rest)) if first.reversed && !rest.is_empty() => rest,
+        Some((first, rest)) if first.has(REVERSED) && !rest.is_empty() => rest,
         _ => &words[..],
     };
-    marked && hint.iter().all(|s| s.dim)
+    marked && hint.iter().all(|s| s.has(DIM))
 }
 
 pub(crate) fn squash(text: &str) -> String {

@@ -1,11 +1,11 @@
 import { after, before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import http from 'node:http'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { cleanEnv, install, pollSource, runNode, runPython, sleep, tmp } from './_helpers.mjs'
+import { fakeRelay } from './_fake-relay.mjs'
 import { realBackend } from './_real_backend.mjs'
 import { closeAtEnd } from '../../../supabase/test/_pglite_close.mjs'
 import { CLD, get, phone, post, skip } from '../../../supabase/test/_retry_world.mjs'
@@ -224,22 +224,6 @@ test('#8767 watch.mjs：額度用完時不叫醒，恢復後把沒做完的再�
 
 const at = name => path.join(d, name)
 const script = code => runNode(['--input-type=module', '-e', `const lib = await import(${JSON.stringify(pathToFileURL(at('lib.mjs')).href)});\n${code}`], envOf())
-async function fakeRelay(answers = {}) {
-  const calls = []
-  const server = http.createServer((req, res) => {
-    let raw = ''
-    req.on('data', x => (raw += x)); req.on('end', () => {
-      const url = new URL(req.url, 'http://x'), action = url.searchParams.get('action') ?? url.pathname.split('/').pop()
-      const call = { action, body: raw ? JSON.parse(raw) : null, query: Object.fromEntries(url.searchParams) }
-      calls.push(call)
-      const [status, body] = answers[action]?.(call, calls) ?? [200, action === 'inbox' ? { messages: [] } : {}]
-      res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
-    })
-  })
-  await new Promise(r => server.listen(0, '127.0.0.1', r))
-  const of = action => calls.filter(c => c.action === action)
-  return { url: `http://127.0.0.1:${server.address().port}`, of, close: () => { server.closeAllConnections(); server.close() } }
-}
 async function receiving(env, work) {
   const c = spawn(process.execPath, [at('recv.mjs')], { env: envOf({ ASN_RELAY_ANON_KEY: 'fake-anon', ...env }), stdio: 'ignore', windowsHide: true })
   try { return await work() } finally { c.kill(); await new Promise(r => c.on('close', r)) }

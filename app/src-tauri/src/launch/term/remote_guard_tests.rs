@@ -80,7 +80,7 @@ fn 守門_外來訊息的送鍵只有手機一個本人按下的入口會呼叫_
     let mut files = Vec::new();
     rs_files(&root, &mut files);
     assert!(files.len() > 20, "掃得到 src");
-    let tests = ["term_same_name_tests.rs", "term_sensitive_box_tests.rs", "term_unknown_menu_tests.rs", "term_countdown_prompt_tests.rs", "term_window_ask_tests.rs", "term_multi_question_tests.rs", "term_login_code_tests.rs"].map(|f| root.join("launch").join(f));
+    let tests = ["term_same_name_tests.rs", "term_sensitive_box_tests.rs", "term_unknown_menu_tests.rs", "term_countdown_prompt_tests.rs", "term_window_ask_tests.rs", "term_multi_question_tests.rs", "term_login_code_tests.rs", "term_any_vendor_menu_tests.rs"].map(|f| root.join("launch").join(f));
     let allowed = [root.join("launch").join("term.rs"), root.join("view/perm_remote.rs")];
     let term_dir = root.join("launch").join("term");
     for f in files.iter().filter(|f| !allowed.contains(f) && !tests.contains(f) && !f.starts_with(&term_dir)) {
@@ -224,7 +224,7 @@ fn _4215_自動送鍵入口盤點_切換模型框開著不會被自動送的_ent
         ("send_enter", &["launch/term/login_send.rs", "launch/wezterm/cli_ops.rs"]),
         ("send_line", &["launch/term/read.rs", "launch/wezterm/cli_ops.rs"]),
         ("send_input", &["launch/term/login_send.rs", "launch/term/read.rs", "launch/wezterm/cli_ops.rs"]),
-        ("send_bytes", &["launch/term/login_send.rs", "launch/term/screen_actions.rs", "launch/term/status.rs", "launch/wezterm/cli_ops.rs"]),
+        ("send_bytes", &["launch/term/login_send.rs", "launch/term/partner_menu.rs", "launch/term/screen_actions.rs", "launch/term/status.rs", "launch/wezterm/cli_ops.rs"]),
         ("send_raw", &["launch/wezterm/cli_ops.rs"]),
         ("\"send-text\"", &["launch/wezterm/cli_ops.rs"]),
         ("confirm_send", &["launch/term/read.rs", "lib/partner_cmds.rs", "view/term_remote.rs"]),

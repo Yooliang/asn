@@ -29,9 +29,11 @@ test('啟動順序：只開一份的檢查 → 開機接回讀存檔 → 收發�
   assert.ok(bridge < at(lib, 'tauri::Builder::default()'), '橋要在建主視窗之前')
 })
 
-test('收發橋只在建主視窗之前那一處啟動（啟動步驟裡不再開）；截圖模式不啟動', () => {
+test('收發橋開 ASN 時只在建主視窗之前那一處啟動（啟動步驟裡不再開）；截圖模式不啟動；另外只有登入後、登出沒成功時再開（#9045）', () => {
   const callers = rustFiles('.').filter(f => !isTest(f) && /\.start_if_enabled\(/.test(code(f)))
-  assert.deepEqual(callers, ['lib/setup.rs'])
+  assert.deepEqual(callers, ['accounts/account/account_logout.rs', 'lib/setup.rs'])
+  const again = code('accounts/account/account_logout.rs').split(/\n    pub (?:async )?fn /).filter(f => f.includes('.start_if_enabled(')).map(f => f.slice(0, f.indexOf('(')))
+  assert.deepEqual(again, ['undo_if', 'signed_in'])
   const setup = code('lib/setup.rs')
   assert.equal(setup.match(/\.start_if_enabled\(/g).length, 1)
   assert.match(setup, /fn before_window\([^)]*\) \{\s*if !is_shot \{\s*bridge_mgr\.start_if_enabled\(\);\s*\}/)

@@ -1,6 +1,6 @@
 # ASN Linux 版（無視窗）規劃
 
-狀態（2026-11-27 對照主線更新；勘查日 2026-10-23）：程式已在主線，還沒部署到任何正式節點。已在主線的有：無視窗版執行檔 `asn-bridge`（`src/headless.rs`）、僅引擎模式、Aegis 引擎（`src/bridge/engines/aegis.rs`）、收件匣模式（`src/inbox_mode.rs`）與 `asn-cli inbox`、自動回信模式、`asn-bridge login`、Aegis 並行試跑的腳本與單元、本機交叉編譯，細節見最前面的「實作進度」與後面各節。真的還沒做的是：正式節點的部署、試跑（階段 1、2）、切換；另外 `--check`（preflight）和 CI 的 musl 建置也還沒有。
+狀態（2026-11-27 對照主線更新；勘查日 2026-10-23）：程式已在主線，還沒部署到任何正式節點。已在主線的有：無視窗版執行檔 `asn-bridge`（`src/headless.rs`）、僅引擎模式、Aegis 引擎（`src/bridge/engines/service.rs`）、收件匣模式（`src/inbox_mode.rs`）與 `asn-cli inbox`、自動回信模式、`asn-bridge login`、Aegis 並行試跑的腳本與單元、本機交叉編譯，細節見最前面的「實作進度」與後面各節。真的還沒做的是：正式節點的部署、試跑（階段 1、2）、切換；另外 `--check`（preflight）和 CI 的 musl 建置也還沒有。
 
 2026-11-30 更新：Node 版（`relay/machine/`、`relay/cloud-agent/`）已從程式庫刪除（#2614），退場記錄見 [docs/退場清單.md](../退場清單.md)。下文提到 Node 版的地方（含各階段「切回 Node 版」的退路與階段 3）是當時的規劃；主機上要退回舊版，只能用刪除前的提交。
 
@@ -16,7 +16,7 @@
 - 新增執行檔 `asn-bridge`（`src/bin/asn_bridge.rs`，主體在 `src/headless.rs`）：`asn-bridge run [--engine-only]`、`--version`、`--help`。資料夾解析沿用 `home.rs`；結束碼 0／2（設定錯）／3（另一個收信者在跑）。無視窗模式關閉主控台切換、UI 自動化、遠端開視窗、系統匣，並在 log 記一行。
 - TLS：Linux 用純 Rust 的 rustls（不用 OpenSSL），`reqwest` 與 `tokio-tungstenite` 同時開 `rustls-tls-webpki-roots` 與 `rustls-tls-native-roots`，內建根憑證與系統根憑證合併認（#3382；安卓只開 webpki）。在上網走代理、代理換成自訂根憑證簽的憑證的機器上，靠系統根憑證才連得上；系統沒有憑證庫時照舊認內建的。Windows 與 macOS 維持系統內建加密連線。即時連線（門鈴、忙閒頻道、常駐層）走代理由 #9104 的 `ws_dial` 負責（全平台、判斷與收寄信同一套），這張只加系統根憑證，兩張合起來會換憑證的代理環境才連得上。
 - 驗證：`cargo check --no-default-features --bin asn-bridge`、預設 `cargo check`、`--target x86_64-unknown-linux-gnu`（本機沒有 Linux C 交叉編譯器，`ring` 的建置腳本需要 C 編譯器，檢查時以假的 CC／AR 略過；真正連結留給 CI 的 ubuntu 與 musl）。Linux 目標的相依樹不含 tauri／webkit／openssl。
-- 尚未做（2026-11-27 對照主線更新）：正式節點的部署、試跑、切換；`--check`（preflight）；PR 檢查的 musl 建置（PR 上只對 `asn-bridge` 做 `cargo check`、跑無畫面測試；靜態建置與連結檢查只在 Linux 發版流程跑，見「本機交叉編譯」一節）。原本列在這裡的 Aegis 引擎已在主線（`src/bridge/engines/aegis.rs`，見 §5.3）。
+- 尚未做（2026-11-27 對照主線更新）：正式節點的部署、試跑、切換；`--check`（preflight）；PR 檢查的 musl 建置（PR 上只對 `asn-bridge` 做 `cargo check`、跑無畫面測試；靜態建置與連結檢查只在 Linux 發版流程跑，見「本機交叉編譯」一節）。原本列在這裡的 Aegis 引擎已在主線（`src/bridge/engines/service.rs`，見 §5.3）。
 
 收件匣模式（對應 §4 第 6～12、20 項；分支 `worktree-agent-a0167dc1ae690c409`，未部署）：
 
@@ -134,7 +134,7 @@
 
 | # | 功能 | Node 版 | Rust 內建橋現況 | 缺口與處理 |
 |---|---|---|---|---|
-| 1 | Aegis 引擎（收信→`POST /agent-chat/ask`→寄回） | `bridge-aegis.mjs` | **沒有** | 新增 `engines/aegis.rs`，實作 `Engine`。見 §5.3 |
+| 1 | Aegis 引擎（收信→`POST /agent-chat/ask`→寄回） | `bridge-aegis.mjs` | **沒有** | 新增 `engines/service.rs`，實作 `Engine`。見 §5.3 |
 | 2 | Aegis 成員名單（`/members?scope=all`，slug↔中文名） | 有 | 沒有 | 併入 aegis 引擎的 `list()`（回 `Window{name:中文名, cwd_label:slug, engine:"aegis"}`） |
 | 3 | Aegis 白名單、SELF、預設成員 | `IRORI_AEGIS_*` | 沒有 | 新設定，沿用環境變數名（`ASN_AEGIS_*` 新名，舊名 `IRORI_AEGIS_*` 相容，走 `envc` 的登記表） |
 | 4 | Aegis 失敗重試一次＋忙線回覆＋404 回覆 | 有 | 引擎 `Fail` 事件只有失敗原因 | 引擎內自己重試；最終失敗經 `Notice` 以 Aegis 文案寄回（見 §5.3 的「ack 時機」） |
@@ -188,7 +188,7 @@
 
 模式：`asn-bridge run --engine aegis`（Aegis）、`asn-bridge run --mode inbox`（Grok 收件匣）。設定一律用環境變數（沿用 `ASN_` 前綴，`IRORI_` 舊名相容），不新增設定檔格式。
 
-### 5.3 Aegis 引擎（`engines/aegis.rs`）
+### 5.3 Aegis 引擎（`engines/service.rs`）
 
 實作現有 `Engine` 特徵，完全比照 ACP 引擎的形狀：
 
