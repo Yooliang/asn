@@ -29,6 +29,10 @@ impl AlertKey {
         (current && (key.starts_with("s:") || key.starts_with("p:"))).then(|| AlertKey(key.to_string()))
     }
 
+    pub fn about(&self, what: &str) -> AlertKey {
+        AlertKey(format!("{}|{what}", self.0))
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
