@@ -2,10 +2,12 @@ use super::*;
 use std::net::TcpStream;
 use std::sync::Arc;
 
-// ----- PKCE、state -----
+mod arrival_tests;
+use arrival_tests::serve_one;
+pub(crate) use arrival_tests::leave_once_arrived;
+
 #[test]
 fn pkce_挑戰碼符合_rfc7636_範例() {
-    // RFC 7636 附錄 B 的範例
     assert_eq!(challenge_of("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
 }
 
@@ -226,36 +228,6 @@ async fn 沒登入要憑證會失敗() {
     assert!(a.access_token(&reqwest::Client::new(), "http://127.0.0.1:9", "anon").await.is_err());
 }
 
-static ARRIVED_PORTS: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(vec![]);
-
-fn arrived(port: u16) -> usize {
-    ARRIVED_PORTS.lock().unwrap().iter().filter(|p| **p == port).count()
-}
-
-fn serve_one(l: &TcpListener, delay_ms: u64, status: &str, body: &str) -> String {
-    let (mut s, _) = l.accept().unwrap();
-    let mut buf = vec![0u8; 8192];
-    let mut n = 0;
-    while n < buf.len() {
-        let k = s.read(&mut buf[n..]).unwrap();
-        if k == 0 {
-            return String::from_utf8_lossy(&buf[..n]).into_owned();
-        }
-        n += k;
-        let t = String::from_utf8_lossy(&buf[..n]).to_string();
-        if let Some(i) = t.find("\r\n\r\n") {
-            let len = t.to_ascii_lowercase().split("content-length:").nth(1).and_then(|r| r.trim().split("\r\n").next().and_then(|x| x.trim().parse::<usize>().ok())).unwrap_or(0);
-            if n >= i + 4 + len {
-                break;
-            }
-        }
-    }
-    ARRIVED_PORTS.lock().unwrap().push(s.local_addr().unwrap().port());
-    std::thread::sleep(Duration::from_millis(delay_ms));
-    let _ = write!(s, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
-    String::from_utf8_lossy(&buf[..n]).into_owned()
-}
-
 fn fake_auth_server(status: &str, body: &'static str) -> (u16, std::thread::JoinHandle<String>) {
     fake_auth_server_after(0, status, body)
 }
@@ -326,31 +298,6 @@ fn signed_in_with(rt: &str) -> AuthState {
     let store = MemStore::default();
     store.save(&StoredLogin { refresh_token: rt.into(), email: None }).unwrap();
     AuthState::new(Box::new(store))
-}
-
-pub(crate) async fn leave_once_arrived(a: &AuthState, port: u16) {
-    let (c, base, before) = (reqwest::Client::new(), format!("http://127.0.0.1:{port}"), arrived(port));
-    let in_flight = async {
-        while arrived(port) == before {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    };
-    tokio::select! {
-        biased;
-        _ = in_flight => (),
-        r = a.access_token(&c, &base, "A") => panic!("登入服務還沒回就有結果：{:?}", r),
-    }
-}
-
-#[tokio::test]
-async fn 機器忙時請求晚一點才送出_也要等登入服務收到才走掉() {
-    let a = signed_in_with("RT");
-    let (p, h) = fake_auth_server_after(200, "200 OK", RENEWED);
-    let before = arrived(p);
-    tokio::spawn(async { std::thread::sleep(Duration::from_millis(120)) });
-    leave_once_arrived(&a, p).await;
-    assert_eq!(arrived(p), before + 1);
-    assert!(h.join().unwrap().contains("\"refresh_token\":\"RT\""));
 }
 
 #[tokio::test]
