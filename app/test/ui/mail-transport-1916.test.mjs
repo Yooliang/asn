@@ -19,7 +19,7 @@ const EXTRAS = [
   'cliInstall', 'partnerLaunchLocal', 'termEnvNotice', 'partnerAskOffer', 'partnerAskChoose', 'autoResumeStatus', 'partnerNoticesActive', 'partnerNotices',
   'termList', 'termStatus', 'termRead', 'termSend', 'compactHandoffRequest', 'termStop', 'termAdoptCandidates', 'termAdopt', 'termAdoptUnlock', 'termAnswer',
   'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'subagentsQuery', 'tasksQuery', 'launchCwdCandidates', 'launchCwdBrowse',
-  'launchCwdRemove', 'launchCwdAdd', 'launchPrefsGet', 'launchPrefsSet', 'claudeQuotaState', 'piModels', 'agentModels', 'piProviders', 'piSetupStatus',
+  'launchCwdRemove', 'launchCwdAdd', 'launchPrefsGet', 'launchPrefsSet', 'piModels', 'agentModels', 'piProviders', 'piSetupStatus',
   'piSetupInstall', 'piSetupRemove',
 ]
 const sorted = list => [...list].sort()
@@ -31,11 +31,12 @@ test('#1916 收發信那包剛好 14 個方法，其他電腦功能都不在裡�
   assert.equal(tauri.transport, undefined, '舊的混合包不再匯出')
 })
 
-test('#1916 原本混在一起的 68 個方法拆開後都還在，兩包沒有重複', () => {
+test('#1916 原本混在一起的方法拆開後都還在，兩包沒有重複（#9180 拿掉沒人叫的 claudeQuotaState）', () => {
   const was = [...RELAY, 'localWindows', ...EXTRAS]
-  assert.equal(new Set(was).size, 68)
+  assert.equal(new Set(was).size, 67)
   for (const m of was) assert.ok(typeof (mailTransport[m] ?? desktopExtras[m]) === 'function', m)
   assert.deepEqual(Object.keys(desktopExtras).filter(m => m in mailTransport), [])
+  assert.equal(desktopExtras.claudeQuotaState, undefined, '沒人叫的包裝不再放回來')
 })
 
 test('#1916 電腦的收發信組拿到的就是那一包，其他組拿到的是另一包', () => {
