@@ -36,6 +36,16 @@ Deno.test("login（#594）：pi 的只多收哪一家，錯誤原文丟掉；不
   assertEquals(parseWaitingNotice({ window: "asn雯", kind: "login", detail: "anthropic" }), { window: "asn雯", kind: "login", detail: null, tool: null });
 });
 
+Deno.test("login（#9185）：共用登入的三家收是哪一家和幾位，別的字丟掉", () => {
+  for (const tool of ["codex", "gemini", "grok"]) {
+    assertEquals(parseWaitingNotice({ window: "小吉", kind: "login", detail: "3", tool }), { window: "小吉", kind: "login", detail: "3", tool });
+    for (const detail of ["0", "03", "1000", "-1", "三", "not logged in", null]) {
+      assertEquals(parseWaitingNotice({ window: "小吉", kind: "login", detail, tool }), { window: "小吉", kind: "login", detail: null, tool });
+    }
+  }
+  assertEquals(parseWaitingNotice({ window: "小吉", kind: "login", detail: "3", tool: "bash" }), { window: "小吉", kind: "login", detail: null, tool: null });
+});
+
 Deno.test("stuck_prompt（#2256）：收畫面片段（換行留著、控制字元換空白、限 600 字），工具名（不是畫面代號）丟掉", () => {
   assertEquals(parseWaitingNotice({ window: "asn雯", kind: "stuck_prompt", detail: "Do you want to proceed?\n ❯ 1. Yes\u001b[0m\n   2. No", tool: "Bash" }), { window: "asn雯", kind: "stuck_prompt", detail: "Do you want to proceed?\n ❯ 1. Yes [0m\n   2. No", tool: null });
   assertEquals(parseWaitingNotice({ window: "asn雯", kind: "stuck_prompt" }), { window: "asn雯", kind: "stuck_prompt", detail: null, tool: null });

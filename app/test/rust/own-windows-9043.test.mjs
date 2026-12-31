@@ -40,7 +40,7 @@ const SEES_ALL = {
   'launch/resume_name.rs': ['撞名', 1],
   'launch/stuck_resume.rs': ['對話是不是還開著', 4],
   'launch/switch.rs': ['已經選好的那個程序的紀錄', 1],
-  'launch/taskmgr.rs': ['有沒有紀錄檔', 1],
+  'launch/taskmgr.rs': ['有沒有紀錄檔；掃到的程序由 scan_excluding 篩', 2],
   'launch/term.rs': ['視窗上線了沒、對話現在的名字', 2],
   'launch/term/facade.rs': ['撞名', 1],
   'launch/term_ident.rs': ['認程序', 1],

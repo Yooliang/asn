@@ -71,6 +71,16 @@ pub fn valid_id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+pub(crate) fn nodes_in(relay_home: &Path) -> Vec<(String, PathBuf)> {
+    fs::read_dir(relay_home)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| Some((e.file_name().to_str()?.strip_prefix("machine-")?.to_string(), e.path())))
+        .filter(|(id, _)| valid_id(id))
+        .collect()
+}
+
 pub fn machine_node(relay_home: &Path, env_id: Option<String>, alive: impl Fn(u32) -> bool) -> Result<String, String> {
     if let Some(v) = env_id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
         return Ok(v);
@@ -81,14 +91,7 @@ pub fn machine_node(relay_home: &Path, env_id: Option<String>, alive: impl Fn(u3
             return Ok(v.to_string());
         }
     }
-    let ids: Vec<String> = fs::read_dir(relay_home)
-        .map(|rd| {
-            rd.filter_map(|e| e.ok())
-                .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_prefix("machine-").map(String::from)))
-                .filter(|id| valid_id(id))
-                .collect()
-        })
-        .unwrap_or_default();
+    let ids: Vec<String> = nodes_in(relay_home).into_iter().map(|(id, _)| id).collect();
     let live: Vec<&String> = ids
         .iter()
         .filter(|id| {

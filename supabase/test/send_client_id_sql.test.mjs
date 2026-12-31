@@ -36,8 +36,7 @@ const C1 = '0f8fad5b-d9cb-469f-a165-70867728950e'
 const C2 = '1a8fad5b-d9cb-469f-a165-70867728950e'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.messages(id uuid primary key default gen_random_uuid(), fanout_id uuid, from_node text, from_agent text, to_node text, to_agent text,
       body text, voice boolean not null default false);
     -- 寄信函式的替身：寄到 FAN 扇出三列（共用 fanout_id、回第一列）；寄到 BAD 回錯誤；其餘一列
@@ -49,8 +48,8 @@ async function boot() {
         return jsonb_build_object('id', v_head, 'bell_topic', 'b1'); end $$;
     create function public.asn_relay_send_voice(a text, b text, c text, d text, e text, f uuid, g boolean, h uuid, i boolean, j boolean) returns jsonb language plpgsql as $$
       declare v_r jsonb; begin v_r := public.asn_relay_send(a, b, c, d, e, f, g, h, i);
-        if v_r ? 'id' then update relay.messages set voice = true where id = (v_r->>'id')::uuid; end if; return v_r; end $$;`)
-  await db.exec(mig)
+        if v_r ? 'id' then update relay.messages set voice = true where id = (v_r->>'id')::uuid; end if; return v_r; end $$;`, mig]
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   return { db, q }
 }
