@@ -1,6 +1,7 @@
 use super::reply_notices::{again, head_of};
 use super::reply_parts::reply_parts;
 use super::*;
+use crate::i18n::text;
 use crate::ledger_files::{Access, Ledger};
 use crate::letter_post::{LetterSeat, Way};
 use crate::relay::valid_pair_room;
@@ -9,7 +10,7 @@ impl Core {
     pub(super) async fn room_head(&mut self, from: &str, mut h: SendHead, answering: Option<&str>) -> Option<SendHead> {
         let Some(room) = h.room.clone() else { return Some(h) };
         if !valid_pair_room(&room) {
-            return self.not_into_room(from, "bridge.room_head_bad", &[("room", &room), ("head", &head_of(&h.body))]);
+            return self.not_into_room(from, &text("zh-Hant", "bridge.room_head_bad", &[("room", &room), ("head", &head_of(&h.body))]));
         }
         let answers = match answering.filter(|_| h.re.is_none()) {
             Some(id) => self.letter_place(id).await.filter(|seat| seat.room == room).map(|_| id.to_string()),
@@ -20,7 +21,7 @@ impl Core {
             h.reply.get_or_insert_with(|| "no".to_string());
         }
         if h.reply.is_none() {
-            return self.not_into_room(from, "bridge.room_head_no_reply", &[("room", &room), ("head", &head_of(&h.body))]);
+            return self.not_into_room(from, &text("zh-Hant", "bridge.room_head_no_reply", &[("room", &room), ("head", &head_of(&h.body))]));
         }
         let Some(re) = h.re.clone() else { return self.into_room(from, &room, None, &h).await };
         let number = re.parse::<u64>().ok();
@@ -34,7 +35,7 @@ impl Core {
                 self.log.line(&format!("mail from {from} -> room {room}: #{re} is not a letter to this computer, sent with that number"));
                 self.into_room(from, &room, number, &h).await
             }
-            (None, None) => self.not_into_room(from, "bridge.room_head_other", &[("room", &room), ("id", &re), ("head", &head_of(&h.body))]),
+            (None, None) => self.not_into_room(from, &text("zh-Hant", "bridge.room_head_elsewhere", &[("room", &room), ("id", &re), ("head", &head_of(&h.body))])),
         }
     }
 
@@ -66,26 +67,25 @@ impl Core {
                 }
                 Err(e) => {
                     self.log.line(&format!("new mail from {from} -> room {room} failed: {e}"));
-                    return self.not_into_room(from, "bridge.room_send_failed", &[("room", room), ("why", &why_not(&e)), ("again", &again(i)), ("head", &head_of(part))]);
+                    return self.not_into_room(from, &text("zh-Hant", "bridge.room_send_failed", &[("room", room), ("why", &why_not(&e)), ("again", &again(i)), ("head", &head_of(part))]));
                 }
             }
         }
         None
     }
 
-    fn not_into_room(&mut self, from: &str, key: &str, words: &[(&str, &str)]) -> Option<SendHead> {
-        self.log.line(&format!("mail from {from} not sent: {key}"));
-        self.tell_window(self.partner_at(from).as_ref(), &crate::i18n::text("zh-Hant", key, words));
+    fn not_into_room(&mut self, from: &str, why: &str) -> Option<SendHead> {
+        self.log.line(&format!("mail from {from} to a room not sent"));
+        self.tell_window(self.partner_at(from).as_ref(), why);
         None
     }
 }
 
 fn why_not(e: &str) -> String {
-    let said = |key: &str| crate::i18n::text("zh-Hant", key, &[]);
     if e.contains("not_member") || e.contains("unknown_agent") {
-        said("bridge.room_why_outside")
+        text("zh-Hant", "bridge.room_why_outside", &[])
     } else if e.contains("not_receivable") {
-        said("bridge.room_why_closed")
+        text("zh-Hant", "bridge.room_why_closed", &[])
     } else {
         room_post_reason(e).to_string()
     }

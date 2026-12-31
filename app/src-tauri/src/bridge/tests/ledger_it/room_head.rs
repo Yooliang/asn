@@ -110,16 +110,13 @@ async fn _9413_回信被後台拒絕_教他重寄時寫房間編號() {
 }
 
 #[tokio::test]
-async fn _9413_回信改寄給別人又被拒絕_教他重寄時不寫原來那個房間() {
-    let h = waiting(3).await;
-    std::fs::remove_file(h.work.path().join("pending.json")).unwrap();
-    let mut h = h.reopened(T0 + 10_000).await;
-    h.core.pull("startup", T0 + 10_001).await;
+async fn _9413_拿別人那封的編號寄給別人又被拒絕_教他重寄時不寫那個房間() {
+    let mut h = waiting(3).await;
     {
         let mut st = h.fr.st.lock().unwrap();
         (st.send_fail_n, st.send_fail_code, st.send_fail_err) = (1, 400, "not_receivable".into());
     }
-    say_in(&mut h, &format!("to=X9/小明 re={} reply=no", uid(3)), "給小明的").await;
+    h.core.on_worker_line(res(&reply_block("T-甲", &format!("[RELAY 寄信] to=X9/小明 re={} reply=no\n給小明的", uid(3)))), T0 + 3_000).await;
     let told = h.said().last().unwrap().clone();
     assert!(told.contains("to=X9/小明 re=") && !told.contains(ROOM), "{told}");
 }
