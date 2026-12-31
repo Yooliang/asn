@@ -99,6 +99,7 @@
     "account.json": "Claude 帳號庫：帳號資訊",
     "acct_report.json": "帳號回報上次送了什麼",
     "acp-adopted.json": "接手的內建通道夥伴",
+    "acp-effort-choices.json": "內建通道夥伴選的思考強度",
     "acp-former-names.json": "內建通道夥伴以前的名字",
     "acp-model-choices.json": "內建通道夥伴選的型號",
     "acp-partners.json": "內建通道夥伴名冊",

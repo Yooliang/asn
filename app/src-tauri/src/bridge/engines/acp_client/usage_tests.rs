@@ -179,3 +179,50 @@ async fn 用量_7762_兩邊都有時以_usage_update_為準() {
     assert_eq!(c.context_read(&a), ContextRead::Known(1000, 4000));
     c.stop();
 }
+
+#[tokio::test]
+async fn _6998_換思考強度不動用量的上限_換型號後照它送來的更新() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = [("FAKE_ACP_META_USAGE", "1600"), ("FAKE_ACP_MODELS", "a,b,c"), ("FAKE_ACP_MODEL_LIMITS", "a=200000,b=100000"), ("FAKE_ACP_EFFORTS", "a=low/high,b=low")];
+    let c = fake_client_env(&dir, "", &env, Arc::new(|_| {}));
+    c.initialize().await.unwrap();
+    let a = c.new_session(&dir.path().display().to_string()).await.unwrap();
+    c.prompt(&a, "你好", 10_000).await.unwrap();
+    c.set_effort(&a, "low").await.unwrap();
+    assert_eq!(c.effort(&a).unwrap().now, "low");
+    assert_eq!(c.context_read(&a), ContextRead::Known(1600, 200_000), "換思考強度沒換型號，上限要留著");
+    c.set_effort(&a, "high").await.unwrap();
+    c.set_model(&a, "b").await.unwrap();
+    let e = c.effort(&a).unwrap();
+    assert_eq!((e.now.as_str(), e.levels), ("low", vec!["low".to_string()]), "它說自己改用哪一檔，就照它說的");
+    c.set_model(&a, "c").await.unwrap();
+    assert_eq!(c.effort(&a), None);
+    assert!(c.set_effort(&a, "low").await.is_err(), "這個型號沒有檔位");
+    let b = c.new_session(&dir.path().display().to_string()).await.unwrap();
+    assert!(!c.effort.lock().unwrap().contains_key(&a), "換新對話要清掉舊對話那一份");
+    let _ = b;
+    c.stop();
+}
+
+#[tokio::test]
+async fn _6998_換型號後它什麼都沒說_檔位照開場那份清單換() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = [("FAKE_ACP_MODELS", "a,b,c"), ("FAKE_ACP_EFFORTS", "a=low/xhigh/high,b=low/medium"), ("FAKE_ACP_EFFORT_QUIET", "1")];
+    let c = fake_client_env(&dir, "", &env, Arc::new(|_| {}));
+    c.initialize().await.unwrap();
+    let a = c.new_session(&dir.path().display().to_string()).await.unwrap();
+    c.set_effort(&a, "low").await.unwrap();
+    let seen = |now: &str, levels: &[&str]| Some((now.to_string(), levels.iter().map(|l| l.to_string()).collect::<Vec<_>>()));
+    let now = || c.effort(&a).map(|e| (e.now, e.levels));
+    c.set_model(&a, "b").await.unwrap();
+    assert_eq!(now(), seen("low", &["low", "medium"]), "選好的那一檔會跟著帶過去");
+    c.set_effort(&a, "medium").await.unwrap();
+    c.set_model(&a, "a").await.unwrap();
+    assert_eq!(now(), seen("", &["low", "high", "xhigh"]), "帶不過去時不猜是哪一檔");
+    c.set_model(&a, "c").await.unwrap();
+    assert_eq!(now(), None);
+    c.set_model(&a, "b").await.unwrap();
+    c.set_effort(&a, "low").await.unwrap();
+    assert_eq!(now(), seen("low", &["low", "medium"]), "從沒有檔位的型號換過來也調得動");
+    c.stop();
+}

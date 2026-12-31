@@ -1,8 +1,10 @@
-//! 工作者的遠端管理（詳情、重開、換班接手）。放在 acp_worker 的子模組，才讀得到它的私有欄位。
-//! 只動收發室自己啟動、記錄在案的驅動程序：結束的是驅動回報的那個 pid（帳本上的那一個），絕不用名稱比對找程序。
 use super::Worker;
-use crate::bridge::engines::acp_config::WorkerCfg;
+use crate::bridge::engines::acp_config::{WorkerCfg, WorkerKey};
+use crate::bridge::engines::acp_effort::{no_effort, Effort, ModelEfforts, EFFORTS_FILE};
+use crate::bridge::engines::acp_models;
+use crate::i18n::text;
 use crate::partner::id::DisplayName;
+use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -63,15 +65,47 @@ pub struct WorkerSnapshot {
     pub protocol: String,
     pub engine_label: String,
     pub model: String,
+    pub effort: Option<Effort>,
+    pub model_efforts: ModelEfforts,
     pub permissions: [(&'static str, &'static str); 4],
     pub cwd: String,
-    /// 驅動程序現在是否在跑，以及帳本上的 pid（沒在跑 0）
     pub process_running: bool,
     pub pid: u32,
     pub status: &'static str,
     pub has_session: bool,
     pub load_session: Option<bool>,
     pub compactions: Option<u64>,
+}
+
+impl WorkerSnapshot {
+    pub fn told(self) -> Value {
+        let model = Some(self.model.trim()).filter(|m| !m.is_empty());
+        let [r, w, e, n] = self.permissions;
+        let mut out = json!({
+            "pid": self.pid,
+            "model": model,
+            "engine": self.engine_label,
+            "cwd": self.cwd,
+            "status": self.status,
+            "kind": "acp",
+            "protocol": self.protocol,
+            "permissions": { r.0: r.1, w.0: w.1, e.0: e.1, n.0: n.1 },
+            "process_running": self.process_running,
+            "has_session": self.has_session,
+            "load_session": self.load_session,
+            "compactions": self.compactions,
+        });
+        if self.protocol == "acp" {
+            out["efforts"] = json!(self.effort.as_ref().map(|e| e.levels.clone()).unwrap_or_default());
+        }
+        if let Some(e) = self.effort.filter(|e| !e.now.is_empty()) {
+            out["effort"] = json!(e.now);
+        }
+        if !self.model_efforts.is_empty() {
+            out["model_efforts"] = json!(self.model_efforts);
+        }
+        out
+    }
 }
 
 impl Worker {
@@ -88,6 +122,8 @@ impl Worker {
             protocol: cfg.protocol.clone(),
             engine_label: cfg.roster_engine.clone(),
             model: self.effective_model(),
+            effort: d.as_ref().and_then(|d| d.effort()),
+            model_efforts: d.as_ref().map(|d| d.model_efforts()).unwrap_or_default(),
             permissions: [rule("read"), rule("write"), rule("execute"), rule("network")],
             cwd: cfg.cwd.to_string_lossy().to_string(),
             process_running: d.as_ref().map(|d| d.alive()).unwrap_or(false),
@@ -327,6 +363,54 @@ impl Worker {
         self.warm();
         let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
         Ok((pid, true, saved))
+    }
+
+    pub fn admin_set_effort(self: &Arc<Self>, level: &str) -> Result<(u32, bool), String> {
+        if self.i.cfg.protocol != "acp" {
+            return Err(no_effort());
+        }
+        let d = {
+            let s = self.st.lock().unwrap();
+            if s.admin_stopped {
+                return Err(text("zh-Hant", "acp.effort_not_running", &[]));
+            }
+            Self::admin_busy(&s)?;
+            s.driver.clone().filter(|d| d.alive()).ok_or_else(|| text("zh-Hant", "acp.effort_not_running", &[]))?
+        };
+        let e = d.effort().ok_or_else(no_effort)?;
+        if !e.has(level) {
+            return Err(e.not_listed(level));
+        }
+        let (pid, want) = (d.pid(), level.to_string());
+        run_blocking(async move { d.set_effort(want).await }, SET_MODEL_WAIT)??;
+        let saved = self.effort_key().ok_or_else(|| "settings incomplete or shared with another partner".to_string()).and_then(|k| acp_models::set(&self.i.store.beside(EFFORTS_FILE), &k, level));
+        self.log(match &saved {
+            Ok(_) => format!("thinking effort set to {level}, no restart"),
+            Err(e) => format!("thinking effort set to {level} for this run only, not saved: {e}"),
+        });
+        Ok((pid, saved.is_ok()))
+    }
+
+    fn effort_key(&self) -> Option<WorkerKey> {
+        self.i.cfg.key().filter(|k| !self.i.store.is_shared(k))
+    }
+
+    pub(super) async fn restore_effort(&self, d: &Arc<dyn super::Driver>) {
+        let Some(key) = self.effort_key() else { return };
+        let want = match acp_models::read(&self.i.store.beside(EFFORTS_FILE)) {
+            Ok(mut all) => all.remove(&key),
+            Err(e) => return self.log(format!("saved thinking effort unreadable, using the default: {e}")),
+        };
+        let Some(want) = want else { return };
+        let Some(e) = d.effort() else { return self.log(format!("saved thinking effort {want} not applied: this model has no levels")) };
+        if e.now == want {
+            return;
+        }
+        let done = if e.has(&want) { d.set_effort(want.clone()).await } else { Err(e.not_listed(&want)) };
+        self.log(match done {
+            Ok(()) => format!("saved thinking effort {want} applied"),
+            Err(why) => format!("saved thinking effort {want} not applied, staying on {:?}: {why}", e.now),
+        });
     }
 
     fn save_model(&self, file: &Path, model: &str) -> bool {
