@@ -86,3 +86,43 @@ async fn _1918_minimax_要登入_說得出要打哪個指令() {
     let said = w.explain(&WorkerError::new("auth", "401"));
     assert!(said.starts_with("Gem 需要登入") && said.contains("執行 mcode login，") && said.ends_with("好了再寄一次。"), "{said}");
 }
+
+fn grok_login(home: &std::path::Path, text: &str) {
+    std::fs::create_dir_all(home.join(".grok")).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(home.join(".grok/auth.json"), text).unwrap();
+}
+
+#[tokio::test]
+async fn _9199_grok_重新登入以後_不用先寄信_名單自己恢復() {
+    const IN: &str = r#"{"https://auth.x.ai::a":{"key":"FAKE","email":"a@x.test"}}"#;
+    let of = |vendor: &str| worker_of(serde_json::json!({"name": "G", "engine": "acp", "command": "x", "protocol": "acp", "roster_engine": vendor}));
+    let (w, home) = of("grok");
+    grok_login(home.path(), IN);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    w.apply_failure(WorkerError::new("auth", "401"), None);
+    w.maybe_revive();
+    assert_eq!(w.status(), "login-required", "失敗之前就在的登入檔不算");
+    grok_login(home.path(), "{}");
+    w.maybe_revive();
+    assert_eq!(w.status(), "login-required", "Grok 自己把登入清掉，不是登入好了");
+    grok_login(home.path(), IN);
+    w.maybe_revive();
+    assert_eq!(w.status(), "idle");
+
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    w.apply_failure(WorkerError::new("auth", "401"), None);
+    w.maybe_revive();
+    assert_eq!(w.status(), "login-required", "又失效一次，要等新的登入");
+
+    w.apply_failure(WorkerError::new("quota", "429"), None);
+    grok_login(home.path(), IN);
+    w.maybe_revive();
+    assert_eq!(w.status(), "quota", "額度用完跟登入檔無關");
+
+    let (w, home) = of("gemini");
+    w.apply_failure(WorkerError::new("auth", "401"), None);
+    grok_login(home.path(), IN);
+    w.maybe_revive();
+    assert_eq!(w.status(), "login-required", "別家的登入檔不算");
+}

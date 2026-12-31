@@ -18,11 +18,10 @@ test('#6212 查節點屬於哪個帳號的函式：只授權後台、唯讀、�
 
 const PGlite = await fastPGlite()
 test('#6212 實跑：啟用中與已移除的節點都查得到帳號，不存在的回空；一般角色不能呼叫；回復後函式不在', { skip: PGlite ? false : '沒有安裝 @electric-sql/pglite' }, async () => {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text, tenant_id uuid);
-    insert into relay.nodes values ('PC1', 'active', '${TENANT}'), ('CLOUD1', 'left', '${TENANT}'), ('LONE', 'active', null);`)
-  await db.exec(up)
+    insert into relay.nodes values ('PC1', 'active', '${TENANT}'), ('CLOUD1', 'left', '${TENANT}'), ('LONE', 'active', null);`, up]
+  const db = track(await PGlite.after(steps))
   const ask = async (node) => (await db.query('select public.asn_relay_node_tenant($1) as t', [node])).rows[0].t
   assert.deepEqual([await ask('PC1'), await ask('CLOUD1'), await ask('LONE'), await ask('NOPE')], [TENANT, TENANT, null, null])
   await db.exec('set role service_role')
