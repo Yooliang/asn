@@ -27,7 +27,6 @@ pub(super) fn missed_models(app: State<'_, App>, done: Option<String>) -> Result
     Ok(bridge::engines::acp_missed::to_tell(&app.work_dir))
 }
 
-/// 讀畫面這次實際有沒有在跑（給逾時後決定要不要切前台）；非 Windows 沒設環境變數就是沒跑
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]

@@ -238,11 +238,8 @@ struct St {
     handover: Option<String>,
     /// 最近一次啟動驅動失敗的原因（成功啟動就清空）。接手要靠它知道載入有沒有成功
     start_error: String,
-    /// 實際要用的模型：啟動時＝設定（已套用記下的模型），遠端「切換模型」後換成新的。下次啟動驅動就用它
     model: String,
-    /// 最近一次「登入失效（401）自動重開驅動再試一次」的時間；一小時內不重複，登入真的壞了才不會一直重開（#517）
     auth_retry_at: u64,
-    /// 已經做過「等 10 秒自動再試一次」的信編號（上限幾十筆）。核心延遲補送同一則時不再內部重試，免得一次補送實際送出兩次（#1670）
     net_retried: HashSet<MailId>,
     record_model_pending: Option<std::path::PathBuf>,
     chosen_here: bool,

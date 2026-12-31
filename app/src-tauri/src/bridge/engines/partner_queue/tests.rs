@@ -81,7 +81,6 @@ fn req(profile: &str, name: &str, cwd: &Path) -> Req {
     Req { profile: profile.into(), name: name.into(), cwd: cwd.to_string_lossy().into(), model: None, here: false }
 }
 
-// ---- #2353 第③階段：型號放進佇列項目，工作者啟動成功才照固定編號鍵記下（#2479） ----
 
 fn queue_line_model(profile: &str, name: &str, cwd: &Path, model: &str) -> String {
     json!({ "profile": profile, "name": name, "cwd": cwd.to_string_lossy(), "model": model }).to_string()

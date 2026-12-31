@@ -20,7 +20,6 @@ impl AcpEngine {
             }
             let req = crate::bridge::engines::partner_queue::Req { profile, name: name.clone(), cwd, model: None, here: false };
             let env = self.queue_env.lock().unwrap().clone();
-            // 固定編號鍵沿用名冊裡記的
             if let Err(e) = crate::bridge::engines::partner_queue::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|cfg| self.add_partner(WorkerCfg { worker_id, ..cfg }, false, false)) {
                 self.ctx.log(format!("acp: 重啟後沒能建回背景工作者「{name}」：{e}"));
             }

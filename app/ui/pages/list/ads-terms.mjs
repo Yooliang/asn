@@ -49,7 +49,6 @@ import {
 } from './partner-dialog.mjs'
 import { addBarRecord, openChat, setSetRailTab } from './chat-open.mjs'
 
-// ---- 從別處搬來的宣告（函式宣告會提升、位置不影響行為；放這裡是為了讓檔案之間的依賴只往前指）----
 export async function submitPartnerDlg() {
   partnerDlg.error = ''
   if (!partnerDlg.name.trim() || !partnerDlg.cwd) { partnerDlg.error = '請填名字與工作資料夾'; return }

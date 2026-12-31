@@ -20,16 +20,12 @@ pub struct Req {
     pub profile: String,
     pub name: String,
     pub cwd: String,
-    /// 開新夥伴時指定的型號（佇列項目帶的；沒有＝None）。工作者建立時優先採用，等它真的用這個型號啟動成功才記下來
     pub model: Option<String>,
     pub here: bool,
 }
 
-/// 驗證要用的本機環境（測試換成假的）
 pub trait QueueEnv: Send + Sync {
-    /// 目前的啟動設定（含本機使用者同意過的工作資料夾）
     fn config(&self) -> Result<LaunchConfig, String>;
-    /// 指令（已展開變數）找得到嗎
     fn binary_ok(&self, command: &str) -> bool;
 }
 
