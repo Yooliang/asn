@@ -1,10 +1,6 @@
-// 各引擎目前能不能「關閉」「切換模型」（管理夥伴視窗的選單，ui/lib/partner/partner-ops.mjs 的 menuItems）。
-// 這份是「現況盤點」：用測試把表釘住，哪天有人改了行為（不管好壞）就會看到。表與證據見對應的 issue。
-// 電腦端對應：bridge/partner_ops.rs 的 execute——照指令帶的夥伴代號問夥伴目錄是哪個引擎再分流。ACP 工作者做 acp_admin 管的那幾件事，其餘回「這類夥伴不支援」；
-// Claude 走 find_target（只找 ~/.claude/sessions 裡的互動視窗）；pi 走擴充的控制檔管道；Codex 等其他引擎回「這類夥伴不支援」。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MENU_KEYS, MODEL_RE, REASON, buildOpRequest, menuItems, opFormError, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
+import { MENU_KEYS, MODEL_RE, REASON, buildOpRequest, infoRows, menuItems, opFormError, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
@@ -31,11 +27,20 @@ for (const [label, friend, want] of MATRIX) {
   })
 }
 
-test('現況：不能用的項目都有寫明原因（Codex＝尚未實機驗證；pi 開放改名、切換模型與關閉，其餘各有說明；雲端＝沒有視窗）', () => {
+test('#1918 pi 視窗的詳情：型號、資料夾、開了多久、用量都列出來，不列 Claude 外掛；電腦不在線時按不了', () => {
+  const pi = { ...P('小丙', 'pi'), deviceMod: { state: 'installed', version: '1.0.0' }, modLoaded: true }
+  const rows = Object.fromEntries(infoRows({ pid: 4001, engine: 'pi', opened_by: 'asn', shell_chain: ['asn.exe', 'pi.exe'], model: 'anthropic/claude-sonnet-5', cwd: 'D:/g/x', status: 'idle', started_at: 1798675200000, context: { used: 50000, limit: 200000, percent: 25 } }, pi).map(r => [r.label, r.value]))
+  assert.deepEqual([rows.PID, rows['模型'], rows['引擎'], rows['工作資料夾'], rows['開啟方式'], rows['外殼']], ['4001', 'anthropic/claude-sonnet-5', 'Pi', 'D:/g/x', 'ASN 開的', 'asn → pi'])
+  assert.ok(rows['開啟時間'] && /25%/.test(rows['上下文用量']), JSON.stringify(rows))
+  assert.ok(!('ASN 外掛' in rows) && !('Claude 外掛' in rows))
+  assert.equal(ok(P('小丙', 'pi', { status: 'offline' }), 'info').ok, false)
+})
+
+test('現況：不能用的項目都有寫明原因（Codex＝尚未實機驗證；pi 開放詳情、改名、切換模型與關閉，其餘各有說明；雲端＝沒有視窗）', () => {
   assert.equal(ok(P('小乙', 'codex'), 'close').reason, REASON.otherEngine)
   assert.match(REASON.otherEngine, /尚未實機驗證，暫不開放/)
   const piItems = menuItems(P('小丙', 'pi'), ctx)
-  assert.deepEqual(piItems.filter(i => i.ok).map(i => i.key).sort(), ['close', 'model', 'rename'], 'pi 可以改名（0.2 A4）、切換模型與關閉')
+  assert.deepEqual(piItems.filter(i => i.ok).map(i => i.key).sort(), ['close', 'info', 'model', 'rename'], 'pi 可以看詳情、改名（0.2 A4）、切換模型與關閉')
   assert.equal(buildOpRequest(P('小丙', 'pi'), 'rename', { newName: ' 小丁 ' }).new_name, '小丁')
   const why = piItems.filter(i => !i.ok).map(i => i.reason)
   assert.ok(why.every(r => /[一-鿿]/.test(r) && r !== REASON.otherEngine), 'pi 其餘項目各有自己的中文原因')

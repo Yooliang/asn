@@ -68,9 +68,8 @@ export const REASON = {
 const ACP_WHY = {
   resume: '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['rename', 'model', 'close', 'interrupt']
+export const PI_OPS = ['info', 'rename', 'model', 'close', 'interrupt']
 const PI_WHY = {
-  info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
   get [NEW_CHAT_OP]() { return REASON.newChatWho },
   restart: REASON.restartOnlyAcp,
@@ -612,9 +611,8 @@ export function infoRows(result, friend = null) {
   add('外殼', names.join(' → '))
   const mod = pick(r, 'mod', 'mod_installed', 'asn_mod')
   const modOn = typeof mod === 'boolean' ? mod : mod && typeof mod === 'object' ? mod.installed !== false : null
-  const devMod = friend && typeof friend === 'object' ? friend.deviceMod : null
+  const devMod = friend && typeof friend === 'object' && ['', 'claude'].includes(String(engine ?? '').toLowerCase()) ? friend.deviceMod : null
   if (devMod) {
-    // 這個視窗有沒有載入：詳情是電腦當場查的，優先；沒有才用名單帶的
     const loaded = modOn != null ? modOn : typeof friend.modLoaded === 'boolean' ? friend.modLoaded : null
     add('Claude 外掛', claudeModText(devMod, loaded))
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')
