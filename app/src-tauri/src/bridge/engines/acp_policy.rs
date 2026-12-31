@@ -699,6 +699,12 @@ pub fn is_network_error(text: &str) -> bool {
     classify_failure(text).is_none() && says_network(text)
 }
 
+fn only_cut_off(text: &str) -> bool {
+    let t = text.to_lowercase();
+    let refused = ["invalid_grant", "unauthori", "401"].iter().any(|k| t.contains(k));
+    t.contains("still signed in and will recover") || !refused && t.contains("oauth") && says_network(&t)
+}
+
 pub(super) fn says_network(text: &str) -> bool {
     let t = text.to_lowercase();
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -758,7 +764,11 @@ impl WorkerError {
         WorkerError { code, message: message.into(), spawn_failed: false, summary: None, had_steps: false, redirect: None, reread: None, service_down: false }
     }
     pub fn classify(text: &str, fallback: &'static str, message: impl Into<String>) -> WorkerError {
-        WorkerError::new(classify_failure(text).unwrap_or(fallback), message)
+        let code = classify_failure(text).unwrap_or(fallback);
+        WorkerError { service_down: code == "auth" && only_cut_off(text), ..WorkerError::new(code, message) }
+    }
+    pub fn needs_login(&self) -> bool {
+        self.code == "auth" && !self.service_down
     }
     pub fn may_be_offline(&self) -> bool {
         self.service_down || is_network_error(&self.message) || upstream_5xx(&self.message).is_some()
