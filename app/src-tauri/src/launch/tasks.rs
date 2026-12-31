@@ -160,22 +160,30 @@ use crate::heartbeat::now_ms;
 
 use super::subagents::alive;
 
-static TOLD: Mutex<Vec<(u32, Vec<TaskItem>)>> = Mutex::new(Vec::new());
+struct Told(Mutex<Vec<(u32, Vec<TaskItem>)>>);
+
+static TOLD: Told = Told(Mutex::new(Vec::new()));
 
 pub(crate) fn set_told(list: impl IntoIterator<Item = (u32, Vec<Work>)>) {
-    let items = |all: Vec<Work>| all.into_iter().map(|w| TaskItem { id: w.id, description: w.name, kind: w.kind, st: ST_RUN.into() }).collect();
-    let told = list.into_iter().filter(|(pid, _)| *pid != 0).map(|(pid, all)| (pid, items(all))).collect();
-    *TOLD.lock().unwrap_or_else(|e| e.into_inner()) = told;
+    TOLD.set(list);
 }
 
-fn told_of(pid: u32) -> Option<Value> {
-    let told = TOLD.lock().unwrap_or_else(|e| e.into_inner());
-    let (_, items) = told.iter().find(|(p, _)| *p == pid)?;
-    Some(json!({ "ok": true, "known": true, "count": items.len(), "idle": 0, "items": items.iter().take(MAX_ITEMS).collect::<Vec<_>>() }))
+impl Told {
+    fn set(&self, list: impl IntoIterator<Item = (u32, Vec<Work>)>) {
+        let items = |all: Vec<Work>| all.into_iter().map(|w| TaskItem { id: w.id, description: w.name, kind: w.kind, st: ST_RUN.into() }).collect();
+        let told = list.into_iter().filter(|(pid, _)| *pid != 0).map(|(pid, all)| (pid, items(all))).collect();
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = told;
+    }
+
+    fn of(&self, pid: u32) -> Option<Value> {
+        let told = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let (_, items) = told.iter().find(|(p, _)| *p == pid)?;
+        Some(json!({ "ok": true, "known": true, "count": items.len(), "idle": 0, "items": items.iter().take(MAX_ITEMS).collect::<Vec<_>>() }))
+    }
 }
 
 pub fn tasks_query(req: TasksReq) -> Result<Value, String> {
-    if let Some(told) = req.window.as_ref().and_then(|w| w.as_ref().ok()).and_then(|pid| told_of(*pid)) {
+    if let Some(told) = req.window.as_ref().and_then(|w| w.as_ref().ok()).and_then(|pid| TOLD.of(*pid)) {
         return Ok(told);
     }
     Ok(query_with(crate::claude_dirs::session_dirs(), &status_dir(), req.window.and_then(Result::ok), alive, now_ms()))
