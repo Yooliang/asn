@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use super::acp_aside::{Aside, Talk, Work};
+use super::acp_aside::{Aside, Talk};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextRead {
@@ -48,14 +48,14 @@ pub struct AcpClient {
 #[derive(Clone)]
 struct Left {
     chunks: Arc<Mutex<SessionIdTable<Talk>>>,
-    said: Arc<Mutex<Vec<Work>>>,
+    said: Arc<Mutex<Vec<super::acp_aside::Work>>>,
     tell: Arc<dyn Fn(Aside) + Send + Sync>,
 }
 
 impl Left {
     fn check(&self) {
         let mut said = self.said.lock().unwrap();
-        let now: Vec<Work> = self.chunks.lock().unwrap().values().flat_map(Talk::running).collect();
+        let now: Vec<_> = self.chunks.lock().unwrap().values().flat_map(Talk::running).collect();
         if *said != now {
             *said = now.clone();
             (self.tell)(Aside::Left(now.into_iter().map(|w| w.id).collect()));
@@ -343,7 +343,7 @@ impl AcpClient {
         *self.spent.lock().unwrap() = Tally::default();
         self.meta.lock().unwrap().retain(|k, _| k == sid);
     }
-    pub fn background(&self) -> Vec<Work> {
+    pub fn background(&self) -> Vec<super::acp_aside::Work> {
         self.chunks.lock().unwrap().values().flat_map(Talk::running).collect()
     }
     pub fn lost(&self) -> Vec<String> {
