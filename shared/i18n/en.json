@@ -590,6 +590,7 @@
   "ops.codex_no_model": "This is a Codex window. Switching its model isn't available yet.",
   "ops.codex_offline": "This Codex window is offline. Wake it first to use “{action}”.",
   "partner.background_lost": "{name} was still working on this in the background when it was stopped, so it wasn't finished. Ask again if you still need it.",
+  "partner.background_tasks": "{count} background tasks",
   "partner.cloud_no_slash": "Cloud partners can't run commands like /{command}. Ask in plain words instead.",
   "partner.cloud_offline": "This cloud partner is offline",
   "partner.cloud_unread": "Not available",
