@@ -175,6 +175,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         io.outln(USAGE);
         return Ok(0);
     }
+    super::owner::must_be_logged_in(env)?;
     let id = identity(env, true)?;
     let me = find_caller(env, "收信")?;
     let rl = relay(&id, &me.name);
@@ -190,12 +191,12 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 Fail::new(4, format!("查詢未讀失敗：{}", explain(e)))
             }
         })?;
-        io.outln(&peek_line(&still_unread(v, &env.relay_home).await, a.count_only));
+        io.outln(&peek_line(&still_unread(v, &env.person_home("ledger")).await, a.count_only));
         return Ok(0);
     }
     let mut printed: crate::key_tables::MailIdSet = HashSet::new();
     let mut broken: Option<Broken> = None;
-    let mut texts = TipTexts::at(&env.relay_home);
+    let mut texts = TipTexts::at(&env.person_home("ledger"));
     let mut shelf = Shelf::of(env, &me).await;
     macro_rules! pull_shelf {
         () => {{
@@ -240,7 +241,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 if broken.is_some() {
                     return Ok(0);
                 }
-                let elsewhere = if mails.is_empty() { Default::default() } else { stands(&env.relay_home, now_ms()).await };
+                let elsewhere = if mails.is_empty() { Default::default() } else { stands(&env.person_home("ledger"), now_ms()).await };
                 let mut ids: Vec<String> = vec![];
                 for m in mails {
                     if !m.get("to_agent").and_then(Value::as_str).is_some_and(|t| is_window(t, &me.name)) {
@@ -340,6 +341,10 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let mut why = "startup";
     let code = loop {
         if !why.is_empty() {
+            if let Err(away) = super::owner::must_be_logged_in(env) {
+                log(io, &away.msg);
+                break away.code;
+            }
             let got = pull_once!().await;
             if let Some(b) = &broken {
                 if let Err(e) = got {

@@ -14,10 +14,11 @@ const NOTICE_ITEMS = NOTICE_GROUPS.flatMap(g => g.rows).map(r => ({ topic: r.top
 export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   startup_info: startup({ needs_login: needsLogin }),
   auth_status: { signed_in: signedIn, email: signedIn ? 'me@example.com' : null },
+  logout_partners: { open: 3, busy: 1, pi: 1, outside: 1, other: 1 },
   auth_account_info: signedIn ? { email: 'me@example.com', created: '2026-01-01', node_count: 1, this_node_mine: true, name: '測試者' } : null,
   auth_other_account_auto_get: true,
   auth_web_idle_get: 240,
-  auth_account_security_get: { keep_photo_location: false, remote_launch: true, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true },
+  auth_account_security_get: { keep_photo_location: false, remote_launch: true, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true, screen_reading: true },
   auth_notice_prefs_get: NOTICE_ITEMS,
   auth_notice_prefs_set: NOTICE_ITEMS,
   store_load: { by: 'name', values: { onboard: JSON.stringify({ done: true }), chats: JSON.stringify({ friends: [], logs: {} }), me: JSON.stringify({}) }, fallback: null },

@@ -1,6 +1,8 @@
 use super::holder::{talks_per_window, Held};
 use super::Inner;
+use crate::bridge::engines::codex_shared::Talk;
 use crate::bridge::engines::codex_state::{born_ms, every_label_of, never_spoken};
+use crate::bridge::engines::OpenWindow;
 use crate::key_tables::ThreadIdSet;
 use crate::partner::id::SessionId;
 use serde_json::json;
@@ -31,8 +33,8 @@ impl Seats {
     fn drop_closed(&mut self) {
         self.0.retain(|pid, s| s.started.is_some() && crate::heartbeat::process_started_ms(*pid) == s.started);
     }
-    pub fn windows_in(&self, open: &[String]) -> Vec<u32> {
-        self.0.iter().filter(|(_, s)| open.contains(&s.talk.id)).map(|(pid, _)| *pid).collect()
+    pub fn windows_in(&self, open: &[Talk]) -> Vec<OpenWindow> {
+        self.0.iter().filter_map(|(pid, s)| Some(open.iter().find(|t| t.id == s.talk.id)?.at(*pid))).collect()
     }
 }
 

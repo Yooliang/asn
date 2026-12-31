@@ -19,10 +19,10 @@ const SPOOL_KEEP_MS: u64 = 7 * 24 * 3600 * 1000;
 const DEAD_WINDOW_KEEP_MS: u64 = 24 * 3600 * 1000;
 
 pub fn windows_dir(home: &Path) -> PathBuf {
-    home.join(".asn").join("pi-windows")
+    crate::home::plugin_dir(home).join("pi-windows")
 }
 pub fn inbox_dir(home: &Path) -> PathBuf {
-    home.join(".asn").join("pi-inbox")
+    crate::home::plugin_dir(home).join("pi-inbox")
 }
 
 pub const USAGE_EXT: u64 = 3;
@@ -301,6 +301,9 @@ impl Engine for PiEngine {
     }
     fn holding(&self, id: &str) -> bool {
         super::pi_hold::holding(&self.home, id)
+    }
+    fn failed_provider(&self, sid: &str) -> Option<String> {
+        super::pi_fail::provider_of(&read_record(&windows_dir(&self.home).join(format!("{sid}.json")))?)
     }
     fn start(&self) {}
     fn stop(&self) {}

@@ -57,6 +57,7 @@ impl Worker {
             if let Some(n) = d.take_spent() {
                 self.i.store.spend(&cfg, &id, n);
             }
+            self.flush_compactions(d);
         };
         let mut r = self.drive(&d, format!("{first}{}", job.text)).await;
         remember(&d);
@@ -159,9 +160,9 @@ impl Worker {
             d = self.driver_for_turn(self.base_full()).await?;
             r = self.drive(&d, format!("{first}{}", job.text)).await;
             remember(&d);
-            self.log(if r.is_ok() { "重開後恢復正常" } else { "重開後仍然登入失效" });
+            self.log(if r.is_ok() { "重開後恢復正常" } else { "重開後仍然不行" });
             let dropped = self.i.store.get(&cfg);
-            if r.as_ref().err().map(|e| e.code == "auth").unwrap_or(false) && !dropped.is_empty() {
+            if r.as_ref().err().is_some_and(|e| e.needs_login()) && !dropped.is_empty() {
                 self.log(format!("存著的對話 {dropped} 重開後仍然 401：丟掉它，改開新對話再試一次"));
                 self.i.store.clear(&cfg);
                 let prompt = admin::handover_prompt(&crate::partner::id::DisplayName::new(&cfg.name), &format!("前任的對話（{dropped}）綁著過期的登入，重開後仍然 401，已改開新對話。"), &self.history(Some(&job.id)));
@@ -272,8 +273,10 @@ impl Worker {
             self.log(format!("記不下這封開始了 id={}：{e}", job.id));
         }
         let mut keep_mark = false;
+        let doing = crate::bridge::engines::acp_doing::board().turn(self.i.cfg.key(), &job.id);
         let turn = self.run_turn(&job).await;
         let answered = turn.is_ok();
+        doing.over(answered);
         match turn {
             Ok(res) => {
                 self.end_model_trial();
@@ -335,7 +338,8 @@ impl Worker {
     }
 
     pub(super) fn drop_broken_driver(&self, code: &str) {
-        if !matches!(code, "timeout" | "turn-too-long" | "violation" | "crash" | "auth" | "quota") {
+        let exits_after_error = code == "agent" && self.i.cfg.protocol == "agy-stream";
+        if !exits_after_error && !matches!(code, "timeout" | "turn-too-long" | "violation" | "crash" | "auth" | "quota") {
             return;
         }
         let d = self.st.lock().unwrap().driver.take();

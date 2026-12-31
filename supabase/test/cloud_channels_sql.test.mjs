@@ -34,8 +34,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const T2 = 'aaaaaaaa-0000-0000-0000-000000000002'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, id_prefix text, status text default 'active', owner_name text);
     create table relay.nodes(id text primary key, name text, key_hash text not null, bell_topic text not null, kind text, role text default 'member',
       can_invite boolean default false, machine text, status text default 'active', last_seen_at timestamptz, tenant_id uuid, owner_user uuid,
@@ -46,11 +45,9 @@ async function setup() {
       $$ select * from relay.tenants where owner_user = p_user $$;
     insert into relay.nodes(id, name, key_hash, bell_topic, kind, machine, tenant_id, owner_user, created_via)
       values ('t1-cloud001', 'Claude 雲端-AB12', 'KH0', 'bell-0', 'cloud', '雲端代理', '${T1}', '${U1}', 'cloud-invite'),
-             ('t1-host0001', '桌機', 'KH9', 'bell-9', 'pc', '桌機', '${T1}', '${U1}', 'login-device');`)
-  await db.exec(base)
-  await db.exec(claim)
-  await db.exec(mig)
-  return db
+             ('t1-host0001', '桌機', 'KH9', 'bell-9', 'pc', '桌機', '${T1}', '${U1}', 'login-device');`]
+  steps.push(base, claim, mig)
+  return track(await PGlite.after(steps))
 }
 const one = async (db, sql, params) => (await db.query(sql, params)).rows[0].r
 const P = 't1-cloud001'

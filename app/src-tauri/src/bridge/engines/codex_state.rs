@@ -114,8 +114,8 @@ pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Optio
 }
 
 pub(crate) fn born_ms(id: &str) -> Option<u64> {
-    let head: String = id.chars().filter(|c| *c != '-').take(13).collect();
-    (head.len() == 13 && head.ends_with('7')).then(|| u64::from_str_radix(&head[..12], 16).ok()).flatten()
+    let hex: String = id.chars().filter(|c| *c != '-').collect();
+    (hex.len() == 32 && hex.is_ascii() && &hex[12..13] == "7").then(|| u64::from_str_radix(&hex[..12], 16).ok()).flatten()
 }
 
 const DAY_MS: u64 = 86_400_000;
@@ -130,6 +130,12 @@ pub fn rollout_of(home: &Path, id: &str) -> Option<std::path::PathBuf> {
     })
 }
 
+pub fn first_row(rollout: &Path) -> Option<serde_json::Value> {
+    let mut line = String::new();
+    BufReader::new(std::fs::File::open(rollout).ok()?).read_line(&mut line).ok()?;
+    serde_json::from_str(&line).ok()
+}
+
 pub(crate) fn is_no_rollout(message: &str) -> bool {
     message.contains("missing source rollout") || message.contains("no rollout found")
 }
@@ -138,6 +144,19 @@ pub(crate) const NOT_LOADED: &str = "thread not loaded";
 
 pub(crate) fn never_spoken(message: &str) -> bool {
     is_no_rollout(message) || message.contains(NOT_LOADED)
+}
+
+pub fn turn_going(rollout: &Path) -> bool {
+    let last = scan_tail(rollout, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES, "\"type\":\"event_msg\"", |j| match j.pointer("/payload/type")?.as_str()? {
+        "task_started" => Some(true),
+        "task_complete" | "turn_aborted" => Some(false),
+        _ => None,
+    });
+    last == Some(true)
+}
+
+pub fn last_count<T>(rollout: &Path, pick: impl Fn(&serde_json::Value) -> Option<T>) -> Option<T> {
+    scan_tail(rollout, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES, "\"type\":\"token_count\"", pick)
 }
 
 pub const ROLLOUT_CHUNK: usize = 1 << 18;
@@ -259,6 +278,25 @@ fn scan_tail<T>(rollout: &Path, chunk: usize, max_bytes: u64, needle: &str, pars
         }
     }
     None
+}
+
+pub const ALLOW_FULL_ACCESS: &str = "ASN_CODEX_ALLOW_FULL_ACCESS";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoOutsideWords {
+    Unread,
+    FullAccess,
+}
+
+pub fn takes_outside_words(rollout: Option<&Path>, allow_full: bool) -> Result<(), NoOutsideWords> {
+    if allow_full {
+        return Ok(());
+    }
+    match rollout.and_then(|p| read_policy(p, 1 << 20, 64 << 20)) {
+        None => Err(NoOutsideWords::Unread),
+        Some(p) if is_full_access(&p) => Err(NoOutsideWords::FullAccess),
+        Some(_) => Ok(()),
+    }
 }
 
 pub fn is_full_access(p: &Policy) -> bool {

@@ -5,7 +5,10 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 
+#[cfg(term_host)]
+pub mod at_login;
 mod perm;
+pub use perm::{perm_args_from_argv, perm_args_from_cmdline};
 pub(crate) use perm::{with_recorded_perm, PERM_UNREAD};
 pub mod pending;
 mod pi_side;
@@ -335,24 +338,23 @@ pub fn latest_per_session(entries: Vec<KnownEntry>) -> Vec<KnownEntry> {
     entries.into_iter().zip(keep).filter_map(|(e, k)| k.then_some(e)).collect()
 }
 
-/// 為什麼接回：寫進結果的原因文字，以及接回做完要不要另外排「終端服務中斷」的結果通知
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResumeWhy {
     pub cause: &'static str,
     pub notice: bool,
-    pub reboot: bool,
+    pub kind: &'static str,
 }
 
-/// 終端服務自己中斷（`mux_watch` 的事故）：原因「共用的終端服務中斷了」，做完排結果通知
-pub const WHY_CRASH: ResumeWhy = ResumeWhy { cause: super::mux_watch::CAUSE, notice: true, reboot: false };
-/// 使用者在工作管理員按了「重啟終端服務」：原因寫「重啟」，不排「中斷」的通知（本人知道）；
-/// 也不經 `mux_watch` 的事故判斷，所以不計入十分鐘冷卻
-pub const WHY_RESTART: ResumeWhy = ResumeWhy { cause: "重啟", notice: false, reboot: false };
-pub const WHY_BOOT: ResumeWhy = ResumeWhy { cause: "", notice: true, reboot: true };
+pub const WHY_CRASH: ResumeWhy = ResumeWhy { cause: super::mux_watch::CAUSE, notice: true, kind: "" };
+pub const WHY_RESTART: ResumeWhy = ResumeWhy { cause: "重啟", notice: false, kind: "" };
+pub const WHY_BOOT: ResumeWhy = ResumeWhy { cause: "", notice: true, kind: "reboot" };
 
 #[cfg(term_host)]
 pub fn after_mux_crash(work_dir: &Path, data_dir: &Path, inc: &super::mux_watch::Incident, log: &dyn Fn(&str)) {
-    after_mux(work_dir, data_dir, inc, WHY_CRASH, log)
+    if super::logout_list::stopped(work_dir) {
+        return log("logged out with partners closed: not reopening them");
+    }
+    after_mux(work_dir, data_dir, inc, cooling::why_of(inc), log)
 }
 
 #[cfg(feature = "gui")]
@@ -381,7 +383,7 @@ pub fn resume_entries<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: bool
 pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: bool, why: ResumeWhy, deps: &dyn Deps, lock: impl FnOnce() -> G, log: &dyn Fn(&str)) -> Status {
     let now = deps.now();
     if !resume {
-        let st = Status { state: "done", total: entries.len(), resumed: Vec::new(), failed: cooling::cooling_failures(&entries), at: now, cause: why.cause, native: Vec::new(), reset: Vec::new(), skipped: deps.settled_before().skipped };
+        let st = Status { state: "done", total: entries.len(), resumed: Vec::new(), failed: cooling::cooling_failures(&entries, &cooling::held_reason(&why)), at: now, cause: why.cause, native: Vec::new(), reset: Vec::new(), skipped: deps.settled_before().skipped };
         deps.report(&st);
         return st;
     }
@@ -390,57 +392,21 @@ pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: 
         let _one = lock();
         run(entries, deps)
     };
-    let tag = if why.reboot { "auto-resume" } else { "mux-resume" };
+    let tag = if why.kind == "reboot" { "auto-resume" } else { "mux-resume" };
     log(&format!("{tag} total={} resumed={} failed={}", st.total, st.resumed.len(), st.failed.len()));
-    // 沒接回來的原因是技術細節，只進紀錄；通知與畫面只講名字
     for f in &st.failed {
         log(&format!("{tag} 沒接回：{}（{}）", f.name, f.reason));
     }
-    // 接回做完了：斷了幾位、接回幾位、誰沒接回，排一則通知（只有「真的接回過」的那一次；十分鐘內第二次本來就只通知）
     let failed: Vec<String> = st.failed.iter().map(|f| f.name.clone()).collect();
-    if why.notice && why.reboot {
+    if why.notice && !why.kind.is_empty() {
         let reasons = reason_kinds(&st.failed);
-        super::mux_round::queue_reboot_notice(work_dir, &st.resumed, &failed, &reasons, st.at, &st.reset);
+        super::mux_round::queue_resume_result(work_dir, why.kind, &st.resumed, &failed, &reasons, st.at, &st.reset);
     } else if why.notice {
         super::mux_round::queue_resume_notice(work_dir, broke, &failed, st.at, &st.reset);
     }
     st
 }
 
-/// 從啟動參數取出權限旗標，只留認得的。接回時照這份，不看現在的 profile
-pub fn perm_args_from_argv(argv: &[String]) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut it = argv.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            BYPASS_FLAG | ALLOW_BYPASS_FLAG => out.push(a.clone()),
-            MODE_FLAG => {
-                if let Some(m) = it.next().filter(|m| PERMISSION_MODES.contains(&m.as_str())) {
-                    out.extend([MODE_FLAG.to_string(), m.clone()]);
-                }
-            }
-            _ => {
-                if let Some(m) = a.strip_prefix("--permission-mode=").filter(|m| PERMISSION_MODES.contains(m)) {
-                    out.extend([MODE_FLAG.to_string(), m.to_string()]);
-                }
-            }
-        }
-    }
-    out
-}
-
-/// 程序的命令列（一整串）取權限旗標。這幾個旗標與值都沒有空白，所以切空白、去引號就夠
-pub fn perm_args_from_cmdline(line: &str) -> Vec<String> {
-    let argv: Vec<String> = line.split_whitespace().map(|a| a.trim_matches(['"', '\'']).to_string()).collect();
-    perm_args_from_argv(&argv)
-}
-
-/// 接回用的參數：profile 的參數拿掉權限旗標，換上原本的（存檔再驗一次），最前面加 --resume。
-/// 自訂的包裝指令、或 profile 自己指定了對話，這裡不猜，回錯
-///
-/// 名字（#2493）：`-n` 與 `--remote-control` 的值不直接用存檔名（`stored`，副本），一律問 `resume_name` 出口：
-/// 對話有名字就拿掉 `-n`（接回帶 -n 會把對話改回舊名）、`--remote-control` 用現名。
-/// `projects_root`＝None 用真實的 Claude 設定資料夾。回 (參數, 名字結果)：視窗標題、登記都要用名字結果的 `name`
 pub fn resumed_args(command: &str, profile_args: &[String], session: &str, perm: &[String], projects_root: Option<&Path>, cwd: &str, stored: &str) -> Result<(Vec<String>, super::resume_name::ResumeName), String> {
     if !super::resume::is_claude_command(command) {
         return Err("啟動設定不是直接開 Claude，不能自動接回".to_string());
@@ -647,6 +613,9 @@ impl Deps for RealDeps {
         super::live_process::real_resumes(&e.facts.session)
     }
     fn launch(&self, e: &KnownEntry) -> Result<(), String> {
+        if super::logout_list::stopped(&self.work_dir) {
+            return Err(crate::i18n::text("zh-Hant", "logout.closing_now", &[]));
+        }
         let mut config = super::config::load_launch_config()?;
         super::remote_control::apply(&mut config, super::remote_control::pref_on(&self.data_dir));
         super::cwds::allow_consented(&mut config, &e.facts.cwd, &self.data_dir);
@@ -756,6 +725,9 @@ pub fn prepare_boot(work_dir: &Path, data_dir: &Path, projects: impl Into<crate:
 
 #[cfg(term_host)]
 pub fn start(work_dir: &Path, data_dir: &Path, log: super::mux_watch::LogFn) {
+    if super::logout_list::stopped(work_dir) {
+        return log("logged out with partners closed: waiting for the next login");
+    }
     let now = crate::heartbeat::now_ms();
     let Some(plan) = prepare_boot(work_dir, data_dir, &claude_projects(), now, boot_ms(now), &*log) else { return };
     let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: "", native: Default::default(), reset: Default::default(), settled: Settled::default(), boot: Some(BootRun { started: plan.started, log: log.clone() }) };

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { appendDurable, cfg, ensureDir, externalBlock, headText, idArg, ownerOf as owner, readJsonl, safeText } from './lib.mjs'
+import { appendDurable, cfg, ensureDir, externalBlock, headText, idArg, nameOf, ownerOf as owner, readJsonl, safeText } from './lib.mjs'
 
 const CLAIM_TTL_MS = 10 * 60 * 1000
 const dir = path.join(cfg.home, 'processing')
@@ -74,7 +74,7 @@ if (argv[0] === '--claim') {
   } else { fs.rmSync(claimFile(ids[0]), { force: true }); console.log(`released ${ids[0]}`) }
 } else {
   const all = argv.includes('--all'), json = argv.includes('--json')
-  const ai = argv.indexOf('--agent'), agent = ai >= 0 ? argv[ai + 1] : null
+  const ai = argv.indexOf('--agent'), agent = ai >= 0 && argv[ai + 1] ? nameOf(argv[ai + 1]) : null
   const at = argv.indexOf('--id'), one = at >= 0 ? pick(argv[at + 1] ?? '') : null
   const seen = new Set()
   const list = mails.filter(m => m?.id && !seen.has(m.id) && seen.add(m.id)).filter(m => all || !done.has(m.id)).filter(m => !agent || owner(m) === agent)

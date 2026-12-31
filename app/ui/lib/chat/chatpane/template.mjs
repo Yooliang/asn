@@ -2,7 +2,7 @@ export const CHATPANE_TEMPLATE = `
 <open-wait-pane v-if="friend && friend.pending" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :event-hub="eventHub" :active="remoteLive" :end-on-leave="viewActive !== null" @screen="onRemoteScreen" @term="v => { pendingTerm = v }"><template #keys="k"><term-key-area v-if="noBar || phone" :number-key-list="numberKeyList" :url-row="urlRow" :keys-usable="k.usable" :copy-note="copyNote" :phone="phone" @press="k.press" @copy="copyScreen" @url="onUrlRow"></term-key-area></template><slot name="msgs-tail"><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="$emit('ask-open')"></asn-ask-box></slot></open-wait-pane>
 <div class="pane chatpane" :class="classes" v-else-if="friend">
   <open-wait-pane v-if="friend.entryKind === 'process'" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :event-hub="eventHub" :active="active" @term="v => { waitTermOn = v }"></open-wait-pane>
-  <action-bar :friend="friend" :self-node="selfNode" :api="agentApi" ref="abEl" :op-line="true" @op-note="onOpNote" @op-record="onOpRecord" :active="active" :callable="!!call" :phone="phone" :term="termBar" :screen="screen" :network="network" v-if="!noBar && !isNotice && (!isRoom || opsItems.length || groupItems.length)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu" @call="startCall" @term="toggleTerm" :avatar="friendAv" :skin="skin" :show-back="showBack" @back="$emit('back')" @member="jumpMember"></action-bar>
+  <action-bar :friend="friend" :self-node="selfNode" :api="agentApi" ref="abEl" :op-line="true" @op-note="onOpNote" @op-record="onOpRecord" :active="active" :callable="!!call" :phone="phone" :term="termBar" :screen="screen" :network="network" v-if="!noBar && !isNotice && (!isRoom || opsItems.length || groupItems.length)" :ops="opsItems" :group="groupItems" @ops="pickMenu" @call="startCall" @term="toggleTerm" :avatar="friendAv" :skin="skin" :show-back="showBack" @back="$emit('back')" @member="jumpMember"></action-bar>
   <div class="chatpane-body" v-show="!waitTermOn">
   <div class="chatpane-main">
   <term-view v-if="termShown" ref="tvEl" @unsent="restoreDraft" @used="onTermUsed":api="termViewApi" :event-hub="eventHub" :partner-id="termPartnerId" :name="termViewName" :active="active" :keep="viewActive === null"></term-view>
@@ -50,6 +50,7 @@ export const CHATPANE_TEMPLATE = `
               </div>
               <div class="m-dev" v-if="m.dev && !noticeDevOf(m, isNotice)">{{ plain(m.dev) }}</div>
               <button v-if="msgQuote(m)" class="quote" type="button" :tabindex="innerTab(m)" @click="jumpTo(m, i)" :title="'跳到原訊息：' + quoteText(m, i)"><b>{{ plain(msgQuote(m).author) }}</b><span>{{ quoteText(m, i) }}</span></button>
+              <asn-doing-done v-if="doingOf(m)" :run="doingOf(m)" :tab="innerTab(m)" @size="onDoingSize"></asn-doing-done>
               <div class="l-line" v-if="isLine">
                 <div class="l-meta">
                   <span class="l-st" v-if="sentStateText(m, isRoom)" :class="[isRoom ? 'l-rd' : 'st-' + msgTier(m), { all: isRoom && m.rd && m.rd.n >= m.rd.total }]" :title="isRoom ? readTitle(m.rd) : msgStatusTip(m)" :aria-label="isRoom ? readLabel(m.rd) : msgStatusTip(m)">{{ sentStateText(m, isRoom) }}</span>
@@ -98,6 +99,10 @@ export const CHATPANE_TEMPLATE = `
         </template>
         <div class="msg mine pend-msg" :class="'al-' + lay('me').align" v-for="e in pendingHere" :key="e.id" :data-pend-row="e.id">
           <div class="m-main"><div class="who" v-if="!isLine">{{ plain(meName) }}</div><div class="photos"><att-pending :e="e" :phone="phone" @act="k => onPendAct(e.id, k)" @noprev="onPendNoPrev(e.id)" @size="s => onPendSize(e.id, s)"></att-pending></div><div class="m-body" :class="'tone-' + lay('me').tone" v-if="e.caption">{{ e.caption }}</div></div>
+        </div>
+        <div class="msg doing-row" :class="'al-' + lay('them').align" v-if="doingLive" :key="'doing-' + doingLive.mail">
+          <div class="m-av" v-if="lay('them').avatar"><asn-avatar :src="friendAv" :friend="friend" :status="friend.status" :hue="friend.hue"></asn-avatar></div>
+          <div class="m-main"><div :class="isLine ? 'l-name' : 'who'">{{ plain(friend.nick) }}</div><asn-doing :run="doingLive" :now="doingNow" @size="onDoingSize"></asn-doing></div>
         </div>
         <slot name="msgs-tail"><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="$emit('ask-open')"></asn-ask-box><asn-handover-card v-else-if="handoverShown" :busy="handoverBusy" @handover="handover(friend, $event)"></asn-handover-card></slot>
       </div>

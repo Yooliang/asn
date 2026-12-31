@@ -2,10 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAUDE_ALIAS_MODELS, launchModelChoices, switchModelsFor } from '../../ui/lib/launch/model-catalog.mjs'
+import { CLAUDE_ALIAS_MODELS, launchModelChoices } from '../../ui/lib/launch/model-catalog.mjs'
 import { CLAUDE_ALIAS_LABEL } from '../../ui/lib/launch/remote-models.mjs'
 import { CLAUDE_MODELS } from '../../ui/lib/launch/model-choices.mjs'
-import { acpSwitchChoices, opDialogText } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import * as mobileOps from '../../ui/lib/mobile/mobile-ops.mjs'
 import { ACP_ONLY_OPS, phoneOpApplies, phoneOpsRows } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { manageItems } from '../../ui/lib/partner/archive.mjs'
@@ -14,41 +13,16 @@ import { MODEL_RE } from '../../ui/lib/partner/partner-ops.mjs'; import { jsSour
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 
-test('switchModelsFor：Claude 只有別名（fable、opus、sonnet、haiku）、Gemini 不再寫死（向本機讀）、pi 原樣回傳查到的、其他回空（手動輸入）', () => {
-  assert.equal(switchModelsFor('claude'), CLAUDE_ALIAS_MODELS)
-  assert.equal(switchModelsFor('Claude'), CLAUDE_ALIAS_MODELS, '大小寫不拘')
-  assert.deepEqual(CLAUDE_ALIAS_MODELS.map(m => m.id), ['fable', 'opus', 'sonnet', 'haiku'], 'haiku 在選項裡')
+test('Claude 的別名清單：fable、opus、sonnet、haiku，都過後台的模型名稱規則', () => {
+  assert.deepEqual(CLAUDE_ALIAS_MODELS.map(m => m.id), ['fable', 'opus', 'sonnet', 'haiku'])
   for (const m of CLAUDE_ALIAS_MODELS) { assert.match(m.id, MODEL_RE); assert.ok(m.label) }
-  assert.deepEqual(switchModelsFor('gemini'), [], '清單改向本機讀，不寫死')
-  const pi = [{ provider: 'xai', model: 'grok-4.7' }]
-  assert.equal(switchModelsFor('pi', { piModels: pi }), pi)
-  assert.deepEqual(switchModelsFor('pi'), [])
-  for (const e of ['grok', 'codex', 'acp', '', undefined]) assert.deepEqual(switchModelsFor(e), [], String(e))
 })
 
 test('手機切換模型跟電腦版同一套（#2355 P4）：Claude 四個別名、Gemini 讀摘要；手機自己的清單（PHONE_*）已拿掉', () => {
-  assert.deepEqual(CLAUDE_MODELS.map(x => x.id), switchModelsFor('claude').map(x => x.id))
-  assert.deepEqual(switchModelsFor('claude').map(x => x.id), ['fable', 'opus', 'sonnet', 'haiku'])
+  assert.deepEqual(CLAUDE_MODELS.map(x => x.id), CLAUDE_ALIAS_MODELS.map(x => x.id))
   for (const k of ['PHONE_CLAUDE_MODELS', 'PHONE_GEMINI_MODELS', 'phoneModels', 'phoneAcpList']) {
     assert.equal(k in mobileOps, false, `mobile-ops 不該再有 ${k}`)
   }
-  const gem = { node: 'H', agent: '小格', engine: 'gemini', model: 'gemini-3.8-flash-low' }
-  const list = [{ id: 'a', label: 'A' }, { id: 'gemini-3.8-flash-low', label: 'F' }]
-  assert.deepEqual(acpSwitchChoices(gem, { list }), { models: list, selected: 'gemini-3.8-flash-low' })
-  assert.deepEqual(acpSwitchChoices({ ...gem, engine: 'grok' }, { list: [] }).models, [], 'Grok 維持輸入框')
-})
-
-test('內建通道切換模型：Gemini 有清單（預設目前的，不在清單就第一個）；Grok 沒清單＝手動輸入', () => {
-  const gem = { node: 'H', agent: '小格', engine: 'gemini', model: 'gemini-3.8-flash-low' }
-  const list = [{ id: 'gemini-a', label: 'A' }, { id: 'gemini-3.8-flash-low', label: 'F' }]
-  assert.deepEqual(acpSwitchChoices(gem, { list }), { models: list, selected: 'gemini-3.8-flash-low' })
-  assert.equal(acpSwitchChoices({ ...gem, model: '' }, { list }).selected, 'gemini-a')
-  assert.deepEqual(acpSwitchChoices(gem), { models: [], selected: '' }, '沒讀到清單（手機、別台、讀不到）＝輸入框')
-  assert.deepEqual(acpSwitchChoices({ ...gem, engine: 'grok' }).models, [])
-  assert.deepEqual(acpSwitchChoices({ node: 'H', agent: 'c' }).models, [], 'Claude 不走這條')
-  assert.deepEqual(acpSwitchChoices(null).models, [])
-  assert.doesNotMatch(opDialogText('model', '小格', '', 'acp', { hasList: true }).lead, /請輸入/, '有清單就不叫人輸入代號')
-  assert.match(opDialogText('model', '小格', '', 'acp').lead, /請輸入模型代號/)
 })
 
 test('開新夥伴選型號：Claude 開成視窗放別名、Gemini 內建通道向本機讀；其他不出現', () => {
@@ -69,7 +43,6 @@ test('開新夥伴接線：第 2 頁有型號下拉（預設不指定），本�
   assert.match(js, /: remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/, '別台電腦：清單讀那台回報的摘要（P4）')
   assert.match(js, /model = launchModelPick\.value\n[\s\S]*localLaunchRequest\(auto, \{[^}]* model,/, '選了型號就帶進送出內容')
   assert.match(read('ui/lib/launch/auto-run.mjs'), /\.\.\.\(model \? \{ model \} : \{\}\)/, '有選才帶 model')
-  assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /<label class="op-field" v-if="op === 'model' && acpView\.models\.length">模型/)
   assert.match(read('src-tauri/src/launch/mod.rs'), /pub model: String,/)
 })
 
@@ -104,7 +77,7 @@ test('手機「⋯」實際項目：永遠用不到的不列，暫時不能用�
   const pi = F({ engine: 'pi' }), piOff = F({ engine: 'pi', status: 'offline' })
   const piRows = phoneOpsRows(manageItems(pi, OPS), pi)
   assert.deepEqual(keys(piRows), ['model', 'info', 'rename', 'handover', 'close', 'archive'])
-  assert.equal(piRows.find(i => i.key === 'info').ok, false)
+  assert.equal(piRows.find(i => i.key === 'info').ok, true)
   assert.equal(keys(phoneOpsRows(manageItems(piOff, OPS), piOff))[0], 'resume')
   const cloud = F({ engine: 'grok-cloud', kind: 'grok' })
   assert.deepEqual(keys(phoneOpsRows(manageItems(cloud, OPS), cloud)), ['archive'])

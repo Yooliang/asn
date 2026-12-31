@@ -164,7 +164,7 @@ function pageTwo() {
   const from = html.indexOf('<asn-vendor-login ')
   const end = html.indexOf('</asn-choice-group>', from)
   assert.ok(from > 0 && end > from, '引導畫面跟廠牌清單在同一個對話框的第 2 頁')
-  const prev = html.match(/<asn-button v-else ([^>]*)>〈 上一步<\/asn-button>/)
+  const prev = html.match(/<asn-button v-if="partnerDlg\.step > 1" ([^>]*)>〈 上一步<\/asn-button>/)
   assert.ok(prev, '清單頁的「上一步」')
   return `<div>${html.slice(from, end)}</asn-choice-group></div><asn-button class="next" :disabled="!partnerCanNext" @click="partnerNext">下一步</asn-button><asn-button class="prev" ${prev[1]}>上一步</asn-button></div>`
 }
@@ -230,6 +230,21 @@ test('#6581、#6599 真的畫面：Codex 尚未登入那列反灰、點了選不
   } finally { v.done(); await closeAll() }
 })
 
+test('#9174 等登入時才查到 Codex 接自己的供應商、不用登入：自動回來並選中 Codex', async () => {
+  openHere('out')
+  answers.ai_cli_status = () => status('out')
+  const v = await mount()
+  try {
+    await v.click(v.row('Codex').lastElementChild)
+    assert.equal(dlg.vendorLogin.state.id, 'codex')
+    answers.ai_cli_status = () => status('not_needed')
+    await v.click(v.btn('開登入視窗'))
+    assert.equal(dlg.vendorLogin.state.id, '')
+    assert.equal(dlg.partnerDlg.vendor, 'codex')
+    assert.equal(v.box.querySelector('.next').disabled, false)
+  } finally { v.done(); await closeAll() }
+})
+
 test('#6599 讀不到登入狀態不算登入好；按「回廠牌列表」「上一步」、換設備、關對話框都離開引導', async () => {
   for (const leave of ['back', 'prev', 'node', 'close']) {
     openHere('out')
@@ -269,7 +284,9 @@ test('#6581 還沒安裝的那一列就算是預設那一家，也不會顯示�
   Object.assign(dlg.partnerDlg, { open: true, node: 'self', step: 2, vendor: '', profile: 'claude' })
   const v = await mount()
   try {
-    assert.equal(v.row('Claude').disabled, true)
+    assert.ok(v.row('Claude').classList.contains('off'))
+    await v.click(v.row('Claude'))
+    assert.equal(dlg.partnerDlg.vendor, '', '點了也選不起來')
     assert.ok(!v.row('Claude').classList.contains('on'))
   } finally { v.done(); await closeAll() }
 })

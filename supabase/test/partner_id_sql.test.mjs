@@ -54,12 +54,11 @@ PGlite = await fastPGlite() // 沒裝回 null（略過實跑）；其他錯誤�
 
 test('實跑（pglite）：規則 1～4、冪等、舊名轉寄期、寄信解析', { skip: PGlite ? false : '沒有安裝 @electric-sql/pglite' }, async () => {
   const mig = sql.replace(/create extension if not exists pg_cron;[\s\S]*?\$\$\);\n/, '')
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active');
     create table relay.messages(id uuid primary key default gen_random_uuid(), from_node text, from_agent text, to_node text, to_agent text, body text);
-    insert into relay.nodes values ('N1', gen_random_uuid(), 'active'), ('N2', gen_random_uuid(), 'active');`)
-  await db.exec(mig)
+    insert into relay.nodes values ('N1', gen_random_uuid(), 'active'), ('N2', gen_random_uuid(), 'active');`, mig]
+  const db = track(await PGlite.after(steps))
   const sync = async (node, ws) => (await db.query('select public.irori_relay_partner_sync($1,$2::jsonb) r', [node, JSON.stringify(ws)])).rows[0].r
   const q = async (text, args) => (await db.query(text, args)).rows
   const ids = r => Object.fromEntries(r.partners.map(p => [p.name, p.partner_id]))

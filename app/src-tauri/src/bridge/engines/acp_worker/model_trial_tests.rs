@@ -1,17 +1,18 @@
 use super::model_trial::model_refused;
-use super::{Job, Worker, WorkerError, WorkerHandle, WorkerInit};
+use super::{BoxFut, Driver, Job, MakeDriver, TurnResult, Worker, WorkerError, WorkerHandle, WorkerInit};
 use crate::bridge::engines::acp_agy::AgyDriver;
 use crate::bridge::engines::acp_approvals::Approvals;
 use crate::bridge::engines::acp_config::{normalize_worker, WorkerKey};
 use crate::bridge::engines::{acp_models, EngineEvent, PidBook};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 struct Rig {
     w: WorkerHandle,
     rx: tokio::sync::mpsc::UnboundedReceiver<EngineEvent>,
     logs: Arc<Mutex<Vec<String>>>,
     file: PathBuf,
+    when_recorded: Arc<Mutex<Vec<(bool, bool)>>>,
     _dir: tempfile::TempDir,
 }
 
@@ -20,6 +21,10 @@ fn key() -> WorkerKey {
 }
 
 fn rig(protocol: &str, reject: &str, before: Option<&str>) -> Rig {
+    rig_with(protocol, reject, before, Arc::new(|a| Arc::new(AgyDriver::new(a))))
+}
+
+fn rig_with(protocol: &str, reject: &str, before: Option<&str>, make_driver: MakeDriver) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join(acp_models::MODELS_FILE);
     if let Some(m) = before {
@@ -37,15 +42,25 @@ fn rig(protocol: &str, reject: &str, before: Option<&str>) -> Rig {
     env.push(("FAKE_AGY_REJECT_MODEL".into(), reject.into()));
     let logs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![]));
     let sink = logs.clone();
+    let (me, when_recorded) = (Arc::new(OnceLock::<Weak<Worker>>::new()), Arc::new(Mutex::new(vec![])));
+    let (look, seen) = (me.clone(), when_recorded.clone());
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let w = Worker::new(WorkerInit {
         cfg: Arc::new(cfg),
         env: Arc::new(env),
-        log: Arc::new(move |m| sink.lock().unwrap().push(m)),
+        log: Arc::new(move |m| {
+            if m.contains("啟動成功，已記下") {
+                if let Some(w) = look.get().and_then(Weak::upgrade) {
+                    let s = w.st.lock().unwrap();
+                    seen.lock().unwrap().push((s.driver.is_some(), s.model_trial.is_some()));
+                }
+            }
+            sink.lock().unwrap().push(m)
+        }),
         approvals: Approvals::new(),
         notify: Arc::new(|_| {}),
         store: super::Store::open(dir.path().join(super::SESSIONS_FILE), Arc::new(|_| {})),
-        make_driver: Arc::new(|a| Arc::new(AgyDriver::new(a))),
+        make_driver,
         events: tx,
         pids: PidBook::new(dir.path()),
         handoff_dir: None,
@@ -53,7 +68,8 @@ fn rig(protocol: &str, reject: &str, before: Option<&str>) -> Rig {
         real_home: dir.path().to_path_buf(),
         record_model_on_start: Some(file.clone()),
     });
-    Rig { w, rx, logs, file, _dir: dir }
+    me.set(Arc::downgrade(&w)).unwrap();
+    Rig { w, rx, logs, file, when_recorded, _dir: dir }
 }
 
 impl Rig {
@@ -90,6 +106,50 @@ async fn _6640_啟動後馬上因型號被拒而結束_記錄回到原本的樣�
         r.w.start();
         r.wait_log("saved model taken back").await;
         assert_eq!(r.recorded().as_deref(), before);
+    }
+}
+
+struct GoneAtOnce(Arc<dyn Fn(String) + Send + Sync>);
+
+impl Driver for GoneAtOnce {
+    fn session_id(&self) -> String {
+        String::new()
+    }
+    fn resume_lost(&self) -> bool {
+        false
+    }
+    fn alive(&self) -> bool {
+        false
+    }
+    fn touch(&self) {}
+    fn start(&self) -> BoxFut<'_, Result<(), WorkerError>> {
+        Box::pin(async move {
+            (self.0)("fatal: unknown model m-new".into());
+            Ok(())
+        })
+    }
+    fn turn(&self, _t: String, _a: u64, _b: u64) -> BoxFut<'_, Result<TurnResult, WorkerError>> {
+        Box::pin(async { Err(WorkerError::new("crash", "沒在跑")) })
+    }
+    fn stop(&self) {}
+}
+
+#[tokio::test]
+async fn _6640_型號先記好_試用先開始_才開始收信() {
+    let r = rig("agy-stream", "", None);
+    r.w.start();
+    r.wait_log("啟動成功，已記下").await;
+    assert_eq!(*r.when_recorded.lock().unwrap(), [(false, true)]);
+}
+
+#[tokio::test]
+async fn _6640_還沒開始收信行程就先結束_型號一樣收回() {
+    for before in [None, Some("m-old")] {
+        let r = rig_with("agy-stream", "", before, Arc::new(|a| Arc::new(GoneAtOnce(a.on_exit))));
+        r.w.start();
+        r.wait_log("saved model taken back").await;
+        assert_eq!(r.recorded().as_deref(), before);
+        assert!(r.w.st.lock().unwrap().driver.is_none());
     }
 }
 
@@ -196,4 +256,33 @@ fn _6640_收回只收回自己寫的那一筆_中途換過型號就不動() {
     assert!(acp_models::take_back(&file, &key(), "m-pick", None).unwrap());
     let left = acp_models::read(&file).unwrap();
     assert_eq!((left.len(), left.get(&other).map(String::as_str)), (1, Some("m-other")));
+}
+
+#[tokio::test]
+async fn _9262_起來以後才說型號不對_也記下原本選的_自己換過型號就清掉() {
+    use crate::bridge::engines::acp_missed::MISSED_FILE;
+    for here in [true, false] {
+        let mut r = rig("agy-stream", "m-new@turn", None);
+        if here {
+            r.w.model_chosen_here();
+        }
+        r.w.start();
+        r.wait_log("啟動成功，已記下").await;
+        assert!(!r.mail("m1", "你好").await);
+        let noted = || std::fs::read_to_string(r._dir.path().join(MISSED_FILE)).is_ok_and(|t| t.contains("m-new"));
+        assert_eq!(noted(), here);
+        r.w.save_model(&r.file, "m-pick");
+        assert!(!noted());
+    }
+}
+
+#[tokio::test]
+async fn _9262_沒起來以後同一個型號自己又起來了_不留記錄() {
+    use crate::bridge::engines::acp_missed::{note, MISSED_FILE};
+    let r = rig("agy-stream", "", None);
+    r.w.model_chosen_here();
+    note(r._dir.path(), &key(), "m-new").unwrap();
+    r.w.start();
+    r.wait_log("啟動成功，已記下").await;
+    assert!(!std::fs::read_to_string(r._dir.path().join(MISSED_FILE)).unwrap().contains("m-new"));
 }

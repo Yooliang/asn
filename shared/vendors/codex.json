@@ -28,12 +28,12 @@
           "status": "done"
         },
         "open-remote": {
-          "status": "todo",
-          "why": "遠端清單不列 Codex"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試"
         },
         "pick-model": {
           "status": "done",
-          "why": "只有在那台電腦前"
+          "why": "在那台電腦前能選；從別台選也寫好了，跟著從別台開的入口一起先關著"
         },
         "mail-in": {
           "status": "done",
@@ -70,8 +70,8 @@
           "status": "done"
         },
         "slash": {
-          "status": "todo",
-          "why": "只當一般文字送過去"
+          "status": "ready",
+          "why": "寫好了；可以用 /compact、/review、/status、/rename，其他的先擋下並說明。入口先關著等真機試"
         },
         "rename": {
           "status": "ready",
@@ -108,12 +108,12 @@
           "why": "寫好了；入口先關著等真機試"
         },
         "auto-handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試"
         },
         "adopt": {
-          "status": "todo",
-          "why": "Linux 查過做得到，還沒寫",
+          "status": "ready",
+          "why": "寫好了，Linux 用真的 Codex 試過；入口先關著等真機試",
           "issues": [
             4976
           ]
@@ -152,8 +152,8 @@
           "why": "寫好了；入口先關著等真機試"
         },
         "subagents": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "子代理寫好了；入口先關著等真機試，背景指令還看不到"
         },
         "stuck": {
           "status": "todo",

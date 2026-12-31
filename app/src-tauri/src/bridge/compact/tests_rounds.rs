@@ -9,17 +9,14 @@ const MIN: u64 = 60_000;
 const N: u32 = 2;
 const S1: &str = "sess-0001-aaaa";
 
-/// 一個視窗：已壓縮 `count` 次、最近一筆壓縮標記在 `marker`、外掛讀那個用量的時間是 `at`（狀態檔的 ctxAt）、用量 `pct`
 fn win(count: u32, marker: u64, at: u64, pct: u8) -> Win {
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at }), last_compact_ms: marker }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at }), last_compact_ms: marker, own_quota: None }
 }
-/// 從來讀不到用量的視窗
 fn blind(count: u32) -> Win {
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: 0 }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: 0, own_quota: None }
 }
-/// 這一刻讀不到用量（狀態檔剛好寫到一半、剛好過期……）的視窗；最近一筆壓縮標記在 `marker`
 fn dark(count: u32, marker: u64) -> Win {
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: marker }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: marker, own_quota: None }
 }
 fn go(t: &mut Tracker, w: &Win, now: u64) -> Vec<Act> {
     t.step(&Input { wins: std::slice::from_ref(w), enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual: &[], now })
@@ -210,4 +207,15 @@ fn _2705_門檻和畫面端紅色橫幅同一個數字() {
     let value: String = line.split('=').nth(1).unwrap_or("").trim_start().chars().take_while(char::is_ascii_digit).collect();
     assert_eq!(value.parse::<u8>().ok(), Some(CONTEXT_CALL_PCT), "兩邊的門檻要一起改：{line}");
     assert_eq!(CONTEXT_CALL_PCT, 80);
+}
+
+#[test]
+fn _8809_時間往回調_讀不到用量的照樣十分鐘就改看壓縮次數() {
+    let mut s = Seen::default();
+    let back = T0 - 8 * 60 * MIN;
+    s.read(T0, Some(Ctx { pct: 92, at: T0 }), 0);
+    assert_eq!(s.read(T0, None, 0), Gauge::Stale);
+    assert_eq!(s.read(back, None, 0), Gauge::Stale);
+    assert_eq!(s.read(back + GAP_MS - 1, None, 0), Gauge::Stale);
+    assert_eq!(s.read(back + GAP_MS, None, 0), Gauge::Missing);
 }
