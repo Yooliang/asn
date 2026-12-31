@@ -84,3 +84,24 @@ fn _8607_停在哪個畫面寫給名單看_恢復就拿掉_兩版一樣() {
         assert!(!file.exists());
     }
 }
+
+#[test]
+fn _6440_別家的視窗停在哪個畫面也寫給名單看_走了就拿掉() {
+    let _queue = queue_guard();
+    let rig = session_rig();
+    for s in rig.svc.inner.lock().unwrap().sessions.iter_mut() {
+        (s.kind, s.profile, s.engine) = ("window".into(), "window".into(), "codex".into());
+    }
+    *rig.runner.inner.screen.borrow_mut() = include_str!("../../tests/fixtures/term-screens/codex-approve-command.txt").into();
+    let asn = tempfile::tempdir().unwrap();
+    let file = asn.path().join(crate::bridge::roster::SCREEN_DIR).join(format!("{LOOP_SID}.json"));
+    let mut watch = ScreenLoop::new(false, Some(asn.path().into()), None);
+    for now in [1_000_000, 1_100_000] {
+        watch.tick(&rig.svc, now, false, None, &|_, _| {});
+        let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!((saved["code"].as_str(), saved["at"].as_u64()), (Some("permission"), Some(now)), "停多久都一直更新，名單才不會當成過期");
+    }
+    *rig.runner.inner.screen.borrow_mut() = include_str!("../../tests/fixtures/term-screens/codex-lookalike-numbered-reply.txt").into();
+    watch.tick(&rig.svc, 1_160_000, false, None, &|_, _| {});
+    assert!(!file.exists());
+}
