@@ -5,6 +5,7 @@ import { pushNoticeIfDue } from "./notice_push.ts";
 import type { PushDeps } from "./push_ctl.ts";
 import { NODE_ID_RE, SIGN_PUB_RE, UUID_RE as UUID } from "./id_format.ts";
 import { rpcCall } from "./rpc_call.ts";
+import { b64uBytes } from "./signal.ts";
 
 export const WEB_HEADER = "x-asn-web";
 export const WEB_FORBIDDEN = "web_forbidden";
@@ -506,10 +507,8 @@ function keyRefused(action: string, error: unknown, d: Record<string, unknown> |
   return { status: 500, body: { error: "internal" }, bellTopics: [] };
 }
 
-const newLedgerKey = (): string => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-
 async function webLedgerKey(deps: Pick<WebDeps, "rpc">, who: { user: AuthUser; sessionId: string }): Promise<ActionReply> {
-  const { data, error } = await deps.rpc("asn_relay_web_ledger_key", { p_user: who.user.id, p_session: who.sessionId, p_secret: newLedgerKey() });
+  const { data, error } = await deps.rpc("asn_relay_web_ledger_key", { p_user: who.user.id, p_session: who.sessionId, p_secret: b64uBytes(crypto.getRandomValues(new Uint8Array(32))) });
   const d = asRecord(data);
   if (!error && typeof d?.id === "string" && typeof d.key === "string") return { status: 200, body: { id: d.id, key: d.key }, bellTopics: [] };
   return keyRefused("web_ledger_key", error, d);
