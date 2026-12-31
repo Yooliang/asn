@@ -116,13 +116,13 @@ test('_2702_關掉的狀態_重開仍關著_原因消失才清記錄_還不知�
   const s1 = createLocalNoticeStore({ storage: store })
   const [row] = buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES, dismissed: s1.st })
   s1.dismiss(row)
-  const s2 = createLocalNoticeStore({ storage: store })   // 重開
+  const s2 = createLocalNoticeStore({ storage: store })
   assert.deepEqual(buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES, dismissed: s2.st }), [])
-  s2.prune({ unnumberedList: null })   // 名單還沒載入：不能一開機就把記錄洗掉
+  s2.prune({ unnumberedList: null })
   assert.equal(readDismissed(store).unnumbered, unnumberedBatchKey(U3))
   s2.prune({ unnumberedList: U3 })
   assert.equal(readDismissed(store).unnumbered, unnumberedBatchKey(U3), '原因還在，記錄留著')
-  s2.prune({ unnumberedList: [] })   // 它們都拿到編號了
+  s2.prune({ unnumberedList: [], friends: U3.map(u => ({ node: u.node, agent: u.name, partnerId: 'p_1', status: 'online' })) })
   assert.equal(readDismissed(store).unnumbered, '', '原因消失，記錄清掉')
   assert.equal(buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES, dismissed: s2.st }).length, 1, '之後又出現同一批，是新的狀況，要再提醒')
   assert.deepEqual(pruneDismissed({ keyless: 'x', unnumbered: 'y' }, { keyless: { removable: [], config: [] } }), { keyless: '', unnumbered: 'y' })

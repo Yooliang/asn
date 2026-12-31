@@ -349,7 +349,7 @@ export const sync = () => {
   rosterMiss.value = core.inboxOk ? rosterWhy.value : ''
   connWhy.value = s.connWhy ?? ''
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
-  localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
+  localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value, friends: s.friends })
   launchUnseen.roster(s.friends)
   emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded && !hub.st.late, roomsFail: hub.st.err || hub.st.late, opsGoing: opShare.list(), beingViewed: beingViewed.value })
 }

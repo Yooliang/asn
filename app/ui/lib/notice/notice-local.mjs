@@ -139,23 +139,23 @@ export function buildLocalNotices({ asks = [], launch = null, keyless = null, un
   return [...rows, ...notifiedRows(notified, now, friends)]
 }
 
-export function pruneDismissed(dismissed, { keyless = null, unnumberedList = null } = {}) {
+export function pruneDismissed(dismissed, { keyless = null, unnumberedList = null, friends = [] } = {}) {
   const out = { ...readEmpty(), ...dismissed }
   if (keyless && !(keyless.removable?.length || keyless.config?.length || keyless.sameName?.length) && !keyless.stuck) out[KEYLESS_KIND] = ''
-  else if (keyless) out[KEYLESS_KIND] = shrinkRecord(out[KEYLESS_KIND], [...(keyless.removable ?? []), ...(keyless.config ?? []), ...(keyless.sameName ?? []), ...(keyless.stuck?.names ?? [])])
-  if (Array.isArray(unnumberedList) && !unnumberedList.length) out[UNNUMBERED_KIND] = ''
-  else if (Array.isArray(unnumberedList)) out[UNNUMBERED_KIND] = shrinkRecord(out[UNNUMBERED_KIND], unnumberedMembers(unnumberedList))
+  else if (keyless) out[KEYLESS_KIND] = filterRecord(out[KEYLESS_KIND], inList([...(keyless.removable ?? []), ...(keyless.config ?? []), ...(keyless.sameName ?? []), ...(keyless.stuck?.names ?? [])]))
+  if (Array.isArray(unnumberedList)) out[UNNUMBERED_KIND] = filterRecord(out[UNNUMBERED_KIND], notFixedYet(unnumberedList, friends))
   return out
 }
-/** 名單縮水（有人補好、拿到編號）時，把記錄收成「記錄 ∩ 現有成員」：修好又壞的同一位不會被當成舊成員而不再提醒 */
-const shrinkRecord = (recorded, members) => {
-  if (!recorded) return ''
-  const now = new Set(members)
-  return String(recorded).split(SEP).filter(m => now.has(m)).join(SEP)
+const filterRecord = (recorded, keep) => String(recorded ?? '').split(SEP).filter(m => m && keep(m)).join(SEP)
+const joinRecord = (recorded, batch) => sortedUnique([...String(recorded ?? '').split(SEP), ...String(batch ?? '').split(SEP)].filter(Boolean)).join(SEP)
+const inList = members => { const now = new Set(members); return m => now.has(m) }
+const onlineNumbered = friends => unnumberedMembers((Array.isArray(friends) ? friends : []).filter(f => f?.partnerId && f.status !== 'offline').map(f => ({ node: f.node, name: f.agent })))
+const notFixedYet = (list, friends) => {
+  const now = inList(unnumberedMembers(list)), fixed = inList(onlineNumbered(friends))
+  return m => now(m) || !fixed(m)
 }
 const readEmpty = () => ({ [KEYLESS_KIND]: '', [UNNUMBERED_KIND]: '' })
 
-/** 按了動作之後的確認框內容（位置 B）：id＝fill／remove；回 { text, yes, danger }。寫明會動到哪幾位、做什麼、可不可以還原 */
 export function confirmOf(id, keyless) {
   if (id === 'fill') {
     const c = [...new Set(keyless?.config ?? [])]
@@ -188,7 +188,7 @@ export function createLocalNoticeStore({ reactive = x => x, storage = undefined 
   const save = () => void writeDismissed(st, store)
   return {
     st,
-    dismiss(row) { if (row && row.kind in st) { st[row.kind] = row.batch; save() } },
+    dismiss(row) { if (row && row.kind in st) { st[row.kind] = joinRecord(st[row.kind], row.batch); save() } },
     prune(inputs) {
       const next = pruneDismissed(st, inputs)
       let changed = false
