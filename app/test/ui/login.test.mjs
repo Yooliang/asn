@@ -110,7 +110,7 @@ test('守門：沒登入或沒有節點金鑰時，名單視窗轉去登入畫�
   assert.ok(hub.slice(a, b).includes("location.replace('../login/login.html')"))
   const lib = srcModule('lib.rs')
   assert.ok(lib.includes('needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in || account::shot_without_login(&app.data_dir, app.shot.is_some()))'))
-  assert.ok(lib.includes('account::drop_old_skip(&data_dir, shot.is_some());'), '以前按過的記號，開起來就清掉')
+  assert.ok(lib.includes('account::drop_old_skip(&desktop_dir, shot.is_some());'), '以前按過的記號，開起來就清掉')
   assert.doesNotMatch(read('ui/pages/login/login.html'), /不登入|skip/)
   assert.ok(lib.includes('is_some() && handle.state::<auth::AuthState>().status().signed_in'), '已登入的舊電腦每次啟動在背景再綁一次')
 })

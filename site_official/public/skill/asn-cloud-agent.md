@@ -1606,12 +1606,15 @@ async function syncUsage(agents) {
   const rows = new Map(agents.map((agent, i) => [agent.name, usageRow(cfg.names[i])]).filter(([, row]) => row))
   const mark = JSON.stringify([...rows].map(([name, { age_s, ...row }]) => [name, row]))
   if (!registered || !rows.size || mark === usageSent) return
+  const last = usageSent
+  usageSent = mark
   try {
     const people = await partnersOf(agents)
     const windows = people.map(({ name, partner_id, engine, model }) => ({ name, partner_id, engine, ...(model ? { model } : {}), ...(rows.has(name) ? { session_id: rows.get(name).session_id } : {}) }))
     await api('partner_sync', { method: 'POST', body: { windows, usage: [...rows.values()] } })
-    usageSent = mark; usageWarned = false
+    usageWarned = false
   } catch (e) {
+    if (usageSent === mark) usageSent = last
     if (!usageWarned) log(`usage report failed: ${e.message}（用量回報失敗不擋收信，下一輪再試）`)
     usageWarned = true
   }
