@@ -110,7 +110,7 @@ test('固定斷言：roster_status 一定抓得到的值（從 Rust 那支函式
   assert.ok(body.length > 40, '要找得到 roster_status 函式本體')
   const got = sentStatuses([f])
   for (const must of ['stopped', 'busy', 'idle', 'login-required', 'quota']) assert.ok(got.has(must), `roster_status 要抓到：${must}`)
-  assert.ok(!got.has('unavailable'), 'Health::Unavailable 不會進名單（listed() 會把它藏掉），不能算「橋會送」')
+  assert.ok(!got.has('unavailable'), '起不來的在名單上寫「已停止」，不送 unavailable')
 })
 
 test('每個對照到的畫面狀態都有登記屬性；橋送的值只有明說讀不到的 unknown 會變成「狀態不明」（#4488）', () => {

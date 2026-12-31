@@ -33,7 +33,7 @@ mod tests {
 
     #[test]
     fn _1918_每一家自己的程式都回報登入狀態_沒有查法的照實說查不到() {
-        assert_eq!(of_this_computer().iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["mcode"]);
+        assert_eq!(of_this_computer().iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["mcode", "muse"]);
         assert_eq!(told("沒有查法"), "unknown");
     }
 
@@ -63,9 +63,9 @@ mod tests {
             let env = SystemEnv::new(dir.path().to_path_buf());
             let asked = (0..200).find_map(|_| {
                 std::thread::sleep(std::time::Duration::from_millis(50));
-                Some(env.own_logins()).filter(|all| !all[0].1.is_empty())
+                env.own_logins().into_iter().find(|(id, told)| id == "mcode" && !told.is_empty())
             });
-            assert_eq!(asked, Some(vec![("mcode".to_string(), "out")]), "帶著別的程式的金鑰去問，會問成登入了");
+            assert_eq!(asked, Some(("mcode".to_string(), "out")), "帶著別的程式的金鑰去問，會問成登入了");
             return;
         }
         let recorded: Value = serde_json::from_str(include_str!("../../../tests/fixtures/mcode-acp/0.9.2.json")).unwrap();
