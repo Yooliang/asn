@@ -25,10 +25,7 @@ PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec('create schema relay;')
-  await db.exec(prev)
-  await db.exec(sql)
+  const db = track(await PGlite.after(['create schema relay;', prev, sql]))
   const clean = async models => (await db.query('select relay.sanitize_launcher_models($1::jsonb) r', [JSON.stringify(models)])).rows[0].r
   return { db, clean }
 }

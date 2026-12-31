@@ -223,7 +223,7 @@ const GATES = {
     'local: caps.hostAgents,', 'if (keepsVoiceCfg(caps)) void refreshVoice()', 'if (caps.hostAgents) void agentInstall.load()',
     'const guideCtx = q => ({ hosts: caps.hostAgents,',
   ],
-  'ui/lib/account/login-panel.mjs': ['if (!props.autostart) return;'],
+  'ui/lib/account/login-panel.mjs': ['if (!phone.value) void closing.look()'],
   'ui/lib/roster/narrow-profile.mjs': ['<logout-panel :account="acct.signed_in" :autostart="autostart"'],
   'ui/lib/settings/settings-panel.mjs': [':me-av="meAv" :autostart="caps.autostart"'],
   'ui/pages/list/ads-terms.mjs': ['if (isPhone) return\n  if (info.shot) return'],
