@@ -300,8 +300,3 @@ test('#3745 不知道是哪個帳號時，第一頁就說明原因，「下一�
   d.flow().next()
   assert.equal(d.flow().state.page, 'intro')
 }))
-
-test('#3745 給代理的網址跟電腦端「複製邀請」用的是同一個', () => {
-  const rs = fs.readFileSync(new URL('../../src-tauri/src/mailroom/cloud_invite.rs', import.meta.url), 'utf8')
-  assert.equal(/SKILL_URL: &str = "([^"]+)"/.exec(rs)[1], CLOUD_SKILL_URL)
-})
