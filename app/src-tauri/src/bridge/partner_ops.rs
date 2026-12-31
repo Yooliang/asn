@@ -5,8 +5,6 @@ use crate::partner::record::{Partner, ProcRef};
 use super::engines::acp_admin::AcpAdmin;
 use super::engines::acp_config::WorkerKey;
 use super::engines::pi_session::PI_PROC_STEMS;
-#[cfg(test)]
-use super::engines::pi_session::looks_like_pi_sid;
 use super::roster;
 use crate::bridge::name_gate::{is_compliant, same_name};
 use crate::launch::config::{canonical_launch_cwd, check_launch, LaunchConfig, LaunchReq};
@@ -436,8 +434,6 @@ pub(crate) const WAKE_UNCONFIRMED: &str = "視窗已送出，但一直沒看到�
 const NO_RECORD: &str = "找不到原本的對話紀錄，只能開新的夥伴";
 const NO_SESSION_ID: &str = "這位夥伴沒有可接回的對話，只能開新的夥伴";
 const SESSION_OWNED: &str = "這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴";
-pub(crate) const PI_NEVER_TALKED: &str = "這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴";
-pub(crate) const PI_NO_AGENT_DIR: &str = "找不到 pi 的設定資料夾，沒辦法接回這段對話；如果 pi 的設定不在預設位置，請設定 PI_CODING_AGENT_DIR 後重開 ASN";
 
 fn failed(detail: impl Into<String>) -> OpResult {
     OpResult { status: "failed", detail: detail.into(), result: None }

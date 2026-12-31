@@ -51,7 +51,6 @@ const BYPASS_FLAG: &str = "--dangerously-skip-permissions";
 const ALLOW_BYPASS_FLAG: &str = "--allow-dangerously-skip-permissions";
 const MODE_FLAG: &str = "--permission-mode";
 
-const ENGINE_MANUAL: &str = "這種夥伴還不會自動接回，請手動喚醒";
 const TOO_MANY: &str = "一次要接回的夥伴太多，這位請手動喚醒";
 const NOT_SEEN: &str = "視窗開了，但一直沒看到它上線，可能停在確認畫面，請到它的視窗看一下";
 const NOT_SEEN_SHOWN: &str = "視窗開了，但一直沒看到它上線，可能停在確認畫面。它原本是隱藏的，已經把它的視窗顯示出來，請到它的視窗看一下";
@@ -187,7 +186,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
         }
         let mut fail = |st: &mut Status, why: String| st.failed.push(Failed { name: e.name.clone(), reason: why });
         if !resumable(&e.engine) {
-            fail(&mut st, ENGINE_MANUAL.to_string());
+            fail(&mut st, crate::i18n::text("zh-Hant", "partner.resume_by_hand", &[]));
             continue;
         }
         if i >= MAX_ENTRIES {
@@ -648,7 +647,7 @@ impl Deps for RealDeps {
     }
     fn still_starting(&self, e: &KnownEntry) -> bool {
         if is_pi(e) {
-            return pi_side::Pi::real().starting(e);
+            return pi_side::Pi::real().starting(e, self.launched.pid_of(e));
         }
         super::live_process::real_resumes(&e.facts.session)
     }

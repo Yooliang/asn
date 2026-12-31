@@ -59,6 +59,7 @@ fn _7863_正在開的_pi_照命令列帶的對話檔認_別段對話與別種程
     let line = format!("node /usr/bin/pi -e ext.ts --approve --session {file}");
     assert!(held_by_process(&os("node", &line, None), file));
     assert!(held_by_process(&os("node.exe", &format!("\"C:\\n\\node.exe\" cli.js \"--session\" \"{file}\""), None), file), "Windows 的命令列有引號");
+    assert!(held_by_process(&os("node.exe", r"node cli.js --session C:\Users\U\a.jsonl", None), "c:/users/u/a.jsonl"), "同一個檔，斜線與大小寫寫法不同");
     assert!(!held_by_process(&os("node", &line, None), "/home/u/other.jsonl"));
     assert!(!held_by_process(&os("vim", &line, None), file));
 }
@@ -71,12 +72,12 @@ fn _7863_對話檔要檔名與檔頭的編號都對_不只一份就不猜() {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(format!("{stamp}_{SID}.jsonl")), format!("{}\n", json!({ "type": "session", "id": head, "cwd": "/w" }))).unwrap();
     };
-    assert_eq!(no_record_reason(d.path(), SID), Some(PI_NO_AGENT_DIR));
+    assert_eq!(no_record_reason(d.path(), SID), Some(no_agent_dir()));
     put("--w--", "2026-12-27T01-00-00-000Z", SID);
     let f = find(d.path(), SID).expect("剛好一份");
     assert_eq!((f.session_id.as_str(), f.cwd.as_str()), (SID, "/w"));
     assert_eq!(no_record_reason(d.path(), SID), None);
-    assert_eq!(no_record_reason(d.path(), "01a19067-d6cf-72d2-8995-c9e714ffa73c"), Some(PI_NEVER_TALKED));
+    assert_eq!(no_record_reason(d.path(), "01a19067-d6cf-72d2-8995-c9e714ffa73c"), Some(never_talked()));
     put("--x--", "2026-12-27T02-00-00-000Z", SID);
     assert!(find(d.path(), SID).is_none());
 }
