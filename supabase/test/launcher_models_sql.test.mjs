@@ -38,11 +38,10 @@ PGlite = await fastPGlite() // 沒裝回 null（略過實跑）；其他錯誤�
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 async function setup(extra = sql) {
-  const db = track(new PGlite())
-  await db.exec(`create schema relay; create table relay.nodes(id text primary key, status text default 'active', can_invite boolean default false, can_roster boolean default true, launcher jsonb, launcher_at timestamptz);
-    insert into relay.nodes(id) values ('W');`)
-  await db.exec(prev) // 先裝舊版（跟正式庫現況一樣），再套新的
-  await db.exec(extra)
+  const steps = [`create schema relay; create table relay.nodes(id text primary key, status text default 'active', can_invite boolean default false, can_roster boolean default true, launcher jsonb, launcher_at timestamptz);
+    insert into relay.nodes(id) values ('W');`]
+  steps.push(prev, extra)
+  const db = track(await PGlite.after(steps))
   const set = async l => (await db.query('select public.asn_relay_set_launcher($1, $2::jsonb) r', ['W', l === null ? null : JSON.stringify(l)])).rows[0].r
   const get = async () => (await db.query("select launcher from relay.nodes where id = 'W'")).rows[0].launcher
   return { db, set, get }

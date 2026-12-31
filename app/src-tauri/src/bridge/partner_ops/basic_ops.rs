@@ -77,7 +77,14 @@ impl PartnerOps {
     }
 
     pub(super) fn close(&self, t: &switch::Target) -> OpResult {
-        let (host, allowed, _) = match self.guard(t) {
+        if !self.env.allow_remote() {
+            return failed(CONSENT_OFF);
+        }
+        self.close_here(t)
+    }
+
+    pub(super) fn close_here(&self, t: &switch::Target) -> OpResult {
+        let (host, allowed, _) = match self.guard_here(t) {
             Ok(g) => g,
             Err(e) => return failed(e),
         };
