@@ -60,8 +60,7 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 closeAtEnd()
 
 async function boot(apply = true) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active');
     create table relay.roster(node text, name text, primary key (node, name));
     create table relay.rooms(id text primary key, last_seq bigint default 0, archived_at timestamptz, tenant_id uuid, auto_prefixes text[] default '{}');
@@ -73,9 +72,9 @@ async function boot(apply = true) {
       ('g', 'H~B1', 'member', 3, 'auto'),       -- 原本自動入群，這次不在名單
       ('g', 'H~OLD', 'member', 4, 'auto'),      -- 原本自動入群，這次不在名單
       ('g', 'H~man', 'member', 5, 'manual'),    -- 手動加入
-      ('g', 'Z~A1', 'member', 6, 'auto');       -- 別的節點`)
-  await db.exec(prevFn) // 改之前的定義
-  if (apply) await db.exec(mig)
+      ('g', 'Z~A1', 'member', 6, 'auto');       -- 別的節點`, prevFn,
+    ...(apply ? [mig] : [])]
+  const db = track(await PGlite.after(steps))
   return db
 }
 const apply = async (db, joins, ...rest) => {

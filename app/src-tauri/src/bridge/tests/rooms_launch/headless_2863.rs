@@ -63,7 +63,8 @@ fn _2863_4_config_照本機的遠端管理開關決定開不開放() {
     std::fs::write(&file, cfg.to_string()).unwrap();
     crate::test_guard::isolate_launcher_file();
     let mut env = launcher::SystemEnv::new(d.path().to_path_buf());
-    env.file = file;
+    assert!(env.file.is_none(), "平常每次讀都重找位置，開著的時候才放進舊位置的也讀得到");
+    env.file = Some(file);
     let set = |on| crate::settings::account_security::put(d.path(), "remote_launch", on).unwrap();
     set(false);
     let off = env.config(true);
