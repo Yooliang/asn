@@ -51,8 +51,7 @@ const pub = n => String(n).padStart(43, 'P')
 const CIPHER = 'FAKEcipher_' + 'x'.repeat(200)
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', owner_user uuid, name text, bell_topic text);
     create function public.asn_user_owns_node(p_user uuid, p_node text) returns boolean language sql stable as
       $$ select p_user is not null and exists (select 1 from relay.nodes n where n.id = p_node and n.status = 'active' and n.owner_user = p_user) $$;
@@ -61,8 +60,8 @@ async function boot() {
       ('PC','${T1}','${U1}','家用機','bell-PC'),
       ('PHONE','${T1}','${U1}','手機','bell-PHONE'),
       ('OTHER','${T2}','${U2}','別人的電腦','bell-OTHER'),
-      ('STRAY','${T1}',null,'沒綁帳號','bell-STRAY');`)
-  await db.exec(sql)
+      ('STRAY','${T1}',null,'沒綁帳號','bell-STRAY');`, sql]
+  const db = track(await PGlite.after(steps))
   const one = async (text, args) => (await db.query(text, args)).rows[0]
   const request = async (o = {}) => (await one('select public.asn_relay_secret_request($1,$2,$3,$4,$5) r',
     [o.node ?? 'CLOUD', o.pub ?? pub(1), o.program ?? 'git.exe', o.purpose ?? 'git push', 'ttl' in o ? o.ttl : 180])).r

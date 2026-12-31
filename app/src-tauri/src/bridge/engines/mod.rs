@@ -6,6 +6,7 @@ pub mod acp_aside;
 pub mod acp_approvals;
 pub mod acp_client;
 pub mod acp_config;
+pub mod acp_doing;
 pub mod agy_quiet;
 pub mod acp_models;
 pub mod acp_policy;
@@ -116,6 +117,14 @@ pub struct KeylessList {
     pub same_name: Vec<String>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenWindow {
+    pub pid: u32,
+    pub name: String,
+    pub cwd: String,
+    pub session_id: String,
+}
+
 const FILL_UNSUPPORTED: &str = "這類夥伴不能補設定";
 
 pub trait Engine: Send + Sync {
@@ -168,7 +177,7 @@ pub trait Engine: Send + Sync {
     fn default_window(&self) -> Option<String> {
         None
     }
-    fn window_pids(&self) -> Vec<u32> {
+    fn open_windows(&self) -> Vec<OpenWindow> {
         vec![]
     }
     fn service_pids(&self) -> Vec<u32> {
@@ -381,8 +390,11 @@ impl EngineSet {
     pub fn ack_after_reply(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.ack_after_reply())
     }
+    pub fn open_windows(&self) -> Vec<OpenWindow> {
+        self.engines.iter().flat_map(|e| e.open_windows()).collect()
+    }
     pub fn window_pids(&self) -> Vec<u32> {
-        self.engines.iter().flat_map(|e| e.window_pids()).collect()
+        self.open_windows().iter().map(|w| w.pid).collect()
     }
     pub fn service_pids(&self) -> Vec<u32> {
         self.engines.iter().flat_map(|e| e.service_pids()).collect()
