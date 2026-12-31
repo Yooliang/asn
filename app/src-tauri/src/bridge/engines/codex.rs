@@ -137,7 +137,8 @@ pub(crate) async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, S
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
-    let out = match tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), cmd.output()).await {
+    let child = crate::agent_setup::proc::spawn_retrying_busy(|| cmd.spawn()).map_err(|e| e.to_string())?;
+    let out = match tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), child.wait_with_output()).await {
         Ok(Ok(o)) => o,
         Ok(Err(e)) => return Err(e.to_string()),
         Err(_) => return Err(crate::err_code::TIMED_OUT.into()),
@@ -686,11 +687,11 @@ impl Engine for CodexEngine {
     fn holding(&self, id: &str) -> bool {
         self.i.parked.lock().unwrap().iter().any(|l| l.id == id)
     }
-    fn window_pids(&self) -> Vec<u32> {
+    fn open_windows(&self) -> Vec<super::OpenWindow> {
         let open = self.i.open_talks.lock().unwrap().clone();
-        let mut pids = super::codex_shared::window_pids(&self.i.home, &open);
-        pids.extend(self.i.seats.lock().unwrap().windows_in(&open));
-        pids
+        let mut out = super::codex_shared::windows(&self.i.home, &open);
+        out.extend(self.i.seats.lock().unwrap().windows_in(&open));
+        out
     }
     fn service_pids(&self) -> Vec<u32> {
         super::codex_shared::service_pids(&self.i.home)
