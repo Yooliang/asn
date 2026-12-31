@@ -54,6 +54,7 @@ impl PartnerOps {
             op: req.op,
             new_name: req.new_name.trim().to_string(),
             model: String::new(),
+            effort: String::new(),
             session_id: req.session_id.trim().to_string(),
             note: req.note,
             with_handoff: req.with_handoff,
