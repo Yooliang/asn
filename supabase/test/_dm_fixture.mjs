@@ -9,7 +9,7 @@ export const ME = `u:${U1}`, HIM = `u:${U2}`, AI1 = `p:${P1}`, AI2 = `p:${P2}`, 
 
 const SEED = `
   insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
-  insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '甲'), ('${T2}', '${U2}', '乙');
+  insert into relay.tenants(id, owner_user, owner_name, features) values ('${T1}', '${U1}', '甲', '{"dm_rooms": false}'), ('${T2}', '${U2}', '乙', '{"dm_rooms": false}');
   insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine, platform, kind, created_via, created_at, last_seen_at) values
     ('${PHN}', '手機', 'k1', 'bell-phn', 'member', '${T1}', '${U1}', 'active', '手機', 'android', null, null, now() - interval '100 days', now()),
     ('${PC}', '桌機', 'k2', 'bell-pc', 'member', '${T1}', '${U1}', 'active', '桌機', 'windows', 'host', null, now() - interval '100 days', now()),
@@ -32,22 +32,9 @@ export const all = async (db, sql, args = []) => (await db.query(sql, args)).row
 
 export async function dmFixture() {
   const PGlite = await fastPGlite()
-  const dumps = new Map()
-  const build = async upto => {
-    const db = new PGlite()
-    try {
-      await db.exec(SUPABASE_STUBS)
-      for (const f of migrationFiles().filter(name => upto === null || name < upto)) await db.exec(runnable(readMigration(f)))
-      await db.exec(SEED)
-      return await db.dumpDataDir('none')
-    } finally { await db.close() }
-  }
-  const dump = upto => {
-    if (!dumps.has(upto)) dumps.set(upto, build(upto))
-    return dumps.get(upto)
-  }
   const open = async ({ upto = null, mutate = {} } = {}) => {
-    const db = track(new PGlite({ loadDataDir: await dump(upto) }))
+    const steps = [SUPABASE_STUBS, ...migrationFiles().filter(name => upto === null || name < upto).map(f => runnable(readMigration(f))), SEED]
+    const db = track(await PGlite.after(steps))
     for (const [f, cut] of Object.entries(mutate)) {
       const src = readMigration(f)
       const sql = cut(src)

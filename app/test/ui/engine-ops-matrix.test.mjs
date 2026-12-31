@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MENU_KEYS, MODEL_RE, REASON, buildOpRequest, menuItems, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
+import { MENU_KEYS, MODEL_RE, REASON, buildOpRequest, infoRows, menuItems, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
+import { GUIDES } from '../../ui/lib/settings/guides.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
@@ -16,7 +17,7 @@ const MATRIX = [
   ['codex 視窗', P('小乙', 'codex'), { close: false, model: false, restart: false, handover: false }],
   ['gemini 背景工作者（ACP）', P('Gemini', 'gemini', { kind: undefined }), { close: true, model: true, restart: true, handover: true }],
   ['agy 背景工作者（ACP）', P('Agy', 'agy', { kind: undefined }), { close: true, model: true, restart: true, handover: true }],
-  ['pi 視窗（開放切換模型與關閉）', P('小丙', 'pi'), { close: true, model: true, restart: false, handover: false }],
+  ['pi 視窗（開放切換模型、換班與關閉）', P('小丙', 'pi'), { close: true, model: true, restart: false, handover: true }],
   ['grok 雲端代理（engine=grok, kind=grok）', P('ASN-開發', 'grok'), { close: false, model: false, restart: false, handover: false }],
 ]
 for (const [label, friend, want] of MATRIX) {
@@ -27,11 +28,22 @@ for (const [label, friend, want] of MATRIX) {
   })
 }
 
-test('現況：不能用的項目都有寫明原因（Codex＝尚未實機驗證；pi 開放改名、切換模型與關閉，其餘各有說明；雲端＝沒有視窗）', () => {
+test('#1918 pi 視窗的詳情：型號、資料夾、開了多久、用量都列出來，不列 Claude 外掛；電腦不在線時按不了', () => {
+  const pi = { ...P('小丙', 'pi'), deviceMod: { state: 'installed', version: '1.0.0' }, modLoaded: true }
+  const rows = Object.fromEntries(infoRows({ pid: 4001, engine: 'pi', opened_by: 'asn', shell_chain: ['asn.exe', 'pi.exe'], model: 'anthropic/claude-sonnet-5', cwd: 'D:/g/x', status: 'idle', started_at: 1798675200000, context: { used: 50000, limit: 200000, percent: 25 } }, pi).map(r => [r.label, r.value]))
+  assert.deepEqual([rows.PID, rows['模型'], rows['引擎'], rows['工作資料夾'], rows['開啟方式'], rows['外殼']], ['4001', 'anthropic/claude-sonnet-5', 'Pi', 'D:/g/x', 'ASN 開的', 'asn → pi'])
+  assert.ok(rows['開啟時間'] && /25%/.test(rows['上下文用量']), JSON.stringify(rows))
+  assert.ok(!('ASN 外掛' in rows) && !('Claude 外掛' in rows))
+  assert.equal(ok(P('小丙', 'pi', { status: 'offline' }), 'info').ok, false)
+  const said = GUIDES.flatMap(g => g.blocks).map(b => b.t ?? '').find(t => t.startsWith('「詳情」：看它用的模型'))
+  assert.ok(said && !said.includes('pi'), said)
+})
+
+test('現況：不能用的項目都有寫明原因（Codex＝尚未實機驗證；pi 開放詳情、改名、切換模型、換班與關閉，其餘各有說明；雲端＝沒有視窗）', () => {
   assert.equal(ok(P('小乙', 'codex'), 'close').reason, REASON.otherEngine)
   assert.match(REASON.otherEngine, /尚未實機驗證，暫不開放/)
   const piItems = menuItems(P('小丙', 'pi'), ctx)
-  assert.deepEqual(piItems.filter(i => i.ok).map(i => i.key).sort(), ['close', 'model', 'rename'], 'pi 可以改名（0.2 A4）、切換模型與關閉')
+  assert.deepEqual(piItems.filter(i => i.ok).map(i => i.key).sort(), ['close', 'handover', 'info', 'model', 'rename'], 'pi 可以看詳情、改名（0.2 A4）、切換模型、換班與關閉')
   assert.equal(buildOpRequest(P('小丙', 'pi'), 'rename', { newName: ' 小丁 ' }).new_name, '小丁')
   const why = piItems.filter(i => !i.ok).map(i => i.reason)
   assert.ok(why.every(r => /[一-鿿]/.test(r) && r !== REASON.otherEngine), 'pi 其餘項目各有自己的中文原因')
@@ -68,7 +80,7 @@ test('ASN 自己跑的 Grok 背景工作者（名單 engine=grok、沒有 kind�
   assert.equal(ok(worker, 'handover').ok, true)
 })
 
-test('缺口：Codex 視窗應該能「關閉」', { todo: '電腦端只會找 Claude 的視窗，Codex 沒有對應的關閉路徑' }, () => {
+test('缺口：Codex 視窗應該能「關閉」', { todo: '寫好了，入口（CODEX_MANAGE_UI）先關著，等真機試過再打開' }, () => {
   assert.equal(ok(P('小乙', 'codex'), 'close').ok, true)
 })
 

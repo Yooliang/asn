@@ -80,7 +80,7 @@ impl Worker {
         let perms = self.cfg_now().permissions.clone();
         let (d, status) = {
             let s = self.st.lock().unwrap();
-            (s.driver.clone(), s.health.name())
+            (s.driver.clone(), if s.health == super::Health::Unavailable { "stopped" } else { s.health.name() })
         };
         let rule = |c: &'static str| (c, perms.rule(c).name());
         WorkerSnapshot {
@@ -242,7 +242,6 @@ impl Worker {
 
     pub fn admin_restart(self: &Arc<Self>) -> Result<u32, String> {
         let (pid, d) = self.take_driver_for_admin()?;
-        self.st.lock().unwrap().start_error.clear();
         if let Some(d) = d {
             d.stop();
         }

@@ -22,13 +22,15 @@ pub mod grok_adopt;
 pub mod mail_notes;
 pub mod partner_queue;
 pub mod pi;
-mod pi_fail;
+pub(crate) mod pi_fail;
+pub mod pi_hold;
 pub mod pi_letters;
 #[allow(dead_code)]
 pub mod pi_control;
 #[allow(dead_code)]
 pub mod pi_adopt;
 pub mod pi_args;
+pub mod pi_session;
 pub mod rpc;
 #[cfg(all(test, desktop))]
 pub mod term_typed;
@@ -143,6 +145,9 @@ pub trait Engine: Send + Sync {
     fn letter_seen(&self, _sid: &str, _id: &str) -> Option<LetterSeen> {
         None
     }
+    fn holding(&self, _id: &str) -> bool {
+        false
+    }
     fn reads_frame(&self, _sid: &str) -> bool {
         true
     }
@@ -191,6 +196,9 @@ pub trait Engine: Send + Sync {
     }
     fn unreachable_reply(&self, _name: &str) -> Option<String> {
         None
+    }
+    fn down_windows(&self) -> Vec<Window> {
+        Vec::new()
     }
     fn down_reply(&self, _asked: &str) -> Option<String> {
         None
@@ -396,6 +404,9 @@ impl EngineSet {
     pub fn ack_after_reply(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.ack_after_reply())
     }
+    pub fn holding(&self, id: &str) -> bool {
+        self.engines.iter().any(|e| e.holding(id))
+    }
     pub fn open_windows(&self) -> Vec<OpenWindow> {
         self.engines.iter().flat_map(|e| e.open_windows()).collect()
     }
@@ -464,6 +475,11 @@ impl EngineSet {
             let g = self.cache.lock().unwrap();
             self.engines.iter().flat_map(|e| g.get(e.id()).cloned().unwrap_or_default()).collect()
         };
+        super::own_windows::keep_windows(&mut list);
+        list
+    }
+    pub fn down_windows(&self) -> Vec<Window> {
+        let mut list: Vec<Window> = self.engines.iter().flat_map(|e| e.down_windows()).collect();
         super::own_windows::keep_windows(&mut list);
         list
     }

@@ -35,9 +35,19 @@
 7. 做到一半 ASN 被重啟（#2284，`partner_ops/restart_left.rs`）：取走換班時在 ASN 資料夾的 `remote-handovers.json` 記操作編號、開始時間、有沒有動手關舊開新，回報完就刪；開機後第一次收信把以前的程序留下的回報掉（收發室在同一個程序裡重開時，還在跑的不算）：還沒動手回「失敗」（ASN 重新啟動、舊視窗沒有被 ASN 關掉），已經在關舊或開新回「未確認」。後台收下或回 400／404 就刪，其餘下次再試。本機發起的交接後台沒有那筆，不記。
 8. 做完了但結果沒送到（#8493，`bridge/result_outbox.rs`）：結果先存進 ASN 資料夾的 `unsent-op-results.json`（開窗與取消開窗是收發室資料夾的 `unsent-launch-results.json`）再送，送到才刪。沒送到隔 5、15、45 秒再送，之後每次取件補報，重開 ASN 也會補。後台只收還在處理中的那筆，重送不會生效兩次；回 404（那筆已經結束）或 400 就丟掉。
 
+### pi 換班接手（#1918，電腦端，`partner_ops/pi_handover.rs`）
+
+順序與存檔走各家共用的 `handover_with`，pi 視窗的那一份是 `PiSide`。跟 Claude 不同的地方：
+
+- 請它寫交接的信直接放進它的收信資料夾，不排在別的信後面。它的紀錄檔說那封信那一輪出錯（額度用完、沒登入、被停下），就馬上回報原因，不等滿 3 小時。
+- 等交接時進來的信搬到收信資料夾的 `held/`（`engines/pi_hold.rs`）。換成了，信跟到新的那段對話；沒換成，還給舊的；新的沒開起來，等喚醒時還在。
+- 新對話的編號由 ASN 先取好，用 `--session-id` 帶進去，所以不必猜新視窗是哪一段。第一句話放在命令列最後。
+- 型號照紀錄檔裡現在用的，讀不到才照啟動時給的；兩邊都沒有就不換班。啟動時另外給的參數不帶，結果的 `dropped_args` 只記旗標名稱。命令列裡有 `--api-key` 就不換班，因為新的拿不到那把 key。
+- 不是開在視窗裡的 pi（別的程式在用的）、沒裝 ASN 擴充的電腦，都先回報、不動舊的。
+
 ### pi 的切換模型、改名與排隊（電腦端，`engines/pi_control.rs`、`partner_ops/pi_queue.rs`）
 
-pi 視窗從遠端能做切換模型、改名和關閉。前兩種寫成請求檔交給 pi 的 ASN 擴充，擴充只在 pi 閒著時處理。
+pi 視窗從遠端能看詳情、切換模型、改名、換班和關閉。詳情只讀電腦上本來就有的視窗登記，不送給 pi；切換模型和改名寫成請求檔交給 pi 的 ASN 擴充，擴充只在 pi 閒著時處理。
 
 - pi 閒著：等擴充寫回結果，當場回報成功或原因。等到逾時 pi 剛好變忙，就算排隊；還是閒著卻沒回，收回請求，回「pi 沒有回應」。
 - pi 正在忙：回「已排隊」，並在 ASN 資料夾的 `queued-pi-ops.json` 記一筆。橋每次定時檢查都看它，ASN 重開後接著看；有畫面和沒畫面的版本走同一份（#8673）。記不下來時 `tells_failure` 是 false。
@@ -190,14 +200,15 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 | 等滿 10 分鐘，指令是 `/model` 且有參數 | 同上方「等待規則」的切換模型逾時句（與 `op: "model"` 同一份）：「等了 10 分鐘 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。沒看到確認框，就是視窗還在忙，這次沒換。」 |
 | 等待中外掛沒了、或輪到時視窗已換掉 | 「沒執行 /指令：…」 |
 
-- 沒有外掛的視窗（舊視窗、Codex、Gemini、狀態檔過期）：照舊當普通信投遞，另回一封「這個視窗沒有 ASN 外掛，/指令 只能當文字送過去」（只說一次）。
+- Codex 視窗（`ASN_CODEX_MANAGE` 打開時，`bridge/partner_ops/codex_slash.rs`＋`launch/codex_open/slash.rs`）：只收 `/compact`、`/review 要看什麼`、`/status`、`/rename 新名字`，其他的不送過去，回「在這裡不能用」和可以用的那幾個。壓縮和檢查等它閒下來才打進它的視窗（在 Codex 背景服務裡的走背景服務），打字框有草稿就不碰；檢查做完把結論寄回來，最多等 30 分鐘。狀態由 ASN 自己回答，改名走跟「改名」按鈕同一條路。
+- 沒有外掛的視窗（舊視窗、沒打開管理的 Codex、Gemini、狀態檔過期）：照舊當普通信投遞，另回一封「這個視窗沒有 ASN 外掛，/指令 只能當文字送過去」（只說一次）。
 - 同一封信處理中或已做完，再看到它不會重複執行；做完但 ack 沒成功的下一輪補 ack。
 - 往來記錄（`Dir::Op`）與內建收發室 log（`slash_command id=… window=… command=… -> ok／failed`）都有紀錄；log 不寫參數內容，只寫字數。
 
 ### 詳情結果（`partner_op_result.result`，≤4 KB）
 
 `{pid, model, effort, engine:"claude", cwd, started_at, status, opened_by:"asn"|"user", shell_chain:[程式名…], mod_installed, context?:{used, limit, percent}}`。
-pi 視窗的詳情（#6999，給切換模型的畫面標「目前」用）：`{engine:"pi", pid, model, cwd, status, effort?}`。`effort` 是登記檔記的檔位；擴充版本小於 8 時不帶這一欄，畫面就不顯示思考強度。
+pi 視窗的詳情（選單的「詳情」和切換模型的畫面標「目前」共用，#6999、#1918）：`{engine:"pi", pid, model, cwd, status, started_at, opened_by, shell_chain, term_state?, context?, effort?}`。`effort` 是登記檔記的檔位；擴充版本小於 8 時不帶這一欄，畫面就不顯示思考強度。
 pi 的切換模型（#6999）：型號與 `effort` 走同一個請求；只換 `effort` 時由那台電腦補上目前的型號。`effort` 收 off、minimal、low、medium、high、xhigh、max；型號沒有那一檔時 pi 會自動換，`result.effort` 是實際變成的那一檔。
 `shell_chain` 由外往內排（例如 `windowsterminal.exe, powershell.exe, claude.exe`），只有執行檔名稱，不含路徑與命令列參數。關閉的結果是 `{pid, kept_terminal}`。
 

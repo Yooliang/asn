@@ -49,8 +49,8 @@ pub fn ledger_said(relay_home: &Path, work_dir: &Path, node: &str, ids: &[&str],
     for f in got["found"].as_array().into_iter().flatten() {
         let Some(id) = f["id"].as_str() else { continue };
         let p = saved.iter().find(|p| p.id == id);
-        let Some(target) = read_delivered(work_dir, id).map(|d| d.target).or_else(|| p.map(|p| p.target.clone())) else { continue };
-        let mine: Vec<String> = p.and_then(|p| p.target_id.as_ref()).map(|t| format!("p:{t}")).into_iter().chain([format!("n:{node}/{target}")]).collect();
+        let Some(d) = read_delivered(work_dir, id).or_else(|| p.map(Delivered::of)) else { continue };
+        let mine: Vec<String> = p.and_then(|p| p.target_id.clone()).or(d.target_id).map(|t| format!("p:{t}")).into_iter().chain([format!("n:{node}/{}", d.target)]).collect();
         if crate::ledger_desk::seat_in(f, &mine).is_some_and(|s| s["replied"] == true) {
             said.insert(id.to_string());
         }
@@ -62,7 +62,7 @@ pub fn answer(work_dir: &Path, ledger: &crate::key_tables::MailIdSet, id: &str, 
     if replied_directly_in(work_dir, ledger, id) || answered_in(work_dir, id) {
         return Answer::Replied;
     }
-    let known = read_delivered(work_dir, id).map(|d| (d, false)).or_else(|| saved.iter().find(|p| p.id == id).map(|p| (Delivered { target: p.target.clone(), from_node: p.from_node.clone(), from_agent: p.from_agent.clone(), t0: p.t0 }, p.replied)));
+    let known = read_delivered(work_dir, id).map(|d| (d, false)).or_else(|| saved.iter().find(|p| p.id == id).map(|p| (Delivered::of(p), p.replied)));
     match known {
         None => Answer::Unknown,
         Some((_, true)) => Answer::Replied,

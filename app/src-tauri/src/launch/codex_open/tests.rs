@@ -399,8 +399,8 @@ fn 守門_兩條開窗路徑都接上_codex_唯一出口() {
 #[test]
 fn 守門_建對話的_sandbox_只准_read_only() {
     let src = crate::settings::src_scan::prod_source(include_str!("server.rs")).replace("\r\n", "\n");
-    let from = src.rfind("fn start_thread(&mut self").expect("找得到 start_thread 的實作（trait 宣告在前、實作在後）");
-    let body = &src[from..from + src[from..].find("\n    }\n").expect("start_thread 結尾")];
+    let from = src.rfind("fn start_like(&self").expect("找得到真的建對話的那一個");
+    let body = &src[from..from + src[from..].find("\n    }\n").expect("start_like 結尾")];
     let tag = "\"sandbox\": \"";
     assert_eq!(body.matches(tag).count(), 1, "thread/start 的參數只有一個 sandbox：{body}");
     let at = body.find(tag).unwrap() + tag.len();
@@ -414,9 +414,8 @@ fn 守門_建對話的_sandbox_只准_read_only() {
     }
 }
 
-// ---- 真的 app-server 轉接（用 node 假程式，沒有 node 就略過）----
 
-fn node_ok() -> bool {
+pub(super) fn node_ok() -> bool {
     let exts: &[&str] = if cfg!(windows) { &["exe", "cmd", "bat"] } else { &[""] };
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| exts.iter().any(|e| d.join(if e.is_empty() { "node".to_string() } else { format!("node.{e}") }).is_file())))
 }
@@ -434,7 +433,7 @@ else w({id:m.id,result:{}});}});
 process.stdin.on('end',()=>{fs.appendFileSync(log,'EXIT\n');process.exit(0)});
 "#;
 
-fn launch_fake(log: &std::path::Path) -> Launch {
+pub(super) fn launch_fake(log: &std::path::Path) -> Launch {
     Launch { command: "node".into(), args: vec!["-e".into(), FAKE_APP_SERVER.into(), log.to_string_lossy().into_owned()], cwd: std::env::temp_dir(), env: std::env::vars().collect(), log: std::sync::Arc::new(|_| {}) }
 }
 
@@ -516,7 +515,7 @@ fn 守門_codex_型號不在啟動參數另加() {
         assert!(!s.contains("\"-m\""), "{who} 不准另加 -m");
     }
     let server = crate::settings::src_scan::prod_source(include_str!("server.rs")).replace("\r\n", "\n");
-    let from = server.rfind("fn start_thread(&mut self").unwrap();
+    let from = server.rfind("fn start_like(&self").unwrap();
     let body = server[from..].split("\n    }\n").next().unwrap();
     assert!(body.contains("p[\"model\"] = json!(m)"), "thread/start 要帶 model：{body}");
     assert!(local.contains("ModelPlan::Open(m) => Some(m.as_str())"), "Codex 的型號要交給出口");

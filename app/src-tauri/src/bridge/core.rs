@@ -68,9 +68,10 @@ mod status_nudge; mod ledger_mail; mod ledger_nudge; mod typed_turn; pub(crate) 
 mod construct;
 mod state_files; mod reply_parts;
 mod windows_known;
+pub(crate) mod codex_known;
 pub(crate) mod marks;
 mod respond_gap;
-mod send_back_ops;
+mod send_back_ops; mod letter_ways;
 mod hand_again;
 mod seat_ops;
 mod roster_upload;
@@ -406,6 +407,7 @@ const DIRECT_NOTE: &str = "（這個視窗自己用命令列回了信，內文�
 pub struct Core {
     pub cfg: Config,
     pub(super) relay: Arc<Relay>,
+    down: Vec<Window>,
     sink: Arc<dyn WorkerSink>,
     pub parser: Parser,
     pub log: Arc<BridgeLog>,
@@ -494,6 +496,7 @@ pub struct Core {
     claude_roster: Vec<Window>,
     snapshot_err: Option<String>,
     corr: CorrLog,
+    unmoved: Arc<identity::unmoved::Unmoved>,
     identity: identity::Identity,
     partner_off: bool,
     partner_warned: bool,
@@ -583,6 +586,8 @@ pub struct Core {
     known: super::known::Known,
     pub window_probe: Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>>,
     probed: HashMap<u32, (bool, Vec<String>)>,
+    pub codex_probe: Option<codex_known::CodexProbe>,
+    codex_probed: crate::key_tables::SessionIdTable<codex_known::Opened>,
     seen_run: HashSet<PartnerId>,
     missing: HashMap<PartnerId, u64>,
     started_at: u64,
@@ -610,6 +615,7 @@ pub struct Core {
     name_rule_told: HashMap<name_notice::ToldKey, String>,
     relabel_told: HashMap<name_notice::ToldKey, (String, String)>,
     terms_noted: (Vec<crate::launch::term::term_ident::TermSeen>, u64, u64),
+    talks_moved: Vec<term_note::Moved>,
     room_gave_up: Vec<String>,
     term_noter: term_note::TermNoter,
     term_layout: term_note::TermLayout,

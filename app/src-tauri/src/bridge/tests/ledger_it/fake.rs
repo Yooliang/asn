@@ -43,11 +43,55 @@ pub(crate) struct DmFake {
     pub(crate) refuse_reason: Option<&'static str>,
     pub(crate) undone: Option<(u16, Value)>,
     pub(crate) replay: Option<Value>,
+    pub(crate) asked_rooms: Vec<(String, Value)>,
+    pub(crate) posts: Vec<Value>,
+    pub(crate) post_code: Vec<(u16, &'static str)>,
+    pub(crate) lose_answer: bool,
 }
 
 const LETTER: [&str; 12] = ["from_node", "from_agent", "to_agent", "to_partner_id", "from_partner_id", "reply_to", "kind", "from_owner", "sender_display", "sender_device", "sender_engine", "trust"];
 
 impl DmFake {
+    fn room_way(&mut self, action: &str, body: &Value) -> (u16, Value) {
+        let me = body["from_agent"].as_str().unwrap_or_default();
+        let sits = |r: &DmRoom, who: &str| r.seats.iter().any(|(id, s)| s.label == who || *id == format!("n:T/{who}"));
+        if !self.on {
+            return if action == "pair_open" { (404, json!({ "error": "not_found" })) } else { (403, json!({ "error": "not_member" })) };
+        }
+        if action == "pair_open" {
+            return match self.rooms.iter().find(|(_, r)| sits(r, me)) {
+                Some((id, _)) if body["person"] == true || body["node"] == "W" => (200, json!({ "room": id, "key": format!("n:T/{me}") })),
+                Some(_) => (404, json!({ "error": "not_found" })),
+                None => (403, json!({ "error": "forbidden" })),
+            };
+        }
+        if !self.post_code.is_empty() {
+            let (code, why) = self.post_code.remove(0);
+            return (code, json!({ "error": why }));
+        }
+        let room = body["room"].as_str().unwrap_or_default();
+        if let Some(was) = self.posts.iter().position(|p| p["client_id"] == body["client_id"]) {
+            return (200, json!({ "room": room, "seq": 900 + was as u64, "id": uid(701 + was as u32), "duplicate": true }));
+        }
+        let Some(r) = self.rooms.get(room).filter(|r| sits(r, me)) else { return (403, json!({ "error": "not_member" })) };
+        self.posts.push(body.clone());
+        if std::mem::take(&mut self.lose_answer) {
+            return (504, json!({ "error": "gateway" }));
+        }
+        (200, json!({ "room": room, "seq": r.last + self.posts.len() as u64, "id": uid(700 + self.posts.len() as u32), "mentions": [] }))
+    }
+
+    pub(crate) fn posts_as_letters(&self) -> Vec<Value> {
+        self.posts.iter().map(|p| {
+            let mut m = p.clone();
+            let r = p["room"].as_str().and_then(|r| self.rooms.get(r));
+            if let Some(l) = r.and_then(|r| r.letters.iter().find(|l| l["seq"] == p["reply_to"])) {
+                (m["reply_to"], m["to_node"], m["to_agent"]) = (l["id"].clone(), l["from_node"].clone(), l["from_agent"].clone());
+            }
+            m
+        }).collect()
+    }
+
     pub(crate) fn switched_on() -> DmFake {
         DmFake { on: true, ..Default::default() }
     }
@@ -59,6 +103,10 @@ impl DmFake {
                 said["reason"] = json!(reason);
             }
             return Some((401, said));
+        }
+        if action == "pair_open" || (action == "room_post" && body["room"].as_str().is_some_and(|r| r.starts_with("dm-"))) {
+            self.asked_rooms.push((action.to_string(), body.clone()));
+            return Some(self.room_way(action, body));
         }
         if !self.on {
             return None;

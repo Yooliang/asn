@@ -2,8 +2,8 @@ import { PI_VIA_READY } from '../../lib/core/flags.mjs'
 import { t } from '../../lib/i18n/t.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { launchSetupApi, modelsApi, piLocalApi } from './ops-transport.mjs'
-import { cliLoginApi } from '../../lib/core/tauri.mjs'
-import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
+import { cliLoginApi, linkApi } from '../../lib/core/tauri.mjs'
+import { cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
 import { cwdChoices, hasCwd, localCwds, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
 import {
@@ -11,16 +11,17 @@ import {
   remoteModelRows, foregroundOnlyProfile
 } from '../../lib/partner/partner-launch-ui.mjs'
 import {
-  launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
+  LAUNCH_MODEL_RULES, launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
 } from '../../lib/launch/remote-launch-models.mjs'
-import { launchModelChoices, vendorRows } from '../../lib/launch/model-catalog.mjs'
+import { launchModelChoices, rowsOffered, vendorRows } from '../../lib/launch/model-catalog.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
-import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piStandIn, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
+import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piStandIn, piVendorState, providerAuth, providerStates } from '../../lib/launch/pi-models.mjs'
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remoteAutoRun } from '../../lib/mobile/mobile-launch.mjs'
 import { autoRunFor, noVendorNote, signedInByCli, vendorCards } from '../../lib/launch/auto-run.mjs'
 import { PENDING_TEXT } from '../../lib/launch/remote-models.mjs'
 import { VENDOR_INSTALL_TEXT, VENDOR_LOGIN_TEXT, createVendorLogin } from '../../lib/launch/vendor-login.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
+import { GUIDE_VENDORS, guideSiteOf } from '../../lib/device/new-computer-guide.mjs'
 import { isCloudWithoutLaunchItems } from '../../lib/device/presence.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { caps } from '../../shells/current-shell.mjs'
@@ -35,25 +36,28 @@ import {
   launchPending, launchersSeen, refreshCliTools, refreshLaunchers, remoteLaunchers, remoteMachines, stateLog
 } from './launch-state.mjs'
 
-export const launchToolRows = computed(() => MODEL_CATALOG.map(m => modelUiRow(m, cliTools.value[m.toolId ?? m.id])))
+export const launchToolRows = computed(() => rowsOffered(m => Object.hasOwn(cliTools.value, m.toolId ?? m.id)).map(m => modelUiRow(m, cliTools.value[m.toolId ?? m.id])))
 export const partnerModels = computed(() => launchToolRows.value)
 export const dlgModels = computed(() => (partnerDlg.node && partnerDlg.node !== info.node ? remoteModelRows(remoteLaunchers.value[partnerDlg.node]) : partnerModels.value))
 export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', profile: 'claude', name: '', cwd: '', firstMessage: '', busy: false, error: '', modeLabel: '', step: 1, piModel: '', vendor: '', model: '', progress: null, friendId: '', named: false, round: 0 })
 export const partnerActions = computed(() => (partnerDlg.progress ? launchStage({ progress: partnerDlg.progress, canView: true }).actions : []))
 export const partnerFgOnly = computed(() => partnerDlg.node === info.node && foregroundOnlyProfile(partnerDlg.profile))
 export const dlgRow = computed(() => (partnerDlg.vendor && dlgVendors.value.find(m => m.id === partnerDlg.vendor)) || dlgModels.value.find(m => m.profileId === partnerDlg.profile))
-export const piInfo = reactive({ models: [], providers: {}, at: 0, done: false })
+export const piInfo = reactive({ models: [], providers: {}, auth: {}, at: 0, done: false })
 async function loadPiInfo(force = false) {
   if (!force && sinceMs(piInfo.at, Date.now()) < 60_000) return
   piInfo.at = Date.now()
   try { piInfo.models = cleanPiModels(await piLocalApi.piModels(force)) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
-  try { piInfo.providers = providerStates(await piLocalApi.piProviders(force)) } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); piInfo.providers = {} }
+  try {
+    const rows = await piLocalApi.piProviders(force)
+    Object.assign(piInfo, { providers: providerStates(rows), auth: providerAuth(rows) })
+  } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); Object.assign(piInfo, { providers: {}, auth: {} }) }
   piInfo.done = true
 }
 export const dlgLoginOut = ref({})
 export const dlgRemote = computed(() => !!partnerDlg.node && partnerDlg.node !== info.node)
 export const dlgRemoteLauncher = computed(() => (dlgRemote.value ? remoteLaunchers.value[partnerDlg.node] ?? null : null))
-export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.value, dlgRemoteLauncher.value) : piChoiceFor(dlgRow.value?.id, piInfo.models, piInfo.providers)))
+export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.value, dlgRemoteLauncher.value) : piChoiceFor(dlgRow.value?.id, piInfo.models, piInfo.providers, piInfo.auth)))
 const piOnlyRows = computed(() => (PI_VIA_READY && partnerDlg.node === info.node
   ? PI_ONLY_VENDORS.map(v => {
     const piHere = cliInstalled(cliTools.value, 'pi')
@@ -87,9 +91,9 @@ export const dlgVendorNote = computed(() => {
 })
 const launchModelViews = ref({})
 const remoteModelViews = ref({})
-const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex', onChange: viewsSetter(launchModelViews) })
+const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), ...LAUNCH_MODEL_RULES, onChange: viewsSetter(launchModelViews) })
 const remoteModelLoader = createModelLoader({
-  where: 'remote', vendorLabel: v => (v === 'gemini' ? 'Gemini' : v),
+  where: 'remote', ...LAUNCH_MODEL_RULES,
   fetch: async ({ force, retry }) => { if (force || retry) await refreshLaunchers(); return remoteLaunchers.value[partnerDlg.node] ?? null },
   onChange: viewsSetter(remoteModelViews),
 })
@@ -149,7 +153,11 @@ export function startVendorLogin(m) {
   if (!vendorLoginGo(m)) return
   const local = partnerDlg.node === info.node
   const install = m.badge.kind === 'missing'
-  void vendorLogin.start(m, { node: partnerDlg.node, local, device: partnerDlg.deviceLabel, install, hint: install ? installHintOf(m) : '' })
+  void vendorLogin.start(m, { node: partnerDlg.node, local, device: partnerDlg.deviceLabel, install, hint: install ? installHintOf(m) : '', site: install ? guideSiteOf(m.id, platformOf(info.node)) : null })
+}
+export function openGuideSite(site) {
+  if (!GUIDE_VENDORS.some(v => v.url === site?.url)) return
+  linkApi.openLink(site.url).catch(e => console.info('[ASN] open site failed', String(e?.message ?? e)))
 }
 watch(() => [partnerDlg.open, partnerDlg.node, partnerDlg.step], () => vendorLogin.back())
 export const partnerInTermService = computed(() => launchInTermService({ local: partnerDlg.node === info.node, run: dlgAuto.value.run, termServerActive: bridge.termServerActive }))

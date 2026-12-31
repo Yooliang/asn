@@ -5,6 +5,13 @@ import { localProfileEngine } from '../partner/partner-launch-ui.mjs'
 
 const VENDORS_BEFORE_REPORT = Object.freeze(['claude', 'gemini'])
 
+const LIST_LABELS = { gemini: 'Gemini', codex: 'Codex', muse: 'Muse Code' }
+
+export const LAUNCH_MODEL_RULES = Object.freeze({
+  vendorLabel: v => LIST_LABELS[v] ?? v,
+  narrow: v => v !== 'codex',
+})
+
 export const remoteModelVendors = launcher => {
   if (launcher?.launch_model !== true) return []
   return Array.isArray(launcher.launch_model_vendors) ? launcher.launch_model_vendors : VENDORS_BEFORE_REPORT
@@ -12,7 +19,7 @@ export const remoteModelVendors = launcher => {
 
 export function remoteLaunchModelChoice(launcher, row, run) {
   const taken = remoteModelVendors(launcher).includes(row?.id)
-  const c = launchModelChoices(row?.id, run, { engine: localProfileEngine(row?.profileId, launcher), remote: !taken })
+  const c = launchModelChoices(row?.id, run, { engine: localProfileEngine(row?.profileId, launcher) })
   return !c.show || taken ? c : { show: false, kind: '', vendor: '', models: [], note: Array.isArray(launcher?.launch_model_vendors) ? t('launch.model_not_taken') : NONE_TEXT }
 }
 

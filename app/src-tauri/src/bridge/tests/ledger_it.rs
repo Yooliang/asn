@@ -10,6 +10,7 @@ mod pi;
 mod renamed;
 mod report;
 mod respond;
+mod rooms_back;
 mod revoked;
 mod screen;
 mod tips;
@@ -29,7 +30,7 @@ const ROOM: &str = "dm-00000000000000000001";
 const HER: &str = "n:T/T-乙";
 const HIM: &str = "n:T/T-甲";
 
-fn letter(n: u32, extra: Value) -> Value {
+pub(super) fn letter(n: u32, extra: Value) -> Value {
     let mut m = mail(n, json!({ "created_at": format!("2023-11-14T22:{:02}:{:02}.000000+00:00", n / 60 % 60, n % 60), "sender_device": "工作機", "sender_engine": "claude", "from_owner": true, "voice": false }));
     for (k, v) in extra.as_object().unwrap() {
         m[k] = v.clone();
@@ -38,7 +39,7 @@ fn letter(n: u32, extra: Value) -> Value {
 }
 
 impl FakeRelay {
-    fn pair(&self, seats: &[(&str, &str)]) {
+    pub(super) fn pair(&self, seats: &[(&str, &str)]) {
         let mut s = self.st.lock().unwrap();
         s.dm.on = true;
         let seats = seats.iter().map(|(id, label)| (id.to_string(), DmSeat { label: label.to_string(), ..Default::default() })).collect();
@@ -49,7 +50,7 @@ impl FakeRelay {
         self.say_to(HER, seq, l);
     }
 
-    fn say_to(&self, seat: &str, seq: u64, mut l: Value) {
+    pub(super) fn say_to(&self, seat: &str, seq: u64, mut l: Value) {
         l["seq"] = json!(seq);
         l["seat"] = json!(seat);
         let mut s = self.st.lock().unwrap();
@@ -67,14 +68,18 @@ impl FakeRelay {
     }
 }
 
+pub(super) fn steps_in(work: &std::path::Path) -> Vec<(String, u64)> {
+    let text = std::fs::read_to_string(work.join("ledger-home/ledger/rooms").join(format!("{ROOM}.ledger.jsonl"))).unwrap_or_default();
+    text.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).map(|e| (e["e"].as_str().unwrap().to_string(), e["seq"].as_u64().unwrap())).collect()
+}
+
 impl H {
     fn ledger(&self) -> std::path::PathBuf {
         self.work.path().join("ledger-home").join("ledger")
     }
 
     fn events(&self) -> Vec<(String, u64)> {
-        let text = std::fs::read_to_string(self.ledger().join("rooms").join(format!("{ROOM}.ledger.jsonl"))).unwrap_or_default();
-        text.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).map(|e| (e["e"].as_str().unwrap().to_string(), e["seq"].as_u64().unwrap())).collect()
+        steps_in(self.work.path())
     }
 
     fn state(&self) -> Value {
