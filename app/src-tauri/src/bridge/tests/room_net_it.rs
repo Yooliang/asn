@@ -238,18 +238,97 @@ async fn _8337_外線斷了_連線一直沒接通_回答留著_接回來貼一�
     assert_eq!(posted(&h), vec!["外線斷掉時答好的".to_string()]);
 }
 
+fn ids_sent(h: &H) -> Vec<String> {
+    h.fr.st.lock().unwrap().room_posts.iter().map(|p| p["client_id"].as_str().unwrap_or("").to_string()).collect()
+}
+
+fn told_to_resend(h: &H, before: usize) -> usize {
+    h.said()[before..].iter().filter(|s| s.contains("回信沒有送出去")).count()
+}
+
 #[tokio::test]
-async fn _8337_已經送出去等不到回應_照舊不留著_只告訴視窗一次() {
+async fn _1683_已經送出去等不到回應_留著_用同一個編號再貼_不叫視窗重寄() {
     let (mut h, _) = asked(1).await;
     let (r, seen) = silent();
     let live = std::mem::replace(&mut h.core.relay, r);
     let before = h.said().len();
     answer(&mut h, "送到了", T0 + 2).await;
-    assert_eq!((seen.lock().unwrap().len(), h.core.room_outbox_len()), (1, 0));
-    assert_eq!(h.said()[before..].iter().filter(|s| s.contains("回信沒有送出去")).count(), 1, "{:?}", h.said());
+    assert_eq!((seen.lock().unwrap().len(), h.core.room_outbox_len()), (1, 1));
     h.core.relay = live;
     h.core.room_outbox_tick(T0 + 200_000).await;
-    assert!(posted(&h).is_empty(), "{:?}", posted(&h));
+    assert_eq!((posted(&h), h.core.room_outbox_len()), (vec!["送到了".to_string()], 0));
+    let first = seen.lock().unwrap()[0].clone();
+    assert!(!ids_sent(&h)[0].is_empty() && first.contains(&ids_sent(&h)[0]), "{first}");
+    assert_eq!(told_to_resend(&h, before), 0, "{:?}", h.said());
+}
+
+#[tokio::test]
+async fn _1683_可能已經貼上的_再貼時後台剛好出錯或太頻繁_照樣留著_不叫視窗重寄() {
+    for (status, fresh) in [(500, false), (429, false), (500, true)] {
+        let (mut h, _) = asked(1).await;
+        let (r, seen) = silent();
+        let live = std::mem::replace(&mut h.core.relay, if fresh { dead() } else { r });
+        let before = h.said().len();
+        answer(&mut h, "送到了", T0 + 2).await;
+        if fresh {
+            h.core.relay = silent().0;
+            h.core.room_outbox_tick(T0 + 20_000).await;
+        } else {
+            assert_eq!(seen.lock().unwrap().len(), 1);
+        }
+        h.core.relay = live;
+        h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0 + 100_000);
+        h.fr.st.lock().unwrap().room_post_status = status;
+        h.core.room_outbox_tick(T0 + 200_000).await;
+        assert_eq!((h.core.room_outbox_len(), told_to_resend(&h, before)), (1, 0), "{status} {fresh}");
+        h.fr.st.lock().unwrap().room_post_status = 0;
+        h.core.room_outbox_tick(T0 + 400_000).await;
+        assert_eq!((h.core.room_outbox_len(), told_to_resend(&h, before)), (0, 0), "{status} {fresh}");
+        assert!(ids_sent(&h).windows(2).all(|w| w[0] == w[1]), "{:?}", ids_sent(&h));
+    }
+}
+
+#[tokio::test]
+async fn _1683_閘道說不通_可能已經貼上了_一樣用同一個編號再貼() {
+    for status in [502, 503, 504] {
+        let (mut h, _) = asked(1).await;
+        let before = h.said().len();
+        h.fr.st.lock().unwrap().room_post_status = status;
+        answer(&mut h, "閘道斷在半路", T0 + 2).await;
+        assert_eq!(h.core.room_outbox_len(), 1, "{status}");
+        h.fr.st.lock().unwrap().room_post_status = 0;
+        h.core.room_outbox_tick(T0 + 20_000).await;
+        let ids = ids_sent(&h);
+        assert!(ids.len() > 1 && !ids[0].is_empty() && ids.iter().all(|i| *i == ids[0]), "{status} {ids:?}");
+        assert_eq!((h.core.room_outbox_len(), told_to_resend(&h, before)), (0, 0), "{status}");
+    }
+}
+
+#[tokio::test]
+async fn _1683_後台自己說不收或太頻繁_照舊不留_只告訴視窗一次() {
+    for status in [403, 429, 500] {
+        let (mut h, _) = asked(1).await;
+        let before = h.said().len();
+        h.fr.st.lock().unwrap().room_post_status = status;
+        answer(&mut h, "不收", T0 + 2).await;
+        assert_eq!((h.core.room_outbox_len(), told_to_resend(&h, before)), (0, 1), "{status}");
+    }
+}
+
+#[tokio::test]
+async fn _1683_一個群組一直貼不上_別的群組照貼_自己的順序不變() {
+    let (mut h, _) = asked(1).await;
+    let item = |room: &str, body: &str| json!({ "id": body, "from": "", "room": room, "seq": 1, "window": "", "member": "", "body": body, "first_failed_at": T0, "client_id": crate::relay::new_client_id() });
+    let file = json!([item("甲群", "甲一"), item("甲群", "甲二"), item("乙群", "乙一")]);
+    std::fs::write(h.work.path().join("room-reply-outbox.json"), file.to_string()).unwrap();
+    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0 + 5_000);
+    h.fr.st.lock().unwrap().room_post_status = 503;
+    h.core.room_outbox_tick(T0 + 5_001).await;
+    let tried = posted(&h).len();
+    h.fr.st.lock().unwrap().room_post_status = 0;
+    h.core.room_outbox_tick(T0 + 200_000).await;
+    assert_eq!(posted(&h)[tried..], ["乙一", "甲一", "甲二"]);
+    assert!(posted(&h)[..tried].iter().all(|b| b == "甲一"), "{:?}", posted(&h));
 }
 
 #[tokio::test]
