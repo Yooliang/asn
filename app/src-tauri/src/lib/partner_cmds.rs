@@ -84,12 +84,10 @@ pub(super) async fn partner_repo(m: State<'_, bridge::Manager>, partner_id: part
 pub(super) async fn task_manager_list(app: State<'_, App>, m: State<'_, bridge::Manager>, terms: State<'_, Arc<launch::term::LiveTerms>>) -> Result<Value, String> {
     let (work_dir, data_dir, node) = (app.work_dir.clone(), app.data_dir.clone(), app.node.clone());
     let asn_window = app.relay.as_ref().map(|r| r.window_name()).unwrap_or_default();
-    let term_rows: Vec<launch::taskmgr::TermIn> = terms.list().into_iter().map(|t| launch::taskmgr::TermIn { id: t.id, profile: t.profile, pid: t.pid, started_ms: t.started_ms, cwd: t.cwd, adopted: t.adopted }).collect();
-    // 對照表裡的夥伴視窗：只用來找「卡在接回中」的（判斷全在 taskmgr::build）
-    let partners = terms.partner_rows();
-    let mux_expected = terms.mux_expected();
-    let mut out = tokio::task::spawn_blocking(move || launch::taskmgr::collect(&work_dir, &data_dir, &node, &asn_window, term_rows, partners, mux_expected)).await.map_err(|e| e.to_string())??;
-    // Claude 視窗的列補上夥伴代號（照對話編號問目錄）：畫面上要代號的按鈕（交接）靠它，不拿名字找
+    let rows: Vec<launch::taskmgr::TermIn> = terms.list().into_iter().map(|t| launch::taskmgr::TermIn { id: t.id, profile: t.profile, pid: t.pid, started_ms: t.started_ms, cwd: t.cwd, adopted: t.adopted }).collect();
+    let term_state = launch::taskmgr::TermState { rows, partners: terms.partner_rows(), use_mux: terms.mux_expected() };
+    let engines = m.engines();
+    let mut out = tokio::task::spawn_blocking(move || launch::taskmgr::collect(&work_dir, &data_dir, &node, &asn_window, term_state, engines)).await.map_err(|e| e.to_string())??;
     let directory = m.partner_directory();
     live_partner::add_partner_ids(&mut out, &|s| directory.as_ref().and_then(|d| d.by_session(s)));
     Ok(out)
