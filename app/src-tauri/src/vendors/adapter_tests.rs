@@ -1,8 +1,9 @@
-use crate::vendor_adapter::{asn_terminal_id, by_asn_terminal_id, by_launch_key, by_program, for_asn_terminal, Resting, ADAPTERS};
+use crate::vendor_adapter::{asn_terminal_id, by_asn_terminal_id, by_launch_key, by_program, for_asn_terminal, ModelList, Resting, ADAPTERS};
 use std::collections::BTreeSet;
 
 fn table_of(id: &str) -> &'static str {
     match id {
+        "codex" => include_str!("../../../../shared/vendors/codex.json"),
         "gemini" => include_str!("../../../../shared/vendors/gemini.json"),
         "grok" => include_str!("../../../../shared/vendors/grok.json"),
         other => panic!("{other} 搬過來了，這裡也要加它的狀態表"),
@@ -23,7 +24,7 @@ fn _1917_每一家的代號_都對得到狀態表那一個檔_而且不重複() 
 
 #[test]
 fn _1917_名字要一字不差才認得() {
-    for not in ["", "AGY", "agy.exe", " agy", "Grok", "grok.exe", "claude"] {
+    for not in ["", "AGY", "agy.exe", " agy", "Grok", "grok.exe", "claude", "Codex", "codex.exe"] {
         assert!(by_program(not).is_none() && for_asn_terminal(not).is_none(), "{not:?}");
     }
     assert!(by_launch_key("agy").is_none());
@@ -31,7 +32,7 @@ fn _1917_名字要一字不差才認得() {
 
 #[test]
 fn _1917_各家自己那一側只描述_不開程式_不讀寫檔_不連線() {
-    for src in [include_str!("gemini/agy.rs"), include_str!("grok/adapter.rs"), include_str!("grok/screen.rs")] {
+    for src in [include_str!("gemini/agy.rs"), include_str!("grok/adapter.rs"), include_str!("grok/menu.rs"), include_str!("grok/screen.rs"), include_str!("codex/adapter.rs")] {
         for banned in ["std::fs", "std::process", "std::net", "tokio::", "crate::relay", "crate::launch", "crate::bridge", "WezTerm"] {
             assert!(!src.contains(banned), "{banned}");
         }
@@ -45,7 +46,7 @@ fn _1918_遠端開_asn_終端的兩個代號和顯示名照舊_別的一律不�
     for (id, _, program, _) in &rows {
         assert_eq!(by_asn_terminal_id(id).map(|a| a.program()), Some(*program));
     }
-    for not in ["", "-term", "grok", "agy-term", "claude-term", "GROK-term", "grok-term "] {
+    for not in ["", "-term", "grok", "agy-term", "claude-term", "codex-term", "GROK-term", "grok-term "] {
         assert!(by_asn_terminal_id(not).is_none(), "{not:?}");
     }
 }
@@ -69,10 +70,46 @@ fn _1918_看畫面判斷有沒有空_各家自己說_沒有規則的回沒有() 
 }
 
 #[test]
+fn _1918_選單長得不一樣的那一家自己認_給的是要按的鍵_別家走共用的判讀() {
+    let screen = "┃ 要刪掉嗎？\n┃ 1 (○) 要\n┃ 2 (●) 不要\nTab:next option";
+    let menu = by_program("grok").unwrap().menu(screen).unwrap();
+    assert_eq!((menu.text.as_str(), menu.options, menu.cursor), ("要刪掉嗎？", vec![('1', "要".to_string()), ('2', "不要".to_string())], 2));
+    let many = by_program("grok").unwrap().menu(&screen.replace("(○)", "[ ]").replace("(●)", "[x]")).unwrap();
+    assert!(many.options.is_empty() && many.text.contains("要刪掉嗎？"), "可以複選的不替人按");
+    for other in ["agy", "codex"] {
+        assert!(by_program(other).unwrap().menu(screen).is_none(), "{other}");
+    }
+}
+
+#[test]
 fn 輸入框那一行的原樣() {
     assert!(matches!(crate::vendor_grok::screen::input_box("  │ ❯         │"), Resting::Ready));
     assert!(matches!(crate::vendor_grok::screen::input_box("  │ ❯ …       │"), Resting::Ready));
     assert!(matches!(crate::vendor_grok::screen::input_box("  │ ❯ cargo test │"), Resting::Typing));
     assert!(matches!(crate::vendor_grok::screen::input_box("│ ❯ …"), Resting::Ready));
     assert!(matches!(crate::vendor_grok::screen::input_box("│ ❯ /"), Resting::Typing));
+}
+
+#[test]
+fn _1918_codex_搬過來之後_照舊不開在_asn_終端_別台也不能開它的背景夥伴() {
+    let codex = by_program("codex").unwrap();
+    assert_eq!((codex.label(), codex.launch_key()), ("Codex", "codex"));
+    assert!(for_asn_terminal("codex").is_none() && !codex.remote_background() && !codex.terminal_keeps_exit());
+    assert_eq!(codex.resting("│ ❯ │"), None);
+}
+
+#[test]
+fn _1918_列型號的指令_各家自己說() {
+    let asks: Vec<_> = ADAPTERS.iter().map(|a| (a.id(), a.model_list())).collect();
+    let ask = |args, with_stderr| ModelList { args, with_stderr };
+    assert_eq!(asks, [("codex", ask(&["debug", "models"], false)), ("gemini", ask(&["models"], false)), ("grok", ask(&["models"], true))]);
+}
+
+#[test]
+fn _1918_codex_的清單_只留給人選的_照順序_讀不懂就說原因() {
+    let codex = by_program("codex").unwrap();
+    let listed = r#"{"models":[{"slug":" b ","visibility":"list"},{"slug":"x","visibility":"hide"},{"visibility":"list"},{"slug":"a","visibility":"list","priority":1,"display_name":"A"}]}"#;
+    assert_eq!(codex.model_rows(listed).unwrap(), [("a".to_string(), "A".to_string()), ("b".to_string(), String::new())]);
+    assert!(codex.model_rows("You are logged in").unwrap_err().contains("JSON"));
+    assert!(codex.model_rows("{}").unwrap_err().contains("models"));
 }
