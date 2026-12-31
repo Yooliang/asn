@@ -49,14 +49,10 @@ pub type TermIdSet = HashSet<String>;
 /// Antigravity 工具步驟編號（step_index）的集合：同一步驟只在第一次出現時記錄。
 pub type StepIdSet = HashSet<String>;
 
-/// Codex 對話編號（thread id）的集合。
 pub type ThreadIdSet = HashSet<String>;
 
-/// 以 Codex 對話編號為鍵的表；只有測試用的假 app-server 會用到。
-#[cfg(test)]
 pub type ThreadIdTable<V> = HashMap<String, V>;
 
-/// 網址查詢參數（參數名 → 已解碼的值）；只有測試用的假伺服器會用到。
 #[cfg(test)]
 pub type QueryParams = HashMap<String, String>;
 
