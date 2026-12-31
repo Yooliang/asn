@@ -59,6 +59,7 @@ import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
 import { noteReply, parsePartnerNote } from "../_shared/partner_note.ts";
 import { parsePartnerStatus, parseStatusNudge } from "../_shared/partner_status.ts";
 import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_shared/launch.ts";
+import { DOING_ACTIONS, handleDoingAction } from "../_shared/partner_doing.ts";
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
 import { ACCT_ACTIONS, handleAcctAction, requireSignedFlag } from "../_shared/account_switch.ts";
 import { handleQuotaRead, handleQuotaShare, QUOTA_READ_ACTION, QUOTA_SHARE_ACTIONS } from "../_shared/quota_read.ts";
@@ -503,6 +504,11 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const { data, error } = await db.rpc("asn_relay_partner_note", { p_node: me.id, p_partner_id: partner });
     if (error) { console.error("partner note read failed"); return json(500, { error: "internal" }); }
     const r = noteReply(data);
+    return json(r.status, r.body);
+  }
+  if (action && DOING_ACTIONS.has(action)) {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const r = await handleDoingAction({ rpc, link: linkDeps }, me.id, action, await req.json().catch(() => null));
     return json(r.status, r.body);
   }
   if (action === "status_nudge" && req.method === "POST") {

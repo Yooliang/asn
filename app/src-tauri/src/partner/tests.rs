@@ -26,6 +26,9 @@ fn p(n: u8) -> PartnerId {
 }
 
 /// 空目錄：和正式程式一樣拿權杖建
+#[cfg(desktop)]
+mod doing_share_9256;
+
 fn directory() -> PartnerDirectory {
     PartnerDirectory::new(&DirectoryToken::for_test())
 }

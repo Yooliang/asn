@@ -10,7 +10,7 @@ export const RUST_EVENTS = Object.freeze({
   'asn:stt-progress': { scope: 'all', platform: 'desktop', shape: '{stage,done,total}' },
   'update-progress': { scope: 'all', platform: 'desktop', shape: '{done,total}' },
   'claude-mod-status': { scope: 'all', platform: 'desktop', shape: '安裝回報物件' },
-  'partner-doing': { scope: 'all', platform: 'desktop', shape: '{partner_id, runs}' },
+  'partner-doing': { scope: 'all', platform: 'both', shape: '{partner_id, runs, node?, all?} | {up}' },
   'claude-account-auto': { scope: 'all', platform: 'desktop', shape: '物件' },
   'grok-account-auto': { scope: 'all', platform: 'desktop', shape: '物件' },
   'acct-incoming': { scope: 'all', platform: 'desktop', shape: '無（畫面收到後讀 acct_remote_pending）' },

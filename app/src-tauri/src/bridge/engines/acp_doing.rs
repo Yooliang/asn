@@ -378,5 +378,6 @@ pub fn news_of(board: &Board, directory: &PartnerDirectory, worker: &WorkerKey) 
     (!runs.is_empty()).then(|| json!({ "partner_id": who.to_string(), "runs": runs }))
 }
 
+pub mod share;
 #[cfg(test)]
 mod tests;

@@ -59,6 +59,7 @@ export const makeRelayApi = (call = invoke) => ({
   readSync: body => call('relay_read_sync', { body }),
   avatar: node => call('relay_avatar', { node }),
   partnerAvatar: partner => call('relay_partner_avatar', { partner }),
+  doingWatch: req => call('partner_doing_watch', req),
   setAvatar: avatar => call('relay_set_avatar', { avatar }),
   sendAttachment: payload => call('relay_send_attachment', { payload }),
   rooms: () => call('relay_rooms'),

@@ -12,7 +12,7 @@ import { DEFAULT_IMPLS, DESKTOP_ONLY_METHODS, TRANSPORT_METHODS, transportsFor }
 
 const { mailTransport, desktopExtras } = tauri
 const CORE = ['list', 'inbox', 'ack', 'send', 'history', 'sentStatus', 'readSync', 'avatar', 'partnerAvatar', 'setAvatar', 'sendAttachment', 'localWindows']
-const RELAY = [...CORE.filter(m => m !== 'localWindows'), 'rooms', 'pair']
+const RELAY = [...CORE.filter(m => m !== 'localWindows'), 'rooms', 'pair', 'doingWatch']
 const EXTRAS = [
   'taskManagerList', 'taskManagerRestartAsn', 'taskManagerRestartMux', 'partnerRepo', 'partnerOp', 'selfWindowDefault', 'selfWindowRegister',
   'partnerOps', 'partnerArchive', 'partnerUsageSince', 'authStatus', 'launch', 'launchers', 'launchCancel', 'accountSwitch', 'cliDetect', 'cliStatus',
@@ -26,14 +26,14 @@ const sorted = list => [...list].sort()
 const src = rel => fs.readFileSync(new URL(`../../ui/${rel}`, import.meta.url), 'utf8')
 const coreWith = transport => new AsnCore({ transport, store: { load: async () => null, save: async () => {} }, selfNode: 'A', windowName: 'w' })
 
-test('#1916 收發信那包剛好 14 個方法，其他電腦功能都不在裡面', () => {
+test('#1916 收發信那包剛好 15 個方法，其他電腦功能都不在裡面', () => {
   assert.deepEqual(sorted(Object.keys(mailTransport)), sorted([...RELAY, 'localWindows']))
   assert.equal(tauri.transport, undefined, '舊的混合包不再匯出')
 })
 
 test('#1916 原本混在一起的方法拆開後都還在，兩包沒有重複（#9180 拿掉沒人叫的 claudeQuotaState）', () => {
   const was = [...RELAY, 'localWindows', ...EXTRAS]
-  assert.equal(new Set(was).size, 67)
+  assert.equal(new Set(was).size, 68)
   for (const m of was) assert.ok(typeof (mailTransport[m] ?? desktopExtras[m]) === 'function', m)
   assert.deepEqual(Object.keys(desktopExtras).filter(m => m in mailTransport), [])
   assert.equal(desktopExtras.claudeQuotaState, undefined, '沒人叫的包裝不再放回來')
