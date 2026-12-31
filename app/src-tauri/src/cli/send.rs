@@ -6,6 +6,7 @@ use crate::attach::{missing_attachment_names, missing_attachments_message, room_
 use crate::bridge::core::sent_mark_name;
 use serde_json::{json, Value};
 use std::path::Path;
+use super::send_pair::{refused, said, Talk};
 use super::unsure::{mark_name, no_answer, Unsure, MAYBE_POSTED, MAYBE_SENT};
 
 const MAX_BODY: usize = 20000;
@@ -32,9 +33,9 @@ pub(super) fn quota_note(r: &Value) -> Option<String> {
     }
 }
 const USAGE: &str = "用法：
-  asn send --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>]
+  asn send (--to <成員代號 | 節點/視窗名> | --room <一對一房間編號 dm-…>) --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id，一對一房間也收房間序號>]
   asn send --room <群組id|群組名> --body \"<內文>\"
-  --reply | --no-reply  寄給成員／視窗（含回信 --reply-to）時二選一、一定要給，兩個不能同時給：
+  --reply | --no-reply  寄給成員／視窗、一對一房間（含回信 --reply-to）時二選一、一定要給，兩個不能同時給：
                      --reply＝我在等對方回信（ASN 10 分鐘沒收到回覆會提醒）；--no-reply＝只是告知，不用回、不會提醒。
                      結果以欄位送給後端，不會在內文加標記。--room 群組本來就不計時，給了會忽略（印一行說明）。
   --body-file <檔>   內文從檔案讀；--body -  內文從 stdin 讀
@@ -174,7 +175,8 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
     if a.to.is_some() == a.room.is_some() {
         return Err(Fail::new(1, format!("--to 與 --room 要二選一\n{}", usage())));
     }
-    let (expects_reply, note) = resolve_reply_flag(a.reply, a.no_reply, a.room.is_some())?;
+    let pair = a.room.as_deref().map(str::trim).filter(|r| crate::relay::valid_pair_room(r));
+    let (expects_reply, note) = resolve_reply_flag(a.reply, a.no_reply, a.room.is_some() && pair.is_none())?;
     let mut body = match (&a.body_file, &a.body) {
         (Some(f), _) => super::text_in::text_file(f)?,
         (None, Some(b)) if b == "-" => read_stdin(io)?,
@@ -194,7 +196,8 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
     if len > MAX_BODY {
         return Err(Fail::new(1, format!("內文 {len} 字，超過 {MAX_BODY} 字")));
     }
-    if let Some(r) = &a.reply_to {
+    let asked = pair.and(a.reply_to.as_deref()).map(said).transpose()?;
+    if let Some(r) = a.reply_to.as_ref().filter(|_| pair.is_none()) {
         if !is_uuid(r) {
             return Err(Fail::new(1, "--reply-to 要是信件 id（uuid）"));
         }
@@ -223,6 +226,11 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
     let now = crate::heartbeat::now_ms();
     let rl = relay(&id, &me.name);
     let room = a.room.as_deref().unwrap_or("");
+    let talk = pair.map(|room| Talk::kept(env, &id.node, &me, room, now));
+    let origin = match (&talk, &asked) {
+        (Some(talk), Some(asked)) => Some(talk.find(&rl, &me, asked).await?),
+        _ => None,
+    };
     let mark = mark_name(&[&me.name, a.to.as_deref().unwrap_or(""), room, &body, a.reply_to.as_deref().unwrap_or(""), if expects_reply == Some(true) { "1" } else { "0" }], &items);
     let again = Unsure::find(&id.work_dir, &mark, now);
     let uploaded = again.files.clone().filter(|f| f.len() == items.len());
@@ -233,14 +241,40 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
     }
     let unsent = |e: String| {
         if no_answer(&e) && (marked || again.keep(attachment_ids.as_deref().unwrap_or(&[]), now)) {
-            return backend_and(e, if room.is_empty() { MAYBE_SENT } else { MAYBE_POSTED });
+            return backend_and(e, if room.is_empty() || pair.is_some() { MAYBE_SENT } else { MAYBE_POSTED });
         }
         again.clear_if_rejected(&e);
         backend(e)
     };
     let names: Vec<String> = items.iter().map(|i| i.name.clone()).collect();
     let lack: Option<String>;
-    if let Some(want) = &a.room {
+    if let (Some(room), Some(talk)) = (pair, &talk) {
+        let mut b = json!({ "room": room, "body": body, "from_agent": me.name, "expects_reply": expects_reply, "client_id": again.client_id });
+        if let Some(o) = &origin {
+            b["reply_to"] = json!(o.seq);
+        }
+        if let Some(ids) = &attachment_ids {
+            b["attachment_ids"] = json!(ids);
+        }
+        let r = rl.api("room_post", Some(b)).await.map_err(|e| if e.contains("not_member") { again.clear_if_rejected(&e); refused(e) } else { unsent(e) })?;
+        again.done();
+        if let Some(o) = &origin {
+            mark_replied(&id.work_dir, &o.id, now);
+            super::ledger_cmd::answered(env, &id.node, &me, &o.id, io);
+        }
+        for (node, agent) in talk.senders() {
+            mark_sent(&id.work_dir, &me.name, node, agent, now);
+        }
+        if talk.unread && origin.is_none() {
+            io.errln(&crate::i18n::text("zh-Hant", "send.pair_still_nagged", &[]));
+        }
+        let seq = r.get("seq").and_then(Value::as_u64).filter(|n| *n > 0).map(|n| format!(" seq={n}")).unwrap_or_default();
+        io.outln(&format!("sent id={} room={room}{seq} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));
+        if let Some(n) = quota_note(&r) {
+            io.outln(&n);
+        }
+        lack = missing_attachments_message(&missing_attachment_names(&names, attachment_ids.as_deref().unwrap_or(&[]), &r));
+    } else if let Some(want) = &a.room {
         let mut b = json!({ "body": body, "from_agent": me.name, "client_id": again.client_id });
         if let Some(ids) = &attachment_ids {
             b["attachment_ids"] = json!(ids);
