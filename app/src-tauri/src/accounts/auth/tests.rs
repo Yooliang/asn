@@ -226,43 +226,45 @@ async fn 沒登入要憑證會失敗() {
     assert!(a.access_token(&reqwest::Client::new(), "http://127.0.0.1:9", "anon").await.is_err());
 }
 
-/// 假的登入服務：回固定的 HTTP 回應（只連 127.0.0.1），並把請求內容記下來
+static ARRIVED_PORTS: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(vec![]);
+
+fn arrived(port: u16) -> usize {
+    ARRIVED_PORTS.lock().unwrap().iter().filter(|p| **p == port).count()
+}
+
+fn serve_one(l: &TcpListener, delay_ms: u64, status: &str, body: &str) -> String {
+    let (mut s, _) = l.accept().unwrap();
+    let mut buf = vec![0u8; 8192];
+    let mut n = 0;
+    while n < buf.len() {
+        let k = s.read(&mut buf[n..]).unwrap();
+        if k == 0 {
+            return String::from_utf8_lossy(&buf[..n]).into_owned();
+        }
+        n += k;
+        let t = String::from_utf8_lossy(&buf[..n]).to_string();
+        if let Some(i) = t.find("\r\n\r\n") {
+            let len = t.to_ascii_lowercase().split("content-length:").nth(1).and_then(|r| r.trim().split("\r\n").next().and_then(|x| x.trim().parse::<usize>().ok())).unwrap_or(0);
+            if n >= i + 4 + len {
+                break;
+            }
+        }
+    }
+    ARRIVED_PORTS.lock().unwrap().push(s.local_addr().unwrap().port());
+    std::thread::sleep(Duration::from_millis(delay_ms));
+    let _ = write!(s, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    String::from_utf8_lossy(&buf[..n]).into_owned()
+}
+
 fn fake_auth_server(status: &str, body: &'static str) -> (u16, std::thread::JoinHandle<String>) {
     fake_auth_server_after(0, status, body)
 }
 
-/// 收到請求後等 delay_ms 才回：測呼叫端中途走掉
-fn fake_auth_server_after(delay_ms: u64, status: &str, body: &'static str) -> (u16, std::thread::JoinHandle<String>) {
+pub(crate) fn fake_auth_server_after(delay_ms: u64, status: &str, body: &'static str) -> (u16, std::thread::JoinHandle<String>) {
     let l = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = l.local_addr().unwrap().port();
     let status = status.to_string();
-    let h = std::thread::spawn(move || {
-        let (mut s, _) = l.accept().unwrap();
-        let mut buf = vec![0u8; 8192];
-        let mut n = 0;
-        let mut want = usize::MAX;
-        while n < buf.len() {
-            let k = s.read(&mut buf[n..]).unwrap();
-            if k == 0 {
-                break;
-            }
-            n += k;
-            let t = String::from_utf8_lossy(&buf[..n]).to_string();
-            if let Some(i) = t.find("\r\n\r\n") {
-                if want == usize::MAX {
-                    let len = t.to_ascii_lowercase().split("content-length:").nth(1).and_then(|r| r.trim().split("\r\n").next().and_then(|x| x.trim().parse::<usize>().ok())).unwrap_or(0);
-                    want = i + 4 + len;
-                }
-                if n >= want {
-                    break;
-                }
-            }
-        }
-        std::thread::sleep(Duration::from_millis(delay_ms));
-        write!(s, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
-        String::from_utf8_lossy(&buf[..n]).into_owned()
-    });
-    (port, h)
+    (port, std::thread::spawn(move || serve_one(&l, delay_ms, &status, body)))
 }
 
 #[tokio::test]
@@ -318,7 +320,7 @@ async fn 更新憑證被拒絕就登出_暫時錯誤則保留() {
     assert!(!a.status().signed_in, "被拒絕就清掉");
 }
 
-const RENEWED: &str = r#"{"access_token":"AT2","refresh_token":"RT2","expires_in":3600}"#;
+pub(crate) const RENEWED: &str = r#"{"access_token":"AT2","refresh_token":"RT2","expires_in":3600}"#;
 
 fn signed_in_with(rt: &str) -> AuthState {
     let store = MemStore::default();
@@ -326,11 +328,29 @@ fn signed_in_with(rt: &str) -> AuthState {
     AuthState::new(Box::new(store))
 }
 
-/// 呼叫一次、50 毫秒就放棄（像 signing_token 的逾時）
-async fn give_up_early(a: &AuthState, port: u16) {
-    let c = reqwest::Client::new();
-    let base = format!("http://127.0.0.1:{port}");
-    assert!(tokio::time::timeout(Duration::from_millis(50), a.access_token(&c, &base, "A")).await.is_err());
+pub(crate) async fn leave_once_arrived(a: &AuthState, port: u16) {
+    let (c, base, before) = (reqwest::Client::new(), format!("http://127.0.0.1:{port}"), arrived(port));
+    let in_flight = async {
+        while arrived(port) == before {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::select! {
+        biased;
+        _ = in_flight => (),
+        r = a.access_token(&c, &base, "A") => panic!("登入服務還沒回就有結果：{:?}", r),
+    }
+}
+
+#[tokio::test]
+async fn 機器忙時請求晚一點才送出_也要等登入服務收到才走掉() {
+    let a = signed_in_with("RT");
+    let (p, h) = fake_auth_server_after(200, "200 OK", RENEWED);
+    let before = arrived(p);
+    tokio::spawn(async { std::thread::sleep(Duration::from_millis(120)) });
+    leave_once_arrived(&a, p).await;
+    assert_eq!(arrived(p), before + 1);
+    assert!(h.join().unwrap().contains("\"refresh_token\":\"RT\""));
 }
 
 #[tokio::test]
@@ -347,7 +367,7 @@ async fn 同時要憑證_只換一次() {
 async fn 呼叫端逾時走掉_新憑證不會弄丟() {
     let a = signed_in_with("RT");
     let (p, h) = fake_auth_server_after(200, "200 OK", RENEWED);
-    give_up_early(&a, p).await;
+    leave_once_arrived(&a, p).await;
     h.join().unwrap();
     for _ in 0..100 {
         if a.store.load().unwrap().unwrap().refresh_token == "RT2" {
@@ -365,7 +385,7 @@ async fn 呼叫端逾時走掉_新憑證不會弄丟() {
 async fn 換到一半登出_不會復活() {
     let a = signed_in_with("RT");
     let (p, h) = fake_auth_server_after(200, "200 OK", RENEWED);
-    give_up_early(&a, p).await;
+    leave_once_arrived(&a, p).await;
     a.sign_out().unwrap();
     h.join().unwrap();
     let e = a.access_token(&reqwest::Client::new(), &format!("http://127.0.0.1:{p}"), "A").await.unwrap_err();
@@ -378,7 +398,7 @@ async fn 換到一半登出_不會復活() {
 async fn 換到一半重新登入_舊憑證被拒不登出() {
     let a = signed_in_with("OLD");
     let (p, h) = fake_auth_server_after(200, "400 Bad Request", r#"{"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token"}"#);
-    give_up_early(&a, p).await;
+    leave_once_arrived(&a, p).await;
     a.store.save(&StoredLogin { refresh_token: "NEW".into(), email: None }).unwrap();
     h.join().unwrap();
     let (p2, h2) = fake_auth_server("200 OK", RENEWED);
@@ -548,33 +568,7 @@ fn 權杖類型不能被印出或序列化() {
 fn fake_seq(resp: Vec<(u64, &'static str, &'static str)>) -> (u16, std::thread::JoinHandle<Vec<String>>) {
     let l = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = l.local_addr().unwrap().port();
-    let h = std::thread::spawn(move || {
-        let mut seen = vec![];
-        for (delay, status, body) in resp {
-            let (mut s, _) = l.accept().unwrap();
-            let mut buf = vec![0u8; 8192];
-            let mut n = 0;
-            while n < buf.len() {
-                let k = s.read(&mut buf[n..]).unwrap();
-                if k == 0 {
-                    break;
-                }
-                n += k;
-                let t = String::from_utf8_lossy(&buf[..n]).to_string();
-                if let Some(i) = t.find("\r\n\r\n") {
-                    let len = t.to_ascii_lowercase().split("content-length:").nth(1).and_then(|r| r.trim().split("\r\n").next().and_then(|x| x.trim().parse::<usize>().ok())).unwrap_or(0);
-                    if n >= i + 4 + len {
-                        break;
-                    }
-                }
-            }
-            std::thread::sleep(Duration::from_millis(delay));
-            let _ = write!(s, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
-            seen.push(String::from_utf8_lossy(&buf[..n]).into_owned());
-        }
-        seen
-    });
-    (port, h)
+    (port, std::thread::spawn(move || resp.into_iter().map(|(delay, status, body)| serve_one(&l, delay, status, body)).collect()))
 }
 
 const RENEWED3: &str = r#"{"access_token":"AT3","refresh_token":"RT3","expires_in":3600}"#;
@@ -737,9 +731,8 @@ async fn 換登入碼被拒照舊算被拒絕_不受更新憑證的新規則影�
 #[tokio::test]
 async fn 已經用過_重讀存檔有新憑證就改用新的_不登出() {
     let a = signed_in_with("OLD");
-    // 第一個請求慢慢回「已用過」；等它的時候，別條路已經把新憑證存進檔案
     let (p, h) = fake_seq(vec![(200, "400 Bad Request", r#"{"error_code":"refresh_token_already_used"}"#), (0, "200 OK", RENEWED)]);
-    give_up_early(&a, p).await;
+    leave_once_arrived(&a, p).await;
     a.store.save(&StoredLogin { refresh_token: "NEW".into(), email: None }).unwrap();
     let t = a.access_token(&reqwest::Client::new(), &base(p), "A").await.unwrap();
     let seen = h.join().unwrap();
@@ -904,11 +897,10 @@ async fn 存檔曾失敗_換憑證進行中重新登入_舊的換完不能蓋掉
             s.expires_at_ms = 0;
         }
     }
-    inner.fail.store(0, Ordering::SeqCst); // 磁碟恢復
-    give_up_early(&a, p).await; // 換憑證開始（用的是 pending 的 RT2），伺服器還沒回
-    a.set_session(sess("NEWLOGIN", now_ms() + 3_600_000)).unwrap(); // 這時使用者重新登入
+    inner.fail.store(0, Ordering::SeqCst);
+    leave_once_arrived(&a, p).await;
+    a.set_session(sess("NEWLOGIN", now_ms() + 3_600_000)).unwrap();
     h.join().unwrap();
-    // 背景工作換完、準備寫檔
     for _ in 0..50 {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
