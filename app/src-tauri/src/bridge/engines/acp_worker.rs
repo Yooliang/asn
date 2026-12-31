@@ -632,7 +632,6 @@ impl Worker {
         crate::rt::spawn(async move {
             match me.ensure_driver(me.base_full()).await {
                 Ok(_) => {
-                    me.st.lock().unwrap().start_error.clear();
                     if me.st.lock().unwrap().health == Health::Unavailable {
                         me.set_health(Health::Ok, "");
                     }
@@ -643,6 +642,9 @@ impl Worker {
                     let mut s = me.st.lock().unwrap();
                     if s.start_seq == seq {
                         s.start_error = e.message;
+                    } else if s.health == Health::Unavailable && s.driver.as_ref().is_some_and(|d| d.alive()) {
+                        drop(s);
+                        me.set_health(Health::Ok, "");
                     }
                 }
             }
