@@ -64,4 +64,30 @@ test('#9218 接線：對話標頭三個框照窄版判定、設定頁兩個框�
   const settings = read('lib/settings/settings-panel.mjs')
   assert.match(settings, /<asn-dialog v-if="st\.taskMgr\.confirm" :layout="panelLayout" show-title :busy="st\.taskMgr\.confirm\.busy"/)
   assert.match(settings, /<takeover-dialog v-if="st\.taskMgr && st\.taskMgr\.takeover"[^>]*:layout="panelLayout"/)
+  const list = read('pages/list/list.js')
+  assert.match(list, /bindNarrowBoxBack\('takeover'/, '接手抽屜的系統返回鍵要接 bindSheetBack')
+  assert.match(list, /bindNarrowBoxBack\('tm-confirm'/, '工作管理確認抽屜的系統返回鍵要接 bindSheetBack')
+  assert.equal(html.split(':takeover-hold="takeoverHold"').length - 1, 3, '設定頁、對話區、終端標頭三入口都要傳接手返回登記')
+  assert.match(bar, /watch\(\(\) => takeoverDlg\.open, on => \{ if \(on\) takeoverHeld = props\.takeoverHold/, '對話標頭開的接手框也要登記返回記錄')
+  assert.match(bar, /if \(takeoverDlg\.busy\) return false/, '接手進行中返回鍵不收')
+  assert.match(bar, /@busy="takeoverDlg\.busy = \$event"/)
+  assert.match(bar, /onBeforeUnmount\(\(\) => takeoverHeld\?\.\(\)\)/, '標頭卸載要釋放返回記錄')
+  assert.match(settings, /watch\(\(\) => Boolean\(props\.st\.taskMgr\?\.takeover\), on => \{ if \(on\) takeoverHeld = props\.takeoverHold/, '設定頁開的接手框也要登記返回記錄')
+  assert.match(settings, /if \(takeoverBusy\) return false/, '設定頁接手進行中返回鍵不收')
+  assert.match(settings, /@busy="setTakeoverBusy"/)
+  assert.match(settings, /onBeforeUnmount\(\(\) => takeoverHeld\?\.\(\)\)/, '設定面板卸載要釋放返回記錄')
+})
+
+test('#9218 接手進行中會往外講忙碌，返回鍵那邊才知道不能收', async () => {
+  let release
+  const m = mountComponent(TakeoverDialog, { api: api(() => new Promise(done => { release = done })), partnerId: PID, name: '小牧', layout: 'stack' })
+  try {
+    await settle(m)
+    await m.trigger([...drawer(m).querySelectorAll('button')].find(b => b.textContent.trim() === '關掉並接手'), 'click')
+    await settle(m)
+    assert.deepEqual(m.emitted('busy'), [[true]])
+    release({ ok: true })
+    await settle(m)
+    assert.deepEqual(m.emitted('busy'), [[true], [false]])
+  } finally { m.unmount() }
 })

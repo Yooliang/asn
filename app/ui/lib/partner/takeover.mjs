@@ -87,14 +87,15 @@ export const TakeoverDialog = {
   name: 'TakeoverDialog',
   components: { AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus },
   props: { api: { type: Object, default: null }, partnerId: { type: String, required: true }, name: { type: String, default: '' }, layout: { type: String, default: 'split' } },
-  emits: ['close', 'done'],
+  emits: ['close', 'done', 'busy'],
   setup(props, { emit }) {
-    const { computed, inject, reactive, onMounted } = globalThis.Vue
+    const { computed, inject, reactive, onMounted, watch } = globalThis.Vue
     const api = props.api ?? inject(TAKEOVER_API, null)
     const st = reactive(initialTakeover())
     const flow = createTakeoverDialog({ api, partnerId: props.partnerId, state: st })
     const submit = async () => { if (await flow.submit()) emit('done', { partnerId: props.partnerId, text: TAKEOVER_TEXT.done(props.name) }) }
     const close = () => { if (st.phase !== 'busy') emit('close') }
+    watch(() => st.phase === 'busy', busy => emit('busy', busy))
     onMounted(() => void flow.check())
     const heading = computed(() => `${TAKEOVER_LABEL}「${props.name}」`)
     const points = computed(() => takeoverPoints(st.look?.engine))

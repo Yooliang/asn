@@ -376,7 +376,7 @@ export const ActionBar = {
     skin: { type: String, default: '' },
     showBack: { type: Boolean, default: false },
     phone: { type: Boolean, default: false },
-    layout: { type: String, default: 'split' },
+    layout: { type: String, default: 'split' }, takeoverHold: { type: Function, default: null },
     term: { type: Object, default: null },
     screen: { type: Object, default: null },
     network: { type: Object, default: null },
@@ -410,6 +410,9 @@ export const ActionBar = {
     const opsAll = computed(() => (lite.value ? props.ops.map(i => ({ ...i, ok: true, reason: '' })) : props.api && !isRoom.value ? managePanelItems(props.friend, opsCtx, props.ops) : props.ops.map(i => ({ ...i, ok: true, reason: '' }))))
     const takeover = createTakeoverLook({ api: props.api, friend: () => props.friend, selfNode: () => props.selfNode, active: () => props.active })
     const takeoverDlg = reactive({ open: false, friendId: '', partnerId: '', name: '' })
+    let takeoverHeld = null
+    watch(() => takeoverDlg.open, on => { if (on) takeoverHeld = props.takeoverHold?.(() => { if (takeoverDlg.busy) return false; takeoverDlg.open = false; return true }) ?? null; else { takeoverHeld?.(); takeoverHeld = null } })
+    onBeforeUnmount(() => takeoverHeld?.())
     function openTakeover() {
       if (!slot.value.window.ok) { void takeover.refresh(); return }
       Object.assign(takeoverDlg, { open: true, friendId: props.friend.id, partnerId: props.friend.partnerId, name: name.value })
@@ -586,7 +589,7 @@ export const ActionBar = {
       </ul>
     </div>
   </template>
-  <takeover-dialog v-if="takeoverDlg.open" :layout="layout" :api="api" :partner-id="takeoverDlg.partnerId" :name="takeoverDlg.name" @close="takeoverDlg.open = false" @done="onTakenOver"></takeover-dialog>
+  <takeover-dialog v-if="takeoverDlg.open" :layout="layout" :api="api" :partner-id="takeoverDlg.partnerId" :name="takeoverDlg.name" @close="takeoverDlg.open = false" @busy="takeoverDlg.busy = $event" @done="onTakenOver"></takeover-dialog>
   <partner-op-dialog v-if="opDlg.open" :layout="layout" :friend="friend" :op="opDlg.item.key" :item="opDlg.item" :api="api" :self-node="selfNode" @close="opDlg.open = false" @run="onOpRun" @launch-new="onLaunchNew"></partner-op-dialog>
   <teleport :to="opSlot" :disabled="!opSlot" v-if="!opLine"><partner-op-strip :runner="opRunner" :runs="opRun.runs" :only="friend && friend.id"></partner-op-strip></teleport>
   <ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="../../img/ab-group.svg" tip="邀請、加 AI、成員與設定" :items="groupAll" @pick="pickGroup"></ops-menu-button>
