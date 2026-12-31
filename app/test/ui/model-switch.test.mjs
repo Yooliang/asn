@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CLAUDE_ALIAS_MODELS as CLAUDE_MODELS } from '../../ui/lib/launch/model-catalog.mjs'
-import { MODEL_QUERY_TIMEOUT_MS, canOfferModelSwitch, createModelSwitcher, modelRecord, resultView, submitSwitch, switchState } from '../../ui/lib/launch/model-switch.mjs'
+import { MODEL_QUERY_TIMEOUT_MS, createModelSwitcher, modelRecord, modelRoute, modelSwitchBlock, resultView, submitSwitch, switchState } from '../../ui/lib/launch/model-switch.mjs'
 import fs from 'node:fs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 const readUi = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -15,12 +15,12 @@ test('模型清單：Claude 別名 Fable／Opus／Sonnet（取自 claude --help�
 
 test('誰會出現「切換模型」：只有本機的 Claude 視窗', () => {
   const ok = { node: 'H' }
-  assert.equal(canOfferModelSwitch(ok, { selfNode: 'H', engine: 'claude' }), true)
-  assert.equal(canOfferModelSwitch({ node: 'W' }, { selfNode: 'H', engine: 'claude' }), false, '別台設備')
-  assert.equal(canOfferModelSwitch(ok, { selfNode: 'H', engine: 'codex' }), false)
-  assert.equal(canOfferModelSwitch({ node: 'H', engine: 'acp' }, { selfNode: 'H', engine: 'claude' }), false, '雲端代理')
-  assert.equal(canOfferModelSwitch({ node: 'H', pending: true }, { selfNode: 'H', engine: 'claude' }), false)
-  assert.equal(canOfferModelSwitch(null, { selfNode: 'H', engine: 'claude' }), false)
+  assert.equal(modelSwitchBlock(ok, { selfNode: 'H', engine: 'claude' }), '')
+  assert.notEqual(modelSwitchBlock({ node: 'W' }, { selfNode: 'H', engine: 'claude' }), '', '別台設備')
+  assert.notEqual(modelSwitchBlock(ok, { selfNode: 'H', engine: 'codex' }), '')
+  assert.notEqual(modelSwitchBlock({ node: 'H', engine: 'acp' }, { selfNode: 'H', engine: 'claude' }), '', '雲端代理')
+  assert.notEqual(modelSwitchBlock({ node: 'H', pending: true }, { selfNode: 'H', engine: 'claude' }), '')
+  assert.notEqual(modelSwitchBlock(null, { selfNode: 'H', engine: 'claude' }), '')
 })
 
 test('查詢結果：閒置可切；忙碌看得到選項但寫原因；查不到就是 none', () => {
@@ -52,7 +52,7 @@ test('控制器：查詢→執行；執行時帶的是查詢回來的 pid 與 se
     modelSwitchRun: async req => { calls.push(['r', req]); return { ok: true, newPid: 500 } },
   }
   const sw = createModelSwitcher({ transport })
-  const st = await sw.query(PID)
+  const st = await sw.query({ partnerId: PID })
   assert.equal(st.state, 'ready')
   const r = await sw.run(st, { model: 'sonnet', label: 'Sonnet' })
   assert.deepEqual(r, { ok: true, message: '已切換為 Sonnet', manual: '' })
@@ -63,7 +63,7 @@ test('控制器：查詢→執行；執行時帶的是查詢回來的 pid 與 se
 
 test('控制器：查詢出錯或逾時＝切不了；沒有查詢資料或沒有要改的就不執行', async () => {
   const boom = createModelSwitcher({ transport: { modelSwitchQuery: async () => { throw new Error('x') } } })
-  assert.equal((await boom.query(PID)).state, 'none')
+  assert.equal((await boom.query({ partnerId: PID })).state, 'none')
   assert.ok(MODEL_QUERY_TIMEOUT_MS > 0 && MODEL_QUERY_TIMEOUT_MS < 10000)
   let ran = 0
   const sw = createModelSwitcher({ transport: { modelSwitchRun: async () => { ran++; return { ok: true } } } })
