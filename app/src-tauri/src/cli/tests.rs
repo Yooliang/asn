@@ -49,6 +49,7 @@ mod unsure_tests;
 mod unit_tests;
 mod usage_tests;
 mod plain_words_tests;
+mod owner_9044_tests;
 mod note_tests;
 mod status_tests;
 
@@ -130,6 +131,7 @@ pub fn fx(url: &str, window: Option<&str>) -> Fx {
         unattended: false,
         inbox_name: None,
         cmd_prefix: Some("/x/asn-cli".into()),
+        owner: Default::default(),
     };
     Fx { _d: d, home, env, window_alive: flag }
 }
