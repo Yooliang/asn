@@ -550,10 +550,10 @@ pub(crate) fn grok_ready(config: &LaunchConfig) -> Result<(), String> {
 }
 
 #[cfg(term_host)]
-pub(crate) fn resume_grok(cwd: &str, session_id: &str, titles: &[String], config: &LaunchConfig) -> Result<String, String> {
+pub(crate) fn resume_grok(cwd: &str, session_id: &str, mode: Option<&'static str>, titles: &[String], config: &LaunchConfig) -> Result<String, String> {
     let terms = terms_here()?;
     terms.ensure_config()?;
-    terms.resume_grok(cwd, session_id, titles, config)
+    terms.resume_grok(cwd, session_id, mode, titles, config)
 }
 
 pub(crate) fn cli_detectable(config: &LaunchConfig, tool: &str) -> bool {

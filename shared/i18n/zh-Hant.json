@@ -322,6 +322,8 @@
   "notice.filter_on": "篩選通知，現在只看「{name}」",
   "notice.hidden_other": "有 {count} 則新通知不在這一類，還沒顯示",
   "notice.hidden_show": "全部顯示",
+  "partner.adopt_args_lost": "；有 {n} 個啟動參數沒帶過來",
+  "partner.adopt_args_unread": "；讀不到原本的啟動參數，用預設開",
   "partner.adopt_asking": "這個 grok 正在等你回答要不要放行，沒有接手，原本的 grok 沒有動。先在終端機回答它，等它做完再按接手",
   "partner.adopt_background": "這個 grok 是在背景跑的，沒有人在終端機操作它，不能接手；原本的 grok 沒有動。要讓 ASN 管理，請在終端機直接開 grok 再按接手",
   "partner.adopt_bad_talk": "grok 記下的對話識別碼格式不對",

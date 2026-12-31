@@ -325,6 +325,8 @@ export const CATALOG = {
   "notice.hidden_one": { "en": "{count} new notice is hidden by the filter" },
   "notice.hidden_other": { "zh-Hant": "有 {count} 則新通知不在這一類，還沒顯示", "en": "{count} new notices are hidden by the filter" },
   "notice.hidden_show": { "zh-Hant": "全部顯示", "en": "Show all" },
+  "partner.adopt_args_lost": { "zh-Hant": "；有 {n} 個啟動參數沒帶過來", "en": "; {n} of its launch options didn't come along" },
+  "partner.adopt_args_unread": { "zh-Hant": "；讀不到原本的啟動參數，用預設開", "en": "; its original launch options couldn't be read, so it opened with the defaults" },
   "partner.adopt_asking": { "zh-Hant": "這個 grok 正在等你回答要不要放行，沒有接手，原本的 grok 沒有動。先在終端機回答它，等它做完再按接手", "en": "This grok is waiting for you to allow or reject something, so it wasn't adopted and was left alone. Answer it in the terminal, then adopt it once it finishes" },
   "partner.adopt_background": { "zh-Hant": "這個 grok 是在背景跑的，沒有人在終端機操作它，不能接手；原本的 grok 沒有動。要讓 ASN 管理，請在終端機直接開 grok 再按接手", "en": "This grok is running in the background with nobody operating it in a terminal, so it can't be adopted; the original grok was left alone. To let ASN manage it, start grok directly in a terminal and tap Adopt" },
   "partner.adopt_bad_talk": { "zh-Hant": "grok 記下的對話識別碼格式不對", "en": "The conversation ID that grok recorded isn't in the expected format" },

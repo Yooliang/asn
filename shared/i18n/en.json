@@ -325,6 +325,8 @@
   "notice.hidden_one": "{count} new notice is hidden by the filter",
   "notice.hidden_other": "{count} new notices are hidden by the filter",
   "notice.hidden_show": "Show all",
+  "partner.adopt_args_lost": "; {n} of its launch options didn't come along",
+  "partner.adopt_args_unread": "; its original launch options couldn't be read, so it opened with the defaults",
   "partner.adopt_asking": "This grok is waiting for you to allow or reject something, so it wasn't adopted and was left alone. Answer it in the terminal, then adopt it once it finishes",
   "partner.adopt_background": "This grok is running in the background with nobody operating it in a terminal, so it can't be adopted; the original grok was left alone. To let ASN manage it, start grok directly in a terminal and tap Adopt",
   "partner.adopt_bad_talk": "The conversation ID that grok recorded isn't in the expected format",

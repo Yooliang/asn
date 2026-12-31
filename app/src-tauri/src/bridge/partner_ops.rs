@@ -183,7 +183,7 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
         Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))
     }
-    fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _titles: &[String]) -> Result<String, String> {
+    fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _mode: Option<&'static str>, _titles: &[String]) -> Result<String, String> {
         Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))
     }
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
@@ -273,8 +273,8 @@ impl OpsEnv for SystemOpsEnv {
         crate::launch::term::grok_ready(config)
     }
     #[cfg(term_host)]
-    fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> {
-        crate::launch::term::resume_grok(cwd, session_id, titles, config)
+    fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, mode: Option<&'static str>, titles: &[String]) -> Result<String, String> {
+        crate::launch::term::resume_grok(cwd, session_id, mode, titles, config)
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         #[cfg(desktop)]

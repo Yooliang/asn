@@ -60,6 +60,10 @@ test('#6519 接手 Grok 完成：說在哪個 ASN 終端接回、原本的已關
   const done = opProgressView({ status: 'ok', result: { kind: 'grok_term', name: 'grok-接手-專案', old_pid: 65324, kept_terminal: true } }, { op: 'handover' })
   assert.equal(done.text, '已接手：原本的 grok 已關閉，同一段對話接在 ASN 終端「grok-接手-專案」裡')
   assert.equal(done.done, true)
+  const said = more => opProgressView({ status: 'ok', result: { kind: 'grok_term', name: 'g', ...more } }, { op: 'handover' }).text
+  assert.equal(said({ dropped_args: ['--rules', '--add-dir'], args_read: true }), '已接手：原本的 grok 已關閉，同一段對話接在 ASN 終端「g」裡；有 2 個啟動參數沒帶過來')
+  assert.match(said({ dropped_args: [], args_read: false }), /；讀不到原本的啟動參數，用預設開$/)
+  assert.doesNotMatch(said({ dropped_args: [], args_read: true }), /參數/)
   const cmd = "cd '/home/a/專案' && 'grok' '--resume' '01a16c6d-6842-71c0-a78d-911586798d88'"
   const failed = opProgressView({ status: 'failed', detail: `原本的 grok 已關閉，新的沒開起來（終端服務沒有回應）。對話還在，可以手動接回：${cmd}` }, { op: 'handover' })
   assert.ok(failed.text.includes(cmd), failed.text)
