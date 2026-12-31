@@ -209,3 +209,23 @@ fn dsh_1918_使用者自己開的列得進名單_沒有終端畫面的標背景(
     assert_eq!((one(&["node.exe", script, "plugin", "--profile", "tui", "add", "x"]), one(&["node.exe", script, "--version"])), (None, None));
     assert_eq!(one(&["codex", "--profile", "web"]), Some("codex #7（前景）".to_string()));
 }
+
+#[test]
+fn _3410_muse_自己在終端機開的列得進名單_型號只送認得的字_登入和問版本的不列() {
+    let one = |cmd: &str| {
+        let v: Vec<String> = cmd.split(' ').map(String::from).collect();
+        scan(&[ProcInfo { pid: 7, ppid: 1, exe: v[0].clone(), cmdline: v, start_secs: None, light: false }], 999).first().map(|a| (a.engine.clone(), a.name()))
+    };
+    let seen = |line: &str| Some(("muse-code".to_string(), line.to_string()));
+    assert_eq!(one("muse --model muse-spark-1.2-acme"), seen("muse · muse spark 1.2 #7（前景）"));
+    assert_eq!((one("muse.exe exec fix"), one("/home/u/.local/bin/muse-bin-1.4.0 acp")), (seen("muse #7（背景）"), seen("muse #7（背景）")));
+    assert_eq!((one("muse login"), one("muse --version"), one("musescore a.mscz")), (None, None, None));
+    assert_eq!((one("python3 /home/u/muse.py"), one("node C:/tools/muse.mjs run")), (None, None), "剛好叫 muse 的腳本不是 Muse Code");
+}
+
+#[test]
+fn _3410_muse_啟動程式和它叫起來的那一支_名單只列一位() {
+    let light = |pid, ppid, exe: &str| ProcInfo { pid, ppid, exe: exe.into(), cmdline: vec![], start_secs: None, light: true };
+    let r = scan(&[light(7, 1, "muse"), light(8, 7, "muse-bin-1.4.0")], 999);
+    assert_eq!(r.iter().map(|a| (a.pid, a.name())).collect::<Vec<_>>(), [(7, "muse #7".to_string())]);
+}

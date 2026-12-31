@@ -33,7 +33,7 @@ mod tests {
 
     #[test]
     fn _1918_每一家自己的程式都回報登入狀態_沒有查法的照實說查不到() {
-        assert_eq!(of_this_computer().iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["mcode"]);
+        assert_eq!(of_this_computer().iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["mcode", "muse"]);
         assert_eq!(told("沒有查法"), "unknown");
     }
 
