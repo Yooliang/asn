@@ -1,8 +1,8 @@
 use super::{Ctx, Own, Quota, Win, QUOTA_STALE_MS};
 use crate::bridge::engines::acp_worker::Worker;
 use crate::bridge::roster::usage_pct;
+use crate::quota_readers::ReaderExtras;
 use serde_json::Value;
-use std::collections::HashMap;
 use std::path::Path;
 
 fn weekly_quota(windows: &[Value], now_ms: i64) -> Quota {
@@ -15,11 +15,11 @@ fn weekly_quota(windows: &[Value], now_ms: i64) -> Quota {
     }
 }
 
-fn own_quota(engine: &str, home: &Path, read: &HashMap<String, Vec<Value>>, now_ms: i64) -> Quota {
+fn own_quota(engine: &str, home: &Path, read: &ReaderExtras, now_ms: i64) -> Quota {
     if engine != "grok" {
         return Quota::Unknown;
     }
-    let mine = crate::grok_accounts::current_login(home).and_then(|login| read.get(&login.email));
+    let mine = crate::grok_accounts::current_login(home).and_then(|login| read.grok.get(&login.email));
     weekly_quota(mine.map(Vec::as_slice).unwrap_or_default(), now_ms)
 }
 
@@ -29,7 +29,7 @@ impl Worker {
         let cfg = self.cfg();
         let context = self.context_usage().and_then(|(used, size)| usage_pct(used, size?)).map(|pct| Ctx { pct, at: c.read_ms });
         let now = crate::heartbeat::now_ms() as i64;
-        let quota = own_quota(&cfg.roster_engine, &crate::grok_accounts::grok_home(), &crate::quota_readers::report_extras(now).grok, now);
+        let quota = own_quota(&cfg.roster_engine, &crate::grok_accounts::grok_home(), &crate::quota_readers::report_extras(now), now);
         let own = Some(Own { quota, busy: self.ready_to_hand_over().is_err() || !self.background().is_empty() });
         Some(Win { sid: self.session_id(), name: cfg.name.clone(), count: c.times, custom_config: false, context, last_compact_ms: c.last_ms, own })
     }
