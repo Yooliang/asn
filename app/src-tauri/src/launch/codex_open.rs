@@ -2,6 +2,7 @@ mod daemon;
 pub(crate) mod desk;
 mod mail_tool;
 mod opened;
+pub(crate) mod own_provider;
 mod server;
 mod trust;
 #[cfg(test)]
