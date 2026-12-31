@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { closeAtEnd } from './_pglite_close.mjs'
 import { HASH, OTHER, PC, PH, PH_OLD, caps, boot, files, rd, read, rpc, skip } from './_perm_ask_boot.mjs'
 
-const F = '20261231043000_screen_read.sql'
+const F = '20261231071000_screen_read.sql'
 const mig = read(F)
 const down = rd(fs.readFileSync(new URL(`../rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
 const SCREEN = { text: 'Do you want to proceed?', options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }], lang: 'zh-Hant' }
