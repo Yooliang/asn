@@ -3,7 +3,7 @@ use crate::hex_lower::sha256_hex;
 use crate::relay::Relay;
 use serde_json::{json, Value};
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::Notify;
@@ -101,20 +101,30 @@ pub(super) async fn answer_with<R: Future<Output = Option<Reading>>>(backend: &i
     answered
 }
 
+pub(super) fn caps(data_dir: &Path, has_claude: bool) -> Option<Value> {
+    can_read(data_dir, has_claude).then(|| json!({ CAP: 1 }))
+}
+
+fn can_read(data_dir: &Path, has_claude: bool) -> bool {
+    crate::settings::account_security::screen_reading(data_dir) && has_claude
+}
+
+pub(super) async fn when_rung<R: Future<Output = Option<Reading>>>(backend: &impl Backend, data_dir: &Path, signed_in: bool, has_claude: bool, read: impl Fn(Screen) -> R) -> usize {
+    if !signed_in || !can_read(data_dir, has_claude) {
+        return 0;
+    }
+    answer_with(backend, read).await
+}
+
 pub async fn serve(relay: Arc<Relay>, data_dir: PathBuf, signed_in: impl Fn() -> bool) {
+    use super::claude::installed;
     if RELAY.set(relay.clone()).is_err() {
         return;
     }
     let dir = data_dir.clone();
-    relay.set_caps_source(CAP, Arc::new(move || able(&dir).then(|| json!({ CAP: 1 }))));
+    relay.set_caps_source(CAP, Arc::new(move || caps(&dir, installed())));
     loop {
         ASKED.notified().await;
-        if signed_in() && able(&data_dir) {
-            answer_with(relay.as_ref(), |screen| super::read_for_other(&data_dir, screen)).await;
-        }
+        when_rung(relay.as_ref(), &data_dir, signed_in(), installed(), |screen| super::read_for_other(&super::READINGS, screen, |s| super::read_here(&data_dir, s))).await;
     }
-}
-
-fn able(data_dir: &std::path::Path) -> bool {
-    crate::settings::account_security::screen_reading(data_dir) && super::claude::installed()
 }
