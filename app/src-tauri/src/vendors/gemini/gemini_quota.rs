@@ -18,6 +18,9 @@ mod proc_key;
 mod seen;
 
 pub use proc_key::agy_key;
+pub(crate) use proc_key::is_shell;
+#[cfg(test)]
+pub(crate) use proc_key::base as program_name;
 use crate::quota_core::{iso_secs, parse_iso_secs, quota_from_value, Parsed, Quota};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;

@@ -2816,7 +2816,7 @@ mod wait_it;
 mod stuck_prompt_it; mod mail_tips_1917_it; mod frame_mail_it; mod pi_queue_8673_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
 mod respond_it; mod reply_place; mod reply_closed_8733_it; mod respond_redo_it; mod respond_pause_it; mod account_security_sync_it;
 mod rooms_launch; mod room_backlog; mod headless_handoff_it;
-mod self_pull_it; mod owner_alias_5671_it; mod mail_spool_it;
+mod self_pull_it; mod owner_alias_5671_it; mod mail_spool_it; #[cfg(desktop)] mod typed_timeout_8955_it;
 mod elevated_it; mod worker_cannot_start_7700_it; mod plain_fail_it;
 mod awaiting_it; mod owner_offline_7919_it; mod wake_mode_4814;
 mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it; mod clock_back_7950_it; mod clock_back_8734_it; mod clock_back_8809_it; mod list_pace_8011_it; mod roster_rest_8823_it;
