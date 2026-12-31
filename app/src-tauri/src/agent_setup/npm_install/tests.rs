@@ -163,6 +163,16 @@ fn _1918_node_版本不符就先說_不下載也不裝() {
 }
 
 #[test]
+fn _1918_這台已經比官方給的新_不下載也不換成舊的() {
+    for (have, newer) in [("1.13.0", true), ("1.12.0", false), ("1.2.0", false), ("看不懂", false)] {
+        let pc = Pc::with("pi", have);
+        let said = whole(&Npm::real(), &pc).0.map_or_else(|e| e.shown, |ok| ok);
+        assert_eq!(said.contains("這台已經是比較新的版本（1.13.0），官方現在給的是 1.12.0"), newer, "{have}：{said}");
+        assert!(!newer || pc.ran.borrow().is_empty());
+    }
+}
+
+#[test]
 fn _1918_npm_失敗照種類講下一步_原文只進記錄() {
     for (code, say) in [("EACCES", "不能寫入"), ("ENOTFOUND", "確認網路"), ("EINTEGRITY", "不一樣"), ("ENOSPC", "清出空間"), ("EEXIST", "先移除"), ("EWHAT", "官網")] {
         let mut pc = Pc::with("pi", "1.12.0");
