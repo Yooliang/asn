@@ -79,6 +79,29 @@ test('#9218 抽屜裡打到一半：點外面、往下拉都不會收掉，按�
   }
 })
 
+test('#9218 抽屜裡送出之後停在結果畫面：點外面照常收；電腦的跳出框打了字，點外面也照舊收', async () => {
+  const window = { id: 'H/g', node: 'H', agent: 'gemini #304（前景）', nick: 'gemini #304（前景）', engine: 'gemini', entryKind: 'process', status: 'online' }
+  const m = mountComponent(PartnerOpDialog, { friend: window, op: 'handover', selfNode: 'H', api: { selfWindowRegister: async () => ({ name: '小文二' }) }, layout: 'stack' })
+  try {
+    const el = drawer(m).querySelector('.set-input')
+    el.value = '小文二'
+    await m.trigger(el, 'input')
+    await m.trigger(el, 'keydown', { key: 'Enter' })
+    await settle(m)
+    assertNoEl(drawer(m), '.set-input', '已經換成結果畫面')
+    await m.trigger(m.document.body.querySelector('.m-ops.sheet'), 'click')
+    assert.equal(m.emitted('close')?.length, 1)
+  } finally { m.unmount() }
+  const d = mountComponent(PartnerOpDialog, { friend, op: 'rename', api: {}, layout: 'split' })
+  try {
+    const el = popup(d).querySelector('.set-input')
+    el.value = '小文二'
+    await d.trigger(el, 'input')
+    await d.trigger(d.document.body.querySelector('.dlg-back'), 'mousedown')
+    assert.equal(d.emitted('close')?.length, 1)
+  } finally { d.unmount() }
+})
+
 test('#9218 接線：名單頁窄到只剩一欄才用抽屜，返回鍵收得掉', () => {
   const read = p => readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
   assert.match(read('pages/list/list.html'), /<partner-op-dialog v-if="opDlg\.open" [^>]*:layout="paneOnly \? 'stack' : 'split'"/)
