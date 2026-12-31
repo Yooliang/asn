@@ -6,7 +6,7 @@ use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_aside::Aside;
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
-use super::acp_effort::{Effort, ModelEfforts};
+use super::acp_effort::{Effort, ModelLevels};
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
 use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Guard, Job, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
 use super::rpc::RpcError;
@@ -105,7 +105,7 @@ impl Driver for AcpDriver {
         let sid = self.session_id();
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).and_then(|c| c.effort(&sid))
     }
-    fn model_efforts(&self) -> ModelEfforts {
+    fn model_efforts(&self) -> Vec<ModelLevels> {
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map(|c| c.model_efforts()).unwrap_or_default()
     }
     fn set_effort(&self, level: String) -> BoxFut<'_, Result<(), String>> {

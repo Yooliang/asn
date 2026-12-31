@@ -1,6 +1,6 @@
 use super::Worker;
 use crate::bridge::engines::acp_config::{WorkerCfg, WorkerKey};
-use crate::bridge::engines::acp_effort::{no_effort, Effort, ModelEfforts, EFFORTS_FILE};
+use crate::bridge::engines::acp_effort::{no_effort, told, Effort, ModelLevels, EFFORTS_FILE};
 use crate::bridge::engines::acp_models;
 use crate::i18n::text;
 use crate::partner::id::DisplayName;
@@ -66,7 +66,7 @@ pub struct WorkerSnapshot {
     pub engine_label: String,
     pub model: String,
     pub effort: Option<Effort>,
-    pub model_efforts: ModelEfforts,
+    pub model_efforts: Vec<ModelLevels>,
     pub permissions: [(&'static str, &'static str); 4],
     pub cwd: String,
     pub process_running: bool,
@@ -102,7 +102,7 @@ impl WorkerSnapshot {
             out["effort"] = json!(e.now);
         }
         if !self.model_efforts.is_empty() {
-            out["model_efforts"] = json!(self.model_efforts);
+            out["model_efforts"] = told(&self.model_efforts);
         }
         out
     }

@@ -1,6 +1,6 @@
 use super::acp_approvals::{ask_text, Answer, Approvals, Target};
 use super::acp_config::{NotifyTo, WorkerCfg};
-use super::acp_effort::{no_effort, Effort, ModelEfforts};
+use super::acp_effort::{no_effort, Effort, ModelLevels};
 use super::acp_policy::{category_label, decide, inside_agy_conv_dir, is_network_error, paths_block_reason, read_block_reason, redact, upstream_5xx, Req, Verdict, WorkerError, NO_READ_PATH_NOTE};
 use super::acp_sensitive::{roots_for_worker, ReadVerdict};
 use super::mail_notes::{MAIL_EXTERNAL_DATA, MAIL_FRAME_MARK, MAIL_HEAD_MARK};
@@ -102,8 +102,8 @@ pub trait Driver: Send + Sync {
     fn effort(&self) -> Option<Effort> {
         None
     }
-    fn model_efforts(&self) -> ModelEfforts {
-        ModelEfforts::new()
+    fn model_efforts(&self) -> Vec<ModelLevels> {
+        vec![]
     }
     fn set_effort(&self, _level: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err(no_effort()) })

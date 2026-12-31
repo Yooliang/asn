@@ -1,7 +1,6 @@
 use super::acp_client::AcpClient;
 use crate::i18n::text;
-use serde_json::Value;
-use std::collections::BTreeMap;
+use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
 pub const EFFORTS_FILE: &str = "acp-effort-choices.json";
@@ -17,7 +16,15 @@ pub struct Effort {
     pub levels: Vec<String>,
 }
 
-pub type ModelEfforts = BTreeMap<String, Vec<String>>;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelLevels {
+    pub model: String,
+    pub levels: Vec<String>,
+}
+
+pub fn told(all: &[ModelLevels]) -> Value {
+    Value::Object(all.iter().map(|m| (m.model.clone(), json!(m.levels))).collect::<Map<_, _>>())
+}
 
 pub fn no_effort() -> String {
     text("zh-Hant", "acp.effort_none", &[])
@@ -47,10 +54,14 @@ pub fn effort_of(options: &Value) -> Option<Effort> {
     (!levels.is_empty()).then(|| Effort { option, now: str_of(row, "currentValue").unwrap_or_default().to_string(), levels })
 }
 
-pub fn model_efforts(resp: &Value) -> Option<ModelEfforts> {
+pub fn model_efforts(resp: &Value) -> Option<Vec<ModelLevels>> {
     let models = resp.pointer("/models/availableModels")?.as_array()?;
-    let of = |m: &Value| Some((str_of(m, "modelId").filter(|id| super::acp_models::valid_model(id))?.to_string(), levels_of(m.pointer("/_meta/reasoningEfforts")?)));
-    Some(models.iter().filter_map(of).filter(|(_, levels)| !levels.is_empty()).collect())
+    let of = |m: &Value| {
+        let model = str_of(m, "modelId").filter(|id| super::acp_models::valid_model(id))?.to_string();
+        let levels = levels_of(m.pointer("/_meta/reasoningEfforts")?);
+        (!levels.is_empty()).then_some(ModelLevels { model, levels })
+    };
+    Some(models.iter().filter_map(of).collect())
 }
 
 impl Effort {
@@ -90,7 +101,6 @@ pub async fn switch(client: &AcpClient, sid: &str, level: &str, log: &Arc<dyn Fn
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn real() -> Value {
         serde_json::from_str(include_str!("../../../tests/fixtures/grok-acp/effort.json")).unwrap()
@@ -110,7 +120,7 @@ mod tests {
     fn _6998_真的_grok_每個型號各有哪幾檔_由低到高_沒有檔位的不列() {
         let all = model_efforts(&real()["session_new"]).unwrap();
         let want = json!({ "grok-4.6": ["low", "medium", "high", "xhigh"], "grok-4.5": ["low", "medium", "high"], "loc-a": ["low", "high"] });
-        assert_eq!(json!(all), want);
+        assert_eq!(told(&all), want);
         assert_eq!(model_efforts(&json!({ "configOptions": [] })), None, "回應沒帶型號清單時，留著先前那份");
     }
 

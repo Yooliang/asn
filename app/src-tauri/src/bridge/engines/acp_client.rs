@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use super::acp_aside::{Aside, Talk};
-use super::acp_effort::{effort_of, model_efforts, no_effort, Effort, ModelEfforts};
+use super::acp_effort::{effort_of, model_efforts, no_effort, Effort, ModelLevels};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextRead {
@@ -43,7 +43,7 @@ pub struct AcpClient {
     usage: Arc<Mutex<SessionIdTable<ContextRead>>>,
     meta: Arc<Mutex<SessionIdTable<MetaUsage>>>,
     effort: Arc<Mutex<SessionIdTable<Effort>>>,
-    model_efforts: Mutex<ModelEfforts>,
+    model_efforts: Mutex<Vec<ModelLevels>>,
     left: Left,
     spent: Arc<Mutex<Tally>>,
 }
@@ -309,14 +309,14 @@ impl AcpClient {
             return;
         }
         let mut t = self.effort.lock().unwrap();
-        match known.get(model_id) {
-            Some(levels) => t.entry(sid.to_string()).or_insert_with(Effort::unnamed).offer(levels),
+        match known.iter().find(|m| m.model == model_id) {
+            Some(m) => t.entry(sid.to_string()).or_insert_with(Effort::unnamed).offer(&m.levels),
             None => {
                 t.remove(sid);
             }
         }
     }
-    pub fn model_efforts(&self) -> ModelEfforts {
+    pub fn model_efforts(&self) -> Vec<ModelLevels> {
         self.model_efforts.lock().unwrap().clone()
     }
     fn remember_efforts(&self, sid: &str, r: &Value) {
