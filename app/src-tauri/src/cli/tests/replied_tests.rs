@@ -70,3 +70,44 @@ fn json_一個物件_值是代碼() {
     let (_, out, _) = ask(&f, &[uid(1), uid(2), "--json".to_string()]);
     assert_eq!(serde_json::from_str::<Value>(out.trim()).unwrap(), json!({ uid(1): "open", uid(2): "unknown" }));
 }
+
+#[test]
+fn _5162_只有本機帳本記了回過_資料夾沒有_指令列也說已回() {
+    let f = fx("http://127.0.0.1:1/relay", None);
+    deliver(&f, 1, 1000);
+    deliver(&f, 2, 1000);
+    let ledger = crate::ledger_files::Ledger::at(&f.rh());
+    let w = ledger.writer().unwrap();
+    let book = json!({"room": "r1"});
+    let seat = "n:T/T-乙";
+    let view = |n: u32| json!({"seq": n, "at": "2026-12-30T00:00:00Z", "from": "~W/W-政策", "from_name": "政策", "from_kind": "ai", "trust": "member", "body": "內文", "for_me": true, "legacy_id": uid(n), "wake": {"rank": 1, "total": 1}});
+    crate::ledger_kit_tests::ok(crate::ledger_cloud::ledger_sync(&w, &book, &crate::ledger_kit_tests::members(&[(seat, 0)]), 1));
+    crate::ledger_kit_tests::ok(crate::ledger_cloud::ledger_accept(&w, &book, &crate::ledger_kit_tests::batch(json!({ seat: [view(1), view(2)] }), 0, 2)));
+    drop(w);
+    let got = crate::ledger_desk::ledger_answered(&ledger, seat, &uid(1), 2);
+    assert_eq!(got["error"], Value::Null, "{got}");
+    let (_, out, _) = ask(&f, &[uid(1), uid(2)]);
+    assert_eq!(out.lines().collect::<Vec<_>>(), vec![format!("{} 已回", uid(1)), format!("{} 未回", uid(2))]);
+    assert!(!f.work().join("replied").join(uid(1)).exists());
+}
+
+#[test]
+fn 寄給甲不清乙_同一個視窗收到兩位寄件人的信只清寄過信的那位() {
+    let f = fx("http://127.0.0.1:1/relay", None);
+    deliver(&f, 1, 1000);
+    write_delivered(&f.work(), &uid(2), &Delivered { target: "T-乙".into(), from_node: "W".into(), from_agent: "W-別人".into(), t0: 1000 }).unwrap();
+    sent(&f, 2000);
+    let (_, out, _) = ask(&f, &[uid(1), uid(2)]);
+    assert_eq!(out.lines().collect::<Vec<_>>(), vec![format!("{} 已回", uid(1)), format!("{} 未回", uid(2))]);
+}
+
+#[test]
+fn 帶回信編號只清指到的那封_同一位寄件人的其他信照舊未回() {
+    let f = fx("http://127.0.0.1:1/relay", None);
+    deliver(&f, 1, 1000);
+    deliver(&f, 2, 1000);
+    std::fs::create_dir_all(f.work().join("replied")).unwrap();
+    std::fs::write(f.work().join("replied").join(uid(1)), "1").unwrap();
+    let (_, out, _) = ask(&f, &[uid(1), uid(2)]);
+    assert_eq!(out.lines().collect::<Vec<_>>(), vec![format!("{} 已回", uid(1)), format!("{} 未回", uid(2))]);
+}

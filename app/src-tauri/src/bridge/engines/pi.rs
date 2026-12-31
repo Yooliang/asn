@@ -86,6 +86,10 @@ fn reads_tips(home: &Path, sid: &str) -> bool {
     read_record(&windows_dir(home).join(format!("{sid}.json"))).is_some_and(|v| v["tips"] == 1)
 }
 
+fn reads_frame(home: &Path, sid: &str) -> bool {
+    read_record(&windows_dir(home).join(format!("{sid}.json"))).is_some_and(|v| v["mailFormat"] == 2)
+}
+
 fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
     let used = v.get("contextUsed").and_then(Value::as_u64).filter(|n| *n > 0);
     let limit = v.get("contextLimit").and_then(Value::as_u64).filter(|n| *n > 0);
@@ -122,8 +126,13 @@ fn model_label(v: &Value) -> Option<String> {
     })
 }
 
-/// 讀所有有效的 pi 視窗。資料夾不存在＝沒有；名字重複的（依 sessionId 排序，先到先得）後者改名「名字-pid」
 pub fn read_windows(dir: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> Vec<Window> {
+    let mut list = read_every_window(dir, now_ms, alive);
+    crate::bridge::own_windows::keep_windows(&mut list);
+    list
+}
+
+pub fn read_every_window(dir: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> Vec<Window> {
     let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
     let mut out: Vec<Window> = vec![];
     for e in rd.flatten() {
@@ -271,6 +280,9 @@ pub fn owner_ask_note() -> Option<&'static str> {
 impl Engine for PiEngine {
     fn id(&self) -> &'static str {
         "pi"
+    }
+    fn reads_frame(&self, sid: &str) -> bool {
+        reads_frame(&self.home, sid)
     }
     fn start(&self) {}
     fn stop(&self) {}

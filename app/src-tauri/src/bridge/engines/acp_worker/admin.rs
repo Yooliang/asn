@@ -129,10 +129,10 @@ impl Worker {
             return Err(crate::i18n::text(super::handoff::LANG, "handoff.writing", &[]));
         }
         if s.running || !s.queue.is_empty() {
-            return Err("工作者正在處理信件，等它做完再試".into());
+            return Err(crate::i18n::text(super::handoff::LANG, "handoff.busy", &[]));
         }
         if s.starting {
-            return Err("工作者正在啟動，稍後再試".into());
+            return Err(crate::i18n::text(super::handoff::LANG, "handoff.starting", &[]));
         }
         Ok(())
     }
@@ -318,8 +318,9 @@ impl Worker {
     }
 
     fn save_model(&self, file: &Path, model: &str) -> bool {
+        self.end_model_trial();
         match self.record_model(file, model) {
-            Ok(()) => true,
+            Ok(_) => true,
             Err(e) => {
                 self.log(format!("切換模型：{e}（這次執行照新模型，重開 ASN 後會回到原本的）"));
                 false

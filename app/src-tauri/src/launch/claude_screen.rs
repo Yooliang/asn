@@ -262,8 +262,7 @@ fn is_agent_row(line: &str) -> bool {
     matches!(c.next(), Some('●' | '○')) && c.next() == Some(' ')
 }
 
-/// 分隔線。有名字的視窗會把名字嵌在線上（`─── 名字 ─`），所以只要頭尾是線、線的字元夠多就算
-fn is_rule(line: &str) -> bool {
+pub(crate) fn is_rule(line: &str) -> bool {
     let is_line = |c: char| matches!(c, '─' | '╌' | '▔' | '▁');
     let t = line.trim();
     t.chars().next().is_some_and(is_line) && t.chars().last().is_some_and(is_line) && t.chars().filter(|c| is_line(*c)).count() >= MIN_RULE_CHARS
@@ -794,6 +793,6 @@ pub use self::held::{HELD_TITLE, HeldView, held_bind, held_view, is_held_message
 #[allow(unused_imports)]
 use self::phone::{FULL_LABEL_MAX, hide_cursor, usage_phone_label};
 #[allow(unused_imports)]
-pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_CODE_KIND, LOGIN_CODE_PHONE_TEXT, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text, question_digit_rows};
+pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_CODE_KIND, LOGIN_CODE_PHONE_TEXT, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text, question_digit_rows, phone_label};
 #[allow(unused_imports)]
 use self::question::{QuestionBox, is_free_input_row, multi_question, question_box, question_row, without_bar};

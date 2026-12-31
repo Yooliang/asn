@@ -8,8 +8,15 @@ export const NewGuideCard = {
   components: { AsnButton, AsnNote, AsnStatus },
   props: { rows: { type: Array, required: true }, hint: { type: Object, default: null }, rechecking: { type: Boolean, default: false }, canRecheck: { type: Boolean, default: false } },
   emits: ['act', 'site', 'hide', 'recheck'],
-  setup() { return { T: GUIDE_TEXT, actionText: r => ACTION_TEXT[r.action] ?? '' } },
-  template: `<section class="ng-card" aria-label="新手引導">
+  setup(props) {
+    const { nextTick, ref, watch } = globalThis.Vue
+    const card = ref(null)
+    const failed = () => (props.hint?.kind === 'fail' && props.hint.text ? `${props.hint.key} ${props.hint.text}` : '')
+    const showHint = () => card.value?.querySelector('[role="alert"]')?.scrollIntoView?.({ block: 'nearest' })
+    watch(failed, text => { if (text) void nextTick(showHint) })
+    return { T: GUIDE_TEXT, card, actionText: r => ACTION_TEXT[r.action] ?? '' }
+  },
+  template: `<section ref="card" class="ng-card" aria-label="新手引導">
     <h3 class="ng-title">{{ T.title }}</h3>
     <ul class="ng-rows">
       <li class="ng-row" v-for="r in rows" :key="r.key" :data-vendor="r.key">

@@ -75,7 +75,7 @@ impl Core {
         if let Err(e) = self.seats.rekey(from, to) {
             self.log.line(&format!("rooms seats save failed: {e}"));
         }
-        for p in self.past.iter_mut().chain(self.timers.iter_mut().map(|(_, p)| p)).filter(|p| p.target_id.as_ref() == Some(from)) {
+        for p in self.past.iter_mut().chain(self.timers.iter_mut().chain(&mut self.background).map(|(_, p)| p)).filter(|p| p.target_id.as_ref() == Some(from)) {
             p.target_id = Some(to.clone());
         }
         let mut told = false;

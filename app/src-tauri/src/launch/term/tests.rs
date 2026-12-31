@@ -2268,9 +2268,9 @@ mod mux_mode {
         include!("../term_spawn_recover_tests.rs");
     }
 
-    mod crash_exit { include!("../term_crash_exit_tests.rs"); }
+    mod crash_exit { include!("../term_crash_exit_tests.rs"); } mod any_vendor_menu { include!("../term_any_vendor_menu_tests.rs"); }
     mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); } mod login_code_send { include!("../term_login_code_tests.rs"); } mod multi_question { include!("../term_multi_question_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); } mod agy_marker { include!("../term_agy_marker_tests.rs"); } mod opened_by { include!("../term_opened_by_tests.rs"); }
 
     #[cfg(term_host)]
     mod t1818 {
@@ -2278,7 +2278,7 @@ mod mux_mode {
         use crate::bridge::known::{KnownEntry, WindowFacts};
         use crate::launch::auto_resume::{crash_entries, resume_entries, Deps, Login, Status};
         use crate::launch::mux_round::{read_resume_notice, run_round, Round, Sink};
-        use crate::launch::mux_watch::{read_notice, Member, ProcHandle, Tracker, Watch, TICK_MS};
+        use crate::launch::mux_watch::{read_notice, Incident, Member, ProcHandle, Tracker, Watch, TICK_MS};
         use std::cell::{Cell, RefCell};
 
         struct Held;
@@ -2303,8 +2303,8 @@ mod mux_mode {
             fn record(&self, line: &str) {
                 self.records.borrow_mut().push(line.to_string());
             }
-            fn resume(&self, partners: Vec<Member>, resume: bool) {
-                self.resumes.borrow_mut().push((partners, resume));
+            fn resume(&self, inc: &Incident) {
+                self.resumes.borrow_mut().push((inc.partners.clone(), inc.resume));
             }
         }
 
@@ -2903,8 +2903,7 @@ mod mux_mode {
         let body = &src[start..];
         let body = &body[..body.find("\n}\n").unwrap()];
         let real = &body[body.find("#[cfg(not(test))]").unwrap()..body.find("#[cfg(test)]").unwrap()];
-        assert!(real.contains("claude_dirs::session_dirs()") && real.contains("read_sessions_with(") && real.contains("session_id"), "正式建置要讀 sessions 檔：{real}");
-        // 三個建構式都要用它
+        assert!(real.contains("claude_dirs::session_dirs()") && real.contains("read_every_session_with(") && real.contains("session_id"), "正式建置要讀 sessions 檔：{real}");
         assert_eq!(src.matches("\n            session_names: default_session_names(),\n").count(), 1, "三個建構式共用 build，只在 build 接一次"); assert_eq!(src.matches("Self::build(").count(), 3, "三個建構式都要經 build");
     }
 
@@ -3253,7 +3252,7 @@ mod mux_mode {
         let mut want: EnvVars = crate::launch::config::child_env().into_iter().collect();
         want.insert("WEZTERM_UNIX_SOCKET".into(), paths.sock.to_string_lossy().into_owned());
         assert_eq!(clean[0].1, want);
-        assert!(clean[0].0.ends_with(&["--".to_string(), "C:/bin/agy.exe".to_string()]));
+        assert!(clean[0].0.iter().any(|a| a == "-EncodedCommand"), "{:?}", clean[0].0);
     }
 
     #[test]
@@ -3615,7 +3614,7 @@ mod mux_mode {
         let dup = {
             let g = rig.svc.inner.lock().unwrap();
             let s = &g.sessions[0];
-            Session { id: "99".into(), profile: s.profile.clone(), window: s.window.clone(), pane_id: s.pane_id, workspace: s.workspace.clone(), title: "ASN:99 小丙".into(), cwd: s.cwd.clone(), send_granted: s.send_granted, kind: s.kind.clone(), engine: s.engine.clone(), session_id: s.session_id.clone(), exit_nonce: None, partner_id: None }
+            Session { id: "99".into(), profile: s.profile.clone(), window: s.window.clone(), pane_id: s.pane_id, workspace: s.workspace.clone(), title: "ASN:99 小丙".into(), cwd: s.cwd.clone(), send_granted: s.send_granted, kind: s.kind.clone(), engine: s.engine.clone(), session_id: s.session_id.clone(), exit_nonce: None, partner_id: None, opened_by: None }
         };
         rig.svc.inner.lock().unwrap().sessions.push(dup);
         assert_eq!(rig.svc.partner_refs().len(), 2);
@@ -4129,7 +4128,7 @@ mod mux_mode {
     }
 
     #[test]
-    fn 夥伴窗格的指令外面包一層_powershell_帶暗號_原指令原樣_終端面板的不包() {
+    fn 夥伴窗格的指令外面包一層_powershell_帶暗號_原指令原樣_終端面板的_agy_也包_grok_不包() {
         fix_nonce();
         let (rig, _) = mux_rig();
         open_partner(&rig);
@@ -4146,11 +4145,11 @@ mod mux_mode {
         assert!(script.contains("[asn-exit n0nce '"), "{script}");
         drop(clean);
         rig.runner.inner.clean_calls.borrow_mut().clear();
-        rig.svc.start("agy", &rig.cwd, &rig.config).unwrap();
+        for p in ["agy", "grok"] { rig.svc.start(p, &rig.cwd, &rig.config).unwrap(); }
         let clean = rig.runner.inner.clean_calls.borrow();
-        let a = &clean[0].0;
-        let i = a.iter().position(|x| x == "--").unwrap();
-        assert_eq!(a[i + 1], "C:/bin/agy.exe");
+        let first = |at: usize| clean[at].0[clean[at].0.iter().position(|x| x == "--").unwrap() + 1].to_lowercase();
+        assert!(first(0).ends_with("powershell.exe"), "agy 要包：{:?}", clean[0].0);
+        assert_eq!(first(1), "c:/bin/grok.exe");
     }
 
     #[test]

@@ -130,3 +130,141 @@ async fn _7988_上一封的做完了還沒說_處理下一封時出錯換程式�
         assert!(got.len() == 2 && got[1].ends_with(STOPPED), "{how}：{got:?}");
     }
 }
+
+fn noted(h: &EH) -> Vec<Value> {
+    read_json(h, "pending.json")["background"].as_array().cloned().unwrap_or_default()
+}
+
+fn kept(h: &EH) -> usize {
+    noted(h).len()
+}
+
+async fn still_running() -> (EH, ByShown, tempfile::TempDir) {
+    let (mut h, admin, dir) = grok().await;
+    h.put_pull(to_agent(1, "Gemini", &format!("@@BG 建置={}", dir.path().join("never").display()))).await;
+    answered(&mut h, &[1]).await;
+    wait_not_busy(&admin, "Gemini").await;
+    settle(&mut h).await;
+    assert_eq!(kept(&h), 1);
+    (h, admin, dir)
+}
+
+#[tokio::test]
+async fn _8936_asn_自己重開_還在跑的開好後各說一句_其他的不說_再重開不重複() {
+    let (mut h, admin, dir) = grok().await;
+    let (done, never) = (dir.path().join("done"), dir.path().join("never"));
+    std::fs::write(&done, "").unwrap();
+    h.put_pull(to_agent(1, "Gemini", &format!("@@BG 建置={0} @@BG 測試={0}", never.display()))).await;
+    h.put_pull(to_agent(2, "Gemini", &format!("@@BG 很快={}", done.display()))).await;
+    h.wait("結果寄回", |h| replies(h, 2).len() == 2).await;
+    h.put_pull(to_agent(3, "Gemini", "@@WAITED 檢查")).await;
+    h.put_pull(mail(4, json!({"to_agent": "Gemini", "expects_reply": false, "body": format!("@@BG 悄悄={}", never.display())}))).await;
+    h.put_pull(to_agent(5, "Gemini", "@@TIMER 每日")).await;
+    h.put_pull(to_agent(6, "Gemini", "@@TOOK 分身")).await;
+    room_for(&h, vec![(2, &format!("@@BG 群組的={}", never.display()))]);
+    h.core.pull_rooms(now()).await;
+    answered(&mut h, &[1, 3, 5, 6]).await;
+    h.wait("群組先貼一句", |h| room_bodies(h).len() == 1).await;
+    wait_not_busy(&admin, "Gemini").await;
+    settle(&mut h).await;
+    assert_eq!(kept(&h), 2, "只記一對一與群組各一封");
+
+    h.restart().await;
+    assert_eq!((replies(&h, 1).len(), room_bodies(&h).len()), (1, 1), "關掉時沒有人寄");
+    h.core.tick(now()).await;
+    h.wait("開好後各說一句", |h| replies(h, 1).len() == 2 && room_bodies(h).len() == 2).await;
+    assert!(replies(&h, 1)[1].ends_with(STOPPED) && room_bodies(&h)[1].ends_with(STOPPED), "{:?}", h.fr.sent());
+    assert_eq!(kept(&h), 0);
+
+    h.restart().await;
+    h.core.tick(now()).await;
+    settle(&mut h).await;
+    assert_eq!([1, 2, 3, 4, 5, 6].map(|n| replies(&h, n).len()), [2, 2, 1, 0, 1, 1], "{:?}", h.fr.sent());
+    assert_eq!(room_bodies(&h).len(), 2);
+}
+
+#[tokio::test]
+async fn _8936_asn_重開時正在處理的那封_會重新做_不說停掉() {
+    let (mut h, _admin, dir) = grok().await;
+    let (never, gate) = (dir.path().join("never"), dir.path().join("gate"));
+    h.put_pull(to_agent(1, "Gemini", &format!("@@BG 建置={} @@GATE {}", never.display(), gate.display()))).await;
+    h.wait("記下來了", |h| kept(h) == 1).await;
+    h.restart().await;
+    std::fs::write(&gate, "").unwrap();
+    h.core.tick(now()).await;
+    h.core.pull("test", now()).await;
+    answered(&mut h, &[1]).await;
+    settle(&mut h).await;
+    assert!(replies(&h, 1).len() == 1 && !replies(&h, 1)[0].contains("停掉了"), "{:?}", h.fr.sent());
+}
+
+#[tokio::test]
+async fn _8936_asn_重開後_用夥伴現在的名字說_名單上找不到才用信上記的名字() {
+    for (listed, shown) in [(true, "小寶"), (false, "Gemini")] {
+        let (mut h, admin, _dir) = still_running().await;
+        rename_blocking(&admin, "Gemini", "小寶").await.unwrap();
+        h.restart().await;
+        assert!(!h.core.roster.is_empty());
+        if !listed {
+            h.core.roster.clear();
+        }
+        h.core.tick(now()).await;
+        h.wait("說一句", |h| replies(h, 1).len() == 2).await;
+        let want = STOPPED.replace("Gemini", shown);
+        assert!(replies(&h, 1)[1].ends_with(&want), "{shown}：{:?}", replies(&h, 1));
+    }
+}
+
+#[tokio::test]
+async fn _8936_存下來的只有信的資料_沒有內文_滿了丟最舊的要寫記錄() {
+    let (mut h, _admin, _dir) = grok().await;
+    for n in 0..201 {
+        let mut p = crate::bridge::pending::Pending::new(&format!("m{n}"), "PC9", "別人", "Gemini", now(), false);
+        p.redo = Some("信的內文".into());
+        h.core.pending.push(p);
+        h.core.on_engine_event(EngineEvent::Background { id: format!("m{n}"), on: true }, now()).await;
+    }
+    let got = noted(&h);
+    assert_eq!((got.len(), &got[0]["task"]), (200, &json!("m1")));
+    let allowed = ["id", "from_node", "from_agent", "target", "target_id", "state", "t0", "t", "noReply", "replied", "notifiedAt", "nudged", "channel", "room", "letter", "chased"];
+    for r in &got {
+        assert!(r.as_object().unwrap().keys().all(|k| ["task", "mail"].contains(&k.as_str())), "{r}");
+        assert!(r["mail"].as_object().unwrap().keys().all(|k| allowed.contains(&k.as_str())), "{r}");
+    }
+    assert!(!json!(got).to_string().contains("信的內文"));
+    assert!(h.core.log.recent().iter().any(|l| l.contains("background work id=m0 not kept any more")), "{:?}", h.core.log.recent());
+}
+
+#[tokio::test]
+async fn _8936_開著時停掉_先說停掉了再劃掉() {
+    let (mut h, admin, _dir) = still_running().await;
+    admin.restart("Gemini").unwrap();
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    let mut order = vec![];
+    while let Ok(ev) = h.rx.try_recv() {
+        match ev {
+            EngineEvent::Later { .. } => order.push("說"),
+            EngineEvent::Background { on, .. } => order.push(if on { "記" } else { "劃掉" }),
+            _ => {}
+        }
+    }
+    assert_eq!(order, ["說", "劃掉"]);
+}
+
+#[tokio::test]
+async fn _8936_劃掉送不到收發室_要寫記錄() {
+    let (mut h, admin, _dir) = still_running().await;
+    h.rx = tokio::sync::mpsc::unbounded_channel().1;
+    admin.restart("Gemini").unwrap();
+    h.wait("寫了記錄", |h| h.log_text().contains("unfinished background work was not noted down") && h.log_text().contains("on=false")).await;
+}
+
+#[tokio::test]
+async fn _8936_當輪讀過結果_後面沒有別的信_也要劃掉() {
+    let (mut h, admin, _dir) = grok().await;
+    h.put_pull(to_agent(1, "Gemini", "@@TOOK 分身")).await;
+    answered(&mut h, &[1]).await;
+    wait_not_busy(&admin, "Gemini").await;
+    settle(&mut h).await;
+    assert_eq!(kept(&h), 0, "{:?}", noted(&h));
+}

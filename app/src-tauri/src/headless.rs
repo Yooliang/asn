@@ -288,7 +288,7 @@ fn run(o: RunOpts) -> i32 {
     say(&format!("asn-bridge {} 啟動：節點 {}，資料夾 {}（引擎專用={}）", env!("CARGO_PKG_VERSION"), id.node, home.primary.display(), o.engine_only));
     say("asn-bridge：無視窗模式，主控台切換、UI 自動化、系統匣皆關閉");
 
-    // 內建終端服務要在橋啟動前接好（橋啟動時把夥伴目錄交給它）。收件匣模式沒有橋核心、不會開窗，所以在上面就分出去了
+    crate::launch::term::set_login_node(&id.node);
     #[cfg(headless_term)]
     if wants_terminal(&o) {
         connect_terminal(&work_dir);
@@ -314,6 +314,10 @@ fn run(o: RunOpts) -> i32 {
         relay.set_bridge_running(true);
         let acct_log = Arc::new(crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log"))));
         let link = track_url.as_ref().and_then(|_| crate::link_run::start_logged(relay.clone(), &work_dir, Default::default(), Arc::new({ let log = acct_log.clone(); move |l| log.line(l) })));
+        let catch = link.is_some().then(|| {
+            let (relay, log) = (relay.clone(), acct_log.clone());
+            crate::rt::spawn(async move { crate::catch_up::run_headless(relay, |l| log.line(l), crate::poll_pace::RESUME_EVERY).await })
+        });
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone()));
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
         let restart = agent.restart.clone();
@@ -325,7 +329,7 @@ fn run(o: RunOpts) -> i32 {
         let key = view.is_none().then(|| crate::key_bind::spawn_publish(&relay, &work_dir));
         let code = wait_for_stop_or_update(&restart).await;
         acct.abort();
-        link.into_iter().for_each(|l| l.abort());
+        link.into_iter().chain(catch).for_each(|t| t.abort());
         key.iter().for_each(|k| k.abort());
         say("asn-bridge：收到停止訊號，收尾中");
         presence.abort();
@@ -751,7 +755,7 @@ mod tests {
         const GUI_ONLY: &[&str] = &[
             "presence.rs", "input_consent.rs", "lib.rs", "main.rs", "rt.rs", "headless.rs", "account.rs", "ads.rs", "tray.rs", "updater.rs", "wins.rs", "shot.rs", "tts.rs", "stt.rs", "usage.rs", "cloud_invite.rs", "android.rs",
             "claude_mod.rs", "claude_accounts.rs", "codex_accounts.rs", "dialog.rs", "desktop.rs", "tests.rs", "claude_auth.rs", "projects.rs", "web_idle.rs", "account_security.rs",
-            "relaunch.rs", "fp_show.rs", "account_switch.rs", "guard.rs",
+            "relaunch.rs", "fp_show.rs", "account_switch.rs", "account_logout.rs", "guard.rs",
             "ask_local.rs", "webview_watch.rs", "ui_scale_cmds.rs", "fixed.rs", "desk_note.rs", "fit_screen.rs",
         ];
         fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {

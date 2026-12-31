@@ -5,9 +5,9 @@ import { sinceMs } from './paced-query.mjs'
 import { fitSave } from './fit-save.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
-import { asnByNode, asnLastByNode, cloudOnlineNodes, cloudStateByNode } from '../device/presence.mjs'
+import { asnByNode, asnLastByNode, cloudOnlineNodes, cloudStateByNode, markOnTask } from '../device/presence.mjs'
 import { deviceNameOf, nodeNamesOf, nodeFactsOf, nodeKindsOf, nodeOrderOf, sameNameLabels, unnamedLabelOf, withDeviceLabels } from '../device/device-known.mjs'
-import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
+import { WAKE_ENGINES, cloudSlashRefusal, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
 import { overlayPresence } from '../partner/presence-status.mjs'
 import { isProcessName, archivedKeysOf, buildFriends, cleanPsm, expectsReplyTo, isAsnWindow, markTwins, mergeFriends, withoutCloudNode } from '../roster/roster.mjs'
@@ -25,6 +25,7 @@ import { loginNotices } from '../notice/login-notices.mjs'
 import { quietTally } from '../chat/quiet-tally.mjs'
 import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mjs'
 import { cutText } from './value.mjs'
+import { pickMailTransport } from './transport-contract.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines, withFileName } from '../photo/photo.mjs'
@@ -80,12 +81,11 @@ export class AsnCore {
   #noticeReads = createNoticeReads({ marks: () => this.readMarks, dirty: () => this.readDirty, queue: () => { this.#scheduleReadSync(); this.#scheduleSave() }, moved: () => { this.#scheduleSave(); this.emit('state') } })
   unsent = null
   constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isChatWatched = isChatVisible, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], removedNodes = () => [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, listPace = null, mailRests = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
-    const guarded = { ...transport }
+    const guarded = pickMailTransport(transport)
     for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync', 'localWindows']) {
       if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : k === 'localWindows' ? Math.min(stepMs, 3_000) : stepMs, k)
     }
-    this.listPace = listPace
-    Object.assign(this, { removedNodes, backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
+    Object.assign(this, { listPace, removedNodes, backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
     this.localSeen = new Set()
     this.localUnlisted = new Set()
     this.cwdOf = new Map()
@@ -190,7 +190,7 @@ export class AsnCore {
     this.paced.list.mark(); let members
     const asked = ++this.listAsked
     try { members = (await this.transport.list())?.members; this.#setConn('on') }
-    catch (e) { this.log(`list failed: ${e.message}`); this.listRead = false; this.listFailed = true; this.listFails++; this.listFailWhy = connReason(e); this.#setConn('off', this.listFailWhy); this.emit('state'); return }
+    catch (e) { this.log(`list failed: ${e.message}`); this.listRead = false; this.listFailed = true; this.listFails++; this.listFailWhy = connReason(e); markOnTask(this.friends.values(), []); this.#setConn('off', this.listFailWhy); this.emit('state'); return }
     const locals = await this.#readLocal()
     this.nodeOrder = nodeOrderOf(members)
     this.asn = asnByNode(members); this.asnLast = asnLastByNode(members); this.cloudOnline = cloudOnlineNodes(members); this.cloudState = cloudStateByNode(members)
@@ -202,13 +202,13 @@ export class AsnCore {
     const live = buildFriends(members, { selfNode: this.selfNode, selfName: this.windowName }, skipped, skippedOffline)
     this.#noteUnnumbered(skipped)
     this.#noteUnnumberedOffline(skippedOffline)
-    const prev = new Map([...this.friends].map(([id, f]) => [id, f.status]))
+    const prev = new Map([...this.friends].map(([id, f]) => [id, f.status === 'offline' ? f.status : f.backendStatus ?? f.status]))
     const known = [...this.friends.values()].filter(f => !isNoticeFriend(f) && !isMergedAway(f) && (this.logs.has(f.id) || f.known || keepsOfflineForWake(f)) && !(f.entryKind === 'process' || isProcessName(f.agent)))
-    const merged = mergeFriends(known, live, this.archivedKeys = archivedKeysOf(members))
+    const merged = markOnTask(mergeFriends(known, live, this.archivedKeys = archivedKeysOf(members)), members)
     const next = new Map(), cameOn = []
     for (const m of merged) {
       const old = this.friends.get(m.id)
-      const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...withoutCloudNode(old ?? {}), ...m, backendStatus: m.status, backendNeedsInput: m.needsInput === true, contextPct: m.status === 'offline' ? null : (m.contextPct ?? null), modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })
+      const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...withoutCloudNode(old ?? {}), ...m, backendStatus: m.status, backendNeedsInput: m.needsInput === true, stateEntry: m.stateEntry ?? null, contextPct: m.status === 'offline' ? null : (m.contextPct ?? null), modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })
       next.set(m.id, f)
       if (this.rosterLoaded && !isAsnWindow(f) && announcesLogin(prev.get(m.id), f.status)) cameOn.push(f)
     }
@@ -471,6 +471,7 @@ export class AsnCore {
     if (!f || !text) return { ok: false, error: '沒有內容或找不到好友' }
     if (isNoticeFriend(f)) return { ok: false, error: '「通知」對話不能回信' }
     if (text.length > MAX_BODY) return { ok: false, error: `內文超過 ${MAX_BODY} 字` }
+    if (cloudSlashRefusal(f, text)) return { ok: false, error: cloudSlashRefusal(f, text) }
     const payload = { to_node: f.node, to_agent: f.agent || undefined, body: text, reply_to: f.replyTo || undefined, from_agent: this.windowName, expects_reply: expectsReplyTo(f), ...this.#personFlag(f), ...(voice ? { voice: true } : {}), ...(opts?.clientId ? { client_id: opts.clientId } : {}) }
     let sent
     try { sent = await this.#inOrder(id, () => this.transport.send(payload)) } catch (e) { return opts?.keep === true ? { ok: false, error: e.message } : this.#fail(id, e) }

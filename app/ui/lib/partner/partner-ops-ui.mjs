@@ -13,7 +13,6 @@ import { cleanPiModels } from '../launch/pi-models.mjs'
 import { runArchive } from './archive.mjs'
 import { MODEL_NOTE, clearRun, moveRun, opLineNote, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
 import { switchModelsFor } from '../launch/model-catalog.mjs'
-import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
@@ -307,8 +306,8 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
   const title = { info: `${name} 的詳情`, rename: '改名', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }[op] ?? OP_LABEL[op] ?? ''
   switch (op) {
     case 'model': if (engine === 'acp') return {
-      title, lead: hasList ? `要把「${name}」${where}內建通道的工作者換成哪個模型？` : `要把「${name}」${where}內建通道的工作者換成哪個模型？請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
-      points: ['只能選這個工作者列得出來的模型；不在清單裡會被拒絕，並列出可以選的', 'Grok 直接換，不會重開；Gemini 會帶同一段對話短暫重開（幾秒）', '工作者正在處理信件時不能換，等它做完再試', '選好的會記下來，重開 ASN 也照新的模型'],
+      title, lead: hasList ? `要把${where}「${name}」換成哪個模型？` : `要把${where}「${name}」換成哪個模型？請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
+      points: ['只能選這位背景夥伴列得出來的模型；不在清單裡會被拒絕，並列出可以選的', 'Grok 直接換，不會重開；Gemini 會帶同一段對話短暫重開（幾秒）', '這位背景夥伴正在處理信件時不能換，等它做完再試', '選好的會記下來，重開 ASN 也照新的模型'],
     }
     if (engine === 'claude') return { title, lead: '', points: [], ok: '切換', auto: false }
     return {
@@ -318,11 +317,11 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
     case 'rename': return {
       title, lead: `要把「${name}」改成什麼名字？名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭。`, ok: '改名', auto: false,
       points: engine === 'pi' ? ['視窗不會關，對話保留；pi 重開、接回同一段對話後名字還在', 'pi 正在工作時會先排隊，做完這一輪就改', '要新版的 pi ASN 擴充；舊的會請你先更新']
-        : engine === 'acp' ? ['對話保留，工作者會短暫重開（幾秒）', '寄給舊名字的信，7 天內會轉給新名字', '正在處理信件時不能改，等它做完再試'] : [],
+        : engine === 'acp' ? ['對話保留，這位背景夥伴會短暫重開（幾秒）', '寄給舊名字的信，7 天內會轉給新名字', '正在處理信件時不能改，等它做完再試'] : [],
     }
-    case 'close': if (engine === 'acp') return { title, lead: `要關閉「${name}」${where}內建通道的工作者嗎？會結束它的程序，這次不再收信；名單上留著、顯示「已停止」，按「重開」或重啟 ASN 後會恢復。`, points: [], ok: '關閉視窗', auto: false }
+    case 'close': if (engine === 'acp') return { title, lead: `要關閉${where}「${name}」嗎？它在背景執行、沒有視窗；關閉後這次不再收信，名單上留著、顯示「已停止」，按「重開」或重啟 ASN 後會恢復。`, points: [], ok: '關閉視窗', auto: false }
       return { title, lead: `關掉「${name}」${where}視窗？對話記錄會留著。`, points: [], ok: '關閉視窗', auto: false }
-    case 'restart': return { title, lead: `要重開「${name}」${where}內建通道的工作者嗎？會先結束它的程序，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '重開', auto: false }
+    case 'restart': return { title, lead: `要重開${where}「${name}」嗎？它在背景執行、沒有視窗；會先結束它這次的執行，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '重開', auto: false }
     case NEW_CHAT_OP: return { title, lead: t('partner.new_chat_ask', { name }), points: [t('partner.new_chat_forget'), t('partner.new_chat_mail'), t('partner.new_chat_fix')], ok: OP_LABEL[NEW_CHAT_OP], auto: false }
     case INTERRUPT_OP: return { title, lead: t('partner.interrupt_ask', { name }), points: [t('partner.interrupt_kept'), t('partner.interrupt_queue'), t('partner.interrupt_sender')], ok: OP_LABEL[INTERRUPT_OP], auto: false }
     case 'handover': if (engine === 'self_pull') return {
@@ -334,8 +333,8 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
       points: ['會先關掉原本的 pi（終端機留著），再用同一段對話開一個由 ASN 管理的 pi', '外面開的 pi 沒有 ASN 的擴充，ASN 看不到它忙不忙。它如果正在回覆或跑工具，這一輪會直接中斷，請先確認它閒著', '只有原本啟動時給的型號與供應商會帶過來。其他啟動參數（外掛、技能、系統提示、思考程度、工具清單、金鑰、第一句話與檔案、信任資料夾的選擇）和原本終端機裡設的環境變數都不會帶過來，要的話接手後自己再設', 'ASN 會找出這個 pi 正在用的那一段對話；找不到或不只一段就不會接手，什麼都不關', '剛開還沒講過話的 pi 找不到對話，請先在 pi 裡講一句再試', '新的 pi 名字是「pi-資料夾名」，接手後可以再改名', '如果新的沒開起來，對話檔還在，結果會附上手動接回的指令'],
     }
     if (engine === 'adopt') return {
-      title: '接手', lead: `要讓 ASN 的 Grok 工作者接手${where}「${name}」的對話嗎？`, ok: '接手', auto: false, ack: ADOPT_ACK,
-      points: ['ASN 會找出這個 grok 正在用的那一段對話，找不到或不只一段就不會接手，並告訴你原因', '另外開一個專屬的 Grok 工作者載入同一段對話，之後寄給它的信會接在這段對話後面，回覆照一般工作者寄回', '接手後請先關掉終端機那個 grok，兩邊同時用同一段對話可能互相覆蓋', 'ASN 不會替你關掉終端機裡的 grok'],
+      title: '接手', lead: `要讓 ASN 的 Grok 背景夥伴接手${where}「${name}」的對話嗎？`, ok: '接手', auto: false, ack: ADOPT_ACK,
+      points: ['ASN 會找出這個 grok 正在用的那一段對話，找不到或不只一段就不會接手，並告訴你原因', '另外開一位專屬的 Grok 背景夥伴載入同一段對話，之後寄給它的信會接在這段對話後面，回覆照一般夥伴寄回', '接手後請先關掉終端機那個 grok，兩邊同時用同一段對話可能互相覆蓋', 'ASN 不會替你關掉終端機裡的 grok'],
     }
     return engine === 'acp' ? {
       title, lead: t('partner.handover_bg_ask', { name }), ok: '開始換手', auto: false,
@@ -359,13 +358,12 @@ export const PartnerOpDialog = {
     friend: { type: Object, required: true },
     op: { type: String, required: true },
     api: { type: Object, required: true },
-    item: { type: Object, default: null },   // menuItems 的那一項（反灰就不送出）
-    // 這台電腦自己的 pi 模型清單（async () => pi_models 的回應）。只有這個 pi 視窗在本機時才給；沒給＝退回輸入框（#443）
+    item: { type: Object, default: null },
     piModels: { type: Function, default: null },
-    selfNode: { type: String, default: '' },   // 這台電腦的節點：「接進收發室」只能接自己這台的視窗
-    taken: { type: Array, default: () => [] },  // 名單上這台電腦已經用掉的名字（視窗、pi、夥伴紀錄）：「接進收發室」撞名檢查
+    selfNode: { type: String, default: '' },
+    taken: { type: Array, default: () => [] },
   },
-  emits: ['close', 'done', 'launch-new', 'run', 'pick-model'],
+  emits: ['close', 'done', 'launch-new', 'run'],
   setup(props, { emit }) {
     const { ref, reactive, computed, onMounted, onBeforeUnmount } = globalThis.Vue
     const name = props.friend.agent || props.friend.nick
@@ -398,27 +396,10 @@ export const PartnerOpDialog = {
       pi.loading = false
     }
     const isClaudeModel = props.op === 'model' && dialogEngine(props.friend) === 'claude'
-    const isLocalClaude = isClaudeModel && Boolean(props.selfNode) && props.friend.node === props.selfNode && typeof props.api?.modelSwitchQuery === 'function'
-    const claudeWindow = reactive({ loading: isLocalClaude, st: null })
-    const claudeChoices = computed(() => {
-      if (!isClaudeModel) return []
-      if (!isLocalClaude) return switchModelsFor('claude').map(m => ({ id: m.id, label: m.label, checked: false, disabled: false }))
-      return (claudeWindow.st?.items ?? []).map(m => ({ ...m, disabled: m.disabled || m.checked }))
-    })
-    const claudeNote = computed(() => (!isClaudeModel ? '' : isLocalClaude ? claudeWindow.st?.reason ?? '' : MODEL_NOTE))
-    async function loadClaudeWindow() {
-      const found = await createModelSwitcher({ transport: props.api, log: m => console.info('[ASN]', m) }).query(props.friend.partnerId)
-      if (found.state === 'none') console.info('[ASN] 查不到可切換模型的視窗', found.reason)
-      Object.assign(claudeWindow, { st: found, loading: false })
-    }
-    async function pickClaude(choice) {
-      if (!isLocalClaude) { form.model = choice.id; await submit(); return }
-      emit('pick-model', { friend: props.friend, item: claudeWindow.st.items.find(m => m.id === choice.id), st: claudeWindow.st })
-      close()
-    }
+    const claudeChoices = isClaudeModel ? switchModelsFor('claude') : []
+    async function pickClaude(choice) { form.model = choice.id; await submit() }
     let closed = false
     const isSelfPull =props.op === 'handover' && dialogEngine(props.friend) === 'self_pull'
-    // 接進收發室：不走後台的管理動作，直接請這台電腦核對程序與名字、寫登記
     async function submitSelfPull() {
       if (props.selfNode && props.friend.node !== props.selfNode) { st.error = '只能在那台電腦的 ASN 上接進收發室'; return }
       if (typeof props.api?.selfWindowRegister !== 'function') { st.error = '這台裝置不能接進收發室，請到那台電腦上操作'; return }
@@ -461,10 +442,9 @@ export const PartnerOpDialog = {
       if (text.value.auto) void submit()
       if (pi.loading) void loadPiModels()
       if (acpLoader) void acpLoader.load(acpVendor)
-      if (isLocalClaude) void loadClaudeWindow()
     })
     onBeforeUnmount(() => { closed = true; acpLoader?.reset() })
-    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere, isClaudeModel, claudeWindow, claudeChoices, claudeNote, pickClaude }
+    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere, isClaudeModel, claudeChoices, MODEL_NOTE, pickClaude }
   },
   template: `
 <asn-dialog :title="text.title" :initial-focus="isSelfPull || op === 'rename' ? '.set-input' : ''" @close="close">
@@ -488,9 +468,8 @@ export const PartnerOpDialog = {
     </label>
     <asn-status kind="busy" text="正在查這台 pi 能用的模型…" v-else-if="op === 'model' && pi.loading"></asn-status>
     <div class="op-field" v-else-if="isClaudeModel">
-      <asn-status kind="busy" text="正在查這個視窗目前的模型…" v-if="claudeWindow.loading"></asn-status>
-      <asn-button v-for="m in claudeChoices" :key="m.id" :data-model="m.id" :disabled="m.disabled" @click="pickClaude(m)">{{ m.checked ? '✓ ' : '' }}{{ m.label }}</asn-button>
-      <asn-note role="status" v-if="claudeNote">{{ claudeNote }}</asn-note>
+      <asn-button v-for="m in claudeChoices" :key="m.id" :data-model="m.id" @click="pickClaude(m)">{{ m.label }}</asn-button>
+      <asn-note role="status">{{ MODEL_NOTE }}</asn-note>
     </div>
     <label class="op-field" v-else-if="op === 'model'">模型
       <input class="set-input" type="text" v-model="form.model" maxlength="101" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="text.placeholder || '例如 anthropic/claude-sonnet-5'" aria-label="模型" @keydown.enter.prevent="submit">
@@ -498,7 +477,7 @@ export const PartnerOpDialog = {
     <asn-note v-if="piNote">{{ piNote }}</asn-note>
     <asn-note role="status" v-if="op === 'model' && acpView.note" aria-label="型號清單狀況" :action-label="acpView.canRetry ? acpView.retryLabel || '重新讀取' : ''" @action="reloadAcp">{{ acpView.note }}</asn-note>
     <ul class="model-points" v-if="text.points.length"><li v-for="p in text.points" :key="p">{{ p }}</li></ul>
-    <label class="op-field" v-if="text.ack"><input type="checkbox" v-model="form.ack" aria-label="確認接手前要先關掉終端機"> {{ text.ack }}</label>
+    <label class="op-field op-ack" v-if="text.ack"><input type="checkbox" v-model="form.ack"> {{ text.ack }}</label>
     <label class="op-field" v-if="op === 'handover' && !text.ack && !isSelfPull">補充的話（選填，會附在新夥伴的第一句話後面）
       <textarea class="set-area" rows="3" v-model="form.note" maxlength="1000" aria-label="補充的話"></textarea>
     </label>

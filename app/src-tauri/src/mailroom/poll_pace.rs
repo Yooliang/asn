@@ -9,6 +9,7 @@ use tokio::time::Instant;
 pub(crate) const MAIL_SLOW: Duration = Duration::from_secs(600);
 pub(crate) const LIST_SLOW: Duration = Duration::from_secs(300);
 pub(crate) const COMMAND_SLOW_TIMES: u32 = 2;
+pub(crate) const MAIL_FLOOR: Duration = Duration::from_secs(3600);
 pub(crate) const WAITING_GOOD_FOR: Duration = Duration::from_secs(1500);
 pub(crate) const TELL_EVERY: Duration = Duration::from_secs(60);
 pub(crate) const TELL_GOOD_FOR: Duration = Duration::from_secs(150);
@@ -47,6 +48,7 @@ struct Tempo {
     caught: bool,
     refills: u64,
     known: Option<Known>,
+    mail: Option<Instant>,
     #[cfg(test)]
     hasten: u32,
 }
@@ -68,6 +70,20 @@ impl Tempo {
     fn next(&self, asks: &[Ask], plain: Instant, from: Instant) -> Instant {
         match self.known {
             Some(k) if self.bell && asks.iter().all(|a| k.asks.has(*a)) => plain.max(k.until),
+            _ => plain,
+        }
+    }
+
+    fn screen_mail(&self) -> Duration {
+        match self.mail {
+            Some(until) if self.slow && self.caught && self.bell && until > Instant::now() => MAIL_FLOOR,
+            _ => MAIL_SLOW,
+        }
+    }
+
+    fn mail_next(&self, plain: Instant, from: Instant) -> Instant {
+        match self.mail {
+            Some(until) if self.bell => plain.max(until.min(from + self.span(MAIL_FLOOR))),
             _ => plain,
         }
     }
@@ -120,6 +136,13 @@ impl PollPace {
         });
     }
 
+    pub(crate) fn mail_known(&self, quiet: bool) {
+        self.tempo.send_if_modified(|t| {
+            let mail = (quiet && t.slow).then(|| Instant::now() + WAITING_GOOD_FOR);
+            std::mem::replace(&mut t.mail, mail) != mail
+        });
+    }
+
     pub(crate) fn set(&self, health: Health, allowed: impl FnOnce() -> bool) -> Option<&'static str> {
         let slow = health == Health::Well && !self.unpushed.load(Ordering::Relaxed) && allowed();
         let turned = self.tempo.send_if_modified(|t| {
@@ -128,6 +151,7 @@ impl PollPace {
             }
             t.slow = slow;
             t.known = None;
+            t.mail = None;
             t.refills += u64::from(!slow && health != Health::Away);
             true
         });
@@ -154,7 +178,8 @@ impl PollPace {
     }
 
     pub(crate) fn screen_stale(&self, base: Duration) -> Duration {
-        if self.tempo.borrow().slow { base + MAIL_SLOW } else { base }
+        let t = self.tempo.borrow();
+        if t.slow { base + t.screen_mail() } else { base }
     }
 }
 
@@ -212,7 +237,11 @@ impl PollWatch {
                 return;
             }
             let plain = from + now.span(poll.every(base, now.slow));
-            let at = if let Poll::Asked(ask) = poll { now.next(&[ask], plain, from) } else { plain };
+            let at = match poll {
+                Poll::Asked(ask) => now.next(&[ask], plain, from),
+                Poll::Mail => now.mail_next(plain, from),
+                Poll::Command => plain,
+            };
             tokio::select! {
                 _ = tokio::time::sleep_until(at) => return,
                 _ = self.turned() => {}
@@ -235,6 +264,7 @@ impl PollWatch {
                     }
                     if now.caught {
                         pace["resume_ms"] = serde_json::json!(RESUME_EVERY.as_millis() as u64);
+                        pace["mail_ms"] = serde_json::json!(now.screen_mail().as_millis() as u64);
                     }
                     screen(pace);
                 } else if told {

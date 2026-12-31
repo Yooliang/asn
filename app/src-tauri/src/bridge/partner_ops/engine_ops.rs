@@ -128,11 +128,17 @@ impl PartnerOps {
         if op.op == "rename" {
             return self.rename_pi(op, window);
         }
-        if op.op != "model" {
-            return failed("pi 視窗目前只能切換模型、改名和關閉，其他操作尚未開放");
-        }
         let os = self.env.os();
         let env = super::engines::pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };
+        if op.op == INTERRUPT {
+            return match super::engines::pi_control::abort(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &env) {
+                Ok(()) => ok(crate::i18n::text("zh-Hant", "partner.interrupt_told", &[]), Some(json!({ "engine": "pi", "halted": true }))),
+                Err(e) => failed(e),
+            };
+        }
+        if op.op != "model" {
+            return failed("pi 視窗目前只能切換模型、改名、停下這一輪和關閉，其他操作尚未開放");
+        }
         match super::engines::pi_control::set_model(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &pi_model_spec(&op.model), &env) {
             Ok(v) if v.get("queued").and_then(Value::as_bool) == Some(true) => ok(
                 "pi 正在忙，已排隊：做完這一輪就會切換模型",
@@ -184,9 +190,12 @@ impl PartnerOps {
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }
+        self.end_pi(window, &|| self.stage(op, "closing"))
+    }
+
+    pub(super) fn end_pi(&self, window: &roster::Window, starting: &dyn Fn()) -> OpResult {
         let os = self.env.os();
         let dir = super::engines::pi::windows_dir(&self.env.pi_home());
-        // 再讀一次登記檔拿最新的心跳；找的是同一個程序、同一段對話，不拿名字找（同名的另一扇不會被關）
         let Some(w) = super::engines::pi::read_windows(&dir, self.env.now_ms(), |p| os.alive(p)).into_iter().find(|w| w.pid == window.pid && w.session_id == window.session_id) else {
             return failed(PI_WINDOW_GONE);
         };
@@ -207,9 +216,8 @@ impl PartnerOps {
         if !allowed.contains(&w.pid) {
             return failed("守門：這個程序不允許結束");
         }
-        // 使用者自己開的才會留下終端機分頁；ASN 開的（自帶終端或舊式主控台）整扇收掉
         let kept = !switch::opened_by_asn(os, &table, w.pid);
-        self.stage(op, "closing");
+        starting();
         if let Err(e) = switch::close_session(os, &self.env.timing(), w.pid, &allowed, host, host.is_some()) {
             return failed(e);
         }
@@ -228,7 +236,7 @@ impl PartnerOps {
         }
         let os = self.env.os();
         let table = os.processes();
-        let Some(me) = table.iter().find(|p| p.pid == pid) else { return failed("這個 pi 已經不在執行了（名單可能過期），所以沒有接手") };
+        let Some(me) = table.iter().find(|p| p.pid == pid && crate::bridge::own_windows::is_own(pid, None)) else { return failed("這個 pi 已經不在執行了（名單可能過期），所以沒有接手") };
         let full = os.cmdline(pid).unwrap_or_default();
         let args = pa::split_cmdline(&full);
         if !super::procscan::is_pi_process(&me.name, &args) {
@@ -325,8 +333,7 @@ impl PartnerOps {
             return failed(CONSENT_OFF);
         }
         let os = self.env.os();
-        // 那個 pid 現在還是一個 grok 程序（名單過期、pid 被別的程式重用都擋掉）
-        if !os.processes().iter().any(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") {
+        if !crate::bridge::own_windows::is_own(pid, None) || !os.processes().iter().any(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") {
             return failed("這個 grok 已經不在執行了（名單可能過期），所以沒有接手");
         }
         let Some(acp) = self.acp_admin() else { return failed("這台電腦的 ASN 沒有載入內建通道功能，無法接手") };
@@ -366,13 +373,11 @@ impl PartnerOps {
         crate::launch::live_process::live_claude_pid(self.env.os(), table, pid)
     }
 
-    /// 這段對話除了目標視窗之外，還有沒有別的活著的 Claude 視窗（共用判斷，略過目標與它的外殼子程序）
     pub(super) fn other_holders(&self, t: &switch::Target) -> Vec<crate::launch::live_process::Holder> {
         let os = self.env.os();
-        crate::launch::live_process::session_holders(os, &os.processes(), &console::read_sessions(&self.dirs.sessions), &t.session_id, Some(t.pid))
+        crate::launch::live_process::session_holders(os, &os.processes(), &console::read_every_session(&self.dirs.sessions), &t.session_id, Some(t.pid))
     }
 
-    /// 這段對話除了目標視窗之外還有別的活視窗時，回那個視窗名字的片語「（名字）」（問不出名字就是空字串）；沒有別的視窗回 None
     pub(super) fn other_window_label(&self, t: &switch::Target) -> Option<String> {
         let others = self.other_holders(t);
         if others.is_empty() {

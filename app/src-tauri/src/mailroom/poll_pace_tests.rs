@@ -185,6 +185,29 @@ fn _6208_畫面放慢收信時_代收的門檻跟著放寬_不會誤以為畫面
 }
 
 #[test]
+fn _8904_畫面一小時才收信時_代收的門檻也跟著放寬到一小時多_過半小時不代收() {
+    let pace = PollPace::default();
+    let base = MS(crate::relay::UI_STALE_MS);
+    pace.set(Health::Well, yes);
+    pace.caught(true);
+    pace.bell(true);
+    pace.mail_known(true);
+    let now = 10_000_000;
+    let due = |since: Duration| crate::relay::fallback_due(now, now - since.as_millis() as u64, 0, pace.screen_stale(base).as_millis() as u64);
+    assert_eq!(pace.screen_stale(base), base + MAIL_FLOOR, "畫面被告知一小時才收，代收不能十五分鐘就出手");
+    assert!(!due(SECS(30 * 60)), "畫面照一小時收信、才過半小時，不代收");
+    assert!(due(MAIL_FLOOR + base), "畫面一小時多還沒收，照樣代收");
+    pace.mail_known(false);
+    assert_eq!(pace.screen_stale(base), base + MAIL_SLOW, "補漏沒看信，畫面回十分鐘，代收也回原本的門檻");
+    pace.mail_known(true);
+    pace.bell(false);
+    assert_eq!(pace.screen_stale(base), base + MAIL_SLOW, "門鈴斷了，畫面回十分鐘");
+    pace.bell(true);
+    pace.caught(false);
+    assert_eq!(pace.screen_stale(base), base + MAIL_SLOW, "補漏沒接住，畫面回十分鐘");
+}
+
+#[test]
 fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_名單回報不問_在線只在後台給了有效期才放慢() {
     let read = |p: &str| std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(p)).unwrap();
     for (file, fragment) in [
@@ -205,14 +228,18 @@ fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_名單回報
         ("device/fp_show.rs", "polls.due(Poll::Command, Duration::from_secs(OPEN_POLL_SECS), tokio::time::Instant::now())"),
         ("lib/setup.rs", "r.link.polls.screen_stale(stale)"),
         ("lib/setup.rs", "r.link.polls.watch().tell("),
-        ("bridge/mod/start_run.rs", "link_run::hear_with_bell(rings, url, topic, move |up| rooms_bell.store(up,"),
+        ("bridge/mod/start_run.rs", "let heard = move |up| {\n                    rooms_bell.store(up,"),
+        ("bridge/mod/start_run.rs", "link_run::hear_with_bell(rings, url, topic, heard, move |ring| {"),
+        ("bridge/mod/start_run.rs", "let only_bell = acct_wake.then(|| relay.clone());"),
+        ("bridge/mod/start_run.rs", "if let Some(r) = &only_bell {\n                        r.link.polls.bell(up);"),
         ("lib/setup.rs", "link_run::hear_with_bell(rings, url, topic, move |up| r.link.polls.bell(up), move |ring| {"),
     ] {
         assert!(read(file).contains(fragment), "{file} 要走共用的節奏：{fragment}");
     }
-    for (file, fragment) in [("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, roster"), ("bridge/mod/start_run.rs", "polls.bell(")] {
+    for (file, fragment) in [("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, roster")] {
         assert!(!read(file).contains(fragment), "{file} 不能跟著放慢");
     }
+    assert_eq!(read("bridge/mod/start_run.rs").matches("polls.bell(").count(), 1, "橋的門鈴只有在沒畫面的主機才算這台的門鈴，電腦看畫面那一條");
     let presence = read("relay/presence_loop.rs");
     let presence = presence.split("#[cfg(test)]").next().unwrap();
     assert!(!presence.contains("poll_pace") && !presence.contains("polls.due") && !presence.contains("polls.every"), "在線回報不能照共用節奏拉長間隔");

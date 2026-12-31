@@ -72,9 +72,9 @@ fn answered(body: &Value) -> Asks {
 impl Rings {
     pub(crate) fn waiting_from(&self, action: &str, got: &Result<Value, String>) {
         match got {
-            Ok(body) if action == "resume" => self.waiting_heard(body),
-            Ok(_) => {}
-            Err(_) => self.waiting_unheard(),
+            Ok(body) if action == "resume" && body["known"].is_array() => self.waiting_heard(body),
+            Ok(_) if action != "resume" => {}
+            _ => self.waiting_unheard(),
         }
     }
 

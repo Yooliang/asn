@@ -14,6 +14,7 @@ mod avatar_tests;
 mod card_tests;
 mod ledger_tests; mod recv_ledger_tests;
 mod card_request_tests;
+mod codex_mail_tests;
 mod confirm_tests;
 mod confirm_again_8512_tests;
 mod has_metadata_4399_tests;
@@ -48,6 +49,7 @@ mod unsure_tests;
 mod unit_tests;
 mod usage_tests;
 mod plain_words_tests;
+mod note_tests;
 mod status_tests;
 
 pub const SELF_PID: u32 = 9001;

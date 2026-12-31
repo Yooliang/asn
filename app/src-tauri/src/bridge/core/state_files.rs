@@ -42,7 +42,8 @@ impl Core {
             self.log.line(&format!("pending.json unreadable, ignored: {e}"));
         }
         let saved = pending::read_saved(&self.pending_file());
-        self.timers = pending::load_timers(&saved);
+        self.timers = pending::load_tasks(&saved, "timers");
+        self.background = pending::load_tasks(&saved, "background");
         self.respond_load(&saved);
         let n = st.pending.iter().filter(|p| p.state == State::Notified).count();
         if !st.pending.is_empty() || !st.last.is_empty() || st.dropped > 0 {
@@ -82,6 +83,9 @@ impl Core {
         channel_turns::prune(&self.cfg.work_dir);
         self.pending = keep.into_iter().filter(|p| !(p.state == State::Forwarding && self.typed_book.stage(&p.id).is_some())).collect();
         self.room_gave_up = gave_up.iter().map(|p| p.id.clone()).collect();
+        let redone = |p: &Pending| self.channel_back.contains(&p.id) || again.iter().chain(&gave_up).any(|q| q.id == p.id);
+        self.background.retain(|(_, p)| !redone(p));
+        self.background_left = self.background.iter().rev().map(|(k, _)| k.clone()).collect();
         self.pending.extend(gave_up);
         self.last_requester = st.last;
         self.told_only = st.told.into_iter().map(|(id, to, from, at)| (MailId::from(id.as_str()), (to, from.map(|(from_node, from_agent)| Origin { id, from_node, from_agent }), at))).collect();
@@ -151,8 +155,10 @@ impl Core {
             }
         }
         self.respond_save(&mut snap);
-        if !self.timers.is_empty() {
-            snap["timers"] = self.timers.iter().map(|(t, p)| json!({ "task": t, "mail": pending::to_record(p) })).collect();
+        for (field, tasks) in [("timers", &self.timers), ("background", &self.background)] {
+            if !tasks.is_empty() {
+                snap[field] = tasks.iter().map(|(t, p)| json!({ "task": t, "mail": pending::to_record(p) })).collect();
+            }
         }
         if !self.told_only.is_empty() {
             let told: BTreeMap<&str, Value> = self.told_only.iter().map(|(id, (to, o, at))| (id.as_str(), json!({ "at": at, "to": to, "from_node": o.as_ref().map(|o| &o.from_node), "from_agent": o.as_ref().map(|o| &o.from_agent) }))).collect();

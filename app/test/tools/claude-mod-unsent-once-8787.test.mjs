@@ -20,6 +20,7 @@ function rig() {
   const hooks = []
   const kept = new Map()
   const out = { prompts: [], sent: [], fail: true }
+  const done = new Set()
   const on = (event, a, b) => { hooks.push({ event, only: b ? a.tool : undefined, run: b ?? a }); return { catch() { return this } } }
   const $ = {
     env: { get: async () => 'C:/Users/u' },
@@ -30,7 +31,15 @@ function rig() {
     clock: { sleep: async () => {}, every: () => ({ cancel() {} }) },
     agent: { list: async () => [] },
     plugin: { root: '/p' },
-    process: { run: async argv => { out.sent.push(argv); return { exitCode: out.fail ? 4 : 0, stdout: '', stderr: '' } } },
+    process: {
+      run: async argv => {
+        if (argv[1] === 'replied') return { exitCode: 0, stdout: JSON.stringify(Object.fromEntries(argv.slice(2).filter(a => !a.startsWith('--')).map(i => [i, done.has(i) ? 'replied' : 'open']))), stderr: '' }
+        out.sent.push(argv)
+        const at = argv.indexOf('--reply-to')
+        if (!out.fail && argv[1] === 'send' && at >= 0) done.add(argv[at + 1])
+        return { exitCode: out.fail ? 4 : 0, stdout: '', stderr: '' }
+      },
+    },
     prompt: { submit: async e => { out.prompts.push(e.text); return { text: e.text } } },
   }
   register(on, { asn_cli_path: '/x/asn-cli' })

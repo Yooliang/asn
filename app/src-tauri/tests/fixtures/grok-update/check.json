@@ -1,0 +1,5 @@
+{
+  "cli": "grok 1.0.116",
+  "newest": "{\"currentVersion\":\"1.0.116\",\"latestVersion\":\"1.0.116\",\"updateAvailable\":false,\"installer\":\"internal\",\"channel\":\"stable\",\"autoUpdate\":null,\"error\":null}",
+  "offline": "{\"currentVersion\":\"1.0.116\",\"latestVersion\":null,\"updateAvailable\":false,\"installer\":\"internal\",\"channel\":\"stable\",\"autoUpdate\":null,\"error\":\"Couldn't reach the Grok CLI update server. Check your internet connection and try again.\"}"
+}

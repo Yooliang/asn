@@ -53,5 +53,5 @@ test('#7109 電腦版摘要照舊', () => {
 
 test('#7109 名單頁把平台能力表交給設定清單與摘要', () => {
   assert.match(jsSource('ui/pages/list/list.js'), /wideSettingCats\(\{ phone: isPhone, caps \}\)/)
-  assert.match(jsSource('ui/pages/list/use-devices-voice.mjs'), /mobile: isPhone, caps \}\)/)
+  assert.match(jsSource('ui/pages/list/use-devices-voice.mjs'), /mobile: isPhone, caps[,\s}]/)
 })

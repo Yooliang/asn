@@ -148,11 +148,8 @@
           "why": "Anthropic 不准別的程式代做 Claude 帳號登入，要先決定做不做"
         },
         "quota": {
-          "status": "ready",
-          "why": "算 Claude 那一份額度，寫好了，還沒進主線；pi 自己寫明扣的是加購用量，帳號頁寫用完時可能還能用",
-          "issues": [
-            8755
-          ]
+          "status": "partial",
+          "why": "算 Claude 那一份額度（擁有者定），只有一個 Claude 帳號時帳號頁看得到；pi 自己寫明扣的是加購用量，加購還剩多少讀不到"
         },
         "limit-told": {
           "status": "done"
@@ -186,8 +183,8 @@
           "why": "要代理自己送數字上來；自動回報的寫好了，還沒進主線"
         },
         "limit-told": {
-          "status": "ready",
-          "why": "寫好了，還沒進主線"
+          "status": "done",
+          "why": "還沒在真的雲端試過"
         },
         "accounts": {
           "status": "na",

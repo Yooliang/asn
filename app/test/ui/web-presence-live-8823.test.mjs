@@ -71,3 +71,45 @@ test('#8823 網頁的放慢訊號讀得出現在是不是放慢', () => {
   pace.lost()
   assert.equal(pace.slow(), false)
 })
+
+test('#8918 網頁：在線回報失敗或跟著補漏那次後台沒收，就不再照十分鐘放慢，下一分鐘照原間隔報，並寫 log', async () => {
+  for (const how of ['報失敗', '補漏帶的沒收']) {
+    let now = 1_000_000
+    let fail = false
+    const calls = []
+    const logs = []
+    const p = createPresence({
+      backend: {
+        ping: async () => {},
+        call: async (action, o) => { calls.push(o.body); if (fail) throw new Error('asn_presence HTTP 500'); return { ok: true, live_seconds: PRESENCE_LIVE_S } },
+      },
+      session: { signedIn: () => true },
+      version: '0.4.26',
+      screen: { visible: () => true, onVisibility: () => {} },
+      win: { addEventListener: () => {}, removeEventListener: () => {} },
+      setTimer: () => 1,
+      clearTimer: () => {},
+      now: () => now,
+      log: (...a) => logs.push(a.join(' ')),
+      slow: () => true,
+    })
+    p.start()
+    await new Promise(res => setImmediate(res))
+    now += 60_000
+    await p.beat(false)
+    assert.equal(calls.length, 1, `${how}：前提，後台接受十分鐘就不每分鐘報`)
+    if (how === '報失敗') {
+      fail = true
+      await p.beat(true)
+    } else {
+      p.covered({ ok: false, error: 'internal' })
+    }
+    assert.ok(logs.some(l => l.includes('網頁在線回報失敗')), `${how}：寫 log`)
+    fail = false
+    const before = calls.length
+    now += PRESENCE_MS
+    await p.beat(false)
+    assert.equal(calls.length, before + 1, `${how}：下一分鐘照原間隔報`)
+    p.stop()
+  }
+})

@@ -69,6 +69,10 @@ test('Cargo：系統匣、自動更新、系統加密連線只在非安卓；安
   assert.doesNotMatch(common, /tray-icon|tauri-plugin-updater|native-tls|rustls|opener/, '共用區不放平台專屬的東西')
   assert.match(desktop, /tray-icon/); assert.match(desktop, /tauri-plugin-updater/); assert.match(desktop, /reqwest[^\n]*native-tls/); assert.match(desktop, /tokio-tungstenite[^\n]*native-tls/)
   assert.match(linux, /reqwest[^\n]*rustls/); assert.doesNotMatch(linux, /native-tls/, 'Linux 一律純 Rust 加密連線（無視窗橋不裝 OpenSSL）')
+  assert.match(linux, /reqwest[^\n]*rustls-tls-webpki-roots[^\n]*rustls-tls-native-roots/, '#3382 Linux 收寄信認內建加系統根憑證（代理換憑證的機器靠系統那份）')
+  assert.match(linux, /tokio-tungstenite[^\n]*rustls-tls-webpki-roots[^\n]*rustls-tls-native-roots/, '#3382 Linux 即時連線認內建加系統根憑證')
+  assert.match(linux, /reqwest[^\n]*default-features = false/, '#3382 Linux reqwest 不開預設功能（不拉回 OpenSSL）')
+  assert.doesNotMatch(android + desktop + common, /rustls-tls-native-roots/, '#3382 系統根憑證只加 Linux 區，安卓與 Windows／macOS 不波及')
   assert.match(android, /reqwest[^\n]*rustls/); assert.match(android, /tokio-tungstenite[^\n]*rustls/); assert.match(android, /tauri-plugin-opener/)
   assert.doesNotMatch(android, /native-tls|tray-icon|updater/, '安卓不用 OpenSSL（交叉編譯很痛）、沒有系統匣與自動更新')
 })
@@ -90,6 +94,8 @@ test('安卓專案：套件名、權限、關閉備份、登入回來的網址�
   const g = (...p) => read('src-tauri', 'gen', 'android', ...p)
   const manifest = g('app', 'src', 'main', 'AndroidManifest.xml')
   assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.(\w+)"/g)].map(m => m[1]).sort(), ['ACCESS_MEDIA_LOCATION', 'INTERNET', 'POST_NOTIFICATIONS', 'RECORD_AUDIO', 'VIBRATE'], '權限只有網路、通知（推播，#797）、震動、麥克風、讀照片拍攝地點（#7020，開關打開才問；另有安裝權限的置換字串）')
+  const configChanges = /android:configChanges="([^"]+)"/.exec(manifest)?.[1].split('|') ?? []
+  for (const change of ['fontScale', 'density']) assert.ok(configChanges.includes(change), `改系統字體或顯示大小不重建畫面，configChanges 要有 ${change}（#9137）`)
   assert.match(g('.gitignore'), /keystore\.properties/)
   const kt = fs.readdirSync(path.join(root, 'src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn'))
   assert.ok(kt.includes('MainActivity.kt') && kt.includes('AsnBridge.kt'))
@@ -350,9 +356,9 @@ test('手機看電腦終端：五個指令手機也有（#1378 起手機也能�
   const start = rs.split('pub async fn term_view_remote_start')[1].split('\n}\n')[0]
   assert.match(start, /parse_scope\(scope\.as_deref\(\)\)\?/, '手機的 start 先檢查範圍')
   assert.ok(start.indexOf('parse_scope(') < start.indexOf('relay_of('), '先檢查範圍、用掉打字的憑證，再碰任何東西')
-  // 打字：Rust 用掉本人驗證過的一次性憑證才往下走（看畫面不用）；憑證由參數帶進來
   assert.match(start, /challenge: Option<String>\)/)
-  assert.match(start, /crate::consent::gate_start\(&app\.data_dir, sc, &to_node, &partner, challenge\.as_deref\(\)\)\?/)
+  assert.match(start, /crate::consent::gate_start\(&app\.data_dir, sc, &to_node, challenge\.as_deref\(\)\)\?/)
+  assert.match(start, /let kept = crate::consent::gate_start\([^\n]*\n\s*if let Err\(e\) = &kept \{\n\s*elog!\("\[consent\] [^"]*\{e\}"\);/, '驗過的紀錄沒存成要留一行')
   assert.ok(start.indexOf('consent::gate_start(') < start.indexOf('relay_of('), '先用憑證，再碰後台')
   assert.doesNotMatch(start, /inputs\.count\(\)/, '打字的上限在共用核心發起時占位，不先查再登記')
   assert.match(start, /view_d::start_view\(backend\.as_ref\(\), views\.inner\(\), inputs\.inner\(\),/, '指紋確認、金鑰比對、占位都在共用核心')

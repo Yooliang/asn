@@ -20,6 +20,7 @@ import { rowKeys, useFollowLatest } from '../follow-latest.mjs'
 import { BOTTOM_SLACK } from '../../term/term-history.mjs'
 
 const { computed, ref, watch, nextTick, reactive, onBeforeUnmount, onMounted, onUpdated } = Vue
+const OLDER_BUSY_WAIT_MS = 100
 
 export function usePaneCompose({
   props, emit, draft, draftKey, drafts, pickerOpen, nudgeCooling, plusOpen, replying, msgsEl, composeEl, isRoom, termViewName,
@@ -79,15 +80,17 @@ export function usePaneCompose({
     const atEnd = id => ['done', 'full'].includes(older[id])
     const olderFailed = computed(() => older[props.friend?.id] === 'failed')
     function retryOlder() { armed = true; void (props.log.length ? checkTop() : checkEmpty()) }
+    const waitBusy = r => (r?.busy ? new Promise(done => setTimeout(done, OLDER_BUSY_WAIT_MS)) : undefined)
     async function checkEmpty() {
       const id = props.friend?.id
       if (!id || !props.loadOlder || isRoom.value || displayOnly.value || props.friend.isNotice || props.log.length || older[id] === 'loading' || !msgsEl.value?.clientHeight) return
       older[id] = 'loading'
       let r
       try { r = await props.loadOlder(id) } catch { r = { error: true } }
+      await waitBusy(r)
       older[id] = r?.error && !r.signedOut ? 'failed' : undefined
       await nextTick()
-      if (props.friend?.id === id) await checkTop()
+      if (props.friend?.id === id) await (r?.busy ? checkShown() : checkTop())
     }
     function applyKeep() {
       const el = msgsEl.value, reading = !follow.atLatest()
@@ -119,6 +122,12 @@ export function usePaneCompose({
       keep = { top: el.scrollTop, h: el.scrollHeight }
       let r
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
+      if (r?.busy) {
+        keep = null
+        await waitBusy(r)
+        older[id] = undefined
+        return checkTop()
+      }
       if (r?.error) armed = false
       if (r?.added > 0 && !short) loadedMore = true
       older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? (r.full ? 'full' : 'done') : undefined
@@ -138,10 +147,10 @@ export function usePaneCompose({
       if (atEnd(props.friend?.id) && startsLater(next, prev)) older[props.friend.id] = undefined
       follow.onLog(next, prev, Boolean(keep))
       if (next.length && !prev?.length && olderFailed.value) { armed = true; older[props.friend.id] = undefined }
-      nextTick(checkTop)
+      nextTick(() => nextTick(checkTop))
     })
-    const checkShown = () => { void checkTop(); void checkEmpty() }
-    onMounted(() => nextTick(checkEmpty))
+    const checkShown = () => Promise.all([checkTop(), checkEmpty()])
+    onMounted(() => { scrollDown(); if (!props.friend?.isNotice && !displayOnly.value) nextTick(checkShown) })
     watch(() => props.friend?.historyFailed, (failed, was) => { if (was && !failed && olderFailed.value && !props.log.length) older[props.friend.id] = undefined })
     watch(() => props.friend?.id, () => { armed = true; scrollDown(); nextTick(checkShown) }, { flush: 'sync' })
     let usingTerm = false
@@ -285,7 +294,7 @@ export function usePaneCompose({
     return {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, holdFor, holdOlder, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
+      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, holdFor, waitBusy, holdOlder, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
       keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,

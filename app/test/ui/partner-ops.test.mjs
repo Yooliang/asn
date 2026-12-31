@@ -58,12 +58,12 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
 test('接手完成：一行字說專屬工作者載入了同一段對話；成功後不再重複「先關掉終端機那個 grok」（接手前確認視窗已有）；不出現交接檔與「新視窗」', () => {
   const v = opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'grok-接手-專案', already: false } }, { op: 'handover' })
   assert.equal(v.phase, 'done')
-  assert.equal(v.text, '已接手，專屬工作者「grok-接手-專案」載入了同一段對話')
+  assert.equal(v.text, '已接手，專屬背景夥伴「grok-接手-專案」載入了同一段對話')
   assert.doesNotMatch(v.text, /關掉終端機|新視窗|交接檔/)
   assert.equal(v.extra, undefined)
   assert.equal(v.steps, undefined)
   assert.equal(v.log, undefined, '接手 grok 沒有要寫進 log 的補充')
-  assert.equal(opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'x', already: true } }, { op: 'handover' }).text, '已經接手過了（專屬工作者「x」）')
+  assert.equal(opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'x', already: true } }, { op: 'handover' }).text, '已經接手過了（專屬背景夥伴「x」）')
   assert.match(opProgressView({ status: 'failed', detail: '找不到這個 grok 正在用的對話，所以不接手' }, { op: 'handover' }).text, /沒有成功：找不到這個 grok/)
 })
 

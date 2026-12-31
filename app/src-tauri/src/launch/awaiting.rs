@@ -145,7 +145,7 @@ fn real_starting(now_ms: u64) -> Vec<Awaiting> {
                 }
             }
         }
-        let list = fresh_starting();
+        let list = fresh_starting(super::term::partner_rows);
         if let Ok(mut g) = CACHE.lock() {
             *g = Some((now_ms, list.clone()));
         }
@@ -158,14 +158,15 @@ fn real_starting(now_ms: u64) -> Vec<Awaiting> {
     }
 }
 
-fn fresh_starting() -> Vec<Awaiting> {
+fn fresh_starting(rows: fn() -> Vec<PartnerRef>) -> Vec<Awaiting> {
     #[cfg(all(term_host, not(test)))]
     {
         let Some(all_files) = stuck_resume::all_session_files() else { return Vec::new() };
-        identify_starting(&switch::RealOs, &super::term::partner_rows(), &all_files)
+        identify_starting(&switch::RealOs, &rows(), &all_files)
     }
     #[cfg(not(all(term_host, not(test))))]
     {
+        let _ = rows;
         Vec::new()
     }
 }
@@ -184,17 +185,14 @@ pub(crate) fn holds_name(list: &[Awaiting], name: &str, ci: bool) -> bool {
     })
 }
 
-/// 現在開著、還沒有 sessions 檔的夥伴名（含剛開不到 30 秒的；不經快取現讀；沒有畫面的建置與測試為空）
 pub(crate) fn real_names() -> Vec<String> {
-    fresh_starting().into_iter().map(|a| a.partner.name.trim().to_string()).collect()
+    fresh_starting(super::term::every_partner_row).into_iter().map(|a| a.partner.name.trim().to_string()).collect()
 }
 
-/// 這個名字現在是不是被「等你按確認」的夥伴占著（現讀）
 pub(crate) fn real_holds_name(name: &str, ci: bool) -> bool {
-    holds_name(&fresh_starting(), name, ci)
+    holds_name(&fresh_starting(super::term::every_partner_row), name, ci)
 }
 
-/// 開新夥伴時撞到「等你按確認」的同名夥伴的說明（只講現況與下一步）
 pub(crate) fn name_taken_msg(name: &str) -> String {
     format!("已經有叫「{name}」的夥伴視窗開著，還沒進到對話（可能在等你按確認）；請切過去看，或先停止它")
 }
@@ -498,7 +496,7 @@ mod tests {
     #[test]
     fn _3816_守門_撞名檢查的現讀在無頭版也開() {
         let src = include_str!("awaiting.rs");
-        let start = src.find("fn fresh_starting()").expect("找不到 fresh_starting");
+        let start = src.find("fn fresh_starting(").expect("找不到 fresh_starting");
         let end = start + src[start..].find("pub(crate) fn real_holds_name").expect("找不到 real_holds_name");
         let body = &src[start..end];
         assert!(body.contains("#[cfg(all(term_host, not(test)))]"), "無頭版（term_host）也要現讀等確認的視窗");

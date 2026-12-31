@@ -23,6 +23,7 @@ export const sinceBar = (pt, total) => ({ text: formatCount(pt.set ? pt.sinceTot
 export function sinceRows(t, pt, now, labels) {
   const sub = [
     ...(countOf(t.here) !== null ? [{ key: 'here', label: labels.here, value: formatCount(t.here), sub: true }] : []),
+    ...(countOf(t.here) !== null && countOf(t.sub) > 0 ? [{ key: 'sub', label: labels.sub, value: formatCount(t.sub), sub: true }] : []),
     ...(countOf(t.before) !== null ? [{ key: 'before', label: labels.before, value: formatCount(t.before), sub: true }] : []),
   ]
   if (pt.set) return [{ key: 'since', label: sinceHead(pt, now), value: formatCount(pt.sinceTotal), main: true, flag: true }, { key: 'all', label: TEXT.all, value: formatCount(Math.max(t.total, pt.sinceTotal)) }, ...sub]

@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
+import { answerReplied, noteSent } from './fake-cli.test'
 import { asnBlocks, startNotice } from './lib'
 
 const A = '11111111-2222-3333-4444-555555555555'
@@ -18,6 +19,7 @@ type Opts = { hold?: Promise<unknown>; sid?: string; store?: Record<string, unkn
 
 const rig = async ($: any, on: any, o: Opts = {}) => {
   const ran: string[][] = []
+  const replied = new Set<string>()
   const prompts: string[] = []
   const logs: string[] = []
   const rows: string[] = []
@@ -60,15 +62,18 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
     return next(e)
   })
   on('process.run', async (_: unknown, e: { argv: string[] }) => {
+    const asked = answerReplied(e.argv, replied)
+    if (asked) return { value: asked } as never
     ran.push([...e.argv])
     await o.hold
+    if (!state.fail) noteSent(e.argv, replied)
     return { value: { exitCode: state.fail ? 1 : 0, stdout: 'sent id=1\n', stderr: state.fail ? '可能已經送到，請勿重寄' : '' } } as never
   })
   on('tool.call', () => ({ result: 'ok' }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const reminders = () => prompts.filter(p => p.startsWith('〔ASN 回信提醒〕') || p.startsWith('〔ASN 區段未寄出〕'))
   const segment = () => writes.filter(w => w.doc.segment).at(-1)?.doc.segment
-  return { ran, prompts, logs, rows, state, clock, reminders, writes, segment }
+  return { ran, prompts, logs, rows, state, clock, reminders, writes, segment, replied }
 }
 
 let serial = 0
@@ -167,9 +172,11 @@ test('#6934 同一位兩封併成一則通知：沒回、中斷、提醒送不�
   await stop($)
   await done($, 't2')
   expect(r.ran).toEqual([missed])
+  r.replied.clear()
   await twoMails()
   await done($, 't1', '', 'aborted')
   expect(r.ran[1]).toEqual(sendArgv('你傳來的 2 封信的處理中斷了', B))
+  r.replied.clear()
   await twoMails()
   r.state.drop = '忙'
   await done($)
@@ -350,6 +357,20 @@ test('手機傳進閒置視窗的一句話：夥伴看得到說明；沒帶 mail
   await promptRow($, '再幫我看一下', PLUGIN)
   expect(r.rows[1]).toContain(PHONE)
   expect(r.rows[1]).toContain('```asn 區段')
+})
+
+test('#9005 手機傳進來的是三段格式：標頭已經寫了怎麼回，不再附說明；回覆照樣寄回那一封', OPT, async ($, on) => {
+  const r = await rig($, on)
+  const letter = `[ASN_HEAD]\n寄件人：擁有者（本人）\n信任等級：owner\n回信位址：${OWNER}\n信件編號：${A}\n要回信：是，把回覆寫在 [ASN_REPLY ${A}] 和 [ASN_REPLY_END] 中間\n[ASN_HEAD_END]\n[ASN_BODY]\n幫我看一下\n[ASN_BODY_END]`
+  await phoneIn($, r, letter, A)
+  await promptRow($, letter, PLUGIN)
+  expect(r.rows[0]).toBe(letter)
+  await start($, letter)
+  await say($, `[ASN_REPLY ${A}]\n看好了\n[ASN_REPLY_END]`)
+  await stop($)
+  await done($)
+  expect(r.ran).toEqual([sendArgv('看好了', A)])
+  expect(r.reminders()).toEqual([])
 })
 
 test('手機傳的話忙碌時併進當輪：併入列附同一句說明', OPT, async ($, on) => {

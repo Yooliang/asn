@@ -33,6 +33,7 @@ pub(crate) mod prefs;
 pub(crate) mod profiles;
 pub(crate) mod remote_control;
 pub(crate) mod claude_screen;
+pub(crate) mod menu_screen;
 #[cfg_attr(not(all(term_host, not(test))), allow(dead_code))]
 pub(crate) mod auto_continue;
 #[cfg(test)]
@@ -45,6 +46,9 @@ pub(crate) mod resume;
 pub(crate) mod resume_name;
 pub(crate) mod codex_open;
 pub(crate) mod opening;
+pub(crate) mod mark_book;
+#[cfg(all(test, desktop))]
+pub(crate) mod typing;
 pub(crate) mod live_process;
 pub(crate) mod integrity;
 #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]
@@ -61,6 +65,7 @@ pub(crate) mod progress;
 mod progress_tests;
 pub(crate) mod window_launch;
 pub mod auto_resume;
+pub mod logout_list;
 #[cfg_attr(not(desktop), allow(dead_code))]
 pub(crate) mod exit_class;
 pub mod mux_watch;

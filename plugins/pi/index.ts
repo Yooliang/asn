@@ -7,8 +7,8 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
 import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { claimLetter, createLetters } from './letters.mjs'
-import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
-import { MAX_FILES, buildSendArgv, buildStatusArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
+import { ABORT_FRESH_MS, BUSY_OPS, nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
+import { MAX_FILES, buildNoteArgv, buildSendArgv, buildStatusArgv, buildWhoArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
 const HEARTBEAT_MS = 60_000
 const POLL_MS = 2_000
@@ -94,6 +94,38 @@ export default function (pi: ExtensionAPI) {
     },
   })
 
+  pi.registerTool({
+    name: 'asn_set_note',
+    label: 'ASN 固定提醒',
+    description: '改你自己的固定提醒（最多 500 字，可以好幾行）：收信時會放在守則段帶給你，新開的視窗、對話壓縮之後、每隔 15 分鐘各帶一次，換班後照舊。適合放正在做什麼、一定要記得的事。每次給完整內容，會蓋掉原本那一份；text 給空字串＝清掉。不給 text＝看現在寫了什麼。你的擁有者看得到，不要放密碼或金鑰。',
+    parameters: Type.Object({ text: Type.Optional(Type.String({ description: '固定提醒的完整內容；空字串＝清掉；不給＝只看現在寫了什麼' })) }),
+    async execute(_id, params, signal) {
+      const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], details: {}, isError: true })
+      const built = buildNoteArgv(params, resolveConfig(process.env, loadFileConfig(), process.platform, notedCli(), existsSync))
+      if ('error' in built) return fail(`asn_set_note 失敗：${built.error}`)
+      const r = await runSend(built.argv, execFile, { signal })
+      if (!r.ok) return fail(r.text.replace('asn_send', 'asn_set_note'))
+      return { content: [{ type: 'text' as const, text: r.text }], details: {} }
+    },
+  })
+
+  pi.registerTool({
+    name: 'asn_who',
+    label: 'ASN 查位址',
+    description: '查夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦。寄信前不確定位址就先查，asn_send 的 to 照第一欄寫。',
+    promptSnippet: '查 ASN 夥伴的收件位址',
+    promptGuidelines: ['不確定夥伴的位址就用 asn_who 查，不要在 bash 裡自己跑 asn-cli who，也不要只憑名字猜。'],
+    parameters: Type.Object({ name: Type.Optional(Type.String({ description: '名字、位址或電腦名稱的一段，不分大小寫，選填；不給就列出全部' })) }),
+    async execute(_id, params, signal) {
+      const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], details: {}, isError: true })
+      const built = buildWhoArgv(params, resolveConfig(process.env, loadFileConfig(), process.platform, notedCli(), existsSync))
+      if ('error' in built) return fail(`asn_who 失敗：${built.error}`)
+      const r = await runSend(built.argv, execFile, { signal, timeoutMs: 30000 })
+      if (!r.ok) return fail(r.text.replace('asn_send', 'asn_who'))
+      return { content: [{ type: 'text' as const, text: r.text }], details: {} }
+    },
+  })
+
   pi.on('tool_call', async (event) => {
     if (event.toolName === 'bash') {
       const why = guardBash((event.input as { command?: string }).command ?? '')
@@ -125,6 +157,8 @@ function registerInbox(pi: ExtensionAPI) {
   let error = ''
   let failedMails: { mail: string; error: string }[] = []
   let controlBusy = false
+  let halted = false
+  let turnAt = 0
   let asnName: { name: string; sessionWins: boolean } | null = null
 
   const stop = () => {
@@ -201,9 +235,21 @@ function registerInbox(pi: ExtensionAPI) {
         }
       } catch {}
     }
-    // 第三期：遠端控制（目前只有 set_model）。橋把請求寫成檔案，這裡呼叫 pi.setModel 再把結果寫回檔案（見 control.mjs）。
-    // 工作進行中不動（換模型換到一半的那一輪行為不明），等閒置再處理；橋端有逾時
+    const stopTurn = (at: number) => {
+      if (ctx.isIdle()) return { ok: false, error: 'idle' }
+      if (Date.now() - at > ABORT_FRESH_MS) return { ok: false, error: 'late' }
+      if (at < turnAt) return { ok: false, error: 'idle' }
+      try {
+        ctx.abort()
+      } catch (err) {
+        console.error(`ASN 停不下這一輪：${err instanceof Error ? err.message : String(err)}`)
+        return { ok: false, error: 'failed' }
+      }
+      halted = true
+      return { ok: true }
+    }
     const pollControl = async () => {
+      for (const r of nextRequests(controlDir, id, seenControl, 3, BUSY_OPS)) writeResult(controlDir, id, r.id, stopTurn(r.at))
       if (controlBusy || !ctx.isIdle()) return
       controlBusy = true
       try {
@@ -255,8 +301,10 @@ function registerInbox(pi: ExtensionAPI) {
   })
 
   pi.on('agent_start', async () => {
+    if (state === 'idle') turnAt = Date.now()
     state = 'busy'
     error = ''
+    halted = false
     letters?.started()
     beat()
   })
@@ -265,7 +313,8 @@ function registerInbox(pi: ExtensionAPI) {
   })
   pi.on('agent_settled', async () => {
     state = 'idle'
-    if (error && mail) failedMails = [...failedMails, { mail, error }].slice(-10)
+    const why = halted ? 'aborted' : error
+    if (why && mail) failedMails = [...failedMails, { mail, error: why }].slice(-10)
     mail = ''
     letters?.settled()
     beat()

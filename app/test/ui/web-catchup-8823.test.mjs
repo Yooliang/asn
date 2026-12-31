@@ -174,6 +174,22 @@ test('#8823 網頁：連線一接上的第一次補漏就失敗，原文寫進 l
   assert.ok(w.rings.some(p => p?.kind === null), `補漏沒補成，叫畫面照原本的方式全部拉一次：${JSON.stringify(w.rings)}`)
 })
 
+test('#8918 網頁：補漏接住後連線斷了，畫面馬上不看補漏；斷著的時候不補漏', async t => {
+  const b = backendOf({ ...ALL })
+  const w = await open(t, { api: b.api })
+  await w.pass(2 * MIN)
+  assert.deepEqual(w.paces[0].filter(p => p.mail_ms > 0).at(-1), PACE_CAUGHT, '前提：接住了')
+  const from = w.paces[0].length
+  w.sockets[0].drop(1006)
+  for (const s of w.sockets) s.accept = async () => { s.drop(1006); return 503 }
+  await settle()
+  assert.ok(w.paces[0].at(-1)?.resume_ms === undefined, `斷線那一刻就不看補漏：${JSON.stringify(w.paces[0].at(-1))}`)
+  const before = w.count('resume')
+  await w.pass(30 * MIN)
+  assert.equal(w.count('resume'), before, '斷著的時候不補漏')
+  assert.ok(w.paces[0].slice(from).every(p => p.resume_ms === undefined), `斷著的時候一直不看補漏：${JSON.stringify(w.paces[0].slice(from))}`)
+})
+
 test('#8823 雲端代理用同一份節奏：不傳 freshKinds、不叫 caught，放慢時照舊十分鐘收信，不會跟著網頁變兩小時', async () => {
   const { createLinkPace, PACE_SLOW: SLOW } = await import('../../ui/lib/link/link-line.mjs')
   assert.equal(SLOW.mail_ms, 10 * MIN)

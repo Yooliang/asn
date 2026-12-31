@@ -194,7 +194,7 @@ test('設定表單：認不得的類別不顯示任何表單項目', async () =>
 test('守門：元件送出的每個指令，樞紐的 applySetting 都接得住；元件裡 act 的每個 op 都在清單裡', async () => {
   const shell = fs.readFileSync(new URL('../../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8')
   const detail = fs.readFileSync(new URL('../../ui/parts/device-detail.mjs', import.meta.url), 'utf8')
-  const desk = fs.readFileSync(new URL('../../ui/parts/device-desk.mjs', import.meta.url), 'utf8')
+  const desk = ['device-desk', 'deepseek-balance', 'pi-logins'].map(part => fs.readFileSync(new URL(`../../ui/parts/${part}.mjs`, import.meta.url), 'utf8')).join('\n')
   const comp = shell + '\n' + detail + '\n' + desk
   const tree = fs.readFileSync(new URL('../../ui/lib/tasks/task-tree-view.mjs', import.meta.url), 'utf8')
   assert.match(comp, /<task-tree[^>]*@act="act"/, '設定頁把樹的 act 接到同一個 act')
@@ -226,12 +226,12 @@ test('守門：設定不再用彈出對話框，點分類列表的一項就開�
   assert.ok(!/<select|<input|<textarea/.test(list), '設定頁本身沒有表單控制項')
   assert.ok(list.includes("openPanel('setting', c.key)") && list.includes('catSub(c.key)'))
   assert.ok(!/openSettingDlg|dlg\.kind|dlg\.key|closeDlg|dlgTitle/.test(html + js), '舊的對話框接線都拿掉了')
-  const popupTags = (src, skipDrawer) => [...src.matchAll(new RegExp(`<(asn-dialog|asn-term-close|asn-model-dlg|asn-device-acct|asn-acct-incoming|asn-acct-done|asn-launch-notice)${skipDrawer ? '(?![^>]*\\slayout="stack")' : ''} v-if="([^"]+)"`, 'g'))].map(m => `${m[1]} ${m[2]}`)
+  const popupTags = (src, skipDrawer) => [...src.matchAll(new RegExp(`<(asn-dialog|asn-term-close|asn-model-picker|asn-device-acct|asn-acct-incoming|asn-acct-done|asn-launch-notice)${skipDrawer ? '(?![^>]*\\slayout="stack")' : ''} v-if="([^"]+)"`, 'g'))].map(m => `${m[1]} ${m[2]}`)
   assert.ok(popupTags(html, false).includes('asn-dialog narrow.usageOpen && narrow.usageView'), '前提：不排除時掃得到底部抽屜')
   const uses = popupTags(html, true)
   assert.ok(!uses.includes('asn-dialog narrow.usageOpen && narrow.usageView'), '底部抽屜（stack）不算彈出對話框，由 m-ops-ratchet 另守')
   assert.equal(popupTags('<asn-dialog v-if="x.open" layout="split"></asn-dialog>', true).length, 1, '只排除 stack，split 對話框照樣被算進來')
-  assert.deepEqual(uses, ['asn-term-close termClose.open', 'asn-model-dlg modelDlg.open', 'asn-device-acct deviceAcct.node', 'asn-acct-incoming accounts.state.incoming.length', 'asn-acct-done accounts.state.done.length', 'asn-launch-notice launchNotice.open', 'asn-dialog partnerDlg.open'])
+  assert.deepEqual(uses, ['asn-term-close termClose.open', 'asn-model-picker modelPick.open', 'asn-device-acct deviceAcct.node', 'asn-acct-incoming accounts.state.incoming.length', 'asn-acct-done accounts.state.done.length', 'asn-launch-notice launchNotice.open', 'asn-dialog partnerDlg.open'])
   assert.match(js, /app\.component\('asn-dialog', AsnDialog\)/)
   assert.ok(html.includes('<settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState"') && js.includes("app.component('settings-panel', SettingsPanel)"))
   assert.ok(read('pages/panel/panel.js').includes("app.component('settings-panel', SettingsPanel)"), '分離視窗用同一個元件')
