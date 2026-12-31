@@ -95,7 +95,6 @@ pub(crate) fn detect_row(d: &catalog::ToolDef) -> ToolDetectRow {
     r
 }
 
-/// 五家同時問版本（各自最多 5 秒），整份偵測不會被某一家拖太久
 pub fn detect_snapshot() -> ToolsDetectSnapshot {
     let defs = offered_tools();
     let rows = std::thread::scope(|s| {

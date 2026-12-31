@@ -43,7 +43,6 @@ export function speakerStates(members) {
   for (const m of Array.isArray(members) ? members : []) {
     if (!m || typeof m.key !== 'string' || !m.key) continue
     if (!isAiMember(m)) continue
-    // pi 只是執行殼：後台帶了提供者（provider）就用它對到廠商，對不到才維持 pi 的圖
     const engine = String(m.engine ?? '').trim().toLowerCase()
     const piVendor = engine === 'pi' && typeof m.provider === 'string' ? modelVendorKey(`${m.provider.trim()}/x`) : null
     out[m.key] = { vendor: piVendor ?? vendorOfEngine(engine), off: m.online === false }
