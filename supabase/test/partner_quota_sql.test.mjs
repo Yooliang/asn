@@ -36,8 +36,7 @@ const iso = ms => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(/
 const NONE = { state: 'unknown', window: null, resets_at: null, read_at: null }
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid);
     create table relay.partners(partner_id text primary key, node text, engine text, current_session text);
     create table relay.partner_sessions(partner_id text, session_id text, usage_custom_config boolean);
@@ -46,9 +45,8 @@ async function setup() {
       plan text not null default '', seen_at timestamptz not null default now(), seen_node text, reporters text[]);
     create function public.asn_user_owns_node(p_user uuid, p_node text) returns boolean language sql stable security definer set search_path = '' as $$
       select p_user is not null and exists (select 1 from relay.nodes n where n.id = p_node and n.status = 'active' and n.owner_user = p_user) $$;
-    insert into relay.nodes values ('A', 'active', '${U1}'), ('B', 'active', '${U1}'), ('X', 'active', '${U2}');`)
-  await db.exec(mig)
-  await db.exec(align)
+    insert into relay.nodes values ('A', 'active', '${U1}'), ('B', 'active', '${U1}'), ('X', 'active', '${U2}');`, mig, align]
+  const db = track(await PGlite.after(steps))
   return db
 }
 const one = async (db, sql, args) => (await db.query(sql, args)).rows[0].r

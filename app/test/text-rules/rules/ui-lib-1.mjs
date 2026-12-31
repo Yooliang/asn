@@ -146,11 +146,8 @@ export default {
     { op: 'match', pat: /listen: \(evt, fn\) => raw\.event\.listen\(evt, e => fn\(e\.payload\)\)/, why: '#1029 收到的畫面直接是內容（拆 payload 在 lib/core/host.mjs，lib/core/tauri.mjs 的 listen 原樣轉交）：收到第一幅就算開始看，結束也收得到', from: 'term-remote.test.mjs:121', msg: 'host.listen 交給回呼的是 payload 本身' },
   ],
   'app/ui/lib/account/login-panel.mjs': [
-    { op: 'match', pat: /@click="logout\(false\)"[^>]*>\{\{ LOGOUT_ONLY_LABEL \}\}/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:48', msg: '預設的「只登出」不停收發', lf: true },
-    { op: 'match', pat: /@click="logout\(true\)"[^>]*>\{\{ LOGOUT_STOP_LABEL \}\}/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:49', lf: true },
-    { op: 'match', pat: /await authApi\.logout\(stop === true\)/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:50', lf: true },
-    { op: 'match', pat: /<template v-if="autostartOn"> \{\{ LOGOUT_STOP_AUTOSTART_NOTE \}\}/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:51', msg: '有設開機自動啟動要提', lf: true },
-    { op: 'match', pat: /autostartApi\.get\(\)/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:52', lf: true },
+    { op: 'match', pat: /@click="logout\(close\)">\{\{ t\(.logout\.yes.\) \}\}<\/asn-button>/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:48', msg: '一顆「登出」照開關送', lf: true },
+    { op: 'match', pat: /await authApi\.logout\(close === true\)/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:50', lf: true },
     { op: 'match', pat: /@click="ask"/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:53', msg: '按「登出」先說明，不直接登出', lf: true },
   ],
   'app/ui/lib/mobile/mobile-cloud.mjs': [
