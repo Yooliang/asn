@@ -17,6 +17,7 @@ use super::mail::{self, unaddressed_receipt, unaddressed_window_note, mail_head,
 use super::pending::{self, LastReq, Pending, RoomRef, State};
 use super::rooms::{self, Cursors, Held, HeldStore};
 use super::roster::{self, Window};
+use super::roster_screens;
 use super::worker::{forward_text, forward_text_exact, Parser, WorkerEvent, WorkerLine, WorkerSink};
 use crate::hex_lower::hex_of;
 use crate::relay::Relay;
