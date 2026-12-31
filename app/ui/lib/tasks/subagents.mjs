@@ -1,8 +1,9 @@
 import { partnerEngine } from '../partner/partner-ops.mjs'
+import { codexManageOn } from '../core/flags.mjs'
+
+export const hasSubagents = engine => engine === 'claude' || engine === 'pi' || (engine === 'codex' && codexManageOn())
 
 export const SUBAGENT_POLL_MS = 5000
-
-export const hasSubagents = engine => engine === 'claude' || engine === 'pi'
 
 export function canOfferSubagents(friend, { selfNode, engine }) {
   if (!friend || friend.pending) return false

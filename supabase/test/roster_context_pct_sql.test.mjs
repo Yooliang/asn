@@ -27,16 +27,15 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 
 test('實跑（pglite）：context_pct 存取、四捨五入、壞值當沒帶、舊報法不壞、list 帶出', { skip }, async () => {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', can_invite boolean default true, can_roster boolean default true,
       name text, kind text, machine text, avatar text, avatar_updated_at timestamptz, last_seen_at timestamptz default now());
     create table relay.roster(node text, name text, status text, cwd_label text, detail text, engine text, seen_at timestamptz default now(), primary key (node, name));
     create table relay.asn_presence(node text, window_name text, version text, status text, psm text, updated_at timestamptz default now());
     create table relay.partners(node text, current_name text, partner_id text);
     create table relay.partner_archives(tenant_id uuid, key text);
-    insert into relay.nodes(id, tenant_id, name) values ('H', '${T1}', '家用機');`)
-  await db.exec(mig)
+    insert into relay.nodes(id, tenant_id, name) values ('H', '${T1}', '家用機');`, mig]
+  const db = track(await PGlite.after(steps))
   const roster = async agents => (await db.query('select public.irori_relay_roster($1, $2::jsonb) r', ['H', JSON.stringify(agents)])).rows[0].r
   const list = async () => (await db.query('select public.irori_relay_list($1) r', [T1])).rows[0].r[0]
   const r = await roster([

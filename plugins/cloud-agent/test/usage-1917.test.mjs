@@ -159,6 +159,31 @@ test('recv.mjs：名單每一輪都送，累積用量沒變就不重送；沒寫
   } finally { relay.close() }
 })
 
+test('recv.mjs：上一輪的用量還沒送完，下一輪不再送同一份；沒送成的下一輪再送', async () => {
+  await hook('ok')
+  let tries = 0
+  const slowThenFail = async ({ body }) => {
+    if (!body.usage) return [200, {}]
+    const first = ++tries === 1
+    await sleep(900)
+    return first ? [500, { error: 'server_error' }] : [200, {}]
+  }
+  const relay = await fakeRelay({ partner_claim: () => [200, { partner_id: 'p_one' }], partner_sync: slowThenFail })
+  const rounds = () => relay.of('roster').length
+  try {
+    await RUNNERS['recv.mjs'](async () => {
+      await until('第一次送出', () => tries === 1)
+      const before = rounds()
+      await until('還沒送完就又過了兩輪', () => rounds() >= before + 2)
+      assert.equal(tries, 1, '同一份還在路上，不重送')
+      await until('失敗後再送一次', () => tries === 2)
+      const again = rounds()
+      await until('又過了六輪', () => rounds() >= again + 6)
+      assert.equal(tries, 2, '送成了就不再送')
+    }, { ASN_RELAY_URL: relay.url, NODE_OPTIONS: `--import=${pathToFileURL(fastTicks())}` })
+  } finally { relay.close() }
+})
+
 test('poll.py：累積用量沒變，下一輪不重送；變了才再送', async () => {
   await hook('ok')
   const relay = await fakeRelay({ whoami: () => [200, { node: CLD }], room_list: () => [200, { rooms: [] }], partner_claim: () => [200, { partner_id: 'p_one' }] })

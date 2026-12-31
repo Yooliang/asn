@@ -199,6 +199,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn screen_code(&self, _partner: &PartnerId) -> Option<&'static str> {
         None
     }
+    fn codex_manage(&self) -> bool {
+        crate::launch::codex_open::desk::manage_on()
+    }
+    fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
+        &crate::launch::codex_open::desk::RealDesk
+    }
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
     fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
 }
@@ -707,6 +713,7 @@ impl PartnerOps {
 mod addressed;
 mod acp_handover;
 mod compact;
+mod compact_codex;
 mod dup;
 mod handoff_ask;
 mod handoff_wait;
@@ -717,6 +724,7 @@ pub(crate) mod logout;
 mod pi_queue;
 mod restart_left;
 mod slash_wait;
+mod codex_slash;
 pub(crate) mod chat_note;
 
 #[cfg(test)]
@@ -735,6 +743,9 @@ mod takeover_perm;
 #[cfg(feature = "gui")]
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
+mod codex_handover;
+mod codex_manage;
+mod codex_takeover;
 mod dispatch;
 mod mod_ops;
 mod pi_ops;
