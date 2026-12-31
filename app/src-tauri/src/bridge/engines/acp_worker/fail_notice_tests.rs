@@ -81,10 +81,8 @@ async fn _要登入的說明_真的只寫程式名_沒有路徑() {
 }
 
 #[tokio::test]
-async fn _1918_deepseek_和_minimax_要登入_說得出要打哪個指令() {
-    for (engine, command) in [("deepseek", "dsh web"), ("minimax", "mcode login")] {
-        let (w, _dir) = worker_of(serde_json::json!({"name": "Gem", "engine": "acp", "command": "x", "protocol": "acp", "roster_engine": engine}));
-        let said = w.explain(&WorkerError::new("auth", "401"));
-        assert!(said.starts_with("Gem 需要登入") && said.contains(&format!("執行 {command}，")) && said.ends_with("好了再寄一次。"), "{said}");
-    }
+async fn _1918_minimax_要登入_說得出要打哪個指令() {
+    let (w, _dir) = worker_of(serde_json::json!({"name": "Gem", "engine": "acp", "command": "x", "protocol": "acp", "roster_engine": "minimax"}));
+    let said = w.explain(&WorkerError::new("auth", "401"));
+    assert!(said.starts_with("Gem 需要登入") && said.contains("執行 mcode login，") && said.ends_with("好了再寄一次。"), "{said}");
 }

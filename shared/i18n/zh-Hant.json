@@ -518,6 +518,5 @@
   "web.pin_exists": "這個帳號已經有 PIN 了。剛才設到一半斷線的話，輸入剛才那一組就能打開",
   "web.too_old": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。",
   "worker.sign_in_agy": "請在終端機執行 agy 完成 Google 瀏覽器登入",
-  "worker.sign_in_deepseek": "請在那台電腦的終端機執行 dsh web，在打開的網頁登入或貼上 API 金鑰",
   "worker.sign_in_minimax": "請在那台電腦的終端機執行 mcode login，照畫面登入"
 }

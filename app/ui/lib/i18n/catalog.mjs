@@ -521,6 +521,5 @@ export const CATALOG = {
   "web.pin_exists": { "zh-Hant": "這個帳號已經有 PIN 了。剛才設到一半斷線的話，輸入剛才那一組就能打開", "en": "This account already has a PIN. If the connection dropped while you were setting it, enter the PIN you just chose." },
   "web.too_old": { "zh-Hant": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。", "en": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later." },
   "worker.sign_in_agy": { "zh-Hant": "請在終端機執行 agy 完成 Google 瀏覽器登入", "en": "Run agy in a terminal and finish signing in with Google in the browser" },
-  "worker.sign_in_deepseek": { "zh-Hant": "請在那台電腦的終端機執行 dsh web，在打開的網頁登入或貼上 API 金鑰", "en": "On that computer, run dsh web in a terminal, then sign in or paste an API key on the page that opens" },
   "worker.sign_in_minimax": { "zh-Hant": "請在那台電腦的終端機執行 mcode login，照畫面登入", "en": "On that computer, run mcode login in a terminal and follow the steps" },
 }
