@@ -789,6 +789,7 @@ mod halt;
 pub mod handoff;
 mod perm_guard;
 mod aside;
+mod asking;
 pub use self::aside::{stopped_text, OLD_TIMER};
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};

@@ -9,6 +9,7 @@ pub enum Aside {
     Lost(Vec<String>),
     Left(Vec<String>),
     Step(super::acp_doing::Seen),
+    Asked(Vec<super::acp_client::asked_back::Question>),
 }
 
 const KEEP: usize = 50;
