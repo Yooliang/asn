@@ -52,7 +52,7 @@ import {
 } from '../../lib/device/new-computer-guide.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
 import { DEVICE_TEXT, moveDevice, visibleRows } from '../../lib/device/device-order.mjs'
-import { STATE } from '../../lib/device/device-state.mjs'
+import { canUse } from '../../lib/device/device-state.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
 import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
@@ -438,7 +438,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
         : loginAsk.confirmed(node) ? loggedOutFromStates(states) : {}
     }, { immediate: true })
     vendorLoginPorts.account = async t => { if (t.local) return accounts.refresh(); await loginAsk.start(t.node); await accounts.loadReports([t.node]) }
-    vendorLoginPorts.accountIn = t => (t.local || loginAsk.confirmed(t.node)) && vendorStatesOf(deviceTree.value.find(d => d.key === t.node))[t.id] === STATE.LOGGED_IN
+    vendorLoginPorts.accountIn = t => (t.local || loginAsk.confirmed(t.node)) && canUse(vendorStatesOf(deviceTree.value.find(d => d.key === t.node))[t.id])
     const otherDeviceNodes = () => launchDeviceRowsList.value.map(d => d.key).filter(k => k && k !== info.node).slice(0, 20)
     watch(() => otherDeviceNodes().join(','), () => {
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
