@@ -157,6 +157,10 @@ async function prompt(m) {
     return out({ id: m.id, result: { stopReason: 'end_turn' } })
   }
   if (/@@MUTE/.test(body)) return out({ id: m.id, result: { stopReason: 'end_turn' } })
+  if (/@@GROK_(BLIP|LOST)/.test(body)) {
+    const blip = /@@GROK_BLIP/.test(body) ? '\n\nAuthentication is temporarily unavailable (often a network blip right after wake). Your session is still signed in and will recover automatically — retry in a few seconds; no need to run /login.' : ''
+    return out({ id: m.id, error: { code: -32603, message: 'Internal error', data: { message: `Unauthorized (401) from https://example.test/v1/chat/completions: Unauthorized\n\n  Model:     grok-4.6\n  Auth:      Oidc\n  Version:   1.0.122\n  Available: (none)${blip}`, http_status: 401 } } })
+  }
   if (/@@UP502/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'API error (attempt 1): request failed (code 502): HTML response' } })
   if ((t = /@@ERR\s+(.+)/.exec(body))) {
     if (process.env.FAKE_ACP_TURN_TOLD === '1') ended(sid, promptId)
