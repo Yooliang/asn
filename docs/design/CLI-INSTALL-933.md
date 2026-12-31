@@ -21,7 +21,7 @@
 
 ## 1. 共通規則（每張 PR 都要守）
 
-1. **不執行任何下載來的腳本**：不跑 `install.ps1`／`install.sh`，不 `irm | iex`、不 `curl | sh`、不 `npm install -g`（只有第 1.1 節那兩家例外）。官方腳本只當「讀的參考」，由 ASN 用 Rust 重做同樣步驟。
+1. **不執行任何下載來的腳本**：不跑 `install.ps1`／`install.sh`，不 `irm | iex`、不 `curl | sh`、不 `npm install -g`（只有第 1.1 節的 pi 例外）。官方腳本只當「讀的參考」，由 ASN 用 Rust 重做同樣步驟。
 2. **下載來源釘在程式裡**：每家一組固定網域（https、不跟轉址、限制大小與時間）。清單內容裡的下載網址也必須落在同一組網域，否則拒絕。
 3. **完整性兩層以上**：官方清單提供的雜湊（sha256／sha512）＋ Windows Authenticode（`WinVerifyTrust` 驗整條鏈，簽署者名稱**完全相等**才過）。任何一層不過：刪檔、不執行、回報。
 4. **版本不寫死**：取官方的穩定頻道，把清單裡的確切版本號記下；裝完用 `--version` 對照。不在 ASN 裡釘死版本號，因為各家會自動更新，釘死的版本很快過期，還可能把使用者降版。寫死在程式裡的是**網域、簽署者名稱、雜湊演算法**。每次安裝都記下版本、檔案雜湊、簽署者（第 5 節第 5 點）。
@@ -38,11 +38,11 @@
      - 不能由信件、asn-cli、夥伴能呼叫的指令觸發。
 9. **給人看的字**：手機與電腦共用一份文字（比照 `launch-run-parity` 的比對測試），不寫議題編號與內部原因。
 
-### 1.1 例外：pi 和 DeepSeek 用這台電腦的 npm 安裝
+### 1.1 例外：pi 用這台電腦的 npm 安裝
 
-擁有者 2026-12-31 決定：這兩家讓 ASN 一鍵安裝。他知道裝之前核對的是 npm 的簽章，沒有 Windows 數位簽章可以核對。
+擁有者 2026-12-31 決定：pi 讓 ASN 一鍵安裝。他知道裝之前核對的是 npm 的簽章，沒有 Windows 數位簽章可以核對。
 
-只放寬兩點：第 1 點的 `npm install -g`，和第 3 點的 Authenticode。只有這兩家；其他家要這樣裝，要再問擁有者。其他規則照舊，手機代為安裝、登入的規則也沒有放寬。
+只放寬兩點：第 1 點的 `npm install -g`，和第 3 點的 Authenticode。只有 pi；其他家要這樣裝，先改這一節。MiniMax 他同一天也答應了，它多一個元件要核對，等 #9226 做好再加進來。其他規則照舊，手機代為安裝、登入的規則也沒有放寬。
 
 做法只有一份，在 `agent_setup/npm_install.rs`，別處不准叫 npm 全域安裝（守門測試在 `agent_tools/install.rs`）：
 
@@ -72,7 +72,7 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
 順序：PR-1 → PR-2 →（PR-3、PR-4 可並行）→ PR-5 → PR-6 → PR-7 → PR-8；PR-9 視 Grok 實測結果。每張都要 asn真 親審、西川二審。動到 migration 的那張另外照 migration 規則。
 
 ### PR-1 關掉舊的「執行網路腳本」安裝路（先做，獨立可合）
-- `agent_tools/install.rs`：刪掉 `irm | iex`、`curl | bash`、`npm install -g` 三段（後來 pi 和 DeepSeek 的 npm 安裝見第 1.1 節）。Claude 照舊走 `claude_install`；其他工具回「這家還不能由 ASN 安裝，請到官網安裝」。
+- `agent_tools/install.rs`：刪掉 `irm | iex`、`curl | bash`、`npm install -g` 三段（後來 pi 的 npm 安裝見第 1.1 節）。Claude 照舊走 `claude_install`；其他工具回「這家還不能由 ASN 安裝，請到官網安裝」。
 - `agent_tools/mod.rs`：`ai_cli_install` 只接「驗過再執行」登記過的工具。
 - `shared/agent-tools.catalog.json`：`install` 的 `ps1`、`sh`、`npm` 欄位**整個拿掉**，只剩 `kind`（`verified`／`npm`／`manual`；認不得的當 `manual`）；`agent_tools/catalog.rs` 同步（#1156 實作）。
 - 測試：

@@ -15,7 +15,7 @@ pub struct NpmTool {
     pub package: &'static str,
 }
 
-pub const TOOLS: &[NpmTool] = &[NpmTool { tool: "pi", package: "@earendil-works/pi-coding-agent" }, NpmTool { tool: "dsh", package: "@deepseek-ai/dsh" }];
+pub const TOOLS: &[NpmTool] = &[NpmTool { tool: "pi", package: "@earendil-works/pi-coding-agent" }];
 
 const LANG: &str = "zh-Hant";
 const HOST: &str = "registry.npmjs.org";
