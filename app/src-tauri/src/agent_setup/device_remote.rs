@@ -4,12 +4,7 @@ use crate::device_relay::{seal, Request, Sealed};
 use std::sync::{Arc, Mutex};
 
 pub fn vendor_name(kind: &str) -> &'static str {
-    match kind {
-        "codex" => "Codex",
-        "grok" => "Grok",
-        "minimax" => "MiniMax",
-        _ => "CLI",
-    }
+    [("codex", "Codex"), ("grok", "Grok"), ("minimax", "MiniMax")].iter().find(|(key, _)| *key == kind).map_or("CLI", |(_, name)| name)
 }
 
 /// 這台用哪個執行檔登入。Codex 用驗證過的安裝；Grok 等驗證過的安裝上線後才支援
