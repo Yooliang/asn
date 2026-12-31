@@ -87,6 +87,21 @@ async fn _8733_下載附件時跟別位同名了_分不出來就退回說原因_
 }
 
 #[tokio::test]
+async fn _8733_下載附件時跟別位同名_舊名字又被第三位用走_退回_不交給第三位() {
+    let d = tempfile::tempdir().unwrap();
+    let seats = [two(), vec![json!({"id": CC, "name": "視窗丙", "updatedAt": 1000})]].concat();
+    let cx = codex_fx(d.path(), seats, &[CA, CB, CC], true, false, &[("FAKE_CODEX_REPLY", "好")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    let slow = Download::slow(&h);
+    h.put_pull(with_file(1, "視窗乙", "給乙的")).await;
+    slow.started().await;
+    rename(&mut h, &cx, &[(CB, "視窗甲"), (CC, "視窗乙")]).await;
+    slow.finish();
+    h.wait("退回", |h| !h.fr.sent().is_empty()).await;
+    assert!(threads_of(&cx).is_empty(), "交給了別位：{:?}", threads_of(&cx));
+}
+
+#[tokio::test]
 async fn _8733_下載附件時換了班_信送到同一位新的那段對話() {
     let d = tempfile::tempdir().unwrap();
     let new = "00000000-0000-7000-8000-00000000ae02";
