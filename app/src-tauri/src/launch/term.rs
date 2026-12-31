@@ -539,6 +539,8 @@ mod adopt_release_tests;
 mod asked_tests;
 #[cfg(test)]
 mod plan_file_tests;
+#[cfg(test)]
+mod rename_report_tests;
 
 #[cfg(all(test, feature = "gui"))]
 mod directory_tests;

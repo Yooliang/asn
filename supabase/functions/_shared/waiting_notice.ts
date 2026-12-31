@@ -6,6 +6,7 @@ import { CONTROL_CHARS_ALL as CONTROL } from "./control_chars.ts";
 const KINDS = new Set(["permission", "input", "other", "login", "forward_stuck", "forward_stuck_manual", "stuck_prompt", "handoff_wait", "account_continued", "account_stuck"]);
 const STUCK_REASONS = new Set(["frame", "no_id", "missing_fields", "recipient_conflict", "wrong_to", "head_mismatch", "not_in_flight", "record_unreadable"]);
 const STUCK_SCREENS = new Set(["trust", "external_imports", "question", "question_view", "plan_approval", "attention"]);
+const PI_PROVIDER = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const WINDOW_MAX = 60;
 const DETAIL_MAX = 600;
 // deno-lint-ignore no-control-regex
@@ -40,6 +41,9 @@ function parseContent(b: Record<string, unknown>, kind: string): { detail: strin
     const minutes = typeof b.detail === "string" && /^[0-9]{1,4}$/.test(b.detail) ? b.detail : null;
     const agents = typeof b.tool === "string" && /^[0-9]{1,3}$/.test(b.tool) ? b.tool : null;
     return { detail: minutes, tool: agents };
+  }
+  if (kind === "login" && b.tool === "pi") {
+    return { detail: typeof b.detail === "string" && PI_PROVIDER.test(b.detail) ? b.detail : null, tool: "pi" };
   }
   if (kind === "account_continued" || kind === "account_stuck") return { detail: null, tool: null };
   if (kind === "stuck_prompt") {
