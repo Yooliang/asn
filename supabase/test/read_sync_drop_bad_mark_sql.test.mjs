@@ -62,15 +62,14 @@ const K = 'p_0123456789abcdef0123'
 
 // which：'old'＝只套舊定義；'new'＝舊＋新；'down'＝舊＋新＋回復檔
 async function boot(which = 'new') {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid);
     create function public.asn_user_owns_node(p_user uuid, p_node text) returns boolean language sql stable as
       $$ select p_user is not null and exists (select 1 from relay.nodes n where n.id = p_node and n.status = 'active' and n.owner_user = p_user) $$;
-    insert into relay.nodes(id, owner_user) values ('PH', '${U1}');`)
-  await db.exec(old)
-  if (which !== 'old') await db.exec(mig)
-  if (which === 'down') await db.exec(down)
+    insert into relay.nodes(id, owner_user) values ('PH', '${U1}');`, old]
+  if (which !== 'old') steps.push(mig)
+  if (which === 'down') steps.push(down)
+  const db = track(await PGlite.after(steps))
   const sync = async (marks, user = U1) => (await db.query('select public.asn_relay_read_sync($1,$2,$3::jsonb) r', ['PH', user, JSON.stringify(marks)])).rows[0].r
   const stored = async () => (await db.query(`select key, floor(extract(epoch from read_at) * 1000)::bigint::text as ms from relay.read_marks order by key`)).rows.map(r => [r.key, Number(r.ms)])
   return { db, sync, stored }
