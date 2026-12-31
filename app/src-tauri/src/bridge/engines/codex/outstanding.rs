@@ -84,3 +84,7 @@ impl Inner {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "outstanding_tests.rs"]
+mod tests;
