@@ -125,6 +125,7 @@ async fn _6998_記下的那一檔套不回去_照預設跑_記錄寫原因_信�
     let levels = ("FAKE_ACP_EFFORTS", "grok-4.6=low/high");
     let log = run(vec![("FAKE_ACP_MODELS", "grok-4.6"), levels], r#"{"version":1,"models":{"wid-Grok":"max"}}"#).await;
     assert!(log.contains(r#"saved thinking effort max not applied, staying on "high""#), "{log}");
+    assert!(!log.contains("thinking effort max refused"), "清單裡沒有的不送出去：{log}");
     let log = run(vec![("FAKE_ACP_MODELS", "grok-4.6"), levels, ("FAKE_ACP_EFFORT_STUCK", "refuse")], r#"{"version":1,"models":{"wid-Grok":"low"}}"#).await;
     assert!(log.contains("thinking effort low refused") && log.contains("saved thinking effort low not applied"), "{log}");
     let log = run(vec![("FAKE_ACP_MODELS", "grok-4.6"), levels], "壞掉的檔").await;
