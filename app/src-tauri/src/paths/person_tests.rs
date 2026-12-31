@@ -250,7 +250,7 @@ fn 換另一個人登入_讀不到前一個人留在舊位置的東西() {
 }
 
 #[test]
-fn _9046_同一個人換了節點編號_往來記錄和收件匣搬過來_帳本照後台重收_手寫設定照用() {
+fn _9046_同一個人換了節點編號_往來記錄和收件匣搬過來_帳本不搬_手寫設定照用() {
     let c = Computer::with(&before());
     c.write("agents.json", "{}");
     c.write("launcher.json", "{}");
@@ -268,7 +268,8 @@ fn _9046_同一個人換了節點編號_往來記錄和收件匣搬過來_帳本
 
     let mut other = someone_else();
     heartbeat::write_heartbeat(&c.home().join("machine-w01"), "甲", other.id(), NOW).unwrap();
-    assert!(c.person("w09").move_in(NOW).iter().all(|line| line.contains("not moved")), "舊編號的視窗還在自己收信");
+    let held = c.person("w09").move_in(NOW);
+    assert!(held.len() == 2 && held.iter().all(|line| line.contains("not moved")), "舊編號的視窗還在自己收信：{held:?}");
     assert_eq!(c.at("w09", "inbox"), "machine-w01/inbox");
     other.kill().unwrap();
     other.wait().unwrap();
@@ -277,11 +278,31 @@ fn _9046_同一個人換了節點編號_往來記錄和收件匣搬過來_帳本
         assert_eq!((c.at("w09", item), c.mails(&format!("{own}/{item}"))), (format!("{own}/{item}"), c.mails(item)));
     }
     assert!(!c.home().join(own).join(LEDGER).exists());
+    assert_eq!(["agents.json", "launcher.json"].map(|i| c.at("w09", i)), ["agents.json", "machine-w01/launcher.json"], "手寫的不搬，還是讀舊的那份");
     std::thread::sleep(std::time::Duration::from_millis(20));
     c.write("machine-w09/handoff/p_2.md", "換編號以後寫的");
     c.write("machine-w01/inbox/inbox.jsonl", "{\"id\":\"a\"}\n{\"id\":\"b\"}\n");
     assert_eq!(c.person("w09").move_in(NOW).len(), 1, "自己現在這份不算舊的");
     assert!(c.mails(&format!("{own}/inbox"))["inbox.jsonl"].contains("\"b\""), "舊編號那邊後來又收到的接過來");
+}
+
+#[test]
+fn _9046_換過兩次編號_用最近那個編號的_每個舊編號後來收到的信都接過來() {
+    let c = Computer::with(&[("node", "w09")]);
+    for (node, id) in [("w01", "a"), ("w05", "b"), ("w09", "")] {
+        people::note(c.home(), Some("甲"), node).unwrap();
+        if !id.is_empty() {
+            c.write(&format!("machine-{node}/inbox/inbox.jsonl"), &format!("{{\"id\":\"{id}\"}}\n"));
+            c.write(&format!("machine-{node}/launcher.json"), node);
+        }
+    }
+    assert_eq!(["inbox", "launcher.json"].map(|i| c.at("w09", i)), ["machine-w05/inbox", "machine-w05/launcher.json"]);
+    c.person("w09").move_in(NOW);
+    assert_eq!(c.mails("machine-w09/inbox"), c.mails("machine-w05/inbox"));
+    c.person("w09").move_in(NOW);
+    let mails = &c.mails("machine-w09/inbox")["inbox.jsonl"];
+    assert!(mails.contains("\"a\"") && mails.contains("\"b\""), "{mails}");
+    assert_eq!(c.person("w09").move_in(NOW), Vec::<String>::new(), "接過了就不再接");
 }
 
 #[test]
