@@ -83,7 +83,7 @@ impl Talk {
     }
 }
 
-fn gone(e: &str) -> bool {
+pub(super) fn gone(e: &str) -> bool {
     matches!(http_status(e), Some(403 | 404)) && (e.contains("not_member") || e.contains("not_found"))
 }
 

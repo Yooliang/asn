@@ -30,6 +30,7 @@ mod confirm;
 mod grant_ask;
 mod owner;
 mod room;
+mod room_pair;
 mod secret;
 mod send;
 mod send_pair;
@@ -97,13 +98,15 @@ pub fn is_subcommand(args: &[String]) -> bool {
 const TOP_USAGE: &str = "用法：
   asn send   --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>] [--file <路徑> ...]
   asn send   --room <群組id|群組名> --body \"<內文>\"
+  asn send   --room <一對一房間編號 dm-…> --body \"<內文>\" (--reply | --no-reply) [--reply-to <房間序號 | 信件id>] [--file <路徑> ...]
   asn send   --whoami
   asn status \"<一句話>\" | --clear   （回報自己現在在做什麼，同群組的人看得到）
   asn note set \"...\" | show | clear   (asn note --help)
-  asn who    [名字片段] [--json]   （列出所有夥伴的完整收件位址「節點/視窗名」；不確定 --to 怎麼寫先查這個）
+  asn who    [名字片段] [--json]   （列出所有夥伴的完整收件位址「節點/視窗名」、夥伴編號和一對一房間編號；不確定怎麼寄先查這個）
   asn quota  [關鍵字] [--json]   （各帳號的額度剩多少、何時重置、哪些夥伴在用；讀這台電腦存的那一份帳號列表）
   asn recv   --once | --watch | --peek [--count-only]
-  asn room   --rooms | --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
+  asn room   --rooms | --room-read <群組id|群組名|一對一房間編號> [--last N | --since SEQ] [--json]
+  asn room   open <夥伴編號 | me>   （開一對一房間，印出房間編號；編號用 asn who 查，me 是本人）
   asn room   confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話>\"   （危險操作前請主人確認）
   asn room   confirm-status <id> [--peek]
   asn room   card-use --room <群組id|群組名> --seq <訊息序號> --kind ask|exec   （AI 扣邀請你的人帶來的受邀者的詢問卡或執行卡）

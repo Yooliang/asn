@@ -31,6 +31,7 @@ mod recv_tests;
 mod replied_tests;
 mod room_ledger_l13_tests;
 mod room_missing_tests;
+mod room_open_9411_tests;
 mod room_tests;
 mod secret_blip_tests;
 mod secret_tests;
