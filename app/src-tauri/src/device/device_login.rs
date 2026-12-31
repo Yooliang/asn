@@ -119,6 +119,18 @@ pub async fn start_with_pub(client: &reqwest::Client, url: &str, sign_pub: Optio
         Some(p) => json!({ "sign_pub": p }),
         None => json!({}),
     };
+    start(client, url, body).await
+}
+
+pub async fn start_cloud(client: &reqwest::Client, url: &str, name: Option<&str>) -> Result<Started, String> {
+    let mut body = json!({ "kind": "cloud" });
+    if let Some(name) = name {
+        body["name"] = json!(name);
+    }
+    start(client, url, body).await
+}
+
+async fn start(client: &reqwest::Client, url: &str, body: Value) -> Result<Started, String> {
     let (status, v) = post(client, url, "device_code_start", body).await?;
     if status != 200 {
         return Err(error_text(code_of(&v)));
@@ -250,14 +262,23 @@ async fn adopt_device_key(url: &str, dir: &Path, id: &str, node_key: &str, pendi
     }
 }
 
+#[cfg(test)]
 pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn(&str), keys: &Keys) -> Result<String, String> {
+    login_as(client, url, dir, None, say, keys).await
+}
+
+pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Option<Option<&str>>, say: &dyn Fn(&str), keys: &Keys) -> Result<String, String> {
     let pending = crate::device_id::generate_pending()?;
-    let st = start_with_pub(client, url, Some(pending.public_b64())).await?;
+    let st = match cloud {
+        Some(name) => start_cloud(client, url, name).await?,
+        None => start_with_pub(client, url, Some(pending.public_b64())).await?,
+    };
     let old = current_node(dir);
     if let Some(old) = &old {
         say(&relogin_notice(old));
     }
-    for line in instructions(&st.user_code, st.expires_in) {
+    let lines = if cloud.is_some() { crate::cloud_node::instructions(&st.user_code, (st.expires_in / 60).max(1)) } else { instructions(&st.user_code, st.expires_in) };
+    for line in lines {
         say(&line);
     }
     let started = Instant::now();
@@ -274,11 +295,17 @@ pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn
                 if let Err(e) = save_key(dir, &id, &key) {
                     return Err(unsaved_key_text(&e, crate::relay::Relay::retire_unsaved_node(url, &id, &key).await));
                 }
-                say(&format!("已核准：節點代號 {id}，金鑰已存進 {}（沒有顯示）。接著執行 asn-bridge run。", dir.join(format!("{id}.key")).display()));
+                if cloud.is_some() {
+                    crate::cloud_node::joined(&crate::identity::work_dir(dir, &id), &id).iter().for_each(|line| say(line));
+                } else {
+                    say(&format!("已核准：節點代號 {id}，金鑰已存進 {}（沒有顯示）。接著執行 asn-bridge run。", dir.join(format!("{id}.key")).display()));
+                }
                 if let Some(old) = old.as_deref().filter(|o| *o != id) {
                     say(&switched_text(old, &id));
                 }
-                adopt_device_key(url, dir, &id, &key, &pending, keys, say).await;
+                if cloud.is_none() {
+                    adopt_device_key(url, dir, &id, &key, &pending, keys, say).await;
+                }
                 return Ok(id);
             }
             Err(e) if e.contains("連不上") || e.contains("讀不到") => {}
