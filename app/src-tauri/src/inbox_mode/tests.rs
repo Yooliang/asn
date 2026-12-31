@@ -205,7 +205,7 @@ fn 名單_收件匣視窗加本機執行中的_claude_視窗_用傳入的存活�
     put(102, json!({"pid": 102, "name": "家-乙", "cwd": "/home/u/work", "status": "idle", "kind": "interactive", "entrypoint": "cli"}));
     put(103, json!({"pid": 103, "name": "家-已死", "kind": "interactive", "entrypoint": "cli"}));
     put(104, json!({"pid": 104, "name": "T", "kind": "interactive", "entrypoint": "cli"})); // 與收件匣視窗同名：不重複
-    let ws = roster_windows("T", "claude", sessions.path(), status.path(), |p| p != 103, 1000);
+    let ws = roster_windows("T", "claude", sessions.path(), status.path(), |p| p != 103, 1000, None);
     let body = roster_body_of(&ws);
     let agents = body["agents"].as_array().unwrap();
     let names: Vec<&str> = agents.iter().map(|a| a["name"].as_str().unwrap()).collect();
@@ -220,9 +220,21 @@ fn 名單_收件匣視窗加本機執行中的_claude_視窗_用傳入的存活�
 #[test]
 fn 名單_sessions_資料夾不存在也有收件匣視窗() {
     let d = tempfile::tempdir().unwrap();
-    let ws = roster_windows("T", "grok", &d.path().join("沒有"), &d.path().join("沒有2"), |_| true, 1);
+    let ws = roster_windows("T", "grok", &d.path().join("沒有"), &d.path().join("沒有2"), |_| true, 1, None);
     assert_eq!(ws.len(), 1);
     assert_eq!(roster_body_of(&ws)["agents"][0]["engine"], "grok");
+}
+
+#[test]
+fn 名單_外部代理presence帶上忙碌與件數() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("presence.json"), r#"{"status":"busy","detail":"審 PR","tasks":2,"updated_at":1,"ttl_secs":900}"#).unwrap();
+    let pr = presence::read(d.path(), 100_000);
+    let ws = roster_windows("皮皮", "muse", &d.path().join("沒有"), &d.path().join("沒有2"), |_| true, 100_000, pr);
+    let agent = &roster_body_of(&ws)["agents"][0];
+    assert_eq!(agent["status"], "busy");
+    assert_eq!(agent["detail"], "背景工作 2 件・審 PR");
+    assert_eq!(agent["engine"], "muse");
 }
 
 pub(super) fn cfg_for(dir: &Path, name: &str) -> InboxCfg {
