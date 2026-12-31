@@ -197,3 +197,21 @@ fn _6640_收回只收回自己寫的那一筆_中途換過型號就不動() {
     let left = acp_models::read(&file).unwrap();
     assert_eq!((left.len(), left.get(&other).map(String::as_str)), (1, Some("m-other")));
 }
+
+#[tokio::test]
+async fn _9262_起來以後才說型號不對_也記下原本選的_自己換過型號就清掉() {
+    use crate::bridge::engines::acp_missed::MISSED_FILE;
+    for here in [true, false] {
+        let mut r = rig("agy-stream", "m-new@turn", None);
+        if here {
+            r.w.model_chosen_here();
+        }
+        r.w.start();
+        r.wait_log("啟動成功，已記下").await;
+        assert!(!r.mail("m1", "你好").await);
+        let noted = || std::fs::read_to_string(r._dir.path().join(MISSED_FILE)).is_ok_and(|t| t.contains("m-new"));
+        assert_eq!(noted(), here);
+        r.w.save_model(&r.file, "m-pick");
+        assert!(!noted());
+    }
+}

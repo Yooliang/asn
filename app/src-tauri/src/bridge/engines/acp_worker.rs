@@ -244,8 +244,8 @@ struct St {
     auth_retry_at: u64,
     /// 已經做過「等 10 秒自動再試一次」的信編號（上限幾十筆）。核心延遲補送同一則時不再內部重試，免得一次補送實際送出兩次（#1670）
     net_retried: HashSet<MailId>,
-    /// 還沒記下來的型號記錄（見 WorkerInit.record_model_on_start）：驅動第一次啟動成功時寫一次就清掉
     record_model_pending: Option<std::path::PathBuf>,
+    chosen_here: bool,
 }
 
 pub struct WorkerInit {
@@ -323,6 +323,7 @@ impl Worker {
                 auth_retry_at: 0,
                 net_retried: HashSet::new(),
                 record_model_pending: i.record_model_on_start.clone(),
+                chosen_here: false,
                 model_trial: None,
                 last_context: None,
             }),
@@ -570,6 +571,7 @@ impl Worker {
             d.stop();
             return Err(WorkerError::new("stopped", "工作者被停止"));
         }
+        self.settle_missed_model(r.is_ok());
         r?;
         if let Err(e) = self.i.events.send(EngineEvent::RosterChanged("acp")) {
             self.log(&format!("通知名單更新失敗：{e}"));
@@ -717,6 +719,7 @@ mod model_trial_tests;
 
 mod fail_notice;
 mod model_trial;
+mod model_missed;
 pub use self::fail_notice::half_done;
 pub(in crate::bridge) use self::fail_notice::RECEIVED;
 pub(in crate::bridge::engines) use self::fail_notice::{program_name, stopped_midway};

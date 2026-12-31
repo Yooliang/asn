@@ -63,7 +63,7 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
             ModelPlan::Record(m) => Some(m.as_str()),
             _ => None,
         };
-        enqueue_background(work_dir, &req.profile, &req.name, &launch_req.cwd, model)?;
+        enqueue_background(work_dir, &req.profile, &req.name, &launch_req.cwd, model, true)?;
         return Ok(json!({ "ok": true, "mode": "background", "queued": true }));
     }
 
@@ -269,8 +269,7 @@ pub fn start_pi_session(config: &super::config::LaunchConfig, name: &str, cwd: &
 
 use crate::heartbeat::now_ms;
 
-/// 排進背景夥伴的佇列。model＝遠端指定的型號（沒指定＝None，佇列項目就沒有這個鍵）：型號跟著項目走，工作者建立時優先採用
-pub(crate) fn enqueue_background(work_dir: &Path, profile: &str, name: &str, cwd: &str, model: Option<&str>) -> Result<(), String> {
+pub(crate) fn enqueue_background(work_dir: &Path, profile: &str, name: &str, cwd: &str, model: Option<&str>, here: bool) -> Result<(), String> {
     let file = work_dir.join("partner-queue.jsonl");
     if let Some(p) = file.parent() {
         std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
@@ -278,6 +277,9 @@ pub(crate) fn enqueue_background(work_dir: &Path, profile: &str, name: &str, cwd
     let mut item = json!({ "profile": profile, "name": name, "cwd": cwd });
     if let Some(m) = model {
         item["model"] = json!(m);
+        if here {
+            item["here"] = json!(true);
+        }
     }
     let line = serde_json::to_string(&item).map_err(|e| e.to_string())?;
     use std::io::Write;

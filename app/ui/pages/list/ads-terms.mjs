@@ -8,6 +8,7 @@ import {
   screenText, termFriendId, termFriends, termIdOf, timelineAdd, timelineSet
 } from '../../lib/term/term-chat.mjs'
 import { createPartnerNoticePoller, noticeStillFor } from '../../lib/partner/partner-notice.mjs'
+import { createModelMissedPoller } from '../../lib/partner/model-missed.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { sendLaunch } from '../../lib/core/client-id.mjs'
 import { launchApi, launchSetupApi, localTermApi, partnerNoticeApi } from './ops-transport.mjs'
@@ -46,7 +47,7 @@ import {
   closeLaunchPicker, closePartnerDlg, dlgAuto, dlgRemoteLauncher, dlgRow, launchModelPick,
   partnerCanRun, partnerDlg, partnerInTermService, piChoice, piInfo
 } from './partner-dialog.mjs'
-import { openChat, setSetRailTab } from './chat-open.mjs'
+import { addBarRecord, openChat, setSetRailTab } from './chat-open.mjs'
 
 // ---- 從別處搬來的宣告（函式宣告會提升、位置不影響行為；放這裡是為了讓檔案之間的依賴只往前指）----
 export async function submitPartnerDlg() {
@@ -429,6 +430,7 @@ function closeGoneNotice(item) {
 }
 if (!info.shot) { void refreshKnown(); void replacePace.tick(); setInterval(() => { void refreshKnown(); void replacePace.tick() }, 60_000); wakeOnForeground(listScreen, [replacePace, launchersPace, roomsPace]) }
 if (!info.shot && partnerNoticeApi) createPartnerNoticePoller({ fetch: () => partnerNoticeApi.partnerNotices(), show: showPartnerWaiting, onStill: fillPartnerWaiting, onGone: closeGoneNotice }).start()
+if (!info.shot && partnerNoticeApi) createModelMissedPoller({ fetch: partnerNoticeApi.missedModels, say: addBarRecord, node: info.node, log: line => console.info('[ASN]', line) }).start()
 if (!info.shot && partnerNoticeApi?.autoResumeStatus) createAutoResumePoller({ fetch: () => partnerNoticeApi.autoResumeStatus(), show: showLaunchNotice, log: line => console.info('[ASN]', line) }).start()
 let termSince = {}
 const termPoller = info.shot || !localTermApi ? null : createTermPoller({
