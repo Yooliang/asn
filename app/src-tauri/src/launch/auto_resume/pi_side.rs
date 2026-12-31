@@ -26,7 +26,8 @@ pub(super) fn resumable(engine: &str) -> bool {
 }
 
 pub(super) fn without_login_first(mut entries: Vec<KnownEntry>) -> Vec<KnownEntry> {
-    entries.sort_by_key(|e| !is_pi(e));
+    let first = entries.len().min(super::MAX_ENTRIES);
+    entries[..first].sort_by_key(|e| !is_pi(e));
     entries
 }
 
