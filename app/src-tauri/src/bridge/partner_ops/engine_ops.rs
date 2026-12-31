@@ -121,9 +121,6 @@ impl PartnerOps {
     }
 
     pub(super) fn execute_pi(&self, op: &Op, window: &roster::Window) -> OpResult {
-        if op.op == "info" {
-            return self.info_pi(window);
-        }
         if op.op == "close" {
             return self.close_pi(op, window);
         }

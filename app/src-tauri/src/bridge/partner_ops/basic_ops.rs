@@ -1,6 +1,7 @@
 use super::mod_ops::switched_result;
 use super::reopen_retry::{failed_after_close, NOT_OPENED_TWICE};
 use super::*;
+use crate::bridge::engines::pi_control;
 
 const NEVER_TALKED_RENAME: &str = "這位夥伴還沒講過話，沒有對話可以接著開，名字沒換；講一句話之後再改名";
 
@@ -54,6 +55,10 @@ impl PartnerOps {
         r["cwd"] = json!(clean(&w.cwd, 300));
         r["status"] = json!(w.status);
         r["started_at"] = json!(started);
+        let (home, sid) = (self.env.pi_home(), w.session_id.as_deref().unwrap_or_default());
+        if pi_control::window_ext(&home, sid) >= pi_control::THINKING_EXT {
+            r["effort"] = json!(pi_control::window_thinking(&home, sid));
+        }
         if let (Some(used), Some(limit), Some(percent)) = (w.context_used, w.context_limit, w.context_pct) {
             r["context"] = json!({ "used": used, "limit": limit, "percent": percent });
         }
