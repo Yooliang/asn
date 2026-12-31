@@ -41,11 +41,13 @@ const desk = (catKey, over) => mountComponent(SettingsPanel, { st: stOf(over), c
 const toolNames = m => m.findAll('.launch-set .asn-row-label').map(e => e.textContent.trim())
 
 test('#5998 工具清單裡每一家都有自己的進階設定頁，一家一列，不會有工具找不到頁', () => {
-  for (const m of MODEL_CATALOG) {
+  const always = MODEL_CATALOG.filter(m => !m.listedOnly)
+  for (const m of always) {
     assert.ok(advancedVendor(m.id), `${m.label} 沒有進階設定頁`)
     assert.deepEqual(advancedTools(TOOLS, m.id).map(t => t.id), [m.id], m.id)
   }
-  assert.deepEqual(ADVANCED_VENDORS.map(v => v.key).sort(), MODEL_CATALOG.map(m => m.id).sort())
+  assert.deepEqual(ADVANCED_VENDORS.map(v => v.key).sort(), always.map(m => m.id).sort())
+  assert.deepEqual(MODEL_CATALOG.filter(m => m.listedOnly).map(m => m.id), ['muse'])
   assert.deepEqual(advancedTools(null, 'claude'), [])
   assert.deepEqual(advancedTools(TOOLS, 'nope'), [])
 })

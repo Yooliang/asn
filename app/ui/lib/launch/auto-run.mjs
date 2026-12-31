@@ -86,7 +86,7 @@ export const signedInByCli = row => row?.login === 'in' || row?.login === 'not_n
 
 export function loggedOutFromCli(status) {
   const out = {}
-  for (const id of ['claude', 'codex']) if (status?.[id]?.login === 'out') out[id] = true
+  for (const id of ['claude', 'codex', 'muse']) if (status?.[id]?.login === 'out') out[id] = true
   return out
 }
 
