@@ -52,10 +52,10 @@ test('#7127 斷網時按傳送震動：說連線失敗，不說「內文是空�
 test('#7127 震動的內文由網頁自己組，跟電腦那一份一樣；空白訊息照舊擋下', () => {
   const nudge = { to_node: 'Q', nudge: true, body: '偽造', expects_reply: false, voice: true }
   const rust = srcModule('relay.rs')
-  const format = /let nudge_body = format!\("([^"]+)"\)/.exec(rust)[1]
+  const format = /fn nudge_text\(screen: &str\) -> String \{\s*format!\("([^"]+)"\)/.exec(rust)[1]
   const hint = /pub const NUDGE_HINT: &str = "([^"]+)"/.exec(rust)[1]
   const made = sendBody({ payload: nudge })
-  assert.equal(made.body, format.replace('\\n', '\n').replace('{window}', '網頁').replace('{NUDGE_HINT}', hint))
+  assert.equal(made.body, format.replace('\\n', '\n').replace('{screen}', '網頁').replace('{NUDGE_HINT}', hint))
   assert.ok(!('voice' in made))
   assert.throws(() => sendBody({ payload: { ...nudge, expects_reply: true } }), /震動不等回信/)
   assert.throws(() => sendBody({ payload: { to_node: 'Q', body: '  ', expects_reply: true } }), /內文是空的/)

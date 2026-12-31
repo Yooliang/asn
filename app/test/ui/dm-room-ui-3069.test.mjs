@@ -78,7 +78,7 @@ test('開關開著：收信、確認、往來記錄、已讀都只打一次舊�
 const POST = { pair_open: b => ({ room: b.node === 'X' ? ROOM2 : ROOM }), room_post: b => ({ room: b.room, seq: 9, id: U(900) }) }
 const pairsOf = calls => calls.filter(c => c[0] === 'pair').map(c => [c[1], c[2]])
 
-test('寄信：照收件位址開（或找回）對話再寄；引用換成序號；震動與沒有內文的照舊寄', async () => {
+test('寄信：照收件位址開（或找回）對話再寄；引用換成序號；震動也進對話；沒有內文的照舊寄', async () => {
   const { base, calls } = fakeBase({ inbox: { messages: [letter(3)] }, pair: POST })
   const dm = createDmState(); dm.note(onList())
   let n = 0
@@ -91,17 +91,20 @@ test('寄信：照收件位址開（或找回）對話再寄；引用換成序�
   await t.send({ to_node: 'W', to_agent: 'W-政策', body: '回', reply_to: U(503), voice: true })
   assert.deepEqual(pairsOf(calls), [['pair_open', { node: 'W', agent: 'W-政策' }], ['room_post', { room: ROOM, body: '回', client_id: U(2), reply_to: 3, voice: true }]])
   calls.length = 0
-  await t.send({ to_node: 'W', to_agent: 'W-政策', nudge: true })
+  await t.send({ to_node: 'W', to_agent: 'W-政策', nudge: true, expects_reply: false })
+  assert.deepEqual(pairsOf(calls), [['pair_open', { node: 'W', agent: 'W-政策' }], ['room_post', { room: ROOM, nudge: true, client_id: U(3), expects_reply: false }]])
+  calls.length = 0
+  await t.send({ to_node: 'W', to_agent: 'W-政策' })
   assert.deepEqual(calls.map(c => c[0]), ['send'])
 })
 
-test('寄信：引用的那封這次執行還沒記到序號，或記在別的對話，整封交給舊路徑，不默默拿掉引用', async () => {
-  const { base, calls } = fakeBase({ inbox: { messages: [letter(3)] }, pair: POST })
+test('寄信：引用的那封在對話裡找不到，或記在別的對話，整封交給舊路徑，不默默拿掉引用', async () => {
+  const { base, calls } = fakeBase({ inbox: { messages: [letter(3)] }, pair: { ...POST, room_read: { messages: [{ seq: 8, legacy_id: U(508) }, { seq: 9 }] } } })
   const dm = createDmState(); dm.note(onList())
   const t = withPairs(base, { dm })
   const payload = { to_node: 'W', to_agent: 'W-政策', body: '回', reply_to: U(503), expects_reply: false, voice: true, as_person: true }
   assert.deepEqual(await t.send(payload), { id: U(2) })
-  assert.deepEqual(calls, [['send', payload]], '沒記到就不開對話、不寄第二份')
+  assert.deepEqual(calls, [['pair', 'pair_open', { node: 'W', agent: 'W-政策' }], ['pair', 'room_read', { room: ROOM, limit: 100, tail: true, mark: false }], ['send', payload]], '找過一次，找不到就不寄進對話')
   await t.inbox()
   calls.length = 0
   const other = { ...payload, to_node: 'X', to_agent: 'X-助手' }

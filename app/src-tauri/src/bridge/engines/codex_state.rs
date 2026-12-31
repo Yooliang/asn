@@ -60,9 +60,13 @@ fn held(path: &Path) -> bool {
 #[cfg(not(windows))]
 fn held(path: &Path) -> bool {
     match std::fs::OpenOptions::new().read(true).write(true).open(path) {
-        Ok(f) => f.try_lock().is_err(),
+        Ok(f) => taken(&f),
         Err(e) => e.kind() != std::io::ErrorKind::NotFound,
     }
+}
+#[cfg(not(windows))]
+fn taken(f: &std::fs::File) -> bool {
+    f.try_lock().is_err() || f.unlock().is_err()
 }
 
 pub fn held_since_ms(home: &Path, id: &str, exists_only: bool) -> Option<u64> {
@@ -381,9 +385,24 @@ mod tests {
         owner.lock().unwrap();
         assert_eq!(locked_thread_ids(d.path(), false).len(), 1, "有人鎖著");
         assert!(held_since_ms(d.path(), A, false).is_some_and(|t| t > 0));
-        drop(owner);
+        owner.unlock().unwrap();
         assert!(locked_thread_ids(d.path(), false).is_empty(), "查的時候沒有把鎖留在自己手上，放掉就不算開著");
         assert_eq!(held_since_ms(d.path(), B, false), None, "沒有這個檔");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn 查完就放開鎖_檔案還被剛開的程式帶著也不會誤判成開著() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join(format!("{A}.lock"));
+        std::fs::write(&p, "").unwrap();
+        let asked = std::fs::OpenOptions::new().read(true).write(true).open(&p).unwrap();
+        let carried = asked.try_clone().unwrap();
+        assert!(!taken(&asked));
+        drop(asked);
+        assert!(!held(&p), "剛才查的那一次沒有把鎖留下來");
+        carried.lock().unwrap();
+        assert!(held(&p), "真的有人鎖著照樣認得");
     }
 
     #[cfg(windows)]
