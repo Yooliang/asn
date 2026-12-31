@@ -70,10 +70,8 @@ test('_2702_通知寫明是這台電腦_標題與兩行內文', () => {
 test('_2702_關掉的記錄收成與現有成員的交集_修好又壞的同一位會再提醒', () => {
   const batch = ['甲', '乙'].sort().join('\u0002')
   const dismissed = { keyless: batch, unnumbered: '' }
-  // 乙補好了：現有只剩甲；記錄要收成甲
   const shrunk = pruneDismissed(dismissed, { keyless: { removable: ['甲'], config: [] } })
   assert.equal(shrunk.keyless, '甲')
-  // 乙又壞了：不在記錄裡，要再提醒
   const again = buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙'] }, dismissed: shrunk })
   assert.equal(again.length, 1)
   assert.equal(buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙'] }, dismissed }).length, 0)

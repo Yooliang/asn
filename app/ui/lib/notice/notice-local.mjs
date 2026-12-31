@@ -139,17 +139,17 @@ export function buildLocalNotices({ asks = [], launch = null, keyless = null, un
   return [...rows, ...notifiedRows(notified, now, friends)]
 }
 
-export function pruneDismissed(dismissed, { keyless = null, numberedList = null } = {}) {
+export function pruneDismissed(dismissed, { keyless = null, numberedList = null, unnumberedList = null } = {}) {
   const out = { ...readEmpty(), ...dismissed }
   if (keyless && !(keyless.removable?.length || keyless.config?.length || keyless.sameName?.length) && !keyless.stuck) out[KEYLESS_KIND] = ''
   else if (keyless) out[KEYLESS_KIND] = shrinkRecord(out[KEYLESS_KIND], [...(keyless.removable ?? []), ...(keyless.config ?? []), ...(keyless.sameName ?? []), ...(keyless.stuck?.names ?? [])])
-  if (Array.isArray(numberedList)) out[UNNUMBERED_KIND] = dropRecorded(out[UNNUMBERED_KIND], unnumberedMembers(numberedList))
+  if (Array.isArray(numberedList)) out[UNNUMBERED_KIND] = dropRecorded(out[UNNUMBERED_KIND], unnumberedMembers(numberedList), Array.isArray(unnumberedList) ? unnumberedMembers(unnumberedList) : [])
   return out
 }
-const dropRecorded = (recorded, fixed) => {
+const dropRecorded = (recorded, fixed, stillUnnumbered) => {
   if (!recorded) return ''
-  const done = new Set(fixed)
-  return String(recorded).split(SEP).filter(m => !done.has(m)).join(SEP)
+  const done = new Set(fixed), still = new Set(stillUnnumbered)
+  return String(recorded).split(SEP).filter(m => !done.has(m) || still.has(m)).join(SEP)
 }
 const shrinkRecord = (recorded, members) => {
   if (!recorded) return ''
@@ -191,7 +191,7 @@ export function createLocalNoticeStore({ reactive = x => x, storage = undefined 
   const save = () => void writeDismissed(st, store)
   return {
     st,
-    dismiss(row) { if (row && row.kind in st) { st[row.kind] = row.batch; save() } },
+    dismiss(row) { if (row && row.kind in st) { st[row.kind] = row.kind === UNNUMBERED_KIND ? sortedUnique([...String(st[row.kind] ?? '').split(SEP), ...String(row.batch ?? '').split(SEP)].filter(Boolean)).join(SEP) : row.batch; save() } },
     prune(inputs) {
       const next = pruneDismissed(st, inputs)
       let changed = false
