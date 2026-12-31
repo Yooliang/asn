@@ -106,14 +106,7 @@ pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, work: &Path, rec: &
     check_node(t, &release.node, m)?;
     let exe = global_bin(m)?.join(program_file(t.binary));
     let (file, guard) = checked_file(t, fetch, &release, work, rec)?;
-    let part = t.npm.part.map(|part| native_part::checked(t, part, &file, m, fetch).map(|bytes| (part, bytes))).transpose();
-    match part {
-        Ok(part) => finish(t, m, &exe, version, (file, guard), part),
-        Err(e) => {
-            discard(&file, guard);
-            Err(e)
-        }
-    }
+    finish(t, fetch, m, &exe, version, file, guard)
 }
 
 fn modules_of(exe: &Path) -> PathBuf {
@@ -121,7 +114,14 @@ fn modules_of(exe: &Path) -> PathBuf {
     if cfg!(windows) { bin.join("node_modules") } else { bin.with_file_name("lib").join("node_modules") }
 }
 
-fn finish(t: &Tool, m: &dyn Machine, exe: &Path, version: &str, (file, guard): (PathBuf, File), part: Option<(&NativePart, Vec<u8>)>) -> Result<String, Fail> {
+fn finish(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, exe: &Path, version: &str, file: PathBuf, guard: File) -> Result<String, Fail> {
+    let part = match t.npm.part.map(|part| native_part::checked(t, part, &file, m, fetch).map(|bytes| (part, bytes))).transpose() {
+        Ok(part) => part,
+        Err(e) => {
+            discard(&file, guard);
+            return Err(e);
+        }
+    };
     let done = run_npm(t, m, &install_args(t.npm.package, &file));
     discard(&file, guard);
     done?;

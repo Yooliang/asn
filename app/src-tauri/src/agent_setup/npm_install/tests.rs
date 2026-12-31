@@ -85,7 +85,7 @@ fn after_check(want: &str, pc: &Pc) -> Result<String, Fail> {
     std::fs::write(&file, b"x").unwrap();
     let guard = open_locked(&file).unwrap();
     let tool = Tool { label: "pi", binary: "pi", npm };
-    let r = finish(&tool, pc, &installed("pi"), want, (file.clone(), guard), None);
+    let r = finish(&tool, &Npm::real(), pc, &installed("pi"), want, file.clone(), guard);
     assert!(!file.exists(), "用完要刪掉下載的檔案");
     r
 }

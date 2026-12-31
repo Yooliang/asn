@@ -39,6 +39,24 @@ impl Fetch for Site {
 
 struct Pc(&'static str, i32);
 
+struct WithNpm(Pc, RefCell<u32>);
+
+impl Machine for WithNpm {
+    fn node(&self, args: &[&str], timeout: Duration) -> Result<(i32, String), String> {
+        self.0.node(args, timeout)
+    }
+    fn npm(&self, _args: &[&str], _timeout: Duration) -> Result<(i32, String), String> {
+        *self.1.borrow_mut() += 1;
+        Ok((0, "{}".into()))
+    }
+    fn program_version(&self, _exe: &Path) -> Result<(i32, String), String> {
+        Ok((0, "0.9.4".into()))
+    }
+    fn found(&self, _binary: &str) -> Option<PathBuf> {
+        None
+    }
+}
+
 impl Machine for Pc {
     fn node(&self, args: &[&str], _timeout: Duration) -> Result<(i32, String), String> {
         Ok(if args[1] == BUILD { (0, self.0.into()) } else { (self.1, args[2].into()) })
@@ -61,11 +79,16 @@ fn mcode() -> Tool<'static> {
     Tool { label: "MiniMax Code", binary: "mcode", npm: of("mcode").unwrap() }
 }
 
-fn check(version: &str, list: &str, site: &Site, pc: &Pc) -> Result<Vec<u8>, Fail> {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("x.tgz");
+fn package(dir: &Path, version: &str, list: &str) -> PathBuf {
+    let file = dir.join("x.tgz");
     let about = format!(r#"{{"optionalDependencies":{{"better-sqlite3":"{version}"}}}}"#);
     std::fs::write(&file, tgz(&[("package/cli.js", b"x"), ("package/package.json", about.as_bytes()), ("package/verify-native-install.mjs", list.as_bytes())])).unwrap();
+    file
+}
+
+fn check(version: &str, list: &str, site: &Site, pc: &Pc) -> Result<Vec<u8>, Fail> {
+    let dir = tempfile::tempdir().unwrap();
+    let file = package(dir.path(), version, list);
     checked(&mcode(), &SQLITE, &file, pc, site)
 }
 
@@ -97,7 +120,7 @@ fn _9226_有一個對不上就不收_node_22_請人換成_24() {
         ("檔案被換", "12.11.1", good.clone(), Site::with(b"other"), &NODE_24, "對不上"),
         ("清單是別版的", "12.11.1", list_of("12.11.0", REAL), Site::with(REAL), &NODE_24, "對不上"),
         ("沒有清單", "12.11.1", String::new(), Site::with(REAL), &NODE_24, "對不上"),
-        ("版本不是確切的", "^12.11.1", good.clone(), Site::with(REAL), &NODE_24, "對不上"),
+        ("版本不是確切的", "^12.11.1", list_of("^12.11.1", REAL), Site::with(REAL), &NODE_24, "對不上"),
         ("下載的裡面沒有那個檔", "12.11.1", good.clone(), Site(Ok(tgz(&[("README", b"x")])), RefCell::default()), &NODE_24, "對不上"),
         ("Node.js 22 用的不在清單裡", "12.11.1", good.clone(), Site::with(b"other"), &NODE_22, "請先到 Node.js 官網換成 24 版"),
         ("官方沒有這台用的", "12.11.1", good.clone(), Site(Err("官方下載網站回 404（網址不在預期內或服務暫時不可用）".into()), RefCell::default()), &NODE_22, "請先到 Node.js 官網換成 24 版"),
@@ -116,4 +139,19 @@ fn _9226_放進套件自己的資料夾_真的開得起資料庫才算好() {
     assert_eq!(std::fs::read(part.join("build").join("Release").join("better_sqlite3.node")).unwrap(), REAL);
     let e = place(&mcode(), &SQLITE, dir.path(), REAL, &Pc(NODE_24.0, 1)).unwrap_err();
     assert!(e.shown.contains("執行不起來") && e.raw.contains(&*part.to_string_lossy()), "{e:?}");
+}
+
+#[test]
+fn _9226_對過才叫_npm_裝_裝完那個檔真的在() {
+    for (part, want) in [(REAL, true), (&b"other"[..], false)] {
+        let dir = tempfile::tempdir().unwrap();
+        let file = package(dir.path(), "12.11.1", &list_of("12.11.1", REAL));
+        let guard = crate::agent_setup::verified_install::open_locked(&file).unwrap();
+        let exe = if cfg!(windows) { dir.path().join("mcode.cmd") } else { dir.path().join("bin").join("mcode") };
+        let modules = if cfg!(windows) { dir.path().join("node_modules") } else { dir.path().join("lib").join("node_modules") };
+        let pc = WithNpm(Pc(NODE_24.0, 0), RefCell::default());
+        let r = crate::agent_setup::npm_install::finish(&mcode(), &Site::with(part), &pc, &exe, "0.9.4", file.clone(), guard);
+        assert_eq!((r.is_ok(), *pc.1.borrow() == 1, modules.exists()), (want, want, want), "{r:?}");
+        assert!(!file.exists(), "用完要刪掉下載的檔案");
+    }
 }
