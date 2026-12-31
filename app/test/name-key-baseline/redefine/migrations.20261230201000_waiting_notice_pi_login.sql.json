@@ -1,0 +1,9 @@
+[
+  {
+    "file": "supabase/migrations/20261230201000_waiting_notice_pi_login.sql",
+    "fn": "public.asn_relay_waiting_notice",
+    "count": 2,
+    "reason": "重定義：登入失效的通知多一種 pi 夥伴的內文（#594）；p_window 與 v_name 沿用前一版（20261219040000），處數不增加",
+    "task": "E2"
+  }
+]
