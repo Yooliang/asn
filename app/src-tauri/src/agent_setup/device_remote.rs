@@ -7,7 +7,6 @@ pub fn vendor_name(kind: &str) -> &'static str {
     [("codex", "Codex"), ("grok", "Grok"), ("minimax", "MiniMax")].iter().find(|(key, _)| *key == kind).map_or("CLI", |(_, name)| name)
 }
 
-/// 這台用哪個執行檔登入。Codex 用驗證過的安裝；Grok 等驗證過的安裝上線後才支援
 pub fn engine_here(kind: &str) -> Result<Box<dyn DeviceEngine + Send>, String> {
     match kind {
         "codex" => super::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
