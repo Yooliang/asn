@@ -33,14 +33,14 @@ export const AsnAskBody = {
     <asn-note v-if="view.held">{{ HELD_HINT }}</asn-note>
     <template v-else-if="!ask.cur.options.length && !ask.cur.full.length"></template>
     <asn-note v-else-if="!ask.cur.complete && !ask.cur.full.length">{{ TEXT.incomplete }}</asn-note>
-    <asn-note v-else-if="ask.cur.text.includes('Type something')">{{ TEXT.noType }}</asn-note>
+    <asn-note v-else-if="!ask.cur.typed?.length && ask.cur.text.includes('Type something')">{{ TEXT.noType }}</asn-note>
     <asn-status kind="fail" v-if="ask.error" role="alert" :text="ask.error"></asn-status>
     <asn-status :kind="ask.result.ok ? 'ok' : 'fail'" v-if="ask.result" :text="ask.result.text"></asn-status>
     <asn-status kind="busy" v-else-if="ask.waiting" :text="TEXT.waiting"></asn-status>
     <div class="m-term-opts" v-else-if="view.opts.length" role="group" :aria-label="TEXT.optionLabel">
-      <asn-button class="m-term-opt" v-for="o in view.opts" :key="o.n" :class="{ 'm-hold': o.hold, holding: holding === o.n, 'm-opt-deny': o.kind === 'deny', 'm-has-desc': shown.notes[o.n] || ask.cur.reading?.notes[o.n] }" :disabled="ask.busy || !ask.armed" :aria-describedby="o.hold ? 'perm-hold-tip-' + o.n : null"
+      <asn-button class="m-term-opt" v-for="o in view.opts" :key="o.n" :class="{ 'm-hold': o.hold, holding: holding === o.n, 'm-opt-deny': o.kind === 'deny', 'm-has-desc': shown.notes[o.n] || ask.cur.reading?.notes[o.n] || o.note }" :state="o.blocked ? 'blocked' : ''" :disabled="ask.busy || !ask.armed" :aria-describedby="o.hold ? 'perm-hold-tip-' + o.n : o.note ? 'perm-note-' + o.n : null"
         @click="acts.press(o)" @pointerdown="acts.holdStart(o)" @pointerup="acts.holdEnd()" @pointerleave="acts.holdEnd()" @pointercancel="acts.holdEnd()" @contextmenu.prevent
-        @keydown="acts.holdKey(o, $event)" @keyup="acts.holdKeyUp($event)"><span class="m-hold-fill" v-if="o.hold" aria-hidden="true"></span><span class="m-opt-t">{{ o.label }}</span><small class="m-opt-desc" v-if="ask.cur.reading?.notes[o.n]">{{ ask.cur.reading.notes[o.n] }}</small><small class="m-opt-desc" v-if="shown.notes[o.n]">{{ shown.notes[o.n] }}</small><small class="m-hold-tip" v-if="o.hold" :id="'perm-hold-tip-' + o.n">{{ TEXT.holdTip }}</small></asn-button>
+        @keydown="acts.holdKey(o, $event)" @keyup="acts.holdKeyUp($event)"><span class="m-hold-fill" v-if="o.hold" aria-hidden="true"></span><span class="m-opt-t">{{ o.label }}</span><small class="m-opt-desc" v-if="ask.cur.reading?.notes[o.n]">{{ ask.cur.reading.notes[o.n] }}</small><small class="m-opt-desc" v-if="shown.notes[o.n]">{{ shown.notes[o.n] }}</small><small class="m-hold-tip" v-if="o.hold" :id="'perm-hold-tip-' + o.n">{{ TEXT.holdTip }}</small><small class="m-opt-note" v-if="o.note" :id="'perm-note-' + o.n">{{ o.note }}</small></asn-button>
     </div>`,
 }
 
