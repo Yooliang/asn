@@ -139,15 +139,17 @@ export function buildLocalNotices({ asks = [], launch = null, keyless = null, un
   return [...rows, ...notifiedRows(notified, now, friends)]
 }
 
-export function pruneDismissed(dismissed, { keyless = null, unnumberedList = null } = {}) {
+const numberedNow = friends => new Set(unnumberedMembers((Array.isArray(friends) ? friends : []).filter(f => f?.partnerId && f.status !== 'offline').map(f => ({ node: f.node, name: f.agent }))))
+export function pruneDismissed(dismissed, { keyless = null, unnumberedList = null, friends = [] } = {}) {
   const out = { ...readEmpty(), ...dismissed }
   if (keyless && !(keyless.removable?.length || keyless.config?.length || keyless.sameName?.length) && !keyless.stuck) out[KEYLESS_KIND] = ''
   else if (keyless) out[KEYLESS_KIND] = shrinkRecord(out[KEYLESS_KIND], [...(keyless.removable ?? []), ...(keyless.config ?? []), ...(keyless.sameName ?? []), ...(keyless.stuck?.names ?? [])])
-  if (Array.isArray(unnumberedList) && !unnumberedList.length) out[UNNUMBERED_KIND] = ''
-  else if (Array.isArray(unnumberedList)) out[UNNUMBERED_KIND] = shrinkRecord(out[UNNUMBERED_KIND], unnumberedMembers(unnumberedList))
+  if (Array.isArray(unnumberedList)) {
+    const still = new Set(unnumberedMembers(unnumberedList)), fixed = numberedNow(friends)
+    out[UNNUMBERED_KIND] = String(out[UNNUMBERED_KIND] ?? '').split(SEP).filter(m => m && (still.has(m) || !fixed.has(m))).join(SEP)
+  }
   return out
 }
-/** 名單縮水（有人補好、拿到編號）時，把記錄收成「記錄 ∩ 現有成員」：修好又壞的同一位不會被當成舊成員而不再提醒 */
 const shrinkRecord = (recorded, members) => {
   if (!recorded) return ''
   const now = new Set(members)
