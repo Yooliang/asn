@@ -492,6 +492,7 @@
   "row_line.quota": "額度／到期",
   "row_line.title": "夥伴第二行",
   "row_line.words": "狀態／訊息",
+  "service.url_not_local": "自訂服務「{name}」的網址只能是這台主機自己的（127.0.0.1、localhost），請改 {key}",
   "settings.log_share": "傳送記錄",
   "settings.log_share_empty": "這支手機還沒有記錄可以傳",
   "settings.log_share_failed": "記錄傳不出去，請再試一次",
