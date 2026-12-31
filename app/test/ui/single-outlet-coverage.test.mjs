@@ -4,17 +4,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SHARED_AT, addedSinceBase, declaredKeys, drift, flatten, group, notListed, readSources, sharedExports, synced, unregistered } from '../helpers/outlet-coverage.mjs'
-import { HEADER, parseMap } from '../helpers/outlet-map.mjs'
+import { DOC, FOLDER, HEADER, joinShards, parseMap, readOutlets } from '../helpers/outlet-map.mjs'
 import { existsAt, resolveBaseRef, showAt } from '../helpers/pr-base.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
-const DOC = 'docs/唯一出口.md'
+const OUTLET = HEADER.indexOf('唯一出口')
 const GOLDEN = 'app/test/golden/unregistered-shared.json'
 const NOTE = '共用但沒登記唯一出口的匯出（#2618，棘輪）。unregistered 是舊帳：只准減少，而且要是 PR base 那份的子集（函式搬檔可以跟著改路徑）。真的不是共用出口的（純型別、格式化小工具）寫進 notShared："檔案#名字": "理由"。測試：node --test test/ui/single-outlet-coverage.test.mjs'
 
 const goldenPath = path.join(ROOT, GOLDEN)
 const readGolden = () => JSON.parse(fs.readFileSync(goldenPath, 'utf8'))
-const md = fs.readFileSync(path.join(ROOT, DOC), 'utf8').replace(/\r\n/g, '\n')
+const { md } = readOutlets(ROOT)
 const sources = readSources(ROOT)
 const shared = sharedExports(sources)
 const now = notListed(shared, md)
@@ -27,7 +27,7 @@ test('#2618 共用卻沒登記唯一出口的匯出只准變少', () => {
     return
   }
   const { fresh, stale, deadExcuse, noReason, twice } = drift(now, readGolden())
-  assert.equal(fresh.length, 0, `這些匯出被 ${SHARED_AT} 個以上的檔 import，但 ${DOC} 查不到。\n是大家該走的出口：在那張表登記（出口檔路徑或函式名用反引號寫出來）。\n不是（純型別、小工具）：寫進 ${GOLDEN} 的 notShared 並附理由。\n${list(fresh)}`)
+  assert.equal(fresh.length, 0, `這些匯出被 ${SHARED_AT} 個以上的檔 import，但 ${DOC} 查不到。\n是大家該走的出口：在 ${FOLDER}/ 開一個檔登記（出口檔路徑或函式名用反引號寫出來）。\n不是（純型別、小工具）：寫進 ${GOLDEN} 的 notShared 並附理由。\n${list(fresh)}`)
   assert.equal(stale.length + deadExcuse.length, 0, `做得好，這些已經登記了或不再共用，從 ${GOLDEN} 拿掉：跑 ASN_GOLDEN_UPDATE=1 node --test test/ui/single-outlet-coverage.test.mjs（只會往下改）。\n${list([...stale, ...deadExcuse])}`)
   assert.equal(noReason.length, 0, `notShared 每一筆都要寫理由：\n${list(noReason)}`)
   assert.equal(twice.length, 0, `同一筆不要同時在 unregistered 和 notShared：\n${list(twice)}`)
@@ -38,7 +38,7 @@ test('#2618 基準的 unregistered 是 PR base 那份的子集（不能把新的
   if (base.skip) return t.skip(base.skip)
   if (!existsAt(ROOT, base.ref, GOLDEN)) return t.skip('base 還沒有這份基準（第一次加入）')
   const added = addedSinceBase(readGolden(), JSON.parse(showAt(ROOT, base.ref, GOLDEN)), declaredKeys(sources))
-  assert.equal(added.length, 0, `unregistered 只准減少。新的共用匯出要登記進 ${DOC}，或寫進 notShared 附理由：\n${list(added)}`)
+  assert.equal(added.length, 0, `unregistered 只准減少。新的共用匯出要登記進 ${FOLDER}/，或寫進 notShared 附理由：\n${list(added)}`)
 })
 
 test('#2618 掃描器沒瞎：掃得到夠多檔與共用匯出', () => {
@@ -62,6 +62,12 @@ test('#2618 還原驗證（假資料）：三個檔在用又沒登記就列出�
   assert.deepEqual(unregistered(fake, table('`foo()`')), [], '登記函式名')
   const { 'app/ui/p3.mjs': gone, ...two } = fake
   assert.deepEqual(unregistered(two, table('`app/ui/lib/別的.mjs`')), [], '只有兩個檔在用還不算共用')
+})
+
+test('#7116 登記在 docs/唯一出口/ 自己的檔也算登記了', () => {
+  const own = joinShards(table('`app/ui/lib/別的.mjs`'), [{ file: 'docs/唯一出口/甲.md', text: '# 甲\n\n## 唯一出口\n`foo()`\n\n## 怎麼用\n用它\n\n## 守門測試\n無（靠人）\n\n## 還沒收斂的副本\n無\n' }])
+  assert.deepEqual(unregistered(fake, own.md), [])
+  assert.ok(parseMap(md).rows.some(r => r.cells[OUTLET].includes('`readOutlets`')), '真的那份也要連資料夾一起讀')
 })
 
 test('#2618 掃描規則：轉手匯出算到原本的檔；ui/lib 與 shared 以外宣告的不管', () => {

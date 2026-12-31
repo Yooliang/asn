@@ -44,7 +44,10 @@ impl Worker {
         let Some(t) = self.st.lock().unwrap().model_trial.take() else { return };
         let Some(key) = self.i.cfg.key() else { return };
         match crate::bridge::engines::acp_models::take_back(&t.file, &key, &t.model, t.before.as_deref()) {
-            Ok(true) => self.log(format!("model {} never answered; saved model taken back", t.model)),
+            Ok(true) => {
+                self.note_refused_model(&t.model);
+                self.log(format!("model {} never answered; saved model taken back", t.model));
+            }
             Ok(false) => {}
             Err(e) => self.log(format!("model {} never answered; could not take back the saved model: {e}", t.model)),
         }
