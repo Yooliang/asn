@@ -66,7 +66,7 @@ fn held(path: &Path) -> bool {
 }
 #[cfg(not(windows))]
 fn taken(f: &std::fs::File) -> bool {
-    f.try_lock().is_err() || f.unlock().is_err()
+    f.try_lock_shared().is_err() || f.unlock().is_err()
 }
 
 pub fn held_since_ms(home: &Path, id: &str, exists_only: bool) -> Option<u64> {
@@ -385,6 +385,19 @@ mod tests {
         assert!(!held(&p), "剛才查的那一次沒有把鎖留下來");
         carried.lock().unwrap();
         assert!(held(&p), "真的有人鎖著照樣認得");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn _9459_兩處同時查同一段沒人開的對話_都答沒開著() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join(format!("{A}.lock"));
+        let other = std::fs::File::create(&p).unwrap();
+        other.try_lock_shared().unwrap();
+        assert!(!held(&p), "另一處也正在查，不是有人開著");
+        other.unlock().unwrap();
+        other.try_lock().unwrap();
+        assert!(held(&p), "Codex 開著時拿的是獨占的鎖");
     }
 
     #[cfg(windows)]
