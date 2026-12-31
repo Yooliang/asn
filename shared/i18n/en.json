@@ -748,6 +748,7 @@
   "send.pair_not_checked": "The mail you are replying to could not be looked up yet, so nothing was sent. Run the same command again in a moment",
   "send.pair_not_member": "You are not in this one-to-one conversation, or its number has changed, so nothing was sent this time. Send with --to instead; look up the address with asn who",
   "send.pair_still_nagged": "The mail was sent, but this computer's mail ledger could not be read, so you may still be reminded about earlier mail from them. Add --reply-to to say which mail you are answering",
+  "send.use_room_next": "This conversation's room number is {room}. Next time send with asn send --room {room} --body \"…\" (still say --reply or --no-reply)",
   "service.url_not_local": "The address of the custom service \"{name}\" must be on this machine (127.0.0.1 or localhost). Change {key}.",
   "settings.log_share": "Send log",
   "settings.log_share_empty": "This phone has no log to send yet",
