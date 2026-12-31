@@ -8,9 +8,13 @@ pub fn vendor_name(kind: &str) -> &'static str {
 }
 
 pub fn engine_here(kind: &str) -> Result<Box<dyn DeviceEngine + Send>, String> {
+    engine_in(&super::kept::here(), kind)
+}
+
+fn engine_in(kept_at: &std::path::Path, kind: &str) -> Result<Box<dyn DeviceEngine + Send>, String> {
     match kind {
         "codex" => super::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
-        "minimax" => super::kept::unchanged_here("mcode").map(|exe| Box::new(MiniMax { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| crate::i18n::text("zh-Hant", "mcode.login_not_ours", &[])),
+        "minimax" => super::kept::unchanged(kept_at, "mcode").map(|exe| Box::new(MiniMax { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| crate::i18n::text("zh-Hant", "mcode.login_not_ours", &[])),
         "grok" => Err("這台電腦還不支援由手機替你登入 Grok".to_string()),
         _ => Err("不支援的登入種類".to_string()),
     }
@@ -147,6 +151,7 @@ mod tests {
     fn 手機共用的主機清單_和電腦端的完全相同() {
         assert_eq!(crate::device_relay::CODEX_LOGIN_HOSTS, super::super::device_login::CODEX_HOSTS);
         assert_eq!(crate::device_relay::GROK_LOGIN_HOSTS, super::super::device_login::GROK_HOSTS);
+        assert_eq!(crate::device_relay::MINIMAX_LOGIN_HOSTS, super::super::device_login::MINIMAX_HOSTS);
     }
 
     /// 放回重試時的 404 不能誤殺正在授權的登入：只有第一次就 404 才停
@@ -159,8 +164,25 @@ mod tests {
 
     #[test]
     fn grok_與不認得的種類_先不跑() {
-        assert!(engine_here("grok").is_err());
-        assert!(engine_here("claude").is_err());
+        assert!(engine_in(std::path::Path::new("/no/such"), "grok").is_err());
+        assert!(engine_in(std::path::Path::new("/no/such"), "claude").is_err());
+    }
+
+    #[test]
+    fn _9226_登入前核對過才給_minimax_的執行檔_沒裝過或換過都不給() {
+        let dir = tempfile::tempdir().unwrap();
+        let (home, code, exe) = (dir.path().join("setup"), dir.path().join("code"), dir.path().join("mcode"));
+        std::fs::create_dir_all(code.join("node_modules")).unwrap();
+        for file in [&exe, &code.join("cli.js"), &code.join("node_modules").join("x.js")] {
+            std::fs::write(file, "原本的").unwrap();
+        }
+        let given = || engine_in(&home, "minimax").map(|eng| eng.exe());
+        let refused = Err(crate::i18n::text("zh-Hant", "mcode.login_not_ours", &[]));
+        assert_eq!(given(), refused, "沒有安裝記錄");
+        crate::agent_setup::kept::keep(&home, "mcode", &exe, Some(&code)).unwrap();
+        assert_eq!(given(), Ok(exe.clone()));
+        std::fs::write(code.join("node_modules").join("x.js"), "換過").unwrap();
+        assert_eq!(given(), refused, "裝好後換過");
     }
 
     #[test]
