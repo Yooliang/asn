@@ -5,7 +5,7 @@ export const VAULT_DB = 'asnWebLedger'
 export const VAULT_STORE = 'books'
 const SAVE_WAIT_MS = 1000
 const ANSWER_WAIT_MS = 2000
-const KEY_WAIT_MS = 30_000
+const QUIET_WAIT_MS = 30_000
 const KEY_BYTES = 32
 const IV_BYTES = 12
 const te = new TextEncoder()
@@ -43,7 +43,7 @@ async function keysFrom(subtle, text) {
   return { box, mac }
 }
 
-export function createWebVault({ ask, idb = globalThis.indexedDB, crypto = globalThis.crypto, timers = globalThis, log = console.info, saveWaitMs = SAVE_WAIT_MS, answerWaitMs = ANSWER_WAIT_MS, keyWaitMs = KEY_WAIT_MS }) {
+export function createWebVault({ ask, idb = globalThis.indexedDB, crypto = globalThis.crypto, timers = globalThis, log = console.info, saveWaitMs = SAVE_WAIT_MS, answerWaitMs = ANSWER_WAIT_MS, quietWaitMs = QUIET_WAIT_MS }) {
   const subtle = crypto?.subtle
   const pending = new Map()
   let turn = 0, opened = null, soon = null, ready = null, db = null, timer = null, queue = Promise.resolve()
@@ -67,29 +67,35 @@ export function createWebVault({ ask, idb = globalThis.indexedDB, crypto = globa
 
   async function begin(at) {
     const still = () => at === turn
-    const [stored, got] = await Promise.all([within(using('readonly', s => s.getAllKeys())), within(ask(), keyWaitMs)])
+    const [stored, got] = await Promise.all([using('readonly', s => s.getAllKeys()), ask()])
     if (typeof got?.id !== 'string' || typeof got.key !== 'string') throw new Error('bad_key')
     const keys = await keysFrom(subtle, got.key)
     const mine = `${got.id}/`
     const others = stored.filter(k => !String(k).startsWith(mine))
-    if (others.length) await within(using('readwrite', s => { for (const k of others) s.delete(k) }, still))
+    if (others.length) await using('readwrite', s => { for (const k of others) s.delete(k) }, still)
     return { mine, still, ...keys }
   }
   function giveUp(at, what, e) {
     if (at !== turn) return null
-    opened = soon = Promise.resolve(null)
-    ready = null
+    opened = Promise.resolve(null)
     pending.clear()
     say(what, e)
     return null
   }
   function open() {
     const at = turn
-    return opened ??= begin(at).then(v => { if (at === turn) ready = v; return v }).catch(e => giveUp(at, 'stays in memory', e))
+    return opened ??= within(begin(at), quietWaitMs).then(v => { if (at === turn) ready = v; return v }).catch(e => giveUp(at, 'stays in memory', e))
   }
   function openSoon() {
     const at = turn
-    return ready ?? (soon ??= within(open()).catch(e => { if (at === turn) say('key is late, reading from the server for now', e); return null }))
+    return ready ?? (soon ??= within(open()).catch(e => { if (at === turn) say('is late, reading from the server for now', e); return null }))
+  }
+  function stopReading(at, e) {
+    if (at !== turn) return null
+    soon = Promise.resolve(null)
+    ready = null
+    say('could not be read, reading from the server on this page', e)
+    return null
   }
   const placeOf = async (v, name) => v.mine + b64url(new Uint8Array(await subtle.sign('HMAC', v.mac, te.encode(name))))
 
@@ -105,7 +111,7 @@ export function createWebVault({ ask, idb = globalThis.indexedDB, crypto = globa
     while (v?.still() && pending.size) {
       const [name, text] = pending.entries().next().value
       pending.delete(name)
-      try { await within(write(v, name, text)) } catch (e) { giveUp(at, 'could not be saved, no more saving on this page', e); return }
+      try { await within(write(v, name, text), quietWaitMs) } catch (e) { giveUp(at, 'could not be saved, no more saving on this page', e); return }
     }
   }
   const inTurn = job => { queue = queue.then(job); return queue }
@@ -133,7 +139,7 @@ export function createWebVault({ ask, idb = globalThis.indexedDB, crypto = globa
       if (!v) return null
       const place = await placeOf(v, name)
       let kept
-      try { kept = await within(using('readonly', s => s.get(place), v.still)) } catch (e) { return giveUp(at, 'could not be read, stays in memory', e) }
+      try { kept = await within(using('readonly', s => s.get(place), v.still)) } catch (e) { return stopReading(at, e) }
       if (!kept) return null
       try {
         return td.decode(await subtle.decrypt({ name: 'AES-GCM', iv: kept.iv, additionalData: te.encode(place) }, v.box, kept.data))
