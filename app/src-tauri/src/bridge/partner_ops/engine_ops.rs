@@ -121,6 +121,9 @@ impl PartnerOps {
     }
 
     pub(super) fn execute_pi(&self, op: &Op, window: &roster::Window) -> OpResult {
+        if op.op == "info" {
+            return self.info_pi(window);
+        }
         if op.op == "close" {
             return self.close_pi(op, window);
         }
@@ -137,7 +140,7 @@ impl PartnerOps {
             };
         }
         if op.op != "model" {
-            return failed("pi 視窗目前只能切換模型、改名、停下這一輪和關閉，其他操作尚未開放");
+            return failed("pi 視窗目前只能看詳情、切換模型、改名、停下這一輪和關閉，其他操作尚未開放");
         }
         match super::engines::pi_control::set_model(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &pi_model_spec(&op.model), &env) {
             Ok(v) if v.get("queued").and_then(Value::as_bool) == Some(true) => ok(

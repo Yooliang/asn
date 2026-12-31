@@ -2956,10 +2956,10 @@ fn pi_切換模型_錯誤翻成中文_忙碌逾時_不能用的動作_遠端開�
     let orphans: Vec<String> = std::fs::read_dir(&ctl).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string())
         .filter(|n| n.ends_with(".json") && !n.ends_with(".result.json") && !ctl.join(n.replace(".json", ".result.json")).exists()).collect();
     assert!(orphans.is_empty(), "沒回的請求要刪掉：{orphans:?}");
-    for op in ["handover", "resume", "restart", "info"] {
+    for op in ["handover", "resume", "restart"] {
         let res = r.run(op, json!({ "name": "小丙", "new_name": "新名" }));
         assert_eq!(res.status, "failed", "{op}");
-        assert!(res.detail.contains("只能切換模型、改名、停下這一輪和關閉"), "{op}: {}", res.detail);
+        assert!(res.detail.contains("只能看詳情、切換模型、改名、停下這一輪和關閉"), "{op}: {}", res.detail);
     }
     let res = r.run("rename", json!({ "name": "小丙", "new_name": "新名" }));
     assert!(res.detail.contains("擴充太舊，不能改名"), "{}", res.detail);
@@ -2968,6 +2968,31 @@ fn pi_切換模型_錯誤翻成中文_忙碌逾時_不能用的動作_遠端開�
     put_pi_window(&off, "小丙", 4001);
     *off.env.pi_reply.lock().unwrap() = Some(json!({ "ok": true, "model": "m", "provider": "p" }));
     assert_eq!(off.run("model", json!({ "name": "小丙", "model": "m" })).detail, CONSENT_OFF);
+}
+
+#[test]
+fn _1918_pi_視窗看得到詳情_遠端開關關著也看得到_不碰它() {
+    let r = rig(Opt { allow_first: 0, ..Opt::default() });
+    put_pi_window(&r, "小丙", 4001);
+    let f = r.env.pi_home.join(".asn").join("pi-windows").join("psid.json");
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    v["model"] = json!("claude-sonnet-5");
+    v["provider"] = json!("anthropic");
+    (v["contextUsed"], v["contextLimit"]) = (json!(50_000), json!(200_000));
+    std::fs::write(&f, v.to_string()).unwrap();
+    r.os().started.lock().unwrap().insert(4001, NOW - 60_000);
+    let res = r.run("info", json!({ "name": "小丙" }));
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    let i = res.result.unwrap();
+    assert_eq!((&i["pid"], &i["engine"], &i["cwd"], &i["started_at"], &i["opened_by"]), (&json!(4001), &json!("pi"), &json!("D:/g/x"), &json!(NOW - 60_000), &json!("user")));
+    assert_eq!((&i["model"], &i["status"], &i["context"]), (&json!("anthropic/claude-sonnet-5"), &json!("idle"), &json!({ "used": 50_000, "limit": 200_000, "percent": 25 })));
+    assert!(i.get("mod_installed").is_none(), "Claude 外掛那一列跟 pi 無關");
+    let ctl = r.env.pi_home.join(".asn").join("pi-control");
+    assert!(!ctl.exists() && r.terminated().is_empty() && r.launched().is_empty());
+    put_pi_window(&r, "小丙", 4001);
+    r.os().started.lock().unwrap().clear();
+    let i = r.run("info", json!({ "name": "小丙" })).result.unwrap();
+    assert!(i["model"].is_null() && i["started_at"].is_null() && i.get("context").is_none(), "不知道的不猜：{i}");
 }
 
 #[test]
