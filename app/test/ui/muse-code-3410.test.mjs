@@ -46,7 +46,7 @@ test('#3410 群組頭像：電腦上的 Muse 用 Muse 的圖', () => {
 })
 
 test('#3410 要重新登入：講出指令和要用哪個帳號；別家和雲端的 Muse 不會這樣說', () => {
-  assert.match(loginNote(local), /「工作機」.*muse login.*Meta 帳號/)
+  assert.match(loginNote(local), /「工作機」.*muse login.*Meta 帳號.*再寄一次信/)
   assert.doesNotMatch(loginNote({ ...local, engine: 'grok', agent: 'muse審稿' }), /muse login/)
   assert.ok(vendorLoginPlan({ id: 'muse', label: 'Muse Code' }, { device: '工作機' }).steps.some(s => s.includes('muse login')))
 })
