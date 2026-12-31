@@ -72,7 +72,7 @@ async function boot(apply = true) {
       ('g', 'H~B1', 'member', 3, 'auto'),       -- 原本自動入群，這次不在名單
       ('g', 'H~OLD', 'member', 4, 'auto'),      -- 原本自動入群，這次不在名單
       ('g', 'H~man', 'member', 5, 'manual'),    -- 手動加入
-      ('g', 'Z~A1', 'member', 6, 'auto');       -- 別的節點`, prevFn, // 改之前的定義
+      ('g', 'Z~A1', 'member', 6, 'auto');       -- 別的節點`, prevFn,
     ...(apply ? [mig] : [])]
   const db = track(await PGlite.after(steps))
   return db

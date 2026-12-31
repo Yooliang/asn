@@ -35,7 +35,6 @@ const M2 = '00000000-0000-0000-0000-0000000000a2'
 const A = n => `00000000-0000-0000-0000-00000000b${String(n).padStart(3, '0')}`
 
 async function boot() {
-  // 表與既有 bind 函式的替身，條件與正式的 asn_relay_attach_bind 相同（未綁定、ready、未過期才綁）
   const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.attachments(id uuid primary key, owner_node text not null, status text not null default 'ready',
       message_id uuid, room_id text, room_seq bigint, expires_at timestamptz not null default now() + interval '1 day');
