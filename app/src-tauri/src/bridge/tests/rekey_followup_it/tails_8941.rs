@@ -240,6 +240,7 @@ async fn _8941_正在搬的時候就關掉_重開後接著搬_往來記錄和用
     let corr = CorrLog::new(m.core.cfg.handoff_dir.clone());
     corr.append(&m.temp, "T-乙", &letter(T0, "id-1", "關掉前的信")).unwrap();
     let (note, temp) = (m.rig.work.path().join(LEFT_FILE), m.temp.clone());
+    let book = usage_totals::hold_book_for_test();
     let (busy, started) = std::sync::mpsc::channel();
     let writer = std::thread::spawn(move || {
         let mut seen = String::new();
@@ -253,7 +254,6 @@ async fn _8941_正在搬的時候就關掉_重開後接著搬_往來記錄和用
         seen
     });
     started.recv().unwrap();
-    let book = usage_totals::hold_book_for_test();
     m.rename(T0 + 10_000).await;
     let seen: Vec<Value> = serde_json::from_str(&writer.join().unwrap()).unwrap();
     let mut files: Vec<_> = seen.iter().map(|l| l["file"].as_str().unwrap().to_string()).collect();
