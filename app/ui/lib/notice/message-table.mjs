@@ -30,6 +30,8 @@ export const ACK_ACTION = '知道了'
 const UPDATE_ACTION = '更新'
 const UPDATE_RETRY_ACTION = '重試'
 
+const PLAIN_TEXT = Object.freeze({ text: '白話' })
+
 const CAMERA_MISS = '打不開相機：請到手機的「設定 → 應用程式 → ASN → 權限」確認相機已允許；也可以改按「傳照片」從相簿選。'
 
 export const MESSAGES = Object.freeze([
@@ -401,14 +403,21 @@ export const MESSAGES = Object.freeze([
     key: 'chat_note_ask',
     adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
     level: 'plain', priority: P.other, seconds: 0,
-    text: '{text}', slots: { text: '白話' },
+    text: '{text}', slots: PLAIN_TEXT,
     when: '後台寄來的詢問框結果（允許、永遠允許、拒絕），整句就是文字，不接夥伴名',
+  }),
+  Object.freeze({
+    key: 'model_missed',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '{text}', slots: PLAIN_TEXT,
+    when: '本機開背景夥伴時選的型號沒起來，重開 ASN 後改用別的型號，寫在那位夥伴的對話',
   }),
   Object.freeze({
     key: 'chat_note_unknown',
     adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
     level: 'plain', priority: P.other, seconds: 0,
-    text: '{text}', slots: { text: '白話' },
+    text: '{text}', slots: PLAIN_TEXT,
     when: '後台寄來、這一版還不認得代碼的小字，內文由後台生成',
   }),
   Object.freeze({
