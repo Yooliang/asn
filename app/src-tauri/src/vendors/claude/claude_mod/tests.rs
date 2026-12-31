@@ -473,3 +473,16 @@ fn 全域狀態_設定後讀得到_清掉就是沒有() {
     set_report(None);
     assert_eq!(current_report(), None);
 }
+
+#[test]
+fn _9041_安裝標記寫在電腦版資料夾的原位() {
+    let d = tempfile::tempdir().unwrap();
+    let (at, own) = (d.path().join("at"), d.path().join("own"));
+    std::fs::create_dir_all(&at).unwrap();
+    std::fs::create_dir_all(&own).unwrap();
+    crate::own_data::pair(&own, &at);
+    write_marker(&own, d.path(), 5);
+    assert!(at.join(MARKER_FILE).is_file() && !own.join(MARKER_FILE).exists() && read_marker(&own).is_some());
+    plugin_file::forget_marker(&own);
+    assert!(!at.join(MARKER_FILE).exists());
+}

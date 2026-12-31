@@ -161,8 +161,7 @@ impl PartnerOps {
         agents_from_query(&v)
     }
 
-    /// 等太久：通知擁有者（後台 waiting_notice，kind=handoff_wait）。送不進去、舊後台不認得都只寫 log，換班照常等
-    fn notify_owner_waiting(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) {
+    pub(super) fn notify_owner_waiting(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) {
         let label = clean(&shown.to_string(), PARTNER_NAME_MAX);
         match self.env.handoff_wait_notice(shown, agents, minutes) {
             Ok(note) => self.log.line(&format!(
