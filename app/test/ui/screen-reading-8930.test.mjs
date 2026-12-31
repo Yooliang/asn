@@ -146,3 +146,9 @@ test('#8930 安全性頁有「選項畫面智慧解讀」：電腦、手機改�
     } finally { m.unmount() }
   }
 })
+
+test('#8930 按鈕底下的白話折成兩行時，行距跟按鈕的字一樣', () => {
+  const css = fs.readFileSync(new URL('../../ui/parts/ask-box.css', import.meta.url), 'utf8')
+  const same = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, , body]) => body.includes('line-height:1.5')).flatMap(([, names]) => names.trim().split(','))
+  assert.ok(same.includes('.m-term-opt .m-opt-desc'), same.join('、'))
+})
