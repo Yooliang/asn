@@ -118,6 +118,6 @@ impl Core {
     fn stuck_notice_partner(&self, p: &StuckPrompt) {
         let text = if p.switch_model { PARTNER_SWITCH_TEXT } else { PARTNER_TEXT };
         self.local_mail.put(&self.cfg.node, &self.cfg.mailbox_name, &p.name, text, self.now);
-        self.log.line(&format!("stuck-prompt partner window={} handed over", p.name));
+        self.log.line(&format!("stuck-prompt partner window={} queued", p.name));
     }
 }

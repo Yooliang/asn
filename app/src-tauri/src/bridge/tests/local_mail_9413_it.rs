@@ -36,7 +36,8 @@ async fn _9413_正在忙_等它做完就交_不用等人叫() {
     assert_eq!(h.said().len(), 1, "一次只交一封");
     worker_ok(&mut h.core, &uid(1), T0 + 2).await;
     h.core.on_worker_line(res("SENT"), T0 + 3).await;
-    h.core.pull("test", T0 + 4).await;
+    assert!(h.core.retry_due(T0 + 3), "做完要馬上再拉一次");
+    h.core.pull("retry", T0 + 4).await;
     assert!(h.said().last().unwrap().contains("請把交接寫到 X"), "{:?}", h.said());
 }
 
@@ -113,7 +114,7 @@ async fn _9413_寄到它的信箱被後台拒絕_不再一直寄() {
         (st.send_fail_n, st.send_fail_code) = (1, 400);
     }
     h.core.hand_local_mail(T0 + 1).await;
-    assert!(h.core.local_mail().letters().is_empty() && h.core.log.has("again=false"));
+    assert!(h.core.local_mail().letters().is_empty() && h.core.log.has("refused by the backend: dropped"));
 }
 
 #[tokio::test]
@@ -155,4 +156,63 @@ async fn _9413_一交代就叫醒橋_不用等下一次巡檢() {
     task.abort();
     let said = sink.said.lock().unwrap().clone();
     assert!(said.len() == 1 && said[0].contains("請把交接寫到 X") && fr.sent().is_empty(), "{said:?} {:?}", log.recent());
+}
+
+#[tokio::test]
+async fn _9413_交到一半才開始自己收信_不再寄一份到信箱() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    ask(&h, "T-乙", "請把交接寫到 X");
+    h.core.hand_local_mail(T0).await;
+    crate::heartbeat::write_heartbeat(h.work.path(), "T-乙", 4242, T0 + 1).unwrap();
+    h.core.tick(T0 + 40_000).await;
+    assert!(h.said().len() == 1 && h.fr.sent().is_empty(), "{:?}", h.fr.sent());
+}
+
+#[tokio::test]
+async fn _9413_額度用完等超過一天_恢復後只交一次_不記成丟掉_也不寄到信箱() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let now = T0 + 400 * 86_400_000;
+    h.core.local_mail().put("N", "T-ASN", "T-乙", "請把交接寫到 X", now);
+    h.core.hand_local_mail(now).await;
+    h.core.on_worker_line(quota_it::quota_line(now / 1000 + 50 * 3600), now + 1000).await;
+    crate::heartbeat::write_heartbeat(h.work.path(), "T-乙", 4242, now + 60_000).unwrap();
+    h.core.tick(now + 61_000).await;
+    assert_eq!(h.said().len(), 1);
+    h.core.tick(now + 25 * 3_600_000).await;
+    assert_eq!((h.said().len(), h.core.log.count("not handed over for a day")), (2, 0), "試送就是交這一封：{:?}", h.said());
+    let id = h.core.local_mail().letters()[0]["id"].as_str().unwrap().to_string();
+    worker_ok(&mut h.core, &id, now + 25 * 3_600_000 + 1).await;
+    h.core.tick(now + 51 * 3_600_000).await;
+    assert_eq!(h.said().len(), 2);
+    assert!(h.core.local_mail().letters().is_empty() && !h.fr.sent().iter().any(|b| b["body"] == "請把交接寫到 X"), "{:?}", h.fr.sent());
+}
+
+#[tokio::test]
+async fn _9413_寄到信箱一直失敗_越隔越久_紀錄只寫一次_之後不改在本機交() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    crate::heartbeat::write_heartbeat(h.work.path(), "T-乙", 4242, T0).unwrap();
+    ask(&h, "T-乙", "請把交接寫到 X");
+    h.fr.st.lock().unwrap().send_fail_n = 9;
+    let mut left = vec![];
+    for at in [0, 40_000, 75_000, 105_000, 200_000] {
+        h.core.tick(T0 + at).await;
+        left.push(9 - h.fr.st.lock().unwrap().send_fail_n);
+    }
+    assert_eq!(left, [1, 2, 2, 3, 3]);
+    assert_eq!(h.core.log.count("not in the window's own box yet"), 1);
+    assert!(h.said().is_empty(), "可能已經寄到了，不能再交一份：{:?}", h.said());
+}
+
+#[tokio::test]
+async fn _9413_電腦時鐘往回調_不用等時鐘追上就再寄() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let late = T0 + 36_000_000;
+    crate::heartbeat::write_heartbeat(h.work.path(), "T-乙", 4242, late).unwrap();
+    h.core.local_mail().put("N", "T-ASN", "T-乙", "請把交接寫到 X", late);
+    h.fr.st.lock().unwrap().send_fail_n = 1;
+    h.core.tick(late).await;
+    h.core.clock_back(36_000_000, T0 + 60_000);
+    assert!(h.core.local_mail().letters()[0]["at"].as_u64().unwrap() <= T0 + 60_000);
+    h.core.tick(T0 + 61_000).await;
+    assert!(h.fr.sent().len() == 1 && h.core.local_mail().letters().is_empty());
 }

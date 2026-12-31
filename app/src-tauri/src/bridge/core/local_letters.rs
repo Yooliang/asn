@@ -2,6 +2,8 @@ use super::*;
 use crate::bridge::local_mail::LocalMail;
 use crate::letter_post::Way;
 
+const BOX_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
+
 fn id_of(letter: &Value) -> String {
     letter["id"].as_str().unwrap_or_default().to_string()
 }
@@ -18,7 +20,7 @@ impl Core {
     fn reads_own_box(&self, letter: &Value) -> bool {
         let to = letter["to_agent"].as_str().unwrap_or_default();
         let at = self.partner_at(to);
-        self.hears_by_itself(at.as_ref(), to) || self.pulls_own_mail(at.as_ref()) || (at.is_none() && self.self_pull_registered(to))
+        letter["box_tries"].is_u64() || self.hears_by_itself(at.as_ref(), to) || self.pulls_own_mail(at.as_ref()) || (at.is_none() && self.self_pull_registered(to))
     }
 
     pub(super) fn local_letters(&self) -> Vec<Value> {
@@ -26,7 +28,7 @@ impl Core {
     }
 
     pub(super) async fn local_mail_tick(&mut self, now: u64) {
-        for letter in self.local_mail.too_old(now) {
+        for letter in self.local_mail.too_old(now, &|id| self.idx(id).is_some()) {
             self.log.line(&format!("local mail id={} not handed over for a day: dropped", id_of(&letter)));
         }
         if self.local_mail.again(now) {
@@ -38,8 +40,9 @@ impl Core {
         self.now = now;
         self.local_mail.try_now(now);
         for letter in self.local_mail.letters() {
-            if self.reads_own_box(&letter) && self.put_in_box(&letter).await {
-                self.local_mail.take(&[id_of(&letter)]);
+            let due = letter["next"].as_u64().is_none_or(|t| t <= now) && self.idx(&id_of(&letter)).is_none();
+            if due && self.reads_own_box(&letter) {
+                self.put_in_box(&letter).await;
             }
         }
         let left = self.local_letters();
@@ -48,11 +51,20 @@ impl Core {
         }
     }
 
-    async fn put_in_box(&self, letter: &Value) -> bool {
-        let body = json!({ "to_node": self.cfg.node, "to_agent": letter["to_agent"], "from_agent": letter["from_agent"], "body": letter["body"], "expects_reply": false, "client_id": letter["id"] });
-        let Err(e) = self.post_letter(Way::Old, body, None).await else { return true };
-        let again = crate::relay::is_transient_api_err(&e);
-        self.log.line(&format!("local mail id={} not put in the box of a window that reads by itself (again={again}): {e}", id_of(letter)));
-        !again
+    async fn put_in_box(&self, letter: &Value) {
+        let id = id_of(letter);
+        let body = json!({ "to_node": self.cfg.node, "to_agent": letter["to_agent"], "from_agent": letter["from_agent"], "body": letter["body"], "expects_reply": false, "client_id": id });
+        match self.post_letter(Way::Old, body, Some(BOX_TIMEOUT)).await {
+            Err(e) if crate::relay::is_transient_api_err(&e) => {
+                if self.local_mail.box_failed(&id, self.now) {
+                    self.log.line(&format!("local mail id={id} not in the window's own box yet, trying again later: {e}"));
+                }
+            }
+            Err(e) => {
+                self.log.line(&format!("local mail id={id} refused by the backend: dropped: {e}"));
+                self.local_mail.take(&[id]);
+            }
+            Ok(_) => self.local_mail.take(&[id]),
+        }
     }
 }
