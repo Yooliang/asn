@@ -87,6 +87,21 @@ async fn _8733_下載附件時跟別位同名了_分不出來就退回說原因_
 }
 
 #[tokio::test]
+async fn _8733_下載附件時換了班_信送到同一位新的那段對話() {
+    let d = tempfile::tempdir().unwrap();
+    let new = "00000000-0000-7000-8000-00000000ae02";
+    let cx = codex_fx(d.path(), two(), &[CA, CB], true, false, &[("FAKE_CODEX_REPLY", "好")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    let slow = Download::slow(&h);
+    h.put_pull(with_file(1, "視窗乙", "給乙的")).await;
+    slow.started().await;
+    super::codex_swap_mail_1917_it::swap_window(&cx, "視窗乙", CB, new);
+    slow.finish();
+    h.wait("新的那段回覆", |h| !h.fr.sent().is_empty()).await;
+    assert_eq!(threads_of(&cx), [new]);
+}
+
+#[tokio::test]
 async fn _8733_背景夥伴下載附件時改名_舊名字給了別位_信照樣進原本那位() {
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), worker("小雙", "acp", json!({}))])), &[], "acp", &[]).await;
     let admin = ByShown(h.set.acp_admin().unwrap());

@@ -144,7 +144,7 @@ pub trait Engine: Send + Sync {
     fn fixed_id_of(&self, _to: &str) -> Option<String> {
         None
     }
-    fn deliver_by_id(&self, _fixed_id: &str, _id: &str, _text: &str) -> Result<(), String> {
+    fn deliver_by_id(&self, _fixed_id: &str, _id: &str, _to: &str, _text: &str) -> Result<(), String> {
         Err(partner_gone())
     }
     fn deliver_followed(&self, _id: &str, _to: &str, _text: &str) -> Option<Result<(String, u32), String>> {
@@ -152,6 +152,9 @@ pub trait Engine: Send + Sync {
     }
     fn letter_seen(&self, _sid: &str, _id: &str) -> Option<LetterSeen> {
         None
+    }
+    fn holding(&self, _id: &str) -> bool {
+        false
     }
     fn reads_frame(&self, _sid: &str) -> bool {
         true
@@ -406,6 +409,9 @@ impl EngineSet {
     pub fn ack_after_reply(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.ack_after_reply())
     }
+    pub fn holding(&self, id: &str) -> bool {
+        self.engines.iter().any(|e| e.holding(id))
+    }
     pub fn open_windows(&self) -> Vec<OpenWindow> {
         self.engines.iter().flat_map(|e| e.open_windows()).collect()
     }
@@ -486,7 +492,7 @@ impl EngineSet {
                     let text = files.fill(text).await;
                     turn.come().await;
                     let handed = match fixed_id {
-                        Some(who) => e.deliver_by_id(&who, &id, &text),
+                        Some(who) => e.deliver_by_id(&who, &id, &to, &text),
                         None => e.deliver(&id, &to, &text),
                     };
                     if let Err(why) = handed {

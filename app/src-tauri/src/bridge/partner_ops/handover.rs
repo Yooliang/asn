@@ -4,6 +4,10 @@ use std::cell::RefCell;
 
 const LANG: &str = "zh-Hant";
 
+pub(super) fn wrote_none(why: &str) -> OpResult {
+    OpResult { result: Some(json!({ "next": NEW_CHAT })), ..failed(i18n::text(LANG, "handoff.retry_or_new", &[("why", why.trim_end_matches('。'))])) }
+}
+
 pub(super) trait HandoverSide {
     fn shown(&self) -> DisplayName;
     fn ready(&self) -> Result<(), String>;
@@ -15,10 +19,10 @@ pub(super) trait HandoverSide {
     fn hold_mail(&self, _hold: bool) {}
 }
 
-struct HeldMail<'a>(&'a dyn HandoverSide);
+pub(super) struct HeldMail<'a>(&'a dyn HandoverSide);
 
 impl<'a> HeldMail<'a> {
-    fn start(side: &'a dyn HandoverSide) -> HeldMail<'a> {
+    pub(super) fn start(side: &'a dyn HandoverSide) -> HeldMail<'a> {
         side.hold_mail(true);
         HeldMail(side)
     }

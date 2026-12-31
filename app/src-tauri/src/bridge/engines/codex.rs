@@ -5,7 +5,7 @@ use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent, Ho
 use crate::bridge::roster::Window;
 use crate::nowin::NoWindow;
 use serde_json::{json, Value};
-use held::queue_paused;
+pub(crate) use held::queue_paused;
 use outstanding::Out;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -15,8 +15,12 @@ use std::sync::{Arc, Mutex};
 mod detected;
 mod held;
 pub(crate) mod holder;
+mod login;
+pub(crate) mod mail_hold;
+pub(crate) mod new_talk;
 mod outstanding;
 mod probe;
+mod relogin;
 mod turns;
 pub use detected::codex_here;
 
@@ -122,7 +126,7 @@ pub fn resolve_codex(env: &[(String, String)]) -> CodexBin {
     CodexBin { command: "codex".into(), pre: vec![] }
 }
 
-async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cwd: &std::path::Path, timeout_ms: u64) -> Result<String, String> {
+pub(crate) async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cwd: &std::path::Path, timeout_ms: u64) -> Result<String, String> {
     let mut cmd = tokio::process::Command::new(&bin.command);
     cmd.no_window()
         .args(&bin.pre)
@@ -148,16 +152,14 @@ async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cw
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
 }
 
-// ---- turn 資料 ----
-
-fn turn_open(t: &Value) -> bool {
+pub(crate) fn turn_open(t: &Value) -> bool {
     !t.is_null() && t.get("completedAt").map(Value::is_null).unwrap_or(true) && !matches!(t.get("status").and_then(Value::as_str), Some("completed") | Some("failed"))
 }
-fn cut_off(t: &Value, held_since: Option<u64>) -> bool {
+pub(crate) fn cut_off(t: &Value, held_since: Option<u64>) -> bool {
     let after_start = t.get("startedAt").and_then(Value::as_u64).map(|s| (s + 1) * 1000);
     turn_open(t) && held_since.is_none_or(|held| after_start.is_some_and(|s| s <= held))
 }
-fn turn_status(listed: &Result<Value, String>, held_since: Option<u64>) -> &'static str {
+pub(crate) fn turn_status(listed: &Result<Value, String>, held_since: Option<u64>) -> &'static str {
     match listed.as_ref().ok().and_then(|r| r.get("data")).and_then(Value::as_array) {
         Some(turns) if turns.first().is_some_and(|t| cut_off(t, held_since)) => TURN_CLOSED_STATUS,
         Some(turns) if turns.first().is_some_and(turn_open) => TURN_OPEN_STATUS,
@@ -165,7 +167,10 @@ fn turn_status(listed: &Result<Value, String>, held_since: Option<u64>) -> &'sta
         None => TURN_UNREAD_STATUS,
     }
 }
-fn user_text_of(t: &Value) -> String {
+fn is_main_talk(th: &Value) -> bool {
+    !th.is_null() && th["ephemeral"] != true && th["parentThreadId"].is_null() && th["agentRole"].is_null()
+}
+pub(crate) fn user_text_of(t: &Value) -> String {
     t.get("items")
         .and_then(Value::as_array)
         .into_iter()
@@ -176,7 +181,7 @@ fn user_text_of(t: &Value) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
-fn reply_text_of(t: &Value) -> String {
+pub(crate) fn reply_text_of(t: &Value) -> String {
     let msgs: Vec<&Value> = t
         .get("items")
         .and_then(Value::as_array)
@@ -188,7 +193,7 @@ fn reply_text_of(t: &Value) -> String {
     let pick: Vec<&Value> = if fin.is_empty() { msgs.last().copied().into_iter().collect() } else { fin };
     pick.iter().map(|i| i.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string()).collect::<Vec<_>>().join("\n\n")
 }
-fn turn_failure(who: &str, t: &Value) -> String {
+pub(crate) fn turn_failure(who: &str, t: &Value) -> String {
     let info = t.pointer("/error/codexErrorInfo");
     let key = match info {
         Some(Value::String(s)) => s.clone(),
@@ -260,8 +265,11 @@ struct Inner {
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
     live: Mutex<Option<Rpc>>,
-    queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
+    reader_login: Mutex<Option<std::time::SystemTime>>,
+    queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<mail_hold::Letter>>>,
     warned: Mutex<HashSet<String>>,
+    parked: Mutex<Vec<mail_hold::Letter>>,
+    seats: Mutex<new_talk::Seats>,
     stopped: AtomicBool,
 }
 
@@ -305,8 +313,11 @@ impl CodexEngine {
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
             live: Mutex::new(None),
+            reader_login: Mutex::new(None),
             queue_tx: Mutex::new(None),
             warned: Mutex::new(HashSet::new()),
+            parked: Mutex::new(vec![]),
+            seats: Mutex::default(),
             stopped: AtomicBool::new(false),
             ctx,
         });
@@ -339,6 +350,7 @@ impl Inner {
             let mut g = self.reader.lock().await;
             if g.as_ref().map(|r| !r.alive()).unwrap_or(true) {
                 *g = None;
+                *self.reader_login.lock().unwrap() = relogin::login_written(&self.home);
                 let bin = self.bin();
                 let mut args = bin.pre;
                 args.push("app-server".into());
@@ -382,26 +394,13 @@ impl Inner {
         rpc.request(method, params, 20_000).await.map_err(|e| e.message)
     }
 
-    // ---- 登入與額度 ----
-    /// 帳號列表（#374）：把這次讀到的額度窗連同當下帳號存進工作資料夾（不在 ~/.codex）。
-    /// 帳號先看 account/read 回的 email；舊版 Codex 沒回 email 才用登入檔裡的 email（codex_accounts，只取 email）。
-    /// 都讀不到就不存；寫不進去只記 log
-    fn save_quota(&self, acc: &Value, rl: &Value) {
-        let from_login = || crate::codex_accounts::current(&self.home).ok().flatten().filter(|c| c.mode == "chatgpt").map(|c| c.email);
-        let Some(email) = crate::codex_quota::email_from_account(acc).or_else(from_login) else { return };
-        let windows = crate::codex_quota::windows_from_rate_limits(rl, now_ms() as i64);
-        if let Err(e) = crate::codex_quota::save(&self.ctx.work_dir, &email, &windows, now_ms() as i64) {
-            self.once("quota-save", format!("Codex 額度存不進工作資料夾（略過）：{e}"));
-        }
-    }
-
     async fn refresh_health(&self, force: bool) -> Health {
         let cur = self.health.lock().unwrap().clone();
         if !force && now_ms().saturating_sub(cur.t) < self.health_ttl_ms {
             return cur;
         }
         let mut next = Health { t: now_ms(), ok: true, ..Default::default() };
-        match self.request("account/read", json!({ "refreshToken": false })).await {
+        match self.account(force).await {
             Err(e) => {
                 let mut h = self.health.lock().unwrap();
                 h.t = now_ms();
@@ -439,13 +438,17 @@ impl Inner {
         next
     }
 
-    // ---- 名單 ----
     async fn open_windows(&self) -> Vec<(Window, CW)> {
-        let (by_id, _) = read_name_index(&self.home);
+        let (mut by_id, _) = read_name_index(&self.home);
         let held = locked_thread_ids(&self.home, self.exists_only);
+        let follow = self.follow_new_talks(&held).await;
+        by_id.extend(follow.labels.iter().cloned());
         let mut wins: Vec<(Window, CW)> = vec![];
-        let mut ids: Vec<&String> = held.iter().collect();
+        let replaced = mail_hold::being_replaced(&held);
+        let still_named = replaced.iter().filter(|id| by_id.contains_key(*id));
+        let mut ids: Vec<&String> = held.iter().chain(still_named).filter(|id| !follow.behind.contains(id)).chain(&follow.let_go).collect();
         ids.sort();
+        ids.dedup();
         for id in ids {
             let Some(name) = by_id.get(id) else {
                 self.once(&format!("unnamed-{id}"), format!("有一個開著的 Codex 視窗沒有名字，不列入名單（在那個視窗輸入 /rename 取名）：{}…", id.chars().take(8).collect::<String>()));
@@ -458,7 +461,7 @@ impl Inner {
                     continue;
                 }
             };
-            if th.is_null() || th.get("ephemeral").and_then(Value::as_bool) == Some(true) || th.get("parentThreadId").map(|v| !v.is_null()).unwrap_or(false) || th.get("agentRole").map(|v| !v.is_null()).unwrap_or(false) {
+            if !is_main_talk(&th) {
                 continue;
             }
             let listed = self.request("thread/turns/list", json!({ "threadId": id, "limit": 1, "sortDirection": "desc" })).await;
@@ -484,7 +487,7 @@ impl Inner {
                     engine_label: None,
                     no_fallback: false,
                     cwd_label_override: Some(cwd_label(&cwd)),
-                    detail: paused.then(|| PAUSED_DETAIL.to_string()),
+                    detail: paused.then_some(PAUSED_DETAIL).or_else(|| follow.note_on(id)).map(str::to_string),
                     context_pct, context_used, context_limit,
                     mod_loaded: false,
                     model: None,
@@ -502,7 +505,8 @@ impl Inner {
         for w in wins {
             match best.iter().position(|b| b.0.name == w.0.name) {
                 Some(i) => {
-                    if w.0.updated_at > best[i].0.updated_at {
+                    let rank = |x: &(Window, CW)| (mail_hold::is_held(&x.1.thread_id), x.0.updated_at);
+                    if rank(&w) > rank(&best[i]) {
                         best[i] = w;
                     }
                 }
@@ -545,24 +549,46 @@ impl Inner {
         let _ = self.ctx.events.send(EngineEvent::Fail(id.to_string(), reason));
     }
 
-    fn enqueue(&self, id: &str, thread_id: String, text: &str) -> Result<(), String> {
+    fn enqueue(&self, letter: mail_hold::Letter) -> Result<(), String> {
         if !self.usable.load(Ordering::SeqCst) {
             return Err("codex 不可用（沒安裝、版本太舊或還在偵測）".into());
         }
         match self.queue_tx.lock().unwrap().as_ref() {
-            Some(tx) => tx.send((id.to_string(), thread_id, text.to_string())).map_err(|_| "codex 引擎已停止".to_string()),
+            Some(tx) => tx.send(letter).map_err(|_| "codex 引擎已停止".to_string()),
             None => Err("codex 引擎還沒啟動".into()),
         }
     }
 
-    async fn deliver_async(self: &Arc<Self>, id: String, thread_id: String, text: String) {
-        let Some(w) = self.open.lock().unwrap().iter().find(|w| w.thread_id == thread_id).cloned() else { return self.fail(&id, super::partner_gone()) };
-        let to = w.name.clone();
+    fn seat_of(&self, thread: &str, to: &str) -> Option<CW> {
+        let open = self.open.lock().unwrap();
+        let by_id = |id: &str| open.iter().find(|w| w.thread_id == id).cloned();
+        by_id(thread).or_else(|| {
+            let still_open = locked_thread_ids(&self.home, self.exists_only).contains(thread);
+            let next = self.by_name.lock().unwrap().get(to).filter(|_| !still_open).cloned()?;
+            by_id(&next)
+        })
+    }
+
+    async fn deliver_async(self: &Arc<Self>, letter: mail_hold::Letter) {
+        let Some(mut w) = self.seat_of(&letter.thread, &letter.to) else { return self.fail(&letter.id, super::partner_gone()) };
+        if self.must_park(&w.thread_id) {
+            return self.park(mail_hold::Letter { thread: w.thread_id, ..letter });
+        }
+        let mail_hold::Letter { thread, id, to: asked, text } = letter;
         let h = self.refresh_health(true).await;
         if !h.ok && !h.status.is_empty() {
             return self.fail(&id, h.reason);
         }
-        if !locked_thread_ids(&self.home, self.exists_only).contains(&w.thread_id) {
+        let open = |w: &CW| locked_thread_ids(&self.home, self.exists_only).contains(&w.thread_id);
+        if !open(&w) {
+            self.list().await;
+            w = self.seat_of(&thread, &asked).unwrap_or(w);
+        }
+        let to = w.name.clone();
+        if !open(&w) {
+            if self.between_talks(&w.thread_id) {
+                return self.fail(&id, crate::i18n::text("zh-Hant", "codex.mail_between", &[("name", &to)]));
+            }
             return self.fail(&id, format!("Codex 視窗「{to}」已關閉"));
         }
         let n = text.chars().count();
@@ -683,27 +709,32 @@ impl Engine for CodexEngine {
     fn fixed_id_of(&self, to: &str) -> Option<String> {
         self.i.by_name.lock().unwrap().get(to).cloned()
     }
-    fn deliver_by_id(&self, thread_id: &str, id: &str, text: &str) -> Result<(), String> {
-        self.i.enqueue(id, thread_id.to_string(), text)
+    fn deliver_by_id(&self, thread_id: &str, id: &str, to: &str, text: &str) -> Result<(), String> {
+        self.i.enqueue(mail_hold::Letter { thread: thread_id.into(), id: id.into(), to: to.into(), text: text.into() })
+    }
+    fn holding(&self, id: &str) -> bool {
+        self.i.parked.lock().unwrap().iter().any(|l| l.id == id)
     }
     fn open_windows(&self) -> Vec<super::OpenWindow> {
         let open = self.i.open_talks.lock().unwrap().clone();
-        super::codex_shared::windows(&self.i.home, &open)
+        let mut out = super::codex_shared::windows(&self.i.home, &open);
+        out.extend(self.i.seats.lock().unwrap().windows_in(&open));
+        out
     }
     fn service_pids(&self) -> Vec<u32> {
         super::codex_shared::service_pids(&self.i.home)
     }
     fn start(&self) {
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, String)>();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<mail_hold::Letter>();
         *self.i.queue_tx.lock().unwrap() = Some(tx);
         let i = self.i.clone();
         crate::rt::spawn(async move {
             i.ensure_probed().await;
-            while let Some((id, to, text)) = rx.recv().await {
+            while let Some(letter) = rx.recv().await {
                 if i.stopped.load(Ordering::SeqCst) {
                     break;
                 }
-                i.deliver_async(id, to, text).await;
+                i.deliver_async(letter).await;
             }
         });
     }
@@ -726,7 +757,7 @@ impl Engine for CodexEngine {
         Box::pin(async move { self.i.list().await })
     }
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
-        self.i.enqueue(id, self.fixed_id_of(to).unwrap_or_default(), text)
+        self.deliver_by_id(&self.fixed_id_of(to).unwrap_or_default(), id, to, text)
     }
 }
 

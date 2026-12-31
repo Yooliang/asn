@@ -749,7 +749,7 @@ impl Engine for AcpEngine {
         holding(&ws, to).filter(|s| keyed(&ws, &s.key).is_some()).map(|s| s.key.as_str().to_string())
     }
 
-    fn deliver_by_id(&self, fixed_id: &str, id: &str, text: &str) -> Result<(), String> {
+    fn deliver_by_id(&self, fixed_id: &str, id: &str, _to: &str, text: &str) -> Result<(), String> {
         let found = WorkerKey::new(fixed_id).and_then(|key| keyed(&self.workers.lock().unwrap(), &key).map(|s| (s.handle.clone(), s.name.clone())));
         let (w, to) = found.ok_or_else(super::partner_gone)?;
         self.hand(&w, id, &to, text);

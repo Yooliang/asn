@@ -22,8 +22,7 @@ PGlite = await fastPGlite() // 沒裝回 null（略過實跑）；其他錯誤�
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 test('實跑（pglite）：9 參數版本存提供者與模型、要一起給、格式不對回 bad_pi_model；表上的限制擋單邊值；取走時一起回', { skip }, async () => {
-  const db = track(new PGlite())
-  await db.exec(`create role anon; create role authenticated; create role service_role;
+  const steps = [`create role anon; create role authenticated; create role service_role;
     create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', role text default 'member', tenant_id uuid, launcher jsonb, bell_topic text);
     create table relay.roster(node text, name text, seen_at timestamptz);
@@ -32,8 +31,8 @@ test('實跑（pglite）：9 參數版本存提供者與模型、要一起給、
     create function public.asn_user_owns_node(u uuid, n text) returns boolean language sql as 'select false';
     create function public.asn_relay_launch_name_ok(n text) returns boolean language sql as $$select n ~ '^[A-Za-z0-9-]+$'$$;
     insert into relay.nodes(id, role) values ('P', 'owner');
-    insert into relay.nodes(id, launcher, bell_topic) values ('W', '{"profiles":[{"id":"pi"}],"cwd_allow":["C:/x"]}', 't-W');`)
-  await db.exec(sql)
+    insert into relay.nodes(id, launcher, bell_topic) values ('W', '{"profiles":[{"id":"pi"}],"cwd_allow":["C:/x"]}', 't-W');`, sql]
+  const db = track(await PGlite.after(steps))
   const launch = async (name, pp, pm) => (await db.query('select public.asn_relay_launch($1, $2, $3, $4, $5, $6, $7, $8, $9) r', ['P', 'W', 'pi', name, 'C:/x', null, null, pp, pm])).rows[0].r
   const ok = await launch('a1', 'minimax', 'MiniMax-M3.1-Flash')
   assert.equal(ok.bell_topic, 't-W')
