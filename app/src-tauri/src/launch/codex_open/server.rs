@@ -45,15 +45,19 @@ pub(super) struct AppServer {
     rpc: Rpc,
     log: Log,
     closed: bool,
+    wait_ms: u64,
 }
 
-fn call(rpc: &Rpc, method: &str, params: Value) -> Result<Value, RpcError> {
-    crate::rt::block_on(rpc.request(method, params, REQUEST_MS))
+fn call(rpc: &Rpc, method: &str, params: Value, wait_ms: u64) -> Result<Value, RpcError> {
+    crate::rt::block_on(rpc.request(method, params, wait_ms))
 }
 
 impl AppServer {
-    /// 啟動並完成 initialize。失敗時已經把自己開的程序關掉
     pub(super) fn open(l: Launch) -> Result<AppServer, String> {
+        Self::open_within(l, REQUEST_MS)
+    }
+
+    pub(super) fn open_within(l: Launch, wait_ms: u64) -> Result<AppServer, String> {
         let log = l.log.clone();
         let rpc = crate::rt::block_on(async move {
             Rpc::spawn(SpawnOpts {
@@ -71,8 +75,8 @@ impl AppServer {
             })
         })?;
         log(format!("[Codex 開窗] app-server 已啟動（PID {}）", rpc.pid()));
-        let mut me = AppServer { rpc, log, closed: false };
-        let init = call(&me.rpc, "initialize", json!({ "clientInfo": { "name": "asn", "title": "asn", "version": "0.1.0" } }));
+        let mut me = AppServer { rpc, log, closed: false, wait_ms };
+        let init = call(&me.rpc, "initialize", json!({ "clientInfo": { "name": "asn", "title": "asn", "version": "0.1.0" } }), wait_ms);
         if let Err(e) = init {
             me.close();
             return Err(e.message);
@@ -86,8 +90,12 @@ impl AppServer {
         self.rpc.alive()
     }
 
+    pub(super) fn account(&self) -> Result<Value, String> {
+        self.req("account/read", json!({ "refreshToken": false })).map_err(|e| e.message)
+    }
+
     fn req(&self, method: &str, params: Value) -> Result<Value, RpcError> {
-        call(&self.rpc, method, params)
+        call(&self.rpc, method, params, self.wait_ms)
     }
 
     pub(super) fn read_thread(&self, id: &str) -> Result<Option<(Value, Result<Value, String>)>, String> {
