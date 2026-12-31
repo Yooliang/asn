@@ -67,6 +67,7 @@ pub struct Mail {
     pub to_agent: Option<String>,
     pub meant: Option<crate::partner::id::PartnerId>,
     pub tips: Option<Value>,
+    pub place: Option<(String, u64)>,
     pub body: String,
     pub trust: String,
     pub expects_reply: Option<bool>,
@@ -116,6 +117,7 @@ impl Mail {
             kind: s("kind"),
             from_owner: v.get("from_owner").and_then(Value::as_bool),
             tips: v.get("tips").filter(|t| t.is_object()).cloned(),
+            place: s("room").filter(|r| !r.trim().is_empty()).zip(v.get("seq").and_then(Value::as_u64)),
         })
     }
 }
