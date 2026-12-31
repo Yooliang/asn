@@ -79,3 +79,22 @@ fn _6434_codex_認到了也不進終端服務監看的名單_接回與退信照�
     assert!(seen.partners.is_empty());
     assert_eq!(seen.keyless, 1);
 }
+
+#[test]
+fn _9045_登出要關的其他_ai_窗格_codex_和終端面板都算_claude_不算_關得掉() {
+    let (rig, _) = mux_rig();
+    let claude = open_partner(&rig);
+    *rig.runner.inner.spawn_out.borrow_mut() = "10\n".into();
+    *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-2", "ASN:2", 10, 0);
+    let (codex, _) = rig.svc.start_window(Path::new(&rig.cwd), &codex_spec(THREAD)).unwrap();
+    *rig.runner.inner.spawn_out.borrow_mut() = "11\n".into();
+    *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-3", "ASN:3", 11, 0);
+    let grok = rig.svc.start("grok", &rig.cwd, &rig.config).unwrap();
+    let got: Vec<(String, String)> = rig.svc.other_ai_rows().into_iter().map(|p| (p.id, p.name)).collect();
+    assert_eq!(got, [(codex.clone(), "小乙".to_string()), (grok.clone(), "grok".to_string())]);
+    for id in [&codex, &grok] {
+        rig.svc.stop_other_ai(id).unwrap();
+    }
+    assert!(rig.svc.other_ai_rows().is_empty());
+    assert!(rig.svc.stop_other_ai(&claude).is_err(), "Claude 走自己的那條");
+}

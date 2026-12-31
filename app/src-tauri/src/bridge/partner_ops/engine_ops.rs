@@ -176,9 +176,12 @@ impl PartnerOps {
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }
+        self.end_pi(window, &|| self.stage(op, "closing"))
+    }
+
+    pub(super) fn end_pi(&self, window: &roster::Window, starting: &dyn Fn()) -> OpResult {
         let os = self.env.os();
         let dir = super::engines::pi::windows_dir(&self.env.pi_home());
-        // 再讀一次登記檔拿最新的心跳；找的是同一個程序、同一段對話，不拿名字找（同名的另一扇不會被關）
         let Some(w) = super::engines::pi::read_windows(&dir, self.env.now_ms(), |p| os.alive(p)).into_iter().find(|w| w.pid == window.pid && w.session_id == window.session_id) else {
             return failed(PI_WINDOW_GONE);
         };
@@ -199,9 +202,8 @@ impl PartnerOps {
         if !allowed.contains(&w.pid) {
             return failed("守門：這個程序不允許結束");
         }
-        // 使用者自己開的才會留下終端機分頁；ASN 開的（自帶終端或舊式主控台）整扇收掉
         let kept = !switch::opened_by_asn(os, &table, w.pid);
-        self.stage(op, "closing");
+        starting();
         if let Err(e) = switch::close_session(os, &self.env.timing(), w.pid, &allowed, host, host.is_some()) {
             return failed(e);
         }
