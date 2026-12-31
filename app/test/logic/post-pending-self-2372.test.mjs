@@ -31,6 +31,8 @@ test('#2372 新的 asn-cli 說認不出自己是誰：不改用舊讀法，也�
   for (const r of [{ status: 2, stdout: '', stderr: '拒絕：找不到呼叫者' }, { status: 1, stdout: '', stderr: '找不到節點金鑰' }, out(''), out('[]'), out('null'), out('{"key":1}'), out('{"key":""}'), out('{"key":"N~甲\\n乙"}'), out(OLD)]) {
     assert.deepEqual(ask(r, out(OLD)), [null, ['send --whoami --json'], `問不出代貼的是哪一位夥伴，這次不貼；asn-cli send --whoami 結束碼 ${r.status}`], JSON.stringify(r))
   }
+  for (const key of ['abc', '~視窗甲', 'n~', ' ', ' ~視窗甲', 'n~ ', 'n~(無名)', '']) assert.equal(ask(out(JSON.stringify({ key })))[0], null, `不是「節點~視窗名」：${key}`)
+  for (const key of ['n~視窗甲', 'n~甲~乙', 'n~(無名)二號']) assert.equal(ask(out(JSON.stringify({ key })))[0], key)
   const logged = []
   assert.equal(selfFrom({ log: (line) => logged.push(line), asnCli: () => { throw new Error('逾時') } }), null)
   assert.match(logged.join(), /結束碼 沒有（叫不起來或逾時）$/)

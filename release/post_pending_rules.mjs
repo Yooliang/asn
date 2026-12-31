@@ -160,8 +160,9 @@ export function checkGithub(item, deps) {
 const selfFromText = (text) => {
   const shown = /^判定（(?:行程鏈|環境變數備援)）：pid=\d+ name=(.+)$/m.exec(text)?.[1].trim()
   const node = /^機器節點判定：(.+)$/m.exec(text)?.[1].trim()
-  return shown && shown !== '(無名)' && node && !node.includes('~') ? `${node}~${shown}` : null
+  return shown && node && !node.includes('~') ? `${node}~${shown}` : null
 }
+const NODE_AND_WINDOW = /^[^~]*[^~\s][^~]*~(?!\(無名\)$).*\S/u
 const selfFromJson = (text) => { try { return JSON.parse(text)?.key } catch { return null } }
 
 export function selfFrom(deps) {
@@ -173,7 +174,7 @@ export function selfFrom(deps) {
   if (tooOld) r = ask()
   const readable = r?.status === 0 && typeof r.stdout === 'string' && Buffer.byteLength(r.stdout, 'utf8') <= MAX_READ_BYTES
   const me = readable ? (tooOld ? selfFromText : selfFromJson)(r.stdout) : null
-  if (typeof me === 'string' && me !== '' && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(me)) return me
+  if (typeof me === 'string' && NODE_AND_WINDOW.test(me) && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(me)) return me
   deps.log(`問不出代貼的是哪一位夥伴，這次不貼；asn-cli send --whoami 結束碼 ${r?.status ?? '沒有（叫不起來或逾時）'}`)
   return null
 }
