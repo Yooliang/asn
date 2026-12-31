@@ -31,6 +31,7 @@ impl LetterSeat {
 pub(crate) enum Way {
     Back(LetterSeat, String),
     First(String),
+    Room(String, Option<u64>, String),
     Old,
 }
 
@@ -57,6 +58,7 @@ async fn in_room<A: MailApi>(api: &A, way: Way, old: &Value) -> Result<Option<Va
     let (room, seq, speaker) = match way {
         Way::Old => return Ok(None),
         Way::Back(seat, speaker) => (seat.room, Some(seat.seq), speaker),
+        Way::Room(room, seq, speaker) => (room, seq, speaker),
         Way::First(speaker) => {
             let opened = api.call("pair_open", Some(said_by(peer_of(old), &speaker))).await.map_err(|e| (true, e))?;
             let room = opened["room"].as_str().filter(|r| valid_pair_room(r)).ok_or_else(|| (true, "pair_open gave no room".to_string()))?;
@@ -80,8 +82,8 @@ pub(crate) async fn post_letter<A: MailApi>(api: &A, way: Way, mut old: Value, l
     match in_room(api, way, &old).await {
         Ok(Some(sent)) => return Ok(sent),
         Ok(None) => {}
-        Err((true, e)) => log(&format!("letter client_id={} not put in a room, sent the old way: {e}", old["client_id"].as_str().unwrap_or_default())),
-        Err((false, e)) => return Err(e),
+        Err((true, e)) if old["to_node"].is_string() => log(&format!("letter client_id={} not put in a room, sent the old way: {e}", old["client_id"].as_str().unwrap_or_default())),
+        Err((_, e)) => return Err(e),
     }
     api.call("send", Some(old)).await
 }
