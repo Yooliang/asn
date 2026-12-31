@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createPiLogins, PI_LOGIN_TEXT as T, piLoginsAway } from '../../ui/lib/account/pi-logins.mjs'
+import { CLOSED_REASONS } from '../../ui/lib/partner/partner-ops.mjs'
 import { splitMachines } from '../../ui/lib/device/remote-machines.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
@@ -37,6 +38,20 @@ test('#594 別台的 pi 登入：那台的夥伴失效就標失效，正在試�
   assert.deepEqual(short(ui.away(launchers(MODELS))).M, ['anthropic in', 'deepseek in'])
 })
 
+test('#594 別台的 pi 登入：那台沒開放遠端開夥伴就沒有清單，有 pi 夥伴的要寫出那台回報的原因', () => {
+  const ui = createPiLogins({ providers: async () => [], login: async () => {} })
+  const see = status => ui.see(roster(['H'], ['M', pi(2, '小派', 'anthropic/claude-opus-5', status)], ['K', { name: '小克', partner_id: id(3), engine: 'claude', status: 'idle', kind: 'interactive' }]), 'H')
+  const closed = splitMachines({ machines: ['M', 'K'].map(node => ({ node, platform: 'windows', online: true, launcher: null, launch_closed_reason: CLOSED_REASONS.noConsent })) })
+  const of = () => ui.away(closed.launchers, closed.machines)
+  see('idle')
+  assert.deepEqual(of(), { M: { rows: [], listed: false, closed: CLOSED_REASONS.noConsent } }, '沒有 pi 夥伴的那台看不出有沒有裝 pi，不寫')
+  see('login-required')
+  assert.deepEqual(short(of()), { M: ['anthropic lost'] })
+  assert.equal(T.awayNote(of().M, true), `看不到這台電腦的 pi 登入了哪幾家，那台現在沒有回報：${CLOSED_REASONS.noConsent}`)
+  assert.equal(ui.away(launchers(MODELS), closed.machines).M.closed, undefined, '有清單就看清單')
+  assert.deepEqual(ui.away({}, {}).M.closed, undefined, '還沒讀到回報，不猜是沒開放')
+})
+
 const device = over => withIdentity({ label: '辦公室', self: false, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, reportedText: '', empty: '', vendors: [], ...over })
 const ACCT = { list: [], current: null, codexLine: '', busy: false, confirmDel: '', msg: '', allowSwitch: true, remote: { node: '', devices: [], list: [], loading: false, busy: false, msg: '' } }
 const KNOWN = { ownFp: '', qr: null, busy: false, peers: [], error: '', renameError: '' }
@@ -62,20 +77,24 @@ test('#594 別台的授權分頁：只看得到狀態，沒有登入和重新檢
 })
 
 test('#594 別台的授權分頁：離線、沒有清單、讀不到，各說一句，不會變成已登入或整塊不見', async () => {
-  const said = []
+  const said = [], LOST = { f: { provider: 'anthropic', name: '小派' } }
   const write = m => {
     assert.ok(!m.find('[data-vendor="pi"]').textContent.includes('重新檢查'), '別台沒有這顆鈕，不能叫人去按')
     said.push(`${m.find('[data-vendor="pi"] small').textContent}${m.findAll('[data-vendor="pi"] [data-provider]').map(r => r.dataset.state)}`)
   }
   const listed = { M: piLoginsAway(LAUNCHER(MODELS)) }
   await page(device({ key: 'M', online: false }), listed, write)
-  await page(device({ key: 'M' }), { M: piLoginsAway(null, { f: { provider: 'anthropic', name: '小派' } }) }, write)
+  await page(device({ key: 'M' }), { M: piLoginsAway(null, LOST) }, write)
   await page(device({ key: 'M' }), {}, write, true)
   await page(device({ key: 'M' }), listed, write, true)
+  await page(device({ key: 'M' }), { M: piLoginsAway(null, LOST) }, write, true)
+  await page(device({ key: 'M' }), { M: piLoginsAway(null, LOST, CLOSED_REASONS.noCwd) }, write)
   assert.deepEqual(said, [
     '離線，看不到狀態。',
     '看不到這台電腦的 pi 登入了哪幾家：可能都還沒登入，或那台還在查。lost',
     '讀不到這台電腦的回報，不知道 pi 登入了哪幾家。等一下會自動再讀。',
     `${T.awayNote({ listed: true }, true)}in,in`,
+    '讀不到這台電腦的回報，不知道 pi 登入了哪幾家。等一下會自動再讀。lost',
+    `看不到這台電腦的 pi 登入了哪幾家，那台現在沒有回報：${CLOSED_REASONS.noCwd}lost`,
   ])
 })

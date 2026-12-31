@@ -239,7 +239,11 @@ export const SettingsPanel = {
     const wallCells = computed(() => quotaWallCells(props.st.myAccounts?.vendors, { loginLostOf }))
     const wallPartners = cell => accountPartners(props.st.myAccounts?.vendors, cell, props.st.devices)
     const cloudSlotOf = (vendor, a) => accountCloudSlot(allDevs.value, vendor, a?.account, a?.usedOn)
-    const piAwayOf = dev => (dev.self ? null : props.st.piLoginsAway?.of[dev.key] ?? (props.st.piLoginsAway?.failed ? { rows: [], failed: true } : null))
+    const piAwayOf = dev => {
+      const { of, failed } = props.st.piLoginsAway ?? {}
+      const seen = dev.self ? null : of?.[dev.key] ?? null
+      return failed && !dev.self && !seen?.listed ? { rows: seen?.rows ?? [], failed } : seen
+    }
     const loginNotices = computed(() => loginLostNotices(props.st.myAccounts?.vendors ?? [], devRows))
     const reloginHere = node => Boolean(props.st.relogin) && props.st.relogin.target === node && props.st.relogin.stage !== 'idle'
     const askLocalRelogin = p => { if (p.route === 'local') act('relogin-ask', { node: p.node, kind: 'local' }) }

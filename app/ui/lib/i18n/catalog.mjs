@@ -388,6 +388,7 @@ export const CATALOG = {
   "pi_logins.after_lost": { "zh-Hant": "登入好之後，再寄信給上面的夥伴，回得了信這裡就會恢復。", "en": " Then send a message to the partner above. Once it replies, this goes back to normal." },
   "pi_logins.again": { "zh-Hant": "再開一次", "en": "Open again" },
   "pi_logins.away": { "zh-Hant": "這台電腦的 pi 有這幾家的登入，大約 10 分鐘更新一次。要重新登入，請到那台電腦操作。", "en": "pi on this computer has sign-ins for these providers. Updated about every 10 minutes. To sign in again, go to that computer." },
+  "pi_logins.away_closed": { "zh-Hant": "看不到這台電腦的 pi 登入了哪幾家，那台現在沒有回報：{why}", "en": "Can't see which providers pi is signed in to, because this computer isn't reporting them: {why}" },
   "pi_logins.away_failed": { "zh-Hant": "讀不到這台電腦的回報，不知道 pi 登入了哪幾家。等一下會自動再讀。", "en": "Couldn't read this computer's report, so pi's sign-ins are unknown. It will try again shortly." },
   "pi_logins.away_offline": { "zh-Hant": "離線，看不到狀態。", "en": "Offline, so the status is not available." },
   "pi_logins.away_unlisted": { "zh-Hant": "看不到這台電腦的 pi 登入了哪幾家：可能都還沒登入，或那台還在查。", "en": "Can't see which providers pi is signed in to on this computer. There may be none yet, or it is still checking." },
