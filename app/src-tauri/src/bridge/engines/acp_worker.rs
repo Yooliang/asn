@@ -94,6 +94,9 @@ pub trait Driver: Send + Sync {
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
     }
+    fn background(&self) -> Vec<super::acp_aside::Work> {
+        vec![]
+    }
     fn take_spent(&self) -> Option<Spent> {
         None
     }
@@ -361,6 +364,10 @@ impl Worker {
     }
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
+    }
+    pub fn background(&self) -> Vec<super::acp_aside::Work> {
+        let driver = self.st.lock().unwrap().driver.clone();
+        driver.map(|d| d.background()).unwrap_or_default()
     }
     pub fn spent(&self) -> Option<(String, Spent)> {
         let talk = self.session_id();

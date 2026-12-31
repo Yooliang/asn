@@ -436,6 +436,7 @@
   "partner.op_rename_not_sent": "上一次改名還在做，這次沒有送出。等它做完再試。",
   "partner.op_rename_queued": "已排隊：它做完這一輪才會改名，沒改成不會另外通知。",
   "partner.op_rename_queued_told": "已排隊：它做完這一輪才會改名，沒改成會在對話裡告訴你。",
+  "partner.tasks_running": "背景工作 {n} 件",
   "partner.what_effort": "切換思考強度為 {effort}",
   "partner.what_model_effort": "切換模型為 {model}、思考強度為 {effort}",
   "photo.downloading": "下載中…",

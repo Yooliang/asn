@@ -7,12 +7,14 @@
 //! #1368：每筆多一個 st（run＝在跑／idle＝閒置，白名單，其他或缺一律當在跑）；回傳 count 只算在跑的、idle 另給閒置件數
 //! （新版外掛 detail 是「背景工作 N 件・閒置 M 件」；沒有「閒置」那段就是 0）。
 use super::console;
+use crate::bridge::engines::acp_aside::Work;
 use crate::bridge::roster::{valid_sid, MOD_BUSY_MAX_AGE_MS};
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 const MAX_BYTES: u64 = 16 * 1024;
 const MAX_ITEMS: usize = 20;
@@ -158,10 +160,29 @@ use crate::heartbeat::now_ms;
 
 use super::subagents::alive;
 
+static TOLD: Mutex<Vec<(u32, Vec<TaskItem>)>> = Mutex::new(Vec::new());
+
+pub(crate) fn set_told(list: impl IntoIterator<Item = (u32, Vec<Work>)>) {
+    let items = |all: Vec<Work>| all.into_iter().map(|w| TaskItem { id: w.id, description: w.name, kind: w.kind, st: ST_RUN.into() }).collect();
+    let told = list.into_iter().filter(|(pid, _)| *pid != 0).map(|(pid, all)| (pid, items(all))).collect();
+    *TOLD.lock().unwrap_or_else(|e| e.into_inner()) = told;
+}
+
+fn told_of(pid: u32) -> Option<Value> {
+    let told = TOLD.lock().unwrap_or_else(|e| e.into_inner());
+    let (_, items) = told.iter().find(|(p, _)| *p == pid)?;
+    Some(json!({ "ok": true, "known": true, "count": items.len(), "idle": 0, "items": items.iter().take(MAX_ITEMS).collect::<Vec<_>>() }))
+}
+
 pub fn tasks_query(req: TasksReq) -> Result<Value, String> {
+    if let Some(told) = req.window.as_ref().and_then(|w| w.as_ref().ok()).and_then(|pid| told_of(*pid)) {
+        return Ok(told);
+    }
     Ok(query_with(crate::claude_dirs::session_dirs(), &status_dir(), req.window.and_then(Result::ok), alive, now_ms()))
 }
 
+#[cfg(test)]
+mod told_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -90,6 +90,10 @@ impl Worker {
                 let before = std::mem::replace(&mut s.asides.open, open.clone());
                 before.iter().filter(|id| !open.contains(id)).for_each(|id| self.tell_open(id, false));
                 open.iter().filter(|id| !before.contains(id)).for_each(|id| self.tell_open(id, true));
+                drop(s);
+                if self.i.events.send(EngineEvent::RosterChanged("acp")).is_err() {
+                    self.log("the number of background tasks changed but the roster was not told");
+                }
             }
             Aside::Lost(tasks) => {
                 let mut told: Vec<Job> = vec![];
