@@ -1,0 +1,241 @@
+use super::*;
+use crate::bridge::engines::{EventTx, PidBook};
+use crate::launch::term_port::{TermListed, TermPort, ViewMeta};
+use crate::launch::typing::samples::{boxed, generating, idle};
+use std::collections::HashMap;
+use std::sync::atomic::AtomicU64;
+use std::time::Duration;
+use tokio::sync::mpsc::UnboundedReceiver;
+
+#[derive(Default)]
+struct Terminals {
+    rows: Mutex<Vec<(String, String)>>,
+    screens: Mutex<HashMap<String, Vec<String>>>,
+    sent: Mutex<Vec<(String, String)>>,
+}
+
+impl Terminals {
+    fn open(&self, id: &str, name: &str) {
+        self.rows.lock().unwrap().push((id.into(), name.into()));
+        self.show(id, &[idle()]);
+    }
+
+    fn end(&self, id: &str) {
+        self.rows.lock().unwrap().retain(|(row, _)| row != id);
+    }
+
+    fn show(&self, id: &str, screens: &[String]) {
+        self.screens.lock().unwrap().insert(id.into(), screens.to_vec());
+    }
+
+    fn accepts(&self, id: &str, text: &str) {
+        self.show(id, &[idle(), holding(text), idle()]);
+    }
+
+    fn sent(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.sent.lock().unwrap())
+    }
+}
+
+impl TermPort for Terminals {
+    fn term_id_of(&self, _title: &str) -> Result<String, String> {
+        Err("用不到".into())
+    }
+    fn list(&self) -> Vec<TermListed> {
+        Vec::new()
+    }
+    fn text(&self, id: &str) -> Result<String, String> {
+        let mut screens = self.screens.lock().unwrap();
+        let queue = screens.get_mut(id).ok_or("讀不到畫面")?;
+        Ok(if queue.len() > 1 { queue.remove(0) } else { queue[0].clone() })
+    }
+    fn meta(&self, _id: &str, _max_age: Duration) -> Result<ViewMeta, String> {
+        Err("用不到".into())
+    }
+    fn send(&self, id: &str, data: &str, _paste: bool) -> Result<(), String> {
+        self.sent.lock().unwrap().push((id.into(), data.into()));
+        Ok(())
+    }
+    fn stop(&self, _id: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+impl AgentTerms for Terminals {
+    fn agent_terms(&self, profile: &str) -> Vec<AgentTerm> {
+        assert_eq!(profile, "agy");
+        self.rows.lock().unwrap().iter().map(|(id, name)| AgentTerm { id: id.clone(), name: name.clone(), cwd: "D:/x".into(), partner_id: None, started_ms: Some(7) }).collect()
+    }
+}
+
+struct Rig {
+    dir: tempfile::TempDir,
+    terms: Arc<Terminals>,
+    now: Arc<AtomicU64>,
+    engine: TypedEngine,
+    events: UnboundedReceiver<EngineEvent>,
+}
+
+fn engine_in(dir: &std::path::Path, terms: &Arc<Terminals>, now: &Arc<AtomicU64>, events: EventTx) -> TypedEngine {
+    let at = dir.to_path_buf();
+    let ctx = EngineCtx { log: Arc::new(|_| {}), work_dir: at.clone(), home: at.clone(), agents_file: at.join("a.json"), env: Arc::new(vec![]), events, notify: Arc::new(|_| {}), pids: PidBook::new(&at), data_dir: None, handoff_dir: None };
+    let clock = now.clone();
+    TypedEngine::new(ctx, AGY, terms.clone(), Arc::new(move || clock.load(Ordering::SeqCst)), Arc::new(|| {}))
+}
+
+impl Rig {
+    fn new() -> Rig {
+        let dir = tempfile::tempdir().unwrap();
+        let terms = Arc::new(Terminals::default());
+        terms.open("t1", "小明");
+        let now = Arc::new(AtomicU64::new(1_000));
+        let (tx, events) = tokio::sync::mpsc::unbounded_channel();
+        let engine = engine_in(dir.path(), &terms, &now, tx);
+        Rig { dir, terms, now, engine, events }
+    }
+
+    fn step(&mut self) -> Vec<EngineEvent> {
+        self.engine.0.step();
+        std::iter::from_fn(|| self.events.try_recv().ok()).collect()
+    }
+
+    fn wait(&self, ms: u64) {
+        self.now.fetch_add(ms, Ordering::SeqCst);
+    }
+}
+
+fn holding(text: &str) -> String {
+    boxed("", &format!("> {text}"), "")
+}
+
+fn typed(term: &str, text: &str) -> Vec<(String, String)> {
+    vec![(term.into(), text.into()), (term.into(), "\r".into())]
+}
+
+fn sent(id: &str) -> EngineEvent {
+    EngineEvent::Sent(id.into())
+}
+
+#[test]
+fn _8955_忙碌時排著不打_閒了才打_確認送出才回報() {
+    let mut rig = Rig::new();
+    rig.terms.show("t1", &[generating()]);
+    rig.engine.deliver("m1", "小明", "嗨").unwrap();
+    assert_eq!(rig.step(), []);
+    assert_eq!(rig.terms.sent(), []);
+    rig.terms.accepts("t1", "嗨");
+    assert_eq!(rig.step(), [sent("m1")]);
+    assert_eq!(rig.terms.sent(), typed("t1", "嗨"));
+    assert_eq!(rig.step(), []);
+    assert_eq!(rig.terms.sent(), []);
+}
+
+#[test]
+fn _8955_一個視窗一次一封_照順序_別的視窗不受影響_同一封不排兩次() {
+    let mut rig = Rig::new();
+    rig.terms.open("t2", "小華");
+    rig.terms.accepts("t1", "一");
+    rig.terms.accepts("t2", "甲");
+    for (id, to, text) in [("m1", "小明", "一"), ("m2", "小明", "二"), ("m1", "小明", "一"), ("m3", "小華", "甲")] {
+        rig.engine.deliver(id, to, text).unwrap();
+    }
+    assert_eq!(rig.step(), [sent("m1"), sent("m3")]);
+    assert_eq!(rig.terms.sent(), [typed("t1", "一"), typed("t2", "甲")].concat());
+    rig.terms.accepts("t1", "二");
+    assert_eq!(rig.step(), [sent("m2")]);
+    assert_eq!(rig.step(), []);
+}
+
+#[test]
+fn _8955_沒有這個名字或同名兩個_當場回錯() {
+    let rig = Rig::new();
+    assert!(rig.engine.deliver("m1", "沒這人", "嗨").unwrap_err().contains("找不到"));
+    rig.terms.open("t2", "小明");
+    assert!(rig.engine.deliver("m1", "小明", "嗨").unwrap_err().contains("兩個"));
+}
+
+#[test]
+fn _8955_一直打不進去_超過三十分鐘回報原因_不再打() {
+    let mut rig = Rig::new();
+    rig.terms.show("t1", &[generating()]);
+    rig.engine.deliver("m1", "小明", "嗨").unwrap();
+    rig.wait(PATIENCE_MS - 1);
+    assert_eq!(rig.step(), []);
+    rig.wait(1);
+    assert_eq!(rig.step(), [EngineEvent::Fail("m1".into(), "等了 30 分鐘還是打不進它的終端：它正在忙".into())]);
+    rig.terms.accepts("t1", "嗨");
+    assert_eq!(rig.step(), []);
+    assert_eq!(rig.terms.sent(), []);
+}
+
+#[test]
+fn _8955_視窗結束了_畫面看似閒著也不打() {
+    let mut rig = Rig::new();
+    rig.engine.deliver("m1", "小明", "嗨").unwrap();
+    rig.terms.end("t1");
+    assert_eq!(rig.step(), []);
+    assert_eq!(rig.terms.sent(), []);
+    rig.wait(PATIENCE_MS);
+    assert!(matches!(&rig.step()[..], [EngineEvent::Fail(_, why)] if why.contains(GONE_WINDOW)));
+}
+
+#[test]
+fn _8955_按了enter才跳框_回報不確定一次_不重打() {
+    let mut rig = Rig::new();
+    rig.terms.show("t1", &[idle(), holding("嗨"), "  ↑/↓ Navigate\n".into()]);
+    rig.engine.deliver("m1", "小明", "嗨").unwrap();
+    assert_eq!(rig.step(), [EngineEvent::Fail("m1".into(), unsure("畫面上有選單"))]);
+    assert_eq!(rig.terms.sent(), typed("t1", "嗨"));
+    assert_eq!(rig.step(), []);
+}
+
+#[test]
+fn _8955_字還留在框裡就超時_說不確定而不是沒打進去() {
+    let mut rig = Rig::new();
+    rig.terms.show("t1", &[idle(), holding("嗨 加了字")]);
+    rig.engine.deliver("m1", "小明", "嗨").unwrap();
+    assert_eq!(rig.step(), []);
+    rig.wait(PATIENCE_MS);
+    assert_eq!(rig.step(), [EngineEvent::Fail("m1".into(), unsure("輸入框裡已經有字"))]);
+}
+
+#[test]
+fn _8955_重啟後打到一半的那封_不重打() {
+    let rig = Rig::new();
+    std::fs::write(rig.dir.path().join("typed-screen-mails.json"), r#"{"m1":{"state":"typing","at":1000}}"#).unwrap();
+    let (tx, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let restarted = engine_in(rig.dir.path(), &rig.terms, &rig.now, tx);
+    restarted.deliver("m1", "小明", "嗨").unwrap();
+    restarted.0.step();
+    assert!(matches!(events.try_recv(), Ok(EngineEvent::Fail(id, why)) if id == "m1" && why.contains("不重打")));
+    assert_eq!(rig.terms.sent(), []);
+}
+
+#[test]
+fn _8955_定時檢查自己會把排著的信打出去() {
+    let mut rig = Rig::new();
+    rig.terms.accepts("t1", "嗨");
+    rig.engine.deliver("m1", "小明", "嗨").unwrap();
+    rig.engine.poll();
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        match rig.events.try_recv() {
+            Ok(event) => break assert_eq!(event, sent("m1")),
+            Err(e) => assert!(std::time::Instant::now() < until, "{e}"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[tokio::test]
+async fn _8955_名單列出活著的終端_認得出忙閒() {
+    let rig = Rig::new();
+    let seen = |ws: Vec<Window>| ws.iter().map(|w| (w.name.clone(), w.engine.clone(), w.status.clone())).collect::<Vec<_>>();
+    let row = |status: Option<&str>| vec![("小明".to_string(), "agy-term".to_string(), status.map(str::to_string))];
+    for (screen, status) in [(idle(), Some("idle")), (generating(), Some("busy")), ("看不懂".to_string(), None)] {
+        rig.terms.show("t1", &[screen]);
+        assert_eq!(seen(rig.engine.list().await.unwrap()), row(status));
+    }
+    rig.terms.end("t1");
+    assert_eq!(seen(rig.engine.list().await.unwrap()), []);
+}

@@ -32,6 +32,8 @@ pub mod pi_control;
 pub mod pi_adopt;
 pub mod pi_args;
 pub mod rpc;
+#[cfg(all(test, desktop))]
+pub mod term_typed;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]

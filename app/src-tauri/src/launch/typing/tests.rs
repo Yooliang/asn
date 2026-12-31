@@ -3,6 +3,7 @@ use super::grok::Grok;
 use super::samples::*;
 use super::*;
 use crate::launch::term_port::{TermListed, ViewMeta};
+use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -13,6 +14,8 @@ struct Fake {
     sent: RefCell<Vec<(String, bool)>>,
     refuse_paste: bool,
     refuse_enter: bool,
+    book_file: Option<std::path::PathBuf>,
+    book_at_paste: RefCell<String>,
 }
 
 impl Fake {
@@ -43,6 +46,9 @@ impl TermPort for Fake {
     fn send(&self, _id: &str, data: &str, paste: bool) -> Result<(), String> {
         if (paste && self.refuse_paste) || (!paste && self.refuse_enter) {
             return Err("送不進終端".into());
+        }
+        if let (true, Some(file)) = (paste, &self.book_file) {
+            *self.book_at_paste.borrow_mut() = std::fs::read_to_string(file).unwrap_or_default();
         }
         self.sent.borrow_mut().push((data.to_string(), paste));
         Ok(())
@@ -214,6 +220,70 @@ fn _8955_記號簿讀不懂_不打() {
     std::fs::write(desk.dir.path().join(BOOK_FILE), "壞掉").unwrap();
     let port = Fake::showing(&[idle()]);
     assert!(matches!(desk.run(&port, "m1", "嗨"), Typed::Skipped(why) if why.contains(BOOK_FILE)));
+    assert!(port.sent().is_empty());
+}
+
+#[test]
+fn _8955_貼上的當下記號檔已經是打到一半() {
+    let desk = Desk::new();
+    let port = Fake { book_file: Some(desk.dir.path().join(BOOK_FILE)), ..Fake::showing(&[idle(), holding("嗨"), idle()]) };
+    assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Sent);
+    let at_paste: Value = serde_json::from_str(&port.book_at_paste.borrow()).unwrap();
+    assert_eq!(at_paste["m1"]["state"], "typing");
+}
+
+fn leave_in_box(desk: &Desk, text: &str) {
+    let busy_holding = generating().replace("\n>\n", &format!("\n> {text}\n"));
+    let port = Fake::showing(&[idle(), busy_holding]);
+    assert_eq!(desk.run(&port, "m1", text), skipped(NOT_CONFIRMED));
+    assert_eq!(port.sent(), [pasted(text)]);
+}
+
+#[test]
+fn _8955_字留在輸入框_之後只按enter_不再貼一次() {
+    let desk = Desk::new();
+    leave_in_box(&desk, "嗨");
+    let port = Fake::showing(&[holding("嗨"), generating()]);
+    assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Sent);
+    assert_eq!(port.sent(), [enter()]);
+}
+
+#[test]
+fn _8955_留在框裡的字被人送出或清掉_回不確定_不再貼() {
+    for empty in [idle(), generating()] {
+        let desk = Desk::new();
+        leave_in_box(&desk, "嗨");
+        for _ in 0..2 {
+            let port = Fake::showing(std::slice::from_ref(&empty));
+            assert!(matches!(desk.run(&port, "m1", "嗨"), Typed::Unsure(_)));
+            assert!(port.sent().is_empty());
+        }
+    }
+}
+
+#[test]
+fn _8955_留在框裡的字被改過_等著_不按enter() {
+    let desk = Desk::new();
+    leave_in_box(&desk, "嗨");
+    let port = Fake::showing(&[holding("嗨 我再補一句")]);
+    assert_eq!(desk.run(&port, "m1", "嗨"), skipped("輸入框裡已經有字"));
+    assert!(port.sent().is_empty());
+    assert!(open_book(desk.dir.path(), 1_000).get("m1").is_some_and(|m| m.held));
+}
+
+#[test]
+fn _8955_字比確認晚出現在框裡_下次直接按enter() {
+    let desk = Desk::new();
+    assert_eq!(desk.run(&Fake::showing(&[idle()]), "m1", "嗨"), skipped(NOT_CONFIRMED));
+    let port = Fake::showing(&[holding("嗨"), idle()]);
+    assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Sent);
+    assert_eq!(port.sent(), [enter()]);
+}
+
+#[test]
+fn _8955_框裡只是別人貼的一大段_沒打過的信不按enter() {
+    let port = Fake::showing(&[boxed("", "> [Pasted text #1 +2 lines]", MODEL)]);
+    assert_eq!(Desk::new().run(&port, "m1", THREE_LINES), skipped("輸入框裡已經有字"));
     assert!(port.sent().is_empty());
 }
 
