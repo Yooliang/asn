@@ -39,6 +39,7 @@ h1 { font-size: 15px; font-weight: 700; white-space: nowrap; }
 .headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; margin: 8px 0 4px; }
 .figure { white-space: nowrap; font-size: 20px; font-weight: 700; }
 .figure b { font-size: 80px; line-height: 1; margin-right: 5px; font-variant-numeric: tabular-nums; }
+.figure small { display: block; font-size: 15px; font-weight: 400; color: var(--display-2); white-space: normal; }
 .figure.lit { color: var(--run); }
 .figure.is-old { opacity: .5; }
 .verdict { font-size: 16px; line-height: 1.5; min-height: 1.5em; }

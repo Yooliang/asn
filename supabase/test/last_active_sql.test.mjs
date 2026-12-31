@@ -47,8 +47,7 @@ const P1 = 'p_00000000000000000001'
 const P2 = 'p_00000000000000000002'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', name text, kind text default 'claude', machine text,
       last_seen_at timestamptz default now(), claude_mod jsonb, claude_mod_at timestamptz, avatar text, avatar_updated_at timestamptz);
@@ -59,9 +58,9 @@ async function boot() {
     create table relay.asn_presence(node text, window_name text, version text, status text, psm text, updated_at timestamptz default now());
     insert into relay.nodes(id, tenant_id, name) values ('H', '${T1}', '家用機'), ('W', '${T1}', '工作機');
     insert into relay.partners(partner_id, node, current_name) values ('${P1}', 'H', '小文'), ('${P2}', 'H', null);
-    insert into relay.roster(node, name, status) values ('H', '小文', 'idle'), ('H', '沒夥伴ID的視窗', 'idle');`)
-  await db.exec(mig)
-  return db
+    insert into relay.roster(node, name, status) values ('H', '小文', 'idle'), ('H', '沒夥伴ID的視窗', 'idle');`]
+  steps.push(mig)
+  return track(await PGlite.after(steps))
 }
 const touch = async (db, node, agent) => (await db.query('select public.asn_relay_touch_active($1,$2) r', [node, agent])).rows[0].r
 const at = async (db, sql, args = []) => (await db.query(sql, args)).rows[0].t

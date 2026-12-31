@@ -39,13 +39,12 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const U2 = '22222222-2222-2222-2222-222222222222'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid);
     create function public.asn_user_owns_node(p_user uuid, p_node text) returns boolean language sql stable as
       $$ select p_user is not null and exists (select 1 from relay.nodes n where n.id = p_node and n.status = 'active' and n.owner_user = p_user) $$;
-    insert into relay.nodes(id, owner_user) values ('PH', '${U1}'), ('PC', '${U1}'), ('OT', '${U2}');`)
-  await db.exec(sql)
+    insert into relay.nodes(id, owner_user) values ('PH', '${U1}'), ('PC', '${U1}'), ('OT', '${U2}');`, sql]
+  const db = track(await PGlite.after(steps))
   const sync = async (actor, user, marks) => (await db.query('select public.asn_relay_read_sync($1,$2,$3::jsonb) r', [actor, user, JSON.stringify(marks)])).rows[0].r
   return { db, sync }
 }
