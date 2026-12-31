@@ -8,13 +8,13 @@ const step = (k, f, d, s) => ({ k, f, d, s })
 const STEPS = [step('read', '報價單.xlsx', '', 'done'), step('web', '', '12 月 運費 價目', 'failed'), step('edit', '報價單.xlsx', '', 'done'), step('run', '', COMMAND, 'doing')]
 const run = more => ({ mail: ASKED, age: 95000, idle: 1000, took: null, n: STEPS.length, steps: STEPS, ...more })
 const RUNS = {
-  open: run(),
+  open: run({ age: 3_725_000 }),
   going: run({ age: 50000, n: 3, steps: [STEPS[0], STEPS[1], { ...STEPS[2], s: 'doing' }] }),
   still: run({ age: 200000, idle: 130000 }),
   start: run({ age: 2000, idle: 2000, n: 0, steps: [] }),
   done: run({ took: 108000, steps: STEPS.map(s => (s.s === 'doing' ? { ...s, s: 'done' } : s)) }),
 }
-const HEADS = { open: ['正在執行指令', '第 4 步・1 分 35 秒'], going: ['正在改「報價單.xlsx」', '第 3 步・5'], still: ['正在執行指令', '第 4 步・2 分鐘沒有新動作'], start: ['收到了，正在想怎麼做', ' 秒'] }
+const HEADS = { open: ['正在執行指令', '第 4 步・1 小時 2 分'], going: ['正在改「報價單.xlsx」', '第 3 步・5'], still: ['正在執行指令', '第 4 步・2 分鐘沒有新動作'], start: ['收到了，正在想怎麼做', ' 秒'] }
 const asked = { id: ASKED, dir: 'me', body: '報價單的運費改成 12 月的新價格，改完跟我說', created_at: '2026-12-31T01:00:00Z', delivered_at: '2026-12-31T01:00:01Z', acked_at: '2026-12-31T01:00:02Z' }
 const answer = { id: ANSWER, dir: 'them', reply_to: ASKED, body: '改好了。運費照 12 月的價目換成新價格，總金額重新算過。', created_at: '2026-12-31T01:02:00Z' }
 const HERE = { window_name: '測試機', old_names: [], error: null, needs_login: false, has_node: true, last_login: null, shot: false, poll_ms: 600000, roster_ms: 600000, version: '0.0.0' }

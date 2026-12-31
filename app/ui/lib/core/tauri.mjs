@@ -98,6 +98,7 @@ export const desktopExtras = {
   autoResumeStatus: () => invoke('auto_resume_status'),
   partnerNoticesActive: () => invoke('partner_notices_active'),
   partnerNotices: () => invoke('partner_notices'),
+  missedModels: done => invoke('missed_models', { done: done ?? null }),
   termList: () => invoke('term_list'),
   termStatus: req => invoke('term_status', { req }),
   termRead: req => invoke('term_read', { req }),
