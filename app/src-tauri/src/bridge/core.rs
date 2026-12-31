@@ -71,7 +71,7 @@ mod windows_known;
 pub(crate) mod codex_known;
 pub(crate) mod marks;
 mod respond_gap;
-mod send_back_ops; mod letter_ways;
+mod send_back_ops; mod letter_ways; mod room_head;
 mod hand_again;
 mod seat_ops;
 mod roster_upload;

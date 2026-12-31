@@ -10,6 +10,7 @@ mod pi;
 mod renamed;
 mod report;
 mod respond;
+mod room_head;
 mod rooms_back;
 mod revoked;
 mod screen;
