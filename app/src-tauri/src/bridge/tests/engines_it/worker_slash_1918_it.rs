@@ -60,3 +60,16 @@ async fn _1918_背景夥伴_不是本人打的斜線_照舊當文字送() {
     h.wait("夥伴自己的回覆", |h| !h.fr.sent().is_empty()).await;
     assert!(!bodies(&h)[0].contains("它在背景跑"), "{:?}", bodies(&h));
 }
+
+#[tokio::test]
+async fn _1918_背景夥伴_斜線指令的結果寄回原來的房間() {
+    let mut h = background().await;
+    h.fr.pair(&[("n:T/Gemini", "Gemini")]);
+    h.core.pull("startup", now()).await;
+    h.fr.say_to("n:T/Gemini", 1, crate::bridge::tests::ledger_it::letter(1, json!({ "to_agent": "Gemini", "trust": "owner", "from_agent": "u:3cda66252c34", "sender_display": "擁有者", "body": "/compact" })));
+    h.core.pull("test", now()).await;
+    let sent = |h: &EH| h.fr.st.lock().unwrap().dm.posts.clone();
+    h.wait("寄進房間的說明", |h| !sent(h).is_empty()).await;
+    assert_eq!((&sent(&h)[0]["reply_to"], &sent(&h)[0]["from_agent"]), (&json!(1), &json!("Gemini")));
+    assert!(h.fr.st.lock().unwrap().sent.is_empty(), "不走舊的寄法");
+}
