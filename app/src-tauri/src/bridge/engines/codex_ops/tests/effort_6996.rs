@@ -80,3 +80,21 @@ fn issue_6996_對話檔最後一筆的模型與思考強度() {
     assert_eq!(read(set.to_string() + &turn(r#"{"model":"gpt-6-luna","effort":"low"}"#)), Some(now("gpt-6-luna", Some("low"))));
     assert_eq!(read(turn(r#"{"approval_policy":"never"}"#)), None, "沒寫型號就是不知道，不猜");
 }
+
+#[test]
+fn issue_6996_自己打指令開的視窗_選項連同後面的值一起留_開場的話和接哪一段的旗標不帶() {
+    let again = |line: &[&str]| rewrite_args(&v(line), "T", "M", Some("high")).join(" ");
+    let end = "-m M -c model_reasoning_effort=high resume T";
+    for (line, want) in [
+        (vec!["codex", "resume", "--last"], format!("codex {end}")),
+        (vec!["codex", "resume", "--last", "-C", "D:/x", "--all"], format!("codex -C D:/x {end}")),
+        (vec!["codex", "resume", "-a", "never", "-mold", "t-old"], format!("codex -a never {end}")),
+        (vec!["codex", "resume", "t-old", "--search", "-s", "read-only", "先修這個"], format!("codex --search -s read-only {end}")),
+        (vec!["codex", "-p", "work", "先修這個"], format!("codex -p work {end}")),
+        (vec!["codex", "-i", "a.png", "b.png", "--no-alt-screen", "--image=c.png"], format!("codex --no-alt-screen {end}")),
+        (vec!["codex", "--worktree", "fork", "t-old", "--sandbox=read-only"], format!("codex --sandbox=read-only {end}")),
+        (vec!["node", "C:/x/codex.js", "resume", "t-old", "--add-dir", "D:/y"], format!("node C:/x/codex.js --add-dir D:/y {end}")),
+    ] {
+        assert_eq!(again(&line), want, "{line:?}");
+    }
+}

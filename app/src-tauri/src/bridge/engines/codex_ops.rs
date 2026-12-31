@@ -63,43 +63,35 @@ pub fn current_effort(args: &[String]) -> Option<String> {
     (1..args.len()).filter_map(|i| effort_at(args, i)).last().map(|(e, _)| e.to_string())
 }
 
+const WITH_VALUE: [&str; 17] = ["-c", "--config", "--enable", "--disable", "--remote", "--remote-auth-token-env", "--env", "--local-provider", "-p", "--profile", "-s", "--sandbox", "-C", "--cd", "--add-dir", "-a", "--ask-for-approval"];
+const FIRST_OPEN_ONLY: [&str; 4] = ["--last", "--all", "--include-non-interactive", "--worktree"];
+
+fn asks_model(a: &str) -> bool {
+    a == "--model" || a.starts_with("--model=") || (a.starts_with("-m") && !a.starts_with("--"))
+}
+
+fn attaches_image(a: &str) -> bool {
+    a.starts_with("--image") || (a.starts_with("-i") && !a.starts_with("--"))
+}
+
 pub fn rewrite_args(args: &[String], resume_to: &str, model: &str, effort: Option<&str>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::with_capacity(args.len() + 5);
-    let mut i = 0;
+    let program = if args.first().is_some_and(|a| matches!(exe_stem(a).as_str(), "node" | "bun")) { 2 } else { 1 };
+    let mut out: Vec<String> = args.iter().take(program).cloned().collect();
+    let mut i = program;
     while i < args.len() {
-        let a = &args[i];
-        if i > 0 && (a == "-m" || a == "--model") {
-            i += 2;
-            continue;
+        let a = args[i].as_str();
+        let taken = if WITH_VALUE.contains(&a) || a == "-m" || a == "--model" { 2 } else { 1 };
+        let first_words = !a.starts_with('-') || a == "-" || attaches_image(a);
+        if !first_words && !asks_model(a) && !FIRST_OPEN_ONLY.contains(&a) && effort_at(args, i).is_none() {
+            out.extend(args[i..].iter().take(taken).cloned());
         }
-        if i > 0 && a.starts_with("--model=") {
-            i += 1;
-            continue;
-        }
-        if let Some((_, taken)) = effort_at(args, i).filter(|_| i > 0) {
-            i += taken;
-            continue;
-        }
-        out.push(a.clone());
-        i += 1;
+        i += taken;
     }
-    let mut add = vec!["-m".to_string(), model.to_string()];
+    out.extend(["-m".to_string(), model.to_string()]);
     if let Some(e) = effort {
-        add.extend(["-c".to_string(), format!("{EFFORT_KEY}={e}")]);
+        out.extend(["-c".to_string(), format!("{EFFORT_KEY}={e}")]);
     }
-    let rest = match out.iter().position(|a| a == "resume") {
-        Some(at) => {
-            let after = out.split_off(at);
-            let target = after.iter().skip(1).position(|a| !a.starts_with('-')).map(|i| i + 1);
-            let flags: Vec<String> = after.iter().enumerate().skip(1).filter(|(i, _)| target.is_none_or(|t| *i < t)).map(|(_, a)| a.clone()).collect();
-            let tail: Vec<String> = target.map(|t| after[t + 1..].iter().skip_while(|a| !a.starts_with('-')).cloned().collect()).unwrap_or_default();
-            [flags, tail].concat()
-        }
-        None => vec![],
-    };
-    out.extend(add);
     out.extend(["resume".to_string(), resume_to.to_string()]);
-    out.extend(rest);
     out
 }
 
@@ -440,7 +432,7 @@ mod tests {
         let b = v(&["codex", "-s", "x", "resume", "t-1"]);
         assert_eq!(rewrite_args(&b, "t-1", "m", None), v(&["codex", "-s", "x", "-m", "m", "resume", "t-1"]));
         let c = v(&["codex", "chat"]);
-        assert_eq!(rewrite_args(&c, "t-9", "m", None), v(&["codex", "chat", "-m", "m", "resume", "t-9"]), "沒有 resume 就補上，保證接續同一段對話");
+        assert_eq!(rewrite_args(&c, "t-9", "m", None), v(&["codex", "-m", "m", "resume", "t-9"]), "沒有 resume 就補上；當初開窗的第一句話不再送一次");
         assert_eq!(rewrite_args(&v(&["-m"]), "t", "m", None)[0], "-m", "第一個字（程式本身）不當旗標");
     }
 
