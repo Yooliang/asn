@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(super) const CLOSED_PORTS: std::ops::Range<u16> = 20000..32000;
 
-pub(super) fn closed_port() -> u16 {
+pub(crate) fn closed_port() -> u16 {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let span = u64::from(CLOSED_PORTS.end - CLOSED_PORTS.start);
     let start = u64::from(std::process::id()) * 2_654_435_761 % span;
@@ -51,7 +51,38 @@ fn 假後台不再先綁0號埠又放掉_一律改拿測試用的關閉埠() {
         for host in [r#""127.0.0.1:0""#, r#"("127.0.0.1",0)"#] {
             let bad = format!("bind({host}).unwrap().local_addr().unwrap().port()");
             assert!(!src.contains(&bad), "{} 又用了「綁 0 號埠拿到號碼就放掉」：放掉之後別的測試可能拿到同一個埠，改用 closed_port()", path.display());
+            assert!(!only_for_its_number(&src, host), "{} 有一段綁了 0 號埠，只拿走號碼就放掉：改用 closed_port()", path.display());
         }
     }
     assert!(seen >= 10, "relay 資料夾只讀到 {seen} 個檔，路徑可能錯了");
+}
+
+fn only_for_its_number(squeezed: &str, host: &str) -> bool {
+    let next = |after: &str| after.split(';').next().is_some_and(|s| s.contains("port()}") || s.contains("port())}"));
+    squeezed.split(&format!("bind({host}).unwrap();")).skip(1).any(next)
+}
+
+fn lets_go_of_auto_port(src: &str) -> Vec<String> {
+    let whole = |f: &&str| f.contains("drop(l);") && ["bind(\"127.0.0.1:0\")", "bind((\"127.0.0.1\", 0))", "= local();"].iter().any(|b| f.contains(b));
+    src.split("\nfn ").flat_map(|p| p.split("\nasync fn ")).flat_map(|p| p.split("\npub(super) fn ")).flat_map(|p| p.split("\npub(crate) fn ")).filter(whole).map(|f| f.split('(').next().unwrap_or("").to_string()).collect()
+}
+
+#[test]
+fn _3031_聽到一半要關掉的假後台_也用測試用的關閉埠() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut seen = 0;
+    for dir in ["relay", "bridge/tests"] {
+        for e in std::fs::read_dir(src.join(dir)).unwrap() {
+            let path = e.unwrap().path();
+            if path.extension().is_none_or(|x| x != "rs") || path.ends_with("closed_port_3031_tests.rs") { continue; }
+            seen += 1;
+            let bad = lets_go_of_auto_port(&std::fs::read_to_string(&path).unwrap());
+            assert!(bad.is_empty(), "{} 的 {bad:?} 關掉之後，別的測試可能拿到同一個埠：改用 closed_port()", path.display());
+        }
+    }
+    assert!(seen >= 60, "只讀到 {seen} 個檔，路徑可能錯了");
+    assert_eq!(lets_go_of_auto_port("x\nasync fn 甲() {\n    let l = local();\n    drop(l);\n}\nfn 乙() { drop(l); }\n"), ["甲"]);
+    let host = r#""127.0.0.1:0""#;
+    assert!(only_for_its_number(r#"letp={letl=bind("127.0.0.1:0").unwrap();l.local_addr().unwrap().port()};"#, host));
+    assert!(!only_for_its_number(r#"letl=bind("127.0.0.1:0").unwrap();letp=l.local_addr().unwrap().port();"#, host));
 }
