@@ -229,5 +229,5 @@ fn _9412_房間沒開成_那一列照列_說沒有開和原因_認不出是哪�
     let f = fx(&b.url(), None);
     let before = b.of("pair_open").len();
     let (c, out, _) = go(&f.env, &["who", "阿波", "--open-room"], "");
-    assert!(c == 0 && out.starts_with("T/阿波") && out.contains("房間沒有開") && out.contains("查群組") && b.of("pair_open").len() == before, "{c} {out}");
+    assert!(c == 0 && out.starts_with("T/阿波") && out.contains("房間沒有開") && out.contains("它沒有名字") && b.of("pair_open").len() == before, "{c} {out}");
 }
