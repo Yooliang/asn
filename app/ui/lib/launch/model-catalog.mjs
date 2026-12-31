@@ -1,5 +1,4 @@
-// 開新夥伴 UI 用模型清單（瀏覽器可載入；勿 import Node 模組）。
-// 與 shared/launcher-profiles.mjs 的 MODEL_CATALOG 保持同步（test/ui/partner.test.mjs 會比對）。
+import { t } from '../i18n/t.mjs'
 
 import { CLAUDE_ALIASES, CLAUDE_ALIAS_LABEL } from './remote-models.mjs'
 
@@ -10,8 +9,11 @@ export const MODEL_CATALOG = [
   { id: 'codex', toolId: 'codex', profileId: 'codex', label: 'Codex', mode: 'window', modeLabel: '開在 ASN 終端', channels: { term: { status: 'window', why: '開在 ASN 終端' }, acp: { status: 'no', why: 'Codex 不支援' }, pi: { status: 'untested', why: 'pi 有 openai-codex 提供者' } } },
   { id: 'gemini', toolId: 'agy', profileId: 'gemini', label: 'Gemini', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: '可以開在 ASN 終端，但收不到信' }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'untested', why: 'pi 可以用 Google AI Ultra 訂閱或 Gemini 金鑰' } } },
   { id: 'grok', toolId: 'grok', profileId: 'grok', label: 'Grok', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: '可以開在 ASN 終端，但收不到信' }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'untested', why: 'pi 有 xai 提供者' } } },
+  { id: 'muse', toolId: 'muse', profileId: 'muse', label: 'Muse Code', mode: 'background', modeLabel: t('launch.own_mode'), listedOnly: true, channels: { term: { status: 'no', why: t('launch.background_only') }, acp: { status: 'ok', why: t('launch.own_background') }, pi: { status: 'untested', why: t('launch.muse_pi') } } },
   { id: 'pi', toolId: 'pi', profileId: 'pi', label: 'pi', mode: 'window', modeLabel: '開在 ASN 終端', foregroundOnly: true, channelOnly: true, channels: { term: { status: 'window', why: '開在 ASN 終端，靠 pi 擴充收發信' }, acp: { status: 'no', why: 'pi 不支援' }, pi: { status: 'ok', why: '可以切換提供者和模型' } } },
 ]
+
+export const rowsOffered = isListed => MODEL_CATALOG.filter(m => !m.listedOnly || isListed(m))
 
 export const isTermProfile = p => p?.mode === 'term' || (typeof p?.id === 'string' && MODEL_CATALOG.some(m => p.id === `${m.id}-term`))
 
@@ -91,7 +93,7 @@ export function customRunOptions(row) {
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1)
 export const CLAUDE_ALIAS_MODELS = Object.freeze(CLAUDE_ALIASES.map(id => Object.freeze({ id, family: id, label: capital(id) })))
 
-export const LAUNCH_MODEL_RUN = { claude: 'term', codex: 'term', gemini: 'acp' }
+export const LAUNCH_MODEL_RUN = { claude: 'term', codex: 'term', gemini: 'acp', muse: 'acp' }
 export const NO_ENGINE_NOTE = '這個啟動設定沒有寫明是哪一家，不能指定型號'
 const engineAccepts = (vendorId, run, engine) => run === 'acp' || engine === vendorId
 export function launchModelChoices(vendorId, run, { engine = '' } = {}) {

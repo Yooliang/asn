@@ -10,6 +10,7 @@ pub(super) fn is_own(profile: &str) -> bool {
 fn told(tool: &str) -> &'static str {
     match tool {
         "mcode" => crate::agent_tools::mcode_login_told(),
+        "muse" if crate::launch::profiles::muse_code_wanted() => crate::agent_tools::muse_login_told(),
         _ => "unknown",
     }
 }
