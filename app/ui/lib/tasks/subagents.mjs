@@ -1,6 +1,5 @@
 import { partnerEngine } from '../partner/partner-ops.mjs'
 
-/** 多久問一次（只在對話視窗開著時）。 */
 export const SUBAGENT_POLL_MS = 5000
 
 export const hasSubagents = engine => engine === 'claude' || engine === 'pi'
