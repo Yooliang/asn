@@ -30,6 +30,12 @@ fn _1918_pi_正在跑的子代理一件一件列_沒有在跑就是零件() {
 #[test]
 fn _1918_舊的_pi_擴充沒有回報子代理_說看不到_不說成沒有() {
     assert_eq!(ask(&registered(None), 4001), Some(None));
+    let answer = |tasks: Option<Value>| pi_answer(registered(tasks).path(), 4001, NOW + 5_000, &|_| Some(NOW - 60_000)).unwrap();
+    assert_eq!(answer(None)["known"], json!(false), "畫面寫現在看不到，不寫沒有");
+    let none = answer(Some(json!([])));
+    assert_eq!((&none["known"], &none["count"]), (&json!(true), &json!(0)));
+    let one = answer(Some(json!([{ "id": "t1", "name": "scout" }])));
+    assert_eq!((&one["known"], &one["count"], &one["items"][0]["description"]), (&json!(true), &json!(1), &json!("scout")));
 }
 
 #[test]

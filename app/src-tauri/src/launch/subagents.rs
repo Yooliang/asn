@@ -199,9 +199,13 @@ fn listed(all: Vec<Running>) -> Value {
     json!({ "ok": true, "known": true, "count": count, "items": items })
 }
 
+fn pi_answer(home: &Path, pid: u32, now_ms: u64, started: &dyn Fn(u32) -> Option<u64>) -> Option<Value> {
+    Some(pi_tasks(home, pid, now_ms, started)?.map_or_else(|| none(false), listed))
+}
+
 pub fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
-    if let Some(tasks) = req.window.as_ref().and_then(|w| w.as_ref().ok()).and_then(|pid| pi_tasks(&crate::identity::home_dir(), *pid, crate::heartbeat::now_ms(), &crate::heartbeat::process_started_ms)) {
-        return Ok(tasks.map_or_else(|| none(false), listed));
+    if let Some(answer) = req.window.as_ref().and_then(|w| w.as_ref().ok()).and_then(|pid| pi_answer(&crate::identity::home_dir(), *pid, crate::heartbeat::now_ms(), &crate::heartbeat::process_started_ms)) {
+        return Ok(answer);
     }
     Ok(query_with(crate::claude_dirs::session_dirs(), req.window.and_then(Result::ok), alive, SystemTime::now(), started_at))
 }

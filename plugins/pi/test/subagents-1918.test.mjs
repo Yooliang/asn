@@ -55,8 +55,19 @@ test('#1918 pi 的子代理一件一件列，做完就拿掉，整輪結束不�
   assert.deepEqual(s.tasks(), [], '中途停掉的也不留')
 })
 
-test('#1918 子代理名字：接力和單一件都認得，太長切短，最多列二十件', () => {
-  assert.deepEqual(subagentNames({ chain: [{ agent: 'a', task: 'x' }, { agent: 'b' }] }), ['a：x', 'b'])
+test('#1918 換到新的對話，上一段沒做完的子代理不帶過去', async t => {
+  const s = await open(t)
+  await s.fire('agent_start')
+  await s.fire('tool_execution_start', { toolCallId: 't1', toolName: 'subagent', args: { agent: 'scout' } })
+  assert.equal(s.tasks().length, 1)
+  await s.fire('session_start')
+  assert.deepEqual(s.tasks(), [])
+})
+
+test('#1918 子代理名字：接力一次只跑一步，列成一件；太長切短，最多列二十件', () => {
+  assert.deepEqual(subagentNames({ chain: [{ agent: 'a', task: 'x' }, { agent: 'b' }] }), ['a：x → b'])
+  assert.deepEqual(subagentNames({ tasks: [], chain: [{ agent: 'a', task: 'x' }] }), ['a：x'], '用不到的欄位填成空清單，也算沒填')
+  assert.deepEqual(subagentNames({ tasks: [], chain: [], agent: 'a', task: 'x' }), ['a：x'])
   assert.deepEqual([subagentNames({}), subagentNames(undefined)], [['subagent'], ['subagent']])
   assert.equal([...subagentNames({ agent: 'a', task: '字'.repeat(200) })[0]].length, 60)
   assert.equal(subagentNames({ tasks: Array(50).fill({ agent: 'a' }) }).length, 20)

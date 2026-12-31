@@ -112,8 +112,11 @@ const TASK_NAME_MAX = 60
 const TASKS_MAX = 20
 
 export function subagentNames(args) {
-  const many = [args?.tasks, args?.chain].find(Array.isArray)
-  return (many ?? [args]).slice(0, TASKS_MAX).map(t => cutChars([t?.agent, t?.task].filter(v => typeof v === 'string' && v.trim()).join('：').replace(/\s+/g, ' ').trim(), TASK_NAME_MAX) || 'subagent')
+  const filled = v => (Array.isArray(v) && v.length ? v : null)
+  const label = t => [t?.agent, t?.task].filter(v => typeof v === 'string' && v.trim()).join('：').replace(/\s+/g, ' ').trim()
+  const chain = filled(args?.chain)
+  const names = filled(args?.tasks)?.map(label) ?? [chain ? chain.map(label).filter(Boolean).join(' → ') : label(args)]
+  return names.slice(0, TASKS_MAX).map(name => cutChars(name, TASK_NAME_MAX) || 'subagent')
 }
 
 export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, thinking, context, totals, error, errorProvider, failedMails, subagents, at }) {
