@@ -47,7 +47,7 @@ fn listed(list: &str, version: &str) -> Vec<String> {
 
 pub fn checked(t: &Tool, part: &NativePart, tgz: &Path, m: &dyn Machine, fetch: &dyn Fetch) -> Result<Vec<u8>, Fail> {
     let bad = |raw: String| Fail::new(text(LANG, "npm.bad_part", &[("app", t.label)]), raw);
-    let inside = |name: &str| std::fs::File::open(tgz).map_err(|e| e.to_string()).and_then(|f| from_tgz(f, &format!("package/{name}"))).map_err(bad);
+    let inside = |path: &str| std::fs::File::open(tgz).map_err(|e| e.to_string()).and_then(|f| from_tgz(f, &format!("package/{path}"))).map_err(bad);
     let about: serde_json::Value = serde_json::from_slice(&inside("package.json")?).map_err(|e| bad(e.to_string()))?;
     let version = about["optionalDependencies"][part.package].as_str().filter(|v| plain_version(v)).ok_or_else(|| bad(format!("{} has no exact version", part.package)))?;
     let sums = listed(&String::from_utf8_lossy(&inside(part.list)?), version);
