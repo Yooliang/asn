@@ -12,14 +12,12 @@ const VERSION: u64 = 1;
 /// 固定編號鍵 → 選好的模型
 pub type Models = HashMap<WorkerKey, String>;
 
-/// 列 agy 可選模型最多等這麼久
 pub const AGY_MODELS_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub fn valid_model(m: &str) -> bool {
     crate::model_id::valid_model_id(m)
 }
 
-/// 檔案讀到哪裡（分法同對話帳本 acp_worker/store.rs）
 enum Disk {
     /// 讀成了，或沒有檔
     Usable(Models),

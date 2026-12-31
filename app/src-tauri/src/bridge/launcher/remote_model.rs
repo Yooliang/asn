@@ -84,7 +84,6 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, listed: &dyn 
     Ok(RemoteModel::Arg(m))
 }
 
-/// 工作者啟動成功後照它的固定編號鍵記下的型號，且跟請求指定的一致才算；沒有就 None
 pub fn confirmed_bg_model(work_dir: &Path, key: &WorkerKey, model: &str) -> Option<String> {
     let rec = super::engines::acp_models::read(&work_dir.join(super::engines::acp_models::MODELS_FILE)).ok()?;
     rec.get(key).filter(|m| m.as_str() == model).cloned()
