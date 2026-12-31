@@ -189,7 +189,7 @@ mod tests {
         let exe = bin.join(if cfg!(windows) { "grok.exe" } else { "grok" });
         std::fs::write(&exe, b"x").unwrap();
         assert_eq!(known_home_binary(&home, "grok"), Some(exe));
-        assert_eq!(known_home_binary(&home, "codex"), None, "只有 grok、claude 有這個固定位置");
+        assert_eq!(known_home_binary(&home, "codex"), None, "只有 grok、claude、muse 有這個固定位置");
         std::fs::remove_dir_all(&home).unwrap();
     }
 
