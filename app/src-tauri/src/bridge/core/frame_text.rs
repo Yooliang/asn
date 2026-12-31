@@ -90,6 +90,7 @@ impl Core {
             rules.clear();
         } else if runs_commands(said.engine) {
             rules.push(cli_rule(ledger, plugin));
+            rules.extend((!plugin).then(|| mail::send_how(None)));
         }
         let note = note.map(|(given, text)| {
             rules.push(text);
@@ -107,8 +108,7 @@ impl Core {
         if m.voice && !acts.contains(&"voice") {
             acts.push("voice");
         }
-        let own = (said.engine == "claude" && !said.plugin).then(|| mail::send_how(None)).into_iter().collect();
-        let (around, shown) = self.around(&said, &acts, own);
+        let (around, shown) = self.around(&said, &acts, vec![]);
         Shown { text: frame_write::mail_block(m, said.engine, said.plugin, around), ..shown }
     }
 
