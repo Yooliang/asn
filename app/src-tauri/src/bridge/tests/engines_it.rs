@@ -6,7 +6,7 @@ use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod codex_rename_8733_it; mod agy_steps_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it; mod codex_own_provider_9174_it;
-mod reply_id_it; mod half_done_it; mod long_reply_it; mod ledger; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
+mod reply_id_it; mod half_done_it; mod long_reply_it; mod ledger; mod acp_plan_it; mod acp_later_it; mod acp_tasks_1918_it; mod reopen_twice_it;
 mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it; mod bg_lost_7988_it; mod doing_9256_it; mod codex_lock_7822_it; mod codex_shared_7822_it; mod acp_spent_7808_it; mod shared_login_9185_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
@@ -1606,12 +1606,12 @@ async fn agy_遠端管理_重開保留對話_換班接手換新對話() {
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     let info = admin.info("Gemini").unwrap();
     assert_eq!((info["has_session"].clone(), info["load_session"].clone()), (json!(true), json!(true)));
-    // 回信寄出後工作者還在收尾（狀態仍是忙碌），這時重開／換班會被拒絕「工作者正在處理信件」：先等它閒下來（#994）
+    assert_eq!(info["compactions"], json!(0), "#6489：新對話的壓縮次數從 0 數起，詳情要帶這個數字，不是沒有這個欄位：{info}");
     wait_not_busy(&admin, "Gemini").await;
     admin.restart("Gemini").unwrap();
     h.put_pull(to_agent(2, "Gemini", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
-    assert!(h.bodies()[1].contains("[第2輪 full"), "{}", h.bodies()[1]);
+    assert!(h.bodies()[1].contains("[第2輪 full"), "{}", h.bodies()[1]); assert_eq!(admin.info("Gemini").unwrap()["compactions"], json!(0), "#6489：重開換了驅動，同一段對話的壓縮次數照帳本接著，不歸零也不消失");
     wait_not_busy(&admin, "Gemini").await;
     admin.new_chat("Gemini", "").unwrap();
     h.put_pull(to_agent(3, "Gemini", "三")).await;

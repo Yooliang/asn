@@ -94,6 +94,12 @@ pub trait Driver: Send + Sync {
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
     }
+    fn background(&self) -> Vec<super::acp_aside::Work> {
+        vec![]
+    }
+    fn compactions(&self) -> Option<u64> {
+        None
+    }
     fn take_spent(&self) -> Option<Spent> {
         None
     }
@@ -116,9 +122,9 @@ pub struct DriverArgs {
     pub env: Arc<Vec<(String, String)>>,
     pub log: Log,
     pub session_id: String,
+    pub compactions: Option<u64>,
     pub full_access: bool,
     pub guard: Arc<dyn Guard>,
-    /// 驅動的行程自己結束了（參數是 stderr 尾巴）
     pub on_exit: Arc<dyn Fn(String) + Send + Sync>,
     pub pids: Arc<PidBook>,
 }
@@ -364,6 +370,10 @@ impl Worker {
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
     }
+    pub fn background(&self) -> Vec<super::acp_aside::Work> {
+        let driver = self.st.lock().unwrap().driver.clone();
+        driver.map(|d| d.background()).unwrap_or_default()
+    }
     pub fn spent(&self) -> Option<(String, Spent)> {
         let talk = self.session_id();
         let driver = self.st.lock().unwrap().driver.clone();
@@ -371,6 +381,14 @@ impl Worker {
             self.i.store.spend(&self.i.cfg, &talk, n);
         }
         self.i.store.spent(&self.i.cfg)
+    }
+    pub fn flush_compactions(&self, driver: &Arc<dyn Driver>) {
+        let id = driver.session_id();
+        if !id.is_empty() {
+            if let Some(n) = driver.compactions() {
+                self.i.store.set_compactions(&self.i.cfg, &id, n);
+            }
+        }
     }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
@@ -529,6 +547,7 @@ impl Worker {
             (s.driver.take(), s.driver_gen)
         };
         if let Some(d) = old {
+            self.flush_compactions(&d);
             d.stop();
         }
         let me = self.clone();
@@ -556,6 +575,7 @@ impl Worker {
                 Arc::new(move |m| log(format!("[{name}] {m}")))
             },
             session_id: self.i.store.get(&self.i.cfg),
+            compactions: self.i.store.compactions(&self.i.cfg).filter(|(sid, _)| *sid == self.i.store.get(&self.i.cfg)).map(|(_, n)| n),
             full_access,
             guard: Arc::new(WorkerGuard(self.clone())),
             on_exit,
@@ -709,9 +729,11 @@ impl Worker {
             let _ = self.i.events.send(ev);
         }
         if let Some(d) = d {
+            self.flush_compactions(&d);
             d.stop();
         }
         if let Some(d) = starting {
+            self.flush_compactions(&d);
             d.stop();
         }
     }

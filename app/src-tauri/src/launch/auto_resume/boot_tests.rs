@@ -234,7 +234,7 @@ fn _3681_接回做完排一則通知_帶接回的名字與沒接回的名字與�
     let st = resume_entries_why(d.path(), vec![entry("甲"), entry("乙"), entry("丙")], true, WHY_BOOT, &w, || (), &|l| got.borrow_mut().push(l.to_string()));
     assert_eq!(st.cause, "", "畫面上的結果檔照舊不帶原因");
     let n = crate::launch::mux_round::read_resume_notice_full(d.path()).expect("排了通知");
-    assert!(n.reboot);
+    assert_eq!(n.cause, "reboot");
     assert_eq!((n.count, n.resumed), (3, 2));
     assert_eq!(n.resumed_names, ["甲", "丙"]);
     assert_eq!(n.failed, ["乙"]);
@@ -269,7 +269,7 @@ fn _3681_終端服務中斷的通知不受影響_沒有重開機欄位() {
     let w = Wave { broken: vec![sid("乙")], ..Wave::new() };
     resume_entries_why(d.path(), vec![entry("甲"), entry("乙")], true, WHY_CRASH, &w, || (), &|_| ());
     let n = crate::launch::mux_round::read_resume_notice_full(d.path()).unwrap();
-    assert!(!n.reboot && n.resumed_names.is_empty() && n.reasons.is_empty());
+    assert!(n.cause.is_empty() && n.resumed_names.is_empty() && n.reasons.is_empty());
     assert_eq!((n.count, n.resumed), (2, 1));
     assert_eq!(n.failed, ["乙"]);
 }

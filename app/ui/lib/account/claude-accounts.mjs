@@ -47,7 +47,8 @@ export function codexLine(c, err = '') {
   return accountLine({ email: c.email || '（讀不到 email）', plan: c.plan })
 }
 
-// 遠端切換指令的狀態 → 給人看的一句話。waitedMs＝送出後等了多久（久了還沒取走要講最多等多久）
+export const codexHere = (c, err = '', cli = null) => ({ loggedIn: Boolean(c), noLogin: cli?.login === 'not_needed', text: codexLine(c, err) })
+
 export function remoteStatusText(st, email = '', waitedMs = 0) {
   switch (st?.status) {
     case 'pending': return notTakenText(st, waitedMs) || '已送出，等對方電腦取走指令…'
