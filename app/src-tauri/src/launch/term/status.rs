@@ -137,7 +137,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let keys = match prompt_kind {
             "trust_dialog" => trust_keys(n)?,
-            "menu" => match (snap.profile == "grok").then(|| super::grok_prompt::grok_pick(&text, n)).flatten() {
+            "menu" => match vendor_pick(&snap.profile, &text, n) {
                 Some(key) => vec![key],
                 None => menu_keys(seen.cursor, n)?,
             },
