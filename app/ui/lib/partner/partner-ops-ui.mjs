@@ -15,6 +15,7 @@ import { effortLabel } from '../launch/model-choices.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
 import { t } from '../i18n/t.mjs'
+import { taskCountOf } from '../tasks/tasks.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
 const rawText = e => String(e?.message ?? e ?? '').trim() || '原因不明'
@@ -320,6 +321,16 @@ export function opDialogText(op, name, device = '', engine = 'claude', { elsewhe
   }
 }
 
+const LEAVES_IT_RUNNING = ['adopt', 'self_pull']
+export function endsTasks(op, engine) {
+  if (op === 'rename') return engine === 'acp'
+  return ['close', 'restart', 'handover', NEW_CHAT_OP].includes(op) && !LEAVES_IT_RUNNING.includes(engine)
+}
+export const tasksPoint = (op, engine, psm) => {
+  const n = endsTasks(op, engine) ? taskCountOf(psm) : 0
+  return n ? t('partner.tasks_end', { count: n }) : ''
+}
+
 const OP_STATUS_KIND = Object.freeze({ sent: 'busy', working: 'busy', done: 'ok', failed: 'fail' })
 export const opStatusKind = view => OP_STATUS_KIND[view?.phase] ?? ''
 
@@ -338,7 +349,12 @@ export const PartnerOpDialog = {
   setup(props, { emit }) {
     const { ref, reactive, computed, onMounted, onBeforeUnmount } = globalThis.Vue
     const name = props.friend.agent || props.friend.nick
-    const text = computed(() => opDialogText(props.op, name, props.friend.device, dialogEngine(props.friend), { elsewhere: !props.selfNode || props.friend.node !== props.selfNode }))
+    const text = computed(() => {
+      const engine = dialogEngine(props.friend)
+      const said = opDialogText(props.op, name, props.friend.device, engine, { elsewhere: !props.selfNode || props.friend.node !== props.selfNode })
+      const running = tasksPoint(props.op, engine, props.friend.psm)
+      return running ? { ...said, points: [running, ...said.points] } : said
+    })
     const form = reactive({ newName: name, note: '', ack: false, model: '' })
     const st = reactive({ phase: 'form', error: '', busy: false, view: null })
     let closed = false

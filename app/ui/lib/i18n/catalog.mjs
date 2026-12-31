@@ -439,6 +439,8 @@ export const CATALOG = {
   "partner.op_rename_not_sent": { "zh-Hant": "上一次改名還在做，這次沒有送出。等它做完再試。", "en": "The earlier rename is still running, so this one wasn't sent. Try again once it finishes." },
   "partner.op_rename_queued": { "zh-Hant": "已排隊：它做完這一輪才會改名，沒改成不會另外通知。", "en": "Queued: the name will change after the current turn. You won't be told if it fails." },
   "partner.op_rename_queued_told": { "zh-Hant": "已排隊：它做完這一輪才會改名，沒改成會在對話裡告訴你。", "en": "Queued: the name will change after the current turn. If it fails, you'll see it in the chat." },
+  "partner.tasks_end_one": { "en": "{count} background task is still running. It will stop too if it hasn't finished" },
+  "partner.tasks_end_other": { "zh-Hant": "還有 {count} 件背景工作在跑，沒做完的會一起停掉", "en": "{count} background tasks are still running. Any that haven't finished will stop too" },
   "partner.what_effort": { "zh-Hant": "切換思考強度為 {effort}", "en": "Set thinking effort to {effort}" },
   "partner.what_model_effort": { "zh-Hant": "切換模型為 {model}、思考強度為 {effort}", "en": "Switch the model to {model} with thinking effort {effort}" },
   "photo.downloading": { "zh-Hant": "下載中…", "en": "Downloading…" },

@@ -439,6 +439,8 @@
   "partner.op_rename_not_sent": "The earlier rename is still running, so this one wasn't sent. Try again once it finishes.",
   "partner.op_rename_queued": "Queued: the name will change after the current turn. You won't be told if it fails.",
   "partner.op_rename_queued_told": "Queued: the name will change after the current turn. If it fails, you'll see it in the chat.",
+  "partner.tasks_end_one": "{count} background task is still running. It will stop too if it hasn't finished",
+  "partner.tasks_end_other": "{count} background tasks are still running. Any that haven't finished will stop too",
   "partner.what_effort": "Set thinking effort to {effort}",
   "partner.what_model_effort": "Switch the model to {model} with thinking effort {effort}",
   "photo.downloading": "Downloading…",
