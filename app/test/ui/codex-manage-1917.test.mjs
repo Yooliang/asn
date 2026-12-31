@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { buildLaunchRequest, machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { launchModelView, remoteLaunchModelChoice } from '../../ui/lib/launch/remote-launch-models.mjs'
+import { modelState } from '../../ui/lib/launch/remote-models.mjs'
 
 const machines = machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ id: 'claude' }], cwd_allow: ['D:/x'] }, online: true }] })
 const ctx = { machines, loaded: true, signedIn: true, asn: {} }
@@ -20,7 +22,9 @@ test('#1917 還沒在真機試過：入口關著時，Codex 每一項都是灰�
 
 test('#1917 入口打開：詳情、改名、關閉按得動，離線能喚醒；做不到的各講各的原因', async () => {
   const ops = await load(true)
-  assert.deepEqual(ops.menuItems(codex(), ctx).filter(i => i.ok).map(i => i.key).sort(), ['close', 'info', 'rename'])
+  assert.deepEqual(ops.menuItems(codex(), ctx).filter(i => i.ok).map(i => i.key).sort(), ['close', 'handover', 'info', 'new_chat', 'rename'])
+  assert.equal(item(ops, codex(), 'interrupt').reason, ops.REASON.notWorking)
+  assert.equal(item(ops, codex({ status: 'busy' }), 'interrupt').ok, true)
   assert.match(item(ops, codex(), 'model').reason, /Codex.*切換模型還沒開放/)
   assert.equal(item(ops, codex(), 'resume').reason, ops.REASON.alreadyOnline)
   const off = codex({ status: 'offline' })
@@ -43,4 +47,24 @@ test('#1917 改名的對話框先講清楚：它視窗最下面那行要重開�
   const { opDialogText } = await import('../../ui/lib/partner/partner-ops-ui.mjs')
   assert.ok(opDialogText('rename', '小寇', '', 'codex').points.some(p => p.includes('下次重開才會換')))
   assert.deepEqual(opDialogText('rename', '小寇', '', 'claude').points, [])
+  const fresh = who => opDialogText('new_chat', '小寇', '', who).points.join('\n')
+  assert.ok(fresh('codex').includes('前一段對話的紀錄') && !fresh('acp').includes('前一段對話的紀錄'))
+})
+
+test('#1917 替別台開 Codex：那台回報 Codex 能選才選得到型號，選的型號會跟著送出去；舊版那台沒回報就沒有，並寫明要更新', async () => {
+  const old = { launch_model: true, profiles: [{ id: 'codex', engine: 'codex' }], models: [{ vendor: 'codex', status: 'ok', code: 'ok', partial: true, models: [{ id: 'gpt-6-sol', name: 'Sol' }] }] }
+  const row = { id: 'codex', profileId: 'codex' }
+  const why = l => { const c = remoteLaunchModelChoice(l, row, 'term'); return [c.show, c.note] }
+  assert.deepEqual(why(old), [false, '那台電腦的 ASN 版本較舊，不能選型號，請先更新'])
+  assert.deepEqual(why({ ...old, launch_model: undefined }), [false, '那台電腦的 ASN 版本較舊，不能選型號，請先更新'])
+  assert.deepEqual(why({ ...old, launch_model_vendors: ['claude', 'gemini'] }), [false, '那台電腦現在不能替這一家選型號，會用它自己的設定'])
+  const launcher = { ...old, launch_model_vendors: ['claude', 'codex', 'gemini'] }
+  const choice = remoteLaunchModelChoice(launcher, row, 'term')
+  assert.deepEqual([choice.show, choice.kind, choice.vendor], [true, 'list', 'codex'])
+  const view = launchModelView(choice, modelState(launcher, 'codex', { where: 'remote' }))
+  assert.deepEqual(view.models.map(m => m.id), ['gpt-6-sol'])
+  assert.equal(view.hint, '清單來自那台的 Codex，預設用的型號可能不在裡面')
+  const req = buildLaunchRequest({ node: 'H', name: '小寇', cwd: 'D:/x', first: '', profile: 'codex' }, { run: 'term', row, launcher, model: 'gpt-6-sol' })
+  assert.equal(req.model, 'gpt-6-sol')
+  assert.equal(remoteLaunchModelChoice({ ...launcher, launch_model: undefined }, row, 'term').show, false)
 })
