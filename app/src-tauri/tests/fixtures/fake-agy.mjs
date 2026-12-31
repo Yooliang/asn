@@ -224,7 +224,10 @@ async function handle(line) {
     return resultOf('replay-done')
   }
   if ((t = /@@STEPS\s+(\[.*\])/.exec(body))) {
-    for (const s of JSON.parse(t[1])) out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, ...s } })
+    for (const { gate: until, ...s } of JSON.parse(t[1])) {
+      while (until && !fs.existsSync(until)) await sleep(20)
+      if (!until) out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, ...s } })
+    }
     return resultOf('steps-done', { usage: { input_tokens: 900000, cache_read_tokens: 90000, output_tokens: 9000, total_tokens: 909000 } })
   }
   if ((t = /@@ENV\s+(\S+)/.exec(body))) return resultOf(`[env ${t[1]}=${process.env[t[1]] ? 'present' : 'absent'}]`)

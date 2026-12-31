@@ -1,5 +1,6 @@
 use super::*;
 use crate::bridge::engines::acp_aside::Aside;
+use crate::bridge::engines::acp_doing::board;
 
 const TASKS_MAX: usize = 200;
 pub const OLD_TIMER: &str = "timer:";
@@ -93,6 +94,12 @@ impl Worker {
                 drop(s);
                 if self.i.events.send(EngineEvent::RosterChanged("acp")).is_err() {
                     self.log("the number of background tasks changed but the roster was not told");
+                }
+            }
+            Aside::Step(seen) => {
+                drop(s);
+                if let Some(worker) = self.i.cfg.key() {
+                    board().step(&worker, seen);
                 }
             }
             Aside::Lost(tasks) => {

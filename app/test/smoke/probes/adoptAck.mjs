@@ -17,11 +17,11 @@ export const adoptAckProbeSource = () => `(async () => {
   const item = await find('.buddy-menu button:not(.off)', '接手');
   if (!item) return { ok: false, why: '右鍵選單沒有能按的「接手」' };
   item.click();
-  const box = await find('.dlg input[type=checkbox]');
+  const box = await find('.dlg input[type=checkbox], .m-ops-panel input[type=checkbox]');
   if (!box) return { ok: false, why: '接手框沒有要勾的方塊' };
   const words = document.createRange();
   words.selectNodeContents([...box.parentElement.childNodes].filter(n => n !== box && n.textContent.trim()).at(-1));
-  const first = [...words.getClientRects()].find(r => r.width > 1), b = box.getBoundingClientRect(), dlg = box.closest('.dlg').getBoundingClientRect();
+  const first = [...words.getClientRects()].find(r => r.width > 1), b = box.getBoundingClientRect(), dlg = box.closest('.dlg, .m-ops-panel').getBoundingClientRect();
   const say = r => [r.left, r.top, r.right, r.bottom].map(Math.round).join('、');
   if (first.left < b.right || first.top > b.bottom || first.bottom < b.top) return { ok: false, why: '方塊和說明的第一行要在同一行：方塊 ' + say(b) + '；文字 ' + say(first) };
   if (b.width < 10 || Math.abs(b.width - b.height) > 1) return { ok: false, why: '方塊被擠扁了：' + say(b) };
