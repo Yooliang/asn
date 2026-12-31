@@ -491,6 +491,9 @@
   "mail.turn_failed": "這一輪出錯，沒有做完",
   "mail.typed_by_worker": "外掛剛才沒有送進去，改由收發室轉交",
   "mail.typed_not_in": "外掛沒有把它送進視窗",
+  "mcode.no_answer": "等不到它回答",
+  "mcode.odd_answer": "看不懂它的回答：{answer}",
+  "mcode.quit_early": "它沒回答就結束了",
   "model.again": "再查一次",
   "model.checking": "正在查目前用的模型…",
   "model.close": "關閉",
@@ -813,5 +816,7 @@
   "web.pair_body": "兩人對話的內容",
   "web.pair_unknown_action": "不認得的兩人對話動作",
   "web.pin_exists": "這個帳號已經有 PIN 了。剛才設到一半斷線的話，輸入剛才那一組就能打開",
-  "web.too_old": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。"
+  "web.too_old": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。",
+  "worker.sign_in_agy": "請在終端機執行 agy 完成 Google 瀏覽器登入",
+  "worker.sign_in_minimax": "請在那台電腦的終端機執行 mcode login，照畫面登入"
 }

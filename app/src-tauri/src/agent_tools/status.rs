@@ -143,7 +143,7 @@ pub fn login_for(id: &str, force: bool) -> Login {
         return login_of(grok::login_view(&grok::list_here(force)));
     }
     let Some(exe) = super::resolve_binary(match id {
-        "claude" | "codex" | "pi" => id,
+        "claude" | "codex" | "pi" | "mcode" => id,
         _ => return ("unknown", 0),
     }) else {
         return ("unknown", 0);
@@ -151,6 +151,7 @@ pub fn login_for(id: &str, force: bool) -> Login {
     match id {
         "claude" => claude_login_view(claude_login::login_state(&exe, &claude_login::RealCapture)),
         "codex" => codex_login(device_login::codex_login_check(&exe, LOGIN_TIMEOUT), || crate::launch::codex_open::own_provider::codex_needs_no_login(force)),
+        "mcode" => login_of(super::acp_login::logged_in(&exe, &["acp"], LOGIN_TIMEOUT)),
         _ => pi_login_view(&crate::launch::pi_models::providers_real(force)),
     }
 }

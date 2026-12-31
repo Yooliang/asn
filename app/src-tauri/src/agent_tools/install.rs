@@ -356,6 +356,7 @@ mod tests {
         assert_eq!(line("grok"), "grok login");
         assert_eq!(line("agy"), "agy");
         assert_eq!(line("pi"), "pi");
+        assert_eq!(line("mcode"), "mcode login");
         assert_eq!(unix_login_line("/home/me/my tools/claude", login_args(tool("claude").unwrap())), "'/home/me/my tools/claude' auth login");
     }
 
