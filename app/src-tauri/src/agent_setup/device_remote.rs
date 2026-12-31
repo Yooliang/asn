@@ -5,12 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub fn vendor_name(kind: &str) -> &'static str {
-    match kind {
-        "codex" => "Codex",
-        "grok" => "Grok",
-        "minimax" => "MiniMax",
-        _ => "CLI",
-    }
+    [("codex", "Codex"), ("grok", "Grok"), ("minimax", "MiniMax")].iter().find(|(key, _)| *key == kind).map_or("CLI", |(_, name)| name)
 }
 
 type Engine = Box<dyn DeviceEngine + Send>;
