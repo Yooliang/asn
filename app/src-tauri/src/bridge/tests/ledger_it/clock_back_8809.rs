@@ -1,4 +1,4 @@
-use super::super::owner_submit_it::{put_status, submitter, uid_step, MIN};
+use super::super::owner_submit_it::{count, notices, put_status, submitter, uid_step, MIN};
 use super::typed::{acked, own_letter, steps, turn, window, NEW};
 use super::*;
 use crate::bridge::partner_ops::SubmitOutcome;
@@ -92,6 +92,24 @@ async fn _8809_收發室那一輪慢了幾秒_剛停下來的照樣先等一下(
     assert_eq!(acked(&h), json!(1));
 }
 
+#[tokio::test]
+async fn _8809_收發室關著時時間往回調_不知道送進去沒有的_照樣不用等時鐘追上() {
+    let mut h = window("busy").await;
+    submitter(&mut h, vec![SubmitOutcome::Pending("還沒回報".into())]);
+    turn(&h, "busy", "t1", FAST);
+    h.core.pull("startup", FAST + 1).await;
+    h.fr.say(1, own_letter(1));
+    h.core.pull_mail("bell-mail", FAST + 2).await;
+    let mut h = h.reopened(T0 + MIN).await;
+    let calls = submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.pull("startup", T0 + MIN).await;
+    turn(&h, "idle", "t1", T0 + 2 * MIN);
+    h.core.tick(T0 + 2 * MIN).await;
+    assert_eq!(notices(&h).len(), 0);
+    h.core.tick(T0 + 7 * MIN).await;
+    assert_eq!((notices(&h).len(), count(&calls)), (1, 0));
+}
+
 fn errs(h: &H, at: u64, fail_at: u64) {
     put_status(h, json!({ "state": "idle", "plugin": NEW, "turnId": "t2", "at": at, "detail": "出錯", "letters": [{ "id": uid(1), "step": "fail", "at": fail_at }] }));
 }
@@ -105,7 +123,7 @@ async fn _8809_時間往回調_之後才出錯的照樣再給_之前那筆出錯
     let mut h = typed_while_fast().await;
     h.core.clock_back(H8, T0 + MIN);
     errs(&h, T0 + 2 * MIN, T0 + 2 * MIN);
-    h.core.tick(T0 + 2 * MIN + 6_000).await;
+    h.core.tick(T0 + 2 * MIN + 1).await;
     assert_eq!(failed(&h), 1);
 
     let mut h = typed_while_fast().await;
