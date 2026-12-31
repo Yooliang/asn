@@ -111,20 +111,22 @@ mod tests {
     }
 
     #[test]
-    fn 能一鍵安裝的只有_claude_codex_agy_其他都是請使用者到官網() {
-        let verified: Vec<_> = tools().iter().filter(|t| t.install == InstallKind::Verified).map(|t| t.id.as_str()).collect();
-        assert_eq!(verified, ["claude", "codex", "agy"]);
+    fn 能一鍵安裝的只有這幾家_其他都是請使用者到官網() {
+        let of = |kind| tools().iter().filter(|t| t.install == kind).map(|t| t.id.as_str()).collect::<Vec<_>>();
+        assert_eq!(of(InstallKind::Verified), ["claude", "codex", "agy"]);
+        assert_eq!(of(InstallKind::Npm), ["pi"]);
+        assert!(of(InstallKind::Npm).iter().all(|id| crate::agent_setup::npm_install::of(id).is_some()), "清單寫 npm 的，npm_install.rs 要有它的套件名稱");
     }
 
     #[test]
-    fn 清單裡沒有安裝腳本網址也沒有_npm_安裝() {
+    fn 清單裡沒有安裝腳本網址() {
         let v: serde_json::Value = serde_json::from_str(CATALOG_JSON).unwrap();
         for t in v["tools"].as_array().unwrap() {
             let keys: Vec<_> = t["install"].as_object().unwrap().keys().cloned().collect();
             assert_eq!(keys, ["kind"], "{}：install 只能有 kind", t["id"]);
         }
         let low = CATALOG_JSON.to_ascii_lowercase();
-        for bad in ["install.ps1", "install.sh", "\"npm\"", "\"sh\"", "\"ps1\""] {
+        for bad in ["install.ps1", "install.sh", "\"sh\"", "\"ps1\""] {
             assert!(!low.contains(bad), "清單不能再有 {bad}");
         }
     }

@@ -37,8 +37,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const T2 = 'bbbbbbbb-0000-0000-0000-000000000002'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.rooms(id text primary key, tenant_id uuid);
     create table relay.room_members(room_id text, member text, member_ref int, role text default 'member', joined_at timestamptz default now(), joined_via text, left_at timestamptz, allow_others boolean, partner_id text);
     create table relay.nodes(id text primary key, kind text, role text, caps jsonb, caps_at timestamptz, status text default 'active');
@@ -58,13 +57,15 @@ async function setup() {
     from relay.nodes n
     where n.id = p_node and n.status = 'active'
   ), false);
-$function$;
-    insert into relay.rooms values ('r1', '${T1}');
-    insert into relay.nodes(id, kind, role, caps, caps_at) values ('new1', 'window', 'member', '{"room_perm":1}', now()), ('old1', 'window', 'member', '{}', now()), ('ext1', 'window', 'member', '{"room_perm":1}', now()), ('offnew', 'window', 'member', '{"room_perm":1}', now() - interval '1 day'), ('offold', 'window', 'member', '{}', now() - interval '1 day'), ('stale1', 'window', 'member', '{"room_perm":1}', now() - interval '1 day');
-    insert into relay.asn_presence values ('new1', now()), ('old1', now()), ('ext1', now()), ('offnew', now() - interval '1 day'), ('offold', now() - interval '1 day'), ('stale1', now());
+$function$;`,
+    `insert into relay.rooms values ('r1', '${T1}');
     insert into relay.room_members(room_id, member, member_ref) values
-      ('r1', '~u:案主', 1), ('r1', 'new1~佩佩', 2), ('r1', 'old1~阿舊', 3), ('r1', 'ext1~外人', 4), ('r1', 'offnew~離線新版', 5), ('r1', 'offold~離線舊版', 6), ('r1', 'stale1~能力過期', 7);`)
-  await db.exec(mig)
+      ('r1', '~u:案主', 1), ('r1', 'new1~佩佩', 2), ('r1', 'old1~阿舊', 3), ('r1', 'ext1~外人', 4), ('r1', 'offnew~離線新版', 5), ('r1', 'offold~離線舊版', 6), ('r1', 'stale1~能力過期', 7);`,
+    mig]
+  const db = track(await PGlite.after(steps))
+  await db.exec(`
+    insert into relay.nodes(id, kind, role, caps, caps_at) values ('new1', 'window', 'member', '{"room_perm":1}', now()), ('old1', 'window', 'member', '{}', now()), ('ext1', 'window', 'member', '{"room_perm":1}', now()), ('offnew', 'window', 'member', '{"room_perm":1}', now() - interval '1 day'), ('offold', 'window', 'member', '{}', now() - interval '1 day'), ('stale1', 'window', 'member', '{"room_perm":1}', now() - interval '1 day');
+    insert into relay.asn_presence values ('new1', now()), ('old1', now()), ('ext1', now()), ('offnew', now() - interval '1 day'), ('offold', now() - interval '1 day'), ('stale1', now());`)
   return db
 }
 
