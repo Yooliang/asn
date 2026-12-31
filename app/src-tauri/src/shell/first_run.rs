@@ -56,9 +56,8 @@ pub fn dir_has_entries_except(p: &Path, ignore: &[String]) -> bool {
     }
 }
 
-/// None＝沒有標記檔；Some(None)＝有但讀不了／壞掉／看不懂
 fn read_marker(data_dir: &Path) -> Option<Option<Kind>> {
-    let path = data_dir.join(MARKER);
+    let path = crate::own_data::shared(data_dir).join(MARKER);
     if !path.exists() {
         return None;
     }
@@ -88,7 +87,7 @@ pub fn decide_ignoring(data_dir: &Path, data_ignore: &[String], others: &[&Path]
 }
 
 fn write_marker(data_dir: &Path, body: &Value) -> Result<(), String> {
-    crate::settings::atomic::write(&data_dir.join(MARKER), body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
+    crate::settings::atomic::write(&crate::own_data::shared(data_dir).join(MARKER), body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
 }
 
 pub fn run_at_startup(data_dir: &Path, others: &[&Path], documents: Option<PathBuf>, now_ms: i64) -> Outcome {

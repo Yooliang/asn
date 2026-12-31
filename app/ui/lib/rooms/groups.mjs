@@ -43,20 +43,26 @@ export const GROUP_MADE_TEXT = Object.freeze({
 export const AI_NOTE_MAX = 50
 export const AI_NOTE_LABEL = '身分備註'
 export const AI_NOTE_PLACEHOLDER = '例如：這位是案主'
-export const AI_NOTE_HINT = '只給你自己的 AI 讀，讓它知道對方是誰。這不是保密，請不要寫密碼或私事。'
+export const AI_NOTE_HINT = '只給你自己的 AI 讀，讓它知道對方是誰。不保密，別寫密碼或私事。'
 export const AI_NOTE_TOO_LONG = `身分備註最多 ${AI_NOTE_MAX} 個字，請刪短一點。`
 export const INVITE_CARDS_LABEL = '給對方的卡片'
-export const INVITE_CARDS_EACH = '（你在群組裡的每個 AI 各一份）'
 export const ASK_CARDS_LABEL = '詢問卡'
 export const EXEC_CARDS_LABEL = '執行卡'
-export const INVITE_CARDS_HINT = '先帶你在「設定 > 協作」設的張數。有詢問卡就能問你的 AI，有執行卡就能請它動手；填 0 就是不能。對方已經有張數的話，這次的會加上去。' + CARD_LIMIT_TEXT.invite
+export const INVITE_CARDS_HINT = '預設在「設定 > 協作」改。填 0 就是不能用；對方已經有張數的話會往上加。'
 export const INVITE_CARDS_BLANK = '照你的預設'
 export const INVITE_CARDS_UNREAD = '目前讀不到你的預設張數；空著送出，就照你在「設定 > 協作」設的張數。'
 export const INVITE_SPENT = '這個邀請已經有人用了，撤銷不了。要請剛加入的人離開，到「成員與設定」移出。'
 export const INVITE_CARDS_REFUSED = CARD_LIMIT_TEXT.inviteBad
 export const cardsRefused = e => /\bbad_request\b|張數不對|張數要是/.test(msgOf(e))
-export const INVITE_CONSENT_TEXT = '為了讓溝通更順暢，群組裡的 AI 回答別人的問題時，會使用各 AI 主人的訂閱額度，包括我的。我知道拿個人的 AI 訂閱服務別人，可能違反 AI 廠商的條款。'
-export const INVITE_CONSENT_NEEDED = '要先打開上面的同意，才能產生邀請連結。'
+export const INVITE_CONSENT_TEXT = '我同意 AI 回答別人時用到我的訂閱額度，也知道這可能違反 AI 廠商的條款。'
+export const INVITE_CONSENT_NEEDED = '打開同意，才能產生邀請連結。'
+export const INVITE_LINE_TEXT = Object.freeze({
+  help: what => t('groups.invite_help', { what }),
+  get quota() { return t('groups.invite_quota') },
+  get set() { return t('groups.invite_quota_set') },
+  seed: n => t('groups.invite_seed', { n }),
+  get view() { return t('groups.invite_seed_view') },
+})
 export const INVITE_TWO_LINKS = '對方用哪一種，就傳哪一條。兩條是同一份邀請，只能有一個人用。'
 export const INVITE_FOR_ASN = '對方用 ASN'
 export const INVITE_FOR_LINE = '對方用 LINE'
@@ -220,7 +226,8 @@ export function inviteCardsProblem(ask, exec) {
 }
 export const sentCards = body => ({ ask: body?.ask_cards ?? null, exec: body?.exec_cards ?? null })
 const cardPart = (label, n) => `${label.slice(0, 2)} ${Number.isInteger(n) ? `${n} 張` : INVITE_CARDS_BLANK}`
-export const inviteCardsText = c => `卡片：${cardPart(ASK_CARDS_LABEL, c?.ask)}、${cardPart(EXEC_CARDS_LABEL, c?.exec)}`
+export const inviteCardsText = c => `卡片：${inviteCardsSum(c?.ask, c?.exec)}`
+export const inviteCardsSum = (ask, exec) => `${cardPart(ASK_CARDS_LABEL, readCardCount(ask).n)}、${cardPart(EXEC_CARDS_LABEL, readCardCount(exec).n)}`
 export function cardDefaultsOf(r) {
   const d = r?.defaults
   const ok = v => Number.isInteger(v) && v >= 0

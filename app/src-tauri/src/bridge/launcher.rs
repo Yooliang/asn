@@ -118,7 +118,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
         return false;
     }
     match p.mode {
-        LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi",
+        LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi" || crate::launch::codex_open::desk::opens_remotely(&p.engine),
         LaunchMode::Background => vendor_adapter::by_launch_key(id).is_some_and(|v| v.remote_background()) && p.engine == "acp",
     }
 }
@@ -207,20 +207,19 @@ pub fn summary(cfg: &LaunchConfig) -> Value {
 
 pub struct SystemEnv {
     pub data_dir: PathBuf,
-    /// 啟動設定檔的位置（測試指到自己的暫存檔，不動整個行程共用的環境變數）
-    pub(crate) file: PathBuf,
+    pub(crate) file: Option<PathBuf>,
     cache: Mutex<Option<(std::time::Instant, bool, Result<LaunchConfig, String>)>>,
 }
 
 impl SystemEnv {
     pub fn new(data_dir: PathBuf) -> SystemEnv {
-        SystemEnv { data_dir, file: crate::launch::config::launcher_config_path(), cache: Mutex::new(None) }
+        SystemEnv { data_dir, file: None, cache: Mutex::new(None) }
     }
     pub(crate) fn config_here(&self) -> Result<LaunchConfig, String> {
         self.build(true)
     }
     fn build(&self, consent: bool) -> Result<LaunchConfig, String> {
-        self.build_from(self.file.clone(), consent)
+        self.build_from(self.file.clone().unwrap_or_else(crate::launch::config::launcher_config_path), consent)
     }
     pub(crate) fn build_from(&self, file: PathBuf, consent: bool) -> Result<LaunchConfig, String> {
         self.build_at(file, consent, &crate::identity::home_dir())
@@ -356,14 +355,12 @@ pub(crate) fn agy_listed<'a>(status: crate::agent_tools::models::Status, ids: im
     Ok(ids.into_iter().any(|id| id == model))
 }
 
-/// 排進佇列前用消化端同一套規則先驗一次（授權資料夾、名字、執行檔），不通過就當場回中文原因；通過才附加一行
 pub fn queue_background(env: &dyn pq::QueueEnv, profile: &str, name: &str, cwd: &str, model: Option<&str>, work_dir: &Path) -> Result<(), String> {
-    let req = pq::Req { profile: profile.into(), name: name.into(), cwd: cwd.into(), model: model.map(String::from) };
+    let req = pq::Req { profile: profile.into(), name: name.into(), cwd: cwd.into(), model: model.map(String::from), here: false };
     pq::build_cfg(env, &req, work_dir)?;
-    crate::launch::local::enqueue_background(work_dir, profile, name, cwd, model)
+    crate::launch::local::enqueue_background(work_dir, profile, name, cwd, model, false)
 }
 
-// ---- 流程 ------------------------------------------------------------------------------------------------
 
 pub struct Launcher {
     relay: Arc<Relay>,
@@ -670,7 +667,7 @@ impl Launcher {
         if claude_window { crate::launch::window_launch::bind(&name, &id); }
         let me = self.clone();
         tokio::spawn(async move {
-            let hint = if is_pi { PI_HINT } else { TRUST_HINT.as_str() };
+            let hint = hints::window_hint(&engine);
             let hint = if me.env.windowless() { headless_hint(hint, me.env.screen_viewable()) } else { hint };
             let late = me.wait_for_window(l, hint, used, late_sid).await;
             me.inflight.lock().unwrap().remove(&lower);
@@ -771,10 +768,12 @@ mod tests;
 #[cfg(test)]
 mod here_7443;
 #[cfg(test)]
+mod codex_1917;
+#[cfg(test)]
 mod report_again_8493_tests;
 pub(crate) mod cancel;
 mod fresh;
-mod open_titles; pub use open_titles::open_titles;
+mod open_titles; pub use open_titles::{codex_titles, open_titles};
 mod late;
 mod late_keep;
 mod self_verify;

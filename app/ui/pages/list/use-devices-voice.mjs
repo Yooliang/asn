@@ -26,7 +26,7 @@ import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
 import { playUpdateSummary } from '../../lib/update/play-update.mjs'
 import { reloadOnly } from '../../parts/update-panel.mjs'
-import { authApi, cliLoginApi, invoke, linkApi, voiceApi } from '../../lib/core/tauri.mjs'
+import { authApi, cliLoginApi, invoke, voiceApi } from '../../lib/core/tauri.mjs'
 import { accountSwitchApi } from './ops-transport.mjs'
 import { accountPhoneApi, accountsApi } from './ops-transport.mjs'
 import { caps, isPhone, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
@@ -38,7 +38,7 @@ import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib
 import { watchAccountEvents } from '../../lib/account/account-events.mjs'
 import { NOTICE_POLL_MS } from '../../lib/partner/partner-notice.mjs'
 import { ROSTER_POLL_MS, nodeLabelOf, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
-import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
+import { codexHere, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
 import { createAccountsLedger, keepAccountsLedger } from '../../lib/account/accounts-ledger.mjs'
 import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
 import { agentInstallUiOn } from '../../lib/core/flags.mjs'
@@ -70,13 +70,13 @@ import {
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
-  cliStatus, cliTools, launchPending, listSeen, refreshCliTools, remoteLaunchers, remoteMachines,
+  cliStatus, cliStatusBusy, cliTools, launchPending, listSeen, refreshCliTools, refreshCliStatus, remoteLaunchers, remoteMachines,
   stateLog
 } from './launch-state.mjs'
 import { listScreen } from './list-screen.mjs'
 import {
   closeLaunchPicker, dlgLoginOut, dlgModels, launchDeviceRowsList, launchPicker, launchPickerKey,
-  openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel, vendorLoginPorts
+  openGuideSite, openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel, vendorLoginPorts
 } from './partner-dialog.mjs'
 import { buddyMenu, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
@@ -317,10 +317,13 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const guideMsg = ref(null)
     const localWindowCount = computed(() => activeFriends(friendsAct.value).filter(f => f.node === info.node && !isNoticeFriend(f) && !isMergedAway(f)).length + launchPending.value.filter(p => p.node === info.node).length)
     const guideCtx = q => ({ hosts: caps.hostAgents, conn: conn.value, rosterLoaded: rosterReady.value, query: q, localWindows: localWindowCount.value, hidden: guideHidden.value })
+    const codexSelf = computed(() => codexHere(accounts.state.codex, accounts.state.codexErr, cliStatus.value.codex))
     const guideStates = computed(() => localVendorStates({
       detected: Object.keys(cliTools.value).length > 0, accountsReady: acctReady.value,
       installed: Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, cliInstalled(cliTools.value, v.tool)])),
-      accounts: { claude: accounts.state.list.length ? accounts.state.list : [accounts.state.current].filter(Boolean), grok: accounts.state.grok, codex: accounts.state.codex ? [{ email: codexLine(accounts.state.codex, accounts.state.codexErr), current: true }] : [] },
+      accounts: { claude: accounts.state.list.length ? accounts.state.list : [accounts.state.current].filter(Boolean), grok: accounts.state.grok, codex: codexSelf.value.loggedIn ? [{ email: codexSelf.value.text, current: true }] : [] },
+      noLogin: { codex: codexSelf.value.noLogin },
+      asking: { codex: !codexSelf.value.loggedIn && cliStatusBusy.value && !cliStatus.value.codex },
     }))
     const guideRowList = computed(() => guideRows({ states: guideStates.value, installUi: agentInstallUiOn(), installAvail: { claude: cliTools.value.claude?.install_available === true }, platform: platformOf(info.node) }))
     const guideHereTab = computed(() => dims.tabDim !== 'device' || skin.value === 'line' || tab.value === info.node)
@@ -328,8 +331,9 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const guideOnChats = computed(() => !chatRowsPinned.value.length && guideVisible(guideCtx(chatQuery.value)))
     const guideReshowPartners = computed(() => !shown.value.length && guideHereTab.value && guideReshowVisible(guideCtx(query.value)))
     const guideReshowChats = computed(() => !chatRowsPinned.value.length && guideReshowVisible(guideCtx(chatQuery.value)))
+    watch(() => guideOnPartners.value || guideOnChats.value, on => { if (on) void refreshCliStatus(false) }, { immediate: true })
     const guideRechecking = ref(false)
-    const guideRecheck = async () => { guideRechecking.value = true; try { await Promise.all([refreshCliTools(), accounts.refresh()]) } finally { guideRechecking.value = false } }
+    const guideRecheck = async () => { guideRechecking.value = true; try { await Promise.all([refreshCliTools(), refreshCliStatus(true), accounts.refresh()]) } finally { guideRechecking.value = false } }
     function openGuideWindow(vendor) {
       openPartnerDlg(info.node)
       if (partnerDlg.node !== info.node) return
@@ -349,10 +353,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
         return
       }
       if (row.action === 'install') { await agentInstall.ask(); await narrowGoto.panel('setting', 'devices') }
-    }
-    function guideSite(site) {
-      if (!GUIDE_VENDORS.some(v => v.url === site?.url)) return
-      linkApi.openLink(site.url).catch(e => console.info('[ASN] 開啟官網失敗', String(e?.message ?? e)))
     }
     const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting)) || (fourthViewing.value && fourthPage.value?.kind === 'acct')
     const accountsPace = createPacedQuery({ run: () => accounts.refreshRoster(), shownMs: () => listPace.floor(ROSTER_POLL_MS) })
@@ -418,7 +418,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
         [info.node]: { profiles: partnerModels.value.filter(m => m.installed).map(m => ({ id: m.profileId ?? m.id })), detected: Object.keys(cliTools.value).length > 0 },
       }, machines: remoteMachines.value,
       reports: authPending.mark(accounts.state.reports), roster: accounts.state.roster, claudeState: accounts.state.quotaState,
-      self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: { loggedIn: Boolean(accounts.state.codex), text: codexLine(accounts.state.codex, accounts.state.codexErr) } },
+      self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: codexSelf.value },
     }), { friends: friends.value, selfNode: info.node, pins: chatPins.value }))
     if (accountsLedger) keepAccountsLedger({ watch, computed, state: accounts.state, ledger: accountsLedger, devices: () => deviceTree.value, nodeLabel: () => nodeLabelOf(friends.value, { nodeNames: nodeNames.value }) })
     setDeviceShown(node => visibleRows(deviceTree.value).some(d => d.key === node))
@@ -440,5 +440,5 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, tabBar, wheelTabs, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, deviceSort, onDeviceTabKey, tabSort, tabDragClass, ttsVoices, voicesFailed, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, chatTabCloseIndex, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
+  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, tabBar, wheelTabs, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, deviceSort, onDeviceTabKey, tabSort, tabDragClass, ttsVoices, voicesFailed, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite: openGuideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, chatTabCloseIndex, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
 }

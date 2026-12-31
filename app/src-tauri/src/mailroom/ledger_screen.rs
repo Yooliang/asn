@@ -2,7 +2,7 @@ use super::inbox_ledger::{count, gap_row, is_msg, seq_of};
 use super::ledger_cloud::{drop_half_written, files_by_room, fill, new_seat, raise, read_page, take};
 use super::ledger_desk::read_room;
 use super::ledger_files::{flat, number, only_people_saw, passed, refuse, Access, Answer, Ledger, Room, Writer};
-use super::ledger_upkeep::{ledger_forget, ledger_purge, ledger_trim, ledger_wipe};
+use super::ledger_upkeep::{ledger_forget, ledger_purge, ledger_trim, ledger_wipe, left_behind};
 use crate::relay::Relay;
 use serde_json::{json, Map, Value};
 use std::path::Path;
@@ -282,7 +282,7 @@ impl ScreenBook {
     }
 
     pub(crate) fn wipe_if_removed(&self, relay: &Relay) {
-        if !relay.device_removed() || only_locks_left(&self.ledger) {
+        if !relay.device_removed() || (only_locks_left(&self.ledger) && left_behind(&self.ledger).is_none_or(|old| only_locks_left(&old))) {
             return;
         }
         let wiped = self.write(|w| {

@@ -33,7 +33,8 @@ const { cliTools, remoteLaunchers } = await import('../../ui/pages/list/launch-s
 const { AsnChoiceCard, AsnChoiceGroup } = await import('../../ui/parts/choice-card.mjs')
 const { vendorCards, noVendorNote, autoRunFor } = await import('../../ui/lib/launch/auto-run.mjs')
 const { PENDING_TEXT } = await import('../../ui/lib/launch/remote-models.mjs')
-const { PI_REMOTE_NO_LIST } = await import('../../ui/lib/mobile/mobile-launch.mjs')
+const { t: words } = await import('../../ui/lib/i18n/t.mjs')
+const PI_REMOTE_NO_LIST = words('launch.pi_no_list')
 const { AsnButton, AsnNote, AsnStatus } = await import('../../ui/lib/core/ui-kit.mjs')
 const { PI_REMOTE_VERSION_NOTE } = await import('../../ui/lib/mobile/mobile-launch.mjs')
 

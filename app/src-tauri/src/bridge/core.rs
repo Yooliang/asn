@@ -68,6 +68,7 @@ mod status_nudge; mod ledger_mail; mod ledger_nudge; mod typed_turn; pub(crate) 
 mod construct;
 mod state_files; mod reply_parts;
 mod windows_known;
+pub(crate) mod codex_known;
 pub(crate) mod marks;
 mod respond_gap;
 mod send_back_ops;
@@ -189,6 +190,7 @@ pub struct Config {
     pub engine_only: bool,
     pub respond: Option<String>,
     pub ledger_home: PathBuf,
+    pub system_home: PathBuf,
     pub view_gate: Option<fn(&std::path::Path) -> bool>,
     pub view_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
     pub perm_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
@@ -208,7 +210,9 @@ impl Config {
         };
         let (work_dir_agents, work_dir_home) = (work_dir.join("agents.json"), work_dir.join("home"));
         let home = crate::identity::home_dir();
-        let ledger_home = if cfg!(test) { work_dir.join("ledger-home") } else { crate::identity::relay_home() };
+        let system_home = if cfg!(test) { work_dir.join("ledger-home") } else { crate::identity::relay_home() };
+        let mine = crate::person::Person::of(&system_home, node);
+        let ledger_home = if cfg!(test) { system_home.clone() } else { mine.home_of("ledger") };
         let list = |k: &str| crate::envc::get(k).unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect::<Vec<_>>();
         Config {
             node: node.into(),
@@ -247,9 +251,7 @@ impl Config {
             attach_cmd: attach::attach_cmd_from_env(),
             room_cmd: attach::room_cmd_from_env(),
             room_stagger_ms: env_u64("ASN_ROOM_STAGGER_MS", rooms::STAGGER_DEFAULT_MS),
-            // 測試時絕不碰真實家目錄：往來記錄放進工作資料夾底下
-            handoff_dir: if cfg!(test) { test_handoff } else { corrlog::default_dir() },
-            // 測試時絕不碰真實的設定與 ~/.codex：只載 Claude，路徑都放進工作資料夾底下
+            handoff_dir: if cfg!(test) { test_handoff } else { mine.place("handoff") },
             engines: engines.spec,
             view_gate: None,
             view_wake: None,
@@ -257,12 +259,13 @@ impl Config {
             acct_wake: false,
             engines_pi_added: engines.pi_added,
             engine_env: crate::appimage::vars(),
-            agents_file: if cfg!(test) { work_dir_agents } else { crate::envc::get_os("ASN_AGENTS_FILE").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::identity::relay_home().join("agents.json")) },
+            agents_file: if cfg!(test) { work_dir_agents } else { crate::envc::get_os("ASN_AGENTS_FILE").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| mine.place("agents.json")) },
             home: if cfg!(test) { work_dir_home } else { home },
             engine_refresh_ms: env_u64("ASN_ROSTER_MS", 60_000),
             engine_only: false,
             respond: None,
             ledger_home,
+            system_home,
         }
     }
 }
@@ -581,6 +584,8 @@ pub struct Core {
     known: super::known::Known,
     pub window_probe: Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>>,
     probed: HashMap<u32, (bool, Vec<String>)>,
+    pub codex_probe: Option<codex_known::CodexProbe>,
+    codex_probed: crate::key_tables::SessionIdTable<codex_known::Opened>,
     seen_run: HashSet<PartnerId>,
     missing: HashMap<PartnerId, u64>,
     started_at: u64,
@@ -608,6 +613,7 @@ pub struct Core {
     name_rule_told: HashMap<name_notice::ToldKey, String>,
     relabel_told: HashMap<name_notice::ToldKey, (String, String)>,
     terms_noted: (Vec<crate::launch::term::term_ident::TermSeen>, u64, u64),
+    talks_moved: Vec<term_note::Moved>,
     room_gave_up: Vec<String>,
     term_noter: term_note::TermNoter,
     term_layout: term_note::TermLayout,

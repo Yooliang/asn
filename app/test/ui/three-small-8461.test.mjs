@@ -76,7 +76,7 @@ test('#8461 補卡前那一句：最多幾張、現在幾張、最多再補幾�
   assert.equal(cardRoomText(120), '最多 99 張，現在 120 張，不能再補了。')
   assert.equal(cardRoomText(95, 'set'), '最多 99 張，現在 95 張。')
   assert.equal(cardRoomText(null), '最多 99 張。')
-  assert.match(INVITE_CARDS_HINT, /每種最多 99 張。$/)
+  assert.doesNotMatch(INVITE_CARDS_HINT, /99/, '邀請頁平常不寫上限；超過時退回的那句才寫（#9247）')
 })
 
 test('#8461 張數被退回：後台的代號和電腦版自己擋下的那幾句，都認得出來，換成有數字的說明', () => {

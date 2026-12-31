@@ -50,7 +50,7 @@ export const sortVendorCards = cards => cards
 const BLOCKED_BADGE = Object.freeze({ text: '', disabled: true, kind: 'blocked' })
 
 export const vendorCards = (rows, { loggedOut = {}, runOf = null } = {}) => sortVendorCards((Array.isArray(rows) ? rows : []).map(r => {
-  const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true })
+  const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true || r.piLoggedOut === true })
   if (badge.disabled) return { ...r, badge, disabled: true, why: '' }
   const run = runOf?.(r)
   if (!run || run.ok) return { ...r, badge, disabled: false, why: '' }

@@ -1,4 +1,4 @@
-use super::{ask, claude, mask::{mask, safe}, reply, Reading, Readings, Screen, HOUR_MS, MAX_PER_HOUR};
+use super::{ask, claude, mask::{mask, safe}, reply, Reading, Readings, Screen, HOUR_MS, LOST_MS, MAX_PER_HOUR};
 use std::path::PathBuf;
 
 fn screen(hash: &str) -> Screen {
@@ -76,6 +76,8 @@ fn _8930_密碼這類字後面沒有緊接著遮掉的值_整張畫面不送() {
         ("Password:\n(8 or more characters)\nswordfish", "swordfish"),
         ("Password: (8 or more characters)\nswordfish", "swordfish"),
         ("Password: type it below\nmy cat is white", "white"),
+        ("Contraseña nueva: hunter2", "hunter2"),
+        ("비밀번호 다시 hunter2", "hunter2"),
     ] {
         assert!(mask(shown).contains(secret), "這一種規則遮不到，才要靠保底：{shown}");
         assert_eq!(safe(shown), None, "{shown}");
@@ -239,6 +241,16 @@ fn _8930_同一個畫面只問一次_失敗也不重問_一次只問一個() {
 }
 
 #[test]
+fn _8930_問到一半斷掉沒有收尾_過兩分鐘照樣問別的() {
+    let mut r = Readings::new();
+    let (a, b) = (screen("a"), screen("b"));
+    assert!(r.reserve(&a, 0));
+    assert!(!r.reserve(&b, LOST_MS - 1));
+    assert!(r.reserve(&b, LOST_MS));
+    assert!(!r.reserve(&a, LOST_MS + 1), "同一個畫面照樣不重問");
+}
+
+#[test]
 fn _8930_一小時有次數上限_過了才再問() {
     let mut r = Readings::new();
     for i in 0..MAX_PER_HOUR {
@@ -250,4 +262,82 @@ fn _8930_一小時有次數上限_過了才再問() {
     assert!(!r.reserve(&late, 100));
     assert!(!r.reserve(&late, HOUR_MS - 1));
     assert!(r.reserve(&late, HOUR_MS));
+}
+
+fn offer(text: &str, options: &[(u32, &str)]) -> crate::launch::term::PhoneOffer {
+    let options = options.iter().map(|(n, label)| crate::launch::claude_screen::ClaudeOption { n: *n, label: label.to_string() }).collect();
+    crate::launch::term::PhoneOffer { name: "小乙".into(), text: text.into(), complete: true, options, options_full: Vec::new(), risk: Default::default(), full_len: 0, hash: "h".into() }
+}
+
+#[test]
+fn _8930_開著才問_第一次只有原文按鈕_解讀好了同一個框才帶上_登入的框不問() {
+    use super::look;
+    use serde_json::json;
+    let all = std::sync::Mutex::new(Readings::new());
+    let o = offer("Do you want?", &[(1, "Yes"), (3, "No")]);
+    let mut body = json!({ "hash": "h" });
+    assert_eq!(look(&all, false, &o, Some("zh-Hant"), 0, &mut body), None, "關著就不叫任何模型");
+    assert_eq!(look(&all, true, &o, None, 0, &mut body), None, "名單只看顏色、沒帶語言，不叫模型");
+    let asked = look(&all, true, &o, Some("zh-Hant"), 1, &mut body).expect("第一次看到要去問");
+    assert_eq!((asked.text.as_str(), asked.options.len()), ("Do you want?", 2));
+    assert_eq!(look(&all, true, &o, Some("zh-Hant"), 2, &mut body), None, "還在問，不再問一次");
+    assert_eq!(body, json!({ "hash": "h" }));
+    all.lock().unwrap().finish(&asked, Some(Reading { plain: "要不要".into(), options: vec![(1, "要".into()), (3, "不要".into())] }));
+    assert_eq!(look(&all, true, &o, Some("zh-Hant"), 3, &mut body), None);
+    assert_eq!(body["reading"], json!({ "plain": "要不要", "options": [{ "n": 1, "plain": "要" }, { "n": 3, "plain": "不要" }] }));
+    let mut closed = json!({});
+    look(&all, false, &o, Some("zh-Hant"), 4, &mut closed);
+    assert_eq!(closed, json!({}), "關掉之後，已經有的解讀也不顯示");
+    use crate::launch::claude_screen::{LOGIN_BUTTON, LOGIN_CODE_PHONE_TEXT, LOGIN_PHONE_TEXT};
+    for (hash, text, options) in [("code", LOGIN_CODE_PHONE_TEXT, &[][..]), ("login", LOGIN_PHONE_TEXT, &[(1, LOGIN_BUTTON)][..])] {
+        let mut login = offer(text, options);
+        login.hash = hash.into();
+        login.options_full = login.options.iter().map(|o| crate::launch::claude_screen::FullOption { n: o.n, label: o.label.clone(), kind: crate::launch::claude_screen::OptionKind::Other }).collect();
+        assert_eq!(look(&all, true, &login, Some("zh-Hant"), 5, &mut closed), None, "{hash}");
+    }
+}
+
+fn speaks(lang: &str) {
+    let mine: Vec<&str> = include_str!("language-samples.txt").lines().filter_map(|l| l.strip_prefix(lang)?.strip_prefix(' ')).collect();
+    assert!(mine.len() >= 5, "{lang}");
+    for line in mine {
+        let (shown, secret) = line.rsplit_once(" ⟶ ").unwrap();
+        let shown = shown.replace("\\n", "\n");
+        assert!(!mask(&shown).contains(secret), "{lang}：{shown}\n{}", mask(&shown));
+        let sent = safe(&shown);
+        assert!(!sent.as_ref().is_some_and(|s| s.contains(secret)), "{lang}：{shown}");
+        assert!(sent.is_some() || shown.contains('\n'), "字表認得就遮掉再送，不是整張不送：{lang} {shown}");
+    }
+}
+
+macro_rules! languages {
+    ($($name:ident $lang:literal)*) => { $(#[test] fn $name() { speaks($lang); })* };
+}
+
+languages! {
+    _8930_字樣_日文 "ja"
+    _8930_字樣_韓文 "ko"
+    _8930_字樣_西班牙文 "es"
+    _8930_字樣_法文 "fr"
+    _8930_字樣_德文 "de"
+    _8930_字樣_葡萄牙文 "pt"
+    _8930_字樣_義大利文 "it"
+    _8930_字樣_俄文 "ru"
+    _8930_字樣_越南文 "vi"
+    _8930_字樣_泰文 "th"
+    _8930_字樣_印尼文 "id"
+    _8930_字樣_土耳其文 "tr"
+    _8930_字樣_波蘭文 "pl"
+    _8930_字樣_其他語言 "others"
+}
+
+#[test]
+fn _8930_字表認不得的標籤後面接著一個值_整張不送_常見的標籤照送() {
+    for shown in ["Лозунг доступа: hunter2", "Fjalëhyrja = swordfish", "Zugriffswort für Gäste: correct horse battery staple lamp", "Тайна：\n\nswordfish", "│ Чужое слово: swordfish │", "clave del servidor: swordfish", "clave del servidor: моякошка", "Лозунг: $wordfish1", "Лозунг: -swordfish", "Лозунг → hunter2", "Имя и лозунг: hunter2", "Лозунг: Correct horse Battery staple 9lamp"] {
+        assert_eq!(safe(shown), None, "{shown}");
+        assert_eq!(safe(&format!("Bash command\n{shown}\n❯ 1. Yes\n  2. No")), None, "{shown}");
+    }
+    for shown in ["Лозунг: src/main.rs", "Лозунг: https://example.com/a", "Лозунг: удалить папку", "Лозунг: 12", "Лозунг: --verbose", "Лозунг: -v", "Имя: lodash", "Новый файл: lodash", "Выберите вариант:\n❯ 1. Да\n  2. Нет", "Название: lodash", "使用者：bob", "Branch: main"] {
+        assert_eq!(safe(shown).as_deref(), Some(shown), "{shown}");
+    }
 }

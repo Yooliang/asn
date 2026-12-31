@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { cleanEnv, install, pollSource, runNode, runPython, sleep, tmp } from './_helpers.mjs'
 import { fakeRelay } from './_fake-relay.mjs'
+import { linesOf } from './_ledger-world.mjs'
 import { realBackend } from './_real_backend.mjs'
 import { closeAtEnd } from '../../../supabase/test/_pglite_close.mjs'
 import { CLD, get, phone, post, skip } from '../../../supabase/test/_retry_world.mjs'
@@ -22,7 +23,7 @@ const envOf = extra => cleanEnv({ ASN_CLOUD_HOME: d, ASN_CLOUD_NAMES: NAME, ASN_
   ...(server ? { ASN_RELAY_URL: `http://127.0.0.1:${server.address().port}` } : {}), ...extra })
 const saved = () => JSON.parse(fs.readFileSync(path.join(d, 'report.json'), 'utf8'))[NAME]
 const report = (...args) => runNode([path.join(d, 'report.mjs'), ...args], envOf())
-const lines = file => (fs.existsSync(path.join(d, file)) ? fs.readFileSync(path.join(d, file), 'utf8').trim().split('\n').filter(Boolean).map(x => JSON.parse(x)) : [])
+const lines = file => linesOf(path.join(d, file))
 const until = async (what, check) => { for (let i = 0; i < 150; i++) { const got = await check(); if (got) return got; await sleep(100) } assert.fail(`等不到：${what}`) }
 
 function hook(kind, resetsAt, extra) {
@@ -47,7 +48,7 @@ beforeEach(t => {
 
 test('#8767 Claude Code 2.1.358 真的交出來的內容：額度用完、登入失效、餘額不足各記對，下一輪成功就解除', async () => {
   await hook('ok')
-  assert.equal(fs.existsSync(path.join(d, 'report.json')), false, '沒事就不記')
+  assert.deepEqual([saved().limit, saved().retry], [undefined, undefined], '沒事就不記')
   const at = soon()
   await hook('limit', at)
   assert.deepEqual([saved().limit.known, saved().limit.until, saved().limit.login], [true, at * 1000, false])
