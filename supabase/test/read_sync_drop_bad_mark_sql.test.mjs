@@ -60,7 +60,6 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-1111-1111-111111111111'
 const K = 'p_0123456789abcdef0123'
 
-// which：'old'＝只套舊定義；'new'＝舊＋新；'down'＝舊＋新＋回復檔
 async function boot(which = 'new') {
   const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid);
