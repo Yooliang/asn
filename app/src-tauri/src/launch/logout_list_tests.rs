@@ -148,3 +148,14 @@ fn _9173_codex_照名單接回同一段對話_開關沒開就不接() {
     let kept = known.iter().find(|e| e.id == talk.id).unwrap();
     assert_eq!((kept.facts.session.as_str(), kept.facts.asn_opened), (talk.session.as_str(), true), "接到一半重開機，也還接得回來");
 }
+
+#[test]
+fn _7863_登入接回_pi_還沒上線又重開機_下次開機照樣接它() {
+    let d = tempfile::tempdir().unwrap();
+    let pi = Row { id: Some(id("丙")), engine: "pi".into(), perm: Vec::new(), ..row("丙", "s-3") };
+    note(d.path(), State::Closing, &[pi], None, NOW).unwrap();
+    signed_in(d.path(), None, false, NOW);
+    let known = Known::load(&d.path().join(KNOWN_FILE), NOW);
+    let facts = known.facts_of(&id("丙")).unwrap();
+    assert_eq!((facts.session.as_str(), facts.cwd.as_str(), facts.asn_opened), ("s-3", "/w", true));
+}
