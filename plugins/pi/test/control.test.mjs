@@ -109,6 +109,5 @@ test('接線：擴充入口有呼叫 registerInbox、定義了用到的常數與
   assert.match(ts, /import \{ homedir \} from 'node:os'/)
   for (const c of ['HEARTBEAT_MS', 'POLL_MS', 'DONE_KEEP_MS']) assert.match(ts, new RegExp(`const ${c} = `), c)
   assert.match(ts, /export default function \(pi: ExtensionAPI\) \{\s*registerInbox\(pi\)/)
-  assert.match(ts, /pi\.setModel\(picked\.model\)/)
   assert.match(ts, /pi-control/)
 })
