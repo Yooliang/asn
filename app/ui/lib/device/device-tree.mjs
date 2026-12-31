@@ -44,13 +44,13 @@ function accountView(rows, { loggedOut = false, noLogin = false } = {}) {
   return { text: accountLine(cur), reported: true, extra: others.length ? `另有 ${others.length} 個帳號：${others.map(accountLine).join('、')}` : '' }
 }
 
-function codexAccounts({ text, saved = [] }) {
+function codexAccounts(text, saved) {
   const cur = saved.find(a => a.current === true)
   const now = cur ? { email: cur.email, plan: cur.plan, current: true } : { email: text, plan: '', current: true }
   return [now, ...saved.filter(a => a !== cur).map(a => ({ email: a.email, plan: a.plan, current: false }))]
 }
 
-export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, roster = null, claudeState = null, selfIsPhone = false, selfIsWeb = false, now = Date.now(), cloudNodes = [], nodeNames = null, realNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
+export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, codexSaved = [], roster = null, claudeState = null, selfIsPhone = false, selfIsWeb = false, now = Date.now(), cloudNodes = [], nodeNames = null, realNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
   const friends = deviceFriends(allFriends)
   const rows = launchDeviceRows(friends, { selfNode, nodeNames, nodeOrder, deviceOrder, withMembers: true, cloudOnline }).filter(d => !isWebNode(d.key, nodeKinds) && !(selfIsWeb && d.key === selfNode))
   const look = rosterLookup(roster)
@@ -104,7 +104,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       if (accts.claude.length) keys.add('claude')
       accts.grok = (self.grok ?? []).map(a => ({ email: a.email, plan: '', current: a.current === true }))
       if (accts.grok.length) keys.add('grok')
-      if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = codexAccounts(self.codex) }
+      if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = codexAccounts(self.codex.text, codexSaved) }
     } else if (rep && !rep.error) {
       const usedNow = rosterUseOn(roster, node)
       for (const a of rep.accounts ?? []) {
