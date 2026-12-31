@@ -245,11 +245,14 @@ impl CorrLog {
     }
 
     pub fn append(&self, partner: &PartnerId, shown: &str, e: &Entry) -> Result<(), String> {
+        self.append_to(|| partner.clone(), shown, e)
+    }
+
+    pub fn append_to(&self, who: impl FnOnce() -> PartnerId, shown: &str, e: &Entry) -> Result<(), String> {
         let _g = files_lock();
-        let id = partner.to_string();
+        let id = who().to_string();
         let file = pid_file_of(&self.dir, &id);
         let existing = read_existing(&file)?;
-        // 檔頭行先拆開：輪替只認記錄，不能把檔頭當雜訊丟掉
         let (_, rest) = split_header(&existing);
         let mut text = rest.trim_start_matches(['\r', '\n']).to_string();
         if !text.is_empty() && !text.ends_with('\n') {
@@ -275,7 +278,10 @@ impl CorrLog {
         }
         let new_file = pid_file_of(&self.dir, &new_id);
         let new = read_existing(&new_file)?;
-        let mut entries: Vec<String> = [&old, &new].into_iter().flat_map(|t| split_entries(split_header(t).1)).map(|e| if e.ends_with('\n') { e.to_string() } else { format!("{e}\n") }).collect();
+        let entries_of = |t: &str| -> Vec<String> { split_entries(split_header(t).1).into_iter().map(|e| if e.ends_with('\n') { e.to_string() } else { format!("{e}\n") }).collect() };
+        let mut entries = entries_of(&old);
+        let copied: std::collections::HashSet<String> = entries.iter().cloned().collect();
+        entries.extend(entries_of(&new).into_iter().filter(|e| !copied.contains(e)));
         entries.sort_by(|a, b| entry_stamp(a).cmp(entry_stamp(b)));
         let text = self.rotate(&new_id, entries.concat(), now_ms)?;
         let text = format!("{}\n\n{text}", header_line(&new_id, shown));

@@ -6,6 +6,8 @@ use super::*;
 use crate::partner::id::PartnerId;
 use std::collections::VecDeque;
 
+mod tails_8941;
+
 const SID: &str = "sess-0001-aaaa";
 const NEW_ID: &str = "p_8734aaaabbbbccccdddd";
 

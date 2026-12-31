@@ -494,6 +494,7 @@ pub struct Core {
     claude_roster: Vec<Window>,
     snapshot_err: Option<String>,
     corr: CorrLog,
+    unmoved: Arc<identity::unmoved::Unmoved>,
     identity: identity::Identity,
     partner_off: bool,
     partner_warned: bool,

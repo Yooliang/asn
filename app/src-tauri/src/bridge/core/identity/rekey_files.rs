@@ -1,3 +1,4 @@
+use super::unmoved::Kept;
 use super::*;
 
 impl Core {
@@ -5,12 +6,27 @@ impl Core {
         if let Err(e) = self.outbox.rekey(from, to) {
             self.log.line(&format!("reply outbox not moved from {from} to {to}: {e}"));
         }
-        let shown = self.shown_of(to);
-        if let Err(e) = self.corr.rekey(from, to, &shown, self.now) {
-            self.log.line(&format!("correspondence log not moved from {from} to {to}: {e}"));
+        self.unmoved.follow(from, to);
+        for what in [Kept::Letters, Kept::Usage] {
+            self.move_kept(what, from, to);
         }
-        if let Some(dir) = self.cfg.data_dir.clone() {
-            crate::bridge::usage_totals::rekey_later(dir, from.clone(), to.clone(), self.log.clone());
+    }
+
+    pub(in crate::bridge::core) fn retry_unmoved(&mut self, now: u64) {
+        for (what, from, to) in self.unmoved.due(now) {
+            self.move_kept(what, &from, &to);
+        }
+    }
+
+    fn move_kept(&self, what: Kept, from: &PartnerId, to: &PartnerId) {
+        let now = self.now;
+        match what {
+            Kept::Letters => self.unmoved.settle(what, from, to, self.corr.rekey(from, to, &self.shown_of(to), now), now),
+            Kept::Usage => {
+                let Some(dir) = self.cfg.data_dir.clone() else { return };
+                let (unmoved, old, new) = (self.unmoved.clone(), from.clone(), to.clone());
+                crate::bridge::usage_totals::rekey_later(dir, from.clone(), to.clone(), move |res| unmoved.settle(what, &old, &new, res, now));
+            }
         }
     }
 }
@@ -33,6 +49,11 @@ impl Core {
         let back = Origin { id: id.to_string(), from_node: "W".into(), from_agent: "W-B".into() };
         self.told_only.insert(id.into(), (Some(to.clone()), Some(back), self.now));
         self.persist();
+    }
+
+    pub(in crate::bridge) fn test_move_id(&mut self, from: &PartnerId, to: &PartnerId) {
+        assert!(self.identity.directory.rekey(&self.identity.token, self.identity.gen, from, to));
+        self.move_to_new_ids(&[(from.clone(), to.clone())]);
     }
 
     pub(in crate::bridge) fn test_told_to(&self, id: &str) -> Option<Option<PartnerId>> {

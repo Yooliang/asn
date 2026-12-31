@@ -54,10 +54,14 @@ pub(crate) fn note(dir: &Path, partner: &PartnerId, old: &str, new: &SessionId, 
     })
 }
 
-/// 接回名單已經記到新對話的：那一筆（和它前面接過來的幾筆）不用再留
-pub(crate) fn settle(dir: &Path, entries: &[KnownEntry]) -> Result<(), String> {
+pub(crate) fn settle(dir: &Path, entries: &[KnownEntry], now_id: impl Fn(&PartnerId) -> PartnerId) -> Result<(), String> {
     update(dir, |all| {
-        let before = all.len();
+        let before = all.clone();
+        for rec in all.iter_mut() {
+            if let Ok(id) = rec.partner_id.parse() {
+                rec.partner_id = now_id(&id).to_string();
+            }
+        }
         for e in entries {
             let Some(id) = e.id.as_ref().map(ToString::to_string) else { continue };
             let mut reached = e.facts.session.clone();
@@ -65,7 +69,7 @@ pub(crate) fn settle(dir: &Path, entries: &[KnownEntry]) -> Result<(), String> {
                 reached = all.remove(at).old;
             }
         }
-        all.len() != before
+        *all != before
     })
 }
 

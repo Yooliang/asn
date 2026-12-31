@@ -325,12 +325,8 @@ pub fn rekey(dir: &Path, from: &PartnerId, to: &PartnerId) -> Result<bool, Strin
     Ok(true)
 }
 
-pub fn rekey_later(dir: PathBuf, from: PartnerId, to: PartnerId, log: std::sync::Arc<crate::bridge::core::BridgeLog>) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
-        if let Err(e) = rekey(&dir, &from, &to) {
-            log.line(&format!("usage totals not moved from {from} to {to}: {e}"));
-        }
-    })
+pub fn rekey_later(dir: PathBuf, from: PartnerId, to: PartnerId, done: impl FnOnce(Result<bool, String>) + Send + 'static) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || done(rekey(&dir, &from, &to)))
 }
 
 #[cfg(test)]

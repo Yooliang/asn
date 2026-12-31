@@ -134,7 +134,7 @@ impl PartnerOps {
             self.log.line(&format!("corr log skipped id={}: no partner for this entry", entry.id));
             return;
         };
-        if let Err(e) = self.corr.append(&partner, shown, entry) {
+        if let Err(e) = self.corr.append_to(|| self.now_id(&partner), shown, entry) {
             self.log.line(&format!("corr log failed partner={partner}: {e}"));
         }
     }
