@@ -16,6 +16,7 @@ const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261024160000_member_device_label.sql'
 const VIEW = '20261227610000_room_same_name_no.sql'
 const LIVE = '20261229832000_presence_live.sql'
+const DROP = '20261231045500_from_perm_drop_6952.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
@@ -150,11 +151,11 @@ test('實跑：訊息與回覆引用的作者標示跟成員清單同一個字�
 test('還原驗證：自己夥伴改回主人名、或外部成員也拿設備名，對應測試要變紅', { skip }, async () => {
   const swap = (from, to) => s => { assert.ok(s.includes(from)); return s.replace(from, to) }
   const ownerSwap = swap("coalesce('（' || k.nname || '）', '')", "'（' || coalesce(k.owner_name, '?') || '）'")
-  const owner = await boot({ mutate: { [VIEW]: ownerSwap, [LIVE]: ownerSwap } })
+  const owner = await boot({ mutate: { [VIEW]: ownerSwap, [LIVE]: ownerSwap, [DROP]: ownerSwap } })
   const r1 = await room2(owner)
   assert.notEqual(byName((await membersAs(owner, { node: P1, room: r1, signed: U1 })).members, '財務').display_label, '財務（家用機）', '改回主人名後自己夥伴不再是設備名＝測試有效')
   const leakSwap = swap('when not k.mine then k.owned', "when not k.mine then k.name || '（' || coalesce(k.nname, '?') || '）'")
-  const leak = await boot({ mutate: { [VIEW]: leakSwap, [LIVE]: leakSwap } })
+  const leak = await boot({ mutate: { [VIEW]: leakSwap, [LIVE]: leakSwap, [DROP]: leakSwap } })
   const r2 = await room2(leak)
   await joinU2(leak, r2)
   const seen = (await membersAs(leak, { node: Q2, room: r2, signed: U2 })).members
