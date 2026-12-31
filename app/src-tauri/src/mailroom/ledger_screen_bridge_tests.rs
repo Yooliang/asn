@@ -85,8 +85,16 @@ fn nothing_hidden(book: &ScreenBook, c: &Cloud, why: &str) {
 
 #[test]
 fn 亂數走一遍_橋和畫面寫同一份_夥伴的一則不少_畫面拿到的都對() {
+    let (given, joined) = std::thread::scope(|s| {
+        let parts: Vec<_> = (1..=4u64).map(|first| s.spawn(move || walk((first..=8).step_by(4)))).collect();
+        parts.into_iter().map(|p| p.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+    });
+    assert!(given > 200 && joined > 4, "{given} {joined}");
+}
+
+fn walk(seeds: impl Iterator<Item = u64>) -> (usize, usize) {
     let (mut given, mut joined) = (0, 0);
-    for seed in 1..=8u64 {
+    for seed in seeds {
         let mut s = seed;
         let mut roll = |n: u64| {
             s = (s * 1_103_515_245 + 12_345) % 2_147_483_648;
@@ -135,7 +143,7 @@ fn 亂數走一遍_橋和畫面寫同一份_夥伴的一則不少_畫面拿到�
             bridge.check(&c, &format!("種子 {seed}"));
         }
     }
-    assert!(given > 200 && joined > 4, "{given} {joined}");
+    (given, joined)
 }
 
 #[test]
