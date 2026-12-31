@@ -301,7 +301,6 @@ pub struct Win {
     pub count: u32,
     /// 這個視窗可能用自訂的 CLAUDE_CONFIG_DIR（別的設定資料夾、可能別的帳號）：這台目前登入帳號的額度不能代表它，一律當讀不到
     pub custom_config: bool,
-    /// 上下文用量；讀不到（沒有狀態檔、過期、沒有用量欄位）是 None，退回壓縮完才叫
     pub context: Option<Ctx>,
     pub last_compact_ms: u64,
     pub own_quota: Option<Quota>,
