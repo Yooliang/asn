@@ -4,7 +4,6 @@ source "$HATCH_HOOK_RUNTIME"
 
 ASN_HOME_DIR="${ASN_HOME:?請先設 ASN_HOME}"
 BRIDGE_BIN="${ASN_BRIDGE_BIN:?請先設 ASN_BRIDGE_BIN}"
-INBOX_DIR="$ASN_HOME_DIR/inbox"
 STATE_DIR="$HOME/hooks/state"
 KEY="$(printf %s "$ASN_HOME_DIR" | md5sum | cut -c1-8)"
 ANNOUNCED="$STATE_DIR/asn-bridge-announced-$KEY.txt"
@@ -64,6 +63,19 @@ bridge_running() {
   return 1
 }
 
+inbox_dir() {
+  local old="$ASN_HOME_DIR/inbox" node owner
+  node="${ASN_RELAY_ID:-}"
+  node="${node//[[:space:]]/}"
+  [ -n "$node" ] || node="$(tr -d '[:space:]' 2>/dev/null < "$ASN_HOME_DIR/node" || true)"
+  owner="$(tr -d '[:space:]' 2>/dev/null < "$ASN_HOME_DIR/old-files-owner" || true)"
+  if [ -z "$node" ] || { [ ! -d "$ASN_HOME_DIR/machine-$node/inbox" ] && [ "${owner:-$node}" = "$node" ]; }; then
+    printf %s "$old"
+  else
+    printf %s "$ASN_HOME_DIR/machine-$node/inbox"
+  fi
+}
+
 exec 9>"$STATE_DIR/asn-bridge-hook-$KEY.lock"
 flock -n 9 || { silent "ASN hook 上一輪還在跑" '{"new_count":0}'; exit 0; }
 if [ "${HATCH_HOOK_DRY_RUN:-0}" != "1" ]; then
@@ -91,7 +103,7 @@ if [ "${HATCH_HOOK_DRY_RUN:-0}" != "1" ]; then
   fi
 fi
 
-NEW_IDS="$(INBOX_DIR="$INBOX_DIR" ANNOUNCED="$ANNOUNCED" python3 - <<'PY'
+NEW_IDS="$(INBOX_DIR="$(inbox_dir)" ANNOUNCED="$ANNOUNCED" python3 - <<'PY'
 import json, os
 inbox = os.environ["INBOX_DIR"]
 def read_jsonl(name):
