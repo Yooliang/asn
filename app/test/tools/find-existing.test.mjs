@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { exportedNames, walk } from '../helpers/dup-exports-scan.mjs'
 import { NO_COMMENT, NOT_FOUND, buildIndex, firstSentence, formatEntry, formatResult, indexFile, searchIndex } from '../helpers/export-index.mjs'
+import { formatOutlets } from '../helpers/outlet-map.mjs'
 import { parseArgs } from './find-existing.mjs'
 
 const CLI = fileURLToPath(new URL('./find-existing.mjs', import.meta.url))
@@ -237,6 +238,16 @@ test('缺口⑦沒帶關鍵字就全部印出、不截斷（超過 40 筆也是�
     assert.equal(cli.stdout.trim().split('\n').length, 45, '命令列沒帶關鍵字也是全部')
     assert.equal(searchIndex(all, ['item']).shown.length, 40, '有關鍵字才截在 40 筆')
   } finally { rmRoot(root) }
+})
+
+test('#7116 也列出登記過的唯一出口，表上的和自己一個檔的都查', () => {
+  const said = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8' }).stdout.split('\n登記過的唯一出口')[1] ?? ''
+  assert.match(said('沒有這種匯出', '唯一出口的登記', '--any'), /讀唯一出口的登記.*（docs\/唯一出口\/讀登記\.md）/)
+  assert.match(said('依平台能力挑傳輸'), /（docs\/唯一出口\.md:\d+）/)
+  assert.equal(said('沒有這種匯出'), '')
+  assert.match(said('夥伴', '--limit', '3'), /還有 \d+ 個沒印/)
+  assert.doesNotMatch(spawnSync(process.execPath, [CLI, '依平台能力挑傳輸'], { encoding: 'utf8' }).stdout, /可以新寫/)
+  assert.match(formatOutlets([], ['docs/唯一出口/甲.md：寫錯了'], 40), /讀不懂，沒有搜到裡面：\n {2}docs\/唯一出口\/甲\.md/)
 })
 
 test('範本、開發紀律、唯一出口都寫了怎麼搜，而且寫的指令檔真的存在（改名搬家文件就跟著紅）', () => {
