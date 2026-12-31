@@ -37,8 +37,7 @@ const T1 = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 const U1 = '11111111-1111-1111-1111-111111111111'
 
 async function boot({ withRename }) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -46,15 +45,12 @@ async function boot({ withRename }) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files) {
-    if (f === RENAME) break
-    await db.exec(read(f))
-  }
-  // 改名前就有的外來排程（呼叫舊名），驗證排程指令會被改
-  await db.exec(`select cron.schedule('t-old-name', '0 0 * * *', 'select public.irori_relay_acct_expire()')`)
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`,
+    ...files.slice(0, files.indexOf(RENAME)).map(f => read(f)),
+    `select cron.schedule('t-old-name', '0 0 * * *', 'select public.irori_relay_acct_expire()')`]
+  const db = track(await PGlite.after(steps))
   const before = (await db.query(`select proname, pg_get_function_identity_arguments(oid) ident from pg_proc where pronamespace = 'public'::regnamespace and proname like 'irori\\_relay\\_%' order by 1, 2`)).rows
-  if (withRename) for (const f of files.slice(files.indexOf(RENAME), files.indexOf(RENAME) + 1)) await db.exec(read(f))   // 只套改名這一份：之後的 migration 會改簽章（例如 acct_list 加 p_signed_user），不屬於這支測試要驗的
+  if (withRename) for (const f of files.slice(files.indexOf(RENAME), files.indexOf(RENAME) + 1)) await db.exec(read(f))
   return { db, before }
 }
 const rows = async (db, q, a = []) => (await db.query(q, a)).rows
