@@ -497,6 +497,9 @@ export const CATALOG = {
   "mail.turn_failed": { "zh-Hant": "這一輪出錯，沒有做完", "en": "This turn hit an error and didn't finish" },
   "mail.typed_by_worker": { "zh-Hant": "外掛剛才沒有送進去，改由收發室轉交", "en": "The plugin did not put it in just now, so the mail room will pass it on" },
   "mail.typed_not_in": { "zh-Hant": "外掛沒有把它送進視窗", "en": "The plugin did not put it into the window" },
+  "mcode.no_answer": { "zh-Hant": "等不到它回答", "en": "It didn't answer in time" },
+  "mcode.odd_answer": { "zh-Hant": "看不懂它的回答：{answer}", "en": "Couldn't read its answer: {answer}" },
+  "mcode.quit_early": { "zh-Hant": "它沒回答就結束了", "en": "It exited without answering" },
   "model.again": { "zh-Hant": "再查一次", "en": "Check again" },
   "model.checking": { "zh-Hant": "正在查目前用的模型…", "en": "Checking the current model…" },
   "model.close": { "zh-Hant": "關閉", "en": "Close" },
@@ -822,4 +825,6 @@ export const CATALOG = {
   "web.pair_unknown_action": { "zh-Hant": "不認得的兩人對話動作", "en": "Unknown two-person chat action" },
   "web.pin_exists": { "zh-Hant": "這個帳號已經有 PIN 了。剛才設到一半斷線的話，輸入剛才那一組就能打開", "en": "This account already has a PIN. If the connection dropped while you were setting it, enter the PIN you just chose." },
   "web.too_old": { "zh-Hant": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。", "en": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later." },
+  "worker.sign_in_agy": { "zh-Hant": "請在終端機執行 agy 完成 Google 瀏覽器登入", "en": "Run agy in a terminal and finish signing in with Google in the browser" },
+  "worker.sign_in_minimax": { "zh-Hant": "請在那台電腦的終端機執行 mcode login，照畫面登入", "en": "On that computer, run mcode login in a terminal and follow the steps" },
 }

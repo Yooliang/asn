@@ -497,6 +497,9 @@
   "mail.turn_failed": "This turn hit an error and didn't finish",
   "mail.typed_by_worker": "The plugin did not put it in just now, so the mail room will pass it on",
   "mail.typed_not_in": "The plugin did not put it into the window",
+  "mcode.no_answer": "It didn't answer in time",
+  "mcode.odd_answer": "Couldn't read its answer: {answer}",
+  "mcode.quit_early": "It exited without answering",
   "model.again": "Check again",
   "model.checking": "Checking the current model…",
   "model.close": "Close",
@@ -821,5 +824,7 @@
   "web.pair_body": "This two-person chat request",
   "web.pair_unknown_action": "Unknown two-person chat action",
   "web.pin_exists": "This account already has a PIN. If the connection dropped while you were setting it, enter the PIN you just chose.",
-  "web.too_old": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later."
+  "web.too_old": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later.",
+  "worker.sign_in_agy": "Run agy in a terminal and finish signing in with Google in the browser",
+  "worker.sign_in_minimax": "On that computer, run mcode login in a terminal and follow the steps"
 }
