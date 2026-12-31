@@ -33,7 +33,7 @@ export function createBodies({ graphql, now, spare, log }) {
     const batches = [
       ...(size() < HELD_MAX ? cut(late(writers)).slice(0, WRITER_BATCHES) : []),
       ...(size() < NOBODY_HELD_MAX ? cut(late(nobody)).slice(0, NOBODY_BATCHES) : []),
-    ].slice(0, Math.max(0, spare()));
+    ].slice(0, Math.max(0, spare('graphql')));
     const answers = await Promise.allSettled(batches.map((batch) => fetchBatch(batch, at)));
     held = new Map([...held, ...answers.flatMap((a) => a.value ?? [])]);
 

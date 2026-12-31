@@ -23,6 +23,10 @@ impl Default for VoiceCfg {
     }
 }
 
+#[cfg(all(not(windows), any(feature = "gui", test)))]
+#[path = "stt/unpack.rs"]
+pub(crate) mod unpack;
+
 pub const LANGS: [&str; 3] = ["zh", "auto", "en"];
 pub const MODEL_IDS: [&str; 2] = ["small", "base"];
 

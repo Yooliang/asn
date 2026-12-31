@@ -21,7 +21,7 @@
 
 ## 1. 共通規則（每張 PR 都要守）
 
-1. **不執行任何下載來的腳本**：不跑 `install.ps1`／`install.sh`，不 `irm | iex`、不 `curl | sh`、不 `npm install -g`（pi 屬 #934 另議）。官方腳本只當「讀的參考」，由 ASN 用 Rust 重做同樣步驟。
+1. **不執行任何下載來的腳本**：不跑 `install.ps1`／`install.sh`，不 `irm | iex`、不 `curl | sh`、不 `npm install -g`（只有第 1.1 節的 pi 例外）。官方腳本只當「讀的參考」，由 ASN 用 Rust 重做同樣步驟。
 2. **下載來源釘在程式裡**：每家一組固定網域（https、不跟轉址、限制大小與時間）。清單內容裡的下載網址也必須落在同一組網域，否則拒絕。
 3. **完整性兩層以上**：官方清單提供的雜湊（sha256／sha512）＋ Windows Authenticode（`WinVerifyTrust` 驗整條鏈，簽署者名稱**完全相等**才過）。任何一層不過：刪檔、不執行、回報。
 4. **版本不寫死**：取官方的穩定頻道，把清單裡的確切版本號記下；裝完用 `--version` 對照。不在 ASN 裡釘死版本號，因為各家會自動更新，釘死的版本很快過期，還可能把使用者降版。寫死在程式裡的是**網域、簽署者名稱、雜湊演算法**。每次安裝都記下版本、檔案雜湊、簽署者（第 5 節第 5 點）。
@@ -37,6 +37,22 @@
      - 開始時目標電腦跳通知，可以按「停止」；不用本人在那台再按確認（第 5 節第 3 點）。
      - 不能由信件、asn-cli、夥伴能呼叫的指令觸發。
 9. **給人看的字**：手機與電腦共用一份文字（比照 `launch-run-parity` 的比對測試），不寫議題編號與內部原因。
+
+### 1.1 例外：pi 用這台電腦的 npm 安裝
+
+擁有者 2026-12-31 決定：pi 讓 ASN 一鍵安裝。他知道裝之前核對的是 npm 的簽章，沒有 Windows 數位簽章可以核對。
+
+只放寬兩點：第 1 點的 `npm install -g`，和第 3 點的 Authenticode。只有 pi；其他家要這樣裝，先改這一節。MiniMax 他同一天也答應了，它多一個元件要核對，等 #9226 做好再加進來。其他規則照舊，手機代為安裝、登入的規則也沒有放寬。
+
+做法只有一份，在 `agent_setup/npm_install.rs`，別處不准叫 npm 全域安裝（守門測試在 `agent_tools/install.rs`）：
+
+1. 這台要有 Node.js 和 npm。沒有就請使用者到官網安裝，ASN 不替人裝 Node.js。
+2. 只連 `registry.npmjs.org`，不跟轉址。拿最新版的登記資料，用寫死在程式裡的 npm 公鑰核對簽章；簽章涵蓋套件名稱、版本和檔案的 sha512。公鑰不從網路拿：跟資料同一個來源的公鑰擋不住來源被換。npm 換公鑰時會裝不了，要更新 ASN。
+3. 照套件自己寫的 Node.js 版本條件檢查，不符就說要哪一版，不下載。
+4. 套件檔由 ASN 自己下載，算出來的 sha512 要等於簽過的那個；鎖住同一個檔案，再交給 npm 裝。
+5. 套件用到的其他套件由 npm 下載，只由 npm 自己比對雜湊。ASN 沒有核對它們的簽章。
+6. 安裝腳本一律不跑（`--ignore-scripts`）。
+7. 裝完實際執行一次 `--version`，版本對得上才算成功。成功或失敗都記一行。
 
 ## 2. 各家下載來源與核對方式
 
@@ -56,9 +72,9 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
 順序：PR-1 → PR-2 →（PR-3、PR-4 可並行）→ PR-5 → PR-6 → PR-7 → PR-8；PR-9 視 Grok 實測結果。每張都要 asn真 親審、西川二審。動到 migration 的那張另外照 migration 規則。
 
 ### PR-1 關掉舊的「執行網路腳本」安裝路（先做，獨立可合）
-- `agent_tools/install.rs`：刪掉 `irm | iex`、`curl | bash`、`npm install -g` 三段。Claude 照舊走 `claude_install`；其他工具回「這家還不能由 ASN 安裝，請到官網安裝」。
+- `agent_tools/install.rs`：刪掉 `irm | iex`、`curl | bash`、`npm install -g` 三段（後來 pi 的 npm 安裝見第 1.1 節）。Claude 照舊走 `claude_install`；其他工具回「這家還不能由 ASN 安裝，請到官網安裝」。
 - `agent_tools/mod.rs`：`ai_cli_install` 只接「驗過再執行」登記過的工具。
-- `shared/agent-tools.catalog.json`：`install` 的 `ps1`、`sh`、`npm` 欄位**整個拿掉**，只剩 `kind`（`verified`／`manual`；認不得的當 `manual`）；`agent_tools/catalog.rs` 同步（#1156 實作）。
+- `shared/agent-tools.catalog.json`：`install` 的 `ps1`、`sh`、`npm` 欄位**整個拿掉**，只剩 `kind`（`verified`／`npm`／`manual`；認不得的當 `manual`）；`agent_tools/catalog.rs` 同步（#1156 實作）。
 - 測試：
   - 原始碼守衛：`src-tauri/src` 不得出現 `| iex`、`irm `、`| bash`、`| sh`、`npm install -g`。
   - 呼叫 `ai_cli_install("codex")` 不會啟動任何子程序（假 Runner）。
@@ -112,7 +128,9 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
   - **執行檔**：必須在 `https://storage.googleapis.com/antigravity-public/antigravity-cli/` 底下，路徑只收英數字與 `.` `_` `-` `/`，不收 `..`、`?`、`#`、`%`。兩者都不跟轉址。
   - **白名單共用**：`Spec` 加路徑前綴，三家同一套檢查（`url_allowed`）。
   - **放哪裡**：`%LOCALAPPDATA%\ASN\tools\agy\agy.exe`，不分版本資料夾；不跑 `agy install`、不動 PATH。已有官方的（`%LOCALAPPDATA%\agy\bin\agy.exe` 或 PATH 上的，簽署者 `Google LLC`）就直接用。
-  - **每次啟動前重驗**：agy 會在背景自己更新，所以每次啟動 agy 前都要重驗簽署者，驗不過就不啟動、提示重新安裝（`check_before_launch`、`usable_here()` 每次重驗）。
+  - **每次啟動前重驗**：agy 會在背景自己更新，所以每次啟動 agy 前都要重驗簽署者，驗不過就不啟動、提示重新安裝。起 agy 的五個地方都先問 `agy_install::launchable`（#7004），有守門測試。
+  - **信任來源**：靠的是 `Google LLC` 的簽章。manifest 的 sha512 只防傳輸損壞，它跟執行檔的網址來自同一份清單。清單那台主機若被控制，可以給出舊的、Google 簽過的版本，這跟官方安裝腳本同等級，目前接受。
+  - **更新**（#6616）：只更新 ASN 自己裝的那一份，官方裝的會自己更新、ASN 不碰。換之前先問現在那份的版本，已經比較新就不換。
 - 測試同 PR-3，另加：白名單擋別人的 bucket、百分比編碼、`..`、查詢字串；啟動前重驗；官方優先。
 
 ### PR-5 登入：補「裝置碼型」與「只能在電腦前登入」
@@ -200,7 +218,7 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
 1. **Claude 不加 GPG**：Windows 靠 Authenticode（`Anthropic, PBC`）＋ sha256 就夠，這次不多加 OpenPGP 套件。Linux 沒有 Authenticode，等 Linux 版再議；Linux 這一輪不做一鍵安裝。PR-2 的「加 Claude 清單 GPG 驗證」一段**拿掉**。
 2. **agy 不寫使用者的 PATH**：ASN 自己記住裝好的完整路徑，存在 ASN 的設定裡，不動系統。PR-4 照這樣做，畫面只說明「自己開終端機要打完整路徑」。
 3. **遠端安裝不用到那台再按一次**，但目標電腦要有一個**獨立的開關「允許我的手機替這台安裝 CLI」**：
-   - 預設關，和「允許我的其他設備替這台開新夥伴」分開。現有的「允許從手機替這台安裝並登入」就是這個開關，PR-7 改名、擴成四家共用。
+   - 預設關，和「允許我的其他設備替你的電腦開新夥伴」分開。現有的「允許從手機替這台安裝並登入」就是這個開關，PR-7 改名、擴成四家共用。
    - 開始時那台跳通知「手機正在替這台安裝 {廠商}」，上面有「停止」。PR-5／PR-7 實作，停止走現有的 `agent_setup_cancel`。
 4. **Grok 沒有 Authenticode 就只偵測＋登入**，不做一鍵安裝（PR-9）。
 5. **不釘版本**。但每次安裝都要在 ASN 的記錄裡寫下：廠商、裝了哪一版、檔案雜湊、簽署者、來源網域、成功或失敗原因，出事時查得到。不寫任何網址參數或憑證。PR-2 的共用骨架負責寫這一行，各家自動帶上。

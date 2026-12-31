@@ -31,7 +31,7 @@ test('#3094：自動交接的欄位、範圍、預設、檔案位置和程式一
   has(`%APPDATA%\\${pick(datadir, /const NEW_ID: &str = "([^"]+)"/)}\\bridge.json`, `~/${pick(datadir, /const FALLBACK_NAME: &str = "([^"]+)"/)}/bridge.json`)
 })
 
-test('#3094：無視窗版不做自動交接；只有本人要求才改', () => {
-  assert.match(src('bridge/partner_ops.rs'), /fn auto_handoff\(&self\) -> bool \{\s*cfg!\(feature = "gui"\)/)
-  has('只有這台電腦的本人要求時才改', '來信要求不算', '`asn-bridge`）不做這個自動交接', '其他欄位原樣')
+test('#3094：只有本人要求才改；#8607：無視窗版教人用指令改，指令真的有', () => {
+  has('只有這台電腦的本人要求時才改', '來信要求不算', '其他欄位原樣', '`asn-bridge remote handoff on <次數> <總額度百分比>`', '`asn-bridge remote handoff off`')
+  assert.match(src('shell/headless_remote.rs'), /\["handoff", rest @ \.\.\]/)
 })

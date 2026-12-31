@@ -29,8 +29,7 @@ export function githubUrl(full, n) {
   return p && seqOk(n) && n <= MAX_REF ? `https://github.com/${p.owner}/${p.repo}/issues/${n}` : null
 }
 
-// 「回 #N」「回覆 #N」：#N 前面緊接著這些字；「#N 則」：#N 後面緊接著「則」
-const CUE_BEFORE = /(?:回覆|回)[ \t　]*$/u
+const CUE_BEFORE = /(?:回覆|回|群組訊息)[ \t　]*$/u
 const CUE_AFTER = /^[ \t　]*則/u
 export const groupCue = (before, after) => CUE_BEFORE.test(String(before ?? '')) || CUE_AFTER.test(String(after ?? ''))
 
@@ -86,25 +85,21 @@ function replaceRefs(seg, cb) {
   }
   return out + seg.slice(last)
 }
-// 單獨 #N：前面不能是英文字母數字、底線、/、#、&（C#12、網址片段、HTML 實體、##）；中文字後面可以直接接（「見#12」）
 const BLOCKED_BEFORE = /[A-Za-z0-9_/#&]$/
-// 全名：前面還不能是 . - : @（網址、網域、帳號裡的片段，例如 x.com/foo/bar#12）
 const BLOCKED_BEFORE_FULL = /[A-Za-z0-9_/#&.\-:@]$/
 
-// 在 renderMarkdown（＋markMentions）輸出的安全 HTML 裡，把可以點的編號包成標記。只動標籤之間的文字；code／pre／a 裡面不動。
-// ctx：{ room, lo, hi, repo }。輸出的標記只有固定的 class／role／tabindex 與 data-ref（group|github）、data-n（數字）、
-// data-repo（已驗過的擁有者/repo，只有 github）、title（固定句子加驗過的 repo）。
 export function linkRefs(html, ctx = {}) {
   const s = String(html ?? '')
   if (!s.includes('#')) return s
-  let skip = 0
+  let skip = 0, named = false
   return s.split(/(<[^>]+>)/).map(seg => {
     if (seg.startsWith('<')) {
+      named = seg === '<span class="mention">'
       if (/^<(code|pre|a)[\s>]/i.test(seg)) skip++
       else if (/^<\/(code|pre|a)>/i.test(seg)) skip = Math.max(0, skip - 1)
       return seg
     }
-    if (skip || !seg.includes('#')) return seg
+    if (skip || named || !seg.includes('#')) return seg
     return replaceRefs(seg, (all, owner, repoName, num, at) => {
       const before = seg.slice(0, at)
       const n = Number(num)
@@ -112,13 +107,13 @@ export function linkRefs(html, ctx = {}) {
       if (owner !== undefined) {
         const full = `${owner}/${repoName}`
         if (BLOCKED_BEFORE_FULL.test(before) || /&amp;$/.test(before) || !parseRepo(full)) return all
-        return `<span class="msg-ref" role="link" tabindex="0" data-ref="github" data-n="${n}" data-repo="${esc(full)}" title="${esc(refTip('github', n, full))}">${esc(repoName)}#${n}</span>`
+        return `<span class="msg-ref" role="link" tabindex="${ctx.tab === -1 ? -1 : 0}" data-ref="github" data-n="${n}" data-repo="${esc(full)}" title="${esc(refTip('github', n, full))}">${esc(repoName)}#${n}</span>`
       }
       if (BLOCKED_BEFORE.test(before) || /&amp;$/.test(before)) return all
       const kind = refKind({ n, room: ctx.room === true, lo: ctx.lo, hi: ctx.hi, cue: groupCue(before, seg.slice(at + all.length)), repo: ctx.repo })
       if (!kind) return all
       const repo = kind === 'github' ? ctx.repo : ''
-      return `<span class="msg-ref" role="link" tabindex="0" data-ref="${kind}" data-n="${n}"${repo ? ` data-repo="${esc(repo)}"` : ''} title="${esc(refTip(kind, n, repo))}">#${n}</span>`
+      return `<span class="msg-ref" role="link" tabindex="${ctx.tab === -1 ? -1 : 0}" data-ref="${kind}" data-n="${n}"${repo ? ` data-repo="${esc(repo)}"` : ''} title="${esc(refTip(kind, n, repo))}">#${n}</span>`
     })
   }).join('')
 }

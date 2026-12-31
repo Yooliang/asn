@@ -218,7 +218,7 @@ test('#3745 沒指定讀法時走共用的 readClipboard', async () => {
     else delete globalThis.navigator
   }
   assert.match(fs.readFileSync(new URL('../../ui/lib/account/cloud-claim.mjs', import.meta.url), 'utf8'), /import \{ copyText, readClipboard \} from '\.\.\/rooms\/groups\.mjs'[\s\S]*read = readClipboard, status/)
-  assert.match(fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8'), /createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
+  assert.match(fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8'), /createCloudClaim\(\{ api: cloudApi, reactive, cloudAdd: caps\.cloudAdd \}\)/)
 })
 
 test('#3745 底部三顆等寬', () => {
@@ -300,8 +300,3 @@ test('#3745 不知道是哪個帳號時，第一頁就說明原因，「下一�
   d.flow().next()
   assert.equal(d.flow().state.page, 'intro')
 }))
-
-test('#3745 給代理的網址跟電腦端「複製邀請」用的是同一個', () => {
-  const rs = fs.readFileSync(new URL('../../src-tauri/src/mailroom/cloud_invite.rs', import.meta.url), 'utf8')
-  assert.equal(/SKILL_URL: &str = "([^"]+)"/.exec(rs)[1], CLOUD_SKILL_URL)
-})

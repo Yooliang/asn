@@ -6,7 +6,7 @@ const ME: &str = "p_aaaaaaaaaaaaaaaaaaaa";
 
 fn known(url: &str) -> Fx {
     let f = fx(url, Some("T-視窗甲"));
-    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None };
+    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None, own_only: false };
     directory_snapshot::sync(&f.work(), &[e]).unwrap();
     f
 }
@@ -87,6 +87,17 @@ fn 問的人已離開群組_結束碼_11() {
     let (c, out, err) = go(&f.env, &["room", "card-use", "--room", "g1", "--seq", "7", "--kind", "ask"], "");
     assert_eq!(c, 11, "{err}");
     assert!(err.contains("問的人已經不在群組裡，不能扣他的卡") && !out.contains("已扣"), "{err}");
+}
+
+#[test]
+fn 後台查不到主人_不說成離開群組_結束碼_13() {
+    let b = card_backend(|_| Resp::json(409, json!({"error": "no_owner"})));
+    let f = known(&b.url());
+    for kind in ["ask", "exec"] {
+        let (c, out, err) = go(&f.env, &["room", "card-use", "--room", "g1", "--seq", "7", "--kind", kind], "");
+        assert_eq!(c, 13, "{kind}：{err}");
+        assert!(err.contains("後台查不到這台電腦的主人，扣不了卡") && !err.contains("已經不在群組裡") && !out.contains("已扣"), "{kind}：{err}");
+    }
 }
 
 #[test]

@@ -14,7 +14,7 @@ const ALLOWED = Object.freeze({
   'ui/lib/mobile/phone-call.mjs': 1,
   'ui/lib/mobile/sheet-closer.mjs': 1,
   'ui/lib/roster/narrow-back.mjs': 2,
-  'ui/lib/roster/narrow-fourth.mjs': 5,
+  'ui/lib/roster/narrow-fourth.mjs': 4,
   'ui/shells/web-page.mjs': 1,
 })
 

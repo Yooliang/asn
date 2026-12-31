@@ -63,13 +63,16 @@ function finalize(st) {
   if (dirty) save(st)
   return st
 }
-const summary = t => ({ id: t.id, name: t.name ?? null, cwd: t.cwd, path: t.path ?? null, ephemeral: !!t.ephemeral, parentThreadId: t.parentThreadId ?? null,
+const summary = t => ({ id: t.id, preview: t.preview ?? '', name: t.name ?? null, cwd: t.cwd, path: t.path ?? null, ephemeral: !!t.ephemeral, parentThreadId: t.parentThreadId ?? null,
   agentRole: t.agentRole ?? null, updatedAt: t.updatedAt ?? 0, status: { type: 'notLoaded' }, turns: [] })
 
 const argv = process.argv.slice(2)
 const flag = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined }
 
 if (argv[0] === '--version') {
+  record({ cmd: 'version', argv })
+  const failOnce = process.env.FAKE_CODEX_VERSION_FAIL_ONCE
+  if (failOnce && !fs.existsSync(failOnce)) { fs.writeFileSync(failOnce, 'x'); console.error('Error: version probe boom'); process.exit(1) }
   console.log(`codex-cli ${process.env.FAKE_CODEX_VERSION || '0.154.0'}`)
 } else if (argv[0] === 'queue') {
   record({ cmd: 'queue', argv })
@@ -84,6 +87,7 @@ if (argv[0] === '--version') {
   const joined = argv.find(a => a.startsWith('--message='))
   if (joined == null) { console.error('error: the following required arguments were not provided: --message <TEXT>'); process.exit(2) }
   const message = joined.slice('--message='.length)
+  if (process.env.FAKE_CODEX_HOLD) { console.log(`Queued message held for thread ${t.id}.`); return }
   const mode = process.env.FAKE_CODEX_TURN || 'reply'
   const n = t.turns.length + 1
   t.turns.push({
@@ -95,7 +99,8 @@ if (argv[0] === '--version') {
   console.log(`Queued message ${uuid(n)} for thread ${t.id}.`)
   })
 } else if (argv[0] === 'app-server') {
-  const made = []   // 這個行程替 thread/start 建的鎖檔，結束時刪掉（真 codex 乾淨結束才釋放 thread-writer-lock）
+  let lost = false
+  const made = []
   const cleanup = () => { for (const f of made) try { fs.unlinkSync(f) } catch {} }
   process.on('exit', cleanup)
   const rl = readline.createInterface({ input: process.stdin })
@@ -111,13 +116,15 @@ if (argv[0] === '--version') {
     const find = id => st.threads.find(t => t.id === id)
     switch (m.method) {
       case 'initialize': return reply(m.id, { userAgent: 'fake-codex', codexHome: HOME })
-      case 'account/read': return reply(m.id, st.login === false ? { account: null, requiresOpenaiAuth: true } : { account: { type: 'chatgpt', planType: 'plus' }, requiresOpenaiAuth: true })
+      case 'account/read': lost ||= st.login === 'revoked'; return reply(m.id, st.accountRead ?? (lost || st.login === false ? { account: null, requiresOpenaiAuth: true } : { account: { type: 'chatgpt', planType: 'plus' }, requiresOpenaiAuth: true }))
       case 'account/rateLimits/read': return reply(m.id, { ordinaryUsageAllowed: !st.limit, rateLimits: { primary: { usedPercent: st.limit ? 100 : 5, windowDurationMins: 300, resetsAt: 1791058114 }, secondary: { usedPercent: 1, windowDurationMins: 10080, resetsAt: 1791644914 }, rateLimitReachedType: st.limit ? 'primary' : null } })
       case 'thread/read': { const t = find(m.params.threadId); return t ? reply(m.id, { thread: summary(t) }) : error(m.id, 'no rollout found') }
       case 'thread/turns/list': {
         const t = find(m.params.threadId); if (!t) return error(m.id, 'no rollout found')
-        const data = [...t.turns].reverse().slice(0, m.params.limit ?? 20).map(({ completeAt, willFail, ...x }) => x)
-        return reply(m.id, { data, nextCursor: null })
+        if (t.turnsError) return error(m.id, t.turnsError)
+        const from = Number(m.params.cursor ?? 0), to = from + (m.params.limit ?? 20)
+        const data = [...t.turns].reverse().slice(from, to).map(({ completeAt, willFail, ...x }) => x)
+        return reply(m.id, { data, nextCursor: to < t.turns.length ? String(to) : null })
       }
       case 'thread/start': {
         const n = st.threads.length + 1
@@ -128,6 +135,7 @@ if (argv[0] === '--version') {
       }
       case 'thread/name/set': {
         const t = find(m.params.threadId); if (!t) return error(m.id, 'unknown thread')
+        if (st.nameFails) return error(m.id, 'name refused')
         t.name = m.params.name; save(st)
         if (HOME) fs.appendFileSync(path.join(HOME, 'session_index.jsonl'), JSON.stringify({ id: t.id, thread_name: t.name, updated_at: new Date().toISOString() }) + '\n')
         return reply(m.id, {})

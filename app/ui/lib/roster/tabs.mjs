@@ -4,11 +4,13 @@ import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst, statusGroupOf } from './activity.mjs'
 import { applyDeviceOrder, deviceFriends, isDeviceHidden, isDeviceRemoved } from '../device/device-order.mjs'
 import { modelVendorKey } from './vendor-icons.mjs'
-import { STATUS_NOTE } from '../partner/partner-status.mjs'
+import { SERVICE_ENGINE, vendorOfEngine } from '../partner/partner-vendor.mjs'
+import { PLATE_LABEL, STATUS_NOTE, onTaskAwayText } from '../partner/partner-status.mjs'
 import { isArchived } from '../partner/archive.mjs'
+import { currentLang } from '../i18n/lang.mjs'
+import { t } from '../i18n/t.mjs'
+import { byName } from '../core/value.mjs'
 
-// 名單上方的四個大分頁（0.2.18，和手機同樣的字、同樣的順序；#1429 起順序是夥伴、對話、設定、通知）：對話＝活動中的對話（夥伴與群組）；夥伴＝依設備分組的全部夥伴（左邊直排的設備頁籤在這一頁裡）；
-// 通知＝系統通知（方案 A：不出現在名單與對話分頁）；設定＝設定分類（使用指引是其中一列）。
 export const TOP_TABS = [
   { key: 'partners', label: '夥伴' },
   { key: 'chats', label: '對話' },
@@ -25,24 +27,43 @@ export const FIXED_TABS = [
   { key: 'guide', label: '使用指引' },
   { key: 'settings', label: '設定' },
 ]
-// 舊版的頁籤鍵：「群組」併進「對話」（建立／加入群組在對話分頁最上面）
 const LEGACY_TABS = { groups: 'chats' }
-// 名單頁籤的鍵：舊存檔／設定若寫著已拿掉的頁籤（例如舊版的通知紀錄頁籤）或任何不認得的值，一律當沒有，退回名單第一頁；舊的「群組」換成「對話」
 export const normalizeTab = (key, validKeys = []) => (LEGACY_TABS[key] ?? (FIXED_TABS.some(t => t.key === key) || validKeys.includes(key) ? key : ''))
-// 目前的畫面屬於哪一個大分頁：使用指引在設定底下；其餘不是固定畫面的都是夥伴（某個設備頁籤）
+export const firstTabKey = (all, hidesSelf = false) => ((hidesSelf && all.find(t => t.total > 0)) || all[0])?.key ?? ''
+export function createFirstLook({ web, tabs, rooms, wide, loaded, tab, open }) {
+  let settled = !web
+  const look = () => {
+    if (settled || !loaded()) return
+    const all = tabs()
+    if (all.some(t => t.total > 0) || tab() !== (all[0]?.key ?? '')) { settled = true; return }
+    if (rooms() < 1) return
+    settled = true
+    if (wide()) open('chats')
+  }
+  return { look, settle: () => { settled = true } }
+}
 export const topOf = tab => (tab === 'guide' ? 'settings' : FIXED_TABS.some(t => t.key === tab) ? tab : 'partners')
-export const DEVICE_TAB_MAX = 6   // 設備頁籤超過 6 個時，第 6 個起收進「更多」
+export const DEVICE_TAB_MAX = 6
+export const RAIL_MIN_SLOTS = 2
+export const railSlots = ({ height, padding = 0, tabHeight, gap = 0 } = {}) => {
+  const h = Number(height), t = Number(tabHeight)
+  if (!(h > 0) || !(t > 0)) return DEVICE_TAB_MAX
+  return Math.max(RAIL_MIN_SLOTS, Math.floor((h - (Number(padding) || 0) + (Number(gap) || 0)) / (t + (Number(gap) || 0))))
+}
 export const MORE_KEY = 'more'
 
-// 名字後面的灰字狀態：線上不加
-// 狀態字來自 partner-status.mjs 的唯一對照表（要重新登入、額度用完、狀態不明也在這裡顯示）
-export const statusNote = status => (Object.prototype.hasOwnProperty.call(STATUS_NOTE, status) ? `(${STATUS_NOTE[status]})` : '')
+export const statusNote = (status, onTask = false) => {
+  const note = onTaskAwayText({ status, onTask }) || (Object.hasOwn(STATUS_NOTE, status ?? '') ? STATUS_NOTE[status] : '')
+  return note ? `(${note})` : ''
+}
+const plateOf = status => (Object.hasOwn(PLATE_LABEL, status ?? '') && status !== 'online' ? PLATE_LABEL[status] : '')
+export const lampSay = status => (statusNote(status) ? '' : plateOf(status))
+export const tabSay = (name, { status = '', onTask = false, unread = 0, panel = null, room = null } = {}) => [name, panel || room ? '' : onTaskAwayText({ status, onTask }) || plateOf(status), unread ? `${unread} 則未讀` : ''].filter(Boolean).join('，')
 
-// 組標題（夥伴層級，不是設備層級：這裡數的是一位位夥伴，沒帶 status 的舊資料照舊當成線上，所以刻意保留「非離線」寫法，不用設備層級的在線白名單）：依狀態分的組只寫人數「線上 (3)」；其他組寫「名稱 (線上數/總數)」，線上＝非離線
 export function groupHeading(g) {
   const items = g?.items ?? []
-  if (g?.kind === 'notice') return g.label
-  if (g?.kind === 'archived' || g?.kind === 'rooms' || g?.kind === 'pinned') return `${g.label}（${items.length}）`
+  if (g?.kind === 'notice' || g?.kind === 'terms') return g.label
+  if (g?.kind === 'archived' || g?.kind === 'rooms' || g?.kind === 'pinned' || g?.kind === 'project') return `${g.label}（${items.length}）`
   if (g?.kind === 'status' || g?.kind === 'unread') return `${g.label} (${items.length})`
   return `${g?.label ?? ''} (${items.filter(c => c.status !== 'offline').length}/${items.length})`
 }
@@ -74,26 +95,21 @@ export function deviceTabs(friends, { selfNode, selfName = '', nodeNames = null,
   const rank = new Map(nodeOrder.map((k, i) => [k, i]))
   const rest = [...by.values()].filter(t => t.key !== selfNode)
   const inRoster = rest.filter(t => rank.has(t.key)).sort((a, b) => rank.get(a.key) - rank.get(b.key))
-  const gone = rest.filter(t => !rank.has(t.key)).sort((a, b) => a.label.localeCompare(b.label, 'zh-Hant'))
-  // 本機第一；其餘有人在線的設備在前、整台都離線的排後面（各組內維持名單順序）；與設定的設備頁籤、手機同一個規則
-  const live = t => (t.online > 0 || cloudOnline.includes(t.key) ? 0 : 1)   // 在線的雲端代理也算有人在線（#3147）
+  const gone = rest.filter(t => !rank.has(t.key)).sort((a, b) => a.label.localeCompare(b.label, currentLang(), { numeric: true }))
+  const live = t => (t.online > 0 || cloudOnline.includes(t.key) ? 0 : 1)
   const ordered = [...inRoster, ...gone].map((t, i) => ({ t, i })).sort((a, b) => live(a.t) - live(b.t) || a.i - b.i).map(x => x.t)
-  // 手動順序（設定檔的 deviceOrder）蓋過上面的自動規則；沒排過的設備照自動規則接在後面。整台離線且夥伴全封存的設備不列（hidden），手動顯示過的除外
   const placed = applyDeviceOrder([by.get(selfNode), ...ordered], { selfNode, deviceOrder }).filter(t => !isDeviceRemoved(t.key, removed, { selfNode })).map(t => ({ ...t, short: shortOf(t.label) }))
   const hidden = placed.filter(t => isDeviceHidden(t.key, friends, { selfNode, shown, cloudOnline }))
   const all = placed.filter(t => !hidden.includes(t))
   if (all.length <= max) return { all, visible: all, more: [], hidden }
   return { all, visible: all.slice(0, max - 1), more: all.slice(max - 1), hidden }
 }
-// 頁籤上的未讀紅點：該頁籤有未讀；「更多」＝收進去的設備任一有未讀
 export const tabUnread = t => t.unread || 0
 export const moreUnread = more => more.reduce((n, t) => n + tabUnread(t), 0)
-// 群組的未讀加總：所有群組的未讀加起來（群組清單的列都有 unread）
 export const groupsUnread = rows => (Array.isArray(rows) ? rows : []).reduce((n, r) => n + (Number(r?.unread) || 0), 0)
-// 某設備的好友清單：線上／忙碌在前、離線在後（同級照名字）；match 為搜尋
 export function deviceItems(friends, key, match = () => true) {
   const rank = s => (s === 'offline' ? 1 : 0)
-  return friends.filter(f => !isAsnWindow(f) && (f.node ?? '') === key && match(f)).sort((a, b) => rank(a.status) - rank(b.status) || a.nick.localeCompare(b.nick, 'zh-Hant'))
+  return friends.filter(f => !isAsnWindow(f) && (f.node ?? '') === key && match(f)).sort((a, b) => rank(a.status) - rank(b.status) || byName(a.nick, b.nick))
 }
 
 export const AD_CONTACT_URL = ''
@@ -112,12 +128,13 @@ export const adImageSrc = a => (typeof a?.smallImage === 'string' && /^data:imag
 export const AD_MS = 6000
 export const nextAd = (i, n = ADS.length) => (n > 0 ? (i + 1) % n : 0)
 export const prevAd = (i, n = ADS.length) => (n > 0 ? (i - 1 + n) % n : 0)
-// 大幅廣告的小圓點：直接跳到第 i 則（超出範圍就夾回合法值）
 export const goAd = (i, n = ADS.length) => (n > 0 && Number.isInteger(i) ? Math.min(Math.max(i, 0), n - 1) : 0)
-// 有網址才可點；招租在聯絡網址還沒給時＝不可點
 export const adClickable = ad => typeof ad?.url === 'string' && ad.url !== ''
 export const adUrls = () => [...new Set(ADS.map(a => a.url).filter(Boolean))]
-// 點廣告：有網址才呼叫 open（桌面版＝Rust 的 open_url，再比對白名單）；沒有網址（招租尚未填聯絡方式、純文字那種）什麼都不做
+export function adOpener(caps, { openUrl, openLink }, log = (...a) => console.warn(...a)) {
+  const open = caps?.desktopWindow === true ? openUrl : openLink
+  return url => Promise.resolve().then(() => open(url)).catch(e => log('[ASN] 廣告的網址沒有打開', String(e?.message ?? e)))
+}
 export function openAdWith(ad, open) {
   const u = typeof ad?.url === 'string' ? ad.url : ''
   if (!u) return false
@@ -136,23 +153,23 @@ export const engineKey = f => {
   const k = String(f?.kind ?? '').trim().toLowerCase()
   return KIND_VENDORS.includes(k) ? k : 'other'
 }
-// 顯示廠商（分頁依廠商、名單的廠商圖用）：pi 只是執行殼，取名單 model 的提供者，對不到退回 pi；其他引擎＝engineKey。
-// 管理判斷（開關、切換模型、接手、能不能通話）一律用 engineKey／partnerEngine，不要用這個。
 export const displayVendorKey = f => {
   const k = engineKey(f)
-  return k === 'pi' ? (modelVendorKey(f?.model) ?? 'pi') : k
+  return k === 'pi' ? (modelVendorKey(f?.model) ?? 'pi') : vendorOfEngine(k)
 }
 export const engineRank = k => (k === 'other' ? 1e3 : ENGINE_ORDER.includes(k) ? ENGINE_ORDER.indexOf(k) : 100)
-export const engineLabel = k => ENGINE_LABEL[k] ?? (k === 'other' ? '其他' : k.charAt(0).toUpperCase() + k.slice(1))
+export const engineLabel = k => ENGINE_LABEL[k] ?? (k === SERVICE_ENGINE ? t('engine.service') : null) ?? (k === 'other' ? '其他' : k.charAt(0).toUpperCase() + k.slice(1))
 export function groupInDevice(items, mode = 'status', cmp = null) {
   if (mode === 'engine') {
     const by = new Map()
     for (const f of items) { const k = displayVendorKey(f); if (!by.has(k)) by.set(k, []); by.get(k).push(f) }
-    const keys = [...by.keys()].sort((a, b) => engineRank(a) - engineRank(b) || a.localeCompare(b))
+    const keys = [...by.keys()].sort((a, b) => engineRank(a) - engineRank(b) || a.localeCompare(b, currentLang()))
     const st = activityRank
     return keys.map(k => ({ key: `engine:${k}`, kind: 'engine', label: engineLabel(k),
       items: by.get(k).slice().sort((a, b) => needsYouFirst(a, b) || (cmp ?? ((x, y) => st(levelOf(x)) - st(levelOf(y))))(a, b)) }))
   }
-  return STATUS_GROUPS.map(([k, label]) => ({ key: `status:${k}`, kind: 'status', label, items: items.filter(f => statusGroupOf(f) === k).sort(cmp ?? ((a, b) => String(a.nick ?? '').localeCompare(String(b.nick ?? ''), 'zh-Hant'))) }))
+  return STATUS_GROUPS.map(([k, label]) => ({ key: `status:${k}`, kind: 'status', label, items: items.filter(f => statusGroupOf(f) === k).sort(cmp ?? ((a, b) => byName(a.nick, b.nick))) }))
     .filter(g => g.items.length)
 }
+
+export const groupUnread = g => (g?.kind === 'archived' || g?.kind === 'unread' || g?.kind === 'notice' ? 0 : (g?.items ?? []).reduce((n, f) => n + (Number.isInteger(f?.unread) && f.unread > 0 ? f.unread : 0), 0))

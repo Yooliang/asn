@@ -28,7 +28,9 @@ object AsnPush {
   const val TAG = "asn-new-message"
   const val TITLE = "ASN"
   const val BODY = "ASN 有新訊息"
+  const val CONFIRM_TAG = "asn-confirm"
   const val NOTIFICATION_ID = 797
+  const val SYSTEM_SHOWN_ID = 0
   const val REQ_NOTIF = 7971
   private const val PREFS = "asn_push"
   private const val KEY_ASKED = "perm_asked"
@@ -45,10 +47,9 @@ object AsnPush {
     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
       ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-  /** 給網頁看的狀態：unavailable（沒有 Firebase）／granted／ask（還沒問過）／denied（問過被拒，不再問） */
   fun state(ctx: Context): String = when {
     !firebaseReady(ctx) -> "unavailable"
-    permissionGranted(ctx) -> "granted"
+    permissionGranted(ctx) -> if (turnedOff(ctx)) "denied" else "granted"
     ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ASKED, false) -> "denied"
     else -> "ask"
   }
@@ -114,5 +115,15 @@ object AsnPush {
       FirebaseMessaging.getInstance().deleteToken()
     } catch (e: Throwable) {
     }
+  }
+
+  fun turnedOff(ctx: Context): Boolean {
+    val shown = NotificationManagerCompat.from(ctx)
+    return !shown.areNotificationsEnabled() || shown.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+  }
+
+  fun clearShown(ctx: Context) {
+    val shown = NotificationManagerCompat.from(ctx)
+    for (tag in listOf(TAG, CONFIRM_TAG)) for (id in listOf(NOTIFICATION_ID, SYSTEM_SHOWN_ID)) shown.cancel(tag, id)
   }
 }

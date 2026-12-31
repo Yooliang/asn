@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { srcModule } from '../helpers/rs-module.mjs'
+import { pushSettingView } from '../../ui/lib/mobile/mobile-push.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -123,4 +124,24 @@ test('Rust：註冊要先有在線回報；手機指令清單有、電腦清單�
 test('前端接線：第一次收信之後與回到前景才同步；登出先取消再登出', () => {
   assert.match(srcModule('relay.rs'), /api_with\("push_unregister", Some\(json!\(\{\}\)\), Duration::from_secs\(5\)\)/, '取消註冊的逾時只有 5 秒')
   assert.match(read('ui', 'lib', 'core/tauri.mjs'), /register: token => call\('android_push_register', \{ token \}\)/, '指令名與參數形狀在出口（#2106 ⑪）')
+})
+
+test('#7570 打開或切回 ASN 就收掉自己的通知：外殼顯示的、系統代為顯示的，新訊息與需要確認兩種都收，別的不動', () => {
+  const push = kt('AsnPush.kt'), act = noComments(kt('MainActivity.kt'))
+  const server = read('..', 'supabase', 'functions', '_shared', 'push_fcm.ts')
+  const s = n => new RegExp(`export const ${n} = "([^"]*)"`).exec(server)[1]
+  assert.equal(/const val CONFIRM_TAG = "([^"]*)"/.exec(push)[1], s('CONFIRM_TAG'))
+  assert.match(push, /const val SYSTEM_SHOWN_ID = 0\n/, 'App 關著時由 Firebase 代為顯示，帶標記的那種編號固定是 0')
+  const clear = /fun clearShown[\s\S]*?\n  \}/.exec(push)[0]
+  assert.match(clear, /for \(tag in listOf\(TAG, CONFIRM_TAG\)\) for \(id in listOf\(NOTIFICATION_ID, SYSTEM_SHOWN_ID\)\) shown\.cancel\(tag, id\)/)
+  assert.doesNotMatch(noComments(push), /cancelAll/)
+  assert.match(/override fun onStart\(\) \{[\s\S]*?\n  \}/.exec(act)[0], /super\.onStart\(\)[\s\S]*AsnPush\.clearShown\(this\)/)
+})
+
+test('#7601 系統設定關掉 ASN 通知、或只關掉「ASN 訊息」那一類：回報成關著，設定頁才會說明怎麼打開', () => {
+  const push = noComments(kt('AsnPush.kt'))
+  assert.match(/fun state[\s\S]*?\n  \}/.exec(push)[0], /permissionGranted\(ctx\) -> if \(turnedOff\(ctx\)\) "denied" else "granted"\n/)
+  assert.match(/fun turnedOff[\s\S]*?\n  \}/.exec(push)[0], /return !shown\.areNotificationsEnabled\(\) \|\| shown\.getNotificationChannel\(CHANNEL_ID\)\?\.importance == NotificationManager\.IMPORTANCE_NONE\n/)
+  assert.notEqual(pushSettingView('denied', true).denied, '')
+  assert.equal(pushSettingView('granted', true).denied, '')
 })

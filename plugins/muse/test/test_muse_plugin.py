@@ -228,6 +228,26 @@ class AcctReportTest(unittest.TestCase):
         self.assertEqual(75, account["windows"][0]["left_pct"])
         self.assertTrue(account["windows"][0]["resets_at"].startswith("2027-01-05T09:00"))
 
+    def test_reset_year_is_the_nearest_one(self):
+        config = asn.load_config(env={"ASN_NODE_ID": "node123", "ASN_TIMEZONE": "Asia/Taipei"})
+        cases = [
+            ("Dec 24 at 8:00 PM", datetime(2026, 12, 24, 11, 59, tzinfo=timezone.utc), "2026-12-24T20:00"),
+            ("Dec 24 at 8:00 PM", datetime(2026, 12, 24, 12, 1, tzinfo=timezone.utc), "2026-12-24T20:00"),
+            ("Dec 31 at 11:00 PM", datetime(2027, 1, 1, 1, 0, tzinfo=timezone.utc), "2026-12-31T23:00"),
+            ("Jan 2 at 9:00 AM", datetime(2026, 12, 31, 20, 0, tzinfo=timezone.utc), "2027-01-02T09:00"),
+        ]
+        for text, now, want in cases:
+            body = asn.build_acct_body(f"Usage: 100% of free weekly limit\nresets {text} CST\n", config, now=now)
+            self.assertEqual(want, body["accounts"][0]["windows"][0]["resets_at"][:16], text)
+
+    def test_impossible_reset_date_keeps_the_usage(self):
+        config = asn.load_config(env={"ASN_NODE_ID": "node123"})
+        body = asn.build_acct_body("Usage: 40% of free weekly limit\nresets Feb 30 at 8:00 PM CST\n", config,
+                                   now=datetime(2027, 2, 20, tzinfo=timezone.utc))
+        window = body["accounts"][0]["windows"][0]
+        self.assertEqual(60, window["left_pct"])
+        self.assertIsNone(window["resets_at"])
+
     def test_configured_email_wins(self):
         config = asn.load_config(env={"ASN_ACCOUNT_EMAIL": "me@example.com"})
         body = asn.build_acct_body(self.TEXT, config,
@@ -333,6 +353,8 @@ class PresenceTest(unittest.TestCase):
             agent = sent["roster"]["agents"][0]
             self.assertEqual("busy", agent["status"])
             self.assertEqual("審查 PR・免費週額度已用 36%", agent["detail"])
+            self.assertEqual("muse-heartbeat", agent["state_source"])
+            self.assertNotIn("state_source", sent["asn_presence"])
             presence = sent["asn_presence"]
             self.assertEqual("muse", presence["kind"])
             self.assertEqual(asn.ASN_VERSION, presence["version"])
@@ -341,12 +363,24 @@ class PresenceTest(unittest.TestCase):
 
 
 class AsnPresenceBodyTest(unittest.TestCase):
+    def test_residency_follows_setting(self):
+        for value, want in ((None, 1), ("1", 1), ("0", 2), ("false", 2)):
+            env = {"ASN_AGENT_NAME": "夥伴甲", **({"ASN_RESIDENT": value} if value else {})}
+            body = asn.build_presence_body(asn.load_config(env=env), "夥伴甲", "idle")
+            self.assertEqual(want, body["caps"]["residency"], value)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "config.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"resident": False}, f)
+            config = asn.load_config(env={}, config_path=path)
+            self.assertEqual(2, asn.build_presence_body(config, "夥伴甲", "idle")["caps"]["residency"])
+
     def test_status_mapping_and_update_state_only_when_known(self):
         config = asn.load_config(env={"ASN_AGENT_NAME": "夥伴甲", "ASN_PLATFORM": "linux"})
         body = asn.build_presence_body(config, "夥伴甲", "waiting")
         self.assertEqual("away", body["status"])
         self.assertEqual("linux", body["platform"])
-        self.assertEqual({"cloud_presence": 1}, body["caps"])
+        self.assertEqual({"cloud_presence": 1, "residency": 1}, body["caps"])
         self.assertNotIn("update_state", body)
         newer = asn.build_presence_body(config, "夥伴甲", "idle",
                                         latest_version="99.0.0")
@@ -483,6 +517,16 @@ class BellTest(unittest.TestCase):
         self.assertEqual(1060, after(1000, 60, failed))
         self.assertEqual(1005, after(1000, 1, ok))
         self.assertEqual(1005, after(1000, 5, skipped))
+
+    def test_4927_fallback_metrics_count_skipped_separately(self):
+        metrics = {"fallback_polls": 10}
+        bell_poll.count_fallback(metrics, {"skipped": True})
+        bell_poll.count_fallback(metrics, {"skipped": False})
+        bell_poll.count_fallback(metrics, {"error": "TimeoutExpired"})
+        self.assertEqual(13, metrics["fallback_polls"])
+        self.assertEqual(1, metrics["fallback_skipped"])
+        self.assertEqual(12, metrics["fallback_polls"]
+                         - metrics["fallback_skipped"])
 
     def test_run_poll_passes_skipped_through(self):
         class Done:
@@ -1216,6 +1260,18 @@ class InboxReaderTest(unittest.TestCase):
             self.assertLessEqual(
                 sum(len(m["attachments"]) for m in messages), 20)
             self.assertLess(len(raw.encode("utf-8")), 20000)
+
+    def test_names_with_special_characters_are_cleaned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, _, _ = self.seed(tmp, count=0)
+            poll.append_durable(os.path.join(state, "inbox.jsonl"), {
+                "id": "mail-name-1", "trust": "member", "from_node": "w\u20289",
+                "from_agent": " 小明\t二號\u200b ", "to_agent": "阿華\n二號 <a=b>", "body": "第一行\n第二行"})
+            _, data = self.run_inbox(["--config", config])
+            mail = data["result"]["messages"][0]
+            self.assertEqual(["w 9", "小明 二號", "阿華 二號 <a=b>"],
+                             [mail[k] for k in ("from_node", "from_agent", "to_agent")])
+            self.assertEqual("第一行\n第二行", mail["preview"])
 
     def test_attachments_and_secret_fields_not_leaked(self):
         with tempfile.TemporaryDirectory() as tmp:

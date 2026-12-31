@@ -1,10 +1,8 @@
-// 手機回答 Claude 夥伴的權限框（#853）。資料庫函式見 migrations/20261105130000_perm_requests.sql。這支只做參數檢查與轉送：
-//   節點金鑰的動作（電腦）：perm_req_create、perm_req_take、perm_req_result
-//   本人簽章的動作（手機）：perm_req_list、perm_req_decide；沒簽章一律 403
-// 手機只能選選項，不能建立、不能改內容，也沒有欄位能放要送的文字。通知只敲門鈴，不帶內容。
+import { NOT_ONE_LINE } from "./groups.ts";
 import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
 import { rpcCall } from "./rpc_call.ts";
+import { withSecondsLeft } from "./seconds_left.ts";
 import { CIPHER_MAX, CIPHER_MIN, CIPHER_RE, LINK_MAX, LINK_RE, PUB_RE } from "./secret_remote.ts";
 
 export type PermReqDeps = {
@@ -104,6 +102,22 @@ export function parseCreate(b: Json): PermCreate | null {
   return { window_name: nameOk ? name : null, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen, ...(partner ? { partner_id: partner } : {}), ...(launchId ? { launch_id: launchId } : {}), ...(askKind ? { ask_kind: askKind } : {}), ...(isCode ? { login_url: b.login_url, req_pub: b.req_pub } : {}) };
 }
 
+const PLAIN_MAX = 200;
+const OPTION_PLAIN_MAX = 80;
+const plainOf = (v: unknown, max: number): string | null => typeof v === "string" && v.trim().length > 0 && v.length <= max && !NOT_ONE_LINE.test(v) ? v : null;
+
+export function parseReading(v: Json): { plain: string; options: { n: number; plain: string }[] } | null {
+  const plain = plainOf(v?.plain, PLAIN_MAX);
+  if (plain === null || !Array.isArray(v.options) || v.options.length > OPTIONS_MAX) return null;
+  const options: { n: number; plain: string }[] = [];
+  for (const o of v.options) {
+    const each = plainOf(o?.plain, OPTION_PLAIN_MAX);
+    if (each === null || !Number.isInteger(o.n) || o.n < 1 || o.n > 9 || options.some(x => x.n === o.n)) return null;
+    options.push({ n: o.n, plain: each });
+  }
+  return { plain, options };
+}
+
 const call = rpcCall(fail, true);
 const callQuiet = rpcCall(fail, true, true);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
@@ -123,11 +137,12 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     if (isReply(r)) return r;
     const topics = Array.isArray(r.data.bell_topics) ? r.data.bell_topics.filter((t: unknown) => typeof t === "string") : [];
     await Promise.all(topics.map((t: string) => deps.ring(t)));
-    if (typeof r.data.id === "string" && r.data.gated !== true) deps.onCreated?.(r.data.id);
-    return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at } };
+    const quiet = params?.quiet === true;
+    if (typeof r.data.id === "string" && r.data.gated !== true && !quiet) deps.onCreated?.(r.data.id);
+    return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at, ...(quiet ? { quiet: true } : {}) } };
   }
   if (action === "perm_req_take") {
-    const r = await call(deps, "asn_relay_perm_req_take", { p_node: me.id });
+    const r = await callQuiet(deps, "asn_relay_perm_req_take", { p_node: me.id, ...(params?.again === true ? { p_again: true } : {}) }, { p_node: me.id });
     return isReply(r) ? r : { status: 200, body: { requests: r.data.requests ?? [], closed: r.data.closed ?? [] } };
   }
   if (action === "perm_req_result") {
@@ -136,10 +151,17 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     const r = await call(deps, "asn_relay_perm_req_result", { p_node: me.id, p_id: id, p_status: status, p_detail: typeof detail === "string" ? detail.slice(0, DETAIL_MAX) : null });
     return isReply(r) ? r : { status: 200, body: { ok: true } };
   }
+  if (action === "perm_req_reading") {
+    const { id, hash } = params ?? {};
+    const reading = parseReading(params?.reading);
+    if (typeof id !== "string" || !UUID_RE.test(id) || typeof hash !== "string" || !HASH_RE.test(hash) || !reading) return fail("bad_request");
+    const r = await callQuiet(deps, "asn_relay_perm_req_reading", { p_node: me.id, p_id: id, p_hash: hash, p_reading: reading });
+    return isReply(r) ? r : { status: 200, body: { ok: true } };
+  }
   if (action === "perm_req_list") {
     if (!signedUser) return fail("forbidden");
     const r = await call(deps, "asn_relay_perm_req_list", { p_actor: me.id, p_signed_user: signedUser });
-    return isReply(r) ? r : { status: 200, body: { requests: r.data.requests ?? [], recent: r.data.recent ?? [] } };
+    return isReply(r) ? r : { status: 200, body: { requests: withSecondsLeft(r.data.requests), recent: r.data.recent ?? [] } };
   }
   if (action === "perm_req_decide") {
     if (!signedUser) return fail("forbidden");
@@ -165,5 +187,5 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
   return NOT_DONE;
 }
 
-export const PERM_REQ_ACTIONS = new Set(["perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide", "perm_req_reply"]);
+export const PERM_REQ_ACTIONS = new Set(["perm_req_create", "perm_req_take", "perm_req_result", "perm_req_reading", "perm_req_list", "perm_req_decide", "perm_req_reply"]);
 export const PERM_REQ_SIGNED_ACTIONS = new Set(["perm_req_list", "perm_req_decide", "perm_req_reply"]);

@@ -7,6 +7,8 @@ import { STATE } from '../../ui/lib/device/device-state.mjs'
 import { AGENT_INSTALL_UI } from '../../ui/lib/core/flags.mjs'
 import { REASON } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { INSTALL_TEXT } from '../../ui/lib/launch/agent-install.mjs'
+import { NewGuideCard } from '../../ui/lib/device/new-computer-guide-view.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 
 const ctx = (o = {}) => ({ conn: 'on', rosterLoaded: true, query: '', localWindows: 0, hidden: false, ...o })
 const mem = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) } }
@@ -121,7 +123,7 @@ test('手機看別台電腦：只有設備卡說可以的動作才給按鈕，�
 
 test('手機的說明用設定裡真正的字', () => {
   assert.equal(GUIDE_TEXT.installSwitch, `到那台電腦的 設定 → 設備，勾選「${INSTALL_TEXT.allowRemote}」`)
-  assert.ok(REASON.closed.includes('「允許我的其他設備替這台開新夥伴」'), '不能開視窗時既有的原因就說要勾這一項')
+  assert.ok(REASON.closed.includes('「允許我的其他設備替你的電腦開新夥伴」'), '不能開視窗時既有的原因就說要勾這一項')
 })
 
 test('官網：四家各一個 https 網址，順序固定', () => {
@@ -155,12 +157,12 @@ test('Edge 擋下載的小提醒：只在有官網連結的列，樣板放在官
   const partial = guideRows({ states: all({ claude: true, gemini: true }, { claude: [{ email: 'a@b.c', current: true }] }) })
   assert.deepEqual(partial.map(r => !!r.site), [false, true, false, true])
   assert.ok(guideRows({ states: {} }).every(r => !r.site))
-  const view = readFileSync(new URL('../../ui/lib/device/new-computer-guide-view.mjs', import.meta.url), 'utf8')
-  const lines = view.split(/\r?\n/)
-  const siteAt = lines.findIndex(l => l.includes('v-if="r.site"') && l.includes('ng-link'))
-  assert.ok(siteAt >= 0)
-  assert.match(lines[siteAt + 1], /v-if="r\.site"/)
-  assert.match(lines[siteAt + 1], /\{\{ T\.edgeKeep \}\}/)
+  const card = mountComponent(NewGuideCard, { rows: partial })
+  try {
+    const codex = card.findAll('.ng-row')[1]
+    assert.equal(codex.querySelector('.ng-link').closest('.asn-note').nextElementSibling.textContent, GUIDE_TEXT.edgeKeep)
+    assertNoEl(card.findAll('.ng-row')[0], '.ng-edge')
+  } finally { card.unmount() }
 })
 
 test('引導卡的字沒有技術名詞', () => {
@@ -174,4 +176,12 @@ test('引導卡的字沒有技術名詞', () => {
   const view = readFileSync(new URL('../../ui/lib/device/new-computer-guide-view.mjs', import.meta.url), 'utf8')
   const tpl = view.slice(view.indexOf('template:'))
   assert.ok(!/CLI|PATH|token|指令|終端機/.test(tpl))
+})
+
+test('#6613 引導卡的「安裝並登入」只裝 Claude：Codex 能由 ASN 安裝之後，那一列也不能拿到這顆會裝錯家的鈕', () => {
+  const src = readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8')
+  const avail = src.match(/guideRows\(\{ states: guideStates\.value, [^{]*installAvail: \{ ([^}]*) \}, platform/)?.[1]
+  assert.equal(avail, 'claude: cliTools.value.claude?.install_available === true')
+  const rows = guideRows({ states: all({}), installUi: true, installAvail: { claude: true } })
+  assert.deepEqual(rows.filter(r => r.action === 'install').map(r => r.key ?? r.vendor), ['claude'])
 })

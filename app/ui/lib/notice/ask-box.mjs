@@ -1,13 +1,12 @@
-// 對話裡的選項框（asn#2439）要畫什麼。這裡只有純函式；請求的內容、選項與保護（延遲啟用、按住、雜湊）都沿用 perm-ask.mjs，
-// 送出不在這裡（ask-session.mjs 交給各頁的出口），這裡不送任何東西。
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { plain } from '../chat/text.mjs'
+import { nickWithDevice } from '../roster/twin-device.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
 import { heldTitle, isHeldOptions } from './held.mjs'
 import { DANGER_SCREENS, askTone } from './perm-ask.mjs'
 import { LOGIN_CODE_TEXT } from './login-code-ask.mjs'
 
-const CHOICE_CODES = ['permission', 'trust', 'bypass_warning', 'usage_menu', 'other_account', 'plan_approval', 'question', 'question_view', 'held_message', 'attention', 'switch_model']
+const CHOICE_CODES = ['permission', 'trust', 'bypass_warning', 'usage_menu', 'other_account', 'plan_approval', 'question', 'question_view', 'held_message', 'attention', 'switch_model', 'first_run', 'startup_ask']
 const labelsOf = codes => new Set(STUCK_SCREENS.filter(s => codes.includes(s.code)).map(s => s.label))
 const CHOICE_LABELS = labelsOf(CHOICE_CODES)
 const DANGER_LABELS = labelsOf(DANGER_SCREENS)
@@ -72,11 +71,12 @@ const toneOf = (friend, req) => {
   return !known && (friend?.awaiting === true || shows(friend, DANGER_LABELS)) ? 'danger' : 'normal'
 }
 
-/** 名單那一列右側的手（#3090）：沒在等回空字串。quietId＝剛按過的那一位，名單上的畫面字晚一點才更新，手先收掉 */
-export function waitTone(friend, requests = [], quietId = '') {
+export const waitsListed = f => waitsYou({ ...f, needsInput: false })
+
+export function waitTone(friend, requests = [], quiet = false) {
   if (!friend || friend.room) return ''
   const req = askFor(requests, friend)
-  if (!req && (friend.id === quietId || !waitsYou(friend))) return ''
+  if (!req && (quiet || !waitsYou(friend))) return ''
   return toneOf(friend, req)
 }
 
@@ -116,17 +116,11 @@ export function splitOptions(text, options) {
   return { text: [...lines.slice(0, start), ...lines.slice(i)].join('\n').replace(/\n{3,}/g, '\n\n').trimEnd(), notes }
 }
 
-/**
- * 頂端那一條寫什麼（沒在看那位對話時）；沒有就回 null。清單照建立時間排好。
- *  先出認得出是哪位的最早一筆：friendId 是那位，點了進對話。
- *  認不出的（沒帶代號、名單對不到）排在後面：friendId 空字串＝點不進去，只講是哪個視窗、請到哪台選（不能無聲）。
- *  hereId：正在看的那一則對話（它的詢問已經在框裡，不另外出一條）
- */
 export function barFor(requests, friends, hereId = '') {
-  const listed = withoutAsn(friends)   // 名單上不列的（ASN 自己的視窗、併掉的舊列）點進去也沒有地方去，當認不出
+  const listed = withoutAsn(friends)
   const found = requests.map(r => ({ r, f: listed.find(x => askFor([r], x)) }))
   const mine = found.find(x => x.f && x.f.id !== hereId)
-  if (mine) return { friendId: mine.f.id, text: BOX_TEXT.title(plain(mine.f.nick)) }
+  if (mine) return { friendId: mine.f.id, text: BOX_TEXT.title(plain(nickWithDevice(mine.f))) }
   const lost = found.find(x => !x.f)?.r
   if (!lost) return null
   return { friendId: '', text: `${BOX_TEXT.title(plain(lost.window) || BOX_TEXT.somePartner)}，${BOX_TEXT.away(lost.deviceName || BOX_TEXT.thatDevice)}` }
@@ -164,9 +158,7 @@ export function recordText(cur, n, result) {
   const picked = cur?.full?.find(o => o.n === n)
   const kind = picked?.kind
   if (kind === 'allow_once') return BOX_TEXT.allowed
-  // 敏感畫面（信任資料夾、額度選單、換帳號、計畫核准）每一項都用這個種類（要按住才算），裡面有離開、停止這些；字面是同意的才寫成同意。
-  // 計畫核准的「逐一確認」那一項之後改檔還是會問，不能寫成之後不再詢問
-  if (kind === 'allow_always' && /^Yes\b/.test(picked.label)) return /^Yes, manually approve\b/.test(picked.label) ? BOX_TEXT.allowed : BOX_TEXT.allowedAlways
+  if (kind === 'allow_always' && /^Yes\b/.test(picked.label)) return /^Yes, (manually approve|add it)\b/.test(picked.label) ? BOX_TEXT.allowed : BOX_TEXT.allowedAlways
   if (kind === 'deny') return BOX_TEXT.denied
   const held = isHeldOptions(cur?.options) ? cur.options.find(o => o.n === n) : null
   return held ? BOX_TEXT.pickedLabel(held.label) : BOX_TEXT.picked(n)

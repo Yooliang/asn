@@ -15,7 +15,8 @@ export const AsnAdvancedSettings = {
   setup(props) {
     const { computed } = globalThis.Vue
     const page = computed(() => advancedVendor(props.vendor))
-    return { stack: useStack(props), page, ADVANCED_TEXT, ADVANCED_VENDORS, DEVICE_TEXT, vendorIconSvg }
+    const own = computed(() => ['claude', 'pi'].includes(page.value?.key))
+    return { stack: useStack(props), page, own, ADVANCED_TEXT, ADVANCED_VENDORS, DEVICE_TEXT, vendorIconSvg }
   },
   template: `<template v-if="!stack">
       <div class="dv-set">
@@ -28,9 +29,9 @@ export const AsnAdvancedSettings = {
         </ul>
         <template v-else>
           <div><asn-button class="dv-back" @click="$emit('back')">{{ DEVICE_TEXT.backMark }} {{ ADVANCED_TEXT.title }}</asn-button></div>
+          <slot name="tools" :vendor="page.key"><asn-status v-if="!own" kind="empty" :text="ADVANCED_TEXT.phoneTools"></asn-status></slot>
           <slot v-if="page.key === 'claude'" name="claude"></slot>
           <slot v-else-if="page.key === 'pi'" name="pi"></slot>
-          <asn-status v-else kind="empty" :text="ADVANCED_TEXT.empty"></asn-status>
         </template>
       </div>
     </template>
@@ -44,8 +45,10 @@ export const AsnAdvancedSettings = {
           <asn-button fixed class="m-dv-detail" :aria-label="DEVICE_TEXT.detailLabel(v.title)" @click="$emit('open', v.key)">{{ DEVICE_TEXT.detail }}</asn-button>
         </li>
       </ul>
-      <slot v-else-if="page.key === 'claude'" name="claude"></slot>
-      <slot v-else-if="page.key === 'pi'" name="pi"></slot>
-      <div class="m-card" v-else><asn-status kind="empty" :text="ADVANCED_TEXT.empty"></asn-status></div>
+      <template v-else>
+        <slot name="tools" :vendor="page.key"><div class="m-card" v-if="!own"><asn-status kind="empty" :text="ADVANCED_TEXT.phoneTools"></asn-status></div></slot>
+        <slot v-if="page.key === 'claude'" name="claude"></slot>
+        <slot v-else-if="page.key === 'pi'" name="pi"></slot>
+      </template>
     </template>`,
 }

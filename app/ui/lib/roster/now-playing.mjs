@@ -4,13 +4,11 @@ export const NOW_PLAYING_PREFIX = '♪ 正在聽：'
 export const NOW_PLAYING_TEXT = Object.freeze({
   title: '正在聽的歌',
   label: '顯示正在聽的歌',
-  note: '開啟後，好友會在你的狀態看到「♪ 正在聽：歌名 - 歌手」。只送歌名與歌手，播放中才顯示，暫停就不顯示；預設關閉。',
+  note: '開啟後，你自己的名字下面會顯示「♪ 正在聽：歌名 - 歌手」。只送歌名與歌手，播放中才顯示，暫停就不顯示；預設關閉。',
 })
 
-// 存檔值：只有明確存了 true 才開；沒這個欄位的舊存檔、壞值一律是關（隱私預設）
 export const normalizeNowPlaying = v => v === true
 
-// 自己名單頭的那一行：沒在聽就是空字串（不顯示）
 export const nowPlayingLine = text => {
   const s = String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim()
   return s ? NOW_PLAYING_PREFIX + s : ''

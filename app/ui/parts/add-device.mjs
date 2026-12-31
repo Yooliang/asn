@@ -53,7 +53,8 @@ export const AsnAddDevice = {
     const signedOut = computed(() => st.value.signedIn === false)
     const joinedName = computed(() => props.flow.secretJoined())
     const desc = computed(() => props.flow.description())
-    return { st, setRef, onInput, onPaste, onKey, options, pickAccount, accountValue, cancel, finish, fromAccounts, signedOut, joinedName, desc, T: ADD_TEXT, C: CLAIM_TEXT, DOWNLOAD_URL, INSTALL_COMMAND, PASSWORD_PASTE }
+    const elsewhere = computed(() => props.flow.elsewhere?.() ?? '')
+    return { st, setRef, onInput, onPaste, onKey, options, pickAccount, accountValue, cancel, finish, fromAccounts, signedOut, joinedName, desc, elsewhere, T: ADD_TEXT, C: CLAIM_TEXT, DOWNLOAD_URL, INSTALL_COMMAND, PASSWORD_PASTE }
   },
   template: `<section class="ad-page" :data-add="st.page" :aria-label="T.titles[st.page]">
     <asn-button level="text" class="ad-back" v-if="!st.secret" :disabled="st.busy" @click="finish">{{ fromAccounts ? T.backAccounts : T.back }}</asn-button>
@@ -65,6 +66,11 @@ export const AsnAddDevice = {
       <input class="cch-input ad-url" type="text" readonly :value="DOWNLOAD_URL" :aria-label="T.urlLabel" @focus="$event.target.select()">
       <asn-status v-if="st.note" kind="fail" :text="st.note"></asn-status>
       <asn-actions><asn-button class="ad-cancel" @click="cancel">{{ T.cancel }}</asn-button><asn-button class="ad-download" @click="flow.download()">{{ T.download }}</asn-button><asn-button level="primary" class="ad-done" @click="finish">{{ T.done }}</asn-button></asn-actions>
+    </template>
+
+    <template v-else-if="elsewhere">
+      <p class="cc-lead ad-elsewhere" role="status">{{ elsewhere }}</p>
+      <asn-actions><asn-button level="primary" class="ad-done" @click="finish">{{ T.done }}</asn-button></asn-actions>
     </template>
 
     <template v-else-if="st.page === 'agent'">

@@ -1,0 +1,30 @@
+{
+  "reason": "#5966 「未讀」段只有分組依狀態時才有：窄版預設分組依設備，名單最上面的「未讀 (2)」不見、有未讀的列回到各自的組（標題寫「辦公室 (2/2)」並帶未讀數）；外觀設定「組的先後」少了「未讀」那一列，區塊高度少一列",
+  "scenarios": [
+    "list-390-roster-line",
+    "list-390-inner-line",
+    "list-390-plus-line",
+    "list-390-account-line",
+    "m-set-look-line",
+    "list-set-narrow-look-line",
+    "list-390-settings-aero",
+    "list-390-device-aero",
+    "m-set-look-360",
+    "list-390-settings-modern",
+    "list-390-device-modern",
+    "list-390-settings-line",
+    "list-390-device-line",
+    "list-390-roster-aero",
+    "list-390-inner-aero",
+    "list-390-plus-aero",
+    "list-390-account-aero",
+    "m-set-look-aero",
+    "list-set-narrow-look-aero",
+    "list-390-roster-modern",
+    "list-390-inner-modern",
+    "list-390-plus-modern",
+    "list-390-account-modern",
+    "m-set-look-modern",
+    "list-set-narrow-look-modern"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "reason": "#9218 窄版名單的夥伴操作框改成從底部升起的共用抽屜：接手框從畫面中間的跳出框變成抽屜，標題、說明、勾選方塊和按鈕都還在；寬版名單的跳出框不變。",
+  "scenarios": [
+    "list-adopt-ack-aero",
+    "list-adopt-ack-line",
+    "list-adopt-ack-modern"
+  ]
+}

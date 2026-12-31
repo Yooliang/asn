@@ -73,7 +73,7 @@ Error: failed to queue session message: thread/queue/add failed: … no rollout 
 ### 3. 收回覆與格式
 
 - **互動視窗（TUI／桌面版）**：回覆不經過我們的行程，所以用 reader 唯讀輪詢：
-  `thread/turns/list {threadId, limit:10, sortDirection:"desc"}` → 每個 turn 有 `status`（`completed`／`failed`／`interrupted`／`inProgress`）、`completedAt`、`error{message,codexErrorInfo}`、`items[]`（`userMessage`、`agentMessage{text,phase}`…）。找 `userMessage` 文字含 `irori-mail:<信編號>` 的 turn，等 `completedAt` 有值，取 `phase:"final_answer"` 的 `agentMessage.text`。實測回覆文字（含繁中、換行、引號、反斜線）原樣取回。
+  `thread/turns/list {threadId, limit:10, sortDirection:"desc"}` → 每個 turn 有 `status`（`completed`／`failed`／`interrupted`／`inProgress`）、`completedAt`、`error{message,codexErrorInfo}`、`items[]`（`userMessage`、`agentMessage{text,phase}`…）。找 `userMessage` 文字含 `irori-mail:<信編號>` 的 turn（這 10 輪裡沒有就帶 `nextCursor` 往前翻，翻到寄出的時間為止，#8511），等 `completedAt` 有值，取 `phase:"final_answer"` 的 `agentMessage.text`。實測回覆文字（含繁中、換行、引號、反斜線）原樣取回。
   - 也可直接讀 rollout 檔（`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`，有 `task_complete.last_agent_message`），但那是內部格式；`thread/turns/list` 是 app-server 對外的方法，選它。
   - 輪詢間隔 2 秒（`IRORI_CODEX_POLL_MS`）。無事件串流可訂閱：事件（`item/agentMessage/delta`、`turn/completed`）只送給載入該 thread 的那個 app-server 連線。
 - **`codex exec --json`（非互動，備用）** 輸出 JSONL：
@@ -145,8 +145,10 @@ Codex 對它執行的每個 shell 指令注入環境變數（實測，值已遮�
 ### 11. 忙碌狀態與逾時
 
 - 忙碌：見第 1 題（最後一個 turn 沒結束）。名單的 `status` 為 `busy`／`idle`，橋既有的 `BUSY_STATUS_RE`、「忙碌時延後無回覆通知」直接沿用，**不需要改橋的狀態機**。
-- 轉交 → 回覆的時序：`deliver` 成功排進佇列就 `onSent`（橋才會轉成等待回覆），之後輪詢到 turn 結束 → `onReply`。視窗忙、或卡在核准提示時 turn 一直沒結束，轉接器不回覆，由橋的回覆逾時（預設 10 分鐘）通知寄件人；之後回覆才來走既有的「遲到回覆」。轉接器本身追蹤 1 小時（`IRORI_CODEX_OUTSTANDING_MAX_MS`），3 分鐘還沒被處理會在 log 記一筆。
-- 不支援撤回：已排進佇列的信，視窗關掉再開才會處理（屆時變成對不上的回覆，橋會依 `lastRequester` 轉給最近的寄件人）。
+- 轉交 → 回覆的時序：`deliver` 成功排進佇列就 `onSent`（橋才會轉成等待回覆），之後輪詢到 turn 結束 → `onReply`。視窗忙、或卡在核准提示時 turn 一直沒結束，轉接器不回覆，由橋的回覆逾時（預設 10 分鐘）通知寄件人；之後回覆才來走既有的「遲到回覆」。轉接器本身追蹤 24 小時（`IRORI_CODEX_OUTSTANDING_MAX_MS`），滿了還沒做完就告訴寄件人一次、不再等；之前先看有沒有做完，ASN 關著時做完的照樣寄回（#8511）。3 分鐘還沒被處理會在 log 記一筆。
+- 等回覆的信存在工作資料夾的 `codex-outstanding.json`（信件編號、對話代號、名字、時間），橋重開後接著等（#7708）。
+- 不支援撤回：已排進佇列的信，視窗關掉再開才會處理。關掉超過 `ASN_CODEX_DRAIN_WARN_MS`（3 分鐘）還排著，寄件人收到一次說明（#7690）。
+- 使用者在視窗按過中斷後，Codex 會停住整個佇列，關掉再接回也一樣，要本人在那個視窗送出一句話才繼續（0.154.0、0.180.0 實測）。最後一輪是 `interrupted` 而且有 `completedAt` 就是這個狀態：名單帶說明，排著的信各通知寄件人一次（#7690）。
 
 ## 4. 費用與用量
 
@@ -197,7 +199,7 @@ Codex 對它執行的每個 shell 指令注入環境變數（實測，值已遮�
 | `IRORI_CODEX_MAX_MAIL_CHARS` | 12000 | 單封信字數上限 |
 | `IRORI_CODEX_ALLOW_FULL_ACCESS` | 無 | `1`＝放行轉給「完全存取」視窗（不建議） |
 | `IRORI_CODEX_REPLY_NOTE` | 開 | `0`＝信尾不附「回覆會自動寄回」說明（編號標記仍保留） |
-| `IRORI_CODEX_OUTSTANDING_MAX_MS` | 3600000 | 轉接器追蹤一封信回覆的上限 |
+| `IRORI_CODEX_OUTSTANDING_MAX_MS` | 86400000 | 轉接器追蹤一封信回覆的上限 |
 | `IRORI_CODEX_DRAIN_WARN_MS` | 180000 | 信排進佇列這麼久還沒被處理就記 log |
 | `IRORI_CODEX_HEALTH_TTL_MS` | 30000 | 登入／額度檢查快取 |
 | `IRORI_CODEX_LOCK_MODE` | `auto` | `exists`＝只看鎖檔是否存在（測試用） |

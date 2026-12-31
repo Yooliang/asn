@@ -1,6 +1,6 @@
-import { dateText, unnamedClue } from './device-identity.mjs'
+import { dateText, nodeTail, unnamedClue } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
-// 設備名規則（和後台一致）與「設備列表 × 認得的電腦」的對應。純函式，node 也能載入（測試）。
+import { byName } from '../core/value.mjs'
 export const NAME_MAX = 40
 export const NAME_RULE_HINT = '名字不合規則：1～40 字，不能含「指紋」兩個字，也不能像指紋（8 個英數字連在一起，或 4 碼＋空白＋4 碼）'
 
@@ -33,12 +33,8 @@ export function nodeNamesOf(members) {
   return out
 }
 
-/**
- * 名單成員 → { 節點: { createdMs, seenMs } }：後台記的建立時間與最後在線時間（毫秒，沒有＝0）。
- * 辨認區（device-identity.mjs）讀這份；兩個都沒有的節點不放
- */
 export function nodeFactsOf(members) {
-  const ms = v => { const t = typeof v === 'string' ? Date.parse(v) : typeof v === 'number' ? v : NaN; return Number.isFinite(t) && t > 0 ? t : 0 }   // 後台給 ISO 字串；給毫秒數字也收
+  const ms = v => { const t = typeof v === 'string' ? Date.parse(v) : typeof v === 'number' ? v : NaN; return Number.isFinite(t) && t > 0 ? t : 0 }
   const out = {}
   for (const m of Array.isArray(members) ? members : []) {
     if (!m || typeof m.id !== 'string') continue
@@ -48,11 +44,45 @@ export function nodeFactsOf(members) {
   return out
 }
 
-/**
- * 一台設備要顯示的名字（電腦版、手機版所有地方都只用這一個函式讀）：先看後台記的名字（nodeNames），
- * 沒有再借這台底下夥伴帶的 device（舊後台、名單還沒讀到時的退路），再沒有用 fallback；都不合格回空字串
- * （呼叫端自己決定寫「未命名」或「這支手機」）
- */
+export function nodeKindsOf(members) {
+  const out = {}
+  for (const m of Array.isArray(members) ? members : []) {
+    if (!m || typeof m.id !== 'string' || typeof m.kind !== 'string') continue
+    const k = m.kind.trim().toLowerCase()
+    if (k) out[m.id] = k
+  }
+  return out
+}
+
+export function nodeOrderOf(members) {
+  const names = nodeNamesOf(members)
+  const nameOf = id => displayDeviceName(names[id])
+  return (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string').sort((a, b) => !nameOf(a) - !nameOf(b) || byName(nameOf(a), nameOf(b)))
+}
+
+export const isWebNode = (node, nodeKinds) => nodeKinds?.[node] === 'web'
+
+export const nameWithTail = (node, name) => `${name}（${nodeTail(node)}）`
+
+export function sameNameLabels(nodeNames, { friends = [], nodeKinds = null, removed = [], selfNode = '' } = {}) {
+  const names = {}
+  for (const f of friends ?? []) if (f?.node && f.device) names[f.node] ??= f.device
+  Object.assign(names, nodeNames)
+  const inUse = n => n in (nodeNames ?? {}) && (n === selfNode || !(removed ?? []).includes(n))
+  const nodes = Object.keys(names).filter(n => !isWebNode(n, nodeKinds) && displayDeviceName(names[n]))
+  const byName = new Map()
+  for (const n of nodes) byName.set(displayDeviceName(names[n]), [...(byName.get(displayDeviceName(names[n])) ?? []), n])
+  const clash = (n, same) => same.some(k => k !== n && (inUse(k) || !inUse(n)))
+  return Object.fromEntries([...byName].flatMap(([name, same]) => same.filter(n => clash(n, same)).map(n => [n, nameWithTail(n, name)])))
+}
+
+export function withDeviceLabels(snap, { removed = [] } = {}) {
+  const labels = sameNameLabels(snap.nodeNames, { friends: snap.friends, nodeKinds: snap.nodeKinds, selfNode: snap.selfNode, removed })
+  const nodeNames = Object.fromEntries(Object.entries(snap.nodeNames).map(([n, name]) => [n, labels[n] ?? name]))
+  const friends = snap.friends.map(f => (f.device && labels[f.node] ? { ...f, device: labels[f.node] } : f))
+  return { ...snap, realNames: snap.nodeNames, nodeNames, friends }
+}
+
 export function deviceNameOf(node, { nodeNames = null, friends = [], fallback = '' } = {}) {
   return displayDeviceName(nodeNames?.[node]) || displayDeviceName((friends ?? []).find(f => f?.node === node && f.device)?.device) || displayDeviceName(fallback)
 }
@@ -76,16 +106,13 @@ export function deviceNameError(name) {
   return ''
 }
 
-/**
- * 設備列表（畫面上畫出來的列）和認得的電腦對起來：列的 key 就是紀錄的 node。
- * 回 { byNode: { node: 紀錄 }, old: 不在任何一列裡的紀錄（含已永久移除的設備，要有地方能取消授權或忘記） }
- */
 export function joinKnown(devs, peers) {
-  const inList = new Set((devs ?? []).map(d => d?.key).filter(Boolean))
+  const inList = new Map((devs ?? []).filter(d => d?.key).map(d => [d.key, d]))
   const byNode = {}, old = []
   for (const p of Array.isArray(peers) ? peers : []) {
     if (!p?.node) continue
-    byNode[p.node] = p
+    const row = inList.get(p.node)
+    byNode[p.node] = row?.realLabel && row.realLabel === p.label ? { ...p, label: row.label } : p
     if (!inList.has(p.node)) old.push(p)
   }
   return { byNode, old }
@@ -101,10 +128,11 @@ export function joinKnown(devs, peers) {
 export function removedDevices(rows, peers) {
   const list = Array.isArray(rows) ? rows : []
   const inRows = new Set(list.map(d => d?.key).filter(Boolean))
-  const live = new Set(list.filter(d => d && !d.removed && d.label).map(d => d.label))
+  const live = new Set(list.filter(d => d && !d.removed && d.label).map(d => d.realLabel || d.label))
   const restore = list.filter(d => d?.removed).map(d => ({ key: d.key, label: d.label, kind: 'restore', firstSeen: '' }))
-  // 名單還沒讀到（一台設備都沒有）時，不要把所有紀錄暫時當成「只剩紀錄」
-  const forget = (!list.length ? [] : Array.isArray(peers) ? peers : []).filter(p => p?.node && !inRows.has(p.node) && !live.has(p.label))
+  const gone = (!list.length ? [] : Array.isArray(peers) ? peers : []).filter(p => p?.node && !inRows.has(p.node) && !live.has(p.label))
+  const twin = p => gone.some(q => q !== p && q.label === p.label) || list.some(d => d?.removed && (d.realLabel || d.label) === p.label)
+  const forget = gone.map(p => (twin(p) && displayDeviceName(p.label) ? { ...p, label: nameWithTail(p.node, p.label) } : p))
     .map(p => ({ key: p.node, label: p.label, kind: 'forget', firstSeen: dateText(p.firstSeenMs), peer: p }))
   return { items: [...restore, ...forget], count: restore.length + forget.length }
 }

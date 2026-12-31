@@ -11,21 +11,17 @@ use super::awaiting;
 use super::stuck_resume::{self, PartnerRef};
 use super::switch::{self, Os, Proc};
 use crate::bridge::known::KnownEntry;
-use crate::bridge::procscan::ProcAgent;
+use crate::bridge::engines::OpenWindow;
+use crate::bridge::procscan::{self, ProcAgent, ProcInfo};
 use crate::bridge::roster::Window;
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-/// 程序樹最多走幾個程序（防失控）
 const TREE_MAX: usize = 512;
-/// 清單最多幾列
 const ROWS_MAX: usize = 200;
 
-/// 清單的一列。畫面只顯示名字、引擎、程序編號、記憶體、開了多久、狀態、來源；
-/// term_id、session_id 只給畫面決定「停止」走哪條路，不顯示
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub(crate) struct TaskRow {
-    /// claude／pi／resuming（ASN 開的、卡在接回中的夥伴視窗，沒有 session 檔）／awaiting（ASN 開的、視窗開著但在等你按確認、還沒進到對話）／process（自己開的前景程式，只能看）／terminal（終端面板）／mux（終端服務，只能看）／asn（ASN 本體與它自己的視窗，只能看）
     pub kind: &'static str,
     pub name: String,
     pub engine: String,
@@ -112,9 +108,9 @@ pub(crate) fn term_of(os: &dyn Os, table: &[Proc], pid: u32) -> &'static str {
     TERM_NATIVE
 }
 
-/// 認得但目前沒在跑的名字（折疊區用）
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub(crate) struct KnownRow {
+    pub partner_id: Option<crate::partner::id::PartnerId>,
     pub name: String,
     pub engine: String,
     pub cwd: String,
@@ -139,22 +135,23 @@ pub(crate) struct TermIn {
     pub adopted: bool,
 }
 
-/// 清單的原料（呼叫端讀好交進來，這裡只整理）
+#[cfg(desktop)]
+pub(crate) struct TermState {
+    pub rows: Vec<TermIn>,
+    pub partners: Vec<PartnerRef>,
+    pub use_mux: bool,
+}
+
 pub(crate) struct Sources {
     pub claude: Vec<Window>,
-    /// 本機 Claude session 名單是不是真的讀到了（讀到而且是空的＝true；目錄讀不到＝false）。
-    /// false 時 `claude` 空只代表「不知道」，不能拿來證明「沒有 session 檔」，所以一律不列 resuming（避免把健康夥伴誤列成卡住）
     pub claude_ok: bool,
     pub pi: Vec<Window>,
     pub procs: Vec<ProcAgent>,
+    pub partner_of: HashMap<u32, OpenWindow>,
     pub terms: Vec<TermIn>,
-    /// 終端對照表裡的夥伴視窗（claude）；找「卡在接回中」的視窗用
     pub partners: Vec<PartnerRef>,
-    /// 本機「所有」sessions 檔（不論程序活不活；見 stuck_resume::all_session_files）。「等你按確認」只在這份讀到、而且這批程序完全沒有檔時才列；
-    /// None＝讀不到，一律不判斷 awaiting
     pub all_sessions: Option<Vec<stuck_resume::LiveSess>>,
     pub known: Vec<KnownEntry>,
-    /// 受保護的視窗名（收發室、ASN 自己的視窗）：列出來但只能看
     pub protected: Vec<String>,
     pub own_pid: u32,
     pub now_ms: u64,
@@ -186,7 +183,18 @@ pub(crate) fn tree_memory(os: &dyn Os, table: &[Proc], root: u32) -> Option<u64>
     Some(own.saturating_add(rest))
 }
 
-/// 組出清單。每個程序一列，鍵是（種類、程序編號）
+pub(crate) fn own_programs(table: &[ProcInfo], me: u32, skip: &[u32], open: &[OpenWindow], services: &[u32]) -> (Vec<ProcAgent>, HashMap<u32, OpenWindow>) {
+    let scan = |more: &[u32]| procscan::scan_roster(table, me, &[skip, more].concat(), services);
+    let procs = scan(&[]);
+    let mut found: HashMap<u32, Vec<&OpenWindow>> = HashMap::new();
+    for w in open {
+        let others: HashSet<u32> = scan(&[w.pid]).iter().map(|p| p.pid).collect();
+        procs.iter().filter(|p| !others.contains(&p.pid)).for_each(|p| found.entry(p.pid).or_default().push(w));
+    }
+    let partner_of = found.into_iter().filter(|(_, w)| w.iter().all(|x| x.session_id == w[0].session_id)).map(|(pid, w)| (pid, w[0].clone())).collect();
+    (procs, partner_of)
+}
+
 pub(crate) fn build(os: &dyn Os, src: &Sources) -> Snapshot {
     let table = os.processes();
     let mux_pids: Vec<u32> = table.iter().filter(|p| switch::is_mux_server(&p.name)).map(|p| p.pid).collect();
@@ -300,18 +308,19 @@ pub(crate) fn build(os: &dyn Os, src: &Sources) -> Snapshot {
     }
 
     for a in src.procs.iter().filter(|a| !resuming_skip.contains(&a.pid)) {
+        let partner = src.partner_of.get(&a.pid);
         let row = TaskRow {
             kind: "process",
-            name: a.name(),
+            name: partner.map_or_else(|| a.name(), |w| w.name.clone()),
             engine: a.engine.clone(),
             pid: a.pid,
             memory_bytes: tree_memory(os, &table, a.pid),
             started_ms: os.started_ms(a.pid),
             status: Some("running".into()),
-            detail: a.detail.clone(),
+            detail: a.detail.clone().filter(|_| partner.is_none()),
             by_asn: Some(switch::opened_by_asn(os, &table, a.pid)),
-            cwd: String::new(),
-            session_id: None,
+            cwd: partner.map(|w| w.cwd.clone()).unwrap_or_default(),
+            session_id: partner.map(|w| w.session_id.clone()),
             term_id: None,
             live: true,
             inside: None,
@@ -370,8 +379,8 @@ pub(crate) fn build(os: &dyn Os, src: &Sources) -> Snapshot {
     let known = src
         .known
         .iter()
-        .filter(|k| !k.name.is_empty() && !running.contains(k.name.as_str()))
-        .map(|k| KnownRow { name: k.name.clone(), engine: k.engine.clone(), cwd: k.facts.cwd.clone() })
+        .filter(|k| !k.name.is_empty() && (k.id.is_some() || !running.contains(k.name.as_str())))
+        .map(|k| KnownRow { partner_id: k.id.clone(), name: k.name.clone(), engine: k.engine.clone(), cwd: k.facts.cwd.clone() })
         .take(ROWS_MAX)
         .collect();
     Snapshot { rows, known, now_ms: src.now_ms }
@@ -425,32 +434,31 @@ fn add_restart_result_from_dir(out: &mut serde_json::Value, id: Option<u64>, dat
     add_restart_result(out, id, &super::auto_resume::read_status(data_dir));
 }
 
-/// 讀真實環境：視窗名單、程序掃描、終端面板（呼叫端給）、認得的名字。讀不到視窗名單就回錯（畫面顯示暫時讀不到，不當成沒有程式）
 #[cfg(desktop)]
-pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, node: &str, asn_window: &str, terms: Vec<TermIn>, partners: Vec<PartnerRef>, use_mux: bool) -> Result<serde_json::Value, String> {
-    use crate::bridge::{engines, known, procscan, roster};
+pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, node: &str, asn_window: &str, terms: TermState, engines: Option<std::sync::Arc<crate::bridge::engines::EngineSet>>) -> Result<serde_json::Value, String> {
+    use crate::bridge::engines::{codex, codex_shared, pi};
+    use crate::bridge::{known, roster};
+    let TermState { rows: terms, partners, use_mux } = terms;
     let home = crate::identity::home_dir();
     let now = crate::heartbeat::now_ms();
-    // read_local_with 什麼都讀不到才回 None（回錯、整張清單不出）。只有部分資料夾讀不開時清單照出，
-    // 但 claude_ok 是 false：不拿「名單上沒有」判斷接回中、等確認
     let dirs = crate::claude_dirs::session_dirs();
     let claude_ok = crate::claude_dirs::complete(&dirs);
-    let claude_read = roster::read_local_with(dirs, &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now);
+    let claude_read = roster::read_local_with(dirs, &crate::home::plugin_dir(&home).join("status"), crate::heartbeat::session_alive, 0, "", now);
     let claude = claude_read.ok_or_else(|| "讀不到本機視窗清單".to_string())?;
-    let pi = engines::pi::read_windows(&engines::pi::windows_dir(&home), now, crate::heartbeat::pid_alive);
-    // 已登記成視窗的程序不再列成「自己開的」（同名單的做法）
+    let pi = pi::read_windows(&pi::windows_dir(&home), now, crate::heartbeat::pid_alive);
     let skip: Vec<u32> = claude.iter().chain(pi.iter()).map(|w| w.pid).filter(|p| *p != 0).collect();
-    let procs = procscan::scan_system_excluding(&skip);
+    let table = if procscan::enabled() { procscan::system_table() } else { vec![] };
+    let open = engines.map(|e| e.open_windows()).unwrap_or_default();
+    let services = codex_shared::service_pids(&codex::codex_home(&crate::appimage::vars(), &home));
+    let (procs, partner_of) = own_programs(&table, std::process::id(), &skip, &open, &services);
     let known_entries = known::Known::load(&work_dir.join(known::KNOWN_FILE), now).entries();
     let mailbox = crate::envc::get("ASN_MAILBOX_NAME").filter(|s| !s.trim().is_empty()).unwrap_or_else(|| format!("{node}-收發室"));
     let protected = vec![mailbox, asn_window.to_string()];
     let all_sessions = stuck_resume::all_session_files();
-    let src = Sources { claude, claude_ok, pi, procs, terms, partners, all_sessions, known: known_entries, protected, own_pid: std::process::id(), now_ms: now };
+    let src = Sources { claude, claude_ok, pi, procs, partner_of, terms, partners, all_sessions, known: known_entries, protected, own_pid: std::process::id(), now_ms: now };
     let mut out = serde_json::to_value(build(&switch::RealOs, &src)).map_err(|e| e.to_string())?;
     add_restart_state(&mut out, super::mux_restart::is_restarting(), &super::mux_restart::STASH.get(), use_mux, super::mux_restart::last_failed());
-    // 這次重啟的接回結果：直接讀通知頁用的那份接回結果檔
     add_restart_result_from_dir(&mut out, super::mux_restart::resume_id(), data_dir);
-    // 壓縮次數（#1852）：只有 Claude 視窗有；內建收發室還沒數過的視窗是 null（畫面顯示「—」）
     if let Some(rows) = out.get_mut("rows").and_then(|r| r.as_array_mut()) {
         for r in rows.iter_mut().filter(|r| r.get("kind").and_then(|k| k.as_str()) == Some("claude")) {
             let sid = r.get("session_id").and_then(|k| k.as_str()).unwrap_or("").to_string();
@@ -461,8 +469,10 @@ pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, no
 }
 
 #[cfg(test)]
-mod tests;
+mod tests; #[cfg(test)] mod known_7765_tests;
 #[cfg(test)]
 mod process_tests;
 #[cfg(test)]
 mod mux_name_3860_tests;
+#[cfg(test)]
+mod codex_9216_tests;

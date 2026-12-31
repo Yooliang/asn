@@ -108,16 +108,17 @@ test('表單元件統一：下拉、文字輸入、多行輸入同一套外框',
 
 const before = (a, b) => Boolean(a.compareDocumentPosition(b) & 4)
 
-test('更新頁：一張卡片——開關與文字同一個按鈕、下一行立即檢查＋狀態、最後才是更新記錄', async () => {
+test('更新頁：一張卡片——標題在左、開關靠右（#6302）、下一行立即檢查＋狀態、最後才是更新記錄', async () => {
   await withMount('update', state(), (m) => {
     const card = m.find('section.set-card.asn-update-card')
     assert.ok(card, '更新頁是一張 set-card asn-update-card')
     const label = m.find('[role="switch"]', card)
     assert.ok(label, '開關在卡片裡')
     assert.equal(m.findAll('input[type=checkbox]', card).length, 0, '不再用勾選框（#2718）')
-    const track = m.find('.asn-toggle-track', label)
-    assert.ok(track && label.textContent === '自動檢查更新', '軌道在左、文字在右，同一個開關按鈕')
-    assert.ok(before(track, label.lastChild))
+    assert.ok(m.find('.asn-toggle-track', label) && label.getAttribute('aria-label') === '自動檢查更新', '開關按鈕本身只有軌道，名字給螢幕報讀')
+    const autoRow = label.closest('.asn-row')
+    assert.ok(label.parentElement.classList.contains('asn-row-ctl'), '開關在列的右側控制區')
+    assert.equal(autoRow.querySelector('.asn-row-label').textContent.trim(), '自動檢查更新', '標題在列的左邊')
     const row = m.find('.upd-row', card)
     const btn = m.findByText('立即檢查', 'button', row)
     const status = m.find('.upd-result', row)
@@ -163,9 +164,9 @@ test('登入時自動啟動已換開關（#2718）；信任自己的設備仍是
   })
   const dev = state({ devices: [{ key: 'H', label: '家用機', self: true, kind: '電腦', online: true, onlineText: '在線', reportedText: '', empty: '', vendors: [] }].map(withIdentity) })
   await withMount('devices', dev, (m) => {
-    assert.ok(!m.findAll('label.chk').some((x) => x.textContent.includes('允許別台設備替這台切換帳號')), '設備頁允許切換帳號已換開關（#2718）')
-    const sw = m.findAll('[role="switch"]').find((x) => x.getAttribute('aria-label') === '允許別台設備替這台切換帳號')
-    assert.ok(sw, '允許別台設備替這台切換帳號是開關')
+    assert.ok(!m.findAll('label.chk').some((x) => x.textContent.includes('允許別台設備替你的電腦切換帳號')), '設備頁允許切換帳號已換開關（#2718）')
+    const sw = m.findAll('[role="switch"]').find((x) => x.getAttribute('aria-label') === '允許別台設備替你的電腦切換帳號')
+    assert.ok(sw, '允許別台設備替你的電腦切換帳號是開關')
     assert.ok(sw.firstElementChild.matches('.asn-toggle-track') && sw.lastElementChild.matches('span'))
   }, { dev: 'H' })
 })

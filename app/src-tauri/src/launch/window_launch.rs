@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-const KEEP_MS: u64 = 1_800_000;
+const KEEP_MS: u64 = 24 * 60 * 60 * 1000;
 const MAX_ENTRIES: usize = 32;
 
 #[derive(Debug, Default)]
@@ -97,10 +97,11 @@ mod tests {
     }
 
     #[test]
-    fn 過了三十分鐘就不認_數量有上限() {
+    fn 過了一天就不認_數量有上限() {
         let mut w = Windows::default();
         w.bind("甲", A, 0);
         assert_eq!(w.lookup("甲", KEEP_MS - 1).as_deref(), Some(A));
+        assert_eq!(w.lookup("甲", 23 * 60 * 60 * 1000).as_deref(), Some(A), "開窗那邊會等一天，編號也要記一天");
         assert_eq!(w.lookup("甲", KEEP_MS), None);
         for i in 0..40 {
             w.bind(&format!("視窗{i}"), A, 10 + i);

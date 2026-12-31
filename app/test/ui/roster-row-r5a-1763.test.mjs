@@ -26,13 +26,13 @@ test('_r5a_1763_守門_長按與右鍵仍掛在列外的 li 上_詢問框留在 
 })
 
 test('_r5a_1763_元件_夥伴列_名稱_狀態_未讀_待處理手勢_頭像槽', async () => {
-  const m = mountComponent(AsnRosterRow, { name: '小甲', note: '忙碌', psm: '心情', last: '最後一句', time: '12:30', unread: 3, tone: 'danger', offline: true, pending: true, on: true }, { slots: avatar() })
+  const m = mountComponent(AsnRosterRow, { name: '小甲', note: '忙碌', psm: '心情', line: { icon: 'msg', text: '最後一句', faded: false }, time: '12:30', unread: 3, tone: 'danger', offline: true, pending: true, on: true }, { slots: avatar() })
   const root = m.find('button')
   assert.deepEqual([...root.classList].sort(), ['buddy', 'offline', 'on', 'pending'])
   assert.equal(m.find('.b-nick').textContent, '小甲')
   assert.equal(m.find('.b-st').textContent, '忙碌')
   assert.equal(m.find('.b-psm:not(.b-last)').textContent, '心情')
-  assert.equal(m.find('.b-last').textContent, '最後一句')
+  assert.equal(m.find('.b-last').textContent.trim(), '最後一句')
   assert.equal(m.find('.l-time').textContent, '12:30')
   assert.equal(m.find('.unread').textContent, '3')
   assert.ok(m.find('.asn-waithand.is-danger'))

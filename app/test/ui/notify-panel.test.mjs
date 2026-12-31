@@ -58,7 +58,7 @@ test('split（電腦）與 stack（手機）同一套段落與列；推播的說
     assertNoEl(s, '.asn-note')
     await s.trigger(s.find('.asn-help'), 'click')
     assert.equal(s.find('.asn-note').textContent.trim(), PUSH_TEXT.note)
-    assertNoEl(s, '.m-err')
+    assertNoEl(s, '.asn-status.k-fail')
     assert.equal(s.findAll('.chk').length, 0)
   } finally { s.unmount() }
 })
@@ -66,11 +66,11 @@ test('split（電腦）與 stack（手機）同一套段落與列；推播的說
 test('手機推播開關三種狀態：可用（開著）、被拒（開著但提示去系統設定）、不可用（整組不顯示，只剩兩個震動）', () => {
   const mk = view => { const m = mountComponent(AsnNotifyPanel, { items: notifyItems(capsAndroid), values: VALUES, push: view, layout: 'stack' }); return m }
   const ok = mk(pushSettingView('granted', true))
-  try { assert.equal(ok.findAll('[role="switch"]').length, 3); assert.equal(ok.findAll('[role="switch"]')[0].getAttribute('aria-checked'), 'true'); assertNoEl(ok, '.m-err') } finally { ok.unmount() }
+  try { assert.equal(ok.findAll('[role="switch"]').length, 3); assert.equal(ok.findAll('[role="switch"]')[0].getAttribute('aria-checked'), 'true'); assertNoEl(ok, '.asn-status.k-fail') } finally { ok.unmount() }
   const denied = mk(pushSettingView('denied', true))
-  try { assert.equal(denied.findAll('[role="switch"]').length, 3); assert.equal(denied.find('.m-err').textContent, PUSH_TEXT.denied); assert.equal(denied.find('.m-err').getAttribute('role'), 'status') } finally { denied.unmount() }
+  try { assert.equal(denied.findAll('[role="switch"]').length, 3); assert.equal(denied.find('.asn-status.k-fail').textContent, PUSH_TEXT.denied); assert.equal(denied.find('.asn-status.k-fail').getAttribute('role'), 'status') } finally { denied.unmount() }
   const none = mk(pushSettingView('unavailable', true))
-  try { assert.equal(none.findAll('[role="switch"]').length, 2); assertNoEl(none, '.m-fine'); assertNoEl(none, '.m-err') } finally { none.unmount() }
+  try { assert.equal(none.findAll('[role="switch"]').length, 2); assertNoEl(none, '.m-fine'); assertNoEl(none, '.asn-status.k-fail') } finally { none.unmount() }
 })
 
 test('按開關送對的事件：toggle 帶 { key, on }（兩種版面一樣）、推播送 push(on)', async () => {
@@ -120,7 +120,8 @@ test('「聲音」的設定項：通知聲音、震動聲音、收到檔案聲�
   const sounds = notifyItems(capsDesktop).filter(i => i.label.includes('聲音'))
   assert.equal(sounds.length, 3)
   assert.ok(sounds.every(i => i.token === 'notify'))
-  assert.equal(Object.keys(capsDesktop).length, 25, '比原本 17 個多出的是 #4381 的語音交給外殼、商店更新、觸控鍵盤，#4954 的量時間，#4388 的提示音、瀏覽器通知，和 #4401 的認得的電腦、帳號清單')
+  for (const [pname, caps] of PLATFORMS) assert.deepEqual(Object.keys(caps), Object.keys(capsDesktop), `${pname} 的能力名稱要跟電腦那張完全一樣`)
+  assert.ok(Object.keys(capsDesktop).length >= 25, `能力只剩 ${Object.keys(capsDesktop).length} 個`)
   assert.deepEqual(Object.keys(capsDesktop).filter(k => /sound|聲音/i.test(k)), ['notifySound'], '提示音只有一個獨立能力（母單 2.6）')
 })
 

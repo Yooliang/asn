@@ -33,9 +33,9 @@ test('#4803 守門：對話窗格留兩個位置給通知頁（本機通知列�
   assert.match(t, /<slot name="msg-extra" :m="m" :i="i"><\/slot>\s*<div class="dup-act"/)
 })
 
-test('#4803 守門：點本機的「等待選擇」開那位夥伴的對話，其他本機通知照舊走確認框', () => {
+test('#4803 守門：點本機的「等待選擇」、認得出是哪個對話的失敗通知，開那位夥伴的對話，其他本機通知照舊走確認框', () => {
   const js = jsSource('ui/pages/list/list.js'), html = jsSource('ui/pages/list/list.html')
-  assert.match(js, /const actLocalNotice = \(row, id\) => \(row\.kind === ASK_KIND \? openChat\(row\.friendId\) : askLocalNotice\(row, id\)\)/)
+  assert.match(js, /const actLocalNotice = \(row, id\) => \(row\.friendId \? openChat\(row\.friendId\) : askLocalNotice\(row, id\)\)/)
   assert.equal(html.split('@action="actLocalNotice"').length - 1, 2, '窄版通知頁與寬版清單各一處')
   assert.doesNotMatch(html, /@action="askLocalNotice"/)
 })

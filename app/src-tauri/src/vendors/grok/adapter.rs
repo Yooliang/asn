@@ -1,0 +1,45 @@
+use crate::vendor_adapter::{ModelList, ModelRows, Resting, VendorAdapter};
+
+pub mod screen;
+
+pub struct Grok;
+
+impl VendorAdapter for Grok {
+    #[cfg(test)]
+    fn id(&self) -> &'static str {
+        "grok"
+    }
+
+    fn label(&self) -> &'static str {
+        "Grok"
+    }
+
+    fn program(&self) -> &'static str {
+        "grok"
+    }
+
+    fn launch_key(&self) -> &'static str {
+        "grok"
+    }
+
+    fn in_asn_terminal(&self) -> bool {
+        true
+    }
+
+    fn remote_background(&self) -> bool {
+        true
+    }
+
+    fn resting(&self, screen: &str) -> Option<Resting> {
+        Some(if screen::processing(screen) { Resting::Working } else { screen::input_box(screen) })
+    }
+
+    fn model_list(&self) -> ModelList {
+        ModelList { args: &["models"], with_stderr: true }
+    }
+
+    fn model_rows(&self, listed: &str) -> Result<ModelRows, String> {
+        let lines = listed.lines().map(str::trim).skip_while(|l| !l.to_lowercase().starts_with("available models"));
+        Ok(lines.filter_map(|l| l.strip_prefix(['*', '-', '•'])?.split_whitespace().next()).map(|id| (id.to_string(), id.to_string())).collect())
+    }
+}

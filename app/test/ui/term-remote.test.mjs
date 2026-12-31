@@ -57,7 +57,7 @@ test('文字：按下去直接開始，不再說會確認本人（11-08 拿掉 H
 
 test('入口：只有本人帳號底下的設備才問電腦端', () => {
   const src = jsSource('ui/pages/list/list.js')
-  assert.match(src, /Object\.hasOwn\(remoteMine\.value, node\) \? remoteViewApi\.available\(node\) : false/)
+  assert.match(src, /available: async node => await remoteFlow\.owns\(node\) && remoteViewApi\.available\(node\)/)
   assert.match(src, /remoteViewApi: mineViewApi/)
 
 })
@@ -136,7 +136,7 @@ test('看別台時上方寫設備名稱，不是節點代號（「正在看「H�
     const line = chat.split('\n').find(l => l.includes(tag))
     assert.ok(line && line.includes(`:machine="friend.device || friend.machine || friend.nodeName || ''"`), `${tag}先用 friend.device`)
   }
-  assert.match(read('../../ui/lib/core/core.mjs'), /optStr\('device', f\.device\)/, '名單上的設備名放在 friend.device')
+  assert.match(read('../../ui/lib/core/saved-friend.mjs'), /optStr\('device', f\.device\)/, '名單上的設備名放在 friend.device')
 })
 
 test('電腦版狀態列：等待、正在看、正在打字（都不寫字）、送不出去（醒目）、快到期、結束的文字與等級', async () => {

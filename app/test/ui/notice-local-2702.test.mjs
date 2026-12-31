@@ -122,7 +122,7 @@ test('_2702_關掉的狀態_重開仍關著_原因消失才清記錄_還不知�
   assert.equal(readDismissed(store).unnumbered, unnumberedBatchKey(U3))
   s2.prune({ unnumberedList: U3 })
   assert.equal(readDismissed(store).unnumbered, unnumberedBatchKey(U3), '原因還在，記錄留著')
-  s2.prune({ unnumberedList: [] })   // 它們都拿到編號了
+  s2.prune({ numberedList: U3 })
   assert.equal(readDismissed(store).unnumbered, '', '原因消失，記錄清掉')
   assert.equal(buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES, dismissed: s2.st }).length, 1, '之後又出現同一批，是新的狀況，要再提醒')
   assert.deepEqual(pruneDismissed({ keyless: 'x', unnumbered: 'y' }, { keyless: { removable: [], config: [] } }), { keyless: '', unnumbered: 'y' })
@@ -140,7 +140,7 @@ const KL = { removable: ['Gemini'], config: ['Gemini', 'Grok'] }
 test('_2702_通知列_舊內建通道夥伴_白話_不出現檔名與內部名詞_有補編號與移除兩個按鈕', () => {
   const [row] = buildLocalNotices({ keyless: KL })
   assert.equal(row.kind, 'keyless'); assert.equal(row.level, 'A'); assert.equal(row.dismissible, true)
-  assert.match(row.title, /^這台電腦上有 2 位內建通道夥伴現在不會出現在名單上$/, '去重後兩位')
+  assert.match(row.title, /^這台電腦上有 2 位背景夥伴現在不會出現在名單上$/, '去重後兩位')
   assert.match(row.text, /^這台電腦上，Gemini、Grok 這 2 位的設定不完整，所以沒有出現在名單上/); assert.match(row.text, /按「修好並重新載入」，ASN 會替它們補齊設定並重新載入，讓它們回到名單。/); assert.doesNotMatch(row.text, /補完就會回到名單/)
   assert.match(row.text, /這台電腦上還有 1 位舊的 Gemini 夥伴已經不能用了。按「移除舊夥伴」清掉它，再另外開新夥伴/)
   assert.doesNotMatch(row.title + row.text, INTERNAL)
@@ -461,8 +461,8 @@ test('_2702_操作進行中仍在狀態列_只有失敗搬走', async () => {
   assert.equal(currentResult().text, '', '成功不走失敗提示')
 })
 test('_2702_守門_對話開著時失敗改留在底部那一條（只有名單頁不帶 failInBar）', () => {
-  assert.match(read('ui/pages/list/buddy-menu.mjs'), /createOpRunner\(\{ api: opsApi, state: opRun, onRecord:/)
+  assert.match(read('ui/pages/list/buddy-menu.mjs'), /createOpRunner\(\{ api: opsApi, state: opRun, flights: pageFlights, run: makeOpRun\(.*onRecord:/)
   assert.doesNotMatch(read('ui/pages/list/buddy-menu.mjs'), /failInBar/, '名單頁沒有那一條，失敗仍走結果提示')
-  assert.match(read('ui/lib/chat/actionbar.mjs'), /createOpRunner\(\{ api: props\.api, state: opRun, onRecord: e => emit\('op-record', e\), failInBar: \(\) => props\.opLine === true && props\.active !== false \}\)/)
+  assert.match(read('ui/lib/chat/actionbar.mjs'), /createOpRunner\(\{ api: props\.api, state: opRun, flights: pageFlights, onRecord: e => emit\('op-record', e\), failInBar: \(\) => props\.opLine === true && props\.active !== false && Boolean\(root\.value\) \}\)/)
   assert.doesNotMatch(read('ui/lib/partner/partner-ops.mjs'), /UNKNOWN_PARTNER_PLAIN = '[^']*重新整理名單/, '白話句不叫人重新整理名單')
 })

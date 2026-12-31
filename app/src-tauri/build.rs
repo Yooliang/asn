@@ -39,6 +39,33 @@ fn declare_term_cfgs() {
     }
 }
 
+fn bundled_pairs(conf: &str) -> Vec<(String, String)> {
+    let Some(at) = conf.find("\"resources\"") else { return Vec::new() };
+    let body = &conf[at..];
+    let (Some(open), Some(close)) = (body.find('{'), body.find('}')) else { return Vec::new() };
+    let quoted: Vec<&str> = body[open + 1..close].split('"').skip(1).step_by(2).collect();
+    quoted.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0].to_string(), c[1].to_string())).collect()
+}
+
+fn embed_bundled() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let conf_path = dir.join("tauri.conf.json");
+    println!("cargo:rerun-if-changed={}", conf_path.display());
+    let conf = std::fs::read_to_string(&conf_path).expect("讀不到 tauri.conf.json");
+    let mut out = String::from("pub(crate) const PACKED: &[(&str, &[u8])] = &[\n");
+    let pairs = bundled_pairs(&conf);
+    assert!(!pairs.is_empty(), "tauri.conf.json 的 bundle.resources 讀不出任何檔");
+    for (from, to) in pairs {
+        let src = dir.join(&from);
+        assert!(src.is_file(), "安裝檔要附的 {from} 找不到");
+        println!("cargo:rerun-if-changed={}", src.display());
+        out.push_str(&format!("    ({to:?}, include_bytes!({:?})),\n", src.display().to_string()));
+    }
+    out.push_str("];\n");
+    let to = std::path::Path::new(&std::env::var("OUT_DIR").expect("沒有 OUT_DIR")).join("bundled_files.rs");
+    std::fs::write(&to, out).expect("寫不出附帶檔案的清單");
+}
+
 fn main() {
     println!("cargo:rerun-if-env-changed=ASN_SHIPPING_BUILD");
     println!("cargo:rerun-if-changed=build_guard.rs");
@@ -47,6 +74,7 @@ fn main() {
         panic!("{msg}");
     }
     declare_term_cfgs();
+    embed_bundled();
     #[cfg(feature = "gui")]
     {
         ensure_wezterm_placeholders();

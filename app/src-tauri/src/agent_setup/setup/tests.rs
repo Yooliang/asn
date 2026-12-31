@@ -319,8 +319,7 @@ fn 重新登入_沒裝好一律擋下_不安裝也不登入() {
     assert!(!d.installed && d.replaced.is_none());
     assert_eq!((c.install.get(), c.login.get(), asked), (0, 0, 0));
     assert!(!ev.contains(&Event::Installing(None)));
-    assert!(REFUSE_NOT_INSTALLED.contains("這台電腦還沒安裝 Claude Code") && REFUSE_NOT_INSTALLED.contains("允許從手機安裝並登入"));
-    // 壞掉的也不重裝
+    assert!(REFUSE_NOT_INSTALLED.contains("請先在這台電腦安裝") && !REFUSE_NOT_INSTALLED.contains("允許從手機"), "那個開關沒有畫面可以打開");
     let ((d, _, c), _) = with_evidence(Some("x"), || run_relogin(Existing::Broken(BrokenKind::BadSignature, "x".into()), LoginState::Out, Outcome::Verified, None));
     assert_eq!(d.finish, Finish::Failed(REFUSE_BROKEN.to_string()));
     assert_eq!((c.install.get(), c.login.get()), (0, 0));
@@ -345,14 +344,27 @@ fn 重新登入_登入正常而且沒有失效證據_回登入正常_什麼都�
 #[test]
 fn 重新登入_有失效證據或沒登入_才用手機登入_而且不安裝() {
     let ((d, _, c), asked) = with_evidence(Some("對話紀錄判定登入失效"), || run_relogin(Existing::Healthy("2.1.316".into()), LoginState::In, Outcome::Verified, None));
-    assert_eq!(d.finish, Finish::Ready("2.1.316".into()));
+    assert_eq!(d.finish, Finish::Relogged("2.1.316".into()));
     assert_eq!((c.install.get(), c.login.get(), asked), (0, 1, 1));
+    assert_eq!(d.report_fields().1, "Claude Code 2.1.316 已重新登入", "沒有安裝，不能說安裝了");
     let ((d, _, c), asked) = with_evidence(None, || run_relogin(Existing::Healthy("2.1.316".into()), LoginState::Out, Outcome::Verified, None));
-    assert_eq!(d.finish, Finish::Ready("2.1.316".into()));
+    assert_eq!(d.finish, Finish::Relogged("2.1.316".into()));
     assert_eq!((c.install.get(), c.login.get(), asked), (0, 1, 0), "沒登入不用問證據");
     let ((d, _, c), _) = with_evidence(Some("x"), || run_relogin(Existing::Healthy("2.1.316".into()), LoginState::In, Outcome::TimedOut, None));
     assert_eq!(d.finish, Finish::TimedOut, "沒成功就照實回報");
     assert_eq!(c.install.get(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn _7701_不能用的那支_不拿來登入也不重裝_寫出原因() {
+    let refused = || Existing::Refused("請在這台電腦的終端機登入", "細節".into());
+    let ((d, _, c), _) = with_evidence(Some("x"), || run_relogin(refused(), LoginState::Out, Outcome::Verified, None));
+    assert_eq!(d.finish, Finish::NeedTerminal("請在這台電腦的終端機登入".into()));
+    assert_eq!((c.install.get(), c.login.get()), (0, 0));
+    let (d, _, c) = run_full(refused(), Ok("x"), LoginState::Out, Outcome::Verified);
+    assert_eq!(d.finish, Finish::NeedTerminal("請在這台電腦的終端機登入".into()));
+    assert_eq!((c.install.get(), c.login.get()), (0, 0));
 }
 
 #[test]
@@ -365,7 +377,7 @@ fn 重新登入_看不出登入狀態就停下來_不蓋掉現有的登入() {
 #[test]
 fn 重新登入_結果類別是固定詞_不帶版本與路徑() {
     for (f, want) in [
-        (Finish::LoginHealthy, "登入正常"), (Finish::AlreadyReady("2.1.316".into()), "登入正常"), (Finish::Ready("2.1.316".into()), "已重新登入"),
+        (Finish::LoginHealthy, "登入正常"), (Finish::AlreadyReady("2.1.316".into()), "登入正常"), (Finish::Ready("2.1.316".into()), "已重新登入"), (Finish::Relogged("2.1.316".into()), "已重新登入"),
         (Finish::Failed("C:/x 失敗".into()), "失敗"), (Finish::TimedOut, "逾時"), (Finish::Declined, "手機拒絕"), (Finish::Cancelled, "已取消"),
         (Finish::NeedTerminal("C:/x".into()), "需在終端機處理"), (Finish::InstalledKeptLogin("2.1.316".into()), "沿用現有登入"),
     ] {
@@ -422,4 +434,14 @@ fn 守門_入口在獨立執行緒裡跑_鎖在開執行緒之前() {
         let e = &body[body.find(entry).unwrap()..];
         assert!(e[..e.find("\n}\n").unwrap()].contains("spawn_round("), "{entry} 要走共用骨架（鎖與執行緒都在骨架裡）");
     }
+}
+
+#[test]
+fn _7691_重新登入送到手機的用途是重新登入_新電腦的是新電腦() {
+    let src = include_str!("../setup.rs").replace("\r\n", "\n");
+    let body = &crate::settings::src_scan::prod_source(&src);
+    let round = |entry: &str| body.split(entry).nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
+    assert!(round("pub fn start_claude_relogin(").contains("purpose: PURPOSE_RELOGIN,"));
+    assert!(round("pub fn start_claude(").contains("purpose: PURPOSE,"));
+    assert!(round("fn spawn_round(").contains("SecretPhone { purpose: round.purpose,"));
 }

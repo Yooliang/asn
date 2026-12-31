@@ -1,7 +1,4 @@
-//! 程序→終端（#2479）：給一個程序編號，認出它在終端對照表的哪一列。
-//!
-//! 只看四樣：包裝殼命令列裡的結束暗號、終端服務（或自己視窗）的程序編號與建立時間、父子鏈各段的建立時間先後、中途有沒有別的代理程序。
-//! 不看標題、夥伴名或程序名來決定是哪一列。認不出來一律回 None，不猜。
+use super::owner::Found;
 use super::{Session, StoreTerm, TermService};
 use crate::bridge::procscan;
 use crate::launch::stuck_resume::PartnerRef;
@@ -12,28 +9,20 @@ use crate::partner::record::TermId;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// 從起點往上最多讀幾層的命令列找包裝殼
 const WRAPPER_DEPTH: usize = 8;
-/// `sh -c` 版包裝殼接在腳本後面的固定參數（組法見 `local::mux_wrapped_argv_sh`）
 const SH_WRAP_NAME: &str = "asn-wrap";
 
-/// 收發橋交來的一位：拿來認他在哪一列
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TermSeen {
-    /// 程序編號（沒有程序可看的是 0）
     pub pid: u32,
-    /// 目前的對話編號
     pub session: Option<String>,
     pub partner: PartnerId,
-    /// 視窗開著、還在等本人按確認（沒進到對話）：代號只給本機看畫面用，不寫到列上
     pub waiting: bool,
+    pub before: Vec<String>,
 }
 
-/// 認到的是哪一列
 enum Spot {
-    /// 現行的列（終端面板編號）
     Current(String),
-    /// 暫時接不回的列（終端鍵）
     Parked(TermId),
 }
 
@@ -67,7 +56,7 @@ pub(super) fn default_session_pids() -> SessionPids {
     Arc::new(|| {
         #[cfg(not(test))]
         {
-            let records = crate::launch::console::read_sessions(crate::claude_dirs::session_dirs());
+            let records = crate::launch::console::read_every_session(crate::claude_dirs::session_dirs());
             records.iter().filter_map(|s| u32::try_from(s.get("pid")?.as_u64()?).ok()).collect()
         }
         #[cfg(test)]
@@ -207,8 +196,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         g.sessions.iter().find(|s| session_key(s).as_ref() == Some(term)).map(|s| s.id.clone())
     }
 
-    /// 這個程序在共用終端服務裡哪個夥伴窗格（回終端面板編號）。沒開共用終端模式、認不出、
-    /// 認到的是自己視窗的列或不是夥伴視窗的列（`kind` 空）：None
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn mux_row_of_process(&self, os: &dyn Os, pid: u32) -> Option<String> {
         if !self.use_mux {
@@ -216,10 +203,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let row = self.row_of_term(&self.term_of_process(os, pid)?)?;
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().any(|s| s.id == row && s.window.mux && !s.kind.is_empty()).then_some(row)
+        g.sessions.iter().any(|s| s.id == row && s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind)).then_some(row)
     }
 
-    /// 開窗時帶了這段對話的列（剛好一列才回）
     fn row_of_session(&self, session: &str) -> Option<String> {
         let g = self.inner.lock().unwrap();
         let mut hits = g.sessions.iter().filter(|s| s.session_id.as_deref() == Some(session));
@@ -247,15 +233,18 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.term_among(os, pid, rows)
     }
 
-    /// 收發橋交來的這一位在哪一列。先照程序認；認不出（沒有程序可看的引擎）才看開窗時帶的對話編號，
-    /// 剛好一列帶著它才算。兩種認法都是現行的列優先
-    fn spot_of(&self, os: &dyn Os, seen: &TermSeen) -> Option<Spot> {
-        if let Some(row) = self.term_of_process(os, seen.pid).and_then(|term| self.row_of_term(&term)) {
+    pub(super) fn row_opener(&self, os: &dyn Os, pid: u32) -> Option<String> {
+        self.spot_of_process(os, pid).and_then(|spot| self.opener_of_spot(&spot))
+    }
+
+    fn spot_of_process(&self, os: &dyn Os, pid: u32) -> Option<Spot> {
+        if let Some(row) = self.term_of_process(os, pid).and_then(|term| self.row_of_term(&term)) {
             return Some(Spot::Current(row));
         }
-        if let Some(term) = self.term_of_parked(os, seen.pid) {
-            return Some(Spot::Parked(term));
-        }
+        self.term_of_parked(os, pid).map(Spot::Parked)
+    }
+
+    fn spot_of_talk(&self, seen: &TermSeen) -> Option<Spot> {
         let session = seen.session.as_deref()?;
         self.row_of_session(session).map(Spot::Current).or_else(|| self.parked_of_session(session).map(Spot::Parked))
     }
@@ -265,16 +254,30 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.inner.lock().unwrap().sessions.iter().find(|s| s.id == row).and_then(session_key)
     }
 
-    /// 收發橋認完人之後：記下每一位在哪一列；認不出的略過。
-    /// - 已進到對話、認到現行的列：代號寫到列上（一位只記在一列，別列上的清掉），有變才存檔。監看認人讀的是這一份
-    /// - 還在等本人按確認的視窗、認到暫時接不回的列：不寫到列上（監看不多算列），只記在看畫面用的那份
-    ///   （`viewable`，只放記憶體，每次整份換掉）
+    fn opener_of_spot(&self, spot: &Spot) -> Option<String> {
+        let g = self.inner.lock().unwrap();
+        match spot {
+            Spot::Current(row) => g.sessions.iter().find(|s| s.id == *row)?.opened_by.clone(),
+            Spot::Parked(key) => g.parked.iter().find(|t| parked_key(t).as_ref() == Some(key))?.opened_by.clone(),
+        }
+    }
+
+    pub(super) fn is_codex_row(&self, row: &str) -> bool {
+        self.inner.lock().unwrap().sessions.iter().any(|s| s.id == row && s.engine == crate::bridge::engines::codex::ENGINE_ID)
+    }
+
     pub(crate) fn note_partners(&self, os: &dyn Os, seen: &[TermSeen]) -> Result<(), String> {
+        self.follow_new_talks(seen)?;
         let mut on_rows: Vec<(String, &PartnerId)> = Vec::new();
         let mut viewable: Vec<(TermId, PartnerId)> = Vec::new();
+        let mut found = Vec::new();
         for s in seen {
-            match self.spot_of(os, s) {
-                Some(Spot::Current(row)) if !s.waiting => on_rows.push((row, &s.partner)),
+            let by_process = self.spot_of_process(os, s.pid);
+            let sure = by_process.is_some() || s.pid == 0;
+            let spot = by_process.or_else(|| self.spot_of_talk(s));
+            found.push(Found::new(s, spot.as_ref().filter(|_| sure).map(|spot| self.opener_of_spot(spot))));
+            match spot {
+                Some(Spot::Current(row)) if !s.waiting && !self.is_codex_row(&row) => on_rows.push((row, &s.partner)),
                 Some(Spot::Current(row)) => viewable.extend(self.key_of_row(&row).map(|key| (key, s.partner.clone()))),
                 Some(Spot::Parked(key)) => viewable.push((key, s.partner.clone())),
                 None => {}
@@ -292,10 +295,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             }
             g.viewable = viewable;
         }
-        if changed { self.persist() } else { Ok(()) }
+        let saved = if changed { self.persist() } else { Ok(()) };
+        self.note_owners(os, &found).and(saved)
     }
 
-    /// 本機看畫面照這個代號找列的條件；沒給代號＝None
     pub(super) fn view_key(&self, partner_id: Option<&PartnerId>) -> Option<ViewKey> {
         let id = partner_id?.clone();
         let g = self.inner.lock().unwrap();

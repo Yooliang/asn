@@ -283,7 +283,7 @@ test('現代外觀補齊（#1421 A）：有訊息、離線的情境；檢查量�
   for (const must of ['border-top-left-radius', "'18px'", "'50%'", '::before', '.m-chat .compose-main', '.m-chathead.is-busy', '.m-chathead.is-offline', '.conv-main .to-line.is-offline', '.ad-wrap', '.ad-art i', '.ad-new', '.m-plate-head', '.m-head-term', '.m-term-switch']) assert.ok(src.includes(must), '檢查要量：' + must)
 })
 
-test('設備「⋯」小清單收起情境（0.2.22）：Aero、現代各一，8 台電腦；用真的滑鼠與按鍵（__smokeInput）；表達式語法正確', async () => {
+test('設備「⋯」小清單收起情境（0.2.22）：Aero、現代各一，30 台電腦；用真的滑鼠與按鍵（__smokeInput）；表達式語法正確', async () => {
   const vm = await import('node:vm')
   const sc = SCENARIOS.filter(s => s.probe?.devMore)
   assert.deepEqual(sc.map(s => s.name), ['list-dev-more', 'list-dev-more-modern'])
@@ -292,7 +292,7 @@ test('設備「⋯」小清單收起情境（0.2.22）：Aero、現代各一，8
   assert.doesNotThrow(() => new vm.Script(src))
   for (const w of ['__smokeInput', '點旁邊，小清單沒有收起來', '按 Esc，小清單沒有收起來', '切到別的分頁再回來']) assert.ok(src.includes(w), w)
   assert.ok(src.includes('.click()') === false, '不用 element.click()，都走真的輸入')
-  assert.equal(tableFor(sc[0]).relay_list.members.length, 8)
+  assert.equal(tableFor(sc[0]).relay_list.members.length, 30)
 })
 
 test('motionMedia：沒帶 reducedMotion 明確設 no-preference，帶了才設 reduce（#1892 runner Chrome 預設可能是 reduce）', () => {

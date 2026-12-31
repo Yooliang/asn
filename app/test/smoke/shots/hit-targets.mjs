@@ -15,7 +15,7 @@ import { SCENARIOS, findBrowser, probeSource } from '../smoke-lib.mjs'
 import { openReproduciblePage, pagerSettleResult } from '../lib/scenario-page.mjs'
 import { freezeSource } from './ui-shots-lib.mjs'
 import { baselineProblems, compareHitTargets, hitTargetSource, lineOf, makeBaseline, sortViolations } from './hit-targets-lib.mjs'
-import { root, uiDir as ui } from '../../../../build/lib/root.mjs'
+import { exitFlushed, root, uiDir as ui } from '../../../../build/lib/root.mjs'
 
 const BASELINE = path.join(root, 'test', 'golden', 'hit-targets-baseline.json')
 const fatal = m => { console.error(`觸控目標量測無法執行：${m}`); process.exit(2) }
@@ -76,7 +76,7 @@ const latest = { scenarios: measured, targets, violations: sorted }
 fs.writeFileSync(path.join(out, 'hit-targets.json'), JSON.stringify(latest, null, 1))
 const seconds = secondsSince(t0)
 console.log(`觸控目標量測：${measured.length}/${scenarios.length} 個情境量到、可點元素 ${targets} 個、違規 ${sorted.length} 筆、耗時 ${seconds} 秒、結果 ${path.join(out, 'hit-targets.json')}`)
-if (failed.length) { console.error(`🔴 有情境沒量到（不能當成沒有違規）：\n  ${failed.join('\n  ')}`); process.exit(1) }
+if (failed.length) { console.error(`🔴 有情境沒量到（不能當成沒有違規）：\n  ${failed.join('\n  ')}`); await exitFlushed(1) }
 
 if (opts.update) {
   const b = makeBaseline({ scenarios: measured, violations: sorted })
@@ -84,11 +84,10 @@ if (opts.update) {
   if (bad.length) fatal(`產生的基準不一致：${bad.join('；')}`)
   writeFileDeep(BASELINE, crlfJson(b))
   console.log(`已更新基準 ${BASELINE}：${b.total} 筆違規、${Object.keys(b.scenarios).length} 個情境`)
-  process.exit(0)
+  await exitFlushed(0)
 }
-if (!fs.existsSync(BASELINE)) { console.error(`沒有基準檔 ${BASELINE}（先用 --update 產生）`); process.exit(1) }
+if (!fs.existsSync(BASELINE)) { console.error(`沒有基準檔 ${BASELINE}（先用 --update 產生）`); await exitFlushed(1) }
 const baseline = JSON.parse(fs.readFileSync(BASELINE, 'utf8'))
-// --only 只量一部分時，基準也只取同一部分來比
 const part = opts.only.length ? { ...baseline, violations: baseline.violations.filter(v => measured.includes(v.scenario)), scenarios: Object.fromEntries(Object.entries(baseline.scenarios).filter(([n]) => measured.includes(n))) } : baseline
 const cmp = compareHitTargets(part, latest)
 const show = (title, list, fn = lineOf) => { if (list.length) console.log(`${title}（${list.length}）\n${list.slice(0, 40).map(v => '  ' + fn(v)).join('\n')}${list.length > 40 ? `\n  …另外 ${list.length - 40} 筆` : ''}`) }
@@ -97,4 +96,4 @@ show('🔴 惡化的違規（最短邊縮短）', cmp.worsened, x => `${lineOf(x
 show('改善（可用 --update 更新基準）', cmp.improved)
 if (cmp.unmeasured.length) console.log(`🔴 基準裡有、這次沒量到的情境：${cmp.unmeasured.join('、')}`)
 console.log(cmp.ok ? `觸控目標棘輪：通過（違規 ${sorted.length} 筆，基準 ${part.violations.length} 筆）` : '觸控目標棘輪：失敗')
-process.exit(cmp.ok ? 0 : 1)
+await exitFlushed(cmp.ok ? 0 : 1)

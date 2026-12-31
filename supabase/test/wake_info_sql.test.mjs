@@ -15,7 +15,8 @@ import crypto from 'node:crypto'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261024150000_wake_info.sql'
-const MIG2 = '20261024170000_ai_silent_wake.sql' // 之後重新定義了 wake_set／wake_view，還原驗證要兩份一起改
+const MIG2 = '20261024170000_ai_silent_wake.sql'
+const LAST_VIEW = '20261227610000_room_same_name_no.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
@@ -42,8 +43,7 @@ const P1 = 'phn7a1', W1 = 'wrk9b2', Q2 = 'qqq3c4'
 const A = `${W1}~財務`, B = `${W1}~管理`, C = `${W1}~監看`
 
 async function boot({ mutate } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const db = track(await PGlite.after([`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -51,12 +51,7 @@ async function boot({ mutate } = {}) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files) {
-    let sql = read(f)
-    if (mutate && mutate[f]) sql = mutate[f](sql)
-    await db.exec(sql)
-  }
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`, ...files.map(f => mutate?.[f] ? mutate[f](read(f)) : read(f))]))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者'), ('${T2}', '${U2}', '財務員');
@@ -173,7 +168,8 @@ test('還原驗證：拿掉「只在尚未有值時寫入」或「已離開不�
   const again = await setInfo(over, { node: W1, agent: '管理', room, seq: h.seq, info: [{ key: B, rank: 1, hold: false }] })
   assert.equal(again.set, true, '拿掉守門後第二次會覆蓋＝守門測試有效')
   assert.deepEqual((await hostView(over, room, h.seq)).wake_info.map(e => e.label), ['管理'])
-  const left = await boot({ mutate: { [MIG]: s => s.replace('and rm.left_at is null and rm.member = e.v->>', 'and rm.member = e.v->>'), [MIG2]: s => s.replace('and rm.left_at is null and rm.member = e.v->>', 'and rm.member = e.v->>') } })
+  const keepLeft = s => s.replace('and rm.left_at is null and rm.member = e.v->>', 'and rm.member = e.v->>')
+  const left = await boot({ mutate: { [MIG]: keepLeft, [MIG2]: keepLeft, [LAST_VIEW]: keepLeft } })
   const room2 = await room3(left)
   const h2 = await human(left, room2, '一')
   await setInfo(left, { room: room2, seq: h2.seq, info: [{ key: A, rank: 1, hold: false }, { key: B, rank: 2, hold: false }] })

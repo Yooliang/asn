@@ -1,8 +1,8 @@
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
-import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText } from '../lib/update/play-update.mjs'
+import { PLAY_BUTTON_LABEL, playUpdateSummary } from '../lib/update/play-update.mjs'
 import { LOADING_TEXT } from '../lib/update/releases.mjs'
 import { useLayout } from './layout.mjs'
-import { AsnToggle } from './setting-parts.mjs'
+import { AsnSettingRow, AsnToggle } from './setting-parts.mjs'
 
 export const UPDATE_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -23,7 +23,7 @@ export const reloadOnly = caps => caps?.shellSelfUpdate === false && caps?.store
 
 export const AsnUpdatePanel = {
   name: 'AsnUpdatePanel',
-  components: { AsnButton, AsnNote, AsnStatus, AsnToggle },
+  components: { AsnButton, AsnNote, AsnStatus, AsnSettingRow, AsnToggle },
   props: {
     items: { type: Array, default: () => [] },
     layout: { type: String, default: 'split' },
@@ -39,14 +39,17 @@ export const AsnUpdatePanel = {
     const { computed } = globalThis.Vue
     const { stack, lay } = useLayout(props)
     const has = kind => props.items.some(i => i.kind === kind)
-    const playText = computed(() => (props.play.kind === 'new' ? playNewText(props.play.version) : ''))
+    const playText = computed(() => playUpdateSummary(props.play))
+    const playKind = computed(() => ({ latest: 'ok', checking: 'busy' })[props.play.kind] ?? '')
     const resultKind = computed(() => ({ ok: 'ok', err: 'fail', busy: 'busy' })[props.status.tone] ?? '')
-    return { stack, lay, has, playText, resultKind, PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, WEB_RELOAD_TEXT }
+    return { stack, lay, has, playText, playKind, resultKind, PLAY_BUTTON_LABEL, WEB_RELOAD_TEXT }
   },
   template: `<asn-note v-if="reload" class="asn-update-reload" :class="lay">{{ WEB_RELOAD_TEXT }}</asn-note>
   <template v-if="!stack">
     <section v-if="has('toggle') || has('check')" class="set-card asn-update-card" :class="lay" aria-label="更新">
-      <asn-toggle v-if="has('toggle')" :model-value="autoCheck" label="自動檢查更新" @change="v => $emit('toggle', v)"></asn-toggle>
+      <asn-setting-row v-if="has('toggle')" label="自動檢查更新">
+        <asn-toggle :model-value="autoCheck" aria-label="自動檢查更新" @change="v => $emit('toggle', v)"></asn-toggle>
+      </asn-setting-row>
       <div v-if="has('check')" class="upd-row">
         <asn-button @click="$emit('check')" :disabled="checking || busy">立即檢查</asn-button>
         <div class="upd-result">
@@ -63,8 +66,8 @@ export const AsnUpdatePanel = {
         <asn-note>{{ playText }}</asn-note>
         <asn-button @click="$emit('open-play')">{{ PLAY_BUTTON_LABEL }}</asn-button>
       </template>
-      <asn-status v-else-if="has('play') && play.kind === 'latest'" kind="ok" :text="PLAY_LATEST_TEXT"></asn-status>
-      <asn-note v-else-if="has('play')">{{ PLAY_NOTICE_NOT_AUTO }}</asn-note>
+      <asn-status v-else-if="has('play') && playKind" :kind="playKind" :text="playText"></asn-status>
+      <asn-note v-else-if="has('play')">{{ playText }}</asn-note>
     </div>
   </template>`,
 }

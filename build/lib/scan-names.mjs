@@ -1,6 +1,6 @@
 
 const SAFE_HOSTS = String.raw`(?:[\w-]+\.)*example\.com|localhost|127\.0\.0\.1|www\.w3\.org`
-const OFFSITE_URL_SOURCE = String.raw`https?:\/\/(?!(?:${SAFE_HOSTS})(?![\w-]|\.\w))[^\s'"` + '`' + String.raw`<>(){}\[\]$\\,;|^]+`
+const OFFSITE_URL_SOURCE = String.raw`https?:\/\/(?!(?:${SAFE_HOSTS})(?![\w-]|\.\w))[^\s'"` + '`' + String.raw`<>(){}\[\]$\\,;|^（），。、；：！？「」『』【】《》〈〉]+`
 
 export const OFFSITE_REPLACEMENT = 'https://example.com'
 export const OFFSITE_URL = new RegExp(OFFSITE_URL_SOURCE, 'g')

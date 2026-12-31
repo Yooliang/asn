@@ -17,7 +17,16 @@ pub(super) fn partner_notices() -> Vec<launch::term::PartnerNotice> {
     launch::term::partner_notices()
 }
 
-/// 讀畫面這次實際有沒有在跑（給逾時後決定要不要切前台）；非 Windows 沒設環境變數就是沒跑
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) fn missed_models(app: State<'_, App>, done: Option<String>) -> Result<Vec<bridge::engines::acp_missed::Told>, String> {
+    if let Some(key) = done {
+        bridge::engines::acp_missed::clear(&app.work_dir, &key)?;
+    }
+    Ok(bridge::engines::acp_missed::to_tell(&app.work_dir))
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
@@ -62,12 +71,16 @@ pub(super) async fn term_stop(terms: State<'_, Arc<launch::term::LiveTerms>>, re
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn term_status(terms: State<'_, Arc<launch::term::LiveTerms>>, req: launch::term::TermStatusReq) -> Result<launch::term::TermStatus, String> {
+pub(super) async fn term_status(app: State<'_, App>, terms: State<'_, Arc<launch::term::LiveTerms>>, req: launch::term::TermStatusReq) -> Result<launch::term::TermStatus, String> {
     let terms = terms.inner().clone();
-    launch::blocking_timeout(move || terms.status(&req.id)).await
+    let id = req.id.clone();
+    let status = launch::blocking_timeout(move || terms.status(&req.id)).await?;
+    if let Ok(relay) = relay_of(&app) {
+        term_remote::follow_screen(relay.as_ref(), &app.data_dir, &id, &status).await;
+    }
+    Ok(status)
 }
 
-/// 改自己開的終端分頁標題。只收編號與標題，長度與字元由後端檢查。
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
@@ -167,14 +180,13 @@ pub(super) fn start_term_remote_poller(
     use tauri::Manager;
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        let mut polls = relay.link.polls.watch();
         loop {
-            if app.state::<auth::AuthState>().status().signed_in {
-                term_remote::poll_once(relay.as_ref(), terms.as_ref(), &data_dir).await;
-            }
-            // 有待處理請求才 2 秒輪詢，閒置 60 秒；新請求註冊時立刻叫醒（#2161 3c）
+            let none = app.state::<auth::AuthState>().status().signed_in && term_remote::poll_once(relay.as_ref(), terms.as_ref(), &data_dir).await;
+            let poll = link_asks::Ask::Term.after(none);
             let gap = term_remote::next_poll_gap(term_remote::has_pending());
             tokio::select! {
-                _ = tokio::time::sleep(gap) => {}
+                _ = polls.due(poll, gap, tokio::time::Instant::now()) => {}
                 _ = wake.notified() => {}
                 _ = term_remote::new_req_notify().notified() => {}
             }
@@ -217,4 +229,11 @@ pub(super) async fn term_adopt_unlock(terms: State<'_, Arc<launch::term::LiveTer
 #[tauri::command]
 pub(super) async fn launch_cwd_remove(app: State<'_, App>, cwd: String) -> Result<Vec<String>, String> {
     launch::launch_cwd_remove(app.data_dir.clone(), cwd).await
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn launch_cwd_add(app: State<'_, App>, cwd: String) -> Result<String, String> {
+    launch::launch_cwd_add(app.data_dir.clone(), cwd, false).await
 }

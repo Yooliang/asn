@@ -12,7 +12,7 @@ fn 哪些錯誤算暫時性() {
 
 #[test]
 fn t1249_has_reply_待送項與待通知項都算() {
-    let mk = |rt: &str, gave: Option<&str>| OutboxItem { client_id: rt.into(), to_node: "W".into(), to_agent: "A".into(), body: "x".into(), reply_to: rt.into(), from_agent: "T".into(), expects_reply: None, attachment_ids: vec![], first_failed_at: 0, attempts: 0, next_at: 0, gave_up: gave.map(str::to_string) };
+    let mk = |rt: &str, gave: Option<&str>| OutboxItem { client_id: rt.into(), to_node: "W".into(), to_agent: "A".into(), body: "x".into(), reply_to: rt.into(), from_agent: "T".into(), gave_up: gave.map(str::to_string), ..Default::default() };
     let ob = Outbox { items: vec![mk("live", None), mk("gone", Some("原因"))], ..Default::default() };
     assert!(ob.has_reply("live") && ob.has_reply("gone") && !ob.has_reply("none"));
     assert!(ob.has_gave_up("gone") && !ob.has_gave_up("live"));
@@ -98,4 +98,25 @@ fn 壞檔清理_刪除失敗只記_log() {
     assert_eq!(logs.len(), 2);
     assert!(logs.iter().all(|l| l.contains("失敗")), "{logs:?}");
     assert_eq!(names(d.path()).len(), 3);
+}
+
+#[test]
+fn _1959_放棄過的信最多記五百封_舊的先忘_記過的重記算最新() {
+    let mut twice = Outbox::default();
+    twice.note_given_up("m0");
+    twice.note_given_up("m0");
+    assert_eq!(twice.given_up.len(), 1);
+    let mut ob = Outbox::default();
+    for n in 0..given_up::GIVEN_UP_MAX {
+        ob.note_given_up(&format!("m{n}"));
+    }
+    ob.note_given_up("m0");
+    ob.note_given_up("new");
+    assert_eq!(ob.given_up.len(), given_up::GIVEN_UP_MAX);
+    assert!(ob.was_given_up("m0") && ob.was_given_up("new") && ob.was_given_up("m2") && !ob.was_given_up("m1") && !ob.was_given_up("other"));
+}
+
+#[test]
+fn _1959_正式版寄回信最多等八秒() {
+    assert_eq!(reply_send_timeout(false), std::time::Duration::from_secs(8));
 }

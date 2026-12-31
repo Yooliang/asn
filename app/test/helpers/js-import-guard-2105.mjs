@@ -273,14 +273,17 @@ export const lexJs = source => {
   }
   return { masked: out, tokens, comments }
 }
+const stripped = new Map()
 export const stripJsComments = source => {
+  const known = stripped.get(source)
+  if (known !== undefined) return known
   const { comments } = lexJs(source)
-  if (!comments.length) return source
   const parts = []
   let last = 0
   for (const [start, stop] of comments) { parts.push(source.slice(last, start), source.slice(start, stop).replace(/[^\n\r\u2028\u2029]/g, ' ')); last = stop }
-  parts.push(source.slice(last))
-  return parts.join('')
+  const out = comments.length ? parts.concat(source.slice(last)).join('') : source
+  stripped.set(source, out)
+  return out
 }
 const ATTR_ENTITIES = { quot: '"', QUOT: '"', apos: "'", amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', grave: '`', DiacriticalGrave: '`', sol: '/', ast: '*', midast: '*', bsol: '\\', NewLine: '\n', Tab: '\t' }
 const decodeAttrEntities = text => text.replace(/&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(quot|QUOT|amp|AMP|lt|LT|gt|GT)(?:;|(?![A-Za-z0-9=]))|(apos|grave|DiacriticalGrave|sol|ast|midast|bsol|NewLine|Tab);)/g, (m, dec, hex, legacy, named) => legacy || named ? ATTR_ENTITIES[legacy ?? named] : String.fromCodePoint(Math.min(parseInt(dec ?? hex, dec ? 10 : 16), 0x10ffff)))
@@ -448,8 +451,9 @@ export const boundNames = tokens => {
   }
   return bound
 }
-export const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
+export const stripLineComments = text => text.replace(/(https?|ftp|file|blob|data):\/\//gi, '$1:\u0001\u0001').replace(/(^|[^\/:])\/\/[^\n\r\u2028\u2029]*/g, '$1')
 
+export const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
 export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) => source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -463,7 +467,7 @@ export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) =>
   const ownTokenIdx = new Set(Object.keys(ownDefs).map(k => filteredTokens.findIndex(token => token.line === ownLineOf(k) && token.kind === 'name' && token.value === k)).filter(idx => idx >= 0))
   const secondBound = boundNames(filteredTokens.filter((_, idx) => !ownTokenIdx.has(idx)))
   let maskedNoOwn = masked
-  for (const k of Object.keys(ownDefs)) maskedNoOwn = maskedNoOwn.replace(ownDefs[k], '')
+  for (const k of Object.keys(ownDefs)) maskedNoOwn = maskedNoOwn.replace(lexJs(ownDefs[k]).masked, '')
   const reassigned = k => new RegExp('(?<![\\w$.])' + k + '\\s*(?:\\+\\+|--|(?:\\*\\*|&&|\\|\\||\\?\\?|[+\\-*/%&|^])?=(?![=>]))|(?<![\\w$.])(?:\\+\\+|--)\\s*' + k + '(?![\\w$])').test(maskedNoOwn)
   for (const name of bannedNames) {
     if (!bound.has(name)) continue
@@ -473,3 +477,4 @@ export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) =>
   }
   return violations
 }
+export const makeIsVendorPrep = vendorFiles => f => f.startsWith('vendor/') && vendorFiles.includes(f.slice(7))

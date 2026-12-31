@@ -194,6 +194,9 @@ pub fn takeover(work_dir: &Path, node: &str, my_pid: u32, alive: impl Fn(u32) ->
     Ok(stopped)
 }
 
+#[cfg(all(test, windows))]
+mod real_schtasks_tests;
+
 #[cfg(test)]
 mod tests {
     use super::*;

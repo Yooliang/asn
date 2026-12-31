@@ -37,35 +37,37 @@ impl Site {
     }
 }
 
-struct Stopped {
-    stage: &'static str,
-    reason: String,
-    manual: String,
-    closed: bool,
+pub(super) struct Stopped {
+    pub stage: &'static str,
+    pub reason: String,
+    pub manual: String,
+    pub closed: bool,
 }
 
-fn refuse(reason: impl Into<String>) -> Stopped {
+pub(super) fn refuse(reason: impl Into<String>) -> Stopped {
     Stopped { stage: "check", reason: reason.into(), manual: String::new(), closed: false }
 }
 
 struct Ready {
-    note: Option<&'static str>,
     partner: PartnerId,
     target: switch::Target,
-    plan: Plan,
-    manual: String,
+    name: String,
+    cwd: PathBuf,
+    perm: takeover_perm::Recorded,
+    system: &'static str,
+    config_dir: Option<PathBuf>,
 }
 
 const NOT_ON_THIS_SYSTEM: &str = "這台的系統還不能接手。請自己關掉原本的視窗，再按「喚醒」";
 const NOT_READY: &str = "ASN 的收發室還沒啟動好，原本的視窗沒有關閉。稍等一下再按一次接手";
 const TAKEOVER_BUSY: &str = "這位夥伴正在做別的操作，原本的視窗沒有關閉。等它做完再按一次接手";
-const WINDOW_CHANGED: &str = "這位夥伴的視窗已經換了，請重新操作";
-const ALREADY_ASN: &str = "這扇視窗本來就是 ASN 開的，不用接手，直接按「終端」看畫面";
-const STILL_WORKING: &str = "這位夥伴還在忙（或讀不到它忙不忙），原本的視窗沒有關閉。等它做完再按一次接手";
-const NOTHING_TO_RESUME: &str = "這位夥伴還沒講過話，沒有對話可以接著開，原本的視窗沒有關閉。講一句話之後再接手";
+pub(super) const WINDOW_CHANGED: &str = "這位夥伴的視窗已經換了，請重新操作";
+pub(super) const ALREADY_ASN: &str = "這扇視窗本來就是 ASN 開的，不用接手，直接按「終端」看畫面";
+pub(super) const STILL_WORKING: &str = "這位夥伴還在忙（或讀不到它忙不忙），原本的視窗沒有關閉。等它做完再按一次接手";
+pub(super) const NOTHING_TO_RESUME: &str = "這位夥伴還沒講過話，沒有對話可以接著開，原本的視窗沒有關閉。講一句話之後再接手";
 const OTHER_RECORD_PLACE: &str = "重開後讀不到原本的對話（它用的是另一個 Claude 設定資料夾，或是在別的工作資料夾開始的），原本的視窗沒有關閉";
-const NO_PROFILE: &str = "這台電腦的啟動設定裡沒有可用的 Claude，原本的視窗沒有關閉。請到這台的 設定 → 啟動設定 加上 Claude 再按一次";
-const NO_PROGRAM: &str = "找不到啟動 Claude 要用的程式，重開一定會失敗，原本的視窗沒有關閉。請到這台的 設定 → 啟動設定 確認 Claude 的位置";
+const NO_PROFILE: &str = "這台電腦還沒有可用的 Claude，原本的視窗沒有關閉。請到這台的 設定 → 進階設定 → Claude 確認安裝與登入狀態，再按一次";
+const NO_PROGRAM: &str = "找不到啟動 Claude 要用的程式，重開一定會失敗，原本的視窗沒有關閉。請到這台的 設定 → 進階設定 → Claude 確認安裝狀態";
 const SECOND_WINDOW: &str = "這段對話還有另一個視窗開著，原本的視窗沒有關閉。請先關掉另一個再接手";
 const FLAGS_WITHOUT_VALUE: [&str; 28] = [
     "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--verbose", "--continue", "-c", "--fork-session", "--chrome", "--no-chrome", "--ide", "--bare", "--brief", "--safe-mode", "--restricted", "--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--ax-screen-reader", "--allow-account-switch", "--bg", "--background", "--desktop", "--forward-subagent-text", "--include-hook-events", "--include-partial-messages", "--no-session-persistence", "--print", "-p", "--replay-user-messages",
@@ -74,7 +76,7 @@ const OTHER_VALUE_FLAGS: [&str; 34] = [
     "--resume", "-r", "--permission-mode", "--settings", "--effort", "--append-system-prompt", "--system-prompt", "--agent", "--fallback-model", "--debug-file", "--agents", "--autocompact", "--plugin-dir", "--plugin-url", "--setting-sources", "--system-prompt-snapshot", "--input-format", "--output-format", "--json-schema", "--max-budget-usd", "--permission-prompts", "--environment", "--remote-control-session-name-prefix", "--prompt-suggestions", "--from-pr", "--cloud", "--teleport", "--debug", "-d", "--append-system-prompt-file", "--system-prompt-file", "--permission-prompt-tool", "--max-turns", "--max-thinking-tokens",
 ];
 
-fn unsupported(os: &str) -> Option<&'static str> {
+pub(super) fn unsupported(os: &str) -> Option<&'static str> {
     (os != "windows" && os != "linux").then_some(NOT_ON_THIS_SYSTEM)
 }
 
@@ -103,7 +105,7 @@ fn without_first_prompt(args: &[String]) -> Vec<String> {
     out
 }
 
-fn program_found(program: &str, cwd: &Path, path: Option<&str>, os: &str) -> bool {
+pub(super) fn program_found(program: &str, cwd: &Path, path: Option<&str>, os: &str) -> bool {
     let endings: &[&str] = if os == "windows" { &["", ".exe", ".cmd", ".bat"] } else { &[""] };
     let is_there = |base: PathBuf| endings.iter().any(|e| {
         let mut name = base.clone().into_os_string();
@@ -143,6 +145,9 @@ impl PartnerOps {
             return Err(refuse(why));
         }
         let _turn = self.turn_guard(req.partner_id.to_string()).ok_or_else(|| refuse(TAKEOVER_BUSY))?;
+        if self.runs_codex(&req.partner_id) {
+            return self.takeover_codex(req, site);
+        }
         let ready = self.takeover_ready(req, site)?;
         if !self.env.claim_opening(&req.session_id, &ready.partner) {
             return Err(refuse(format!("{}，原本的視窗沒有關閉。請稍候幾秒再看名單", crate::launch::opening::BUSY)));
@@ -155,6 +160,9 @@ impl PartnerOps {
     }
 
     pub(super) fn takeover_look_at(&self, partner: &PartnerId, site: &Site) -> Value {
+        if self.runs_codex(partner) {
+            return self.takeover_codex_look(partner, site);
+        }
         let hits = self.partner_windows(std::slice::from_ref(partner));
         let os = self.env.os();
         let table = os.processes();
@@ -203,10 +211,10 @@ impl PartnerOps {
         if target.cwd.is_empty() || !cwd.is_dir() {
             return Err(refuse(format!("工作資料夾（{shown}）不存在了，原本的視窗沒有關閉")));
         }
-        let config = self.env.launch_config().map_err(|e| refuse(format!("讀不到這台的啟動設定，原本的視窗沒有關閉。{e}")))?;
+        let config = self.env.launch_config_here().map_err(|e| refuse(format!("讀不到這台的啟動設定，原本的視窗沒有關閉。{e}")))?;
         let command = claude_command(&config).ok_or_else(|| refuse(NO_PROFILE))?;
         if !canonical_launch_cwd(&shown).is_ok_and(|c| config.cwd_allow.contains(&c)) {
-            return Err(refuse(format!("工作資料夾（{shown}）不在這台電腦允許的清單內，原本的視窗沒有關閉。請到這台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上它，再按一次接手")));
+            return Err(refuse(format!("工作資料夾（{shown}）不在這台電腦允許的清單內，原本的視窗沒有關閉。請到這台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上它，再按一次接手")));
         }
         let root = site.config_root.as_ref().ok_or_else(|| refuse(OTHER_RECORD_PLACE))?;
         let projects = root.join("projects");
@@ -216,14 +224,13 @@ impl PartnerOps {
         }
         let folder = project_dir_name(shown.trim_end_matches(['\\', '/']));
         let found = transcript_files(&projects, &target.session_id, Some(&shown)).next();
-        let transcript = found.clone();
-        let here = found.is_some_and(|p| {
-            p.parent().and_then(Path::file_name).is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(&folder)) && std::fs::metadata(&p).is_ok_and(|m| m.len() > 0)
+        let here = found.filter(|p| {
+            p.parent().and_then(Path::file_name).is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(&folder)) && std::fs::metadata(p).is_ok_and(|m| m.len() > 0)
         });
-        if !here {
+        let Some(transcript) = here else {
             let elsewhere = has_transcript(&self.dirs.projects, &target.session_id, None);
             return Err(refuse(if elsewhere { OTHER_RECORD_PLACE } else { NOTHING_TO_RESUME }));
-        }
+        };
         let mut args = without_first_prompt(&target.args);
         let head = switch::program_len(&args);
         if !args.first().is_some_and(|p| program_found(p, &cwd, site.path.as_deref(), site.os)) {
@@ -234,16 +241,10 @@ impl PartnerOps {
         }
         let model = switch::current_model(&args);
         let argv = resume_name::apply_to_args(&switch::rewrite_args_opts(&args, Some(&target.session_id), &name.name, model.as_deref(), None), &name);
-        let carried = transcript.map_or_else(
-            || takeover_perm::Carry { argv: argv.clone(), note: Some(takeover_perm::UNREAD_NOTE), seen: "no-transcript".into() },
-            |t| takeover_perm::carry(argv.clone(), &args, &t),
-        );
-        self.log.line(&format!("takeover: permission mode seen={} carried={}", carried.seen, carried.argv != argv));
-        let argv = carried.argv;
-        let config_dir = (*root != site.home_root).then_some(root.as_path());
-        let manual = switch::manual_command_for(site.os, &shown, &argv, config_dir);
+        let config_dir = (*root != site.home_root).then(|| root.clone());
         let partner = req.partner_id.clone();
-        Ok(Ready { note: carried.note, partner, plan: Plan { name: name.name, cwd, argv, in_wt: false }, target, manual })
+        let perm = takeover_perm::Recorded { argv, original: args, transcript };
+        Ok(Ready { partner, target, name: name.name, cwd, perm, system: site.os, config_dir })
     }
 
     fn takeover_name(&self, t: &switch::Target, projects: &Path, cwd: &str) -> Result<resume_name::ResumeName, Stopped> {
@@ -253,7 +254,7 @@ impl PartnerOps {
         }
         let os = self.env.os();
         let table = os.processes();
-        let live: Vec<(String, Option<String>)> = console::read_sessions(&self.dirs.sessions)
+        let live: Vec<(String, Option<String>)> = console::read_every_session(&self.dirs.sessions)
             .iter()
             .filter(|s| self.session_live(s, &table))
             .filter_map(|s| Some((s.get("name")?.as_str()?.to_string(), s.get("sessionId").and_then(Value::as_str).map(str::to_string))))
@@ -274,8 +275,12 @@ impl PartnerOps {
         switch::close_session(os, &self.env.timing(), last.pid, &allowed, None, false)
             .map_err(|e| Stopped { stage: "close", reason: format!("關不掉原本的 Claude（{e}），沒有開新的。請到那個視窗看一下"), manual: String::new(), closed: false })?;
         self.forget_session(&last);
-        let gone = |stage: &'static str, reason: String| Stopped { stage, reason, manual: ready.manual.clone(), closed: true };
-        if let Err(e) = self.env.launch(&ready.plan) {
+        let carried = ready.perm.read_after_close();
+        self.log.line(&format!("takeover: permission mode seen={} carried={}", carried.seen, carried.argv != ready.perm.argv));
+        let manual = switch::manual_command_for(ready.system, &ready.cwd.to_string_lossy(), &carried.argv, ready.config_dir.as_deref());
+        let plan = Plan { name: ready.name.clone(), cwd: ready.cwd.clone(), argv: carried.argv, in_wt: false };
+        let gone = |stage: &'static str, reason: String| Stopped { stage, reason, manual: manual.clone(), closed: true };
+        if let Err(e) = self.env.launch(&plan) {
             if !self.env.launch_parked() {
                 return Err(gone("launch", format!("原本的 Claude 已經關掉了，但新的沒開起來（{e}）")));
             }
@@ -293,11 +298,11 @@ impl PartnerOps {
             found.is_some()
         });
         match found {
-            Some(pid) => Ok(json!({ "ok": true, "newPid": pid, "sessionId": sid, "cwd": ready.plan.cwd.to_string_lossy(), "manual": ready.manual, "note": ready.note.unwrap_or("") })),
+            Some(pid) => Ok(json!({ "ok": true, "newPid": pid, "sessionId": sid, "cwd": plan.cwd.to_string_lossy(), "manual": manual, "note": carried.note.unwrap_or_default() })),
             None => {
                 let base = "原本的 Claude 已經關掉了，新的已送出開啟，但一直沒看到它上線。先看 ASN 的終端裡有沒有它，沒有的話才貼下面這行";
                 let code = self.env.screen_code(&ready.partner);
-                let extra = crate::launch::stuck_notice::message_for(&DisplayName::new(&ready.plan.name), code);
+                let extra = crate::launch::stuck_notice::message_for(&DisplayName::new(&plan.name), code);
                 Err(gone("verify", extra.map_or_else(|| base.to_string(), |m| format!("{base}。{m}"))))
             }
         }

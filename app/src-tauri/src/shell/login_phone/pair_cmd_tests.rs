@@ -34,7 +34,7 @@ fn probe() -> Probe {
 
 fn managed() -> tempfile::TempDir {
     let d = tempfile::tempdir().unwrap();
-    bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
     d
 }
 
@@ -60,9 +60,10 @@ fn 夥伴視窗的記號是終端模組設的兩個變數() {
 #[test]
 fn 遠端管理沒開_說明怎麼開_不產碼不建金鑰() {
     let d = tempfile::tempdir().unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
     let p = probe();
     let e = run(d.path(), PairCmd::Pair, false, &p, None).unwrap_err();
-    assert!(e.contains("asn-bridge remote on"), "{e}");
+    assert!(e.contains("設定 → 安全性") && e.contains("asn-bridge remote pair") && !e.contains("remote on"), "#5998 remote on 已經改不了，指到安全性頁：{e}");
     assert!(!d.path().join(record::FILE).exists());
     assert!(!device_id::live::key_exists(d.path()));
     assert_eq!(p.published.get(), 0);

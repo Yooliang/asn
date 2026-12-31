@@ -103,15 +103,13 @@ export function searchIndex(entries, keywords = [], { any = false, limit = DEFAU
   return { hits, total: entries.length, shown: hits.slice(0, cap) }
 }
 
-/** 一筆印成一行 */
 export const formatEntry = e => `${e.name}  [${e.kind}]  ${e.file}:${e.line}  ${e.comment || NO_COMMENT}`
 
-/** 搜尋結果印成給人看的文字（多行）；沒命中要明白講「沒有現成的」，不留空白 */
-export function formatResult(result, keywords, scope) {
+export function formatResult(result, keywords, scope, outlets = 0) {
   const { hits, total, shown } = result
   if (hits.length === 0) {
     return [`${NOT_FOUND}：${keywords.join('、')}（在 ${scope} 掃了 ${total} 個匯出）。`,
-      '可以新寫；寫完在 PR 說明的「先搜再寫：」那一行列出這些關鍵字。換個說法（英文名、畫面上那句話、別的叫法）再搜一次比較保險。'].join('\n')
+      outlets ? '先別新寫：下面有登記過的唯一出口，看過都不是要做的事再寫。' : '可以新寫；寫完在 PR 說明的「先搜再寫：」那一行列出這些關鍵字。換個說法（英文名、畫面上那句話、別的叫法）再搜一次比較保險。'].join('\n')
   }
   const lines = shown.map(formatEntry)
   if (shown.length < hits.length) lines.push(`還有 ${hits.length - shown.length} 筆沒印，請加關鍵字縮小範圍（或加 --limit 0 全部印出）。`)

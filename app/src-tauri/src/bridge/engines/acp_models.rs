@@ -1,9 +1,6 @@
-//! 內建通道工作者選好的模型（切換模型、開新夥伴指定型號）：工作資料夾的 acp-model-choices.json
-//! （{"version":1,"models":{固定編號鍵: 模型}}）。以固定編號鍵認人（#2479）：改名不用搬，同名另開的是另一位、不沿用。
-//! 啟動工作者時蓋過三種來源（agents.json、開新夥伴名冊、接手名冊）的 model；不改寫使用者手寫的 agents.json。
-//! 檔案壞了就當沒有（照原設定啟動、記一行 log），工作者不會因此起不來，之後寫入時蓋掉；
-//! 較新版本寫的、暫時讀不到的不覆寫。寫檔一律原子寫入。
 use super::acp_config::WorkerKey;
+use crate::vendor_adapter::VendorAdapter;
+use crate::vendor_agy::Agy;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -88,19 +85,36 @@ fn lock() -> std::sync::MutexGuard<'static, ()> {
     WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// 記下某一位選好的模型。原本是壞檔就從空的重寫；暫時讀不到、較新版本寫的不覆寫、回原因
-pub fn set(file: &Path, key: &WorkerKey, model: &str) -> Result<(), String> {
+pub fn set(file: &Path, key: &WorkerKey, model: &str) -> Result<Option<String>, String> {
     let _g = lock();
     let mut m = match open(file) {
         Disk::Usable(m) => m,
         Disk::Damaged(_) => Models::new(),
         Disk::Unread(e) | Disk::Newer(e) => return Err(e),
     };
-    m.insert(key.clone(), model.to_string());
-    write(file, &m)
+    let before = m.insert(key.clone(), model.to_string());
+    write(file, &m)?;
+    Ok(before)
 }
 
-/// 移除夥伴時一併刪掉它記下的模型。沒有這一筆、壞檔、較新版本寫的都不寫檔；暫時讀不到回原因
+pub fn take_back(file: &Path, key: &WorkerKey, model: &str, before: Option<&str>) -> Result<bool, String> {
+    let _g = lock();
+    let mut m = match open(file) {
+        Disk::Usable(m) => m,
+        Disk::Damaged(_) | Disk::Newer(_) => return Ok(false),
+        Disk::Unread(e) => return Err(e),
+    };
+    if m.get(key).map(String::as_str) != Some(model) {
+        return Ok(false);
+    }
+    match before {
+        Some(b) => m.insert(key.clone(), b.to_string()),
+        None => m.remove(key),
+    };
+    write(file, &m)?;
+    Ok(true)
+}
+
 pub fn remove(file: &Path, key: &WorkerKey) -> Result<(), String> {
     let _g = lock();
     let mut m = match open(file) {
@@ -114,15 +128,11 @@ pub fn remove(file: &Path, key: &WorkerKey) -> Result<(), String> {
     write(file, &m)
 }
 
-/// `agy models` 的輸出（stdout；開頭的「Fetching available models...」在 stderr）：一行一個「模型代號<Tab>顯示名稱」，取第一欄。
-/// 空行與沒有 Tab 的行（說明文字等）一律略過
 pub fn parse_agy_models(stdout: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for line in stdout.lines() {
-        let Some((id, _)) = line.split_once('\t') else { continue };
-        let id = id.trim();
-        if valid_model(id) && !out.iter().any(|x| x == id) {
-            out.push(id.to_string());
+    for (id, _) in Agy.model_rows(stdout).unwrap_or_default() {
+        if valid_model(&id) && !out.contains(&id) {
+            out.push(id);
         }
     }
     out

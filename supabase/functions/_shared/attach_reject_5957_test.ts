@@ -8,7 +8,7 @@ const ID = "00000000-0000-0000-0000-000000000057";
 const bytesOf = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 type Call = [string, Record<string, unknown>];
-function fake(stored: Uint8Array, opts: { reject?: { data?: unknown; error?: unknown }; commit?: unknown } = {}) {
+function fake(stored: Uint8Array, opts: { reject?: { data?: unknown; error?: unknown }; commit?: unknown; commitError?: unknown } = {}) {
   const calls: Call[] = [];
   const order: string[] = [];
   const storage: StorageDeps = {
@@ -17,6 +17,7 @@ function fake(stored: Uint8Array, opts: { reject?: { data?: unknown; error?: unk
     signDownload: () => Promise.resolve("https://s.example/dl"),
     remove: () => { order.push("remove"); return Promise.resolve(true); },
     read: () => Promise.resolve(stored),
+    write: () => { order.push("write"); return Promise.resolve(true); },
   };
   const deps: AttachDeps = {
     storage,
@@ -25,6 +26,7 @@ function fake(stored: Uint8Array, opts: { reject?: { data?: unknown; error?: unk
       order.push(fn);
       if (fn === "asn_relay_attach_reject") return Promise.resolve({ data: opts.reject?.data ?? { ok: true }, error: opts.reject?.error ?? null });
       if (args.p_bytes === null) return Promise.resolve({ data: { status: "pending", path: "n/p.webp" }, error: null });
+      if (opts.commitError && "p_stored_bytes" in args) return Promise.resolve({ data: null, error: opts.commitError });
       return Promise.resolve({ data: opts.commit ?? { ok: true }, error: null });
     },
   };
@@ -42,8 +44,10 @@ async function logged(run: () => Promise<unknown>) {
   return lines;
 }
 
-Deno.test("#5957 照片帶拍攝資訊被退回：刪檔之後把那一筆作廢，不再佔額度", async () => {
-  const f = fake(bytesOf(EXIF_GPS));
+const OLD_COMMIT = { commitError: { code: "PGRST202", message: "Could not find the function" } };
+
+Deno.test("#5957 照片帶拍攝資訊、後台還不認得清掉後的大小而退回：刪檔之後把那一筆作廢，不再佔額度", async () => {
+  const f = fake(bytesOf(EXIF_GPS), OLD_COMMIT);
   let r: { status: number; body: Record<string, unknown> } | undefined;
   await logged(async () => { r = await commit(f.deps); });
   assertEquals([r?.status, r?.body.error], [400, "has_metadata"]);
@@ -70,12 +74,12 @@ Deno.test("#5957 乾淨的照片、大小不符：不呼叫作廢（大小不符
 });
 
 Deno.test("#5957 後台還沒有作廢函式或作廢失敗：照樣回退回原因，並寫進 log", async () => {
-  const missing = fake(bytesOf(EXIF_GPS), { reject: { error: { code: "PGRST202", message: "Could not find the function" } } });
+  const missing = fake(bytesOf(EXIF_GPS), { ...OLD_COMMIT, reject: { error: { code: "PGRST202", message: "Could not find the function" } } });
   let r: { status: number; body: Record<string, unknown> } | undefined;
   const lines = await logged(async () => { r = await commit(missing.deps); });
   assertEquals([r?.status, r?.body.error], [400, "has_metadata"]);
   assertEquals(lines.includes("attach_reject rpc_missing"), true);
-  const gone = fake(bytesOf(EXIF_GPS));
+  const gone = fake(bytesOf(EXIF_GPS), OLD_COMMIT);
   const lines2 = await logged(async () => {
     assertEquals(await rejectAttachment({ rpc: () => Promise.resolve({ data: { error: "not_found" }, error: null }) }, "N", ID), false);
     assertEquals(await rejectAttachment(gone.deps, "N", ID), true);
@@ -84,7 +88,7 @@ Deno.test("#5957 後台還沒有作廢函式或作廢失敗：照樣回退回原
 });
 
 Deno.test("#5957 作廢時連線斷了：照樣回退回原因，並寫進 log", async () => {
-  const f = fake(bytesOf(EXIF_GPS));
+  const f = fake(bytesOf(EXIF_GPS), OLD_COMMIT);
   const rpc = f.deps.rpc;
   f.deps.rpc = (fn, args) => fn === "asn_relay_attach_reject" ? Promise.reject(new Error("connection reset")) : rpc(fn, args);
   let r: { status: number; body: Record<string, unknown> } | undefined;

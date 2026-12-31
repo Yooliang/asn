@@ -39,6 +39,16 @@ Deno.test("wire 樣本：包進完整 launcher 經 sanitizeLauncher，launcher.m
   assertEquals(out.models, models);
 });
 
+Deno.test("#1917 launch_model_vendors：只留合格的廠商代號；不是清單就不進摘要（讀的人當成舊版）", () => {
+  const base = { profiles: [{ id: "claude", label: "Claude" }], cwd_allow: ["C:/x"], launch_model: true };
+  const get = (v: unknown) => sanitizeLauncher({ ...base, launch_model_vendors: v } as never) as Record<string, unknown>;
+  assertEquals(get(["claude", "grok"]).launch_model_vendors, ["claude", "grok"]);
+  assertEquals(get(["claude", 1, "Grok", "a b", "x".repeat(17), null]).launch_model_vendors, ["claude"]);
+  assertEquals(get([]).launch_model_vendors, []);
+  assertEquals((get(Array(30).fill("claude")).launch_model_vendors as string[]).length, 12);
+  for (const v of ["claude", true, {}, null, undefined]) assertEquals("launch_model_vendors" in get(v), false, JSON.stringify(v));
+});
+
 Deno.test("launch_model 旗標：只收布林值 true／false，其他型別與沒給的都不進摘要", () => {
   const base = { profiles: [{ id: "claude", label: "Claude" }], cwd_allow: ["C:/x"] };
   const get = (v: unknown) => sanitizeLauncher({ ...base, launch_model: v } as never) as Record<string, unknown>;

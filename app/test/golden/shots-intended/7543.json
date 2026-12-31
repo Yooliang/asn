@@ -1,0 +1,12 @@
+{
+  "reason": "#7543 設定的外觀頁：每一列「？」自成一欄，手機系統把字放大時標籤不會被它蓋住。一般字級下位置和像素都沒變，只有排版用的邊距屬性不同。",
+  "scenarios": [
+    "list-set-narrow-look-aero",
+    "list-set-narrow-look-line",
+    "list-set-narrow-look-modern",
+    "m-set-look-360",
+    "m-set-look-aero",
+    "m-set-look-line",
+    "m-set-look-modern"
+  ]
+}

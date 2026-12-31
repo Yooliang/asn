@@ -34,7 +34,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
     }
 
-    fn is_claude_row(&self, id: &str) -> bool {
+    pub fn partner_window_gone(&self, title: &str) -> bool {
+        match self.partner_term_id(title) {
+            Ok(id) => self.view_meta(&id).is_err_and(|why| matches!(why.as_str(), WINDOW_GONE | MUX_GONE | PANE_GONE)),
+            Err(why) => lookup_failure(&why).code == NO_WINDOW,
+        }
+    }
+
+    pub(super) fn is_claude_row(&self, id: &str) -> bool {
         self.inner.lock().unwrap().sessions.iter().any(|s| s.id == id && s.kind == win_term::KIND_CLAUDE)
     }
 }

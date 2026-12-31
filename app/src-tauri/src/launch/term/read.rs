@@ -113,7 +113,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let snap = self.view_snapshot(id)?;
         let dir = self.dir()?;
         let panes = self.wez(&dir).list(&snap.window.sock)?;
-        let p = panes.iter().find(|p| p.pane_id == snap.pane_id).ok_or("這個窗格已經不在了")?;
+        let p = panes.iter().find(|p| p.pane_id == snap.pane_id).ok_or(PANE_GONE)?;
         Ok(super::term_view::ViewMeta { cursor_x: p.cursor_x, cursor_y: p.cursor_y, cols: p.size.cols, rows: p.size.rows })
     }
 

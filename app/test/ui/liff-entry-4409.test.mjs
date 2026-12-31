@@ -22,7 +22,7 @@ test('#4409 入口：換不到憑證就顯示無法使用的白話；轉去 LINE
   for (const reason of ['unusable', 'busy', 'offline', 'noToken']) {
     const view = fakeView()
     assert.equal(await startLiff({ login: { boot: async () => ({ ok: false, reason }) }, view }).done, 'unusable')
-    assert.deepEqual(view.shown.at(-1), { phase: 'unusable', text: LIFF_TEXT[reason] })
+    assert.deepEqual(view.shown.at(-1), { phase: 'unusable', text: LIFF_TEXT[reason], ...(['busy', 'offline'].includes(reason) ? { retry: true } : {}) })
   }
   const view = fakeView()
   assert.equal(await startLiff({ login: { boot: async () => ({ ok: false, reason: 'redirecting' }) }, view }).done, 'loading')

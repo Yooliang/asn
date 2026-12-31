@@ -170,6 +170,10 @@ Deno.test("acct_list／acct_switch_status／pending／result 的參數檢查與�
   const pr = await handleAcctAction(p.deps, { id: "W" }, "acct_switch_pending", {});
   assertEquals(pr.body.requests.length, 1);
   assertEquals(p.calls[0], { fn: "asn_relay_acct_switch_pending", args: { p_node: "W" } });
+  await handleAcctAction(p.deps, { id: "W" }, "acct_switch_pending", { again: true });
+  assertEquals(p.calls[1].args, { p_node: "W", p_again: true });
+  await handleAcctAction(p.deps, { id: "W" }, "acct_switch_pending", { again: "1" });
+  assertEquals(p.calls[2].args, { p_node: "W" });
 
   const res = fakeDeps(() => ({ ok: true }));
   assertEquals((await handleAcctAction(res.deps, { id: "W" }, "acct_switch_result", { id: ID, status: "ok", detail: "x".repeat(900) })).status, 200);

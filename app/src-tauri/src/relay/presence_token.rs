@@ -29,16 +29,16 @@ impl PresenceCert {
     }
 }
 
-pub(crate) fn parse_reply(body: &Value) -> Result<PresenceCert, String> {
-    let text = |key: &str, what: &str| -> Result<String, String> {
-        match body.get(key) {
-            None | Some(Value::Null) => Err(format!("後台的回應沒有{what}")),
-            Some(Value::String(s)) if !s.trim().is_empty() => Ok(s.clone()),
-            Some(_) => Err(format!("後台回的{what}不是有內容的文字")),
-        }
-    };
-    let token = text("token", "憑證")?;
-    let topic = text("topic", "頻道名")?;
+fn text_of(body: &Value, key: &str, what: &str) -> Result<String, String> {
+    match body.get(key) {
+        None | Some(Value::Null) => Err(format!("後台的回應沒有{what}")),
+        Some(Value::String(s)) if !s.trim().is_empty() => Ok(s.clone()),
+        Some(_) => Err(format!("後台回的{what}不是有內容的文字")),
+    }
+}
+
+pub(crate) fn parse_token(body: &Value) -> Result<(String, Duration), String> {
+    let token = text_of(body, "token", "憑證")?;
     let secs = match body.get("expires_in") {
         None | Some(Value::Null) => return Err("後台的回應沒有有效期".to_string()),
         Some(v) => v.as_u64().filter(|n| *n > 0).ok_or_else(|| "後台回的有效期不是正整數秒".to_string())?,
@@ -46,7 +46,13 @@ pub(crate) fn parse_reply(body: &Value) -> Result<PresenceCert, String> {
     if secs > MAX_EXPIRES_IN_SECS {
         return Err("後台回的有效期超過一天，不採用".to_string());
     }
-    Ok(PresenceCert { token, topic, expires_in: Duration::from_secs(secs) })
+    Ok((token, Duration::from_secs(secs)))
+}
+
+pub(crate) fn parse_reply(body: &Value) -> Result<PresenceCert, String> {
+    let (token, expires_in) = parse_token(body)?;
+    let topic = text_of(body, "topic", "頻道名")?;
+    Ok(PresenceCert { token, topic, expires_in })
 }
 
 pub(crate) fn renew_delay(expires_in: Duration, r: u32) -> Duration {

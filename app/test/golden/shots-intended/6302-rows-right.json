@@ -1,0 +1,4 @@
+{
+  "reason": "#6302 設定其他頁的開關改成同提醒與聲音的列：個人頁「正在聽」的開關按鈕不再自己帶一次名字，只剩開關、靠列尾（窄版設定的個人頁、電腦窄版第四欄與 390 內頁都停在這一頁）；更新頁「自動檢查更新」改成左邊標題、開關靠右。",
+  "scenarios": ["list-390-inner-aero", "list-390-inner-line", "list-390-inner-modern", "list-narrow-fourth", "list-set-narrow-me-aero", "list-set-narrow-me-line", "list-set-narrow-me-modern", "list-set-narrow-update-aero", "list-set-narrow-update-line", "list-set-narrow-update-modern"]
+}

@@ -9,9 +9,10 @@ export const TOOLS = ['pen', 'marker', 'rect', 'arrow', 'text', 'mosaic']
 export const TOOL_LABEL = { pen: '畫筆', marker: '螢光筆', rect: '矩形', arrow: '箭頭', text: '文字', mosaic: '馬賽克' }
 export const COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa', '#000000', '#ffffff']
 export const COLOR_LABEL = { '#e53935': '紅', '#fb8c00': '橙', '#fdd835': '黃', '#43a047': '綠', '#1e88e5': '藍', '#8e24aa': '紫', '#000000': '黑', '#ffffff': '白' }
-export const SIZES = [1, 2, 3]   // 細／中／粗
+export const SIZES = [1, 2, 3]
 export const SIZE_LABEL = { 1: '細', 2: '中', 3: '粗' }
-export const TEXT_MAX = 200
+export const TEXT_TYPE_MAX = 200
+export const TEXT_MAX = TEXT_TYPE_MAX * 2
 export const MARKER_ALPHA = 0.38
 
 const fin = v => (Number.isFinite(v) ? v : 0)
@@ -23,11 +24,23 @@ export function strokeWidth(level, imgW, tool = 'pen') {
   return Math.round(base * (tool === 'marker' ? 3 : 1) * strokeScale(imgW))
 }
 export const textSize = (level, imgW) => Math.round(({ 1: 18, 2: 28, 3: 44 }[level] ?? 28) * strokeScale(imgW))
-// 文字的描邊色：淺色字（白、黃）加深色描邊，其餘加白色描邊；畫到圖上與輸入時的預覽共用，任何底色都看得清楚
 export const textStroke = color => (color === '#ffffff' || color === '#fdd835' ? 'rgba(0,0,0,.65)' : 'rgba(255,255,255,.85)')
-// 輸入框的底色：與字色反差（淺色字配深底、其餘配淺底）
 export const textBackdrop = color => (color === '#ffffff' || color === '#fdd835' ? 'rgba(0,0,0,.5)' : 'rgba(255,255,255,.55)')
-// 文字輸入框放進顯示區（顯示像素）：左上角盡量在點的位置，靠邊就往內推；寬度至少留 minW（區域更窄就取區域寬）
+export const textFont = px => `600 ${px}px "Microsoft JhengHei","PingFang TC","Noto Sans CJK TC",sans-serif`
+export const textPad = px => px / 4
+const glyphs = globalThis.Intl?.Segmenter ? new Intl.Segmenter('zh-Hant', { granularity: 'grapheme' }) : null
+const glyphsOf = line => (glyphs ? Array.from(glyphs.segment(line), g => g.segment) : [...line])
+export function wrapText(text, maxW, measure) {
+  return String(text ?? '').split('\n').map(line => {
+    const rows = ['']
+    for (const c of glyphsOf(line)) {
+      const at = rows.length - 1
+      if (maxW > 0 && c !== ' ' && rows[at] && measure(rows[at] + c) > maxW) rows.push(c)
+      else rows[at] += c
+    }
+    return rows.join('\n')
+  }).join('\n')
+}
 export function placeTextBox(x, y, boxH, viewW, viewH, minW = 160) {
   const w = Math.min(minW, viewW), h = Math.min(boxH, viewH)
   return { left: clamp(fin(x), 0, Math.max(0, viewW - w)), top: clamp(fin(y), 0, Math.max(0, viewH - h)) }
@@ -163,11 +176,13 @@ export function drawOp(ctx, op, base, makeCanvas) {
         break
       }
       case 'text': {
-        ctx.fillStyle = op.color; ctx.font = `600 ${op.size}px "Microsoft JhengHei","PingFang TC","Noto Sans CJK TC",sans-serif`; ctx.textBaseline = 'top'
-        // 淺色字加深色描邊、其餘加白色描邊，任何底色都看得清楚
+        ctx.fillStyle = op.color; ctx.font = textFont(op.size); ctx.textBaseline = 'top'
         ctx.lineWidth = Math.max(2, op.size / 8); ctx.lineJoin = 'round'
         ctx.strokeStyle = textStroke(op.color)
-        op.text.split('\n').forEach((line, i) => { ctx.strokeText(line, op.x, op.y + i * op.size * 1.25); ctx.fillText(line, op.x, op.y + i * op.size * 1.25) })
+        op.text.split('\n').forEach((row, i) => {
+          const at = [row.trimEnd(), op.x, op.y + i * op.size * 1.25, Math.max(1, base.width - op.x)]
+          ctx.strokeText(...at); ctx.fillText(...at)
+        })
         break
       }
       case 'mosaic': {

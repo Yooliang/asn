@@ -1,6 +1,5 @@
-// 帳號切換（列出別台帳號、送切換）的錯誤白話：手機與電腦共用同一份對照。純函式，不碰 DOM、不碰 Tauri。
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline } from '../notice/plain-errors.mjs'
-import { SWITCH_BUSY_TEXT } from './switch-result.mjs'
+import { NOT_SIGNED_IN_TEXT, SWITCH_BUSY_TEXT } from './switch-result.mjs'
 const CODE_TEXT = {
   forbidden: '沒有權限：只有登入同一個帳號的本人，才能替自己的電腦切換帳號。請確認這裡已登入，且與那台電腦是同一個帳號。',
   not_found: '找不到這台電腦（可能已經移除或換了帳號）。',
@@ -21,7 +20,7 @@ export function acctErrorText(e) {
   if (m) {
     if (CODE_TEXT[m[2]]) return CODE_TEXT[m[2]]
     if (m[1] === '404') return '後台還沒支援切換帳號，請等後台更新後再試。'
-    if (m[1] === '401') return '尚未登入，請先到「我」分頁登入。'
+    if (m[1] === '401') return NOT_SIGNED_IN_TEXT
     return '操作失敗，請稍後再試。'
   }
   if (isOffline(raw)) return `${OFFLINE_TEXT}。`

@@ -4,7 +4,7 @@ import { createVerify } from 'node:crypto';
 import { appToken, createAppGithub } from '../cloud/github-app.mjs';
 import { PERMISSIONS } from '../cloud/config.mjs';
 import { createMeter, foldCalls, unfoldCalls } from '../collector/queries.mjs';
-import { key, PEM, reply, T0 } from '../test-helpers/cloud-world.mjs';
+import { key, PEM, rate, reply, T0 } from '../test-helpers/cloud-world.mjs';
 
 function net(answers) {
   const seen = [];
@@ -24,7 +24,8 @@ const make = (answers, over = {}) => {
 const part = (jwt, i) => JSON.parse(Buffer.from(jwt.split('.')[i], 'base64url'));
 
 test('讀寫：跟工作機那一份同樣的回法（狀態、內容、說不行時的理由）', async () => {
-  const { seen, github } = make([reply(201, { sha: 'abc' }), reply(204), reply(409, { message: 'Merge conflict' }), reply(200, { data: { a: 1 } })]);
+  const meter = createMeter({ now: () => T0 });
+  const { seen, github } = make([reply(201, { sha: 'abc' }), reply(204), reply(409, { message: 'Merge conflict' }), reply(200, { data: { a: 1 } })], { meter });
   assert.deepEqual(await github.rest('POST', 'repos/x/y/merges', { head: '甲' }), { status: 201, data: { sha: 'abc' } });
   assert.equal(seen[0].url, 'https://api.github.com/repos/x/y/merges');
   assert.equal(seen[0].headers.Authorization, 'Bearer T');
@@ -32,7 +33,7 @@ test('讀寫：跟工作機那一份同樣的回法（狀態、內容、說不�
   assert.deepEqual(await github.rest('DELETE', 'a'), { status: 204, data: null });
   assert.deepEqual(await github.rest('POST', 'a', {}), { status: 409, data: null, message: 'Merge conflict' });
   assert.deepEqual(await github.graphql('q', { x: 1 }), { a: 1 });
-  assert.equal(github.callsLastHour(), 4);
+  assert.equal(meter.lastHour(), 4);
 });
 
 test('查詢有任何一部分看不到就整個當失敗，不拿半份資料去判斷', async () => {
@@ -72,13 +73,31 @@ test('等權杖等到過了期限：不送出去', async () => {
   assert.equal(seen.length, 0);
 });
 
-test('次數：到上限就不送出去；收成每分鐘一筆再展開，只會多算不會少算', async () => {
-  const seed = Array.from({ length: 559 }, () => T0 - 1000);
-  const { seen, github } = make([reply(200, {})], { meter: createMeter({ seed, now: () => T0 }) });
+test('額度：某一類用到 0 就不送出去，另一類照問；過了重置時間自己接著問', async () => {
+  let now = T0;
+  const reset = T0 + 600_000;
+  const { seen, github } = make([reply(200, {}, rate('core', { left: 0, reset })), reply(200, { data: {} }, rate('graphql', { left: 4000, reset }))], { meter: createMeter({ now: () => now }) });
   await github.rest('GET', 'a');
-  await assert.rejects(github.rest('GET', 'a'), /先停/);
+  await assert.rejects(github.rest('GET', 'a'), /REST 額度用完了，20:10 恢復，先停/);
   assert.equal(seen.length, 1);
+  await github.graphql('q');
+  now = reset;
+  await github.rest('GET', 'a');
+  assert.equal(seen.length, 3);
+});
 
+test('GitHub 說問得太快（retry-after）：等到它說的時間才再問；沒有權限的 403 不算', async () => {
+  let now = T0;
+  const { seen, github } = make([reply(403, { message: 'Resource not accessible' }), reply(403, { message: 'You have exceeded a secondary rate limit' }, { 'retry-after': '120' }), reply(200, {})], { meter: createMeter({ now: () => now }) });
+  await github.rest('GET', 'a');
+  await github.rest('GET', 'a');
+  await assert.rejects(github.rest('GET', 'a'), /問得太快/);
+  assert.equal(seen.length, 2);
+  now += 120_000;
+  assert.equal((await github.rest('GET', 'a')).status, 200);
+});
+
+test('次數收成每分鐘一筆再展開，只會多算不會少算', () => {
   const calls = [T0, T0 + 1, T0 + 59_000, T0 + 60_000];
   const back = unfoldCalls(foldCalls(calls));
   assert.equal(back.length, 4);
@@ -162,10 +181,10 @@ test('認人：標記是成員的也要問；一輪最多問 10 個，問過的�
   assert.deepEqual(seen, { people: 16, bodies: 3 });
 });
 
-test('這一小時的次數快用完：不認人、不抓內文，當還沒認完並記錯，不丟錯', async () => {
+test('這一小時的額度快用完：不認人、不抓內文，當還沒認完並記錯，不丟錯', async () => {
   const logs = [];
-  const seed = Array.from({ length: 540 }, () => T0 - 1000);
-  const { seen, github } = signers({ meter: createMeter({ seed, now: () => T0 }), log: (level, msg) => logs.push(`${level} ${msg}`) });
+  const low = { limit: 5000, left: 20, reset: T0 + 600_000 };
+  const { seen, github } = signers({ meter: createMeter({ quota: { graphql: low, core: low }, now: () => T0 }), log: (level, msg) => logs.push(`${level} ${msg}`) });
   const [a, b] = await github.vouch([{ headRefOid: HEAD, comments: { nodes: [signed('a')] } }, { headRefOid: HEAD, comments: { nodes: [signed('bot', 'Bot')] } }]);
   assert.deepEqual([a.unsure, b.unsure], [true, true]);
   assert.deepEqual(seen, { people: 0, bodies: 0 });

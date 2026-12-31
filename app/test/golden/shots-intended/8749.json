@@ -1,0 +1,14 @@
+{
+  "reason": "#8749：清新外觀名單列的時間由絕對定位疊加改為留在彈性排版流內占位（名字欄 flex:1／min-width:0 可縮截斷、時間 flex:none 不縮），移除名字欄 padding-right 與等待手 margin-right 的 58px 猜留白（只有未讀沒有時間時維持 58px）。一般字級以 min-width 與負 margin 維持原 58px 等效留白、時間右緣與上緣位置不變，肉眼畫面應與主線相同；結構差異是 .l-time 從絕對定位變排版流內 flex 項目、.b-text 欄寬改由排版分配，九個情境都是清新外觀名單列，是故意差異。",
+  "scenarios": [
+    "list-line-narrow",
+    "list-room-row-name-360",
+    "list-room-row-name-420",
+    "list-390-settings-line",
+    "list-390-device-line",
+    "list-390-roster-line",
+    "list-390-inner-line",
+    "list-390-plus-line",
+    "list-390-account-line"
+  ]
+}

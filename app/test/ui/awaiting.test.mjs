@@ -77,11 +77,12 @@ test('工作管理員：這一列的顯示、確認框與「看畫面」', () =>
 test('工作管理員：看畫面打開名單上那位夥伴的對話頁；名單上還沒有就請稍後再試', () => {
   const opened = []
   const friends = [{ id: 'P/claude · 小乙 #502', node: SELF, agent: 'claude · 小乙 #502', awaiting: true, awaitName: '小乙' }]
-  const mk = fr => createTaskManager({ api: {}, getFriends: () => fr, getSelfNode: () => SELF, getOpsCtx: () => ({}), openChat: id => opened.push(id), state: { ...initialState(), open: true } })
+  const told = []
+  const mk = fr => createTaskManager({ tell: (...a) => { told.push(a) }, api: {}, getFriends: () => fr, getSelfNode: () => SELF, getOpsCtx: () => ({}), openChat: id => opened.push(id), state: { ...initialState(), open: true } })
   const tm = mk(friends)
   assert.equal(tm.openScreen('小乙'), true)
   assert.deepEqual(opened, ['P/claude · 小乙 #502'])
   const none = mk([])
   assert.equal(none.openScreen('小乙'), false)
-  assert.equal(none.state.wakeNote, TEXT.noPlace)
+  assert.deepEqual(told, [[`小乙：${TEXT.noPlace}`, 'fail']])
 })

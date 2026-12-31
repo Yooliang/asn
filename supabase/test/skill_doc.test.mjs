@@ -24,6 +24,14 @@ test('#5507 文件：三處 ASN_VERSION 主版號一致（recv.mjs／poll.py／p
   assert.match(doc, /舊代理不送也不擋收信，只顯示版本不明/)
 })
 
+test('#7376 文件：2.7.2 用一句話講怎麼分常駐與工作時才在，並講明舊後台不受影響', () => {
+  assert.match(doc, /你自己停下來之後，還有沒有程式在收信/)
+  assert.match(doc, /`1` 是常駐，`2` 是工作時才在/)
+  assert.match(doc, /常駐的不要報 `2`/)
+  assert.match(doc, /舊後台會丟掉這個鍵，收發信照常/)
+  assert.match(doc, /\| `ASN_CLOUD_RESIDENT`（選用） \|/)
+})
+
 test('#3751 文件：走代理要設的變數、排程太稀的環境怎麼做，都寫明', () => {
   assert.match(doc, /Node 內建的 `fetch` 預設不讀 `HTTPS_PROXY`/)
   assert.match(doc, /`NODE_USE_ENV_PROXY=1`（Node 22\.21 以上才有）/)
@@ -39,7 +47,7 @@ test('#5117 文件：新連結走 relay.myasn.app，舊網址只留相容說明'
   assert.equal(count('https://relay.myasn.app/link/config.mjs'), 5, '公開設定五處（環境變數表、1.1、備援輪詢、lib.mjs、claim.mjs）都走 relay 主機')
   assert.equal(count('https://myasn.app/link/config.mjs'), 0, '公開設定不再走官網主機')
   assert.equal(count('https://asnmessenger.web.app/link/config.mjs'), 0, '公開設定不再走舊網址')
-  assert.equal(count('https://relay.myasn.app/skill/asn-cloud-agent.md'), 3, '正本三處（canonical、邀請說明、第 9 節）都走 relay 主機')
+  assert.equal(count('https://relay.myasn.app/skill/asn-cloud-agent.md'), 4, '正本四處（canonical、邀請說明、第 4.12 節取檔、第 9 節）都走 relay 主機')
   assert.equal(count('https://myasn.app/skill/asn-cloud-agent.md'), 1, '官網正本網址只剩第 9 節相容說明一處')
   assert.equal(count('https://asnmessenger.web.app/skill/asn-cloud-agent.md'), 1, '舊正本網址只剩第 9 節相容說明一處')
   assert.match(blocks()['lib.mjs'], /fetch\('https:\/\/relay\.myasn\.app\/link\/config\.mjs'/)
@@ -70,6 +78,16 @@ test('文件：配對確認鈕寫「完成」並註明舊版是「加入」，�
   assert.doesNotMatch(body, /按「加入」/)
   assert.match(body, /本人核對後按「完成」（舊版 ASN 是「加入」）才算完成/)
   assert.match(body, /console\.log\([^\n]*按「完成」（舊版 ASN 是「加入」）才完成/)
+})
+
+test('#6358 文件：第 6 節寄信規矩寫明 GitHub 的單一律寫全名，群組裡單獨的 #編號 是群組訊息', () => {
+  const rules = doc.slice(doc.indexOf('## 6. 寄信規矩'), doc.indexOf('**寄信與處理一封信的標準流程**'))
+  const line = rules.split('\n').find(l => l.includes('GitHub')) ?? ''
+  assert.match(line, /^8\. /, '接在第 7 點後面，不插在中間')
+  assert.match(line, /一律寫全名「擁有者\/倉庫#編號」/)
+  assert.match(line, /`octo\/demo#12`/)
+  assert.match(line, /群組裡單獨寫 `#12` 是「群組的第 12 則訊息」，不是 GitHub 的單/)
+  assert.match(line, /程式碼區塊、行內程式碼與網址裡的不會被轉成連結/)
 })
 
 test('文件：不再要代理拉 repo、裝套件', () => {

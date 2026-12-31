@@ -1,10 +1,6 @@
-// 封存夥伴（讓那一位從名單消失）的純邏輯，電腦版名單右鍵與手機「⋯」選單、名單底部的「已封存」群組共用。
-// 封存記在帳號層（後台 relay.partner_archives，同租戶所有設備同步）：後台名單每位成員帶 archived 旗標（lib/roster/roster.mjs 轉成 friend.archived），
-// 這裡決定怎麼顯示：名單裡不顯示已封存的；最底下一個預設收合的「已封存（N）」群組，展開後可「取消封存」。
-// 往來記錄、未讀、通知都不動；封存的夥伴再寄信來，或封存時離線、之後重新上線，後台會自動解除。
-// node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文，不顯示節點代號與夥伴 ID。
 import { withoutAsn } from '../roster/roster.mjs'
 import { isAiPartner, isProcessEntry, loginBlock, menuItems, opErrorText } from './partner-ops.mjs'
+import { byName } from '../core/value.mjs'
 
 export const ARCHIVE_GROUP_KEY = '__archived'
 export const ARCHIVE_GROUP_LABEL = '已封存'
@@ -23,7 +19,7 @@ export function archivedGroup(items) {
   const list = archivedFriends(items)
   if (!list.length) return null
   const rank = s => (s === 'offline' ? 1 : 0)
-  list.sort((a, b) => rank(a.status) - rank(b.status) || String(a.nick).localeCompare(String(b.nick), 'zh-Hant'))
+  list.sort((a, b) => rank(a.status) - rank(b.status) || byName(a.nick, b.nick))
   return { key: ARCHIVE_GROUP_KEY, kind: 'archived', label: ARCHIVE_GROUP_LABEL, node: '', items: list }
 }
 export const withArchivedGroup = (groups, items) => {
@@ -73,11 +69,9 @@ export const archiveResultText = (friend, r) => {
   const name = String(friend?.nick || friend?.agent || '').trim()
   return name ? `${name}：${r?.text ?? ''}` : String(r?.text ?? '')
 }
-// 送出一次封存／取消封存。回 { ok, text }；api 要有 partnerArchive（lib/core/tauri.mjs 的 transport）。後台舊版（404）會說要先更新
-// 後台說沒有這位（not_found）：直接從本機名單拿掉、往來記錄不刪，不當失敗講。不在本機另外記「已封存」（#2852：那樣各台各記各的）
 export async function runArchive(api, friend, archived, forget = forgetter) {
   if (typeof api?.partnerArchive !== 'function') return { ok: false, text: '這個版本還不能封存，請先更新' }
-  if (!friend?.partnerId) return { ok: false, text: archiveNoCodeText(archived === true ? 'archive' : 'unarchive') }   // 防線：選單已反灰，擋不住時（舊畫面、直接呼叫）回同一句，死路句不接「再按一次」
+  if (!friend?.partnerId) return { ok: false, text: archiveNoCodeText(archived === true ? 'archive' : 'unarchive') }
   try {
     const r = await api.partnerArchive(buildArchiveRequest(friend, archived))
     if (r && r.ok === false) { console.warn('[ASN]', `封存${archived === true ? '' : '（取消）'}失敗：${friend?.agent ?? ''}`, JSON.stringify(r)); return { ok: false, text: '封存失敗，請稍後再試' } }

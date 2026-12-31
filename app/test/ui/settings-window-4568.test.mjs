@@ -12,8 +12,8 @@ const panel = async (props = {}) => {
 const titles = m => m.findAll('.asn-sec-title').map(e => e.childNodes[0].textContent.trim())
 const labels = m => m.findAll('.asn-row-label > span').map(e => e.textContent.trim())
 const toggle = (m, name) => m.find(`[role="switch"][aria-label="${name}"]`)
-const ALL_LABELS = ['關閉視窗時', '登入時自動啟動 ASN', '意外關閉時自動重新開啟', '允許我的其他設備替這台開新夥伴', '電腦重開後自動接回夥伴', '夥伴共用同一個終端服務', '允許移動設備查看終端', '沒指定收件人的信交給']
-const SWITCHES = [['登入時自動啟動 ASN', ['autostart', true]], ['意外關閉時自動重新開啟', ['guard', true]], ['允許我的其他設備替這台開新夥伴', ['bridge-launch', true]], ['電腦重開後自動接回夥伴', ['bridge-auto-resume', false]], ['夥伴共用同一個終端服務', ['bridge-term-server', false]], ['允許移動設備查看終端', ['bridge-mobile-view', false]]]
+const ALL_LABELS = ['關閉視窗時', '登入時自動啟動 ASN', '意外關閉時自動重新開啟', '電腦重開後自動接回夥伴', '夥伴共用同一個終端服務', '沒指定收件人的信交給']
+const SWITCHES = [['登入時自動啟動 ASN', ['autostart', true]], ['意外關閉時自動重新開啟', ['guard', true]], ['電腦重開後自動接回夥伴', ['bridge-auto-resume', false]], ['夥伴共用同一個終端服務', ['bridge-term-server', false]]]
 
 test('#4568 視窗與系統匣分成三段，原本的項目一個不少、順序照稿', async () => {
   for (const layout of ['split', 'stack']) {

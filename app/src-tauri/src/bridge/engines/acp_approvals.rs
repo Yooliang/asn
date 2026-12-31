@@ -20,7 +20,23 @@ pub struct Target {
     pub agent: Option<String>,
 }
 
-/// 解析回覆文字。順序很重要：「全部允許」先於「允許」，「不允許」先於「允許」
+pub const OWNER_NODE: &str = "XISU";
+
+impl Target {
+    pub fn owner() -> Target {
+        Target { node: OWNER_NODE.into(), agent: None }
+    }
+    pub fn is_owner(&self) -> bool {
+        self.node == OWNER_NODE && self.agent.is_none()
+    }
+    fn hears(&self, from: &Target) -> bool {
+        if self.is_owner() {
+            return crate::relay::is_person_alias(&from.node);
+        }
+        self.node == from.node && (self.agent.is_none() || self.agent == from.agent)
+    }
+}
+
 pub fn parse_verdict(text: &str) -> Option<Answer> {
     let t = text.trim().to_lowercase();
     let squeezed: String = t.chars().filter(|c| !c.is_whitespace()).collect();
@@ -38,8 +54,11 @@ pub fn parse_verdict(text: &str) -> Option<Answer> {
     None
 }
 
-/// 信件全文 → (節點, 視窗, 內文)。橋交給引擎的第一行是 `[RELAY 來信] trust=… from=<節點>/<視窗> to=… id=…`
 pub fn parse_mail_text(text: &str) -> (String, String, String) {
+    if let Some(f) = crate::bridge::mail::frame::read(text) {
+        let body = if f.room.is_some() { crate::bridge::mail::tips::without_section(text) } else { f.body };
+        return (f.node, f.agent, body);
+    }
     let first = text.lines().next().unwrap_or("");
     let (mut node, mut agent) = (String::new(), String::new());
     if first.starts_with("[RELAY 來信]") {
@@ -64,7 +83,7 @@ pub fn parse_mail_text(text: &str) -> (String, String, String) {
             from = s + 1;
         }
     }
-    let mut body = text.to_string();
+    let mut body = crate::bridge::mail::tips::without_section(text);
     for pre in ["[RELAY 來信]", "寄件人：", "【要回信】", "[收發室]"] {
         if body.starts_with(pre) {
             body = match body.find('\n') {
@@ -83,6 +102,12 @@ fn is_bare(text: &str) -> bool {
     let mut words: Vec<String> = ["這次全部允許", "全部允許", "全部同意", "都可以", "不允許", "不同意", "不可以", "不行", "不要", "拒絕", "允許", "同意", "可以", "核可", "批准", "好的", "好", "否", "ok", "okay", "yes", "y", "no", "n", "deny", "reject"].iter().map(|s| s.to_string()).collect();
     words.extend(["allow", "allow all", "allowall", "approve", "approve all", "approveall"].iter().map(|s| s.to_string()));
     words.iter().any(|w| t == w)
+}
+
+fn answered_id(text: &str) -> Option<String> {
+    let (said, id) = text.trim().rsplit_once(' ')?;
+    let hex = |c: char| c.is_ascii_digit() || ('A'..='F').contains(&c);
+    (["允許", "拒絕", "全部允許"].contains(&said) && id.len() == 4 && id.chars().all(hex)).then(|| id.to_string())
 }
 
 struct Item {
@@ -151,10 +176,13 @@ impl Approvals {
         v
     }
 
-    /// 一封寄給工作者的信：是不是在回覆授權？
     pub fn handle_reply(&self, worker: &WorkerKey, from_node: &str, from_agent: &str, text: &str) -> Handled {
         let no = Handled { handled: false, note: None };
-        let mine: Vec<_> = self.pending_for(worker).into_iter().filter(|(_, _, ts)| ts.iter().any(|t| t.node == from_node && t.agent.as_deref().map(|a| a == from_agent).unwrap_or(true))).collect();
+        let from = Target { node: from_node.into(), agent: Some(from_agent.into()) };
+        let mine: Vec<_> = self.pending_for(worker).into_iter().filter(|(_, _, ts)| ts.iter().any(|t| t.hears(&from))).collect();
+        if let Some(id) = answered_id(text).filter(|id| !self.items.lock().unwrap().contains_key(id)) {
+            return Handled { handled: true, note: Some(format!("［授權詢問 {id}］已經結束了，沒有在等回覆。")) };
+        }
         if mine.is_empty() {
             return no;
         }
@@ -200,12 +228,18 @@ impl Approvals {
     }
 }
 
-/// 寄給人看的授權詢問信
+pub const ROOM_FROM: &str = "群組「";
+
 pub fn ask_text(worker: &str, id: &str, summary: &str, requester: &str, timeout_ms: u64) -> String {
     let mins = ((timeout_ms as f64 / 60000.0).round() as u64).max(1);
     format!(
         "［授權詢問 {id}］{worker} 想做這件事，要不要放行？\n{summary}\n{}請回信給「{worker}」，寫「允許 {id}」、「拒絕 {id}」或「全部允許 {id}」（全部允許＝這一輪之後的同類請求都放行）。{mins} 分鐘內沒回覆會自動拒絕。",
-        if requester.is_empty() { String::new() } else { format!("起因：{requester} 的來信\n") }
+        match requester {
+            "" => String::new(),
+            "你" => "起因：你的來信\n".into(),
+            r if r.starts_with(ROOM_FROM) => format!("起因：{r}裡的訊息\n"),
+            r => format!("起因：{r} 的來信\n"),
+        }
     )
 }
 
@@ -263,5 +297,24 @@ mod tests {
         let (_i, rx4) = ap.ask(&h, "x", t, 100);
         assert_eq!(rx4.await.unwrap(), Answer::Timeout);
         ap.cancel_all(&g);
+    }
+
+    #[tokio::test]
+    async fn 按下去時那一次已經結束_回一句說明_不當成新的一封信() {
+        let ap = Approvals::new();
+        let (g, h) = (WorkerKey::new("G").unwrap(), WorkerKey::new("H").unwrap());
+        let (id, rx) = ap.ask(&g, "寫入：a", vec![Target { node: "PC1".into(), agent: None }], 60_000);
+        for (who, node) in [(&g, "別人"), (&h, "PC1")] {
+            assert_eq!(ap.handle_reply(who, node, "", &format!("允許 {id}")), Handled { handled: false, note: None }, "還在等的時候只認對的人回給對的那一位");
+        }
+        assert!(ap.handle_reply(&g, "PC1", "", &format!("拒絕 {id}")).handled);
+        assert_eq!(rx.await.unwrap(), Answer::Deny);
+        for said in ["允許", "拒絕", "全部允許"] {
+            let r = ap.handle_reply(&g, "PC1", "", &format!("{said} {id}"));
+            assert_eq!(r.note.as_deref(), Some(format!("［授權詢問 {id}］已經結束了，沒有在等回覆。").as_str()), "{said}");
+        }
+        for text in ["允許".to_string(), format!("允許 {id} 然後開始"), format!("先不要{id}"), "允許 改名".into(), "允許 12345".into(), "你好 AB12".into()] {
+            assert!(!ap.handle_reply(&g, "PC1", "", &text).handled, "{text}");
+        }
     }
 }

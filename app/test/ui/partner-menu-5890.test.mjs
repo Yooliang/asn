@@ -13,20 +13,20 @@ const NOT_ACP = {
 const ACP = { '內建通道在線': F('g', { engine: 'gemini' }), '內建通道已停止': F('h', { engine: 'grok', status: 'stopped' }) }
 const keysOf = items => items.map(i => i.key)
 
-test('#5890 一般視窗、pi、雲端代理、其他引擎：電腦右鍵與「管理」都沒有「重開」「移除」，也不會冒出「只用在內建通道」那行說明', () => {
+test('#5890 一般視窗、pi、雲端代理、其他引擎：電腦右鍵與「管理」都沒有「重開」「移除」，也不會冒出「只用在背景夥伴」那行說明', () => {
   for (const [name, f] of Object.entries(NOT_ACP)) {
     for (const items of [partnerMenuItems(f, ctx), managePanelItems(f, ctx, [])]) {
       assert.ok(!keysOf(items).includes('p:restart'), `${name}：不該有重開`)
       assert.ok(!keysOf(items).includes('p:remove'), `${name}：不該有移除`)
       const { notes, rows } = sharedWhy(items)
-      assert.ok(![...notes, ...rows.map(r => r.why)].some(s => s.includes('只用在內建通道')), `${name}：${JSON.stringify(notes)}`)
+      assert.ok(![...notes, ...rows.map(r => r.why)].some(s => s.includes('只用在背景夥伴') || s.includes('只用在內建通道')), `${name}：${JSON.stringify(notes)}`)
     }
   }
 })
 
-test('#5890 一般視窗的「關閉視窗」照舊在原位（改名之後、換班接手之前）且能按', () => {
+test('#5890 一般視窗的「關閉視窗」照舊在（換班接手之後、封存之前，#7388）且能按', () => {
   const items = partnerMenuItems(NOT_ACP['Claude 在線'], ctx)
-  assert.deepEqual(keysOf(items), ['p:info', 'p:rename', 'p:close', 'p:handover', 'p:archive'])
+  assert.deepEqual(keysOf(items), ['p:info', 'p:rename', 'p:handover', 'p:close', 'p:archive'])
   assert.equal(items.find(i => i.key === 'p:close').label, '關閉視窗')
   assert.equal(items.find(i => i.key === 'p:close').ok, true)
 })

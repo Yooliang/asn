@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { ONBOARD_STORE, checkName, hasAccountName, markOnboarded, onboardSteps, planOnboarding, stepLabel } from '../../ui/lib/onboard/onboard.mjs'
+import { ONBOARD_STORE, checkName, hasAccountName, markOnboarded, onboardFinish, onboardSteps, planOnboarding, stepLabel } from '../../ui/lib/onboard/onboard.mjs'
 import { OnboardCard } from '../../ui/lib/onboard/onboard-card.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -24,6 +24,18 @@ test('步驟：全新用戶兩步；帳號已有名字跳過第一步；兩樣�
   assert.deepEqual(onboardSteps({ done: false, accountName: '', deviceCustom: true }), ['account'])
 })
 
+test('最後一步存不下來：說明留在畫面上，按再試一次存成功就進名單', async () => {
+  let ok = false, left = 0, saves = 0
+  const f = onboardFinish({ ref: Vue.ref, save: async () => { saves++; if (!ok) throw new Error('這次沒有存') }, leave: () => { left++ }, errorText: e => e.message })
+  await f.finish()
+  assert.deepEqual([f.failed.value, f.saving.value, left], ['這次沒有存', false, 0])
+  ok = true
+  await Promise.all([f.finish(), f.finish()])
+  assert.deepEqual([left, saves], [1, 2], '連按兩下只存一次')
+  const html = read('ui/pages/onboard/onboard.html')
+  assert.match(html, /v-if="failed"[\s\S]*:text="failed"[\s\S]*@click="finish"[\s\S]*TEXT\.retry/)
+})
+
 test('名字檢查：去頭尾空白、1～40 字、不含控制字元', () => {
   assert.deepEqual(checkName('  擁有者 '), { ok: true, name: '擁有者', error: '' })
   assert.equal(checkName('').ok, false)
@@ -40,7 +52,6 @@ test('進度小字：只有一步不顯示', () => {
 
 test('planOnboarding：沒登入不引導；旗標已設不問後台；不用引導時順手設旗標；取不到帳號資料不擋也不設旗標', async () => {
   const signed = async () => ({ signed_in: true })
-  // 沒登入（暫時不登入）
   let asked = 0
   const f0 = memFlag(null)
   assert.deepEqual((await planOnboarding({ store: f0, status: async () => ({ signed_in: false }), accountInfo: async () => { asked++ }, startup: {} })).steps, [])

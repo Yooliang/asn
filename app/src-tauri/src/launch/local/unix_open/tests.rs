@@ -135,3 +135,37 @@ fn 終端機包裝殼_很快結束會停住等按_Enter_跑久了直接關() {
     let (out, _) = run("sleep 2", 0);
     assert!(!out.contains("按 Enter"), "{out}");
 }
+
+#[test]
+fn _3052_每種圖形終端用它收得下的寫法() {
+    for (file, run) in [("gnome-terminal", "--"), ("konsole", "-e"), ("xfce4-terminal", "-x"), ("xterm", "-e")] {
+        let d = tempfile::tempdir().unwrap();
+        let p = script(d.path(), file, "exit 0");
+        let t = pick_terminal_in(&format!(":/nowhere:{}", d.path().display())).expect(file);
+        assert_eq!((t.binary, t.args_prefix, t.args_suffix), (p, vec![], vec![run.to_string(), "bash".into(), "-lc".into()]));
+    }
+    assert!(pick_terminal_in("").is_none());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn 執行檔剛寫好還有人握著寫入端_等它放開再開_不回開不起來() {
+    let hold = |p: &str| {
+        let f = std::fs::OpenOptions::new().append(true).open(p).unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(f);
+        })
+    };
+    let d = tempfile::tempdir().unwrap();
+    let exe = script(d.path(), "codex", "exit 1");
+    let held = hold(&exe);
+    let (r, _) = open(None, d.path(), &exe, &[]);
+    held.join().unwrap();
+    assert_eq!(r, Err(early(1)), "沒有圖形終端，直接開夥伴的程式");
+    let t = fake_terminal(d.path(), "shift\nexec \"$@\"");
+    let held = hold(&t.binary);
+    let (r, _) = open(Some(t), d.path(), &exe, &[]);
+    held.join().unwrap();
+    assert_eq!(r, Err(early(1)), "開終端程式");
+}

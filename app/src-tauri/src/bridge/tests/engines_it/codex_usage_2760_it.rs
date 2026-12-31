@@ -8,5 +8,5 @@ async fn codex_名單帶內容用量_2760_rollout_最後一筆_token_count_進�
     let cx = codex_fx(d.path(), vec![json!({"id": CA, "name": "視窗甲", "cwdName": "proj-a", "updatedAt": 3000, "path": rollout.display().to_string()})], &[CA], true, false, &[]);
     let h = codex_eh(&cx, &[]).await;
     let agents = h.last_roster()["agents"].as_array().unwrap().clone();
-    assert!(agents.contains(&json!({"name":"視窗甲","status":"idle","cwd_label":"proj-a","engine":"codex","context_pct":50,"context_used":129200,"context_limit":258400})), "{agents:?}");
+    assert!(agents.contains(&json!({"name":"視窗甲","status":"idle","cwd_label":"proj-a","engine":"codex","context_pct":50,"context_used":129200,"context_limit":258400,"state_source":"codex-app-server"})), "{agents:?}");
 }

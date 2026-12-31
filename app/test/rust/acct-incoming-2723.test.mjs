@@ -31,7 +31,7 @@ test('迴圈：取指令、通知畫面、沒人讀就放棄；60 秒一次、�
   for (const must of ['acct_remote::run_incoming(', 'emit("acct-incoming"']) assert.ok(body.includes(must), `少了 ${must}`)
   assert.doesNotMatch(body, /take_incoming\(|give_up_unread\(|report_loop_with\(/, '電腦版不再自己寫一份迴圈')
   const incoming = code('accounts/acct_remote/incoming.rs')
-  for (const must of ['report_loop_with(&INCOMING_WAKE', 'INCOMING_EVERY', 'take_incoming(', 'tokio::time::sleep(ask.wait)', 'give_up_unread(', 'notify()']) assert.ok(incoming.includes(must), `incoming.rs 少了 ${must}`)
+  for (const must of ['report_loop_paced(&INCOMING_WAKE', 'INCOMING_EVERY', 'take_incoming(', 'tokio::time::sleep(ask.wait)', 'give_up_unread(', 'notify()']) assert.ok(incoming.includes(must), `incoming.rs 少了 ${must}`)
   assert.match(incoming, /INCOMING_EVERY: Duration = Duration::from_secs\(60\);/, '後台 3 分鐘沒人取就作廢，60 秒保底有 3 倍餘裕')
   assert.match(incoming, /ASK_WAIT: Duration = Duration::from_secs\(30\);/)
 })
@@ -58,7 +58,6 @@ test('取指令只有一份迴圈（run_incoming）：電腦版與無視窗版�
   assert.match(code('bridge/mod.rs'), /pub fn remote_management_on\([^)]*\) -> bool \{\s*read_settings\([^)]*\)\.allow_remote_launch/, '總開關讀 bridge 設定的 allow_remote_launch（預設關）')
   assert.match(headless, /gather\([^\n]*claude_accounts::local_list\)/, '帳號回報要放帳號庫的清單，不是只放登入中的')
   assert.doesNotMatch(code('accounts/headless_acct.rs'), /\btake_incoming\(|\bapply_with\(|\bgive_up_unread/, '無視窗版不自己另寫取指令或放行')
-  // 反向：呼叫端不准用 incoming_round 加自己的 sleep 另寫一圈迴圈（同時留著 run_incoming 也不行）
   for (const f of ['lib/quota_cmds.rs', 'accounts/headless_acct.rs']) assert.doesNotMatch(code(f), /\bincoming_round\(|tokio::time::sleep/, `${f} 不自己寫迴圈`)
 })
 

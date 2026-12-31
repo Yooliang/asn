@@ -75,10 +75,10 @@ test('辨識出來整句是幻覺字：丟掉、記下原文、不填進輸入�
   assert.equal(r.notes.at(-1), '沒聽到聲音。')
 })
 
-test('辨識結果簡體會轉繁體；半形標點換全形', async () => {
+test('#7596 辨識出簡體就照簡體放，不轉換；半形標點換全形', async () => {
   const r = rig({ take: speech(), say: '请帮我订机票,谢谢' })
   await r.input.toggle(); await r.input.toggle()
-  assert.deepEqual(r.texts, ['請幫我訂機票，謝謝'])
+  assert.deepEqual(r.texts, ['请帮我订机票，谢谢'])
 })
 
 test('辨識失敗：回到 idle 並顯示原因，不填字', async () => {

@@ -1,7 +1,6 @@
-//! 電腦 ASN 的確認端常駐工作：收到門鈴（或每 60 秒保底）就向後台查有沒有待確認的密碼請求，有就用第一期的確認窗讓本人看清楚並輸入。
-//! 沒登入就什麼都不做（不打後台）。確認窗沿用 `askpass::dialog::TauriConfirmer`，多顯示「請求設備」與「公鑰指紋」。
-use super::confirm::{run_round, Seen};
+use super::confirm::{rounds, Seen};
 use crate::askpass::dialog::{DialogState, TauriConfirmer};
+use crate::poll_pace::Poll;
 use crate::relay::Relay;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,25 +15,17 @@ pub fn start(app: &AppHandle, relay: Arc<Relay>) -> Arc<Notify> {
     let (app2, wake2, seen) = (app.clone(), wake.clone(), Arc::new(Seen::default()));
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(5)).await;
+        let mut polls = relay.link.polls.watch();
         loop {
+            let mut poll = Poll::Command;
             let auth = app2.state::<crate::auth::AuthState>();
             if let Some(token) = crate::account::signing_token(&auth).await {
-                // 一直問到沒有新的待確認為止（確認窗開著的時候又來了新的請求，下一圈就會撈到）
-                loop {
-                    match run_round(relay.as_ref(), Some(&token), confirmer.as_ref(), &seen).await {
-                        Ok(r) if r.shown > 0 => continue,
-                        Ok(_) => break,
-                        Err(e) => {
-                            // 後台還沒部署這個動作（404）等：只記一行，不含任何內容
-                            elog!("[ASN] 查密碼請求失敗：{e}");
-                            break;
-                        }
-                    }
-                }
+                poll = rounds(relay.as_ref(), &token, confirmer.as_ref(), &seen, |e| elog!("[ASN] 查密碼請求失敗：{e}")).await;
             }
             tokio::select! {
-                _ = tokio::time::sleep(Duration::from_secs(60)) => {}
+                _ = polls.due(poll, Duration::from_secs(60), tokio::time::Instant::now()) => {}
                 _ = wake2.notified() => {}
+                _ = seen.until_again() => {}
             }
         }
     });

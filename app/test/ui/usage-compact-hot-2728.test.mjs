@@ -9,6 +9,7 @@ import { compactRound, isCompactHot, usageView } from '../../ui/lib/usage/usage-
 import { CONTEXT_WARN_PCT } from '../../ui/lib/account/context-usage.mjs'
 import { usageOf } from '../../ui/lib/roster/roster.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const U = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 4, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
@@ -101,7 +102,7 @@ test('電腦的琥珀色、手機條上的琥珀色與手機抽屜的「請交�
 
 test('電腦端送的鍵名與畫面讀的是同一個：usage_tick.rs 的 compact_limit ↔ roster.mjs 的 compact_limit；沒開自動交接就不帶（不是 0）；範圍用 clamp_n', () => {
   const rs = read('src-tauri/src/bridge/core/usage_tick.rs')
-  const prod = rs.split('#[cfg(test)]')[0]   // 正式碼（測試區塊在檔尾）
+  const prod = rustProd(rs)
   const key = prod.match(/obj\.insert\("([a-z_]+)"\.to_string\(\), serde_json::json!\(n\)\)/)
   assert.ok(key, '電腦端找不到把次數放進用量列的那一行')
   assert.equal(key[1], 'compact_limit', '電腦端送的鍵名要是 compact_limit（後台 asn_relay_partner_usage_put 收的名字）')

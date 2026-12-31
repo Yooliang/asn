@@ -190,16 +190,17 @@ async fn _5111_快到期就換發新憑證_送給頻道_可用狀態不中斷() 
 #[tokio::test]
 async fn _5111_狀態連著變_安靜之後只送最後一份() {
     let (url, mut seen) = fake_server(join_with_state).await;
-    let mut rig = start(url, vec![cert("tok-1", 1800)], Pacing { settle: Duration::from_millis(200), ..pacing() });
+    let mut rig = start(url, vec![cert("tok-1", 1800)], Pacing { settle: Duration::from_secs(2), max_hold: Duration::from_secs(10), ..pacing() });
     rig.states.send(states(&[(BUSY, "b")])).unwrap();
     assert!(next(&mut rig.readies).await);
     rig.states.send(states(&[(BUSY, "i")])).unwrap();
     tokio::time::sleep(Duration::from_millis(40)).await;
     rig.states.send(states(&[(BUSY, "w")])).unwrap();
-    tokio::time::sleep(Duration::from_millis(700)).await;
-    let tracks: Vec<Value> = std::iter::from_fn(|| seen.try_recv().ok()).filter(|v| v["event"] == "presence").collect();
-    assert_eq!(tracks.len(), 1, "中間那份不送：{tracks:?}");
-    assert_eq!(tracks[0]["payload"]["payload"]["p"][BUSY], "w");
+    let track = frame_of(&mut seen, "presence").await;
+    assert_eq!(track["payload"]["payload"]["p"][BUSY], "w", "中間那份不送，只送最後一份：{track:?}");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let extra: Vec<Value> = drain(&mut seen).into_iter().filter(|v| v["event"] == "presence").collect();
+    assert!(extra.is_empty(), "安靜之後只送一份，不再補送：{extra:?}");
     rig.task.abort();
 }
 

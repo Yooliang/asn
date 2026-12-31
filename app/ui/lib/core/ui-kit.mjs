@@ -86,7 +86,7 @@ export const AsnConfirm = {
     const { onMounted, onBeforeUnmount, ref } = globalThis.Vue
     const root = ref(null)
     let stop = null
-    onMounted(() => { stop = watchConfirmDismiss(root, () => props.busy, () => emit('no')) })
+    onMounted(() => { stop = watchConfirmDismiss(root, () => props.busy, () => emit('no')); root.value?.scrollIntoView?.({ block: 'nearest' }) })
     onBeforeUnmount(() => stop?.())
     return { root }
   },
@@ -193,25 +193,29 @@ export const AsnHoverTip = {
 export const MORE_MENU_LABEL = '更多動作'
 export function moreMenuItems(items) {
   return (Array.isArray(items) ? items : []).filter(i => i && typeof i.key === 'string' && i.key && typeof i.label === 'string' && i.label)
-    .map(i => ({ key: i.key, label: i.label, danger: i.danger === true }))
+    .map(i => ({ key: i.key, label: i.label, danger: i.danger === true, disabled: i.disabled === true, reason: typeof i.reason === 'string' ? i.reason : '' }))
 }
 export const AsnMoreMenu = {
   name: 'AsnMoreMenu',
-  props: { items: { type: Array, default: () => [] }, label: { type: String, default: MORE_MENU_LABEL }, disabled: { type: Boolean, default: false } },
+  props: { items: { type: Array, default: () => [] }, label: { type: String, default: MORE_MENU_LABEL }, disabled: { type: Boolean, default: false }, disabledWhy: { type: String, default: '' } },
   emits: ['pick'],
   setup(props, { emit }) {
-    const { ref, computed } = globalThis.Vue
+    const { ref, computed, watch, onBeforeUnmount } = globalThis.Vue
     const open = ref(false)
     const list = computed(() => moreMenuItems(props.items))
     const toggle = () => { if (!props.disabled) open.value = !open.value }
     const close = () => { open.value = false }
-    const pick = it => { open.value = false; emit('pick', it.key) }
+    const pick = it => { if (it.disabled) return; open.value = false; emit('pick', it.key) }
+    const onKey = e => { if (e.key === 'Escape') { close(); e.preventDefault(); e.stopPropagation() } }
+    const quiet = () => globalThis.window?.removeEventListener('keydown', onKey, true)
+    watch(open, on => { quiet(); if (on) globalThis.window?.addEventListener('keydown', onKey, true) }, { flush: 'sync' })
+    onBeforeUnmount(quiet)
     return { open, list, toggle, close, pick }
   },
-  template: `<span class="asn-more" v-if="list.length" @keydown.esc="close">
-    <button type="button" class="asn-more-btn" aria-haspopup="menu" :aria-expanded="open ? 'true' : 'false'" :aria-label="label" :disabled="disabled" @click="toggle">⋯</button>
+  template: `<span class="asn-more" v-if="list.length">
+    <button type="button" class="asn-more-btn" aria-haspopup="menu" :aria-expanded="open ? 'true' : 'false'" :aria-label="disabled && disabledWhy ? label + '（' + disabledWhy + '）' : label" :disabled="disabled" @click="toggle">⋯</button><small class="asn-why" v-if="disabled && disabledWhy">{{ disabledWhy }}</small>
     <span class="asn-more-back" v-if="open" @click="close"></span>
-    <ul class="asn-more-list" role="menu" v-if="open"><li v-for="it in list" :key="it.key" role="none"><button type="button" role="menuitem" :class="['asn-more-item', { danger: it.danger }]" @click="pick(it)">{{ it.label }}</button></li></ul>
+    <ul class="asn-more-list" role="menu" v-if="open"><li v-for="it in list" :key="it.key" role="none"><button type="button" role="menuitem" :class="['asn-more-item', { danger: it.danger }]" :disabled="it.disabled" @click="pick(it)">{{ it.label }}<small class="asn-why" v-if="it.disabled && it.reason">{{ it.reason }}</small></button></li></ul>
   </span>`,
 }
 

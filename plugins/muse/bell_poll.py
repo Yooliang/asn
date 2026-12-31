@@ -57,6 +57,7 @@ def run_poll(config_path, fast=False, rooms_only=False):
     new = []
     for mail in data.get("new", []) or []:
         new.append({
+            "id": mail.get("id"),
             "from_agent": mail.get("from_agent"),
             "room": mail.get("room"),
             "to_agent": mail.get("to_agent"),
@@ -65,10 +66,11 @@ def run_poll(config_path, fast=False, rooms_only=False):
         })
     return {
         "new": new,
-        "halted": bool(data.get("halted")) or data.get("status") == 401,
+        "halted": bool(data.get("halted")) or asn.key_refused(data),
         "status": data.get("status"),
         "error": data.get("error"),
         "skipped": bool(data.get("skipped")),
+        "rooms_moved": bool(data.get("rooms_moved")),
         "poll_ms": int((time.monotonic() - started) * 1000),
     }
 
@@ -287,6 +289,12 @@ def is_room_bell(message):
     return bell_kind(message) == "room"
 
 
+def count_fallback(metrics, result):
+    metrics["fallback_polls"] = metrics.get("fallback_polls", 0) + 1
+    if result.get("skipped"):
+        metrics["fallback_skipped"] = metrics.get("fallback_skipped", 0) + 1
+
+
 def next_poll_after_fallback(now, poll_interval, result):
     if result.get("skipped"):
         return now + min(15, max(5, poll_interval))
@@ -306,7 +314,7 @@ def wakes_mail(message):
     if inner is None:
         return False
     kind = inner.get("kind")
-    if kind in ("perm_req", "term_req", "fp_show", "roster"):
+    if kind in ("sync", "perm_req", "term_req", "fp_show", "roster"):
         return False
     if kind == "report" and isinstance(inner.get("node"), str):
         return False
@@ -333,6 +341,7 @@ def main(argv=None):
     metrics.setdefault("disconnects", 0)
     metrics.setdefault("bells", 0)
     metrics.setdefault("fallback_polls", 0)
+    metrics.setdefault("fallback_skipped", 0)
     metrics.setdefault("last_bell_latency_ms", None)
     metrics.setdefault("last_error", None)
     deadline = time.monotonic() + max(1, args.seconds)
@@ -358,7 +367,7 @@ def main(argv=None):
     except Exception as exc:
         metrics["last_error"] = type(exc).__name__
         result = run_poll(args.config)
-        metrics["fallback_polls"] += 1
+        count_fallback(metrics, result)
         return finish({**result, "doorbell": "unavailable", "metrics": metrics})
     while time.monotonic() < deadline:
         if bell is None:
@@ -381,7 +390,7 @@ def main(argv=None):
         if now >= next_poll:
             result = run_poll(args.config)
             last_result = result
-            metrics["fallback_polls"] += 1
+            count_fallback(metrics, result)
             next_poll = next_poll_after_fallback(
                 time.monotonic(), args.poll_interval, result)
             if result["new"] or result.get("halted"):
@@ -438,7 +447,7 @@ def main(argv=None):
             result = run_poll(args.config, fast=True, rooms_only=rooms_only)
             last_result = result
             for delay in (2, 4):
-                if result["new"] or result.get("halted"):
+                if result["new"] or result.get("halted") or (rooms_only and result.get("rooms_moved")):
                     break
                 time.sleep(delay)
                 result = run_poll(args.config, fast=True,

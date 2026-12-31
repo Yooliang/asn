@@ -7,7 +7,9 @@ import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { LAUNCH_ACTION_TEXT } from '../launch/launch-stage.mjs'
 import { hasCjk } from './plain-errors.mjs'
 import { CONTEXT_NOTICE_KEY, noticeTime } from './notice.mjs'
+import { MESSAGES } from './message-table.mjs'
 import { plain } from '../chat/text.mjs'
+import { nickWithDevice } from '../roster/twin-device.mjs'
 import { resolveTyped } from '../partner-id.mjs'
 
 export const DISMISSED_KEY = 'asnNoticeDismissedBatch'
@@ -65,10 +67,18 @@ export const NOTIFY_KIND = 'notify'
 export const NOTIFY_ENDED = '已結束'
 export const notifyCount = n => (n > 1 ? `，共 ${n} 次` : '')
 
-export function notifiedRows(list, now = Date.now()) {
-  return (Array.isArray(list) ? list : []).filter(e => e && e.key !== CONTEXT_NOTICE_KEY && typeof e.text === 'string' && Number.isFinite(e.at)).sort((a, b) => b.at - a.at).map(e => ({
-    key: `local:${NOTIFY_KIND}:${e.dkey}`, kind: NOTIFY_KIND, level: e.level, batch: e.dkey, title: e.text, lines: [], text: e.text,
-    note: `${noticeTime(e.at, now)}${notifyCount(e.count)}${e.ended ? `（${NOTIFY_ENDED}）` : ''}`, actions: [], dismissible: false, t: e.at, ended: e.ended === true,
+const SAYS_WHO = new Set(['op_working', 'op_done', 'op_failed', ...MESSAGES.filter(r => r.text.includes('{peer}')).map(r => r.key)])
+const withWho = (f, e) => {
+  const who = plain(f?.nick)
+  return who && !SAYS_WHO.has(e.key) && !e.text.includes(who) ? `${who}：${e.text}` : e.text
+}
+
+export function notifiedRows(list, now = Date.now(), friends = []) {
+  const byId = new Map((Array.isArray(friends) ? friends : []).filter(f => f?.id).map(f => [f.id, f]))
+  return (Array.isArray(list) ? list : []).filter(e => e && e.key !== CONTEXT_NOTICE_KEY && typeof e.text === 'string' && Number.isFinite(e.at)).sort((a, b) => b.at - a.at).map(e => [e, byId.get(e.friendId), withWho(byId.get(e.friendId), e)]).map(([e, f, text]) => ({
+    key: `local:${NOTIFY_KIND}:${e.dkey}`, kind: NOTIFY_KIND, level: e.level, batch: e.dkey, title: text, lines: [], text,
+    note: `${noticeTime(e.at, now)}${notifyCount(e.count)}${e.ended ? `（${NOTIFY_ENDED}）` : ''}`, dismissible: false, t: e.at, ended: e.ended === true,
+    ...(f ? { friendId: f.id, actions: [{ id: 'open', label: ASK_ACTION, disabled: false }] } : { actions: [] }),
   }))
 }
 
@@ -78,14 +88,14 @@ const launchRow = ({ id, name }) => {
 }
 
 const askRow = f => {
-  const title = `${plain(f.nick)} 等待選擇`
+  const title = `${plain(nickWithDevice(f))} 等待選擇`
   return { key: `local:${ASK_KIND}:${f.id}`, kind: ASK_KIND, level: 'A', batch: f.id, title, lines: [], text: title, note: '', actions: [{ id: 'open', label: ASK_ACTION, disabled: false }], dismissible: false, friendId: f.id }
 }
 
-export function buildLocalNotices({ asks = [], launch = null, keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {}, notified = [], now = Date.now() } = {}) {
+export function buildLocalNotices({ asks = [], launch = null, keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {}, notified = [], friends = [], quiet = () => false, now = Date.now() } = {}) {
   const seenAsk = new Set()
   const askList = (Array.isArray(asks) ? asks : []).filter(f => f && f.id)
-  const rows = [...askList.filter(f => (f.pending !== true || !resolveTyped(askList, f.node, f.agent)) && !seenAsk.has(f.id) && seenAsk.add(f.id)).map(askRow), ...(launch ? [launchRow(launch)] : [])]
+  const rows = [...askList.filter(f => (f.pending !== true || !resolveTyped(askList, f.node, f.agent)) && !quiet(f.id) && !seenAsk.has(f.id) && seenAsk.add(f.id)).map(askRow), ...(launch ? [launchRow(launch)] : [])]
   const removable = [...new Set(keyless?.removable ?? [])], config = [...new Set(keyless?.config ?? [])], sameName = [...new Set(keyless?.sameName ?? [])]
   const stuck = keyless?.stuck && Array.isArray(keyless.stuck.names) ? keyless.stuck : null
   const all = [...new Set([...removable, ...config, ...sameName, ...(stuck?.names ?? [])])]
@@ -103,7 +113,7 @@ export function buildLocalNotices({ asks = [], launch = null, keyless = null, un
       if (removable.length) actions.push({ id: 'remove', label: keyless?.removing ? REMOVE_BUSY : REMOVE_ACTION, disabled: keyless?.removing === true || keyless?.filling === true })
       rows.push({
         key: `local:${KEYLESS_KIND}`, kind: KEYLESS_KIND, level: 'A', batch,
-        title: `這台電腦上有 ${all.length} 位內建通道夥伴現在不會出現在名單上`,
+        title: `這台電腦上有 ${all.length} 位背景夥伴現在不會出現在名單上`,
         lines, text: lines.join('\n'), note: dismissNote(all.length), actions, dismissible: true,
       })
     }
@@ -126,18 +136,21 @@ export function buildLocalNotices({ asks = [], launch = null, keyless = null, un
       })
     }
   }
-  return [...rows, ...notifiedRows(notified, now)]
+  return [...rows, ...notifiedRows(notified, now, friends)]
 }
 
-export function pruneDismissed(dismissed, { keyless = null, unnumberedList = null } = {}) {
+export function pruneDismissed(dismissed, { keyless = null, numberedList = null, unnumberedList = null } = {}) {
   const out = { ...readEmpty(), ...dismissed }
   if (keyless && !(keyless.removable?.length || keyless.config?.length || keyless.sameName?.length) && !keyless.stuck) out[KEYLESS_KIND] = ''
   else if (keyless) out[KEYLESS_KIND] = shrinkRecord(out[KEYLESS_KIND], [...(keyless.removable ?? []), ...(keyless.config ?? []), ...(keyless.sameName ?? []), ...(keyless.stuck?.names ?? [])])
-  if (Array.isArray(unnumberedList) && !unnumberedList.length) out[UNNUMBERED_KIND] = ''
-  else if (Array.isArray(unnumberedList)) out[UNNUMBERED_KIND] = shrinkRecord(out[UNNUMBERED_KIND], unnumberedMembers(unnumberedList))
+  if (Array.isArray(numberedList)) out[UNNUMBERED_KIND] = dropRecorded(out[UNNUMBERED_KIND], unnumberedMembers(numberedList), Array.isArray(unnumberedList) ? unnumberedMembers(unnumberedList) : [])
   return out
 }
-/** 名單縮水（有人補好、拿到編號）時，把記錄收成「記錄 ∩ 現有成員」：修好又壞的同一位不會被當成舊成員而不再提醒 */
+const dropRecorded = (recorded, fixed, stillUnnumbered) => {
+  if (!recorded) return ''
+  const done = new Set(fixed), still = new Set(stillUnnumbered)
+  return String(recorded).split(SEP).filter(m => !done.has(m) || still.has(m)).join(SEP)
+}
 const shrinkRecord = (recorded, members) => {
   if (!recorded) return ''
   const now = new Set(members)
@@ -178,7 +191,7 @@ export function createLocalNoticeStore({ reactive = x => x, storage = undefined 
   const save = () => void writeDismissed(st, store)
   return {
     st,
-    dismiss(row) { if (row && row.kind in st) { st[row.kind] = row.batch; save() } },
+    dismiss(row) { if (row && row.kind in st) { st[row.kind] = row.kind === UNNUMBERED_KIND ? sortedUnique([...String(st[row.kind] ?? '').split(SEP), ...String(row.batch ?? '').split(SEP)].filter(Boolean)).join(SEP) : row.batch; save() } },
     prune(inputs) {
       const next = pruneDismissed(st, inputs)
       let changed = false

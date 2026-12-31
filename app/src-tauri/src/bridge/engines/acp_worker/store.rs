@@ -6,6 +6,7 @@
 use crate::bridge::engines::acp_config::{WorkerCfg, WorkerKey};
 use crate::bridge::engines::rpc::Log;
 use serde_json::{json, Map, Value};
+use crate::bridge::engines::acp_client::Spent;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -20,10 +21,12 @@ struct Entry {
     protocol: String,
     command: String,
     preamble_fp: String,
+    intro: String,
+    spent: Option<Spent>,
+    compactions: Option<u64>,
 }
 
 impl Entry {
-    /// 這一筆可以給這個設定沿用嗎：協定、指令都相同（是不是同一位由鍵決定）
     fn fits(&self, cfg: &WorkerCfg) -> bool {
         self.protocol == cfg.protocol && self.command == cfg.command
     }
@@ -44,10 +47,10 @@ enum Disk {
 #[derive(Default)]
 struct Ledger {
     disk: Disk,
+    aside: HashMap<WorkerKey, (String, Spent)>,
+    aside_compactions: HashMap<WorkerKey, (String, u64)>,
     rows: HashMap<WorkerKey, Entry>,
-    /// 暫時讀不到的期間清掉的：之後讀成了也不接回來
     cleared: HashSet<WorkerKey>,
-    /// 不接回也不記對話的鍵：同一個值有兩位以上在用
     shared: HashSet<WorkerKey>,
 }
 
@@ -72,7 +75,7 @@ fn load(file: &Path) -> (Disk, HashMap<WorkerKey, Entry>, Option<String>) {
     }
     let rows = v.get("workers").and_then(Value::as_object).into_iter().flatten().filter_map(|(k, s)| {
         let g = |f: &str| s.get(f).and_then(Value::as_str).unwrap_or("").to_string();
-        Some((WorkerKey::new(k)?, Entry { session_id: g("session_id"), protocol: g("protocol"), command: g("command"), preamble_fp: g("preamble_fp") }))
+        Some((WorkerKey::new(k)?, Entry { session_id: g("session_id"), protocol: g("protocol"), command: g("command"), preamble_fp: g("preamble_fp"), intro: g("intro"), spent: s.get("spent").and_then(|v| serde_json::from_value(v.clone()).ok()), compactions: s.get("compactions").and_then(Value::as_u64) }))
     });
     (Disk::Usable, rows.collect(), None)
 }
@@ -148,9 +151,12 @@ impl Store {
         if g.shared.contains(&key) {
             return;
         }
-        let fp = g.rows.get(&key).filter(|e| e.session_id == id && e.fits(cfg)).map(|e| e.preamble_fp.clone()).unwrap_or_default();
+        let kept = g.rows.get(&key).filter(|e| e.session_id == id && e.fits(cfg)).map(|e| (e.preamble_fp.clone(), e.spent, e.compactions));
+        let intro = g.rows.get(&key).filter(|e| e.fits(cfg)).map(|e| e.intro.clone()).unwrap_or_default();
+        let (fp, spent, compactions) = kept.unwrap_or_else(|| (String::new(), g.aside.get(&key).filter(|(sid, _)| sid == id).map(|(_, n)| *n), g.aside_compactions.get(&key).filter(|(sid, _)| sid == id).map(|(_, n)| *n)));
         g.cleared.remove(&key);
-        g.rows.insert(key, Entry { session_id: id.to_string(), protocol: cfg.protocol.clone(), command: cfg.command.clone(), preamble_fp: fp });
+        g.put_aside(&key);
+        g.rows.insert(key, Entry { session_id: id.to_string(), protocol: cfg.protocol.clone(), command: cfg.command.clone(), preamble_fp: fp, intro, spent, compactions });
         self.persist(&g);
     }
 
@@ -166,13 +172,69 @@ impl Store {
         self.persist(&g);
     }
 
-    /// 清掉某個工作者的對話編號（換班接手、移除）。下次啟動時會開全新的對話
+    pub fn intro(&self, cfg: &WorkerCfg) -> String {
+        self.entry(cfg).map(|e| e.intro).unwrap_or_default()
+    }
+
+    pub fn set_intro(&self, cfg: &WorkerCfg, text: &str) {
+        let Some(key) = cfg.key() else { return };
+        let mut g = self.ledger();
+        if g.shared.contains(&key) {
+            return;
+        }
+        match g.rows.get_mut(&key).filter(|e| e.fits(cfg)) {
+            Some(e) if e.intro == text => return,
+            Some(e) => e.intro = text.to_string(),
+            None if text.is_empty() => return,
+            None => {
+                g.cleared.remove(&key);
+                g.rows.insert(key, Entry { session_id: String::new(), protocol: cfg.protocol.clone(), command: cfg.command.clone(), preamble_fp: String::new(), intro: text.to_string(), spent: None, compactions: None });
+            }
+        }
+        self.persist(&g);
+    }
+
+    pub fn spent(&self, cfg: &WorkerCfg) -> Option<(String, Spent)> {
+        self.entry(cfg).and_then(|e| Some((e.session_id, e.spent?)))
+    }
+
+    pub fn spend(&self, cfg: &WorkerCfg, id: &str, n: Spent) {
+        let Some(key) = cfg.key() else { return };
+        let mut g = self.ledger();
+        if g.shared.contains(&key) {
+            return;
+        }
+        let Some(e) = g.rows.get_mut(&key).filter(|e| e.fits(cfg) && e.session_id == id) else { return };
+        e.spent = Some(e.spent.unwrap_or_default().plus(n));
+        self.persist(&g);
+    }
+
+    pub fn compactions(&self, cfg: &WorkerCfg) -> Option<(String, u64)> {
+        self.entry(cfg).and_then(|e| Some((e.session_id, e.compactions?)))
+    }
+
+    pub fn set_compactions(&self, cfg: &WorkerCfg, id: &str, n: u64) {
+        let Some(key) = cfg.key() else { return };
+        let mut g = self.ledger();
+        if g.shared.contains(&key) {
+            return;
+        }
+        let Some(e) = g.rows.get_mut(&key).filter(|e| e.fits(cfg) && e.session_id == id) else { return };
+        let next = e.compactions.map_or(n, |old| old.max(n));
+        if e.compactions == Some(next) {
+            return;
+        }
+        e.compactions = Some(next);
+        self.persist(&g);
+    }
+
     pub fn clear(&self, cfg: &WorkerCfg) {
         let Some(key) = cfg.key() else { return };
         let mut g = self.ledger();
         if g.disk == Disk::Unread {
             g.cleared.insert(key.clone());
         }
+        g.put_aside(&key);
         if g.rows.remove(&key).is_some() {
             self.persist(&g);
         }
@@ -185,7 +247,7 @@ impl Store {
         let workers: Map<String, Value> = l
             .rows
             .iter()
-            .map(|(k, e)| (k.as_str().to_string(), json!({ "session_id": e.session_id, "protocol": e.protocol, "command": e.command, "preamble_fp": e.preamble_fp, "updated": crate::heartbeat::now_ms() })))
+            .map(|(k, e)| (k.as_str().to_string(), json!({ "session_id": e.session_id, "protocol": e.protocol, "command": e.command, "preamble_fp": e.preamble_fp, "intro": e.intro, "spent": e.spent, "compactions": e.compactions, "updated": crate::heartbeat::now_ms() })))
             .collect();
         let text = json!({ "version": VERSION, "workers": workers }).to_string();
         if let Err(e) = crate::settings::atomic::write(&self.file, text.as_bytes(), crate::settings::atomic::STATE) {
@@ -196,6 +258,17 @@ impl Store {
     /// 記一行 log（改名時檔案寫不進去的細節記在這裡，畫面只給簡短原因）
     pub fn note(&self, m: String) {
         (self.log)(m)
+    }
+}
+
+impl Ledger {
+    fn put_aside(&mut self, key: &WorkerKey) {
+        if let Some((sid, n)) = self.rows.get(key).and_then(|e| Some((e.session_id.clone(), e.spent?))) {
+            self.aside.insert(key.clone(), (sid, n));
+        }
+        if let Some((sid, n)) = self.rows.get(key).and_then(|e| Some((e.session_id.clone(), e.compactions?))) {
+            self.aside_compactions.insert(key.clone(), (sid, n));
+        }
     }
 }
 
@@ -269,4 +342,59 @@ mod tests {
         store.set_preamble_fp(&keyed("k1"), "fp9");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), ONE, "檔案沒動");
     }
+
+    #[test]
+    fn _7808_用掉的加在同一段對話_存得住_換對話換指令或撞值就不加() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join(SESSIONS_FILE);
+        std::fs::write(&file, ONE).unwrap();
+        let n = Spent { input: 1, output: 2, cache_write: 3, cache_read: 4 };
+        let store = open(&file);
+        assert_eq!(store.spent(&keyed("k1")), None, "舊帳本沒有這一欄");
+        store.spend(&keyed("k1"), "s1", n);
+        store.spend(&keyed("k1"), "別段", n);
+        store.set(&keyed("k1"), "s1");
+        store.set_preamble_fp(&keyed("k1"), "fp2");
+        let store = open(&file);
+        store.spend(&keyed("k1"), "s1", n);
+        assert_eq!(open(&file).spent(&keyed("k1")), Some(("s1".to_string(), n.plus(n))));
+        assert_eq!(open(&file).preamble_fp(&keyed("k1")), "fp2");
+        let other = WorkerCfg { command: "y".into(), ..keyed("k1") };
+        store.spend(&other, "s1", n);
+        assert_eq!((store.spent(&other), store.spent(&keyed("k1"))), (None, Some(("s1".to_string(), n.plus(n)))));
+        store.set_shared([WorkerKey::new("k1").unwrap()].into_iter().collect());
+        store.spend(&keyed("k1"), "s1", n);
+        store.set_shared(HashSet::new());
+        assert_eq!(store.spent(&keyed("k1")), Some(("s1".to_string(), n.plus(n))), "兩位共用同一個鍵時不加");
+        store.set(&keyed("k1"), "s2");
+        assert_eq!(store.spent(&keyed("k1")), None, "新對話從頭算");
+        store.set(&keyed("k1"), "s1");
+        assert_eq!(store.spent(&keyed("k1")), Some(("s1".to_string(), n.plus(n))), "放回舊對話，累積跟著回來");
+        store.clear(&keyed("k1"));
+        store.set_intro(&keyed("k1"), "前情");
+        assert_eq!(store.spent(&keyed("k1")), None);
+        store.set(&keyed("k1"), "s1");
+        assert_eq!(open(&file).spent(&keyed("k1")), Some(("s1".to_string(), n.plus(n))), "清掉之後又放回去也一樣");
+    }
+    #[test]
+    fn _6489_壓縮次數跟對話一起存_舊帳本沒有就不列_換對話不沿用() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join(SESSIONS_FILE);
+        std::fs::write(&file, ONE).unwrap();
+        let store = open(&file);
+        assert_eq!(store.compactions(&keyed("k1")), None, "舊帳本沒有這一欄");
+        store.set_compactions(&keyed("k1"), "別段", 9);
+        assert_eq!(store.compactions(&keyed("k1")), None, "不是這段對話的不記");
+        store.set_compactions(&keyed("k1"), "s1", 2);
+        store.set_compactions(&keyed("k1"), "s1", 1);
+        assert_eq!(open(&file).compactions(&keyed("k1")), Some(("s1".to_string(), 2)), "存得住，舊驅動晚寫也不倒退");
+        store.set(&keyed("k1"), "s2");
+        assert_eq!(store.compactions(&keyed("k1")), None, "新對話不沿用上一段");
+        store.set(&keyed("k1"), "s1");
+        assert_eq!(store.compactions(&keyed("k1")), Some(("s1".to_string(), 2)), "放回舊對話，次數跟著回來");
+        store.clear(&keyed("k1"));
+        store.set(&keyed("k1"), "s1");
+        assert_eq!(open(&file).compactions(&keyed("k1")), Some(("s1".to_string(), 2)), "清掉之後又放回去也一樣");
+    }
+
 }

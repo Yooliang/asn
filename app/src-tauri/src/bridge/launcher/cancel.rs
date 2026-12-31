@@ -18,7 +18,7 @@ const RELEASE_POLLS: u32 = 5;
 pub const CANCEL_CLOSED: &str = "已取消：沒進到對話的視窗已經關掉，可以重新開";
 pub const CANCEL_GONE: &str = "已經不在了";
 pub const CANCEL_NO_RECORD: &str = "這台重開過，找不到這次開窗的紀錄，請到那台確認那扇視窗";
-pub const CANCEL_NO_SESSION: &str = "這個視窗不是用預留的對話開的，這裡認不出是哪一扇，請到那台電腦處理";
+pub const CANCEL_NO_SESSION: &str = "這位夥伴開的途中沒辦法取消。開好後不需要的話，從名單關掉，或到那台電腦關掉";
 pub const CANCEL_NOT_READY: &str = "那台電腦還沒準備好確認這個視窗有沒有對上夥伴，請稍後再試";
 
 pub struct Opened {
@@ -82,6 +82,7 @@ impl Launcher {
             name
         };
         self.cancel.cancelled.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string());
+        self.forget_late(id);
         let Some(name) = name else { return };
         for _ in 0..RELEASE_POLLS {
             if !self.inflight.lock().unwrap_or_else(|e| e.into_inner()).contains(&name) {
@@ -89,6 +90,10 @@ impl Launcher {
             }
             tokio::time::sleep(std::time::Duration::from_millis(self.poll_ms)).await;
         }
+    }
+
+    pub(in crate::bridge) fn all_sent(&self) -> bool {
+        self.results.unsent().is_empty()
     }
 
     pub(super) async fn cancel_all(self: &Arc<Self>, pending: &Value) {
@@ -115,9 +120,7 @@ impl Launcher {
         let why = if code == "no_record" { format!(" {detail}") } else { String::new() };
         self.log.line(&format!("launch cancel {} by={} -> {code}{why}", log_id(&id), log_id(&by)));
         let body = json!({ "id": id, "outcome": kind, "detail": detail });
-        if let Err(e) = self.relay.api("launch_cancel_result", Some(body)).await {
-            self.log.line(&format!("launch_cancel_result failed id={}: {e}", log_id(&id)));
-        }
+        self.results.report("launch_cancel_result", body).await;
     }
 
     async fn decide_cancel(self: &Arc<Self>, id: &str) -> Unmatched {

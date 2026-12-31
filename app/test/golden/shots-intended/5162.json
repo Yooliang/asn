@@ -1,0 +1,12 @@
+{
+  "reason": "#5162 通知設定的「卡住」多一列「夥伴有信沒處理完」，下面的「給設備的信沒送到」往下移一列；只有手機與窄版設定的通知頁不同。",
+  "scenarios": [
+    "list-set-narrow-notices-aero",
+    "list-set-narrow-notices-line",
+    "list-set-narrow-notices-modern",
+    "m-set-notices-360",
+    "m-set-notices-aero",
+    "m-set-notices-line",
+    "m-set-notices-modern"
+  ]
+}

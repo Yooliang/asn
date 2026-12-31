@@ -1,29 +1,14 @@
-// 開新夥伴「每個廠牌自動用最好的開法」（#2354）：使用者只選廠牌，開法由這裡決定；手機（m.js）與電腦版（list.js）共用這一份。
-// 純邏輯，node 與瀏覽器都能跑；不碰 DOM、不碰 Tauri。
+import { t } from '../i18n/t.mjs'
 import { customRunOptions, runOptions } from './model-catalog.mjs'
 import { STATE } from '../device/device-state.mjs'
 
-/** 廠牌卡右邊的短標示。優先順序：尚未安裝 ＞ 尚未登入 ＞ 無終端畫面（反灰的原因比一般屬性重要） */
-export const BADGE_TEXT = Object.freeze({ missing: '尚未安裝', loggedOut: '尚未登入', noTerm: '無終端畫面' })
+export const BADGE_TEXT = Object.freeze({ missing: '尚未安裝', loggedOut: '尚未登入', noTerm: '無終端畫面', term: '終端畫面' })
 
-/**
- * 廠牌 → 開法（擁有者 #2354 定案，對照表）：
- *   Claude、Codex          → 'term'（開在 ASN 終端，可以看畫面）
- *   Gemini、Grok           → 'acp'（背景通道，沒有終端畫面，收到信才起來）
- *   DeepSeek、MiniMax 等只能經 pi 的廠牌 → 'pi'（用 pi 開，帶提供者與模型）
- *   目錄外的自訂設定        → 照那台回報的 mode（背景＝acp，其餘＝term）
- * Gemini、Grok 的「asn終端（原生 cli）」收不到信，不再當作開法。
- */
 export const AUTO_RUN = Object.freeze({ claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp' })
 
-/**
- * 這個廠牌這次要用哪種開法。row：廠牌列（目錄列、或 launchVendorCards／本機廠牌列）。
- * ctx：{ local（選的是這台電腦）, piInstalled（偵測到 pi）, piReady（ASN 能帶提供者與模型開 pi，且這家在 pi 有模型）, piWhy（經 pi 不能用時，pi 自己給的原因） }
- * 回 { run: 'term'|'acp'|'pi'|null, profile, ok, why }；ok＝這個開法現在能用，不能用時 why 是給使用者看的白話。
- */
 export function autoRunFor(row, { local = false, piInstalled = false, piReady = false, piWhy = '' } = {}) {
   if (!row) return { run: null, profile: '', ok: false, why: '' }
-  if (!row.channels) {   // 目錄外的自訂設定：只看 mode
+  if (!row.channels) {
     const c = customRunOptions(row)
     return { run: c.selected, profile: row.profileId ?? row.id ?? '', ok: true, why: '' }
   }
@@ -49,22 +34,36 @@ export function localLaunchRequest(auto, { name = '', cwd = '', firstMessage = '
 
 export function launchBadge(row, { loggedOut = false } = {}) {
   if (row?.installed === false) return { text: BADGE_TEXT.missing, disabled: true, kind: 'missing' }
-  if (loggedOut) return { text: BADGE_TEXT.loggedOut, disabled: false, kind: 'loggedOut' }
-  if (row?.channels && row.mode === 'background') return { text: BADGE_TEXT.noTerm, disabled: false, kind: 'noTerm' }   // 自訂設定（沒有 channels）不加標示
-  return { text: '', disabled: false, kind: '' }
+  if (loggedOut) return { text: BADGE_TEXT.loggedOut, disabled: true, kind: 'loggedOut' }
+  if (!row?.channels) return { text: '', disabled: false, kind: '' }
+  if (row.mode === 'background') return { text: BADGE_TEXT.noTerm, disabled: false, kind: 'noTerm' }
+  return { text: BADGE_TEXT.term, disabled: false, kind: 'term' }
 }
 
-/** 一串廠牌列 → 帶 badge（{ text, disabled }）與 disabled 的卡片。loggedOut：{ 廠牌 id: true } */
-export const vendorCards = (rows, { loggedOut = {} } = {}) => (Array.isArray(rows) ? rows : []).map(r => {
-  const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true })
-  return { ...r, badge, disabled: badge.disabled }
-})
+const BADGE_RANK = Object.freeze({ loggedOut: 1, missing: 2, blocked: 3 })
 
-/** 偵測得到登入狀態的廠牌：Gemini 沒有可靠的偵測方式，永遠不標「尚未登入」 */
+export const sortVendorCards = cards => cards
+  .map((card, at) => ({ card, at, rank: BADGE_RANK[card.badge?.kind] ?? 0 }))
+  .sort((a, b) => a.rank - b.rank || a.at - b.at)
+  .map(x => x.card)
+
+const BLOCKED_BADGE = Object.freeze({ text: '', disabled: true, kind: 'blocked' })
+
+export const vendorCards = (rows, { loggedOut = {}, runOf = null } = {}) => sortVendorCards((Array.isArray(rows) ? rows : []).map(r => {
+  const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true || r.piLoggedOut === true })
+  if (badge.disabled) return { ...r, badge, disabled: true, why: '' }
+  const run = runOf?.(r)
+  if (!run || run.ok) return { ...r, badge, disabled: false, why: '' }
+  return { ...r, badge: BLOCKED_BADGE, disabled: true, why: run.why }
+}))
+
+export const noVendorNote = cards => (cards.length && cards.every(c => c.disabled) ? t('launch.no_provider') : '')
+
 export const LOGIN_KNOWN_VENDORS = Object.freeze(['claude', 'codex', 'grok'])
 const OUT_STATES = [STATE.INSTALLED_LOGGED_OUT, STATE.LOGGED_OUT]
 
-/** 本機：ai_cli_status 的結果（{ 工具代號: { login } }，login＝in／out／unknown）→ { 廠牌 id: true }；只認 claude、codex */
+export const signedInByCli = row => row?.login === 'in' || row?.login === 'not_needed'
+
 export function loggedOutFromCli(status) {
   const out = {}
   for (const id of ['claude', 'codex']) if (status?.[id]?.login === 'out') out[id] = true

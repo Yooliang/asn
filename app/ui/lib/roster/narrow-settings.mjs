@@ -10,11 +10,11 @@ import { GUIDE_ENTRY_LABEL, phoneGuide } from '../mobile/mobile-guides.mjs'
 export const NARROW_PANEL_LAYOUT = 'stack'
 
 const ALL_KEYS = SETTING_CATS.map(c => c.key)
-const capsOf = phone => (phone === true ? capsAndroid : capsDesktop)
+const capsOf = ({ phone = false, caps = null } = {}) => caps ?? (phone === true ? capsAndroid : capsDesktop)
 
-export const narrowSettingKeys = ({ phone = false } = {}) => catsFor(capsOf(phone), ALL_KEYS)
+export const narrowSettingKeys = (ctx = {}) => catsFor(capsOf(ctx), ALL_KEYS)
 
-export const wideSettingCats = ({ phone = false } = {}) => (phone === true ? SETTING_CATS.filter(c => narrowSettingKeys({ phone }).includes(c.key)) : SETTING_CATS)
+export const wideSettingCats = (ctx = {}) => SETTING_CATS.filter(c => narrowSettingKeys(ctx).includes(c.key))
 
 export const widePhonePanelProps = ({ phone = false, peerVerify = null, caps = null } = {}) => Object.freeze(phone === true ? { phone: true, peerVerify, caps } : { caps })
 
@@ -23,7 +23,7 @@ export const peerVerifyPanel = ({ paneOnly, view, active, tabId, cat, dev, narro
   return { catKey: view === 'chat' && active === tabId ? cat : '', dev }
 }
 
-export const narrowOnlySettingKeys =({ phone = false } = {}) => narrowSettingKeys({ phone }).filter(key => !MOBILE_SETTING_KEYS.includes(key))
+export const narrowOnlySettingKeys = (ctx = {}) => narrowSettingKeys(ctx).filter(key => !MOBILE_SETTING_KEYS.includes(key))
 
 const isNarrowOnly = (page, ctx) => page?.kind === 'setting' && narrowOnlySettingKeys(ctx).includes(page.cat)
 

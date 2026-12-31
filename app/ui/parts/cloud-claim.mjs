@@ -44,6 +44,7 @@ const AsnCloudClaimBody = {
       <asn-status v-if="st.copyFail" kind="fail" :text="st.copyFail"></asn-status>
       <asn-status v-if="!st.bind && !st.vendor && st.msg" kind="fail" :text="st.msg"></asn-status>
     </template>
+    <asn-status v-else-if="st.stage === 'joined'" kind="ok" :text="st.joinedText"></asn-status>
     <template v-else-if="confirming">
       <p class="cc-lead">{{ T.confirmLead }}</p>
       <dl class="cc-req">
@@ -82,6 +83,7 @@ const AsnCloudClaimBody = {
         <asn-button class="cc-copy" @click="flow.copy()">{{ st.copied ? T.copied : T.copy }}</asn-button>
         <asn-button level="primary" class="cc-next" :disabled="!st.bind && !st.vendor" @click="flow.next()">{{ T.next }}</asn-button>
       </template>
+      <asn-button v-else-if="st.stage === 'joined'" level="primary" class="cc-done" @click="flow.hide()">{{ T.finish }}</asn-button>
       <template v-else>
         <asn-button class="cc-prev" :disabled="joining" @click="flow.prev()">{{ T.prev }}</asn-button>
         <asn-button class="cc-read" :disabled="confirming" @click="flow.paste()">{{ T.read }}</asn-button>
@@ -150,15 +152,15 @@ const AsnCloudChannelsBody = {
 export const AsnCloudClaim = {
   name: 'AsnCloudClaim',
   components: { AsnDialog, AsnCloudClaimBody, AsnCloudChannelsBody },
-  props: { flow: { type: Object, required: true } },
+  props: { flow: { type: Object, required: true }, layout: { type: String, default: 'split' } },
   setup(props) {
     const { computed } = globalThis.Vue
     return { st: computed(() => props.flow.state), ps: computed(() => props.flow.partners?.state ?? { open: false }), T: CLAIM_TEXT, C: CHANNEL_TEXT }
   },
   template: `<template v-if="st.open">
-    <asn-dialog layout="split" class="cc-modal" :title="T.title" initial-focus=".cc-box" @close="flow.hide()"><asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body></asn-dialog>
+    <asn-dialog :layout="layout" show-title class="cc-modal" :title="T.title" :backdrop-close="layout !== 'stack' || st.stage === 'joined' || st.page !== 'code' || !st.boxes.some(Boolean)" initial-focus=".cc-box" @close="flow.hide()"><asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body></asn-dialog>
   </template>
   <template v-if="ps.open">
-    <asn-dialog layout="split" :title="C.title" initial-focus=".cch-bring, .cch-input, .cch-copy" @close="flow.partners.hide()"><asn-cloud-channels-body :flow="flow.partners"></asn-cloud-channels-body></asn-dialog>
+    <asn-dialog :layout="layout" show-title :title="C.title" :backdrop-close="layout !== 'stack' || ps.stage !== 'naming'" initial-focus=".cch-bring, .cch-input, .cch-copy" @close="flow.partners.hide()"><asn-cloud-channels-body :flow="flow.partners"></asn-cloud-channels-body></asn-dialog>
   </template>`,
 }

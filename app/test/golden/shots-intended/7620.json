@@ -1,0 +1,8 @@
+{
+  "reason": "#7642 檢查更新失敗時不再顯示英文原文：「檢查失敗：command update_check not found」改成一句白話，少一行，下面的按鈕跟著往上移。",
+  "scenarios": [
+    "list-set-narrow-update-aero",
+    "list-set-narrow-update-line",
+    "list-set-narrow-update-modern"
+  ]
+}

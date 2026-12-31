@@ -21,7 +21,7 @@ const state = launch => ({
   accounts: { list: [], current: null, remote: { devices: [], list: [] } },
   devices: [],
 })
-const mount = launch => mountComponent(SettingsPanel, { st: state(launch), catKey: 'launch' })
+const mount = launch => mountComponent(SettingsPanel, { st: state(launch), catKey: 'security' })
 const names = m => m.findAll('.launch-cwd-list:not(.suggest) .launch-cwd-path').map(e => e.textContent.trim())
 
 test('清單：一列一個資料夾、每列一顆「移除」，沒有文字框', () => {
@@ -77,7 +77,7 @@ test('建議資料夾：只列最近用過、還不在清單裡的（Windows 斜
   assert.deepEqual(localCwds(['/home/happynas/probe-claude', 'D:\\demo'], 'windows'), ['D:\\demo'], '本機精靈下拉同樣濾掉異系統已記錄路徑')
   assert.match(jsSource('ui/pages/list/list.js'), /suggestCwds\(launchPrefs\.cwdAllow, launchPrefs\.recentCwd, 3, platformOf\(info\.node\)\)/, '設定頁建議傳入本機平台')
   assert.match(jsSource('ui/pages/list/partner-dialog.mjs'), /localCwds\(launchPrefs\.recentCwd, platformOf\(info\.node\)\)/, '本機精靈下拉傳入本機平台濾異系統路徑')
-  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /if \(partnerDlg\.node === info\.node\) Object\.assign\(launchPrefs, bumpRecentCwd/, '在別台開夥伴不把那台的路徑記進本機 recentCwd')
+  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /if \(local\) \{[\s\S]*void saveLaunchPrefs\(prefs => \(\{ recentCwd: bumpRecentCwd\(prefs, cwd\)\.recentCwd \}\)\)[\s\S]*\} else \{\s*const body = remoteLaunchRequest\(/, '在別台開夥伴不把那台的路徑記進本機 recentCwd')
   assert.equal(hasCwd(['D:\\Work'], 'd:/work/'), true)
   assert.equal(hasCwd(['D:\\Work'], 'D:\\other'), false)
 })
@@ -92,6 +92,7 @@ test('接線：list.js 的三個動作走後端指令、失敗原文進 log 並�
   assert.match(js, /launchCwdMsg\.value = `加入資料夾沒有成功：/)
   assert.match(js, /console\.info\('\[ASN\] 移除工作資料夾'/)
   assert.match(rd('ui/lib/core/tauri.mjs'), /launchCwdRemove: cwd => invoke\('launch_cwd_remove', \{ cwd \}\)/)
+  assert.match(rd('ui/lib/core/tauri.mjs'), /launchCwdAdd: cwd => invoke\('launch_cwd_add', \{ cwd \}\)/)
   assert.match(srcModule('lib.rs'), /launch_cwd_candidates, launch_cwd_browse, launch_cwd_remove,/)
 })
 

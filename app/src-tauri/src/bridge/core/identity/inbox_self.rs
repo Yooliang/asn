@@ -4,7 +4,7 @@ use crate::partner::bind::Claimed;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-const INBOX_WORKER_ID: &str = "asn-inbox";
+pub const INBOX_WORKER_ID: &str = "asn-inbox";
 
 pub struct InboxSelf {
     identity: Identity,
@@ -41,6 +41,13 @@ impl InboxSelf {
         self.save(now, log);
         self.claim(api, windows, now, log).await;
         self.report(api, windows, now, log).await;
+    }
+
+    pub fn who(&self, address: &str) -> Option<PartnerId> {
+        match resolved_in(&self.identity.directory, None, address) {
+            Resolve::One(id) => Some(id).filter(|id| !self.identity.is_fleeting(id)),
+            _ => None,
+        }
     }
 
     fn load(&self, now: u64, log: &(dyn Fn(&str) + Sync)) {

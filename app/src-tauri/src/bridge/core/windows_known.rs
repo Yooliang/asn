@@ -1,5 +1,6 @@
-//! Core：視窗資料、認得的夥伴、重開後等它接回的信。
 use super::*;
+
+const RETURN_SETTLE_MS: u64 = 3_000;
 
 pub(super) type WindowProbe = Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>;
 
@@ -46,17 +47,15 @@ impl Core {
             } else {
                 self.known.note_mode(&session, &perm);
             }
+            self.known.note_home(&session, &id, &cwd);
             self.known.set_facts(&id, super::known::WindowFacts { session, cwd, asn_opened, perm, hidden });
         }
+        self.note_codex_facts();
     }
 
-    /// 名單更新：記下看得到的視窗；這次收發室跑著的期間看過、現在不見的，先記下不見的時間（寄給它的信照原本的做法立刻退回），
-    /// 收發室繼續跑過 FORGET_AFTER_MS 它都沒回來，才當成本人關掉、從存檔拿掉。關機時視窗比收發室早結束，收發室活不到那時候，名字會留著
     pub(super) fn note_known_windows(&mut self, now: u64) {
-        // 只能自己收信的視窗不記進「認得的夥伴」：它結束後信照一般規則退回，重開收發室也不會當成「還沒接回來」留信
         let rows: Vec<(String, String, Option<PartnerId>)> = self.roster.iter().filter(|w| w.name != self.cfg.mailbox_name && !w.is_self_pull()).map(|w| (w.name.clone(), w.engine.clone(), w.partner_id.clone())).collect();
         let here: HashSet<PartnerId> = rows.iter().filter_map(|(.., id)| id.clone()).collect();
-        // 剛關掉的：這一輪名單還有它就繼續略過（關閉成功到名單掃不到之間的空檔），沒有了或過 120 秒就移出
         self.just_closed.sweep(|id| here.contains(id), now);
         let gone: Vec<PartnerId> = self.seen_run.iter().filter(|id| !here.contains(id)).cloned().collect();
         for id in gone {
@@ -86,8 +85,10 @@ impl Core {
             if self.just_closed.contains(id) {
                 continue;
             }
-            self.missing.remove(id);
-            self.seen_run.insert(id.clone());
+            let returned = self.missing.remove(id).is_some();
+            if self.seen_run.insert(id.clone()) || returned {
+                self.retry_at = Some(now + RETURN_SETTLE_MS);
+            }
             if !self.identity.is_unreported(id) {
                 self.known.touch(id, n, e, now);
             }
@@ -101,6 +102,7 @@ impl Core {
         let live: Vec<String> = self.roster.iter().map(|w| w.name.clone()).collect();
         self.known.assign_all(&live);
         self.note_window_facts();
+        self.note_seats();
         if let Err(e) = self.known.save_if_dirty(&self.cfg.work_dir.join(super::known::KNOWN_FILE), now) {
             self.log.line(&format!("known-partners.json save failed: {e}"));
         } else if let Some(ops) = &self.partner_ops {
@@ -137,7 +139,35 @@ impl Core {
         who.iter().find(|w| self.awaiting.contains_key(w)).or_else(|| who.first()).cloned()
     }
 
-    /// 先留著這封信（留在後台信箱，不 ack）。回 false＝這個夥伴已經留了太多封（或目錄查不到代號），這封照原本的做法退回
+    pub(super) fn meant_and_open(&self, m: &Mail) -> Option<PartnerId> {
+        let meant = m.meant.as_ref()?;
+        let taken = m.to_agent.as_deref().is_some_and(|t| self.partner_at(t).is_some());
+        (!taken && self.window(Some(meant)).is_some()).then(|| meant.clone())
+    }
+
+    pub(super) fn owner_waits(&self, m: &Mail, who: &[PartnerId]) -> bool {
+        let sealed = self.known.archived_ids();
+        let since = m.sent_ms.or_else(|| self.await_first.get(&m.id).copied()).unwrap_or(self.now);
+        super::super::mail::is_person_mail(m) && who.iter().any(|id| !sealed.contains(id)) && self.now.saturating_sub(since) < AWAIT_GRACE_MS
+    }
+
+    pub(super) fn cut_waits(&self, id: &str, who: &[PartnerId]) -> bool {
+        let sealed = self.known.archived_ids();
+        self.cut_short(id) && who.iter().any(|p| !sealed.contains(p))
+    }
+
+    pub(super) fn owner_unreachable(&self, m: &Mail, who: &[PartnerId], shown: &str) -> Option<String> {
+        let sealed = self.known.archived_ids();
+        if !super::super::mail::is_person_mail(m) || who.iter().all(|id| sealed.contains(id)) {
+            return None;
+        }
+        Some(if self.owner_waits(m, who) {
+            format!("「{shown}」沒有開著，先留著的訊息已經滿了（{AWAIT_MAIL_MAX} 則），這一則沒有送到。叫醒它之後請再傳一次。")
+        } else {
+            format!("「{shown}」{} 小時都沒有開，先留著的這一則沒有送到。叫醒它之後請再傳一次。", AWAIT_GRACE_MS / 3_600_000)
+        })
+    }
+
     pub(super) fn hold_for_return(&mut self, who: &[PartnerId], id: &str) -> bool {
         let Some(key) = self.return_holder(who) else {
             return false;
@@ -153,12 +183,16 @@ impl Core {
                 self.await_first.clear();
             }
             self.await_first.entry(id.into()).or_insert(self.now);
-            let why = if who.iter().any(|w| self.mux_lost.contains(w)) {
+            let why = if self.cut_short(id) {
+                "window closed halfway through it, not back yet"
+            } else if who.iter().any(|w| self.mux_lost.contains(w)) {
                 "terminal service went down, not back yet"
             } else if who.iter().any(|w| self.mux_pending.contains(w)) {
                 "window just disappeared (service may be down or it exited), checking"
-            } else {
+            } else if self.not_seen_since_restart(who) {
                 "window not back yet after restart"
+            } else {
+                "partner is not open, owner's message"
             };
             self.log.line(&format!("id={id} to={shown}: {why}, kept in inbox (waiting up to {} h)", AWAIT_GRACE_MS / 3_600_000));
         }
@@ -176,9 +210,8 @@ impl Core {
         if !self.awaiting_told.insert(told.clone()) {
             return;
         }
-        let lost = who.iter().any(|id| self.mux_lost.contains(id));
+        let (lost, cut) = (who.iter().any(|id| self.mux_lost.contains(id)), self.cut_short(&m.id));
         if who.iter().any(|id| self.mux_pending.contains(id)) && !lost {
-            // 還沒確定：可能服務剛掛，也可能夥伴自己結束了（下一輪監看就知道，接著送出或退回）。不先說服務中斷
             self.awaiting_told.remove(&told);
             return;
         }
@@ -189,7 +222,9 @@ impl Core {
         }
         let target = self.shown_of(&holder);
         let text = if lost {
-            format!("「{target}」所在的共用終端服務中斷了，正在接回；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
+            crate::i18n::text("zh-Hant", "mail.held_lost", &[("name", &target), ("hours", &(AWAIT_GRACE_MS / 3_600_000).to_string())])
+        } else if cut {
+            crate::i18n::text("zh-Hant", "mail.held_cut", &[("name", &target), ("hours", &(AWAIT_GRACE_MS / 3_600_000).to_string())])
         } else {
             format!("「{target}」在收發室重開前有在線，還沒接回來；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
         };

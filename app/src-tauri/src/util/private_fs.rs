@@ -42,6 +42,34 @@ pub(crate) fn create_dir_all(d: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(d)
 }
 
+pub(crate) fn open_append(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.create(true).read(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)
+}
+
+pub(crate) fn append_line_durable(path: &Path, line: &str) -> std::io::Result<()> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    let mut f = open_append(path)?;
+    let mut last = [b'\n'];
+    if f.seek(SeekFrom::End(0))? > 0 {
+        f.seek(SeekFrom::End(-1))?;
+        f.read_exact(&mut last)?;
+    }
+    let torn = if last == [b'\n'] { "" } else { "\n" };
+    f.write_all(format!("{torn}{line}\n").as_bytes())?;
+    f.sync_all()
+}
+
+pub(crate) fn is_leftover(file: &str) -> bool {
+    file.rsplit('.').next() == Some("tmp")
+}
+
 pub(crate) fn write_private_new(path: &Path, text: &[u8]) -> std::io::Result<bool> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let tmp = PathBuf::from(format!("{}.{}.{}.link", path.display(), std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
@@ -66,9 +94,32 @@ pub(crate) fn restrict_dir(d: &Path) {
 #[cfg(not(unix))]
 pub(crate) fn restrict_dir(_: &Path) {}
 
+#[cfg(any(windows, test))]
+fn qualified(user: &str, domain: &str) -> Option<String> {
+    match (user, domain) {
+        ("", _) => None,
+        (u, "") => Some(u.into()),
+        (u, d) => Some(format!(r"{d}\{u}")),
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn windows_account() -> Option<String> {
+    let var = |k| std::env::var(k).unwrap_or_default();
+    qualified(&var("USERNAME"), &var("USERDOMAIN"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 給_windows_的帳號一律帶上電腦或網域名() {
+        assert_eq!(qualified("amy", "amy").as_deref(), Some(r"amy\amy"), "電腦跟使用者同名時，只寫 amy 會被認成整台電腦");
+        assert_eq!(qualified("amy", "CORP").as_deref(), Some(r"CORP\amy"));
+        assert_eq!(qualified("amy", "").as_deref(), Some("amy"));
+        assert_eq!(qualified("", "CORP"), None);
+    }
 
     #[cfg(unix)]
     fn mode(p: &Path) -> u32 {

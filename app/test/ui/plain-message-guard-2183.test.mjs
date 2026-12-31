@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { KNOWN_PEER_FAILED_TEXT, plainMessage } from '../../ui/lib/notice/plain-errors.mjs'
+import { KNOWN_PEER_FAILED_TEXT, plainMessage, SERVER_BUSY_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
 
 const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
 
@@ -104,4 +104,13 @@ test('plainMessage 第二個參數：取不到文字才用呼叫端給的後備�
   assert.equal(plainMessage('這支手機沒有中文語音', '語音合成失敗'), '這支手機沒有中文語音')
   assert.equal(plainMessage(undefined, ''), KNOWN_PEER_FAILED_TEXT)
   assert.equal(plainMessage(undefined, undefined), KNOWN_PEER_FAILED_TEXT)
+})
+
+test('後台只回代碼時說白話，不把「動作名 HTTP 503 代碼」放上畫面', () => {
+  for (const raw of ['tts_voices HTTP 503', 'tts_voices HTTP 503 tts_disabled', 'set_name HTTP 500 internal', '[web:failed] launchers HTTP 502']) assert.equal(plainMessage(new Error(raw), '後備'), SERVER_BUSY_TEXT, raw)
+  for (const raw of ['tts_voices HTTP 429 rate_limited', 'set_name HTTP 409 name_taken']) {
+    assert.equal(plainMessage(raw, '名字沒有存進去'), '名字沒有存進去', raw)
+    assert.equal(plainMessage(raw), KNOWN_PEER_FAILED_TEXT, raw)
+  }
+  for (const said of ['照片上傳失敗（HTTP 503）', 'send HTTP 409 busy：這個視窗還有一個操作在進行中']) assert.equal(plainMessage(said), said, '帶中文說明的照原樣')
 })

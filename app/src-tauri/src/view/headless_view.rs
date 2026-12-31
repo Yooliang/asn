@@ -40,7 +40,7 @@ impl PortShell for HeadlessShell {
     fn set_watching(&self, on: bool, id: &str, (who, window, _stop, typing, _partner): Watch) {
         let what = if typing { "看畫面並打字" } else { "看畫面" };
         self.log.line(&if on {
-            format!("view {id}: 「{who}」開始在「{window}」{what}；要馬上停止，執行 asn-bridge remote off")
+            format!("view {id}: 「{who}」開始在「{window}」{what}；要停止，到手機或電腦版 ASN 的「設定 → 安全性」關掉「允許我的其他設備」開頭的那一項，這台約一分鐘內跟上")
         } else {
             format!("view {id}: 「{who}」在「{window}」的{what}結束了")
         });
@@ -104,7 +104,7 @@ impl view_poll::ViewPollHost for HeadlessPollHost {
     }
     fn key_changed(&self, _node: &str, sign_pub: &str) {
         self.log.line(&format!(
-            "view: 有一台設備的金鑰和這台記住的不一樣（指紋 {}），已拒絕它看畫面與打字，也通知了你的其他設備。無視窗版沒有「重新認這台」的操作，所以會一直拒絕；如果你沒有重裝過那台，請到設備清單檢查",
+            "view: 有一台設備的金鑰和這台記住的不一樣（指紋 {}），已拒絕它看畫面與打字，也通知了你的其他設備。無視窗版沒有「重新認這台」的操作；如果是你重裝了那台，把它的 ASN 更新到最新版、登入同一個帳號再連一次，就會自動認得；不是的話，請檢查登入帳號的安全",
             device_id::fp_grouped(sign_pub)
         ));
     }
@@ -129,7 +129,7 @@ pub async fn serve<H: view_poll::ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, 
         if verdict.is_ok() {
             break;
         }
-        crate::view_wake::wait_next(std::time::Duration::from_secs(crate::view_wake::POLL_INTERVAL_SECS), &wake).await;
+        crate::view_wake::wait_next(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(crate::view_wake::POLL_INTERVAL_SECS), &wake, &mut crate::poll_pace::PollWatch::still()).await;
     }
     let (r, d, h) = (relay.clone(), data_dir.clone(), host.clone());
     let publish = tokio::spawn(async move {

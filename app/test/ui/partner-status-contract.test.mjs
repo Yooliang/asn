@@ -100,7 +100,7 @@ test('標成「外部來源」的別名，橋不能送（送了就該改標成�
 })
 
 test('掃描有抓到東西：數量對得上（掃描規則壞掉不會兩邊都空集合照綠）', () => {
-  assert.deepEqual([...sent.keys()].sort(), ['busy', 'idle', 'limit', 'login-required', 'quota', 'running', 'stopped', 'waiting'])
+  assert.deepEqual([...sent.keys()].sort(), ['busy', 'idle', 'limit', 'login-required', 'quota', 'running', 'stopped', 'unknown', 'waiting'])
   for (const must of ['login-required', 'quota', 'limit', 'stopped', 'waiting', 'running']) assert.ok(sent.has(must), `要抓到：${must}`)
 })
 
@@ -113,9 +113,11 @@ test('固定斷言：roster_status 一定抓得到的值（從 Rust 那支函式
   assert.ok(!got.has('unavailable'), 'Health::Unavailable 不會進名單（listed() 會把它藏掉），不能算「橋會送」')
 })
 
-test('每個對照到的畫面狀態都有登記屬性；橋送的值沒有一個會變成「狀態不明」', () => {
+test('每個對照到的畫面狀態都有登記屬性；橋送的值只有明說讀不到的 unknown 會變成「狀態不明」（#4488）', () => {
   for (const [raw, v] of Object.entries(RAW_STATUS)) assert.ok(SCREEN_STATUS[v.to], `${raw} → ${v.to} 沒有畫面狀態屬性`)
-  for (const v of sent.keys()) assert.notEqual(RAW_STATUS[v]?.to, 'unknown', v)
+  for (const v of sent.keys()) if (v !== 'unknown') assert.notEqual(RAW_STATUS[v]?.to, 'unknown', v)
+  assert.deepEqual(RAW_STATUS.unknown, { to: 'unknown', text: STATUS_LABEL.unknown, origin: 'bridge' })
+  assert.equal(sent.get('unknown'), 'codex.rs')
 })
 
 test('整個 ui/ 不再有第二份夥伴狀態字表：每一份「線上／忙碌／…」字表都要從 partner-status.mjs 取', () => {

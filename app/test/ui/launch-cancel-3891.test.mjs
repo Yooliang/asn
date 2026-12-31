@@ -7,7 +7,7 @@ import { cancelLaunch, trackLaunch } from '../../ui/lib/mobile/launch-track.mjs'
 import { LAUNCH_ACTION_TEXT, isFinalLaunch, launchStage, withReached } from '../../ui/lib/launch/launch-stage.mjs'
 import { applyLaunchStuck } from '../../ui/lib/partner/partner.mjs'
 import { collectLaunchFailures } from '../../ui/lib/partner/partner-launch-notify.mjs'
-import { makeMobileLaunchApi, transport } from '../../ui/lib/core/tauri.mjs'
+import { desktopExtras, makeMobileLaunchApi } from '../../ui/lib/core/tauri.mjs'
 import { host, setHost } from '../../ui/lib/core/host.mjs'
 import { TRANSPORT_METHODS } from '../../ui/shells/transports.mjs'
 
@@ -121,6 +121,15 @@ test('#3891 發起端取消：已取消的暫時列拿掉，背景不跳失敗�
   assert.equal(collectLaunchFailures([{ ...row, cancel_outcome: 'refused' }], tracks).length, 1)
 })
 
+test('#6856 遠端回報開啟失敗：開啟中那一列收掉，提示照舊一次，沒結果與同名別列不動', () => {
+  const pending = [{ id: 'pending:Q:1', node: 'Q', agent: '小書' }, { id: 'pending:Q:2', node: 'Q', agent: '小書' }, { id: 'pending:Q:3', node: 'Q', agent: '小明' }]
+  const tracks = [{ id: ID, pendingId: 'pending:Q:1', name: '小書' }, { id: 'L2', pendingId: 'pending:Q:3', name: '小明' }]
+  const failed = { id: ID, status: 'failed', detail: '開不起來' }
+  assert.deepEqual(applyLaunchStuck(pending, tracks, [failed, { id: 'L2', status: 'unconfirmed', detail: '還沒收到回報' }]).map(p => p.id), ['pending:Q:2', 'pending:Q:3'])
+  assert.equal(collectLaunchFailures([failed], tracks).length, 1, '失敗提示照舊跳一次')
+  assert.deepEqual(applyLaunchStuck(pending, tracks, [{ id: ID, status: 'taken' }]).map(p => p.id), pending.map(p => p.id), '還沒結果不收')
+})
+
 test('#3891 發起端取消：手機走要本人簽章的指令，傳輸清單兩邊都要有這個方法', async () => {
   const calls = []
   const api = makeMobileLaunchApi(async (cmd, args) => { calls.push([cmd, args]); return { ok: true } })
@@ -131,7 +140,7 @@ test('#3891 發起端取消：手機走要本人簽章的指令，傳輸清單�
   const origHost = host
   setHost({ ...origHost, invoke: async (cmd, args) => { deskCalls.push([cmd, args]); return { ok: true } } })
   try {
-    await transport.launchCancel(ID)
+    await desktopExtras.launchCancel(ID)
   } finally { setHost(origHost) }
   assert.deepEqual(deskCalls, [['relay_launch_cancel', { id: ID }]])
 })

@@ -1,7 +1,4 @@
-// 換新設備處理舊設備（20261124210000_device_replace.sql，#1860 H）。
-// 1. 靜態：新函式 security definer、search_path 空、只授權 service_role；回復檔把 set_node_platform 換回上一版本體；沒有裸寫在線門檻。
-// 2. 實跑（pglite；寄通知的 asn_relay_send_notice 用替身，只記「寄了什麼」）：候選規則、只通知一次、只在平台空變有值時觸發、
-//    通知丟例外不影響回報平台、取代／不取代的效果與冪等、別人的節點被擋、回復後回到上一版。
+import { closeAtEnd, fastPGlite, track } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -9,6 +6,8 @@ import fs from 'node:fs'
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const MIG = rd('migrations/20261124210000_device_replace.sql')
 const DOWN = rd('rollback/20261124210000_device_replace_down.sql')
+const ONCE = rd('migrations/20261225020000_device_replace_removed_new.sql')
+const ONCE_DOWN = rd('rollback/20261225020000_device_replace_removed_new_down.sql')
 const PLAT = rd('migrations/20261102170000_node_platform_phone.sql')
 const WINDOW = rd('migrations/20261123120000_online_window.sql')
 const LABEL = rd('migrations/20261124100000_unnamed_device_label.sql')
@@ -57,18 +56,17 @@ test('靜態：回復檔把 set_node_platform 換回上一版本體，drop 新�
   assert.ok(DOWN.indexOf('create or replace function public.asn_relay_set_node_platform(') < DOWN.indexOf('drop function if exists relay.new_device_check'))
 })
 
-let PGlite = null
-try { ({ PGlite } = await import('@electric-sql/pglite')) } catch { /* 沒裝就略過實跑 */ }
+const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
+closeAtEnd()
 
 const U1 = '11111111-1111-1111-1111-111111111111'
 const U2 = '22222222-2222-2222-2222-222222222222'
 const T1 = 'aaaaaaaa-1111-1111-1111-111111111111'
 const T2 = 'bbbbbbbb-2222-2222-2222-222222222222'
 
-async function boot({ down = false } = {}) {
-  const db = new PGlite()
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+async function boot({ down = false, once = ONCE } = {}) {
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, status text default 'active', features jsonb);
     create table relay.nodes(id text primary key, name text, owner_user uuid, tenant_id uuid, status text default 'active', kind text, platform text,
       last_seen_at timestamptz, created_at timestamptz not null default now(), name_by_owner boolean not null default false);
@@ -83,14 +81,16 @@ async function boot({ down = false } = {}) {
         insert into relay.notices_log (node, topic, body, win, lim) values (p_node, p_topic, p_body, p_window, p_limit);
         return jsonb_build_object('ok', true, 'notify', 'sent');
       end $$;
-    insert into relay.tenants values ('${T1}', '${U1}', 'active', null), ('${T2}', '${U2}', 'active', null);`)
-  await db.exec(OWNS.slice(OWNS.indexOf('create or replace function public.asn_user_owns_node'), OWNS.indexOf('grant execute on function public.asn_user_owns_node')))
-  await db.exec(grab(WINDOW, 'create or replace function relay.online_window()'))
-  await db.exec(grab(RENAME, 'create or replace function relay.device_name_ok('))
-  await db.exec(grab(LABEL, 'create or replace function relay.device_label('))
-  await db.exec(grab(PLAT, 'create or replace function public.asn_relay_set_node_platform('))
+    insert into relay.tenants values ('${T1}', '${U1}', 'active', null), ('${T2}', '${U2}', 'active', null);`,
+    OWNS.slice(OWNS.indexOf('create or replace function public.asn_user_owns_node'), OWNS.indexOf('grant execute on function public.asn_user_owns_node')),
+    grab(WINDOW, 'create or replace function relay.online_window()'),
+    grab(RENAME, 'create or replace function relay.device_name_ok('),
+    grab(LABEL, 'create or replace function relay.device_label('),
+    grab(PLAT, 'create or replace function public.asn_relay_set_node_platform(')]
+  const db = track(await PGlite.after(steps))
   const prevDef = (await db.query("select pg_get_functiondef('public.asn_relay_set_node_platform(text,text)'::regprocedure) d")).rows[0].d
   await db.exec(MIG)
+  await db.exec(once)
   if (down) await db.exec(DOWN)
   const q = async (t, a) => (await db.query(t, a)).rows
   const one = async (t, a) => (await q(t, a))[0].r
@@ -496,4 +496,42 @@ test('整合（真實 asn_relay_send_notice）：新設備第一次回報平台�
   assert.ok(!m.some(r => r.to_node === 'webx'), '網頁節點那列被刪')
   assert.ok((await b.row('fresh')).new_device_noticed_at, '真的寄成功才寫旗標')
   assert.equal((await b.q("select (relay.device_replace_new_within() <= interval '7 days' and relay.device_replace_new_within() > interval '0') ok"))[0].ok, true, '視窗在真實函式上限（7 天）內')
+})
+
+async function reinstalledTwice(b) {
+  await b.node('o1', { name: '還要用的', seen: 48, age: 500 })
+  await b.node('n1', { name: '第一次重裝', seen: 3, age: 5 })
+  await b.node('n2', { name: '第二次重裝', seen: 0, age: 1 })
+  assert.equal((await b.replace(U1, 'n2', 'n2', 'n1')).ok, true)
+}
+
+test('#7764 實跑：重裝兩次，第一次那台被取代移除後不再出卡，也不能拿它去取代還要用的那台', { skip }, async () => {
+  const b = await boot()
+  await reinstalledTwice(b)
+  assert.deepEqual((await b.cands(U1, 'n2')).cards, [])
+  assert.equal((await b.replace(U1, 'n2', 'n1', 'o1')).error, 'not_candidate')
+  assert.deepEqual((await b.removed()).removed, ['n1'])
+})
+
+test('#7764 實跑：候選帶的「會不會沿用名字」跟真的按下去的結果一樣', { skip }, async () => {
+  for (const [byOwner, oldName, want] of [[false, '辦公室', true], [true, '辦公室', false], [false, null, false], [false, 'a1b2c3d4e5', false]]) {
+    const b = await boot()
+    await b.node('o1', { name: oldName, seen: 48, age: 500 })
+    await b.node('nw', { name: '新電腦', seen: 0, age: 1, byOwner })
+    const [card] = (await b.cands(U1, 'nw')).cards
+    assert.equal(card.candidates[0].renames, want, `${byOwner} ${oldName}`)
+    assert.equal((await b.replace(U1, 'nw', 'nw', 'o1')).renamed, want, `${byOwner} ${oldName}`)
+  }
+})
+
+test('#7764 還原驗證與回復：拿掉那一行、或套用回復檔，已移除的那台又出卡；回復後不帶沿用名字那一項', { skip }, async () => {
+  const cut = ONCE.replace(/^.*'removed' \? n\.id.*\n/m, '')
+  assert.notEqual(cut, ONCE)
+  for (const once of [cut, ONCE + ONCE_DOWN]) {
+    const b = await boot({ once })
+    await reinstalledTwice(b)
+    const { cards } = await b.cands(U1, 'n2')
+    assert.deepEqual(cards.map(c => c.node), ['n1'])
+    assert.equal('renames' in cards[0].candidates[0], once === cut)
+  }
 })

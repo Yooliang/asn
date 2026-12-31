@@ -1,0 +1,4 @@
+{
+  "reason": "#6284 進階設定 Claude 頁改用提醒與聲音同一個列樣式：每列左邊標題、開關與次數靠右、說明是列下面的灰字；「這台電腦」與「Claude 外掛」改成段落標題。窄版停在進階設定 Claude 頁的情境整頁排版跟著變，內容變短後不再出現捲軸，寬度也跟著變。",
+  "scenarios": ["list-launch-install-fail-narrow", "list-launch-install-idle-narrow", "list-launch-update-idle-narrow", "list-launch-install-idle-line-narrow"]
+}

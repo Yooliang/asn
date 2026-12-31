@@ -28,7 +28,7 @@ export function splitTabs(tabs) {
 export const DEFAULT_PANEL_SIZE = { w: 480, h: 560 }
 export const MIN_PANEL_SIZE = { w: 360, h: 320 }
 const MAX_SIDE = 8000
-export function normalizePanelSize(raw) {
+export function normalizePanelSize(raw, fallback = DEFAULT_PANEL_SIZE) {
   const ok = (v, min) => Number.isFinite(v) && v >= min && v <= MAX_SIDE
-  return ok(raw?.w, MIN_PANEL_SIZE.w) && ok(raw?.h, MIN_PANEL_SIZE.h) ? { w: Math.round(raw.w), h: Math.round(raw.h) } : { ...DEFAULT_PANEL_SIZE }
+  return ok(raw?.w, MIN_PANEL_SIZE.w) && ok(raw?.h, MIN_PANEL_SIZE.h) ? { w: Math.round(raw.w), h: Math.round(raw.h) } : { ...fallback }
 }

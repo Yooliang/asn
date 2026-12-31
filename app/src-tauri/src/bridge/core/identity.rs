@@ -13,11 +13,12 @@ mod changed;
 mod claim;
 mod hold;
 mod inbox_self;
+mod rekey_files;
 mod rekey_notices;
 mod stall;
 mod vet;
 mod withheld;
-pub use inbox_self::InboxSelf;
+pub use inbox_self::{InboxSelf, INBOX_WORKER_ID};
 pub(super) use vet::sent_codes;
 #[cfg(test)]
 mod probe;
@@ -96,8 +97,20 @@ impl Identity {
     }
 }
 
+fn resolved_in(directory: &PartnerDirectory, to_id: Option<&PartnerId>, address: &str) -> Resolve {
+    directory.resolve_address(to_id, address)
+}
+
+pub(in crate::bridge) fn ids_at(directory: &PartnerDirectory, to_id: Option<&PartnerId>, address: &str, by_alias: impl Fn(&str) -> Vec<PartnerId>) -> Vec<PartnerId> {
+    match resolved_in(directory, to_id, address) {
+        Resolve::One(id) => vec![id],
+        Resolve::Ambiguous(ids) => ids,
+        Resolve::NotFound if crate::bridge::name_gate::display_effective() => by_alias(address),
+        Resolve::NotFound => Vec::new(),
+    }
+}
+
 impl Core {
-    /// 讀目錄存檔（本次啟動讀成之後就不再讀）；要記的事寫進 log
     pub(super) fn load_directory(&mut self, now: u64) {
         let identity = &mut self.identity;
         for (file, note) in identity.directory.load(&identity.token, identity.gen, &self.cfg.work_dir, now) {
@@ -115,13 +128,15 @@ impl Core {
         self.note_directory_load(now);
     }
 
-    /// 喚醒目錄沒有列的離線夥伴時（#2706），遠端操作在開窗前登記了「這段對話是後台名冊上的哪一位」：認人之前寫進目錄
-    /// （寫入口 `inherit`），新視窗帶著這段對話出現時第 1 步就認回同一位，不會另發代號。
-    /// 目錄存檔還沒讀成的放回去，下一輪再寫（那一輪的 `ingest` 也不發代號，不會搶先鑄新號）；
-    /// 被拒絕的原因（別位名下、格式不對、世代過期）目錄已記成事件，隨後由 `save_directory` 印進 log，不靜默
     fn apply_inherits(&mut self, now: u64) {
-        let Some(ops) = self.partner_ops.clone() else { return };
         let identity = &self.identity;
+        for (from, to) in crate::bridge::engines::codex::new_talk::take_moved(|s| !identity.directory.session_holders(s).is_empty()) {
+            for partner in identity.directory.session_holders(&from) {
+                identity.directory.inherit(&identity.token, identity.gen, &to, &partner, now);
+            }
+            self.talks_moved.push((from, to));
+        }
+        let Some(ops) = self.partner_ops.clone() else { return };
         for (session, partner) in ops.take_inherits() {
             if identity.directory.inherit(&identity.token, identity.gen, &session, &partner, now) == Inherited::NotReady {
                 ops.put_back_inherit(session, partner);
@@ -185,15 +200,8 @@ impl Core {
         ids.into_iter().skip(list.len() + usize::from(asn.is_some())).collect()
     }
 
-    /// 寄信位址入口：收件字（信上的代號、或寄信時寫的視窗名）換成名單上對得到的夥伴代號，照名單順序。
-    /// 多於一位＝同名；目錄裡有、但現在不在名單上的（離線、卡在確認畫面）不算，回空清單
     pub(super) fn partners_at(&self, to_id: Option<&PartnerId>, address: &str) -> Vec<PartnerId> {
-        let hits = match self.resolved(to_id, address) {
-            Resolve::One(id) => vec![id],
-            Resolve::Ambiguous(ids) => ids,
-            Resolve::NotFound if crate::bridge::name_gate::display_effective() => self.known.partners_by_alias(address),
-            Resolve::NotFound => Vec::new(),
-        };
+        let hits = ids_at(&self.identity.directory, to_id, address, |a| self.known.partners_by_alias(a));
         self.roster.iter().filter_map(|w| w.partner_id.as_ref()).filter(|id| hits.contains(id)).cloned().collect()
     }
 
@@ -209,11 +217,9 @@ impl Core {
     }
 
     fn resolved(&self, to_id: Option<&PartnerId>, address: &str) -> Resolve {
-        self.identity.directory.resolve_address(to_id, address)
+        resolved_in(&self.identity.directory, to_id, address)
     }
 
-    /// 記帳用（往來記錄）、回覆認人用：名單上恰好一位叫這個位址就是那位；視窗剛關掉、名單上沒有了，目錄裡恰好一位叫這個位址才算。
-    /// 名單上同名好幾位時只憑名字認不出是哪一位，回 None（不取名單排第一的那位，免得記到、配到別位頭上）
     pub(super) fn partner_seen(&self, address: &str) -> Option<PartnerId> {
         match self.partners_at(None, address).as_slice() {
             [one] => Some(one.clone()),
@@ -235,7 +241,14 @@ impl Core {
         }
     }
 
-    /// 寫給人看的目前名字：名單上的優先，沒有就用目錄記的顯示名
+    pub(super) fn partners_meant(&self, m: &Mail, address: &str) -> Vec<PartnerId> {
+        let seen = self.partners_seen(address);
+        if !seen.is_empty() {
+            return seen;
+        }
+        m.meant.iter().filter(|id| self.identity.directory.get(id).is_some()).cloned().collect()
+    }
+
     pub(super) fn shown_of(&self, id: &PartnerId) -> String {
         match self.window(Some(id)) {
             Some(w) => w.name.clone(),
@@ -359,12 +372,15 @@ impl Core {
                 self.notice_windows.insert(to.clone(), t);
             }
             self.known.rekey(from, to);
+            self.rekey_seats(from, to);
+            self.rekey_kept_files(from, to);
             self.just_closed.rekey(from, to);
             self.rekey_reminders(from, to);
             for p in self.pending.iter_mut().filter(|p| p.target_id.as_ref() == Some(from)) {
                 p.target_id = Some(to.clone());
             }
         }
+        self.note_seats();
         for (from, to) in changed {
             self.rekey_told(from, to);
         }

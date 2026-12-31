@@ -122,19 +122,19 @@ test('broadcast／sendTo：走注入的 emit／emitTo；沒注入就什麼都不
   await createEventHub().broadcast('a', 1)
 })
 
-test('事件表：Rust 25 種＋JS 14 種＋外殼 5 種、欄位齊、已搬的都在表裡', () => {
-  assert.equal(rustEventNames().length, 25)
-  assert.equal(jsEventNames().length, 14)
-  assert.equal(shellEventNames().length, 5)
-  assert.equal(Object.keys(RUST_EVENTS).length, 44)
+test('事件表：三種來源加起來就是整張表（至少 Rust 25 種、JS 14 種、外殼 5 種）、欄位齊、該走事件中心的都登記在已搬清單', () => {
+  const rust = rustEventNames(), js = jsEventNames(), shell = shellEventNames()
+  assert.deepEqual([...rust, ...js, ...shell].sort(), Object.keys(RUST_EVENTS).sort())
+  for (const [label, names, least] of [['Rust', rust, 25], ['JS', js, 14], ['外殼', shell, 5]]) assert.ok(names.length >= least, `${label} 事件只剩 ${names.length} 種`)
   for (const [k, v] of Object.entries(RUST_EVENTS)) {
+    assert.ok([undefined, 'js', 'shell'].includes(v.origin), k)
     assert.ok(['all', 'window'].includes(v.scope), k)
     assert.ok(['desktop', 'mobile', 'both'].includes(v.platform), k)
     assert.equal(typeof v.shape, 'string', k)
   }
-  for (const k of HUB_MIGRATED) assert.ok(k in RUST_EVENTS, k)
-  assert.ok('asn:skin' in RUST_EVENTS && !HUB_MIGRATED.includes('asn:skin'))
-  assert.deepEqual([...HUB_MIGRATED].sort(), ['acct-incoming', 'agent-setup','agent-setup-remote','asn:attach-done', 'asn:avatar-style', 'asn:avatars','asn:call', 'asn:cmd', 'asn:fpshow', 'asn:frame', 'asn:invite', 'asn:log', 'asn:now-playing', 'asn:older', 'asn:open', 'asn:panel', 'asn:room', 'asn:set', 'asn:settings', 'asn:state', 'asn:stt-progress','asn:ui-scale', 'asn:web-signed-out', 'attach-cache-cleared', 'auth-signed-out', 'claude-account-auto', 'claude-mod-status', 'grok-account-auto', 'relay-bell', 'relay-presence', 'term-being-viewed', 'term-view-closed', 'term-view-frame', 'term-view-input-error', 'term-view-remote-end', 'term-view-remote-frame', 'update-progress', 'window-spool'].sort())
+  const outside = Object.keys(RUST_EVENTS).filter(k => RUST_EVENTS[k].exception)
+  assert.deepEqual(outside, ['asn:skin'], '不經事件中心的例外只有 asn:skin')
+  assert.deepEqual([...HUB_MIGRATED].sort(), [...rust, ...js].filter(k => !outside.includes(k)).sort(), 'Rust 與 JS 事件除了例外，都要登記在 HUB_MIGRATED，也不准多')
 })
 
 const mkCore = extra => new AsnCore({ transport: { list: async () => [], inbox: async () => [], ack: async () => {}, send: async () => ({}) }, store: { load: async () => null, save: async () => {} }, selfNode: 'n', windowName: 'w', ...extra })

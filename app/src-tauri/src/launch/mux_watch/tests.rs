@@ -231,7 +231,7 @@ fn t1860f_起新服務失敗後_舊記號只放過舊服務_之後的服務掛�
 
 #[test]
 fn 沒有夥伴的服務不見了_也算一次事故_不接回也不佔接回額度() {
-    let empty = Incident { partners: vec![], resume: false };
+    let empty = Incident { partners: vec![], resume: false, ..Default::default() };
     let mut w = Watch::default();
     assert_eq!(w.tick(&obs(Some(M1), &[]), 0), None, "第一輪只記下");
     assert_eq!(w.tick(&obs(None, &[]), TICK_MS), None, "只掉一輪不算");
@@ -294,12 +294,12 @@ fn 監看看不到的通知檔_寫了讀得到_壞檔當沒有() {
 
 #[test]
 fn 沒有夥伴而且正常結束_不算事故_被強制結束或崩潰才算() {
-    let empty = Incident { partners: vec![], resume: false };
+    let empty = Incident { partners: vec![], resume: false, ..Default::default() };
     assert!(empty_normal_exit(&empty, &exit_text(Some(0))));
     assert!(!empty_normal_exit(&empty, &exit_text(Some(1))), "被強制結束要算");
     assert!(!empty_normal_exit(&empty, &exit_text(Some(0xC000_00FD))), "崩潰（11-10 30家用 06:33 那種）要算");
     assert!(!empty_normal_exit(&empty, "結束碼不明（ASN 那時沒在看）"), "ASN 關著期間不見的也算");
-    assert!(!empty_normal_exit(&Incident { partners: vec!["甲".into()], resume: true }, &exit_text(Some(0))), "有夥伴的照舊算");
+    assert!(!empty_normal_exit(&Incident { partners: vec!["甲".into()], resume: true, ..Default::default() }, &exit_text(Some(0))), "有夥伴的照舊算");
     let line = incident_line(&empty, "崩潰（0xC00000FD，堆疊溢位）", None, 60, Some("事件記錄：…"));
     assert!(line.starts_with("終端服務停了：ASN 沒看到裡面有夥伴，沒有自動接回｜崩潰（0xC00000FD，堆疊溢位）"), "{line}");
 }
@@ -604,9 +604,9 @@ fn _2578_結束碼那一行_十進位與十六進位() {
 fn _2578_舊狀態檔沒有當掉接回欄_照樣讀得進() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join(STATE_FILE);
-    std::fs::write(&f, r#"{"seen":{"mux":[100,20000000],"partners":[{"id":"p_00000000000000000001","label":"甲"}],"at":0},"last_resume_at":7,"lost":[],"lost_at":0,"exited":[]}"#).unwrap();
+    std::fs::write(&f, r#"{"seen":{"mux":[100,20000000],"partners":[{"id":"p_00000000000000000001","label":"甲"}],"at":0},"last_resume_at":7,"last_crash_resume_at":9,"lost":[],"lost_at":0,"exited":[]}"#).unwrap();
     let w = Watch::load(&f, None);
-    assert_eq!((w.last_resume_at, w.last_crash_resume_at), (Some(7), None));
+    assert_eq!((w.last_resume_at, w.crash_resumed.len()), (Some(7), 0));
     assert!(w.seen_mux_is(M1));
 }
 
@@ -626,13 +626,12 @@ fn 結束碼白話對照() {
 
 #[test]
 fn 事故那一行_格式與時間() {
-    let inc = Incident { partners: vec!["甲".into(), "乙".into()], resume: true };
-    // 2026-11-09 02:00:41 UTC ＝ 台北 10:00:41
+    let inc = Incident { partners: vec!["甲".into(), "乙".into()], resume: true, ..Default::default() };
     let utc = 1_794_189_641_000u64 - 1_794_189_641_000 % 86_400_000 + (2 * 3600 + 41) * 1000;
     assert_eq!(taipei_hms(utc), "10:00:41");
     let line = incident_line(&inc, "崩潰（0xC00000FD，堆疊溢位）", Some(utc), 6 * 3600 + 45 * 60 + 9, None);
     assert_eq!(line, "終端服務中斷：2 位夥伴（甲、乙），自動接回｜崩潰（0xC00000FD，堆疊溢位）｜最後看到它活著是 10:00:41（台北）｜這台 ASN 已經跑了 6 小時 45 分");
-    let cool = incident_line(&Incident { partners: vec!["甲".into()], resume: false }, "x", None, 59, None);
+    let cool = incident_line(&Incident { partners: vec!["甲".into()], resume: false, ..Default::default() }, "x", None, 59, None);
     assert_eq!(cool, "終端服務中斷：1 位夥伴（甲），十分鐘內又中斷，只通知不接回｜x｜最後看到它活著的時間不明｜這台 ASN 已經跑了 0 小時 0 分");
 }
 
@@ -751,8 +750,7 @@ fn 事件記錄_挑對的那一筆_讀不到與沒紀錄各有說法() {
     assert_eq!(found, "事件記錄：wezterm-mux-server.exe 崩潰，出錯模組 ntdll.dll，例外碼 0xc00000fd，偏移 0x32cc6，10:00:46（台北）");
     assert_eq!(lookup_crash_text(&FakeLog(Some(vec![])), Some(1)), "事件記錄沒有這次的紀錄");
     assert_eq!(lookup_crash_text(&FakeLog(None), Some(1)), "事件記錄讀不到");
-    // 完整的一行
-    let inc = Incident { partners: vec!["甲".into(), "乙".into()], resume: true };
+    let inc = Incident { partners: vec!["甲".into(), "乙".into()], resume: true, ..Default::default() };
     let last = utc - 5_000;
     let line = incident_line(&inc, "崩潰（0xC00000FD，堆疊溢位）", Some(last), 6 * 3600 + 45 * 60, Some(&found));
     assert_eq!(

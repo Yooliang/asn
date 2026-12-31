@@ -55,7 +55,7 @@ fn 不開放原因_四種分類() {
     let allow = d.path().join("proj");
     std::fs::create_dir_all(&allow).unwrap();
     let r = build_remote_config(&d.path().join("launcher.json"), Some(bootstrap(vec![allow.clone()])), vec![], false);
-    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」"));
+    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 安全性，勾「允許我的其他設備替你的電腦開新夥伴」"));
     let mut b = bootstrap(vec![allow.clone()]);
     b.0.retain(|id, _| id == "codex");
     let r = build_remote_config(&d.path().join("x.json"), Some(b), vec![], true);
@@ -65,17 +65,15 @@ fn 不開放原因_四種分類() {
     assert_eq!(r.as_ref().err().map(String::as_str), Some(crate::launch::config::ERR_NO_SETUP));
     assert_eq!(closed_reason_of(&r), Some("那台還找不到 Claude，裝好後約一分鐘會自動更新"));
     let r = build_remote_config(&d.path().join("x.json"), Some((HashMap::new(), vec![], 6)), vec![], false);
-    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」"));
+    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 安全性，勾「允許我的其他設備替你的電腦開新夥伴」"));
     let r = build_remote_config(&d.path().join("x.json"), Some(bootstrap(vec![])), vec![], true);
     assert_eq!(r.as_ref().err().map(String::as_str), Some(crate::launch::config::ERR_CWD_ALLOW_EMPTY));
-    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾"));
-    // 白名單空：loader 過了（launcher.json 寫的資料夾不存在），launcher.rs 濾掉後才空
+    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾"));
     let gone = d.path().join("gone");
     let f = write_launcher(d.path(), &[&gone], 3);
     let r = build_remote_config(&f, None, vec![], false);
     assert_eq!(r.as_ref().err().map(String::as_str), Some(NO_CWD));
-    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾"));
-    // launcher.json 壞掉：原因不明
+    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾"));
     let bad = d.path().join("bad.json");
     std::fs::write(&bad, "{ 壞掉").unwrap();
     let r = build_remote_config(&bad, None, vec![], false);
@@ -104,6 +102,18 @@ fn 只有_launcher_json_時只認它_自動偵測的_profile_與額外資料夾�
     assert_eq!(s["max_per_hour"], 3);
     let text = s.to_string();
     assert!(!text.contains("secret") && !text.contains("skip-permissions") && !text.contains("claude.exe"), "摘要不含指令：{text}");
+}
+
+#[test]
+fn 公司共用的網路資料夾_報給手機的路徑拿回來還開得了() {
+    let share = r"\\nas\team\proj";
+    for raw in [r"\\?\UNC\nas\team\proj", share, r"UNC\nas\team\proj"] {
+        let c = LaunchConfig { profiles: Default::default(), cwd_allow: vec![PathBuf::from(raw)], max_per_hour: 6 };
+        assert_eq!(summary(&c)["cwd_allow"], json!([share]), "{raw}");
+        assert_eq!(crate::launch::switch::normalize_cwd(raw), share, "{raw}");
+        #[cfg(windows)]
+        assert_eq!(crate::launch::config::canonical_launch_cwd(raw).unwrap(), PathBuf::from(share), "{raw}");
+    }
 }
 
 #[test]
@@ -223,6 +233,7 @@ fn 排進佇列_型號寫進那一行_消化端_parse_line_讀得回同一個型
     let with = pq::parse_line(lines[0]).unwrap();
     assert_eq!(with.model.as_deref(), Some("grok-4.1-fast"), "寫的一端帶了型號，讀的一端要讀得回");
     assert_eq!(with.name, "小格");
+    assert!(!with.here, "從別台開的不在這台提示型號沒起來");
     let without = pq::parse_line(lines[1]).unwrap();
     assert_eq!(without.model, None, "沒帶型號就讀回 None");
     let v: Value = serde_json::from_str(lines[1]).unwrap();

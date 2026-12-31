@@ -11,7 +11,7 @@ export const WEB_SESSIONS_TEXT = Object.freeze({
   logout: '登出',
   logoutAll: '全部登出',
   askOne: label => `要登出「${label}」嗎？`,
-  askAll: '要登出所有網頁嗎？包含你正在用的這個。',
+  askAll: here => `要登出所有網頁嗎？${here ? '包含你正在用的這個。' : '這台不受影響。'}`,
   unknownBrowser: '不明的瀏覽器',
   lastSeen: ago => (ago ? `最後使用：${ago}` : ''),
   doneOne: label => `已登出「${label}」`,

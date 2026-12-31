@@ -69,12 +69,12 @@ export function gatherFacts(version, gh) {
   const runs = (ghJson(gh, ['api', `repos/${REPO}/actions/runs?branch=android-v${version}&per_page=30`]).workflow_runs ?? [])
     .filter(r => r.head_branch === `android-v${version}`)
     .sort((x, y) => (y.run_number ?? 0) - (x.run_number ?? 0))
-  let android = { tagged: false, conclusion: null }
+  let android = { tagged: false, finished: false, conclusion: null }
   if (runs.length) {
     const run = runs[0]
     const jobs = ghJson(gh, ['api', `repos/${REPO}/actions/runs/${run.id}/attempts/${run.run_attempt ?? 1}/jobs?per_page=100`]).jobs ?? []
     const up = jobs.find(j => j.name === 'android-upload')
-    android = { tagged: true, conclusion: up ? up.conclusion : null }
+    android = { tagged: true, finished: run.status === 'completed', conclusion: up ? up.conclusion : null }
   }
   return { desktop, linux, android }
 }

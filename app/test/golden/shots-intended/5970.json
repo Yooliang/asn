@@ -1,0 +1,9 @@
+{
+  "reason": "#5970 名單群組頭像加疊放層（同色深一階、往右上露出），寬版「對話」清單夥伴列左移與群組列對齊。只有群組頭像右上多一層、夥伴列頭像與名字左移，列高與其他內容不動。",
+  "scenarios": [
+    "list-narrow-chat-tab",
+    "list-narrow-chat-tab-modern",
+    "list-narrow-roster-360",
+    "list-narrow-roster-412"
+  ]
+}

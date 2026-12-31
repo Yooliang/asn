@@ -84,15 +84,14 @@ test('#3184 掃描變異寫法：換一種寫法一樣抓得到', () => {
   assert.deepEqual(kinds('ui/x.html', '<div @auxclick.middle.prevent></div>'), ['drag'], '裸 auxclick 無值')
 })
 
-test('#3184 分類前提：actionbar 五格 reason 與 device-list 寬版拖曳都標待補', () => {
+test('#3184 分類前提：actionbar 五格 reason 標待補，device-list 寬版與分頁的排序已改指標事件、不再登記 HTML5 拖曳', () => {
   for (const slot of ['slot.call', 'slot.window', 'slot.model', 'slot.subs', 'slot.tasks']) {
     const item = golden.items.find(i => i.file.endsWith('actionbar.mjs') && i.anchor.includes(slot) && i.anchor.includes('class="abtn"'))
     assert.ok(item, `actionbar ${slot} 要登記`)
     assert.equal(item.status, '待補', `actionbar ${slot} reason 只在 title 要標待補`)
   }
-  const deviceDrag = golden.items.filter(i => i.file === 'ui/parts/device-list.mjs' && i.kind === 'drag')
-  assert.equal(deviceDrag.length, 5, 'device-list 拖曳共五項')
-  assert.ok(deviceDrag.every(i => i.status === '待補'), '寬版 split 只有 HTML5 draggable，五項都標待補')
+  assert.deepEqual(golden.items.filter(i => i.file === 'ui/parts/device-list.mjs' && i.kind === 'drag'), [], 'device-list 沒有 HTML5 拖曳')
+  assert.deepEqual(golden.items.filter(i => i.file === 'ui/pages/list/list.html' && i.kind === 'drag' && /drag|drop/.test(i.anchor)), [], 'list.html 沒有 HTML5 拖曳')
   const titleOnly = [
     ['ui/lib/chat/chatpane/template.mjs', '<att-photo title="photoTitle(p)">', 2],
     ['ui/lib/photo/att-photo.mjs', 'title="title"', 1],
@@ -124,7 +123,7 @@ test('#3184 變灰說明前提：夥伴與群組選單、任務停止鈕的原�
   const list = fs.readFileSync(path.join(root, 'ui', 'pages', 'list', 'list.html'), 'utf8')
   const staticIds = []
   const expectedCond = { 'buddyPin.why': 'buddyPin.ok', 'it.reason': 'it.ok', 'roomPin.why': 'roomPin.ok' }
-  for (const title of ['buddyModelItem.reason', 'buddyModelWhy', 'buddyPin.why', 'it.reason', 'roomPin.why']) {
+  for (const title of ['buddyModelItem.reason', 'buddyPin.why', 'it.reason', 'roomPin.why']) {
     const lines = list.split('\n').filter(l => l.includes(`:title="${title}"`))
     assert.equal(lines.length, 1, `list.html title=${title} 要恰好一列，實際 ${lines.length} 列`)
     const why = describedWhy(lines[0])
@@ -136,16 +135,11 @@ test('#3184 變灰說明前提：夥伴與群組選單、任務停止鈕的原�
     assert.equal(item?.status, '變灰說明', `list.html ${title} 標變灰說明`)
     assert.equal(item?.test, 'test/ui/touch-inventory-3184.test.mjs', `list.html ${title} 的對應測試是這支`)
   }
-  const duplicated = staticIds.filter((id, i) => staticIds.indexOf(id) !== i)
-  assert.ok(duplicated.every(id => id === "'buddy-why-model'"), `五列靜態 id 只有 buddy-why-model 可以重複，實際重複 ${duplicated}`)
+  assert.equal(new Set(staticIds).size, staticIds.length, `靜態 id 不可以重複：${staticIds}`)
   for (const id of new Set(staticIds)) {
     const bare = id.slice(1, -1)
-    assert.equal(list.split(`id="${bare}"`).length - 1, staticIds.filter(x => x === id).length, `list.html 全檔 id="${bare}" 的處數要跟五列裡的一樣，別處不准再用`)
+    assert.equal(list.split(`id="${bare}"`).length - 1, staticIds.filter(x => x === id).length, `list.html 全檔 id="${bare}" 的處數要跟四列裡的一樣，別處不准再用`)
   }
-  const rows = list.split('\n')
-  const modelAt = rows.findIndex(l => l.includes(':title="buddyModelWhy"'))
-  assert.ok(rows[modelAt - 1]?.includes('<li v-if="!buddyModelOp" class="model-sub">'), 'buddyModelWhy 那列要緊接在 v-if="!buddyModelOp" 的 li 裡')
-  assert.ok(rows[modelAt + 2]?.includes('<li v-else>') && rows[modelAt + 2].includes(':title="buddyModelItem.reason"'), 'buddyModelItem 那列要在相鄰的 v-else li 裡，兩列不能同時出現')
   const tree = fs.readFileSync(path.join(root, 'ui', 'lib', 'tasks', 'task-tree-view.mjs'), 'utf8')
   assert.ok(tree.includes('<asn-note class="tm-reason" v-if="!node.viewOnly && !node.canStop && node.why">{{ node.why }}</asn-note>'), '任務停止鈕不能按的原因要有可見小字 tm-why')
   const stop = golden.items.find(i => i.anchor.includes('class="tm-stop"'))

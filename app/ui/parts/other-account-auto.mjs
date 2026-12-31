@@ -1,29 +1,26 @@
 import { OTHER_ACCOUNT_AUTO_LABEL, OTHER_ACCOUNT_AUTO_NOTE } from '../lib/settings/other-account-auto.mjs'
-import { AsnStatus } from '../lib/core/ui-kit.mjs'
-import { useStack } from './layout.mjs'
-import { AsnToggle } from './setting-parts.mjs'
+import { ADVANCED_TEXT } from '../lib/settings/advanced.mjs'
+import { WEB_LOCK_TEXT } from '../lib/settings/web-lock.mjs'
+import { AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { AsnSettingRow, AsnSettingSection, AsnToggle } from './setting-parts.mjs'
 
 export const AsnOtherAccountAuto = {
   name: 'AsnOtherAccountAuto',
-  components: { AsnStatus, AsnToggle },
+  components: { AsnNote, AsnSettingRow, AsnSettingSection, AsnStatus, AsnToggle },
   props: {
-    layout: { type: String, default: 'split' },
     value: { type: Boolean, default: null },
     busy: { type: Boolean, default: false },
+    locked: { type: Boolean, default: false },
     msg: { type: String, default: '' },
   },
   emits: ['toggle'],
-  setup(props) {
-    return { stack: useStack(props), OTHER_ACCOUNT_AUTO_LABEL, OTHER_ACCOUNT_AUTO_NOTE }
+  setup() {
+    return { OTHER_ACCOUNT_AUTO_LABEL, OTHER_ACCOUNT_AUTO_NOTE, ADVANCED_TEXT, WEB_LOCK_TEXT }
   },
-  template: `<section v-if="!stack" class="set-card" :aria-label="OTHER_ACCOUNT_AUTO_LABEL">
-      <asn-toggle :model-value="value === true" :disabled="busy || value === null" :label="OTHER_ACCOUNT_AUTO_LABEL" @change="v => $emit('toggle', v)"></asn-toggle>
-      <small>{{ OTHER_ACCOUNT_AUTO_NOTE }}</small>
-      <asn-status kind="fail" v-if="msg" :text="msg"></asn-status>
-    </section>
-    <div v-else class="m-card m-form">
-      <asn-toggle :model-value="value === true" :disabled="busy || value === null" :label="OTHER_ACCOUNT_AUTO_LABEL" @change="v => $emit('toggle', v)"></asn-toggle>
-      <small class="m-fine">{{ OTHER_ACCOUNT_AUTO_NOTE }}</small>
-      <asn-status kind="fail" v-if="msg" :text="msg"></asn-status>
-    </div>`,
+  template: `<asn-setting-section :title="ADVANCED_TEXT.accountHead" :aside="ADVANCED_TEXT.scopeAccount" :aria-label="OTHER_ACCOUNT_AUTO_LABEL">
+      <asn-setting-row :label="OTHER_ACCOUNT_AUTO_LABEL" :help="OTHER_ACCOUNT_AUTO_NOTE">
+        <asn-toggle :model-value="value === true" :disabled="locked || busy || value === null" :aria-label="OTHER_ACCOUNT_AUTO_LABEL" @change="v => $emit('toggle', v)"></asn-toggle>
+        <template #under><asn-status kind="fail" v-if="msg" :text="msg"></asn-status><asn-note v-else-if="locked">{{ WEB_LOCK_TEXT.readOnly }}</asn-note></template>
+      </asn-setting-row>
+    </asn-setting-section>`,
 }

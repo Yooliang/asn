@@ -165,8 +165,15 @@ struct Inner {
 #[derive(Clone)]
 pub struct Rpc(Arc<Inner>);
 
+fn why_not_spawned(e: &std::io::Error, cwd: &std::path::Path, command: &str) -> String {
+    match e.kind() {
+        _ if !cwd.is_dir() => "工作資料夾不見了（可能改了名字、搬走或刪掉），放回原來的位置就會自己恢復".into(),
+        std::io::ErrorKind::NotFound => format!("這台電腦找不到 {}，裝好以後會自己恢復", super::acp_worker::program_name(command)),
+        _ => e.to_string(),
+    }
+}
+
 impl Rpc {
-    /// 啟動子程序（要在 tokio 執行環境裡呼叫）
     pub fn spawn(o: SpawnOpts) -> Result<Rpc, String> {
         let mut cmd = tokio::process::Command::new(&o.command);
         cmd.no_window()
@@ -179,7 +186,7 @@ impl Rpc {
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
         lead_own_group(&mut cmd);
-        let mut child = crate::agent_setup::proc::spawn_retrying_busy(|| cmd.spawn()).map_err(|e| e.to_string())?;
+        let mut child = crate::agent_setup::proc::spawn_retrying_busy(|| cmd.spawn()).map_err(|e| why_not_spawned(&e, &o.cwd, &o.command))?;
         let pid = child.id().unwrap_or(0);
         let group = OwnGroup::of(&child);
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
@@ -346,7 +353,8 @@ impl Rpc {
         let r = match m.get("error") {
             Some(e) if !e.is_null() => {
                 let msg = e.get("message").and_then(Value::as_str).map(String::from).unwrap_or_else(|| e.to_string());
-                Err(RpcError { message: format!("{method}: {msg}"), code: e.get("code").and_then(Value::as_i64) })
+                let more = e.pointer("/data/message").and_then(Value::as_str).filter(|d| !msg.contains(d)).map(|d| format!(": {d}")).unwrap_or_default();
+                Err(RpcError { message: format!("{method}: {msg}{more}"), code: e.get("code").and_then(Value::as_i64) })
             }
             _ => Ok(m.get("result").cloned().unwrap_or(Value::Null)),
         };

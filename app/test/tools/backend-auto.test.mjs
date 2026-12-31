@@ -229,5 +229,5 @@ test('#3790 常駐程式：部署成功貼一次；失敗貼一次不重貼；�
 
 test('#3790 常駐程式每輪把後台部署接在開版本 PR 前面', () => {
   const src = fs.readFileSync(new URL('../../../release/auto_publish.mjs', import.meta.url), 'utf8')
-  assert.match(src, /if \(opts\.releasePr\) backendRound\([^\n]*\r?\n\s*if \(opts\.releasePr\) releasePrRound\(/)
+  assert.match(src, /if \(opts\.releasePr\) backendTick\([^\n]*\r?\n\s*if \(opts\.releasePr\) releasePrRound\(/)
 })

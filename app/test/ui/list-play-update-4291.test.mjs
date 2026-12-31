@@ -33,7 +33,7 @@ test('清單頁接線：更新頁傳 :play、按鈕送 open-play；設備頁自�
   assert.match(list, /createPhonePlay\(\{ storeUpdate: caps\.storeUpdate, rel: releases, version: \(\) => info\.version, open: url => linkApi\.openLink\(url\)/)
   assert.match(list, /play: phonePlay\.view\.value/)
   assert.match(list, /case 'open-play': if \(caps\.storeUpdate\) phonePlay\.open\(\)/)
-  assert.equal((list.match(/useDevicePane\(\{[^\n]*playView: phonePlay\.view, openPlay: phonePlay\.open \}\)/g) ?? []).length, 2)
+  assert.equal((list.match(/useDevicePane\(\{[^\n]*playView: phonePlay\.view, openPlay: phonePlay\.open, remote: remoteFlow \}\)/g) ?? []).length, 2)
   assert.match(jsSource('ui/lib/device/use-device-pane.mjs'), /useDeviceUpdate\(\{[^)]*playView, openPlay[^)]*\}\)/)
 })
 

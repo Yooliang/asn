@@ -3,6 +3,7 @@ import path from 'node:path';
 import { readDatabase, writeDatabase } from './firebase.mjs';
 import { createGithub, STATE } from './github.mjs';
 import { decide, describe, parseMode } from './pack-lib.mjs';
+import { CAN_ALL } from './pack-rules.mjs';
 import { OVERVIEW } from './queries.mjs';
 import { localTurn } from './turn.mjs';
 
@@ -49,12 +50,12 @@ export const localPack = ({ log }) => ({
 
 export async function printPlan(readView) {
   const print = (line) => process.stdout.write(`${line}\n`);
-  const { mode, error } = parseMode(readText(CONFIG_FILE));
+  const { mode, error, releaser } = parseMode(readText(CONFIG_FILE));
   print(`開關現在是 ${mode}${error ? `（${error}）` : ''}`);
   const state = readState((level, msg) => print(`${level} ${msg}`));
   const github = createGithub({ log: (level, msg) => print(`${level} ${msg}`) });
   const { repository } = await github.graphql(OVERVIEW);
-  const d = decide(await readView(github, repository, state), state);
+  const d = decide(await readView(github, repository, state), state, { ...CAN_ALL, releaser });
   print(`主線 ${d.main.sha.slice(0, 9)}：${{ green: '全綠', red: '紅', wait: '還沒全綠' }[d.main.state]}`);
   print(describe(d));
 }

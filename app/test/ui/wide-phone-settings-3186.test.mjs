@@ -14,13 +14,13 @@ const read = file => fs.readFileSync(path.join(APP, file), 'utf8')
 const HTML = read('ui/pages/list/list.html')
 const CAT_LIST = `${HTML.slice(HTML.indexOf('<div class="list cat-list"'), HTML.indexOf('</ul>', HTML.indexOf('<div class="list cat-list"')) + 5)}</div>`
 const PANEL = HTML.split('\n').find(line => line.includes('<settings-panel :title="panelTitle(k'))
-const DESKTOP_ONLY = ['window', 'launch']
+const DESKTOP_ONLY = ['window']
 
 test('#3186 寬版手機的設定分類照手機能力，電腦照舊', () => {
   const phone = wideSettingCats({ phone: true }).map(c => c.key)
   assert.ok(phone.includes('notify') && phone.includes('devices'))
   for (const key of DESKTOP_ONLY) assert.ok(!phone.includes(key), key)
-  assert.equal(wideSettingCats({ phone: false }), SETTING_CATS)
+  assert.deepEqual(wideSettingCats({ phone: false }), SETTING_CATS)
 })
 
 function mountList(isPhone) {
@@ -34,7 +34,7 @@ function mountList(isPhone) {
   return titles
 }
 
-test('#3186 寬版清單的設定分類列：手機沒有視窗、啟動設定', () => {
+test('#3186 寬版清單的設定分類列：手機沒有視窗（用量搬進設備詳情頁；#5998 拿掉啟動設定）', () => {
   const phone = mountList(true)
   const desktop = mountList(false)
   assert.equal(desktop.length, SETTING_CATS.length)
@@ -116,5 +116,5 @@ test('#3186 清單頁讓指紋驗證跟著寬版或窄版的面板', () => {
 })
 
 test('#3186 清單頁把分類清單與手機旗標交給樣板', () => {
-  assert.match(read('ui/pages/list/list.js'), /settingCats: wideSettingCats\(\{ phone: isPhone \}\), widePanel: widePhonePanelProps\(\{ phone: isPhone, peerVerify, caps \}\)/)
+  assert.match(read('ui/pages/list/list.js'), /settingCats: wideSettingCats\(\{ phone: isPhone, caps \}\), widePanel: widePhonePanelProps\(\{ phone: isPhone, peerVerify, caps \}\)/)
 })

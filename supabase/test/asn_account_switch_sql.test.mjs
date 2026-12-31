@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { SWITCH_BUSY_TEXT, SWITCH_NOT_TAKEN_TEXT } from '../../app/ui/lib/account/switch-result.mjs'
 
 const sql = fs.readFileSync(new URL('../migrations/20261021040000_asn_account_switch.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const fn = name => {
@@ -64,6 +65,7 @@ test('逾時：3 分鐘沒被取走、10 分鐘沒回報都標失敗，取待辦
   const e = fn('irori_relay_acct_expire')
   assert.match(e, /status = 'pending' and created_at <= now\(\) - interval '3 minutes'/)
   assert.match(e, /status = 'taken' and taken_at <= now\(\) - interval '10 minutes'/)
+  assert.ok(SWITCH_NOT_TAKEN_TEXT.includes('最多等 3 分鐘') && SWITCH_BUSY_TEXT.includes('最久 10 分鐘'), '畫面上寫的時間跟這裡一樣')
   assert.match(fn('irori_relay_acct_switch_pending'), /irori_relay_acct_expire\(\)/)
   assert.match(fn('irori_relay_acct_switch_status'), /irori_relay_acct_expire\(\)/)
 })

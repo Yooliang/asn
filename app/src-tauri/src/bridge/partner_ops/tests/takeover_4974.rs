@@ -52,7 +52,7 @@ pub(super) fn case() -> Case {
     case_with(Opt::default())
 }
 
-fn site(r: &Rig, os: &'static str) -> Site {
+pub(super) fn site(r: &Rig, os: &'static str) -> Site {
     Site { os, config_root: Some(r.tmp.path().to_path_buf()), home_root: r.tmp.path().join("home"), path: None }
 }
 
@@ -177,7 +177,7 @@ fn _4974_資料夾不在允許清單_不關_寫出哪個資料夾和怎麼加_�
     let v = run(&c);
     kept(&c, &v, "不在這台電腦允許的清單內");
     let reason = v["reason"].as_str().unwrap();
-    assert!(reason.contains(&*c.r.work.to_string_lossy()) && reason.contains("設定 → 啟動設定") && reason.contains("可以開新夥伴的資料夾"), "{reason}");
+    assert!(reason.contains(&*c.r.work.to_string_lossy()) && reason.contains("設定 → 安全性") && reason.contains("可以開新夥伴的資料夾"), "{reason}");
     assert!(c.r.env.cfg.lock().unwrap().as_ref().unwrap().cwd_allow.is_empty());
 }
 
@@ -314,6 +314,7 @@ impl OpsEnv for FlipOnClaim {
     fn mod_wait_ms(&self) -> u64 { self.0.mod_wait_ms() }
     fn mod_probe_ms(&self) -> u64 { self.0.mod_probe_ms() }
     fn launch_config(&self) -> Result<LaunchConfig, String> { self.0.launch_config() }
+    fn launch_config_here(&self) -> Result<LaunchConfig, String> { self.0.launch_config_here() }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> { self.0.tell(to, text) }
     fn progress(&self, id: &str, detail: &str) -> Result<(), String> { self.0.progress(id, detail) }
     fn handoff_wait_ms(&self) -> u64 { self.0.handoff_wait_ms() }

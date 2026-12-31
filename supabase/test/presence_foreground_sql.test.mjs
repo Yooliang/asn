@@ -65,19 +65,16 @@ const SEED = `
       ('${PC}', '工作機', 'k1', 'bell-pc', 'member', '${T1}', '${U1}', 'active', '電腦', 'windows'),
       ('${PH}', '手機', 'k2', 'bell-ph', 'member', '${T1}', '${U1}', 'active', '手機', 'android');`
 
-// upTo：只套到這支 migration 之前（測升級回填用）
 async function boot(upTo = null) {
-  const db = track(new PGlite())
-  await db.exec(SETUP)
-  for (const f of files) { if (upTo && f >= upTo) break; await db.exec(read(f)) }
+  const db = track(await PGlite.after([SETUP, ...files.filter(f => !upTo || f < upTo).map(read)]))
   await db.exec(SEED)
   return db
 }
-// 用具名參數呼叫，和 Edge 的 db.rpc 一樣
+const noBell = ({ bell_topics, bell_due_ms, ...rest }) => rest
 async function setPresence(db, node, extra = {}) {
   const a = { p_node: node, p_window: 'ASN', p_version: '0.2.15', p_status: 'online', p_psm: null, ...extra }
   const keys = Object.keys(a)
-  return (await db.query(`select public.asn_relay_asn_presence_set(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`, keys.map(k => a[k]))).rows[0].r
+  return noBell((await db.query(`select public.asn_relay_asn_presence_set(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`, keys.map(k => a[k]))).rows[0].r)
 }
 const row = async (db, node) => (await db.query(`select fg_at, updated_at from relay.asn_presence where node = $1`, [node])).rows[0]
 const age = (db, node, ago) => db.query(`update relay.asn_presence set updated_at = now() - $2::interval, fg_at = case when fg_at is null then null else now() - $2::interval end where node = $1`, [node, ago])
@@ -104,7 +101,7 @@ test('寫入：true 寫 fg_at、false 清成 null、不帶旗標（舊版 App／
 test('舊版呼叫（5 個參數、舊名 irori_ 包裝）照常能用', { skip }, async () => {
   const db = await boot()
   const r = await db.query(`select public.irori_relay_asn_presence_set($1, 'ASN', '0.2.14', 'online', null) r`, [PC])
-  assert.deepEqual(r.rows[0].r, { ok: true })
+  assert.deepEqual(noBell(r.rows[0].r), { ok: true })
   assert.ok((await row(db, PC)).fg_at, '舊呼叫視同前景')
 })
 
@@ -184,9 +181,9 @@ test('權限：anon／authenticated 不能執行新函式', { skip }, async () =
 test('舊 relay（Edge）以 5 個具名參數呼叫新函式照樣成功，視同前景', { skip }, async () => {
   const db = await boot()
   const r = await db.query(`select public.asn_relay_asn_presence_set(p_node => $1, p_window => 'ASN', p_version => '0.2.14', p_status => 'online', p_psm => null) r`, [PH])
-  assert.deepEqual(r.rows[0].r, { ok: true })
+  assert.deepEqual(noBell(r.rows[0].r), { ok: true })
   assert.ok((await row(db, PH)).fg_at)
-  assert.deepEqual((await db.query(`select public.asn_relay_asn_presence_set(p_node => $1, p_window => 'ASN', p_version => '0.2.14', p_status => 'away', p_psm => '忙') r`, [PH])).rows[0].r, { ok: true })
+  assert.deepEqual(noBell((await db.query(`select public.asn_relay_asn_presence_set(p_node => $1, p_window => 'ASN', p_version => '0.2.14', p_status => 'away', p_psm => '忙') r`, [PH])).rows[0].r), { ok: true })
 })
 
 test('回復檔實跑：套 up 再套 down，回到舊狀態（5 參數版可呼叫、push_targets 看 updated_at、fg_at 沒了、舊權限還在）', { skip }, async () => {
@@ -197,9 +194,8 @@ test('回復檔實跑：套 up 再套 down，回到舊狀態（5 參數版可呼
   assert.equal((await db.query(`select count(*)::int n from information_schema.columns where table_schema = 'relay' and table_name = 'asn_presence' and column_name = 'fg_at'`)).rows[0].n, 0, 'fg_at 已刪')
   const sigs = (await db.query(`select pg_get_function_identity_arguments(oid) a from pg_proc where proname = 'asn_relay_asn_presence_set'`)).rows.map(x => x.a)
   assert.deepEqual(sigs, ['p_node text, p_window text, p_version text, p_status text, p_psm text'], '只剩 5 參數版')
-  assert.deepEqual((await db.query(`select public.asn_relay_asn_presence_set($1, 'ASN', '0.2.14', 'online', null) r`, [PH])).rows[0].r, { ok: true })
-  assert.deepEqual((await db.query(`select public.irori_relay_asn_presence_set($1, 'ASN', '0.2.14', 'online', null) r`, [PC])).rows[0].r, { ok: true }, '舊名包裝仍可用')
-  // push_targets 回到看 updated_at：在線列剛寫入 → 不推；4 分鐘前 → 推
+  assert.deepEqual(noBell((await db.query(`select public.asn_relay_asn_presence_set($1, 'ASN', '0.2.14', 'online', null) r`, [PH])).rows[0].r), { ok: true })
+  assert.deepEqual(noBell((await db.query(`select public.irori_relay_asn_presence_set($1, 'ASN', '0.2.14', 'online', null) r`, [PC])).rows[0].r), { ok: true }, '舊名包裝仍可用')
   await reg(db)
   assert.deepEqual(await targets(db), [], 'updated_at 很新就不推（舊規則）')
   await db.query(`update relay.asn_presence set updated_at = now() - interval '4 minutes' where node = $1`, [PH]); await clearSent(db)
@@ -209,9 +205,8 @@ test('回復檔實跑：套 up 再套 down，回到舊狀態（5 參數版可呼
   await assert.rejects(db.query(`select public.asn_relay_asn_presence_set('${PH}', 'ASN', '0.2.14', 'online', null)`), /permission denied/)
   await db.exec('reset role')
   await db.exec('set role service_role')
-  assert.deepEqual((await db.query(`select public.asn_relay_asn_presence_set('${PH}', 'ASN', '0.2.14', 'online', null) r`)).rows[0].r, { ok: true })
+  assert.deepEqual(noBell((await db.query(`select public.asn_relay_asn_presence_set('${PH}', 'ASN', '0.2.14', 'online', null) r`)).rows[0].r), { ok: true })
   await db.exec('reset role')
-  // 再套一次 up 也能回來（可重跑）
   await db.exec(read(MIG))
   assert.ok((await row(db, PH)).fg_at, 'up 再套一次：fg_at 回填')
 })

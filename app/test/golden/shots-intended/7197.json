@@ -1,0 +1,11 @@
+{
+  "reason": "#7197 設備詳情「詳情／授權」選中的那顆：現代與清新外觀改跟自己的強調色，不再是標準外觀的藍色漸層；標準外觀不變。",
+  "scenarios": [
+    "list-390-device-line",
+    "list-390-device-modern",
+    "list-taskmgr-modern",
+    "list-tm-adopt-modern",
+    "panel-device-line",
+    "panel-device-modern"
+  ]
+}

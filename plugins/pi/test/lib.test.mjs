@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import http from 'node:http'
 import { execFile } from 'node:child_process'
-import { buildSendArgv, guardAsnSendInput, guardBash, mentionsPersonSignature, resolveConfig, runSend } from '../lib.mjs'
+import { buildNoteArgv, buildSendArgv, guardAsnSendInput, guardBash, mentionsPersonSignature, resolveConfig, runSend } from '../lib.mjs'
 
 const CLI = { asnCliPath: 'C:/ASN/asn-cli.exe' }
 
@@ -44,6 +44,8 @@ test('設定：env 優先、Windows 預設 LOCALAPPDATA、Linux 無預設', () =
   const lx = resolveConfig({}, {}, 'linux')
   assert.equal(lx.asnCliPath, '')
   assert.ok('error' in buildSendArgv({ to: 'X', body: 'hi', expects_reply: true }, lx))
+  assert.equal(resolveConfig({}, {}, 'linux', '/opt/asn/asn-cli').asnCliPath, '/opt/asn/asn-cli')
+  assert.equal(resolveConfig({ ASN_CLI_PATH: '/a' }, {}, 'linux', '/opt/asn/asn-cli').asnCliPath, '/a')
 })
 
 test('設定：舊的 Node 版寄信設定不再有作用', () => {
@@ -103,4 +105,32 @@ test('runSend：真 execFile 打 127.0.0.1 假伺服器（node -e 當假 asn-cli
   srv.close()
   assert.deepEqual(r, { ok: true, text: 'sent id=fake' })
   assert.equal(got, '--to|X|--reply')
+})
+
+test('要傳的檔案：跟在後面一個一個給、可以沒有內文、最多四個、路徑不當成簽章字樣', () => {
+  assert.deepEqual(buildSendArgv({ to: 'PC1', body: '畫面', expects_reply: false, files: ['/t/a b.png', ' ', '/t/報告.pdf'] }, CLI).argv.slice(1), ['send', '--to', 'PC1', '--body', '畫面', '--no-reply', '--file', '/t/a b.png', '--file', '/t/報告.pdf'])
+  const only = { room: 'r1', files: ['/t/as_person.png'] }
+  assert.deepEqual(buildSendArgv(only, CLI).argv.slice(1), ['send', '--room', 'r1', '--file', '/t/as_person.png'])
+  assert.equal(guardAsnSendInput(only), undefined)
+  assert.match(buildSendArgv({ room: 'r1', files: [] }, CLI).error, /body 必填/)
+  assert.match(buildSendArgv({ room: 'r1', files: [1, 2, 3, 4, 5] }, CLI).error, /最多傳 4 個/)
+  assert.equal(buildSendArgv({ room: 'r1', files: [1, 2, 3, 4, undefined] }, CLI).argv.at(-1), '4')
+  assert.equal(guardAsnSendInput(undefined), undefined)
+})
+
+test('帶檔案的信給足時間；少附一個算寄出，說明照給', async () => {
+  const seen = []
+  const exec = code => (_f, _a, o, cb) => { seen.push(o.timeout); cb(code ? Object.assign(new Error('x'), { code }) : null, 'sent id=1\n', code ? 'a.png 沒附上' : '') }
+  assert.deepEqual(await runSend(['cli', 'send', '--file', '/t/a.png'], exec(5)), { ok: true, text: 'sent id=1\na.png 沒附上' })
+  assert.equal((await runSend(['cli', 'send'], exec(4))).ok, false)
+  assert.deepEqual(seen, [300000, 120000])
+})
+
+test('#2040 asn_set_note：給內容就整份換掉，空的清掉，不給只看；換行原樣帶過去', () => {
+  const cli = CLI.asnCliPath
+  assert.deepEqual(buildNoteArgv({ text: ' 第一行\n--第二行 ' }, CLI), { argv: [cli, 'note', 'set', '第一行\n--第二行'] })
+  assert.deepEqual(buildNoteArgv({ text: ' \n' }, CLI), { argv: [cli, 'note', 'clear'] })
+  assert.deepEqual(buildNoteArgv({ text: '' }, CLI), { argv: [cli, 'note', 'clear'] })
+  assert.deepEqual(buildNoteArgv({}, CLI), { argv: [cli, 'note', 'show'] })
+  for (const [i, c] of [[{ text: 3 }, CLI], [{ text: null }, CLI], [{ text: 'x' }, {}]]) assert.ok('error' in buildNoteArgv(i, c))
 })

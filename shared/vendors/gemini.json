@@ -1,0 +1,229 @@
+{
+  "id": "gemini",
+  "label": "Gemini",
+  "routes": {
+    "local": {
+      "items": {
+        "detect": {
+          "status": "done",
+          "why": "登入狀態查不到"
+        },
+        "install": {
+          "status": "partial",
+          "why": "只有 Windows；還沒真的裝過，畫面入口先關著",
+          "issues": [
+            6625
+          ]
+        },
+        "login": {
+          "status": "done"
+        },
+        "phone-login": {
+          "status": "cannot",
+          "why": "它沒有登入指令"
+        },
+        "open": {
+          "status": "done"
+        },
+        "open-remote": {
+          "status": "done"
+        },
+        "pick-model": {
+          "status": "done"
+        },
+        "mail-in": {
+          "status": "done"
+        },
+        "mail-out": {
+          "status": "done",
+          "why": "Mac 不行",
+          "issues": [
+            7791
+          ]
+        },
+        "room": {
+          "status": "done"
+        },
+        "file-in": {
+          "status": "done"
+        },
+        "file-out": {
+          "status": "done",
+          "why": "Mac 不行",
+          "issues": [
+            7791
+          ]
+        },
+        "call": {
+          "status": "done"
+        },
+        "slash": {
+          "status": "todo",
+          "why": "只當一般文字送過去，背景跑時也沒有終端可打"
+        },
+        "rename": {
+          "status": "done"
+        },
+        "close": {
+          "status": "done",
+          "why": "忙的時候關不掉",
+          "issues": [
+            7962
+          ]
+        },
+        "resume": {
+          "status": "done"
+        },
+        "come-back": {
+          "status": "done"
+        },
+        "switch-model": {
+          "status": "done"
+        },
+        "effort": {
+          "status": "ready",
+          "why": "現在可用選型號代替",
+          "issues": [
+            7052
+          ]
+        },
+        "handover": {
+          "status": "done",
+          "why": "沒有在真機試過"
+        },
+        "auto-handover": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "adopt": {
+          "status": "partial",
+          "why": "只能接進來，要它自己收信",
+          "issues": [
+            4977
+          ]
+        },
+        "interrupt": {
+          "status": "done",
+          "why": "沒有在真機試過",
+          "issues": [
+            7962
+          ]
+        },
+        "busy": {
+          "status": "done"
+        },
+        "waiting": {
+          "status": "ready",
+          "why": "寫好了，還沒進主線",
+          "issues": [
+            6739
+          ]
+        },
+        "answer": {
+          "status": "done",
+          "why": "用回信答，設成先問才會問"
+        },
+        "terminal": {
+          "status": "partial",
+          "why": "背景跑時沒有畫面，另開終端版看得到但收不到信"
+        },
+        "info": {
+          "status": "done"
+        },
+        "subagents": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "stuck": {
+          "status": "partial",
+          "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
+        },
+        "context": {
+          "status": "partial",
+          "why": "只有已用多少，沒有上限",
+          "issues": [
+            6486
+          ]
+        },
+        "tokens": {
+          "status": "ready",
+          "why": "分支已寫好",
+          "issues": [
+            7144
+          ]
+        },
+        "quota": {
+          "status": "done"
+        },
+        "limit-told": {
+          "status": "done"
+        },
+        "accounts": {
+          "status": "todo",
+          "why": "還沒寫"
+        }
+      }
+    },
+    "pi": {
+      "note": "照 pi 1.12.0 的說明寫好，沒有真的登入過",
+      "items": {
+        "login": {
+          "status": "partial",
+          "why": "打得開 pi，但要自己輸入登入指令；可用 Google AI Ultra 訂閱登入，或用 Gemini 金鑰（照用量計費，不是訂閱）",
+          "issues": [
+            6764
+          ]
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "quota": {
+          "status": "todo",
+          "why": "經 pi 使用時讀不到這一家的帳號額度"
+        },
+        "limit-told": {
+          "status": "done",
+          "why": "沒有在真機試過"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "它靠換模型就能換家"
+        }
+      }
+    },
+    "cloud": {
+      "note": "照 Google 的說明寫好，還沒真的接過",
+      "items": {
+        "detect": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "install": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "login": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "phone-login": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "quota": {
+          "status": "cannot",
+          "why": "Google 沒有給查詢的方法"
+        },
+        "limit-told": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        }
+      }
+    }
+  }
+}

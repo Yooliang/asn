@@ -1,4 +1,5 @@
 use super::*;
+use crate::nowin::NoWindow;
 use std::fs;
 use std::path::Path;
 
@@ -220,5 +221,59 @@ fn 讀不到開機時間仍列出_只是不帶啟動時間() {
 fn 啟動時間格式() {
     assert_eq!(fmt_utc(1_800_000_123), "01-15 08:02");
     assert_eq!(fmt_utc(0), "01-01 00:00");
-    assert_eq!(fmt_utc(951_782_400 + 59 * 60 + 3600 * 23), "02-29 23:59"); // 2000-02-29
+    assert_eq!(fmt_utc(951_782_400 + 59 * 60 + 3600 * 23), "02-29 23:59");
+}
+
+#[test]
+fn _7677_已經結束只等收掉的程序不上名單() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    base(root);
+    for pid in [10, 11, 12] {
+        proc_dir(root, pid, 1, "claude", None);
+    }
+    for (pid, state) in [(11, "Z"), (12, "X")] {
+        let f = root.join(pid.to_string()).join("stat");
+        fs::write(&f, fs::read_to_string(&f).unwrap().replace(") S ", &format!(") {state} "))).unwrap();
+    }
+    assert_eq!(names(root, 999), vec!["claude #10"]);
+}
+
+#[test]
+fn _7677_已經結束只等收掉的程序不算活著() {
+    let mut child = std::process::Command::new("true").no_window().spawn().unwrap();
+    let pid = child.id();
+    let t0 = std::time::Instant::now();
+    while crate::heartbeat::pid_alive(pid) && t0.elapsed() < std::time::Duration::from_secs(10) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(Path::new(&format!("/proc/{pid}")).exists());
+    assert!(!crate::heartbeat::pid_alive(pid));
+    assert!(crate::heartbeat::pid_alive(std::process::id()));
+    child.wait().unwrap();
+}
+
+#[test]
+fn _1918_新版_node_的主執行緒名字也認得出跑的是哪一家() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    base(root);
+    proc_dir(root, 90, 1, "MainThread", Some(&cmd(&["node", "/home/me/.npm-global/bin/dsh", "web"])));
+    proc_dir(root, 91, 1, "MainThread", Some(&cmd(&["node", "/usr/lib/node_modules/@deepseek-ai/dsh/lib/bin.js", "headless", "x"])));
+    proc_dir(root, 92, 1, "MainThread", Some(&cmd(&["node", "/srv/app/server.js"])));
+    proc_dir(root, 93, 1, "dsh", None);
+    proc_dir(root, 94, 1, "node", Some(&cmd(&["node", "/usr/lib/node_modules/@minimax-ai/code/cli.js"])));
+    assert_eq!(names(root, 999), vec!["deepseek #90", "deepseek #91", "deepseek #93", "minimax #94"]);
+}
+
+#[test]
+fn _1918_node_26_的主執行緒名字和改過名的_mcode_都認得() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    base(root);
+    proc_dir(root, 90, 1, "node-MainThread", Some(&cmd(&["node", "/home/me/.npm-global/bin/dsh", "web"])));
+    proc_dir(root, 91, 1, "node-MainThread", Some(&cmd(&["node", "/usr/lib/node_modules/@google/gemini-cli/dist/index.js"])));
+    proc_dir(root, 92, 1, "node-MainThread", Some(&cmd(&["node", "/srv/app/server.js"])));
+    proc_dir(root, 93, 1, "minimax-code", Some(&cmd(&["minimax-code"])));
+    assert_eq!(names(root, 999), vec!["deepseek #90", "gemini #91", "minimax #93"]);
 }

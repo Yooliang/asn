@@ -87,9 +87,10 @@ fn add_row(svc: &Svc, id: &str, host: (u32, Option<u64>, bool), nonce: Option<&s
         cwd: String::new(),
         send_granted: true,
         kind: "claude".to_string(),
+        engine: String::new(),
         session_id: None,
         exit_nonce: nonce.map(String::from),
-        partner_id: None,
+        partner_id: None, opened_by: None,
     });
 }
 
@@ -126,6 +127,7 @@ fn _2479_l1_程序對到終端看暗號與服務_兩個同名窗格各認各的_
     }
 }
 
+mod agy { include!("term_ident_agy_tests.rs"); }
 #[test]
 fn _2479_認到的代號記到程序所在的那一列_一位只記一列_有存檔() {
     let (d, svc) = service();
@@ -137,7 +139,7 @@ fn _2479_認到的代號記到程序所在的那一列_一位只記一列_有存
     os.wrapper(300, 100, &ps_line("bbbb")).add(301, 300, "claude.exe", Some("claude"));
     let who: PartnerId = "p_00000000000000000001".parse().unwrap();
     let held = |svc: &Svc| svc.inner.lock().unwrap().sessions.iter().map(|s| s.partner_id.clone()).collect::<Vec<_>>();
-    let at = |pid: u32, session: Option<&str>, partner: &PartnerId| TermSeen { pid, session: session.map(String::from), partner: partner.clone(), waiting: false };
+    let at = |pid: u32, session: Option<&str>, partner: &PartnerId| TermSeen { pid, session: session.map(String::from), partner: partner.clone(), waiting: false, before: vec![] };
     svc.note_partners(&os, &[at(201, None, &who), at(999, Some("沒有列帶著它"), &"p_00000000000000000002".parse().unwrap())]).unwrap();
     assert_eq!(held(&svc), [Some(who.clone()), None], "只記到認得出的那一列");
     let saved = std::fs::read_to_string(d.path().join("t.json")).unwrap();
@@ -336,10 +338,11 @@ fn _2479_l1_終端代號等於term_key_沒建立時間回none() {
         cwd: String::new(),
         send_granted: true,
         kind: "claude".into(),
+        engine: String::new(),
         session_id: None,
         mux: true,
         exit_nonce: Some("dddd".into()),
-        partner_id: None,
+        partner_id: None, opened_by: None,
     });
     assert_eq!(svc.row_of_term(&TermId("12:4100:1000".into())), None);
 }
@@ -365,9 +368,10 @@ fn _2479_l1_共用終端窗格照程序認_自己視窗與非夥伴的列_開關
     assert_eq!(svc.mux_row_of_process(&os, 611), None, "自己視窗的列不是共用終端窗格");
     assert_eq!(svc.mux_row_of_process(&os, 401), None, "不是夥伴視窗的列");
     assert_eq!(svc.mux_row_of_process(&os, 999), None);
+    svc.inner.lock().unwrap().sessions[3].profile = "pi".into();
+    assert_eq!(svc.mux_row_of_process(&os, 401), Some("4".to_string()), "#8314：pi 的列沒有種類也是夥伴窗格");
 }
 
-/// 詳情查終端狀態走的就是這兩步：照程序認列（含暫時接不回的列），再照鍵查
 #[test]
 fn _2479_l1_詳情的終端狀態照程序認列_暫時接不回的列也認得() {
     let (_d, mut svc) = service();
@@ -385,10 +389,11 @@ fn _2479_l1_詳情的終端狀態照程序認列_暫時接不回的列也認得(
         cwd: String::new(),
         send_granted: true,
         kind: "claude".into(),
+        engine: String::new(),
         session_id: None,
         mux: true,
         exit_nonce: Some("bbbb".into()),
-        partner_id: None,
+        partner_id: None, opened_by: None,
     });
     let mut os = Fake::default();
     os.host(100, 1000).host(600, 2000);
@@ -421,10 +426,11 @@ fn _2479_看畫面_等確認與暫時接不回的列照程序認到_代號不寫
         cwd: String::new(),
         send_granted: true,
         kind: "claude".into(),
+        engine: String::new(),
         session_id: None,
         mux: true,
         exit_nonce: Some(nonce.into()),
-        partner_id: None,
+        partner_id: None, opened_by: None,
     };
     svc.inner.lock().unwrap().parked.push(parked("2", "bbbb"));
     let mut os = Fake::default();
@@ -433,7 +439,7 @@ fn _2479_看畫面_等確認與暫時接不回的列照程序認到_代號不寫
     os.wrapper(300, 100, &ps_line("bbbb")).add(301, 300, "claude.exe", Some("claude"));
     let first: PartnerId = "p_00000000000000000001".parse().unwrap();
     let second: PartnerId = "p_00000000000000000002".parse().unwrap();
-    let at = |pid: u32, partner: &PartnerId, waiting: bool| TermSeen { pid, session: None, partner: partner.clone(), waiting };
+    let at = |pid: u32, partner: &PartnerId, waiting: bool| TermSeen { pid, session: None, partner: partner.clone(), waiting, before: vec![] };
     let state = |svc: &Svc, id: &PartnerId| svc.partner_term_state(Some(id)).state;
     svc.note_partners(&os, &[at(201, &first, true), at(301, &second, false)]).unwrap();
     assert_eq!((state(&svc, &first), state(&svc, &second)), (TermState::Ok, TermState::Waiting));
@@ -490,3 +496,5 @@ fn _2479_l1_linux讀proc_注入根路徑() {
     }
     assert_eq!(os.started_ms(0), None);
 }
+
+mod pi { include!("term_ident_pi_tests.rs"); }

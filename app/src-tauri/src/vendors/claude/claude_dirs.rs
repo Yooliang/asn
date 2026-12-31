@@ -109,7 +109,15 @@ pub(crate) fn read_roots() -> Vec<PathBuf> {
     roots_from(env_value().as_deref(), &crate::claude_accounts::claude_home())
 }
 
-/// `<各設定資料夾>/<folder>`
+pub fn logged_in_since(since_ms: u64) -> bool {
+    signed_in(&read_roots(), since_ms)
+}
+
+fn signed_in(roots: &[PathBuf], since_ms: u64) -> bool {
+    let since = std::time::UNIX_EPOCH + std::time::Duration::from_millis(since_ms);
+    roots.iter().any(|r| std::fs::metadata(r.join(".credentials.json")).and_then(|m| m.modified()).is_ok_and(|t| t > since))
+}
+
 pub(crate) fn under(roots: &[PathBuf], folder: &str) -> Dirs {
     Dirs(roots.iter().map(|r| r.join(folder)).collect())
 }

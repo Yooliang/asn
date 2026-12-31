@@ -65,7 +65,7 @@ fn _3867_認出來不給按鈕_只傳固定句子_網址只綁進雜湊不進文
         assert!(p.bind.starts_with("https://claude.ai/oauth/authorize?"), "網址只放在綁定欄，拿去算雜湊");
         assert!(!p.text.contains("http") && !p.text.contains("FAKE"));
     }
-    assert!(!goes_to_phone("login_code") && goes_to_window_ask("login_code"));
+    assert!(goes_to_phone("login_code") && goes_to_window_ask("login_code"), "名單上的夥伴和還沒進名單的視窗都要出貼授權碼的框（#7526）");
 }
 
 #[test]
@@ -74,6 +74,25 @@ fn _3867_打了字或貼錯碼_綁定的網址不變_雜湊不會因輸入列內
     assert_eq!(bind(&go_back()), bind(&bad_code()));
     assert_eq!(bind(&go_back()), bind(&with("> \n", "> FAKECODE#FAKESTATE\n")));
     assert_ne!(bind(&go_back()), bind(&with("response_type=code", "response_type=token")));
+}
+
+#[test]
+fn _8042_全新的電腦_打了字最下面換成_esc_to_clear_還是同一頁() {
+    let typed = lf(include_str!("../../../tests/fixtures/claude-2.1.358/first-start-code-typed.txt"));
+    assert_eq!(kind_of(&typed), Some(K::LoginCode));
+    let page = login_code_page(&typed).unwrap();
+    assert!(!page.input_empty && !page.wrong);
+    assert_eq!(phone_text(&typed).unwrap().bind, phone_text(&first_start()).unwrap().bind, "跟沒打字的時候算同一框");
+}
+
+#[test]
+fn _8042_只有登入成功那一頁停在最下面才算() {
+    let done = lf(include_str!("../../../tests/fixtures/claude-2.1.358/login-done.txt"));
+    assert!(login_code::login_done(&done));
+    assert!(!login_code::login_done(&format!("{done}\n❯ \n")), "已經回到輸入框");
+    assert!(!login_code::login_done("❯ /login\n  ⎿  Login successful\n"));
+    assert!(!login_code::login_done("● 看到「Login successful. Press Enter to continue」就按 Enter"));
+    assert!(!login_code::login_done(""));
 }
 
 #[test]

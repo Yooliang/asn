@@ -107,10 +107,10 @@ test('#3301 窄版外觀頁亮著實際在用的分組依，點任何一個（�
   try { assert.equal(checked(wide), 'status') } finally { wide.unmount() }
 })
 
-test('#3301 不分組時組的先後排未讀、全部夥伴、已封存，不另加說明', () => {
+test('#3301 不分組時組的先後排全部夥伴、已封存，不另加說明', () => {
   const m = panel({ groupDim: 'none', groupPicked: true }, 'split')
   try {
-    assert.deepEqual(m.findAll('.asn-look-order-row').map(r => r.querySelector('span').textContent), ['未讀', '全部夥伴', '已封存'])
+    assert.deepEqual(m.findAll('.asn-look-order-row').map(r => r.querySelector('span').textContent), ['全部夥伴', '已封存'])
     assert.equal(m.findAll('.asn-look-order .asn-note').length, 0)
   } finally { m.unmount() }
 })

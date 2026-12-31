@@ -58,3 +58,19 @@ test('守門：電腦版詳情把名單上的那位傳給 infoRows；名單合�
   assert.match(read('partner/partner-ops-ui.mjs'), /infoRows\(row\.result, friend\)/)
   assert.match(read('core/core.mjs'), /modLoaded: m\.modLoaded \?\? null, deviceMod: m\.deviceMod \?\? null/)
 })
+
+test('外掛沒裝成的原因：只留 ASN 寫的那半句，Claude 印的英文、路徑、代碼不上畫面', () => {
+  const shown = (state, reason) => {
+    const [friend] = buildFriends([withCodes({ id: 'H', name: '家用機', claude_mod: { state, reason }, agents: [{ name: 'H-甲', status: 'idle' }] })], { selfNode: 'X', selfName: 'X-ASN' })
+    return infoRows({ pid: 7 }, friend).at(-1)
+  }
+  for (const [state, reason, value] of [
+    ['failed', '加入外掛來源失敗：✘ Failed to add marketplace: Source path does not exist: /opt/ASN/claude-mod', '安裝失敗：加入外掛來源失敗'],
+    ['failed', '安裝外掛失敗：boom: 需要互動設定', '安裝失敗：安裝外掛失敗'],
+    ['update_failed', '更新外掛失敗：network down', '更新失敗：更新外掛失敗'],
+    ['failed', '無法執行 Claude Code（No such file or directory (os error 2)）', '安裝失敗：無法執行 Claude Code'],
+    ['failed', '安裝外掛失敗（結束碼 1）', '安裝失敗：安裝外掛失敗（結束碼 1）'],
+    ['failed', 'Claude Code 超過 60 秒沒有回應，已中止', '安裝失敗：Claude Code 超過 60 秒沒有回應，已中止'],
+    ['failed', '安裝外掛失敗：網路不通', '安裝失敗：安裝外掛失敗：網路不通'],
+  ]) assert.deepEqual(shown(state, reason), { label: 'Claude 外掛', value }, reason)
+})

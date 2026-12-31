@@ -172,10 +172,10 @@ test('內容安全政策：只有 /roadmap、/log 放寬腳本與連線，其他
   for (const d of ["default-src 'self'", "style-src 'self'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'none'", "img-src 'self' data:"]) assert.ok(csp.includes(d), d)
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/)
   const relaxed = fb.headers.filter(h => /script-src 'self'/.test(cspOf(h) ?? '')).map(h => h.source).sort()
-  assert.deepEqual(relaxed, ['/i/**', '/link{,/**}', '/{roadmap,log}{,.html}'].sort())
+  assert.deepEqual(relaxed, ['/i/**', '/{roadmap,log}{,.html}'].sort())
 })
 
-test('資料來源：只連 Supabase 的 REST，金鑰沿用核准頁的公開設定，不另外抄一份', () => {
+test('資料來源：只連 Supabase 的 REST，金鑰沿用公開設定，不另外抄一份', () => {
   const js = read('site_official/public/timeline/data.mjs')
   assert.match(js, /from '\.\.\/link\/config\.mjs'/)
   assert.doesNotMatch(js, /eyJ/)
@@ -205,11 +205,11 @@ const rowsFromSeed = () => ({
   meetings: data.meetings.map((m, i) => ({ id: i + 1, held_at: new Date(`${m.time.replace(' ', 'T')}:00+08:00`).toISOString(), ...m })),
 })
 
-test('藍圖頁：里程碑是寫死的未來規劃（0.4 目前這版到 0.9），不讀發版記錄、不放時間軸', () => {
+test('藍圖頁：里程碑是寫死的未來規劃（0.5 目前這版到 0.9），不讀發版記錄、不放時間軸', () => {
   const html = read('site_official/public/roadmap.html')
   const ms = [...html.matchAll(/<li( class="now")?><b>(\d\.\d)<\/b>/g)].map(m => [m[2], Boolean(m[1])])
-  assert.deepEqual(ms, [['0.4', true], ['0.5', false], ['0.6', false], ['0.7', false], ['0.8', false], ['0.9', false]])
-  assert.match(html, /<b>0\.4<\/b><div><strong>完整網頁版/)
+  assert.deepEqual(ms, [['0.5', true], ['0.6', false], ['0.7', false], ['0.8', false], ['0.9', false]])
+  assert.match(html, /<b>0\.5<\/b><div><strong>各大模型/)
   assert.match(html, /<b>0\.7<\/b><div><strong>多語系/)
   assert.ok(!html.includes('id="timeline"'))
   const js = read('site_official/public/timeline/roadmap.mjs')

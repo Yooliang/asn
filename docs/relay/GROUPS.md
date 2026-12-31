@@ -35,7 +35,7 @@
 | `room_create {id, name, members[]}` | owner、can_invite（工頭） | 建群組；工頭只能拉自己機器的視窗與一般成員 |
 | `room_add / room_remove {room, member}` | owner、該群組的 owner 角色、工頭（限自己機器的視窗） | 加人／移人 |
 | `room_list` | 成員 | 我在哪些群組、各自未讀數 |
-| `room_post {room, body, mentions?}` | 群組成員 | 發言；寫入後對每位成員敲門鈴（不帶內容） |
+| `room_post {room, body, mentions?, client_id?}` | 群組成員 | 發言；寫入後對每位成員敲門鈴（不帶內容）；帶同一個 `client_id` 重送只算一則（#6205） |
 | `room_read {room, since?, limit?}` | 群組成員 | 讀紀錄（預設從自己的 read_seq 之後）；讀完更新 read_seq |
 | `room_pin_get / room_pin_set {room, body, version}` | 讀：成員；寫：owner 角色與工頭 | 置頂現況；version 做樂觀鎖，避免兩人同時改互蓋 |
 

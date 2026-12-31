@@ -71,9 +71,8 @@ test('「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區�
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!/to-menu/.test(pane), '收件人列不該再有「⋯」')
   assert.ok(!/to-menu/.test(read('ui/themes/base/group.css')))
-  assert.match(pane, /<action-bar [^>]*v-if="!noBar && !isNotice && \(!isRoom \|\| opsItems\.length \|\| groupItems\.length\)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu"/, '群組對話也要有大按鈕區')
+  assert.match(pane, /<action-bar [^>]*v-if="!noBar && !isNotice && \(!isRoom \|\| opsItems\.length \|\| groupItems\.length\)" :ops="opsItems" :group="groupItems" @ops="pickMenu"/, '群組對話也要有大按鈕區')
   assert.match(pane, /groupMenu: \{ type: Boolean, default: false \},/, 'groupMenu 欄位還在（說明已搬 PR 說明，#4867）')
-  assert.doesNotMatch(pane, /piModelsFor: \{[^\n]*\/\/[^\n]*\/\//, 'piModelsFor 那行不再接著別的註解')
   assert.match(read('ui/themes/base/style.css'), /\.ab-ops\{position:fixed;z-index:70/)
   assert.doesNotMatch(read('ui/pages/list/list.js'), /what === 'join'/)
   assert.match(read('ui/pages/list/list.html'), /groupFlow\.openJoin\(\)/)
@@ -93,7 +92,7 @@ test('一對一「管理」選單（#539 瘦身）：沒有前後景切換、切
   const ctx = { loaded: true, signedIn: true, machines: { H: { online: true, launcher: true } } }
   const inv = opsMenuItems(f)
   const it = managePanelItems(f, ctx, inv, { selfNode: 'H' })
-  assert.deepEqual(it.map(i => i.key), ['p:info', 'p:rename', 'p:close', 'p:handover', 'p:archive', 'invite'])
+  assert.deepEqual(it.map(i => i.key), ['p:info', 'p:rename', 'p:handover', 'p:close', 'p:archive', 'invite'])
   assert.deepEqual(it.map(i => i.ok), [true, true, true, true, true, true], '在線：每一項都能按；重開只給內建通道，一般視窗不列（#5890）')
   for (const i of it) { assert.equal(Boolean(i.reason), !i.ok, i.key); assert.ok(i.reason.length <= 20, `${i.key}：${i.reason}`) }
   const { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } = await import('../../ui/lib/partner/partner-ops.mjs')
@@ -109,7 +108,7 @@ test('一對一「管理」選單（#539 瘦身）：沒有前後景切換、切
   assert.equal(off.some(i => i.key === 'p:resume'), false, '離線時喚醒在第 2 格，不在管理')
   assert.match(off.find(i => i.key === 'p:rename').reason, /已離線/)
   assert.equal(it.find(i => i.key === 'invite').sep, true, '邀請前有分隔線')
-  assert.ok(!it.some(i => i.sep && i.key !== 'invite'))
+  assert.deepEqual(it.filter(i => i.sep).map(i => i.key), ['p:close', 'invite'], '調整與收掉之間、邀請之前各一條線（#7388）')
   const noLogin = managePanelItems(f, { ...ctx, signedIn: false }, inv).find(i => i.key === 'p:rename')
   assert.equal(noLogin.ok, false)
   assert.match(noLogin.reason, /登入/)
@@ -133,7 +132,7 @@ test('大按鈕反灰改 aria-disabled（#1571）：沒有原生 disabled、反�
 test('反灰點了不觸發：OpsMenuButton 反灰時點了不打開，反灰項目點了不送出', async () => {
   const { OpsMenuButton } = await import('../../ui/lib/chat/actionbar.mjs')
   const prev = globalThis.Vue
-  globalThis.Vue = { ref: v => ({ value: v }), reactive: o => o, computed: f => ({ get value() { return f() } }), nextTick: async () => {}, onMounted() {}, onBeforeUnmount() {} }
+  globalThis.Vue = { ref: v => ({ value: v }), reactive: o => o, computed: f => ({ get value() { return f() } }), nextTick: async () => {}, watch() {}, onMounted() {}, onBeforeUnmount() {} }
   try {
     const sent = []
     const emit = (...a) => sent.push(a)

@@ -8,7 +8,7 @@ export function bindNarrowBoxBack(record, part, sheetNav) {
     else console.info('[ASN] 窄版框還開著，返回記錄補不回去', record, sheetNav.nav.sheet)
   }
   const back = bindSheetBack({ record, nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => part.state.open, onBack: () => { if (!part.state.open) return; part.hide(); keep() } })
-  watch(() => part.state.open, on => { if (on) back.open() })
+  watch(() => part.state.open, on => { if (on) back.open() }, { immediate: true })
 }
 
 export function bindNarrowClaimBack({ flow, sheetNav }) {
