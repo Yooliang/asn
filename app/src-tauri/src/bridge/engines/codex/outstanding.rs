@@ -39,10 +39,16 @@ fn load(file: &Path) -> Result<Vec<(String, Out)>, String> {
     }
 }
 
+impl Out {
+    fn left_behind(&self) -> Option<String> {
+        self.closed_at.and(self.text.clone())
+    }
+}
+
 impl Inner {
     pub(super) fn sent_on(&self, id: &str) -> bool {
         let Some(o) = self.outstanding.lock().unwrap().get(id).cloned() else { return false };
-        let (Some(text), Some(_)) = (o.text.clone(), o.closed_at) else { return false };
+        let Some(text) = o.left_behind() else { return false };
         let Some(now_in) = self.seat(&o.name).map(|w| w.thread_id).filter(|t| *t != o.thread_id) else { return false };
         if !locked_thread_ids(&self.home, self.exists_only).contains(&now_in) {
             return false;
