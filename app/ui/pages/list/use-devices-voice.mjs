@@ -354,10 +354,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       }
       if (row.action === 'install') { await agentInstall.ask(); await narrowGoto.panel('setting', 'devices') }
     }
-    function guideSite(site) {
-      if (!GUIDE_VENDORS.some(v => v.url === site?.url)) return
-      openGuideSite(site)
-    }
     const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting)) || (fourthViewing.value && fourthPage.value?.kind === 'acct')
     const accountsPace = createPacedQuery({ run: () => accounts.refreshRoster(), shownMs: () => listPace.floor(ROSTER_POLL_MS) })
     let accountsOwed = false
@@ -444,5 +440,5 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, tabBar, wheelTabs, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, deviceSort, onDeviceTabKey, tabSort, tabDragClass, ttsVoices, voicesFailed, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, chatTabCloseIndex, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
+  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, tabBar, wheelTabs, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, deviceSort, onDeviceTabKey, tabSort, tabDragClass, ttsVoices, voicesFailed, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite: openGuideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, chatTabCloseIndex, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
 }

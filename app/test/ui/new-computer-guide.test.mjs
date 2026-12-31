@@ -8,7 +8,7 @@ import { AGENT_INSTALL_UI } from '../../ui/lib/core/flags.mjs'
 import { REASON } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { INSTALL_TEXT } from '../../ui/lib/launch/agent-install.mjs'
 import { NewGuideCard } from '../../ui/lib/device/new-computer-guide-view.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 
 const ctx = (o = {}) => ({ conn: 'on', rosterLoaded: true, query: '', localWindows: 0, hidden: false, ...o })
 const mem = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) } }
@@ -161,7 +161,7 @@ test('Edge 擋下載的小提醒：只在有官網連結的列，樣板放在官
   try {
     const codex = card.findAll('.ng-row')[1]
     assert.equal(codex.querySelector('.ng-link').closest('.asn-note').nextElementSibling.textContent, GUIDE_TEXT.edgeKeep)
-    assert.equal(card.findAll('.ng-row')[0].querySelector('.ng-edge'), null)
+    assertNoEl(card.findAll('.ng-row')[0], '.ng-edge')
   } finally { card.unmount() }
 })
 

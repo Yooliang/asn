@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { assertNoEl } from '../helpers/render.mjs'
 import { Vue, answers, listHtml, settle, win } from '../helpers/list-page-rig.mjs'
 
 const dlg = await import('../../ui/pages/list/partner-dialog.mjs')
@@ -9,7 +10,8 @@ const { AsnChoiceCard, AsnChoiceGroup } = await import('../../ui/parts/choice-ca
 const { AsnVendorLogin } = await import('../../ui/parts/launch-dialogs.mjs')
 const { AsnButton, AsnStatus, AsnNote } = await import('../../ui/lib/core/ui-kit.mjs')
 const { loggedOutFromCli } = await import('../../ui/lib/launch/auto-run.mjs')
-const { GUIDE_VENDORS } = await import('../../ui/lib/device/new-computer-guide.mjs')
+const { setNodePlatforms } = await import('../../ui/lib/device/node-platform.mjs')
+const { GUIDE_TEXT, GUIDE_VENDORS } = await import('../../ui/lib/device/new-computer-guide.mjs')
 const { modelUiRow } = await import('../../ui/lib/partner/partner.mjs')
 const { VENDOR_INSTALL_TEXT: I, VENDOR_LOGIN_TEXT: T, vendorInstallPlan } = await import('../../ui/lib/launch/vendor-login.mjs')
 
@@ -125,6 +127,26 @@ test('#6593 偵測讀不到不算裝好', async () => {
   } finally { await shut(v) }
 })
 
+test('#6593 官網連結底下的 Edge 提醒：只有這台是 Windows 才寫；不在官網清單裡的網址不開', async () => {
+  for (const [platform, shown] of [['windows', true], ['linux', false], ['macos', false]]) {
+    setNodePlatforms({ self: { platform } })
+    await openWithout(['claude'])
+    const v = await mount()
+    try {
+      await v.click(v.row('Codex').lastElementChild)
+      assert.ok(linkOf(v))
+      assert.equal(v.box.querySelector('.ng-edge')?.textContent, shown ? GUIDE_TEXT.edgeKeep : undefined, platform)
+    } finally { await shut(v); setNodePlatforms({}) }
+  }
+  const opened = []
+  answer('open_link', a => { opened.push(a.url) })
+  for (const site of [{ url: 'https://example.com' }, {}, null]) dlg.openGuideSite(site)
+  dlg.openGuideSite({ url: GUIDE_VENDORS[0].url })
+  await settle()
+  assert.deepEqual(opened, [GUIDE_VENDORS[0].url])
+  delete answers.open_link
+})
+
 test('#6593 DeepSeek 缺的是 pi：講清楚是 pi、給 pi 的說明；pi 裝好就回來', async () => {
   await openWithout(['claude'])
   const v = await mount()
@@ -133,7 +155,7 @@ test('#6593 DeepSeek 缺的是 pi：講清楚是 pi、給 pi 的說明；pi 裝�
     assert.equal(v.box.querySelector('.asn-lead').textContent, 'DeepSeek 要靠 pi 才能開，這台電腦還沒有 pi。')
     assert.equal(stepsOf(v)[0], modelUiRow({ toolId: 'pi' }, cliTools.value.pi).installHint)
     assert.match(stepsOf(v)[0], /pi 官網/)
-    assert.equal(linkOf(v), null)
+    assertNoEl(v.box, '.ng-link')
     answer('ai_cli_detect', () => detected(['claude', 'pi']))
     answer('pi_models', () => PI_MODELS)
     answer('pi_providers', () => [{ provider: 'deepseek', state: 'ready' }])
@@ -168,7 +190,7 @@ test('#6593 替別台開：寫到那台去裝，沒有這台的說明；那台�
     assert.equal(v.box.querySelector('.asn-lead').textContent, '「家用機」還沒有 Grok，裝好才能開這一家的夥伴。')
     assert.deepEqual(stepsOf(v), [I.doThere('家用機', 'Grok'), I.autoBackThere])
     assert.equal(times('ai_cli_detect'), 0, '不查這台')
-    assert.equal(linkOf(v), null, '要在那台裝，這台不開官網')
+    assertNoEl(v.box, '.ng-link', '要在那台裝，這台不開官網')
     assert.equal(dlg.vendorLogin.state.id, 'grok')
     answer('relay_launchers', () => machines(['claude', 'grok']))
     await v.click(v.btn(T.recheck))

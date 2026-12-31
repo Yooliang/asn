@@ -21,7 +21,7 @@ import { autoRunFor, noVendorNote, signedInByCli, vendorCards } from '../../lib/
 import { PENDING_TEXT } from '../../lib/launch/remote-models.mjs'
 import { VENDOR_INSTALL_TEXT, VENDOR_LOGIN_TEXT, createVendorLogin } from '../../lib/launch/vendor-login.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
-import { guideSiteOf } from '../../lib/device/new-computer-guide.mjs'
+import { GUIDE_VENDORS, guideSiteOf } from '../../lib/device/new-computer-guide.mjs'
 import { isCloudWithoutLaunchItems } from '../../lib/device/presence.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { caps } from '../../shells/current-shell.mjs'
@@ -153,6 +153,7 @@ export function startVendorLogin(m) {
   void vendorLogin.start(m, { node: partnerDlg.node, local, device: partnerDlg.deviceLabel, install, hint: install ? installHintOf(m) : '', site: install ? guideSiteOf(m.id, platformOf(info.node)) : null })
 }
 export function openGuideSite(site) {
+  if (!GUIDE_VENDORS.some(v => v.url === site?.url)) return
   linkApi.openLink(site.url).catch(e => console.info('[ASN] open site failed', String(e?.message ?? e)))
 }
 watch(() => [partnerDlg.open, partnerDlg.node, partnerDlg.step], () => vendorLogin.back())
