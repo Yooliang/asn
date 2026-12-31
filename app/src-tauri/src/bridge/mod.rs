@@ -32,7 +32,6 @@ pub mod pending;
 pub mod procscan; pub mod attach_ready;
 pub mod roster;
 pub mod roster_health;
-mod roster_screens;
 pub mod slash;
 pub mod usage_totals;
 pub mod rooms;
@@ -275,6 +274,11 @@ impl Manager {
     /// 現在這個橋的夥伴目錄（唯讀把手，寫目錄的權杖不在這裡）：畫面命令照夥伴代號找人用。橋沒在跑＝`None`
     pub fn partner_directory(&self) -> Option<crate::partner::directory::PartnerDirectory> {
         self.inner.lock().unwrap().running.as_ref().and_then(|r| r.directory.clone())
+    }
+
+    #[cfg(desktop)]
+    pub(crate) fn engines(&self) -> Option<Arc<EngineSet>> {
+        self.inner.lock().unwrap().running.as_ref().and_then(|r| r.engines.clone())
     }
 
     pub(crate) fn partner_ops(&self) -> Option<Arc<PartnerOps>> {

@@ -1,7 +1,4 @@
-// 設備名稱統一（20261113500000_device_rename.sql，#1388）。
-// 1. 靜態：新函式 security definer、search_path 空、只授權 service_role；回復腳本把 set_self_name 與 cloud_node_rename 換回原文。
-// 2. 實跑（pglite）：actor 與要改的那台都要是本人的、啟用中；名字規則；群組顯示名只在等於舊名時跟著改；寫紀錄；頻率限制；
-//    set_self_name 在本人改過名後不覆蓋（回 kept）、沒改過照舊；cloud_node_rename 改名後也標本人取的；回復後行為回到原本。
+import { closeAtEnd, fastPGlite, track } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -37,9 +34,9 @@ test('靜態：回復腳本把 set_self_name、cloud_node_rename 換回原文；
   }
 })
 
-let PGlite = null
-try { ({ PGlite } = await import('@electric-sql/pglite')) } catch { /* 沒裝就略過實跑 */ }
+const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
+closeAtEnd()
 
 const U1 = '11111111-1111-1111-1111-111111111111'
 const U2 = '22222222-2222-2222-2222-222222222222'
@@ -47,8 +44,7 @@ const T1 = 'aaaaaaaa-1111-1111-1111-111111111111'
 const T2 = 'bbbbbbbb-2222-2222-2222-222222222222'
 
 async function boot({ down = false } = {}) {
-  const db = new PGlite()
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, status text default 'active', id_prefix text);
     create table relay.nodes(id text primary key, name text, owner_user uuid, tenant_id uuid, status text default 'active', created_via text,
       machine text, key_hash text, bell_topic text, device_id text, last_seen_at timestamptz, role text default 'member', kind text, can_invite boolean);
@@ -61,16 +57,15 @@ async function boot({ down = false } = {}) {
     insert into relay.nodes values ('pc', '40家用', '${U1}', '${T1}', 'active', 'login-device'), ('ph', 'Oppo', '${U1}', '${T1}', 'active', 'login-device'),
       ('c1', 'Grok', '${U1}', '${T1}', 'active', 'cloud-invite'), ('other', '別人的', '${U2}', '${T2}', 'active', 'login-device'),
       ('old', '撤銷的', '${U1}', '${T1}', 'left', 'login-device');
-    insert into relay.room_members values ('r1', 'pc', '40家用'), ('r2', 'pc', '自訂'), ('r3', 'pc', null), ('r1', 'pc~asn40', '40家用');`)
-  // 前置：上一版的 set_self_name（改名後的名字）、cloud_node_rename、asn_user_owns_node
-  await db.exec(grab(SELF, 'create or replace function public.irori_relay_set_self_name(').replace('public.irori_relay_set_self_name', 'public.asn_relay_set_self_name'))
-  await db.exec(CLOUD)
-  await db.exec(OWNS.slice(OWNS.indexOf('create or replace function public.asn_user_owns_node'), OWNS.indexOf('grant execute on function public.asn_user_owns_node')))
-  await db.exec(grab(LOGIN, 'create or replace function public.asn_node_create('))
-  await db.exec(grab(RELAYFN, 'CREATE OR REPLACE FUNCTION public.irori_relay_update(').replace('public.irori_relay_update(', 'public.asn_relay_update('))
-  await db.exec("update relay.nodes set device_id = 'dev-pc-0123456789abcdef', role = 'owner' where id = 'pc'")
-  await db.exec(MIG)
-  if (down) await db.exec(DOWN)
+    insert into relay.room_members values ('r1', 'pc', '40家用'), ('r2', 'pc', '自訂'), ('r3', 'pc', null), ('r1', 'pc~asn40', '40家用');`,
+    grab(SELF, 'create or replace function public.irori_relay_set_self_name(').replace('public.irori_relay_set_self_name', 'public.asn_relay_set_self_name'),
+    CLOUD,
+    OWNS.slice(OWNS.indexOf('create or replace function public.asn_user_owns_node'), OWNS.indexOf('grant execute on function public.asn_user_owns_node')),
+    grab(LOGIN, 'create or replace function public.asn_node_create('),
+    grab(RELAYFN, 'CREATE OR REPLACE FUNCTION public.irori_relay_update(').replace('public.irori_relay_update(', 'public.asn_relay_update('),
+    "update relay.nodes set device_id = 'dev-pc-0123456789abcdef', role = 'owner' where id = 'pc'",
+    MIG, ...(down ? [DOWN] : [])]
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   const rename = async (u, actor, node, name) => (await q('select public.asn_device_rename($1, $2, $3, $4) r', [u, actor, node, name]))[0].r
   const self = async (node, name) => (await q('select public.asn_relay_set_self_name($1, $2) r', [node, name]))[0].r

@@ -2,9 +2,9 @@
 import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { PARTIAL_LIST_NOTE, modelState } from '../../ui/lib/launch/remote-models.mjs'
+import { NONE_TEXT, PARTIAL_LIST_NOTE, modelState } from '../../ui/lib/launch/remote-models.mjs'
 import { LAUNCH_MODEL_RUN, NO_ENGINE_NOTE, launchModelChoices } from '../../ui/lib/launch/model-catalog.mjs'
-import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../../ui/lib/launch/remote-launch-models.mjs'
+import { LAUNCH_MODEL_RULES, launchModelView, pickedModel, remoteLaunchModelChoice } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
 import { buildLaunchRequest } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { existingPartnerNoticeText, modelNotAppliedNoticeText } from '../../ui/lib/partner/partner-launch-notify.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -25,12 +25,11 @@ test('本機對話框：Codex 開在視窗、profile 明寫 engine codex 才有�
   assert.equal(launchModelChoices('claude', 'term', { engine: 'codex' }).show, false, 'Claude 不會因為 engine 是 codex 就出下拉')
 })
 
-test('別台（手機與電腦版替別台開）：Codex 一律沒有下拉；Claude、Gemini 照舊', () => {
+test('別台（手機與電腦版替別台開）：那台沒回報 Codex 能選就沒有下拉，但要寫原因；Claude、Gemini 照舊', () => {
   const launcher = { launch_model: true, profiles: [{ id: 'codex', engine: 'codex' }, { id: 'claude', engine: 'claude' }] }
   const c = remoteLaunchModelChoice(launcher, { id: 'codex', profileId: 'codex' }, 'term')
-  assert.deepEqual(c, { show: false, kind: '', vendor: '', models: [], note: '' })
+  assert.deepEqual(c, { show: false, kind: '', vendor: '', models: [], note: NONE_TEXT })
   assert.equal(remoteLaunchModelChoice(launcher, { id: 'claude', profileId: 'claude' }, 'term').show, true)
-  // 就算呼叫端漏擋，手機組請求時也不會帶 Codex 的型號
   const req = buildLaunchRequest({ node: 'N', name: '甲', cwd: '/w', first: '', profile: 'codex' }, { run: 'term', row: { id: 'codex', profileId: 'codex' }, launcher, model: 'gpt-x-1' })
   assert.equal('model' in req, false)
 })
@@ -79,14 +78,23 @@ test('本機讀 Codex 清單：代號走統一規則（不套切換模型的窄�
   const wide = 'org/model:1'
   const source = { models: [entry({}, ['gpt-a-1', wide]), { vendor: 'gemini', status: 'ok', models: [{ id: 'gpt-a-1', name: 'A' }, { id: wide, name: 'W' }] }] }
   const seen = {}
-  const loader = createModelLoader({ fetch: async () => source, onChange: (v, view) => { seen[v] = view }, narrow: v => v !== 'codex' })
+  const loader = createModelLoader({ fetch: async () => source, onChange: (v, view) => { seen[v] = view }, ...LAUNCH_MODEL_RULES })
   await loader.load('codex'); await loader.load('gemini')
   assert.deepEqual(seen.codex.models.map(m => m.id), ['gpt-a-1', wide])
   assert.deepEqual(seen.gemini.models.map(m => m.id), ['gpt-a-1'], '切換模型的窄規則仍套在其他家')
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /narrow: v => v !== 'codex'/)
-  // 本機對話框的 launchModelChoices 呼叫不能加 remote（那會讓 Codex 沒有下拉）
+  const loaders = [...js.matchAll(/const (?:modelLoader|remoteModelLoader) = createModelLoader\(\{[\s\S]*?\n?\}\)/g)].map(m => m[0])
+  assert.ok(loaders.length === 2 && loaders.every(l => l.includes('...LAUNCH_MODEL_RULES')), '開在這台和替別台開用同一份規則')
   assert.match(js, /launchModelChoices\(dlgRow\.value\?\.id, dlgAuto\.value\.run, \{ engine: localProfileEngine\(partnerDlg\.profile, remoteLaunchers\.value\[info\.node\]\) \}\)/)
+})
+
+test('#1917 替別台開 Codex：清單不套窄規則，名稱寫 Codex', async () => {
+  const wide = 'org/model:1'
+  const views = []
+  const loader = createModelLoader({ where: 'remote', ...LAUNCH_MODEL_RULES, fetch: async () => ({ models: [entry({}, ['gpt-a-1', wide])] }), onChange: (_, view) => views.push(view) })
+  await loader.load('codex')
+  assert.deepEqual(views.at(-1).models.map(m => m.id), ['gpt-a-1', wide])
+  assert.deepEqual(['codex', 'gemini', 'claude'].map(LAUNCH_MODEL_RULES.vendorLabel), ['Codex', 'Gemini', 'claude'])
 })
 
 test('開窗結果的 model_note：接舊對話沒套用時顯示一句白話；沒有就不多說', () => {

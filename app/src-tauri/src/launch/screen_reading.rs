@@ -89,7 +89,7 @@ impl Readings {
     }
 }
 
-static READINGS: Mutex<Readings> = Mutex::new(Readings::new());
+pub(crate) static READINGS: Mutex<Readings> = Mutex::new(Readings::new());
 
 fn screen_of(offer: &PhoneOffer, lang: &str) -> Option<Screen> {
     if offer.is_login() || offer.is_login_code() {

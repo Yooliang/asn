@@ -9,6 +9,8 @@ import { createGeminiSwitcher, geminiChoices, geminiModels, splitCode } from '..
 import { modelRoute } from '../../ui/lib/launch/model-switch.mjs'
 import { modelSwitcherFor } from '../../ui/lib/launch/model-switchers.mjs'
 
+console.info = () => {}
+
 const SAMPLE = fs.readFileSync(new URL('../../src-tauri/tests/fixtures/agy-models/sample.txt', import.meta.url), 'utf8')
   .split(/\r?\n/).filter(l => l.includes('\t')).map(l => { const [id, name] = l.split('\t'); return { id: id.trim(), name: name.trim() } })
 const LIST = SAMPLE.map(({ id, name }) => ({ id, label: name }))
@@ -72,8 +74,7 @@ const launchers = models => async () => ({ machines: [{ node: 'P', online: true,
 
 test('#6997 走哪條路：Gemini 內建通道走這張的，別種工作者不是', () => {
   assert.equal(modelRoute(friend, 'P'), 'gemini')
-  assert.equal(modelRoute({ ...friend, engine: 'agy' }, 'P'), 'op')
-  assert.equal(modelSwitcherFor({ ...friend, engine: 'agy' }, { selfNode: 'P' }), null)
+  assert.equal(modelRoute({ ...friend, engine: 'agy' }, 'P'), 'worker')
 })
 
 test('#6997 清單：工作者在這台就向本機讀，在別台或手機上讀那台回報的；讀不到就寫原因', async () => {

@@ -8,6 +8,7 @@ pub enum Aside {
     Said { task: String, text: String },
     Lost(Vec<String>),
     Left(Vec<String>),
+    Step(super::acp_doing::Seen),
 }
 
 const KEEP: usize = 50;

@@ -356,7 +356,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         .map(|rs| rs.iter().filter(|r| r.get("mine").and_then(Value::as_array).map(|m| m.iter().any(|x| x.get("member").and_then(Value::as_str) == Some(my_key.as_str()))).unwrap_or(false)).collect())
         .unwrap_or_default();
     let book = (list.get("dm_rooms") == Some(&Value::Bool(true))).then(|| LedgerBook {
-        ledger: Ledger::at(&env.relay_home),
+        ledger: Ledger::at(&env.person_home("ledger")),
         member: super::ledger_cmd::member_of(&id.node, &me, partner_for_reading(env, &me).as_ref()),
     });
     let mut seen = if book.is_some() { Map::new() } else { read_seen(&id.work_dir) };
