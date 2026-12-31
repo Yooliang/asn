@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LOGOUT_ONLY_LABEL, LOGOUT_PHONE_NOTE, LOGOUT_WEB_NOTE } from '../../ui/lib/account/login.mjs'
+import { LOGOUT_PHONE_NOTE, LOGOUT_WEB_NOTE } from '../../ui/lib/account/login.mjs'
 import { ACTION_TEXT } from '../../ui/lib/device/device-order.mjs'
 import { WEB_LOCK_TEXT } from '../../ui/lib/settings/web-lock.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
@@ -45,8 +45,8 @@ test('#7148 電腦版寬、窄照舊能改名', async () => {
   }
 })
 
-test('#7148 登出確認照平台寫：網頁說這個瀏覽器，手機說這支手機，電腦照舊問要不要一起關閉', async () => {
-  for (const [how, says] of [[WEB, LOGOUT_WEB_NOTE], [PHONE, LOGOUT_PHONE_NOTE], [DESKTOP, LOGOUT_ONLY_LABEL]]) {
+test('#7148 登出確認照平台寫：網頁說這個瀏覽器，手機說這支手機，電腦問要不要關掉夥伴', async () => {
+  for (const [how, says] of [[WEB, LOGOUT_WEB_NOTE], [PHONE, LOGOUT_PHONE_NOTE], [DESKTOP, '關掉 AI 夥伴']]) {
     const m = page('me', how)
     try {
       await m.trigger(await waitFor(() => button(m, '登出'), { what: '登出鈕' }), 'click')

@@ -70,8 +70,11 @@ fn _9043_終端面板也只列自己開的() {
         g.sessions[0].kind = String::new();
     }
     first.persist().unwrap();
-    assert_eq!(only_own(&rig, "jia", 0).list().len(), 1);
-    assert_eq!(only_own(&rig, "yi", 0).list().len(), 0);
+    for (node, mine) in [("jia", 1), ("yi", 0)] {
+        let svc = only_own(&rig, node, 0);
+        assert_eq!(svc.list().len(), mine);
+        assert_eq!(svc.other_ai_rows().len(), mine, "登出時一起關的也只有自己的");
+    }
 }
 
 #[test]
