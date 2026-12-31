@@ -96,7 +96,7 @@ test('#1917 表上寫的要和遠端開窗放行的廠牌、開的時候選型�
   const moved = adapters.filter(src => /fn remote_background\(&self\) -> bool \{\s*true/.test(src)).map(src => /fn launch_key[^}]*/.exec(src)[0]).join('')
   const own = /const OWN_PROGRAMS: [^=]+= (\[[\s\S]*?\]);/.exec(code('app/src-tauri/src/launch/profiles.rs'))[1]
   const allowed = body(code('app/src-tauri/src/bridge/launcher.rs'), 'remote_allowed') + moved + own
-  for (const [vendor, route, name] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'gemini'], ['grok', 'local', 'grok'], ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'local', 'deepseek'], ['minimax', 'local', 'minimax'], ['deepseek', 'pi', 'pi']]) {
+  for (const [vendor, route, name] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'gemini'], ['grok', 'local', 'grok'], ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'local', 'deepseek'], ['minimax', 'local', 'mcode'], ['deepseek', 'pi', 'pi']]) {
     assert.equal(allowed.includes(`"${name}"`), works(vendor, route, 'open-remote'), name)
   }
   for (const [vendor, run] of [['claude', 'term'], ['codex', 'term'], ['gemini', 'acp'], ['grok', 'acp'], ['muse', 'acp'], ['deepseek', 'acp'], ['minimax', 'acp']]) {

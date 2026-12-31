@@ -21,8 +21,8 @@ test('#1918 第 3 列：沒裝 pi，看不出自己的程式有沒有登入，�
   for (const ownLogin of ['unknown', undefined, '']) assert.notEqual(ownOrPi({ ownInstalled: true, ownLogin }), 'pi')
   const row = eitherRow({ ...viaPi('minimax'), installed: false }, { ownInstalled: true })
   const auto = autoRunFor(row, { local: true })
-  assert.deepEqual(auto, { run: 'acp', profile: 'minimax', ok: true, why: '' })
-  assert.deepEqual(localLaunchRequest(auto, { name: '小深', cwd: 'D:/work' }), { profile: 'minimax', name: '小深', cwd: 'D:/work', first_message: '' })
+  assert.deepEqual(auto, { run: 'acp', profile: 'mcode', ok: true, why: '' })
+  assert.deepEqual(localLaunchRequest(auto, { name: '小深', cwd: 'D:/work' }), { profile: 'mcode', name: '小深', cwd: 'D:/work', first_message: '' })
   assert.equal(vendorCards([row])[0].disabled, false)
 })
 
@@ -52,34 +52,34 @@ test('#1918 自己的程式還沒寫好開新夥伴的那一家，裝了也照�
 test('#1918 MiniMax 自己的程式：沒有 pi 或 pi 沒登入時用它開；沒登入會說去哪裡登入', () => {
   const row = eitherRow(viaPi('minimax'), { piInstalled: true, ownInstalled: true, ownLogin: 'in' })
   const auto = autoRunFor(row, { local: true })
-  assert.deepEqual([auto, row.toolId, vendorCards([row])[0].badge.kind], [{ run: 'acp', profile: 'minimax', ok: true, why: '' }, 'mcode', 'noTerm'])
+  assert.deepEqual([auto, row.toolId, vendorCards([row])[0].badge.kind], [{ run: 'acp', profile: 'mcode', ok: true, why: '' }, 'mcode', 'noTerm'])
   const out = eitherRow({ ...viaPi('minimax'), installed: false }, { ownInstalled: true, ownLogin: 'out' })
   assert.equal(autoRunFor(out, { local: true }).why, '要先登入 MiniMax，才能開這一家的夥伴。')
-  const there = { profiles: [{ id: 'minimax', label: 'MiniMax Code', mode: 'background', engine: 'acp', login: 'in' }] }
+  const there = { profiles: [{ id: 'mcode', label: 'MiniMax Code', mode: 'background', engine: 'acp', login: 'in' }] }
   const far = launchVendorCards(there).filter(c => c.id === 'minimax')
-  assert.deepEqual(far.map(c => [c.profileId, c.disabled]), [['minimax', false]])
-  assert.equal(buildLaunchRequest({ node: 'PC', name: '小迷', cwd: 'D:/work', first: '', profile: 'minimax' }, { run: autoRunFor(far[0], {}).run, row: far[0], launcher: there }).profile, 'minimax')
+  assert.deepEqual(far.map(c => [c.profileId, c.disabled]), [['mcode', false]])
+  assert.equal(buildLaunchRequest({ node: 'PC', name: '小迷', cwd: 'D:/work', first: '', profile: 'mcode' }, { run: autoRunFor(far[0], {}).run, row: far[0], launcher: there }).profile, 'mcode')
 })
 
 test('#1918 別台：照那台回報的判斷，一家只出現一列', () => {
-  const both = card(pi('minimax'))
+  const both = card(pi('mcode'))
   assert.equal(both.profileId, 'pi')
-  assert.equal(launchVendorCards(pi('minimax')).filter(c => c.id === 'minimax').length, 1)
+  assert.equal(launchVendorCards(pi('mcode')).filter(c => c.id === 'minimax').length, 1)
   assert.equal(card(pi('')).profileId, 'pi', '舊版沒回報自己的程式，當沒裝')
-  const ownOnly = { profiles: [{ id: 'minimax', label: 'MiniMax Code', mode: 'background', engine: 'acp' }] }
+  const ownOnly = { profiles: [{ id: 'mcode', label: 'MiniMax Code', mode: 'background', engine: 'acp' }] }
   const row = card(ownOnly)
-  assert.equal(row.profileId, 'minimax')
+  assert.equal(row.profileId, 'mcode')
   assert.equal(row.disabled, false)
   assert.equal(launchVendorCards(ownOnly).filter(c => c.id === 'minimax').length, 1)
   const out = card({ profiles: [{ ...ownOnly.profiles[0], login: 'out' }] })
-  assert.deepEqual([out.profileId, out.badge.kind, autoRunFor(out, {}).ok], ['minimax', 'loggedOut', false], '那台說自己的程式確定沒登入，就不開')
+  assert.deepEqual([out.profileId, out.badge.kind, autoRunFor(out, {}).ok], ['mcode', 'loggedOut', false], '那台說自己的程式確定沒登入，就不開')
   const run = autoRunFor(row, {}).run
-  assert.equal(buildLaunchRequest({ node: 'PC', name: '小深', cwd: 'D:/work', first: '', profile: row.profileId }, { run, row, launcher: ownOnly }).profile, 'minimax')
+  assert.equal(buildLaunchRequest({ node: 'PC', name: '小深', cwd: 'D:/work', first: '', profile: row.profileId }, { run, row, launcher: ownOnly }).profile, 'mcode')
 })
 
 test('#1918 別台的 pi 讀不到清單：自己的程式確定登入了就用它，不確定就照舊寫原因', () => {
-  const far = login => card({ profiles: [{ id: 'pi', label: 'pi', mode: 'window', engine: 'pi' }, { id: 'minimax', label: 'MiniMax Code', mode: 'background', engine: 'acp', login }] }, 'minimax')
-  assert.deepEqual([far('in').profileId, far('in').disabled], ['minimax', false])
+  const far = login => card({ profiles: [{ id: 'pi', label: 'pi', mode: 'window', engine: 'pi' }, { id: 'mcode', label: 'MiniMax Code', mode: 'background', engine: 'acp', login }] }, 'minimax')
+  assert.deepEqual([far('in').profileId, far('in').disabled], ['mcode', false])
   assert.deepEqual([far('unknown').profileId, far('unknown').disabled], ['pi', true])
 })
 
