@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import { readMigration, runnable } from '../tools/schema-lib.mjs'
 import { compatWorlds, fnOf, lastBody } from './_dm_world.mjs'
-import { one, all, W1, W2, PHN, QW, T1, U2 } from './_dm_fixture.mjs'
+import { one, all, W1, W2, PC, PHN, QW, T1, U1, U2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
 const FILE = '20270101021500_bridge_notice_to.sql', FN = 'public.asn_relay_send_bridge_notice'
@@ -40,7 +40,8 @@ const HELD = {
     const before = await count(w)
     const r = await say(w, { reply_to: id, to_node: W2, to_agent: 'p02' })
     assert.deepEqual([r.status, r.body.error, await count(w)], [422, 'is_notice', before])
-    assert.equal((await say(w, { to_node: W2, to_agent: 'ASN 通知' })).body.error, 'is_notice')
+    for (const [to_node, to_agent] of [[W2, 'ASN 通知'], [W2, `${W2}-收發室`], [PAL, `${PAL}-收發室`]])
+      assert.equal((await say(w, { to_node, to_agent })).body.error, 'is_notice', '收發室不回收發室，免得兩台一直互相回')
   },
   別的帳號: async w => {
     const id = await old(w, { from: PAL, agent: 'q09' })
@@ -55,8 +56,12 @@ const HELD = {
       for (let i = 0; i < 4; i++) got.push((await say(w, { reply_to: id, to_node: from, to_agent: agent })).body.notify)
       assert.deepEqual(got, ['sent', 'sent', 'sent', 'per_mail_limit'], from)
     }
-    await w.db.exec(`insert into relay.messages(from_node, from_agent, to_node, to_agent, body, tenant_id) select '${W1}', '${W1}-收發室', '${PAL}', 'q09', 'x', '${T1}' from generate_series(1, 114)`)
+    const lost = crypto.randomUUID(), got = []
+    for (let i = 0; i < 4; i++) got.push((await say(w, { reply_to: lost, to_node: W2, to_agent: 'p02' })).body.notify)
+    assert.deepEqual(got, ['sent', 'sent', 'sent', 'per_mail_limit'], '找不到原信也一樣算')
+    await w.db.exec(`insert into relay.messages(from_node, from_agent, to_node, to_agent, body, tenant_id, created_at) select '${W1}', '${W1}-收發室', '${PAL}', 'q09', 'x', '${T1}', now() - interval '10 minutes' from generate_series(1, 111)`)
     assert.equal((await say(w, { to_node: W2, to_agent: 'p02' })).body.notify, 'rate_limited', '寄給別人的也算進每小時的次數')
+    assert.equal((await say(w, { reply_to: await old(w, {}) })).body.notify, 'sent', '沒帶收件人的舊橋，次數照舊只算系統通知')
   },
 }
 for (const [name, held] of Object.entries(HELD)) test(`#9413 橋通知：${name}`, { skip }, async () => held(await world({ on: false })))
@@ -69,23 +74,46 @@ test('#9413 橋通知：對話帳本開著時，新對話裡的信也找得到�
   assert.equal((await last(w)).to, `${W2}/p02`)
 })
 
+test('#9413 橋通知：寄太快被擋要讓橋知道，之後才會再寄；沒帶收件人的舊橋回的跟以前一樣', { skip }, async () => {
+  const w = await world({ on: false }), id = await old(w, {})
+  await w.db.exec(`insert into relay.messages(from_node, from_agent, to_node, to_agent, body, tenant_id) select '${W1}', 'p01', '${W2}', 'p02', 'x', '${T1}' from generate_series(1, 30)`)
+  const r = await say(w, { reply_to: id, to_node: W2, to_agent: 'p02' })
+  assert.deepEqual([r.status, r.body.error], [429, 'rate_limited'])
+  const o = await say(w, { reply_to: id })
+  assert.deepEqual([o.status, o.body.notify], [200, 'failed'])
+})
+
+test('#9413 橋通知：關掉這類通知後，自己的不寄；寄給別人的照寄，本人的手機會響', { skip }, async () => {
+  const w = await world({ on: false })
+  await w.db.exec(`update relay.tenants set features = coalesce(features, '{}'::jsonb) || '{"notice_adjust": {"bridge": -100}}'::jsonb`)
+  assert.equal((await say(w, { to_node: W2, to_agent: 'p02' })).body.notify, 'skipped')
+  assert.equal((await say(w, { to_node: PAL, to_agent: '乙的' })).body.notify, 'sent')
+  const mine = await one(w.db, `select public.asn_person_alias('${U1}')`)
+  const guest = await one(w.db, `select ${FN}('${PAL}', null, 'x', '${W1}', $1)`, [mine])
+  assert.deepEqual([guest.notify, guest.owner_mail], ['sent', true], JSON.stringify(guest))
+  await w.db.exec(`update relay.tenants set features = '{}'::jsonb`)
+  assert.equal((await one(w.db, `select ${FN}('${PC}', null, 'x', '${W1}', 'p01')`)).owner_mail, false)
+})
+
 test('#9413 橋通知：收件人寫得不對就不收；寄不到照實說', { skip }, async () => {
   const w = await world({ on: false })
   for (const x of [{}, { to_agent: 'p02' }, { to_node: '有 空格' }, { to_node: W2, to_agent: '換\n行' }, { to_node: W2, to_agent: 5 }, { to_node: 5 }, { reply_to: 'x', to_node: W2 }])
     assert.equal((await say(w, x)).status, 400, JSON.stringify(x))
   const r = await say(w, { to_node: 'nope', to_agent: 'x' }), far = await say(w, { to_node: QW, to_agent: 'q09' })
-  assert.deepEqual([r.status, r.body.notify, far.body.notify, await count(w)], [200, 'failed', 'failed', 0], '別的空間寄不到')
+  assert.deepEqual([r.status, r.body.error, far.status, far.body.error, await count(w)], [422, 'not_sent', 422, 'not_sent', 0], '別的空間寄不到')
 })
 
 for (const [why, from, to, red] of [
   ['沒原信就用帶來的收件人', '    r.from_node := p_to_node;', '    r.from_node := null;', '沒有原信編號'],
   ['帶收件人時原信不限一天', '(p_to_node is not null or created_at', '(created_at', '原信太舊'],
   ['有原信就照原信的寄件人', '  if r.from_node is not null then\n    v_reply', '  if p_to_node is null then\n    v_reply', '原信太舊'],
+  ['找不到原信也記住是哪一封', '    v_reply := p_reply_to;\n    r.from_node := p_to_node;', '    r.from_node := p_to_node;', '次數上限'],
+  ['收發室不回收發室', " or r.from_agent = r.from_node || '-收發室'", '', '原信是通知'],
   ['別的帳號不用系統的名字', 'case when v_same then v_agent else v_box end', 'v_agent', '別的帳號'],
   ['別的帳號不標成系統通知', 'set kind = case when v_same then v_kind end', 'set kind = v_kind', '別的帳號'],
   ['沒帶收件人的舊橋照舊回 409', 'if not v_same and p_to_node is null then', 'if false then', '別的帳號'],
-  ['寄給別人的也算次數', "(kind = v_kind or (kind is null and from_agent = v_box)) and created_at", 'kind = v_kind and created_at', '次數上限'],
-  ['寄給別人的也算每封三次', "(kind = v_kind or (kind is null and from_agent = v_box)) and (reply_to", 'kind = v_kind and (reply_to', '次數上限'],
+  ['寄給別人的也算次數', "(kind = v_kind or (p_to_node is not null and kind is null and from_agent = v_box)) and created_at", 'kind = v_kind and created_at', '次數上限'],
+  ['寄給別人的也算每封三次', "(kind = v_kind or (p_to_node is not null and kind is null and from_agent = v_box)) and (reply_to", 'kind = v_kind and (reply_to', '次數上限'],
 ]) {
   test(`#9413 還原驗證：拿掉「${why}」就會紅`, { skip }, async () => {
     const w = await world({ on: false, mutate: { [FILE]: s => {

@@ -48,6 +48,13 @@ Deno.test("寄出：敲每個門鈴（去重）；處理函式自己不推播（
   assert(!/push/i.test(src), "處理函式不自己推播");
 });
 
+Deno.test("寄給本人的那種：告訴 index 要推哪一封；其他的不帶（#9413）", async () => {
+  const mine = await handleBridgeNotice(deps({ ok: true, notify: "sent", id: ID, bell_topics: [], owner_mail: true }).d, "N", { reply_to: ID, body: "x", to_node: "X" });
+  assertEquals(mine, { status: 200, body: { ok: true, notify: "sent", id: ID }, ownerMail: ID });
+  const src = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url)).replace(/\r\n/g, "\n");
+  assert(src.includes('if (r.ownerMail) signal.background(notifyPush('), "index 要接著推");
+});
+
 Deno.test("沒寄出（限流、每封上限、失敗）：200 照實回 notify，不敲門鈴不推播", async () => {
   for (const notify of ["rate_limited", "per_mail_limit", "failed"]) {
     const t = deps({ ok: true, notify, bell_topics: [] });
@@ -64,6 +71,8 @@ Deno.test("錯誤碼：跨帳號 409（橋照舊寄）、找不到原信或原�
     [{ error: "is_notice" }, null, 422, "is_notice"],
     [{ error: "forbidden" }, null, 403, "forbidden"],
     [{ error: "bad_body" }, null, 400, "bad_body"],
+    [{ error: "rate_limited", send: { error: "rate_limited" } }, null, 429, "rate_limited"],
+    [{ error: "not_sent", send: { error: "unknown_to_node" } }, null, 422, "not_sent"],
     [{ error: "怪的" }, null, 400, "bad_request"],
     [null, { message: "boom" }, 500, "internal"],
   ];

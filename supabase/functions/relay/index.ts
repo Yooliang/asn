@@ -656,6 +656,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   if (action === "bridge_notice" && req.method === "POST") {
     const r = await handleBridgeNotice({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me.id, await req.json().catch(() => null));
     if (r.body.notify === "sent") pushNotice(me.id);
+    if (r.ownerMail) signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "owner_mail", me.id, r.ownerMail));
     return json(r.status, r.body);
   }
   if (action === "chat_note" && req.method === "POST") {

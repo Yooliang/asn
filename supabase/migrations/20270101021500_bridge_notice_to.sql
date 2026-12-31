@@ -52,13 +52,14 @@ begin
   if r.from_node is not null then
     v_reply := p_reply_to;
   elsif p_to_node is not null then
+    v_reply := p_reply_to;
     r.from_node := p_to_node;
     r.from_agent := p_to_agent;
   end if;
   if r.from_node is null then
     return jsonb_build_object('error', 'no_origin');
   end if;
-  if coalesce(r.kind, '') like 'notice:%' or r.from_agent = v_agent then
+  if coalesce(r.kind, '') like 'notice:%' or r.from_agent = v_agent or r.from_agent = r.from_node || '-收發室' then
     return jsonb_build_object('error', 'is_notice');
   end if;
   select owner_user into v_from_owner from relay.nodes where id = r.from_node;
@@ -71,12 +72,12 @@ begin
     return jsonb_build_object('ok', true, 'notify', 'skipped', 'bell_topics', '[]'::jsonb);
   end if;
   select count(distinct coalesce(fanout_id, id)) into v_n from relay.messages
-    where from_node = p_node and (kind = v_kind or (kind is null and from_agent = v_box)) and (reply_to = p_reply_to or reply_ref = p_reply_to);
+    where from_node = p_node and (kind = v_kind or (p_to_node is not null and kind is null and from_agent = v_box)) and (reply_to = p_reply_to or reply_ref = p_reply_to);
   if v_n >= v_per_mail then
     return jsonb_build_object('ok', true, 'notify', 'per_mail_limit', 'bell_topics', '[]'::jsonb);
   end if;
   select count(distinct coalesce(fanout_id, id)) into v_n from relay.messages
-    where from_node = p_node and (kind = v_kind or (kind is null and from_agent = v_box)) and created_at > now() - interval '1 hour';
+    where from_node = p_node and (kind = v_kind or (p_to_node is not null and kind is null and from_agent = v_box)) and created_at > now() - interval '1 hour';
   if v_n >= v_per_hour then
     return jsonb_build_object('ok', true, 'notify', 'rate_limited', 'bell_topics', '[]'::jsonb);
   end if;
@@ -84,6 +85,9 @@ begin
   v_body := v_name || '：' || v_text;
   v_res := public.asn_relay_send(p_node, case when v_same then v_agent else v_box end, r.from_node, nullif(r.from_agent, ''), v_body, v_reply, false, null, false);
   if v_res is null or v_res ? 'error' then
+    if p_to_node is not null then
+      return jsonb_build_object('error', case when v_res ->> 'error' = 'rate_limited' then 'rate_limited' else 'not_sent' end, 'send', v_res);
+    end if;
     return jsonb_build_object('ok', true, 'notify', 'failed', 'bell_topics', '[]'::jsonb, 'send', v_res);
   end if;
   v_id := nullif(coalesce(v_res ->> 'id', v_res ->> 'fanout_id'), '')::uuid;
@@ -96,7 +100,7 @@ begin
     when jsonb_typeof(v_res -> 'bell_topics') = 'array' then v_res -> 'bell_topics'
     when jsonb_typeof(v_res -> 'bell_topic') = 'string' then jsonb_build_array(v_res -> 'bell_topic')
     else '[]'::jsonb end;
-  return jsonb_build_object('ok', true, 'notify', 'sent', 'id', v_id, 'bell_topics', v_topics, 'fanout', v_res -> 'fanout');
+  return jsonb_build_object('ok', true, 'notify', 'sent', 'id', v_id, 'bell_topics', v_topics, 'fanout', v_res -> 'fanout', 'owner_mail', not v_same and v_res ? 'fanout');
 end;
 $function$;
 
