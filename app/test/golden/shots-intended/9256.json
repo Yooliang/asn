@@ -1,0 +1,9 @@
+{
+  "reason": "#9256 背景夥伴做事時，對話最後面多一行「正在做什麼」，做完改在回答上面留「做了幾步」；照擁有者 2026-12-31 看過的設計圖。這四個情境是這次新加的。",
+  "scenarios": [
+    "list-narrow-doing-aero",
+    "list-narrow-doing-done",
+    "list-narrow-doing-line",
+    "list-narrow-doing-modern"
+  ]
+}
