@@ -290,11 +290,11 @@ languages! {
 
 #[test]
 fn _8930_字表認不得的標籤後面接著一個值_整張不送_常見的標籤照送() {
-    for shown in ["Лозунг доступа: hunter2", "Fjalëhyrja = swordfish", "Zugriffswort für Gäste: correct horse battery staple lamp", "Тайна：\n\nswordfish", "│ Чужое слово: swordfish │", "clave del servidor: swordfish"] {
+    for shown in ["Лозунг доступа: hunter2", "Fjalëhyrja = swordfish", "Zugriffswort für Gäste: correct horse battery staple lamp", "Тайна：\n\nswordfish", "│ Чужое слово: swordfish │", "clave del servidor: swordfish", "clave del servidor: моякошка", "Лозунг: $wordfish1", "Лозунг: -swordfish", "Лозунг → hunter2", "Имя и лозунг: hunter2", "Лозунг: Correct horse Battery staple 9lamp"] {
         assert_eq!(safe(shown), None, "{shown}");
         assert_eq!(safe(&format!("Bash command\n{shown}\n❯ 1. Yes\n  2. No")), None, "{shown}");
     }
-    for shown in ["Лозунг: src/main.rs", "Лозунг: https://example.com/a", "Лозунг: удалить папку", "Лозунг: 12", "Выберите вариант:\n❯ 1. Да\n  2. Нет", "Название: lodash", "使用者：bob", "Branch: main"] {
+    for shown in ["Лозунг: src/main.rs", "Лозунг: https://example.com/a", "Лозунг: удалить папку", "Лозунг: 12", "Лозунг: --verbose", "Лозунг: -v", "Имя: lodash", "Новый файл: lodash", "Выберите вариант:\n❯ 1. Да\n  2. Нет", "Название: lodash", "使用者：bob", "Branch: main"] {
         assert_eq!(safe(shown).as_deref(), Some(shown), "{shown}");
     }
 }

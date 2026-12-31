@@ -233,19 +233,19 @@ fn labels() -> &'static Labels {
         let made = |p: String| Regex::new(&p).unwrap();
         let everyday = words("plain");
         Labels {
-            label: made(r#"([\p{L}\p{M}][^:：=\n]{0,60}?)["'`)\]»”]*\s*[:：=]+(?:\s+|$|([^\s/\\:]))"#.into()),
-            everyday: made(format!(r"(?i)^(?:{everyday})(?:[^\p{{L}}\p{{M}}]|$)|(?:^|[^\p{{L}}\p{{M}}]|[\p{{Han}}\p{{Hiragana}}\p{{Katakana}}\p{{Hangul}}\p{{Thai}}])(?:{everyday})\s*(?:\([^)]*\))?$")),
+            label: made(r#"([\p{L}\p{M}][^:：=\n]{0,60}?)["'`)\]»”]*\s*[:：=→]+(?:\s+|$|([^\s/\\:]))"#.into()),
+            everyday: made(format!(r"(?i)^(?:{everyday})\s*(?:[^\p{{L}}\p{{M}}\s]|$)|(?:^|[^\p{{L}}\p{{M}}]|[\p{{Han}}\p{{Hiragana}}\p{{Katakana}}\p{{Hangul}}\p{{Thai}}])(?:{everyday})\s*(?:\([^)]*\))?$")),
             secret: made(format!("(?i){}", listed("value", false))),
-            plain: made(r#"^["'`«“(\[]*(?:[~.]{0,2}/|[A-Za-z]:[\\/]|[a-z]+://|\$|--?[a-z]|\d{1,3}(?:[^\w]|$)|v?\d+\.\d|[\w@.-]+/[\w@./-]+|[\w-]+\.[a-z]{1,5}\b|<)"#.into()),
-            phrase: made(r"^[a-z]{3,8}(?:\s+[a-z]{3,8}){4,}$".into()),
+            plain: made(r#"^["'`«“(\[]*(?:[~.]{0,2}/|[A-Za-z]:[\\/]|[a-z]+://|--[a-z]|-[A-Za-z](?:\s|$)|\d{1,3}(?:[^\w]|$)|v?\d+\.\d|[\w@.-]+/[\w@./-]+|[\w-]+\.[a-z]{1,5}(?:[\s,;:)]|$)|<)"#.into()),
+            phrase: made(r"^[A-Za-z0-9]{3,10}(?:\s+[A-Za-z0-9]{3,10}){4,}$".into()),
         }
     })
 }
 
-fn harmless(value: &str) -> bool {
+fn harmless(value: &str, secret: bool) -> bool {
     let long = value.split_whitespace().count() > 4 && !labels().phrase.is_match(value);
     let spelled = !value.contains(|c: char| c.is_ascii_digit()) && (foreign().is_match(value) || !value.contains(|c: char| c.is_ascii_alphabetic()));
-    long || spelled || labels().plain.is_match(value) || picks_one().is_match(value)
+    long || spelled && !secret || labels().plain.is_match(value) || picks_one().is_match(value)
 }
 
 fn odd_label(masked: &str) -> bool {
@@ -254,8 +254,9 @@ fn odd_label(masked: &str) -> bool {
         find.label.captures_iter(line).any(|c| {
             let same = line[c.get(2).map_or(c.get(0).map_or(0, |m| m.end()), |m| m.start())..].trim();
             let below = || lines[at + 1..].iter().find(|l| !l.is_empty()).copied().unwrap_or("");
-            let odd = find.secret.is_match(part(&c, 1)) || foreign().is_match(part(&c, 1)) && !find.everyday.is_match(part(&c, 1));
-            odd && !harmless(if same.is_empty() { below() } else { same })
+            let secret = find.secret.is_match(part(&c, 1));
+            let odd = secret || foreign().is_match(part(&c, 1)) && !find.everyday.is_match(part(&c, 1));
+            odd && !harmless(if same.is_empty() { below() } else { same }, secret)
         })
     })
 }

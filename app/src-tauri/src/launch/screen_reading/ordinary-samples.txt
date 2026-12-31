@@ -44,3 +44,6 @@ Thư mục: dist
 Menjalankan pengujian di folder app
 Açıklama: testleri çalıştırır
 Ścieżka: src/main.rs
+快速鍵：Ctrl+K
+主鍵：user_id
+在對話上按右鍵（手機是長按）→「移到專案」
