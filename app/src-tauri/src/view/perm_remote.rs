@@ -537,7 +537,7 @@ mod live {
                 _ = ticker.tick() => {
                     if signed_in() {
                         let take_due = should_take(true, last_take.elapsed().as_secs(), polls.every(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(tracker.take_every_secs())).as_secs(), false);
-                        if tick(relay.as_ref(), &terms, &data_dir, &mut tracker, take_due).await {
+                        if tick(relay.as_ref(), &terms, &data_dir, &mut tracker, current_offers(&terms).await, take_due).await {
                             last_take = tokio::time::Instant::now();
                         }
                         kept.save(&tracker);
@@ -560,8 +560,7 @@ mod live {
         }
     }
 
-    pub async fn tick(relay: &Relay, terms: &Arc<LiveTerms>, data_dir: &Path, tracker: &mut Tracker, take_due: bool) -> bool {
-        let entries = current_offers(terms).await;
+    pub async fn tick(relay: &Relay, terms: &Arc<LiveTerms>, data_dir: &Path, tracker: &mut Tracker, entries: Vec<Entry>, take_due: bool) -> bool {
         let keys: Vec<(String, String)> = entries.iter().map(|e| (e.key(), e.offer.hash.clone())).collect();
         let now = crate::auth::now_ms();
         for action in tracker.plan(&keys, now) {

@@ -30,7 +30,7 @@ Deno.test("#8930 請別台讀：只留認得的欄位，敲那一台的門鈴，
 });
 
 Deno.test("#8930 請別台讀：格式不對一律不收，不碰資料庫", async () => {
-  const bad: unknown[] = [null, [], { ...SCREEN, text: " " }, { ...SCREEN, text: "長".repeat(8001) }, { ...SCREEN, lang: "a b" }, { ...SCREEN, options: [] }, { ...SCREEN, options: [SCREEN.options[0], SCREEN.options[0]] }, { ...SCREEN, options: [{ n: 0, label: "x" }] }, { ...SCREEN, options: [{ n: 1, label: " " }] }];
+  const bad: unknown[] = [null, [], { ...SCREEN, text: " " }, { ...SCREEN, text: "長".repeat(8001) }, { ...SCREEN, lang: "a b" }, { ...SCREEN, options: [] }, { ...SCREEN, options: [SCREEN.options[0], SCREEN.options[0]] }, { ...SCREEN, options: [{ n: 0, label: "x" }] }, { ...SCREEN, options: [{ n: 1, label: " " }] }, { ...SCREEN, text: "a\0b" }, { ...SCREEN, text: "a\ud800" }, { ...SCREEN, options: [{ n: 1, label: "a\0b" }] }];
   for (const screen of bad) assertEquals(parseAskedScreen(screen as Record<string, unknown>), null, JSON.stringify(screen)?.slice(0, 40));
   const m = mk({ ok: true });
   assertEquals((await handleScreenReadAction(m.deps, me, "screen_read_ask", { hash: "x", screen: SCREEN })).status, 400);

@@ -42,14 +42,13 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const U2 = '22222222-2222-2222-2222-222222222222'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid);
     create table relay.asn_presence(node text, window_name text default 'w', version text, updated_at timestamptz default now());
     create table relay.account_events(id bigint generated always as identity primary key, at timestamptz default now(), user_id uuid, event text not null, node text, detail jsonb);
     insert into relay.nodes(id, owner_user) values ('NEWPC','${U1}'),('N2','${U1}'),('N3','${U1}'),('N4','${U1}'),('N5','${U1}'),('N6','${U1}'),('N7','${U1}'),('OTHER','${U2}'),('OFFLINE','${U1}');
-    insert into relay.asn_presence(node, version) select id, '0.2.2' from relay.nodes where id <> 'OFFLINE';`)
-  await db.exec(sql.slice(0, sql.indexOf('-- 清理：')) + '\ncommit;')
+    insert into relay.asn_presence(node, version) select id, '0.2.2' from relay.nodes where id <> 'OFFLINE';`, sql.slice(0, sql.indexOf('-- 清理：')) + '\ncommit;']
+  const db = track(await PGlite.after(steps))
   const one = async (t, a) => (await db.query(t, a)).rows[0]
   return {
     db,

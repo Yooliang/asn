@@ -12,12 +12,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { HEADER, isNameLike, isPathLike, parseMap, pathsIn, ticked } from '../helpers/outlet-map.mjs'
+import { DOC, FOLDER, HEADER, findOutlets, isNameLike, isPathLike, joinShards, parseMap, pathsIn, readOutlets, readShard, ticked } from '../helpers/outlet-map.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
-const DOC = 'docs/唯一出口.md'
 
 export const NO_GUARD = '無（靠人）'
 export const NO_COPY = '無'
@@ -29,13 +29,7 @@ const wellFormed = p => !path.isAbsolute(p) && !p.includes('\\') && !p.split('/'
 const existsInRepo = p => fs.existsSync(path.join(ROOT, p))
 const startsWithWord = (cell, word) => cell === word || new RegExp(`^${word}[（(；;，,。：:\\s]`).test(cell)
 
-/**
- * 檢查整份地圖，回 [{ kind, line, msg }]；沒有問題回空陣列。
- * kind：table（表不見了或不只一張）、rows（列數不夠）、cols（欄數不對）、empty（有空格子）、
- *       outlet（出口欄沒寫路徑）、guard（守門欄沒寫路徑也不是「無（靠人）」）、copies（副本欄沒寫路徑也不是「無」）、
- *       missing（路徑不存在或寫法不對）、token（反引號裡的東西看不懂）、dup（要做的事重複）
- */
-export function checkMap(md, exists = existsInRepo) {
+export function checkMap(md, exists = existsInRepo, fileAt = new Map()) {
   const errs = []
   const add = (kind, line, msg) => errs.push({ kind, line, msg })
   const { tables, sepOk, rows } = parseMap(md)
@@ -47,11 +41,11 @@ export function checkMap(md, exists = existsInRepo) {
   if (rows.length < MIN_ROWS) add('rows', 0, `表只有 ${rows.length} 列，至少要 ${MIN_ROWS} 列（整張表被截掉了？）`)
   const seen = new Map()
   for (const { line, cells } of rows) {
-    const where = `第 ${line} 行「${cells[TASK] ?? ''}」`
+    const where = `${fileAt.get(line) ?? `第 ${line} 行`}「${cells[TASK] ?? ''}」`
     if (cells.length !== HEADER.length) { add('cols', line, `${where}有 ${cells.length} 欄，要正好 ${HEADER.length} 欄（格子裡要寫直線請放進反引號）`); continue }
     cells.forEach((c, i) => { if (!c) add('empty', line, `${where}的「${HEADER[i]}」是空的`) })
     const key = cells[TASK].replace(/\s+/g, '')
-    if (seen.has(key)) add('dup', line, `${where}和第 ${seen.get(key)} 行重複：同一件事只能有一列`)
+    if (seen.has(key)) add('dup', line, `${where}和 ${fileAt.get(seen.get(key)) ?? `第 ${seen.get(key)} 行`} 重複：同一件事只能有一列`)
     else seen.set(key, line)
     for (const col of [OUTLET, GUARD, COPIES]) {
       for (const t of ticked(cells[col])) {
@@ -72,8 +66,9 @@ const fmt = errs => errs.map(e => `  ${e.msg}`).join('\n')
 const of = (errs, ...kinds) => errs.filter(e => kinds.includes(e.kind))
 const colOf = (errs, col) => errs.filter(e => e.msg.includes(`的「${HEADER[col]}」`))
 
-const doc = fs.existsSync(path.join(ROOT, DOC)) ? fs.readFileSync(path.join(ROOT, DOC), 'utf8').replace(/\r\n/g, '\n') : ''
-const real = checkMap(doc)
+const outlets = readOutlets(ROOT)
+const doc = outlets.md
+const real = checkMap(doc, existsInRepo, outlets.fileAt)
 const map = parseMap(doc)
 
 test('解析表格：表頭固定五欄，表至少有 15 列，每列欄數正確、沒有空格子', () => {
@@ -82,6 +77,11 @@ test('解析表格：表頭固定五欄，表至少有 15 列，每列欄數正�
   assert.equal(bad.length, 0, `\n${fmt(bad)}`)
   assert.ok(map.rows.length >= MIN_ROWS)
   for (const r of map.rows) assert.equal(r.cells.length, HEADER.length)
+})
+
+test('#7116 docs/唯一出口/ 底下每個檔都讀得懂', () => {
+  assert.deepEqual(outlets.errors, [])
+  assert.ok(map.rows.some(r => outlets.fileAt.get(r.line) === `${FOLDER}/讀登記.md`), '這一份要連資料夾一起讀')
 })
 
 test('「唯一出口」欄：每一列至少有一個反引號路徑，而且每個路徑的檔案或資料夾都存在', () => {
@@ -202,4 +202,46 @@ test('還原驗證：整張表不見、表被截短、檔案全部查不到，�
   const none = checkMap(doc, () => false)
   const named = new Set(colOf(none.filter(e => e.kind === 'missing'), OUTLET).map(e => e.line))
   assert.equal(named.size, map.rows.length)
+})
+
+const shard = (task, over = {}) => {
+  const parts = { 唯一出口: '`app/ui/lib/core/tauri.mjs` 的 `invoke`', 怎麼用: '第一句。\n\n第二句 `a|b` 或 c|d。', 守門測試: '無（靠人）', 還沒收斂的副本: '無', ...over }
+  return `# ${task}\n\n${Object.entries(parts).map(([k, v]) => `## ${k}\n${v}\n`).join('\n')}`
+}
+const joined = (...texts) => joinShards(doc, texts.map((text, i) => ({ file: `docs/唯一出口/測試${i}.md`, text })))
+
+test('#7116 自己一個檔的那一列和表上的一起查：欄位不變，寫錯會點名是哪個檔', () => {
+  const ok = joined(shard('測試用的事'))
+  assert.deepEqual(ok.errors, [])
+  assert.deepEqual(checkMap(ok.md, existsInRepo, ok.fileAt), [])
+  assert.equal(parseMap(ok.md).rows.length, map.rows.length + 1)
+  assert.deepEqual(parseMap(ok.md).rows.at(-1).cells, readShard(shard('測試用的事')).cells)
+  assert.equal(readShard(shard('測試用的事')).cells[2], '第一句。 第二句 `a|b` 或 c|d。')
+  assert.deepEqual(findOutlets(ok, ['測試用的事']), [{ task: '測試用的事', at: 'docs/唯一出口/測試0.md' }])
+
+  const bad = joined(shard('測試用的事', { 唯一出口: '`app/ui/lib/沒有這個.mjs`' }))
+  assert.match(checkMap(bad.md, existsInRepo, bad.fileAt)[0].msg, /^docs\/唯一出口\/測試0\.md「測試用的事」.*不存在/)
+  const twice = joined(shard(map.rows[0].cells[TASK]), shard('甲'), shard('甲'))
+  assert.deepEqual(checkMap(twice.md, existsInRepo, twice.fileAt).map(e => e.kind), ['dup', 'dup'])
+  const empty = joined(shard('測試用的事', { 守門測試: '' }))
+  assert.ok(checkMap(empty.md, existsInRepo, empty.fileAt).some(e => e.kind === 'empty'))
+})
+
+test('#7116 資料夾裡放了別的東西會用白話點名，隱藏檔不管', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'outlets-'))
+  try {
+    fs.mkdirSync(path.join(root, FOLDER, '子資料夾'), { recursive: true })
+    fs.writeFileSync(path.join(root, DOC), doc)
+    for (const name of ['甲.md', '乙.txt', '.DS_Store']) fs.writeFileSync(path.join(root, FOLDER, name), shard('測試用的事'))
+    const got = readOutlets(root)
+    assert.deepEqual([...got.fileAt.values()], [`${FOLDER}/甲.md`])
+    assert.deepEqual(got.errors.map(e => e.split('：')[0]).sort(), [`${FOLDER}/乙.txt`, `${FOLDER}/子資料夾`])
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+test('#7116 自己一個檔的寫法不對就紅：少一段、段名寫錯、沒寫要做的事、整個空的、照抄範例、一檔兩件事', () => {
+  const good = shard('甲')
+  const whys = { [shard('要做的事')]: /要換成真的那件事/, [`${good}\n# 乙\n`]: /只登記一件事/, [shard('甲', { 怎麼用: '少一個 `反引號' })]: /沒有成對/ }
+  for (const [text, why] of Object.entries(whys)) assert.match(joined(text).errors[0] ?? '', why, text)
+  for (const text of [good.replace(/## 守門測試[^#]*/, ''), good.replace('## 怎麼用', '## 用法'), good.replace('# 甲\n', ''), '', `${good}\n## 多一段\n字\n`]) assert.match(joined(text).errors[0] ?? '', /^docs\/唯一出口\/測試0\.md：要正好是/, text)
 })

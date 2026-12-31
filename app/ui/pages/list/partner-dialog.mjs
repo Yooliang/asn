@@ -15,11 +15,11 @@ import {
 } from '../../lib/launch/remote-launch-models.mjs'
 import { launchModelChoices, vendorRows } from '../../lib/launch/model-catalog.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
-import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
+import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piStandIn, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remoteAutoRun } from '../../lib/mobile/mobile-launch.mjs'
 import { autoRunFor, noVendorNote, signedInByCli, vendorCards } from '../../lib/launch/auto-run.mjs'
 import { PENDING_TEXT } from '../../lib/launch/remote-models.mjs'
-import { VENDOR_LOGIN_TEXT, createVendorLogin } from '../../lib/launch/vendor-login.mjs'
+import { VENDOR_INSTALL_TEXT, VENDOR_LOGIN_TEXT, createVendorLogin } from '../../lib/launch/vendor-login.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { isCloudWithoutLaunchItems } from '../../lib/device/presence.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
@@ -54,12 +54,11 @@ export const dlgLoginOut = ref({})
 export const dlgRemote = computed(() => !!partnerDlg.node && partnerDlg.node !== info.node)
 export const dlgRemoteLauncher = computed(() => (dlgRemote.value ? remoteLaunchers.value[partnerDlg.node] ?? null : null))
 export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.value, dlgRemoteLauncher.value) : piChoiceFor(dlgRow.value?.id, piInfo.models, piInfo.providers)))
-// 「經 pi」是否就緒的旗標 PI_VIA_READY 在 lib/core/flags.mjs（含原本的說明）
-// 只能經 pi 的廠牌（#351）：永遠列出（#2354），沒有 pi＝尚未安裝、pi 沒登入這家＝尚未登入；遠端開 pi 帶模型還沒做，所以只在選這台時加
 const piOnlyRows = computed(() => (PI_VIA_READY && partnerDlg.node === info.node
   ? PI_ONLY_VENDORS.map(v => {
-    const s = piVendorState(v.id, piInfo.models, piInfo.providers, { known: piInfo.done && cliInstalled(cliTools.value, 'pi') })
-    return { ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: cliInstalled(cliTools.value, 'pi') && !s.missing, channels: PI_ONLY_CHANNELS, piLoggedOut: s.loggedOut }
+    const piHere = cliInstalled(cliTools.value, 'pi')
+    const s = piVendorState(v.id, piInfo.models, piInfo.providers, { known: piInfo.done && piHere })
+    return { ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: piHere && !s.missing, channels: PI_ONLY_CHANNELS, piLoggedOut: s.loggedOut, piLacks: s.missing }
   })
   : []))
 const localAutoRun = row => {
@@ -73,7 +72,8 @@ export const dlgVendors = computed(() => {
   const own = vendorRows(dlgModels.value)
   if (!PI_VIA_READY) return vendorCards(own, { loggedOut: dlgLoginOut.value, runOf })
   const piOut = Object.fromEntries(piOnlyRows.value.filter(r => r.piLoggedOut).map(r => [r.id, true]))
-  return vendorCards([...own, ...piOnlyRows.value], { loggedOut: { ...dlgLoginOut.value, ...piOut }, runOf })
+  const pi = { installed: cliInstalled(cliTools.value, 'pi'), models: piInfo.models, providers: piInfo.providers, channels: PI_ONLY_CHANNELS }
+  return vendorCards([...own.map(r => piStandIn(r, pi)), ...piOnlyRows.value], { loggedOut: { ...dlgLoginOut.value, ...piOut }, runOf })
 })
 watch(dlgVendors, rows => {
   if (!partnerDlg.open || !partnerDlg.node) return
@@ -89,7 +89,7 @@ const launchModelViews = ref({})
 const remoteModelViews = ref({})
 const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex', onChange: viewsSetter(launchModelViews) })
 const remoteModelLoader = createModelLoader({
-  where: 'remote', vendorLabel: v => (v === 'gemini' ? 'Gemini' : v),
+  where: 'remote', vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex',
   fetch: async ({ force, retry }) => { if (force || retry) await refreshLaunchers(); return remoteLaunchers.value[partnerDlg.node] ?? null },
   onChange: viewsSetter(remoteModelViews),
 })
@@ -115,27 +115,41 @@ export const vendorPicked = m => m.disabled !== true && isDlgVendor(m)
 export const vendorModelShown = m => vendorPicked(m) && (dlgPiPick.value || launchModel.value.show || Boolean(launchModel.value.note))
 export const vendorModelLabel = m => t('launch.provider_models', { label: m.label })
 export const partnerCanRun = computed(() => dlgAuto.value.ok && dlgPicked.value?.disabled !== true && !vendorLogin.state.id)
+const vendorOf = id => dlgVendors.value.find(m => m.id === id)
+const vendorHere = t => (t.viaPi && t.local ? cliInstalled(cliTools.value, 'pi') : vendorOf(t.id)?.installed === true)
 export const vendorLoginPorts = { account: async () => {}, accountIn: () => false }
 export const vendorLogin = createVendorLogin({
   reactive,
   open: tool => cliLoginApi.login(tool),
-  check: t => (t.viaPi ? (t.local ? loadPiInfo(true) : refreshLaunchers()) : t.local && t.id !== 'grok' ? refreshCliStatus(false) : vendorLoginPorts.account(t)),
-  isIn: t => (t.viaPi
+  check: async t => {
+    if (t.install) {
+      await (t.local ? refreshCliTools() : refreshLaunchers())
+      if (!vendorHere(t)) return
+    }
+    if (t.viaPi) { if (t.local) await loadPiInfo(true); else if (!t.install) await refreshLaunchers() }
+    else await (t.local && t.id !== 'grok' ? refreshCliStatus(false) : vendorLoginPorts.account(t))
+  },
+  isIn: t => (t.install ? vendorHere(t) : t.viaPi
     ? (t.local ? piChoiceFor(t.id, piInfo.models, piInfo.providers) : launchPiChoice({ id: t.id }, remoteLaunchers.value[t.node])).ok
     : t.local && t.id !== 'grok' ? signedInByCli(cliStatus.value[t.id]) : vendorLoginPorts.accountIn(t)),
   onDone: async t => {
     await nextTick()
     if (!partnerDlg.open || partnerDlg.node !== t.node) return
-    const m = dlgVendors.value.find(v => v.id === t.id)
+    const m = vendorOf(t.id)
     if (m) pickPartnerModel(m)
   },
   errorText: plainMessage,
   log: (m, e) => console.info('[ASN]', m, String(e?.message ?? e)),
 })
-export const vendorLoginGo = m => (m.badge.kind === 'loggedOut' ? VENDOR_LOGIN_TEXT.go(m.label) : '')
+const GO_TEXT = Object.freeze({ loggedOut: VENDOR_LOGIN_TEXT.go, missing: VENDOR_INSTALL_TEXT.go })
+const looked = m => dlgRemote.value || Boolean(cliTools.value[m.viaPiOnly ? 'pi' : m.toolId ?? m.id])
+export const vendorLoginGo = m => (m.piLacks || (m.badge.kind === 'missing' && !looked(m)) ? '' : GO_TEXT[m.badge.kind]?.(m.label) ?? '')
+const installHintOf = m => (m.viaPiOnly ? modelUiRow({ toolId: 'pi' }, cliTools.value.pi).installHint : m.installHint)
 export function startVendorLogin(m) {
-  if (m.badge.kind !== 'loggedOut') return
-  void vendorLogin.start(m, { node: partnerDlg.node, local: partnerDlg.node === info.node, device: partnerDlg.deviceLabel })
+  if (!vendorLoginGo(m)) return
+  const local = partnerDlg.node === info.node
+  const install = m.badge.kind === 'missing'
+  void vendorLogin.start(m, { node: partnerDlg.node, local, device: partnerDlg.deviceLabel, install, hint: install ? installHintOf(m) : '' })
 }
 watch(() => [partnerDlg.open, partnerDlg.node, partnerDlg.step], () => vendorLogin.back())
 export const partnerInTermService = computed(() => launchInTermService({ local: partnerDlg.node === info.node, run: dlgAuto.value.run, termServerActive: bridge.termServerActive }))

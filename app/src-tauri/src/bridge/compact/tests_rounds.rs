@@ -211,3 +211,14 @@ fn _2705_門檻和畫面端紅色橫幅同一個數字() {
     assert_eq!(value.parse::<u8>().ok(), Some(CONTEXT_CALL_PCT), "兩邊的門檻要一起改：{line}");
     assert_eq!(CONTEXT_CALL_PCT, 80);
 }
+
+#[test]
+fn _8809_時間往回調_讀不到用量的照樣十分鐘就改看壓縮次數() {
+    let mut s = Seen::default();
+    let back = T0 - 8 * 60 * MIN;
+    s.read(T0, Some(Ctx { pct: 92, at: T0 }), 0);
+    assert_eq!(s.read(T0, None, 0), Gauge::Stale);
+    assert_eq!(s.read(back, None, 0), Gauge::Stale);
+    assert_eq!(s.read(back + GAP_MS - 1, None, 0), Gauge::Stale);
+    assert_eq!(s.read(back + GAP_MS, None, 0), Gauge::Missing);
+}

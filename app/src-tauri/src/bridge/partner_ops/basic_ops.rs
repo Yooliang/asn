@@ -1,62 +1,80 @@
 use super::mod_ops::switched_result;
 use super::reopen_retry::{failed_after_close, NOT_OPENED_TWICE};
 use super::*;
+use crate::bridge::engines::pi_control;
 
 const NEVER_TALKED_RENAME: &str = "這位夥伴還沒講過話，沒有對話可以接著開，名字沒換；講一句話之後再改名";
 
 impl PartnerOps {
-    pub(super) fn info(&self, t: &switch::Target) -> OpResult {
+    fn window_facts(&self, pid: u32, engine: &str) -> Value {
         let os = self.env.os();
         let table = os.processes();
-        // 終端狀態（已登記／暫時接不回／確定不在）和聊天頁的按鈕同一份資料：查得到狀態時，「開啟方式」也只照它說，
-        // 已登記／暫時接不回算 ASN 開的；確定不在照程序祖先鏈（#2424）。沒有終端狀態可看、或這位的視窗不在終端服務裡：不放「終端」列
         #[cfg(desktop)]
-        // 照找到的這扇視窗的程序認出它在終端對照表哪一列（#2479），不拿名字查
-        let term = crate::launch::term::partner_term_state_of(os, t.pid);
+        let term = crate::launch::term::partner_term_state_of(os, pid);
         #[cfg(not(desktop))]
         let term: Option<()> = None;
         #[cfg(desktop)]
         let term_live = term.as_ref().and_then(|s| match s.state {
-            // 沒有使用終端服務：沒有終端狀態可看，「開啟方式」照程序祖先鏈
             crate::launch::term::TermState::Off => None,
             crate::launch::term::TermState::Gone => Some(false),
             _ => Some(true),
         });
         #[cfg(not(desktop))]
         let term_live: Option<bool> = None;
-        let (asn, show_term) = info_open_view(term_live, || in_mux_server(&table, t.pid), || switch::opened_by_asn(os, &table, t.pid));
-        let st = self.mod_status(&t.session_id);
-        let model = st.as_ref().and_then(|s| s.get("model")).and_then(Value::as_str).filter(|m| switch::valid_model(m)).map(String::from).or_else(|| switch::current_model(&t.args));
-        let effort = st.as_ref().and_then(|s| s.get("effort")).and_then(Value::as_str).filter(|e| switch::valid_effort(e)).map(String::from).or_else(|| switch::current_effort(&t.args));
-        let mut chain: Vec<String> = switch::ancestors(&table, t.pid).into_iter().rev().filter_map(|p| table.iter().find(|x| x.pid == p)).map(|p| clean(&p.name, 60)).collect();
-        chain.push(table.iter().find(|p| p.pid == t.pid).map(|p| clean(&p.name, 60)).unwrap_or_else(|| "claude".into()));
+        let (asn, show_term) = info_open_view(term_live, || in_mux_server(&table, pid), || switch::opened_by_asn(os, &table, pid));
+        let mut chain: Vec<String> = switch::ancestors(&table, pid).into_iter().rev().filter_map(|p| table.iter().find(|x| x.pid == p)).map(|p| clean(&p.name, 60)).collect();
+        chain.push(table.iter().find(|p| p.pid == pid).map(|p| clean(&p.name, 60)).unwrap_or_else(|| engine.into()));
         if chain.len() > CHAIN_MAX {
             chain = chain.split_off(chain.len() - CHAIN_MAX);
         }
-        let started = self.session_rec(t.pid).and_then(|s| s.get("startedAt").cloned()).unwrap_or(Value::Null);
-        let mut r = json!({
-            "pid": t.pid,
-            "model": model,
-            "effort": effort,
-            "engine": "claude",
-            "cwd": clean(&t.cwd, 300),
-            "started_at": started,
-            "status": t.status,
-            "opened_by": if asn { "asn" } else { "user" },
-            "shell_chain": chain,
-            "mod_installed": st.is_some(),
-        });
+        let mut r = json!({ "pid": pid, "engine": engine, "opened_by": if asn { "asn" } else { "user" }, "shell_chain": chain });
         #[cfg(desktop)]
         if let Some(s) = term.as_ref().filter(|s| show_term && s.state != crate::launch::term::TermState::Off) {
-            // 沒有使用終端服務、或這位的視窗不在終端服務裡時不帶這欄，詳情就不列「終端」那一列（不能寫「沒有接上」）
             r["term_state"] = json!(s.state);
         }
         #[cfg(not(desktop))]
         let _ = (term, show_term);
+        r
+    }
+
+    fn details(mut r: Value) -> OpResult {
+        if r.to_string().len() > RESULT_MAX_BYTES {
+            r["shell_chain"] = json!([]);
+            r.as_object_mut().map(|o| o.remove("context"));
+        }
+        ok("", Some(r))
+    }
+
+    pub(super) fn info_pi(&self, w: &roster::Window) -> OpResult {
+        let started = self.env.os().started_ms(w.pid);
+        if started.is_some_and(|at| at > w.updated_at) {
+            return failed(PI_WINDOW_GONE);
+        }
+        let mut r = self.window_facts(w.pid, "pi");
+        r["model"] = json!(w.model.as_deref().map(|m| clean(m, 80)));
+        r["cwd"] = json!(clean(&w.cwd, 300));
+        r["status"] = json!(w.status);
+        r["started_at"] = json!(started);
+        let (home, sid) = (self.env.pi_home(), w.session_id.as_deref().unwrap_or_default());
+        if pi_control::window_ext(&home, sid) >= pi_control::THINKING_EXT {
+            r["effort"] = json!(pi_control::window_thinking(&home, sid));
+        }
+        if let (Some(used), Some(limit), Some(percent)) = (w.context_used, w.context_limit, w.context_pct) {
+            r["context"] = json!({ "used": used, "limit": limit, "percent": percent });
+        }
+        Self::details(r)
+    }
+
+    pub(super) fn info(&self, t: &switch::Target) -> OpResult {
+        let st = self.mod_status(&t.session_id);
+        let mut r = self.window_facts(t.pid, "claude");
+        r["model"] = json!(st.as_ref().and_then(|s| s.get("model")).and_then(Value::as_str).filter(|m| switch::valid_model(m)).map(String::from).or_else(|| switch::current_model(&t.args)));
+        r["effort"] = json!(st.as_ref().and_then(|s| s.get("effort")).and_then(Value::as_str).filter(|e| switch::valid_effort(e)).map(String::from).or_else(|| switch::current_effort(&t.args)));
+        r["cwd"] = json!(clean(&t.cwd, 300));
+        r["started_at"] = self.session_rec(t.pid).and_then(|s| s.get("startedAt").cloned()).unwrap_or(Value::Null);
+        r["status"] = json!(t.status);
+        r["mod_installed"] = json!(st.is_some());
         if let Some(c) = st.as_ref().and_then(|s| s.get("context")).and_then(Value::as_object) {
-            // 只收三個數字欄位：used、limit、percent。limit 與 percent 都以這個視窗的壓縮窗為準（和名單、交接同一個算法，#2835），
-            // 不照抄狀態檔的 limit（模型的完整視窗）與 percent；沒有 used 就都不給。
-            // percent 不夾在 100：用量比壓縮窗大是真實狀況（壓縮還沒發生），詳情照實給；名單那條（roster.rs 的 context_pct）夾在 100 是為了畫面上的長條，兩邊規則不同是有意的
             let num = |k: &str| c.get(k).and_then(Value::as_f64).filter(|n| n.is_finite() && *n >= 0.0);
             let used = num("used");
             let window = crate::compact_window::effective_window(crate::compact_window::window_of(&t.session_id, st.as_ref().and_then(|s| s.get("model")).and_then(Value::as_str)), num("limit"));
@@ -71,11 +89,7 @@ impl PartnerOps {
                 r["context"] = Value::Object(ctx);
             }
         }
-        if r.to_string().len() > RESULT_MAX_BYTES {
-            r["shell_chain"] = json!([]);
-            r.as_object_mut().map(|o| o.remove("context"));
-        }
-        ok("", Some(r))
+        Self::details(r)
     }
 
     pub(super) fn close(&self, t: &switch::Target) -> OpResult {

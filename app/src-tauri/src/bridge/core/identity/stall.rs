@@ -23,6 +23,7 @@ impl super::Identity {
     pub(in crate::bridge) fn clock_back(&mut self, now: u64) {
         self.stall.since = self.stall.since.map(|t| t.min(now));
         self.stall.told_at = self.stall.told_at.map(|t| t.min(now));
+        self.claim.armed.iter_mut().for_each(|(_, at)| *at = (*at).min(now));
     }
 }
 

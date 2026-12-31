@@ -1,4 +1,5 @@
-use super::{fail_code, Entry, Tracker};
+use super::told::no_use_again;
+use super::{Entry, Tracker};
 use crate::relay::Relay;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -26,7 +27,7 @@ pub(super) async fn send(relay: &Relay, tracker: &mut Tracker, entries: &[Entry]
         let Some(id) = tracker.unread(&slot, &e.offer.hash) else { continue };
         let Some(reading) = reading_of(e) else { continue };
         let told = relay.api("perm_req_reading", Some(json!({ "id": id, "hash": e.offer.hash, "reading": reading }))).await;
-        tracker.read_told(&slot, &id, told.map_or_else(|why| fail_code(&why) != "error", |_| true));
+        tracker.read_told(&slot, &id, told.map_or_else(|why| no_use_again(&why), |_| true));
     }
 }
 
