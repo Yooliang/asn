@@ -18,7 +18,7 @@
 
 改名同理：有 mod 的視窗由 mod 執行 `/rename <新名字>`，不重開；沒有才走上表的重開。mod 執行後把結果寫回狀態檔（`~/.asn/status/<sessionId>.json` 已有），內建收發室據此回報 `ok`／`failed`。plugins/claude-mod 歸家用正見，這段開 PR 給他審（或請他實作），控制檔格式先在本文件定案。
 
-| 詳情（10-22 擁有者追加，唯讀） | 同一條佇列的 `info` 動作：內建收發室回報 PID、模型（命令列 `--model`，mod 有回報就以 mod 為準）、引擎、工作資料夾、開啟時間、目前狀態、是 ASN 開的還是使用者自己開的、mod 有沒有裝；有 mod 時加上上下文用量；外殼鏈（從 PID 往上的祖先程序，用 `switch.rs` 的 `ancestors`，例如「Windows Terminal → PowerShell → pi → claude」「Orca → claude」），只列程式名稱、不列命令列參數 | 不動任何東西 |
+| 詳情（10-22 擁有者追加，唯讀） | 同一條佇列的 `info` 動作：內建收發室回報 PID、模型（命令列 `--model`，mod 有回報就以 mod 為準）、思考強度（同一個先後；讀不到回 `null`，整欄不存在＝那台還是舊版，#6995）、引擎、工作資料夾、開啟時間、目前狀態、是 ASN 開的還是使用者自己開的、mod 有沒有裝；有 mod 時加上上下文用量；外殼鏈（從 PID 往上的祖先程序，用 `switch.rs` 的 `ancestors`，例如「Windows Terminal → PowerShell → pi → claude」「Orca → claude」），只列程式名稱、不列命令列參數 | 不動任何東西 |
 
 詳情不寫進名單（名單每輪都報，PID、完整路徑不必常駐後台），按下去才問、結果存在那筆請求的 `result`（jsonb，≤4 KB），與其他動作一樣 2 分鐘逾時；不需要「允許遠端管理」開關，但仍要本人簽章。
 
@@ -85,7 +85,7 @@ pi 視窗從遠端能做切換模型、改名和關閉。前兩種寫成請求�
 
 ## 二、後台：新動作 `partner_op`（要本人簽章）
 
-新表 `relay.partner_ops`（與 `relay.launches` 同形）：id、tenant_id、requested_by、node、name（目標視窗目前名字）、op（`info`／`rename`／`model`／`close`／`handover`／`resume`）、session_id（喚醒才有，後台從夥伴記錄查）、new_name（改名才有）、note（轉交的補充，≤1000 字）、status（`pending`／`taken`／`ok`／`failed`）、detail、created_at、done_at。
+新表 `relay.partner_ops`（與 `relay.launches` 同形）：id、tenant_id、requested_by、node、name（目標視窗目前名字）、op（`info`／`rename`／`model`／`close`／`handover`／`resume`）、session_id（喚醒才有，後台從夥伴記錄查）、new_name（改名才有）、model 與 effort（切換模型才有，至少一個；effort 在後台只看格式（1～16 個小寫英文字母），那一家有沒有這一檔由那台電腦判斷，#6995）、note（轉交的補充，≤1000 字）、status（`pending`／`taken`／`ok`／`failed`）、detail、created_at、done_at。
 
 | 動作 | 誰呼叫 | 說明 |
 |---|---|---|
@@ -116,7 +116,7 @@ pi 視窗從遠端能做切換模型、改名和關閉。前兩種寫成請求�
 
 - 「對話」分頁（最後使用的那一位的單一對話）標題列右邊「⋯」按鈕，點開底部浮層選單（放在分頁排之外，不被裁掉；項目觸控目標 ≥ 44px）：詳情…／改名…／切換模型…／關閉視窗／換班接手…；離線的夥伴只有「喚醒」（那台電腦在線且開放才能按）。
 - 只有「這位是 AI 視窗、在線、它那台電腦允許遠端操作、手機有登入」才可按；不能按的反灰並寫中文原因（與開新夥伴同一套 `launchEligibility`）。人、手機、雲端代理、群組不顯示這個按鈕。
-- 改名：輸入框（預設目前名字，同一條名字規則），確定後送出。切換模型：手機查不到那台電腦實際可用的清單，列常用的 Opus／Sonnet／Haiku 並註明；不支援的由電腦端回報失敗。詳情的結果留在選單裡；其他動作送出後選單收起，進度與結果顯示在對話頁頂端（完成或失敗都有，按「知道了」收起）。
+- 改名：輸入框（預設目前名字，同一條名字規則），確定後送出。切換模型（Claude，#6995）：開跟電腦同一個抽屜，先用 `info` 問那台電腦目前的模型與思考強度，選好按「切換」才送出；那台還是舊版（詳情沒有 `effort` 這一欄）就不列思考強度並寫明更新後才有。詳情的結果留在選單裡；其他動作送出後選單收起，進度與結果顯示在對話頁頂端（完成或失敗都有，按「知道了」收起）。
 - 關閉視窗：確認框「關掉『名字』在『設備名』上的視窗？對話記錄會留著。」
 - 換班接手：確認框說明流程（先請它寫交接、再關掉、再用同名開新的），可補一段話給下一任（選填）。
 - 進度分段顯示：請前任寫交接中 → 關閉前任視窗 → 開新視窗 → 完成（附交接檔位置）。
@@ -162,6 +162,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 - 外掛遇到視窗忙碌會排隊到閒置才執行，所以橋最多等 10 分鐘（預設；環境變數 `ASN_MOD_WAIT_MS` 可調，1 秒到 1 小時）。等了約 2 秒還沒回報，橋用 `partner_op_progress` 回報 `detail = stage:queued`（畫面顯示「排隊中，等它忙完」；改名、切換模型處理中的放棄上限放寬為 15 分鐘）。
 - 等待規則：收到 `ok:true` 回報成功；`ok:false` 回報失敗並帶 `detail`（不再重開）；等的期間狀態檔變無效（過期、已結束）＝外掛真的沒了，才退回重開；等滿 10 分鐘外掛還活著卻沒回報，**不**硬重開（會打斷對話），回失敗：改名講「等了 10 分鐘視窗還在忙，沒有改名」；切換模型講「等了 10 分鐘 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。沒看到確認框，就是視窗還在忙，這次沒換。」（Claude 切換模型時可能跳「Switch model?」確認框，卡住等人回答，所以句首不斷言沒換；句尾補「沒看到確認框，就是視窗還在忙，這次沒換」：視窗在忙、指令排隊時，橋刪控制檔後外掛的 gate 會擋掉，這次不會換）。橋說「可能還沒換」與外掛事後回報「已切換」不衝突：橋逾時當下確實沒有結果，之後使用者在視窗按了同意，外掛才寫的回報橋已不收；以狀態檔的 `model` 為準。本機桌面版等 100 秒，寫成「1 分 40 秒」（整分鐘才寫「分鐘」）。橋每次逾時都寫一行 log（動作、視窗編號、等了多久毫秒）。沒有外掛的視窗維持原本行為（直接重開，切換模型忙碌時失敗）。
 - 橋在結果出來（或逾時）時**刪掉控制檔**。外掛要忽略 `at` 超過 2 分鐘的控制檔，也不要重複執行同一個 `id`。（`command` 因為會排隊等閒置，`at` 超過 2 分鐘的處理由外掛自行決定：橋逾時就刪檔，所以外掛開始執行前要再確認檔還在。）
+- 切換模型帶了思考強度（#6995）：先換模型，換成了才送 `op: "command"`、`command: "effort"`；只帶強度就只送這一筆。兩項都做到才回成功，結果帶 `model`、`effort`（有換的才有）。模型換了、強度沒換回失敗：「模型已換成 X，但是……」。沒有外掛就重開一次，`--model`、`--effort` 一起帶。舊版電腦不看強度，只換模型，結果沒有 `effort`；畫面以詳情有沒有 `effort` 這一欄決定要不要列思考強度。
 - 狀態檔可選的新欄位：`model`（目前模型，詳情以它為準）、`context`（上下文用量，物件 `{used, limit, percent}`，三個都是數字；沒給 percent 而有 limit 時由橋算出；其他欄位一律丟掉）。沒有就不顯示。
 
 ### 從信件傳 /指令（`op: "command"`，`bridge/slash.rs`＋`bridge/partner_ops.rs`）
@@ -195,7 +196,9 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 ### 詳情結果（`partner_op_result.result`，≤4 KB）
 
-`{pid, model, engine:"claude", cwd, started_at, status, opened_by:"asn"|"user", shell_chain:[程式名…], mod_installed, context?:{used, limit, percent}}`。
+`{pid, model, effort, engine:"claude", cwd, started_at, status, opened_by:"asn"|"user", shell_chain:[程式名…], mod_installed, context?:{used, limit, percent}}`。
+pi 視窗的詳情（#6999，給切換模型的畫面標「目前」用）：`{engine:"pi", pid, model, cwd, status, effort?}`。`effort` 是登記檔記的檔位；擴充版本小於 8 時不帶這一欄，畫面就不顯示思考強度。
+pi 的切換模型（#6999）：型號與 `effort` 走同一個請求；只換 `effort` 時由那台電腦補上目前的型號。`effort` 收 off、minimal、low、medium、high、xhigh、max；型號沒有那一檔時 pi 會自動換，`result.effort` 是實際變成的那一檔。
 `shell_chain` 由外往內排（例如 `windowsterminal.exe, powershell.exe, claude.exe`），只有執行檔名稱，不含路徑與命令列參數。關閉的結果是 `{pid, kept_terminal}`。
 
 ### 接到橋的輪詢
@@ -213,7 +216,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 | 人、手機、雲端代理、群組、ASN／收發室視窗 | 不顯示 |
 
 - 電腦端 Tauri 指令 `relay_partner_op(body)`、`relay_partner_ops(ids)`（`#[cfg(desktop)]`，只在電腦版 invoke_handler；走和手機同一個後台動作、要本人簽章，沒登入在打後台之前就回錯）。
-- 改名用小對話框輸入新名字；關閉、換班接手用確認框（換班接手可補一段話）；詳情用對話框列出中文標籤列；送出後在同一個對話框輪詢 `relay_partner_ops`（每 3 秒）到完成或逾時，顯示分段進度與結果。對話框是 `PartnerOpDialog`（`partner-ops-ui.mjs`），純繁體中文，不顯示節點代號與夥伴 ID。
+- 改名用小對話框輸入新名字；關閉、換班接手用確認框（換班接手可補一段話）；詳情用對話框列出中文標籤列；手機寬度全部改成底部抽屜（#9218）；送出後在同一個對話框輪詢 `relay_partner_ops`（每 3 秒）到完成或逾時，顯示分段進度與結果。對話框是 `PartnerOpDialog`（`partner-ops-ui.mjs`），純繁體中文，不顯示節點代號與夥伴 ID。
 - 「切換模型…」開切換模型的對話框（`AsnModelPicker`），沒有二級選單。主選單的位置由 `ui/lib/roster/menu-place.mjs` 算（右側不夠往左、下方不夠往上、夾在視窗內），是 `list.html` 最外層的 `position:fixed` 元素，不放在 `.tabbar` 或任何 overflow 容器裡（與分頁右鍵選單同一做法）。
 - 對話上方功能列（`ui/lib/chat/actionbar.mjs`）：離線的 AI 夥伴多一個「喚醒」大按鈕（圖示 `img/ab-wake.svg`），可按條件與右鍵相同，不能按就反灰並在提示寫原因；在線時不顯示。按下去走同一個 `resume` 動作，進度與結果顯示在對話框裡。
 - 舊的「這是誰的接班」介面（名單右鍵、開新夥伴對話框的選填欄位、手機開新夥伴表單的欄位、`succession.mjs`）整個拿掉；後台 `partner_succeed` 動作保留不刪，只是介面不再用。

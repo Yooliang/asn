@@ -46,5 +46,5 @@ test('方案變動的那一行跟著共用的帳號回報走', () => {
 test('畫面監看啟動時，把卡住計時和寫畫面代號的資料夾都交給那一輪', () => {
   const start = fnBody(src('launch/term/watch.rs'), 'pub fn start_screen_watch(')
   assert.match(start, /let stuck = super::stuck_prompt::StuckWatch::load\(/)
-  assert.match(start, /ScreenLoop::new\(cfg!\(headless_term\), Some\([^;]*\.join\("\.asn"\)\), Some\(stuck\)\);/)
+  assert.match(start, /ScreenLoop::new\(cfg!\(headless_term\), Some\([^;]*\bplugin_dir\([^;]*\)\), Some\(stuck\)\);/)
 })

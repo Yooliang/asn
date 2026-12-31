@@ -1,0 +1,6 @@
+{
+  "reason": "#6995 別台電腦的 Claude 切換模型也改成同一個抽屜：窄版原本是四顆型號鈕，點了就送出；現在先問那台電腦目前的模型，抽屜停在選好 Sonnet、還沒按「切換」。",
+  "scenarios": [
+    "list-narrow-model-switch-remote"
+  ]
+}

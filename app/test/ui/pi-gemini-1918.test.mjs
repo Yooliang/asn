@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { cleanPiModels, piChoiceFor, piLaunchArgs, piStandIn } from '../../ui/lib/launch/pi-models.mjs'
 import { buildLaunchRequest, launchVendorCards, PI_ONLY_CHANNELS } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { autoRunFor } from '../../ui/lib/launch/auto-run.mjs'
+import { PI_LOGIN_NAMES } from '../../ui/lib/account/pi-logins.mjs'
 import { accountVendorOf } from '../../ui/lib/partner/partner-vendor.mjs'
 
 const KEY = { provider: 'google', model: 'gemini-3.8-flash', thinking: true }
@@ -71,4 +72,11 @@ test('#1918 電腦沒裝 Gemini 自己的程式、pi 有 Gemini：廠牌卡照�
 
 test('#1918 經 pi 的 Gemini 不算到 agy 登入的那個帳號額度上', () => {
   for (const p of ['google', 'google-ai-ultra']) assert.equal(accountVendorOf({ engine: 'pi', model: `${p}/gemini-3.8-flash` }), '')
+})
+
+test('#1918 pi 登入那一格：電腦會查的每一家都有名字，Ultra 訂閱登入了也看得到', () => {
+  const rust = readFileSync(new URL('../../src-tauri/src/launch/pi_models.rs', import.meta.url), 'utf8')
+  const asked = [...rust.match(/KNOWN_PROVIDERS: \[&str; \d+\] = \[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1])
+  assert.deepEqual(asked.toSorted(), Object.keys(PI_LOGIN_NAMES).toSorted())
+  assert.equal(PI_LOGIN_NAMES['google-ai-ultra'], 'Google AI Ultra（Gemini）')
 })

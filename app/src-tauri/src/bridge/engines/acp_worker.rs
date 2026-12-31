@@ -94,6 +94,9 @@ pub trait Driver: Send + Sync {
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
     }
+    fn compactions(&self) -> Option<u64> {
+        None
+    }
     fn take_spent(&self) -> Option<Spent> {
         None
     }
@@ -116,9 +119,9 @@ pub struct DriverArgs {
     pub env: Arc<Vec<(String, String)>>,
     pub log: Log,
     pub session_id: String,
+    pub compactions: Option<u64>,
     pub full_access: bool,
     pub guard: Arc<dyn Guard>,
-    /// 驅動的行程自己結束了（參數是 stderr 尾巴）
     pub on_exit: Arc<dyn Fn(String) + Send + Sync>,
     pub pids: Arc<PidBook>,
 }
@@ -216,6 +219,7 @@ struct St {
     health_reason: String,
     last_context: Option<(String, ContextUsage)>,
     model_trial: Option<model_trial::ModelTrial>,
+    gone_early: Option<String>,
     last_try_at: u64,
     starting: bool,
     running: bool,
@@ -324,6 +328,7 @@ impl Worker {
                 net_retried: HashSet::new(),
                 record_model_pending: i.record_model_on_start.clone(),
                 model_trial: None,
+                gone_early: None,
                 last_context: None,
             }),
             i,
@@ -369,6 +374,14 @@ impl Worker {
             self.i.store.spend(&self.i.cfg, &talk, n);
         }
         self.i.store.spent(&self.i.cfg)
+    }
+    pub fn flush_compactions(&self, driver: &Arc<dyn Driver>) {
+        let id = driver.session_id();
+        if !id.is_empty() {
+            if let Some(n) = driver.compactions() {
+                self.i.store.set_compactions(&self.i.cfg, &id, n);
+            }
+        }
     }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
@@ -523,22 +536,28 @@ impl Worker {
             s.driver_gen += 1;
             s.starting = true;
             s.last_try_at = now_ms();
+            s.gone_early = None;
             (s.driver.take(), s.driver_gen)
         };
         if let Some(d) = old {
+            self.flush_compactions(&d);
             d.stop();
         }
         let me = self.clone();
         let on_exit: Arc<dyn Fn(String) + Send + Sync> = Arc::new(move |tail| {
             let ended = {
                 let mut s = me.st.lock().unwrap();
-                if s.driver_gen == gen { s.driver.take() } else { None }
+                if s.driver_gen != gen {
+                    return;
+                }
+                let d = s.driver.take();
+                if d.is_none() {
+                    s.gone_early = Some(tail.clone());
+                }
+                d
             };
             if let Some(d) = ended {
-                me.log(format!("驅動行程結束了{}", if tail.is_empty() { String::new() } else { format!("：{tail}") }));
-                if !tail.is_empty() {
-                    me.judge_model_trial(&WorkerError::classify(&tail, "crash", tail.as_str()), &d.session_id());
-                }
+                me.driver_gone(&tail, &d.session_id());
             }
         });
         let d = (self.i.make_driver)(DriverArgs {
@@ -549,6 +568,7 @@ impl Worker {
                 Arc::new(move |m| log(format!("[{name}] {m}")))
             },
             session_id: self.i.store.get(&self.i.cfg),
+            compactions: self.i.store.compactions(&self.i.cfg).filter(|(sid, _)| *sid == self.i.store.get(&self.i.cfg)).map(|(_, n)| n),
             full_access,
             guard: Arc::new(WorkerGuard(self.clone())),
             on_exit,
@@ -556,30 +576,43 @@ impl Worker {
         });
         self.st.lock().unwrap().pending = Some(d.clone());
         let r = d.start().await;
-        let stopped = {
+        let called_off = |s: &St| s.stopping || s.driver_gen != gen;
+        if r.is_ok() && !called_off(&self.st.lock().unwrap()) {
+            self.record_started_model();
+        }
+        let (stopped, gone) = {
             let mut s = self.st.lock().unwrap();
             s.starting = false;
             s.pending = None;
-            let stopped = s.stopping || s.driver_gen != gen;
-            if !stopped && r.is_ok() {
+            let stopped = called_off(&s);
+            if !stopped && r.is_ok() && s.gone_early.is_none() {
                 s.driver = Some(d.clone());
             }
-            stopped
+            (stopped, s.gone_early.take())
         };
         if stopped {
             d.stop();
             return Err(WorkerError::new("stopped", "工作者被停止"));
         }
         r?;
+        if let Some(tail) = gone {
+            self.driver_gone(&tail, &d.session_id());
+        }
         if let Err(e) = self.i.events.send(EngineEvent::RosterChanged("acp")) {
             self.log(&format!("通知名單更新失敗：{e}"));
         }
-        self.record_started_model();
         if d.resume_lost() {
             self.st.lock().unwrap().need_preamble = true;
             self.log("先前的對話找不到了，已開新的（之前的上下文遺失）");
         }
         Ok(d)
+    }
+
+    fn driver_gone(&self, tail: &str, session_id: &str) {
+        self.log(format!("驅動行程結束了{}", if tail.is_empty() { String::new() } else { format!("：{tail}") }));
+        if !tail.is_empty() {
+            self.judge_model_trial(&WorkerError::classify(tail, "crash", tail), session_id);
+        }
     }
 
     fn record_model(&self, file: &std::path::Path, model: &str) -> Result<Option<String>, String> {
@@ -600,8 +633,8 @@ impl Worker {
         }
         match self.record_model(&file, &model) {
             Ok(before) => {
+                self.begin_model_trial(file, model.clone(), before);
                 self.log(format!("型號 {model} 啟動成功，已記下"));
-                self.begin_model_trial(file, model, before);
             }
             Err(e) => self.log(format!("型號 {model} 啟動成功，但沒記下來：{e}")),
         }
@@ -689,9 +722,11 @@ impl Worker {
             let _ = self.i.events.send(ev);
         }
         if let Some(d) = d {
+            self.flush_compactions(&d);
             d.stop();
         }
         if let Some(d) = starting {
+            self.flush_compactions(&d);
             d.stop();
         }
     }

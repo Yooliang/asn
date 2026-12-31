@@ -157,6 +157,10 @@ impl AcpClient {
                     if let Some(t) = c2.lock().unwrap().get_mut(m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("")) {
                         t.acted(&u);
                     }
+                    let ours = m.pointer("/params/sessionId").and_then(Value::as_str).is_some_and(|s| !s.is_empty() && *main2.lock().unwrap() == s);
+                    if let Some(step) = super::acp_doing::of_acp(&u).filter(|_| ours) {
+                        aside(Aside::Step(step));
+                    }
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         m2.lock().unwrap().entry(sid.clone()).or_default().from_update = true;
@@ -260,8 +264,19 @@ impl AcpClient {
         self.apply_limit(sid, limit);
         Ok(())
     }
+    pub async fn set_option(&self, sid: &str, option_id: &str, value: &str) -> Result<Value, RpcError> {
+        let r = self.rpc.request("session/set_config_option", json!({ "sessionId": sid, "configId": option_id, "value": value }), REQUEST_TIMEOUT_MS).await?;
+        self.apply_limit(sid, None);
+        Ok(r)
+    }
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
-        let r = self.rpc.request("session/load", json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
+        self.reopen("session/load", sid, cwd).await
+    }
+    pub async fn resume_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
+        self.reopen("session/resume", sid, cwd).await
+    }
+    async fn reopen(&self, method: &str, sid: &str, cwd: &str) -> Result<Value, RpcError> {
+        let r = self.rpc.request(method, json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
         self.chunks.lock().unwrap().insert(sid.to_string(), Talk::default());
         *self.main.lock().unwrap() = sid.to_string();
         self.remember_limit(sid, &r);
