@@ -737,3 +737,5 @@ use self::recheck_quit::{QUITTING, RECHECK, take_recheck};
 pub use self::recheck_quit::{note_user_quit, request_recheck, wait_tick};
 #[cfg(test)]
 mod idle_tests;
+#[cfg(test)]
+mod quit_tests;
