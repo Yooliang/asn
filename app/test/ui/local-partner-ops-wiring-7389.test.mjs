@@ -33,7 +33,7 @@ test('_7389_開關關著_工作管理員能停這台的視窗_走本機', async 
 test('_7389_開關關著_工作管理員能叫醒這台的夥伴_走本機', async () => {
   const { tm, ran } = setup()
   tm.open(); await new Promise(r => setImmediate(r))
-  assert.equal(tm.view().known.find(k => k.name === '小離').canWake, true)
+  assert.equal(tm.view().known.find(k => k.who === PID(SELF, '小離')).canWake, true)
   await tm.wake(PID(SELF, '小離'))
   assert.deepEqual(ran, [['小離', 'resume', SELF]])
 })

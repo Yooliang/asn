@@ -113,8 +113,8 @@ async fn _7389_pi_忙碌排隊改名走本機_佇列記錄有落檔() {
     assert!(left.contains(&who) && left.contains("小丁"), "佇列檔要有這一筆：{left}");
 }
 
-fn close_req(id: &str, name: &str) -> LocalOpReq {
-    LocalOpReq { op: "close".into(), partner_id: id.into(), name: name.into(), ..Default::default() }
+fn close_req(id: &str, shown: &str) -> LocalOpReq {
+    LocalOpReq { op: "close".into(), partner_id: id.into(), name: shown.into(), ..Default::default() }
 }
 
 #[tokio::test]
