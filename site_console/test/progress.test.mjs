@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildProgress, issueState, mentionedIssues } from '../collector/lib.mjs';
-import { heading, leftLabel, progressNote } from '../public/progress-title.js';
+import { buildProgress, issueState, mentionedIssues, olderVersions } from '../collector/lib.mjs';
+import { heading, leftLabel, olderNote, progressNote } from '../public/progress-title.js';
 import { createMilestone, FIRST, MILESTONE, MORE_ISSUES, MORE_MERGED } from '../collector/milestone.mjs';
 
 const issue = (number, { labels = [], closers = [], title = `單 ${number}` } = {}) => ({
@@ -75,7 +75,7 @@ const last = { hasNextPage: false, endCursor: null };
 const more = (endCursor) => ({ hasNextPage: true, endCursor });
 const mergedPr = (number, title, updatedAt) => ({ number, title, updatedAt });
 
-function fake({ titles = { [MILESTONE]: '甲版' }, issues = [[issue(12)]], merged = [[mergedPr(800, '修 #12', '2026-01-02')]], fail = () => false, saved = null } = {}) {
+function fake({ titles = { [MILESTONE]: '甲版' }, issues = [[issue(12)]], merged = [[mergedPr(800, '修 #12', '2026-01-02')]], fail = () => false, saved = null, versions = [] } = {}) {
   const asked = [];
   const stored = [];
   const errors = [];
@@ -87,7 +87,7 @@ function fake({ titles = { [MILESTONE]: '甲版' }, issues = [[issue(12)]], merg
     asked.push(query);
     if (fail(query)) throw new Error('連不上');
     const milestone = { title: titles[asked.at(-1).match(/milestone\(number:(\d+)\)/)?.[1]], closed: { totalCount: 7 }, issues: pageOf(issues, vars.issues) };
-    return { repository: { milestone, pullRequests: pageOf(merged, vars.merged) } };
+    return { repository: { milestone, milestones: { nodes: versions }, pullRequests: pageOf(merged, vars.merged) } };
   };
   const read = createMilestone({ graphql, load: () => saved, save: (m) => stored.push(m), log: (_, msg) => errors.push(msg) });
   return { read, asked, stored, errors };
@@ -148,10 +148,10 @@ test('里程碑：讀回的標題是設定的那個里程碑自己的標題', as
   assert.equal((await read(0)).title, '乙版');
 });
 
-test('里程碑：目前設定的編號要對到 GitHub 上的 0.4，編號與標題不一致就紅', async () => {
-  const { read } = fake({ titles: { 98: '0.3', 102: '0.4' } });
-  assert.equal(MILESTONE, 102);
-  assert.equal((await read(0)).title, '0.4');
+test('里程碑：目前設定的編號要對到 GitHub 上的 0.5，編號與標題不一致就紅', async () => {
+  const { read } = fake({ titles: { 102: '0.4', 100: '0.5' } });
+  assert.equal(MILESTONE, 100);
+  assert.equal((await read(0)).title, '0.5');
 });
 
 test('里程碑：讀不到時記錄用最後讀到的標題，沒讀過就用編號，不寫死版號', async () => {
@@ -187,4 +187,37 @@ test('舊資料沒有標題：標題只寫進度，不出現任何版號，並�
 
 test('讀里程碑的查詢要同時要標題', () => {
   assert.match(FIRST, new RegExp(`milestone\\(number:${MILESTONE}\\)\\{title `));
+});
+
+const version = (title, n) => ({ title, issues: { totalCount: n } });
+
+test('舊版還沒關的單：只列比現在舊的版本，新的在前；沒有單的、比較新的、不是版號的都不列', () => {
+  const all = [version('0.10', 9), version('不佔版本', 108), version('0.6', 187), version('0.3', 2), version('0.5', 201), version('0.4', 36), version('0.2', 0), version('之後', 50)];
+  assert.deepEqual(olderVersions('0.5', all), [{ version: '0.4', n: 36 }, { version: '0.3', n: 2 }]);
+  assert.deepEqual(olderVersions('0.10', [version('0.9', 1), version('0.11', 1)]), [{ version: '0.9', n: 1 }]);
+  assert.deepEqual(olderVersions('0.5', [version('0.4', 0)]), []);
+  for (const title of ['之後', '', undefined]) assert.deepEqual(olderVersions(title, all), []);
+});
+
+test('舊版還沒關的單：跟著目前版本一起讀回、送出去；歸零就不送這個欄位', async () => {
+  assert.match(FIRST, /milestones\(states:OPEN,first:100\)\{nodes\{title issues\(states:OPEN\)\{totalCount\}\}\}/);
+  const titles = { [MILESTONE]: '0.5' };
+  const got = await fake({ titles, versions: [version('0.4', 36), version('0.5', 201)] }).read(0);
+  assert.deepEqual(got.older, [{ version: '0.4', n: 36 }]);
+  assert.deepEqual(buildProgress({ ...got, openPrs: [], mergedRefs: [] }).older, got.older);
+  const none = await fake({ titles, versions: [version('0.4', 0)] }).read(0);
+  assert.equal('older' in buildProgress({ ...none, openPrs: [], mergedRefs: [] }), false);
+});
+
+test('換里程碑後重開：之前存下的紀錄不會帶出舊版的標題', async () => {
+  const old = fake({ titles: { [MILESTONE]: '0.4' } });
+  await old.read(0);
+  assert.equal(JSON.stringify(old.stored).includes('0.4'), false);
+  assert.equal((await fake({ titles: { [MILESTONE]: '0.5' }, saved: old.stored[0] }).read(0)).title, '0.5');
+});
+
+test('畫面小字：舊版各剩幾張；沒有就是空的，不佔位置', () => {
+  assert.equal(olderNote([{ version: '0.4', n: 36 }]), '0.4 還剩 36 張');
+  assert.equal(olderNote([{ version: '0.4', n: 36 }, { version: '0.3', n: 2 }]), '0.4 還剩 36 張、0.3 還剩 2 張');
+  assert.equal(olderNote([]), '');
 });

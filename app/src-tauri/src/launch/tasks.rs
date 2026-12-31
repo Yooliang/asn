@@ -151,7 +151,7 @@ pub(crate) fn query_with(sessions: impl Into<crate::claude_dirs::Dirs>, status: 
 }
 
 pub(crate) fn status_dir() -> PathBuf {
-    crate::identity::home_dir().join(".asn").join("status")
+    crate::home::plugin_dir(&crate::identity::home_dir()).join("status")
 }
 
 use crate::heartbeat::now_ms;

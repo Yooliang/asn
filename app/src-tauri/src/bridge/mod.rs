@@ -19,6 +19,7 @@ pub mod name_gate;
 pub mod directory_snapshot;
 pub mod alert_key;
 pub mod login_alert;
+pub mod login_shared;
 pub mod wait_alert;
 pub mod mail;
 #[path = "../vendors/claude/claude_mail.rs"]
