@@ -61,6 +61,18 @@ async fn gemini_grok_額度用完和_402_寄件人都是同一句_名單和通�
 }
 
 #[tokio::test]
+async fn _9225_背景夥伴餘額用完_寄件人和主人都看到要加值_不叫人稍後再試() {
+    for (name, protocol) in [("Gemini", "agy-stream"), ("Grok", "acp")] {
+        let mut h = acp(name, protocol).await;
+        let says = told(&mut h, 1, name, "@@ERR 402 Insufficient Balance").await;
+        assert_eq!(says, format!("[收發室] {name} 的餘額用完了（要到它那一家的網站加值才能繼續），這封可能沒做完，再寄一次之前先看一下。"));
+        assert_eq!(status(&mut h).await, "quota");
+        let owner = h.notices.lock().unwrap()[0].body.clone();
+        assert!(owner.starts_with(&format!("［背景夥伴狀態］{name} 的餘額用完了，要先加值才能繼續。")) && !owner.contains("稍後再試"), "{owner}");
+    }
+}
+
+#[tokio::test]
 async fn gemini_grok_額度用完和_402_群組都是同一句() {
     for (name, protocol) in [("Gemini", "agy-stream"), ("Grok", "acp")] {
         for body in [QUOTA, UNPAID] {

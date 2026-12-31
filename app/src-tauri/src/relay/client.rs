@@ -314,7 +314,7 @@ impl Relay {
         all.push((owner, source));
     }
 
-    pub(super) fn caps(&self) -> Option<Value> {
+    pub(crate) fn caps(&self) -> Option<Value> {
         let sources: Vec<CapsSource> = self.caps_sources.lock().unwrap_or_else(|p| p.into_inner()).iter().map(|(_, s)| s.clone()).collect();
         merge_caps(sources.iter().map(|s| s()))
     }

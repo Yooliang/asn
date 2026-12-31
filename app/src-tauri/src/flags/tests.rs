@@ -169,6 +169,7 @@ fn pinned_value(name: &str, bridge: &crate::bridge::core::Config, aegis: &crate:
         "ASN_ROOM_STAGGER_MS" => bridge.room_stagger_ms.to_string(),
         "ASN_MAILBOX_NAME" => bridge.mailbox_name.replace("NODE", "<節點>"),
         "ASN_MAILBOX_MODEL" => bridge.model.clone(),
+        "ASN_CODEX_MANAGE" => crate::launch::codex_open::desk::manage_on().to_string(),
         "ASN_WAIT_ALERT" => bridge.wait_alert.to_string(),
         "ASN_FORWARD_EXACT_UNVERIFIED" => bridge.forward_exact_unverified.to_string(),
         "ASN_FORWARD_EXACT" => crate::bridge::worker::forward_exact_enabled().to_string(),
@@ -193,6 +194,7 @@ fn pinned_value(name: &str, bridge: &crate::bridge::core::Config, aegis: &crate:
         "ASN_CLI_UNATTENDED" => crate::cli::env::unattended_enabled(None, true, false).to_string(),
         "ASN_PULL_BACKOFF_MS" => crate::cli::env::DEFAULT_BACKOFF_MS.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(","),
         "ASN_SEAL_NODE_KEY" => crate::secret_file::seal_node_key_from(None).to_string(),
+        "ASN_MUSE_CODE" => crate::launch::profiles::muse_code_wanted().to_string(),
         "ASN_OWN_WINDOWS" => crate::bridge::own_windows::wanted().to_string(),
         "ASN_TERM_WEZTERM" | "ASN_TERM_MUX" => platform_default(),
         "ASN_SCREEN_WATCH" => {

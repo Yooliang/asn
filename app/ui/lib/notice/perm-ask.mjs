@@ -15,7 +15,20 @@ const TEXT_MAX = 16000
 
 export const errorText = baseError
 
-/** 後台清單 → 畫面用的列。欄位壞掉的、已過期的丟掉 */
+const typedOf = (r, options, full) => {
+  const taken = new Set([...options, ...full].map(o => o.n))
+  const rows = Array.isArray(r.options_typed) ? r.options_typed.filter(o => Number.isInteger(o?.n) && o.n >= 1 && typeof o.label === 'string' && !taken.has(o.n)) : []
+  return rows.map(o => ({ n: o.n, label: clean(o.label, 200) })).filter(o => o.label)
+}
+
+const readingOf = (r, options) => {
+  const plain = clean(r?.plain, 200)
+  if (!plain) return null
+  const each = Array.isArray(r.options) ? r.options.filter(o => typeof o?.plain === 'string') : []
+  const same = each.length === options.length && options.every((o, i) => each[i].n === o.n)
+  return { plain, notes: same ? Object.fromEntries(each.map(o => [o.n, clean(o.plain, 80)])) : {} }
+}
+
 export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
   const list = Array.isArray(raw?.requests) ? raw.requests : []
   const out = []
@@ -33,12 +46,13 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
       ? r.options_full.filter(o => o && Number.isInteger(o.n) && o.n >= 1 && o.n <= 9 && typeof o.label === 'string').map(o => ({ n: o.n, label: clean(o.label, 200), kind: KINDS.includes(o.kind) ? o.kind : 'allow_always' }))
       : []
     out.push({
+      typed: typedOf(r, options, full), tells: Array.isArray(r.tells_after) ? r.tells_after : [],
       node: typeof r.node === 'string' ? r.node : '', partnerId: isPartnerId(r.partner_id) ? r.partner_id : '',
       launchId: UUID_RE.test(r.launch_id) ? r.launch_id : '',
       id: r.id, hash: r.body_hash, until, deviceName: clean(nameOf(r.node), 60) || '某台電腦', window: clean(r.window_name, 64),
       text: clean(r.prompt_text, TEXT_MAX), complete: r.complete === true, options,
       full, risk: full.length ? normalizeRisk(r.risk) : { codes: [], uncertain: false },
-      fullLen: Number.isInteger(r.full_len) && r.full_len >= 0 ? r.full_len : null, login, ...(r.own === true ? { own: true } : {}),
+      fullLen: Number.isInteger(r.full_len) && r.full_len >= 0 ? r.full_len : null, login, ...(r.own === true ? { own: true } : {}), reading: readingOf(r.reading, full.length ? full : options),
     })
   }
   return out
@@ -84,18 +98,20 @@ export const askTone = cur => {
   return kinds.includes('allow_always') && !kinds.includes('allow_once') && !kinds.includes('deny') ? 'danger' : 'normal'
 }
 
-/** 要畫的選項：有完整選項就照原本的顯示（新電腦），沒有就是舊的兩顆。每一顆標要不要按住一秒：
- *  - 「不再詢問」這類（allow_always）一律要按住；
- *  - 只有這一次（allow_once）在要小心時要按住；
- *  - 拒絕與認不出的不用。 */
-export function optionsView(cur) {
-  if (!cur) return []
+const pressable = cur => {
   if (!cur.full.length) return cur.options.map(o => ({ ...o, kind: 'other', hold: false }))
   const care = needsCare(cur)
-  return cur.full.map(o => ({ ...o, hold: o.kind === 'allow_always' || (o.kind === 'allow_once' && care) }))
+  return cur.full.map(o => ({ ...o, hold: o.kind === 'allow_always' || (o.kind === 'allow_once' && care), ...(cur.tells?.includes(o.n) && o.kind === 'deny' ? { note: t('ask.tell_after') } : {}) }))
 }
 
-/** 警告區塊（放在本文框外面、標題下面）。什麼都沒比中回 null（不顯示任何東西，也不寫「安全」） */
+export function optionsView(cur) {
+  if (!cur) return []
+  const opts = pressable(cur)
+  if (!opts.length || !cur.typed?.length) return opts
+  const note = cur.own === true ? t('ask.typed_here') : t('ask.typed_there')
+  return [...opts, ...cur.typed.map(o => ({ ...o, kind: 'other', hold: false, blocked: true, note }))].sort((a, b) => a.n - b.n)
+}
+
 export function riskView(cur) {
   if (!cur || !cur.full.length) return null
   const lines = cur.risk.codes.map(c => RISK_TEXT[c])

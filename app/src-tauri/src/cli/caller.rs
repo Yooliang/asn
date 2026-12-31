@@ -92,6 +92,7 @@ pub struct Evidence {
     pub via_env: Option<Caller>,
     pub env_socket: String,
     pub pi_stale: Option<u32>,
+    pub term_refused: Option<&'static str>,
 }
 
 pub fn read_session(dirs: &crate::claude_dirs::Dirs, pid: u32) -> Option<Value> {
@@ -174,6 +175,21 @@ pub fn inspect(env: &Env) -> Evidence {
                 ev.pi_stale = Some(pid);
                 break;
             }
+            if let Some(found) = super::term_caller::term_caller(env, table, pid) {
+                let note = match found {
+                    Ok(c) => {
+                        let note = crate::i18n::text("zh-Hant", "cli.term_window_label", &[("name", &c.name)]);
+                        ev.via_chain = Some(c);
+                        note
+                    }
+                    Err(why) => {
+                        ev.term_refused = Some(why);
+                        crate::i18n::text("zh-Hant", "cli.term_window_label_refused", &[("why", why)])
+                    }
+                };
+                ev.chain.push(ChainItem { pid, name: proc_name(pid), session: Some(note) });
+                break;
+            }
             if let Some(c) = acp_caller(env, pid) {
                 ev.chain.push(ChainItem { pid, name: proc_name(pid), session: Some(format!("{}（背景夥伴）", c.name)) });
                 ev.via_chain = Some(c);
@@ -202,7 +218,7 @@ pub fn inspect(env: &Env) -> Evidence {
             hops += 1;
         }
     }
-    if !ev.env_socket.is_empty() && ev.pi_stale.is_none() {
+    if !ev.env_socket.is_empty() && ev.pi_stale.is_none() && ev.term_refused.is_none() {
         ev.via_env = socket_session(env).map(|(pid, s)| claude_caller(env, pid, &s));
     }
     ev
@@ -213,6 +229,10 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
     if let Some(pid) = ev.pi_stale {
         elog!("caller: pi window pid {pid} has a registration in {} but it is stale or unreadable", env.pi_windows.display());
         return Err(Fail::new(2, crate::i18n::text("zh-Hant", "cli.pi_window_stale", &[])));
+    }
+    if let Some(why) = ev.term_refused {
+        elog!("caller: terminal window refused: {why}");
+        return Err(Fail::new(2, crate::i18n::text("zh-Hant", "cli.term_window_refused", &[("what", what), ("why", why)])));
     }
     if let Some(hit) = ev.via_chain.clone().or(ev.via_env.clone()) {
         if hit.is_background && what == "收信" {
