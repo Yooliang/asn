@@ -591,7 +591,7 @@ mod login_since;
 mod plan_file;
 mod store_ops;
 mod owner;
-pub(crate) use self::owner::set_login_node;
+pub(crate) use self::owner::{set_login_node, START_TOLERANCE_MS};
 #[cfg(headless_term)]
 mod headless;
 #[cfg(headless_term)]
