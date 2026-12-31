@@ -138,8 +138,9 @@ async fn _9413_提醒卡住的夥伴_在本機交_用收發室的名字() {
 
 #[tokio::test]
 async fn _9413_一交代就叫醒橋_不用等下一次巡檢() {
-    let H { mut core, sink, fr, work, .. } = harness(&[("T-乙", "idle")]).await;
+    let H { mut core, sink, fr, work, sessions: _sessions } = harness(&[("T-乙", "idle")]).await;
     (core.cfg.poll_ms, core.cfg.roster_ms, core.cfg.tick_ms) = (3_600_000, 3_600_000, 3_600_000);
+    let log = core.log.clone();
     let env = SystemOpsEnv { data_dir: work.path().into(), relay: core.relay.clone(), local_mail: core.local_mail() };
     let ((_lines, lrx), (_events, erx)) = (tokio::sync::mpsc::unbounded_channel(), tokio::sync::mpsc::unbounded_channel());
     let task = tokio::spawn(super::super::run_loop(core, lrx, None, erx, Arc::default(), Arc::default(), Arc::default(), Arc::default()));
@@ -153,5 +154,5 @@ async fn _9413_一交代就叫醒橋_不用等下一次巡檢() {
     }
     task.abort();
     let said = sink.said.lock().unwrap().clone();
-    assert!(said.len() == 1 && said[0].contains("請把交接寫到 X") && fr.sent().is_empty(), "{said:?}");
+    assert!(said.len() == 1 && said[0].contains("請把交接寫到 X") && fr.sent().is_empty(), "{said:?} {:?}", log.recent());
 }
