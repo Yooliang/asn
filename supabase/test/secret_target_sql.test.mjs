@@ -92,10 +92,8 @@ const LINK = 'https://claude.ai/oauth/authorize?client_id=C&state=S&code_challen
 const pub = n => String(n).padStart(43, 'P')
 const CIPHER = 'C'.repeat(120)
 
-// mode：'new'＝套用本次 migration；'old'＝只到上一版（驗證新測試在舊程式上會紅）；'down'＝套用後再回復
 async function boot(mode = 'new') {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const stub = `create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, machine text, kind text, status text default 'active', owner_user uuid, last_seen_at timestamptz,
       platform text, launch_closed_reason text, inbox_hold_until timestamptz, tenant_id uuid, bell_topic text);
     alter table relay.nodes add constraint nodes_platform_check check (platform is null or platform in ('linux', 'windows', 'macos'));
@@ -107,11 +105,11 @@ async function boot(mode = 'new') {
     create function public.asn_user_owns_node(p_user uuid, p_node text) returns boolean language sql stable as
       $$ select p_user is not null and exists (select 1 from relay.nodes n where n.id = p_node and n.status = 'active' and n.owner_user = p_user) $$;
     create function public.asn_relay_send(p_from_node text, p_from_agent text, p_to_node text, p_to_agent text, p_body text, p_reply_to uuid, p_expects_reply boolean, p_signed_user uuid, p_as_person boolean)
-      returns jsonb language plpgsql as $$ begin insert into relay.messages(from_node, from_agent, to_node, body) values (p_from_node, p_from_agent, p_to_node, p_body); return jsonb_build_object('ok', true); end $$;`)
+      returns jsonb language plpgsql as $$ begin insert into relay.messages(from_node, from_agent, to_node, body) values (p_from_node, p_from_agent, p_to_node, p_body); return jsonb_build_object('ok', true); end $$;`
   const list = [REMOTE, LINKM, SETUP.slice(0, SETUP.indexOf('-- 清理：')) + '\ncommit;', WATCH.slice(0, WATCH.indexOf('-- ===cron===')) + '\ncommit;', PLAT, DEV, MODE]
   if (mode !== 'old') list.push(MIG)
   if (mode === 'down') list.push(DOWN)
-  for (const sql of list) await db.exec(sql)
+  const db = track(await PGlite.after([stub, ...list]))
   const q = async (t, a) => (await db.query(t, a)).rows
   const one = async (t, a) => (await q(t, a))[0].r
   const node = async (id, o = {}) => {
