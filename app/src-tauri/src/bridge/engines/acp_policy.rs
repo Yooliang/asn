@@ -695,12 +695,11 @@ pub fn classify_failure(text: &str) -> Option<&'static str> {
     None
 }
 
-/// 引擎回報的錯誤是不是「網路暫時斷了」（連線被中斷、被重設、DNS／TLS 失敗）。這類通常幾秒後就好，值得自動再試一次；
-/// 登入、額度已經先分過類，這裡不會誤判它們（先判 [`classify_failure`]）。只認明確的網路字眼，認不出來的當一般錯誤
 pub fn is_network_error(text: &str) -> bool {
-    if classify_failure(text).is_some() {
-        return false;
-    }
+    classify_failure(text).is_none() && says_network(text)
+}
+
+pub(super) fn says_network(text: &str) -> bool {
     let t = text.to_lowercase();
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
     [

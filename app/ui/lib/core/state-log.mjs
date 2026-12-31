@@ -25,7 +25,7 @@ function cliFields(t) {
   return {
     版本: t.installed === false ? '未安裝' : clean(t.version) || '不明',
     最新: state === 'behind' && t.latest ? `behind(${clean(t.latest, 30)})` : state,
-    登入: t.login === 'in' ? (n > 1 ? `in(${n})` : 'in') : t.login === 'out' ? 'out' : 'unknown',
+    登入: t.login === 'in' ? (n > 1 ? `in(${n})` : 'in') : ['out', 'not_needed'].includes(t.login) ? t.login : 'unknown',
   }
 }
 
