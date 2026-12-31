@@ -5,7 +5,7 @@ use crate::launch::term::term_ident::TermSeen;
 
 const BOOK_FILE: &str = "wezterm-owners.json";
 const TALKS_MAX: usize = 1000;
-const START_TOLERANCE_MS: u64 = if cfg!(target_os = "linux") { crate::bridge::roster::SAME_PROC_TOLERANCE_MS } else { 0 };
+pub(crate) const START_TOLERANCE_MS: u64 = if cfg!(target_os = "linux") { crate::bridge::roster::SAME_PROC_TOLERANCE_MS } else { 0 };
 
 static LOGIN_NODE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
