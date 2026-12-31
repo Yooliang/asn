@@ -50,7 +50,6 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const T2 = 'bbbbbbbb-0000-0000-0000-000000000002'
 
-// patched=false：套到 20261022090000 為止（再把函式改名成現在的 asn_relay_send），重現修前的行為
 async function setup({ patched }) {
   const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, character_node text, owner_name text not null default '朋友');
