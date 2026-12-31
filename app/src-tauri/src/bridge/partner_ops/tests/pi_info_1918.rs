@@ -19,6 +19,8 @@ fn _1918_pi_視窗看得到詳情_遠端開關關著也看得到_不碰它() {
     assert!(i.get("mod_installed").is_none(), "Claude 外掛那一列跟 pi 無關");
     let ctl = r.env.pi_home.join(".asn").join("pi-control");
     assert!(!ctl.exists() && r.terminated().is_empty() && r.launched().is_empty());
+    r.os().started.lock().unwrap().insert(4001, NOW + 1);
+    assert_eq!(r.run("info", json!({ "name": "小丙" })).detail, PI_WINDOW_GONE, "編號被後來開的程式用掉，不把別人的資料當成它的");
     put_pi_window(&r, "小丙", 4001);
     r.os().started.lock().unwrap().clear();
     let i = r.run("info", json!({ "name": "小丙" })).result.unwrap();

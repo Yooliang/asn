@@ -45,11 +45,15 @@ impl PartnerOps {
     }
 
     pub(super) fn info_pi(&self, w: &roster::Window) -> OpResult {
+        let started = self.env.os().started_ms(w.pid);
+        if started.is_some_and(|at| at > w.updated_at) {
+            return failed(PI_WINDOW_GONE);
+        }
         let mut r = self.window_facts(w.pid, "pi");
         r["model"] = json!(w.model.as_deref().map(|m| clean(m, 80)));
         r["cwd"] = json!(clean(&w.cwd, 300));
         r["status"] = json!(w.status);
-        r["started_at"] = json!(self.env.os().started_ms(w.pid));
+        r["started_at"] = json!(started);
         if let (Some(used), Some(limit), Some(percent)) = (w.context_used, w.context_limit, w.context_pct) {
             r["context"] = json!({ "used": used, "limit": limit, "percent": percent });
         }
