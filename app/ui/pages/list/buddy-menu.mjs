@@ -12,6 +12,8 @@ import { winSize } from '../../lib/core/win-size.mjs'
 import { createOpRunner, loadOpsContext, makeOpRun, pageFlights } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
 import { dialogWatching } from '../../lib/launch/launch-stage.mjs'
+import { termUnnamed } from '../../lib/mobile/mobile-launch.mjs'
+import { t } from '../../lib/i18n/t.mjs'
 import { initialOpsCtx, opNeverWorks, sharedWhy } from '../../lib/partner/partner-ops.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
 import {
@@ -175,9 +177,8 @@ async function pollLaunchResults() {
         console.info('[ASN] 開新夥伴失敗', fail.detail)
         showLaunchNotice(launchFailedNoticeText(fail.name, fail.detail))
       }
-      // 開好了而且那台回報了實際用的型號：用不打斷操作的右下角提示告訴使用者（沒回報就不講型號，不拿選的值頂替）
+      for (const row of rows.filter(termUnnamed)) showLaunchNotice({ title: t('launch.term_unnamed_title'), body: row.detail })
       for (const ok of collectLaunchModelUsed(rows, trackSnap)) showLaunchOkToast(ok)
-      // 已經有結果（開好或失敗）的追蹤項目從清單拿掉
       for (const row of rows) {
         if (row.status === 'ok' || row.status === 'failed') {
           launchTrack.value = launchTrack.value.filter(t => t.id !== row.id)

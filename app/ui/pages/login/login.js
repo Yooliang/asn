@@ -33,6 +33,7 @@ const app = createApp({
     const sub = computed(() => loginSubText(location.search, device))
     const unsetText = setupLeftText(device)
     const stillRunning = !isPhone && info.has_node === true
+    const hereNote = info.partners_closed === true ? t('logout.closed_waiting') : STILL_RUNNING_NOTE
     const lastProvider = info.last_login?.provider || ''
     const lastAvatar = info.last_login?.avatar || ''
     const go = out => {
@@ -92,7 +93,7 @@ const app = createApp({
       void mobileStateApi.invitePeek().then(inviteHold.receive).catch(e => console.info('[ASN] 邀請碼只讀查詢失敗', String(e?.message ?? e)))
     }
     const inviteHeld = computed(() => inviteHold.st.held)
-    return { INVITE_HELD_TEXT, inviteHeld, isPhone, device, sub, unsetText, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, stillRunning, start, again, resume, isLocked, unlock, t, manual, copyUrl, heading, back, take, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
+    return { INVITE_HELD_TEXT, inviteHeld, isPhone, device, sub, unsetText, hereNote, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, stillRunning, start, again, resume, isLocked, unlock, t, manual, copyUrl, heading, back, take, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
 app.component('asn-login-shell', AsnLoginShell)

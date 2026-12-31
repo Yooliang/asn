@@ -47,19 +47,18 @@ const iso = ms => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(/
 const HOUR = 3600_000
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid);
     create table relay.partners(partner_id text primary key, node text, engine text, current_session text);
     create table relay.partner_sessions(partner_id text, session_id text, usage_custom_config boolean);
     create table relay.asn_accounts(node text primary key, accounts jsonb not null default '[]', updated_at timestamptz not null default now());
     create table relay.asn_user_accounts(user_id uuid, vendor text, account text, windows jsonb not null default '[]', nodes jsonb not null default '[]');
     create table relay.messages(id uuid primary key default gen_random_uuid(), to_node text, to_partner_id text, created_at timestamptz default now(), acked_at timestamptz);
-    insert into relay.nodes values ('B', 'active', '${U1}');`)
-  await db.exec(pq)
+    insert into relay.nodes values ('B', 'active', '${U1}');`]
+  steps.push(pq)
   const fn = mig.slice(mig.indexOf('create or replace function public.asn_relay_inbox_quota_line('), mig.indexOf('create or replace function public.asn_relay_inbox_watch('))
-  await db.exec(fn)
-  return db
+  steps.push(fn)
+  return track(await PGlite.after(steps))
 }
 const line = async db => (await db.query(`select public.asn_relay_inbox_quota_line('B') r`)).rows[0].r
 const addPartner = async (db, id, email, windows, { engine = 'claude', stuck = true, acked = true } = {}) => {
