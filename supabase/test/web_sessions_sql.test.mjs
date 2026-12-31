@@ -149,17 +149,14 @@ const SEND_STUB = `create function public.asn_relay_send(p_from_node text, p_fro
   begin return public.asn_relay_send_core(p_from_node, p_from_agent, p_to_node, p_to_agent, p_body, p_reply_to, p_expects_reply, p_signed_user, p_as_person); end $$;`
 
 async function boot({ upgrade = true } = {}) {
-  const db = track(new PGlite())
-  await db.exec(SCHEMA)
-  await db.exec('set check_function_bodies = off') // 舊函式引用的其他資料表（device_codes 等）測試庫沒有；函式本體在實跑時才解析
-  await db.exec(fnOf('20261021060000_owner_signed.sql', 'public', 'asn_user_owns_node'))
-  await db.exec(fnOf('20261113300000_node_key_rotate.sql', 'public', 'asn_relay_auth'))
-  for (const [f, sc, n] of REPLACED) await db.exec(fnOf(f, sc, n, n === 'asn_relay_perm_req_create' ? 0 : 0))
-  await db.exec(SEND_STUB)
+  const steps = [SCHEMA, 'set check_function_bodies = off', // 舊函式引用的其他資料表（device_codes 等）測試庫沒有；函式本體在實跑時才解析
+    fnOf('20261021060000_owner_signed.sql', 'public', 'asn_user_owns_node'),
+    fnOf('20261113300000_node_key_rotate.sql', 'public', 'asn_relay_auth'),
+    ...REPLACED.map(([f, sc, n]) => fnOf(f, sc, n, n === 'asn_relay_perm_req_create' ? 0 : 0)), SEND_STUB,
   // 改名時留下的舊名轉呼叫（正式庫現況）：拿掉舊簽章 asn_relay_list(uuid) 之後它仍要能用
-  await db.exec(`create function public.irori_relay_list(p_tenant uuid) returns jsonb language sql security definer set search_path to '' as $$ select public.asn_relay_list(p_tenant) $$`)
-  if (upgrade) await db.exec(migRun)
-  await db.exec(`insert into relay.tenants(id, owner_user, id_prefix) values ('${T}', '${O}', 't1-')`)
+    `create function public.irori_relay_list(p_tenant uuid) returns jsonb language sql security definer set search_path to '' as $$ select public.asn_relay_list(p_tenant) $$`,
+    ...(upgrade ? [migRun] : []), `insert into relay.tenants(id, owner_user, id_prefix) values ('${T}', '${O}', 't1-')`]
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   const node = (id, o = {}) => db.query(
     `insert into relay.nodes(id, name, key_hash, bell_topic, kind, role, platform, tenant_id, owner_user, status, last_seen_at, created_at, created_via, device_id)
