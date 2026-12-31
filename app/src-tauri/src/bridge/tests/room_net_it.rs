@@ -5,9 +5,7 @@ use crate::relay::Relay;
 const DAY: u64 = 86_400_000;
 
 pub(super) fn dead() -> Arc<Relay> {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = l.local_addr().unwrap().port();
-    drop(l);
+    let port = crate::relay::closed_port();
     Arc::new(Relay::new(format!("http://127.0.0.1:{port}/relay"), "fake-test-key".into(), "T".into(), "T-ASN".into()))
 }
 
