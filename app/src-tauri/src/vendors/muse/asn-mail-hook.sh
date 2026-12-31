@@ -142,7 +142,7 @@ def read_jsonl(name):
     except FileNotFoundError:
         pass
     return out
-done = {d.get("id") for d in read_jsonl("done.jsonl")}
+done = {d["id"] for d in read_jsonl("done.jsonl") if isinstance(d.get("id"), str)}
 try:
     with open(os.environ["ANNOUNCED"], encoding="utf-8") as f:
         announced = {line.strip() for line in f if line.strip()}
@@ -150,7 +150,9 @@ except FileNotFoundError:
     announced = set()
 seen = set()
 for m in read_jsonl("inbox.jsonl"):
-    mid = m.get("id") or (f"room:{m.get('room')}:{m.get('seq')}" if m.get("room") and m.get("seq") is not None else None)
+    mid = m.get("id")
+    if not isinstance(mid, str) or not mid:
+        mid = f"room:{m.get('room')}:{m.get('seq')}" if m.get("room") and m.get("seq") is not None else None
     if mid and mid not in seen and mid not in done and mid not in announced:
         seen.add(mid)
         print(mid)

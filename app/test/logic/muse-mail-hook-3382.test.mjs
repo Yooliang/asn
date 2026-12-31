@@ -160,9 +160,12 @@ test('#3382 inbox 與 done 裡的毒行不會讓 hook 爆掉', { skip }, () => {
   const r = rig()
   try {
     const h = r.home('a')
-    fs.appendFileSync(path.join(h, 'inbox', 'inbox.jsonl'), 'null\n123\n"str"\n')
-    fs.appendFileSync(path.join(h, 'inbox', 'done.jsonl'), 'null\n456\n')
+    fs.appendFileSync(path.join(h, 'inbox', 'inbox.jsonl'), 'null\n123\n"str"\n{"id":123}\n{"id":["x"]}\n')
+    fs.appendFileSync(path.join(h, 'inbox', 'done.jsonl'), 'null\n456\n{"id":["x"]}\n')
     r.mail(h, 'm1')
-    assert.match(r.run(h), /WAKE .*"m1"/)
+    const out = r.run(h)
+    assert.match(out, /WAKE .*"m1"/)
+    assert.doesNotMatch(out, /"123"/, '數字 id 不當新信叫醒')
+    assert.match(out, /"new_count":1/, '毒行不計入新信數')
   } finally { r.done() }
 })
