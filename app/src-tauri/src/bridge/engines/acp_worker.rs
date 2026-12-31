@@ -595,6 +595,13 @@ impl Worker {
         Ok(d)
     }
 
+    fn driver_gone(&self, tail: &str, session_id: &str) {
+        self.log(format!("驅動行程結束了{}", if tail.is_empty() { String::new() } else { format!("：{tail}") }));
+        if !tail.is_empty() {
+            self.judge_model_trial(&WorkerError::classify(tail, "crash", tail), session_id);
+        }
+    }
+
     fn record_model(&self, file: &std::path::Path, model: &str) -> Result<Option<String>, String> {
         let key = self.i.cfg.key().filter(|k| !self.i.store.is_shared(k)).ok_or("這位夥伴的設定不完整或和別位重複，記不下模型，請到那台電腦的設定裡補齊，或改掉重複的那一位")?;
         super::acp_models::set(file, &key, model)

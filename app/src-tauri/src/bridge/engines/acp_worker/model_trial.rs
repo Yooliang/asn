@@ -33,13 +33,6 @@ impl Worker {
         }
     }
 
-    pub(super) fn driver_gone(&self, tail: &str, session_id: &str) {
-        self.log(format!("驅動行程結束了{}", if tail.is_empty() { String::new() } else { format!("：{tail}") }));
-        if !tail.is_empty() {
-            self.judge_model_trial(&WorkerError::classify(tail, "crash", tail), session_id);
-        }
-    }
-
     pub(super) fn end_model_trial(&self) {
         self.st.lock().unwrap().model_trial = None;
     }
