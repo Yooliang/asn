@@ -187,12 +187,14 @@ fn _9041_別的還在跑_搬不成_有連結_都照用原位_下次再搬() {
         std::os::unix::fs::symlink(pc.d.path().join("別處.json"), pc.at().join("voice.json")).unwrap();
         pc.stays("甲", "voice.json");
         fs::remove_file(pc.at().join("voice.json")).unwrap();
+        std::os::unix::fs::symlink(pc.d.path().join("別處.json"), pc.at().join("consent/連結")).unwrap();
     }
     let half = pc.work("甲").join("desktop.migrating");
     put(&half, "asn-chats.json", "斷電前只抄到一半");
-    let (own, _) = pc.open("甲");
+    let (own, line) = pc.open("甲");
     assert_eq!(fs::read_to_string(own.join("asn-chats.json")).unwrap(), "甲的對話");
     assert!(!half.exists());
+    assert_eq!(line.unwrap().contains("links are not copied: consent/連結"), cfg!(unix));
     #[cfg(unix)]
     assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&own).unwrap().permissions()) & 0o777, 0o700);
 }
