@@ -2,10 +2,10 @@
 import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { NONE_TEXT, PARTIAL_LIST_NOTE, modelState } from '../../ui/lib/launch/remote-models.mjs'
+import { LAUNCH_MODEL_RULES, NONE_TEXT, PARTIAL_LIST_NOTE, modelState } from '../../ui/lib/launch/remote-models.mjs'
 import { LAUNCH_MODEL_RUN, NO_ENGINE_NOTE, launchModelChoices } from '../../ui/lib/launch/model-catalog.mjs'
 import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../../ui/lib/launch/remote-launch-models.mjs'
-import { LAUNCH_MODEL_RULES, createModelLoader } from '../../ui/lib/launch/local-models.mjs'
+import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
 import { buildLaunchRequest } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { existingPartnerNoticeText, modelNotAppliedNoticeText } from '../../ui/lib/partner/partner-launch-notify.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
