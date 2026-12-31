@@ -349,7 +349,7 @@
     "app/ui/pages/list/phone-voice.mjs": 8,
     "app/ui/pages/list/shot-run.mjs": 5,
     "app/ui/pages/list/startup-prefs.mjs": 7,
-    "app/ui/pages/list/use-devices-voice.mjs": 7,
+    "app/ui/pages/list/use-devices-voice.mjs": 6,
     "app/ui/pages/list/use-narrow-asks.mjs": 1,
     "app/ui/pages/list/use-narrow-chat.mjs": 2,
     "app/ui/pages/list/use-tabs-prefs.mjs": 1,

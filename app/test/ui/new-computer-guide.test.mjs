@@ -7,6 +7,8 @@ import { STATE } from '../../ui/lib/device/device-state.mjs'
 import { AGENT_INSTALL_UI } from '../../ui/lib/core/flags.mjs'
 import { REASON } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { INSTALL_TEXT } from '../../ui/lib/launch/agent-install.mjs'
+import { NewGuideCard } from '../../ui/lib/device/new-computer-guide-view.mjs'
+import { mountComponent } from '../helpers/render.mjs'
 
 const ctx = (o = {}) => ({ conn: 'on', rosterLoaded: true, query: '', localWindows: 0, hidden: false, ...o })
 const mem = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) } }
@@ -155,12 +157,12 @@ test('Edge 擋下載的小提醒：只在有官網連結的列，樣板放在官
   const partial = guideRows({ states: all({ claude: true, gemini: true }, { claude: [{ email: 'a@b.c', current: true }] }) })
   assert.deepEqual(partial.map(r => !!r.site), [false, true, false, true])
   assert.ok(guideRows({ states: {} }).every(r => !r.site))
-  const view = readFileSync(new URL('../../ui/lib/device/new-computer-guide-view.mjs', import.meta.url), 'utf8')
-  const lines = view.split(/\r?\n/)
-  const siteAt = lines.findIndex(l => l.includes('v-if="r.site"') && l.includes('ng-link'))
-  assert.ok(siteAt >= 0)
-  assert.match(lines[siteAt + 1], /v-if="r\.site\?\.edge"/)
-  assert.match(lines[siteAt + 1], /\{\{ T\.edgeKeep \}\}/)
+  const card = mountComponent(NewGuideCard, { rows: partial })
+  try {
+    const codex = card.findAll('.ng-row')[1]
+    assert.equal(codex.querySelector('.ng-link').closest('.asn-note').nextElementSibling.textContent, GUIDE_TEXT.edgeKeep)
+    assert.equal(card.findAll('.ng-row')[0].querySelector('.ng-edge'), null)
+  } finally { card.unmount() }
 })
 
 test('引導卡的字沒有技術名詞', () => {

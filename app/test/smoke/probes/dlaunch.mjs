@@ -73,6 +73,7 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true, guide = false 
     if (!install() || !vis(install())) return { ok: false, why: '按 Grok 的箭頭沒有進安裝說明' };
     if (cards().some(vis)) return { ok: false, why: '進了安裝說明，廠牌清單還在' };
     if (!txt(install()).includes(${JSON.stringify(GROK_HINT)})) return { ok: false, why: '安裝說明不是這台回報的那一句：' + txt(install()) };
+    if (![...install().querySelectorAll('.ng-link')].some(a => txt(a) === 'Grok 官網' && vis(a))) return { ok: false, why: '安裝說明沒有 Grok 官網的連結' };
     if (![...install().querySelectorAll('button')].some(b => txt(b) === '重新檢查' && vis(b))) return { ok: false, why: '安裝說明沒有「重新檢查」' };
     if (want.guide === 'install') return { ok: true, why: '' };
     [...install().querySelectorAll('button')].find(b => txt(b).includes('回廠牌列表')).click(); await sleep(200);

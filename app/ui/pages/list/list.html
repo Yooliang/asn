@@ -390,7 +390,7 @@
       <asn-status v-if="!launchDeviceRows.length &amp;&amp; rosterGap" :kind="rosterGap.kind" :text="rosterGap.text" retry @retry="rosterRetry"></asn-status>
       <asn-note v-else-if="!launchDeviceRows.length">{{ LAUNCH_DEVICES_TEXT.none }}</asn-note>
       </div>
-      <asn-vendor-login v-if="vendorLogin.state.id" :st="vendorLogin.state" @back="vendorLogin.back" @open="vendorLogin.openWindow" @recheck="vendorLogin.recheck"></asn-vendor-login>
+      <asn-vendor-login v-if="vendorLogin.state.id" :st="vendorLogin.state" @back="vendorLogin.back" @open="vendorLogin.openWindow" @recheck="vendorLogin.recheck" @site="openGuideSite"></asn-vendor-login>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 2 &amp;&amp; !vendorLogin.state.id" class="partner-step">
       <asn-choice-group label="模型">
         <template v-for="m in dlgVendors" :key="m.id">
