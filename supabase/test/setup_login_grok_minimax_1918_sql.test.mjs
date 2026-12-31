@@ -6,9 +6,9 @@ import fs from 'node:fs'
 
 closeAtEnd()
 
-const F = '20261231010000_setup_login_grok_minimax.sql'
+const F = '20261231061000_setup_login_grok_minimax.sql'
 const mig = read(F)
-const down = fs.readFileSync(new URL('../rollback/20261231010000_setup_login_grok_minimax_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const down = fs.readFileSync(new URL('../rollback/20261231061000_setup_login_grok_minimax_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PC = 'wrk9b2', PHONE = 'pho1n1'
 const RID = 'A'.repeat(22), KEY = 'B'.repeat(43), SIG = 'C'.repeat(86)
 const NAMES = "'asn_setup_request', 'asn_relay_setup_poll', 'asn_relay_setup_code_put', 'asn_relay_set_node_caps', 'setup_kind_version_ok'"
@@ -36,7 +36,7 @@ const letIn = async db => assert.deepEqual(await caps(db, { login_phone: 1, logi
 test('#9226 靜態：兩支都在交易裡、不動權限；版本號沒撞', () => {
   for (const f of [mig, down]) { assert.match(f, /^begin;$/m); assert.match(f, /^commit;$/m); assert.doesNotMatch(f, /truncate |drop table|grant /i) }
   assert.doesNotMatch(mig, /delete /i)
-  assert.equal(files.filter(f => f.startsWith('20261231010000_')).length, 1)
+  assert.equal(files.filter(f => f.startsWith('20261231061000_')).length, 1)
 })
 
 test('#9226 實跑：套用後收得下 MiniMax 和 Grok；電腦沒說它會，一律回版本太舊，什麼都不留', { skip }, async () => {
@@ -49,6 +49,9 @@ test('#9226 實跑：套用後收得下 MiniMax 和 Grok；電腦沒說它會，
     await caps(db, able)
     assert.equal((await ask(db, kind)).error, 'asn_outdated', `會 ${Object.keys(able)} 不等於會 ${kind}`)
   }
+  await letIn(db)
+  await db.exec(`update relay.asn_presence set version = '0.4.99' where node = '${PC}'`)
+  for (const kind of ['minimax', 'grok']) assert.equal((await ask(db, kind)).error, 'asn_outdated', `${kind}：說會也不行，版本要 0.5.0 以上`)
   assert.deepEqual(await kinds(db), [])
   assert.equal((await ask(db, 'gemini')).error, 'bad_request', '沒開放的廠牌照舊不收')
 })
