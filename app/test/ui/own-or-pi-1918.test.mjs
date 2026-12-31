@@ -100,3 +100,8 @@ test('#1918 用自己的程式開的夥伴，選單跟 Grok 一樣按得動；�
   assert.ok(['rename', 'close', 'handover'].every(k => open('minimax', 'online').includes(k)))
   assert.equal(partnerEngine({ ...partner('pi', 'online'), model: 'minimax/MiniMax-M3.1' }), 'pi')
 })
+
+test('#1918 別台的 pi 讀得到清單但沒有 MiniMax：自己的程式登入了就用它，不標尚未登入', () => {
+  const row = card({ profiles: [{ id: 'pi', label: 'pi', mode: 'window', engine: 'pi' }, { id: 'mcode', label: 'MiniMax Code', mode: 'background', engine: 'acp', login: 'in' }], pi_models: [{ provider: 'anthropic', model: 'claude-x' }] })
+  assert.deepEqual([row.profileId, row.badge.kind, row.disabled], ['mcode', 'noTerm', false])
+})
