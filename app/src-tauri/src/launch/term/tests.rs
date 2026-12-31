@@ -3535,7 +3535,8 @@ mod mux_mode {
     }
 
     fn note_by_session(svc: &TermService<FakeRunner, FakeFs>, session: &str, label: &str, waiting: bool) {
-        let seen = crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(session.into()), partner: code_of(label), waiting, before: vec![] };
+        use crate::launch::term::term_ident::TermSeen;
+        let seen = TermSeen { pid: 0, session: Some(session.into()), partner: code_of(label), waiting, before: vec![] };
         svc.note_partners(&NoProcs, &[seen]).unwrap();
     }
 
