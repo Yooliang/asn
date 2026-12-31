@@ -394,6 +394,7 @@ impl Core {
         match self.relay.api_with("send", Some(item.request_body()), REPLY_SEND_TIMEOUT).await {
             Ok(v) => {
                 self.log_attach_missing(&o.id, &v);
+                self.talk_said(&o.id, &v);
                 self.outbox.sent_one(self.now);
                 ReplyOutcome::Sent
             }
@@ -594,6 +595,7 @@ impl Core {
         match res {
             Ok(v) => {
                 self.log_attach_missing(&it.reply_to, &v);
+                self.talk_said(&it.reply_to, &v);
                 self.outbox_remove(&it.client_id);
                 self.outbox.sent_one(now);
                 if !it.notice {

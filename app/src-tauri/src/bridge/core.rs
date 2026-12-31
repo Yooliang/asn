@@ -86,6 +86,7 @@ mod worker_down;
 mod reply_notices;
 mod respond_redo;
 mod respond_pause;
+mod auto_talk;
 mod later;
 pub(crate) mod room_msgs;
 mod tick_ops;
@@ -544,6 +545,7 @@ pub struct Core {
     respond_left: HashSet<MailId>,
     respond_pause: Option<respond_pause::Pause>,
     respond_told: HashSet<SenderKey>,
+    talks: auto_talk::Talks,
     redo_parts: HashMap<MailId, u32>,
     recent_forwards: Vec<held_notice::Forwarded>,
     past: std::collections::VecDeque<Pending>,
