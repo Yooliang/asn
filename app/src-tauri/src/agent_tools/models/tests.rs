@@ -671,11 +671,10 @@ fn grok_help_自己失敗_照指令失敗處理_也不跑_models() {
 fn grok_守門_探測先問_help_再跑_models_且真探測走這條() {
     let src = include_str!("mod.rs").split("#[cfg(test)]").next().unwrap();
     let body = src.split("async fn probe_grok<").nth(1).unwrap().split("\n}").next().unwrap();
-    let (h, m) = (body.find(r#"&["--help"]"#).unwrap(), body.find(r#"&["models"]"#).unwrap());
+    let (h, m) = (body.find(r#"&["--help"]"#).unwrap(), body.find("runner(Grok.model_list().args").unwrap());
     assert!(h < m && body.contains("grok_help_has_models"), "要先 --help、確認有 models 才跑 models");
     assert!(src.contains("Vendor::Grok => return probe_grok_real().await"), "probe_uncached 的 Grok 要走兩步探測");
-    // 其他地方不准直接把 models 當參數送給 grok
-    assert!(!src.contains(r#"Vendor::Grok => (&["models"]"#));
+    assert!(!src.contains(r#"Vendor::Grok => (&["models"]"#), "其他地方不准直接把 models 當參數送給 grok");
 }
 
 #[test]

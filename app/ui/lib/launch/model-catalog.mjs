@@ -13,7 +13,6 @@ export const MODEL_CATALOG = [
   { id: 'pi', toolId: 'pi', profileId: 'pi', label: 'pi', mode: 'window', modeLabel: '開在 ASN 終端', foregroundOnly: true, channelOnly: true, channels: { term: { status: 'window', why: '開在 ASN 終端，靠 pi 擴充收發信' }, acp: { status: 'no', why: 'pi 不支援' }, pi: { status: 'ok', why: '可以切換提供者和模型' } } },
 ]
 
-export const launchVendorLabel = id => MODEL_CATALOG.find(m => m.id === id)?.label ?? id
 export const rowsOffered = isListed => MODEL_CATALOG.filter(m => !m.listedOnly || isListed(m))
 
 export const isTermProfile = p => p?.mode === 'term' || (typeof p?.id === 'string' && MODEL_CATALOG.some(m => p.id === `${m.id}-term`))

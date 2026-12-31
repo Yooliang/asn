@@ -5,6 +5,13 @@ import { localProfileEngine } from '../partner/partner-launch-ui.mjs'
 
 const VENDORS_BEFORE_REPORT = Object.freeze(['claude', 'gemini'])
 
+const LIST_LABELS = { gemini: 'Gemini', codex: 'Codex', muse: 'Muse Code' }
+
+export const LAUNCH_MODEL_RULES = Object.freeze({
+  vendorLabel: v => LIST_LABELS[v] ?? v,
+  narrow: v => v !== 'codex',
+})
+
 export const remoteModelVendors = launcher => {
   if (launcher?.launch_model !== true) return []
   return Array.isArray(launcher.launch_model_vendors) ? launcher.launch_model_vendors : VENDORS_BEFORE_REPORT

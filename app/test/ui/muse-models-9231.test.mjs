@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { launchModelChoices, launchVendorLabel } from '../../ui/lib/launch/model-catalog.mjs'
+import { launchModelChoices } from '../../ui/lib/launch/model-catalog.mjs'
 import { createMuseSwitcher } from '../../ui/lib/launch/model-muse.mjs'
 import { nowText } from '../../ui/lib/launch/model-choices.mjs'
 import { modelRoute } from '../../ui/lib/launch/model-switch.mjs'
 import { modelSwitcherFor } from '../../ui/lib/launch/model-switchers.mjs'
-import { remoteLaunchModelChoice } from '../../ui/lib/launch/remote-launch-models.mjs'
+import { LAUNCH_MODEL_RULES, remoteLaunchModelChoice } from '../../ui/lib/launch/remote-launch-models.mjs'
 
 const friend = { id: 'P/小繆', node: 'P', agent: '小繆', nick: '小繆', engine: 'muse-code', model: 'muse-ember-1.1' }
 const models = [{ id: 'muse-spark-1.2', name: 'muse-spark-1.2' }, { id: 'muse-ember-1.1', name: 'muse-ember-1.1' }]
@@ -18,7 +18,7 @@ test('#9231 開新夥伴：這台的 Muse 可以選型號；別台要說它收 M
   assert.equal(remoteLaunchModelChoice(there(['claude', 'gemini', 'muse']), row, 'acp').vendor, 'muse')
   const old = remoteLaunchModelChoice(there(['claude', 'gemini']), row, 'acp')
   assert.deepEqual([old.show, Boolean(old.note)], [false, true])
-  assert.deepEqual(['gemini', 'codex', 'muse', '別家'].map(launchVendorLabel), ['Gemini', 'Codex', 'Muse Code', '別家'])
+  assert.deepEqual(['gemini', 'codex', 'muse', '別家'].map(LAUNCH_MODEL_RULES.vendorLabel), ['Gemini', 'Codex', 'Muse Code', '別家'])
 })
 
 test('#9231 對話中切換：向 Muse 要清單，現在用的那個標出來；雲端的 Muse 不走這條', async () => {
