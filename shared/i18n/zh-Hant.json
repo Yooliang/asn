@@ -326,6 +326,7 @@
   "notice.hidden_other": "有 {count} 則新通知不在這一類，還沒顯示",
   "notice.hidden_show": "全部顯示",
   "partner.background_lost": "{name} 還在背景做的事停掉了，沒有做完。要的話請再交代一次。",
+  "partner.background_tasks": "背景工作 {count} 件",
   "partner.cloud_no_slash": "雲端夥伴不會執行「/{command}」這種指令，請改用一般的話說。",
   "partner.cloud_offline": "雲端夥伴現在不在線",
   "partner.cloud_unread": "讀不到",

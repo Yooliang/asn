@@ -329,6 +329,7 @@
   "notice.hidden_other": "{count} new notices are hidden by the filter",
   "notice.hidden_show": "Show all",
   "partner.background_lost": "{name} was still working on this in the background when it was stopped, so it wasn't finished. Ask again if you still need it.",
+  "partner.background_tasks": "{count} background tasks",
   "partner.cloud_no_slash": "Cloud partners can't run commands like /{command}. Ask in plain words instead.",
   "partner.cloud_offline": "This cloud partner is offline",
   "partner.cloud_unread": "Not available",

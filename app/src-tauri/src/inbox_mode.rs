@@ -254,10 +254,8 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Op
         return;
     }
     let (name, engine, sd, st, dir) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone(), cfg.dir.clone());
-    // 讀資料夾與 /proc 放背景執行緒，不卡住收信
     let (windows, registered) = tokio::task::spawn_blocking(move || {
         let alive = |p| crate::heartbeat::pid_alive(p) && crate::launch::live_process::real_is_claude(p);
-        // 已登記視窗的程序不再列成僅顯示條目（#2874）。從全部 sessions 取：和收件匣視窗同名的那個不另列視窗，程序也不能再冒出來
         let all = roster::read_sessions_with(&sd, |p, _| alive(p), 0, "").unwrap_or_default();
         (roster_windows(&name, &engine, &sd, &st, alive, now_ms(), presence::read(&dir, now_ms())), crate::bridge::procscan::registered_pids(&all))
     })

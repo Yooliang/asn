@@ -329,6 +329,7 @@ export const CATALOG = {
   "notice.hidden_other": { "zh-Hant": "有 {count} 則新通知不在這一類，還沒顯示", "en": "{count} new notices are hidden by the filter" },
   "notice.hidden_show": { "zh-Hant": "全部顯示", "en": "Show all" },
   "partner.background_lost": { "zh-Hant": "{name} 還在背景做的事停掉了，沒有做完。要的話請再交代一次。", "en": "{name} was still working on this in the background when it was stopped, so it wasn't finished. Ask again if you still need it." },
+  "partner.background_tasks": { "zh-Hant": "背景工作 {count} 件", "en": "{count} background tasks" },
   "partner.cloud_no_slash": { "zh-Hant": "雲端夥伴不會執行「/{command}」這種指令，請改用一般的話說。", "en": "Cloud partners can't run commands like /{command}. Ask in plain words instead." },
   "partner.cloud_offline": { "zh-Hant": "雲端夥伴現在不在線", "en": "This cloud partner is offline" },
   "partner.cloud_unread": { "zh-Hant": "讀不到", "en": "Not available" },
