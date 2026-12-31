@@ -55,10 +55,6 @@ pub fn remote_model_field(l: &Value) -> Result<Option<String>, String> {
     }
 }
 
-/// 遠端指定型號 → 怎麼用。先驗格式（統一規則，不信任後台已驗過）、再依 profile 分流：
-/// pi 與 `pi_*` 欄位不並存；Claude 視窗（明寫 engine）→ Arg；Gemini 背景（先核對 agy 清單）→ Record；
-/// Grok、沒寫 engine 的自訂 profile、其他廠牌 → 回中文原因，不退回預設型號。
-/// agy_listed＝這台 agy 列不列得出這個型號（Err＝讀不到清單）
 pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, listed: &dyn Fn(&str) -> Result<bool, String>) -> Result<RemoteModel, String> {
     let Some(m) = remote_model_field(l)? else { return Ok(RemoteModel::None) };
     let has = |k: &str| l.get(k).is_some_and(|v| !v.is_null() && v.as_str().is_none_or(|x| !x.trim().is_empty()));
@@ -67,7 +63,6 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, listed: &dyn 
     }
     if p.mode == LaunchMode::Background {
         let Some(tool) = bg_tool(profile_id) else { return Err(MODEL_BG_UNSUPPORTED.into()) };
-        // 記下的模型載入時會濾掉不合窄規則的代號，所以先擋下，不讓它被無聲丟掉
         if !bg_model_valid(&m) {
             return Err(MODEL_BG_FORMAT.into());
         }

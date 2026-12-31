@@ -225,7 +225,6 @@ impl VendorModels {
 pub enum Vendor {
     Claude,
     Codex,
-    /// agy（目錄上的廠牌 id 是 gemini）
     Gemini,
     Grok,
     Muse,
@@ -233,7 +232,6 @@ pub enum Vendor {
 }
 
 impl Vendor {
-    /// pi 排最後（回報上限的保底額度、wire 向量都是這個順序）
     pub const ALL: [Vendor; 6] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Muse, Vendor::Pi];
     fn offered(muse_code: bool) -> Vec<Vendor> {
         Self::ALL.into_iter().filter(|v| muse_code || *v != Vendor::Muse).collect()
@@ -502,7 +500,6 @@ pub async fn probe_uncached(v: Vendor) -> VendorModels {
         Vendor::Pi => (&["--list-models"], pi_env(), true),
         Vendor::Gemini => (&["models"], agy_env_from(&os_vars()), false),
         Vendor::Muse => (&["exec", "--list-models"], agy_env_from(&os_vars()), false),
-        // Grok 先問 --help 確認有 models 子指令才跑 grok models（兩步與逾時都在 probe_grok_real）
         Vendor::Grok => return probe_grok_real().await,
         Vendor::Codex => (&["debug", "models"], codex_env_from(&os_vars()), false),
     };
@@ -565,12 +562,10 @@ pub fn snapshot(v: Vendor) -> VendorModels {
     value
 }
 
-/// 各家一起的快取摘要（不等）
 pub fn snapshot_all() -> Vec<VendorModels> {
     Vendor::here().into_iter().map(snapshot).collect()
 }
 
-/// 序列化成 JSON 後的位元組數（回報上限照這個算，不是只算代號加顯示名）
 fn json_len<T: Serialize>(t: &T) -> usize {
     serde_json::to_vec(t).map(|b| b.len()).unwrap_or(usize::MAX / 8)
 }

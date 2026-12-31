@@ -62,17 +62,8 @@ export function remoteView(view) {
 
 const VENDOR_LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'pi', grok: 'Grok', muse: 'Muse Code' })
 
-/**
- * 切換模型／遠端開窗的窄規則（#2387 修好前的暫時過濾）：只收英數與 . _ -，開頭英數，最多 60 字。
- * 與 Rust 的 acp_models::valid_model（launch_model_plan 用）同一條，是各處規則裡最窄的。
- * #2387 做完後，連同 modelState 的 narrow 選項一起刪掉。
- */
 export const NARROW_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
 
-/**
- * CODE_TEXT 的某一句（換上廠牌名稱）；不認得的代碼回 UNKNOWN_FAILURE_TEXT。
- * where：'local'（本機）或 'remote'（別台，預設）；其他值當 remote。
- */
 export function codeText(code, vendorLabel = '', where = 'remote') {
   const e = typeof code === 'string' && Object.prototype.hasOwnProperty.call(CODE_TEXT, code) ? CODE_TEXT[code] : null
   const t = e ? (where === 'local' ? e.local : e.remote) : ''
