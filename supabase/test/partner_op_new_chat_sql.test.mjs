@@ -20,8 +20,7 @@ const T1 = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 const PID = 'p_00000000000000008770'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', owner_user uuid, name text, launcher jsonb, bell_topic text, last_seen_at timestamptz default now());
     create table relay.partners(partner_id text primary key, tenant_id uuid, node text, current_name text, current_session text, engine text, updated_at timestamptz default now());
     create table relay.partner_names(partner_id text, name text, renamed_at timestamptz default now());
@@ -37,13 +36,12 @@ async function boot() {
     insert into relay.nodes(id, tenant_id, owner_user, name, launcher, bell_topic) values
       ('P','${T1}','${U1}','手機', null, 'bell-P'), ('H','${T1}','${U1}','家用機', '{"profiles":[]}', 'bell-H'), ('N','${T1}','${U1}','沒開放', null, 'bell-N');
     insert into relay.partners(partner_id, tenant_id, node, current_name, engine) values ('${PID}','${T1}','H','Gemini','gemini');
-    insert into relay.roster(node, name, engine) values ('H','Gemini','gemini'), ('N','Grok','grok');`)
-  await db.exec(read('../migrations/20261022120000_partner_ops.sql'))
-  for (const f of ['20261028100000_partner_ops_remove.sql', '20261130600000_partner_ops_partner_id.sql']) await db.exec(read(`../migrations/${f}`))
-  await db.exec(now.match(/alter table relay\.partner_ops add column.*\n.*partner_ops_client_uidx.*\n/)[0])
+    insert into relay.roster(node, name, engine) values ('H','Gemini','gemini'), ('N','Grok','grok');`, read('../migrations/20261022120000_partner_ops.sql'),
+    ...['20261028100000_partner_ops_remove.sql', '20261130600000_partner_ops_partner_id.sql'].map(f => read(`../migrations/${f}`)),
+    now.match(/alter table relay\.partner_ops add column.*\n.*partner_ops_client_uidx.*\n/)[0]]
   const at = now.indexOf('drop function if exists public.asn_relay_partner_op(')
-  await db.exec(now.slice(at, now.indexOf('commit;', at)))
-  await db.exec(stop)
+  steps.push(now.slice(at, now.indexOf('commit;', at)), stop)
+  const db = track(await PGlite.after(steps))
   const body = async () => (await db.query("select pg_get_functiondef(p.oid) d from pg_proc p where p.proname = 'asn_relay_partner_op'")).rows[0].d
   const before = await body()
   await db.exec(mig)
