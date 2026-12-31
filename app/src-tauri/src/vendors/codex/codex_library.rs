@@ -67,7 +67,7 @@ impl Shelf {
     }
 
     fn root(&self) -> PathBuf {
-        self.home.join(".asn").join("codex-accounts")
+        crate::home::system_item(&self.home, "codex-accounts")
     }
 
     fn dir_of(&self, email: &str) -> PathBuf {
@@ -75,7 +75,7 @@ impl Shelf {
     }
 
     fn backup(&self) -> PathBuf {
-        auth_file(&self.home.join(".asn").join("codex-backup"))
+        auth_file(&crate::home::system_item(&self.home, "codex-backup"))
     }
 
     fn who(&self) -> Result<Option<CodexLogin>, String> {
