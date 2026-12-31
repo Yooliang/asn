@@ -422,6 +422,7 @@
   "row_line.quota": "Quota / reset",
   "row_line.title": "Second line",
   "row_line.words": "Status / message",
+  "service.url_not_local": "The address of the custom service \"{name}\" must be on this machine (127.0.0.1 or localhost). Change {key}.",
   "settings.log_share": "Send log",
   "settings.log_share_empty": "This phone has no log to send yet",
   "settings.log_share_failed": "The log couldn't be sent. Please try again",

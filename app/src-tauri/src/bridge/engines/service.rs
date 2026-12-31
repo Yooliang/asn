@@ -1,11 +1,3 @@
-//! Aegis 引擎：把「寄給 Aegis 主機上某位成員」的信轉成一次 `POST <aegis>/api/v1/agent-chat/ask`，答案寄回給寄件人。
-//! 在 Aegis 主機上以 `asn-bridge run --engine-only` 執行。下面註解提到的「Node 版」是已從程式庫刪除的舊實作，行為沿用它。
-//! 沒有子程序、不開 claude -p：只對 Aegis 的本機 HTTP 介面（預設 http://127.0.0.1:8899）發問。
-//!
-//! 與其他引擎的差別（核心看 [`Engine::ack_after_reply`]）：
-//! - 「寄回成功才 ack」：轉交（Sent）時不 ack，回覆（含震動拆分的兩封）都寄成功、引擎報 [`EngineEvent::Replied`] 才 ack；寄回失敗就留在信箱，下次補拉再問。
-//! - 引擎自己管等待時間（一次問答最久約 11 分鐘：逾時 300 秒、等 60 秒、再 300 秒），核心不對它送「還沒回覆」的提醒。
-//! - 名單是白名單成員（ASN_AEGIS_ALLOW，不含 ASN_AEGIS_SELF），名字用 Aegis 成員表的中文名（沒有才用 slug）。
 use super::{env_get, BoxFut, Engine, EngineCtx, EngineEvent};
 use crate::bridge::engines::acp_approvals::parse_mail_text;
 use crate::bridge::roster::Window;
@@ -37,7 +29,6 @@ pub fn nudge_reply_body(name: &str) -> String {
     format!("（{} 傳送了一個震動）", name.trim())
 }
 
-/// 成員的回答第一行若是震動句：回 (純震動內文（署名用 name）, 後面的文字（可能為空）)；不是則回 None。後面是提示原文（成員照抄）也算空
 pub fn split_nudge_answer(answer: &str, name: &str) -> Option<(String, String)> {
     let t = answer.trim();
     let mut lines = t.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l));
@@ -51,42 +42,114 @@ pub fn split_nudge_answer(answer: &str, name: &str) -> Option<(String, String)> 
     Some((nudge_reply_body(name), rest.to_string()))
 }
 
-// ---- 設定 ---------------------------------------------------------------------------------------
+pub const ENGINE_ID: &str = "service";
+pub const LEGACY_ENGINE_ID: &str = "aegis";
+pub const DEFAULT_NAME: &str = "自訂服務";
+const NAME_MAX: usize = 40;
+const MODEL_MAX: usize = 60;
+const REDIRECTS_MAX: usize = 5;
 
-/// 設定。名稱沿用 Node 版（IRORI_AEGIS_*），新名 ASN_AEGIS_* 優先（env-compat 規則）
+pub fn is_service(engine: &str) -> bool {
+    engine == ENGINE_ID || engine == LEGACY_ENGINE_ID
+}
+
 #[derive(Clone, Debug, PartialEq)]
-pub struct AegisCfg {
+pub struct ServiceCfg {
+    pub engine: String,
+    pub name: String,
     pub url: String,
     pub from_member: String,
     pub allow: Vec<String>,
-    /// 轉接橋自己的成員：不列進名單、也不能被問
     pub self_member: String,
-    /// 沒指定收件人的信交給它（要在白名單內）
     pub default_member: String,
     pub ask_timeout_ms: u64,
     pub retry_ms: u64,
 }
 
-impl AegisCfg {
-    pub fn from_env(env: &[(String, String)]) -> AegisCfg {
-        // Node 版寫 `process.env.X || 預設`：空字串視為沒設
-        let s = |k: &str, d: &str| env_get(env, k).filter(|v| !v.is_empty()).unwrap_or_else(|| d.to_string());
-        let n = |k: &str, d: u64| env_get(env, k).and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(d);
-        AegisCfg {
-            url: s("ASN_AEGIS_URL", "http://127.0.0.1:8899").trim_end_matches('/').to_string(),
-            from_member: s("ASN_AEGIS_FROM_MEMBER", "xi-xu"),
-            allow: env_get(env, "ASN_AEGIS_ALLOW").unwrap_or_default().split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
-            self_member: s("ASN_AEGIS_SELF", "xi-xu").trim().to_string(),
-            default_member: s("ASN_AEGIS_DEFAULT", "aegis").trim().to_string(),
-            ask_timeout_ms: n("ASN_AEGIS_TIMEOUT_MS", 300_000),
-            retry_ms: n("ASN_AEGIS_RETRY_MS", 60_000),
-        }
+struct Read<'a>(&'a [(String, String)]);
+
+impl Read<'_> {
+    fn text(&self, k: &str, d: &str) -> String {
+        env_get(self.0, k).filter(|v| !v.is_empty()).unwrap_or_else(|| d.to_string())
+    }
+    fn url(&self, k: &str) -> String {
+        self.text(k, "http://127.0.0.1:8899").trim().trim_end_matches('/').to_string()
+    }
+    fn list(&self, k: &str) -> Vec<String> {
+        env_get(self.0, k).unwrap_or_default().split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()
+    }
+    fn number(&self, k: &str, d: u64) -> u64 {
+        env_get(self.0, k).and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(d)
     }
 }
 
-// ---- 問 Aegis -----------------------------------------------------------------------------------
+fn one_line(text: &str, max: usize) -> String {
+    text.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ").chars().take(max).collect::<String>().trim_end().to_string()
+}
 
-/// 網路錯誤／逾時：http＝0
+impl ServiceCfg {
+    pub fn from_env(env: &[(String, String)]) -> ServiceCfg {
+        let r = Read(env);
+        ServiceCfg {
+            engine: ENGINE_ID.into(),
+            name: Some(one_line(&r.text("ASN_SERVICE_NAME", ""), NAME_MAX)).filter(|n| !n.is_empty()).unwrap_or_else(|| DEFAULT_NAME.into()),
+            url: r.url("ASN_SERVICE_URL"),
+            from_member: r.text("ASN_SERVICE_FROM_MEMBER", "").trim().to_string(),
+            allow: r.list("ASN_SERVICE_ALLOW"),
+            self_member: r.text("ASN_SERVICE_SELF", "").trim().to_string(),
+            default_member: r.text("ASN_SERVICE_DEFAULT", "").trim().to_string(),
+            ask_timeout_ms: r.number("ASN_SERVICE_TIMEOUT_MS", 300_000),
+            retry_ms: r.number("ASN_SERVICE_RETRY_MS", 60_000),
+        }
+    }
+
+    pub fn legacy_from_env(env: &[(String, String)]) -> ServiceCfg {
+        let r = Read(env);
+        ServiceCfg {
+            engine: LEGACY_ENGINE_ID.into(),
+            name: "Aegis".into(),
+            url: r.url("ASN_AEGIS_URL"),
+            from_member: r.text("ASN_AEGIS_FROM_MEMBER", "xi-xu"),
+            allow: r.list("ASN_AEGIS_ALLOW"),
+            self_member: r.text("ASN_AEGIS_SELF", "xi-xu").trim().to_string(),
+            default_member: r.text("ASN_AEGIS_DEFAULT", "aegis").trim().to_string(),
+            ask_timeout_ms: r.number("ASN_AEGIS_TIMEOUT_MS", 300_000),
+            retry_ms: r.number("ASN_AEGIS_RETRY_MS", 60_000),
+        }
+    }
+
+    fn is_legacy(&self) -> bool {
+        self.engine == LEGACY_ENGINE_ID
+    }
+
+    pub fn check(&self) -> Result<(), String> {
+        if self.is_legacy() || reqwest::Url::parse(&self.url).is_ok_and(|u| is_local(&u)) {
+            return Ok(());
+        }
+        Err(crate::i18n::text("zh-Hant", "service.url_not_local", &[("name", &self.name), ("key", "ASN_SERVICE_URL")]))
+    }
+}
+
+fn is_local(u: &reqwest::Url) -> bool {
+    let host = u.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']');
+    matches!(u.scheme(), "http" | "https") && (host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()))
+}
+
+fn wanted(spec: Option<&str>, id: &str) -> bool {
+    spec.is_some_and(|s| s.split(',').any(|x| x.trim().eq_ignore_ascii_case(id)))
+}
+
+pub fn configured(env: &[(String, String)], spec: Option<&str>) -> Vec<ServiceCfg> {
+    let mut out = vec![];
+    if wanted(spec, ENGINE_ID) {
+        out.push(ServiceCfg::from_env(env));
+    }
+    if wanted(spec, LEGACY_ENGINE_ID) {
+        out.push(ServiceCfg::legacy_from_env(env));
+    }
+    out
+}
+
 struct Ask {
     http: u16,
     data: Option<Value>,
@@ -106,7 +169,6 @@ impl Ask {
     fn ok2xx(&self) -> bool {
         (200..300).contains(&self.http)
     }
-    /// 連線失敗／逾時、5xx、或 2xx 但 status＝error
     fn failed(&self) -> bool {
         self.http == 0 || self.http >= 500 || (self.ok2xx() && self.status() == Some("error"))
     }
@@ -126,58 +188,78 @@ fn build_question(text: &str) -> String {
     format!("這是透過仲介轉來的信：from={node}/{agent} trust={trust}\n{who}{tips}{body}")
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct Member {
+    slug: String,
+    shown: String,
+    model: Option<String>,
+}
+
 struct Inner {
     ctx: EngineCtx,
-    cfg: AegisCfg,
+    cfg: ServiceCfg,
     client: reqwest::Client,
-    /// slug -> 中文名（可能是空字串）
-    names: Mutex<Vec<(String, String)>>,
+    names: Mutex<Vec<Member>>,
     stopped: AtomicBool,
 }
 
 impl Inner {
     fn display_name(&self, slug: &str) -> String {
         let g = self.names.lock().unwrap();
-        g.iter().find(|(s, _)| s == slug).map(|(_, n)| n.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| slug.to_string())
+        g.iter().find(|m| m.slug == slug).map(|m| m.shown.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| slug.to_string())
     }
 
-    /// 視窗名或 slug（Node 版 resolveSlug：中文名對得上就換成 slug，對不上原樣回傳）
     fn resolve_slug(&self, t: &str) -> String {
         let g = self.names.lock().unwrap();
-        if g.iter().any(|(s, _)| s == t) {
+        if g.iter().any(|m| m.slug == t) {
             return t.to_string();
         }
-        g.iter().find(|(_, n)| !n.is_empty() && n == t).map(|(s, _)| s.clone()).unwrap_or_else(|| t.to_string())
+        g.iter().find(|m| !m.shown.is_empty() && m.shown == t).map(|m| m.slug.clone()).unwrap_or_else(|| t.to_string())
+    }
+
+    fn model_of(&self, slug: &str) -> Option<String> {
+        self.names.lock().unwrap().iter().find(|m| m.slug == slug).and_then(|m| m.model.clone())
+    }
+
+    fn log(&self, line: impl std::fmt::Display) {
+        self.ctx.log(format!("{}: {line}", self.cfg.engine));
+    }
+
+    fn says(&self, line: impl std::fmt::Display) -> String {
+        format!("[{}] {line}", self.cfg.name)
     }
 
     async fn refresh_members(&self) {
-        let r: Result<Vec<(String, String)>, String> = async {
+        let r: Result<Vec<Member>, String> = async {
             let res = self.client.get(format!("{}/api/v1/members?scope=all", self.cfg.url)).timeout(Duration::from_secs(15)).send().await.map_err(|e| e.to_string())?;
             if !res.status().is_success() {
-                return Err(String::new()); // Node 版：非 2xx 靜默沿用舊名單
+                return Err(format!("HTTP {}", res.status().as_u16()));
             }
             let d: Value = res.json().await.map_err(|e| e.to_string())?;
             let list = if d.is_array() { Some(&d) } else { ["members", "items", "data"].iter().filter_map(|k| d.get(*k)).find(|v| !v.is_null()) };
-            let Some(arr) = list.and_then(Value::as_array) else { return Err("成員表格式不認得".into()) };
+            let Some(arr) = list.and_then(Value::as_array) else { return Err("unknown member list shape".into()) };
             Ok(arr
                 .iter()
                 .filter_map(|x| {
                     let slug = x.get("slug").and_then(Value::as_str).filter(|s| !s.is_empty())?;
-                    let name = ["name", "display_name", "member_name"].iter().filter_map(|k| x.get(*k)).find(|v| !v.is_null()).and_then(Value::as_str).unwrap_or("");
-                    Some((slug.to_string(), name.to_string()))
+                    let shown = ["name", "display_name", "member_name"].iter().filter_map(|k| x.get(*k)).find(|v| !v.is_null()).and_then(Value::as_str).unwrap_or("");
+                    let model = x.get("model").and_then(Value::as_str).map(|m| one_line(m, MODEL_MAX)).filter(|m| !m.is_empty() && !self.cfg.is_legacy());
+                    Some(Member { slug: slug.to_string(), shown: shown.to_string(), model })
                 })
                 .collect())
         }
         .await;
         match r {
             Ok(v) => *self.names.lock().unwrap() = v,
-            Err(e) if e.is_empty() => {}
-            Err(e) => self.ctx.log(format!("aegis: members fetch failed: {e}")),
+            Err(e) => self.log(format!("members fetch failed: {e}")),
         }
     }
 
     async fn ask(&self, target: &str, question: &str) -> Ask {
-        let body = json!({ "target": target, "question": question, "from_member": self.cfg.from_member, "stream": false });
+        let mut body = json!({ "target": target, "question": question, "stream": false });
+        if !self.cfg.from_member.is_empty() {
+            body["from_member"] = json!(self.cfg.from_member);
+        }
         match self.client.post(format!("{}/api/v1/agent-chat/ask", self.cfg.url)).timeout(Duration::from_millis(self.cfg.ask_timeout_ms)).json(&body).send().await {
             Ok(res) => {
                 let http = res.status().as_u16();
@@ -189,12 +271,11 @@ impl Inner {
     }
 
     fn emit(&self, ev: EngineEvent) {
-        if !self.stopped.load(Ordering::SeqCst) {
-            let _ = self.ctx.events.send(ev);
+        if !self.stopped.load(Ordering::SeqCst) && self.ctx.events.send(ev).is_err() {
+            self.log("event dropped: the core has stopped");
         }
     }
 
-    /// 回覆（一到兩封）都交給核心寄；最後報「回覆送完」，核心寄成功才 ack
     fn finish(&self, id: &str, from: &str, parts: Vec<String>) {
         for text in parts {
             self.emit(EngineEvent::Reply { from: from.to_string(), text, mail_id: Some(id.to_string()) });
@@ -212,28 +293,27 @@ impl Inner {
         let t0 = std::time::Instant::now();
         let mut r = self.ask(&slug, &question).await;
         if r.http == 404 {
-            self.ctx.log(format!("aegis: id={id} to={slug} aegis 404"));
-            return self.finish(&id, &to, vec![format!("[Aegis] 查無此成員（{slug}）")]);
+            self.log(format!("id={id} to={slug} service 404"));
+            return self.finish(&id, &to, vec![self.says(format!("查無此成員（{slug}）"))]);
         }
         if r.failed() {
-            self.ctx.log(format!("aegis: id={id} to={slug} ask failed (http={} status={}); retry in {}ms", r.http, r.status().unwrap_or(&r.error), self.cfg.retry_ms));
+            self.log(format!("id={id} to={slug} ask failed (http={} status={}); retry in {}ms", r.http, r.status().unwrap_or(&r.error), self.cfg.retry_ms));
             tokio::time::sleep(Duration::from_millis(self.cfg.retry_ms)).await;
             if self.stopped.load(Ordering::SeqCst) {
                 return;
             }
             r = self.ask(&slug, &question).await;
             if r.http == 404 {
-                return self.finish(&id, &to, vec![format!("[Aegis] 查無此成員（{slug}）")]);
+                return self.finish(&id, &to, vec![self.says(format!("查無此成員（{slug}）"))]);
             }
             if r.failed() {
-                self.ctx.log(format!("aegis: id={id} to={slug} ask failed again (http={}): busy reply", r.http));
-                return self.finish(&id, &to, vec!["[Aegis] 對方忙線中，請稍後再問".into()]);
+                self.log(format!("id={id} to={slug} ask failed again (http={}): busy reply", r.http));
+                return self.finish(&id, &to, vec![self.says("對方忙線中，請稍後再問")]);
             }
         }
         let (status, answer) = (r.status().map(String::from), r.answer());
-        self.ctx.log(format!("aegis: id={id} to={slug} status={} ({}ms)", status.clone().unwrap_or_default(), t0.elapsed().as_millis()));
+        self.log(format!("id={id} to={slug} status={} ({}ms)", status.clone().unwrap_or_default(), t0.elapsed().as_millis()));
         if r.ok2xx() && status.as_deref() == Some("success") {
-            // 成員一個問題只能回一個答案：第一行是震動句時拆成兩封——先一個純震動，後面的文字（有才寄）另寄一般信
             if let Some((nudge, rest)) = split_nudge_answer(&answer, &to) {
                 let mut parts = vec![nudge];
                 if !rest.is_empty() {
@@ -244,53 +324,51 @@ impl Inner {
             return self.finish(&id, &to, vec![if answer.is_empty() { "(空回覆)".into() } else { answer }]);
         }
         let st = status.unwrap_or_else(|| format!("HTTP {}", r.http));
-        self.finish(&id, &to, vec![format!("[Aegis] 對方回報狀態 {st}{}", if answer.is_empty() { String::new() } else { format!("：{answer}") })]);
+        self.finish(&id, &to, vec![self.says(format!("對方回報狀態 {st}{}", if answer.is_empty() { String::new() } else { format!("：{answer}") }))]);
     }
 
-    /// 群組訊息：問一次、不重試；失敗、非 success、空答案都不貼回群組（Node 版 handleRoomMsg）
     async fn handle_room(self: Arc<Self>, id: String, to: String, text: String) {
         let slug = self.resolve_slug(&to);
         let r = self.ask(&slug, &text).await;
         let answer = r.answer();
         if r.failed() || !r.ok2xx() || r.status() != Some("success") || answer.is_empty() {
-            self.ctx.log(format!("aegis: room msg id={id} to={slug} ask failed (http={} status={}): not posted", r.http, r.status().unwrap_or(&r.error)));
+            self.log(format!("room msg id={id} to={slug} ask failed (http={} status={}): not posted", r.http, r.status().unwrap_or(&r.error)));
             return;
         }
         self.emit(EngineEvent::Reply { from: to, text: answer, mail_id: Some(id) });
     }
 }
 
-pub struct AegisEngine {
+pub struct ServiceEngine {
+    id: &'static str,
     i: Arc<Inner>,
 }
 
-impl AegisEngine {
-    pub fn new(ctx: EngineCtx) -> AegisEngine {
-        let cfg = AegisCfg::from_env(&ctx.env);
-        // 本機 HTTP：不走系統代理（Node 版的 fetch 也不走）
-        let client = reqwest::Client::builder().no_proxy().build().unwrap_or_default();
-        AegisEngine { i: Arc::new(Inner { ctx, cfg, client, names: Mutex::new(vec![]), stopped: AtomicBool::new(false) }) }
-    }
-    pub fn cfg(&self) -> &AegisCfg {
-        &self.i.cfg
+impl ServiceEngine {
+    pub fn new(ctx: EngineCtx, cfg: ServiceCfg) -> ServiceEngine {
+        let id = if cfg.is_legacy() { LEGACY_ENGINE_ID } else { ENGINE_ID };
+        let mut client = reqwest::Client::builder().no_proxy();
+        if !cfg.is_legacy() {
+            client = client.redirect(reqwest::redirect::Policy::custom(|a| if is_local(a.url()) && a.previous().len() <= REDIRECTS_MAX { a.follow() } else { a.stop() }));
+        }
+        ServiceEngine { id, i: Arc::new(Inner { ctx, cfg, client: client.build().unwrap_or_default(), names: Mutex::new(vec![]), stopped: AtomicBool::new(false) }) }
     }
 }
 
-impl Engine for AegisEngine {
+impl Engine for ServiceEngine {
     fn id(&self) -> &'static str {
-        "aegis"
+        self.id
     }
 
     fn start(&self) {
         let c = &self.i.cfg;
-        self.i.ctx.log(format!("aegis: engine starting aegis={} allow=[{}]{}", c.url, c.allow.join(","), if c.allow.is_empty() { " (empty: everything blocked)" } else { "" }));
+        self.i.log(format!("engine starting url={} allow=[{}]{}", c.url, c.allow.join(","), if c.allow.is_empty() { " (empty: everything blocked)" } else { "" }));
     }
 
     fn stop(&self) {
         self.i.stopped.store(true, Ordering::SeqCst);
     }
 
-    /// 只列白名單成員（不含轉接橋自己的成員）。成員表讀不到就沿用上次的名字（沒有就用 slug），名單照樣回報
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>> {
         Box::pin(async move {
             self.i.refresh_members().await;
@@ -303,10 +381,11 @@ impl Engine for AegisEngine {
                 .filter(|s| **s != self.i.cfg.self_member)
                 .map(|slug| {
                     let mut w = Window::claude(&self.i.display_name(slug), Some("idle".into()), "", 0, now, None);
-                    w.engine = "aegis".into();
-                    w.worker_id = Some(slug.clone()); // #2479：夥伴目錄認它用的穩定鍵；顯示名改了鍵不換
+                    w.engine = self.i.cfg.engine.clone();
+                    w.worker_id = Some(slug.clone());
                     w.no_fallback = true;
-                    w.cwd_label_override = Some(String::new()); // 畫面會把它當標題副標露出，slug 是內部代號不給人看
+                    w.cwd_label_override = Some(if self.i.cfg.is_legacy() { String::new() } else { self.i.cfg.name.clone() });
+                    w.model = self.i.model_of(slug);
                     w
                 })
                 .collect();
@@ -316,7 +395,7 @@ impl Engine for AegisEngine {
 
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
         if self.i.stopped.load(Ordering::SeqCst) {
-            return Err("aegis 引擎已停止".into());
+            return Err(format!("{} 引擎已停止", self.id));
         }
         let (i, id, to, text) = (self.i.clone(), id.to_string(), to.to_string(), text.to_string());
         crate::rt::spawn(async move { i.handle(id, to, text).await });
@@ -331,30 +410,27 @@ impl Engine for AegisEngine {
         true
     }
 
-    /// to_agent 寫成員代號（slug）也行：換成名單上的名字
     fn canonical_name(&self, name: &str) -> Option<String> {
         let c = &self.i.cfg;
         (name != c.self_member && c.allow.iter().any(|s| s == name)).then(|| self.i.display_name(name))
     }
 
-    /// 白名單外與轉接橋自己的成員：和 Node 版同文（只在僅引擎模式由核心採用）
     fn unreachable_reply(&self, name: &str) -> Option<String> {
         let c = &self.i.cfg;
         let slug = self.i.resolve_slug(name);
         if slug == c.self_member {
-            Some("[Aegis] 這是轉接橋自己的成員，不能問自己".into())
+            Some(self.i.says("這是轉接橋自己的成員，不能問自己"))
         } else if !c.allow.contains(&slug) {
-            Some(format!("[Aegis] 這位成員沒有開放聯絡（{slug}）"))
+            Some(self.i.says(format!("這位成員沒有開放聯絡（{slug}）")))
         } else {
             None
         }
     }
 
-    /// 沒指定收件人又沒有預設成員：列出開放聯絡的成員請寄件人指定（名單照 Node 版：整份白名單，含代號與中文名）
     fn unaddressed_reply(&self) -> Option<String> {
         let c = &self.i.cfg;
         if c.allow.contains(&c.default_member) {
-            return (c.default_member == c.self_member).then(|| "[Aegis] 這是轉接橋自己的成員，不能問自己".into());
+            return (c.default_member == c.self_member).then(|| self.i.says("這是轉接橋自己的成員，不能問自己"));
         }
         let list = c
             .allow
@@ -366,7 +442,7 @@ impl Engine for AegisEngine {
             .collect::<Vec<_>>()
             .join("、");
         let list = if list.is_empty() { "(目前沒有開放任何成員)".to_string() } else { list };
-        Some(format!("[Aegis] 請指定要問的成員（to_agent）。目前開放聯絡：{list}"))
+        Some(self.i.says(format!("請指定要問的成員（to_agent）。目前開放聯絡：{list}")))
     }
 
     fn default_window(&self) -> Option<String> {
@@ -385,17 +461,52 @@ mod tests {
 
     #[test]
     fn 設定_預設值_新舊名都認_新名優先_空字串視為沒設() {
-        let d = AegisCfg::from_env(&[]);
+        let d = ServiceCfg::legacy_from_env(&[]);
         assert_eq!((d.url.as_str(), d.from_member.as_str(), d.self_member.as_str(), d.default_member.as_str()), ("http://127.0.0.1:8899", "xi-xu", "xi-xu", "aegis"));
         assert_eq!((d.ask_timeout_ms, d.retry_ms, d.allow.len()), (300_000, 60_000, 0));
-        let old = AegisCfg::from_env(&kv(&[("IRORI_AEGIS_URL", "http://127.0.0.1:1/"), ("IRORI_AEGIS_ALLOW", " a, b ,,c "), ("IRORI_AEGIS_RETRY_MS", "100"), ("IRORI_AEGIS_TIMEOUT_MS", "2000")]));
+        let old = ServiceCfg::legacy_from_env(&kv(&[("IRORI_AEGIS_URL", "http://127.0.0.1:1/"), ("IRORI_AEGIS_ALLOW", " a, b ,,c "), ("IRORI_AEGIS_RETRY_MS", "100"), ("IRORI_AEGIS_TIMEOUT_MS", "2000")]));
         assert_eq!(old.url, "http://127.0.0.1:1", "尾端斜線去掉");
         assert_eq!(old.allow, vec!["a", "b", "c"]);
         assert_eq!((old.retry_ms, old.ask_timeout_ms), (100, 2000));
-        let both = AegisCfg::from_env(&kv(&[("IRORI_AEGIS_URL", "http://old"), ("ASN_AEGIS_URL", "http://new"), ("IRORI_AEGIS_SELF", "x"), ("ASN_AEGIS_SELF", " "), ("ASN_AEGIS_FROM_MEMBER", "")]));
+        let both = ServiceCfg::legacy_from_env(&kv(&[("IRORI_AEGIS_URL", "http://old"), ("ASN_AEGIS_URL", "http://new"), ("IRORI_AEGIS_SELF", "x"), ("ASN_AEGIS_SELF", " "), ("ASN_AEGIS_FROM_MEMBER", "")]));
         assert_eq!(both.url, "http://new", "兩個都設以新名為準");
         assert_eq!(both.self_member, "x", "新名空白退回舊名");
         assert_eq!(both.from_member, "xi-xu", "空字串視為沒設");
+    }
+
+    #[test]
+    fn _9254_自訂服務_預設不帶任何一家的字_名稱收成一行_空白退回預設() {
+        let d = ServiceCfg::from_env(&[]);
+        assert_eq!((d.engine.as_str(), d.name.as_str(), d.url.as_str()), ("service", "自訂服務", "http://127.0.0.1:8899"));
+        assert_eq!((d.from_member.as_str(), d.self_member.as_str(), d.default_member.as_str(), d.allow.len()), ("", "", "", 0));
+        assert_eq!((d.ask_timeout_ms, d.retry_ms), (300_000, 60_000));
+        assert_eq!(ServiceCfg::from_env(&kv(&[("ASN_AEGIS_URL", "http://10.0.0.1"), ("IRORI_AEGIS_ALLOW", "a")])), d, "舊變數不會混進來");
+        let named = |n: &str| ServiceCfg::from_env(&kv(&[("ASN_SERVICE_NAME", n)])).name;
+        assert_eq!(named("  公司\n\t客服 \u{7} "), "公司 客服");
+        assert_eq!(named(" \n "), "自訂服務");
+        assert_eq!(named(&"字".repeat(90)).chars().count(), 40);
+    }
+
+    #[test]
+    fn _9254_網址只准這台主機_舊設定不擋() {
+        let check = |u: &str| ServiceCfg::from_env(&kv(&[("ASN_SERVICE_URL", u), ("ASN_SERVICE_NAME", "客服")])).check();
+        for ok in ["http://127.0.0.1:9000", "http://127.9.9.9", "http://localhost:80/x/", "https://LOCALHOST", "http://[::1]:7"] {
+            assert_eq!(check(ok), Ok(()), "{ok}");
+        }
+        for bad in ["http://10.0.0.1", "http://192.168.1.2:8899", "https://example.com", "http://127.0.0.1.example.com", "http://localhost.example.com", "http://127.0.0.1@example.com", "http://[::2]", "http://0.0.0.0", "file:///etc/hosts", "127.0.0.1:8899", "亂寫"] {
+            let e = check(bad).expect_err(bad);
+            assert!(e.contains("客服") && e.contains("ASN_SERVICE_URL"), "說得出是哪一個、改哪裡：{e}");
+        }
+        assert_eq!(ServiceCfg::legacy_from_env(&kv(&[("ASN_AEGIS_URL", "http://10.0.0.1")])).check(), Ok(()));
+    }
+
+    #[test]
+    fn _9254_清單寫哪個就載入哪個_沒寫不載入() {
+        let engines = |spec: Option<&str>| configured(&[], spec).into_iter().map(|c| c.engine).collect::<Vec<_>>();
+        assert_eq!(engines(Some("service")), ["service"]);
+        assert_eq!(engines(Some("pi, Service")), ["service"]);
+        assert_eq!(engines(Some("aegis")), ["aegis"]);
+        assert!(engines(None).is_empty() && engines(Some("pi,acp")).is_empty());
     }
 
     #[test]
