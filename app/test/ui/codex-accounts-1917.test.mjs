@@ -23,7 +23,7 @@ function screen() {
   return { ui, calls }
 }
 
-const tree = (self, reports = {}) => buildDeviceTree({ friends: [{ name: '小寇', node: 'W', engine: 'codex', status: 'idle' }], nodeNames: { H: '桌機', W: '工作機' }, selfNode: 'H', asn: { H: ['H-ASN'], W: ['W-ASN'] }, launchers: {}, reports, roster: null, now: NOW, self: { claude: [], grok: [], codex: self } })
+const tree = ({ saved, ...self }, reports = {}) => buildDeviceTree({ codexSaved: saved, friends: [{ name: '小寇', node: 'W', engine: 'codex', status: 'idle' }], nodeNames: { H: '桌機', W: '工作機' }, selfNode: 'H', asn: { H: ['H-ASN'], W: ['W-ASN'] }, launchers: {}, reports, roster: null, now: NOW, self: { claude: [], grok: [], codex: self } })
 const mine = { loggedIn: true, text: codexLine({ email: 'a@x.test', plan: 'plus', mode: 'chatgpt' }), saved: SAVED }
 const remote = { W: { asnOnline: true, reportedAt: new Date(NOW).toISOString(), accounts: SAVED.map(a => ({ vendor: 'codex', ...a })) } }
 const rowOf = (devices, node) => accountDeviceRows(devices, 'codex', 'b@x.test', [], { now: NOW }).find(r => r.node === node)
@@ -93,6 +93,7 @@ test('#1917 帳號卡的設備列按切換 Codex，切的是 Codex，不是 Clau
   assert.equal(pressed('gemini'), null)
   assert.equal(pressed(undefined), null)
   const list = readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
+  assert.match(readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8'), /buildDeviceTree\(\{[^}]*codexSaved: accounts\.state\.codexSaved,/)
   const handler = list.split('const switchAccountRow = ')[1].split('const deviceAcctTitleText')[0]
   assert.match(handler, /rowSwitchOf\(v/)
   assert.match(handler, /accounts\.switchRow\(\{ \.\.\.row,/)

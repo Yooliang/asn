@@ -185,9 +185,7 @@ mod quota_core;
 #[path = "mailroom/cloud_invite.rs"] #[cfg(feature = "gui")]
 mod cloud_invite;
 #[path = "vendors/codex/codex_accounts.rs"] #[cfg(desktop)]
-mod codex_accounts;
-#[path = "vendors/codex/codex_library.rs"] #[cfg(desktop)]
-mod codex_library;
+mod codex_accounts; #[path = "vendors/codex/codex_library.rs"] #[cfg(desktop)] mod codex_library;
 #[path = "vendors/codex/codex_quota.rs"] #[cfg(desktop)]
 mod codex_quota;
 #[path = "vendors/gemini/gemini_quota.rs"] #[cfg(desktop)]
