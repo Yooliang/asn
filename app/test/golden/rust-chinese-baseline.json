@@ -94,7 +94,7 @@
     "app/src-tauri/src/bridge/core/tick_ops.rs": 4,
     "app/src-tauri/src/bridge/core/typed_mail.rs": 7,
     "app/src-tauri/src/bridge/core/upstream_retry.rs": 7,
-    "app/src-tauri/src/bridge/core/windows_known.rs": 4,
+    "app/src-tauri/src/bridge/core/windows_known.rs": 3,
     "app/src-tauri/src/bridge/core/worker_down.rs": 2,
     "app/src-tauri/src/bridge/core/worker_events.rs": 7,
     "app/src-tauri/src/bridge/corrlog.rs": 13,
