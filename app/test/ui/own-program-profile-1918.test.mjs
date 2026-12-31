@@ -1,8 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { buildLaunchRequest, launchVendorCards, remoteAutoRun } from '../../ui/lib/mobile/mobile-launch.mjs'
 
-const own = { id: 'mcode', label: 'MiniMax Code', mode: 'background', engine: 'acp', login: 'unknown' }
+const rust = readFileSync(new URL('../../src-tauri/src/launch/profiles.rs', import.meta.url), 'utf8')
+const [, ownId, ownLabel] = /const OWN_PROGRAMS: [^=]+= \[\("([^"]+)", "([^"]+)"/.exec(rust)
+const own = { id: ownId, label: ownLabel, mode: 'background', engine: 'acp', login: 'unknown' }
 const pi = { id: 'pi', label: 'pi', mode: 'window', engine: 'pi' }
 const models = [{ provider: 'minimax', model: 'MiniMax-M3.1' }]
 const form = { node: 'PC', name: '小迷', cwd: 'D:/work', first: '' }
