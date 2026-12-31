@@ -1,4 +1,5 @@
-use super::caller::{backend, find_caller, http_status, identity, partner_for_reading, relay};
+use super::caller::{backend, find_caller, http_status, identity, relay};
+use super::pair_rooms;
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for};
@@ -13,8 +14,9 @@ use std::path::{Path, PathBuf};
 const MAX_LAST: u64 = 200;
 
 const USAGE: &str = "用法：
-  asn room --rooms                                       列出我在的群組與新訊息數
-  asn room --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
+  asn room --rooms                                       列出我在的群組、一對一房間與新訊息數
+{OPEN}
+  asn room --room-read <群組id|群組名|一對一房間編號> [--last N | --since SEQ] [--json]
   asn room confirm-request --room <群組> --kind <類別> --summary \"…\"   危險操作前請主人確認（見 asn room confirm-request --help）
   asn room confirm-status <id> [--peek]                  查主人有沒有放行
   asn room card-use --room <群組> --seq <訊息序號> --kind ask|exec   AI 扣受邀者的卡（見 asn room card-use --help）
@@ -25,7 +27,7 @@ const USAGE: &str = "用法：
 只讀、不改已讀；身分（節點~視窗名）自動判定，不能自填。";
 
 fn usage() -> String {
-    USAGE.replace("{MAX_LAST}", &MAX_LAST.to_string())
+    USAGE.replace("{MAX_LAST}", &MAX_LAST.to_string()).replace("{OPEN}", &crate::i18n::text("zh-Hant", "room.open_line", &[]))
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -303,7 +305,7 @@ pub(crate) fn card_request_of(m: &Value) -> Option<Value> {
     Some(json!({"short": short, "seq": seq, "status": status}))
 }
 
-fn json_line(m: &Value, cmd: Option<&str>) -> String {
+pub(super) fn json_line(m: &Value, cmd: Option<&str>) -> String {
     let atts = normalize(m.get("attachments"));
     let s = |k: &str| serde_json::to_string(m.get(k).and_then(Value::as_str).map(Value::from).as_ref().unwrap_or(&Value::Null)).unwrap_or_default();
     let mut o = format!(
@@ -339,6 +341,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if argv.first().map(String::as_str) == Some("card-request") {
         return super::card_request::main(&argv[1..], env, io).await;
     }
+    if argv.first().map(String::as_str) == Some("open") {
+        return pair_rooms::open(&argv[1..], env, io).await;
+    }
     let a = parse_args(argv)?;
     if a.help {
         io.outln(&usage());
@@ -349,15 +354,21 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let my_key = format!("{}~{}", id.node, me.name);
     let rl = relay(&id, &me.name);
     let cmd = env.prefix("attach");
+    if let Some(room) = a.read.as_deref().map(str::trim).filter(|r| crate::relay::valid_pair_room(r)) {
+        return pair_rooms::show(&rl, &me, room, &a, cmd.as_deref(), io).await;
+    }
     let list = call(&rl, "room_list").await?;
     let mine: Vec<&Value> = list
         .get("rooms")
         .and_then(Value::as_array)
         .map(|rs| rs.iter().filter(|r| r.get("mine").and_then(Value::as_array).map(|m| m.iter().any(|x| x.get("member").and_then(Value::as_str) == Some(my_key.as_str()))).unwrap_or(false)).collect())
         .unwrap_or_default();
+    let member = pair_rooms::my_member(&rl, env, &id.node, &me, &list["pairs"]).await?;
+    let pairs: Vec<Value> = pair_rooms::mine(&list, &member).map(|p| pair_rooms::as_group(p, &my_key)).collect();
+    let pairs: Vec<&Value> = pairs.iter().collect();
     let book = (list.get("dm_rooms") == Some(&Value::Bool(true))).then(|| LedgerBook {
         ledger: Ledger::at(&env.person_home("ledger")),
-        member: super::ledger_cmd::member_of(&id.node, &me, partner_for_reading(env, &me).as_ref()),
+        member: member.clone(),
     });
     let mut seen = if book.is_some() { Map::new() } else { read_seen(&id.work_dir) };
     let seen_of = |r: &Value, seen: &Map<String, Value>| -> u64 {
@@ -370,8 +381,11 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if a.rooms {
         if mine.is_empty() {
             io.outln(&format!("（{my_key} 目前不在任何群組）"));
+        }
+        if mine.is_empty() && pairs.is_empty() {
             return Ok(0);
         }
+        let mine = [mine, pairs].concat();
         let counted = book.as_ref().map(|b| b.fresh(&mine, io)).unwrap_or_default();
         for r in &mine {
             let last_seq = r.get("last_seq").and_then(Value::as_u64).unwrap_or(0);

@@ -30,6 +30,7 @@ mod confirm;
 mod grant_ask;
 mod owner;
 mod room;
+mod pair_rooms;
 mod secret;
 mod send;
 mod send_pair;
