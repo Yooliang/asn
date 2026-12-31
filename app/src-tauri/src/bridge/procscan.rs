@@ -124,7 +124,6 @@ fn engine_of_name(stem: &str) -> Option<&'static str> {
     })
 }
 
-/// 腳本路徑（node／bun 跑的那支）→ 引擎
 const MUSE_CODE: &str = "muse-code";
 
 fn engine_of_script(script: &str) -> Option<&'static str> {
@@ -152,7 +151,6 @@ fn engine_of_script(script: &str) -> Option<&'static str> {
     engine_of_name(stem).filter(|e| *e != MUSE_CODE)
 }
 
-/// 這個程序是不是 pi（直接跑 pi，或 node／bun 跑 pi 的腳本）。exe＝執行檔名；cmdline＝含第 0 項的命令列（0.2 A5 接手用）
 pub fn is_pi_process(exe: &str, cmdline: &[String]) -> bool {
     engine_of_process(exe, cmdline) == Some("pi")
 }
