@@ -3,8 +3,8 @@ import { MAX_FILES, buildNoteArgv, buildSendArgv, buildStatusArgv, buildWhoArgv,
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, mergedNote, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { readFrame } from './frame'
 import { createLetters } from './letters'
-import { PAIR_OLD_TEXT, createRooms, pairTooOld, runLetter } from './rooms'
-import { ASK_TIMEOUT_MS, type Reply, createAsker, isKnown, isReplied, whyLine, whyLog } from './replied'
+import { PAIR_OLD_TEXT, createRooms, pairTooOld, runLetter, type Rooms } from './rooms'
+import { ASK_TIMEOUT_MS, type Asker, type Reply, createAsker, isKnown, isReplied, whyLine, whyLog } from './replied'
 import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
@@ -16,20 +16,23 @@ const SENT_LACKS_FILE = 5
 
 const findCli = ($: any, cfg: SendConfig) => resolveCli(cfg, () => $.env.get('LOCALAPPDATA'), async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), p => $.fs.stat(p) as never, p => $.fs.read(p))
 
-const askOf = ($: any, cfg: SendConfig) => createAsker(async () => (await findCli($, cfg)).asnCliPath, argv => $.process.run(argv, { timeoutMs: ASK_TIMEOUT_MS }))
+const askOf = ($: any, cfg: SendConfig, rooms: Rooms): Asker => {
+  const ask = createAsker(async () => (await findCli($, cfg)).asnCliPath, argv => $.process.run(argv, { timeoutMs: ASK_TIMEOUT_MS }))
+  return async ids => rooms.withSent(await ask(ids))
+}
 
-const mergedOf = async ($: any, cfg: SendConfig, mails: readonly Mail[] | undefined): Promise<string | undefined> => {
+const mergedOf = async ($: any, cfg: SendConfig, rooms: Rooms, mails: readonly Mail[] | undefined): Promise<string | undefined> => {
   if (!mails || mails.length === 0) return undefined
-  const answers = await askOf($, cfg)(mails.map(m => m.id))
+  const answers = await askOf($, cfg, rooms)(mails.map(m => m.id))
   const open = mails.filter(m => !isReplied(answers, m.id))
   for (const line of whyLog(answers, open.map(m => m.id))) $.ui.log(line)
   return open.length > 0 ? mergedNote(open) : undefined
 }
 
-function outboxIo($: any, cfg: SendConfig, rooms: ReturnType<typeof createRooms>, report?: (outcome: SegmentOutcome) => void): OutboxIo {
+function outboxIo($: any, cfg: SendConfig, rooms: Rooms, report?: (outcome: SegmentOutcome) => void): OutboxIo {
   return {
     send: async input => {
-      const r = await runLetter(input, rooms.of(input.reply_to), await findCli($, cfg), argv => $.process.run(argv, { timeoutMs: SEND_TIMEOUT_MS }))
+      const r = await runLetter(input, rooms.of(input.reply_to, input.to), await findCli($, cfg), argv => $.process.run(argv, { timeoutMs: SEND_TIMEOUT_MS }), t => $.ui.log(t))
       if ('error' in r) return r.error
       if (r.exitCode === 0) return undefined
       const detail = (r.stderr || r.stdout).trim()
@@ -129,7 +132,7 @@ export const register: Register = (on, options) => {
     const ownerMail = forwarded !== undefined ? ownerMailFromText(forwarded) : queued ? undefined : ownerMailFromText(text)
     const owners = readFrame(forwarded ?? text) ? undefined : phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : ownerMail ? ownerNote(ownerMail) : undefined
     const sentHere = forwarded === undefined ? undefined : trackFromText(forwarded, '')
-    const merged = await mergedOf($, cfg(), !queued && forwarded !== undefined ? turns.opening(sentHere) : turns.appended(text, queued, sentHere))
+    const merged = await mergedOf($, cfg(), rooms, !queued && forwarded !== undefined ? turns.opening(sentHere) : turns.appended(text, queued, sentHere))
     void st.setLetters(statusIo($), letters.moved())
     const note = [owners, merged].filter(Boolean).join('\n\n')
     if (queued || ownerMail) await outbox.remember(outboxIo($, cfg(), rooms, outcome => void st.setSegment(statusIo($), outcome)), ownerMail?.from ?? turns.lastOwner()?.from)
@@ -149,6 +152,7 @@ export const register: Register = (on, options) => {
       })
       pollControl = () => {
         const io = { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command: string, args: string) => $.command.run({ command, args }), pause: (ms: number) => $.clock.sleep(ms).catch(() => undefined), submit: async (text: string, mail?: { from: string; id: string; reply?: boolean }) => {
+        rooms.note(text)
         const entry = mail ? turns.expect(text, mail) : undefined
         if (entry && mail?.track) letters.follow(mail.id)
         const unphone = turns.phone(text, mail)
@@ -265,6 +269,7 @@ export const register: Register = (on, options) => {
     const outcome = e.agentId === undefined && to ? await outbox.tool(to, [sent.body ?? '', ...files].join('\n'), rooms.asked(sent.room ?? '', (sent.reply_to ?? '').trim()), run) : (await run()) ? 'sent' : 'failed'
     if (outcome === 'duplicate') return { result: '已寄過：這一輪已經寄出同樣內容給同一位收件人，沒有重寄' } as never
     const ok = outcome === 'sent'
+    if (ok && !(sent.reply_to ?? '').trim()) rooms.sent(sent.room ?? '')
     const text = !ok && pairTooOld(r) ? `asn_send 失敗：${PAIR_OLD_TEXT}` : ok ? [r.stdout, r.exitCode ? r.stderr : ''].join('\n').trim() : `asn_send 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`
     return { result: text, ...(ok ? {} : { isError: true }) } as never
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_send 發生內部錯誤' }))
@@ -316,14 +321,14 @@ export const register: Register = (on, options) => {
     const closed = e.agentId === undefined ? turns.close(e.turnId) : undefined
     const entered = letters.entered(closed?.here.map(i => i.id) ?? [])
     const unsent = e.reason === 'answer' ? failed : []
-    const answers = closed ? await askOf($, cfg())(turns.owedIds(closed)) : new Map<string, Reply>()
+    const answers = closed ? await askOf($, cfg(), rooms)(turns.owedIds(closed)) : new Map<string, Reply>()
     const again = letters.failed(e.reason === 'error' ? (closed?.here.filter(i => !isReplied(answers, i.id)).map(i => i.id) ?? []) : [], Date.now())
     void st.setLetters(statusIo($), [...entered, ...again])
     if (closed || unsent.length > 0) {
       const send = async (t: Mail, body: string, expectsReply: boolean) => {
-        const r = await runLetter({ to: t.from, body, expects_reply: expectsReply, reply_to: t.id }, rooms.of(t.id), await findCli($, cfg()), argv => $.process.run(argv, { timeoutMs: SEND_TIMEOUT_MS }))
+        const r = await runLetter({ to: t.from, body, expects_reply: expectsReply, reply_to: t.id }, rooms.of(t.id, t.from), await findCli($, cfg()), argv => $.process.run(argv, { timeoutMs: SEND_TIMEOUT_MS }), t => $.ui.log(t))
         if ('error' in r) $.ui.log(`asn 自動回信略過：${r.error}`)
-        else if (r.exitCode !== 0) $.ui.log(`asn 自動回信失敗（exit ${r.exitCode}）`)
+        else if (r.exitCode !== 0) $.ui.log(`asn 自動回信失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`)
       }
       try {
         if (closed && e.reason === 'answer' && stopSeen === undefined) await $.clock.sleep(600).catch(() => undefined)
@@ -349,7 +354,7 @@ export const register: Register = (on, options) => {
         if (asks.length > 0) {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')
-            const fresh = await askOf($, cfg())(out.remind.map(m => m.id))
+            const fresh = await askOf($, cfg(), rooms)(out.remind.map(m => m.id))
             const dropped = out.remind.filter(m => !isKnown(fresh, m.id)).map(m => m.id)
             for (const line of whyLog(fresh, dropped)) $.ui.log(line)
             if (dropped.length > 0) $.ui.log(`asn 沒有寄漏回通知：${whyLine(fresh, dropped) ?? '問不到這封信回過沒'}`)

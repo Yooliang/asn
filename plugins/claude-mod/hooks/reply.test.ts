@@ -125,7 +125,7 @@ test('Bash 回過判斷：--reply-to <id> 或 --to <from>', () => {
   expect(bashRepliedTo(`echo "& asn-cli send --reply-to ${ID}"`, t)).toBe(false)
 })
 
-const rig = async ($: any, on: any, opts: { failSend?: boolean; throwSend?: boolean; pairSays?: { exitCode: number; stdout: string; stderr: string } } = {}) => {
+const rig = async ($: any, on: any, opts: { failSend?: boolean; throwSend?: boolean } = {}) => {
   const ran: string[][] = []
   const replied = new Set<string>()
   const logs: string[] = []
@@ -149,7 +149,6 @@ const rig = async ($: any, on: any, opts: { failSend?: boolean; throwSend?: bool
     if (asked) return { value: asked } as never
     ran.push([...e.argv])
     if (opts.throwSend) throw new Error('boom')
-    if (opts.pairSays && e.argv.includes('--pair')) return { value: opts.pairSays } as never
     if (!opts.failSend) noteSent(e.argv, replied)
     return { value: { exitCode: opts.failSend ? 1 : 0, stdout: 'sent id=1\n', stderr: '' } } as never
   })
@@ -314,52 +313,4 @@ test('寄信丟例外也不拋錯', OPT, async ($, on) => {
   await $.turn.start({ text: mail(), turnId: 't1' })
   await done($, 'ok')
   expect(r.ran.length).toBe(1)
-})
-
-const ROOM = 'dm-0a1b2c3d4e5f60718293'
-const inRoom = ({ from = 'W/W-政策', trust = 'member', id = ID, seq = 7 } = {}) =>
-  `[ASN_HEAD]\n寄件人：x\n信任等級：${trust}\n回信位址：${from}\n房間編號：${ROOM}\n房間序號：${seq}\n收件人：C\n信件編號：${id}\n要回信：是\n[ASN_HEAD_END]\n\n[ASN_BODY]\n請處理\n[ASN_BODY_END]`
-const OLD_CLI = { exitCode: 1, stdout: '', stderr: '不認得的參數 --pair\n用法：…' }
-
-test('#9412 信上有房間編號：自動回信寄進房間', OPT, async ($, on) => {
-  const r = await rig($, on)
-  await $.turn.start({ text: inRoom(), turnId: 't1' })
-  await done($, '處理好了')
-  expect(r.ran).toEqual([[CLI, 'send', '--pair', ROOM, '--body', '處理好了', '--no-reply', '--reply-to', ID]])
-})
-
-test('#9412 房間那條確定沒寄出（asn-cli 太舊、房間換了編號）：改寄回信位址；寄出沒寄出不確定的不重寄', OPT, async ($, on) => {
-  const opts = { pairSays: OLD_CLI }
-  const r = await rig($, on, opts)
-  const tried = [CLI, 'send', '--pair', ROOM, '--body', 'ok', '--no-reply', '--reply-to', ID]
-  const byName = [CLI, 'send', '--to', 'W/W-政策', '--body', 'ok', '--no-reply', '--reply-to', ID]
-  for (const [says, ran] of [
-    [OLD_CLI, [tried, byName]],
-    [{ exitCode: 3, stdout: '', stderr: '你不在這段一對一對話裡' }, [tried, byName]],
-    [{ exitCode: 4, stdout: '', stderr: '錯誤：連不上' }, [tried]],
-  ] as const) {
-    opts.pairSays = says
-    r.ran.length = 0
-    r.replied.clear()
-    await $.turn.start({ text: inRoom(), turnId: 't1' })
-    await done($, 'ok')
-    expect(r.ran).toEqual(ran as never)
-  }
-})
-
-test('#9412 asn_send 給一對一房間編號、asn-cli 太舊：講要更新，沒有寄出', OPT, async ($, on) => {
-  const r = await rig($, on, { pairSays: OLD_CLI })
-  const said = await $.tool.call({ tool: 'mcp__asn__asn_send', room: ROOM, body: 'hi', expects_reply: false } as never)
-  expect(said).toMatchObject({ isError: true })
-  expect(JSON.stringify(said)).toContain('太舊')
-  expect(r.ran.length).toBe(1)
-})
-
-test('#9412 本人在房間裡寄的：同一句用 asn_send 帶房間和序號寄過，再用區段包一次不會寄兩次', OPT, async ($, on) => {
-  const r = await rig($, on)
-  await $.turn.start({ text: inRoom({ from: 'u:ab12cd', trust: 'owner' }), turnId: 't1' })
-  const call = () => $.tool.call({ tool: 'mcp__asn__asn_send', room: ROOM, body: '查好了', expects_reply: false, reply_to: '7' } as never)
-  await call()
-  expect(JSON.stringify(await call())).toContain('已寄過')
-  expect(r.ran).toEqual([[CLI, 'send', '--pair', ROOM, '--body', '查好了', '--no-reply', '--reply-to', '7']])
 })

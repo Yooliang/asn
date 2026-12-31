@@ -18,15 +18,15 @@ test('#9412 記得哪一封在哪個房間：只看信頭，編號不分大小�
   rooms.note(letter({ id: idOf(2), room: '' }))
   rooms.note(letter({ id: idOf(3), room: 'asn-dev' }))
   rooms.note('隨便一句話')
-  assert.deepEqual([1, 2, 3].map(n => rooms.of(idOf(n).toUpperCase())), [ROOM, undefined, undefined])
-  assert.deepEqual([rooms.who(` ${ROOM} `), rooms.who(OTHER), rooms.who(''), rooms.of(undefined)], ['W/甲', undefined, undefined, undefined])
+  assert.deepEqual([1, 2, 3].map(n => rooms.of(idOf(n).toUpperCase(), 'W/甲')), [ROOM, undefined, undefined])
+  assert.deepEqual([rooms.who(` ${ROOM} `), rooms.who(OTHER), rooms.who(''), rooms.of(undefined, 'W/甲')], ['W/甲', undefined, undefined, undefined])
   assert.deepEqual([rooms.asked(ROOM, '7'), rooms.asked(ROOM, '#7'), rooms.asked(ROOM, '8'), rooms.asked(OTHER, '7'), rooms.asked(ROOM, 'ABC'), rooms.asked(ROOM, '')], [idOf(1), idOf(1), '8', '7', 'abc', ''])
 })
 
 test('#9412 只留最近的兩百封，最舊的先忘', () => {
   const rooms = createRooms()
   for (let n = 1; n <= 201; n++) rooms.note(letter({ id: idOf(n) }))
-  assert.deepEqual([rooms.of(idOf(1)), rooms.of(idOf(2)), rooms.of(idOf(201))], [undefined, ROOM, ROOM])
+  assert.deepEqual([1, 2, 201].map(n => rooms.of(idOf(n), 'W/甲')), [undefined, ROOM, ROOM])
 })
 
 test('#9412 有房間就寄進房間；確定沒寄出的才改寄回信位址，不確定的不重寄', async () => {
@@ -40,10 +40,29 @@ test('#9412 有房間就寄進房間；確定沒寄出的才改寄回信位址�
     [undefined, { exitCode: 0, stdout: 'sent' }, [byName]],
   ]) {
     const ran = []
-    const r = await runLetter(INPUT, room, CLI, async argv => { ran.push(argv); return ran.length === 1 ? first : { exitCode: 0, stdout: 'sent by name' } })
+    const logs = []
+    const r = await runLetter(INPUT, room, CLI, async argv => { ran.push(argv); return ran.length === 1 ? first : { exitCode: 0, stdout: 'sent by name' } }, t => logs.push(t))
     assert.deepEqual(ran, want, JSON.stringify(first))
+    assert.deepEqual(logs, want.length === 2 ? [`asn 沒寄進房間，改寄回信位址：${first.stderr.split('\n')[0]}`] : [])
     assert.equal(r.stdout, want.length === 2 ? 'sent by name' : first.stdout)
   }
   assert.ok('error' in await runLetter(INPUT, ROOM, {}, () => assert.fail('沒設定命令列就不跑')))
   assert.deepEqual([pairTooOld(old), pairTooOld({ exitCode: 1, stdout: '', stderr: '不認得的參數 --file' }), pairTooOld({ exitCode: 0, stdout: '不認得的參數 --pair' })], [true, false, false])
+})
+
+test('#9412 信是誰寄的要對得上才用那個房間：編號帶成別人的信，不會寄到別人的房間', () => {
+  const rooms = createRooms()
+  rooms.note(letter())
+  assert.deepEqual([rooms.of(idOf(1), ' W/甲 '), rooms.of(idOf(1), 'u:0123456789ab'), rooms.of(idOf(1), undefined)], [ROOM, undefined, undefined])
+})
+
+test('#9412 寄過那個房間，之前從那裡來的信都算回過；後來才來的、別的房間的照命令列說的', () => {
+  const rooms = createRooms()
+  rooms.note(letter())
+  rooms.note(letter({ id: idOf(2), room: OTHER }))
+  rooms.sent(` ${ROOM} `)
+  rooms.note(letter({ id: idOf(3), seq: 9 }))
+  rooms.note(letter())
+  const said = new Map([1, 2, 3, 4].map(n => [idOf(n), 'open']))
+  assert.deepEqual([...rooms.withSent(said).values()], ['replied', 'open', 'open', 'open'])
 })

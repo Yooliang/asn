@@ -133,6 +133,7 @@ fn _7814_資料夾外面的檔案_沒寫的欄位_寄給別人的帳號_都不�
         (json!({ "body": "hi", "expects_reply": false }), "收件人"),
         (json!({ "to": "w02/ASN", "room": PAIR, "body": "hi", "expects_reply": false }), "只能填一個"),
         (json!({ "room": PAIR, "body": "hi" }), "expects_reply"),
+        (json!({ "room": "asn-dev", "body": "hi", "files": ["out/a.csv"], "expects_reply": false }), "不能把檔案傳進群組"),
         (json!({ "to": "w02/ASN", "body": "-", "expects_reply": false }), "沒有寄出"),
         (json!({ "to": "u:0123456789ab", "body": "hi", "expects_reply": false }), "自己帳號底下"),
         (json!({ "to": "T/新寇", "body": "hi", "expects_reply": false }), "收件人就是你自己"),

@@ -23,7 +23,7 @@ export function resolveConfig(env = {}, fileConfig = {}, platform = process.plat
 export const MAX_FILES = 4
 const SENT_LACKS_FILE = 5
 const PAIR_OLD_MARK = '不認得的參數 --pair'
-export const PAIR_OLD_TEXT = '這台的 asn-cli 太舊，還不能用一對一房間編號寄，這封沒有寄出。先改用 to 寄；更新 ASN 之後就能用房間編號'
+export const PAIR_OLD_TEXT = '這台的 asn-cli 太舊，還不能用一對一房間編號寄，這封沒有寄出。先改用 to 寄（reply_to 要給信件編號，不能給房間序號）；更新 ASN 之後就能用房間編號'
 export const sendFiles = i => (Array.isArray(i?.files) ? i.files : []).map(f => String(f ?? '').trim()).filter(Boolean)
 
 const NO_CLI = '尚未設定 asn-cli 路徑，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就設環境變數 ASN_CLI_PATH'

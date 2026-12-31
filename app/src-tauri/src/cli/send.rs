@@ -6,7 +6,7 @@ use crate::attach::{missing_attachment_names, missing_attachments_message, room_
 use crate::bridge::core::sent_mark_name;
 use serde_json::{json, Value};
 use std::path::Path;
-use super::send_pair::{refused, said, Talk};
+use super::send_pair::{refused, said, turned_down, Talk};
 use super::unsure::{mark_name, no_answer, Unsure, MAYBE_POSTED, MAYBE_SENT};
 
 const MAX_BODY: usize = 20000;
@@ -56,7 +56,7 @@ fn usage() -> String {
 pub struct Args {
     pub to: Option<String>,
     pub room: Option<String>,
-    pub pair: bool,
+    pub pair: Option<String>,
     pub body: Option<String>,
     pub body_file: Option<String>,
     pub reply_to: Option<String>,
@@ -79,7 +79,7 @@ pub fn parse_args(argv: &[String]) -> R<Args> {
         match k {
             "--to" => a.to = Some(need()?),
             "--room" => a.room = Some(need()?),
-            "--pair" => (a.room, a.pair) = (Some(need()?), true),
+            "--pair" => a.pair = Some(need()?),
             "--body" => a.body = Some(need()?),
             "--body-file" => a.body_file = Some(need()?),
             "--reply-to" => a.reply_to = Some(need()?),
@@ -165,7 +165,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
 }
 
 pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn() -> R<Caller>) -> R<i32> {
-    let a = parse_args(argv)?;
+    let mut a = parse_args(argv)?;
     if a.help {
         io.outln(&usage());
         return Ok(0);
@@ -174,13 +174,16 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
         whoami(env, io);
         return Ok(0);
     }
-    if a.to.is_some() == a.room.is_some() {
+    if [&a.to, &a.room, &a.pair].into_iter().flatten().count() != 1 {
         return Err(Fail::new(1, format!("--to 與 --room 要二選一\n{}", usage())));
     }
-    let pair = a.room.as_deref().map(str::trim).filter(|r| crate::relay::valid_pair_room(r));
-    if a.pair && pair.is_none() {
-        return Err(Fail::new(1, crate::i18n::text("zh-Hant", "send.pair_only", &[])));
+    if let Some(room) = a.pair.take() {
+        if !crate::relay::valid_pair_room(room.trim()) {
+            return Err(Fail::new(1, crate::i18n::text("zh-Hant", "send.pair_only", &[])));
+        }
+        a.room = Some(room);
     }
+    let pair = a.room.as_deref().map(str::trim).filter(|r| crate::relay::valid_pair_room(r));
     let (expects_reply, note) = resolve_reply_flag(a.reply, a.no_reply, a.room.is_some() && pair.is_none())?;
     let mut body = match (&a.body_file, &a.body) {
         (Some(f), _) => super::text_in::text_file(f)?,
@@ -261,7 +264,7 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
         if let Some(ids) = &attachment_ids {
             b["attachment_ids"] = json!(ids);
         }
-        let r = rl.api("room_post", Some(b)).await.map_err(|e| if e.contains("not_member") { again.clear_if_rejected(&e); refused(e) } else { unsent(e) })?;
+        let r = rl.api("room_post", Some(b)).await.map_err(|e| if turned_down(&e) { again.clear_if_rejected(&e); refused(e) } else { unsent(e) })?;
         again.done();
         if let Some(o) = &origin {
             mark_replied(&id.work_dir, &o.id, now);

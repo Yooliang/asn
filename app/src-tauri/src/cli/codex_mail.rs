@@ -79,7 +79,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "room": { "type": "string", "description": crate::i18n::text("zh-Hant", "codex_mail.room", &[("mark", MAIL_HEAD_MARK)]) },
+                    "room": { "type": "string", "description": crate::i18n::fixed("zh-Hant", "codex_mail.room") },
                     "to": { "type": "string", "description": crate::i18n::text("zh-Hant", "codex_mail.to", &[("mark", MAIL_HEAD_MARK), ("find", FIND_TOOL)]) },
                     "body": { "type": "string", "description": crate::i18n::fixed("zh-Hant", "codex_mail.body") },
                     "files": { "type": "array", "items": { "type": "string" }, "maxItems": super::upload::MAX_FILES, "description": crate::i18n::fixed("zh-Hant", "codex_mail.files") },
@@ -178,7 +178,8 @@ pub fn send_args(input: &Value, work: &Path) -> R<Vec<String>> {
     }
     let expects = input.get("expects_reply").and_then(Value::as_bool).ok_or_else(|| Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.no_expects")))?;
     let mut argv: Vec<String> = if to.is_empty() { ["--room", room] } else { ["--to", to] }.map(String::from).to_vec();
-    if !to.is_empty() || crate::relay::valid_pair_room(room) {
+    let one = !to.is_empty() || crate::relay::valid_pair_room(room);
+    if one {
         argv.push(if expects { "--reply" } else { "--no-reply" }.to_string());
     }
     match input.get("body").and_then(Value::as_str) {
@@ -189,6 +190,9 @@ pub fn send_args(input: &Value, work: &Path) -> R<Vec<String>> {
     match text(input, "reply_to") {
         "" => {}
         id => argv.extend(["--reply-to".to_string(), id.to_string()]),
+    }
+    if !one && input.get("files").and_then(Value::as_array).is_some_and(|f| !f.is_empty()) {
+        return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.group_files")));
     }
     for f in input.get("files").and_then(Value::as_array).into_iter().flatten() {
         let name = f.as_str().filter(|n| !n.trim().is_empty()).ok_or_else(|| Fail::new(1, crate::i18n::text("zh-Hant", "codex_mail.no_file", &[("file", &f.to_string())])))?;

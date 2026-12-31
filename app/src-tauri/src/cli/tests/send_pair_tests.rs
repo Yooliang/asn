@@ -259,5 +259,28 @@ fn _9412_外掛用的那個參數_和給房間編號寄出去的一樣_不是一
         let (c, _, err) = go(&f.env, &["send", "--pair", bad, "--body", "x", "--reply"], "");
         assert!(c == 1 && err.contains("不是一對一的房間"), "{bad}：{err}");
     }
-    assert_eq!(b.of("room_post").len(), 2, "不對的編號沒有打後台");
+    let (c, _, err) = go(&f.env, &["send", "--room", "asn-dev", "--pair", ROOM, "--body", "x", "--reply"], "");
+    assert!(c == 1 && err.contains("二選一"), "{c} {err}");
+    assert_eq!(b.of("room_post").len(), 2, "不對的編號、兩個都給，都沒有打後台");
+}
+
+#[test]
+fn _9412_房間那條確定沒寄出就回三_外掛才敢改寄位址_可能寄到了的回四() {
+    for (action, status, code, want) in [
+        ("room_read", 500, "x", 3),
+        ("room_read", 403, "not_member", 3),
+        ("room_post", 403, "unknown_agent", 3),
+        ("room_post", 403, "not_member", 3),
+        ("room_post", 429, "rate_limited", 4),
+        ("room_post", 500, "x", 4),
+    ] {
+        let b = Fake::start(move |req, _| match req.action() {
+            a if a == action => Resp::json(status, json!({ "error": code })),
+            a if a == "room_read" => Resp::ok(json!({ "messages": [{ "seq": 3, "legacy_id": letter(3) }] })),
+            _ => Resp::ok(json!({ "seq": 9 })),
+        });
+        let f = window(&b.url());
+        let (c, _, err) = go(&f.env, &["send", "--pair", ROOM, "--body", "回你", "--no-reply", "--reply-to", "3"], "");
+        assert_eq!(c, want, "{action} {status} {code}：{err}");
+    }
 }
