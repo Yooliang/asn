@@ -93,7 +93,7 @@ fn _9173_同一個視窗剛換過對話_只記新的那一段() {
     rig_directory(&c.r, vec![rig_seen(&c.r, "codex", "舊的", Some(old), None), rig_seen(&c.r, "codex", "小寇", Some(T), None)]);
     c.ops.set_directory(c.r.ops.directory.lock().unwrap().clone().unwrap());
     c.desk.open.lock().unwrap().push(old.into());
-    c.desk.since.lock().unwrap().insert(T.into(), 9);
+    c.desk.since.lock().unwrap().push((T.into(), 9));
     c.r.os().talk_at.lock().unwrap().extend([(old.to_string(), 610), (T.to_string(), 610)]);
     let open = c.ops.open_now(&Known::default()).unwrap();
     assert_eq!(open.iter().map(|p| p.row.session.as_str()).collect::<Vec<_>>(), [T]);
@@ -103,7 +103,7 @@ fn _9173_同一個視窗剛換過對話_只記新的那一段() {
 fn _9173_同一台電腦別人登入時開的_不算也不關() {
     let c = in_asn_terminal(true, "idle");
     c.r.env.others.lock().unwrap().clear();
-    c.r.os().talk_at.lock().unwrap().insert(T.into(), 610);
+    c.r.os().talk_at.lock().unwrap().push((T.into(), 610));
     crate::bridge::own_windows::set_for_test(Some(Box::new(|pid, _| ![610, 611].contains(&pid))));
     let (seen, out) = (counted(&c), close(&c));
     crate::bridge::own_windows::set_for_test(None);

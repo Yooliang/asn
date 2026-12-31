@@ -32,7 +32,7 @@ struct FakeOs {
     own: u32,
     started: Mutex<HashMap<u32, u64>>,
     on_sleep: Mutex<Option<Box<dyn Fn() + Send>>>,
-    cwds: Mutex<HashMap<u32, String>>, talk_at: Mutex<HashMap<String, u32>>,
+    cwds: Mutex<HashMap<u32, String>>, talk_at: Mutex<Vec<(String, u32)>>,
     on_tty: Mutex<HashMap<u32, bool>>,
     immortal: Mutex<HashSet<u32>>,
     mux_sess: Mutex<HashMap<u32, String>>,
@@ -40,7 +40,7 @@ struct FakeOs {
     slept: std::sync::atomic::AtomicU64,
 }
 
-impl Os for FakeOs { fn codex_window(&self, talk: &str) -> Option<u32> { self.talk_at.lock().unwrap().get(talk).copied() }
+impl Os for FakeOs { fn codex_window(&self, talk: &str) -> Option<u32> { self.talk_at.lock().unwrap().iter().find(|(t, _)| t == talk).map(|(_, pid)| *pid) }
     fn cmdline(&self, pid: u32) -> Option<String> {
         self.cmd.lock().unwrap().get(&pid).cloned()
     }

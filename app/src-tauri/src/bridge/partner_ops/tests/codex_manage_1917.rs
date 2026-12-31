@@ -17,7 +17,7 @@ pub(super) struct FakeDesk {
     pub never_shows: AtomicBool,
     pub talks: Mutex<Vec<OpenTalk>>,
     pub opened_at: std::sync::atomic::AtomicU64,
-    pub since: Mutex<HashMap<String, u64>>,
+    pub since: Mutex<Vec<(String, u64)>>,
     pub released: Mutex<Vec<String>>,
     pub lets_go: AtomicBool,
 }
@@ -27,7 +27,7 @@ impl Desk for FakeDesk {
         self.names.lock().unwrap().iter().any(|(i, _)| i == id)
     }
     fn opened_ms(&self, id: &str) -> Option<u64> {
-        self.open.lock().unwrap().iter().any(|o| o == id).then(|| self.since.lock().unwrap().get(id).copied().unwrap_or_else(|| self.opened_at.load(Ordering::SeqCst)))
+        self.open.lock().unwrap().iter().any(|o| o == id).then(|| self.since.lock().unwrap().iter().find(|(t, _)| t == id).map(|(_, at)| *at).unwrap_or_else(|| self.opened_at.load(Ordering::SeqCst)))
     }
     fn open_labels(&self, except: &str) -> Vec<String> {
         self.names.lock().unwrap().iter().filter(|(id, _)| id != except && self.is_open(id)).map(|(_, shown)| shown.clone()).collect()
