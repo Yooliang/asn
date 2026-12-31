@@ -284,7 +284,7 @@ export default {
     { op: 'match', pat: /:aria-pressed="view === 'tasks'" @click="setView\('tasks'\)"/, why: '「工作管理員」展開時，那排按鈕還在、工作管理員那顆亮起', from: 'device-tabs.test.mjs:72', lf: true },
     { op: 'notMatch', pat: /@click="act\('known-forget'/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:39', msg: '不能繞過確認直接忘記', lf: true },
     { op: 'match', pat: /@forget="r => forget\.ask\(r\.peer\)"/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:43', lf: true },
-    { op: 'match', pat: /<asn-forget-confirm v-if="forgetBox" :box="forgetBox" :cancel="KNOWN\.forgetCancel" @yes="forget\.yes" @no="forget\.no">/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:47', lf: true },
+    { op: 'match', pat: /<asn-forget-confirm v-if="forgetBox" :box="forgetBox" :cancel="KNOWN\.forgetCancel" :layout="panelLayout" @yes="forget\.yes" @no="forget\.no">/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:47', lf: true },
     { op: 'match', pat: /const deskRowFp = d => \(d\.phone && !d\.self \? deskFpMark\(/, why: '接線：電腦版只有手機那幾列畫圖示；兩邊都註冊元件；沒有舊膠囊與狀態行的死碼', from: 'fp-mark.test.mjs:65' },
     { op: 'match', pat: /components: \{[^}]*FpMark/, why: '接線：電腦版只有手機那幾列畫圖示；兩邊都註冊元件；沒有舊膠囊與狀態行的死碼', from: 'fp-mark.test.mjs:67' },
     { op: 'notMatch', pat: /class="dv-line"|dv-tag fp/, why: '接線：電腦版只有手機那幾列畫圖示；兩邊都註冊元件；沒有舊膠囊與狀態行的死碼', from: 'fp-mark.test.mjs:68', msg: '列上不放狀態那一行與指紋膠囊' },

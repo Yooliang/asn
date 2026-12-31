@@ -62,10 +62,13 @@ const DLG_OK = Object.freeze({ add: '新增', rename: '儲存', remove: '刪除'
 export const AsnProjectDlg = {
   name: 'AsnProjectDlg',
   components: { AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus },
-  props: { dlg: { type: Object, required: true } },
+  props: { dlg: { type: Object, required: true }, layout: { type: String, default: 'split' } },
   emits: ['close', 'submit'],
-  setup: () => ({ DLG_TITLE, DLG_OK, MAX_PROJECT_NAME, removeProjectText, t }),
-  template: `<asn-dialog layout="split" :key="dlg.kind === 'added' ? 'done' : 'form'" :title="DLG_TITLE[dlg.kind]" :initial-focus="dlg.kind === 'added' ? '.partner-actions button' : 'input'" @close="$emit('close')">
+  setup() {
+    const typed = globalThis.Vue.ref(false)
+    return { typed, DLG_TITLE, DLG_OK, MAX_PROJECT_NAME, removeProjectText, t }
+  },
+  template: `<asn-dialog :layout="layout" show-title :key="dlg.kind === 'added' ? 'done' : 'form'" :title="DLG_TITLE[dlg.kind]" :backdrop-close="layout !== 'stack' || !typed || dlg.kind === 'added'" @input="typed = true" :initial-focus="dlg.kind === 'added' ? '.partner-actions button' : 'input'" @close="$emit('close')">
     <p class="asn-lead" v-if="dlg.kind === 'remove'">{{ removeProjectText(dlg.name, dlg.count) }}</p>
     <p class="asn-lead" v-else-if="dlg.kind === 'added'" role="status">{{ t('project.added', { name: dlg.name }) }}</p>
     <label class="op-field" v-else>專案名字

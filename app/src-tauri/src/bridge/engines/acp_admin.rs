@@ -384,6 +384,7 @@ impl AcpAdmin for AcpAdminImpl {
             "process_running": s.process_running,
             "has_session": s.has_session,
             "load_session": s.load_session,
+            "compactions": s.compactions,
         }))
     }
 
