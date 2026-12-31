@@ -4,13 +4,13 @@ import { HEADLESS_ON_HINT, closedReasonOf, modernPageNames } from './partner-lau
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
+import { codexManageOn } from '../core/flags.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { isSuspended } from '../notice/suspended.mjs'
 import { formatCount } from '../i18n/format.mjs'
 import { USAGE_TEXT } from '../usage/usage-model.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
-import { codexManageOn } from '../core/flags.mjs'
 import { t } from '../i18n/t.mjs'
 import { engineLabel } from '../roster/tabs.mjs'
 import { slashCommandOf } from '../chat/slash.mjs'
@@ -602,8 +602,6 @@ export function infoRows(result, friend = null) {
   add('PID', Number.isInteger(pid) && pid > 0 ? pid : '')
   const model = pick(r, 'model')
   add('模型', model != null ? short(model, 80) : '')
-  const effort = pick(r, 'effort')
-  add(t('info.effort'), effort != null ? short(effort, 20) : '')
   const engine = pick(r, 'engine')
   add('引擎', engine != null ? engineText(String(engine).trim().toLowerCase()) : '')
   const cwd = pick(r, 'cwd', 'workdir', 'work_dir')

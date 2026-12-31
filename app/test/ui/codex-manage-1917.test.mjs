@@ -36,12 +36,11 @@ test('#1917 入口打開：詳情、改名、關閉按得動，離線能喚醒�
   delete globalThis.__smokeCodexManage
 })
 
-test('#1917 詳情多一列思考強度；讀不到就沒有那一列', async () => {
+test('#1917 詳情看得到型號、引擎、工作資料夾', async () => {
   const { infoRows } = await load(false)
   const rows = r => Object.fromEntries(infoRows(r).map(x => [x.label, x.value]))
-  const got = rows({ engine: 'codex', model: 'gpt-6-sol', effort: 'high', cwd: '/w', status: 'idle', opened_by: 'asn' })
-  assert.deepEqual([got['模型'], got['思考強度'], got['引擎'], got['工作資料夾']], ['gpt-6-sol', 'high', 'Codex', '/w'])
-  assert.equal('思考強度' in rows({ engine: 'codex', model: 'x' }), false)
+  const got = rows({ engine: 'codex', model: 'gpt-6-sol', cwd: '/w', status: 'idle', opened_by: 'asn' })
+  assert.deepEqual([got['模型'], got['引擎'], got['工作資料夾']], ['gpt-6-sol', 'Codex', '/w'])
 })
 
 test('#1917 改名的對話框先講清楚：它視窗最下面那行要重開才會換', async () => {
