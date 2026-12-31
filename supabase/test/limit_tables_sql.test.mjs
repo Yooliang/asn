@@ -89,8 +89,7 @@ const T = 'aaaaaaaa-0000-0000-0000-000000000001'
 const T2 = 'aaaaaaaa-0000-0000-0000-000000000002'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, id_prefix text, status text default 'active', owner_name text);
     create table relay.nodes(id text primary key, name text, key_hash text not null, bell_topic text not null, kind text, role text default 'member',
       can_invite boolean default false, machine text, status text default 'active', last_seen_at timestamptz, tenant_id uuid, owner_user uuid,
@@ -99,11 +98,11 @@ async function setup() {
     insert into relay.tenants values ('${T}', '${U}', 't1-', 'active', '良糕'), ('${T2}', '${U2}', 't2-', 'active', '二號');
     create function relay.asn_ensure_tenant(p_user uuid, p_x text) returns relay.tenants language sql as
       $$ select * from relay.tenants where owner_user = p_user $$;
-    set check_function_bodies = off;`)
+    set check_function_bodies = off;`]
   const tables = mig.slice(mig.indexOf('create table if not exists relay.site_limits'), mig.indexOf('create or replace function public.asn_device_code_approve'))
   const setter = mig.slice(mig.indexOf('create or replace function public.asn_relay_limit_set'), mig.lastIndexOf('commit;'))
-  await db.exec(tables)
-  await db.exec(setter)
+  steps.push(tables, setter)
+  const db = track(await PGlite.after(steps))
   const add = (n, o = {}) => db.query(
     `insert into relay.nodes(id, name, key_hash, bell_topic, kind, tenant_id, owner_user, created_via, status) values ($1, 'x', 'h' || $1, 'b' || $1, $2, $3, $4, $5, $6)`,
     [n, o.kind ?? 'other', o.owner === U2 ? T2 : T, o.owner ?? U, o.via ?? null, o.status ?? 'active'])

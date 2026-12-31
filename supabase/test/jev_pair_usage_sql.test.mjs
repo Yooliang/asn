@@ -13,10 +13,7 @@ const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;`)
-  await db.exec(read(MIG))
-  return db
+  return track(await PGlite.after([`create role service_role; create role anon; create role authenticated; create schema relay;`, read(MIG)]))
 }
 const hit = async (db, node, h = 3, d = 100) => (await db.query(`select public.asn_relay_jev_pair_hit($1, $2, $3) r`, [node, h, d])).rows[0].r
 const note = (db, node, v) => db.query(`select public.asn_relay_jev_pair_note($1, $2)`, [node, v])
