@@ -26,8 +26,7 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = '22222222-2222-2222-2222-222222222222'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, status text not null default 'active', id_prefix text);
     create table relay.nodes(id text primary key, name text not null, key_hash text not null, bell_topic text not null,
       kind text, role text not null default 'member', can_invite boolean not null default false, machine text,
@@ -44,7 +43,8 @@ async function setup() {
       ('grok', 'Grok 雲端', 'h3', 'b3', 'grok', 'grok-cloud', '${T1}', '${U1}', null),
       ('w02', '工作機', 'h4', 'b4', 'claude', '工作機', '${T1}', '${U1}', 'login-device'),
       ('aegis', '牧陽 Aegis', 'h5', 'b5', 'other', '雲端', '${T1}', '${U1}', null),
-      ('nmanual', '手動雲端', 'h6', 'b6', 'cloud', '某主機', '${T1}', '${U1}', null);`)
+      ('nmanual', '手動雲端', 'h6', 'b6', 'cloud', '某主機', '${T1}', '${U1}', null);`]
+  const db = track(await PGlite.after(steps))
   return db
 }
 
