@@ -412,7 +412,7 @@ impl Core {
             return false;
         }
         if let Some(slip) = self.ledger.slips.get_mut(id) {
-            slip.taken_at = Some(if got["later"] == true { 0 } else { self.now });
+            slip.taken_at = Some(self.now);
         }
         true
     }

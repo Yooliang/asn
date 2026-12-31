@@ -170,6 +170,11 @@ async fn _8809_收發室那一輪卡了一分多鐘_出錯又關掉的照樣再�
     assert_eq!((failed(&h), acked(&h)), (1, json!(0)));
 }
 
+fn her_takes(h: &H, now: u64) -> Value {
+    let ledger = crate::ledger_files::Ledger::at(&h.work.path().join("ledger-home"));
+    crate::ledger_hand::ledger_take(&ledger, &json!({ "room": ROOM }), HER, 1, "her", now as i64)
+}
+
 #[tokio::test]
 async fn _8809_時間往回調_正在做的那封馬上重新押著_別人領不走() {
     let mut h = typed_while_fast().await;
@@ -177,15 +182,13 @@ async fn _8809_時間往回調_正在做的那封馬上重新押著_別人領不
     h.core.clock_back(H8, T0 + MIN);
     h.core.tick(T0 + MIN).await;
     assert_eq!(steps(&h), ["claimed", "injected", "claimed", "injected"]);
-    let ledger = crate::ledger_files::Ledger::at(&h.work.path().join("ledger-home"));
-    let took = |now| crate::ledger_hand::ledger_take(&ledger, &json!({ "room": ROOM }), HER, 1, "her", now as i64);
-    assert_eq!(took(T0 + 2 * MIN)["error"], "taken");
+    assert_eq!(her_takes(&h, T0 + 2 * MIN)["error"], "taken");
     h.core.tick(T0 + 2 * MIN).await;
     assert_eq!(steps(&h).len(), 4);
 }
 
 #[tokio::test]
-async fn _8809_時間往回調_還在等下一次的那封_時間一到馬上重新押著() {
+async fn _8809_時間往回調_不能馬上重新押的那封_別人照樣領不走() {
     let mut h = typed_while_fast().await;
     errs(&h, FAST + MIN, FAST + MIN);
     h.core.tick(FAST + MIN).await;
@@ -194,10 +197,10 @@ async fn _8809_時間往回調_還在等下一次的那封_時間一到馬上重
     assert_eq!(steps(&h), ["claimed", "injected", "failed", "claimed", "injected"]);
     turn(&h, "busy", "t3", FAST + MIN);
     h.core.clock_back(2 * MIN, FAST + 30_000);
-    h.core.tick(FAST + 30_000).await;
-    assert_eq!(steps(&h).len(), 5);
-    h.core.tick(FAST + 2 * MIN + 1_000).await;
-    assert_eq!(steps(&h)[5..], ["claimed", "injected"]);
+    for now in [FAST + 30_000, FAST + 90_000, FAST + 3 * MIN, FAST + 9 * MIN, FAST + 18 * MIN] {
+        h.core.tick(now).await;
+        assert_eq!(her_takes(&h, now)["error"], "taken", "{now}");
+    }
 }
 
 #[tokio::test]
