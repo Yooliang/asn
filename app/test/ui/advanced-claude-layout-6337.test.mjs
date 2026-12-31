@@ -28,6 +28,7 @@ test('#6337 工具名稱寫明是哪一套命令列工具', () => {
   assert.equal(advancedToolHead('gemini'), 'Gemini 命令列工具：安裝與登入')
   assert.equal(advancedToolHead('grok'), 'Grok 命令列工具：安裝與登入')
   assert.equal(advancedToolHead('pi'), 'pi 命令列工具：安裝與登入')
+  assert.equal(advancedCliName('minimax'), 'MiniMax Code 命令列工具')
   assert.equal(advancedCliName('nope'), '命令列工具')
 })
 
