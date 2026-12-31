@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
 import { spawn } from 'node:child_process'
-import { cleanEnv, install, pollSource, runNode, runPython, sleep, tmp } from './_helpers.mjs'
+import { cleanEnv, install, pollSource, runNode, runPython, sleep, tmp, wholeRows } from './_helpers.mjs'
 import { realBackend } from './_real_backend.mjs'
 import { closeAtEnd } from '../../../supabase/test/_pglite_close.mjs'
 import { CLD, U2, get, phone, post, skip } from '../../../supabase/test/_retry_world.mjs'
@@ -80,7 +80,7 @@ for (const [file, start] of Object.entries(RUNNERS)) {
   })
 
   test(`${file} 對真後台：改名還是同一位，群組跟著改、舊的點名不重來、重開後與用舊名字叫都對`, { skip }, async () => {
-    const inbox = () => fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(x => JSON.parse(x)).filter(m => m.room === room)
+    const inbox = () => wholeRows(fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8')).filter(m => m.room === room)
     let partner, room
     await start(async round => {
       [partner] = await online(round)

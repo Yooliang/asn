@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { U } from '../../../supabase/test/_skill_fake_relay.mjs'
-import { runPython, repoDir, sleep } from './_helpers.mjs'
+import { runPython, repoDir, sleep, wholeRows } from './_helpers.mjs'
 import { linkWorld, mailFrame } from './_link-world.mjs'
 
 const SEQ = 1_766_542_269
@@ -21,7 +21,7 @@ async function pairWorld() {
     }
     return action.startsWith('room_') ? [200, { ok: true }] : null
   }
-  w.hot = () => { try { return fs.readFileSync(w.file('ledger/rooms/dm-1.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l).seq) } catch { return [] } }
+  w.hot = () => { try { return wholeRows(fs.readFileSync(w.file('ledger/rooms/dm-1.jsonl'), 'utf8')).map(r => r.seq) } catch { return [] } }
   return w
 }
 

@@ -4,12 +4,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { startFakeRelay, FAKE_KEY } from '../../../supabase/test/_skill_fake_relay.mjs'
-import { cleanEnv, install, pollSource, runPython, sleep, tmp } from './_helpers.mjs'
+import { cleanEnv, install, pollSource, runPython, sleep, tmp, wholeRows } from './_helpers.mjs'
 
 const ME = 'cloudx~小真'
 const now = () => new Date().toISOString().replace('Z', '123+00:00')
 const say = (st, room, body, for_me) => st.roomMsg(room, { for_me, body, at: now() })
-const bodies = d => { try { return fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l).body) } catch { return [] } }
+const bodies = d => { try { return wholeRows(fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8')).map(m => m.body) } catch { return [] } }
 const cursors = d => { try { return JSON.parse(fs.readFileSync(path.join(d, 'rooms.json'), 'utf8')) } catch { return {} } }
 
 async function until(what, ok) {

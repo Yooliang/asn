@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { cleanEnv, install, pollSource, runNode, runPython, sleep, tmp } from './_helpers.mjs'
+import { cleanEnv, install, pollSource, runNode, runPython, sleep, tmp, wholeRows } from './_helpers.mjs'
 import { fakeRelay } from './_fake-relay.mjs'
 import { realBackend } from './_real_backend.mjs'
 import { closeAtEnd } from '../../../supabase/test/_pglite_close.mjs'
@@ -22,7 +22,7 @@ const envOf = extra => cleanEnv({ ASN_CLOUD_HOME: d, ASN_CLOUD_NAMES: NAME, ASN_
   ...(server ? { ASN_RELAY_URL: `http://127.0.0.1:${server.address().port}` } : {}), ...extra })
 const saved = () => JSON.parse(fs.readFileSync(path.join(d, 'report.json'), 'utf8'))[NAME]
 const report = (...args) => runNode([path.join(d, 'report.mjs'), ...args], envOf())
-const lines = file => (fs.existsSync(path.join(d, file)) ? fs.readFileSync(path.join(d, file), 'utf8').trim().split('\n').filter(Boolean).map(x => JSON.parse(x)) : [])
+const lines = file => (fs.existsSync(path.join(d, file)) ? wholeRows(fs.readFileSync(path.join(d, file), 'utf8')) : [])
 const until = async (what, check) => { for (let i = 0; i < 150; i++) { const got = await check(); if (got) return got; await sleep(100) } assert.fail(`等不到：${what}`) }
 
 function hook(kind, resetsAt, extra) {

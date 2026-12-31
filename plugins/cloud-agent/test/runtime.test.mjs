@@ -5,7 +5,7 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { startFakeRelay, FAKE_KEY, U } from '../../../supabase/test/_skill_fake_relay.mjs'
-import { blocks, cleanEnv, doc, install, pollSource, runNode, runPython, sleep, tmp } from './_helpers.mjs'
+import { blocks, cleanEnv, doc, install, pollSource, runNode, runPython, sleep, tmp, wholeRows } from './_helpers.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -54,7 +54,7 @@ test('參考實作 recv.mjs：信先寫進 inbox.jsonl 才 ack；金鑰被撤銷
     child = spawn(process.execPath, [path.join(d, 'recv.mjs')], { env, stdio: 'ignore', windowsHide: true })
     const inbox = path.join(d, 'inbox.jsonl')
     for (let i = 0; i < 60 && !(fs.existsSync(inbox) && st.acks.length); i++) await sleep(100)
-    const rows = fs.readFileSync(inbox, 'utf8').trim().split('\n').map(JSON.parse)
+    const rows = wholeRows(fs.readFileSync(inbox, 'utf8'))
     assert.equal(rows.length, 1)
     assert.equal(rows[0].id, U(7))
     assert.equal(rows[0].body, '測試信')
@@ -99,7 +99,7 @@ test('參考實作 poll.py：登記被拒不擋收信；群組成員只有節點
     assert.equal(s1.new_count, 2, '登記失敗不能擋收信與群組訊息')
     assert.ok(!fs.existsSync(path.join(d, 'partner.json')), '登記沒成功不寫 partner.json，下一輪再試')
     assert.deepEqual(st.acks, [[U(11)]])
-    const rows1 = fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+    const rows1 = wholeRows(fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8'))
     assert.equal(rows1.find(x => x.room === 'r-node')?.to_agent, null)
     assert.equal(st.reqs.find(q => q.action === 'room_read')?.query.as_agent, undefined, '成員只有節點本身時不帶 as_agent')
 
@@ -115,7 +115,7 @@ test('參考實作 poll.py：登記被拒不擋收信；群組成員只有節點
     assert.equal(s2.registered, true)
     assert.equal(s2.new_count, 1)
     assert.ok(fs.existsSync(path.join(d, 'partner.json')))
-    const rows2 = fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+    const rows2 = wholeRows(fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8'))
     assert.equal(rows2.find(x => x.room === 'r-agent')?.to_agent, 'Agent')
     const reads = st.reqs.filter(q => q.action === 'room_read')
     assert.equal(reads.at(-1)?.query.as_agent, 'Agent', '成員是節點~名字時帶 as_agent')
@@ -459,7 +459,7 @@ globalThis.WebSocket = class {
     await waitFor(() => count('room_list') === rooms0 + 1, '群組鈴沒拉群組')
     await sleep(400)
     assert.equal(count('inbox'), inbox0, '群組鈴不該連帶拉收件匣')
-    const rows = fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+    const rows = wholeRows(fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8'))
     assert.equal(rows.find(x => x.room === 'r-bell')?.body, '群組鈴帶來的訊息', '只拉群組也要把群組訊息存下來')
 
     for (const inner of [{ kind: 'roster' }, { kind: 'perm_req' }, { kind: 'term_req' }, { kind: 'fp_show' }, { kind: 'report', node: 'W' }]) {
@@ -485,7 +485,7 @@ globalThis.WebSocket = class {
     assert.equal(count('room_list'), rFail, '全拉在 inbox 失敗時還沒拉群組，失敗要排全拉重試')
     ring({ kind: 'room' })
     await waitFor(() => count('inbox') === iFail + 2 && count('room_list') === rFail + 1, '全拉失敗排了重試後，群組鈴不能把 inbox 重試清掉')
-    const rowsAfter = fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+    const rowsAfter = wholeRows(fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8'))
     assert.equal(rowsAfter.find(x => x.id === U(21))?.body, '全拉失敗後要重試的信', '群組鈴觸發的這一拉要把失敗的 inbox 補拉回來')
   } finally { try { child?.kill() } catch {} ; await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })

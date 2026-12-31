@@ -30,6 +30,7 @@ export const runPython = (args, env) => new Promise(res => {
   c.on('close', status => res({ status, stdout, stderr }))
 })
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
+export const wholeRows = text => text.split('\n').slice(0, -1).filter(Boolean).map(l => JSON.parse(l))
 export const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'skill-doc-test-'))
 export const install = dir => { for (const [n, src] of Object.entries(blocks())) fs.writeFileSync(path.join(dir, n), src) }
 export const cleanEnv = extra => {

@@ -9,7 +9,7 @@ import { handleLinkToken, LINK_ACCOUNT_FN, LINK_SECRET_ENV } from '../../../supa
 import { LINK_UPLINK_SECRET_ENV, serveRelay } from '../../../supabase/functions/_shared/link_uplink.ts'
 import { accept as acceptLink, fakeState, inner } from '../../../supabase/test/_link_object.mjs'
 import { startFakeRelay, FAKE_KEY } from '../../../supabase/test/_skill_fake_relay.mjs'
-import { cleanEnv, install, sleep, tmp } from './_helpers.mjs'
+import { cleanEnv, install, sleep, tmp, wholeRows } from './_helpers.mjs'
 
 const SECRET = 'cloud-link-test-secret-' + 'k'.repeat(32)
 const UPLINK = 'cloud-uplink-test-secret-' + 'u'.repeat(32)
@@ -131,8 +131,6 @@ function catchUplink(w) {
 }
 
 export const mailFrame = (seq, mail) => ({ v: 1, t: 'msg', seq, kind: 'mail', fmt: 1, a: 'inbox', b: { messages: [mail] } })
-
-export const wholeRows = text => text.split('\n').slice(0, -1).filter(Boolean).map(l => JSON.parse(l))
 
 export const issueToken = () => handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET, [LINK_INTERNAL_SECRET_ENV]: 'i'.repeat(40), [LINK_INTERNAL_URL_ENV]: 'https://relay.example.test/link/internal' })[k], now: Date.now, limiter: { take: () => true }, rpc: async fn => ({ data: fn === LINK_ACCOUNT_FN ? true : null, error: null }) }, NODE, false)
 

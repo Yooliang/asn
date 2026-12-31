@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { startFakeRelay, FAKE_KEY, U } from '../../../supabase/test/_skill_fake_relay.mjs'
-import { cleanEnv, install, repoDir, sleep, tmp } from './_helpers.mjs'
+import { cleanEnv, install, repoDir, sleep, tmp, wholeRows } from './_helpers.mjs'
 
 export const NODE = 'cloudx'
 export const ALONE = ['n:cloudx', '小真'].join('/')
@@ -120,4 +120,4 @@ export async function until(check, what, ms = 10_000) {
   throw new Error(`等不到：${what}`)
 }
 export const stateOf = (home, room, root = 'ledger') => { try { return JSON.parse(fs.readFileSync(path.join(home, root, 'rooms', `${room}.state.json`), 'utf8')) } catch { return null } }
-export const linesOf = file => { try { return fs.readFileSync(file, 'utf8').split('\n').slice(0, -1).filter(Boolean).map(l => JSON.parse(l)) } catch (e) { if (e.code === 'ENOENT') return []; throw e } }
+export const linesOf = file => { try { return wholeRows(fs.readFileSync(file, 'utf8')) } catch (e) { if (e.code === 'ENOENT') return []; throw e } }

@@ -5,7 +5,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { cleanEnv, install, pollSource, repoDir, sleep, tmp } from './_helpers.mjs'
+import { cleanEnv, install, pollSource, repoDir, sleep, tmp, wholeRows } from './_helpers.mjs'
 import { closeAtEnd, keepUntilEnd } from '../../../supabase/test/_pglite_close.mjs'
 import { CLD, phone, post, skip, world } from '../../../supabase/test/_retry_world.mjs'
 
@@ -46,7 +46,7 @@ function agent() {
     c.on('close', status => done({ status, out, err }))
   })
   const log = () => { try { return fs.readFileSync(path.join(d, 'recv.log'), 'utf8') } catch { return '' } }
-  const mails = () => { try { return fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)) } catch { return [] } }
+  const mails = () => { try { return wholeRows(fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8')) } catch { return [] } }
   return {
     d, mails, run,
     left: async names => (await run(process.execPath, [path.join(d, 'inbox.mjs'), '--json'], names)).out.trim().split('\n').filter(l => l.startsWith('{')).map(l => JSON.parse(l)),

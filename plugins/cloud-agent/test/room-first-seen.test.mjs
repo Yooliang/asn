@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { startFakeRelay, FAKE_KEY } from '../../../supabase/test/_skill_fake_relay.mjs'
-import { cleanEnv, install, pollSource, runPython, sleep, tmp } from './_helpers.mjs'
+import { cleanEnv, install, pollSource, runPython, sleep, tmp, wholeRows } from './_helpers.mjs'
 
 const ago = hours => new Date(Date.now() - hours * 3_600_000).toISOString().replace('Z', '123+00:00')
 
@@ -21,7 +21,7 @@ function seed(st) {
   st.room('r-legacy', ['cloudx~小真'])
   st.roomMsg('r-legacy', { for_me: true, body: '後台沒給已讀位置', at: ago(1) })
 }
-const bodies = d => { try { return fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l).body).sort() } catch { return [] } }
+const bodies = d => { try { return wholeRows(fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8')).map(m => m.body).sort() } catch { return [] } }
 const want = ['剛剛點名', '睡著時點名']
 
 async function world(work) {
