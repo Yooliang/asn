@@ -312,6 +312,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
     let mut pace = core.relay.link.polls.watch();
     let mut pulled = tokio::time::Instant::now();
     let mut asked = pulled;
+    let local = core.local_mail();
     let mut clock = clock_step::ClockStep::new(std::time::Instant::now(), now());
     loop {
         let (slow, unpushed_at) = (polls.is_slow(), core.unpushed_at(&polls, poll_dur, asked, pulled));
@@ -324,6 +325,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
                 core.more_coming(false);
             }
             _ = wake.notified() => { core.pull("bell", now()).await; pulled = tokio::time::Instant::now(); asked = pulled; }
+            _ = local.ring.notified() => core.hand_local_mail(now()).await,
             _ = mail_wake.notified() => core.pull_mail("bell-mail", now()).await,
             _ = room_wake.notified() => core.pull_rooms(now()).await,
             _ = polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled) => {

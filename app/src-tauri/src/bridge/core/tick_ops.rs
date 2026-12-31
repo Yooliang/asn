@@ -110,6 +110,7 @@ impl Core {
         self.roster_retry_tick(now).await;
         self.partner_retry_tick(now).await;
         self.release_held(now).await;
+        self.hand_local_mail(now).await;
         self.quota_tick(now).await;
         self.respond_pause_tick(now).await;
         self.flush_owner_receipts(now).await;

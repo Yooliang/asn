@@ -41,6 +41,7 @@ impl PartnerOps {
             cmds: Mutex::new(std::collections::HashMap::new()),
             acp: Mutex::new(None),
             grok_home: Mutex::new(None),
+            local_mail: Default::default(),
             closed: Mutex::new(Vec::new()),
             inherits: Default::default(),
             launch_armed: Mutex::new(Vec::new()),
@@ -158,13 +159,13 @@ impl PartnerOps {
         let sessions_dir: crate::claude_dirs::Dirs = sessions_dir.into();
         let projects = sessions_dir.sibling("projects");
         let relay2 = relay.clone();
+        let local_mail = Arc::<crate::bridge::local_mail::LocalMail>::default();
         let relay3 = relay.clone();
-        // ASN 視窗名每次判斷時現讀（改名後立刻跟著換，不能啟動時抓一次就固定）
         let protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync> = Arc::new(move |name, pid| is_protected(name, pid, &mailbox_name, &relay.window_name(), worker_pid()));
-        // grok 的資料夾在 <家>/.grok；家目錄直接給，不從 Claude 的資料夾往上推（asn#3061）
         let grok_home = super::engines::grok_adopt::grok_home_of(home);
-        let ops = PartnerOps::new(relay3, log, handoff_dir, Arc::new(SystemOpsEnv { data_dir, relay: relay2 }), OpsDirs { sessions: sessions_dir, status: status_dir, control, projects }, protect);
+        let ops = PartnerOps::new(relay3, log, handoff_dir, Arc::new(SystemOpsEnv { data_dir, relay: relay2, local_mail: local_mail.clone() }), OpsDirs { sessions: sessions_dir, status: status_dir, control, projects }, protect);
         ops.set_grok_home(grok_home);
+        *ops.local_mail.lock().unwrap() = local_mail;
         ops
     }
 
