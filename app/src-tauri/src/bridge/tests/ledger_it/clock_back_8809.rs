@@ -8,6 +8,7 @@ const FAST: u64 = T0 + H8;
 
 async fn typed_while_fast() -> H {
     let mut h = window("idle").await;
+    turn(&h, "idle", "t1", FAST);
     submitter(&mut h, vec![SubmitOutcome::Resolved]);
     h.core.pull("startup", FAST + 1).await;
     h.fr.say(1, own_letter(1));
@@ -113,6 +114,7 @@ async fn _8809_時間往回調_之後才出錯的照樣再給_之前那筆出錯
     assert_eq!(failed(&h), 1);
     submitter(&mut h, vec![SubmitOutcome::Resolved]);
     h.core.clock_back(H8, T0 + 2 * MIN);
+    errs(&h, T0 + 2 * MIN, FAST + MIN);
     h.core.pull("poll", T0 + 3 * MIN).await;
     h.core.tick(T0 + 3 * MIN + 1_000).await;
     assert_eq!((steps(&h).last().map(String::as_str), failed(&h)), (Some("injected"), 1), "{:?}", steps(&h));

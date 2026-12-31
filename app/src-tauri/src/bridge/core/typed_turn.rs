@@ -6,6 +6,8 @@ use crate::ledger_pace::{TURN_GONE_MS, TURN_SETTLE_MS, TURN_START_MS};
 use crate::bridge::engines::LetterSeen;
 use roster::{LetterStep, ModTurn};
 
+const STATUS_AHEAD_MS: u64 = 60_000;
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Turn {
     pub(super) sid: String,
@@ -261,8 +263,10 @@ impl Core {
     fn settled_since(&mut self, id: &str, at: u64) -> u64 {
         let now = self.now;
         let Some(slip) = self.ledger_slip_mut(id) else { return at };
-        slip.ahead = (at > now).then(|| slip.ahead.filter(|(seen, _)| *seen == at).unwrap_or((at, now)));
-        slip.ahead.map_or(at, |(_, since)| since)
+        let seen = slip.stopped.filter(|(seen, _)| *seen == at);
+        let stopped = seen.unwrap_or((at, if at > now + STATUS_AHEAD_MS { now } else { at }));
+        slip.stopped = Some(stopped);
+        stopped.1
     }
 
     fn rested(&mut self, id: &str, guess: TurnEnd) -> TurnEnd {
