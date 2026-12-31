@@ -643,6 +643,7 @@
   "partner.new_chat_who": "Not available for this kind of partner yet",
   "partner.no_window_acp": "Runs in the background, so it has no window",
   "partner.no_window_cloud": "Runs in the cloud, so it has no window",
+  "partner.not_running_why": "Reason",
   "partner.on_task": "Online only when working",
   "partner.op_bad_effort": "The thinking effort isn't valid",
   "partner.op_effort_done": "Thinking effort switched.",

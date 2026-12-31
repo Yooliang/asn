@@ -78,17 +78,18 @@ impl Core {
             self.tell_claude_same_names();
         }
         let mut list = self.claude_roster.clone();
+        let not_mailbox = |w: &Window| w.name != self.cfg.mailbox_name;
+        let name_free = |list: &[Window], one: &Window| !list.iter().any(|w| same_name(&w.name, &one.name));
         if let Some(e) = &self.engines {
-            list.extend(e.windows().into_iter().filter(|w| w.name != self.cfg.mailbox_name));
+            list.extend(e.windows().into_iter().filter(not_mailbox));
         }
-        // 本人接進收發室的視窗（只能自己收信）：登記還有效（程序在、建立時間對得上）才列；和既有視窗同名的不列
         let created = self.created.clone();
         for e in crate::self_windows::live(&self.self_pull_dir(), &|p| created(p)) {
-            if !list.iter().any(|w| same_name(&w.name, &e.name)) {
-                list.push(Window::self_pull(&e, now));
+            let own = Window::self_pull(&e, now);
+            if name_free(&list, &own) {
+                list.push(own);
             }
         }
-        // 自動回信：worker 自己當一個可收信的視窗（同名的別的視窗讓位，一個名字只能對應一個收件者）
         if let Some(me) = self.cfg.respond.clone() {
             list.retain(|w| w.name != me);
             let st = self.respond_status();
@@ -101,11 +102,15 @@ impl Core {
         if self.cfg.wait_alert {
             roster::mark_unknown_status(&mut list);
         }
+        let receivable = list.len();
+        let mut down = self.engines.as_ref().map(|e| e.down_windows()).unwrap_or_default();
+        down.retain(|d| not_mailbox(d) && name_free(&list, d) && !list.iter().any(|w| w.worker_id.is_some() && w.worker_id == d.worker_id));
+        list.extend(down);
         let asn = self.cfg.report_asn_window.then(|| self.relay.window_name());
-        // 視窗開著、卡在第一次確認畫面還沒進到對話的夥伴：和名單一起交給目錄認人，下面也列成「僅顯示」條目
         let (awaiting_src, awaiting_now) = (self.awaiting_src.clone(), now);
         let awaiting = tokio::task::spawn_blocking(move || awaiting_src(awaiting_now)).await.unwrap_or_default();
         let awaiting_ids = self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
+        self.down = list.split_off(receivable);
         self.roster = list;
         self.follow_unaddressed();
         self.write_directory_snapshot();
@@ -146,11 +151,9 @@ impl Core {
                 p.detail = Some(super::engines::pi_unregistered_detail(pi_loaded).to_string());
             }
         }
-        // 在忙也算活躍（E4）：這一輪忙碌的視窗記成現在；名單上沒有的名字不保留
         self.active = roster::active_marks(&self.active, &self.roster, now);
-        // 名字太長、沒舊名、後台從沒認得的那一筆這一輪不上傳（#2544）；其餘照傳，後台認得過的交給後台只丟那一筆
         let withheld = self.roster_withheld();
-        let mut upload: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
+        let mut upload: Vec<Window> = self.shown_windows().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
         self.known.display_windows(&mut upload, crate::bridge::name_gate::display_effective());
         let unreported: Vec<String> = upload.iter().filter_map(|w| w.partner_id.as_ref().filter(|id| self.identity.is_unreported(id)).map(|id| id.to_string())).collect();
         self.relay.offer_presence_states(roster::presence_states(&upload, &unreported));

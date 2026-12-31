@@ -93,13 +93,13 @@ impl Core {
                 self.known.touch(id, n, e, now);
             }
         }
-        let workers: Vec<_> = self.roster.iter().filter(|w| w.engine == "acp").filter_map(|w| Some((crate::bridge::engines::acp_config::WorkerKey::new(w.worker_id.as_deref()?)?, w.partner_id.clone()?))).collect();
+        let workers: Vec<_> = self.shown_windows().filter(|w| w.engine == "acp").filter_map(|w| Some((crate::bridge::engines::acp_config::WorkerKey::new(w.worker_id.as_deref()?)?, w.partner_id.clone()?))).collect();
         self.known.note_acp_workers(workers, now);
         let back: Vec<PartnerId> = self.awaiting.keys().filter(|id| self.address_back(id, &here)).cloned().collect();
         for id in back {
             self.awaiting.remove(&id);
         }
-        let live: Vec<String> = self.roster.iter().map(|w| w.name.clone()).collect();
+        let live: Vec<String> = self.shown_windows().map(|w| w.name.clone()).collect();
         self.known.assign_all(&live);
         self.note_window_facts();
         self.note_seats();

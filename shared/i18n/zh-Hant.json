@@ -635,6 +635,7 @@
   "partner.new_chat_who": "這種夥伴還不能從這裡開新對話",
   "partner.no_window_acp": "在背景執行，沒有視窗",
   "partner.no_window_cloud": "在雲端執行，沒有視窗",
+  "partner.not_running_why": "原因",
   "partner.on_task": "工作時才在",
   "partner.op_bad_effort": "思考強度的格式不對",
   "partner.op_effort_done": "已切換思考強度。",
