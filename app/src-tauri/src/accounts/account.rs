@@ -361,41 +361,19 @@ pub fn auth_cancel(auth: State<'_, AuthState>) {
 }
 
 #[tauri::command]
-pub async fn auth_logout(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, stop: Option<bool>) -> Result<(), String> {
+pub async fn auth_logout(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, close_partners: Option<bool>) -> Result<(), String> {
+    let closed = logout::before(&app, &auth, &handle, close_partners == Some(true)).await?;
     if let Ok(c) = ctx() {
         if let Ok(t) = auth.access_token(&c.client, &c.auth_base(), &c.anon).await {
             let _ = c.client.post(format!("{}/auth/v1/logout?scope=local", c.auth_base())).header("apikey", &c.anon).bearer_auth(t).timeout(std::time::Duration::from_secs(5)).send().await;
         }
     }
-    auth.sign_out()?;
+    logout::undo_if(closed, &app, &handle, auth.sign_out())?;
     crate::clear_attach_cache(&handle);
     account_changed(&app.data_dir)?;
-    if stop == Some(true) {
-        stop_soon(&app, handle);
-    } else {
-        restart_now(&app, handle).await?;
-    }
-    Ok(())
+    restart_now(&app, handle).await
 }
 
-/// 晚一點結束 ASN（不重新啟動），讓指令先把結果回給畫面。登出時本人選了「一併停止」才會走到這裡（--shot 與安卓不動）
-fn stop_soon(app: &App, handle: AppHandle) {
-    if app.shot.is_some() || cfg!(target_os = "android") {
-        return;
-    }
-    #[cfg(desktop)]
-    let work_dir = app.work_dir.clone();
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
-        crate::cleanup(&handle);
-        #[cfg(desktop)]
-        crate::ui_log::log_exit(&work_dir, "結束（登出時選擇一併停止收發）");
-        handle.exit(0);
-    });
-}
-
-/// 重新啟動（--shot 模式不重啟）。新程序開起來才回 Ok，舊程序晚一點再自己結束（讓指令先把結果回給畫面）；
-/// 開不起來回白話錯誤、ASN 繼續跑，不再無條件結束（#2204）。步驟與守護記號的處理見 relaunch.rs
 async fn restart_now(app: &App, handle: AppHandle) -> Result<(), String> {
     if app.shot.is_some() {
         return Ok(());
@@ -645,6 +623,7 @@ pub async fn update_remote_status(app: State<'_, App>, auth: State<'_, AuthState
 pub async fn auth_bind(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, reopen: Option<bool>) -> Result<BindOutcome, String> {
     let bound = bind_this(&app, &auth).await;
     let out = switch::settle(&app.data_dir, &auth, bound, reopen, || switch::reopen_at_login(&app, &handle)).await?;
+    logout::signed_in(&app, &auth, &handle, out.state);
     if out.state != "created" {
         return Ok(out);
     }
@@ -654,6 +633,9 @@ pub async fn auth_bind(app: State<'_, App>, auth: State<'_, AuthState>, handle: 
 
 #[path = "account/claude_auth.rs"]
 pub mod claude_auth;
+
+#[path = "account/account_logout.rs"]
+pub mod logout;
 
 #[path = "account/account_switch.rs"]
 pub mod switch;
