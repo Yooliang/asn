@@ -36,6 +36,7 @@ pub const CIPHER_BYTES: usize = 1 + 8 + NONCE_LEN + PLAIN_LEN + TAG_LEN;
 /// 和 agent_setup::device_login 的同名清單、login_domains.json 的 exact 由一致性測試對齊
 pub const CODEX_LOGIN_HOSTS: [&str; 1] = ["auth.openai.com"];
 pub const GROK_LOGIN_HOSTS: [&str; 1] = ["accounts.x.ai"];
+pub const MINIMAX_LOGIN_HOSTS: [&str; 2] = ["account.minimax.cn", "account.minimax.io"];
 pub const CLAUDE_LOGIN_HOSTS: [&str; 2] = ["claude.ai", "claude.com"];
 
 /// 支援的種類與各自的登入網址主機
@@ -44,6 +45,7 @@ pub fn vendor_hosts(vendor: &str) -> Option<&'static [&'static str]> {
         "codex" => Some(&CODEX_LOGIN_HOSTS),
         "grok" => Some(&GROK_LOGIN_HOSTS),
         "claude" => Some(&CLAUDE_LOGIN_HOSTS),
+        "minimax" => Some(&MINIMAX_LOGIN_HOSTS),
         _ => None,
     }
 }
@@ -385,7 +387,7 @@ pub fn url_ok(url: &str, vendor: &str) -> bool {
     let Some(hosts) = vendor_hosts(vendor) else { return false };
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let host = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
-    hosts.contains(&host) && crate::secret_remote::link::valid_login_link(url)
+    hosts.contains(&host) && crate::secret_remote::link::plain_https_host(url).is_some()
 }
 
 #[cfg_attr(not(test), allow(dead_code))]

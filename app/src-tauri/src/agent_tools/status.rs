@@ -11,7 +11,7 @@ pub const LATEST_TTL: Duration = Duration::from_secs(6 * 3600);
 /// 查失敗的結果只記這麼短（退避：不讓每次開設定頁都重打一次壞掉的網址；「重新檢查」一樣略過）
 pub const LATEST_FAIL_TTL: Duration = Duration::from_secs(60);
 /// 問登入狀態最多等這麼久
-const LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ToolStatusRow {
@@ -148,7 +148,7 @@ pub fn login_for(id: &str, force: bool) -> Login {
     match id {
         "claude" => claude_login_view(claude_login::login_state(&exe, &claude_login::RealCapture)),
         "codex" => codex_login_view(device_login::codex_login_check(&exe, LOGIN_TIMEOUT)),
-        "mcode" => login_of(super::acp_login::logged_in(&exe, &["acp"], LOGIN_TIMEOUT)),
+        "mcode" => login_of(super::mcode_logged_in(&exe)),
         _ => pi_login_view(&crate::launch::pi_models::providers_real(force)),
     }
 }

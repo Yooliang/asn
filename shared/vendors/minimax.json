@@ -19,11 +19,8 @@
           "why": "照 mcode 錄下來的回答測過，沒有用真的帳號試"
         },
         "phone-login": {
-          "status": "todo",
-          "why": "還沒寫",
-          "issues": [
-            9226
-          ]
+          "status": "done",
+          "why": "照真的 mcode 印的內容測過，沒有用真的帳號試；只登入 ASN 裝的那一份"
         },
         "open": {
           "status": "done",

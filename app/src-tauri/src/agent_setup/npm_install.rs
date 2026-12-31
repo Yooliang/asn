@@ -7,6 +7,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod kept;
 mod native_part;
 mod node_range;
 mod signed;
@@ -81,13 +82,25 @@ pub fn ready() -> bool {
 pub fn install_here(label: &str, binary: &str, npm: &'static NpmTool) -> Result<String, Fail> {
     let _busy = InstallBusy::take().map_err(|e| Fail::new(e.clone(), e))?;
     let tool = Tool { label, binary, npm };
-    let home = crate::identity::relay_home().join("setup");
+    let home = setup_home();
     let (r, rec) = with_record(&tool, |rec| match Here::find() {
-        Some(here) => install(&tool, &Net, &here, &home.join("downloads"), rec),
+        Some(here) => install(&tool, &Net, &here, &home, rec),
         None => Err(Fail::new(text(LANG, "npm.no_node", &[("app", label)]), "node or npm not found")),
     });
     write_record(&home, &rec);
     r
+}
+
+fn setup_home() -> PathBuf {
+    crate::identity::relay_home().join("setup")
+}
+
+pub fn kept(tool: &str) -> Option<PathBuf> {
+    kept::unchanged(&setup_home(), of(tool)?)
+}
+
+pub fn has_kept(tool: &str) -> bool {
+    kept::noted(&setup_home(), tool).is_some()
 }
 
 pub fn with_record(t: &Tool, run: impl FnOnce(&mut Record) -> Result<String, Fail>) -> (Result<String, Fail>, Record) {
@@ -98,15 +111,19 @@ pub fn with_record(t: &Tool, run: impl FnOnce(&mut Record) -> Result<String, Fai
     (r, rec)
 }
 
-pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, work: &Path, rec: &mut Record) -> Result<String, Fail> {
+pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, home: &Path, rec: &mut Record) -> Result<String, Fail> {
     let release = signed::latest(fetch, t.npm.package)?;
     let version = release.version.as_str();
     rec.version = Some(version.into());
     rec.signer = Some("npm registry".into());
     check_node(t, &release.node, m)?;
     let exe = global_bin(m)?.join(program_file(t.binary));
-    let (file, guard) = checked_file(t, fetch, &release, work, rec)?;
-    finish(t, fetch, m, &exe, version, file, guard)
+    let (file, guard) = checked_file(t, fetch, &release, &home.join("downloads"), rec)?;
+    let done = finish(t, fetch, m, &exe, version, file, guard)?;
+    if let Err(e) = kept::keep(home, t.npm, &exe) {
+        elog!("[ASN] could not note which {} was installed, so a phone cannot sign it in: {e}", t.label);
+    }
+    Ok(done)
 }
 
 fn modules_of(exe: &Path) -> PathBuf {

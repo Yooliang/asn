@@ -29,6 +29,9 @@ use super::proc::{run_capture, strip_ansi, LoginProc, ReadLine, Spawner};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+mod minimax;
+pub use minimax::{MiniMax, MINIMAX_HOSTS};
+
 /// 字串用完就盡力清成零（`String` 換成位元組不會重新配置，清的就是原本那塊）
 fn wipe(s: String) {
     let mut b = s.into_bytes();
@@ -80,6 +83,9 @@ pub trait DeviceEngine {
     fn args(&self) -> Vec<&'static str>;
     fn url_hosts(&self) -> &'static [&'static str];
     fn is_code(&self, s: &str) -> bool;
+    fn code_in<'a>(&self, line: &'a str) -> Option<&'a str> {
+        self.is_code(line).then_some(line)
+    }
     fn check_login(&self) -> Check;
     fn failure_words(&self, _line: &str) -> Option<&'static str> {
         None
@@ -201,8 +207,8 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
                 let t = clean.trim();
                 if url.is_none() {
                     url = find_url(t, eng.url_hosts());
-                } else if code.is_none() && eng.is_code(t) {
-                    code = Some(t.to_string());
+                } else if code.is_none() {
+                    code = eng.code_in(t).map(String::from);
                 }
                 said = said.or_else(|| eng.failure_words(t));
                 wipe(clean);

@@ -30,7 +30,7 @@ export const errorText = makeErrorText(ERR)
 // 清單的唯一來源是 supabase/functions/_shared/login_domains.json（suffix／exact），這裡的兩份由一致性測試比對
 export const LOGIN_HOSTS = ['claude.ai', 'claude.com', 'anthropic.com']
 export const LOGIN_EXACT_HOSTS = ['auth.openai.com', 'accounts.x.ai']
-export function loginLinkHost(url) {
+export function plainHttpsHost(url) {
   if (typeof url !== 'string' || url.length < 12 || url.length > 2048) return null
   if (!url.startsWith('https://')) return null
   for (let i = 0; i < url.length; i++) { const c = url.charCodeAt(i); if (c < 0x21 || c > 0x7e || c === 0x5c) return null }
@@ -41,7 +41,12 @@ export function loginLinkHost(url) {
   let host = authority
   const colon = authority.indexOf(':')
   if (colon >= 0) { if (authority.slice(colon + 1) !== '443') return null; host = authority.slice(0, colon) }
-  if (!/^[a-z0-9.-]+$/.test(host)) return null
+  return /^[a-z0-9.-]+$/.test(host) ? host : null
+}
+
+export function loginLinkHost(url) {
+  const host = plainHttpsHost(url)
+  if (host === null) return null
   const ok = LOGIN_EXACT_HOSTS.includes(host) || LOGIN_HOSTS.some(h => host === h || (host.endsWith('.' + h) && !host.startsWith('.') && !host.slice(0, -h.length).includes('..')))
   return ok ? host : null
 }
