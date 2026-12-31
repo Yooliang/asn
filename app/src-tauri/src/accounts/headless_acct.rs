@@ -62,11 +62,7 @@ pub enum Setup {
 }
 
 impl Setup {
-    fn compact(self) -> Option<fn() -> String> {
-        (self == Setup::Windows).then_some(crate::compact_window::init_on_start as fn() -> String)
-    }
-
-    fn installs(self) -> bool {
+    fn touches_claude(self) -> bool {
         self == Setup::Windows
     }
 }
@@ -80,8 +76,8 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     let incoming = crate::acct_remote::run_incoming_gated(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {}, gate_of(gate_dir, move |l| log3.line(&l)));
     let quota_log = log.clone();
     let quota = async move {
-        if let Some(compact) = setup.compact() {
-            match tokio::task::spawn_blocking(compact).await {
+        if setup.touches_claude() {
+            match tokio::task::spawn_blocking(crate::compact_window::init_on_start).await {
                 Ok(line) => quota_log.line(&line),
                 Err(e) => quota_log.line(&format!("壓縮窗沒有檢查成：{e}")),
             }
@@ -94,7 +90,7 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     let auto = claude_accounts::auto_loop_with(data_dir_auto.clone(), claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), claude_accounts::claude_home, |_| {}, move |l| auto_log.line(&l));
     let (install_dir, install_log) = (data_dir_auto.clone(), log.clone());
     let installs = async move {
-        if setup.installs() {
+        if setup.touches_claude() {
             installs_at_start(install_dir, install_log).await;
         }
     };
@@ -342,13 +338,11 @@ mod tests {
 
     #[test]
     fn _9240_只收信的模式不動使用者的_claude_設定也不裝外掛_開視窗的模式照舊() {
-        assert!(Setup::ListenOnly.compact().is_none());
-        assert!(!Setup::ListenOnly.installs());
-        assert!(Setup::Windows.compact().is_some());
-        assert!(Setup::Windows.installs());
+        assert!(!Setup::ListenOnly.touches_claude());
+        assert!(Setup::Windows.touches_claude());
         let src = include_str!("../headless.rs");
-        let inbox = &src[src.find("fn run_inbox(").unwrap()..];
-        assert!(inbox[..inbox.find("\n}\n").unwrap()].contains("headless_acct::Setup::ListenOnly"));
+        let inbox = src.split("fn run_inbox(").nth(1).and_then(|rest| rest.split("fn wait_for_stop_or_update(").next()).unwrap();
+        assert!(inbox.contains("headless_acct::Setup::ListenOnly"));
         assert_eq!(src.matches("headless_acct::Setup::Windows").count(), 1);
     }
 }
