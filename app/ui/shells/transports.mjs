@@ -31,7 +31,7 @@ export const TRANSPORT_METHODS = Object.freeze({
 export const DESKTOP_ONLY_METHODS = Object.freeze({
   launchSetup: ['cliDetect', 'cliStatus', 'cliInstall', 'launchPrefsGet', 'launchPrefsSet', 'launchCwdCandidates', 'launchCwdBrowse', 'launchCwdRemove', 'launchCwdAdd', 'partnerLaunchLocal'],
   localTerm: ['termAnswer', 'termSend', 'termRead', 'termStop', 'termAdopt', 'termAdoptCandidates', 'termAdoptUnlock', 'termList', 'termStatus', 'termEnvNotice'],
-  partnerNotice: ['partnerNotices', 'autoResumeStatus', 'partnerNoticesActive'],
+  partnerNotice: ['partnerNotices', 'autoResumeStatus', 'partnerNoticesActive', 'missedModels'],
   piLocal: ['piSetupStatus', 'piSetupInstall', 'piSetupRemove', 'piModels', 'piProviders'],
   deskAsk: ['partnerAskOffer', 'partnerAskChoose'],
   taskManager: ['taskManagerList', 'termStop', 'taskManagerRestartAsn', 'taskManagerRestartMux', 'compactHandoffRequest', 'partnerOp', 'partnerOps', 'claudeTakeoverQuery', 'claudeTakeoverRun'],

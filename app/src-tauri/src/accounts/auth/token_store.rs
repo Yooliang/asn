@@ -232,7 +232,7 @@ impl<P: Protector> TokenStore for FileStore<P> {
 }
 
 pub fn default_store(data_dir: &Path) -> Box<dyn TokenStore> {
-    let path = data_dir.join("login.bin");
+    let path = crate::own_data::shared(data_dir).join("login.bin");
     #[cfg(windows)]
     {
         Box::new(FileStore { path, prot: Dpapi })

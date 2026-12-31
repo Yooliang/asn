@@ -6,8 +6,6 @@ pub(in crate::launch) const EDGE: char = '┃';
 const PICK_FOOTERS: [&str; 2] = ["Tab:next option", "Tab:next answer"];
 pub(in crate::launch) const ASK_HINT: &str = "↑/↓ navigate";
 const HINTS: [&str; 2] = ["←/→ widen/narrow scope", ASK_HINT];
-const SUGGESTED: &str = "accept suggestion";
-const TYPED: &str = "Enter:send";
 
 struct Row {
     key: Option<char>,
@@ -65,10 +63,6 @@ pub(super) fn grok_pick(text: &str, n: u32) -> Option<AnswerKey> {
     let rows: Vec<Row> = panel(text)?.iter().filter_map(|l| row(l)).collect();
     let key = numbered(&rows).nth(n.checked_sub(1)? as usize).map(|(k, _)| k)?;
     Some(AnswerKey::Char(key))
-}
-
-pub(in crate::launch) fn only_suggested(text: &str) -> bool {
-    text.lines().rev().find(|l| !l.trim().is_empty()).is_some_and(|l| l.contains(SUGGESTED) && !l.contains(TYPED))
 }
 
 #[cfg(test)]

@@ -242,7 +242,6 @@ impl Worker {
 
     pub fn admin_restart(self: &Arc<Self>) -> Result<u32, String> {
         let (pid, d) = self.take_driver_for_admin()?;
-        self.st.lock().unwrap().start_error.clear();
         if let Some(d) = d {
             d.stop();
         }
@@ -329,8 +328,9 @@ impl Worker {
         Ok((pid, true, saved))
     }
 
-    fn save_model(&self, file: &Path, model: &str) -> bool {
+    pub(super) fn save_model(&self, file: &Path, model: &str) -> bool {
         self.end_model_trial();
+        self.forget_missed_model();
         match self.record_model(file, model) {
             Ok(_) => true,
             Err(e) => {

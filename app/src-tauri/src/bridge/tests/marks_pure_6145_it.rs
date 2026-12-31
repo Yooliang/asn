@@ -4,7 +4,7 @@ use crate::bridge::core::sent_mark_name;
 const ID: &str = "aaaaaaaa-0000-0000-0000-000000000001";
 
 fn mail(sender: &str) -> Delivered {
-    Delivered { target: "T-乙".into(), from_node: "W".into(), from_agent: sender.into(), t0: 1000 }
+    Delivered { target: "T-乙".into(), target_id: None, from_node: "W".into(), from_agent: sender.into(), t0: 1000 }
 }
 
 fn put(dir: &std::path::Path, kind: &str, file: &str, body: &str) {

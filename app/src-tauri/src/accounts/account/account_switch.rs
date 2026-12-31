@@ -1,6 +1,7 @@
 use super::{bind_this, create_node, created, ctx, restart_now, restrict_file, with_restart_result, write_node_files, BindOutcome, CallErr};
 use crate::auth::AuthState;
 use crate::{identity, App};
+use crate::own_data::shared;
 use crate::settings::atomic;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -10,9 +11,9 @@ use tauri::{AppHandle, Manager};
 
 const OWNER_FILE: &str = "login_owner.json";
 const SWITCH_FILE: &str = "account_switch.json";
-const DATA_FILES: [&str; 13] = ["asn-chats", "asn-me", "asn-onboard", "settings.", "acct-", "account-security.", "agent-setup-prefs", "bridge.json", "device_key", "device_known", "device-key", "view_seen", "term-remote"];
+const DATA_FILES: [&str; 14] = ["desktop-owner", "asn-chats", "asn-me", "asn-onboard", "settings.", "acct-", "account-security.", "agent-setup-prefs", "bridge.json", "device_key", "device_known", "device-key", "view_seen", "term-remote"];
 const DATA_DIRS: [&str; 2] = ["consent", "received"];
-const PARTNER_DIRS: [&str; 2] = ["workers", "cwd"];
+const KEPT: [&str; 6] = ["workers", "cwd", "ledger", "handoff", "agents.json", "launcher.json"];
 
 const NOT_ASKED_TEXT: &str = "這台不需要換帳號，請重新開啟 ASN";
 const ENV_ID_TEXT: &str = "這台的 ASN 身分是用環境變數指定的，不能在這裡改";
@@ -47,11 +48,11 @@ fn drop_file(file: &Path) -> std::io::Result<()> {
 }
 
 pub fn blocked(data_dir: &Path) -> bool {
-    read::<Owner>(&data_dir.join(OWNER_FILE)) == Some(Owner::Other)
+    read::<Owner>(&shared(data_dir).join(OWNER_FILE)) == Some(Owner::Other)
 }
 
 fn forget(data_dir: &Path) -> Result<(), String> {
-    drop_file(&data_dir.join(OWNER_FILE)).map_err(|e| format!("清不掉設定：{e}"))
+    drop_file(&shared(data_dir).join(OWNER_FILE)).map_err(|e| format!("清不掉設定：{e}"))
 }
 
 pub fn held(data_dir: &Path, auth: &AuthState) -> bool {
@@ -78,11 +79,11 @@ pub async fn settle<F: Future<Output = ()>>(data_dir: &Path, auth: &AuthState, b
 }
 
 fn last_is_other(data_dir: &Path, who: &str) -> bool {
-    matches!(read::<Owner>(&data_dir.join(OWNER_FILE)), Some(Owner::Mine { who: last }) if last != who)
+    matches!(read::<Owner>(&shared(data_dir).join(OWNER_FILE)), Some(Owner::Mine { who: last }) if last != who)
 }
 
 pub fn after_claim(data_dir: &Path, who: &str, r: Result<Value, CallErr>) -> Result<BindOutcome, String> {
-    let file = data_dir.join(OWNER_FILE);
+    let file = shared(data_dir).join(OWNER_FILE);
     match &r {
         Ok(_) => save(&file, &Owner::Mine { who: who.into() })?,
         Err(e) if e.code == "already_claimed" => save(&file, &Owner::Other)?,
@@ -96,7 +97,7 @@ pub fn after_claim(data_dir: &Path, who: &str, r: Result<Value, CallErr>) -> Res
 }
 
 pub fn begin(data_dir: &Path, from: &str, to: &str, write_node: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-    let file = data_dir.join(SWITCH_FILE);
+    let file = shared(data_dir).join(SWITCH_FILE);
     save(&file, &Switch { from: from.into(), to: to.into() })?;
     if let Err(e) = write_node() {
         if let Err(left) = drop_file(&file) {
@@ -108,7 +109,7 @@ pub fn begin(data_dir: &Path, from: &str, to: &str, write_node: impl FnOnce() ->
 }
 
 pub fn finish_at_startup(data_dir: &Path, relay_home: &Path, node: &str) {
-    let file = data_dir.join(SWITCH_FILE);
+    let file = shared(data_dir).join(SWITCH_FILE);
     let Some(s) = read::<Switch>(&file) else { return };
     if s.to == node && s.from != node && identity::valid_id(&s.from) {
         let left = clear(data_dir, relay_home, &s.from);
@@ -136,8 +137,8 @@ fn clear(data_dir: &Path, relay_home: &Path, from: &str) -> Vec<PathBuf> {
         }
     }
     let work = identity::work_dir(relay_home, from);
-    for (name, path) in entries(&work) {
-        if !PARTNER_DIRS.contains(&name.as_str()) {
+    for (file, path) in entries(&work) {
+        if !KEPT.contains(&file.as_str()) && !file.starts_with("agents.json.bak-") {
             gone(path);
         }
     }
