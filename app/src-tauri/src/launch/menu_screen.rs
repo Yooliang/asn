@@ -31,11 +31,25 @@ pub(crate) struct Menu {
     pub rows: Vec<MenuRow>,
     pub cursor: Option<usize>,
     pub numbered: bool,
+    pub own_words: Option<String>,
 }
 
 impl Menu {
     pub(crate) fn asks_leave(&self) -> bool {
         self.rows.iter().any(|r| matches!(r.kind, OptionKind::AllowOnce | OptionKind::AllowAlways))
+    }
+
+    pub(crate) fn typed_rows(&self) -> Vec<(u32, String)> {
+        if self.rows.iter().all(|r| r.typed) {
+            return Vec::new();
+        }
+        let next = self.rows.iter().map(|r| r.n).max().unwrap_or(0) + 1;
+        let listed = self.rows.iter().filter(|r| r.typed).map(|r| (r.n, r.label.clone()));
+        listed.chain(self.own_words.iter().map(|label| (next, label.clone()))).collect()
+    }
+
+    pub(crate) fn tells_after(&self) -> Vec<u32> {
+        self.rows.iter().filter(|r| r.kind == OptionKind::Deny && r.label.to_lowercase().contains(" tell ")).map(|r| r.n).collect()
     }
 }
 
@@ -193,6 +207,17 @@ fn top_of(lines: &[Line], first: usize) -> usize {
     top
 }
 
+fn asks_typing(label: &str) -> bool {
+    label.to_lowercase().starts_with("type ")
+}
+
+fn lettered(line: &Line) -> Option<String> {
+    let rest = line.body.trim_start();
+    let rest = cursor_of(rest).unwrap_or(rest).trim_start();
+    let (_, _, label) = mark_of(rest.strip_prefix(|c: char| c.is_ascii_lowercase())?.strip_prefix(' ')?)?;
+    asks_typing(label.trim()).then(|| label.trim().to_string())
+}
+
 fn steady(body: &str) -> String {
     let line = match cursor_of(body) {
         Some(rest) => format!("{}  {}", " ".repeat(indent(body)), rest.trim_start()),
@@ -278,9 +303,10 @@ fn whole_menu(lines: &[Line], block: Block) -> Option<Menu> {
     let shown: Vec<String> = lines[top..end].iter().map(|l| steady(&l.body)).skip_while(|l| blank(l)).collect();
     let complete = whole && shown.len() <= MAX_LINES && !shown.iter().any(|l| l.trim_end().ends_with('…') || l.contains("[… "));
     let numbered = block.rows.iter().all(|r| r.n.is_some());
-    let row = |(at, r): (usize, &Row)| MenuRow { n: r.n.unwrap_or(at as u32 + 1), label: r.label.clone(), kind: kind_of(&r.label), typed: ticks || r.label.to_lowercase().starts_with("type ") };
+    let row = |(at, r): (usize, &Row)| MenuRow { n: r.n.unwrap_or(at as u32 + 1), label: r.label.clone(), kind: kind_of(&r.label), typed: ticks || asks_typing(&r.label) };
     let rows = block.rows.iter().enumerate().map(row).collect();
-    Some(Menu { text: shown.join("\n"), complete, rows, cursor: chosen.first().copied().filter(|_| !ticks), numbered })
+    let own_words = lines.get(block.end).filter(|l| l.boxed == lines[block.top].boxed).and_then(lettered);
+    Some(Menu { text: shown.join("\n"), complete, rows, cursor: chosen.first().copied().filter(|_| !ticks), numbered, own_words })
 }
 
 #[cfg(test)]
