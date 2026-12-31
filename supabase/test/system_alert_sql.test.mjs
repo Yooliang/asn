@@ -64,29 +64,21 @@ const STUBS = `create role service_role; create role anon; create role authentic
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
     create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`
-const MUTABLE = [MIG, MIG2, MIG3], dumps = new Map()
-const buildDump = async upTo => {
-  const db = new PGlite()
-  try { await db.exec(STUBS); for (const f of files.slice(0, upTo)) await db.exec(read(f)); return await db.dumpDataDir('none') } finally { await db.close() }
-}
-const dumpAfter = upTo => dumps.get(upTo) ?? dumps.set(upTo, buildDump(upTo)).get(upTo)
+const MUTABLE = [MIG, MIG2, MIG3]
 async function boot({ mutate } = {}) {
   const outs = mutate ? MUTABLE.map(f => mutate(read(f))) : []
   const hit = MUTABLE.filter((f, i) => outs[i] !== read(f))
   if (mutate) assert.ok(hit.length > 0, '還原驗證的改動沒有套用到 migration（找不到要拿掉的那一段）')
-  const start = mutate ? files.indexOf(hit[0]) : files.length
-  const db = track(new PGlite({ loadDataDir: await dumpAfter(start) }))
-  for (const f of files.slice(start)) await db.exec(mutate && MUTABLE.includes(f) ? outs[MUTABLE.indexOf(f)] : read(f))
   const q = v => (v ? `'${v}'` : 'null')
   const node = (id, name, key, bell, tenant, owner, platform = 'windows', kind = null) => `('${id}', '${name}', '${key}', '${bell}', 'member', '${tenant}', ${q(owner)}, 'active', '${name}', ${q(platform)}, ${q(kind)})`
-  await db.exec(`
+  const steps = [STUBS, ...files.map(f => (mutate && MUTABLE.includes(f) ? outs[MUTABLE.indexOf(f)] : read(f))), `
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者'), ('${T2}', '${U2}', '財務員');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine, platform, kind) values
       ${[node(P1, '擁有者的手機', 'k1', 'bell-p1', T1, U1, 'android', 'phone'), node(W1, '工作機', 'k2', 'bell-w1', T1, U1), node(Q2, '財務室電腦', 'k3', 'bell-q2', T2, U2),
         node(W3, '三號機', 'k4', 'bell-w3', T1, U1), node(W4, '四號機', 'k5', 'bell-w4', T1, U1), node(W5, '五號機', 'k6', 'bell-w5', T1, U1), node(W6, '六號機', 'k7', 'bell-w6', T1, U1)].join(',\n      ')};
-    insert into relay.roster(node, name, engine) values ('${W1}', '財務', 'claude'), ('${W1}', '管理', 'claude'), ('${Q2}', '助理', 'claude');`)
-  return db
+    insert into relay.roster(node, name, engine) values ('${W1}', '財務', 'claude'), ('${W1}', '管理', 'claude'), ('${Q2}', '助理', 'claude');`]
+  return track(await PGlite.after(steps))
 }
 async function rpc(db, fn, args = {}) {
   const keys = Object.keys(args)

@@ -51,8 +51,7 @@ const P1 = 'phn7a1', W1 = 'wrk9b2', Q2 = 'qqq3c4', R3 = 'rrr5e6'
 const sha = s => createHash('sha256').update(s).digest('hex')
 
 async function boot({ mutate } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -60,13 +59,8 @@ async function boot({ mutate } = {}) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files) {
-    let sql = read(f)
-    if (mutate && mutate[f]) sql = mutate[f](sql)
-    await db.exec(sql)
-  }
-  await db.exec(`
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`,
+    ...files.map(f => (mutate && mutate[f] ? mutate[f](read(f)) : read(f))), `
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y'), ('${U3}', 'c@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者'), ('${T2}', '${U2}', '財務員'), ('${T3}', '${U3}', '路人');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine) values
@@ -76,8 +70,8 @@ async function boot({ mutate } = {}) {
       ('${R3}', '路人電腦', 'k4', 'bell-r3', 'member', '${T3}', '${U3}', 'active', '電腦');
     insert into relay.roster(node, name, engine) values ('${W1}', '財務', 'claude'), ('${W1}', '同名', 'claude'), ('${Q2}', '同名', 'claude'),
       ('${Q2}', '助理', 'claude'), ('${R3}', '路人AI', 'claude');
-    insert into relay.roster(node, name, engine) select '${W1}', 'w' || g, 'claude' from generate_series(1, 10) g;`)
-  return db
+    insert into relay.roster(node, name, engine) select '${W1}', 'w' || g, 'claude' from generate_series(1, 10) g;`]
+  return track(await PGlite.after(steps))
 }
 
 // 具名參數呼叫 public 函式
