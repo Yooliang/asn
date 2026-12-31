@@ -7,6 +7,7 @@ pub(super) const HELD_DIR: &str = "held";
 const NEXT_FILE: &str = "next";
 const MOVED_FILE: &str = "moved";
 const MOVES_MAX: usize = 8;
+const NEXT_WAIT: std::time::Duration = std::time::Duration::from_secs(600);
 
 pub(super) fn held_now() -> std::sync::MutexGuard<'static, Vec<PathBuf>> {
     HELD.lock().unwrap_or_else(|e| e.into_inner())
@@ -82,6 +83,11 @@ pub fn settle_held(home: &Path, online: impl Fn(&str) -> bool) -> std::io::Resul
     Ok(moved)
 }
 
+fn next_is_coming(dir: &Path) -> bool {
+    let noted = std::fs::metadata(dir.join(NEXT_FILE)).and_then(|m| m.modified());
+    noted.is_ok_and(|at| at.elapsed().is_ok_and(|waited| waited < NEXT_WAIT))
+}
+
 pub(super) fn where_letter<T>(home: &Path, sid: &str, id: &str, look: impl FnOnce(&str, PathBuf, bool) -> T) -> T {
     let held = held_now();
     let name = format!("{id}.json");
@@ -90,7 +96,7 @@ pub(super) fn where_letter<T>(home: &Path, sid: &str, id: &str, look: impl FnOnc
         let dir = inbox_dir(home).join(&at);
         let aside = dir.join(HELD_DIR).join(&name);
         if aside.exists() {
-            return look(&at, aside, held.contains(&dir));
+            return look(&at, aside, held.contains(&dir) || next_is_coming(&dir));
         }
         let next = std::fs::read_to_string(dir.join(MOVED_FILE)).ok().filter(|n| valid_sid(n));
         match next.filter(|_| !dir.join(&name).exists() && !dir.join("done").join(&name).exists()) {
