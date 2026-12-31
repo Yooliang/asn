@@ -11,7 +11,8 @@ async fn 轉交給視窗時先寫下交付記錄_命令列問得到() {
     let d = read_delivered(h.work.path(), &uid(1)).expect("轉交時寫了交付記錄");
     assert_eq!((d.target.as_str(), d.from_node.as_str(), d.from_agent.as_str()), ("T-乙", "W", "W-政策"));
     assert_eq!(d.t0, T0 + 1000);
-    assert!(d.target_id.is_some() && d.target_id == h.core.roster.iter().find(|w| w.name == "T-乙").unwrap().partner_id, "{d:?}");
+    assert!(d.target_id.is_some());
+    assert_eq!(h.core.roster.iter().map(|w| &w.partner_id).collect::<Vec<_>>(), [&d.target_id]);
 }
 
 #[tokio::test]
@@ -52,7 +53,8 @@ async fn 視窗改名後用新名寄信給原寄件人_問得到已回() {
     h.core.refresh_roster(T0 + 2000).await;
     let d = read_delivered(h.work.path(), &uid(1)).unwrap();
     assert_eq!((d.target.as_str(), d.t0), ("T-丙", T0 + 1000), "收件名跟著改、交付時間不動");
-    assert!(d.target_id.is_some() && d.target_id == h.core.roster.iter().find(|w| w.name == "T-丙").unwrap().partner_id, "{d:?}");
+    assert!(d.target_id.is_some());
+    assert_eq!(h.core.roster.iter().map(|w| &w.partner_id).collect::<Vec<_>>(), [&d.target_id]);
     std::fs::create_dir_all(h.work.path().join("sent")).unwrap();
     std::fs::write(h.work.path().join("sent").join(crate::bridge::core::sent_mark_name("T-丙", "W", "W-政策")), (T0 + 3000).to_string()).unwrap();
     assert_eq!(answer(h.work.path(), &Default::default(), &uid(1), &[]), Answer::Replied);
