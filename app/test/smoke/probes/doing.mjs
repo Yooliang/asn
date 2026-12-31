@@ -14,11 +14,12 @@ const RUNS = {
   start: run({ age: 2000, idle: 2000, n: 0, steps: [] }),
   done: run({ took: 108000, steps: STEPS.map(s => (s.s === 'doing' ? { ...s, s: 'done' } : s)) }),
 }
-const HEADS = { open: ['正在執行指令', '第 4 步・1 分 35 秒'], going: ['正在改「報價單.xlsx」', '第 3 步・5'], still: ['正在執行指令', '第 4 步・2 分鐘沒有新動作'], start: ['收到了，正在想怎麼做', ' 秒'], far: ['正在改「報價單.xlsx」', '第 3 步・5'], cut: ['剛才在改「報價單.xlsx」', '連線中斷，連上後接著顯示'] }
-const HERE = { window_name: '測試機', old_names: [], error: null, needs_login: false, has_node: true, last_login: null, shot: false, poll_ms: 600000, roster_ms: 600000, version: '0.0.0' }
-const FAR = { node: 'P', partner_id: PID('P', 'demo'), all: true, runs: [RUNS.going] }
+const HEADS = { open: ['正在執行指令', '第 4 步・1 分 35 秒'], going: ['正在改「報價單.xlsx」', '第 3 步・5'], still: ['正在執行指令', '第 4 步・2 分鐘沒有新動作'], start: ['收到了，正在想怎麼做', ' 秒'] }
 const asked = { id: ASKED, dir: 'me', body: '報價單的運費改成 12 月的新價格，改完跟我說', created_at: '2026-12-31T01:00:00Z', delivered_at: '2026-12-31T01:00:01Z', acked_at: '2026-12-31T01:00:02Z' }
 const answer = { id: ANSWER, dir: 'them', reply_to: ASKED, body: '改好了。運費照 12 月的價目換成新價格，總金額重新算過。', created_at: '2026-12-31T01:02:00Z' }
+const HERE = { window_name: '測試機', old_names: [], error: null, needs_login: false, has_node: true, last_login: null, shot: false, poll_ms: 600000, roster_ms: 600000, version: '0.0.0' }
+Object.assign(HEADS, { far: ['正在改「報價單.xlsx」', '第 3 步・1 小時 2 分'], cut: ['剛才在改「報價單.xlsx」', '連線中斷，連上後接著顯示'] })
+const FAR = { node: 'P', partner_id: PID('P', 'demo'), all: true, runs: [{ ...RUNS.going, age: 3_725_000 }] }
 
 const source = mode => `(async () => {
   try {
@@ -81,7 +82,7 @@ export default {
     if (!mode) return undefined
     if (mode === 'far' || mode === 'cut') {
       return {
-        startup_info: { ...HERE, node: 'M1' }, partner_doing_watch: { reached: true }, relay_chat_history: { messages: [asked] },
+        startup_info: { ...HERE, node: 'M1' }, partner_doing: { by: 'partnerId', values: {}, fallback: [] }, partner_doing_watch: { reached: true }, relay_chat_history: { messages: [asked] },
         relay_list: { members: [{ id: 'P', name: '辦公室', agents: [{ name: 'demo', status: 'busy', cwd_label: 'demo', engine: 'gemini' }] }] },
       }
     }

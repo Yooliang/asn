@@ -263,13 +263,8 @@ mod partner_cmds;
 #[cfg(desktop)]
 #[path = "lib/live_partner.rs"]
 mod live_partner;
-#[cfg(feature = "gui")]
-#[path = "lib/doing_watch.rs"]
-mod doing_watch;
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[path = "lib/doing_cmds.rs"]
-mod doing_cmds;
+#[path = "lib/doing_watch.rs"] #[cfg(feature = "gui")] mod doing_watch;
+#[path = "lib/doing_cmds.rs"] #[cfg(all(desktop, feature = "gui"))] mod doing_cmds;
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[path = "lib/usage_cmds.rs"]
