@@ -17,8 +17,8 @@ export function remoteState(info) {
 
 export function createRemoteModelSwitcher({ api, run = runPartnerOp } = {}) {
   return {
-    async query(friend, cancelled) {
-      const v = await run(api, friend, 'info', {}, { cancelled })
+    async query(friend, { signal } = {}) {
+      const v = await run(api, friend, 'info', {}, { cancelled: () => signal?.aborted === true })
       if (v?.phase === 'done' && v.result) return remoteState(v.result)
       return { state: 'none', reason: bareReason(String(v?.text || t('model.remote_unread'))), choices: null }
     },
