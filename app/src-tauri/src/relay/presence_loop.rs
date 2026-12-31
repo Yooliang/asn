@@ -95,13 +95,13 @@ pub async fn refuse_remote_requests(r: &Relay) {
     }
 }
 
-/// 無視窗版啟動在線回報（run 與 run_inbox 都呼叫）；停止時對回傳的把手 abort。
-/// 每次回報後先讓 `on_report` 做事（接更新請求），再回掉安裝請求
 pub fn spawn_headless<F, Fut>(r: std::sync::Arc<Relay>, mut on_report: F) -> crate::rt::JoinHandle<()>
 where
     F: FnMut() -> Fut + Send + 'static,
     Fut: std::future::Future<Output = ()> + Send,
 {
+    #[cfg(desktop)]
+    crate::launch::codex_open::own_provider::tell_other_devices(&r);
     crate::rt::spawn(async move {
         let every = Duration::from_millis(crate::env_ms("ASN_PRESENCE_MS", PRESENCE_EVERY_MS));
         presence_loop(&r, env!("CARGO_PKG_VERSION"), Duration::from_secs(2), every, || {
