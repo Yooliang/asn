@@ -446,7 +446,6 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
     }
 }
 
-/// 門鈴：取得頻道後連 Realtime，響鈴就喚醒主迴圈（沒有 anon 金鑰時呼叫端不要叫這個，只剩補拉）
 pub fn spawn_bell(relay: Arc<Relay>, url: String, wake: Arc<Notify>, inflow: Arc<link::Inflow>, log: Arc<BridgeLog>) -> crate::rt::JoinHandle<()> {
     crate::rt::spawn(async move {
         let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| log.line(&format!("whoami failed: {e}"))).await;
