@@ -36,9 +36,8 @@ const REPORT_KEEP_MS: i64 = 60 * 60_000;
 const BUCKET_FIVE: &str = "gemini-5h";
 const BUCKET_WEEK: &str = "gemini-weekly";
 
-/// `~/.asn/<檔名>`：Gemini 額度的各個檔（額度、已看到的視窗、記錄）都放在這裡，子模組 `seen` 也用
 fn asn_file(home: &Path, file: &str) -> PathBuf {
-    home.join(".asn").join(file)
+    crate::home::system_item(home, file)
 }
 pub fn path(home: &Path) -> PathBuf {
     asn_file(home, FILE)

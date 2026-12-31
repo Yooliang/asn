@@ -6,6 +6,8 @@ use std::collections::HashMap;
 use std::path::Path;
 use tokio::sync::mpsc::UnboundedReceiver;
 
+mod service_9254;
+
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -130,6 +132,10 @@ impl Drop for AH {
 }
 
 async fn aboot(members: Value, env: &[(&str, &str)]) -> AH {
+    boot_as("aegis", "ASN_AEGIS_URL", members, env).await
+}
+
+async fn boot_as(spec: &str, url_key: &str, members: Value, env: &[(&str, &str)]) -> AH {
     let fr = FakeRelay::start();
     let ag = FakeAegis::start(members);
     let work = tempfile::tempdir().unwrap();
@@ -137,7 +143,7 @@ async fn aboot(members: Value, env: &[(&str, &str)]) -> AH {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let logs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![]));
     let l2 = logs.clone();
-    let mut e: Vec<(String, String)> = vec![("ASN_AEGIS_URL".into(), ag.url.clone())];
+    let mut e: Vec<(String, String)> = vec![(url_key.into(), ag.url.clone())];
     e.extend(env.iter().map(|(k, v)| (k.to_string(), v.to_string())));
     let ctx = EngineCtx {
         log: Arc::new(move |m| l2.lock().unwrap().push(m)),
@@ -151,10 +157,10 @@ async fn aboot(members: Value, env: &[(&str, &str)]) -> AH {
         data_dir: None,
         handoff_dir: None,
     };
-    let set = engines::build(&ctx, Some("aegis")).expect("有載入 aegis 引擎");
+    let set = engines::build(&ctx, Some(spec)).expect("有載入指定的引擎");
     let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), now());
-    core.cfg.engine_only = true; // Aegis 主機的跑法：沒有本人視窗，說明文字由引擎給
-    core.cfg.default_agent.clear(); // 測試用設定預設指到 T-甲；Aegis 機沒有設，改由引擎的預設成員接
+    core.cfg.engine_only = true;
+    core.cfg.default_agent.clear();
     core.set_engines(set.clone());
     set.start();
     set.refresh_all().await;
@@ -238,7 +244,7 @@ fn 向量_震動拆分與_node_版逐字相同() {
     let cases = v["nudge_split"].as_array().unwrap();
     assert!(cases.len() >= 10);
     for c in cases {
-        let got = super::super::engines::aegis::split_nudge_answer(c["answer"].as_str().unwrap(), c["name"].as_str().unwrap());
+        let got = super::super::engines::service::split_nudge_answer(c["answer"].as_str().unwrap(), c["name"].as_str().unwrap());
         let want = c["split"].as_object().map(|o| (o["nudge"].as_str().unwrap().to_string(), o["rest"].as_str().unwrap().to_string()));
         assert_eq!(got, want, "{}", c["answer"]);
     }
@@ -246,7 +252,7 @@ fn 向量_震動拆分與_node_版逐字相同() {
 
 #[test]
 fn 向量_設定讀取_新名優先_舊名照認_與_node_版相同() {
-    use super::super::engines::aegis::AegisCfg;
+    use super::super::engines::service::ServiceCfg;
     let v = vectors();
     let cases = v["env_config"].as_array().unwrap();
     assert!(cases.len() >= 5);
@@ -254,7 +260,9 @@ fn 向量_設定讀取_新名優先_舊名照認_與_node_版相同() {
         let env: Vec<(String, String)> = c["env"].as_object().unwrap().iter().map(|(k, x)| (k.clone(), x.as_str().unwrap().to_string())).collect();
         let e = &c["expect"];
         let s = |k: &str| e[k].as_str().unwrap().to_string();
-        let want = AegisCfg {
+        let want = ServiceCfg {
+            engine: "aegis".into(),
+            name: "Aegis".into(),
             url: s("url"),
             from_member: s("from_member"),
             allow: e["allow"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect(),
@@ -263,7 +271,7 @@ fn 向量_設定讀取_新名優先_舊名照認_與_node_版相同() {
             ask_timeout_ms: e["ask_timeout_ms"].as_u64().unwrap(),
             retry_ms: e["retry_ms"].as_u64().unwrap(),
         };
-        assert_eq!(AegisCfg::from_env(&env), want, "{}", c["case"]);
+        assert_eq!(ServiceCfg::legacy_from_env(&env), want, "{}", c["case"]);
     }
 }
 
