@@ -125,4 +125,6 @@ fn _9228_快取另外算或含在輸入裡都不重複_對不起來不記() {
 fn _9228_兩種欄位都有_照原本那一種_只算一次() {
     let both = serde_json::json!({ "usage": { "inputTokens": 9, "outputTokens": 1, "totalTokens": 10 }, "_meta": { "usage": { "inputTokens": 9, "outputTokens": 1, "cachedReadTokens": 4 } } });
     assert_eq!(answered(both), Some(Spent { input: 5, output: 1, cache_write: 0, cache_read: 4 }));
+    let broken = serde_json::json!({ "usage": { "inputTokens": 9, "outputTokens": 1, "totalTokens": 10 }, "_meta": { "usage": { "inputTokens": "9" } } });
+    assert_eq!(answered(broken), None, "原本那一種讀不懂，不拿另一種來猜");
 }
