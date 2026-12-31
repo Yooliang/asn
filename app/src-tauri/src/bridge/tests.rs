@@ -406,7 +406,7 @@ impl FakeRelay {
         self.st.lock().unwrap().wait_notices.clone()
     }
     fn sent(&self) -> Vec<Value> {
-        self.st.lock().unwrap().sent.clone()
+        { let s = self.st.lock().unwrap(); [s.sent.clone(), s.dm.posts_as_letters()].concat() }
     }
     fn rosters(&self) -> Vec<Value> {
         self.st.lock().unwrap().rosters.clone()

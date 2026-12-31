@@ -253,6 +253,7 @@ struct Inner {
     max_mail_chars: usize,
     open_talks: Mutex<Vec<super::codex_shared::Talk>>,
     exists_only: bool,
+    moves_mail: bool,
     allow_full_access: bool,
     reply_note: bool,
     skip_version: bool,
@@ -265,6 +266,7 @@ struct Inner {
     saved: Mutex<String>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
+    login: Mutex<Option<login::Stamp>>,
     live: Mutex<Option<Rpc>>,
     reader_login: Mutex<Option<std::time::SystemTime>>,
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<mail_hold::Letter>>>,
@@ -299,6 +301,7 @@ impl CodexEngine {
             outstanding_max_ms: num(&env, "ASN_CODEX_OUTSTANDING_MAX_MS", OUTSTANDING_MAX_MS),
             drain_warn_ms: num(&env, "ASN_CODEX_DRAIN_WARN_MS", 180_000),
             max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize,
+            moves_mail: crate::launch::codex_open::desk::manage_on(),
             exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists"),
             allow_full_access: flag(ALLOW_FULL_ACCESS).as_deref() == Some("1"),
             reply_note: flag("ASN_CODEX_REPLY_NOTE").as_deref() != Some("0"),
@@ -313,6 +316,7 @@ impl CodexEngine {
             saved: Mutex::new(String::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
+            login: Mutex::new(None),
             live: Mutex::new(None),
             reader_login: Mutex::new(None),
             queue_tx: Mutex::new(None),
@@ -400,6 +404,7 @@ impl Inner {
         if !force && steady_ms().saturating_sub(cur.t) < self.health_ttl_ms {
             return cur;
         }
+        self.renew_reader_after_login().await;
         let mut next = Health { t: steady_ms(), ok: true, ..Default::default() };
         match self.account(force).await {
             Err(e) => {
@@ -613,7 +618,7 @@ impl Inner {
             return self.fail(&id, format!("排進 Codex 佇列失敗：{}", e.chars().take(200).collect::<String>()));
         }
         let _ = self.ctx.events.send(EngineEvent::Sent(id.clone()));
-        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), ..Out::default() });
+        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), text: Some(text), ..Out::default() });
         self.save_outstanding();
         self.start_polling();
     }
@@ -650,6 +655,9 @@ impl Inner {
                     None => continue,
                 };
                 let Some(t) = turns.iter().find(|x| has_mark(&user_text_of(x), &id)) else {
+                    if self.moves_mail && held_since.is_none() && self.sent_on(&id) {
+                        continue;
+                    }
                     let mut g = self.outstanding.lock().unwrap();
                     if let Some(o) = g.get_mut(&id) {
                         if let Some(hold) = o.hold(turns.first(), held_since, now, self.drain_warn_ms) {
