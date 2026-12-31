@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { host, setHost } from '../../ui/lib/core/host.mjs'
 import { desktopExtras } from '../../ui/lib/core/tauri.mjs'
-import { PID, flush, offer, own1, remoteRow, rounds, start, theirs } from '../helpers/desk-ask-rig.mjs'
+import { flush, mine2, offer, own1, PID, PID2, remoteRow, rounds, start, theirs } from '../helpers/desk-ask-rig.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { ARM_MS, WATCH_MS, normalizeList } from '../../ui/lib/notice/perm-ask.mjs'
 import { LOCAL_ASK_MS } from '../../ui/lib/notice/desk-ask.mjs'
@@ -46,19 +46,35 @@ test('#8930 原本的按鈕先出、可以按；解讀好了才補上，按鈕�
 test('#8930 正按著一顆的時候解讀到了：先不動畫面，放開之後才補', async t => {
   const a = await opened(t)
   const { acts, view } = a.ask.askBody.value
-  acts.holdStart({ ...view.opts[0], hold: true })
   a.world.offer = { ...offer(), reading: READING }
-  a.ask.askBody.value.ask.armed = true
-  const hold = a.ask.askBody.value.holding
-  assert.equal(hold, 1)
-  const real = a.seen.offered.length
-  t.mock.timers.setTime?.(Date.now())
-  await flush()
-  assert.equal(a.ask.askBody.value.ask.cur.reading, null)
+  await a.tick(WATCH_MS - ARM_MS - 300)
+  const before = a.seen.offered.length
+  acts.holdStart({ ...view.opts[0], hold: true })
+  await a.tick(600)
+  assert.equal(a.ask.askBody.value.holding, 1, '還按著')
+  assert.ok(a.seen.offered.length > before, '按著的時候巡檢真的跑了一輪')
+  assert.deepEqual([a.ask.askBody.value.ask.cur.reading, a.ask.askBody.value.ask.armed], [null, true])
   acts.holdEnd()
   await a.tick(WATCH_MS)
-  assert.ok(a.seen.offered.length > real)
   assert.equal(a.ask.askBody.value.ask.cur.reading.plain, READING.plain)
+  assert.deepEqual(a.seen.chosen, [])
+})
+
+test('#8930 已經換看另一位的框，前一位的解讀才晚到：現在這個框的按鈕不停下來', async t => {
+  const a = await opened(t)
+  const quick = a.local.offer, late = []
+  a.local.offer = id => (id === PID ? new Promise(done => late.push(done)) : quick(id))
+  a.world.offers = { [PID2]: { ...offer(), hash: 'b'.repeat(64) } }
+  await a.tick(WATCH_MS)
+  assert.ok(late.length > 0)
+  await a.show(mine2)
+  await a.tick(LOCAL_ASK_MS)
+  await a.tick(ARM_MS)
+  const now = a.ask.askBody.value.ask.cur
+  assert.deepEqual([now.partnerId, a.ask.askBody.value.ask.armed], [PID2, true])
+  for (const done of late) done({ ...offer(), reading: READING })
+  await flush()
+  assert.deepEqual([a.ask.askBody.value.ask.armed, now.reading], [true, null])
 })
 
 test('#8930 別台夥伴的框（手機、別台電腦）：後台晚一點才帶解讀，同一筆補上，選項不變', async t => {
