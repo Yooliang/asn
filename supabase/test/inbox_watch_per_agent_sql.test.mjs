@@ -51,8 +51,7 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U = 'aaaaaaaa-0000-0000-0000-00000000000a'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, machine text, kind text, platform text, status text default 'active', owner_user uuid,
       tenant_id uuid, last_seen_at timestamptz, inbox_hold_until timestamptz);
     create table relay.messages(id uuid primary key default gen_random_uuid(), from_node text, from_agent text, to_node text, to_agent text, body text,
@@ -70,10 +69,10 @@ async function boot() {
     insert into relay.nodes(id, name, owner_user, last_seen_at) values ('PC', '工作機', '${U}', now());
     -- 舊的列：遷移前就有的狀態與紀錄
     insert into relay.inbox_watch(node, state) values ('PC', 'ok');
-    insert into relay.inbox_watch_log(node, from_state, to_state, note, cnt) values ('PC', 'ok', 'stuck', 'marked', 1);`)
-  await db.exec(mig)
+    insert into relay.inbox_watch_log(node, from_state, to_state, note, cnt) values ('PC', 'ok', 'stuck', 'marked', 1);`]
+  steps.push(mig)
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
-  // 代理 ag 曾在 ackedAgo 之前確認過一封信（＝存在的代理）
   const known = (ag, ackedAgo = '1 minute') => db.query(
     "insert into relay.messages(from_node, to_node, to_agent, body, created_at, acked_at) values ('S', 'PC', $1, 'b', now() - $2::interval - interval '1 minute', now() - $2::interval)", [ag, ackedAgo])
   const unacked = (ag, ago, n = 1) => db.query(

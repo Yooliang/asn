@@ -485,3 +485,15 @@ fn _8607_同一輪監看_有人看畫面的那一版_沒對話的視窗過了前
 }
 
 include!("term_screen_loop_tests.rs");
+
+#[test]
+fn _8930_別家的視窗出現一樣的字_不進換帳號那條自動按鍵的路() {
+    let _queue = queue_guard();
+    use crate::launch::auto_continue as auto;
+    let rig = permission_rig();
+    rig.svc.inner.lock().unwrap().sessions.iter_mut().for_each(|s| s.kind = "window".into());
+    *rig.runner.inner.screen.borrow_mut() = menu();
+    let mut watch = super::super::super::screen_loop::ScreenLoop::new(true, None, None);
+    [false, true].into_iter().zip([1_000_000, 1_060_000]).for_each(|(prompts, now)| drop(watch.tick(&rig.svc, now, prompts, None, &|_, _| {})));
+    assert!(auto::take_asks().is_empty() && auto::take_notices().is_empty() && sent(&rig).is_empty());
+}

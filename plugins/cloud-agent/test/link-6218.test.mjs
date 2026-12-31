@@ -22,7 +22,7 @@ const settled = async w => {
   return conn
 }
 
-const STARTUP = ['ack', 'asn_presence', 'inbox', 'partner_claim', 'partner_sync', 'room_list', 'roster', 'whoami']
+const STARTUP = ['ack', 'asn_presence', 'inbox', 'partner_claim', 'partner_op_pending', 'partner_sync', 'room_list', 'roster', 'whoami']
 const SLOW_ROOMS = { 'recv.mjs': code => code.replace('async function roomList() {\n', '$&  await new Promise(done => setTimeout(done, 900))\n') }
 for (const [value, edit] of [[undefined, {}], ['0', {}], ['true', {}], ['true', SLOW_ROOMS]]) {
   run(`#6218 旗標沒開（${value ?? '沒設'}${edit === SLOW_ROOMS ? '，#8963 機器慢、群組名單晚點才問' : ''}）：不換憑證、不連常駐層、不寫游標，連線層的檔沒放也照常收信`, { env: value ? { ASN_CLOUD_LINK: value } : {}, omit: LINK_CODE, edit }, async w => {

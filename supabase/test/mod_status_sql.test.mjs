@@ -30,16 +30,16 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', can_invite boolean default true, can_roster boolean default true,
       name text, kind text, machine text, avatar text, avatar_updated_at timestamptz, last_seen_at timestamptz default now());
     create table relay.roster(node text, name text, status text, cwd_label text, detail text, engine text, context_pct smallint, seen_at timestamptz default now(), primary key (node, name));
     create table relay.asn_presence(node text, window_name text, version text, status text, psm text, updated_at timestamptz default now());
     create table relay.partners(node text, current_name text, partner_id text);
     create table relay.partner_archives(tenant_id uuid, key text);
-    insert into relay.nodes(id, tenant_id, name) values ('H', '${T1}', '家用機'), ('W', '${T1}', '工作機');`)
-  await db.exec(mig)
+    insert into relay.nodes(id, tenant_id, name) values ('H', '${T1}', '家用機'), ('W', '${T1}', '工作機');`]
+  steps.push(mig)
+  const db = track(await PGlite.after(steps))
   return db
 }
 const setMod = async (db, node, m) => (await db.query('select public.asn_relay_set_claude_mod($1, $2::jsonb) r', [node, JSON.stringify(m)])).rows[0].r
