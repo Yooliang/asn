@@ -113,6 +113,10 @@ impl PartnerOps {
         same_name(shown, asked)
     }
 
+    pub(crate) fn any_called(shown: &[String], asked: &str) -> bool {
+        shown.iter().any(|s| Self::window_called(s, asked))
+    }
+
     pub(super) fn relabel_if_ok(&self, op: &Op, old: &str, r: OpResult) -> OpResult {
         if r.status == "ok" {
             self.env.relabel_terminal(old, &op.new_name);
