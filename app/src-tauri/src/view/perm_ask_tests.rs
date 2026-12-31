@@ -258,7 +258,7 @@ async fn _5059_每輪掃完照這台建成過的詢問卡整份公布_上一輪�
     let d = tempfile::tempdir().unwrap();
     let terms = std::sync::Arc::new(crate::launch::term::live_for_test(d.path()));
     let relay = crate::relay::Relay::new("http://127.0.0.1:1/relay".into(), "fake-test-key".into(), "T".into(), "T-ASN".into());
-    assert!(!super::live::tick(&relay, &terms, d.path(), &mut t, false).await, "這輪不領取");
+    assert!(!super::live::tick(&relay, &terms, d.path(), &mut t, Vec::new(), false).await, "這輪不領取");
     assert!(asked(made), "這台建成過詢問卡的要公布，卡住提示才不重複補（框不見要連三輪才撤，這一輪還算）");
     assert!(!asked(gone), "公布是整份換掉，上一輪的不留");
 }

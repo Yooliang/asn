@@ -376,23 +376,23 @@ async fn 開窗或換班做到一半先等_做完才換檔並要求重啟() {
 #[tokio::test]
 async fn 剛換上的新版沒在時限內回報就到點處理_回報過就不處理() {
     let d = tempfile::tempdir().unwrap();
-    let nobody = relay("http://127.0.0.1:1/relay".into());
-    let run = |within: u64| {
+    let r = relay("http://127.0.0.1:1/relay".into());
+    let run = |within: Duration| {
         std::fs::write(d.path().join(PENDING), mark("1.0.0", "2.0.0")).unwrap();
         let install = Install::at(d.path().join("asn-bridge"), "2.0.0");
         let (tx, rx) = std::sync::mpsc::channel();
-        install.watch(Duration::from_millis(within), move || tx.send(()).unwrap());
+        install.watch(within, move || tx.send(()).unwrap());
         (install, rx)
     };
-    let (_install, rx) = run(150);
+    let (_i, rx) = run(Duration::from_millis(150));
     assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok(), "沒回報就到點");
-    let (install, rx) = run(1000);
-    install.after_report(&nobody).await;
+    let (install, rx) = run(Duration::from_secs(1));
+    install.after_report(&r).await;
     assert!(rx.recv_timeout(Duration::from_millis(1500)).is_err(), "回報過就不處理");
     let install = Install::at(d.path().join("asn-bridge"), "2.0.0");
     let (tx, rx) = std::sync::mpsc::channel();
     install.watch(Duration::ZERO, move || tx.send(()).unwrap());
-    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "沒有記號（平常的啟動）不限時");
+    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "平常的啟動不限時");
 }
 
 #[tokio::test]
