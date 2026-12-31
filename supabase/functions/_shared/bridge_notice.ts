@@ -38,7 +38,7 @@ const STATUS: Record<string, number> = {
 export async function handleBridgeNotice(deps: BridgeNoticeDeps, node: string, raw: unknown): Promise<{ status: number; body: Record<string, unknown>; ownerMail?: string }> {
   const p = parseBridgeNotice(raw);
   if (!p) return { status: 400, body: { error: "bad_request" } };
-  const { data, error } = await deps.rpc("asn_relay_send_bridge_notice", { p_node: node, p_reply_to: p.replyTo, p_body: p.body, ...(p.to && { p_to_node: p.to.node, p_to_agent: p.to.agent }) });
+  const { data, error } = await deps.rpc("asn_relay_send_bridge_notice", { p_node: node, p_reply_to: p.replyTo, p_body: p.body, ...(p.to && { p_to_node: p.to.node, p_to_desk: p.to.agent }) });
   if (error) {
     console.error(error);
     return { status: 500, body: { error: "internal" } };

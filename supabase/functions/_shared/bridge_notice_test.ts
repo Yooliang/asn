@@ -30,13 +30,13 @@ Deno.test("寄件名、kind 由用戶端帶來也不會傳進資料庫；收件�
   const t = deps({ ok: true, notify: "sent", id: ID, bell_topics: ["b1"] });
   const r = await handleBridgeNotice(t.d, "N", { reply_to: ID, body: "內文", to_node: "X", to_agent: "Y", from_agent: "ASN 通知", kind: "notice:login", p_kind: "x" });
   assertEquals(r.status, 200);
-  assertEquals(t.calls, [{ fn: "asn_relay_send_bridge_notice", args: { p_node: "N", p_reply_to: ID, p_body: "內文", p_to_node: "X", p_to_agent: "Y" } }]);
+  assertEquals(t.calls, [{ fn: "asn_relay_send_bridge_notice", args: { p_node: "N", p_reply_to: ID, p_body: "內文", p_to_node: "X", p_to_desk: "Y" } }]);
   const old = deps({ ok: true, notify: "sent" });
   await handleBridgeNotice(old.d, "N", { reply_to: ID, body: "內文" });
   assertEquals(old.calls[0].args, { p_node: "N", p_reply_to: ID, p_body: "內文" }, "沒帶收件人就跟以前一樣，資料庫還沒更新也收得下");
   const bare = deps({ ok: true, notify: "sent" });
   await handleBridgeNotice(bare.d, "N", { reply_to: "", body: "內文", to_node: "X" });
-  assertEquals(bare.calls[0].args, { p_node: "N", p_reply_to: null, p_body: "內文", p_to_node: "X", p_to_agent: null }, "沒有原信編號");
+  assertEquals(bare.calls[0].args, { p_node: "N", p_reply_to: null, p_body: "內文", p_to_node: "X", p_to_desk: null }, "沒有原信編號");
 });
 
 Deno.test("寄出：敲每個門鈴（去重）；處理函式自己不推播（要不要推由 index 依資料庫取用結果決定）", async () => {

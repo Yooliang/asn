@@ -4,7 +4,7 @@ set local lock_timeout = '5s';
 
 drop function if exists public.asn_relay_send_bridge_notice(text, uuid, text);
 
-create or replace function public.asn_relay_send_bridge_notice(p_node text, p_reply_to uuid, p_body text, p_to_node text default null::text, p_to_agent text default null::text)
+create or replace function public.asn_relay_send_bridge_notice(p_node text, p_reply_to uuid, p_body text, p_to_node text default null::text, p_to_desk text default null::text)
  returns jsonb
  language plpgsql
  security definer
@@ -54,7 +54,7 @@ begin
   elsif p_to_node is not null then
     v_reply := p_reply_to;
     r.from_node := p_to_node;
-    r.from_agent := p_to_agent;
+    r.from_agent := p_to_desk;
   end if;
   if r.from_node is null then
     return jsonb_build_object('error', 'no_origin');
