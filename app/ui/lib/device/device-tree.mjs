@@ -125,7 +125,6 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       const via = k === 'pi' ? piBackends(mine) : []
       // 有 Gemini 但列表裡沒有它的帳號：還沒讀到額度，提示開 Gemini 視窗
       const note = k === 'gemini' && !list.length ? { note: ROSTER_TEXT.geminiOff } : {}
-      // 這一家在這台的狀態（已登入／登入失效／已安裝還沒登入／沒登入／未安裝／還沒收到回報）：給「設備」頁用，帳號頁不看
       const st = vendorState({ isSelf, rep, accounts: list, installed: installedOf(k), now })
       const action = installAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state })
       const login = loginAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state, caps: machines[node]?.caps ?? null, own: profilesOf(launchers[node])?.find(p => p?.id === k)?.login ?? '' })

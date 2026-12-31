@@ -29,7 +29,6 @@ const PUB_LEN: usize = 32;
 const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
 const BLOB_V: u8 = 1;
-/// 密文：版本(1) + 代碼到期 unix 秒(8，大端) + nonce(12) + 加密後明文 + 驗證標籤(16)
 pub const CIPHER_BYTES: usize = 1 + 8 + NONCE_LEN + PLAIN_LEN + TAG_LEN;
 
 pub const CODEX_LOGIN_HOSTS: [&str; 1] = ["auth.openai.com"];

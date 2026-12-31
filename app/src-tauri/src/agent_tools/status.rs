@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// 查到的最新版記這麼久（只在使用者按「重新檢查」時略過）
 pub const LATEST_TTL: Duration = Duration::from_secs(6 * 3600);
 pub const LATEST_FAIL_TTL: Duration = Duration::from_secs(60);
 pub(super) const LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
