@@ -202,7 +202,7 @@ test('poll.py 改名、換廠牌、重新加入成另一個節點：都還在名
   assert.deepEqual(await go({ ASN_CLOUD_NAMES: '乙', ASN_CLOUD_ENGINE: 'grok' }), { now: [['乙', id, 'grok']], old: [] })
   asked = []
   await go({ ASN_CLOUD_NAMES: '乙', ASN_CLOUD_ENGINE: 'grok' })
-  assert.equal(asked.filter(q => /^partner_/.test(q.action)).length, 0, '沒變就不再登記')
+  assert.equal(asked.filter(q => /^partner_(claim|sync)$/.test(q.action)).length, 0, '沒變就不再登記')
 
   const file = path.join(d, 'partner.json')
   fs.writeFileSync(file, JSON.stringify({ name: '甲', partner_id: id, engine: 'grok' }))

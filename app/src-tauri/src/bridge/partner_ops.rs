@@ -184,8 +184,18 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
-    /// 讀畫面（背景工作）對這一位的視窗目前判斷的畫面代號，只認 trust／bypass_warning；逾時訊息用它講清楚卡在哪。
-    /// 照夥伴代號找，同名的別位不會混進來。預設沒有
+    fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> {
+        Vec::new()
+    }
+    fn other_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> {
+        Vec::new()
+    }
+    fn stop_other_pane(&self, id: &str) -> Result<(), String> {
+        Err(format!("no terminal service for {id}"))
+    }
+    fn stop_pane(&self, id: &str) -> Result<(), String> {
+        Err(format!("no terminal service for {id}"))
+    }
     fn screen_code(&self, _partner: &PartnerId) -> Option<&'static str> {
         None
     }
@@ -273,6 +283,22 @@ impl OpsEnv for SystemOpsEnv {
             let _ = session;
             Vec::new()
         }
+    }
+    #[cfg(desktop)]
+    fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> {
+        crate::launch::term::partner_rows().into_iter().filter(|p| p.mux).collect()
+    }
+    #[cfg(desktop)]
+    fn other_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> {
+        crate::launch::term::other_ai_rows()
+    }
+    #[cfg(desktop)]
+    fn stop_other_pane(&self, id: &str) -> Result<(), String> {
+        crate::launch::term::stop_other_ai(id)
+    }
+    #[cfg(desktop)]
+    fn stop_pane(&self, id: &str) -> Result<(), String> {
+        crate::launch::term::stop_mux_partner(id)
     }
     fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
         crate::launch::stuck_notice::current_code(partner)
@@ -682,6 +708,7 @@ mod handoff_wait;
 mod handover;
 mod inherit;
 mod launch_inherit;
+pub(crate) mod logout;
 mod pi_queue;
 mod restart_left;
 mod slash_wait;
