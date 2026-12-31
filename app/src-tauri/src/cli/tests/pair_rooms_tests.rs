@@ -175,3 +175,38 @@ fn _9411_這台還不知道自己的編號_就照名單認自己() {
     let (_, out, _) = go(&f.env, &["room", "--rooms"], "");
     assert!(out.contains(ROOM) && out.contains(OWNER) && !out.contains(THEIRS), "{out}");
 }
+
+#[test]
+fn _9412_查人順便開房間_只剩一位又還沒有房間才開_編號接在那一列後面() {
+    for (who, row, ask) in [("阿波", format!("T/阿波\t在線\t家用機（本機）\t{BO}\t{ROOM}\n"), json!({ "partner_id": BO })), ("另一位", format!("C/另一位\t在線\t雲\t{ROOM}\n"), json!({ "node": "C", "agent": "另一位" }))] {
+        let b = server(opened);
+        assert_eq!(go(&window(&b.url()).env, &["who", who, "--open-room"], ""), (0, row, String::new()));
+        let mut sent = b.of("pair_open")[0].json();
+        assert_eq!(sent.as_object_mut().unwrap().remove("from_agent"), Some(json!("T-視窗甲")));
+        assert_eq!(sent, ask);
+    }
+    let b = server(opened);
+    let f = window(&b.url());
+    let (_, out, _) = go(&f.env, &["who", "阿紅", "--open-room"], "");
+    assert_eq!(out, format!("W/阿紅\t在線\t公司機\t{AH}\t{ROOM}\n"), "已經有房間就用那一間");
+    let (_, out, _) = go(&f.env, &["who", "查無此人", "--open-room"], "");
+    assert_eq!(out, "沒有符合的夥伴\n");
+    let (c, out, _) = go(&f.env, &["who", "阿", "--open-room"], "");
+    assert!(c == 0 && out.contains("T/阿波") && out.contains("W/阿紅") && out.ends_with("只剩一位時再開。\n"), "{c} {out}");
+    assert!(b.of("pair_open").is_empty());
+}
+
+#[test]
+fn _9412_房間沒開成_那一列照列_原因接在後面_json_不混進去() {
+    let b = server(|_| Resp::json(409, json!({ "error": "same_identity" })));
+    let f = window(&b.url());
+    let (c, out, _) = go(&f.env, &["who", "阿波", "--open-room"], "");
+    assert!(c == 0 && out.starts_with(&format!("T/阿波\t在線\t家用機（本機）\t{BO}\n")) && out.contains("這是你自己"), "{c} {out}");
+    let (_, out, err) = go(&f.env, &["who", "阿波", "--open-room", "--json"], "");
+    assert_eq!(serde_json::from_str::<Value>(out.trim()).unwrap()[0]["room"], Value::Null);
+    assert!(err.contains("這是你自己"), "{err}");
+    let f = fx(&b.url(), None);
+    let before = b.of("pair_open").len();
+    let (c, out, _) = go(&f.env, &["who", "阿波", "--open-room"], "");
+    assert!(c == 0 && out.lines().count() >= 2 && b.of("pair_open").len() == before, "{c} {out}");
+}

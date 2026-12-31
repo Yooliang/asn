@@ -121,8 +121,9 @@
   "codex_mail.dash": "The message is only a dash, so it was not sent",
   "codex_mail.expects": "true if you need an answer, false if you are only telling them. A group never waits for an answer, so use false there",
   "codex_mail.files": "Paths of the files to attach. They must be inside the working folder",
-  "codex_mail.find": "Look up a partner's full address.",
+  "codex_mail.find": "Look up partners' full addresses, followed by the partner id (starts with p_) and the number of your one-to-one room with them (starts with dm-, only once opened). When sending, copy the room number into room; without one, copy the first column into to.",
   "codex_mail.find_name": "Part of the name. Leave it empty to list everyone",
+  "codex_mail.find_open": "Set to true to open the room when exactly one partner matches and has none yet; its number then appears at the end of that line",
   "codex_mail.group_files": "People from other accounts may be in the group, so this tool can't send files there; nothing was sent",
   "codex_mail.how": "ASN's tool for sending messages. You don't need it to answer a {mark} message: your final reply for the turn is sent back automatically. Use it in two cases only: the other side asked you to send them a file, or the user asked you to write to another partner.",
   "codex_mail.no_answer": "Can't answer Codex: {why}",
@@ -856,6 +857,7 @@
   "web.too_old": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later.",
   "who.empty": "The list is empty",
   "who.no_match": "No partner matches",
+  "who.open_many": "More than one partner matches, so no room was opened. Give a longer part of the name until only one is left.",
   "who.rooms_unread": "One-to-one room numbers could not be looked up this time. The other columns are unaffected.",
   "worker.sign_in_agy": "Run agy in a terminal and finish signing in with Google in the browser",
   "worker.sign_in_minimax": "On that computer, run mcode login in a terminal and follow the steps"

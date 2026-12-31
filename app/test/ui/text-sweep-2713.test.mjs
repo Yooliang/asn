@@ -172,6 +172,8 @@ const sharedTails = (tails, files) => tails.filter(t => files.filter(f => isTail
 
 const COPIED = '命令列印給 AI 看的話，編號要照抄進下一個指令'
 const ZH_HANT_ALLOW = Object.fromEntries([
+  'codex_mail.find',
+  'codex_mail.find_open',
   'codex_mail.room',
   'room.open_bad_peer',
   'room.open_line',

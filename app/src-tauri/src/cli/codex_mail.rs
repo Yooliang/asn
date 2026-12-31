@@ -95,7 +95,10 @@ fn tools() -> Value {
             "description": crate::i18n::fixed("zh-Hant", "codex_mail.find"),
             "inputSchema": {
                 "type": "object",
-                "properties": { "name": { "type": "string", "description": crate::i18n::fixed("zh-Hant", "codex_mail.find_name") } },
+                "properties": {
+                    "name": { "type": "string", "description": crate::i18n::fixed("zh-Hant", "codex_mail.find_name") },
+                    "open_room": { "type": "boolean", "description": crate::i18n::fixed("zh-Hant", "codex_mail.find_open") }
+                },
                 "additionalProperties": false
             }
         }
@@ -113,7 +116,7 @@ async fn call(params: &Value, env: &Env, place: &Place) -> Value {
             (Err(e), _) | (_, Err(e)) => Err(e),
         },
         FIND_TOOL => match find_args(input) {
-            Ok(argv) => who::main(&argv, env, &mut io).await,
+            Ok(argv) => who::list(&argv, env, &mut io, &|| codex_caller(env, place, thread_of(params))).await,
             Err(e) => Err(e),
         },
         other => Err(Fail::new(1, crate::i18n::text("zh-Hant", "codex_mail.no_tool", &[("name", other)]))),
@@ -158,11 +161,12 @@ fn text<'a>(input: &'a Value, key: &str) -> &'a str {
 }
 
 fn find_args(input: &Value) -> R<Vec<String>> {
-    match text(input, "name") {
-        "" => Ok(vec![]),
-        n if n.starts_with("--") => Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.bad_name"))),
-        n => Ok(vec![n.to_string()]),
+    let name = text(input, "name");
+    if name.starts_with("--") {
+        return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.bad_name")));
     }
+    let open = input.get("open_room") == Some(&Value::Bool(true));
+    Ok([Some(name).filter(|n| !n.is_empty()), open.then_some(who::OPEN_ROOM)].into_iter().flatten().map(String::from).collect())
 }
 
 pub fn send_args(input: &Value, work: &Path) -> R<Vec<String>> {

@@ -87,6 +87,10 @@ fn unclear(key_words: String) -> Fail {
     Fail::new(1, format!("{key_words}\n{}", i18n::text(LANG, "room.open_usage", &[])))
 }
 
+fn ask_of(row: &WhoRow) -> Value {
+    row.partner_id.as_ref().map_or_else(|| json!({ "node": row.node, "agent": row.name }), |id| json!({ "partner_id": id }))
+}
+
 async fn peer_of(rl: &Relay, want: &str) -> R<Value> {
     if want == "me" {
         return Ok(json!({ "person": true }));
@@ -105,7 +109,7 @@ async fn peer_of(rl: &Relay, want: &str) -> R<Value> {
     let there: Vec<WhoRow> = who_rows(&got["members"], node, "").into_iter().filter(|r| r.node == node).collect();
     match there.as_slice() {
         [] => Ok(json!({ "node": node })),
-        [only] => Ok(only.partner_id.as_ref().map_or_else(|| json!({ "node": node, "agent": only.name }), |id| json!({ "partner_id": id }))),
+        [only] => Ok(ask_of(only)),
         many => {
             let all: Vec<&str> = many.iter().map(|r| r.address.as_str()).collect();
             Err(unclear(i18n::text(LANG, "room.open_many", &[("all", &all.join("、"))])))
@@ -137,13 +141,28 @@ pub(super) fn wanted(argv: &[String]) -> R<Option<&str>> {
 }
 
 pub(super) async fn open(rl: &Relay, me: &Caller, want: &str, io: &mut Io<'_>) -> R<i32> {
-    let mut ask = peer_of(rl, want).await?;
+    let ask = peer_of(rl, want).await?;
+    io.outln(&opened(rl, me, ask).await?);
+    Ok(0)
+}
+
+async fn opened(rl: &Relay, me: &Caller, mut ask: Value) -> R<String> {
     ask["from_agent"] = json!(me.name);
     let got = match rl.api("pair_open", Some(ask)).await {
         Ok(got) => got,
         Err(e) => return Err(why_not(rl, e).await),
     };
-    let room = got["room"].as_str().filter(|r| valid_pair_room(r)).ok_or_else(|| backend("pair_open answered without a room".into()))?;
-    io.outln(room);
-    Ok(0)
+    got["room"].as_str().filter(|r| valid_pair_room(r)).map(String::from).ok_or_else(|| backend("pair_open answered without a room".into()))
+}
+
+pub(super) async fn open_only(rl: &Relay, me: &R<Caller>, rows: &mut [WhoRow]) -> R<()> {
+    match rows {
+        [] => Ok(()),
+        [only] if only.room.is_some() => Ok(()),
+        [only] => {
+            only.room = Some(opened(rl, me.as_ref().map_err(Clone::clone)?, ask_of(only)).await?);
+            Ok(())
+        }
+        _ => Err(Fail::new(1, i18n::text(LANG, "who.open_many", &[]))),
+    }
 }

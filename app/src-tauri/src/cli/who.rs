@@ -1,14 +1,16 @@
-use super::caller::{backend, find_caller, identity, relay};
+use super::caller::{backend, find_caller, identity, relay, Caller};
 use super::pair_rooms;
 use super::env::Env;
 use super::{Fail, Io, R};
 use serde_json::{json, Value};
 
+pub const OPEN_ROOM: &str = "--open-room";
+
 const USAGE: &str = "用法：
-  asn who [名字片段] [--json]
+  asn who [名字片段] [--json] [--open-room]
   列出所有夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦、用哪個帳號，最後是夥伴編號（p_…）和我跟他的一對一房間（dm-…，開過才有）。寄信時 --to 照第一欄寫。
   帳號那一欄：這台有帳號列表、又知道是哪個帳號時才有；額度看 asn quota。
-  名字片段：只列名字或位址含這段字的（不分大小寫）。--json：每位一個物件（address、node、name、online、device、receivable、background、here、account、partner_id、room；不知道的是 null）。";
+  名字片段：只列名字或位址含這段字的（不分大小寫）。--json：每位一個物件（address、node、name、online、device、receivable、background、here、account、partner_id、room；不知道的是 null）。--open-room：名單只剩一位、還沒有房間時順便開好，最後一欄就有編號。";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WhoRow {
@@ -66,7 +68,11 @@ pub fn who_line(r: &WhoRow) -> String {
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
-    let (mut json_out, mut filter) = (false, String::new());
+    list(argv, env, io, &|| find_caller(env, "查群組")).await
+}
+
+pub async fn list(argv: &[String], env: &Env, io: &mut Io<'_>, caller: &dyn Fn() -> R<Caller>) -> R<i32> {
+    let (mut json_out, mut open_room, mut filter) = (false, false, String::new());
     for a in argv {
         match a.as_str() {
             "--help" | "-h" => {
@@ -74,6 +80,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 return Ok(0);
             }
             "--json" => json_out = true,
+            OPEN_ROOM => open_room = true,
             s if s.starts_with("--") => return Err(Fail::new(1, format!("不認得的參數 {s}\n{}", USAGE))),
             s if filter.is_empty() => filter = s.to_string(),
             s => return Err(Fail::new(1, format!("名字片段只能給一個（多了 {s}）\n{}", USAGE))),
@@ -81,11 +88,11 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     let id = identity(env, true)?;
     let rl = relay(&id, "");
-    let me = find_caller(env, "查群組").ok();
+    let me = caller();
     let (r, pairs) = tokio::join!(rl.list(), async {
         match me {
-            Some(_) => rl.api("room_list", None).await,
-            None => Ok(Value::Null),
+            Ok(_) => rl.api("room_list", None).await,
+            Err(_) => Ok(Value::Null),
         }
     });
     let r = r.map_err(backend)?;
@@ -94,7 +101,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         rows.iter_mut().for_each(|row| row.account = super::quota::account_of(&book, &row.key).map(String::from));
     }
     match (&pairs, &me) {
-        (Ok(list), Some(me)) => {
+        (Ok(list), Ok(me)) => {
             let member = pair_rooms::listed_member(&r["members"], &id.node, me);
             rows.iter_mut().for_each(|row| row.room = pair_rooms::mine(list, &member).find(|p| pair_rooms::is_with(p, row)).and_then(|p| p["room"].as_str()).map(String::from))
         }
@@ -104,6 +111,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
         _ => {}
     }
+    let not_open = if open_room { pair_rooms::open_only(&rl, &me, &mut rows).await.err() } else { None };
     if json_out {
         let v: Vec<Value> = rows
             .iter()
@@ -116,6 +124,11 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         for r in &rows {
             io.outln(&who_line(r));
         }
+    }
+    match not_open {
+        Some(why) if json_out => io.errln(&why.msg),
+        Some(why) => io.outln(&why.msg),
+        None => {}
     }
     Ok(0)
 }

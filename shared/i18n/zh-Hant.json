@@ -119,8 +119,9 @@
   "codex_mail.dash": "內文只有一個 - 號，沒有寄出",
   "codex_mail.expects": "要等對方回信填 true，只是告知填 false；寄到群組不計時，填 false",
   "codex_mail.files": "要附的檔案路徑，只能是工作資料夾裡的檔案",
-  "codex_mail.find": "查夥伴的完整收件位址。",
+  "codex_mail.find": "查夥伴的完整收件位址，後面有夥伴編號（p_ 開頭），和你跟他的一對一房間編號（dm- 開頭，開過才有）。寄信時 room 照抄房間編號，沒有的話 to 照抄第一欄。",
   "codex_mail.find_name": "名字片段；留空列出全部",
+  "codex_mail.find_open": "填 true：查到的只有一位、又還沒有房間時順便開好，那一列最後就有房間編號",
   "codex_mail.group_files": "群組裡可能有別的帳號的人，這個工具不能把檔案傳進群組，沒有寄出",
   "codex_mail.how": "ASN 收發室的寄信工具。回覆 {mark} 不用這個工具：這一輪的最終回覆會自動寄回去。只有兩種情況才用：對方要你把檔案寄給他，或使用者要你主動寄信給別的夥伴。",
   "codex_mail.no_answer": "回不了 Codex：{why}",
@@ -848,6 +849,7 @@
   "web.too_old": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。",
   "who.empty": "名單上還沒有夥伴",
   "who.no_match": "沒有符合的夥伴",
+  "who.open_many": "符合的不只一位，沒有開房間。名字片段給長一點，只剩一位時再開。",
   "who.rooms_unread": "一對一房間編號這次查不到，其他欄位照常。",
   "worker.sign_in_agy": "請在終端機執行 agy 完成 Google 瀏覽器登入",
   "worker.sign_in_minimax": "請在那台電腦的終端機執行 mcode login，照畫面登入"
