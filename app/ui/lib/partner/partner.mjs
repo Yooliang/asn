@@ -6,12 +6,13 @@ import { stuckFromRow, stuckShortOf } from '../launch/stuck-where.mjs'
 import { NO_PROJECT_KEY, PROJECT_DIM } from '../roster/dims.mjs'
 import { NO_PROJECT_LABEL } from '../roster/projects.mjs'
 import { displayVendorKey, engineLabel } from '../roster/tabs.mjs'
+import { MUSE_CODE_ENGINE } from './partner-vendor.mjs'
 import { termUnnamed } from '../mobile/mobile-launch.mjs'
 
 export { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 
 export function defaultPartnerName(friends, profileId) {
-  const base = profileId === 'gemini' ? 'Gemini' : profileId === 'grok' ? 'Grok' : profileId === 'codex' ? 'Codex' : '夥伴'
+  const base = profileId === 'gemini' ? 'Gemini' : profileId === 'grok' ? 'Grok' : profileId === 'codex' ? 'Codex' : profileId === 'muse' ? 'Muse' : '夥伴'
   const re = new RegExp(`^${base}-(\\d+)$`)
   let max = 0
   for (const f of friends) {
@@ -37,7 +38,7 @@ export function pendingFriend({ node, device, name, profileId, mode, inTermServi
     launchMode: mode,
     launchInTermService: inTermService === true,
     launchSince: t0 ?? Date.now(),
-    engine: profileId === 'gemini' ? 'gemini' : profileId === 'grok' ? 'grok' : null,
+    engine: profileId === 'gemini' ? 'gemini' : profileId === 'grok' ? 'grok' : profileId === 'muse' ? MUSE_CODE_ENGINE : null,
   }
 }
 
