@@ -1,10 +1,9 @@
-use super::prompt::{cap_tail, clean_text, AnswerKey, ScreenPrompt};
-use super::{TermOption, PROMPT_TEXT_CHARS};
-use crate::text_clip::clip_chars;
+use crate::text_clip::clean_text;
+use crate::vendor_adapter::Menu;
 
-pub(in crate::launch) const EDGE: char = '┃';
+pub const EDGE: char = '┃';
 const PICK_FOOTERS: [&str; 2] = ["Tab:next option", "Tab:next answer"];
-pub(in crate::launch) const ASK_HINT: &str = "↑/↓ navigate";
+pub const ASK_HINT: &str = "↑/↓ navigate";
 const HINTS: [&str; 2] = ["←/→ widen/narrow scope", ASK_HINT];
 
 struct Row {
@@ -42,7 +41,7 @@ fn numbered(rows: &[Row]) -> impl Iterator<Item = (char, &Row)> {
     rows.iter().filter_map(|r| r.key.filter(char::is_ascii_digit).map(|k| (k, r)))
 }
 
-pub(super) fn grok_prompt(text: &str) -> Option<ScreenPrompt> {
+pub fn read(text: &str) -> Option<Menu> {
     let panel = panel(text)?;
     let first = panel.iter().position(|l| row(l).is_some())?;
     let rows: Vec<Row> = panel.iter().filter_map(|l| row(l)).collect();
@@ -50,21 +49,11 @@ pub(super) fn grok_prompt(text: &str) -> Option<ScreenPrompt> {
     if question.is_empty() {
         return None;
     }
-    let options: Vec<TermOption> = numbered(&rows).zip(1..).map(|((_, r), n)| TermOption { n, label: r.label.clone() }).collect();
+    let options: Vec<(char, String)> = numbered(&rows).map(|(key, r)| (key, r.label.clone())).collect();
     if options.is_empty() || rows.iter().any(|r| r.many) {
         let shown = panel.iter().map(|l| clean_text(l)).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
-        return Some(ScreenPrompt { kind: "unknown_prompt", text: cap_tail(&shown, PROMPT_TEXT_CHARS), options: Vec::new(), cursor: 0 });
+        return Some(Menu { text: shown, options: vec![], cursor: 0 });
     }
     let cursor = numbered(&rows).zip(1..).find(|((_, r), _)| r.chosen).map_or(1, |(_, n)| n);
-    Some(ScreenPrompt { kind: "menu", text: clip_chars(&question, PROMPT_TEXT_CHARS), options, cursor })
+    Some(Menu { text: question, options, cursor })
 }
-
-pub(super) fn grok_pick(text: &str, n: u32) -> Option<AnswerKey> {
-    let rows: Vec<Row> = panel(text)?.iter().filter_map(|l| row(l)).collect();
-    let key = numbered(&rows).nth(n.checked_sub(1)? as usize).map(|(k, _)| k)?;
-    Some(AnswerKey::Char(key))
-}
-
-#[cfg(test)]
-#[path = "grok_prompt_tests.rs"]
-mod tests;
