@@ -32,6 +32,7 @@ mod owner;
 mod room;
 mod secret;
 mod send;
+mod send_pair;
 mod site_cmd;
 mod status_cmd;
 mod term_caller;
