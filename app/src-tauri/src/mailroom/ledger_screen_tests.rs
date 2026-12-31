@@ -226,7 +226,15 @@ fn 登入憑證裡的人才算數_讀不懂就沒有人() {
 
 #[test]
 fn 亂數走一遍_帳本說有的那幾則_內文都和後台一樣() {
-    for seed in 1..=40u64 {
+    std::thread::scope(|s| {
+        for first in 1..=4u64 {
+            s.spawn(move || walk((first..=40).step_by(4)));
+        }
+    });
+}
+
+fn walk(seeds: impl Iterator<Item = u64>) {
+    for seed in seeds {
         let mut s = seed;
         let mut roll = |n: u64| {
             s = (s * 1_103_515_245 + 12_345) % 2_147_483_648;

@@ -170,6 +170,8 @@ jobs:
           npm test
 
       - name: 單元測試（Rust）
+        env:
+          RUST_TEST_THREADS: '16'
         run: |
           set -euo pipefail
           npm run test:rust

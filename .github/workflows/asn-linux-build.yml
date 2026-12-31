@@ -184,6 +184,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: 無畫面跑單元測試
+        env:
+          RUST_TEST_THREADS: '16'
         shell: bash
         run: |
           mapfile -t skips < <(tr -d '\r' < ../../ci/headless-test-skip.txt | grep -v '^[[:space:]]*#' | sed '/^[[:space:]]*$/d')
@@ -738,6 +740,8 @@ jobs:
         run: npm test
 
       - name: 單元測試（Rust）
+        env:
+          RUST_TEST_THREADS: '16'
         run: npm run test:rust
 
       - name: 系統金鑰庫整合測試（Linux）
