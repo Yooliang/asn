@@ -197,3 +197,17 @@ Deno.test("#8930 解讀：格式不對一律不收，不碰資料庫", async () 
   for (const bad of [{ id: "x", hash: H }, { id: ID, hash: "x" }]) assertEquals((await handlePermReqAction(m.deps, me, "perm_req_reading", { ...bad, reading: good }, null)).status, 400);
   assertEquals(m.calls, []);
 });
+
+Deno.test("#6449 建立：要打字的、按完要接著說的另外標在同一筆；格式不對的那幾項略過，框照樣建", async () => {
+  const typed = [{ n: 3, label: "Type your answer here" }];
+  const m = mk({ id: ID, expires_at: "t", bell_topics: ["bell"] });
+  const extra = { options_typed: [...typed, { n: 0, label: "a" }, { n: 4 }, { n: 5, label: " " }, null], tells_after: [2, "x", 99] };
+  assertEquals((await handlePermReqAction(m.deps, me, "perm_req_create", { ...ok, ...extra }, null)).status, 200);
+  assertEquals(m.calls.map((c) => c.fn), ["asn_relay_perm_req_create", "asn_relay_perm_req_marks"]);
+  assertEquals(m.calls[1].args, { p_node: me.id, p_id: ID, p_hash: H, p_marks: { typed, tells: [2] } });
+  for (const none of [{}, { options_typed: null, tells_after: 3 }, { options_typed: [], tells_after: [] }]) {
+    const plain = mk({ id: ID, expires_at: "t", bell_topics: [] });
+    await handlePermReqAction(plain.deps, me, "perm_req_create", { ...ok, ...none }, null);
+    assertEquals(plain.calls.length, 1, JSON.stringify(none));
+  }
+});
