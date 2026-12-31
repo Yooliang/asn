@@ -38,10 +38,10 @@ fn fitting(mut runs: Vec<Value>) -> Vec<Value> {
     runs
 }
 
-fn take(watches: &mut Vec<Watch>, ask: &Value) {
+fn take(watches: &mut Vec<Watch>, ask: &Value, now: Instant) {
     let (Some(partner), Some(to)) = (ask["partner"].as_str().and_then(|p| p.parse::<PartnerId>().ok()), ask["to"].as_str()) else { return };
     let who = (partner, to.to_string());
-    let until = Instant::now() + WATCH_FOR;
+    let until = now + WATCH_FOR;
     let at = watches.iter().position(|w| w.who == who);
     let mut watch = at.map(|i| watches.remove(i)).unwrap_or(Watch { who, until, sent: vec![], owed: true });
     if ask["fresh"] == true {
@@ -50,6 +50,10 @@ fn take(watches: &mut Vec<Watch>, ask: &Value) {
     watches.push(Watch { until, owed: true, ..watch });
     let over = watches.len().saturating_sub(WATCHES_MAX);
     watches.drain(..over);
+}
+
+fn due(watches: &mut Vec<Watch>, now: Instant) -> Vec<Watch> {
+    watches.drain(..).filter(|w| w.until > now).collect()
 }
 
 async fn tell(relay: &Relay, directory: &PartnerDirectory, log: &BridgeLog, watch: &mut Watch) -> bool {
@@ -81,15 +85,14 @@ pub async fn run(relay: Arc<Relay>, directory: Option<PartnerDirectory>, log: Ar
         let idle = watches.is_empty();
         tokio::select! {
             ask = asks.recv() => match ask {
-                Ok(ask) => take(&mut watches, &ask),
+                Ok(ask) => take(&mut watches, &ask, Instant::now()),
                 Err(RecvError::Lagged(_)) => continue,
                 Err(RecvError::Closed) => return,
             },
             _ = tokio::time::sleep(EVERY), if !idle => {}
         }
-        let now = Instant::now();
         let mut kept = vec![];
-        for mut watch in watches.drain(..).filter(|w| w.until > now) {
+        for mut watch in due(&mut watches, Instant::now()) {
             if tell(&relay, &directory, &log, &mut watch).await {
                 kept.push(watch);
             }
@@ -98,3 +101,5 @@ pub async fn run(relay: Arc<Relay>, directory: Option<PartnerDirectory>, log: Ar
     }
 }
 
+#[cfg(test)]
+mod tests;
