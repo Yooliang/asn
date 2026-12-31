@@ -118,13 +118,11 @@ impl PartnerOps {
             .collect()
     }
 
-    /// 夥伴目錄裡這幾位現在開著的視窗：目錄記著程序的認程序（建立時間查得到時要是同一個程序），沒記程序的認對話編號。
-    /// 沒接目錄、認不得的代號一扇都不算
     pub(super) fn partner_windows(&self, ids: &[PartnerId]) -> Vec<LiveWin> {
         let Some(directory) = self.directory.lock().unwrap().clone() else {
             return Vec::new();
         };
-        let wanted: Vec<Partner> = ids.iter().filter_map(|id| directory.get(id)).collect();
+        let wanted: Vec<Partner> = ids.iter().filter_map(|id| directory.get(&directory.now_id(id))).collect();
         let os = self.env.os();
         self.live_windows(|w| {
             wanted.iter().any(|p| match p.process {
