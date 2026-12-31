@@ -28,6 +28,7 @@ const PI_DEFAULTS = Object.freeze({
   anthropic: { prefer: 'claude-opus-5-5' },
   'openai-codex': { prefer: 'gpt-6.2-sol' },
   xai: { prefer: 'grok-4.7' },
+  meta: { prefer: 'muse-spark-1.3' },
   minimax: { prefer: 'MiniMax-M3', skip: /^deepseek/i },
   'google-ai-ultra': { prefer: 'gemini-helium' },
   google: { prefer: 'gemini-4-argon', skip: /deep-research|gemma|robotics/ },

@@ -19,6 +19,12 @@ test('#9234 經 pi 用 Muse：開之前寫明是訂閱還是另外計費的金�
   assert.deepEqual(piLaunchArgs('muse', META.model, [META]), { provider: 'meta', model: META.model })
 })
 
+test('#9234 沒選型號：用 pi 自己給 Meta 的預設，不拿照字母排的第一個；pi 沒列那一個才用第一個', () => {
+  const list = ['muse-ember-1.0', 'muse-spark-1.2', 'muse-spark-1.3'].map(model => ({ ...META, model }))
+  const chosen = models => piChoiceFor('muse', models, { meta: 'ready' }).defaultModel
+  assert.deepEqual([chosen(list), chosen(list.slice(0, 2))], ['muse-spark-1.3', 'muse-ember-1.0'])
+})
+
 test('#9234 pi 還沒登入、pi 版本太舊，各有說明', () => {
   assert.match(piChoiceFor('muse', [], { meta: 'not_ready' }).why, /\/login meta.*訂閱.*另外計費/)
   assert.match(piChoiceFor('muse', [], { meta: 'provider_not_found' }).why, /請先更新 pi/)
