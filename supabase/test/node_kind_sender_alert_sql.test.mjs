@@ -30,8 +30,7 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = '22222222-2222-2222-2222-222222222222'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, owner_name text);
     create table relay.nodes(id text primary key, name text not null, kind text, machine text, platform text,
       owner_user uuid, status text not null default 'active');
@@ -77,7 +76,8 @@ async function setup() {
       ('w02', 'asn真', 'H', '甲', '四', '${T1}');
     insert into relay.rooms values ('groom0000001', null);
     insert into relay.room_members values
-      ('groom0000001', 'nkindonly', null), ('groom0000001', 'noldcloud', null), ('groom0000001', 'w02', null);`)
+      ('groom0000001', 'nkindonly', null), ('groom0000001', 'noldcloud', null), ('groom0000001', 'w02', null);`]
+  const db = track(await PGlite.after(steps))
   return db
 }
 

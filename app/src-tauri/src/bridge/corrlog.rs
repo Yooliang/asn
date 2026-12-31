@@ -37,12 +37,10 @@ fn split_header(text: &str) -> (Option<&str>, &str) {
     }
 }
 
-/// `%USERPROFILE%\.asn\handoff`（沿用身分模組的家目錄，測試用同一個覆蓋方式）
 pub fn default_dir() -> PathBuf {
-    crate::identity::home_dir().join(".asn").join("handoff")
+    crate::home::system_item(&crate::identity::home_dir(), "handoff")
 }
 
-/// 視窗名 → 檔名：和心跳檔同一套非法字元替換
 pub fn safe_name(name: &str) -> String {
     name.chars().map(|c| if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || (c as u32) < 0x20 { '_' } else { c }).collect()
 }

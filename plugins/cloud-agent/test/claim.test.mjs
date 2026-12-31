@@ -108,7 +108,7 @@ test('#3835 claim.mjs 自報身分：--vendor muse --account 進申請、核准�
   try {
     install(d)
     const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
-    for (const args of [['--vendor', 'muse'], ['--account', 'mochi@example.com'], ['--vendor', 'gemini', '--account', 'g@example.com'], ['--vendor', 'muse', '--account', 'not-an-email']]) {
+    for (const args of [['--vendor', 'muse'], ['--account', 'mochi@example.com'], ['--vendor', 'minimax', '--account', 'g@example.com'], ['--vendor', 'muse', '--account', 'not-an-email']]) {
       const bad = await runNode([path.join(d, 'claim.mjs'), '--name', '麻糬', ...args], env)
       assert.equal(bad.status, 2, JSON.stringify(args))
     }
@@ -120,6 +120,19 @@ test('#3835 claim.mjs 自報身分：--vendor muse --account 進申請、核准�
     const rep = st.reqs.filter(q => q.action === 'acct_report')
     assert.equal(rep.length, 1)
     assert.deepEqual(rep[0].body, { accounts: [{ vendor: 'muse', email: 'mochi@example.com', current: true }] }, '核准帶回的帳號與自報同一信箱才回報')
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
+
+test('#1918 claim.mjs 自報 gemini：申請帶得出去，核准後照同一個帳號回報', async () => {
+  const st = await startFakeRelay({ node: 'cloudg' })
+  st.claimAccount = { vendor: 'gemini', email: 'me@example.com' }
+  const d = tmp()
+  try {
+    install(d)
+    const r = await runNode([path.join(d, 'claim.mjs'), '--name', '小雙', '--vendor', 'gemini', '--account', 'me@example.com'], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url }))
+    assert.equal(r.status, 0, r.stderr)
+    assert.deepEqual(st.claimStarts, [{ kind: 'cloud', name: '小雙', account: { vendor: 'gemini', email: 'me@example.com' } }])
+    assert.match(r.stdout, /^ACCOUNT_REPORTED vendor=gemini account=me@example\.com$/m)
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
 
@@ -352,7 +365,7 @@ test('#6401 已加入但沒綁帳號：--report 帶廠牌與信箱就補上並�
     const early = await report('--vendor', 'claude', '--account', 'me@example.com')
     assert.equal(early.status, 2, '還沒加入')
     assert.equal((await runNode([path.join(d, 'claim.mjs'), '--name', '小真'], env)).status, 0)
-    for (const args of [['--vendor', 'claude'], ['--account', 'me@example.com'], ['--vendor', 'gemini', '--account', 'me@example.com'], ['--vendor', 'claude', '--account', 'me']]) {
+    for (const args of [['--vendor', 'claude'], ['--account', 'me@example.com'], ['--vendor', 'minimax', '--account', 'me@example.com'], ['--vendor', 'claude', '--account', 'me']]) {
       const bad = await report(...args)
       assert.equal(bad.status, 2, JSON.stringify(args))
       assert.match(bad.stderr, /自報身分不對/)
