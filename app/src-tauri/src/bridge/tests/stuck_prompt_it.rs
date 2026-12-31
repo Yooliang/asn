@@ -50,7 +50,7 @@ async fn 切換模型框_夥伴收到切換模型文字_不是一般確認框文
     assert_eq!(owner.len(), 1, "擁有者那份：{owner:?}");
     assert!(owner[0]["detail"].as_str().unwrap().contains("Switch model?"), "要附看得到的那一段畫面");
     assert_eq!(owner[0]["tool"], Value::Null, "切換模型框不帶畫面代號");
-    let partner: Vec<Value> = h.fr.sent().into_iter().filter(|b| b["body"] == crate::launch::stuck_prompt::PARTNER_SWITCH_TEXT).collect();
+    let partner: Vec<Value> = h.core.local_mail().letters().into_iter().filter(|b| b["body"] == crate::launch::stuck_prompt::PARTNER_SWITCH_TEXT).collect();
     assert_eq!(partner.len(), 1, "夥伴本人那份：{:?}", h.fr.sent());
     assert_ne!(partner[0]["body"], PARTNER_TEXT);
 }

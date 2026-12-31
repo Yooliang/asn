@@ -15,6 +15,7 @@ async fn _9413_請夥伴寫交接_直接在本機交_不經過後台_只交一�
     }
     let said = h.said();
     assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("信任等級：member") && !said[0].contains("擁有者身分"), "程式自己寫的，不能冒充本人：{}", said[0]);
     assert!(said[0].contains("請把交接寫到 X") && said[0].contains("T-ASN") && !said[0].contains("【要回信】"), "{}", said[0]);
     assert!(h.fr.sent().is_empty() && h.fr.st.lock().unwrap().inbox_queries.len() == asked);
     let id = h.core.local_mail().letters()[0]["id"].as_str().unwrap().to_string();
@@ -25,25 +26,94 @@ async fn _9413_請夥伴寫交接_直接在本機交_不經過後台_只交一�
 }
 
 #[tokio::test]
-async fn _9413_一時交不出去_留著下一輪再交() {
+async fn _9413_正在忙_等它做完就交_不用等人叫() {
     let mut h = harness(&[("T-乙", "idle")]).await;
+    h.core.cfg.one_per_turn = true;
+    h.fr.put(mail(1, json!({})));
+    h.core.pull("test", T0).await;
     ask(&h, "T-乙", "請把交接寫到 X");
-    h.core.tick(T0 + 1).await;
-    assert_eq!(h.said().len(), 1, "沒有人叫它，巡檢時也會交");
+    h.core.hand_local_mail(T0 + 1).await;
+    assert_eq!(h.said().len(), 1, "一次只交一封");
+    worker_ok(&mut h.core, &uid(1), T0 + 2).await;
+    h.core.on_worker_line(res("SENT"), T0 + 3).await;
+    h.core.tick(T0 + 60_000).await;
+    assert!(h.said().last().unwrap().contains("請把交接寫到 X"), "{:?}", h.said());
 }
 
 #[tokio::test]
-async fn _9413_只能自己收信的視窗_橋交不進去_照舊寄到它的信箱() {
-    let mut h = harness(&[("T-甲", "idle")]).await;
+async fn _9413_額度用完先等著_恢復後只交一次() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let now = T0 + 400 * 86_400_000;
+    ask(&h, "T-乙", "請把交接寫到 X");
+    h.core.hand_local_mail(now).await;
+    h.core.on_worker_line(quota_it::quota_line(now / 1000 + 3 * 3600), now + 1000).await;
+    assert_eq!(h.core.pending[0].state, State::Held);
+    h.core.tick(now + 60_000).await;
+    assert_eq!(h.said().len(), 1, "額度還沒恢復");
+    for minutes in [240, 245] {
+        h.core.tick(now + minutes * 60_000).await;
+    }
+    assert_eq!(h.said().len(), 2, "{:?}", h.said());
+}
+
+#[tokio::test]
+async fn _9413_一直交不出去_過一天就丟掉_寫進紀錄() {
+    let mut h = harness(&[]).await;
+    h.core.cfg.one_per_turn = true;
+    h.core.local_mail().put("N", "T-ASN", "T-乙", "請把交接寫到 X", T0);
+    h.core.tick(T0 + 86_400_000).await;
+    assert_eq!(h.core.log.count("not handed over for a day"), 0);
+    h.core.local_mail().put("N", "T-ASN", "T-乙", "請把交接寫到 X", T0);
+    h.core.tick(T0 + 86_400_001).await;
+    assert_eq!(h.core.log.count("not handed over for a day"), 1);
+    assert!(h.core.local_mail().letters().is_empty());
+}
+
+#[tokio::test]
+async fn _9413_自己在收信的視窗_橋交不進去_照舊寄到它的信箱_寄不出去就留著再寄() {
+    let mut h = harness(&[("T-甲", "idle"), ("T-乙", "idle")]).await;
     self_pull_it::register(&h, "agy");
     self_pull_it::agy_alive(&mut h);
     h.core.refresh_roster(T0).await;
+    crate::heartbeat::write_heartbeat(h.work.path(), "T-乙", 4242, T0).unwrap();
+    for to in ["agy", "T-乙"] {
+        ask(&h, to, "請把交接寫到 X");
+        h.fr.st.lock().unwrap().send_fail_n = 1;
+        h.core.hand_local_mail(T0 + 1).await;
+        assert_eq!((h.fr.sent().len(), h.core.local_mail().letters().len()), (0, 1), "{to}：沒寄出去就還在");
+        h.core.pull("test", T0 + 2).await;
+        h.core.tick(T0 + 20_000).await;
+        assert!(h.fr.sent().is_empty(), "{to}：剛失敗，先等一下");
+        h.core.tick(T0 + 40_000).await;
+        let sent = std::mem::take(&mut h.fr.st.lock().unwrap().sent);
+        assert_eq!(sent.len(), 1, "{to}：{sent:?}");
+        assert_eq!((&sent[0]["to_agent"], &sent[0]["body"], &sent[0]["expects_reply"]), (&json!(to), &json!("請把交接寫到 X"), &json!(false)));
+        assert!(h.said().is_empty() && h.core.local_mail().letters().is_empty(), "{to}");
+    }
+}
+
+#[tokio::test]
+async fn _9413_剛接進來名單還沒重讀的視窗_也寄到它的信箱_不先說已經放進去() {
+    let mut h = harness(&[("T-甲", "idle")]).await;
+    self_pull_it::register(&h, "agy");
+    self_pull_it::agy_alive(&mut h);
     ask(&h, "agy", "請把交接寫到 X");
     h.core.hand_local_mail(T0 + 1).await;
     let sent = h.fr.sent();
-    assert_eq!(sent.len(), 1);
-    assert_eq!((&sent[0]["to_agent"], &sent[0]["body"], &sent[0]["expects_reply"]), (&json!("agy"), &json!("請把交接寫到 X"), &json!(false)));
-    assert!(h.said().is_empty() && h.core.local_mail().letters().is_empty());
+    assert!(sent.len() == 1 && sent[0]["body"] == "請把交接寫到 X", "{sent:?}");
+}
+
+#[tokio::test]
+async fn _9413_寄到它的信箱被後台拒絕_不再一直寄() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    crate::heartbeat::write_heartbeat(h.work.path(), "T-乙", 4242, T0).unwrap();
+    ask(&h, "T-乙", "請把交接寫到 X");
+    {
+        let mut st = h.fr.st.lock().unwrap();
+        (st.send_fail_n, st.send_fail_code) = (1, 400);
+    }
+    h.core.hand_local_mail(T0 + 1).await;
+    assert!(h.core.local_mail().letters().is_empty() && h.core.log.has("again=false"));
 }
 
 #[tokio::test]
