@@ -5,6 +5,8 @@ use crate::launch::screen_watch::{pace_of, window_pace, Pace, Schedule};
 use crate::launch::stuck_prompt::StuckWatch;
 use crate::launch::{auto_continue as auto, claude_screen, cli_gate};
 
+const STILL_MS: u64 = 60_000;
+
 type Note<'a> = &'a dyn Fn(u64, &str);
 
 #[derive(Default)]
@@ -17,10 +19,17 @@ pub(super) struct ScreenLoop {
     notices: TermIdMap<PartnerNotice>,
     attention_logged: TermIdKeys,
     unknown_menus: TermIdKeys,
+    others: TermIdMap<Moving>,
     refresh_at: u64,
 }
 
+struct Moving {
+    text: String,
+    since: u64,
+}
+
 struct Rows {
+    others: Vec<String>,
     all: Vec<(String, String)>,
     partners: Vec<(String, PartnerId)>,
     noticed: Vec<(String, PartnerId)>,
@@ -35,7 +44,12 @@ impl Rows {
     fn read<R: Runner, F: Fs>(terms: &TermService<R, F>) -> Self {
         let (all, partners) = (terms.watched_partners(), terms.row_partners());
         let sessions = all.iter().filter_map(|(id, _)| Some((id.clone(), terms.session_of_partner(of(&partners, id)?)?))).filter(|(_, sid)| crate::bridge::roster::valid_sid(sid)).collect();
-        Rows { noticed: terms.notice_partners(), all, partners, sessions }
+        let others = all.iter().filter(|(id, _)| !terms.is_claude_row(id)).map(|(id, _)| id.clone()).collect();
+        Rows { others, noticed: terms.notice_partners(), all, partners, sessions }
+    }
+
+    fn claude(&self, id: &str) -> bool {
+        !self.others.iter().any(|row| row == id)
     }
 }
 
@@ -54,7 +68,10 @@ impl ScreenLoop {
         let ids: Vec<&str> = rows.all.iter().map(|(id, _)| id.as_str()).collect();
         let mut out = Vec::new();
         for id in ids.iter().map(|id| id.to_string()) {
-            if let Some(sid) = of(&rows.sessions, &id) {
+            if !rows.claude(&id) {
+                let still = !self.notices.contains_key(&id) && self.others.get(&id).is_some_and(|m| now.saturating_sub(m.since) >= STILL_MS);
+                out.push((id, if still { Pace::Slow } else { Pace::Frequent }));
+            } else if let Some(sid) = of(&rows.sessions, &id) {
                 out.push((id, self.session_pace(sid)));
             } else if self.unattended {
                 out.push((id, pace_of(None)));
@@ -69,7 +86,7 @@ impl ScreenLoop {
     }
 
     fn see_account<R: Runner, F: Fs>(&mut self, terms: &TermService<R, F>, rows: &Rows, id: &str, text: &str, now: u64, read: bool, note: Note) -> bool {
-        let Some(name) = of(&rows.all, id) else { return false };
+        let Some(name) = of(&rows.all, id).filter(|_| rows.claude(id)) else { return false };
         if !read {
             self.account.tell_only((id, name), &rows.noticed, text, now, note);
             return false;
@@ -85,13 +102,18 @@ impl ScreenLoop {
         let sid = of(&rows.sessions, id).map(String::as_str);
         let name = of(&rows.all, id).map(String::as_str);
         let seen = view.as_ref().ok().and_then(Option::as_ref);
-        if let (Some(stuck), Some(name), Ok(_)) = (self.stuck.as_mut(), name, view) {
+        let claude = rows.claude(id);
+        if let (true, Some(stuck), Some(name), Ok(_)) = (claude, self.stuck.as_mut(), name, view) {
             stuck.tick_session(id, &DisplayName::new(name), of(&rows.partners, id), sid, seen.map(|(_, t)| t.as_str()), now, &|line| note(now, line));
         }
-        if let Some((_, text)) = seen {
-            super::notices::mark_login(id, text);
+        match seen {
+            Some((_, text)) if claude => super::notices::mark_login(id, text),
+            Some((_, text)) if self.others.get(id).is_none_or(|m| m.text != *text) => {
+                self.others.insert(id.to_string(), Moving { text: text.clone(), since: now });
+            }
+            _ => {}
         }
-        if seen.and_then(|(_, text)| claude_screen::classify(text)).is_some_and(|s| s.pickable) {
+        if claude && seen.and_then(|(_, text)| claude_screen::classify(text)).is_some_and(|s| s.pickable) {
             self.unknown_menus.insert(id.to_string());
         } else {
             self.unknown_menus.remove(id);
@@ -105,6 +127,11 @@ impl ScreenLoop {
         if view.is_ok() {
             self.schedule.note_asking(id, self.notices.get(id).map(|n| n.code), now);
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn notice_codes(&self) -> Vec<&'static str> {
+        self.notices.values().map(|n| n.code).collect()
     }
 
     pub(super) fn tick<R: Runner, F: Fs>(&mut self, terms: &TermService<R, F>, now: u64, read: bool, free_bytes: Option<u64>, note: Note) {
@@ -124,6 +151,7 @@ impl ScreenLoop {
         let watched = |id: &str| windows.iter().any(|(w, _)| w == id);
         self.notices.retain(|id, _| watched(id));
         self.unknown_menus.retain(|id| watched(id));
+        self.others.retain(|id, _| watched(id));
         self.account.retain(&rows.all.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>());
         if let Some(stuck) = self.stuck.as_mut() {
             let keys: Vec<_> = windows.iter().filter_map(|(id, _)| crate::launch::stuck_prompt::key_for(of(&rows.partners, id), of(&rows.sessions, id).map(String::as_str))).collect();

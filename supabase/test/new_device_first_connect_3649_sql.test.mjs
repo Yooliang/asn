@@ -33,8 +33,7 @@ test('靜態：名單回報那條路徑也會查新設備；回復檔換回原�
 })
 
 async function boot({ down = false } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, status text default 'active', features jsonb);
     create table relay.nodes(id text primary key, name text, owner_user uuid, tenant_id uuid, status text default 'active', kind text, platform text, created_via text,
       launch_closed_reason text, last_seen_at timestamptz, created_at timestamptz not null default now(), name_by_owner boolean not null default false);
@@ -44,15 +43,16 @@ async function boot({ down = false } = {}) {
     create table relay.notices_log(id bigint generated always as identity primary key, node text, topic text, body text);
     create function public.asn_relay_send_notice(p_node text, p_topic text, p_body text, p_limit integer default 3, p_window interval default interval '1 hour') returns jsonb language plpgsql as $$
       begin insert into relay.notices_log (node, topic, body) values (p_node, p_topic, p_body); return jsonb_build_object('ok', true, 'notify', 'sent'); end $$;
-    insert into relay.tenants values ('${T1}', '${U1}', 'active', null);`)
-  await db.exec(OWNS.slice(OWNS.indexOf('create or replace function public.asn_user_owns_node'), OWNS.indexOf('grant execute on function public.asn_user_owns_node')))
-  await db.exec(grab(WINDOW, 'create or replace function relay.online_window()'))
-  await db.exec(grab(RENAME, 'create or replace function relay.device_name_ok('))
-  await db.exec(grab(LABEL, 'create or replace function relay.device_label('))
-  await db.exec(REPLACE)
-  await db.exec(WRITER)
-  await db.exec(MIG)
-  if (down) await db.exec(DOWN)
+    insert into relay.tenants values ('${T1}', '${U1}', 'active', null);`]
+  steps.push(OWNS.slice(OWNS.indexOf('create or replace function public.asn_user_owns_node'), OWNS.indexOf('grant execute on function public.asn_user_owns_node')))
+  steps.push(grab(WINDOW, 'create or replace function relay.online_window()'))
+  steps.push(grab(RENAME, 'create or replace function relay.device_name_ok('))
+  steps.push(grab(LABEL, 'create or replace function relay.device_label('))
+  steps.push(REPLACE)
+  steps.push(WRITER)
+  steps.push(MIG)
+  if (down) steps.push(DOWN)
+  const db = track(await PGlite.after(steps))
   const one = async (t, a) => (await db.query(t, a)).rows[0].r
   return {
     db,
