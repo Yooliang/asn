@@ -144,7 +144,7 @@ impl Core {
                     return Some(target);
                 }
                 self.log.line(&format!("id={} from={}/{} is a slash command /{} for {target}: handled for the codex window", m.id, m.from_node, from_agent, cmd.command));
-                po.start_codex_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender: p.sender_desc.clone(), reply_from: self.cfg.mailbox_name.clone() }, sid);
+                po.start_codex_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender: p.sender_desc.clone(), reply_from: self.cfg.mailbox_name.clone(), seat: self.letter_seat(&m.id) }, sid);
                 return Some(target);
             }
             let sid = if self.engine_of(Some(&to)) == "claude" { po.as_ref().and_then(|po| po.command_target(&to)) } else { None };
@@ -155,7 +155,7 @@ impl Core {
                     }
                     self.log.line(&format!("id={} from={}/{} is a slash command /{} for {target}: handed to the window's plugin", m.id, m.from_node, from_agent, cmd.command));
                     let sender = p.sender_desc.clone();
-                    po.start_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender, reply_from: self.cfg.mailbox_name.clone() }, sid);
+                    po.start_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender, reply_from: self.cfg.mailbox_name.clone(), seat: self.letter_seat(&m.id) }, sid);
                     return Some(target);
                 }
                 _ => no_mod_notice = true,
