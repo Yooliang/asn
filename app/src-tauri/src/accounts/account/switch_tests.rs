@@ -139,7 +139,7 @@ fn 改成自己的_重開時才清_只清這台存的訊息設定和舊金鑰_�
     for f in ["asn-chats.json", "asn-me.json", "asn-me.json.bad-1", "asn-onboard.json", "settings.json", "acct-taken.json", "account-security.json", "device_key.bin", "device_known.json", "consent/a", "received/照片.jpg", "login.bin", "device_id", "voice.json", "stt/model.bin"] {
         put(d, f);
     }
-    for f in ["old1.key", "new1.key", "other.key", "agents.json", "inbox/inbox.jsonl", "machine-old1/pending.json", "machine-old1/attachments/a.pdf", "machine-old1/workers/小傑/報告.md", "machine-new1/bridge.log"] {
+    for f in ["old1.key", "new1.key", "other.key", "agents.json", "inbox/inbox.jsonl", "machine-old1/pending.json", "machine-old1/attachments/a.pdf", "machine-old1/workers/小傑/報告.md", "machine-new1/bridge.log", "machine-old1/ledger/rooms/r1.jsonl", "machine-old1/handoff/p_1.md", "machine-old1/inbox/inbox.jsonl", "machine-old1/agents.json", "machine-old1/agents.json.bak-1", "machine-old1/launcher.json", "machine-old1/pi-first/a.md"] {
         put(h, f);
     }
     after_claim(d, "乙", refused("already_claimed")).unwrap();
@@ -148,7 +148,7 @@ fn 改成自己的_重開時才清_只清這台存的訊息設定和舊金鑰_�
     finish_at_startup(d, h, "new1");
     assert_eq!(names(d), ["device_id", "login.bin", "stt", "voice.json"]);
     assert_eq!(names(h), ["agents.json", "machine-new1", "machine-old1", "new1.key", "other.key"]);
-    assert_eq!(names(&h.join("machine-old1")), ["workers"]);
+    assert_eq!(names(&h.join("machine-old1")), ["agents.json", "agents.json.bak-1", "handoff", "launcher.json", "ledger", "workers"], "搬進來之前就沒刪的，搬進來之後也不刪");
     assert!(h.join("machine-old1/workers/小傑/報告.md").exists());
 }
 
