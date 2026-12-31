@@ -53,7 +53,7 @@ pub(super) async fn stands(home: &Path, now: u64) -> MailIdTable<Stand> {
 
 impl Shelf {
     pub(super) async fn of(env: &Env, me: &Caller) -> Shelf {
-        let mut rooms = LedgerRooms::at(&env.relay_home).sweeping_first();
+        let mut rooms = LedgerRooms::at(&env.person_home("ledger")).sweeping_first();
         rooms.remember().await;
         Shelf { rooms, window: me.name.clone(), seat: partner_for_reading(env, me).map(|p| format!("p:{p}")), by: format!("recv-{}", std::process::id()), here: Vec::new(), wait_until: Instant::now() }
     }

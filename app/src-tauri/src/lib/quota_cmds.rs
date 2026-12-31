@@ -61,7 +61,7 @@ static ACCOUNTS_DESK: std::sync::LazyLock<ledger_accounts::Desk> = std::sync::La
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 fn accounts_book() -> ledger_accounts::Accounts {
-    ledger_accounts::Accounts::at(&identity::relay_home())
+    ledger_accounts::Accounts::at(&person::home_here("ledger"))
 }
 
 #[cfg(feature = "gui")]
