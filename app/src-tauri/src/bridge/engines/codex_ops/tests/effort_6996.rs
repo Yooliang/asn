@@ -91,6 +91,7 @@ fn issue_6996_自己打指令開的視窗_選項連同後面的值一起留_開�
         (vec!["codex", "resume", "-a", "never", "-mold", "t-old"], format!("codex -a never {end}")),
         (vec!["codex", "resume", "t-old", "--search", "-s", "read-only", "先修這個"], format!("codex --search -s read-only {end}")),
         (vec!["codex", "-p", "work", "先修這個"], format!("codex -p work {end}")),
+        (vec!["codex", "--search", "--", "-先修這個"], format!("codex --search {end}")),
         (vec!["codex", "-i", "a.png", "b.png", "--no-alt-screen", "--image=c.png"], format!("codex --no-alt-screen {end}")),
         (vec!["codex", "--worktree", "fork", "t-old", "--sandbox=read-only"], format!("codex --sandbox=read-only {end}")),
         (vec!["node", "C:/x/codex.js", "resume", "t-old", "--add-dir", "D:/y"], format!("node C:/x/codex.js --add-dir D:/y {end}")),

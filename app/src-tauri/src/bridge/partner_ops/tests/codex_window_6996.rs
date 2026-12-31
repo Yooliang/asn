@@ -47,6 +47,7 @@ fn issue_6996_只換思考強度_型號照對話裡在用的帶_先放開對話�
     assert_eq!(r.result.unwrap(), json!({ "engine": "codex", "pid": 700, "model": "gpt-6-luna", "effort": "max" }));
     let plans = c.r.launched();
     assert_eq!(plans.len(), 1);
+    assert_eq!((plans[0].0.as_str(), &plans[0].1), ("小寇", &c.r.work), "分頁名字用現名，開在原本的資料夾");
     assert_eq!(plans[0].2[plans[0].2.len() - 10..].join(" "), format!("{LINE} -m gpt-6-luna -c model_reasoning_effort=max resume {T}"));
     let mut dead = c.r.terminated();
     dead.sort_unstable();
@@ -97,8 +98,11 @@ fn issue_6996_正在做事_看不出忙不忙_沒選東西_開不了新視窗_�
     assert!(ask(&c, json!({ "effort": "High;x" })).contains("思考強度不合法"));
     *c.r.env.blocked.lock().unwrap() = Some("這台沒有桌面".into());
     assert!(ask(&c, luna()).contains("原本的視窗沒有關閉"));
-    *c.r.env.blocked.lock().unwrap() = None;
-    c.r.env.allow_first.store(1, Ordering::SeqCst);
-    assert_eq!(ask(&c, luna()), CONSENT_OFF);
-    assert!(c.r.terminated().is_empty() && c.r.launched().is_empty());
+    let off = opened();
+    using(&off, "idle", &turn("gpt-6-sol", "high"));
+    off.r.env.allow_first.store(1, Ordering::SeqCst);
+    assert_eq!(ask(&off, luna()), CONSENT_OFF);
+    for x in [&c, &off] {
+        assert!(x.r.terminated().is_empty() && x.r.launched().is_empty());
+    }
 }

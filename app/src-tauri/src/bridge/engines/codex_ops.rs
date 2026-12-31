@@ -78,7 +78,7 @@ pub fn rewrite_args(args: &[String], resume_to: &str, model: &str, effort: Optio
     let program = if args.first().is_some_and(|a| matches!(exe_stem(a).as_str(), "node" | "bun")) { 2 } else { 1 };
     let mut out: Vec<String> = args.iter().take(program).cloned().collect();
     let mut i = program;
-    while i < args.len() {
+    while i < args.len() && args[i] != "--" {
         let a = args[i].as_str();
         let taken = if WITH_VALUE.contains(&a) || a == "-m" || a == "--model" { 2 } else { 1 };
         let first_words = !a.starts_with('-') || a == "-" || attaches_image(a);

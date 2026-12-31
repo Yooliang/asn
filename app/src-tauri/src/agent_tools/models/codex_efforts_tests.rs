@@ -29,6 +29,9 @@ fn issue_6996_怪檔位丟掉_重複只留一個() {
     let r = VendorModels::from_text(Vendor::Codex, t);
     assert_eq!(r.efforts.keys().collect::<Vec<_>>(), ["a"]);
     assert_eq!(r.efforts["a"], ["low", "future"]);
+    let many: Vec<_> = ('a'..='n').map(|c| serde_json::json!({ "effort": c.to_string() })).collect();
+    let t = serde_json::json!({ "models": [{ "slug": "a", "visibility": "list", "supported_reasoning_levels": many }] }).to_string();
+    assert_eq!(VendorModels::from_text(Vendor::Codex, &t).efforts["a"].len(), 12);
 }
 
 #[test]

@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-const FILE = '20261231100000_launcher_model_efforts.sql'
+const FILE = '20261231130000_launcher_model_efforts.sql'
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const sql = read(`../migrations/${FILE}`), down = read(`../rollback/${FILE.replace('.sql', '_down.sql')}`)
 const base = read('../migrations/20261126100000_launcher_models.sql'), prev = read('../migrations/20261219093000_launcher_models_partial.sql')
@@ -29,7 +29,7 @@ async function setup(...files) {
 
 test('實跑：只留清單裡那幾個型號的檔位，怪字丟掉、最多 12 檔、順序照原樣', { skip }, async () => {
   const clean = await setup(base, prev, sql)
-  assert.deepEqual(await clean({ 'gpt-6-luna': ['low', 'Bad One', 3, null, 'max'], 'gpt-9': ['low'], 'gpt-5.5': 'low' }), [row({ efforts: { 'gpt-6-luna': ['low', 'max'] } })])
+  assert.deepEqual(await clean({ 'gpt-6-luna': ['low', 'Bad One', 'HIGH', 3, null, 'max'], 'gpt-9': ['low'], 'gpt-5.5': 'low' }), [row({ efforts: { 'gpt-6-luna': ['low', 'max'] } })])
   const many = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent', 'a', 'b', 'c', 'd', 'e']
   assert.deepEqual((await clean({ 'gpt-5.5': many }))[0].efforts, { 'gpt-5.5': many.slice(0, 12) })
 })
