@@ -1,5 +1,6 @@
 import { FAIL_PREFIX } from '../mobile/mobile-launch.mjs'
 import { STUCK_TEXT, stuckSubOf, stuckViewable } from './stuck-where.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const LAUNCH_STEPS = Object.freeze(['設備', '模型', '設定', '啟動', '回報', '完成'])
 export const LAUNCH_ACTION_TEXT = Object.freeze({ chat: '開始對話', close: '關閉', retry: '再試一次', roster: '看名單', view: STUCK_TEXT.viewAction, cancel: '取消這次開窗' })
@@ -29,7 +30,7 @@ export function reachedStep(prev = 4, vphase = 'sending', stopped = false) {
 
 export const withReached = (prev, update) => ({ ...update, reached: reachedStep(prev?.reached, update.vphase, update.stopped) })
 
-export const isFinalLaunch = vphase => vphase === 'done' || vphase === 'failed' || vphase === 'cancelled'
+export const isFinalLaunch = vphase => vphase === 'done' || vphase === 'failed' || vphase === 'cancelled' || vphase === 'unnamed'
 export const dialogWatching = (dialog, id) => !!dialog?.open && dialog.progress?.id === id && !dialog.progress.stopped
 
 export const launchChips = ({ device = '', vendor = '', model = '', name = '' } = {}) =>
@@ -53,6 +54,7 @@ function progressStage({ vphase, text = '', stopped = false, reached = 4, stuck 
     const why = text.startsWith(FAIL_PREFIX) ? text.slice(FAIL_PREFIX.length) : text
     return { step, tone: 'bad', bot: 'failed', title: FAILED_TITLE, sub: '回到前面改一下就好，填過的都還在', why, actions: ['retry', 'close'] }
   }
+  if (vphase === 'unnamed') return { step, tone: 'slow', bot: 'timeout', title: t('launch.term_unnamed_title'), sub: '', why: text, actions: ['roster', 'close'] }
   if (vphase === 'cancelled') return { step, tone: 'slow', bot: 'timeout', title: CANCELLED_TITLE, sub: '填過的都還在，改一下就能再試一次', why: text, actions: ['retry', 'close'] }
   if (vphase === 'cancelling' || cancelling) return { step, tone: 'run', bot: 'sending', title: text, sub: '那台電腦回報結果後，這裡會直接顯示', why: '', actions: ['close'] }
   if (vphase === 'lost') return { step, tone: 'slow', bot: 'timeout', title: LOST_TITLE, sub: '', why: text, actions: ['roster', ...cancel, 'close'] }

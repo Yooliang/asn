@@ -14,15 +14,14 @@ const latest = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort().filter
 const quoteSql = /create or replace function relay\.room_quote\([\s\S]*?\$function\$;/.exec(text(latest))[0]
 
 async function excerpts(bodies) {
-  const db = track(new PGlite())
-  await db.exec(`create schema relay;
+  const db = track(await PGlite.after([`create schema relay;
     create table relay.room_messages(room_id text, seq bigint, from_member text, from_kind text, trust text, body text);
     create function relay.room_ext_key(text, text, uuid, uuid) returns text language sql as $$ select 'x:1' $$;
     create function relay.msg_kind(text, text, text) returns text language sql as $$ select 'ai' $$;
     create function relay.room_display_name(text, text) returns text language sql as $$ select '甲' $$;
     create function relay.room_owner_name(text, uuid) returns text language sql as $$ select '阿明' $$;
     create function relay.room_display_label(text, text, uuid, uuid, boolean) returns text language sql as $$ select '甲（阿明）' $$;
-    ${quoteSql}`)
+    ${quoteSql}`]))
   await db.query(`insert into relay.room_messages select 'g', n, 'M~a', 'ai', 'member', b from unnest($1::text[]) with ordinality t(b, n)`, [bodies])
   const { rows } = await db.query(`select relay.room_quote('g', seq, 0, null, null) q from relay.room_messages order by seq`)
   return rows.map(r => r.q)
