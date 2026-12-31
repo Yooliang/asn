@@ -225,8 +225,10 @@ async fn _3026_剛改名就起不來_名單還沒重讀那一輪_不會新舊名
     let (a, key) = (admin.0.clone(), admin.0.key_of("Gemini").unwrap());
     tokio::task::spawn_blocking(move || {
         a.rename(&key, "Gemini-3").unwrap();
+        a.wait_started(&key, std::time::Duration::from_secs(60)).unwrap();
         std::fs::rename(&cwd, &away).unwrap();
-        a.restart(&key).and_then(|_| a.wait_started(&key, std::time::Duration::from_secs(10))).unwrap_err()
+        a.restart(&key).unwrap();
+        a.wait_started(&key, std::time::Duration::from_secs(10)).unwrap_err()
     })
     .await
     .unwrap();
