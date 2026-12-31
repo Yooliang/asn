@@ -89,8 +89,8 @@ fn 用完的跳過_全部用完就放最早恢復的() {
 #[test]
 fn 沒有每週的帳號才比五小時() {
     let short = |account: &str, reset: &str| entry("claude", account, vec![win("five_hour", 50, reset)]);
-    let v = view(&roster(vec![short("late@x.com", "2026-12-29T04:00:00Z"), short("early@x.com", "2026-12-29T02:00:00Z"), pair("claude", "week@x.com", 50, 50, "2027-01-03T01:00:00Z")]), &ask(8));
-    assert_eq!(names(&v.rows), ["claude week", "claude early", "claude late"]);
+    let v = view(&roster(vec![short("a.late@x.com", "2026-12-29T04:00:00Z"), short("b.early@x.com", "2026-12-29T02:00:00Z"), pair("claude", "week@x.com", 50, 50, "2027-01-03T01:00:00Z")]), &ask(8));
+    assert_eq!(names(&v.rows), ["claude week", "claude b.early", "claude a.late"]);
 }
 
 #[test]
