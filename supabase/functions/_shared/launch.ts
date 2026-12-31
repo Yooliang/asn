@@ -240,6 +240,7 @@ function capProfiles(list: Json[], dropped: string[]): Json[] {
 
 const VENDOR_ID_RE = /^[a-z]{1,16}$/;
 const LAUNCH_VENDORS_MAX = 12;
+const LOGIN_STATES = new Set(["in", "out", "unknown"]);
 
 export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null | { error: string } {
   if (l === null) return null;
@@ -254,6 +255,7 @@ export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null |
     const o: Json = { id, label: typeof p.label === "string" ? [...p.label].filter((c) => !UNSTORABLE_RE.test(c)).slice(0, LAUNCHER_LABEL_CHARS).join("") : null };
     if (typeof p.engine === "string" && ENGINE_RE.test(p.engine)) o.engine = p.engine;
     if (typeof p.mode === "string" && LAUNCH_MODES.has(p.mode)) o.mode = p.mode;
+    if (typeof p.login === "string" && LOGIN_STATES.has(p.login)) o.login = p.login;
     profiles.push(o);
   }
   const cwds: string[] = [];

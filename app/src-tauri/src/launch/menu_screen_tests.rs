@@ -67,3 +67,34 @@ fn _8930_看不到全部就說不完整_要打字或打勾的標出來_折行的
     let folded = menu("\n\n要用哪個？\n\n❯ 1. 很長很長\n     的一項\n  2. 乙\n\n  enter to select\n").unwrap();
     assert_eq!(folded.rows[0].label, "很長很長 的一項");
 }
+
+#[test]
+fn _6449_要自己打字的那一項單獨列出來_不混進能按的_全是勾選的不列() {
+    let typed = |text: &str| menu(text).unwrap().typed_rows();
+    let own = |n| vec![(n, "Type your answer here".to_string())];
+    for file in ["grok-ask-options", "grok-ask-first-of-two", "grok-ask-wrapped"] {
+        assert_eq!(typed(&screen(file)), own(3), "{file}");
+        let on = screen(file).replace("z (○)", "z (●)");
+        assert_eq!((typed(&on), menu(&on).unwrap().rows.len()), (own(3), 2), "停在打字那一項：{file}");
+    }
+    assert_eq!(typed(&screen("grok-ask-options").replace("Type your answer here", "我自己打到一半的字")), vec![], "已經在打的字不當成選項");
+    assert_eq!(typed(&screen("grok-ask-options").replace("┃  z (○)", "   z (○)")), vec![], "不在同一個框裡的不算");
+    assert_eq!(typed(&screen("grok-ask-multi")), vec![], "勾選的一項都不能按，照舊請人去電腦");
+    for file in ["codex-approve-command", "grok-approve-command", "pi-trust-folder"] {
+        assert_eq!(typed(&screen(file)), vec![], "{file}");
+    }
+    assert_eq!(typed("\n\n要用哪個？\n\n❯ 1. 甲\n  2. Type something else\n  3. 乙\n\n  enter to select\n"), vec![(2, "Type something else".to_string())]);
+}
+
+#[test]
+fn _6449_按了不要之後等你說怎麼改的那一項認得出來() {
+    let after = |file: &str| menu(&screen(file)).unwrap().tells_after();
+    for file in ["codex-approve-command", "codex-approve-command-0.154", "codex-approve-edit"] {
+        assert_eq!(after(file), [3], "{file}");
+    }
+    for file in ["grok-approve-command", "grok-ask-options", "pi-trust-folder"] {
+        assert!(after(file).is_empty(), "{file}");
+    }
+    let allow = menu("\n\n要執行嗎？\n\n❯ 1. Yes, and tell me when it is done\n  2. No\n\n  enter to confirm\n").unwrap();
+    assert!(allow.tells_after().is_empty(), "同意的那一項不算");
+}

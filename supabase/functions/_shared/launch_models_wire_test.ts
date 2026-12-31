@@ -67,3 +67,10 @@ Deno.test("#6996 efforts：只留清單裡那幾個型號的檔位，怪字丟�
     assertEquals(get(v), { vendor: "codex", status: "ok", models: list }, JSON.stringify(v));
   }
 });
+
+Deno.test("#1918 每個開法的登入狀態：只收 in、out、unknown，別的值丟掉、開法照留", () => {
+  const profiles = ["in", "out", "unknown", "maybe", 1, null, undefined].map((login, i) => ({ id: `p${i}`, label: "x", login }));
+  const out = sanitizeLauncher({ profiles, cwd_allow: ["C:/x"] } as never) as { profiles: Record<string, unknown>[] };
+  assertEquals(out.profiles.map((p) => p.login), ["in", "out", "unknown", undefined, undefined, undefined, undefined]);
+  assertEquals(out.profiles.length, 7);
+});
