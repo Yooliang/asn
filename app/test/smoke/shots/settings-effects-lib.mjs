@@ -350,11 +350,13 @@ export const describeChange = c => {
 }
 
 export const EFFECT_SHARD_CATS = [
-  ['accounts', 'advanced', 'about'],
-  ['look'],
-  ['devices', 'collab', 'notify', 'window'],
-  ['me', 'notices', 'security', 'update'],
+  ['look', 'accounts', 'me', 'security', 'update'],
+  ['devices', 'notices', 'collab', 'advanced', 'notify', 'about', 'window'],
 ]
+export const heaviestFirst = (scenarios, weightOf) => {
+  const weight = new Map(scenarios.map(s => [s, weightOf(s) || Infinity]))
+  return [...scenarios].sort((a, b) => (weight.get(a) === weight.get(b) ? 0 : weight.get(b) - weight.get(a)))
+}
 export const EFFECT_SCENARIO_RE = /^(list|m)-set-[a-z]+-aero$/
 export const parseShard = text => {
   const m = /^(\d+)\/(\d+)$/.exec(String(text ?? ''))
