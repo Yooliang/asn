@@ -41,7 +41,7 @@ export const VENDOR_INSTALL_TEXT = Object.freeze({
   gaveUpThere: tool => t('launch_install.gave_up_there', { tool }),
 })
 
-export function vendorInstallPlan(row, { local = false, device = '', hint = '' } = {}) {
+export function vendorInstallPlan(row, { local = false, device = '', hint = '', site = null } = {}) {
   const T = VENDOR_INSTALL_TEXT
   const label = String(row?.label ?? '')
   const viaPi = row?.viaPiOnly === true
@@ -49,6 +49,7 @@ export function vendorInstallPlan(row, { local = false, device = '', hint = '' }
   return {
     install: true, tool: '', canOpen: false,
     title: T.go(label), why: T.why({ label, tool, viaPi, local, device }),
+    site: local && !viaPi ? site : null,
     steps: local ? [hint || T.byHand(tool, row?.id), T.autoBack] : [T.doThere(device, tool, row?.id), T.autoBackThere],
     watching: local ? T.watching(tool) : VENDOR_LOGIN_TEXT.watchingThere, gaveUpText: local ? T.gaveUp(tool) : T.gaveUpThere(tool),
   }
@@ -67,7 +68,7 @@ const loginWords = (label, local) => {
   return { title: T.go(label), why: T.why(label), watching: local ? T.watching : T.watchingThere, gaveUpText: T.gaveUp }
 }
 
-const idle = () => ({ id: '', label: '', node: '', local: false, viaPi: false, install: false, tool: '', canOpen: false, title: '', why: '', steps: [], watching: '', gaveUpText: '', opening: false, error: '', gaveUp: false })
+const idle = () => ({ id: '', label: '', node: '', local: false, viaPi: false, install: false, tool: '', canOpen: false, title: '', why: '', steps: [], site: null, watching: '', gaveUpText: '', opening: false, error: '', gaveUp: false })
 
 export function createVendorLogin({ reactive = o => o, open, check, isIn, onDone = () => {}, errorText = e => String(e?.message ?? e), log = () => {}, now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id) }) {
   const s = reactive(idle())
@@ -92,9 +93,9 @@ export function createVendorLogin({ reactive = o => o, open, check, isIn, onDone
     s.gaveUp = false
     return look(turn)
   }
-  function start(row, { node = '', local = false, device = '', install = false, hint = '' } = {}) {
+  function start(row, { node = '', local = false, device = '', install = false, hint = '', site = null } = {}) {
     halt()
-    Object.assign(s, idle(), { id: row.id, label: row.label, node, local, viaPi: row.viaPiOnly === true }, ...(install ? [vendorInstallPlan(row, { local, device, hint })] : [loginWords(row.label, local), vendorLoginPlan(row, { local, device })]))
+    Object.assign(s, idle(), { id: row.id, label: row.label, node, local, viaPi: row.viaPiOnly === true }, ...(install ? [vendorInstallPlan(row, { local, device, hint, site })] : [loginWords(row.label, local), vendorLoginPlan(row, { local, device })]))
     return watch()
   }
   function back() {

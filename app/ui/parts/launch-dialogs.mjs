@@ -1,5 +1,6 @@
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { AsnGuideSite } from '../lib/device/new-computer-guide-view.mjs'
 import { VENDOR_LOGIN_TEXT } from '../lib/launch/vendor-login.mjs'
 
 const KIT = Object.freeze({ AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus })
@@ -22,14 +23,15 @@ export const AsnLaunchNotice = {
 
 export const AsnVendorLogin = {
   name: 'AsnVendorLogin',
-  components: KIT,
+  components: { ...KIT, AsnGuideSite },
   props: { st: { type: Object, required: true } },
-  emits: ['back', 'open', 'recheck'],
+  emits: ['back', 'open', 'recheck', 'site'],
   setup: () => ({ T: VENDOR_LOGIN_TEXT }),
   template: `<div class="partner-step" role="group" :aria-label="st.title">
     <div><asn-button level="text" @click="$emit('back')">{{ T.back }}</asn-button></div>
     <p class="asn-lead">{{ st.why }}</p>
     <ol class="model-points"><li v-for="s in st.steps" :key="s">{{ s }}</li></ol>
+    <asn-guide-site v-if="st.site" :site="st.site" @go="$emit('site', $event)"></asn-guide-site>
     <asn-status v-if="st.error" kind="fail" :text="st.error"></asn-status>
     <asn-status v-if="st.gaveUp" kind="warn" :text="st.gaveUpText"></asn-status>
     <asn-status v-else kind="busy" :text="st.watching"></asn-status>
