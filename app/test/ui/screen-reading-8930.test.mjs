@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { flush, offer, start } from '../helpers/desk-ask-rig.mjs'
+import fs from 'node:fs'
+import { host, setHost } from '../../ui/lib/core/host.mjs'
+import { desktopExtras } from '../../ui/lib/core/tauri.mjs'
+import { PID, flush, offer, own1, rounds, start } from '../helpers/desk-ask-rig.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { ARM_MS, WATCH_MS, normalizeList } from '../../ui/lib/notice/perm-ask.mjs'
 import { LOCAL_ASK_MS } from '../../ui/lib/notice/desk-ask.mjs'
@@ -66,6 +69,25 @@ test('#8930 問這台的程式時帶著現在的語言', async t => {
   a.local.offer = async (id, lang) => { langs.push(lang); return offer() }
   await a.tick(LOCAL_ASK_MS)
   assert.deepEqual([...new Set(langs)], ['en'])
+})
+
+test('#8930 名單上的大手只看顏色：不帶語言照樣拿得到框，不叫模型', async t => {
+  const rust = fs.readFileSync(new URL('../../src-tauri/src/view/ask_local.rs', import.meta.url), 'utf8')
+  const args = rust.match(/fn partner_ask_offer\((.*)\) -> /)[1].split(/, (?=\w+: )/).map(a => a.split(/: (.*)/))
+  const must = args.filter(([, type]) => !/^(State|Option)</.test(type)).map(([name]) => name.replace(/_(\w)/g, (_, c) => c.toUpperCase()))
+  const real = host, sent = []
+  setHost({ ...real, invoke: async (cmd, given) => {
+    const got = JSON.parse(JSON.stringify(given))
+    sent.push([cmd, got])
+    for (const name of must) if (!(name in got)) throw new Error(`missing required key ${name}`)
+    return { ...offer(), complete: false }
+  } })
+  t.after(() => setHost(real))
+  const a = start(t, { friend: null, roster: [own1], hands: true })
+  a.local.offer = desktopExtras.partnerAskOffer
+  await rounds(a, 2)
+  assert.deepEqual(sent[0], ['partner_ask_offer', { partnerId: PID }])
+  assert.equal(a.ask.handOf(own1), 'danger')
 })
 
 test('#8930 選項的解讀對不上原本的按鈕就只留整體那句；沒有整體那句就當沒有解讀', () => {
