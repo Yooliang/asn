@@ -279,14 +279,11 @@ mod own_program_tests {
     fn _3410_裝了_muse_的電腦_設了開關才真的多一個開法() {
         use crate::nowin::NoWindow;
         let dir = tempfile::tempdir().unwrap();
-        let exe = dir.path().join(if cfg!(windows) { "muse.exe" } else { "muse" });
-        std::fs::write(&exe, b"x").unwrap();
-        #[cfg(unix)]
-        std::fs::set_permissions(&exe, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        std::fs::write(dir.path().join("muse.exe"), b"x").unwrap();
         let listed = |flag: Option<&str>| {
             let mut c = std::process::Command::new(std::env::current_exe().unwrap());
             c.no_window().args(["--exact", "launch::profiles::own_program_tests::被叫起來的那個程式_列出這台能開哪些", "--nocapture", LISTED]);
-            c.env("PATH", dir.path()).env("HOME", dir.path()).env("USERPROFILE", dir.path()).env_remove("ASN_MUSE_CODE");
+            c.env("ASN_MOCK_BIN_DIR", dir.path()).env_remove("ASN_MUSE_CODE");
             if let Some(v) = flag {
                 c.env("ASN_MUSE_CODE", v);
             }
