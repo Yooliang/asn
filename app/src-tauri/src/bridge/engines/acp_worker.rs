@@ -236,7 +236,6 @@ struct St {
     pending: Option<Arc<dyn Driver>>,
     /// 換班接手後的第一則提示（新對話成功處理第一輪才清掉）
     handover: Option<String>,
-    /// 最近一次啟動驅動失敗的原因（成功啟動就清空）。接手要靠它知道載入有沒有成功
     start_error: String,
     model: String,
     auth_retry_at: u64,
