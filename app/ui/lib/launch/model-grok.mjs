@@ -1,29 +1,32 @@
 import { t } from '../i18n/t.mjs'
-import { createListSwitcher } from './model-list.mjs'
+import { createListSwitcher, createTypedSwitcher } from './model-list.mjs'
 import { effortLabel } from './model-choices.mjs'
 import { ACP_MODEL_HINT, ACP_MODEL_RE } from '../partner/partner-ops.mjs'
 import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
 
-const TYPE_IN = Object.freeze({
-  get note() { return t('model.grok_type_in') },
-  get placeholder() { return t('model.grok_example') },
-  problem: v => (ACP_MODEL_RE.test(v) ? '' : ACP_MODEL_HINT),
-})
-
 const EFFORT_RE = /^[a-z]{1,16}$/
 const levelsOf = raw => (Array.isArray(raw) ? raw : []).filter(id => typeof id === 'string' && EFFORT_RE.test(id)).map(id => ({ id, label: effortLabel(id) }))
+const typeIn = note => ({ note, placeholder: t('model.grok_example'), problem: v => (ACP_MODEL_RE.test(v) ? '' : ACP_MODEL_HINT) })
+
+export function workerChoices(list, current, effect = t('model.worker_effect')) {
+  const models = list.map(m => ({ id: m.id, label: m.label })), code = String(current ?? '').trim()
+  const known = models.some(m => m.id === code)
+  return { models, now: { model: known ? code : '', version: '', effort: '', name: known ? '' : code }, effect, busy: '' }
+}
 
 export function grokChoices(list, current, info = null) {
   const code = String(info?.model || current || '').trim()
-  const models = list.map(m => ({ id: m.id, label: m.label, efforts: levelsOf(m.id === code ? info?.efforts : info?.model_efforts?.[m.id]) }))
-  const mine = models.find(m => m.id === code)
-  const now = { model: mine ? code : '', version: '', effort: mine?.efforts.some(e => e.id === info?.effort) ? info.effort : '', name: mine ? '' : code }
+  const c = workerChoices(list, code, t('model.grok_effect'))
+  const models = c.models.map(m => ({ ...m, efforts: levelsOf(m.id === code ? info?.efforts : info?.model_efforts?.[m.id]) }))
+  const effort = models.find(m => m.id === code)?.efforts.some(e => e.id === info?.effort) ? info.effort : ''
   const oldComputer = info != null && !Object.hasOwn(info, 'efforts')
-  return { models, now, modelNote: oldComputer ? t('model.old_computer') : '', effect: t('model.grok_effect'), busy: '' }
+  return { ...c, models, now: { ...c.now, effort }, modelNote: oldComputer ? t('model.old_computer') : '' }
 }
 
+export const createWorkerSwitcher = () => createTypedSwitcher({ choicesOf: workerChoices, typeIn: typeIn(t('model.worker_type_in')) })
+
 export function createGrokSwitcher({ api, selfNode, run = runPartnerOp }) {
-  const lists = createListSwitcher({ api, selfNode, vendor: 'grok', choicesOf: grokChoices, typeIn: TYPE_IN })
+  const lists = createListSwitcher({ api, selfNode, vendor: 'grok', choicesOf: grokChoices, typeIn: typeIn(t('model.grok_type_in')) })
   return {
     async query(friend, o = {}) {
       const [st, told] = await Promise.all([
