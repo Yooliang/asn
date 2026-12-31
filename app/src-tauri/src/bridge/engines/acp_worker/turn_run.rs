@@ -12,7 +12,7 @@ impl Worker {
 
     pub(super) fn take_auth_retry(&self) -> bool {
         let mut s = self.st.lock().unwrap();
-        let now = now_ms();
+        let now = steady_ms();
         if now.saturating_sub(s.auth_retry_at) < AUTH_RETRY_COOLDOWN_MS && s.auth_retry_at != 0 {
             return false;
         }

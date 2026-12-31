@@ -13,6 +13,7 @@ import { normalizeCatKey } from '../../ui/lib/settings/settings-cats.mjs'
 const PAGE = 'ui/pages/list/use-devices-voice.mjs'
 const OWN = { login: 'not_needed' }
 const OUT = { login: 'out' }
+const AWAY = 'O-2222'
 const PLUS = { email: 'me@x.test', plan: 'plus', mode: 'chatgpt' }
 const KEY = { email: '', plan: '', mode: 'api_key' }
 const SAYS = '接自己的供應商，不用登入'
@@ -89,4 +90,44 @@ test('#9303 進設備頁就查登入狀態', () => {
 
 test('#9303 設備頁拿的是同一份 Codex 狀態', () => {
   assert.match(readFileSync(new URL(`../../${PAGE}`, import.meta.url), 'utf8'), /grok: accounts\.state\.grok, codex: codexSelf\.value \}/)
+})
+
+const away = ({ caps = null, accounts = [], windows = ['codex'], reportedAt = new Date().toISOString() } = {}) => buildDeviceTree({
+  friends: ['claude', ...windows].map((engine, i) => ({ id: `${AWAY}/${i}`, node: AWAY, device: '公司機', agent: `夥伴${i}`, engine, status: 'online' })),
+  nodeOrder: [AWAY], selfNode: SELF, launchers: { [AWAY]: { profiles: [{ id: 'claude' }] } }, machines: { [AWAY]: { platform: 'windows', caps } },
+  reports: { [AWAY]: { accounts, reportedAt, asnOnline: true } },
+}).find(d => d.key === AWAY)
+const NO_LOGIN = { codex_no_login: 1 }
+
+test('#9303 別台電腦：那台說 Codex 不用登入，設備頁和開新夥伴都不叫人登入', () => {
+  const device = away({ caps: NO_LOGIN })
+  const row = codexRow(device)
+  assert.deepEqual([row.state, row.account, row.login ?? null], [STATE.NOT_NEEDED, SAYS, null])
+  assert.equal(loggedOutFromStates(vendorStatesOf(device)).codex, undefined)
+  assert.equal(vendorStatesOf(device).claude, STATE.INSTALLED_LOGGED_OUT, '別家照舊')
+})
+
+test('#9303 別台電腦：舊版沒說、真的沒登入，照舊提醒登入；有帳號以帳號為準；太久沒回報就說沒收到', () => {
+  const old = away()
+  assert.deepEqual([codexRow(old).state, codexRow(old).login?.kind], [STATE.INSTALLED_LOGGED_OUT, 'remote'])
+  assert.equal(loggedOutFromStates(vendorStatesOf(old)).codex, true)
+  assert.equal(codexRow(away({ caps: NO_LOGIN, accounts: [{ vendor: 'codex', email: PLUS.email, current: true }] })).state, STATE.LOGGED_IN)
+  assert.equal(codexRow(away({ caps: NO_LOGIN, reportedAt: '2026-01-01T00:00:00Z' })).state, STATE.NO_REPORT)
+  assert.equal(codexRow(away({ caps: { login_phone: 1 } })).state, STATE.INSTALLED_LOGGED_OUT)
+})
+
+test('#9303 別台沒開放遠端開視窗、沒有啟動設定，也認得出不用登入', () => {
+  const device = buildDeviceTree({ friends: [{ id: `${AWAY}/1`, node: AWAY, agent: '小文', engine: 'codex', status: 'online' }], nodeOrder: [AWAY], selfNode: SELF, machines: { [AWAY]: { caps: NO_LOGIN } }, reports: { [AWAY]: { accounts: [], reportedAt: new Date().toISOString(), asnOnline: true } } }).find(d => d.key === AWAY)
+  assert.equal(codexRow(device).state, STATE.NOT_NEEDED)
+})
+
+test('#9303 別台沒有開著的 Codex 視窗：說得出不用登入就是有裝，不寫未安裝', () => {
+  assert.equal(codexRow(away({ caps: NO_LOGIN, windows: [] })).state, STATE.NOT_NEEDED)
+  assert.equal(away({ windows: [] }).missing.find(v => v.key === 'codex').state, STATE.NOT_INSTALLED)
+})
+
+test('#9303 桌面版和無視窗版都會跟別台說', () => {
+  const rust = path => readFileSync(new URL(`../../src-tauri/src/${path}`, import.meta.url), 'utf8')
+  const headless = rust('relay/presence_loop.rs').split('pub fn spawn_headless')[1].split('\n}\n')[0]
+  for (const starts of [headless, rust('lib/setup.rs')]) assert.match(starts, /launch::codex_open::own_provider::tell_other_devices\(&r\);/)
 })

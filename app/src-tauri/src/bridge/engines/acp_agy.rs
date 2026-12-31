@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
+use crate::bridge::clock_step::steady_ms;
 use crate::heartbeat::now_ms;
 use crate::vendor_adapter::{ChannelStart, VendorAdapter};
 use crate::vendor_agy::Agy;
@@ -114,11 +115,8 @@ impl AgyDriver {
     fn subagents_still_writing(&self, timeout_ms: u64) -> bool {
         let brain = agy_brain(&agy_user_home(&self.a.env));
         let conv = self.sh.sid.lock().unwrap().clone();
-        let Some(at) = agy_quiet::subagents_last_write_ms(&brain, &conv) else { return false };
-        if now_ms() >= at.saturating_add(timeout_ms) {
-            return false;
-        }
-        self.sh.last_activity.store(at, Ordering::SeqCst);
+        let Some(quiet_ms) = agy_quiet::subagents_quiet_ms(&brain, &conv, now_ms()).filter(|ms| *ms < timeout_ms) else { return false };
+        self.sh.last_activity.store(steady_ms().saturating_sub(quiet_ms), Ordering::SeqCst);
         (self.a.log)("agy 主輸出安靜、子代理還在寫記錄，繼續等".to_string());
         true
     }
@@ -146,7 +144,7 @@ fn kill_with(sh: &Arc<Shared>, why: &'static str) {
 
 fn on_event(sh: &Arc<Shared>, a: &DriverArgs, ev: Value) {
     if sh.cur.lock().unwrap().is_some() {
-        sh.last_activity.store(now_ms(), Ordering::SeqCst);
+        sh.last_activity.store(steady_ms(), Ordering::SeqCst);
     }
     let kind = ev.get("event").and_then(Value::as_str).unwrap_or("");
     match kind {
@@ -230,7 +228,7 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
     }
     if let Some(ms) = agy_quiet::timer_wait_ms(s.get("tool_name").and_then(Value::as_str).unwrap_or(""), s.pointer("/tool_info/parameters")).filter(|_| s.get("state").and_then(Value::as_str) != Some("ERROR")) {
         let step = s.get("step_index").map(|v| v.to_string());
-        let longer = sh.cur.lock().unwrap().as_mut().is_some_and(|c| agy_quiet::arm_timer(&mut c.wait_until, &mut c.timers, step.as_deref(), ms, now_ms()));
+        let longer = sh.cur.lock().unwrap().as_mut().is_some_and(|c| agy_quiet::arm_timer(&mut c.wait_until, &mut c.timers, step.as_deref(), ms, steady_ms()));
         if longer {
             (a.log)(format!("agy 排了 {} 秒的定時器，沒動靜的期限從它響的時候起算", ms / 1000));
         }
@@ -350,7 +348,7 @@ impl Driver for AgyDriver {
         self.sh.compactions()
     }
     fn touch(&self) {
-        self.sh.last_activity.store(now_ms(), Ordering::SeqCst);
+        self.sh.last_activity.store(steady_ms(), Ordering::SeqCst);
     }
 
     fn start(&self) -> BoxFut<'_, Result<(), WorkerError>> {
@@ -411,17 +409,17 @@ impl Driver for AgyDriver {
                 }
                 *g = Some(Cur::new(Some(tx)));
             }
-            let started = now_ms();
+            let started = steady_ms();
             self.touch();
             if let Err(e) = rpc.send(json!({ "event": "user", "message": { "content": text } })) {
                 self.sh.finish(Err(WorkerError::new("crash", e)));
             }
             loop {
-                let wait = self.quiet_since().saturating_add(timeout_ms).min(started + max_ms).saturating_sub(now_ms()).max(1);
+                let wait = self.quiet_since().saturating_add(timeout_ms).min(started + max_ms).saturating_sub(steady_ms()).max(1);
                 tokio::select! {
                     r = &mut rx => return r.unwrap_or_else(|_| Err(WorkerError::new("crash", "agy 通道關閉"))),
                     _ = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {
-                        let n = now_ms();
+                        let n = steady_ms();
                         if n >= started + max_ms { self.kill("turn-too-long") } else if n >= self.quiet_since().saturating_add(timeout_ms) && !self.subagents_still_writing(timeout_ms) { self.kill("timeout") }
                     }
                 }

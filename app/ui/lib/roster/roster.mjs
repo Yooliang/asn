@@ -107,11 +107,12 @@ export function hiddenPsm(a, status = '') {
 }
 
 const PI_MODEL_RE = /^[\w.\-/\[\]:@+]{1,100}$/
-const SERVICE_MODEL_RE = /^[\p{L}\p{N} _.\-/\[\]():@+]{1,60}$/u
+const SERVICE_MODEL_MAX = 60
+const serviceModel = m => [...m.replace(/[<>&"'`\p{C}\p{Z}]+/gu, ' ').trim()].slice(0, SERVICE_MODEL_MAX).join('').trim()
 export function modelNote(a) {
   const engine = String(a?.engine ?? '').trim().toLowerCase()
   const m = typeof a?.model === 'string' ? a.model.trim() : ''
-  if (engine === 'service') return SERVICE_MODEL_RE.test(m) ? m : ''
+  if (engine === 'service') return serviceModel(m)
   return engine === 'pi' && PI_MODEL_RE.test(m) ? `Pi ${m}` : ''
 }
 

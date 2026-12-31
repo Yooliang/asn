@@ -184,9 +184,7 @@ pub fn know_again(work_dir: &Path, back: &[KnownEntry], now: u64) {
     for e in back {
         let Some(id) = &e.id else { continue };
         known.touch(id, &e.name, &e.engine, now);
-        if e.engine == "claude" {
-            known.set_facts(id, e.facts.clone());
-        }
+        known.set_facts(id, e.facts.clone());
     }
     if let Err(e) = known.save_if_dirty(&file, now) {
         elog!("[logout] known partners not saved: {e}");

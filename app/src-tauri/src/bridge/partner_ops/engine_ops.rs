@@ -112,6 +112,10 @@ impl PartnerOps {
         same_name(shown, asked)
     }
 
+    pub(crate) fn any_called(shown: &[String], asked: &str) -> bool {
+        shown.iter().any(|s| Self::window_called(s, asked))
+    }
+
     pub(super) fn relabel_if_ok(&self, op: &Op, old: &str, r: OpResult) -> OpResult {
         if r.status == "ok" {
             self.env.relabel_terminal(old, &op.new_name);
@@ -134,7 +138,7 @@ impl PartnerOps {
             return self.stop_pi(window);
         }
         if op.op != "model" {
-            return failed("pi 視窗目前只能切換模型、改名、停下這一輪和關閉，其他操作尚未開放");
+            return failed("pi 視窗目前只能看詳情、切換模型、改名、停下這一輪和關閉，其他操作尚未開放");
         }
         self.switch_pi(op, window)
     }
