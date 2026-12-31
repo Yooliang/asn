@@ -1,5 +1,3 @@
-//! 一個 ACP 工作者：序列化的信件佇列＋長駐驅動（agy 原生或標準 ACP）＋權限政策＋問人授權＋健康狀態。
-//! 對應 engines/acp-worker.mjs。不知道仲介與橋，只透過事件通道（已轉交／失敗／回覆）與 Notifier（寄授權詢問／登入通知）跟外面講話。
 use super::acp_approvals::{ask_text, Answer, Approvals, Target};
 use super::acp_config::{NotifyTo, WorkerCfg};
 use super::acp_effort::{no_effort, Told};
