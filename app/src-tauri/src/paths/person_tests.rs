@@ -250,6 +250,52 @@ fn 換另一個人登入_讀不到前一個人留在舊位置的東西() {
 }
 
 #[test]
+fn _9046_同一個人換了節點編號_往來記錄和收件匣搬過來_帳本照後台重收_手寫設定照用() {
+    let c = Computer::with(&before());
+    c.write("agents.json", "{}");
+    c.write("launcher.json", "{}");
+    c.person("w01").move_in(NOW);
+    c.write("machine-w01/launcher.json", "他自己的");
+    c.write("node", "w09");
+    let all = ["ledger", "handoff", "inbox", "agents.json", "launcher.json", "pi-first"];
+    assert_eq!(all.map(|i| c.at("w09", i)), all.map(|i| format!("machine-w09/{i}")), "還不知道是同一個人");
+    people::note(c.home(), Some("甲"), "w01").unwrap();
+    people::note(c.home(), Some("乙"), "w02").unwrap();
+    people::note(c.home(), Some("甲"), "w09").unwrap();
+    let own = "machine-w09";
+    assert_eq!(all.map(|i| c.at("w09", i)), [format!("{own}/ledger"), "machine-w01/handoff".into(), "machine-w01/inbox".into(), "agents.json".into(), "machine-w01/launcher.json".into(), format!("{own}/pi-first")]);
+    assert_eq!(all.map(|i| c.at("w02", i)), all.map(|i| format!("machine-w02/{i}")), "別人的還是看不到");
+
+    let mut other = someone_else();
+    heartbeat::write_heartbeat(&c.home().join("machine-w01"), "甲", other.id(), NOW).unwrap();
+    assert!(c.person("w09").move_in(NOW).iter().all(|line| line.contains("not moved")), "舊編號的視窗還在自己收信");
+    assert_eq!(c.at("w09", "inbox"), "machine-w01/inbox");
+    other.kill().unwrap();
+    other.wait().unwrap();
+    assert_eq!(c.person("w09").move_in(NOW).len(), 2);
+    for item in [HANDOFF, INBOX] {
+        assert_eq!((c.at("w09", item), c.mails(&format!("{own}/{item}"))), (format!("{own}/{item}"), c.mails(item)));
+    }
+    assert!(!c.home().join(own).join(LEDGER).exists());
+    c.write("machine-w01/inbox/inbox.jsonl", "{\"id\":\"a\"}\n{\"id\":\"b\"}\n");
+    assert_eq!(c.person("w09").move_in(NOW).len(), 1);
+    assert!(c.mails(&format!("{own}/inbox"))["inbox.jsonl"].contains("\"b\""), "舊編號那邊後來又收到的接過來");
+}
+
+#[test]
+fn _9046_舊位置還沒搬成就換了節點編號_一樣找得到() {
+    let c = Computer::with(&before());
+    c.write("agents.json", "{}");
+    c.person("w01").move_with(&|| Some("忙".into()), &copy_synced, NOW);
+    for node in ["w01", "w09"] {
+        people::note(c.home(), Some("甲"), node).unwrap();
+    }
+    assert_eq!(["ledger", "handoff", "inbox", "agents.json"].map(|i| c.at("w09", i)), ["machine-w09/ledger", "handoff", "inbox", "agents.json"]);
+    c.person("w09").move_in(NOW);
+    assert_eq!(c.mails("machine-w09/handoff"), c.mails("handoff"));
+}
+
+#[test]
 fn 用環境變數指定別的節點開起來_舊位置還是歸_node_檔記的那個人() {
     let c = Computer::with(&before());
     assert_eq!((c.at("w01", "ledger"), c.at("w09", "ledger")), ("ledger".into(), "machine-w09/ledger".into()), "還沒記下來之前就分得開");
