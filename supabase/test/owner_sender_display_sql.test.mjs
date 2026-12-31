@@ -34,8 +34,7 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, character_node text, owner_name text not null default '朋友');
     create table relay.nodes(id text primary key, tenant_id uuid not null, status text default 'active', role text default 'member',
       owner_user uuid, bell_topic text not null, created_at timestamptz default now(), name text not null default '', machine text);
@@ -60,9 +59,8 @@ async function setup() {
       ('H', '${T1}', 'member', '${U1}', 'bell-H', now() - interval '2 day', '擁有者的家用機', '家用機'),
       ('M', '${T1}', 'member', null, 'bell-M', now() - interval '1 day', 'M 機', null),
       ('G', '${T1}', 'member', null, 'bell-G', now(), 'grok', '雲端代理');
-    insert into relay.roster values ('M', '小文', 'claude');`)
-  await db.exec(base)
-  await db.exec(mig)
+    insert into relay.roster values ('M', '小文', 'claude');`, base, mig]
+  const db = track(await PGlite.after(steps))
   const q = async (text, args) => (await db.query(text, args)).rows
   const send = async (from, fromAgent, to, toAgent, body, extra = {}) => (await q(
     `select public.irori_relay_send($1,$2,$3,$4,$5,$6,$7,$8,$9) r`,

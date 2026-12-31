@@ -40,7 +40,7 @@ pub(super) struct FakeInner {
     screens: RefCell<Vec<String>>,
     get_fail_after: RefCell<Option<usize>>,
     list_jsons: RefCell<Vec<String>>,
-    fail_substr: RefCell<Option<String>>,
+    pub(super) fail_substr: RefCell<Option<String>>,
     version_out: RefCell<String>,
     list_clients_json: RefCell<String>,
     trace: RefCell<Vec<String>>,

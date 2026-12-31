@@ -2,7 +2,8 @@ import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { closeUnlessBusy } from '../core/dialog.mjs'
 import { LineIcon, itemIcon, isDangerItem } from './line-icons.mjs'
-import { bindSwitchAsk, createModelSwitcher, modelSwitchBlock } from '../launch/model-switch.mjs'
+import { bindSwitchAsk, modelRoute, modelSwitchBlock } from '../launch/model-switch.mjs'
+import { modelSwitcherFor } from '../launch/model-switchers.mjs'
 import { AsnModelPicker } from '../launch/model-picker.mjs'
 import { SUBAGENT_POLL_MS, hasSubagents, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
@@ -97,9 +98,9 @@ function modelOpWhy(f, ctx) {
 }
 function modelSlot(f, engine, ctx) {
   if (f.pending) return slot('model', BAR_LABEL.model, '視窗還在開啟中')
-  if (ctx.phone) return slot('model', BAR_LABEL.model, (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelOpWhy(f, ctx))
+  if (ctx.phone || (ctx.api && modelRoute(f, ctx.selfNode) === 'remote')) return slot('model', BAR_LABEL.model, (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelOpWhy(f, ctx))
   if (!ctx.api) return slot('model', BAR_LABEL.model, '這個畫面不能切換模型')
-  if (modelViaPartnerOp(f, ctx.selfNode)) return slot('model', BAR_LABEL.model, (engine === 'claude' && isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelOpWhy(f, ctx))
+  if (engine === 'acp' || engine === 'pi') return slot('model', BAR_LABEL.model, modelOpWhy(f, ctx))
   const why = (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelSwitchBlock(f, { selfNode: ctx.selfNode, engine: friendEngine(f) })
     || (f.status === 'offline' ? OFFLINE_WHY : '')
   return slot('model', BAR_LABEL.model, why)
@@ -131,10 +132,6 @@ export function barSlots(friend, ctx = {}) {
     tasksSlot(friend, ctx),
     slot('manage', BAR_LABEL.manage, (ctx.manageCount ?? 0) > 0 ? '' : '沒有可管理的項目'),
   ]
-}
-export function modelViaPartnerOp(friend, selfNode) {
-  const engine = partnerEngine(friend)
-  return engine === 'acp' || engine === 'pi' || (engine === 'claude' && Boolean(selfNode && friend?.node) && friend.node !== selfNode)
 }
 
 const inviteItem = () => ({ key: 'invite', label: INVITE_MENU_LABEL, note: INVITE_MENU_NOTE })
@@ -374,7 +371,6 @@ export const ActionBar = {
     ops: { type: Array, default: () => [] },
     group: { type: Array, default: () => [] },
     blocked: { type: Object, default: null },
-    piModelsFor: { type: Function, default: null },
     avatar: { type: String, default: '' },
     skin: { type: String, default: '' },
     showBack: { type: Boolean, default: false },
@@ -452,12 +448,8 @@ export const ActionBar = {
     const termOn = computed(() => props.term?.on === true)
     const termTip = computed(() => (slot.value.window.takeover ? TAKEOVER_TIP : termOn.value ? TERM_BACK_TIP : props.term?.tip || TERM_TIP))
     const termBtn = computed(() => termButtonView(termOn.value, props.term?.label || ''))
-    const switcher = computed(() => (props.api ? createModelSwitcher({ transport: props.api, log: m => console.info('[ASN]', m) }) : null))
-    const piModels = computed(() => {
-      const f = props.friend
-      if (!f || !props.api) return null
-      return f.node === props.selfNode ? (props.api.piModels ?? null) : (props.piModelsFor?.(f.node) ?? null)
-    })
+    const switcher = computed(() => (props.api ? modelSwitcherFor(modelPick.friend, { selfNode: props.selfNode, api: props.api, local: props.api }) : null))
+    const onModelRun = opRunner.onRun(() => modelPick.friend)
 
     function onWindow() {
       if (slot.value.window.wake) { void pickOps('p:resume'); return }
@@ -518,7 +510,7 @@ export const ActionBar = {
       if (!slot.value.model.ok) return
       takeMenuTurn(shutMenus)
       subs.open = false; tasks.open = false
-      if (props.phone || modelViaPartnerOp(props.friend, props.selfNode)) { Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
+      if (modelRoute(props.friend, props.selfNode) === 'op') { Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
       Object.assign(modelPick, { open: true, friend: props.friend, busy: false })
     }
     const closeModelPick = () => closeUnlessBusy(modelPick)
@@ -550,7 +542,7 @@ export const ActionBar = {
     watch(() => props.friend?.status, () => { void loadOps() })
     watch(showSubs, () => startSubs())
     watch(() => slot.value.tasks.ok, ok => { if (!ok) tasks.open = false })
-    return { canRestart, restartPartner, viewEntry, canHandover, startHandover, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, subs, subView, toggleSubs, onModel, modelPick, closeModelPick, switcher, ACP_LABEL, TERM_BTN_TERM, CALL_TIP, MODEL_TIP, WAKE_TIP }
+    return { canRestart, restartPartner, viewEntry, canHandover, startHandover, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, onModelRun, opDlg, startCall, subs, subView, toggleSubs, onModel, modelPick, closeModelPick, switcher, ACP_LABEL, TERM_BTN_TERM, CALL_TIP, MODEL_TIP, WAKE_TIP }
   },
   template: `
 <div class="actionbar" ref="root" v-if="showBar" role="toolbar" aria-label="代理功能列">
@@ -594,11 +586,11 @@ export const ActionBar = {
     </div>
   </template>
   <takeover-dialog v-if="takeoverDlg.open" :api="api" :partner-id="takeoverDlg.partnerId" :name="takeoverDlg.name" @close="takeoverDlg.open = false" @done="onTakenOver"></takeover-dialog>
-  <partner-op-dialog v-if="opDlg.open" :friend="friend" :op="opDlg.item.key" :item="opDlg.item" :api="api" :self-node="selfNode" :pi-models="piModels" @close="opDlg.open = false" @run="onOpRun" @launch-new="onLaunchNew"></partner-op-dialog>
+  <partner-op-dialog v-if="opDlg.open" :friend="friend" :op="opDlg.item.key" :item="opDlg.item" :api="api" :self-node="selfNode" @close="opDlg.open = false" @run="onOpRun" @launch-new="onLaunchNew"></partner-op-dialog>
   <teleport :to="opSlot" :disabled="!opSlot" v-if="!opLine"><partner-op-strip :runner="opRunner" :runs="opRun.runs" :only="friend && friend.id"></partner-op-strip></teleport>
   <ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="../../img/ab-group.svg" tip="邀請、加 AI、成員與設定" :items="groupAll" @pick="pickGroup"></ops-menu-button>
   <ops-menu-button v-if="(!isRoom && api) || opsAll.length" :items="opsAll" :disabled="!isRoom && !slot.manage.ok" :reason="slot.manage.reason" @pick="pickOps"></ops-menu-button>
-  <asn-model-picker v-if="modelPick.open" :friend="modelPick.friend" :switcher="switcher" @busy="modelPick.busy = $event" @close="closeModelPick" @record="$emit('op-record', $event)"></asn-model-picker>
+  <asn-model-picker v-if="modelPick.open" :friend="modelPick.friend" :switcher="switcher" @busy="modelPick.busy = $event" @close="closeModelPick" @run="onModelRun" @record="$emit('op-record', $event)"></asn-model-picker>
 </div>
 <div class="mbar" v-if="showBar" role="toolbar" aria-label="對話標頭">
   <button class="mbar-back" type="button" v-if="skin === 'line' && showBack" aria-label="返回名單" title="返回名單" @click="$emit('back')"><line-icon name="back" :size="22"></line-icon></button>

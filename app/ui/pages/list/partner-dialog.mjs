@@ -17,7 +17,7 @@ import { launchModelChoices, vendorRows } from '../../lib/launch/model-catalog.m
 import { LAUNCH_MODEL_RULES, createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remoteAutoRun } from '../../lib/mobile/mobile-launch.mjs'
-import { autoRunFor, noVendorNote, vendorCards } from '../../lib/launch/auto-run.mjs'
+import { autoRunFor, noVendorNote, signedInByCli, vendorCards } from '../../lib/launch/auto-run.mjs'
 import { PENDING_TEXT } from '../../lib/launch/remote-models.mjs'
 import { VENDOR_LOGIN_TEXT, createVendorLogin } from '../../lib/launch/vendor-login.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
@@ -122,7 +122,7 @@ export const vendorLogin = createVendorLogin({
   check: t => (t.viaPi ? (t.local ? loadPiInfo(true) : refreshLaunchers()) : t.local && t.id !== 'grok' ? refreshCliStatus(false) : vendorLoginPorts.account(t)),
   isIn: t => (t.viaPi
     ? (t.local ? piChoiceFor(t.id, piInfo.models, piInfo.providers) : launchPiChoice({ id: t.id }, remoteLaunchers.value[t.node])).ok
-    : t.local && t.id !== 'grok' ? cliStatus.value[t.id]?.login === 'in' : vendorLoginPorts.accountIn(t)),
+    : t.local && t.id !== 'grok' ? signedInByCli(cliStatus.value[t.id]) : vendorLoginPorts.accountIn(t)),
   onDone: async t => {
     await nextTick()
     if (!partnerDlg.open || partnerDlg.node !== t.node) return
