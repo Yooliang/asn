@@ -182,8 +182,8 @@ test('守門：不引入 Tailwind 或外部網址；樣式只用既有的 CSS �
   assert.ok(!/\{\{[^}]*\.key\s*}}|partnerId|\.node\b/.test(block))
 })
 
-test('守門：廠商圖示鍵齊全（claude、codex、gemini、grok、deepseek、minimax、muse、pi、aegis、other）', () => {
-  for (const k of ['claude', 'codex', 'gemini', 'grok', 'deepseek', 'minimax', 'muse', 'pi', 'aegis', 'other']) assert.ok(VENDOR_ICON_KEYS.includes(k), k)
+test('守門：廠商圖示鍵齊全（claude、codex、gemini、grok、deepseek、minimax、muse、pi、aegis、service、other）', () => {
+  for (const k of ['claude', 'codex', 'gemini', 'grok', 'deepseek', 'minimax', 'muse', 'pi', 'aegis', 'service', 'other']) assert.ok(VENDOR_ICON_KEYS.includes(k), k)
 })
 
 test('muse 夥伴的小徽章是嵌入的 Muse 圖示，不是「其他」的三點圖（#3380）', () => {
