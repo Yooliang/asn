@@ -32,8 +32,8 @@ export const VENDOR_INSTALL_TEXT = Object.freeze({
   why: ({ label, tool, viaPi, local, device }) => (viaPi
     ? (local ? t('launch_install.why_pi', { label }) : t('launch_install.why_pi_there', { label, device }))
     : (local ? t('launch_install.why', { tool }) : t('launch_install.why_there', { tool, device }))),
-  byHand: tool => t('launch_install.by_hand', { tool }),
-  doThere: (device, tool) => t('launch_install.do_there', { device, tool }),
+  byHand: (tool, id) => (id === 'gemini' ? t('launch_install.by_hand_agy') : t('launch_install.by_hand', { tool })),
+  doThere: (device, tool, id) => (id === 'gemini' ? t('launch_install.do_there_agy', { device }) : t('launch_install.do_there', { device, tool })),
   get autoBack() { return t('launch_install.auto_back') },
   get autoBackThere() { return t('launch_install.auto_back_there') },
   watching: tool => t('launch_install.watching', { tool }),
@@ -49,7 +49,7 @@ export function vendorInstallPlan(row, { local = false, device = '', hint = '' }
   return {
     install: true, tool: '', canOpen: false,
     title: T.go(label), why: T.why({ label, tool, viaPi, local, device }),
-    steps: local ? [hint || T.byHand(tool), T.autoBack] : [T.doThere(device, tool), T.autoBackThere],
+    steps: local ? [hint || T.byHand(tool, row?.id), T.autoBack] : [T.doThere(device, tool, row?.id), T.autoBackThere],
     watching: local ? T.watching(tool) : VENDOR_LOGIN_TEXT.watchingThere, gaveUpText: local ? T.gaveUp(tool) : T.gaveUpThere(tool),
   }
 }
