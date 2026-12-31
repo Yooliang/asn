@@ -5,20 +5,20 @@
     "local": {
       "items": {
         "detect": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "有沒有裝、版本、登入狀態都接好了；官方沒寫最新版去哪裡查，查不到最新版。入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "install": {
           "status": "todo",
-          "why": "官方只給安裝指令，沒有附簽章說明；能不能一鍵安裝要等簽章規定怎麼定（#6593）"
+          "why": "先給安裝說明。官方的安裝程式沒有簽章，只有同一個網站給的檢查碼，不能算核對過，不做成一鍵安裝；簽章規定怎麼定看 #6593"
         },
         "login": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "按「去登入」會打開終端執行 muse login；登入了沒用背景夥伴的介面問它（跟 MiniMax 同一支）。入口（ASN_MUSE_CODE）先關著，沒有用真的 Meta 帳號試過"
         },
         "phone-login": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "它的 muse login 是網址加代碼，看起來做得到；但手機代登入只准跑驗過簽章的程式，官方的檔沒有簽章，要先決定"
         },
         "open": {
           "status": "ready",
@@ -29,8 +29,8 @@
           "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "pick-model": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過；清單照官方說明的「muse exec --list-models」讀，讀不懂時選不了"
         },
         "mail-in": {
           "status": "ready",
@@ -67,32 +67,32 @@
           "why": "還沒寫"
         },
         "rename": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "close": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過；忙的時候關不掉"
         },
         "resume": {
-          "status": "todo",
-          "why": "官方說明沒寫舊對話怎麼接，要看它的連線協定（muse schema）"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過；接不接得回舊對話，要看它的連線協定（muse schema）"
         },
         "come-back": {
           "status": "ready",
           "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "switch-model": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "effort": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "等背景夥伴共用的思考強度進主線再接（#6998）"
         },
         "handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "auto-handover": {
           "status": "todo",
@@ -103,8 +103,8 @@
           "why": "還沒寫"
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "busy": {
           "status": "ready",
@@ -115,16 +115,16 @@
           "why": "還沒寫"
         },
         "answer": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "用回信答，設成先問才會問；沒有在真的 Muse Code 上試過"
         },
         "terminal": {
           "status": "todo",
           "why": "還沒寫"
         },
         "info": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "subagents": {
           "status": "todo",
@@ -157,9 +157,32 @@
       }
     },
     "pi": {
-      "supported": false,
-      "why": "pi 0.86.1 起有 meta 這個提供者（帳號或金鑰），ASN 這邊寫好了，程式在 Muse 那條，還沒併進來",
-      "status": "todo"
+      "note": "只在打開 ASN_MUSE_CODE 的電腦上列出來；還沒用真的 Meta 帳號或金鑰在 pi 上試過",
+      "items": {
+        "login": {
+          "status": "partial",
+          "why": "打得開 pi，要自己打 /login meta；用 Meta 帳號算 Muse 訂閱，用金鑰照用量另外計費，畫面會寫是哪一種",
+          "issues": [
+            6764
+          ]
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "quota": {
+          "status": "todo",
+          "why": "讀不到；pi 說 Meta 帳號登入用的是 Muse 訂閱，是不是跟 Muse 自己的程式同一份額度還沒查到，先不算在一起"
+        },
+        "limit-told": {
+          "status": "partial",
+          "why": "走經 pi 共用的那一份，沒有實際試過"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "它靠換模型就能換家"
+        }
+      }
     },
     "cloud": {
       "own": true,

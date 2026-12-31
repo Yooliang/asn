@@ -63,7 +63,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 async function world(upTo = null) {
   const db = track(await PGlite.after([SETUP, ...files.filter(f => !upTo || f < upTo).map(read)]))
   await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y');
-    insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者');`)
+    insert into relay.tenants(id, owner_user, owner_name, features) values ('${T1}', '${U1}', '擁有者', '{"dm_rooms": false}');`)
   const q = async (t, a) => (await db.query(t, a)).rows
   const node = (id, o = {}) => db.query(
     `insert into relay.nodes(id, name, key_hash, bell_topic, kind, role, platform, tenant_id, owner_user, status, machine)

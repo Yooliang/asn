@@ -51,11 +51,14 @@ async fn _1917_codex_別台送來的切換_走到_codex_的帳號庫() {
 }
 
 #[tokio::test]
-async fn _1917_codex_回報真的帶上這台存著的帳號() {
+async fn _1917_codex_回報真的帶上這台存著的帳號_入口沒開就不帶() {
     let _here = Here::with(&["b@x.test", "a@x.test"]);
-    let (url, seen) = fake_server(vec![]);
-    let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
-    report(&relay, &[], None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), None, &|_| {}).await.unwrap();
-    let sent = seen.lock().unwrap().iter().find(|r| r.contains("acct_report")).cloned().unwrap();
-    assert!(sent.contains("a@x.test") && sent.contains("b@x.test") && !sent.contains("FAKE"), "{sent}");
+    for on in [true, false] {
+        crate::launch::codex_open::desk::TEST_MANAGE.set(Some(on));
+        let (url, seen) = fake_server(vec![]);
+        let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
+        report(&relay, &[], None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), None, &|_| {}).await.unwrap();
+        let sent = seen.lock().unwrap().iter().find(|r| r.contains("acct_report")).cloned().unwrap();
+        assert!(sent.contains("a@x.test") == on && sent.contains("b@x.test") == on && !sent.contains("FAKE"), "{sent}");
+    }
 }
