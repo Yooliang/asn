@@ -99,8 +99,8 @@ fn shown(r: &Reading) -> Value {
     json!({ "plain": r.plain, "options": options })
 }
 
-fn look(all: &Mutex<Readings>, on: bool, offer: &PhoneOffer, lang: &str, now: u64, body: &mut Value) -> Option<Screen> {
-    let screen = screen_of(offer, lang).filter(|_| on)?;
+fn look(all: &Mutex<Readings>, on: bool, offer: &PhoneOffer, lang: Option<&str>, now: u64, body: &mut Value) -> Option<Screen> {
+    let screen = screen_of(offer, lang?).filter(|_| on)?;
     let mut all = all.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(r) = all.ready(&screen) {
         body["reading"] = shown(&r);
@@ -109,7 +109,7 @@ fn look(all: &Mutex<Readings>, on: bool, offer: &PhoneOffer, lang: &str, now: u6
     all.reserve(&screen, now).then_some(screen)
 }
 
-pub fn add_to(data_dir: &Path, offer: &PhoneOffer, lang: &str, body: &mut Value) {
+pub fn add_to(data_dir: &Path, offer: &PhoneOffer, lang: Option<&str>, body: &mut Value) {
     let on = crate::settings::account_security::screen_reading(data_dir);
     let Some(screen) = look(&READINGS, on, offer, lang, crate::auth::now_ms(), body) else { return };
     let dir = data_dir.to_path_buf();
@@ -124,6 +124,6 @@ pub fn add_to(data_dir: &Path, offer: &PhoneOffer, lang: &str, body: &mut Value)
 
 pub fn reading_of(data_dir: &Path, offer: &PhoneOffer, lang: &str) -> Option<Value> {
     let mut body = json!({});
-    add_to(data_dir, offer, lang, &mut body);
+    add_to(data_dir, offer, Some(lang), &mut body);
     body.get_mut("reading").map(Value::take)
 }
