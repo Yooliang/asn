@@ -591,6 +591,7 @@ impl Worker {
                 None => return,
             }
         };
+        self.forget_missed_model();
         if model.is_empty() {
             return;
         }

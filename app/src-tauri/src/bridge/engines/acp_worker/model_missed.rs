@@ -27,9 +27,7 @@ impl Worker {
             if started {
                 self.missed_log(acp_missed::came_back(dir, &key, &self.effective_model()));
             }
-        } else if waiting && started {
-            self.missed_log(acp_missed::clear(dir, key.as_str()));
-        } else if waiting && chosen_here && !model.is_empty() {
+        } else if waiting && !started && chosen_here && !model.is_empty() {
             self.missed_log(acp_missed::note(dir, &key, &model));
         }
     }

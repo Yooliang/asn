@@ -215,3 +215,14 @@ async fn _9262_起來以後才說型號不對_也記下原本選的_自己換過
         assert!(!noted());
     }
 }
+
+#[tokio::test]
+async fn _9262_沒起來以後同一個型號自己又起來了_不留記錄() {
+    use crate::bridge::engines::acp_missed::{note, MISSED_FILE};
+    let r = rig("agy-stream", "", None);
+    r.w.model_chosen_here();
+    note(r._dir.path(), &key(), "m-new").unwrap();
+    r.w.start();
+    r.wait_log("啟動成功，已記下").await;
+    assert!(!std::fs::read_to_string(r._dir.path().join(MISSED_FILE)).unwrap().contains("m-new"));
+}
