@@ -8,11 +8,12 @@
 // 只用 --headless；不下載瀏覽器；伺服器只綁 127.0.0.1；瀏覽器程序只關自己記下 PID 的那一棵。
 import fs from 'node:fs'
 import path from 'node:path'
-import { closeTarget, evalValue, makeBrowserSession, secondsSince, sleep } from '../lib/cdp-lib.mjs'
-import { eachFlag, outDirOf, takeDriverFlag } from '../../../../build/lib/cli-flags.mjs'
+import { closeTarget, evalValue, makeBrowserSession, secondsSince } from '../lib/cdp-lib.mjs'
+import { eachFlag, laneCount, outDirOf, takeDriverFlag } from '../../../../build/lib/cli-flags.mjs'
 import { crlfJson, writeFileDeep } from '../../../../build/lib/file-out.mjs'
 import { SCENARIOS, findBrowser, probeSource } from '../smoke-lib.mjs'
-import { openReproduciblePage, pagerSettleResult } from '../lib/scenario-page.mjs'
+import { runLanes } from '../lib/lanes.mjs'
+import { SHOT_QUIET_CAP_MS, SHOT_QUIET_MS, openReproduciblePage, pagerSettleResult, waitQuiet } from '../lib/scenario-page.mjs'
 import { freezeSource } from './ui-shots-lib.mjs'
 import { baselineProblems, compareHitTargets, hitTargetSource, lineOf, makeBaseline, sortViolations } from './hit-targets-lib.mjs'
 import { exitFlushed, root, uiDir as ui } from '../../../../build/lib/root.mjs'
@@ -20,9 +21,10 @@ import { exitFlushed, root, uiDir as ui } from '../../../../build/lib/root.mjs'
 const BASELINE = path.join(root, 'test', 'golden', 'hit-targets-baseline.json')
 const fatal = m => { console.error(`觸控目標量測無法執行：${m}`); process.exit(2) }
 
-const opts = { update: false, only: [], out: '', timeoutMs: 15000, browser: '' }
+const opts = { update: false, only: [], out: '', timeoutMs: 15000, browser: '', lanes: 1 }
 eachFlag(process.argv.slice(2), (a, val, raw) => {
   if (a === '--update') opts.update = true
+  else if (a === '--lanes') opts.lanes = laneCount(val()) || fatal(`--lanes 要是 1 以上的整數，收到：${raw}`)
   else if (!takeDriverFlag(opts, a, val)) fatal(`不認得的參數：${raw}`)
 })
 if (opts.update && opts.only.length) fatal('--update 要量全部情境，不能搭配 --only')
@@ -35,17 +37,15 @@ let browserPath
 try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { fatal(e.message) }
 if (!fs.existsSync(path.join(ui, 'vendor', 'vue.global.prod.js'))) fatal('ui/vendor 不存在，先執行 node ../release/prep.mjs')
 
-const session = makeBrowserSession({ dirs: [ui] })
-
 // 跑一個情境（流程同 ui-shots：開頁→假 Tauri→等掛上→設定頁探測打開該類→等滑頁停→凍住畫面）再量
 async function measure(cdp, sc, base) {
   const { targetId, S, check: c } = await openReproduciblePage(cdp, sc, { base, timeoutMs: opts.timeoutMs })
   try {
     if (!c.ok) return { error: `沒有掛上：${c.why}` }
-    await sleep(1000)
-    const pv = await evalValue(S, probeSource(sc.probe), true)   // 設定頁探測：點進該類內頁並確認真的畫出來（R9：沒畫出來不能算「沒有違規」）
+    await waitQuiet(S, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS)
+    const pv = await evalValue(S, probeSource(sc.probe), true)
     if (!pv?.ok) return { error: `設定頁沒有畫出來：${pv?.why || '沒有回結果'}` }
-    await pagerSettleResult(S)   // 沒有 pager 就略過（結果不看）
+    await pagerSettleResult(S)
     await evalValue(S, freezeSource(), true)
     const r = await evalValue(S, hitTargetSource())
     if (!r?.ok) return { error: r?.why || '量測沒有回結果' }
@@ -58,17 +58,20 @@ const out = outDirOf(opts.out, 'asn-hit-targets')
 const violations = [], measured = [], failed = []
 let targets = 0
 const t0 = Date.now()
-async function measureAll(cdp, [base]) {
-  console.log(`觸控目標量測：瀏覽器 ${browserPath}（PID ${session.pid()}）；情境 ${scenarios.length} 個`)
-  for (const sc of scenarios) {
-    let r
-    try { r = await measure(cdp, sc, base) } catch (e) { r = { error: `量測程序出錯：${e.message}` } }
-    if (r.error) { failed.push(`${sc.name}：${r.error}`); console.log(`✗ ${sc.name} ${r.error}`); continue }
-    measured.push(sc.name); targets += r.total; violations.push(...r.violations)
-    console.log(`✓ ${sc.name} 可點元素 ${r.total} 個、小於 44px 的 ${r.violations.length} 個`)
-  }
+async function measureOne({ cdp, base }, sc) {
+  let r
+  try { r = await measure(cdp, sc, base) } catch (e) { r = { error: `量測程序出錯：${e.message}` } }
+  if (r.error) { failed.push(`${sc.name}：${r.error}`); console.log(`✗ ${sc.name} ${r.error}`); if (!cdp.alive()) throw new Error('有一個瀏覽器跑到一半不見了'); return }
+  measured.push(sc.name); targets += r.total; violations.push(...r.violations)
+  console.log(`✓ ${sc.name} 可點元素 ${r.total} 個、小於 44px 的 ${r.violations.length} 個`)
 }
-await session.run({ browserPath, tmpPrefix: 'asn-hit-', fatal, launch: { fixedScale: true }, body: measureAll, onError: e => failed.push(`整體：${e.message}`) })
+const openBrowser = body => {
+  const session = makeBrowserSession({ dirs: [ui] })
+  return session.run({ browserPath, tmpPrefix: 'asn-hit-', fatal, launch: { fixedScale: true }, onError: e => { throw e }, body: (cdp, [base]) => body({ cdp, base }) })
+}
+console.log(`觸控目標量測：瀏覽器 ${browserPath}，同時開 ${Math.min(opts.lanes, scenarios.length)} 個；情境 ${scenarios.length} 個`)
+await runLanes({ lanes: opts.lanes, jobs: scenarios, open: openBrowser, work: measureOne, onError: e => failed.push(`整體：${e.message}`) })
+measured.sort((a, b) => scenarios.findIndex(s => s.name === a) - scenarios.findIndex(s => s.name === b))
 
 const sorted = sortViolations(violations)
 fs.mkdirSync(out, { recursive: true })

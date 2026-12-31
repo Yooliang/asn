@@ -96,10 +96,8 @@ test('#4432 暖機：載完了不寫 log；沒載完或丟錯只寫一行 log、
 
 test('#4432 接線：冒煙驅動在第一個情境前暖機、每個情境都包重試、重試不重複記情境名', () => {
   assert.match(driver, /from '\.\/lib\/smoke-retry\.mjs'/)
-  const runAll = driver.slice(driver.indexOf('async function runAll'))
-  const warm = runAll.indexOf('warmUpFirst(')
-  const loop = runAll.indexOf('for (const sc of scenarios)')
-  assert.ok(warm > 0 && loop > warm, '暖機要在情境迴圈之前')
+  const runAll = driver.slice(driver.indexOf('async function runOne'))
+  assert.match(runAll, /await warmUpFirst\(cdp, base\); await body\(/, '每個瀏覽器都要先暖機，再開始拿情境')
   assert.match(runAll, /runWithRetry\(\(\) => runScenario\(cdp, sc, base\), sc\.name\)/)
   assert.equal(runAll.split('ran.push(').length - 1, 1, '情境名只記一次')
   assert.ok(runAll.indexOf('ran.push(') < runAll.indexOf('runWithRetry('), '情境名在重試外面記')

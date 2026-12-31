@@ -38,7 +38,7 @@ export function launchBrowser({ browserPath, profile, fatal, fixedScale = false,
     `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank']
   const child = spawn(browserPath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: detailed })
   let browserErr = ''
-  if (detailed) child.stderr?.on('data', d => { browserErr = (browserErr + d).slice(-2000) })
+  child.stderr?.on('data', d => { browserErr = (browserErr + d).slice(-2000) })
   child.on('error', e => fatal(`瀏覽器啟動失敗：${e.message}`))
   const portFile = path.join(profile, 'DevToolsActivePort')
   const gone = () => child.exitCode !== null || (detailed && child.signalCode !== null)

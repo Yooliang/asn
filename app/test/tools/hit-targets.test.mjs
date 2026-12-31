@@ -121,7 +121,7 @@ test('最新量測結果（有設 ASN_HIT_TARGETS_LATEST 才檢查）：不准�
 
 test('守門：CI 的 ui-shots 工作真的跑 hit-targets.mjs 並用 ASN_HIT_TARGETS_LATEST 檢查最新結果（不能只在本機手動量）', () => {
   const y = fs.readFileSync(new URL('../../../.github/workflows/asn-ui-shots.yml', import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
-  assert.ok(y.includes('node test/smoke/shots/hit-targets.mjs --out '), 'CI 要真的量一次')
+  assert.match(y, /node test\/smoke\/shots\/hit-targets\.mjs --lanes [2-4] --out /, 'CI 要真的量一次，而且幾個瀏覽器同時量')
   assert.ok(y.includes('ASN_HIT_TARGETS_LATEST=') && y.includes('node --test test/tools/hit-targets.test.mjs'), '量完要用最新結果跑棘輪測試')
   const step = y.slice(y.indexOf('id: hit'))
   assert.ok(step.slice(0, 80).includes('continue-on-error: true'), '只報告，不擋 PR')

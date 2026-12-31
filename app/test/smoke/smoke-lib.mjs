@@ -4,6 +4,7 @@
 // 探測檔不要 import 這支，也不要 import 那三支：這支載入時會等探測登記表。
 import fs from 'node:fs'
 import path from 'node:path'
+import { laneCount } from '../../../build/lib/cli-flags.mjs'
 import { SCENARIOS } from './smoke-scenarios.mjs'
 import { PAGER_SELECTOR, PAGER_STILL_JS, RAF2_JS } from './smoke-probe-js.mjs'
 export { aboutProbeSource } from './probes/aboutCheck.mjs'
@@ -44,7 +45,7 @@ export const parseShard = v => {
 }
 
 export const parseSmokeArgs = argv => {
-  const o = { only: [], timeoutMs: 15000, browser: '', verbose: false, shard: null, manifest: '' }
+  const o = { only: [], timeoutMs: 15000, browser: '', verbose: false, shard: null, manifest: '', lanes: 1 }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--verbose') o.verbose = true
@@ -58,6 +59,7 @@ export const parseSmokeArgs = argv => {
     else if (a.startsWith('--shard=')) o.shard = parseShard(a.slice(8))
     else if (a === '--manifest') { o.manifest = argv[++i] ?? ''; if (!o.manifest) throw new Error('--manifest 後面要接清單檔路徑') }
     else if (a.startsWith('--manifest=')) { o.manifest = a.slice(11); if (!o.manifest) throw new Error('--manifest 後面要接清單檔路徑') }
+    else if (a.startsWith('--lanes=')) { o.lanes = laneCount(a.slice(8)); if (!o.lanes) throw new Error(`--lanes 要是 1 以上的整數，收到：${a}`) }
     else throw new Error(`不認得的參數：${a}`)
   }
   return o

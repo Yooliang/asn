@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { capturePng, closeTarget, evalValue, makeBrowserSession, openTarget, sleep } from './lib/cdp-lib.mjs'
 import { writeFileDeep } from '../../../build/lib/file-out.mjs'
 import { applyScenarioTouch, applyScenarioViewport, loadScenarioPage, openReproduciblePage, pagerSettleResult, widenProbe } from './lib/scenario-page.mjs'
+import { runLanes } from './lib/lanes.mjs'
 import { runWithRetry, warmUp } from './lib/smoke-retry.mjs'
 import { watchStall } from './lib/stall-watch.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
@@ -29,13 +30,10 @@ if (!fs.existsSync(path.join(ui, 'vendor', 'vue.global.prod.js'))) {
   if (r.status !== 0) fatal('ui/vendor 產生失敗（多半是還沒 npm install）')
 }
 
-const session = makeBrowserSession({ dirs: [ui] })
-
 const SMOKE_FILES = makeSmokeFiles('asn-smoke-files-')
-const chooserWaiters = []
 
 async function runScenario(cdp, sc, base) {
-  const errors = []
+  const errors = [], chooserWaiters = []
   const { targetId, sessionId, S } = await openTarget(cdp)
   listenSmokePage(cdp, sessionId, S, { errors, SMOKE_FILES, chooserWaiters, log: true })
   await enableSmokePage(S)
@@ -101,29 +99,30 @@ const warmUpFirst = (cdp, base) => warmUp(async () => {
   await closeTarget(cdp, page.targetId)
   return page.check
 })
-async function runAll(cdp, [base]) {
-  if (scenarios.length) await warmUpFirst(cdp, base)
-  for (const sc of scenarios) {
-    const t0 = Date.now()
-    let r
-    ran.push(sc.name)
-    try { r = await runWithRetry(() => runScenario(cdp, sc, base), sc.name) } catch (e) { r = { problems: [`測試程序出錯：${e.message}`], missing: [] } }
-    const sec = ((Date.now() - t0) / 1000).toFixed(1)
-    if (r.problems.length) {
-      failed++
-      console.error(`✗ ${sc.name}（${sc.page}）失敗 ${sec}s`)
-      for (const p of r.problems) console.error(`    ${p}`)
-    } else console.log(`✓ ${sc.name}（${sc.page}）${sec}s`)
-    if (r.shot) console.log(`    截圖：${r.shot}`)
-    if (opts.verbose && r.missing.length) console.log(`    被拒絕的未註冊指令：${[...new Set(r.missing)].join('、')}`)
-  }
+async function runOne({ cdp, base }, sc) {
+  const t0 = Date.now()
+  let r
+  ran.push(sc.name)
+  try { r = await runWithRetry(() => runScenario(cdp, sc, base), sc.name) } catch (e) { r = { problems: [`測試程序出錯：${e.message}`], missing: [] } }
+  const sec = ((Date.now() - t0) / 1000).toFixed(1)
+  if (r.problems.length) {
+    failed++
+    console.error([`✗ ${sc.name}（${sc.page}）失敗 ${sec}s`, ...r.problems.map(p => `    ${p}`)].join('\n'))
+  } else console.log(`✓ ${sc.name}（${sc.page}）${sec}s`)
+  if (r.shot) console.log(`    截圖 ${sc.name}：${r.shot}`)
+  if (opts.verbose && r.missing.length) console.log(`    ${sc.name} 被拒絕的未註冊指令：${[...new Set(r.missing)].join('、')}`)
+  if (!cdp.alive()) throw new Error('有一個瀏覽器跑到一半不見了')
 }
-await session.run({
-  browserPath, tmpPrefix: 'asn-smoke-', fatal, launch: { detailed: true, exitNote: '無頭模式啟動失敗；' },
-  onLaunch: (child, [base]) => console.log(`冒煙測試：瀏覽器 ${browserPath}（PID ${child.pid}），伺服器 ${base}`),
-  body: runAll,
-  onError: e => { console.error(`冒煙測試出錯：${e.message}`); failed = failed || 1 },
-})
+const openBrowser = body => {
+  const session = makeBrowserSession({ dirs: [ui] })
+  return session.run({
+    browserPath, tmpPrefix: 'asn-smoke-', fatal, launch: { detailed: true, exitNote: '無頭模式啟動失敗；' },
+    onLaunch: (child, [base]) => console.log(`冒煙測試：瀏覽器 ${browserPath}（PID ${child.pid}），伺服器 ${base}`),
+    body: async (cdp, [base]) => { await warmUpFirst(cdp, base); await body({ cdp, base }) },
+    onError: e => { throw e },
+  })
+}
+await runLanes({ lanes: opts.lanes, jobs: scenarios, open: openBrowser, work: runOne, onError: e => { console.error(`冒煙測試出錯：${e.message}`); failed = failed || 1 } })
 // 清單：片號、總片數、全部情境數、本片實際跑的情境名。沒有走到這裡（程序被砍、崩潰）就不會有檔，彙總守門會把那一片算成沒回報
 if (opts.manifest) {
   try {

@@ -12,11 +12,12 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
 
 test('參數：預設值、--only、--timeout、--browser，不認得的就報錯', () => {
-  assert.deepEqual(parseSmokeArgs([]), { only: [], timeoutMs: 15000, browser: '', verbose: false, shard: null, manifest: '' })
-  assert.deepEqual(parseSmokeArgs(['--only', 'list,chat', '--only=login', '--timeout=3000', '--browser', 'X:/b.exe', '--verbose']), { only: ['list', 'chat', 'login'], timeoutMs: 3000, browser: 'X:/b.exe', verbose: true, shard: null, manifest: '' })
+  assert.deepEqual(parseSmokeArgs([]), { only: [], timeoutMs: 15000, browser: '', verbose: false, shard: null, manifest: '', lanes: 1 })
+  assert.deepEqual(parseSmokeArgs(['--only', 'list,chat', '--only=login', '--timeout=3000', '--browser', 'X:/b.exe', '--verbose', '--lanes=3']), { only: ['list', 'chat', 'login'], timeoutMs: 3000, browser: 'X:/b.exe', verbose: true, shard: null, manifest: '', lanes: 3 })
   assert.throws(() => parseSmokeArgs(['--nope']), /不認得的參數/)
   assert.throws(() => parseSmokeArgs(['--timeout', '5']), /--timeout/)
   assert.throws(() => parseSmokeArgs(['--only']), /--only/)
+  for (const bad of ['--lanes=0', '--lanes=x', '--lanes=']) assert.throws(() => parseSmokeArgs([bad]), /--lanes/, bad)
 })
 
 test('入口頁清單：ui/ 下每個 html 都有情境，或明列為刻意不測（含理由）', () => {

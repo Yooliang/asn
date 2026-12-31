@@ -181,7 +181,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node test/smoke/shots/hit-targets.mjs --out "$RUNNER_TEMP/ui-hit-targets"
+          node test/smoke/shots/hit-targets.mjs --lanes 3 --out "$RUNNER_TEMP/ui-hit-targets"
           ASN_HIT_TARGETS_LATEST="$RUNNER_TEMP/ui-hit-targets/hit-targets.json" node --test test/tools/hit-targets.test.mjs
 
       - name: 報告寫進摘要

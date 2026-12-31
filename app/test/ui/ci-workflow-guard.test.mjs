@@ -102,7 +102,7 @@ const smokeJobProblems = src => {
   const build = jobText(src, 'build')
   if (smoke === null) problems.push('沒有 smoke-ui job')
   else {
-    if (!/^\s+run: node test\/smoke\/smoke-ui\.mjs --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\} --manifest=.+$/m.test(smoke)) problems.push('smoke-ui job 沒有用 --shard=<片>/<總片數> 與 --manifest 跑 node test/smoke/smoke-ui.mjs')
+    if (!/^\s+run: node test\/smoke\/smoke-ui\.mjs --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\} --lanes=[2-4] --manifest=.+$/m.test(smoke)) problems.push('smoke-ui job 沒有用 --shard=<片>/<總片數>、--lanes（幾個瀏覽器同時跑）與 --manifest 跑 node test/smoke/smoke-ui.mjs')
     if (/--only|continue-on-error|\|\| true/.test(smoke)) problems.push('smoke-ui job 不准只跑部分情境或吞掉失敗')
     // #1975：4 片並行、fail-fast: false（一片紅其他片照跑完）、每片都上傳清單（不論紅綠）
     if (shardCount(smoke) !== 4) problems.push('smoke-ui job 的 matrix.shard 不是 4 片')

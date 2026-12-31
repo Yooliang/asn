@@ -551,9 +551,8 @@ jobs:
         run: node ../release/prep.mjs
 
       - name: 冒煙測試（畫面啟動，本片）
-        run: node test/smoke/smoke-ui.mjs --shard=${{ matrix.shard }}/${{ strategy.job-total }} --manifest="${{ runner.temp }}/smoke-manifest.json"
+        run: node test/smoke/smoke-ui.mjs --shard=${{ matrix.shard }}/${{ strategy.job-total }} --lanes=3 --manifest="${{ runner.temp }}/smoke-manifest.json"
 
-      # 不論本片紅綠都要上傳清單；沒有清單（程序被砍、崩潰）彙總守門會把這一片算成沒回報
       - name: 上傳本片的情境清單
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
