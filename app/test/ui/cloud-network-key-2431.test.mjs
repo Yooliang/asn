@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { RELAY_URL } from '../../../shared/backend-config.mjs'
 import { ADD_TEXT, PASSWORD_PASTE, createAddDevice } from '../../ui/lib/account/add-device.mjs'
 import { networkKeyNote } from '../../ui/lib/account/cloud-invite.mjs'
 import { DEFAULT_LANG, setLang } from '../../ui/lib/i18n/lang.mjs'
@@ -50,11 +51,12 @@ test('#2431 實際走「＋雲端代理」→「手動密碼」→「建立密�
   } finally { m.unmount() }
 })
 
-test('#6361 貼給代理的說明也講兩種放法，跟技能文件裡引的那句一字不差', () => {
-  const line = PASSWORD_PASTE.split('\n').at(-1)
+test('#6361 貼給代理的說明也講兩種放法，跟技能文件裡引的一字不差；#9079 網址也對', () => {
+  const [open, backend, line, ...more] = PASSWORD_PASTE.split('\n')
+  assert.deepEqual([backend, more], [`ASN 後端網址：${RELAY_URL}`, []])
   assert.match(line, /ASN_RELAY_KEY/)
   assert.match(line, /網路密鑰/)
   assert.match(line, /不要印出或寫進任何檔案/)
   const skill = fs.readFileSync(new URL('../../../site_official/public/skill/asn-cloud-agent.md', import.meta.url), 'utf8')
-  assert.ok(skill.split('\n').includes(line), line)
+  assert.ok(skill.replace(/\r\n/g, '\n').includes(`\n${open}\nASN 後端網址：<網址>\n${line}\n`), open)
 })
