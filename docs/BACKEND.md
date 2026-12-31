@@ -351,7 +351,7 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 1. 部署前後各看一次有沒有帳號明寫關：`select count(*) from relay.tenants where features -> 'dm_rooms' = 'false'::jsonb;`。不是 0 的，用下面「打開」第 3 步逐一打開。
 2. 部署後看每個帳號都開了：`select count(*) from relay.tenants t where t.owner_user is not null and not relay.dm_rooms_on(t.owner_user);`，要是 0。
 
-**全部關回去**：套 `supabase/rollback/20261231160000_dm_rooms_default_on_down.sql`，再**馬上**對每個變成關的帳號做下面「關回」的第 2、3 步。明寫開的帳號（擁有者自己的）不受影響，也要關的話另外做第 1 步。
+**全部關回去**：套 `supabase/rollback/20261231160000_dm_rooms_default_on_down.sql`，再**馬上**對每個變成關的帳號做下面「關回」的第 2、3 步；哪些帳號變成關：`select owner_user from relay.tenants where owner_user is not null and not relay.dm_rooms_on(owner_user);`。明寫開的帳號（擁有者自己的）不受影響，也要關的話另外做第 1 步。
 
 在正式環境關回、搬舊信，都要先問擁有者。下面用部署的那個後台角色跑，`帳號` 是使用者的 uuid。搬信、寫回那兩支一次只做一批：把回傳的 `next` 原樣帶進下一次，直到 `done` 是 `true`；中途停掉就從頭再跑，不會重複。
 

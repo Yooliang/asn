@@ -18,7 +18,7 @@ async function boot() {
   const old = down.slice(0, down.indexOf('drop function')).replace(/^begin;/, '').replace('public.asn_relay_group_list(', 'before.asn_relay_group_list(')
   await db.exec(`create schema before; ${old}; set session_replication_role = replica;`)
   await db.exec(`
-    insert into relay.tenants(id, owner_user, owner_name) select ('00000000-0000-4000-9000-' || lpad(i::text, 12, '0'))::uuid, ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, '人' || i from generate_series(1, 40) i;
+    insert into relay.tenants(features, id, owner_user, owner_name) select '{"dm_rooms": false}'::jsonb, ('00000000-0000-4000-9000-' || lpad(i::text, 12, '0'))::uuid, ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, '人' || i from generate_series(1, 40) i;
     insert into relay.nodes(id, name, key_hash, prev_key_hash, prev_key_until, bell_topic, role, tenant_id, owner_user, status, kind)
       select 'n' || i || s, '電腦', 'k' || i || s, case when i % 3 = 0 then 'old' || i || s end, now() + interval '1 hour', 'b' || i || s, case when s = '' then 'owner' else 'member' end, t.id, t.owner_user, 'active', 'claude'
       from generate_series(1, 40) i, unnest(array['', 'x', '-1']) s, relay.tenants t where t.owner_name = '人' || i;

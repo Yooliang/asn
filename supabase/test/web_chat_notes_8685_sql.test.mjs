@@ -24,7 +24,7 @@ test('#8685 靜態：只換這四支、多一支小函式；回復檔逐字換�
 })
 
 async function boot() {
-  const w = await world({ pairs: false })
+  const w = await world()
   const rows = async (sql, args = []) => (await w.db.query(sql, args)).rows
   await w.ok('asn_presence', { ...browser, body: { version: '0.4.0', status: 'online' } })
   await w.db.query(`insert into relay.asn_presence(node, window_name, version, status) values ($1, '手機畫面', '0.4.0', 'online')`, [PHN])

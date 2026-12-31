@@ -14,9 +14,9 @@ const FLAGS = { ...uplinkEnv, ASN_LINK_WEB: '1', ASN_LINK_WEB_UPLINK: '1', ASN_L
 const frames = ws => ws.sent.map(x => JSON.parse(x))
 const said = (ws, t) => frames(ws).filter(f => f.t === t)
 
-async function stack(t, how) {
+async function stack(t) {
   withEnv(t, FLAGS)
-  const w = await world(how)
+  const w = await world()
   await w.db.exec(`update relay.tenants set features = coalesce(features, '{}'::jsonb) || '{"link_push":true}'::jsonb where owner_user = '${U1}'`)
   const state = fakeState()
   const env = { ASN_LINK_ENABLED: '1', ASN_LINK_UPLINK_ENABLED: '1', ...FLAGS }
@@ -41,7 +41,7 @@ async function stack(t, how) {
 }
 
 test('#6187 整疊（真的後台、真的常駐層、真的資料庫）：網頁從連線收到群組發言、電腦從連線收到來信，兩個請求都走上行；同一個內部請求再來不再做一次', { skip }, async t => {
-  const { w, upstream, join, ask, posts } = await stack(t, { pairs: false })
+  const { w, upstream, join, ask, posts } = await stack(t)
   assert.deepEqual([(await w.ok('whoami', get(browser))).web_link, (await w.ok('whoami', get(browser))).web_uplink], [true, true])
   const [ph, desk, web] = [await join(phone), await join(pc), await join(browser)]
   const start = await posts()
