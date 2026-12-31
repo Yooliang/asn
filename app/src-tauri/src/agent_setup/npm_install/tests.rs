@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::io::Write;
 
 const PI: &str = "@earendil-works/pi-coding-agent";
-const DSH: &str = "@deepseek-ai/dsh";
 
 struct Npm {
     latest: Value,
@@ -78,14 +77,14 @@ impl Machine for Pc {
     }
 }
 
-fn after_check(t: &str, pc: &Pc) -> Result<String, Fail> {
-    let npm = of(t).unwrap();
+fn after_check(want: &str, pc: &Pc) -> Result<String, Fail> {
+    let npm = of("pi").unwrap();
     let work = tempfile::tempdir().unwrap();
     let file = work.path().join("npm-x.tgz");
     std::fs::write(&file, b"x").unwrap();
     let guard = open_locked(&file).unwrap();
-    let tool = Tool { label: t, binary: t, npm };
-    let r = finish(&tool, pc, &installed(t), if t == "pi" { "1.12.0" } else { "0.4.0-rc.2" }, file.clone(), guard);
+    let tool = Tool { label: "pi", binary: "pi", npm };
+    let r = finish(&tool, pc, &installed("pi"), want, file.clone(), guard);
     assert!(!file.exists(), "用完要刪掉下載的檔案");
     r
 }
@@ -99,19 +98,17 @@ fn whole(fetch: &Npm, pc: &Pc) -> (Result<String, Fail>, Record) {
 }
 
 #[test]
-fn _1918_只收這兩家_npm_真的登記資料簽章核對得過() {
+fn _1918_只收_pi_npm_真的登記資料簽章核對得過() {
     let names: Vec<_> = TOOLS.iter().map(|t| (t.tool, t.package)).collect();
-    assert_eq!(names, [("pi", PI), ("dsh", DSH)], "使用者 12-30 只答應這兩家");
+    assert_eq!(names, [("pi", PI)], "要多收一家，先改 CLI-INSTALL-933.md 第 1.1 節");
     let r = signed::latest(&Npm::real(), PI).unwrap();
     assert_eq!((r.version.as_str(), r.node.as_str(), r.url.as_str()), ("1.12.0", ">=22.19.0", "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.12.0.tgz"));
     assert_eq!(r.sum.len(), 128);
-    let r = signed::latest(&Npm::real(), DSH).unwrap();
-    assert_eq!((r.version.as_str(), r.node.as_str()), ("0.4.0-rc.2", "^24.22.3 || >=26.13.1"));
 }
 
 #[test]
 fn _1918_簽章不對_或檔案跟簽過的不一樣_都不叫_npm_裝() {
-    let other = Npm::real().latest[DSH]["dist"]["integrity"].clone();
+    let other = json!(format!("sha512-{}==", "A".repeat(86)));
     for (why, fetch, say) in [
         ("雜湊被換", Npm::real().change("/dist/integrity", other), "簽章沒有通過"),
         ("版本被換", Npm::real().change("/version", json!("1.12.1")), "簽章沒有通過"),
@@ -131,15 +128,15 @@ fn _1918_簽章不對_或檔案跟簽過的不一樣_都不叫_npm_裝() {
 #[test]
 fn _1918_核對過的那個檔案交給_npm_安裝腳本不跑_裝完真的跑一次() {
     let pc = Pc::with("pi", "1.12.0\n");
-    assert_eq!(after_check("pi", &pc).unwrap(), "已安裝 pi 1.12.0，npm 的官方簽章核對過。");
+    assert_eq!(after_check("1.12.0", &pc).unwrap(), "已安裝 pi 1.12.0，npm 的官方簽章核對過。");
     let ran = pc.ran.borrow();
     assert!(ran.len() == 1 && ran[0].starts_with("install -g --ignore-scripts ") && ran[0].contains("npm-x.tgz --registry=https://registry.npmjs.org/ --@earendil-works:registry=https://registry.npmjs.org/ "), "{ran:?}");
     for version in [None, Some("1.11.0"), Some("Error: missing file")] {
         let mut pc = Pc::with("pi", "");
         pc.versions = version.map(|v| (installed("pi"), v.to_string())).into_iter().collect();
-        assert!(after_check("pi", &pc).unwrap_err().shown.contains("執行不起來"), "{version:?}");
+        assert!(after_check("1.12.0", &pc).unwrap_err().shown.contains("執行不起來"), "{version:?}");
     }
-    assert!(after_check("dsh", &Pc::with("dsh", "dsh 0.4.0-rc.2")).is_ok());
+    assert!(after_check("0.4.0-rc.2", &Pc::with("pi", "pi 0.4.0-rc.2")).is_ok(), "預覽版的版本號也認得");
 }
 
 #[test]
@@ -148,15 +145,15 @@ fn _1918_node_版本不符就先說_不下載也不裝() {
     pc.node = "v20.20.0";
     let said = whole(&Npm::real(), &pc).0.unwrap_err().shown;
     assert_eq!(said, "這台電腦的 Node.js 是 20.20.0，pi 要 22.19.0 以上。請先到 Node.js 官網換成符合的版本，再按一次。");
-    let dsh = "^24.22.3 || >=26.13.1";
+    let two = "^24.22.3 || >=26.13.1";
     for (have, ok) in [("24.22.2", false), ("24.22.3", true), ("25.9.0", false), ("26.13.0", false), ("26.13.1", true), ("28.0.0", true)] {
-        assert_eq!(node_range::allows(dsh, have), Some(ok), "{have}");
+        assert_eq!(node_range::allows(two, have), Some(ok), "{have}");
     }
     assert_eq!(node_range::allows(">=22.19 <23", "23.0.0"), Some(false));
     for unread in ["", "~22.1", "18 - 20", ">=x", "lts", ">=20 || "] {
         assert_eq!(node_range::allows(unread, "24.0.0"), None, "{unread}：看不懂就不猜");
     }
-    assert_eq!(node_range::plain(dsh), "24 版的 24.22.3 以上，或 26.13.1 以上");
+    assert_eq!(node_range::plain(two), "24 版的 24.22.3 以上，或 26.13.1 以上");
 }
 
 #[test]
@@ -164,13 +161,13 @@ fn _1918_npm_失敗照種類講下一步_原文只進記錄() {
     for (code, say) in [("EACCES", "不能寫入"), ("ENOTFOUND", "確認網路"), ("EINTEGRITY", "不一樣"), ("ENOSPC", "清出空間"), ("EEXIST", "先移除"), ("EWHAT", "官網")] {
         let mut pc = Pc::with("pi", "1.12.0");
         pc.npm = (243, format!("{{\n \"error\": {{\"code\": \"{code}\", \"summary\": \"{code}: /secret/place\"}}\n}}\nnpm notice"));
-        let e = after_check("pi", &pc).unwrap_err();
+        let e = after_check("1.12.0", &pc).unwrap_err();
         assert!(e.shown.contains(say), "{code}：{}", e.shown);
         assert!(!e.shown.contains("secret") && !e.shown.contains(code) && e.raw.contains(code), "{e:?}");
     }
     let mut pc = Pc::with("pi", "1.12.0");
     pc.npm = (1, "Segmentation fault".into());
-    assert!(after_check("pi", &pc).unwrap_err().raw.contains("Segmentation fault"), "看不懂的輸出也留在記錄");
+    assert!(after_check("1.12.0", &pc).unwrap_err().raw.contains("Segmentation fault"), "看不懂的輸出也留在記錄");
 }
 
 #[test]
@@ -179,11 +176,11 @@ fn _1918_還有另一份_或還找不到_都要說() {
     let mut pc = Pc::with("pi", "1.12.0");
     pc.found = Some(old.clone());
     pc.versions.insert(old.clone(), "1.2.0".into());
-    assert!(after_check("pi", &pc).unwrap().contains("另一份 pi"));
+    assert!(after_check("1.12.0", &pc).unwrap().contains("另一份 pi"));
     pc.versions.insert(old, "1.12.0".into());
-    assert!(!after_check("pi", &pc).unwrap().contains("另一份 pi"), "同一版就不用說");
+    assert!(!after_check("1.12.0", &pc).unwrap().contains("另一份 pi"), "同一版就不用說");
     pc.found = None;
-    assert!(after_check("pi", &pc).unwrap().contains("關掉再開"));
+    assert!(after_check("1.12.0", &pc).unwrap().contains("關掉再開"));
 }
 
 #[test]

@@ -19,26 +19,5 @@
     }
    ]
   }
- },
- "@deepseek-ai/dsh": {
-  "name": "@deepseek-ai/dsh",
-  "version": "0.4.0-rc.2",
-  "engines": {
-   "node": "^24.22.3 || >=26.13.1"
-  },
-  "dist": {
-   "integrity": "sha512-n5YMXGD3N7V6EtogLmrHo7zGZvLMU6NbLnDn5yFBEaZAyGocSGbWIiLa/Yr0mksP9BAbniGJtEMszHIwIQPNyg==",
-   "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-0.4.0-rc.2.tgz",
-   "signatures": [
-    {
-     "sig": "MEYCIQD6gsURTwjoLpzamubNMJAyVo8n8mScJnCVDFnaUDnivQIhALD8t3Jrr3qTVRtgQk1hARpFUK+3jRQDn0bKvqT9tg35",
-     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
-    },
-    {
-     "sig": "MEUCIBDmspNMtNxgXSK5vyAqjVEljT4QScgiCIWUpzfrqDbOAiEA+prMk5SFP4VHe4TK8wAlKIZpm6i5ppjDw200N8XDPsc=",
-     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
-    }
-   ]
-  }
  }
 }
