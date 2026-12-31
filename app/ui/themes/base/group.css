@@ -9,7 +9,7 @@
 .gs-field{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-2);color:var(--muted)}
 .gs-input{box-sizing:border-box;width:100%}
 .gs-panel.dlg .gs-input{min-height:32px;font-size:var(--fs-3)}
-.gs-input.gs-num{flex:none;width:112px}
+.gs-input.gs-num{flex:none;width:128px}
 .gs-seedrow{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2)}
 .gs-seed{display:flex;align-items:center;gap:var(--sp-1);font-size:var(--fs-3)}
 .gs-seedrow .asn-help + .asn-note{order:1;justify-content:flex-start}
