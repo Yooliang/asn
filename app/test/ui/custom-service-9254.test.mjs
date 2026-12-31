@@ -4,9 +4,9 @@ import { buildFriends, modelNote } from '../../ui/lib/roster/roster.mjs'
 import { displayVendorKey, engineLabel, groupInDevice } from '../../ui/lib/roster/tabs.mjs'
 import { VENDOR_ICON_KEYS, vendorBadgeHtml, vendorIconSvg } from '../../ui/lib/roster/vendor-icons.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
-import { menuItems, piModelChoices } from '../../ui/lib/partner/partner-ops.mjs'
+import { menuItems } from '../../ui/lib/partner/partner-ops.mjs'
 import { VENDOR_PI_PROVIDER, cleanPiModels, piChoiceFor } from '../../ui/lib/launch/pi-models.mjs'
-import { switchModelsFor } from '../../ui/lib/launch/model-catalog.mjs'
+import { piChoices } from '../../ui/lib/launch/model-pi.mjs'
 import { withCodes } from '../fake-relay.mjs'
 
 const member = (name, extra = {}) => ({ name, status: 'idle', cwd_label: '我的服務', engine: 'service', detail: null, ...extra })
@@ -44,10 +44,10 @@ test('_9254_切換模型_換班_喚醒都不適用_有寫原因', () => {
 })
 
 test('_9254_pi_裡自己加的供應商照舊列得出每個模型_選得到也看得到', () => {
-  const rows = [...['甲', '乙', '丙'].map((_, i) => ({ provider: 'aegis', model: `member-${i + 1}` })), { provider: 'anthropic', model: 'claude-sonnet-5' }]
-  const listed = piModelChoices(switchModelsFor('pi', { piModels: cleanPiModels(rows) }), 'aegis/member-2')
-  assert.deepEqual(listed.groups.find(g => g.provider === 'aegis').options.map(o => o.value), ['aegis/member-1', 'aegis/member-2', 'aegis/member-3'])
-  assert.equal(listed.selected, 'aegis/member-2')
+  const rows = [...[1, 2, 3].map(n => ({ provider: 'aegis', model: `member-${n}` })), { provider: 'anthropic', model: 'claude-sonnet-5' }]
+  const listed = piChoices(cleanPiModels(rows), { model: 'aegis/member-2' })
+  assert.deepEqual(listed.models.find(m => m.id === 'aegis').versions.map(v => v.send), ['aegis/member-1', 'aegis/member-2', 'aegis/member-3'])
+  assert.deepEqual([listed.now.model, listed.now.version], ['aegis', 'member-2'])
   assert.equal(VENDOR_PI_PROVIDER.aegis, 'aegis')
   assert.deepEqual(piChoiceFor('aegis', rows, { aegis: 'ready' }).models.map(m => m.model), ['member-1', 'member-2', 'member-3'])
   assert.equal(modelNote({ engine: 'pi', model: 'aegis/member-2' }), 'Pi aegis/member-2')
