@@ -1,9 +1,3 @@
-//! 使用者明確按下安裝後，才呼叫安裝流程；成功後可選擇開啟「登入用」終端機（不是一般啟動捷徑）。
-//!
-//! #933：ASN **不執行任何下載來的腳本**（不 `irm 網址 | iex`、不 `curl | sh`、不 `npm install -g`）。
-//! 能一鍵安裝的只有清單標 `verified` 的工具，走 `agent_setup` 裡「下載、比對雜湊、驗數位簽章，通過才執行」的流程；
-//! 其他一律回「請到官網安裝」，不啟動任何子程序。新增一家要先在 `agent_setup` 寫好驗證式安裝，再把清單改成 `verified`。
-
 use super::catalog::{tool, InstallKind, ToolDef};
 use super::detect::binary_on_path;
 use super::types::InstallResult;
@@ -22,7 +16,7 @@ fn login_plan(open_login_after: bool, has_login_argv: bool, was_installed: bool,
     if !has_login_argv {
         return LoginPlan::None;
     }
-    if was_installed && login == "in" {
+    if was_installed && matches!(login, "in" | super::status::NOT_NEEDED) {
         return LoginPlan::SkipLoggedIn;
     }
     if open_login_after && binary_found {
@@ -87,7 +81,7 @@ pub fn install_tool(tool_id: &str, open_login_after: bool) -> InstallResult {
         !def.login_argv.is_empty(),
         was_installed,
         binary_found,
-        || super::status::login_for(&def.id, false).0,
+        || super::status::login_for(&def.id, true).0,
         || open_login_terminal(def).is_ok(),
     );
     InstallResult {
@@ -102,9 +96,9 @@ pub fn open_login_terminal(def: &ToolDef) -> Result<(), String> {
     if def.login_argv.is_empty() {
         return Err("此工具請在官方應用程式內登入".into());
     }
-    let resolved = super::detect::resolve_binary(&def.binary).map(|p| p.to_string_lossy().into_owned());
-    let bin = resolved.as_deref().unwrap_or(def.binary.as_str());
-    spawn_interactive_terminal(bin, login_args(def))
+    let found = super::detect::resolve_binary(&def.binary).unwrap_or_else(|| def.binary.clone().into());
+    let exe = crate::agent_setup::agy_install::launchable(&found)?;
+    spawn_interactive_terminal(&exe.to_string_lossy(), login_args(def))
 }
 
 fn login_args(def: &ToolDef) -> &[String] {
@@ -119,23 +113,55 @@ fn run_install(def: &ToolDef) -> Result<String, String> {
     match def.install {
         InstallKind::Manual => Err(manual_text(def)),
         InstallKind::Verified => run_verified(def),
+        InstallKind::Npm => run_npm(def),
     }
 }
 
-/// 驗證式安裝的分派：只認寫好流程的工具，其餘就算清單標了 `verified` 也不裝（清單是資料，流程才是把關）
-fn run_verified(def: &ToolDef) -> Result<String, String> {
-    #[cfg(windows)]
-    {
-        if def.id == "claude" {
-            return crate::agent_setup::claude_install::install_here();
-        }
-        Err(manual_text(def))
+fn run_npm(def: &ToolDef) -> Result<String, String> {
+    use crate::agent_setup::npm_install;
+    let npm = npm_install::of(&def.id).ok_or_else(|| manual_text(def))?;
+    npm_install::install_here(&def.label, &def.binary, npm).map_err(|e| {
+        elog!("[ASN] {} was not installed: {}", def.id, e.raw);
+        e.shown
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Installer {
+    Claude,
+    Codex,
+    Agy,
+}
+
+fn installer_of(id: &str) -> Option<Installer> {
+    match id {
+        "claude" => Some(Installer::Claude),
+        "codex" => Some(Installer::Codex),
+        "agy" => Some(Installer::Agy),
+        _ => None,
     }
-    #[cfg(not(windows))]
-    {
-        // Linux／macOS 沒有 Authenticode，這一輪不做一鍵安裝（#933 第 5 節第 1 點）
-        let _ = def;
-        Err("這一版只在 Windows 上由 ASN 安裝；請到官網照說明安裝，裝好後 ASN 會自動偵測。".into())
+}
+
+fn run_verified(def: &ToolDef) -> Result<String, String> {
+    let Some(which) = installer_of(&def.id) else { return Err(manual_text(def)) };
+    if !cfg!(windows) {
+        return Err("這一版只在 Windows 上由 ASN 安裝；請到官網照說明安裝，裝好後 ASN 會自動偵測。".into());
+    }
+    let found = super::detect::resolve_binary(&def.binary);
+    match which {
+        Installer::Claude => crate::agent_setup::claude_install::install_here(),
+        Installer::Codex => crate::agent_setup::codex_install::install_here(found.as_deref()),
+        Installer::Agy => crate::agent_setup::agy_install::install_here(found.as_deref()),
+    }
+}
+
+pub(super) fn updatable_here(def: &ToolDef) -> bool {
+    let ours = |is: fn(&std::path::Path) -> bool| super::detect::resolve_binary(&def.binary).is_some_and(|p| is(&p));
+    match installer_of(&def.id) {
+        Some(Installer::Claude) => true,
+        Some(Installer::Codex) => ours(crate::agent_setup::codex_install::is_ours),
+        Some(Installer::Agy) => ours(crate::agent_setup::agy_install::is_ours),
+        None => false,
     }
 }
 
@@ -187,6 +213,7 @@ mod tests {
     fn 更新成功且已登入_不開登入終端機_2100() {
         assert_eq!(login_plan(true, true, false, "unknown", true), LoginPlan::Open, "安裝成功照舊開");
         assert_eq!(login_plan(true, true, true, "in", true), LoginPlan::SkipLoggedIn, "更新且已登入不開");
+        assert_eq!(login_plan(true, true, true, "not_needed", true), LoginPlan::SkipLoggedIn, "接自己供應商的 Codex 更新完，不開視窗叫人登入");
         assert_eq!(login_plan(true, true, true, "out", true), LoginPlan::Open, "更新但未登入照舊開");
         assert_eq!(login_plan(true, true, true, "unknown", true), LoginPlan::Open, "查不到登入狀態照舊開，不把人晾著");
         assert_eq!(login_plan(false, true, true, "out", true), LoginPlan::Manual);
@@ -243,7 +270,7 @@ mod tests {
 
     #[test]
     fn 請使用者到官網的工具_不安裝也不開登入() {
-        for id in ["codex", "agy", "grok", "pi"] {
+        for id in ["grok", "pi"] {
             let r = install_tool(id, true);
             assert!(!r.ok, "{id} 不能由 ASN 安裝");
             assert!(!r.opened_login, "{id} 沒裝成就不開登入終端機");
@@ -252,12 +279,22 @@ mod tests {
     }
 
     #[test]
+    fn 清單標_verified_的每一家都有對應的安裝流程_反過來也是_6613() {
+        for def in super::super::catalog::tools() {
+            assert_eq!(installer_of(&def.id).is_some(), def.install == InstallKind::Verified, "{}：清單標記與分派不一致", def.id);
+        }
+        assert_eq!(installer_of("claude"), Some(Installer::Claude));
+        assert_eq!(installer_of("codex"), Some(Installer::Codex));
+        assert_eq!(installer_of("agy"), Some(Installer::Agy));
+    }
+
+    #[test]
     fn 清單標了_verified_但沒有寫好流程的_也不裝() {
         let fake = ToolDef {
-            id: "codex".into(),
-            label: "Codex".into(),
-            binary: "codex".into(),
-            engine: "codex".into(),
+            id: "grok".into(),
+            label: "Grok".into(),
+            binary: "grok".into(),
+            engine: "grok".into(),
             install: InstallKind::Verified,
             login_argv: vec![],
             install_blurb: String::new(),
@@ -267,8 +304,8 @@ mod tests {
         assert!(e.contains("請到官網"), "{e}");
     }
 
-    /// 一行程式碼像不像「把下載來的腳本直接執行」或 npm 全域安裝；像的話回原因。
-    /// 比對字串用拼接組出來，免得守衛自己被自己抓到；只認真正會執行的寫法，不抓 `confirm `、閉包 `|_| sh` 這類巧合
+    const GLOBAL_NPM: &str = "npm 全域安裝";
+
     fn suspicious(line: &str) -> Option<&'static str> {
         let low = line.to_ascii_lowercase();
         let has = |a: &str, b: &str| low.contains(&[a, b].concat());
@@ -288,7 +325,7 @@ mod tests {
             return Some("下載後管線交給 shell");
         }
         if has("\"install\", ", "\"-g\"") || has("\"i\", ", "\"-g\"") {
-            return Some("npm 全域安裝");
+            return Some(GLOBAL_NPM);
         }
         None
     }
@@ -353,22 +390,22 @@ mod tests {
                     continue;
                 }
                 files += 1;
-                // 權限框危險字判斷（#1445）要認得「下載後直接執行」的寫法，檔案裡本來就是這些字樣；它只比對文字、不執行任何東西
                 if p.ends_with(std::path::Path::new("launch").join("perm_risk.rs")) {
                     continue;
                 }
+                let only_npm = p.ends_with(std::path::Path::new("agent_setup").join("npm_install.rs"));
                 let src = std::fs::read_to_string(&p).unwrap();
                 for (n, line) in src.lines().enumerate() {
                     if line.trim_start().starts_with("//") {
                         continue;
                     }
-                    if let Some(why) = suspicious(line) {
+                    if let Some(why) = suspicious(line).filter(|why| !(only_npm && *why == GLOBAL_NPM)) {
                         hits.push(format!("{}:{}：{why}", p.display(), n + 1));
                     }
                 }
             }
         }
         assert!(files > 50, "守衛沒讀到程式碼（{files} 個檔）");
-        assert!(hits.is_empty(), "不能執行下載來的腳本或 npm 全域安裝：\n{}", hits.join("\n"));
+        assert!(hits.is_empty(), "不能執行下載來的腳本；npm 全域安裝只能寫在 agent_setup/npm_install.rs：\n{}", hits.join("\n"));
     }
 }

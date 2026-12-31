@@ -25,7 +25,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub(super) fn live_row(&self, wanted: impl Fn(&Session) -> bool, many: &str) -> Result<String, String> {
         let hits: Vec<(String, u64, PathBuf, Option<String>)> = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter(|s| wanted(s)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone(), s.exit_nonce.clone())).collect()
+            self.own_rows(&g).filter(|s| wanted(s)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone(), s.exit_nonce.clone())).collect()
         };
         if hits.is_empty() {
             return Err(NOT_ASN_WINDOW.into());
@@ -56,7 +56,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             return false;
         }
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().any(|s| s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind) && partner_label(&s.id, &s.title) == Some(name))
+        let found = self.own_rows(&g).any(|s| s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind) && partner_label(&s.id, &s.title) == Some(name));
+        found
     }
 
     pub(super) fn view_snapshot(&self, id: &str) -> Result<SessionSnap, String> {
@@ -70,9 +71,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     pub fn list(&self) -> Vec<TermListed> {
         let g = self.inner.lock().unwrap();
-        let mut out: Vec<TermListed> = g
-            .sessions
-            .iter()
+        let mut out: Vec<TermListed> = self
+            .own_rows(&g)
             .filter(|s| !super::open_wait::is_partner_window(&s.profile, &s.kind))
             .map(|s| TermListed {
                 id: s.id.clone(),
@@ -118,6 +118,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let in_mux = self.inner.lock().unwrap().sessions.iter().any(|s| s.id == id && s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind));
         if !in_mux {
             return Err("這個視窗不在共用的終端服務裡".into());
+        }
+        self.stop_p(id, true)
+    }
+
+    pub fn stop_other_ai(&self, id: &str) -> Result<(), String> {
+        if !self.other_ai_rows().iter().any(|p| p.id == id) {
+            return Err(MUX_GONE.into());
         }
         self.stop_p(id, true)
     }

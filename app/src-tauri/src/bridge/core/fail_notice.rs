@@ -13,9 +13,30 @@ const ROOM_NOTICE_GAP_MS: u64 = 600_000;
 const WORKER_FAIL_WARN_AT: u32 = 3;
 const WORKER_FAIL_WARN_EVERY: u32 = 10;
 const SPENT: Option<&str> = Some("額度用完了");
+const EXTRA: Option<&str> = Some("extra-usage");
+const BALANCE: Option<&str> = Some("balance");
+
+pub(in crate::bridge) fn extra_spent() -> String {
+    crate::i18n::text("zh-Hant", "quota.extra_spent", &[])
+}
+
+pub(in crate::bridge) fn balance_spent() -> String {
+    crate::i18n::text("zh-Hant", "quota.balance_spent", &[])
+}
+
+fn spent_words(reason: Option<&'static str>) -> Option<String> {
+    let say = |r: Option<&str>, text: fn() -> String| (reason == r).then(text);
+    say(SPENT, || crate::i18n::text("zh-Hant", "quota.spent", &[]))
+        .or_else(|| say(EXTRA, || crate::i18n::text("zh-Hant", "quota.extra_spent_why", &[])))
+        .or_else(|| say(BALANCE, || crate::i18n::text("zh-Hant", "quota.balance_spent_why", &[])))
+}
+
+pub(super) fn spent_text(why: &str) -> String {
+    spent_words(room_fail_reason(why)).unwrap_or_else(|| crate::i18n::text("zh-Hant", "quota.spent", &[]))
+}
 
 pub(super) fn quota_spent(why: &str) -> bool {
-    room_fail_reason(why) == SPENT
+    spent_words(room_fail_reason(why)).is_some()
 }
 
 fn unfinished(why: &str) -> Option<&'static str> {
@@ -27,6 +48,10 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
     let has = |k: &str| why.contains(k) || w.contains(k);
     if has("需要登入") || has("登入失效") {
         Some("需要重新登入")
+    } else if has(&extra_spent()) {
+        EXTRA
+    } else if has(&balance_spent()) && !has(RECEIVED) {
+        BALANCE
     } else if (has("額度用完了") && !has(RECEIVED)) || Core::is_payment_error(why) {
         SPENT
     } else if has("超過整輪上限") {
@@ -82,8 +107,8 @@ fn room_notice_text(seq: u64, shown: &DisplayName, skipped: u32, timed_out: bool
     if why == ELEVATED_WHY {
         return format!("{ROOM_NOTICE_HEAD}{seq} 轉交給 {name} 沒有成功：{why}{more}");
     }
-    if room_fail_reason(why) == SPENT && !reply_blocked && !timed_out {
-        return format!("{ROOM_NOTICE_HEAD}{seq} {name} 的額度用完了（或被限流），這則可能沒做完，先看一下再重新點名。{more}");
+    if let Some(spent) = spent_words(room_fail_reason(why)).filter(|_| !reply_blocked && !timed_out) {
+        return format!("{ROOM_NOTICE_HEAD}{seq} {name} 的{spent}，這則可能沒做完，先看一下再重新點名。{more}");
     }
     if !reply_blocked && !timed_out {
         if let Some(code) = upstream_5xx(why) {

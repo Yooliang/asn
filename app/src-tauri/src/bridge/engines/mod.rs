@@ -1,26 +1,23 @@
-//! 內建橋的其他引擎（第五段）：ACP 背景工作者（Gemini 等）與 Codex 視窗。設計見 docs/design/BRIDGE-ENGINES.md。
-//! 轉接器介面：列名單、轉交一封信、
-//! 非同步回報「已轉交／失敗／回覆」。Claude 引擎仍走原本的收發室 worker（worker.rs），不在這裡。
-//! 所有引擎的子程序都是無視窗、乾淨環境（ACP 用白名單、Codex 用過濾清單），PID 記進 engine.pids，ASN 結束或下次啟動時只關記下的 PID。
 pub mod acp;
-pub mod aegis;
+pub mod service;
 pub mod acp_admin;
 pub mod acp_agy;
 pub mod acp_aside;
 pub mod acp_approvals;
 pub mod acp_client;
 pub mod acp_config;
+pub mod acp_doing;
 pub mod agy_quiet;
+pub mod acp_missed;
 pub mod acp_models;
 pub mod acp_policy;
 pub mod acp_renames;
 pub mod acp_sensitive;
 pub mod acp_worker;
 pub mod codex;
-// Codex 視窗的關閉與切換模型（#235，未實機驗證）；選單接線由 partner_ops 接上前先允許未使用
 #[allow(dead_code)]
 pub mod codex_ops;
-pub mod codex_state;
+pub mod codex_state; pub mod codex_lock; pub mod codex_shared;
 pub mod grok_adopt;
 pub mod mail_notes;
 pub mod partner_queue;
@@ -33,6 +30,8 @@ pub mod pi_control;
 pub mod pi_adopt;
 pub mod pi_args;
 pub mod rpc;
+#[cfg(all(test, desktop))]
+pub mod term_typed;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]
@@ -121,16 +120,33 @@ pub struct KeylessList {
     pub same_name: Vec<String>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenWindow {
+    pub pid: u32,
+    pub name: String,
+    pub cwd: String,
+    pub session_id: String,
+}
+
 const FILL_UNSUPPORTED: &str = "這類夥伴不能補設定";
 
 pub trait Engine: Send + Sync {
     fn id(&self) -> &'static str;
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>>;
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String>;
+    fn deliver_at(&self, _at: &PartnerId, id: &str, to: &str, text: &str) -> Result<(), String> {
+        self.deliver(id, to, text)
+    }
     fn deliver_followed(&self, _id: &str, _to: &str, _text: &str) -> Option<Result<(String, u32), String>> {
         None
     }
     fn letter_seen(&self, _sid: &str, _id: &str) -> Option<LetterSeen> {
+        None
+    }
+    fn reads_frame(&self, _sid: &str) -> bool {
+        true
+    }
+    fn failed_provider(&self, _sid: &str) -> Option<String> {
         None
     }
     fn start(&self);
@@ -167,7 +183,12 @@ pub trait Engine: Send + Sync {
     fn default_window(&self) -> Option<String> {
         None
     }
-    /// 收件名在名單上找不到時，這個引擎要寄回的說明（核心只在「僅引擎」模式採用；Aegis 沿用 Node 版文字）；None＝用核心的「找不到」
+    fn open_windows(&self) -> Vec<OpenWindow> {
+        vec![]
+    }
+    fn service_pids(&self) -> Vec<u32> {
+        vec![]
+    }
     fn unreachable_reply(&self, _name: &str) -> Option<String> {
         None
     }
@@ -360,7 +381,12 @@ impl EngineSet {
         }
         changed
     }
-    /// 定時檢查：各引擎處理自己的待辦
+    pub fn reads_frame(&self, engine: &str, sid: &str) -> bool {
+        self.engines.iter().find(|e| e.id() == engine).is_none_or(|e| e.reads_frame(sid))
+    }
+    pub fn failed_provider(&self, engine: &str, sid: &str) -> Option<String> {
+        self.engines.iter().find(|e| e.id() == engine).and_then(|e| e.failed_provider(sid))
+    }
     pub fn poll(&self) {
         for e in &self.engines {
             e.poll();
@@ -369,6 +395,15 @@ impl EngineSet {
     /// 這個引擎代號的信是不是「寄回成功才 ack」
     pub fn ack_after_reply(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.ack_after_reply())
+    }
+    pub fn open_windows(&self) -> Vec<OpenWindow> {
+        self.engines.iter().flat_map(|e| e.open_windows()).collect()
+    }
+    pub fn window_pids(&self) -> Vec<u32> {
+        self.open_windows().iter().map(|w| w.pid).collect()
+    }
+    pub fn service_pids(&self) -> Vec<u32> {
+        self.engines.iter().flat_map(|e| e.service_pids()).collect()
     }
     pub fn always_replies(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.always_replies())
@@ -424,15 +459,18 @@ impl EngineSet {
     pub fn has_result(&self) -> bool {
         !self.cache.lock().unwrap().is_empty()
     }
-    /// 所有引擎最近一次的名單（依引擎載入順序）
     pub fn windows(&self) -> Vec<Window> {
-        let g = self.cache.lock().unwrap();
-        self.engines.iter().flat_map(|e| g.get(e.id()).cloned().unwrap_or_default()).collect()
+        let mut list: Vec<Window> = {
+            let g = self.cache.lock().unwrap();
+            self.engines.iter().flat_map(|e| g.get(e.id()).cloned().unwrap_or_default()).collect()
+        };
+        super::own_windows::keep_windows(&mut list);
+        list
     }
     pub fn deliver(&self, engine: &str, at: &PartnerId, id: &str, to: &str, text: &str) -> Result<(), String> {
         match self.engines.iter().find(|e| e.id() == engine) {
             Some(e) => {
-                let Some((files, mut turn)) = self.files_for(engine, at, text) else { return e.deliver(id, to, text) };
+                let Some((files, mut turn)) = self.files_for(engine, at, text) else { return e.deliver_at(at, id, to, text) };
                 let (e, events, id, to, text) = (e.clone(), self.events.clone(), id.to_string(), to.to_string(), text.to_string());
                 crate::rt::spawn(async move {
                     let text = files.fill(text).await;
@@ -478,12 +516,10 @@ impl EngineSet {
     }
 }
 
-/// 要載入哪些引擎：ASN_ENGINES（舊名 IRORI_ENGINES；逗號分隔，acp／codex；claude 一律載入）有設就照它，沒設就自動：
-/// 有 agents.json 載 acp、有 ~/.codex 資料夾載 codex
-pub fn selected(spec: Option<&str>, agents_file: &Path, codex_home: &Path) -> (bool, bool) {
+pub fn selected(spec: Option<&str>, agents_file: &Path) -> (bool, bool) {
     match spec.map(|s| s.split(',').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect::<Vec<_>>()) {
         Some(list) => (list.iter().any(|x| x == "acp"), list.iter().any(|x| x == "codex")),
-        None => (agents_file.is_file(), codex_home.is_dir()),
+        None => (agents_file.is_file(), true),
     }
 }
 
@@ -525,16 +561,12 @@ pub fn pi_unregistered_detail(pi_loaded: bool) -> &'static str {
 pub const PI_DISABLED: &str = "這台的設定把 pi 關掉了，收不到信、不能改名";
 pub const PI_NOT_REGISTERED: &str = "這個 pi 沒有接上 ASN：沒裝 ASN 的 pi 擴充，或 pi 版本和擴充不相容";
 
-/// 依設定建引擎集合；沒有任何非 Claude 引擎回 None
 pub fn build(ctx: &EngineCtx, spec: Option<&str>) -> Option<Arc<EngineSet>> {
-    let home = codex::codex_home(&ctx.env, &ctx.home);
-    let (want_acp, want_codex) = selected(spec, &ctx.agents_file, &home);
+    let (want_acp, want_codex) = selected(spec, &ctx.agents_file);
     let mut v: Vec<Arc<dyn Engine>> = vec![];
-    // aegis 不自動載入：一定要 ASN_ENGINES 明寫
-    if spec.is_some_and(|s| s.split(',').any(|x| x.trim().eq_ignore_ascii_case("aegis"))) {
-        v.push(Arc::new(aegis::AegisEngine::new(ctx.clone())));
+    for cfg in service::configured(&ctx.env, spec) {
+        v.push(Arc::new(service::ServiceEngine::new(ctx.clone(), cfg)));
     }
-    // 內建橋自己要能消化「開新夥伴」寫下的背景工作者請求（partner-queue.jsonl），所以沒設 ASN_ENGINES 時 acp 一律載入（沒有 agents.json 也一樣）
     if want_acp || spec.is_none() {
         v.push(Arc::new(acp::AcpEngine::new(ctx.clone(), None)));
     }
@@ -630,18 +662,15 @@ mod tests {
     #[test]
     fn 選引擎_有設就照它_沒設就自動() {
         let d = tempfile::tempdir().unwrap();
-        let (f, h) = (d.path().join("agents.json"), d.path().join(".codex"));
-        assert_eq!(selected(None, &f, &h), (false, false));
+        let f = d.path().join("agents.json");
+        assert_eq!(selected(None, &f), (false, true), "還沒裝 Codex 也載入：之後裝好才接得上");
         std::fs::write(&f, "{}").unwrap();
-        std::fs::create_dir_all(&h).unwrap();
-        assert_eq!(selected(None, &f, &h), (true, true));
-        assert_eq!(selected(Some("claude"), &f, &h), (false, false), "ASN_ENGINES=claude 關掉其他引擎");
-        assert_eq!(selected(Some("claude, ACP"), &f, &h), (true, false));
-        assert_eq!(selected(Some("codex"), &f, &h), (false, true));
+        assert_eq!(selected(None, &f), (true, true));
+        assert_eq!(selected(Some("claude"), &f), (false, false), "ASN_ENGINES=claude 關掉其他引擎");
+        assert_eq!(selected(Some("claude, ACP"), &f), (true, false));
+        assert_eq!(selected(Some("codex"), &f), (false, true));
     }
 
-    /// 守門：引擎開的每個子程序都先清掉環境（再套用過濾後的），不然呼叫端身上的金鑰會一路傳進 Gemini／Codex。
-    /// 本檔（有測試字串）不掃自己。
     #[test]
     fn 守門_引擎的每個子程序都先清環境_acp_用白名單_codex_用過濾清單() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("bridge").join("engines");

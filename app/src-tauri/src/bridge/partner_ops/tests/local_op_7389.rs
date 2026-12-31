@@ -73,10 +73,13 @@ async fn _7389_本機只收四項_沒帶代號不做() {
 async fn _7389_兩件本機操作先後送出_第一件結果還查得到() {
     let r = rig(Opt { allow_first: 0, ..Opt::default() });
     consent_off_here_on(&r);
-    let id = rig_partner(&r, "目標");
-    let first = local_done(&r, LocalOpReq { op: "rename".into(), partner_id: id.clone(), name: "目標".into(), new_name: "新名字".into(), ..Default::default() }).await;
+    write_session(&r.sessions, 231, "sid-231", "別人", "idle", r.work.to_str().unwrap());
+    r.os().table.lock().unwrap().push(p(231, 100, "claude.exe"));
+    r.os().alive.lock().unwrap().insert(231);
+    let ids = rig_partners(&r, &[(220, "目標"), (231, "別人")]);
+    let first = local_done(&r, LocalOpReq { op: "rename".into(), partner_id: ids[0].to_string(), name: "目標".into(), new_name: "新名字".into(), ..Default::default() }).await;
     assert_eq!(first["status"], "ok", "{first}");
-    let second = local_done(&r, LocalOpReq { op: "close".into(), partner_id: id, name: "新名字".into(), ..Default::default() }).await;
+    let second = local_done(&r, LocalOpReq { op: "close".into(), partner_id: ids[1].to_string(), name: "別人".into(), ..Default::default() }).await;
     assert_eq!(second["status"], "ok", "{second}");
     let again = r.ops.local_op_status(first["id"].as_str().unwrap()).unwrap();
     assert_eq!(again["status"], "ok", "第一件結果不能被第二件清掉：{again}");
@@ -108,4 +111,54 @@ async fn _7389_pi_忙碌排隊改名走本機_佇列記錄有落檔() {
     assert_eq!(row["result"]["tells_failure"], json!(true), "排隊記錄有落檔，失敗才通知得到：{row}");
     let left = std::fs::read_to_string(r.tmp.path().join(super::super::pi_queue::QUEUE_FILE)).unwrap_or_default();
     assert!(left.contains(&who) && left.contains("小丁"), "佇列檔要有這一筆：{left}");
+}
+
+fn close_req(id: &str, name: &str) -> LocalOpReq {
+    LocalOpReq { op: "close".into(), partner_id: id.into(), name: name.into(), ..Default::default() }
+}
+
+#[tokio::test]
+async fn _7389_同一位正在處理別的操作時_本機這次不做_放掉後才能做() {
+    let r = rig(Opt { allow_first: 0, ..Opt::default() });
+    consent_off_here_on(&r);
+    let id = rig_partner(&r, "目標");
+    let key = r.ops.window_ident(&id).key;
+    assert!(r.ops.claim(std::slice::from_ref(&key)));
+    let row = local_done(&r, close_req(&id, "目標")).await;
+    assert!(row["status"] == "failed" && row["detail"].as_str().unwrap().contains("正在處理上一個操作"), "{row}");
+    assert!(r.terminated().is_empty());
+    r.ops.release(std::slice::from_ref(&key));
+    let row = local_done(&r, close_req(&id, "目標")).await;
+    assert_eq!(row["status"], "ok", "{row}");
+}
+
+#[tokio::test]
+async fn _7389_做完會放掉操作位_關掉的名字有記給收發室() {
+    let r = rig(Opt { allow_first: 0, ..Opt::default() });
+    consent_off_here_on(&r);
+    let id = rig_partner(&r, "目標");
+    let row = local_done(&r, LocalOpReq { op: "rename".into(), new_name: "目標".into(), ..close_req(&id, "目標") }).await;
+    assert_eq!(row["status"], "failed", "{row}");
+    let row = local_done(&r, close_req(&id, "目標")).await;
+    assert_eq!(row["status"], "ok", "{row}");
+    assert_eq!(r.ops.take_closed(), vec!["目標".to_string()]);
+}
+
+#[tokio::test]
+async fn _7389_內建通道的夥伴_本機關閉也做得到() {
+    let r = rig(Opt { allow_first: 0, ..Opt::default() });
+    consent_off_here_on(&r);
+    let a = with_acp(&r, &["Grok"]);
+    let id = rig_engine(&r, "acp", "Grok", None, None).to_string();
+    let row = local_done(&r, close_req(&id, "Grok")).await;
+    assert_eq!(row["status"], "ok", "{row}");
+    assert_eq!(a.calls.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn _7389_換班階段寫進本機狀態() {
+    let r = rig(Opt::default());
+    let seen = Arc::new(Mutex::new(String::new()));
+    r.ops.local_twin_with_progress(Some(seen.clone())).env.progress("x", "stage:handoff").unwrap();
+    assert_eq!(seen.lock().unwrap().as_str(), "stage:handoff");
 }

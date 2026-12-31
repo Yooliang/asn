@@ -40,9 +40,6 @@
     "src/bridge/engines/acp_worker/admin.rs": {
       "name": 1
     },
-    "src/bridge/engines/aegis.rs": {
-      "cfg": 1
-    },
     "src/bridge/forward_gate.rs": {
       "write_inflight": 1
     },
@@ -325,9 +322,6 @@
     },
     "src/agent_setup/claude_install.rs": {
       "allow dead_code": 3
-    },
-    "src/agent_setup/codex_install.rs": {
-      "allow dead_code": 1
     },
     "src/agent_setup/device_login.rs": {
       "allow dead_code": 1

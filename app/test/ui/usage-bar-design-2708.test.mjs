@@ -139,11 +139,11 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、旗子鈕、小黃�
   assert.doesNotMatch(b, /usage-bubble/, '另開的就地說明泡泡拿掉了，灰鈕說明改走共用的結果提示')
 })
 
-test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿；不畫子代理；還沒到自動交接那一輪，抽屜沒有「請交接」', () => {
+test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿；「本視窗」下面接「其中子代理」；還沒到自動交接那一輪，抽屜沒有「請交接」', () => {
   const hot = view(F({ contextPct: 91 }, U({ compact: 3 }))), s = mountComponent(UsageSheet, { view: hot }), plain = mountComponent(UsageSheet, { view: view() })
   try {
-    assert.equal(s.findAll('.usage-sheet-grip').length, 0, '橫線由共用抽屜外殼提供，內容不再自畫'); assert.ok(!!s.find('.usage-sheet-top')); assert.doesNotMatch(s.find('.usage-sheet').textContent, /子代理/); assertNoEl(plain, '.usage-sheet-hot'); assert.doesNotMatch(plain.find('.usage-sheet').textContent, /請交接/)
-    assert.deepEqual(s.findAll('.usage-sheet .usage-row span').map(e => e.textContent), ['這位夥伴合計', '本視窗', '之前的視窗'])
+    assert.equal(s.findAll('.usage-sheet-grip').length, 0, '橫線由共用抽屜外殼提供，內容不再自畫'); assert.ok(!!s.find('.usage-sheet-top')); assertNoEl(plain, '.usage-sheet-hot'); assert.doesNotMatch(plain.find('.usage-sheet').textContent, /請交接/)
+    assert.deepEqual(s.findAll('.usage-sheet .usage-row span').map(e => e.textContent), ['這位夥伴合計', '本視窗', '其中子代理', '之前的視窗'])
     const M = MOBILE.replace(/\s+/g, ' ')
     assert.doesNotMatch(M, /usage-sheet-grip/); assert.match(M, /\.usage-sheet-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
     assert.match(styleCss().replace(/\s+/g, ' '), /\.usage-pop-since-btn,\.usage-sheet-since-btn\{[^}]*background:var\(--usage-btn-bg\)/, '抽屜的鈕與電腦明細裡的鈕同一組樣式（底色在共用檔，手機檔只放大高與字）')

@@ -195,9 +195,14 @@ impl OpsEnv for LocalEnv {
     fn relabel_terminal(&self, old: &str, new: &str) {
         self.0.relabel_terminal(old, new)
     }
+    fn codex_manage(&self) -> bool {
+        self.0.codex_manage()
+    }
+    fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
+        self.0.codex_desk()
+    }
 }
 
-/// 視窗自己的環境變數（只有 Linux 讀得到：/proc/<pid>/environ；其他平台是 None，改靠 ASN 環境與命令列）
 fn window_environ(pid: u32) -> Option<Vec<u8>> {
     #[cfg(target_os = "linux")]
     {
@@ -492,7 +497,7 @@ impl PartnerOps {
         compact::answer_manual(asked, compact::ManualAnswer::Started);
         let abandon = Arc::new(AtomicBool::new(false));
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).waiting.insert(sid.clone(), (count, abandon.clone()));
-        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), with_handoff: true, by: String::new(), by_label: who, created_at: String::new(), partner_id, ask: AskFacts { who: if auto { Notifier::System } else { Notifier::User }, ctx_pct, compactions: Some(count) }, abandon: Some(abandon) };
+        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), effort: String::new(), session_id: String::new(), note: String::new(), with_handoff: true, by: String::new(), by_label: who, created_at: String::new(), partner_id, ask: AskFacts { who: if auto { Notifier::System } else { Notifier::User }, ctx_pct, compactions: Some(count) }, abandon: Some(abandon) };
         self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();
         let r = tokio::task::spawn_blocking(move || {

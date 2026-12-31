@@ -1,4 +1,4 @@
-use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497; mod take_again_8683;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod late_restart_7378; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497; mod take_again_8683; mod term_unnamed_8955;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -55,7 +55,7 @@ pub(super) async fn restart(h: &mut H, now: u64) {
 
 #[tokio::test]
 async fn 信帶附件_轉給視窗的文字多一行提示_替代文字行不重複_縮圖不轉交_沒附件的信原樣() {
-    let mut h = harness(&[("T-乙", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     let att = json!({"id": uid(0x50), "kind": "image", "name": "cat.webp", "mime": "image/webp", "bytes": 183422, "width": 1536, "height": 2048, "thumb": "data:image/webp;base64,SECRETTHUMB", "expires_at": "x", "expired": false});
     h.fr.put(mail(1, json!({"body": "〔照片〕cat.webp\n看這隻", "attachments": [att], "expects_reply": false})));
     h.fr.put(mail(2, json!({"expects_reply": false})));
@@ -80,7 +80,7 @@ async fn 信帶附件_轉給視窗的文字多一行提示_替代文字行不重
 
 #[tokio::test]
 async fn 群組_只轉_for_me_點名轉給對的視窗_標頭提示與上下文_回覆以視窗身分貼回_游標不重播() {
-    let mut h = harness(&[("T-視窗甲", "idle"), ("T-甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle"), ("T-甲", "idle")]).await;
     set_rooms(
         &h,
         vec![room(
@@ -139,7 +139,7 @@ async fn 群組_只轉_for_me_點名轉給對的視窗_標頭提示與上下文_
 
 #[tokio::test]
 async fn 群組_沒有游標且_read_seq_為_0_從最新起算不補播_既有游標檔不重播_視窗不可轉交就略過並推進游標() {
-    let mut h = harness(&[("T-視窗甲", "idle"), ("T-甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle"), ("T-甲", "idle")]).await;
     std::fs::write(h.work.path().join("rooms-cursor.json"), json!({"R1|T~T-視窗甲": 2}).to_string()).unwrap();
     restart(&mut h, T0).await;
     set_rooms(
@@ -312,7 +312,7 @@ fn room_with(h: &H, msgs: Vec<Value>) {
 
 #[tokio::test]
 async fn 群組順位_第二順位先不轉交_到期才轉_期間不擋其他信_附上延遲期間新到的訊息() {
-    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle")]).await;
     room_with(
         &h,
         vec![
@@ -351,7 +351,7 @@ async fn 群組順位_第二順位先不轉交_到期才轉_期間不擋其他�
 
 #[tokio::test]
 async fn 群組_一輪只交一封_順位延遲到期時_worker_這一輪還沒結束就先不交_做完才交_不算失敗() {
-    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle")]).await;
     h.core.cfg.one_per_turn = true;
     room_with(
         &h,
@@ -678,12 +678,12 @@ impl LaunchEnv for FakeEnv {
     fn term_cli_found(&self, _config: &LaunchConfig, _tool: &str) -> bool {
         self.term_cli.load(std::sync::atomic::Ordering::SeqCst)
     }
-    fn start_term(&self, _config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String> {
+    fn start_term(&self, _config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<(String, bool), String> {
         self.term_started.lock().unwrap().push((tool.into(), name.into(), cwd.into()));
         if self.term_fail {
             return Err("WezTerm 開不起來".into());
         }
-        Ok("t-1".into())
+        Ok(("t-1".into(), !name.ends_with("沒改名")))
     }
     fn enqueue_background(&self, _config: &LaunchConfig, profile: &str, name: &str, cwd: &str, model: Option<&str>, work_dir: &Path) -> Result<(), String> {
         if let Some(e) = &self.enq_err {
@@ -968,13 +968,12 @@ async fn 遠端開終端_終端開不起來回報_failed_並留紀錄() {
 fn 守門_遠端終端路徑不碰本機授權與本機開窗入口_start_term_只收工具_名稱_資料夾() {
     let launcher_src = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/launcher.rs"));
     assert!(!launcher_src.contains("grant_local_cwd"), "遠端不能替資料夾補授權");
-    assert!(launcher_src.contains("fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<String, String>"), "start_term 只收 config、tool、name、cwd");
-    assert!(launcher_src.contains("fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String>"));
+    assert!(launcher_src.contains("fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<(String, bool), String>"), "start_term 只收 config、tool、name、cwd");
+    assert!(launcher_src.contains("fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<(String, bool), String>"));
     let term_src = crate::settings::src_scan::module_source("launch/term.rs");
-    let body = term_src.split("pub fn start_remote(").nth(1).unwrap().split("\n}").next().unwrap();
+    let body = term_src.split("pub fn start_remote<").nth(1).unwrap().split("\n}").next().unwrap();
     assert!(!body.contains("grant_local_cwd"), "{body}");
     assert!(body.contains("terms.start(tool, cwd, config)"), "只把 tool、cwd、設定交給 TermService::start");
-    // begin_term 開終端只呼叫 env.start_term，不碰 env.start／enqueue_background
     let bt = launcher_src.split("async fn begin_term(").nth(1).unwrap().split("async fn wait_for_background(").next().unwrap();
     assert!(bt.contains("env.start_term(&cfg, tool, &n2, &cwd)") && !bt.contains("env.start(") && !bt.contains("enqueue_background"));
 }
@@ -999,9 +998,8 @@ async fn 遠端開視窗_取走_開視窗_出現在名單_回報_ok_名單附摘
     let f = fwd(&l.h.said());
     assert_eq!(f.len(), 1);
     assert_eq!((f[0].0.as_str(), f[0].1.as_str()), (uid(7).as_str(), "T-英雄-2"));
-    assert!(f[0].2.starts_with("[RELAY 來信] trust=owner from=PC1/ to=T-英雄-2 id="), "{}", f[0].2);
+    assert!(f[0].2.contains("\n信任等級：owner\n回信位址：PC1/\n收件人：T-英雄-2\n"), "{}", f[0].2);
     assert!(f[0].2.contains("先讀交接檔"));
-    // 名單：新視窗在上面；launcher 摘要有 profile／cwd／上限，沒有指令
     let rosters = l.h.fr.rosters();
     let last = rosters.last().unwrap();
     assert!(last["agents"].as_array().unwrap().iter().any(|a| a["name"] == "T-英雄-2"), "新視窗要出現在名單上");
@@ -1934,9 +1932,8 @@ fn 守門_啟動端不寫型號記錄_型號只放佇列項目由工作者啟動
     assert!(!src.contains("acp_models::set(") && !src.contains("record_background_model") && !src.contains("restore_background_model"), "啟動端（launcher）不能寫型號紀錄");
     let begin = src.split("async fn begin(self: &Arc<Self>").nth(1).unwrap().split("async fn begin_term").next().unwrap();
     assert!(begin.contains("m2.as_deref()"), "型號要帶進 enqueue_background");
-    // 工作者端：啟動成功（ensure_driver 的 r? 之後）才記
     let w = crate::settings::src_scan::prod_source(include_str!("../engines/acp_worker.rs")).to_string();
     let ens = w.split("let r = d.start().await;").nth(1).unwrap();
-    let (ok, rec) = (ens.find("r?;").unwrap(), ens.find("self.record_started_model();").unwrap());
-    assert!(ok < rec, "型號要在驅動啟動成功之後才記");
+    let (ok, rec, open) = (ens.find("if r.is_ok()").unwrap(), ens.find("self.record_started_model();").unwrap(), ens.find("s.driver = Some(").unwrap());
+    assert!(ok < rec && rec < open, "型號要在驅動啟動成功之後、開始收信之前記");
 }

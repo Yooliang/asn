@@ -14,13 +14,9 @@ pub struct Opts {
     pub create_dirs: bool,
 }
 
-/// 設定類：斷電後要還在
 pub const SETTINGS: Opts = Opts { fsync: true, private: false, create_dirs: true };
-/// 裝著還沒送達信件的佇列、pending：斷電後要還在
-pub const QUEUE: Opts = Opts { fsync: true, private: false, create_dirs: true };
-/// 帳號 auth 這類設定：同設定類（fsync），另外只有本人可讀（Unix 0600；Windows 沿用資料夾權限）
+pub const QUEUE: Opts = Opts { fsync: true, private: true, create_dirs: true };
 pub const SECRET_SETTINGS: Opts = Opts { fsync: true, private: true, create_dirs: true };
-/// 快取與純狀態：掉了可以重建，不付 fsync 的錢
 pub const STATE: Opts = Opts { fsync: false, private: false, create_dirs: true };
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -523,7 +519,7 @@ mod tests {
 
     #[test]
     fn 內嵌寫入改走統一寫入後每處的類別() {
-        let sites: [(&str, &str, &str, &str, usize); 32] = [
+        let sites: [(&str, &str, &str, &str, usize); 33] = [
             ("partner_queue 名冊 forget／rename", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, v.to_string()", "SETTINGS", 3),
             ("upstream_retry 補送名單", include_str!("../bridge/core/upstream_retry.rs"), "atomic::write(&file, t.as_bytes()", "QUEUE", 1),
             ("pi.rs 收件匣", include_str!("../bridge/engines/pi.rs"), "atomic::write(&target, entry.to_string()", "QUEUE", 1),
@@ -542,6 +538,7 @@ mod tests {
             ("mux_round 接回通知", include_str!("../launch/mux_round.rs"), "atomic::write(&work_dir.join(RESUME_NOTICE_FILE)", "STATE", 1),
             ("mux_watch 看不到通知", crate::settings::src_scan::module_source("launch/mux_watch.rs"), "atomic::write(&work_dir.join(BLIND_FILE)", "STATE", 1),
             ("mux_watch 服務停通知", crate::settings::src_scan::module_source("launch/mux_watch.rs"), "atomic::write(&work_dir.join(NOTICE_FILE)", "STATE", 1),
+            ("mux_watch 夥伴關閉通知", crate::settings::src_scan::module_source("launch/mux_watch.rs"), "atomic::write(&work_dir.join(CRASH_NOTICE_FILE)", "STATE", 1),
             ("wezterm_fetch 退避紀錄", crate::settings::src_scan::module_source("launch/wezterm_fetch.rs"), "atomic::write(&root.join(STATE_FILE)", "STATE", 1),
             ("pi_control 控制請求", include_str!("../bridge/engines/pi_control.rs"), "atomic::write(&target, v.to_string()", "STATE", 1),
             ("term.rs 畫面判斷", crate::settings::src_scan::module_source("launch/term.rs"), "atomic::write(&path, body.as_bytes()", "STATE", 1),

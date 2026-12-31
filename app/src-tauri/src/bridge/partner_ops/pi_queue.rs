@@ -1,5 +1,6 @@
 use super::chat_note::{queued_model_code, reason_code, send_note_or_plain, OP_FAILED};
 use super::engines::pi_control::{control_outcome, read_control_result, rename_outcome, spot, withdraw_request, Spot, NO_ANSWER};
+use super::pi_ops::effort_kept;
 use super::*;
 use crate::key_tables::{RequestIdSet, RequestIdTable};
 
@@ -49,7 +50,7 @@ fn load(file: &Path) -> Vec<Queued> {
 
 fn order_of(op: &Op) -> Value {
     json!({
-        "id": op.id, "name": op.name, "op": op.op, "new_name": op.new_name, "model": op.model, "partner_id": op.partner_id,
+        "id": op.id, "name": op.name, "op": op.op, "new_name": op.new_name, "model": op.model, "effort": op.effort, "partner_id": op.partner_id,
         "requested_by": op.by, "requested_by_label": op.by_label, "created_at": op.created_at,
     })
 }
@@ -118,8 +119,9 @@ impl PartnerOps {
     fn pi_queue_verdict(&self, q: &mut Queued, now: u64) -> Option<OpResult> {
         let home = self.env.pi_home();
         if let Some(v) = read_control_result(&home, &q.sid, &q.request) {
-            let rename = Op::parse(&q.order).op == "rename";
-            let outcome = if rename { rename_outcome(&v) } else { control_outcome(&v) };
+            let order = Op::parse(&q.order);
+            let rename = order.op == "rename";
+            let outcome = if rename { rename_outcome(&v) } else { control_outcome(&v).and_then(|done| effort_kept(&order.effort, done)) };
             if outcome.is_err() && !rename {
                 q.tell = queued_model_code(&v).map(str::to_string);
             }

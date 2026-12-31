@@ -75,12 +75,11 @@ test('接線：前端指令都在 Rust 登錄', () => {
   assert.ok(lib.includes('mod cloud_invite;'))
 })
 
-test('Rust 端：只用登入憑證（Authorization）呼叫後台三個動作，不帶節點金鑰；說明的網址是官網技能說明', () => {
+test('Rust 端：只用登入憑證（Authorization）呼叫後台，不帶節點金鑰；#9079 貼給代理的說明只有畫面那一份', () => {
   const rs = read('src-tauri/src/mailroom/cloud_invite.rs')
   const prod = rustProd(rs)
   for (const a of ['cloud_node_create', 'cloud_node_list', 'cloud_node_revoke', 'cloud_node_rename']) assert.ok(prod.includes(`"${a}"`), a)
-  assert.ok(prod.includes('https://relay.myasn.app/skill/asn-cloud-agent.md'))
-  assert.ok(!prod.includes('x-relay-key') && !prod.includes('Some(&id.key)'), '雲端代理邀請不碰節點金鑰')
+  for (const other of ['x-relay-key', 'Some(&id.key)', 'asn-cloud-agent.md', '請閱讀並照著做']) assert.ok(!prod.includes(other), other)
 })
 
 test('核准無畫面主機：前端指令有登錄；核准流程不碰金鑰', () => {

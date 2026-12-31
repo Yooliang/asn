@@ -1,6 +1,8 @@
 use super::*;
 use crate::handed::Got;
 
+pub(super) const BUSY: &str = "這個視窗正在處理上一個操作，請稍後再試";
+
 impl PartnerOps {
     pub(crate) async fn pull(self: &Arc<Self>) -> bool {
         if self.off.load(Ordering::Relaxed) {
@@ -64,7 +66,7 @@ impl PartnerOps {
             let id = me.window_ident(&op.partner_id);
             let turn = me.take_turn_with(&id, &op.op);
             if turn == Turn::Busy {
-                let r = failed("這個視窗正在處理上一個操作，請稍後再試");
+                let r = failed(BUSY);
                 me.finish(&op, r, None).await;
                 return;
             }
@@ -192,6 +194,7 @@ impl PartnerOps {
             CLAUDE_ENGINE => self.execute_claude(op),
             PI_ENGINE => self.execute_pi_partner(&recorded, &partner),
             ACP_ENGINE => self.execute_acp_partner(&recorded, &partner),
+            codex_manage::CODEX_ENGINE => self.execute_codex_partner(&recorded, &partner),
             _ => failed(UNSUPPORTED),
         }
     }

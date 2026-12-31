@@ -25,18 +25,9 @@ const WORLD = `
   insert into relay.rooms(id, tenant_id, name, created_by) values ('${ROOM}', '${T1}', '專案', 'pc');
   insert into relay.room_members(room_id, member) values ('${ROOM}', '~u:${U1}'), ('${ROOM}', '~u:${U2}'), ('${ROOM}', 'pc~w1');`
 
-let dump = null
 async function world() {
-  if (!dump) {
-    const db = new PGlite()
-    try {
-      await db.exec(SUPABASE_STUBS)
-      for (const f of migrationFiles()) await db.exec(runnable(readMigration(f)))
-      await db.exec(WORLD)
-      dump = await db.dumpDataDir('none')
-    } finally { await db.close() }
-  }
-  const db = track(new PGlite({ loadDataDir: dump }))
+  const db = track(await PGlite.after([SUPABASE_STUBS,
+    ...migrationFiles().map(f => runnable(readMigration(f))), WORLD]))
   const call = async (fn, args) => {
     const keys = Object.keys(args)
     const { rows } = await db.query(`select to_jsonb(public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})) r`, keys.map(k => args[k]))

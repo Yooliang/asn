@@ -340,7 +340,7 @@ export const usedOnText = row => (row?.usedOn ?? []).map(n => (n.current ? `${n.
 
 export const DEVICE_BUTTON_TEXT = { group: '用在哪幾台' }
 
-export const CLOUD_PAIR_VENDORS = Object.freeze(['claude', 'codex', 'grok', 'muse'])
+export const CLOUD_PAIR_VENDORS = Object.freeze(['claude', 'codex', 'gemini', 'grok', 'muse'])
 export const ROSTER_VENDORS = Object.freeze(['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'])
 export const ADD_KIND_TITLE = Object.freeze({ pc: '一般設備', agent: '雲端代理' })
 export const ADD_BUTTON_TEXT = Object.freeze({ pc: `＋${ADD_KIND_TITLE.pc}`, agent: `＋${ADD_KIND_TITLE.agent}` })
@@ -366,7 +366,7 @@ export function accountCloudSlot(devices, vendor, email, usedOn, opts = {}) {
     if (!has && !u) continue
     const online = d.online === true
     const ageLabel = online ? '' : agoFrom(d.seenMs, now)
-    return { node: d.key, label: d.label || u?.label || unnamedLabelOf(d.key), online, text: online ? CLOUD_SLOT_TEXT.online : CLOUD_SLOT_TEXT.offline, ...(ageLabel ? { ageLabel } : {}) }
+    return { node: d.key, label: d.label || u?.label || unnamedLabelOf(d.key), online, text: online ? CLOUD_SLOT_TEXT.online : d.onTaskText || CLOUD_SLOT_TEXT.offline, ...(ageLabel ? { ageLabel } : {}) }
   }
   return null
 }

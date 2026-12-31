@@ -2,6 +2,7 @@ import { loginFailed } from '../account/claude-accounts.mjs'
 
 import { REPORT_FRESH_MS } from '../core/freshness.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
+import { t } from '../i18n/t.mjs'
 export { REPORT_FRESH_MS } from '../core/freshness.mjs'
 
 export const REPORT_RETRY_MS = 60_000
@@ -15,6 +16,7 @@ export function shouldRetryReport({ read = false, failedAt = null } = {}, now = 
 
 export const STATE = Object.freeze({
   LOGGED_IN: 'logged_in',
+  NOT_NEEDED: 'login_not_needed',
   LOGIN_FAILED: 'login_failed',
   INSTALLED_LOGGED_OUT: 'installed_logged_out',
   LOGGED_OUT: 'logged_out',
@@ -23,8 +25,10 @@ export const STATE = Object.freeze({
   NO_REPORT: 'no_report',
 })
 
-/** 給使用者看的字（沒有內部代號） */
+export const canUse = state => state === STATE.LOGGED_IN || state === STATE.NOT_NEEDED
+
 export const STATE_TEXT = Object.freeze({
+  get [STATE.NOT_NEEDED]() { return t('launch.login_not_needed') },
   [STATE.LOGIN_FAILED]: '登入失效，要重新登入',
   [STATE.INSTALLED_LOGGED_OUT]: '已安裝，還沒登入',
   [STATE.LOGGED_OUT]: '沒有登入',
@@ -81,13 +85,7 @@ export function reportFreshness(rep, now = Date.now()) {
   return now - t > REPORT_FRESH_MS ? 'stale' : 'fresh'
 }
 
-/**
- * 一台設備上一家 AI 的狀態。
- * isSelf：本機（帳號與偵測都是本機的，不看回報）；rep：別台的帳號回報；accounts：這家在這台的帳號（有 current／loginFailed 旗標）；
- * installed：true／false／null（null＝不知道，例如那台沒開放啟動器）
- * → { state, text, reason? }（text 是畫面上整句；已登入時帶帳號）
- */
-export function vendorState({ isSelf = false, rep = null, accounts = [], installed = null, now = Date.now() } = {}) {
+export function vendorState({ isSelf = false, rep = null, accounts = [], installed = null, noLogin = false, now = Date.now() } = {}) {
   if (!isSelf) {
     const fresh = reportFreshness(rep, now)
     if (fresh !== 'fresh') return { state: STATE.NO_REPORT, text: STATE_TEXT[STATE.NO_REPORT], reason: fresh }
@@ -98,9 +96,9 @@ export function vendorState({ isSelf = false, rep = null, accounts = [], install
     if (cur.loginFailed === true || loginFailed(cur)) return { state: STATE.LOGIN_FAILED, text: STATE_TEXT[STATE.LOGIN_FAILED] }
     return { state: STATE.LOGGED_IN, text: `已登入 ${cur.email}` }
   }
+  if (noLogin && installed !== false) return { state: STATE.NOT_NEEDED, text: STATE_TEXT[STATE.NOT_NEEDED] }
   if (installed === true) return { state: STATE.INSTALLED_LOGGED_OUT, text: STATE_TEXT[STATE.INSTALLED_LOGGED_OUT] }
   if (installed === false) return { state: STATE.NOT_INSTALLED, text: STATE_TEXT[STATE.NOT_INSTALLED] }
-  // 回報是新的、這家沒有帳號、也不知道有沒有裝：只能說沒有登入，不亂說未安裝
   return { state: STATE.LOGGED_OUT, text: STATE_TEXT[STATE.LOGGED_OUT] }
 }
 
@@ -159,6 +157,7 @@ export const CORE_VENDORS = Object.freeze(['claude', 'codex', 'grok'])
 
 export const SHORT_TEXT = Object.freeze({
   [STATE.LOGGED_IN]: '已登入',
+  get [STATE.NOT_NEEDED]() { return t('launch.login_not_needed') },
   [STATE.LOGIN_FAILED]: '登入失效',
   [STATE.INSTALLED_LOGGED_OUT]: '已安裝未登入',
   [STATE.LOGGED_OUT]: '沒有登入',
@@ -194,6 +193,11 @@ export function deviceReportStatus({ rep = null, online = true, self = false, ph
   if (reportFreshness(rep, now) === 'fresh') return REPORT_STATUS.OK
   return (rep?.failCount ?? 0) >= REPORT_FAIL_LIMIT ? REPORT_STATUS.FAILED : REPORT_STATUS.LOADING
 }
+
+export const UNSORTED_TEXT = Object.freeze({
+  get tag() { return t('device.unsorted_tag') },
+  get note() { return t('device.unsorted_note') },
+})
 
 export function reportNote(status) {
   if (status === REPORT_STATUS.LOADING) return { text: REPORT_TEXT.loading, kind: 'busy' }

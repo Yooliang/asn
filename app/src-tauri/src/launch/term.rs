@@ -115,7 +115,7 @@ pub(crate) fn session_ready(sessions: &[serde_json::Value], name: &str, since_ms
 pub(super) fn partner_session_started(name: &str, since_ms: u64) -> bool {
     #[cfg(not(test))]
     {
-        session_ready(&super::console::read_sessions(crate::claude_dirs::session_dirs()), name, since_ms, &crate::heartbeat::pid_alive)
+        session_ready(&super::console::read_every_session(crate::claude_dirs::session_dirs()), name, since_ms, &crate::heartbeat::pid_alive)
     }
     #[cfg(test)]
     {
@@ -243,10 +243,7 @@ const MUX_GONE: &str = "終端服務重新啟動過，這個窗格已經跟著�
 const PANE_GONE: &str = "這個窗格已經不在了";
 pub(crate) const VIEW_IN_APP: &str = "在對話裡按「終端」看這位夥伴";
 const TRUNC_MARK: &str = "…（已截斷）";
-const GROK_INPUT_MARK: &str = "│ ❯";
-const GROK_TRUST_MARK: &str = "Do you trust the contents of this directory";
-const GROK_BUSY_STOP: &str = "[stop]";
-const GROK_BUSY_CANCEL: &str = "Ctrl+c:cancel";
+pub(super) const GROK_TRUST_MARK: &str = "Do you trust the contents of this directory";
 const PROMPT_TEXT_CHARS: usize = 500;
 const PROMPT_TEXT_LINES: usize = 40;
 const MAX_MENU_DOWN: u32 = 20;
@@ -301,6 +298,7 @@ struct Session {
     session_id: Option<String>,
     exit_nonce: Option<String>,
     partner_id: Option<PartnerId>,
+    opened_by: Option<String>,
 }
 
 struct SessionSnap {
@@ -390,6 +388,8 @@ struct StoreTerm {
     exit_nonce: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "stored_partner")]
     partner_id: Option<PartnerId>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "owner::stored_node")]
+    opened_by: Option<String>,
 }
 
 fn stored_partner<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<PartnerId>, D::Error> {
@@ -429,7 +429,7 @@ fn default_session_names() -> SessionNames {
     std::sync::Arc::new(|| {
         #[cfg(not(test))]
         {
-            crate::bridge::roster::read_sessions_with(crate::claude_dirs::session_dirs(), |p, _| crate::heartbeat::pid_alive(p), 0, "")
+            crate::bridge::roster::read_every_session_with(crate::claude_dirs::session_dirs(), |p, _| crate::heartbeat::pid_alive(p))
                 .unwrap_or_default()
                 .into_iter()
                 .filter_map(|w| w.session_id.map(|sid| (sid, w.name)))
@@ -500,6 +500,10 @@ pub struct TermService<R, F> {
     session_names: SessionNames,
     asn_name_of: AsnNameOf,
     session_pids: term_ident::SessionPids,
+    login: Option<String>,
+    owners: Mutex<owner::Kept>,
+    only_own_since: Option<u64>,
+    settled: Mutex<BTreeMap<u32, (u64, String)>>,
     mux_base: Option<PathBuf>,
     watch_ledger: std::sync::Arc<super::watch_ledger::WatchLedger>,
     directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
@@ -532,6 +536,8 @@ mod adopt_release_tests;
 mod asked_tests;
 #[cfg(test)]
 mod plan_file_tests;
+#[cfg(test)]
+mod rename_report_tests;
 
 #[cfg(all(test, feature = "gui"))]
 mod directory_tests;
@@ -554,7 +560,7 @@ mod golden;
 #[cfg(test)]
 mod tests;
 
-mod prompt;
+mod prompt; pub(super) mod grok_prompt;
 mod names;
 mod notices;
 mod mismatch;
@@ -569,8 +575,11 @@ mod setup;
 mod open;
 mod read;
 mod port_impl;
+#[cfg(test)]
+mod agent_rows;
 mod lookup;
 mod open_wait;
+mod partner_menu;
 mod peek;
 pub use self::open_wait::OpenPane;
 mod mux_ops;
@@ -583,6 +592,8 @@ mod login_send;
 mod login_since;
 mod plan_file;
 mod store_ops;
+mod owner;
+pub(crate) use self::owner::{set_login_node, START_TOLERANCE_MS};
 #[cfg(headless_term)]
 mod headless;
 #[cfg(headless_term)]
@@ -610,7 +621,7 @@ pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermRead
 #[cfg(term_host)]
 pub use self::facade::{set_global, start_remote};
 #[allow(unused_imports)]
-pub(crate) use self::facade::{cli_detectable, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, relabel_pi, note_closing, session_row_gone, stop_mux_partner, stop_own_gui};
+pub(crate) use self::facade::{cli_detectable, inherit_talk, env_notice_for, every_partner_row, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, relabel_pi, note_closing, other_ai_rows, session_row_gone, stop_mux_partner, stop_other_ai, stop_own_gui};
 #[allow(unused_imports)]
 #[cfg(all(term_host, not(test)))]
 pub(crate) use self::facade::{win_host};
@@ -649,7 +660,7 @@ pub use self::notices::{partner_notices, partner_phone_answer, partner_phone_off
 #[cfg(feature = "gui")]
 pub use self::notices::screen_watch_active;
 #[allow(unused_imports)]
-use self::prompt::{AnswerKey, HELD_CHANGED, HELD_HALF, HELD_STEP_TRIES, HELD_STEP_WAIT, HELD_STILL, InputBox, OTHER_ACCOUNT_HALF, OTHER_ACCOUNT_REMEMBER_AT, OTHER_ACCOUNT_SECOND_TRIES, OTHER_ACCOUNT_STEP_WAIT, PARTNER_ENDED, PLAN_UNREADABLE, PROMPT_GONE, PROMPT_TAIL_LINES, ScreenPrompt, USAGE_CHANGED, USAGE_HALF, USAGE_MAX_MOVES, USAGE_STEP_TRIES, USAGE_STEP_WAIT, USAGE_STILL, USAGE_UNSURE, at_bottom, block_around, cap_tail, classify_prompt, classify_prompt_for, clean_text, describe_keys, encode_key, encode_keys, grok_input_box, grok_processing, is_selected_marker, is_unselected_marker, menu_keys, nonblank_after, normalize_title, parse_menu_block, plain_sibling, prompt_hash, sibling_label, split_marker, trust_keys, unknown_status, waiting_status};
+use self::prompt::{AnswerKey, HELD_CHANGED, HELD_HALF, HELD_STEP_TRIES, HELD_STEP_WAIT, HELD_STILL, OTHER_ACCOUNT_HALF, OTHER_ACCOUNT_REMEMBER_AT, OTHER_ACCOUNT_SECOND_TRIES, OTHER_ACCOUNT_STEP_WAIT, PARTNER_ENDED, PLAN_UNREADABLE, PROMPT_GONE, PROMPT_TAIL_LINES, ScreenPrompt, USAGE_CHANGED, USAGE_HALF, USAGE_MAX_MOVES, USAGE_STEP_TRIES, USAGE_STEP_WAIT, USAGE_STILL, USAGE_UNSURE, at_bottom, block_around, cap_tail, classify_prompt, classify_prompt_for, clean_text, describe_keys, encode_key, encode_keys, is_selected_marker, is_unselected_marker, menu_keys, nonblank_after, normalize_title, parse_menu_block, plain_sibling, prompt_hash, sibling_label, split_marker, trust_keys, unknown_status, waiting_status};
 #[allow(unused_imports)]
 use self::watch::{BACKGROUND_PARTNERS, collect_at_start};
 #[allow(unused_imports)]

@@ -21,12 +21,10 @@ pub const ROOM_HINT: &str = "這是一則群組訊息。請先看下面的歷史
 pub const ACP_ROOM_NOTE: &str = "（這是群組訊息：跟你無關就不用回，回空白就好；不要為了這則訊息寫檔或執行指令，有話要說就直接回一段文字。）";
 pub const ACP_CARD_NOTE: &str = "（這是群組訊息：跟你無關就不用回，回空白就好。）";
 pub fn is_room_text(text: &str) -> bool {
-    text.starts_with("[群組 ")
+    text.starts_with("[群組 ") || super::mail::frame::read(text).is_some_and(|f| f.room.is_some())
 }
-/// 轉交點名訊息時附的上下文：前面最近幾則
 pub const CONTEXT_COUNT: usize = 5;
 
-/// 回覆含「（不需回覆）」或「[no-reply]」（不分大小寫）＝不貼回群組
 pub fn is_no_reply(text: &str) -> bool {
     text.contains("（不需回覆）") || text.to_lowercase().contains("[no-reply]")
 }
@@ -46,7 +44,7 @@ pub fn display_from(from: &str) -> String {
     from.replace('~', "/")
 }
 
-fn num_text(v: Option<&Value>) -> String {
+pub(in crate::bridge) fn num_text(v: Option<&Value>) -> String {
     match v {
         Some(Value::Number(n)) => n.to_string(),
         Some(Value::String(s)) => s.clone(),
@@ -95,15 +93,18 @@ pub fn from_text(msg: &Value) -> String {
     display_from(from)
 }
 
+pub fn relation_of(msg: &Value) -> Option<&str> {
+    msg.get("relation").and_then(Value::as_str).filter(|r| !r.is_empty() && r.len() <= 16 && r.chars().all(|c| c.is_ascii_lowercase() || c == '_'))
+}
+
 pub fn room_header(room_name: &str, msg: &Value) -> String {
     let trust = msg.get("trust").and_then(Value::as_str).unwrap_or("");
-    let rel = msg.get("relation").and_then(Value::as_str).filter(|r| !r.is_empty() && r.len() <= 16 && r.chars().all(|c| c.is_ascii_lowercase() || c == '_'));
-    let rel = rel.map(|r| format!(" relation={r}")).unwrap_or_default();
+    let rel = relation_of(msg).map(|r| format!(" relation={r}")).unwrap_or_default();
     format!("[群組 {}] trust={trust} from={}{rel} #{}", group_label(room_name), from_text(msg), num_text(msg.get("seq")))
 }
 
-fn has_relation(msg: &Value) -> bool {
-    room_header("", msg).contains(" relation=")
+pub(in crate::bridge) fn has_relation(msg: &Value) -> bool {
+    relation_of(msg).is_some()
 }
 
 #[cfg(test)]

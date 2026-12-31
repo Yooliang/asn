@@ -3,10 +3,9 @@ use super::*;
 
 impl Core {
     pub(super) fn self_pull_dir(&self) -> std::path::PathBuf {
-        self.cfg.status_dir.with_file_name(crate::self_windows::DIR)
+        crate::self_windows::dir_in(&self.cfg.system_home)
     }
 
-    /// 這個名字有一筆還有效的登記（程序在、建立時間對得上）
     pub(super) fn self_pull_registered(&self, name: &str) -> bool {
         let created = self.created.clone();
         crate::self_windows::live(&self.self_pull_dir(), &|p| created(p)).iter().any(|e| e.name == name)
@@ -109,7 +108,7 @@ impl Core {
     }
 
     pub(super) fn replied_directly(&self, id: &str) -> bool {
-        replied_directly_in(&self.cfg.work_dir, id)
+        replied_directly_in(&self.cfg.work_dir, &self.ledger.replied, id)
     }
 
     pub(super) fn note_delivered(&self, p: &Pending) {
@@ -190,8 +189,8 @@ impl Core {
     }
 }
 
-pub fn replied_directly_in(work_dir: &std::path::Path, id: &str) -> bool {
-    work_dir.join("replied").join(id).exists()
+pub fn replied_directly_in(work_dir: &std::path::Path, ledger_replied: &crate::key_tables::MailIdSet, id: &str) -> bool {
+    work_dir.join("replied").join(id).exists() || ledger_replied.contains(id)
 }
 
 #[derive(Debug, Clone, PartialEq)]

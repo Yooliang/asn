@@ -112,9 +112,12 @@ pub struct Relay {
     presence_kind: std::sync::OnceLock<&'static str>,
     trouble: Mutex<Option<String>>,
     presence_live_ms: AtomicU64,
-    presence_live_on: bool,
+    presence_said: Mutex<Option<presence_loop::Said>>,
     roster_names: Mutex<Option<Vec<String>>>,
     roster_kept_at: Mutex<Option<tokio::time::Instant>>,
+    presence_riding: Mutex<Option<client::PresenceAsk>>,
+    presence_covered_at: Mutex<Option<tokio::time::Instant>>,
+    mail_riding: AtomicBool,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
     #[cfg(desktop)]
@@ -144,6 +147,8 @@ pub(crate) mod tests;
 #[cfg(test)]
 mod caps_tests;
 #[cfg(test)]
+mod presence_ride_tests;
+#[cfg(test)]
 mod card_submit_tests;
 #[cfg(test)]
 mod partner_op_contract_tests;
@@ -161,6 +166,8 @@ mod offline_3201_tests;
 mod held_5162_tests;
 #[cfg(test)]
 mod not_json_8148_tests;
+#[cfg(test)]
+mod server_error_log_1939_tests;
 #[cfg(test)]
 mod group_rename_tests;
 #[cfg(test)]
@@ -219,6 +226,7 @@ mod bodies;
 mod builders;
 mod pair_bodies;
 mod client;
+mod resume_ride;
 mod inbox_calls;
 mod presence_loop;
 mod trouble;

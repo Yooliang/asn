@@ -22,6 +22,7 @@ const B_ROWS = [
   ['nudge_out', {}, '你已傳送震動。'],
   ['chat_note_event', { peer: '小甲', text: ' 已換班，新視窗接手了。' }, '小甲 已換班，新視窗接手了。'],
   ['chat_note_ask', { text: '已允許' }, '已允許'],
+  ['model_missed', { text: '這次用別的' }, '這次用別的'],
   ['chat_note_unknown', { text: '後台新句子' }, '後台新句子'],
   ['room_system', { text: '小甲 加入了群組' }, '小甲 加入了群組'],
   ['room_unmatched_one', { names: '小甲' }, '小甲 不在這個群組，這則沒有點到他。'],

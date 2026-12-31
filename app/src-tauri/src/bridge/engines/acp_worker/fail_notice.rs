@@ -1,6 +1,7 @@
 use super::halt::HALTED;
 use super::*;
 use crate::bridge::engines::acp_approvals::ROOM_FROM;
+use crate::bridge::engines::acp_policy::out_of_balance;
 
 pub(in crate::bridge) const RECEIVED: &str = "收到了，但";
 const HALF_DONE_TAIL: &str = "這一輪可能做了一半，再寄一次之前先看一下。";
@@ -8,6 +9,10 @@ const HALF_DONE_TAIL: &str = "這一輪可能做了一半，再寄一次之前�
 pub fn half_done(who: &str, what: &str) -> String {
     let tail = if what.contains("可能做了一半") { "" } else { HALF_DONE_TAIL };
     format!("{who} {RECEIVED}沒有做完：{what}{tail}")
+}
+
+pub(in crate::bridge::engines) fn stopped_midway(who: &str) -> String {
+    half_done(who, "中途被停止。")
 }
 
 pub(in crate::bridge::engines) fn program_name(command: &str) -> &str {
@@ -24,12 +29,14 @@ impl Worker {
         let safe = redact(&e.message);
         let clip = |n: usize| safe.chars().take(n).collect::<String>();
         match e.code {
+            "auth" if e.service_down => crate::i18n::text("zh-Hant", "pi.renew_cut_off_who", &[("name", name)]),
             "auth" => format!("{name} 需要登入：帳號登入失效或還沒登入。{how}，好了再寄一次。"),
+            "quota" if out_of_balance(&e.message) => crate::i18n::text("zh-Hant", "quota.balance_spent_who", &[("name", &name.to_string())]),
             "quota" => format!("{name} 的額度用完了（或被限流），請稍後再試。"),
             "timeout" => half(format!("太久沒有動靜（超過 {} 分鐘），已中止。", (cfg.turn_timeout_ms as f64 / 60000.0).round() as u64)),
             "turn-too-long" => half(format!("超過整輪上限（{} 分鐘），已中止。事情太長的話，請拆小一點再寄。", (cfg.turn_max_ms as f64 / 60000.0).round() as u64)),
             "violation" => half(format!("想做不被允許的事：{}（{}），已立刻中止；若是寫檔，檔案可能已經被寫入。", redact(&e.summary.clone().unwrap_or_default()), redact(&e.message))),
-            "stopped" | HALTED => half("中途被停止。".into()),
+            "stopped" | HALTED => stopped_midway(name),
             "crash" => {
                 if e.spawn_failed {
                     format!("{name} 工作者起不來：{}", clip(200))
@@ -42,15 +49,29 @@ impl Worker {
         }
     }
 
+    pub(super) fn see_login_back(&self) {
+        let lost_at = {
+            let s = self.st.lock().unwrap();
+            s.login_lost_at.filter(|_| s.health == Health::LoginRequired)
+        };
+        let back = |at| self.i.cfg.roster_engine == "grok" && crate::grok_accounts::logged_in_since(&self.i.real_home, at);
+        if lost_at.is_some_and(back) {
+            self.set_health(Health::Ok, "");
+        }
+    }
+
     pub(super) fn apply_failure(&self, e: WorkerError, job: Option<&Job>) -> WorkerError {
         let short: String = redact(&e.message).chars().take(120).collect();
         match e.code {
-            "auth" => self.set_health(Health::LoginRequired, &short),
+            "auth" if e.needs_login() => {
+                self.set_health(Health::LoginRequired, &short);
+                self.st.lock().unwrap().login_lost_at = Some(std::time::SystemTime::now());
+            }
             "quota" => self.set_health(Health::Quota, &short),
             "crash" if e.spawn_failed => self.set_health(Health::Unavailable, &short),
             _ => {}
         }
-        if e.code == "auth" || e.code == "quota" {
+        if e.needs_login() || e.code == "quota" {
             self.notice_owners(e.code, &self.explain(&e), job);
         }
         e
@@ -83,8 +104,9 @@ impl Worker {
     }
 }
 
-fn room_of(text: &str) -> &str {
-    text.strip_prefix("[群組 ").and_then(|t| t.split_once(']')).map(|(name, _)| name).unwrap_or_default()
+fn room_of(text: &str) -> String {
+    let old = || text.strip_prefix("[群組 ").and_then(|t| t.split_once(']')).map(|(name, _)| name.to_string());
+    crate::bridge::mail::frame::read(text).and_then(|f| f.room).or_else(old).unwrap_or_default()
 }
 
 pub(super) fn requester_for(job: Option<&Job>, asked: &Target) -> String {

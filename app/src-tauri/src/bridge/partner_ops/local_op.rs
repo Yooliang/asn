@@ -90,7 +90,7 @@ impl PartnerOps {
         let ident = self.window_ident(&op.partner_id);
         let turn = self.take_turn_with(&ident, &op.op);
         if turn == Turn::Busy {
-            return failed(crate::i18n::text("zh-Hant", "partner.local_busy", &[]));
+            return failed(dispatch::BUSY);
         }
         let twin = self.local_twin_with_progress(Some(progress));
         let (t2, o2) = (twin.clone(), op.clone());

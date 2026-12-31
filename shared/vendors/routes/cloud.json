@@ -31,12 +31,12 @@
       "status": "done"
     },
     "slash": {
-      "status": "ready",
-      "why": "現在只當一般文字送過去；送出前擋下並說明的寫好了，還沒進主線"
+      "status": "cannot",
+      "why": "雲端夥伴沒有這種指令可以執行；送出前擋下並說明"
     },
     "rename": {
-      "status": "partial",
-      "why": "要在它自己那邊改；從 ASN 改的寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "close": {
       "status": "na",
@@ -89,8 +89,8 @@
       "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
     },
     "info": {
-      "status": "partial",
-      "why": "只有基本資料；完整的寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "subagents": {
       "status": "partial",
@@ -101,12 +101,12 @@
       "why": "寫好了，還沒進主線"
     },
     "context": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "tokens": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     }
   }
 }
