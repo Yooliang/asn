@@ -8,6 +8,8 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::time::Duration;
 
+const UNREADABLE: &str = "<讀不到>";
+
 #[derive(Default)]
 struct Fake {
     screens: RefCell<VecDeque<String>>,
@@ -38,7 +40,7 @@ impl TermPort for Fake {
     fn text(&self, _id: &str) -> Result<String, String> {
         let mut g = self.screens.borrow_mut();
         let next = if g.len() > 1 { g.pop_front() } else { g.front().cloned() };
-        next.ok_or_else(|| "讀不到畫面".into())
+        next.filter(|screen| screen != UNREADABLE).ok_or_else(|| "讀不到畫面".into())
     }
     fn meta(&self, _id: &str, _max_age: Duration) -> Result<ViewMeta, String> {
         Err("用不到".into())
@@ -259,6 +261,40 @@ fn _8955_留在框裡的字被人送出或清掉_回不確定_不再貼() {
             assert!(port.sent().is_empty());
         }
     }
+}
+
+fn kept_as_maybe_in_box(after_paste: &[String], why: &str) {
+    let desk = Desk::new();
+    let port = Fake::showing(&[&[idle()], after_paste].concat());
+    assert_eq!(desk.run(&port, "m1", "半截的字"), skipped(why));
+    assert_eq!(port.sent(), [pasted("半截的字")]);
+    let next = Fake::showing(&[idle()]);
+    assert!(matches!(desk.run(&next, "m1", "半截的字"), Typed::Unsure(_)));
+    assert!(next.sent().is_empty());
+}
+
+#[test]
+fn _8955_貼上後讀不到畫面_保留記號_不再貼() {
+    kept_as_maybe_in_box(&[UNREADABLE.to_string()], "讀不到畫面");
+}
+
+#[test]
+fn _8955_看到半截的字接著跳出權限框_保留記號_不再貼() {
+    kept_as_maybe_in_box(&[holding("半截"), PERMISSION.to_string()], "畫面上有權限框");
+}
+
+#[test]
+fn _8955_貼上後變忙一直沒看到字_保留記號_不再貼() {
+    kept_as_maybe_in_box(&[generating()], NOT_CONFIRMED);
+}
+
+#[test]
+fn _8955_忙的時候框裡剛好是這封_不打忙的那一家不按enter() {
+    let desk = Desk::new();
+    leave_in_box(&desk, "嗨");
+    let port = Fake::showing(&[generating().replace("\n>\n", "\n> 嗨\n")]);
+    assert_eq!(desk.run(&port, "m1", "嗨"), skipped("輸入框裡已經有字"));
+    assert!(port.sent().is_empty());
 }
 
 #[test]

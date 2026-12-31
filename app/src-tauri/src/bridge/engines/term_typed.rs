@@ -14,14 +14,14 @@ const PATIENCE_MS: u64 = 30 * 60_000;
 const LONG_DIR: &str = "typed-screen-mails";
 const GONE_WINDOW: &str = "它的終端視窗已經結束或讀不到";
 
-pub(crate) struct Kind {
+pub(crate) struct TypedKind {
     id: &'static str,
     profile: &'static str,
     label: &'static str,
     agent: &'static (dyn AgentScreen + Sync),
 }
 
-pub(crate) const AGY: Kind = Kind { id: "agy-term", profile: "agy", label: "gemini", agent: &Agy };
+pub(crate) const AGY: TypedKind = TypedKind { id: "agy-term", profile: "agy", label: "gemini", agent: &Agy };
 
 #[derive(Clone)]
 struct Letter {
@@ -37,7 +37,7 @@ type Pause = Arc<dyn Fn() + Send + Sync>;
 
 struct Desk {
     ctx: EngineCtx,
-    kind: Kind,
+    kind: TypedKind,
     terms: Terms,
     clock: Clock,
     pause: Pause,
@@ -50,7 +50,7 @@ struct Desk {
 pub(crate) struct TypedEngine(Arc<Desk>);
 
 impl TypedEngine {
-    pub(crate) fn new(ctx: EngineCtx, kind: Kind, terms: Terms, clock: Clock, pause: Pause) -> TypedEngine {
+    pub(crate) fn new(ctx: EngineCtx, kind: TypedKind, terms: Terms, clock: Clock, pause: Pause) -> TypedEngine {
         let book = open_book(&ctx.work_dir, clock());
         let long_dir = ctx.work_dir.join(LONG_DIR);
         TypedEngine(Arc::new(Desk { ctx, kind, terms, clock, pause, book, long_dir, queue: Default::default(), typing: Default::default() }))
@@ -167,10 +167,18 @@ impl Engine for TypedEngine {
         if self.0.queue.lock().unwrap().is_empty() || self.0.typing.swap(true, Ordering::SeqCst) {
             return;
         }
-        let desk = self.0.clone();
-        std::thread::spawn(move || {
-            desk.step();
-            desk.typing.store(false, Ordering::SeqCst);
-        });
+        let turn = TypingTurn(self.0.clone());
+        std::thread::spawn(move || turn.0.step());
+    }
+}
+
+struct TypingTurn(Arc<Desk>);
+
+impl Drop for TypingTurn {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.0.ctx.log(format!("{}: typing stopped midway, the next check tries again", self.0.kind.id));
+        }
+        self.0.typing.store(false, Ordering::SeqCst);
     }
 }

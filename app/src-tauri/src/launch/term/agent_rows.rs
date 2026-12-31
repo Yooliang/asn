@@ -13,6 +13,9 @@ impl<R: Runner, F: Fs> AgentTerms for TermService<R, F> {
                 })
                 .collect()
         };
+        if rows.is_empty() {
+            return Vec::new();
+        }
         let dir = match self.dir() {
             Ok(dir) => dir,
             Err(why) => {

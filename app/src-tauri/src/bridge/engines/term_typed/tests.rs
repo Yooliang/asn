@@ -4,7 +4,8 @@ use crate::launch::term_port::{TermListed, TermPort, ViewMeta};
 use crate::launch::typing::samples::{boxed, generating, idle};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicU64;
-use std::time::Duration;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 #[derive(Default)]
@@ -12,6 +13,8 @@ struct Terminals {
     rows: Mutex<Vec<(String, String)>>,
     screens: Mutex<HashMap<String, Vec<String>>>,
     sent: Mutex<Vec<(String, String)>>,
+    crash_next_read: AtomicBool,
+    hold_next_read: Mutex<Option<(Sender<()>, Receiver<()>)>>,
 }
 
 impl Terminals {
@@ -45,6 +48,12 @@ impl TermPort for Terminals {
         Vec::new()
     }
     fn text(&self, id: &str) -> Result<String, String> {
+        assert!(!self.crash_next_read.swap(false, Ordering::SeqCst), "讀畫面時當掉");
+        let held = self.hold_next_read.lock().unwrap().take();
+        if let Some((entered, release)) = held {
+            entered.send(()).unwrap();
+            release.recv_timeout(Duration::from_secs(10)).unwrap();
+        }
         let mut screens = self.screens.lock().unwrap();
         let queue = screens.get_mut(id).ok_or("讀不到畫面")?;
         Ok(if queue.len() > 1 { queue.remove(0) } else { queue[0].clone() })
@@ -101,6 +110,18 @@ impl Rig {
 
     fn wait(&self, ms: u64) {
         self.now.fetch_add(ms, Ordering::SeqCst);
+    }
+
+    fn poll_until_event(&mut self) -> EngineEvent {
+        let until = Instant::now() + Duration::from_secs(10);
+        loop {
+            self.engine.poll();
+            match self.events.try_recv() {
+                Ok(event) => return event,
+                Err(e) => assert!(Instant::now() < until, "{e}"),
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }
 
@@ -216,15 +237,35 @@ fn _8955_定時檢查自己會把排著的信打出去() {
     let mut rig = Rig::new();
     rig.terms.accepts("t1", "嗨");
     rig.engine.deliver("m1", "小明", "嗨").unwrap();
+    assert_eq!(rig.poll_until_event(), sent("m1"));
+}
+
+#[test]
+fn _8955_打字中途當掉_下一次定時檢查照樣打出去() {
+    let mut rig = Rig::new();
+    rig.terms.accepts("t1", "嗨");
+    rig.engine.deliver("m1", "小明", "嗨").unwrap();
+    rig.terms.crash_next_read.store(true, Ordering::SeqCst);
+    assert_eq!(rig.poll_until_event(), sent("m1"));
+    assert!(!rig.terms.crash_next_read.load(Ordering::SeqCst));
+    assert_eq!(rig.terms.sent(), typed("t1", "嗨"));
+}
+
+#[test]
+fn _8955_還在打的時候再定時檢查_不會打兩遍() {
+    let mut rig = Rig::new();
+    rig.terms.accepts("t1", "嗨");
+    rig.engine.deliver("m1", "小明", "嗨").unwrap();
+    let ((entered, first_read), (release, held)) = (channel(), channel());
+    *rig.terms.hold_next_read.lock().unwrap() = Some((entered, held));
     rig.engine.poll();
-    let until = std::time::Instant::now() + Duration::from_secs(10);
-    loop {
-        match rig.events.try_recv() {
-            Ok(event) => break assert_eq!(event, sent("m1")),
-            Err(e) => assert!(std::time::Instant::now() < until, "{e}"),
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    first_read.recv_timeout(Duration::from_secs(10)).unwrap();
+    rig.engine.poll();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(rig.terms.sent(), []);
+    release.send(()).unwrap();
+    assert_eq!(rig.poll_until_event(), sent("m1"));
+    assert_eq!(rig.terms.sent(), typed("t1", "嗨"));
 }
 
 #[tokio::test]
