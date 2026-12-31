@@ -154,7 +154,6 @@ mod tests {
         assert_eq!(crate::device_relay::MINIMAX_LOGIN_HOSTS, super::super::device_login::MINIMAX_HOSTS);
     }
 
-    /// 放回重試時的 404 不能誤殺正在授權的登入：只有第一次就 404 才停
     #[test]
     fn 守門_重試才遇到_404_當成已送達() {
         let lib = crate::settings::src_scan::module_source("lib.rs");
