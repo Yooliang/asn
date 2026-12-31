@@ -25,12 +25,12 @@ pub mod pi;
 pub(crate) mod pi_fail;
 pub mod pi_hold;
 pub mod pi_letters;
-pub mod pi_session;
 #[allow(dead_code)]
 pub mod pi_control;
 #[allow(dead_code)]
 pub mod pi_adopt;
 pub mod pi_args;
+pub mod pi_session;
 pub mod rpc;
 #[cfg(all(test, desktop))]
 pub mod term_typed;

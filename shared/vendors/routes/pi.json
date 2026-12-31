@@ -51,7 +51,10 @@
     },
     "come-back": {
       "status": "done",
-      "why": "ASN 開的 pi 視窗才會自己接回；沒有在 Windows、Mac 真機試過"
+      "why": "雲端 Linux 電腦上用真的 pi 試過；Windows 沒有實際試過",
+      "issues": [
+        7863
+      ]
     },
     "switch-model": {
       "status": "done"

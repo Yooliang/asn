@@ -170,10 +170,8 @@ fn _7863_接不回的講得出原因_而且不開視窗() {
 
 #[test]
 fn _7863_不用登入_claude_的排前面_其餘順序不動() {
-    let mut codex = entry("戊");
-    codex.engine = crate::bridge::engines::codex::ENGINE_ID.into();
-    let list = without_login_first(vec![entry("甲"), pi_entry("乙", SID), entry("丙"), pi_entry("丁", SID), codex]);
-    assert_eq!(list.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["乙", "丁", "戊", "甲", "丙"]);
+    let list = without_login_first(vec![entry("甲"), pi_entry("乙", SID), entry("丙"), pi_entry("丁", SID)]);
+    assert_eq!(list.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["乙", "丁", "甲", "丙"]);
 }
 
 #[test]

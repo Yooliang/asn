@@ -4,6 +4,7 @@ use crate::partner::id::{DisplayName, PartnerId, RawName};
 use crate::partner::record::{Partner, ProcRef};
 use super::engines::acp_admin::AcpAdmin;
 use super::engines::acp_config::WorkerKey;
+use super::engines::pi_session::PI_PROC_STEMS;
 use super::roster;
 use crate::bridge::name_gate::{is_compliant, same_name};
 use crate::launch::config::{canonical_launch_cwd, check_launch, LaunchConfig, LaunchReq};
@@ -33,7 +34,6 @@ const NO_PARTNER_ID: &str = "找不到這個操作要對哪一位夥伴做，沒
 const NO_PARTNER_WINDOW: &str = "找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。";
 const MANY_PARTNER_WINDOWS: &str = "這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理";
 const HANDOVER_SAME_NAME: &str = "有不只一個同名的視窗，沒辦法確定交接請求會送到這一個，請先改名再換班";
-const PI_PROC_STEMS: [&str; 3] = ["node", "pi", "bun"];
 const PI_WINDOW_GONE: &str = "找不到這個 pi 視窗（可能已經關了）";
 const NO_WORKER: &str = "找不到這個工作者";
 const CHAIN_MAX: usize = 12;
@@ -172,9 +172,8 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn pi_sleep(&self, ms: u64) {
         std::thread::sleep(std::time::Duration::from_millis(ms));
     }
-    /// pi 的設定資料夾（對話檔在它底下的 sessions）：`PI_CODING_AGENT_DIR` 優先，否則 `~/.pi/agent`（測試換成暫存資料夾）
     fn pi_agent_dir(&self) -> PathBuf {
-        crate::launch::pi_setup::agent_dir(std::env::var("PI_CODING_AGENT_DIR").ok().as_deref(), &crate::identity::home_dir())
+        super::engines::pi_session::agent_dir()
     }
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_session(config, name, cwd, session_file, false)
