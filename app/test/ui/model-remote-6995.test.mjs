@@ -29,7 +29,7 @@ test('#6995 走哪條路：這台的 Claude 走本機，別台與手機看到的
   assert.equal(modelRoute({ node: 'P', engine: 'claude' }, 'P'), 'local')
   assert.equal(modelRoute({ node: 'Q', engine: 'claude' }, 'P'), 'remote')
   assert.equal(modelRoute({ node: 'Q', engine: 'claude' }, ''), 'remote')
-  for (const engine of ['pi', 'grok', 'codex']) assert.equal(modelRoute({ node: 'P', engine }, 'P'), 'op', engine)
+  for (const engine of ['grok', 'codex']) assert.equal(modelRoute({ node: 'P', engine }, 'P'), 'op', engine)
 })
 
 test('#6995 目前的模型、版本、思考強度跟電腦上看到的同一份', () => {

@@ -45,7 +45,7 @@ test('#4041 #6994 名單右鍵：「切換模型」不等查詢，打開就按�
   menu.closeBuddyMenu()
 })
 
-test('#6995 這台與別台電腦的 Claude 開同一個切換模型的對話框，別台的不叫本機指令；Gemini 也是；別家開夥伴管理的對話框', async () => {
+test('#6995 這台與別台電腦的 Claude 開同一個切換模型的對話框，別台的不叫本機指令；Gemini、pi 也是；Grok 開夥伴管理的對話框', async () => {
   const pickModel = async id => { await open(id); menu.openPartnerOp({ key: 'model', ok: true, reason: '' }) }
   const reset = () => { menu.modelPick.open = false; menu.opDlg.open = false }
   await pickModel('p-甲')
@@ -57,10 +57,12 @@ test('#6995 這台與別台電腦的 Claude 開同一個切換模型的對話框
   assert.notEqual(menu.modelSwitcher.value, near)
   assert.equal(typeof menu.modelSwitcher.value.request, 'function')
   reset()
-  menu.openPartnerOpFor({ ...row('p-乙'), engine: 'gemini' }, 'model')
-  assert.deepEqual([menu.modelPick.open, menu.opDlg.open], [true, false])
-  reset()
-  for (const other of [{ engine: 'grok' }, { engine: 'pi' }]) {
+  for (const engine of ['gemini', 'pi']) {
+    menu.openPartnerOpFor({ ...row('p-乙'), engine }, 'model')
+    assert.deepEqual([menu.modelPick.open, menu.opDlg.open], [true, false], engine)
+    reset()
+  }
+  for (const other of [{ engine: 'grok' }]) {
     menu.openPartnerOpFor({ ...row('p-乙'), ...other }, 'model')
     assert.deepEqual([menu.modelPick.open, menu.opDlg.open, menu.opDlg.op], [false, true, 'model'], JSON.stringify(other))
     reset()

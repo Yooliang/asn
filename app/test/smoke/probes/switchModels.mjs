@@ -6,6 +6,8 @@ import { geminiModels } from '../../../ui/lib/launch/model-gemini.mjs'
 
 const MODEL_IDS = geminiModels(agyModels.map(({ id, name }) => ({ id, label: name }))).map(m => m.id)
 
+const PI_MODELS = [['anthropic', 'claude-sonnet-5'], ['openai-codex', 'gpt-6'], ['openai-codex', 'gpt-6-mini']].map(([provider, model]) => ({ provider, model, thinking: true }))
+
 export const dlswProbeSource = ({ kase }) => `(async () => {
   const kase = ${JSON.stringify(kase)};
   ${SLEEP_JS}
@@ -41,6 +43,21 @@ export const dlswProbeSource = ({ kase }) => `(async () => {
       await real({ click: at(names('version')[0]) }, 300);
       if (go.disabled) return fail('選了別的版本「切換」要能按');
       if (calls('agent_models').length) return fail('Claude 不該向本機讀清單');
+      return { ok: true, why: '' };
+    }
+    if (kase === 'pi') {
+      const box = await picker();
+      if (!box) return fail('清單沒有出現：' + txt(note()));
+      const names = key => chips(box, key).map(b => b.dataset.value).join('|');
+      if (names('model') !== 'anthropic|openai-codex') return fail('提供者的選項不對：' + names('model'));
+      await real({ click: at(chips(box, 'model').find(b => b.dataset.value === 'openai-codex')) }, 300);
+      if (names('version') !== 'gpt-6|gpt-6-mini') return fail('模型的選項不對：' + names('version'));
+      if (names('effort') !== 'off|minimal|low|medium|high|xhigh|max') return fail('思考強度的選項不對：' + names('effort'));
+      const wide = ['model', 'version', 'effort'].flatMap(k => chips(box, k)).find(b => b.scrollWidth > b.clientWidth + 1);
+      if (wide) return fail('字放不下：' + txt(wide));
+      const go = [...box.querySelectorAll('.asn-actions button')].find(b => txt(b) === '切換');
+      if (!go || go.disabled) return fail('選了別的模型「切換」要能按');
+      if (calls('relay_partner_op')[0]?.[1]?.body?.op !== 'info') return fail('要先問那個視窗目前的模型');
       return { ok: true, why: '' };
     }
     const far = kase.startsWith('agy-remote');
@@ -86,10 +103,18 @@ export default {
     scene('list-switch-models-claude', 'claude', 'claude'),
     scene('list-switch-models-agy-remote', 'agy-remote', 'acp'),
     scene('list-switch-models-agy-remote-unavailable', 'agy-remote-unavailable', 'acp'),
+    scene('list-switch-models-pi', 'pi', 'claude'),
   ],
   table: (scenario, t) => {
     const k = scenario.state?.dlsw
     if (!k) return undefined
+    if (k === 'pi') return {
+      relay_list: { members: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'pi', model: 'anthropic/claude-sonnet-5', cwd_label: 'demo' }] }] },
+      store_load: storeWithMe(t, deskMe({ tabs: [fid('Q', 'demo')] })),
+      relay_launchers: { machines: [{ node: 'Q', online: true, launcher: { profiles: [{ id: 'pi', engine: 'pi', mode: 'window' }], cwd_allow: ['D:/work'], pi_models: PI_MODELS } }] },
+      relay_partner_op: { id: 'op-1' },
+      relay_partner_ops: { ops: [{ id: 'op-1', status: 'ok', result: { engine: 'pi', model: 'anthropic/claude-sonnet-5', effort: 'medium', status: 'idle' } }] },
+    }
     if (k.startsWith('agy-remote')) {
       const rg = k === 'agy-remote-unavailable' ? GEM_GONE : GEM_OK
       return {

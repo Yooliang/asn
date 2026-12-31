@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAUDE_ALIAS_MODELS, launchModelChoices, switchModelsFor } from '../../ui/lib/launch/model-catalog.mjs'
+import { CLAUDE_ALIAS_MODELS, launchModelChoices } from '../../ui/lib/launch/model-catalog.mjs'
 import { CLAUDE_ALIAS_LABEL } from '../../ui/lib/launch/remote-models.mjs'
 import { CLAUDE_MODELS } from '../../ui/lib/launch/model-choices.mjs'
 import { opDialogText } from '../../ui/lib/partner/partner-ops-ui.mjs'
@@ -14,21 +14,13 @@ import { MODEL_RE } from '../../ui/lib/partner/partner-ops.mjs'; import { jsSour
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 
-test('switchModelsFor：Claude 只有別名（fable、opus、sonnet、haiku）、Gemini 不再寫死（向本機讀）、pi 原樣回傳查到的、其他回空（手動輸入）', () => {
-  assert.equal(switchModelsFor('claude'), CLAUDE_ALIAS_MODELS)
-  assert.equal(switchModelsFor('Claude'), CLAUDE_ALIAS_MODELS, '大小寫不拘')
-  assert.deepEqual(CLAUDE_ALIAS_MODELS.map(m => m.id), ['fable', 'opus', 'sonnet', 'haiku'], 'haiku 在選項裡')
+test('Claude 的別名清單：fable、opus、sonnet、haiku，都過後台的模型名稱規則', () => {
+  assert.deepEqual(CLAUDE_ALIAS_MODELS.map(m => m.id), ['fable', 'opus', 'sonnet', 'haiku'])
   for (const m of CLAUDE_ALIAS_MODELS) { assert.match(m.id, MODEL_RE); assert.ok(m.label) }
-  assert.deepEqual(switchModelsFor('gemini'), [], '清單改向本機讀，不寫死')
-  const pi = [{ provider: 'xai', model: 'grok-4.7' }]
-  assert.equal(switchModelsFor('pi', { piModels: pi }), pi)
-  assert.deepEqual(switchModelsFor('pi'), [])
-  for (const e of ['grok', 'codex', 'acp', '', undefined]) assert.deepEqual(switchModelsFor(e), [], String(e))
 })
 
 test('手機切換模型跟電腦版同一套（#2355 P4）：Claude 四個別名、Gemini 讀摘要；手機自己的清單（PHONE_*）已拿掉', () => {
-  assert.deepEqual(CLAUDE_MODELS.map(x => x.id), switchModelsFor('claude').map(x => x.id))
-  assert.deepEqual(switchModelsFor('claude').map(x => x.id), ['fable', 'opus', 'sonnet', 'haiku'])
+  assert.deepEqual(CLAUDE_MODELS.map(x => x.id), CLAUDE_ALIAS_MODELS.map(x => x.id))
   for (const k of ['PHONE_CLAUDE_MODELS', 'PHONE_GEMINI_MODELS', 'phoneModels', 'phoneAcpList']) {
     assert.equal(k in mobileOps, false, `mobile-ops 不該再有 ${k}`)
   }
