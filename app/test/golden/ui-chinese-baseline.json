@@ -119,7 +119,7 @@
     "app/ui/lib/launch/pi-models.mjs": 4,
     "app/ui/lib/launch/pi-setup.mjs": 16,
     "app/ui/lib/launch/remote-launch-models.mjs": 1,
-    "app/ui/lib/launch/remote-models.mjs": 28,
+    "app/ui/lib/launch/remote-models.mjs": 27,
     "app/ui/lib/launch/stuck-screens.mjs": 21,
     "app/ui/lib/launch/stuck-where.mjs": 18,
     "app/ui/lib/launch/tool-install.mjs": 3,
