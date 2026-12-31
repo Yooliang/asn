@@ -31,7 +31,6 @@ import { accountSwitchApi } from './ops-transport.mjs'
 import { accountPhoneApi, accountsApi } from './ops-transport.mjs'
 import { caps, isPhone, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
-import { submenuNext } from '../../lib/roster/menu-place.mjs'
 import { createTabStrip } from '../../lib/roster/tab-strip.mjs'
 import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
@@ -39,7 +38,7 @@ import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib
 import { watchAccountEvents } from '../../lib/account/account-events.mjs'
 import { NOTICE_POLL_MS } from '../../lib/partner/partner-notice.mjs'
 import { ROSTER_POLL_MS, nodeLabelOf, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
-import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
+import { codexHere, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
 import { createAccountsLedger, keepAccountsLedger } from '../../lib/account/accounts-ledger.mjs'
 import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
 import { agentInstallUiOn } from '../../lib/core/flags.mjs'
@@ -71,7 +70,7 @@ import {
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
-  cliStatus, cliTools, launchPending, listSeen, refreshCliTools, remoteLaunchers, remoteMachines,
+  cliStatus, cliStatusBusy, cliTools, launchPending, listSeen, refreshCliTools, refreshCliStatus, remoteLaunchers, remoteMachines,
   stateLog
 } from './launch-state.mjs'
 import { listScreen } from './list-screen.mjs'
@@ -79,7 +78,7 @@ import {
   closeLaunchPicker, dlgLoginOut, dlgModels, launchDeviceRowsList, launchPicker, launchPickerKey,
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel, vendorLoginPorts
 } from './partner-dialog.mjs'
-import { buddyMenu, buddyModel, buddyModelBtn, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
+import { buddyMenu, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { createPointerSort } from '../../lib/core/pointer-sort.mjs'
 import { chatTabSortOptions, deviceTabSortOptions } from '../../lib/roster/tab-sort.mjs'
@@ -234,9 +233,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && chatTabMenu.value) closeChatTabMenu(); if (e.key === 'Escape' && roomMenu.value) closeRoomMenu(); if (e.key === 'Escape' && deviceMenu.value) closeDeviceMenu(); if (e.key === 'Escape') avMenu.value = false; launchPickerKey(e) })
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !buddyMenu.value) return
-      const r = submenuNext({ open: buddyModel.open }, 'escape')
-      if (r.consumed) buddyModel.open = false
-      else closeBuddyMenu()
+      closeBuddyMenu()
       e.preventDefault(); e.stopPropagation()
     }, true)
     window.addEventListener('blur', () => { if (chatTabMenu.value) closeChatTabMenu(); if (buddyMenu.value) closeBuddyMenu(); if (roomMenu.value) closeRoomMenu(); if (launchPicker.value) closeLaunchPicker(); if (deviceMenu.value) closeDeviceMenu(); avMenu.value = false })
@@ -320,10 +317,13 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const guideMsg = ref(null)
     const localWindowCount = computed(() => activeFriends(friendsAct.value).filter(f => f.node === info.node && !isNoticeFriend(f) && !isMergedAway(f)).length + launchPending.value.filter(p => p.node === info.node).length)
     const guideCtx = q => ({ hosts: caps.hostAgents, conn: conn.value, rosterLoaded: rosterReady.value, query: q, localWindows: localWindowCount.value, hidden: guideHidden.value })
+    const codexSelf = computed(() => codexHere(accounts.state.codex, accounts.state.codexErr, cliStatus.value.codex))
     const guideStates = computed(() => localVendorStates({
       detected: Object.keys(cliTools.value).length > 0, accountsReady: acctReady.value,
       installed: Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, cliInstalled(cliTools.value, v.tool)])),
-      accounts: { claude: accounts.state.list.length ? accounts.state.list : [accounts.state.current].filter(Boolean), grok: accounts.state.grok, codex: accounts.state.codex ? [{ email: codexLine(accounts.state.codex, accounts.state.codexErr), current: true }] : [] },
+      accounts: { claude: accounts.state.list.length ? accounts.state.list : [accounts.state.current].filter(Boolean), grok: accounts.state.grok, codex: codexSelf.value.loggedIn ? [{ email: codexSelf.value.text, current: true }] : [] },
+      noLogin: { codex: codexSelf.value.noLogin },
+      asking: { codex: !codexSelf.value.loggedIn && cliStatusBusy.value && !cliStatus.value.codex },
     }))
     const guideRowList = computed(() => guideRows({ states: guideStates.value, installUi: agentInstallUiOn(), installAvail: { claude: cliTools.value.claude?.install_available === true }, platform: platformOf(info.node) }))
     const guideHereTab = computed(() => dims.tabDim !== 'device' || skin.value === 'line' || tab.value === info.node)
@@ -331,8 +331,9 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const guideOnChats = computed(() => !chatRowsPinned.value.length && guideVisible(guideCtx(chatQuery.value)))
     const guideReshowPartners = computed(() => !shown.value.length && guideHereTab.value && guideReshowVisible(guideCtx(query.value)))
     const guideReshowChats = computed(() => !chatRowsPinned.value.length && guideReshowVisible(guideCtx(chatQuery.value)))
+    watch(() => guideOnPartners.value || guideOnChats.value, on => { if (on) void refreshCliStatus(false) }, { immediate: true })
     const guideRechecking = ref(false)
-    const guideRecheck = async () => { guideRechecking.value = true; try { await Promise.all([refreshCliTools(), accounts.refresh()]) } finally { guideRechecking.value = false } }
+    const guideRecheck = async () => { guideRechecking.value = true; try { await Promise.all([refreshCliTools(), refreshCliStatus(true), accounts.refresh()]) } finally { guideRechecking.value = false } }
     function openGuideWindow(vendor) {
       openPartnerDlg(info.node)
       if (partnerDlg.node !== info.node) return
@@ -385,7 +386,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     }
     const closeDeviceMenu = () => { deviceMenu.value = '' }
     const pageMenus = createPageMenuKeys([
-      { at: '.av-menu.buddy-subpop', open: () => Boolean(buddyMenu.value) && buddyModel.open, opener: () => buddyModelBtn.value, shut: () => { buddyModel.open = false } },
       { at: '.av-menu.room-menu', open: () => roomMenu.value, shut: closeRoomMenu },
       { at: '.av-menu.buddy-menu', open: () => buddyMenu.value, shut: closeBuddyMenu },
       { at: '.av-menu.ctab-menu', open: () => chatTabMenu.value, shut: closeChatTabMenu },
@@ -422,7 +422,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
         [info.node]: { profiles: partnerModels.value.filter(m => m.installed).map(m => ({ id: m.profileId ?? m.id })), detected: Object.keys(cliTools.value).length > 0 },
       }, machines: remoteMachines.value,
       reports: authPending.mark(accounts.state.reports), roster: accounts.state.roster, claudeState: accounts.state.quotaState,
-      self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: { loggedIn: Boolean(accounts.state.codex), text: codexLine(accounts.state.codex, accounts.state.codexErr) } },
+      self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: codexSelf.value },
     }), { friends: friends.value, selfNode: info.node, pins: chatPins.value }))
     if (accountsLedger) keepAccountsLedger({ watch, computed, state: accounts.state, ledger: accountsLedger, devices: () => deviceTree.value, nodeLabel: () => nodeLabelOf(friends.value, { nodeNames: nodeNames.value }) })
     setDeviceShown(node => visibleRows(deviceTree.value).some(d => d.key === node))

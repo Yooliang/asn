@@ -122,7 +122,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
     let log_dir = work_dir.to_path_buf();
     let spawned = std::thread::Builder::new().name("asn-screen-watch".into()).spawn(move || {
         let stuck = super::stuck_prompt::StuckWatch::load(&log_dir.join(super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());
-        let mut watch = super::screen_loop::ScreenLoop::new(cfg!(headless_term), Some(crate::identity::home_dir().join(".asn")), Some(stuck));
+        let mut watch = super::screen_loop::ScreenLoop::new(cfg!(headless_term), Some(crate::home::plugin_dir(&crate::identity::home_dir())), Some(stuck));
         loop {
             std::thread::sleep(std::time::Duration::from_millis(TICK_MS));
             let read = auto::should_read(!user_off(), auto::wanted());
@@ -186,6 +186,9 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
     svc.set_watch_ledger(ledger);
     svc.mux_base = mux_base;
     svc.set_login(owner::login_node());
+    if crate::bridge::own_windows::wanted() {
+        svc.keep_only_own(crate::heartbeat::now_ms());
+    }
     #[cfg(not(headless_term))]
     svc.set_agy_args(Box::new(crate::gemini_session::live_args));
     let (env_wez, env_mux) = (crate::flags::switch_raw(super::win_term::ENV_WEZTERM), crate::flags::switch_raw(super::win_term::ENV_MUX));

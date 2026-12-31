@@ -98,13 +98,13 @@ test('#7188 對話分頁兩組按鍵都有效：選單鍵開選單，Enter 打�
   assert.equal(await press('Escape'), 't2')
 }))
 
-test('#7188 清單頁每一種右鍵選單都登記了，二級選單排在它的主選單前面', () => {
+test('#7188 清單頁每一種右鍵選單都登記了', () => {
   const read = f => fs.readFileSync(new URL(`../../ui/pages/list/${f}`, import.meta.url), 'utf8')
   const src = read('use-devices-voice.mjs')
   const block = src.slice(src.indexOf('createPageMenuKeys(['), src.indexOf('    ], at =>', src.indexOf('createPageMenuKeys([')))
   const at = [...block.matchAll(/at: '([^']+)'/g)].map(x => x[1])
-  assert.deepEqual(at, ['.av-menu.buddy-subpop', '.av-menu.room-menu', '.av-menu.buddy-menu', '.av-menu.ctab-menu', '.av-menu.device-menu', '.me-av .av-menu'])
+  assert.deepEqual(at, ['.av-menu.room-menu', '.av-menu.buddy-menu', '.av-menu.ctab-menu', '.av-menu.device-menu', '.me-av .av-menu'])
   assert.ok(src.includes("document.addEventListener('keydown', pageMenus)"))
   const drawn = [...read('list.html').matchAll(/<ul class="(av-menu[^"]*)"/g)].map(x => x[1])
-  assert.deepEqual(drawn.sort(), ['av-menu', 'av-menu buddy-menu', 'av-menu buddy-menu buddy-subpop', 'av-menu buddy-menu room-menu', 'av-menu ctab-menu', 'av-menu device-menu', 'av-menu launch-picker'].sort())
+  assert.deepEqual(drawn.sort(), ['av-menu', 'av-menu buddy-menu', 'av-menu buddy-menu room-menu', 'av-menu ctab-menu', 'av-menu device-menu', 'av-menu launch-picker'].sort())
 })

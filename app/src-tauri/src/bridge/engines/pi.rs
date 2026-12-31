@@ -18,10 +18,10 @@ const SPOOL_KEEP_MS: u64 = 7 * 24 * 3600 * 1000;
 const DEAD_WINDOW_KEEP_MS: u64 = 24 * 3600 * 1000;
 
 pub fn windows_dir(home: &Path) -> PathBuf {
-    home.join(".asn").join("pi-windows")
+    crate::home::plugin_dir(home).join("pi-windows")
 }
 pub fn inbox_dir(home: &Path) -> PathBuf {
-    home.join(".asn").join("pi-inbox")
+    crate::home::plugin_dir(home).join("pi-inbox")
 }
 
 pub const USAGE_EXT: u64 = 3;
@@ -126,8 +126,13 @@ fn model_label(v: &Value) -> Option<String> {
     })
 }
 
-/// 讀所有有效的 pi 視窗。資料夾不存在＝沒有；名字重複的（依 sessionId 排序，先到先得）後者改名「名字-pid」
 pub fn read_windows(dir: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> Vec<Window> {
+    let mut list = read_every_window(dir, now_ms, alive);
+    crate::bridge::own_windows::keep_windows(&mut list);
+    list
+}
+
+pub fn read_every_window(dir: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> Vec<Window> {
     let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
     let mut out: Vec<Window> = vec![];
     for e in rd.flatten() {
@@ -278,6 +283,9 @@ impl Engine for PiEngine {
     }
     fn reads_frame(&self, sid: &str) -> bool {
         reads_frame(&self.home, sid)
+    }
+    fn failed_provider(&self, sid: &str) -> Option<String> {
+        super::pi_fail::provider_of(&read_record(&windows_dir(&self.home).join(format!("{sid}.json")))?)
     }
     fn start(&self) {}
     fn stop(&self) {}

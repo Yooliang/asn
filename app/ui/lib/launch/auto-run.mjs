@@ -50,7 +50,7 @@ export const sortVendorCards = cards => cards
 const BLOCKED_BADGE = Object.freeze({ text: '', disabled: true, kind: 'blocked' })
 
 export const vendorCards = (rows, { loggedOut = {}, runOf = null } = {}) => sortVendorCards((Array.isArray(rows) ? rows : []).map(r => {
-  const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true })
+  const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true || r.piLoggedOut === true })
   if (badge.disabled) return { ...r, badge, disabled: true, why: '' }
   const run = runOf?.(r)
   if (!run || run.ok) return { ...r, badge, disabled: false, why: '' }
@@ -62,7 +62,8 @@ export const noVendorNote = cards => (cards.length && cards.every(c => c.disable
 export const LOGIN_KNOWN_VENDORS = Object.freeze(['claude', 'codex', 'grok'])
 const OUT_STATES = [STATE.INSTALLED_LOGGED_OUT, STATE.LOGGED_OUT]
 
-/** 本機：ai_cli_status 的結果（{ 工具代號: { login } }，login＝in／out／unknown）→ { 廠牌 id: true }；只認 claude、codex */
+export const signedInByCli = row => row?.login === 'in' || row?.login === 'not_needed'
+
 export function loggedOutFromCli(status) {
   const out = {}
   for (const id of ['claude', 'codex']) if (status?.[id]?.login === 'out') out[id] = true

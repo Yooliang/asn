@@ -39,7 +39,7 @@ impl Core {
             None => self.ledger_agent(member).and_then(|name| self.partner_at(&name)),
         }?;
         let w = self.window(Some(&to))?;
-        let by_itself = matches!(w.engine.as_str(), "acp" | "aegis") || w.is_self_pull() || self.is_respond(Some(&to)) || self.relay.active_names().contains(&w.name);
+        let by_itself = w.engine == "acp" || crate::bridge::engines::service::is_service(&w.engine) || w.is_self_pull() || self.is_respond(Some(&to)) || self.relay.active_names().contains(&w.name);
         let held = self.via_worker(Some(&to)) && self.quota_active(self.now);
         (!by_itself && !held).then_some(to)
     }

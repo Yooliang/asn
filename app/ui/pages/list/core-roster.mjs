@@ -331,8 +331,6 @@ export const usageShare = ref({ accounts: {}, compactLimit: null })
 export const unnumberedList = ref(null)
 export const beingViewed = ref([])
 export const pendingRows = ref([])
-let piModelsNow = () => ({})
-export function setPiModelsNow(f) { piModelsNow = f }
 export const sync = () => {
   const s = core.snapshot()
   friends.value = keepFriends(s.friends)
@@ -349,9 +347,9 @@ export const sync = () => {
   rosterMiss.value = core.inboxOk ? rosterWhy.value : ''
   connWhy.value = s.connWhy ?? ''
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
-  localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
+  localDismiss.prune({ keyless: keyless.loaded ? keyless : null, numberedList: core.rosterLoaded === true ? s.friends.filter(f => f.partnerId && f.status !== 'offline').map(f => ({ node: f.node, name: f.agent })) : null, unnumberedList: core.rosterLoaded === true ? (s.unnumberedList ?? []) : null })
   launchUnseen.roster(s.friends)
-  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded && !hub.st.late, roomsFail: hub.st.err || hub.st.late, opsGoing: opShare.list(), beingViewed: beingViewed.value })
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, roomsRead: hub.st.loaded && !hub.st.late, roomsFail: hub.st.err || hub.st.late, opsGoing: opShare.list(), beingViewed: beingViewed.value })
 }
 let activityPrev = new Map()
 export const activityTick = ref(0)

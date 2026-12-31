@@ -68,8 +68,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const U1 = '11111111-1111-1111-1111-111111111111'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid);
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', role text default 'member', owner_user uuid, bell_topic text, name text, unique (tenant_id, id));
     create table relay.asn_presence(node text, updated_at timestamptz default now());
@@ -84,12 +83,8 @@ async function setup() {
         if (select count(*) from relay.sent where node = p_node and topic = p_topic and at > now() - p_window) >= p_limit then
           return jsonb_build_object('ok', true, 'notify', 'rate_limited', 'bell_topics', '[]'::jsonb); end if;
         insert into relay.sent(node, topic, body) values (p_node, p_topic, p_body) returning id into v_id;
-        return jsonb_build_object('ok', true, 'notify', 'sent', 'bell_topics', jsonb_build_array('bell-' || p_node), 'send', jsonb_build_object('id', v_id)); end $$;`)
-  await db.exec(base)
-  for (const p of priorMigs) await db.exec(p)
-  for (const f of [roster, lock, gem, reset, flags, share, wk, simplify, dropExp, usable, latest, prev]) await db.exec(f)
-  await db.exec(mig)
-  return db
+        return jsonb_build_object('ok', true, 'notify', 'sent', 'bell_topics', jsonb_build_array('bell-' || p_node), 'send', jsonb_build_object('id', v_id)); end $$;`, base, ...priorMigs, ...[roster, lock, gem, reset, flags, share, wk, simplify, dropExp, usable, latest, prev], mig]
+  return track(await PGlite.after(steps))
 }
 const rep = async (db, node, rows) => (await db.query('select public.asn_relay_acct_report($1, $2::jsonb) r', [node, JSON.stringify(rows)])).rows[0].r
 const sent = async (db, node) => (await db.query(`select topic, body from relay.sent ${node ? 'where node = $1' : ''} order by at, ctid`, node ? [node] : [])).rows

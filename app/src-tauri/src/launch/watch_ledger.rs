@@ -202,13 +202,11 @@ mod tests {
         assert_eq!(words(term), term.matches("stuck_prompt::STATE_FILE").count(), "term.rs 只用畫面停住那一個");
         let reader = prod("bridge/core/mux_notice.rs");
         assert!(!reader.contains("atomic::write") && !reader.contains("fs::write"), "收發室只讀");
-        // 監看那一支只剩兩個通知檔自己寫
-        // mux_watch.rs 切成 mux_watch/ 底下的子模組後，寫兩個通知檔的 queue_blind／queue_notice 在 blind_notice.rs
-        let watch_all = [prod("launch/mux_watch.rs"), prod("launch/mux_watch/blind_notice.rs")].join("\n");
+        let watch_all = [prod("launch/mux_watch.rs"), prod("launch/mux_watch/blind_notice.rs"), prod("launch/mux_watch/crash_notice.rs")].join("\n");
         let watch = watch_all.as_str();
         assert!(!watch.contains("fn save(") && !watch.contains("fn write_state("), "舊的寫法不能加回來");
-        assert_eq!(watch.matches("atomic::write(").count(), 2);
-        assert!(watch.contains("atomic::write(&work_dir.join(BLIND_FILE)") && watch.contains("atomic::write(&work_dir.join(NOTICE_FILE)"));
+        assert_eq!(watch.matches("atomic::write(").count(), 3);
+        assert!(watch.contains("atomic::write(&work_dir.join(BLIND_FILE)") && watch.contains("atomic::write(&work_dir.join(NOTICE_FILE)") && watch.contains("atomic::write(&work_dir.join(CRASH_NOTICE_FILE)"));
         let own = prod("launch/watch_ledger.rs");
         assert_eq!(own.matches("atomic::write(").count(), 1);
         let body = |head: &str| own.split(head).nth(1).unwrap().split("\n}\n").next().unwrap();
@@ -241,6 +239,7 @@ mod tests {
         assert!(start.find("Watch::load(&file, ").unwrap() < attach && attach < start.find("loop {").unwrap());
         let quit = body(&lib, "fn quit_app(");
         assert!(quit.contains("app.try_state::<Arc<launch::term::LiveTerms>>();"));
+        assert!(quit.contains("let mux = terms.as_ref().and_then(|t| t.mux_now());"));
         assert!(quit.contains("launch::mux_watch::note_user_quit(&app.state::<App>().work_dir, ledger.as_deref(), mux);"));
         let note = body(&watch, "pub fn note_user_quit(");
         assert!(note.find("l.seal(").expect("封存") < note.find("remove_file(").expect("刪檔"));

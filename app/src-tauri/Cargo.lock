@@ -69,7 +69,7 @@ dependencies = [
 
 [[package]]
 name = "asn"
-version = "0.5.2"
+version = "0.5.4"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -1854,6 +1854,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "rustls",
+ "rustls-native-certs",
  "tokio",
  "tokio-rustls",
  "tower-service",
@@ -3622,6 +3623,7 @@ dependencies = [
  "pin-project-lite",
  "quinn",
  "rustls",
+ "rustls-native-certs",
  "rustls-pki-types",
  "serde",
  "serde_json",
@@ -5046,6 +5048,7 @@ dependencies = [
  "log",
  "native-tls",
  "rustls",
+ "rustls-native-certs",
  "rustls-pki-types",
  "tokio",
  "tokio-native-tls",

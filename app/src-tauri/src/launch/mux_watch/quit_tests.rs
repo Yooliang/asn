@@ -104,8 +104,8 @@ impl Sink for Late {
         None
     }
     fn record(&self, _line: &str) {}
-    fn resume(&self, partners: Vec<Member>, _resume: bool) {
-        self.resumed.borrow_mut().push(labels(&partners));
+    fn resume(&self, inc: &Incident) {
+        self.resumed.borrow_mut().push(labels(&inc.partners));
     }
     fn dispose_stuck(&self, _expected: (u32, u64), _seq: u64) -> Disposal {
         Disposal::Done
@@ -120,7 +120,7 @@ fn round_with(dir: &Path, w: &mut Watch, o: &Observed, crashed: &[(Member, i32)]
     let file = dir.join(STATE_FILE);
     let ctx = Round { state_file: &file, work_dir: dir, uptime_secs: 600 };
     run_round_stuck(w, &mut Tracker::new(false), &mut StuckGuard::default(), o, &[], crashed, crate::heartbeat::now_ms(), &ctx, &sink);
-    (read_notice(dir).is_some(), sink.resumed.into_inner())
+    (read_notice(dir).is_some() || read_crash_notice(dir).is_some(), sink.resumed.into_inner())
 }
 
 fn stuck(live: (u32, u64)) -> Observed {
