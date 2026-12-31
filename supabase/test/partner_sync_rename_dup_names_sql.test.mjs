@@ -61,7 +61,6 @@ PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 closeAtEnd()
 
-// stage: 'prev' 只套上一版；'new' 再套本次修正
 async function boot(stage = 'new') {
   const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active');

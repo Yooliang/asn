@@ -70,7 +70,6 @@ PGlite = await fastPGlite()
 const skip = PGlite ? false
   : '沒有安裝 @electric-sql/pglite'
 
-// 共同的舊狀態（還沒有第②③階段）：舊約束、舊函式
 function oldState() {
   return [`create role anon; create role authenticated; create role service_role;
     create schema relay;
@@ -361,7 +360,7 @@ async function snap(db) {
 }
 const without = (rows, key, name) => rows.filter(r => r[key] !== name)
 async function chain() {
-  const db = track(await PGlite.after([...oldState(), prevLauncherMig])) // 舊的 asn_relay_set_launcher（20261028140000）
+  const db = track(await PGlite.after([...oldState(), prevLauncherMig]))
   return db
 }
 
