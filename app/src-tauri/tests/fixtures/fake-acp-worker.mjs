@@ -154,12 +154,22 @@ async function prompt(m) {
     return out({ id: m.id, result: { stopReason: 'end_turn' } })
   }
   if (/@@MUTE/.test(body)) return out({ id: m.id, result: { stopReason: 'end_turn' } })
+  if (/@@GROK_(BLIP|LOST)/.test(body)) {
+    const blip = /@@GROK_BLIP/.test(body) ? '\n\nAuthentication is temporarily unavailable (often a network blip right after wake). Your session is still signed in and will recover automatically — retry in a few seconds; no need to run /login.' : ''
+    return out({ id: m.id, error: { code: -32603, message: 'Internal error', data: { message: `Unauthorized (401) from https://example.test/v1/chat/completions: Unauthorized\n\n  Model:     grok-4.6\n  Auth:      Oidc\n  Version:   1.0.122\n  Available: (none)${blip}`, http_status: 401 } } })
+  }
   if (/@@UP502/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'API error (attempt 1): request failed (code 502): HTML response' } })
   if ((t = /@@ERR\s+(.+)/.exec(body))) {
     if (process.env.FAKE_ACP_TURN_TOLD === '1') ended(sid, promptId)
     return out({ id: m.id, error: { code: -32603, message: t[1] } })
   }
   if (/@@NET/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'request failed: Post "https://example.googleapis.com/v1:stream": read tcp 192.168.0.101:5->1.2.3.4:443: wsarecv: A connection attempt failed' } })
+  if ((t = /@@STEPS\s+(\[.*\])/.exec(body))) {
+    for (const { gate: until, from, ...update } of JSON.parse(t[1])) {
+      while (until && !fs.existsSync(until)) await new Promise(r => setTimeout(r, 20))
+      if (!until) out({ method: 'session/update', params: { sessionId: from ?? sid, update } })
+    }
+  }
   if ((t = /@@GATE\s+(\S+)/.exec(body))) while (!fs.existsSync(t[1])) await new Promise(r => setTimeout(r, 20))
   for (const p of body.matchAll(/@@PLAN(?:[ \t]+(.+))?/g)) {
     planning = true

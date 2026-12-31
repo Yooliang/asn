@@ -40,7 +40,7 @@ pub(super) struct FakeInner {
     screens: RefCell<Vec<String>>,
     get_fail_after: RefCell<Option<usize>>,
     list_jsons: RefCell<Vec<String>>,
-    fail_substr: RefCell<Option<String>>,
+    pub(super) fail_substr: RefCell<Option<String>>,
     version_out: RefCell<String>,
     list_clients_json: RefCell<String>,
     trace: RefCell<Vec<String>>,
@@ -854,15 +854,6 @@ fn 畫面或游標有變化就是_busy() {
     let st = rig.svc.status(&id).unwrap();
     assert_eq!(st.state, "busy", "游標動了、畫面沒變，不能當成閒置：{}", st.reason);
     assert_eq!((st.cursor_x, st.cursor_y), (Some(9), Some(2)));
-}
-
-#[test]
-fn 輸入框那一行的原樣() {
-    assert!(matches!(grok_input_box("  │ ❯         │"), InputBox::Empty));
-    assert!(matches!(grok_input_box("  │ ❯ …       │"), InputBox::Empty));
-    assert!(matches!(grok_input_box("  │ ❯ cargo test │"), InputBox::Typing));
-    assert!(matches!(grok_input_box("│ ❯ …"), InputBox::Empty));
-    assert!(matches!(grok_input_box("│ ❯ /"), InputBox::Typing));
 }
 
 #[test]
@@ -2268,9 +2259,9 @@ mod mux_mode {
         include!("../term_spawn_recover_tests.rs");
     }
 
-    mod crash_exit { include!("../term_crash_exit_tests.rs"); }
+    mod crash_exit { include!("../term_crash_exit_tests.rs"); } mod any_vendor_menu { include!("../term_any_vendor_menu_tests.rs"); }
     mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); } mod login_code_send { include!("../term_login_code_tests.rs"); } mod multi_question { include!("../term_multi_question_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); } mod agy_marker { include!("../term_agy_marker_tests.rs"); } mod opened_by { include!("../term_opened_by_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); } mod agy_marker { include!("../term_agy_marker_tests.rs"); } mod agent_rows { include!("../term_agent_rows_tests.rs"); } mod opened_by { include!("../term_opened_by_tests.rs"); }
 
     #[cfg(term_host)]
     mod t1818 {
@@ -3535,7 +3526,8 @@ mod mux_mode {
     }
 
     fn note_by_session(svc: &TermService<FakeRunner, FakeFs>, session: &str, label: &str, waiting: bool) {
-        let seen = crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(session.into()), partner: code_of(label), waiting, before: vec![] };
+        use crate::launch::term::term_ident::TermSeen;
+        let seen = TermSeen { pid: 0, session: Some(session.into()), partner: code_of(label), waiting, before: vec![] };
         svc.note_partners(&NoProcs, &[seen]).unwrap();
     }
 

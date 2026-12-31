@@ -118,6 +118,9 @@ pub(crate) fn open_pi_real(name: &str, command: &str, args: &[String], cwd: &Pat
     let cwd = &pi_cwd(cwd);
     let host = host();
     let r = open_pi_gated(super::win_term::wezterm_windows(), host.as_deref(), super::config::child_env(), command, args, cwd, hidden, env, &|| super::local::start_console_window_env(name, command, args, cwd, false, env))?;
+    if !r.in_term_service {
+        super::win_term::mark_native(if r.note.is_some() { super::win_term::NATIVE_NO_SERVICE } else { super::win_term::NATIVE_OFF });
+    }
     if let Some(n) = r.note {
         super::term::view_log(&format!("經 pi 開「{name}」：{n}"));
     }
@@ -252,9 +255,8 @@ mod tests {
     #[test]
     fn _2846_上一次沒讀走的旗標_不會讓這次開窗之前就失敗的_pi_被當成暫時接不回() {
         super::super::win_term::mark_parked();
-        // 沒有 pi 這個啟動設定：還沒開窗就失敗
         let cfg = super::super::config::LaunchConfig { profiles: Default::default(), cwd_allow: vec![], max_per_hour: 6 };
-        assert!(super::super::local::start_pi_session(&cfg, "小皮", "D:\\p", "D:\\p\\x.jsonl").is_err());
+        assert!(super::super::local::start_pi_session(&cfg, "小皮", "D:\\p", "D:\\p\\x.jsonl", false).is_err());
         assert!(!super::super::win_term::take_parked(), "入口要清掉上一次的旗標");
     }
 

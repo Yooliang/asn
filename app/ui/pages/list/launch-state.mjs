@@ -3,8 +3,7 @@ import { hueOf, initial } from '../../lib/chat/text.mjs'
 import { launchNoticeLogPath } from '../../lib/launch/auto-resume.mjs'
 import { plainMessage, rawMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, deviceReplaceApi, invoke, knownDeviceApi, logViewApi, termRemoteApi, store,
-  transport
+  authApi, deviceReplaceApi, invoke, knownDeviceApi, logViewApi, termRemoteApi, store
 } from '../../lib/core/tauri.mjs'
 import { createStateLog } from '../../lib/core/state-log.mjs'
 import { knownDevicesApi, launchApi, launchSetupApi, piLocalApi } from './ops-transport.mjs'
@@ -32,8 +31,7 @@ import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-
 import { reactive, ref, watch } from './boot.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
 import { devPrefs, devSync, info, listPace, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
-import { core, sess, setPiModelsNow } from './core-roster.mjs'
-import { piModelsOf } from '../../lib/chat/split-chat.mjs'
+import { core, sess } from './core-roster.mjs'
 import { t } from '../../lib/i18n/t.mjs'
 
 bindPanelWins(() => sess.panelWins.length > 0)
@@ -43,11 +41,6 @@ const listShown = async () => { await listScreen.refresh(); return listSeen() }
 export const cliTools = ref({})
 export const remoteLaunchers = ref({})
 export const launchersSeen = ref('loading')
-export function remotePiModelsFor(node) {
-  const pm = remoteLaunchers.value[node]?.pi_models
-  return Array.isArray(pm) && pm.length ? async () => pm : null
-}
-setPiModelsNow(() => piModelsOf(remoteLaunchers.value))
 export const remoteMachines = ref({})
 watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone, platform: info.platform }), { immediate: true })
 export const launchPending = ref([])

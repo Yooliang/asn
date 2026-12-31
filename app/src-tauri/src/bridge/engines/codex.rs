@@ -1,5 +1,5 @@
 use super::acp_worker::half_done;
-use super::codex_state::{held_since_ms, is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
+use super::codex_state::{held_since_ms, locked_thread_ids, read_context_usage, read_name_index, takes_outside_words, NoOutsideWords, ALLOW_FULL_ACCESS, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
 use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent, Hold};
 use crate::bridge::roster::Window;
@@ -20,6 +20,7 @@ pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
 mod outstanding;
 mod probe;
+mod relogin;
 mod turns;
 pub use detected::codex_here;
 
@@ -38,6 +39,14 @@ pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
 }
 
 use crate::heartbeat::now_ms;
+
+pub(crate) fn login_required(acc: &Value) -> bool {
+    acc.get("account").map(Value::is_null).unwrap_or(true) && acc.get("requiresOpenaiAuth").and_then(Value::as_bool) != Some(false)
+}
+
+fn has_account(acc: &Value) -> bool {
+    acc.get("account").map(|v| !v.is_null()).unwrap_or(false)
+}
 
 fn num(env: &[(String, String)], k: &str, d: u64) -> u64 {
     env_get(env, k).and_then(|v| v.trim().parse::<u64>().ok()).filter(|n| *n > 0).unwrap_or(d)
@@ -129,7 +138,8 @@ pub(crate) async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, S
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
-    let out = match tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), cmd.output()).await {
+    let child = crate::agent_setup::proc::spawn_retrying_busy(|| cmd.spawn()).map_err(|e| e.to_string())?;
+    let out = match tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), child.wait_with_output()).await {
         Ok(Ok(o)) => o,
         Ok(Err(e)) => return Err(e.to_string()),
         Err(_) => return Err(crate::err_code::TIMED_OUT.into()),
@@ -239,7 +249,7 @@ struct Inner {
     outstanding_max_ms: u64,
     drain_warn_ms: u64,
     max_mail_chars: usize,
-    open_threads: Mutex<Vec<String>>,
+    open_talks: Mutex<Vec<super::codex_shared::Talk>>,
     exists_only: bool,
     allow_full_access: bool,
     reply_note: bool,
@@ -253,6 +263,7 @@ struct Inner {
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
     live: Mutex<Option<Rpc>>,
+    reader_login: Mutex<Option<std::time::SystemTime>>,
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
     parked: Mutex<Vec<mail_hold::Letter>>,
@@ -286,19 +297,20 @@ impl CodexEngine {
             drain_warn_ms: num(&env, "ASN_CODEX_DRAIN_WARN_MS", 180_000),
             max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize,
             exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists"),
-            allow_full_access: flag("ASN_CODEX_ALLOW_FULL_ACCESS").as_deref() == Some("1"),
+            allow_full_access: flag(ALLOW_FULL_ACCESS).as_deref() == Some("1"),
             reply_note: flag("ASN_CODEX_REPLY_NOTE").as_deref() != Some("0"),
             skip_version: flag("ASN_CODEX_SKIP_VERSION_CHECK").as_deref() == Some("1"),
             probe: tokio::sync::Mutex::new(probe::Probe::default()),
             usable: AtomicBool::new(false),
             health: Mutex::new(Health { ok: true, ..Default::default() }),
-            open_threads: Mutex::new(vec![]),
+            open_talks: Mutex::new(vec![]),
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
             saved: Mutex::new(String::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
             live: Mutex::new(None),
+            reader_login: Mutex::new(None),
             queue_tx: Mutex::new(None),
             warned: Mutex::new(HashSet::new()),
             parked: Mutex::new(vec![]),
@@ -335,6 +347,7 @@ impl Inner {
             let mut g = self.reader.lock().await;
             if g.as_ref().map(|r| !r.alive()).unwrap_or(true) {
                 *g = None;
+                *self.reader_login.lock().unwrap() = relogin::login_written(&self.home);
                 let bin = self.bin();
                 let mut args = bin.pre;
                 args.push("app-server".into());
@@ -384,7 +397,7 @@ impl Inner {
             return cur;
         }
         let mut next = Health { t: now_ms(), ok: true, ..Default::default() };
-        match self.request("account/read", json!({ "refreshToken": false })).await {
+        match self.account(force).await {
             Err(e) => {
                 let mut h = self.health.lock().unwrap();
                 h.t = now_ms();
@@ -393,11 +406,11 @@ impl Inner {
                 return self.health.lock().unwrap().clone();
             }
             Ok(acc) => {
-                if acc.get("account").map(Value::is_null).unwrap_or(true) {
+                if login_required(&acc) {
                     next.ok = false;
                     next.status = "login-required".into();
                     next.reason = "Codex 還沒登入 ChatGPT（請在這台電腦執行 codex login）".into();
-                } else {
+                } else if has_account(&acc) {
                     let ty = acc.pointer("/account/type").and_then(Value::as_str).unwrap_or("").to_string();
                     match self.request("account/rateLimits/read", Value::Null).await {
                         Ok(rl) => {
@@ -518,7 +531,7 @@ impl Inner {
             out.push(w);
         }
         *self.by_name.lock().unwrap() = map;
-        *self.open_threads.lock().unwrap() = out.iter().filter_map(|w| w.session_id.clone()).collect();
+        *self.open_talks.lock().unwrap() = out.iter().filter_map(|w| Some(super::codex_shared::Talk { id: w.session_id.clone()?, name: w.name.clone(), cwd: w.cwd.clone() })).collect();
         Some(out)
     }
 
@@ -556,13 +569,12 @@ impl Inner {
         if n > self.max_mail_chars {
             return self.fail(&id, format!("信太長（{n} 字，上限 {}），Codex 轉交走命令列放不下", self.max_mail_chars));
         }
-        let policy = w.path.as_deref().and_then(|p| read_policy(std::path::Path::new(p), 1 << 20, 64 << 20));
-        // 讀不到權限設定＝不知道是不是完全存取：寧可不轉（fail-closed）
-        let Some(policy) = policy.or_else(|| self.allow_full_access.then(|| super::codex_state::Policy { approval: String::new(), sandbox: String::new() })) else {
-            return self.fail(&id, format!("讀不到 Codex 視窗「{to}」的權限設定，ASN 不把外部來信轉進去（要放行請設 ASN_CODEX_ALLOW_FULL_ACCESS=1）"));
-        };
-        if is_full_access(&policy) && !self.allow_full_access {
-            return self.fail(&id, format!("Codex 視窗「{to}」是「完全存取（沒有沙盒）」模式，ASN 不把外部來信轉進去（要放行請設 ASN_CODEX_ALLOW_FULL_ACCESS=1）"));
+        if let Err(why) = takes_outside_words(w.path.as_deref().map(std::path::Path::new), self.allow_full_access) {
+            let said = [("name", to.as_str()), ("flag", ALLOW_FULL_ACCESS)];
+            return self.fail(&id, match why {
+                NoOutsideWords::Unread => crate::i18n::text("zh-Hant", "codex.mail_no_policy", &said),
+                NoOutsideWords::FullAccess => crate::i18n::text("zh-Hant", "codex.mail_no_sandbox", &said),
+            });
         }
         let args = vec!["queue".to_string(), "--thread".to_string(), w.thread_id.clone(), format!("--message={}", self.wrap(&id, &text))];
         if let Err(e) = run_codex(&self.bin(), &args, &self.cenv, &self.ctx.work_dir, 30_000).await {
@@ -670,11 +682,14 @@ impl Engine for CodexEngine {
     fn holding(&self, id: &str) -> bool {
         self.i.parked.lock().unwrap().iter().any(|l| l.id == id)
     }
-    fn window_pids(&self) -> Vec<u32> {
-        let open = self.i.open_threads.lock().unwrap().clone();
-        let mut pids = super::codex_lock::holders(&self.i.home, &open);
-        pids.extend(self.i.seats.lock().unwrap().windows_in(&open));
-        pids
+    fn open_windows(&self) -> Vec<super::OpenWindow> {
+        let open = self.i.open_talks.lock().unwrap().clone();
+        let mut out = super::codex_shared::windows(&self.i.home, &open);
+        out.extend(self.i.seats.lock().unwrap().windows_in(&open));
+        out
+    }
+    fn service_pids(&self) -> Vec<u32> {
+        super::codex_shared::service_pids(&self.i.home)
     }
     fn start(&self) {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, String)>();

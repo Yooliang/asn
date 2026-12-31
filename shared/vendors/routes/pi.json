@@ -50,8 +50,8 @@
       "status": "done"
     },
     "come-back": {
-      "status": "todo",
-      "why": "還沒寫",
+      "status": "done",
+      "why": "雲端 Linux 電腦上用真的 pi 試過；Windows 沒有實際試過",
       "issues": [
         7863
       ]
@@ -72,8 +72,8 @@
       "why": "要裝了 ASN 的 pi 擴充才能換班；沒有在 Windows、Mac 真機試過"
     },
     "auto-handover": {
-      "status": "todo",
-      "why": "還沒寫"
+      "status": "done",
+      "why": "MiniMax、DeepSeek、OpenRouter 會自動換班；其他家的額度從 pi 讀不到，只提醒"
     },
     "adopt": {
       "status": "done"
@@ -96,8 +96,7 @@
       "status": "done"
     },
     "info": {
-      "status": "todo",
-      "why": "選單寫著還沒開放"
+      "status": "done"
     },
     "subagents": {
       "status": "todo",

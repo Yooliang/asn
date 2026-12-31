@@ -4,6 +4,7 @@ use crate::partner::id::{DisplayName, PartnerId, RawName};
 use crate::partner::record::{Partner, ProcRef};
 use super::engines::acp_admin::AcpAdmin;
 use super::engines::acp_config::WorkerKey;
+use super::engines::pi_session::PI_PROC_STEMS;
 use super::roster;
 use crate::bridge::name_gate::{is_compliant, same_name};
 use crate::launch::config::{canonical_launch_cwd, check_launch, LaunchConfig, LaunchReq};
@@ -33,7 +34,6 @@ const NO_PARTNER_ID: &str = "找不到這個操作要對哪一位夥伴做，沒
 const NO_PARTNER_WINDOW: &str = "找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。";
 const MANY_PARTNER_WINDOWS: &str = "這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理";
 const HANDOVER_SAME_NAME: &str = "有不只一個同名的視窗，沒辦法確定交接請求會送到這一個，請先改名再換班";
-const PI_PROC_STEMS: [&str; 3] = ["node", "pi", "bun"];
 const PI_WINDOW_GONE: &str = "找不到這個 pi 視窗（可能已經關了）";
 const NO_WORKER: &str = "找不到這個工作者";
 const CHAIN_MAX: usize = 12;
@@ -172,13 +172,11 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn pi_sleep(&self, ms: u64) {
         std::thread::sleep(std::time::Duration::from_millis(ms));
     }
-    /// pi 的設定資料夾（對話檔在它底下的 sessions）：`PI_CODING_AGENT_DIR` 優先，否則 `~/.pi/agent`（測試換成暫存資料夾）
     fn pi_agent_dir(&self) -> PathBuf {
-        crate::launch::pi_setup::agent_dir(std::env::var("PI_CODING_AGENT_DIR").ok().as_deref(), &crate::identity::home_dir())
+        super::engines::pi_session::agent_dir()
     }
-    /// 接手（0.2 A5）：用本機 pi 的啟動設定，在 cwd 用 --session 開一個由 ASN 管理的 pi。回外層視窗 PID（測試換成假的）
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
-        crate::launch::local::start_pi_session(config, name, cwd, session_file)
+        crate::launch::local::start_pi_session(config, name, cwd, session_file, false)
     }
     fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_fresh(config, name, cwd, session_id, first_words)
@@ -192,8 +190,18 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
-    /// 讀畫面（背景工作）對這一位的視窗目前判斷的畫面代號，只認 trust／bypass_warning；逾時訊息用它講清楚卡在哪。
-    /// 照夥伴代號找，同名的別位不會混進來。預設沒有
+    fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> {
+        Vec::new()
+    }
+    fn other_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> {
+        Vec::new()
+    }
+    fn stop_other_pane(&self, id: &str) -> Result<(), String> {
+        Err(format!("no terminal service for {id}"))
+    }
+    fn stop_pane(&self, id: &str) -> Result<(), String> {
+        Err(format!("no terminal service for {id}"))
+    }
     fn screen_code(&self, _partner: &PartnerId) -> Option<&'static str> {
         None
     }
@@ -202,6 +210,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     }
     fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
         &crate::launch::codex_open::desk::RealDesk
+    }
+    fn minimax_quota(&self, _now_ms: i64) -> Vec<Value> {
+        Vec::new()
+    }
+    fn deepseek_usable(&self, _now_ms: i64) -> Option<bool> {
+        None
     }
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
     fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
@@ -213,6 +227,18 @@ pub(crate) struct SystemOpsEnv {
 }
 
 impl OpsEnv for SystemOpsEnv {
+    fn minimax_quota(&self, now_ms: i64) -> Vec<Value> {
+        crate::quota_readers::report_extras(now_ms).minimax
+    }
+    fn deepseek_usable(&self, now_ms: i64) -> Option<bool> {
+        #[cfg(all(desktop, feature = "gui"))]
+        return crate::deepseek_balance::cmds::usable(now_ms);
+        #[cfg(not(all(desktop, feature = "gui")))]
+        {
+            let _ = now_ms;
+            None
+        }
+    }
     fn os(&self) -> &dyn Os {
         &switch::RealOs
     }
@@ -287,6 +313,22 @@ impl OpsEnv for SystemOpsEnv {
             let _ = session;
             Vec::new()
         }
+    }
+    #[cfg(desktop)]
+    fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> {
+        crate::launch::term::partner_rows().into_iter().filter(|p| p.mux).collect()
+    }
+    #[cfg(desktop)]
+    fn other_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> {
+        crate::launch::term::other_ai_rows()
+    }
+    #[cfg(desktop)]
+    fn stop_other_pane(&self, id: &str) -> Result<(), String> {
+        crate::launch::term::stop_other_ai(id)
+    }
+    #[cfg(desktop)]
+    fn stop_pane(&self, id: &str) -> Result<(), String> {
+        crate::launch::term::stop_mux_partner(id)
     }
     fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
         crate::launch::stuck_notice::current_code(partner)
@@ -364,6 +406,7 @@ pub(crate) struct Op {
     pub op: String,
     pub new_name: String,
     pub model: String,
+    pub effort: String,
     pub session_id: String,
     pub note: String,
     pub with_handoff: bool,
@@ -383,7 +426,7 @@ pub(crate) struct Op {
 impl Op {
     fn parse(v: &Value) -> Op {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), session_id: s("session_id"), note: s("note"), with_handoff: v.get("with_handoff") == Some(&json!(true)), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id"), ask: AskFacts::default(), abandon: None }
+        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), effort: s("effort"), session_id: s("session_id"), note: s("note"), with_handoff: v.get("with_handoff") == Some(&json!(true)), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id"), ask: AskFacts::default(), abandon: None }
     }
     fn who(&self) -> String {
         let l = clean(&self.by_label, 40);
@@ -393,7 +436,11 @@ impl Op {
         match self.op.as_str() {
             "info" => "查看詳情".into(),
             "rename" => format!("改名為「{}」", clean(&self.new_name, PARTNER_NAME_MAX)),
-            "model" => format!("切換模型為 {}", clean(&self.model, 60)),
+            "model" => match (clean(&self.model, 60), clean(&self.effort, 10)) {
+                (m, e) if e.is_empty() => format!("切換模型為 {m}"),
+                (m, e) if m.is_empty() => crate::i18n::text("zh-Hant", "partner.what_effort", &[("effort", &e)]),
+                (m, e) => crate::i18n::text("zh-Hant", "partner.what_model_effort", &[("model", &m), ("effort", &e)]),
+            },
             "close" => "關閉視窗".into(),
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
@@ -415,24 +462,11 @@ pub(crate) struct OpResult {
 fn ok(detail: impl Into<String>, result: Option<Value>) -> OpResult {
     OpResult { status: "ok", detail: detail.into(), result }
 }
-/// 喚醒退到系統終端（原生主控台）時，接在「視窗已喚醒」後面給人看的一句（#1698）
 pub(crate) const NATIVE_TERM_NOTE: &str = "（這次用系統終端開的）";
-/// 喚醒找不到對話紀錄（#593 拆成三句）
-/// 喚醒逾時（讀不到畫面時的原句）
 pub(crate) const WAKE_UNCONFIRMED: &str = "視窗已送出，但一直沒看到同名的視窗出現（可能卡在「是否信任此資料夾」，請到電腦前看一下）";
 const NO_RECORD: &str = "找不到原本的對話紀錄，只能開新的夥伴";
-/// 喚醒時後台帶來的對話編號不能用（空的、格式不對）
 const NO_SESSION_ID: &str = "這位夥伴沒有可接回的對話，只能開新的夥伴";
-/// 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）；畫面端的 `SESSION_OWNED_TEXT` 與它逐字相同，測試會對照
 const SESSION_OWNED: &str = "這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴";
-const PI_NEVER_TALKED: &str = "這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴";
-const PI_NO_AGENT_DIR: &str = "找不到 pi 的設定資料夾，沒辦法接回這段對話；如果 pi 的設定不在預設位置，請設定 PI_CODING_AGENT_DIR 後重開 ASN";
-
-/// pi 的對話編號是 UUIDv7（第三段以 7 開頭）；Claude 用的是隨機的 v4
-fn looks_like_pi_sid(sid: &str) -> bool {
-    let p: Vec<&str> = sid.split('-').collect();
-    sid.len() == 36 && p.iter().map(|x| x.len()).eq([8, 4, 4, 4, 12]) && p[2].starts_with('7') && sid.chars().all(|c| c == '-' || c.is_ascii_hexdigit())
-}
 
 fn failed(detail: impl Into<String>) -> OpResult {
     OpResult { status: "failed", detail: detail.into(), result: None }
@@ -690,15 +724,19 @@ impl PartnerOps {
 mod addressed;
 mod acp_handover;
 mod compact;
+mod compact_codex;
+mod compact_pi;
 mod dup;
 mod handoff_ask;
 mod handoff_wait;
 mod handover;
 mod inherit;
 mod launch_inherit;
+pub(crate) mod logout;
 mod pi_queue;
 mod restart_left;
 mod slash_wait;
+mod codex_slash;
 pub(crate) mod chat_note;
 
 #[cfg(test)]
@@ -719,9 +757,11 @@ pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, Takeov
 mod engine_ops;
 mod codex_handover;
 mod codex_manage;
+mod codex_takeover;
 mod pi_handover;
 mod dispatch;
 mod mod_ops;
+mod pi_ops;
 pub(crate) use self::mod_ops::ask_id;
 mod basic_ops;
 mod reopen_retry;

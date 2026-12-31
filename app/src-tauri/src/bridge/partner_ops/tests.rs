@@ -3,9 +3,9 @@
 use super::*;
 use crate::launch::profiles::LaunchMode;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf}; mod handover_side_1917;
+use std::path::{Path, PathBuf}; mod handover_side_1917; mod logout_9045;
 use std::io::{Read, Write};
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::AtomicUsize; mod codex_manage_1917; mod codex_handover_1917; mod codex_takeover_4976; mod codex_compact_1917; mod codex_slash_1917;
 
 const NOW: u64 = 1_800_000_000_000;
 
@@ -84,7 +84,7 @@ impl Os for FakeOs {
     }
     fn stop_mux_session(&self, id: &str) -> Result<(), String> {
         self.mux_stopped.lock().unwrap().push(id.to_string());
-        Ok(())
+        if id.parse().is_ok_and(|n| self.immortal.lock().unwrap().contains(&n)) { Err("stuck".into()) } else { Ok(()) }
     }
 }
 
@@ -113,34 +113,25 @@ struct FakeEnv {
     terminated_at_tell: Mutex<Option<usize>>,
     told_path: Arc<Mutex<Option<String>>>,
     progress: Mutex<Vec<String>>,
-    /// 模擬前任收到信就把交接寫好
     write_on_tell: AtomicBool,
     tell_fails: AtomicBool,
-    /// pi 視窗的家目錄（登記檔與控制檔）；pi_reply＝假擴充每次被等待時要回的結果（None＝不回，模擬 pi 忙碌）
     pi_home: PathBuf,
-    pi_reply: Mutex<Option<Value>>,
-    /// 接手開的 pi：(名字, 資料夾, 對話檔)；pi_launch_fail＝開不起來；pi_launch_registers＝開了之後擴充有沒有登記上名單
+    pi_reply: Mutex<Option<Value>>, minimax: Mutex<Vec<Value>>, deepseek: Mutex<Option<bool>>,
     pi_launched: Mutex<Vec<(String, String, String)>>,
     pi_launch_fail: AtomicBool,
     pi_launch_registers: AtomicBool,
-    /// 「正在開」登記（測試自己一份，不碰全程序共用的）
     opening: Mutex<crate::launch::opening::Opening>,
-    /// 終端對照表裡記著對話編號的夥伴視窗列（喚醒提示用）
-    partners: Mutex<Vec<crate::launch::stuck_resume::PartnerRef>>,
-    /// 讀畫面對各位夥伴（照代號）判斷的畫面代號（逾時訊息用）
+    partners: Mutex<Vec<crate::launch::stuck_resume::PartnerRef>>, others: Mutex<Vec<crate::launch::stuck_resume::PartnerRef>>,
     screens: Mutex<Vec<(PartnerId, &'static str)>>,
-    /// 等交接的上限與輪詢間隔（毫秒，假時鐘）；預設 50／1
     wait_ms: std::sync::atomic::AtomicU64,
     poll_ms: std::sync::atomic::AtomicU64,
-    /// 通知擁有者的紀錄：(視窗名, 子代理件數, 已等分鐘, 送出時的假時鐘毫秒)；notice_result＝後台的回覆（None＝成功）
     notices: Mutex<Vec<(String, Option<usize>, u64, u64)>>,
     notice_result: Mutex<Option<Result<String, String>>>,
-    /// 夥伴改名後要求同步終端對照表的紀錄 (舊名, 新名)（#2471）
-    relabeled: Mutex<Vec<(String, String)>>, remote_control: AtomicBool, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, auto_off: AtomicBool,   // #2863 3c：開不了新視窗的原因（None＝開得成）；前 N 次問還回「開得成」（模擬中途才壞掉）
+    relabeled: Mutex<Vec<(String, String)>>, remote_control: AtomicBool, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, auto_off: AtomicBool,
 }
 
 impl OpsEnv for FakeEnv {
-    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_pi_terminal(&self, old: &str, new: &str) { self.relabeled.lock().unwrap().push((format!("pi:{old}"), new.to_string())); } fn relabel_terminal(&self, old: &str, new: &str) {
+    fn minimax_quota(&self, _now: i64) -> Vec<Value> { self.minimax.lock().unwrap().clone() } fn deepseek_usable(&self, _now: i64) -> Option<bool> { *self.deepseek.lock().unwrap() } fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_pi_terminal(&self, old: &str, new: &str) { self.relabeled.lock().unwrap().push((format!("pi:{old}"), new.to_string())); } fn relabel_terminal(&self, old: &str, new: &str) {
         self.relabeled.lock().unwrap().push((old.to_string(), new.to_string()));
     }
     fn mono_ms(&self) -> u64 {
@@ -153,9 +144,9 @@ impl OpsEnv for FakeEnv {
     fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
         self.screens.lock().unwrap().iter().find(|(p, _)| p == partner).map(|(_, c)| *c)
     }
-    fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
-        self.partners.lock().unwrap().iter().filter(|p| p.session_id == session).cloned().collect()
-    }
+    fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.partners.lock().unwrap().iter().filter(|p| p.session_id == session).cloned().collect() }
+    fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.partners.lock().unwrap().iter().filter(|p| p.mux).cloned().collect() } fn other_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.others.lock().unwrap().clone() } fn stop_other_pane(&self, id: &str) -> Result<(), String> { self.os.stop_mux_session(id)?; self.others.lock().unwrap().retain(|p| p.id != id); Ok(()) }
+    fn stop_pane(&self, id: &str) -> Result<(), String> { self.os.stop_mux_session(id)?; self.partners.lock().unwrap().retain(|p| p.id != id); Ok(()) }
     fn claim_opening(&self, session: &str, who: &PartnerId) -> bool {
         self.opening.lock().unwrap().claim(session, who, NOW)
     }
@@ -485,12 +476,12 @@ fn rig(o: Opt) -> Rig {
         write_on_tell: AtomicBool::new(true),
         tell_fails: AtomicBool::new(false),
         pi_home: tmp.path().join("pihome"),
-        pi_reply: Mutex::new(None),
+        pi_reply: Mutex::new(None), minimax: Mutex::default(), deepseek: Mutex::default(),
         pi_launched: Mutex::new(vec![]),
         pi_launch_fail: AtomicBool::new(false),
         pi_launch_registers: AtomicBool::new(true),
         opening: Mutex::new(Default::default()),
-        partners: Mutex::new(Vec::new()),
+        partners: Mutex::new(Vec::new()), others: Mutex::new(Vec::new()),
         screens: Mutex::new(Vec::new()),
         wait_ms: std::sync::atomic::AtomicU64::new(50),
         poll_ms: std::sync::atomic::AtomicU64::new(1),
@@ -2962,10 +2953,10 @@ fn pi_切換模型_錯誤翻成中文_忙碌逾時_不能用的動作_遠端開�
     let orphans: Vec<String> = std::fs::read_dir(&ctl).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string())
         .filter(|n| n.ends_with(".json") && !n.ends_with(".result.json") && !ctl.join(n.replace(".json", ".result.json")).exists()).collect();
     assert!(orphans.is_empty(), "沒回的請求要刪掉：{orphans:?}");
-    for op in ["resume", "restart", "info"] {
+    for op in ["resume", "restart"] {
         let res = r.run(op, json!({ "name": "小丙", "new_name": "新名" }));
         assert_eq!(res.status, "failed", "{op}");
-        assert!(res.detail.contains("只能切換模型、改名、換班、開新對話、停下這一輪和關閉"), "{op}: {}", res.detail);
+        assert!(res.detail.contains("只能看詳情、切換模型、改名、換班、開新對話、停下這一輪和關閉"), "{op}: {}", res.detail);
     }
     let res = r.run("rename", json!({ "name": "小丙", "new_name": "新名" }));
     assert!(res.detail.contains("擴充太舊，不能改名"), "{}", res.detail);
@@ -3401,7 +3392,7 @@ const SID_PI: &str = "01a19067-d6cf-72d2-8995-c9e714ffa73b";
 
 #[test]
 fn 對話編號像不像_pi() {
-    assert!(looks_like_pi_sid(SID_PI));
+    use super::engines::pi_session::looks_like_pi_sid; assert!(looks_like_pi_sid(SID_PI));
     assert!(!looks_like_pi_sid("aaaaaaaa-1111-4222-8333-444444444444"), "v4 是 Claude 的");
     assert!(!looks_like_pi_sid(SID_A) && !looks_like_pi_sid(SID));
     assert!(!looks_like_pi_sid("01a19067-d6cf-72d2-8995-c9e714ffa73"), "長度不對");
@@ -3411,10 +3402,10 @@ fn 對話編號像不像_pi() {
 #[test]
 fn pi_喚醒_還沒講過話_說沒有紀錄檔_不說壞掉() {
     let r = rig(Opt::default());
-    put_pi_file(&r, SID_A, SID_A); // sessions 資料夾在，只是沒有這個編號
+    put_pi_file(&r, SID_A, SID_A);
     *r.env.cfg.lock().unwrap() = Ok(pi_adopt_cfg(&r));
     let res = resume(&r, "Pi妹妹", SID_PI);
-    assert_eq!((res.status, res.detail.as_str()), ("failed", PI_NEVER_TALKED));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", super::engines::pi_session::never_talked()));
     assert!(res.detail.contains("還沒講過話") && res.detail.contains("開新的夥伴"));
     assert!(r.env.pi_launched.lock().unwrap().is_empty());
 }
@@ -3425,7 +3416,7 @@ fn pi_喚醒_設定資料夾不在_說找不到設定資料夾並提示環境變
     *r.env.cfg.lock().unwrap() = Ok(pi_adopt_cfg(&r));
     assert!(!r.env.pi_home.join(".pi").join("agent").join("sessions").exists());
     let res = resume(&r, "Pi妹妹", SID_PI);
-    assert_eq!(res.detail, PI_NO_AGENT_DIR);
+    assert_eq!(res.detail, super::engines::pi_session::no_agent_dir());
     assert!(res.detail.contains("PI_CODING_AGENT_DIR"));
 }
 
@@ -3444,7 +3435,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod codex_manage_1917; mod codex_handover_1917; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod pi_handover; mod pi_new_chat_1918; mod acp_handover_1917; mod pi_stop_1918; mod own_windows_9043;
+mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod acp_handover_1917; mod remote_effort_6995; mod pi_effort_6999; mod pi_info_1918; mod pi_stop_1918; mod own_windows_9043; mod pi_handover; mod pi_compact_1918; mod pi_new_chat_1918;
 
 
 #[test]

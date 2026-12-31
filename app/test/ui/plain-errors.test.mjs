@@ -159,7 +159,7 @@ test('小檔的出口：指令名與參數形狀不變', async () => {
 })
 
 test('askpass／setup-progress／toast／login-panel：不直接 invoke(、走具名出口', () => {
-  for (const [f, re] of [['pages/askpass/askpass.js', /askpassApi\.answer\(id, payload\)/], ['pages/askpass/askpass.js', /askpassApi\.info\(id\)/], ['pages/setup-progress/setup-progress.js', /setupProgressApi\.snapshot\(\)/], ['pages/setup-progress/setup-progress.js', /setupProgressApi\.cancel\(\)/], ['pages/toast/toast.js', /toastApi\.click\(t\.cid\)/], ['pages/toast/toast.js', /toastApi\.painted\(\)/], ['lib/account/login-panel.mjs', /autostartApi\.get\(\)/]]) {
+  for (const [f, re] of [['pages/askpass/askpass.js', /askpassApi\.answer\(id, payload\)/], ['pages/askpass/askpass.js', /askpassApi\.info\(id\)/], ['pages/setup-progress/setup-progress.js', /setupProgressApi\.snapshot\(\)/], ['pages/setup-progress/setup-progress.js', /setupProgressApi\.cancel\(\)/], ['pages/toast/toast.js', /toastApi\.click\(t\.cid\)/], ['pages/toast/toast.js', /toastApi\.painted\(\)/], ['lib/account/login-panel.mjs', /authApi\.logout\(close === true\)/]]) {
     const s = read(f)
     assert.doesNotMatch(s, /(?<![\w.$])invoke\(/, `${f} 還有直接 invoke(`)
     assert.match(s, re, f)

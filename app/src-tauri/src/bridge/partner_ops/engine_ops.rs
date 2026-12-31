@@ -136,38 +136,24 @@ impl PartnerOps {
         if op.op == "rename" {
             return self.rename_pi(op, window);
         }
-        let os = self.env.os();
-        let env = super::engines::pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };
         if op.op == "handover" {
             return self.handover_pi(op, window);
         }
         if op.op == NEW_CHAT {
             return self.new_chat_pi(op, window);
         }
+        if op.op == "info" {
+            return self.info_pi(window);
+        }
         if op.op == INTERRUPT {
-            return match super::engines::pi_control::abort(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &env) {
-                Ok(()) => ok(crate::i18n::text("zh-Hant", "partner.interrupt_told", &[]), Some(json!({ "engine": "pi", "halted": true }))),
-                Err(e) => failed(e),
-            };
+            return self.stop_pi(window);
         }
         if op.op != "model" {
-            return failed("pi 視窗目前只能切換模型、改名、換班、開新對話、停下這一輪和關閉，其他操作尚未開放");
+            return failed("pi 視窗目前只能看詳情、切換模型、改名、換班、開新對話、停下這一輪和關閉，其他操作尚未開放");
         }
-        match super::engines::pi_control::set_model(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &pi_model_spec(&op.model), &env) {
-            Ok(v) if v.get("queued").and_then(Value::as_bool) == Some(true) => ok(
-                "pi 正在忙，已排隊：做完這一輪就會切換模型",
-                Some(json!({ "engine": "pi", "queued": true, "tells_failure": self.pi_queue_note(op, window, &v), "model": v.get("model"), "provider": v.get("provider") })),
-            ),
-            Ok(v) => {
-                self.pi_queue_replaced(op);
-                ok("已切換模型", Some(json!({ "engine": "pi", "model": v.get("model"), "provider": v.get("provider") })))
-            }
-            Err(e) => failed(e),
-        }
+        self.switch_pi(op, window)
     }
 
-    /// pi 視窗「改名」（0.2 A4）：名字格式與 Claude 視窗同一套；這台電腦上已經有同名的（Claude 視窗、pi 視窗、內建通道的工作者）就拒絕。
-    /// 實際改名由 pi 的 ASN 擴充做（pi.setSessionName＋記一筆「ASN 改過名」，重開後還在）；擴充太舊回「請更新擴充」
     pub(super) fn rename_pi(&self, op: &Op, window: &roster::Window) -> OpResult {
         let new = op.new_name.trim();
         if !is_compliant(new) {
@@ -221,8 +207,8 @@ impl PartnerOps {
         Ok(ClosablePi { pid: w.pid, host, allowed, kept_terminal: !switch::opened_by_asn(os, &table, w.pid) })
     }
 
-    pub(super) fn end_pi(&self, op: &Op, c: &ClosablePi) -> Result<(), String> {
-        self.stage(op, "closing");
+    pub(super) fn close_found_pi(&self, c: &ClosablePi, starting: &dyn Fn()) -> Result<(), String> {
+        starting();
         switch::close_session(self.env.os(), &self.env.timing(), c.pid, &c.allowed, c.host, c.host.is_some())
     }
 
@@ -230,11 +216,15 @@ impl PartnerOps {
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }
+        self.end_pi(window, &|| self.stage(op, "closing"))
+    }
+
+    pub(super) fn end_pi(&self, window: &roster::Window, starting: &dyn Fn()) -> OpResult {
         let c = match self.closable_pi(window) {
             Ok(c) => c,
             Err(why) => return failed(why),
         };
-        if let Err(e) = self.end_pi(op, &c) {
+        if let Err(e) = self.close_found_pi(&c, starting) {
             return failed(e);
         }
         ok(if c.kept_terminal { "已結束 pi；原本的終端機分頁會留下" } else { "已關閉視窗" }, Some(json!({ "engine": "pi", "pid": c.pid, "kept_terminal": c.kept_terminal })))

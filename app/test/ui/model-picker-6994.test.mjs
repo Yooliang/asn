@@ -75,9 +75,11 @@ test('#6994 沒有版本或思考強度的廠牌，那一段不出現；沒有�
   assert.equal(pickText(c, pickModel(c, startPick(c), 'b')), 'B')
 })
 
-test('#6994 換到的模型沒有原本那一檔強度，就不帶過去', () => {
+test('#6994 換到的模型沒有原本那一檔強度，選最接近的較低一檔；全都比較高就選最低的', () => {
   const c = { models: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B', efforts: [{ id: 'low', label: '低' }] }], efforts: [{ id: 'low', label: '低' }, { id: 'max', label: '最高' }], now: { model: 'a', version: '', name: '', effort: 'max' } }
-  assert.deepEqual(pickChange(c, pickModel(c, startPick(c), 'b')), { model: 'b' })
+  assert.deepEqual(pickChange(c, pickModel(c, startPick(c), 'b')), { model: 'b', effort: 'low' })
+  const high = { ...c, models: [c.models[0], { id: 'b', label: 'B', efforts: [{ id: 'high', label: '高' }] }], now: { ...c.now, effort: 'low' } }
+  assert.deepEqual(pickChange(high, pickModel(high, startPick(high), 'b')), { model: 'b', effort: 'high' })
 })
 
 test('#6994 一列放幾個：強度排一列、版本三個、四個模型電腦四個手機兩個、名字長的一個一列', () => {
@@ -87,6 +89,14 @@ test('#6994 一列放幾個：強度排一列、版本三個、四個模型電�
   assert.deepEqual([pickColumns(section('model', 4), 'split'), pickColumns(section('model', 4), 'stack')], [4, 2])
   assert.equal(pickColumns(section('model', 5), 'split'), 3)
   assert.equal(pickColumns(section('model', 4, 'anthropic · claude-opus-5-5'), 'split'), 1)
+})
+
+test('#6960 手機一列放幾個：名字連同「目前」放不進三個的，改成兩個一列', () => {
+  const section = (...items) => ({ key: 'model', items: items.map(([label, tag = '']) => ({ label, tag })) })
+  const providers = section(['anthropic', '目前'], ['openai-codex'])
+  assert.deepEqual([pickColumns(providers, 'stack'), pickColumns(providers, 'split')], [2, 3])
+  assert.equal(pickColumns(section(['sonnet5', '目前'], ['x']), 'stack'), 2)
+  assert.equal(pickColumns(section(['5.6', '最新'], ['5.5', '目前'], ['5']), 'stack'), 3)
 })
 
 async function open(query, { run = async () => ({ ok: true }), layout = 'split' } = {}) {

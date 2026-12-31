@@ -23,8 +23,7 @@ const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, machine text, kind text, platform text, status text default 'active', owner_user uuid,
       last_seen_at timestamptz default now(), inbox_hold_until timestamptz);
     create table relay.roster(node text, name text, partner_id text);
@@ -41,9 +40,8 @@ async function boot() {
     create function public.asn_relay_inbox_quota_line(n text) returns text language sql as $$ select '額度：正常' $$;
     create function public.asn_relay_send_notice(n text, topic text, body text, most integer, win interval) returns jsonb language sql as $$ select '{"notify":"sent"}'::jsonb $$;
     insert into relay.nodes(id, name, owner_user) values ('PC', '工作機', gen_random_uuid());
-    insert into relay.roster values ('PC', '審查', 'p_open');`)
-  await db.exec(perAgent)
-  await db.exec(mig)
+    insert into relay.roster values ('PC', '審查', 'p_open');`, perAgent, mig]
+  const db = track(await PGlite.after(steps))
   const mail = (agent, partner, ago) => db.query(`insert into relay.messages(to_node, to_agent, to_partner_id, body, created_at, acked_at)
     values ('PC', $1, $2, 'b', now() - interval '2 days', now() - interval '2 days'), ('PC', $1, $2, 'b', now() - $3::interval, null)`, [agent, partner, ago])
   const run = async () => (await db.query('select public.asn_relay_inbox_watch(false) r')).rows[0].r

@@ -54,8 +54,7 @@ const NODE = 'xisu7k2m'
 const HEAD = '30家用：夥伴「win」卡在確認框超過 5 分鐘'
 
 async function setup(source) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid);
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', owner_user uuid, name text, machine text, kind text, platform text);
     create function public.asn_user_owns_node(p_user uuid, p_node text) returns boolean language sql stable security definer set search_path = '' as $$
@@ -64,9 +63,8 @@ async function setup(source) {
     create function public.asn_relay_send_notice(p_node text, p_topic text, p_body text, p_limit integer default 3, p_window interval default interval '1 hour') returns jsonb language plpgsql as $$
       begin insert into relay.sent values (p_node, p_topic, p_body); return jsonb_build_object('ok', true, 'notify', 'sent', 'bell_topics', '[]'::jsonb); end $$;
     insert into relay.tenants values ('${T1}', '${U1}');
-    insert into relay.nodes(id, tenant_id, owner_user, name, machine) values ('${NODE}', '${T1}', '${U1}', '30家用', 'HOST-1');`)
-  await db.exec(body(prev, 'relay.device_label'))
-  await db.exec(body(source, FN))
+    insert into relay.nodes(id, tenant_id, owner_user, name, machine) values ('${NODE}', '${T1}', '${U1}', '30家用', 'HOST-1');`, body(prev, 'relay.device_label'), body(source, FN)]
+  const db = track(await PGlite.after(steps))
   return db
 }
 

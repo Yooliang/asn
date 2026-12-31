@@ -8,6 +8,7 @@ import {
   screenText, termFriendId, termFriends, termIdOf, timelineAdd, timelineSet
 } from '../../lib/term/term-chat.mjs'
 import { createPartnerNoticePoller, noticeStillFor } from '../../lib/partner/partner-notice.mjs'
+import { createModelMissedPoller } from '../../lib/partner/model-missed.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { sendLaunch } from '../../lib/core/client-id.mjs'
 import { launchApi, launchSetupApi, localTermApi, partnerNoticeApi } from './ops-transport.mjs'
@@ -46,9 +47,8 @@ import {
   closeLaunchPicker, closePartnerDlg, dlgAuto, dlgRemoteLauncher, dlgRow, launchModelPick,
   partnerCanRun, partnerDlg, partnerInTermService, piChoice, piInfo
 } from './partner-dialog.mjs'
-import { openChat, setSetRailTab } from './chat-open.mjs'
+import { addBarRecord, openChat, setSetRailTab } from './chat-open.mjs'
 
-// ---- 從別處搬來的宣告（函式宣告會提升、位置不影響行為；放這裡是為了讓檔案之間的依賴只往前指）----
 export async function submitPartnerDlg() {
   partnerDlg.error = ''
   if (!partnerDlg.name.trim() || !partnerDlg.cwd) { partnerDlg.error = '請填名字與工作資料夾'; return }
@@ -144,11 +144,11 @@ function followPartnerLaunch(t, api) {
     onUpdate: v => {
       if (showing()) partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id }
       stopped = v.stopped === true
-      if (v.vphase === 'cancelled' || (v.vphase === 'failed' && showing())) dropCancelledLaunch(t.id, t.pendingId)
+      if (v.vphase === 'cancelled' || (['failed', 'unnamed'].includes(v.vphase) && showing())) dropCancelledLaunch(t.id, t.pendingId)
       else if (showing() && isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
     },
   }).then(appeared => {
-    if (appeared === 'cancelled') return
+    if (appeared === 'cancelled' || appeared === 'unnamed') return
     if (!appeared) { if (alive()) launchUnseen.gaveUp(t, { stopped, watching: showing(), friends: friends.value }); return }
     if (showing()) partnerDlg.friendId = resolveTyped([...core.friends.values()], t.node, t.name, { live: true })?.id ?? ''
   })
@@ -429,6 +429,7 @@ function closeGoneNotice(item) {
 }
 if (!info.shot) { void refreshKnown(); void replacePace.tick(); setInterval(() => { void refreshKnown(); void replacePace.tick() }, 60_000); wakeOnForeground(listScreen, [replacePace, launchersPace, roomsPace]) }
 if (!info.shot && partnerNoticeApi) createPartnerNoticePoller({ fetch: () => partnerNoticeApi.partnerNotices(), show: showPartnerWaiting, onStill: fillPartnerWaiting, onGone: closeGoneNotice }).start()
+if (!info.shot && partnerNoticeApi) createModelMissedPoller({ fetch: partnerNoticeApi.missedModels, say: addBarRecord, node: info.node, log: line => console.info('[ASN]', line) }).start()
 if (!info.shot && partnerNoticeApi?.autoResumeStatus) createAutoResumePoller({ fetch: () => partnerNoticeApi.autoResumeStatus(), show: showLaunchNotice, log: line => console.info('[ASN]', line) }).start()
 let termSince = {}
 const termPoller = info.shot || !localTermApi ? null : createTermPoller({

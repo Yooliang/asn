@@ -98,3 +98,16 @@ async fn _2903_換號時扣信通知的兩份轉交紀錄_最近轉交與卡住�
     assert_eq!(core.test_forwards_of(&real), [true, true], "最近轉交與卡住中兩份都跟到新編號");
     assert_eq!(core.test_forwards_of(&temp), [false, false], "舊的暫時編號上兩份都不留");
 }
+
+#[tokio::test]
+async fn _8809_時間往回調_開窗沒成功的照樣兩分鐘後就不再擋別的視窗要號() {
+    const H8: u64 = 8 * 3_600_000;
+    let rig = Rig::new(&[(6001, MINE), (6002, OTHER)]);
+    let mut core = rig.core(T0 + H8, true);
+    core.refresh_roster(T0 + H8).await;
+    core.clock_back(H8, T0);
+    core.refresh_roster(T0 + 119_000).await;
+    assert_eq!(rig.claim_posts(), 0);
+    core.refresh_roster(T0 + 121_000).await;
+    assert_eq!(rig.claim_posts(), 2);
+}

@@ -1,5 +1,5 @@
 use super::*;
-use crate::bridge::engines::{pi, pi_hold};
+use crate::bridge::engines::{pi, pi_hold, pi_session};
 use crate::bridge::handover_next;
 use crate::partner::id::SessionId;
 use std::cell::{Cell, RefCell};
@@ -131,7 +131,7 @@ fn pi_換班_請它寫好交接才關_新的同名同資料夾同型號_第一�
     let [new] = opened().try_into().unwrap();
     assert_eq!(new.name, "小丙");
     assert_eq!(new.args, ["--provider", "minimax", "--model", "MiniMax-M3.1"]);
-    assert!(new.sid != OLD && looks_like_pi_sid(&new.sid), "{}", new.sid);
+    assert!(new.sid != OLD && pi_session::looks_like_pi_sid(&new.sid), "{}", new.sid);
     let v = res.result.unwrap();
     let handoff = v["handoff_path"].as_str().unwrap();
     assert!(new.first.contains(handoff) && new.first.contains(&format!("{OLD}.jsonl")) && new.first.contains("前任交代：先做甲"), "{}", new.first);

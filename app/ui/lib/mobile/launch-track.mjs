@@ -31,6 +31,7 @@ export async function trackLaunch(t, { api, friends, launcherOf, refreshRoster, 
       if (v.phase === 'cancelled') return 'cancelled'
       if (appeared) return true
       if (v.phase === 'failed') return false
+      if (v.phase === 'unnamed') return 'unnamed'
     }
     if (!alive()) return false
     if (poll.fails) console.info('[ASN] 開新夥伴等不到結果', `最後一次查詢失敗：${poll.why}`)

@@ -4,7 +4,7 @@ use serde_json::json;
 
 pub(super) fn screen_book() -> &'static ScreenBook {
     static BOOK: std::sync::OnceLock<ScreenBook> = std::sync::OnceLock::new();
-    BOOK.get_or_init(|| ScreenBook::at(&identity::relay_home()))
+    BOOK.get_or_init(|| ScreenBook::at(&person::home_here("ledger")))
 }
 
 pub(super) async fn keep_ledger(relay: Arc<Relay>) {
