@@ -6,9 +6,9 @@ import fs from 'node:fs'
 
 closeAtEnd()
 
-const F = '20261231010000_setup_minimax_login.sql'
+const F = '20261231010000_setup_login_grok_minimax.sql'
 const mig = read(F)
-const down = fs.readFileSync(new URL('../rollback/20261231010000_setup_minimax_login_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const down = fs.readFileSync(new URL('../rollback/20261231010000_setup_login_grok_minimax_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PC = 'wrk9b2', PHONE = 'pho1n1'
 const RID = 'A'.repeat(22), KEY = 'B'.repeat(43), SIG = 'C'.repeat(86)
 const NAMES = "'asn_setup_request', 'asn_relay_setup_poll', 'asn_relay_setup_code_put', 'asn_relay_set_node_caps', 'setup_kind_version_ok'"
@@ -31,7 +31,7 @@ async function ready() {
   return db
 }
 const caps = (db, c) => call(db, 'public.asn_relay_set_node_caps($1, $2::jsonb)', [PC, JSON.stringify(c)])
-const letIn = async db => assert.deepEqual(await caps(db, { login_phone: 1, login_minimax: 1 }), { ok: true })
+const letIn = async db => assert.deepEqual(await caps(db, { login_phone: 1, login_grok: 1, login_minimax: 1 }), { ok: true })
 
 test('#9226 靜態：兩支都在交易裡、不動權限；版本號沒撞', () => {
   for (const f of [mig, down]) { assert.match(f, /^begin;$/m); assert.match(f, /^commit;$/m); assert.doesNotMatch(f, /truncate |drop table|grant /i) }
@@ -39,32 +39,36 @@ test('#9226 靜態：兩支都在交易裡、不動權限；版本號沒撞', ()
   assert.equal(files.filter(f => f.startsWith('20261231010000_')).length, 1)
 })
 
-test('#9226 實跑：套用後收得下 minimax；電腦沒說它會，一律回版本太舊，什麼都不留', { skip }, async () => {
+test('#9226 實跑：套用後收得下 MiniMax 和 Grok；電腦沒說它會，一律回版本太舊，什麼都不留', { skip }, async () => {
   const db = await ready()
   assert.equal((await ask(db, 'minimax')).error, 'bad_request')
   assert.equal((await caps(db, { login_minimax: 1 })).error, 'bad_request')
   await db.exec(mig)
   assert.equal((await ask(db, 'minimax')).error, 'asn_outdated')
-  await caps(db, { login_phone: 1 })
-  assert.equal((await ask(db, 'minimax')).error, 'asn_outdated', '會 Claude 不等於會 MiniMax')
+  for (const [able, kind] of [[{ login_phone: 1 }, 'minimax'], [{ login_grok: 1 }, 'minimax'], [{ login_minimax: 1 }, 'grok']]) {
+    await caps(db, able)
+    assert.equal((await ask(db, kind)).error, 'asn_outdated', `會 ${Object.keys(able)} 不等於會 ${kind}`)
+  }
   assert.deepEqual(await kinds(db), [])
   assert.equal((await ask(db, 'gemini')).error, 'bad_request', '沒開放的廠牌照舊不收')
 })
 
-test('#9226 實跑：電腦說它會，要求帶著簽章交給電腦、代碼放得進去；沒帶簽章的不收', { skip }, async () => {
-  const db = await ready()
-  await db.exec(mig)
-  await letIn(db)
-  assert.equal((await ask(db, 'minimax', null)).error, 'bad_request')
-  assert.equal((await ask(db, 'minimax', payload('codex'))).error, 'bad_request', '簽的是別家')
-  assert.deepEqual(await ask(db, 'minimax'), { ok: true, already: false, state: 'pending' })
-  const got = await poll(db)
-  assert.deepEqual([got.requested, got.kind, got.rid, got.sig, got.p_node, got.p_sign_pub], [true, 'minimax', RID, SIG, PHONE, KEY])
-  assert.deepEqual(await put(db), { ok: true })
-  assert.equal((await put(db)).error, 'not_found', '同一筆只放一次')
-})
+for (const kind of ['minimax', 'grok']) {
+  test(`#9226 實跑：電腦說它會登入 ${kind}，要求帶著簽章交給電腦、代碼放得進去；沒帶簽章的不收`, { skip }, async () => {
+    const db = await ready()
+    await db.exec(mig)
+    await letIn(db)
+    assert.equal((await ask(db, kind, null)).error, 'bad_request')
+    assert.equal((await ask(db, kind, payload('codex'))).error, 'bad_request', '簽的是別家')
+    assert.deepEqual(await ask(db, kind), { ok: true, already: false, state: 'pending' })
+    const got = await poll(db)
+    assert.deepEqual([got.requested, got.kind, got.rid, got.sig, got.p_node, got.p_sign_pub], [true, kind, RID, SIG, PHONE, KEY])
+    assert.deepEqual(await put(db), { ok: true })
+    assert.equal((await put(db)).error, 'not_found', '同一筆只放一次')
+  })
+}
 
-test('#9226 實跑：Codex 和 Claude 照舊；重套不變；回復後五支函式和兩條規則跟原本一字不差，minimax 的要求清掉', { skip }, async () => {
+test('#9226 實跑：Codex 和 Claude 照舊；重套不變；回復後五支函式和兩條規則跟原本一字不差，MiniMax、Grok 的要求清掉', { skip }, async () => {
   const db = await ready()
   const before = [await defs(db), await checks(db)]
   await db.exec(mig)
