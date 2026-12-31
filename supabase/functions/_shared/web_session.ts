@@ -41,7 +41,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "acct_switch_cancel", "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "term_view_report",
   "group_invite_create", "group_card_grant", "group_card_submit", "group_card_default_set", "group_card_empty_list", "group_card_find",
   "group_note_list", "pair_open", "room_delivered", "room_ack",
-  "link_token", "web_key_publish",
+  "link_token", "web_key_publish", "web_ledger_key",
 ]);
 
 export const WEB_READ_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -106,7 +106,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "acct_list", "acct_switch", "acct_switch_status", "acct_switch_cancel",
     "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "group_card_grant", "group_card_submit",
     "group_card_default_set",
-    "link_token", "web_key_publish",
+    "link_token", "web_key_publish", "web_ledger_key",
   ],
   C: ["term_view_report", "group_invite_create"],
   D: [
@@ -486,6 +486,7 @@ export async function handleWebAction(
     return "data" in r ? logoutReply(r.data, { node }) : r;
   }
   if (action === "web_key_publish") return await publishWebKey(deps, who, await body());
+  if (action === "web_ledger_key") return await webLedgerKey(deps, who);
   return null;
 }
 
@@ -495,10 +496,23 @@ async function publishWebKey(deps: Pick<WebDeps, "rpc">, who: { user: AuthUser; 
   const { data, error } = await deps.rpc("asn_relay_web_key_publish", { p_user: who.user.id, p_session: who.sessionId, p_sign_pub: pub });
   const d = asRecord(data);
   if (!error && d?.ok === true) return { status: 200, body: { ok: true }, bellTopics: [] };
+  return keyRefused("web_key_publish", error, d);
+}
+
+function keyRefused(action: string, error: unknown, d: Record<string, unknown> | null): ActionReply {
   if (!error && d?.error === "locked") return { status: 403, body: { error: WEB_PIN_REQUIRED, ...pinNeeded({ pin: "enter" }) }, bellTopics: [] };
   if (!error && (d?.error === "not_found" || d?.error === "forbidden")) return { status: 401, body: { error: "unauthorized" }, bellTopics: [] };
-  console.error("web_key_publish", error ?? d?.error);
+  console.error(action, error ?? d?.error);
   return { status: 500, body: { error: "internal" }, bellTopics: [] };
+}
+
+const newLedgerKey = (): string => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+async function webLedgerKey(deps: Pick<WebDeps, "rpc">, who: { user: AuthUser; sessionId: string }): Promise<ActionReply> {
+  const { data, error } = await deps.rpc("asn_relay_web_ledger_key", { p_user: who.user.id, p_session: who.sessionId, p_secret: newLedgerKey() });
+  const d = asRecord(data);
+  if (!error && typeof d?.id === "string" && typeof d.key === "string") return { status: 200, body: { id: d.id, key: d.key }, bellTopics: [] };
+  return keyRefused("web_ledger_key", error, d);
 }
 
 export async function handleDeviceWebAction(
