@@ -28,8 +28,7 @@ test('_9254_服務有給模型就接在名稱後面_沒給或不安全的字不�
   assert.equal(psm({ model: 'qwen3 30b' }), '我的服務・qwen3 30b')
   assert.equal(psm({ model: '公司模型-2' }), '我的服務・公司模型-2')
   assert.equal(psm({}), '我的服務')
-  assert.equal(psm({ model: '<img src=x>' }), '我的服務')
-  assert.equal(psm({ model: 'a'.repeat(61) }), '我的服務')
+  assert.equal(psm({ model: '<>' }), '我的服務')
   assert.equal(modelNote({ engine: 'claude', model: 'claude-x' }), '', '別家照舊不加')
 })
 

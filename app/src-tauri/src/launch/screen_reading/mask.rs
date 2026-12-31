@@ -185,7 +185,7 @@ fn net() -> &'static Net {
         Net {
             word: made(format!("(?i)({}|{})|{}", words("line"), words("strong"), words("value"))),
             covered: made(format!(r#"(?i)^{TAIL}(?:\s|[:：=>→»"'`(\[{{\\-]|(?:{small})\b|(?:{}))*{OURS}"#, words("tight"))),
-            one_more: made(format!(r#"(?i)^["'`\s]*(?:[,/;、]|(?:and|or|和|或)\b)\s*["'`]?[^\s,;"'`:：=<]+["'`]?(?:\s|$|[,/;、])|^["'`)\]}}]*[\p{{L}}\d+/=_.~%$#@!*:\\-]"#)),
+            one_more: made(format!(r#"(?i)^["'`\s]*(?:[,/;、]|(?:{joins})\b)\s*["'`]?[^\s,;"'`:：=<]+["'`]?(?:\s|$|[,/;、])|^["'`)\]}}]*[\p{{L}}\d+/=_.~%$#@!*:\\-]"#, joins = words("joins"))),
             label: made(format!(r"(?i)((?:{line}|{})[^:：]{{0,30}}[:：]\s*(?:[(\[<（].*)?$)|(?:{line}){TAIL}\s*[:：]", words("strong"), line = words("line"))),
             ends: made(format!(r#"(?i)(?:{}|{}|{})[^{OURS}]*{OURS}["'`)\]}}]*$"#, words("line"), words("strong"), words("value"))),
             given: made(format!(r#"^{TAIL}["'`\])]*\s*[:：=>→»]+\s*\S"#)),

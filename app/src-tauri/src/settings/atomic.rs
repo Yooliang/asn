@@ -531,7 +531,7 @@ mod tests {
             ("agent_setup/proc 登入子程序 pid", include_str!("../agent_setup/proc.rs"), "atomic::write(path, body.to_string()", "STATE", 1),
             ("engines/mod PidBook", include_str!("../bridge/engines/mod.rs"), "atomic::write(&self.file, body.as_bytes()", "STATE", 1),
             ("pi_setup 安裝記錄", include_str!("../launch/pi_setup.rs"), "atomic::write(&self.marker", "SETTINGS", 1),
-            ("lastlogin", include_str!("../accounts/lastlogin.rs"), "atomic::write(&dir.join(FILE)", "STATE", 1),
+            ("lastlogin", include_str!("../accounts/lastlogin.rs"), "atomic::write(&crate::own_data::shared(dir).join(FILE)", "STATE", 1),
             ("heartbeat", include_str!("../mailroom/heartbeat.rs"), "atomic::write(&file, body.as_bytes()", "STATE", 1),
             ("cli/room.rs room-seen", include_str!("../cli/room.rs"), "atomic::write(&f, serde_json", "STATE", 1),
             ("invite_link 信箱檔", include_str!("../mailroom/invite_link.rs"), "atomic::write(&dir.join(INBOX_FILE)", "STATE", 1),

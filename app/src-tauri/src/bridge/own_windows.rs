@@ -17,7 +17,7 @@ pub(crate) fn set_for_test(owns: Option<Owns>) {
 }
 
 pub(crate) fn wanted() -> bool {
-    crate::flags::on_exact_1("ASN_OWN_WINDOWS")
+    crate::own_data::wanted()
 }
 
 #[cfg(any(term_host, test))]

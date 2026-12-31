@@ -159,6 +159,10 @@ impl PartnerOps {
         let mut over: Vec<(Op, OpResult)> = Vec::new();
         let saved = self.with_pi_queue(|all| {
             let mut changed = false;
+            for at in all.iter_mut().flat_map(|q| [&mut q.at_ms, &mut q.tell_from]).filter(|at| **at > now) {
+                *at = now;
+                changed = true;
+            }
             all.retain_mut(|q| {
                 if q.tell.is_some() {
                     return true;
