@@ -27,16 +27,12 @@ export function makeAsnCli({ spawn = spawnSync, env = process.env, platform = pr
   }
 }
 
-/** 失敗訊息：結束碼＋去掉開頭提示行後的 stderr 前 300 字（沒有 stderr 就只有結束碼） */
 const NOTICE_LINES = ['後台網址存的是舊預設值']
 export const asnCliFail = r => {
   const err = String(r?.stderr ?? '').split(/\r?\n/).filter(line => !NOTICE_LINES.some(n => line.includes(n))).join('\n').trim()
   return `結束碼 ${r?.status}${err ? `：${err.slice(0, 300)}` : ''}`
 }
 
-// 發版子程序貼群組失敗的機器可讀標記（#2345）：發版本身成功、只有通知沒貼成，子程序結束碼仍是 0，
-// 常駐程式靠 stdout 裡這一行才知道要留 post-failed 告警。標記只表示「沒貼成」，不帶任何文字：
-// 整行就是標記字樣；舊格式（字樣後面還有內容）也算沒貼成，但後面的內容一律丟掉、不解析、不保存。
 export const POST_FAILED_MARKER = 'ASN_POST_FAILED_V1'
 export const formatPostFailedMarker = () => POST_FAILED_MARKER
 // 從子程序 stdout 找標記；回 { failed: true } 或 null
