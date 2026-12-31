@@ -203,7 +203,7 @@ import { withTermRows } from './term-rows.mjs'
 import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
-import { bindNarrowBoxBack, bindNarrowClaimBack, bindNarrowGroupBack } from './narrow-claim-back.mjs'
+import { bindNarrowBoxBack, bindNarrowClaimBack, bindNarrowGroupBack, bindTaskMgrBack } from './narrow-claim-back.mjs'
 import { createSheetHold } from '../../lib/mobile/sheet-back.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { useAddPick } from './use-add-pick.mjs'
@@ -337,11 +337,7 @@ const app = createApp({
     bindNarrowBoxBack('launch-notice', { state: launchNotice, hide: closeLaunchNotice }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowBoxBack('project-dlg', { state: projectDlg, hide: closeProjectDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowBoxBack('device-acct', { state: { get open() { return deviceAcct.node !== '' } }, hide: closeDeviceAcct }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
-    bindNarrowBoxBack('tm-confirm', { state: { get open() { return Boolean(taskMgr.state.confirm) } }, hide: () => taskMgr.cancel() }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
-    const takeoverBox = reactive({ open: false })
-    let takeoverClose = null
-    bindNarrowBoxBack('takeover', { state: takeoverBox, hide: () => { if (takeoverClose?.()) { takeoverClose = null; takeoverBox.open = false } } }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
-    const takeoverHold = close => { takeoverClose = close; takeoverBox.open = true; return () => { if (takeoverClose !== close) return; takeoverClose = null; takeoverBox.open = false } }
+    const takeoverHold = bindTaskMgrBack({ taskMgr, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     const forgetHold = createSheetHold({ record: 'forget-device', nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     const wideCloudKey = isPhone ? has => narrowLeave.setKey(has, () => { void cloudClaim.add.leave() }) : null
     const newKey = () => Boolean(cloudClaim.add.state.secret)

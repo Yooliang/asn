@@ -19,3 +19,11 @@ export function bindNarrowClaimBack({ flow, sheetNav }) {
 export function bindNarrowGroupBack({ flow, sheetNav }) {
   bindNarrowBoxBack('group', { state: { get open() { return flow.state.view !== '' } }, hide: () => flow.close() }, sheetNav)
 }
+
+export function bindTaskMgrBack({ taskMgr, sheetNav }) {
+  bindNarrowBoxBack('tm-confirm', { state: { get open() { return Boolean(taskMgr.state.confirm) } }, hide: () => taskMgr.cancel() }, sheetNav)
+  const box = Vue.reactive({ open: false })
+  let close = null
+  bindNarrowBoxBack('takeover', { state: box, hide: () => { if (close?.()) { close = null; box.open = false } } }, sheetNav)
+  return fn => { close = fn; box.open = true; return () => { if (close !== fn) return; close = null; box.open = false } }
+}
