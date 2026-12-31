@@ -255,7 +255,6 @@ const MODEL_TIERS: &[&str] = &[
     "opus", "sonnet", "haiku", "pro", "flash", "lite", "mini", "nano", "turbo", "max", "plus", "coder", "codex", "chat", "reasoner", "thinking", "instruct", "preview", "air", "text", "spark", "ember",
 ];
 const KNOWN_PROVIDERS: &[&str] = &["anthropic", "openai", "google", "gemini", "xai", "minimax", "zhipu", "zai", "deepseek", "moonshot", "mistral", "openrouter", "groq", "ollama", "azure", "bedrock"];
-/// 命令列上有給模型或供應商，但不是已知命名時，名單上顯示的簡稱（原值不送、不記錄）
 pub const OTHER_MODEL_LABEL: &str = "其他模型";
 
 fn starts_delimited(v: &str, base: &str) -> bool {
