@@ -29,6 +29,7 @@ pub(super) fn put(profiles: &mut Value, logins: &[(String, &'static str)]) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{LaunchEnv, SystemEnv};
     use super::*;
 
     #[test]
@@ -47,5 +48,39 @@ mod tests {
         let mut none = Value::Null;
         put(&mut none, &[("claude".into(), "in")]);
         assert_eq!(none, Value::Null);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn _1918_裝了_mcode_就有這個開法_而且真的問得出登入了沒() {
+        const CHILD: &str = "OWN_LOGIN_TEST_CHILD";
+        let dir = tempfile::tempdir().unwrap();
+        if std::env::var_os(CHILD).is_some() {
+            let profiles = crate::launch::profiles::build_default_profiles(dir.path());
+            let p = &profiles["mcode"];
+            assert_eq!((p.engine.as_str(), p.args.as_slice()), ("acp", ["acp".to_string()].as_slice()));
+            let env = SystemEnv::new(dir.path().to_path_buf());
+            let asked = (0..200).find_map(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                Some(env.own_logins()).filter(|all| !all[0].1.is_empty())
+            });
+            assert_eq!(asked, Some(vec![("mcode".to_string(), "out")]), "帶著別的程式的金鑰去問，會問成登入了");
+            return;
+        }
+        let recorded: Value = serde_json::from_str(include_str!("../../../tests/fixtures/mcode-acp/0.9.2.json")).unwrap();
+        for name in ["initialize", "session_list_logged_out", "session_list_logged_in"] {
+            std::fs::write(dir.path().join(name), format!("{}\n", recorded[name])).unwrap();
+        }
+        let at = dir.path().display();
+        let mcode = dir.path().join("mcode");
+        std::fs::write(&mcode, format!("#!/bin/sh\n[ \"$1\" = acp ] || exit 1\ncat '{at}/initialize'\nif [ -n \"$MINIMAX_API_KEY\" ]; then cat '{at}/session_list_logged_in'; else cat '{at}/session_list_logged_out'; fi\ncat >/dev/null\n")).unwrap();
+        std::fs::set_permissions(&mcode, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["bridge::launcher::own_login::tests::_1918_裝了_mcode_就有這個開法_而且真的問得出登入了沒", "--exact", "--nocapture"])
+            .envs([("ASN_MOCK_BIN_DIR", dir.path().as_os_str()), (CHILD, "1".as_ref()), ("MINIMAX_API_KEY", "x".as_ref())])
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
     }
 }
