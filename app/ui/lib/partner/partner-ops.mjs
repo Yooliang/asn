@@ -636,6 +636,7 @@ export function infoRows(result, friend = null) {
     add('權限', text)
   }
   if (typeof r.process_running === 'boolean') add('程序', r.process_running ? '執行中' : '沒有在跑')
+  if (r.process_running === false && typeof r.not_running_why === 'string') add(t('partner.not_running_why'), short(r.not_running_why, 200))
   if (typeof r.has_session === 'boolean') {
     add('對話接續', !r.has_session ? '還沒有對話紀錄' : r.load_session === true ? '重開後接續上次的對話' : r.load_session === false ? '重開後會開新的對話' : '')
   }

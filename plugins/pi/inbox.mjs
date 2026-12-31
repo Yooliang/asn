@@ -108,7 +108,18 @@ export function usageTotalsOf(entries, header) {
   return Object.fromEntries(TOKEN_KEYS.map((k, i) => [k, sum[i]]))
 }
 
-export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, thinking, context, totals, error, errorProvider, failedMails, at }) {
+const TASK_NAME_MAX = 60
+const TASKS_MAX = 20
+
+export function subagentNames(args) {
+  const filled = v => (Array.isArray(v) && v.length ? v : null)
+  const label = t => [t?.agent, t?.task].filter(v => typeof v === 'string' && v.trim()).join('：').replace(/\s+/g, ' ').trim()
+  const chain = filled(args?.chain)
+  const names = filled(args?.tasks)?.map(label) ?? [chain ? chain.map(label).filter(Boolean).join(' → ') : label(args)]
+  return names.slice(0, TASKS_MAX).map(name => cutChars(name, TASK_NAME_MAX) || 'subagent')
+}
+
+export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, thinking, context, totals, error, errorProvider, failedMails, subagents, at }) {
   const rec = { v: 1, engine: 'pi', ext: EXT_VERSION, mailFormat: MAIL_FORMAT, sessionId, name, pid, cwd: String(cwd ?? ''), state: state === 'busy' ? 'busy' : 'idle' }
   if (model) rec.model = cutChars(model, 80)
   if (model && provider) rec.provider = cutChars(provider, 40)
@@ -124,6 +135,7 @@ export function windowRecord({ sessionId, name, pid, cwd, state, model, provider
   if (error) rec.error = error
   if (error && errorProvider) rec.errorProvider = cutChars(errorProvider, 40)
   if (failedMails?.length) rec.failedMails = failedMails
+  if (subagents) rec.subagents = subagents.slice(0, TASKS_MAX)
   rec.at = at
   return rec
 }
