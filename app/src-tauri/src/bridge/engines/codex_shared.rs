@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "linux", test))]
+use super::codex_state::born_ms;
 use super::OpenWindow;
 use std::path::Path;
 
@@ -9,8 +11,7 @@ pub struct Talk {
 }
 
 impl Talk {
-    #[cfg(any(target_os = "linux", test))]
-    fn at(&self, pid: u32) -> OpenWindow {
+    pub(super) fn at(&self, pid: u32) -> OpenWindow {
         OpenWindow { pid, name: self.name.clone(), cwd: self.cwd.clone(), session_id: self.id.clone() }
     }
 }
@@ -101,12 +102,6 @@ fn seats(os: &dyn crate::launch::switch::Os) -> Vec<Seat> {
         .filter(|p| codex(&p.name))
         .filter_map(|p| seat(p.pid, os.started_ms(p.pid)?, &os.cwd(p.pid)?, &crate::launch::switch::parse_cmdline(&os.cmdline(p.pid)?)))
         .collect()
-}
-
-#[cfg(any(target_os = "linux", test))]
-fn born_ms(thread: &str) -> Option<u64> {
-    let hex: String = thread.chars().filter(|c| *c != '-').collect();
-    (hex.len() == 32 && hex.is_ascii() && &hex[12..13] == "7").then(|| u64::from_str_radix(&hex[..12], 16).ok()).flatten()
 }
 
 #[cfg(any(target_os = "linux", test))]

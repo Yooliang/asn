@@ -1,12 +1,12 @@
+use crate::key_tables::ThreadIdSet;
 use std::path::Path;
-
 #[cfg(target_os = "linux")]
-fn lock_owner(table: &str, home: &Path, id: &str) -> Option<u32> {
-    use std::os::linux::fs::MetadataExt;
-    let meta = std::fs::metadata(home.join("thread-writer-locks").join(format!("{id}.lock"))).ok()?;
-    let end = format!(":{}", meta.st_ino());
-    let row = table.lines().find(|l| l.split_whitespace().nth(5).is_some_and(|at| at.ends_with(&end)))?;
-    row.split_whitespace().nth(4)?.parse().ok()
+use crate::bridge::engines::codex_lock::holder_since;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Held {
+    pub id: String,
+    pub since: u64,
 }
 
 #[cfg(target_os = "linux")]
@@ -17,12 +17,32 @@ fn serves_many(pid: u32) -> bool {
 #[cfg(target_os = "linux")]
 pub(crate) fn window_holding(home: &Path, id: &str) -> Option<u32> {
     let table = std::fs::read_to_string("/proc/locks").ok()?;
-    lock_owner(&table, home, id).filter(|pid| !serves_many(*pid))
+    holder_since(&table, home, id).map(|(pid, _)| pid).filter(|pid| !serves_many(*pid))
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn talks_per_window(home: &Path, held: &ThreadIdSet) -> Vec<(u32, Vec<Held>)> {
+    let Ok(table) = std::fs::read_to_string("/proc/locks") else { return vec![] };
+    let mut windows: Vec<(u32, Vec<Held>)> = vec![];
+    for id in held {
+        let Some((pid, since)) = holder_since(&table, home, id) else { continue };
+        let talk = Held { id: id.clone(), since };
+        match windows.iter_mut().find(|(p, _)| *p == pid) {
+            Some((_, talks)) => talks.push(talk),
+            None => windows.push((pid, vec![talk])),
+        }
+    }
+    windows.retain(|(pid, _)| !serves_many(*pid));
+    windows
+}
+#[cfg(not(target_os = "linux"))]
+pub(super) fn talks_per_window(_home: &Path, _held: &ThreadIdSet) -> Vec<(u32, Vec<Held>)> {
+    vec![]
 }
 
 #[cfg(target_os = "linux")]
 pub(crate) fn runs_talk(home: &Path, id: &str, pid: u32) -> bool {
-    std::fs::read_to_string("/proc/locks").is_ok_and(|table| lock_owner(&table, home, id) == Some(pid))
+    std::fs::read_to_string("/proc/locks").is_ok_and(|table| holder_since(&table, home, id).is_some_and(|(owner, _)| owner == pid))
 }
 
 #[cfg(not(target_os = "linux"))]
