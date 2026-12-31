@@ -25,13 +25,17 @@ pub fn subagent_convs(brain: &Path, conv: &str) -> Vec<String> {
     found
 }
 
-pub fn subagents_last_write_ms(brain: &Path, conv: &str) -> Option<u64> {
+const CLOCK_SLACK_MS: u64 = 5_000;
+
+pub fn subagents_quiet_ms(brain: &Path, conv: &str, now: u64) -> Option<u64> {
     subagent_convs(brain, conv)
         .iter()
         .filter_map(|id| std::fs::metadata(brain.join(id).join(".system_generated").join("logs").join("transcript.jsonl")).and_then(|m| m.modified()).ok())
         .filter_map(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_millis() as u64)
-        .max()
+        .filter(|at| *at <= now + CLOCK_SLACK_MS)
+        .map(|at| now.saturating_sub(at))
+        .min()
 }
 
 pub fn timer_wait_ms(tool: &str, params: Option<&Value>) -> Option<u64> {

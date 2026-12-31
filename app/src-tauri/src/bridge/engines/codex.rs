@@ -38,6 +38,7 @@ pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
     env_get(env, "CODEX_HOME").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
 }
 
+use crate::bridge::clock_step::steady_ms;
 use crate::heartbeat::now_ms;
 
 pub(crate) fn login_required(acc: &Value) -> bool {
@@ -262,6 +263,7 @@ struct Inner {
     saved: Mutex<String>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
+    login: Mutex<Option<login::Stamp>>,
     live: Mutex<Option<Rpc>>,
     reader_login: Mutex<Option<std::time::SystemTime>>,
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
@@ -309,6 +311,7 @@ impl CodexEngine {
             saved: Mutex::new(String::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
+            login: Mutex::new(None),
             live: Mutex::new(None),
             reader_login: Mutex::new(None),
             queue_tx: Mutex::new(None),
@@ -393,14 +396,15 @@ impl Inner {
 
     async fn refresh_health(&self, force: bool) -> Health {
         let cur = self.health.lock().unwrap().clone();
-        if !force && now_ms().saturating_sub(cur.t) < self.health_ttl_ms {
+        if !force && steady_ms().saturating_sub(cur.t) < self.health_ttl_ms {
             return cur;
         }
-        let mut next = Health { t: now_ms(), ok: true, ..Default::default() };
+        self.renew_reader_after_login().await;
+        let mut next = Health { t: steady_ms(), ok: true, ..Default::default() };
         match self.account(force).await {
             Err(e) => {
                 let mut h = self.health.lock().unwrap();
-                h.t = now_ms();
+                h.t = steady_ms();
                 drop(h);
                 self.once("health-read", format!("account/read 失敗（略過登入檢查）：{e}"));
                 return self.health.lock().unwrap().clone();

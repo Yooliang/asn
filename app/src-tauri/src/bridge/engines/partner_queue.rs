@@ -102,11 +102,15 @@ pub fn claim(work_dir: &Path) -> Result<Vec<String>, String> {
     Ok(String::from_utf8_lossy(&bytes).lines().map(|l| l.trim().trim_start_matches('\u{feff}').to_string()).filter(|l| !l.is_empty()).collect())
 }
 
-/// profile 名稱 → (ACP 協定, 名單上的引擎名)。grok 走標準 ACP；其他（gemini 用 agy）走 agy 原生；名單引擎名＝profile 名稱，不認得的用 acp
+pub const ACP_VENDORS: [(&str, &str); 2] = [("grok", "grok"), ("mcode", "minimax")];
+
 pub fn protocol_and_roster(profile_id: &str) -> (&'static str, &'static str) {
+    if let Some((_, vendor)) = ACP_VENDORS.into_iter().find(|(profile, _)| *profile == profile_id) {
+        return ("acp", vendor);
+    }
     match profile_id {
-        "grok" => ("acp", "grok"),
         "gemini" => ("agy-stream", "gemini"),
+        "muse" => ("acp", "muse-code"),
         _ => ("agy-stream", "acp"),
     }
 }
@@ -132,7 +136,6 @@ pub fn build_cfg(env: &dyn QueueEnv, req: &Req, work_dir: &Path) -> Result<Worke
         "permissions": permissions_for(&req.profile),
     });
     let (mut cfg, _warnings) = normalize_worker(&raw, work_dir, 0).map_err(|e| format!("工作者設定不合法：{e}"))?;
-    // 項目帶了型號就用項目的（建工作者時不再被記下的模型蓋掉，見 acp.rs 的 make_worker_with）
     if let Some(m) = &req.model {
         cfg.model = m.clone();
     }
