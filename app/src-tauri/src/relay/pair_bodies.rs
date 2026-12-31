@@ -38,7 +38,7 @@ fn open_body(o: &serde_json::Map<String, Value>) -> Result<Value, String> {
     }
 }
 
-pub fn build_pair_body(action: &str, raw: &Value) -> Result<Value, String> {
+pub fn build_pair_body(action: &str, raw: &Value, screen: &str) -> Result<Value, String> {
     if !PAIR_ACTIONS.contains(&action) {
         return Err("不認得的兩人對話動作".into());
     }
@@ -63,7 +63,12 @@ pub fn build_pair_body(action: &str, raw: &Value) -> Result<Value, String> {
             }
         }
         "room_post" => {
-            let body = o.get("body").and_then(Value::as_str).unwrap_or("");
+            let nudge = flag(o, "nudge")?;
+            if nudge && o.get("expects_reply").and_then(Value::as_bool) == Some(true) {
+                return Err(super::bodies::NUDGE_NO_REPLY.into());
+            }
+            let nudged = super::bodies::nudge_text(screen);
+            let body = if nudge { nudged.as_str() } else { o.get("body").and_then(Value::as_str).unwrap_or("") };
             if body.trim().is_empty() || body.chars().count() > 20_000 {
                 return Err("訊息要 1 到 20000 字".into());
             }
