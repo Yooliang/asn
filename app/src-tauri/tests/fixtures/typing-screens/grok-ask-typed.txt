@@ -1,0 +1,34 @@
+
+  ~/work/demo                                                             105 / 200k │ [Dashboard]
+
+
+     ❯ 工具「ask_user_question」{"questions":[{"question":"要哪一個？","options":        4:29 PM
+       [{"label":"甲","description":"第一"},{"label":"乙","description":"第二"}]}]}
+
+
+     我來做                                                                              4:29 PM
+
+     ◆ Ask 要哪一個？
+
+
+
+
+
+
+
+    ◆ Waiting for answers: 要哪一個？…                                            0.0s ⇣105 [stop]
+
+  ┃
+  ┃  要哪一個？
+  ┃
+  ┃
+  ┃  1 (○) 甲  第一
+  ┃  2 (○) 乙  第二
+  ┃  z (●) ❯ 選項開著時貼的信
+  ┃          第二行
+  ┃
+  ┃  ↑/↓ navigate · y copy                                                          Enter:edit
+  ┃
+
+  Enter:submit  │  Esc:back
+

@@ -40,15 +40,15 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const A = 'aaaaaaaa-0000-0000-0000-00000000000a'
 
 async function boot(sql) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, status text default 'active', owner_user uuid);
     create table relay.sent(node text, topic text, body text);
     create function public.asn_user_owns_node(u uuid, n text) returns boolean language sql as $$ select u is not null $$;
     create function public.asn_relay_send_notice(p_node text, p_topic text, p_body text, p_max integer, p_win interval) returns jsonb language plpgsql as $$
       begin insert into relay.sent values (p_node, p_topic, p_body); return jsonb_build_object('notify', 'sent', 'bell_topics', '[]'::jsonb); end $$;
-    insert into relay.nodes(id, name, owner_user) values ('H', '30家用', '${A}');`)
-  await db.exec(sql)
+    insert into relay.nodes(id, name, owner_user) values ('H', '30家用', '${A}');`]
+  steps.push(sql)
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   const call = async (n, r) => (await q('select public.asn_relay_mux_down_notice($1, $2, $3) r', ['H', n, r]))[0].r
   const blindCall = async n => (await q('select public.asn_relay_mux_blind_notice($1) r', [n]))[0].r
