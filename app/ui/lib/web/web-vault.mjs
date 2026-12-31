@@ -5,6 +5,7 @@ export const VAULT_DB = 'asnWebLedger'
 export const VAULT_STORE = 'books'
 const SAVE_WAIT_MS = 1000
 const ANSWER_WAIT_MS = 2000
+const KEY_WAIT_MS = 30_000
 const KEY_BYTES = 32
 const IV_BYTES = 12
 const te = new TextEncoder()
@@ -42,15 +43,15 @@ async function keysFrom(subtle, text) {
   return { box, mac }
 }
 
-export function createWebVault({ ask, idb = globalThis.indexedDB, crypto = globalThis.crypto, timers = globalThis, log = console.info, saveWaitMs = SAVE_WAIT_MS, answerWaitMs = ANSWER_WAIT_MS }) {
+export function createWebVault({ ask, idb = globalThis.indexedDB, crypto = globalThis.crypto, timers = globalThis, log = console.info, saveWaitMs = SAVE_WAIT_MS, answerWaitMs = ANSWER_WAIT_MS, keyWaitMs = KEY_WAIT_MS }) {
   const subtle = crypto?.subtle
   const pending = new Map()
-  let turn = 0, opened = null, db = null, timer = null, queue = Promise.resolve()
+  let turn = 0, opened = null, soon = null, ready = null, db = null, timer = null, queue = Promise.resolve()
   const say = (what, e) => log('[ASN]', `web ledger ${what}: ${msgOf(e)}`)
 
-  const within = work => {
+  const within = (work, ms = answerWaitMs) => {
     let late
-    return Promise.race([work, new Promise((_, no) => { late = timers.setTimeout(() => no(new Error('timed out')), answerWaitMs) })]).finally(() => timers.clearTimeout(late))
+    return Promise.race([work, new Promise((_, no) => { late = timers.setTimeout(() => no(new Error('timed out')), ms) })]).finally(() => timers.clearTimeout(late))
   }
   async function using(mode, run, still = () => true) {
     if (!idb || !subtle) throw new Error('this browser has no place to keep it')
@@ -66,24 +67,29 @@ export function createWebVault({ ask, idb = globalThis.indexedDB, crypto = globa
 
   async function begin(at) {
     const still = () => at === turn
-    const [stored, got] = await Promise.all([using('readonly', s => s.getAllKeys()), ask()])
+    const [stored, got] = await Promise.all([within(using('readonly', s => s.getAllKeys())), within(ask(), keyWaitMs)])
     if (typeof got?.id !== 'string' || typeof got.key !== 'string') throw new Error('bad_key')
     const keys = await keysFrom(subtle, got.key)
     const mine = `${got.id}/`
     const others = stored.filter(k => !String(k).startsWith(mine))
-    if (others.length) await using('readwrite', s => { for (const k of others) s.delete(k) }, still)
+    if (others.length) await within(using('readwrite', s => { for (const k of others) s.delete(k) }, still))
     return { mine, still, ...keys }
   }
   function giveUp(at, what, e) {
     if (at !== turn) return null
-    opened = Promise.resolve(null)
+    opened = soon = Promise.resolve(null)
+    ready = null
     pending.clear()
     say(what, e)
     return null
   }
   function open() {
     const at = turn
-    return opened ??= within(begin(at)).catch(e => giveUp(at, 'stays in memory', e))
+    return opened ??= begin(at).then(v => { if (at === turn) ready = v; return v }).catch(e => giveUp(at, 'stays in memory', e))
+  }
+  function openSoon() {
+    const at = turn
+    return ready ?? (soon ??= within(open()).catch(e => { if (at === turn) say('key is late, reading from the server for now', e); return null }))
   }
   const placeOf = async (v, name) => v.mine + b64url(new Uint8Array(await subtle.sign('HMAC', v.mac, te.encode(name))))
 
@@ -112,7 +118,7 @@ export function createWebVault({ ask, idb = globalThis.indexedDB, crypto = globa
 
   function close() {
     turn += 1
-    opened = null
+    opened = soon = ready = null
     pending.clear()
     if (timer !== null) timers.clearTimeout(timer)
     timer = null
@@ -123,7 +129,7 @@ export function createWebVault({ ask, idb = globalThis.indexedDB, crypto = globa
     warm() { void open() },
     async load(name) {
       const at = turn
-      const v = await open()
+      const v = await openSoon()
       if (!v) return null
       const place = await placeOf(v, name)
       let kept
@@ -140,7 +146,7 @@ export function createWebVault({ ask, idb = globalThis.indexedDB, crypto = globa
     save(name, text) {
       const at = turn
       pending.set(name, text)
-      timer ??= timers.setTimeout(() => { timer = null; void inTurn(() => flush(at)) }, saveWaitMs)
+      timer ??= timers.setTimeout(() => { timer = null; void open().then(() => inTurn(() => flush(at))) }, saveWaitMs)
     },
     async drop(name) {
       pending.delete(name)

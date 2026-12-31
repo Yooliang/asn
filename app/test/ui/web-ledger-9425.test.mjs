@@ -67,10 +67,10 @@ test('#9425 換了一把密碼（新的登入）：舊的讀不到，也從瀏�
   assert.ok(kept(idb).every(([k]) => k.startsWith(`${next.id}/`)))
 })
 
-for (const [why, over, line] of [
+for (const [why, over, line, count = 1] of [
   ['後台不給密碼', { askKey: () => { throw new Error('網頁版不能做這件事') } }, /stays in memory: 網頁版不能做這件事/],
   ['密碼格式不對', { askKey: () => ({ id: 'x', key: 'c2hvcnQ' }) }, /stays in memory: bad_key/],
-  ['密碼一直沒回來', { askKey: () => new Promise(() => {}), vaultOver: { answerWaitMs: 5 } }, /stays in memory: timed out/],
+  ['密碼一直沒回來', { askKey: () => new Promise(() => {}), vaultOver: { answerWaitMs: 5, keyWaitMs: 60 } }, /stays in memory: timed out/, 2],
   ['瀏覽器開得了、讀不回應', { idb: fakeIdb({ hang: 'readonly' }), vaultOver: { answerWaitMs: 80 } }, /stays in memory: timed out/],
   ['瀏覽器存了不回應', { idb: fakeIdb({ hang: 'readwrite' }), vaultOver: { answerWaitMs: 80 } }, /could not be saved.*timed out/],
   ['瀏覽器不給開資料庫', { idb: fakeIdb({ noOpen: true }) }, /stays in memory: The user denied/],
@@ -89,8 +89,8 @@ for (const [why, over, line] of [
     assert.deepEqual(back.b.calls.map(c => c.held_to), [undefined, 3])
     await until(() => p.lines.length)
     await rest(100)
-    assert.equal(p.lines.length, 1, p.lines.join('\n'))
-    assert.match(p.lines[0], line)
+    assert.equal(p.lines.length, count, p.lines.join('\n'))
+    assert.match(p.lines.at(-1), line)
     if (idb) assert.deepEqual(kept(idb), [])
   })
 }
