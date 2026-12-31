@@ -11,7 +11,7 @@ import { launchersErrorText } from '../launch/launcher-poll.mjs'
 import { ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, INTERRUPT_OP, NEW_CHAT_OP, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, isRetryUseless, opAsk, opErrorText, opFormError, opNotSentView, opProgressView, piModelChoices, sameAsk, selfPullPid } from './partner-ops.mjs'
 import { cleanPiModels } from '../launch/pi-models.mjs'
 import { runArchive } from './archive.mjs'
-import { MODEL_NOTE, clearRun, moveRun, opLineNote, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
+import { clearRun, moveRun, opLineNote, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
 import { switchModelsFor } from '../launch/model-catalog.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
@@ -34,7 +34,8 @@ export async function loadOpsContext(api) {
 }
 
 const REPORTED = ['ok', 'failed', 'unconfirmed']
-const failView = text => ({ phase: 'failed', done: true, text: `沒有成功：${text}` })
+export const OP_FAIL_HEAD = '沒有成功：'
+const failView = text => ({ phase: 'failed', done: true, text: OP_FAIL_HEAD + text })
 
 async function stillGoing(sent, op, readRow, now, onlyFollow) {
   if (!sent) return null
@@ -55,7 +56,8 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
   onSend(id, sentAt, ask)
   if (!before) try { id = (await sendPartnerOp(buildOpRequest(friend, op, input), body => api.partnerOp(body)))?.id ?? '' } catch (e) {
     console.info('[ASN] 夥伴操作送出失敗', op, rawText(e))
-    const v = failView(opErrorText(e, { handing: handing() }))
+    const oldRelay = op === 'model' && input?.effort && !input.model && String(e?.message ?? '').includes('bad_model')
+    const v = failView(oldRelay ? t('partner.op_effort_too_old') : opErrorText(e, { handing: handing() }))
     if (isRetryUseless(e)) v.noRetry = true
     onUpdate(v); return v
   }
@@ -72,6 +74,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
       if (v.done) v = { phase: 'failed', done: true, text: LOST_TEXT, noRetry: true }
       else v.text = poll.note(v.text)
     }
+    if (op === 'model' && row?.status === 'ok' && input?.effort && row.result?.effort !== input.effort) v.text = t('partner.op_effort_left')
     if (op === 'close' && v.done && !REPORTED.includes(row?.status)) {
       const result = await closedOnRoster(friend)
       if (result) { console.info('[ASN] close: no report, roster says closed', row?.status ?? 'none'); v = opProgressView({ status: 'ok', result }, { op }) }
@@ -309,7 +312,6 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
       title, lead: hasList ? `要把${where}「${name}」換成哪個模型？` : `要把${where}「${name}」換成哪個模型？請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
       points: ['只能選這位背景夥伴列得出來的模型；不在清單裡會被拒絕，並列出可以選的', 'Grok 直接換，不會重開；Gemini 會帶同一段對話短暫重開（幾秒）', '這位背景夥伴正在處理信件時不能換，等它做完再試', '選好的會記下來，重開 ASN 也照新的模型'],
     }
-    if (engine === 'claude') return { title, lead: '', points: [], ok: '切換', auto: false }
     return {
       title, lead: `要把「${name}」${where}視窗的模型換成哪一個？可以只寫模型，或寫「提供者/模型」，例如 anthropic/claude-sonnet-5。`, ok: '切換', auto: false,
       points: ['只換這個視窗目前用的模型，視窗不會關，對話保留', 'pi 正在工作時會先排隊，做完這一輪就換'],
@@ -395,9 +397,6 @@ export const PartnerOpDialog = {
       } catch (e) { console.info('[ASN] 查 pi 模型清單失敗，改用輸入框', e?.message ?? e) }
       pi.loading = false
     }
-    const isClaudeModel = props.op === 'model' && dialogEngine(props.friend) === 'claude'
-    const claudeChoices = isClaudeModel ? switchModelsFor('claude') : []
-    async function pickClaude(choice) { form.model = choice.id; await submit() }
     let closed = false
     const isSelfPull =props.op === 'handover' && dialogEngine(props.friend) === 'self_pull'
     async function submitSelfPull() {
@@ -444,7 +443,7 @@ export const PartnerOpDialog = {
       if (acpLoader) void acpLoader.load(acpVendor)
     })
     onBeforeUnmount(() => { closed = true; acpLoader?.reset() })
-    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere, isClaudeModel, claudeChoices, MODEL_NOTE, pickClaude }
+    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere }
   },
   template: `
 <asn-dialog :title="text.title" :initial-focus="isSelfPull || op === 'rename' ? '.set-input' : ''" @close="close">
@@ -467,10 +466,6 @@ export const PartnerOpDialog = {
       </select>
     </label>
     <asn-status kind="busy" text="正在查這台 pi 能用的模型…" v-else-if="op === 'model' && pi.loading"></asn-status>
-    <div class="op-field" v-else-if="isClaudeModel">
-      <asn-button v-for="m in claudeChoices" :key="m.id" :data-model="m.id" @click="pickClaude(m)">{{ m.label }}</asn-button>
-      <asn-note role="status">{{ MODEL_NOTE }}</asn-note>
-    </div>
     <label class="op-field" v-else-if="op === 'model'">模型
       <input class="set-input" type="text" v-model="form.model" maxlength="101" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="text.placeholder || '例如 anthropic/claude-sonnet-5'" aria-label="模型" @keydown.enter.prevent="submit">
     </label>
@@ -484,7 +479,7 @@ export const PartnerOpDialog = {
     <asn-status kind="fail" :text="st.error" v-if="st.error"></asn-status>
     <asn-actions class="partner-actions">
       <asn-button @click="close">取消</asn-button>
-      <asn-button :level="text.danger ? 'secondary' : 'primary'" :state="text.danger ? 'danger' : ''" v-if="!isClaudeModel" @click="submit">{{ text.ok }}</asn-button>
+      <asn-button :level="text.danger ? 'secondary' : 'primary'" :state="text.danger ? 'danger' : ''" @click="submit">{{ text.ok }}</asn-button>
     </asn-actions>
   </template>
   <template v-else>
