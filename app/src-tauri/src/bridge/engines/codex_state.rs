@@ -378,7 +378,10 @@ mod tests {
         let carried = asked.try_clone().unwrap();
         assert!(!taken(&asked));
         drop(asked);
-        assert!(!held(&p), "剛才查的那一次沒有把鎖留下來");
+        let codex = std::fs::File::open(&p).unwrap();
+        assert!(codex.try_lock().is_ok(), "剛才查的那一次沒有把鎖留下來，Codex 拿得到獨占的鎖");
+        codex.unlock().unwrap();
+        assert!(!held(&p));
         carried.lock().unwrap();
         assert!(held(&p), "真的有人鎖著照樣認得");
     }
