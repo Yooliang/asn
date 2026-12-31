@@ -64,7 +64,10 @@ const say = async ($: any, text: string) => {
 const queued = ($: any, text: string) =>
   $.session.append({ message: { type: 'attachment', name: 'queued_command', role: 'user', content: [{ type: 'text', text }] }, door: 'delivery', origin: { kind: 'engine' }, uuid: `q-${++serial}` })
 const start = ($: any, text: string, turnId = 't1') => $.turn.start({ text, turnId })
-const done = ($: any, answer: string, turnId = 't1') => $.turn.complete({ answer, durationMs: 1, isAborted: false, turnId, reason: 'answer' })
+const done = async ($: any, answer: string, turnId = 't1') => {
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [], session_crons: [] } as never)
+  await $.turn.complete({ answer, durationMs: 1, isAborted: false, turnId, reason: 'answer' })
+}
 const tool = async ($: any, input: object) => JSON.stringify(await $.tool.call({ tool: 'mcp__asn__asn_send', expects_reply: false, ...input } as never))
 
 test('#9412 信上有房間編號：自動回信寄進房間', OPT, async ($, on) => {
