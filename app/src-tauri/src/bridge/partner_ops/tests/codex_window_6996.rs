@@ -68,6 +68,20 @@ fn issue_6996_視窗裡開過新對話_重開接的是現在這段_不是命令�
 }
 
 #[test]
+fn issue_6996_新視窗開了_但這段對話一直沒接回來_不算成功() {
+    let c = opened();
+    using(&c, "idle", &turn("gpt-6-sol", "high"));
+    comes_back(&c, "-m gpt-6-luna -c model_reasoning_effort=high");
+    let (back, desk) = (c.r.env.at_launch.lock().unwrap().take().unwrap(), c.desk.clone());
+    *c.r.env.at_launch.lock().unwrap() = Some(Box::new(move || {
+        back();
+        desk.open.lock().unwrap().clear();
+    }));
+    let r = c.run("model", json!({ "model": "gpt-6-luna" }));
+    assert!(r.status == "failed" && r.detail.contains("一直沒看到"), "{}", r.detail);
+}
+
+#[test]
 fn issue_6996_正在做事_看不出忙不忙_沒選東西_開不了新視窗_本人沒開放_都不動原本的() {
     let ask = |c: &Case, extra: Value| c.run("model", extra).detail;
     let luna = || json!({ "model": "gpt-6-luna" });

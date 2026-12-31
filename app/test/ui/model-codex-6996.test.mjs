@@ -95,6 +95,12 @@ test('#6996 目前的型號與思考強度照那個視窗回報的，不是名�
   assert.deepEqual([busy.state, busy.reason, busy.choices.models.length > 0], ['busy', '對話進行中，等它閒置再切換', true])
 })
 
+test('#6996 按下切換送出型號和思考強度兩項；只選了一項，另一項送空的由那台電腦補', () => {
+  const { request } = switcher(answered({ status: 'idle' }))
+  assert.deepEqual(request({ model: 'gpt-6.2-sol', effort: 'high' }), { op: 'model', input: { model: 'gpt-6.2-sol', effort: 'high' } })
+  assert.deepEqual(request({ effort: 'max' }), { op: 'model', input: { model: '', effort: 'max' } })
+})
+
 test('#6996 讀不到清單或問不到那個視窗：寫原因，不給寫死的清單', async () => {
   const none = await switcher(answered({ status: 'idle' }), { vendor: 'codex', status: 'error', code: 'not_installed' }).query(friend)
   assert.ok(none.state === 'none' && none.choices === null && none.reason)

@@ -1,4 +1,5 @@
 use super::*;
+use crate::launch::codex_open::slash::Order;
 use crate::launch::codex_open::stop::Stopped;
 use crate::launch::codex_open::succeed::{Answer, Asked, Seat};
 use crate::launch::codex_open::desk::{Desk, Look};
@@ -24,12 +25,16 @@ pub(super) struct FakeDesk {
     pub held: Mutex<Vec<bool>>,
     pub stops: Mutex<Vec<Option<u32>>>,
     pub stop: Mutex<Option<Result<Stopped, String>>>,
+    pub ordered: Mutex<Vec<(Option<u32>, Order)>>,
     pub closes_while_asked: AtomicBool,
     pub talks: Mutex<Vec<OpenTalk>>,
     pub opened_at: std::sync::atomic::AtomicU64,
+    pub now: std::sync::atomic::AtomicU64,
     pub released: Mutex<Vec<String>>,
+    pub rollout: Mutex<Option<PathBuf>>,
     pub blows_up: AtomicBool,
     pub lets_go: AtomicBool,
+    pub busy_later: AtomicBool,
 }
 
 pub(super) const NEW: &str = "01a2b5d4-1111-7192-893f-f8e5443265ff";
@@ -63,7 +68,15 @@ impl Desk for FakeDesk {
         self.names.lock().unwrap().iter().filter(|(id, _)| id != except && self.is_open(id)).map(|(_, shown)| shown.clone()).collect()
     }
     fn look(&self, _id: &str) -> Result<Option<Look>, String> {
-        self.look.lock().unwrap().clone().expect("這一步不該讀對話")
+        let mut held = self.look.lock().unwrap();
+        let now = held.clone().expect("這一步不該讀對話");
+        if let (true, Some(Ok(Some(next)))) = (self.busy_later.load(Ordering::SeqCst), held.as_mut()) {
+            next.status = "busy";
+        }
+        now
+    }
+    fn rollout(&self, _id: &str) -> Option<PathBuf> {
+        self.rollout.lock().unwrap().clone()
     }
     fn rename(&self, id: &str, label: &str) -> Result<(), String> {
         self.renamed.lock().unwrap().push((id.into(), label.into()));
@@ -108,6 +121,12 @@ impl Desk for FakeDesk {
         self.stops.lock().unwrap().push(pid);
         self.stop.lock().unwrap().clone().expect("這一步不該叫停")
     }
+    fn run_slash(&self, _os: &dyn Os, pid: Option<u32>, id: &str, order: &Order, _idle_ms: u64, sent: &mut dyn FnMut()) -> Result<String, String> {
+        assert_eq!(id, T);
+        self.ordered.lock().unwrap().push((pid, order.clone()));
+        sent();
+        self.fails.lock().unwrap().clone().map_or(Ok("做完了".into()), Err)
+    }
     fn hold_mail(&self, id: &str, hold: bool) {
         assert_eq!(id, T);
         self.held.lock().unwrap().push(hold);
@@ -133,7 +152,7 @@ impl OpsEnv for CodexEnv {
     fn os(&self) -> &dyn Os { self.base.os() }
     fn allow_remote(&self) -> bool { self.base.allow_remote() }
     fn launch(&self, plan: &Plan) -> Result<(), String> { self.base.launch(plan) }
-    fn now_ms(&self) -> u64 { self.base.now_ms() }
+    fn now_ms(&self) -> u64 { Some(self.desk.now.load(Ordering::SeqCst)).filter(|t| *t > 0).unwrap_or_else(|| self.base.now_ms()) }
     fn timing(&self) -> Timing { self.base.timing() }
     fn mod_wait_ms(&self) -> u64 { self.base.mod_wait_ms() }
     fn mod_probe_ms(&self) -> u64 { self.base.mod_probe_ms() }
@@ -187,7 +206,7 @@ fn ops_with(r: &Rig, desk: &Arc<FakeDesk>, on: bool) -> Arc<PartnerOps> {
     ops
 }
 
-fn case_on(open: bool, on: bool) -> Case {
+pub(super) fn case_on(open: bool, on: bool) -> Case {
     let r = rig(Opt::default());
     let who = if open { rig_engine(&r, "codex", "小寇", Some(T), None) } else { rig_closed(&r, "codex", "小寇", T) };
     let desk = Arc::new(FakeDesk::default());

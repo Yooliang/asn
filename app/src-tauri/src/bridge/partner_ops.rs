@@ -713,6 +713,7 @@ impl PartnerOps {
 mod addressed;
 mod acp_handover;
 mod compact;
+mod compact_codex;
 mod dup;
 mod handoff_ask;
 mod handoff_wait;
@@ -723,6 +724,7 @@ pub(crate) mod logout;
 mod pi_queue;
 mod restart_left;
 mod slash_wait;
+mod codex_slash;
 pub(crate) mod chat_note;
 
 #[cfg(test)]
@@ -744,6 +746,7 @@ mod engine_ops;
 mod codex_handover;
 mod codex_window;
 mod codex_manage;
+mod codex_takeover;
 mod dispatch;
 mod mod_ops;
 mod pi_ops;

@@ -114,6 +114,7 @@ impl Desk for Table {
     fn ask(&self, _id: &str, _who: &str, _text: &str) -> Result<Box<dyn Asked>, String> { panic!("接回不問話") }
     fn start_new(&self, _c: &LaunchConfig, _seat: &Seat, _words: &str, _made: &mut dyn FnMut(&str)) -> Result<(u32, String), String> { panic!("接回不開新對話") }
     fn stop_turn(&self, _os: &dyn crate::launch::switch::Os, _pid: Option<u32>, _id: &str) -> Result<Stopped, String> { panic!("接回不叫停") }
+    fn run_slash(&self, _os: &dyn crate::launch::switch::Os, _pid: Option<u32>, _id: &str, _order: &crate::launch::codex_open::slash::Order, _idle_ms: u64, _sent: &mut dyn FnMut()) -> Result<String, String> { panic!("接回不送指令") }
     fn hold_mail(&self, _id: &str, _hold: bool) { panic!("接回不扣信") }
     fn open_talks(&self) -> Vec<crate::bridge::engines::codex_ops::OpenTalk> { panic!("接回不用認視窗") }
     fn release(&self, _id: &str) { panic!("接回不關視窗") }
