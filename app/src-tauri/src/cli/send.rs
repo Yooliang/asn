@@ -345,7 +345,7 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
         }
         mark_sent(&id.work_dir, &me.name, &to_node, &to_agent, now);
         io.outln(&format!("sent id={} to={shown} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));
-        for line in super::send_pair::next_time(&r) {
+        for line in super::send_pair::next_time(env, &r) {
             io.outln(&line);
         }
         if let Some(n) = quota_note(&r) {

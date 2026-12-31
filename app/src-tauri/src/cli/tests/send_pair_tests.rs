@@ -259,7 +259,7 @@ fn _9416_用舊寫法寄出後_順便告訴他這段對話的房間編號_和後
         out.lines().map(String::from).collect::<Vec<_>>()
     };
     let told = say(json!({ "room": TOLD, "seq": 3 }));
-    assert!(told.len() == 2 && told[0].starts_with(&format!("sent id={NEW_ID} to=PC1")) && told[1].contains(&format!("asn send --room {TOLD} ")), "{told:?}");
+    assert!(told.len() == 2 && told[0].starts_with(&format!("sent id={NEW_ID} to=PC1")) && told[1].contains(&format!(" --room {TOLD} --body ")) && told[1].contains("填 room"), "{told:?}");
     let warned = say(json!({ "room": TOLD, "seq": 3, "retire_note": "這種寫法\n 2 月停收 " }));
     assert_eq!(warned[2..], ["這種寫法 2 月停收"], "{warned:?}");
     assert_eq!(say(json!({ "retire_note": "停收" })).len(), 2);
