@@ -4,5 +4,6 @@
   "mobile_view": true,
   "perm_phone": true,
   "remote_control": false,
-  "allow_switch": true
+  "allow_switch": true,
+  "screen_reading": true
 }

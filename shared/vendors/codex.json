@@ -28,16 +28,16 @@
           "status": "done"
         },
         "open-remote": {
-          "status": "todo",
-          "why": "遠端清單不列 Codex"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試"
         },
         "pick-model": {
           "status": "done",
-          "why": "只有在那台電腦前"
+          "why": "在那台電腦前能選；從別台選也寫好了，跟著從別台開的入口一起先關著"
         },
         "mail-in": {
           "status": "done",
-          "why": "在視窗打 /new 後，信還送到舊對話",
+          "why": "在視窗打 /new 後，信會跟到新的那段；Windows、Mac 還認不出來",
           "issues": [
             7743
           ]
@@ -104,8 +104,8 @@
           ]
         },
         "handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試"
         },
         "auto-handover": {
           "status": "todo",
@@ -119,8 +119,8 @@
           ]
         },
         "interrupt": {
-          "status": "todo",
-          "why": "只能到它的視窗按"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試"
         },
         "busy": {
           "status": "done"
