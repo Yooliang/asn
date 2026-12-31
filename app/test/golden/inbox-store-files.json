@@ -148,6 +148,7 @@
     "partner.json": "雲端代理自己的夥伴編號",
     "plugin.json": "Claude 外掛自己的版本，只讀",
     "presence.json": "忙碌或等待的狀態",
+    "private-words.json": "夥伴步驟的說明裡不能出現的字，程式附的清單，只讀",
     "queued-pi-ops.json": "等著做的 pi 操作",
     "recv-settings.json": "轉交自我檢查用的設定",
     "remote-handovers.json": "做到一半的遠端交接",
