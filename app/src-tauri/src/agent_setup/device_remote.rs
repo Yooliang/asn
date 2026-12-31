@@ -19,7 +19,6 @@ fn kept(home: &Path, label: &str, tool: &str, engine: fn(PathBuf) -> Engine) -> 
     super::kept::unchanged(home, tool).map(engine).ok_or_else(|| crate::i18n::text("zh-Hant", "npm.not_kept", &[("app", label)]))
 }
 
-/// 這台用哪個執行檔登入。Codex 用驗證過的安裝；MiniMax、Grok 只用 ASN 自己裝、沒被換過的那一份
 pub fn engine_here(kind: &str) -> Result<Engine, String> {
     engine_in(&super::kept::here(), kind)
 }
