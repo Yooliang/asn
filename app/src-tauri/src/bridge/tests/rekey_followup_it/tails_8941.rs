@@ -179,6 +179,7 @@ fn _8941_舊檔被占住_再試幾次都不動新的那份_也不多生封存_�
     let text = std::fs::read_to_string(pid_file_of(dir.path(), NEW_ID)).unwrap();
     assert!(text.contains("換號後的信") && text.contains(&format!("第{:03}封", MAX_ENTRIES - 1)));
     assert_eq!(archives(), 1, "最舊的只封存一次");
+    assert!(!text.contains("第000封"), "封存走的不留在新的那份，不然下次又封存一次");
     assert!(!held.exists() && !pid_file_of(dir.path(), PID_B).exists(), "舊編號不留檔");
 }
 
