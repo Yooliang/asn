@@ -28,8 +28,7 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, id_prefix text, status text default 'active', owner_name text);
     create table relay.nodes(id text primary key, name text, key_hash text not null, bell_topic text not null, kind text, role text default 'member',
       can_invite boolean default false, machine text, status text default 'active', last_seen_at timestamptz, tenant_id uuid, owner_user uuid,
@@ -37,11 +36,9 @@ async function setup() {
     create table relay.account_events(user_id uuid, event text, node text, detail jsonb, at timestamptz default now());
     insert into relay.tenants values ('${T1}', '${U1}', 't1-', 'active', '良糕');
     create function relay.asn_ensure_tenant(p_user uuid, p_x text) returns relay.tenants language sql as
-      $$ select * from relay.tenants where owner_user = p_user $$;`)
-  await db.exec(base)
-  await db.exec(claim)
-  await db.exec(mig)
-  return db
+      $$ select * from relay.tenants where owner_user = p_user $$;`]
+  steps.push(base, claim, mig)
+  return track(await PGlite.after(steps))
 }
 const one = async (db, sql, params) => (await db.query(sql, params)).rows[0].r
 const startCloud = (db, dev, usr) =>

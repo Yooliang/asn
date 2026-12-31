@@ -12,6 +12,8 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 
+#[cfg(term_host)]
+pub mod at_login;
 mod perm;
 pub(crate) use perm::{with_recorded_perm, PERM_UNREAD};
 pub mod pending;
@@ -364,6 +366,9 @@ pub const WHY_BOOT: ResumeWhy = ResumeWhy { cause: "", notice: true, reboot: tru
 
 #[cfg(term_host)]
 pub fn after_mux_crash(work_dir: &Path, data_dir: &Path, inc: &super::mux_watch::Incident, log: &dyn Fn(&str)) {
+    if super::logout_list::stopped(work_dir) {
+        return log("logged out with partners closed: not reopening them");
+    }
     after_mux(work_dir, data_dir, inc, WHY_CRASH, log)
 }
 
@@ -653,9 +658,11 @@ impl Deps for RealDeps {
         super::live_process::real_resumes(&e.facts.session)
     }
     fn launch(&self, e: &KnownEntry) -> Result<(), String> {
+        if super::logout_list::stopped(&self.work_dir) {
+            return Err(crate::i18n::text("zh-Hant", "logout.closing_now", &[]));
+        }
         let mut config = super::config::load_launch_config()?;
         super::remote_control::apply(&mut config, super::remote_control::pref_on(&self.data_dir));
-        // 一般使用者從畫面選的資料夾記在本機同意清單（launch-prefs.json），不在 launcher.json；併進來才接得回來
         super::cwds::allow_consented(&mut config, &e.facts.cwd, &self.data_dir);
         super::win_term::clear_native_why();
         self.reset.begin();
@@ -757,6 +764,9 @@ pub fn prepare_boot(work_dir: &Path, data_dir: &Path, projects: impl Into<crate:
 
 #[cfg(term_host)]
 pub fn start(work_dir: &Path, data_dir: &Path, log: super::mux_watch::LogFn) {
+    if super::logout_list::stopped(work_dir) {
+        return log("logged out with partners closed: waiting for the next login");
+    }
     let now = crate::heartbeat::now_ms();
     let Some(plan) = prepare_boot(work_dir, data_dir, &claude_projects(), now, boot_ms(now), &*log) else { return };
     let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: "", native: Default::default(), reset: Default::default(), settled: Settled::default(), boot: Some(BootRun { started: plan.started, log: log.clone() }) };
