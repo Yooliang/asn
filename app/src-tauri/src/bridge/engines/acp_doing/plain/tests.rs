@@ -60,3 +60,35 @@ fn 查的字與網址_9256_留得住意思_藏得住代碼() {
         assert_eq!(site(url), want, "{url}");
     }
 }
+
+#[test]
+fn 指令_9256_換行跳脫註解與接在旗標後面的值_都不出現() {
+    const S: &str = "hunter";
+    for line in [
+        "mysql --password --hunter", "x --token -hunter=1", "mysql --password hunt\\ hunter.md", "curl -d \"{\\\"password\\\":\\\"x; hunter y\\\"}\" x.test", "echo 'a'\\''; hunter y'",
+        "ls # x; hunter y", "curl https://x.test/?a=1&hunter", "curl https://x.test/?a=1;hunter", "PASS=a|hunter ls", "cargo login hunter", "docker login hunter", "npm token hunter",
+        "git commit -m \"fix hunter.md\"", "echo \"my password is hunter.md\"", "curl -d hunter.txt x.test", "python -c \"x hunter.py\"", "gh pr create -b hunter.md", "x --pw hunter.md", "x --recovery-code hunter.md",
+    ] {
+        assert!(!short(line).contains(S), "{line} → {}", short(line));
+    }
+    for (line, want) in [("npm run build", "npm run build"), ("gh pr view 12", "gh pr view …"), ("tar -xf a.tar.gz", "tar -xf a.tar.gz"), ("git status; ls", "git status; ls"), ("A=1 cargo test && ls", "cargo test && ls")] {
+        assert_eq!(short(line), want, "{line}");
+    }
+}
+
+#[test]
+fn 查的字與網址_9256_更多私密字樣與長代碼() {
+    for said in ["pass word hunter", "device code hunter", "my pw is hunter", "通行碼 hunter", "恢复码 hunter", "seed phrase hunter", "cvv 123", "hunterHunterHunterHunterH"] {
+        assert_eq!(query(said, 160), "", "{said}");
+    }
+    for (url, want) in [("hunter", "…"), ("https://me:123/4@x.test/a", "…"), ("https://jane.doe:12345/6@x.test", "…"), ("https://a1b2c3d4e5f6g7.hooks.x.test/a", "….hooks.x.test")] {
+        assert_eq!(site(url), want, "{url}");
+    }
+}
+
+#[test]
+fn 檔名_9256_只收像檔名的() {
+    for (path, want) in [("/w/報價單.xlsx", "報價單.xlsx"), ("C:\\案子\\", "案子"), ("/w/src2", "src2"), ("https://x.test/hunter", ""), ("a\nhunter", ""), ("/run/a1B2c3D4e5F6g7", "")] {
+        assert_eq!(name(path, 60), want, "{path}");
+    }
+}

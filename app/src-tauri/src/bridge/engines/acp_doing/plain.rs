@@ -15,6 +15,11 @@ const HAS_WORDS: [&str; 27] = [
     "winget",
 ];
 
+const TWO_WORDS: [&str; 16] = ["run", "compose", "remote", "stash", "worktree", "submodule", "image", "container", "tool", "pr", "issue", "repo", "release", "workflow", "get", "describe"];
+const TAKES_VALUE: [&str; 14] = ["-p", "-P", "-a", "-u", "-k", "-w", "-m", "-d", "-H", "-F", "-e", "-s", "-U", "-b"];
+const LONG_WORD: usize = 24;
+const LONG_NAME: usize = 12;
+
 struct Looks {
     program: Regex,
     file: Regex,
@@ -66,6 +71,10 @@ fn pieces(line: &str) -> Vec<Piece> {
         }
     };
     while let Some(c) = chars.next() {
+        if c == '\\' && inside != Some('\'') && matches!(chars.peek(), Some('"' | '\'')) {
+            out.push(Piece::Opaque);
+            return out;
+        }
         match (inside, c) {
             (Some(q), _) if c == q => inside = None,
             (Some(_), _) => word.push(c),
@@ -75,6 +84,15 @@ fn pieces(line: &str) -> Vec<Piece> {
                 out.push(Piece::Opaque);
                 return out;
             }
+            (None, '#') if !open => {
+                out.push(Piece::Opaque);
+                return out;
+            }
+            (None, '\\') if chars.next_if(|c| matches!(c, ' ' | '\t')).is_some() => {
+                open = true;
+                word.push(' ');
+            }
+            (None, '&' | '|' | ';') if open && (word.contains('=') || word.contains("://")) && chars.peek().is_some_and(|c| !c.is_whitespace()) => word.push(c),
             (None, '$') if chars.peek() == Some(&'(') => {
                 close(&mut out, &mut word, &mut open);
                 out.push(Piece::Opaque);
@@ -114,6 +132,16 @@ fn pieces(line: &str) -> Vec<Piece> {
 
 fn last_part(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or("")
+}
+
+pub fn name(path: &str, most: usize) -> String {
+    let l = looks();
+    if path.contains(['\n', '\r']) || l.link.is_match(path) && !path.to_lowercase().starts_with("file:") {
+        return String::new();
+    }
+    let name = last_part(path.trim_end_matches(['/', '\\']));
+    let odd = name.is_ascii() && name.len() >= LONG_NAME && !l.file.is_match(name) && l.code.is_match(name);
+    if odd { String::new() } else { clip(name, most) }
 }
 
 fn put(said: &mut Vec<String>, word: &str) {
@@ -161,7 +189,10 @@ fn one(words: &[Piece], deep: bool) -> Option<String> {
         }
         let after = flag.take();
         let name = last_part(&word);
-        if word.starts_with('-') {
+        let secret = after.as_deref().is_some_and(|f| l.private.is_match(f));
+        if secret {
+            put(&mut said, CUT);
+        } else if word.starts_with('-') {
             let (bare, has) = word.split_once('=').map_or((word.as_str(), false), |(n, _)| (n, true));
             let shown = l.short.is_match(bare) || l.long.is_match(bare) && (bare.starts_with("--") || has);
             put(&mut said, if shown { bare } else { CUT });
@@ -173,9 +204,9 @@ fn one(words: &[Piece], deep: bool) -> Option<String> {
             put(&mut said, &word);
         } else if after.is_none() && l.link.is_match(&word) {
             put(&mut said, &site(&word));
-        } else if after.as_deref().is_none_or(|f| !l.private.is_match(f) && (runs || !matches!(f, "-p" | "-P" | "-a" | "-u" | "-k" | "-w"))) && l.file.is_match(name) {
+        } else if after.as_deref().is_none_or(|f| !name.contains(' ') && (runs || !TAKES_VALUE.contains(&f))) && l.file.is_match(name) && !(name.contains(' ') && l.private.is_match(name)) {
             put(&mut said, name);
-        } else if after.is_none() && plain < WORDS_SHOWN && said.len() == plain + 1 && HAS_WORDS.contains(&program.as_str()) && l.word.is_match(&word) {
+        } else if after.is_none() && plain < WORDS_SHOWN && said.len() == plain + 1 && HAS_WORDS.contains(&program.as_str()) && l.word.is_match(&word) && (plain == 0 || said.last().is_some_and(|w| TWO_WORDS.contains(&w.as_str()))) {
             plain += 1;
             put(&mut said, &word);
         } else {
@@ -218,21 +249,29 @@ pub fn command_words(words: &[&str], most: usize) -> String {
 
 pub fn site(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let host = rest.split(['/', '\\', '?', '#']).next().unwrap_or("");
-    let host = host.rsplit('@').next().unwrap_or("");
-    if looks().host.is_match(host) { host.into() } else { CUT.into() }
+    let front = rest.split(['/', '\\', '?', '#']).next().unwrap_or("");
+    let host = front.rsplit('@').next().unwrap_or("");
+    let bare = host.split(':').next().unwrap_or("");
+    let real = bare.contains('.') || bare.eq_ignore_ascii_case("localhost");
+    let mixed = host.contains(':') && rest.len() > front.len() && rest[front.len()..].contains('@');
+    if !real || mixed || !looks().host.is_match(host) {
+        return CUT.into();
+    }
+    let coded = |part: &str| part.split(':').next().is_some_and(|p| p.len() >= LONG_NAME && looks().code.is_match(p));
+    host.split('.').map(|part| if coded(part) { CUT } else { part }).collect::<Vec<_>>().join(".")
 }
 
 pub fn query(text: &str, most: usize) -> String {
     let l = looks();
-    if l.private.is_match(text) {
+    let words: Vec<String> = text.split_whitespace().map(|word| if l.link.is_match(word) { site(word) } else { word.to_string() }).collect();
+    if l.private.is_match(&words.join(" ")) {
         return String::new();
     }
     let mut said = vec![];
-    for word in text.split_whitespace() {
-        let word = if l.link.is_match(word) { site(word) } else { word.to_string() };
+    for word in words {
         let core = word.trim_matches(|c: char| !c.is_alphanumeric());
-        let hide = core.chars().count() >= 4 && l.code.is_match(core) || word.contains('@') || word.matches(['/', '\\']).count() > 1;
+        let long = core.is_ascii() && core.len() >= LONG_WORD && !core.contains('_');
+        let hide = long || core.chars().count() >= 4 && l.code.is_match(core) || word.contains('@') || word.matches(['/', '\\']).count() > 1;
         put(&mut said, if hide { CUT } else { &word });
     }
     told(said.join(" "), most)
