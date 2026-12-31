@@ -65,7 +65,7 @@ async function setup() {
     create function public.asn_person_alias(u uuid) returns text language sql as $$ select 'u:' || right(u::text, 4) $$;
     create function public.asn_relay_send(a text, b text, c text, d text, e text, f uuid, g boolean, h uuid, i boolean) returns jsonb language plpgsql as $$
       declare v uuid; begin insert into relay.messages(from_node, from_agent, to_node, body, expects_reply) values (a, b, c, e, g) returning id into v; return jsonb_build_object('ok', true, 'id', v, 'bell_topics', jsonb_build_array('bell-1')); end $$;`, fnOf('20261111100000_notice_center.sql', 'asn_relay_send_notice'),
-    fnOf('20261111100000_notice_center.sql', 'asn_relay_waiting_notice'), // 上一版
+    fnOf('20261111100000_notice_center.sql', 'asn_relay_waiting_notice'),
     mig]
   const db = track(await PGlite.after(steps))
   return db
