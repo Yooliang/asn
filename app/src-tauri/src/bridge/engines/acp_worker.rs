@@ -241,6 +241,7 @@ struct St {
     pending: Option<Arc<dyn Driver>>,
     handover: Option<String>,
     start_error: String,
+    start_seq: u64,
     model: String,
     auth_retry_at: u64,
     net_retried: HashSet<MailId>,
@@ -320,6 +321,7 @@ impl Worker {
                 pending: None,
                 handover: intro,
                 start_error: String::new(),
+                start_seq: 0,
                 model: i.cfg.model.clone(),
                 auth_retry_at: 0,
                 net_retried: HashSet::new(),
@@ -661,10 +663,15 @@ impl Worker {
     }
     fn warm(self: &Arc<Self>) {
         let me = self.clone();
+        let seq = {
+            let mut s = self.st.lock().unwrap();
+            s.start_error.clear();
+            s.start_seq += 1;
+            s.start_seq
+        };
         crate::rt::spawn(async move {
             match me.ensure_driver(me.base_full()).await {
                 Ok(_) => {
-                    me.st.lock().unwrap().start_error.clear();
                     if me.st.lock().unwrap().health == Health::Unavailable {
                         me.set_health(Health::Ok, "");
                     }
@@ -672,7 +679,17 @@ impl Worker {
                 Err(e) if e.code == "stopped" => {}
                 Err(e) => {
                     let e = me.apply_failure(e, None);
-                    me.st.lock().unwrap().start_error = e.message;
+                    let mut s = me.st.lock().unwrap();
+                    if s.driver.as_ref().is_some_and(|d| d.alive()) {
+                        if s.health == Health::Unavailable {
+                            s.health = Health::Ok;
+                            s.health_reason.clear();
+                            drop(s);
+                            me.log_health(Health::Unavailable, Health::Ok, "");
+                        }
+                    } else if s.start_seq == seq {
+                        s.start_error = e.message;
+                    }
                 }
             }
         });

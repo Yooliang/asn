@@ -66,6 +66,7 @@ export const ITEM_NEEDS = build(
   group([], 'open-setting'),
   group([], 'app.other-account-auto'),
   group([], 'app.photo-location'),
+  group([], 'app.screen-reading'),
   group([], 'app.cloud-agent'),
   group([], 'skin', 'prefs.skin', 'file.me.skin', 'file.local.asnSkin'),
   group(['desktopWindow'], 'frame', 'file.me.frame'),

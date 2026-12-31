@@ -1,5 +1,6 @@
-use crate::vendor_adapter::{Resting, VendorAdapter};
+use crate::vendor_adapter::{Menu, ModelList, ModelRows, Resting, VendorAdapter};
 
+pub mod menu;
 pub mod screen;
 
 pub struct Grok;
@@ -26,14 +27,6 @@ impl VendorAdapter for Grok {
         true
     }
 
-    fn terminal_keeps_exit(&self) -> bool {
-        false
-    }
-
-    fn terminal_args(&self, _offered: &dyn Fn() -> Vec<String>) -> Vec<String> {
-        vec![]
-    }
-
     fn remote_background(&self) -> bool {
         true
     }
@@ -42,8 +35,16 @@ impl VendorAdapter for Grok {
         Some(if screen::processing(screen) { Resting::Working } else { screen::input_box(screen) })
     }
 
-    fn model_rows<'a>(&self, listed: &'a str) -> Vec<(&'a str, &'a str)> {
+    fn menu(&self, screen: &str) -> Option<Menu> {
+        menu::read(screen)
+    }
+
+    fn model_list(&self) -> ModelList {
+        ModelList { args: &["models"], with_stderr: true }
+    }
+
+    fn model_rows(&self, listed: &str) -> Result<ModelRows, String> {
         let lines = listed.lines().map(str::trim).skip_while(|l| !l.to_lowercase().starts_with("available models"));
-        lines.filter_map(|l| l.strip_prefix(['*', '-', '•'])?.split_whitespace().next()).map(|id| (id, id)).collect()
+        Ok(lines.filter_map(|l| l.strip_prefix(['*', '-', '•'])?.split_whitespace().next()).map(|id| (id.to_string(), id.to_string())).collect())
     }
 }

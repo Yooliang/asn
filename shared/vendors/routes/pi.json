@@ -2,12 +2,14 @@
   "route": "pi",
   "items": {
     "detect": {
-      "status": "partial",
-      "why": "查不到最新版"
+      "status": "done"
     },
     "install": {
-      "status": "todo",
-      "why": "還沒寫"
+      "status": "partial",
+      "why": "要先有 Node.js；畫面入口先關著，等真的電腦跑過一次安裝和一次更新",
+      "issues": [
+        1918
+      ]
     },
     "open": {
       "status": "done"
@@ -96,8 +98,7 @@
       "status": "done"
     },
     "info": {
-      "status": "todo",
-      "why": "選單寫著還沒開放"
+      "status": "done"
     },
     "subagents": {
       "status": "todo",
