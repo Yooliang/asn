@@ -28,7 +28,7 @@ for (const [label, friend, want] of MATRIX) {
 }
 
 test('#1918 pi 視窗的詳情：型號、資料夾、開了多久、用量都列出來，不列 Claude 外掛；電腦不在線時按不了', () => {
-  const pi = { ...P('小丙', 'pi'), deviceMod: { installed: true, version: '1.0.0' }, modLoaded: true }
+  const pi = { ...P('小丙', 'pi'), deviceMod: { state: 'installed', version: '1.0.0' }, modLoaded: true }
   const rows = Object.fromEntries(infoRows({ pid: 4001, engine: 'pi', opened_by: 'asn', shell_chain: ['asn.exe', 'pi.exe'], model: 'anthropic/claude-sonnet-5', cwd: 'D:/g/x', status: 'idle', started_at: 1798675200000, context: { used: 50000, limit: 200000, percent: 25 } }, pi).map(r => [r.label, r.value]))
   assert.deepEqual([rows.PID, rows['模型'], rows['引擎'], rows['工作資料夾'], rows['開啟方式'], rows['外殼']], ['4001', 'anthropic/claude-sonnet-5', 'Pi', 'D:/g/x', 'ASN 開的', 'asn → pi'])
   assert.ok(rows['開啟時間'] && /25%/.test(rows['上下文用量']), JSON.stringify(rows))
