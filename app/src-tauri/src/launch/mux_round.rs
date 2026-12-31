@@ -148,9 +148,7 @@ fn round(w: &mut Watch, tracker: &mut Tracker, o: &Observed, exited: &[Member], 
         tracker.observe(o, now, &|pid| sink.open(pid));
     }
     let (inc, crash_only) = merged?;
-    if !crash_only && super::watch_ledger::left_for_next_start(w) {
-        return None;
-    }
+    if !crash_only && super::watch_ledger::left_for_next_start(w) { return None; }
     let (reason, last_alive, event) = info.unwrap_or_default();
     if empty_normal_exit(&inc, &reason) {
         sink.record(&format!("終端服務結束了但不算事故：裡面沒有夥伴、結束碼正常（{reason}）"));
@@ -211,9 +209,7 @@ fn after_stuck_done(w: &mut Watch, tracker: &mut Tracker, o: &Observed, mux: (u3
         report(&inc, &crash_reason(&held), None, None, o.keyless, now, ctx, sink);
         return Some(inc);
     }
-    if super::watch_ledger::left_for_next_start(w) {
-        return None;
-    }
+    if super::watch_ledger::left_for_next_start(w) { return None; }
     let tail = if inc.resume { "已結束並接回" } else { "已結束" };
     let reason = with_crash(format!("終端服務卡住（心跳停了超過 {secs} 秒），{tail}"), &held);
     report(&inc, &reason, last_alive, None, o.keyless, now, ctx, sink);
