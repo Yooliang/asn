@@ -284,7 +284,9 @@ impl CorrLog {
                 }
                 std::fs::rename(&old_file, &taken).map_err(|e| format!("old correspondence log {} is in use: {e}", old_file.display()))?;
             }
-            let mut entries: Vec<String> = [&old, &new].into_iter().flat_map(|t| split_entries(split_header(t).1)).map(|e| if e.ends_with('\n') { e.to_string() } else { format!("{e}\n") }).collect();
+            let in_new = split_entries(split_header(&new).1);
+            let not_yet = split_entries(split_header(&old).1).into_iter().filter(|e| !in_new.contains(e));
+            let mut entries: Vec<String> = not_yet.chain(in_new.iter().copied()).map(|e| if e.ends_with('\n') { e.to_string() } else { format!("{e}\n") }).collect();
             entries.sort_by(|a, b| entry_stamp(a).cmp(entry_stamp(b)));
             let text = self.rotate(&new_id, entries.concat(), now_ms)?;
             let text = format!("{}\n\n{text}", header_line(&new_id, shown));

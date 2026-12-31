@@ -7,7 +7,9 @@ impl Core {
             self.log.line(&format!("reply outbox not moved from {from} to {to}: {e}"));
         }
         self.unmoved.follow(from, to);
-        for file in [IdFile::Letters, IdFile::Usage] {
+        let files: &[IdFile] = if self.cfg.data_dir.is_some() { &[IdFile::Letters, IdFile::Usage] } else { &[IdFile::Letters] };
+        self.unmoved.begin(files, from, to, self.now);
+        for file in files.iter().copied() {
             self.move_file(file, from, to, self.now);
         }
     }
@@ -20,12 +22,12 @@ impl Core {
 
     fn move_file(&self, file: IdFile, from: &PartnerId, to: &PartnerId, now: u64) {
         match file {
-            IdFile::Letters => self.unmoved.settle(file, from, to, self.corr.rekey(from, to, &self.shown_of(to), now), now),
+            IdFile::Letters => self.unmoved.settle(file, from, to, self.corr.rekey(from, to, &self.shown_of(to), now)),
             IdFile::Usage => {
                 let Some(dir) = self.cfg.data_dir.clone() else { return };
                 let (unmoved, directory, old, new) = (self.unmoved.clone(), self.identity.directory.clone(), from.clone(), to.clone());
                 let newest = move || directory.now_id(&new);
-                crate::bridge::usage_totals::rekey_later(dir, from.clone(), newest.clone(), move |res| unmoved.settle(file, &old, &newest(), res, now));
+                crate::bridge::usage_totals::rekey_later(dir, from.clone(), newest.clone(), move |res| unmoved.settle(file, &old, &newest(), res));
             }
         }
     }

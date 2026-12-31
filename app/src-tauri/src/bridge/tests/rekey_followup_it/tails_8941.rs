@@ -50,9 +50,12 @@ impl Move {
     fn letters_of(&self, who: &PartnerId) -> PathBuf {
         pid_file_of(&self.core.cfg.handoff_dir, &who.to_string())
     }
-    fn left(&self) -> Vec<Value> {
+    fn noted(&self) -> Vec<Value> {
         let text = std::fs::read_to_string(self.rig.work.path().join(LEFT_FILE)).unwrap_or_else(|_| "[]".into());
         serde_json::from_str(&text).unwrap()
+    }
+    fn left(&self) -> Vec<Value> {
+        self.noted().into_iter().filter(|l| l["failed"] == true).collect()
     }
     async fn rename(&mut self, now: u64) -> PartnerId {
         self.core.refresh_roster(now).await;
@@ -83,7 +86,7 @@ async fn _8941_往來記錄當下搬不動_之後再搬_搬好就不再記著() 
     m.core.refresh_roster(T0 + 10_000 + MIN).await;
     assert!(std::fs::read_to_string(&wall).unwrap().contains("換號前收到的信"));
     assert!(!m.letters_of(&m.temp).exists(), "舊編號那一份不留");
-    assert!(m.left().is_empty(), "搬好就不記著了：{:?}", m.left());
+    soon("搬好就不記著了", || m.noted().is_empty());
 }
 
 #[tokio::test]
@@ -98,7 +101,7 @@ async fn _8941_一直搬不動_只記一行_七天後放掉也記一行() {
     assert_eq!(m.core.log.count("correspondence log not moved"), 1, "同一件事不洗版");
     assert_eq!(m.left().len(), 1);
     m.core.refresh_roster(T0 + 10_000 + 7 * 24 * 60 * MIN).await;
-    assert!(m.left().is_empty(), "放了七天還是不行就不再試：{:?}", m.left());
+    soon("放了七天還是不行就不再試", || m.noted().is_empty());
     assert_eq!(m.core.log.count("giving up"), 1);
 }
 
@@ -109,12 +112,13 @@ async fn _8941_沒搬成就重開_開起來接著搬() {
     let wall = blocked_target(&m);
     std::fs::create_dir_all(&wall).unwrap();
     m.rename(T0 + 10_000).await;
+    soon("用量搬完，只剩往來記錄", || m.noted().len() == 1);
     std::fs::remove_dir(&wall).unwrap();
     let mut again = m.rig.core(T0 + 20_000);
     assert!(!wall.exists(), "前提：重開前還沒搬");
     again.refresh_roster(T0 + 20_000).await;
     assert!(std::fs::read_to_string(&wall).unwrap().contains("重開前收到的信"));
-    assert!(m.left().is_empty(), "{:?}", m.left());
+    soon("沒有剩的", || m.noted().is_empty());
 }
 
 #[tokio::test]
@@ -131,7 +135,7 @@ async fn _8941_用量當下搬不動_之後再搬() {
     std::fs::remove_dir(&book_file).unwrap();
     std::fs::rename(&aside, &book_file).unwrap();
     m.core.refresh_roster(T0 + 10_000 + MIN).await;
-    soon("搬好了", || m.left().is_empty());
+    soon("搬好了", || m.noted().is_empty());
     let book = usage_totals::load(m.data.path()).unwrap();
     assert!(book.find(&real, "s-now").is_some() && book.windows.len() == 1, "{book:?}");
 }
@@ -149,7 +153,7 @@ async fn _8941_還沒搬成又換一次編號_之後直接搬到最新的() {
     m.core.refresh_roster(T0 + 10_000 + MIN).await;
     assert!(std::fs::read_to_string(m.letters_of(&newest)).unwrap().contains("最早的信"));
     assert!(!wall.exists(), "中間那個編號不留檔");
-    assert!(m.left().is_empty(), "{:?}", m.left());
+    soon("沒有剩的", || m.noted().is_empty());
 }
 
 #[test]
@@ -190,6 +194,70 @@ fn _8941_上次搬到一半就關掉_再搬一次兩段都接上_不重複() {
     let text = std::fs::read_to_string(pid_file_of(dir.path(), NEW_ID)).unwrap();
     assert_eq!((text.matches("搬到一半的信").count(), text.matches("後來又寫的信").count()), (1, 1), "{text}");
     assert!(!corr.rekey(&old, &new, "T-乙", T0 + 3_000).unwrap(), "搬完就沒有剩的");
+}
+
+#[test]
+fn _8941_新的那份寫好了_舊的卻刪不掉_再搬一次不會多一份() {
+    let dir = tempfile::tempdir().unwrap();
+    let corr = CorrLog::new(dir.path().to_path_buf());
+    let (old, new): (PartnerId, PartnerId) = (PID_B.parse().unwrap(), NEW_ID.parse().unwrap());
+    corr.append(&old, "T-乙", &letter(T0, "id-1", "搬過的信")).unwrap();
+    let held = pid_file_of(dir.path(), PID_B).with_extension("md.moving");
+    std::fs::copy(pid_file_of(dir.path(), PID_B), &held).unwrap();
+    assert!(corr.rekey(&old, &new, "T-乙", T0 + 2_000).unwrap());
+    corr.append(&new, "T-乙", &letter(T0 + 3_000, "id-2", "搬完又收到的信")).unwrap();
+    let text = std::fs::read_to_string(pid_file_of(dir.path(), NEW_ID)).unwrap();
+    assert_eq!((text.matches("搬過的信").count(), text.matches("搬完又收到的信").count()), (1, 1), "{text}");
+    assert!(!held.exists());
+}
+
+#[tokio::test]
+async fn _8941_正在搬的時候就關掉_重開後接著搬_往來記錄和用量都一樣() {
+    let mut m = Move::new().await;
+    usage_totals::save(m.data.path(), &Book { windows: vec![usage_row(&m.temp, "s-now", 300, T0)] }).unwrap();
+    let corr = CorrLog::new(m.core.cfg.handoff_dir.clone());
+    corr.append(&m.temp, "T-乙", &letter(T0, "id-1", "關掉前的信")).unwrap();
+    let (note, temp) = (m.rig.work.path().join(LEFT_FILE), m.temp.clone());
+    let (busy, started) = std::sync::mpsc::channel();
+    let writer = std::thread::spawn(move || {
+        let mut seen = String::new();
+        let who = || {
+            busy.send(()).unwrap();
+            soon("還沒搬就先記下", || note.exists());
+            seen = std::fs::read_to_string(&note).unwrap();
+            temp.clone()
+        };
+        corr.append_to(who, "T-乙", &letter(T0 + 1_000, "id-2", "搬的當下才寫的信")).unwrap();
+        seen
+    });
+    started.recv().unwrap();
+    let book = usage_totals::hold_book_for_test();
+    m.rename(T0 + 10_000).await;
+    let seen: Vec<Value> = serde_json::from_str(&writer.join().unwrap()).unwrap();
+    let mut files: Vec<_> = seen.iter().map(|l| l["file"].as_str().unwrap().to_string()).collect();
+    files.sort();
+    assert_eq!(files, ["letters", "usage"], "{seen:?}");
+    assert_eq!(m.noted().len(), 1, "用量還沒搬，記著：{:?}", m.noted());
+    drop(book);
+    soon("搬好了", || m.noted().is_empty());
+    assert_eq!(m.core.log.count("on a later try") + m.core.log.count("not moved"), 0, "順利搬完不寫記錄");
+}
+
+#[tokio::test]
+async fn _8941_搬之前就關掉_重開後照記下的搬() {
+    let mut m = Move::new().await;
+    CorrLog::new(m.core.cfg.handoff_dir.clone()).append(&m.temp, "T-乙", &letter(T0, "id-1", "關掉前的信")).unwrap();
+    let kept = m.letters_of(&m.temp);
+    let copy = std::fs::read(&kept).unwrap();
+    let real = m.rename(T0 + 10_000).await;
+    soon("搬好了", || m.noted().is_empty());
+    std::fs::remove_file(m.letters_of(&real)).unwrap();
+    std::fs::write(kept.with_extension("md.moving"), copy).unwrap();
+    let note = json!([{ "file": "letters", "from": m.temp, "to": real, "at": T0 + 10_000, "failed": false }]);
+    std::fs::write(m.rig.work.path().join(LEFT_FILE), note.to_string()).unwrap();
+    m.rig.core(T0 + 20_000).refresh_roster(T0 + 20_000).await;
+    assert!(std::fs::read_to_string(m.letters_of(&real)).unwrap().contains("關掉前的信"));
+    assert!(m.noted().is_empty(), "{:?}", m.noted());
 }
 
 #[tokio::test]

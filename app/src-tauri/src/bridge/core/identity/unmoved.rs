@@ -31,6 +31,8 @@ struct Left {
     from: PartnerId,
     to: PartnerId,
     at: u64,
+    #[serde(default)]
+    failed: bool,
     #[serde(skip)]
     tried: u64,
 }
@@ -87,6 +89,15 @@ impl Unmoved {
         self.save(&left);
     }
 
+    pub(super) fn begin(&self, files: &[IdFile], from: &PartnerId, to: &PartnerId, now: u64) {
+        let mut left = self.lock();
+        left.retain(|l| l.from != *from || !files.contains(&l.file));
+        left.extend(files.iter().map(|f| Left { file: *f, from: from.clone(), to: to.clone(), at: now, failed: false, tried: now }));
+        let over = left.len().saturating_sub(MAX);
+        self.give_up(left.drain(..over).collect());
+        self.save(&left);
+    }
+
     pub(super) fn due(&self, now: u64) -> Vec<(IdFile, PartnerId, PartnerId)> {
         let mut left = self.lock();
         if left.iter().any(|l| now.saturating_sub(l.at) >= KEEP_MS) {
@@ -103,20 +114,19 @@ impl Unmoved {
         .collect()
     }
 
-    pub(super) fn settle(&self, file: IdFile, from: &PartnerId, to: &PartnerId, res: Result<bool, String>, now: u64) {
+    pub(super) fn settle(&self, file: IdFile, from: &PartnerId, to: &PartnerId, res: Result<bool, String>) {
         let mut left = self.lock();
-        let at = left.iter().position(|l| l.file == file && l.from == *from);
-        match (res, at) {
-            (Ok(_), None) | (Err(_), Some(_)) => return,
-            (Ok(moved), Some(i)) => {
-                left.remove(i);
-                self.log.line(&format!("{} {} from {from} to {to} on a later try", file.label(), if moved { "moved" } else { "had nothing left to move" }));
+        let Some(i) = left.iter().position(|l| l.file == file && l.from == *from) else { return };
+        match res {
+            Ok(moved) => {
+                if left.remove(i).failed {
+                    self.log.line(&format!("{} {} from {from} to {to} on a later try", file.label(), if moved { "moved" } else { "had nothing left to move" }));
+                }
             }
-            (Err(e), None) => {
+            Err(_) if left[i].failed => return,
+            Err(e) => {
                 self.log.line(&format!("{} not moved from {from} to {to}: {e} (will retry)", file.label()));
-                left.push(Left { file, from: from.clone(), to: to.clone(), at: now, tried: now });
-                let over = left.len().saturating_sub(MAX);
-                self.give_up(left.drain(..over).collect());
+                left[i].failed = true;
             }
         }
         self.save(&left);
