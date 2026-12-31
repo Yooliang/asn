@@ -2,11 +2,11 @@ use super::*;
 
 const NEVER: [(&str, &str); 1] = [("FAKE_CODEX_TURN", "never")];
 
-fn two() -> Vec<Value> {
+pub(super) fn two() -> Vec<Value> {
     vec![json!({"id": CA, "name": "視窗甲", "updatedAt": 3000}), json!({"id": CB, "name": "視窗乙", "updatedAt": 2000})]
 }
 
-async fn rename(h: &mut EH, cx: &Cx, names: &[(&str, &str)]) {
+pub(super) async fn rename(h: &mut EH, cx: &Cx, names: &[(&str, &str)]) {
     let rows: String = names.iter().map(|(id, name)| json!({"id": id, "thread_name": name, "updated_at": "y"}).to_string() + "\n").collect();
     let index = cx.dir.join("codex-home").join("session_index.jsonl");
     let old = std::fs::read_to_string(&index).unwrap();

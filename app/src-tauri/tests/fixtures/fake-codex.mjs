@@ -76,6 +76,7 @@ if (argv[0] === '--version') {
   console.log(`codex-cli ${process.env.FAKE_CODEX_VERSION || '0.154.0'}`)
 } else if (argv[0] === 'queue') {
   record({ cmd: 'queue', argv })
+  if (process.env.FAKE_CODEX_QUEUE_GATE) while (!fs.existsSync(process.env.FAKE_CODEX_QUEUE_GATE)) nap(20)
   if (process.env.FAKE_CODEX_QUEUE_FAIL) { console.error(`Error: ${process.env.FAKE_CODEX_QUEUE_FAIL}`); process.exit(1) }
   locked(() => {
   const st = load()

@@ -230,6 +230,7 @@ struct Health {
 #[derive(Clone)]
 struct CW {
     thread_id: String,
+    name: String,
     path: Option<String>,
 }
 
@@ -252,7 +253,8 @@ struct Inner {
     probe: tokio::sync::Mutex<probe::Probe>,
     usable: AtomicBool,
     health: Mutex<Health>,
-    by_name: Mutex<HashMap<String, CW>>,
+    by_name: Mutex<HashMap<String, String>>,
+    open: Mutex<Vec<CW>>,
     outstanding: Mutex<HashMap<String, Out>>,
     saved: Mutex<String>,
     polling: AtomicBool,
@@ -297,6 +299,7 @@ impl CodexEngine {
             health: Mutex::new(Health { ok: true, ..Default::default() }),
             open_talks: Mutex::new(vec![]),
             by_name: Mutex::new(HashMap::new()),
+            open: Mutex::default(),
             outstanding: Mutex::new(HashMap::new()),
             saved: Mutex::new(String::new()),
             polling: AtomicBool::new(false),
@@ -491,7 +494,7 @@ impl Inner {
                     partner_id: None,
                     worker_id: None,
                 },
-                CW { thread_id: id.clone(), path: th.get("path").and_then(Value::as_str).map(String::from) },
+                CW { thread_id: id.clone(), name: name.clone(), path: th.get("path").and_then(Value::as_str).map(String::from) },
             ));
         }
         wins.retain(|(w, _)| crate::bridge::own_windows::is_own(w.pid, w.session_id.as_deref()));
@@ -517,15 +520,17 @@ impl Inner {
         }
         let h = self.refresh_health(false).await;
         let wins = self.open_windows().await;
-        let mut map = HashMap::new();
+        let (mut map, mut open) = (HashMap::new(), vec![]);
         let mut out = vec![];
         for (mut w, cw) in wins {
             if !h.ok && !h.status.is_empty() {
-                w.status = Some(h.status.clone()); // 沒登入／額度用完：名單上標示，橋照常列出
+                w.status = Some(h.status.clone());
             }
-            map.insert(w.name.clone(), cw);
+            map.insert(w.name.clone(), cw.thread_id.clone());
+            open.push(cw);
             out.push(w);
         }
+        *self.open.lock().unwrap() = open;
         *self.by_name.lock().unwrap() = map;
         *self.open_talks.lock().unwrap() = out.iter().filter_map(|w| Some(super::codex_shared::Talk { id: w.session_id.clone()?, name: w.name.clone(), cwd: w.cwd.clone() })).collect();
         Some(out)
@@ -540,8 +545,19 @@ impl Inner {
         let _ = self.ctx.events.send(EngineEvent::Fail(id.to_string(), reason));
     }
 
-    async fn deliver_async(self: &Arc<Self>, id: String, to: String, text: String) {
-        let Some(w) = self.by_name.lock().unwrap().get(&to).cloned() else { return self.fail(&id, format!("找不到開著的 Codex 視窗「{to}」")) };
+    fn enqueue(&self, id: &str, thread_id: String, text: &str) -> Result<(), String> {
+        if !self.usable.load(Ordering::SeqCst) {
+            return Err("codex 不可用（沒安裝、版本太舊或還在偵測）".into());
+        }
+        match self.queue_tx.lock().unwrap().as_ref() {
+            Some(tx) => tx.send((id.to_string(), thread_id, text.to_string())).map_err(|_| "codex 引擎已停止".to_string()),
+            None => Err("codex 引擎還沒啟動".into()),
+        }
+    }
+
+    async fn deliver_async(self: &Arc<Self>, id: String, thread_id: String, text: String) {
+        let Some(w) = self.open.lock().unwrap().iter().find(|w| w.thread_id == thread_id).cloned() else { return self.fail(&id, super::partner_gone()) };
+        let to = w.name.clone();
         let h = self.refresh_health(true).await;
         if !h.ok && !h.status.is_empty() {
             return self.fail(&id, h.reason);
@@ -664,6 +680,12 @@ impl Engine for CodexEngine {
     fn id(&self) -> &'static str {
         ENGINE_ID
     }
+    fn fixed_id_of(&self, to: &str) -> Option<String> {
+        self.i.by_name.lock().unwrap().get(to).cloned()
+    }
+    fn deliver_by_id(&self, thread_id: &str, id: &str, text: &str) -> Result<(), String> {
+        self.i.enqueue(id, thread_id.to_string(), text)
+    }
     fn open_windows(&self) -> Vec<super::OpenWindow> {
         let open = self.i.open_talks.lock().unwrap().clone();
         super::codex_shared::windows(&self.i.home, &open)
@@ -701,17 +723,10 @@ impl Engine for CodexEngine {
         });
     }
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>> {
-        Box::pin(async move { self.i.list().await }) // 讀失敗（或 codex 不可用）回 None：EngineSet 沿用上次的名單
+        Box::pin(async move { self.i.list().await })
     }
-    /// 同步失敗＝引擎沒起來（橋把信留在 inbox 不 ack）；其餘結果都經事件非同步回來
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
-        if !self.i.usable.load(Ordering::SeqCst) {
-            return Err("codex 不可用（沒安裝、版本太舊或還在偵測）".into());
-        }
-        match self.i.queue_tx.lock().unwrap().as_ref() {
-            Some(tx) => tx.send((id.to_string(), to.to_string(), text.to_string())).map_err(|_| "codex 引擎已停止".to_string()),
-            None => Err("codex 引擎還沒啟動".into()),
-        }
+        self.i.enqueue(id, self.fixed_id_of(to).unwrap_or_default(), text)
     }
 }
 

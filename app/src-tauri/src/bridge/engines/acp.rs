@@ -2,7 +2,7 @@ mod options;
 mod roster;
 use options::{ModelOption, Reopen};
 use super::acp_approvals::{parse_mail_text, Approvals};
-use super::acp_admin::{holding, names_clash, Slot};
+use super::acp_admin::{holding, keyed, names_clash, Slot};
 use super::acp_aside::Aside;
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
@@ -563,6 +563,24 @@ fn make_worker_with(ctx: &EngineCtx, approvals: &Arc<Approvals>, make_driver: &M
     })
 }
 
+impl AcpEngine {
+    fn hand(&self, w: &WorkerHandle, id: &str, to: &str, text: &str) {
+        let (node, agent, body) = parse_mail_text(text);
+        let answered = w.cfg().key().map(|k| self.approvals.handle_reply(&k, &node, &agent, &body)).filter(|r| r.handled);
+        if let Some(r) = answered {
+            let _ = self.ctx.events.send(EngineEvent::Sent(id.to_string()));
+            if let Some(note) = r.note {
+                let _ = self.ctx.events.send(EngineEvent::Reply { from: to.to_string(), text: note, mail_id: Some(id.to_string()) });
+            }
+            let _ = self.ctx.events.send(EngineEvent::Replied(id.to_string()));
+            return;
+        }
+        let no_reply = !wants_reply(head_reply(text), &body) || crate::notice_name::is_system_notice_name(&agent);
+        let room = crate::bridge::rooms::is_room_text(text);
+        w.enqueue(Job { id: id.to_string(), text: text.to_string(), sender_node: node, sender_agent: agent, no_reply, room });
+    }
+}
+
 impl Engine for AcpEngine {
     fn id(&self) -> &'static str {
         "acp"
@@ -726,29 +744,25 @@ impl Engine for AcpEngine {
         })
     }
 
+    fn fixed_id_of(&self, to: &str) -> Option<String> {
+        let ws = self.workers.lock().unwrap();
+        holding(&ws, to).filter(|s| keyed(&ws, &s.key).is_some()).map(|s| s.key.as_str().to_string())
+    }
+
+    fn deliver_by_id(&self, fixed_id: &str, id: &str, text: &str) -> Result<(), String> {
+        let found = WorkerKey::new(fixed_id).and_then(|key| keyed(&self.workers.lock().unwrap(), &key).map(|s| (s.handle.clone(), s.name.clone())));
+        let (w, to) = found.ok_or_else(super::partner_gone)?;
+        self.hand(&w, id, &to, text);
+        Ok(())
+    }
+
     fn down_reply(&self, asked: &str) -> Option<String> {
         self.workers.lock().unwrap().iter().find(|s| names_clash(&s.name, asked))?.handle.down_reply()
     }
 
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
         let Some(w) = holding(&self.workers.lock().unwrap(), to).map(|s| s.handle.clone()) else { return Err(format!("沒有名叫 {to} 的 acp 工作者")) };
-        let (node, agent, body) = parse_mail_text(text);
-        // 在等授權的是哪一位照固定編號鍵找；收件名只用來認出這封信寄給誰
-        let answered = w.cfg().key().map(|k| self.approvals.handle_reply(&k, &node, &agent, &body)).filter(|r| r.handled);
-        if let Some(r) = answered {
-            let _ = self.ctx.events.send(EngineEvent::Sent(id.to_string()));
-            if let Some(note) = r.note {
-                let _ = self.ctx.events.send(EngineEvent::Reply { from: to.to_string(), text: note, mail_id: Some(id.to_string()) });
-            }
-            let _ = self.ctx.events.send(EngineEvent::Replied(id.to_string()));
-            return Ok(());
-        }
-        // 要不要把回覆寄回：和橋同一條規則——抬頭的 reply=yes|no 是寄件人明說的，有就只看它；
-        // reply=?（舊信沒有欄位）才退回看內文標記。寄件人是收發室的系統信照舊不寄回
-        let no_reply = !wants_reply(head_reply(text), &body) || crate::notice_name::is_system_notice_name(&agent);
-        // 群組訊息（#1366）：可以不回。這一輪沒文字＝看過不回，不當失敗；有文字照舊貼回群組
-        let room = crate::bridge::rooms::is_room_text(text);
-        w.enqueue(Job { id: id.to_string(), text: text.to_string(), sender_node: node, sender_agent: agent, no_reply, room });
+        self.hand(&w, id, to, text);
         Ok(())
     }
 }
