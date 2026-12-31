@@ -1,3 +1,4 @@
+use super::unmoved::IdFile;
 use super::*;
 
 impl Core {
@@ -8,12 +9,29 @@ impl Core {
         if let Err(e) = crate::bridge::core::marks::rekey_delivered(&self.cfg.work_dir, from, to) {
             self.log.line(&format!("delivery records not moved from {from} to {to}: {e}"));
         }
-        let shown = self.shown_of(to);
-        if let Err(e) = self.corr.rekey(from, to, &shown, self.now) {
-            self.log.line(&format!("correspondence log not moved from {from} to {to}: {e}"));
+        self.unmoved.follow(from, to);
+        let files: &[IdFile] = if self.cfg.data_dir.is_some() { &[IdFile::Letters, IdFile::Usage] } else { &[IdFile::Letters] };
+        self.unmoved.begin(files, from, to, self.now);
+        for file in files.iter().copied() {
+            self.move_file(file, from, to, self.now);
         }
-        if let Some(dir) = self.cfg.data_dir.clone() {
-            crate::bridge::usage_totals::rekey_later(dir, from.clone(), to.clone(), self.log.clone());
+    }
+
+    pub(in crate::bridge::core) fn retry_unmoved(&mut self, now: u64) {
+        for (file, from, to) in self.unmoved.due(now) {
+            self.move_file(file, &from, &to, now);
+        }
+    }
+
+    fn move_file(&self, file: IdFile, from: &PartnerId, to: &PartnerId, now: u64) {
+        match file {
+            IdFile::Letters => self.unmoved.settle(file, from, to, self.corr.rekey(from, to, &self.shown_of(to), now)),
+            IdFile::Usage => {
+                let Some(dir) = self.cfg.data_dir.clone() else { return };
+                let (unmoved, directory, old, new) = (self.unmoved.clone(), self.identity.directory.clone(), from.clone(), to.clone());
+                let newest = move || directory.now_id(&new);
+                crate::bridge::usage_totals::rekey_later(dir, from.clone(), newest.clone(), move |res| unmoved.settle(file, &old, &newest(), res));
+            }
         }
     }
 }
@@ -36,6 +54,15 @@ impl Core {
         let back = Origin { id: id.to_string(), from_node: "W".into(), from_agent: "W-B".into() };
         self.told_only.insert(id.into(), (Some(to.clone()), Some(back), self.now));
         self.persist();
+    }
+
+    pub(in crate::bridge) fn test_move_id(&mut self, from: &PartnerId, to: &PartnerId) {
+        self.test_change_id_only(from, to);
+        self.move_to_new_ids(&[(from.clone(), to.clone())]);
+    }
+
+    pub(in crate::bridge) fn test_change_id_only(&mut self, from: &PartnerId, to: &PartnerId) {
+        assert!(self.identity.directory.rekey(&self.identity.token, self.identity.gen, from, to));
     }
 
     pub(in crate::bridge) fn test_told_to(&self, id: &str) -> Option<Option<PartnerId>> {

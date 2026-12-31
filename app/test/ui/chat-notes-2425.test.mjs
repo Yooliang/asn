@@ -27,7 +27,7 @@ test('已停止的黃條：AsnNote 的 warn 橫幅，附「重開」鈕並接到
 })
 
 test('已停止的黃條：重開不能按時退成不帶鈕的 info 說明，原本的說明字照舊看得到', () => {
-  assert.match(pane, /<asn-note v-else-if="warn === 'stopped'" banner>[^<]*已停止，寄來的信不會處理（會收到一則說明）。要恢復請在夥伴管理按「重開」。<\/asn-note>/)
+  assert.match(pane, /<asn-note v-else-if="warn === 'stopped'" banner>[^<]*已停止，現在不會處理寄來的信。可以在夥伴管理按「重開」；還是起不來的話，原因寫在詳情。<\/asn-note>/)
 })
 
 test('要重新登入：AsnNote 的 info 橫幅，沒有動作鈕，字說清楚到哪台電腦做什麼', async () => {
