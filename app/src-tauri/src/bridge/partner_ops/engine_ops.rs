@@ -1,7 +1,6 @@
 use super::*;
 
 fn switch_acp(acp: &dyn AcpAdmin, key: &WorkerKey, model: &str, effort: &str) -> OpResult {
-    let zh = |id: &str| crate::i18n::text("zh-Hant", id, &[]);
     let switched = match model {
         "" if !effort.is_empty() => None,
         _ => match acp.set_model(key, model) {
@@ -21,7 +20,10 @@ fn switch_acp(acp: &dyn AcpAdmin, key: &WorkerKey, model: &str, effort: &str) ->
         Ok(r) => r,
         Err(e) => return failed(mod_ops::effort_left_text(switched.as_ref().map(|_| model), &e)),
     };
-    let done = if set["effort_saved"] == json!(false) { zh("partner.op_effort_not_saved") } else { zh("partner.op_effort_done") };
+    let done = match set["effort_saved"].as_bool() {
+        Some(false) => crate::i18n::text("zh-Hant", "partner.op_effort_not_saved", &[]),
+        _ => crate::i18n::text("zh-Hant", "partner.op_effort_done", &[]),
+    };
     let mut all = switched.unwrap_or_else(|| set.clone());
     for k in ["effort", "effort_saved"] {
         all[k] = set[k].clone();
