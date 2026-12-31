@@ -69,6 +69,18 @@ export function buildStatusArgv(i: { text?: unknown }, c: SendConfig): BuildResu
   return { argv: [cli, 'status', text || '--clear'] }
 }
 
+export const NOTE_DESCRIPTION = '改你自己的固定提醒（最多 500 字，可以好幾行）：收信時會放在守則段帶給你，新開的視窗、對話壓縮之後、每隔 15 分鐘各帶一次，換班後照舊。適合放正在做什麼、一定要記得的事。每次給完整內容，會蓋掉原本那一份；text 給空字串＝清掉。不給 text＝看現在寫了什麼。你的擁有者看得到，不要放密碼或金鑰。'
+export const NOTE_TEXT_HINT = '固定提醒的完整內容；空字串＝清掉；不給＝只看現在寫了什麼'
+
+export function buildNoteArgv(i: { text?: unknown }, c: SendConfig): BuildResult {
+  if (i.text !== undefined && typeof i.text !== 'string') return { error: 'text 要是文字（空字串＝清掉，不給＝只看）' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: NO_CLI }
+  if (i.text === undefined) return { argv: [cli, 'note', 'show'] }
+  const text = i.text.trim()
+  return { argv: text ? [cli, 'note', 'set', text] : [cli, 'note', 'clear'] }
+}
+
 export const WHO_DESCRIPTION = '查夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦。寄信前不確定位址就先查，asn_send 的 to 照第一欄寫。'
 export const WHO_NAME_HINT = '名字、位址或電腦名稱的一段，不分大小寫，選填；不給就列出全部'
 

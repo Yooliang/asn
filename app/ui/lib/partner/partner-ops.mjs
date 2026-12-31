@@ -91,21 +91,6 @@ export function piModelWire(input) {
 }
 export const ACP_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
 export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high（只能用英數與 . _ -，最多 60 字）'
-export function piModelChoices(models, current = '') {
-  const groups = []
-  for (const m of Array.isArray(models) ? models : []) {
-    const value = `${m?.provider ?? ''}/${m?.model ?? ''}`
-    if (!piModelWire(value)) continue
-    let g = groups.find(x => x.provider === m.provider)
-    if (!g) groups.push((g = { provider: m.provider, options: [] }))
-    if (!g.options.some(o => o.value === value)) g.options.push({ value, label: m.model })
-  }
-  const all = groups.flatMap(g => g.options.map(o => o.value))
-  const cur = String(current ?? '').trim()
-  return { groups, selected: all.includes(cur) ? cur : all[0] ?? '' }
-}
-export const PI_MODEL_PICK_ERR = '請從清單選一個模型'
-export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替你的電腦開新夥伴」才會有），請照 pi 裡的名稱輸入'
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 99 字）'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
 export const LOST_TEXT = '沒有查到結果，請查看名單確認'
@@ -311,7 +296,11 @@ export function opFormError(friend, op, input = {}, item = null) {
 export function buildOpRequest(friend, op, input = {}) {
   const req = { node: friend.node, op, ...(friend.partnerId ? { partner_id: friend.partnerId } : { name: friend.agent }) }
   if (op === 'rename') req.new_name = String(input.newName ?? '').trim()
-  if (op === 'model') req.model = partnerEngine(friend) === 'pi' ? piModelWire(input.model) : String(input.model ?? '').trim()
+  if (op === 'model') {
+    const model = partnerEngine(friend) === 'pi' ? piModelWire(input.model) : String(input.model ?? '').trim()
+    if (model || !input.effort) req.model = model
+    if (input.effort) req.effort = input.effort
+  }
   if (op === 'handover') {
     const note = String(input.note ?? '').trim()
     if (note) req.note = note
@@ -321,8 +310,8 @@ export function buildOpRequest(friend, op, input = {}) {
 }
 
 export function opAsk(friend, op, input) {
-  const { new_name: newName, model, note } = buildOpRequest(friend, op, input)
-  const text = newName || model || note || ''
+  const { new_name: newName, model, effort, note } = buildOpRequest(friend, op, input)
+  const text = newName || [model, effort].filter(Boolean).join(' ') || note || ''
   let mark = 0x811c9dc5
   for (let i = 0; i < text.length; i++) mark = Math.imul(mark ^ text.charCodeAt(i), 0x01000193) >>> 0
   return text && `${text.length}.${mark.toString(36)}`
@@ -372,6 +361,7 @@ const CODE_TEXT = {
   no_launcher: REASON.closed,
   bad_name: NAME_RULE_ERR,
   bad_model: '模型名稱只能用英數與 . _ : / @ + [ ] -，開頭要是英數，1～100 字',
+  get bad_effort() { return t('partner.op_bad_effort') },
   bad_note: OP_TEXT.noteTooLong,
   name_taken: '電腦上已經有同名的視窗，換個名字',
   busy: '這個視窗還有一個操作在進行中，等它完成再試；如果是換班卡住了，可以改按「關閉視窗」',
@@ -510,6 +500,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
         return v
       }
       if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉背景夥伴：只結束這次執行，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
+      if (op === 'model' && !queued && row.result?.effort) v.text = row.result.model ? t('partner.op_model_and_effort_done') : t('partner.op_effort_done')
       if (op === INTERRUPT_OP && row.result?.kind !== 'acp' && hasCjk(row.detail)) v.text = short(row.detail, 200)
       if (op === 'handover' && row.result?.kind === 'acp') v.text = row.result.handoff_done === true ? t('partner.handover_bg_done') : t('partner.handover_bg_old')
       if (op === 'resume' && row.result?.fresh === true) v.text = '已喚醒。之前沒有對話紀錄，從頭開始。'

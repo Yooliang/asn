@@ -43,8 +43,7 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-1111-1111-111111111111'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, machine text, kind text, status text default 'active', owner_user uuid, last_seen_at timestamptz, tenant_id uuid);
     create table relay.messages(id uuid primary key default gen_random_uuid(), from_node text, from_agent text, to_node text, body text, created_at timestamptz default now(), acked_at timestamptz, fanout_id uuid);
     create function public.asn_person_alias(p_user uuid) returns text language sql as $$ select 'u:' || substr(md5(p_user::text), 1, 12) $$;
@@ -55,9 +54,9 @@ async function boot() {
         if p_from_node = 'BOOM' then raise exception 'send failed'; end if;
         if p_from_node = 'REFUSED' then return jsonb_build_object('error', 'unknown_to_node'); end if;
         insert into relay.messages(from_node, from_agent, to_node, body) values (p_from_node, p_from_agent, p_to_node, p_body);
-        return jsonb_build_object('ok', true); end $$;`)
-  // pglite 沒有 pg_cron：只跑排程之前的部分
-  await db.exec(sql.slice(0, sql.indexOf('-- ===cron===')) + '\ncommit;')
+        return jsonb_build_object('ok', true); end $$;`]
+  steps.push(sql.slice(0, sql.indexOf('-- ===cron===')) + '\ncommit;')
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   const node = (id, o = {}) => db.query(
     'insert into relay.nodes(id, name, machine, kind, owner_user, last_seen_at) values ($1,$2,$3,$4,$5, now() - $6::interval)',

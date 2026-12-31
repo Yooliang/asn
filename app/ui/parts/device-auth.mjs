@@ -66,5 +66,6 @@ export const AsnDeviceAuth = {
         </ul>
         <slot name="auth-new" v-if="s.key === 'claude'" :dev="dev"></slot>
       </section>
+      <slot name="auth-more" :dev="dev"></slot>
     </div>`,
 }
