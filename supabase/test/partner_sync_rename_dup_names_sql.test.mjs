@@ -61,18 +61,12 @@ PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 closeAtEnd()
 
-// stage: 'prev' 只套上一版；'new' 再套本次修正
 async function boot(stage = 'new') {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active');
     create table relay.messages(id uuid primary key default gen_random_uuid(), from_node text, from_agent text, to_node text, to_agent text, body text);
-    insert into relay.nodes values ('N1', gen_random_uuid(), 'active');`)
-  await db.exec(base.replace(/create extension if not exists pg_cron;[\s\S]*?\$\$\);\n/, ''))
-  await db.exec(`alter function public.irori_relay_partner_sync(text, jsonb) rename to ${CORE}`)
-  await db.exec(prev)
-  if (stage === 'new') await db.exec(mig)
-  return db
+    insert into relay.nodes values ('N1', gen_random_uuid(), 'active');`, base.replace(/create extension if not exists pg_cron;[\s\S]*?\$\$\);\n/, ''), `alter function public.irori_relay_partner_sync(text, jsonb) rename to ${CORE}`, prev, ...(stage === 'new' ? [mig] : [])]
+  return track(await PGlite.after(steps))
 }
 const sync = async (db, ws) => (await db.query(`select public.${CORE}($1, $2::jsonb) r`, ['N1', JSON.stringify(ws)])).rows[0].r
 const S1 = 'sess-0001-aaaa', S2 = 'sess-0002-bbbb'
