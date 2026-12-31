@@ -4,11 +4,11 @@ export async function fakeRelay(answers = {}) {
   const calls = []
   const server = http.createServer((req, res) => {
     let raw = ''
-    req.on('data', x => (raw += x)); req.on('end', () => {
+    req.on('data', x => (raw += x)); req.on('end', async () => {
       const url = new URL(req.url, 'http://x'), action = url.searchParams.get('action') ?? url.pathname.split('/').pop()
       const call = { action, body: raw ? JSON.parse(raw) : null, query: Object.fromEntries(url.searchParams) }
       calls.push(call)
-      const [status, body] = answers[action]?.(call, calls) ?? [200, action === 'inbox' ? { messages: [] } : {}]
+      const [status, body] = await answers[action]?.(call, calls) ?? [200, action === 'inbox' ? { messages: [] } : {}]
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
     })
   })
