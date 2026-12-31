@@ -583,6 +583,7 @@
   "ops.codex_no_model": "這是 Codex 視窗，切換模型還沒開放",
   "ops.codex_offline": "這個 Codex 視窗已離線，要先喚醒才能「{action}」",
   "partner.background_lost": "{name} 還在背景做的事停掉了，沒有做完。要的話請再交代一次。",
+  "partner.background_tasks": "背景工作 {count} 件",
   "partner.cloud_no_slash": "雲端夥伴不會執行「/{command}」這種指令，請改用一般的話說。",
   "partner.cloud_offline": "雲端夥伴現在不在線",
   "partner.cloud_unread": "讀不到",
