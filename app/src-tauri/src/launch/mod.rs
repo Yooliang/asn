@@ -33,6 +33,7 @@ pub(crate) mod prefs;
 pub(crate) mod profiles;
 pub(crate) mod remote_control;
 pub(crate) mod claude_screen;
+pub(crate) mod menu_screen;
 #[cfg_attr(not(all(term_host, not(test))), allow(dead_code))]
 pub(crate) mod auto_continue;
 #[cfg(test)]
@@ -64,6 +65,7 @@ pub(crate) mod progress;
 mod progress_tests;
 pub(crate) mod window_launch;
 pub mod auto_resume;
+pub mod logout_list;
 #[cfg_attr(not(desktop), allow(dead_code))]
 pub(crate) mod exit_class;
 pub mod mux_watch;
