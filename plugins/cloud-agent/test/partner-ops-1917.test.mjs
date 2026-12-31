@@ -5,6 +5,7 @@ import path from 'node:path'
 import http from 'node:http'
 import { spawn } from 'node:child_process'
 import { cleanEnv, install, pollSource, runNode, runPython, sleep, tmp } from './_helpers.mjs'
+import { linesOf } from './_ledger-world.mjs'
 import { realBackend } from './_real_backend.mjs'
 import { closeAtEnd } from '../../../supabase/test/_pglite_close.mjs'
 import { CLD, U2, get, phone, post, skip } from '../../../supabase/test/_retry_world.mjs'
@@ -80,14 +81,16 @@ for (const [file, start] of Object.entries(RUNNERS)) {
   })
 
   test(`${file} 對真後台：改名還是同一位，群組跟著改、舊的點名不重來、重開後與用舊名字叫都對`, { skip }, async () => {
-    const inbox = () => fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(x => JSON.parse(x)).filter(m => m.room === room)
+    const inbox = () => linesOf(path.join(d, 'inbox.jsonl')).filter(m => m.room === room)
     let partner, room
     await start(async round => {
       [partner] = await online(round)
       room = (await w.ok('group_create', post(phone, { name: '改名', ai: [`${CLD}~小雲`] }))).id
+      fs.appendFileSync(path.join(d, 'inbox.jsonl'), '')
+      assert.deepEqual(inbox(), [], '信箱檔剛建好、還沒寫進信，也讀得了')
       await w.ok('room_post', post(phone, { room, body: `@${NAME} 舊的事` }))
       await round()
-      await until('收到舊的點名', () => fs.existsSync(path.join(d, 'inbox.jsonl')) && inbox().length === 1)
+      await until('收到舊的點名', () => inbox().length === 1)
       await report('limit', '--login')
       const row = await answered(round, 'rename', partner, { new_name: '小雨' })
       assert.deepEqual([row.status, row.result], ['ok', { new_name: '小雨' }])
