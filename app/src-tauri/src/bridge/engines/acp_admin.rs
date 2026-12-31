@@ -53,9 +53,6 @@ pub trait AcpAdmin: Send + Sync {
     fn compact_wins(&self) -> Vec<crate::bridge::compact::Win> {
         vec![]
     }
-    fn in_the_middle(&self, _session: &str) -> bool {
-        false
-    }
 }
 
 pub struct Slot {
@@ -590,11 +587,6 @@ impl AcpAdmin for AcpAdminImpl {
     fn compact_wins(&self) -> Vec<crate::bridge::compact::Win> {
         let all: Vec<WorkerHandle> = self.workers.lock().unwrap().iter().map(|s| s.handle.clone()).collect();
         all.iter().filter_map(|w| w.compact_win()).collect()
-    }
-
-    fn in_the_middle(&self, session: &str) -> bool {
-        let found = self.workers.lock().unwrap().iter().find(|s| s.handle.session_id() == session).map(|s| s.handle.clone());
-        found.is_some_and(|w| w.in_the_middle())
     }
 }
 

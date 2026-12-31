@@ -1,4 +1,4 @@
-use super::{Ctx, Quota, Win, QUOTA_STALE_MS};
+use super::{Ctx, Own, Quota, Win, QUOTA_STALE_MS};
 use crate::bridge::engines::acp_worker::Worker;
 use crate::bridge::roster::usage_pct;
 use serde_json::Value;
@@ -22,16 +22,12 @@ fn own_quota(engine: &str, now_ms: i64) -> Quota {
 }
 
 impl Worker {
-    pub(crate) fn in_the_middle(&self) -> bool {
-        self.ready_to_hand_over().is_err() || self.still_going()
-    }
-
     pub(crate) fn compact_win(&self) -> Option<Win> {
         let c = self.compacted()?;
         let cfg = self.cfg();
         let context = self.context_usage().and_then(|(used, size)| usage_pct(used, size?)).map(|pct| Ctx { pct, at: c.read_ms });
-        let own_quota = Some(own_quota(&cfg.roster_engine, crate::heartbeat::now_ms() as i64));
-        Some(Win { sid: self.session_id(), name: cfg.name.clone(), count: c.times, custom_config: false, context, last_compact_ms: c.last_ms, own_quota })
+        let own = Some(Own { quota: own_quota(&cfg.roster_engine, crate::heartbeat::now_ms() as i64), busy: self.ready_to_hand_over().is_err() || self.still_going() });
+        Some(Win { sid: self.session_id(), name: cfg.name.clone(), count: c.times, custom_config: false, context, last_compact_ms: c.last_ms, own })
     }
 }
 

@@ -348,7 +348,7 @@ impl PartnerOps {
                         None => st.custom_why.remove(sid),
                     };
                     let context = roster::read_mod_context(&self.dirs.status, sid, self.env.now_ms()).map(|(pct, at)| compact::Ctx { pct, at });
-                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms, own_quota: None })
+                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms, own: None })
                 }
                 Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, PARTNER_NAME_MAX), clean(&e.to_string(), 80))),
             }
@@ -385,11 +385,11 @@ impl PartnerOps {
         let patrol = tokio::task::spawn_blocking(move || {
             let wins = me.compact_scan();
             let near = |w: &Win| compact::round_of(w.count) >= n;
-            let (quota, quota_why) = if wins.iter().any(|w| near(w) && w.own_quota.is_none()) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
+            let (quota, quota_why) = if wins.iter().any(|w| near(w) && w.own.is_none()) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
             let mut st = me.compact.lock().unwrap_or_else(|e| e.into_inner());
             st.flag_recompressed(&wins);
             let prev = std::mem::take(&mut st.reasons);
-            for w in wins.iter().filter(|w| near(w) && w.own_quota.is_none()) {
+            for w in wins.iter().filter(|w| near(w) && w.own.is_none()) {
                 let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone() };
                 if let Some(r) = why {
                     if r == compact::REASON_WEEKLY_ONLY && prev.get(&w.sid) != Some(&r) {
@@ -455,7 +455,7 @@ impl PartnerOps {
         let partner_id = self.partner_of_session(&sid).map(|p| p.to_string()).unwrap_or_default();
         let name = shown.to_string();
         let asked = if auto { None } else { self.compact.lock().unwrap_or_else(|e| e.into_inner()).replies.remove(&sid) }.unwrap_or_default();
-        let working = auto && self.acp_admin().is_some_and(|a| a.in_the_middle(&sid));
+        let working = auto && self.acp_admin().is_some_and(|a| a.compact_wins().iter().any(|w| w.sid == sid && w.own.as_ref().is_some_and(|o| o.busy)));
         let Some(turn) = (!working).then(|| self.turn_guard(lock_key(&partner_id))).flatten() else {
             self.log.line(&format!("compact: 「{}」{}，這次先不交接", clean(&name, PARTNER_NAME_MAX), if working { "手上還有事" } else { "正在處理另一個操作" }));
             let flush = {
