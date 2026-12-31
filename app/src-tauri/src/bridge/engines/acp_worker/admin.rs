@@ -71,6 +71,7 @@ pub struct WorkerSnapshot {
     pub status: &'static str,
     pub has_session: bool,
     pub load_session: Option<bool>,
+    pub compactions: Option<u64>,
 }
 
 impl Worker {
@@ -98,6 +99,17 @@ impl Worker {
             },
             has_session: !self.i.store.get(cfg).is_empty(),
             load_session: d.as_ref().and_then(|d| d.load_session()),
+            compactions: {
+                if let Some(d) = d.as_ref() {
+                    self.flush_compactions(d);
+                }
+                let driver_sid = d.as_ref().map(|d| d.session_id()).unwrap_or_default();
+                let stored = self.i.store.compactions(cfg).filter(|(sid, _)| *sid == self.i.store.get(cfg) && (driver_sid.is_empty() || *sid == driver_sid)).map(|(_, n)| n);
+                match (d.as_ref().and_then(|d| d.compactions()), stored) {
+                    (Some(a), Some(b)) => Some(a.max(b)),
+                    (a, b) => a.or(b),
+                }
+            },
         }
     }
 
@@ -317,8 +329,9 @@ impl Worker {
         Ok((pid, true, saved))
     }
 
-    fn save_model(&self, file: &Path, model: &str) -> bool {
+    pub(super) fn save_model(&self, file: &Path, model: &str) -> bool {
         self.end_model_trial();
+        self.forget_missed_model();
         match self.record_model(file, model) {
             Ok(_) => true,
             Err(e) => {

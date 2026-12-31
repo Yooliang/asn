@@ -1,0 +1,98 @@
+ja 新しいパスワード: hunter2 ⟶ hunter2
+ja 秘密鍵：swordfish ⟶ swordfish
+ja 認証コードは 4821 ⟶ 4821
+ja トークン: swordfish ⟶ swordfish
+ja PINは 4821 ⟶ 4821
+ja パスワードを入力してください:\nswordfish ⟶ swordfish
+ko 새 비밀번호: hunter2 ⟶ hunter2
+ko 비밀 키: swordfish ⟶ swordfish
+ko 인증 코드는 4821 ⟶ 4821
+ko 토큰: swordfish ⟶ swordfish
+ko 암호를 입력하세요:\nswordfish ⟶ swordfish
+es Nueva contraseña: hunter2 ⟶ hunter2
+es contraseña: hunter2 ⟶ hunter2
+es Clave de API: swordfish ⟶ swordfish
+es Su código de verificación es 4821 ⟶ 4821
+es Credencial: swordfish ⟶ swordfish
+es Introduzca su contraseña:\nswordfish ⟶ swordfish
+fr Mot de passe : hunter2 ⟶ hunter2
+fr Clé d’accès : swordfish ⟶ swordfish
+fr Votre code de vérification est 4821 ⟶ 4821
+fr Jeton : swordfish ⟶ swordfish
+fr Saisissez votre mot de passe :\nswordfish ⟶ swordfish
+de Neues Passwort: hunter2 ⟶ hunter2
+de API-Schlüssel: swordfish ⟶ swordfish
+de Ihr Bestätigungscode lautet 4821 ⟶ 4821
+de Zugangsdaten: swordfish ⟶ swordfish
+de Bitte Kennwort eingeben:\nswordfish ⟶ swordfish
+pt Senha: hunter2 ⟶ hunter2
+pt Palavra-passe: hunter2 ⟶ hunter2
+pt Chave de acesso: swordfish ⟶ swordfish
+pt O código de verificação é 4821 ⟶ 4821
+pt Credenciais: swordfish ⟶ swordfish
+pt Digite a senha:\nswordfish ⟶ swordfish
+it Frase segreta: hunter2 ⟶ hunter2
+it Chiave privata: swordfish ⟶ swordfish
+it Il codice di verifica è 4821 ⟶ 4821
+it Credenziali: swordfish ⟶ swordfish
+it Inserisci il codice di recupero:\nswordfish ⟶ swordfish
+ru Новый пароль: hunter2 ⟶ hunter2
+ru Закрытый ключ: swordfish ⟶ swordfish
+ru Код подтверждения: 4821 ⟶ 4821
+ru Токен: swordfish ⟶ swordfish
+ru Введите пароль:\nswordfish ⟶ swordfish
+vi Mật khẩu: hunter2 ⟶ hunter2
+vi Khóa bí mật: swordfish ⟶ swordfish
+vi Mã xác minh là 4821 ⟶ 4821
+vi Mã thông báo: swordfish ⟶ swordfish
+vi Nhập mật khẩu:\nswordfish ⟶ swordfish
+vi Mat khau: hunter2 ⟶ hunter2
+vi Ma xac nhan: 4821 ⟶ 4821
+th รหัสผ่าน: hunter2 ⟶ hunter2
+th คีย์ส่วนตัว: swordfish ⟶ swordfish
+th รหัสยืนยันคือ 4821 ⟶ 4821
+th โทเค็น: swordfish ⟶ swordfish
+th ป้อนรหัสผ่าน:\nswordfish ⟶ swordfish
+id Kata sandi: hunter2 ⟶ hunter2
+id Kunci akses: swordfish ⟶ swordfish
+id Kode verifikasi adalah 4821 ⟶ 4821
+id Kredensial: swordfish ⟶ swordfish
+id Masukkan kata sandi:\nswordfish ⟶ swordfish
+tr Yeni şifre: hunter2 ⟶ hunter2
+tr PAROLANIZ: hunter2 ⟶ hunter2
+tr Gizli anahtar: swordfish ⟶ swordfish
+tr Doğrulama kodu: 4821 ⟶ 4821
+tr Belirteç: swordfish ⟶ swordfish
+tr Şifrenizi girin:\nswordfish ⟶ swordfish
+tr Sifre: hunter2 ⟶ hunter2
+pl Nowe hasło: hunter2 ⟶ hunter2
+pl Klucz prywatny: swordfish ⟶ swordfish
+pl Kod weryfikacyjny jest 4821 ⟶ 4821
+pl Poświadczenia: swordfish ⟶ swordfish
+pl Podaj hasło:\nswordfish ⟶ swordfish
+others Wachtwoord: hunter2 ⟶ hunter2
+others Συνθηματικό: hunter2 ⟶ hunter2
+others كلمة المرور: hunter2 ⟶ hunter2
+others סיסמה: hunter2 ⟶ hunter2
+others पासवर्ड: hunter2 ⟶ hunter2
+others Lösenord: hunter2 ⟶ hunter2
+others Heslo: hunter2 ⟶ hunter2
+others Kodeord: hunter2 ⟶ hunter2
+others Parool: hunter2 ⟶ hunter2
+others Paswoord: hunter2 ⟶ hunter2
+others Zaporka: hunter2 ⟶ hunter2
+others Zaporku: hunter2 ⟶ hunter2
+others Zaporke: hunter2 ⟶ hunter2
+others Sleutel: swordfish ⟶ swordfish
+others Toegangscode: 4821 ⟶ 4821
+others Nyckel: swordfish ⟶ swordfish
+others Engangskode: 4821 ⟶ 4821
+others Avain: swordfish ⟶ swordfish
+others Avaimen: swordfish ⟶ swordfish
+others Avaimet: swordfish ⟶ swordfish
+others Tunnusluku: 4821 ⟶ 4821
+others Kulcs: swordfish ⟶ swordfish
+others Kulcsot: swordfish ⟶ swordfish
+others Kulcsa: swordfish ⟶ swordfish
+others Cheie: swordfish ⟶ swordfish
+others Cod de verificare: 4821 ⟶ 4821

@@ -575,6 +575,8 @@ mod setup;
 mod open;
 mod read;
 mod port_impl;
+#[cfg(test)]
+mod agent_rows;
 mod lookup;
 mod open_wait;
 mod partner_menu;
