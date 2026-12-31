@@ -1,6 +1,7 @@
 use super::term::PhoneOffer;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
+use std::future::Future;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -122,22 +123,22 @@ pub fn add_to(data_dir: &Path, offer: &PhoneOffer, lang: Option<&str>, body: &mu
     crate::rt::spawn(async move {
         let got = match others::ask_other_devices(&screen).await {
             Some(reading) => Some(reading),
-            None => read_here(&dir, &screen).await,
+            None => read_here(&dir, screen.clone()).await,
         };
         READINGS.lock().unwrap_or_else(|e| e.into_inner()).finish(&screen, got);
     });
 }
 
-async fn read_here(data_dir: &Path, screen: &Screen) -> Option<Reading> {
-    read_with_claude(data_dir, screen).await.inspect_err(|why| elog!("[ASN] screen reading failed: {why}")).ok()
+async fn read_here(data_dir: &Path, screen: Screen) -> Option<Reading> {
+    read_with_claude(data_dir, &screen).await.inspect_err(|why| elog!("[ASN] screen reading failed: {why}")).ok()
 }
 
-async fn read_for_other(data_dir: &Path, screen: Screen) -> Option<Reading> {
-    let all = || READINGS.lock().unwrap_or_else(|e| e.into_inner());
+async fn read_for_other<R: Future<Output = Option<Reading>>>(readings: &Mutex<Readings>, screen: Screen, read: impl Fn(Screen) -> R) -> Option<Reading> {
+    let all = || readings.lock().unwrap_or_else(|e| e.into_inner());
     if !all().reserve(&screen, crate::auth::now_ms()) {
         return None;
     }
-    let got = read_here(data_dir, &screen).await;
+    let got = read(screen.clone()).await;
     all().finish(&screen, got.clone());
     got
 }

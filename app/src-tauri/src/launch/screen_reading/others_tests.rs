@@ -1,5 +1,5 @@
-use super::others::{answer_with, ask_with, asked_screen, sent, Backend, CAP, WAIT};
-use super::{Reading, Screen};
+use super::others::{answer_with, ask_with, asked_screen, caps, sent, when_rung, Backend, CAP};
+use super::{read_for_other, Reading, Readings, Screen, MAX_PER_HOUR};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -80,11 +80,13 @@ async fn _8930_沒有別台_問不到_讀不出來_對不上_等太久_都改用
         vec![Ok(json!({ "id": "a1" })), Ok(json!({ "status": "ready", "hash": "別的", "reading": reading() }))],
         vec![Ok(json!({ "id": "a1" })), Ok(json!({ "status": "ready", "hash": sent(&screen()).unwrap()["hash"], "reading": { "plain": "" } }))],
     ] {
+        let start = tokio::time::Instant::now();
         assert_eq!(ask(says).await.0, None);
+        assert!(start.elapsed().as_secs() < 5, "已經有答案就不等：{:?}", start.elapsed());
     }
     let start = tokio::time::Instant::now();
     assert_eq!(ask(vec![Ok(json!({ "id": "a1" }))]).await.0, None);
-    assert!(start.elapsed() >= WAIT && start.elapsed() < WAIT * 2, "{:?}", start.elapsed());
+    assert_eq!(start.elapsed().as_secs(), 40);
 }
 
 #[tokio::test]
@@ -118,4 +120,44 @@ fn _8930_可能還有密碼的畫面_也不送到別台() {
     let mut s = screen();
     s.text = "Password\nhunter2".into();
     assert_eq!(sent(&s), None);
+}
+
+fn set(on: bool) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(crate::settings::account_security::cache_path(dir.path()), json!({ "screen_reading": on }).to_string()).unwrap();
+    dir
+}
+
+#[tokio::test]
+async fn _8930_設定關著_沒登入_沒裝_claude_都不幫別台讀_也不說自己會讀() {
+    let read = |s: Screen| async move { Some(Reading { plain: s.lang, options: vec![] }) };
+    for (on, signed_in, has_claude) in [(true, true, true), (false, true, true), (true, false, true), (true, true, false)] {
+        let dir = set(on);
+        let far = Far::with(vec![Ok(json!({ "asks": [{ "id": "a1", "screen": sent(&screen()).unwrap()["screen"] }] }))]);
+        let all = on && signed_in && has_claude;
+        assert_eq!(when_rung(&far, dir.path(), signed_in, has_claude, read).await, usize::from(all));
+        assert_eq!(far.actions().is_empty(), !all, "不幫忙就連領都不領：{on} {signed_in} {has_claude}");
+        assert_eq!(caps(dir.path(), has_claude), (on && has_claude).then(|| json!({ "screen_read": 1 })));
+    }
+}
+
+#[tokio::test]
+async fn _8930_幫別台讀跟讀自己的算同一個次數上限() {
+    let readings = std::sync::Mutex::new(Readings::new());
+    let asked = RefCell::new(0);
+    let read = |s: Screen| {
+        *asked.borrow_mut() += 1;
+        async move { Some(Reading { plain: s.hash, options: vec![] }) }
+    };
+    let now = crate::auth::now_ms();
+    for i in 1..MAX_PER_HOUR {
+        let own = Screen { hash: format!("own-{i}"), ..screen() };
+        assert!(readings.lock().unwrap().reserve(&own, now));
+        readings.lock().unwrap().finish(&own, None);
+    }
+    let one = |id: &str| Screen { hash: id.into(), ..screen() };
+    assert_eq!(read_for_other(&readings, one("last"), read).await.unwrap().plain, "last");
+    assert_eq!(read_for_other(&readings, one("over"), read).await, None);
+    assert_eq!(*asked.borrow(), 1, "超過了就不問 AI");
+    assert!(!readings.lock().unwrap().reserve(&one("own"), now), "自己的也一起算滿了");
 }
