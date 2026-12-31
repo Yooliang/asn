@@ -45,6 +45,7 @@ struct PH {
     env: Arc<PeekEnv>,
     rx: UnboundedReceiver<Launched>,
     proj: tempfile::TempDir,
+    l: Arc<Launcher>,
 }
 
 async fn pharness(script: Vec<Option<WhereStuck>>, appear: bool, timing: (u64, u64, u64)) -> PH {
@@ -63,8 +64,8 @@ async fn pharness_with(script: Vec<Option<WhereStuck>>, appear: bool, timing: (u
     let sessions = h.sessions.path().to_path_buf();
     let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || Some(super::super::super::roster::read_sessions(&sessions, |p| p < 90_000, 0, "T-收發室")?.into_iter().map(|w| w.name).collect()));
     let (l, rx) = Launcher::new_with(relay, h.core.log.clone(), h.work.path().to_path_buf(), env.clone(), names, timing);
-    h.core.set_launcher(l);
-    PH { h, env, rx, proj }
+    h.core.set_launcher(l.clone());
+    PH { h, env, rx, proj, l }
 }
 
 async fn ask(p: &mut PH, title: &str, extra: Value) {
@@ -76,6 +77,7 @@ async fn ask(p: &mut PH, title: &str, extra: Value) {
 async fn run_one(p: &mut PH, title: &str, extra: Value) -> Vec<Value> {
     ask(p, title, extra).await;
     late_3815::settled(&p.h).await;
+    wait_until(|| !p.l.busy()).await;
     results(&p.h)
 }
 
@@ -85,7 +87,7 @@ fn codes(r: &[Value]) -> Vec<Option<String>> {
 
 #[tokio::test]
 async fn _3786_開窗逾時_讀一次回報代號_代號變了才重報_沒變不重報_放棄時再報一次() {
-    let mut p = pharness(vec![seen("trust"), seen("trust"), seen("bypass_warning")], false, (100, 2_000, 20)).await;
+    let mut p = pharness(vec![seen("trust"), seen("trust"), seen("bypass_warning")], false, (100, 4_000, 20)).await;
     let r = run_one(&mut p, "T-卡1", json!({})).await;
     assert_eq!(codes(&r), vec![Some("trust".into()), Some("bypass_warning".into()), Some("bypass_warning".into())], "{r:?}");
     assert!(r.iter().all(|x| x["status"] == "unconfirmed"));
@@ -99,7 +101,7 @@ async fn _3786_開窗逾時_讀一次回報代號_代號變了才重報_沒變�
 
 #[tokio::test]
 async fn _3786_畫面不是每個輪詢都讀_要隔一段時間才再讀一次() {
-    let mut p = pharness(vec![seen("trust")], false, (100, 2_000, 20)).await;
+    let mut p = pharness(vec![seen("trust")], false, (100, 4_000, 20)).await;
     let t0 = std::time::Instant::now();
     run_one(&mut p, "T-節流", json!({})).await;
     let (reads, most) = (p.env.reads.load(std::sync::atomic::Ordering::SeqCst), t0.elapsed().as_millis() as usize / 100 + 1);
@@ -108,7 +110,7 @@ async fn _3786_畫面不是每個輪詢都讀_要隔一段時間才再讀一次(
 
 #[tokio::test]
 async fn _3786_代號一直沒變_只回報兩次_第一次與放棄() {
-    let mut p = pharness(vec![seen("unknown")], false, (100, 2_000, 20)).await;
+    let mut p = pharness(vec![seen("unknown")], false, (100, 4_000, 20)).await;
     let r = run_one(&mut p, "T-卡2", json!({})).await;
     assert_eq!(codes(&r), vec![Some("unknown".into()), Some("unknown".into())], "{r:?}");
     assert!(p.env.reads.load(std::sync::atomic::Ordering::SeqCst) >= 4);

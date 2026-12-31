@@ -545,13 +545,8 @@ fn 孤兒清理_上一個橋被硬砍後留下的_worker_被收掉_別的程序�
     assert_eq!(std::fs::read_to_string(super::super::orphans::last_file(work.path())).unwrap(), std::process::id().to_string(), "記下自己的 pid");
 }
 
-// ================================================================================================
-// 遠端開視窗
-// ================================================================================================
 
-/// 假的本機設定與假視窗程式：start 之後過 appear_after 毫秒，在 sessions 資料夾寫出新視窗的 session 檔
 struct FakeEnv {
-    /// 摘要的 `models`（#2353）；Null＝不回報
     models: Value,
     sessions: PathBuf,
     allow: Vec<PathBuf>,
@@ -559,43 +554,27 @@ struct FakeEnv {
     appear: bool,
     fail_start: bool,
     config_err: Mutex<Option<String>>,
-    /// 設定裡多放 grok（背景）與 pi（視窗）
     extra_profiles: bool,
-    /// 背景夥伴排進佇列後引擎的處理結果（Some(Ok)＝記進名冊、Some(Err)＝記失敗、None＝沒人處理）
     bg_outcome: Option<Result<(), String>>,
-    /// 引擎的處理先卡住：true 的時候，假引擎不開始算它那 80 毫秒、也不記進名冊，由測試自己放開。
-    /// 測試要檢查「引擎還沒處理完的時候不能回報成功」時一定要用這個，不能靠假引擎的 80 毫秒計時（機器一忙，測試執行緒被卡過 80 毫秒就檢查不到「還沒處理完」）
     bg_hold: Arc<std::sync::atomic::AtomicBool>,
-    /// 排佇列時就失敗（缺執行檔、未授權資料夾…）
     enq_err: Option<String>,
     enqueued: Mutex<Vec<(String, String, String)>>,
-    /// 排佇列時帶進項目的型號（跟 enqueued 同一個順序）
     enqueued_models: Mutex<Vec<Option<String>>>,
-    /// 假工作者啟動成功：引擎記進名冊後，把項目帶的型號照固定編號鍵記下（真的工作者在驅動啟動成功時才寫）
     bg_worker_records: bool,
     started: Mutex<Vec<(String, String, String)>>,
-    /// start 時實際會執行的命令（取自本機設定，展開 {name} 後）
     commands: Mutex<Vec<(String, Vec<String>)>>,
-    /// 這台電腦上還活著、但名單快取裡沒有的同名視窗（#654）
     live: Vec<String>,
-    /// 這台 pi 列得出來的（提供者, 模型）（D2 #422）
     pi_list: Vec<(String, String)>,
-    /// start 收到的 pi 參數
     pi_args: Mutex<Vec<Vec<String>>>,
-    /// start 收到的型號（#2353）
     start_models: Mutex<Vec<Option<String>>>,
-    /// 這台 agy 列得出來的型號；None＝讀不到清單
     agy_list: Option<Vec<String>>,
-    /// 設定裡多放一個沒寫 engine 的自訂視窗設定（id＝custom）
     blank_engine: bool,
-    /// asn終端（#931）：設定裡放 gemini／grok；同意、終端服務、CLI 偵測三個條件可隨時切換；start_term 收到的（工具, 名稱, 資料夾）
-    term_profiles: bool, windowless: bool,   // windowless＝沒有視窗版（#2863 3c）
+    term_profiles: bool, windowless: bool,
     term_consent: std::sync::atomic::AtomicBool,
     term_active: std::sync::atomic::AtomicBool,
     term_cli: std::sync::atomic::AtomicBool,
     term_fail: bool,
     term_started: Mutex<Vec<(String, String, String)>>,
-    /// 讀畫面對各名字判斷的畫面代號（逾時訊息用）
     screens: Mutex<Vec<(String, &'static str)>>,
 }
 impl FakeEnv {
@@ -1088,7 +1067,6 @@ async fn 遠端開視窗_太久沒出現先回_unconfirmed_之後出現再補_ok
     assert_eq!((r[0]["status"].as_str(), r[0]["detail"].as_str()), (Some("unconfirmed"), Some(launcher::TRUST_HINT.as_str())));
     assert_eq!(r[1]["status"], "ok");
     assert_eq!(l.rx.recv().await.unwrap().name, "T-新1");
-    // 一直沒出現：放棄，不回 ok
     let mut g = lharness(|s, p| FakeEnv::with(s, p, |e| e.appear = false), (50, 2_000, 20)).await;
     let cwd = g.proj.path().to_path_buf();
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-新1", &cwd, json!({})));
