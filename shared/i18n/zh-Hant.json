@@ -123,6 +123,7 @@
   "device.unsorted_note": "未歸類：目前沒有收到它是哪個帳號的回報，所以帳號頁上看不到。請它重新閱讀 ASN 技能文件，照「自己補回報」那一節做；由其他雲端帶入的夥伴不用處理。",
   "device.unsorted_tag": "未歸類",
   "engine.codex_not_here": "這台找不到 codex；裝好之後會自動接上，不用重開",
+  "engine.service": "自訂服務",
   "err.agy_signature_unfinished": "agy 的數位簽章檢查沒有做完：{why}",
   "err.agy_step_usage": "agy 有一步的用量讀不懂，那一步沒有算進累積用量",
   "err.login_code.aborted": "送授權碼的過程中斷了，沒有確認有沒有送出",

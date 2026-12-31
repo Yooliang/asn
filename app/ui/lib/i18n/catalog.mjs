@@ -125,6 +125,7 @@ export const CATALOG = {
   "device.unsorted_note": { "zh-Hant": "未歸類：目前沒有收到它是哪個帳號的回報，所以帳號頁上看不到。請它重新閱讀 ASN 技能文件，照「自己補回報」那一節做；由其他雲端帶入的夥伴不用處理。", "en": "Unsorted: ASN hasn't been told which account this one uses, so it doesn't show on the accounts page. Ask it to read the ASN skill document again and follow the section on reporting its own account. Partners brought in by another cloud agent don't need this." },
   "device.unsorted_tag": { "zh-Hant": "未歸類", "en": "Unsorted" },
   "engine.codex_not_here": { "zh-Hant": "這台找不到 codex；裝好之後會自動接上，不用重開", "en": "Codex wasn't found on this computer. Once it's installed, ASN connects to it by itself, with no restart." },
+  "engine.service": { "zh-Hant": "自訂服務", "en": "Custom service" },
   "err.agy_signature_unfinished": { "zh-Hant": "agy 的數位簽章檢查沒有做完：{why}", "en": "Couldn't finish checking agy's digital signature: {why}" },
   "err.agy_step_usage": { "zh-Hant": "agy 有一步的用量讀不懂，那一步沒有算進累積用量", "en": "One agy step reported usage that can't be read, so it isn't in the running total" },
   "err.login_code.aborted": { "zh-Hant": "送授權碼的過程中斷了，沒有確認有沒有送出", "en": "Sending the code was interrupted, and it isn't clear whether it went through" },
