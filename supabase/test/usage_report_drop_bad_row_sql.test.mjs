@@ -65,14 +65,12 @@ const row = (n = 1, extra = {}) => ({ hour: H(n), input_tokens: 10 + n, cache_re
 
 // which：'old'＝只套舊定義；'new'＝舊＋新；'down'＝舊＋新＋回復檔
 async function boot(which = 'new') {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active');
     insert into relay.nodes(id) values ('N1');
-    insert into relay.nodes(id, status) values ('N2', 'revoked');`)
-  await db.exec(old)
-  if (which !== 'old') await db.exec(mig)
-  if (which === 'down') await db.exec(down)
+    insert into relay.nodes(id, status) values ('N2', 'revoked');`, old,
+    ...(which !== 'old' ? [mig] : []), ...(which === 'down' ? [down] : [])]
+  const db = track(await PGlite.after(steps))
   const report = async (rows, node = 'N1') => (await db.query('select public.asn_relay_usage_report($1,$2::jsonb) r', [node, JSON.stringify(rows)])).rows[0].r
   const stored = async () => (await db.query(`select to_char(hour at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') h, input_tokens::text i from relay.node_usage_hourly order by hour`)).rows.map(r => [r.h, Number(r.i)])
   return { db, report, stored }
