@@ -33,6 +33,7 @@ use std::sync::Mutex;
 mod busy;
 mod gauge;
 mod ledger;
+mod worker;
 use busy::Deferred;
 use gauge::{call_ready, Gauge, Seen};
 pub use ledger::{write_body, Ledger, Snapshot, LEDGER_FILE};
@@ -304,6 +305,7 @@ pub struct Win {
     pub context: Option<Ctx>,
     /// 最近一筆壓縮標記的時間（毫秒），沒壓縮過是 0：用量讀數要比它新才算數
     pub last_compact_ms: u64,
+    pub own_quota: Option<Quota>,
 }
 
 /// 通知信的種類（對應後台 compact_notice 的 kind）
@@ -489,7 +491,7 @@ impl Tracker {
                 continue;
             }
             // 這個視窗可能用自訂設定資料夾：額度不能代表它，當讀不到
-            let q = if w.custom_config { &Quota::Unknown } else { i.quota };
+            let q = if w.custom_config { &Quota::Unknown } else { w.own_quota.as_ref().unwrap_or(i.quota) };
             let verdict = judge(i.enabled, q, i.quota_used_pct);
             if verdict.is_ok() {
                 self.held.remove(&w.sid);

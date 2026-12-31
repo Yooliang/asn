@@ -43,6 +43,7 @@ pub struct AcpClient {
     meta: Arc<Mutex<SessionIdTable<MetaUsage>>>,
     left: Left,
     spent: Arc<Mutex<Tally>>,
+    packed: Packed,
 }
 
 #[derive(Clone)]
@@ -130,6 +131,8 @@ impl AcpClient {
         let (main2, aside) = (main.clone(), o.on_aside.clone());
         let spent: Arc<Mutex<Tally>> = Arc::default();
         let spent2 = spent.clone();
+        let packed = Packed::default();
+        let packed2 = packed.clone();
         let left = Left { chunks: chunks.clone(), said: Default::default(), tell: o.on_aside.clone() };
         let left2 = left.clone();
         let usage: Arc<Mutex<SessionIdTable<ContextRead>>> = Arc::new(Mutex::new(HashMap::new()));
@@ -160,6 +163,7 @@ impl AcpClient {
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         m2.lock().unwrap().entry(sid.clone()).or_default().from_update = true;
+                        packed2.read(&sid);
                         if store_usage(&mut u2.lock().unwrap(), sid, read) {
                             ulog(format!("ACP 內容用量不合理，名單先不顯示用量：{u}"));
                         }
@@ -171,6 +175,7 @@ impl AcpClient {
                     let sid = params.get("sessionId").and_then(Value::as_str).unwrap_or("");
                     if !sid.is_empty() && *main2.lock().unwrap() == sid {
                         spent2.lock().unwrap().noted(params);
+                        packed2.heard(sid, params);
                         let told = c2.lock().unwrap().entry(sid.to_string()).or_default().note(method, params);
                         told.into_iter().for_each(|a| aside(a));
                         left2.check();
@@ -212,7 +217,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, main, usage, meta, left, spent })
+        Ok(AcpClient { rpc, chunks, main, usage, meta, left, spent, packed })
     }
 
     pub fn pid(&self) -> u32 {
@@ -296,6 +301,7 @@ impl AcpClient {
         let (from_update, limit) = self.meta.lock().unwrap().get(sid).map_or((false, None), |m| (m.from_update, m.limit));
         if !from_update {
             if let Some(read) = usage_of_prompt(&r, limit) {
+                self.packed.read(sid);
                 store_usage(&mut self.usage.lock().unwrap(), sid.to_string(), read);
             }
         }
@@ -330,6 +336,9 @@ impl AcpClient {
     pub fn context_read(&self, sid: &str) -> ContextRead {
         self.usage.lock().unwrap().get(sid).copied().unwrap_or(ContextRead::Unheard)
     }
+    pub fn compacted(&self, sid: &str) -> Option<Compacted> {
+        self.packed.of(sid)
+    }
     pub fn take_spent(&self) -> Option<Spent> {
         self.spent.lock().unwrap().take()
     }
@@ -337,6 +346,7 @@ impl AcpClient {
         self.chunks.lock().unwrap().retain(|k, _| k == sid);
         self.usage.lock().unwrap().retain(|k, _| k == sid);
         *self.spent.lock().unwrap() = Tally::default();
+        self.packed.keep_only(sid);
         self.meta.lock().unwrap().retain(|k, _| k == sid);
     }
     pub fn lost(&self) -> Vec<String> {
@@ -349,9 +359,14 @@ impl AcpClient {
 
 const PLAN_READY: &str = "x.ai/exit_plan_mode";
 
+mod compacted;
+pub use compacted::Compacted;
+use compacted::Packed;
 mod turn_spent;
 pub use turn_spent::Spent;
 use turn_spent::Tally;
+#[cfg(test)]
+mod compacted_tests;
 #[cfg(test)]
 mod left_tests;
 #[cfg(test)]

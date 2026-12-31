@@ -10,6 +10,7 @@ pub struct Asides {
     now: Option<Job>,
     unsaid: Option<Job>,
     open: Vec<String>,
+    going: bool,
 }
 
 pub fn stopped_text(shown: &str) -> String {
@@ -23,6 +24,9 @@ impl Asides {
     pub fn now(&self) -> Option<Job> {
         self.now.clone()
     }
+    pub fn still_going(&self) -> bool {
+        self.going
+    }
     pub fn settle(&mut self, answered: bool) -> Option<Job> {
         self.unsaid.take().filter(|_| answered)
     }
@@ -35,6 +39,10 @@ impl super::St {
 }
 
 impl Worker {
+    pub fn still_going(&self) -> bool {
+        self.st.lock().unwrap().asides.still_going()
+    }
+
     pub(super) fn tell_stopped(&self, job: &Job) {
         let text = stopped_text(self.i.cfg.name.as_str());
         if self.i.events.send(EngineEvent::Later { from: self.i.cfg.name.clone(), id: job.id.clone(), text }).is_err() {
@@ -87,6 +95,7 @@ impl Worker {
                         open.push(j.id);
                     }
                 }
+                s.asides.going = !tasks.is_empty();
                 let before = std::mem::replace(&mut s.asides.open, open.clone());
                 before.iter().filter(|id| !open.contains(id)).for_each(|id| self.tell_open(id, false));
                 open.iter().filter(|id| !before.contains(id)).for_each(|id| self.tell_open(id, true));
@@ -101,6 +110,7 @@ impl Worker {
                 s.asides.tasks.retain(|(t, _)| !tasks.contains(t));
                 let (shut, open): (Vec<String>, Vec<String>) = std::mem::take(&mut s.asides.open).into_iter().partition(|id| told.iter().any(|j| j.id == *id));
                 s.asides.open = open;
+                s.asides.going = false;
                 let current = s.running_job.as_ref().map(|r| r.id.clone());
                 let (mine, others): (Vec<Job>, Vec<Job>) = told.into_iter().partition(|j| Some(&j.id) == current.as_ref());
                 s.asides.unsaid = mine.into_iter().next().or(s.asides.unsaid.take());

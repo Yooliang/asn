@@ -55,6 +55,7 @@ async fn _1917_acp_寫交接用原本那段對話_等的時候進來的信交給
     let (a2, ask) = (admin.clone(), format!("@@GATE {}", gate.display()));
     let writing = tokio::spawn(async move { write(&a2, "Gemini", &ask).await });
     until_busy(&admin, "Gemini").await;
+    assert!(admin.0.in_the_middle(&old), "正在做一輪");
     h.put_pull(to_agent(2, "Gemini", "等的時候來的")).await;
     assert_eq!(admin.stop("Gemini").unwrap_err(), "它正在寫交接，寫完會自己換班；不想等就先按「停下這一輪」");
     std::fs::write(&gate, "").unwrap();

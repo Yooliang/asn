@@ -50,6 +50,12 @@ pub trait AcpAdmin: Send + Sync {
     fn adopt(&self, _session_id: &str, _cwd: &str) -> Result<Value, String> {
         Err("沒有可以接手的 Grok 工作者設定".into())
     }
+    fn compact_wins(&self) -> Vec<crate::bridge::compact::Win> {
+        vec![]
+    }
+    fn in_the_middle(&self, _session: &str) -> bool {
+        false
+    }
 }
 
 /// 工作者清單的一位：以固定編號鍵認人；`name` 是顯示名，也是寄信的收件地址（改名＝整筆換掉）
@@ -580,6 +586,16 @@ impl AcpAdmin for AcpAdminImpl {
         }
         let _ = env.events.send(EngineEvent::RosterChanged("acp"));
         Ok(json!({ "kind": "adopt", "name": name, "already": false }))
+    }
+
+    fn compact_wins(&self) -> Vec<crate::bridge::compact::Win> {
+        let all: Vec<WorkerHandle> = self.workers.lock().unwrap().iter().map(|s| s.handle.clone()).collect();
+        all.iter().filter_map(|w| w.compact_win()).collect()
+    }
+
+    fn in_the_middle(&self, session: &str) -> bool {
+        let found = self.workers.lock().unwrap().iter().find(|s| s.handle.session_id() == session).map(|s| s.handle.clone());
+        found.is_some_and(|w| w.in_the_middle())
     }
 }
 
