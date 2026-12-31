@@ -280,6 +280,25 @@ fn scan_tail<T>(rollout: &Path, chunk: usize, max_bytes: u64, needle: &str, pars
     None
 }
 
+pub const ALLOW_FULL_ACCESS: &str = "ASN_CODEX_ALLOW_FULL_ACCESS";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoOutsideWords {
+    Unread,
+    FullAccess,
+}
+
+pub fn takes_outside_words(rollout: Option<&Path>, allow_full: bool) -> Result<(), NoOutsideWords> {
+    if allow_full {
+        return Ok(());
+    }
+    match rollout.and_then(|p| read_policy(p, 1 << 20, 64 << 20)) {
+        None => Err(NoOutsideWords::Unread),
+        Some(p) if is_full_access(&p) => Err(NoOutsideWords::FullAccess),
+        Some(_) => Ok(()),
+    }
+}
+
 pub fn is_full_access(p: &Policy) -> bool {
     matches!(p.sandbox.as_str(), "danger-full-access" | "external-sandbox" | "externalSandbox" | "dangerFullAccess")
 }
