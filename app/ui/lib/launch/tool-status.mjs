@@ -1,7 +1,4 @@
-// 設定頁「已安裝的工具」每一列的狀態文字（#1548 ④）：版本是不是最新、登入狀態。純邏輯，node 與瀏覽器都能跑。
-// 資料來自後端 ai_cli_status（只看各 CLI 自己的狀態指令與官方版本網址，不讀任何憑證檔）。
-// 登入的字沿用設備頁那一套（device-state.mjs 的 STATE／STATE_TEXT／SHORT_TEXT），不另寫一份。
-// 原則：查不到就說「暫時查不到」，絕不把查不到當成「過期」或「已是最新版」。
+import { t } from '../i18n/t.mjs'
 import { STATE, STATE_TEXT, SHORT_TEXT } from '../device/device-state.mjs'
 
 export const TOOL_STATUS_TEXT = Object.freeze({
@@ -32,6 +29,7 @@ export function toolStatusView(status, loading = false) {
     : { kind: 'unknown', text: TOOL_STATUS_TEXT.latestUnknown }
   const login = status.login === 'in' ? { kind: 'in', text: loggedInText(Number(status.login_count) || 0) }
     : status.login === 'out' ? { kind: 'out', text: STATE_TEXT[STATE.LOGGED_OUT] }
+    : status.login === 'not_needed' ? { kind: 'unknown', text: t('launch.login_not_needed') }
     : { kind: 'unknown', text: TOOL_STATUS_TEXT.loginUnknown }
   return { latest, login }
 }

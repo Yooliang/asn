@@ -48,8 +48,7 @@ const T2 = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
 const LAUNCHER = '{"profiles":[{"id":"claude"}],"cwd_allow":["x"]}'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', owner_user uuid, name text, launcher jsonb, bell_topic text, last_seen_at timestamptz default now());
     create table relay.partners(partner_id text primary key, tenant_id uuid, node text, current_name text, current_session text, engine text, updated_at timestamptz default now());
     create table relay.partner_names(partner_id text, name text, renamed_at timestamptz default now());
@@ -80,8 +79,8 @@ async function boot() {
       ('p_00000000000000000004','舊名', now() - interval '2 days'), ('p_00000000000000000004','更舊', now() - interval '9 days');
     insert into relay.roster(node, name, engine) values ('H','小文','claude'), ('H','小武','claude'), ('H','H-ASN','asn'), ('H','家用收發室',null),
       ('C','小乙','claude'), ('X','別人','claude'), ('Y','他的','claude');
-    insert into relay.roster(node, name, engine, seen_at) values ('H','舊的','claude', now() - interval '10 minutes');`)
-  await db.exec(sql)
+    insert into relay.roster(node, name, engine, seen_at) values ('H','舊的','claude', now() - interval '10 minutes');`, sql]
+  const db = track(await PGlite.after(steps))
   const one = async (text, args) => (await db.query(text, args)).rows[0]
   const op = async (o = {}) => (await one('select public.irori_relay_partner_op($1,$2,$3,$4,$5,$6,$7,$8) r',
     [o.actor ?? 'P', o.user === undefined ? U1 : o.user, o.node ?? 'H', o.name ?? '小文', o.op ?? 'close', o.new_name ?? null, o.model ?? null, o.note ?? null])).r
