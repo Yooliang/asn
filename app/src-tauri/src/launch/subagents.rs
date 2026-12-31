@@ -189,15 +189,34 @@ fn started_at(pid: u32) -> i64 {
     crate::heartbeat::process_started_ms(pid).and_then(|t| i64::try_from(t).ok()).unwrap_or(0)
 }
 
+fn pi_tasks(home: &Path, pid: u32, now_ms: u64, started: &dyn Fn(u32) -> Option<u64>) -> Option<Option<Vec<Running>>> {
+    let dir = crate::bridge::engines::pi::windows_dir(home);
+    let window = crate::bridge::engines::pi::read_windows(&dir, now_ms, |p| p == pid).into_iter().next()?;
+    if started(pid).is_none_or(|at| at > window.updated_at) {
+        return None;
+    }
+    let seen = crate::bridge::engines::pi::subagents_of(&dir, window.session_id.as_deref()?);
+    Some(seen.map(|all| all.into_iter().map(|(id, name)| Running { id, description: short(&name), kind: String::new() }).collect()))
+}
+
+fn pi_answer(home: &Path, pid: u32, now_ms: u64, started: &dyn Fn(u32) -> Option<u64>) -> Option<Value> {
+    Some(pi_tasks(home, pid, now_ms, started)?.map_or_else(|| none(false), listed))
+}
+
 pub fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
     if let Some(talk) = &req.codex_talk {
         return Ok(super::codex_open::agents::running(talk).map_or_else(|| none(false), listed));
+    }
+    if let Some(answer) = req.window.as_ref().and_then(|w| w.as_ref().ok()).and_then(|pid| pi_answer(&crate::identity::home_dir(), *pid, crate::heartbeat::now_ms(), &crate::heartbeat::process_started_ms)) {
+        return Ok(answer);
     }
     Ok(query_with(crate::claude_dirs::session_dirs(), req.window.and_then(Result::ok), alive, SystemTime::now(), started_at))
 }
 
 #[cfg(test)]
 mod background_tests;
+#[cfg(test)]
+mod pi_1918_tests;
 
 #[cfg(test)]
 mod tests {

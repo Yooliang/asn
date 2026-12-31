@@ -31,8 +31,7 @@ const T2 = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', owner_user uuid, name text);
     create table relay.partners(partner_id text, tenant_id uuid);
     create table relay.messages(id uuid primary key default gen_random_uuid(), tenant_id uuid, from_node text, from_agent text, to_node text, to_agent text,
@@ -43,8 +42,8 @@ async function boot() {
     create function public.asn_person_alias(p_user uuid) returns text language sql immutable as
       $$ select case when p_user is null then null else 'u:' || substr(md5('asn-person:' || p_user::text), 1, 12) end $$;
     insert into relay.nodes(id, tenant_id, owner_user, name) values
-      ('H','${T1}','${U1}','擁有者的家用機'), ('P','${T1}','${U1}','Oppo 手機'), ('W','${T1}','${U1}','公司機'), ('M','${T1}',null,'AI 機器'), ('X','${T2}','${U2}','別人');`)
-  await db.exec(sql)
+      ('H','${T1}','${U1}','擁有者的家用機'), ('P','${T1}','${U1}','Oppo 手機'), ('W','${T1}','${U1}','公司機'), ('M','${T1}',null,'AI 機器'), ('X','${T2}','${U2}','別人');`, sql]
+  const db = track(await PGlite.after(steps))
   const q = async (text, args) => (await db.query(text, args)).rows
   const alias = (await q('select public.asn_person_alias($1) a', [U1]))[0].a
   const hist = async (node, limit) => (await q('select public.asn_chat_history($1,$2,$3,$4,$5) r', [U1, node, 'M', '小文', limit ?? 100]))[0].r
