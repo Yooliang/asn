@@ -73,6 +73,22 @@ test('#9256 送不到、自己斷線、問了沒回：都標斷線；連回來�
   assert.equal(r.cuts.at(-1), true, '問到了卻沒有回')
 })
 
+test('#9256 步驟比「送到了」的回話先到：已經有回音，不標斷線', async () => {
+  let reply
+  const r = rig(() => new Promise(done => { reply = done }))
+  await r.start()
+  r.far.hear(news([raw()], true))
+  reply({ reached: true })
+  await spin()
+  await r.time.pass(29_000)
+  assert.deepEqual(r.cuts, [false])
+  await r.time.pass(2_000)
+  reply({ reached: true })
+  await spin()
+  await r.time.pass(9_000)
+  assert.deepEqual(r.cuts, [false, true], '下一次真的沒回，還是要標')
+})
+
 test('#9256 舊版的那台不會回：問兩次沒回就放慢，也不標斷線', async () => {
   const r = rig(async () => ({ reached: true }))
   await r.start()
