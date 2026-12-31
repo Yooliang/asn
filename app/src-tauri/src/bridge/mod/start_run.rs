@@ -115,8 +115,10 @@ pub fn start(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>) -> Result
     start_with(cfg, relay, anon_url, None)
 }
 
-/// 同 [`start`]，launch_env 有值就接上遠端開視窗（第三段）
 pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, launch_env: Option<Arc<dyn LaunchEnv>>) -> Result<Running, StartError> {
+    for service in engines::service::configured(&cfg.engine_env, cfg.engines.as_deref()) {
+        service.check().map_err(StartError::Other)?;
+    }
     let lock = lock::BridgeLock::acquire(&cfg.work_dir, std::process::id(), lock::holder_alive(&cfg.work_dir)).map_err(|e| match e {
         lock::LockError::HeldBy(p) => StartError::HeldBy(p),
         lock::LockError::Io(m) => StartError::Other(format!("拿不到收信鎖：{m}")),

@@ -101,7 +101,11 @@ test('Bash 守門：只認真正的指令呼叫，引號／heredoc 裡的字不�
 
 test('外掛本體：asn_send 走 $.process.run、缺欄位不執行', { options: { asn_cli_path: 'C:/ASN/asn-cli.exe' } }, async ($, on) => {
   const ran: string[][] = []
-  on('tool.register', () => ({ value: { tool: 'mcp__asn__asn_send' } }) as never)
+  const named: string[] = []
+  on('tool.register', (_, e) => {
+    named.push((e as { name: string }).name)
+    return { value: { tool: `mcp__asn__${(e as { name: string }).name}` } } as never
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('process.run', (_, e) => {
     ran.push([...(e as { argv: string[] }).argv])
@@ -110,6 +114,7 @@ test('外掛本體：asn_send 走 $.process.run、缺欄位不執行', { options
   on('tool.call', () => ({ result: {} }))
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect([...named].sort()).toEqual(['asn_send', 'asn_set_note', 'asn_status', 'asn_who'])
   const denied = await $.tool.call({ tool: 'Bash', command: 'node send.mjs --to X --body hi' })
   expect(denied.deny).toContain('--reply')
   const ok = await $.tool.call({ tool: 'Bash', command: 'node send.mjs --to X --body hi --no-reply' })

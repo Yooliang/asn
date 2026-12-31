@@ -41,7 +41,7 @@ export const acctFoldProbeSource = ({ acctFold }) => `(async () => {
     await sleep(100);
     if (toggle(v).getAttribute('aria-expanded') === was) return { ok: false, why: v + ' 點列尾沒有展開或收合' };
     const labels = addsOf(v).map(x => x.textContent.trim()).join();
-    if (labels !== (v === 'gemini' ? '' : narrow ? '＋' : '＋一般設備,＋雲端代理')) return { ok: false, why: v + ' 標題列的鈕不對：' + labels };
+    if (labels !== (narrow ? '＋' : '＋一般設備,＋雲端代理')) return { ok: false, why: v + ' 標題列的鈕不對：' + labels };
     const now = head(v).getBoundingClientRect(), name = toggle(v).querySelector('b').getBoundingClientRect();
     for (const add of addsOf(v)) {
       const a = add.getBoundingClientRect(), label = add.textContent.trim();
