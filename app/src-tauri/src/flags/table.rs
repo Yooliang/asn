@@ -133,6 +133,7 @@ pub static FLAGS: &[Flag] = &[
     internal("ASN_LAUNCH_DIR", "—", "開視窗的工作目錄（父程序設給啟動腳本）", &["launch/local.rs"]).with_legacy(old!("LAUNCH_DIR")),
     internal("ASN_LAUNCH_STYLE", "—", "視窗樣式（父程序設給啟動腳本）", &["launch/local.rs"]).with_legacy(old!("LAUNCH_STYLE")),
     internal("ASN_PI_NAME", "—", "pi 視窗名（設給 pi 外掛）", &["launch/pi.rs"]),
+    internal("ASN_PI_LOGIN", "—", "這扇 pi 是登入視窗（設給 pi 外掛，開好就打好 /login）", &["launch/pi_login.rs"]),
     internal("ASN_OPENED_BY", "—", "這個終端視窗是哪個帳號開的（節點代號；開窗時放進窗格，每個窗格各給）", &["launch/config.rs"]),
     prod("ASN_OWN_WINDOWS", None, "關（設 1 開）", "同一台電腦換人登入時，只列、也只操作現在登入的人自己開的視窗，接回和新開的視窗也照這個算；要有終端服務才有作用；等 #9046（留住原本的節點）做好才打開", &["bridge/own_windows.rs"], Pin::Value("false")).typed(Typed::Exact1),
     internal("ASN_MUX_HEARTBEAT", "—", "心跳檔位置（設給自建 mux-server；舊版會忽略）", &["launch/mux.rs"]),

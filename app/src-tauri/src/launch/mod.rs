@@ -26,6 +26,8 @@ pub(crate) mod cwds;
 pub(crate) mod local;
 pub(crate) mod pretrust;
 pub(crate) mod pi;
+#[cfg(any(test, all(feature = "gui", desktop)))]
+pub(crate) mod pi_login;
 pub(crate) mod pi_models;
 pub(crate) mod pi_term;
 pub(crate) mod pi_setup;

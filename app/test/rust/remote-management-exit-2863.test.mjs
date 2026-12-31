@@ -24,6 +24,8 @@ const CALLERS = [
   'bridge/partner_ops.rs',
   'headless.rs',
   'device/headless_view_gate.rs',
+  'launch/pi_login.rs',
+  'lib/remote_setup.rs',
 ]
 
 const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
@@ -44,7 +46,7 @@ test('遠端管理有沒有開：「讀整份設定再取欄位」的寫法只�
   assert.deepEqual(chained, ['bridge/mod.rs'])
 })
 
-test('遠端管理有沒有開：六個讀者都經過唯一出口', () => {
+test('遠端管理有沒有開：每個讀者都經過唯一出口', () => {
   const prod = new Map(prodOf())
   for (const rel of CALLERS) assert.match(prod.get(rel), /\bremote_management_on\(/, rel)
 })
