@@ -354,9 +354,8 @@ impl OpsEnv for SystemOpsEnv {
         }
     }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
-        // 走收發室既有的投遞：寄一封給自己這台電腦、指定那個視窗的信，橋收到後照一般來信轉進視窗
         let body = json!({ "to_node": self.relay.node, "to_agent": to, "body": text, "from_agent": self.relay.window_name(), "expects_reply": false });
-        crate::rt::block_on(self.relay.api("send", Some(body))).map(|_| ())
+        crate::rt::block_on(crate::letter_post::post_letter(&*self.relay, crate::letter_post::Way::Old, body, &|_| {})).map(|_| ())
     }
     fn progress(&self, op_id: &str, detail: &str) -> Result<(), String> {
         crate::rt::block_on(self.relay.api("partner_op_progress", Some(json!({ "id": op_id, "detail": detail })))).map(|_| ())
@@ -617,13 +616,11 @@ pub(crate) struct CommandJob {
     pub window: String,
     pub command: String,
     pub args: String,
-    /// 寄件人（回信對象）
     pub from_node: String,
     pub from_agent: String,
-    /// 寄件人說明（給往來記錄看）
     pub sender: String,
-    /// 回信用的寄件視窗名（收發室）
     pub reply_from: String,
+    pub seat: Option<crate::letter_post::LetterSeat>,
 }
 
 pub(crate) struct PartnerOps {

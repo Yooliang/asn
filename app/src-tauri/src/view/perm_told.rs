@@ -13,6 +13,10 @@ struct One {
 #[derive(Debug, Default)]
 pub(crate) struct Told(RequestIdTable<One>);
 
+pub(crate) fn no_use_again(why: &str) -> bool {
+    why.ends_with("HTTP 404 not_found") || why.contains(" HTTP 400")
+}
+
 impl Told {
     pub(crate) fn keep(&mut self, id: &str, status: &str, detail: &str, now_ms: u64) {
         self.0.retain(|_, x| now_ms.saturating_sub(x.at_ms) < REQ_TTL_MS);
@@ -28,7 +32,7 @@ impl Told {
     }
 
     pub(crate) fn answered(&mut self, id: &str, reply: Result<serde_json::Value, String>) -> bool {
-        let lost = reply.err().filter(|e| !e.ends_with("HTTP 404 not_found") && !e.contains(" HTTP 400"));
+        let lost = reply.err().filter(|e| !no_use_again(e));
         if let Some(x) = self.0.get_mut(id) {
             x.arrived = lost.is_none();
             if let Some(why) = lost.as_ref().filter(|_| !std::mem::replace(&mut x.warned, true)) {

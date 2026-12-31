@@ -63,16 +63,16 @@ export default function (pi: ExtensionAPI) {
     name: 'asn_send',
     label: 'ASN 寄信',
     description:
-      '寄信給 ASN 收發室的成員或群組。寄給成員（to）一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。群組用 room（與 to 二選一，不計時）。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
+      '寄信給 ASN 收發室的成員或群組。寄給成員（to）一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。room 給群組編號（不計時）或一對一房間編號 dm-…（一樣要說 expects_reply），與 to 二選一。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
     promptSnippet: '寄 ASN 收發室信件（成員或群組）',
     promptGuidelines: [
       '用 asn_send 寄 ASN 信，不要在 bash 裡自己組寄信命令；寄給 to 時 expects_reply 必填。',
     ],
     parameters: Type.Object({
       to: Type.Optional(Type.String({ description: '成員代號或 節點/視窗名；與 room 二選一' })),
-      room: Type.Optional(Type.String({ description: '群組 id；與 to 二選一' })),
+      room: Type.Optional(Type.String({ description: '群組編號或一對一房間編號 dm-…；與 to 二選一' })),
       body: Type.Optional(Type.String({ description: '內文；只傳檔案時可以不給' })),
-      expects_reply: Type.Optional(Type.Boolean({ description: '寄給 to 時必填：true＝等回信、false＝只是告知' })),
+      expects_reply: Type.Optional(Type.Boolean({ description: '寄給 to 或一對一房間時必填：true＝等回信、false＝只是告知' })),
       reply_to: Type.Optional(Type.String({ description: '回信時帶被回的信件 id（uuid），選填' })),
       files: Type.Optional(Type.Array(Type.String(), { maxItems: MAX_FILES, description: '要一起傳的檔案，寫完整路徑，選填。照片 png、jpg、webp；檔案 pdf、txt、md、json、csv、zip、docx、xlsx、pptx' })),
     }),
