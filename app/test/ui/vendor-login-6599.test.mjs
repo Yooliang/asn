@@ -269,7 +269,9 @@ test('#6581 還沒安裝的那一列就算是預設那一家，也不會顯示�
   Object.assign(dlg.partnerDlg, { open: true, node: 'self', step: 2, vendor: '', profile: 'claude' })
   const v = await mount()
   try {
-    assert.equal(v.row('Claude').disabled, true)
+    assert.ok(v.row('Claude').classList.contains('off'))
+    await v.click(v.row('Claude'))
+    assert.equal(dlg.partnerDlg.vendor, '', '點了也選不起來')
     assert.ok(!v.row('Claude').classList.contains('on'))
   } finally { v.done(); await closeAll() }
 })
