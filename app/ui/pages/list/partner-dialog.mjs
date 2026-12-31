@@ -2,7 +2,7 @@ import { PI_VIA_READY } from '../../lib/core/flags.mjs'
 import { t } from '../../lib/i18n/t.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { launchSetupApi, modelsApi, piLocalApi } from './ops-transport.mjs'
-import { cliLoginApi } from '../../lib/core/tauri.mjs'
+import { cliLoginApi, linkApi } from '../../lib/core/tauri.mjs'
 import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
 import { cwdChoices, hasCwd, localCwds, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
@@ -21,6 +21,7 @@ import { autoRunFor, noVendorNote, signedInByCli, vendorCards } from '../../lib/
 import { PENDING_TEXT } from '../../lib/launch/remote-models.mjs'
 import { VENDOR_INSTALL_TEXT, VENDOR_LOGIN_TEXT, createVendorLogin } from '../../lib/launch/vendor-login.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
+import { GUIDE_VENDORS, guideSiteOf } from '../../lib/device/new-computer-guide.mjs'
 import { isCloudWithoutLaunchItems } from '../../lib/device/presence.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { caps } from '../../shells/current-shell.mjs'
@@ -149,7 +150,11 @@ export function startVendorLogin(m) {
   if (!vendorLoginGo(m)) return
   const local = partnerDlg.node === info.node
   const install = m.badge.kind === 'missing'
-  void vendorLogin.start(m, { node: partnerDlg.node, local, device: partnerDlg.deviceLabel, install, hint: install ? installHintOf(m) : '' })
+  void vendorLogin.start(m, { node: partnerDlg.node, local, device: partnerDlg.deviceLabel, install, hint: install ? installHintOf(m) : '', site: install ? guideSiteOf(m.id, platformOf(info.node)) : null })
+}
+export function openGuideSite(site) {
+  if (!GUIDE_VENDORS.some(v => v.url === site?.url)) return
+  linkApi.openLink(site.url).catch(e => console.info('[ASN] open site failed', String(e?.message ?? e)))
 }
 watch(() => [partnerDlg.open, partnerDlg.node, partnerDlg.step], () => vendorLogin.back())
 export const partnerInTermService = computed(() => launchInTermService({ local: partnerDlg.node === info.node, run: dlgAuto.value.run, termServerActive: bridge.termServerActive }))
