@@ -1,6 +1,4 @@
-//! 夥伴視窗停在登入逾時畫面（#1792）：通知本人手機。走 waiting_notice（kind=login，後台寫固定內文），
-//! 也不吃 ASN_WAIT_ALERT 開關。失敗只記 log，隔一分鐘再試。
-use super::super::login_alert::{login_window_text, LoginWin, LOGIN_FILE};
+use super::super::login_alert::{LoginWin, LOGIN_FILE};
 use super::*;
 
 const RETRY_MS: u64 = 60_000;
@@ -20,7 +18,9 @@ impl Core {
         if self.cfg.respond.is_some() || now < self.login_retry_at {
             return;
         }
-        let wins = self.login_wins(&Self::login_windows());
+        let mut wins = self.login_wins(&Self::login_windows());
+        let engines = self.engines.clone();
+        wins.extend(self.pi_logins.see(now, &self.roster, |sid| engines.as_ref()?.failed_provider("pi", sid)));
         self.login_notice_send(now, &wins).await;
     }
 
@@ -44,8 +44,7 @@ impl Core {
     pub(in crate::bridge) async fn login_notice_send(&mut self, now: u64, wins: &[LoginWin]) {
         for win in self.login_alerts.due(now, wins) {
             let name = win.name.clone();
-            let body = json!({ "window": login_window_text(&DisplayName::new(&name)), "kind": "login", "detail": Value::Null, "tool": Value::Null });
-            match self.relay.waiting_notice_ok(body).await {
+            match self.relay.waiting_notice_ok(win.body()).await {
                 Ok(v) => {
                     let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");
                     self.log.line(&format!("login-alert window={name} notify={notify}"));

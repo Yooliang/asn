@@ -12,6 +12,7 @@ import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
 import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { resolveTyped } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
+import { CATALOG } from '../i18n/catalog.mjs'
 
 export const REASON = {
   needLogin: '要先登入，才能替電腦開新夥伴',
@@ -192,6 +193,7 @@ export const modelUsedOf = (row, used = '') => {
 }
 export const NO_MODEL_REPORTED_TEXT = '（那台沒有回報實際使用的型號）'
 export const FAIL_PREFIX = '沒有啟動成功：'
+export const termUnnamed = row => row?.status === 'ok' && String(row.detail ?? '').includes(CATALOG['launch.term_unnamed_note']['zh-Hant'])
 export function launchProgressView(row, appeared, name = '', model = '', opts = {}) {
   const cs = row?.cancel_status
   if (cs === 'pending' || cs === 'taken') return { phase: 'cancelling', text: CANCEL_SENDING_TEXT, cancelState: 'pending' }
@@ -217,7 +219,7 @@ function launchProgressBase(row, appeared, name = '', model = '', { used = '', p
   }
   switch (row?.status) {
     case 'failed': return { phase: 'failed', text: `${FAIL_PREFIX}${friendlyDetail(row.detail)}` }
-    case 'ok': return { phase: 'waiting', text: actual ? `啟動好了（型號：${shown}），等新夥伴上線…` : '啟動好了，等新夥伴上線…' }
+    case 'ok': return termUnnamed(row) ? { phase: 'unnamed', text: friendlyDetail(row.detail) } : { phase: 'waiting', text: actual ? `啟動好了（型號：${shown}），等新夥伴上線…` : '啟動好了，等新夥伴上線…' }
     case 'unconfirmed': {
       const stuck = stuckFromRow(row)
       if (stuck) return { phase: 'waiting', text: stuckTextOf(stuck, name), stuck: stuck.code || 'unknown' }
