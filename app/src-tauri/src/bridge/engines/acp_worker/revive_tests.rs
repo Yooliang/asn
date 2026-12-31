@@ -298,3 +298,21 @@ async fn _9300_重開已經成功_上一次晚到的收尾不會把它標成不�
     assert_eq!(r.w.down_reply(), None, "已經開起來了，寄給它的信不該被退");
     assert_eq!(r.w.st.lock().unwrap().start_error, "");
 }
+
+#[tokio::test]
+async fn _9368_上一次還沒收尾就來信把它開起來_不會被標成不可用() {
+    let r = rig(true, false);
+    let (w, fail, again) = (Arc::downgrade(&r.w), r.fail.clone(), AtomicBool::new(true));
+    *r.on_log.lock().unwrap() = Some(Arc::new(move |line| {
+        if line.contains("unavailable") && again.swap(false, Ordering::SeqCst) {
+            fail.store(false, Ordering::SeqCst);
+            let w = w.upgrade().unwrap();
+            assert!(std::thread::spawn(move || crate::rt::block_on(w.driver_for_turn(false)).is_ok()).join().unwrap());
+        }
+    }));
+    r.w.start();
+    assert!(wait(|| r.w.st.lock().unwrap().driver.is_some()).await);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let s = r.w.st.lock().unwrap();
+    assert_eq!((s.health, s.health_reason.as_str(), s.start_error.as_str()), (Health::Ok, "", ""));
+}
