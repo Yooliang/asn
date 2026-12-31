@@ -426,12 +426,12 @@ mod tests {
     #[test]
     fn rename目標是資料夾時不白等() {
         let d = tempfile::tempdir().unwrap();
-        let p = d.path().join("target");
+        let (tmp, p) = (d.path().join("tmp"), d.path().join("target"));
+        std::fs::write(&tmp, b"x").unwrap();
         std::fs::create_dir(&p).unwrap();
-        let t = std::time::Instant::now();
+        let e = std::fs::rename(&tmp, &p).unwrap_err();
+        assert!(!transient_rename_error(&e, &p), "不該重試：{e:?}");
         assert!(write(&p, b"x", SETTINGS).is_err());
-        // 放寬給慢的 CI 機器；重點是確認沒跑滿 5×200 毫秒（約 1 秒）的重試
-        assert!(t.elapsed() < std::time::Duration::from_millis(600), "不該重試睡覺");
     }
 
     #[test]
