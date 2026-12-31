@@ -209,7 +209,9 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 | 等待中外掛沒了、或輪到時視窗已換掉 | 「沒執行 /指令：…」 |
 
 - Codex 視窗（`ASN_CODEX_MANAGE` 打開時，`bridge/partner_ops/codex_slash.rs`＋`launch/codex_open/slash.rs`）：只收 `/compact`、`/review 要看什麼`、`/status`、`/rename 新名字`，其他的不送過去，回「在這裡不能用」和可以用的那幾個。壓縮和檢查等它閒下來才打進它的視窗（在 Codex 背景服務裡的走背景服務），打字框有草稿就不碰；檢查做完把結論寄回來，最多等 30 分鐘。狀態由 ASN 自己回答，改名走跟「改名」按鈕同一條路。
-- 沒有外掛的視窗（舊視窗、沒打開管理的 Codex、Gemini、狀態檔過期）：照舊當普通信投遞，另回一封「這個視窗沒有 ASN 外掛，/指令 只能當文字送過去」（只說一次）。
+- 沒有視窗、在背景跑的夥伴（Gemini、Grok、DeepSeek、MiniMax、Muse，`bridge/partner_ops/worker_slash.rs`）：只收 `/model`（不帶參數回現在用的型號）、`/model 型號`、`/new`（`/clear` 一樣）、`/stop`，做的就是夥伴選單上的切換模型、開新對話、停下這一輪；其他的不送過去，回這裡能用哪幾個。
+- pi 視窗（`bridge/partner_ops/pi_slash.rs`＋`plugins/pi/control.mjs` 的 `runCommand`）：上面那幾個一樣走選單的操作，多一個 `/name 新名字`。其他的寫成 `run_command` 請求交給 pi 的 ASN 擴充：`/compact` 用 pi 自己的壓縮，它裝了的技能、範本、擴充指令真的執行，兩者都不是的回「只能在它的視窗裡打」，不送給模型。它在忙就排著，閒下來一次做一個；重開 pi 之後不補做。要擴充版本 9 以上。
+- 沒有外掛的視窗（舊視窗、沒打開管理的 Codex、狀態檔過期）：照舊當普通信投遞，另回一封「這個視窗沒有 ASN 外掛，/指令 只能當文字送過去」（只說一次）。
 - 同一封信處理中或已做完，再看到它不會重複執行；做完但 ack 沒成功的下一輪補 ack。
 - 往來記錄（`Dir::Op`）與內建收發室 log（`slash_command id=… window=… command=… -> ok／failed`）都有紀錄；log 不寫參數內容，只寫字數。
 

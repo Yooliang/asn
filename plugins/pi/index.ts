@@ -7,12 +7,13 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
 import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, turnProvider, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { claimLetter, createLetters } from './letters.mjs'
-import { ABORT_FRESH_MS, BUSY_OPS, nextRequests, pruneControl, switchModel, writeResult } from './control.mjs'
+import { ABORT_FRESH_MS, BUSY_OPS, nextRequests, pruneControl, runCommand, switchModel, writeResult } from './control.mjs'
 import { MAX_FILES, buildNoteArgv, buildSendArgv, buildStatusArgv, buildWhoArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
 const HEARTBEAT_MS = 60_000
 const POLL_MS = 2_000
 const DONE_KEEP_MS = 7 * 24 * 3600 * 1000
+const openedAt = Date.now() - process.uptime() * 1000
 
 function loadFileConfig(): Record<string, string> {
   try {
@@ -262,8 +263,29 @@ function registerInbox(pi: ExtensionAPI) {
       if (controlBusy || !ctx.isIdle()) return
       controlBusy = true
       try {
-        for (const r of nextRequests(controlDir, id, seenControl, 3)) {
-          let result: { ok: boolean; model?: string; provider?: string; name?: string; error?: string; providers?: string[]; thinking?: string; thinkingError?: string }
+        const batch = nextRequests(controlDir, id, seenControl, 3)
+        for (const [i, r] of batch.entries()) {
+          let result: { ok: boolean; did?: string; model?: string; provider?: string; name?: string; error?: string; providers?: string[]; thinking?: string; thinkingError?: string }
+          if (r.op === 'run_command') {
+            if (r.at < openedAt) continue
+            try {
+              result = await runCommand(r, {
+                commands: () => pi.getCommands(),
+                compact: (more: string, over: (e?: Error) => void) => ctx.compact({
+                  ...(more ? { customInstructions: more } : {}),
+                  onComplete: () => { over(); beat() },
+                  onError: (e: Error) => { over(e); if (ctx.hasUI) ctx.ui.notify(`壓縮沒有成功：${e.message}`, 'error') },
+                }),
+                send: (line: string) => pi.sendUserMessage(line, { expandPromptTemplates: true }),
+              })
+            } catch (err) {
+              console.error(`ASN 沒能執行 /${r.command}：${err instanceof Error ? err.message : String(err)}`)
+              result = { ok: false, error: 'failed' }
+            }
+            writeResult(controlDir, id, r.id, result)
+            for (const later of batch.slice(i + 1)) seenControl.delete(later.id)
+            return
+          }
           if (r.op === 'set_name') {
             try {
               pi.setSessionName(r.name)

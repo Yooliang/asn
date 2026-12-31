@@ -704,6 +704,13 @@
   "pi_logins.relogin": "重新登入",
   "pi_logins.title": "Pi",
   "pi_logins.unknown": "查不到",
+  "pi_slash.compacting": "已開始壓縮這段對話",
+  "pi_slash.failed": "pi 沒能執行這個指令",
+  "pi_slash.not_compacted": "pi 沒有壓縮成功，可能是這段對話還太短",
+  "pi_slash.old_ext": "這個 pi 的 ASN 擴充太舊，不能從這裡打指令；請更新 pi 的 ASN 擴充並重開 pi 再試",
+  "pi_slash.queued": "/{command}：pi 正在忙，已排隊：做完這一輪就會執行",
+  "pi_slash.sent": "已執行 /{command}",
+  "pi_slash.terminal_only": "這個指令只能在它的視窗裡打。這裡能用的是：/model 型號（切換模型）、/name 名字（改名）、/new（開新對話）、/stop（停下這一輪）、/compact（壓縮），還有它裝了的技能和範本",
   "project.added": "已新增「{name}」。裡面還沒有對話，名單上先不會顯示。在對話上按右鍵（手機是長按）→「移到專案」，就能放進來。",
   "push.off_waiting": "還沒關成功，現在可能還會跳通知。連上網路後會自己補關。",
   "quota.balance_spent": "餘額用完了",
@@ -837,5 +844,9 @@
   "web.pair_body": "兩人對話的內容",
   "web.pair_unknown_action": "不認得的兩人對話動作",
   "web.pin_exists": "這個帳號已經有 PIN 了。剛才設到一半斷線的話，輸入剛才那一組就能打開",
-  "web.too_old": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。"
+  "web.too_old": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。",
+  "worker_slash.hands_full": "它正在處理上一個操作，請稍後再試",
+  "worker_slash.model_now": "現在用的型號是 {model}。要換就打 /model 型號",
+  "worker_slash.model_unknown": "看不出現在用哪個型號。要換就打 /model 型號",
+  "worker_slash.not_here": "沒執行 /{command}：它在背景跑，沒有終端可以打這個指令。這裡能用的是：/model 型號（切換模型）、/new（開新對話）、/stop（停下這一輪）。這一句沒有送給它；要當一般文字送，前面多打一個字就好"
 }

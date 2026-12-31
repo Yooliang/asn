@@ -712,6 +712,13 @@
   "pi_logins.relogin": "Sign in again",
   "pi_logins.title": "Pi",
   "pi_logins.unknown": "Unknown",
+  "pi_slash.compacting": "Started compacting this conversation",
+  "pi_slash.failed": "pi couldn't run this command",
+  "pi_slash.not_compacted": "pi couldn't compact it. The conversation may still be too short",
+  "pi_slash.old_ext": "This pi's ASN extension is too old to take commands from here. Update the extension, restart pi, then try again",
+  "pi_slash.queued": "/{command}: pi is busy, so this is queued and runs when the current turn ends",
+  "pi_slash.sent": "Ran /{command}",
+  "pi_slash.terminal_only": "This command only works in its own window. Here you can use /model name (switch model), /name name (rename), /new (new conversation), /stop (stop this turn), /compact, and the skills and templates it has installed",
   "project.added": "Added “{name}”. It has no chats yet, so the list doesn’t show it. Right-click a chat (long-press on a phone) and choose “Move to project” to put it in.",
   "push.off_waiting": "Not turned off yet, so notifications may still appear. It will finish on its own once you are back online.",
   "quota.balance_spent": "ran out of balance",
@@ -845,5 +852,9 @@
   "web.pair_body": "This two-person chat request",
   "web.pair_unknown_action": "Unknown two-person chat action",
   "web.pin_exists": "This account already has a PIN. If the connection dropped while you were setting it, enter the PIN you just chose.",
-  "web.too_old": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later."
+  "web.too_old": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later.",
+  "worker_slash.hands_full": "It is still working on the previous action. Try again later.",
+  "worker_slash.model_now": "It is using {model} now. To switch, type /model and a model name.",
+  "worker_slash.model_unknown": "The current model cannot be read. To switch, type /model and a model name.",
+  "worker_slash.not_here": "/{command} was not run: this partner works in the background and has no terminal to type it in. What works here: /model and a model name (switch model), /new (start a new chat), /stop (stop this turn). This line was not sent to it. To send it as plain text, put any character in front."
 }

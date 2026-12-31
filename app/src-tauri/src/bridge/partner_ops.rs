@@ -737,6 +737,7 @@ mod pi_queue;
 mod restart_left;
 mod slash_wait;
 mod codex_slash;
+mod worker_slash;
 pub(crate) mod chat_note;
 
 #[cfg(test)]
@@ -762,6 +763,7 @@ mod pi_handover;
 mod dispatch;
 mod mod_ops;
 mod pi_ops;
+mod pi_slash;
 pub(crate) use self::mod_ops::ask_id;
 mod basic_ops;
 mod reopen_retry;
