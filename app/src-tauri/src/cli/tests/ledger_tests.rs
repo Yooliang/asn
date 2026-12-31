@@ -18,7 +18,7 @@ fn desk_at(url: &str, seat: &str) -> Fx {
     let f = fx(url, Some("T-視窗甲"));
     let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None, own_only: false };
     directory_snapshot::sync(&f.work(), &[e]).unwrap();
-    let w = Ledger::at(&f.env.relay_home).writer().unwrap();
+    let w = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     let book = json!({ "room": ROOM });
     let ok = |v: serde_json::Value| assert_eq!(v["ok"], true, "{v}");
     ok(ledger_sync(&w, &book, &json!({ "kind": "pair", "members": [{ "id": seat, "visible_from_seq": 0 }] }), 1));
@@ -71,7 +71,7 @@ fn _5162_回信寄成功_同一封在帳本記成做完並已回_沒寄成或不
     });
     let mut f = desk_at(&b.url(), &format!("p:{ME}"));
     f.env.started_confirm = false;
-    let events = || std::fs::read_to_string(f.env.relay_home.join("ledger").join("rooms").join(format!("{ROOM}.ledger.jsonl"))).unwrap_or_default();
+    let events = || std::fs::read_to_string(f.env.person_home("ledger").join("ledger").join("rooms").join(format!("{ROOM}.ledger.jsonl"))).unwrap_or_default();
     go(&f.env, &["ledger", "claim", "--room", ROOM, "--by", "a"], "");
     let before = events();
     assert_eq!(go(&f.env, &["send", "--to", "W/W-政策", "--body", "寄不出去", "--no-reply", "--reply-to", &letter(2)], "").0, 4);
@@ -82,6 +82,30 @@ fn _5162_回信寄成功_同一封在帳本記成做完並已回_沒寄成或不
     assert_eq!((c, err.as_str()), (0, ""));
     let added: Vec<_> = lines(&events()[before.len()..]).iter().map(|e| json!([e["e"], e["seq"]])).collect();
     assert_eq!(added, [json!(["done", 2]), json!(["replied", 2])]);
+}
+
+#[test]
+fn _9040_換人登入後_開著的視窗查帳本和回信記帳_動的還是開它的人的資料夾() {
+    let b = Fake::start(|r, _| match r.action().as_str() {
+        "send" => Resp::json(200, json!({ "id": letter(9) })),
+        _ => Resp::json(404, json!({ "error": "not_found" })),
+    });
+    let mut f = desk_at(&b.url(), &format!("p:{ME}"));
+    let mine = f.env.person_home("ledger");
+    let e = Entry { own_only: true, ..directory_snapshot::read(&f.work(), CLAUDE_PID).unwrap() };
+    directory_snapshot::sync(&f.work(), &[e]).unwrap();
+    std::fs::write(f.rh().join("Y.key"), "fake-yi-key").unwrap();
+    std::fs::write(f.rh().join("node"), "Y").unwrap();
+    f.env.relay_id = None;
+    f.env.owner.on = true;
+    let (c, out, err) = go(&f.env, &["ledger", "list"], "");
+    assert_eq!((c, lines(&out).len()), (0, 1), "{err}");
+    let events = || std::fs::read_to_string(mine.join("ledger").join("rooms").join(format!("{ROOM}.ledger.jsonl"))).unwrap_or_default();
+    let before = events();
+    let (c, _, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "回", "--no-reply", "--reply-to", &letter(2)], "");
+    assert_eq!((c, err.as_str()), (0, ""));
+    assert_eq!(lines(&events()[before.len()..]).iter().map(|e| e["e"].clone()).collect::<Vec<_>>(), [json!("done"), json!("replied")]);
+    assert_eq!((mine, f.rh().join("machine-Y").join("ledger").exists()), (f.work(), false));
 }
 
 #[test]
@@ -128,7 +152,7 @@ fn answered(seat: &str, by: Option<&str>) -> (Fx, Vec<String>, serde_json::Value
     let mut f = desk(seat);
     let back = backend(200);
     f.env.relay_url = Some(back.url());
-    let ledger = Ledger::at(&f.env.relay_home);
+    let ledger = Ledger::at(&f.env.person_home("ledger"));
     let (w, book, now) = (ledger.writer().unwrap(), json!({ "room": ROOM }), crate::heartbeat::now_ms() as i64);
     let third = json!([{ "seq": 3, "at": "2026-12-24T00:00:00Z", "from": "u:1", "from_name": "小明", "body": "回我", "for_me": true, "legacy_id": LETTER }]);
     let got = ledger_accept(&w, &book, &json!({ "views": { seat: third }, "since": 2, "seen_from": 0, "last_seq": 3, "full": false }));
@@ -162,9 +186,9 @@ fn _5162_收發室正拿著的那封_回信時不搶著記做完_由收發室等
     let seat = format!("p:{ME}");
     let (f, events, _) = answered(&seat, Some(crate::ledger_hand::BRIDGE));
     assert_eq!(events, ["claimed", "replied"]);
-    let letter = Ledger::at(&f.env.relay_home).room(&json!({ "room": ROOM }), crate::ledger_files::Access::Look).unwrap().letters(&seat)["3"].take();
+    let letter = Ledger::at(&f.env.person_home("ledger")).room(&json!({ "room": ROOM }), crate::ledger_files::Access::Look).unwrap().letters(&seat)["3"].take();
     assert_eq!((&letter["replied"], &letter["by"], &letter["end"]), (&json!(true), &json!(crate::ledger_hand::BRIDGE), &json!(null)), "{letter}");
-    let ledger = Ledger::at(&f.env.relay_home);
+    let ledger = Ledger::at(&f.env.person_home("ledger"));
     let done = crate::ledger_desk::ledger_mark(&ledger, &json!({ "room": ROOM }), &seat, &json!({ "step": "done", "by": crate::ledger_hand::BRIDGE, "seqs": [3] }), crate::heartbeat::now_ms() as i64);
     assert_eq!(done["marked"], json!([[3, "done"]]), "收發室之後照常記做完：{done}");
     let (c, _, err) = go(&f.env, &["send", "--to", "PC1", "--body", "再補一句", "--reply-to", LETTER, "--no-reply"], "");
@@ -180,7 +204,7 @@ fn _5162_收發室已經記做完才回信_照樣記下回過了_命令列不報
     let mut f = desk(&seat);
     let back = backend(200);
     f.env.relay_url = Some(back.url());
-    let ledger = Ledger::at(&f.env.relay_home);
+    let ledger = Ledger::at(&f.env.person_home("ledger"));
     let (w, book, now) = (ledger.writer().unwrap(), json!({ "room": ROOM }), crate::heartbeat::now_ms() as i64);
     let third = json!([{ "seq": 3, "at": "2026-12-24T00:00:00Z", "from": "u:1", "from_name": "小明", "body": "回我", "for_me": true, "legacy_id": LETTER }]);
     assert_eq!(ledger_accept(&w, &book, &json!({ "views": { &seat: third }, "since": 2, "seen_from": 0, "last_seq": 3, "full": false }))["ok"], true);
@@ -205,14 +229,14 @@ fn _5162_這台沒有帳本_回信照舊_不會生出帳本資料夾() {
     let f = fx(&back.url(), Some("T-視窗甲"));
     let (c, _, err) = go(&f.env, &["send", "--to", "PC1", "--body", "好了", "--reply-to", LETTER, "--no-reply"], "");
     assert_eq!((c, err.as_str()), (0, ""));
-    assert!(!f.env.relay_home.join("ledger").exists());
+    assert!(!f.env.person_home("ledger").join("ledger").exists());
 }
 
 #[test]
 fn _1917_讀和領_提示另外一欄_內文只有對方說的() {
     let seat = format!("p:{ME}");
     let f = desk(&seat);
-    let w = Ledger::at(&f.env.relay_home).writer().unwrap();
+    let w = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     let tips = json!({ "v": crate::bridge::mail::tips::now_v(), "at": "2026-12-24T00:00:00Z", "vendor": "claude", "acts": [], "status": [{ "who": "self", "quota": { "state": "ok" } }] });
     let view = json!([{ "seq": 3, "at": "2026-12-24T00:00:01Z", "from": "u:1", "body": "第3則", "legacy_id": letter(3), "for_me": true, "tips": tips }]);
     assert_eq!(ledger_accept(&w, &json!({ "room": ROOM }), &json!({ "views": { seat: view }, "since": 2, "seen_from": 0, "last_seq": 3, "full": false }))["ok"], true);

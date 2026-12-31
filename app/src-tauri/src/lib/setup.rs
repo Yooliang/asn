@@ -137,6 +137,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         }, |line| elog!("{line}")));
     }
     if handle.state::<App>().shot.is_none() {
+        tauri::async_runtime::spawn(doing_cmds::tell_windows(handle.clone()));
+    }
+    if handle.state::<App>().shot.is_none() {
         tauri::async_runtime::spawn(async {
             if let Some(line) = launch::pi_setup::install_at_start().await {
                 elog!("{line}");

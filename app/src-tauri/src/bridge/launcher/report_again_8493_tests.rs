@@ -65,7 +65,7 @@ fn backend(code: u16) -> (String, Arc<Mutex<Back>>) {
 
 fn launcher(url: &str, dir: &Path) -> Arc<Launcher> {
     let relay = Arc::new(Relay::new(url.into(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
-    Launcher::new(relay, Arc::new(BridgeLog::new(None)), dir.to_path_buf(), Arc::new(SystemEnv { data_dir: dir.to_path_buf(), file: dir.join("launcher.json"), cache: Mutex::new(None) }), Arc::new(|| None)).0
+    Launcher::new(relay, Arc::new(BridgeLog::new(None)), dir.to_path_buf(), Arc::new(SystemEnv { data_dir: dir.to_path_buf(), file: Some(dir.join("launcher.json")), cache: Mutex::new(None) }), Arc::new(|| None)).0
 }
 
 fn ask(id: &str) -> Value {
