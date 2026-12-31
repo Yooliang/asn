@@ -13,7 +13,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-#[cfg(test)]
 const FILE: &str = "quota-readers.json";
 const READ_EVERY_MS: i64 = 10 * 60_000;
 const BACKOFF_MAX_MS: i64 = 6 * 60 * 60_000;
