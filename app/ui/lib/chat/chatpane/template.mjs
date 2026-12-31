@@ -19,8 +19,8 @@ export const CHATPANE_TEMPLATE = `
       <asn-card-submit v-if="isRoom && roomCard" :key="roomCard.request.id" :request="roomCard.request" :busy="roomCard.busy" :error="roomCard.error" :gone="roomCard.gone" :layout="roomCardLayout" @decide="(id, ok) => $emit('group-card-submit', id, ok)" @close="id => $emit('group-card-skip', id)"></asn-card-submit>
       <asn-note v-if="warn === 'offline'" banner>{{ plain(friend.nick) }} 目前離線，訊息會先留在 ASN，對方上線後才收得到。</asn-note>
       <asn-note v-if="warn === 'login'" banner>{{ loginText }}</asn-note>
-      <asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="重開" @action="reopenPartner">{{ plain(friend.nick) }} 已停止，寄來的信不會處理（會收到一則說明）。按「重開」就會恢復。</asn-note>
-      <asn-note v-else-if="warn === 'stopped'" banner>{{ plain(friend.nick) }} 已停止，寄來的信不會處理（會收到一則說明）。要恢復請在夥伴管理按「重開」。</asn-note>
+      <asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="重開" @action="reopenPartner">{{ plain(friend.nick) }} 已停止，現在不會處理寄來的信。可以按「重開」；還是起不來的話，原因寫在詳情。</asn-note>
+      <asn-note v-else-if="warn === 'stopped'" banner>{{ plain(friend.nick) }} 已停止，現在不會處理寄來的信。可以在夥伴管理按「重開」；還是起不來的話，原因寫在詳情。</asn-note>
       <div class="msgs" ref="msgsEl" aria-live="polite" @scroll.passive="onScroll">
         <asn-status v-if="olderFailed" class="older-note" kind="unreadable" :text="noteText" retry @retry="retryOlder"></asn-status>
         <div class="older-note" v-else-if="noteText">{{ noteText }}</div>
