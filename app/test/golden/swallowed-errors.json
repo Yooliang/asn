@@ -104,7 +104,7 @@
     "app/src-tauri/src/launch/proc_tree.rs": 1,
     "app/src-tauri/src/launch/switch.rs": 1,
     "app/src-tauri/src/launch/term.rs": 3,
-    "app/src-tauri/src/launch/term/facade.rs": 2,
+    "app/src-tauri/src/launch/term/facade.rs": 1,
     "app/src-tauri/src/launch/term/headless.rs": 1,
     "app/src-tauri/src/launch/term/mux_ops.rs": 3,
     "app/src-tauri/src/launch/term/open.rs": 3,
