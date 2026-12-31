@@ -9,7 +9,6 @@ const LIST_LABELS = { gemini: 'Gemini', codex: 'Codex', muse: 'Muse Code' }
 
 export const LAUNCH_MODEL_RULES = Object.freeze({
   vendorLabel: v => LIST_LABELS[v] ?? v,
-  narrow: v => v !== 'codex',
 })
 
 export const remoteModelVendors = launcher => {
