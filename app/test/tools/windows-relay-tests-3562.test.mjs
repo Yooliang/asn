@@ -59,5 +59,5 @@ test('#3562 名單上每一項都真的挑得到測試，挑不到會紅而不�
     assert.ok(hits.length >= 1, `${f} 挑不到任何測試，篩選字可能打錯或測試已改名`)
     for (const h of hits) matched.add(`${moduleName}::${h}`)
   }
-  assert.equal(matched.size, 47, `連線與重試共應挑到 47 支，實際挑到 ${matched.size} 支`)
+  assert.equal(matched.size, 48, `連線與重試共應挑到 48 支，實際挑到 ${matched.size} 支`)
 })

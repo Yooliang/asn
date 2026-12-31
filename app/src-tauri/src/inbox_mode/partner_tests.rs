@@ -192,7 +192,7 @@ fn sessions_with_two() -> tempfile::TempDir {
 
 async fn listed_round(api: &Relay, own: &mut InboxSelf, sessions: &Path) -> Vec<(String, Option<String>)> {
     let status = sessions.join("沒有status");
-    let mut ws = roster_windows(ME, "inbox", sessions, &status, |_| true, 1000);
+    let mut ws = roster_windows(ME, "inbox", sessions, &status, |_| true, 1000, None);
     let lg = |_: &str| {};
     own.sync(api, &mut ws, 5_000, &lg).await;
     ws.into_iter().map(|w| (w.name, w.partner_id.map(|id| id.to_string()))).collect()
