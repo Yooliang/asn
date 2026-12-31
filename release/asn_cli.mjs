@@ -35,7 +35,6 @@ export const asnCliFail = r => {
 
 export const POST_FAILED_MARKER = 'ASN_POST_FAILED_V1'
 export const formatPostFailedMarker = () => POST_FAILED_MARKER
-// 從子程序 stdout 找標記；回 { failed: true } 或 null
 export function parsePostFailedMarker(stdout) {
   for (const line of String(stdout ?? '').split(/\r?\n/)) {
     if (line === POST_FAILED_MARKER || line.startsWith(`${POST_FAILED_MARKER} `)) return { failed: true }
