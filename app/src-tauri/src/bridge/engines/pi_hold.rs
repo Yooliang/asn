@@ -123,3 +123,6 @@ pub fn holding(home: &Path, id: &str) -> bool {
     let name = format!("{id}.json");
     held_now().iter().any(|dir| dir.starts_with(inbox_dir(home)) && dir.join(HELD_DIR).join(&name).exists())
 }
+
+#[cfg(test)]
+mod tests;
