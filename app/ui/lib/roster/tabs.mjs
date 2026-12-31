@@ -4,10 +4,11 @@ import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst, statusGroupOf } from './activity.mjs'
 import { applyDeviceOrder, deviceFriends, isDeviceHidden, isDeviceRemoved } from '../device/device-order.mjs'
 import { modelVendorKey } from './vendor-icons.mjs'
-import { vendorOfEngine } from '../partner/partner-vendor.mjs'
+import { SERVICE_ENGINE, vendorOfEngine } from '../partner/partner-vendor.mjs'
 import { PLATE_LABEL, STATUS_NOTE, onTaskAwayText } from '../partner/partner-status.mjs'
 import { isArchived } from '../partner/archive.mjs'
 import { currentLang } from '../i18n/lang.mjs'
+import { t } from '../i18n/t.mjs'
 import { byName } from '../core/value.mjs'
 
 export const TOP_TABS = [
@@ -157,7 +158,7 @@ export const displayVendorKey = f => {
   return k === 'pi' ? (modelVendorKey(f?.model) ?? 'pi') : vendorOfEngine(k)
 }
 export const engineRank = k => (k === 'other' ? 1e3 : ENGINE_ORDER.includes(k) ? ENGINE_ORDER.indexOf(k) : 100)
-export const engineLabel = k => ENGINE_LABEL[k] ?? (k === 'other' ? '其他' : k.charAt(0).toUpperCase() + k.slice(1))
+export const engineLabel = k => ENGINE_LABEL[k] ?? (k === SERVICE_ENGINE ? t('engine.service') : null) ?? (k === 'other' ? '其他' : k.charAt(0).toUpperCase() + k.slice(1))
 export function groupInDevice(items, mode = 'status', cmp = null) {
   if (mode === 'engine') {
     const by = new Map()
