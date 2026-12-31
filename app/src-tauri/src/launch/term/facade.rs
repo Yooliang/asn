@@ -579,15 +579,14 @@ impl super::pi_term::PiTermHost for LiveTerms {
     }
 }
 
-#[cfg(term_host)]
-pub fn start_remote(terms: &LiveTerms, tool: &str, name: &str, cwd: &str, config: &LaunchConfig) -> Result<String, String> {
+#[cfg(any(term_host, test))]
+pub fn start_remote<R: Runner, F: Fs>(terms: &TermService<R, F>, tool: &str, name: &str, cwd: &str, config: &LaunchConfig) -> Result<(String, bool), String> {
     terms.ensure_config()?;
     let id = terms.start(tool, cwd, config)?;
-    let _ = terms.rename(&id, name);
-    Ok(id)
+    let renamed = terms.rename(&id, name).inspect_err(|e| elog!("遠端開 asn終端：分頁名字沒有改成功（終端 {id}，名字 {name}）：{e}"));
+    Ok((id, renamed.is_ok()))
 }
 
-/// 本機啟動設定裡找得到這個終端工具嗎（只看設定與檔案是否存在／PATH，不下載、不執行）。tool＝agy 或 grok
 pub(crate) fn cli_detectable(config: &LaunchConfig, tool: &str) -> bool {
     resolve_command(tool, config).is_ok_and(|c| crate::bridge::engines::partner_queue::binary_exists(&c))
 }
