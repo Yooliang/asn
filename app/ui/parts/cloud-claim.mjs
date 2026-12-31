@@ -158,7 +158,7 @@ export const AsnCloudClaim = {
     return { st: computed(() => props.flow.state), ps: computed(() => props.flow.partners?.state ?? { open: false }), T: CLAIM_TEXT, C: CHANNEL_TEXT }
   },
   template: `<template v-if="st.open">
-    <asn-dialog :layout="layout" show-title class="cc-modal" :title="T.title" :backdrop-close="layout !== 'stack' || st.stage === 'joined' || !st.boxes.some(Boolean)" initial-focus=".cc-box" @close="flow.hide()"><asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body></asn-dialog>
+    <asn-dialog :layout="layout" show-title class="cc-modal" :title="T.title" :backdrop-close="layout !== 'stack' || st.stage === 'joined' || st.page !== 'code' || !st.boxes.some(Boolean)" initial-focus=".cc-box" @close="flow.hide()"><asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body></asn-dialog>
   </template>
   <template v-if="ps.open">
     <asn-dialog :layout="layout" show-title :title="C.title" :backdrop-close="layout !== 'stack' || ps.stage !== 'naming'" initial-focus=".cch-bring, .cch-input, .cch-copy" @close="flow.partners.hide()"><asn-cloud-channels-body :flow="flow.partners"></asn-cloud-channels-body></asn-dialog>

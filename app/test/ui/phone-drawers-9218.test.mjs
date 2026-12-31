@@ -7,8 +7,13 @@ import { AsnLaunchNotice } from '../../ui/parts/launch-dialogs.mjs'
 import { AsnProjectDlg } from '../../ui/parts/project-dialogs.mjs'
 import { AsnDeviceAcct } from '../../ui/parts/account-dialogs.mjs'
 import { AsnForgetConfirm } from '../../ui/parts/known-peers.mjs'
+import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
 import { createCloudClaim } from '../../ui/lib/account/cloud-claim.mjs'
+import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
+import { narrowPanelProps } from '../../ui/lib/roster/narrow-settings.mjs'
+import { acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
+import { asSettingsView, normalizeList } from '../../ui/lib/mobile/mobile-known-peers.mjs'
 import { createSheetHold } from '../../ui/lib/mobile/sheet-back.mjs'
 
 const read = p => readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
@@ -61,7 +66,7 @@ test('#9218 設備碼打了幾格：抽屜點外面不收；一格都沒打就�
   let flow
   const m = mountComponent(AsnCloudClaim, Vue => { flow = createCloudClaim({ api: {}, reactive: Vue.reactive }); flow.show({ vendor: 'claude', account: 'a@example.com' }); return { flow, layout: 'stack' } })
   try {
-    flow.state.boxes = ['A', ...flow.state.boxes.slice(1)]
+    Object.assign(flow.state, { page: 'code', boxes: ['A', ...flow.state.boxes.slice(1)] })
     await m.nextTick()
     await tapOutside(m)
     assert.equal(flow.state.open, true, '打了一格，點外面不收')
@@ -114,5 +119,55 @@ test('#9218 忘記設備的確認占著返回記錄：開了占、收了放，�
     nav.sheet = ''
     await m.nextTick()
     assert.deepEqual(calls, ['no'])
+  } finally { m.unmount() }
+})
+
+test('#9218 沒有東西會弄丟的畫面照常收：專案新增完成、配對成功、設備碼按「上一步」回說明頁；雲端代理取名中不收', async () => {
+  let dlg
+  const done = mountComponent(AsnProjectDlg, Vue => { dlg = Vue.reactive({ kind: 'add', name: '', error: '', count: 0 }); return { dlg, layout: 'stack' } })
+  try {
+    const field = drawer(done).querySelector('input')
+    field.value = '新專案'
+    await done.trigger(field, 'input')
+    dlg.kind = 'added'
+    await done.nextTick()
+    await tapOutside(done)
+    assert.equal(done.emitted('close').length, 1)
+  } finally { done.unmount() }
+  for (const [over, stays, why] of [[{ page: 'code', stage: 'joined' }, false, '配對成功'], [{ page: 'intro' }, false, '回到說明頁'], [{ page: 'code' }, true, '還在打設備碼']]) {
+    let flow
+    const m = mountComponent(AsnCloudClaim, Vue => { flow = createCloudClaim({ api: {}, reactive: Vue.reactive }); flow.show({ vendor: 'claude', account: 'a@example.com' }); return { flow, layout: 'stack' } })
+    try {
+      Object.assign(flow.state, { boxes: ['A', ...flow.state.boxes.slice(1)], ...over })
+      await m.nextTick()
+      await tapOutside(m)
+      assert.equal(flow.state.open, stays, why)
+      flow.state.open = false
+      Object.assign(flow.partners.state, { open: true, stage: 'naming', name: '小幫手' })
+      await m.nextTick()
+      await tapOutside(m)
+      assert.equal(flow.partners.state.open, true, '取名中不收')
+      flow.partners.state.stage = 'list'
+      await m.nextTick()
+      await tapOutside(m)
+      assert.equal(flow.partners.state.open, false)
+    } finally { m.unmount() }
+  }
+})
+
+test('#9218 設定頁問「忘記這台」時占住返回鍵，按取消就放掉', async () => {
+  const log = []
+  const known = { ...asSettingsView(normalizeList({ peers: [{ node: 'Z', name: '舊電腦', confirmed: true, fp: '00112233445566778899aabbccddeeff' }] }), []), busy: false, error: '', listError: '', ownFp: '' }
+  const m = mountComponent(SettingsPanel, { st: { devices: buildDeviceTree({ friends: [], nodeOrder: ['H'], selfNode: 'H', now: Date.now(), version: '1', machines: { H: { platform: 'windows' } }, asn: {}, nodeFacts: {} }), accounts: {}, version: '1', known }, meAv: '', ...narrowPanelProps(acctPage(''), {}), phone: true, forgetHold: () => { log.push('占'); return () => log.push('放') } })
+  const settle = async () => { for (let i = 0; i < 4; i++) { await new Promise(done => setTimeout(done, 0)); await m.nextTick() } }
+  try {
+    await settle()
+    await m.trigger([...m.container.querySelectorAll('button')].find(b => b.textContent.trim() === '忘記'), 'click')
+    await settle()
+    assert.ok(drawer(m), '確認框是抽屜')
+    assert.deepEqual(log, ['占'])
+    await m.trigger(drawer(m).querySelector('.forget-cancel'), 'click')
+    await settle()
+    assert.deepEqual(log, ['占', '放'])
   } finally { m.unmount() }
 })

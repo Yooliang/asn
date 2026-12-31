@@ -44,7 +44,7 @@ const DESK_MEMBERS = [{ id: 'P', agents: [agent('demo'), agent('報表', { statu
 const WITH_PARTNERS = { relay_list: { members: DESK_MEMBERS } }
 const NO_PARTNERS = { relay_list: { members: [{ id: 'P', name: '測試機', agents: [] }] } }
 
-const DLG = '.dlg-back .partner-dlg'
+const DLG = ':is(.dlg-back, .m-ops) .partner-dlg'
 const D_LAUNCH = [{ click: '.ttab-partners, .m-tabs [data-tab="list"]' }, { click: '.ng-card .ng-row[data-vendor="claude"] button' }, { wait: `${DLG} .lst-steps` }]
 const NEXT = { click: `${DLG} .partner-actions .asn-btn.lv-primary`, text: '下一步' }
 const OPENING = [...D_LAUNCH, NEXT, { click: `${DLG} .partner-actions .asn-btn.lv-primary`, text: '開始' }, { click: '.buddy.pending' }, { wait: '.open-wait .asn-btn' }]
