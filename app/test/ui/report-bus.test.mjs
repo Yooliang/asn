@@ -29,12 +29,12 @@ test('invoke 出口：[report:代號] 拆成 err.code、message 只留白話句�
   try {
     const m = await import(`../../ui/lib/core/tauri.mjs?t=code-${Date.now()}`)
     for (const c of ['unknown_kind', 'bad_request', 'rate', 'network', 'server', 'not_ready']) {
-      msg = `[report:${c}] 白話句 ${c}`; const e = await m.transport.list().catch(x => x)
+      msg = `[report:${c}] 白話句 ${c}`; const e = await m.mailTransport.list().catch(x => x)
       assert.equal(e.code, `report:${c}`); assert.equal(e.message, `白話句 ${c}`)
     }
-    msg = '[settings:x_y] 設定句'; const s2 = await m.transport.list().catch(x => x)
+    msg = '[settings:x_y] 設定句'; const s2 = await m.mailTransport.list().catch(x => x)
     assert.equal(s2.code, 'settings:x_y'); assert.equal(s2.message, '設定句')
-    msg = '沒有代號的句子'; const e3 = await m.transport.list().catch(x => x)
+    msg = '沒有代號的句子'; const e3 = await m.mailTransport.list().catch(x => x)
     assert.equal(e3.code, undefined); assert.equal(e3.message, '沒有代號的句子')
     assert.ok(logs.some(l => l.includes('[report:unknown_kind]')), 'log 保留原文')
   } finally { console.warn = w; globalThis.__TAURI__ = saved }

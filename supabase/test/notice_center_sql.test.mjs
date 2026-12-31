@@ -74,8 +74,7 @@ const T2 = 'cccccccc-0000-0000-0000-000000000002'
 const SEND_NOTICE = 'public.asn_relay_send_notice'
 
 async function boot({ applyMig = true } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, owner_name text);
     create table relay.nodes(id text primary key, name text, machine text, kind text, platform text, status text default 'active', owner_user uuid,
       tenant_id uuid, last_seen_at timestamptz, inbox_hold_until timestamptz);
@@ -109,8 +108,9 @@ async function boot({ applyMig = true } = {}) {
     insert into relay.nodes(id, name, machine, owner_user, tenant_id, last_seen_at) values
       ('H', '家用機', '家用機', '${A}', '${T1}', now()), ('N', null, null, '${A}', '${T1}', null), ('P', '筆電', '筆電', '${A}', '${T1}', null),
       ('FAN', '扇出機', null, '${A}', '${T1}', null), ('REFUSED', '被拒機', null, '${A}', '${T1}', null), ('W', '核對不過', null, '${A}', '${T1}', null),
-      ('X', '無主', null, null, '${T1}', null), ('E', '別人的機', null, '${B}', '${T1}', null), ('Y', '無主租戶機', null, '${B}', '${T2}', null);`)
-  if (applyMig) await db.exec(mig)
+      ('X', '無主', null, null, '${T1}', null), ('E', '別人的機', null, '${B}', '${T1}', null), ('Y', '無主租戶機', null, '${B}', '${T2}', null);`]
+  if (applyMig) steps.push(mig)
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   return { db, q }
 }

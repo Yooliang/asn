@@ -25,7 +25,7 @@ test('#2105 兩處不再有舊按鈕 class、不再有裸 <button>', () => {
 })
 
 test('#2105 元件都有註冊共用元件（否則共用按鈕畫不出來）', () => {
-  assert.equal((LOGIN.match(/components: \{ \.\.\.UI_KIT \}/g) || []).length, 2, '登入與登出兩個面板')
+  assert.equal((LOGIN.match(/components: \{ \.\.\.UI_KIT(?:, AsnToggle)? \}/g) || []).length, 2, '登入與登出兩個面板')
   assert.match(CHAT, /components: \{ \.\.\.UI_KIT,/)
 })
 
@@ -41,8 +41,8 @@ test('#2105 成對的確認：取消在左、確定在右，確定是主要鈕�
     assert.ok(!between.includes('</asn-actions>'), `${name}：兩顆在同一個動作列`)
     assert.ok(src.lastIndexOf('<asn-actions>', n.at) > src.lastIndexOf('</asn-actions>', n.at), `${name}：取消在動作列裡`)
   }
-  const c = find(LOGIN, 'cancel', 1), a = find(LOGIN, 'logout(false)'), b = find(LOGIN, 'logout(true)')
-  assert.ok(c.at < a.at && a.at < b.at, '登出確認：取消、只登出、登出並結束')
+  const c = find(LOGIN, 'cancel', 1), out = find(LOGIN, 'logout(close)')
+  assert.ok(c.at < out.at, '登出確認：取消、登出')
   assert.ok(LOGIN.lastIndexOf('<asn-actions>', c.at) > LOGIN.lastIndexOf('</asn-actions>', c.at), '登出確認在動作列裡')
 })
 
@@ -64,7 +64,7 @@ test('#4366 語音辨識下載中：現代與 line 皮膚疊在聊天內容上�
 })
 
 test('#2105 登出、撤銷、結束是危險鈕；取消與一般動作不是', () => {
-  for (const click of ['ask', 'logout(false)', 'logout(true)']) assert.match(find(LOGIN, click).attrs, /state="danger"/, `登出類：${click}`)
+  for (const click of ['ask', 'logout(close)']) assert.match(find(LOGIN, click).attrs, /state="danger"/, `登出類：${click}`)
   for (const [src, click, nth] of [[LOGIN, 'cancel', 0], [LOGIN, 'cancel', 1]]) {
     assert.ok(!/state="danger"/.test(find(src, click, nth).attrs), `${click} 不該是危險鈕`)
   }

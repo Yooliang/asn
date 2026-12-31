@@ -26,16 +26,16 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const U2 = '22222222-2222-2222-2222-222222222222'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, owner_user uuid, status text default 'active', created_via text);
     create table relay.room_members(room_id text, member text, display_name text, primary key (room_id, member));
     create table relay.account_events(id bigint generated always as identity primary key, at timestamptz default now(),
       user_id uuid, event text not null, node text, detail jsonb);
     insert into relay.nodes values ('c1', 'Grok', '${U1}', 'active', 'cloud-invite'), ('c2', '別人的', '${U2}', 'active', 'cloud-invite'),
       ('pc', '工作機', '${U1}', 'active', 'login-device'), ('old', '撤銷的', '${U1}', 'left', 'cloud-invite');
-    insert into relay.room_members values ('r1', 'c1', 'Grok'), ('r2', 'c1', '自訂'), ('r3', 'c1', null), ('r1', 'c1~Grok', 'Grok');`)
-  await db.exec(mig)
+    insert into relay.room_members values ('r1', 'c1', 'Grok'), ('r2', 'c1', '自訂'), ('r3', 'c1', null), ('r1', 'c1~Grok', 'Grok');`]
+  steps.push(mig)
+  const db = track(await PGlite.after(steps))
   const call = async (u, n, name) => (await db.query('select public.asn_cloud_node_rename($1, $2, $3) as r', [u, n, name])).rows[0].r
   return { db, call }
 }

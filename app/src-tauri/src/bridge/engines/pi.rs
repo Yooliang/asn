@@ -284,6 +284,9 @@ impl Engine for PiEngine {
     fn reads_frame(&self, sid: &str) -> bool {
         reads_frame(&self.home, sid)
     }
+    fn failed_provider(&self, sid: &str) -> Option<String> {
+        super::pi_fail::provider_of(&read_record(&windows_dir(&self.home).join(format!("{sid}.json")))?)
+    }
     fn start(&self) {}
     fn stop(&self) {}
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>> {
