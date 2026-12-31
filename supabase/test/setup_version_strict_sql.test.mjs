@@ -33,7 +33,7 @@ test('靜態：回復腳本放回兩支函式的上一版原文', () => {
 })
 
 let PGlite = null
-PGlite = await fastPGlite() // 沒裝回 null（略過實跑）；其他錯誤照丟，整支失敗、不會無聲略過
+PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 async function boot(mode) {
