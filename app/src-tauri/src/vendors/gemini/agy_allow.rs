@@ -22,7 +22,7 @@ fn object_or_empty(v: Option<&Value>, what: &str) -> Result<Map<String, Value>, 
     match v {
         None => Ok(Map::new()),
         Some(Value::Object(o)) => Ok(o.clone()),
-        Some(_) => Err(format!("agy 設定檔的 {what} 不是物件，沒有動它")),
+        Some(_) => Err(format!("agy 的設定的 {what} 不是物件，沒有動它")),
     }
 }
 
@@ -30,7 +30,7 @@ fn string_list(v: Option<&Value>) -> Result<Vec<Value>, String> {
     match v {
         None => Ok(Vec::new()),
         Some(Value::Array(a)) if a.iter().all(Value::is_string) => Ok(a.clone()),
-        Some(_) => Err("agy 設定檔的 permissions.allow 不是字串清單，沒有動它".into()),
+        Some(_) => Err("agy 的設定的 permissions.allow 不是字串清單，沒有動它".into()),
     }
 }
 
@@ -64,7 +64,7 @@ fn read_text(path: &Path) -> Result<Option<String>, String> {
     match std::fs::read_to_string(path) {
         Ok(t) => Ok(Some(t)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("讀不到 agy 設定檔：{e}")),
+        Err(e) => Err(format!("讀不到 agy 的設定：{e}")),
     }
 }
 
@@ -72,7 +72,7 @@ fn parse(text: &str) -> Result<Value, String> {
     if text.trim().is_empty() {
         return Ok(json!({}));
     }
-    serde_json::from_str(text).map_err(|e| format!("agy 設定檔不是合法的 JSON，沒有動它：{e}"))
+    serde_json::from_str(text).map_err(|e| format!("agy 的設定不是合法的 JSON，沒有動它：{e}"))
 }
 
 fn render(value: &Value, original: Option<&str>) -> Result<String, String> {
@@ -85,12 +85,12 @@ fn render(value: &Value, original: Option<&str>) -> Result<String, String> {
 }
 
 fn check_writable(path: &Path) -> Result<(), String> {
-    let meta = std::fs::symlink_metadata(path).map_err(|e| format!("讀不到 agy 設定檔：{e}"))?;
+    let meta = std::fs::symlink_metadata(path).map_err(|e| format!("讀不到 agy 的設定：{e}"))?;
     if meta.file_type().is_symlink() {
-        return Err("agy 設定檔是連結檔，換上新檔會讓連結失效，沒有動它".into());
+        return Err("agy 的設定是連結檔，換上新檔會讓連結失效，沒有動它".into());
     }
     if meta.permissions().readonly() {
-        return Err("agy 設定檔是唯讀的，沒有動它".into());
+        return Err("agy 的設定是唯讀的，沒有動它".into());
     }
     Ok(())
 }
@@ -107,16 +107,16 @@ pub(crate) fn ensure_rule(dir: &Path, rule: &str, retired: &[&str]) -> Result<Ou
     if let Some(before) = &original {
         check_writable(&path)?;
         if !before.trim().is_empty() {
-            std::fs::copy(&path, dir.join(BACKUP_NAME)).map_err(|e| format!("備份 agy 設定檔失敗，沒有動它：{e}"))?;
+            std::fs::copy(&path, dir.join(BACKUP_NAME)).map_err(|e| format!("備份 agy 的設定失敗，沒有動它：{e}"))?;
         }
     }
     if read_text(&path)? != original {
-        return Err("agy 設定檔剛被別的程式改過，沒有動它".into());
+        return Err("agy 的設定剛被別的程式改過，沒有動它".into());
     }
     let opts = if original.is_some() { crate::settings::atomic::SETTINGS } else { crate::settings::atomic::SECRET_SETTINGS };
-    crate::settings::atomic::write(&path, text.as_bytes(), opts).map_err(|e| format!("寫入 agy 設定檔失敗：{e}"))?;
+    crate::settings::atomic::write(&path, text.as_bytes(), opts).map_err(|e| format!("寫入 agy 的設定失敗：{e}"))?;
     match read_text(&path)? {
         Some(now) if now == text => Ok(Outcome::Written),
-        _ => Err("寫完核對時 agy 設定檔已被別的程式改過，沒有再動它".into()),
+        _ => Err("寫完核對時 agy 的設定已被別的程式改過，沒有再動它".into()),
     }
 }
