@@ -689,7 +689,7 @@ mod tests {
         assert_eq!(parse_args(&a(&["login"]), None).unwrap(), Cmd::Login(LoginOpts::default()));
         assert_eq!(
             parse_args(&a(&["login", "--url", "http://x/relay", "--home", "/h"]), None).unwrap(),
-            Cmd::Login(LoginOpts { url: Some("http://x/relay".into()), home: Some("/h".into()) })
+            Cmd::Login(LoginOpts { url: Some("http://x/relay".into()), home: Some("/h".into()), ..Default::default() })
         );
         assert!(parse_args(&a(&["login", "--url"]), None).is_err());
         assert!(parse_args(&a(&["login", "--bogus"]), None).is_err());
