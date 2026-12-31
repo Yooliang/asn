@@ -8,6 +8,14 @@ pub struct ChannelStart<'a> {
     pub full_access: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resting {
+    Working,
+    Ready,
+    Typing,
+    Unsure,
+}
+
 pub trait VendorAdapter: Sync {
     #[cfg(test)]
     fn id(&self) -> &'static str;
@@ -18,6 +26,9 @@ pub trait VendorAdapter: Sync {
     fn terminal_keeps_exit(&self) -> bool;
     fn terminal_args(&self, offered: &dyn Fn() -> Vec<String>) -> Vec<String>;
     fn remote_background(&self) -> bool;
+    fn resting(&self, _screen: &str) -> Option<Resting> {
+        None
+    }
     fn channel_args(&self, start: &ChannelStart) -> Vec<String> {
         start.before.to_vec()
     }
