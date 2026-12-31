@@ -1,5 +1,6 @@
 use super::*;
-use crate::text_clip::clip_chars;
+use crate::text_clip::{clean_text, clip_chars};
+use crate::vendor_adapter::{self, Menu};
 use crate::vendor_grok::screen::INPUT_MARK;
 
 pub(super) fn unknown_status(profile: &str, reason: &str) -> TermStatus {
@@ -199,10 +200,6 @@ pub(super) fn describe_keys(keys: &[AnswerKey]) -> String {
     }
 }
 
-pub(super) fn clean_text(s: &str) -> String {
-    s.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string()
-}
-
 pub(super) fn cap_tail(s: &str, max: usize) -> String {
     let v: Vec<char> = s.chars().collect();
     if v.len() <= max {
@@ -215,9 +212,20 @@ pub(super) fn is_selected_marker(c: char) -> bool {
     matches!(c, '>' | '●' | '▶' | '❯')
 }
 
+fn vendor_menu(profile: &str, text: &str) -> Option<Menu> {
+    vendor_adapter::by_program(profile)?.menu(text)
+}
+
+pub(super) fn vendor_pick(profile: &str, text: &str, n: u32) -> Option<AnswerKey> {
+    vendor_menu(profile, text)?.options.get(n.checked_sub(1)? as usize).map(|(key, _)| AnswerKey::Char(*key))
+}
+
 pub(super) fn classify_prompt_for(profile: &str, text: &str) -> Option<ScreenPrompt> {
-    if profile == "grok" {
-        return super::grok_prompt::grok_prompt(text).or_else(|| classify_prompt(text));
+    if let Some(menu) = vendor_menu(profile, text) {
+        return Some(match menu.options.is_empty() {
+            true => ScreenPrompt { kind: "unknown_prompt", text: cap_tail(&menu.text, PROMPT_TEXT_CHARS), options: vec![], cursor: 0 },
+            false => ScreenPrompt { kind: "menu", text: clip_chars(&menu.text, PROMPT_TEXT_CHARS), options: menu.options.into_iter().zip(1..).map(|((_, label), n)| TermOption { n, label }).collect(), cursor: menu.cursor },
+        });
     }
     if profile != "pi" {
         return classify_prompt(text);
@@ -448,3 +456,7 @@ pub(super) fn normalize_title(raw: &str) -> Result<String, String> {
     }
     Ok(t.to_string())
 }
+
+#[cfg(test)]
+#[path = "grok_prompt_tests.rs"]
+mod grok_tests;

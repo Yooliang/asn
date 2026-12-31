@@ -96,8 +96,8 @@ pub fn is_subcommand(args: &[String]) -> bool {
 }
 
 const TOP_USAGE: &str = "用法：
-  asn send   --room <一對一房間編號 dm-…> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件編號|房間序號>] [--file <路徑> ...]
-  asn send   --room <群組id|群組名> --body \"<內文>\"   （信上沒有房間編號時才用舊寫法 --to <節點/視窗名>）
+  asn send   --room <一對一房間編號 dm-…> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件編號|房間序號>] [--file <路徑> ...]   （信上沒有房間編號時才用舊寫法 --to <節點/視窗名>）
+  asn send   --room <群組id|群組名> --body \"<內文>\"
   asn send   --whoami
   asn status \"<一句話>\" | --clear   （回報自己現在在做什麼，同群組的人看得到）
   asn note set \"...\" | show | clear   (asn note --help)

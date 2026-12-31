@@ -4,7 +4,7 @@ mod marks;
 mod reply;
 pub mod tips;
 pub use marks::{escape_body, without_marks};
-pub(in crate::bridge) use reply::send_how;
+pub(in crate::bridge) use reply::{send_how, send_ways};
 pub use reply::{reply_cmd, reply_line_for, reply_room_cmd, reply_room_how, responsive_note_with, tips_block};
 #[cfg(test)]
 pub use reply::{reply_line, responsive_note_for};
@@ -203,6 +203,7 @@ pub fn sender_line(m: &Mail) -> String {
         "gemini" => "Gemini".to_string(),
         "grok" => "Grok".to_string(),
         "agy" => "Antigravity".to_string(),
+        "minimax" => "MiniMax".to_string(),
         other => clean_label(other),
     };
     let mut where_ = String::new();

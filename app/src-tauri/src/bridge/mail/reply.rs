@@ -37,7 +37,11 @@ pub fn reply_room_cmd(room: &str, id: &str) -> String {
 }
 
 pub fn reply_room_how(room: &str, id: &str) -> String {
-    crate::i18n::text("zh-Hant", "mail.reply_room_how", &[("room", room), ("id", id)])
+    crate::i18n::text("zh-Hant", "mail.reply_room_how", &[("room", room), ("id", id), ("cmd", &reply_room_cmd(room, id))])
+}
+
+pub(in crate::bridge) fn send_ways() -> String {
+    crate::i18n::text("zh-Hant", "mail.send_ways", &[("cmd", &send_cmd())])
 }
 
 pub fn reply_line_for(m: &Mail, plugin: bool) -> Option<String> {

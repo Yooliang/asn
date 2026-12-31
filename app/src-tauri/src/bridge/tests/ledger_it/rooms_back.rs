@@ -233,24 +233,45 @@ async fn _9413_收發室自己說的話_系統通知寄不出去時照舊寄_不
     assert_eq!((old.len(), &old[0]["from_agent"], posts(&h).len(), asked(&h, "room_post").len()), (1, &json!(HOME_BOX), 0, 0));
 }
 
-#[tokio::test]
-async fn _9414_久沒回的提醒_信上有房間就教用房間回_橋重開過也一樣() {
-    for reopened in [false, true] {
-        let mut h = waiting(4).await;
-        if reopened {
-            h.core.forget_letter_seats_for_test();
-        }
-        h.core.tick(T0 + 302_000).await;
-        let said = h.said();
-        let line = said.iter().flat_map(|t| t.lines()).find(|l| l.starts_with("（收發室提醒）")).unwrap_or_else(|| panic!("沒有提醒：{said:?}"));
-        assert!(line.contains(&format!("asn_send（room={ROOM}、reply_to={}）", uid(4))) && line.contains(&format!("--room {ROOM} --reply-to {}", uid(4))) && !line.contains("--to "), "{line}");
+fn unplug(h: &H) {
+    for (i, (name, status)) in TWO.iter().enumerate() {
+        let pid = 5000 + i as u32;
+        std::fs::write(h.sessions.path().join(format!("{pid}.json")), json!({ "pid": pid, "sessionId": format!("no-mod-{pid}"), "name": name, "cwd": "D:\\x", "status": status, "kind": "interactive", "entrypoint": "cli", "updatedAt": 100 }).to_string()).unwrap();
     }
 }
 
 #[tokio::test]
-async fn _9414_沒載入外掛的視窗_守則裡的寄信指令也用這個房間() {
-    let h = waiting(1).await;
+async fn _9414_久沒回的提醒_信上有房間就教用房間回_橋重開過也一樣() {
+    for (reopened, plugin) in [(false, true), (true, true), (false, false)] {
+        let mut h = waiting(4).await;
+        if reopened {
+            h.core.forget_letter_seats_for_test();
+        }
+        if !plugin {
+            unplug(&h);
+            h.core.refresh_roster(T0 + 4).await;
+        }
+        h.core.tick(T0 + 302_000).await;
+        let said = h.said();
+        let line = said.iter().flat_map(|t| t.lines()).find(|l| l.starts_with("（收發室提醒）")).unwrap_or_else(|| panic!("沒有提醒：{said:?}"));
+        assert!(line.contains(&crate::bridge::mail::reply_room_cmd(ROOM, &uid(4))) && !line.contains("--to "), "{line}");
+        assert_eq!(line.contains(&format!("asn_send（room={ROOM}、reply_to={}）", uid(4))), plugin, "{line}");
+    }
+}
+
+#[tokio::test]
+async fn _9414_沒載入外掛的視窗_守則不寫死哪一間_每封要回信的才寫那一間() {
+    let mut h = harness(&TWO).await;
+    unplug(&h);
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.refresh_roster(T0).await;
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
     let said = h.said();
     let text = said.iter().find(|t| t.contains(&uid(1))).unwrap_or_else(|| panic!("沒有轉交：{said:?}"));
-    assert!(text.contains(ROOM) && !text.contains("--to "), "{text}");
+    let rules = text.split("[ASN_RULES]").nth(1).and_then(|t| t.split("[ASN_RULES_END]").next()).unwrap_or_else(|| panic!("沒有守則：{text}"));
+    let how = rules.lines().find(|l| l.starts_with("寄信：")).unwrap_or_else(|| panic!("沒有寄信指令：{rules}"));
+    assert!(how.contains("--room <信上的房間編號>") && how.contains("--to <回信位址>") && !rules.contains("dm-"), "守則隔很久才帶一次，寫死一間會寄錯人：{how}");
+    assert!(text.lines().any(|l| l.starts_with("要回信：") && l.contains(&crate::bridge::mail::reply_room_cmd(ROOM, &uid(1)))), "{text}");
 }

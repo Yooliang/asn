@@ -25,6 +25,12 @@ pub enum Resting {
     Unsure,
 }
 
+pub struct Menu {
+    pub text: String,
+    pub options: Vec<(char, String)>,
+    pub cursor: u32,
+}
+
 pub trait VendorAdapter: Sync {
     #[cfg(test)]
     fn id(&self) -> &'static str;
@@ -40,6 +46,9 @@ pub trait VendorAdapter: Sync {
     }
     fn remote_background(&self) -> bool;
     fn resting(&self, _screen: &str) -> Option<Resting> {
+        None
+    }
+    fn menu(&self, _screen: &str) -> Option<Menu> {
         None
     }
     fn channel_args(&self, start: &ChannelStart) -> Vec<String> {

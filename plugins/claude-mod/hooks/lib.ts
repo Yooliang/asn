@@ -84,7 +84,7 @@ export function buildNoteArgv(i: { text?: unknown }, c: SendConfig): BuildResult
   return { argv: text ? [cli, 'note', 'set', text] : [cli, 'note', 'clear'] }
 }
 
-export const WHO_DESCRIPTION = '查夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦。寄信前不確定位址就先查，asn_send 的 to 照第一欄寫。'
+export const WHO_DESCRIPTION = '查夥伴的編號、你跟他的一對一房間、在不在線、在哪台電腦。那一列最後有 dm- 開頭的就是房間編號，填進 asn_send 的 room；還沒有就用 asn-cli room open <夥伴編號 p_…> 開一間。'
 export const WHO_NAME_HINT = '名字、位址或電腦名稱的一段，不分大小寫，選填；不給就列出全部'
 
 export function buildWhoArgv(i: { name?: unknown }, c: SendConfig): BuildResult {

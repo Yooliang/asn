@@ -85,6 +85,8 @@ fn _9414_信上有一對一房間_就教用房間編號回_沒有房間照舊() 
             assert!(line(&m).contains("--to \"W/my partner\"") && !line(&m).contains("--room"), "{}", line(&m));
         }
     }
+    let whole_old = crate::bridge::mail::preamble_tips(&put(ROOM), "claude", None, false, false, None);
+    assert!(whole_old.contains(&crate::bridge::mail::send_how(Some(ROOM))), "舊格式每封都帶，寫這封的房間：{whole_old}");
     let how = crate::bridge::mail::send_how(Some(ROOM));
     assert!(how.contains(&format!(" --room {ROOM} ")) && how.contains("--no-reply") && !how.contains("群組"), "{how}");
     assert!(crate::bridge::mail::send_how(Some("g65d16de046da")).starts_with("回這個群組："));
