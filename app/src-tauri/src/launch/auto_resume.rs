@@ -15,6 +15,7 @@ use std::path::Path;
 #[cfg(term_host)]
 pub mod at_login;
 mod perm;
+pub use perm::{perm_args_from_argv, perm_args_from_cmdline};
 pub(crate) use perm::{with_recorded_perm, PERM_UNREAD};
 pub mod pending;
 mod reason;
@@ -424,40 +425,6 @@ pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: 
     st
 }
 
-/// 從啟動參數取出權限旗標，只留認得的。接回時照這份，不看現在的 profile
-pub fn perm_args_from_argv(argv: &[String]) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut it = argv.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            BYPASS_FLAG | ALLOW_BYPASS_FLAG => out.push(a.clone()),
-            MODE_FLAG => {
-                if let Some(m) = it.next().filter(|m| PERMISSION_MODES.contains(&m.as_str())) {
-                    out.extend([MODE_FLAG.to_string(), m.clone()]);
-                }
-            }
-            _ => {
-                if let Some(m) = a.strip_prefix("--permission-mode=").filter(|m| PERMISSION_MODES.contains(m)) {
-                    out.extend([MODE_FLAG.to_string(), m.to_string()]);
-                }
-            }
-        }
-    }
-    out
-}
-
-/// 程序的命令列（一整串）取權限旗標。這幾個旗標與值都沒有空白，所以切空白、去引號就夠
-pub fn perm_args_from_cmdline(line: &str) -> Vec<String> {
-    let argv: Vec<String> = line.split_whitespace().map(|a| a.trim_matches(['"', '\'']).to_string()).collect();
-    perm_args_from_argv(&argv)
-}
-
-/// 接回用的參數：profile 的參數拿掉權限旗標，換上原本的（存檔再驗一次），最前面加 --resume。
-/// 自訂的包裝指令、或 profile 自己指定了對話，這裡不猜，回錯
-///
-/// 名字（#2493）：`-n` 與 `--remote-control` 的值不直接用存檔名（`stored`，副本），一律問 `resume_name` 出口：
-/// 對話有名字就拿掉 `-n`（接回帶 -n 會把對話改回舊名）、`--remote-control` 用現名。
-/// `projects_root`＝None 用真實的 Claude 設定資料夾。回 (參數, 名字結果)：視窗標題、登記都要用名字結果的 `name`
 pub fn resumed_args(command: &str, profile_args: &[String], session: &str, perm: &[String], projects_root: Option<&Path>, cwd: &str, stored: &str) -> Result<(Vec<String>, super::resume_name::ResumeName), String> {
     if !super::resume::is_claude_command(command) {
         return Err("啟動設定不是直接開 Claude，不能自動接回".to_string());
