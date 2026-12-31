@@ -33,7 +33,7 @@ test('從別台切換 Grok 帳號：存得進去，那台領得到，帶著是�
 test('別家的信箱、還沒開放切換的廠牌照樣退回，不會存進去', { skip }, async () => {
   const db = await ready(() => true)
   assert.deepEqual(await ask(db, 'grok', 'c@x.test'), { error: 'unknown_account' })
-  assert.deepEqual(await ask(db, 'codex', 'o@x.test'), { error: 'bad_vendor' })
+  assert.deepEqual(await ask(db, 'gemini', 'o@x.test'), { error: 'bad_vendor' })
   assert.equal((await rows(db, 'select 1 from relay.account_switches')).length, 0)
 })
 

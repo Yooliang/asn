@@ -10,6 +10,7 @@ pub(super) fn is_own(profile: &str) -> bool {
 fn told(tool: &str) -> &'static str {
     match tool {
         "mcode" => crate::agent_tools::mcode_login_told(),
+        "muse" if crate::launch::profiles::muse_code_wanted() => crate::agent_tools::muse_login_told(),
         _ => "unknown",
     }
 }
@@ -33,7 +34,7 @@ mod tests {
 
     #[test]
     fn _1918_每一家自己的程式都回報登入狀態_沒有查法的照實說查不到() {
-        assert_eq!(of_this_computer().iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["mcode"]);
+        assert_eq!(of_this_computer().iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["mcode", "muse"]);
         assert_eq!(told("沒有查法"), "unknown");
     }
 
