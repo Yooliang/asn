@@ -70,7 +70,8 @@ pub fn parse_send_head(text: &str) -> Option<SendHead> {
                     continue;
                 }
                 let n = r.find(char::is_whitespace).unwrap_or(r.len());
-                if room.is_some() && (1..16).contains(&n) && r[..n].bytes().all(|b| b.is_ascii_digit()) {
+                let same_line = !rest[..rest.len() - t.len()].contains(['\r', '\n']);
+                if room.is_some() && re.is_none() && same_line && (1..16).contains(&n) && r[..n].bytes().all(|b| b.is_ascii_digit()) {
                     re = Some(r[..n].to_string());
                     rest = &r[n..];
                     continue;

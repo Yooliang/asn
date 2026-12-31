@@ -56,7 +56,7 @@ impl Core {
     pub(super) fn refuse_send(&mut self, from: &str, h: &SendHead) {
         self.log.line(&format!("new mail from {from} to {} refused: no reply=yes|no in [RELAY 寄信] head (not sent)", h.to_node));
         let head: String = h.body.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect();
-        self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你傳給收發室的代寄信沒有寄出：第一行的抬頭少了 reply=yes 或 reply=no。等對方回信就寫 reply=yes、只是告知就寫 reply=no（回信 re=<id> 也一樣要寫），補上後請重傳一次。（這是系統通知，不用回覆。）內文開頭：{head}"));
+        self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你傳給收發室的代寄信沒有寄出：第一行 [RELAY 寄信] to=… 少了 reply=yes 或 reply=no。等對方回信就寫 reply=yes、只是告知就寫 reply=no（回信 re=<id> 也一樣要寫），補上後請重傳一次。（這是系統通知，不用回覆。）內文開頭：{head}"));
     }
 
     pub(super) fn is_engine_window(&self, name: &str) -> bool {
@@ -66,7 +66,7 @@ impl Core {
     pub(super) fn tell_reply_failed(&mut self, from: &str, o: &Origin, text: &str, done: usize) {
         let to = Self::node_agent(&mail::head_name(&o.from_node), &mail::head_name(&o.from_agent));
         let head = head_of(text);
-        let place = self.letter_seat(&o.id).filter(|_| self.relay.pairs_on()).map_or_else(|| format!("to={to} re={}", o.id), |seat| format!("room={} re={}", seat.room, seat.seq));
+        let place = self.letter_seat(&o.id).filter(|seat| self.relay.pairs_on() && seat.came_from((&o.from_node, &o.from_agent))).map_or_else(|| format!("to={to} re={}", o.id), |seat| format!("room={} re={}", seat.room, seat.seq));
         self.log.line(&format!("reply from {from} id={} not sent: told the window", o.id));
         self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你剛才的回信沒有寄出去（寄送失敗）：收件人 {to}，回的是信件 {}。{}，第一行寫 [RELAY 寄信] {place} reply=no（要等對方回信就寫 reply=yes）。（這是系統通知，不用回覆。）內文開頭：{head}", o.id, again(done)));
     }

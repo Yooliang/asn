@@ -523,6 +523,10 @@ mod tests {
         let h = parse_send_head("[RELAY 寄信] to=W re=12 reply=yes\n內文").unwrap();
         assert_eq!((h.re, h.reply), (None, None), "寫節點的只認信件編號");
         assert!(parse_send_head("[RELAY 寄信] room= reply=yes").is_none());
+        for (head, re) in [("room=dm-0a re=7 reply=no", Some("7")), ("room=dm-0a reply=no", None)] {
+            let h = parse_send_head(&format!("[RELAY 寄信] {head}\nre=12 那件也好了")).unwrap();
+            assert_eq!((h.re.as_deref(), h.body.as_str()), (re, "re=12 那件也好了"), "第二行是內文");
+        }
         assert!(parse_send_head("[RELAY 寄信] to=").is_none());
         assert!(parse_send_head("\n  [RELAY 寄信] to=W reply=yes\nx").is_some());
     }

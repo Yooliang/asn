@@ -34,11 +34,26 @@ async fn _9413_抬頭只寫房間編號_當成另一封新的信_原來那封還
 
 #[tokio::test]
 async fn _9413_引擎回某一封時抬頭寫同一個房間_就是回那一封_抬頭不寄出去() {
+    for (head, forget) in [("reply=no", false), ("", false), ("reply=no", true)] {
+        let mut h = waiting(1).await;
+        if forget {
+            h.core.forget_letter_seats_for_test();
+        }
+        h.core.on_reply("T-乙", &format!("[RELAY 寄信] room={ROOM} {head}\n好的"), Some(uid(1))).await;
+        let got = posts(&h);
+        assert_eq!((got.len(), old_ones(&h).len()), (1, 0), "{head} {forget}");
+        assert_eq!((&got[0]["body"], &got[0]["reply_to"]), (&json!("好的"), &json!(1)));
+    }
+}
+
+#[tokio::test]
+async fn _9413_引擎回某一封時抬頭寫別的房間_不寄給那一封的寄件人() {
     let mut h = waiting(1).await;
-    h.core.on_reply("T-乙", &format!("[RELAY 寄信] room={ROOM} reply=no\n好的"), Some(uid(1))).await;
-    let got = posts(&h);
-    assert_eq!(got.len(), 1);
-    assert_eq!((&got[0]["body"], &got[0]["reply_to"]), (&json!("好的"), &json!(1)));
+    h.core.on_reply("T-乙", "[RELAY 寄信] room=dm-00000000000000000009 reply=no\n給別人的話", Some(uid(1))).await;
+    let tried = asked(&h, "room_post");
+    assert_eq!((posts(&h).len(), old_ones(&h).len(), tried.len()), (0, 0, 1));
+    assert_eq!((&tried[0]["room"], &tried[0]["body"], tried[0].get("reply_to")), (&json!("dm-00000000000000000009"), &json!("給別人的話"), None));
+    assert!(waits(&h), "原來那封還在等");
 }
 
 #[tokio::test]
@@ -62,13 +77,15 @@ async fn _9413_帳本裡沒有那個序號_照寫的序號寄() {
 }
 
 #[tokio::test]
-async fn _9413_房間寄不進去或抬頭寫錯_告訴寫的人_不改走舊的() {
+async fn _9413_只寫房間的寄不進去_或抬頭寫錯_告訴寫的人_不改走舊的() {
     let other = "dm-00000000000000000009";
     for (head, code, said) in [
-        (format!("room={ROOM} reply=no"), Some((403, "not_member")), "沒有寄出去（後台拒絕）"),
+        (format!("room={ROOM} reply=no"), Some((403, "not_member")), "沒有寄出去（你不在這個房間裡"),
         (format!("room={ROOM} reply=no"), Some((503, "gateway")), "連線或後台暫時有問題"),
         (format!("room={other} re={} reply=no", uid(1)), None, "找不到信件"),
         ("room=G-小組 reply=no".to_string(), None, "不是一對一房間的編號"),
+        (format!("room={ROOM} reply=no"), Some((409, "not_receivable")), "對方現在不能收信"),
+        (format!("room={ROOM} reply=no"), Some((400, "bad_body")), "後台拒絕"),
         (format!("room={ROOM}"), None, "少了 reply=yes 或 reply=no"),
         (format!("room={ROOM} re=1"), None, "少了 reply=yes 或 reply=no"),
     ] {
@@ -90,4 +107,31 @@ async fn _9413_回信被後台拒絕_教他重寄時寫房間編號() {
     say(&mut h, "好的", T0 + 3_000).await;
     let told = h.said().last().unwrap().clone();
     assert!(told.contains(&format!("[RELAY 寄信] room={ROOM} re=1 reply=no")), "{told}");
+}
+
+#[tokio::test]
+async fn _9413_回信改寄給別人又被拒絕_教他重寄時不寫原來那個房間() {
+    let h = waiting(3).await;
+    std::fs::remove_file(h.work.path().join("pending.json")).unwrap();
+    let mut h = h.reopened(T0 + 10_000).await;
+    h.core.pull("startup", T0 + 10_001).await;
+    {
+        let mut st = h.fr.st.lock().unwrap();
+        (st.send_fail_n, st.send_fail_code, st.send_fail_err) = (1, 400, "not_receivable".into());
+    }
+    say_in(&mut h, &format!("to=X9/小明 re={} reply=no", uid(3)), "給小明的").await;
+    let told = h.said().last().unwrap().clone();
+    assert!(told.contains("to=X9/小明 re=") && !told.contains(ROOM), "{told}");
+}
+
+#[tokio::test]
+async fn _9413_沒有內文_或開關關著_都說沒寄出去() {
+    let mut h = waiting(1).await;
+    say_in(&mut h, &format!("room={ROOM} reply=no"), "").await;
+    assert!(h.said().last().unwrap().contains("沒有內文"));
+    h.fr.st.lock().unwrap().dm.on = false;
+    h.core.pull("poll", T0 + 4_000).await;
+    say_in(&mut h, &format!("room={ROOM} reply=no"), "第一句").await;
+    assert!(h.said().last().unwrap().contains("沒有寄出去"));
+    assert_eq!((posts(&h).len(), old_ones(&h).len()), (0, 0));
 }
