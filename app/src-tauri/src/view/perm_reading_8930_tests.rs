@@ -16,7 +16,7 @@ fn relay_at(url: &str) -> crate::relay::Relay {
 
 fn entry(hash: &str) -> Entry {
     let options = vec![crate::launch::claude_screen::ClaudeOption { n: 1, label: "Yes".into() }];
-    let offer = PhoneOffer { name: "小乙".into(), text: "Do you want?".into(), complete: true, options, options_full: Vec::new(), risk: Default::default(), full_len: 0, hash: hash.into() };
+    let offer = PhoneOffer { name: "小乙".into(), text: "Do you want?".into(), complete: true, options, options_full: Vec::new(), options_typed: Vec::new(), tells_after: Vec::new(), risk: Default::default(), full_len: 0, hash: hash.into() };
     Entry { origin: Origin::Partner(format!("p_{}", "1".repeat(20)).parse::<PartnerId>().unwrap()), offer }
 }
 
