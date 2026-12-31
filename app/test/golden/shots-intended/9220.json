@@ -1,0 +1,11 @@
+{
+  "reason": "#9220 建立群組、加入群組、邀請成員在手機改用共用抽屜，輸入框換成共用樣式；這六個情境是這次新加的，基準版還是舊面板。",
+  "scenarios": [
+    "list-group-drawer-1100-invite",
+    "list-group-drawer-390-create",
+    "list-group-drawer-390-invite-aero",
+    "list-group-drawer-390-invite-line",
+    "list-group-drawer-390-invite-modern",
+    "list-group-drawer-390-join"
+  ]
+}
