@@ -6,6 +6,9 @@ impl Core {
         if let Err(e) = self.outbox.rekey(from, to) {
             self.log.line(&format!("reply outbox not moved from {from} to {to}: {e}"));
         }
+        if let Err(e) = crate::bridge::core::marks::rekey_delivered(&self.cfg.work_dir, from, to) {
+            self.log.line(&format!("delivery records not moved from {from} to {to}: {e}"));
+        }
         self.unmoved.follow(from, to);
         let files: &[IdFile] = if self.cfg.data_dir.is_some() { &[IdFile::Letters, IdFile::Usage] } else { &[IdFile::Letters] };
         self.unmoved.begin(files, from, to, self.now);

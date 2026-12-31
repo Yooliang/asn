@@ -1,4 +1,4 @@
-use crate::vendor_adapter::{ChannelStart, VendorAdapter};
+use crate::vendor_adapter::{ChannelStart, ModelList, ModelRows, VendorAdapter};
 
 pub struct Agy;
 
@@ -55,7 +55,12 @@ impl VendorAdapter for Agy {
         a
     }
 
-    fn model_rows<'a>(&self, listed: &'a str) -> Vec<(&'a str, &'a str)> {
-        listed.lines().filter_map(|line| line.split_once('\t')).map(|(id, rest)| (id.trim(), rest.split('\t').next().unwrap_or(""))).collect()
+    fn model_list(&self) -> ModelList {
+        ModelList { args: &["models"], with_stderr: false }
+    }
+
+    fn model_rows(&self, listed: &str) -> Result<ModelRows, String> {
+        let rows = listed.lines().filter_map(|line| line.split_once('\t'));
+        Ok(rows.map(|(id, rest)| (id.trim().to_string(), rest.split('\t').next().unwrap_or("").to_string())).collect())
     }
 }

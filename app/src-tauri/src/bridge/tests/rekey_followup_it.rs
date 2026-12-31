@@ -147,6 +147,22 @@ async fn _8734_換成正式編號後_用量合計_往來記錄_代寄的通知�
     assert_eq!(core.test_saved_notice_behalf(), vec![Some(real)], "還沒寄出的代寄通知改用新編號，存檔也是");
 }
 
+#[tokio::test]
+async fn _5162_換成正式編號後_已結案的信的交付記錄也跟到新編號() {
+    use crate::bridge::core::marks::{read_delivered, write_delivered, Delivered};
+    let rig = Rig::new(&[(5001, "T-乙")]);
+    rig.script(&[503]);
+    let mut core = rig.core(T0);
+    core.refresh_roster(T0).await;
+    let temp = only_id(&core);
+    let d = Delivered { target: "T-乙".into(), target_id: Some(temp.clone()), from_node: "W".into(), from_agent: "W-甲".into(), t0: T0 };
+    write_delivered(rig.work.path(), "id-5162", &d).unwrap();
+    core.refresh_roster(T0 + 10_000).await;
+    let real = only_id(&core);
+    assert_ne!(real, temp);
+    assert_eq!(read_delivered(rig.work.path(), "id-5162"), Some(Delivered { target_id: Some(real), ..d }));
+}
+
 #[test]
 fn _8734_新編號已經有往來記錄_兩份照時間排成一份() {
     use crate::bridge::corrlog::{self, CorrLog, Dir, Entry};

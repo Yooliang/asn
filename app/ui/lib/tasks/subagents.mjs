@@ -1,14 +1,13 @@
-// 對話上方功能列的「子代理」按鈕（#27）：顯示這個 Claude 視窗正在跑幾個子代理、各自在做什麼。
-// 只放純邏輯；後端指令 subagents_query 在 src-tauri/src/launch/subagents.rs（讀對話記錄檔）。
 import { partnerEngine } from '../partner/partner-ops.mjs'
+import { codexManageOn } from '../core/flags.mjs'
 
-/** 多久問一次（只在對話視窗開著時）。 */
+export const hasSubagents = engine => engine === 'claude' || (engine === 'codex' && codexManageOn())
+
 export const SUBAGENT_POLL_MS = 5000
 
-/** 哪些名單上的人適用：只有本機的 Claude 視窗（雲端代理、其他設備、Codex 等讀不到記錄檔）。 */
 export function canOfferSubagents(friend, { selfNode, engine }) {
   if (!friend || friend.pending) return false
-  if (engine !== 'claude') return false
+  if (!hasSubagents(engine)) return false
   if (partnerEngine(friend) === 'acp') return false
   return friend.node === selfNode
 }
