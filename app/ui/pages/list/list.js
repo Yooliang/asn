@@ -23,7 +23,7 @@ import { SettingsPanel } from '../../lib/settings/settings-panel.mjs'
 import { openUiLog } from '../../lib/settings/view-log.mjs'
 import { shareUiLog } from '../../lib/settings/share-log.mjs'
 import { isAboutUrl } from '../../lib/update/about-info.mjs'
-import { PANEL_KINDS, isPanelTab, normalizePanelSize, panelTabId, panelTitle } from '../../lib/settings/panels.mjs'
+import { PANEL_KINDS, normalizePanelSize, panelTabId, panelTitle } from '../../lib/settings/panels.mjs'
 import { winSizeAt } from '../../lib/core/win-size.mjs'
 import { AsnDialog } from '../../lib/core/dialog.mjs'
 import { toolStatusView } from '../../lib/launch/tool-status.mjs'
@@ -55,12 +55,10 @@ import {
   BUBBLES, BUBBLE_LABEL, TOOLBARS, TOOLBAR_LABEL, DP_LABEL, DP_MODES, MODES, MODE_LABEL, normalizeBubble,
   normalizeDpMode
 } from '../../lib/roster/merge.mjs'
-import { planRestore, sameSession } from '../../lib/chat/session.mjs'
 import { draftsOf, setDraftKeeper } from '../../lib/chat/draft-store.mjs'
 import { createAppDrafts } from '../../lib/chat/app-drafts.mjs'
 import { pageVisibility } from '../../shells/page-visibility.mjs'
 import { keepWindowDrafts } from '../../lib/chat/window-drafts.mjs'
-import { orderTabs } from '../../lib/roster/ctabs.mjs'
 import { nowPlayingLine } from '../../lib/roster/now-playing.mjs'
 import { CLOSE_CHOICES, CLOSE_LABEL, FRAMES, FRAME_LABEL, notifyWith } from '../../lib/settings/prefs.mjs'
 import { entryLabel } from '../../lib/term/term-chat.mjs'
@@ -84,8 +82,6 @@ import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { bindBanner } from '../../lib/notice/banner-bind.mjs'
 import { installBanner } from '../../lib/notice/notify-sinks.mjs'
 import { notify, pageResult, setForeground } from '../../lib/notice/notify.mjs'
-import { openChatLinkWhenReady } from '../../lib/web/web-chat-link.mjs'
-import { sessionStore } from '../../lib/settings/local-prefs.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
 import { WEB_LOCK_TEXT } from '../../lib/settings/web-lock.mjs'
 import { saveFailText } from '../../lib/settings/save-health.mjs'
@@ -99,7 +95,7 @@ import { PartnerOpDialog } from '../../lib/partner/partner-ops-ui.mjs'
 import { contextLabel } from '../../lib/account/context-usage.mjs'
 import { elevatedBadge } from '../../lib/partner/elevated.mjs'
 import {
-  NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_ID, NOTICE_TAB, withoutNoticeTabs
+  NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_ID, NOTICE_TAB
 } from '../../lib/notice/notice.mjs'
 import { LAUNCH_DEVICES_TEXT } from '../../lib/partner/partner-launch-ui.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
@@ -133,7 +129,7 @@ import { createApp, reactive, ref, computed, watch, nextTick, onBeforeUnmount } 
 import {
   CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, browserNotify, checkUpdate, closeTo,
   devPrefs, frame, guard, hideUpdateBar, info, installUpdate, isChatPinned, listPace, me, meStore,
-  notifyPrefs, nowPlaying, projectsShown, releases, reloadReleases, saveHealth, savedMe, setProjectOrder, showNowPlaying, skin, trayOk, uiScale, upd, updateFeed
+  notifyPrefs, nowPlaying, projectsShown, releases, reloadReleases, saveHealth, setProjectOrder, showNowPlaying, skin, trayOk, uiScale, upd, updateFeed
 } from './startup-prefs.mjs'
 import { runShots } from './shot-run.mjs'
 import { isHeldStore } from '../../lib/settings/settings-load.mjs'
@@ -146,9 +142,9 @@ import { narrowPeerVerifyApi, peerVerifyApi } from './ops-transport.mjs'
 import { remoteSetupApi } from './ops-transport.mjs'
 import {
   asnMap, avOf, avatars,beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
-  askLocalNotice, askQuiet, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, realNames, openedRooms, paneNames, readIfWatched, noticeView, readListedNotices,
-  partnerSync, phoneRest, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
-  remoteFlow, requestRemoteUpdate, retryPartnerSync, rosterGap, pendingRows, retryLink, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
+  askLocalNotice, askQuiet, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, realNames, paneNames, noticeView, readListedNotices,
+  partnerSync, phoneRest, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
+  remoteFlow, requestRemoteUpdate, retryPartnerSync, rosterGap, pendingRows, retryLink, retryRoster, retrySysAlert, roomRows, roomsNote,
   narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare, rosterBusy, rosterMiss, rosterRetry, rosterUnread
 } from './core-roster.mjs'
 import { listScreen, listVisible } from './list-screen.mjs'
@@ -198,6 +194,7 @@ import {
   termSendConfirmView, termSendDraft, termSendOpen, termSendPhone, termSendRow, termTimeline,
   termWaitCount, termWill, terms, termsClose
 } from './ads-terms.mjs'
+import { openFirstChats } from './open-first-chats.mjs'
 import { useTabsPrefs } from './use-tabs-prefs.mjs'
 import { withTermRows } from './term-rows.mjs'
 import { useDevicesVoice } from './use-devices-voice.mjs'
@@ -752,45 +749,7 @@ phonePush?.start()
 if (!info.shot) void (async () => { await syncPendingDeviceName(invoke, store(ONBOARD_STORE), { info, core, me }, { node: info.node, phone: isPhone, notify: pageResult }); await alignDeviceName(invoke, { info, core, me }, pageResult) })()
 pushLog(NOTICE_ID)
 sync()
-if (isWeb && !info.shot) openChatLinkWhenReady({
-  storage: sessionStore(), open: openChat, fail: text => pageResult(text, 'fail'),
-  friendsReady: () => core.rosterLoaded === true, roomsReady: () => hub.st.loaded === true && !hub.st.err,
-  ids: () => ({ friends: [...core.friends.values()], roomIds: roomFriends.value.map(r => r.id) }),
-  on: fn => { core.on('state', fn); watch(() => [hub.st.loaded, hub.st.err], fn) },
-})
-
-const restorePlan = () => planRestore(sess.saved, { friends: core.friends, rooms: roomFriends.value, pinned: ui.pinnedChat, rosterLoaded: core.rosterLoaded, roomsLoaded: hub.st.loaded, roomsErr: hub.st.err, roomsLate: hub.st.late, roomsSigned: hub.st.signed })
-async function restoreOpenSession(r) {
-  if (JSON.stringify(r.pinned) !== JSON.stringify(ui.pinnedChat)) ui.pinnedChat = r.pinned
-  for (const k of PANEL_KINDS) if (!ui.panel[k]) ui.panel[k] = k === 'setting' ? normalizeCatKey(r.panel[k]) : r.panel[k]
-  let rooms = []
-  if (ui.mode === 'merged') {
-    const saved = withoutNoticeTabs(r.tabs)   // 舊存檔裡的「通知」對話分頁一律不還原（通知只在「通知」分頁看）
-    const tabs = orderTabs([...saved, ...ui.tabs.filter(id => !saved.includes(id))], ui.pinnedChat)
-    ui.tabs = tabs
-    if (!ui.active || !tabs.includes(ui.active)) ui.active = (tabs.includes(r.active) ? r.active : '') || (tabs.includes(savedMe.lastChat) ? savedMe.lastChat : '') || tabs.at(-1) || ''
-    rooms = tabs.filter(isRoomChat)
-    for (const id of rooms) openedRooms.add(id)
-    for (const id of tabs) if (!isPanelTab(id)) pushLog(id)
-    if (ui.active && !isPanelTab(ui.active) && !isRoomChat(ui.active)) { void readIfWatched(ui.active); void core.syncHistory(ui.active) }
-    narrowBack.catchUp()
-  } else {
-    for (const id of withoutNoticeTabs(r.windows)) await openChat(id)
-    for (const kind of r.panelWindows) await openPanel(kind, ui.panel[kind])
-  }
-  sess.ready = true
-  sync()
-  // 整合模式的群組分頁讀進訊息：只有目前分頁照常標已讀，背景的分頁不標
-  for (const id of rooms) { await hub.open(roomIdOf(id), id === ui.active ? {} : { mark: false }); pushLog(id) }
-  if (rooms.length) sync()
-}
-if (!info.shot) {
-  let restoring = false
-  const go = () => { if (restoring) return; const r = restorePlan(); if (!r) return; restoring = true; void restoreOpenSession(r) }
-  go(); core.on('state', go)
-  watch(() => [hub.st.loaded, hub.st.err, hub.st.late], go)
-  setInterval(() => void pollOpenWindows(), 3000)
-}
+openFirstChats()
 
 if (info.shot) await runShots(root)
 blockContextMenu(document)
