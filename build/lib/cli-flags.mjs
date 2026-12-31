@@ -45,3 +45,5 @@ export const takeDriverFlag = (opts, a, val) => {
   else return false
   return true
 }
+
+export const laneCount = text => (/^[1-9]\d?$/.test(String(text ?? '')) ? Number(text) : 0)

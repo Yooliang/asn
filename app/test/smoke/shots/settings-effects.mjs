@@ -1,20 +1,22 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { closeTarget, evalValue, makeBrowserSession } from '../lib/cdp-lib.mjs'
-import { eachFlag, outDirOf, takeDriverFlag } from '../../../../build/lib/cli-flags.mjs'
+import { eachFlag, laneCount, outDirOf, takeDriverFlag } from '../../../../build/lib/cli-flags.mjs'
 import { crlfJson, writeFileDeep } from '../../../../build/lib/file-out.mjs'
 import { SMOKE_NOW, findBrowser, probeSource } from '../smoke-lib.mjs'
+import { runLanes } from '../lib/lanes.mjs'
 import { openReproduciblePage, pagerSettleResult, reloadScenarioPage, tableAt } from '../lib/scenario-page.mjs'
-import { GOLDEN_VERSION, MOUNT_QUIET_MAX_MS, MOUNT_QUIET_MS, SETTLE_AFTER_MS, SETTLE_STABLE_MS, buildEntry, compareEffects, effectsReportLines, entryId, findSecrets, finalizeEffects, fxHelperSource, parseShard, recorderSource, shardArgProblem, shardHasCat } from './settings-effects-lib.mjs'
+import { GOLDEN_VERSION, MOUNT_QUIET_MAX_MS, MOUNT_QUIET_MS, SETTLE_AFTER_MS, SETTLE_STABLE_MS, buildEntry, compareEffects, effectsReportLines, entryId, findSecrets, finalizeEffects, fxHelperSource, heaviestFirst, parseShard, recorderSource, shardArgProblem, shardHasCat } from './settings-effects-lib.mjs'
 import { catOf, deskCats, effectScenarios as all, phoneCats, platformOf } from './settings-effects-scope.mjs'
 import { exitFlushed, root, uiDir as ui } from '../../../../build/lib/root.mjs'
 
 const GOLDEN = path.join(root, 'test', 'golden', 'settings-effects.json')
 const fatal = m => { console.error(`設定效果紀錄無法執行：${m}`); process.exit(2) }
 
-const opts = { only: [], out: '', timeoutMs: 15000, browser: '', shard: '' }
+const opts = { only: [], out: '', timeoutMs: 15000, browser: '', shard: '', lanes: 1 }
 eachFlag(process.argv.slice(2), (a, val, raw) => {
   if (a === '--shard') { opts.shard = val() ?? ''; return }
+  if (a === '--lanes') { opts.lanes = laneCount(val()) || fatal(`--lanes 要是 1 以上的整數，收到：${raw}`); return }
   if (!takeDriverFlag(opts, a, val)) fatal(`不認得的參數：${raw}`)
 })
 const UPDATE = process.env.ASN_GOLDEN_UPDATE === '1'
@@ -29,17 +31,15 @@ if (!scenarios.length) fatal('沒有符合的情境')
 let browserPath
 try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { console.log(`設定效果紀錄已略過（工具沒有跑，不是「沒有差異」）：${e.message}`); console.log(`::warning::設定效果紀錄沒有跑：${e.message}`); await exitFlushed(3) }
 
-const session = makeBrowserSession({ dirs: [ui] })
-
 const SAVE_LABEL = /^(儲存|套用|送出|確認|核准|建立)/
 const rootSel = sc => (platformOf(sc) === 'phone' ? '#app.win .nf-host' : '#app.win .panel-pane')
 
-const live = { page: null, sc: null }
-async function dropLive(cdp) {
+async function dropLive({ cdp, live }) {
   if (live.page) await closeTarget(cdp, live.page.targetId)
   live.page = null; live.sc = null
 }
-async function acquirePage(cdp, sc, base) {
+async function acquirePage(lane, sc) {
+  const { cdp, base, live } = lane
   if (live.page && live.sc === sc) {
     try {
       const c = await reloadScenarioPage(live.page.S, sc, { timeoutMs: opts.timeoutMs })
@@ -47,15 +47,15 @@ async function acquirePage(cdp, sc, base) {
       console.warn(`設定效果紀錄：情境 ${sc.name} 重載沒有成功，改開新分頁（原因：${c.why || c.reason || '未提供'}）`)
     } catch (e) { console.warn(`設定效果紀錄：情境 ${sc.name} 重載失敗，改開新分頁（原文：${e && e.message ? e.message : e}）`) }
   }
-  await dropLive(cdp)
+  await dropLive(lane)
   const page = await openReproduciblePage(cdp, sc, { base, extraSource: [recorderSource()], timeoutMs: opts.timeoutMs })
   if (!page.check.ok) { await closeTarget(cdp, page.targetId); throw new Error(`沒有掛上：${page.check.why}`) }
   live.page = page; live.sc = sc
   return page
 }
 
-async function withPage(cdp, sc, base, fn) {
-  const { S } = await acquirePage(cdp, sc, base)
+async function withPage(lane, sc, fn) {
+  const { S } = await acquirePage(lane, sc)
   await evalValue(S, `globalThis.__fxQuiet ? globalThis.__fxQuiet(${MOUNT_QUIET_MS}, ${MOUNT_QUIET_MAX_MS}) : true`, true)
   const pv = await evalValue(S, probeSource(sc.probe), true)
   if (!pv?.ok) throw new Error(`設定頁沒有畫出來：${pv?.why || '沒有回結果'}`)
@@ -66,13 +66,12 @@ async function withPage(cdp, sc, base, fn) {
 
 const initialMeOf = sc => { try { return JSON.parse(tableAt(sc).store_load?.values?.me ?? '{}') } catch { return {} } }
 
-async function recordScenario(cdp, sc, base) {
-  const items = await withPage(cdp, sc, base, S => evalValue(S, '__fx.items()'))
+async function recordScenario(lane, sc) {
+  const items = await withPage(lane, sc, S => evalValue(S, '__fx.items()'))
   if (!items?.length) throw new Error('設定頁內沒有找到任何控制項')
   const entries = []
-  // 先量一次「不操作」：背景輪詢的指令與頁面自己的預設存檔，之後扣掉
   const doRun = async steps => {
-    const run = await withPage(cdp, sc, base, S => evalValue(S, `__fx.run(${JSON.stringify(steps)}, ${SETTLE_AFTER_MS}, ${SETTLE_STABLE_MS})`, true))
+    const run = await withPage(lane, sc, S => evalValue(S, `__fx.run(${JSON.stringify(steps)}, ${SETTLE_AFTER_MS}, ${SETTLE_STABLE_MS})`, true))
     if (!run?.ok) throw new Error(`操作「${steps.map(s => s.label).join('」→「')}」失敗：${run?.why}`)
     return run
   }
@@ -98,15 +97,27 @@ async function recordScenario(cdp, sc, base) {
 }
 
 const out = outDirOf(opts.out, 'asn-settings-effects')
-const entries = [], failed = []
+const failed = []
+const recorded = new Map()
 const t0 = Date.now()
-async function recordAll(cdp, [base]) {
-  console.log(`設定效果紀錄：瀏覽器 ${browserPath}（PID ${session.pid()}）；情境 ${scenarios.length} 個`)
-  for (const sc of scenarios) {
-    try { const es = await recordScenario(cdp, sc, base); await dropLive(cdp); entries.push(...es); console.log(`✓ ${sc.name} 控制項 ${es.length} 個`) } catch (e) { failed.push(`${sc.name}：${e.message}`); await dropLive(cdp); console.log(`✗ ${sc.name} ${e.message}`) }
-  }
+const golden = fs.existsSync(GOLDEN) ? JSON.parse(fs.readFileSync(GOLDEN, 'utf8')) : { entries: [] }
+const weightOf = sc => golden.entries.filter(e => e.platform === platformOf(sc) && e.cat === catOf(sc)).length
+const recordOne = async (lane, sc) => {
+  try {
+    const es = await recordScenario(lane, sc)
+    recorded.set(sc, es)
+    console.log(`✓ ${sc.name} 控制項 ${es.length} 個`)
+  } catch (e) { failed.push(`${sc.name}：${e.message}`); console.log(`✗ ${sc.name} ${e.message}`) } finally { await dropLive(lane) }
 }
-await session.run({ browserPath, tmpPrefix: 'asn-fx-', fatal, launch: { fixedScale: true }, body: recordAll, onError: e => failed.push(`整體：${e.message}`) })
+console.log(`設定效果紀錄：瀏覽器 ${browserPath}，同時開 ${Math.min(opts.lanes, scenarios.length)} 個；情境 ${scenarios.length} 個`)
+await runLanes({
+  lanes: opts.lanes, jobs: heaviestFirst(scenarios, weightOf), work: recordOne, onError: e => failed.push(`整體：${e.message}`),
+  open: body => {
+    const session = makeBrowserSession({ dirs: [ui] })
+    return session.run({ browserPath, tmpPrefix: 'asn-fx-', fatal, launch: { fixedScale: true }, onError: e => { throw e }, body: (cdp, [base]) => body({ cdp, base, live: { page: null, sc: null } }) })
+  },
+})
+const entries = scenarios.flatMap(sc => recorded.get(sc) ?? [])
 
 const NOTE = '設定項目效果紀錄（#1763 T4）。每筆＝一個控制項真的操作一次後：假 Tauri 收到的指令、設定檔 me 的欄位差異、localStorage 差異。在舊程式上錄，搬完用同一份驗收。重錄：ASN_GOLDEN_UPDATE=1 node test/smoke/shots/settings-effects.mjs'
 if (shard) {
@@ -140,7 +151,6 @@ if (UPDATE) {
   await exitFlushed(0)
 }
 if (!fs.existsSync(GOLDEN)) { console.error(`沒有 golden 檔 ${GOLDEN}（先用 ASN_GOLDEN_UPDATE=1 錄一份）`); await exitFlushed(1) }
-const golden = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'))
 const part = opts.only.length ? { ...golden, entries: golden.entries.filter(e => scenarios.some(s => platformOf(s) === e.platform && catOf(s) === e.cat)) } : golden
 const gMark = new Map(golden.entries.map(e => [entryId(e), e.platformOnly]))
 const cmp = compareEffects(part, opts.only.length ? { ...latest, entries: latest.entries.map(e => ({ ...e, platformOnly: gMark.has(entryId(e)) ? gMark.get(entryId(e)) : e.platformOnly })) } : latest)
