@@ -63,7 +63,6 @@ const FIELDS = ['input_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'o
 const H = n => new Date(Date.UTC(2026, 9, 24, 0, 0, 0) + n * 3600_000).toISOString().replace('.000Z', 'Z')
 const row = (n = 1, extra = {}) => ({ hour: H(n), input_tokens: 10 + n, cache_read_tokens: 20, cache_creation_tokens: 30, output_tokens: 40, tasks_ok: 1, tasks_failed: 0, rounds: 2, ...extra })
 
-// which：'old'＝只套舊定義；'new'＝舊＋新；'down'＝舊＋新＋回復檔
 async function boot(which = 'new') {
   const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active');
