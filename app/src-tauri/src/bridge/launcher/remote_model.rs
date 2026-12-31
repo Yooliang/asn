@@ -36,9 +36,6 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, agy_listed: &
         if profile_id != "gemini" {
             return Err(MODEL_BG_UNSUPPORTED.into());
         }
-        if !bg_model_valid(&m) {
-            return Err(MODEL_BG_FORMAT.into());
-        }
         return match agy_listed(&m)? {
             true => Ok(RemoteModel::Record(m)),
             false => Err(format!("這台電腦的 agy 沒有「{m}」這個型號（可能清單剛換過），請重新選一次")),
@@ -46,10 +43,6 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, agy_listed: &
     }
     crate::launch::local::remote_model_args(&p.engine, &[], &m)?;
     Ok(RemoteModel::Arg(m))
-}
-
-pub(super) fn bg_model_valid(m: &str) -> bool {
-    super::engines::acp_models::valid_model(m)
 }
 
 /// 工作者啟動成功後照它的固定編號鍵記下的型號，且跟請求指定的一致才算；沒有就 None

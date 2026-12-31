@@ -1697,8 +1697,8 @@ async fn 遠端指定型號_用不上一律明確回_failed_不開窗不排佇�
         ("grok", json!({"model": "grok-4.7"}), launcher::MODEL_BG_UNSUPPORTED.into()),
         ("pi", json!({"model": "opus"}), launcher::MODEL_WITH_PI.into()),
         ("claude", json!({"model": "opus", "pi_provider": "minimax", "pi_model": "MiniMax-M3.1-Flash"}), launcher::MODEL_WITH_PI.into()),
-        ("gemini", json!({"model": "no-such-model"}), "這台電腦的 agy 沒有「no-such-model」".into()),
-        ("gemini", json!({"model": "a//b"}), launcher::MODEL_BG_FORMAT.into()),
+        ("gemini", json!({"model": "no:such@model"}), "這台電腦的 agy 沒有「no:such@model」".into()),
+        ("gemini", json!({"model": "a//b"}), crate::launch::local::MODEL_BAD.into()),
     ];
     for (profile, extra, want) in cases {
         let mut x = extra.clone();
