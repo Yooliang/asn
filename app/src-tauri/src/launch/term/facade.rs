@@ -277,27 +277,30 @@ pub(crate) fn partner_term_state_of(os: &dyn super::switch::Os, pid: u32) -> Opt
     }
 }
 
-pub(crate) fn every_partner_row() -> Vec<super::stuck_resume::PartnerRef> {
-    rows_of(true)
-}
-
-pub(crate) fn partner_rows() -> Vec<super::stuck_resume::PartnerRef> {
-    rows_of(false)
-}
-
-fn rows_of(everyone: bool) -> Vec<super::stuck_resume::PartnerRef> {
+fn rows_on_service(read: impl FnOnce(&LiveTerms) -> Vec<super::stuck_resume::PartnerRef>) -> Vec<super::stuck_resume::PartnerRef> {
     #[cfg(all(term_host, not(test)))]
     {
-        GLOBAL.get().map(|t| if everyone { t.every_partner_row() } else { t.partner_rows() }).unwrap_or_default()
+        GLOBAL.get().map(|t| read(t)).unwrap_or_default()
     }
     #[cfg(not(all(term_host, not(test))))]
     {
-        let _ = everyone;
+        let _ = read;
         Vec::new()
     }
 }
 
-/// 記著這個對話編號的夥伴視窗列（見 TermService::partner_by_session）；沒有畫面的建置、測試＝None
+pub(crate) fn every_partner_row() -> Vec<super::stuck_resume::PartnerRef> {
+    rows_on_service(|t| t.every_partner_row())
+}
+
+pub(crate) fn partner_rows() -> Vec<super::stuck_resume::PartnerRef> {
+    rows_on_service(|t| t.partner_rows())
+}
+
+pub(crate) fn other_ai_rows() -> Vec<super::stuck_resume::PartnerRef> {
+    rows_on_service(|t| t.other_ai_rows())
+}
+
 pub(crate) fn partner_by_session(sid: &str) -> Option<super::stuck_resume::PartnerRef> {
     #[cfg(all(term_host, not(test)))]
     {
@@ -421,17 +424,24 @@ pub(crate) fn mux_console_set(id: &str, visible: bool) -> serde_json::Value {
     }
 }
 
-/// B2c：關共用 mux 裡的夥伴視窗（關窗格、收看畫面的 GUI，不動 mux）；沒有畫面的建置、測試一律不動
-pub(crate) fn stop_mux_partner(id: &str) -> Result<(), String> {
+fn stop_on_service(stop: impl FnOnce(&LiveTerms) -> Result<(), String>) -> Result<(), String> {
     #[cfg(all(term_host, not(test)))]
     {
-        GLOBAL.get().ok_or_else(|| "終端服務還沒準備好".to_string())?.stop_partner(id)
+        stop(GLOBAL.get().ok_or_else(|| "終端服務還沒準備好".to_string())?)
     }
     #[cfg(not(all(term_host, not(test))))]
     {
-        let _ = id;
+        let _ = stop;
         Err("這個建置沒有自帶的終端".into())
     }
+}
+
+pub(crate) fn stop_mux_partner(id: &str) -> Result<(), String> {
+    stop_on_service(|t| t.stop_partner(id))
+}
+
+pub(crate) fn stop_other_ai(id: &str) -> Result<(), String> {
+    stop_on_service(|t| t.stop_other_ai(id))
 }
 
 pub const HELD_ANSWER_REFUSED: &str = "這個窗格正在等你確認一則外來訊息，這裡不能代答";
@@ -526,15 +536,14 @@ impl super::pi_term::PiTermHost for LiveTerms {
     }
 }
 
-#[cfg(term_host)]
-pub fn start_remote(terms: &LiveTerms, tool: &str, name: &str, cwd: &str, config: &LaunchConfig) -> Result<String, String> {
+#[cfg(any(term_host, test))]
+pub fn start_remote<R: Runner, F: Fs>(terms: &TermService<R, F>, tool: &str, name: &str, cwd: &str, config: &LaunchConfig) -> Result<(String, bool), String> {
     terms.ensure_config()?;
     let id = terms.start(tool, cwd, config)?;
-    let _ = terms.rename(&id, name);
-    Ok(id)
+    let renamed = terms.rename(&id, name).inspect_err(|e| elog!("遠端開 asn終端：分頁名字沒有改成功（終端 {id}，名字 {name}）：{e}"));
+    Ok((id, renamed.is_ok()))
 }
 
-/// 本機啟動設定裡找得到這個終端工具嗎（只看設定與檔案是否存在／PATH，不下載、不執行）。tool＝agy 或 grok
 pub(crate) fn cli_detectable(config: &LaunchConfig, tool: &str) -> bool {
     resolve_command(tool, config).is_ok_and(|c| crate::bridge::engines::partner_queue::binary_exists(&c))
 }
