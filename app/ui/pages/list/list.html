@@ -355,7 +355,7 @@
   </ul>
   <asn-project-menu v-if="projectMenu" :title="projectMenu.title" :items="projectMenuItems" :radio="!projectMenu.project" :at="projectMenu.at" @pick="pickProjectMenu" @close="closeProjectMenu"></asn-project-menu>
   <asn-project-dlg v-if="projectDlg.open" :dlg="projectDlg" @close="closeProjectDlg" @submit="submitProjectDlg"></asn-project-dlg>
-  <partner-op-dialog v-if="opDlg.open" :friend="opDlg.friend" :op="opDlg.op" :item="opDlg.item" :api="opDialogApi" :self-node="selfNode" :taken="opDlg.taken" @close="closeOpDlg" @done="onPartnerOpDone" @launch-new="launchNewFromOp" @run="onOpRun"></partner-op-dialog>
+  <partner-op-dialog v-if="opDlg.open" :friend="opDlg.friend" :op="opDlg.op" :item="opDlg.item" :layout="paneOnly ? 'stack' : 'split'" :api="opDialogApi" :self-node="selfNode" :taken="opDlg.taken" @close="closeOpDlg" @done="onPartnerOpDone" @launch-new="launchNewFromOp" @run="onOpRun"></partner-op-dialog>
   <asn-term-close v-if="termClose.open" :st="termClose" @cancel="termCloseCancel" @confirm="termCloseConfirm"></asn-term-close>
   <asn-model-picker v-if="modelPick.open" :friend="modelPick.friend" :switcher="modelSwitcher" :layout="paneOnly ? 'stack' : 'split'" @busy="modelPick.busy = $event" @close="closeModelPick" @run="onModelRun" @record="onModelRecord"></asn-model-picker>
   <ul class="av-menu device-menu" v-if="deviceMenu" :style="{ left: deviceMenuPos.x + 'px', top: deviceMenuPos.y + 'px' }" role="menu" @click.stop>

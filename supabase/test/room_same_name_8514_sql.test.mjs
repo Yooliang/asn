@@ -96,10 +96,12 @@ test('#8514 沒有同名時跟原本一字不差；更新檔可以重跑、可�
   const w = await twins(false)
   const all = async () => (await w.db.query(`select t, relay.room_members_view('${w.room}', t) as v, relay.receipt_members('${w.room}', t, r.tenant_id) as m, relay.wake_view('${w.room}', '${wakes([PC])}'::jsonb, t, r.tenant_id) as w from relay.rooms r, unnest(array(select id from relay.tenants)) t where r.id = '${w.room}' order by t`)).rows
   const now = await all()
+  const strip = rows => rows.map(r => ({ ...r, v: r.v?.map(({ room_perm, ...m }) => m) }))
+  assert.ok(now.every(r => r.v.every(m => !('room_perm' in m))), '最新版不再帶 room_perm')
   await w.db.exec(down)
-  assert.deepEqual(await all(), now)
+  assert.deepEqual(strip(await all()), strip(now))
   await w.db.exec(down); await w.db.exec(up); await w.db.exec(up)
-  assert.deepEqual(await all(), now)
+  assert.deepEqual(strip(await all()), strip(now))
   assert.deepEqual(await w.labels(guest), ['p01（小明）', '小明', '小美'])
 })
 
