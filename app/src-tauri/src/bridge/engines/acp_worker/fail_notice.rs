@@ -24,7 +24,11 @@ impl Worker {
     pub(super) fn explain(&self, e: &WorkerError) -> String {
         let cfg = &self.i.cfg;
         let name = &cfg.name;
-        let how = if cfg.protocol == "agy-stream" { "請在終端機執行 agy 完成 Google 瀏覽器登入".to_string() } else { format!("請在那台電腦登入 {}", program_name(&cfg.command)) };
+        let how = match cfg.roster_engine.as_str() {
+            _ if cfg.protocol == "agy-stream" => crate::i18n::text("zh-Hant", "worker.sign_in_agy", &[]),
+            "minimax" => crate::i18n::text("zh-Hant", "worker.sign_in_minimax", &[]),
+            _ => format!("請在那台電腦登入 {}", program_name(&cfg.command)),
+        };
         let half = |what: String| half_done(name, &what);
         let safe = redact(&e.message);
         let clip = |n: usize| safe.chars().take(n).collect::<String>();
@@ -93,10 +97,10 @@ impl Worker {
         }
         {
             let mut s = self.st.lock().unwrap();
-            if now_ms().saturating_sub(s.owner_notice_at.get(kind).copied().unwrap_or(0)) < OWNER_NOTICE_COOLDOWN_MS {
+            if steady_ms().saturating_sub(s.owner_notice_at.get(kind).copied().unwrap_or(0)) < OWNER_NOTICE_COOLDOWN_MS {
                 return;
             }
-            s.owner_notice_at.insert(kind, now_ms());
+            s.owner_notice_at.insert(kind, steady_ms());
         }
         for t in &explicit {
             self.send_notice(t, format!("［工作者狀態］{text}"));
