@@ -89,8 +89,8 @@
       "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
     },
     "info": {
-      "status": "partial",
-      "why": "看得到引擎和狀態；型號、資料夾、用量要等自動回報那張"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "subagents": {
       "status": "partial",
@@ -101,12 +101,12 @@
       "why": "寫好了，還沒進主線"
     },
     "context": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "tokens": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     }
   }
 }

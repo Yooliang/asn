@@ -32,22 +32,9 @@ export const all = async (db, sql, args = []) => (await db.query(sql, args)).row
 
 export async function dmFixture() {
   const PGlite = await fastPGlite()
-  const dumps = new Map()
-  const build = async upto => {
-    const db = new PGlite()
-    try {
-      await db.exec(SUPABASE_STUBS)
-      for (const f of migrationFiles().filter(name => upto === null || name < upto)) await db.exec(runnable(readMigration(f)))
-      await db.exec(SEED)
-      return await db.dumpDataDir('none')
-    } finally { await db.close() }
-  }
-  const dump = upto => {
-    if (!dumps.has(upto)) dumps.set(upto, build(upto))
-    return dumps.get(upto)
-  }
   const open = async ({ upto = null, mutate = {} } = {}) => {
-    const db = track(new PGlite({ loadDataDir: await dump(upto) }))
+    const steps = [SUPABASE_STUBS, ...migrationFiles().filter(name => upto === null || name < upto).map(f => runnable(readMigration(f))), SEED]
+    const db = track(await PGlite.after(steps))
     for (const [f, cut] of Object.entries(mutate)) {
       const src = readMigration(f)
       const sql = cut(src)

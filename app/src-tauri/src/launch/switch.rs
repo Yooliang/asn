@@ -102,9 +102,11 @@ pub(crate) trait Os {
     fn cwd(&self, _pid: u32) -> Option<String> {
         None
     }
+    fn codex_window(&self, _talk: &str) -> Option<u32> {
+        None
+    }
     fn processes(&self) -> Vec<Proc>;
     fn alive(&self, pid: u32) -> bool;
-    /// 程序的建立時間（Unix 毫秒），拿來分辨 pid 是不是被別的程序重用；查不到＝None（當同一個程序）
     fn started_ms(&self, _pid: u32) -> Option<u64> {
         None
     }
