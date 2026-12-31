@@ -122,7 +122,7 @@ test('_2702_關掉的狀態_重開仍關著_原因消失才清記錄_還不知�
   assert.equal(readDismissed(store).unnumbered, unnumberedBatchKey(U3))
   s2.prune({ unnumberedList: U3 })
   assert.equal(readDismissed(store).unnumbered, unnumberedBatchKey(U3), '原因還在，記錄留著')
-  s2.prune({ unnumberedList: [] })   // 它們都拿到編號了
+  s2.prune({ numberedList: U3 })   // 它們都拿到編號、在線了
   assert.equal(readDismissed(store).unnumbered, '', '原因消失，記錄清掉')
   assert.equal(buildLocalNotices({ unnumberedList: U3, nodeNames: NAMES, dismissed: s2.st }).length, 1, '之後又出現同一批，是新的狀況，要再提醒')
   assert.deepEqual(pruneDismissed({ keyless: 'x', unnumbered: 'y' }, { keyless: { removable: [], config: [] } }), { keyless: '', unnumbered: 'y' })
