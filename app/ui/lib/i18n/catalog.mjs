@@ -329,7 +329,6 @@ export const CATALOG = {
   "inbox.ledger_not_done": { "zh-Hant": "這封沒有標成（{why}）：{id}", "en": "Couldn't mark this one as done ({why}): {id}" },
   "inbox.ledger_unreadable": { "zh-Hant": "對話 {room} 的收信帳本讀不到（{why}）", "en": "Couldn't read the mail records for conversation {room} ({why})" },
   "inbox.paused": { "zh-Hant": "注意：{why}，收不到新的信。{last}帳號恢復後會自己補收，不用重新登入", "en": "Note: {why}. No new mail arrives. {last}It catches up by itself once the account is back, no need to sign in again" },
-  "info.effort": { "zh-Hant": "思考強度", "en": "Reasoning effort" },
   "install.agy_blocked": { "zh-Hant": "無法換上新的 agy（可能正在執行，請先關掉用到 Gemini 的夥伴再試）：{why}", "en": "Couldn't replace agy. It may be running. Close the partners that use Gemini and try again: {why}" },
   "install.agy_not_ours": { "zh-Hant": "這台的 Gemini 不是 ASN 裝的，ASN 不能替它更新。它平常會自己更新；要手動更新請用原本安裝的方式。", "en": "ASN didn't install Gemini on this computer, so it can't update it. Gemini usually updates itself. To update it manually, use the way it was installed." },
   "install.already_newer": { "zh-Hant": "這台已經是比較新的版本（{now}），官方現在給的是 {offered}，沒有更換。", "en": "This computer already has a newer version ({now}). The official one is {offered}, so nothing was replaced." },
