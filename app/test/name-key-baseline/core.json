@@ -56,7 +56,7 @@
    "app/src-tauri/src/lib/relay_ui_cmds.rs": 4,
    "app/src-tauri/src/lib/settings_cmds.rs": 1,
    "app/src-tauri/src/lib/view_poller.rs": 1,
-   "app/src-tauri/src/mailroom/cloud_invite.rs": 5,
+   "app/src-tauri/src/mailroom/cloud_invite.rs": 4,
    "app/src-tauri/src/mailroom/heartbeat.rs": 6,
    "app/src-tauri/src/mailroom/names.rs": 2,
    "app/src-tauri/src/mailroom/notice_name.rs": 5,

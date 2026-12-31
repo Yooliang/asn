@@ -525,7 +525,7 @@ pub fn redact(s: &str) -> String {
     t.into_owned()
 }
 
-fn clip(s: &str, n: usize) -> String {
+pub(super) fn clip(s: &str, n: usize) -> String {
     let t = redact(s);
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
     if t.chars().count() > n { format!("{}…", t.chars().take(n).collect::<String>()) } else { t.to_string() }
@@ -668,8 +668,9 @@ pub fn classify_failure(text: &str) -> Option<&'static str> {
         || squeezed.contains("exceeded your")
         || squeezed.contains("out of credits")
         || squeezed.contains("extra usage")
-        || squeezed.contains("credit balance is too low")
-        || ["insufficient balance", "insufficient_balance", "insufficient credit"].iter().any(|k| squeezed.contains(k))
+        || (squeezed.contains("allowance") && squeezed.contains("reached"))
+        || (squeezed.contains("reached today's") && squeezed.contains("limit"))
+        || out_of_balance(text)
         || squeezed.contains("額度");
     if quota {
         return Some("quota");
@@ -687,6 +688,7 @@ pub fn classify_failure(text: &str) -> Option<&'static str> {
             false
         })
         || squeezed.contains("auth required")
+        || ["api key not valid", "api_key_invalid", "api key expired"].iter().any(|k| squeezed.contains(k))
         || squeezed.contains("authorization required")
         || ["token expired", "token has expired", "token invalid", "token has invalid"].iter().any(|k| squeezed.contains(k))
         || has_word(&squeezed, "401");
@@ -774,6 +776,11 @@ impl WorkerError {
     pub fn may_be_offline(&self) -> bool {
         self.service_down || is_network_error(&self.message) || upstream_5xx(&self.message).is_some()
     }
+}
+
+pub fn out_of_balance(text: &str) -> bool {
+    let t = text.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    ["credit balance is too low", "insufficient balance", "insufficient_balance", "insufficient credit"].iter().any(|k| t.contains(k))
 }
 
 #[cfg(test)]

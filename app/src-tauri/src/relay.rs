@@ -203,6 +203,8 @@ mod group_invite_consent_6854_tests;
 #[cfg(test)]
 pub(crate) mod closed_port_3031_tests;
 #[cfg(test)]
+pub(crate) use closed_port_3031_tests::closed_port;
+#[cfg(test)]
 pub(crate) mod entry_tests;
 #[cfg(test)]
 mod gz_tests;

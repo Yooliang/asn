@@ -156,10 +156,7 @@ async fn _4528_後台自己回的_429_與_401_不切_也不重送() {
 async fn _4528_連不上主入口_唯讀與連線階段失敗的請求改走備援() {
     let (fh, fseen) = (Arc::new(AtomicUsize::new(0)), Arc::new(std::sync::Mutex::new(vec![])));
     let fallback = server(OK, fseen, fh.clone());
-    let dead = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port())
-    };
+    let dead = format!("http://127.0.0.1:{}/relay", closed_port());
     let entry: &'static Entry = Box::leak(Box::new(Entry::between(leak(dead.clone()), leak(fallback))));
     let relay = Relay::new(dead, "k".into(), "H".into(), "H-ASN".into()).with_entry(entry);
     relay.api("ack", Some(json!({ "id": "m1" }))).await.expect("連線根本沒建起來：沒送出去，可以安全重送");
@@ -220,7 +217,7 @@ pub(crate) fn leaked_entry(primary: &str, fallback: &str) -> &'static Entry {
 async fn _4528_門鈴連不上主入口就記成走備援_下一輪連到備援的主機() {
     let fallback = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let fallback_port = fallback.local_addr().unwrap().port();
-    let dead_port = super::closed_port_3031_tests::closed_port();
+    let dead_port = closed_port();
     let e = leaked_entry(&format!("http://127.0.0.1:{dead_port}"), &format!("http://127.0.0.1:{fallback_port}"));
     let bell = tokio::spawn(crate::bell::run_channel_via(e, Duration::from_secs(25), format!("ws://127.0.0.1:{dead_port}/realtime/v1/websocket?apikey=k"), "t".into(), false, None, std::future::pending(), |_| {}));
     let got = tokio::time::timeout(Duration::from_secs(6), fallback.accept()).await;

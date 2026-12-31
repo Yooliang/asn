@@ -28,15 +28,29 @@ pub(crate) mod host_state;
 pub const INBOX_FILE: &str = "inbox.jsonl";
 pub const DONE_FILE: &str = "done.jsonl";
 
-/// 收件匣資料夾：`<ASN_HOME>/inbox`
-pub fn inbox_dir(relay_home: &Path) -> PathBuf {
-    relay_home.join("inbox")
+pub fn inbox_dir(home: &Path) -> PathBuf {
+    home.join("inbox")
 }
 
 
 pub fn read_jsonl(path: &Path) -> Vec<Value> {
     let Ok(raw) = std::fs::read(path) else { return vec![] };
     String::from_utf8_lossy(&raw).lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).collect()
+}
+
+pub(crate) fn add_missing(from: &Path, to: &Path) -> std::io::Result<usize> {
+    let id_of = |v: &Value| v["id"].as_str().map(String::from);
+    let mut added = 0;
+    for file in [INBOX_FILE, DONE_FILE] {
+        let mut known: HashSet<String> = read_jsonl(&to.join(file)).iter().filter_map(id_of).collect();
+        for row in read_jsonl(&from.join(file)) {
+            if id_of(&row).is_some_and(|id| known.insert(id)) {
+                append_line_durable(&to.join(file), &row.to_string())?;
+                added += 1;
+            }
+        }
+    }
+    Ok(added)
 }
 
 pub fn ensure_dir(dir: &Path) -> std::io::Result<()> {
@@ -189,9 +203,13 @@ async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, 
     Ok((ack_ids.len(), unwritten))
 }
 
-pub fn roster_windows(name: &str, engine: &str, sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32) -> bool, now_ms: u64) -> Vec<Window> {
+pub fn roster_windows(name: &str, engine: &str, sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32) -> bool, now_ms: u64, presence: Option<presence::Presence>) -> Vec<Window> {
     let mut list: Vec<Window> = roster::read_local_with(sessions_dir, status_dir, |p, _| alive(p), 0, name, now_ms).unwrap_or_default();
     let mut me = Window::claude(name, Some("idle".into()), "", 0, now_ms, None);
+    if let Some(pr) = presence {
+        me.status = Some(pr.status);
+        me.detail = pr.detail;
+    }
     me.engine = engine.to_string();
     list.insert(0, me);
     list
@@ -228,7 +246,7 @@ impl InboxCfg {
         InboxCfg {
             name,
             engine,
-            dir: inbox_dir(relay_home),
+            dir: inbox_dir(&crate::person::Person::of(relay_home, node).home_of("inbox")),
             sessions_dir: base.sessions_dir.clone(),
             status_dir: base.status_dir.clone(),
             ledger_home: base.ledger_home.clone(),
@@ -249,13 +267,11 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Op
     if blocked_until.is_some_and(|t| Instant::now() < t) {
         return;
     }
-    let (name, engine, sd, st) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone());
-    // 讀資料夾與 /proc 放背景執行緒，不卡住收信
+    let (name, engine, sd, st, dir) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone(), cfg.dir.clone());
     let (windows, registered) = tokio::task::spawn_blocking(move || {
         let alive = |p| crate::heartbeat::pid_alive(p) && crate::launch::live_process::real_is_claude(p);
-        // 已登記視窗的程序不再列成僅顯示條目（#2874）。從全部 sessions 取：和收件匣視窗同名的那個不另列視窗，程序也不能再冒出來
         let all = roster::read_sessions_with(&sd, |p, _| alive(p), 0, "").unwrap_or_default();
-        (roster_windows(&name, &engine, &sd, &st, alive, now_ms()), crate::bridge::procscan::registered_pids(&all))
+        (roster_windows(&name, &engine, &sd, &st, alive, now_ms(), presence::read(&dir, now_ms())), crate::bridge::procscan::registered_pids(&all))
     })
     .await
     .unwrap_or_default();
@@ -445,6 +461,8 @@ pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>
 }
 
 pub(crate) mod book;
+
+pub mod presence;
 
 pub mod link;
 

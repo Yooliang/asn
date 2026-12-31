@@ -8,6 +8,8 @@ export const TOOL_INSTALL_TEXT = Object.freeze({
   get update() { return t('install.go_update') },
   confirmInstall: name => t('install.ask_install', { name }),
   confirmUpdate: name => t('install.ask_update', { name }),
+  confirmNpmInstall: name => t('install.ask_npm_install', { name }),
+  confirmNpmUpdate: name => t('install.ask_npm_update', { name }),
   get yesInstall() { return t('install.yes_install') },
   get yesUpdate() { return t('install.yes_update') },
   get no() { return t('login.other_no') },
@@ -26,7 +28,8 @@ export const TOOL_INSTALL_TEXT = Object.freeze({
 
 export const installToolName = toolId => MODEL_CATALOG.find(m => (m.toolId ?? m.id) === toolId)?.label ?? String(toolId ?? '')
 
-const MANUAL = Object.freeze({ codex: () => t('install.manual_codex'), agy: () => t('install.manual_agy') })
+const MANUAL = Object.freeze({ claude: () => t('install.manual_claude'), codex: () => t('install.manual_codex'), agy: () => t('install.manual_agy'), pi: () => t('install.manual_pi') })
+const BY_NPM = Object.freeze(['pi'])
 export const manualInstallHint = toolId => (Object.hasOwn(MANUAL, toolId) && !launchInstallOn(toolId) ? MANUAL[toolId]() : '')
 
 export function installBtnKind({ enabled, toolId, installAvail, updateAvail, installed, status } = {}) {
@@ -35,6 +38,8 @@ export function installBtnKind({ enabled, toolId, installAvail, updateAvail, ins
   if (installed === true && updateAvail === true && status?.version_state === 'behind' && status.latest) return 'update'
   return null
 }
+
+const askText = (T, toolId, upd) => BY_NPM.includes(toolId) ? (upd ? T.confirmNpmUpdate : T.confirmNpmInstall) : (upd ? T.confirmUpdate : T.confirmInstall)
 
 export function installRowView({ enabled, toolId, installAvail, updateAvail, installed, status, ui = {} } = {}) {
   const on = enabled ?? launchInstallOn(toolId)
@@ -57,7 +62,7 @@ export function installRowView({ enabled, toolId, installAvail, updateAvail, ins
     blocked,
     note: kind ? (blocked ? T.busyOther(installToolName(ui.toolId)) : '') : T.notOurs(name),
     liveKind: live,
-    confirm: stage === 'confirm' ? { text: (upd ? T.confirmUpdate : T.confirmInstall)(name), yes: upd ? T.yesUpdate : T.yesInstall, no: T.no } : null,
+    confirm: stage === 'confirm' ? { text: askText(T, toolId, upd)(name), yes: upd ? T.yesUpdate : T.yesInstall, no: T.no } : null,
     running: stage === 'running' ? (upd ? T.runningUpdate : T.runningInstall)(name) : '',
     result: stage === 'done' ? { ok: ui.ok === true, text: ui.text ?? '' } : null,
   }
@@ -86,7 +91,7 @@ export function createToolInstall({ reactive, install, refresh = async () => {},
       const r = await install(toolId)
       if (r?.ok === true) {
         s.ok = true
-        s.text = (upd ? T.doneUpdate : T.doneInstall)(name) + (r.opened_login === true ? T.doneLogin : r.login_manual === true ? T.doneManualLogin(name) : '')
+        s.text = BY_NPM.includes(toolId) && r.message ? r.message : (upd ? T.doneUpdate : T.doneInstall)(name) + (r.opened_login === true ? T.doneLogin : r.login_manual === true ? T.doneManualLogin(name) : '')
       } else {
         fail(r?.message)
         log(`${toolId} 安裝／更新沒有成功`, r?.message ?? '')

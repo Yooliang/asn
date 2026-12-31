@@ -19,8 +19,8 @@ export const CHATPANE_TEMPLATE = `
       <asn-card-submit v-if="isRoom && roomCard" :key="roomCard.request.id" :request="roomCard.request" :busy="roomCard.busy" :error="roomCard.error" :gone="roomCard.gone" :layout="roomCardLayout" @decide="(id, ok) => $emit('group-card-submit', id, ok)" @close="id => $emit('group-card-skip', id)"></asn-card-submit>
       <asn-note v-if="warn === 'offline'" banner>{{ plain(friend.nick) }} 目前離線，訊息會先留在 ASN，對方上線後才收得到。</asn-note>
       <asn-note v-if="warn === 'login'" banner>{{ loginText }}</asn-note>
-      <asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="重開" @action="reopenPartner">{{ plain(friend.nick) }} 已停止，寄來的信不會處理（會收到一則說明）。按「重開」就會恢復。</asn-note>
-      <asn-note v-else-if="warn === 'stopped'" banner>{{ plain(friend.nick) }} 已停止，寄來的信不會處理（會收到一則說明）。要恢復請在夥伴管理按「重開」。</asn-note>
+      <asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="重開" @action="reopenPartner">{{ plain(friend.nick) }} 已停止，現在不會處理寄來的信。可以按「重開」；還是起不來的話，原因寫在詳情。</asn-note>
+      <asn-note v-else-if="warn === 'stopped'" banner>{{ plain(friend.nick) }} 已停止，現在不會處理寄來的信。可以在夥伴管理按「重開」；還是起不來的話，原因寫在詳情。</asn-note>
       <div class="msgs" ref="msgsEl" aria-live="polite" @scroll.passive="onScroll">
         <asn-status v-if="olderFailed" class="older-note" kind="unreadable" :text="noteText" retry @retry="retryOlder"></asn-status>
         <div class="older-note" v-else-if="noteText">{{ noteText }}</div>
@@ -50,6 +50,7 @@ export const CHATPANE_TEMPLATE = `
               </div>
               <div class="m-dev" v-if="m.dev && !noticeDevOf(m, isNotice)">{{ plain(m.dev) }}</div>
               <button v-if="msgQuote(m)" class="quote" type="button" :tabindex="innerTab(m)" @click="jumpTo(m, i)" :title="'跳到原訊息：' + quoteText(m, i)"><b>{{ plain(msgQuote(m).author) }}</b><span>{{ quoteText(m, i) }}</span></button>
+              <asn-doing-done v-if="doingOf(m)" :run="doingOf(m)" :tab="innerTab(m)" @size="onDoingSize"></asn-doing-done>
               <div class="l-line" v-if="isLine">
                 <div class="l-meta">
                   <span class="l-st" v-if="sentStateText(m, isRoom)" :class="[isRoom ? 'l-rd' : 'st-' + msgTier(m), { all: isRoom && m.rd && m.rd.n >= m.rd.total }]" :title="isRoom ? readTitle(m.rd) : msgStatusTip(m)" :aria-label="isRoom ? readLabel(m.rd) : msgStatusTip(m)">{{ sentStateText(m, isRoom) }}</span>
@@ -98,6 +99,10 @@ export const CHATPANE_TEMPLATE = `
         </template>
         <div class="msg mine pend-msg" :class="'al-' + lay('me').align" v-for="e in pendingHere" :key="e.id" :data-pend-row="e.id">
           <div class="m-main"><div class="who" v-if="!isLine">{{ plain(meName) }}</div><div class="photos"><att-pending :e="e" :phone="phone" @act="k => onPendAct(e.id, k)" @noprev="onPendNoPrev(e.id)" @size="s => onPendSize(e.id, s)"></att-pending></div><div class="m-body" :class="'tone-' + lay('me').tone" v-if="e.caption">{{ e.caption }}</div></div>
+        </div>
+        <div class="msg doing-row" :class="'al-' + lay('them').align" v-if="doingLive" :key="'doing-' + doingLive.mail">
+          <div class="m-av" v-if="lay('them').avatar"><asn-avatar :src="friendAv" :friend="friend" :status="friend.status" :hue="friend.hue"></asn-avatar></div>
+          <div class="m-main"><div :class="isLine ? 'l-name' : 'who'">{{ plain(friend.nick) }}</div><asn-doing :run="doingLive" :now="doingNow" @size="onDoingSize"></asn-doing></div>
         </div>
         <slot name="msgs-tail"><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="$emit('ask-open')"></asn-ask-box><asn-handover-card v-else-if="handoverShown" :busy="handoverBusy" @handover="handover(friend, $event)"></asn-handover-card></slot>
       </div>

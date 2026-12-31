@@ -857,15 +857,6 @@ fn 畫面或游標有變化就是_busy() {
 }
 
 #[test]
-fn 輸入框那一行的原樣() {
-    assert!(matches!(grok_input_box("  │ ❯         │"), InputBox::Empty));
-    assert!(matches!(grok_input_box("  │ ❯ …       │"), InputBox::Empty));
-    assert!(matches!(grok_input_box("  │ ❯ cargo test │"), InputBox::Typing));
-    assert!(matches!(grok_input_box("│ ❯ …"), InputBox::Empty));
-    assert!(matches!(grok_input_box("│ ❯ /"), InputBox::Typing));
-}
-
-#[test]
 fn 空輸入框但含處理中標記直接是_busy() {
     let mut rig = make(default_profiles(), vec![]);
     let id = rig.svc.start("grok", &rig.cwd, &rig.config).unwrap();
@@ -2270,7 +2261,7 @@ mod mux_mode {
 
     mod crash_exit { include!("../term_crash_exit_tests.rs"); } mod any_vendor_menu { include!("../term_any_vendor_menu_tests.rs"); }
     mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); } mod login_code_send { include!("../term_login_code_tests.rs"); } mod multi_question { include!("../term_multi_question_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); } mod agy_marker { include!("../term_agy_marker_tests.rs"); } mod opened_by { include!("../term_opened_by_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); } mod agy_marker { include!("../term_agy_marker_tests.rs"); } mod agent_rows { include!("../term_agent_rows_tests.rs"); } mod opened_by { include!("../term_opened_by_tests.rs"); } mod quit_gone { include!("../term_quit_gone_tests.rs"); }
 
     #[cfg(term_host)]
     mod t1818 {
@@ -3534,9 +3525,9 @@ mod mux_mode {
         }
     }
 
-    /// 走收發橋認完人後的入口：帶著這段對話的那一列是 `label` 那一位（`waiting`＝還在等本人按確認）
     fn note_by_session(svc: &TermService<FakeRunner, FakeFs>, session: &str, label: &str, waiting: bool) {
-        let seen = crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(session.into()), partner: code_of(label), waiting };
+        use crate::launch::term::term_ident::TermSeen;
+        let seen = TermSeen { pid: 0, session: Some(session.into()), partner: code_of(label), waiting, before: vec![] };
         svc.note_partners(&NoProcs, &[seen]).unwrap();
     }
 

@@ -1,7 +1,4 @@
-// 換新設備處理舊設備（20261124210000_device_replace.sql，#1860 H）。
-// 1. 靜態：新函式 security definer、search_path 空、只授權 service_role；回復檔把 set_node_platform 換回上一版本體；沒有裸寫在線門檻。
-// 2. 實跑（pglite；寄通知的 asn_relay_send_notice 用替身，只記「寄了什麼」）：候選規則、只通知一次、只在平台空變有值時觸發、
-//    通知丟例外不影響回報平台、取代／不取代的效果與冪等、別人的節點被擋、回復後回到上一版。
+import { closeAtEnd, fastPGlite, track } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -59,9 +56,9 @@ test('靜態：回復檔把 set_node_platform 換回上一版本體，drop 新�
   assert.ok(DOWN.indexOf('create or replace function public.asn_relay_set_node_platform(') < DOWN.indexOf('drop function if exists relay.new_device_check'))
 })
 
-let PGlite = null
-try { ({ PGlite } = await import('@electric-sql/pglite')) } catch { /* 沒裝就略過實跑 */ }
+const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
+closeAtEnd()
 
 const U1 = '11111111-1111-1111-1111-111111111111'
 const U2 = '22222222-2222-2222-2222-222222222222'
@@ -69,8 +66,7 @@ const T1 = 'aaaaaaaa-1111-1111-1111-111111111111'
 const T2 = 'bbbbbbbb-2222-2222-2222-222222222222'
 
 async function boot({ down = false, once = ONCE } = {}) {
-  const db = new PGlite()
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, status text default 'active', features jsonb);
     create table relay.nodes(id text primary key, name text, owner_user uuid, tenant_id uuid, status text default 'active', kind text, platform text,
       last_seen_at timestamptz, created_at timestamptz not null default now(), name_by_owner boolean not null default false);
@@ -85,12 +81,13 @@ async function boot({ down = false, once = ONCE } = {}) {
         insert into relay.notices_log (node, topic, body, win, lim) values (p_node, p_topic, p_body, p_window, p_limit);
         return jsonb_build_object('ok', true, 'notify', 'sent');
       end $$;
-    insert into relay.tenants values ('${T1}', '${U1}', 'active', null), ('${T2}', '${U2}', 'active', null);`)
-  await db.exec(OWNS.slice(OWNS.indexOf('create or replace function public.asn_user_owns_node'), OWNS.indexOf('grant execute on function public.asn_user_owns_node')))
-  await db.exec(grab(WINDOW, 'create or replace function relay.online_window()'))
-  await db.exec(grab(RENAME, 'create or replace function relay.device_name_ok('))
-  await db.exec(grab(LABEL, 'create or replace function relay.device_label('))
-  await db.exec(grab(PLAT, 'create or replace function public.asn_relay_set_node_platform('))
+    insert into relay.tenants values ('${T1}', '${U1}', 'active', null), ('${T2}', '${U2}', 'active', null);`,
+    OWNS.slice(OWNS.indexOf('create or replace function public.asn_user_owns_node'), OWNS.indexOf('grant execute on function public.asn_user_owns_node')),
+    grab(WINDOW, 'create or replace function relay.online_window()'),
+    grab(RENAME, 'create or replace function relay.device_name_ok('),
+    grab(LABEL, 'create or replace function relay.device_label('),
+    grab(PLAT, 'create or replace function public.asn_relay_set_node_platform(')]
+  const db = track(await PGlite.after(steps))
   const prevDef = (await db.query("select pg_get_functiondef('public.asn_relay_set_node_platform(text,text)'::regprocedure) d")).rows[0].d
   await db.exec(MIG)
   await db.exec(once)

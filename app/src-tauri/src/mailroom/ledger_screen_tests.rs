@@ -173,6 +173,26 @@ async fn 這台手機從帳號移除_後台說撤銷才整份清掉() {
     assert!(!home.path().join("ledger/rooms").join(format!("{ROOM}.jsonl")).exists());
 }
 
+#[tokio::test]
+async fn 移除設備時舊位置那份沒清成_下一輪接著清() {
+    let home = tempfile::tempdir().unwrap();
+    let work = home.path().join("machine-w01");
+    std::fs::write(home.path().join(crate::person::OLD_FILES_OWNER), "w01").unwrap();
+    let (old, new) = (ScreenBook::at(home.path()), ScreenBook::at(&work));
+    let c = cloud(5);
+    for book in [&old, &new] {
+        ok(book.take(&IN, ME, ROOM, &c.page(ME, 0, 0, 50)));
+    }
+    let r = crate::relay::Relay::new(refusing("revoked"), "k".into(), "P".into(), "P-ASN".into());
+    r.report_presence("0.1", std::time::Duration::from_secs(5)).await;
+    let busy = Ledger::at(home.path()).writer().unwrap();
+    new.wipe_if_removed(&r);
+    assert_eq!((held(&new, ME, 0, 50).len(), held(&old, ME, 0, 50).len()), (0, 5), "舊的正被別的程式寫");
+    drop(busy);
+    new.wipe_if_removed(&r);
+    assert_eq!(held(&old, ME, 0, 50).len(), 0);
+}
+
 fn refusing(reason: &str) -> String {
     use std::io::{Read, Write};
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

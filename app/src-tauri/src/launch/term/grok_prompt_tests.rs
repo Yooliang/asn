@@ -1,5 +1,6 @@
 use super::super::tests::{count_cmd, default_profiles, make};
-use super::super::prompt::{classify_prompt_for, encode_keys, grok_input_box, InputBox};
+use crate::vendor_adapter::Resting;
+use crate::vendor_grok::screen::input_box;
 use super::*;
 
 fn screen(sample: &str) -> String {
@@ -12,7 +13,7 @@ fn seen(sample: &str) -> (&'static str, String, Vec<String>, u32) {
 }
 
 fn key(sample: &str, n: u32) -> Option<String> {
-    grok_pick(&screen(sample), n).map(|k| encode_keys(&[k]).unwrap())
+    vendor_pick("grok", &screen(sample), n).map(|k| encode_keys(&[k]).unwrap())
 }
 
 #[test]
@@ -40,6 +41,16 @@ fn _5035_提問畫面認得_自己打字那一項不列_可以複選的不代答
 }
 
 #[test]
+fn _1918_很長的問題只留開頭_不能替人按的只留結尾() {
+    let long = "問".repeat(PROMPT_TEXT_CHARS + 50);
+    let ask = format!("┃ 頭{long}\n┃ 1 (○) 要\n┃ 2 (●) 不要\nTab:next option");
+    let menu = classify_prompt_for("grok", &ask).unwrap();
+    assert!(menu.kind == "menu" && menu.text.starts_with('頭') && menu.text.chars().count() == PROMPT_TEXT_CHARS);
+    let many = classify_prompt_for("grok", &ask.replace("(○)", "[ ]").replace("(●)", "[x]")).unwrap();
+    assert!(many.kind == "unknown_prompt" && many.text.ends_with("不要") && many.text.chars().count() == PROMPT_TEXT_CHARS);
+}
+
+#[test]
 fn _5035_送的是畫面上那一項前面的數字() {
     assert_eq!(key("approve-command", 1), Some("2".into()));
     assert_eq!(key("approve-command", 2), Some("3".into()));
@@ -55,17 +66,17 @@ fn _5035_閒置_忙碌_一般回覆_拒絕以後_都不是提問() {
         assert!(classify_prompt_for("grok", &screen(name)).is_none(), "{name}");
     }
     let asked = screen("approve-command");
-    assert!(grok_prompt(&asked.replace("Tab:next option", "")).is_none(), "少了底部那一句就不認");
-    assert!(grok_prompt(&format!("{asked}\n後面又有別的字\n")).is_none());
+    assert!(vendor_menu("grok", &asked.replace("Tab:next option", "")).is_none(), "少了底部那一句就不認");
+    assert!(vendor_menu("grok", &format!("{asked}\n後面又有別的字\n")).is_none());
     assert!(classify_prompt_for("claude", &asked).is_none(), "只在 Grok 的終端這樣看");
 }
 
 #[test]
 fn _5035_輸入框裡淡色的建議不算使用者打的字() {
-    assert!(matches!(grok_input_box(&screen("idle-suggestion")), InputBox::Empty));
-    assert!(matches!(grok_input_box(&screen("typed")), InputBox::Typing));
+    assert_eq!(input_box(&screen("idle-suggestion")), Resting::Ready);
+    assert_eq!(input_box(&screen("typed")), Resting::Typing);
     let half = screen("idle-suggestion").replace("Tab/→:accept suggestion  │  Shift+Tab:mode", "Enter:send  │  Tab/→:accept suggestion");
-    assert!(matches!(grok_input_box(&half), InputBox::Typing), "接著建議打了幾個字，就是有字");
+    assert_eq!(input_box(&half), Resting::Typing, "接著建議打了幾個字，就是有字");
 }
 
 #[test]

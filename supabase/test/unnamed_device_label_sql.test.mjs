@@ -102,8 +102,7 @@ const EXPECT = { xisu7k2m: '30家用', blank9z8q: '電腦（9Z8Q）', nul1abcd: 
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 async function setup(source) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid);
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', owner_user uuid, name text, machine text, kind text, platform text,
       last_seen_at timestamptz default now(), inbox_hold_until timestamptz);
@@ -127,12 +126,12 @@ async function setup(source) {
       updated_at timestamptz default now(), notified_at timestamptz, recovered_at timestamptz);
     create table relay.inbox_watch_log(at timestamptz default now(), node text, from_state text, to_state text, note text, cnt int, oldest_at timestamptz,
       stuck_since timestamptz, would_notify boolean, agents int);
-    insert into relay.tenants values ('${T1}', '${U1}');`)
+    insert into relay.tenants values ('${T1}', '${U1}');`,
+    ...(source === mig ? [body(mig, 'relay.device_label')] : []), ...NAMES.map(n => body(source, `public.${n}`))]
+  const db = track(await PGlite.after(steps))
   for (const [id, name, kind, platform] of NODES) {
     await db.query('insert into relay.nodes(id, tenant_id, owner_user, name, machine, kind, platform) values ($1, $2, $3, $4, $5, $6, $7)', [id, T1, U1, name, HOST, kind, platform])
   }
-  if (source === mig) await db.exec(body(mig, 'relay.device_label'))
-  for (const n of NAMES) await db.exec(body(source, `public.${n}`))
   return db
 }
 

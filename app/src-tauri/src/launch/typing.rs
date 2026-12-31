@@ -2,6 +2,7 @@ use super::claude_screen::input::{is_own, squash};
 use super::mark_book::{Mark, MarkBook, Stage, Typed};
 use super::term_port::TermPort;
 use super::term_view::{sanitize_paste, trim_paste_tail};
+use crate::partner::id::PartnerId;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -12,7 +13,7 @@ pub(crate) mod grok;
 #[cfg(test)]
 mod grok_tests;
 #[cfg(test)]
-mod samples;
+pub(crate) mod samples;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +25,20 @@ const TRIES: usize = 10;
 const EARLIER: &str = "上一次打到一半，看不出有沒有送出，不重打";
 const NOT_CONFIRMED: &str = "貼上後在輸入框裡看不到完整內容，沒有按 Enter";
 const UNSEEN: &str = "按了 Enter，但看不出有沒有送出";
+const GONE: &str = "貼進去的字已經不在輸入框，看不出是送出了還是被清掉了";
+
+pub(crate) struct AgentTerm {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) cwd: String,
+    pub(crate) partner_id: Option<PartnerId>,
+    pub(crate) started_ms: Option<u64>,
+}
+
+pub(crate) trait AgentTerms: TermPort {
+    fn agent_terms(&self, profile: &str) -> Vec<AgentTerm>;
+    fn agent_pids(&self, profile: &str) -> Vec<(String, u32)>;
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Screen {
@@ -73,15 +88,16 @@ fn safe_to_paste(body: &str) -> bool {
 pub(crate) struct ScreenMark {
     stage: Stage,
     at: u64,
+    held: bool,
 }
 
 impl Mark for ScreenMark {
     fn to_json(&self) -> Value {
-        json!({ "state": self.stage.tag(), "at": self.at })
+        json!({ "state": self.stage.tag(), "at": self.at, "held": self.held })
     }
 
     fn from_json(_id: &str, v: &Value) -> Option<ScreenMark> {
-        Some(ScreenMark { stage: Stage::from_tag(v.get("state")?.as_str()?)?, at: v.get("at")?.as_u64()? })
+        Some(ScreenMark { stage: Stage::from_tag(v.get("state")?.as_str()?)?, at: v.get("at")?.as_u64()?, held: v["held"] == true })
     }
 
     fn at(&self) -> u64 {
@@ -104,51 +120,82 @@ pub(crate) struct Typist<'a> {
     pub(crate) now: u64,
 }
 
+enum Step {
+    Paste(String),
+    Enter,
+}
+
 impl Typist<'_> {
     pub(crate) fn type_mail(&self, term: &str, mail_id: &str, text: &str) -> Typed {
-        if let Some(old) = self.book.get(mail_id) {
-            return match old.stage {
-                Stage::Sent | Stage::Told => Typed::Sent,
-                Stage::Typing | Stage::Unsure => Typed::Unsure(EARLIER.into()),
-            };
-        }
-        let line = match self.prepare(term, mail_id, text) {
-            Ok(line) => line,
-            Err(why) => return Typed::Skipped(why),
-        };
-        if let Err(why) = self.paste_and_confirm(term, &line) {
-            if let Err(e) = self.book.forget(mail_id) {
-                elog!("[typing] id={mail_id} cannot clear typed mark: {e}");
+        let held = match self.book.get(mail_id) {
+            Some(old) if !old.held => {
+                return match old.stage {
+                    Stage::Sent | Stage::Told => Typed::Sent,
+                    Stage::Typing | Stage::Unsure => Typed::Unsure(EARLIER.into()),
+                }
             }
-            return Typed::Skipped(why);
+            old => old.is_some(),
+        };
+        match self.prepare(term, mail_id, text, held) {
+            Ok(Step::Enter) => {}
+            Ok(Step::Paste(line)) => {
+                if let Err((why, left)) = self.paste_and_confirm(term, &line) {
+                    self.after_refusal(mail_id, left);
+                    return Typed::Skipped(why);
+                }
+            }
+            Err(outcome) => return outcome,
         }
         let outcome = match self.port.send(term, "\r", false) {
             Ok(()) => self.confirm_sent(term),
             Err(why) => Typed::Unsure(why),
         };
-        let stage = if outcome == Typed::Sent { Stage::Sent } else { Stage::Unsure };
-        if let Err(e) = self.mark(mail_id, stage) {
-            elog!("[typing] id={mail_id} cannot record typed state {}: {e}", stage.tag());
-        }
+        self.record(mail_id, if outcome == Typed::Sent { Stage::Sent } else { Stage::Unsure });
         outcome
     }
 
-    fn prepare(&self, term: &str, mail_id: &str, text: &str) -> Result<String, String> {
+    fn prepare(&self, term: &str, mail_id: &str, text: &str, held: bool) -> Result<Step, Typed> {
         if let Some(why) = self.book.unreadable() {
-            return Err(format!("{BOOK_FILE} 讀不了：{why}"));
+            return Err(Typed::Skipped(format!("{BOOK_FILE} 讀不了：{why}")));
         }
-        let seen = self.screen(term)?;
+        let seen = self.screen(term).map_err(Typed::Skipped)?;
+        if held && matches!(seen, Screen::Ready | Screen::Busy) {
+            self.record(mail_id, Stage::Unsure);
+            return Err(Typed::Unsure(GONE.into()));
+        }
+        if let Screen::Filled { busy, text: boxed } = &seen {
+            if !*busy || self.agent.types_while_busy() {
+                let line = self.line_for(mail_id, text).map_err(Typed::Skipped)?;
+                if squash(boxed) == squash(&line) || (held && self.agent.box_holds(boxed, &line)) {
+                    self.mark(mail_id, Stage::Typing, false).map_err(Typed::Skipped)?;
+                    return Ok(Step::Enter);
+                }
+            }
+        }
         let typable = seen == Screen::Ready || (seen == Screen::Busy && self.agent.types_while_busy());
         if !typable {
-            return Err(seen.blocker().into());
+            return Err(Typed::Skipped(seen.blocker().into()));
         }
-        let line = self.line_for(mail_id, text)?;
-        self.mark(mail_id, Stage::Typing)?;
-        Ok(line)
+        let line = self.line_for(mail_id, text).map_err(Typed::Skipped)?;
+        self.mark(mail_id, Stage::Typing, false).map_err(Typed::Skipped)?;
+        Ok(Step::Paste(line))
     }
 
-    fn mark(&self, mail_id: &str, stage: Stage) -> Result<(), String> {
-        self.book.put(mail_id, |_| ScreenMark { stage, at: self.now })
+    fn after_refusal(&self, mail_id: &str, left: bool) {
+        let kept = if left { self.mark(mail_id, Stage::Typing, true) } else { self.book.forget(mail_id) };
+        if let Err(e) = kept {
+            elog!("[typing] id={mail_id} cannot update typed mark left={left}: {e}");
+        }
+    }
+
+    fn record(&self, mail_id: &str, stage: Stage) {
+        if let Err(e) = self.mark(mail_id, stage, false) {
+            elog!("[typing] id={mail_id} cannot record typed state {}: {e}", stage.tag());
+        }
+    }
+
+    fn mark(&self, mail_id: &str, stage: Stage, held: bool) -> Result<(), String> {
+        self.book.put(mail_id, |_| ScreenMark { stage, at: self.now, held })
     }
 
     fn line_for(&self, mail_id: &str, text: &str) -> Result<String, String> {
@@ -170,17 +217,19 @@ impl Typist<'_> {
         self.port.text(term).map(|text| self.agent.read(&text))
     }
 
-    fn paste_and_confirm(&self, term: &str, line: &str) -> Result<(), String> {
-        self.port.send(term, line, true)?;
+    fn paste_and_confirm(&self, term: &str, line: &str) -> Result<(), (String, bool)> {
+        self.port.send(term, line, true).map_err(|why| (why, false))?;
+        let (mut filled, mut empty) = (false, false);
         for _ in 0..TRIES {
             (self.pause)();
-            match self.screen(term)? {
+            match self.screen(term).map_err(|why| (why, true))? {
                 Screen::Filled { busy, text } if self.agent.box_holds(&text, line) && (!busy || self.agent.types_while_busy()) => return Ok(()),
-                seen @ (Screen::Permission | Screen::Menu) => return Err(seen.blocker().into()),
-                _ => {}
+                seen @ (Screen::Permission | Screen::Menu) => return Err((seen.blocker().into(), filled)),
+                Screen::Filled { .. } => filled = true,
+                seen => empty = seen == Screen::Ready,
             }
         }
-        Err(NOT_CONFIRMED.into())
+        Err((NOT_CONFIRMED.into(), filled || !empty))
     }
 
     fn confirm_sent(&self, term: &str) -> Typed {

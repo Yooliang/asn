@@ -11,7 +11,7 @@ const SID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 export const MAX_NAME = 60
 export const MAX_INJECT_CHARS = 60000
-export const EXT_VERSION = 7
+export const EXT_VERSION = 8
 export const MAIL_FORMAT = 2
 export const ASN_NAME_ENTRY = 'asn-name'
 const RENAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${MAX_NAME - 1}}$`)
@@ -108,10 +108,22 @@ export function usageTotalsOf(entries, header) {
   return Object.fromEntries(TOKEN_KEYS.map((k, i) => [k, sum[i]]))
 }
 
-export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, context, totals, error, errorProvider, failedMails, at }) {
+const TASK_NAME_MAX = 60
+const TASKS_MAX = 20
+
+export function subagentNames(args) {
+  const filled = v => (Array.isArray(v) && v.length ? v : null)
+  const label = t => [t?.agent, t?.task].filter(v => typeof v === 'string' && v.trim()).join('：').replace(/\s+/g, ' ').trim()
+  const chain = filled(args?.chain)
+  const names = filled(args?.tasks)?.map(label) ?? [chain ? chain.map(label).filter(Boolean).join(' → ') : label(args)]
+  return names.slice(0, TASKS_MAX).map(name => cutChars(name, TASK_NAME_MAX) || 'subagent')
+}
+
+export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, thinking, context, totals, error, errorProvider, failedMails, subagents, at }) {
   const rec = { v: 1, engine: 'pi', ext: EXT_VERSION, mailFormat: MAIL_FORMAT, sessionId, name, pid, cwd: String(cwd ?? ''), state: state === 'busy' ? 'busy' : 'idle' }
   if (model) rec.model = cutChars(model, 80)
   if (model && provider) rec.provider = cutChars(provider, 40)
+  if (typeof thinking === 'string' && /^[a-z]{1,16}$/.test(thinking)) rec.thinking = thinking
   const used = typeof context?.tokens === 'number' ? Math.round(context.tokens) : NaN
   const limit = typeof context?.contextWindow === 'number' ? Math.round(context.contextWindow) : NaN
   if (Number.isFinite(used) && used > 0 && Number.isFinite(limit) && limit > 0) {
@@ -123,6 +135,7 @@ export function windowRecord({ sessionId, name, pid, cwd, state, model, provider
   if (error) rec.error = error
   if (error && errorProvider) rec.errorProvider = cutChars(errorProvider, 40)
   if (failedMails?.length) rec.failedMails = failedMails
+  if (subagents) rec.subagents = subagents.slice(0, TASKS_MAX)
   rec.at = at
   return rec
 }
