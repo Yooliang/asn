@@ -7,8 +7,7 @@ use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering}, Arc, Mute
 mod roster_read;
 mod fill_keyless;
 mod write_roots;
-mod archived_hold;
-mod effort_6998;
+mod archived_hold; mod effort_6998;
 struct FakeEnv {
     allow: PathBuf,
     bin_ok: AtomicBool,
