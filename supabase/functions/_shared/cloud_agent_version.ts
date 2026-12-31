@@ -1,1 +1,1 @@
-export const CLOUD_AGENT_VERSION = "0.5.2";
+export const CLOUD_AGENT_VERSION = "0.5.3";

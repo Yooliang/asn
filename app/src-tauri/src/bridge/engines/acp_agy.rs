@@ -204,7 +204,9 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
     let info = describe_agy_tool(s.get("tool_name").and_then(Value::as_str).unwrap_or(""), s.pointer("/tool_info/parameters"));
     let key = s.get("step_index").map(|v| v.to_string()).unwrap_or_default();
     let state = s.get("state").and_then(Value::as_str).unwrap_or("");
+    let tell = || a.guard.aside(super::acp_aside::Aside::Step(super::acp_doing::of_agy(&s)));
     if state == "ERROR" {
+        tell();
         let msg = s.pointer("/tool_info/error/message").and_then(Value::as_str).unwrap_or("").to_lowercase();
         if msg.contains("permission check failed") || msg.contains("user denied permission") {
             if let Some(c) = sh.cur.lock().unwrap().as_mut() {
@@ -237,9 +239,11 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
     if info.category == "read" && info.read_tool == ReadTool::Single && (own_output(conv.as_str()) || agy_quiet::subagent_convs(&brain, &conv).iter().any(|c| own_output(c.as_str()))) {
         return;
     }
+    tell();
     if let Err(reason) = a.guard.check_tool(&info, state, a.full_access, Some(brain.as_path())) {
         let redirect = (info.category == "write" && !info.paths.is_empty() && !sensitive_write(&info.paths, &home, &a.cfg.cwd, a.cfg.permissions.sensitive.as_deref())).then(|| info.paths.join("、"));
         let reread = (info.category == "read" && agy_internal_read(&info.paths, &brain, &a.cfg.cwd)).then(|| info.paths.join("、"));
+        a.guard.aside(super::acp_aside::Aside::Step(super::acp_doing::Seen { how: Some(super::acp_doing::How::Failed), ..super::acp_doing::of_agy(&s) }));
         if let Some(c) = sh.cur.lock().unwrap().as_mut() {
             c.violation = Some((reason.clone(), info.summary.clone(), redirect, reread));
         }

@@ -215,7 +215,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 | 人、手機、雲端代理、群組、ASN／收發室視窗 | 不顯示 |
 
 - 電腦端 Tauri 指令 `relay_partner_op(body)`、`relay_partner_ops(ids)`（`#[cfg(desktop)]`，只在電腦版 invoke_handler；走和手機同一個後台動作、要本人簽章，沒登入在打後台之前就回錯）。
-- 改名用小對話框輸入新名字；關閉、換班接手用確認框（換班接手可補一段話）；詳情用對話框列出中文標籤列；送出後在同一個對話框輪詢 `relay_partner_ops`（每 3 秒）到完成或逾時，顯示分段進度與結果。對話框是 `PartnerOpDialog`（`partner-ops-ui.mjs`），純繁體中文，不顯示節點代號與夥伴 ID。
+- 改名用小對話框輸入新名字；關閉、換班接手用確認框（換班接手可補一段話）；詳情用對話框列出中文標籤列；手機寬度全部改成底部抽屜（#9218）；送出後在同一個對話框輪詢 `relay_partner_ops`（每 3 秒）到完成或逾時，顯示分段進度與結果。對話框是 `PartnerOpDialog`（`partner-ops-ui.mjs`），純繁體中文，不顯示節點代號與夥伴 ID。
 - 「切換模型…」開切換模型的對話框（`AsnModelPicker`），沒有二級選單。主選單的位置由 `ui/lib/roster/menu-place.mjs` 算（右側不夠往左、下方不夠往上、夾在視窗內），是 `list.html` 最外層的 `position:fixed` 元素，不放在 `.tabbar` 或任何 overflow 容器裡（與分頁右鍵選單同一做法）。
 - 對話上方功能列（`ui/lib/chat/actionbar.mjs`）：離線的 AI 夥伴多一個「喚醒」大按鈕（圖示 `img/ab-wake.svg`），可按條件與右鍵相同，不能按就反灰並在提示寫原因；在線時不顯示。按下去走同一個 `resume` 動作，進度與結果顯示在對話框裡。
 - 舊的「這是誰的接班」介面（名單右鍵、開新夥伴對話框的選填欄位、手機開新夥伴表單的欄位、`succession.mjs`）整個拿掉；後台 `partner_succeed` 動作保留不刪，只是介面不再用。
