@@ -48,25 +48,21 @@ fn lock_id(file_name: &str) -> Option<String> {
     (parts.len() == 5 && parts.iter().zip(lens).all(|(p, n)| p.len() == n && p.chars().all(|c| c.is_ascii_hexdigit()))).then(|| stem.to_lowercase())
 }
 
-#[cfg(windows)]
-fn held(path: &Path) -> bool {
-    use std::os::windows::fs::OpenOptionsExt;
-    match std::fs::OpenOptions::new().read(true).write(true).share_mode(0).open(path) {
-        Ok(_) => false,
-        // 2、3＝檔案或資料夾不存在；32、33、5＝被別的行程鎖住／拒絕存取（持有中）
-        Err(e) => matches!(e.raw_os_error(), Some(32) | Some(33) | Some(5)),
-    }
-}
-#[cfg(not(windows))]
 fn held(path: &Path) -> bool {
     match std::fs::OpenOptions::new().read(true).write(true).open(path) {
         Ok(f) => taken(&f),
+        #[cfg(windows)]
+        Err(e) => matches!(e.raw_os_error(), Some(32) | Some(33) | Some(5)),
+        #[cfg(not(windows))]
         Err(e) => e.kind() != std::io::ErrorKind::NotFound,
     }
 }
-#[cfg(not(windows))]
 fn taken(f: &std::fs::File) -> bool {
-    f.try_lock_shared().is_err() || f.unlock().is_err()
+    match f.try_lock_shared() {
+        Ok(()) => f.unlock().is_err(),
+        Err(std::fs::TryLockError::WouldBlock) => true,
+        Err(std::fs::TryLockError::Error(_)) => cfg!(not(windows)),
+    }
 }
 
 pub fn held_since_ms(home: &Path, id: &str, exists_only: bool) -> Option<u64> {
@@ -387,7 +383,6 @@ mod tests {
         assert!(held(&p), "真的有人鎖著照樣認得");
     }
 
-    #[cfg(not(windows))]
     #[test]
     fn _9459_兩處同時查同一段沒人開的對話_都答沒開著() {
         let d = tempfile::tempdir().unwrap();

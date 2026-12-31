@@ -7,8 +7,8 @@ fn holders_in(locks: &str, files: &[String]) -> Vec<u32> {
         .lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split_whitespace().skip(1).filter(|w| *w != "->").collect();
-            let (kind, pid, file) = (f.first()?, f.get(3)?.parse::<u32>().ok()?, f.get(4)?);
-            (*kind == "FLOCK" && pid != 0 && files.iter().any(|x| x == file)).then_some(pid)
+            let (kind, how, pid, file) = (f.first()?, f.get(2)?, f.get(3)?.parse::<u32>().ok()?, f.get(4)?);
+            (*kind == "FLOCK" && *how == "WRITE" && pid != 0 && files.iter().any(|x| x == file)).then_some(pid)
         })
         .collect();
     out.sort_unstable();
@@ -69,6 +69,9 @@ mod tests {
         let f = std::fs::File::create(d.path().join("thread-writer-locks").join("t1.lock")).unwrap();
         let ask = || holders(d.path(), &["t1".to_string(), "沒有這個檔".to_string()]);
         assert_eq!(ask(), [0u32; 0], "還沒鎖");
+        f.try_lock_shared().unwrap();
+        assert_eq!(ask(), [0u32; 0], "只是在查的共用鎖，不是開著這段對話的程式");
+        f.unlock().unwrap();
         f.try_lock().unwrap();
         assert_eq!(ask(), [std::process::id()]);
         drop(f);
