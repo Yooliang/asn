@@ -137,13 +137,19 @@ pub type Login = (&'static str, u32);
 
 pub(super) const NOT_NEEDED: &str = "not_needed";
 
+fn own_args(tool: &str) -> Option<&'static [&'static str]> {
+    crate::launch::profiles::OWN_PROGRAMS.into_iter().find(|(_, _, program, _)| *program == tool).map(|(.., args)| args)
+}
+
 pub fn login_for(id: &str, force: bool) -> Login {
     use crate::agent_setup::{claude_login, device_login};
     if id == "grok" {
         return login_of(grok::login_view(&grok::list_here(force)));
     }
+    let own = own_args(id);
     let Some(exe) = super::resolve_binary(match id {
-        "claude" | "codex" | "pi" | "mcode" => id,
+        "claude" | "codex" | "pi" => id,
+        _ if own.is_some() => id,
         _ => return ("unknown", 0),
     }) else {
         return ("unknown", 0);
@@ -151,8 +157,10 @@ pub fn login_for(id: &str, force: bool) -> Login {
     match id {
         "claude" => claude_login_view(claude_login::login_state(&exe, &claude_login::RealCapture)),
         "codex" => codex_login(device_login::codex_login_check(&exe, LOGIN_TIMEOUT), || crate::launch::codex_open::own_provider::codex_needs_no_login(force)),
-        "mcode" => login_of(super::acp_login::logged_in(&exe, &["acp"], LOGIN_TIMEOUT)),
-        _ => pi_login_view(&crate::launch::pi_models::providers_real(force)),
+        _ => match own {
+            Some(args) => login_of(super::acp_login::logged_in(&exe, args, LOGIN_TIMEOUT)),
+            None => pi_login_view(&crate::launch::pi_models::providers_real(force)),
+        },
     }
 }
 
@@ -377,6 +385,16 @@ mod tests {
         assert_eq!(bad.log.borrow().len(), 1, "失敗 1 分鐘內不重打");
         latest_for(&cache, "claude", t0 + Duration::from_secs(61), false, &bad);
         assert_eq!(bad.log.borrow().len(), 2);
+    }
+
+    #[test]
+    fn _3410_自己開成夥伴的程式_用同一種問法問它登入了沒_別家不走這條() {
+        for tool in ["mcode", "muse"] {
+            assert_eq!(own_args(tool), Some(&["acp"][..]), "{tool}");
+        }
+        for tool in ["claude", "codex", "agy", "grok", "pi"] {
+            assert_eq!(own_args(tool), None, "{tool}");
+        }
     }
 
     #[test]

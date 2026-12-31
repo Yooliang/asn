@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MODEL_CATALOG, rowsOffered } from '../../ui/lib/launch/model-catalog.mjs'
-import { autoRunFor } from '../../ui/lib/launch/auto-run.mjs'
+import { autoRunFor, loggedOutFromCli, vendorCards } from '../../ui/lib/launch/auto-run.mjs'
 import { vendorLoginPlan } from '../../ui/lib/launch/vendor-login.mjs'
 import { launchVendorCards, machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { speakerStates } from '../../ui/lib/mobile/mobile-rooms.mjs'
@@ -49,4 +49,12 @@ test('#3410 要重新登入：講出指令和要用哪個帳號；別家和雲�
   assert.match(loginNote(local), /「工作機」.*muse login.*Meta 帳號/)
   assert.doesNotMatch(loginNote({ ...local, engine: 'grok', agent: 'muse審稿' }), /muse login/)
   assert.ok(vendorLoginPlan({ id: 'muse', label: 'Muse Code' }, { device: '工作機' }).steps.some(s => s.includes('muse login')))
+})
+
+test('#3410 這台的 Muse Code 說沒登入：寫尚未登入、不能直接開；查不到的不說成沒登入', () => {
+  const row = { ...muse, installed: true }
+  const tag = login => vendorCards([row], { loggedOut: loggedOutFromCli({ muse: { login } }) })[0]
+  assert.deepEqual([tag('out').badge.kind, tag('out').disabled], ['loggedOut', true])
+  for (const login of ['in', 'unknown', undefined]) assert.equal(tag(login).disabled, false, String(login))
+  assert.deepEqual(vendorLoginPlan(row, { local: true }).tool, 'muse')
 })
