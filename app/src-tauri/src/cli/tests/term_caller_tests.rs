@@ -88,6 +88,41 @@ fn _8955_中間隔著別的程式就拒絕_也不往上冒認別的視窗() {
 }
 
 #[test]
+fn _8955_拒絕後_環境變數指向別的夥伴也不認_寄信和_whoami_都是() {
+    let b = backend();
+    let f = under_agy(&b.url(), &[(BASH_PID, "powershell.exe"), (BETWEEN_PID, "node.exe"), (AGY_PID, "agy.exe"), (CLAUDE_PID, "claude.exe")]);
+    assert_eq!(f.env.socket.as_deref(), Some(r"\\.\pipe\claude-mine"));
+    refused(&f, "隔著別的程式");
+    let (_, out, _) = go(&f.env, &["send", "--whoami"], "");
+    assert!(out.contains("判定（行程鏈）：無") && out.contains("判定（環境變數備援）：無"), "{out}");
+    assert_eq!(b.of("send").len(), 0);
+}
+
+#[test]
+fn _8955_名字不合規_快照不寫終端寄件人() {
+    let mut w = agy_window();
+    let bridge = || Bridge { pid: BRIDGE_PID, started: BRIDGE_ST };
+    let written = |w: &Window| directory_snapshot::entries_for(std::slice::from_ref(w), bridge(), &|_| Some(WIN_ST))[0].term_sender.clone();
+    assert_eq!(written(&w).as_deref(), Some("小明"));
+    w.name = "bad/name".into();
+    assert_eq!(written(&w), None);
+}
+
+#[test]
+fn _8955_快照裡的終端寄件人名字不合規_讀進來不算() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join(directory_snapshot::DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    let read_with = |sender: &str| {
+        let row = json!({"pid": AGY_PID, "partnerId": ME, "bridgePid": BRIDGE_PID, "bridgeStarted": BRIDGE_ST, "windowStarted": WIN_ST, "termSender": sender});
+        std::fs::write(dir.join(format!("{AGY_PID}.json")), row.to_string()).unwrap();
+        directory_snapshot::read(d.path(), AGY_PID).unwrap().term_sender
+    };
+    assert_eq!(read_with("小明").as_deref(), Some("小明"));
+    assert_eq!(read_with("bad/name"), None);
+}
+
+#[test]
 fn _8955_父程序比子程序晚開就拒絕() {
     let b = backend();
     let mut f = under_agy(&b.url(), DIRECT);
