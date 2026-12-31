@@ -33,6 +33,7 @@ for (const [name, open] of Object.entries(OPENERS)) {
       open(t.flow); await t.m.nextTick()
       assert.ok(t.find('.m-ops-grip'), '上緣要有可以往下拉的橫桿')
       assert.ok(t.find('.m-ops-panel').classList.contains('gs-panel'))
+      assert.ok(t.find('.m-ops-panel').classList.contains('gs-sheet'), '抽屜的留白靠這個 class')
       assert.equal(t.find('.m-ops-h').textContent, name)
       assertNoEl(t, '.dlg')
       const boxes = t.findAll('.gs-input')
@@ -46,6 +47,7 @@ for (const [name, open] of Object.entries(OPENERS)) {
     try {
       open(t.flow); await t.m.nextTick()
       assertNoEl(t, '.m-ops-grip')
+      assertNoEl(t, '.m-ops-h')
       assert.ok(t.find('.dlg').classList.contains('gs-panel') && t.find('.dlg-x'))
       for (const b of t.findAll('.gs-input')) assert.ok(b.classList.contains('set-input') && !b.classList.contains('m-ops-input'))
     } finally { t.m.unmount() }
@@ -60,4 +62,10 @@ test('#9220 點抽屜外面會關掉流程，跟系統返回鍵走同一個 clos
     assert.equal(t.flow.state.view, '')
     assertNoEl(t, '.gs-panel')
   } finally { t.m.unmount() }
+})
+
+test('#9220 每一個輸入框都用共用樣式，管理、備註、補卡、邀請連結那幾個也算', () => {
+  const inputs = GroupSheet.template.match(/<input\b(?:[^>"]|"[^"]*")*>/g).filter(x => /class="[^"]*\bgs-input\b/.test(x))
+  assert.equal(inputs.length, 11)
+  for (const x of inputs) assert.ok(/ class="set-input gs-input/.test(x) && x.includes(':class="boxClass"'), x)
 })
