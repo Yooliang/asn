@@ -235,6 +235,9 @@ Deno.test("node_setup_request（#933）：帶種類與裝置碼型本文時照�
   const g = fake({}, () => ({ ok: true }));
   await handleAccountAction(g.deps, "node_setup_request", bearer, null, { node: "NEWPC", kind: "agy" });
   assertEquals(g.calls[0].args, { p_user: UID, p_node: "NEWPC", p_kind: "agy", p_payload: null, p_sig: null, p_p_node: null });
+  const mm = fake({}, () => ({ ok: true }));
+  assertEquals((await handleAccountAction(mm.deps, "node_setup_request", bearer, null, { node: "NEWPC", kind: "minimax", payload, sig, p_node: "PHONE" })).status, 200);
+  assertEquals(mm.calls[0].args, { p_user: UID, p_node: "NEWPC", p_kind: "minimax", p_payload: payload, p_sig: sig, p_p_node: "PHONE" });
   const old = fake({}, () => ({ ok: true }));
   await handleAccountAction(old.deps, "node_setup_request", bearer, null, { node: "NEWPC", kind: "claude" });
   assertEquals(old.calls[0].args, { p_user: UID, p_node: "NEWPC" }, "claude 且沒帶本文：照舊兩參數");

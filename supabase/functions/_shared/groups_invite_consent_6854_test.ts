@@ -21,7 +21,7 @@ function mk() {
 const create = (deps: GroupDeps, body: Record<string, unknown>) => handleGroupAction(deps, { id: "H" }, "group_invite_create", body);
 
 Deno.test("#6854 額度同意換成 #4398 合併後那段字的版本號", () => {
-  assertEquals(CONSENT_VERSION, "4398-v1");
+  assertEquals(CONSENT_VERSION, "4398-v2");
 });
 
 Deno.test("#6854 新畫面只送 consent: true、不帶權限：資料庫記到新版本號，群組與一對一都一樣", async () => {
@@ -31,7 +31,7 @@ Deno.test("#6854 新畫面只送 consent: true、不帶權限：資料庫記到�
     assertEquals(r.status, 200, JSON.stringify(r.body));
     assertEquals(t.calls.length, 1);
     assertEquals(t.calls[0].fn, "asn_relay_group_invite_create");
-    assertEquals([t.calls[0].args.p_perm, t.calls[0].args.p_consent_version], [null, "4398-v1"], body.kind);
+    assertEquals([t.calls[0].args.p_perm, t.calls[0].args.p_consent_version], [null, "4398-v2"], body.kind);
   }
 });
 
