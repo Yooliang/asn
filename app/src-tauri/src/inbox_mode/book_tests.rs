@@ -408,6 +408,7 @@ async fn _5162_四次都沒做完_跟寄件人說一次() {
     let told = w.bodies("bridge_notice");
     assert_eq!(told.len(), 1, "{:?}", h.log.lock().unwrap());
     assert_eq!((told[0]["reply_to"].as_str().unwrap(), told[0]["body"].as_str().unwrap()), (letter_id(1).as_str(), "[收發室] 轉交給 T-收件匣 失敗：交出去四次都沒有做完，不再重試"));
+    assert!(told[0]["to_node"].is_string() && told[0]["to_agent"].is_string(), "帶著收件人，原信超過一天也寄得到：{}", told[0]);
     assert_eq!(w.seat(ME).done, [1]);
 }
 

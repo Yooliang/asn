@@ -15,8 +15,8 @@ impl Core {
     pub(super) async fn send_back_as(&self, o: &Origin, body: &str, from: Option<&PartnerId>, expects_reply: Option<bool>, client_id: &str) -> Result<(), String> {
         let on_behalf = from.is_some();
         let raw = dev_prefix::without_old_head(body, on_behalf);
-        if notice_route::use_bridge_notice(!on_behalf, &o.id) {
-            let (status, resp) = match self.relay.api_status("bridge_notice", notice_route::body(&o.id, raw)).await {
+        if !on_behalf {
+            let (status, resp) = match self.relay.api_status("bridge_notice", notice_route::body(&o.id, (&o.from_node, &o.from_agent), raw)).await {
                 Ok(answer) => answer,
                 Err(e) => {
                     self.log.line(&format!("bridge notice failed id={}: {e}", o.id));
