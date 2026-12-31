@@ -103,7 +103,7 @@ export const AsnDialog = {
     const settleBack = () => { phase.value = 'settle'; dy.value = 0 }
     const drag = createSheetDrag({
       height: () => box.value?.offsetHeight ?? 0,
-      busy: () => props.busy,
+      busy: () => props.busy || !props.backdropClose,
       onShift: v => { phase.value = 'drag'; dy.value = v },
       onSettle: (verdict, { reduced }) => {
         if (verdict !== 'close') return settleBack()
