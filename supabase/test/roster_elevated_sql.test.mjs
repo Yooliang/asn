@@ -76,7 +76,6 @@ async function boot(apply = true) {
     create table relay.partner_archives(tenant_id uuid, node text, key text);
     create table relay.asn_presence(node text, window_name text, version text, status text, psm text, updated_at timestamptz default now());
     insert into relay.nodes(id, tenant_id, name) values ('H', '${T1}', '家用機');`,
-  // 現行（舊）定義：先套上一版的兩個函式，再套這支 migration
   fnOf(prevRoster, 'asn_relay_roster'), fnOf(prevList, 'asn_relay_list')]
   if (apply) steps.push(mig)
   return track(await PGlite.after(steps))
