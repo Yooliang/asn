@@ -415,7 +415,8 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn info(&self, key: &WorkerKey) -> Option<Value> {
-        let s = self.find(key)?.snapshot();
+        let found = self.find(key)?;
+        let s = found.snapshot();
         let model = Some(s.model.trim()).filter(|m| !m.is_empty());
         let [r, w, e, n] = s.permissions;
         Some(json!({
@@ -430,6 +431,8 @@ impl AcpAdmin for AcpAdminImpl {
             "process_running": s.process_running,
             "has_session": s.has_session,
             "load_session": s.load_session,
+            "compactions": s.compactions,
+            "not_running_why": found.down_reply(),
         }))
     }
 
@@ -484,6 +487,9 @@ impl AcpAdmin for AcpAdminImpl {
                 Ok(())
             })
             .map_err(|e| half(REMOVE_HALF_ADOPTED, "接手夥伴的記錄沒清掉，重啟 ASN 後它會回來", e))?;
+        }
+        if let Some(dir) = self.models_file.parent() {
+            super::acp_missed::clear(dir, key.as_str()).map_err(|e| half(REMOVE_HALF_MODEL, "missed model note left behind", e))?;
         }
         super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))

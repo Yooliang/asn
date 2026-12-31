@@ -54,7 +54,7 @@ test('#1917 哪幾家能選由那台說了算：舊版沒回這一項只當 Clau
   assert.deepEqual(remoteModelVendors(launcher({ launch_model: false, launch_model_vendors: ['claude'] })), [])
   const NOT_TAKEN_TEXT = '那台電腦現在不能替這一家選型號，會用它自己的設定'
   const pick = (launch_model_vendors, id, run) => remoteLaunchModelChoice(launcher({ launch_model_vendors }), row(id), run)
-  assert.equal(pick(undefined, 'codex', 'term').show, false)
+  assert.deepEqual([pick(undefined, 'codex', 'term').show, pick(undefined, 'codex', 'term').note], [false, '那台電腦的 ASN 版本較舊，不能選型號，請先更新'])
   assert.equal(pick(['codex'], 'codex', 'term').show, true)
   for (const [id, run] of [['claude', 'term'], ['gemini', 'acp']]) {
     assert.equal(pick(undefined, id, run).show, true)
@@ -62,8 +62,8 @@ test('#1917 哪幾家能選由那台說了算：舊版沒回這一項只當 Clau
   }
 })
 
-test('不出下拉的：asn終端、經 pi、Codex、Grok 都沒有型號下拉也沒有說明；沒寫 engine 的自訂設定說明原因', () => {
-  for (const [r, run] of [[row('gemini'), 'term'], [row('claude'), 'pi'], [row('gemini'), 'pi'], [row('codex'), 'term'], [row('grok'), 'acp']]) {
+test('不出下拉的：asn終端、經 pi、Grok 都沒有型號下拉也沒有說明；Codex 那台還不收就說要更新；沒寫 engine 的自訂設定說明原因', () => {
+  for (const [r, run] of [[row('gemini'), 'term'], [row('claude'), 'pi'], [row('gemini'), 'pi'], [row('grok'), 'acp']]) {
     const c = remoteLaunchModelChoice(launcher(), r, run)
     assert.equal(c.show, false, `${r.id}/${run}`); assert.equal(c.note, '', `${r.id}/${run}`)
   }
@@ -362,7 +362,7 @@ test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦�
   assert.match(list, /trackLaunch\(t, \{\n\s*api, friends: \(\) => friends\.value, launcherOf: \(\) => remoteLaunchers\.value\[t\.node\],/, '清單是那台回報的')
   assert.match(list, /remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/)
   assert.match(list, /model = launchModelPick\.value\n[\s\S]*remoteLaunchRequest\([^\n]*, model \}\)/, '電腦版別台送出帶型號')
-  assert.match(read('ui/lib/launch/model-gemini.mjs'), /machinesByNode\(await api\.launchers\(\)\)\[friend\.node\]/, '別台工作者的清單向後台問 launchers')
+  assert.match(read('ui/lib/launch/model-list.mjs'), /machinesByNode\(await api\.launchers\(\)\)\[friend\.node\]/, '別台工作者的清單向後台問 launchers')
 })
 
 test('守門：電腦版送出別台前，選的型號已不在清單裡就擋下（不悄悄改成不指定型號），且擋在組請求之前', () => {

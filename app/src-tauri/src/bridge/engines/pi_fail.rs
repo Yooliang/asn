@@ -1,4 +1,4 @@
-use super::acp_policy::{classify_failure, redact, says_network};
+use super::acp_policy::{classify_failure, out_of_balance, redact, says_network};
 use crate::bridge::mail_id::MailId;
 use crate::bridge::roster::Window;
 use serde_json::Value;
@@ -48,6 +48,7 @@ fn why(shown: &str, error: &str) -> String {
     }
     match kind_of(error) {
         Some("quota") if error.to_lowercase().contains("extra usage") => crate::i18n::text("zh-Hant", "quota.extra_spent_who", &[("name", &shown.to_string())]),
+        Some("quota") if out_of_balance(error) => crate::i18n::text("zh-Hant", "quota.balance_spent_who", &[("name", &shown.to_string())]),
         Some("quota") => format!("{shown} 的額度用完了（或被限流），請稍後再試。"),
         Some("auth") => format!("{shown} 需要登入：帳號登入失效或還沒登入。請在那台電腦登入 pi，好了再寄一次。"),
         _ => format!("{shown} 這一輪出錯：{}", redact(error).chars().take(200).collect::<String>()),
@@ -75,12 +76,13 @@ mod tests {
     #[test]
     fn _594_換登入時斷網說網路_伺服器退回才說要登入_壞金鑰也算() {
         let renew = "OAuth refresh failed for anthropic: Anthropic token refresh request failed. url=https://platform.claude.com/v1/oauth/token; details=";
-        for cut in ["TypeError: fetch failed; cause=Error: connect ECONNREFUSED 127.0.0.1:9", "Error: HTTP request failed. status=503; url=https", "TimeoutError: The operation was aborted due to timeout"] {
+        for cut in ["TypeError: fetch failed; cause=Error: connect ECONNREFUSED 127.0.0.1:9", "Error: HTTP request failed. status=503; url=https", "TimeoutError: The operation was aborted due to timeout", "TypeError: terminated; cause=Error: read ECONNRESET"] {
             let error = format!("{renew}{cut}");
             assert_eq!(why("小派", &error), "小派 這一輪連不上登入伺服器，不是登入失效。請等網路好了再寄一次。", "{cut}");
             assert_eq!(kind_of(&error), None);
         }
-        for bad in [format!("{renew}Error: HTTP request failed. status=400; url=https://platform.claude."), "400 Incorrect API key provided: sk-x".into(), "API key not valid. Please pass a valid API key.".into()] {
+        let timed_out = r#"OAuth refresh failed for openai-codex: OpenAI Codex token refresh failed (400): {"error":"invalid_grant","error_description":"Session timed out"}"#;
+        for bad in [format!("{renew}Error: HTTP request failed. status=400; url=https://platform.claude."), timed_out.into(), "400 Incorrect API key provided: sk-x".into(), "API key not valid. Please pass a valid API key.".into()] {
             assert_eq!(kind_of(&bad), Some("auth"), "{bad}");
             assert!(why("小派", &bad).starts_with("小派 需要登入"), "{bad}");
         }

@@ -184,25 +184,24 @@ test('#3521 配對視窗：開對話框，8 格設備碼', async () => {
   } finally { m.unmount() }
 })
 
-test('#4341 配對元件只有對話框版面：不收 layout、沒有手寫抽屜，傳了 stack 也還是對話框', async () => {
-  assert.ok(!('layout' in AsnCloudClaim.props), '配對元件不再有版面可選')
-  const src = read('../../ui/parts/cloud-claim.mjs')
-  assert.doesNotMatch(src, /m-ops|layout="stack"|cc-sheet|cc-grip/)
-  const css = read('../../ui/parts/style-settings.css') + read('../../ui/themes/base/style.css')
-  assert.doesNotMatch(css, /cc-sheet|cc-grip/)
-  const api = { ...fakeApi(), channels: async () => ({ channels: [] }) }
-  const m = mountComponent(AsnCloudClaim, Vue => {
-    const flow = createCloudClaim({ api, reactive: Vue.reactive })
-    flow.show(BIND)
-    flow.partners.show({ node: 'C', label: '小真' })
-    return { flow, layout: 'stack' }
-  })
-  try {
-    await flush(m)
-    assert.ok(m.document.querySelector('.dlg.cc-modal'), '配對框是對話框')
-    assert.equal(m.document.querySelectorAll('.dlg').length, 2, '加入夥伴也是對話框')
-    assertNoEl(m.document.body, '.m-ops')
-  } finally { m.unmount() }
+test('#9218 配對框與加入夥伴框照頁面給的版面：窄版是共用抽屜、電腦是對話框，都不手寫外殼', async () => {
+  assert.doesNotMatch(read('../../ui/parts/cloud-claim.mjs'), /m-ops|cc-sheet|cc-grip/)
+  assert.doesNotMatch(read('../../ui/parts/style-settings.css') + read('../../ui/themes/base/style.css'), /cc-sheet|cc-grip/)
+  for (const [layout, shown, other] of [['stack', '.m-ops-panel', '.dlg'], ['split', '.dlg', '.m-ops']]) {
+    const api = { ...fakeApi(), channels: async () => ({ channels: [] }) }
+    const m = mountComponent(AsnCloudClaim, Vue => {
+      const flow = createCloudClaim({ api, reactive: Vue.reactive })
+      flow.show(BIND)
+      flow.partners.show({ node: 'C', label: '小真' })
+      return { flow, layout }
+    })
+    try {
+      await flush(m)
+      assert.ok(m.document.querySelector(`${shown}.cc-modal`), `${layout}：配對框`)
+      assert.equal(m.document.querySelectorAll(shown).length, 2, `${layout}：加入夥伴也一樣`)
+      assertNoEl(m.document.body, other)
+    } finally { m.unmount() }
+  }
 })
 
 test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「完成」才配對完成，關框', async () => {
@@ -248,7 +247,7 @@ test('#3521／#3835／#4533 帳號卡雲端欄沒配對時有「＋雲端代理�
     } finally { m.unmount() }
     const on = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [], layout, pairable: true, cloud: { node: 'C', label: '小真', online: true, text: '已連線' } })
     try { assert.equal(on.container.querySelector('.asn-acct-cloudpair').textContent.trim(), '再配一個', '#3835 已配對保留再配入口') } finally { on.unmount() }
-    const gem = mountComponent(AsnAccountCard, { vendor: 'gemini', acct: { account: 'me@example.test', plan: 'pro', quota: {} }, rows: [], layout, pairable: true })
+    const gem = mountComponent(AsnAccountCard, { vendor: 'minimax', acct: { account: 'me@example.test', plan: 'pro', quota: {} }, rows: [], layout, pairable: true })
     try { assertNoEl(gem.container, '.asn-acct-cloud', '雲端代理回報不了的廠牌不畫雲端欄') } finally { gem.unmount() }
   }
 })
@@ -347,7 +346,7 @@ test('#3521 確認畫面的資料：名稱、配對到哪個帳號、幾分鐘�
   assert.equal(CLAIM_TEXT.ago(4), '4 分鐘前')
   assert.equal(claimTargetOf({ vendor: 'codex', account: 'a@b.test' }), 'Codex 帳號「a@b.test」')
   assert.equal(claimTargetOf(null), '')
-  assert.deepEqual(Object.keys(CLAIM_PLATFORM), ['claude', 'codex', 'grok', 'muse'], '#3835 muse 補進平台名')
+  assert.deepEqual(Object.keys(CLAIM_PLATFORM), ['claude', 'codex', 'gemini', 'grok', 'muse'], '#3835 補 muse、#1918 補 gemini')
 })
 
 test('#3521 按「加入」時那組碼已過期、被用掉或被別人加走：白話說明、沒有加入、要重拿一組', async () => {
@@ -447,7 +446,7 @@ test('#3521 審查：電腦與窄版的設定頁只在頁面層掛一份配對�
   assert.doesNotMatch(read('../../ui/lib/settings/settings-panel.mjs'), /asn-cloud-claim|AsnCloudClaim/)
   const list = read('../../ui/pages/list/list.html')
   assert.equal((list.match(/<asn-cloud-claim/g) || []).length, 1)
-  assert.doesNotMatch(list, /<asn-cloud-claim [^>]*layout=/)
+  assert.match(list, /<asn-cloud-claim [^>]*:layout="paneOnly \? 'stack' : 'split'"/)
   assert.match(read('../../ui/pages/list/list.js'), /app\.component\('AsnCloudClaim', AsnCloudClaim\)/)
   const panel = read('../../ui/pages/panel/panel.html')
   assert.equal((panel.match(/<asn-cloud-claim/g) || []).length, 1)

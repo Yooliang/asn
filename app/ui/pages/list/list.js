@@ -164,12 +164,12 @@ import {
   forgetKnown, restoreKnown, known, launchCwdMsg,launchMsg, launchNotice, launchPrefs, loadLaunchPrefs, loadPiSetup, remoteControlMsg, openLaunchLogFolder, piSetup,
   refreshCliStatus, refreshCliTools, refreshKnown, removeLaunchCwd, renameDevice, replaceFlow,
   ensureLaunchPrefs, launchPrefsUnread, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, sayPiSetup, setKnownLoginOk, setRemoteControl, stopBeingViewed,
-  toolInstall, uiLogMsg
+  toolInstall, launchersSeen, remoteLaunchers, remoteMachines, uiLogMsg
 } from './launch-state.mjs'
 import {
   browsePartnerCwd, closeLaunchPicker, closePartnerDlg, dismissPartnerDlg, dlgModels, dlgPiPick, dlgRemote, dlgRow,
   dlgVendorNote, dlgVendors, focusSearch, launchDisableReasonFor, launchModel, launchModelPick, launchPicker,
-  launchPickerEl, launchPickerPos, launchToolRows, openPartnerDlg, openPartnerDlgOn, partnerActions, partnerCanNext, partnerCanRun,
+  launchPickerEl, launchPickerPos, launchToolRows, openGuideSite, openPartnerDlg, openPartnerDlgOn, partnerActions, partnerCanNext, partnerCanRun,
   partnerChips, partnerCwdChoices, partnerDeviceRows, partnerDevKey, partnerDlg,
   partnerBack, partnerFgOnly, partnerModels, partnerNext, piChoice, pickPartnerDevice, pickPartnerModel,
   reloadLaunchModels, searchInput, startVendorLogin, termOpSlotEl, vendorLogin, vendorLoginGo, vendorModelLabel, vendorModelShown, vendorPicked
@@ -204,6 +204,7 @@ import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
 import { bindNarrowBoxBack, bindNarrowClaimBack, bindNarrowGroupBack } from './narrow-claim-back.mjs'
+import { createSheetHold } from '../../lib/mobile/sheet-back.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { useAddPick } from './use-add-pick.mjs'
 import { usePlusMenu } from './use-plus-menu.mjs'
@@ -333,6 +334,10 @@ const app = createApp({
     bindNarrowBoxBack('model-pick', { state: modelPick, hide: closeModelPick }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowGroupBack({ flow: groupFlow, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     bindNarrowBoxBack('new-partner', { state: partnerDlg, hide: dismissPartnerDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    bindNarrowBoxBack('launch-notice', { state: launchNotice, hide: closeLaunchNotice }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    bindNarrowBoxBack('project-dlg', { state: projectDlg, hide: closeProjectDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    bindNarrowBoxBack('device-acct', { state: { get open() { return deviceAcct.node !== '' } }, hide: closeDeviceAcct }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    const forgetHold = createSheetHold({ record: 'forget-device', nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     const wideCloudKey = isPhone ? has => narrowLeave.setKey(has, () => { void cloudClaim.add.leave() }) : null
     const newKey = () => Boolean(cloudClaim.add.state.secret)
     const keepKey = createKeyAcrossLayouts({
@@ -366,7 +371,7 @@ const app = createApp({
     const deepseek = createDeepseekBalance({ invoke, reactive })
     if (caps.quotaReader) void deepseek.load()
     const piLogins = createPiLogins({ providers: force => piLocalApi.piProviders(force), login: () => cliLoginApi.login('pi'), errorText: plainMessage, reactive, log: (m, e) => console.info('[ASN]', m, String(e?.message ?? e)) })
-    if (piLocalApi) watch(friends, rows => piLogins.see(rows, info.node), { immediate: true })
+    watch(friends, rows => piLogins.see(rows, info.node), { immediate: true })
     const switchAccountRow = v => {
       const vendor = v?.vendor === 'grok' ? 'grok' : 'claude'
       const email = String(v?.email ?? ''), node = String(v?.node ?? '')
@@ -413,7 +418,7 @@ const app = createApp({
       autoCheck: autoCheck.value, upd: { checking: upd.checking, installing: upd.phase === 'installing', manual: upd.manual, status: updateStatus({ checking: upd.checking, phase: upd.phase, info: upd.info, lastCheck: upd.lastCheck, error: upd.checkErr, current: info.version, hidden: upd.hidden }) },
       usage: { loading: usage.state.loading, error: usage.state.error, data: usage.state.data, updated: usage.state.updated },
       launch: { tools: launchToolRows.value.map(t => ({ ...t, view: toolStatusView(cliStatus.value[t.toolId ?? t.id], cliStatusBusy.value), install: installRowView({ enabled: launchInstallOn(t.toolId ?? t.id), toolId: t.toolId ?? t.id, installAvail: cliTools.value[t.toolId ?? t.id]?.install_available, updateAvail: cliTools.value[t.toolId ?? t.id]?.update_available, installed: t.installed, status: cliStatus.value[t.toolId ?? t.id], ui: toolInstall.state }) })), checking: cliStatusBusy.value, maxPerHour: launchPrefs.maxPerHour, claudeRemoteControl: launchPrefs.claudeRemoteControl === true, cwdList: launchPrefs.cwdAllow, cwdSuggest: suggestCwds(launchPrefs.cwdAllow, launchPrefs.recentCwd, 3, platformOf(info.node)), cwdMsg: launchCwdMsg.value, msg: launchMsg.value, unread: launchPrefsUnread.value, remoteControlMsg: remoteControlMsg.value, accountSecurityPending: launchPrefs.accountSecurityPending },
-      piSetup: piSetupView(piSetup.raw, piSetup), piLogins: piLocalApi && piSetup.raw?.pi === true ? piLogins.view() : null,
+      piSetup: piSetupView(piSetup.raw, piSetup), piLogins: piLocalApi && piSetup.raw?.pi === true ? piLogins.view() : null, piLoginsAway: { of: piLogins.away(remoteLaunchers.value, remoteMachines.value), failed: launchersSeen.value === 'failed' },
       version: info.version, deviceName: selfDeviceName.value, uiLogMsg: uiLogMsg.value,
       log: buildLogView({ entries: releases.entries, current: info.version, available: upd.phase === 'idle' ? null : upd.info }),
       logNote: releasesNote(releases), logRetry: releases.phase === 'error',
@@ -566,7 +571,7 @@ const app = createApp({
       if (k === SECURITY_KEY) void ensureLaunchPrefs()
       if (advancedVendorOf(k) === 'pi') void loadPiSetup()
       if (advancedVendorOf(k) === 'claude') void accounts.refreshMod()
-      if (normalizeCatKey(k) === 'devices') void loadPiSetup()
+      if (normalizeCatKey(k) === 'devices') { void loadPiSetup(); void refreshCliStatus(false) }
       if (['devices', 'accounts'].includes(normalizeCatKey(k))) { void accounts.openPage() }
       else if (k) void accounts.refreshQuota()
     }
@@ -646,7 +651,7 @@ const app = createApp({
       narrowDevice, wideDev, wideDevice,
       view, settingCats: wideSettingCats({ phone: isPhone, caps }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
-      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: partnerDeviceRows, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext, partnerBack, vendorLogin, vendorLoginGo, startVendorLogin, vendorModelLabel, vendorModelShown, vendorPicked,
+      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: partnerDeviceRows, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext, partnerBack, vendorLogin, vendorLoginGo, startVendorLogin, openGuideSite, vendorModelLabel, vendorModelShown, vendorPicked,
       termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
       beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
@@ -659,7 +664,7 @@ const app = createApp({
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, PROJECT_MOVE_LABEL, PROJECT_NEW_LABEL, openProjectAdd, isProjectChat, closeProjectDlg, closeProjectMenu, pickProjectMenu, projectDlg, projectMenu, projectMenuItems, submitProjectDlg, buddyMenuProject, roomMenuProject,
       buddyMenuView, buddyWhyOf, modelPick, modelSwitcher, closeModelPick, onModelRecord, onModelRun,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
+      forgetHold, narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
       phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plus, narrowHead, narrowHeadSub,
     }
   },

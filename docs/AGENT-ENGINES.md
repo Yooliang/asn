@@ -70,7 +70,7 @@
 - **pi** ＝ Mario Zechner 的 coding agent（原 `badlogic/pi-mono`，2026-05 移到 Earendil Works，套件名 `@earendil-works/pi-coding-agent`，MIT，Node ≥ 22.19，Windows 可用）。官方 [GitHub](https://github.com/earendil-works/pi)。預設只有 read／bash／edit／write 四個工具，靠擴充、skills、prompt 範本、套件客製。
 - **它自己是 agent，不是包裝器**：內建多家模型的統一 API（Pi AI），自己跑工具迴圈。登入方式（本機文件 `docs/providers.md`）：訂閱 OAuth（ChatGPT Plus/Pro＝Codex、Claude Pro/Max、GitHub Copilot、**xAI Grok／X 訂閱**、OpenRouter）、30 幾家的 API 金鑰環境變數、`auth.json`、雲端環境登入。**沒有偵測其他 CLI 或其憑證的功能。**
 - 注意帳務：文件寫明 Claude Pro/Max 在 pi 這類第三方 harness 用的是「extra usage」，**按 token 另計，不扣 Claude 方案額度**。
-- Google 的 Gemini 訂閱（agy 的登入）**不在 pi 的訂閱清單**；Google 官方也說不准把 agy 的憑證抽出來給別的程式用（見第 3 節），所以 pi 解不了 Gemini 的訂閱用法（要用 `GEMINI_API_KEY` 另計費）。
+- Gemini 有兩條路（2026-12-27 在 pi 1.12.0 實際列過提供者）：`google-ai-ultra` 是 Google AI Ultra 訂閱登入（pi 1.9.0 起，每 7 天要重新登入，額度每月一份、和 agy 的額度分開）；`google` 是 `GEMINI_API_KEY`，照用量計費。agy 的登入仍然不能拿給 pi 用：Google 官方不准把 agy 的憑證抽出來給別的程式（見第 3 節）。
 - **外部入口（回答「pi 開的視窗傳得進去嗎」）**：
   - `pi --mode rpc`：stdin／stdout 一行一則 JSON，指令有 `prompt`、`steer`、`follow_up`、`abort`、`get_state`、`get_last_assistant_text`、`new_session`、`switch_session`…，事件有 `agent_end`、`agent_settled`。**實測**：在 `irori-probe` 資料夾用白名單環境啟動，`get_state` 立即回傳（含 `sessionName`、`isStreaming`）。但這是「Irori 啟動的 pi 行程」，文件沒有附著到使用者已開的互動 pi 的方式（[rpc.md](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md)）。
   - `--mode json`（單次事件流）、TypeScript SDK、ACP 轉接器（社群 `pi-acp`，登錄表有）。
@@ -305,7 +305,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 | 沒登入／登入失效（agy 要 Google 瀏覽器登入；ACP 的 `Authentication required`） | 結果的 `error` 或 stderr／JSON-RPC 錯誤文字符合「not logged in／login／authentication／unauthenticated／401…」；ACP 在啟動握手時就會發現 | `login-required`（手機聯絡人顯示「需要登入」，詳細頁紅字「需要到電腦前登入」） | 寄件人收到「Gemini 需要登入… 請到這台電腦前在終端機執行 agy 完成 Google 瀏覽器登入，好了再寄一次」；`ask.notify` 裡指定的人（非寄件人）另外收到一封，同一狀態一小時最多一次 |
 | 額度用完／被限流 | 文字符合「quota／rate limit／RESOURCE_EXHAUSTED／429／usage limit」（先判額度再判登入） | `quota`（「額度用完」） | 寄件人收到「[收發室] Gemini 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。」群組寫「…這則可能沒做完，先看一下再重新點名。」每一家（含 402 要付款）都是同一句；`ask.notify` 裡指定的人照舊另外收到一封 |
 | 一輪太久沒動靜 | 看門狗：`turn_timeout_ms`（預設 5 分鐘，任何事件／等人授權都會重計）；`turn_max_ms` 總上限 30 分鐘 | 不變 | 殺掉該行程、回報「處理太久沒有動靜，已中止這一輪」；下一封自動重啟並 resume |
-| 行程中途死掉／指令不存在 | 結束碼＋stderr 尾端 | 起不來（找不到指令）→ 從名單消失，每分鐘重試；寄信得到「工作者目前沒有在跑：原因」 | 寄件人收到說明 |
+| 行程中途死掉／指令不存在 | 結束碼＋stderr 尾端 | 起不來（找不到指令）→ 名單上標「已停止」，詳情寫原因，每分鐘重試，也按得到「重開」；寄信得到「工作者目前沒有在跑：原因」 | 寄件人收到說明 |
 | 違反政策（絆線） | 見 9.2 | 不變 | 「Gemini 想做不被允許的事：寫入：檔案：X（原因）。已立刻中止這一輪；若是寫檔，檔案可能已經被寫入」 |
 | 佇列太長 | `queue_max`（預設 10，含正在處理的那封） | `busy` | 超過的信立刻回「前面還排著 N 封信，這封先不收」 |
 

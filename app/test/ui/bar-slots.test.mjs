@@ -56,18 +56,20 @@ test('ACP 工作者（名單上 engine 是 gemini／grok）：第 2 格「ACP �
     assert.deepEqual([v.window.label, v.window.ok, v.window.reason], ['ACP 模式', false, '在背景執行，沒有視窗'], engine)
     assert.equal(v.model.ok, true, `${engine}：對話頁和右鍵一樣可以換模型`)
     assert.equal(v.subs.ok, false)
-    assert.equal(modelRoute(f, 'H'), engine === 'gemini' ? 'gemini' : 'op', 'Gemini 有清單，開切換模型框；其他手動輸入代號')
+    assert.equal(modelRoute(f, 'H'), engine === 'agy' ? 'worker' : engine, '都開切換模型框，沒有清單的自己輸入代號')
   }
   assert.equal(view(F({ engine: 'gemini', status: 'offline' })).model.reason, '背景夥伴已離線')
   assert.equal(view(F({ engine: 'gemini' }), { ...CTX, ops: { signedIn: false } }).model.ok, false, '沒登入就跟右鍵一樣反灰')
   assert.equal(view(F({ engine: 'grok', kind: 'grok', node: 'G' })).window.label, '終端', '雲端代理不是 ACP')
 })
 
-test('pi 視窗：切換模型可按（向 pi 查清單）、子代理不適用；別台電腦的 pi 照右鍵規則', () => {
+test('pi 視窗：切換模型可按（向 pi 查清單）、子代理看得到；別台電腦的 pi 照右鍵規則', () => {
   const v = view(F({ engine: 'pi' }))
   assert.equal(v.model.ok, true)
   assert.equal(modelRoute(F({ engine: 'pi' }), 'H'), 'pi')
-  assert.equal(v.subs.reason, '只有 Claude 有子代理')
+  assert.deepEqual([v.subs.ok, v.subs.reason], [true, ''])
+  assert.equal(view(F({ engine: 'codex' })).subs.reason, '看不到這一家的子代理')
+  assert.equal(view(F({ engine: 'pi', node: 'W' })).subs.reason, '視窗在另一台電腦上')
   assert.equal(v.window.label, '終端', 'pi 照一般夥伴放「終端」')
   assert.deepEqual([modelRoute(F(), 'H'), modelRoute(F({ node: 'W' }), 'H')], ['local', 'remote'], 'Claude 用同一個切換模型框')
 })

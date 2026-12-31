@@ -1,6 +1,7 @@
 use super::halt::HALTED;
 use super::*;
 use crate::bridge::engines::acp_approvals::ROOM_FROM;
+use crate::bridge::engines::acp_policy::out_of_balance;
 
 pub(in crate::bridge) const RECEIVED: &str = "收到了，但";
 const HALF_DONE_TAIL: &str = "這一輪可能做了一半，再寄一次之前先看一下。";
@@ -23,12 +24,19 @@ impl Worker {
     pub(super) fn explain(&self, e: &WorkerError) -> String {
         let cfg = &self.i.cfg;
         let name = &cfg.name;
-        let how = if cfg.protocol == "agy-stream" { "請在終端機執行 agy 完成 Google 瀏覽器登入".to_string() } else { format!("請在那台電腦登入 {}", program_name(&cfg.command)) };
+        let how = match cfg.roster_engine.as_str() {
+            _ if cfg.protocol == "agy-stream" => crate::i18n::text("zh-Hant", "worker.sign_in_agy", &[]),
+            "minimax" => crate::i18n::text("zh-Hant", "worker.sign_in_minimax", &[]),
+            "muse-code" => crate::i18n::text("zh-Hant", "worker.sign_in_muse", &[]),
+            _ => format!("請在那台電腦登入 {}", program_name(&cfg.command)),
+        };
         let half = |what: String| half_done(name, &what);
         let safe = redact(&e.message);
         let clip = |n: usize| safe.chars().take(n).collect::<String>();
         match e.code {
+            "auth" if e.service_down => crate::i18n::text("zh-Hant", "pi.renew_cut_off_who", &[("name", name)]),
             "auth" => format!("{name} 需要登入：帳號登入失效或還沒登入。{how}，好了再寄一次。"),
+            "quota" if out_of_balance(&e.message) => crate::i18n::text("zh-Hant", "quota.balance_spent_who", &[("name", &name.to_string())]),
             "quota" => format!("{name} 的額度用完了（或被限流），請稍後再試。"),
             "timeout" => half(format!("太久沒有動靜（超過 {} 分鐘），已中止。", (cfg.turn_timeout_ms as f64 / 60000.0).round() as u64)),
             "turn-too-long" => half(format!("超過整輪上限（{} 分鐘），已中止。事情太長的話，請拆小一點再寄。", (cfg.turn_max_ms as f64 / 60000.0).round() as u64)),
@@ -46,15 +54,29 @@ impl Worker {
         }
     }
 
+    pub(super) fn see_login_back(&self) {
+        let lost_at = {
+            let s = self.st.lock().unwrap();
+            s.login_lost_at.filter(|_| s.health == Health::LoginRequired)
+        };
+        let back = |at| self.i.cfg.roster_engine == "grok" && crate::grok_accounts::logged_in_since(&self.i.real_home, at);
+        if lost_at.is_some_and(back) {
+            self.set_health(Health::Ok, "");
+        }
+    }
+
     pub(super) fn apply_failure(&self, e: WorkerError, job: Option<&Job>) -> WorkerError {
         let short: String = redact(&e.message).chars().take(120).collect();
         match e.code {
-            "auth" => self.set_health(Health::LoginRequired, &short),
+            "auth" if e.needs_login() => {
+                self.set_health(Health::LoginRequired, &short);
+                self.st.lock().unwrap().login_lost_at = Some(std::time::SystemTime::now());
+            }
             "quota" => self.set_health(Health::Quota, &short),
             "crash" if e.spawn_failed => self.set_health(Health::Unavailable, &short),
             _ => {}
         }
-        if e.code == "auth" || e.code == "quota" {
+        if e.needs_login() || e.code == "quota" {
             self.notice_owners(e.code, &self.explain(&e), job);
         }
         e
@@ -76,10 +98,10 @@ impl Worker {
         }
         {
             let mut s = self.st.lock().unwrap();
-            if now_ms().saturating_sub(s.owner_notice_at.get(kind).copied().unwrap_or(0)) < OWNER_NOTICE_COOLDOWN_MS {
+            if steady_ms().saturating_sub(s.owner_notice_at.get(kind).copied().unwrap_or(0)) < OWNER_NOTICE_COOLDOWN_MS {
                 return;
             }
-            s.owner_notice_at.insert(kind, now_ms());
+            s.owner_notice_at.insert(kind, steady_ms());
         }
         for t in &explicit {
             self.send_notice(t, format!("［工作者狀態］{text}"));

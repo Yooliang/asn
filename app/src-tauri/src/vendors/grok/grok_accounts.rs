@@ -29,14 +29,12 @@ fn auth_path(home: &Path) -> PathBuf {
     login_dir(home).join(AUTH)
 }
 fn store_root(home: &Path) -> PathBuf {
-    home.join(".asn").join("grok-accounts")
+    crate::home::system_item(home, "grok-accounts")
 }
 fn backup_path(home: &Path) -> PathBuf {
-    home.join(".asn").join("grok-backup").join(AUTH)
+    crate::home::system_item(home, "grok-backup").join(AUTH)
 }
 
-/// 從 auth.json 的內容取出目前登入的 email：每一筆登入資料有 email 欄位；有好幾筆就取 create_time 最新的那筆。
-/// 不是合法 JSON、沒有任何筆有合格 email，回 None。
 pub fn email_of_auth(bytes: &[u8]) -> Option<String> {
     let v: Value = serde_json::from_slice(bytes).ok()?;
     let mut best: Option<(String, String)> = None;
@@ -104,6 +102,11 @@ pub fn login_state(home: &Path) -> crate::claude_login::Login {
         None if serde_json::from_slice::<serde_json::Map<String, Value>>(&bytes).is_ok() => Login::NotLoggedIn,
         None => Login::Unreadable("檔案格式不對".into()),
     }
+}
+
+pub fn logged_in_since(home: &Path, at: std::time::SystemTime) -> bool {
+    let written = std::fs::metadata(auth_path(home)).and_then(|m| m.modified());
+    written.is_ok_and(|t| t > at) && matches!(login_state(home), crate::claude_login::Login::In(_))
 }
 
 pub fn list_with_login(home: &Path) -> Vec<GrokAccount> {

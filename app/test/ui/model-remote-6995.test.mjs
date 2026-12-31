@@ -6,6 +6,7 @@ import { AsnModelPicker } from '../../ui/lib/launch/model-picker.mjs'
 import { claudeChoices, nowText, startPick } from '../../ui/lib/launch/model-choices.mjs'
 import { createRemoteModelSwitcher, remoteState } from '../../ui/lib/launch/model-remote.mjs'
 import { modelRoute } from '../../ui/lib/launch/model-switch.mjs'
+import { modelSwitcherFor } from '../../ui/lib/launch/model-switchers.mjs'
 import { buildOpRequest, opAsk, opProgressView, sameAsk } from '../../ui/lib/partner/partner-ops.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 
@@ -29,7 +30,8 @@ test('#6995 走哪條路：這台的 Claude 走本機，別台與手機看到的
   assert.equal(modelRoute({ node: 'P', engine: 'claude' }, 'P'), 'local')
   assert.equal(modelRoute({ node: 'Q', engine: 'claude' }, 'P'), 'remote')
   assert.equal(modelRoute({ node: 'Q', engine: 'claude' }, ''), 'remote')
-  for (const engine of ['grok', 'codex']) assert.equal(modelRoute({ node: 'P', engine }, 'P'), 'op', engine)
+  assert.equal(modelRoute({ node: 'P', engine: 'codex' }, 'P'), '')
+  assert.equal(modelSwitcherFor({ node: 'P', engine: 'codex' }, { selfNode: 'P', api: {} }), null)
 })
 
 test('#6995 目前的模型、版本、思考強度跟電腦上看到的同一份', () => {
@@ -73,6 +75,11 @@ test('#6995 結果照實說：換了哪一項寫哪一項', () => {
   assert.equal(said({ model: 'opus', effort: 'high' }), '已切換模型與思考強度。')
   assert.equal(said({ effort: 'high' }), '已切換思考強度。')
   assert.equal(said({ model: 'opus' }), '已切換模型。')
+})
+
+test('#6960 那台電腦說好了卻沒帶資料：寫讀不到目前的模型，不能寫「詳情已取得」', async () => {
+  const got = await switcherOf(fakeApi({ rows: [{ status: 'ok' }] })).query(friend)
+  assert.deepEqual(got, { state: 'none', reason: '讀不到那個視窗目前的模型', choices: null })
 })
 
 test('#6995 舊後台或舊電腦只換了模型：不能說思考強度也換了', async () => {

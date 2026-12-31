@@ -116,12 +116,24 @@ pub fn resolve() -> HomeInfo {
     info
 }
 
-// ---------------------------------------------------------------- 遷移
+pub fn plugin_dir(home: &Path) -> PathBuf {
+    home.join(NEW_NAME)
+}
 
-/// 會碰檔案系統與程序的動作，抽成介面讓測試能注入失敗
+pub fn system_item(home: &Path, item: &str) -> PathBuf {
+    system_item_in(home, &crate::identity::home_dir(), crate::envc::get("ASN_HOME").as_deref(), item)
+}
+
+fn system_item_in(home: &Path, own: &Path, chosen: Option<&str>, item: &str) -> PathBuf {
+    let usual = plugin_dir(home).join(item);
+    let Some(dir) = chosen.map(str::trim).filter(|dir| !dir.is_empty() && home == own) else { return usual };
+    let moved = Path::new(dir).join(item);
+    if moved.exists() || !usual.exists() { moved } else { usual }
+}
+
+
 pub trait Ops {
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
-    /// 在 `link` 建一個指向 `target` 的目錄連結（Windows 目錄接合點、Linux 符號連結）
     fn make_link(&self, link: &Path, target: &Path) -> io::Result<()>;
     fn pid_alive(&self, pid: u32) -> bool;
 }

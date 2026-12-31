@@ -18,10 +18,10 @@ const SPOOL_KEEP_MS: u64 = 7 * 24 * 3600 * 1000;
 const DEAD_WINDOW_KEEP_MS: u64 = 24 * 3600 * 1000;
 
 pub fn windows_dir(home: &Path) -> PathBuf {
-    home.join(".asn").join("pi-windows")
+    crate::home::plugin_dir(home).join("pi-windows")
 }
 pub fn inbox_dir(home: &Path) -> PathBuf {
-    home.join(".asn").join("pi-inbox")
+    crate::home::plugin_dir(home).join("pi-inbox")
 }
 
 pub const USAGE_EXT: u64 = 3;
@@ -37,6 +37,12 @@ fn read_record(path: &Path) -> Option<Value> {
         return None;
     }
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+pub(crate) fn subagents_of(dir: &Path, sid: &str) -> Option<Vec<(String, String)>> {
+    let v = read_record(&dir.join(format!("{sid}.json")))?;
+    let text = |t: &Value, k: &str| t[k].as_str().unwrap_or_default().to_string();
+    Some(v["subagents"].as_array()?.iter().map(|t| (text(t, "id"), text(t, "name"))).collect())
 }
 
 fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bool) -> Option<Window> {

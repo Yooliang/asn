@@ -21,40 +21,46 @@
           "why": "還沒寫"
         },
         "open": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "open-remote": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "pick-model": {
           "status": "todo",
           "why": "還沒寫"
         },
         "mail-in": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "mail-out": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開；Mac 不行",
+          "issues": [
+            7791
+          ]
         },
         "room": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "file-in": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "file-out": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開；Mac 不行",
+          "issues": [
+            7791
+          ]
         },
         "call": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "slash": {
           "status": "todo",
@@ -73,8 +79,8 @@
           "why": "官方說明沒寫舊對話怎麼接，要看它的連線協定（muse schema）"
         },
         "come-back": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "switch-model": {
           "status": "todo",
@@ -101,8 +107,8 @@
           "why": "還沒寫"
         },
         "busy": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "waiting": {
           "status": "todo",
@@ -141,12 +147,12 @@
           "why": "官方說明沒寫額度從哪裡讀，要在裝了的電腦上查"
         },
         "limit-told": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "accounts": {
           "status": "todo",
-          "why": "官方說明沒寫能不能放多個帳號，要在裝了的電腦上查"
+          "why": "Linux 看起來可以用 XDG_CONFIG_HOME 換一份登入資料夾（官方只寫設定檔會跟著換，登入檔是別的工具寫的，沒有實測）；Mac 有工具寫登入放在鑰匙圈，換資料夾可能分不開，也有工具說是檔案；Windows 查不到放哪。三個系統都要在裝了的電腦上看"
         }
       }
     },

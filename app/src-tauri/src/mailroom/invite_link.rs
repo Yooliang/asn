@@ -74,7 +74,7 @@ pub fn save_pending(dir: &std::path::Path, text: &str, now_ms: u64) -> std::io::
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad code"));
     }
     std::fs::create_dir_all(dir)?;
-    crate::settings::atomic::write(&dir.join(PENDING_FILE), format!("{now_ms}\n{text}").as_bytes(), crate::settings::atomic::SECRET_SETTINGS)
+    crate::settings::atomic::write(&crate::own_data::shared(dir).join(PENDING_FILE), format!("{now_ms}\n{text}").as_bytes(), crate::settings::atomic::SECRET_SETTINGS)
 }
 fn parse_pending(text: &str, now_ms: u64) -> Option<String> {
     text.split_once('\n').and_then(|(at, payload)| {
@@ -87,7 +87,7 @@ fn read_pending(dir: &std::path::Path, now_ms: u64) -> Option<String> {
     if dir.as_os_str().is_empty() {
         return None;
     }
-    let p = dir.join(PENDING_FILE);
+    let p = crate::own_data::shared(dir).join(PENDING_FILE);
     let text = match std::fs::read_to_string(&p) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
@@ -112,7 +112,7 @@ pub fn peek_pending(dir: &std::path::Path, now_ms: u64) -> Option<String> {
 }
 pub fn take_pending(dir: &std::path::Path, now_ms: u64) -> Option<String> {
     let found = read_pending(dir, now_ms)?;
-    if let Err(e) = std::fs::remove_file(dir.join(PENDING_FILE)) {
+    if let Err(e) = std::fs::remove_file(crate::own_data::shared(dir).join(PENDING_FILE)) {
         elog!("[ASN] 邀請已取走但清不掉落盤那一份，下次開啟可能再開一次加入框：{e}");
     }
     Some(found)

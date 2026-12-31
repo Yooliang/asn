@@ -53,6 +53,8 @@ fn acp_entry(pid: u32, who: PartnerId, st: u64, sender: Option<&str>) -> Entry {
         bridge_started: BRIDGE_ST,
         window_started: st,
         acp_sender: sender.map(String::from),
+        term_sender: None,
+        own_only: false,
     }
 }
 
