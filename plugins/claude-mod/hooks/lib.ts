@@ -31,6 +31,8 @@ const NO_CLI = '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先�
 
 export type BuildResult = { argv: string[] } | { error: string }
 
+const PAIR_ROOM = /^dm-[0-9a-f]{20}$/
+
 export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   const to = (i.to ?? '').trim()
   const room = (i.room ?? '').trim()
@@ -39,7 +41,8 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   if (!body && !files.length) return { error: 'body 必填（只傳檔案時可以不給，改給 files）' }
   if (files.length > MAX_FILES) return { error: `一次最多傳 ${MAX_FILES} 個檔案（給了 ${files.length} 個）` }
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
-  if (to && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
+  const one = !!to || PAIR_ROOM.test(room)
+  if (one && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
   if (!cli) return { error: NO_CLI }
 
@@ -47,7 +50,7 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   if (to) argv.push('--to', to)
   else argv.push('--room', room)
   if (body) argv.push('--body', body)
-  if (to) argv.push(i.expects_reply ? '--reply' : '--no-reply')
+  if (one) argv.push(i.expects_reply ? '--reply' : '--no-reply')
   if (i.reply_to && i.reply_to.trim()) argv.push('--reply-to', i.reply_to.trim())
   const nonBody = argv.filter((_, idx) => argv[idx - 1] !== '--body')
   if (mentionsPersonSignature(nonBody.join('\n'))) {
