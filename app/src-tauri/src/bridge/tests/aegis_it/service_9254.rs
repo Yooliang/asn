@@ -114,3 +114,28 @@ async fn _9254_網址設成別台_收發室不啟動_說得出原因() {
         }
     }
 }
+
+#[tokio::test]
+async fn _9254_舊設定_服務有給模型也不帶上名單() {
+    let h = boot_as("aegis", "ASN_AEGIS_URL", staff(), &[("ASN_AEGIS_ALLOW", "front,ledger")]).await;
+    let rows: Vec<Value> = h.fr.rosters().last().unwrap()["agents"].as_array().unwrap().iter().filter(|a| a["engine"] == "aegis").cloned().collect();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|a| a.get("model").is_none_or(Value::is_null)), "{rows:?}");
+}
+
+#[tokio::test]
+async fn _9254_名單讀不到_狀況變了才記一行() {
+    let h = boot_as("service", URL, staff(), OPEN).await;
+    let lines = |h: &AH| h.logs.lock().unwrap().iter().filter(|l| l.contains("members fetch")).cloned().collect::<Vec<_>>();
+    h.ag.st.lock().unwrap().members = json!("壞掉的回應");
+    for _ in 0..3 {
+        h.set.refresh_all().await;
+    }
+    assert_eq!(lines(&h).len(), 1, "{:?}", lines(&h));
+    assert_eq!(sent_rows(&h).len(), 2, "讀不到時留著上次的名單");
+    h.ag.st.lock().unwrap().members = staff();
+    for _ in 0..2 {
+        h.set.refresh_all().await;
+    }
+    assert_eq!(lines(&h).len(), 2, "恢復也記一行：{:?}", lines(&h));
+}

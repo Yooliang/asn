@@ -130,6 +130,12 @@ impl ServiceCfg {
     }
 }
 
+fn shown_url(url: &str) -> String {
+    let u = reqwest::Url::parse(url).ok();
+    let host = u.as_ref().and_then(|u| u.host_str()).unwrap_or("?");
+    format!("{host}:{}", u.as_ref().and_then(|u| u.port_or_known_default()).unwrap_or(0))
+}
+
 fn is_local(u: &reqwest::Url) -> bool {
     let host = u.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']');
     matches!(u.scheme(), "http" | "https") && (host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()))
@@ -200,6 +206,7 @@ struct Inner {
     cfg: ServiceCfg,
     client: reqwest::Client,
     names: Mutex<Vec<Member>>,
+    list_error: Mutex<String>,
     stopped: AtomicBool,
 }
 
@@ -231,11 +238,11 @@ impl Inner {
 
     async fn refresh_members(&self) {
         let r: Result<Vec<Member>, String> = async {
-            let res = self.client.get(format!("{}/api/v1/members?scope=all", self.cfg.url)).timeout(Duration::from_secs(15)).send().await.map_err(|e| e.to_string())?;
+            let res = self.client.get(format!("{}/api/v1/members?scope=all", self.cfg.url)).timeout(Duration::from_secs(15)).send().await.map_err(|e| e.without_url().to_string())?;
             if !res.status().is_success() {
                 return Err(format!("HTTP {}", res.status().as_u16()));
             }
-            let d: Value = res.json().await.map_err(|e| e.to_string())?;
+            let d: Value = res.json().await.map_err(|e| e.without_url().to_string())?;
             let list = if d.is_array() { Some(&d) } else { ["members", "items", "data"].iter().filter_map(|k| d.get(*k)).find(|v| !v.is_null()) };
             let Some(arr) = list.and_then(Value::as_array) else { return Err("unknown member list shape".into()) };
             Ok(arr
@@ -249,9 +256,16 @@ impl Inner {
                 .collect())
         }
         .await;
-        match r {
-            Ok(v) => *self.names.lock().unwrap() = v,
-            Err(e) => self.log(format!("members fetch failed: {e}")),
+        let now = match r {
+            Ok(v) => {
+                *self.names.lock().unwrap() = v;
+                String::new()
+            }
+            Err(e) => e,
+        };
+        let before = std::mem::replace(&mut *self.list_error.lock().unwrap(), now.clone());
+        if now != before {
+            self.log(if now.is_empty() { "members fetch works again".to_string() } else { format!("members fetch failed: {now}") });
         }
     }
 
@@ -266,7 +280,7 @@ impl Inner {
                 let data = res.json::<Value>().await.ok();
                 Ask { http, data, error: String::new() }
             }
-            Err(e) => Ask { http: 0, data: None, error: e.to_string() },
+            Err(e) => Ask { http: 0, data: None, error: e.without_url().to_string() },
         }
     }
 
@@ -351,7 +365,7 @@ impl ServiceEngine {
         if !cfg.is_legacy() {
             client = client.redirect(reqwest::redirect::Policy::custom(|a| if is_local(a.url()) && a.previous().len() <= REDIRECTS_MAX { a.follow() } else { a.stop() }));
         }
-        ServiceEngine { id, i: Arc::new(Inner { ctx, cfg, client: client.build().unwrap_or_default(), names: Mutex::new(vec![]), stopped: AtomicBool::new(false) }) }
+        ServiceEngine { id, i: Arc::new(Inner { ctx, cfg, client: client.build().unwrap_or_default(), names: Mutex::new(vec![]), list_error: Mutex::new(String::new()), stopped: AtomicBool::new(false) }) }
     }
 }
 
@@ -362,7 +376,7 @@ impl Engine for ServiceEngine {
 
     fn start(&self) {
         let c = &self.i.cfg;
-        self.i.log(format!("engine starting url={} allow=[{}]{}", c.url, c.allow.join(","), if c.allow.is_empty() { " (empty: everything blocked)" } else { "" }));
+        self.i.log(format!("engine starting at={} allow=[{}]{}", shown_url(&c.url), c.allow.join(","), if c.allow.is_empty() { " (empty: everything blocked)" } else { "" }));
     }
 
     fn stop(&self) {
@@ -493,11 +507,18 @@ mod tests {
         for ok in ["http://127.0.0.1:9000", "http://127.9.9.9", "http://localhost:80/x/", "https://LOCALHOST", "http://[::1]:7"] {
             assert_eq!(check(ok), Ok(()), "{ok}");
         }
-        for bad in ["http://10.0.0.1", "http://192.168.1.2:8899", "https://example.com", "http://127.0.0.1.example.com", "http://localhost.example.com", "http://127.0.0.1@example.com", "http://[::2]", "http://0.0.0.0", "file:///etc/hosts", "127.0.0.1:8899", "亂寫"] {
+        for bad in ["http://10.0.0.1", "http://192.168.1.2:8899", "https://example.com", "http://127.0.0.1.example.com", "http://localhost.example.com", "http://127.0.0.1@example.com", "http://[::2]", "http://0.0.0.0", "ftp://127.0.0.1", "file:///etc/hosts", "127.0.0.1:8899", "亂寫"] {
             let e = check(bad).expect_err(bad);
             assert!(e.contains("客服") && e.contains("ASN_SERVICE_URL"), "說得出是哪一個、改哪裡：{e}");
         }
         assert_eq!(ServiceCfg::legacy_from_env(&kv(&[("ASN_AEGIS_URL", "http://10.0.0.1")])).check(), Ok(()));
+    }
+
+    #[test]
+    fn _9254_啟動紀錄只寫主機和埠_網址裡的帳密不印() {
+        assert_eq!(shown_url("http://bob:pw@127.0.0.1:9000/x?k=1"), "127.0.0.1:9000");
+        assert_eq!(shown_url("http://localhost"), "localhost:80");
+        assert_eq!(shown_url("亂寫"), "?:0");
     }
 
     #[test]
