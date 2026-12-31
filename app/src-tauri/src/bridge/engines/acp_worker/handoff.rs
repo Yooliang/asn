@@ -101,7 +101,7 @@ impl Worker {
     fn no_handoff_why(&self, e: &WorkerError) -> String {
         let minutes = |ms: u64| ((ms as f64 / 60000.0).round() as u64).to_string();
         match e.code {
-            "auth" => i18n::text(LANG, "handoff.sign_in", &[]),
+            "auth" if e.needs_login() => i18n::text(LANG, "handoff.sign_in", &[]),
             "quota" => i18n::text(LANG, "handoff.no_quota", &[]),
             "timeout" => i18n::text(LANG, "handoff.silent", &[("minutes", &minutes(self.i.cfg.turn_timeout_ms))]),
             "turn-too-long" => i18n::text(LANG, "handoff.too_long", &[("minutes", &minutes(self.i.cfg.turn_max_ms))]),

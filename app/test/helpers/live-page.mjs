@@ -8,6 +8,7 @@ const LONG_MS = 1000
 
 export async function openPage(html, { state = {}, table: extra = {}, width = 1200 } = {}) {
   const g = globalThis
+  if (g.window) throw new Error('這支測試已經有一個畫面：可能開過一次真頁面，或直接、經別的小工具用了 render.mjs。render.mjs 收尾時會把 document 拆掉，真頁面的定時檢查就會紅，請分成兩支測試檔')
   const page = new URL(`../../ui/${html}`, import.meta.url)
   const text = fs.readFileSync(page, 'utf8')
   const W = new Window({ url: `http://tauri.localhost/${html}`, width, height: 780, settings: { disableJavaScriptFileLoading: true, disableCSSFileLoading: true, handleDisabledFileLoadingAsSuccess: true } })

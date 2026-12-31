@@ -33,7 +33,7 @@ fn sent_out(h: &H) -> String {
 
 #[test]
 fn _4404_有備註才多一行_寫明是主人寫的_其他行逐字不變() {
-    for engine in ["claude", "pi", "acp", "respond", "aegis"] {
+    for engine in ["claude", "pi", "acp", "respond", "aegis", "service"] {
         for extra in [json!({}), json!({"from_ask_cards": 7, "from_exec_cards": 2}), json!({"wake": wake(2, 3, &["正見"])})] {
             let bare = room_text_for_window("專案群", "R1", &guest(9, extra.clone()), None, None, 0, engine, true);
             assert!(!bare.contains("身分備註"), "{bare}");
