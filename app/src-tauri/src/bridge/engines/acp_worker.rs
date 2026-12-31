@@ -234,7 +234,6 @@ struct St {
     driver_gen: u64,
     /// 正在啟動、還沒指給 driver 的驅動：停止時要能一併停掉，不然啟動完成後行程沒人管
     pending: Option<Arc<dyn Driver>>,
-    /// 換班接手後的第一則提示（新對話成功處理第一輪才清掉）
     handover: Option<String>,
     start_error: String,
     model: String,
