@@ -1,6 +1,7 @@
 use crate::agent_setup::net::{self, Fetch};
 use crate::agent_setup::verified_install::{self as vi, Exec};
 use crate::bridge::core::BridgeLog;
+use crate::file_lock;
 use crate::relay::Relay;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -427,14 +428,13 @@ fn rollback(dir: &Path) -> Result<(), String> {
     Err(raw)
 }
 
-/// 跨程序鎖：拿得到回握著的檔（放掉＝解鎖，程序結束也會放）
-pub fn lock(dir: &Path) -> Result<std::fs::File, Fail> {
-    let f = std::fs::OpenOptions::new().create(true).write(true).truncate(false).open(dir.join(LOCK)).map_err(|e| fail(NOT_MOVED, format!("{}: {e}", dir.display())))?;
-    f.try_lock().map_err(|e| fail(ALREADY_RUNNING, format!("{e}")))?;
-    Ok(f)
+pub(crate) fn lock(dir: &Path) -> Result<file_lock::Held, Fail> {
+    match file_lock::try_exclusive(&dir.join(LOCK)) {
+        Ok(Some(held)) => Ok(held),
+        Ok(None) => Err(fail(ALREADY_RUNNING, "another update holds the lock")),
+        Err(e) => Err(fail(NOT_MOVED, format!("{}: {e}", dir.display()))),
+    }
 }
-
-// ---- 這個執行檔裝在哪裡、啟動時看記號 --------------------------------------------------------------
 
 #[derive(Clone)]
 pub struct Install {
@@ -564,7 +564,7 @@ impl Agent {
         });
     }
 
-    fn plan(&self) -> Result<(std::fs::File, Plan, Option<String>), Fail> {
+    fn plan(&self) -> Result<(file_lock::Held, Plan, Option<String>), Fail> {
         if !crate::bridge::remote_management_on(&self.work_dir) {
             return Err(fail(NOT_MANAGED, "remote management is off"));
         }
