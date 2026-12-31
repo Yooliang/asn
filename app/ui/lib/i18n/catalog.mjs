@@ -416,6 +416,7 @@ export const CATALOG = {
   "photo.heic_unreadable": { "zh-Hant": "這張是 HEIC 照片，這台讀不了。請先轉成 JPG 或 PNG 再傳，或改用 Mac、Safari 傳。", "en": "This is a HEIC photo, and this device can't read it. Convert it to JPG or PNG first, or send it from a Mac or Safari." },
   "pi.auto_install_failed": { "zh-Hant": "pi 與 ASN 互通：自動安裝沒成功：{reason}", "en": "pi and ASN: the automatic install didn't work: {reason}" },
   "pi.auto_installed": { "zh-Hant": "pi 與 ASN 互通：已自動安裝擴充", "en": "pi and ASN: the extension was installed automatically" },
+  "pi.renew_cut_off_who": { "zh-Hant": "{name} 這一輪連不上登入伺服器，不是登入失效。請等網路好了再寄一次。", "en": "{name} couldn't reach the sign-in server this time. The sign-in itself is still fine. Send it again once the network is back." },
   "pi_logins.after_lost": { "zh-Hant": "登入好之後，再寄信給上面的夥伴，回得了信這裡就會恢復。", "en": " Then send a message to the partner above. Once it replies, this goes back to normal." },
   "pi_logins.again": { "zh-Hant": "再開一次", "en": "Open again" },
   "pi_logins.failed": { "zh-Hant": "查不到 pi 的登入狀態，請按「重新檢查」。", "en": "Couldn't check pi's sign-ins. Press Check again." },

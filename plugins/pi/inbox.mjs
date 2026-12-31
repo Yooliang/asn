@@ -108,7 +108,7 @@ export function usageTotalsOf(entries, header) {
   return Object.fromEntries(TOKEN_KEYS.map((k, i) => [k, sum[i]]))
 }
 
-export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, context, totals, error, failedMails, at }) {
+export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, context, totals, error, errorProvider, failedMails, at }) {
   const rec = { v: 1, engine: 'pi', ext: EXT_VERSION, mailFormat: MAIL_FORMAT, sessionId, name, pid, cwd: String(cwd ?? ''), state: state === 'busy' ? 'busy' : 'idle' }
   if (model) rec.model = cutChars(model, 80)
   if (model && provider) rec.provider = cutChars(provider, 40)
@@ -121,13 +121,18 @@ export function windowRecord({ sessionId, name, pid, cwd, state, model, provider
   const t = tokensOf(totals)
   if (t?.some(n => n > 0)) rec.usageTotal = Object.fromEntries(TOKEN_KEYS.map((k, i) => [k, t[i]]))
   if (error) rec.error = error
+  if (error && errorProvider) rec.errorProvider = cutChars(errorProvider, 40)
   if (failedMails?.length) rec.failedMails = failedMails
   rec.at = at
   return rec
 }
 
+const lastReply = messages => (Array.isArray(messages) ? messages : []).findLast(m => m?.role === 'assistant')
+
+export const turnProvider = messages => String(lastReply(messages)?.provider ?? '')
+
 export function turnError(messages) {
-  const last = (Array.isArray(messages) ? messages : []).findLast(m => m?.role === 'assistant')
+  const last = lastReply(messages)
   return last?.stopReason === 'error' ? cutChars(last.errorMessage || '沒有說明原因', 200) : ''
 }
 
