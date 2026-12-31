@@ -376,11 +376,7 @@ impl AcpEngine {
         *self.queue_env.lock().unwrap() = env;
     }
 
-    /// 動態加一個背景工作者（開新夥伴）。同名且還在名單上（沒被關閉）＝失敗；同名但已被關閉／起不來＝換成新的，
-    /// 回被換下來那一位的固定編號鍵。
-    /// pinned＝佇列項目帶了型號（cfg.model 就是項目的）：工作者建立時以項目為準、不被記下的模型蓋掉，
-    /// 等它真的用這個型號啟動成功才把型號記下來
-    fn add_partner(&self, cfg: WorkerCfg, pinned: bool) -> Result<Option<WorkerKey>, String> {
+    fn add_partner(&self, cfg: WorkerCfg, pinned: bool, here: bool) -> Result<Option<WorkerKey>, String> {
         let store = self.store.lock().unwrap().clone().ok_or("工作者管理還沒啟動")?;
         let mut replaced = None;
         {
@@ -391,14 +387,19 @@ impl AcpEngine {
                 }
                 let old = ws.remove(i);
                 old.handle.stop();
+                if let Err(e) = super::acp_missed::clear(&self.ctx.work_dir, old.key.as_str()) {
+                    self.ctx.log(format!("acp: missed model note not cleared: {e}"));
+                }
                 replaced = Some(old.key);
             }
         }
         std::fs::create_dir_all(&cfg.cwd).map_err(|e| format!("工作資料夾建不起來（{}）：{e}", cfg.cwd.display()))?;
         let name = cfg.name.clone();
         let protocol = cfg.protocol.clone();
-        // 權限在 build_cfg 時就固定（Gemini 一律放行寫檔與執行指令），重開、換班接手、換模型都沿用同一份 cfg，不需另外重算
         let w = make_worker_with(&self.ctx, &self.approvals, &self.make_driver, Arc::new(cfg), store, pinned);
+        if pinned && here {
+            w.model_chosen_here();
+        }
         let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;
         self.workers.lock().unwrap().push(slot);
         w.start();
@@ -421,9 +422,8 @@ impl AcpEngine {
                 continue;
             }
             let name = cfg.name.clone();
-            match self.add_partner(cfg, false) {
+            match self.add_partner(cfg, false, false) {
                 Ok(Some(old)) => {
-                    // 同名但已關閉／起不來的舊的被換掉了：比照「開新夥伴」清掉名冊裡舊的那一列，免得重開後名冊與設定檔同名兩位互撞
                     if let Err(e) = pq::forget(&self.ctx.work_dir.join(pq::PARTNERS_FILE), &old) {
                         self.ctx.log(format!("acp: 補編號換掉了同名的舊夥伴「{name}」，但名冊舊列沒能清掉：{e}"));
                     }
@@ -473,10 +473,9 @@ impl AcpEngine {
                 }
             };
             let r = pq::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|mut cfg| {
-                // 開新夥伴＝新建：這裡才給固定編號鍵（#2479）。build_cfg 也用在重啟建回與接手的底，不在那裡給
                 cfg.worker_id = new_worker_id();
                 let made = (cfg.cwd.display().to_string(), cfg.worker_id.clone());
-                self.add_partner(cfg, req.model.is_some()).map(|replaced| (made, replaced))
+                self.add_partner(cfg, req.model.is_some(), req.here).map(|replaced| (made, replaced))
             });
             match r {
                 Ok(((cwd, worker_id), replaced)) => {
@@ -685,7 +684,7 @@ impl Engine for AcpEngine {
                 base: {
                     let (env, work_dir) = (queue_env.lock().unwrap().clone(), ctx.work_dir.clone());
                     Arc::new(move |cwd: &str| {
-                        let req = super::partner_queue::Req { profile: "grok".into(), name: super::grok_adopt::worker_name(cwd, ""), cwd: cwd.to_string(), model: None };
+                        let req = super::partner_queue::Req { profile: "grok".into(), name: super::grok_adopt::worker_name(cwd, ""), cwd: cwd.to_string(), model: None, here: false };
                         super::partner_queue::build_cfg(&*env, &req, &work_dir).map_err(|e| format!("這台電腦沒有現成的 Grok 內建通道工作者，改用「開新夥伴」的 grok 設定也開不起來：{e}"))
                     })
                 },

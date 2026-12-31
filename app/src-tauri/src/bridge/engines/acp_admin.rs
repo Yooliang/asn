@@ -439,10 +439,8 @@ impl AcpAdmin for AcpAdminImpl {
         let (pid, restarted, saved) = w.admin_set_model(model, &self.models_file)?;
         Ok(json!({ "kind": "acp", "pid": pid, "model": model, "restarted": restarted, "saved": saved }))
     }
-
     fn set_effort(&self, key: &WorkerKey, level: &str) -> Result<Value, String> {
-        let (pid, saved) = self.find(key).ok_or_else(|| self.missing(key))?.admin_set_effort(level)?;
-        Ok(json!({ "kind": "acp", "pid": pid, "effort": level, "restarted": false, "effort_saved": saved }))
+        self.find(key).ok_or_else(|| self.missing(key))?.admin_set_effort(level).map(|(pid, saved)| json!({ "kind": "acp", "pid": pid, "effort": level, "restarted": false, "effort_saved": saved }))
     }
 
     fn remove(&self, key: &WorkerKey) -> Result<Value, String> {
@@ -470,7 +468,9 @@ impl AcpAdmin for AcpAdminImpl {
             })
             .map_err(|e| half(REMOVE_HALF_ADOPTED, "接手夥伴的記錄沒清掉，重啟 ASN 後它會回來", e))?;
         }
-        super::acp_models::remove(&self.models_file, key).and_then(|_| super::acp_models::remove(&self.models_file.with_file_name(super::acp_effort::EFFORTS_FILE), key)).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
+        let dir = self.models_file.parent().unwrap_or(Path::new(""));
+        super::acp_missed::clear(dir, key.as_str()).map_err(|e| half(REMOVE_HALF_MODEL, "missed model note left behind", e))?;
+        super::acp_models::remove(&self.models_file, key).and_then(|_| super::acp_models::remove(&dir.join(super::acp_effort::EFFORTS_FILE), key)).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
 

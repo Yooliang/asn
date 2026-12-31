@@ -368,8 +368,9 @@ impl Worker {
         });
     }
 
-    fn save_model(&self, file: &Path, model: &str) -> bool {
+    pub(super) fn save_model(&self, file: &Path, model: &str) -> bool {
         self.end_model_trial();
+        self.forget_missed_model();
         match self.record_model(file, model) {
             Ok(_) => true,
             Err(e) => {

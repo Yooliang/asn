@@ -1,13 +1,12 @@
 use super::*;
-use crate::bridge::engines::acp::AcpEngine;
-use crate::bridge::engines::acp_admin::by_shown::ByShown;
-use crate::bridge::engines::{Engine, EngineCtx, EngineEvent, KeylessList, PidBook};
+use crate::bridge::engines::{acp::AcpEngine, acp_admin::by_shown::ByShown, Engine, EngineCtx, EngineEvent, KeylessList, PidBook};
 use crate::launch::profiles::Profile;
 use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}};
 mod roster_read;
 mod fill_keyless;
 mod write_roots;
 mod archived_hold; mod effort_6998;
+mod model_missed_9262;
 struct FakeEnv {
     allow: PathBuf,
     bin_ok: AtomicBool,
@@ -79,10 +78,9 @@ fn agy_預設帶放行旗標_開場說明不再唯讀但仍聲明信件不是授
 }
 
 fn req(profile: &str, name: &str, cwd: &Path) -> Req {
-    Req { profile: profile.into(), name: name.into(), cwd: cwd.to_string_lossy().into(), model: None }
+    Req { profile: profile.into(), name: name.into(), cwd: cwd.to_string_lossy().into(), model: None, here: false }
 }
 
-// ---- #2353 第③階段：型號放進佇列項目，工作者啟動成功才照固定編號鍵記下（#2479） ----
 
 fn queue_line_model(profile: &str, name: &str, cwd: &Path, model: &str) -> String {
     json!({ "profile": profile, "name": name, "cwd": cwd.to_string_lossy(), "model": model }).to_string()

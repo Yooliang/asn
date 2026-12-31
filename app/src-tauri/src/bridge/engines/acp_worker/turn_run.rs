@@ -338,7 +338,8 @@ impl Worker {
     }
 
     pub(super) fn drop_broken_driver(&self, code: &str) {
-        if !matches!(code, "timeout" | "turn-too-long" | "violation" | "crash" | "auth" | "quota") {
+        let exits_after_error = code == "agent" && self.i.cfg.protocol == "agy-stream";
+        if !exits_after_error && !matches!(code, "timeout" | "turn-too-long" | "violation" | "crash" | "auth" | "quota") {
             return;
         }
         let d = self.st.lock().unwrap().driver.take();

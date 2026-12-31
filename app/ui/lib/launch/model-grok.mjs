@@ -1,14 +1,18 @@
 import { t } from '../i18n/t.mjs'
 import { effortLabel } from './model-choices.mjs'
-import { createListSwitcher } from './model-list.mjs'
+import { createListSwitcher, createTypedSwitcher } from './model-list.mjs'
 import { ACP_MODEL_HINT, ACP_MODEL_RE } from '../partner/partner-ops.mjs'
 import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
 
-const TYPE_IN = Object.freeze({
-  get note() { return t('model.grok_type_in') },
-  get placeholder() { return t('model.grok_example') },
-  problem: v => (ACP_MODEL_RE.test(v) ? '' : ACP_MODEL_HINT),
-})
+const typeIn = note => ({ note, placeholder: t('model.grok_example'), problem: v => (ACP_MODEL_RE.test(v) ? '' : ACP_MODEL_HINT) })
+
+export function workerChoices(list, current) {
+  const models = list.map(m => ({ id: m.id, label: m.label })), code = String(current ?? '').trim()
+  const known = models.some(m => m.id === code)
+  return { models, now: { model: known ? code : '', version: '', effort: '', name: known ? '' : code }, effect: t('model.worker_effect'), busy: '' }
+}
+
+export const createWorkerSwitcher = () => createTypedSwitcher({ choicesOf: workerChoices, typeIn: typeIn(t('model.worker_type_in')) })
 
 export function grokChoices(list, current, info = null) {
   const code = String(info?.model ?? current ?? '').trim(), told = info != null && Object.hasOwn(info, 'efforts_by_model')
@@ -22,7 +26,7 @@ export function grokChoices(list, current, info = null) {
 }
 
 export function createGrokSwitcher({ run = runPartnerOp, ...o }) {
-  const lists = createListSwitcher({ ...o, vendor: 'grok', choicesOf: list => ({ list }), typeIn: TYPE_IN })
+  const lists = createListSwitcher({ ...o, vendor: 'grok', choicesOf: list => ({ list }), typeIn: typeIn(t('model.grok_type_in')) })
   return {
     async query(friend, { signal, force = false } = {}) {
       const [st, v] = await Promise.all([lists.query(friend, { signal, force }), run(o.api, friend, 'info', {}, { cancelled: () => signal?.aborted === true })])
