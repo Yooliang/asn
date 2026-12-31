@@ -55,6 +55,7 @@ export const cfg = {
   people,
   get names() { const kept = renames(); return people.map(p => shownAs(p.at(-1), kept)) },
   engine: env('CLOUD_ENGINE') || env('CLOUD_VENDOR') || 'agent',
+  resident: env('CLOUD_RESIDENT') !== '0',
   pollMs: Number(env('RECV_POLL_MS') || 120_000),
   link: env('CLOUD_LINK') === '1',
   inbox: path.join(HOME, 'inbox.jsonl'),

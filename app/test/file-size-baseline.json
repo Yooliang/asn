@@ -3,7 +3,7 @@
   "testLimit": 500,
   "files": {
     "src-tauri/src/accounts/acct_remote/tests.rs": 1010,
-    "src-tauri/src/accounts/auth/tests.rs": 918,
+    "src-tauri/src/accounts/auth/tests.rs": 857,
     "src-tauri/src/accounts/login_watch/tests.rs": 586,
     "src-tauri/src/agent_tools/models/tests.rs": 766,
     "src-tauri/src/askpass/tests.rs": 624,
@@ -17,7 +17,7 @@
     "src-tauri/src/bridge/tests/engines_it.rs": 2749,
     "src-tauri/src/bridge/tests/outbox_it.rs": 671,
     "src-tauri/src/bridge/tests/quota_it.rs": 994,
-    "src-tauri/src/bridge/tests/rooms_launch.rs": 1940,
+    "src-tauri/src/bridge/tests/rooms_launch.rs": 1939,
     "src-tauri/src/bridge/tests/sys_alert_it.rs": 583,
     "src-tauri/src/bridge/worker/tests.rs": 651,
     "src-tauri/src/cli/tests/send_tests.rs": 587,
