@@ -32,7 +32,8 @@ struct Looks {
 fn looks() -> &'static Looks {
     static L: OnceLock<Looks> = OnceLock::new();
     L.get_or_init(|| {
-        let made = |p: &str| Regex::new(p).expect("步驟說明的規則");
+        let words: Vec<String> = serde_json::from_str(include_str!("private-words.json")).expect("private words");
+        let made = |p: &str| Regex::new(p).expect("step note rule");
         Looks {
             program: made(r"^(?:[A-Za-z][A-Za-z_.+-]{0,23}|python\d(?:\.\d{1,2})?|pip\d|base64|md5sum|sha\d{1,3}sum|7z)$"),
             file: made(r"(?i)^[\p{L}\p{N}_ ().+-]{1,60}\.(?:py|js|mjs|cjs|ts|tsx|jsx|rs|go|java|kt|swift|c|h|cc|cpp|cs|rb|php|pl|lua|r|sql|sh|bash|zsh|ps1|bat|cmd|html?|css|scss|vue|svelte|md|txt|csv|tsv|json|jsonl|ya?ml|toml|ini|xml|docx?|xlsx?|pptx?|pdf|png|jpe?g|gif|webp|svg|mp[34]|zip|tar|gz|lock|ipynb)$"),
@@ -43,7 +44,7 @@ fn looks() -> &'static Looks {
             given: made(r"^[A-Za-z_][A-Za-z0-9_]*="),
             host: made(r"^[\p{L}\p{N}_.-]{1,80}(?::\d{1,5})?$"),
             link: made(r"(?i)^[a-z][a-z0-9+.-]*://"),
-            private: made(r"(?i)pass(?:word|wd|phrase|code)|pwd|secret|token|credential|cookie|bearer|authorization|(?:api|private|access|signing|encryption)[ _-]?key|\bpin\b|\botp\b|密碼|密码|金鑰|密鑰|密钥|口令|驗證碼|验证码|授權碼|授权码|登入碼|登录码|登入代碼|登录代码|配對碼|配对码|權杖|令牌|助記詞|助记词"),
+            private: made(&format!("(?i){}", words.join("|"))),
             code: made(r"^(?:[A-Za-z0-9]{3,8}(?:-[A-Za-z0-9]{3,8})+|\d{4,}|[^\s]*\d[^\s]*[A-Za-z][^\s]*|[^\s]*[A-Za-z][^\s]*\d[^\s]*)$"),
         }
     })
