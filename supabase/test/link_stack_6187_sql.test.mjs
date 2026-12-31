@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import worker, { AccountLink } from '../../cloudflare/relay-proxy/worker.js'
 import { accept, fakeState, now, opening, PROTO } from './_link_object.mjs'
 import { sha, tokenOf, WEB_ORIGIN, withEnv } from './_relay_entry.mjs'
-import { browser, get, id, PC, pc, phone, post, skip, U1, world } from './_retry_world.mjs'
+import { browser, get, id, PC, pc, phone, PID, post, skip, U1, world } from './_retry_world.mjs'
 import { uplinkEnv } from './_uplink_call.mjs'
 
 closeAtEnd()
@@ -140,4 +140,43 @@ test('#5162 兩人對話開著：信寫在對話裡、下行沒有內文可推�
   await w.db.exec(`update relay.tenants set features = features - 'link_push' where owner_user = '${U1}'`)
   await w.ok('room_post', post(phone, { room, body: '再一句' }))
   assert.deepEqual(bells(desk), ['mail', 'mail'])
+})
+
+test('#9428 兩人對話開著：電腦寫一則換班結果、夥伴回一封、在對話裡說一句，網頁那條連線都馬上敲一聲，去收各拿得到一次；關著照舊整則推過去', { skip }, async t => {
+  const { w, join } = await stack(t)
+  await w.ok('asn_presence', { ...browser, body: { version: '0.4.0', status: 'online' } })
+  const [web, desk] = [await join(browser), await join(pc)]
+  const note = async code => (await w.ok('chat_note', post(pc, { partner_id: PID, code }))).id
+  const clear = () => { for (const ws of [web, desk]) ws.sent.length = 0 }
+  const heard = ws => [said(ws, 'bell').map(f => f.kind), said(ws, 'msg').map(f => f.b.messages.map(m => m.id))]
+  const waiting = async () => (await w.ok('inbox', get(browser))).messages.map(m => m.id)
+  const take = async ids => { await w.ok('ack', post(browser, { ids })); clear() }
+
+  await note('handover_ok')
+  const off = await waiting()
+  assert.deepEqual([off.length, heard(web)], [1, [[], [off]]])
+  await take(off)
+
+  await w.db.query(`select public.asn_relay_dm_rooms_set(p_user => '${U1}', p_on => true)`)
+  const on = await note('handover_noshow')
+  assert.deepEqual([heard(web), heard(desk), await waiting()], [[['mail'], []], [['mail'], []], [on]])
+  await take([on])
+  const { rows: [{ me }] } = await w.db.query(`select public.asn_person_alias('${U1}') me`)
+  const { id: reply } = await w.ok('send', post(pc, { to_node: me, from_agent: 'p01', body: '做好了' }))
+  assert.deepEqual([heard(web), await waiting()], [[['mail'], []], [reply]])
+  await take([reply])
+  const { room } = await w.ok('pair_open', post(phone, { node: PC, agent: 'p01' }))
+  const { id: later } = await w.ok('room_post', post(pc, { room, body: '再補一句', as_agent: 'p01' }))
+  assert.deepEqual([heard(web), await waiting()], [[['mail'], []], [later]])
+  await take([later])
+  assert.deepEqual(await waiting(), [])
+
+  await w.ok('web_logout', post(browser))
+  clear()
+  await note('handover_ok')
+  assert.deepEqual([heard(web), heard(desk)[0]], [[[], []], ['mail']], '登出的網頁不敲')
+  await w.db.exec(`update relay.tenants set features = features - 'link_push' where owner_user = '${U1}'`)
+  clear()
+  await note('handover_noshow')
+  assert.deepEqual(heard(desk), [[], []])
 })

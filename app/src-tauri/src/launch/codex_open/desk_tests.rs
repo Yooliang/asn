@@ -1,6 +1,7 @@
-use super::desk::{codex_profile, labels_open_at, look_of, resume_args, Look};
+use super::desk::{codex_profile, labels_open_at, look_of, resume_args, Look, TEST_MANAGE};
 use super::server::{AppServer, Server};
 use super::tests::{launch_fake, node_ok};
+use super::TEST_ENV;
 use crate::launch::config::LaunchConfig;
 use crate::launch::profiles::{LaunchMode, Profile};
 use serde_json::json;
@@ -66,4 +67,36 @@ fn _1917_讀對話_沒有這段或沒有紀錄檔都是沒有_真的錯誤不當
     assert!(s.read_thread("weird").unwrap().unwrap().1.is_err(), "忙不忙讀不到：對話還是有，狀態不明");
     assert!(s.read_thread("bad").unwrap_err().contains("invalid thread id"));
     s.close();
+}
+
+#[test]
+fn _1917_重開機的接回名單_真的會接到_codex_換班後的新對話() {
+    use crate::bridge::known::{test_id, Known, WindowFacts};
+    const NOW: u64 = 1_800_000_000_000;
+    struct Back;
+    impl Drop for Back {
+        fn drop(&mut self) {
+            TEST_ENV.with(|e| *e.borrow_mut() = None);
+            TEST_MANAGE.set(None);
+        }
+    }
+    let _back = Back;
+    let (work, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    TEST_ENV.with(|e| *e.borrow_mut() = Some(vec![("CODEX_HOME".to_string(), home.path().to_string_lossy().into_owned())]));
+    let (old, new) = ("01a2b5d4-c0c5-7192-893f-f8e5443265ff", "01a2b5d4-c0c5-7192-893f-f8e544326500");
+    let who = test_id("小寇");
+    let mut known = Known::default();
+    known.touch(&who, "小寇", "codex", NOW);
+    known.set_facts(&who, WindowFacts { session: old.into(), cwd: "D:/w".into(), asn_opened: true, perm: Vec::new(), hidden: false });
+    crate::bridge::handover_next::note(work.path(), &who, old, &new.parse().unwrap(), NOW).unwrap();
+    let born = crate::quota_core::iso_secs(crate::bridge::engines::codex_state::born_ms(new).unwrap() as i64);
+    let day = home.path().join("sessions").join(&born[..4]).join(&born[5..7]).join(&born[8..10]);
+    std::fs::create_dir_all(&day).unwrap();
+    std::fs::write(day.join(format!("rollout-x-{new}.jsonl")), "{}").unwrap();
+    let resumes = |on: bool| {
+        TEST_MANAGE.set(Some(on));
+        crate::launch::auto_resume::known_entries(&known, work.path(), work.path(), NOW).remove(0).facts.session
+    };
+    assert_eq!(resumes(true), new);
+    assert_eq!(resumes(false), old, "開關沒開就不接 Codex 的換班");
 }

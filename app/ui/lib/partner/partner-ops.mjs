@@ -15,7 +15,7 @@ import { effortLabel } from '../launch/model-choices.mjs'
 import { t } from '../i18n/t.mjs'
 import { engineLabel } from '../roster/tabs.mjs'
 import { slashCommandOf } from '../chat/slash.mjs'
-import { vendorOfEngine } from './partner-vendor.mjs'
+import { MUSE_CODE_ENGINE, vendorOfEngine } from './partner-vendor.mjs'
 
 export const INTERRUPT_OP = 'interrupt'
 export const NEW_CHAT_OP = 'new_chat'
@@ -103,7 +103,7 @@ export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])
 const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])
-const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'acp'])
+const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', MUSE_CODE_ENGINE, 'acp'])
 
 export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '' })
 

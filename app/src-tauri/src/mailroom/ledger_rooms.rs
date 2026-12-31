@@ -1,6 +1,7 @@
 use super::bridge::core::gave_up_notice;
 use super::bridge::mail::{tips::TipTexts, Mail};
 use super::bridge::notice_route;
+use super::letter_post::{post_letter, Way};
 use super::cli::caller::http_status;
 use super::inbox_mode::MailApi;
 use super::key_tables::{RoomIdTable, SeatIdTable};
@@ -530,7 +531,7 @@ impl LedgerRooms {
         let Some(mail) = mail_of(room, letter, letter["label"].as_str()).as_ref().and_then(Mail::from_json).filter(|m| !m.is_system_notice()) else { return };
         let (text, send) = gave_up_notice(&mail);
         let told = match api.call("bridge_notice", Some(notice_route::body(&mail.id, &text))).await {
-            Err(e) if matches!(http_status(&e), Some(404 | 409 | 422)) => api.call("send", Some(send)).await,
+            Err(e) if matches!(http_status(&e), Some(404 | 409 | 422)) => post_letter(api, Way::Old, send, log).await,
             told => told,
         };
         if let Err(e) = told {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { host, setHost } from '../../ui/lib/core/host.mjs'
 import { desktopExtras } from '../../ui/lib/core/tauri.mjs'
-import { PID, PID2, flush, mine2, offer, own1, rounds, start } from '../helpers/desk-ask-rig.mjs'
+import { flush, mine2, offer, own1, PID, PID2, remoteRow, rounds, start, theirs } from '../helpers/desk-ask-rig.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { ARM_MS, WATCH_MS, normalizeList } from '../../ui/lib/notice/perm-ask.mjs'
 import { LOCAL_ASK_MS } from '../../ui/lib/notice/desk-ask.mjs'
@@ -75,6 +75,17 @@ test('#8930 已經換看另一位的框，前一位的解讀才晚到：現在�
   for (const done of late) done({ ...offer(), reading: READING })
   await flush()
   assert.deepEqual([a.ask.askBody.value.ask.armed, now.reading], [true, null])
+})
+
+test('#8930 別台夥伴的框（手機、別台電腦）：後台晚一點才帶解讀，同一筆補上，選項不變', async t => {
+  const a = start(t, { friend: theirs })
+  await a.bell()
+  const { cur } = a.ask.askBody.value.ask
+  assert.equal(cur.reading, null)
+  a.world.requests = [remoteRow({ reading: { plain: READING.plain, options: [READING.options[0]] } })]
+  await a.tick(WATCH_MS)
+  assert.equal(a.ask.askBody.value.ask.cur.id, cur.id)
+  assert.deepEqual(a.ask.askBody.value.ask.cur.reading, { plain: READING.plain, notes: { 1: '讓它刪' } })
 })
 
 test('#8930 問這台的程式時帶著現在的語言', async t => {
