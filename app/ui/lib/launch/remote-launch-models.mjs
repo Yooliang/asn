@@ -5,8 +5,10 @@ import { localProfileEngine } from '../partner/partner-launch-ui.mjs'
 
 const VENDORS_BEFORE_REPORT = Object.freeze(['claude', 'gemini'])
 
+const LIST_LABELS = { gemini: 'Gemini', codex: 'Codex', muse: 'Muse Code' }
+
 export const LAUNCH_MODEL_RULES = Object.freeze({
-  vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v),
+  vendorLabel: v => LIST_LABELS[v] ?? v,
   narrow: v => v !== 'codex',
 })
 
