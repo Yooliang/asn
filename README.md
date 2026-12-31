@@ -92,6 +92,7 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 | [docs/HANDOFF.md](docs/HANDOFF.md) | 交接入口：現況、元件位置、下一步、常用指令、紅線 |
 | [docs/從頭建置.md](docs/從頭建置.md) | 在乾淨機器上把電腦版（Windows）與手機版（Android）從原始碼編譯出來：要裝的工具、版本與指令，版號以哪個檔為準 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 收發室如何運作、各種用戶端怎麼接 |
+| [docs/自訂服務.md](docs/自訂服務.md) | 把信轉給主機上自己架的 AI 服務：服務要提供的網址、設定、舊設定怎麼相容 |
 | [docs/BACKEND.md](docs/BACKEND.md) | 新後台結構、權限、排程、部署與 migration |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | 搬家紀錄、切換步驟與回退方法 |
 | [docs/AUTH.md](docs/AUTH.md) | 登入設定位置與帳號對應設備草案 |

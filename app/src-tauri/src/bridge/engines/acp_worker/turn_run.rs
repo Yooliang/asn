@@ -159,9 +159,9 @@ impl Worker {
             d = self.driver_for_turn(self.base_full()).await?;
             r = self.drive(&d, format!("{first}{}", job.text)).await;
             remember(&d);
-            self.log(if r.is_ok() { "重開後恢復正常" } else { "重開後仍然登入失效" });
+            self.log(if r.is_ok() { "重開後恢復正常" } else { "重開後仍然不行" });
             let dropped = self.i.store.get(&cfg);
-            if r.as_ref().err().map(|e| e.code == "auth").unwrap_or(false) && !dropped.is_empty() {
+            if r.as_ref().err().is_some_and(|e| e.needs_login()) && !dropped.is_empty() {
                 self.log(format!("存著的對話 {dropped} 重開後仍然 401：丟掉它，改開新對話再試一次"));
                 self.i.store.clear(&cfg);
                 let prompt = admin::handover_prompt(&crate::partner::id::DisplayName::new(&cfg.name), &format!("前任的對話（{dropped}）綁著過期的登入，重開後仍然 401，已改開新對話。"), &self.history(Some(&job.id)));
