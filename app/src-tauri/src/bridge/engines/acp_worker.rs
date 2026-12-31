@@ -24,6 +24,7 @@ pub fn set_net_retry_ms_for_test(ms: u64) {
 #[cfg(test)]
 pub(crate) mod test_hooks;
 
+use crate::bridge::clock_step::steady_ms;
 use crate::heartbeat::now_ms;
 
 #[derive(Clone, Debug)]
@@ -536,7 +537,7 @@ impl Worker {
             let mut s = self.st.lock().unwrap();
             s.driver_gen += 1;
             s.starting = true;
-            s.last_try_at = now_ms();
+            s.last_try_at = steady_ms();
             s.gone_early = None;
             (s.driver.take(), s.driver_gen)
         };
@@ -697,7 +698,7 @@ impl Worker {
         self.see_login_back();
         let go = {
             let s = self.st.lock().unwrap();
-            s.health == Health::Unavailable && !s.starting && !s.stopping && !s.admin_stopped && now_ms().saturating_sub(s.last_try_at) > REVIVE_AFTER_MS
+            s.health == Health::Unavailable && !s.starting && !s.stopping && !s.admin_stopped && steady_ms().saturating_sub(s.last_try_at) > REVIVE_AFTER_MS
         };
         if go {
             self.warm();
