@@ -131,6 +131,7 @@
     "handover-next.json": "換班的下一步",
     "heartbeat.json": "Muse 的心跳",
     "holding.json": "雲端代理額度扣住沒有",
+    "id-moves.json": "夥伴換編號時沒搬成、等著再搬的",
     "installed_plugins.json": "Claude 自己的外掛清單，只讀",
     "known-partners.json": "認得的夥伴",
     "known-words.json": "夥伴步驟的說明裡認得的字，程式附的清單，只讀",

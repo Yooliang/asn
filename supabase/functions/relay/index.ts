@@ -27,6 +27,7 @@ import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplace
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
 import { withMailTips, withRoomTips } from "../_shared/mail_tips.ts";
 import { recipientQuota, withRecipientQuota } from "../_shared/recipient_quota.ts";
+import { countOldSend } from "../_shared/old_send_count.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
 import { normalizeRosterAgents, planRosterGroupSync, rosterDropped } from "../_shared/roster.ts";
 import { askRosterRing, reportPresenceReady, ringRosterOf } from "../_shared/roster_bell.ts";
@@ -1052,6 +1053,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     for (const t of bellTopicsOf({ bell_topics: sent.sync_topics })) await ring(t, SYNC_BELL);
     if (typeof (sent as { fanout?: unknown }).fanout === "number") signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "owner_mail", me.id, sent.id));
     await touchActive(rpc, me.id, str(b.from_agent));
+    signal.background(countOldSend(rpc, me.id, sent.id));
     const done = sendReply(sent.id, missing);
     return json(done.status, withRecipientQuota(done.body, await recipientQuota(rpc, me.id, sent.id)));
   }

@@ -16,7 +16,7 @@ fn letter(n: u32) -> String {
 
 fn desk_at(url: &str, seat: &str) -> Fx {
     let f = fx(url, Some("T-視窗甲"));
-    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None, own_only: false };
+    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None, term_sender: None, own_only: false };
     directory_snapshot::sync(&f.work(), &[e]).unwrap();
     let w = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     let book = json!({ "room": ROOM });

@@ -6,6 +6,7 @@ import { bindSwitchAsk, modelRoute, modelSwitchBlock } from '../launch/model-swi
 import { modelSwitcherFor } from '../launch/model-switchers.mjs'
 import { AsnModelPicker } from '../launch/model-picker.mjs'
 import { SUBAGENT_POLL_MS, hasSubagents, subagentView } from '../tasks/subagents.mjs'
+import { t } from '../i18n/t.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
@@ -106,7 +107,7 @@ function modelSlot(f, engine, ctx) {
   return slot('model', BAR_LABEL.model, why)
 }
 function subsSlot(f, engine, ctx) {
-  const why = (f.pending ? '視窗還在開啟中' : '') || (isDisplayOnly(f) ? '只能顯示，不能查看' : '') || (hasSubagents(engine) ? '' : '只有 Claude 有子代理')
+  const why = (f.pending ? '視窗還在開啟中' : '') || (isDisplayOnly(f) ? '只能顯示，不能查看' : '') || (hasSubagents(engine) ? '' : t('chat.subs_not_shown'))
     || (ctx.phone ? PHONE_WHY.subs : '') || (f.node !== ctx.selfNode ? '視窗在另一台電腦上' : '') || (f.status === 'offline' ? OFFLINE_WHY : '') || (ctx.subagents ? '' : '這個畫面不能查看')
   return slot('subs', ctx.subLabel || BAR_LABEL.subs, why)
 }
