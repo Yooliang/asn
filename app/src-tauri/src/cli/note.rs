@@ -4,7 +4,7 @@ pub const FILE: &str = "cli.json";
 
 pub fn note_here() {
     let Some(cli) = super::cli_exe() else { return };
-    if let Err(e) = note_in(&crate::identity::home_dir().join(crate::home::NEW_NAME), &cli) {
+    if let Err(e) = note_in(&crate::home::plugin_dir(&crate::identity::home_dir()), &cli) {
         elog!("記不下 asn-cli 的位置：{e}");
     }
 }

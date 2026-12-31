@@ -3178,6 +3178,12 @@
    "to": "app/test/tools/online-window-guard-2161.test.mjs",
    "countOnly": true,
    "reason": "#3437 不連資料庫的前端守門搬到每張 PR 都跑的 Node 測試，判斷不變"
+  },
+  {
+   "from": "app/src-tauri/src/bridge/engines/aegis.rs",
+   "to": "app/src-tauri/src/bridge/engines/service.rs",
+   "countOnly": true,
+   "reason": "#9254 轉信引擎改成通用的自訂服務，檔案跟著改名，拿名字比對的寫法不變多"
   }
  ]
 }
