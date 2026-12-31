@@ -24,6 +24,7 @@ pub fn set_net_retry_ms_for_test(ms: u64) {
 #[cfg(test)]
 pub(crate) mod test_hooks;
 
+use crate::bridge::clock_step::steady_ms;
 use crate::heartbeat::now_ms;
 
 #[derive(Clone, Debug)]
@@ -224,6 +225,7 @@ struct St {
     model_trial: Option<model_trial::ModelTrial>,
     gone_early: Option<String>,
     last_try_at: u64,
+    login_lost_at: Option<std::time::SystemTime>,
     starting: bool,
     running: bool,
     held: bool,
@@ -242,6 +244,7 @@ struct St {
     pending: Option<Arc<dyn Driver>>,
     handover: Option<String>,
     start_error: String,
+    start_seq: u64,
     model: String,
     auth_retry_at: u64,
     net_retried: HashSet<MailId>,
@@ -303,6 +306,7 @@ impl Worker {
                 health: Health::Ok,
                 health_reason: String::new(),
                 last_try_at: 0,
+                login_lost_at: None,
                 starting: false,
                 running: false,
                 held: false,
@@ -320,6 +324,7 @@ impl Worker {
                 pending: None,
                 handover: intro,
                 start_error: String::new(),
+                start_seq: 0,
                 model: i.cfg.model.clone(),
                 auth_retry_at: 0,
                 net_retried: HashSet::new(),
@@ -364,26 +369,6 @@ impl Worker {
     }
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
-    }
-    pub fn background(&self) -> Vec<super::acp_aside::Work> {
-        let driver = self.st.lock().unwrap().driver.clone();
-        driver.map(|d| d.background()).unwrap_or_default()
-    }
-    pub fn spent(&self) -> Option<(String, Spent)> {
-        let talk = self.session_id();
-        let driver = self.st.lock().unwrap().driver.clone();
-        if let Some(n) = driver.filter(|d| !talk.is_empty() && d.session_id() == talk).and_then(|d| d.take_spent()) {
-            self.i.store.spend(&self.i.cfg, &talk, n);
-        }
-        self.i.store.spent(&self.i.cfg)
-    }
-    pub fn flush_compactions(&self, driver: &Arc<dyn Driver>) {
-        let id = driver.session_id();
-        if !id.is_empty() {
-            if let Some(n) = driver.compactions() {
-                self.i.store.set_compactions(&self.i.cfg, &id, n);
-            }
-        }
     }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
@@ -539,7 +524,7 @@ impl Worker {
             let mut s = self.st.lock().unwrap();
             s.driver_gen += 1;
             s.starting = true;
-            s.last_try_at = now_ms();
+            s.last_try_at = steady_ms();
             s.gone_early = None;
             (s.driver.take(), s.driver_gen)
         };
@@ -665,10 +650,15 @@ impl Worker {
     }
     fn warm(self: &Arc<Self>) {
         let me = self.clone();
+        let seq = {
+            let mut s = self.st.lock().unwrap();
+            s.start_error.clear();
+            s.start_seq += 1;
+            s.start_seq
+        };
         crate::rt::spawn(async move {
             match me.ensure_driver(me.base_full()).await {
                 Ok(_) => {
-                    me.st.lock().unwrap().start_error.clear();
                     if me.st.lock().unwrap().health == Health::Unavailable {
                         me.set_health(Health::Ok, "");
                     }
@@ -676,16 +666,26 @@ impl Worker {
                 Err(e) if e.code == "stopped" => {}
                 Err(e) => {
                     let e = me.apply_failure(e, None);
-                    me.st.lock().unwrap().start_error = e.message;
+                    let mut s = me.st.lock().unwrap();
+                    if s.driver.as_ref().is_some_and(|d| d.alive()) {
+                        if s.health == Health::Unavailable {
+                            s.health = Health::Ok;
+                            s.health_reason.clear();
+                            drop(s);
+                            me.log_health(Health::Unavailable, Health::Ok, "");
+                        }
+                    } else if s.start_seq == seq {
+                        s.start_error = e.message;
+                    }
                 }
             }
         });
     }
     pub fn maybe_revive(self: &Arc<Self>) {
+        self.see_login_back();
         let go = {
             let s = self.st.lock().unwrap();
-            // 已停止、已被遠端管理關閉的不喚回：否則列名單時會把它重新暖機，留下沒人管的驅動程序（#2462）
-            s.health == Health::Unavailable && !s.starting && !s.stopping && !s.admin_stopped && now_ms().saturating_sub(s.last_try_at) > REVIVE_AFTER_MS
+            s.health == Health::Unavailable && !s.starting && !s.stopping && !s.admin_stopped && steady_ms().saturating_sub(s.last_try_at) > REVIVE_AFTER_MS
         };
         if go {
             self.warm();
@@ -776,6 +776,7 @@ mod halt;
 pub mod handoff;
 mod perm_guard;
 mod aside;
+mod driver_says;
 pub use self::aside::{stopped_text, OLD_TIMER};
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};

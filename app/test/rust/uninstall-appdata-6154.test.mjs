@@ -77,3 +77,17 @@ test('#6154 安裝資料夾裡的執行期記號解除安裝時清掉，更新�
   assert.ok(iGate >= 0 && iInstalling > iGate, '安裝中記號只有非更新模式才刪')
   assert.ok(post.includes(`Delete "$INSTDIR${bs}wezterm${bs}*.old*"`), '.old 照舊清')
 })
+
+test('#9041 勾了刪除資料：每個人搬過去的 desktop 也刪，機器資料夾裡別的東西和沒勾時都不動', () => {
+  const h = hooks()
+  const drop = body(h, 'ASN_DROP_OWN_DESKTOP')
+  assert.ok(drop.includes(`FindFirst $R7 $R8 "\${HOME}${bs}machine-*"`), '每個 machine-* 都看')
+  assert.deepEqual([...drop.matchAll(/ASN_RMDIR_RETRY \S+ "([^"]+)"/g)].map(m => m[1]), [`\${HOME}${bs}$R8${bs}desktop`, `\${HOME}${bs}$R8${bs}desktop.migrating`], '只刪 desktop 和搬到一半的，夥伴的 workers、cwd 和金鑰留著')
+  assert.match(read('src-tauri', 'src', 'paths', 'own_data.rs'), /OWN_DIR: &str = "desktop"/, '名字跟程式同一個')
+  const post = body(h, 'NSIS_HOOK_POSTUNINSTALL')
+  const calls = [...post.matchAll(/!insertmacro ASN_DROP_OWN_DESKTOP (\d+) "([^"]+)"/g)]
+  assert.deepEqual(calls.map(m => m[2]), ['$R6', `$PROFILE${bs}.asn`, `$PROFILE${bs}.irori-relay`])
+  assert.equal(new Set(calls.map(m => m[1])).size, 3)
+  assert.ok(post.includes('ReadEnvStr $R6 ASN_HOME') && post.includes('ReadEnvStr $R6 IRORI_HOME') && post.includes('${If} $R6 != ""'), '沒設 ASN_HOME 就不碰空路徑')
+  assert.ok(calls.every(m => m.index > post.indexOf('${AndIf} $UpdateMode <> 1')), '都在勾選條件裡面')
+})

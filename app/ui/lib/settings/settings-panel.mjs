@@ -1,3 +1,4 @@
+import { canSwitchVendor } from '../account/switch-vendors.mjs'
 import { keepListPlace } from './detail-place.mjs'
 import { TEXT as KNOWN, groupFp, createForgetConfirm, isBlockedPeer, isForgottenDevice } from '../device/known-peers.mjs'
 import { KNOWN_PEER_FAILED_TEXT } from '../notice/plain-errors.mjs'
@@ -74,7 +75,7 @@ import { TEXT as TM } from '../tasks/task-manager.mjs'
 import { TaskTree } from '../tasks/task-tree-view.mjs'
 import { TakeoverDialog } from '../partner/takeover.mjs'
 import { LAUNCH_MAX_NOTE, clampMaxPerHour } from '../launch/launch-prefs.mjs'
-import { clampCompactN, clampCompactQuota } from './compact-handoff.mjs'
+import { clampCompactN, clampCompactQuota, handoffHelp } from './compact-handoff.mjs'
 import { createNumberBoxes } from './number-box.mjs'
 import { UI_KIT } from '../core/ui-kit.mjs'
 import { AsnAuthEntry } from '../../parts/auth-entry.mjs'
@@ -188,7 +189,7 @@ export const SettingsPanel = {
     const gripKey = (key, ev) => { if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); act('device-move', { node: key, dir: ev.key === 'ArrowUp' ? -1 : 1 }) } }
     const rowLine = d => (d.waiting ? ADD_TEXT.waitingRow : deviceRowLine(d))
     const switchTargets = (vendor, a) => {
-      if (vendor !== 'claude' && vendor !== 'grok') return []
+      if (!canSwitchVendor(vendor)) return []
       const mail = String(a?.account ?? '').trim().toLowerCase()
       const out = []
       for (const d of allDevs.value) {
@@ -198,7 +199,7 @@ export const SettingsPanel = {
         if (!has || has.current || has.incomplete) continue
         if (d.self) {
           if (vendor === 'claude') out.push({ key: d.key, node: d.key, name: d.label, label: '這台', op: 'acct-switch', value: has.email })
-          else if ((v.accounts ?? []).length > 1) out.push({ key: d.key, node: d.key, name: d.label, label: '這台', op: 'grok-switch', value: has.email })
+          else if ((v.accounts ?? []).length > 1) out.push({ key: d.key, node: d.key, name: d.label, label: '這台', op: vendor === 'codex' ? 'codex-switch' : 'grok-switch', value: has.email })
         } else if (v.switchable) out.push({ key: d.key, node: d.key, name: d.label, label: d.label, op: 'device-switch', value: { node: d.key, email: has.email, vendor } })
       }
       return out
@@ -351,7 +352,7 @@ export const SettingsPanel = {
       accountLayout, piAwayOf, acctView, acctViewBar, pickAcctView: pickAccountView, wallCells, wallPartners, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, quotaCard, devRows, authSwitchRow, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, reloginAttrs, askLocalRelogin, localReloginRowOf, busyNow, pressDev,
       act, usageTab, profileLayout, updateList, updateLayout, updateReload, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, aboutLogShare, modLine: modStatusLine, modAction, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
-      AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
+      handoffHelp, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps, WEB_LOCK_TEXT, hostReady: () => host.available,
       closeOptions, windowLay,
       ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedToolHead, advancedTools, notInstalledText, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
@@ -444,7 +445,7 @@ export const SettingsPanel = {
               <span class="chk-num"><input class="set-input num" type="number" min="2" max="10" :value="numBox.value('compactN')" :disabled="st.bridge.busy" @input="numBox.input('compactN', $event)" @blur="numBox.blur('compactN')" @change="numBox.change('compactN', $event)" aria-label="壓縮幾次" /><span>次自動交接</span></span>
               <asn-toggle :model-value="!!st.bridge.compactHandoff" :disabled="st.bridge.busy" aria-label="壓縮" @change="v => act('bridge-compact', v)"></asn-toggle>
             </asn-setting-row>
-            <asn-setting-row label="總額度用到" help="用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。">
+            <asn-setting-row label="總額度用到" :help="handoffHelp()">
               <span class="chk-num"><input class="set-input num" type="number" min="50" max="99" :value="numBox.value('compactQuota')" :disabled="st.bridge.busy" @input="numBox.input('compactQuota', $event)" @blur="numBox.blur('compactQuota')" @change="numBox.change('compactQuota', $event)" aria-label="總額度用到幾趴以前仍自動交接" /><span>% 以前仍自動交接</span></span>
             </asn-setting-row>
             <asn-setting-row label="近期狀態回報">

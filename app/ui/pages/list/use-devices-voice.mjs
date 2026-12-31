@@ -26,7 +26,7 @@ import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
 import { playUpdateSummary } from '../../lib/update/play-update.mjs'
 import { reloadOnly } from '../../parts/update-panel.mjs'
-import { authApi, cliLoginApi, invoke, linkApi, voiceApi } from '../../lib/core/tauri.mjs'
+import { authApi, cliLoginApi, invoke, voiceApi } from '../../lib/core/tauri.mjs'
 import { accountSwitchApi } from './ops-transport.mjs'
 import { accountPhoneApi, accountsApi } from './ops-transport.mjs'
 import { caps, isPhone, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
@@ -52,7 +52,7 @@ import {
 } from '../../lib/device/new-computer-guide.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
 import { DEVICE_TEXT, moveDevice, visibleRows } from '../../lib/device/device-order.mjs'
-import { STATE } from '../../lib/device/device-state.mjs'
+import { canUse } from '../../lib/device/device-state.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
 import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
@@ -76,7 +76,7 @@ import {
 import { listScreen } from './list-screen.mjs'
 import {
   closeLaunchPicker, dlgLoginOut, dlgModels, launchDeviceRowsList, launchPicker, launchPickerKey,
-  openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel, vendorLoginPorts
+  openGuideSite, openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel, vendorLoginPorts
 } from './partner-dialog.mjs'
 import { buddyMenu, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
@@ -354,10 +354,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       }
       if (row.action === 'install') { await agentInstall.ask(); await narrowGoto.panel('setting', 'devices') }
     }
-    function guideSite(site) {
-      if (!GUIDE_VENDORS.some(v => v.url === site?.url)) return
-      linkApi.openLink(site.url).catch(e => console.info('[ASN] 開啟官網失敗', String(e?.message ?? e)))
-    }
     const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting)) || (fourthViewing.value && fourthPage.value?.kind === 'acct')
     const accountsPace = createPacedQuery({ run: () => accounts.refreshRoster(), shownMs: () => listPace.floor(ROSTER_POLL_MS) })
     let accountsOwed = false
@@ -416,7 +412,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     onBeforeUnmount(() => authPending.stop())
     watch(() => accounts.state.reports, () => authPending.settle(), { deep: true })
     const deviceTree = computed(() => withDeviceBuddies(buildDeviceTree({
-      cloudNodes: cloudMem.value,
+      cloudNodes: cloudMem.value, codexSaved: accounts.state.codexSaved,
       friends: friends.value, nodeNames: nodeNames.value, realNames: realNames.value, nodeFacts: nodeFacts.value, nodeKinds: nodeKinds.value, selfIsWeb: isWeb, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, asnLast: asnLastMap.value, cloudOnline: cloudOnline.value, cloudState: cloudStateMap.value, launchers: {
         ...remoteLaunchers.value,
         [info.node]: { profiles: partnerModels.value.filter(m => m.installed).map(m => ({ id: m.profileId ?? m.id })), detected: Object.keys(cliTools.value).length > 0 },
@@ -438,11 +434,11 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
         : loginAsk.confirmed(node) ? loggedOutFromStates(states) : {}
     }, { immediate: true })
     vendorLoginPorts.account = async t => { if (t.local) return accounts.refresh(); await loginAsk.start(t.node); await accounts.loadReports([t.node]) }
-    vendorLoginPorts.accountIn = t => (t.local || loginAsk.confirmed(t.node)) && vendorStatesOf(deviceTree.value.find(d => d.key === t.node))[t.id] === STATE.LOGGED_IN
+    vendorLoginPorts.accountIn = t => (t.local || loginAsk.confirmed(t.node)) && canUse(vendorStatesOf(deviceTree.value.find(d => d.key === t.node))[t.id])
     const otherDeviceNodes = () => launchDeviceRowsList.value.map(d => d.key).filter(k => k && k !== info.node).slice(0, 20)
     watch(() => otherDeviceNodes().join(','), () => {
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, tabBar, wheelTabs, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, deviceSort, onDeviceTabKey, tabSort, tabDragClass, ttsVoices, voicesFailed, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, chatTabCloseIndex, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
+  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, tabBar, wheelTabs, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, deviceSort, onDeviceTabKey, tabSort, tabDragClass, ttsVoices, voicesFailed, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite: openGuideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, chatTabCloseIndex, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
 }

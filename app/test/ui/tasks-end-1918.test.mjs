@@ -12,7 +12,9 @@ const LINE = '還有 2 件背景工作在跑，沒做完的會一起停掉'
 
 test('#1918 還有背景工作在跑，會讓它結束的操作先說一句，寫在第一行', () => {
   for (const [engine, ops] of [['claude', ['close', 'handover']], ['grok', ['close', 'restart', 'handover', 'new_chat', 'rename']], ['pi', ['close']]]) {
-    for (const op of ops) assert.equal(said(engine, op, 'D:/g/x・背景工作 2 件')[0], LINE, `${engine} ${op}`)
+    for (const op of ops) {
+      assert.deepEqual(said(engine, op, 'D:/g/x・背景工作 2 件'), [LINE, ...said(engine, op, 'D:/g/x')], `${engine} ${op}`)
+    }
   }
 })
 

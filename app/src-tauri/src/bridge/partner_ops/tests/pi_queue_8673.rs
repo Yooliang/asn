@@ -337,3 +337,37 @@ async fn _6999_排隊切換_思考強度沒換成也算沒有成功_換成了不
         assert_eq!(q.tick().await, told);
     }
 }
+
+#[tokio::test]
+async fn _8809_時間往回調_一直忙的照樣三小時收回_寄不出說明的照樣一小時放棄() {
+    let q = Q::new();
+    q.queue("model", json!({ "model": "m" }));
+    let back = NOW - 8 * 3_600_000;
+    let beat = |at: u64| {
+        let f = q.windows().join("psid.json");
+        let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        v["at"] = json!(at);
+        std::fs::write(f, v.to_string()).unwrap();
+    };
+    beat(back);
+    q.tick_at(back).await;
+    beat(back + LIMIT_MS);
+    q.tick_at(back + LIMIT_MS - 1).await;
+    assert_eq!(q.requests().len(), 1);
+    q.tick_at(back + LIMIT_MS).await;
+    assert!(q.requests().is_empty());
+
+    let q = Q::new();
+    q.st.lock().unwrap().no_chat_note = true;
+    let id = q.queue("model", json!({ "model": "m" }));
+    q.answer(&id, json!({ "ok": false, "error": "failed" }));
+    q.tick().await;
+    q.later(TELL_AGAIN_MS);
+    q.tick_at(back).await;
+    q.later(TELL_AGAIN_MS);
+    q.tick_at(back + TELL_FOR_MS - 1).await;
+    assert_ne!(q.left(), "[]");
+    q.later(TELL_AGAIN_MS);
+    q.tick_at(back + TELL_FOR_MS).await;
+    assert_eq!(q.left(), "[]");
+}
