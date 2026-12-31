@@ -92,6 +92,7 @@ const ALLOW = {
     ['cli/card.rs:api:format:room_card_use', 1],
     ['cli/card_request.rs:api:format:room_card_request', 1],
     ['cli/confirm.rs:api:format:room_confirm_request', 1],
+    ['cli/note_cmd.rs:api:format:partner_note', 1],
     ['cli/recv.rs:api:format:inbox_peek', 1],
     ['cli/recv.rs:api:format:ack', 1],
     ['cli/recv_ledger.rs:api:format:ack', 1],

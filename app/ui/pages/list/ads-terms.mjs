@@ -144,11 +144,11 @@ function followPartnerLaunch(t, api) {
     onUpdate: v => {
       if (showing()) partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id }
       stopped = v.stopped === true
-      if (v.vphase === 'cancelled' || (v.vphase === 'failed' && showing())) dropCancelledLaunch(t.id, t.pendingId)
+      if (v.vphase === 'cancelled' || (['failed', 'unnamed'].includes(v.vphase) && showing())) dropCancelledLaunch(t.id, t.pendingId)
       else if (showing() && isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
     },
   }).then(appeared => {
-    if (appeared === 'cancelled') return
+    if (appeared === 'cancelled' || appeared === 'unnamed') return
     if (!appeared) { if (alive()) launchUnseen.gaveUp(t, { stopped, watching: showing(), friends: friends.value }); return }
     if (showing()) partnerDlg.friendId = resolveTyped([...core.friends.values()], t.node, t.name, { live: true })?.id ?? ''
   })
