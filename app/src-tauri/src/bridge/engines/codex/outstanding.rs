@@ -1,4 +1,5 @@
 use super::Inner;
+use crate::bridge::engines::codex_state::locked_thread_ids;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,6 +17,8 @@ pub(super) struct Out {
     pub told_held: bool,
     #[serde(skip)]
     pub closed_at: Option<u64>,
+    #[serde(skip)]
+    pub text: Option<String>,
 }
 
 fn text<'a>(list: impl Iterator<Item = (&'a String, &'a Out)>) -> String {
@@ -36,7 +39,29 @@ fn load(file: &Path) -> Result<Vec<(String, Out)>, String> {
     }
 }
 
+impl Out {
+    fn left_behind(&self, now_in: &str) -> Option<String> {
+        self.closed_at.filter(|_| self.thread_id != now_in).and(self.text.clone())
+    }
+}
+
 impl Inner {
+    pub(super) fn sent_on(&self, id: &str) -> bool {
+        let Some(o) = self.outstanding.lock().unwrap().get(id).cloned() else { return false };
+        let Some(now_in) = self.seat(&o.name).map(|w| w.thread_id) else { return false };
+        let Some(text) = o.left_behind(&now_in) else { return false };
+        if !locked_thread_ids(&self.home, self.exists_only).contains(&now_in) {
+            return false;
+        }
+        self.outstanding.lock().unwrap().remove(id);
+        if !self.queue_tx.lock().unwrap().as_ref().is_some_and(|tx| tx.send((id.to_string(), o.name.clone(), text)).is_ok()) {
+            self.outstanding.lock().unwrap().insert(id.to_string(), o);
+            return false;
+        }
+        self.ctx.log(format!("codex: still queued in the closed conversation {}, sent on to {now_in} id={id}", o.thread_id));
+        true
+    }
+
     fn outstanding_file(&self) -> PathBuf {
         self.ctx.work_dir.join(FILE)
     }
@@ -65,3 +90,7 @@ impl Inner {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "outstanding_tests.rs"]
+mod tests;
