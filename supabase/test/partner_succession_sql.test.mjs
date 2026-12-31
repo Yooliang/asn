@@ -54,8 +54,7 @@ const T1 = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 const T2 = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', owner_user uuid, name text, kind text, machine text,
       last_seen_at timestamptz, avatar text, avatar_updated_at timestamptz);
     create table relay.roster(node text, name text, status text, cwd_label text, engine text, detail text, seen_at timestamptz default now());
@@ -66,9 +65,8 @@ async function boot() {
       $$ select p_user is not null and exists (select 1 from relay.nodes n where n.id = p_node and n.status = 'active' and n.owner_user = p_user) $$;
     create function public.asn_person_alias(p_user uuid) returns text language sql immutable as
       $$ select case when p_user is null then null else 'u:' || substr(md5('asn-person:' || p_user::text), 1, 12) end $$;
-    insert into relay.nodes(id, tenant_id, owner_user, name) values ('N1','${T1}','${U1}','家用'), ('N2','${T1}','${U1}','公司'), ('N3','${T2}','${U2}','別人');`)
-  await db.exec(base.replace(/create extension if not exists pg_cron;[\s\S]*?\$\$\);\n/, ''))
-  await db.exec(sql)
+    insert into relay.nodes(id, tenant_id, owner_user, name) values ('N1','${T1}','${U1}','家用'), ('N2','${T1}','${U1}','公司'), ('N3','${T2}','${U2}','別人');`, base.replace(/create extension if not exists pg_cron;[\s\S]*?\$\$\);\n/, ''), sql]
+  const db = track(await PGlite.after(steps))
   const q = async (text, args) => (await db.query(text, args)).rows
   const one = async (text, args) => (await q(text, args))[0]
   const sync = async (node, ws) => (await one('select public.irori_relay_partner_sync($1,$2::jsonb) r', [node, JSON.stringify(ws)])).r
