@@ -1,8 +1,4 @@
-// 設備名稱統一（20261113500000_device_rename.sql，#1388）。
-// 1. 靜態：新函式 security definer、search_path 空、只授權 service_role；回復腳本把 set_self_name 與 cloud_node_rename 換回原文。
-// 2. 實跑（pglite）：actor 與要改的那台都要是本人的、啟用中；名字規則；群組顯示名只在等於舊名時跟著改；寫紀錄；頻率限制；
-//    set_self_name 在本人改過名後不覆蓋（回 kept）、沒改過照舊；cloud_node_rename 改名後也標本人取的；回復後行為回到原本。
-import { fastPGlite } from './_pglite_close.mjs'
+import { closeAtEnd, fastPGlite, track } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -40,6 +36,7 @@ test('靜態：回復腳本把 set_self_name、cloud_node_rename 換回原文；
 
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
+closeAtEnd()
 
 const U1 = '11111111-1111-1111-1111-111111111111'
 const U2 = '22222222-2222-2222-2222-222222222222'
@@ -68,7 +65,7 @@ async function boot({ down = false } = {}) {
     grab(RELAYFN, 'CREATE OR REPLACE FUNCTION public.irori_relay_update(').replace('public.irori_relay_update(', 'public.asn_relay_update('),
     "update relay.nodes set device_id = 'dev-pc-0123456789abcdef', role = 'owner' where id = 'pc'",
     MIG, ...(down ? [DOWN] : [])]
-  const db = await PGlite.after(steps)
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   const rename = async (u, actor, node, name) => (await q('select public.asn_device_rename($1, $2, $3, $4) r', [u, actor, node, name]))[0].r
   const self = async (node, name) => (await q('select public.asn_relay_set_self_name($1, $2) r', [node, name]))[0].r

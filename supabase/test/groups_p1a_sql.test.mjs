@@ -74,7 +74,6 @@ async function boot({ mutate } = {}) {
   return track(await PGlite.after(steps))
 }
 
-// 具名參數呼叫 public 函式
 async function rpc(db, fn, args = {}) {
   const keys = Object.keys(args)
   const sql = `select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`
