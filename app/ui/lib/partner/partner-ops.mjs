@@ -611,7 +611,7 @@ export function infoRows(result, friend = null) {
   add('外殼', names.join(' → '))
   const mod = pick(r, 'mod', 'mod_installed', 'asn_mod')
   const modOn = typeof mod === 'boolean' ? mod : mod && typeof mod === 'object' ? mod.installed !== false : null
-  const devMod = friend && typeof friend === 'object' ? friend.deviceMod : null
+  const devMod = friend && typeof friend === 'object' && ['', 'claude'].includes(String(engine ?? '').toLowerCase()) ? friend.deviceMod : null
   if (devMod) {
     // 這個視窗有沒有載入：詳情是電腦當場查的，優先；沒有才用名單帶的
     const loaded = modOn != null ? modOn : typeof friend.modLoaded === 'boolean' ? friend.modLoaded : null

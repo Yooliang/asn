@@ -2971,31 +2971,6 @@ fn pi_切換模型_錯誤翻成中文_忙碌逾時_不能用的動作_遠端開�
 }
 
 #[test]
-fn _1918_pi_視窗看得到詳情_遠端開關關著也看得到_不碰它() {
-    let r = rig(Opt { allow_first: 0, ..Opt::default() });
-    put_pi_window(&r, "小丙", 4001);
-    let f = r.env.pi_home.join(".asn").join("pi-windows").join("psid.json");
-    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-    v["model"] = json!("claude-sonnet-5");
-    v["provider"] = json!("anthropic");
-    (v["contextUsed"], v["contextLimit"]) = (json!(50_000), json!(200_000));
-    std::fs::write(&f, v.to_string()).unwrap();
-    r.os().started.lock().unwrap().insert(4001, NOW - 60_000);
-    let res = r.run("info", json!({ "name": "小丙" }));
-    assert_eq!(res.status, "ok", "{}", res.detail);
-    let i = res.result.unwrap();
-    assert_eq!((&i["pid"], &i["engine"], &i["cwd"], &i["started_at"], &i["opened_by"]), (&json!(4001), &json!("pi"), &json!("D:/g/x"), &json!(NOW - 60_000), &json!("user")));
-    assert_eq!((&i["model"], &i["status"], &i["context"]), (&json!("anthropic/claude-sonnet-5"), &json!("idle"), &json!({ "used": 50_000, "limit": 200_000, "percent": 25 })));
-    assert!(i.get("mod_installed").is_none(), "Claude 外掛那一列跟 pi 無關");
-    let ctl = r.env.pi_home.join(".asn").join("pi-control");
-    assert!(!ctl.exists() && r.terminated().is_empty() && r.launched().is_empty());
-    put_pi_window(&r, "小丙", 4001);
-    r.os().started.lock().unwrap().clear();
-    let i = r.run("info", json!({ "name": "小丙" })).result.unwrap();
-    assert!(i["model"].is_null() && i["started_at"].is_null() && i.get("context").is_none(), "不知道的不猜：{i}");
-}
-
-#[test]
 fn pi_同名的_claude_視窗存在時_照代號分得開() {
     let r = rig(Opt::default());
     put_pi_window(&r, "目標", 4001);   // Claude 視窗也叫「目標」
@@ -3463,7 +3438,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod acp_handover_1917; mod remote_effort_6995; mod pi_stop_1918; mod own_windows_9043;
+mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod acp_handover_1917; mod remote_effort_6995; mod pi_info_1918; mod pi_stop_1918; mod own_windows_9043;
 
 
 #[test]
