@@ -64,6 +64,8 @@ test('#3534 貼給頻道的說明：有技能說明網址與加入指令，名�
   assert.ok(t.includes('不要寫進檔案'))
   assert.ok(!t.includes('--vendor'), '不知道廠牌就不寫')
   assert.ok(joinText('CODE123', '小明', 'claude').includes(`node claim.mjs --join CODE123 --name '小明' --vendor claude\n`))
+  assert.ok(joinText('CODE123', '小明', 'gemini').includes(' --vendor gemini\n'), '#1918 Gemini 的頻道也寫進指令')
+  assert.ok(!joinText('CODE123', '小明', 'minimax').includes('--vendor'))
   assert.ok(!joinText('CODE123', '小明', 'claude; rm').includes('--vendor'), '不認得的廠牌不寫進指令')
   assert.equal(SKILL_URL, 'https://relay.myasn.app/skill/asn-cloud-agent.md')
 })

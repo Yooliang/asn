@@ -6,6 +6,7 @@ import { CONTROL_CHARS_ALL as CONTROL } from "./control_chars.ts";
 const KINDS = new Set(["permission", "input", "other", "login", "forward_stuck", "forward_stuck_manual", "stuck_prompt", "handoff_wait", "account_continued", "account_stuck"]);
 const STUCK_REASONS = new Set(["frame", "no_id", "missing_fields", "recipient_conflict", "wrong_to", "head_mismatch", "not_in_flight", "record_unreadable"]);
 const STUCK_SCREENS = new Set(["trust", "external_imports", "question", "question_view", "plan_approval", "attention"]);
+const SHARED_LOGINS = new Set(["codex", "gemini", "grok"]);
 const PI_PROVIDER = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const WINDOW_MAX = 60;
 const DETAIL_MAX = 600;
@@ -44,6 +45,9 @@ function parseContent(b: Record<string, unknown>, kind: string): { detail: strin
   }
   if (kind === "login" && b.tool === "pi") {
     return { detail: typeof b.detail === "string" && PI_PROVIDER.test(b.detail) ? b.detail : null, tool: "pi" };
+  }
+  if (kind === "login" && typeof b.tool === "string" && SHARED_LOGINS.has(b.tool)) {
+    return { detail: typeof b.detail === "string" && /^[1-9][0-9]{0,2}$/.test(b.detail) ? b.detail : null, tool: b.tool };
   }
   if (kind === "account_continued" || kind === "account_stuck") return { detail: null, tool: null };
   if (kind === "stuck_prompt") {
