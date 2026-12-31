@@ -129,7 +129,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let id = identity(env, true)?;
     let me = find_caller(env, "請對方送出執行卡")?;
     let Some(partner) = me.partner_id.as_ref() else {
-        return Err(Fail::new(3, "認不出你是哪一位夥伴，請從 ASN 開的視窗執行"));
+        return Err(super::owner::absent_or(env, Fail::new(3, "認不出你是哪一位夥伴，請從 ASN 開的視窗執行")));
     };
     let my_key = format!("{}~{}", id.node, me.name);
     let rl = relay(&id, &me.name);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
 import { INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, createGroupApi, inviteBody } from '../../ui/lib/rooms/groups.mjs'
-import { assertNoEl, mountComponent } from '../helpers/render.mjs'
+import { mountComponent } from '../helpers/render.mjs'
 
 let GroupSheet
 {
@@ -16,6 +16,7 @@ const ROOM = { type: 'room', roomId: 'g1' }
 const FRIEND = { id: 'H/財務', node: 'H', agent: '財務', nick: '財務', status: 'online' }
 const CONSENT_TEXT_OF_VERSION = Object.freeze({
   '4398-v1': '為了讓溝通更順暢，群組裡的 AI 回答別人的問題時，會使用各 AI 主人的訂閱額度，包括我的。我知道拿個人的 AI 訂閱服務別人，可能違反 AI 廠商的條款。',
+  '4398-v2': '我同意 AI 回答別人時用到我的訂閱額度，也知道這可能違反 AI 廠商的條款。',
 })
 
 function mountSheet() {
@@ -37,7 +38,7 @@ function mountSheet() {
   const find = sel => m.find(sel, m.document.body)
   const settle = async () => { await m.nextTick(); await m.nextTick() }
   const created = () => calls.filter(c => c.action === 'group_invite_create').map(c => c.body)
-  const okBtn = () => [...m.document.body.querySelectorAll('button')].find(b => b.textContent.includes('確認，產生邀請連結'))
+  const okBtn = () => [...m.document.body.querySelectorAll('button')].find(b => b.textContent.includes('產生邀請連結'))
   const toggle = () => find('.gs-consent')
   return { m, flow, find, settle, created, okBtn, toggle }
 }
@@ -62,7 +63,7 @@ test('#6854 邀請頁最下面一個額度同意開關：預設關、按鈕變�
   } finally { t.m.unmount() }
 })
 
-test('#6854 打開同意：按鈕可按、原因消失，送出帶 consent: true；群組與一對一都一樣', async () => {
+test('#6854 打開同意：按鈕可按、那行字留著不跳版面（#9247），送出帶 consent: true；群組與一對一都一樣', async () => {
   for (const [target, want] of [
     [ROOM, { kind: 'room', room: 'g1', ask_cards: 10, exec_cards: 3, consent: true }],
     [{ type: 'friend', friend: FRIEND }, { kind: 'conversation', node: 'H', agent: '財務', seed: 40, ask_cards: 10, exec_cards: 3, consent: true }],
@@ -72,7 +73,7 @@ test('#6854 打開同意：按鈕可按、原因消失，送出帶 consent: true
       await t.flow.openInvite(target); await t.settle()
       t.toggle().click(); await t.settle()
       assert.equal(t.toggle().getAttribute('aria-checked'), 'true')
-      assertNoEl(t.m.document.body, '.gs-consent-why')
+      assert.equal(t.find('.gs-consent-why').textContent.trim(), INVITE_CONSENT_NEEDED, '不拿掉：拿掉整個抽屜會跳一下')
       assert.equal(t.okBtn().disabled, false)
       t.okBtn().click(); await t.settle(); await t.settle()
       assert.deepEqual(t.created(), [want], target.type)

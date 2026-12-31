@@ -278,7 +278,18 @@ export function issueState({ open, labels, merged }) {
   return merged ? 'merged' : 'todo';
 }
 
-export function buildProgress({ title, issues, done, openPrs, mergedRefs }) {
+const VERSION = /^\d+(\.\d+)+$/;
+
+export function olderVersions(current, milestones) {
+  if (!VERSION.test(current ?? '')) return [];
+  const byNumber = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+  return milestones
+    .map((m) => ({ version: m.title, n: m.issues.totalCount }))
+    .filter(({ version, n }) => n > 0 && VERSION.test(version) && byNumber(version, current) < 0)
+    .sort((a, b) => byNumber(b.version, a.version));
+}
+
+export function buildProgress({ title, issues, done, older = [], openPrs, mergedRefs }) {
   const landed = new Set(mergedRefs.flatMap(([, list]) => list));
   const items = issues.map((issue) => {
     const closers = issue.closedByPullRequestsReferences.nodes;
@@ -294,7 +305,7 @@ export function buildProgress({ title, issues, done, openPrs, mergedRefs }) {
     const stage = lead?.draft ? 'draft' : lead?.stage;
     return { n: issue.number, title: shortTitle(issue.title), state, ...(stage ? { stage } : {}) };
   });
-  return { ...(title ? { title } : {}), done, items: items.sort((a, b) => b.n - a.n) };
+  return { ...(title ? { title } : {}), done, items: items.sort((a, b) => b.n - a.n), ...(older.length ? { older } : {}) };
 }
 
 

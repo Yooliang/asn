@@ -525,7 +525,7 @@ pub fn redact(s: &str) -> String {
     t.into_owned()
 }
 
-fn clip(s: &str, n: usize) -> String {
+pub(super) fn clip(s: &str, n: usize) -> String {
     let t = redact(s);
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
     if t.chars().count() > n { format!("{}…", t.chars().take(n).collect::<String>()) } else { t.to_string() }
@@ -669,11 +669,12 @@ pub fn classify_failure(text: &str) -> Option<&'static str> {
         || squeezed.contains("out of credits")
         || squeezed.contains("extra usage")
         || squeezed.contains("credit balance is too low")
+        || ["insufficient balance", "insufficient_balance", "insufficient credit"].iter().any(|k| squeezed.contains(k))
         || squeezed.contains("額度");
     if quota {
         return Some("quota");
     }
-    let auth = ["not logged in", "not loggedin", "not signed in", "not signedin", "authenticat", "unauthori", "oauth", "invalid_grant", "invalid grant", "請登入", "尚未登入", "登入失效"].iter().any(|k| squeezed.contains(k))
+    let auth = ["not logged in", "not loggedin", "not signed in", "not signedin", "authenticat", "unauthori", "oauth", "invalid_grant", "invalid grant", "invalid api key", "invalid_api_key", "請登入", "尚未登入", "登入失效"].iter().any(|k| squeezed.contains(k))
         || ["login", "log in", "sign in", "credential", "credentials"].iter().any(|k| {
             let mut from = 0;
             while let Some(i) = squeezed[from..].find(k) {
@@ -697,6 +698,12 @@ pub fn classify_failure(text: &str) -> Option<&'static str> {
 
 pub fn is_network_error(text: &str) -> bool {
     classify_failure(text).is_none() && says_network(text)
+}
+
+fn only_cut_off(text: &str) -> bool {
+    let t = text.to_lowercase();
+    let refused = ["invalid_grant", "unauthori", "401"].iter().any(|k| t.contains(k));
+    t.contains("still signed in and will recover") || !refused && t.contains("oauth") && says_network(&t)
 }
 
 pub(super) fn says_network(text: &str) -> bool {
@@ -758,7 +765,11 @@ impl WorkerError {
         WorkerError { code, message: message.into(), spawn_failed: false, summary: None, had_steps: false, redirect: None, reread: None, service_down: false }
     }
     pub fn classify(text: &str, fallback: &'static str, message: impl Into<String>) -> WorkerError {
-        WorkerError::new(classify_failure(text).unwrap_or(fallback), message)
+        let code = classify_failure(text).unwrap_or(fallback);
+        WorkerError { service_down: code == "auth" && only_cut_off(text), ..WorkerError::new(code, message) }
+    }
+    pub fn needs_login(&self) -> bool {
+        self.code == "auth" && !self.service_down
     }
     pub fn may_be_offline(&self) -> bool {
         self.service_down || is_network_error(&self.message) || upstream_5xx(&self.message).is_some()
