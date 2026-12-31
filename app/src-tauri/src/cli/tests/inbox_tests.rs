@@ -155,3 +155,22 @@ fn 收件匣節點扣得了受邀者的卡() {
     assert_eq!(go(&f.env, &["room", "card-request", "--room", "g1", "--seq", "9", "--summary", "對帳"], "").0, 0);
     assert_eq!(b.of("room_card_request")[0].json()["partner_id"], pid);
 }
+
+#[test]
+fn 信搬進個人資料夾之後_列得出來_標已處理記在新的那份_換人就看不到() {
+    let mut f = fx("http://127.0.0.1:1/relay", None);
+    let old = im::inbox_dir(&f.rh());
+    put(&old, &uid(1), "搬家前的信", json!({}));
+    let person = |node: &str| crate::person::Person::of(&f.rh(), node);
+    assert_eq!(person("T").move_in(crate::heartbeat::now_ms()).len(), 1);
+    let new = im::inbox_dir(&person("T").home_of("inbox"));
+    assert_ne!(new, old);
+    put(&new, &uid(2), "搬家後的信", json!({}));
+    let (_, out, _) = go(&f.env, &["inbox"], "");
+    assert!(out.contains("搬家前的信") && out.contains("搬家後的信"), "{out}");
+    go(&f.env, &["inbox", "--done", &uid(1)], "");
+    assert_eq!((im::done_ids(&new).len(), im::done_ids(&old).len()), (1, 0));
+    f.env.relay_id = Some("U".into());
+    let (_, out, _) = go(&f.env, &["inbox", "--all"], "");
+    assert_eq!(out.trim(), "（信箱是空的）");
+}

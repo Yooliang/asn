@@ -3,7 +3,7 @@ use crate::launch::logout_list::{self, State};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub const WHY_LOGIN: ResumeWhy = ResumeWhy { cause: "", notice: false, reboot: false };
+pub const WHY_LOGIN: ResumeWhy = ResumeWhy { cause: "", notice: false, kind: "" };
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
