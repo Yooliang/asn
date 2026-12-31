@@ -76,9 +76,8 @@ const PI_WHY = {
   get [NEW_CHAT_OP]() { return REASON.newChatWho },
   restart: REASON.restartOnlyAcp,
 }
-export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'interrupt', 'new_chat']
+export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'model', 'interrupt', 'new_chat']
 const CODEX_WHY = {
-  get model() { return t('ops.codex_no_model') },
   restart: REASON.restartOnlyAcp,
 }
 const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/

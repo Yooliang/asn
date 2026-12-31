@@ -148,6 +148,7 @@ impl OpsEnv for CodexEnv {
     fn mono_ms(&self) -> u64 { self.base.mono_ms() }
     fn handoff_wait_notice(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) -> Result<String, String> { self.base.handoff_wait_notice(shown, agents, minutes) }
     fn relabel_terminal(&self, old: &str, new: &str) { self.base.relabel_terminal(old, new) }
+    fn relaunch_blocked(&self) -> Option<String> { self.base.relaunch_blocked() }
     fn codex_manage(&self) -> bool { self.on }
     fn codex_desk(&self) -> &dyn Desk { &*self.desk }
 }
@@ -404,8 +405,6 @@ fn _1917_codex_目錄沒有列的離線夥伴也叫得回來_代號沿用() {
 }
 
 #[test]
-fn _1917_codex_切換模型還沒開放_講得清楚() {
-    let r = opened().run("model", json!({ "model": "gpt-6-sol" }));
-    assert!(r.status == "failed" && r.detail.contains("還不能從這裡切換模型"), "{}", r.detail);
+fn _1917_codex_重開是背景夥伴才有的_照舊說不支援() {
     assert_eq!(opened().run("restart", json!({})).detail, UNSUPPORTED);
 }

@@ -10,7 +10,7 @@ export function modelRoute(friend, selfNode) {
   const engine = partnerEngine(friend)
   const maker = String(friend?.engine).toLowerCase()
   if (engine === 'acp') return ['gemini', 'grok'].includes(maker) ? maker : 'worker'
-  if (engine === 'pi') return 'pi'
+  if (engine === 'pi' || engine === 'codex') return engine
   if (engine !== 'claude') return ''
   return friend?.node === selfNode ? 'local' : 'remote'
 }
