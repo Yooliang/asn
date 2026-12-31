@@ -124,6 +124,8 @@ pub struct Relay {
     update_handed: crate::handed::Handed,
     #[cfg(desktop)]
     update_unsure: AtomicBool,
+    #[cfg(desktop)]
+    pub(crate) pairs_on: AtomicBool,
 }
 
 pub const UI_STALE_MS: u64 = 300_000;

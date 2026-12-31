@@ -83,7 +83,7 @@ impl Readings {
     }
 }
 
-static READINGS: Mutex<Readings> = Mutex::new(Readings::new());
+pub(crate) static READINGS: Mutex<Readings> = Mutex::new(Readings::new());
 
 fn screen_of(offer: &PhoneOffer, lang: &str) -> Option<Screen> {
     if offer.is_login() || offer.is_login_code() {
@@ -120,4 +120,10 @@ pub fn add_to(data_dir: &Path, offer: &PhoneOffer, lang: Option<&str>, body: &mu
         }
         READINGS.lock().unwrap_or_else(|e| e.into_inner()).finish(&screen, got.ok());
     });
+}
+
+pub fn reading_of(data_dir: &Path, offer: &PhoneOffer, lang: &str) -> Option<Value> {
+    let mut body = json!({});
+    add_to(data_dir, offer, Some(lang), &mut body);
+    body.get_mut("reading").map(Value::take)
 }
