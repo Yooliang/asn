@@ -31,8 +31,7 @@ const T1 = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 const U2 = '22222222-2222-2222-2222-222222222222'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', owner_user uuid, name text, launcher jsonb, bell_topic text, last_seen_at timestamptz default now());
     create table relay.partners(partner_id text primary key, tenant_id uuid, node text, current_name text, current_session text, engine text, updated_at timestamptz default now());
     create table relay.partner_names(partner_id text, name text, renamed_at timestamptz default now());
@@ -45,9 +44,8 @@ async function boot() {
       $$ select public.irori_relay_launch_name_ok(p_name) $$;
     insert into relay.nodes(id, tenant_id, owner_user, name, launcher, bell_topic) values
       ('P','${T1}','${U1}','擁有者的手機', null, 'bell-P'), ('H','${T1}','${U1}','家用機', '{"profiles":[{"id":"grok"}]}', 'bell-H');
-    insert into relay.roster(node, name, engine) values ('H','Grok','grok'), ('H','Gemini','gemini'), ('H','小文','claude');`)
-  await db.exec(base)
-  await db.exec(sql)
+    insert into relay.roster(node, name, engine) values ('H','Grok','grok'), ('H','Gemini','gemini'), ('H','小文','claude');`, base, sql]
+  const db = track(await PGlite.after(steps))
   const call = async (node, name, o) => (await db.query('select public.asn_relay_partner_op($1,$2,$3,$4,$5,$6,$7,$8) r', ['P', U1, node, name, o, null, null, null])).rows[0].r
   return { db, call }
 }

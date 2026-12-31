@@ -1,15 +1,15 @@
 use super::*;
 use super::super::mod_ops::effort_verdict;
 
-const SID: &str = "sid-220";
+pub(super) const SID: &str = "sid-220";
 
 fn target(r: &Rig) -> switch::Target {
     switch::Target { pid: 220, session_id: SID.into(), name: "夥伴".into(), cwd: r.work.to_string_lossy().into_owned(), status: Some("idle".into()), args: vec![] }
 }
 
-type Reply = Box<dyn Fn(&Value) -> Option<(bool, String)> + Send>;
+pub(super) type Reply = Box<dyn Fn(&Value) -> Option<(bool, String)> + Send>;
 
-fn answering(reply: Reply) -> (Rig, Arc<Mutex<Vec<Value>>>, std::path::PathBuf) {
+pub(super) fn answering(reply: Reply) -> (Rig, Arc<Mutex<Vec<Value>>>, std::path::PathBuf) {
     let r = rig(Opt { mod_wait: 1500, mod_probe: PROBE_NEVER, ..Opt::default() });
     r.status_file(SID, json!({ "sessionId": SID, "at": NOW - 10, "state": "idle" }));
     let settings = r.sessions.parent().unwrap().join("settings.json");
@@ -29,14 +29,14 @@ fn answering(reply: Reply) -> (Rig, Arc<Mutex<Vec<Value>>>, std::path::PathBuf) 
     (r, seen, settings)
 }
 
-fn sent(seen: &Arc<Mutex<Vec<Value>>>) -> Vec<String> {
+pub(super) fn sent(seen: &Arc<Mutex<Vec<Value>>>) -> Vec<String> {
     seen.lock().unwrap().iter().map(|c| match c["op"].as_str() {
         Some("model") => format!("model {}", c["arg"].as_str().unwrap()),
         _ => format!("/{} {}", c["command"].as_str().unwrap(), c["args"].as_str().unwrap()),
     }).collect()
 }
 
-fn say_set(c: &Value) -> Option<(bool, String)> {
+pub(super) fn say_set(c: &Value) -> Option<(bool, String)> {
     Some((true, if c["op"] == "model" { "已切換".into() } else { format!("Set effort level to {} (saved as your default for new sessions)", c["args"].as_str().unwrap()) }))
 }
 
