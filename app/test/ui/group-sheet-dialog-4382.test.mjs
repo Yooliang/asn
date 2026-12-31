@@ -81,7 +81,7 @@ test('#4382 隱私說明只有一個常數：建立、邀請「？」、加入�
   const t = mountSheet()
   const notes = () => [...t.m.document.body.querySelectorAll('.gs-body .asn-note')].map(n => n.textContent.trim())
   const help = async () => {
-    t.m.document.body.querySelector('.gs-seedrow .asn-help').click(); await t.m.nextTick()
+    [...t.m.document.body.querySelectorAll('.gs-seedrow .asn-help')].find(b => b.getAttribute('aria-label') === '說明').click(); await t.m.nextTick()
     return t.m.document.body.querySelector('.gs-seedrow .asn-note').textContent.trim()
   }
   try {

@@ -3,7 +3,7 @@
   "testLimit": 500,
   "files": {
     "src-tauri/src/accounts/acct_remote/tests.rs": 1010,
-    "src-tauri/src/accounts/auth/tests.rs": 918,
+    "src-tauri/src/accounts/auth/tests.rs": 857,
     "src-tauri/src/accounts/login_watch/tests.rs": 586,
     "src-tauri/src/agent_tools/models/tests.rs": 766,
     "src-tauri/src/askpass/tests.rs": 624,
