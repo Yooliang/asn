@@ -19,7 +19,7 @@ pub use perm::{perm_args_from_argv, perm_args_from_cmdline};
 pub(crate) use perm::{with_recorded_perm, PERM_UNREAD};
 pub mod pending;
 mod reason;
-mod codex;
+pub(in crate::launch) mod codex;
 #[cfg(term_host)]
 mod cooling;
 pub use reason::{reason_kind, reason_kinds};
@@ -605,7 +605,7 @@ impl Deps for RealDeps {
     }
     fn live(&self, e: &KnownEntry) -> bool {
         if codex::back(e) {
-            return codex::is_open(e);
+            return codex::live(e);
         }
         already_live_for(&super::switch::RealOs, &super::console::read_every_session(&self.sessions), &e.facts.session, e.id.as_ref(), &|id| super::term::global().is_some_and(|t| t.partner_alive(id)))
     }

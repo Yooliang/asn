@@ -126,3 +126,25 @@ fn _9045_名單沒有對話內容() {
     keys.sort();
     assert_eq!(keys, ["cwd", "ended", "engine", "hidden", "id", "name", "perm", "session"]);
 }
+
+#[test]
+fn _9173_codex_照名單接回同一段對話_開關沒開就不接() {
+    use crate::launch::codex_open::desk::TEST_MANAGE;
+    let d = tempfile::tempdir().unwrap();
+    let mut talk = row("小寇", "01a2b5d4-c0c5-7192-893f-f8e5443265ff");
+    talk.engine = "codex".into();
+    talk.id = Some(id("小寇"));
+    let mut other = row("小葛", "");
+    other.engine = "terminal".into();
+    note(d.path(), State::Closed, &[row("甲", "s-1"), talk.clone(), other], Some(1), NOW).unwrap();
+    let list = load(d.path()).unwrap();
+    TEST_MANAGE.set(Some(false));
+    let off = names(&to_reopen(&list, Some(1), false, NOW)).join("、");
+    TEST_MANAGE.set(Some(true));
+    let back = signed_in(d.path(), Some(1), false, NOW);
+    TEST_MANAGE.set(None);
+    assert_eq!((off.as_str(), names(&back)), ("甲", vec!["甲", "小寇"]));
+    let known = Known::load(&d.path().join(KNOWN_FILE), NOW).entries();
+    let kept = known.iter().find(|e| e.id == talk.id).unwrap();
+    assert_eq!((kept.facts.session.as_str(), kept.facts.asn_opened), (talk.session.as_str(), true), "接到一半重開機，也還接得回來");
+}

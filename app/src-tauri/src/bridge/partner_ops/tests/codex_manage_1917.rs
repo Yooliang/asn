@@ -17,6 +17,7 @@ pub(super) struct FakeDesk {
     pub never_shows: AtomicBool,
     pub talks: Mutex<Vec<OpenTalk>>,
     pub opened_at: std::sync::atomic::AtomicU64,
+    pub since: Mutex<HashMap<String, u64>>,
     pub released: Mutex<Vec<String>>,
     pub lets_go: AtomicBool,
 }
@@ -26,7 +27,7 @@ impl Desk for FakeDesk {
         self.names.lock().unwrap().iter().any(|(i, _)| i == id)
     }
     fn opened_ms(&self, id: &str) -> Option<u64> {
-        self.open.lock().unwrap().iter().any(|o| o == id).then(|| self.opened_at.load(Ordering::SeqCst))
+        self.open.lock().unwrap().iter().any(|o| o == id).then(|| self.since.lock().unwrap().get(id).copied().unwrap_or_else(|| self.opened_at.load(Ordering::SeqCst)))
     }
     fn open_labels(&self, except: &str) -> Vec<String> {
         self.names.lock().unwrap().iter().filter(|(id, _)| id != except && self.is_open(id)).map(|(_, shown)| shown.clone()).collect()
@@ -84,6 +85,8 @@ impl OpsEnv for CodexEnv {
     fn mono_ms(&self) -> u64 { self.base.mono_ms() }
     fn handoff_wait_notice(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) -> Result<String, String> { self.base.handoff_wait_notice(shown, agents, minutes) }
     fn relabel_terminal(&self, old: &str, new: &str) { self.base.relabel_terminal(old, new) }
+    fn other_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.base.other_panes() }
+    fn stop_other_pane(&self, id: &str) -> Result<(), String> { self.base.stop_other_pane(id) }
     fn codex_manage(&self) -> bool { self.on }
     fn codex_desk(&self) -> &dyn Desk { &*self.desk }
 }
@@ -122,7 +125,7 @@ fn ops_with(r: &Rig, desk: &Arc<FakeDesk>, on: bool) -> Arc<PartnerOps> {
     ops
 }
 
-fn case_on(open: bool, on: bool) -> Case {
+pub(super) fn case_on(open: bool, on: bool) -> Case {
     let r = rig(Opt::default());
     let who = if open { rig_engine(&r, "codex", "小寇", Some(T), None) } else { rig_closed(&r, "codex", "小寇", T) };
     let desk = Arc::new(FakeDesk::default());

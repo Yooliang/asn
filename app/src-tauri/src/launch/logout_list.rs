@@ -1,4 +1,5 @@
 use crate::bridge::known::{same_boot, Known, KnownEntry, WindowFacts, KNOWN_FILE};
+use crate::launch::auto_resume::codex;
 use crate::partner::id::PartnerId;
 use crate::settings::atomic;
 use serde::{Deserialize, Serialize};
@@ -155,7 +156,7 @@ pub fn clear_if(work_dir: &Path, state: State) {
 }
 
 fn entries(list: &List, now: u64) -> Vec<KnownEntry> {
-    let own = |r: &&Row| r.engine == "claude" || r.engine == "pi";
+    let ours = |e: &KnownEntry| e.engine == "claude" || e.engine == "pi" || codex::back(e);
     let entry = |r: &Row| KnownEntry {
         id: r.id.clone(),
         name: r.name.clone(),
@@ -163,7 +164,7 @@ fn entries(list: &List, now: u64) -> Vec<KnownEntry> {
         facts: WindowFacts { session: r.session.clone(), cwd: r.cwd.clone(), asn_opened: true, perm: r.perm.clone(), hidden: r.hidden },
         seen: now,
     };
-    list.partners.iter().filter(own).map(entry).collect()
+    list.partners.iter().map(entry).filter(ours).collect()
 }
 
 pub fn to_reopen(list: &List, boot: Option<u64>, after_boot_off: bool, now: u64) -> Vec<KnownEntry> {
@@ -184,7 +185,7 @@ pub fn know_again(work_dir: &Path, back: &[KnownEntry], now: u64) {
     for e in back {
         let Some(id) = &e.id else { continue };
         known.touch(id, &e.name, &e.engine, now);
-        if e.engine == "claude" {
+        if e.engine == "claude" || codex::back(e) {
             known.set_facts(id, e.facts.clone());
         }
     }

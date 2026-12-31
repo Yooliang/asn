@@ -15,7 +15,12 @@ use crate::partner::id::SessionId;
 #[cfg(any(term_host, test))]
 use std::path::Path;
 
-pub(super) fn back(e: &KnownEntry) -> bool {
+#[cfg(any(term_host, test))]
+const LET_GO_TRIES: u32 = 6;
+#[cfg(any(term_host, test))]
+const LET_GO_POLL_MS: u64 = 500;
+
+pub(in crate::launch) fn back(e: &KnownEntry) -> bool {
     e.engine == crate::bridge::engines::codex::ENGINE_ID && manage_on()
 }
 
@@ -28,6 +33,25 @@ pub(super) fn without_login_first(mut entries: Vec<KnownEntry>) -> Vec<KnownEntr
 #[cfg(term_host)]
 pub(super) fn is_open(e: &KnownEntry) -> bool {
     RealDesk.is_open(&e.facts.session)
+}
+
+#[cfg(term_host)]
+pub(super) fn live(e: &KnownEntry) -> bool {
+    let session = e.facts.session.as_str();
+    let window = || crate::bridge::engines::codex_ops::window_of_session(&crate::launch::switch::RealOs, session).is_some();
+    in_a_window(&RealDesk, session, &window, &|ms| std::thread::sleep(std::time::Duration::from_millis(ms)))
+}
+
+#[cfg(any(term_host, test))]
+pub(super) fn in_a_window(desk: &dyn Desk, session: &str, window: &dyn Fn() -> bool, sleep: &dyn Fn(u64)) -> bool {
+    if !desk.is_open(session) || window() {
+        return desk.is_open(session);
+    }
+    desk.release(session);
+    !(0..LET_GO_TRIES).any(|_| {
+        sleep(LET_GO_POLL_MS);
+        !desk.is_open(session)
+    })
 }
 
 #[cfg(any(term_host, test))]
