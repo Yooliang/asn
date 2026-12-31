@@ -274,22 +274,23 @@ fn _8930_開著才問_第一次只有原文按鈕_解讀好了同一個框才帶
     let all = std::sync::Mutex::new(Readings::new());
     let o = offer("Do you want?", &[(1, "Yes"), (3, "No")]);
     let mut body = json!({ "hash": "h" });
-    assert_eq!(look(&all, false, &o, "zh-Hant", 0, &mut body), None, "關著就不叫任何模型");
-    let asked = look(&all, true, &o, "zh-Hant", 1, &mut body).expect("第一次看到要去問");
+    assert_eq!(look(&all, false, &o, Some("zh-Hant"), 0, &mut body), None, "關著就不叫任何模型");
+    assert_eq!(look(&all, true, &o, None, 0, &mut body), None, "名單只看顏色、沒帶語言，不叫模型");
+    let asked = look(&all, true, &o, Some("zh-Hant"), 1, &mut body).expect("第一次看到要去問");
     assert_eq!((asked.text.as_str(), asked.options.len()), ("Do you want?", 2));
-    assert_eq!(look(&all, true, &o, "zh-Hant", 2, &mut body), None, "還在問，不再問一次");
+    assert_eq!(look(&all, true, &o, Some("zh-Hant"), 2, &mut body), None, "還在問，不再問一次");
     assert_eq!(body, json!({ "hash": "h" }));
     all.lock().unwrap().finish(&asked, Some(Reading { plain: "要不要".into(), options: vec![(1, "要".into()), (3, "不要".into())] }));
-    assert_eq!(look(&all, true, &o, "zh-Hant", 3, &mut body), None);
+    assert_eq!(look(&all, true, &o, Some("zh-Hant"), 3, &mut body), None);
     assert_eq!(body["reading"], json!({ "plain": "要不要", "options": [{ "n": 1, "plain": "要" }, { "n": 3, "plain": "不要" }] }));
     let mut closed = json!({});
-    look(&all, false, &o, "zh-Hant", 4, &mut closed);
+    look(&all, false, &o, Some("zh-Hant"), 4, &mut closed);
     assert_eq!(closed, json!({}), "關掉之後，已經有的解讀也不顯示");
     use crate::launch::claude_screen::{LOGIN_BUTTON, LOGIN_CODE_PHONE_TEXT, LOGIN_PHONE_TEXT};
     for (hash, text, options) in [("code", LOGIN_CODE_PHONE_TEXT, &[][..]), ("login", LOGIN_PHONE_TEXT, &[(1, LOGIN_BUTTON)][..])] {
         let mut login = offer(text, options);
         login.hash = hash.into();
         login.options_full = login.options.iter().map(|o| crate::launch::claude_screen::FullOption { n: o.n, label: o.label.clone(), kind: crate::launch::claude_screen::OptionKind::Other }).collect();
-        assert_eq!(look(&all, true, &login, "zh-Hant", 5, &mut closed), None, "{hash}");
+        assert_eq!(look(&all, true, &login, Some("zh-Hant"), 5, &mut closed), None, "{hash}");
     }
 }
