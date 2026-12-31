@@ -8,6 +8,9 @@ use std::cmp::Ordering;
 pub(crate) mod when;
 #[path = "quota_widget/kept.rs"]
 pub(crate) mod kept;
+#[cfg(any(target_os = "android", test))]
+#[path = "quota_widget/phone.rs"]
+pub(crate) mod phone;
 use when::{day_name, reset_when};
 
 pub(crate) const FIVE_HOUR_STALE_MS: i64 = 30 * 60_000;

@@ -236,7 +236,7 @@ mod usage;
 mod voicecfg;
 #[path = "shell/wins.rs"] #[cfg(feature = "gui")] #[cfg(desktop)]
 mod wins;
-#[path = "quota/quota_widget.rs"] #[cfg(all(desktop, any(feature = "gui", test)))] mod quota_widget;
+#[path = "quota/quota_widget.rs"] #[cfg(any(feature = "gui", test))] mod quota_widget; #[cfg(target_os = "android")] #[path = "android/widget_jni.rs"] mod widget_jni;
 #[path = "shell/webview_watch.rs"] #[cfg(any(feature = "gui", test))]
 #[cfg(desktop)] mod webview_watch;
 #[path = "shell/input_method.rs"] #[cfg(all(target_os = "linux", any(feature = "gui", test)))] mod input_method;
