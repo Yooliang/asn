@@ -1,13 +1,14 @@
 import { CLOUD_CLOSED, CLOUD_OFFLINE, closedReasonOf, modernPageNames, remoteModelRows, remoteTermProfile } from '../partner/partner-launch-ui.mjs'
+import { t } from '../i18n/t.mjs'
 import { isCloudAgentDevice, isCloudWithoutLaunchItems } from '../device/presence.mjs'
 import { deviceFriends, isDeviceOnline, launchDeviceEntries } from '../device/device-order.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { MODEL_CATALOG, vendorRows } from '../launch/model-catalog.mjs'
-import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendorRows, piVendorState } from '../launch/pi-models.mjs'
-import { autoRunFor, vendorCards } from '../launch/auto-run.mjs'
+import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendorRows, piStandIn, piVendorState } from '../launch/pi-models.mjs'
+import { autoRunFor, eitherRow, vendorCards } from '../launch/auto-run.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { stuckFromRow, stuckTextOf } from '../launch/stuck-where.mjs'
-import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
+import { ownProgramOf, remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
 import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { resolveTyped } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
@@ -81,7 +82,6 @@ export function launchFormError(f, elig, opts = {}) {
   return ''
 }
 
-export const PI_REMOTE_NO_LIST = '查不到那台的 pi 模型清單，請到那台電腦的設定打開「允許我的其他設備替你的電腦開新夥伴」'
 export const PI_REMOTE_NO_PI = '那台電腦沒有偵測到 pi'
 export const PI_REMOTE_VERSION_NOTE = '那台的 ASN 版本較舊時，會改用 pi 的預設模型開；開好後會寫出實際用的模型'
 export const PI_ONLY_CHANNELS = { acp: { status: 'no', why: '不支援' }, pi: { status: 'ok', why: '只能用 asn終端（pi shell）開' }, term: { status: 'no', why: '只能用 asn終端（pi shell）開' } }
@@ -99,11 +99,10 @@ export function launchVendors(launcher) {
   return [...own, ...piOnly]
 }
 
-// 經 pi 的狀態：那台沒有 pi、沒回報清單（沒開放遠端管理）、或這家在那台 pi 沒有模型，都寫原因
 export function launchPiChoice(row, launcher) {
   const pi = remotePi(launcher)
   if (!pi.installed) return { provider: '', ok: false, why: PI_REMOTE_NO_PI, models: [], defaultModel: '' }
-  if (!pi.models.length) return { provider: '', ok: false, why: PI_REMOTE_NO_LIST, models: [], defaultModel: '' }
+  if (!pi.models.length) return { provider: '', ok: false, why: t('launch.pi_no_list'), models: [], defaultModel: '' }
   return piChoiceFor(row?.id, pi.models)
 }
 
@@ -116,15 +115,19 @@ export function launchVendorCards(launcher, { loggedOut = {} } = {}) {
   const pi = remotePi(launcher)
   const present = launchVendors(launcher)
   const byId = new Map(present.map(v => [v.id, v]))
-  const listed = vendorRows(MODEL_CATALOG).filter(m => m.id !== 'codex').map(m => byId.get(m.id) ?? { ...m, installed: false })
+  const listed = vendorRows(MODEL_CATALOG).filter(m => m.id !== 'codex').map(m => piStandIn(byId.get(m.id) ?? { ...m, installed: false }, { ...pi, channels: PI_ONLY_CHANNELS, tellUnread: true }))
   const custom = present.filter(v => !v.viaPiOnly && !MODEL_CATALOG.some(m => m.id === v.id))
   const piOut = {}
   const piOnly = PI_ONLY_VENDORS.map(v => {
     const row = byId.get(v.id)
-    if (row) return { ...row, installed: true }
-    const s = piVendorState(v.id, pi.models, {}, { known: pi.models.length > 0 })   // 那台沒回報模型清單＝不知道有沒有登入，不標
-    piOut[v.id] = s.loggedOut
-    return { ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', label: v.label, mode: 'window', modeLabel: '', channels: PI_ONLY_CHANNELS, installed: pi.installed && !s.missing }
+    const mine = ownProgramOf(launcher, v.id)
+    const own = { piInstalled: pi.installed, ownInstalled: mine.installed, ownLogin: mine.login }
+    if (row) return eitherRow({ ...row, installed: true }, { ...own, piLoggedIn: true })
+    const known = pi.models.length > 0
+    const s = piVendorState(v.id, pi.models, {}, { known })
+    const picked = eitherRow({ ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', label: v.label, mode: 'window', modeLabel: '', channels: PI_ONLY_CHANNELS, installed: pi.installed && !s.missing }, { ...own, piLoggedIn: known && !s.loggedOut && !s.missing })
+    piOut[v.id] = picked.viaPiOnly === true && s.loggedOut
+    return picked
   })
   return vendorCards([...listed, ...custom, ...piOnly], { loggedOut: { ...loggedOut, ...piOut }, runOf: r => remoteAutoRun(r, launcher) })
 }

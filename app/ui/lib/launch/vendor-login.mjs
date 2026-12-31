@@ -3,7 +3,7 @@ import { t } from '../i18n/t.mjs'
 export const VENDOR_LOGIN_POLL_MS = Object.freeze({ here: 5000, there: 15000 })
 export const VENDOR_LOGIN_GIVE_UP_MS = 5 * 60 * 1000
 
-export const VENDOR_LOGIN_CLI = Object.freeze({ claude: 'claude auth login', codex: 'codex login', grok: 'grok login' })
+export const VENDOR_LOGIN_CLI = Object.freeze({ claude: 'claude auth login', codex: 'codex login', grok: 'grok login', minimax: 'mcode login' })
 
 export const VENDOR_LOGIN_TEXT = Object.freeze({
   go: (label) => t('launch_login.go', { label }),
@@ -31,8 +31,8 @@ export function vendorLoginPlan(row, { local = false, device = '' } = {}) {
   const T = VENDOR_LOGIN_TEXT
   const label = String(row?.label ?? '')
   const viaPi = row?.viaPiOnly === true
-  if (local) return { tool: viaPi ? 'pi' : String(row?.toolId ?? row?.id ?? ''), canOpen: true, steps: [viaPi ? T.openPi : T.openHere, viaPi ? T.inPi(label) : T.onScreen(label), T.autoBack] }
-  return { tool: '', canOpen: false, steps: [T.goThere(device), viaPi ? T.piThere(label) : T.runThere(VENDOR_LOGIN_CLI[row?.id] ?? row?.id ?? '', label), T.autoBackThere] }
+  if (local) return { tool: viaPi ? 'pi' : String(row?.toolId ?? row?.id ?? ''), canOpen: true, steps: [viaPi ? T.openPi : T.openHere, viaPi ? T.inPi(row?.loginAs ?? label) : T.onScreen(label), T.autoBack] }
+  return { tool: '', canOpen: false, steps: [T.goThere(device), viaPi ? T.piThere(row?.loginAs ?? label) : T.runThere(VENDOR_LOGIN_CLI[row?.id] ?? row?.id ?? '', label), T.autoBackThere] }
 }
 
 const idle = () => ({ id: '', label: '', node: '', local: false, viaPi: false, tool: '', canOpen: false, steps: [], opening: false, error: '', gaveUp: false })

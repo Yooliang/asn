@@ -33,7 +33,7 @@ const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.met
 const piFixture = fs.readFileSync(new URL('../fixtures/pi-list-models-30home.txt', import.meta.url), 'utf8')
 const PI_MODELS = piFixture.split(/\r?\n/).slice(1).filter(l => l.trim()).map(l => { const c = l.trim().split(/\s+/); return { provider: c[0], model: c[1], thinking: c[4] === 'yes', images: c[5] === 'yes' } })
 const NO_DEEPSEEK = PI_MODELS.filter(m => m.provider !== 'deepseek')
-const cat = id => MODEL_CATALOG.find(m => m.id === id) ?? PI_ONLY_VENDORS.find(v => v.id === id)
+const cat = id => MODEL_CATALOG.find(m => m.id === id && !m.channelOnly) ?? PI_ONLY_VENDORS.find(v => v.id === id)
 const card = (id, opts = {}) => { const row = { ...cat(id), installed: opts.installed ?? true }; const badge = launchBadge(row, { loggedOut: opts.loggedOut === true }); return { ...row, badge, disabled: badge.disabled } }
 const brief = cards => cards.map(c => [c.id, c.badge.kind])
 

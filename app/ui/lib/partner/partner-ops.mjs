@@ -97,7 +97,7 @@ export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])
 const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])
-const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'acp'])
+const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'minimax', 'acp'])
 
 export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '' })
 
@@ -620,6 +620,7 @@ export function infoRows(result, friend = null) {
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')
   const noLimit = friend && friend.contextPct == null && friend.contextLimit == null ? { used: friend.contextUsed } : null
   add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || contextText(noLimit) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
+  if (Number.isInteger(r.compactions) && r.compactions >= 0) add(t('partner.compactions_label'), t('partner.compactions_count', { count: r.compactions }))
   const perm = r.permissions && typeof r.permissions === 'object' && !Array.isArray(r.permissions) ? r.permissions : null
   if (perm) {
     const text = ['read', 'write', 'execute', 'network'].filter(k => VERDICT_TEXT[perm[k]]).map(k => `${PERM_LABEL[k]}${VERDICT_TEXT[perm[k]]}`).join('、')

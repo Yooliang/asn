@@ -24,6 +24,39 @@ async fn 有排通知就呼叫一次_只帶人數和有沒有接回_寄出後檔
 }
 
 #[tokio::test]
+async fn _2736_夥伴意外關閉的通知帶名字_太長截短_接回結果帶原因和接回的名字() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let dir = h.core.cfg.work_dir.clone();
+    mux_watch::queue_crash_notice(&dir, vec!["甲".into(), "長".repeat(80)], true, now());
+    h.core.tick(T0).await;
+    let n = h.fr.mux_notices();
+    assert_eq!((n[0]["count"].as_u64(), n[0]["resumed"].as_bool(), n[0]["names"][0].as_str()), (Some(2), Some(true), Some("甲")));
+    assert_eq!(n[0]["names"][1].as_str().unwrap().chars().count(), 64);
+    assert_eq!(mux_watch::read_crash_notice(&dir), None, "寄出後檔案刪掉");
+    let at = now();
+    mux_round::queue_resume_result(&dir, "crash", &["甲".to_string()], &["乙".to_string()], &[], at, &[]);
+    h.core.tick(T0 + 5_000).await;
+    assert_eq!(h.fr.mux_resume_notices()[0], json!({ "count": 2, "resumed": 1, "failed": ["乙"], "cause": "crash", "resumed_names": ["甲"], "reasons": [], "at": at }));
+}
+
+#[tokio::test]
+async fn _2736_夥伴意外關閉的通知_寄送失敗隔一分鐘再試_舊後台不重試_過了十分鐘放棄() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let dir = h.core.cfg.work_dir.clone();
+    h.fr.st.lock().unwrap().mux_notice_notify = "failed".into();
+    mux_watch::queue_crash_notice(&dir, vec!["甲".into()], false, now());
+    h.core.crash_notice_tick(T0).await;
+    h.core.crash_notice_tick(T0 + 30_000).await;
+    assert_eq!(h.fr.mux_notices().len(), 1, "一分鐘內不重試");
+    h.fr.st.lock().unwrap().mux_notice_status = 404;
+    h.core.crash_notice_tick(T0 + 61_000).await;
+    assert_eq!((h.fr.mux_notices().len(), mux_watch::read_crash_notice(&dir)), (2, None));
+    mux_watch::queue_crash_notice(&dir, vec!["甲".into()], false, now() - 600_001);
+    h.core.crash_notice_tick(T0 + 200_000).await;
+    assert_eq!((h.fr.mux_notices().len(), mux_watch::read_crash_notice(&dir)), (2, None), "太晚的不寄");
+}
+
+#[tokio::test]
 async fn 寄送失敗隔一分鐘再試_成功後停() {
     let mut h = harness(&[("T-乙", "idle")]).await;
     let dir = h.core.cfg.work_dir.clone();
@@ -91,8 +124,7 @@ async fn 共用終端服務剛掛_監看還沒下結論_信先留著不退回_�
     assert!(h.said().is_empty(), "它不在：不送");
     assert!(h.fr.acked().is_empty(), "不 ack，信還在後台信箱");
     assert!(notice_bodies(&h).iter().all(|b| !b.contains("找不到")), "不退回：{:?}", notice_bodies(&h));
-    assert!(notice_bodies(&h).iter().all(|b| !b.contains("中斷")), "還沒確定就不說服務中斷（也可能是夥伴自己結束了）：{:?}", notice_bodies(&h));
-    // 接回來
+    assert!(notice_bodies(&h).iter().all(|b| !b.contains("意外關了")), "還沒確定就不說意外關了（也可能是夥伴自己結束了）：{:?}", notice_bodies(&h));
     put_session(h.sessions.path(), 5009, "T-丙", "idle", 50);
     h.core.refresh_roster(T0 + 60_000).await;
     h.core.pull("test", T0 + 61_000).await;
@@ -133,7 +165,7 @@ async fn 確定中斷了才跟寄件人說服務中斷() {
     h.core.pull("test", T0 + 11_000).await;
     let note: Vec<String> = notice_bodies(&h).into_iter().filter(|b| b.contains("先留著") && b.contains("T-丙")).collect();
     assert_eq!(note.len(), 1, "寄件人收到一次說明：{:?}", notice_bodies(&h));
-    assert!(note[0].contains("共用終端服務中斷了") && note[0].contains("12 小時"), "{}", note[0]);
+    assert!(note[0].contains("的視窗意外關了，還沒接回來") && !note[0].contains("終端服務") && note[0].contains("12 小時"), "{}", note[0]);
 }
 
 #[tokio::test]
@@ -150,14 +182,13 @@ async fn 夥伴自己結束_下一輪監看就不在名單上_信馬上退回找
     h.fr.put(mail(1, json!({"to_agent": "T-丙"})));
     h.core.pull("test", T0 + 11_000).await;
     assert!(h.fr.acked().is_empty());
-    assert!(notice_bodies(&h).iter().all(|b| !b.contains("中斷")), "{:?}", notice_bodies(&h));
-    // 下一輪監看收掉已結束的窗格：同一個服務、名單上沒有 T-丙
+    assert!(notice_bodies(&h).iter().all(|b| !b.contains("意外關了")), "{:?}", notice_bodies(&h));
     assert!(w.tick(&obs(&h, Some(M1), &["T-乙"]), now() + 30_000).is_none(), "不是事故");
     write_state(&file, &mut w, now());
     h.core.mux_notice_tick(T0 + 40_000).await;
     h.core.pull("test", T0 + 41_000).await;
     assert!(notice_bodies(&h).iter().any(|b| b.contains("T-丙") && b.contains("找不到")), "退回找不到：{:?}", notice_bodies(&h));
-    assert!(notice_bodies(&h).iter().all(|b| !b.contains("中斷")));
+    assert!(notice_bodies(&h).iter().all(|b| !b.contains("意外關了")));
     assert_eq!(h.fr.acked().len(), 1, "退回後 ack");
 }
 
@@ -175,7 +206,7 @@ async fn 收發室重開前在線_但它是自己結束的_信馬上退回找不
     h.fr.put(mail(1, json!({"to_agent": "T-丙"})));
     h.core.pull("test", T0 + 11_000).await;
     assert!(notice_bodies(&h).iter().any(|b| b.contains("T-丙") && b.contains("找不到")), "{:?}", notice_bodies(&h));
-    assert!(notice_bodies(&h).iter().all(|b| !b.contains("還沒接回") && !b.contains("中斷")), "{:?}", notice_bodies(&h));
+    assert!(notice_bodies(&h).iter().all(|b| !b.contains("還沒接回") && !b.contains("意外關了")), "{:?}", notice_bodies(&h));
     assert_eq!(h.fr.acked().len(), 1);
     assert!(h.core.log.has("exited on its own"));
 }
@@ -331,7 +362,7 @@ async fn _3681_整台重開機的接回通知帶原因_接回名字_沒接回名
     let mut h = harness(&[("T-乙", "idle")]).await;
     let dir = h.core.cfg.work_dir.clone();
     let at = now();
-    mux_round::queue_reboot_notice(&dir, &["甲".to_string(), "丙".to_string()], &["乙".to_string()], &["login", "launch"], at, &[]);
+    mux_round::queue_resume_result(&dir, "reboot", &["甲".to_string(), "丙".to_string()], &["乙".to_string()], &["login", "launch"], at, &[]);
     h.core.mux_resume_notice_tick(T0).await;
     let n = h.fr.mux_resume_notices();
     assert_eq!(n.len(), 1, "同一波合成一則：{n:?}");
@@ -344,7 +375,7 @@ async fn _3681_重開機通知的名字也整理過_太長截短_空的補名字
     let mut h = harness(&[("T-乙", "idle")]).await;
     let dir = h.core.cfg.work_dir.clone();
     let long = "長".repeat(80);
-    mux_round::queue_reboot_notice(&dir, &[long, "  ".to_string()], &[], &[], now(), &[]);
+    mux_round::queue_resume_result(&dir, "reboot", &[long, "  ".to_string()], &[], &[], now(), &[]);
     h.core.mux_resume_notice_tick(T0).await;
     let n = h.fr.mux_resume_notices();
     let names = n[0]["resumed_names"].as_array().unwrap();
@@ -365,7 +396,7 @@ async fn _2498_接回通知帶被改回存檔名的名字_整理過_沒有就不
     let long = "長".repeat(80);
     mux_round::queue_resume_notice(&dir, 2, &[], now(), &["乙".to_string(), long, "  ".to_string()]);
     h.core.mux_resume_notice_tick(T0).await;
-    mux_round::queue_reboot_notice(&dir, &["甲".to_string()], &[], &[], now(), &["甲".to_string()]);
+    mux_round::queue_resume_result(&dir, "reboot", &["甲".to_string()], &[], &[], now(), &["甲".to_string()]);
     h.core.mux_resume_notice_tick(T0 + 120_000).await;
     mux_round::queue_resume_notice(&dir, 1, &[], now(), &[]);
     h.core.mux_resume_notice_tick(T0 + 240_000).await;

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { MODEL_CATALOG } from '../../ui/lib/launch/model-catalog.mjs'
 import { AUTO_RUN, BADGE_TEXT, autoRunFor, launchBadge, loggedOutFromCli, loggedOutFromStates, localLaunchRequest, vendorCards, vendorStatesOf } from '../../ui/lib/launch/auto-run.mjs'
-import { PI_ONLY_CHANNELS, PI_REMOTE_NO_LIST, buildLaunchRequest, launchPiChoice, launchVendorCards, remotePi } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { t as words } from '../../ui/lib/i18n/t.mjs'
+import { PI_ONLY_CHANNELS, buildLaunchRequest, launchPiChoice, launchVendorCards, remotePi } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { PI_ONLY_VENDORS, piLaunchArgs, piVendorState } from '../../ui/lib/launch/pi-models.mjs'
 import { STATE } from '../../ui/lib/device/device-state.mjs'
 import { noWindowWhy } from '../../ui/lib/partner/partner-ops.mjs'
@@ -16,8 +17,8 @@ const piOnly = id => ({ ...PI_ONLY_VENDORS.find(v => v.id === id), viaPiOnly: tr
 const PI_MODELS = [{ provider: 'anthropic', model: 'claude-sonnet-5' }, { provider: 'deepseek', model: 'deepseek-v4' }, { provider: 'minimax', model: 'MiniMax-M3' }]
 const prof = ids => ids.map(id => ({ id }))
 
-test('autoRunFor 對照表：Claude、Codex 用終端；Gemini、Grok 用背景通道；只能經 pi 的廠牌（DeepSeek、MiniMax）用 pi', () => {
-  assert.deepEqual(AUTO_RUN, { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp' })
+test('autoRunFor 對照表：Claude、Codex 用終端；Gemini、Grok、MiniMax 自己的程式用背景通道；經 pi 的 DeepSeek、MiniMax 用 pi', () => {
+  assert.deepEqual(AUTO_RUN, { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp', minimax: 'acp' })
   const table = [['claude', 'term', 'claude'], ['codex', 'term', 'codex'], ['gemini', 'acp', 'gemini'], ['grok', 'acp', 'grok']]
   for (const local of [true, false]) {
     for (const piInstalled of [true, false]) {
@@ -124,7 +125,7 @@ test('別台的廠牌卡：那台沒有的標尚未安裝（反灰）；只能�
   assert.deepEqual(brief(launchVendorCards(L)), [['claude', '終端畫面', false], ['gemini', '無終端畫面', false], ['minimax', '終端畫面', false], ['deepseek', '尚未登入', true], ['grok', '尚未安裝', true]], '有 pi 與模型清單：清單裡只有 minimax → deepseek 尚未登入、minimax 可選')
   const noList = launchVendorCards({ profiles: prof(['claude', 'pi']), cwd_allow: ['D:/work'] })
   assert.deepEqual(brief(noList).filter(([id]) => id === 'deepseek' || id === 'minimax'), [['deepseek', '', true], ['minimax', '', true]], '有 pi 但那台沒回報模型清單：不知道有沒有登入，不標尚未登入；開不了，反灰並寫原因（#6596）')
-  assert.ok(noList.filter(c => c.viaPiOnly).every(c => c.why === PI_REMOTE_NO_LIST))
+  assert.ok(noList.filter(c => c.viaPiOnly).every(c => c.why === words('launch.pi_no_list')))
   const out = loggedOutFromStates({ claude: STATE.LOGGED_OUT, grok: STATE.INSTALLED_LOGGED_OUT, gemini: STATE.LOGGED_OUT })
   assert.deepEqual(brief(launchVendorCards({ profiles: prof(['claude', 'gemini', 'grok']), cwd_allow: ['D:/work'] }, { loggedOut: out })).slice(0, 3), [['gemini', '無終端畫面', false], ['claude', '尚未登入', true], ['grok', '尚未登入', true]], '帳號回報確定 Grok、Claude 沒登入：標尚未登入；回報裡的 Gemini 不標')
   const custom = launchVendorCards({ profiles: [...prof(['claude']), { id: 'my-tool', mode: 'background' }], cwd_allow: ['D:/work'] }).find(c => c.id === 'my-tool')

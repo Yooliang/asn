@@ -4,7 +4,8 @@ import { nextTick, reactive, watch } from 'vue'
 import { closeChatTab, openChatTab } from '../../ui/lib/roster/ctabs.mjs'
 import { panelItem, panelTabId, panelTitle } from '../../ui/lib/settings/panels.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
-import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
+import { lift } from '../helpers/lift.mjs'
+import { codexHere, createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { GUIDE_VENDORS, guideRows, localVendorStates } from '../../ui/lib/device/new-computer-guide.mjs'
 import { rosterView, unreportedLogins } from '../../ui/lib/account/account-roster.mjs'
 import { normalizeCatKey } from '../../ui/lib/settings/settings-cats.mjs'
@@ -16,20 +17,13 @@ function setup() {
   const api = { list: async () => [], current: async () => null, grokList: async () => [], codexCurrent: async () => login, modReport: async () => null, loginFailed: async () => false, quotaState: async () => null }
   return { accounts: createAccountsUi({ api, reactive: x => x, log: () => {}, rosterOn: false }), signIn: () => { login = { email: 'me@example.com' } } }
 }
-const lift = (file, from, to, deps) => {
-  const src = jsSource(file)
-  const at = src.indexOf(from)
-  assert.ok(at > 0, from)
-  const body = src.slice(at, src.indexOf(to, at) + to.length)
-  return new Function(...Object.keys(deps), `${body}; return ${from.match(/const (\w+)/)[1]}`)(...Object.values(deps))
-}
 
 test('#7176 引導卡「重新檢查」：Codex 登入好就變成「開一個視窗」，查完按鈕才恢復', async () => {
   const { accounts, signIn } = setup()
   await accounts.refresh()
   assert.equal(codexRow(accounts.state.codex).action, 'login')
   const guideRechecking = { value: false }, seen = []
-  const guideRecheck = lift('ui/pages/list/use-devices-voice.mjs', 'const guideRecheck = async () => {', '= false } }', { guideRechecking, refreshCliTools: async () => { seen.push(guideRechecking.value) }, accounts })
+  const guideRecheck = lift('ui/pages/list/use-devices-voice.mjs', 'const guideRecheck = async () => {', '= false } }', { guideRechecking, refreshCliTools: async () => { seen.push(guideRechecking.value) }, refreshCliStatus: async () => {}, accounts })
   signIn()
   await guideRecheck()
   assert.deepEqual(seen, [true])
@@ -101,7 +95,7 @@ test('#7176 引導卡「重新檢查」：Claude 登入好、還沒進帳號庫�
   let login = null
   const api = { list: async () => [], current: async () => login, grokList: async () => [], codexCurrent: async () => null, modReport: async () => null, loginFailed: async () => false, quotaState: async () => null }
   const accounts = createAccountsUi({ api, reactive: x => x, log: () => {}, rosterOn: false })
-  const guideStates = lift('ui/pages/list/use-devices-voice.mjs', 'const guideStates = computed(', '\n    }))', { computed: fn => fn, localVendorStates, cliTools: { value: { claude: {} } }, acctReady: { value: true }, GUIDE_VENDORS, cliInstalled: () => true, accounts, codexLine: () => '' })
+  const guideStates = lift('ui/pages/list/use-devices-voice.mjs', 'const guideStates = computed(', '\n    }))', { computed: fn => fn, localVendorStates, cliTools: { value: { claude: {} } }, acctReady: { value: true }, GUIDE_VENDORS, cliInstalled: () => true, accounts, codexSelf: { value: codexHere(null) }, cliStatus: { value: {} }, cliStatusBusy: { value: false } })
   const action = () => guideRows({ states: guideStates() }).find(r => r.key === 'claude').action
   await accounts.refresh()
   assert.equal(action(), 'login')
