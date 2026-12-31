@@ -676,7 +676,7 @@ use self::watch::BACKGROUND_PARTNER_POLL_SECS;
 pub use self::watch::{BG_NONE, BG_UNKNOWN, background_partners_cached};
 #[allow(unused_imports)]
 #[cfg(all(test, term_host))]
-pub use self::watch::{live_for_test};
+pub use self::watch::{files_of, live_for_test};
 #[allow(unused_imports)]
 #[cfg(term_host)]
 pub use self::watch::{LiveTerms, live};
