@@ -145,7 +145,7 @@ export function modelState(source, vendorId, ctx = {}) {
     if (dropped) console.info('[型號清單]', vendorId, `有 ${dropped} 筆格式不正確，已略過`)
     if (narrowed) console.info(`[型號清單] ${vendorId} 有 ${narrowed} 筆因切換模型的格式限制先不列出`)
     if (!models.length) return unavailable(failNote('ok', label, where))
-    const hint = entry.partial !== true ? '' : where === 'local' ? PARTIAL_LIST_NOTE : t('models.partial_elsewhere')
+    const hint = entry.partial !== true ? '' : where === 'local' ? PARTIAL_LIST_NOTE : t('launch.model_list_partial')
     if (entry.stale === true) {
       console.info('[型號清單]', vendorId, '沿用上次的清單', code)
       return result('stale', models, staleNote(entry.age_s), true, hint)
