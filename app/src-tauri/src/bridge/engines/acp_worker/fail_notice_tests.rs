@@ -103,6 +103,11 @@ async fn _9199_grok_重新登入以後_不用先寄信_名單自己恢復() {
     w.maybe_revive();
     assert_eq!(w.status(), "idle");
 
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    w.apply_failure(WorkerError::new("auth", "401"), None);
+    w.maybe_revive();
+    assert_eq!(w.status(), "login-required", "又失效一次，要等新的登入");
+
     w.apply_failure(WorkerError::new("quota", "429"), None);
     grok_login(home.path(), IN);
     w.maybe_revive();

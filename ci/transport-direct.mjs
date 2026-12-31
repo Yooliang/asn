@@ -1,16 +1,3 @@
-// 電腦直送 transport 的掃描（#3185 階段 4-5）：app/ui 內有哪些檔、直接用了 core/tauri.mjs 的 transport 的哪些方法、各幾處。純 node。
-// 用法：
-//   node ci/transport-direct.mjs            列出現況（每個檔每個方法幾處）
-//   node ci/transport-direct.mjs --update   把基準縮成「基準 ∩ 現況」：只會減少次數或刪鍵，絕不會加
-// 守門在 test/ui/transport-direct-guard.test.mjs：次數增加、新檔、新方法都紅；基準有但現況已少也紅（要求 --update）。
-//
-// 掃描規則：
-//  1. 範圍＝app/ui 底下的 .mjs／.js／.html，排除 lib/core/tauri.mjs 自己與 shells/（那裡本來就是挑傳輸的地方）。先去掉註解。
-//  2. .mjs／.js 只收「import 行含 transport、來源是 tauri.mjs」的檔（可寫 transport as 別名）；.html 全收。
-//  3. 計數：單字 transport（或別名）後面接 .方法、?.方法 記到那個方法；沒接方法的（傳參數、放進物件、解構、指派給別名）記到 (bare)。
-//     import 行本身不算；ops-transport.mjs 這類名字裡帶 transport 的不算（單字邊界前不准是 - 字母數字 . ' /）。
-//  4. 額外紅燈：import * as、動態 import()、export … from 取得 tauri.mjs 的 transport（現在 0 處，要求維持 0）。
-// 已知盲點（守不到）：const t = transport 之後的 t.xxx（那一行算一個 bare，所以多一個別名仍會紅）、transport 交給 lib 之後在 lib 裡的呼叫、不經 transport 直接 invoke(…)。
 import fs from 'node:fs'
 import path from 'node:path'
 import { stripHtmlComments, stripSlashComments } from '../app/test/helpers/name-key-strip.mjs'
@@ -20,6 +7,7 @@ import { isMainScript, root, uiDir } from '../build/lib/root.mjs'
 export const BASELINE = path.join(root, 'test', 'golden', 'transport-direct-baseline.json')
 export const BARE = '(bare)'
 export const UPDATE_CMD = 'node ../ci/transport-direct.mjs --update'
+export const DIRECT_NAMES = Object.freeze(['mailTransport', 'desktopExtras'])
 const NOTE = '電腦直送 transport 的點：檔案 → 方法 → 處數。只准減少；新增請改走 transportsFor 的組，不准加進基準。重新產生（只減不增）：' + UPDATE_CMD
 
 export const stripComments = (text, isHtml = false) => isHtml
@@ -33,22 +21,21 @@ const FORBIDDEN = [
   [/\bexport\s*(?:\{[^}]*\}|\*)\s*from\s*['"][^'"]*\btauri\.mjs['"]/, 'export … from tauri.mjs（中介再匯出）'],
 ]
 
-/** 一份檔案內容的直送處數：{ 方法: 次數 }（沒用到回 {}）；relPath 只用來判斷是不是 .html */
+const NAMED = new RegExp(String.raw`(?<![\w$])(${DIRECT_NAMES.join('|')})(?![\w$])(?:\s+as\s+([\w$]+))?`, 'g')
+
 export function countDirect(text, relPath = 'x.mjs') {
   const isHtml = /\.html$/.test(relPath)
   const src = stripComments(text, isHtml)
-  let alias = 'transport'
+  const names = isHtml ? ['transport', ...DIRECT_NAMES] : []
   const spans = []
-  let imported = false
   for (const m of src.matchAll(IMPORT_RE)) {
-    const mm = /\btransport\b(?:\s+as\s+(\w+))?/.exec(m[1])
-    if (!mm) continue
-    imported = true
-    alias = mm[1] || 'transport'
+    const found = [...m[1].matchAll(NAMED)].map(x => x[2] || x[1])
+    if (!found.length) continue
+    names.push(...found)
     spans.push([m.index, m.index + m[0].length])
   }
-  if (!imported && !isHtml) return {}
-  const re = new RegExp(String.raw`(?<![-\w.'/$])${alias}\b(?:\s*\??\.\s*(\w+))?`, 'g')
+  if (!names.length) return {}
+  const re = new RegExp(String.raw`(?<![-\w'/$]|(?<!\.\.)\.)(?:${names.map(n => n.replaceAll('$', '\\$')).join('|')})(?![\w$])(?:\s*\??\.\s*(\w+))?`, 'g')
   const out = {}
   for (const m of src.matchAll(re)) {
     if (spans.some(([a, b]) => m.index >= a && m.index < b)) continue
@@ -58,7 +45,6 @@ export function countDirect(text, relPath = 'x.mjs') {
   return out
 }
 
-/** 禁止的拿法（import * as、動態 import、再匯出）命中的說明；沒有回 [] */
 export function forbiddenUses(text) {
   const src = stripComments(text)
   return FORBIDDEN.filter(([re]) => re.test(src)).map(([, what]) => what)

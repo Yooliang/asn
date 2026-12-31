@@ -32,6 +32,14 @@ async fn _9199_重新登入以後_不用寄信也不用重開_名單自己恢復
     std::fs::write(d.path().join("codex-home/auth.json"), "{\"new\":1}").unwrap();
     assert_ne!(status(&e).await, "login-required");
     assert_eq!(starts(&cx), 2);
+    let running = || std::fs::read_to_string(d.path().join("engine.pids")).unwrap_or_default().lines().count();
+    for _ in 0..200 {
+        if running() == 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(running(), 1, "換掉的那支 Codex 要關掉");
 }
 
 #[tokio::test]
