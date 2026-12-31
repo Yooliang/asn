@@ -262,8 +262,11 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
             mark_replied(&id.work_dir, &o.id, now);
             super::ledger_cmd::answered(env, &id.node, &me, &o.id, io);
         }
-        if let Some((node, agent)) = talk.sender() {
+        for (node, agent) in talk.senders() {
             mark_sent(&id.work_dir, &me.name, node, agent, now);
+        }
+        if talk.unread && origin.is_none() {
+            io.errln(&crate::i18n::text("zh-Hant", "send.pair_still_nagged", &[]));
         }
         let seq = r.get("seq").and_then(Value::as_u64).filter(|n| *n > 0).map(|n| format!(" seq={n}")).unwrap_or_default();
         io.outln(&format!("sent id={} room={room}{seq} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));

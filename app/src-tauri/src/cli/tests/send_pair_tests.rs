@@ -40,14 +40,18 @@ fn window(url: &str) -> Fx {
 }
 
 fn with_ledger(url: &str) -> Fx {
+    let same = json!({ "from_node": "W", "from_agent": "W-政策" });
+    ledger_from(url, [same.clone(), same])
+}
+
+fn ledger_from(url: &str, from: [Value; 2]) -> Fx {
     let f = window(url);
     let seat = format!("p:{ME}");
     let w = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     let book = json!({ "room": ROOM });
     let ok = |v: Value| assert_eq!(v["ok"], true, "{v}");
     ok(ledger_sync(&w, &book, &json!({ "kind": "pair", "members": [{ "id": seat, "visible_from_seq": 0 }] }), 1));
-    let from = json!({ "from_node": "W", "from_agent": "W-政策" });
-    let views: Vec<Value> = (1..=2).map(|n| json!({ "seq": n, "at": "2026-12-24T00:00:00Z", "from": "p:x", "from_name": "W-政策", "body": "內文", "legacy_id": letter(n), "for_me": true, "letter": from })).collect();
+    let views: Vec<Value> = (1..=2).map(|n| json!({ "seq": n, "at": "2026-12-24T00:00:00Z", "from": "p:x", "from_name": "W-政策", "body": "內文", "legacy_id": letter(n), "for_me": true, "letter": from[n as usize - 1] })).collect();
     ok(ledger_accept(&w, &book, &json!({ "views": { seat: views }, "since": 0, "seen_from": 0, "last_seq": 2, "full": false })));
     f
 }
@@ -58,8 +62,12 @@ fn events(f: &Fx) -> Vec<Value> {
 }
 
 fn deliver(f: &Fx, n: u64) {
+    deliver_from(f, n, ("W", "W-政策"));
+}
+
+fn deliver_from(f: &Fx, n: u64, from: (&str, &str)) {
     use crate::bridge::core::marks::{write_delivered, Delivered};
-    let d = Delivered { target: "T-視窗甲".into(), target_id: Some(ME.parse().unwrap()), from_node: "W".into(), from_agent: "W-政策".into(), t0: 1000 };
+    let d = Delivered { target: "T-視窗甲".into(), target_id: Some(ME.parse().unwrap()), from_node: from.0.into(), from_agent: from.1.into(), t0: 1000 };
     write_delivered(&f.work(), &letter(n), &d).unwrap();
 }
 
@@ -114,6 +122,38 @@ fn _9410_沒說回哪一封_同一位寄來的信也算回過_跟_to_一樣() {
     let to = with_ledger(&b.url());
     crate::cli::send::mark_sent(&to.work(), "T-視窗甲", "W", "W-政策", 1);
     assert_eq!(read_dir_names(&f.work().join("sent")), read_dir_names(&to.work().join("sent")), "記號檔名跟 --to 寄的同一個");
+}
+
+#[test]
+fn _9410_本人從兩台設備各寄一封_回一次兩封都算回過() {
+    const PERSON: &str = "u:0123456789ab";
+    let b = server();
+    let f = ledger_from(&b.url(), [json!({ "from_node": "PHN", "from_agent": PERSON }), json!({ "from_node": "PC", "from_agent": PERSON })]);
+    deliver_from(&f, 1, ("PHN", PERSON));
+    deliver_from(&f, 2, ("PC", PERSON));
+    assert_eq!(go(&f.env, &["send", "--room", ROOM, "--body", "都收到", "--no-reply"], "").0, 0);
+    assert_eq!(answers(&f), ["已回", "已回"]);
+}
+
+#[test]
+fn _9410_帳本壞掉_照樣寄出但講明之前的信可能還會催_有說回哪一封就不講() {
+    let b = server();
+    let f = with_ledger(&b.url());
+    std::fs::write(f.env.person_home("ledger").join("ledger").join("rooms").join(format!("{ROOM}.state.json")), "{壞掉").unwrap();
+    let (c, out, err) = go(&f.env, &["send", "--room", ROOM, "--body", "都收到", "--no-reply"], "");
+    assert!(c == 0 && out.starts_with("sent id=") && err.contains("可能還會提醒你回"), "{c} {out} {err}");
+    let (c, _, err) = go(&f.env, &["send", "--room", ROOM, "--body", "回你", "--no-reply", "--reply-to", "2"], "");
+    assert!(c == 0 && !err.contains("可能還會提醒你回"), "{c} {err}");
+    assert_eq!((b.of("room_read").len(), read_dir_names(&f.work().join("replied"))), (1, vec![letter(2)]));
+}
+
+#[test]
+fn _9410_查要回的那一封時後台沒回應_講明沒有寄出() {
+    let b = Fake::start(|req, _| if req.action() == "room_read" { Resp::json(500, json!({})) } else { Resp::ok(json!({ "seq": 9 })) });
+    let f = with_ledger(&b.url());
+    let (c, _, err) = go(&f.env, &["send", "--room", ROOM, "--body", "回你", "--no-reply", "--reply-to", "3"], "");
+    assert!(c != 0 && err.contains("還沒查到要回的那一封，信沒有寄出"), "{c} {err}");
+    assert!(b.of("room_post").is_empty() && !f.work().join("replied").exists() && read_dir_names(&f.work().join("unsure")).is_empty());
 }
 
 #[test]

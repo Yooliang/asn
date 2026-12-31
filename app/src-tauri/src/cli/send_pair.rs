@@ -5,7 +5,7 @@ use crate::attach::is_uuid;
 use crate::i18n;
 use crate::ledger_desk::ledger_letters_in;
 use crate::ledger_files::Ledger;
-use crate::relay::Relay;
+use crate::relay::{is_person_alias, Relay};
 use serde_json::{json, Value};
 
 const LANG: &str = "zh-Hant";
@@ -49,6 +49,7 @@ impl Origin {
 pub(super) struct Talk {
     room: String,
     letters: Vec<Value>,
+    pub(super) unread: bool,
 }
 
 impl Talk {
@@ -59,7 +60,7 @@ impl Talk {
             elog!("asn-cli send: ledger room={room} not readable, asking the server instead: {why}");
         }
         let mine = |l: &&Value| l["member"] == member.as_str();
-        Talk { room: room.to_string(), letters: got["letters"].as_array().into_iter().flatten().filter(mine).cloned().collect() }
+        Talk { room: room.to_string(), letters: got["letters"].as_array().into_iter().flatten().filter(mine).cloned().collect(), unread: got["error"].is_string() }
     }
 
     pub(super) async fn find(&self, rl: &Relay, me: &Caller, said: &Said) -> R<Origin> {
@@ -71,20 +72,24 @@ impl Talk {
             Said::Seq(n) => (ask["since"], ask["limit"]) = (json!(n - 1), json!(1)),
             Said::Id(_) => (ask["tail"], ask["limit"]) = (json!(true), json!(LOOK_BACK)),
         }
-        let got = rl.api("room_read", Some(ask)).await.map_err(refused)?;
+        let got = rl.api("room_read", Some(ask)).await.map_err(|e| if gone(&e) { refused(e) } else { super::caller::backend_and(e, &i18n::text(LANG, "send.pair_not_checked", &[])) })?;
         let found = got["messages"].as_array().into_iter().flatten().filter_map(|m| Origin::of(&m["seq"], m)).find(|o| o.is(said));
         found.ok_or_else(|| Fail::new(3, i18n::text(LANG, "send.pair_no_letter", &[])))
     }
 
-    pub(super) fn sender(&self) -> Option<(&str, &str)> {
-        let from = &self.letters.last()?["own"]["letter"];
-        Some((from["from_node"].as_str()?, from["from_agent"].as_str().unwrap_or("")))
+    pub(super) fn senders(&self) -> std::collections::BTreeSet<(&str, &str)> {
+        let from = self.letters.iter().map(|l| &l["own"]["letter"]);
+        from.filter_map(|w| Some((w["from_node"].as_str()?, w["from_agent"].as_str().unwrap_or("")))).map(|(node, agent)| if is_person_alias(agent) { (agent, "") } else { (node, agent) }).collect()
     }
 }
 
+fn gone(e: &str) -> bool {
+    matches!(http_status(e), Some(403 | 404)) && (e.contains("not_member") || e.contains("not_found"))
+}
+
 pub(super) fn refused(e: String) -> Fail {
-    match http_status(&e) {
-        Some(403 | 404) if e.contains("not_member") || e.contains("not_found") => Fail::new(3, i18n::text(LANG, "send.pair_not_member", &[])),
-        _ => super::caller::backend(e),
+    if gone(&e) {
+        return Fail::new(3, i18n::text(LANG, "send.pair_not_member", &[]));
     }
+    super::caller::backend(e)
 }
