@@ -12,22 +12,21 @@
 use super::seen::session_key;
 use std::collections::HashMap;
 
-/// pid → (父 pid, 程式名)；跟 cli/env.rs 的 `ProcTable` 是同一個型別（那個模組不對外，這裡不用它）
 pub type ProcTable = HashMap<u32, (u32, String)>;
 
-/// 往上最多找幾層（沿用 cli/caller.rs 的父行程鏈上限）
 pub const MAX_HOPS: usize = 40;
 
-/// 殼層名字（小寫、去掉 .exe 之後）
 const SHELLS: [&str; 7] = ["cmd", "sh", "bash", "zsh", "dash", "powershell", "pwsh"];
 
-fn base(name: &str) -> String {
+pub fn base(name: &str) -> String {
     let n = name.to_ascii_lowercase();
     n.strip_suffix(".exe").map(String::from).unwrap_or(n)
 }
 
-/// 這個行程的 agy 視窗代號：找不到（鏈斷掉、遇到別的行程、層數超過、取不到啟動時間）回 None。
-/// `started`＝行程啟動時間（毫秒，Linux 只到秒）；`self_pid`＝asn-cli 自己的 pid。
+pub fn is_shell(exe: &str) -> bool {
+    SHELLS.contains(&base(exe).as_str())
+}
+
 pub fn agy_key(self_pid: u32, table: &ProcTable, started: &dyn Fn(u32) -> Option<u64>) -> Option<String> {
     let mut pid = table.get(&self_pid)?.0;
     for _ in 0..MAX_HOPS {
@@ -35,12 +34,11 @@ pub fn agy_key(self_pid: u32, table: &ProcTable, started: &dyn Fn(u32) -> Option
             return None;
         }
         let (ppid, name) = table.get(&pid)?;
-        let n = base(name);
-        if n == "agy" {
+        if base(name) == "agy" {
             let st = started(pid)?;
             return Some(session_key(&format!("agy-process:{pid}:{st}")));
         }
-        if !SHELLS.contains(&n.as_str()) {
+        if !is_shell(name) {
             return None;
         }
         pid = *ppid;

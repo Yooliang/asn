@@ -102,6 +102,16 @@ export function parseCreate(b: Json): PermCreate | null {
   return { window_name: nameOk ? name : null, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen, ...(partner ? { partner_id: partner } : {}), ...(launchId ? { launch_id: launchId } : {}), ...(askKind ? { ask_kind: askKind } : {}), ...(isCode ? { login_url: b.login_url, req_pub: b.req_pub } : {}) };
 }
 
+type Marks = { typed: { n: number; label: string }[]; tells: number[] };
+
+export function parseMarks(b: Json): Marks | null {
+  const list = <T>(v: unknown): T[] => Array.isArray(v) ? v.slice(0, OPTIONS_MAX) : [];
+  const isN = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= OPTIONS_MAX + 1;
+  const typed = list<Json>(b?.options_typed).filter((o) => isN(o?.n) && typeof o.label === "string" && o.label.trim().length > 0).map((o) => ({ n: o.n, label: o.label.replace(/\p{Cc}/gu, " ").slice(0, LABEL_MAX) }));
+  const tells = list<unknown>(b?.tells_after).filter(isN);
+  return typed.length || tells.length ? { typed, tells } : null;
+}
+
 const PLAIN_MAX = 200;
 const OPTION_PLAIN_MAX = 80;
 const plainOf = (v: unknown, max: number): string | null => typeof v === "string" && v.trim().length > 0 && v.length <= max && !NOT_ONE_LINE.test(v) ? v : null;
@@ -135,6 +145,8 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
       ...(c.login_url ? { p_login_url: c.login_url, p_req_pub: c.req_pub } : {}),
     });
     if (isReply(r)) return r;
+    const marks = parseMarks(params);
+    if (marks && typeof r.data.id === "string") await callQuiet(deps, "asn_relay_perm_req_marks", { p_node: me.id, p_id: r.data.id, p_hash: c.hash, p_marks: marks });
     const topics = Array.isArray(r.data.bell_topics) ? r.data.bell_topics.filter((t: unknown) => typeof t === "string") : [];
     await Promise.all(topics.map((t: string) => deps.ring(t)));
     const quiet = params?.quiet === true;
