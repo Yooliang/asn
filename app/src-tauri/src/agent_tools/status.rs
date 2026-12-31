@@ -8,9 +8,7 @@ use std::time::{Duration, Instant};
 
 /// 查到的最新版記這麼久（只在使用者按「重新檢查」時略過）
 pub const LATEST_TTL: Duration = Duration::from_secs(6 * 3600);
-/// 查失敗的結果只記這麼短（退避：不讓每次開設定頁都重打一次壞掉的網址；「重新檢查」一樣略過）
 pub const LATEST_FAIL_TTL: Duration = Duration::from_secs(60);
-/// 問登入狀態最多等這麼久
 pub(super) const LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

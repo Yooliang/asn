@@ -35,7 +35,6 @@ pub use minimax::{MiniMax, MINIMAX_HOSTS};
 #[cfg(test)]
 pub use minimax::tests::for_real as minimax_for_real;
 
-/// 字串用完就盡力清成零（`String` 換成位元組不會重新配置，清的就是原本那塊）
 fn wipe(s: String) {
     let mut b = s.into_bytes();
     for x in b.iter_mut() {
