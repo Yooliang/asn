@@ -36,7 +36,7 @@ test('#1920 後台的手機推播和 LINE 推播各只有一支檔對外送，�
 
 test('#1920 掃描器沒瞎：每一條在該出現的檔都找得到，掃的地方也都有檔', () => {
   for (const r of RULES) for (const file of r.only) assert.match(real[file] ?? '', r.find, `${file} 找不到「${r.what}」：檔案搬家或換寫法了，這支守門要跟著改`)
-  for (const place of PLACES) assert.ok(Object.keys(real).some(f => f.startsWith(`${place}/`)), place)
+  for (const place of ['supabase/functions', 'supabase/migrations', 'supabase/oneoff', 'cloudflare', 'shared']) assert.ok(Object.keys(real).some(f => f.startsWith(`${place}/`)), place)
 })
 
 test('#1920 還原驗證（假資料）：另外寫一份就點名是哪個檔、該走哪裡', () => {
