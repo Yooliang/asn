@@ -30,6 +30,7 @@ mod recv_print_8735_tests;
 mod recv_tests;
 mod replied_tests;
 mod room_ledger_l13_tests;
+mod pair_rooms_tests;
 mod room_missing_tests;
 mod room_tests;
 mod secret_blip_tests;
