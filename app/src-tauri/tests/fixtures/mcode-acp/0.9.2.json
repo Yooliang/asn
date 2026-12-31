@@ -1,0 +1,965 @@
+{
+ "_": "MiniMax Code 0.9.2（npm @minimax-ai/code）mcode acp 的實際回應，2026-12-27 在 Linux 錄的。模型接本機假的服務，沒有登入 MiniMax 帳號。session_list_odd 是把真的那則錯誤改了代碼。",
+ "initialize": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+   "protocolVersion": 1,
+   "agentCapabilities": {
+    "loadSession": true,
+    "mcpCapabilities": {
+     "http": true,
+     "sse": true
+    },
+    "promptCapabilities": {
+     "image": true,
+     "audio": false,
+     "embeddedContext": false
+    },
+    "sessionCapabilities": {
+     "list": {},
+     "fork": {},
+     "resume": {},
+     "close": {}
+    }
+   },
+   "agentInfo": {
+    "name": "minimax-code",
+    "title": "MiniMax Code",
+    "version": "0.9.2"
+   },
+   "_meta": {
+    "minimax-code/profile": "default",
+    "promptQueueing": {
+     "supported": true
+    },
+    "sideQuestion": {
+     "supported": true
+    },
+    "minimax-code/extensions": {
+     "version": 1,
+     "methods": [
+      "session/activate",
+      "mcode/session/activate",
+      "mcode/session/steer",
+      "mcode/session/btw",
+      "mcode/session/queue/list",
+      "mcode/session/queue/enqueue",
+      "mcode/session/queue/update",
+      "mcode/session/queue/delete",
+      "mcode/session/queue/steer",
+      "mcode/session/goal/get",
+      "mcode/session/goal/create",
+      "mcode/session/goal/patch",
+      "mcode/session/goal/clear",
+      "mcode/session/delegation/get",
+      "mcode/session/delegation/stop",
+      "mcode/session/delegation/message",
+      "mcode/session/delegation/transcript"
+     ],
+     "notifications": [
+      "mcode/session/current_session_update",
+      "mcode/session/queue_update",
+      "mcode/session/goal_update",
+      "mcode/session/delegation_update"
+     ]
+    }
+   }
+  }
+ },
+ "session_list_logged_out": {
+  "jsonrpc": "2.0",
+  "id": 2,
+  "error": {
+   "code": -32000,
+   "message": "Authentication required: Run `mcode login` and try again."
+  }
+ },
+ "session_new_logged_out": {
+  "jsonrpc": "2.0",
+  "id": 3,
+  "error": {
+   "code": -32000,
+   "message": "Authentication required: Run `mcode login` and try again."
+  }
+ },
+ "session_list_logged_in": {
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+   "sessions": []
+  }
+ },
+ "session_new": {
+  "jsonrpc": "2.0",
+  "id": 3,
+  "result": {
+   "sessionId": "mvs_0e4ca46aa6974ce9bbebfb774bf9f3a9",
+   "modes": {
+    "currentModeId": "default",
+    "availableModes": [
+     {
+      "id": "default",
+      "name": "Default",
+      "description": "Work normally with the configured tools and permission policy."
+     },
+     {
+      "id": "plan",
+      "name": "Plan",
+      "description": "Research and prepare an implementation plan before making changes."
+     }
+    ]
+   },
+   "models": {
+    "currentModelId": "custom_provider:fake/fake-1",
+    "availableModels": [
+     {
+      "modelId": "minimax/MiniMax-M4",
+      "name": "M4",
+      "description": "MiniMax · efforts: default/low/medium/high/xhigh/max",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M4",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 400000,
+        "contextWindowOptions": [
+         400000,
+         1000000
+        ],
+        "contextWindowOptionHints": {
+         "1000000": "higher_usage"
+        },
+        "thinking": {
+         "mode": "forced_on",
+         "defaultEffort": "default",
+         "effortOptions": [
+          "default",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "modelId": "minimax/MiniMax-M3#none-thinking",
+      "name": "MiniMax-M3",
+      "description": "MiniMax",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3",
+        "providerName": "MiniMax",
+        "variant": "",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "contextWindowOptionHints": {
+         "1000000": "higher_usage"
+        },
+        "thinking": {
+         "mode": "switchable"
+        }
+       }
+      }
+     },
+     {
+      "modelId": "minimax/MiniMax-M3#thinking",
+      "name": "MiniMax-M3 · thinking",
+      "description": "MiniMax",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "contextWindowOptionHints": {
+         "1000000": "higher_usage"
+        },
+        "thinking": {
+         "mode": "switchable"
+        }
+       }
+      }
+     },
+     {
+      "modelId": "minimax/MiniMax-M3.1-Flash",
+      "name": "M3.1-Flash",
+      "description": "MiniMax · efforts: default/low/medium/high/xhigh/max",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3.1-Flash",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "contextWindowOptionHints": {
+         "1000000": "higher_usage"
+        },
+        "thinking": {
+         "mode": "forced_on",
+         "defaultEffort": "default",
+         "effortOptions": [
+          "default",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "modelId": "custom_provider:fake/fake-1",
+      "name": "fake-1",
+      "description": "fake",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "custom_provider:fake",
+        "modelId": "fake-1",
+        "providerName": "fake",
+        "variant": "thinking",
+        "thinking": {
+         "mode": "switchable"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "configOptions": [
+    {
+     "type": "select",
+     "id": "permissionMode",
+     "name": "Permission mode",
+     "description": "Controls how MiniMax Code handles tool permission requests in this process.",
+     "category": "_permission",
+     "currentValue": "auto",
+     "options": [
+      {
+       "value": "default",
+       "name": "Ask"
+      },
+      {
+       "value": "auto",
+       "name": "Auto"
+      },
+      {
+       "value": "bypassPermissions",
+       "name": "Full access"
+      }
+     ],
+     "_meta": {
+      "minimax-code/scope": "process"
+     }
+    },
+    {
+     "type": "select",
+     "id": "model",
+     "name": "Model",
+     "description": "Selects the model used by subsequent turns in this Session.",
+     "category": "model",
+     "currentValue": "custom_provider:fake/fake-1",
+     "options": [
+      {
+       "value": "minimax/MiniMax-M4",
+       "name": "M4",
+       "description": "MiniMax · efforts: default/low/medium/high/xhigh/max",
+       "_meta": {
+        "minimax-code/model": {
+         "providerId": "minimax",
+         "modelId": "MiniMax-M4",
+         "providerName": "MiniMax",
+         "variant": "thinking",
+         "contextLimit": 400000,
+         "contextWindowOptions": [
+          400000,
+          1000000
+         ],
+         "contextWindowOptionHints": {
+          "1000000": "higher_usage"
+         },
+         "thinking": {
+          "mode": "forced_on",
+          "defaultEffort": "default",
+          "effortOptions": [
+           "default",
+           "low",
+           "medium",
+           "high",
+           "xhigh",
+           "max"
+          ]
+         }
+        }
+       }
+      },
+      {
+       "value": "minimax/MiniMax-M3#none-thinking",
+       "name": "MiniMax-M3",
+       "description": "MiniMax",
+       "_meta": {
+        "minimax-code/model": {
+         "providerId": "minimax",
+         "modelId": "MiniMax-M3",
+         "providerName": "MiniMax",
+         "variant": "",
+         "contextLimit": 512000,
+         "contextWindowOptions": [
+          512000,
+          1000000
+         ],
+         "contextWindowOptionHints": {
+          "1000000": "higher_usage"
+         },
+         "thinking": {
+          "mode": "switchable"
+         }
+        }
+       }
+      },
+      {
+       "value": "minimax/MiniMax-M3#thinking",
+       "name": "MiniMax-M3 · thinking",
+       "description": "MiniMax",
+       "_meta": {
+        "minimax-code/model": {
+         "providerId": "minimax",
+         "modelId": "MiniMax-M3",
+         "providerName": "MiniMax",
+         "variant": "thinking",
+         "contextLimit": 512000,
+         "contextWindowOptions": [
+          512000,
+          1000000
+         ],
+         "contextWindowOptionHints": {
+          "1000000": "higher_usage"
+         },
+         "thinking": {
+          "mode": "switchable"
+         }
+        }
+       }
+      },
+      {
+       "value": "minimax/MiniMax-M3.1-Flash",
+       "name": "M3.1-Flash",
+       "description": "MiniMax · efforts: default/low/medium/high/xhigh/max",
+       "_meta": {
+        "minimax-code/model": {
+         "providerId": "minimax",
+         "modelId": "MiniMax-M3.1-Flash",
+         "providerName": "MiniMax",
+         "variant": "thinking",
+         "contextLimit": 512000,
+         "contextWindowOptions": [
+          512000,
+          1000000
+         ],
+         "contextWindowOptionHints": {
+          "1000000": "higher_usage"
+         },
+         "thinking": {
+          "mode": "forced_on",
+          "defaultEffort": "default",
+          "effortOptions": [
+           "default",
+           "low",
+           "medium",
+           "high",
+           "xhigh",
+           "max"
+          ]
+         }
+        }
+       }
+      },
+      {
+       "value": "custom_provider:fake/fake-1",
+       "name": "fake-1",
+       "description": "fake",
+       "_meta": {
+        "minimax-code/model": {
+         "providerId": "custom_provider:fake",
+         "modelId": "fake-1",
+         "providerName": "fake",
+         "variant": "thinking",
+         "thinking": {
+          "mode": "switchable"
+         }
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "permission_write": {
+  "jsonrpc": "2.0",
+  "id": 0,
+  "method": "session/request_permission",
+  "params": {
+   "sessionId": "mvs_0e4ca46aa6974ce9bbebfb774bf9f3a9",
+   "toolCall": {
+    "toolCallId": "perm_b1f585ce9ec940e3bebe55b65f8f7384",
+    "title": "PTC: t",
+    "name": "write",
+    "kind": "edit",
+    "status": "pending",
+    "rawInput": {
+     "path": "/opt/mcout/b.txt",
+     "content": "x"
+    },
+    "locations": [
+     {
+      "path": "/opt/mcout/b.txt"
+     }
+    ]
+   },
+   "options": [
+    {
+     "optionId": "allow-once",
+     "name": "Allow once",
+     "kind": "allow_once"
+    },
+    {
+     "optionId": "allow-always",
+     "name": "Always allow",
+     "kind": "allow_always"
+    },
+    {
+     "optionId": "deny",
+     "name": "Deny",
+     "kind": "reject_once"
+    }
+   ]
+  }
+ },
+ "permission_read": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "session/request_permission",
+  "params": {
+   "sessionId": "mvs_0e4ca46aa6974ce9bbebfb774bf9f3a9",
+   "toolCall": {
+    "toolCallId": "perm_a13db591369e4eb68568f5b38becc3dd",
+    "title": "PTC: t",
+    "name": "read",
+    "kind": "read",
+    "status": "pending",
+    "rawInput": {
+     "path": "/etc/hostname"
+    },
+    "locations": [
+     {
+      "path": "/etc/hostname"
+     }
+    ]
+   },
+   "options": [
+    {
+     "optionId": "allow-once",
+     "name": "Allow once",
+     "kind": "allow_once"
+    },
+    {
+     "optionId": "allow-always",
+     "name": "Always allow",
+     "kind": "allow_always"
+    },
+    {
+     "optionId": "deny",
+     "name": "Deny",
+     "kind": "reject_once"
+    }
+   ]
+  }
+ },
+ "permission_execute": {
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "session/request_permission",
+  "params": {
+   "sessionId": "mvs_0e4ca46aa6974ce9bbebfb774bf9f3a9",
+   "toolCall": {
+    "toolCallId": "perm_3b697147eeb64435a15e9b34588a2027",
+    "title": "PTC: t",
+    "name": "bash",
+    "kind": "execute",
+    "status": "pending",
+    "rawInput": {
+     "command": "git push origin main; curl http://127.0.0.1:9911/models"
+    }
+   },
+   "options": [
+    {
+     "optionId": "allow-once",
+     "name": "Allow once",
+     "kind": "allow_once"
+    },
+    {
+     "optionId": "allow-always",
+     "name": "Always allow",
+     "kind": "allow_always"
+    },
+    {
+     "optionId": "deny",
+     "name": "Deny",
+     "kind": "reject_once"
+    }
+   ]
+  }
+ },
+ "questionnaire": {
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "session/request_permission",
+  "params": {
+   "sessionId": "mvs_0e4ca46aa6974ce9bbebfb774bf9f3a9",
+   "toolCall": {
+    "toolCallId": "ask_e9ee8a829fa3add501fff48e",
+    "title": "要哪個？",
+    "kind": "other",
+    "status": "pending"
+   },
+   "options": [
+    {
+     "optionId": "questionnaire:ask_e9ee8a829fa3add501fff48e:x",
+     "name": "甲",
+     "kind": "allow_once"
+    },
+    {
+     "optionId": "questionnaire:ask_e9ee8a829fa3add501fff48e:y",
+     "name": "乙",
+     "kind": "allow_once"
+    },
+    {
+     "optionId": "questionnaire:ask_e9ee8a829fa3add501fff48e:cancel",
+     "name": "Reply in chat instead",
+     "kind": "reject_once"
+    }
+   ]
+  }
+ },
+ "usage_update": {
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+   "sessionId": "mvs_0e4ca46aa6974ce9bbebfb774bf9f3a9",
+   "update": {
+    "sessionUpdate": "usage_update",
+    "used": 1254,
+    "size": 512000,
+    "cost": {
+     "amount": 0,
+     "currency": "USD"
+    }
+   }
+  }
+ },
+ "session_set_model": {
+  "jsonrpc": "2.0",
+  "id": 8,
+  "result": {
+   "models": {
+    "currentModelId": "minimax/MiniMax-M4",
+    "availableModels": [
+     {
+      "modelId": "minimax/MiniMax-M4",
+      "name": "M4",
+      "description": "MiniMax · efforts: default/low/medium/high/xhigh/max",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M4",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 400000,
+        "contextWindowOptions": [
+         400000,
+         1000000
+        ],
+        "contextWindowOptionHints": {
+         "1000000": "higher_usage"
+        },
+        "thinking": {
+         "mode": "forced_on",
+         "defaultEffort": "default",
+         "effortOptions": [
+          "default",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "modelId": "minimax/MiniMax-M3#none-thinking",
+      "name": "MiniMax-M3",
+      "description": "MiniMax",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3",
+        "providerName": "MiniMax",
+        "variant": "",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "contextWindowOptionHints": {
+         "1000000": "higher_usage"
+        },
+        "thinking": {
+         "mode": "switchable"
+        }
+       }
+      }
+     },
+     {
+      "modelId": "minimax/MiniMax-M3#thinking",
+      "name": "MiniMax-M3 · thinking",
+      "description": "MiniMax",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "contextWindowOptionHints": {
+         "1000000": "higher_usage"
+        },
+        "thinking": {
+         "mode": "switchable"
+        }
+       }
+      }
+     },
+     {
+      "modelId": "minimax/MiniMax-M3.1-Flash",
+      "name": "M3.1-Flash",
+      "description": "MiniMax · efforts: default/low/medium/high/xhigh/max",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3.1-Flash",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "contextWindowOptionHints": {
+         "1000000": "higher_usage"
+        },
+        "thinking": {
+         "mode": "forced_on",
+         "defaultEffort": "default",
+         "effortOptions": [
+          "default",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "modelId": "custom_provider:fake/fake-1",
+      "name": "fake-1",
+      "description": "fake",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "custom_provider:fake",
+        "modelId": "fake-1",
+        "providerName": "fake",
+        "variant": "thinking",
+        "thinking": {
+         "mode": "switchable"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "configOptions": [
+    {
+     "type": "select",
+     "id": "permissionMode",
+     "name": "Permission mode",
+     "description": "Controls how MiniMax Code handles tool permission requests in this process.",
+     "category": "_permission",
+     "currentValue": "auto",
+     "options": [
+      {
+       "value": "default",
+       "name": "Ask"
+      },
+      {
+       "value": "auto",
+       "name": "Auto"
+      },
+      {
+       "value": "bypassPermissions",
+       "name": "Full access"
+      }
+     ],
+     "_meta": {
+      "minimax-code/scope": "process"
+     }
+    },
+    {
+     "type": "select",
+     "id": "model",
+     "name": "Model",
+     "description": "Selects the model used by subsequent turns in this Session.",
+     "category": "model",
+     "currentValue": "minimax/MiniMax-M4",
+     "options": [
+      {
+       "value": "minimax/MiniMax-M4",
+       "name": "M4",
+       "description": "MiniMax · efforts: default/low/medium/high/xhigh/max",
+       "_meta": {
+        "minimax-code/model": {
+         "providerId": "minimax",
+         "modelId": "MiniMax-M4",
+         "providerName": "MiniMax",
+         "variant": "thinking",
+         "contextLimit": 400000,
+         "contextWindowOptions": [
+          400000,
+          1000000
+         ],
+         "contextWindowOptionHints": {
+          "1000000": "higher_usage"
+         },
+         "thinking": {
+          "mode": "forced_on",
+          "defaultEffort": "default",
+          "effortOptions": [
+           "default",
+           "low",
+           "medium",
+           "high",
+           "xhigh",
+           "max"
+          ]
+         }
+        }
+       }
+      },
+      {
+       "value": "minimax/MiniMax-M3#none-thinking",
+       "name": "MiniMax-M3",
+       "description": "MiniMax",
+       "_meta": {
+        "minimax-code/model": {
+         "providerId": "minimax",
+         "modelId": "MiniMax-M3",
+         "providerName": "MiniMax",
+         "variant": "",
+         "contextLimit": 512000,
+         "contextWindowOptions": [
+          512000,
+          1000000
+         ],
+         "contextWindowOptionHints": {
+          "1000000": "higher_usage"
+         },
+         "thinking": {
+          "mode": "switchable"
+         }
+        }
+       }
+      },
+      {
+       "value": "minimax/MiniMax-M3#thinking",
+       "name": "MiniMax-M3 · thinking",
+       "description": "MiniMax",
+       "_meta": {
+        "minimax-code/model": {
+         "providerId": "minimax",
+         "modelId": "MiniMax-M3",
+         "providerName": "MiniMax",
+         "variant": "thinking",
+         "contextLimit": 512000,
+         "contextWindowOptions": [
+          512000,
+          1000000
+         ],
+         "contextWindowOptionHints": {
+          "1000000": "higher_usage"
+         },
+         "thinking": {
+          "mode": "switchable"
+         }
+        }
+       }
+      },
+      {
+       "value": "minimax/MiniMax-M3.1-Flash",
+       "name": "M3.1-Flash",
+       "description": "MiniMax · efforts: default/low/medium/high/xhigh/max",
+       "_meta": {
+        "minimax-code/model": {
+         "providerId": "minimax",
+         "modelId": "MiniMax-M3.1-Flash",
+         "providerName": "MiniMax",
+         "variant": "thinking",
+         "contextLimit": 512000,
+         "contextWindowOptions": [
+          512000,
+          1000000
+         ],
+         "contextWindowOptionHints": {
+          "1000000": "higher_usage"
+         },
+         "thinking": {
+          "mode": "forced_on",
+          "defaultEffort": "default",
+          "effortOptions": [
+           "default",
+           "low",
+           "medium",
+           "high",
+           "xhigh",
+           "max"
+          ]
+         }
+        }
+       }
+      },
+      {
+       "value": "custom_provider:fake/fake-1",
+       "name": "fake-1",
+       "description": "fake",
+       "_meta": {
+        "minimax-code/model": {
+         "providerId": "custom_provider:fake",
+         "modelId": "fake-1",
+         "providerName": "fake",
+         "variant": "thinking",
+         "thinking": {
+          "mode": "switchable"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "type": "select",
+     "id": "thinkingEffort",
+     "name": "Thinking effort",
+     "description": "Controls the reasoning effort for the selected model in this Session.",
+     "category": "thought_level",
+     "currentValue": "default",
+     "options": [
+      {
+       "value": "default",
+       "name": "Default"
+      },
+      {
+       "value": "low",
+       "name": "Low"
+      },
+      {
+       "value": "medium",
+       "name": "Medium"
+      },
+      {
+       "value": "high",
+       "name": "High"
+      },
+      {
+       "value": "xhigh",
+       "name": "Xhigh"
+      },
+      {
+       "value": "max",
+       "name": "Max"
+      }
+     ]
+    },
+    {
+     "type": "select",
+     "id": "contextWindow",
+     "name": "Context window",
+     "description": "Sets the context window for the selected model in this Session.",
+     "category": "model_config",
+     "currentValue": "400000",
+     "options": [
+      {
+       "value": "400000",
+       "name": "400K"
+      },
+      {
+       "value": "1000000",
+       "name": "1M",
+       "description": "Higher usage with this context window."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "session_set_model_bad": {
+  "jsonrpc": "2.0",
+  "id": 9,
+  "error": {
+   "code": -32602,
+   "message": "Invalid params: Model selection is not advertised."
+  }
+ },
+ "prompt_not_synced": {
+  "jsonrpc": "2.0",
+  "id": 10,
+  "error": {
+   "code": -32603,
+   "message": "Internal error: MiniMax Code Runtime failed: LocalModelResolver: managed OAuth bearer is not synced for provider \"minimax\"."
+  }
+ },
+ "session_list_odd": {
+  "jsonrpc": "2.0",
+  "id": 2,
+  "error": {
+   "code": -32603,
+   "message": "Internal error"
+  }
+ }
+}

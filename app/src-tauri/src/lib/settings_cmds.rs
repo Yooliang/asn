@@ -140,13 +140,14 @@ pub(super) fn voice_cfg_set(app: State<'_, App>, cfg: voicecfg::VoiceCfg) -> Res
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) fn quit_app(app: AppHandle) {
-    #[cfg(desktop)] // 自動接回只有電腦版有；launch 模組手機版沒編進去
+    #[cfg(desktop)]
     launch::auto_resume::note_user_quit(&app.state::<App>().work_dir);
-    #[cfg(desktop)] // 同上：只有電腦版有 launch
+    #[cfg(desktop)]
     {
-        // 監看狀態檔：先封存共用紀錄再刪檔，進行中那一輪的寫入不會把它寫回來（#2578 P1a-2）
-        let ledger = app.try_state::<Arc<launch::term::LiveTerms>>().map(|t| t.watch_ledger());
-        launch::mux_watch::note_user_quit(&app.state::<App>().work_dir, ledger.as_deref());
+        let terms = app.try_state::<Arc<launch::term::LiveTerms>>();
+        let mux = terms.as_ref().and_then(|t| t.mux_now());
+        let ledger = terms.map(|t| t.watch_ledger());
+        launch::mux_watch::note_user_quit(&app.state::<App>().work_dir, ledger.as_deref(), mux);
     }
     cleanup(&app);
     app.exit(0);
