@@ -2,6 +2,7 @@ use super::holder::{talks_per_window, Held};
 use super::Inner;
 use crate::bridge::engines::codex_shared::Talk;
 use crate::bridge::engines::codex_state::{born_ms, every_label_of, never_spoken};
+use crate::bridge::engines::OpenWindow;
 use crate::key_tables::ThreadIdSet;
 use crate::partner::id::SessionId;
 use serde_json::json;
@@ -29,8 +30,8 @@ struct Seat {
 pub(super) struct Seats(HashMap<u32, Seat>);
 
 impl Seats {
-    pub fn windows_in(&self, open: &[Talk]) -> Vec<u32> {
-        self.0.iter().filter(|(_, s)| open.iter().any(|t| t.id == s.talk.id)).map(|(pid, _)| *pid).collect()
+    pub fn windows_in(&self, open: &[Talk]) -> Vec<OpenWindow> {
+        self.0.iter().filter_map(|(pid, s)| Some(open.iter().find(|t| t.id == s.talk.id)?.at(*pid))).collect()
     }
 }
 

@@ -1,17 +1,12 @@
-//! 工具清單：與 `shared/agent-tools.catalog.json` 同步（issue #23／#48 共用）。
-//! 安裝方式只有兩種（#933）：`verified`＝ASN 自己下載、比對雜湊、驗數位簽章後安裝；`manual`＝請使用者到官網安裝，ASN 只偵測。
-//! 清單裡不放任何安裝腳本網址，也沒有「用 npm 全域安裝」這一種：ASN 不執行下載來的腳本。
-
 use serde::Deserialize;
 
 const CATALOG_JSON: &str = include_str!("../../../../shared/agent-tools.catalog.json");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallKind {
-    /// 請使用者到官網安裝；ASN 只偵測
     Manual,
-    /// ASN 有「驗過再執行」的安裝流程（`agent_setup`）
     Verified,
+    Npm,
 }
 
 #[derive(Debug, Clone)]
@@ -50,10 +45,10 @@ struct CatalogInstall {
     kind: String,
 }
 
-/// 認不得的種類一律當 `Manual`（預設不安裝）
 fn parse_install(i: &CatalogInstall) -> InstallKind {
     match i.kind.as_str() {
         "verified" => InstallKind::Verified,
+        "npm" => InstallKind::Npm,
         _ => InstallKind::Manual,
     }
 }
@@ -118,7 +113,7 @@ mod tests {
     #[test]
     fn 認不得的安裝種類當成請使用者到官網() {
         assert_eq!(parse_install(&CatalogInstall { kind: "native".into() }), InstallKind::Manual);
-        assert_eq!(parse_install(&CatalogInstall { kind: "npm".into() }), InstallKind::Manual);
+        assert_eq!(parse_install(&CatalogInstall { kind: "npm".into() }), InstallKind::Npm);
         assert_eq!(parse_install(&CatalogInstall { kind: "".into() }), InstallKind::Manual);
     }
 }

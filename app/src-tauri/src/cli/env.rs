@@ -33,6 +33,7 @@ pub struct Env {
     pub unattended: bool,
     pub inbox_name: Option<String>,
     pub cmd_prefix: Option<String>,
+    pub owner: super::owner::Owner,
 }
 
 fn var(k: &str) -> Option<String> {
@@ -95,6 +96,7 @@ impl Env {
             unattended: unattended_enabled(var("ASN_CLI_UNATTENDED").as_deref(), crate::inbox_mode::inbox_dir(&home_info_primary).is_dir(), cfg!(windows)),
             inbox_name: var("ASN_INBOX_NAME").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
             cmd_prefix: None,
+            owner: super::owner::Owner::from_process(),
         }
     }
 

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createPiLogins, PI_LOGIN_TEXT as T, piLoginLost, piLoginRows, piLoginStates } from '../../ui/lib/account/pi-logins.mjs'
+import { readFileSync } from 'node:fs'
+import { createPiLogins, PI_LOGIN_NAMES, PI_LOGIN_TEXT as T, piLoginLost, piLoginRows, piLoginStates } from '../../ui/lib/account/pi-logins.mjs'
 import { VENDOR_LOGIN_GIVE_UP_MS, VENDOR_LOGIN_POLL_MS } from '../../ui/lib/launch/vendor-login.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
@@ -216,4 +217,19 @@ test('#594 授權分頁：開視窗之後教他打什麼；失效的另外講什
 test('#594 授權分頁：沒裝 pi、別台電腦都沒有這一塊', async () => {
   await page(null, m => assertNoEl(m, '[data-vendor="pi"]', '沒裝 pi'))
   await page(view(), m => assertNoEl(m, '[data-vendor="pi"]', '別台電腦'), device({ key: 'M', self: false }))
+})
+
+test('#594 pi 登入：查的那一步當場丟錯，改好之後重新檢查照樣會查', async () => {
+  let asked = 0
+  const r = rig({ providers: () => { asked += 1; if (asked === 1) throw new Error('當場壞掉'); return REPLY } })
+  await r.ui.show()
+  assert.equal(r.ui.view().failed, true)
+  await r.ui.recheck()
+  assert.deepEqual([asked, r.ui.view().failed, stateOf(r.ui, 'anthropic')], [2, false, 'in'])
+})
+
+test('#594 pi 登入：電腦端會查的每一家都有名字，不會多一家卻不顯示', () => {
+  const rust = readFileSync(new URL('../../src-tauri/src/launch/pi_models.rs', import.meta.url), 'utf8')
+  const known = [.../pub const KNOWN_PROVIDERS: \[&str; \d+\] = \[([^\]]+)\]/.exec(rust)[1].matchAll(/"([^"]+)"/g)].map(m => m[1])
+  assert.deepEqual(Object.keys(PI_LOGIN_NAMES).sort(), known.sort())
 })
