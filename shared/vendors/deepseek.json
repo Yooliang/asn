@@ -6,148 +6,199 @@
       "window": false,
       "items": {
         "detect": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "查不到最新版和登入狀態",
+          "issues": [
+            9223
+          ]
         },
         "install": {
           "status": "todo",
-          "why": "官方程式 DeepSeek Harness（dsh）還是預覽版，一鍵安裝還沒寫"
+          "why": "官方程式 DeepSeek Harness（dsh）還是預覽版，一鍵安裝還沒接上",
+          "issues": [
+            9223
+          ]
         },
         "login": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "看不出登入了沒，不會先提醒；沒登入時寄件人看得到要打哪個指令"
         },
         "phone-login": {
           "status": "todo",
           "why": "還沒寫"
         },
         "open": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "用真的 dsh 接假模型試過，沒有用真的帳號試"
         },
         "open-remote": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "用真的 dsh 接假模型試過，沒有用真的帳號試"
         },
         "pick-model": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "開新夥伴時還不能選",
+          "issues": [
+            9224
+          ]
         },
         "mail-in": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "用真的 dsh 接假模型試過，沒有用真的帳號試"
         },
         "mail-out": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過；Mac 不行",
+          "issues": [
+            7791
+          ]
         },
         "room": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "file-in": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "file-out": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過；Mac 不行",
+          "issues": [
+            7791
+          ]
         },
         "call": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "slash": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "走背景夥伴共用的那一份，還沒進主線",
+          "issues": [
+            9222
+          ]
         },
         "rename": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "close": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過；忙的時候關不掉",
+          "issues": [
+            7962
+          ]
         },
         "resume": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "用真的 dsh 接假模型試過，沒有用真的帳號試"
         },
         "come-back": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "switch-model": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "用真的 dsh 接假模型試過，沒有用真的帳號試"
         },
         "effort": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "還沒寫",
+          "issues": [
+            9224
+          ]
         },
         "handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "auto-handover": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "還沒寫",
+          "issues": [
+            9233
+          ]
         },
         "adopt": {
           "status": "todo",
-          "why": "它沒有終端版；網頁畫面開的對話能不能接，還沒查"
+          "why": "它沒有終端版；網頁畫面開的對話能不能接，還沒查",
+          "issues": [
+            9237
+          ]
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "用真的 dsh 接假模型試過，沒有用真的帳號試"
         },
         "busy": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "waiting": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "走背景夥伴共用的那一份，還沒進主線",
+          "issues": [
+            6739
+          ]
         },
         "answer": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "用回信答，設成先問才會問"
         },
         "terminal": {
           "status": "na",
           "why": "只有背景執行，沒有終端畫面"
         },
         "info": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "subagents": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "還沒寫",
+          "issues": [
+            9233
+          ]
         },
         "stuck": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "分支已寫好",
+          "issues": [
+            7762
+          ]
         },
         "tokens": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "還沒寫",
+          "issues": [
+            9225
+          ]
         },
         "quota": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "設定頁看得到餘額，要另外貼一次 API 金鑰；別台和手機看不到",
+          "issues": [
+            9225
+          ]
         },
         "limit-told": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "沒登入有講；餘額用完還沒有自己的說法",
+          "issues": [
+            9225
+          ]
         },
         "accounts": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "還沒查做不做得到",
+          "issues": [
+            9238
+          ]
         }
       }
     },

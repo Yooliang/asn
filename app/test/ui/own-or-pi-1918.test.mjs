@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { autoRunFor, eitherRow, localLaunchRequest, ownOrPi, vendorCards } from '../../ui/lib/launch/auto-run.mjs'
 import { vendorLoginPlan } from '../../ui/lib/launch/vendor-login.mjs'
-import { PI_ONLY_CHANNELS, buildLaunchRequest, launchVendorCards } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { PI_ONLY_CHANNELS, buildLaunchRequest, launchVendorCards, machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { menuItems, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
 
 const viaPi = id => ({ id, label: id === 'deepseek' ? 'DeepSeek' : 'MiniMax', viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', channels: PI_ONLY_CHANNELS, installed: true })
 const pi = (id, models = [{ provider: 'deepseek', model: 'deepseek-chat' }]) => ({ profiles: [{ id: 'pi', label: 'pi', mode: 'window', engine: 'pi' }, ...(id ? [{ id, label: 'DeepSeek', mode: 'background', engine: 'acp' }] : [])], pi_models: models })
@@ -86,4 +87,15 @@ test('#1918 自己的程式要登入：這台開它自己的登入，別台寫�
   assert.deepEqual([here.tool, here.canOpen], ['mcode', true])
   assert.match(vendorLoginPlan(row, { device: '書房' }).steps.join(' '), /輸入 mcode login/)
   assert.match(vendorLoginPlan({ ...row, id: 'deepseek', label: 'DeepSeek' }, { device: '書房' }).steps.join(' '), /輸入 dsh web --port 0/)
+})
+
+test('#1918 用自己的程式開的夥伴，選單跟 Grok 一樣按得動；經 pi 開的照 pi 的', () => {
+  const ctx = { machines: machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ id: 'claude' }], cwd_allow: ['D:/x'] }, online: true }] }), loaded: true, signedIn: true, asn: {} }
+  const partner = (engine, status) => ({ id: 'H/甲', partnerId: 'p_00000000000000000002', node: 'H', agent: '甲', nick: '甲', engine, status })
+  const open = (engine, status) => menuItems(partner(engine, status), ctx).filter(i => i.ok).map(i => i.key)
+  for (const status of ['online', 'busy', 'stopped', 'offline']) {
+    for (const engine of ['deepseek', 'minimax']) assert.deepEqual(open(engine, status), open('grok', status), `${engine} ${status}`)
+  }
+  assert.ok(['rename', 'close', 'handover'].every(k => open('deepseek', 'online').includes(k)))
+  assert.equal(partnerEngine({ ...partner('pi', 'online'), model: 'deepseek/deepseek-chat' }), 'pi')
 })

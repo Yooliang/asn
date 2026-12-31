@@ -94,7 +94,8 @@ test('#1917 表上寫的要和一鍵安裝的工具目錄一樣', () => {
 test('#1917 表上寫的要和遠端開窗放行的廠牌、開的時候選型號的廠牌一樣', () => {
   const adapters = ['gemini/agy.rs', 'grok/adapter.rs'].map(f => code(`app/src-tauri/src/vendors/${f}`))
   const moved = adapters.filter(src => /fn remote_background\(&self\) -> bool \{\s*true/.test(src)).map(src => /fn launch_key[^}]*/.exec(src)[0]).join('')
-  const allowed = body(code('app/src-tauri/src/bridge/launcher.rs'), 'remote_allowed') + moved
+  const own = /const OWN_PROGRAMS: [^=]+= (\[[\s\S]*?\]);/.exec(code('app/src-tauri/src/launch/profiles.rs'))[1]
+  const allowed = body(code('app/src-tauri/src/bridge/launcher.rs'), 'remote_allowed') + moved + own
   for (const [vendor, route, name] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'gemini'], ['grok', 'local', 'grok'], ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'local', 'deepseek'], ['minimax', 'local', 'minimax'], ['deepseek', 'pi', 'pi']]) {
     assert.equal(allowed.includes(`"${name}"`), works(vendor, route, 'open-remote'), name)
   }
