@@ -19,8 +19,9 @@ export function grokChoices(list, current, info = null) {
   const levels = id => (told ? info.efforts_by_model?.[id] ?? (id === code ? info.efforts : null) ?? [] : []).map(e => ({ id: e, label: effortLabel(e) }))
   const models = list.map(m => ({ id: m.id, label: m.label, efforts: levels(m.id) }))
   const mine = models.find(m => m.id === code)
+  const missing = info?.process_running === false ? t('model.partner_down') : t('model.old_computer')
   return {
-    models, modelNote: info && !told ? t('model.old_computer') : '', effect: t('model.grok_effect'), busy: '',
+    models, modelNote: info && !told ? missing : '', effect: t('model.grok_effect'), busy: '',
     now: { model: mine ? code : '', version: '', effort: mine?.efforts.some(e => e.id === info.effort) ? info.effort : '', name: mine ? '' : code },
   }
 }

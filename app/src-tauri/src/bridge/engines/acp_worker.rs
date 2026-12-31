@@ -581,6 +581,7 @@ impl Worker {
         let called_off = |s: &St| s.stopping || s.driver_gen != gen;
         if r.is_ok() && !called_off(&self.st.lock().unwrap()) {
             self.record_started_model();
+            self.restore_effort(&d).await;
         }
         let (stopped, gone, back_up) = {
             let mut s = self.st.lock().unwrap();
@@ -613,7 +614,6 @@ impl Worker {
         if let Err(e) = self.i.events.send(EngineEvent::RosterChanged("acp")) {
             self.log(&format!("通知名單更新失敗：{e}"));
         }
-        self.restore_effort(&d).await;
         if d.resume_lost() {
             self.st.lock().unwrap().need_preamble = true;
             self.log("先前的對話找不到了，已開新的（之前的上下文遺失）");

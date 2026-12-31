@@ -500,7 +500,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
       if (op === 'handover' && row.result?.kind === 'acp') v.text = row.result.handoff_done === true ? t('partner.handover_bg_done') : t('partner.handover_bg_old')
       if (op === 'resume' && row.result?.fresh === true) v.text = '已喚醒。之前沒有對話紀錄，從頭開始。'
       if (op === 'model' && row.result?.effort_saved === false) v.text = t('partner.op_effort_unsaved')
-      if (op === 'model' && row.result?.saved === false) v.text = '已切換模型，但重開 ASN 後會回到原本的模型。'
+      if (op === 'model' && row.result?.saved === false) v.text = row.result.effort_saved === false ? t('partner.op_both_unsaved') : '已切換模型，但重開 ASN 後會回到原本的模型。'
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
       return v
     }

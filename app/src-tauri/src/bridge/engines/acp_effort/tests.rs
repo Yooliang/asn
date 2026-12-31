@@ -12,7 +12,7 @@ fn _6998_真的_grok_開場回應_讀得出檔位與目前的值() {
     assert_eq!(e, Effort { option: "reasoning_effort".into(), now: "high".into(), levels: vec!["low".into(), "high".into()] });
     assert_eq!(effort_of(&r["set_low"]["configOptions"]).unwrap().now, "low");
     assert!(e.has("low") && !e.has("max"));
-    assert_eq!(e.not_listed("max"), "目前的型號沒有「最高」這一檔思考強度。可選：低、高");
+    assert_eq!(e.not_listed("max"), "目前的模型沒有「最高」這一檔思考強度。可選：低、高");
 }
 
 #[test]
@@ -76,4 +76,12 @@ fn _6998_型號很多時只帶前二十個_詳情才塞得進回報的大小() {
     told.opened(&json!({ "models": { "availableModels": rows } }));
     assert_eq!(told.by_model.len(), 20);
     assert!(told.told_in(json!({ "protocol": "acp" })).to_string().len() < 3000);
+}
+
+#[test]
+fn _6998_還沒開好對話時不講有哪幾檔_免得看起來像這個型號沒有檔位() {
+    assert_eq!(Told::default().told_in(json!({ "protocol": "acp" })), json!({ "protocol": "acp" }));
+    let mut told = Told::default();
+    told.opened(&json!({ "sessionId": "s" }));
+    assert_eq!(told.told_in(json!({ "protocol": "acp" }))["efforts_by_model"], json!({}));
 }

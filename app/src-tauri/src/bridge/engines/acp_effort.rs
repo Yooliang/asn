@@ -71,6 +71,7 @@ impl Effort {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Told {
+    pub known: bool,
     pub current: Option<Effort>,
     pub by_model: Vec<(String, Vec<String>)>,
 }
@@ -81,6 +82,7 @@ impl Told {
         let rows = models.filter_map(|m| Some((m.get("modelId")?.as_str()?.to_string(), levels_of(m.pointer("/_meta/reasoningEfforts")?))));
         self.by_model = rows.filter(|(id, levels)| valid_model(id) && !levels.is_empty()).take(MODELS_TOLD).collect();
         self.current = r.get("configOptions").and_then(effort_of);
+        self.known = true;
     }
 
     pub fn heard(&mut self, holder: &Value) {
@@ -90,7 +92,7 @@ impl Told {
     }
 
     pub fn told_in(&self, mut info: Value) -> Value {
-        if info["protocol"] == "acp" {
+        if self.known && info["protocol"] == "acp" {
             info["efforts_by_model"] = self.by_model.iter().map(|(id, levels)| (id.clone(), json!(levels))).collect::<Map<_, _>>().into();
             if let Some(e) = &self.current {
                 info["efforts"] = json!(e.levels);

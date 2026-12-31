@@ -68,7 +68,7 @@ rl.on('line', line => {
   if (m.method === 'session/set_config_option') {
     if (m.params.configId !== effortId || !efforts[curModel]?.includes(m.params.value)) return out({ id: m.id, error: { code: -32602, message: 'Invalid params', data: 'unknown reasoning_effort value' } })
     if (process.env.FAKE_ACP_EFFORT_STUCK !== '1') curEffort = m.params.value
-    return out({ id: m.id, result: configOptions() })
+    return setTimeout(() => out({ id: m.id, result: configOptions() }), Number(process.env.FAKE_ACP_EFFORT_SLOW_MS || 0))
   }
   if (m.method === 'session/cancel') { for (const stop of holding.splice(0)) stop(); return }
   if (m.method === 'session/prompt') { void prompt(m); return }

@@ -30,7 +30,7 @@ fn switch_acp(acp: &dyn AcpAdmin, key: &WorkerKey, model: &str, effort: &str) ->
     for k in ["effort", "effort_saved"] {
         all[k] = r[k].clone();
     }
-    ok(&crate::i18n::text("zh-Hant", "acp.effort_too", &[("model", &model_text.unwrap_or_default()), ("level", &level), ("kept", &kept)]), Some(all))
+    ok(&crate::i18n::text("zh-Hant", "acp.effort_too", &[("done", &model_text.unwrap_or_default()), ("level", &level), ("kept", &kept)]), Some(all))
 }
 
 impl PartnerOps {

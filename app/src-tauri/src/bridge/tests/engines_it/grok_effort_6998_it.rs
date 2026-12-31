@@ -142,3 +142,17 @@ async fn _6998_記不下來時講明白_這次照樣換成() {
     assert_eq!((&r["effort"], &r["effort_saved"]), (&json!("low"), &json!(false)));
     assert!(h.log_text().contains("not remembered"), "{}", h.log_text());
 }
+
+#[tokio::test]
+async fn _6998_記下的檔位套好才算開好_第一封信就用那一檔() {
+    let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
+    let mut h = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.6"), ("FAKE_ACP_EFFORTS", "grok-4.6=low/high"), ("FAKE_ACP_EFFORT_SLOW_MS", "400")], "acp", &[]).await;
+    std::fs::write(h.work.path().join(engines::acp_effort::EFFORTS_FILE), r#"{"version":1,"models":{"wid-Grok":"low"}}"#).unwrap();
+    h.restart().await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    wait_pid(&admin, "Grok", |p| p > 0).await;
+    assert_eq!(admin.info("Grok").unwrap()["effort"], "low", "看得到程序時檔位已經套好");
+    h.put_pull(to_agent(1, "Grok", "一")).await;
+    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
+    assert!(h.bodies()[0].contains("強度=low"), "{}", h.bodies()[0]);
+}

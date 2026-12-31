@@ -94,8 +94,8 @@ fn _6998_只換型號_跟原來一樣() {
 #[test]
 fn _6998_思考強度沒記下來_畫面上講得出來() {
     let (r, _) = run(json!({ "effort": "medium" }));
-    assert_eq!((r.status, r.detail.as_str()), ("ok", "思考強度已換成「中」：沒有重開，對話保留；但沒能記下來，重開後會回到預設"));
+    assert_eq!((r.status, r.detail.as_str()), ("ok", "思考強度已換成「中」：沒有重開，對話保留；但沒能記下來，開新對話或重開後會回到預設"));
     let (r, _) = run(json!({ "model": "grok-4.6", "effort": "medium" }));
     assert_eq!(r.result.as_ref().unwrap()["effort_saved"], false);
-    assert!(r.detail.ends_with("；思考強度也換成「中」了；但沒能記下來，重開後會回到預設"), "{}", r.detail);
+    assert!(r.detail.ends_with("；思考強度也換成「中」了；但沒能記下來，開新對話或重開後會回到預設"), "{}", r.detail);
 }
