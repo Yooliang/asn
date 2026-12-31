@@ -670,28 +670,12 @@ impl Worker {
             s.start_seq
         };
         crate::rt::spawn(async move {
-            match me.ensure_driver(me.base_full()).await {
-                Ok(_) => {
-                    if me.st.lock().unwrap().health == Health::Unavailable {
-                        me.set_health(Health::Ok, "");
-                    }
-                }
-                Err(e) if e.code == "stopped" => {}
-                Err(e) => {
-                    let e = me.apply_failure(e, None);
-                    let mut s = me.st.lock().unwrap();
-                    if s.driver.as_ref().is_some_and(|d| d.alive()) {
-                        if s.health == Health::Unavailable {
-                            s.health = Health::Ok;
-                            s.health_reason.clear();
-                            drop(s);
-                            me.log_health(Health::Unavailable, Health::Ok, "");
-                        }
-                    } else if s.start_seq == seq {
-                        s.start_error = e.message;
-                    }
-                }
-            }
+            let failed = match me.ensure_driver(me.base_full()).await {
+                Ok(_) => None,
+                Err(e) if e.code == "stopped" => return,
+                Err(e) => Some((seq, me.apply_failure(e, None))),
+            };
+            me.settle_start(failed);
         });
     }
     pub fn maybe_revive(self: &Arc<Self>) {
