@@ -33,6 +33,8 @@ mod attach_cache;
 #[cfg(desktop)] #[path = "mailroom/presence_conn.rs"] mod presence_conn; #[cfg(desktop)] #[path = "mailroom/presence_wire.rs"] mod presence_wire; #[cfg(desktop)] #[path = "mailroom/presence_pace.rs"] mod presence_pace; #[cfg(desktop)] #[path = "mailroom/presence_view.rs"] mod presence_view; #[cfg(desktop)] #[path = "mailroom/presence_run.rs"] mod presence_run;
 #[cfg(test)] #[path = "mailroom/presence_conn_tests.rs"] mod presence_conn_tests; #[cfg(test)] #[path = "mailroom/presence_wire_tests.rs"] mod presence_wire_tests; #[cfg(test)] #[path = "mailroom/presence_pace_tests.rs"] mod presence_pace_tests; #[cfg(test)] #[path = "mailroom/presence_view_tests.rs"] mod presence_view_tests; #[cfg(test)] #[path = "mailroom/presence_run_tests.rs"] mod presence_run_tests;
 #[path = "paths/datadir.rs"] mod datadir;
+#[path = "paths/carry.rs"] mod carry;
+#[path = "paths/person.rs"] mod person;
 #[cfg(test)] #[path = "util/test_guard.rs"]
 mod test_guard;
 #[path = "device/device_login.rs"] mod device_login;
@@ -531,7 +533,9 @@ pub fn run() {
             }
         }
     }
-    // 手機：清掉上次當掉留下的金鑰檔／登入資料換檔暫存檔（只認那兩種檔的暫存檔名）
+    if shot.is_none() {
+        person::Person::of(&identity::relay_home(), &node).move_in(heartbeat::now_ms()).iter().for_each(|line| elog!("[ASN] {line}"));
+    }
     #[cfg(target_os = "android")]
     {
         let n = secret_file::cleanup_leftover_tmp(&identity::relay_home(), &data_dir);
@@ -628,7 +632,7 @@ pub fn run() {
         #[cfg(not(desktop))]
         let log = auth_notice::file_signout_logger(if shot.is_some() { PathBuf::new() } else { work_dir.clone() });
         auth_state.on_signout = Some(auth_notice::signout_hook(log, emit));
-        auth_state.on_login_change = shot.is_none().then(|| ledger_upkeep::forget_on_login_change(identity::relay_home()));
+        auth_state.on_login_change = shot.is_none().then(|| ledger_upkeep::forget_on_login_change(person::home_here("ledger")));
         #[cfg(target_os = "android")]
         {
             auth_state.on_login_change = auth_notice::drop_grant_too(auth_state.on_login_change.take(), data_dir.clone());

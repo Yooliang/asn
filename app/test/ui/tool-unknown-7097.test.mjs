@@ -31,12 +31,12 @@ test('#7097 這台電腦的工具沒查到：寫「暫時查不到」；按重�
   } finally { p.m.unmount() }
 })
 
-test('#7097 查到了、真的沒裝：照舊寫後端給的安裝說明；裝好的照舊寫版本', async () => {
+test('#7097 查到了、真的沒裝：寫安裝說明；裝好的照舊寫版本', async () => {
   const none = await page({ id: 'claude', binary_found: false, install_blurb: '到官網下載安裝' })
   try {
-    assert.equal(none.note(), '到官網下載安裝')
+    assert.match(none.note(), /^ASN 還不能替你安裝 Claude Code，請到 Anthropic 官網/)
     await none.setChecking(true)
-    assert.equal(none.note(), '到官網下載安裝')
+    assert.match(none.note(), /^ASN 還不能替你安裝 Claude Code，請到 Anthropic 官網/)
   } finally { none.m.unmount() }
   const ok = await page({ id: 'claude', binary_found: true, version: '2.0.31', install_blurb: '' })
   try {

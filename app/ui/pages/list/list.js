@@ -573,7 +573,7 @@ const app = createApp({
       if (k === SECURITY_KEY) void ensureLaunchPrefs()
       if (advancedVendorOf(k) === 'pi') void loadPiSetup()
       if (advancedVendorOf(k) === 'claude') void accounts.refreshMod()
-      if (normalizeCatKey(k) === 'devices') void loadPiSetup()
+      if (normalizeCatKey(k) === 'devices') { void loadPiSetup(); void refreshCliStatus(false) }
       if (['devices', 'accounts'].includes(normalizeCatKey(k))) { void accounts.openPage() }
       else if (k) void accounts.refreshQuota()
     }

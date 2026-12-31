@@ -4,7 +4,7 @@ import { closedWhy } from '../partner/partner-ops.mjs'
 import { VENDOR_LOGIN_TEXT, createVendorLogin } from '../launch/vendor-login.mjs'
 import { t } from '../i18n/t.mjs'
 
-export const PI_LOGIN_NAMES = Object.freeze({ anthropic: 'Anthropic（Claude）', 'openai-codex': 'OpenAI Codex', openai: 'OpenAI', xai: 'xAI（Grok）', google: 'Google（Gemini）', deepseek: 'DeepSeek', minimax: 'MiniMax', qwen: 'Qwen' })
+export const PI_LOGIN_NAMES = Object.freeze({ anthropic: 'Anthropic（Claude）', 'openai-codex': 'OpenAI Codex', openai: 'OpenAI', xai: 'xAI（Grok）', google: 'Google（Gemini）', 'google-ai-ultra': 'Google AI Ultra（Gemini）', deepseek: 'DeepSeek', minimax: 'MiniMax', qwen: 'Qwen' })
 const STATES = Object.freeze({ ready: 'in', not_ready: 'out', unknown: 'unknown' })
 const RANK = Object.freeze({ lost: 0, in: 1, out: 2, unknown: 3 })
 const SAFE = /^[a-z0-9][a-z0-9-]{0,39}$/
