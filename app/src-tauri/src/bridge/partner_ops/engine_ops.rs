@@ -365,7 +365,7 @@ impl PartnerOps {
         let groks_on_it = || -> Result<Vec<u32>, String> {
             let table = os.processes();
             let is_grok = |live: &u32| os.alive(*live) && table.iter().any(|p| p.pid == *live && switch::exe_stem(&p.name) == "grok");
-            Ok(ga::live_pids(&ga::read_active(&home)?, &found.session_id).into_iter().filter(is_grok).collect())
+            Ok(ga::pids_on(&home, &found.session_id)?.into_iter().filter(is_grok).collect())
         };
         match groks_on_it() {
             Err(e) => return failed(e),

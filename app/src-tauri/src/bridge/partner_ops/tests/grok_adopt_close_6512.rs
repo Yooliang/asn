@@ -106,7 +106,7 @@ fn _6519_終端開不了_或對話已有背景夥伴在用_關之前就擋() {
     let a = with_acp(&r, &["Grok"]);
     *a.holds.lock().unwrap() = Some((GROK_SID.into(), "grok-接手-專案".into()));
     let res = adopt_run(&r, "grok #7001（前景）");
-    assert!(res.status == "failed" && res.detail.contains("夥伴「grok-接手-專案」正在用") && res.detail.contains("沒有動"), "{}", res.detail);
+    assert!(res.status == "failed" && res.detail.contains("夥伴「grok-接手-專案」在用，要先移除") && res.detail.contains("沒有動"), "{}", res.detail);
     untouched(&r, "背景夥伴在用");
 }
 
@@ -159,6 +159,30 @@ fn _6519_關的途中才在別處開起來的_不當成新終端接回了() {
     *r.env.grok_term.before_open.lock().unwrap() = Some(Box::new(move || std::fs::write(&file, both.to_string()).unwrap()));
     let res = adopt_run(&r, "grok #7001（前景）");
     assert_eq!((res.status, r.env.grok_term.opened.lock().unwrap().len()), ("unconfirmed", 1), "{}", res.detail);
+}
+
+#[test]
+fn _6519_開終端前登記檔不在_當作沒有人在用_接回了就算成功_讀不到的不算() {
+    for (gone, status) in [(true, "ok"), (false, "unconfirmed")] {
+        let r = rig(Opt::default());
+        grok_rig(&r, grok_active(&r), true);
+        let file = r.tmp.path().join("grokhome").join("active_sessions.json");
+        let (at_open, reopen) = (file.clone(), r.env.grok_term.on_open.lock().unwrap().take().unwrap());
+        *r.env.grok_term.before_open.lock().unwrap() = Some(Box::new(move || {
+            std::fs::remove_file(&file).unwrap();
+            if !gone {
+                std::fs::create_dir(&file).unwrap();
+            }
+        }));
+        *r.env.grok_term.on_open.lock().unwrap() = Some(Box::new(move || {
+            if !gone {
+                std::fs::remove_dir(&at_open).unwrap();
+            }
+            reopen()
+        }));
+        let res = adopt_run(&r, "grok #7001（前景）");
+        assert_eq!(res.status, status, "登記檔不在={gone}：{}", res.detail);
+    }
 }
 
 #[test]
@@ -257,6 +281,7 @@ fn _6515_背景跑的_grok_不能接手_包括_asn_自己的工作者() {
         ("grok agent headless", None, true),
         ("grok -p 整理這個資料夾", None, true),
         ("grok --single 整理這個資料夾", None, true),
+        ("grok --single=整理這個資料夾", None, true),
         ("grok", Some(false), true),
         ("grok", Some(true), false),
         ("grok", None, false),

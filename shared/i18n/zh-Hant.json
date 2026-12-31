@@ -326,7 +326,7 @@
   "partner.adopt_bad_talk": "grok 記下的對話識別碼格式不對",
   "partner.adopt_close_failed": "原本的 grok 沒能關掉，沒有接手：{why}",
   "partner.adopt_close_tail_failed": "原本的 grok 已結束，但收尾失敗，沒有接手：{why}",
-  "partner.adopt_held": "這段對話夥伴「{holder}」正在用，要先關閉那位夥伴才能接手；原本的 grok 沒有動",
+  "partner.adopt_held": "這段對話夥伴「{holder}」在用，要先移除那位夥伴才能接手（只關閉不行）；原本的 grok 沒有動",
   "partner.adopt_in_asn": "這個 grok 已經開在 ASN 終端裡了，不用接手",
   "partner.adopt_no_program": "這台電腦找不到 grok 的執行檔",
   "partner.adopt_no_term": "這台電腦的 ASN 沒有終端畫面，不能接手 Grok",

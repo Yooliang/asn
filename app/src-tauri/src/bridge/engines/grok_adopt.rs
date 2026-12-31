@@ -101,6 +101,13 @@ pub fn live_pids(active_json: &str, session_id: &str) -> Vec<u32> {
         .collect()
 }
 
+pub fn pids_on(grok_home: &Path, session_id: &str) -> Result<Vec<u32>, String> {
+    if matches!(grok_home.join("active_sessions.json").try_exists(), Ok(false)) {
+        return Ok(vec![]);
+    }
+    Ok(live_pids(&read_active(grok_home)?, session_id))
+}
+
 pub fn resume_args(session_id: &str) -> [String; 2] {
     ["--resume".to_string(), session_id.to_string()]
 }

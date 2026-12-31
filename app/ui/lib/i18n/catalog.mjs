@@ -329,7 +329,7 @@ export const CATALOG = {
   "partner.adopt_bad_talk": { "zh-Hant": "grok 記下的對話識別碼格式不對", "en": "The conversation ID that grok recorded isn't in the expected format" },
   "partner.adopt_close_failed": { "zh-Hant": "原本的 grok 沒能關掉，沒有接手：{why}", "en": "The original grok couldn't be closed, so it wasn't adopted: {why}" },
   "partner.adopt_close_tail_failed": { "zh-Hant": "原本的 grok 已結束，但收尾失敗，沒有接手：{why}", "en": "The original grok has ended, but wrapping up failed, so it wasn't adopted: {why}" },
-  "partner.adopt_held": { "zh-Hant": "這段對話夥伴「{holder}」正在用，要先關閉那位夥伴才能接手；原本的 grok 沒有動", "en": "The partner \"{holder}\" is already using this conversation. Close it before adopting; the original grok was left alone" },
+  "partner.adopt_held": { "zh-Hant": "這段對話夥伴「{holder}」在用，要先移除那位夥伴才能接手（只關閉不行）；原本的 grok 沒有動", "en": "The partner \"{holder}\" is using this conversation. Remove that partner before adopting (closing it is not enough); the original grok was left alone" },
   "partner.adopt_in_asn": { "zh-Hant": "這個 grok 已經開在 ASN 終端裡了，不用接手", "en": "This grok is already open in an ASN terminal, so there's nothing to adopt" },
   "partner.adopt_no_program": { "zh-Hant": "這台電腦找不到 grok 的執行檔", "en": "The grok program wasn't found on this computer" },
   "partner.adopt_no_term": { "zh-Hant": "這台電腦的 ASN 沒有終端畫面，不能接手 Grok", "en": "ASN on this computer has no terminal view, so it can't adopt Grok" },
