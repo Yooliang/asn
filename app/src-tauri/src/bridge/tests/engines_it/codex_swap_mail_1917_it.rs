@@ -104,8 +104,39 @@ async fn _1917_codex_舊視窗關了新的還沒好_名單重讀過_信照樣留
     assert_eq!(h.fr.sent()[0]["body"], "接手的回");
 }
 
+struct ManageOn;
+
+impl ManageOn {
+    fn set(on: bool) -> ManageOn {
+        crate::launch::codex_open::desk::TEST_MANAGE.set(Some(on));
+        ManageOn
+    }
+}
+
+impl Drop for ManageOn {
+    fn drop(&mut self) {
+        crate::launch::codex_open::desk::TEST_MANAGE.set(None);
+    }
+}
+
+#[tokio::test]
+async fn _1917_codex_入口沒開_舊視窗關了又開一個同名的_還沒輪到的信不搬() {
+    let _off = ManageOn::set(false);
+    let d = tempfile::tempdir().unwrap();
+    let (old, new) = ("00000000-0000-7000-8000-00000000bd01", "00000000-0000-7000-8000-00000000bd02");
+    let cx = codex_fx(d.path(), vec![json!({"id": old, "name": "換新的", "updatedAt": 3000})], &[old], true, false, &[("FAKE_CODEX_HOLD", "1")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    h.put_pull(to_agent(1, "換新的", "還沒輪到的")).await;
+    h.wait("排進去", |_| cx.queues().len() == 1).await;
+    swap_window(&cx, "換新的", old, new);
+    h.set.refresh_all().await;
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    assert_eq!(cx.queues().len(), 1);
+}
+
 #[tokio::test]
 async fn _1917_codex_開新對話時_排在舊那段還沒輪到的信跟著搬_只回一次_已經在做的不搬() {
+    let _on = ManageOn::set(true);
     let d = tempfile::tempdir().unwrap();
     let (old, new) = ("00000000-0000-7000-8000-00000000bb01", "00000000-0000-7000-8000-00000000bb02");
     let cx = codex_fx(d.path(), vec![json!({"id": old, "name": "換新的", "updatedAt": 3000})], &[old], true, false, &[("FAKE_CODEX_HOLD", "1")]);

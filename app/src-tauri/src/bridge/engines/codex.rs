@@ -250,6 +250,7 @@ struct Inner {
     max_mail_chars: usize,
     open_talks: Mutex<Vec<super::codex_shared::Talk>>,
     exists_only: bool,
+    moves_mail: bool,
     allow_full_access: bool,
     reply_note: bool,
     skip_version: bool,
@@ -295,6 +296,7 @@ impl CodexEngine {
             outstanding_max_ms: num(&env, "ASN_CODEX_OUTSTANDING_MAX_MS", OUTSTANDING_MAX_MS),
             drain_warn_ms: num(&env, "ASN_CODEX_DRAIN_WARN_MS", 180_000),
             max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize,
+            moves_mail: crate::launch::codex_open::desk::manage_on(),
             exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists"),
             allow_full_access: flag(ALLOW_FULL_ACCESS).as_deref() == Some("1"),
             reply_note: flag("ASN_CODEX_REPLY_NOTE").as_deref() != Some("0"),
@@ -620,7 +622,7 @@ impl Inner {
                     None => continue,
                 };
                 let Some(t) = turns.iter().find(|x| has_mark(&user_text_of(x), &id)) else {
-                    if held_since.is_none() && self.sent_on(&id) {
+                    if self.moves_mail && held_since.is_none() && self.sent_on(&id) {
                         continue;
                     }
                     let mut g = self.outstanding.lock().unwrap();
