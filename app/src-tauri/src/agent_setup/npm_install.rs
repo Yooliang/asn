@@ -1,7 +1,7 @@
 use super::net::Fetch;
 use super::proc::{run_capture_with, CaptureOpts};
 use super::verified_install::{discard, hash_open_file, open_locked, remove_with_retry, version_in_output, write_record, HashAlgo, InstallBusy, Record};
-use crate::agent_tools::resolve_binary;
+use crate::agent_tools::{compare_versions, parse_version, resolve_binary, VersionState};
 use crate::i18n::text;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -52,6 +52,24 @@ pub fn of(tool: &str) -> Option<&'static NpmTool> {
     TOOLS.iter().find(|t| t.tool == tool)
 }
 
+pub fn latest_version(fetch: &dyn Fetch, npm: &NpmTool) -> Result<String, String> {
+    signed::latest(fetch, npm.package).map(|r| r.version).map_err(|e| e.raw)
+}
+
+pub fn updatable(tool: &str, found: Option<PathBuf>) -> bool {
+    of(tool).zip(found).is_some_and(|(npm, exe)| npm.owns(&exe))
+}
+
+impl NpmTool {
+    fn owns(&self, exe: &Path) -> bool {
+        let inside = |dir: &Path| self.package.split('/').fold(dir.join("node_modules"), |p, s| p.join(s));
+        if cfg!(windows) {
+            return exe.parent().is_some_and(|dir| inside(dir).is_dir());
+        }
+        std::fs::canonicalize(exe).is_ok_and(|real| real.ancestors().any(|dir| dir.ends_with(inside(Path::new("")))))
+    }
+}
+
 pub fn ready() -> bool {
     Here::find().is_some()
 }
@@ -83,6 +101,9 @@ pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, work: &Path, rec: &
     rec.signer = Some("npm registry".into());
     check_node(t, &release.node, m)?;
     let exe = global_bin(m)?.join(program_file(t.binary));
+    if let Some(now) = newer_already(m, &exe, version) {
+        return Err(Fail::new(text(LANG, "install.already_newer", &[("now", &now), ("offered", version)]), format!("{} is {now}, npm has {version}", exe.display())));
+    }
     let (file, guard) = checked_file(t, fetch, &release, work, rec)?;
     finish(t, m, &exe, version, file, guard)
 }
@@ -117,6 +138,11 @@ fn check_node(t: &Tool, want: &str, m: &dyn Machine) -> Result<(), Fail> {
             Ok(())
         }
     }
+}
+
+fn newer_already(m: &dyn Machine, exe: &Path, offered: &str) -> Option<String> {
+    let now = parse_version(&m.program_version(exe).ok()?.1)?;
+    (compare_versions(offered, &now) == VersionState::Behind).then_some(now)
 }
 
 fn answers(m: &dyn Machine, exe: &Path, version: &str) -> bool {
