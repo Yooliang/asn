@@ -9,7 +9,6 @@ export const ADVANCED_VENDORS = Object.freeze([
   { key: 'codex', title: 'Codex', sub: CLI_SUB },
   { key: 'gemini', title: 'Gemini', sub: CLI_SUB },
   { key: 'grok', title: 'Grok', sub: CLI_SUB },
-  { key: 'deepseek', title: 'DeepSeek', sub: CLI_SUB },
   { key: 'minimax', title: 'MiniMax', sub: CLI_SUB },
   { key: 'pi', title: 'pi', sub: '與 ASN 互通' },
 ].map(v => Object.freeze(v)))
