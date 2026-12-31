@@ -1,8 +1,3 @@
-//! 「已通知過」記錄的鍵（#2479）：有對話編號就用對話編號，沒有才用夥伴代號；名字不當鍵。
-//!
-//! 兩種鍵改名之後都不變，所以同一段對話、同一位夥伴的「已通知過」自然延續。
-//! 適用三份存檔：`wait-alerts.json`、`login-alerts.json`、`stuck-prompt-state.json`。
-//! 鍵長相：`s:<對話編號>`、`p:<夥伴代號>`，存檔帶 `version:2`。以前用名字當鍵的紀錄讀進來就丟掉（少數視窗多通知一次）。
 use super::roster::valid_sid;
 use crate::partner::id::PartnerId;
 use serde::Serialize;
@@ -23,10 +18,13 @@ impl AlertKey {
         }
     }
 
-    /// 存檔裡讀進來的鍵：新格式、而且是上面兩種長相才算
     pub fn from_file(version: Option<u64>, key: &str) -> Option<AlertKey> {
         let current = version.is_some_and(|v| v >= FILE_VERSION);
-        (current && (key.starts_with("s:") || key.starts_with("p:"))).then(|| AlertKey(key.to_string()))
+        (current && ["s:", "p:", "v:"].iter().any(|k| key.starts_with(k))).then(|| AlertKey(key.to_string()))
+    }
+
+    pub fn of_vendor(vendor: &str) -> AlertKey {
+        AlertKey(format!("v:{vendor}"))
     }
 
     pub fn about(&self, what: &str) -> AlertKey {
@@ -98,9 +96,10 @@ mod tests {
     }
 
     #[test]
-    fn _2479_存檔只認新格式的兩種鍵() {
+    fn _2479_存檔只認新格式的鍵() {
         assert_eq!(AlertKey::from_file(Some(2), "s:x").unwrap().as_str(), "s:x");
         assert!(AlertKey::from_file(Some(2), "p:p_00000000000000000001").is_some());
+        assert_eq!(AlertKey::from_file(Some(2), AlertKey::of_vendor("codex").as_str()), Some(AlertKey::of_vendor("codex")));
         for (version, key) in [(Some(2), "n:甲"), (Some(2), "甲"), (None, "s:x"), (None, "甲")] {
             assert_eq!(AlertKey::from_file(version, key), None, "{version:?} {key}");
         }

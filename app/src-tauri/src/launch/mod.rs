@@ -40,6 +40,8 @@ pub(crate) mod auto_continue;
 mod auto_continue_tests;
 pub(crate) mod screen_catalog;
 pub(crate) mod perm_risk;
+#[cfg(all(desktop, test))]
+pub(crate) mod screen_reading;
 #[cfg(desktop)]
 pub(crate) mod screen_watch;
 pub(crate) mod resume;

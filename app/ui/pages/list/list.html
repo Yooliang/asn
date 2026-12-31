@@ -453,7 +453,7 @@
 
   <asn-term-unlock v-if="adopt.unlockAsk" :ask="adopt.unlockAsk" :busy="!!adopt.busy" @cancel="adoptUnlockCancel" @allow="adoptUnlockConfirm"></asn-term-unlock>
 
-<group-sheet :flow="groupFlow" :roster="rosterGap" @roster-retry="rosterRetry"></group-sheet>
+<group-sheet :flow="groupFlow" :roster="rosterGap" :layout="paneOnly ? 'stack' : 'split'" @roster-retry="rosterRetry"></group-sheet>
 <asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim" :layout="paneOnly ? 'stack' : 'split'"></asn-cloud-claim>
 <asn-leave-ask :st="narrowLeaveSt" @answer="narrowLeave.answer"></asn-leave-ask>
 <asn-narrow-asks :asks="narrowAsks"></asn-narrow-asks>
