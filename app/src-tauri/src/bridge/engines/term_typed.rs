@@ -179,7 +179,7 @@ impl Engine for TypedEngine {
         Ok(())
     }
 
-    fn will_report(&self, id: &str) -> bool {
+    fn holding(&self, id: &str) -> bool {
         self.0.taken.lock().unwrap().contains(id)
     }
 

@@ -19,25 +19,30 @@ export function cleanPiModels(list) {
 export const OTHER_REGIONS = Object.freeze({ minimax: ['minimax-cn'] })
 
 const GEMINI_PI_WAYS = Object.freeze([
-  { provider: 'google-ai-ultra', key: 'plan', prefer: 'gemini-helium' },
-  { provider: 'google', key: 'key', prefer: 'gemini-4-argon' },
+  { provider: 'google-ai-ultra', key: 'plan' },
+  { provider: 'google', key: 'key' },
 ])
 export const GEMINI_PI_PROVIDERS = Object.freeze(GEMINI_PI_WAYS.map(w => w.provider))
 
-const NOT_FOR_CHAT = /deep-research|gemma|robotics/
+const PI_DEFAULTS = Object.freeze({
+  anthropic: { prefer: 'claude-opus-5-5' },
+  'openai-codex': { prefer: 'gpt-6.2-sol' },
+  xai: { prefer: 'grok-4.7' },
+  minimax: { prefer: 'MiniMax-M3', skip: /^deepseek/i },
+  'google-ai-ultra': { prefer: 'gemini-helium' },
+  google: { prefer: 'gemini-4-argon', skip: /deep-research|gemma|robotics/ },
+})
 
-function geminiDefault(models, prefer) {
+function defaultOf(provider, models) {
+  const { prefer, skip } = PI_DEFAULTS[provider] ?? {}
   const names = models.map(m => m.model)
-  return names.includes(prefer) ? prefer : names.find(n => !NOT_FOR_CHAT.test(n)) ?? names[0] ?? ''
+  return names.includes(prefer) ? prefer : names.find(n => !skip?.test(n)) ?? names[0]
 }
 
 const geminiNote = key => (key === 'plan' ? t('pi.gemini_plan') : t('pi.gemini_key'))
 
 function geminiPiChoice(models, providers) {
-  const tried = GEMINI_PI_WAYS.map(w => {
-    const c = providerChoice(w.provider, models, providers)
-    return { ...c, defaultModel: geminiDefault(c.models, w.prefer), note: geminiNote(w.key) }
-  })
+  const tried = GEMINI_PI_WAYS.map(w => ({ ...providerChoice(w.provider, models, providers), note: geminiNote(w.key) }))
   const usable = tried.find(c => c.ok)
   if (usable) return usable
   const last = tried.at(-1)
@@ -57,7 +62,7 @@ function providerChoice(provider, models, providers) {
   const mine = cleanPiModels(models).filter(m => m.provider === provider)
   if (status === 'not_ready' || (!mine.length && status !== 'ready')) return { provider, ok: false, why: `pi 還沒登入 ${provider}：先在終端開 pi 打 /login`, models: [], defaultModel: '' }
   if (!mine.length) return { provider, ok: false, why: `pi 沒有列出 ${provider} 的模型`, models: [], defaultModel: '' }
-  return { provider, ok: true, why: '', models: mine, defaultModel: mine[0].model }
+  return { provider, ok: true, why: '', models: mine, defaultModel: defaultOf(provider, mine) }
 }
 
 export function providerStates(list) {

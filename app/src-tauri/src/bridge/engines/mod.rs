@@ -143,14 +143,14 @@ pub trait Engine: Send + Sync {
     fn letter_seen(&self, _sid: &str, _id: &str) -> Option<LetterSeen> {
         None
     }
+    fn holding(&self, _id: &str) -> bool {
+        false
+    }
     fn reads_frame(&self, _sid: &str) -> bool {
         true
     }
     fn failed_provider(&self, _sid: &str) -> Option<String> {
         None
-    }
-    fn will_report(&self, _id: &str) -> bool {
-        false
     }
     fn start(&self);
     fn stop(&self);
@@ -399,8 +399,8 @@ impl EngineSet {
     pub fn ack_after_reply(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.ack_after_reply())
     }
-    pub fn will_report(&self, id: &str) -> bool {
-        self.engines.iter().any(|e| e.will_report(id))
+    pub fn holding(&self, id: &str) -> bool {
+        self.engines.iter().any(|e| e.holding(id))
     }
     pub fn open_windows(&self) -> Vec<OpenWindow> {
         self.engines.iter().flat_map(|e| e.open_windows()).collect()
