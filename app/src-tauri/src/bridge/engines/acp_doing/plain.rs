@@ -1,5 +1,6 @@
 use super::super::acp_policy::clip;
 use regex::Regex;
+use std::collections::HashSet;
 use std::sync::OnceLock;
 
 const CUT: &str = "…";
@@ -10,23 +11,23 @@ const WORDS_SHOWN: usize = 2;
 const SKIPPED: [&str; 3] = ["cd", "pushd", "popd"];
 const BEFORE: [&str; 4] = ["sudo", "env", "time", "nohup"];
 const SHELLS: [&str; 8] = ["bash", "sh", "zsh", "dash", "fish", "powershell", "pwsh", "cmd"];
-const HAS_WORDS: [&str; 27] = [
-    "git", "gh", "npm", "npx", "pnpm", "yarn", "bun", "node", "deno", "cargo", "rustup", "go", "make", "docker", "kubectl", "pip", "pip3", "uv", "poetry", "dotnet", "mvn", "gradle", "gradlew", "apt", "apt-get", "brew",
-    "winget",
-];
 
 const TWO_WORDS: [&str; 16] = ["run", "compose", "remote", "stash", "worktree", "submodule", "image", "container", "tool", "pr", "issue", "repo", "release", "workflow", "get", "describe"];
 const TAKES_VALUE: [&str; 14] = ["-p", "-P", "-a", "-u", "-k", "-w", "-m", "-d", "-H", "-F", "-e", "-s", "-U", "-b"];
 const LONG_WORD: usize = 24;
 const LONG_NAME: usize = 12;
 
+#[derive(serde::Deserialize)]
+struct Known {
+    programs: HashSet<String>,
+    options: HashSet<String>,
+    words: HashSet<String>,
+}
+
 struct Looks {
-    program: Regex,
+    known: Known,
     file: Regex,
     short: Regex,
-    long: Regex,
-    word: Regex,
-    module: Regex,
     given: Regex,
     host: Regex,
     link: Regex,
@@ -40,12 +41,9 @@ fn looks() -> &'static Looks {
         let words: Vec<String> = serde_json::from_str(include_str!("private-words.json")).expect("private words");
         let made = |p: &str| Regex::new(p).expect("step note rule");
         Looks {
-            program: made(r"^(?:[A-Za-z][A-Za-z_.+-]{0,23}|python\d(?:\.\d{1,2})?|pip\d|base64|md5sum|sha\d{1,3}sum|7z)$"),
+            known: serde_json::from_str(include_str!("known-words.json")).expect("known words"),
             file: made(r"(?i)^[\p{L}\p{N}_ ().+-]{1,60}\.(?:py|js|mjs|cjs|ts|tsx|jsx|rs|go|java|kt|swift|c|h|cc|cpp|cs|rb|php|pl|lua|r|sql|sh|bash|zsh|ps1|bat|cmd|html?|css|scss|vue|svelte|md|txt|csv|tsv|json|jsonl|ya?ml|toml|ini|xml|docx?|xlsx?|pptx?|pdf|png|jpe?g|gif|webp|svg|mp[34]|zip|tar|gz|lock|ipynb)$"),
-            short: made(r"^-[A-Za-z]{1,2}$"),
-            long: made(r"^--?[a-z][a-z-]{1,24}$"),
-            word: made(r"^[a-z][a-z:-]{1,19}$"),
-            module: made(r"^[a-z_][a-z_.]{0,29}$"),
+            short: made(r"^-[A-Za-z]$"),
             given: made(r"^[A-Za-z_][A-Za-z0-9_]*="),
             host: made(r"^[\p{L}\p{N}_.-]{1,80}(?::\d{1,5})?$"),
             link: made(r"(?i)^[a-z][a-z0-9+.-]*://"),
@@ -165,7 +163,7 @@ fn one(words: &[Piece], deep: bool) -> Option<String> {
     if SKIPPED.contains(&program.as_str()) {
         return None;
     }
-    if !l.program.is_match(&program) && !l.file.is_match(&program) {
+    if !l.known.programs.contains(&program) && !l.file.is_match(&program) {
         return Some(CUT.into());
     }
     let rest: Vec<Option<String>> = rest.collect();
@@ -178,7 +176,7 @@ fn one(words: &[Piece], deep: bool) -> Option<String> {
     }
     let runs = RUNNERS.iter().any(|r| program.starts_with(r));
     let mut said = vec![program.clone()];
-    let (mut flag, mut plain) = (None::<String>, 0);
+    let (mut flag, mut plain, mut secret) = (None::<String>, 0, false);
     for word in rest {
         let Some(word) = word else {
             put(&mut said, CUT);
@@ -189,27 +187,28 @@ fn one(words: &[Piece], deep: bool) -> Option<String> {
         }
         let after = flag.take();
         let name = last_part(&word);
-        let secret = after.as_deref().is_some_and(|f| l.private.is_match(f));
         if secret {
             put(&mut said, CUT);
         } else if word.starts_with('-') {
             let (bare, has) = word.split_once('=').map_or((word.as_str(), false), |(n, _)| (n, true));
-            let shown = l.short.is_match(bare) || l.long.is_match(bare) && (bare.starts_with("--") || has);
+            let shown = l.short.is_match(bare) || l.known.options.contains(bare);
             put(&mut said, if shown { bare } else { CUT });
             if has && shown {
                 put(&mut said, CUT);
             }
+            secret = l.private.is_match(bare);
             flag = (!has).then(|| bare.to_string());
-        } else if after.as_deref() == Some("-m") && program.starts_with("python") && l.module.is_match(&word) {
+        } else if after.as_deref() == Some("-m") && program.starts_with("python") && l.known.words.contains(&word) {
             put(&mut said, &word);
         } else if after.is_none() && l.link.is_match(&word) {
             put(&mut said, &site(&word));
         } else if after.as_deref().is_none_or(|f| !name.contains(' ') && (runs || !TAKES_VALUE.contains(&f))) && l.file.is_match(name) && !(name.contains(' ') && l.private.is_match(name)) {
             put(&mut said, name);
-        } else if after.is_none() && plain < WORDS_SHOWN && said.len() == plain + 1 && HAS_WORDS.contains(&program.as_str()) && l.word.is_match(&word) && (plain == 0 || said.last().is_some_and(|w| TWO_WORDS.contains(&w.as_str()))) {
+        } else if after.is_none() && plain < WORDS_SHOWN && said.len() == plain + 1 && l.known.words.contains(&word) && (plain == 0 || said.last().is_some_and(|w| TWO_WORDS.contains(&w.as_str()))) {
             plain += 1;
             put(&mut said, &word);
         } else {
+            secret = !word.contains([' ', '=']) && l.private.is_match(&word);
             put(&mut said, CUT);
         }
     }
