@@ -2,15 +2,25 @@ use super::*;
 
 type Ready = Box<dyn Fn() -> Result<(), String> + Send>;
 type Open = Box<dyn Fn() -> Result<(), String> + Send>;
+type Staged = Box<dyn Fn() + Send>;
 
 #[derive(Default)]
 pub(super) struct FakeTerm {
     on_ready: Mutex<Option<Ready>>,
     on_open: Mutex<Option<Open>>,
+    before_open: Mutex<Option<Staged>>,
     pub(super) opened: Mutex<Vec<(String, String, Vec<String>)>>,
 }
 
 impl FakeTerm {
+    pub(super) fn staged(&self, detail: &str) {
+        if let Some(f) = self.before_open.lock().unwrap().as_ref().filter(|_| detail == "stage:opening") {
+            f();
+        }
+    }
+    fn open_nothing(&self) {
+        *self.on_open.lock().unwrap() = None;
+    }
     pub(super) fn ready(&self) -> Result<(), String> {
         self.on_ready.lock().unwrap().as_ref().map_or(Ok(()), |f| f())
     }
@@ -119,6 +129,36 @@ fn _6519_別的帳號開的_grok_不關也不接手() {
     crate::bridge::own_windows::set_for_test(None);
     assert_eq!(res.status, "failed", "{}", res.detail);
     untouched(&r, "別的帳號開的");
+}
+
+fn two_on_one_talk(r: &Rig) -> Value {
+    let mut rows = grok_active(r).as_array().unwrap().clone();
+    rows.push(json!({ "session_id": GROK_SID, "pid": 7101, "cwd": r.work.to_str().unwrap(), "opened_at": "2026-10-24T05:41:13.4Z" }));
+    Value::from(rows)
+}
+
+#[test]
+fn _6519_同一段對話另外還開在別的_grok_就不接手_那一個結束了才可以() {
+    let r = rig(Opt::default());
+    grok_rig(&r, two_on_one_talk(&r), true);
+    let res = adopt_run(&r, "grok #7001（前景）");
+    assert!(res.status == "failed" && res.detail.contains("同時開在另一個 grok") && res.detail.contains("沒有動"), "{}", res.detail);
+    untouched(&r, "開了兩個");
+    let r = rig(Opt::default());
+    grok_rig(&r, two_on_one_talk(&r), true);
+    r.os().alive.lock().unwrap().remove(&7101);
+    assert_eq!(adopt_run(&r, "grok #7001（前景）").status, "ok", "登記檔裡留下的舊紀錄不算");
+}
+
+#[test]
+fn _6519_關的途中才在別處開起來的_不當成新終端接回了() {
+    let r = rig(Opt::default());
+    grok_rig(&r, grok_active(&r), true);
+    r.env.grok_term.open_nothing();
+    let (file, both) = (r.tmp.path().join("grokhome").join("active_sessions.json"), two_on_one_talk(&r));
+    *r.env.grok_term.before_open.lock().unwrap() = Some(Box::new(move || std::fs::write(&file, both.to_string()).unwrap()));
+    let res = adopt_run(&r, "grok #7001（前景）");
+    assert_eq!((res.status, r.env.grok_term.opened.lock().unwrap().len()), ("unconfirmed", 1), "{}", res.detail);
 }
 
 #[test]

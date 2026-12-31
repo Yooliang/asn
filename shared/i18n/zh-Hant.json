@@ -334,6 +334,7 @@
   "partner.adopt_not_seen": "原本的 grok 已關閉，但還沒看到 ASN 終端「{term}」接回那段對話。沒接上可以手動接回：{manual}",
   "partner.adopt_plan_failed": "{why}；原本的 grok 沒有動",
   "partner.adopt_protected": "守門：這個程序不允許結束，所以沒有接手",
+  "partner.adopt_shared": "這段對話同時開在另一個 grok 裡，沒有接手，原本的 grok 沒有動。先關掉其中一個，再按接手",
   "partner.adopt_still_running": "原本的 grok 還沒結束，為了不讓兩邊同時寫同一段對話，沒有接手",
   "partner.adopt_term_done": "已接手：原本的 grok 已關閉，同一段對話接在 ASN 終端「{term}」裡",
   "partner.adopt_term_wait": "終端服務還沒準備好，請稍後再試",

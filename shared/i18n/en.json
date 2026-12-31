@@ -337,6 +337,7 @@
   "partner.adopt_not_seen": "The original grok is closed, but the ASN terminal \"{term}\" hasn't shown that conversation yet. If it doesn't, you can resume it yourself: {manual}",
   "partner.adopt_plan_failed": "{why}; the original grok was left alone",
   "partner.adopt_protected": "Guard: this process isn't allowed to be ended, so it wasn't adopted",
+  "partner.adopt_shared": "This conversation is also open in another grok, so it wasn't adopted and was left alone. Close one of them, then adopt it",
   "partner.adopt_still_running": "The original grok hasn't ended yet, so it wasn't adopted, to keep both sides from writing the same conversation at once",
   "partner.adopt_term_done": "Adopted: the original grok is closed and the same conversation continues in the ASN terminal \"{term}\"",
   "partner.adopt_term_wait": "The terminal service isn't ready yet. Try again in a moment",

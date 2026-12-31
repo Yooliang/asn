@@ -337,6 +337,7 @@ export const CATALOG = {
   "partner.adopt_not_seen": { "zh-Hant": "原本的 grok 已關閉，但還沒看到 ASN 終端「{term}」接回那段對話。沒接上可以手動接回：{manual}", "en": "The original grok is closed, but the ASN terminal \"{term}\" hasn't shown that conversation yet. If it doesn't, you can resume it yourself: {manual}" },
   "partner.adopt_plan_failed": { "zh-Hant": "{why}；原本的 grok 沒有動", "en": "{why}; the original grok was left alone" },
   "partner.adopt_protected": { "zh-Hant": "守門：這個程序不允許結束，所以沒有接手", "en": "Guard: this process isn't allowed to be ended, so it wasn't adopted" },
+  "partner.adopt_shared": { "zh-Hant": "這段對話同時開在另一個 grok 裡，沒有接手，原本的 grok 沒有動。先關掉其中一個，再按接手", "en": "This conversation is also open in another grok, so it wasn't adopted and was left alone. Close one of them, then adopt it" },
   "partner.adopt_still_running": { "zh-Hant": "原本的 grok 還沒結束，為了不讓兩邊同時寫同一段對話，沒有接手", "en": "The original grok hasn't ended yet, so it wasn't adopted, to keep both sides from writing the same conversation at once" },
   "partner.adopt_term_done": { "zh-Hant": "已接手：原本的 grok 已關閉，同一段對話接在 ASN 終端「{term}」裡", "en": "Adopted: the original grok is closed and the same conversation continues in the ASN terminal \"{term}\"" },
   "partner.adopt_term_wait": { "zh-Hant": "終端服務還沒準備好，請稍後再試", "en": "The terminal service isn't ready yet. Try again in a moment" },

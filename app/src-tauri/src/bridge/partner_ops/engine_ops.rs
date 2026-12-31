@@ -362,6 +362,16 @@ impl PartnerOps {
         if let Err(e) = self.env.grok_term_ready(&cfg) {
             return failed(crate::i18n::text("zh-Hant", "partner.adopt_plan_failed", &[("why", &e)]));
         }
+        let groks_on_it = || -> Result<Vec<u32>, String> {
+            let table = os.processes();
+            let is_grok = |live: &u32| os.alive(*live) && table.iter().any(|p| p.pid == *live && switch::exe_stem(&p.name) == "grok");
+            Ok(ga::live_pids(&ga::read_active(&home)?, &found.session_id).into_iter().filter(is_grok).collect())
+        };
+        match groks_on_it() {
+            Err(e) => return failed(e),
+            Ok(live) if live.iter().any(|other| *other != pid) => return failed(crate::i18n::text("zh-Hant", "partner.adopt_shared", &[])),
+            Ok(_) => {}
+        }
         let table = os.processes();
         let still_same = table.iter().any(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") && started0.is_some() && os.started_ms(pid) == started0;
         if (self.protect)(&op.name, pid) || !still_same {
@@ -381,16 +391,15 @@ impl PartnerOps {
             return failed(crate::i18n::text("zh-Hant", "partner.adopt_still_running", &[]));
         }
         self.stage(op, "opening");
+        let before = groks_on_it();
         let manual = ga::manual_command(&found);
         let titles = [ga::worker_name(&found.cwd, ""), ga::worker_name(&found.cwd, &found.session_id)];
         let term = match self.env.resume_grok(&cfg, &found.cwd, &found.session_id, &titles) {
             Ok(t) => t,
             Err(e) => return failed(crate::i18n::text("zh-Hant", "partner.adopt_not_opened", &[("why", &e), ("manual", &manual)])),
         };
-        let came_back = |live: u32| live != pid && os.alive(live) && os.processes().iter().any(|p| p.pid == live && switch::exe_stem(&p.name) == "grok");
-        let seen = switch::wait_until(os, self.env.timing().appear_wait_ms, self.env.timing().poll_ms, || {
-            ga::read_active(&home).is_ok_and(|t| ga::live_pids(&t, &found.session_id).into_iter().any(came_back))
-        });
+        let is_new = |live: &u32| before.as_ref().is_ok_and(|old| !old.contains(live));
+        let seen = switch::wait_until(os, self.env.timing().appear_wait_ms, self.env.timing().poll_ms, || groks_on_it().is_ok_and(|live| live.iter().any(is_new)));
         if !seen {
             return unconfirmed(crate::i18n::text("zh-Hant", "partner.adopt_not_seen", &[("term", &term), ("manual", &manual)]));
         }
