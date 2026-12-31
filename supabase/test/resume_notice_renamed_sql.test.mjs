@@ -59,20 +59,17 @@ const A = 'aaaaaaaa-0000-0000-0000-00000000000a'
 const RULE = '名字只能用英數、連字號、中文，1～60 字，不能以連字號開頭。'
 
 async function boot({ undo = false, keep = false } = {}) {
-  const db = track(new PGlite())
-  if (keep) keepUntilEnd(db)
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, status text default 'active', owner_user uuid);
     create table relay.sent(node text, topic text, body text);
     create function relay.device_label(p text) returns text language sql as $$ select '電腦（' || p || '）' $$;
     create function public.asn_user_owns_node(u uuid, n text) returns boolean language sql as $$ select u is not null $$;
     create function public.asn_relay_send_notice(p_node text, p_topic text, p_body text, p_max integer, p_win interval) returns jsonb language plpgsql as $$
       begin insert into relay.sent values (p_node, p_topic, p_body); return jsonb_build_object('notify', 'sent', 'bell_topics', '[]'::jsonb); end $$;
-    insert into relay.nodes(id, name, owner_user) values ('H', '30家用', '${A}');`)
-  await db.exec(fnOf(base) + `\nrevoke all on function public.asn_relay_mux_resume_notice(${BASE_SIG}) from public, anon, authenticated;\ngrant execute on function public.asn_relay_mux_resume_notice(${BASE_SIG}) to service_role;`)
-  await db.exec(prev)
-  await db.exec(mig)
-  if (undo) await db.exec(down)
+    insert into relay.nodes(id, name, owner_user) values ('H', '30家用', '${A}');`, fnOf(base) + `\nrevoke all on function public.asn_relay_mux_resume_notice(${BASE_SIG}) from public, anon, authenticated;\ngrant execute on function public.asn_relay_mux_resume_notice(${BASE_SIG}) to service_role;`, prev, mig]
+  if (undo) steps.push(down)
+  const db = track(await PGlite.after(steps))
+  if (keep) keepUntilEnd(db)
   const q = async (t, a) => (await db.query(t, a)).rows
   const call = async (n, r, f, extra = {}) => (await q(
     'select public.asn_relay_mux_resume_notice(p_node => $1, p_count => $2, p_resumed => $3, p_failed => $4::text[], p_cause => $5, p_resumed_names => $6::text[], p_reasons => $7::text[], p_at => $8::timestamptz, p_renamed => $9::text[]) r',
