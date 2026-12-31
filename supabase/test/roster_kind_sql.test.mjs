@@ -25,8 +25,7 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', can_invite boolean default true, can_roster boolean default true,
       name text, kind text, machine text, avatar text, avatar_updated_at timestamptz, claude_mod jsonb, claude_mod_at timestamptz,
       bell_topic text, roster_bell_at timestamptz, last_seen_at timestamptz default now());
@@ -39,9 +38,8 @@ async function setup() {
     -- 舊的寄信函式（簽名與正式相同），只回固定結果
     create function public.asn_relay_send(p_from_node text, p_from_agent text, p_to_node text, p_to_agent text, p_body text, p_reply_to uuid,
       p_expects_reply boolean default null, p_signed_user uuid default null, p_as_person boolean default false) returns jsonb language sql as
-      $$ select jsonb_build_object('id', gen_random_uuid(), 'bell_topic', 'b') $$;`)
-  await db.exec(mig)
-  return db
+      $$ select jsonb_build_object('id', gen_random_uuid(), 'bell_topic', 'b') $$;`, mig]
+  return track(await PGlite.after(steps))
 }
 const roster = (db, agents) => db.query('select public.asn_relay_roster($1, $2::jsonb) r', ['S', JSON.stringify(agents)]).then(x => x.rows[0].r)
 const list = db => db.query('select public.asn_relay_list($1) r', [T1]).then(x => x.rows[0].r.find(n => n.id === 'S'))

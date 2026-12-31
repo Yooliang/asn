@@ -62,6 +62,15 @@ test('#1917 整支重寫的檔後套：發版前的對帳看得出來；把後�
   const wide = files.find(f => f > LAST_REWRITE && PATCH(f) && /create or replace function public\./i.test(read(f))) ?? '~'
   const patches = files.filter(f => f > LAST_REWRITE && (PATCH(f) || (f > wide && /pg_get_functiondef/.test(read(f)))))
   assert.ok(patches.length > 0)
+  const rewritten = f => [...read(f).matchAll(/create or replace function ([a-z_.]+)\s*\(/gi)].map(m => m[1].toLowerCase())
+  const latest = new Map()
+  for (const f of files) for (const fn of rewritten(f)) latest.set(fn, f)
+  let replay = [...patches]
+  for (;;) {
+    const extra = [...new Set(replay.flatMap(rewritten).map(fn => latest.get(fn)))].filter(f => !replay.includes(f))
+    if (!extra.length) break
+    replay = [...replay, ...extra].sort()
+  }
   const db = await boot(() => true)
   const snap = async () => (await db.query(fs.readFileSync(SNAPSHOT_SQL, 'utf8'))).rows[0].snapshot
   const want = { schema: await snap(), origin: new Map(), removed: new Map() }
@@ -72,7 +81,7 @@ test('#1917 整支重寫的檔後套：發版前的對帳看得出來；把後�
   const lost = compare(want, late)
   assert.deepEqual(lost.map(d => [d.key.split('(')[0], d.kind]), [['public.asn_relay_partner_op', revived.length ? 'extra' : 'different']])
   if (revived.length) await db.exec(revived.map(key => `drop function ${key};`).join('\n'))
-  else for (const f of patches) await db.exec(read(f))
+  else for (const f of replay) await db.exec(read(f))
   assert.deepEqual(compare(want, await snap()), [])
 })
 
