@@ -51,8 +51,7 @@ const P1 = 'phn7a1', W1 = 'wrk9b2', Q2 = 'qqq3c4', R3 = 'rrr5e6'
 const sha = s => createHash('sha256').update(s).digest('hex')
 
 async function boot({ mutate } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -60,13 +59,8 @@ async function boot({ mutate } = {}) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files) {
-    let sql = read(f)
-    if (mutate && mutate[f]) sql = mutate[f](sql)
-    await db.exec(sql)
-  }
-  await db.exec(`
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`,
+    ...files.map(f => (mutate && mutate[f] ? mutate[f](read(f)) : read(f))), `
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y'), ('${U3}', 'c@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者'), ('${T2}', '${U2}', '財務員'), ('${T3}', '${U3}', '路人');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine) values
@@ -76,11 +70,10 @@ async function boot({ mutate } = {}) {
       ('${R3}', '路人電腦', 'k4', 'bell-r3', 'member', '${T3}', '${U3}', 'active', '電腦');
     insert into relay.roster(node, name, engine) values ('${W1}', '財務', 'claude'), ('${W1}', '同名', 'claude'), ('${Q2}', '同名', 'claude'),
       ('${Q2}', '助理', 'claude'), ('${R3}', '路人AI', 'claude');
-    insert into relay.roster(node, name, engine) select '${W1}', 'w' || g, 'claude' from generate_series(1, 10) g;`)
-  return db
+    insert into relay.roster(node, name, engine) select '${W1}', 'w' || g, 'claude' from generate_series(1, 10) g;`]
+  return track(await PGlite.after(steps))
 }
 
-// 具名參數呼叫 public 函式
 async function rpc(db, fn, args = {}) {
   const keys = Object.keys(args)
   const sql = `select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`
@@ -599,7 +592,7 @@ test('還原驗證：拿掉 trust 重算 → 跨租戶的 trust 測試要變紅'
     const a = `case when s.trust = 'owner' and relay.member_tenant(s.from_member, v_rt) is not distinct from v_reader then 'owner' else 'member' end`
     assert.ok(s.includes(a), '找不到 trust 重算運算式'); return s.replace(a, 's.trust')
   }
-  const db = await boot({ mutate: { [M_ROOMS]: cut, '20261024140000_reply_quote.sql': cut, '20261024150000_wake_info.sql': cut, '20261024160000_member_device_label.sql': cut, '20261024190000_group_read_receipts.sql': cut, '20261024210000_group_read_wakes.sql': cut, '20261221930000_room_member_perm_read.sql': cut, '20261222120000_card_read.sql': cut, '20261222300000_card_request.sql': cut, '20261227460000_card_ledger.sql': cut, '20261227470000_room_perm_read_stop.sql': cut, '20261228682100_own_post_unread.sql': cut, '20261229140000_link_news.sql': cut } })
+  const db = await boot({ mutate: { [M_ROOMS]: cut, '20261024140000_reply_quote.sql': cut, '20261024150000_wake_info.sql': cut, '20261024160000_member_device_label.sql': cut, '20261024190000_group_read_receipts.sql': cut, '20261024210000_group_read_wakes.sql': cut, '20261221930000_room_member_perm_read.sql': cut, '20261222120000_card_read.sql': cut, '20261222300000_card_request.sql': cut, '20261227460000_card_ledger.sql': cut, '20261227470000_room_perm_read_stop.sql': cut, '20261228682100_own_post_unread.sql': cut, '20261229140000_link_news.sql': cut, '20261231045500_from_perm_drop_6952.sql': cut } })
   const room = await twoTenantRoom(db)
   await post(db, { node: Q2, room, signed: U2, body: '財務員的話' })
   const m = (await readAs(db, { node: W1, agent: '財務', room })).messages.find(x => x.body === '財務員的話')
@@ -664,7 +657,7 @@ test('實跑：沒有外部成員的群組恢復附件——本人的其他設�
 
 test('還原驗證：拿掉 allow_others 欄位／下載授權補丁 → 上面兩個測試要變紅', { skip }, async () => {
   const cutAo = s => s.replace(/^\s*'allow_others'.*$/gm, '').replace(/or exists \(select 1 from relay.room_members rm join relay.rooms r[\s\S]*?is not distinct from v_t\);/, ';')
-  const db = await boot({ mutate: { [M_P1C]: cutAo, '20261227500000_dm_room_schema.sql': cutAo, '20261227500700_pair_hooks.sql': cutAo, '20261024160000_member_device_label.sql': cutAo, '20261025000000_room_member_presence.sql': cutAo, '20261204110000_room_partner_id.sql': cutAo, '20261223010000_room_member_room_perm.sql': cutAo, '20261226700000_partner_status.sql': cutAo, '20261227171500_room_members_view_once.sql': cutAo, '20261227610000_room_same_name_no.sql': cutAo, '20261030010000_room_attach_external.sql': cutAo, '20261229832000_presence_live.sql': cutAo } })
+  const db = await boot({ mutate: { [M_P1C]: cutAo, '20261227500000_dm_room_schema.sql': cutAo, '20261227500700_pair_hooks.sql': cutAo, '20261024160000_member_device_label.sql': cutAo, '20261025000000_room_member_presence.sql': cutAo, '20261204110000_room_partner_id.sql': cutAo, '20261223010000_room_member_room_perm.sql': cutAo, '20261226700000_partner_status.sql': cutAo, '20261227171500_room_members_view_once.sql': cutAo, '20261227610000_room_same_name_no.sql': cutAo, '20261030010000_room_attach_external.sql': cutAo, '20261229832000_presence_live.sql': cutAo, '20261231045500_from_perm_drop_6952.sql': cutAo } })
   const room = await twoTenantRoom(db)
   const m = await membersAs(db, { node: P1, room, signed: U1 })
   assert.equal(m.members.find(x => x.member_kind === 'ai').allow_others, undefined, '欄位被拿掉了')

@@ -232,9 +232,8 @@ impl Core {
         self.window(to).map(|w| w.label().to_string()).unwrap_or_else(|| "claude".into())
     }
 
-    /// 信件最後多一行「往來記錄在哪」。ACP 背景工作者只能讀自己的工作資料夾，讀不到那個檔，所以不附
     pub(super) fn with_path_line(&self, text: String, to: Option<&PartnerId>) -> String {
-        if self.is_respond(to) || matches!(self.engine_of(to).as_str(), "acp" | "aegis") {
+        if self.is_respond(to) || self.engine_of(to) == "acp" || crate::bridge::engines::service::is_service(&self.engine_of(to)) {
             return text;
         }
         let Some(partner) = to else { return text };

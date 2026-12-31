@@ -1,9 +1,10 @@
 import { CLOUD_CLOSED, CLOUD_OFFLINE, closedReasonOf, modernPageNames, remoteModelRows, remoteTermProfile } from '../partner/partner-launch-ui.mjs'
+import { t } from '../i18n/t.mjs'
 import { isCloudAgentDevice, isCloudWithoutLaunchItems } from '../device/presence.mjs'
 import { deviceFriends, isDeviceOnline, launchDeviceEntries } from '../device/device-order.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { MODEL_CATALOG, vendorRows } from '../launch/model-catalog.mjs'
-import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendorRows, piVendorState } from '../launch/pi-models.mjs'
+import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendorRows, piStandIn, piVendorState } from '../launch/pi-models.mjs'
 import { autoRunFor, vendorCards } from '../launch/auto-run.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { stuckFromRow, stuckTextOf } from '../launch/stuck-where.mjs'
@@ -11,6 +12,7 @@ import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
 import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { resolveTyped } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
+import { CATALOG } from '../i18n/catalog.mjs'
 
 export const REASON = {
   needLogin: '要先登入，才能替電腦開新夥伴',
@@ -80,7 +82,6 @@ export function launchFormError(f, elig, opts = {}) {
   return ''
 }
 
-export const PI_REMOTE_NO_LIST = '查不到那台的 pi 模型清單，請到那台電腦的設定打開「允許我的其他設備替你的電腦開新夥伴」'
 export const PI_REMOTE_NO_PI = '那台電腦沒有偵測到 pi'
 export const PI_REMOTE_VERSION_NOTE = '那台的 ASN 版本較舊時，會改用 pi 的預設模型開；開好後會寫出實際用的模型'
 export const PI_ONLY_CHANNELS = { acp: { status: 'no', why: '不支援' }, pi: { status: 'ok', why: '只能用 asn終端（pi shell）開' }, term: { status: 'no', why: '只能用 asn終端（pi shell）開' } }
@@ -98,11 +99,10 @@ export function launchVendors(launcher) {
   return [...own, ...piOnly]
 }
 
-// 經 pi 的狀態：那台沒有 pi、沒回報清單（沒開放遠端管理）、或這家在那台 pi 沒有模型，都寫原因
 export function launchPiChoice(row, launcher) {
   const pi = remotePi(launcher)
   if (!pi.installed) return { provider: '', ok: false, why: PI_REMOTE_NO_PI, models: [], defaultModel: '' }
-  if (!pi.models.length) return { provider: '', ok: false, why: PI_REMOTE_NO_LIST, models: [], defaultModel: '' }
+  if (!pi.models.length) return { provider: '', ok: false, why: t('launch.pi_no_list'), models: [], defaultModel: '' }
   return piChoiceFor(row?.id, pi.models)
 }
 
@@ -115,7 +115,7 @@ export function launchVendorCards(launcher, { loggedOut = {} } = {}) {
   const pi = remotePi(launcher)
   const present = launchVendors(launcher)
   const byId = new Map(present.map(v => [v.id, v]))
-  const listed = vendorRows(MODEL_CATALOG).filter(m => m.id !== 'codex').map(m => byId.get(m.id) ?? { ...m, installed: false })
+  const listed = vendorRows(MODEL_CATALOG).filter(m => m.id !== 'codex').map(m => piStandIn(byId.get(m.id) ?? { ...m, installed: false }, { ...pi, channels: PI_ONLY_CHANNELS, tellUnread: true }))
   const custom = present.filter(v => !v.viaPiOnly && !MODEL_CATALOG.some(m => m.id === v.id))
   const piOut = {}
   const piOnly = PI_ONLY_VENDORS.map(v => {
@@ -193,6 +193,7 @@ export const modelUsedOf = (row, used = '') => {
 }
 export const NO_MODEL_REPORTED_TEXT = '（那台沒有回報實際使用的型號）'
 export const FAIL_PREFIX = '沒有啟動成功：'
+export const termUnnamed = row => row?.status === 'ok' && String(row.detail ?? '').includes(CATALOG['launch.term_unnamed_note']['zh-Hant'])
 export function launchProgressView(row, appeared, name = '', model = '', opts = {}) {
   const cs = row?.cancel_status
   if (cs === 'pending' || cs === 'taken') return { phase: 'cancelling', text: CANCEL_SENDING_TEXT, cancelState: 'pending' }
@@ -218,7 +219,7 @@ function launchProgressBase(row, appeared, name = '', model = '', { used = '', p
   }
   switch (row?.status) {
     case 'failed': return { phase: 'failed', text: `${FAIL_PREFIX}${friendlyDetail(row.detail)}` }
-    case 'ok': return { phase: 'waiting', text: actual ? `啟動好了（型號：${shown}），等新夥伴上線…` : '啟動好了，等新夥伴上線…' }
+    case 'ok': return termUnnamed(row) ? { phase: 'unnamed', text: friendlyDetail(row.detail) } : { phase: 'waiting', text: actual ? `啟動好了（型號：${shown}），等新夥伴上線…` : '啟動好了，等新夥伴上線…' }
     case 'unconfirmed': {
       const stuck = stuckFromRow(row)
       if (stuck) return { phase: 'waiting', text: stuckTextOf(stuck, name), stuck: stuck.code || 'unknown' }

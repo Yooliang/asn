@@ -1,0 +1,72 @@
+{
+ "data": [
+  {
+   "id": "01a2b651-f726-7270-abe8-fcbfce3e3209",
+   "clientTurnId": null,
+   "rootTurnId": "01a2b651-f726-7270-abe8-fcbfce3e3209",
+   "items": [
+    {
+     "type": "agentMessage",
+     "moderation": null,
+     "id": "msg_01a2b651-f7b8-7fd2-95f2-f79d20ac1266",
+     "text": "好",
+     "phase": null,
+     "memoryCitation": null,
+     "delivery": null,
+     "questions": null,
+     "fileEnvironment": null,
+     "startedAtMs": 1798355154873,
+     "completedAtMs": 1798355154874
+    }
+   ],
+   "itemsView": "summary",
+   "status": "completed",
+   "error": null,
+   "startedAt": 1798355154,
+   "completedAt": 1798355154,
+   "durationMs": 147,
+   "metadata": null
+  },
+  {
+   "id": "01a2b651-f72d-7010-bfc3-687c0b16f96e",
+   "clientTurnId": null,
+   "rootTurnId": "01a2b651-f726-7270-abe8-fcbfce3e3209",
+   "items": [
+    {
+     "type": "userMessage",
+     "id": "01a2b651-f739-7b83-9d56-cadc2f80013b",
+     "clientId": null,
+     "content": [
+      {
+       "type": "text",
+       "text": "檢查目前還沒提交的改動",
+       "text_elements": []
+      }
+     ],
+     "startedAtMs": 1798355154746,
+     "completedAtMs": 1798355154746
+    }
+   ],
+   "itemsView": "summary",
+   "status": "interrupted",
+   "error": null,
+   "startedAt": 1798355154,
+   "completedAt": null,
+   "durationMs": null,
+   "metadata": null
+  },
+  {
+   "id": "01a2b651-e777-7af2-ac76-d0734e6b6d3c",
+   "clientTurnId": null,
+   "rootTurnId": "01a2b651-e777-7af2-ac76-d0734e6b6d3c",
+   "items": [],
+   "itemsView": "summary",
+   "status": "completed",
+   "error": null,
+   "startedAt": 1798355150,
+   "completedAt": 1798355150,
+   "durationMs": 134,
+   "metadata": null
+  }
+ ]
+}

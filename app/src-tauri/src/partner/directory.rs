@@ -246,4 +246,9 @@ impl PartnerDirectory {
     pub fn wire_name(&self, id: &PartnerId) -> Option<RawName> {
         self.read().rows.get(id).map(|r| r.raw.clone())
     }
+
+    #[cfg(desktop)]
+    pub fn by_worker(&self, engine: &super::record::Engine, worker_id: &str) -> Option<PartnerId> {
+        self.read().workers.get(&(engine.clone(), worker_id.to_string())).cloned()
+    }
 }

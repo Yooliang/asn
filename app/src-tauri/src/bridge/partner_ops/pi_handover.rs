@@ -197,7 +197,7 @@ impl handover::HandoverSide for PiSide<'_> {
             Err(why) => return failed(why),
         };
         let Some(session) = fresh_pi_session(env.now_ms()) else { return failed(i18n::text(LANG, "pi.swap_no_session", &[])) };
-        if let Err(e) = ops.end_pi(self.op, &old) {
+        if let Err(e) = ops.close_found_pi(&old, &|| ops.stage(self.op, "closing")) {
             return failed(e);
         }
         let os = env.os();

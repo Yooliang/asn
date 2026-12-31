@@ -1,10 +1,14 @@
 use super::agy::Agy;
+use super::grok::Grok;
 use super::samples::*;
 use super::*;
 use crate::launch::term_port::{TermListed, ViewMeta};
+use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::time::Duration;
+
+const UNREADABLE: &str = "<讀不到>";
 
 #[derive(Default)]
 struct Fake {
@@ -12,6 +16,8 @@ struct Fake {
     sent: RefCell<Vec<(String, bool)>>,
     refuse_paste: bool,
     refuse_enter: bool,
+    book_file: Option<std::path::PathBuf>,
+    book_at_paste: RefCell<String>,
 }
 
 impl Fake {
@@ -34,7 +40,7 @@ impl TermPort for Fake {
     fn text(&self, _id: &str) -> Result<String, String> {
         let mut g = self.screens.borrow_mut();
         let next = if g.len() > 1 { g.pop_front() } else { g.front().cloned() };
-        next.ok_or_else(|| "讀不到畫面".into())
+        next.filter(|screen| screen != UNREADABLE).ok_or_else(|| "讀不到畫面".into())
     }
     fn meta(&self, _id: &str, _max_age: Duration) -> Result<ViewMeta, String> {
         Err("用不到".into())
@@ -42,6 +48,9 @@ impl TermPort for Fake {
     fn send(&self, _id: &str, data: &str, paste: bool) -> Result<(), String> {
         if (paste && self.refuse_paste) || (!paste && self.refuse_enter) {
             return Err("送不進終端".into());
+        }
+        if let (true, Some(file)) = (paste, &self.book_file) {
+            *self.book_at_paste.borrow_mut() = std::fs::read_to_string(file).unwrap_or_default();
         }
         self.sent.borrow_mut().push((data.to_string(), paste));
         Ok(())
@@ -216,6 +225,104 @@ fn _8955_記號簿讀不懂_不打() {
     assert!(port.sent().is_empty());
 }
 
+#[test]
+fn _8955_貼上的當下記號檔已經是打到一半() {
+    let desk = Desk::new();
+    let port = Fake { book_file: Some(desk.dir.path().join(BOOK_FILE)), ..Fake::showing(&[idle(), holding("嗨"), idle()]) };
+    assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Sent);
+    let at_paste: Value = serde_json::from_str(&port.book_at_paste.borrow()).unwrap();
+    assert_eq!(at_paste["m1"]["state"], "typing");
+}
+
+fn leave_in_box(desk: &Desk, text: &str) {
+    let busy_holding = generating().replace("\n>\n", &format!("\n> {text}\n"));
+    let port = Fake::showing(&[idle(), busy_holding]);
+    assert_eq!(desk.run(&port, "m1", text), skipped(NOT_CONFIRMED));
+    assert_eq!(port.sent(), [pasted(text)]);
+}
+
+#[test]
+fn _8955_字留在輸入框_之後只按enter_不再貼一次() {
+    let desk = Desk::new();
+    leave_in_box(&desk, "嗨");
+    let port = Fake::showing(&[holding("嗨"), generating()]);
+    assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Sent);
+    assert_eq!(port.sent(), [enter()]);
+}
+
+#[test]
+fn _8955_留在框裡的字被人送出或清掉_回不確定_不再貼() {
+    for empty in [idle(), generating()] {
+        let desk = Desk::new();
+        leave_in_box(&desk, "嗨");
+        for _ in 0..2 {
+            let port = Fake::showing(std::slice::from_ref(&empty));
+            assert!(matches!(desk.run(&port, "m1", "嗨"), Typed::Unsure(_)));
+            assert!(port.sent().is_empty());
+        }
+    }
+}
+
+fn kept_as_maybe_in_box(after_paste: &[String], why: &str) {
+    let desk = Desk::new();
+    let port = Fake::showing(&[&[idle()], after_paste].concat());
+    assert_eq!(desk.run(&port, "m1", "半截的字"), skipped(why));
+    assert_eq!(port.sent(), [pasted("半截的字")]);
+    let next = Fake::showing(&[idle()]);
+    assert!(matches!(desk.run(&next, "m1", "半截的字"), Typed::Unsure(_)));
+    assert!(next.sent().is_empty());
+}
+
+#[test]
+fn _8955_貼上後讀不到畫面_保留記號_不再貼() {
+    kept_as_maybe_in_box(&[UNREADABLE.to_string()], "讀不到畫面");
+}
+
+#[test]
+fn _8955_看到半截的字接著跳出權限框_保留記號_不再貼() {
+    kept_as_maybe_in_box(&[holding("半截"), PERMISSION.to_string()], "畫面上有權限框");
+}
+
+#[test]
+fn _8955_貼上後變忙一直沒看到字_保留記號_不再貼() {
+    kept_as_maybe_in_box(&[generating()], NOT_CONFIRMED);
+}
+
+#[test]
+fn _8955_忙的時候框裡剛好是這封_不打忙的那一家不按enter() {
+    let desk = Desk::new();
+    leave_in_box(&desk, "嗨");
+    let port = Fake::showing(&[generating().replace("\n>\n", "\n> 嗨\n")]);
+    assert_eq!(desk.run(&port, "m1", "嗨"), skipped("輸入框裡已經有字"));
+    assert!(port.sent().is_empty());
+}
+
+#[test]
+fn _8955_留在框裡的字被改過_等著_不按enter() {
+    let desk = Desk::new();
+    leave_in_box(&desk, "嗨");
+    let port = Fake::showing(&[holding("嗨 我再補一句")]);
+    assert_eq!(desk.run(&port, "m1", "嗨"), skipped("輸入框裡已經有字"));
+    assert!(port.sent().is_empty());
+    assert!(open_book(desk.dir.path(), 1_000).get("m1").is_some_and(|m| m.held));
+}
+
+#[test]
+fn _8955_字比確認晚出現在框裡_下次直接按enter() {
+    let desk = Desk::new();
+    assert_eq!(desk.run(&Fake::showing(&[idle()]), "m1", "嗨"), skipped(NOT_CONFIRMED));
+    let port = Fake::showing(&[holding("嗨"), idle()]);
+    assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Sent);
+    assert_eq!(port.sent(), [enter()]);
+}
+
+#[test]
+fn _8955_框裡只是別人貼的一大段_沒打過的信不按enter() {
+    let port = Fake::showing(&[boxed("", "> [Pasted text #1 +2 lines]", MODEL)]);
+    assert_eq!(Desk::new().run(&port, "m1", THREE_LINES), skipped("輸入框裡已經有字"));
+    assert!(port.sent().is_empty());
+}
+
 fn check_saved_to_file(text: &str) {
     let desk = Desk::new();
     let path = desk.dir.path().join("long").join("m_1.txt");
@@ -240,4 +347,32 @@ fn _8955_超過二十行或太長的信_存檔後只打一句() {
 fn _8955_斜線或驚嘆號開頭的信_不直接貼() {
     check_saved_to_file("/exit");
     check_saved_to_file("  !del");
+}
+
+#[test]
+fn _8956_grok_收成一句的信照送() {
+    let four = "甲\n乙\n丙\n丁";
+    let port = Fake::showing(&[grok("idle-suggestion"), grok("pasted-folded"), grok("busy")]);
+    assert_eq!(Desk::new().run_as(&Grok, &port, "m1", four), Typed::Sent);
+    assert_eq!(port.sent(), [pasted(four), enter()]);
+}
+
+#[test]
+fn _8956_grok_貼上後跳出清單_不按enter() {
+    let three = "甲\n乙\n丙";
+    let listed = grok("pasted").replacen("  ╭", &format!("  {RULE}\n    ❯ a.txt\n  {RULE}\n  ╭"), 1);
+    let port = Fake::showing(&[grok("idle"), listed]);
+    assert_eq!(Desk::new().run_as(&Grok, &port, "m1", three), skipped("畫面上有選單"));
+    assert_eq!(port.sent(), [pasted(three)]);
+}
+
+#[test]
+fn _8956_grok_結尾會跳清單的信_存檔後只打一句() {
+    let desk = Desk::new();
+    let path = desk.dir.path().join("long").join("m1.txt");
+    let line = format!("請讀這個檔案，照裡面的內容處理：{}", path.display());
+    let port = Fake::showing(&[grok("idle"), grok("typed").replace("❯ x", &format!("❯ {line}")), grok("busy")]);
+    assert_eq!(desk.run_as(&Grok, &port, "m1", "第一行\n最後看 @a"), Typed::Sent);
+    assert_eq!(port.sent(), [pasted(&line), enter()]);
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "第一行\n最後看 @a");
 }

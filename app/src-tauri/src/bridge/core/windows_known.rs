@@ -222,7 +222,7 @@ impl Core {
         }
         let target = self.shown_of(&holder);
         let text = if lost {
-            format!("「{target}」所在的共用終端服務中斷了，正在接回；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
+            crate::i18n::text("zh-Hant", "mail.held_lost", &[("name", &target), ("hours", &(AWAIT_GRACE_MS / 3_600_000).to_string())])
         } else if cut {
             crate::i18n::text("zh-Hant", "mail.held_cut", &[("name", &target), ("hours", &(AWAIT_GRACE_MS / 3_600_000).to_string())])
         } else {

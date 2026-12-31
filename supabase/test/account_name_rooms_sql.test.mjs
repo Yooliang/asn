@@ -11,15 +11,14 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const ME = '11111111-1111-1111-1111-111111111111', YOU = '22222222-2222-2222-2222-222222222222'
 
 async function world(sql = MIG) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, owner_name text not null default '朋友');
     create table relay.room_members(room_id text, member text, user_id uuid, display_name text, left_at timestamptz, primary key (room_id, member));
     insert into relay.tenants values (gen_random_uuid(), '${ME}', '牧陽'), (gen_random_uuid(), '${YOU}', '牧陽');
     insert into relay.room_members values
       ('g1', '~u:${ME}', '${ME}', '牧陽', null), ('g2', '~u:${ME}', '${ME}', '還沒改名前的名字', null),
-      ('g1', '~u:${YOU}', '${YOU}', '牧陽', null), ('g1', 'n1~小明', '${ME}', '牧陽', null), ('g1', '~owner', null, null, null);`)
-  await db.exec(sql)
+      ('g1', '~u:${YOU}', '${YOU}', '牧陽', null), ('g1', 'n1~小明', '${ME}', '牧陽', null), ('g1', '~owner', null, null, null);`, sql]
+  const db = track(await PGlite.after(steps))
   const rows = async () => Object.fromEntries((await db.query('select room_id, member, display_name from relay.room_members')).rows
     .map(r => [`${r.room_id} ${r.member.replace(ME, 'ME').replace(YOU, 'YOU')}`, r.display_name]))
   const rename = async (name, dflt = null) => (await db.query('select public.asn_account_name($1, $2, $3) r', [ME, name, dflt])).rows[0].r

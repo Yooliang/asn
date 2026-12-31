@@ -42,19 +42,17 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const A = 'aaaaaaaa-0000-0000-0000-00000000000a'
 
 async function boot({ down: undo = false, owns = true } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, status text default 'active', owner_user uuid);
     create table relay.sent(node text, topic text, body text);
     create function relay.device_label(p text) returns text language sql as $$ select '電腦（' || p || '）' $$;
     create function public.asn_user_owns_node(u uuid, n text) returns boolean language sql as $$ select u is not null $$;
     create function public.asn_relay_send_notice(p_node text, p_topic text, p_body text, p_max integer, p_win interval) returns jsonb language plpgsql as $$
       begin insert into relay.sent values (p_node, p_topic, p_body); return jsonb_build_object('notify', 'sent', 'bell_topics', '[]'::jsonb); end $$;
-    insert into relay.nodes(id, name, owner_user) values ('H', '30家用', '${A}');`)
-  await db.exec(fnOf(prev) + `\nrevoke all on function public.asn_relay_mux_resume_notice(${OLD_SIG}) from public, anon, authenticated;\ngrant execute on function public.asn_relay_mux_resume_notice(${OLD_SIG}) to service_role;`)
-  await db.exec(mig)
-  if (undo) await db.exec(down)
-  if (!owns) await db.exec('create or replace function public.asn_user_owns_node(u uuid, n text) returns boolean language sql as $$ select false $$;')
+    insert into relay.nodes(id, name, owner_user) values ('H', '30家用', '${A}');`, fnOf(prev) + `\nrevoke all on function public.asn_relay_mux_resume_notice(${OLD_SIG}) from public, anon, authenticated;\ngrant execute on function public.asn_relay_mux_resume_notice(${OLD_SIG}) to service_role;`, mig]
+  if (undo) steps.push(down)
+  if (!owns) steps.push('create or replace function public.asn_user_owns_node(u uuid, n text) returns boolean language sql as $$ select false $$;')
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   const old = async (n, r, f) => (await q('select public.asn_relay_mux_resume_notice($1, $2, $3, $4::text[]) r', ['H', n, r, f]))[0].r
   const call = async (n, r, f, extra = {}) => (await q(

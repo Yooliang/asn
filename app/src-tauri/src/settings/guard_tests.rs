@@ -58,7 +58,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("bridge/forward_gate.rs", 1),
     ("vendors/claude/claude_accounts/switching.rs", 2),
     ("vendors/claude/claude_extra.rs", 1),
-    ("paths/datadir.rs", 1),
+    ("paths/own_data.rs", 1),
     ("device/device_id.rs", 1),
     ("vendors/grok/grok_accounts.rs", 2),
     ("paths/home.rs", 1),
@@ -68,6 +68,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("launch/mux_round.rs", 1),
     ("bridge/handover_next.rs", 1),
     ("launch/mux_watch/blind_notice.rs", 2),
+    ("launch/mux_watch/crash_notice.rs", 1),
     ("launch/wezterm_fetch/fail_state.rs", 2),
 ];
 
