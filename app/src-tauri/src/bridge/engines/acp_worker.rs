@@ -221,6 +221,7 @@ struct St {
     model_trial: Option<model_trial::ModelTrial>,
     gone_early: Option<String>,
     last_try_at: u64,
+    login_lost_at: Option<std::time::SystemTime>,
     starting: bool,
     running: bool,
     held: bool,
@@ -301,6 +302,7 @@ impl Worker {
                 health: Health::Ok,
                 health_reason: String::new(),
                 last_try_at: 0,
+                login_lost_at: None,
                 starting: false,
                 running: false,
                 held: false,
@@ -692,9 +694,9 @@ impl Worker {
         });
     }
     pub fn maybe_revive(self: &Arc<Self>) {
+        self.see_login_back();
         let go = {
             let s = self.st.lock().unwrap();
-            // 已停止、已被遠端管理關閉的不喚回：否則列名單時會把它重新暖機，留下沒人管的驅動程序（#2462）
             s.health == Health::Unavailable && !s.starting && !s.stopping && !s.admin_stopped && now_ms().saturating_sub(s.last_try_at) > REVIVE_AFTER_MS
         };
         if go {

@@ -93,10 +93,12 @@ impl Env {
             cmd_prefix: None,
             owner: super::owner::Owner::from_process(),
         };
-        if let Some(raw) = var("ASN_CLI_UNATTENDED") {
-            env.unattended = unattended_enabled(Some(&raw), crate::inbox_mode::inbox_dir(&env.person_home("inbox")).is_dir(), cfg!(windows));
-        }
+        env.unattended = env.unattended_by(var("ASN_CLI_UNATTENDED").as_deref(), cfg!(windows));
         env
+    }
+
+    pub fn unattended_by(&self, raw: Option<&str>, is_windows: bool) -> bool {
+        raw.is_some() && unattended_enabled(raw, crate::inbox_mode::inbox_dir(&self.person_home("inbox")).is_dir(), is_windows)
     }
 
     pub fn person_home(&self, item: &str) -> PathBuf {
