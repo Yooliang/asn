@@ -143,7 +143,7 @@
     "app/src-tauri/src/bridge/keyless.rs": 3,
     "app/src-tauri/src/bridge/known.rs": 1,
     "app/src-tauri/src/bridge/known/alias.rs": 1,
-    "app/src-tauri/src/bridge/launcher.rs": 29,
+    "app/src-tauri/src/bridge/launcher.rs": 28,
     "app/src-tauri/src/bridge/launcher/cancel.rs": 5,
     "app/src-tauri/src/bridge/launcher/hints.rs": 28,
     "app/src-tauri/src/bridge/launcher/late.rs": 9,
