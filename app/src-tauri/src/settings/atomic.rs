@@ -14,13 +14,9 @@ pub struct Opts {
     pub create_dirs: bool,
 }
 
-/// 設定類：斷電後要還在
 pub const SETTINGS: Opts = Opts { fsync: true, private: false, create_dirs: true };
-/// 裝著還沒送達信件的佇列、pending：斷電後要還在
-pub const QUEUE: Opts = Opts { fsync: true, private: false, create_dirs: true };
-/// 帳號 auth 這類設定：同設定類（fsync），另外只有本人可讀（Unix 0600；Windows 沿用資料夾權限）
+pub const QUEUE: Opts = Opts { fsync: true, private: true, create_dirs: true };
 pub const SECRET_SETTINGS: Opts = Opts { fsync: true, private: true, create_dirs: true };
-/// 快取與純狀態：掉了可以重建，不付 fsync 的錢
 pub const STATE: Opts = Opts { fsync: false, private: false, create_dirs: true };
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -426,12 +422,12 @@ mod tests {
     #[test]
     fn rename目標是資料夾時不白等() {
         let d = tempfile::tempdir().unwrap();
-        let p = d.path().join("target");
+        let (tmp, p) = (d.path().join("tmp"), d.path().join("target"));
+        std::fs::write(&tmp, b"x").unwrap();
         std::fs::create_dir(&p).unwrap();
-        let t = std::time::Instant::now();
+        let e = std::fs::rename(&tmp, &p).unwrap_err();
+        assert!(!transient_rename_error(&e, &p), "不該重試：{e:?}");
         assert!(write(&p, b"x", SETTINGS).is_err());
-        // 放寬給慢的 CI 機器；重點是確認沒跑滿 5×200 毫秒（約 1 秒）的重試
-        assert!(t.elapsed() < std::time::Duration::from_millis(600), "不該重試睡覺");
     }
 
     #[test]
@@ -535,7 +531,7 @@ mod tests {
             ("agent_setup/proc 登入子程序 pid", include_str!("../agent_setup/proc.rs"), "atomic::write(path, body.to_string()", "STATE", 1),
             ("engines/mod PidBook", include_str!("../bridge/engines/mod.rs"), "atomic::write(&self.file, body.as_bytes()", "STATE", 1),
             ("pi_setup 安裝記錄", include_str!("../launch/pi_setup.rs"), "atomic::write(&self.marker", "SETTINGS", 1),
-            ("lastlogin", include_str!("../accounts/lastlogin.rs"), "atomic::write(&dir.join(FILE)", "STATE", 1),
+            ("lastlogin", include_str!("../accounts/lastlogin.rs"), "atomic::write(&crate::own_data::shared(dir).join(FILE)", "STATE", 1),
             ("heartbeat", include_str!("../mailroom/heartbeat.rs"), "atomic::write(&file, body.as_bytes()", "STATE", 1),
             ("cli/room.rs room-seen", include_str!("../cli/room.rs"), "atomic::write(&f, serde_json", "STATE", 1),
             ("invite_link 信箱檔", include_str!("../mailroom/invite_link.rs"), "atomic::write(&dir.join(INBOX_FILE)", "STATE", 1),

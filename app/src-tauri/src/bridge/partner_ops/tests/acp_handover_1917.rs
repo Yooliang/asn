@@ -1,5 +1,5 @@
 use super::*;
-use crate::bridge::compact::{Ctx, Own, Quota, Win};
+use crate::bridge::compact::{Ctx, Quota, Win, WorkerWin};
 use crate::bridge::engines::acp_worker::handoff::NoHandoff;
 
 type Wrote = Result<String, NoHandoff>;
@@ -60,9 +60,9 @@ impl AcpAdmin for Handing {
         }
         self.wrote.clone()
     }
-    fn compact_wins(&self) -> Vec<Win> {
+    fn compact_wins(&self) -> Vec<WorkerWin> {
         let busy = self.working.load(Ordering::SeqCst);
-        self.wins.iter().map(|w| Win { own: w.own.clone().map(|o| Own { busy, ..o }), ..w.clone() }).collect()
+        self.wins.iter().map(|w| WorkerWin { win: w.clone(), busy }).collect()
     }
     fn take_over(&self, _: &WorkerKey, first_words: &str) -> Result<Value, String> {
         self.note("換新對話", first_words);
@@ -169,7 +169,7 @@ fn claude_quota_untouched(_now: i64) -> (Quota, Option<String>) {
 fn almost_full(compacted: u32, pct: Option<u8>, left: Quota) -> (Rig, Arc<Handing>) {
     let r = rig(Opt::default());
     rig_engine(&r, "acp", "Gemini", Some(GROK_TALK), None);
-    let win = Win { sid: GROK_TALK.into(), name: "Gemini".into(), count: compacted, custom_config: false, context: pct.map(|pct| Ctx { pct, at: NOW - 1_000 }), last_compact_ms: NOW - 2_000, own: Some(Own { quota: left, busy: false }) };
+    let win = Win { sid: GROK_TALK.into(), name: "Gemini".into(), count: compacted, custom_config: false, context: pct.map(|pct| Ctx { pct, at: NOW - 1_000 }), last_compact_ms: NOW - 2_000, own_quota: Some(left) };
     let a = Arc::new(Handing { wrote: Ok("做到第三頁".into()), opened: Ok(json!({ "kind": "acp", "pid": 7 })), calls: Mutex::default(), while_writing: Mutex::default(), wins: vec![win], working: AtomicBool::new(false) });
     r.ops.set_acp(a.clone());
     (r, a)

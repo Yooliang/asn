@@ -1,9 +1,9 @@
 use super::*;
-use crate::bridge::compact::{Ctx, Own, Quota, Win};
+use crate::bridge::compact::{Ctx, Quota, Win, WorkerWin};
 use crate::bridge::engines::acp_admin::AcpAdmin;
 
 fn busy(admin: &ByShown) -> bool {
-    admin.0.compact_wins()[0].own.as_ref().unwrap().busy
+    admin.0.compact_wins()[0].busy
 }
 
 async fn mail(h: &mut EH, n: u32, body: &str) {
@@ -21,7 +21,7 @@ async fn _1917_背景夥伴說壓縮過才列進自動換班_帶次數和用量_
     wait_not_busy(&admin, "Gemini").await;
     let talk = session_of(&h, "wid-Gemini");
     let wins = admin.0.compact_wins();
-    let [Win { sid, name, count: 1, custom_config: false, context: Some(Ctx { pct: 85, at }), last_compact_ms, own: Some(Own { quota: Quota::Unknown, busy: false }) }] = wins.as_slice() else { panic!("{wins:?}") };
+    let [WorkerWin { win: Win { sid, name, count: 1, custom_config: false, context: Some(Ctx { pct: 85, at }), last_compact_ms, own_quota: Some(Quota::Unknown) }, busy: false }] = wins.as_slice() else { panic!("{wins:?}") };
     assert_eq!((sid, name.as_str()), (&talk, "Gemini"));
     assert!(at >= last_compact_ms && *last_compact_ms > 0, "{wins:?}");
     let dir = tempfile::tempdir().unwrap();

@@ -37,7 +37,7 @@
 
 ### pi 的切換模型、改名與排隊（電腦端，`engines/pi_control.rs`、`partner_ops/pi_queue.rs`）
 
-pi 視窗從遠端能做切換模型、改名和關閉。前兩種寫成請求檔交給 pi 的 ASN 擴充，擴充只在 pi 閒著時處理。
+pi 視窗從遠端能看詳情、切換模型、改名和關閉。詳情只讀電腦上本來就有的視窗登記，不送給 pi；切換模型和改名寫成請求檔交給 pi 的 ASN 擴充，擴充只在 pi 閒著時處理。
 
 - pi 閒著：等擴充寫回結果，當場回報成功或原因。等到逾時 pi 剛好變忙，就算排隊；還是閒著卻沒回，收回請求，回「pi 沒有回應」。
 - pi 正在忙：回「已排隊」，並在 ASN 資料夾的 `queued-pi-ops.json` 記一筆。橋每次定時檢查都看它，ASN 重開後接著看；有畫面和沒畫面的版本走同一份（#8673）。記不下來時 `tells_failure` 是 false。
@@ -190,14 +190,15 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 | 等滿 10 分鐘，指令是 `/model` 且有參數 | 同上方「等待規則」的切換模型逾時句（與 `op: "model"` 同一份）：「等了 10 分鐘 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。沒看到確認框，就是視窗還在忙，這次沒換。」 |
 | 等待中外掛沒了、或輪到時視窗已換掉 | 「沒執行 /指令：…」 |
 
-- 沒有外掛的視窗（舊視窗、Codex、Gemini、狀態檔過期）：照舊當普通信投遞，另回一封「這個視窗沒有 ASN 外掛，/指令 只能當文字送過去」（只說一次）。
+- Codex 視窗（`ASN_CODEX_MANAGE` 打開時，`bridge/partner_ops/codex_slash.rs`＋`launch/codex_open/slash.rs`）：只收 `/compact`、`/review 要看什麼`、`/status`、`/rename 新名字`，其他的不送過去，回「在這裡不能用」和可以用的那幾個。壓縮和檢查等它閒下來才打進它的視窗（在 Codex 背景服務裡的走背景服務），打字框有草稿就不碰；檢查做完把結論寄回來，最多等 30 分鐘。狀態由 ASN 自己回答，改名走跟「改名」按鈕同一條路。
+- 沒有外掛的視窗（舊視窗、沒打開管理的 Codex、Gemini、狀態檔過期）：照舊當普通信投遞，另回一封「這個視窗沒有 ASN 外掛，/指令 只能當文字送過去」（只說一次）。
 - 同一封信處理中或已做完，再看到它不會重複執行；做完但 ack 沒成功的下一輪補 ack。
 - 往來記錄（`Dir::Op`）與內建收發室 log（`slash_command id=… window=… command=… -> ok／failed`）都有紀錄；log 不寫參數內容，只寫字數。
 
 ### 詳情結果（`partner_op_result.result`，≤4 KB）
 
 `{pid, model, effort, engine:"claude", cwd, started_at, status, opened_by:"asn"|"user", shell_chain:[程式名…], mod_installed, context?:{used, limit, percent}}`。
-pi 視窗的詳情（#6999，給切換模型的畫面標「目前」用）：`{engine:"pi", pid, model, cwd, status, effort?}`。`effort` 是登記檔記的檔位；擴充版本小於 8 時不帶這一欄，畫面就不顯示思考強度。
+pi 視窗的詳情（選單的「詳情」和切換模型的畫面標「目前」共用，#6999、#1918）：`{engine:"pi", pid, model, cwd, status, started_at, opened_by, shell_chain, term_state?, context?, effort?}`。`effort` 是登記檔記的檔位；擴充版本小於 8 時不帶這一欄，畫面就不顯示思考強度。
 pi 的切換模型（#6999）：型號與 `effort` 走同一個請求；只換 `effort` 時由那台電腦補上目前的型號。`effort` 收 off、minimal、low、medium、high、xhigh、max；型號沒有那一檔時 pi 會自動換，`result.effort` 是實際變成的那一檔。
 `shell_chain` 由外往內排（例如 `windowsterminal.exe, powershell.exe, claude.exe`），只有執行檔名稱，不含路徑與命令列參數。關閉的結果是 `{pid, kept_terminal}`。
 
@@ -217,7 +218,7 @@ pi 的切換模型（#6999）：型號與 `effort` 走同一個請求；只換 `
 
 - 電腦端 Tauri 指令 `relay_partner_op(body)`、`relay_partner_ops(ids)`（`#[cfg(desktop)]`，只在電腦版 invoke_handler；走和手機同一個後台動作、要本人簽章，沒登入在打後台之前就回錯）。
 - 改名用小對話框輸入新名字；關閉、換班接手用確認框（換班接手可補一段話）；詳情用對話框列出中文標籤列；手機寬度全部改成底部抽屜（#9218）；送出後在同一個對話框輪詢 `relay_partner_ops`（每 3 秒）到完成或逾時，顯示分段進度與結果。對話框是 `PartnerOpDialog`（`partner-ops-ui.mjs`），純繁體中文，不顯示節點代號與夥伴 ID。
-- 「切換模型…」開切換模型的對話框（`AsnModelPicker`），沒有二級選單。主選單的位置由 `ui/lib/roster/menu-place.mjs` 算（右側不夠往左、下方不夠往上、夾在視窗內），是 `list.html` 最外層的 `position:fixed` 元素，不放在 `.tabbar` 或任何 overflow 容器裡（與分頁右鍵選單同一做法）。
+- 「切換模型」按下去開對話框（窄版是從下方出現的抽屜），每一家都是同一個元件 `ui/lib/launch/model-picker.mjs`，內容由各家的 `model-*.mjs` 交（#6994、#7000）；沒有第二份選單、下拉或輸入框。主選單的位置由 `ui/lib/roster/menu-place.mjs` 算（右側不夠往左、下方不夠往上、夾在視窗內），是 `list.html` 最外層的 `position:fixed` 元素，不放在 `.tabbar` 或任何 overflow 容器裡（與分頁右鍵選單同一做法）。
 - 對話上方功能列（`ui/lib/chat/actionbar.mjs`）：離線的 AI 夥伴多一個「喚醒」大按鈕（圖示 `img/ab-wake.svg`），可按條件與右鍵相同，不能按就反灰並在提示寫原因；在線時不顯示。按下去走同一個 `resume` 動作，進度與結果顯示在對話框裡。
 - 舊的「這是誰的接班」介面（名單右鍵、開新夥伴對話框的選填欄位、手機開新夥伴表單的欄位、`succession.mjs`）整個拿掉；後台 `partner_succeed` 動作保留不刪，只是介面不再用。
 

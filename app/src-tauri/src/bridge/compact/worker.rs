@@ -1,4 +1,4 @@
-use super::{Ctx, Own, Quota, Win, QUOTA_STALE_MS};
+use super::{Ctx, Quota, Win, QUOTA_STALE_MS};
 use crate::bridge::engines::acp_worker::Worker;
 use crate::bridge::roster::usage_pct;
 use crate::quota_readers::ReaderExtras;
@@ -23,15 +23,21 @@ fn own_quota(engine: &str, home: &Path, read: &ReaderExtras, now_ms: i64) -> Quo
     weekly_quota(mine.map(Vec::as_slice).unwrap_or_default(), now_ms)
 }
 
+#[derive(Clone, Debug)]
+pub struct WorkerWin {
+    pub win: Win,
+    pub busy: bool,
+}
+
 impl Worker {
-    pub(crate) fn compact_win(&self) -> Option<Win> {
+    pub(crate) fn compact_win(&self) -> Option<WorkerWin> {
         let c = self.compacted()?;
         let cfg = self.cfg();
         let context = self.context_usage().and_then(|(used, size)| usage_pct(used, size?)).map(|pct| Ctx { pct, at: c.read_ms });
         let now = crate::heartbeat::now_ms() as i64;
-        let quota = own_quota(&cfg.roster_engine, &crate::grok_accounts::grok_home(), &crate::quota_readers::report_extras(now), now);
-        let own = Some(Own { quota, busy: self.ready_to_hand_over().is_err() || !self.background().is_empty() });
-        Some(Win { sid: self.session_id(), name: cfg.name.clone(), count: c.times, custom_config: false, context, last_compact_ms: c.last_ms, own })
+        let own_quota = Some(own_quota(&cfg.roster_engine, &crate::grok_accounts::grok_home(), &crate::quota_readers::report_extras(now), now));
+        let win = Win { sid: self.session_id(), name: cfg.name.clone(), count: c.times, custom_config: false, context, last_compact_ms: c.last_ms, own_quota };
+        Some(WorkerWin { win, busy: self.ready_to_hand_over().is_err() || !self.background().is_empty() })
     }
 }
 

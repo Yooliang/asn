@@ -10,13 +10,13 @@ const N: u32 = 2;
 const S1: &str = "sess-0001-aaaa";
 
 fn win(count: u32, marker: u64, at: u64, pct: u8) -> Win {
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at }), last_compact_ms: marker, own: None }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at }), last_compact_ms: marker, own_quota: None }
 }
 fn blind(count: u32) -> Win {
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: 0, own: None }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: 0, own_quota: None }
 }
 fn dark(count: u32, marker: u64) -> Win {
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: marker, own: None }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: marker, own_quota: None }
 }
 fn go(t: &mut Tracker, w: &Win, now: u64) -> Vec<Act> {
     t.step(&Input { wins: std::slice::from_ref(w), enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual: &[], now })
@@ -207,4 +207,15 @@ fn _2705_門檻和畫面端紅色橫幅同一個數字() {
     let value: String = line.split('=').nth(1).unwrap_or("").trim_start().chars().take_while(char::is_ascii_digit).collect();
     assert_eq!(value.parse::<u8>().ok(), Some(CONTEXT_CALL_PCT), "兩邊的門檻要一起改：{line}");
     assert_eq!(CONTEXT_CALL_PCT, 80);
+}
+
+#[test]
+fn _8809_時間往回調_讀不到用量的照樣十分鐘就改看壓縮次數() {
+    let mut s = Seen::default();
+    let back = T0 - 8 * 60 * MIN;
+    s.read(T0, Some(Ctx { pct: 92, at: T0 }), 0);
+    assert_eq!(s.read(T0, None, 0), Gauge::Stale);
+    assert_eq!(s.read(back, None, 0), Gauge::Stale);
+    assert_eq!(s.read(back + GAP_MS - 1, None, 0), Gauge::Stale);
+    assert_eq!(s.read(back + GAP_MS, None, 0), Gauge::Missing);
 }

@@ -5,7 +5,7 @@ import { LineIcon, itemIcon, isDangerItem } from './line-icons.mjs'
 import { bindSwitchAsk, modelRoute, modelSwitchBlock } from '../launch/model-switch.mjs'
 import { modelSwitcherFor } from '../launch/model-switchers.mjs'
 import { AsnModelPicker } from '../launch/model-picker.mjs'
-import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
+import { SUBAGENT_POLL_MS, hasSubagents, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
@@ -106,7 +106,7 @@ function modelSlot(f, engine, ctx) {
   return slot('model', BAR_LABEL.model, why)
 }
 function subsSlot(f, engine, ctx) {
-  const why = (f.pending ? '視窗還在開啟中' : '') || (isDisplayOnly(f) ? '只能顯示，不能查看' : '') || (engine !== 'claude' ? '只有 Claude 有子代理' : '')
+  const why = (f.pending ? '視窗還在開啟中' : '') || (isDisplayOnly(f) ? '只能顯示，不能查看' : '') || (hasSubagents(engine) ? '' : '只有 Claude 有子代理')
     || (ctx.phone ? PHONE_WHY.subs : '') || (f.node !== ctx.selfNode ? '視窗在另一台電腦上' : '') || (f.status === 'offline' ? OFFLINE_WHY : '') || (ctx.subagents ? '' : '這個畫面不能查看')
   return slot('subs', ctx.subLabel || BAR_LABEL.subs, why)
 }
@@ -510,7 +510,6 @@ export const ActionBar = {
       if (!slot.value.model.ok) return
       takeMenuTurn(shutMenus)
       subs.open = false; tasks.open = false
-      if (modelRoute(props.friend, props.selfNode) === 'op') { Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
       Object.assign(modelPick, { open: true, friend: props.friend, busy: false })
     }
     const closeModelPick = () => closeUnlessBusy(modelPick)

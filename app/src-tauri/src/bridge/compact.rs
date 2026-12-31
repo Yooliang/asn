@@ -37,6 +37,7 @@ mod worker;
 use busy::Deferred;
 use gauge::{call_ready, Gauge, Seen};
 pub use ledger::{write_body, Ledger, Snapshot, LEDGER_FILE};
+pub use worker::WorkerWin;
 
 pub const N_MIN: u32 = 2;
 pub const N_MAX: u32 = 10;
@@ -83,7 +84,16 @@ struct Mark {
     auto_pre: Option<u64>,
 }
 
+fn codex_mark(line: &str, since_ms: u64) -> Option<Mark> {
+    let v = serde_json::from_str::<Value>(line.trim()).ok().filter(|v| v["type"] == "compacted")?;
+    let ms = v["timestamp"].as_str().and_then(ts_ms).filter(|ts| *ts >= since_ms)?;
+    Some(Mark { ms, auto_pre: None })
+}
+
 fn compact_mark(line: &str, since_ms: u64) -> Option<Mark> {
+    if line.contains("\"type\":\"compacted\"") {
+        return codex_mark(line, since_ms);
+    }
     if !line.contains("compact_boundary") {
         return None;
     }
@@ -98,8 +108,7 @@ fn compact_mark(line: &str, since_ms: u64) -> Option<Mark> {
     Some(Mark { ms, auto_pre })
 }
 
-/// `2026-11-20T09:00:00.123Z` → 毫秒
-fn ts_ms(s: &str) -> Option<u64> {
+pub(crate) fn ts_ms(s: &str) -> Option<u64> {
     let (head, frac) = match s.split_once('.') {
         Some((h, f)) => (format!("{h}Z"), f.trim_end_matches('Z')),
         None => (s.to_string(), ""),
@@ -301,13 +310,7 @@ pub struct Win {
     pub custom_config: bool,
     pub context: Option<Ctx>,
     pub last_compact_ms: u64,
-    pub own: Option<Own>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Own {
-    pub quota: Quota,
-    pub busy: bool,
+    pub own_quota: Option<Quota>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -491,7 +494,7 @@ impl Tracker {
                 s.phase = if self.ledger.get(&key).is_some_and(|r| r.round > 0) { Phase::Remind(Why::Failed) } else { Phase::Counting };
                 continue;
             }
-            let q = if w.custom_config { &Quota::Unknown } else { w.own.as_ref().map_or(i.quota, |o| &o.quota) };
+            let q = if w.custom_config { &Quota::Unknown } else { w.own_quota.as_ref().unwrap_or(i.quota) };
             let verdict = judge(i.enabled, q, i.quota_used_pct);
             if verdict.is_ok() {
                 self.held.remove(&w.sid);

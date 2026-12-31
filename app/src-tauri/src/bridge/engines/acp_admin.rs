@@ -1,7 +1,5 @@
 use super::acp_config::{WorkerCfg, WorkerKey};
-use super::acp_worker::admin::LoadState;
-use super::acp_worker::handoff::NoHandoff;
-use super::acp_worker::{Store, WorkerHandle};
+use super::acp_worker::{admin::LoadState, handoff::NoHandoff, Store, WorkerHandle};
 use super::{EngineEvent, EventTx, KeylessList};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -50,7 +48,7 @@ pub trait AcpAdmin: Send + Sync {
     fn adopt(&self, _session_id: &str, _cwd: &str) -> Result<Value, String> {
         Err("沒有可以接手的 Grok 工作者設定".into())
     }
-    fn compact_wins(&self) -> Vec<crate::bridge::compact::Win> {
+    fn compact_wins(&self) -> Vec<crate::bridge::compact::WorkerWin> {
         vec![]
     }
 }
@@ -466,6 +464,9 @@ impl AcpAdmin for AcpAdminImpl {
             })
             .map_err(|e| half(REMOVE_HALF_ADOPTED, "接手夥伴的記錄沒清掉，重啟 ASN 後它會回來", e))?;
         }
+        if let Some(dir) = self.models_file.parent() {
+            super::acp_missed::clear(dir, key.as_str()).map_err(|e| half(REMOVE_HALF_MODEL, "missed model note left behind", e))?;
+        }
         super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
@@ -585,7 +586,7 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "adopt", "name": name, "already": false }))
     }
 
-    fn compact_wins(&self) -> Vec<crate::bridge::compact::Win> {
+    fn compact_wins(&self) -> Vec<crate::bridge::compact::WorkerWin> {
         let all: Vec<WorkerHandle> = self.workers.lock().unwrap().iter().map(|s| s.handle.clone()).collect();
         all.iter().filter_map(|w| w.compact_win()).collect()
     }

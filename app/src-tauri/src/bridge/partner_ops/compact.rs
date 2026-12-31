@@ -187,9 +187,14 @@ impl OpsEnv for LocalEnv {
     fn relabel_terminal(&self, old: &str, new: &str) {
         self.0.relabel_terminal(old, new)
     }
+    fn codex_manage(&self) -> bool {
+        self.0.codex_manage()
+    }
+    fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
+        self.0.codex_desk()
+    }
 }
 
-/// 視窗自己的環境變數（只有 Linux 讀得到：/proc/<pid>/environ；其他平台是 None，改靠 ASN 環境與命令列）
 fn window_environ(pid: u32) -> Option<Vec<u8>> {
     #[cfg(target_os = "linux")]
     {
@@ -348,17 +353,18 @@ impl PartnerOps {
                         None => st.custom_why.remove(sid),
                     };
                     let context = roster::read_mod_context(&self.dirs.status, sid, self.env.now_ms()).map(|(pct, at)| compact::Ctx { pct, at });
-                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms, own: None })
+                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms, own_quota: None })
                 }
                 Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, PARTNER_NAME_MAX), clean(&e.to_string(), 80))),
             }
         }
+        wins.extend(self.codex_wins(&mut st.progress));
         let live: HashSet<&str> = wins.iter().map(|w| w.sid.as_str()).collect();
         st.progress.retain(|k, _| live.contains(k.as_str()));
         st.custom_why.retain(|k, _| live.contains(k.as_str()));
         crate::bridge::usage_totals::publish_custom(wins.iter().map(|w| (w.sid.clone(), w.custom_config)));
         drop(st);
-        wins.extend(self.acp_admin().map(|a| a.compact_wins()).unwrap_or_default());
+        wins.extend(self.acp_admin().map(|a| a.compact_wins()).unwrap_or_default().into_iter().map(|w| w.win));
         wins
     }
 
@@ -385,12 +391,12 @@ impl PartnerOps {
         let patrol = tokio::task::spawn_blocking(move || {
             let wins = me.compact_scan();
             let near = |w: &Win| compact::round_of(w.count) >= n;
-            let (quota, quota_why) = if wins.iter().any(|w| near(w) && w.own.is_none()) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
+            let (quota, quota_why) = if wins.iter().any(|w| near(w) && w.own_quota.is_none()) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
             let mut st = me.compact.lock().unwrap_or_else(|e| e.into_inner());
             st.flag_recompressed(&wins);
             let prev = std::mem::take(&mut st.reasons);
-            for w in wins.iter().filter(|w| near(w) && w.own.is_none()) {
-                let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone() };
+            for w in wins.iter().filter(|w| near(w)) {
+                let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone().filter(|_| w.own_quota.is_none()) };
                 if let Some(r) = why {
                     if r == compact::REASON_WEEKLY_ONLY && prev.get(&w.sid) != Some(&r) {
                         me.log.line(&format!("compact: 額度資料沒有 5 小時窗，只看每週 window={} reason={r}", clean(&w.name, PARTNER_NAME_MAX)));
@@ -455,7 +461,7 @@ impl PartnerOps {
         let partner_id = self.partner_of_session(&sid).map(|p| p.to_string()).unwrap_or_default();
         let name = shown.to_string();
         let asked = if auto { None } else { self.compact.lock().unwrap_or_else(|e| e.into_inner()).replies.remove(&sid) }.unwrap_or_default();
-        let working = auto && self.acp_admin().is_some_and(|a| a.compact_wins().iter().any(|w| w.sid == sid && w.own.as_ref().is_some_and(|o| o.busy)));
+        let working = auto && self.acp_admin().is_some_and(|a| a.compact_wins().iter().any(|w| w.win.sid == sid && w.busy));
         let Some(turn) = (!working).then(|| self.turn_guard(lock_key(&partner_id))).flatten() else {
             self.log.line(&format!("compact: 「{}」{}，這次先不交接", clean(&name, PARTNER_NAME_MAX), if working { "手上還有事" } else { "正在處理另一個操作" }));
             let flush = {
@@ -531,7 +537,11 @@ impl PartnerOps {
         let Act::Hold { sid, name, count, why } = act else { return };
         let (me, sid, to, count, why) = (self.clone(), sid.clone(), name.clone(), *count, why.clone());
         let sent = tokio::task::spawn_blocking(move || {
-            let path = me.partner_of_session(&sid).and_then(|p| handoff_path(&me.handoff_dir, &p.to_string(), me.env.now_ms()));
+            let who = me.partner_of_session(&sid);
+            if who.as_ref().is_some_and(|p| me.runs_codex(p)) {
+                return me.env.codex_desk().say(&sid, &super::handoff_ask::hold_notice_text(&why, count, None));
+            }
+            let path = who.and_then(|p| handoff_path(&me.handoff_dir, &p.to_string(), me.env.now_ms()));
             me.env.tell(&to, &super::handoff_ask::hold_notice_text(&why, count, path.as_deref()))
         })
         .await
