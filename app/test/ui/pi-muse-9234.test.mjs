@@ -43,6 +43,8 @@ test('#9234 別台：那台說它收 Muse 才列；沒裝 Muse Code 就用那台
   assert.deepEqual([card.disabled, card.profileId], [false, 'pi'])
   const req = buildLaunchRequest({ node: 'H', name: '小繆', cwd: 'D:/w', first: '', profile: 'pi' }, { run: 'pi', row: card, launcher })
   assert.deepEqual([req.profile, req.pi_provider, req.pi_model], ['pi', 'meta', META.model])
+  const both = launchVendorCards({ ...launcher, profiles: [...launcher.profiles, { id: 'muse', label: 'Muse Code', mode: 'background', engine: 'acp' }] }).filter(c => /muse/i.test(c.label))
+  assert.deepEqual(both.map(c => [c.id, c.profileId]), [['muse', 'muse']], '兩種都有也只出一張，用 Muse Code 開')
   assert.equal(launchVendorCards({ ...launcher, launch_model_vendors: ['claude', 'gemini'] }).find(c => c.id === 'muse'), undefined)
 })
 
