@@ -142,10 +142,7 @@ fn 守門_登記的讀者檔案真的有這個名字() {
     assert!(bad.is_empty(), "讀者欄對不上：\n{}", bad.join("\n"));
 }
 
-// ---- 預設值釘住 ------------------------------------------------------------------------
-
-/// 讀取函式在沒設定時的回傳值（轉成文字）。不是「釘住」的名字回 None。
-fn pinned_value(name: &str, bridge: &crate::bridge::core::Config, aegis: &crate::bridge::engines::aegis::AegisCfg) -> Option<String> {
+fn pinned_value(name: &str, bridge: &crate::bridge::core::Config, aegis: &crate::bridge::engines::service::ServiceCfg, service: &crate::bridge::engines::service::ServiceCfg) -> Option<String> {
     let platform_default = || {
         let (w, m) = crate::launch::win_term::switches_from(None, None);
         if (w, m) == (cfg!(windows), cfg!(windows)) {
@@ -176,6 +173,14 @@ fn pinned_value(name: &str, bridge: &crate::bridge::core::Config, aegis: &crate:
         "ASN_FORWARD_EXACT_UNVERIFIED" => bridge.forward_exact_unverified.to_string(),
         "ASN_FORWARD_EXACT" => crate::bridge::worker::forward_exact_enabled().to_string(),
         "ASN_MOD_WAIT_MS" => super::ms("ASN_MOD_WAIT_MS").to_string(),
+        "ASN_SERVICE_NAME" => service.name.clone(),
+        "ASN_SERVICE_URL" => service.url.clone(),
+        "ASN_SERVICE_ALLOW" => service.allow.join(","),
+        "ASN_SERVICE_DEFAULT" => service.default_member.clone(),
+        "ASN_SERVICE_SELF" => service.self_member.clone(),
+        "ASN_SERVICE_FROM_MEMBER" => service.from_member.clone(),
+        "ASN_SERVICE_TIMEOUT_MS" => service.ask_timeout_ms.to_string(),
+        "ASN_SERVICE_RETRY_MS" => service.retry_ms.to_string(),
         "ASN_AEGIS_URL" => aegis.url.clone(),
         "ASN_AEGIS_FROM_MEMBER" => aegis.from_member.clone(),
         "ASN_AEGIS_ALLOW" => aegis.allow.join(","),
@@ -205,15 +210,15 @@ fn pinned_value(name: &str, bridge: &crate::bridge::core::Config, aegis: &crate:
 fn 正式變數的預設值釘住_與登記表寫的一致() {
     let dir = std::env::temp_dir().join("asn-flags-pin-unused");
     let bridge = crate::bridge::core::Config::from_env("NODE", dir);
-    let aegis = crate::bridge::engines::aegis::AegisCfg::from_env(&[]);
+    let aegis = crate::bridge::engines::service::ServiceCfg::legacy_from_env(&[]);
+    let service = crate::bridge::engines::service::ServiceCfg::from_env(&[]);
     let mut bad = vec![];
     let mut skipped = vec![];
     let mut pinned = 0;
     for f in FLAGS {
-        let got = pinned_value(f.name, &bridge, &aegis);
+        let got = pinned_value(f.name, &bridge, &aegis, &service);
         match f.pin {
             Pin::Value(want) => {
-                // 這台機器自己設了這個變數：讀到的是設定值不是預設，略過（CI 的環境是乾淨的，會全部比）
                 let set_here = std::env::var(f.name).is_ok() || f.legacy.map(|l| std::env::var(l).is_ok()).unwrap_or(false);
                 if set_here {
                     skipped.push(f.name);
