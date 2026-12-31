@@ -1,4 +1,5 @@
 use super::agy::Agy;
+use super::grok::Grok;
 use super::samples::*;
 use super::*;
 use crate::launch::term_port::{TermListed, ViewMeta};
@@ -240,4 +241,32 @@ fn _8955_超過二十行或太長的信_存檔後只打一句() {
 fn _8955_斜線或驚嘆號開頭的信_不直接貼() {
     check_saved_to_file("/exit");
     check_saved_to_file("  !del");
+}
+
+#[test]
+fn _8956_grok_收成一句的信照送() {
+    let four = "甲\n乙\n丙\n丁";
+    let port = Fake::showing(&[grok("idle-suggestion"), grok("pasted-folded"), grok("busy")]);
+    assert_eq!(Desk::new().run_as(&Grok, &port, "m1", four), Typed::Sent);
+    assert_eq!(port.sent(), [pasted(four), enter()]);
+}
+
+#[test]
+fn _8956_grok_貼上後跳出清單_不按enter() {
+    let three = "甲\n乙\n丙";
+    let listed = grok("pasted").replacen("  ╭", &format!("  {RULE}\n    ❯ a.txt\n  {RULE}\n  ╭"), 1);
+    let port = Fake::showing(&[grok("idle"), listed]);
+    assert_eq!(Desk::new().run_as(&Grok, &port, "m1", three), skipped("畫面上有選單"));
+    assert_eq!(port.sent(), [pasted(three)]);
+}
+
+#[test]
+fn _8956_grok_結尾會跳清單的信_存檔後只打一句() {
+    let desk = Desk::new();
+    let path = desk.dir.path().join("long").join("m1.txt");
+    let line = format!("請讀這個檔案，照裡面的內容處理：{}", path.display());
+    let port = Fake::showing(&[grok("idle"), grok("typed").replace("❯ x", &format!("❯ {line}")), grok("busy")]);
+    assert_eq!(desk.run_as(&Grok, &port, "m1", "第一行\n最後看 @a"), Typed::Sent);
+    assert_eq!(port.sent(), [pasted(&line), enter()]);
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "第一行\n最後看 @a");
 }

@@ -112,6 +112,10 @@ pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
 
 pub const PARTNER_OPS: [&str; 10] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove", "interrupt", "new_chat"];
 
+fn valid_effort_str(e: &str) -> bool {
+    (1..=16).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_lowercase())
+}
+
 fn partner_id_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, String> {
     match o.get("partner_id") {
         None | Some(Value::Null) => Ok(None),
@@ -121,8 +125,6 @@ fn partner_id_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, 
     }
 }
 
-/// 下令的內容：只留 node／partner_id／name／op 與該動作用得到的欄位（new_name／model／note），其餘一律丟掉；格式不對在打後台之前就回錯。
-/// 認人：有夥伴代號就以代號為準，名字可以不帶；沒有代號（本機程式掃描出來的條目）名字必填。兩個都有就都帶（後台以代號為準）
 pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
     let o = raw.as_object().ok_or("管理視窗的內容格式不對")?;
     let s = |k: &str| o.get(k).and_then(Value::as_str);
@@ -164,11 +166,19 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
             b["new_name"] = json!(n);
         }
         "model" => {
-            let m = s("model").unwrap_or("");
-            if !crate::model_id::valid_model_id(m) {
+            let (m, effort) = (s("model").unwrap_or(""), s("effort").unwrap_or(""));
+            if !effort.is_empty() && !valid_effort_str(effort) {
+                return Err(crate::i18n::text("zh-Hant", "partner.op_bad_effort", &[]));
+            }
+            if !(m.is_empty() && !effort.is_empty()) && !crate::model_id::valid_model_id(m) {
                 return Err("模型名稱不對".into());
             }
-            b["model"] = json!(m);
+            if !m.is_empty() {
+                b["model"] = json!(m);
+            }
+            if !effort.is_empty() {
+                b["effort"] = json!(effort);
+            }
         }
         "handover" => {
             match o.get("note") {

@@ -6,18 +6,14 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use super::alert_key::{self, AlertKey, Windowed};
+use super::roster::Window;
 use crate::partner::id::{DisplayName, PartnerId};
 
-/// 通知紀錄的檔名（在機器資料夾）。只有對話編號（或夥伴代號）和時間；鍵的規則見 alert_key
 pub const LOGIN_FILE: &str = "login-alerts.json";
-/// 同一扇視窗兩次通知至少隔這麼久
 pub const LOGIN_GAP_MS: u64 = 30 * 60_000;
-/// 重開後讀畫面還沒讀完前，視窗不在名單上不代表恢復了：這段時間內不清掉「已通知」
-const RELOAD_KEEP_MS: u64 = 5 * 60_000;
-/// 後台收的視窗名上限（字元數）
+pub(super) const RELOAD_KEEP_MS: u64 = 5 * 60_000;
 const WINDOW_MAX: usize = 60;
 
-/// 送給後台的視窗名：去掉控制字元、頭尾空白，最長 60 字（後台超過會拒收）。內文由後台寫：「<設備名>：「<視窗名>」Claude 登入過期，要重新登入。」
 pub fn login_window_text(shown: &DisplayName) -> String {
     let clean: String = shown.to_string().chars().filter(|c| !c.is_control()).collect();
     clean.trim().chars().take(WINDOW_MAX).collect()
@@ -29,9 +25,16 @@ pub struct LoginWin {
     pub name: String,
     pub session_id: Option<String>,
     pub partner: Option<PartnerId>,
+    pub pi: Option<String>,
+    pub shared: Option<SharedLogin>,
 }
 
-/// 比「是不是同一份要上傳的內容」：代號是記帳用的，不比
+#[derive(Debug, Clone, Copy)]
+pub struct SharedLogin {
+    pub vendor: &'static str,
+    pub users: usize,
+}
+
 impl PartialEq for LoginWin {
     fn eq(&self, other: &LoginWin) -> bool {
         (&self.name, &self.session_id) == (&other.name, &other.session_id)
@@ -40,17 +43,70 @@ impl PartialEq for LoginWin {
 
 impl LoginWin {
     pub fn new(name: &str, session_id: Option<&str>) -> LoginWin {
-        LoginWin { name: name.to_string(), session_id: session_id.map(String::from), partner: None }
+        LoginWin { name: name.to_string(), session_id: session_id.map(String::from), partner: None, pi: None, shared: None }
     }
-    /// 這扇視窗是哪位夥伴
     pub fn of(self, partner: Option<PartnerId>) -> LoginWin {
         LoginWin { partner, ..self }
+    }
+    pub fn body(&self) -> Value {
+        let window = login_window_text(&DisplayName::new(&self.name));
+        let (tool, detail) = match (&self.pi, &self.shared) {
+            (Some(provider), _) => ("pi", provider.clone()),
+            (None, Some(s)) => (s.vendor, s.users.to_string()),
+            (None, None) => return json!({ "window": window, "kind": "login", "detail": Value::Null, "tool": Value::Null }),
+        };
+        let mut body = json!({ "window": window, "kind": "login", "detail": detail, "tool": tool });
+        if let Some(id) = &self.partner {
+            body["partner_id"] = json!(id);
+        }
+        body
+    }
+}
+
+struct PiLost {
+    win: LoginWin,
+    gone_at: Option<u64>,
+}
+
+#[derive(Default)]
+pub struct PiLogins(HashMap<AlertKey, PiLost>);
+
+impl PiLogins {
+    pub fn see(&mut self, now: u64, roster: &[Window], failed: impl Fn(&str) -> Option<String>) -> Vec<LoginWin> {
+        let mut before = std::mem::take(&mut self.0);
+        for w in roster.iter().filter(|w| w.engine == "pi") {
+            let Some(sid) = w.session_id.as_deref() else { continue };
+            let Some(key) = AlertKey::of(w.partner_id.as_ref(), Some(sid)) else { continue };
+            let held = before.remove(&key).and_then(|b| b.win.pi);
+            let provider = match w.status.as_deref() {
+                Some("login-required") => failed(sid).or(held).or_else(|| Some(w.model.as_deref()?.split_once('/')?.0.to_string())).unwrap_or_default(),
+                Some("busy") if held.is_some() => held.unwrap_or_default(),
+                _ => continue,
+            };
+            let win = LoginWin { pi: Some(provider), ..LoginWin::new(&w.name, Some(sid)).of(w.partner_id.clone()) };
+            self.0.insert(key, PiLost { win, gone_at: None });
+        }
+        for (key, b) in before {
+            let gone_at = b.gone_at.unwrap_or(now).min(now);
+            if now - gone_at < RELOAD_KEEP_MS {
+                self.0.insert(key, PiLost { gone_at: Some(gone_at), ..b });
+            }
+        }
+        self.0.values().map(|b| b.win.clone()).collect()
     }
 }
 
 impl Windowed for LoginWin {
     fn identity(&self) -> (Option<&PartnerId>, Option<&str>) {
         (self.partner.as_ref(), self.session_id.as_deref())
+    }
+
+    fn alert_key(&self) -> Option<AlertKey> {
+        if let Some(s) = &self.shared {
+            return Some(AlertKey::of_vendor(s.vendor));
+        }
+        let key = AlertKey::of(self.partner.as_ref(), self.session_id.as_deref())?;
+        Some(self.pi.as_deref().map_or(key.clone(), |p| key.about(p)))
     }
 }
 

@@ -26,5 +26,5 @@ test('#2105 電腦小檔 C：完成與確定是主要級，取消與複製指令
   const a = read('lib/launch/model-picker.mjs')
   assert.match(a, /<asn-button v-if="run\.manual" @click="copy">/)
   assert.match(a, /<asn-button :disabled="run\.busy" @click="\$emit\('close'\)">/)
-  assert.match(a, /<asn-button level="primary" v-if="choices && !run\.done && !run\.error" :disabled="run\.busy \|\| same \|\| found\.state !== 'ready'" @click="submit">/)
+  assert.match(a, /<asn-button level="primary" v-if="choices && !run\.done && !run\.error" :disabled="run\.busy \|\| same \|\| Boolean\(wrong\) \|\| found\.state !== 'ready'" @click="submit">/)
 })

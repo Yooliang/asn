@@ -32,6 +32,16 @@ test('看板照原本的位置與格式送，私有的東西不會混進去', as
   assert.ok([...c.db.data.keys()].every((k) => k === 'console' || k.startsWith('collector/')));
 });
 
+test('舊版還剩幾張：跑一輪就送到看板；都沒有了就不送這個欄位', async () => {
+  const shown = async (versions) => {
+    const c = cloudWorld({ versions });
+    assert.equal(await c.boot()(), 'done');
+    return c.db.data.get('console').progress;
+  };
+  assert.deepEqual((await shown({ '0.4': 36, '0.5': 201, '0.6': 187 })).older, [{ version: '0.4', n: 36 }]);
+  assert.equal('older' in (await shown({ '0.4': 0, '0.5': 201 })), false);
+});
+
 test('試跑：照讀、記下會怎麼做，但不送看板；合併包寫 on 也只試算', async () => {
   const c = cloudWorld({ board: 'test', pack: 'on', prs: full() });
   assert.equal(await c.boot()(), 'done');
