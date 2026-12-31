@@ -257,7 +257,7 @@ fn _9412_外掛用的那個參數_和給房間編號寄出去的一樣_不是一
     assert_eq!(sent, [mail("--room"), mail("--pair")]);
     for bad in ["asn-dev", "dm-0123", "DM-0123456789ABCDEF0123"] {
         let (c, _, err) = go(&f.env, &["send", "--pair", bad, "--body", "x", "--reply"], "");
-        assert!(c == 1 && err.contains("不是一對一房間的編號"), "{bad}：{err}");
+        assert!(c == 1 && err.contains("不是一對一的房間"), "{bad}：{err}");
     }
     assert_eq!(b.of("room_post").len(), 2, "不對的編號沒有打後台");
 }

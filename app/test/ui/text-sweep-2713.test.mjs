@@ -171,7 +171,7 @@ const allowedIn = (allow, f, s) => Object.entries(allow).some(([tail, list]) => 
 const sharedTails = (tails, files) => tails.filter(t => files.filter(f => isTail(f, t)).length > 1)
 
 const COPIED = '命令列印給 AI 看的話，編號要照抄進下一個指令'
-const ZH_HANT_ALLOW = { 'send.pair_bad_ref': COPIED, 'send.pair_no_letter': COPIED, 'send.pair_not_member': COPIED }
+const ZH_HANT_ALLOW = { 'send.pair_bad_ref': COPIED, 'send.pair_no_letter': COPIED, 'send.pair_not_member': COPIED, 'codex_mail.room': COPIED }
 const zhHant = () => readTable(readFileSync(new URL(`../../../${SOURCES['zh-Hant']}`, import.meta.url), 'utf8'), SOURCES['zh-Hant'])
 const allowedInCatalog = Object.keys(ZH_HANT_ALLOW).map(key => `=${JSON.stringify(zhHant()[key] ?? '').slice(1, -1)}`)
 

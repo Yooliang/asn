@@ -167,8 +167,11 @@ fn find_args(input: &Value) -> R<Vec<String>> {
 
 pub fn send_args(input: &Value, work: &Path) -> R<Vec<String>> {
     let (to, room) = (text(input, "to"), text(input, "room"));
-    if to.is_empty() == room.is_empty() {
-        return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", if to.is_empty() { "codex_mail.no_to" } else { "codex_mail.both" })));
+    if to.is_empty() && room.is_empty() {
+        return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.no_to")));
+    }
+    if !to.is_empty() && !room.is_empty() {
+        return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.both")));
     }
     if to.starts_with("u:") {
         return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.own_only")));

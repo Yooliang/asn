@@ -726,7 +726,7 @@ export const CATALOG = {
   "send.pair_no_letter": { "zh-Hant": "這個房間裡找不到要回的那一封，信沒有寄出。確認序號或信件編號，很久以前的信請給房間序號；那一封不在這個房間的話，用 --to 寄", "en": "The mail you are replying to was not found in this room, so nothing was sent. Check the number or the mail id, and use the room number for very old mail; if that mail is not in this room, send with --to" },
   "send.pair_not_checked": { "zh-Hant": "還沒查到要回的那一封，信沒有寄出，等一下照原樣再跑一次", "en": "The mail you are replying to could not be looked up yet, so nothing was sent. Run the same command again in a moment" },
   "send.pair_not_member": { "zh-Hant": "你不在這段一對一對話裡，或這段對話換了編號，這次沒有寄出。改用 --to 寄，位址用 asn who 查", "en": "You are not in this one-to-one conversation, or its number has changed, so nothing was sent this time. Send with --to instead; look up the address with asn who" },
-  "send.pair_only": { "zh-Hant": "這不是一對一房間的編號，信沒有寄出", "en": "That is not the number of a one-to-one room, so nothing was sent" },
+  "send.pair_only": { "zh-Hant": "這不是一對一的房間，信沒有寄出", "en": "That is not the number of a one-to-one room, so nothing was sent" },
   "send.pair_still_nagged": { "zh-Hant": "信寄出了，但這台的收信帳本讀不到，對方之前的來信可能還會提醒你回。帶 --reply-to 說明回哪一封就不會", "en": "The mail was sent, but this computer's mail ledger could not be read, so you may still be reminded about earlier mail from them. Add --reply-to to say which mail you are answering" },
   "service.url_not_local": { "zh-Hant": "自訂服務「{name}」的網址只能是這台主機自己的（127.0.0.1、localhost），請改 {key}", "en": "The address of the custom service \"{name}\" must be on this machine (127.0.0.1 or localhost). Change {key}." },
   "settings.log_share": { "zh-Hant": "傳送記錄", "en": "Send log" },
