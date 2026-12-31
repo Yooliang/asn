@@ -182,6 +182,7 @@
   "doing.web_done": "Looked something up online",
   "doing.web_failed": "Couldn't look it up online",
   "engine.codex_not_here": "Codex wasn't found on this computer. Once it's installed, ASN connects to it by itself, with no restart.",
+  "engine.service": "Custom service",
   "err.agy_signature_unfinished": "Couldn't finish checking agy's digital signature: {why}",
   "err.agy_step_usage": "One agy step reported usage that can't be read, so it isn't in the running total",
   "err.login_code.aborted": "Sending the code was interrupted, and it isn't clear whether it went through",

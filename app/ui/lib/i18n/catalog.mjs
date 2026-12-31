@@ -182,6 +182,7 @@ export const CATALOG = {
   "doing.web_done": { "zh-Hant": "上網查了資料", "en": "Looked something up online" },
   "doing.web_failed": { "zh-Hant": "上網查資料沒有成功", "en": "Couldn't look it up online" },
   "engine.codex_not_here": { "zh-Hant": "這台找不到 codex；裝好之後會自動接上，不用重開", "en": "Codex wasn't found on this computer. Once it's installed, ASN connects to it by itself, with no restart." },
+  "engine.service": { "zh-Hant": "自訂服務", "en": "Custom service" },
   "err.agy_signature_unfinished": { "zh-Hant": "agy 的數位簽章檢查沒有做完：{why}", "en": "Couldn't finish checking agy's digital signature: {why}" },
   "err.agy_step_usage": { "zh-Hant": "agy 有一步的用量讀不懂，那一步沒有算進累積用量", "en": "One agy step reported usage that can't be read, so it isn't in the running total" },
   "err.login_code.aborted": { "zh-Hant": "送授權碼的過程中斷了，沒有確認有沒有送出", "en": "Sending the code was interrupted, and it isn't clear whether it went through" },

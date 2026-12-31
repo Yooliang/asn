@@ -176,6 +176,7 @@
   "doing.web_done": "上網查了資料",
   "doing.web_failed": "上網查資料沒有成功",
   "engine.codex_not_here": "這台找不到 codex；裝好之後會自動接上，不用重開",
+  "engine.service": "自訂服務",
   "err.agy_signature_unfinished": "agy 的數位簽章檢查沒有做完：{why}",
   "err.agy_step_usage": "agy 有一步的用量讀不懂，那一步沒有算進累積用量",
   "err.login_code.aborted": "送授權碼的過程中斷了，沒有確認有沒有送出",
