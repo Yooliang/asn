@@ -10,7 +10,6 @@ impl Vendor {
     }
 }
 
-/// 要查哪幾家：不帶＝全部；帶了就只那一家，不合法回白話錯誤
 pub fn pick_vendors(vendor: Option<&str>) -> Result<Vec<Vendor>, String> {
     match vendor {
         None => Ok(Vendor::here()),
