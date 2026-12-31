@@ -178,6 +178,15 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_session(config, name, cwd, session_file, false)
     }
+    fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
+        crate::launch::local::start_pi_fresh(config, name, cwd, session_id, first_words)
+    }
+    fn pi_can_join(&self) -> Result<(), String> {
+        match crate::launch::pi::resolve_ext_state() {
+            crate::launch::pi::ExtState::Missing => Err(crate::launch::pi::NO_EXTENSION_MSG.into()),
+            _ => Ok(()),
+        }
+    }
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
@@ -730,6 +739,7 @@ mod engine_ops;
 mod codex_handover;
 mod codex_manage;
 mod codex_takeover;
+mod pi_handover;
 mod dispatch;
 mod mod_ops;
 mod pi_ops;
