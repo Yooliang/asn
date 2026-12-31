@@ -45,7 +45,7 @@ fn push_unique(out: &mut Vec<ModelEntry>, id: &str, name: &str) -> bool {
 }
 
 fn muse_model_id(word: &str) -> bool {
-    crate::bridge::engines::acp_models::valid_model(word) && !word.ends_with('.') && word.bytes().any(|b| b.is_ascii_digit())
+    valid_model_id(word) && !word.contains(['/', ':', '@', '+', '[']) && !word.ends_with('.') && word.bytes().any(|b| b.is_ascii_digit())
 }
 
 pub fn parse_muse(text: &str) -> Vec<ModelEntry> {

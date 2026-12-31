@@ -57,12 +57,12 @@
     "claude-sonnet-5-5-high",
     "gpt-oss-120b-medium"
   ],
+  "一百字合法": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "一百零一字不合法": [],
   "兩個Tab只取第一欄": [
     "a-1"
-  ],
-  "六十一字不合法": [],
-  "六十字合法": [
-    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   ],
   "只有換行": [],
   "只有說明文字": [],
