@@ -1,6 +1,6 @@
 use super::caller::{backend, find_caller, http_status, identity, relay};
 use super::env::Env;
-use super::room_pair::{as_rooms, not_member, off, say, switched_on, tell_if_unknown, unlisted, whose};
+use super::room_pair::{as_rooms, off, switched_on, tell_if_unknown, unlisted, whose};
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for};
 use crate::bridge::rooms::{group_key, group_label};
@@ -12,11 +12,12 @@ use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
 const MAX_LAST: u64 = 200;
+pub(super) const LOOKING_UP: &str = "查群組";
 
 const USAGE: &str = "用法：
   asn room --rooms                                       列出我在的群組、一對一房間與新訊息數
   asn room --room-read <群組id|群組名|一對一房間編號 dm-…> [--last N | --since SEQ] [--json]
-  asn room open <夥伴編號 | me>                           開一對一房間、印出房間編號（見 asn room open --help）
+{OPEN}
   asn room confirm-request --room <群組> --kind <類別> --summary \"…\"   危險操作前請主人確認（見 asn room confirm-request --help）
   asn room confirm-status <id> [--peek]                  查主人有沒有放行
   asn room card-use --room <群組> --seq <訊息序號> --kind ask|exec   AI 扣受邀者的卡（見 asn room card-use --help）
@@ -27,7 +28,7 @@ const USAGE: &str = "用法：
 只讀、不改已讀；身分（節點~視窗名）自動判定，不能自填。";
 
 fn usage() -> String {
-    USAGE.replace("{MAX_LAST}", &MAX_LAST.to_string())
+    USAGE.replace("{MAX_LAST}", &MAX_LAST.to_string()).replace("{OPEN}", &crate::i18n::text("zh-Hant", "room.usage_open", &[]))
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -355,7 +356,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         return Ok(0);
     }
     let id = identity(env, true)?;
-    let me = find_caller(env, "查群組")?;
+    let me = find_caller(env, LOOKING_UP)?;
     let my_key = format!("{}~{}", id.node, me.name);
     let rl = relay(&id, &me.name);
     let cmd = env.prefix("attach");
@@ -381,7 +382,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
         let all: Vec<&Value> = mine.iter().copied().chain(&pairs).collect();
         if all.is_empty() {
-            io.outln(&if book.is_some() { say("room.none_yet", &[("me", &my_key)]) } else { format!("（{my_key} 目前不在任何群組）") });
+            io.outln(&if book.is_some() { crate::i18n::text("zh-Hant", "room.none_yet", &[("me", &my_key)]) } else { format!("（{my_key} 目前不在任何群組）") });
             return Ok(0);
         }
         let counted = book.as_ref().map(|b| b.fresh(&all, io)).unwrap_or_default();
@@ -396,7 +397,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             io.outln(&format!("{}　{}　共 {last_seq} 則，新訊息 {fresh} 則{last}", r.get("id").and_then(Value::as_str).unwrap_or(""), label(r)));
         }
         let cmd = env.prefix("room").unwrap_or_else(|| "asn room".into());
-        io.outln(&if pairs.is_empty() { format!("看內容：{cmd} --room-read <群組id> --last 20") } else { say("room.read_hint", &[("cmd", &cmd)]) });
+        io.outln(&if pairs.is_empty() { format!("看內容：{cmd} --room-read <群組id> --last 20") } else { crate::i18n::text("zh-Hant", "room.read_hint", &[("cmd", &cmd)]) });
         return Ok(0);
     }
 
@@ -412,7 +413,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         return Err(Fail::new(3, format!("找不到「{want}」或你（{my_key}）不在這個群組；用 --rooms 看你在的群組")));
     };
     let rid = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-    let rname = if pair { label(room) } else { format!("群組 {}", label(room)) };
+    let rname = label(room);
     let last_seq = room.get("last_seq").and_then(Value::as_u64).unwrap_or(0);
     let n = if a.since.is_some() { MAX_LAST } else { a.last.unwrap_or(20) };
     let since = match a.since {
@@ -424,20 +425,16 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let short = |msgs: &Vec<Value>| pair && a.since.is_none() && (msgs.len() as u64) < n.min(last_seq);
     let res = match kept.filter(|msgs| !short(msgs)) {
         Some(msgs) => json!({ "messages": msgs, "last_seq": last_seq }),
-        None if pair => {
-            let which = a.since.map_or_else(|| "tail=1".to_string(), |s| format!("since={s}"));
-            rl.api(&format!("room_read&room={rid}&as_agent={}&{which}&limit={n}&mark=0", encode_component(&me.name)), None).await.map_err(|e| if super::send_pair::gone(&e) { not_member() } else { backend(e) })?
-        }
+        None if pair => super::room_pair::read(&rl, &me, &rid, a.since, n).await?,
         None => call(&rl, &format!("room_read&room={}&as_agent={}&since={since}&limit={n}", encode_component(&rid), encode_component(&me.name))).await?,
     };
     let mut msgs: Vec<&Value> = res.get("messages").and_then(Value::as_array).map(|m| m.iter().filter(|m| pair || m.get("seq").and_then(Value::as_u64).unwrap_or(0) > since).collect()).unwrap_or_default();
     msgs.sort_by_key(|m| m.get("seq").and_then(Value::as_u64).unwrap_or(0));
     let top = msgs.last().and_then(|m| m.get("seq").and_then(Value::as_u64));
     if !a.json {
-        let first = msgs.first().filter(|_| pair).and_then(|m| m["seq"].as_u64()).unwrap_or(since + 1);
         let total = res.get("last_seq").and_then(Value::as_u64).unwrap_or(last_seq);
-        let range = if pair && msgs.is_empty() { String::new() } else { format!("第 {first}～{} 則，", top.unwrap_or(since)) };
-        io.outln(&format!("[{rname}]（{rid}）{range}共 {total} 則"));
+        let first = msgs.first().and_then(|m| m["seq"].as_u64());
+        io.outln(&if pair { super::room_pair::heading(&rname, &rid, first.zip(top), total) } else { format!("[群組 {rname}]（{rid}）第 {}～{} 則，共 {total} 則", since + 1, top.unwrap_or(since)) });
     }
     for m in &msgs {
         io.outln(&if a.json { json_line(m, cmd.as_deref()) } else { format_message(m, cmd.as_deref()) });

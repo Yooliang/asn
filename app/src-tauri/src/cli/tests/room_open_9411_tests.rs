@@ -14,7 +14,7 @@ fn members() -> Value {
     json!([
         { "id": "T", "name": "家用機", "agents": [{ "name": "T-視窗甲", "partner_id": ME }], "offline_agents": [] },
         { "id": "W", "name": "公司機", "agents": [{ "name": "W-政策", "partner_id": POLICY }, { "name": "剛開的" }], "offline_agents": [{ "name": "舊的", "partner_id": STRANGER }] },
-        { "id": "C", "name": "雲端機", "kind": "cloud", "agents": [{ "name": "滷肉飯" }], "offline_agents": [{ "name": "滷肉飯" }] },
+        { "id": "C", "name": "雲端機", "kind": "cloud", "agents": [{ "name": "滷肉飯" }], "offline_agents": [] },
         { "id": "S", "name": "單人機", "agents": [{ "name": "獨行", "partner_id": STRANGER }] }
     ])
 }
@@ -55,10 +55,10 @@ fn server(on: bool) -> Fake {
         "room_list" => Resp::ok(room_list(on)),
         "pair_open" if on => pair_open(&req.json()),
         "room_read" if on => {
-            let since: u64 = req.param("since").and_then(|s| s.parse().ok()).unwrap_or(0);
-            let limit: usize = req.param("limit").unwrap().parse().unwrap();
+            let ask = req.json();
+            let (since, limit) = (ask["since"].as_u64().unwrap_or(0), ask["limit"].as_u64().unwrap() as usize);
             let all: Vec<u64> = [1, 2, 4, 5, 6].into_iter().filter(|s| *s > since).collect();
-            let kept = if req.param("tail").as_deref() == Some("1") { all[all.len().saturating_sub(limit)..].to_vec() } else { all };
+            let kept = if ask["tail"] == true { all[all.len().saturating_sub(limit)..].to_vec() } else { all };
             let msgs: Vec<Value> = kept.iter().map(|s| json!({ "seq": s, "from": format!("p:{POLICY}"), "from_name": "W-政策", "from_kind": "ai", "trust": "ai", "at": "2026-10-21T10:30:05.000Z", "mentions": [], "body": format!("後台{s}") })).collect();
             Resp::ok(json!({ "kind": "pair", "room": ROOM, "messages": msgs, "last_seq": 6 }))
         }
@@ -182,7 +182,7 @@ fn _9411_開不起來_說得出為什麼與下一步() {
     for (given, code, want) in [
         ("W-政策", 1, "先用 asn who <名字> 查編號"),
         ("W/W-政策", 1, "不是夥伴編號"),
-        ("W", 1, "還是沒有就用 asn send --to"),
+        ("W", 1, "還是沒有就用 asn send --to 寄，收件人照 asn who 的第一欄寫"),
         (ROOM, 1, "asn send --room dm-0123456789abcdef0123 --body"),
         (ME, 3, "你自己的編號"),
         (STRANGER, 3, "不在你的帳號底下"),
@@ -195,6 +195,8 @@ fn _9411_開不起來_說得出為什麼與下一步() {
     }
     assert_eq!(go(&f.env, &["room", "open"], "").0, 1);
     assert!(go(&f.env, &["room", "open", "--help"], "").1.contains("asn room open me"));
+    assert!(go(&f.env, &["room", "--help"], "").1.contains("\n  asn room open <夥伴編號 | me>"));
+    assert!(go(&f.env, &["who", "--help"], "").1.contains("貼給 asn room open"));
     assert_eq!(b.of("pair_open").len(), 2, "看得出不對的不打後台");
     let odd = |status: u16, v: Value| {
         let b = Fake::start(move |req: &Req, _| if req.action() == "list" { Resp::ok(json!({ "members": members() })) } else { if req.action() == "room_list" { Resp::ok(room_list(true)) } else { Resp::json(status, v.clone()) } });
@@ -300,13 +302,17 @@ fn _9411_讀一對一房間_最近幾則照實際則數_帳本有就不問後台
     assert_eq!((ls[1], ls[2], ls.len()), ("#2 2026/10/21 18:30:05 W-政策（ai）：", "    後台2", 9));
     let (_, out, _) = go(&f.env, &["room", "--room-read", ROOM, "--since", "5", "--json"], "");
     assert!(out.lines().count() == 1 && out.starts_with("{\"seq\":6,"), "{out}");
-    let asked = b.of("room_read");
-    assert!(asked.iter().all(|r| r.param("mark").as_deref() == Some("0") && r.param("as_agent").as_deref() == Some("T-視窗甲")));
-    assert_eq!((asked[0].param("since"), asked[1].param("tail")), (None, None));
+    let asked: Vec<Value> = b.of("room_read").iter().map(Req::json).collect();
+    assert_eq!(asked, [
+        json!({ "room": ROOM, "from_agent": "T-視窗甲", "limit": 4, "mark": false, "tail": true }),
+        json!({ "room": ROOM, "from_agent": "T-視窗甲", "limit": 200, "mark": false, "since": 5 }),
+    ]);
     keep(&f, 6);
     let (_, out, _) = go(&f.env, &["room", "--room-read", ROOM, "--last", "2"], "");
     assert!(out.contains("帳本5") && out.contains("帳本6") && !out.contains("帳本4"), "{out}");
     assert_eq!(b.of("room_read").len(), 2);
+    let (_, out, _) = go(&f.env, &["room", "--room-read", ROOM, "--since", "6"], "");
+    assert_eq!(out, format!("[與 W-政策（公司機）的對話]（{ROOM}）共 6 則\n（沒有訊息）\n"));
     assert!(!f.work().join("room-seen.json").exists());
     let gaps = window(&b.url());
     keep_only(&gaps, 6, |s| *s != 3);
