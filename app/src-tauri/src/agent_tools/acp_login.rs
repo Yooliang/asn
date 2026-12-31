@@ -95,7 +95,7 @@ pub fn mcode_login_told() -> &'static str {
 }
 
 pub fn muse_login_told() -> &'static str {
-    static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "" });
+    static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "", same: 0 });
     last_told(&TOLD, Instant::now(), || super::status::login_for("muse", false).0, &|job| {
         std::thread::spawn(job);
     })
