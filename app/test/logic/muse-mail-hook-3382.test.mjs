@@ -117,3 +117,52 @@ test('#3382 橋路徑含特殊字元時第二輪認得自家橋', { skip }, () =
     assert.equal(r.pids(h).length, 1)
   } finally { r.done() }
 })
+
+function fakeCli(r) {
+  fs.writeFileSync(path.join(r.root, 'asn-cli'), `#!/bin/bash
+if [ -f "$ASN_HOME/cli-fail" ]; then exit 1; fi
+while IFS= read -r id; do [ -n "$id" ] && printf '{"id":"%s","body":"x"}\n' "$id"; done < "$ASN_HOME/cli-ids.txt"
+`, { mode: 0o755 })
+}
+
+test('#3382 有 asn-cli 時照它列的未處理信叫醒，不重叫、不漏帳本信', { skip }, () => {
+  const r = rig()
+  try {
+    const h = r.home('a')
+    fakeCli(r)
+    fs.writeFileSync(path.join(h, 'cli-ids.txt'), 'ledger-mail-1\n')
+    assert.match(r.run(h), /WAKE .*"ledger-mail-1"/, '帳本信（只在 asn-cli 名單裡）第一次就叫醒，不種子吞掉')
+    assert.match(r.run(h), /SILENT ASN 沒有新信/, '已通知的不重叫')
+    fs.writeFileSync(path.join(h, 'cli-ids.txt'), 'ledger-mail-1\nledger-mail-2\n')
+    const out = r.run(h)
+    assert.match(out, /WAKE .*"ledger-mail-2"/)
+    assert.doesNotMatch(out, /ledger-mail-1/, '只叫新的那封')
+    fs.writeFileSync(path.join(h, 'cli-ids.txt'), '')
+    assert.match(r.run(h), /SILENT ASN 沒有新信/, '做完的信不在名單裡就不叫')
+  } finally { r.done() }
+})
+
+test('#3382 asn-cli 執行失敗時退回掃 inbox.jsonl', { skip }, () => {
+  const r = rig()
+  try {
+    const h = r.home('a')
+    fakeCli(r)
+    fs.writeFileSync(path.join(h, 'cli-fail'), '')
+    fs.writeFileSync(path.join(h, 'cli-ids.txt'), 'ledger-mail-1\n')
+    r.mail(h, 'm1')
+    const out = r.run(h)
+    assert.match(out, /WAKE .*"m1"/, '退回路徑照樣叫醒 inbox 信')
+    assert.doesNotMatch(out, /ledger-mail-1/)
+  } finally { r.done() }
+})
+
+test('#3382 inbox 與 done 裡的毒行不會讓 hook 爆掉', { skip }, () => {
+  const r = rig()
+  try {
+    const h = r.home('a')
+    fs.appendFileSync(path.join(h, 'inbox', 'inbox.jsonl'), 'null\n123\n"str"\n')
+    fs.appendFileSync(path.join(h, 'inbox', 'done.jsonl'), 'null\n456\n')
+    r.mail(h, 'm1')
+    assert.match(r.run(h), /WAKE .*"m1"/)
+  } finally { r.done() }
+})
