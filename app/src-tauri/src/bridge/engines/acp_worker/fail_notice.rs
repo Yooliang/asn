@@ -29,6 +29,7 @@ impl Worker {
         let safe = redact(&e.message);
         let clip = |n: usize| safe.chars().take(n).collect::<String>();
         match e.code {
+            "auth" if e.service_down => crate::i18n::text("zh-Hant", "pi.renew_cut_off_who", &[("name", name)]),
             "auth" => format!("{name} 需要登入：帳號登入失效或還沒登入。{how}，好了再寄一次。"),
             "quota" if out_of_balance(&e.message) => crate::i18n::text("zh-Hant", "quota.balance_spent_who", &[("name", &name.to_string())]),
             "quota" => format!("{name} 的額度用完了（或被限流），請稍後再試。"),
@@ -51,12 +52,12 @@ impl Worker {
     pub(super) fn apply_failure(&self, e: WorkerError, job: Option<&Job>) -> WorkerError {
         let short: String = redact(&e.message).chars().take(120).collect();
         match e.code {
-            "auth" => self.set_health(Health::LoginRequired, &short),
+            "auth" if e.needs_login() => self.set_health(Health::LoginRequired, &short),
             "quota" => self.set_health(Health::Quota, &short),
             "crash" if e.spawn_failed => self.set_health(Health::Unavailable, &short),
             _ => {}
         }
-        if e.code == "auth" || e.code == "quota" {
+        if e.needs_login() || e.code == "quota" {
             self.notice_owners(e.code, &self.explain(&e), job);
         }
         e
