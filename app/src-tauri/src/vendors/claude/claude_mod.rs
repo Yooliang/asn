@@ -154,9 +154,8 @@ fn plugin_version(mod_dir: &Path) -> Option<String> {
     v.get("version")?.as_str().map(String::from)
 }
 
-/// 標記檔裡的 (installedVersion, dir)；沒有或壞掉＝None（視為第一次）
 fn read_marker(data_dir: &Path) -> Option<(String, Option<String>)> {
-    let t = std::fs::read_to_string(data_dir.join(MARKER_FILE)).ok()?;
+    let t = std::fs::read_to_string(crate::own_data::shared(data_dir).join(MARKER_FILE)).ok()?;
     let v: serde_json::Value = serde_json::from_str(&t).ok()?;
     let ver = v.get("installedVersion")?.as_str()?.to_string();
     Some((ver, v.get("dir").and_then(|x| x.as_str()).map(String::from)))
@@ -165,7 +164,7 @@ fn read_marker(data_dir: &Path) -> Option<(String, Option<String>)> {
 fn write_marker(data_dir: &Path, mod_dir: &Path, now_secs: u64) {
     let ver = plugin_version(mod_dir).unwrap_or_default();
     let body = serde_json::json!({ "installedVersion": ver, "installedAt": now_secs, "dir": mod_dir.to_string_lossy() });
-    if let Err(e) = crate::settings::atomic::write(&data_dir.join(MARKER_FILE), format!("{}\n", serde_json::to_string_pretty(&body).unwrap_or_default()).as_bytes(), crate::settings::atomic::STATE) {
+    if let Err(e) = crate::settings::atomic::write(&crate::own_data::shared(data_dir).join(MARKER_FILE), format!("{}\n", serde_json::to_string_pretty(&body).unwrap_or_default()).as_bytes(), crate::settings::atomic::STATE) {
         elog!("[claude-mod] 寫標記檔失敗：{e}");
     }
 }
