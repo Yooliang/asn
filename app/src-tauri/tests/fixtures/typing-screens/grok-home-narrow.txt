@@ -1,0 +1,20 @@
+
+ ~/work/demo
+
+
+
+     Resume session                               ctrl+r
+     New worktree                                 ctrl+w
+     Changelog
+     Quit                                         ctrl+q
+
+
+
+
+
+ ╭────────────────────────────────────────────────────────╮
+ │ ❯                                                      │
+ ╰───────────────────────────────────────────────── fake ─╯
+
+             Signed in with API key  │  Grok Build  1.0.122
+

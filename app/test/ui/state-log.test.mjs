@@ -21,6 +21,8 @@ test('ai-cli：第一次記初始、沒變不記、值變了記一行', () => {
   assert.equal(lines[1], 'ai-cli 變動：claude 版本 1.2.3→1.2.4；claude 最新 latest→behind(1.3.0)')
   log.aiCliStatus([row({ version: '1.2.4', version_state: 'behind', latest: '1.3.0' }), row({ id: 'codex', version: '0.5', login: 'in' })])
   assert.equal(lines[2], 'ai-cli 變動：codex 登入 out→in')
+  log.aiCliStatus([row({ version: '1.2.4', version_state: 'behind', latest: '1.3.0' }), row({ id: 'codex', version: '0.5', login: 'not_needed' })])
+  assert.equal(lines[3], 'ai-cli 變動：codex 登入 in→not_needed')
 })
 
 test('ai-cli：不記帳號、憑證；只寫固定欄位', () => {

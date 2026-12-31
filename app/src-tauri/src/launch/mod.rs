@@ -67,6 +67,7 @@ pub(crate) mod progress;
 mod progress_tests;
 pub(crate) mod window_launch;
 pub mod auto_resume;
+pub mod logout_list;
 #[cfg_attr(not(desktop), allow(dead_code))]
 pub(crate) mod exit_class;
 pub mod mux_watch;
