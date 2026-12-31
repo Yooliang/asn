@@ -22,7 +22,7 @@ fn login_plan(open_login_after: bool, has_login_argv: bool, was_installed: bool,
     if !has_login_argv {
         return LoginPlan::None;
     }
-    if was_installed && login == "in" {
+    if was_installed && matches!(login, "in" | super::status::NOT_NEEDED) {
         return LoginPlan::SkipLoggedIn;
     }
     if open_login_after && binary_found {
@@ -87,7 +87,7 @@ pub fn install_tool(tool_id: &str, open_login_after: bool) -> InstallResult {
         !def.login_argv.is_empty(),
         was_installed,
         binary_found,
-        || super::status::login_for(&def.id, false).0,
+        || super::status::login_for(&def.id, true).0,
         || open_login_terminal(def).is_ok(),
     );
     InstallResult {
@@ -209,6 +209,7 @@ mod tests {
     fn 更新成功且已登入_不開登入終端機_2100() {
         assert_eq!(login_plan(true, true, false, "unknown", true), LoginPlan::Open, "安裝成功照舊開");
         assert_eq!(login_plan(true, true, true, "in", true), LoginPlan::SkipLoggedIn, "更新且已登入不開");
+        assert_eq!(login_plan(true, true, true, "not_needed", true), LoginPlan::SkipLoggedIn, "接自己供應商的 Codex 更新完，不開視窗叫人登入");
         assert_eq!(login_plan(true, true, true, "out", true), LoginPlan::Open, "更新但未登入照舊開");
         assert_eq!(login_plan(true, true, true, "unknown", true), LoginPlan::Open, "查不到登入狀態照舊開，不把人晾著");
         assert_eq!(login_plan(false, true, true, "out", true), LoginPlan::Manual);
