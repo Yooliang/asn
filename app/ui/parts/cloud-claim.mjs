@@ -44,6 +44,7 @@ const AsnCloudClaimBody = {
       <asn-status v-if="st.copyFail" kind="fail" :text="st.copyFail"></asn-status>
       <asn-status v-if="!st.bind && !st.vendor && st.msg" kind="fail" :text="st.msg"></asn-status>
     </template>
+    <asn-status v-else-if="st.stage === 'joined'" kind="ok" :text="st.joinedText"></asn-status>
     <template v-else-if="confirming">
       <p class="cc-lead">{{ T.confirmLead }}</p>
       <dl class="cc-req">
@@ -82,6 +83,7 @@ const AsnCloudClaimBody = {
         <asn-button class="cc-copy" @click="flow.copy()">{{ st.copied ? T.copied : T.copy }}</asn-button>
         <asn-button level="primary" class="cc-next" :disabled="!st.bind && !st.vendor" @click="flow.next()">{{ T.next }}</asn-button>
       </template>
+      <asn-button v-else-if="st.stage === 'joined'" level="primary" class="cc-done" @click="flow.hide()">{{ T.finish }}</asn-button>
       <template v-else>
         <asn-button class="cc-prev" :disabled="joining" @click="flow.prev()">{{ T.prev }}</asn-button>
         <asn-button class="cc-read" :disabled="confirming" @click="flow.paste()">{{ T.read }}</asn-button>

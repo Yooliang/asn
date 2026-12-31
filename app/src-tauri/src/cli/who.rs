@@ -10,8 +10,9 @@ use serde_json::{json, Value};
 
 const USAGE: &str = "用法：
   asn who [名字片段] [--json]
-  列出所有夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦。寄信時 --to 照第一欄寫。
-  名字片段：只列名字或位址含這段字的（不分大小寫）。--json：每位一個物件（address、node、name、online、device、receivable、background、here）。";
+  列出所有夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦、用哪個帳號。寄信時 --to 照第一欄寫。
+  帳號那一欄：這台有帳號列表、又知道是哪個帳號時才有；額度看 asn quota。
+  名字片段：只列名字或位址含這段字的（不分大小寫）。--json：每位一個物件（address、node、name、online、device、receivable、background、here、account；不知道帳號是 null）。";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WhoRow {
@@ -23,9 +24,10 @@ pub struct WhoRow {
     pub receivable: bool,
     pub background: bool,
     pub here: bool,
+    pub key: String,
+    pub account: Option<String>,
 }
 
-/// 後端 list 的 members → 一位夥伴一列。背景運行（hidden）的照列、另外標出；本機那台排最前，其餘依位址排。
 pub fn who_rows(members: &Value, my_node: &str, filter: &str) -> Vec<WhoRow> {
     let want = filter.trim().to_lowercase();
     let mut rows = vec![];
@@ -41,7 +43,7 @@ pub fn who_rows(members: &Value, my_node: &str, filter: &str) -> Vec<WhoRow> {
                 }
                 let receivable = ag.get("receivable").and_then(Value::as_bool) != Some(false);
                 let background = ag.get("hidden").and_then(Value::as_bool) == Some(true);
-                rows.push(WhoRow { address, node: node.to_string(), name: name.to_string(), online, device: device.clone(), receivable, background, here: node == my_node });
+                rows.push(WhoRow { address, node: node.to_string(), name: name.to_string(), online, device: device.clone(), receivable, background, here: node == my_node, key: ag.get("partner_id").and_then(Value::as_str).map(|id| format!("{node}/{id}")).unwrap_or_default(), account: None });
             }
         }
     }
@@ -59,7 +61,8 @@ pub fn who_line(r: &WhoRow) -> String {
         tags.push("背景運行");
     }
     let here = if r.here { "（本機）" } else { "" };
-    format!("{}\t{}\t{}{here}", r.address, tags.join("、"), r.device)
+    let account = r.account.as_ref().map(|a| format!("\t{a}")).unwrap_or_default();
+    format!("{}\t{}\t{}{here}{account}", r.address, tags.join("、"), r.device)
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
@@ -78,11 +81,14 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     let id = identity(env, true)?;
     let r = relay(&id, "").list().await.map_err(backend)?;
-    let rows = who_rows(r.get("members").unwrap_or(&Value::Null), &id.node, &filter);
+    let mut rows = who_rows(r.get("members").unwrap_or(&Value::Null), &id.node, &filter);
+    if let Ok(book) = super::quota::book(env) {
+        rows.iter_mut().for_each(|row| row.account = super::quota::account_of(&book, &row.key).map(String::from));
+    }
     if json_out {
         let v: Vec<Value> = rows
             .iter()
-            .map(|r| json!({"address": r.address, "node": r.node, "name": r.name, "online": r.online, "device": r.device, "receivable": r.receivable, "background": r.background, "here": r.here}))
+            .map(|r| json!({"address": r.address, "node": r.node, "name": r.name, "online": r.online, "device": r.device, "receivable": r.receivable, "background": r.background, "here": r.here, "account": r.account}))
             .collect();
         io.outln(&Value::Array(v).to_string());
     } else if rows.is_empty() {

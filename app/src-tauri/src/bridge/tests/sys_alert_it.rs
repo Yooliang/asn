@@ -1,5 +1,5 @@
-//! 自動發佈系統告警代寄（#2440）：讀告警檔 → 寄 system_alert → 去重、失敗處理、限速、畫面狀態。假後端、假時間。
 use super::*;
+mod clock_7950;
 use crate::bridge::core::sys_alert::{code_of, CODE_TABLE, SENT_FILE};
 use std::path::{Path, PathBuf};
 

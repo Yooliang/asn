@@ -9,9 +9,14 @@ import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const repoRoot = path.join(here, '..', '..')
 export const root = path.join(repoRoot, 'app')
-export const smokeDir = path.join(root, 'test', 'smoke')   // 煙霧測試腳本（smoke-*.mjs）所在；test-audit 讀它判斷測試會不會開真瀏覽器
-export const uiDir = path.join(root, 'ui')   // 畫面（網頁）原始檔：冒煙、截圖、量測各腳本都從這裡開
+export const smokeDir = path.join(root, 'test', 'smoke')
+export const uiDir = path.join(root, 'ui')
 
-// 這個檔是不是被直接執行（node release/x.mjs），而不是被別人 import；metaUrl 傳呼叫端自己的 import.meta.url
 const realPath = p => { try { return fs.realpathSync(p) } catch { return path.resolve(p) } }
 export const isMainScript = metaUrl => !!process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(metaUrl))
+
+export const exitFlushed = async code => {
+  process.exitCode = code
+  await Promise.all([process.stdout, process.stderr].map(s => new Promise(done => { s.on('error', done); s.write('', done) })))
+  process.exit(code)
+}

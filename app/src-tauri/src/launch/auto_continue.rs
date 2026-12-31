@@ -115,7 +115,6 @@ impl AutoContinue {
         }
     }
 
-    #[cfg(any(headless_term, test))]
     pub(crate) fn held(&self, row: &str, now: u64) -> bool {
         self.rows.contains_key(row) && !self.pending(row, now)
     }

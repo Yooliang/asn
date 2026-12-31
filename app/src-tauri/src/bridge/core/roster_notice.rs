@@ -27,8 +27,8 @@ impl Core {
     pub(super) fn tell_user(&self, line: &str) {
         self.log.line(line);
         #[cfg(feature = "gui")]
-        {
-            let _ = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
+        if let Err(e) = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]) {
+            self.log.line(&format!("ui.log write failed: {e}"));
         }
     }
 
@@ -86,8 +86,7 @@ impl Core {
         }
     }
 
-    /// 名單上傳的結果：連續失敗滿 ROSTER_FAIL_TELL_MS 講一次白話；成功就重置，之後再失敗可再講
-    pub(super) fn note_roster_post(&mut self, ok: bool, now: u64) {
+    pub(in crate::bridge) fn note_roster_post(&mut self, ok: bool, now: u64) {
         if ok {
             self.roster_fail_since = None;
             self.roster_fail_told = false;

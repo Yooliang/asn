@@ -5,6 +5,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { customProps } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -28,10 +30,7 @@ test('#5657 customProps 共用出口：註解與字串裡的假定義不列、�
   assert.deepEqual([...customProps(String.raw`.a{--p\61 d:8px;--Pad:4px}`).entries()], [['--pad', ['8px']], ['--Pad', ['4px']]])
 })
 
-test('#5657 已用二十三支守門走共用 customProps、本地定義不再存在', () => {
-  const names = ['token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-relogin-drawer-2105', 'token-spacing-about-panel-2105', 'token-spacing-account-card-2105', 'token-spacing-aero-2105', 'token-spacing-ask-box-2105', 'token-spacing-chat-media-2105', 'token-spacing-group-2105', 'token-spacing-kit-2105', 'token-spacing-launch-stage-2105', 'token-spacing-line-2105', 'token-spacing-mobile-css-2105', 'token-spacing-modern-2105', 'token-spacing-open-wait-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-shared-look-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105', 'token-spacing-style-settings-2105', 'token-spacing-style-shell-2105', 'token-spacing-update-panel-2105', 'token-spacing-voice-screen-2105']
-  assert.equal(names.length, 23)
-  assert.equal(new Set(names).size, names.length)
+test('#5657 已用守門走共用 customProps、本地定義不再存在（#6847 自己掃，不列檔名）', () => {
   const importOnly = ['token-spacing-open-wait-2105']
   const usesShared = source => {
     const masked = lexJs(source).masked
@@ -42,8 +41,9 @@ test('#5657 已用二十三支守門走共用 customProps、本地定義不再�
     }
     return /import\s*\(\s*['"][^'"]*token-spacing-relogin-drawer-scan-2105/.test(source) && /\bcustomProps\s*\(/.test(masked)
   }
-  const importers = fs.readdirSync(here).filter(file => /^token-.*-2105\.test\.mjs$/.test(file)).filter(file => usesShared(fs.readFileSync(path.join(here, file), 'utf8'))).map(file => file.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(importers, [...names].sort(), '登記名單要全覆蓋目錄裡真匯入 customProps 的守門、漏登或誤登都紅')
+  const names = [...tokenGuards()].filter(([, source]) => usesShared(source)).map(([name]) => name)
+  assert.deepEqual(strayLocals('customProps'), [], '沒走共用 customProps、自己又寫一份：改回本地定義，或新守門沒接共用出口')
+  assert.ok(names.length >= 23, `只掃到 ${names.length} 支匯入 customProps 的守門，至少要 23 支`)
   for (const name of names) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
@@ -52,14 +52,7 @@ test('#5657 已用二十三支守門走共用 customProps、本地定義不再�
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('customProps'), name + ' 匯入清單要有裸名 customProps、不准別名頂替')
     const maskedLines = splitLines(lexJs(source).masked)
     assert.ok(maskedLines.some(line => /^import \{[^}]*\bcustomProps\b[^}]*\} from /.test(line)), name + ' 匯入要是真語句、不是註解或字串裡的同形行')
-    const bannedLines = maskedLines.map((line, i) => [line, i]).filter(([line]) => line.startsWith('const BANNED_NAMES ='))
-    assert.equal(bannedLines.length, 1, name + ' BANNED_NAMES 真宣告恰一處、shadow 宣告不算')
-    const bannedAt = bannedLines[0][1]
-    assert.ok(/^const BANNED_NAMES = (?:Object\.freeze\()?\[[^\]]*\]\)?;?$/.test(maskedLines[bannedAt]), name + ' BANNED_NAMES 要是陣列宣告、字串或同行第二宣告不算釘住')
-    const bannedLine = lines[bannedAt]
-    const rawNames = [...bannedLine.matchAll(/'([^']*)'/g)].map(m => m[1])
-    const maskedNames = [...maskedLines[bannedAt].matchAll(/'([^']*)'/g)].map(m => m[1])
-    assert.ok(rawNames.length === maskedNames.length && rawNames.includes('customProps') && maskedNames[rawNames.indexOf('customProps')].trim() === '', name + ' 的 BANNED_NAMES 陣列裡要真釘住 customProps、尾註假釘不算')
+    assert.ok((bannedNamesOf(source) ?? []).includes('customProps'), name + ' 的 BANNED_NAMES 陣列裡要真釘住 customProps、尾註假釘不算')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('customProps'), name + ' 不得在匯入行之外綁定 customProps')
     const tokens = lexJs(source).tokens

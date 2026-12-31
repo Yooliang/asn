@@ -64,8 +64,7 @@ const H = 'a'.repeat(64), H2 = 'b'.repeat(64)
 const NOPE = '99999999-9999-9999-9999-999999999999'
 
 async function boot({ mutate, down = false } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const db = track(await PGlite.after([`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -73,12 +72,7 @@ async function boot({ mutate, down = false } = {}) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files) {
-    let sql = read(f)
-    if (mutate && mutate[f]) sql = mutate[f](sql)
-    await db.exec(sql)
-  }
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`, ...files.map(f => mutate?.[f] ? mutate[f](read(f)) : read(f))]))
   if (down) await db.exec(norm(fs.readFileSync(DOWN_URL, 'utf8')))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');

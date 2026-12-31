@@ -40,6 +40,7 @@ test('#4485 畫面狀態逐一釘住：執行中・僅顯示與狀態不明不�
     online: 'idle', busy: 'busy', away: 'waiting_user', awaiting: 'waiting_user', offline: 'offline',
     running: 'unknown', unknown: 'unknown',
     stopped: 'held', 'login-required': 'held', quota: 'held', unavailable: 'held',
+    maybe_stuck: 'maybe_stuck',
   })
 })
 
@@ -58,8 +59,8 @@ test('#4485 unknown 不被當成 idle 或 stuck', () => {
   assert.equal(stateOf({ status: '   ' }), 'unknown')
   assert.equal(stateOf({ status: 'frobnicate', lastProgressAt: oldProgress }), 'unknown')
   assert.equal(stateOf({ online: undefined, status: 'idle' }), 'unknown')
-  assert.equal(stateOf({ source: 'muse-heartbeat', status: 'idle' }), 'unknown')
-  assert.equal(stateOf({ source: 'muse-heartbeat', status: 'busy', lastProgressAt: oldProgress }), 'unknown')
+  assert.equal(stateOf({ source: 'pi-screen', status: 'idle' }), 'unknown')
+  assert.equal(stateOf({ source: 'pi-screen', status: 'busy', lastProgressAt: oldProgress }), 'unknown')
 })
 
 test('#4485 缺欄位降級 unknown：夥伴代號、來源、在不在線、狀態值缺一個都回 unknown', () => {
@@ -92,6 +93,9 @@ test('#4485 各引擎來源只報得出自己有的訊號，報不出的回 unkn
   assert.equal(stateOf({ source: 'codex-app-server', status: 'limit' }), 'held')
   assert.equal(stateOf({ source: 'pi-registry', status: 'idle' }), 'idle')
   assert.equal(stateOf({ source: 'grok-screen', status: 'waiting' }), 'waiting_user')
+  assert.equal(stateOf({ source: 'codex-screen', status: 'waiting' }), 'waiting_user')
+  assert.equal(stateOf({ source: 'codex-screen', status: 'busy' }), 'unknown')
+  assert.equal(stateOf({ source: 'codex-screen', status: 'idle' }), 'unknown')
   assert.equal(stateOf({ source: 'claude-plugin', status: 'waiting' }), 'waiting_user')
 })
 
@@ -100,6 +104,8 @@ test('#4485 等使用者分得出引擎回報與讀畫面兩類', () => {
   const screen = partnerStateOf(report({ source: 'claude-screen', status: 'waiting' }), NOW)
   assert.deepEqual([engine.state, engine.via, engine.engine], ['waiting_user', 'engine', 'acp'])
   assert.deepEqual([screen.state, screen.via, screen.engine], ['waiting_user', 'screen', 'claude'])
+  const codexScreen = partnerStateOf(report({ source: 'codex-screen', status: 'waiting' }), NOW)
+  assert.deepEqual([codexScreen.state, codexScreen.via, codexScreen.engine], ['waiting_user', 'screen', 'codex'])
 })
 
 test('#4485 矩陣六個引擎都有登記的來源，來源的方式只分引擎回報與讀畫面', () => {
@@ -192,4 +198,28 @@ test('#4485 每一筆都帶同一組欄位：夥伴代號、狀態、訊號來�
   for (const r of samples) assert.deepEqual(Object.keys(partnerStateOf(r, NOW)).sort(), [...STATE_RECORD_KEYS].sort())
   const busy = partnerStateOf(report({ source: 'claude-plugin', lastProgressAt: NOW - 2 * MIN }), NOW)
   assert.deepEqual(busy, { partnerId: P1, state: 'busy', source: 'claude-plugin', engine: 'claude', via: 'engine', lastProgressAt: NOW - 2 * MIN, heldBy: null })
+})
+
+test('#6573 Muse 自己回報的忙閒與等使用者：busy 得 busy、away／waiting 得 waiting_user、online 得 idle，不在線一律 offline', () => {
+  const muse = over => partnerStateOf({ partnerId: P1, source: 'muse-heartbeat', online: true, ...over }, NOW)
+  assert.equal(muse({ status: 'busy' }).state, 'busy')
+  assert.equal(muse({ status: 'away' }).state, 'waiting_user')
+  assert.equal(muse({ status: 'waiting' }).state, 'waiting_user')
+  assert.equal(muse({ status: 'online' }).state, 'idle')
+  assert.equal(muse({ status: 'busy' }).via, 'engine')
+  for (const status of ['busy', 'away', 'waiting', 'online']) assert.equal(muse({ status, online: false }).state, 'offline', status)
+  assert.equal(muse({ status: 'quota' }).state, 'unknown')
+  assert.equal(muse({ status: 'busy' }).lastProgressAt, null)
+})
+
+test('#6556 沒有來源的離線條目算離線：夥伴代號合法、不在線就是 offline，在線或沒說仍是 unknown', () => {
+  for (const source of [undefined, null, '', 'frobnicate', '__proto__']) {
+    const off = partnerStateOf({ partnerId: P1, source, online: false }, NOW)
+    assert.deepEqual(off, { partnerId: P1, state: 'offline', source: null, engine: null, via: null, lastProgressAt: null, heldBy: null }, String(source))
+    assert.equal(partnerStateOf({ partnerId: P1, source, online: true, status: 'idle' }, NOW).state, 'unknown', String(source))
+    assert.equal(partnerStateOf({ partnerId: P1, source, status: 'idle' }, NOW).state, 'unknown', String(source))
+  }
+  assert.equal(partnerStateOf({ partnerId: 'Alice', online: false }, NOW).state, 'unknown')
+  assert.equal(partnerStateOf({ online: false }, NOW).state, 'unknown')
+  assert.deepEqual(STATE_RECORD_KEYS, Object.keys(partnerStateOf({ partnerId: P1, online: false }, NOW)))
 })

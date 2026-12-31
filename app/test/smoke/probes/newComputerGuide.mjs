@@ -19,7 +19,7 @@ const FOUND_CLAUDE = detectTools(['claude'])
 const CLICK_CLAUDE_ROW_500_JS = `await real({ click: at(rowOf('claude').querySelector('button')) }, 500);`
 export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' } = {}) => `(async () => {
   const want = ${JSON.stringify({ kind, page })};
-  const FOUND_CLAUDE = ${JSON.stringify(FOUND_CLAUDE)};
+  const FOUND_CLAUDE = ${JSON.stringify(FOUND_CLAUDE)}, CLAUDE_LOGIN = ${JSON.stringify(CLAUDE[0])};
   ${KEY_JS}
   try {
   ${SLEEP_JS}
@@ -92,7 +92,9 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
     await real({ click: at(rowOf('codex').querySelector('button')) }, 400);
     const lg = calls('ai_cli_login');
     if (lg.length !== b0 + 1 || !lg[lg.length - 1][1] || lg[lg.length - 1][1].toolId !== 'codex') return { ok: false, why: '按 Codex 的「登入」應該呼叫 ai_cli_login（toolId codex）：' + JSON.stringify(lg.slice(b0)) };
-    // 開一個視窗：Claude、Gemini 各一次
+    globalThis.__smokeOverride = { codex_account_current: { email: 'codex@example.com', plan: 'plus' } };
+    await real({ click: at([...card().querySelectorAll('.ng-recheck')].find(vis)) }, 300);
+    if ((bad = await expectRow('codex', ['開一個視窗']))) return { ok: false, why: 'Codex 登入好、按「重新檢查」之後沒有變成可開視窗：' + bad };
     ${CLICK_CLAUDE_ROW_500_JS}
     ${CHECK_DLG_CLAUDE_GUARD_JS}
     await real({ click: at(rowOf('gemini').querySelector('button')) }, 500);
@@ -103,10 +105,10 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
     const d0 = calls('ai_cli_detect').length;
     const rb = [...card().querySelectorAll('.ng-recheck')].find(vis);
     if (!rb || txt(rb) !== '重新檢查') return { ok: false, why: '卡片上沒有「重新檢查」鈕：' + txt(rb) };
-    globalThis.__smokeOverride = { ai_cli_detect: FOUND_CLAUDE };   // 這時才「裝好」Claude
+    globalThis.__smokeOverride = { ai_cli_detect: FOUND_CLAUDE, claude_account_current: CLAUDE_LOGIN };
     await real({ click: at(rb) }, 300);
     if (!(await waitFor(() => calls('ai_cli_detect').length > d0, 30))) return { ok: false, why: '按「重新檢查」沒有再呼叫 ai_cli_detect' };
-    if ((bad = await expectRow('claude', ['開一個視窗']))) return { ok: false, why: '重新檢查後 Claude 沒有變成可開視窗：' + bad };
+    if ((bad = await expectRow('claude', ['開一個視窗']))) return { ok: false, why: '裝好、登入 Claude 再按「重新檢查」，沒有變成可開視窗：' + bad };
     if (!(await waitFor(() => { const b = [...card().querySelectorAll('.ng-recheck')].find(vis); return b && !b.disabled && txt(b) === '重新檢查' }, 30))) return { ok: false, why: '檢查完「重新檢查」鈕沒有恢復' };
     const d1 = calls('ai_cli_detect').length;
     ${CLICK_CLAUDE_ROW_500_JS}
@@ -157,7 +159,8 @@ export default {
     if (!k) return undefined
     const o = { open_link: null, ai_cli_login: null, grok_accounts_list: [], launch_cwd_candidates: [] }
     if (k !== 'pending') o.ai_cli_detect = GUIDE_TOOLS[k]
-    if (k === 'partial' || k === 'ready' || k === 'recheck') { o.claude_accounts_list = CLAUDE; o.claude_account_current = CLAUDE[0] }
+    if (k === 'recheck') { o.claude_accounts_list = []; o.claude_account_current = null }
+    if (k === 'partial' || k === 'ready') { o.claude_accounts_list = CLAUDE; o.claude_account_current = CLAUDE[0] }
     if (k === 'ready') { o.codex_account_current = { email: 'me@example.com', plan: 'plus' }; o.grok_accounts_list = [{ email: 'me@example.com', current: true }] }
     return o
   },

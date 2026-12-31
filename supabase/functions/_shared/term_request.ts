@@ -1,10 +1,6 @@
-// 手機確認終端送字／代答（#285、#439）：桌面建立請求、手機（本人簽章）決定、桌面領取並回報。
-// 資料庫函式見 migrations/20261026400000_term_requests.sql。這支只做參數檢查與轉送：
-//   節點金鑰的動作（桌面）：term_req_create（建立）、term_req_take（領取已確認的）、term_req_result（回報結果）
-//   本人簽章的動作（手機）：term_req_list（列待確認）、term_req_decide（確認或拒絕）；沒簽章一律 forbidden
-// 手機只能「決定」，不能建立也不能改內容；雜湊由桌面算、手機原樣帶回，資料庫比對；預覽只放前 200 字且完成後清空。
 import { rpcCall } from "./rpc_call.ts";
 import { UUID_RE } from "./id_format.ts";
+import { withSecondsLeft } from "./seconds_left.ts";
 
 export type Json = Record<string, any>;
 export type Reply = { status: number; body: Json };
@@ -20,6 +16,7 @@ export const HASH_RE = /^[0-9a-f]{64}$/;
 const TERM_ID_RE = /^[A-Za-z0-9_-]{1,16}$/;
 
 const ERROR_TEXT: Record<string, string> = {
+  internal: "伺服器暫時有問題，請稍後再試",
   forbidden: "只有使用者本人（簽章）能確認終端請求",
   not_found: "找不到這筆請求（已處理、已過期或不是你的）",
   bad_request: "資料格式不對",
@@ -31,8 +28,9 @@ const ERROR_TEXT: Record<string, string> = {
   no_viewer: "目前沒有能顯示這種提示的設備在線",
   bad_cipher: "密文格式不對",
   already_answered: "這筆請求已經回覆過了",
+  clock_off: "這台設備的時間不準",
 };
-const STATUS: Record<string, number> = { forbidden: 403, not_found: 404, bad_request: 400, bad_choice: 400, hash_mismatch: 409, busy: 409, rate_limited: 429, unsupported: 409, no_viewer: 409, already_answered: 409 };
+const STATUS: Record<string, number> = { internal: 500, forbidden: 403, not_found: 404, bad_request: 400, bad_choice: 400, hash_mismatch: 409, busy: 409, rate_limited: 429, unsupported: 409, no_viewer: 409, already_answered: 409 };
 export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: ERROR_TEXT[code] ?? code } });
 
 const call = rpcCall(fail, true);
@@ -86,7 +84,7 @@ export async function handleTermReqAction(deps: TermReqDeps, me: { id: string },
   if (action === "term_req_list") {
     if (!signedUser) return fail("forbidden");
     const r = await call(deps, "asn_relay_term_req_list", { p_actor: me.id, p_signed_user: signedUser });
-    return isReply(r) ? r : { status: 200, body: { requests: r.data.requests ?? [] } };
+    return isReply(r) ? r : { status: 200, body: { requests: withSecondsLeft(r.data.requests) } };
   }
   if (action === "term_req_decide") {
     if (!signedUser) return fail("forbidden");

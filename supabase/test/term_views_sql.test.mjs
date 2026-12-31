@@ -9,6 +9,7 @@ import { randomUUID as uuid } from 'node:crypto'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261107110000_term_views.sql'
+const REPORT = '20261228726000_view_ctl_knock.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
@@ -38,8 +39,7 @@ const PUB = 'a'.repeat(43), TSIG = 'b'.repeat(86), DSIG = 'c'.repeat(342)
 const KEYS = { [D]: 'D'.repeat(43), [Z]: 'Z'.repeat(43), [X]: 'X'.repeat(43), [Q]: 'Q'.repeat(43) }
 
 async function boot({ mutate, noKeys = [] } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const db = track(await PGlite.after([`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -47,12 +47,7 @@ async function boot({ mutate, noKeys = [] } = {}) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files) {
-    let sql = read(f)
-    if (mutate && mutate[f]) sql = mutate[f](sql)
-    await db.exec(sql)
-  }
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`, ...files.map(f => mutate?.[f] ? mutate[f](read(f)) : read(f))]))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者'), ('${T2}', '${U2}', '財務員');
@@ -241,7 +236,8 @@ test('還原驗證：拿掉保護要變紅', { skip }, async () => {
   const a = await boot({ mutate: { [MIG]: s => s.replace(`where id = p_id and to_node = p_node and status = 'requested'`, `where id = p_id and status = 'requested'`) } })
   const s = await start(a)
   assert.deepEqual(await accept(a, s.id, { p_node: D }), { ok: true }, '沒有 to_node 檢查，D 能替 T 接受')
-  const b = await boot({ mutate: { [MIG]: s => s.replace(`p_state not in ('watching', 'paused', 'ended')`, `false`) } })
+  const noCheck = s => s.replace(`p_state not in ('watching', 'paused', 'ended')`, `false`)
+  const b = await boot({ mutate: { [MIG]: noCheck, [REPORT]: noCheck } })
   const c = await start(b)
   assert.equal((await report(b, c.id, '隨便寫')).status, 'requested', '沒有檢查時，不認得的狀態會直接過')
 })

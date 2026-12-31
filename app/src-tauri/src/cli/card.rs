@@ -5,12 +5,14 @@ use crate::relay::encode_component;
 use serde_json::{json, Value};
 
 pub const KINDS: [&str; 2] = ["ask", "exec"];
+pub const NO_OWNER_CODE: i32 = 13;
+pub const NO_OWNER_TEXT: &str = "後台查不到這台電腦的主人";
 
 const USAGE: &str = "用法：
   asn room card-use --room <群組id|群組名> --seq <觸發的訊息序號> --kind ask|exec
     ask＝詢問卡（只是問答，你直接回就好）、exec＝執行卡（對方要你動手）
     --seq 要是點名你的那一則；扣的是那則訊息發言者對你的卡；同一則訊息同一種卡只扣一次；問的人是你的主人就不用扣
-結束碼：0 已扣（或這一則早就扣過、或問的人是主人免扣）、10 對方的卡用完了、11 問的人已經不在群組裡、3 不是成員、找不到或認不出你、4 後端錯誤。";
+結束碼：0 已扣（或這一則早就扣過、或問的人是主人免扣）、10 對方的卡用完了、11 問的人已經不在群組裡、13 後台查不到這台電腦的主人、3 不是成員、找不到或認不出你、4 後端錯誤。";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Req {
@@ -78,6 +80,9 @@ pub fn failure(kind: &str, e: &str) -> Fail {
     if e.contains("card_empty") {
         return Fail::new(10, format!("對方的{label}用完了，請對方找這個 AI 的主人補卡"));
     }
+    if e.contains("no_owner") {
+        return Fail::new(NO_OWNER_CODE, format!("{NO_OWNER_TEXT}，扣不了卡；請你的主人確認這台電腦有沒有登入 ASN 帳號"));
+    }
     if e.contains("forbidden") {
         return Fail::new(11, "問的人已經不在群組裡，不能扣他的卡");
     }
@@ -99,7 +104,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let id = identity(env, true)?;
     let me = find_caller(env, "扣受邀者的卡")?;
     let Some(partner) = me.partner_id.as_ref() else {
-        return Err(Fail::new(3, "認不出你是哪一位夥伴，請從 ASN 開的視窗執行"));
+        return Err(super::owner::absent_or(env, Fail::new(3, "認不出你是哪一位夥伴，請從 ASN 開的視窗執行")));
     };
     let my_key = format!("{}~{}", id.node, me.name);
     let rl = relay(&id, &me.name);

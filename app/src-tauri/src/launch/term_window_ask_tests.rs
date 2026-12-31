@@ -91,12 +91,43 @@ fn 沒有夥伴代號也取得到信任資料夾的框_不靠程序樹() {
 }
 
 #[test]
+fn _7818_新版的信任資料夾按同意_游標到位才按_enter() {
+    let (no, yes) = (fixture("../claude-2.1.358/trust-folder.txt"), fixture("../claude-2.1.358/trust-folder-yes.txt"));
+    let rig = rig_with(no.clone());
+    let o = offer(&rig).unwrap();
+    assert_eq!(labels(&o), vec![(1, "No, exit"), (2, "Yes, I trust this folder")]);
+    then(&rig, checks(vec![no, yes, AFTER.into()]));
+    assert_eq!(rig.svc.window_phone_answer("小乙", &o.hash, 2), Ok(()));
+    assert_eq!(sent(&rig), [DOWN, ENTER]);
+}
+
+#[test]
 fn 信任資料夾按同意_照夥伴那條同一套_游標到位才按_enter() {
     let rig = rig_with(trust());
     let o = offer(&rig).unwrap();
     then(&rig, checks(vec![trust(), trust_on_yes(), AFTER.into()]));
     assert_eq!(rig.svc.window_phone_answer("小乙", &o.hash, 2), Ok(()));
     assert_eq!(sent(&rig), [DOWN, ENTER]);
+}
+
+#[test]
+fn _7993_第一次用_claude_兩頁各按一次繼續_都只按_enter() {
+    let page = |file: &str| fixture(&format!("../claude-2.1.358/{file}.txt"));
+    let (theme, notes, bypass) = (page("first-run-theme"), page("first-run-notes"), page("bypass-warning"));
+    let rig = rig_with(theme.clone());
+    let first = offer(&rig).unwrap();
+    assert_eq!(labels(&first), vec![(1, "繼續")]);
+    then(&rig, checks(vec![theme, notes.clone()]));
+    assert_eq!(rig.svc.window_phone_answer("小乙", &first.hash, 1), Ok(()));
+    assert_eq!(sent(&rig), [ENTER]);
+    then(&rig, vec![]);
+    *rig.runner.inner.screen.borrow_mut() = notes.clone();
+    assert!(rig.svc.window_phone_answer("小乙", &first.hash, 1).unwrap_err().contains("變了"), "舊的那一框不能按到下一頁");
+    let second = offer(&rig).unwrap();
+    assert!(second.hash != first.hash && second.text.contains("Security notes:"));
+    then(&rig, checks(vec![notes, bypass]));
+    assert_eq!(rig.svc.window_phone_answer("小乙", &second.hash, 1), Ok(()));
+    assert_eq!(sent(&rig), [ENTER, ENTER], "略過權限警告那頁不會跟著被按");
 }
 
 #[test]
@@ -284,7 +315,7 @@ fn 守門_名單上的夥伴只用一份名單_進定時請求要過能力閘門
 }
 
 #[test]
-fn 對話框要問的視窗_只有沒進名單的三種() {
+fn 對話框要問的視窗_只有沒進名單的五種() {
     let notice = |code, label: &str, id: Option<crate::partner::id::PartnerId>| PartnerNotice { name: label.into(), code, partner_id: id };
     let got = askable_windows(&[
         notice("trust", "甲", None),
@@ -293,8 +324,10 @@ fn 對話框要問的視窗_只有沒進名單的三種() {
         notice("permission", "丁", None),
         notice("trust", "戊", Some(code_of("戊"))),
         notice("usage_menu", "己", None),
+        notice("first_run", "庚", None),
+        notice("startup_ask", "辛", None),
     ]);
-    assert_eq!(got.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), vec!["甲", "乙", "丙"]);
+    assert_eq!(got.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), vec!["甲", "乙", "丙", "庚", "辛"]);
 }
 
 #[test]
@@ -344,7 +377,7 @@ fn 守門_沒有夥伴代號的取框與送字只有遠端請求那一支叫得�
     walk(&root, &mut files);
     assert!(files.contains(&perm));
     let tests = root.join("launch/term_window_ask_tests.rs");
-    let code_tests = [root.join("view/perm_login_code_tests.rs"), root.join("launch/term_login_code_tests.rs")];
+    let code_tests = [root.join("view/perm_login_code_tests.rs"), root.join("launch/term_window_startup_tests.rs"), root.join("launch/term_login_code_tests.rs")];
     for f in files.iter().filter(|f| !f.starts_with(&term_dir) && **f != term_rs && **f != perm && **f != perm_code && **f != tests && !code_tests.contains(f)) {
         let text = std::fs::read_to_string(f).unwrap();
         for name in ["window_phone_offer", "window_phone_answer", "askable_window_notices", "login_command_send", "window_login_url", "window_login_code_send"] {
@@ -452,3 +485,5 @@ fn 守門_視窗名那條取框與送字都經程序核對() {
     assert!(body.contains("self.verify_window(&snap)?"), "取框與送字重查都走這一支，核對視窗的程序");
     assert!(body.find("self.verify_window(").unwrap() < body.find("self.screen_of_live_window(").unwrap(), "先核對程序再讀畫面");
 }
+
+mod startup_ask { include!("term_window_startup_tests.rs"); }

@@ -22,10 +22,11 @@ const MAX_CHUNKS = 12; // 每個 chunk 一條 WebSocket（子請求），設上�
 const WS_TIMEOUT_MS = 60000;
 const VOICE_RE = /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural$/;
 
-// 平假名、片假名、半形片假名、長音符號、波浪號（同 tts.py）
 const KANA = "\\u3040-\\u30FF\\u31F0-\\u31FF\\uFF66-\\uFF9F\\u30FC\\u301C";
-const KANA_RUN = new RegExp(`[${KANA}]+`, "g");
-const SPEAKABLE = new RegExp(`[\\p{L}\\p{N}_${KANA}]`, "u");
+const KANA_LETTER = "\\u3041-\\u3096\\u309D-\\u309F\\u30A1-\\u30FA\\u30FD-\\u30FF\\u31F0-\\u31FF\\uFF66-\\uFF9D";
+const KANA_RUN = new RegExp(`[${KANA}]*[${KANA_LETTER}][${KANA}]*`, "g");
+const HAS_KANA = new RegExp(`[${KANA_LETTER}]`, "gu");
+const SPEAKABLE = /[\p{L}\p{N}_]/u;
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -55,7 +56,23 @@ function splitRuns(text) {
   return runs.filter((r) => SPEAKABLE.test(r.text));
 }
 
-// 依 edge-tts 規則切段：已跳脫的文字，每段不超過 limit 位元組，優先在換行／空格切，不切斷 UTF-8 字元與 &...; 實體
+const kanaIn = (s) => (s.match(HAS_KANA) ?? []).length;
+
+const joinParts = (parts) => (text) => {
+  const runs = [];
+  for (const [part] of text.matchAll(parts)) {
+    const ja = kanaIn(part) > 0, last = runs.at(-1);
+    if (last && (last.ja === ja || !SPEAKABLE.test(part))) last.text += part;
+    else runs.push({ ja, text: part });
+  }
+  return runs.filter((r) => SPEAKABLE.test(r.text));
+};
+
+const splitClauses = joinParts(/[^。！？!?：，\n]*[。！？!?：，\n]+|[^。！？!?：，\n]+/g);
+const splitSentences = joinParts(/[^。！？!?\n]*[。！？!?\n]+|[^。！？!?\n]+/g);
+
+const wholeText = (text) => [{ ja: kanaIn(text) * 4 > (text.match(/[\p{L}\p{N}]/gu) ?? []).length, text }];
+
 function splitByBytes(escaped, limit) {
   const out = [];
   let rest = escaped;
@@ -146,15 +163,15 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-// 對應 tts.py _edge：日文假名用日文人聲（音調只套一半），其他用選定人聲，最後接成一段
 async function synthesize(text, voice, rateN, pitchN) {
-  const runs = splitRuns(text);
-  if (!runs.length) runs.push({ ja: false, text });
-  const jobs = [];
-  for (const r of runs) {
-    const v = r.ja ? JA_VOICE : voice;
+  const jobsOf = (runs) => runs.flatMap((r) => {
     const pitch = signed(r.ja ? Math.trunc(pitchN / 2) : pitchN, "Hz");
-    for (const piece of splitByBytes(xmlEscape(stripControl(r.text)), MAX_CHUNK_BYTES)) jobs.push({ piece, v, pitch });
+    return splitByBytes(xmlEscape(stripControl(r.text)), MAX_CHUNK_BYTES).map((piece) => ({ piece, v: r.ja ? JA_VOICE : voice, pitch }));
+  });
+  let jobs = [];
+  for (const split of [splitRuns, splitClauses, splitSentences, wholeText]) {
+    jobs = jobsOf(split(text));
+    if (jobs.length && jobs.length <= MAX_CHUNKS) break;
   }
   if (jobs.length > MAX_CHUNKS) throw new HttpError(413, "文字太長");
   const rate = signed(rateN, "%");

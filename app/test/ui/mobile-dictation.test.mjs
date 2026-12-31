@@ -172,7 +172,7 @@ test('守門：不自動送出（模組沒有寄信、畫面只有「直接送�
   const mod = read('ui', 'lib', 'mobile/mobile-dictation.mjs')
   assert.doesNotMatch(mod.replace(/^\s*\/\/.*$/gm, ''), /\bsend\b|emit\(|fetch\(|invoke\(/, '語音輸入模組不寄信、不連網')
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
-  const block = pane.slice(pane.indexOf('語音輸入（手機）'), pane.indexOf('const voiceNote'))
+  const block = pane.slice(pane.indexOf('let dictShown = null'), pane.indexOf('const voiceNote'))
   assert.match(block, /dictShown = appendDictation\(dictBase\.value, text\)\s*drafts\.write\(dictKey, dictShown\)[\s\S]*onText: text => dictShow\(text\)/, '結果只放進輸入框')
   assert.doesNotMatch(block, /emit\('send'/, '不自己發事件寄信')
   assert.equal(block.match(/\bsend\(/g)?.length, 1, '整段只有一個寄出口')

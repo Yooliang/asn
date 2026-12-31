@@ -104,14 +104,15 @@ test('#4412 簽核：空的是還沒簽、格式不對也不算，名字加日�
   assert.equal(kept.entries.at(-1).signed, '')
 })
 
-test('#4412 安全政策核對：要有 script-src \'self\'、沒有 unsafe-eval，connect-src 只有後台的 https 與 wss；多一個來源或加回 unsafe-eval 會紅', () => {
+test('#4412 安全政策核對：script-src 只有 \'self\' 與 wasm（#7128）、沒有 unsafe-eval，connect-src 只有後台的 https 與 wss；多一個來源或加回 unsafe-eval 會紅', () => {
   assert.deepEqual(policyProblems(CSP), [])
   assert.match(policyProblems(withConnect('https://evil.example.net')).join(), /connect-src 只能有/)
   assert.match(policyProblems(withConnect('wss://other.example.net')).join(), /connect-src 只能有/)
   assert.match(policyProblems(CSP.replace(`connect-src https://${host} `, 'connect-src ')).join(), /connect-src 只能有/)
   assert.match(policyProblems(CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'")).join(), /unsafe-eval/)
   assert.match(policyProblems(CSP.replace("script-src 'self'", "script-src 'self' https://cdn.example.net")).join(), /script-src 要只有/)
-  assert.match(policyProblems(CSP.replace("script-src 'self'; ", '')).join(), /script-src 要只有/)
+  assert.match(policyProblems(CSP.replace("script-src 'self' 'wasm-unsafe-eval'; ", '')).join(), /script-src 要只有/)
+  assert.match(policyProblems(CSP.replace(" 'wasm-unsafe-eval'", '')).join(), /script-src 要只有/)
   assert.match(policyProblems(`${CSP}; connect-src *`).join(), /寫了兩次/)
   assert.deepEqual(policyProblems(null), ['沒有安全政策'])
 })
@@ -128,6 +129,10 @@ test('#4412 站台設定：firebase.json 的站台與 public、.firebaserc 的�
   const loose = { ...hosting, headers: [{ source: '**', headers: [{ key: 'Content-Security-Policy', value: withConnect('https://x.example.net') }] }] }
   assert.match(hostingProblems({ hosting: loose, rc }).join(), /firebase\.json：connect-src/)
   assert.deepEqual(hostingProblems({ hosting: null, rc }), ['firebase.json 沒有 hosting'])
+  assert.match(hostingProblems({ hosting: { ...hosting, rewrites: undefined }, rc }).join(), /要把根網址改寫到/, '#6033')
+  assert.match(hostingProblems({ hosting: { ...hosting, redirects: [{ source: '/', destination: `/${LIST_PAGE}`, type: 302 }] }, rc }).join(), /根網址不能轉址/, '#6033')
+  assert.match(hostingProblems({ hosting: { ...hosting, rewrites: { source: '/' }, redirects: [null] }, rc }).join(), /rewrites 要是清單/, '#6033 欄位寫壞講白話、不丟例外')
+  assert.match(hostingProblems({ hosting: { ...hosting, redirects: { source: '/' } }, rc }).join(), /redirects 要是清單/, '#6033')
 })
 
 const fakeSite = ({ csp = () => CSP, deployed = () => SHA, status = () => 200 } = {}) => {
@@ -138,7 +143,7 @@ const fakeSite = ({ csp = () => CSP, deployed = () => SHA, status = () => 200 } 
     const base = `${u.protocol}//${u.host}`
     if (status(base) !== 200) return new Response('no', { status: status(base) })
     if (u.pathname === `/${DEPLOYED_FILE}`) return new Response(deployed(base), { status: 200 })
-    if (u.pathname === `/${LIST_PAGE}`) return new Response('<html></html>', { status: 200, headers: csp(base) === null ? {} : { 'content-security-policy': csp(base) } })
+    if (u.pathname === `/${LIST_PAGE}` || u.pathname === '/') return new Response('<html></html>', { status: 200, headers: csp(base, u.pathname) === null ? {} : { 'content-security-policy': csp(base, u.pathname) } })
     return new Response('no', { status: 404 })
   }
   return { fetchFn, seen }
@@ -149,6 +154,9 @@ test('#4412 線上核對（假的網站，不打網路）：兩個網址的安�
   assert.deepEqual(await verifyProblems({ fetchFn: ok.fetchFn, sha: SHA, t: 1, expected: CSP }), [])
   assert.deepEqual([...new Set(ok.seen.map(u => new URL(u).origin))], WEBAPP_BASES)
   assert.ok(ok.seen.every(u => u.includes('?t=1')), '網址帶 ?t= 避開快取')
+  assert.deepEqual([...new Set(ok.seen.map(u => new URL(u).pathname))].sort(), ['/', `/${DEPLOYED_FILE}`, `/${LIST_PAGE}`].sort(), '#6033 根網址與長網址都核對')
+  const rootOnly = await verifyProblems({ fetchFn: fakeSite({ csp: (b, p) => (p === '/' ? null : CSP) }).fetchFn, sha: SHA, t: 1, expected: CSP })
+  assert.ok(rootOnly.some(p => p.includes(`${WEBAPP_BASES[0]}/：`) && /沒有安全政策/.test(p)), rootOnly.join('\n'))
   const extra = await verifyProblems({ fetchFn: fakeSite({ csp: b => (b === WEBAPP_BASES[1] ? withConnect('https://evil.example.net') : CSP) }).fetchFn, sha: SHA, t: 1, expected: CSP })
   assert.ok(extra.some(p => p.includes(WEBAPP_BASES[1]) && /和 firebase\.json 寫的不同/.test(p)))
   assert.ok(extra.some(p => p.includes(WEBAPP_BASES[1]) && /connect-src 只能有/.test(p)))

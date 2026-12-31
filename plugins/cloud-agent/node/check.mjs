@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { api, cfg, need } from './lib.mjs'
 
 const ok = (name, pass, note = '') => { console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${note ? '  ' + note : ''}`); if (!pass) process.exitCode = 1 }
-need()
+try { need() } catch (e) { console.error(e.message); process.exit(e.code ?? 2) }
 try { const w = await api('whoami'); ok('whoami 200', w.node === cfg.node, `node=${w.node}`) } catch (e) { ok('whoami 200', false, e.message); process.exit(1) }
 try {
   const l = await api('list'); const me = (l.members ?? []).find(m => m.id === cfg.node)

@@ -1,12 +1,7 @@
-//! 顯示某個 Claude 視窗「正在跑哪些子代理」（#27 最小可用版）。
-//! 資料來源：該視窗對話記錄檔（`~/.claude/projects/<資料夾>/<sessionId>.jsonl`，每行一個 JSON）。
-//! 助手訊息裡呼叫 `Task`／`Agent` 工具＝派出一個子代理；對應的 `tool_result`（同一個 tool_use_id）出現＝它結束了。
-//! 還沒有結果的，就是正在跑的。全程只讀檔、不啟動子程序。
-//! 限制：只讀記錄檔最後一段（太大的記錄檔不全讀）；背景執行（run_in_background）的子代理，
-//! 一收到「已在背景啟動」的結果就視為結束，不會列出；視窗被強制關掉而沒有結果的，超過兩小時沒更新就不列。
 use super::console;
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
+use crate::quota_core::parse_iso_secs;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom};
@@ -56,51 +51,86 @@ fn short(s: &str) -> String {
     }
 }
 
-/// 從記錄檔文字找出還沒有結果的子代理呼叫（依派出順序）。壞行略過；邊界上被切一半的第一行也當壞行略過。
-pub fn running_subagents(text: &str) -> Vec<Running> {
-    let mut open: Vec<Running> = Vec::new();
+struct Open {
+    run: Running,
+    task_id: Option<String>,
+}
+
+fn notified_agents(v: &Value) -> Vec<&str> {
+    let text = match v.get("type").and_then(Value::as_str) {
+        Some("queue-operation") => v.get("content").and_then(Value::as_str),
+        Some("user") if v.pointer("/origin/kind").and_then(Value::as_str) == Some("task-notification") => v.pointer("/message/content").and_then(Value::as_str),
+        _ => None,
+    };
+    text.unwrap_or("")
+        .split("<task-notification>")
+        .skip(1)
+        .filter_map(|t| t.trim_start().strip_prefix("<task-id>")?.split_once("</task-id>"))
+        .map(|(id, _)| id)
+        .collect()
+}
+
+pub fn running_subagents(text: &str, since_ms: i64) -> Vec<Running> {
+    let mut open: Vec<Open> = Vec::new();
+    let mut seen: Vec<(String, Running)> = Vec::new();
     for line in text.lines() {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
-        // 子代理自己的內部訊息（isSidechain）不算，只看這個視窗本身派出的
-        if v.get("isSidechain").and_then(Value::as_bool) == Some(true) {
+        if v.get("isSidechain").and_then(Value::as_bool) == Some(true) || sent_ms(&v).is_some_and(|t| t < since_ms) {
             continue;
+        }
+        for id in notified_agents(&v) {
+            open.retain(|o| o.task_id.as_deref() != Some(id));
         }
         let Some(content) = v.pointer("/message/content").and_then(Value::as_array) else { continue };
         match v.get("type").and_then(Value::as_str) {
             Some("assistant") => {
-                for item in content {
-                    if item.get("type").and_then(Value::as_str) != Some("tool_use") {
-                        continue;
-                    }
-                    let tool = item.get("name").and_then(Value::as_str).unwrap_or("");
-                    if tool != "Task" && tool != "Agent" {
-                        continue;
-                    }
-                    let Some(id) = item.get("id").and_then(Value::as_str) else { continue };
-                    let input = item.get("input");
-                    let field = |k: &str| input.and_then(|i| i.get(k)).and_then(Value::as_str).unwrap_or("").trim();
-                    let desc = if !field("description").is_empty() { field("description") } else { field("prompt") };
-                    if !open.iter().any(|r| r.id == id) {
-                        open.push(Running { id: id.to_string(), description: short(desc), kind: short(field("subagent_type")) });
+                for new in content.iter().filter_map(launched) {
+                    if !open.iter().any(|o| o.run.id == new.run.id) {
+                        open.push(new);
                     }
                 }
             }
             Some("user") => {
-                for item in content {
-                    if item.get("type").and_then(Value::as_str) == Some("tool_result") {
-                        if let Some(id) = item.get("tool_use_id").and_then(Value::as_str) {
-                            open.retain(|r| r.id != id);
+                let result = |k: &str| v.pointer(&format!("/toolUseResult/{k}")).and_then(Value::as_str);
+                let in_background = result("agentId").filter(|_| result("status") == Some("async_launched"));
+                for id in content.iter().filter(|i| i.get("type").and_then(Value::as_str) == Some("tool_result")).filter_map(|i| i.get("tool_use_id").and_then(Value::as_str)) {
+                    match (in_background, open.iter_mut().find(|o| o.run.id == id)) {
+                        (Some(task_id), Some(o)) => {
+                            o.task_id = Some(task_id.to_string());
+                            seen.push((task_id.to_string(), o.run.clone()));
                         }
+                        _ => open.retain(|o| o.run.id != id),
+                    }
+                }
+                if let Some((task_id, run)) = result("resumedAgentId").and_then(|id| seen.iter().find(|(a, _)| a == id)) {
+                    if !open.iter().any(|o| o.task_id.as_ref() == Some(task_id)) {
+                        open.push(Open { run: run.clone(), task_id: Some(task_id.clone()) });
                     }
                 }
             }
             _ => {}
         }
     }
-    open
+    open.into_iter().map(|o| o.run).collect()
 }
 
-/// 讀檔尾端；不是從檔頭開始時，丟掉第一個不完整的行
+fn launched(item: &Value) -> Option<Open> {
+    let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    if text(item, "type") != "tool_use" || !["Task", "Agent"].contains(&text(item, "name").as_str()) {
+        return None;
+    }
+    let id = item.get("id").and_then(Value::as_str)?.to_string();
+    let input = item.get("input").unwrap_or(&Value::Null);
+    let description = Some(text(input, "description")).filter(|d| !d.is_empty()).unwrap_or_else(|| text(input, "prompt"));
+    Some(Open { run: Running { id, description: short(&description), kind: short(&text(input, "subagent_type")) }, task_id: None })
+}
+
+fn sent_ms(v: &Value) -> Option<i64> {
+    let t = v.get("timestamp").and_then(Value::as_str)?;
+    let ms: i64 = t.get(20..23).and_then(|m| m.parse().ok()).unwrap_or(0);
+    parse_iso_secs(&format!("{}Z", t.get(..19)?)).map(|s| s + ms)
+}
+
 fn read_tail(path: &Path) -> Option<String> {
     let mut f = std::fs::File::open(path).ok()?;
     let len = f.metadata().ok()?.len();
@@ -131,8 +161,7 @@ fn none(known: bool) -> Value {
     json!({ "ok": true, "known": known, "count": 0, "items": [] })
 }
 
-/// `sessions` 是 `<設定資料夾>/sessions`；記錄檔在同層的 `projects`。`pid`＝入口照代號認出的程序（沒認到＝`None`，回「不知道」）
-pub(super) fn query_with(sessions: impl Into<crate::claude_dirs::Dirs>, pid: Option<u32>, is_alive: impl Fn(u32) -> bool, now: SystemTime) -> Value {
+pub(super) fn query_with(sessions: impl Into<crate::claude_dirs::Dirs>, pid: Option<u32>, is_alive: impl Fn(u32) -> bool, now: SystemTime, since_ms: impl Fn(u32) -> i64) -> Value {
     let Some(pid) = pid.filter(|p| is_alive(*p)) else { return none(false) };
     let sessions: crate::claude_dirs::Dirs = sessions.into();
     let list = console::read_sessions(&sessions);
@@ -147,15 +176,22 @@ pub(super) fn query_with(sessions: impl Into<crate::claude_dirs::Dirs>, pid: Opt
         return none(true);
     }
     let Some(text) = read_tail(&file) else { return none(false) };
-    let all = running_subagents(&text);
+    let all = running_subagents(&text, since_ms(pid));
     let count = all.len();
     let items: Vec<Running> = all.into_iter().take(MAX_ITEMS).collect();
     json!({ "ok": true, "known": true, "count": count, "items": items })
 }
 
-pub fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
-    Ok(query_with(crate::claude_dirs::session_dirs(), req.window.and_then(Result::ok), alive, SystemTime::now()))
+fn started_at(pid: u32) -> i64 {
+    crate::heartbeat::process_started_ms(pid).and_then(|t| i64::try_from(t).ok()).unwrap_or(0)
 }
+
+pub fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
+    Ok(query_with(crate::claude_dirs::session_dirs(), req.window.and_then(Result::ok), alive, SystemTime::now(), started_at))
+}
+
+#[cfg(test)]
+mod background_tests;
 
 #[cfg(test)]
 mod tests {
@@ -179,7 +215,7 @@ mod tests {
             result("t1"),
         ]
         .join("\n");
-        let r = running_subagents(&t);
+        let r = running_subagents(&t, 0);
         assert_eq!(r, vec![Running { id: "t2".into(), description: "寫測試".into(), kind: "".into() }]);
     }
 
@@ -189,7 +225,7 @@ mod tests {
         let mut side: Value = serde_json::from_str(&asst("Task", "s1", json!({ "description": "內部" }))).unwrap();
         side["isSidechain"] = json!(true);
         let t = ["不是 JSON {{".to_string(), asst("Task", "t1", json!({ "prompt": long })), side.to_string(), "{\"type\":\"user\"}".into()].join("\n");
-        let r = running_subagents(&t);
+        let r = running_subagents(&t, 0);
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].id, "t1");
         assert_eq!(r[0].description.chars().count(), MAX_DESC_CHARS + 1);
@@ -210,16 +246,14 @@ mod tests {
     fn 依入口認出的程序找到記錄檔並列出子代理() {
         let d = tempfile::tempdir().unwrap();
         let s = setup(d.path(), "abc-123", &[asst("Task", "t1", json!({ "description": "掃描資料夾" }))]);
-        let r = query_with(&s, Some(4242), |_| true, SystemTime::now());
+        let r = query_with(&s, Some(4242), |_| true, SystemTime::now(), |_| 0);
         assert_eq!(r["count"], 1);
         assert_eq!(r["items"][0]["description"], "掃描資料夾");
-        // 入口沒認到程序、認到別的程序、視窗已不在：安靜地回 0 個
-        assert_eq!(query_with(&s, None, |_| true, SystemTime::now())["count"], 0);
-        assert_eq!(query_with(&s, Some(9999), |_| true, SystemTime::now())["count"], 0);
-        assert_eq!(query_with(&s, Some(4242), |_| false, SystemTime::now())["count"], 0);
+        assert_eq!(query_with(&s, None, |_| true, SystemTime::now(), |_| 0)["count"], 0);
+        assert_eq!(query_with(&s, Some(9999), |_| true, SystemTime::now(), |_| 0)["count"], 0);
+        assert_eq!(query_with(&s, Some(4242), |_| false, SystemTime::now(), |_| 0)["count"], 0);
     }
 
-    /// #2479：同名的兩扇視窗各有自己的程序，查詢只看入口認出的那一扇，不會把同名的另一扇的子代理算進來
     #[test]
     fn 同名兩扇視窗只列被指定那一扇的子代理() {
         let d = tempfile::tempdir().unwrap();
@@ -227,8 +261,8 @@ mod tests {
         fs::write(s.join("5555.json"), json!({ "pid": 5555, "name": "小幫手", "sessionId": "other-9", "kind": "interactive", "startedAt": 2 }).to_string()).unwrap();
         let proj = d.path().join("projects").join("D--fake-proj");
         fs::write(proj.join("other-9.jsonl"), asst("Task", "t9", json!({ "description": "乙的工作" }))).unwrap();
-        let first = query_with(&s, Some(4242), |_| true, SystemTime::now());
-        let second = query_with(&s, Some(5555), |_| true, SystemTime::now());
+        let first = query_with(&s, Some(4242), |_| true, SystemTime::now(), |_| 0);
+        let second = query_with(&s, Some(5555), |_| true, SystemTime::now(), |_| 0);
         assert_eq!(first["items"][0]["description"], "甲的工作");
         assert_eq!(second["items"][0]["description"], "乙的工作");
     }
@@ -247,7 +281,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let s = setup(d.path(), "abc-123", &[asst("Task", "t1", json!({ "description": "x" }))]);
         let later = SystemTime::now() + STALE + Duration::from_secs(60);
-        let r = query_with(&s, Some(4242), |_| true, later);
+        let r = query_with(&s, Some(4242), |_| true, later, |_| 0);
         assert_eq!(r["count"], 0);
         assert_eq!(r["known"], true);
     }
@@ -264,7 +298,7 @@ mod tests {
         }
         body.push_str(&asst("Task", "new", json!({ "description": "新的" })));
         fs::write(&p, body).unwrap();
-        let r = running_subagents(&read_tail(&p).unwrap());
+        let r = running_subagents(&read_tail(&p).unwrap(), 0);
         assert_eq!(r.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), vec!["new"]);
     }
 }

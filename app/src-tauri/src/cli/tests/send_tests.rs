@@ -155,9 +155,9 @@ fn 群組_stdin_body_file_後端錯誤_節點自動判定() {
     let b = backend(200);
     let f = fx(&b.url(), Some("T-視窗甲"));
     let (c, out, _) = go(&f.env, &["send", "--room", "g36", "--body", "群組回報"], "");
-    assert_eq!(c, 0);
-    assert!(out.starts_with("posted room=g36 seq=12 from=T/T-視窗甲"), "{out}");
-    assert_eq!(b.of("room_post")[0].json(), json!({"room": "g36", "body": "群組回報", "from_agent": "T-視窗甲"}));
+    assert!(c == 0 && out.starts_with("posted room=g36 seq=12 from=T/T-視窗甲"), "{out}");
+    let posted = b.of("room_post")[0].json();
+    assert_eq!(posted, json!({"room": "g36", "body": "群組回報", "from_agent": "T-視窗甲", "client_id": posted["client_id"]}));
     let (c, _, _) = go(&f.env, &["send", "--to", "PC1", "--body", "-", "--no-reply"], "從 stdin 來的內文\n");
     assert_eq!(c, 0);
     assert_eq!(b.of("send")[0].json()["body"], "從 stdin 來的內文");
@@ -385,7 +385,7 @@ fn 不合格的附件全在本機擋下_不打後端_不寄信() {
     let nul = put_file(&f.home, "bin.txt", b"abc\0def");
     let cases: Vec<(Vec<String>, &str)> = vec![
         (vec![exe], "這種檔案不能寄"),
-        (vec![png], "照片只收 webp"),
+        (vec![png], "a.png：內容不是 png 或 jpg"),
         (vec![fake], "對不上"),
         (vec![empty], "檔案是空的"),
         (vec![big], "超過上限（照片至多 5 MB）"),

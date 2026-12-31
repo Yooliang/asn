@@ -1,4 +1,4 @@
-import { closeAtEnd } from './_pglite_close.mjs'
+import { closeAtEnd, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -222,8 +222,7 @@ const MUTANTS = {
   '不認得的種類照收': s => s.replace("  if p_ask_kind is not null and p_ask_kind not in ('window', 'login') then\n    return jsonb_build_object('error', 'bad_request');\n  end if;\n", ''),
   '領取不回編號與種類': s => s.replace(",\n      'launch_id', t.launch_id, 'ask_kind', t.ask_kind)", ')'),
 }
-const probe = async mutate => {
-  const db = await ready({ mutate })
+const probe = async mutate => useThenClose(await ready({ mutate }), async db => {
   const out = {}
   const own = await launch(db, PC)
   const first = await create(db, { kind: 'window', name: '甲', launch: own })
@@ -239,13 +238,13 @@ const probe = async mutate => {
   out.foreignLaunch = (await db.query('select launch_id from relay.perm_requests where id = $1', [f.id])).rows[0]?.launch_id ?? null
   await decide(db, first.id)
   out.taken = (await take(db)).requests.map(r => [r.ask_kind, typeof r.launch_id])
-  const solo = await boot({ mutate })
-  await caps(solo, PC, { ask_serve: 1 })
-  out.noViewer = await create(solo, { kind: 'window' })
-  const bare = await boot({ mutate })
-  out.noServe = await create(bare, { kind: 'window' })
+  out.noViewer = await useThenClose(await boot({ mutate }), async solo => {
+    await caps(solo, PC, { ask_serve: 1 })
+    return await create(solo, { kind: 'window' })
+  })
+  out.noServe = await useThenClose(await boot({ mutate }), bare => create(bare, { kind: 'window' }))
   return out
-}
+})
 
 test('還原驗證：每個變種的後台，探測結果都和正版不同', { skip }, async () => {
   const good = await probe({})

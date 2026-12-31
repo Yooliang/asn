@@ -87,8 +87,7 @@ fn 版本變了_查已安裝外掛的輸出被截斷_不當成使用者已解除
     let old = serde_json::json!({ "installedVersion": "1.0.0", "installedAt": 1, "dir": m.to_string_lossy() });
     std::fs::write(d.join(MARKER_FILE), old.to_string()).unwrap();
     let r = Seq::new(vec![out(CUT, true), out(CUT, true)]);
-    let o = install_with(&r, Path::new("claude"), &m, &d, 9, false);
-    // 舊寫法：截斷的輸出找不到 asn@asn → 當成使用者自己解除安裝 → 寫標記、回 Uninstalled，之後再也不更新外掛
+    let o = install_with(&r, Path::new("claude"), &m, &d, 9, (false, false));
     assert!(matches!(o, Outcome::UpdateFailed(_)), "{o:?}");
     assert_eq!(marker(&d).unwrap()["installedVersion"], "1.0.0", "標記不能動：下次啟動才會再試");
     assert_eq!(r.calls.borrow().len(), 2, "不能往下做 marketplace／update／install");

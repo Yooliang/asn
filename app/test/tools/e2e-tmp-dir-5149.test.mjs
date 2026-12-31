@@ -164,3 +164,9 @@ test('#5164 build 腳本不再自己在系統暫存開資料夾', () => {
     assert.equal(/\btmpdir\(\)|process\.env\.(TMPDIR|TEMP|TMP)\b/.test(src), false, `${rel} 改用 tmpDir 或 e2eTmpDir`)
   }
 })
+
+test('#8096 測試檔不寫死 /opt 底下的路徑：那裡不一定寫得進去，截圖放 e2eTmpDir，要留就設 ASN_E2E_KEEP', () => {
+  const files = fs.readdirSync(TEST, { recursive: true }).map(f => String(f).replaceAll('\\', '/')).filter(f => f.endsWith('.test.mjs'))
+  assert.ok(files.length > 500, `只找到 ${files.length} 個測試檔，掃描可能失效`)
+  assert.deepEqual(files.filter(f => /['"`]\/opt\//.test(fs.readFileSync(path.join(TEST, f), 'utf8'))), [])
+})

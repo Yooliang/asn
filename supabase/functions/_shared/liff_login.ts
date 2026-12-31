@@ -1,16 +1,19 @@
 import { cleanDisplayName } from "./account.ts";
 import { rpcCall } from "./rpc_call.ts";
-import { parseOrigins, WEB_DEVICE } from "./web_session.ts";
+import { parseOrigins, WEB_DEVICE, type WebGate } from "./web_session.ts";
 
 export const LINE_VERIFY_URL = "https://api.line.me/oauth2/v2.1/verify";
-export const LIFF_IP_MAX_PER_HOUR = 60;
-export const LIFF_LINE_MAX_PER_HOUR = 10;
+export const LIFF_IP_MAX_PER_HOUR = 600;
+export const LIFF_LINE_MAX_PER_5_MIN = 10;
+export const LINE_TOO_OFTEN = "line_too_often";
 export const LIFF_EMAIL_DOMAIN = "line.invalid";
+export const SIGNUP_CONSENT_VERSION = "4409-v1";
+export const SIGNUP_CONSENT_REQUIRED = "signup_consent_required";
 
 const LINE_USER_ID = /^U[0-9a-f]{32}$/;
 const ID_TOKEN = /^[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,4096}$/;
 
-const failCode = (code: string): Reply => (code === "rate_limited" ? { status: 429, body: { error: "rate_limited" } } : { status: 500, body: { error: "internal" } });
+const failCode = (code: string): Reply => (code === "rate_limited" || code === LINE_TOO_OFTEN ? { status: 429, body: { error: code } } : { status: 500, body: { error: "internal" } });
 const call = rpcCall(failCode, false, true);
 const isReply = (x: { data: unknown } | Reply): x is Reply => "status" in x;
 
@@ -75,7 +78,7 @@ export async function verifyLineIdToken(deps: Pick<LiffDeps, "fetch" | "now">, i
 
 export async function handleLiffLogin(
   deps: LiffDeps,
-  req: { origin: string | null; ip: string; device: string | null; body: unknown; register: (accessToken: string) => Promise<boolean> },
+  req: { origin: string | null; ip: string; device: string | null; body: unknown; register: (accessToken: string) => Promise<WebGate> },
 ): Promise<Reply> {
   const channelId = (deps.env("ASN_LINE_LOGIN_CHANNEL_ID") ?? "").trim();
   const origins = liffOrigins(deps.env);
@@ -83,10 +86,12 @@ export async function handleLiffLogin(
   if (!req.device || !WEB_DEVICE.test(req.device)) return fail(400, "bad_request");
   const idToken = rec(req.body)?.id_token;
   if (typeof idToken !== "string" || !ID_TOKEN.test(idToken)) return fail(400, "bad_request");
+  const consent = rec(req.body)?.consent;
+  if (consent !== undefined && typeof consent !== "string") return fail(400, "bad_request");
 
   const ipHash = await deps.sha256Hex("liff-ip:" + req.ip);
   const hit = async (lineHash: string | null): Promise<Reply | null> => {
-    const r = await call(deps, "asn_relay_line_login_hit", { p_ip_hash: ipHash, p_line_hash: lineHash, p_ip_max: LIFF_IP_MAX_PER_HOUR, p_line_max: LIFF_LINE_MAX_PER_HOUR });
+    const r = await call(deps, "asn_relay_line_login_hit", { p_ip_hash: lineHash ?? ipHash, p_line_hash: lineHash, p_ip_max: LIFF_IP_MAX_PER_HOUR, p_line_max: LIFF_LINE_MAX_PER_5_MIN });
     if (isReply(r)) return r;
     return rec(r.data)?.ok === true ? null : fail(500, "internal");
   };
@@ -115,10 +120,11 @@ export async function handleLiffLogin(
   };
 
   if (!userId || !email) {
+    if (consent !== SIGNUP_CONSENT_VERSION) return fail(409, SIGNUP_CONSENT_REQUIRED);
     const fresh = `line-${deps.randomHex(16)}@${LIFF_EMAIL_DOMAIN}`;
     const created = await deps.auth.createUser({ email: fresh, name: profile.name });
     if (!created) return fail(500, "internal");
-    const bound = await call(deps, "asn_relay_line_identity_bind", { p_line_user_id: profile.sub, p_user_id: created, p_auth_email: fresh });
+    const bound = await call(deps, "asn_relay_line_identity_bind", { p_line_user_id: profile.sub, p_user_id: created, p_auth_email: fresh, p_consent_version: SIGNUP_CONSENT_VERSION });
     const b = isReply(bound) ? null : rec(bound.data);
     if (!b || typeof b.user_id !== "string" || typeof b.auth_email !== "string") {
       await drop(created);
@@ -131,10 +137,15 @@ export async function handleLiffLogin(
 
   const boot = await call(deps, "asn_account_bootstrap", { p_user: userId, p_email: null, p_name: profile.name });
   if (isReply(boot)) return boot;
+  if (profile.name) await call(deps, "asn_relay_line_name_follow", { p_user_id: userId, p_line_name: profile.name });
 
   const tokenHash = await deps.auth.generateTokenHash(email);
   const session = tokenHash ? await deps.auth.exchange(tokenHash) : null;
   if (!session) return fail(500, "internal");
-  if (!(await req.register(session.access_token))) { console.error("liff_login register"); return fail(500, "internal"); }
+  const gate = await req.register(session.access_token);
+  if (gate.kind !== "web") {
+    console.error("liff_login register");
+    return gate.kind === "reply" && (gate.status === 403 || gate.status === 429) ? { status: gate.status, body: gate.body } : fail(500, "internal");
+  }
   return { status: 200, body: { ...session, user_id: userId } };
 }

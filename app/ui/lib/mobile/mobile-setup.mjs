@@ -1,15 +1,7 @@
-// 手機版替電腦「安裝並登入 Claude Code」（todo-next-174 的 F，#650）的純邏輯：按鈕與確認字、後台錯誤代碼對應成人話、
-// 送出後每 5 秒查一次狀態、狀態對應成畫面上的字。node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文。
-// 真正的安裝與登入在電腦上做（要電腦開著「允許從手機替這台安裝並登入」）；登入網址送到這支手機後，會用既有的「要你確認」頁打開，
-// 在那裡開啟網址、貼回授權碼，所以這裡不碰網址與授權碼。
-import { isSignedOut } from '../notice/plain-errors.mjs'
+import { isSignedOut, plainReported } from '../notice/plain-errors.mjs'
 export const POLL_MS = 5000
-/** 等太久就不再等：後台 10 分鐘沒被電腦接手會自己當作過期；接手後 40 分鐘沒結果也會當作逾時 */
 export const GIVE_UP_MS = 45 * 60 * 1000
-/** 送出後這麼久還沒進到 taken／done／failed，就告訴本人那台電腦沒有回應（#1592）。
- *  電腦是跟著在線回報（預設每 60 秒，lib.rs 的 ASN_PRESENCE_MS）才來取請求的，中間沒有東西會叫醒它，所以要大於一個回報週期加餘裕；測試鎖住這個關係 */
 export const PENDING_WAIT_MS = 90 * 1000
-/** 查狀態連續失敗幾次就告訴本人，不再靜默吞掉（#1592） */
 export const POLL_FAIL_MAX = 3
 
 export const SETUP_TEXT = Object.freeze({
@@ -84,12 +76,10 @@ export function setupView(st, { since = 0, now = Date.now(), sawRequest = false,
     if (since && now - since > GIVE_UP_MS) return { done: true, ok: false, text: SETUP_TEXT.gaveUp, note: '' }
     return { done: false, ok: false, text: SETUP_TEXT.taken, note: '' }
   }
-  const text = st.detail || (st.state === 'done' ? SETUP_TEXT.doneOk : SETUP_TEXT.failed)
-  return { done: true, ok: st.state === 'done', text, note: st.replaced }
+  const text = plainReported(st.detail) || (st.state === 'done' ? SETUP_TEXT.doneOk : SETUP_TEXT.failed)
+  return { done: true, ok: st.state === 'done', text, note: plainReported(st.replaced) }
 }
 
-/** 每輪查狀態的一步（純函式，m.js 只負責呼叫與套用）。`s` ＝ { since, saw, reached, fails }；`res` ＝ { ok: false }（這輪查不到）或 { ok: true, st }。
- *  連續 POLL_FAIL_MAX 輪查不到就結束並說「暫時讀不到狀態」；查到就清掉失敗次數。view 是 null ＝這輪畫面不變 */
 export function setupStep(s, res, now = Date.now()) {
   if (!res?.ok) {
     const fails = (s.fails || 0) + 1

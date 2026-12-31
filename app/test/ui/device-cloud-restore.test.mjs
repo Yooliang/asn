@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AsnCore, restoredFriendOf, savedFriendOf } from '../../ui/lib/core/core.mjs'
+import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { restoredFriendOf, savedFriendOf } from '../../ui/lib/core/saved-friend.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { nextCloudNodes } from '../../ui/lib/account/cloud-memory.mjs'

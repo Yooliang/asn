@@ -1,0 +1,21 @@
+{
+  "reason": "#7891 設定「設備」頁：「網頁自動鎖住」的說明拿掉「要重新登入才能繼續用」，因為打開 PIN 後輸入 PIN 就能接著用。少幾個字，窄的畫面少一行，下面的列往上移。",
+  "scenarios": [
+    "devname-d-devices",
+    "devname-d-devices-line",
+    "devname-d-devices-modern",
+    "list-set-devices-aero",
+    "list-set-devices-empty",
+    "list-set-devices-error",
+    "list-set-devices-line",
+    "list-set-devices-modern",
+    "list-set-narrow-devices-aero",
+    "list-set-narrow-devices-line",
+    "list-set-narrow-devices-modern",
+    "m-set-devices-aero",
+    "m-set-devices-empty",
+    "m-set-devices-error",
+    "m-set-devices-line",
+    "m-set-devices-modern"
+  ]
+}

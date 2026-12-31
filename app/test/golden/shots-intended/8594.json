@@ -1,0 +1,12 @@
+{
+  "reason": "#8594 外觀頁的名單區新增一列「夥伴第二行」（狀態／訊息、額度／到期、廠牌／帳號、設備／目錄），排在「排序依」與「組的先後」之間，下面的項目往下移一列。只有外觀頁的畫面會變；名單沒選過時照原本的樣子。",
+  "scenarios": [
+    "list-set-narrow-look-aero",
+    "list-set-narrow-look-line",
+    "list-set-narrow-look-modern",
+    "m-set-look-360",
+    "m-set-look-aero",
+    "m-set-look-line",
+    "m-set-look-modern"
+  ]
+}

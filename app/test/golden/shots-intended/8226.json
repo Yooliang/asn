@@ -1,0 +1,8 @@
+{
+  "reason": "#8226：設定頁建議列的「加入」改走後端的加入指令，移除成功後重讀設定，冒煙探測跟著改。基準版的程式還是整份存檔，跑新探測會停在「加入」那一步、清單多一列；新版探測走完，最後畫面少那一列。畫面本身的樣式與排法沒有改。",
+  "scenarios": [
+    "list-launch-set-narrow",
+    "list-launch-set-modern-narrow",
+    "list-launch-set-line-narrow"
+  ]
+}

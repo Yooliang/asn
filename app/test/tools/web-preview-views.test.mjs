@@ -11,11 +11,14 @@ import { GENERIC_FORBIDDEN } from '../../../build/lib/scan-names.mjs'
 import { stepsJs } from '../../../site_demo/lib/page-shim.mjs'
 import { SCREENS, VIEWS } from '../../../site_demo/lib/screens.mjs'
 
-test('預覽站只收整合版面的桌面頁，手機版那套頁面不再出現', () => {
-  const states = SCREENS.flatMap(screen => screen.states.map(state => ({ ...state, at: `${screen.title}／${state.title}` })))
+test('預覽站只收整合版面的桌面頁，手機版那套頁面不再出現；LINE 入口是它自己那一頁、固定現代版', () => {
+  const states = SCREENS.flatMap(screen => screen.states.map(state => ({ ...state, liff: screen.id === 'liff', at: `${screen.title}／${state.title}` })))
   assert.ok(states.length > 20, '情境清單不可以是空的')
   assert.equal(new Set(states.map(s => s.at)).size, states.length, '左邊清單不可以有重名的兩格')
-  for (const s of states) assert.deepEqual([s.at, s.page, s.me?.winMode], [s.at, 'pages/list/list.html', 'merged'])
+  for (const s of states.filter(x => !x.liff)) assert.deepEqual([s.at, s.page, s.me?.winMode], [s.at, 'pages/list/list.html', 'merged'])
+  const liff = states.filter(x => x.liff)
+  assert.ok(liff.length >= 4)
+  for (const s of liff) assert.deepEqual([s.at, s.page, s.skin], [s.at, 'pages/liff/liff.html', 'modern'])
 })
 
 test('版面只有桌面與手機、只改寬度：手機窄到桌面版只顯示一欄，仍不小於視窗最小寬', () => {
@@ -51,5 +54,5 @@ test('實建：目錄頁讀到兩種版面，每一格都指向同一套桌面�
   assert.deepEqual(built.VIEWS, [...VIEWS])
   const urls = built.SCREENS.flatMap(s => s.states).map(s => s.url)
   assert.ok(urls.length > 20)
-  for (const url of urls) assert.match(url, /^app\/pages\/list\/p-d-[a-z-]+\.html$/)
+  for (const url of urls) assert.match(url, /^app\/pages\/(list\/p-d|liff\/p-liff)-[a-z-]+\.html$/)
 })

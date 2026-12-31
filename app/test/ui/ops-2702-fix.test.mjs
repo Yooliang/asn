@@ -31,9 +31,7 @@ test('_2702_Rust 原始碼的字串常數也不叫人重新整理名單', () => 
       const p = `${dir}/${n}`
       if (statSync(p).isDirectory()) { if (n !== 'tests') walk(p); continue }
       if (!n.endsWith('.rs') || /tests?\.rs$/.test(n)) continue
-      const code = readFileSync(p, 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')
-      const cut = code.indexOf('#[cfg(test)]')   // 測試模組在檔尾：之後的不算
-      if (/重新整理名單/.test(cut >= 0 ? code.slice(0, cut) : code)) hits.push(p)
+      if (/重新整理名單/.test(rustProd(readFileSync(p, 'utf8')))) hits.push(p)
     }
   }
   walk(new URL('src-tauri/src', rootUrl).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
@@ -61,28 +59,25 @@ import { archiveResultText } from '../../ui/lib/partner/archive.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
 import { switchFailReason } from '../../ui/lib/account/switch-result.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 test('_2702_通知寫明是這台電腦_標題與兩行內文', () => {
   const [row] = buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙'] } })
-  assert.equal(row.title, '這台電腦上有 2 位內建通道夥伴現在不會出現在名單上')
+  assert.equal(row.title, '這台電腦上有 2 位背景夥伴現在不會出現在名單上')
   assert.ok(row.lines[0].startsWith('這台電腦上，')); assert.ok(row.lines[1].startsWith('這台電腦上還有'))
 })
 
 test('_2702_關掉的記錄收成與現有成員的交集_修好又壞的同一位會再提醒', () => {
   const batch = ['甲', '乙'].sort().join('\u0002')
   const dismissed = { keyless: batch, unnumbered: '' }
-  // 乙補好了：現有只剩甲；記錄要收成甲
   const shrunk = pruneDismissed(dismissed, { keyless: { removable: ['甲'], config: [] } })
   assert.equal(shrunk.keyless, '甲')
-  // 乙又壞了：不在記錄裡，要再提醒
   const again = buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙'] }, dismissed: shrunk })
   assert.equal(again.length, 1)
-  // 沒收縮時乙會被當舊成員而不提醒（對照，證明上面是收縮的功勞）
   assert.equal(buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙'] }, dismissed }).length, 0)
-  // 沒編號那一種同樣收縮
   const un = [{ node: 'N', name: 'a' }, { node: 'N', name: 'b' }]
   const key = un.map(x => `${x.node}\u0001${x.name}`).sort().join('\u0002')
-  assert.equal(pruneDismissed({ keyless: '', unnumbered: key }, { unnumberedList: [un[0]] }).unnumbered, 'N\u0001a')
+  assert.equal(pruneDismissed({ keyless: '', unnumbered: key }, { numberedList: [un[1]] }).unnumbered, 'N\u0001a')
 })
 
 test('_2702_JS 的補好沒放回句首與 Rust 常數同字', () => {

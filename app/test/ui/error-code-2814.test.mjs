@@ -18,9 +18,10 @@ import { errorText as secretText } from '../../ui/lib/notice/secret-ask.mjs'
 import { errorText as termText } from '../../ui/lib/term/term-ask.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { runSince } from '../../ui/lib/usage/usage-since.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const coded = (code, message) => Object.assign(new Error(message), { code })
-const REWORDED = coded('auth:signed_out', '請先完成帳號驗證')   // 措辭整句換掉，只剩代號認得出來
+const REWORDED = coded('auth:signed_out', '請先完成帳號驗證')
 const OTHER = new Error('別的錯誤')
 
 test('沒登入：措辭改了，每個分流仍認得', () => {
@@ -50,9 +51,10 @@ test('語音辨識沒下載：認代號', () => {
 
 const APP = fileURLToPath(new URL('../../', import.meta.url))
 const walk = d => readdirSync(d, { withFileTypes: true }).flatMap(x => (x.isDirectory() ? (x.name === 'vendor' ? [] : walk(join(d, x.name))) : [join(d, x.name)]))
+const prodOf = f => (f.endsWith('.rs') ? rustProd(readFileSync(f, 'utf8').replaceAll('\r\n', '\n')) : readFileSync(f, 'utf8').replaceAll('\r\n', '\n'))
 const offenders = (dir, ext, re, allow) => walk(join(APP, dir))
   .filter(f => ext.test(f) && !/tests?\.rs$|[\\/]tests[\\/]/.test(f))
-  .map(f => [relative(APP, f).replaceAll('\\', '/'), readFileSync(f, 'utf8').replaceAll('\r\n', '\n').split('#[cfg(test)]\nmod ')[0]])
+  .map(f => [relative(APP, f).replaceAll('\\', '/'), prodOf(f)])
   .filter(([f, t]) => !allow.includes(f) && t.split('\n').some(l => !l.trim().startsWith('//') && re.test(l)))
   .map(([f]) => f)
 

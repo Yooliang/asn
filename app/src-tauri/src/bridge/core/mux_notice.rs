@@ -28,17 +28,7 @@ fn tidy_name(shown: &DisplayName) -> String {
     if t.encode_utf16().count() <= NAME_MAX_UNITS {
         return t.to_string();
     }
-    let mut out = String::new();
-    let mut units = 0;
-    for c in t.chars() {
-        units += c.len_utf16();
-        if units > NAME_MAX_UNITS - 1 {
-            break;
-        }
-        out.push(c);
-    }
-    out.push('…');
-    out
+    crate::text_clip::clip_utf16(t, NAME_MAX_UNITS - 1) + "…"
 }
 
 impl Core {

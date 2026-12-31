@@ -57,6 +57,7 @@ def run_poll(config_path, fast=False, rooms_only=False):
     new = []
     for mail in data.get("new", []) or []:
         new.append({
+            "id": mail.get("id"),
             "from_agent": mail.get("from_agent"),
             "room": mail.get("room"),
             "to_agent": mail.get("to_agent"),
@@ -65,10 +66,11 @@ def run_poll(config_path, fast=False, rooms_only=False):
         })
     return {
         "new": new,
-        "halted": bool(data.get("halted")) or data.get("status") == 401,
+        "halted": bool(data.get("halted")) or asn.key_refused(data),
         "status": data.get("status"),
         "error": data.get("error"),
         "skipped": bool(data.get("skipped")),
+        "rooms_moved": bool(data.get("rooms_moved")),
         "poll_ms": int((time.monotonic() - started) * 1000),
     }
 
@@ -312,7 +314,7 @@ def wakes_mail(message):
     if inner is None:
         return False
     kind = inner.get("kind")
-    if kind in ("perm_req", "term_req", "fp_show", "roster"):
+    if kind in ("sync", "perm_req", "term_req", "fp_show", "roster"):
         return False
     if kind == "report" and isinstance(inner.get("node"), str):
         return False
@@ -445,7 +447,7 @@ def main(argv=None):
             result = run_poll(args.config, fast=True, rooms_only=rooms_only)
             last_result = result
             for delay in (2, 4):
-                if result["new"] or result.get("halted"):
+                if result["new"] or result.get("halted") or (rooms_only and result.get("rooms_moved")):
                     break
                 time.sleep(delay)
                 result = run_poll(args.config, fast=True,

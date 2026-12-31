@@ -25,6 +25,7 @@ pub trait PortShell {
 pub struct LiveTPort<S: PortShell, R: Runner = crate::launch::wezterm::RealRunner, F: Fs = crate::launch::wezterm::RealFs> {
     pub(super) shell: S,
     pub(super) relay: Arc<Relay>,
+    pub(super) keys_dropped: u64,
     pub(super) terms: Arc<TermService<R, F>>,
     pub(super) data_dir: std::path::PathBuf,
     pub(super) id: String,
@@ -47,13 +48,16 @@ pub struct LiveTPort<S: PortShell, R: Runner = crate::launch::wezterm::RealRunne
 
 impl<S: PortShell, R: Runner, F: Fs> LiveTPort<S, R, F> {
     pub fn new(shell: S, relay: Arc<Relay>, terms: Arc<TermService<R, F>>, data_dir: std::path::PathBuf, a: view_poll::PortArgs) -> Self {
-        LiveTPort { shell, relay, terms, data_dir, id: a.id, who: a.who, window: a.window, partner_id: a.partner_id, stop: a.stop, out: a.out, input: a.input, typed: 0, mobile: a.mobile, last_text_at: None }
+        LiveTPort { shell, relay, terms, data_dir, id: a.id, who: a.who, window: a.window, partner_id: a.partner_id, stop: a.stop, out: a.out, input: a.input, typed: 0, mobile: a.mobile, last_text_at: None, keys_dropped: 0 }
     }
 }
 
 impl<S: PortShell, R: Runner, F: Fs> view_stream::TPort for LiveTPort<S, R, F> {
     fn window_ok(&mut self) -> bool {
         self.terms.partner_term_id(&self.window).and_then(|id| self.terms.view_meta(&id)).is_ok()
+    }
+    fn window_gone(&mut self) -> bool {
+        self.terms.partner_window_gone(&self.window)
     }
     fn notify(&mut self) -> Result<(), String> {
         let v = self.shell.block_on(self.relay.api("term_view_notice", Some(serde_json::json!({ "id": self.id }))))?;
@@ -127,6 +131,7 @@ impl<S: PortShell, R: Runner, F: Fs> view_stream::TPort for LiveTPort<S, R, F> {
                 if guard == launch::term::RemoteGuard::SwitchModelPrompt && launch::term::input_would_answer_switch_model(&k.d) {
                     let line = format!("view {}: input refused switch_model typed={}", self.id, self.typed);
                     view_stream::TPort::log(self, &line);
+                    self.keys_dropped += 1;
                     continue;
                 }
                 let d = k.d.as_str();
@@ -161,5 +166,8 @@ impl<S: PortShell, R: Runner, F: Fs> view_stream::TPort for LiveTPort<S, R, F> {
         }
         let applied = inp.lock().unwrap_or_else(|e| e.into_inner()).applied();
         Ok(Some(applied))
+    }
+    fn keys_dropped(&mut self) -> Option<u64> {
+        (self.keys_dropped > 0).then_some(self.keys_dropped)
     }
 }

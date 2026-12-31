@@ -488,12 +488,6 @@ pub fn record_worker_recovered(now_ms: i64) {
 pub fn worker_recoveries_since(since_ms: i64) -> usize {
     WORKER_REPLIES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|&&t| t >= since_ms).count()
 }
-/// Claude 登入檔（任一個真實設定資料夾）的修改時間比 `since_ms` 新＝這之後重新登入過（只看修改時間，不讀內容）
-pub fn credentials_updated_since(since_ms: u64) -> bool {
-    crate::usage::real_roots().iter().any(|r| std::fs::metadata(r.join(CRED_FILE)).ok().is_some_and(|m| crate::usage::mtime_ms(&m) > since_ms as i64))
-}
-
-/// （給測試看）這個時間之後記了幾筆還沒被判定拿走的 worker 登入錯誤
 #[cfg(test)]
 pub fn worker_errors_since(since_ms: i64) -> usize {
     WORKER_ERRORS.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|&&t| t >= since_ms).count()
@@ -502,35 +496,19 @@ pub fn worker_errors_since(since_ms: i64) -> usize {
 pub fn record_worker_login_error(now_ms: i64) {
     record_worker_event(&WORKER_ERRORS, now_ms);
 }
-/// 真實家目錄版本（給帳號回報用）：回傳目前是否登入失效
-pub fn tick_real(now_ms: i64, ctx: &NoticeCtx, notifier: &dyn OwnerNotifier) -> bool {
+pub fn tick_real(now_ms: i64, ctx: &NoticeCtx, notifier: &dyn OwnerNotifier) -> (bool, Vec<String>) {
     let mut g = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let m = g.get_or_insert_with(Default::default);
     m.injected = worker_events(std::mem::take(&mut *WORKER_ERRORS.lock().unwrap_or_else(|e| e.into_inner())));
     m.injected.extend(worker_reply_events(std::mem::take(&mut *WORKER_REPLIES.lock().unwrap_or_else(|e| e.into_inner()))));
-    let failed = m.tick(&crate::usage::real_roots(), now_ms, ctx, &|since| FORWARD_TIMEOUTS.count_since(since), notifier, |s| elog!("{s}"));
+    let mut lines = Vec::new();
+    let failed = m.tick(&crate::usage::real_roots(), now_ms, ctx, &|since| FORWARD_TIMEOUTS.count_since(since), notifier, |line| lines.push(line));
     note_verdict(failed, now_ms);
-    for line in std::mem::take(&mut m.code_lines) {
-        ui_note(&line, now_ms);
-    }
-    failed
+    lines.append(&mut m.code_lines);
+    (failed, lines)
 }
 
-// 機器資料夾（ui.log 所在）；啟動時設定一次，沒設就只寫 stderr
-log_dir_cell!();
-/// 記一行到 ui.log（沒設資料夾就只寫 stderr）
-fn ui_note(line: &str, now_ms: i64) {
-    match LOG_DIR.get() {
-        Some(d) => {
-            let _ = crate::ui_log::append(d, &[format!("{} info [ASN] {line}", crate::quota_core::iso_secs(now_ms))]);
-        }
-        None => elog!("{line}"),
-    }
-}
-
-/// 最近一次判定的結果與時間（#1512 C）：只給「手機要求重新登入時，這台本機有沒有失效證據」用，不另外讀檔
 static LAST_VERDICT: Mutex<Option<(bool, i64)>> = Mutex::new(None);
-/// 判定結果多久內算數：帳號回報大約每分鐘一輪，超過就當不知道（不放行）
 pub const VERDICT_FRESH_MS: i64 = 10 * 60_000;
 
 fn note_verdict(failed: bool, now_ms: i64) {

@@ -22,7 +22,7 @@ const fn = (sql, name) => {
   return sql.slice(s, sql.indexOf('$function$;', sql.indexOf('$function$', s) + 5) + 11)
 }
 const golden = JSON.parse(fs.readFileSync(new URL('../../app/test/golden/op-note-3163.json', import.meta.url), 'utf8'))
-const CODES = [...new Set(['handover_ok', 'handover_noshow', 'handover_kept', 'ask_allowed', 'ask_allowed_always', 'ask_denied', 'op_failed', ...golden.reasons.map((r) => r.code)])]
+const CODES = [...new Set(['handover_ok', 'handover_noshow', 'handover_kept', 'ask_allowed', 'ask_allowed_always', 'ask_denied', 'op_failed', ...[...golden.reasons, ...golden.queued].map((r) => r.code)])]
 
 test('靜態：回復檔兩支函式逐字等於上一版；版本號沒撞；只開給 service_role', () => {
   assert.equal(files.filter((f) => f.startsWith('20261209100000_')).length, 1)

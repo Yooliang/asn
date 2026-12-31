@@ -1,0 +1,516 @@
+{
+  "note": "#6688 盤點：app/src-tauri/src 每個含中文的最上層模組（與 bridge 子模組）分類與去處。chineseLinesAtInventory 是盤點當下（主線 4a80dfb2ad）rust-chinese-baseline.json 的行數，只供領隊開單估份量，不釘死；守門只擋沒登記的新模組與已消失的登記。",
+  "entries": [
+    {
+      "prefix": "accounts/",
+      "audience": "交給畫面",
+      "destination": "#3619",
+      "note": "帳號、登入、額度、設定那批已點名",
+      "chineseLinesAtInventory": 147
+    },
+    {
+      "prefix": "ads.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
+      "note": "廣告載入錯誤句回畫面",
+      "chineseLinesAtInventory": 3
+    },
+    {
+      "prefix": "agent_setup/",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
+      "note": "codex_install、verified_install、agy_install、claude_install 等安裝錯誤句回畫面（setup.rs 另列一筆，不在本單範圍）",
+      "chineseLinesAtInventory": 214
+    },
+    {
+      "prefix": "agent_setup/setup.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
+      "note": "本單範圍外（#6688 明寫扣掉 setup.rs），同類先登記免得守門漏",
+      "chineseLinesAtInventory": 36
+    },
+    {
+      "prefix": "agent_tools/",
+      "audience": "交給畫面",
+      "destination": "#3621",
+      "note": "install.rs 已點名，其餘同批盤",
+      "chineseLinesAtInventory": 53
+    },
+    {
+      "prefix": "android/",
+      "audience": "交給畫面",
+      "destination": "#3621",
+      "note": "android.rs 已點名",
+      "chineseLinesAtInventory": 22
+    },
+    {
+      "prefix": "askpass/",
+      "audience": "交給畫面",
+      "destination": "#3627",
+      "note": "原生對話框字與按鈕比對在 #3627，不在 #3621",
+      "chineseLinesAtInventory": 22
+    },
+    {
+      "prefix": "bridge/attach.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 6
+    },
+    {
+      "prefix": "bridge/attach_ready.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 3
+    },
+    {
+      "prefix": "bridge/card_hint.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 3
+    },
+    {
+      "prefix": "bridge/compact.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 5
+    },
+    {
+      "prefix": "bridge/compact/",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 5
+    },
+    {
+      "prefix": "bridge/core.rs",
+      "audience": "寫進對話／只進記錄檔（混合）",
+      "destination": "領隊照清單開實作單；對話部分歸 #3771",
+      "note": "同 bridge/core/",
+      "chineseLinesAtInventory": 9
+    },
+    {
+      "prefix": "bridge/core/",
+      "audience": "寫進對話／只進記錄檔（混合）",
+      "destination": "領隊照清單開實作單；對話部分歸 #3771",
+      "note": "收發核心組信與記錄，給 AI 夥伴讀的信件格式第一批不做",
+      "chineseLinesAtInventory": 212
+    },
+    {
+      "prefix": "bridge/corrlog.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 13
+    },
+    {
+      "prefix": "bridge/dup_session.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 18
+    },
+    {
+      "prefix": "bridge/engines/",
+      "audience": "交給畫面／寫進對話（混合）",
+      "destination": "領隊照清單開實作單；畫面部分歸 #3621 其餘指令、對話部分歸 #3771",
+      "note": "acp.rs、acp_admin/fill.rs、partner_queue.rs、pi_adopt.rs、grok_adopt.rs 等回給畫面的白話句是經本機指令回畫面；經 partner_ops 送出的結果句送到別台顯示歸 #3768；信件格式句給 AI 夥伴讀",
+      "chineseLinesAtInventory": 582
+    },
+    {
+      "prefix": "bridge/forward_gate.rs",
+      "audience": "給 AI 夥伴或命令列讀",
+      "destination": "不做（第一批）",
+      "note": "轉交把關的回話給寄信的 AI 夥伴讀",
+      "chineseLinesAtInventory": 24
+    },
+    {
+      "prefix": "bridge/forward_gate/",
+      "audience": "給 AI 夥伴或命令列讀",
+      "destination": "不做（第一批）",
+      "note": "同 bridge/forward_gate.rs",
+      "chineseLinesAtInventory": 1
+    },
+    {
+      "prefix": "bridge/forward_selftest.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 14
+    },
+    {
+      "prefix": "bridge/handoff.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 9
+    },
+    {
+      "prefix": "bridge/keyless.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 3
+    },
+    {
+      "prefix": "bridge/known.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 1
+    },
+    {
+      "prefix": "bridge/known/",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 1
+    },
+    {
+      "prefix": "bridge/launcher.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
+      "note": "開夥伴錯誤句回畫面",
+      "chineseLinesAtInventory": 29
+    },
+    {
+      "prefix": "bridge/launcher/",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
+      "note": "同 bridge/launcher.rs",
+      "chineseLinesAtInventory": 49
+    },
+    {
+      "prefix": "bridge/mail.rs",
+      "audience": "給 AI 夥伴或命令列讀",
+      "destination": "不做（第一批）",
+      "note": "信件格式與來信標頭，給 AI 夥伴讀",
+      "chineseLinesAtInventory": 26
+    },
+    {
+      "prefix": "bridge/mail/",
+      "audience": "給 AI 夥伴或命令列讀",
+      "destination": "不做（第一批）",
+      "note": "同 bridge/mail.rs",
+      "chineseLinesAtInventory": 6
+    },
+    {
+      "prefix": "bridge/mod.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 8
+    },
+    {
+      "prefix": "bridge/mod/",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 2
+    },
+    {
+      "prefix": "bridge/name_gate/",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 1
+    },
+    {
+      "prefix": "bridge/orphans/",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 11
+    },
+    {
+      "prefix": "bridge/partner_ops.rs",
+      "audience": "送到別台顯示",
+      "destination": "#3768",
+      "note": "已點名不含在 #3620，結果句送到別台",
+      "chineseLinesAtInventory": 38
+    },
+    {
+      "prefix": "bridge/partner_ops/",
+      "audience": "送到別台顯示",
+      "destination": "#3768",
+      "note": "同 bridge/partner_ops.rs",
+      "chineseLinesAtInventory": 196
+    },
+    {
+      "prefix": "bridge/pending.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 2
+    },
+    {
+      "prefix": "bridge/procscan.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 5
+    },
+    {
+      "prefix": "bridge/rooms.rs",
+      "audience": "交給畫面",
+      "destination": "#3620",
+      "note": "給畫面的部分已點名",
+      "chineseLinesAtInventory": 25
+    },
+    {
+      "prefix": "bridge/rooms/",
+      "audience": "交給畫面",
+      "destination": "#3620",
+      "note": "同 bridge/rooms.rs",
+      "chineseLinesAtInventory": 5
+    },
+    {
+      "prefix": "bridge/roster.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 9
+    },
+    {
+      "prefix": "bridge/roster/",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 9
+    },
+    {
+      "prefix": "bridge/usage_totals.rs",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 9
+    },
+    {
+      "prefix": "bridge/usage_totals/",
+      "audience": "混合（結果句／記錄）",
+      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
+      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
+      "chineseLinesAtInventory": 6
+    },
+    {
+      "prefix": "bridge/worker.rs",
+      "audience": "只進記錄檔",
+      "destination": "不做（第一批）",
+      "note": "工作者組裝與記錄",
+      "chineseLinesAtInventory": 1
+    },
+    {
+      "prefix": "bridge/worker/",
+      "audience": "寫進對話／只進記錄檔（混合）",
+      "destination": "領隊照清單開實作單；對話部分歸 #3771",
+      "note": "結果句寫進對話，餘為記錄",
+      "chineseLinesAtInventory": 35
+    },
+    {
+      "prefix": "cell_macros.rs",
+      "audience": "只進記錄檔",
+      "destination": "不做（第一批）",
+      "note": "巨集組裝，中文為記錄說明",
+      "chineseLinesAtInventory": 1
+    },
+    {
+      "prefix": "cli/",
+      "audience": "給 AI 夥伴或命令列讀",
+      "destination": "不做（第一批）",
+      "note": "擁有者 12-12 定案第 3 條：命令列輸出第一批不做",
+      "chineseLinesAtInventory": 506
+    },
+    {
+      "prefix": "device/",
+      "audience": "交給畫面",
+      "destination": "#3621",
+      "note": "設備、配對已點名",
+      "chineseLinesAtInventory": 222
+    },
+    {
+      "prefix": "flags/",
+      "audience": "只進記錄檔",
+      "destination": "不做（第一批）",
+      "note": "環境變數登記表說明與 debug_assert，baseline 已排除登記表說明",
+      "chineseLinesAtInventory": 23
+    },
+    {
+      "prefix": "guard.rs",
+      "audience": "交給畫面／寫進通知（混合）",
+      "destination": "領隊照清單開實作單；通知部分歸 #3771",
+      "note": "設定標籤與暫停重開句給畫面與通知",
+      "chineseLinesAtInventory": 20
+    },
+    {
+      "prefix": "guard/",
+      "audience": "寫進通知／只進記錄檔（混合）",
+      "destination": "#3771",
+      "note": "crash_notice 意外關閉通知本人，餘為記錄",
+      "chineseLinesAtInventory": 20
+    },
+    {
+      "prefix": "headless.rs",
+      "audience": "給 AI 夥伴或命令列讀",
+      "destination": "不做（第一批）",
+      "note": "asn-bridge 無視窗命令列用法說明",
+      "chineseLinesAtInventory": 48
+    },
+    {
+      "prefix": "inbox_mode.rs",
+      "audience": "交給畫面",
+      "destination": "#3620",
+      "note": "收件匣已點名",
+      "chineseLinesAtInventory": 2
+    },
+    {
+      "prefix": "inbox_mode/",
+      "audience": "交給畫面",
+      "destination": "#3620",
+      "note": "同 inbox_mode.rs 一批",
+      "chineseLinesAtInventory": 9
+    },
+    {
+      "prefix": "launch/",
+      "audience": "交給畫面",
+      "destination": "#3620",
+      "note": "開新夥伴／開窗已點名，與 #2402 協調",
+      "chineseLinesAtInventory": 933
+    },
+    {
+      "prefix": "lib.rs",
+      "audience": "只進記錄檔",
+      "destination": "不做（第一批）",
+      "note": "頂層組裝檔，中文為記錄／組裝說明",
+      "chineseLinesAtInventory": 3
+    },
+    {
+      "prefix": "lib/",
+      "audience": "交給畫面",
+      "destination": "#3619/#3620/#3621",
+      "note": "settings/partner/term/relay/system/view 指令檔分屬三張",
+      "chineseLinesAtInventory": 82
+    },
+    {
+      "prefix": "logging/",
+      "audience": "只進記錄檔",
+      "destination": "不做（第一批）",
+      "note": "記錄檔本身與記錄失敗句；回畫面的讀記錄錯誤歸 #3621",
+      "chineseLinesAtInventory": 17
+    },
+    {
+      "prefix": "mailroom/",
+      "audience": "交給畫面",
+      "destination": "#3621",
+      "note": "cloud_invite.rs 已點名",
+      "chineseLinesAtInventory": 71
+    },
+    {
+      "prefix": "media/",
+      "audience": "交給畫面",
+      "destination": "#3621",
+      "note": "stt 型號說明、shot 已點名",
+      "chineseLinesAtInventory": 197
+    },
+    {
+      "prefix": "partner/",
+      "audience": "交給畫面",
+      "destination": "#3620",
+      "note": "夥伴已點名",
+      "chineseLinesAtInventory": 3
+    },
+    {
+      "prefix": "paths/",
+      "audience": "只進記錄檔",
+      "destination": "不做（第一批）",
+      "note": "路徑組裝與記錄，錯誤句不直接給人看",
+      "chineseLinesAtInventory": 26
+    },
+    {
+      "prefix": "quota/",
+      "audience": "交給畫面",
+      "destination": "#3619",
+      "note": "額度已點名",
+      "chineseLinesAtInventory": 42
+    },
+    {
+      "prefix": "relay/",
+      "audience": "交給畫面",
+      "destination": "#3621",
+      "note": "relay/builders.rs 已點名，其餘 relay 句同批盤",
+      "chineseLinesAtInventory": 199
+    },
+    {
+      "prefix": "rt.rs",
+      "audience": "只進記錄檔",
+      "destination": "不做（第一批）",
+      "note": "執行期組裝，中文為記錄說明",
+      "chineseLinesAtInventory": 1
+    },
+    {
+      "prefix": "secret_remote/",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
+      "note": "密碼請求錯誤句回畫面，部分已帶代碼",
+      "chineseLinesAtInventory": 26
+    },
+    {
+      "prefix": "settings/",
+      "audience": "交給畫面",
+      "destination": "#3619",
+      "note": "設定相關，與 lib/settings_cmds.rs 同批",
+      "chineseLinesAtInventory": 28
+    },
+    {
+      "prefix": "shell/",
+      "audience": "交給畫面",
+      "destination": "#3621",
+      "note": "wins.rs、tray.rs 已點名",
+      "chineseLinesAtInventory": 203
+    },
+    {
+      "prefix": "site_releases.rs",
+      "audience": "交給畫面",
+      "destination": "#3619",
+      "note": "已點名",
+      "chineseLinesAtInventory": 4
+    },
+    {
+      "prefix": "site_releases/",
+      "audience": "交給畫面",
+      "destination": "#3619",
+      "note": "同 site_releases.rs 一批",
+      "chineseLinesAtInventory": 7
+    },
+    {
+      "prefix": "statusline_restore.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
+      "note": "還原設定錯誤句回畫面",
+      "chineseLinesAtInventory": 9
+    },
+    {
+      "prefix": "util/",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
+      "note": "err_code 共用錯誤句的繁中原文，代碼化時跟著搬",
+      "chineseLinesAtInventory": 13
+    },
+    {
+      "prefix": "vendors/",
+      "audience": "交給畫面",
+      "destination": "#3619",
+      "note": "各家 *_login 已點名；其餘廠商句同批處理",
+      "chineseLinesAtInventory": 168
+    },
+    {
+      "prefix": "view/",
+      "audience": "交給畫面",
+      "destination": "#3621",
+      "note": "遠端畫面、允許框已點名；原生對話框字在 #3627",
+      "chineseLinesAtInventory": 137
+    }
+  ]
+}

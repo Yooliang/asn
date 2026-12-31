@@ -1,14 +1,13 @@
-//! 通用 ACP 引擎：由內建橋依 `~/.asn/agents.json` 長駐啟動一批「工作者」（背景 AI，例如 Gemini），
-//! 名單上以工作者名出現（roster 的 engine 欄位＝設定的 roster_engine，例如 gemini）；收到信就送一輪、把回覆寄回。
-//! 對應 engines/acp.mjs 與 acp-driver-acp.mjs。兩種驅動：`acp`（標準 ACP，Gemini CLI 的 --experimental-acp 等）在這個檔案，
-//! `agy-stream`（Antigravity CLI 原生 stream-json）在 acp_agy.rs。
+mod options;
 mod roster;
+use options::{ModelOption, Reopen};
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
+use super::acp_aside::Aside;
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
-use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit, SESSIONS_FILE};
+use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Guard, Job, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
 use super::rpc::RpcError;
 use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent, KeylessList};
 use crate::bridge::mail::{head_reply, wants_reply};
@@ -20,7 +19,8 @@ use std::sync::{Arc, Mutex};
 use crate::heartbeat::now_ms;
 use crate::text_clip::clip_chars;
 
-// ---- 標準 ACP 驅動 -------------------------------------------------------------------------------
+pub(super) const STOPPED_AT_REFUSAL: &str = "（收發室）這封信沒有做完：它想做的事沒有放行，就停在這裡了。要換個做法，再寫一封告訴它。";
+
 
 struct Shared {
     sid: Mutex<String>,
@@ -30,13 +30,11 @@ struct Shared {
     denied: Mutex<Option<Vec<Denied>>>,
     last_activity: AtomicU64,
     stopped: AtomicBool,
-    /// agent 宣告的 loadSession：0＝還不知道、1＝支援、2＝不支援
     can_load: AtomicU8,
-    /// agent 列出的可選模型與目前的模型（session/new、session/load 回的 models）
     models: Mutex<(Vec<String>, Option<String>)>,
+    model_option: Mutex<Option<ModelOption>>,
 }
 
-/// 從 session/new、session/load 的回應讀出 (可選的模型, 目前的模型)；沒有 models 回 None
 pub fn session_models(r: &Value) -> Option<(Vec<String>, Option<String>)> {
     let m = r.get("models")?;
     let list = m.get("availableModels").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("modelId").and_then(Value::as_str)).filter(|x| super::acp_models::valid_model(x)).map(String::from).collect();
@@ -56,31 +54,7 @@ pub(crate) fn roster_session_ok(s: &str) -> bool {
 impl AcpDriver {
     pub fn new(a: DriverArgs) -> AcpDriver {
         let sid = a.session_id.clone();
-        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)) }) }
-    }
-
-    /// 設定裡有模型（含切換模型記下的）：在 session/new 或 session/load 之後補一次 session/set_model。
-    /// 不在對方列出的可選模型裡、或切換失敗，就記 log 照預設跑，不讓工作者起不來
-    async fn apply_recorded_model(&self, client: &AcpClient, sid: &str) {
-        let want = self.a.cfg.model.trim();
-        if want.is_empty() {
-            return;
-        }
-        let (list, cur) = self.sh.models.lock().unwrap().clone();
-        if cur.as_deref() == Some(want) {
-            return;
-        }
-        if !list.iter().any(|m| m == want) {
-            (self.a.log)(format!("記下的模型 {want} 不在這個 agent 列出的可選模型裡，照預設跑"));
-            return;
-        }
-        match client.set_model(sid, want).await {
-            Ok(()) => {
-                self.sh.models.lock().unwrap().1 = Some(want.to_string());
-                (self.a.log)(format!("已套用記下的模型 {want}"));
-            }
-            Err(e) => (self.a.log)(format!("套用記下的模型 {want} 失敗，照預設跑：{}", e.message)),
-        }
+        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None) }) }
     }
 
     fn classify(&self, e: &RpcError, ctx: &str) -> WorkerError {
@@ -90,6 +64,13 @@ impl AcpDriver {
         let text = format!("{} {} {tail}", e.message, if e.code == Some(-32000) { "authentication required" } else { "" });
         let msg = clip_chars(&format!("{ctx}{}{}", e.message, if tail.is_empty() { String::new() } else { format!(" | {tail}") }), 400);
         WorkerError::classify(&text, if alive { "agent" } else { "crash" }, msg)
+    }
+}
+
+fn tell_lost(client: &AcpClient, guard: &Arc<dyn Guard>) {
+    let lost = client.lost();
+    if !lost.is_empty() {
+        guard.aside(Aside::Lost(lost));
     }
 }
 
@@ -123,6 +104,9 @@ impl Driver for AcpDriver {
         let sid = self.session_id();
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map_or(ContextRead::Unheard, |c| c.context_read(&sid))
     }
+    fn take_spent(&self) -> Option<Spent> {
+        self.sh.client.lock().unwrap().as_ref().and_then(|c| c.take_spent())
+    }
     fn set_model(&self, model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async move {
             let Some(client) = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()) else { return Err("工作者沒有在跑".to_string()) };
@@ -130,7 +114,7 @@ impl Driver for AcpDriver {
             if sid.is_empty() {
                 return Err("工作者還沒有對話，稍後再試".into());
             }
-            client.set_model(&sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
+            self.send_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
             self.sh.models.lock().unwrap().1 = Some(model);
             Ok(())
         })
@@ -144,6 +128,7 @@ impl Driver for AcpDriver {
             let cfg = self.a.cfg.clone();
             let env = acp_clean_env(&self.a.env, &cfg.env_pass);
             let (sh_perm, guard) = (self.sh.clone(), self.a.guard.clone());
+            let (sh_plan, guard_plan, guard_aside, guard_exit) = (self.sh.clone(), self.a.guard.clone(), self.a.guard.clone(), self.a.guard.clone());
             let lg_perm = self.a.log.clone();
             let (sh_act, sh_exit, on_exit) = (self.sh.clone(), self.sh.clone(), self.a.on_exit.clone());
             let (pids, pid_cell) = (self.a.pids.clone(), Arc::new(AtomicU64::new(0)));
@@ -170,10 +155,27 @@ impl Driver for AcpDriver {
                         ok
                     })
                 }),
+                on_aside: Arc::new(move |a| guard_aside.aside(a)),
+                on_plan: Arc::new(move |plan: String| {
+                    let (g, sh) = (guard_plan.clone(), sh_plan.clone());
+                    Box::pin(async move {
+                        let ok = g.ask_plan(plan).await;
+                        if !ok {
+                            if let Some(d) = sh.denied.lock().unwrap().as_mut() {
+                                d.push(Denied { category: PLAN.into(), summary: PLAN_SUMMARY.into() });
+                            }
+                        }
+                        ok
+                    })
+                }),
                 on_activity: Arc::new(move || sh_act.last_activity.store(now_ms(), Ordering::SeqCst)),
                 on_exit: Arc::new(move |_why| {
                     if !sh_exit.stopped.load(Ordering::SeqCst) {
-                        let tail = sh_exit.client.lock().unwrap().as_ref().map(|c| c.stderr_tail().join(" | ")).unwrap_or_default();
+                        let client = sh_exit.client.lock().unwrap().clone();
+                        let tail = client.as_ref().map(|c| c.stderr_tail().join(" | ")).unwrap_or_default();
+                        if let Some(c) = client {
+                            tell_lost(&c, &guard_exit);
+                        }
                         on_exit(tail);
                     }
                 }),
@@ -195,25 +197,25 @@ impl Driver for AcpDriver {
                 if !cfg.auth_method.is_empty() {
                     client.authenticate(&cfg.auth_method).await?;
                 }
-                let can_load = init.pointer("/agentCapabilities/loadSession").and_then(Value::as_bool) == Some(true);
+                let reopen = Reopen::of(&init);
+                let can_load = reopen.possible();
                 self.sh.can_load.store(if can_load { 1 } else { 2 }, Ordering::SeqCst);
                 let cwd = cfg.cwd.to_string_lossy().to_string();
                 let mut sid = self.sh.sid.lock().unwrap().clone();
                 let mut resp: Option<Value> = None;
-                if cfg.adopted {
-                    // 接手別人的對話：一定要載入指定的那一段，載不進來就失敗，不偷偷開新對話
+                if cfg.adopted && sid == cfg.adopted_session {
                     if sid.is_empty() || !can_load {
                         return Err(RpcError { message: "這個 agent 沒有宣告能載入既有的對話，沒辦法接手".into(), code: None });
                     }
-                    match client.load_session(&sid, &cwd).await {
+                    match reopen.run(&client, &sid, &cwd).await {
                         Ok(r) => resp = Some(r),
                         Err(e) => return Err(RpcError { message: format!("載入那段對話失敗：{}", e.message), code: e.code }),
                     }
                 } else if !sid.is_empty() && can_load {
-                    match client.load_session(&sid, &cwd).await {
+                    match reopen.run(&client, &sid, &cwd).await {
                         Ok(r) => resp = Some(r),
                         Err(e) => {
-                            (self.a.log)(format!("session/load 失敗，改開新的：{}", e.message));
+                            (self.a.log)(format!("接回對話失敗（{reopen:?}），改開新的：{}", e.message));
                             self.sh.resume_lost.store(true, Ordering::SeqCst);
                             sid.clear();
                         }
@@ -230,6 +232,9 @@ impl Driver for AcpDriver {
                 *self.sh.sid.lock().unwrap() = sid.clone();
                 if let Some(m) = resp.as_ref().and_then(session_models) {
                     *self.sh.models.lock().unwrap() = m;
+                }
+                if let Some(o) = resp.as_ref().and_then(ModelOption::of) {
+                    self.keep_option(o);
                 }
                 self.apply_recorded_model(&client, &sid).await;
                 Ok(())
@@ -286,6 +291,7 @@ impl Driver for AcpDriver {
                     }
                     Err(self.classify(&e, ""))
                 }
+                Some(Ok((text, Some(r)))) if r == "cancelled" && !denied.is_empty() => Ok(TurnResult { text: format!("{}\n\n{STOPPED_AT_REFUSAL}", text.trim()), denied }),
                 Some(Ok((_, Some(r)))) if r == "cancelled" => Err(WorkerError::new("agent", "agent 取消了這一輪")),
                 Some(Ok((text, _))) => Ok(TurnResult { text, denied }),
             }
@@ -294,9 +300,15 @@ impl Driver for AcpDriver {
 
     fn stop(&self) {
         self.sh.stopped.store(true, Ordering::SeqCst);
-        if let Some(c) = self.sh.client.lock().unwrap().as_ref() {
+        let client = self.sh.client.lock().unwrap().clone();
+        if let Some(c) = client {
+            tell_lost(&c, &self.a.guard);
             c.stop();
         }
+    }
+    fn interrupt(&self) -> bool {
+        let client = self.sh.client.lock().unwrap().clone().filter(|c| c.alive());
+        client.map(|c| c.cancel(&self.session_id())).is_some()
     }
 }
 
@@ -480,7 +492,7 @@ impl AcpEngine {
     fn window_of(w: &Worker) -> Window {
         let cfg = w.cfg();
         let (context_pct, context_used, context_limit) = match w.context_usage() {
-            Some((used, size)) => (usage_pct(used, size), Some(used), Some(size)),
+            Some((used, limit)) => (limit.and_then(|size| usage_pct(used, size)), Some(used), limit),
             None => (None, None, None),
         };
         Window {
@@ -707,11 +719,18 @@ impl Engine for AcpEngine {
             for w in &ws {
                 w.maybe_revive();
             }
+            crate::bridge::usage_totals::acp::set_totals(ws.iter().filter_map(|w| w.spent()));
+            for w in ws.iter().filter(|w| w.cfg().protocol == "agy-stream") {
+                crate::bridge::usage_totals::agy::know(&w.session_id());
+            }
             Some(ws.iter().filter(|w| w.listed()).map(|w| Self::window_of(w)).collect())
         })
     }
 
-    /// 轉交一封信給工作者。授權回覆（寫給這個工作者、來自被問的人）在這裡攔下，不送進模型
+    fn down_reply(&self, asked: &str) -> Option<String> {
+        self.workers.lock().unwrap().iter().find(|s| names_clash(&s.name, asked))?.handle.down_reply()
+    }
+
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
         let Some(w) = holding(&self.workers.lock().unwrap(), to).map(|s| s.handle.clone()) else { return Err(format!("沒有名叫 {to} 的 acp 工作者")) };
         let (node, agent, body) = parse_mail_text(text);

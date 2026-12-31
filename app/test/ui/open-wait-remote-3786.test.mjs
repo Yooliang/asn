@@ -75,7 +75,7 @@ test('畫面：遠端開啟中列渲染出終端鈕；按下去（開著）才�
 test('接線：暫時列的對話區把遠端看畫面與打字交給它，沿用 #2862 同一組命令，沒有任何代按', () => {
   assert.match(src('lib/chat/chatpane/template.mjs'), /<open-wait-pane v-if="friend && friend\.pending"[^>]*:remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi"/)
   const pane = src('lib/term/open-wait-pane.mjs')
-  assert.match(pane, /askRemote\(props\.remoteViewApi, props\.friend\.node\)/)
+  assert.match(pane, /askRemoteWhy\(props\.remoteViewApi, props\.friend\.node\)/)
   assert.match(pane, /<remote-view[^>]*:node="friend\.node" :name="friend\.agent"/)
   assert.match(pane, /<remote-input[^>]*:node="friend\.node" :name="friend\.agent"/)
   assert.match(pane, /<remote-open :friend="friend" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi"/)

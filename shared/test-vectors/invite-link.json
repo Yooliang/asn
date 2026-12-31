@@ -5,7 +5,7 @@
   "path": "/i/",
   "hosts": ["myasn.app", "www.myasn.app", "asnmessenger.web.app"],
   "link": "https://myasn.app/i/",
-  "liff": { "origin": "https://liff.line.me/", "path": "/i/", "_說明": "#4392：邀請 LINE 用戶的連結 https://liff.line.me/〈LIFF ID〉/i/〈碼〉，只有後台組（groups.ts 的 liffInviteBase，LIFF ID 讀環境變數 ASN_LIFF_ID），碼的格式同 code；LIFF 頁（#4409）解析。電腦版、手機、官網不解析這種連結。前端（app/ui/lib/rooms/groups.mjs 的 lineInviteLink，#4398）只核對後台回的 line_link：開頭是 origin、LIFF ID 合 groups.ts 的 LIFF_ID_RE、path 後面正好是這次的碼，不合就不顯示，不自己組。" },
+  "liff": { "origin": "https://liff.line.me/", "path": "/i/", "_說明": "#4392：邀請 LINE 用戶的連結 https://liff.line.me/〈LIFF ID〉/i/〈碼〉，只有後台組（groups.ts 的 liffInviteBase，LIFF ID 讀環境變數 ASN_LIFF_ID），碼的格式同 code；LIFF 頁（#4409）解析。點連結時電腦版、手機、官網不解析這種連結；使用者自己貼進「加入群組」的框時，前端 groups.mjs 的 pastedInvite 會認。前端（app/ui/lib/rooms/groups.mjs 的 lineInviteLink，#4398）只核對後台回的 line_link：開頭是 origin、LIFF ID 合 groups.ts 的 LIFF_ID_RE、path 後面正好是這次的碼，不合就不顯示，不自己組。" },
   "cases": [
     { "in": "asn://invite/AbCdEf0123456789_-xyz", "kind": "code", "code": "AbCdEf0123456789_-xyz" },
     { "in": "https://myasn.app/i/AbCdEf0123456789_-xyz", "kind": "code", "code": "AbCdEf0123456789_-xyz" },

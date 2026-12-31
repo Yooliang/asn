@@ -31,9 +31,10 @@ test('喚醒的對話屬於另一位（電腦端原句，前後有空白也算�
   }
 })
 
-test('只對喚醒生效：別的動作、別的失敗不帶 noRetry', () => {
-  assert.equal(opProgressView({ status: 'failed', detail: SESSION_OWNED_TEXT }, { op: 'handover' }).noRetry, undefined)
-  assert.equal(opProgressView({ status: 'failed', detail: '這位夥伴已經在線上' }, { op: 'resume' }).noRetry, undefined)
+test('原因已經說清楚的都不接重試句；看不出原因的照舊可以重試', () => {
+  assert.equal(opProgressView({ status: 'failed', detail: SESSION_OWNED_TEXT }, { op: 'handover' }).noRetry, true)
+  assert.equal(opProgressView({ status: 'failed', detail: '這位夥伴已經在線上' }, { op: 'resume' }).noRetry, true)
+  assert.equal(opProgressView({ status: 'failed', detail: '臨時狀況' }, { op: 'resume' }).noRetry, undefined)
   assert.equal(isSessionOwned('找不到原本的對話紀錄，只能開新的夥伴'), false)
   assert.equal(isSessionOwned(''), false)
 })
@@ -43,7 +44,6 @@ test('手機狀態列：不接「再按一次就會重試」', () => {
   const b = runBanner({ op: 'resume', view: v })
   assert.equal(b.text, '沒有成功：' + SESSION_OWNED_TEXT)
   assert.doesNotMatch(b.text, /再按一次/)
-  // 對照：一般的失敗會接重試句
-  const other = runBanner({ op: 'resume', view: opProgressView({ status: 'failed', detail: '這位夥伴已經在線上' }, { op: 'resume' }) })
+  const other = runBanner({ op: 'resume', view: opProgressView({ status: 'failed', detail: '臨時狀況' }, { op: 'resume' }) })
   assert.match(other.text, /再按一次/)
 })

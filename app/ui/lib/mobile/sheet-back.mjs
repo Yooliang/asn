@@ -1,5 +1,8 @@
 import { createSheetCloser } from './sheet-closer.mjs'
 
+const openStates = new WeakMap()
+const statesOf = nav => { if (!openStates.has(nav)) openStates.set(nav, new Map()); return openStates.get(nav) }
+
 export function createSheetHold({ record, nav, push, gate }) {
   const held = Vue.ref(false)
   let close = null
@@ -27,10 +30,15 @@ export function bindSheetBack({ record, nav, push, gate, isOpen, onBack }) {
   const closer = createSheetCloser({ sheet: record, nav, fourthNav: gate, who: () => '', gone: () => !isOpen() })
   watch(() => nav.sheet, s => { if (s !== record) void onBack() })
   watch(isOpen, on => { if (!on) closer.autoClose() })
-  return {
-    open() {
-      if (nav.sheet) return false
-      return push(record) !== false
-    },
+  const states = statesOf(nav)
+  states.set(record, isOpen)
+  const open = () => !nav.sheet && push(record) !== false
+  function openSoon(show, ok = () => true) {
+    if (!ok()) return false
+    if (open()) { show(); return true }
+    if (states.get(nav.sheet)?.() !== false) return false
+    afterSheetRecord(nav, nav.sheet, () => { if (ok() && open()) show() })
+    return true
   }
+  return { open, openSoon }
 }

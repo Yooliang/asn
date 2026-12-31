@@ -4,7 +4,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { DIRECT_NAMES } from '../../../ci/transport-direct.mjs'
 import { host, setHost } from '../../ui/lib/core/host.mjs'
+import { desktopExtras } from '../../ui/lib/core/tauri.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
@@ -52,13 +54,15 @@ async function sendBoth(impls, run) {
   return out
 }
 
-test('relay：電腦與手機送出的指令與參數逐筆相同（11 個方法）', async () => {
+test('relay：電腦與手機送出的指令與參數逐筆相同（每個方法）', async () => {
   const both = await sendBoth(phoneImpls(), async t => {
     await t.relay.list(); await t.relay.inbox(); await t.relay.ack(['a', 'b']); await t.relay.send({ to: 'x', body: 'hi' })
     await t.relay.history('N', 'claude', 'p1', 5, 20); await t.relay.sentStatus(['m1']); await t.relay.readSync({ ids: ['m1'] })
     await t.relay.avatar('N'); await t.relay.partnerAvatar('p1'); await t.relay.setAvatar('data:image/png;base64,AA'); await t.relay.sendAttachment({ name: 'f' })
+    await t.relay.rooms(); await t.relay.pair('pair_open', { node: 'N' })
   })
-  assert.equal(both.desktop.length, TRANSPORT_METHODS.relay.length, '11 個方法各送一筆')
+  assert.equal(both.desktop.length, TRANSPORT_METHODS.relay.length, '每個方法各送一筆')
+  assert.deepEqual(both.phone.at(-1), ['relay_pair', { action: 'pair_open', body: { node: 'N' } }])
   assert.deepEqual(both.phone, both.desktop)
 })
 
@@ -151,25 +155,25 @@ test('site：兩邊都取得到、方法齊全，且都送 site_releases（force
 
 test('desktopOnly 啟動設定：電腦拿現有那份傳輸、指令與參數不變；手機是 null；缺方法丟錯', async () => {
   const d = transportsFor(capsDesktop)
-  assert.equal(d.desktopOnly.launchSetup, DEFAULT_IMPLS.desktop.relay, '指向同一個物件，不另寫一份')
+  assert.equal(d.desktopOnly.launchSetup, desktopExtras, '指向同一個物件，不另寫一份')
   assert.equal(transportsFor(capsAndroid).desktopOnly, null)
   await withFakeHost(async calls => {
     const a = d.desktopOnly.launchSetup
     await a.cliDetect(); await a.cliStatus(true); await a.cliInstall('claude'); await a.launchPrefsGet(); await a.launchPrefsSet({ maxPerHourSet: 3 })
-    await a.launchCwdCandidates(); await a.launchCwdBrowse(); await a.launchCwdRemove('D:\\Work')
+    await a.launchCwdCandidates(); await a.launchCwdBrowse(); await a.launchCwdRemove('D:\\Work'); await a.launchCwdAdd('D:\\New')
     assert.deepEqual(JSON.parse(JSON.stringify(calls.map(c => [c[0], c[1] ?? null]))), [
       ['ai_cli_detect', null], ['ai_cli_status', { force: true }], ['ai_cli_install', { toolId: 'claude' }], ['launch_prefs_get', null],
-      ['launch_prefs_set', { prefs: { maxPerHourSet: 3 } }], ['launch_cwd_candidates', null], ['launch_cwd_browse', null], ['launch_cwd_remove', { cwd: 'D:\\Work' }],
+      ['launch_prefs_set', { prefs: { maxPerHourSet: 3 } }], ['launch_cwd_candidates', null], ['launch_cwd_browse', null], ['launch_cwd_remove', { cwd: 'D:\\Work' }], ['launch_cwd_add', { cwd: 'D:\\New' }],
     ])
   })
   const broken = { ...DEFAULT_IMPLS, desktop: { ...DEFAULT_IMPLS.desktop, desktopOnly: { ...DEFAULT_IMPLS.desktop.desktopOnly, launchSetup: {} } } }
   assert.throws(() => transportsFor(capsDesktop, broken), /desktop 傳輸缺少方法：desktopOnly\.launchSetup\.cliDetect/)
-  assert.equal(DESKTOP_ONLY_METHODS.launchSetup.length, 9)
+  assert.equal(DESKTOP_ONLY_METHODS.launchSetup.length, 10)
 })
 
 test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數不變，缺哪一組都丟錯', async () => {
   const d = transportsFor(capsDesktop).desktopOnly
-  for (const g of ['localTerm', 'partnerNotice', 'deskAsk']) assert.equal(d[g], DEFAULT_IMPLS.desktop.relay, g)
+  for (const g of ['localTerm', 'partnerNotice', 'deskAsk']) assert.equal(d[g], desktopExtras, g)
   await withFakeHost(async calls => {
     const t = d.localTerm, n = d.partnerNotice
     await d.launchSetup.partnerLaunchLocal({ name: 'x' })
@@ -199,7 +203,7 @@ test('接線：啟動設定、本機終端、夥伴提醒只經 ops-transport �
   const methods = Object.values(DESKTOP_ONLY_METHODS).flat()
   for (const f of ['pages/list/launch-state.mjs', 'pages/list/partner-dialog.mjs', 'pages/list/ads-terms.mjs']) {
     assert.match(read(f), /import \{[^}]*\blaunchSetupApi\b[^}]*\} from '\.\/ops-transport\.mjs'/, f)
-    for (const m of methods) assert.doesNotMatch(read(f), new RegExp(`\\btransport\\??\\.${m}\\b`), `${f}：${m}`)
+    for (const m of methods) assert.doesNotMatch(read(f), new RegExp(`\\b(?:transport|mailTransport|desktopExtras)\\??\\.${m}\\b`), `${f}：${m}`)
   }
   assert.match(read('pages/list/ads-terms.mjs'), /import \{[^}]*\blocalTermApi\b[^}]*\bpartnerNoticeApi\b[^}]*\} from '\.\/ops-transport\.mjs'/)
 })
@@ -210,7 +214,7 @@ test('ops-transport 在手機能力表下載得起來：電腦專屬匯出是 un
   const phone = load(capsAndroid)
   assert.deepEqual([phone.launchSetupApi, phone.localTermApi, phone.partnerNoticeApi], [undefined, undefined, undefined])
   assert.equal(phone.siteApi, DEFAULT_IMPLS.phone.site)
-  assert.equal(load(capsDesktop).localTermApi, DEFAULT_IMPLS.desktop.relay)
+  assert.equal(load(capsDesktop).localTermApi, desktopExtras)
   assert.match(read('pages/list/ads-terms.mjs'), /partnerNoticeApi\?\.autoResumeStatus/, '載入時就讀的那一處，手機上不能炸')
 })
 
@@ -247,10 +251,10 @@ test('挑選：電腦拿電腦那份、手機拿手機那份（同一個物件�
   const d = transportsFor(capsDesktop), p = transportsFor(capsAndroid)
   assert.equal(d.kind, 'desktop')
   assert.equal(p.kind, 'phone')
-  assert.equal(d.relay, DEFAULT_IMPLS.desktop.relay)
+  assert.equal(d.relay.send, DEFAULT_IMPLS.desktop.relay.send)
   assert.equal(d.remoteView, DEFAULT_IMPLS.desktop.remoteView)
   assert.equal(d.remoteInput, DEFAULT_IMPLS.desktop.remoteInput)
-  assert.equal(p.relay, DEFAULT_IMPLS.phone.relay)
+  assert.equal(p.relay.send, DEFAULT_IMPLS.phone.relay.send)
   assert.equal(p.remoteView, DEFAULT_IMPLS.phone.remoteView)
   assert.equal(p.remoteInput, DEFAULT_IMPLS.phone.remoteInput)
   assert.equal(d.partnerOps, DEFAULT_IMPLS.desktop.partnerOps)
@@ -264,7 +268,7 @@ test('挑選：電腦拿電腦那份、手機拿手機那份（同一個物件�
   assert.notEqual(d.relay, p.relay)
   assert.equal(transportKindOf(capsWeb), 'web')
   assert.equal(transportsFor(capsWeb).kind, 'web')
-  assert.equal(transportsFor(capsWeb).relay, DEFAULT_IMPLS.web.relay)
+  assert.equal(transportsFor(capsWeb).relay.send, DEFAULT_IMPLS.web.relay.send)
   assert.throws(() => transportsFor({ ...capsWeb }, { ...DEFAULT_IMPLS, web: null }), /web.*還沒做/)
   assert.throws(() => transportsFor({}, { ...DEFAULT_IMPLS, web: null }), /還沒做/)
   assert.throws(() => transportsFor(undefined, { ...DEFAULT_IMPLS, web: null }), /還沒做/)
@@ -285,21 +289,21 @@ test('接線：名單核心與手機啟動前段只經 transportsFor 取傳輸�
   const roster = read('pages/list/core-roster.mjs')
   assert.match(roster, /transportsFor\(caps\)/)
   const importOf = (src, name) => new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from`).test(src)
-  assert.equal(importOf(roster, 'transport'), false, 'core-roster 不直接 import 電腦的 transport')
+  for (const name of ['transport', ...DIRECT_NAMES]) assert.equal(importOf(roster, name), false, `core-roster 不直接 import 電腦的 ${name}`)
   assert.equal(importOf(roster, 'remoteViewApi'), false)
   assert.equal(importOf(read('pages/list/list.js'), 'remoteInputApi'), false)
   assert.match(read('pages/list/ops-transport.mjs'), /transportsFor\(caps\)/)
   assert.match(read('pages/list/ops-transport.mjs'), /models: modelsApi/)
   assert.match(read('pages/list/ops-transport.mjs'), /site: siteApi/)
   assert.match(read('pages/list/startup-prefs.mjs'), /siteApi\.siteReleases\(f\)/)
-  assert.doesNotMatch(read('pages/list/startup-prefs.mjs'), /\btransport\.siteReleases\b/)
+  assert.doesNotMatch(read('pages/list/startup-prefs.mjs'), /\b(?:transport|mailTransport|desktopExtras)\.siteReleases\b/)
   assert.match(read('pages/list/startup-prefs.mjs'), /createReleasesLoader\(f => siteApi\.siteReleases\(f\), /, '電腦：版本紀錄走共用讀取器，讀法是 siteApi')
   assert.match(read('lib/update/releases.mjs'), /const reload = async \(force = false\) => \{[\s\S]*?loadReleases\(read, \{ force \}\)/, '電腦：重試帶的 force 要原樣傳給 loadReleases')
   assert.match(read('pages/list/partner-dialog.mjs'), /from '\.\/ops-transport\.mjs'/)
-  assert.doesNotMatch(read('pages/list/partner-dialog.mjs'), /\btransport\.agentModels\b/)
+  assert.doesNotMatch(read('pages/list/partner-dialog.mjs'), /\b(?:transport|mailTransport|desktopExtras)\.agentModels\b/)
   for (const f of ['pages/list/buddy-menu.mjs', 'pages/list/launch-state.mjs', 'pages/list/ads-terms.mjs']) {
     assert.match(read(f), /from '\.\/ops-transport\.mjs'/, f)
-    assert.doesNotMatch(read(f), /\btransport\.(launchers?|partnerOps?|partnerArchive|partnerUsageSince)\b/, `${f} 不再直接用電腦的 transport 做夥伴管理與啟動`)
+    assert.doesNotMatch(read(f), /\b(?:transport|mailTransport|desktopExtras)\.(launchers?|partnerOps?|partnerArchive|partnerUsageSince)\b/, `${f} 不再直接用電腦的 transport 做夥伴管理與啟動`)
   }
 })
 
@@ -318,7 +322,7 @@ test('守門：清單裡的點還直送 transport；搬走了就要更新 docs/�
   const doc = fs.readFileSync(fileURLToPath(new URL('../../../docs/唯一出口.md', import.meta.url)), 'utf8')
   const row = transportRowOf(doc)
   assert.match(row, /基準已歸零/, '電腦直送 transport 的基準已歸零，這句要留在那一列')
-  assert.doesNotMatch(read('pages/list/list.html'), /<partner-op-dialog[^>]*:api="transport"/)
+  assert.doesNotMatch(read('pages/list/list.html'), /<partner-op-dialog[^>]*:api="(?:transport|mailTransport|desktopExtras)"/)
   for (const [f, re, what, token] of STILL_DIRECT) {
     assert.match(read(f), re, `${f}（${what}）已不再直送 transport：請把它從 docs/唯一出口.md 與 STILL_DIRECT 拿掉`)
     assert.ok(row.includes(token), `docs/唯一出口.md「依平台能力挑傳輸」那一列沒點名「${token}」（${f}）`)

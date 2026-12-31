@@ -107,7 +107,7 @@ test('聊天頁接線：輸入框旁沒有終端圖示，入口只在上面那�
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!pane.includes('看終端畫面'), '輸入框旁的終端圖示拿掉了')
   assert.match(pane, /<action-bar [^>]*:term="termBar"[^>]*@term="toggleTerm"/)
-  assert.match(pane, /: \{ ready: canTermView\.value, on: termShown\.value, stuck: props\.friend\?\.status === 'offline' && Boolean\(stuckCode\.value\), waiting: /, '本機的夥伴：第 2 格照舊是「終端」（別台電腦的夥伴走 REMOTE_LABEL，字也是「終端」）')
+  assert.match(pane, /: \{ ready: canTermView\.value, on: termShown\.value, stuck: props\.friend\?\.status === 'offline' && Boolean\(stuckCode\.value\), \.\.\.\(viewWhy\.value \? \{ why: viewWhy\.value \} : \{\}\), waiting: /, '本機的夥伴：第 2 格照舊是「終端」（別台電腦的夥伴走 REMOTE_LABEL，字也是「終端」）')
   assert.match(pane, /<term-view v-if="termShown" /)
   assert.match(pane, /const canTermView = computed\(\(\) => termEntryView\.value\.term\)/, '入口看「在不在服務裡」')
   assert.match(pane, /askTermService\(props\.termViewApi, termPartnerId\.value\)/)
@@ -238,12 +238,12 @@ test('聊天頁接線：離線入口例外；工具列下沒有常駐提示字�
 
 test('#2277 到終端怎麼選只有一份來源：前端的字由 screen_catalog 產出，選項字樣用畫面辨認的那一份', () => {
   assert.deepEqual(STUCK_NOTES, Object.fromEntries(STUCK_SCREENS.filter(s => s.terminal).map(s => [s.code, s.terminal])))
-  assert.deepEqual(Object.keys(STUCK_NOTES), ['trust', 'bypass_warning'])
+  assert.deepEqual(Object.keys(STUCK_NOTES), ['trust', 'bypass_warning', 'first_run', 'startup_ask'])
   const labels = /Yes, I trust this folder|Yes, I accept|No, exit/
   assert.ok(!labels.test(read('ui', 'lib', 'term', 'term-entry.mjs')), '前端不再自己寫一份選項字樣')
   assert.ok(!labels.test(read('ui', 'lib', 'partner', 'partner-launch-notify.mjs')), '開夥伴逾時提醒不自己寫一份')
-  assert.ok(!labels.test(read('src-tauri', 'src', 'bridge', 'launcher', 'hints.rs').split('#[cfg(test)]')[0]), '開窗逾時提示不自己寫一份')
-  const rs = read('src-tauri', 'src', 'launch', 'stuck_notice.rs').split('#[cfg(test)]')[0]
+  assert.ok(!labels.test(rustProd(read('src-tauri', 'src', 'bridge', 'launcher', 'hints.rs'))), '開窗逾時提示不自己寫一份')
+  const rs = rustProd(read('src-tauri', 'src', 'launch', 'stuck_notice.rs'))
   assert.ok(!labels.test(rs) && !/const [A-Z_]+: &str/.test(rs), 'Rust 逾時說明不再自己寫一份代號與選項字樣')
   const screen = read('src-tauri', 'src', 'launch', 'claude_screen.rs')
   const grab = k => screen.match(new RegExp(`const ${k}: &str = "([^"]+)"`))[1]
@@ -254,8 +254,8 @@ test('#2277 到終端怎麼選只有一份來源：前端的字由 screen_catalo
 })
 import { TERM_REPROBE_DELAYS_MS, TERM_WAIT_POLL_MS, createReprobe, createWaitPoll } from '../../ui/lib/term/term-entry.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
-/** 假計時器：tick() 觸發所有還活著的計時器一次 */
 function fakeTimers() {
   const live = new Map()
   let n = 0

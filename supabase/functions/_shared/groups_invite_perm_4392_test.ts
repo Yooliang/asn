@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   AI_NOTE_MAX, cleanAiNote, CONSENT_VERSION, groupErrorText, handleGroupAction, type GroupDeps, INVITE_CODE_RE, inviteCaps, inviteLink,
-  LIFF_INVITE_ORIGIN, LIFF_INVITE_PATH, liffInviteBase, MEMBER_PERM_MAX, MEMBER_PERMS, memberPermCheck, WEB_PERM_MAX,
+  LIFF_INVITE_ORIGIN, LIFF_INVITE_PATH, liffInviteBase,
 } from "./groups.ts";
 import { WEB_ACTION_LEVELS, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS } from "./web_session.ts";
 
@@ -41,36 +41,7 @@ Deno.test("#4392 舊版用戶端不帶新欄位：照常建立，邀請對象當
   assertEquals(r.body.link, inviteLink(CODE));
 });
 
-Deno.test("#4392 上線開關：權限高於 MEMBER_PERM_MAX 一律在打資料庫前擋下；開關現在是「只看」", async () => {
-  assertEquals(MEMBER_PERM_MAX, "view");
-  for (const perm of MEMBER_PERMS) {
-    const t = mk();
-    const r = await create(t.deps, { perm, consent: true });
-    const over = MEMBER_PERMS.indexOf(perm) > MEMBER_PERMS.indexOf(MEMBER_PERM_MAX);
-    assertEquals(r.status, over ? 403 : 200, perm);
-    assertEquals(t.calls.length, over ? 0 : 1, perm);
-    if (over) assertEquals(r.body.error, "perm_over_max", perm);
-    else assertEquals(t.calls[0].args.p_perm, perm);
-  }
-});
-
-Deno.test("#4392 檢查函式：高於只看沒有同意被拒；網頁路線高於「能問」被拒（開關放寬後也一樣）", () => {
-  assertEquals(WEB_PERM_MAX, "ask");
-  assertEquals(memberPermCheck(undefined, { web: false, consent: false }), null);
-  assertEquals(memberPermCheck("view", { web: true, consent: false }), null);
-  assertEquals(memberPermCheck("ask", { web: false, consent: false, max: "do" }), "consent_required");
-  assertEquals(memberPermCheck("ask", { web: false, consent: true, max: "do" }), null);
-  assertEquals(memberPermCheck("do", { web: false, consent: true, max: "do" }), null);
-  assertEquals(memberPermCheck("ask", { web: true, consent: true, max: "do" }), null);
-  assertEquals(memberPermCheck("do", { web: true, consent: true, max: "do" }), "perm_web_denied");
-  assertEquals(memberPermCheck("do", { web: false, consent: true, max: "ask" }), "perm_over_max");
-  for (const bad of ["admin", "", 1, true, {}]) assertEquals(memberPermCheck(bad, { web: false, consent: true, max: "do" }), "bad_request", String(bad));
-});
-
-Deno.test("#4392 建立邀請走同一支檢查函式：網頁路線帶的旗標有傳進去", async () => {
-  const src = await Deno.readTextFile(new URL("./groups.ts", import.meta.url));
-  const body = src.slice(src.indexOf('case "group_invite_create"'), src.indexOf('case "group_invite_revoke"'));
-  assert(body.includes("memberPermCheck(b.perm, { web: deps.web === true, consent })"), "建立邀請要呼叫 memberPermCheck");
+Deno.test("#4392 建立邀請的 relay 入口照舊把網頁旗標與 LIFF 連結前綴交給群組動作", async () => {
   const index = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   assert(index.includes("web: web !== null, liffInviteBase: LIFF_INVITE_BASE"), "relay 要把網頁旗標與 LIFF 連結前綴交給群組動作");
 });
@@ -139,15 +110,15 @@ Deno.test("#4392 LIFF 連結前綴：要 LINE Login channel、LIFF 來源、LIFF
   }
 });
 
-Deno.test("#4392 帳號讀取動作帶 line_invite 與 perm_max，給邀請畫面變灰用", async () => {
-  assertEquals(inviteCaps(null), { line_invite: false, perm_max: MEMBER_PERM_MAX, ask_cards_default: 10, exec_cards_default: 3 });
-  assertEquals(inviteCaps(LIFF_BASE), { line_invite: true, perm_max: MEMBER_PERM_MAX, ask_cards_default: 10, exec_cards_default: 3 });
+Deno.test("#4392 帳號讀取動作帶 line_invite 與預設張數；#6852 不再帶 perm_max", async () => {
+  assertEquals(inviteCaps(null), { line_invite: false, ask_cards_default: 10, exec_cards_default: 3 });
+  assertEquals(inviteCaps(LIFF_BASE), { line_invite: true, ask_cards_default: 10, exec_cards_default: 3 });
   const index = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   const whoami = index.slice(index.indexOf('action === "whoami"'), index.indexOf('action === "account_flags"'));
   assert(whoami.includes("myCardDefaults(whoRpc, me.id)") && whoami.includes("...inviteCaps(LIFF_INVITE_BASE, await mine)"), "whoami 要帶 inviteCaps，預設張數讀本人帳號上的");
 });
 
-Deno.test("#4392 身分備註讀取：新動作打 asn_relay_group_note_list，帶簽章本人；網頁先放禁止清單", async () => {
+Deno.test("#4392 身分備註讀取：新動作打 asn_relay_group_note_list，帶簽章本人；#6737 網頁放行（A 級）", async () => {
   const t = mk();
   const r = await handleGroupAction(t.deps, me, "group_note_list", { room: "g1" });
   assertEquals(r.status, 200);
@@ -158,8 +129,8 @@ Deno.test("#4392 身分備註讀取：新動作打 asn_relay_group_note_list，�
   assertEquals(none.calls.length, 0);
   const bad = mk();
   assertEquals((await handleGroupAction(bad.deps, me, "group_note_list", { room: "../x" })).status, 400);
-  assert(WEB_DENIED_ACTIONS.has("group_note_list"));
-  assert(!WEB_ALLOWED_ACTIONS.has("group_note_list"));
+  assert(!WEB_DENIED_ACTIONS.has("group_note_list"));
+  assert(WEB_ALLOWED_ACTIONS.has("group_note_list"));
   assert(WEB_ACTION_LEVELS.A.includes("group_note_list"));
 });
 

@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'
-import { boundNames, cssUnescape as unescapeCss, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { decodeHtmlRefs, fontVarRefs, inUiScan } from '../helpers/token-font-page-2105.mjs'
+import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -16,22 +17,13 @@ const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const PAGE_IMPORT = "import { decodeHtmlRefs, fontVarRefs, inUiScan } from '../helpers/token-font-page-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'inUiScan'])
-const importViolations = source => {
-  const { masked, tokens } = lexJs(source)
-  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
-  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
-  const exactLines = new Set()
-  maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
-  const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
-  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
-  return violations
-}
+const PAGES_IMPORT = "import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'inUiScan', 'makeImportViolations', 'pagesOf', 'pathsOf'])
+const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
 
 const fontValueOk = makeFontValueOk([/^(?:inherit|initial|unset|revert|revert-layer)$/i])
@@ -199,9 +191,9 @@ test('#2105 載入 aero 的頁面都有以啟用中的 link 載入定義 token �
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/aero/aero.css')).sort()
-  assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 aero.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, pagesOf('themes/aero/aero.css'), '載入 aero.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => inUiScan(f) && /\.(?:html|css|js|mjs)$/i.test(f) && f !== 'themes/aero/aero.css' && /aero\.css/i.test(unescapeCss(decodeHtmlRefs(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, '').replace(/['\"`]\s*\+\s*['\"`]/g, ''))))).sort()
-  assert.deepEqual(referencing, ['pages/askpass/askpass.html', 'pages/chat/chat.html', 'pages/list/list.html', 'pages/login/login.html', 'pages/onboard/onboard.html', 'pages/panel/panel.html', 'pages/setup-progress/setup-progress.html', 'pages/toast/toast.html'], '引用 aero.css 的 HTML／CSS／JS／mjs（含 @import／preload／編碼／字串拼接／pages 外）恰為實測清單，新增引用要確認 kit.css 並更新守門')
+  assert.deepEqual(referencing, pathsOf('themes/aero/aero.css'), '引用 aero.css 的 HTML／CSS／JS／mjs（含 @import／preload／編碼／字串拼接／pages 外）恰為實測清單，新增引用要確認 kit.css 並更新守門')
   for (const bad of ['<div style="--fs&#45;3:99px"></div>', '<div style="--fs&bsol;2d 3:99px"></div>', '<div style="--fs-3&#58;99px"></div>', '<div style="--fs&hyphen;3:99px"></div>']) assert.match(unescapeCss(decodeHtmlRefs(bad)), /--(?:fs|sp)-[1-5](?:\s|\/\*[\s\S]*?\*\/)*:/, bad); for (const bad of ['<style>@import "../../aer\\6f.css";</style>', '<link rel="preload" href="../../aer%6f.css"">', "load('aero' + '.css')"]) assert.match(unescapeCss(decodeHtmlRefs(bad.replace(/['"`]\s*\+\s*['"`]/g, ''))), /aero\.css/i, bad)
   assert.deepEqual(['vendor/xterm.js', 'vendor/xterm.css', 'vendorx/evil.js', 'pages/vendor/evil.js', 'vendor.js'].filter(inUiScan), ['vendorx/evil.js', 'pages/vendor/evil.js', 'vendor.js'], '掃描只略過 ui/vendor/ 這個 prep 產生的第三方資料夾，其他路徑照掃')
   assert.match(read('.gitignore'), /^ui\/vendor\/$/m, 'ui/vendor/ 要維持 git 忽略的 prep 產物，略過掃描才成立')
@@ -267,7 +259,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.deepEqual(SP_TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { FS_TOKENS['--fs-3'] = '9px' }, TypeError, '改 FS_TOKENS 的值要丟錯')
   assert.equal(FS_TOKENS['--fs-3'], '16px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'aero 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過'); assert.notDeepEqual(importViolations(exactImports + '\nconst decodeHtmlRefs = evil'), [], '本地遮蔽 decodeHtmlRefs 要被抓到')
   for (const exact of EXACT_IMPORTS) {

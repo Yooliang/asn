@@ -218,7 +218,7 @@ test('#3745 沒指定讀法時走共用的 readClipboard', async () => {
     else delete globalThis.navigator
   }
   assert.match(fs.readFileSync(new URL('../../ui/lib/account/cloud-claim.mjs', import.meta.url), 'utf8'), /import \{ copyText, readClipboard \} from '\.\.\/rooms\/groups\.mjs'[\s\S]*read = readClipboard, status/)
-  assert.match(fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8'), /createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
+  assert.match(fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8'), /createCloudClaim\(\{ api: cloudApi, reactive, cloudAdd: caps\.cloudAdd \}\)/)
 })
 
 test('#3745 底部三顆等寬', () => {

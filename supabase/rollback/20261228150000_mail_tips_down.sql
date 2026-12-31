@@ -1,0 +1,35 @@
+begin;
+
+drop trigger if exists messages_keep_tips on relay.messages;
+drop trigger if exists room_messages_keep_tips on relay.room_messages;
+drop trigger if exists pair_messages_keep_tips on relay.room_messages;
+drop trigger if exists messages_tips_voice on relay.messages;
+drop trigger if exists pair_messages_tips_voice on relay.room_messages;
+drop function if exists public.asn_relay_tip_texts(integer[]);
+drop function if exists public.asn_relay_room_tips(text, text, text, bigint[]);
+drop function if exists public.asn_relay_mail_tips(text, uuid[]);
+drop function if exists public.asn_relay_node_tips(text, text, jsonb);
+drop function if exists relay.group_tips(text, text, bigint[], bigint, bigint);
+drop function if exists relay.pair_mail_tips(text, uuid[]);
+drop function if exists relay.pair_tips(text, text, text, bigint[]);
+drop function if exists relay.mail_tip_views(jsonb);
+drop function if exists relay.pair_messages_keep_tips();
+drop function if exists relay.mail_tips_note_voice();
+drop function if exists relay.pair_tip_keep(relay.room_messages, text);
+drop function if exists relay.pair_tip_sender(relay.room_messages);
+drop function if exists relay.pair_tip_partner(relay.room_messages);
+drop function if exists relay.room_messages_keep_tips();
+drop function if exists relay.messages_keep_tips();
+drop function if exists relay.room_tip_keep(relay.room_messages, text[]);
+drop function if exists relay.mail_tip_keep(relay.messages);
+drop function if exists relay.mail_tip_sender(relay.messages);
+drop function if exists relay.room_tip_sender(relay.room_messages, text);
+drop function if exists relay.mail_tip_status(jsonb, jsonb, text);
+drop function if exists relay.mail_tip_person(text, jsonb);
+drop function if exists relay.mail_tip_acts(text, boolean, boolean);
+drop function if exists relay.mail_tip_time(timestamptz);
+drop table if exists relay.mail_tips;
+drop table if exists relay.mail_tip_texts;
+drop function if exists relay.mail_tip_texts_keep();
+
+commit;

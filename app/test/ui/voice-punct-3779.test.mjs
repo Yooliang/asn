@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { createMobileDictation, joinSegments, closeSentence, DICT_PERIOD_MIN } from '../../ui/lib/mobile/mobile-dictation.mjs'
+import { createMobileDictation, joinSegments, closeSentence, isAsking, DICT_PERIOD_MIN } from '../../ui/lib/mobile/mobile-dictation.mjs'
 import { RELISTEN_MS } from '../../ui/lib/mobile/mobile-call.mjs'
 
 function make() {
@@ -77,4 +77,15 @@ test('#3779 英文偏向詞：名字已有同詞不重複，壞輸入仍有英�
   assert.equal(got[0], 'Issue')
   assert.deepEqual(JSON.parse(namesJsonOf(() => { throw new Error('壞了') })), ENGLISH_BIAS_WORDS)
   assert.deepEqual(JSON.parse(namesJsonOf(() => '不是陣列')), ENGLISH_BIAS_WORDS)
+})
+
+test('#7608 問句用問號收尾，中間停頓也是；其他照舊用句號、逗號', () => {
+  for (const s of ['你明天下午會來嗎', '這樣改可不可以', '好，那報價單寄了嗎', '他什麼時候會到呢', '東西壞掉了怎麼辦', '你知道他會來嗎']) {
+    assert.equal(closeSentence(s), `${s}？`)
+    assert.equal(joinSegments(s, '我先準備一下'), `${s}？我先準備一下`)
+  }
+  for (const s of ['我還在公司忙著呢', '我不知道他是不是', '幫我確認他會不會', '不管他要不要', '明天下午三點開會', '你吃飽了嗎，我先過去', '那個什麼時候都可以']) assert.equal(isAsking(s), false, s)
+  for (const s of ['你吃饱了吗', '你在做什么呢', '这样对不对', '他会不会', '现在怎么办']) assert.equal(isAsking(s), true, s)
+  for (const s of ['我不确定他会不会', '帮我确认他要不要', '他还在忙着呢']) assert.equal(isAsking(s), false, s)
+  assert.equal(closeSentence('你要來嗎？好，我等你過來'), '你要來嗎？好，我等你過來。')
 })

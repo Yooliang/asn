@@ -1,0 +1,25 @@
+{
+  "reason": "#7158 協作頁找人那一格加寬、補卡的卡種鈕縮成內容寬；窄版通知設定每一列之間加距離；窄版進階設定 Claude 頁的「換帳號」改成標題靠左、開關靠右，不再置中。",
+  "scenarios": [
+    "list-launch-install-fail-narrow",
+    "list-launch-install-idle-line-narrow",
+    "list-launch-install-idle-narrow",
+    "list-launch-update-idle-narrow",
+    "list-set-collab-aero",
+    "list-set-collab-line",
+    "list-set-collab-modern",
+    "list-set-narrow-collab-aero",
+    "list-set-narrow-collab-line",
+    "list-set-narrow-collab-modern",
+    "list-set-narrow-notices-aero",
+    "list-set-narrow-notices-line",
+    "list-set-narrow-notices-modern",
+    "m-set-collab-aero",
+    "m-set-collab-line",
+    "m-set-collab-modern",
+    "m-set-notices-360",
+    "m-set-notices-aero",
+    "m-set-notices-line",
+    "m-set-notices-modern"
+  ]
+}

@@ -60,18 +60,14 @@ pub(super) async fn local_windows() -> Result<Value, String> {
         if !crate::claude_dirs::complete(&dirs) {
             return None;
         }
-        bridge::roster::read_local_all(dirs, &home.join(".asn").join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
+        bridge::roster::read_local_all(dirs, &home::plugin_dir(&home).join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
     })
     .await
     .map_err(|e| e.to_string())?;
-    // 讀不到要明說（回錯誤）：前端把「本機沒有這個視窗」當成已關閉，不能把讀失敗當成空清單
     let list = list.ok_or_else(|| "讀不到本機視窗清單".to_string())?;
-    Ok(Value::Array(list.iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated })).collect()))
+    Ok(Value::Array(list.iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated, "state_source": bridge::engines::state_source_of(w) })).collect()))
 }
 
-/// 訊息裡單獨的「#編號」要連到哪個 GitHub 倉庫（#1776）：給夥伴代號，回「擁有者/倉庫」；讀不到就回 null（前端當普通文字）。
-/// 代號問目錄那一位現在的程序，再到本機視窗清單找這個程序的工作資料夾（同名的別位不會混進來）；
-/// 前端不能給路徑；只讀 .git 設定檔，不碰網路。
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
@@ -194,6 +190,7 @@ pub(super) async fn model_switch_query(m: State<'_, bridge::Manager>, req: launc
             if let Some(model) = model {
                 v["model"] = Value::String(model);
             }
+            v["effort"] = ops.plugin_effort(&sid, pid as u32).map_or(Value::Null, Value::String);
         }
     }
     Ok(v)
@@ -204,7 +201,7 @@ pub(super) async fn model_switch_query(m: State<'_, bridge::Manager>, req: launc
 #[tauri::command]
 pub(super) async fn model_switch_run(m: State<'_, bridge::Manager>, req: launch::SwitchRunReq) -> Result<Value, String> {
     let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
-    let model = req.model.clone();
+    let (model, effort) = (req.wanted_model().map(String::from), req.effort.clone());
     let ops = m.partner_ops();
     let guard = match ops.as_ref().map(|o| o.local_model_guard(&req.partner_id)).transpose() {
         Ok(g) => g,
@@ -212,7 +209,7 @@ pub(super) async fn model_switch_run(m: State<'_, bridge::Manager>, req: launch:
     };
     launch::model_switch_run(req, std::sync::Arc::new(move |t: &launch::SwitchTarget| {
         let _held = &guard;
-        ops.as_ref().and_then(|o| o.model_via_plugin(t, &model))
+        ops.as_ref().and_then(|o| o.switch_via_plugin(t, model.as_deref(), effort.as_deref()))
     })).await
 }
 

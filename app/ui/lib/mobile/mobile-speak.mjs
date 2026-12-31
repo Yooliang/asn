@@ -46,8 +46,12 @@ export function createMobileSpeaker({
     clearTimer(dog); dog = null
     outstanding.clear()
     setState('', 'idle', state.tts.error)
-    const next = queue.shift()
-    if (next) begin(next.key, next.text)
+    advance()
+  }
+
+  function advance() {
+    let next
+    while ((next = queue.shift()) && !begin(next.key, next.text));
   }
 
   function begin(key, raw) {
@@ -75,11 +79,14 @@ export function createMobileSpeaker({
     if (!e || typeof e !== 'object') return
     if (e.t === 'read-done') { if (outstanding.delete(e.id) && !outstanding.size) finish(); return }
     if (e.t === 'read-error') {
+      if (e.id && !outstanding.has(e.id)) return
+      if (!e.id) queue = []
       log(`念出錯誤：${e.message ?? ''}`)
       const msg = `念不出來：${plainMessage(e, '語音合成失敗')}`
-      queue = []; try { native.stop() } catch { /* 已停 */ }
+      try { native.stop() } catch (e) { log(`停止念出失敗：${e?.message}`) }
       clearTimer(dog); dog = null; outstanding.clear()
       setState('', 'idle', msg)
+      advance()
     }
   })
 

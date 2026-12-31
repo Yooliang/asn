@@ -21,11 +21,8 @@ export const OTHER = 'qqq3c4'
 export const P = n => `p_${String(n).padStart(20, '0')}`
 export const S = n => `sess-${String(n).padStart(4, '0')}-aaaa`
 
-/** include：哪些 migration 要套（預設到本張為止；傳 f => f < F 就是上一版的資料庫） */
 export async function boot(include = f => f <= F) {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of files.filter(include)) await db.exec(runnable(read(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(include).map(f => runnable(read(f)))]))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者'), ('${T2}', '${U2}', '財務員');

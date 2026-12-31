@@ -271,13 +271,13 @@ test('別名守門的偵測是真的：改成字面值、指到不存在的變�
   assert.ok(aliasProblems(drift, known).bad.some(b => b.includes('不一致')), '.m-body 來源不一致要被抓到')
 })
 
-test('data-input／data-layout：現有樣式沒有任何選擇器用到；parts.css 只由主頁載入（開關樣式，#2718）', () => {
+test('data-input／data-layout：現有樣式沒有任何選擇器用到；parts.css 只由主頁、設定視窗與 LINE 入口頁載入（開關樣式，#2718；設定視窗的開關，#7187；LINE 註冊同意用開關，#4409）', () => {
   const dir = new URL('../../ui/', import.meta.url)
   const rootFiles = [...fs.readdirSync(new URL('themes/', dir), { withFileTypes: true }).filter(e => e.isDirectory()).flatMap(e => fs.readdirSync(new URL(`themes/${e.name}/`, dir)).filter(f => f.endsWith('.css')).map(f => `themes/${e.name}/${f}`)), ...fs.readdirSync(new URL('pages/', dir)).map(p => `pages/${p}/${p}.html`)]
   for (const f of rootFiles) {
     const s = fs.readFileSync(new URL(f, dir), 'utf8')
     assert.ok(!/data-input|data-layout/.test(s), `${f} 用到了 data-input／data-layout`)
-    if (f === 'pages/list/list.html') assert.ok(/parts\.css/.test(s), `${f} 要載入 parts.css，開關才有樣式（#2718）`)
+    if (['pages/list/list.html', 'pages/panel/panel.html', 'pages/liff/liff.html'].includes(f)) assert.ok(/parts\.css/.test(s), `${f} 要載入 parts.css，開關才有樣式（#2718、#7187、#4409）`)
     else assert.ok(!/parts\.css/.test(s), `${f} 不該載入 parts.css`)
   }
   for (const [f, name] of [['pages/list/list.js', 'attrs'], ['pages/panel/panel.js', 'ATTRS_DESKTOP']]) {

@@ -1,0 +1,11 @@
+{
+  "reason": "#7186 寬版設定「個人」頁改成跟窄版同一個樣子：大頭貼置中、每一塊有內距、整頁最寬 792 置中；其他設定頁不變。",
+  "scenarios": [
+    "list-merged-pane-780-aero",
+    "list-merged-pane-780-line",
+    "list-merged-pane-780-modern",
+    "list-set-me-aero",
+    "list-set-me-line",
+    "list-set-me-modern"
+  ]
+}

@@ -44,10 +44,9 @@ test('remoteUpdateView：進度文字（已送出→更新中→失敗可重試�
   for (const s of ['更新', '已送出更新要求', '更新中…', '更新失敗，重試']) assert.doesNotMatch(s, /[A-Za-z]/, '介面文字純中文')
 })
 
-test('接線：「更新」鈕在「有新版」旁、點擊不展開分組、只呼叫 Rust 命令（不碰金鑰與憑證）', () => {
+test('接線：「更新」鈕在群組標題列、點擊不展開分組、只呼叫 Rust 命令（不碰金鑰與憑證）', () => {
   const html = read('ui/pages/list/list.html')
-  const i = html.indexOf('class="asn-new"')
-  assert.ok(i > 0 && html.indexOf('asn-upd', i) > i)
+  assert.match(html, /class="asn-upd"[^>]*@click\.stop="requestRemoteUpdate\(g\.node\)"/)
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /updateApi\.remoteRequest\(node\)/)
   assert.match(js, /updateApi\.remoteStatus\(\)/)

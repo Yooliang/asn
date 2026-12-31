@@ -30,9 +30,7 @@ const U1 = '11111111-1111-1111-1111-111111111111', T1 = 'aaaaaaaa-0000-0000-0000
 const N1 = 'wrk9b2', N2 = 'phn7a1'
 
 async function world(apply = true) {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of files.filter(f => f < F)) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(f => f < F).map(f => runnable(readMigration(f)))]))
   if (apply) await db.exec(mig)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y');

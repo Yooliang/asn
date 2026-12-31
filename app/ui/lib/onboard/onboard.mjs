@@ -1,8 +1,6 @@
-// 首次登入引導（#166）：登入後、進名單之前，先問兩件事——帳號名稱（我的名字，所有設備共用）與這台設備的名稱。
-// 純邏輯（node 與瀏覽器都能跑，不碰 Tauri）；電腦版（onboard.html）與手機版（m.html 的引導畫面）共用。
-// 「引導已完成」旗標存在本機存檔 asn-onboard.json（store('onboard')），兩個版本各自的本機各記一份。
 import { PLACEHOLDER_NAMES } from '../mobile/mobile.mjs'
 import { patchWithFallback } from '../settings/settings-save.mjs'
+import { visibleName } from '../partner/partner-name.mjs'
 
 export const ONBOARD_STORE = 'onboard'
 export const NAME_MAX = 40
@@ -12,12 +10,13 @@ export const STEP_DEVICE = 'device'
 export const TEXT = {
   title: '歡迎使用 ASN',
   accountHead: '你的名字',
-  accountHint: '帳號的名字，所有設備共用，對方看到的就是它。例如「擁有者」。',
+  accountHint: '帳號的名字，所有設備共用，對方看到的就是它。例如「小明」。',
   deviceHead: '這台設備的名稱',
   deviceHint: '所有設備看到的都是這個名字，例如「手機」「家用機」。預設帶這台的名稱，可以直接改，之後在設備頁也能改。',
   next: '下一步',
   done: '完成',
   saving: '儲存中…',
+  retry: '再試一次',
   settingsNote: '之後可以在設定裡修改。',
   skip: '先跳過，之後在設定裡取名字',
 }
@@ -35,9 +34,8 @@ export function onboardSteps({ done, accountName, deviceCustom, device = true })
   return steps
 }
 
-/** 名字欄位檢查：去頭尾空白、1～40 字、不含控制字元。回 { ok, name, error } */
 export function checkName(raw) {
-  const name = String(raw ?? '').trim()
+  const name = visibleName(String(raw ?? ''))
   if (!name) return { ok: false, name, error: '名字不能是空的' }
   if ([...name].length > NAME_MAX) return { ok: false, name, error: `名字最多 ${NAME_MAX} 個字` }
   // eslint-disable-next-line no-control-regex
@@ -60,8 +58,17 @@ export async function planOnboarding({ store, status, accountInfo, startup, devi
   return { steps, accountName }
 }
 
-// 只送自己的欄位（done），不認得的欄位由後端保留（#2162 ⑦）。壞檔退回整份存、被占用等 3 秒再試（見 settings-save.mjs）；還是存不下來就丟錯，引導畫面會說「沒完成」
 export const markOnboarded = async store => {
   const saved = (await store.load().catch(() => null)) ?? {}
   if (!(await patchWithFallback(store, { done: true }, { ...saved, done: true }))) throw new Error('設定檔暫時讀不到，這次沒有存，請稍後再試')
+}
+
+export function onboardFinish({ ref, save, leave, errorText }) {
+  const failed = ref(''), saving = ref(false)
+  const finish = async () => {
+    if (saving.value) return
+    saving.value = true
+    try { await save(); leave() } catch (e) { failed.value = errorText(e) } finally { saving.value = false }
+  }
+  return { failed, saving, finish }
 }

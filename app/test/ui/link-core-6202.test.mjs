@@ -109,3 +109,16 @@ test('#6202 工廠：sink 失敗游標不前進、退回重拉，計時照常跑
   assert.deepEqual(p.saved, [6, 9, 10])
   assert.deepEqual(p.sunk.at(-1), { v: 1, t: 'msg', seq: 10, b: 'e' })
 })
+
+test('#6211 工廠：只收到被取代的關閉碼、沒收到通知，也照樣等滿才重連；一般斷線馬上重連', () => {
+  const reopenedAfter = (code) => {
+    const p = fakeParts()
+    makeLink(p).start()
+    p.transport.onopen()
+    p.transport.onclose(code)
+    p.advance(LINK_DEFAULTS.replacedMs - 1)
+    return p.transport.opened > 1
+  }
+  assert.equal(reopenedAfter(4409), false)
+  assert.equal(reopenedAfter(1006), true)
+})

@@ -11,6 +11,7 @@ import { ROOM_ID_RE } from "./id_format.ts";
 export type SystemAlertDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
   ring: (topic: string) => Promise<void>;
+  afterPost?: (room: string, seq: number | null) => void;
 };
 
 const CODE_RE = /^[a-z_]{1,30}$/;
@@ -58,5 +59,7 @@ export async function handleSystemAlert(deps: SystemAlertDeps, node: string, raw
   if (typeof d.error === "string") return { status: STATUS[d.error] ?? 400, body: { error: STATUS[d.error] ? d.error : "bad_request" } };
   const topics = Array.isArray(d.bell_topics) ? d.bell_topics : [];
   for (const t of new Set(topics.filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await deps.ring(t);
-  return { status: 200, body: { ok: true, seq: typeof d.seq === "number" ? d.seq : null } };
+  const seq = typeof d.seq === "number" ? d.seq : null;
+  deps.afterPost?.(p.room, seq);
+  return { status: 200, body: { ok: true, seq } };
 }

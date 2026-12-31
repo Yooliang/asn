@@ -13,6 +13,7 @@ ASN 自己的程式碼**保留所有權利**（根目錄的 `LICENSE`，擁有�
 | 手繪人像（`@dicebear/notionists`） | 頭像圖案 | CC0 1.0 | 「Notionists by Zoish」。 |
 | 手繪人物（`@dicebear/open-peeps`） | 頭像圖案 | CC0 1.0 | 「Open Peeps by Pablo Stanley」（<https://www.openpeeps.com/>）。 |
 | 大耳卡通臉（`@dicebear/big-ears-neutral`） | 頭像圖案 | CC BY 4.0（需署名） | 改作自「Face Generator by The Visual Team, licensed under CC BY 4.0」。來源 <https://www.figma.com/community/file/986078800058673824>；授權 <https://creativecommons.org/licenses/by/4.0/>；App 內在頭像風格頁署名。 |
+| [jSquash](https://github.com/jamsinclair/jSquash) `@jsquash/webp` 1.5.0（內含 [libwebp](https://chromium.googlesource.com/webm/libwebp) 編譯成的 WebAssembly） | 瀏覽器自己不會輸出 webp 時（Safari、iPhone），傳照片改用它轉檔（建置時打包成 `ui/vendor/webp-encoder.mjs`，不放進倉庫） | jSquash 為 Apache-2.0；libwebp 為 BSD-3-Clause | Copyright (c) 2010, Google Inc.（授權全文在套件的 `codec/LICENSE.codec.md`） |
 | [LINE Front-end Framework（LIFF）SDK](https://developers.line.biz/en/docs/liff/) `@line/liff` 2.32.0（連同相依的 `@liff/*`） | LINE 裡的入口：初始化、登入、取 ID token（建置時只打包這幾個模組成 `ui/vendor/liff.mjs`，不放進倉庫） | 套件寫明「Using LIFF means you agree to the LINE Developers Agreement」 | 用 LIFF 就受 LINE Developers Agreement 約束（套件說明附的連結 <https://terms2.line.me/LINE_Developers_Agreement>）；不是開源授權。 |
 | [WezTerm](https://github.com/wez/wezterm) 20240203 | 隨電腦版安裝檔附帶（建置時放進 `src-tauri/resources/wezterm/`，不放進倉庫） | MIT | 安裝檔裡附上原授權文字 `LICENSE.md` 和來源說明 `SOURCE.txt`。 |
 | [xterm.js](https://xtermjs.org/) `@xterm/xterm` 5.5.0 | 在畫面裡看終端（建置時打包成 `ui/vendor/`） | MIT | |

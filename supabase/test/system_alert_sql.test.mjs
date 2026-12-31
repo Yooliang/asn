@@ -53,11 +53,9 @@ const T2 = 'bbbbbbbb-0000-0000-0000-000000000002'
 const P1 = 'phn7a1', W1 = 'wrk9b2', Q2 = 'qqq3c4', W3 = 'wrk3c3', W4 = 'wrk4d4', W5 = 'wrk5e5', W6 = 'wrk6f6'
 const A = `${W1}~財務`, B = `${W1}~管理`
 const PREFIX = '〔系統告警〕'
-const SENTENCE = '自動發佈的常駐程式沒有心跳，已視為停止運作'   // daemon_dead
+const SENTENCE = '自動發佈的常駐程式沒有心跳，已視為停止運作'
 
-async function boot({ mutate } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+const STUBS = `create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -65,18 +63,20 @@ async function boot({ mutate } = {}) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  let mutated = false
-  for (const f of files) {
-    let sql = read(f)
-    if (mutate && (f === MIG || f === MIG2 || f === MIG3)) {
-      const out = mutate(sql)
-      if (out !== sql) mutated = true
-      sql = out
-    }
-    await db.exec(sql)
-  }
-  if (mutate) assert.ok(mutated, '還原驗證的改動沒有套用到 migration（找不到要拿掉的那一段）')
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`
+const MUTABLE = [MIG, MIG2, MIG3], dumps = new Map()
+const buildDump = async upTo => {
+  const db = new PGlite()
+  try { await db.exec(STUBS); for (const f of files.slice(0, upTo)) await db.exec(read(f)); return await db.dumpDataDir('none') } finally { await db.close() }
+}
+const dumpAfter = upTo => dumps.get(upTo) ?? dumps.set(upTo, buildDump(upTo)).get(upTo)
+async function boot({ mutate } = {}) {
+  const outs = mutate ? MUTABLE.map(f => mutate(read(f))) : []
+  const hit = MUTABLE.filter((f, i) => outs[i] !== read(f))
+  if (mutate) assert.ok(hit.length > 0, '還原驗證的改動沒有套用到 migration（找不到要拿掉的那一段）')
+  const start = mutate ? files.indexOf(hit[0]) : files.length
+  const db = track(new PGlite({ loadDataDir: await dumpAfter(start) }))
+  for (const f of files.slice(start)) await db.exec(mutate && MUTABLE.includes(f) ? outs[MUTABLE.indexOf(f)] : read(f))
   const q = v => (v ? `'${v}'` : 'null')
   const node = (id, name, key, bell, tenant, owner, platform = 'windows', kind = null) => `('${id}', '${name}', '${key}', '${bell}', 'member', '${tenant}', ${q(owner)}, 'active', '${name}', ${q(platform)}, ${q(kind)})`
   await db.exec(`
@@ -497,3 +497,4 @@ for (const [name, scn, mutate] of mutants) {
     await assert.rejects(scn(db), undefined, '拿掉修正後情境還是通過，守門沒有作用')
   })
 }
+test('實跑：每個情境從快取還原資料庫，不逐支重跑 migration（#6781）', { skip }, () => assert.ok(dumps.size >= 1 && dumps.size <= MUTABLE.length + 1, String(dumps.size)))

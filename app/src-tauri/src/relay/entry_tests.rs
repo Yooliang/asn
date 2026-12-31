@@ -77,7 +77,7 @@ pub(crate) fn server(reply: &'static str, seen: Arc<std::sync::Mutex<Vec<String>
     url
 }
 
-pub(crate) const OK: &str = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"ok\":true}";
+pub(crate) const OK: &str = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 21\r\nconnection: close\r\n\r\n{\"ok\":true,\"id\":\"m1\"}";
 pub(crate) const CF_1027: &str = "HTTP/1.1 429 Too Many Requests\r\ncontent-type: text/plain\r\ncontent-length: 16\r\nconnection: close\r\n\r\nerror code: 1027";
 pub(crate) const BACKEND_429: &str = "HTTP/1.1 429 Too Many Requests\r\ncontent-type: application/json\r\ncontent-length: 24\r\nconnection: close\r\n\r\n{\"error\":\"rate_limited\"}";
 const BAD_GATEWAY: &str = "HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
@@ -225,7 +225,7 @@ async fn _4528_門鈴連不上主入口就記成走備援_下一輪連到備援�
         l.local_addr().unwrap().port()
     };
     let e = leaked_entry(&format!("http://127.0.0.1:{dead_port}"), &format!("http://127.0.0.1:{fallback_port}"));
-    let bell = tokio::spawn(crate::bell::run_channel_via(e, format!("ws://127.0.0.1:{dead_port}/realtime/v1/websocket?apikey=k"), "t".into(), false, None, std::future::pending(), |_| {}));
+    let bell = tokio::spawn(crate::bell::run_channel_via(e, Duration::from_secs(25), format!("ws://127.0.0.1:{dead_port}/realtime/v1/websocket?apikey=k"), "t".into(), false, None, std::future::pending(), |_| {}));
     let got = tokio::time::timeout(Duration::from_secs(6), fallback.accept()).await;
     bell.abort();
     assert!(got.is_ok(), "第二輪要連到備援主機");

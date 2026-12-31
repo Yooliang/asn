@@ -55,8 +55,9 @@ Deno.test("註冊：權杖格式不對不打資料庫；資料庫拒絕（非手
   }
   assertEquals((await handlePushAction({ rpc: m.rpc }, ME, "push_register", null as never)).status, 400);
   assertEquals(m.calls.length, 0);
-  const r = await handlePushAction({ rpc: mk({ asn_relay_push_register: { error: "bad_request" } }).rpc }, ME, "push_register", { token: TOK });
+  const r = await handlePushAction({ rpc: mk({ asn_relay_push_register: { data: { error: "bad_request" }, error: null } }).rpc }, ME, "push_register", { token: TOK });
   assertEquals(r.status, 400);
+  await captureLogs(async () => assertEquals((await handlePushAction({ rpc: mk({ asn_relay_push_register: { error: { code: "57014" } } }).rpc }, ME, "push_register", { token: TOK })).status, 500));
 });
 
 Deno.test("取消：只取消自己；資料庫錯誤回 internal，log 不含權杖", async () => {

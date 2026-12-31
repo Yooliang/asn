@@ -26,11 +26,9 @@ pub(super) fn live_session_in(directory: Option<&PartnerDirectory>, who: &Partne
     directory.and_then(|d| d.session_of(who)).ok_or_else(|| GONE.to_string())
 }
 
-/// 工作管理員的 Claude 視窗列補上夥伴代號（`partner_id`）：照列上的對話編號（`session_id`）向目錄問是哪一位。
-/// 問不到的列不帶這個欄位，畫面上那一列就沒有要代號的按鈕（例如「交接」），不改用名字找
 pub(super) fn add_partner_ids(out: &mut Value, by_session: &dyn Fn(&SessionId) -> Option<PartnerId>) {
     let Some(rows) = out.get_mut("rows").and_then(|r| r.as_array_mut()) else { return };
-    for r in rows.iter_mut().filter(|r| r.get("kind").and_then(|k| k.as_str()) == Some("claude")) {
+    for r in rows.iter_mut().filter(|r| matches!(r.get("kind").and_then(|k| k.as_str()), Some("claude" | "pi"))) {
         let who = r.get("session_id").and_then(|s| s.as_str()).and_then(|s| s.parse::<SessionId>().ok()).and_then(|s| by_session(&s));
         if let Some(id) = who {
             r["partner_id"] = Value::String(id.to_string());
@@ -74,21 +72,23 @@ mod tests {
     fn 工作管理員的列照對話編號補夥伴代號_同名各補各的() {
         let a: PartnerId = "p_0000000000000000000a".parse().unwrap();
         let b: PartnerId = "p_0000000000000000000b".parse().unwrap();
+        let c: PartnerId = "p_0000000000000000000c".parse().unwrap();
         let mut out = serde_json::json!({"rows": [
             {"kind": "claude", "name": "同名", "session_id": "sess-a"},
             {"kind": "claude", "name": "同名", "session_id": "sess-b"},
             {"kind": "claude", "name": "同名", "session_id": "sess-none"},
             {"kind": "claude", "name": "沒有對話編號"},
-            {"kind": "pi", "name": "同名", "session_id": "sess-a"},
+            {"kind": "pi", "name": "同名", "session_id": "sess-pi"},
+            {"kind": "terminal", "name": "同名", "session_id": "sess-a"},
         ]});
         add_partner_ids(&mut out, &|s| match s.to_string().as_str() {
             "sess-a" => Some(a.clone()),
             "sess-b" => Some(b.clone()),
+            "sess-pi" => Some(c.clone()),
             _ => None,
         });
         let ids: Vec<Option<&str>> = out["rows"].as_array().unwrap().iter().map(|r| r["partner_id"].as_str()).collect();
-        assert_eq!(ids, vec![Some("p_0000000000000000000a"), Some("p_0000000000000000000b"), None, None, None]);
-        // 沒有 rows 欄位（整張清單讀不到）：什麼都不動，不當掉
+        assert_eq!(ids, vec![Some("p_0000000000000000000a"), Some("p_0000000000000000000b"), None, None, Some("p_0000000000000000000c"), None]);
         let mut empty = serde_json::json!({"known": []});
         add_partner_ids(&mut empty, &|_| None);
         assert_eq!(empty, serde_json::json!({"known": []}));

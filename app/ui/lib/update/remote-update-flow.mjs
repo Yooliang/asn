@@ -1,40 +1,85 @@
-// 遠端更新的送出與輪詢：電腦的名單視窗在用，其他畫面要放「更新」鈕時沿用這一份。不碰 DOM 與 Tauri：指令、時鐘、計時器都從外面傳入。
-// mine＝{ value }（本人帳號下的設備與請求狀態）、errs＝節點 → 送出失敗的白話；isHidden()＝現在沒人在看（沒有進行中的更新就不排下一次）
-import { mineFromStatus, nextPollMs } from './remote-update.mjs'
+import { ACTIVE_POLL_MS, IDLE_POLL_MS, mineFromStatus, nextPollMs } from './remote-update.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
-export function createRemoteUpdateFlow({ mine, errs, api, errorText, isHidden, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id) }) {
-  let timer = null, requestedAt = 0, seq = 0
-  const hold = new Map()   // 節點 → 序號比它小的查詢（送出中、或送完之前發的）改不了那一台，免得蓋掉「已送出」（#3009）
-  const refresh = async () => {
-    const at = ++seq
-    try {
-      const next = mineFromStatus(await api.remoteStatus())
-      for (const [node, until] of hold) if (at < until) next[node] = mine.value[node]
-      mine.value = next
-    } catch { /* 沒登入、後台還沒部署或連不上：保持上一次的狀態（原文由指令出口寫進記錄） */ }
+const ASK_AGAIN_MS = 30_000
+const markOf = u => `${u?.state ?? ''}\n${u?.detail ?? ''}`
+
+export function createRemoteUpdateFlow({ mine, errs, unread = { value: false }, pace = null, api, errorText, isHidden, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id), log = (...a) => console.warn(...a) }) {
+  let timer = null, requestedAt = 0, seq = 0, readAt = -Infinity, tells = false
+  const hold = new Map(), errAt = new Map()
+  const dropOldErrs = (next, at) => {
+    for (const node of Object.keys(errs)) {
+      if (!errs[node] || at < (hold.get(node) ?? 0)) continue
+      const now = markOf(next[node])
+      if (!errAt.has(node)) errAt.set(node, now)
+      else if (errAt.get(node) !== now) errs[node] = ''
+    }
   }
-  // setTimeout 迴圈，間隔由 nextPollMs 決定（#2161 F1）；一個 timer 不疊加
+  const refresh = async () => {
+    const at = ++seq, live = pace?.resuming() === true
+    try {
+      const got = await api.remoteStatus()
+      const next = mineFromStatus(got)
+      if (at === seq) { unread.value = false; tells = live && got?.tells === true; readAt = now() }
+      for (const [node, until] of hold) if (at < until) next[node] = mine.value[node]
+      for (const [node, u] of Object.entries(next)) {
+        const was = mine.value[node]
+        if (u?.state === 'failed' && u.detail && !(was?.state === 'failed' && was.detail === u.detail)) log('[ASN]', `別台更新沒有成功：${u.detail}`)
+      }
+      dropOldErrs(next, at)
+      mine.value = next
+    } catch (e) {
+      if (at === seq) unread.value = true
+      log('[ASN]', `remote update status unreadable: ${e?.message ?? e}`)
+    }
+  }
+  const pollMs = () => nextPollMs(mine.value, { hidden: isHidden(), requestedAt, now: now() })
+  const told = () => pace?.resuming() === true && tells && !unread.value && pollMs() !== ACTIVE_POLL_MS && sinceMs(readAt, now()) < pace.floor(IDLE_POLL_MS)
   const schedule = () => {
     if (timer !== null) { clearTimer(timer); timer = null }
-    const ms = nextPollMs(mine.value, { hidden: isHidden(), requestedAt, now: now() })
+    const ms = pollMs()
     if (ms == null) return
-    timer = setTimer(async () => { timer = null; await refresh(); schedule() }, ms)
+    timer = setTimer(async () => { timer = null; if (!told()) await refresh(); schedule() }, ms)
   }
   const request = async node => {
     const state = mine.value[node]?.state
     if (state === 'pending' || state === 'taken') return
+    const before = mine.value[node] ?? null
     errs[node] = ''
+    errAt.delete(node)
     requestedAt = now()
-    schedule()   // 馬上用 15 秒重排（舊 timer 先清掉）
-    mine.value = { ...mine.value, [node]: { state: 'pending', detail: '' } }   // 先顯示「已送出」，失敗再還原
+    schedule()
+    mine.value = { ...mine.value, [node]: { state: 'pending', detail: '' } }
     hold.set(node, Infinity)
     try { await api.remoteRequest(node) } catch (e) {
-      mine.value = { ...mine.value, [node]: null }
+      mine.value = { ...mine.value, [node]: before }
       errs[node] = errorText(e)
     }
     hold.set(node, ++seq)
     await refresh()
     schedule()
   }
-  return { refresh, schedule, request }
+  const asked = new Map()
+  const owns = async node => {
+    if (!Object.hasOwn(mine.value, node) && sinceMs(asked.get(node) ?? -Infinity, now()) >= ASK_AGAIN_MS) {
+      asked.set(node, now())
+      await refresh()
+    }
+    return Object.hasOwn(mine.value, node)
+  }
+  const state = () => ({ mine: mine.value, errs, unread: unread.value })
+  const look = async ({ again = false } = {}) => { if (!(again && told())) await refresh(); schedule() }
+  return { refresh, schedule, request, owns, state, look, idle: schedule }
+}
+
+export function remoteUpdatesFrom({ state, send, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id) }) {
+  let timer = null
+  const idle = () => { if (timer !== null) { clearTimer(timer); timer = null } }
+  const ask = op => {
+    idle()
+    send(op)
+    timer = setTimer(() => ask({ ...op, again: true }), IDLE_POLL_MS)
+  }
+  const look = () => ask({ op: 'remote-update-look' })
+  return { state: () => state() ?? { mine: {}, errs: {}, unread: false }, look, idle, request: node => send({ op: 'remote-update', node }) }
 }

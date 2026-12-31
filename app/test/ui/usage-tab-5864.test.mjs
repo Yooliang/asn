@@ -29,6 +29,16 @@ const page = async (props, run) => {
 }
 const acts = m => (m.emitted('act') ?? []).map(a => a[0])
 
+test('用量頁把借用前一版價格的模型寫出來', async () => {
+  const st = state()
+  st.usage = { ...usage, data: { ...usage.data, borrowed: '先用同系列前一版的價格估：claude-opus-5-9' } }
+  await page({ st, dev: 'H', layout: 'split', caps: capsDesktop }, async m => {
+    await m.trigger(m.find('.dv-usage-tab'), 'click')
+    await settle(m)
+    assert.ok(m.container.textContent.includes('先用同系列前一版的價格估：claude-opus-5-9'))
+  })
+})
+
 for (const layout of ['split', 'stack']) {
   test(`#5864 ${layout}：這台自己的設備頁，「用量」分頁在「授權」右邊；按下去換成用量內容並重讀一次，詳情收起來`, async () => {
     await page({ dev: 'H', layout, caps: capsDesktop }, async m => {

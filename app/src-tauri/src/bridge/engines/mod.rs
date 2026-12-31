@@ -1,11 +1,8 @@
-//! 內建橋的其他引擎（第五段）：ACP 背景工作者（Gemini 等）與 Codex 視窗。設計見 docs/design/BRIDGE-ENGINES.md。
-//! 轉接器介面：列名單、轉交一封信、
-//! 非同步回報「已轉交／失敗／回覆」。Claude 引擎仍走原本的收發室 worker（worker.rs），不在這裡。
-//! 所有引擎的子程序都是無視窗、乾淨環境（ACP 用白名單、Codex 用過濾清單），PID 記進 engine.pids，ASN 結束或下次啟動時只關記下的 PID。
 pub mod acp;
-pub mod aegis;
+pub mod service;
 pub mod acp_admin;
 pub mod acp_agy;
+pub mod acp_aside;
 pub mod acp_approvals;
 pub mod acp_client;
 pub mod acp_config;
@@ -16,14 +13,15 @@ pub mod acp_renames;
 pub mod acp_sensitive;
 pub mod acp_worker;
 pub mod codex;
-// Codex 視窗的關閉與切換模型（#235，未實機驗證）；選單接線由 partner_ops 接上前先允許未使用
 #[allow(dead_code)]
 pub mod codex_ops;
-pub mod codex_state;
+pub mod codex_state; pub mod codex_lock; pub mod codex_shared;
 pub mod grok_adopt;
 pub mod mail_notes;
 pub mod partner_queue;
 pub mod pi;
+mod pi_fail;
+pub mod pi_letters;
 #[allow(dead_code)]
 pub mod pi_control;
 #[allow(dead_code)]
@@ -32,9 +30,13 @@ pub mod pi_args;
 pub mod rpc;
 #[cfg(test)]
 mod golden;
+#[cfg(test)]
+mod claude_state_4487_tests;
 
+use super::attach_ready::{AttachReady, Lines, Turn};
 use super::roster::Window;
 use crate::hex_lower::hex_of;
+use crate::partner::id::PartnerId;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -44,8 +46,30 @@ use tokio::sync::mpsc;
 
 pub type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-pub fn state_source_of(engine: &str) -> Option<&'static str> {
-    (engine == codex::ENGINE_ID).then_some(codex::STATE_SOURCE)
+pub const CLAUDE_PLUGIN_SOURCE: &str = "claude-plugin";
+pub const CLAUDE_SESSION_SOURCE: &str = "claude-session";
+
+pub fn state_source_of(w: &Window) -> Option<&'static str> {
+    match w.engine.as_str() {
+        codex::ENGINE_ID => Some(codex::STATE_SOURCE),
+        "claude" if w.pid != 0 => Some(if w.mod_loaded { CLAUDE_PLUGIN_SOURCE } else { CLAUDE_SESSION_SOURCE }),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    Paused,
+    Closed,
+}
+
+impl Hold {
+    pub fn why(self) -> &'static str {
+        match self {
+            Hold::Paused => "它的視窗被按過中斷，要有人在那個視窗送出一句話，才會接著處理。",
+            Hold::Closed => "它的視窗關掉了，下次打開時才會接著處理。",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -55,19 +79,30 @@ pub enum EngineEvent {
     UpstreamFail { id: String, reason: String, retryable: bool },
     TurnOk { worker: String, id: String },
     Reply { from: String, text: String, mail_id: Option<String> },
+    Later { from: String, id: String, text: String },
+    Timer { task: String, asked_by: Option<String> },
+    Background { id: String, on: bool },
     RosterChanged(&'static str),
     RosterRefreshed,
     Replied(String),
+    Held(String, Hold),
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LetterSeen {
+    Queued,
+    Entered { ran: bool },
+    Over,
+    Cut,
 }
 pub type EventTx = mpsc::UnboundedSender<EngineEvent>;
 
-/// 引擎要主動寄的信（授權詢問、登入通知）
 #[derive(Clone, Debug)]
 pub struct Notice {
     pub to_node: String,
     pub to_agent: Option<String>,
     pub body: String,
     pub from_agent: String,
+    pub lost: Arc<tokio::sync::Notify>,
 }
 pub type Notifier = Arc<dyn Fn(Notice) + Send + Sync>;
 
@@ -81,21 +116,27 @@ pub struct KeylessList {
     pub same_name: Vec<String>,
 }
 
-/// 引擎不支援補編號時 [`Engine::fill_keyless`] 回的記號（引擎集合看到它就略過這個引擎）
 const FILL_UNSUPPORTED: &str = "這類夥伴不能補設定";
 
-/// 一個引擎。deliver 同步失敗＝引擎沒起來（核心把信留在 inbox 不 ack）；其餘結果經事件通道非同步回來
 pub trait Engine: Send + Sync {
     fn id(&self) -> &'static str;
-    /// 目前視窗名單；None＝這次讀不到（沿用上次的）
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>>;
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String>;
-    /// 在 tokio 執行環境裡呼叫：啟動長駐的工作者／偵測
+    fn deliver_followed(&self, _id: &str, _to: &str, _text: &str) -> Option<Result<(String, u32), String>> {
+        None
+    }
+    fn letter_seen(&self, _sid: &str, _id: &str) -> Option<LetterSeen> {
+        None
+    }
+    fn reads_frame(&self, _sid: &str) -> bool {
+        true
+    }
+    fn failed_provider(&self, _sid: &str) -> Option<String> {
+        None
+    }
     fn start(&self);
     fn stop(&self);
-    /// 橋的定時檢查（每幾秒一次）呼叫：引擎順手處理自己的待辦（ACP：消化「開新夥伴」寫下的背景工作者請求）。預設什麼都不做
     fn poll(&self) {}
-    /// 缺固定編號鍵、沒載入的舊筆（只有 ACP 有，#2479）：只給主畫面的提示，不進名單
     fn keyless(&self) -> KeylessList {
         KeylessList::default()
     }
@@ -127,11 +168,18 @@ pub trait Engine: Send + Sync {
     fn default_window(&self) -> Option<String> {
         None
     }
-    /// 收件名在名單上找不到時，這個引擎要寄回的說明（核心只在「僅引擎」模式採用；Aegis 沿用 Node 版文字）；None＝用核心的「找不到」
+    fn window_pids(&self) -> Vec<u32> {
+        vec![]
+    }
+    fn service_pids(&self) -> Vec<u32> {
+        vec![]
+    }
     fn unreachable_reply(&self, _name: &str) -> Option<String> {
         None
     }
-    /// 沒指定收件人、又沒有可用的預設視窗時，這個引擎要寄回的說明（只在「僅引擎」模式採用）；None＝交給本人
+    fn down_reply(&self, _asked: &str) -> Option<String> {
+        None
+    }
     fn unaddressed_reply(&self) -> Option<String> {
         None
     }
@@ -269,6 +317,8 @@ pub struct EngineSet {
     engines: Vec<Arc<dyn Engine>>,
     cache: Mutex<HashMap<&'static str, Vec<Window>>>,
     events: EventTx,
+    files: Mutex<Option<AttachReady>>,
+    lines: Lines,
 }
 
 fn signature(ws: &[Window]) -> Vec<(String, String, Option<String>, String)> {
@@ -277,9 +327,8 @@ fn signature(ws: &[Window]) -> Vec<(String, String, Option<String>, String)> {
 
 impl EngineSet {
     pub fn new(engines: Vec<Arc<dyn Engine>>, events: EventTx) -> Arc<EngineSet> {
-        Arc::new(EngineSet { engines, cache: Mutex::new(HashMap::new()), events })
+        Arc::new(EngineSet { engines, cache: Mutex::new(HashMap::new()), events, files: Mutex::new(None), lines: Lines::default() })
     }
-    /// 有沒有載入這個引擎（例如 "pi"）
     pub fn has(&self, id: &str) -> bool {
         self.engines.iter().any(|e| e.id() == id)
     }
@@ -317,7 +366,12 @@ impl EngineSet {
         }
         changed
     }
-    /// 定時檢查：各引擎處理自己的待辦
+    pub fn reads_frame(&self, engine: &str, sid: &str) -> bool {
+        self.engines.iter().find(|e| e.id() == engine).is_none_or(|e| e.reads_frame(sid))
+    }
+    pub fn failed_provider(&self, engine: &str, sid: &str) -> Option<String> {
+        self.engines.iter().find(|e| e.id() == engine).and_then(|e| e.failed_provider(sid))
+    }
     pub fn poll(&self) {
         for e in &self.engines {
             e.poll();
@@ -326,6 +380,12 @@ impl EngineSet {
     /// 這個引擎代號的信是不是「寄回成功才 ack」
     pub fn ack_after_reply(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.ack_after_reply())
+    }
+    pub fn window_pids(&self) -> Vec<u32> {
+        self.engines.iter().flat_map(|e| e.window_pids()).collect()
+    }
+    pub fn service_pids(&self) -> Vec<u32> {
+        self.engines.iter().flat_map(|e| e.service_pids()).collect()
     }
     pub fn always_replies(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.always_replies())
@@ -338,6 +398,9 @@ impl EngineSet {
     }
     pub fn unreachable_reply(&self, name: &str) -> Option<String> {
         self.engines.iter().find_map(|e| e.unreachable_reply(name))
+    }
+    pub fn down_reply(&self, asked: &str) -> Option<String> {
+        self.engines.iter().find_map(|e| e.down_reply(asked))
     }
     pub fn unaddressed_reply(&self) -> Option<String> {
         self.engines.iter().find_map(|e| e.unaddressed_reply())
@@ -378,16 +441,49 @@ impl EngineSet {
     pub fn has_result(&self) -> bool {
         !self.cache.lock().unwrap().is_empty()
     }
-    /// 所有引擎最近一次的名單（依引擎載入順序）
     pub fn windows(&self) -> Vec<Window> {
-        let g = self.cache.lock().unwrap();
-        self.engines.iter().flat_map(|e| g.get(e.id()).cloned().unwrap_or_default()).collect()
+        let mut list: Vec<Window> = {
+            let g = self.cache.lock().unwrap();
+            self.engines.iter().flat_map(|e| g.get(e.id()).cloned().unwrap_or_default()).collect()
+        };
+        super::own_windows::keep_windows(&mut list);
+        list
     }
-    pub fn deliver(&self, engine: &str, id: &str, to: &str, text: &str) -> Result<(), String> {
+    pub fn deliver(&self, engine: &str, at: &PartnerId, id: &str, to: &str, text: &str) -> Result<(), String> {
         match self.engines.iter().find(|e| e.id() == engine) {
-            Some(e) => e.deliver(id, to, text),
+            Some(e) => {
+                let Some((files, mut turn)) = self.files_for(engine, at, text) else { return e.deliver(id, to, text) };
+                let (e, events, id, to, text) = (e.clone(), self.events.clone(), id.to_string(), to.to_string(), text.to_string());
+                crate::rt::spawn(async move {
+                    let text = files.fill(text).await;
+                    turn.come().await;
+                    if let Err(why) = e.deliver(&id, &to, &text) {
+                        if events.send(EngineEvent::Fail(id, why)).is_err() {
+                            (files.log)("附件下載好了，但收發室已經停止，這封等下次啟動再送".into());
+                        }
+                    }
+                });
+                Ok(())
+            }
             None => Err(format!("沒有載入「{engine}」引擎")),
         }
+    }
+    pub fn set_files(&self, f: AttachReady) {
+        *self.files.lock().unwrap() = Some(f);
+    }
+    fn files_for(&self, engine: &str, at: &PartnerId, text: &str) -> Option<(AttachReady, Turn)> {
+        let files = matches!(engine, "codex" | "acp").then(|| self.files.lock().unwrap().clone())??;
+        let turn = self.lines.join(at, files.wanted(text))?;
+        Some((files, turn))
+    }
+    pub fn deliver_followed(&self, engine: &str, at: &PartnerId, id: &str, to: &str, text: &str) -> Result<Option<(String, u32)>, String> {
+        match self.engines.iter().find(|e| e.id() == engine).and_then(|e| e.deliver_followed(id, to, text)) {
+            Some(followed) => followed.map(Some),
+            None => self.deliver(engine, at, id, to, text).map(|()| None),
+        }
+    }
+    pub fn letter_seen(&self, sid: &str, id: &str) -> Option<LetterSeen> {
+        self.engines.iter().find_map(|e| e.letter_seen(sid, id))
     }
     pub fn spawn_refresher(self: &Arc<Self>, every_ms: u64) -> crate::rt::JoinHandle<()> {
         let me = self.clone();
@@ -402,12 +498,10 @@ impl EngineSet {
     }
 }
 
-/// 要載入哪些引擎：ASN_ENGINES（舊名 IRORI_ENGINES；逗號分隔，acp／codex；claude 一律載入）有設就照它，沒設就自動：
-/// 有 agents.json 載 acp、有 ~/.codex 資料夾載 codex
-pub fn selected(spec: Option<&str>, agents_file: &Path, codex_home: &Path) -> (bool, bool) {
+pub fn selected(spec: Option<&str>, agents_file: &Path) -> (bool, bool) {
     match spec.map(|s| s.split(',').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect::<Vec<_>>()) {
         Some(list) => (list.iter().any(|x| x == "acp"), list.iter().any(|x| x == "codex")),
-        None => (agents_file.is_file(), codex_home.is_dir()),
+        None => (agents_file.is_file(), true),
     }
 }
 
@@ -449,16 +543,12 @@ pub fn pi_unregistered_detail(pi_loaded: bool) -> &'static str {
 pub const PI_DISABLED: &str = "這台的設定把 pi 關掉了，收不到信、不能改名";
 pub const PI_NOT_REGISTERED: &str = "這個 pi 沒有接上 ASN：沒裝 ASN 的 pi 擴充，或 pi 版本和擴充不相容";
 
-/// 依設定建引擎集合；沒有任何非 Claude 引擎回 None
 pub fn build(ctx: &EngineCtx, spec: Option<&str>) -> Option<Arc<EngineSet>> {
-    let home = codex::codex_home(&ctx.env, &ctx.home);
-    let (want_acp, want_codex) = selected(spec, &ctx.agents_file, &home);
+    let (want_acp, want_codex) = selected(spec, &ctx.agents_file);
     let mut v: Vec<Arc<dyn Engine>> = vec![];
-    // aegis 不自動載入：一定要 ASN_ENGINES 明寫
-    if spec.is_some_and(|s| s.split(',').any(|x| x.trim().eq_ignore_ascii_case("aegis"))) {
-        v.push(Arc::new(aegis::AegisEngine::new(ctx.clone())));
+    for cfg in service::configured(&ctx.env, spec) {
+        v.push(Arc::new(service::ServiceEngine::new(ctx.clone(), cfg)));
     }
-    // 內建橋自己要能消化「開新夥伴」寫下的背景工作者請求（partner-queue.jsonl），所以沒設 ASN_ENGINES 時 acp 一律載入（沒有 agents.json 也一樣）
     if want_acp || spec.is_none() {
         v.push(Arc::new(acp::AcpEngine::new(ctx.clone(), None)));
     }
@@ -554,18 +644,15 @@ mod tests {
     #[test]
     fn 選引擎_有設就照它_沒設就自動() {
         let d = tempfile::tempdir().unwrap();
-        let (f, h) = (d.path().join("agents.json"), d.path().join(".codex"));
-        assert_eq!(selected(None, &f, &h), (false, false));
+        let f = d.path().join("agents.json");
+        assert_eq!(selected(None, &f), (false, true), "還沒裝 Codex 也載入：之後裝好才接得上");
         std::fs::write(&f, "{}").unwrap();
-        std::fs::create_dir_all(&h).unwrap();
-        assert_eq!(selected(None, &f, &h), (true, true));
-        assert_eq!(selected(Some("claude"), &f, &h), (false, false), "ASN_ENGINES=claude 關掉其他引擎");
-        assert_eq!(selected(Some("claude, ACP"), &f, &h), (true, false));
-        assert_eq!(selected(Some("codex"), &f, &h), (false, true));
+        assert_eq!(selected(None, &f), (true, true));
+        assert_eq!(selected(Some("claude"), &f), (false, false), "ASN_ENGINES=claude 關掉其他引擎");
+        assert_eq!(selected(Some("claude, ACP"), &f), (true, false));
+        assert_eq!(selected(Some("codex"), &f), (false, true));
     }
 
-    /// 守門：引擎開的每個子程序都先清掉環境（再套用過濾後的），不然呼叫端身上的金鑰會一路傳進 Gemini／Codex。
-    /// 本檔（有測試字串）不掃自己。
     #[test]
     fn 守門_引擎的每個子程序都先清環境_acp_用白名單_codex_用過濾清單() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("bridge").join("engines");

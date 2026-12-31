@@ -7,8 +7,10 @@ import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { withDeviceBuddies } from '../../ui/lib/device/device-buddies.mjs'
 import { narrowPanelProps } from '../../ui/lib/roster/narrow-settings.mjs'
 import { acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
-import { asSettingsView, normalizeList } from '../../ui/lib/mobile/mobile-known-peers.mjs'
+import { asSettingsView, normalizeList, phoneKnownDevices } from '../../ui/lib/mobile/mobile-known-peers.mjs'
 import { fid } from '../fake-relay.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { transportsFor } from '../../ui/shells/transports.mjs'
 
 const NOW = Date.parse('2026-12-01T12:00:00+08:00')
 const settle = async (m, n = 4) => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -64,11 +66,8 @@ test('#4851 窄版：被擋下那台的詳情有「重新認這台」鈕', async
 
 test('#4851 樞紐在手機上讀認得的電腦、忘記、重新記住都走手機那一支（要本人確認），不是電腦版的出口', () => {
   const src = fs.readFileSync(new URL('../../ui/pages/list/launch-state.mjs', import.meta.url), 'utf8')
-  assert.match(src, /if \(isPhone\) return refreshPhoneKnown\(\)/)
-  assert.match(src, /knownPeers\.list\(/)
-  assert.match(src, /asSettingsView\(peers, forgotten\)/)
-  assert.match(src, /if \(isPhone\) await knownPeers\.forget\(node\); else await knownDeviceApi\.forget\(node\)/)
-  assert.match(src, /if \(isPhone\) await knownPeers\.restore\(node\); else await knownDeviceApi\.restore\(node\)/)
+  for (const name of ['list', 'forget', 'restore']) assert.ok(src.includes(`await knownDevicesApi.${name}(`), name)
+  assert.equal(transportsFor(capsAndroid).knownDevices, phoneKnownDevices)
 })
 
 test('#4851 手機的紀錄轉成設定頁用的樣子：保留確認狀態與擋下旗標，電腦版專用的欄位補空，忘記清單照帶', () => {

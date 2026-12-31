@@ -6,9 +6,10 @@ import { isMainScript, repoRoot } from '../build/lib/root.mjs'
 import { GENERIC_FORBIDDEN } from '../build/lib/scan-names.mjs'
 import { buildSite, readWithRef } from '../build/lib/site-build.mjs'
 import { assertAllCollected, collectUiTemplates, loadVueTools, TEMPLATE_FILE, templatesScript, uncollectedLiterals } from '../build/lib/precompile-templates.mjs'
-import { LIFF_VENDOR_FILE } from '../build/lib/vendor-files.mjs'
+import { LIFF_VENDOR_FILE, WEBP_ENCODER_FILE } from '../build/lib/vendor-files.mjs'
 import { WEB_CONFIG_FILE, webConfigSource } from '../build/lib/web-config.mjs'
 import { ANON_KEY, RELAY_URL } from '../shared/backend-config.mjs'
+import { insertWebBootFail, WEB_BOOT_FAIL_FILES } from '../app/ui/lib/web/web-boot-fail-tag.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const DIST = path.join(here, 'dist')
@@ -62,7 +63,7 @@ export const preparePage = html => {
   const head = /<head[^>]*>/i.exec(html)
   if (!head) throw new Error('liff.html 沒有 head')
   const at = head.index + head[0].length
-  return `${html.slice(0, at)}\n${LIFF_BASE_TAG}${html.slice(at)}`.replace(VUE_TAG, `${VUE_TAG}\n${TEMPLATES_TAG}`)
+  return insertWebBootFail(`${html.slice(0, at)}\n${LIFF_BASE_TAG}${html.slice(at)}`.replace(VUE_TAG, `${VUE_TAG}\n${TEMPLATES_TAG}`))
 }
 
 export const liffConfigSource = liffId => `export const LIFF_ID = ${JSON.stringify(LIFF_ID_RE.test(liffId ?? '') ? liffId : '')}\n`
@@ -77,12 +78,12 @@ export const buildLiff = async ({ repo = repoRoot, out = DIST, ref = '', prep = 
     const { compiler, runtimeFile } = loadVueTools(repo)
     const { templates, failed } = collectUiTemplates({ ui, repo })
     assertAllCollected({ missing: uncollectedLiterals({ ui, templates }), failed })
-    for (const rel of [...modules, ...pageAssets(ui)]) writeFileDeep(path.join(built, rel), fs.readFileSync(path.join(ui, rel)))
+    for (const rel of [...modules, ...pageAssets(ui), ...WEB_BOOT_FAIL_FILES]) writeFileDeep(path.join(built, rel), fs.readFileSync(path.join(ui, rel)))
     writeFileDeep(path.join(built, LIFF_PAGE), preparePage(fs.readFileSync(path.join(ui, LIFF_PAGE), 'utf8')))
     writeFileDeep(path.join(built, TEMPLATE_FILE), templatesScript({ compiler, templates }))
     writeFileDeep(path.join(built, VUE_FILE), fs.readFileSync(runtimeFile))
     writeFileDeep(path.join(built, 'vendor', LIFF_CONFIG_FILE), liffConfigSource(liffId))
-    writeFileDeep(path.join(built, 'vendor', LIFF_VENDOR_FILE), fs.readFileSync(path.join(ui, 'vendor', LIFF_VENDOR_FILE)))
+    for (const name of [LIFF_VENDOR_FILE, WEBP_ENCODER_FILE]) writeFileDeep(path.join(built, 'vendor', name), fs.readFileSync(path.join(ui, 'vendor', name)))
     writeFileDeep(path.join(built, 'vendor', WEB_CONFIG_FILE), webConfigSource({ relayUrl: RELAY_URL, anonKey: ANON_KEY, version: JSON.parse(fs.readFileSync(path.join(staging, 'app', 'package.json'), 'utf8')).version }))
     log(`LINE 入口：收了 ${modules.length} 個模組，預先編譯 ${templates.length} 份樣板`)
     return { modules: modules.length, templates: templates.length }

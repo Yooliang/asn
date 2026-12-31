@@ -5,6 +5,7 @@ import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { sanitizeClaudeMod } from '../functions/_shared/claude_mod.ts'
 
 const mig = fs.readFileSync(new URL('../migrations/20261023090000_mod_status.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -29,20 +30,41 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', can_invite boolean default true, can_roster boolean default true,
       name text, kind text, machine text, avatar text, avatar_updated_at timestamptz, last_seen_at timestamptz default now());
     create table relay.roster(node text, name text, status text, cwd_label text, detail text, engine text, context_pct smallint, seen_at timestamptz default now(), primary key (node, name));
     create table relay.asn_presence(node text, window_name text, version text, status text, psm text, updated_at timestamptz default now());
     create table relay.partners(node text, current_name text, partner_id text);
     create table relay.partner_archives(tenant_id uuid, key text);
-    insert into relay.nodes(id, tenant_id, name) values ('H', '${T1}', '家用機'), ('W', '${T1}', '工作機');`)
-  await db.exec(mig)
+    insert into relay.nodes(id, tenant_id, name) values ('H', '${T1}', '家用機'), ('W', '${T1}', '工作機');`]
+  steps.push(mig)
+  const db = track(await PGlite.after(steps))
   return db
 }
 const setMod = async (db, node, m) => (await db.query('select public.asn_relay_set_claude_mod($1, $2::jsonb) r', [node, JSON.stringify(m)])).rows[0].r
 const list = async db => (await db.query('select public.asn_relay_list($1) r', [T1])).rows[0].r
+
+test('實跑（pglite）：電腦的四種回報經 relay 整理後交給資料庫函式都收下（#8006）', { skip }, async () => {
+  const db = await setup()
+  const reports = [
+    [{ state: 'installed', version: '0.4.2' }, { state: 'installed', version: '0.4.2' }],
+    [{ state: 'installed' }, { state: 'installed' }],
+    [{ state: 'no_claude' }, { state: 'no_claude' }],
+    [{ state: 'removed' }, { state: 'removed' }],
+    [{ state: 'failed', reason: '安裝外掛失敗：網路不通' }, { state: 'failed', reason: '安裝外掛失敗：網路不通' }],
+    [{ state: 'update_failed', reason: '更新外掛失敗：磁碟滿了' }, { state: 'update_failed', reason: '更新外掛失敗：磁碟滿了' }],
+    [{ state: 'checking', version: '', reason: '  ' }, { state: 'checking' }],
+  ]
+  for (const [report, stored] of reports) {
+    const cm = sanitizeClaudeMod(report)
+    assert.ok(cm, JSON.stringify(report))
+    assert.deepEqual(await setMod(db, 'H', cm), { ok: true }, JSON.stringify(report))
+    const { updated_at, ...got } = (await list(db)).find(n => n.id === 'H').claude_mod
+    assert.ok(updated_at)
+    assert.deepEqual(got, stored, JSON.stringify(report))
+  }
+})
 
 test('實跑（pglite）：set_claude_mod 驗格式、只動自己節點，list 帶出', { skip }, async () => {
   const db = await setup()

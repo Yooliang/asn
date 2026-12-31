@@ -41,11 +41,19 @@ test('#4401 設定值清單的網頁欄：「無（未做）」要寫真正的�
 
 test('#4401 網頁欄寫「回不支援」的指令，確實在網頁指令表的「不支援」那一張', () => {
   const named = new Set()
-  for (const { web } of webCells()) for (const m of web.matchAll(/`([a-z][a-z0-9_]*)`[^`]*?網頁回不支援/g)) named.add(m[1])
-  for (const m of DOC.matchAll(/`([a-z][a-z0-9_]*)`(?:、`([a-z][a-z0-9_]*)`)?[^|\n]{0,12}網頁回不支援/g)) { named.add(m[1]); if (m[2]) named.add(m[2]) }
+  for (const { web } of webCells()) for (const m of web.matchAll(/`([a-z][a-z0-9_]*\*?)`[^`]*?網頁回不支援/g)) named.add(m[1])
+  for (const m of DOC.matchAll(/`([a-z][a-z0-9_]*\*?)`(?:、`([a-z][a-z0-9_]*\*?)`)?[^|\n]{0,12}網頁回不支援/g)) { named.add(m[1]); if (m[2]) named.add(m[2]) }
   assert.ok(named.size >= 8, `只找到 ${named.size} 個`)
-  for (const cmd of named) {
-    if (cmd.endsWith('_')) continue
+  const wild = [...named].filter(cmd => cmd.endsWith('*'))
+  assert.ok(wild.length > 0, '一個萬用字元寫法都沒讀到')
+  const known = [...WEB_SUPPORTED_COMMANDS, ...WEB_UNSUPPORTED_COMMANDS]
+  const expand = cmd => {
+    if (!wild.includes(cmd)) return [cmd]
+    const hits = known.filter(c => c.startsWith(cmd.slice(0, -1)))
+    assert.ok(hits.length > 0, `${cmd} 在網頁指令表對不到任何指令`)
+    return hits
+  }
+  for (const cmd of [...named].flatMap(expand)) {
     assert.ok(!WEB_SUPPORTED_COMMANDS.includes(cmd), `${cmd} 網頁其實支援，網頁欄寫錯了`)
     assert.ok(WEB_UNSUPPORTED_COMMANDS.includes(cmd), `${cmd} 不在網頁指令表的不支援那一張`)
   }

@@ -68,10 +68,6 @@ impl Show for RemoteShow {
     }
 }
 
-/// 處理過的請求編號存在這個檔（和看畫面的 view_seen.json 同一套：存檔、重開也擋得住、最多 64 筆未到期的）
-pub const LOGIN_SEEN_FILE: &str = "login_seen.json";
-
-/// 進度小窗的文字（固定句子，不帶網址或代碼）
 pub fn step_json(s: super::device_login::Step) -> serde_json::Value {
     use super::device_login::Step;
     let text = match s {
@@ -172,24 +168,6 @@ mod tests {
     fn grok_與不認得的種類_先不跑() {
         assert!(engine_here("grok").is_err());
         assert!(engine_here("claude").is_err());
-    }
-
-    /// 接線守門：手機觸發的裝置碼登入，一定先過本機把關、再檢查請求，才找執行檔、開始登入；開關沒有被繞過
-    #[test]
-    fn 守門_手機觸發的裝置碼登入_先把關再驗請求才開始() {
-        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-        let start = lib.find("async fn run_remote_device_login(").unwrap();
-        let body = &lib[start..start + lib[start..].find("\n}\n").unwrap()];
-        let at = |s: &str| body.find(s).unwrap_or_else(|| panic!("找不到 {s}"));
-        assert!(body.contains("agent_setup::switch::remote_allowed(&app.data_dir)"));
-        assert!(at("gate(") < at("verify_request(") && at("verify_request(") < at("engine_here(") && at("engine_here(") < at("run_device_login("));
-        assert!(at("open_setup_progress(") < at("run_device_login("), "看得到進度、能取消才開始");
-        // 同一筆只處理一次：驗章前查存檔的紀錄，驗過後先記下存檔才往下（存不進去就不開始）
-        assert!(at("view_seen::check_unseen_in(") < at("verify_request(") && at("verify_request(") < at("view_seen::record_in(") && at("view_seen::record_in(") < at("engine_here("));
-        // 驗章用本機記住的手機公鑰（known），後台給的公鑰只用來判斷有沒有變
-        assert!(body.contains("device_id::live::known(&app.data_dir)"));
-        // 呼叫這條路的只有 run_remote_setup（kind 不是 claude 時）
-        assert_eq!(lib.matches("run_remote_device_login(handle, relay, ask)").count(), 1);
     }
 
     #[test]

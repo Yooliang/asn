@@ -11,6 +11,7 @@ import { ADS_FILE, clearAds, clearAdsIn } from '../../../build/lib/clear-ads.mjs
 import { isVendorPath, listFiles, renameTree, scanTree } from '../../../build/lib/scan-files.mjs'
 import { loadNameRules } from '../../../site_demo/lib/local-names.mjs'
 import { GENERIC_FORBIDDEN, findForbidden, renameText } from '../../../build/lib/scan-names.mjs'
+import { avatarStyleOf } from '../../ui/lib/avatar/avatar-styles.mjs'
 import { LINKS_JS, pageShimSource } from '../../../site_demo/lib/page-shim.mjs'
 import { previewPage } from '../../../site_demo/lib/pages.mjs'
 
@@ -45,6 +46,12 @@ test('通用檢查：每一類都抓得到；預留網域與示範路徑不擋',
   for (const [label, s] of GENERIC_HITS) assert.ok(findForbidden(s).some(h => h.label === label), `應該擋（${label}）：${s}`)
   for (const s of GENERIC_FINE) assert.deepEqual(findForbidden(s), [], `不該擋：${s}`)
   for (const { label, re } of GENERIC_FORBIDDEN) assert.ok(GENERIC_HITS.some(([l, s]) => l === label && re.test(s)), `${label} 的規則沒有樣本打得到：${re}`)
+})
+
+test('#7064 換掉站外網址不吃後面的全形標點：頭像署名的「），授權」與結尾「）」都還在', () => {
+  assert.equal(renameText(avatarStyleOf('big-ears-neutral').credit), '改作自 The Visual Team 的「Face Generator」（https://example.com），授權 CC BY 4.0（https://example.com）')
+  for (const mark of '（），。、；：！？「」『』【】《》〈〉') assert.equal(renameText(`https://cdn.test.net/a${mark}https://other.example.org/b`), `https://example.com${mark}https://example.com`, mark)
+  assert.ok(findForbidden('（https://cdn.test.net/a）').some(h => h.label === '站外網址'))
 })
 
 test('站外網址換成 https://example.com，語法不動；換完不再被擋；預留網域不動', () => {

@@ -58,7 +58,7 @@ test('#3657 往上載入更早的訊息：接縫處的標籤對，不重複、�
 })
 
 test('#3657 開著過了午夜，「今日」跟著變成「昨日」', async t => {
-  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date(2026, 10, 14, 23, 30).getTime() })
+  mock.timers.enable({ apis: ['setInterval', 'Date'], now: new Date(2026, 10, 14, 23, 30).getTime() })
   const m = pane(t, { friend, log: [mk('them', at(2026, 11, 14, 22, 0))], skin: 'aero', noBar: true })
   let before, after
   try {

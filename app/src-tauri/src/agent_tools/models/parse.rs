@@ -1,23 +1,17 @@
-//! 各家「列型號」輸出的解析器：全是純函式，輸入文字、輸出 `ModelEntry`；用真實樣本測。
-//! 壞列一律丟掉、不整份拒收；筆數有上限。
 use super::ModelEntry;
+use crate::vendor_adapter::VendorAdapter;
+use crate::vendor_agy::Agy;
+use crate::vendor_grok::Grok;
 use serde_json::Value;
 
-/// 解析時每家最多留幾筆（讀進來之後的上限；讀取上限在 `run::STDOUT_CAP`，回報上限在下面兩個）
 pub const MAX_MODELS: usize = 300;
-/// **回報上限**（R9）：精簡後要報出去的，每家最多幾筆
 pub const REPORT_MAX_MODELS: usize = 50;
-/// **回報上限**（R9）：所有家合計，**序列化後的 JSON 大小**最多這麼多位元組（與 pi_models 的 24000 同級，另外計算）
 pub const REPORT_MAX_BYTES: usize = 24_000;
-/// 回報時每家的保底額度（位元組）：排在前面的家再多，也要替後面每家留這麼多（pi 排最後，不能被吃光）
 pub const REPORT_FLOOR_BYTES: usize = 3_000;
-/// 顯示名最多幾個字
 const NAME_MAX_CHARS: usize = 80;
 
-// 模型代號的統一格式已搬到 crate::model_id（各平台共用）
 use crate::model_id::valid_model_id;
 
-/// Unicode 的格式字元（類別 Cf）：雙向控制、零寬字元、BOM、軟連字號、語言標籤等，看不見卻會改變顯示
 pub fn is_format_char(c: char) -> bool {
     matches!(c as u32,
         0x00AD | 0x0600..=0x0605 | 0x061C | 0x06DD | 0x070F | 0x0890..=0x0891 | 0x08E2 | 0x180E
@@ -50,16 +44,13 @@ fn push_unique(out: &mut Vec<ModelEntry>, id: &str, name: &str) -> bool {
     true
 }
 
-/// `agy models`（stdout）：一行「代號<Tab>顯示名」；空行、沒有 Tab 的行（說明文字）略過；重複的代號只留第一個
 pub fn parse_agy(stdout: &str) -> Vec<ModelEntry> {
+    collect(Agy.model_rows(strip_bom(stdout)))
+}
+
+fn collect(rows: Vec<(&str, &str)>) -> Vec<ModelEntry> {
     let mut out = Vec::new();
-    for line in strip_bom(stdout).lines() {
-        let Some((id, rest)) = line.split_once('\t') else { continue };        // 第二欄之後（若還有 Tab）不要
-        let name = rest.split('\t').next().unwrap_or("");
-        if !push_unique(&mut out, id.trim(), name) {
-            break;
-        }
-    }
+    rows.into_iter().all(|(id, name)| push_unique(&mut out, id, name));
     out
 }
 
@@ -142,7 +133,7 @@ pub fn parse_grok(text: &str) -> Result<GrokModels, GrokFail> {
     if !GROK_LOGGED_IN.iter().any(|m| head.contains(m)) {
         return Err(GrokFail::Unreadable(format!("第一行看不出登入狀態（{} 字）", first.chars().count())));
     }
-    let (mut default, mut in_list, mut out) = (None, false, Vec::new());
+    let (mut default, mut in_list) = (None, false);
     for line in lines {
         const DEFAULT_KEY: &str = "default model:";
         if let Some(rest) = line.get(..DEFAULT_KEY.len()).filter(|p| p.eq_ignore_ascii_case(DEFAULT_KEY)).map(|_| &line[DEFAULT_KEY.len()..]) {
@@ -159,20 +150,19 @@ pub fn parse_grok(text: &str) -> Result<GrokModels, GrokFail> {
         if (mark == '*' || rest.contains("(default)")) && valid_model_id(id) {
             default = Some(id.to_string());
         }
-        if !push_unique(&mut out, id, id) {
-            break;
-        }
     }
+    let out = collect(Grok.model_rows(strip_bom(text)));
     if out.is_empty() {
         return Err(GrokFail::Unreadable("已登入但清單裡沒有任何可用型號".into()));
     }
     Ok(GrokModels { default, models: out })
 }
 
-/// `grok --help` 的「Commands:」段裡有沒有 `models` 這個子指令。嚴格判斷：只看 `Commands:` 那一段（到空行或不縮排的行為止），
-/// 一行要是「縮排＋models＋空白（或行尾）」才算；選項說明、別的指令說明裡剛好出現 models 這個字不算。
-/// 沒有這個子指令的舊版，`grok models` 的 models 會被當成提示詞開一段真的對話，所以一定要先用這個確認
 pub fn grok_help_has_models(help: &str) -> bool {
+    grok_help_has(help, "models")
+}
+
+pub fn grok_help_has(help: &str, command: &str) -> bool {
     let mut in_commands = false;
     for line in strip_bom(help).lines() {
         if !in_commands {
@@ -183,7 +173,7 @@ pub fn grok_help_has_models(help: &str) -> bool {
             in_commands = line.trim() == "Commands:";
             continue;
         }
-        if line.trim_start().strip_prefix("models").is_some_and(|r| r.is_empty() || r.starts_with(char::is_whitespace)) {
+        if line.trim_start().strip_prefix(command).is_some_and(|r| r.is_empty() || r.starts_with(char::is_whitespace)) {
             return true;
         }
     }

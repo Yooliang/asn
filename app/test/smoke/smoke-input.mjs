@@ -69,8 +69,15 @@ export async function realInput(S, payload, { SMOKE_FILES, chooserWaiters }) {
     await S('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', buttons: 1, clickCount: 1 })
     for (let i = 1; i <= 5; i++) await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + (x1 - x0) * i / 5, y: y0 + (y1 - y0) * i / 5, button: 'left', buttons: 1 })
     await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: y1, button: 'left', buttons: 0, clickCount: 1 })
+  } else if (Array.isArray(req.pen)) {
+    const [x0, y0, x1, y1, ms = 0] = req.pen
+    const pen = { pointerType: 'pen', button: 'left' }
+    await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y: y0, pointerType: 'pen' })
+    await S('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, buttons: 1, clickCount: 1, ...pen })
+    for (let i = 1; i <= 4; i++) { await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + (x1 - x0) * i / 4, y: y0 + (y1 - y0) * i / 4, buttons: 1, ...pen }); await wait(16) }
+    await wait(ms)
+    await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: y1, buttons: 0, clickCount: 1, ...pen })
   } else if (Array.isArray(req.dblclick)) {
-    // { dblclick: [x, y] }：滑鼠雙擊
     const [x, y] = req.dblclick
     await mouseMove(S, x, y)
     for (const clickCount of [1, 2]) {

@@ -101,12 +101,9 @@ fn row_label(t: &StoreTerm) -> String {
 }
 
 impl<R: Runner, F: Fs> TermService<R, F> {
-    /// ASN 重啟、記憶體對照表是空的時候，用檔案把先前自己開的視窗放回來。
-    /// 找不到 WezTerm、沒有檔案、或版本不認得：什麼都不改。這條路徑不呼叫 kill_tree。
-    /// 暫時接不回的列留在 parked，由 [`Self::retry_parked`] 之後再試。
     pub fn reclaim(&self) -> Result<(), String> {
         let loaded = self.load_store()?;
-        let file = match loaded {
+        let mut file = match loaded {
             Loaded::Ready(file) => file,
             Loaded::Missing | Loaded::Foreign => return Ok(()),
         };
@@ -114,6 +111,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             Ok(d) => d,
             Err(_) => return Ok(()),
         };
+        self.adopt_ownerless(&mut file.terms);
         let w = self.wez(&dir);
         let mut restored: Vec<Session> = Vec::new();
         let mut parked: Vec<StoreTerm> = Vec::new();
@@ -364,7 +362,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let ended_code = std::cell::Cell::new(None::<i32>);
         let probes = std::cell::RefCell::new(BTreeMap::<u64, PaneProbe>::new());
         let ended = |p: &wezterm::PaneInfo| {
-            let seen = crate::launch::cli_gate::routine(|| w.pane_probe(&sock, p.pane_id, term.exit_nonce.as_deref()));
+            let seen = crate::launch::cli_gate::routine(|| w.pane_probe(&sock, p.pane_id, term.exit_nonce.as_deref().filter(|_| super::open_wait::is_partner_window(&term.profile, &term.kind))));
             probes.borrow_mut().insert(p.pane_id, seen);
             if let PaneProbe::Exited(code) = seen {
                 if pane_is_ours(&term.id, p) {
@@ -377,20 +375,18 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             matches!(seen, PaneProbe::Exited(_))
         };
         let Some(pane) = pick_pane(panes, &term.id, term.pane_id, &ended) else {
-            // 窗格已結束是正面證據：記下是誰與結束碼。自己結束的，寄給它的信馬上退回、不當成還沒接回；當掉類的交給監看（#2578 S0）
             if let Some(code) = ended_code.get() {
-                let partner = !term.kind.is_empty();
+                let partner = super::open_wait::is_partner_window(&term.profile, &term.kind);
                 if partner {
                     elog!("{}", crate::launch::mux_watch::partner_exit_line(&term.id, code, false));
                 }
-                let exited = if partner { row_member(term.partner_id.as_ref(), &term.id, &term.title).map(|m| (m, code)) } else { None };
-                // 還沒認到代號的夥伴列：不進結束名單（不接回、不退信），這件事要留一行（#2479）
-                if partner && exited.is_none() {
+                let who = row_member(term.partner_id.as_ref(), &term.id, &term.title).filter(|_| partner);
+                if partner && who.is_none() {
                     view_log(&crate::launch::mux_watch::keyless_end_line(&term.id, code));
                 }
+                let exited = who.filter(|_| self.is_own_row(term.opened_by.as_deref())).map(|m| (m, code));
                 return Row::Gone { why: "窗格已經結束".to_string(), exited };
             }
-            // 只是清單裡沒有：距第一次沒看到滿 RETRY_FIRST 才移除，未滿先留著
             let aged = absent_since.is_some_and(|t| now.saturating_duration_since(t) >= RETRY_FIRST);
             return if aged {
                 Row::Gone { why: "終端服務的窗格清單裡持續沒有這一個".to_string(), exited: None }
@@ -434,9 +430,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 cwd: term.cwd.clone(),
                 send_granted: term.send_granted,
                 kind: term.kind.clone(),
+                engine: term.engine.clone(),
                 session_id: term.session_id.clone(),
                 exit_nonce: term.exit_nonce.clone(),
                 partner_id: term.partner_id.clone(),
+                opened_by: term.opened_by.clone(),
             },
         }
     }

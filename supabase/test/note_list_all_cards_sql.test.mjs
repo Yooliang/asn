@@ -1,4 +1,4 @@
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -42,18 +42,10 @@ const AI = `${W1}~p01`, AI3 = `${Q3}~助手`
 const hash = s => createHash('sha256').update(s).digest('hex')
 const ALL = new RegExp(`${U1}|${U2}|${U3}|${U4}|~u:|~owner`)
 
-let base
-const baseDump = () => base ??= (async () => {
-  const db = new PGlite()
-  try {
-    await db.exec(SUPABASE_STUBS)
-    for (const f of files.filter(f => f < F)) await db.exec(runnable(readMigration(f)))
-    return await db.dumpDataDir('none')
-  } finally { await db.close() }
-})()
+const baseSteps = [SUPABASE_STUBS, ...files.filter(f => f < F).map(f => runnable(readMigration(f)))]
 
 async function world(sql = mig) {
-  const db = track(new PGlite({ loadDataDir: await baseDump() }))
+  const db = track(await PGlite.after(baseSteps))
   if (sql) await db.exec(sql)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y'), ('${U3}', 'c@x.y'), ('${U4}', 'd@x.y');
@@ -130,7 +122,7 @@ const scenarios = {
 const run = async (sql, red) => {
   const reds = []
   for (const [name, fn] of Object.entries(scenarios)) {
-    const outcome = await fn(await world(sql)).then(() => 'green', e => {
+    const outcome = await useThenClose(await world(sql), fn).then(() => 'green', e => {
       if (red) return 'red'
       e.message = `${name}：${e.message}`
       throw e

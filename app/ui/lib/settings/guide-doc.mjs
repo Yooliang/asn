@@ -10,6 +10,7 @@ export const GuideDoc = {
       <h3 v-if="b.k === 'h'">{{ b.t }}</h3>
       <p v-else-if="b.k === 'p'">{{ b.t }}</p>
       <p v-else-if="b.k === 'li'" class="g-step"><b>{{ b.n }}</b><span>{{ b.t }}</span></p>
+      <p v-else-if="b.k === 'pt'" class="g-step g-point"><i aria-hidden="true"></i><span>{{ b.t }}</span></p>
       <pre v-else-if="b.k === 'code'" class="g-code"><code>{{ b.t }}</code></pre>
       <asn-note v-else>{{ b.t }}</asn-note>
     </template></article>`,

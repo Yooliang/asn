@@ -2,7 +2,7 @@ import { COMMIT_PATHS } from './release-tag.mjs'
 import { lineContentProblems } from './diff_check.mjs'
 
 export const WALK_LIMIT = 20
-export const OPEN_PR_LIMIT = 100
+export const OPEN_PR_LIMIT = 1000
 export const OPEN_PR_FULL = `開著的 PR 剛好 ${OPEN_PR_LIMIT} 張，可能沒讀完，這一輪不處理`
 export const openListFull = list => Array.isArray(list) && list.length >= OPEN_PR_LIMIT
 const SHA_RE = /^[0-9a-f]{40}$/

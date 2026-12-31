@@ -5,7 +5,7 @@ import { SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 const LIB = fileURLToPath(new URL('../../../src-tauri/src/lib.rs', import.meta.url))
 const MARK = '#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('
 
-export const WINDOW_COMMANDS = ['win_ctl', 'frame_native', 'show_main', 'main_visible', 'chat_visible', 'open_windows', 'main_layout', 'show_toast', 'shake', 'open_chat', 'open_panel', 'close_chats', 'close_panels']
+export const WINDOW_COMMANDS = ['win_ctl', 'frame_native', 'show_main', 'main_visible', 'chat_visible', 'window_watched', 'open_windows', 'main_layout', 'show_toast', 'shake', 'open_chat', 'open_panel', 'close_chats', 'close_panels']
 
 export const PHONE_NOT_YET = Object.freeze({
   acct_roster: '第 6 步：帳號列表改走手機自己的指令',

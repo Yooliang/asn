@@ -31,16 +31,14 @@ fn 測試a_全新機器_先_login_再_run_仍判為全新_遠端管理打開() {
     let h = home_in(t.path());
     login_writes(&h);
     let work = work_of(&h);
-    // login 的提示：這時還沒 run，設定是關的，但認得出接下來會自動開
-    assert!(login_hint(&h.primary, NODE).contains("第一次執行 asn-bridge run 時會自動開啟"));
+    assert!(login_hint(&h.primary, NODE).contains("設定 → 安全性"), "#5998 新裝的機器也不再自己打開遠端管理，改看全帳號的值");
     let o = prepare_work_dir(&h, NODE, &work, NOW).unwrap();
     assert!(matches!(o, Outcome::Fresh { switch: Ok(()), .. }), "{o:?}");
-    assert!(crate::bridge::read_settings(&work).allow_remote_launch, "全新機器 run 之後要是開的");
+    assert!(crate::bridge::read_settings_file(&work).allow_remote_launch, "全新機器 run 之後要是開的");
     assert_eq!(marker_kind(&work), "fresh");
     assert!(work.join("bridge.log").exists(), "決定記一行進 bridge.log");
     assert!(!work.join("launch-prefs.json").exists(), "無視窗橋沒有文件資料夾白名單");
-    // 套完之後 login 的提示改成「已開啟」
-    assert_eq!(login_hint(&h.primary, NODE), "遠端管理已開啟，要關閉請執行 asn-bridge remote off");
+    assert!(login_hint(&h.primary, NODE).contains("設定 → 安全性"), "#5998 遠端管理改成全帳號，提示指到安全性頁");
 }
 
 #[test]
@@ -67,9 +65,11 @@ fn 測試b_已裝過的機器_login_再_run_不會被動到() {
     let o = prepare_work_dir(&h, NODE, &work, NOW).unwrap();
     assert_eq!(o, Outcome::Existing);
     assert_eq!(fs::read(work.join("bridge.json")).unwrap(), before, "bridge.json 一個位元組都不能動");
-    assert!(!crate::bridge::read_settings(&work).allow_remote_launch);
+    assert!(!crate::bridge::read_settings_file(&work).allow_remote_launch);
     assert_eq!(marker_kind(&work), "existing");
-    assert_eq!(login_hint(&h.primary, NODE), "要從手機或電腦遠端管理這台，請執行 asn-bridge remote on");
+    assert!(login_hint(&h.primary, NODE).starts_with("還沒從帳號讀到遠端管理的設定"), "#5998 還沒讀到帳號值，不說成開或關");
+    crate::settings::account_security::put(&work, "remote_launch", true).unwrap();
+    assert!(login_hint(&h.primary, NODE).starts_with("遠端管理已開啟（全帳號）"), "#5998 讀到帳號值後，這台舊的關不再算");
 }
 
 #[test]
@@ -77,11 +77,10 @@ fn 測試b2_家目錄有別的東西_即使工作資料夾是空的也算舊機�
     let t = tempfile::tempdir().unwrap();
     let h = home_in(t.path());
     login_writes(&h);
-    fs::create_dir_all(h.primary.join("handoff")).unwrap(); // 別的程式（asn-cli、外掛）留的
+    fs::create_dir_all(h.primary.join("handoff")).unwrap();
     let work = work_of(&h);
     assert_eq!(prepare_work_dir(&h, NODE, &work, NOW).unwrap(), Outcome::Existing);
-    assert!(!crate::bridge::read_settings(&work).allow_remote_launch);
-    // 另一個節點的金鑰也不是 login 這次寫的：保守算舊機器
+    assert!(!crate::bridge::read_settings_file(&work).allow_remote_launch);
     let t2 = tempfile::tempdir().unwrap();
     let h2 = home_in(t2.path());
     login_writes(&h2);
@@ -96,11 +95,11 @@ fn 測試c_標記寫過不再套用_使用者關掉的維持關() {
     login_writes(&h);
     let work = work_of(&h);
     assert!(matches!(prepare_work_dir(&h, NODE, &work, NOW).unwrap(), Outcome::Fresh { .. }));
-    crate::headless_remote::execute(&work, crate::headless_remote::RemoteCmd::Set(crate::headless_remote::Which::Manage, false)).unwrap();
-    login_writes(&h); // 又 login 一次
+    crate::bridge::update_settings(&work, |s| s.allow_remote_launch = false).unwrap();
+    login_writes(&h);
     let o = prepare_work_dir(&h, NODE, &work, NOW + 1000).unwrap();
     assert_eq!(o, Outcome::AlreadyDecided(Kind::Fresh));
-    assert!(!crate::bridge::read_settings(&work).allow_remote_launch, "關掉的不能被再打開");
+    assert!(!crate::bridge::read_settings_file(&work).allow_remote_launch, "關掉的不能被再打開");
 }
 
 #[test]
@@ -113,7 +112,7 @@ fn 測試d_判斷不了_保守不開_標記壞掉() {
         fs::create_dir_all(&work).unwrap();
         fs::write(work.join(MARKER), bad).unwrap();
         assert_eq!(prepare_work_dir(&h, NODE, &work, NOW).unwrap(), Outcome::Existing, "{bad:?}");
-        assert!(!crate::bridge::read_settings(&work).allow_remote_launch, "{bad:?}");
+        assert!(!crate::bridge::read_settings_file(&work).allow_remote_launch, "{bad:?}");
     }
 }
 
@@ -163,7 +162,7 @@ async fn 登記設備金鑰_login_把設備金鑰寫進工作資料夾後_仍判
     assert!(work.join(crate::device_id::KEY_FILE).exists(), "login 要把設備金鑰寫進工作資料夾");
     let o = prepare_work_dir(&h, NODE, &work, NOW).unwrap();
     assert!(matches!(o, Outcome::Fresh { switch: Ok(()), .. }), "{o:?}");
-    assert!(crate::bridge::read_settings(&work).allow_remote_launch);
+    assert!(crate::bridge::read_settings_file(&work).allow_remote_launch);
 }
 
 #[test]
@@ -207,10 +206,10 @@ async fn 登記設備金鑰_login_再_remote_bind_之後第一次_run_仍判為�
     execute(&setup, &|_| {}).await.unwrap();
     assert!(work.join(crate::key_bind::KEY_STATE_FILE).exists() && work.join("bridge.log").exists(), "bind 真的寫了狀態檔和 bridge.log");
     assert_eq!(crate::first_run::decide_ignoring(&work, &[], &[&h.primary], &login_written(NODE)), Decision::Existing, "不傳忽略清單就會被誤判成舊機器");
-    assert!(login_hint(&h.primary, NODE).contains("第一次執行 asn-bridge run 時會自動開啟"));
+    assert!(login_hint(&h.primary, NODE).contains("設定 → 安全性"), "#5998 新裝的機器也不再自己打開遠端管理，改看全帳號的值");
     let o = prepare_work_dir(&h, NODE, &work, NOW).unwrap();
     assert!(matches!(o, Outcome::Fresh { switch: Ok(()), .. }), "{o:?}");
-    assert!(crate::bridge::read_settings(&work).allow_remote_launch);
+    assert!(crate::bridge::read_settings_file(&work).allow_remote_launch);
 }
 
 #[test]

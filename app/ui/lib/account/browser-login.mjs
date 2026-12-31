@@ -42,20 +42,36 @@ function same(a, b) {
 
 const warn = (what, e) => console.warn('[ASN] 瀏覽器登入' + what, String(e?.message ?? e))
 
-export function takeStash(storage) {
+function readStash(storage) {
   let raw = null
   try { raw = storage.getItem(BROWSER_LOGIN_STASH) } catch (e) { warn('暫存讀不到', e) }
-  try { storage.removeItem(BROWSER_LOGIN_STASH) } catch (e) { warn('暫存刪不掉', e); return null }
   try { const v = JSON.parse(raw); return v && typeof v.v === 'string' && typeof v.s === 'string' ? v : null } catch (e) { warn('暫存格式不對', e); return null }
 }
+
+function dropStash(storage) {
+  try { storage.removeItem(BROWSER_LOGIN_STASH) } catch (e) { warn('暫存刪不掉', e) }
+}
+
+export const LOGIN_CANNOT_STORE = '這個瀏覽器沒辦法存網站資料，登入不了。請在瀏覽器的設定允許 Cookie 和網站資料，或清出一些空間，再登入一次'
 
 export async function startBrowserLogin({ base, provider, storage, origin, pathname, random = globalThis.crypto, subtle = globalThis.crypto.subtle }) {
   const verifier = newVerifier(random)
   const state = newState(random)
   const url = buildAuthorizeUrl({ base, provider, state, challenge: await challengeOf(verifier, subtle), redirect: returnUrl(origin, pathname, state) })
   if (!url) return null
-  storage.setItem(BROWSER_LOGIN_STASH, JSON.stringify({ v: verifier, s: state }))
+  try { storage.setItem(BROWSER_LOGIN_STASH, JSON.stringify({ v: verifier, s: state })) } catch (e) { warn('暫存存不進去', e); throw new Error(LOGIN_CANNOT_STORE) }
   return url
+}
+
+const FAILED = [
+  ['denied', (error, code) => error === 'access_denied' && (code === '' || code === 'access_denied')],
+  ['banned', (_, code) => code === 'user_banned'],
+  ['email', (_, code, why) => ['provider_email_needs_verification', 'email_exists'].includes(code) || (code === 'unexpected_failure' && /\bemail\b/i.test(why))],
+  ['expired', (_, code) => ['bad_oauth_state', 'flow_state_expired', 'flow_state_not_found'].includes(code)],
+]
+const failedCode = ({ error, code, why }, other) => {
+  const [e, c, w] = [error, code, why].map(v => (typeof v === 'string' ? v : ''))
+  return FAILED.find(([, is]) => is(e, c, w))?.[0] ?? other
 }
 
 export async function finishBrowserLogin({ base, anon, storage, search, fetchFn, now = Date.now() }) {
@@ -63,15 +79,22 @@ export async function finishBrowserLogin({ base, anon, storage, search, fetchFn,
   const state = params.get('state') || ''
   const authCode = params.get('code') || ''
   if (state === '' && authCode === '' && !params.has('error')) return { ok: false, code: 'none' }
-  if (state === '' && params.has('error')) { takeStash(storage); return { ok: false, code: 'denied' } }
-  const stash = takeStash(storage)
-  if (!stash || state === '' || !same(stash.s, state)) return { ok: false, code: 'state' }
-  if (authCode === '') return { ok: false, code: 'denied' }
+  const failed = () => {
+    const said = { error: params.get('error'), code: params.get('error_code'), why: params.get('error_description') }
+    warn('', `error=${said.error} error_code=${said.code}`)
+    return failedCode(said, 'provider')
+  }
+  if (state === '' && params.has('error')) { dropStash(storage); return { ok: false, code: failed() } }
+  const stash = readStash(storage)
+  const refused = !stash || state === '' || !same(stash.s, state) ? 'state' : authCode === '' ? failed() : ''
+  if (refused) { dropStash(storage); return { ok: false, code: refused } }
   const req = buildTokenRequest({ base, anon, authCode, verifier: stash.v })
   let res
   try { res = await fetchFn(req.url, req.init) } catch (e) { warn('換權杖連不上', e); return { ok: false, code: 'network' } }
+  dropStash(storage)
   let body = null
   try { body = await res.json() } catch (e) { warn('換權杖回覆讀不懂', e) }
   const tokens = tokensFromReply(res.status, body, now)
-  return tokens ? { ok: true, ...tokens } : { ok: false, code: 'token' }
+  if (tokens) return { ok: true, ...tokens }
+  return { ok: false, code: failedCode({ code: body?.error_code, why: body?.msg }, 'token') }
 }

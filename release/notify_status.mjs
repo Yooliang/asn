@@ -49,7 +49,11 @@ export const autoEnabled = value => value === true || value === 'true'
 
 const names = list => list.map(j => JOB_NAME[j]).join('、')
 
-export function notifyStatus({ guardResult, auto, results = {}, version, runUrl, jobUrls = {}, guardStep, jobs: jobList = JOBS, playAlpha } = {}) {
+const builtText = (ciPublish, play) => ciPublish
+  ? `建置完成，接著自動簽章上架${play ? `；${play}` : ''}`
+  : `未簽章安裝檔已就緒${play ? `；${play}` : ''}，尚未上線。CI 好了，14 天內要簽`
+
+export function notifyStatus({ guardResult, auto, ciPublish = false, results = {}, version, runUrl, jobUrls = {}, guardStep, jobs: jobList = JOBS, playAlpha } = {}) {
   const JOBS_IN = ALL_JOBS.filter(j => jobList.includes(j))
   const linuxOnly = JOBS_IN.includes('linux') && !JOBS_IN.includes('desktop')
   const withPlay = JOBS_IN.some(j => j === 'preflight-play' || j.startsWith('android-'))
@@ -85,10 +89,10 @@ export function notifyStatus({ guardResult, auto, results = {}, version, runUrl,
   if (failed.length === 0) {
     if (cancelled.length) return mk('warning', `【發版中止】${head}run 被取消，已完成：${succeeded.length ? names(succeeded) : '無'}${unexplained.length ? oddNote : ''}`)
     if (unexplained.length) return mk('error', `【發版異常】${head}上游沒失敗、開關也沒關卻被略過：${names(unexplained)}`)
-    if (linuxOnly) return mk('success', `【CI 完成】${head}Linux 未簽章安裝檔已就緒，尚未上線。CI 好了，14 天內要簽`)
+    if (linuxOnly) return mk('success', `【CI 完成】${head}Linux ${builtText(ciPublish)}`)
     const warnAlpha = withPlay && alphaFailed(playAlpha)
     if (playOnly) return mk(warnAlpha ? 'warning' : 'success', `${warnAlpha ? '【CI 部分完成】' : '【CI 完成】'}${head}${playReady(playAlpha)}，尚未對外發布`)
-    return mk(warnAlpha ? 'warning' : 'success', `${warnAlpha ? '【CI 部分完成】' : '【CI 完成】'}${head}${withPlay ? `未簽章安裝檔已就緒；${playReady(playAlpha)}` : '未簽章安裝檔已就緒'}，尚未上線。CI 好了，14 天內要簽`)
+    return mk(warnAlpha ? 'warning' : 'success', `${warnAlpha ? '【CI 部分完成】' : '【CI 完成】'}${head}${builtText(ciPublish, withPlay ? playReady(playAlpha) : '')}`)
   }
 
   if (linuxOnly) {

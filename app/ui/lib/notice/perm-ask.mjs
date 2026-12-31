@@ -1,6 +1,7 @@
-import { clean, errorText as baseError } from '../term/term-ask.mjs'
+import { askUntil, clean, errorText as baseError, pastUntil } from '../term/term-ask.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { isLoginRow, loginOf } from './login-code-ask.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const POLL_MS = 30_000
 export const WATCH_MS = 5_000
@@ -20,7 +21,7 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
   const out = []
   for (const r of list) {
     if (!r || typeof r.id !== 'string' || !UUID_RE.test(r.id) || typeof r.body_hash !== 'string' || !HASH_RE.test(r.body_hash)) continue
-    const until = Date.parse(r.expires_at)
+    const until = askUntil(r, nowMs)
     if (!Number.isFinite(until) || until <= nowMs) continue
     const options = Array.isArray(r.options)
       ? r.options.filter(o => o && Number.isInteger(o.n) && o.n >= 1 && o.n <= 9 && typeof o.label === 'string').map(o => ({ n: o.n, label: clean(o.label, 200) }))
@@ -37,7 +38,7 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
       id: r.id, hash: r.body_hash, until, deviceName: clean(nameOf(r.node), 60) || '某台電腦', window: clean(r.window_name, 64),
       text: clean(r.prompt_text, TEXT_MAX), complete: r.complete === true, options,
       full, risk: full.length ? normalizeRisk(r.risk) : { codes: [], uncertain: false },
-      fullLen: Number.isInteger(r.full_len) && r.full_len >= 0 ? r.full_len : null, login,
+      fullLen: Number.isInteger(r.full_len) && r.full_len >= 0 ? r.full_len : null, login, ...(r.own === true ? { own: true } : {}),
     })
   }
   return out
@@ -125,13 +126,13 @@ export function stillPending(raw, id) {
   return raw.requests.some(x => x?.id === id)
 }
 
-/** 5 秒輪詢的結果怎麼呈現（只給輪詢用，本人沒按過選項）。已經結束（alive===false）→ 一行說明＋自動收框；其他（還在、查不到）→ null 不動。
- *  本人按了選項之後才得到 cancelled，走 resultOf：紅字，不自動收 */
-export function watchOutcome(alive) {
-  return alive === false ? { ok: true, text: TEXT.handled, auto: true } : null
+export function watchOutcome(alive, expired = false) {
+  if (alive !== false) return null
+  return expired ? { ok: false, text: t('ask.perm_expired'), auto: true } : { ok: true, text: TEXT.handled, auto: true }
 }
 
-/** 按了之後的結果。還沒有最終結果回 null，繼續等 */
+export const expiredUnhandled = (raw, cur, nowMs = Date.now()) => cur.own !== true && pastUntil(cur.until, nowMs) && resultOf(raw, cur.id)?.ok !== true
+
 export function resultOf(raw, id) {
   const r = Array.isArray(raw?.recent) ? raw.recent.find(x => x?.id === id) : null
   if (!r) return null

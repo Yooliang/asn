@@ -1,9 +1,10 @@
 import { mergePins } from '../chat/chat-pins.mjs'
+import { loadOrHold } from '../settings/settings-load.mjs'
 import { patchWithFallback } from '../settings/settings-save.mjs'
 import { DEFAULT_SKIN, normalizeSkin } from '../settings/skin.mjs'
 
-export async function loadMovedMe(store, { warn = console.warn } = {}) {
-  const saved = (await store.load()) ?? {}
+export async function loadMovedMe(store, { warn = console.warn, wait } = {}) {
+  const saved = (await loadOrHold(store, { wait, warn })) ?? {}
   const { skin, chatPins, ...mobilePrefs } = saved.mobilePrefs ?? {}
   if (skin === undefined && chatPins === undefined) return saved
   const moved = {

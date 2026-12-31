@@ -1,4 +1,4 @@
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -42,9 +42,7 @@ const PHN = 'phn7a1', W1 = 'wrk9b2', WEB = 'webu2a'
 const hash = s => createHash('sha256').update(s).digest('hex')
 
 async function world(apply = true) {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of files.filter(f => f < F)) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(f => f < F).map(f => runnable(readMigration(f)))]))
   if (apply) await db.exec(mig)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
@@ -104,7 +102,7 @@ const scenarios = {
 }
 
 test('#5910 實跑：已離開的群組顯示離開時的名字', { skip }, async () => {
-  for (const [name, fn] of Object.entries(scenarios)) await fn(await world()).catch(e => { e.message = `${name}：${e.message}`; throw e })
+  for (const [name, fn] of Object.entries(scenarios)) await useThenClose(await world(), fn).catch(e => { e.message = `${name}：${e.message}`; throw e })
 })
 
 test('#5910 套用前就離開的：補成套用當下的名字，之後改名不再跟著變', { skip }, async () => {
@@ -140,7 +138,7 @@ test('#5910 回復檔實跑：欄位與觸發器拿掉，清單照常、再離�
 
 test('#5910 還原驗證：沒套本 migration 時前兩條會紅', { skip }, async () => {
   for (const [i, [name, fn]] of Object.entries(scenarios).entries()) {
-    const outcome = await fn(await world(false)).then(() => 'green', () => 'red')
+    const outcome = await useThenClose(await world(false), fn).then(() => 'green', () => 'red')
     assert.equal(outcome, i < 2 ? 'red' : 'green', name)
   }
 })

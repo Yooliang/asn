@@ -23,8 +23,6 @@ const NOT_HINT_CLASSES = Object.freeze({
   "pv-count": "照片檢視器的「第幾張」計數，role=status 只為了讓讀屏聽到，不是提示",
   "term-remote-state": "遠端終端畫面上的狀態蓋板，鋪滿終端區（inset 0）疊在終端畫面上，共用元件會蓋住或撐開終端畫面，不換",
   "term-view-loading": "終端畫面左上角的「讀取更早的內容」小標籤，絕對定位疊在終端畫面上，共用元件會蓋住或撐開終端畫面",
-  "term-wait-cover": "等對方回信時整片疊在終端畫面上的蓋板（inset 0、不擋點擊），裡面那一行是 term-wait-note；蓋板外殼不是提示",
-  "term-wait-note": "疊在終端畫面最上緣的「等對方回信」一行，絕對定位貼著終端畫面上緣，共用元件會撐開終端畫面或把畫面往下推",
   "toast": "右下角小視窗（位置 F）那一頁自己的版面；F 已走共用出口（#4474）",
   "toast-body": "右下角小視窗（位置 F）內文區的版面；F 已走共用出口（#4474）",
   "toast-page": "透明小視窗頁（toast、setup-progress）的 html 標記，themes/skin-boot.js 靠它跳過塗底色，不能改名",

@@ -4,9 +4,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { toolStatusView, TOOL_STATUS_TEXT } from '../../ui/lib/launch/tool-status.mjs'
+import { loggedOutFromCli, vendorCards } from '../../ui/lib/launch/auto-run.mjs'
 import { STATE, STATE_TEXT, SHORT_TEXT } from '../../ui/lib/device/device-state.mjs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const rd = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const row = o => ({ id: 'x', installed: true, version: '1.0.0', version_state: 'unknown', latest: '', login: 'unknown', login_count: 0, ...o })
@@ -32,6 +34,14 @@ test('#1548 登入三種：已登入（pi 帶家數）、沒有登入、登入�
   assert.equal(toolStatusView(row({ login: 'garbage' })).login.text, '登入狀態查不到')
 })
 
+test('#9174 接自己供應商的 Codex：設定頁寫不用登入，開新夥伴那頁選得到', () => {
+  const codex = row({ id: 'codex', login: 'not_needed' })
+  assert.deepEqual(toolStatusView(codex).login, { kind: 'unknown', text: '接自己的供應商，不用登入' })
+  const cards = status => vendorCards([{ id: 'codex', installed: true, channels: {} }], { loggedOut: loggedOutFromCli({ codex: status }) })
+  assert.equal(cards(codex)[0].disabled, false)
+  assert.equal(cards(row({ login: 'out' }))[0].badge.text, '尚未登入')
+})
+
 test('#1548 每家一種：Claude 最新版＋已登入、Codex 有新版＋查不到、Grok 都查不到、pi 已登入 2 家', () => {
   const v = (o) => toolStatusView(row(o))
   assert.deepEqual([v({ version_state: 'latest', login: 'in' }).latest.text, v({ version_state: 'latest', login: 'in' }).login.text], ['已是最新版', '已登入'])
@@ -48,8 +58,8 @@ test('#1548 還沒回來：檢查中；查失敗（沒有資料）：兩格都�
 
 test('#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開啟動設定才查、重新檢查略過快取', () => {
   assert.ok(SETTING_OPS.includes('launch-recheck'))
-  assert.match(styleCss(), /\.launch-set \.sec-head>\.asn-btn\{margin-left:auto\}/, '窄版按鈕靠右')
-  assert.match(styleCss(), /\.launch-tools \.launch-login\{flex:none;margin-left:auto/, '登入狀態靠右、窄版換行後也靠右')
+  assert.match(rd('ui/parts/parts.css'), /\.asn-row-ctl\{[^}]*margin-left:auto/, '窄版按鈕靠右')
+  assert.match(styleCss(), /\.launch-set \.launch-login\{flex:none;margin-left:auto/, '登入狀態靠右、窄版換行後也靠右')
   assert.match(rd('ui/lib/core/tauri.mjs'), /cliStatus: force => invoke\('ai_cli_status', \{ force: force === true \}\)/)
 })
 
@@ -58,7 +68,6 @@ test('#1548 後端：命令已登記、只在電腦端；最新版只連三個�
   assert.match(lib, /agent_tools::ai_cli_status/)
   assert.match(rd('test/ui/android.test.mjs'), /'ai_cli_status'/, '手機的指令清單與畫面不能用它')
   const st = rd('src-tauri/src/agent_tools/status.rs')
-  assert.doesNotMatch(st.split('#[cfg(test)]')[0], /credentials|auth\.json|\.credentials|read_to_string/, '登入狀態只問 CLI 自己，不讀憑證檔')
-  // 三個網址：Claude／Codex 在安裝流程原本的常數、Gemini 用 manifest；本檔不另寫網址
-  assert.doesNotMatch(st.split('#[cfg(test)]')[0], /https?:\/\//)
+  assert.doesNotMatch(rustProd(st), /credentials|auth\.json|\.credentials|read_to_string/, '登入狀態只問 CLI 自己，不讀憑證檔')
+  assert.doesNotMatch(rustProd(st), /https?:\/\//)
 })

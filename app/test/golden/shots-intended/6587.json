@@ -1,0 +1,11 @@
+{
+  "reason": "#6587 開新夥伴第 2 頁：廠牌改成能選的排在上面、尚未登入與尚未安裝排在下面（尚未登入在尚未安裝前面），同一組內照目錄順序。冒煙情境裡 Codex 是尚未登入，所以從第 2 列移到 Gemini 後面；字樣、樣式都沒變，只有列的先後變，寬窄兩版三套外觀都登記。",
+  "scenarios": [
+    "list-launch-dlg2",
+    "list-launch-dlg2-modern",
+    "list-launch-dlg2-line",
+    "list-launch-dlg2-narrow",
+    "list-launch-dlg2-modern-narrow",
+    "list-launch-dlg2-line-narrow"
+  ]
+}

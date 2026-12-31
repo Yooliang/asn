@@ -8,22 +8,18 @@ export const DUP_SENT_TEXT = '（請電腦關掉一個重複的視窗）'
 const MARK_RE = /^〔重複視窗((?:\s+\d{1,3}=\d{1,10})+)〕$/
 const CMD_RE = /^\/asn-close-dup\s+(\d{1,10})$/
 
-/** 拆出記號：{ text: 去掉記號後的內文, wins: [{ n, pid }] }；不是記號時 text 原樣、wins 空陣列 */
 export function splitDupMark(raw) {
   const s = String(raw ?? '')
-  const lines = s.replace(/\s+$/, '').split(/\r?\n/)
+  const lines = s.trimEnd().split(/\r?\n/)
   const m = MARK_RE.exec(lines[lines.length - 1].trim())
   if (!m) return { text: s, wins: [] }
   const wins = m[1].trim().split(/\s+/).map(p => { const [n, pid] = p.split('='); return { n: Number(n), pid: Number(pid) } })
   if (wins.length < 2 || wins.some(w => !(w.n > 0) || !(w.pid > 0))) return { text: s, wins: [] }
-  return { text: lines.slice(0, -1).join('\n').replace(/\s+$/, ''), wins }
+  return { text: lines.slice(0, -1).join('\n').trimEnd(), wins }
 }
 
-/** 按下「關掉」要寄出的內文 */
 export const dupCloseText = pid => `${DUP_CLOSE_CMD} ${pid}`
 
-/** 按鈕字樣（20 字內） */
 export const dupCloseLabel = n => `關掉第 ${n} 個`
 
-/** 自己寄出的關閉指令：畫面改顯示白話；其他內文原樣 */
 export const shownMine = text => (CMD_RE.test(String(text ?? '').trim()) ? DUP_SENT_TEXT : String(text ?? ''))

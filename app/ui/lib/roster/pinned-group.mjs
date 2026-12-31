@@ -8,6 +8,11 @@ const OTHER_KINDS = ['none', 'archived', 'unread', 'notice']
 export function withPinnedGroup(groups, pins, cmp = null) {
   const taken = [], rest = []
   for (const g of groups) {
+    if (g.project) {
+      taken.push(...g.items.filter(f => !f.roomRow && isPinned(pins, f.id)))
+      rest.push(g)
+      continue
+    }
     const keep = OTHER_KINDS.includes(g.kind) || PENDING_GROUP_KEYS.includes(g.key) ? g.items : g.items.filter(f => f.roomRow || !isPinned(pins, f.id))
     if (keep.length === g.items.length) { rest.push(g); continue }
     taken.push(...g.items.filter(f => !keep.includes(f)))

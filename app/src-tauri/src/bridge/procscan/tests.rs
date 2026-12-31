@@ -150,10 +150,9 @@ fn 名單條目不干擾視窗_名字不同且不可收信() {
     let b = crate::bridge::roster::roster_body_with_procs(&[w.clone()], None, Value::Null, &procs);
     let agents = b["agents"].as_array().unwrap();
     assert_eq!(agents.len(), 2);
-    assert_eq!(agents[0], json!({"name":"T-甲","status":"idle","cwd_label":"","engine":"claude"}));
+    assert_eq!(agents[0], json!({"name":"T-甲","status":"idle","cwd_label":"","engine":"claude","state_source":"claude-session"}));
     assert_eq!(agents[1]["name"], json!("pi · MiniMax #7（前景）"));
     assert_eq!(agents[1]["receivable"], json!(false));
-    // 沒有掃描結果時和以前一模一樣
     assert_eq!(crate::bridge::roster::roster_body(&[w], None, Value::Null)["agents"].as_array().unwrap().len(), 1);
 }
 
@@ -182,4 +181,31 @@ fn windows_讀得到自己的命令列() {
 fn 真實掃描至少讀得到自己() {
     let t = system_table();
     assert!(t.iter().any(|x| x.pid == std::process::id()));
+}
+
+#[test]
+fn mcode_1918_認得它自己的程式_背景的_acp_不算前景視窗() {
+    let run = |cmd: &[&str]| {
+        let v: Vec<String> = cmd.iter().map(|s| s.to_string()).collect();
+        interactive_run(&ProcInfo { pid: 1, ppid: 0, exe: v[0].clone(), cmdline: v, start_secs: None, light: false }).map(|(e, _)| e)
+    };
+    let script = "/usr/lib/node_modules/@minimax-ai/code/cli.js";
+    assert_eq!((run(&["mcode"]), run(&["node", script])), (Some("minimax"), Some("minimax")));
+    assert_eq!((run(&["mcode", "acp"]), run(&["node", script, "acp"]), run(&["mcode", "login"])), (None, None, None));
+}
+
+#[test]
+fn dsh_1918_使用者自己開的列得進名單_沒有終端畫面的標背景() {
+    let script = r"C:\Users\me\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh\lib\bin.js";
+    let one = |cmd: &[&str]| {
+        let v: Vec<String> = cmd.iter().map(|s| s.to_string()).collect();
+        scan(&[ProcInfo { pid: 7, ppid: 1, exe: v[0].clone(), cmdline: v, start_secs: None, light: false }], 999).first().map(|a| a.name())
+    };
+    let back = Some("deepseek #7（背景）".to_string());
+    for args in [&["web"][..], &["headless", "跑測試"], &["--profile", "web"], &["--profile=headless", "跑測試"], &["--profile", "acp"], &["sdk"], &["--profile=sdk-minimal"]] {
+        assert_eq!(one(&[&["node.exe", script], args].concat()), back, "{args:?}");
+    }
+    assert_eq!(one(&["dsh", "tui"]), Some("deepseek #7（前景）".to_string()));
+    assert_eq!((one(&["node.exe", script, "plugin", "--profile", "tui", "add", "x"]), one(&["node.exe", script, "--version"])), (None, None));
+    assert_eq!(one(&["codex", "--profile", "web"]), Some("codex #7（前景）".to_string()));
 }

@@ -74,7 +74,7 @@ test('#3301 第三片：外觀頁窄版多一列群組對話，寬版沒有；�
 })
 
 test('#3301 第三片：名單畫面的分組最後經 placeGroups 照 dims.groupOrder 排', () => {
-  assert.match(read('../../ui/pages/list/use-tabs-prefs.mjs'), /placeGroups\(withUnreadGroup\(withRoomsGroup\(shown\.value, narrowRooms\.value\)[^\n]*\), dims\.groupOrder\)/)
+  assert.match(read('../../ui/pages/list/use-tabs-prefs.mjs'), /placeGroups\(withUnreadGroup\(withRoomsGroup\(shown\.value, narrowRooms\.value, chatPins\.value\)[^\n]*\), dims\.groupOrder\)/)
 })
 
 test('#3301 第三片：use-tabs-prefs 不 import list.js，互相 import 會讓名單頁載入卡住', () => {

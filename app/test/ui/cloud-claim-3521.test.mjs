@@ -248,7 +248,7 @@ test('#3521／#3835／#4533 帳號卡雲端欄沒配對時有「＋雲端代理�
     } finally { m.unmount() }
     const on = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [], layout, pairable: true, cloud: { node: 'C', label: '小真', online: true, text: '已連線' } })
     try { assert.equal(on.container.querySelector('.asn-acct-cloudpair').textContent.trim(), '再配一個', '#3835 已配對保留再配入口') } finally { on.unmount() }
-    const gem = mountComponent(AsnAccountCard, { vendor: 'gemini', acct: { account: 'me@example.test', plan: 'pro', quota: {} }, rows: [], layout, pairable: true })
+    const gem = mountComponent(AsnAccountCard, { vendor: 'minimax', acct: { account: 'me@example.test', plan: 'pro', quota: {} }, rows: [], layout, pairable: true })
     try { assertNoEl(gem.container, '.asn-acct-cloud', '雲端代理回報不了的廠牌不畫雲端欄') } finally { gem.unmount() }
   }
 })
@@ -263,7 +263,7 @@ test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不�
   assert.doesNotMatch(read('../../ui/parts/device-list.mjs'), /claim/i)
   const list = read('../../ui/pages/list/list.html')
   assert.equal((list.match(/<settings-panel [^>]*:cloud-claim="cloudClaim"/g) || []).length, 2)
-  assert.match(read('../../ui/pages/list/list.js'), /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
+  assert.match(read('../../ui/pages/list/list.js'), /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive, cloudAdd: caps\.cloudAdd \}\)/)
   assert.match(read('../../ui/pages/panel/panel.html'), /<settings-panel [^>]*:cloud-claim="cloudClaim"/)
   assert.match(read('../../ui/pages/panel/panel.js'), /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
   const tauri = read('../../ui/lib/core/tauri.mjs')
@@ -347,7 +347,7 @@ test('#3521 確認畫面的資料：名稱、配對到哪個帳號、幾分鐘�
   assert.equal(CLAIM_TEXT.ago(4), '4 分鐘前')
   assert.equal(claimTargetOf({ vendor: 'codex', account: 'a@b.test' }), 'Codex 帳號「a@b.test」')
   assert.equal(claimTargetOf(null), '')
-  assert.deepEqual(Object.keys(CLAIM_PLATFORM), ['claude', 'codex', 'grok', 'muse'], '#3835 muse 補進平台名')
+  assert.deepEqual(Object.keys(CLAIM_PLATFORM), ['claude', 'codex', 'gemini', 'grok', 'muse'], '#3835 補 muse、#1918 補 gemini')
 })
 
 test('#3521 按「加入」時那組碼已過期、被用掉或被別人加走：白話說明、沒有加入、要重拿一組', async () => {

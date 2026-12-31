@@ -13,14 +13,14 @@ const security = panel.slice(panel.indexOf('<div v-if="cat === SECURITY_KEY"'), 
 const secPos = s => { const i = security.indexOf(s); assert.ok(i > 0, `安全性頁找不到：${s}`); return i }
 
 test('#1548 工具清單在進階設定各家（#5998 第三片）；安全限制（#5998）整區搬到安全性頁的「開新夥伴」（#3821 拿掉最下面的進階）', () => {
-  pos('<h3 class="sec-h">{{ ADVANCED_TEXT.toolHead }}</h3>')
+  pos(':title="advancedToolHead(vendor)"')
   assert.equal(panel.includes("catKey === 'launch'"), false, '啟動設定整類拿掉')
   assert.equal(launch.includes('安全限制'), false, '工具那一段沒有安全限制')
   assert.ok(secPos(':title="SECURITY_TEXT.launchHead"') < secPos('可以開新夥伴的資料夾'), '資料夾清單在安全性頁的開新夥伴那一段')
 })
 
 test('#1548 各欄位歸對區：CLI 清單在進階設定各家、白名單與上限在安全性頁（#5998）、最下面不再有「進階」（#3821）；Claude 外掛與 pi 互通在「進階設定」那一家', () => {
-  pos('class="launch-tools"')
+  pos('class="launch-set"')
   for (const gone of ['aria-label="Claude 外掛"', 'aria-label="pi 與 ASN 互通"', '外掛與互通', '可以開新夥伴的資料夾', 'id="set-note-launch-max"']) assert.equal(launch.includes(gone), false, gone)
   const slot = name => { const from = panel.indexOf(`<template #${name}>`); return panel.slice(from, Math.min(...['<template #claude>', '<template #pi>', '</asn-advanced-settings>'].map(t => panel.indexOf(t, from + 1)).filter(i => i > 0))) }
   assert.ok(slot('claude').includes('aria-label="Claude 外掛"'), 'Claude 外掛在 Claude 頁')
@@ -30,10 +30,9 @@ test('#1548 各欄位歸對區：CLI 清單在進階設定各家、白名單與�
   for (const gone of ['<summary>進階', 'class="set-adv"', '密碼小幫手']) assert.equal(launch.includes(gone), false, gone)
 })
 
-test('#1548 清單樣式：名稱與版本分欄（launch-tools 有 css、名稱欄有固定寬度），窄版按鈕靠右', () => {
+test('#1548 清單樣式：工具列走共用設定列（#6337），窄版按鈕靠右', () => {
   const css = styleCss()
-  assert.match(css, /\.launch-tools li\{display:flex/)
-  assert.match(css, /\.launch-tools \.launch-name\{[^}]*width:\d+px/)
+  assert.match(css, /\.launch-set \.launch-ver\{[^}]*white-space:nowrap/)
   assert.match(css, /\.launch-set \.upd-row\{[^}]*justify-content:flex-end/)
   assert.match(css, /\.launch-set \.set-card>\.asn-btn\{[^}]*align-self:flex-end/)
 })
@@ -50,16 +49,16 @@ test('#1548 說明文字只寫使用者能動手的話：不出現解釋系統�
 test('#3980 窄版「有新版」不被擠成直排：整段不拆字、放不下整段換行，工具名版本登入也不拆', () => {
   const css = styleCss()
   const rule = sel => {
-    const m = [...css.matchAll(new RegExp(`\\.launch-tools \\.${sel}\\{([^}]*)\\}`, 'g'))]
-    assert.ok(m.length, `找不到 .launch-tools .${sel}`)
+    const m = [...css.matchAll(new RegExp(`\\.launch-set \\.${sel}\\{([^}]*)\\}`, 'g'))]
+    assert.ok(m.length, `找不到 .launch-set .${sel}`)
     return m.map(x => x[1]).join(';')
   }
   const latest = rule('launch-latest')
   assert.match(latest, /white-space:nowrap/, '有新版整段不拆字')
   assert.match(latest, /min-width:max-content/, '放不下時整段換行，不被壓成一字寬')
   assert.doesNotMatch(latest, /min-width:0/, '不能再允許壓到比文字窄')
-  for (const sel of ['launch-name', 'launch-ver', 'launch-login']) {
+  for (const sel of ['launch-ver', 'launch-login']) {
     assert.match(rule(sel), /white-space:nowrap/, `${sel} 不拆字`)
   }
-  assert.match(css, /\.launch-tools li\{[^}]*flex-wrap:wrap/, '一列放不下要換行')
+  assert.match(css, /\.launch-set \.launch-login\{[^}]*margin-left:auto/, '登入狀態靠右')
 })

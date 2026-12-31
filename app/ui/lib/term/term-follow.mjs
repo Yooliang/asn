@@ -6,12 +6,13 @@ export function followTarget({ cursorRow, rowHeight, clientHeight, scrollHeight 
   return Math.min(max, Math.max(0, (cursorRow + 2) * rowHeight - clientHeight))
 }
 
-/**
- * 要不要跟著游標捲（#904）。只有人在底部附近（scrollTop 接近外層可捲的最大值 max，容許 2px）才跟；
- * 人往上捲離開底部就停止跟隨，之後每幅畫面都不碰 scrollTop；捲回底部附近才恢復。
- * 自己設定捲動位置也會觸發 scroll 事件：和剛設的位置一樣的就不算使用者捲的。
- * onScroll(scrollTop, max)：max＝scrollHeight - clientHeight。resume(top)：點「回到最新」，直接恢復跟隨。
- */
+export function lastTextRow(text) {
+  const lines = String(text ?? '').replace(/\x1b(\[[0-9;?:]*[ -/]*[@-~]|\([A-Z0-9])/g, '').split(/\r?\n/)
+  return lines.findLastIndex(l => l.trim() !== '')
+}
+
+export const latestTarget = ({ cursorRow, textRow, ...box }) => followTarget({ ...box, cursorRow: Math.max(cursorRow, textRow - 1) })
+
 export function createFollow() {
   let following = true, lastSet = null
   const SLACK = 2

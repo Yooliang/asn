@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CLOSE_CHOICES, CLOSE_LABEL, normalizeClose, totalUnread } from '../../ui/lib/settings/prefs.mjs'
+import { fnCode } from '../helpers/rust-guard.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
@@ -55,14 +56,11 @@ test('守門：開機啟動項指向另一份還在的 ASN 時，設定頁只多
   assert.ok(tray.includes('autostart_other_copy_note(&exe, sys::entry, std::path::Path::exists).map(str::to_string)'), 'autostart_note 走同一個判斷')
   assert.ok(lib.includes('tray::autostart_note'), 'Rust 註冊 autostart_note')
   assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('autostart_note')") && js.includes('autostartApi.note()') && js.includes('note: autostart.note'), '前端讀得到提示、傳給設定頁')
-  // 打勾（on）不被提示擋住：autostart_set 裡完全沒有讀啟動項或提示的東西
-  const set = between(tray, 'pub fn autostart_set', '/// 開發版（cargo')
+  const set = fnCode(tray, 'pub fn autostart_set')
   assert.ok(set.includes('autostart_check(on, &exe)?;') && set.includes('sys::set(on, &exe)'), '寫入前只有原本的檢查')
   assert.ok(!/sys::entry|autostart_note|autostart_other_copy_note|OTHER_COPY/.test(set), '另一份還在也照樣能打勾接手：autostart_set 不看提示')
-  // 設定頁：提示寫在原因同一行（同一個 small、同一個 class，沒有新元件）；反灰條件只看原因、不看提示
   assert.ok(panel.includes(':disabled="st.autostart.busy || (!!st.autostart.blocked && !st.autostart.on)"'), '反灰只看 blocked，不看 note')
   assert.ok(panel.includes('(st.autostart.blocked || st.autostart.note)') && panel.includes('{{ st.autostart.blocked || st.autostart.note }}'), '提示顯示在開關旁')
-  // 紅字（autostart-blocked）只留給真被擋的開發版原因；提示是一句普通說明，不帶紅字 class
   const small = panel.slice(panel.lastIndexOf('<small', panel.indexOf('{{ st.autostart.blocked || st.autostart.note }}')), panel.indexOf('{{ st.autostart.blocked || st.autostart.note }}'))
   assert.ok(small.includes(`:class="{ 'autostart-blocked': !!st.autostart.blocked }"`), '只有 blocked 有值時才加紅字 class')
   assert.ok(!/\sclass="[^"]*autostart-blocked/.test(small), '提示那一行不能固定帶紅字 class（note 顯示時要是一般小字）')
@@ -79,7 +77,7 @@ test('守門：開發版按「關」不能刪到正式版的開機啟動項與�
   const tray = read('src-tauri/src/shell/tray.rs'), guard = read('src-tauri/src/guard.rs')
   const between = (src, a, b) => src.slice(src.indexOf(a), src.indexOf(b))
   assert.ok(between(tray, 'pub fn autostart_get', 'pub fn autostart_set').includes('autostart_mine('), '不是自己的啟動項要當沒開')
-  const set = between(tray, 'pub fn autostart_set', '/// 開發版（cargo')
+  const set = fnCode(tray, 'pub fn autostart_set')
   assert.match(set, /if !on && !autostart_mine\(&exe\) \{[\s\S]*return Ok\(\(\)\);[\s\S]*sys::set\(on, &exe\)/)
   assert.ok(between(guard, 'pub async fn guard_get', 'pub async fn guard_set').includes('task_is_ours('), '不是自己的排程要當沒開')
   assert.match(between(guard, 'pub async fn guard_set', 'pub async fn guard_resume'), /if !on && !task_is_ours\([\s\S]*return Ok\(view\(false[\s\S]*sys::set\(on, &exe\)\?/)

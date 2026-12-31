@@ -39,7 +39,7 @@ test('#1763 R10b 開新夥伴對話框：按鈕走共用 asn-button，排列走 
 
 test('#1763 R10c 窄版「開新夥伴」與電腦版是同一個對話框：窄版選單 → openPartnerDlg → partnerDlg，沒有另一份表單', () => {
   assert.match(read('parts/phone-frame.mjs'), /\$emit\('pick', 'launch'\)">開新夥伴<\/button>/)
-  assert.match(read('lib/roster/narrow-phone-frame.mjs'), /\['create', 'join', 'launch'\]\.includes\(op\)/)
+  assert.match(read('lib/roster/narrow-phone-frame.mjs'), /\['create', 'join', 'launch', 'project'\]\.includes\(op\)/)
   const js = read('pages/list/list.js')
   assert.match(js, /else if \(pick === 'launch'\) openPartnerDlg\(\)/)
   assert.match(read('pages/list/buddy-menu.mjs'), /export function launchNewFromOp\(e\) \{ closeOpDlg\(\); openPartnerDlg\(e\?\.node \|\| ''\) \}/)

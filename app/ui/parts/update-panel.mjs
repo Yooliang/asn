@@ -1,5 +1,5 @@
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
-import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText } from '../lib/update/play-update.mjs'
+import { PLAY_BUTTON_LABEL, playUpdateSummary } from '../lib/update/play-update.mjs'
 import { LOADING_TEXT } from '../lib/update/releases.mjs'
 import { useLayout } from './layout.mjs'
 import { AsnSettingRow, AsnToggle } from './setting-parts.mjs'
@@ -39,9 +39,10 @@ export const AsnUpdatePanel = {
     const { computed } = globalThis.Vue
     const { stack, lay } = useLayout(props)
     const has = kind => props.items.some(i => i.kind === kind)
-    const playText = computed(() => (props.play.kind === 'new' ? playNewText(props.play.version) : ''))
+    const playText = computed(() => playUpdateSummary(props.play))
+    const playKind = computed(() => ({ latest: 'ok', checking: 'busy' })[props.play.kind] ?? '')
     const resultKind = computed(() => ({ ok: 'ok', err: 'fail', busy: 'busy' })[props.status.tone] ?? '')
-    return { stack, lay, has, playText, resultKind, PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, WEB_RELOAD_TEXT }
+    return { stack, lay, has, playText, playKind, resultKind, PLAY_BUTTON_LABEL, WEB_RELOAD_TEXT }
   },
   template: `<asn-note v-if="reload" class="asn-update-reload" :class="lay">{{ WEB_RELOAD_TEXT }}</asn-note>
   <template v-if="!stack">
@@ -65,8 +66,8 @@ export const AsnUpdatePanel = {
         <asn-note>{{ playText }}</asn-note>
         <asn-button @click="$emit('open-play')">{{ PLAY_BUTTON_LABEL }}</asn-button>
       </template>
-      <asn-status v-else-if="has('play') && play.kind === 'latest'" kind="ok" :text="PLAY_LATEST_TEXT"></asn-status>
-      <asn-note v-else-if="has('play')">{{ PLAY_NOTICE_NOT_AUTO }}</asn-note>
+      <asn-status v-else-if="has('play') && playKind" :kind="playKind" :text="playText"></asn-status>
+      <asn-note v-else-if="has('play')">{{ playText }}</asn-note>
     </div>
   </template>`,
 }

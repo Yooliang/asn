@@ -79,6 +79,8 @@ const isIso = (v) => {
 
 export const isSemver = (v) => typeof v === 'string' && SEMVER_RE.test(v)
 export const isCommit = (v) => typeof v === 'string' && COMMIT_RE.test(v)
+import { BACKEND_KIND, BACKEND_PLATFORM } from './post_pending_rules.mjs'
+export const isBackendSides = (v) => typeof v === 'string' && /^(db|fn|db\+fn)$/.test(v)
 export const isPlatform = (v) => typeof v === 'string' && PENDING_PLATFORMS.includes(v)
 export const isKind = (v) => typeof v === 'string' && PENDING_KINDS.includes(v)
 export const pendingId = (platform, version, kind) => `${platform}@${version}#${kind}`
@@ -94,9 +96,10 @@ export function checkItem(x, { nowMs = null, allowFutureClaim = false } = {}) {
   if (extra !== undefined) return { ok: false, field: 'extra' }
   const missing = PENDING_FIELDS.find((k) => !(k in x))
   if (missing !== undefined) return { ok: false, field: missing }
-  if (!isKind(x.kind)) return { ok: false, field: 'kind' }
-  if (!isPlatform(x.platform)) return { ok: false, field: 'platform' }
-  if (!isSemver(x.version)) return { ok: false, field: 'version' }
+  const backend = x.kind === BACKEND_KIND
+  if (!backend && !isKind(x.kind)) return { ok: false, field: 'kind' }
+  if (backend ? x.platform !== BACKEND_PLATFORM : !isPlatform(x.platform)) return { ok: false, field: 'platform' }
+  if (backend ? !isBackendSides(x.version) : !isSemver(x.version)) return { ok: false, field: 'version' }
   if (!isCommit(x.commit)) return { ok: false, field: 'commit' }
   if (x.id !== pendingId(x.platform, x.version, x.kind)) return { ok: false, field: 'id' }
   if (!isIso(x.at)) return { ok: false, field: 'at' }
@@ -116,10 +119,9 @@ export function validateItem(x, warn = console.warn, check = {}) {
   return r.item
 }
 
-// 由寫入端給的資料組一筆新項目（id、時間、計數由這裡補）；commit 給完整 SHA，取前 8 碼；格式不合格回 null 並 warn
 export function buildItem({ kind, platform, version, commit }, nowMs, warn = console.warn) {
   const iso = new Date(nowMs).toISOString()
-  const short = typeof commit === 'string' && FULL_SHA_RE.test(commit) ? commit.slice(0, 8) : null
+  const short = typeof commit === 'string' && FULL_SHA_RE.test(commit) ? commit.slice(0, 8) : kind === BACKEND_KIND && isCommit(commit) ? commit : null
   return validateItem({ id: pendingId(platform, version, kind), kind, platform, version, commit: short, at: iso, createdAt: iso, attempts: 0, lastError: null, claimedBy: null, claimedAt: null }, warn, { nowMs })
 }
 
@@ -210,29 +212,23 @@ export function acquirePendingLock(opts, deps) {
   return { lockPath, ...acquireLock(lockPath, deps) }
 }
 
-// 認領還有效：有認領者與認領時間、認領時間不比現在晚超過 FUTURE_TIME_MS、且未超過 CLAIM_TIMEOUT_MS
 export const claimIsLive = (x, nowMs) => x.claimedBy !== null && x.claimedAt !== null && !isFuture(x.claimedAt, nowMs) && nowMs - Date.parse(x.claimedAt) < CLAIM_TIMEOUT_MS
 
-// 把新的一筆併進現有清單；沒有要改時回傳同一個陣列（呼叫端據此判斷不用寫檔）
-//   - id 沒有：加在最後
-//   - id 有、commit 相同：保留
-//   - id 有、commit 不同：認領中就不取代（記 log）；否則用新的一筆取代（attempts、lastError、createdAt、認領欄位都重置），取代後再驗一次
 function mergeItem(list, item, deps, warn) {
   const old = list.find((x) => x.id === item.id)
-  if (!old) return [...list, item]
-  if (old.commit === item.commit) return list
+  if (!old) return { items: [...list, item] }
+  if (old.commit === item.commit) return { items: list }
   const nowMs = deps.now()
   if (claimIsLive(old, nowMs)) {
     deps.log(`待貼佇列：${item.id} 正被認領中，commit 不同的新一筆先不取代`)
-    return list
+    return { items: list, why: 'claimed' }
   }
   const next = validateItem(item, warn, { nowMs })
-  if (!next) return list
+  if (!next) return { items: list }
   deps.log(`待貼佇列：${item.id} 的 commit 不同，已用新的一筆取代`)
-  return list.map((x) => (x.id === item.id ? next : x))
+  return { items: list.map((x) => (x.id === item.id ? next : x)) }
 }
 
-// 寫入一筆待貼項目。任何失敗只記 log、回 { ok:false, why }，絕不丟例外（不能影響發版結果）
 export function enqueuePending(opts, deps, input) {
   const warn = (m) => { deps.log(m); console.warn(m) }
   try {
@@ -245,9 +241,14 @@ export function enqueuePending(opts, deps, input) {
       let cur = readPending(opts, deps, warn)
       if (!cur.ok) { quarantine(opts, deps); cur = { ok: true, items: [], rejected: [] } }
       else if (cur.rejected.length > 0) saveRejected(opts, deps, cur.rejected)
-      const items = mergeItem(cur.items, item, deps, warn)
-      if (items === cur.items && cur.rejected.length === 0) return { ok: true, count: cur.items.length }
+      const merged = mergeItem(cur.items, item, deps, warn)
+      const items = merged.items
       const render = (list) => JSON.stringify({ v: 1, updatedAt: new Date(deps.now()).toISOString(), items: list }, null, 2)
+      if (merged.why) {
+        if (cur.rejected.length > 0) atomicWrite(deps, p, render(cur.items))
+        return { ok: false, why: merged.why }
+      }
+      if (items === cur.items && cur.rejected.length === 0) return { ok: true, count: cur.items.length }
       const text = render(items)
       if (items.length > MAX_ITEMS || Buffer.byteLength(text, 'utf8') > MAX_FILE_BYTES) {
         if (cur.rejected.length > 0) atomicWrite(deps, p, render(cur.items))

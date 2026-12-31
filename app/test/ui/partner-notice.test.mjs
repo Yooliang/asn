@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { createPartnerNoticePoller, nextNotices, noticeStillFor, noticeText, viewHint } from '../../ui/lib/partner/partner-notice.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { createPartnerNoticePoller, nextNotices, noticeStillFor, noticeText, viewHint, waitingChatId } from '../../ui/lib/partner/partner-notice.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 test('每個代號都有固定的字，不認得的代號或內容不顯示', () => {
   for (const code of ['permission', 'trust', 'bypass_warning', 'login', 'usage_limit', 'usage_menu']) {
@@ -17,7 +17,7 @@ test('每個代號都有固定的字，不認得的代號或內容不顯示', ()
 test('權限詢問與外來訊息併進一般提醒：各跳一次，不再另開確認框', async () => {
   const items = [{ code: 'permission', name: '甲' }, { code: 'held_message', name: '乙' }, { code: 'login', name: '丙' }]
   const r = nextNotices(items)
-  assert.deepEqual(r.fresh, items.map(noticeText), '三種都進 fresh')
+  assert.deepEqual(r.fresh, items.map(i => ({ ...noticeText(i), pid: undefined, hideLogPath: true })), '三種都進 fresh')
   assert.equal('freshItems' in r, false)
   const shown = []
   const p = createPartnerNoticePoller({ fetch: async () => items, show: t => shown.push(t), setTimer: () => 0 })
@@ -92,4 +92,35 @@ test('畫面上的提示：只對這位夥伴、只有要回答的代號；沒�
 test('守門：畫面元件會顯示提示', () => {
   const view = fs.readFileSync(new URL('../../ui/lib/term/term-view.mjs', import.meta.url), 'utf8')
   assert.ok(view.includes('term-view-ask') && view.includes('viewHint('))
+})
+
+test('#7986 等你處理的框：不放記錄檔，認得出是哪位、名單上有它才給「前往」', () => {
+  const pid = 'p_0123456789abcdef0123'
+  const [n] = nextNotices([{ code: 'permission', name: '小甲', partner_id: pid }]).fresh
+  assert.deepEqual([n.pid, n.hideLogPath], [pid, true])
+  const friends = new Map([[`n1/${pid}`, {}]])
+  assert.equal(waitingChatId(n.pid, 'n1', friends), `n1/${pid}`)
+  assert.equal(waitingChatId(n.pid, 'n2', friends), '')
+  const [none] = nextNotices([{ code: 'permission', name: '小乙' }]).fresh
+  assert.equal(waitingChatId(none.pid, 'n1', friends), '')
+})
+
+test('#7986 接線：等你處理的提醒走有「前往」的那一條，按了關掉框再開對話', () => {
+  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /createPartnerNoticePoller\(\{[^\n]*show: showPartnerWaiting, onStill: fillPartnerWaiting,/)
+  assert.match(jsSource('ui/pages/list/launch-state.mjs'), /export function fillPartnerWaiting\(item\) \{\s*if \(launchNotice\.open && noticeStillFor\(item, launchNotice\.body\)\) launchNotice\.goId = waitingChatId\(item\.partner_id, info\.node, core\.friends\)\s*\}/)
+  assert.match(jsSource('ui/pages/list/launch-state.mjs'), /export function showPartnerWaiting\(notice\) \{\s*showLaunchNotice\(notice\)\s*launchNotice\.goId = waitingChatId\(notice\.pid, info\.node, core\.friends\)\s*\}/)
+  assert.match(jsSource('ui/pages/list/launch-state.mjs'), /body: notice\.body, goId: '' \}\)/)
+  assert.match(jsSource('ui/pages/list/list.html'), /<asn-launch-notice [^>]*@go="id => \{ closeLaunchNotice\(\); openChat\(id\) \}"/)
+})
+
+test('#7986 剛跳出來還認不出是哪位，之後認出來了：框不重跳，把是哪位補給它', async () => {
+  const shown = [], still = []
+  let items = [{ code: 'held_message', name: '小甲' }]
+  const p = createPartnerNoticePoller({ fetch: async () => items, show: t => shown.push(t), onStill: i => still.push(i), setTimer: () => 0 })
+  await p.tick()
+  assert.deepEqual([shown.length, still.length], [1, 0])
+  items = [{ ...items[0], partner_id: 'p_0123456789abcdef0123' }]
+  await p.tick()
+  assert.equal(shown.length, 1)
+  assert.deepEqual(still.map(i => i.partner_id), ['p_0123456789abcdef0123'])
 })

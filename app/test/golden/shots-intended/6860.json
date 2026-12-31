@@ -1,0 +1,6 @@
+{
+  "reason": "#6860 新增的冒煙情境 list-narrow-guide-install 用冒煙掛勾打開「安裝並登入」入口（正式版旗標照舊關）：主線那邊沒有這個掛勾，Claude 那一列顯示「找不到 Claude Code…」與官網說明，這張顯示「安裝並登入」鈕，所以引導卡那一列不一樣；其他情境 0 差異。",
+  "scenarios": [
+    "list-narrow-guide-install"
+  ]
+}

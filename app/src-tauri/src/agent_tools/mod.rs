@@ -7,6 +7,8 @@ mod detect;
 
 pub use detect::resolve_binary;
 mod install;
+#[cfg(not(windows))]
+mod login_terminal;
 pub mod models;
 mod status;
 mod types;
@@ -39,8 +41,8 @@ fn row(def: &catalog::ToolDef) -> ToolDetectRow {
         label: def.label.clone(),
         binary_found,
         install_available,
+        update_available: install_available && binary_found && install::updatable_here(def),
         login_available,
-        // 這台不能由 ASN 安裝（例如非 Windows 上的 Claude）就不顯示「ASN 會下載、驗證後安裝」那段，改成請使用者到官網
         install_blurb: if install_available || def.install == InstallKind::Manual { def.install_blurb.clone() } else { install::manual_text(def) },
         login_blurb: def.login_blurb.clone(),
         version: String::new(),
@@ -68,6 +70,13 @@ fn installed_version(binary: &str) -> String {
         return String::new();
     }
     let Some(exe) = resolve_binary(binary) else { return String::new() };
+    let exe = match crate::agent_setup::agy_install::launchable(&exe) {
+        Ok(p) => p,
+        Err(e) => {
+            elog!("[偵測] {binary} 不問版本：{e}");
+            return String::new();
+        }
+    };
     match crate::agent_setup::proc::run_capture(&exe, &["--version"], VERSION_TIMEOUT) {
         Ok((0, out)) => parse_version(&out).unwrap_or_default(),
         _ => String::new(),
@@ -165,9 +174,9 @@ mod tests {
     }
 
     #[test]
-    fn 能安裝的只有_windows_上的_claude() {
+    fn 能安裝的只有_windows_上的_claude_codex_agy() {
         for def in tools() {
-            let want = cfg!(windows) && def.id == "claude";
+            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str());
             assert_eq!(row(def).install_available, want, "{}", def.id);
         }
     }

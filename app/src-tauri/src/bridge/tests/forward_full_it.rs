@@ -22,9 +22,8 @@ fn gate(h: &H, msg: &str) -> (bool, String) {
     }
 }
 
-/// 收進一封多行的信，回橋存的全文（含路徑行、第一行已補編號）
 async fn rig() -> (H, String) {
-    let mut h = harness(&[("T-乙", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     h.fr.put(mail(1, json!({"body": BODY})));
     h.core.pull("test", T0).await;
     let (_, full) = h.core.fwd_probe(&uid(1)).expect("橋有存全文");
@@ -151,4 +150,17 @@ fn 整封不一致的理由分到自己的類_通知後台沿用既有代號() {
     assert_eq!(forward_gate::classify_deny("訊息內容和原信不一致：從第 3 行開始不一樣"), Some(DenyKind::BodyMismatch));
     assert_eq!(DenyKind::BodyMismatch.code(), "body_mismatch");
     assert_eq!(DenyKind::BodyMismatch.notice_code(), "head_mismatch");
+}
+
+#[tokio::test]
+async fn _9005_橋交出去的新格式_原樣放行_標頭或內文被改都擋() {
+    let (id, text) = ("11111111-2222-3333-4444-555555555555", crate::bridge::mail::frame::sample("夥伴的信"));
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.core.fwd_hand(id, "T-乙", &text).unwrap();
+    assert_eq!(h.core.fwd_probe(id).unwrap().1, text, "新格式本來就有編號，不另外補");
+    assert_eq!(gate(&h, &text), (true, String::new()));
+    for (from, to, kind) in [("信任等級：member", "信任等級：owner", DenyKind::HeadMismatch), ("收到", "改過", DenyKind::BodyMismatch)] {
+        let (allow, why) = gate(&h, &text.replacen(from, to, 1));
+        assert_eq!((allow, forward_gate::classify_deny(&why)), (false, Some(kind)), "{why}");
+    }
 }

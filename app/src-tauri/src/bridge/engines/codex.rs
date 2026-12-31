@@ -1,13 +1,24 @@
-use super::codex_state::{is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
+use super::acp_worker::half_done;
+use super::codex_state::{held_since_ms, is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
-use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent};
+use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent, Hold};
 use crate::bridge::roster::Window;
 use crate::nowin::NoWindow;
 use serde_json::{json, Value};
+use held::queue_paused;
+use outstanding::Out;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+
+mod detected;
+mod held;
+pub(crate) mod holder;
+mod outstanding;
+mod probe;
+mod turns;
+pub use detected::codex_here;
 
 pub const TESTED_VERSION: &str = "0.154.0";
 pub const ENGINE_ID: &str = "codex";
@@ -16,12 +27,22 @@ const TURN_OPEN_STATUS: &str = "busy";
 const TURN_CLOSED_STATUS: &str = "idle";
 const TURN_UNREAD_STATUS: &str = "unknown";
 const MIN_MINOR: u64 = 154;
+const PAUSED_DETAIL: &str = "按過中斷，要在它的視窗送出一句話，才會繼續處理信";
+const OUTSTANDING_MAX_MS: u64 = 86_400_000;
 
 pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
     env_get(env, "CODEX_HOME").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
 }
 
 use crate::heartbeat::now_ms;
+
+pub(crate) fn login_required(acc: &Value) -> bool {
+    acc.get("account").map(Value::is_null).unwrap_or(true) && acc.get("requiresOpenaiAuth").and_then(Value::as_bool) != Some(false)
+}
+
+fn has_account(acc: &Value) -> bool {
+    acc.get("account").map(|v| !v.is_null()).unwrap_or(false)
+}
 
 fn num(env: &[(String, String)], k: &str, d: u64) -> u64 {
     env_get(env, k).and_then(|v| v.trim().parse::<u64>().ok()).filter(|n| *n > 0).unwrap_or(d)
@@ -101,7 +122,6 @@ pub fn resolve_codex(env: &[(String, String)]) -> CodexBin {
     CodexBin { command: "codex".into(), pre: vec![] }
 }
 
-/// 執行一個 codex 子命令（codex queue、--version 之類的短命令）。stdin 一律關掉
 async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cwd: &std::path::Path, timeout_ms: u64) -> Result<String, String> {
     let mut cmd = tokio::process::Command::new(&bin.command);
     cmd.no_window()
@@ -132,8 +152,13 @@ async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cw
 fn turn_open(t: &Value) -> bool {
     !t.is_null() && t.get("completedAt").map(Value::is_null).unwrap_or(true) && !matches!(t.get("status").and_then(Value::as_str), Some("completed") | Some("failed"))
 }
-fn turn_status(listed: &Result<Value, String>) -> &'static str {
+fn cut_off(t: &Value, held_since: Option<u64>) -> bool {
+    let after_start = t.get("startedAt").and_then(Value::as_u64).map(|s| (s + 1) * 1000);
+    turn_open(t) && held_since.is_none_or(|held| after_start.is_some_and(|s| s <= held))
+}
+fn turn_status(listed: &Result<Value, String>, held_since: Option<u64>) -> &'static str {
     match listed.as_ref().ok().and_then(|r| r.get("data")).and_then(Value::as_array) {
+        Some(turns) if turns.first().is_some_and(|t| cut_off(t, held_since)) => TURN_CLOSED_STATUS,
         Some(turns) if turns.first().is_some_and(turn_open) => TURN_OPEN_STATUS,
         Some(_) => TURN_CLOSED_STATUS,
         None => TURN_UNREAD_STATUS,
@@ -162,7 +187,7 @@ fn reply_text_of(t: &Value) -> String {
     let pick: Vec<&Value> = if fin.is_empty() { msgs.last().copied().into_iter().collect() } else { fin };
     pick.iter().map(|i| i.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string()).collect::<Vec<_>>().join("\n\n")
 }
-fn turn_failure(t: &Value) -> String {
+fn turn_failure(who: &str, t: &Value) -> String {
     let info = t.pointer("/error/codexErrorInfo");
     let key = match info {
         Some(Value::String(s)) => s.clone(),
@@ -175,13 +200,12 @@ fn turn_failure(t: &Value) -> String {
     if key == "unauthorized" {
         return "Codex 的 ChatGPT 登入失效了，請在這台電腦重新登入".into();
     }
-    if t.get("status").and_then(Value::as_str) == Some("interrupted") {
-        return "Codex 這一輪被中斷了".into();
+    if matches!(t.get("status").and_then(Value::as_str), Some("interrupted") | Some("inProgress")) {
+        return half_done(who, "這一輪被中斷了。");
     }
     let why = t.pointer("/error/message").and_then(Value::as_str).or_else(|| t.get("status").and_then(Value::as_str)).unwrap_or("原因不明");
-    format!("Codex 這一輪沒有完成：{}", why.chars().take(200).collect::<String>())
+    half_done(who, &format!("這一輪出錯：{}。", why.chars().take(200).collect::<String>()))
 }
-/// 額度重置的提示。用「約幾小時幾分後」，不依賴時區；時間已過或沒給就不提示
 fn reset_text(resets_at_secs: Option<u64>, now_secs: u64) -> String {
     match resets_at_secs.filter(|s| *s > now_secs) {
         None => String::new(),
@@ -208,16 +232,10 @@ struct CW {
     path: Option<String>,
 }
 
-struct Out {
-    thread_id: String,
-    name: String,
-    t0: u64,
-    warned: bool,
-}
-
 struct Inner {
     ctx: EngineCtx,
-    bin: CodexBin,
+    find: FindCodex,
+    bin: Mutex<CodexBin>,
     cenv: Vec<(String, String)>,
     home: PathBuf,
     poll_ms: u64,
@@ -225,24 +243,26 @@ struct Inner {
     outstanding_max_ms: u64,
     drain_warn_ms: u64,
     max_mail_chars: usize,
+    open_talks: Mutex<Vec<super::codex_shared::Talk>>,
     exists_only: bool,
     allow_full_access: bool,
     reply_note: bool,
     skip_version: bool,
-    probed: tokio::sync::OnceCell<()>,
+    probe: tokio::sync::Mutex<probe::Probe>,
     usable: AtomicBool,
     health: Mutex<Health>,
     by_name: Mutex<HashMap<String, CW>>,
     outstanding: Mutex<HashMap<String, Out>>,
+    saved: Mutex<String>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
-    /// 同一個 app-server 的另一個把手：stop() 要當下就叫停（登記要收的群組），不能等 `reader` 的鎖
     live: Mutex<Option<Rpc>>,
-    /// 排進 Codex 佇列一次一封、依收到的順序（對方視窗會照順序處理）：deliver 只把信放進這個通道，由 start 啟動的單一任務處理
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
     stopped: AtomicBool,
 }
+
+type FindCodex = Box<dyn Fn() -> Option<CodexBin> + Send + Sync>;
 
 pub struct CodexEngine {
     i: Arc<Inner>,
@@ -251,25 +271,33 @@ pub struct CodexEngine {
 impl CodexEngine {
     pub fn new(ctx: EngineCtx) -> CodexEngine {
         let env = ctx.env.clone();
+        CodexEngine::finding(ctx, Box::new(move || codex_here(&env)))
+    }
+
+    fn finding(ctx: EngineCtx, find: FindCodex) -> CodexEngine {
+        let env = ctx.env.clone();
         let flag = |k: &str| env_get(&env, k);
         let i = Arc::new(Inner {
-            bin: resolve_codex(&env),
+            bin: Mutex::new(find().unwrap_or_else(|| resolve_codex(&env))),
+            find,
             cenv: codex_child_env(&env),
             home: codex_home(&env, &ctx.home),
             poll_ms: num(&env, "ASN_CODEX_POLL_MS", 2000),
             health_ttl_ms: num(&env, "ASN_CODEX_HEALTH_TTL_MS", 30_000),
-            outstanding_max_ms: num(&env, "ASN_CODEX_OUTSTANDING_MAX_MS", 3_600_000),
+            outstanding_max_ms: num(&env, "ASN_CODEX_OUTSTANDING_MAX_MS", OUTSTANDING_MAX_MS),
             drain_warn_ms: num(&env, "ASN_CODEX_DRAIN_WARN_MS", 180_000),
-            max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize, // codex queue 只能走命令列參數，Windows 命令列上限約 32k 個字元
-            exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists") || !cfg!(windows),
+            max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize,
+            exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists"),
             allow_full_access: flag("ASN_CODEX_ALLOW_FULL_ACCESS").as_deref() == Some("1"),
             reply_note: flag("ASN_CODEX_REPLY_NOTE").as_deref() != Some("0"),
             skip_version: flag("ASN_CODEX_SKIP_VERSION_CHECK").as_deref() == Some("1"),
-            probed: tokio::sync::OnceCell::new(),
+            probe: tokio::sync::Mutex::new(probe::Probe::default()),
             usable: AtomicBool::new(false),
             health: Mutex::new(Health { ok: true, ..Default::default() }),
+            open_talks: Mutex::new(vec![]),
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
+            saved: Mutex::new(String::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
             live: Mutex::new(None),
@@ -289,6 +317,10 @@ impl CodexEngine {
     pub async fn probe(&self) {
         self.i.ensure_probed().await;
     }
+    #[cfg(test)]
+    pub async fn probe_retry_at(&self, ms: u64) {
+        self.i.probe.lock().await.retry_at_ms = ms;
+    }
 }
 
 impl Inner {
@@ -298,43 +330,19 @@ impl Inner {
         }
     }
 
-    // ---- 版本與可用性 ----
-    async fn ensure_probed(&self) {
-        self.probed
-            .get_or_init(|| async {
-                match run_codex(&self.bin, &["--version".to_string()], &self.cenv, &self.ctx.work_dir, 15_000).await {
-                    Err(e) => self.ctx.log(format!("找不到可用的 codex（{e}）；Codex 引擎停用")),
-                    Ok(out) => match parse_version(&out) {
-                        None => self.ctx.log(format!("codex --version 看不懂：{}", out.trim().chars().take(80).collect::<String>())),
-                        Some((major, minor, _, text)) => {
-                            if major == 0 && minor < MIN_MINOR && !self.skip_version {
-                                self.ctx.log(format!("codex {text} 比已驗證的最低版本 0.{MIN_MINOR} 舊，Codex 引擎停用（codex update 或設 ASN_CODEX_SKIP_VERSION_CHECK=1 自負風險）"));
-                                return;
-                            }
-                            if text != TESTED_VERSION {
-                                self.ctx.log(format!("codex {text}（已驗證版本 {TESTED_VERSION}）；名單或轉交若異常，先看 docs/archive/CODEX-ENGINE.md「版本穩定性」"));
-                            }
-                            self.usable.store(true, Ordering::SeqCst);
-                        }
-                    },
-                }
-            })
-            .await;
-    }
-
-    // ---- app-server（唯讀）----
     async fn request(&self, method: &str, params: Value) -> Result<Value, String> {
         let rpc = {
             let mut g = self.reader.lock().await;
             if g.as_ref().map(|r| !r.alive()).unwrap_or(true) {
                 *g = None;
-                let mut args = self.bin.pre.clone();
+                let bin = self.bin();
+                let mut args = bin.pre;
                 args.push("app-server".into());
                 let pids = self.ctx.pids.clone();
                 let pid_cell = Arc::new(std::sync::atomic::AtomicU32::new(0));
                 let pc2 = pid_cell.clone();
                 let r = Rpc::spawn(SpawnOpts {
-                    command: self.bin.command.clone(),
+                    command: bin.command,
                     args,
                     cwd: self.ctx.work_dir.clone(),
                     env: self.cenv.clone(),
@@ -398,11 +406,11 @@ impl Inner {
                 return self.health.lock().unwrap().clone();
             }
             Ok(acc) => {
-                if acc.get("account").map(Value::is_null).unwrap_or(true) {
+                if login_required(&acc) {
                     next.ok = false;
                     next.status = "login-required".into();
                     next.reason = "Codex 還沒登入 ChatGPT（請在這台電腦執行 codex login）".into();
-                } else {
+                } else if has_account(&acc) {
                     let ty = acc.pointer("/account/type").and_then(Value::as_str).unwrap_or("").to_string();
                     match self.request("account/rateLimits/read", Value::Null).await {
                         Ok(rl) => {
@@ -453,6 +461,7 @@ impl Inner {
             if let Err(e) = &listed {
                 self.once(&format!("turns-{id}"), format!("讀不到 Codex thread {}… 的 turn，名單標狀態不明：{e}", id.chars().take(8).collect::<String>()));
             }
+            let paused = listed.as_ref().ok().and_then(|r| r.pointer("/data/0")).is_some_and(queue_paused);
             let (context_pct, context_used, context_limit) = match th.get("path").and_then(Value::as_str).and_then(|p| read_context_usage(std::path::Path::new(p), ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES)) {
                 Some((pct, used, limit)) => (Some(pct), Some(used), Some(limit)),
                 None => (None, None, None),
@@ -462,7 +471,7 @@ impl Inner {
             wins.push((
                 Window {
                     name: name.clone(),
-                    status: Some(turn_status(&listed).into()),
+                    status: Some(turn_status(&listed, held_since_ms(&self.home, id, self.exists_only)).into()),
                     cwd: cwd.clone(),
                     pid: 0,
                     updated_at: updated,
@@ -471,7 +480,7 @@ impl Inner {
                     engine_label: None,
                     no_fallback: false,
                     cwd_label_override: Some(cwd_label(&cwd)),
-                    detail: None,
+                    detail: paused.then(|| PAUSED_DETAIL.to_string()),
                     context_pct, context_used, context_limit,
                     mod_loaded: false,
                     model: None,
@@ -484,7 +493,7 @@ impl Inner {
                 CW { thread_id: id.clone(), path: th.get("path").and_then(Value::as_str).map(String::from) },
             ));
         }
-        // 同名只留最近有動靜的那個（先到先得的規則在橋那一層）
+        wins.retain(|(w, _)| crate::bridge::own_windows::is_own(w.pid, w.session_id.as_deref()));
         let mut best: Vec<(Window, CW)> = vec![];
         for w in wins {
             match best.iter().position(|b| b.0.name == w.0.name) {
@@ -496,12 +505,11 @@ impl Inner {
                 None => best.push(w),
             }
         }
-        #[cfg(all(feature = "gui", desktop))]
         crate::bridge::usage_totals::codex::set_rollouts(best.iter().filter_map(|(w, cw)| Some((w.session_id.clone()?, std::path::PathBuf::from(cw.path.clone()?)))).collect());
         best
     }
 
-    async fn list(&self) -> Option<Vec<Window>> {
+    async fn list(self: &Arc<Self>) -> Option<Vec<Window>> {
         self.ensure_probed().await;
         if !self.usable.load(Ordering::SeqCst) {
             return None;
@@ -518,6 +526,7 @@ impl Inner {
             out.push(w);
         }
         *self.by_name.lock().unwrap() = map;
+        *self.open_talks.lock().unwrap() = out.iter().filter_map(|w| Some(super::codex_shared::Talk { id: w.session_id.clone()?, name: w.name.clone(), cwd: w.cwd.clone() })).collect();
         Some(out)
     }
 
@@ -551,14 +560,13 @@ impl Inner {
         if is_full_access(&policy) && !self.allow_full_access {
             return self.fail(&id, format!("Codex 視窗「{to}」是「完全存取（沒有沙盒）」模式，ASN 不把外部來信轉進去（要放行請設 ASN_CODEX_ALLOW_FULL_ACCESS=1）"));
         }
-        // --message=<內文>（連在一起）：內文若以 -- 開頭，分開寫會被 codex 的參數解析器當成旗標而失敗
         let args = vec!["queue".to_string(), "--thread".to_string(), w.thread_id.clone(), format!("--message={}", self.wrap(&id, &text))];
-        if let Err(e) = run_codex(&self.bin, &args, &self.cenv, &self.ctx.work_dir, 30_000).await {
+        if let Err(e) = run_codex(&self.bin(), &args, &self.cenv, &self.ctx.work_dir, 30_000).await {
             return self.fail(&id, format!("排進 Codex 佇列失敗：{}", e.chars().take(200).collect::<String>()));
         }
-        // 先回 SENT（橋才會把狀態改成等待回覆），再開始看回覆
         let _ = self.ctx.events.send(EngineEvent::Sent(id.clone()));
-        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), warned: false });
+        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), ..Out::default() });
+        self.save_outstanding();
         self.start_polling();
     }
 
@@ -566,13 +574,7 @@ impl Inner {
         let now = now_ms();
         let mut by_thread: Vec<(String, Vec<String>)> = vec![];
         {
-            let mut g = self.outstanding.lock().unwrap();
-            let expired: Vec<String> = g.iter().filter(|(_, o)| now.saturating_sub(o.t0) > self.outstanding_max_ms).map(|(k, _)| k.clone()).collect();
-            for id in expired {
-                if let Some(o) = g.remove(&id) {
-                    self.ctx.log(format!("codex 回覆等太久，不再追蹤 id={id} -> {}", o.name));
-                }
-            }
+            let g = self.outstanding.lock().unwrap();
             let mut ids: Vec<(&String, &Out)> = g.iter().collect();
             ids.sort_by_key(|(_, o)| o.t0);
             for (id, o) in ids {
@@ -583,13 +585,17 @@ impl Inner {
             }
         }
         for (thread_id, ids) in by_thread {
-            let turns = match self.request("thread/turns/list", json!({ "threadId": thread_id, "limit": 10, "sortDirection": "desc" })).await {
-                Ok(v) => v.get("data").and_then(Value::as_array).cloned().unwrap_or_default(),
+            let turns = match self.turns_for(&thread_id, &ids).await {
+                Ok(turns) => turns,
                 Err(e) => {
+                    for id in &ids {
+                        self.give_up_old(id, now);
+                    }
                     self.once(&format!("turns-{thread_id}"), format!("讀 Codex 回覆失敗（會再試）：{e}"));
                     continue;
                 }
             };
+            let held_since = held_since_ms(&self.home, &thread_id, self.exists_only);
             for id in ids {
                 let name = match self.outstanding.lock().unwrap().get(&id) {
                     Some(o) => o.name.clone(),
@@ -598,19 +604,28 @@ impl Inner {
                 let Some(t) = turns.iter().find(|x| has_mark(&user_text_of(x), &id)) else {
                     let mut g = self.outstanding.lock().unwrap();
                     if let Some(o) = g.get_mut(&id) {
+                        if let Some(hold) = o.hold(turns.first(), held_since, now, self.drain_warn_ms) {
+                            if self.ctx.events.send(EngineEvent::Held(id.clone(), hold)).is_err() {
+                                self.ctx.log(format!("codex 信停在佇列的說明送不出去 id={id}"));
+                            }
+                        }
                         if !o.warned && now.saturating_sub(o.t0) > self.drain_warn_ms {
                             o.warned = true;
                             self.ctx.log(format!("codex 佇列的信還沒被處理 id={id} -> {}（{}s；視窗忙碌中或卡在核准提示？）", o.name, now.saturating_sub(o.t0) / 1000));
                         }
                     }
+                    drop(g);
+                    self.give_up_old(&id, now);
                     continue;
                 };
-                if turn_open(t) {
+                let cut = cut_off(t, held_since);
+                if turn_open(t) && !cut {
+                    self.give_up_old(&id, now);
                     continue;
                 }
                 self.outstanding.lock().unwrap().remove(&id);
-                if matches!(t.get("status").and_then(Value::as_str), Some("failed") | Some("interrupted")) {
-                    self.fail(&id, turn_failure(t));
+                if cut || matches!(t.get("status").and_then(Value::as_str), Some("failed") | Some("interrupted")) {
+                    self.fail(&id, turn_failure(&name, t));
                     continue;
                 }
                 let text = reply_text_of(t);
@@ -635,6 +650,7 @@ impl Inner {
                     break;
                 }
                 me.poll_tick().await;
+                me.save_outstanding();
                 if !me.polling.load(Ordering::SeqCst) {
                     break;
                 }
@@ -646,6 +662,13 @@ impl Inner {
 impl Engine for CodexEngine {
     fn id(&self) -> &'static str {
         ENGINE_ID
+    }
+    fn window_pids(&self) -> Vec<u32> {
+        let open = self.i.open_talks.lock().unwrap().clone();
+        super::codex_shared::window_pids(&self.i.home, &open)
+    }
+    fn service_pids(&self) -> Vec<u32> {
+        super::codex_shared::service_pids(&self.i.home)
     }
     fn start(&self) {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, String)>();
@@ -695,74 +718,4 @@ impl Engine for CodexEngine {
 mod group_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn 版本解析() {
-        assert_eq!(parse_version("codex-cli 0.154.0\n").map(|v| v.3), Some("0.154.0".into()));
-        assert_eq!(parse_version("codex-cli 1.2.30-beta").map(|v| (v.0, v.1, v.2)), Some((1, 2, 30)));
-        assert!(parse_version("沒有版本").is_none());
-    }
-
-    #[test]
-    fn turn_文字與失敗原因() {
-        let t = json!({"status":"completed","completedAt":5,"items":[
-            {"type":"userMessage","content":[{"text":"a"},{"text":"irori-mail:X"}]},
-            {"type":"agentMessage","text":"中間","phase":"commentary"},
-            {"type":"agentMessage","text":" 最終 ","phase":"final_answer"}]});
-        assert!(user_text_of(&t).contains("irori-mail:X"));
-        assert_eq!(reply_text_of(&t), "最終");
-        assert!(!turn_open(&t));
-        assert!(turn_open(&json!({"status":"inProgress","completedAt":null})));
-        assert!(turn_open(&json!({"status":"interrupted"})), "被外部讀到的進行中 turn：completedAt 沒有就算進行中");
-        assert!(turn_failure(&json!({"status":"failed","error":{"codexErrorInfo":"usageLimitExceeded"}})).contains("額度"));
-        assert!(turn_failure(&json!({"status":"failed","error":{"codexErrorInfo":{"unauthorized":{}}}})).contains("登入失效"));
-        assert!(turn_failure(&json!({"status":"interrupted"})).contains("中斷"));
-        assert!(turn_failure(&json!({"status":"failed","error":{"message":"boom"}})).contains("boom"));
-    }
-
-    #[test]
-    fn 標記_新名寫入_新舊兩種都認() {
-        assert_eq!(mark_of("U1"), "asn-mail:U1");
-        assert!(has_mark("（asn-mail:U1｜說明）", "U1"), "新標記");
-        assert!(has_mark("（irori-mail:U1）", "U1"), "舊版橋寫的標記要還認得");
-        assert!(!has_mark("（asn-mail:U2）", "U1"));
-    }
-
-    #[test]
-    fn 額度重置提示_相對時間_已過或沒給就不提示() {
-        assert_eq!(reset_text(Some(1_000 + 90 * 60), 1_000), "，約 1 小時 30 分後重置");
-        assert_eq!(reset_text(Some(1_000 + 61), 1_000), "，約 2 分後重置");
-        assert_eq!(reset_text(Some(900), 1_000), "");
-        assert_eq!(reset_text(None, 1_000), "");
-    }
-
-    #[test]
-    fn turns_list_讀不到或格式不對是狀態不明_明確沒有進行中才算閒置_4488() {
-        let open = json!({ "data": [{ "id": "t", "status": "inProgress", "completedAt": null }] });
-        let done = json!({ "data": [{ "id": "t", "status": "completed", "completedAt": 9 }] });
-        assert_eq!(turn_status(&Ok(open)), "busy");
-        assert_eq!(turn_status(&Ok(done)), "idle");
-        assert_eq!(turn_status(&Ok(json!({ "data": [] }))), "idle");
-        assert_eq!(turn_status(&Err("no rollout found".into())), "unknown");
-        assert_eq!(turn_status(&Ok(json!({}))), "unknown");
-        assert_eq!(turn_status(&Ok(json!({ "data": null }))), "unknown");
-    }
-
-    #[test]
-    fn 名單來源只有_codex_帶_4488() {
-        assert_eq!(super::super::state_source_of(ENGINE_ID), Some("codex-app-server"));
-        for other in ["claude", "acp", "pi", "agy", "asn", ""] {
-            assert_eq!(super::super::state_source_of(other), None, "{other}");
-        }
-    }
-
-    #[test]
-    fn 找_codex_測試用腳本與指定執行檔() {
-        let env = |v: &[(&str, &str)]| v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
-        assert_eq!(resolve_codex(&env(&[("IRORI_CODEX_SCRIPT", "x.mjs")])), CodexBin { command: "node".into(), pre: vec!["x.mjs".into()] });
-        assert_eq!(resolve_codex(&env(&[("IRORI_CODEX_BIN", "/opt/codex")])), CodexBin { command: "/opt/codex".into(), pre: vec![] });
-        assert_eq!(resolve_codex(&env(&[("PATH", "")])).command, "codex");
-    }
-}
+mod tests;

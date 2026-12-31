@@ -6,6 +6,7 @@ import { createGithub, STATE } from './github.mjs';
 import { createMilestone } from './milestone.mjs';
 import { localPack } from './pack-local.mjs';
 import { createPack } from './pack.mjs';
+import { createMeter } from './queries.mjs';
 import { createRelease } from './release.mjs';
 import { BUSY_MS, changes, createCollector, IDLE_MS, summary, waitAfter } from './round.mjs';
 
@@ -40,12 +41,12 @@ function loadMerged() {
   }
 }
 
-const github = createGithub({ log });
-const { callsLastHour } = github;
+const meter = createMeter();
+const github = createGithub({ meter, log });
 const readMilestone = createMilestone({ graphql: github.graphql, load: loadMerged, save: (merged) => writeFileSync(MERGED_FILE, JSON.stringify(merged)), log });
 const packer = createPack({ github, ...localPack({ log }) });
 const readRelease = createRelease({ github, log });
-const { collect } = createCollector({ github, readMilestone, readRelease, packer, log });
+const { collect } = createCollector({ github, meter, readMilestone, readRelease, packer, log });
 
 let published = {};
 
@@ -67,20 +68,21 @@ async function forever() {
     const began = Date.now();
     let wait = BUSY_MS;
     try {
+      meter.begin();
       const data = await collect(began);
       const changed = await publish(data);
-      wait = waitAfter(data);
       if (fails) log('INFO', '恢復正常');
       fails = 0;
       await packer.round();
-      log('INFO', summary(data, changed, callsLastHour()));
+      wait = meter.pace(waitAfter(data));
+      log('INFO', summary(data, changed, meter.tell()));
     } catch (e) {
       fails += 1;
       wait = Math.min(BUSY_MS * fails, IDLE_MS);
       log('ERROR', `第 ${fails} 次失敗：${e.message}`);
     }
     if (Date.now() > nextReport) {
-      log('INFO', `小時統計：GitHub ${callsLastHour()} 次`);
+      log('INFO', `小時統計：${meter.tell()}`);
       nextReport = Date.now() + 3600_000;
     }
     await sleep(Math.max(5_000, wait - (Date.now() - began)));
@@ -90,7 +92,7 @@ async function forever() {
 if (DRY) {
   const data = await collect(Date.now());
   process.stdout.write(JSON.stringify(data, null, 1));
-  log('INFO', `試跑完成，用了 ${callsLastHour()} 次`);
+  log('INFO', `試跑完成，${meter.tell()}`);
 } else {
   const lock = net.createServer();
   lock.on('error', (e) => {

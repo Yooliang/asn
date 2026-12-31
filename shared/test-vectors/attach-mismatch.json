@@ -1,0 +1,11 @@
+{
+  "cases": [
+    { "name": "薪資.xlsx", "hex": "d0cf11e0a1b11ae1000000", "text": "這個檔案有加密碼，或其實是舊版的 Word、Excel，傳不了。請拿掉密碼另存一份，或先壓縮成 zip 再傳" },
+    { "name": "合約.docx", "hex": "d0cf11e0a1b11ae1", "text": "這個檔案有加密碼，或其實是舊版的 Word、Excel，傳不了。請拿掉密碼另存一份，或先壓縮成 zip 再傳" },
+    { "name": "名單.csv", "hex": "fffe0b5c0d000a", "text": "這個檔案存成 Unicode（UTF-16），傳不了。請另存成 UTF-8，或先壓縮成 zip 再傳" },
+    { "name": "名單.txt", "hex": "feff5c0b00", "text": "這個檔案存成 Unicode（UTF-16），傳不了。請另存成 UTF-8，或先壓縮成 zip 再傳" },
+    { "name": "合約.pdf", "hex": "d0cf11e0a1b11ae1", "text": "檔案內容跟副檔名對不上，已取消" },
+    { "name": "合約.docx", "hex": "4d5a9000", "text": "檔案內容跟副檔名對不上，已取消" },
+    { "name": "名單.txt", "hex": "4d5a0000", "text": "檔案內容跟副檔名對不上，已取消" }
+  ]
+}

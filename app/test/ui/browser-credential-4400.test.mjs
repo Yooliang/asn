@@ -98,7 +98,7 @@ test('#4400 續期被後台拒絕就清掉登入；連不上不清、等下次�
     const out = await C.renewCredential({ base: 'https://r.example.test', anon: 'a', store, fetchFn: async (...x) => { calls += 1; return fetchFn(...x) }, locks: mutex(), now: k.now })
     return { out, calls, kept: storage.has(C.CREDENTIAL_KEY) }
   }
-  for (const status of [400, 401, 403]) assert.deepEqual(await run(tokenReply(status, { error: 'x' })), { out: { ok: false, code: 'signed_out' }, calls: 1, kept: false })
+  for (const status of [400, 401, 403]) assert.deepEqual(await run(tokenReply(status, { error: 'invalid_grant' })), { out: { ok: false, code: 'signed_out' }, calls: 1, kept: false })
   assert.deepEqual(await run(async () => { throw new Error('offline') }), { out: { ok: false, code: 'network' }, calls: 1, kept: true })
   assert.deepEqual(await run(tokenReply(500, {})), { out: { ok: false, code: 'token' }, calls: 1, kept: true })
   assert.deepEqual(await run(tokenReply(200, {}), { expiresAt: 10 * 60 * 1000 }), { out: { ok: true, access: 'AT', renewed: false }, calls: 0, kept: true })

@@ -11,8 +11,8 @@ import { notifySummary } from '../../ui/lib/settings/prefs.mjs'
 const THIS = fileURLToPath(import.meta.url), NAME = 'mobile' + 'CatSummary'
 
 test('分類：只放手機有的設定，鍵、名稱、圖示都沿用電腦版的分類定義', () => {
-  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'security', 'look', 'notify', 'notices', 'update', 'about'])
-  assert.deepEqual(SETTING_SHEET_KEYS, ['me', 'advanced', 'security', 'look', 'notify', 'notices', 'update', 'about'])
+  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'security', 'collab', 'look', 'notify', 'notices', 'update', 'about'])
+  assert.deepEqual(SETTING_SHEET_KEYS, ['me', 'advanced', 'security', 'collab', 'look', 'notify', 'notices', 'update', 'about'])
   assert.ok(!MOBILE_SETTING_KEYS.includes('known'), '認得的電腦已併進設備頁')
   const rows = mobileSettingRows({})
   assert.deepEqual(rows.map(r => r.key), MOBILE_SETTING_KEYS)
@@ -34,7 +34,7 @@ test('摘要：每列一行目前值；欄位缺少不丟錯', () => {
   assert.equal(rowSummary('me', { name: '擁有者', hasUpload: true }), '擁有者、已上傳大頭貼')
   assert.equal(rowSummary('me', { name: '  ', hasUpload: false }), '自動產生的大頭貼')
   assert.equal(rowSummary('notify', { vibrateNudge: true, vibrateMsg: false }), '對方傳震動時震動：開、新訊息輕震：關、自動念：關')
-  assert.equal(rowSummary('update', {}), '這個版本不提供自動檢查')
+  assert.equal(rowSummary('update', {}), '暫時查不到有沒有新版')
   assert.equal(rowSummary('about', { version: '0.1.72' }), '版本 0.1.72')
   assert.equal(rowSummary('about', {}), '版本')
   assert.equal(rowSummary('devices', { devices: [{ online: true }, { online: false }, { online: true }] }), '3 台設備，2 台在線')
@@ -69,10 +69,9 @@ test('手機的邊角輸入與守門（#1763-12 加固）：帳號數壞值、�
   assert.equal(rowSummary('accounts', { accountCount: -1 }), '-1 個帳號', '-1 是整數且非 0，照舊行為直接帶進句子（既有行為，不在這張修）')
   assert.ok(!catSummary('me', { nowPlayingOn: true }, { mobile: true }).includes('顯示正在聽的歌'), '手機不漏電腦才有的那一句')
   assert.ok(catSummary('me', { nowPlayingOn: true }).includes('顯示正在聽的歌'), '電腦版照舊')
-  assert.equal(catSummary('update', {}, { mobile: true }), '這個版本不提供自動檢查')
-  assert.equal(catSummary('update', { updateText: '' }, { mobile: true }), '這個版本不提供自動檢查', '空字串也退回預設句')
+  assert.equal(catSummary('update', {}, { mobile: true }), '暫時查不到有沒有新版')
+  assert.equal(catSummary('update', { updateText: '' }, { mobile: true }), '暫時查不到有沒有新版', '空字串也退回預設句')
   assert.equal(catSummary('me', {}, null), '自動產生的大頭貼', 'opts 傳 null 不丟錯')
-  // 舊的 mobileCatSummary 對未知鍵回空字串；手機列只走固定八類，不會走到未知鍵，這裡鎖住共用函式的現行行為
   assert.equal(catSummary('nope', {}, { mobile: true }), '')
 })
 

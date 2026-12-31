@@ -5,6 +5,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanFont } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -28,17 +30,17 @@ test('#5657 scanFont 共用出口：字級與間距宣告分流、寫死 px 與 
   assert.deepEqual(fallback.exact, [])
 })
 
-test('#5657 已遷二十三支守門走共用 scanFont、本地定義不再存在', () => {
-  const names = ['token-font-about-panel-2105', 'token-font-account-card-2105', 'token-font-aero-2105', 'token-font-ask-box-2105', 'token-font-chat-media-2105', 'token-font-choice-card-2105', 'token-font-group-2105', 'token-font-kit-2105', 'token-font-launch-stage-2105', 'token-font-line-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-modern-2105', 'token-font-parts-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-font-style-base-2105', 'token-font-style-settings-2105', 'token-font-style-shell-2105', 'token-font-update-panel-2105', 'token-font-voice-screen-2105', 'token-inline-shot-2105']
-  assert.equal(names.length, 23)
-  assert.equal(new Set(names).size, names.length)
+test('#5657 已遷守門走共用 scanFont、本地定義不再存在', () => {
+  const names = guardsImporting('scanFont', 'token-font-scan-2105')
+  assert.ok(names.length >= 23, `已遷守門至少 23 支，只掃到 ${names.length} 支`)
+  assert.deepEqual(strayLocals('scanFont'), [], '守門不得自己寫一份 scanFont，要走共用')
   const onDisk = fs.readdirSync(here).filter(file => /^token-font-.+-2105\.test\.mjs$/.test(file)).map(file => file.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(onDisk, names.filter(name => name.startsWith('token-font-')).sort(), '目錄裡每一支 font 守門都要登記在本探針，新增守門沒登記就紅')
+  assert.deepEqual(onDisk, names.filter(name => name.startsWith('token-font-')).sort(), '目錄裡每一支 font 守門都要真匯入共用 scanFont')
   for (const file of fs.readdirSync(here).filter(file => file.endsWith('.test.mjs') && file !== 'token-font-scan-font-shared-5657.test.mjs')) {
     const raw = fs.readFileSync(path.join(here, file), 'utf8')
     const masked = lexJs(raw).masked
     if (raw.includes('token-font-scan-2105') && /(?<![\w$])scanFont(?![\w$])/.test(masked)) {
-      assert.ok(names.includes(file.replace(/\.test\.mjs$/, '')), file + ' 有用到共用 scanFont 就要登記在本探針')
+      assert.ok(names.includes(file.replace(/\.test\.mjs$/, '')), file + ' 有用到共用 scanFont 就要是掃得到的守門')
     }
   }
   for (const name of names) {
@@ -49,12 +51,7 @@ test('#5657 已遷二十三支守門走共用 scanFont、本地定義不再存�
     const maskedLines = lexJs(source).masked.split(/\r\n|[\n\r\u2028\u2029]/)
     const skeleton = line => line.replace(/'[^']*'/, match => "'" + ' '.repeat(match.length - 2) + "'")
     assert.ok(maskedLines.some(line => line === skeleton(importLine)), name + ' 的匯入行要是真語句、不能只出現在字串或註解裡')
-    const bannedIndex = lines.findIndex(line => line.startsWith('const BANNED_NAMES ='))
-    const bannedLine = bannedIndex >= 0 ? lines[bannedIndex] : ''
-    const bannedList = bannedLine.slice(bannedLine.indexOf('['), bannedLine.lastIndexOf(']') + 1)
-    assert.ok(bannedList.includes("'scanFont'"), name + ' 的 BANNED_NAMES 陣列裡要釘住 scanFont')
-    const maskedBanned = maskedLines[bannedIndex] ?? ''
-    assert.equal((maskedBanned.match(/'/g) ?? []).length, (bannedLine.match(/'/g) ?? []).length, name + ' 的 BANNED_NAMES 那行引號要全是真字串、不能藏在註解裡')
+    assert.ok((bannedNamesOf(source) ?? []).includes('scanFont'), name + ' 的 BANNED_NAMES 陣列裡要釘住 scanFont')
     const rest = lines.filter(line => line !== importLine).join('\n')
     const { masked, tokens } = lexJs(rest)
     assert.ok(!boundNames(tokens).has('scanFont'), name + ' 不得在匯入行之外綁定 scanFont')

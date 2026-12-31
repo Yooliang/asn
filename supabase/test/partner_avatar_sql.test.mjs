@@ -56,8 +56,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=='
 const WEBP = 'data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAw'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', name text, kind text default 'claude', machine text,
       last_seen_at timestamptz default now(), claude_mod jsonb, claude_mod_at timestamptz, avatar text, avatar_updated_at timestamptz, last_active_at timestamptz);
@@ -69,8 +68,8 @@ async function boot() {
     create table relay.asn_presence(node text, window_name text, version text, status text, psm text, updated_at timestamptz default now());
     insert into relay.nodes(id, tenant_id, name) values ('H', '${T1}', '家用機'), ('W', '${T1}', '工作機'), ('X', '${T2}', '別人的');
     insert into relay.partners(partner_id, node, current_name) values ('${P1}', 'H', '小文'), ('${P2}', 'W', '小文'), ('${P3}', 'X', '外人');
-    insert into relay.roster(node, name, status) values ('H', '小文', 'idle'), ('H', '沒夥伴ID的視窗', 'idle'), ('W', '小文', 'idle');`)
-  await db.exec(mig)
+    insert into relay.roster(node, name, status) values ('H', '小文', 'idle'), ('H', '沒夥伴ID的視窗', 'idle'), ('W', '小文', 'idle');`, mig]
+  const db = track(await PGlite.after(steps))
   return db
 }
 const set = async (db, node, agent, avatar) => (await db.query('select public.asn_relay_set_partner_avatar($1,$2,$3) r', [node, agent, avatar])).rows[0].r

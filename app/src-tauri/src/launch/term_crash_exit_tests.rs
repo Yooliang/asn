@@ -4,9 +4,8 @@
 use super::*;
 use crate::env_table::EnvVars;
 use crate::launch::mux_round::{run_round_stuck, Round, Sink, StuckGuard};
-use crate::launch::mux_watch::{exited_members, pending_split, read_notice, Member, ProcHandle, Tracker, Watch, STATE_FILE, TICK_MS};
+use crate::launch::mux_watch::{exited_members, pending_split, read_notice, Incident, Member, ProcHandle, Tracker, Watch, STATE_FILE, TICK_MS};
 
-/// 0xC0000409 在結束標記裡的寫法（有號十進位）
 const CRASH: i32 = -1_073_740_791;
 const KILLED: i32 = if cfg!(windows) { CRASH } else { 137 };
 const KILLS: [i32; 2] = if cfg!(windows) { [CRASH, 0x4001_0004] } else { [137, 139] };
@@ -40,8 +39,8 @@ impl Sink for Out {
     fn record(&self, line: &str) {
         self.records.borrow_mut().push(line.to_string());
     }
-    fn resume(&self, partners: Vec<Member>, resume: bool) {
-        self.resumes.borrow_mut().push((partners, resume));
+    fn resume(&self, inc: &Incident) {
+        self.resumes.borrow_mut().push((inc.partners.clone(), inc.resume));
     }
 }
 

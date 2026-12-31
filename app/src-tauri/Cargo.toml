@@ -1,6 +1,6 @@
 [package]
 name = "asn"
-version = "0.4.13"
+version = "0.5.3"
 description = "ASN 即時通：懷舊風格的桌面介面"
 edition = "2021"
 publish = false
@@ -28,11 +28,8 @@ name = "asn-bridge"
 path = "src/bin/asn_bridge.rs"
 
 [features]
-# gui（預設開）＝ Tauri 視窗版（電腦版與安卓版）。關掉（--no-default-features）就只剩收發室核心，供 asn-bridge 使用，不連 webkit／gtk
 default = ["gui"]
-gui = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:tauri-plugin-opener", "dep:tauri-plugin-deep-link", "dep:webview2-com", "dep:webkit2gtk"]
-# 測試掛鉤（#2163 PR-3a）：開了才讓正式建置也讀「測試／CI／除錯」類的環境變數（見 src/flags/test_var.rs）。
-# 預設不開；發版建置絕不能帶。e2e 專用的建置由 PR-3b 處理
+gui = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:tauri-plugin-opener", "dep:tauri-plugin-deep-link", "dep:webview2-com", "dep:webkit2gtk", "dep:gtk", "dep:x11-dl"]
 test-hooks = []
 
 [lib]
@@ -53,6 +50,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["time", "macros", "rt", "rt-multi-thread", "process", "sync", "io-util", "signal", "net"] }
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 tokio-tungstenite = { version = "0.26" }
+hyper-util = { version = "0.1.21", default-features = false, features = ["client-proxy", "client-proxy-system"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 base64 = "0.22"
 toml = "0.8"
@@ -79,20 +77,17 @@ tauri-plugin-updater = { version = "=2.14.0", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls"] }
 tokio-tungstenite = { version = "0.26", features = ["native-tls"] }
 
-# Linux：一律用純 Rust 的 rustls（內建根憑證）。無視窗橋要在沒有 OpenSSL 的伺服器上跑、也要能編成靜態執行檔；做法同安卓版（已驗證）。Windows／macOS 仍用系統內建的加密連線
 [target.'cfg(target_os = "linux")'.dependencies]
-# 系統金鑰庫（Secret Service）：Linux 上保護登入資料和設備金鑰（0.2.9）。走 zbus 5（和 tauri 共用），純 Rust
 secret-service = { version = "5.2.0", default-features = false, features = ["rt-tokio-crypto-rust"] }
 tauri = { version = "2", features = ["tray-icon"], optional = true }
 tauri-plugin-updater = { version = "=2.14.0", optional = true }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }
-tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
-# 讀開機後時間（boottime.rs）
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "rustls-tls-native-roots"] }
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots", "rustls-tls-native-roots"] }
 libc = "0.2"
-# 畫面程序掛掉時寫記錄（shell/webview_watch.rs，asn#2968）：版本跟著 tauri 本來就帶的那一份；只有視窗版才編
-webkit2gtk = { version = "2.0", features = ["v2_20"], optional = true }
+webkit2gtk = { version = "2.0", features = ["v2_34"], optional = true }
+gtk = { version = "0.18", optional = true }
+x11-dl = { version = "2.21", optional = true }
 
-# 結束自己開的子程序群組（bridge/orphans/group.rs）
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 
@@ -125,6 +120,7 @@ features = ["Media_Control", "Foundation", "Win32_System_Com", "Security_Credent
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }
 
 [profile.release]
 opt-level = "s"

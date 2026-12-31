@@ -3,10 +3,11 @@ import { TEXT as KNOWN } from '../lib/device/known-peers.mjs'
 import { AsnSettingRow, AsnToggle } from './setting-parts.mjs'
 import { FP_MARK_TEXT } from '../lib/device/fp-mark.mjs'
 import { SECURITY_TEXT, loginOkShown } from '../lib/settings/security.mjs'
+import { AsnDeepseekBalance } from './deepseek-balance.mjs'
 
 export const AsnDeviceDesk = {
   name: 'AsnDeviceDesk',
-  components: { AsnButton, AsnNote, AsnStatus, AsnSettingRow, AsnToggle },
+  components: { AsnButton, AsnNote, AsnStatus, AsnSettingRow, AsnToggle, AsnDeepseekBalance },
   props: {
     dev: { type: Object, required: true },
     known: { type: Object, default: null },
@@ -27,7 +28,11 @@ export const AsnDeviceDesk = {
     const mmEmail = computed({ get: () => props.mmEmailModel, set: v => emit('update:mmEmailModel', v) })
     const mmKey = computed({ get: () => props.mmKeyModel, set: v => emit('update:mmKeyModel', v) })
     const QUOTA_TEXT = computed(() => props.quotaText)
-    return { act, mmOpen, mmEmail, mmKey, QUOTA_TEXT, KNOWN, FP_MARK_TEXT, SECURITY_TEXT, loginOkShown }
+    const loginFailText = computed(() => {
+      const fail = props.knownSt?.loginFail
+      return fail && fail.id === props.known?.id ? fail.text : ''
+    })
+    return { act, mmOpen, mmEmail, mmKey, QUOTA_TEXT, loginFailText, KNOWN, FP_MARK_TEXT, SECURITY_TEXT, loginOkShown }
   },
   template: `<div class="set-card dv-qread" v-if="dev.self && quota" :aria-label="QUOTA_TEXT.title">
       <h3 class="set-h">{{ QUOTA_TEXT.title }}</h3>
@@ -68,6 +73,7 @@ export const AsnDeviceDesk = {
             </template></span>
           <asn-button class="dv-qbtn" v-if="quota.minimaxSupported && quota.minimax.length < 2 && !mmOpen" :disabled="quota.busy" @click="mmOpen = true">{{ QUOTA_TEXT.minimaxOpen }}</asn-button>
         </li>
+        <asn-deepseek-balance v-if="quota.deepseek" :st="quota.deepseek" @act="act"></asn-deepseek-balance>
       </ul>
       <template v-if="quota.minimaxSupported">
         <ul class="dv-accts" v-if="quota.minimax.length">
@@ -108,7 +114,7 @@ export const AsnDeviceDesk = {
       <h3 class="set-h">信任</h3>
       <asn-setting-row :label="KNOWN.loginOk">
         <asn-toggle :model-value="known.loginOk" :disabled="knownSt.busy" :aria-label="KNOWN.loginOk" @change="v => act('known-login-ok', { node: known.id, on: v })"></asn-toggle>
-        <template #under><asn-status v-if="known.loginOk" kind="warn" :text="KNOWN.loginOkWarn"></asn-status></template>
+        <template #under><asn-status v-if="known.loginOk" kind="warn" :text="KNOWN.loginOkWarn"></asn-status><asn-status v-if="loginFailText" kind="fail" :text="loginFailText"></asn-status></template>
       </asn-setting-row>
     </div>`,
 }

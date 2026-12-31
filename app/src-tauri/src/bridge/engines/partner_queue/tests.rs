@@ -63,7 +63,7 @@ fn 舊的_bridge_json_還留著_gemini_full_access_鍵_讀得進來也不報錯(
     let d = tempfile::tempdir().unwrap();
     for v in ["true", "false", "\"x\""] {
         std::fs::write(d.path().join("bridge.json"), format!(r#"{{"allow_remote_launch":true,"gemini_full_access":{v}}}"#)).unwrap();
-        assert!(crate::bridge::read_settings(d.path()).allow_remote_launch, "舊鍵 {v} 要忽略、其他欄位照讀");
+        assert!(crate::bridge::read_settings_file(d.path()).allow_remote_launch, "舊鍵 {v} 要忽略、其他欄位照讀");
     }
 }
 
@@ -658,8 +658,7 @@ async fn 開夥伴開出的_gemini_預設放行_重開與換班接手後仍放�
     let s = wait_spawns(&rec, 2).await;
     assert_eq!((s[1].write, s[1].exec, s[1].full, s[1].flag, s[1].read_only_preamble), (true, true, true, true, false), "重開：{s:?}");
     assert_eq!(admin.info("小雙").unwrap()["permissions"]["execute"], "allow", "詳情也要顯示放行");
-    // 換班接手：仍放行
-    retry(|| admin.handover("小雙", "")).await;
+    retry(|| admin.new_chat("小雙", "")).await;
     let s = wait_spawns(&rec, 3).await;
     assert_eq!((s[2].write, s[2].exec, s[2].full, s[2].flag, s[2].read_only_preamble), (true, true, true, true, false), "換班接手：{s:?}");
     eng.stop();
