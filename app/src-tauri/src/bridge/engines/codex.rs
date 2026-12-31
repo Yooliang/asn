@@ -559,12 +559,16 @@ impl Inner {
         }
     }
 
+    fn thread_for(&self, address: &str) -> Option<String> {
+        self.by_name.lock().unwrap().get(address).cloned()
+    }
+
     fn seat_of(&self, thread: &str, to: &str) -> Option<CW> {
         let open = self.open.lock().unwrap();
         let by_id = |id: &str| open.iter().find(|w| w.thread_id == id).cloned();
         by_id(thread).or_else(|| {
             let still_open = locked_thread_ids(&self.home, self.exists_only).contains(thread);
-            let next = self.by_name.lock().unwrap().get(to).filter(|_| !still_open).cloned()?;
+            let next = self.thread_for(to).filter(|_| !still_open)?;
             by_id(&next)
         })
     }
@@ -707,7 +711,7 @@ impl Engine for CodexEngine {
         ENGINE_ID
     }
     fn fixed_id_of(&self, to: &str) -> Option<String> {
-        self.i.by_name.lock().unwrap().get(to).cloned()
+        self.i.thread_for(to)
     }
     fn deliver_by_id(&self, thread_id: &str, id: &str, to: &str, text: &str) -> Result<(), String> {
         self.i.enqueue(mail_hold::Letter { thread: thread_id.into(), id: id.into(), to: to.into(), text: text.into() })
