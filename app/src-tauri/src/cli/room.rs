@@ -1,4 +1,4 @@
-use super::caller::{backend, find_caller, http_status, identity, relay};
+use super::caller::{backend, find_caller, http_status, identity, partner_for_reading, relay};
 use super::pair_rooms;
 use super::env::Env;
 use super::{Fail, Io, R};
@@ -11,7 +11,7 @@ use crate::relay::encode_component;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
-const MAX_LAST: u64 = 200;
+pub(super) const MAX_LAST: u64 = 200;
 
 const USAGE: &str = "用法：
   asn room --rooms                                       列出我在的群組、一對一房間與新訊息數
@@ -341,10 +341,8 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if argv.first().map(String::as_str) == Some("card-request") {
         return super::card_request::main(&argv[1..], env, io).await;
     }
-    if argv.first().map(String::as_str) == Some("open") {
-        return pair_rooms::open(&argv[1..], env, io).await;
-    }
-    let a = parse_args(argv)?;
+    let opening = pair_rooms::wanted(argv)?;
+    let a = if opening.is_some() { Args { help: opening == Some("--help"), ..Args::default() } } else { parse_args(argv)? };
     if a.help {
         io.outln(&usage());
         return Ok(0);
@@ -353,6 +351,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let me = find_caller(env, "查群組")?;
     let my_key = format!("{}~{}", id.node, me.name);
     let rl = relay(&id, &me.name);
+    if let Some(want) = opening {
+        return pair_rooms::open(&rl, &me, want, io).await;
+    }
     let cmd = env.prefix("attach");
     if let Some(room) = a.read.as_deref().map(str::trim).filter(|r| crate::relay::valid_pair_room(r)) {
         return pair_rooms::show(&rl, &me, room, &a, cmd.as_deref(), io).await;
@@ -363,12 +364,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         .and_then(Value::as_array)
         .map(|rs| rs.iter().filter(|r| r.get("mine").and_then(Value::as_array).map(|m| m.iter().any(|x| x.get("member").and_then(Value::as_str) == Some(my_key.as_str()))).unwrap_or(false)).collect())
         .unwrap_or_default();
-    let member = pair_rooms::my_member(&rl, env, &id.node, &me, &list["pairs"]).await?;
-    let pairs: Vec<Value> = pair_rooms::mine(&list, &member).map(|p| pair_rooms::as_group(p, &my_key)).collect();
-    let pairs: Vec<&Value> = pairs.iter().collect();
     let book = (list.get("dm_rooms") == Some(&Value::Bool(true))).then(|| LedgerBook {
         ledger: Ledger::at(&env.person_home("ledger")),
-        member: member.clone(),
+        member: super::ledger_cmd::member_of(&id.node, &me, partner_for_reading(env, &me).as_ref()),
     });
     let mut seen = if book.is_some() { Map::new() } else { read_seen(&id.work_dir) };
     let seen_of = |r: &Value, seen: &Map<String, Value>| -> u64 {
@@ -379,18 +377,23 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     };
 
     if a.rooms {
+        let mut pairs = Vec::new();
+        if list["pairs"].as_array().is_some_and(|p| !p.is_empty()) {
+            let member = pair_rooms::my_member(&rl, env, &id.node, &me, io).await;
+            pairs.extend(pair_rooms::mine(&list, &member).map(|p| pair_rooms::as_group(p, &my_key)));
+        }
         if mine.is_empty() {
             io.outln(&format!("（{my_key} 目前不在任何群組）"));
         }
         if mine.is_empty() && pairs.is_empty() {
             return Ok(0);
         }
-        let mine = [mine, pairs].concat();
+        let mine: Vec<&Value> = mine.into_iter().chain(&pairs).collect();
         let counted = book.as_ref().map(|b| b.fresh(&mine, io)).unwrap_or_default();
         for r in &mine {
             let last_seq = r.get("last_seq").and_then(Value::as_u64).unwrap_or(0);
             let rid = r.get("id").and_then(Value::as_str).unwrap_or("");
-            let fresh = counted.iter().find(|(id, _)| id == rid).map(|(_, n)| *n).unwrap_or_else(|| last_seq.saturating_sub(seen_of(r, &seen)));
+            let fresh = counted.iter().find(|(id, _)| id == rid).map(|(_, n)| *n).or_else(|| r["mine"][0]["unread"].as_u64().filter(|_| crate::relay::valid_pair_room(rid))).unwrap_or_else(|| last_seq.saturating_sub(seen_of(r, &seen)));
             let last = match r.get("last_body").and_then(Value::as_str).filter(|s| !s.is_empty()) {
                 Some(b) => format!("　最後：{}{}", if r.get("last_from_kind").and_then(Value::as_str) == Some("system") { String::new() } else { format!("{}：", r.get("last_from_name").and_then(Value::as_str).unwrap_or("")) }, one_line(b, 60)),
                 None => String::new(),

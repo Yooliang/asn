@@ -1,8 +1,3 @@
-//! `asn who`：列出同一個帳號底下所有夥伴的完整收件位址（節點/視窗名），寄信前不確定位址就先查（#320）。
-//!   asn who [名字片段] [--json]
-//! 每行：`H/asn西川  在線  家用機`（本機那台排最前、標「本機」）；離線的標「離線」，收不到信的標「只顯示」，
-//! 背景運行（主控台視窗被隱藏，後端標 hidden）的標「背景運行」——照樣列出，跟電腦版名單一致（以前整列跳過，收得到信的夥伴反而查不到）。
-//! 只讀後端名單（list），不讀任何信件內容；不需要認出呼叫視窗，所以 pi、無頭夥伴也能用。
 use super::caller::{backend, find_caller, identity, relay};
 use super::pair_rooms;
 use super::env::Env;
@@ -101,7 +96,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     match (&pairs, &me) {
         (Ok(list), Some(me)) => {
             let member = pair_rooms::known_member(env, &id.node, me).unwrap_or_else(|| pair_rooms::listed_member(&r["members"], &id.node, me));
-            rows.iter_mut().for_each(|row| row.room = pair_rooms::mine(list, &member).find(|p| pair_rooms::is_with(p, &row.node, &row.name, row.partner_id.as_deref())).and_then(|p| p["room"].as_str()).map(String::from))
+            rows.iter_mut().for_each(|row| row.room = pair_rooms::mine(list, &member).find(|p| pair_rooms::is_with(p, row)).and_then(|p| p["room"].as_str()).map(String::from))
         }
         (Err(e), _) => {
             elog!("asn-cli who: room list not readable: {e}");

@@ -10,7 +10,7 @@ const LOOSE: &str = "dm-bbbbbbbbbbbbbbbbbbbb";
 const THEIRS: &str = "dm-cccccccccccccccccccc";
 
 fn pair(room: &str, key: &str, peer: Value, last_seq: u64, last_from: &str, body: &str) -> Value {
-    json!({ "room": room, "key": key, "peer": peer, "last_seq": last_seq, "read_seq": 1, "last_at": "2026-12-31T10:30:05Z", "last_from": last_from, "last_from_kind": "ai", "last_body": body })
+    json!({ "room": room, "key": key, "peer": peer, "last_seq": last_seq, "read_seq": 1, "unread": last_seq.saturating_sub(2), "last_at": "2026-12-31T10:30:05Z", "last_from": last_from, "last_from_kind": "ai", "last_body": body })
 }
 
 fn lists() -> Value {
@@ -38,10 +38,11 @@ fn server(open: fn(&Value) -> Resp) -> Fake {
         "room_list" => Resp::ok(lists()),
         "pair_open" => open(&req.json()),
         "room_read" => {
-            if req.param("room").as_deref() != Some(ROOM) {
+            let ask = req.json();
+            if ask["room"] != ROOM {
                 return Resp::json(403, json!({ "error": "not_member" }));
             }
-            let since: u64 = req.param("since").map_or_else(|| 3 - req.param("limit").unwrap().parse::<u64>().unwrap().min(3), |s| s.parse().unwrap());
+            let since: u64 = ask["since"].as_u64().unwrap_or_else(|| 3 - ask["limit"].as_u64().unwrap().min(3));
             let msgs: Vec<Value> = (since + 1..=3).map(|n| json!({ "seq": n, "from": format!("p:{AH}"), "from_name": "阿紅", "trust": "member", "at": "2026-12-31T10:30:05Z", "mentions": [], "body": format!("第{n}則") })).collect();
             Resp::ok(json!({ "kind": "pair", "messages": msgs, "last_seq": 3, "key": format!("p:{ME}"), "peer": lists()["pairs"][0]["peer"] }))
         }
@@ -95,7 +96,7 @@ fn _9411_who_認不出是哪個視窗就不查房間_查房間失敗講一句_�
 
 #[test]
 fn _9411_開房間_夥伴編號_完整位址_主人都收_只印房間編號() {
-    for (given, ask) in [(AH, json!({ "partner_id": AH })), ("C/雲端", json!({ "node": "C", "agent": "雲端" })), ("me", json!({ "person": true }))] {
+    for (given, ask) in [(AH, json!({ "partner_id": AH })), ("C/雲端", json!({ "node": "C", "agent": "雲端" })), ("me", json!({ "person": true })), ("W", json!({ "partner_id": AH })), ("Z", json!({ "node": "Z" }))] {
         let b = server(opened);
         let f = window(&b.url());
         assert_eq!(go(&f.env, &["room", "open", given], ""), (0, format!("{ROOM}\n"), String::new()), "{given}");
@@ -105,11 +106,13 @@ fn _9411_開房間_夥伴編號_完整位址_主人都收_只印房間編號() {
     }
     let b = server(opened);
     let f = window(&b.url());
-    for bad in [vec!["room", "open"], vec!["room", "open", "阿紅"], vec!["room", "open", "W/"], vec!["room", "open", "--x"], vec!["room", "open", AH, AH]] {
+    for bad in [vec!["room", "open"], vec!["room", "open", "阿紅"], vec!["room", "open", "家用機/阿紅"], vec!["room", "open", "C"], vec!["room", "open", "W/"], vec!["room", "open", "--x"], vec!["room", "open", AH, AH]] {
         let (c, _, err) = go(&f.env, &bad, "");
         assert!(c == 1 && err.contains("asn room open"), "{bad:?} {c} {err}");
     }
     assert!(b.of("pair_open").is_empty());
+    let (c, out, _) = go(&f.env, &["room", "open", "--help"], "");
+    assert!(c == 0 && out.contains("asn room open"), "{c} {out}");
 }
 
 #[test]
@@ -137,8 +140,8 @@ fn _9411_rooms_群組後面列一對一_只列我自己的() {
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines[..4], [
         "g1　專案　共 2 則，新訊息 0 則　最後：阿紅：嗨",
-        &format!("{ROOM}　跟 阿紅（公司機）的一對一　共 3 則，新訊息 2 則　最後：阿紅：收到"),
-        &format!("{OWNER}　跟 小明 的一對一　共 2 則，新訊息 1 則　最後：我：做好了"),
+        &format!("{ROOM}　跟 阿紅（公司機）的一對一　共 3 則，新訊息 1 則　最後：阿紅：收到"),
+        &format!("{OWNER}　跟 小明 的一對一　共 2 則，新訊息 0 則　最後：我：做好了"),
         &format!("{LOOSE}　跟 雲端（雲）的一對一　共 0 則，新訊息 0 則"),
     ]);
     assert_eq!(lines.len(), 5);
@@ -151,8 +154,7 @@ fn _9411_讀一對一房間_不推進已讀_不是我的講一對一的話() {
     let (c, out, err) = go(&f.env, &["room", "--room-read", ROOM, "--last", "2"], "");
     assert_eq!((c, err.as_str()), (0, ""));
     assert!(out.starts_with(&format!("[跟 阿紅（公司機）的一對一]（{ROOM}）第 2～3 則，共 3 則\n#2 ")) && out.contains("第3則"), "{out}");
-    let asked = &b.of("room_read")[0];
-    assert_eq!((asked.param("mark").as_deref(), asked.param("as_agent").as_deref(), asked.param("tail").as_deref()), (Some("0"), Some("T-視窗甲"), Some("1")));
+    assert_eq!(b.of("room_read")[0].json(), json!({ "room": ROOM, "as_agent": "T-視窗甲", "mark": false, "tail": true, "limit": 2 }));
     let (_, out, _) = go(&f.env, &["room", "--room-read", ROOM, "--since", "2", "--json"], "");
     assert_eq!(out.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["seq"].clone()).collect::<Vec<_>>(), [json!(3)]);
     let (_, out, _) = go(&f.env, &["room", "--room-read", ROOM, "--since", "3"], "");
