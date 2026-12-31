@@ -1,6 +1,6 @@
 use super::frame::word;
 use super::{clean_label, taipei_hm};
-use crate::bridge::engines::aegis::LEGACY_NUDGE_HINT;
+use crate::bridge::engines::service::LEGACY_NUDGE_HINT;
 use crate::timeutil::{civil_from_days, parse_ts_ms};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;

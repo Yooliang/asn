@@ -11,7 +11,7 @@ use crate::partner::id::{DisplayName, PartnerId};
 
 pub const LOGIN_FILE: &str = "login-alerts.json";
 pub const LOGIN_GAP_MS: u64 = 30 * 60_000;
-const RELOAD_KEEP_MS: u64 = 5 * 60_000;
+pub(super) const RELOAD_KEEP_MS: u64 = 5 * 60_000;
 const WINDOW_MAX: usize = 60;
 
 pub fn login_window_text(shown: &DisplayName) -> String {
@@ -26,6 +26,13 @@ pub struct LoginWin {
     pub session_id: Option<String>,
     pub partner: Option<PartnerId>,
     pub pi: Option<String>,
+    pub shared: Option<SharedLogin>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SharedLogin {
+    pub vendor: &'static str,
+    pub users: usize,
 }
 
 impl PartialEq for LoginWin {
@@ -36,15 +43,19 @@ impl PartialEq for LoginWin {
 
 impl LoginWin {
     pub fn new(name: &str, session_id: Option<&str>) -> LoginWin {
-        LoginWin { name: name.to_string(), session_id: session_id.map(String::from), partner: None, pi: None }
+        LoginWin { name: name.to_string(), session_id: session_id.map(String::from), partner: None, pi: None, shared: None }
     }
     pub fn of(self, partner: Option<PartnerId>) -> LoginWin {
         LoginWin { partner, ..self }
     }
     pub fn body(&self) -> Value {
         let window = login_window_text(&DisplayName::new(&self.name));
-        let Some(provider) = &self.pi else { return json!({ "window": window, "kind": "login", "detail": Value::Null, "tool": Value::Null }) };
-        let mut body = json!({ "window": window, "kind": "login", "detail": provider, "tool": "pi" });
+        let (tool, detail) = match (&self.pi, &self.shared) {
+            (Some(provider), _) => ("pi", provider.clone()),
+            (None, Some(s)) => (s.vendor, s.users.to_string()),
+            (None, None) => return json!({ "window": window, "kind": "login", "detail": Value::Null, "tool": Value::Null }),
+        };
+        let mut body = json!({ "window": window, "kind": "login", "detail": detail, "tool": tool });
         if let Some(id) = &self.partner {
             body["partner_id"] = json!(id);
         }
@@ -91,6 +102,9 @@ impl Windowed for LoginWin {
     }
 
     fn alert_key(&self) -> Option<AlertKey> {
+        if let Some(s) = &self.shared {
+            return Some(AlertKey::of_vendor(s.vendor));
+        }
         let key = AlertKey::of(self.partner.as_ref(), self.session_id.as_deref())?;
         Some(self.pi.as_deref().map_or(key.clone(), |p| key.about(p)))
     }

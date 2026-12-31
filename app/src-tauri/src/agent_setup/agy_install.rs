@@ -619,6 +619,7 @@ mod tests {
             ("launch/codex_open/server.rs", "只起 codex"),
             ("launch/pi_setup.rs", "只找 pi"),
             ("launch/profiles.rs", "只寫設定，由 acp_agy.rs 起"),
+            ("launch/screen_reading/claude.rs", "只找 claude"),
             ("launch/term/facade.rs", "只回答開不開得了"),
             ("launch/term/helpers.rs", "只從設定拿指令，由 term/open.rs 起"),
             ("quota/quota_readers/run.rs", "交給 readers.rs 起"),
