@@ -126,7 +126,7 @@ test('判定升級：使用者資料被刪或被改、對話存檔不見或變�
 
 test('彙整與訊息：沒過時每個失敗步驟都用白話標題；通過時寫明新舊版與升級方式', () => {
   const ok = composeResult([{ id: 'install', problems: [] }, { id: 'launch', problems: [] }])
-  assert.deepEqual(ok, { ok: true, failures: [], notes: [] })
+  assert.deepEqual(ok, { ok: true, failures: [] })
   const bad = composeResult([{ id: 'install', problems: [] }, { id: 'launch', problems: ['沒有收信'] }, { id: 'upgrade', problems: ['a', 'b'] }])
   assert.equal(bad.ok, false)
   assert.deepEqual(bad.failures.map(f => f.label), [STEP_LABELS.launch, STEP_LABELS.upgrade])
@@ -280,7 +280,7 @@ const stageIds = r => r.failures.map(f => f.id)
 test('流程：新版全新安裝、舊版安裝、蓋上新版的順序與安裝方式；全部正常就通過', async () => {
   const deps = fakeWorld()
   const r = await runInstallCheck({ ...PAIR, mode: 'update', deps })
-  assert.deepEqual(r, { ok: true, failures: [], notes: [] })
+  assert.deepEqual(r, { ok: true, failures: [] })
   assert.deepEqual(deps.calls, [
     'fetch 0.3.36', 'install 0.3.36 fresh plain', 'launch 0.3.36 fresh',
     'fetch 0.3.34', 'install 0.3.34 upgrade plain', 'launch 0.3.34 upgrade',
@@ -328,7 +328,7 @@ test('流程：蓋上新版失敗、版本沒變或記號沒清＝「升不上�
 
 test('流程：升級後使用者資料被刪、對話變少、新版開不起來，都算「升不上來」', async () => {
   const lost = await runInstallCheck({ ...PAIR, mode: 'plain', deps: fakeWorld({ canaryAfter: null }) })
-  assert.deepEqual(stageIds(lost), ['upgrade'])
+  assert.deepEqual(stageIds(lost), ['upgrade', 'uninstallUpdate', 'uninstall'])
   assert.match(lost.failures[0].problems.join(), /使用者資料不見了或被改掉：c/)
   const fewer = await runInstallCheck({ ...PAIR, mode: 'plain', deps: fakeWorld({ launch: (v, dir, carry) => (carry ? { chatCount: 1 } : {}) }) })
   assert.match(fewer.failures[0].problems.join(), /對話變少了（2 → 1）/)
@@ -382,20 +382,26 @@ test('#6879 排程名跟程式自己建的同一個算法；算不出來的使�
   assert.throws(() => guardTaskName(undefined), /不測/)
 })
 
-test('#6879 流程：解除安裝有問題只報告、不擋發版，摘要與警告都看得到', async () => {
-  const r = await runInstallCheck({ ...PAIR, mode: 'plain', deps: fakeWorld({ traces: gone => (gone === 'plain' ? { files: ['wezterm/conpty.dll'] } : {}) }) })
-  assert.deepEqual([r.ok, r.failures, r.notes.map(n => n.id)], [true, [], ['uninstall']])
-  const md = summaryMarkdown(r, { ...PAIR, mode: 'plain' })
-  assert.match(md, /安裝檢查：通過/)
-  assert.match(md, /只報告、不擋發版[\s\S]*多留了這些檔案：wezterm\/conpty\.dll/)
-  assert.doesNotMatch(md, /解除安裝也過/)
-  assert.match(summaryMarkdown(await runInstallCheck({ ...PAIR, mode: 'plain', deps: fakeWorld() }), { ...PAIR, mode: 'plain' }), /解除安裝也過/)
+test('#6879 流程：解除安裝多留檔案、刪到資料、更新時刪掉排程，都擋發版，摘要說得出哪裡沒過', async () => {
+  const run = plan => runInstallCheck({ ...PAIR, mode: 'plain', deps: fakeWorld(plan) })
+  const left = await run({ traces: gone => (gone === 'plain' ? { files: ['wezterm/conpty.dll'] } : {}) })
+  assert.deepEqual([left.ok, stageIds(left)], [false, ['uninstall']])
+  const md = summaryMarkdown(left, { ...PAIR, mode: 'plain' })
+  assert.match(md, /安裝檢查：沒過[\s\S]*解除安裝沒清乾淨，或刪到使用者資料[\s\S]*多留了這些檔案：wezterm\/conpty\.dll/)
+  assert.doesNotMatch(md, /每一步都過/)
+  const noTask = await run({ traces: gone => (gone === 'update' ? { task: false } : {}) })
+  assert.deepEqual([noTask.ok, noTask.failures[0].id, noTask.failures[0].problems], [false, 'uninstallUpdate', ['更新時不該刪「自動重新開啟」的排程，卻刪掉了']])
+  assert.deepEqual(stageIds(await run({ uninstallExit: 2 })), ['uninstallUpdate', 'uninstall'])
+  const good = await run()
+  assert.match(summaryMarkdown(good, { ...PAIR, mode: 'plain' }), /安裝檢查：通過[\s\S]*每一步都過[\s\S]*使用者資料留著/)
 })
 
-test('#6879 流程：解除安裝那段自己出錯、重裝不起來或花太久，都只報告；升級沒過就不跑它', async () => {
+test('#6879 流程：解除安裝那段自己出錯、重裝不起來或花太久，也擋發版；升級沒過就不跑它', async () => {
   const noteOf = async (plan, now) => { const d = fakeWorld(plan); return [(await checkUninstall({ setup: 'ASN_0.3.36_setup', dir: 'C:\\w\\upgrade', version: '0.3.36', deps: d, now })), d.calls] }
   const [broken] = await noteOf({ traces: () => { throw new Error('PowerShell 執行失敗') } })
-  assert.deepEqual(broken, [{ id: 'uninstallRun', problems: ['PowerShell 執行失敗'], reportOnly: true }])
+  assert.deepEqual(broken, [{ id: 'uninstallRun', problems: ['PowerShell 執行失敗'] }])
+  const crashed = await runInstallCheck({ ...PAIR, mode: 'plain', deps: fakeWorld({ traces: () => { throw new Error('PowerShell 執行失敗') } }) })
+  assert.deepEqual([crashed.ok, stageIds(crashed)], [false, ['uninstallRun']])
   const [again] = await noteOf({ installExit: () => 1 })
   assert.match(again.at(-1).problems[0], /重裝不起來：.*結束碼 1/)
   let t = 0

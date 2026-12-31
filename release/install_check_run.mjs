@@ -20,7 +20,7 @@ export const parseJsonLines = text => String(text).split('\n').map(l => l.trim()
 
 export async function checkUninstall({ setup, dir, version, deps, now = Date.now }) {
   const stages = [], startedAt = now()
-  const stage = (id, problems) => stages.push({ id, problems, reportOnly: true })
+  const stage = (id, problems) => stages.push({ id, problems })
   const inBudget = () => { if (now() - startedAt > UNINSTALL_BUDGET_MS) throw new Error('已經花掉太多時間，剩下的不跑，免得拖住發版') }
   try {
     for (const [id, mode] of [['uninstallUpdate', 'update'], ['uninstall', 'plain']]) {
@@ -262,7 +262,6 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   console.log(md)
   if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `${md}\n`)
   for (const f of result.failures) console.log(`::error::安裝檢查沒過（${f.label}）：${f.problems.join('；')}`)
-  for (const n of result.notes) console.log(`::warning::只報告不擋（${n.label}）：${n.problems.join('；')}`)
   return result.ok ? 0 : 1
 }
 

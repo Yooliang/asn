@@ -155,18 +155,14 @@ export function judgeUninstall({ mode, exitCode, before, after, canaries = [] })
 }
 
 export function composeResult(stages) {
-  const told = stages.filter(s => s.problems.length)
-  const row = s => ({ id: s.id, label: STEP_LABELS[s.id] ?? s.id, problems: s.problems })
-  const failures = told.filter(s => !s.reportOnly).map(row)
-  return { ok: failures.length === 0, failures, notes: told.filter(s => s.reportOnly).map(row) }
+  const failures = stages.filter(s => s.problems.length).map(s => ({ id: s.id, label: STEP_LABELS[s.id] ?? s.id, problems: s.problems }))
+  return { ok: failures.length === 0, failures }
 }
 
 export function summaryMarkdown(result, { previous, current, mode }) {
   const head = `## 安裝檢查：${result.ok ? '通過' : '沒過'}\n\n- 新版：${current.version}\n- 上一版：${previous.version}\n- 升級方式：${mode}\n`
-  const lines = list => list.map(f => `- **${f.label}**：${f.problems.join('；')}`).join('\n')
-  const notes = result.notes?.length ? `\n### 只報告、不擋發版\n\n${lines(result.notes)}\n` : ''
-  if (result.ok) return `${head}\n會擋發版的步驟都過：裝得起來、開得起來、從上一版升得上來。\n${notes || '\n解除安裝也過：程式、捷徑、登錄項與排程都清掉，使用者資料留著。\n'}`
-  return `${head}\n${lines(result.failures)}\n${notes}`
+  if (result.ok) return `${head}\n每一步都過：裝得起來、開得起來、從上一版升得上來；解除安裝後，程式、捷徑、登錄項與排程都清掉，使用者資料留著。\n`
+  return `${head}\n${result.failures.map(f => `- **${f.label}**：${f.problems.join('；')}`).join('\n')}\n`
 }
 
 export const countChats = text => {
