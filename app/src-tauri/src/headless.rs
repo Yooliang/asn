@@ -35,12 +35,10 @@ pub struct RunOpts {
 
 mod usage;
 
-/// 說明文字（給測試核對用語）
 pub fn usage() -> &'static str {
     usage::base()
 }
 
-/// 解析命令列（不含程式名）。`env_engine_only`＝環境變數 ASN_BRIDGE_ENGINE_ONLY 的值
 pub fn parse_args(args: &[String], env_engine_only: Option<&str>) -> Result<Cmd, String> {
     parse_args_env(args, env_engine_only, None)
 }
@@ -455,7 +453,6 @@ fn inbox_start_line(node: &str, label: &str, known: usize) -> String {
     format!("inbox mode starting node={node} window={label} known={known}")
 }
 
-/// 收件匣模式：不啟動 worker 與引擎，只收信存檔、回報名單。結束碼沿用：2 設定錯、3 另一個收信者在跑
 fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::PathBuf, relay: Arc<crate::relay::Relay>, anon_url: Option<String>, install: crate::self_update::Install, once: bool) -> i32 {
     use crate::bridge::{core::BridgeLog, lock};
     let base = crate::bridge::core::Config::from_env(node, work_dir.clone());
