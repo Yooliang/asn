@@ -91,7 +91,7 @@ export async function pushDownlink(deps: LinkPushDeps, topic: string, ref?: Link
   try {
     const { data, error } = await deps.room.rpc("asn_relay_link_take", takeArgs(topic, ref, webPinOn(deps.link.env)));
     if (error) return console.warn("link_push take_failed");
-    if (ref && "mail" in ref && !data?.length) return void await pushMailBell({ rpc: deps.room.rpc, link: deps.link }, topic);
+    if (ref && "mail" in ref && !data?.length) return await pushMailBell({ rpc: deps.room.rpc, link: deps.link }, topic);
     const reads: RoomReads = new Map();
     const done = await Promise.allSettled(((data ?? []) as Taken[]).map((taken) => pushItems(deps, reads, taken)));
     if (done.some((d) => d.status === "rejected")) console.warn("link_push failed");
@@ -118,9 +118,6 @@ async function commandTo(deps: CommandDeps, fn: string, args: Record<string, str
 }
 
 const cmdFrame = (kind: LinkCommand | LinkAsk): LinkFrame => ({ v: 1, t: "cmd", kind });
-
-export const pushMailBell = (deps: CommandDeps, topic: string): Promise<number | null> =>
-  commandTo(deps, "asn_relay_link_cmd_target", { p_topic: topic }, { v: 1, t: "bell", kind: "mail" });
 
 export async function pushCommand(deps: CommandDeps, topic: string, kind: LinkCommand): Promise<void> {
   await commandTo(deps, "asn_relay_link_cmd_target", { p_topic: topic }, cmdFrame(kind));
@@ -150,15 +147,23 @@ export async function newsReaches(deps: CommandDeps, user: string): Promise<bool
   }
 }
 
-export async function pushNews(deps: CommandDeps, to: NewsTo, news: LinkNews): Promise<void> {
+async function toNewsNodes(deps: CommandDeps, to: NewsTo, push: (tenant: string, nodes: string[]) => Promise<number>): Promise<void> {
   try {
     const { data, error } = await newsNodes(deps, to);
     if (error) return console.warn("link_push news_failed");
-    const accounts = (data ?? []) as NewsNodes;
-    await Promise.all(accounts.map((a) => newsLink(deps.link, a.tenant, a.nodes.slice(0, LINK_NEWS_NODES_MAX), { v: 1, t: "bell", ...news })));
+    await Promise.all(((data ?? []) as NewsNodes).map((a) => push(a.tenant, a.nodes.slice(0, LINK_NEWS_NODES_MAX))));
   } catch {
     console.warn("link_push news_failed");
   }
+}
+
+export const pushNews = (deps: CommandDeps, to: NewsTo, news: LinkNews): Promise<void> =>
+  toNewsNodes(deps, to, (tenant, nodes) => newsLink(deps.link, tenant, nodes, { v: 1, t: "bell", ...news }));
+
+export async function pushMailBell(deps: CommandDeps, topic: string): Promise<void> {
+  const bell: LinkFrame = { v: 1, t: "bell", kind: "mail" };
+  const reached = await commandTo(deps, "asn_relay_link_cmd_target", { p_topic: topic }, bell);
+  if (reached === null) await toNewsNodes(deps, { topics: [topic] }, (tenant, nodes) => pushLink(deps.link, tenant, nodes, bell));
 }
 
 export async function pushPrefsAgain(deps: CommandDeps, user: string): Promise<void> {
