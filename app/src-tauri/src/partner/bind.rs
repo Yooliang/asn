@@ -286,6 +286,8 @@ impl State {
             *heir = to.clone();
         }
         self.confirmed.remove(from);
+        self.moved.remove(to);
+        self.moved.insert(from.clone(), to.clone());
         self.dirty = true;
         self.note(DirectoryNote::Rekeyed { from: from.clone(), to: to.clone() });
     }

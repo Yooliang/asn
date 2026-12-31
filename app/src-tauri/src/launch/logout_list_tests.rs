@@ -126,3 +126,14 @@ fn _9045_名單沒有對話內容() {
     keys.sort();
     assert_eq!(keys, ["cwd", "ended", "engine", "hidden", "id", "name", "perm", "session"]);
 }
+
+#[test]
+fn _7863_登入接回_pi_還沒上線又重開機_下次開機照樣接它() {
+    let d = tempfile::tempdir().unwrap();
+    let pi = Row { id: Some(id("丙")), engine: "pi".into(), perm: Vec::new(), ..row("丙", "s-3") };
+    note(d.path(), State::Closing, &[pi], None, NOW).unwrap();
+    signed_in(d.path(), None, false, NOW);
+    let known = Known::load(&d.path().join(KNOWN_FILE), NOW);
+    let facts = known.facts_of(&id("丙")).unwrap();
+    assert_eq!((facts.session.as_str(), facts.cwd.as_str(), facts.asn_opened), ("s-3", "/w", true));
+}

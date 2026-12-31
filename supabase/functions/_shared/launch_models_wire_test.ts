@@ -57,3 +57,10 @@ Deno.test("launch_model 旗標：只收布林值 true／false，其他型別與�
   for (const v of ["true", 1, 0, null, {}, [], "yes"]) assertEquals("launch_model" in get(v), false, JSON.stringify(v));
   assertEquals("launch_model" in (sanitizeLauncher(base as never) as Record<string, unknown>), false);
 });
+
+Deno.test("#1918 每個開法的登入狀態：只收 in、out、unknown，別的值丟掉、開法照留", () => {
+  const profiles = ["in", "out", "unknown", "maybe", 1, null, undefined].map((login, i) => ({ id: `p${i}`, label: "x", login }));
+  const out = sanitizeLauncher({ profiles, cwd_allow: ["C:/x"] } as never) as { profiles: Record<string, unknown>[] };
+  assertEquals(out.profiles.map((p) => p.login), ["in", "out", "unknown", undefined, undefined, undefined, undefined]);
+  assertEquals(out.profiles.length, 7);
+});

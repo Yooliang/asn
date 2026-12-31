@@ -137,10 +137,10 @@ fn who_多一欄用哪個帳號_照夥伴代號對_不照名字_這台沒有列�
         {"id": "H", "name": "家用機", "agents": [{"name": "皮皮", "partner_id": same_name}]},
     ]})));
     let f = fx(&b.url(), Some("T-視窗甲"));
-    let plain = "H/皮皮\t在線\t家用機\nW/沒代號的\t在線\t工作機\nW/皮皮\t在線\t工作機\n";
+    let plain = format!("H/皮皮\t在線\t家用機\t{same_name}\nW/沒代號的\t在線\t工作機\nW/皮皮\t在線\t工作機\t{pid}\n");
     assert_eq!(go(&f.env, &["who"], "").1, plain);
     keep(&f, &one(json!([]), json!([])), &json!({"claude|a@x.tw": [{"id": format!("W/{pid}"), "name": "皮皮", "device": "工作機"}]}), 0);
-    assert_eq!(go(&f.env, &["who"], "").1, plain.replace("W/皮皮\t在線\t工作機\n", "W/皮皮\t在線\t工作機\ta@x.tw\n"));
+    assert_eq!(go(&f.env, &["who"], "").1, plain.replace("W/皮皮\t在線\t工作機", "W/皮皮\t在線\t工作機\ta@x.tw"));
     let v: Value = serde_json::from_str(&go(&f.env, &["who", "--json"], "").1).unwrap();
     assert_eq!(v.as_array().unwrap().iter().map(|r| r["account"].clone()).collect::<Vec<_>>(), vec![Value::Null, Value::Null, json!("a@x.tw")]);
 }
