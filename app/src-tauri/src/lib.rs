@@ -28,13 +28,11 @@ mod attach_cache;
 #[path = "accounts/auth.rs"] mod auth;
 #[path = "accounts/auth_notice.rs"] mod auth_notice;
 #[path = "media/avatar.rs"] mod avatar;
-#[path = "mailroom/bell.rs"] mod bell; #[path = "mailroom/ws_dial.rs"] mod ws_dial; #[path = "mailroom/link_core.rs"] mod link_core; #[path = "mailroom/link_run.rs"] mod link_run; #[path = "mailroom/link_uplink.rs"] mod link_uplink; #[path = "mailroom/link_asks.rs"] mod link_asks; #[path = "mailroom/link_mail.rs"] mod link_mail; #[cfg(test)] #[path = "mailroom/link_asks_tests.rs"] mod link_asks_tests; #[cfg(test)] #[path = "mailroom/link_mail_tests.rs"] mod link_mail_tests; #[path = "mailroom/poll_pace.rs"] mod poll_pace; #[cfg(test)] #[path = "mailroom/poll_pace_tests.rs"] mod poll_pace_tests; #[cfg(test)] #[path = "mailroom/link_core_tests.rs"] mod link_core_tests; #[cfg(test)] #[path = "mailroom/link_run_tests.rs"] mod link_run_tests; #[cfg(test)] #[path = "mailroom/both_paths_8885_tests.rs"] mod both_paths_8885_tests; #[path = "mailroom/room_cursor.rs"] mod room_cursor; #[cfg(test)] #[path = "mailroom/room_cursor_tests.rs"] mod room_cursor_tests;
+#[path = "mailroom/bell.rs"] mod bell; #[cfg(test)] #[path = "mailroom/clock_set_back_tests.rs"] mod clock_set_back_tests; #[path = "mailroom/ws_dial.rs"] mod ws_dial; #[path = "mailroom/link_core.rs"] mod link_core; #[path = "mailroom/link_run.rs"] mod link_run; #[path = "mailroom/link_uplink.rs"] mod link_uplink; #[path = "mailroom/link_asks.rs"] mod link_asks; #[path = "mailroom/link_mail.rs"] mod link_mail; #[cfg(test)] #[path = "mailroom/link_asks_tests.rs"] mod link_asks_tests; #[cfg(test)] #[path = "mailroom/link_mail_tests.rs"] mod link_mail_tests; #[path = "mailroom/poll_pace.rs"] mod poll_pace; #[cfg(test)] #[path = "mailroom/poll_pace_tests.rs"] mod poll_pace_tests; #[cfg(test)] #[path = "mailroom/link_core_tests.rs"] mod link_core_tests; #[cfg(test)] #[path = "mailroom/link_run_tests.rs"] mod link_run_tests; #[cfg(test)] #[path = "mailroom/both_paths_8885_tests.rs"] mod both_paths_8885_tests; #[path = "mailroom/room_cursor.rs"] mod room_cursor; #[cfg(test)] #[path = "mailroom/room_cursor_tests.rs"] mod room_cursor_tests;
 #[path = "mailroom/inbox_ledger.rs"] mod inbox_ledger; #[cfg(test)] #[path = "mailroom/inbox_ledger_tests.rs"] mod inbox_ledger_tests; #[path = "util/file_lock.rs"] mod file_lock; #[cfg(any(test, desktop))] #[path = "util/handed.rs"] mod handed; #[path = "mailroom/ledger_answer.rs"] mod ledger_answer; #[path = "mailroom/ledger_accounts.rs"] mod ledger_accounts; #[cfg(test)] #[path = "mailroom/ledger_accounts_tests.rs"] mod ledger_accounts_tests; #[path = "mailroom/ledger_files.rs"] mod ledger_files; #[path = "mailroom/ledger_cloud.rs"] mod ledger_cloud; #[path = "mailroom/ledger_desk.rs"] mod ledger_desk; #[path = "mailroom/ledger_hand.rs"] mod ledger_hand; #[cfg(test)] #[path = "mailroom/ledger_hand_tests.rs"] mod ledger_hand_tests; #[path = "mailroom/ledger_upkeep.rs"] mod ledger_upkeep; #[path = "mailroom/ledger_pace.rs"] mod ledger_pace; #[cfg(any(test, feature = "gui"))] #[path = "mailroom/ledger_screen.rs"] mod ledger_screen; #[cfg(test)] #[path = "mailroom/ledger_screen_tests.rs"] mod ledger_screen_tests; #[cfg(test)] #[path = "mailroom/ledger_screen_bridge_tests.rs"] mod ledger_screen_bridge_tests; #[cfg(test)] #[path = "mailroom/ledger_kit_tests.rs"] mod ledger_kit_tests; #[cfg(test)] #[path = "mailroom/ledger_files_tests.rs"] mod ledger_files_tests; #[cfg(test)] #[path = "mailroom/ledger_cloud_tests.rs"] mod ledger_cloud_tests; #[cfg(test)] #[path = "mailroom/ledger_desk_tests.rs"] mod ledger_desk_tests; #[cfg(test)] #[path = "mailroom/ledger_process_tests.rs"] mod ledger_process_tests; #[cfg(test)] #[path = "mailroom/ledger_upkeep_tests.rs"] mod ledger_upkeep_tests; #[cfg(desktop)] #[path = "mailroom/ledger_rooms.rs"] mod ledger_rooms; #[path = "mailroom/ledger_undone.rs"] mod ledger_undone; #[cfg(test)] #[path = "mailroom/ledger_undone_tests.rs"] mod ledger_undone_tests; #[cfg(test)] #[path = "mailroom/ledger_person_tests.rs"] mod ledger_person_tests; #[cfg(test)] #[path = "mailroom/ledger_mailbox_tests.rs"] mod ledger_mailbox_tests; #[path = "mailroom/catch_up.rs"] mod catch_up; #[cfg(test)] #[path = "mailroom/catch_up_tests.rs"] mod catch_up_tests;
 #[cfg(desktop)] #[path = "mailroom/presence_conn.rs"] mod presence_conn; #[cfg(desktop)] #[path = "mailroom/presence_wire.rs"] mod presence_wire; #[cfg(desktop)] #[path = "mailroom/presence_pace.rs"] mod presence_pace; #[cfg(desktop)] #[path = "mailroom/presence_view.rs"] mod presence_view; #[cfg(desktop)] #[path = "mailroom/presence_run.rs"] mod presence_run;
 #[cfg(test)] #[path = "mailroom/presence_conn_tests.rs"] mod presence_conn_tests; #[cfg(test)] #[path = "mailroom/presence_wire_tests.rs"] mod presence_wire_tests; #[cfg(test)] #[path = "mailroom/presence_pace_tests.rs"] mod presence_pace_tests; #[cfg(test)] #[path = "mailroom/presence_view_tests.rs"] mod presence_view_tests; #[cfg(test)] #[path = "mailroom/presence_run_tests.rs"] mod presence_run_tests;
-#[path = "paths/datadir.rs"] mod datadir;
-#[path = "paths/carry.rs"] mod carry;
-#[path = "paths/person.rs"] mod person;
+#[path = "paths/datadir.rs"] mod datadir; #[path = "paths/carry.rs"] mod carry; #[path = "paths/person.rs"] mod person; #[path = "paths/own_data.rs"] mod own_data;
 #[cfg(test)] #[path = "util/test_guard.rs"]
 mod test_guard;
 #[path = "device/device_login.rs"] mod device_login;
@@ -88,7 +86,7 @@ mod ask_show_cap;
 #[path = "device/fp_show.rs"] #[cfg(all(desktop, feature = "gui"))]
 mod fp_show;
 #[path = "device/device_id.rs"] mod device_id;
-#[path = "shell/boottime.rs"] #[cfg(any(target_os = "android", feature = "gui", test))]
+#[path = "shell/boottime.rs"] #[cfg(any(target_os = "android", desktop, feature = "gui", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod boottime;
 #[path = "device/key_bind.rs"] mod key_bind;
@@ -198,7 +196,7 @@ mod deepseek_balance;
 mod quota_readers;
 #[path = "vendors/claude/claude_extra.rs"] #[cfg(desktop)]
 mod claude_extra;
-#[path = "vendors/adapter.rs"] #[cfg(desktop)] mod vendor_adapter; #[path = "vendors/gemini/agy.rs"] #[cfg(desktop)] mod vendor_agy; #[path = "vendors/grok/adapter.rs"] #[cfg(desktop)] mod vendor_grok; #[path = "vendors/adapter_tests.rs"] #[cfg(test)] mod vendor_adapter_tests;
+#[path = "vendors/adapter.rs"] #[cfg(desktop)] mod vendor_adapter; #[path = "vendors/codex/adapter.rs"] #[cfg(desktop)] mod vendor_codex; #[path = "vendors/gemini/agy.rs"] #[cfg(desktop)] mod vendor_agy; #[path = "vendors/grok/adapter.rs"] #[cfg(desktop)] mod vendor_grok; #[path = "vendors/adapter_tests.rs"] #[cfg(test)] mod vendor_adapter_tests;
 #[path = "vendors/gemini/gemini_session.rs"] #[cfg(desktop)]
 mod gemini_session;
 #[path = "vendors/grok/grok_accounts.rs"] #[cfg(desktop)]
@@ -506,15 +504,16 @@ pub fn run() {
         }
     }
 
-    let data_dir = crate::envc::get_os("ASN_DATA").map(PathBuf::from).unwrap_or_else(|| datadir::startup(&work_dir, shot.is_some()));
+    let desktop_dir = crate::envc::get_os("ASN_DATA").map(PathBuf::from).unwrap_or_else(|| datadir::startup(&work_dir, shot.is_some()));
     #[cfg(desktop)]
     if let Some(old) = ui_log::after_pid(&args) {
         ui_log::settle_after_pid(old, ui_log::AFTER_PID_WAIT, ui_log::AFTER_PID_EXTRA_WAIT, heartbeat::pid_alive, heartbeat::is_asn_process, |l| ui_log::log_info(&exit_log_dir, l));
     }
-    account::drop_old_skip(&data_dir, shot.is_some());
-    account::switch::finish_at_startup(&data_dir, &identity::relay_home(), &node);
+    account::drop_old_skip(&desktop_dir, shot.is_some());
+    account::switch::finish_at_startup(&desktop_dir, &identity::relay_home(), &node);
+    let (data_dir, own_note) = if shot.is_some() || cfg!(target_os = "android") || crate::envc::get_os("ASN_DATA").is_some() || !own_data::wanted() { (desktop_dir.clone(), None) } else { own_data::at_startup(&desktop_dir, &work_dir, &node) };
     settings::init(settings::Roots { data: data_dir.clone(), home: identity::relay_home(), work: (!work_dir.as_os_str().is_empty()).then(|| work_dir.clone()) });
-    settings::atomic::sweep_stale_in_background([Some(data_dir.clone()), Some(identity::relay_home()), (!work_dir.as_os_str().is_empty()).then(|| work_dir.clone())].into_iter().flatten().collect());
+    settings::atomic::sweep_stale_in_background([Some(data_dir.clone()), Some(desktop_dir.clone()), Some(identity::relay_home()), (!work_dir.as_os_str().is_empty()).then(|| work_dir.clone())].into_iter().flatten().collect());
     #[cfg(all(desktop, feature = "gui"))]
     if !is_shot && crate::envc::get_os("ASN_DATA").is_none() {
         let wd = (!work_dir.as_os_str().is_empty()).then_some(work_dir.as_path());
@@ -533,6 +532,7 @@ pub fn run() {
             }
         }
     }
+    own_note.iter().for_each(|line| elog!("[ASN] {line}"));
     if shot.is_none() {
         person::Person::of(&identity::relay_home(), &node).move_in(heartbeat::now_ms()).iter().for_each(|line| elog!("[ASN] {line}"));
     }

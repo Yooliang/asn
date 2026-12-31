@@ -108,19 +108,18 @@ fn latest_failed(id: &str, why: &str) -> String {
 static CACHE: std::sync::LazyLock<LatestCache> = std::sync::LazyLock::new(LatestCache::default);
 
 fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, String>> {
-    use crate::agent_setup::{agy_install, claude_install, codex_install};
+    use crate::agent_setup::{agy_install, claude_install, codex_install, npm_install};
     match id {
         "claude" => Some(claude_install::latest_version(fetch)),
         "codex" => Some(codex_install::latest_version(fetch)),
         "agy" => Some(agy_install::latest_version(fetch)),
+        "pi" => npm_install::of(id).map(|npm| npm_install::latest_version(fetch, npm)),
         _ => None,
     }
 }
 
-/// 這家目前官方最新版；沒有來源、查不到、逾時、看不懂都是 None
 pub fn latest_for(cache: &LatestCache, id: &str, now: Instant, force: bool, fetch: &dyn Fetch) -> Option<String> {
-    // 先問有沒有來源：沒有來源的家不進快取、不發任何請求
-    if !matches!(id, "claude" | "codex" | "agy") {
+    if !matches!(id, "claude" | "codex" | "agy" | "pi") {
         return None;
     }
     cache.get(id, now, force, || latest_from_vendor(id, fetch).unwrap_or_else(|| Err("沒有官方來源".into())))
@@ -143,7 +142,7 @@ pub fn login_for(id: &str, force: bool) -> Login {
         return login_of(grok::login_view(&grok::list_here(force)));
     }
     let Some(exe) = super::resolve_binary(match id {
-        "claude" | "codex" | "pi" => id,
+        "claude" | "codex" | "pi" | "mcode" => id,
         _ => return ("unknown", 0),
     }) else {
         return ("unknown", 0);
@@ -151,6 +150,7 @@ pub fn login_for(id: &str, force: bool) -> Login {
     match id {
         "claude" => claude_login_view(claude_login::login_state(&exe, &claude_login::RealCapture)),
         "codex" => codex_login(device_login::codex_login_check(&exe, LOGIN_TIMEOUT), || crate::launch::codex_open::own_provider::codex_needs_no_login(force)),
+        "mcode" => login_of(super::acp_login::logged_in(&exe, &["acp"], LOGIN_TIMEOUT)),
         _ => pi_login_view(&crate::launch::pi_models::providers_real(force)),
     }
 }
@@ -327,12 +327,9 @@ mod tests {
         let t = Instant::now();
         assert_eq!(latest_for(&cache, "claude", t, false, &f).as_deref(), Some("2.0.31"));
         assert_eq!(latest_for(&cache, "codex", t, false, &f).as_deref(), Some("0.48.0"));
-        // Grok、pi 沒有官方來源：不發任何請求
         let before = f.log.borrow().len();
         assert_eq!(latest_for(&cache, "grok", t, false, &f), None);
-        assert_eq!(latest_for(&cache, "pi", t, false, &f), None);
         assert_eq!(f.log.borrow().len(), before);
-        // 只連安裝流程已在用的官方網址
         assert!(f.log.borrow().iter().all(|u| u == CLAUDE_URL || u == CODEX_URL), "{:?}", f.log.borrow());
     }
 

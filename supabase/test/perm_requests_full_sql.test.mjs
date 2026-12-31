@@ -17,6 +17,7 @@ const LOGIN = '20261219180000_perm_req_login_code.sql'
 const PID = '20261130740000_term_perm_notice_partner_id.sql'
 const AGAIN = '20261228683000_perm_req_take_again.sql'
 const READING = '20261230191000_perm_req_reading.sql'
+const TYPED = '20261231921000_perm_req_marks.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
@@ -193,9 +194,9 @@ test('回復檔：套上之後，函式、欄位、約束、權限都和沒有 #
   const WEB_NOTES = '20261228685000_web_chat_notes.sql'
   const LIVE = '20261229832000_presence_live.sql'
   const MARKS = '20261229833000_resume_marks.sql'
-  const LOGIN_WINDOW = '20261231913000_setup_login_window.sql'
-  const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE, ENDED, OFFLINE, PIN, FORGOT, INACTIVE, PIN_AGAIN, PIN_SET_AGAIN, VIEW_KEY, END_NOW, WEB_NOTES, LIVE, MARKS, LOGIN_WINDOW, AGAIN, READING] })
-  const db = await boot({ skip: [PID, ASK, LOGIN, MARKS, AGAIN, READING] })
+  const LOGIN_WINDOW = '20261231933000_setup_login_window.sql'
+  const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE, ENDED, OFFLINE, PIN, FORGOT, INACTIVE, PIN_AGAIN, PIN_SET_AGAIN, VIEW_KEY, END_NOW, WEB_NOTES, LIVE, MARKS, LOGIN_WINDOW, AGAIN, READING, TYPED] })
+  const db = await boot({ skip: [PID, ASK, LOGIN, MARKS, AGAIN, READING, TYPED] })
   const pend = await create9(db)
   const done = await create9(db, { p_window_name: '小丙' })
   await decide(db, done.id, { p_choice_n: 3 })

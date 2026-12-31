@@ -12,10 +12,10 @@ declare
   v_def text := replace(pg_catalog.pg_get_functiondef('public.asn_relay_set_node_caps(text, jsonb)'::regprocedure), E'\r', '');
 begin
   if position('''login_window''' in v_def) > 0 then
-    if char_length(v_def) - char_length(replace(v_def, '''dm_sync'', ''login_window'')', '')) <> char_length('''dm_sync'', ''login_window'')') then
+    if char_length(v_def) - char_length(replace(v_def, '''dm_sync'', ''login_window''', '')) <> char_length('''dm_sync'', ''login_window''') then
       raise exception 'asn_relay_set_node_caps 的能力鍵清單和預期不同，login_window 拿不掉';
     end if;
-    execute replace(v_def, '''dm_sync'', ''login_window'')', '''dm_sync'')');
+    execute replace(v_def, '''dm_sync'', ''login_window''', '''dm_sync''');
   end if;
 end
 $caps$;

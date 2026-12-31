@@ -103,6 +103,8 @@ where
     F: FnMut() -> Fut + Send + 'static,
     Fut: std::future::Future<Output = ()> + Send,
 {
+    #[cfg(desktop)]
+    crate::launch::codex_open::own_provider::tell_other_devices(&r);
     crate::rt::spawn(async move {
         let every = Duration::from_millis(crate::env_ms("ASN_PRESENCE_MS", PRESENCE_EVERY_MS));
         presence_loop(&r, env!("CARGO_PKG_VERSION"), Duration::from_secs(2), every, || {

@@ -19,8 +19,13 @@ fn who(n: u8) -> PartnerId {
     format!("p_{n:020}").parse().unwrap()
 }
 
+pub(crate) fn run_step(engine: &TypedEngine) {
+    engine.0.step();
+}
+
 #[derive(Default)]
-struct Terminals {
+pub(crate) struct Terminals {
+    pids: Mutex<Vec<(String, u32)>>,
     rows: Mutex<Vec<(Seat, String, PartnerId)>>,
     screens: Mutex<HashMap<Seat, Vec<String>>>,
     sent: Mutex<Vec<(String, String)>>,
@@ -29,24 +34,34 @@ struct Terminals {
 }
 
 impl Terminals {
-    fn open(&self, id: &str, shown: &str, partner: u8) {
+    pub(crate) fn open(&self, id: &str, shown: &str, partner: u8) {
         self.rows.lock().unwrap().push((seat(id), shown.into(), who(partner)));
         self.show(id, &[idle()]);
     }
 
-    fn end(&self, id: &str) {
+    pub(crate) fn runs(&self, id: &str, pid: u32) {
+        self.pids.lock().unwrap().push((id.into(), pid));
+    }
+
+    pub(crate) fn noted(&self, partner: &PartnerId) {
+        for row in self.rows.lock().unwrap().iter_mut() {
+            row.2 = partner.clone();
+        }
+    }
+
+    pub(crate) fn end(&self, id: &str) {
         self.rows.lock().unwrap().retain(|(row, ..)| *row != seat(id));
     }
 
-    fn show(&self, id: &str, screens: &[String]) {
+    pub(crate) fn show(&self, id: &str, screens: &[String]) {
         self.screens.lock().unwrap().insert(seat(id), screens.to_vec());
     }
 
-    fn accepts(&self, id: &str, text: &str) {
+    pub(crate) fn accepts(&self, id: &str, text: &str) {
         self.show(id, &[idle(), holding(text), idle()]);
     }
 
-    fn sent(&self) -> Vec<(String, String)> {
+    pub(crate) fn sent(&self) -> Vec<(String, String)> {
         std::mem::take(&mut self.sent.lock().unwrap())
     }
 }
@@ -82,6 +97,10 @@ impl TermPort for Terminals {
 }
 
 impl AgentTerms for Terminals {
+    fn agent_pids(&self, profile: &str) -> Vec<(String, u32)> {
+        assert_eq!(profile, "agy");
+        self.pids.lock().unwrap().clone()
+    }
     fn agent_terms(&self, profile: &str) -> Vec<AgentTerm> {
         assert_eq!(profile, "agy");
         let rows = self.rows.lock().unwrap();
@@ -97,7 +116,7 @@ struct Rig {
     events: UnboundedReceiver<EngineEvent>,
 }
 
-fn engine_in(dir: &std::path::Path, terms: &Arc<Terminals>, now: &Arc<AtomicU64>, events: EventTx) -> TypedEngine {
+pub(crate) fn engine_in(dir: &std::path::Path,terms: &Arc<Terminals>, now: &Arc<AtomicU64>, events: EventTx) -> TypedEngine {
     let at = dir.to_path_buf();
     let ctx = EngineCtx { log: Arc::new(|_| {}), work_dir: at.clone(), home: at.clone(), agents_file: at.join("a.json"), env: Arc::new(vec![]), events, notify: Arc::new(|_| {}), pids: PidBook::new(&at), data_dir: None, handoff_dir: None };
     let clock = now.clone();
@@ -329,4 +348,18 @@ async fn _8955_名單列出活著的終端_認得出忙閒() {
     }
     rig.terms.end("t1");
     assert_eq!(seen(rig.engine.list().await.unwrap()), []);
+}
+
+#[tokio::test]
+async fn _8955_名單帶著找到的_agy_程序編號_快照寫得出終端寄件人() {
+    use crate::bridge::directory_snapshot::{entries_for, read, sync, Bridge};
+    let rig = Rig::new();
+    let pids = |ws: &[Window]| ws.iter().map(|w| w.pid).collect::<Vec<_>>();
+    assert_eq!(pids(&rig.engine.list().await.unwrap()), [0]);
+    rig.terms.runs("t1", 4321);
+    let windows = rig.engine.list().await.unwrap();
+    assert_eq!(pids(&windows), [4321]);
+    sync(rig.dir.path(), &entries_for(&windows, Bridge { pid: 1, started: 2 }, &|_| Some(3))).unwrap();
+    let written = read(rig.dir.path(), 4321).unwrap();
+    assert_eq!((written.term_sender.as_deref(), written.acp_sender, written.partner_id), (Some("小明"), None, who(1)));
 }

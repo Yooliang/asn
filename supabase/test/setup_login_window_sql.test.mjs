@@ -6,7 +6,7 @@ import * as chain from './_partner_sync_boot.mjs'
 
 closeAtEnd()
 
-const FILE = '20261231913000_setup_login_window'
+const FILE = '20261231933000_setup_login_window'
 const MIG = rd(`migrations/${FILE}.sql`)
 const DOWN = rd(`rollback/${FILE}_down.sql`)
 const FRESH = grab(rd('migrations/20261212234600_node_caps_no_rewrite.sql'), 'create or replace function relay.node_cap_fresh(')
