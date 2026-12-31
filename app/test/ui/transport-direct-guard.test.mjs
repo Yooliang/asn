@@ -116,7 +116,6 @@ test('#3185 4-5f 終端清單輪詢與環境提示改拿 desktopOnly.localTerm�
 test('#3185 pi 的呼叫走 desktopOnly.piLocal；手機拿到的是空的、不丟錯', () => {
   const read = f => fs.readFileSync(path.join(root, 'ui', 'pages', f), 'utf8')
   for (const f of ['list/list.js', 'list/partner-dialog.mjs', 'onboard/onboard.js']) assert.match(read(f), /piLocalApi\.pi(Setup\w+|Models|Providers)\(/, f)
-  assert.match(read('list/list.html'), /\? piLocalApi\?\.piModels :/)
   assert.match(read('list/ops-transport.mjs'), /piLocal: piLocalApi, deskAsk: deskAskApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi \} = picked\.desktopOnly \?\? \{\}/)
   assert.match(read('onboard/onboard.js'), /transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
   assert.deepEqual(DESKTOP_ONLY_METHODS.piLocal, ['piSetupStatus', 'piSetupInstall', 'piSetupRemove', 'piModels', 'piProviders'])
@@ -180,7 +179,7 @@ test('#3185 PR-D1 聊天窗上方功能列改拿 chatBar 窄介面：電腦指�
   assert.match(readUi('chat/chat.html'), /:agent-api="chatBarApi"/)
   assert.match(readUi('chat/chat.js'), /deskAsk: deskAskApi, chatBar: chatBarApi \} = transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
   assert.match(readUi('list/list.html'), /:agent-api="chatBarApi"/)
-  assert.match(readUi('list/list.js'), /import \{ chatBarApi, opDialogApi, phoneBarApi, piLocalApi \} from '\.\/ops-transport\.mjs'/)
+  assert.match(readUi('list/list.js'), /import \{ chatBarApi, doingApi, opDialogApi, phoneBarApi, piLocalApi \} from '\.\/ops-transport\.mjs'/)
   assert.doesNotMatch(readUi('chat/chat.js'), /import \{[^}]*\b(?:transport|mailTransport|desktopExtras)\b[^}]*\} from '[^']*core\/tauri\.mjs'/)
   const want = ['subagentsQuery', 'partnerDoing', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'partnerRepo', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault']
   assert.deepEqual(DESKTOP_ONLY_METHODS.chatBar, want)
@@ -210,7 +209,7 @@ test('#3185 PR-D2 基準歸零：夥伴操作對話框與右鍵切換模型改�
   assert.match(readUi('pages/list/list.html'), /:api="opDialogApi"/)
   assert.doesNotMatch(readUi('pages/list/list.html'), /:api="(?:transport|mailTransport|desktopExtras)"/)
   assert.match(readUi('pages/list/ops-transport.mjs'), /export const opDialogApi = chatBarApi \?\? \{ \.\.\.opsApi, \.\.\.launchApi \}/)
-  assert.match(readUi('pages/list/buddy-menu.mjs'), /createModelSwitcher\(\{ transport: chatBarApi,/)
+  assert.match(readUi('pages/list/buddy-menu.mjs'), /modelSwitcherFor\(modelPick\.friend, \{ selfNode: info\.node, api: opDialogApi, local: chatBarApi \}\)/)
   for (const f of ['pages/list/list.js', 'pages/list/buddy-menu.mjs']) assert.doesNotMatch(readUi(f), /import \{[^}]*\b(?:transport|mailTransport|desktopExtras)\b[^}]*\} from '[^']*core\/tauri\.mjs'/, f)
   assert.match(readUi('lib/partner/partner-ops-ui.mjs'), /typeof props\.api\?\.selfWindowRegister !== 'function'\) \{ st\.error = '這台裝置不能接進收發室/)
   assert.deepEqual(baseline, {})

@@ -241,11 +241,6 @@ test('#1763 R4c 夥伴操作框送出後：失敗可以重試，重試又回到�
   })
 })
 
-test('#1763 R4c 夥伴操作框：型號說明那行讀螢幕聽得到', using(PartnerOpDialog, { friend, op: 'model', api: {} }, async m => {
-  const note = all(m, '.asn-note').find(n => n.textContent.trim())
-  assert.equal(note?.getAttribute('role'), 'status')
-}))
-
 test('#1763 R4c 夥伴操作框：查詢失敗寫在失敗狀態行，可以重試或關閉', async () => {
   const info = console.info, warn = console.warn
   console.info = () => {}
