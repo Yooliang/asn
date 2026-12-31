@@ -1,3 +1,4 @@
+import { switchableVendors } from '../lib/account/switch-vendors.mjs'
 import { acctRowRun } from '../lib/mobile/mobile-acct.mjs'
 import { createDeviceLedger } from '../lib/link/ledger-device.mjs'
 import { createLedgerGate } from '../lib/link/ledger-gate.mjs'
@@ -52,7 +53,7 @@ export const PHONE_ONLY_METHODS = Object.freeze({
 
 export const ACCOUNT_PHONE_METHODS = Object.freeze(['run', 'switchVendors'])
 const phoneAccounts = makeAccountsApi(undefined, PHONE_ACCOUNT_CMDS)
-const accountPhone = Object.freeze({ run: acctRowRun(mobileAccountApi), switchVendors: () => ['claude'] })
+const accountPhone = Object.freeze({ run: acctRowRun(mobileAccountApi), switchVendors: switchableVendors })
 
 export const DEFAULT_IMPLS = Object.freeze({
   desktop: Object.freeze({ relay: mailTransport, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopExtras, launch: desktopExtras, models: desktopExtras, site: siteApi, rooms: deskRoomApi, ledger: createDeviceLedger, accountAuth: desktopAccountAuthApi, photo: photoApi, peerVerify: makeDeskPeerVerify(), knownDevices: deskKnownDevices, accounts: makeAccountsApi(), desktopOnly:Object.freeze({ launchSetup: desktopExtras, localTerm: desktopExtras, partnerNotice: desktopExtras, piLocal: desktopExtras, deskAsk: desktopExtras, taskManager: desktopExtras, accountSwitch: desktopExtras, chatBar: desktopExtras }) }),
