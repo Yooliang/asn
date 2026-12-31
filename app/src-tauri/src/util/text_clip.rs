@@ -18,6 +18,10 @@ pub(crate) fn clip_utf16(text: &str, max: usize) -> String {
     WHOLE_CHAR.find_iter(text).take_while(fits).map(|part| part.as_str()).collect()
 }
 
+pub(crate) fn clean_text(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{clip_chars, clip_utf16};
