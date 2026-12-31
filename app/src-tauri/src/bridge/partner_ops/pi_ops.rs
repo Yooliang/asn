@@ -17,15 +17,6 @@ pub(super) fn effort_kept(asked: &str, done: Value) -> Result<Value, String> {
 }
 
 impl PartnerOps {
-    pub(super) fn info_pi(&self, window: &roster::Window) -> OpResult {
-        let (home, sid) = (self.env.pi_home(), window.session_id.as_deref().unwrap_or_default());
-        let mut r = json!({ "engine": "pi", "pid": window.pid, "model": window.model, "cwd": clean(&window.cwd, 300), "status": window.status });
-        if pi_control::window_ext(&home, sid) >= pi_control::THINKING_EXT {
-            r["effort"] = json!(pi_control::window_thinking(&home, sid));
-        }
-        ok("", Some(r))
-    }
-
     pub(super) fn stop_pi(&self, window: &roster::Window) -> OpResult {
         let os = self.env.os();
         let env = pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };
