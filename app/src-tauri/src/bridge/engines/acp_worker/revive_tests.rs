@@ -55,6 +55,7 @@ struct Rig {
     made: Arc<Mutex<Vec<Arc<Fake>>>>,
     hold: Arc<AtomicBool>,
     making: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>,
+    on_log: Arc<Mutex<Option<Box<dyn Fn(&str) + Send>>>>,
     notices: Arc<AtomicUsize>,
     rx: tokio::sync::mpsc::UnboundedReceiver<EngineEvent>,
     _dir: tempfile::TempDir,
@@ -90,6 +91,7 @@ fn rig(fail_spawn: bool, hold: bool) -> Rig {
     let hold = Arc::new(AtomicBool::new(hold));
     let notices = Arc::new(AtomicUsize::new(0));
     let making: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>> = Arc::new(Mutex::new(None));
+    let on_log: Arc<Mutex<Option<Box<dyn Fn(&str) + Send>>>> = Arc::new(Mutex::new(None));
     let (m2, h2, k2) = (made.clone(), hold.clone(), making.clone());
     let make_driver: super::MakeDriver = Arc::new(move |_a| {
         let mut g = m2.lock().unwrap();
@@ -101,11 +103,15 @@ fn rig(fail_spawn: bool, hold: bool) -> Rig {
         }
         f
     });
-    let n2 = notices.clone();
+    let (n2, l2) = (notices.clone(), on_log.clone());
     let w = Worker::new(WorkerInit {
         cfg: Arc::new(cfg),
         env: Arc::new(crate::bridge::engines::acp_sensitive::env_without_homes()),
-        log: Arc::new(|_| {}),
+        log: Arc::new(move |line: String| {
+            if let Some(hear) = l2.lock().unwrap().as_ref() {
+                hear(&line);
+            }
+        }),
         approvals: Approvals::new(),
         notify: Arc::new(move |_| {
             n2.fetch_add(1, Ordering::SeqCst);
@@ -119,7 +125,7 @@ fn rig(fail_spawn: bool, hold: bool) -> Rig {
         real_home: dir.path().to_path_buf(),
         record_model_on_start: None,
     });
-    Rig { w, made, hold, making, notices, rx, _dir: dir }
+    Rig { w, made, hold, making, on_log, notices, rx, _dir: dir }
 }
 
 async fn wait(f: impl Fn() -> bool) -> bool {
@@ -230,4 +236,29 @@ async fn _8305_第一支驅動還在建立時停止又馬上啟動_第一支照�
     let cur = r.w.st.lock().unwrap().driver.clone().map(|d| d.session_id());
     assert_eq!(cur.as_deref(), Some("d2"), "目前的驅動是第二支");
     assert_eq!(r.failed_events(), 0, "沒有失敗通知");
+}
+
+#[tokio::test]
+async fn 起不來時先標成不可用_才交出原因_等結果的人不會看到還可用() {
+    let r = rig(true, false);
+    let (w, early) = (Arc::downgrade(&r.w), Arc::new(Mutex::new(vec![])));
+    let seen = early.clone();
+    *r.on_log.lock().unwrap() = Some(Box::new(move |line| {
+        if line.contains("unavailable") {
+            seen.lock().unwrap().push(w.upgrade().unwrap().st.lock().unwrap().start_error.clone());
+        }
+    }));
+    r.w.start();
+    assert!(wait(|| !r.w.st.lock().unwrap().start_error.is_empty()).await);
+    assert_eq!(*early.lock().unwrap(), [""], "還沒標成不可用，原因就先交出去了");
+    assert!(r.w.down_reply().is_some_and(|t| t.contains("目前沒有在跑")));
+}
+
+#[tokio::test]
+async fn 重新起來時_驅動一交出去狀態就是可用() {
+    let r = rig(false, false);
+    r.w.set_health(Health::Unavailable, "上次起不來");
+    r.w.ensure_driver(false).await.unwrap();
+    let s = r.w.st.lock().unwrap();
+    assert_eq!((s.health, s.health_reason.as_str()), (Health::Ok, ""));
 }

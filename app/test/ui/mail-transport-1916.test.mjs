@@ -16,7 +16,7 @@ const RELAY = [...CORE.filter(m => m !== 'localWindows'), 'rooms', 'pair']
 const EXTRAS = [
   'taskManagerList', 'taskManagerRestartAsn', 'taskManagerRestartMux', 'partnerRepo', 'partnerOp', 'selfWindowDefault', 'selfWindowRegister',
   'partnerOps', 'partnerArchive', 'partnerUsageSince', 'authStatus', 'launch', 'launchers', 'launchCancel', 'accountSwitch', 'cliDetect', 'cliStatus',
-  'cliInstall', 'partnerLaunchLocal', 'termEnvNotice', 'partnerAskOffer', 'partnerAskChoose', 'autoResumeStatus', 'partnerNoticesActive', 'partnerNotices',
+  'cliInstall', 'partnerLaunchLocal', 'termEnvNotice', 'partnerAskOffer', 'partnerAskChoose', 'autoResumeStatus', 'partnerNoticesActive', 'partnerNotices', 'missedModels',
   'termList', 'termStatus', 'termRead', 'termSend', 'compactHandoffRequest', 'termStop', 'termAdoptCandidates', 'termAdopt', 'termAdoptUnlock', 'termAnswer',
   'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'subagentsQuery', 'tasksQuery', 'launchCwdCandidates', 'launchCwdBrowse',
   'launchCwdRemove', 'launchCwdAdd', 'launchPrefsGet', 'launchPrefsSet', 'piModels', 'agentModels', 'piProviders', 'piSetupStatus',
@@ -33,7 +33,7 @@ test('#1916 收發信那包剛好 14 個方法，其他電腦功能都不在裡�
 
 test('#1916 原本混在一起的方法拆開後都還在，兩包沒有重複（#9180 拿掉沒人叫的 claudeQuotaState）', () => {
   const was = [...RELAY, 'localWindows', ...EXTRAS]
-  assert.equal(new Set(was).size, 67)
+  assert.equal(new Set(was).size, 68)
   for (const m of was) assert.ok(typeof (mailTransport[m] ?? desktopExtras[m]) === 'function', m)
   assert.deepEqual(Object.keys(desktopExtras).filter(m => m in mailTransport), [])
   assert.equal(desktopExtras.claudeQuotaState, undefined, '沒人叫的包裝不再放回來')
