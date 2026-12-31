@@ -1,0 +1,205 @@
+use super::*;
+use crate::bridge::directory_snapshot::{self, Entry};
+use crate::ledger_cloud::{ledger_accept, ledger_sync};
+use crate::ledger_files::Ledger;
+
+const ME: &str = "p_aaaaaaaaaaaaaaaaaaaa";
+const ROOM: &str = "dm-0123456789abcdef0123";
+const FILE_ID: &str = "00000000-0000-0000-0000-000000000001";
+
+fn letter(n: u64) -> String {
+    format!("00000000-0000-4000-8000-{n:012}")
+}
+
+fn server() -> Fake {
+    Fake::start(|req: &Req, port: u16| {
+        if req.method == "PUT" {
+            return Resp::bytes(200, vec![]);
+        }
+        match req.action().as_str() {
+            "room_post" => Resp::ok(json!({ "room": ROOM, "seq": 9, "id": letter(9) })),
+            "room_read" => {
+                let ask = req.json();
+                let since = ask["since"].as_u64().unwrap_or(0);
+                let msgs: Vec<Value> = (since + 1..=4).map(|n| json!({ "seq": n, "legacy_id": letter(n), "from": "p:x", "body": "內文" })).collect();
+                Resp::ok(json!({ "kind": "pair", "messages": msgs, "last_seq": 4 }))
+            }
+            "attach_init" => Resp::ok(json!({ "id": FILE_ID, "upload_url": format!("http://127.0.0.1:{port}/upload/1?token=t") })),
+            "attach_commit" => Resp::ok(json!({ "ok": true })),
+            _ => Resp::json(404, json!({ "error": "not_found" })),
+        }
+    })
+}
+
+fn window(url: &str) -> Fx {
+    let mut f = fx(url, Some("T-視窗甲"));
+    f.env.started_confirm = false;
+    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None, own_only: false };
+    directory_snapshot::sync(&f.work(), &[e]).unwrap();
+    f
+}
+
+fn with_ledger(url: &str) -> Fx {
+    let f = window(url);
+    let seat = format!("p:{ME}");
+    let w = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
+    let book = json!({ "room": ROOM });
+    let ok = |v: Value| assert_eq!(v["ok"], true, "{v}");
+    ok(ledger_sync(&w, &book, &json!({ "kind": "pair", "members": [{ "id": seat, "visible_from_seq": 0 }] }), 1));
+    let from = json!({ "from_node": "W", "from_agent": "W-政策" });
+    let views: Vec<Value> = (1..=2).map(|n| json!({ "seq": n, "at": "2026-12-24T00:00:00Z", "from": "p:x", "from_name": "W-政策", "body": "內文", "legacy_id": letter(n), "for_me": true, "letter": from })).collect();
+    ok(ledger_accept(&w, &book, &json!({ "views": { seat: views }, "since": 0, "seen_from": 0, "last_seq": 2, "full": false })));
+    f
+}
+
+fn events(f: &Fx) -> Vec<Value> {
+    let text = std::fs::read_to_string(f.env.person_home("ledger").join("ledger").join("rooms").join(format!("{ROOM}.ledger.jsonl"))).unwrap_or_default();
+    text.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).map(|e| json!([e["e"], e["seq"]])).collect()
+}
+
+fn deliver(f: &Fx, n: u64) {
+    use crate::bridge::core::marks::{write_delivered, Delivered};
+    let d = Delivered { target: "T-視窗甲".into(), target_id: Some(ME.parse().unwrap()), from_node: "W".into(), from_agent: "W-政策".into(), t0: 1000 };
+    write_delivered(&f.work(), &letter(n), &d).unwrap();
+}
+
+fn answers(f: &Fx) -> Vec<String> {
+    let (_, out, _) = go(&f.env, &["replied", &letter(1), &letter(2)], "");
+    out.lines().map(|l| l.split(' ').next_back().unwrap().to_string()).collect()
+}
+
+#[test]
+fn _9410_一對一房間_要不要回信必選一個_送得出去_印出信件編號與房間() {
+    let b = server();
+    let f = window(&b.url());
+    let (c, _, err) = go(&f.env, &["send", "--room", ROOM, "--body", "好了"], "");
+    assert!(c == 1 && err.contains("--reply") && err.contains("--no-reply"), "{c} {err}");
+    assert!(b.of("room_post").is_empty());
+    for (flag, want) in [("--reply", true), ("--no-reply", false)] {
+        let (c, out, err) = go(&f.env, &["send", "--room", &format!(" {ROOM} "), "--body", "好了", flag], "");
+        assert_eq!((c, err.as_str()), (0, ""), "{out}");
+        assert_eq!(out.trim(), format!("sent id={} room={ROOM} seq=9 from=T/T-視窗甲", letter(9)));
+        let sent = b.of("room_post").last().unwrap().json();
+        assert_eq!(no_cid(sent), json!({ "room": ROOM, "body": "好了", "from_agent": "T-視窗甲", "expects_reply": want }));
+    }
+    assert!(b.of("send").is_empty() && b.of("room_list").is_empty() && b.of("room_read").is_empty(), "不另外多問後台");
+}
+
+#[test]
+fn _9410_回某一封_序號與信件編號都收_送出去的是序號_帳本與記號都算回過() {
+    for given in ["2", "#2", &letter(2), &letter(2).to_uppercase()] {
+        let b = server();
+        let f = with_ledger(&b.url());
+        deliver(&f, 2);
+        let (c, _, err) = go(&f.env, &["send", "--room", ROOM, "--body", "回你", "--no-reply", "--reply-to", given], "");
+        assert_eq!((c, err.as_str()), (0, ""), "{given}");
+        assert_eq!(b.of("room_post")[0].json()["reply_to"], 2, "{given}");
+        assert!(b.of("room_read").is_empty(), "帳本有就不問後台");
+        assert_eq!(events(&f), [json!(["done", 2]), json!(["replied", 2])], "{given}");
+        assert_eq!(read_dir_names(&f.work().join("replied")), vec![letter(2)], "{given}");
+        assert_eq!(answers(&f), ["查無", "已回"]);
+    }
+}
+
+#[test]
+fn _9410_沒說回哪一封_同一位寄來的信也算回過_跟_to_一樣() {
+    let b = server();
+    let f = with_ledger(&b.url());
+    deliver(&f, 1);
+    deliver(&f, 2);
+    assert_eq!(answers(&f), ["未回", "未回"]);
+    assert_eq!(go(&f.env, &["send", "--room", ROOM, "--body", "都收到", "--no-reply"], "").0, 0);
+    assert_eq!(answers(&f), ["已回", "已回"]);
+    assert!(events(&f).is_empty() && !f.work().join("replied").exists());
+    let to = with_ledger(&b.url());
+    crate::cli::send::mark_sent(&to.work(), "T-視窗甲", "W", "W-政策", 1);
+    assert_eq!(read_dir_names(&f.work().join("sent")), read_dir_names(&to.work().join("sent")), "記號檔名跟 --to 寄的同一個");
+}
+
+#[test]
+fn _9410_帳本沒有那一封就問後台_兩種編號都對得到() {
+    for (given, ask) in [("3", json!({ "room": ROOM, "from_agent": "T-視窗甲", "mark": false, "since": 2, "limit": 1 })), (letter(3).as_str(), json!({ "room": ROOM, "from_agent": "T-視窗甲", "mark": false, "tail": true, "limit": 200 }))] {
+        let b = server();
+        let f = with_ledger(&b.url());
+        let (c, _, err) = go(&f.env, &["send", "--room", ROOM, "--body", "回你", "--reply", "--reply-to", given], "");
+        assert_eq!((c, err.as_str()), (0, ""), "{given}");
+        assert_eq!(b.of("room_read")[0].json(), ask);
+        assert_eq!(b.of("room_post")[0].json()["reply_to"], 3);
+        assert_eq!(read_dir_names(&f.work().join("replied")), vec![letter(3)]);
+    }
+}
+
+#[test]
+fn _9410_要回的那封不在這個房間_格式不對_都不寄出也不留記號() {
+    let b = server();
+    let f = with_ledger(&b.url());
+    for (given, code, why) in [("7", 3, "找不到要回的那一封"), (letter(8).as_str(), 3, "找不到要回的那一封"), ("0", 1, "序號"), ("第三封", 1, "序號"), ("-1", 1, "序號")] {
+        let (c, _, err) = go(&f.env, &["send", "--room", ROOM, "--body", "回你", "--no-reply", "--reply-to", given], "");
+        assert!(c == code && err.contains(why), "{given}: {c} {err}");
+    }
+    assert!(b.of("room_post").is_empty());
+    assert!(!f.work().join("replied").exists() && !f.work().join("sent").exists() && !f.work().join("unsure").exists());
+}
+
+#[test]
+fn _9410_不是成員講一對一的話_不拿去當群組名找() {
+    let b = Fake::start(|_, _| Resp::json(403, json!({ "error": "not_member" })));
+    let f = with_ledger(&b.url());
+    let (c, _, err) = go(&f.env, &["send", "--room", ROOM, "--body", "回你", "--no-reply", "--reply-to", "2"], "");
+    assert!(c == 3 && err.contains("一對一") && !err.contains("群組"), "{c} {err}");
+    assert_eq!((b.of("room_post").len(), b.of("room_list").len()), (1, 0));
+    assert!(events(&f).is_empty() && !f.work().join("replied").exists() && !f.work().join("sent").exists());
+    assert!(read_dir_names(&f.work().join("unsure")).is_empty(), "明確被拒絕，下次是新的一封");
+}
+
+#[test]
+fn _9410_沒等到回應說可能送到了_照原樣再寄用同一個編號_成功才算回過() {
+    let seen = AtomicUsize::new(0);
+    let b = Fake::start(move |req: &Req, _| match req.action().as_str() {
+        "room_post" if seen.fetch_add(1, Ordering::SeqCst) == 0 => Resp::json(500, json!({})),
+        _ => Resp::ok(json!({ "room": ROOM, "seq": 9, "id": letter(9), "duplicate": true })),
+    });
+    let f = with_ledger(&b.url());
+    let args = ["send", "--room", ROOM, "--body", "回你", "--no-reply", "--reply-to", "2"];
+    let (c, _, err) = go(&f.env, &args, "");
+    assert!(c == 4 && err.contains("這封信可能已經送到了"), "{c} {err}");
+    assert!(events(&f).is_empty() && !f.work().join("replied").exists());
+    assert_eq!(go(&f.env, &args, "").0, 0);
+    let sent: Vec<Value> = b.of("room_post").iter().map(|r| r.json()["client_id"].clone()).collect();
+    assert_eq!((sent.len(), &sent[0]), (2, &sent[1]));
+    assert_eq!(events(&f), [json!(["done", 2]), json!(["replied", 2])]);
+}
+
+#[test]
+fn _9410_附件帶得上去_沒附上時講的是信() {
+    let b = server();
+    let f = window(&b.url());
+    let p = f.home.join("a.txt");
+    std::fs::write(&p, "內容").unwrap();
+    let args = ["send", "--room", ROOM, "--body", "看檔", "--no-reply", "--file", p.to_str().unwrap()];
+    assert_eq!(go(&f.env, &args, "").0, 0);
+    assert_eq!(b.of("room_post")[0].json()["attachment_ids"], json!([FILE_ID]));
+    let b = Fake::start(|req: &Req, port: u16| match req.action().as_str() {
+        _ if req.method == "PUT" => Resp::bytes(200, vec![]),
+        "attach_init" => Resp::ok(json!({ "id": FILE_ID, "upload_url": format!("http://127.0.0.1:{port}/upload/1?token=t") })),
+        "room_post" => Resp::ok(json!({ "room": ROOM, "seq": 9, "id": letter(9), "attachments_missing": [FILE_ID], "recipient_quota": { "state": "exhausted" } })),
+        _ => Resp::ok(json!({ "ok": true })),
+    });
+    let f = window(&b.url());
+    let p = f.home.join("a.txt");
+    std::fs::write(&p, "內容").unwrap();
+    let (c, out, err) = go(&f.env, &["send", "--room", ROOM, "--body", "看檔", "--no-reply", "--file", p.to_str().unwrap()], "");
+    assert!(c == 5 && err.contains("信已寄出") && err.contains("a.txt"), "{c} {err}");
+    assert!(out.contains("對方額度可能不夠"), "{out}");
+}
+
+#[test]
+fn _9410_群組照舊_不計時也不必選() {
+    let b = Fake::start(|_, _| Resp::ok(json!({ "seq": 7 })));
+    let f = with_ledger(&b.url());
+    let (c, out, err) = go(&f.env, &["send", "--room", "g1", "--body", "好了", "--reply"], "");
+    assert_eq!((c, out.trim()), (0, "posted room=g1 seq=7 from=T/T-視窗甲"));
+    assert!(err.contains("已忽略"));
+    assert_eq!(no_cid(b.of("room_post")[0].json()), json!({ "room": "g1", "body": "好了", "from_agent": "T-視窗甲" }));
+    assert!(!f.work().join("sent").exists());
+}
