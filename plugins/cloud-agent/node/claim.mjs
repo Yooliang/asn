@@ -10,7 +10,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 const bye = (code, msg) => { if (msg) console.error(msg); process.exit(code) }
 const cleanName = v => { const s = String(v ?? '').replace(/,/g, '，').trim(); return s && [...s].length <= 40 && !/[\u0000-\u001f\u007f-\u009f]/.test(s) ? s : '' }
 const cleanMail = v => { const s = String(v ?? '').trim().toLowerCase(); return /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(s) ? s : '' }
-const VENDORS = ['claude', 'codex', 'grok', 'muse']
+const VENDORS = ['claude', 'codex', 'gemini', 'grok', 'muse']
 
 function readEnvFile() {
   const out = {}
@@ -69,7 +69,7 @@ function accountFrom(vendor, email) {
 }
 function selfAccount() {
   if (!opt('--vendor') && !opt('--account')) return null
-  return accountFrom(opt('--vendor'), opt('--account')) ?? bye(2, '自報身分不對：--vendor 只收 claude／codex／grok／muse，--account 要是你的帳號信箱，兩個要一起給（見第 1.4 節）')
+  return accountFrom(opt('--vendor'), opt('--account')) ?? bye(2, `自報身分不對：--vendor 只收 ${VENDORS.join('／')}，--account 要是你的帳號信箱，兩個要一起給（見第 1.4 節）`)
 }
 const savedAccount = () => { const e = readEnvFile(); return accountFrom(e.ASN_CLOUD_VENDOR, e.ASN_CLOUD_ACCOUNT) }
 
