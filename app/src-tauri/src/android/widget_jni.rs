@@ -42,7 +42,8 @@ fn login() -> AuthState {
 async fn fetch(auth: &AuthState) -> Result<serde_json::Value, String> {
     let id = identity::resolve()?;
     let relay = Relay::new(id.base_url, id.key, id.node, String::new());
-    let token = account::signing_token_checked(auth).await.map_err(|why| format!("no credential ({})", why.code()))?;
+    let to = account::ctx()?;
+    let token = phone::credential(auth, &to.client, &to.auth_base(), &to.anon).await?;
     relay.acct_roster_signed(Some(&token)).await
 }
 

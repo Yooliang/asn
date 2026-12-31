@@ -7,8 +7,10 @@ use crate::settings::atomic;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 const FILE: &str = "quota-widget-roster.json";
+const SIGN_IN_WAIT: Duration = Duration::from_secs(45);
 
 pub(crate) struct NeverSignsOut(pub Box<dyn TokenStore>);
 
@@ -84,6 +86,10 @@ pub(crate) fn forget(dir: &Path) {
             elog!("quota widget: cannot clear the saved roster after signing out: {e}");
         }
     }
+}
+
+pub(crate) async fn credential(auth: &AuthState, client: &reqwest::Client, auth_base: &str, anon: &str) -> Result<String, String> {
+    crate::auth_notice::token_or_fail(auth, client, auth_base, anon, SIGN_IN_WAIT).await.map_err(|why| format!("no credential ({})", why.code()))
 }
 
 pub(crate) async fn refresh<F, Fut>(dir: &Path, auth: &AuthState, by_hand: bool, now: i64, fetch: F)

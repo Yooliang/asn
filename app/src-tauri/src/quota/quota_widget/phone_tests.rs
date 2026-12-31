@@ -72,6 +72,8 @@ async fn 十四分鐘內不重複問後台_手動按才問() {
     refresh(d.path(), &auth, true, 13 * 60_000, fetch).await;
     refresh(d.path(), &auth, false, 28 * 60_000, fetch).await;
     assert_eq!(asked.load(Ordering::SeqCst), 3);
+    refresh(d.path(), &auth, false, 60_000, fetch).await;
+    assert_eq!(asked.load(Ordering::SeqCst), 4, "手機時間往回調也照樣讀");
 }
 
 #[tokio::test]
@@ -115,6 +117,18 @@ fn 背景換不到憑證時不會把人登出() {
     auth.store.clear().unwrap();
     assert_eq!(shelf.cleared.load(Ordering::SeqCst), 0);
     assert!(auth.status().signed_in);
+}
+
+#[test]
+fn 登入服務五秒才回_讀完就收工也存得到新憑證() {
+    let (shelf, auth) = signed_in("me@example.com");
+    let (port, server) = crate::auth::tests::fake_auth_server_after(5_000, "200 OK", crate::auth::tests::RENEWED);
+    let short_lived = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let got = short_lived.block_on(credential(&auth, &reqwest::Client::new(), &format!("http://127.0.0.1:{port}"), "anon"));
+    drop(short_lived);
+    let _ = server.join();
+    assert_eq!(got.as_deref(), Ok("AT2"));
+    assert_eq!(shelf.login.lock().unwrap().as_ref().map(|l| l.refresh_token.clone()).as_deref(), Some("RT2"));
 }
 
 #[test]
