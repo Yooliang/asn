@@ -57,15 +57,15 @@ async function setup() {
     from relay.nodes n
     where n.id = p_node and n.status = 'active'
   ), false);
-$function$;
-  ]
-  const db = track(await PGlite.after([...steps, mig]))
-  await db.exec(`
-    insert into relay.rooms values ('r1', '${T1}');
-    insert into relay.nodes(id, kind, role, caps, caps_at) values ('new1', 'window', 'member', '{"room_perm":1}', now()), ('old1', 'window', 'member', '{}', now()), ('ext1', 'window', 'member', '{"room_perm":1}', now()), ('offnew', 'window', 'member', '{"room_perm":1}', now() - interval '1 day'), ('offold', 'window', 'member', '{}', now() - interval '1 day'), ('stale1', 'window', 'member', '{"room_perm":1}', now() - interval '1 day');
-    insert into relay.asn_presence values ('new1', now()), ('old1', now()), ('ext1', now()), ('offnew', now() - interval '1 day'), ('offold', now() - interval '1 day'), ('stale1', now());
+$function$;`,
+    `insert into relay.rooms values ('r1', '${T1}');
     insert into relay.room_members(room_id, member, member_ref) values
-      ('r1', '~u:案主', 1), ('r1', 'new1~佩佩', 2), ('r1', 'old1~阿舊', 3), ('r1', 'ext1~外人', 4), ('r1', 'offnew~離線新版', 5), ('r1', 'offold~離線舊版', 6), ('r1', 'stale1~能力過期', 7);`)
+      ('r1', '~u:案主', 1), ('r1', 'new1~佩佩', 2), ('r1', 'old1~阿舊', 3), ('r1', 'ext1~外人', 4), ('r1', 'offnew~離線新版', 5), ('r1', 'offold~離線舊版', 6), ('r1', 'stale1~能力過期', 7);`,
+    mig]
+  const db = track(await PGlite.after(steps))
+  await db.exec(`
+    insert into relay.nodes(id, kind, role, caps, caps_at) values ('new1', 'window', 'member', '{"room_perm":1}', now()), ('old1', 'window', 'member', '{}', now()), ('ext1', 'window', 'member', '{"room_perm":1}', now()), ('offnew', 'window', 'member', '{"room_perm":1}', now() - interval '1 day'), ('offold', 'window', 'member', '{}', now() - interval '1 day'), ('stale1', 'window', 'member', '{"room_perm":1}', now() - interval '1 day');
+    insert into relay.asn_presence values ('new1', now()), ('old1', now()), ('ext1', now()), ('offnew', now() - interval '1 day'), ('offold', now() - interval '1 day'), ('stale1', now());`)
   return db
 }
 

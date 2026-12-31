@@ -361,9 +361,7 @@ async function snap(db) {
 }
 const without = (rows, key, name) => rows.filter(r => r[key] !== name)
 async function chain() {
-  const db = track(new PGlite())
-  await oldState(db)
-  await db.exec(prevLauncherMig) // 舊的 asn_relay_set_launcher（20261028140000）
+  const db = track(await PGlite.after([...oldState(), prevLauncherMig])) // 舊的 asn_relay_set_launcher（20261028140000）
   return db
 }
 
