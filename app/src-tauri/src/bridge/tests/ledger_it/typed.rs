@@ -432,3 +432,29 @@ async fn _5162_回信寄出後那一輪馬上出錯_只有帳本記了回過_不
     assert_eq!(acked(&h), 1);
     assert!(!steps(&h).contains(&"failed".to_string()), "{:?}", steps(&h));
 }
+
+#[tokio::test]
+async fn _8809_時間往回調_做到一半視窗關了的信照樣十二小時退回() {
+    const H8: u64 = 8 * 60 * MIN;
+    let mut h = window("idle").await;
+    let _calls = submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.pull("startup", T0 + 1).await;
+    let mut sent = own_letter(1);
+    sent["created_at"] = json!(crate::quota_core::iso_secs((T0 - H8) as i64));
+    h.fr.say(1, sent);
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    turn(&h, "busy", "t2", T0 + 6_000);
+    h.core.tick(T0 + 7_000).await;
+    std::fs::remove_file(h.sessions.path().join("5000.json")).unwrap();
+    put_session(h.sessions.path(), 5002, "T-丙", "idle", 100);
+    h.core.refresh_roster(T0 + MIN).await;
+    h.core.tick(T0 + MIN).await;
+    h.core.tick(T0 + MIN + GONE).await;
+    h.core.pull("poll", T0 + 2 * MIN).await;
+    assert_eq!(acked(&h), json!(0));
+    h.core.clock_back(H8, T0 - H8 + 3 * MIN);
+    h.core.pull("poll", T0 - H8 + 11 * 60 * MIN).await;
+    assert_eq!(acked(&h), json!(0));
+    h.core.pull("poll", T0 - H8 + 13 * 60 * MIN).await;
+    assert_eq!(acked(&h), json!(1));
+}

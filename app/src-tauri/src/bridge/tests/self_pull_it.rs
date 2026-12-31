@@ -117,3 +117,20 @@ async fn 和既有視窗同名的登記不列_信照常送給原本的視窗() {
     assert_eq!(same.len(), 1);
     assert!(same[0].get("kind").is_none() || same[0]["kind"] != "selfpull", "原本的視窗優先");
 }
+
+#[tokio::test]
+async fn _8809_時間往回調_放太久沒被收走的照樣十二小時退回() {
+    const H8: u64 = 8 * 3_600_000;
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    register(&h, "agy-1");
+    agy_alive(&mut h);
+    h.core.refresh_roster(T0 + H8).await;
+    h.fr.put(mail(1, json!({"to_agent": "agy-1"})));
+    h.core.pull("test", T0 + H8).await;
+    h.core.clock_back(H8, T0);
+    h.core.refresh_roster(T0 + 12 * 3_600_000 - 60_000).await;
+    h.core.pull("test", T0 + 12 * 3_600_000 - 60_000).await;
+    assert!(h.fr.acked().is_empty());
+    h.core.pull("test", T0 + 12 * 3_600_000).await;
+    assert_eq!(h.fr.acked(), vec![uid(1)]);
+}
