@@ -15,7 +15,7 @@ import {
 } from '../../lib/launch/remote-launch-models.mjs'
 import { launchModelChoices, launchVendorLabel, rowsOffered, vendorRows } from '../../lib/launch/model-catalog.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
-import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piStandIn, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
+import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piStandIn, piVendorState, providerAuth, providerStates } from '../../lib/launch/pi-models.mjs'
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remoteAutoRun } from '../../lib/mobile/mobile-launch.mjs'
 import { autoRunFor, noVendorNote, signedInByCli, vendorCards } from '../../lib/launch/auto-run.mjs'
 import { PENDING_TEXT } from '../../lib/launch/remote-models.mjs'
@@ -42,18 +42,21 @@ export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', pro
 export const partnerActions = computed(() => (partnerDlg.progress ? launchStage({ progress: partnerDlg.progress, canView: true }).actions : []))
 export const partnerFgOnly = computed(() => partnerDlg.node === info.node && foregroundOnlyProfile(partnerDlg.profile))
 export const dlgRow = computed(() => (partnerDlg.vendor && dlgVendors.value.find(m => m.id === partnerDlg.vendor)) || dlgModels.value.find(m => m.profileId === partnerDlg.profile))
-export const piInfo = reactive({ models: [], providers: {}, at: 0, done: false })
+export const piInfo = reactive({ models: [], providers: {}, auth: {}, at: 0, done: false })
 async function loadPiInfo(force = false) {
   if (!force && sinceMs(piInfo.at, Date.now()) < 60_000) return
   piInfo.at = Date.now()
   try { piInfo.models = cleanPiModels(await piLocalApi.piModels(force)) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
-  try { piInfo.providers = providerStates(await piLocalApi.piProviders(force)) } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); piInfo.providers = {} }
+  try {
+    const rows = await piLocalApi.piProviders(force)
+    Object.assign(piInfo, { providers: providerStates(rows), auth: providerAuth(rows) })
+  } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); Object.assign(piInfo, { providers: {}, auth: {} }) }
   piInfo.done = true
 }
 export const dlgLoginOut = ref({})
 export const dlgRemote = computed(() => !!partnerDlg.node && partnerDlg.node !== info.node)
 export const dlgRemoteLauncher = computed(() => (dlgRemote.value ? remoteLaunchers.value[partnerDlg.node] ?? null : null))
-export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.value, dlgRemoteLauncher.value) : piChoiceFor(dlgRow.value?.id, piInfo.models, piInfo.providers)))
+export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.value, dlgRemoteLauncher.value) : piChoiceFor(dlgRow.value?.id, piInfo.models, piInfo.providers, piInfo.auth)))
 const piOnlyRows = computed(() => (PI_VIA_READY && partnerDlg.node === info.node
   ? PI_ONLY_VENDORS.map(v => {
     const piHere = cliInstalled(cliTools.value, 'pi')

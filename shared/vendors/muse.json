@@ -157,9 +157,32 @@
       }
     },
     "pi": {
-      "supported": false,
-      "why": "pi 0.86.1 起有 meta 這個提供者（帳號或金鑰），ASN 這邊寫好了，程式在 Muse 那條，還沒併進來",
-      "status": "todo"
+      "note": "只在打開 ASN_MUSE_CODE 的電腦上列出來；還沒用真的 Meta 帳號或金鑰在 pi 上試過",
+      "items": {
+        "login": {
+          "status": "partial",
+          "why": "打得開 pi，要自己打 /login meta；用 Meta 帳號算 Muse 訂閱，用金鑰照用量另外計費，畫面會寫是哪一種",
+          "issues": [
+            6764
+          ]
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "quota": {
+          "status": "todo",
+          "why": "讀不到；pi 說 Meta 帳號登入用的是 Muse 訂閱，是不是跟 Muse 自己的程式同一份額度還沒查到，先不算在一起"
+        },
+        "limit-told": {
+          "status": "partial",
+          "why": "走經 pi 共用的那一份，沒有實際試過"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "它靠換模型就能換家"
+        }
+      }
     },
     "cloud": {
       "own": true,

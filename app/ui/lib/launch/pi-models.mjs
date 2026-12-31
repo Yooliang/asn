@@ -1,6 +1,6 @@
 import { t } from '../i18n/t.mjs'
 
-export const VENDOR_PI_PROVIDER = Object.freeze({ claude: 'anthropic', codex: 'openai-codex', grok: 'xai', deepseek: 'deepseek', minimax: 'minimax', aegis: 'aegis' })
+export const VENDOR_PI_PROVIDER = Object.freeze({ claude: 'anthropic', codex: 'openai-codex', grok: 'xai', deepseek: 'deepseek', minimax: 'minimax', muse: 'meta', aegis: 'aegis' })
 export const PI_ONLY_VENDORS = Object.freeze([{ id: 'deepseek', label: 'DeepSeek' }, { id: 'minimax', label: 'MiniMax' }])
 
 const SAFE = /^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,99}$/
@@ -44,8 +44,18 @@ function geminiPiChoice(models, providers) {
   return { ...last, note: '', why: providers?.[last.provider] === 'provider_not_found' ? last.why : t('pi.gemini_login') }
 }
 
-export function piChoiceFor(vendorId, models, providers = {}) {
+const museNote = auth => (auth === 'oauth' ? t('pi.muse_plan') : auth === 'api_key' ? t('pi.muse_key') : t('pi.muse_either'))
+
+function musePiChoice(models, providers, auth) {
+  const provider = VENDOR_PI_PROVIDER.muse
+  const c = providerChoice(provider, models, providers)
+  if (c.ok) return { ...c, note: museNote(auth[provider]) }
+  return { ...c, note: '', why: providers?.[provider] === 'provider_not_found' ? t('pi.muse_old') : t('pi.muse_login') }
+}
+
+export function piChoiceFor(vendorId, models, providers = {}, auth = {}) {
   if (vendorId === 'gemini') return geminiPiChoice(models, providers)
+  if (vendorId === 'muse') return musePiChoice(models, providers, auth)
   const provider = VENDOR_PI_PROVIDER[vendorId] ?? ''
   if (!provider) return { provider: '', ok: false, why: '這一家不能經 pi', models: [], defaultModel: '' }
   return providerChoice(provider, models, providers)
@@ -70,13 +80,19 @@ export function providerStates(list) {
   return out
 }
 
-export const STAND_IN_VENDORS = Object.freeze(['gemini'])
+export function providerAuth(list) {
+  const known = (Array.isArray(list) ? list : []).filter(r => SAFE.test(String(r?.provider ?? '')) && ['oauth', 'api_key'].includes(r?.auth))
+  return Object.fromEntries(known.map(r => [r.provider, r.auth]))
+}
+
+const LOGIN_WAYS = Object.freeze({ gemini: () => t('pi.gemini_ways'), muse: () => t('pi.muse_ways') })
+export const STAND_IN_VENDORS = Object.freeze(Object.keys(LOGIN_WAYS))
 export function piStandIn(row, { installed = false, models = [], providers = {}, channels = null, tellUnread = false } = {}) {
   if (row?.installed !== false || !installed || !STAND_IN_VENDORS.includes(row.id)) return row
   const known = models.length > 0 || Object.keys(providers).length > 0
   const { missing, loggedOut } = piVendorState(row.id, models, providers, { known })
   if (missing || (!known && !tellUnread)) return row
-  return { ...row, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: true, channels, piLoggedOut: loggedOut, loginAs: t('pi.gemini_ways') }
+  return { ...row, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: true, channels, piLoggedOut: loggedOut, loginAs: LOGIN_WAYS[row.id]() }
 }
 
 export function piOnlyVendorRows(models, providers = {}) {

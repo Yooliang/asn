@@ -70,15 +70,18 @@ async function on(node, setup, run) {
     await Vue.nextTick()
   }
 }
+const HERE = { claude: { binary_found: true }, muse: { binary_found: false } }
+const TAKES = { launch_model: true, launch_model_vendors: ['claude', 'gemini', 'muse'] }
+const WAYS = { gemini: 'Google AI Ultra plan（有訂閱）或 Google（用金鑰）', muse: 'Meta（用帳號登入算訂閱，用金鑰另外計費）' }
 const local = pi => () => {
-  cliTools.value = { claude: { binary_found: true }, pi: { binary_found: true } }
+  cliTools.value = { ...HERE, pi: { binary_found: true } }
   Object.assign(dlg.piInfo, { at: Date.now(), done: true, ...pi })
 }
-const remote = extra => () => { remoteLaunchers.value = { desk2: { profiles: [{ id: 'claude' }, { id: 'pi' }], cwd_allow: ['D:/work'], ...extra } } }
+const remote = extra => () => { remoteLaunchers.value = { desk2: { profiles: [{ id: 'claude' }, { id: 'pi' }], cwd_allow: ['D:/work'], ...TAKES, ...extra } } }
 
 test('#1918 沒裝自己的程式、pi 也沒登入：寫尚未登入；按去登入，步驟寫 pi 裡真的有的那兩個名字', async () => {
   for (const id of STAND_IN_VENDORS) for (const [node, setup] of [
-    ['self', local({ models: [], providers: { google: 'not_ready', 'google-ai-ultra': 'not_ready' } })],
+    ['self', local({ models: [], providers: { google: 'not_ready', 'google-ai-ultra': 'not_ready', meta: 'not_ready' } })],
     ['self', local({ models: [XAI], providers: { xai: 'ready' } })],
     ['desk2', remote({ pi_models: [XAI] })],
   ]) {
@@ -86,7 +89,7 @@ test('#1918 沒裝自己的程式、pi 也沒登入：寫尚未登入；按去�
       const r = await pickAndRead(id, async () => {
         dlg.startVendorLogin(dlg.dlgVendors.value.find(m => m.id === id))
         const steps = dlg.vendorLogin.state.steps.join(' ')
-        assert.match(steps, /\/login，選 Google AI Ultra plan（有訂閱）或 Google（用金鑰） 登入/, `${id} ${node}`)
+        assert.ok(steps.includes(`/login，選 ${WAYS[id]} 登入`), `${steps} ${id} ${node}`)
         assert.equal(dlg.vendorLogin.state.tool, node === 'self' ? 'pi' : '')
       })
       assert.deepEqual([r.tag, r.picked], ['尚未登入', false], `${id} ${node}`)
@@ -115,10 +118,10 @@ test('#1918 pi 有這一家：能選，選了看得到是用訂閱還是金鑰',
 test('#1918 沒裝 pi、pi 太舊沒有這一家、這台還沒查到 pi：照舊寫尚未安裝，不說成沒登入', async () => {
   const OLD = { google: 'provider_not_found', 'google-ai-ultra': 'provider_not_found', meta: 'provider_not_found' }
   for (const id of STAND_IN_VENDORS) for (const [node, setup] of [
-    ['self', () => { local({ models: [], providers: { google: 'not_ready', meta: 'not_ready' } })(); cliTools.value = { claude: { binary_found: true } } }],
+    ['self', () => { local({ models: [], providers: { google: 'not_ready', meta: 'not_ready' } })(); cliTools.value = HERE }],
     ['self', local({ models: [XAI], providers: OLD })],
     ['self', local({ models: [], providers: {}, done: false })],
-    ['desk2', () => { remoteLaunchers.value = { desk2: { profiles: [{ id: 'claude' }], cwd_allow: ['D:/work'] } } }],
+    ['desk2', () => { remoteLaunchers.value = { desk2: { profiles: [{ id: 'claude' }], cwd_allow: ['D:/work'], ...TAKES } } }],
   ]) {
     await on(node, setup, async () => {
       const r = await pickAndRead(id)
