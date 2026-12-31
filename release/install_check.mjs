@@ -28,8 +28,8 @@ export const STEP_LABELS = Object.freeze({
   upgrade: '升不上來',
   previousInstall: '上一版裝不起來（檢查環境或上一版的問題）',
   previousLaunch: '上一版開不起來（檢查環境或上一版的問題）',
-  uninstallUpdate: '更新時的解除安裝動到不該動的',
-  uninstall: '解除安裝沒清乾淨，或刪到使用者資料',
+  uninstallUpdate: '更新時的解除安裝沒過',
+  uninstall: '一般的解除安裝沒過',
   uninstallRun: '解除安裝檢查沒跑成',
 })
 export const CANARY_NAME = 'install-check-canary'
@@ -140,6 +140,8 @@ export function judgeUninstall({ mode, exitCode, before, after, canaries = [] })
   if (exitCode !== 0) problems.push(`解除安裝程式沒有正常結束（結束碼 ${exitCode}）`)
   const lost = canaries.filter(c => c.after !== c.before)
   if (lost.length) problems.push(`使用者資料不見了或被改掉：${lost.map(c => c.name).join('、')}`)
+  if (!before.files.length) problems.push('解除安裝前就沒看到程式檔，沒辦法確認有沒有清掉')
+  if (after.files.length) problems.push(`多留了這些檔案：${few(after.files)}`)
   if (!before.task) problems.push('解除安裝前就沒有「自動重新開啟」的排程，沒辦法確認排程有沒有照規矩處理')
   if (mode === 'update') {
     if (before.task && !after.task) problems.push('更新時不該刪「自動重新開啟」的排程，卻刪掉了')
@@ -147,7 +149,6 @@ export function judgeUninstall({ mode, exitCode, before, after, canaries = [] })
   }
   if (!before.shortcuts.length) problems.push('解除安裝前就沒看到捷徑，沒辦法確認捷徑有沒有清掉')
   if (!before.registry.length) problems.push('解除安裝前就沒看到登錄項，沒辦法確認登錄項有沒有清掉')
-  if (after.files.length) problems.push(`多留了這些檔案：${few(after.files)}`)
   if (after.shortcuts.length) problems.push(`捷徑沒有刪掉：${few(after.shortcuts)}`)
   if (after.registry.length) problems.push(`登錄項沒有清掉：${few(after.registry)}`)
   if (after.task) problems.push('「自動重新開啟」的排程沒有刪掉')
