@@ -2,8 +2,8 @@
 use super::*;
 use crate::launch::awaiting::Awaiting;
 use crate::launch::term::term_ident::TermSeen;
+use crate::partner::id::SessionId;
 
-/// 名單與終端對照表的列都沒變時至少隔這麼久再交一次（終端服務可能晚一步才認得出那一列）
 const AGAIN_MS: u64 = 60_000;
 
 pub(in crate::bridge) type TermNoter = Arc<dyn Fn(Vec<TermSeen>) + Send + Sync>;
@@ -44,13 +44,23 @@ pub(super) fn layout() -> TermLayout {
     })
 }
 
+pub(in crate::bridge) type Moved = (SessionId, SessionId);
+
+fn talks_before(moved: &[Moved], session: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut now = session.map(str::to_string);
+    while let Some(id) = now {
+        now = moved.iter().rev().find(|(_, to)| to.to_string() == id).map(|(from, _)| from.to_string()).filter(|from| !out.contains(from));
+        out.extend(now.clone());
+    }
+    out
+}
+
 impl Core {
-    /// 名單上看得到程序或對話的夥伴，連同開著、在等本人按確認的視窗（`ids` 是它們的代號，順序同 `awaiting`），
-    /// 交給終端服務認列（讀程序表放背景執行緒）
     pub(super) async fn note_terms(&mut self, awaiting: &[Awaiting], ids: &[PartnerId], now: u64) {
         let named = self.roster.iter().filter(|w| w.pid != 0 || w.session_id.is_some());
-        let mut seen: Vec<TermSeen> = named.filter_map(|w| Some(TermSeen { pid: w.pid, session: w.session_id.clone(), partner: w.partner_id.clone()?, waiting: false })).collect();
-        seen.extend(awaiting.iter().zip(ids).map(|(a, id)| TermSeen { pid: a.root_pid, session: Some(a.partner.session_id.clone()).filter(|s| !s.is_empty()), partner: id.clone(), waiting: true }));
+        let mut seen: Vec<TermSeen> = named.filter_map(|w| Some(TermSeen { pid: w.pid, session: w.session_id.clone(), partner: w.partner_id.clone()?, waiting: false, before: talks_before(&self.talks_moved, w.session_id.as_deref()) })).collect();
+        seen.extend(awaiting.iter().zip(ids).map(|(a, id)| TermSeen { pid: a.root_pid, session: Some(a.partner.session_id.clone()).filter(|s| !s.is_empty()), partner: id.clone(), waiting: true, before: Vec::new() }));
         seen.sort_by_key(|s| (s.pid, s.session.clone()));
         let layout = (self.term_layout)();
         let (last, at, last_layout) = &self.terms_noted;
