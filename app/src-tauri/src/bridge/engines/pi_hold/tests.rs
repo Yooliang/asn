@@ -71,3 +71,40 @@ fn _1918_信跟去新視窗以後_用舊的對話編號還查得到_不會當成
     std::fs::write(done.join(format!("{LETTER}.json")), json!({ "ledger": true, "step": "over", "at": 1 }).to_string()).unwrap();
     assert_eq!(seen(NEW), Some(LetterSeen::Over), "新視窗看完了");
 }
+
+#[test]
+fn _1918_放行後新視窗還沒登記_查信不會把它刪掉_登記了照樣搬過去() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    comes_online(home, OLD);
+    comes_online(home, NEW);
+    spool_letter(home, OLD, LETTER, "小丙", "來信", 1).unwrap();
+    hold_inbox(home, OLD).unwrap();
+    mail_goes_to(home, OLD, Some(NEW)).unwrap();
+    release_inbox(home, OLD);
+    assert_eq!(settle_held(home, |_| false).unwrap(), 0);
+    assert_eq!(letter_seen(home, OLD, LETTER, |_| false, |_, _| true), Some(LetterSeen::Queued));
+    assert_eq!(settle_held(home, |sid| sid == NEW).unwrap(), 1);
+    assert_eq!(unread(home, NEW), 1);
+}
+
+#[test]
+fn _1918_新視窗沒開成_或等了十分鐘都沒來_信退回帳本照名字重寄_不會一直綁在舊的對話() {
+    for never_opened in [true, false] {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        comes_online(home, OLD);
+        spool_letter(home, OLD, LETTER, "小丙", "來信", 1).unwrap();
+        hold_inbox(home, OLD).unwrap();
+        mail_goes_to(home, OLD, Some(NEW)).unwrap();
+        release_inbox(home, OLD);
+        if never_opened {
+            mail_goes_to(home, OLD, None).unwrap();
+        } else {
+            let note = std::fs::File::options().write(true).open(inbox_dir(home).join(OLD).join(NEXT_FILE)).unwrap();
+            note.set_modified(std::time::SystemTime::now() - NEXT_WAIT).unwrap();
+        }
+        assert_eq!(letter_seen(home, OLD, LETTER, |_| false, |_, _| true), Some(LetterSeen::Cut), "{never_opened}");
+        assert_eq!(settle_held(home, |_| true).unwrap(), 0, "退回帳本的那封不能再送一次");
+    }
+}
