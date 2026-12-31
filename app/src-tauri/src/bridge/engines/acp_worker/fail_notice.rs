@@ -26,6 +26,7 @@ impl Worker {
         let how = match cfg.roster_engine.as_str() {
             _ if cfg.protocol == "agy-stream" => crate::i18n::text("zh-Hant", "worker.sign_in_agy", &[]),
             "minimax" => crate::i18n::text("zh-Hant", "worker.sign_in_minimax", &[]),
+            "muse-code" => crate::i18n::text("zh-Hant", "worker.sign_in_muse", &[]),
             _ => format!("請在那台電腦登入 {}", program_name(&cfg.command)),
         };
         let half = |what: String| half_done(name, &what);

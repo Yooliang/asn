@@ -1,5 +1,5 @@
 use super::*;
-mod acp_options_1918_it;
+mod acp_options_1918_it; mod muse_code_3410_it;
 mod keyless_2479_it;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, PidBook};
 use crate::bridge::engines::acp_admin::by_shown::ByShown;

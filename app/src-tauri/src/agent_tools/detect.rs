@@ -132,6 +132,7 @@ fn known_home_binary(home: &std::path::Path, name: &str) -> Option<PathBuf> {
     let (dir, files): (PathBuf, [&str; 2]) = match name {
         "grok" => (home.join(".grok").join("bin"), ["grok.exe", "grok"]),
         "claude" => (home.join(".local").join("bin"), ["claude.exe", "claude"]),
+        "muse" => (home.join(".local").join("bin"), ["muse.exe", "muse"]),
         _ => return None,
     };
     files.iter().map(|n| dir.join(n)).find(|p| p.is_file())
@@ -203,6 +204,17 @@ mod tests {
         assert_eq!(known_home_binary(&home, "claude"), Some(exe));
         assert_eq!(known_home_binary(&home, "grok"), None, "claude 的位置不能讓 grok 也被找到");
         std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn _3410_muse_不在_path_時看官方安裝程式放的_local_bin() {
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join(".local").join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        assert_eq!(known_home_binary(home.path(), "muse"), None);
+        let exe = bin.join(if cfg!(windows) { "muse.exe" } else { "muse" });
+        std::fs::write(&exe, b"x").unwrap();
+        assert_eq!(known_home_binary(home.path(), "muse"), Some(exe));
     }
 
     #[test]

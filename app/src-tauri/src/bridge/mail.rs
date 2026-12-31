@@ -198,6 +198,7 @@ pub fn sender_line(m: &Mail) -> String {
         "grok" => "Grok".to_string(),
         "agy" => "Antigravity".to_string(),
         "minimax" => "MiniMax".to_string(),
+        "muse" | "muse-code" => "Muse".to_string(),
         other => clean_label(other),
     };
     let mut where_ = String::new();

@@ -117,7 +117,7 @@ pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
     if let Some(cmd) = resolve_binary("pi") {
         profiles.insert("pi".into(), pi_profile(&cmd.to_string_lossy()));
     }
-    for (id, label, program, args) in OWN_PROGRAMS {
+    for (id, label, program, args) in offered(muse_code_wanted()) {
         if let Some(cmd) = resolve_binary(program) {
             profiles.insert(id.into(), own_profile(label, &cmd.to_string_lossy(), args));
         }
@@ -143,7 +143,15 @@ pub(crate) fn pi_profile(cmd: &str) -> Profile {
     }
 }
 
-pub(crate) const OWN_PROGRAMS: [(&str, &str, &str, &[&str]); 1] = [("minimax", "MiniMax Code", "mcode", &["acp"])];
+pub(crate) const OWN_PROGRAMS: [(&str, &str, &str, &[&str]); 2] = [("minimax", "MiniMax Code", "mcode", &["acp"]), ("muse", "Muse Code", "muse", &["acp"])];
+
+pub(crate) fn muse_code_wanted() -> bool {
+    crate::flags::on_exact_1("ASN_MUSE_CODE")
+}
+
+fn offered(muse_code: bool) -> impl Iterator<Item = (&'static str, &'static str, &'static str, &'static [&'static str])> {
+    OWN_PROGRAMS.into_iter().filter(move |(id, ..)| muse_code || *id != "muse")
+}
 
 pub(crate) fn own_profile(label: &str, cmd: &str, args: &[&str]) -> Profile {
     Profile {
@@ -243,5 +251,16 @@ mod grok_home_tests {
         std::fs::write(&exe, b"x").unwrap();
         assert_eq!(grok_home_binary(&home), Some(exe));
         let _ = std::fs::remove_dir_all(&home);
+    }
+}
+
+#[cfg(test)]
+mod own_program_tests {
+    use super::*;
+
+    #[test]
+    fn _3410_muse_code_沒打開開關就不列_別家的不受影響() {
+        let ids = |on: bool| offered(on).map(|(id, ..)| id).collect::<Vec<_>>();
+        assert_eq!((ids(false), ids(true)), (vec!["minimax"], vec!["minimax", "muse"]));
     }
 }

@@ -113,6 +113,7 @@ pub fn protocol_and_roster(profile_id: &str) -> (&'static str, &'static str) {
     }
     match profile_id {
         "gemini" => ("agy-stream", "gemini"),
+        "muse" => ("acp", "muse-code"),
         _ => ("agy-stream", "acp"),
     }
 }
