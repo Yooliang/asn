@@ -71,6 +71,7 @@ pub struct WorkerSnapshot {
     pub status: &'static str,
     pub has_session: bool,
     pub load_session: Option<bool>,
+    pub compactions: Option<u64>,
 }
 
 impl Worker {
@@ -99,6 +100,17 @@ impl Worker {
             },
             has_session: !self.i.store.get(cfg).is_empty(),
             load_session: d.as_ref().and_then(|d| d.load_session()),
+            compactions: {
+                if let Some(d) = d.as_ref() {
+                    self.flush_compactions(d);
+                }
+                let driver_sid = d.as_ref().map(|d| d.session_id()).unwrap_or_default();
+                let stored = self.i.store.compactions(cfg).filter(|(sid, _)| *sid == self.i.store.get(cfg) && (driver_sid.is_empty() || *sid == driver_sid)).map(|(_, n)| n);
+                match (d.as_ref().and_then(|d| d.compactions()), stored) {
+                    (Some(a), Some(b)) => Some(a.max(b)),
+                    (a, b) => a.or(b),
+                }
+            },
         }
     }
 
@@ -130,10 +142,10 @@ impl Worker {
             return Err(crate::i18n::text(super::handoff::LANG, "handoff.writing", &[]));
         }
         if s.running || !s.queue.is_empty() {
-            return Err("工作者正在處理信件，等它做完再試".into());
+            return Err(crate::i18n::text(super::handoff::LANG, "handoff.busy", &[]));
         }
         if s.starting {
-            return Err("工作者正在啟動，稍後再試".into());
+            return Err(crate::i18n::text(super::handoff::LANG, "handoff.starting", &[]));
         }
         Ok(())
     }
@@ -319,8 +331,9 @@ impl Worker {
     }
 
     fn save_model(&self, file: &Path, model: &str) -> bool {
+        self.end_model_trial();
         match self.record_model(file, model) {
-            Ok(()) => true,
+            Ok(_) => true,
             Err(e) => {
                 self.log(format!("切換模型：{e}（這次執行照新模型，重開 ASN 後會回到原本的）"));
                 false

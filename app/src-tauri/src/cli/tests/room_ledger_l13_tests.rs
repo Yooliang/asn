@@ -29,7 +29,7 @@ fn put(f: &Fx, seats: &[&str], read_seq: u64, since: u64, views: Value) {
 }
 
 fn put_in(f: &Fx, room: &str, seats: &[&str], read_seq: u64, since: u64, views: Value) {
-    let w = Ledger::at(&f.env.relay_home).writer().unwrap();
+    let w = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
     let book = json!({ "room": room });
     let ok = |v: Value| assert_eq!(v["ok"], true, "{v}");
     let members: Vec<Value> = seats.iter().map(|s| json!({ "id": s, "visible_from_seq": 0 })).collect();
@@ -41,7 +41,7 @@ fn put_in(f: &Fx, room: &str, seats: &[&str], read_seq: u64, since: u64, views: 
 
 fn partner_fx(url: &str) -> Fx {
     let f = fx(url, Some("T-視窗甲"));
-    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None };
+    let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None, own_only: false };
     directory_snapshot::sync(&f.work(), &[e]).unwrap();
     f
 }
@@ -116,7 +116,7 @@ fn l13_帳本壞掉_講一句改問後台() {
     let f = desk(&b.url(), 6, 4);
     let seat = format!("p:{ME}");
     put_in(&f, "g3", &[&seat], 1, 0, json!({ &seat: (1..=3).map(view).collect::<Vec<_>>() }));
-    let rooms = f.env.relay_home.join("ledger").join("rooms");
+    let rooms = f.env.person_home("ledger").join("ledger").join("rooms");
     for e in std::fs::read_dir(&rooms).unwrap().flatten() {
         if e.file_name().to_string_lossy().ends_with(".state.json") {
             std::fs::write(e.path(), "{壞").unwrap();

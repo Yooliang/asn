@@ -10,6 +10,10 @@ pub fn half_done(who: &str, what: &str) -> String {
     format!("{who} {RECEIVED}沒有做完：{what}{tail}")
 }
 
+pub(in crate::bridge::engines) fn stopped_midway(who: &str) -> String {
+    half_done(who, "中途被停止。")
+}
+
 pub(in crate::bridge::engines) fn program_name(command: &str) -> &str {
     let file = command.rsplit(['\\', '/']).next().unwrap_or(command);
     [".exe", ".cmd", ".bat", ".ps1"].iter().find_map(|e| file.strip_suffix(e)).unwrap_or(file)
@@ -24,12 +28,13 @@ impl Worker {
         let safe = redact(&e.message);
         let clip = |n: usize| safe.chars().take(n).collect::<String>();
         match e.code {
+            "auth" if e.service_down => crate::i18n::text("zh-Hant", "pi.renew_cut_off_who", &[("name", name)]),
             "auth" => format!("{name} 需要登入：帳號登入失效或還沒登入。{how}，好了再寄一次。"),
             "quota" => format!("{name} 的額度用完了（或被限流），請稍後再試。"),
             "timeout" => half(format!("太久沒有動靜（超過 {} 分鐘），已中止。", (cfg.turn_timeout_ms as f64 / 60000.0).round() as u64)),
             "turn-too-long" => half(format!("超過整輪上限（{} 分鐘），已中止。事情太長的話，請拆小一點再寄。", (cfg.turn_max_ms as f64 / 60000.0).round() as u64)),
             "violation" => half(format!("想做不被允許的事：{}（{}），已立刻中止；若是寫檔，檔案可能已經被寫入。", redact(&e.summary.clone().unwrap_or_default()), redact(&e.message))),
-            "stopped" | HALTED => half("中途被停止。".into()),
+            "stopped" | HALTED => stopped_midway(name),
             "crash" => {
                 if e.spawn_failed {
                     format!("{name} 工作者起不來：{}", clip(200))
@@ -45,12 +50,12 @@ impl Worker {
     pub(super) fn apply_failure(&self, e: WorkerError, job: Option<&Job>) -> WorkerError {
         let short: String = redact(&e.message).chars().take(120).collect();
         match e.code {
-            "auth" => self.set_health(Health::LoginRequired, &short),
+            "auth" if e.needs_login() => self.set_health(Health::LoginRequired, &short),
             "quota" => self.set_health(Health::Quota, &short),
             "crash" if e.spawn_failed => self.set_health(Health::Unavailable, &short),
             _ => {}
         }
-        if e.code == "auth" || e.code == "quota" {
+        if e.needs_login() || e.code == "quota" {
             self.notice_owners(e.code, &self.explain(&e), job);
         }
         e
@@ -83,8 +88,9 @@ impl Worker {
     }
 }
 
-fn room_of(text: &str) -> &str {
-    text.strip_prefix("[群組 ").and_then(|t| t.split_once(']')).map(|(name, _)| name).unwrap_or_default()
+fn room_of(text: &str) -> String {
+    let old = || text.strip_prefix("[群組 ").and_then(|t| t.split_once(']')).map(|(name, _)| name.to_string());
+    crate::bridge::mail::frame::read(text).and_then(|f| f.room).or_else(old).unwrap_or_default()
 }
 
 pub(super) fn requester_for(job: Option<&Job>, asked: &Target) -> String {

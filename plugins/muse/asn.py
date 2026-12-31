@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from sent_notes import quota_note, room_note
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
-ASN_VERSION = "0.4.26"
+ASN_VERSION = "0.5.3"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
@@ -35,7 +35,7 @@ CONFIG_FIELDS = {
     "relay_url", "public_config_url", "agent_name", "engine", "node_id",
     "account_email", "plan", "model", "cwd_label", "platform", "state_dir",
     "credential_name", "dynamic_credentials_dir", "timezone",
-    "subscription_status_cmd", "acct_interval_secs",
+    "subscription_status_cmd", "acct_interval_secs", "resident",
 }
 ENV_FIELDS = {
     "ASN_RELAY_URL": "relay_url",
@@ -54,6 +54,7 @@ ENV_FIELDS = {
     "ASN_TIMEZONE": "timezone",
     "ASN_SUBSCRIPTION_STATUS_CMD": "subscription_status_cmd",
     "ASN_ACCT_INTERVAL_SECS": "acct_interval_secs",
+    "ASN_RESIDENT": "resident",
 }
 
 
@@ -75,6 +76,7 @@ class Config:
     timezone: str = ""
     subscription_status_cmd: str = "subscription-status"
     acct_interval_secs: int = 300
+    resident: str = "1"
     extra: dict = field(default_factory=dict)
 
     def resolved_platform(self):
@@ -582,7 +584,8 @@ def build_presence_body(config, name, roster_status, latest_version=None):
                      "macos": "macos", "darwin": "macos"}.get(config.resolved_platform())
     body = {"window_name": str(name)[:40], "version": ASN_VERSION,
             "status": {"busy": "busy", "waiting": "away"}.get(roster_status, "online"),
-            "kind": "muse", "caps": {"cloud_presence": 1}}
+            "kind": "muse", "caps": {"cloud_presence": 1,
+                                      "residency": 2 if str(config.resident).lower() in ("0", "false") else 1}}
     if platform_name:
         body["platform"] = platform_name
     latest = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", latest_version or "")

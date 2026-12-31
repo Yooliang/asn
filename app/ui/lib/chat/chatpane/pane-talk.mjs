@@ -7,7 +7,7 @@ import { keyDir } from '../../photo/photo-nav.mjs'
 import { canCallPartner } from '../../mobile/mobile-call.mjs'
 import { splitCallEnd } from '../../call/call-end.mjs'
 import { dupCloseText, shownMine, splitDupMark } from '../../partner/dup-windows.mjs'
-import { askResult, askUnsent, splitAsk } from '../../partner/ask-reply.mjs'
+import { askDoneText, askResult, askUnsent, pickButtons, pickResult, splitAsk, splitPick } from '../../partner/ask-reply.mjs'
 import { DICT_TIP, appendDictation } from '../../mobile/mobile-dictation.mjs'
 import { buildNameHints } from '../../voice/stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
@@ -175,15 +175,14 @@ export function usePaneTalk({
     const msgKey = (m, i) => (m.id ? String(m.id) : `${m.t}:${i}`)
     const msgTier = m => tierOf(m)
     const msgStatusTip = m => statusTip(m)
-    const spk = computed(() => props.speakApi || props.voice)   // 喇叭鈕背後的念出功能：電腦是 voice，手機是 speakApi（同一顆鈕、同一份去格式規則）
+    const spk = computed(() => props.speakApi || props.voice)
     const speaking = (m, i) => !!spk.value && spk.value.state.tts.key === msgKey(m, i) && spk.value.state.tts.phase !== 'idle'
     const speakTip = (m, i) => (speaking(m, i) ? '停止念出' : '念出這則訊息')
-    const speak = (m, i) => spk.value && spk.value.speak(msgKey(m, i), shownBody(m).text)
+    const speak = (m, i) => spk.value && spk.value.speak(msgKey(m, i), fullBody(m))
     const MIC_TIP = { starting: '準備麥克風…按一下取消', recording: '聆聽中…停頓一下就出字，按一下結束（Esc 取消）', recognizing: '辨識中…按一下取消' }
     const micTip = computed(() => MIC_TIP[props.voice?.state.mic.phase] || '語音輸入（按一下開始說話）')
-    // ---- 通話（#99）：每個面板自己一個通話；回信到達（log 變多）時交給通話念出來。換夥伴、切走分頁、關掉面板都自動掛斷 ----
     const call = props.callApi?.newCall ? props.callApi.newCall({ hints: () => buildNameHints(props.friend, props.hintNames), friendId: () => props.friend?.id }) : props.voice?.newCall ? props.voice.newCall({ send: (t, o) => emit('send', t, o), hints: () => buildNameHints(props.friend, props.hintNames) }) : null
-    const showCallBtn = computed(() => !!props.callApi && !!call && !isNotice.value && canCallPartner(props.friend))   // 手機：工具列的「通話」鈕，只有 AI 夥伴才有
+    const showCallBtn = computed(() => !!props.callApi && !!call && !isNotice.value && canCallPartner(props.friend))
     const callActive = computed(() => !!call && call.state.active)
     const startCall = () => { if (call && !call.state.active) void call.start(props.log) }
     const hangUp = () => { if (call) void call.end() }
@@ -265,15 +264,19 @@ export function usePaneTalk({
       watch(() => props.viewActive ?? props.active, a => { if (!a) closeVoice() })
       onBeforeUnmount(() => closeVoice())
     }
-    // 對方（通話對象）回信最後一行的結束記號不顯示在對話裡，改顯示一行小提示
-    // 同名兩個視窗的說明（#584）：記號行改成「關掉」按鈕；自己寄出的關閉指令改顯示白話
+    const askOf = text => {
+      const got = splitAsk(text)
+      return got.ask || !props.friend?.partnerId ? got : splitPick(text)
+    }
+    const doneOf = (m, ask) => (ask.labels ? pickResult(props.log, m, ask) : askDoneText(askResult(props.log, m, ask)) ?? '')
     const shownBody = m => {
       const b = m?.k === 'them' ? splitCallEnd(m.text) : { text: shownMine(m?.text), ends: false }
       const d = m?.k === 'them' && !isRoom.value ? splitDupMark(b.text) : { text: b.text, wins: [] }
-      const { text: body, ask } = m?.k !== 'them' || isRoom.value || isNotice.value ? { text: splitQuote(d.text).body, ask: null } : splitAsk(splitQuote(d.text).body)
+      const { text: open, full = open, ask } = m?.k !== 'them' || isRoom.value || isNotice.value ? { text: splitQuote(d.text).body, ask: null } : askOf(splitQuote(d.text).body)
+      const body = ask?.labels && doneOf(m, ask) ? full : open
       const chat = isNotice.value ? noticeChatBody(m) : null
       if (chat) return { ...b, text: [chat.title, chat.rest, NOTICE_CHAT_LEAD].filter(Boolean).join('\n\n'), screen: chat.screen, dup: d.wins, ask: null }
-      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, screen: '', dup: d.wins, ask }
+      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, full, screen: '', dup: d.wins, ask }
     }
     const noting = computed(() => [props.voice?.state, call?.state, dict?.state].find(s => s?.note))
     const noted = computed(() => noting.value?.note || ''), readError = computed(() => spk.value?.state.tts.error || '')
@@ -289,18 +292,22 @@ export function usePaneTalk({
       emit('send', dupCloseText(w.pid))
     }
     const dupPressed = (m, i) => dupDone.value.has(msgKey(m, i))
+    const fullBody = m => { const b = shownBody(m); return b.full ?? b.text }
     const askSent = ref(new Map())
+    const askKey = (m, ask) => ask.id ?? msgKey(m, '')
+    const timesSaid = said => props.log.filter(x => x?.k !== 'them' && x?.text === said).length
     const askView = m => {
       const { ask } = shownBody(m)
-      return { result: askResult(props.log, m, ask), disabled: displayOnly.value || askSent.value.has(ask.id) || askUnsent(props.log, ask) }
+      return { done: doneOf(m, ask), picks: ask.labels ? pickButtons(ask) : null, disabled: displayOnly.value || askSent.value.has(askKey(m, ask)) || askUnsent(props.log, ask) }
     }
     const answerAsk = (m, kind) => {
       const { ask } = shownBody(m)
       if (askView(m).disabled) return
-      askSent.value = new Map(askSent.value).set(ask.id, ask.say[kind])
-      emit('send', ask.say[kind])
+      const said = ask.say[kind]
+      askSent.value = new Map(askSent.value).set(askKey(m, ask), { said, before: timesSaid(said) })
+      emit('send', said)
     }
-    watch(() => props.log.length, () => { askSent.value = new Map([...askSent.value].filter(([, said]) => !props.log.some(x => x?.k !== 'them' && x?.text === said))) }, { flush: 'post' })
+    watch(() => props.log.length, () => { askSent.value = new Map([...askSent.value].filter(([, { said, before }]) => timesSaid(said) <= before)) }, { flush: 'post' })
     watch(() => props.friend?.id, () => { askSent.value = new Map() })
     const takeCompose = () => { if (props.active) focusComposeOnOpen(composeEl) }
     onMounted(() => {
@@ -323,7 +330,7 @@ export function usePaneTalk({
     }
     onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     const docEl = ref(null)
-    const copyMsg = m => copyOut(shownBody(m).text, { tell })
+    const copyMsg = m => copyOut(fullBody(m), { tell })
     const onBodyClick = ev => {
       const code = codeOf(ev?.target)
       if (code !== null) { ev.preventDefault?.(); void copyOut(code, { tell }); return }

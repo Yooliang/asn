@@ -115,8 +115,10 @@ pub fn start(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>) -> Result
     start_with(cfg, relay, anon_url, None)
 }
 
-/// 同 [`start`]，launch_env 有值就接上遠端開視窗（第三段）
 pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, launch_env: Option<Arc<dyn LaunchEnv>>) -> Result<Running, StartError> {
+    for service in engines::service::configured(&cfg.engine_env, cfg.engines.as_deref()) {
+        service.check().map_err(StartError::Other)?;
+    }
     let lock = lock::BridgeLock::acquire(&cfg.work_dir, std::process::id(), lock::holder_alive(&cfg.work_dir)).map_err(|e| match e {
         lock::LockError::HeldBy(p) => StartError::HeldBy(p),
         lock::LockError::Io(m) => StartError::Other(format!("拿不到收信鎖：{m}")),
@@ -169,7 +171,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         let (sessions, mailbox, r2, sink2, alive2, claude2) = (cfg.sessions_dir.clone(), cfg.mailbox_name.clone(), relay.clone(), core.sink(), alive.clone(), core.claude_check());
         let pi_home = engines::want_pi(cfg.engines.as_deref()).then(|| cfg.home.clone());
         let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || {
-            let ws = roster::read_sessions_with(&sessions, |p, _| alive2(p) && claude2(p), sink2.pid(), &mailbox);
+            let ws = roster::read_every_session_with(&sessions, |p, _| alive2(p) && claude2(p)).map(|all| roster::without_excluded(&all, sink2.pid(), &mailbox));
             launcher::open_titles(ws, r2.active_names(), pi_home.as_deref())
         });
         let (l, rx) = Launcher::new(relay.clone(), log.clone(), cfg.work_dir.clone(), env, names);
@@ -188,6 +190,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             window_work.push(Arc::new(move || ops3.busy()));
             core.set_partner_ops(ops);
         }
+        l.resume_late();
         rx
     });
     let (ev_tx, ev_rx) = mpsc::unbounded_channel::<EngineEvent>();

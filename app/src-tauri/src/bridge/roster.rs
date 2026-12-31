@@ -383,7 +383,6 @@ fn parse_session(v: &Value) -> Option<Window> {
 
 const MIN_EPOCH_MS: u64 = 100_000_000_000;
 pub const SAME_PROC_TOLERANCE_MS: u64 = 60_000;
-
 pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     match created_ms {
         Some(c) if started_at_ms >= MIN_EPOCH_MS => c <= started_at_ms.saturating_add(SAME_PROC_TOLERANCE_MS),
@@ -391,13 +390,19 @@ pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     }
 }
 
+#[cfg(test)]
 pub fn read_sessions(dir: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
     read_sessions_with(dir, |p, _| alive(p), exclude_pid, exclude_name)
 }
 
-/// 同 read_sessions，但 alive 多收 session 檔的 startedAt（毫秒，沒有就是 0），讓呼叫端能分辨「同一個程序」與「pid 被重用」。
-/// 幾個資料夾一起讀、同一個程序編號只出一列（`claude_dirs::records`）
 pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
+    let mut list = read_every_session_with(dirs, alive)?;
+    list.retain(|w| !is_excluded(w, exclude_pid, exclude_name));
+    super::own_windows::keep_windows(&mut list);
+    Some(list)
+}
+
+pub fn read_every_session_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32, u64) -> bool) -> Option<Vec<Window>> {
     let (records, coverage) = crate::claude_dirs::records(&dirs.into());
     if coverage == crate::claude_dirs::Coverage::Nothing {
         return None;
@@ -407,7 +412,7 @@ pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl
         let Some(file_pid) = r.path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u32>().ok()) else { continue };
         let Some(w) = parse_session(&r.value) else { continue };
         let started = r.value.get("startedAt").and_then(Value::as_u64).unwrap_or(0);
-        if naming::still_naming(&r.value, started, crate::heartbeat::now_ms()) || w.pid != file_pid || !alive(w.pid, started) || is_excluded(&w, exclude_pid, exclude_name) {
+        if naming::still_naming(&r.value, started, crate::heartbeat::now_ms()) || w.pid != file_pid || !alive(w.pid, started) {
             continue;
         }
         out.push(w);
@@ -765,7 +770,7 @@ pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
 
 mod mod_gate;
 mod naming;
-pub use self::mod_gate::{mod_flight_view, mod_letter, mod_status_loaded, mod_submit_block, mod_submit_reason, mod_takes_submit, mod_turn, FlightView, LetterStep, ModTurn, SubmitBlock, Torn};
+pub use self::mod_gate::{mod_flight_view, mod_letter, mod_reads_frame, mod_status_loaded, mod_submit_block, mod_submit_reason, mod_takes_submit, mod_turn, FlightView, LetterStep, ModTurn, SubmitBlock, Torn};
 
 #[cfg(test)]
 mod tests;

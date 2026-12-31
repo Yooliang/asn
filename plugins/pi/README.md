@@ -32,7 +32,7 @@ pi install <ASN 原始碼>/plugins/pi
 
 ## 第一期做了什麼
 
-1. **`asn_send` 工具**：`to`／`room` 二選一、`body` 必填（只傳檔案時可以不給）、寄給 `to` 時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；`reply_to` 選填，不自動帶；`files` 選填，最多四個完整路徑，對應 `--file`（#7927）。用 `execFile`（不經 shell）呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度照原本行為。回傳 stdout（`sent id=…`）或錯誤。
+1. **`asn_send` 工具**：`to`／`room` 二選一、`body` 必填（只傳檔案時可以不給）、寄給 `to` 時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；`reply_to` 選填，不自動帶；`files` 選填，最多四個完整路徑，對應 `--file`（#7927）。用 `execFile`（不經 shell）呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度照原本行為。回傳 stdout（`sent id=…`）或錯誤。另有 `asn_status`（回報在做什麼）與 `asn_who`（查夥伴的完整位址，`name` 給名字、位址或電腦名稱的一段，選填；背後是 `asn-cli who`，輸出原樣給）。
 2. **守門**（`pi.on("tool_call")`）：
    - `bash` 命令含 `send.mjs`／`asn send`／`asn-cli send`，用了 `--to` 卻沒有 `--reply`／`--no-reply` → 擋，提示改用 `asn_send`。`--room` 不擋。
    - 本人簽章紅線（ASN#118）：寄信的 bash 命令、`asn_send` 的 `to`／`room`／`reply_to` 與組出的路徑出現 `as_person`、`x-asn-user`、`--person`、`ASN_USER…`、`user_token` 之類字樣一律擋。`asn_send` 的內文 `body` 是要寄的文字，不檢查（與 claude-mod 一致）。
@@ -70,7 +70,21 @@ pi（模型）處理完 ──asn_send(to=回信位址, reply_to=信件編號)�
 - 從 ASN 的夥伴選單（電腦右鍵、手機「⋯」）按「改名」：橋寫控制檔 `{ op:'set_name', name }`，擴充在 pi 閒置時呼叫 `pi.setSessionName(name)`，再用 `pi.appendEntry('asn-name', { name })` 在對話檔記一筆「ASN 改過名」，馬上重寫登記檔。pi 正在工作時排隊，做完這一輪才改。
 - 登記名「最後一次改的為準」：ASN 改過名、而且之後沒有更新的 `session_info` → 用 ASN 給的；之後使用者又在 pi 裡 `/name` → 用 session 名；都沒改過 → 照上面的舊順序。重開 pi、接回同一段對話（`--resume`）後從對話檔找回，`ASN_PI_NAME` 還是舊的也一樣。
 - 名單帶 pi 的 session 編號，後台靠它認得是同一位改了名，不會多出一位新夥伴。
-- 登記檔的 `ext` 是擴充的功能版本（現在是 6；2 起收得下改名、3 起心跳帶內容用量、5 起切換得了名稱裡有 `/` 或 `+` 的模型、6 起逐封回報做完沒；4 留給還沒合併的思考強度，#6999）。沒有 `ext` 的舊擴充收不到改名：橋直接回「請更新 pi 的 ASN 擴充」，不寫請求；`ext` 小於 5 時切換這種名稱的模型也一樣；`ext` 小於 3 時名單上的個人訊息會提醒「ASN 的 pi 擴充較舊，請更新」（更新前用量欄會一直空著）。更新方法：重新執行下面的 `pi install`，再重開 pi。
+- 登記檔的 `ext` 是擴充的功能版本（現在是 8；2 起收得下改名、3 起心跳帶內容用量、5 起切換得了名稱裡有 `/` 或 `+` 的模型、6 起逐封回報做完沒、7 起停得下正在做的那一輪、8 起收得下思考強度；沒有 4）。沒有 `ext` 的舊擴充收不到改名：橋直接回「請更新 pi 的 ASN 擴充」，不寫請求；`ext` 小於 5 時切換這種名稱的模型也一樣；`ext` 小於 3 時名單上的個人訊息會提醒「ASN 的 pi 擴充較舊，請更新」（更新前用量欄會一直空著）。更新方法：重新執行下面的 `pi install`，再重開 pi。
+
+### 停下這一輪（擴充 0.5.0 起）
+
+- 從 ASN 的夥伴選單按「停下這一輪」：橋寫控制檔 `{ op:'abort' }`，擴充忙的時候也會收，呼叫 `ctx.abort()`。改名、切換模型照舊等閒置。
+- 正在做的那封信記進 `failedMails`（`error: 'aborted'`），橋回寄件人「沒有做完：中途被停止」。使用者自己在 pi 按 Esc 的不算。
+- 橋等不到回應會收回請求；沒收回的，擴充看到超過 30 秒就不做，免得停掉後面不相干的一輪。
+
+### 切換模型與思考強度（#235、#6999，擴充 0.6.0 起）
+
+- 橋寫控制檔 `{ op:'set_model', provider?, model, thinking? }`，擴充在 pi 閒置時處理；`thinking` 只收 off、minimal、low、medium、high、xhigh、max，其他值整筆不收。
+- 先 `pi.setModel`，成功才 `pi.setThinkingLevel`，順序不能反：換型號會動到檔位。最後讀 `pi.getThinkingLevel()` 寫進結果，因為 pi 會自動換成那個型號有的檔位，不會思考的型號一律是 off。
+- 型號換成、檔位沒換成（這版 pi 沒有這兩個函式）寫 `thinkingError`，橋照實回「模型已換成，但是思考強度沒換」；排隊做完才發現的，在對話裡記一行切換模型沒有成功。
+- `ext` 小於 8 又選了思考強度，橋直接回「請更新 pi 的 ASN 擴充」、不寫請求：舊擴充會略過不認得的欄位，只換型號就回成功。沒選思考強度就照舊送。
+- 登記檔的 `thinking` 是目前的檔位；在 pi 裡自己換檔時用 `thinking_level_select` 事件馬上更新。只影響這段對話，不改 pi 新對話的預設。
 
 ### 使用者怎麼讓自己的 pi 載入
 

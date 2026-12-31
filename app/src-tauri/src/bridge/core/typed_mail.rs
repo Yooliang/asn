@@ -2,39 +2,10 @@ use super::super::mail::{from_address, is_person_mail};
 use super::super::partner_ops::{MailFrom, SUBMIT_NO_RESEND, SUBMIT_REMOVED, TORN_READ_GRACE_MS};
 use super::typed_turn::Turn;
 use super::*;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Typed {
-    Skipped(String),
-    Sent,
-    Unsure(String),
-}
+use crate::launch::mark_book::{Mark, MarkBook};
+pub(super) use crate::launch::mark_book::{Stage, Typed};
 
 const BOOK_FILE: &str = "typed-mails.json";
-const KEEP_MS: u64 = 30 * 86_400_000;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::bridge) enum Stage {
-    Typing,
-    Sent,
-    Unsure,
-    Told,
-}
-
-impl Stage {
-    fn tag(self) -> &'static str {
-        match self {
-            Stage::Typing => "typing",
-            Stage::Sent => "sent",
-            Stage::Unsure => "unsure",
-            Stage::Told => "told",
-        }
-    }
-
-    fn from_tag(tag: &str) -> Option<Stage> {
-        [Stage::Typing, Stage::Sent, Stage::Unsure, Stage::Told].into_iter().find(|s| s.tag() == tag)
-    }
-}
 
 pub(in crate::bridge) type OwnerSubmitter = Arc<dyn Fn(&PartnerId, &str, &str, MailFrom<'_>, &str, &dyn Fn() -> Result<(), String>) -> SubmitOutcome + Send + Sync>;
 
@@ -102,7 +73,11 @@ struct Entry {
     turn: Option<Turn>,
 }
 
-impl Entry {
+impl Mark for Entry {
+    fn at(&self) -> u64 {
+        self.at
+    }
+
     fn to_json(&self) -> Value {
         let mut v = json!({ "state": self.stage.tag(), "at": self.at });
         if let Some(f) = &self.flight {
@@ -123,105 +98,62 @@ impl Entry {
     }
 }
 
-pub(in crate::bridge) struct TypedBook {
-    path: PathBuf,
-    entries: Mutex<HashMap<MailId, Entry>>,
-    unreadable: Option<String>,
-}
+pub(in crate::bridge) struct TypedBook(MarkBook<Entry>);
 
 impl TypedBook {
     pub(super) fn load(work_dir: &std::path::Path, now: u64) -> TypedBook {
-        let path = work_dir.join(BOOK_FILE);
-        let read = match std::fs::read_to_string(&path) {
-            Ok(text) => serde_json::from_str::<serde_json::Map<String, Value>>(&text).map_err(|e| e.to_string()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
-            Err(e) => Err(e.to_string()),
-        };
-        let (found, unreadable) = match read {
-            Ok(m) => (m, None),
-            Err(e) => (Default::default(), Some(e)),
-        };
-        let entries = found
-            .iter()
-            .filter_map(|(id, v)| Entry::from_json(id, v).filter(|e| now.saturating_sub(e.at) < KEEP_MS).map(|e| (MailId::from(id), e)))
-            .collect();
-        TypedBook { path, entries: Mutex::new(entries), unreadable }
+        TypedBook(MarkBook::load(work_dir, BOOK_FILE, now))
     }
 
     pub(super) fn unreadable(&self) -> Option<&str> {
-        self.unreadable.as_deref()
+        self.0.unreadable()
     }
 
     pub(super) fn stage(&self, id: &str) -> Option<Stage> {
-        self.entries.lock().unwrap().get(id).map(|e| e.stage)
+        self.0.get(id).map(|e| e.stage)
     }
 
     pub(super) fn turn(&self, id: &str) -> Option<Turn> {
-        self.entries.lock().unwrap().get(id).and_then(|e| e.turn.clone())
+        self.0.get(id).and_then(|e| e.turn)
     }
 
     pub(super) fn open_sids(&self) -> Vec<String> {
-        self.entries.lock().unwrap().values().filter_map(|e| e.turn.as_ref().map(|t| t.sid.clone())).collect()
+        self.0.with(|all| all.values().filter_map(|e| e.turn.as_ref().map(|t| t.sid.clone())).collect())
     }
 
     pub(super) fn since(&self, id: &str) -> Option<u64> {
-        self.entries.lock().unwrap().get(id).map(|e| e.at)
+        self.0.get(id).map(|e| e.at)
     }
 
     pub(super) fn follow(&self, id: &str, turn: Turn) -> Result<(), String> {
-        let Some(old) = self.entries.lock().unwrap().get(id).cloned() else { return Err("no typed mark to follow".into()) };
-        self.put(id, |_| Entry { turn: Some(turn), ..old })
+        let Some(old) = self.0.get(id) else { return Err("no typed mark to follow".into()) };
+        self.0.put(id, |_| Entry { turn: Some(turn), ..old })
     }
 
     pub(super) fn unfollow(&self, id: &str) -> Result<(), String> {
-        let old = self.entries.lock().unwrap().get(id).filter(|e| e.turn.is_some()).cloned();
-        old.map_or(Ok(()), |old| self.put(id, |_| Entry { turn: None, ..old }))
+        let old = self.0.get(id).filter(|e| e.turn.is_some());
+        old.map_or(Ok(()), |old| self.0.put(id, |_| Entry { turn: None, ..old }))
     }
 
     pub(super) fn set(&self, id: &str, stage: Stage, now: u64) -> Result<(), String> {
-        if let Some(why) = &self.unreadable {
+        if let Some(why) = self.0.unreadable() {
             return Err(format!("{BOOK_FILE} 讀不了：{why}"));
         }
-        self.put(id, |old| Entry { stage, at: now, flight: old.and_then(|e| e.flight.clone()).filter(|_| stage != Stage::Told), turn: old.and_then(|e| e.turn.clone()).filter(|_| stage == Stage::Sent) })
+        self.0.put(id, |old| Entry { stage, at: now, flight: old.and_then(|e| e.flight.clone()).filter(|_| stage != Stage::Told), turn: old.and_then(|e| e.turn.clone()).filter(|_| stage == Stage::Sent) })
     }
 
     fn watch(&self, id: &str, flight: Option<Flight>) -> Result<(), String> {
-        let Some(old) = self.entries.lock().unwrap().get(id).cloned().filter(|e| e.flight.is_some() || flight.is_some()) else { return Ok(()) };
+        let Some(old) = self.0.get(id).filter(|e| e.flight.is_some() || flight.is_some()) else { return Ok(()) };
         let stage = if flight.is_some() { Stage::Sent } else { old.stage };
-        self.put(id, |_| Entry { flight, stage, ..old })
+        self.0.put(id, |_| Entry { flight, stage, ..old })
     }
 
     fn unsettled(&self) -> Vec<Flight> {
-        self.entries.lock().unwrap().values().filter(|e| e.stage == Stage::Sent).filter_map(|e| e.flight.clone()).collect()
-    }
-
-    fn put(&self, id: &str, new: impl FnOnce(Option<&Entry>) -> Entry) -> Result<(), String> {
-        let mut g = self.entries.lock().unwrap();
-        let entry = new(g.get(id));
-        let before = g.insert(id.into(), entry);
-        if let Err(e) = self.save(&g) {
-            match before {
-                Some(old) => g.insert(id.into(), old),
-                None => g.remove(id),
-            };
-            return Err(e);
-        }
-        Ok(())
+        self.0.with(|all| all.values().filter(|e| e.stage == Stage::Sent).filter_map(|e| e.flight.clone()).collect())
     }
 
     pub(super) fn forget(&self, id: &str) -> Result<(), String> {
-        let mut g = self.entries.lock().unwrap();
-        let Some(old) = g.remove(id) else { return Ok(()) };
-        if let Err(e) = self.save(&g) {
-            g.insert(id.into(), old);
-            return Err(e);
-        }
-        Ok(())
-    }
-
-    fn save(&self, entries: &HashMap<MailId, Entry>) -> Result<(), String> {
-        let all: serde_json::Map<String, Value> = entries.iter().map(|(k, e)| (k.to_string(), e.to_json())).collect();
-        crate::settings::atomic::write(&self.path, Value::Object(all).to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
+        self.0.forget(id)
     }
 }
 
@@ -437,10 +369,12 @@ impl Core {
                     }
                     Verdict::Unsure => {
                         self.log.line(&format!("id={} submit not confirmed by the plugin", f.mail_id));
+                        self.forget_rules_given(&f.mail_id);
                         f.told || self.tell_flight(&f, SUBMIT_UNSURE_TEXT).await
                     }
                     Verdict::Missed(why) => {
                         self.log.line(&format!("id={} plugin refused the submit: {why}", f.mail_id));
+                        self.forget_rules_given(&f.mail_id);
                         f.told || self.typed_refused(&f.mail_id).await || self.tell_flight(&f, SUBMIT_MISSED_TEXT).await
                     }
                 };

@@ -9,9 +9,7 @@ const PGlite = await fastPGlite()
 const T = n => `aaaaaaaa-0000-0000-0000-00000000000${n}`
 
 test('#6216 實跑：帳號旗標恰好是 true、節點在用才算開；沒設、字串、停用、不存在的節點都是關；只開給 service_role；回復檔拿得掉', { skip: PGlite ? false : '沒有安裝 @electric-sql/pglite' }, async () => {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of migrationFiles()) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...migrationFiles().map(f => runnable(readMigration(f)))]))
   await db.exec(`
     insert into relay.tenants(id, features) values ('${T(1)}', '{"link_push": true}'), ('${T(2)}', '{}'), ('${T(3)}', '{"link_push": "true"}');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, status) values

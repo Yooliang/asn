@@ -1,9 +1,3 @@
-//! 邀請雲端代理（issue #13）：設定頁替雲端代理建立節點、列出自己邀請過的雲端代理、撤銷。
-//! 三個動作都用登入憑證（Authorization，只在 Rust 端）呼叫後台的 cloud_node_create／cloud_node_list／cloud_node_revoke；
-//! 節點金鑰拿不到登入憑證，所以 AI 視窗與雲端代理自己都做不了這幾件事。
-//!
-//! 金鑰規矩：新金鑰只在 cloud_node_create 的回應裡出現一次，這裡原樣交給前端顯示一次（前端關掉就丟掉）；
-//! 本檔不寫檔、不寫 log、不快取（守門測試會檢查）。給代理看的說明文字（invite_text）不含金鑰。
 use crate::account::{self, CallErr};
 use crate::auth::AuthState;
 use crate::App;
@@ -11,15 +5,11 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::State;
 
-pub const SKILL_URL: &str = "https://relay.myasn.app/skill/asn-cloud-agent.md";
-
 #[derive(Serialize)]
 pub struct Created {
     pub id: String,
     pub name: String,
     pub key: String,
-    /// 要貼給代理的說明（只有公開資訊：技能說明網址、節點代號、後端網址、名字）
-    pub invite: String,
 }
 impl std::fmt::Debug for Created {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -37,13 +27,6 @@ pub fn clean_name(raw: &str) -> Option<String> {
     Some(s.to_string())
 }
 
-pub fn invite_text(skill_url: &str, id: &str, relay_url: &str, name: &str) -> String {
-    format!(
-        "請閱讀並照著做：{skill_url}\n你的節點代號：{id}\nASN 後端網址：{relay_url}\n你在好友名單上的名字：{name}\n金鑰由人設在平台：秘密環境變數 ASN_RELAY_KEY，或平台的網路密鑰（由平台在標頭 x-relay-key 代帶，你這邊沒有這個環境變數，照文件第 1.2 節「金鑰由平台的網路密鑰代帶時」那一段多寫一行設定）。不論哪一種都不要嘗試讀出、印出或寫進任何檔案。\n照說明建立收信、寄信、看門與開機自動啟動，完成後回報我。"
-    )
-}
-
-/// 後台錯誤碼 → 給人看的話（先看雲端代理專屬的，其餘沿用帳號動作的）
 pub fn error_text(code: &str) -> String {
     match code {
         "too_many" => "雲端代理（或電腦）的數量已達上限，請先撤銷用不到的".to_string(),
@@ -64,10 +47,9 @@ pub async fn create(client: &reqwest::Client, relay_url: &str, token: &str, raw_
         return Err("後台回的資料格式不對".into());
     }
     let shown = if s("name").is_empty() { name } else { s("name") };
-    Ok(Created { invite: invite_text(SKILL_URL, &id, relay_url, &shown), id, name: shown, key })
+    Ok(Created { id, name: shown, key })
 }
 
-/// 已加入的雲端代理 → [{ id, name, last_seen_at, online }]（後台已排除金鑰；這裡再只挑出會顯示的欄位）
 pub async fn list(client: &reqwest::Client, relay_url: &str, token: &str) -> Result<Value, String> {
     let v = account::call(client, relay_url, token, "cloud_node_list", None, json!({})).await.map_err(err)?;
     let rows: Vec<Value> = v.get("nodes").and_then(Value::as_array).map(|a| {
@@ -132,7 +114,7 @@ fn claim_err(e: CallErr) -> String {
     if e.code.is_empty() { e.text } else { claim_error_text(&e.code) }
 }
 
-pub const BIND_VENDORS: [&str; 4] = ["claude", "codex", "grok", "muse"];
+pub const BIND_VENDORS: [&str; 5] = ["claude", "codex", "gemini", "grok", "muse"];
 
 pub fn bind_account(vendor: &str, account: &str) -> Result<Option<Value>, String> {
     let vendor = vendor.trim();
@@ -287,7 +269,6 @@ fn no_shot(app: &App) -> Result<(), String> {
     if app.shot.is_some() { Err("--shot 模式不連後台".into()) } else { Ok(()) }
 }
 
-/// 建立雲端代理。→ { id, name, key, invite }；key 只這一次
 #[tauri::command]
 pub async fn cloud_agent_create(app: State<'_, App>, auth: State<'_, AuthState>, name: String) -> Result<Created, String> {
     no_shot(&app)?;
@@ -398,23 +379,13 @@ mod tests {
         assert_eq!(clean_name(&"字".repeat(41)), None);
     }
 
-    #[test]
-    fn 給代理的說明只有公開資訊_沒有金鑰() {
-        let t = invite_text(SKILL_URL, "t5-abcd1234", "https://x.supabase.co/functions/v1/relay", "小真");
-        for w in [SKILL_URL, "t5-abcd1234", "https://x.supabase.co/functions/v1/relay", "小真", "ASN_RELAY_KEY", "網路密鑰", "x-relay-key", "金鑰由平台的網路密鑰代帶時"] {
-            assert!(t.contains(w), "少了 {w}");
-        }
-        assert!(t.contains("不要嘗試讀出、印出或寫進任何檔案"));
-        assert!(!t.contains("eyJ"), "不放任何憑證樣子的字串");
-    }
-
     #[tokio::test]
-    async fn 建立_用登入憑證呼叫_金鑰只在結果裡_說明不含金鑰() {
+    async fn 建立_用登入憑證呼叫_金鑰只在結果裡() {
         let (url, seen) = fake_server(200, r#"{"id":"t5-abcd1234","name":"小真","key":"SECRETKEY_once_only"}"#.into());
         let c = reqwest::Client::new();
         let r = create(&c, &url, "user-access-token-123", "  小真 ").await.unwrap();
         assert_eq!((r.id.as_str(), r.name.as_str(), r.key.as_str()), ("t5-abcd1234", "小真", "SECRETKEY_once_only"));
-        assert!(!r.invite.contains("SECRETKEY_once_only") && r.invite.contains("t5-abcd1234") && r.invite.contains(&url));
+        assert_eq!(serde_json::to_value(&r).unwrap(), json!({ "id": "t5-abcd1234", "name": "小真", "key": "SECRETKEY_once_only" }));
         assert!(!format!("{r:?}").contains("SECRETKEY_once_only"), "Debug 不印金鑰");
         let reqs = seen.lock().unwrap().clone();
         assert_eq!(reqs.len(), 1);
@@ -445,13 +416,14 @@ mod tests {
         assert!(claim_body("ABC", "", "", "", "").unwrap_err().contains("設備碼"));
         assert!(claim_body("ABCD-2345", &"字".repeat(41), "", "", "").is_err());
         assert_eq!(claim_body("ABCD-2345", "", "claude", " Me@Example.test ", "").unwrap(), json!({ "user_code": "ABCD-2345", "account": { "vendor": "claude", "email": "me@example.test" } }));
-        assert!(claim_body("ABCD-2345", "", "gemini", "me@example.test", "").is_err());
+        assert!(claim_body("ABCD-2345", "", "minimax", "me@example.test", "").is_err());
         assert!(claim_body("ABCD-2345", "", "claude", "不是信箱", "").is_err());
         assert!(claim_body("ABCD-2345", "", "claude", "", "").is_err());
         assert!(claim_error_text("invalid_code").contains("請雲端代理重新給你一組"));
         assert!(!claim_error_text("invalid_code").contains("短碼"));
         assert!(claim_error_text("invalid_code").contains("10 分鐘"));
         assert_eq!(claim_body("ABCD-2345", "", "muse", "Me@Example.test", "").unwrap(), json!({ "user_code": "ABCD-2345", "account": { "vendor": "muse", "email": "me@example.test" } }), "#3835 muse 要能綁");
+        assert_eq!(claim_body("ABCD-2345", "", "gemini", "me@example.test", "").unwrap()["account"]["vendor"], "gemini", "#1918 gemini 要能綁");
         assert_eq!(claim_error_text("account_mismatch"), "代理自報的帳號和要綁的不一樣，沒有加入。請核對後重新申請。");
     }
 
@@ -532,7 +504,7 @@ mod tests {
         assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap_err(), claim_error_text("invalid_code"));
         let (url, _) = fake_server(200, r#"{"kind":"cloud","name":"麻糬","age_s":60,"claimed":{"vendor":"muse","email":"Mochi@Example.test"},"account_state":"new","key":"LEAK"}"#.into());
         assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap(), json!({ "kind": "cloud", "name": "麻糬", "age_s": 60, "claimed": { "vendor": "muse", "email": "mochi@example.test" }, "account_state": "new" }), "#3835 自報身分要透傳、其他欄位不帶");
-        let (url, _) = fake_server(200, r#"{"kind":"cloud","name":"x","age_s":60,"claimed":{"vendor":"gemini","email":"a@example.test"},"account_state":"existing"}"#.into());
+        let (url, _) = fake_server(200, r#"{"kind":"cloud","name":"x","age_s":60,"claimed":{"vendor":"minimax","email":"a@example.test"},"account_state":"existing"}"#.into());
         assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap(), json!({ "kind": "cloud", "name": "x", "age_s": 60 }), "不合格的自報身分不透傳");
     }
 

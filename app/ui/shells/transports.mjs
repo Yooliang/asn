@@ -4,7 +4,7 @@ import { createLedgerGate } from '../lib/link/ledger-gate.mjs'
 import { createMemoryLedger } from '../lib/link/ledger-memory.mjs'
 import { withLedger } from '../lib/link/ledger-rooms.mjs'
 import { withTalkLedger } from '../lib/link/ledger-talks.mjs'
-import { deskRoomApi, desktopAccountAuthApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, mobileAccountAuthApi, mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobilePhotoApi, mobileRoomApi, mobileSetupApi, photoApi, relayApi, remoteInputApi, remoteViewApi, roomApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
+import { deskRoomApi, desktopAccountAuthApi, desktopExtras, mailTransport, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, mobileAccountAuthApi, mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobilePhotoApi, mobileRoomApi, mobileSetupApi, photoApi, relayApi, remoteInputApi, remoteViewApi, roomApi, siteApi } from '../lib/core/tauri.mjs'
 import { mobileRemoteInputApi, mobileRemoteViewApi } from '../lib/mobile/mobile-remote-view.mjs'
 import { androidBridge } from './android-bridge.mjs'
 import { webUnsupportedError } from '../lib/web/web-errors.mjs'
@@ -35,7 +35,7 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
   deskAsk: ['partnerAskOffer', 'partnerAskChoose'],
   taskManager: ['taskManagerList', 'termStop', 'taskManagerRestartAsn', 'taskManagerRestartMux', 'compactHandoffRequest', 'partnerOp', 'partnerOps', 'claudeTakeoverQuery', 'claudeTakeoverRun'],
   accountSwitch: ['accountSwitch'],
-  chatBar: ['subagentsQuery', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'partnerRepo', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault'],
+  chatBar: ['subagentsQuery', 'partnerDoing', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'partnerRepo', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault'],
 })
 
 const unsupportedGroup = names => Object.freeze(Object.fromEntries(names.map(name => [name, async () => { throw webUnsupportedError() }])))
@@ -55,7 +55,7 @@ const phoneAccounts = makeAccountsApi(undefined, PHONE_ACCOUNT_CMDS)
 const accountPhone = Object.freeze({ run: acctRowRun(mobileAccountApi), switchVendors: () => ['claude'] })
 
 export const DEFAULT_IMPLS = Object.freeze({
-  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: deskRoomApi, ledger: createDeviceLedger, accountAuth: desktopAccountAuthApi, photo: photoApi, peerVerify: makeDeskPeerVerify(), knownDevices: deskKnownDevices, accounts: makeAccountsApi(), desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),
+  desktop: Object.freeze({ relay: mailTransport, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopExtras, launch: desktopExtras, models: desktopExtras, site: siteApi, rooms: deskRoomApi, ledger: createDeviceLedger, accountAuth: desktopAccountAuthApi, photo: photoApi, peerVerify: makeDeskPeerVerify(), knownDevices: deskKnownDevices, accounts: makeAccountsApi(), desktopOnly:Object.freeze({ launchSetup: desktopExtras, localTerm: desktopExtras, partnerNotice: desktopExtras, piLocal: desktopExtras, deskAsk: desktopExtras, taskManager: desktopExtras, accountSwitch: desktopExtras, chatBar: desktopExtras }) }),
   phone: Object.freeze({ relay: relayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, ledger: createDeviceLedger, accountAuth: mobileAccountAuthApi, photo: createPhonePhotoApi({ phone: mobilePhotoApi, bridge: androidBridge(globalThis), log: m => console.info('[ASN]', m) }), peerVerify: knownPeers, knownDevices: phoneKnownDevices, accounts: phoneAccounts, accountPhone, phoneOnly: Object.freeze({ remoteSetup: mobileSetupApi }) }),
   web: Object.freeze({ relay: relayApi, site: siteApi, rooms: roomApi, ledger: createMemoryLedger, ...unsupportedSet, remoteView: remoteViewApi, remoteInput: remoteInputApi, launch: mobileLaunchApi, partnerOps: mobileOpsApi, models: mobileModelsApi, accounts: Object.freeze({ ...phoneAccounts, ...unsupportedGroup(['roster']) }), accountPhone }),
 })

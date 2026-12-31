@@ -21,7 +21,7 @@ const rustConst = name => {
 const SOURCE = rustConst('STATE_SOURCE')
 const entry = o => ({ name: '小葛', status: 'waiting', cwd_label: '工作者', engine: 'grok', partner_id: PID('Q', '小葛'), state_source: SOURCE, ...o })
 const friendOf = o => buildFriends([{ id: 'Q', name: '辦公室', agents: [entry(o)] }], { selfNode: 'T', selfName: 'T-ASN' })[0]
-const others = [...Object.keys(STATE_SOURCES).filter(k => k !== SOURCE), undefined]
+const others = [...Object.keys(STATE_SOURCES).filter(k => k !== SOURCE && STATE_SOURCES[k].tells.includes('waiting')), undefined]
 
 test('#6545 Rust 名單帶的來源是契約登記過的 ACP 來源', () => {
   assert.equal(SOURCE, 'acp-worker')
@@ -40,7 +40,7 @@ test('#6545 ACP 等核准：名單照樣舉手、歸在待處理，詳情寫「�
   const f = friendOf()
   assert.equal(f.status, 'away')
   assert.equal(f.needsInput, true)
-  assert.equal(f.stateSource, SOURCE)
+  assert.equal(f.stateEntry.state_source, SOURCE)
   assert.equal(waitTone(f), 'normal')
   assert.equal(statusGroupOf(f), 'pending')
   assert.equal(DETAIL_TEXT[entry().status], '等你回應')
@@ -50,7 +50,7 @@ test('#6545 ACP 等核准：名單照樣舉手、歸在待處理，詳情寫「�
   assert.equal(waitTone(friendOf({ status: 'busy' })), '')
 })
 
-test('#6545 別的來源與沒帶來源的，等人時照舊出選擇框', () => {
+test('#6545 別的報得出等人的來源與沒帶來源的，等人時照舊出選擇框', () => {
   assert.ok(others.length > 5)
   for (const state_source of others) {
     const f = friendOf({ state_source })
@@ -78,5 +78,5 @@ test('#6545 ACP 停在真的要選的畫面字、或有詢問內容時，框照�
 })
 
 test('#6545 換一輪名單沒帶來源時不留舊值', () => {
-  assert.equal(friendOf({ state_source: undefined }).stateSource, null)
+  assert.equal(friendOf({ state_source: undefined }).stateEntry, undefined)
 })

@@ -42,9 +42,7 @@ const NODE = { [HOST]: 'phn7a1', [GUEST]: 'webu2a' }
 const hash = s => createHash('sha256').update(s).digest('hex')
 
 async function world(sqls) {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of files) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.map(f => runnable(readMigration(f)))]))
   for (const sql of sqls) await db.exec(runnable(sql))
   for (const [i, u] of [HOST, GUEST].entries()) {
     const t = `aaaaaaaa-0000-0000-0000-00000000000${i + 1}`

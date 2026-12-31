@@ -54,8 +54,11 @@ pub fn parse_verdict(text: &str) -> Option<Answer> {
     None
 }
 
-/// 信件全文 → (節點, 視窗, 內文)。橋交給引擎的第一行是 `[RELAY 來信] trust=… from=<節點>/<視窗> to=… id=…`
 pub fn parse_mail_text(text: &str) -> (String, String, String) {
+    if let Some(f) = crate::bridge::mail::frame::read(text) {
+        let body = if f.room.is_some() { crate::bridge::mail::tips::without_section(text) } else { f.body };
+        return (f.node, f.agent, body);
+    }
     let first = text.lines().next().unwrap_or("");
     let (mut node, mut agent) = (String::new(), String::new());
     if first.starts_with("[RELAY 來信]") {

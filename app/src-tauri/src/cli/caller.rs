@@ -66,7 +66,7 @@ pub(super) fn partner_for_reading(env: &Env, me: &Caller) -> Option<PartnerId> {
     me.partner_id.clone().or_else(|| directory_snapshot::read(&work_dir, me.pid).filter(|e| matches_note(env, e, me.pid)).map(|e| e.partner_id))
 }
 
-fn matches_note(env: &Env, e: &directory_snapshot::Entry, pid: u32) -> bool {
+pub(super) fn matches_note(env: &Env, e: &directory_snapshot::Entry, pid: u32) -> bool {
     e.bridge_pid != 0
         && e.bridge_started != 0
         && e.window_started != 0
@@ -128,6 +128,15 @@ fn name_in_use_by_live_window(env: &Env, name: &str) -> bool {
         read_session(&env.sessions_dir, pid).is_some_and(|s| same_name(&session_name(&s), name) && (env.alive)(pid) && session_is_current(env, pid))
     });
     claude || crate::bridge::engines::pi::read_windows(&env.pi_windows, crate::heartbeat::now_ms(), |p| (env.alive)(p)).iter().any(|w| same_name(&w.name, name))
+}
+
+pub(super) fn socket_session(env: &Env) -> Option<(u32, Value)> {
+    let socket = env.socket.as_deref().filter(|s| !s.is_empty())?;
+    session_pids(&env.sessions_dir).into_iter().find_map(|pid| {
+        let s = read_session(&env.sessions_dir, pid)?;
+        let here = s.get("messagingSocketPath").and_then(Value::as_str) == Some(socket) && (env.alive)(pid) && session_is_current(env, pid);
+        here.then_some((pid, s))
+    })
 }
 
 pub fn inspect(env: &Env) -> Evidence {
@@ -194,14 +203,7 @@ pub fn inspect(env: &Env) -> Evidence {
         }
     }
     if !ev.env_socket.is_empty() && ev.pi_stale.is_none() {
-        for pid in session_pids(&env.sessions_dir) {
-            if let Some(s) = read_session(&env.sessions_dir, pid) {
-                if s.get("messagingSocketPath").and_then(Value::as_str) == Some(ev.env_socket.as_str()) && (env.alive)(pid) && session_is_current(env, pid) {
-                    ev.via_env = Some(claude_caller(env, pid, &s));
-                    break;
-                }
-            }
-        }
+        ev.via_env = socket_session(env).map(|(pid, s)| claude_caller(env, pid, &s));
     }
     ev
 }
@@ -227,7 +229,7 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
             Some(n) => n,
             None => identity(env, false)?.node,
         };
-        let partner_id = crate::inbox_mode::own_partner(&crate::inbox_mode::inbox_dir(&env.relay_home));
+        let partner_id = crate::inbox_mode::own_partner(&crate::inbox_mode::inbox_dir(&env.person_home("inbox")));
         return Ok(Caller { pid: env.self_pid, name, partner_id, is_background: false });
     }
     let why = ev.table_error.map(|e| format!("；讀行程表失敗：{e}")).unwrap_or_default();
@@ -244,13 +246,22 @@ pub struct Ident {
 }
 
 pub fn identity(env: &Env, need_key: bool) -> R<Ident> {
+    let opener = super::owner::node_of_opener(env)?;
+    let gone = |f: Fail| if opener.is_some() && login_node(env).ok() != opener { super::owner::key_gone(&f.msg) } else { f };
+    ident_of(env, opener.clone(), need_key).map_err(gone)
+}
+
+pub(super) fn login_node(env: &Env) -> R<String> {
+    ident_of(env, None, false).map(|i| i.node)
+}
+
+fn ident_of(env: &Env, node: Option<String>, need_key: bool) -> R<Ident> {
     let alive = env.alive.clone();
     let base_url = crate::identity::base_url(env.relay_url.clone());
-    // 主要位置找不到的項目回頭找後備位置（遷移被打斷時，Claude 外掛的 asn_send 走這裡，不能因此寄不出信）
     let (node, key, anon) = crate::identity::resolve_parts(
         &env.relay_home,
         env.relay_home_fallback.as_deref(),
-        env.relay_id.clone(),
+        node.or_else(|| env.relay_id.clone()),
         env.relay_key.clone(),
         env.anon_key.clone(),
         &base_url,

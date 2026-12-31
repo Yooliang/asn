@@ -27,7 +27,7 @@ test('#2425 啟動設定：訊息與用量讀取失敗走 AsnStatus，空資料�
 
 test('#2425 工具列的說明與安裝區：舊 class 換成版面用的名字，樣式規則跟著改、沒有死規則', () => {
   assert.match(panel, /<asn-note class="launch-state" v-else>/)
-  assert.equal(panel.split('class="launch-install-box"').length - 1, 3)
+  assert.equal(panel.split('class="launch-install-box"').length - 1, 4)
   assert.ok(!/launch-hint|launch-install-note/.test(panel))
   const css = read('ui/parts/style-settings.css')
   assert.match(css, /\.launch-set \.launch-state\{/)

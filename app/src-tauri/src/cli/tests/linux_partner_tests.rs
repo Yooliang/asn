@@ -44,7 +44,7 @@ fn card_use(bridge_program: &str) -> (i32, String, String) {
     f.env.is_asn = Arc::new(is_bridge_process);
     f.env.alive = Arc::new(pid_alive);
     let started = real_started();
-    let e = Entry { pid, partner_id: ME.parse().unwrap(), bridge_pid: 0, bridge_started: 0, window_started: started(pid).unwrap(), acp_sender: None };
+    let e = Entry { pid, partner_id: ME.parse().unwrap(), bridge_pid: 0, bridge_started: 0, window_started: started(pid).unwrap(), acp_sender: None, own_only: false };
     let by = Bridge { pid: bridge.0.id(), started: started(bridge.0.id()).unwrap() };
     directory_snapshot::sync(&f.work(), &[Entry { bridge_pid: by.pid, bridge_started: by.started, ..e }]).unwrap();
     let r = go(&f.env, &["room", "card-use", "--room", "客服群", "--seq", "7", "--kind", "ask"], "");
@@ -71,4 +71,28 @@ fn linux_不是_asn_的程式寫的名單不算數() {
         assert_eq!(c, 3, "{program}：{err}");
         assert!(err.contains("認不出你是哪一位夥伴"), "{program}：{err}");
     }
+}
+
+#[test]
+fn _7790_linux_背景執行的夥伴自己寄得出信_寄件人是自己_橋結束後照舊拒絕() {
+    let b = backend(200);
+    let mut f = fx(&b.url(), None);
+    let _ = std::fs::remove_file(f.env.sessions_dir.first().join(format!("{CLAUDE_PID}.json")));
+    let (bridge, worker) = (spawn_as(&f.home, "asn-bridge"), spawn_as(&f.home, "grok"));
+    let (bridge_pid, pid) = (bridge.0.id(), worker.0.id());
+    f.env.procs = Arc::new(move || Ok([(SELF_PID, (pid, "asn-cli".to_string())), (pid, (bridge_pid, "grok".to_string()))].into_iter().collect()));
+    f.env.started = real_started();
+    f.env.started_confirm = started_confirm_supported();
+    f.env.is_asn = Arc::new(is_bridge_process);
+    f.env.alive = Arc::new(pid_alive);
+    let started = |p| real_started()(p).unwrap();
+    let e = Entry { pid, partner_id: ME.parse().unwrap(), bridge_pid, bridge_started: started(bridge_pid), window_started: started(pid), acp_sender: Some("Grok".into()), own_only: false };
+    directory_snapshot::sync(&f.work(), &[e]).unwrap();
+    let send = |f: &Fx| go(&f.env, &["send", "--to", "PC1", "--body", "結果", "--no-reply"], "");
+    let (code, _, err) = send(&f);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(b.of("send")[0].json()["from_agent"], "Grok");
+    drop(bridge);
+    assert_eq!(send(&f).0, 2);
+    assert_eq!(b.of("send").len(), 1);
 }

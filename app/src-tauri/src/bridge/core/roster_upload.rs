@@ -47,6 +47,14 @@ impl Core {
         self.cfg.view_gate.map(|_| self.remote_flags().is_some_and(|(view, _)| view))
     }
 
+    fn others_windows(&self) -> Vec<Window> {
+        if !crate::bridge::own_windows::filtering() {
+            return Vec::new();
+        }
+        let (alive, is_claude) = (self.alive.clone(), self.claude_check.clone());
+        roster::read_every_session_with(&self.cfg.sessions_dir, |p, _| alive(p) && is_claude(p)).unwrap_or_default()
+    }
+
     pub async fn refresh_roster(&mut self, now: u64) {
         self.now = now;
         let all = self.read_local_round(true, now);
@@ -57,7 +65,7 @@ impl Core {
         }
         if let Some(all) = all {
             let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
-            let live: Vec<String> = l.iter().filter_map(|w| w.session_id.clone()).collect();
+            let live: Vec<String> = l.iter().chain(&self.others_windows()).filter_map(|w| w.session_id.clone()).collect();
             if crate::claude_dirs::complete(&self.cfg.sessions_dir) {
                 self.settle_submits().await;
                 roster::cleanup_mod_status(&self.cfg.status_dir, &live, &self.typed_book.open_sids(), now);
@@ -110,12 +118,14 @@ impl Core {
             Some(l) => tokio::task::spawn_blocking(move || (l.summary(), l.closed_reason())).await.unwrap_or((Value::Null, None)),
             None => (Value::Null, self.cfg.respond.as_ref().map(|_| crate::bridge::launcher::CLOSED_RESPOND_MODE)),
         };
-        let registered = super::procscan::registered_pids(&self.roster);
+        let (registered, engines) = (super::procscan::registered_pids(&self.roster), self.engines.clone().filter(|_| super::procscan::enabled()));
         let (mut procs, snap, stranded) = tokio::task::spawn_blocking(move || {
             let snap = crate::launch::console::window_snapshot();
             let scan = super::procscan::enabled();
             let table = if scan { super::procscan::system_table() } else { Vec::new() };
-            let mut procs = super::procscan::scan_excluding(&table, std::process::id(), &registered);
+            let registered = [registered, engines.as_ref().map(|e| e.window_pids()).unwrap_or_default()].concat();
+            let services = engines.map(|e| e.service_pids()).unwrap_or_default();
+            let mut procs = super::procscan::scan_roster(&table, std::process::id(), &registered, &services);
             super::procscan::mark_unattended(&mut procs, &|pid| super::procscan::stdin_on_terminal(std::path::Path::new("/proc"), pid));
             let stranded = crate::launch::console::stranded_partners(&table, &snap);
             (procs, snap, stranded)
