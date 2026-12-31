@@ -230,6 +230,7 @@
   "install.working_on": "正在處理 {name}，好了才能按。",
   "install.yes_install": "同意並安裝",
   "install.yes_update": "同意並更新",
+  "launch.login_not_needed": "接自己的供應商，不用登入",
   "launch.model_not_taken": "那台電腦現在不能替這一家選型號，會用它自己的設定",
   "launch.no_provider": "這台現在沒有能開的廠牌",
   "launch.provider_models": "{label} 的型號",

@@ -232,6 +232,7 @@ export const CATALOG = {
   "install.working_on": { "zh-Hant": "正在處理 {name}，好了才能按。", "en": "Working on {name}. You can use this when it's done." },
   "install.yes_install": { "zh-Hant": "同意並安裝", "en": "Agree and install" },
   "install.yes_update": { "zh-Hant": "同意並更新", "en": "Agree and update" },
+  "launch.login_not_needed": { "zh-Hant": "接自己的供應商，不用登入", "en": "Uses its own provider, no sign-in needed" },
   "launch.model_not_taken": { "zh-Hant": "那台電腦現在不能替這一家選型號，會用它自己的設定", "en": "That computer can’t pick a model for this one right now. It will use its own setting." },
   "launch.no_provider": { "zh-Hant": "這台現在沒有能開的廠牌", "en": "No provider can be started on this computer right now." },
   "launch.provider_models": { "zh-Hant": "{label} 的型號", "en": "Models for {label}" },
