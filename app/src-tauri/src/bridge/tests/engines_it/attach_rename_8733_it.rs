@@ -1,6 +1,7 @@
 use super::attach_ready_7795_it::{use_files, with_file};
 use super::codex_rename_8733_it::{rename, two};
 use super::*;
+use crate::bridge::engines::codex::mail_hold;
 use tokio::sync::Semaphore;
 
 const OLD_NAME_TAKEN: &str = "下載要等，這段時間名字被別位用走";
@@ -190,4 +191,61 @@ async fn _8733_背景夥伴下載附件時被移除_退回說原因() {
     slow.finish();
     h.wait("退回", |h| !h.fr.sent().is_empty()).await;
     assert!(h.bodies()[0].contains("找不到這位夥伴了"), "{:?}", h.bodies());
+}
+
+async fn renamed_then_left(new: Option<&str>, listed_again: bool) -> (Vec<String>, Vec<String>) {
+    let d = tempfile::tempdir().unwrap();
+    let cx = codex_fx(d.path(), two(), &[CA, CB], true, false, &[("FAKE_CODEX_REPLY", "好")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    let slow = Download::slow(&h);
+    h.put_pull(with_file(1, "視窗甲", "給甲的")).await;
+    slow.started().await;
+    rename(&mut h, &cx, &[(CA, "報價"), (CB, "視窗甲")]).await;
+    match new {
+        Some(new) => super::codex_swap_mail_1917_it::swap_window(&cx, "報價", CA, new),
+        None => std::fs::remove_file(cx.dir.join("codex-home").join(format!("thread-writer-locks/{CA}.lock"))).unwrap(),
+    }
+    if listed_again {
+        h.set.refresh_all().await;
+        h.core.refresh_roster(now()).await;
+    }
+    slow.finish();
+    h.wait("有結果", |h| !h.fr.sent().is_empty()).await;
+    (threads_of(&cx), h.bodies())
+}
+
+#[tokio::test]
+async fn _8733_下載時改了名_舊名字給了別位_接著換班_信送到接手的那段_名單有沒有重讀都一樣() {
+    let new = "00000000-0000-7000-8000-00000000ae03";
+    for listed_again in [false, true] {
+        let (went_to, back) = renamed_then_left(Some(new), listed_again).await;
+        assert_eq!(went_to, [new], "重讀={listed_again} {back:?}");
+    }
+}
+
+#[tokio::test]
+async fn _8733_下載時改了名_舊名字給了別位_接著關掉_退回不交給別位_名單有沒有重讀都一樣() {
+    for listed_again in [false, true] {
+        let (went_to, back) = renamed_then_left(None, listed_again).await;
+        assert!(went_to.is_empty(), "重讀={listed_again} 交給了別位：{went_to:?} {back:?}");
+    }
+}
+
+#[tokio::test]
+async fn _8733_下載時改了名_舊名字給了別位_換班中扣著_換好送到接手的那段() {
+    let d = tempfile::tempdir().unwrap();
+    let new = "00000000-0000-7000-8000-00000000ae04";
+    let cx = codex_fx(d.path(), two(), &[CA, CB], true, false, &[("FAKE_CODEX_REPLY", "好")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    let slow = Download::slow(&h);
+    h.put_pull(with_file(1, "視窗甲", "給甲的")).await;
+    slow.started().await;
+    rename(&mut h, &cx, &[(CA, "報價"), (CB, "視窗甲")]).await;
+    mail_hold::set(CA, true);
+    slow.finish();
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    super::codex_swap_mail_1917_it::swap_window(&cx, "報價", CA, new);
+    mail_hold::set(CA, false);
+    h.wait("有結果", |h| !h.fr.sent().is_empty()).await;
+    assert_eq!(threads_of(&cx), [new], "{:?}", h.fr.sent());
 }
