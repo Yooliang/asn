@@ -1,7 +1,5 @@
-//! 本機 AI CLI 偵測（PATH）、驗證式安裝與登入引導。不執行下載來的安裝腳本（#933），見 `install.rs`。
-//! 工具清單與 `shared/agent-tools.catalog.json` 共用，供 issue #23／#48 重用。
-//! 不讀取 OAuth 憑證或 auth.json。
-
+mod acp_login;
+pub use acp_login::mcode_login_told;
 mod catalog;
 mod detect;
 
@@ -173,13 +171,13 @@ mod tests {
 
     #[test]
     fn 工具清單載入() {
-        assert_eq!(tools().len(), 5);
+        assert_eq!(tools().len(), 6);
     }
 
     #[test]
-    fn 能安裝的只有_windows_上的_claude_codex_agy() {
+    fn 能安裝的只有_windows_上的_claude_codex_agy_和有_npm_時的_pi() {
         for def in tools() {
-            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str());
+            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str()) || def.id == "pi" && crate::agent_setup::npm_install::ready();
             assert_eq!(row(def).install_available, want, "{}", def.id);
         }
     }
@@ -189,7 +187,7 @@ mod tests {
         for def in tools() {
             let r = row(def);
             if r.install_available {
-                assert!(r.install_blurb.contains("驗過數位簽章"), "{}：{}", def.id, r.install_blurb);
+                assert!(r.install_blurb.contains("驗過數位簽章") || r.install_blurb.contains("核對過 npm 的簽章"), "{}：{}", def.id, r.install_blurb);
             } else {
                 assert!(r.install_blurb.contains("官網"), "{}：{}", def.id, r.install_blurb);
                 assert!(!r.install_blurb.contains("將從"), "{}：{}", def.id, r.install_blurb);

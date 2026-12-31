@@ -130,9 +130,9 @@ pub fn remove(file: &Path, key: &WorkerKey) -> Result<(), String> {
 
 pub fn parse_agy_models(stdout: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for (id, _) in Agy.model_rows(stdout) {
-        if valid_model(id) && !out.iter().any(|x| x == id) {
-            out.push(id.to_string());
+    for (id, _) in Agy.model_rows(stdout).unwrap_or_default() {
+        if valid_model(&id) && !out.contains(&id) {
+            out.push(id);
         }
     }
     out

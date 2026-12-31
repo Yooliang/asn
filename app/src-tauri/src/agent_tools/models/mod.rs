@@ -28,6 +28,10 @@ pub use crate::model_id::{valid_model_id, MODEL_ID_PATTERN};
 pub use parse::{grok_help_has, parse_agy, parse_codex, parse_pi, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
 pub use run::{run, run_blocking, run_with_input, RunFail, Spawn};
 
+use crate::vendor_adapter::{ModelList, VendorAdapter};
+use crate::vendor_agy::Agy;
+use crate::vendor_codex::Codex;
+use crate::vendor_grok::Grok;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -461,20 +465,19 @@ where
     if !parse::grok_help_has_models(&help) {
         return VendorModels::unavailable(v, Code::Unsupported, "grok --help 的指令清單裡沒有 models（版本太舊），沒有執行 grok models");
     }
-    match runner(&["models"], PROBE_TIMEOUT).await {
+    match runner(Grok.model_list().args, PROBE_TIMEOUT).await {
         Ok(text) => VendorModels::from_text(v, &text),
         Err(e) => VendorModels::error(v, code_of(&e), e.reason("grok models")),
     }
 }
 
-/// 真的跑 Grok：找不到執行檔＝沒安裝；環境用 `grok_env_from`；stderr 也接進來（要讀得到 clap 的錯誤字句）
 async fn probe_grok_real() -> VendorModels {
     let env = grok_env_from(&os_vars());
-    if spawn_for(Vendor::Grok, &["--help"], env.clone(), true).is_none() {
+    if spawn_for(Vendor::Grok, &["--help"], env.clone(), Grok.model_list().with_stderr).is_none() {
         return VendorModels::unavailable(Vendor::Grok, Code::NotInstalled, format!("這台電腦找不到 {}", Vendor::Grok.binary()));
     }
     probe_grok(move |args, timeout| {
-        let spec = spawn_for(Vendor::Grok, args, env.clone(), true);
+        let spec = spawn_for(Vendor::Grok, args, env.clone(), Grok.model_list().with_stderr);
         async move {
             match spec {
                 Some(s) => run(s, timeout).await,
@@ -485,17 +488,15 @@ async fn probe_grok_real() -> VendorModels {
     .await
 }
 
-/// 不看快取直接探測一家
 pub async fn probe_uncached(v: Vendor) -> VendorModels {
-    let (args, env, merge): (&[&str], _, _) = match v {
+    let (ask, env) = match v {
         Vendor::Claude => return claude_unsupported(),
-        Vendor::Pi => (&["--list-models"], pi_env(), true),
-        Vendor::Gemini => (&["models"], agy_env_from(&os_vars()), false),
-        // Grok 先問 --help 確認有 models 子指令才跑 grok models（兩步與逾時都在 probe_grok_real）
+        Vendor::Pi => (ModelList { args: &["--list-models"], with_stderr: true }, pi_env()),
+        Vendor::Gemini => (Agy.model_list(), agy_env_from(&os_vars())),
         Vendor::Grok => return probe_grok_real().await,
-        Vendor::Codex => (&["debug", "models"], codex_env_from(&os_vars()), false),
+        Vendor::Codex => (Codex.model_list(), codex_env_from(&os_vars())),
     };
-    let Some(spec) = spawn_for(v, args, env, merge) else {
+    let Some(spec) = spawn_for(v, ask.args, env, ask.with_stderr) else {
         return VendorModels::unavailable(v, Code::NotInstalled, format!("這台電腦找不到 {}", v.binary()));
     };
     let text = match run(spec, PROBE_TIMEOUT).await {

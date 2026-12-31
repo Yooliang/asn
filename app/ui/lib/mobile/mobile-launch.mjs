@@ -233,4 +233,7 @@ const friendlyDetail = d => modernPageNames(String(d ?? '').trim()).slice(0, 200
 
 export const appearedModel = (friends, node, name) => resolveTyped(friends, node, name, { live: true })?.model ?? ''
 
-export const appearedIn = (friends, node, name) => resolveTyped(friends, node, name, { live: true }) !== null
+export const appearedIn = (friends, node, name) => {
+  const found = resolveTyped(friends, node, name, { live: true })
+  return found !== null && found.status !== 'stopped'
+}
