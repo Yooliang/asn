@@ -80,7 +80,7 @@ impl Guard for WorkerGuard {
         }
         if c == "execute" {
             let granted = cfg.permissions.rule("execute") == Verdict::Allow || me.st.lock().unwrap().turn_grant.contains("execute") || full_access;
-            return if state == "DONE" && !granted { Err("指令被執行了，但這位背景夥伴不允許執行指令".into()) } else { Ok(()) };
+            return if state == "DONE" && !granted { Err("指令被執行了，但它的權限設定不允許執行指令".into()) } else { Ok(()) };
         }
         if c == "write" && brain.is_some_and(|b| crate::bridge::engines::acp_policy::agy_internal_write(&info.paths, b, &cfg.cwd, cfg.permissions.sensitive.as_deref())) {
             return Err(format!("{}不被允許：這是 agy 自己存記錄的資料夾", category_label(c)));

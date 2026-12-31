@@ -404,7 +404,7 @@ async fn acp_指令不存在_名單上不出現_寄信得到明確說明() {
     }
     assert!(h.core.roster.is_empty(), "起不來的工作者不列入名單：{}", h.log_text());
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
-    assert!(h.bodies().iter().any(|b| b.contains("Gemini 工作者目前沒有在跑：起不來：這台電腦找不到 irori-no-such-command-xyz")), "{:?}", h.bodies());
+    assert!(h.bodies().iter().any(|b| b.contains("Gemini 目前沒有在跑：起不來：這台電腦找不到 irori-no-such-command-xyz")), "{:?}", h.bodies());
 }
 
 #[tokio::test]
@@ -2272,7 +2272,7 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
     let bad = rename_blocking(&admin, &old, "-壞").await.unwrap_err();
     assert_eq!(bad, engines::acp_admin::BAD_NAME);
     assert!(h.log_text().contains("擋下：還沒有對話"), "擋下的原因也記 log");
-    let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "背景夥伴正在處理信件，等它做完再試", "背景夥伴正在啟動，稍後再試", "這個正在關閉", "背景夥伴的管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
+    let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "背景夥伴正在處理信件，等它做完再試", "背景夥伴正在啟動，稍後再試", "這位背景夥伴正在關閉", "背景夥伴的管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
     for msg in all {
         assert!(msg.chars().count() <= 20, "給人看的說明 20 字內：{msg}");
     }

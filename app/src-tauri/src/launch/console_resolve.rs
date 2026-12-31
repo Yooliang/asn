@@ -151,7 +151,7 @@ mod tests {
             assert_eq!(e, "這位夥伴在背景執行，沒有終端機視窗", "{eng}/{name}");
         }
         let e = resolve_pid(&ask("acp", "不在設定裡"), &src, &all_alive).unwrap_err();
-        assert!(e.contains("工作者"), "引擎是 acp 本身就足以判定：{e}");
+        assert!(e.contains("在背景執行"), "引擎是 acp 本身就足以判定：{e}");
     }
 
     #[test]

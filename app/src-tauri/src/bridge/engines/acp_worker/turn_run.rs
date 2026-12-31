@@ -99,7 +99,7 @@ impl Worker {
                 let gone = { let s = self.st.lock().unwrap(); s.admin_stopped || s.stopping };
                 if gone {
                     self.log("等待重試期間工作者已被關閉：不再重試");
-                    return Err(WorkerError::new("agent", "背景夥伴已被關閉，這封信沒有再重試"));
+                    return Err(WorkerError::new("agent", "它已被關閉，這封信沒有再重試"));
                 }
                 d = self.driver_for_turn(self.base_full()).await?;
                 let first = if first.is_empty() && d.resume_lost() { preamble_for(&cfg) } else { first.clone() };

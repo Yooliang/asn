@@ -43,7 +43,7 @@ impl PartnerOps {
                 if op.op == "remove" {
                     self.stage(op, "closing");
                     return match acp.remove(key) {
-                        Ok(r) => ok("已移除：關掉了它，並從夥伴記錄刪掉；工作資料夾的檔案留著", Some(r)),
+                        Ok(r) => ok("已移除：已關掉，並從夥伴記錄刪掉；工作資料夾的檔案留著", Some(r)),
                         Err(e) => failed(e),
                     };
                 }

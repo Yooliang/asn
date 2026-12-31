@@ -2409,7 +2409,7 @@ fn 接手_用_pid_查到唯一的對話_交給工作者入口_絕不碰那個_gr
     let res = adopt_run(&r, "grok #7001（前景）");
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert_eq!(*a.calls.lock().unwrap(), vec![format!("adopt {GROK_SID} {}", r.work.to_str().unwrap())]);
-    assert!(res.detail.contains("專屬工作者「grok-接手-專案」") && res.detail.contains("先關掉終端機那個 grok") && res.detail.contains("互相覆蓋"), "{}", res.detail);
+    assert!(res.detail.contains("背景夥伴「grok-接手-專案」") && res.detail.contains("先關掉終端機那個 grok") && res.detail.contains("互相覆蓋"), "{}", res.detail);
     assert_eq!(res.result.unwrap(), json!({ "kind": "adopt", "name": "grok-接手-專案", "already": false }));
     assert!(r.terminated().is_empty() && r.os().closed.lock().unwrap().is_empty() && r.launched().is_empty(), "不結束、不關閉、不開任何視窗");
     assert!(!res.detail.contains(GROK_SID), "結果不顯示對話編號");
@@ -2518,7 +2518,7 @@ fn acp_移除_交給工作者_被拒照實回_遠端開關關著不做_不是內
     assert_eq!(res.status, "failed");
     assert!(res.detail.contains("另外設定的") && !res.detail.contains("agents.json"), "{}", res.detail);
     let res = r.run("remove", json!({ "name": "小葛" }));
-    assert_eq!((res.status, res.detail.as_str()), ("ok", "已移除：關掉了它，並從夥伴記錄刪掉；工作資料夾的檔案留著"));
+    assert_eq!((res.status, res.detail.as_str()), ("ok", "已移除：已關掉，並從夥伴記錄刪掉；工作資料夾的檔案留著"));
     assert_eq!(*a.calls.lock().unwrap(), vec!["remove Gemini".to_string(), "remove 小葛".to_string()]);
     let res = r.run("remove", json!({}));
     assert_eq!((res.status, res.detail.as_str()), ("failed", UNSUPPORTED), "不是內建通道的工作者不能移除");
