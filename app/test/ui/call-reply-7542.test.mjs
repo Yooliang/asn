@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { createCallSession } from '../../ui/lib/call/call-session.mjs'
 import { createMobileCall } from '../../ui/lib/mobile/mobile-call.mjs'
 import { TtsPlayer, speakableText } from '../../ui/lib/voice/tts-player.mjs'
+import { waitFor } from '../helpers/wait-for.mjs'
 
-const wait = ms => new Promise(r => setTimeout(r, ms))
+const asked = (call, sent) => waitFor(() => sent.length > 0 && call.state.phase === 'waiting', { what: '話送出去、等回信' })
 const LOUD = new Float32Array(1600).map((_, i) => 0.4 * Math.sin(i / 4)), QUIET = new Float32Array(1600)
 
 async function desk() {
@@ -24,7 +25,7 @@ async function desk() {
     for (let i = 0; i < 15; i++) feed(QUIET)
     for (let i = 0; i < 20; i++) feed(LOUD)
     for (let i = 0; i < 30; i++) feed(QUIET)
-    await wait(20)
+    await asked(call, sent)
   }
   return { call, said, sent, speak }
 }
@@ -38,7 +39,7 @@ async function phone() {
   }
   const call = createMobileCall({ native, send: t => sent.push(t) })
   await call.start([])
-  return { call, said, sent, speak: async () => { emit({ t: 'result', text: '明天早上九點開會' }); await wait(5) } }
+  return { call, said, sent, speak: async () => { emit({ t: 'result', text: '明天早上九點開會' }); await asked(call, sent) } }
 }
 
 const CASES = [
@@ -56,7 +57,7 @@ for (const [name, m, said, shown, note] of CASES) {
       assert.deepEqual([r.sent.length, r.call.state.phase], [1, 'waiting'])
       r.call.onLog([{ k: 'them', t: Date.now(), id: 'x', ...m }])
       assert.deepEqual([r.call.state.reply, r.call.state.note], [shown, note])
-      await wait(30)
+      await waitFor(() => r.call.state.phase === 'listening', { what: '念完回到聽你說' })
       assert.deepEqual([r.said.join(''), r.call.state.phase], [said, 'listening'])
     } finally { await r.call.end() }
   })
@@ -66,7 +67,7 @@ for (const [where, open] of [['電腦', desk], ['手機', phone]]) test(`#7542 $
   const r = await open()
   await r.speak()
   r.call.onLog([{ k: 'them', t: Date.now(), id: 'x', text: '〔結束通話〕', photos: [{ id: 'a' }] }])
-  await wait(10)
+  await waitFor(() => !r.call.state.active, { what: '掛斷' })
   const got = [r.call.state.active, r.call.state.note]
   await r.call.end()
   assert.deepEqual(got, [false, '對方結束了通話。'])
