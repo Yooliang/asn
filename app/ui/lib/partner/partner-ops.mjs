@@ -70,14 +70,13 @@ export const REASON = {
 const ACP_WHY = {
   resume: '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['rename', 'model', 'close', 'interrupt']
+export const PI_OPS = ['info', 'rename', 'model', 'close', 'interrupt']
 const PI_WHY = {
-  info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
   get [NEW_CHAT_OP]() { return REASON.newChatWho },
   restart: REASON.restartOnlyAcp,
 }
-export const CODEX_OPS = ['info', 'rename', 'close']
+export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'interrupt', 'new_chat']
 const CODEX_WHY = {
   get model() { return t('ops.codex_no_model') },
   restart: REASON.restartOnlyAcp,
@@ -221,9 +220,9 @@ function itemReason(key, friend, engine, offline, ctx) {
   }
   if (engine === 'codex') {
     if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
-    if (!CODEX_OPS.includes(key)) return CODEX_WHY[key] ?? REASON.otherEngine
+    if (!CODEX_OPS.includes(key)) return CODEX_WHY[key]
     if (offline) return t('ops.codex_offline', { action: label })
-    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
+    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx) || (key === INTERRUPT_OP && !mayBeWorking(friend) ? REASON.notWorking : '')
   }
   if (engine === 'acp') {
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
@@ -621,9 +620,8 @@ export function infoRows(result, friend = null) {
   add('外殼', names.join(' → '))
   const mod = pick(r, 'mod', 'mod_installed', 'asn_mod')
   const modOn = typeof mod === 'boolean' ? mod : mod && typeof mod === 'object' ? mod.installed !== false : null
-  const devMod = friend && typeof friend === 'object' ? friend.deviceMod : null
+  const devMod = friend && typeof friend === 'object' && ['', 'claude'].includes(String(engine ?? '').toLowerCase()) ? friend.deviceMod : null
   if (devMod) {
-    // 這個視窗有沒有載入：詳情是電腦當場查的，優先；沒有才用名單帶的
     const loaded = modOn != null ? modOn : typeof friend.modLoaded === 'boolean' ? friend.modLoaded : null
     add('Claude 外掛', claudeModText(devMod, loaded))
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')

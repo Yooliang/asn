@@ -58,6 +58,20 @@ test('故意加一個沒登記的檔、一行自己組的路徑，都抓得到',
   assert.doesNotMatch('crate::home::plugin_dir(&home).join("status")', OWN_PATH)
 })
 
+test('#9041 換人登入時留在原位的名單，跟清單上歸系統、放電腦版資料夾的那幾列一致', () => {
+  const place = (part, where) => DOC.split(`\n## ${part}\n`)[1].split('\n## ')[0].split('\n').filter(l => l.split('|')[2]?.trim() === where).map(l => l.split('`')[1].replace(/\/$/, ''))
+  const list = sources['paths/own_data.rs'].match(/const SHARED: [^=]*= \[([\s\S]*?)\];/)[1]
+  const value = (file, name) => sources[file].match(new RegExp(`const ${name}: &str = "([^"]+)"`))[1]
+  const stay = [...list.matchAll(/"([^"]+)"|(\w+)::([A-Z_]+)|\b([A-Z]+)\b/g)].map(([, text, mod, name, here]) => text ?? (mod ? value({ datadir: 'paths/datadir.rs', secret_file: 'device/secret_file.rs' }[mod], name) : value('paths/own_data.rs', here)))
+  const kept = name => stay.some(s => name.startsWith(s))
+  const system = place('歸系統', '電腦版資料夾'), own = place('歸個人', '電腦版個人資料夾')
+  assert.ok(system.length > 10 && own.length > 25, `${system.length} ${own.length}`)
+  assert.deepEqual(system.filter(n => !kept(n)), [], '歸系統的要加進 own_data.rs 的 SHARED，不然會被搬走')
+  assert.deepEqual(own.filter(kept), [], '歸個人的不能留在原位')
+  assert.deepEqual(stay.filter(s => !system.some(n => n.startsWith(s))), [], '名單上的都寫在清單裡')
+  assert.deepEqual(place('歸個人', '電腦版資料夾'), [])
+})
+
 const OWN_ITEM = /\b(?:relay_home|primary)\b(?:\(\))?\)?\s*\.join\("(?:ledger|handoff|inbox|pi-first|agents\.json|launcher\.json)"\)|\b(?:Ledger|LedgerRooms|Accounts|TipTexts|ScreenBook)::at\(\s*&(?:[\w.]|::)*(?:relay_home|primary)\b|\binbox_dir\(\s*&(?:[\w.]|::)*(?:relay_home|primary)\b|\bsystem_item\([^;]*"(?:handoff|ledger|inbox)"/
 const OLD_COPY = 'accounts/account/account_switch.rs'
 
