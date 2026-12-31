@@ -1,5 +1,6 @@
 use super::typed_mail::Stage;
 use super::*;
+use crate::bridge::clock_step::{moved_back, SLACK_MS};
 use crate::i18n::text;
 use crate::ledger_pace::{TURN_GONE_MS, TURN_SETTLE_MS, TURN_START_MS};
 use crate::bridge::engines::LetterSeen;
@@ -69,7 +70,7 @@ pub(super) fn turn_end(doc: Option<&ModTurn>, hand: &Turn, landed: u64, alive: b
         return TurnEnd::Cut;
     }
     if hand.busy || doc.turn != hand.before {
-        return match now.saturating_sub(doc.at) >= TURN_SETTLE_MS {
+        return match now.saturating_sub(doc.at) >= TURN_SETTLE_MS || doc.at > now + SLACK_MS {
             false => TurnEnd::Open,
             true if doc.failed => if alive { TurnEnd::Failed } else { TurnEnd::Cut },
             true => TurnEnd::Over,
@@ -140,6 +141,14 @@ impl Core {
 
     fn letter_step(&self, sid: &str, id: &str, given: u64) -> Result<Option<LetterStep>, roster::Torn> {
         Ok(roster::mod_letter(&self.cfg.status_dir, sid, id)?.filter(|s| !matches!(s, LetterStep::Fail(at) if *at < given)))
+    }
+
+    pub(super) fn turn_clock_back(&self, id: &str, by_ms: u64, now: u64) {
+        let Some(mut turn) = self.typed_book.turn(id).filter(|t| t.landed.is_some_and(|at| at > now)) else { return };
+        turn.landed = turn.landed.map(|at| moved_back(at, by_ms, now));
+        if let Err(e) = self.typed_book.follow(id, turn) {
+            self.log.line(&format!("id={id} cannot note when it reached the window: {e}"));
+        }
     }
 
     pub(super) fn letter_went_in(&self, sid: &str, id: &str, given: u64) -> bool {

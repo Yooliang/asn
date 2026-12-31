@@ -1,4 +1,5 @@
 use super::*;
+use crate::bridge::clock_step::moved_back;
 use crate::ledger_desk::{ledger_mark, ledger_read, ledger_replied, seat_in};
 use crate::ledger_files::Writer;
 use crate::ledger_hand::{ledger_keep, ledger_take, BRIDGE as BY};
@@ -319,6 +320,17 @@ impl Core {
     pub(super) fn follow_slip(&mut self, id: &str) {
         if let Some(slip) = self.ledger.slips.get_mut(id) {
             slip.typed = true;
+        }
+    }
+
+    pub(super) fn ledger_clock_back(&mut self, by_ms: u64, now: u64) {
+        for s in self.ledger.slips.values_mut() {
+            for at in [&mut s.rest, &mut s.gone].into_iter().flatten().chain([&mut s.seen_at]) {
+                *at = moved_back(*at, by_ms, now);
+            }
+        }
+        for id in self.typed_slips() {
+            self.turn_clock_back(&id, by_ms, now);
         }
     }
 

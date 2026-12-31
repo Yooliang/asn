@@ -1,7 +1,8 @@
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 use std::time::Instant;
 
-const SLACK_MS: u64 = 5_000;
+pub const SLACK_MS: u64 = 5_000;
 
 pub struct ClockStep {
     at: Instant,
@@ -34,12 +35,28 @@ pub fn moved_back(at: u64, by_ms: u64, now: u64) -> u64 {
     if at > now { at.saturating_sub(by_ms).min(now) } else { at }
 }
 
-pub fn first_moved(times: impl Iterator<Item = u64>, by_ms: u64, now: u64) -> u64 {
-    times.filter(|at| *at > now).map(|at| moved_back(at, by_ms, now)).min().unwrap_or(u64::MAX)
+pub struct InOrder {
+    by_ms: u64,
+    now: u64,
+    earlier: BTreeMap<u64, u64>,
 }
 
-pub fn moved_back_in_order(at: u64, by_ms: u64, now: u64, first: u64) -> u64 {
-    if at > now { moved_back(at, by_ms, now) } else { at.min(first.saturating_sub(1)) }
+impl InOrder {
+    pub fn new(times: impl Iterator<Item = u64>, by_ms: u64, now: u64) -> InOrder {
+        let (later, mut kept): (Vec<u64>, Vec<u64>) = times.partition(|at| *at > now);
+        kept.sort_unstable_by(|a, b| b.cmp(a));
+        kept.dedup();
+        let mut before = later.into_iter().map(|at| moved_back(at, by_ms, now)).min().unwrap_or(u64::MAX);
+        let earlier = kept.into_iter().map(|at| {
+            before = at.min(before.saturating_sub(1));
+            (at, before)
+        });
+        InOrder { by_ms, now, earlier: earlier.collect() }
+    }
+
+    pub fn of(&self, at: u64) -> u64 {
+        self.earlier.get(&at).copied().unwrap_or_else(|| moved_back(at, self.by_ms, self.now))
+    }
 }
 
 #[cfg(test)]
@@ -87,5 +104,15 @@ mod tests {
         assert_eq!(moved_back(H8 + 1_000, H8, 2_000), 1_000);
         assert_eq!(moved_back(H8 + 5_000, H8, 2_000), 2_000);
         assert_eq!(moved_back(1_500, H8, 2_000), 1_500);
+    }
+
+    #[test]
+    fn _8809_一起往回移_先後不變_本來就早的不動() {
+        let now = H8;
+        let times = [500, now - 40, now - 30, now - 20, now + 1_000, now + 2_000];
+        let o = InOrder::new(times.into_iter(), 1_030, now);
+        assert_eq!(times.map(|t| o.of(t)), [500, now - 40, now - 32, now - 31, now - 30, now]);
+        let same = InOrder::new([now - 5, now].into_iter(), H8, now);
+        assert_eq!([now - 5, now].map(|t| same.of(t)), [now - 5, now]);
     }
 }

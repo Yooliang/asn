@@ -34,7 +34,7 @@ pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
     env_get(env, "CODEX_HOME").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
 }
 
-use crate::bridge::clock_step::steady_ms;
+use crate::bridge::clock_step::{steady_ms, ClockStep};
 use crate::heartbeat::now_ms;
 
 pub(crate) fn login_required(acc: &Value) -> bool {
@@ -256,6 +256,7 @@ struct Inner {
     by_name: Mutex<HashMap<String, CW>>,
     outstanding: Mutex<HashMap<String, Out>>,
     saved: Mutex<String>,
+    clock: Mutex<ClockStep>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
     live: Mutex<Option<Rpc>>,
@@ -300,6 +301,7 @@ impl CodexEngine {
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
             saved: Mutex::new(String::new()),
+            clock: Mutex::new(ClockStep::new(std::time::Instant::now(), now_ms())),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
             live: Mutex::new(None),
@@ -574,6 +576,7 @@ impl Inner {
 
     async fn poll_tick(&self) {
         let now = now_ms();
+        self.outstanding_clock_back(now);
         let mut by_thread: Vec<(String, Vec<String>)> = vec![];
         {
             let g = self.outstanding.lock().unwrap();
