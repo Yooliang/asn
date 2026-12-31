@@ -12,15 +12,16 @@ export const SCREEN_TEXT_MAX = 8000;
 const LABEL_MAX = 220;
 const OPTIONS_MAX = 9;
 const LANG_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
+const storable = (s: string) => !s.includes("\0") && s.isWellFormed();
 const BELL = { kind: "screen_read" };
 
 export function parseAskedScreen(v: Json): AskedScreen | null {
-  if (!v || typeof v !== "object" || typeof v.text !== "string" || v.text.trim() === "" || v.text.length > SCREEN_TEXT_MAX) return null;
+  if (!v || typeof v !== "object" || typeof v.text !== "string" || v.text.trim() === "" || v.text.length > SCREEN_TEXT_MAX || !storable(v.text)) return null;
   if (typeof v.lang !== "string" || !LANG_RE.test(v.lang) || !Array.isArray(v.options) || v.options.length === 0 || v.options.length > OPTIONS_MAX) return null;
   const options: AskedScreen["options"] = [];
   for (const o of v.options) {
     if (!Number.isInteger(o?.n) || o.n < 1 || o.n > 9 || options.some((x) => x.n === o.n)) return null;
-    if (typeof o.label !== "string" || o.label.trim() === "" || o.label.length > LABEL_MAX) return null;
+    if (typeof o.label !== "string" || o.label.trim() === "" || o.label.length > LABEL_MAX || !storable(o.label)) return null;
     options.push({ n: o.n, label: o.label });
   }
   return { text: v.text, options, lang: v.lang };
