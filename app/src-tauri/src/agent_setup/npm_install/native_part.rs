@@ -40,6 +40,10 @@ fn from_tgz(tgz: impl Read, want: &str) -> Result<Vec<u8>, String> {
     Err(format!("{want} is not in the file"))
 }
 
+fn packed(tgz: &Path, path: &str) -> Result<Vec<u8>, String> {
+    from_tgz(std::fs::File::open(tgz).map_err(|e| e.to_string())?, &format!("package/{path}"))
+}
+
 fn listed(list: &str, version: &str) -> Vec<String> {
     let of_version = list.split_once(&format!("\"{version}\":")).map_or("", |(_, rest)| rest.split(']').next().unwrap_or_default());
     of_version.split('"').filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())).map(str::to_ascii_lowercase).collect()
@@ -47,7 +51,7 @@ fn listed(list: &str, version: &str) -> Vec<String> {
 
 pub fn checked(t: &Tool, part: &NativePart, tgz: &Path, m: &dyn Machine, fetch: &dyn Fetch) -> Result<Vec<u8>, Fail> {
     let bad = |raw: String| Fail::new(text(LANG, "npm.bad_part", &[("app", t.label)]), raw);
-    let inside = |path: &str| std::fs::File::open(tgz).map_err(|e| e.to_string()).and_then(|f| from_tgz(f, &format!("package/{path}"))).map_err(bad);
+    let inside = |path: &str| packed(tgz, path).map_err(bad);
     let about: serde_json::Value = serde_json::from_slice(&inside("package.json")?).map_err(|e| bad(e.to_string()))?;
     let version = about["optionalDependencies"][part.package].as_str().filter(|v| plain_version(v)).ok_or_else(|| bad(format!("{} has no exact version", part.package)))?;
     let sums = listed(&String::from_utf8_lossy(&inside(part.list)?), version);
