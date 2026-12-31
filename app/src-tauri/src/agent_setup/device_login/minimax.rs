@@ -47,4 +47,4 @@ impl DeviceEngine for MiniMax {
 
 #[cfg(test)]
 #[path = "minimax_tests.rs"]
-mod tests;
+pub mod tests;

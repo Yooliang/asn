@@ -77,3 +77,10 @@ fn _9226_被拒絕_過期_連不上_都講得出原因() {
     }
     assert_eq!(run(&["fetch failed"], 1).0, Outcome::Failed("這台電腦連不到 MiniMax 的登入服務，請確認這台電腦的網路，再試一次".into()), "還沒拿到代碼就斷線");
 }
+
+pub fn for_real(exe: &Path) -> (Outcome, usize) {
+    let (seen, eng) = (Seen::default(), MiniMax { exe: exe.into() });
+    let sp = crate::agent_setup::proc::RealSpawner { pid_file: None, env: vec![] };
+    let out = run_device_login_with(&|| Some(Box::new(())), &eng, &sp, &seen, &Limits { total: Duration::from_secs(40), ..Default::default() }, &|_| {});
+    (out, seen.0.into_inner().len())
+}

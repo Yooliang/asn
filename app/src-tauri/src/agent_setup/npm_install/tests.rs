@@ -246,5 +246,9 @@ fn _1918_真的用_npm_裝() {
         let tool = Tool { label: t.tool, binary: t.tool, npm: t };
         let (r, rec) = with_record(&tool, |rec| install(&tool, &Curl, &here, work.path(), rec));
         println!("{r:?}\n{}", rec.line());
+        let exe = kept::unchanged(work.path(), t).expect("剛裝好的那一份對得上");
+        if t.tool == "mcode" {
+            println!("{:?}", crate::agent_setup::device_login::minimax_for_real(&exe));
+        }
     }
 }
