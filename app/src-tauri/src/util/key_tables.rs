@@ -46,7 +46,6 @@ pub type TermIdKeys = BTreeSet<String>;
 /// 終端編號的雜湊集合。
 pub type TermIdSet = HashSet<String>;
 
-/// Antigravity 工具步驟編號（step_index）的集合：同一步驟只在第一次出現時記錄。
 pub type StepIdSet = HashSet<String>;
 
 pub type ThreadIdSet = HashSet<String>;
