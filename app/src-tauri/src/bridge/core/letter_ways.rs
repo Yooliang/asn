@@ -54,15 +54,18 @@ impl Core {
         LetterSeat::of(&raw)
     }
 
-    pub(super) async fn way_back(&self, id: &str, to: (&str, &str), speaker: &str) -> Way {
+    pub(super) async fn seat_of(&self, id: &str) -> Option<LetterSeat> {
         if !self.relay.pairs_on() {
-            return Way::Old;
+            return None;
         }
-        let seat = match self.letter_seat(id) {
+        match self.letter_seat(id) {
             Some(seat) => Some(seat),
             None => self.seat_on_disk(id).await,
-        };
-        match seat {
+        }
+    }
+
+    pub(super) async fn way_back(&self, id: &str, to: (&str, &str), speaker: &str) -> Way {
+        match self.seat_of(id).await {
             Some(seat) if seat.came_from(to) => Way::Back(seat, speaker.to_string()),
             _ => Way::Old,
         }

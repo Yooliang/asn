@@ -32,6 +32,14 @@ pub fn reply_cmd(to: &str, id: &str) -> String {
     cmd_to(to, &send_cmd(), &format!("--reply-to {id} --no-reply --body \"內文\""))
 }
 
+pub fn reply_room_cmd(room: &str, id: &str) -> String {
+    crate::i18n::text("zh-Hant", "mail.reply_room_cmd", &[("cmd", &send_cmd()), ("room", room), ("id", id)])
+}
+
+pub fn reply_room_how(room: &str, id: &str) -> String {
+    crate::i18n::text("zh-Hant", "mail.reply_room_how", &[("room", room), ("id", id)])
+}
+
 pub fn reply_line_for(m: &Mail, plugin: bool) -> Option<String> {
     if m.expects_reply != Some(true) {
         return None;
@@ -41,6 +49,9 @@ pub fn reply_line_for(m: &Mail, plugin: bool) -> Option<String> {
 
 pub(super) fn reply_how(m: &Mail, plugin: bool) -> String {
     let (a, id) = (from_address(m), &m.id);
+    if let Some(room) = m.pair_room() {
+        return if plugin { reply_room_how(room, id) } else { reply_room_cmd(room, id) };
+    }
     if plugin {
         format!("asn_send（to=回信位址、reply_to=信件編號）或 {}", cmd_to(&a, "asn-cli send", &format!("--reply-to {id} --no-reply")))
     } else {
@@ -62,6 +73,7 @@ pub fn responsive_note_with(engine_id: &str, plugin: bool, room_id: Option<&str>
 
 pub(in crate::bridge) fn send_how(room_id: Option<&str>) -> String {
     match room_id {
+        Some(room) if crate::relay::valid_pair_room(room) => crate::i18n::text("zh-Hant", "mail.send_room_cmd", &[("cmd", &send_cmd()), ("room", room)]),
         Some(room) => format!("回這個群組：{} --room {room} --body \"內文\"。", send_cmd()),
         None => format!("寄信：{} --to <回信位址> --body \"內文\" --no-reply。", send_cmd()),
     }

@@ -232,3 +232,25 @@ async fn _9413_收發室自己說的話_系統通知寄不出去時照舊寄_不
     let old = old_ones(&h);
     assert_eq!((old.len(), &old[0]["from_agent"], posts(&h).len(), asked(&h, "room_post").len()), (1, &json!(HOME_BOX), 0, 0));
 }
+
+#[tokio::test]
+async fn _9414_久沒回的提醒_信上有房間就教用房間回_橋重開過也一樣() {
+    for reopened in [false, true] {
+        let mut h = waiting(4).await;
+        if reopened {
+            h.core.forget_letter_seats_for_test();
+        }
+        h.core.tick(T0 + 302_000).await;
+        let said = h.said();
+        let line = said.iter().flat_map(|t| t.lines()).find(|l| l.starts_with("（收發室提醒）")).unwrap_or_else(|| panic!("沒有提醒：{said:?}"));
+        assert!(line.contains(&format!("asn_send（room={ROOM}、reply_to={}）", uid(4))) && line.contains(&format!("--room {ROOM} --reply-to {}", uid(4))) && !line.contains("--to "), "{line}");
+    }
+}
+
+#[tokio::test]
+async fn _9414_沒載入外掛的視窗_守則裡的寄信指令也用這個房間() {
+    let h = waiting(1).await;
+    let said = h.said();
+    let text = said.iter().find(|t| t.contains(&uid(1))).unwrap_or_else(|| panic!("沒有轉交：{said:?}"));
+    assert!(text.contains(ROOM) && !text.contains("--to "), "{text}");
+}

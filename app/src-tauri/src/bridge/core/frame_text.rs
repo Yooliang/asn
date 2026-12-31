@@ -68,7 +68,7 @@ impl Core {
         }
     }
 
-    fn around(&mut self, said: &Said, acts: &[&str], own_rules: Vec<String>) -> (Around, Shown) {
+    fn around(&mut self, said: &Said, acts: &[&str], own_rules: Vec<String>, pair: Option<&str>) -> (Around, Shown) {
         let sid = self.window(said.to).and_then(|w| w.session_id.clone());
         let compacted = sid.as_deref().and_then(compact::count_of).unwrap_or(0);
         let ledger = self.ledger_on();
@@ -90,7 +90,7 @@ impl Core {
             rules.clear();
         } else if runs_commands(said.engine) {
             rules.push(cli_rule(ledger, plugin));
-            rules.extend((!plugin).then(|| mail::send_how(None)));
+            rules.extend((!plugin).then(|| mail::send_how(pair)));
         }
         let note = note.map(|(given, text)| {
             rules.push(text);
@@ -108,7 +108,7 @@ impl Core {
         if m.voice && !acts.contains(&"voice") {
             acts.push("voice");
         }
-        let (around, shown) = self.around(&said, &acts, vec![]);
+        let (around, shown) = self.around(&said, &acts, vec![], m.pair_room());
         Shown { text: frame_write::mail_block(m, said.engine, said.plugin, around), ..shown }
     }
 
@@ -124,7 +124,7 @@ impl Core {
             own.push(if card.is_none() { rooms::ACP_ROOM_NOTE } else { rooms::ACP_CARD_NOTE }.to_string());
         }
         said.notes.splice(0..0, rooms::from_note_line(msg).map(|l| l.replace(word("rules", "from_note_old"), word("rules", "from_note"))).into_iter().chain(card));
-        let (around, shown) = self.around(&said, &acts, own);
+        let (around, shown) = self.around(&said, &acts, own, None);
         Shown { text: frame_write::room_block(group, said.id, msg, waited_ms, around), ..shown }
     }
 

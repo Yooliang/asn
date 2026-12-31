@@ -5,7 +5,7 @@ mod reply;
 pub mod tips;
 pub use marks::{escape_body, without_marks};
 pub(in crate::bridge) use reply::send_how;
-pub use reply::{reply_cmd, reply_line_for, responsive_note_with, tips_block};
+pub use reply::{reply_cmd, reply_line_for, reply_room_cmd, reply_room_how, responsive_note_with, tips_block};
 #[cfg(test)]
 pub use reply::{reply_line, responsive_note_for};
 
@@ -95,6 +95,10 @@ impl Mail {
     /// 內文開頭是舊版的 `[收發室]` 標記（只對截止時間前的信有效）
     pub fn has_legacy_notice_mark(&self) -> bool {
         crate::notice_name::has_legacy_body_prefix(&self.body, self.sent_ms)
+    }
+
+    pub fn pair_room(&self) -> Option<&str> {
+        self.place.as_ref().map(|(room, _)| room.as_str()).filter(|r| crate::relay::valid_pair_room(r))
     }
 
     pub fn from_json(v: &Value) -> Option<Mail> {
@@ -256,12 +260,12 @@ pub fn preamble_tips(m: &Mail, engine_id: &str, late: Option<u64>, auth: bool, p
             out.push('\n');
         }
         if tips.is_none() {
-            out += &responsive_note_with(engine_id, plugin, None);
+            out += &responsive_note_with(engine_id, plugin, m.pair_room());
             out.push('\n');
         }
     }
     if let Some(section) = tips {
-        out += &tips_block(section, engine_id, plugin, None);
+        out += &tips_block(section, engine_id, plugin, m.pair_room());
     }
     out
 }
