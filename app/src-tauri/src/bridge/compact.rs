@@ -299,7 +299,6 @@ pub struct Win {
     pub name: String,
     /// 已壓縮次數（開窗之後）；輪數＝count＋1
     pub count: u32,
-    /// 這個視窗可能用自訂的 CLAUDE_CONFIG_DIR（別的設定資料夾、可能別的帳號）：這台目前登入帳號的額度不能代表它，一律當讀不到
     pub custom_config: bool,
     pub context: Option<Ctx>,
     pub last_compact_ms: u64,
