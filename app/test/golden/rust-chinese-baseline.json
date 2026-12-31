@@ -10,7 +10,7 @@
     "app/src-tauri/src/accounts/acct_remote/build.rs": 2,
     "app/src-tauri/src/accounts/acct_remote/incoming.rs": 3,
     "app/src-tauri/src/accounts/acct_remote/machine.rs": 2,
-    "app/src-tauri/src/accounts/acct_remote/reporting.rs": 12,
+    "app/src-tauri/src/accounts/acct_remote/reporting.rs": 11,
     "app/src-tauri/src/accounts/acct_remote/trust.rs": 7,
     "app/src-tauri/src/accounts/auth.rs": 20,
     "app/src-tauri/src/accounts/auth/pkce_loopback.rs": 12,
