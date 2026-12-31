@@ -39,6 +39,12 @@ fn read_record(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
+pub(crate) fn subagents_of(dir: &Path, sid: &str) -> Option<Vec<(String, String)>> {
+    let v = read_record(&dir.join(format!("{sid}.json")))?;
+    let text = |t: &Value, k: &str| t[k].as_str().unwrap_or_default().to_string();
+    Some(v["subagents"].as_array()?.iter().map(|t| (text(t, "id"), text(t, "name"))).collect())
+}
+
 fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bool) -> Option<Window> {
     let v = read_record(path)?;
     if v.get("sessionId").and_then(Value::as_str) != Some(stem) || v.get("engine").and_then(Value::as_str) != Some("pi") {

@@ -393,7 +393,8 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn info(&self, key: &WorkerKey) -> Option<Value> {
-        let s = self.find(key)?.snapshot();
+        let found = self.find(key)?;
+        let s = found.snapshot();
         let model = Some(s.model.trim()).filter(|m| !m.is_empty());
         let [r, w, e, n] = s.permissions;
         Some(json!({
@@ -409,6 +410,7 @@ impl AcpAdmin for AcpAdminImpl {
             "has_session": s.has_session,
             "load_session": s.load_session,
             "compactions": s.compactions,
+            "not_running_why": found.down_reply(),
         }))
     }
 
