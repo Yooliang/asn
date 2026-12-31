@@ -127,3 +127,11 @@ test('#6998 只換思考強度也送得出去；沒記下來要說', async () =>
   assert.equal(await said({ kind: 'acp', effort: 'low', effort_saved: true }), '已切換思考強度。')
   assert.equal(await said({ kind: 'acp', effort: 'low', effort_saved: false }), '已切換思考強度，但沒能記下來，開新對話後會回到預設的那一檔。')
 })
+
+test('#6998 那台一直不回：等一下就先列模型，不讓人乾等三分鐘，也不再一直問', async () => {
+  let asked = 0, stop = null
+  const run = (api, f, op, input, { cancelled }) => { asked++; stop = cancelled; return new Promise(() => {}) }
+  const st = await createGrokSwitcher({ api: local([ok]), selfNode: 'P', run, infoWaitMs: 20 }).query(friend)
+  assert.deepEqual([st.state, st.choices.models.length, asked, stop()], ['ready', MODELS.length, 1, true])
+  assert.match(st.reason, /讀不到這位夥伴現在的設定/)
+})

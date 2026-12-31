@@ -5,6 +5,7 @@ import { ACP_MODEL_HINT, ACP_MODEL_RE } from '../partner/partner-ops.mjs'
 import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
 
 const EFFORT_RE = /^[a-z]{1,16}$/
+const INFO_WAIT_MS = 12000
 const levelsOf = raw => (Array.isArray(raw) ? raw : []).filter(id => typeof id === 'string' && EFFORT_RE.test(id)).map(id => ({ id, label: effortLabel(id) }))
 const typeIn = note => ({ note, placeholder: t('model.grok_example'), problem: v => (ACP_MODEL_RE.test(v) ? '' : ACP_MODEL_HINT) })
 
@@ -25,15 +26,23 @@ export function grokChoices(list, current, info = null) {
 
 export const createWorkerSwitcher = () => createTypedSwitcher({ choicesOf: workerChoices, typeIn: typeIn(t('model.worker_type_in')) })
 
-export function createGrokSwitcher({ api, selfNode, run = runPartnerOp }) {
+function infoWithin(ms, ask) {
+  return new Promise(done => {
+    let late = false
+    const timer = setTimeout(() => { late = true; console.info('[ASN] grok settings not answered in time'); done(null) }, ms)
+    void ask(() => late).then(v => (v?.phase === 'done' ? v.result : null), e => { console.info('[ASN] grok settings unreadable', e?.message ?? e); return null })
+      .then(v => { clearTimeout(timer); done(v) })
+  })
+}
+
+export function createGrokSwitcher({ api, selfNode, run = runPartnerOp, infoWaitMs = INFO_WAIT_MS }) {
   const lists = createListSwitcher({ api, selfNode, vendor: 'grok', choicesOf: grokChoices, typeIn: typeIn(t('model.grok_type_in')) })
   return {
     async query(friend, o = {}) {
-      const [st, told] = await Promise.all([
+      const [st, info] = await Promise.all([
         lists.query(friend, o),
-        run(api, friend, 'info', {}, { cancelled: () => o.signal?.aborted === true }),
+        infoWithin(infoWaitMs, late => run(api, friend, 'info', {}, { cancelled: () => late() || o.signal?.aborted === true })),
       ])
-      const info = told?.phase === 'done' ? told.result : null
       if (!st?.choices) return st
       const { typed } = st.choices, choices = grokChoices(st.choices.models, friend.model, info)
       return { ...st, reason: st.reason || (info ? '' : t('model.grok_unread')), choices: { ...choices, ...(typed ? { typed } : {}) } }
