@@ -36,7 +36,7 @@ async fn _9413_正在忙_等它做完就交_不用等人叫() {
     assert_eq!(h.said().len(), 1, "一次只交一封");
     worker_ok(&mut h.core, &uid(1), T0 + 2).await;
     h.core.on_worker_line(res("SENT"), T0 + 3).await;
-    h.core.tick(T0 + 60_000).await;
+    h.core.pull("test", T0 + 4).await;
     assert!(h.said().last().unwrap().contains("請把交接寫到 X"), "{:?}", h.said());
 }
 
@@ -134,4 +134,24 @@ async fn _9413_提醒卡住的夥伴_在本機交_用收發室的名字() {
     h.core.hand_local_mail(T0 + 1).await;
     let said = h.said();
     assert!(said.len() == 1 && said[0].contains("T-收發室") && h.fr.sent().is_empty(), "{said:?}");
+}
+
+#[tokio::test]
+async fn _9413_一交代就叫醒橋_不用等下一次巡檢() {
+    let H { mut core, sink, fr, work, .. } = harness(&[("T-乙", "idle")]).await;
+    (core.cfg.poll_ms, core.cfg.roster_ms, core.cfg.tick_ms) = (3_600_000, 3_600_000, 3_600_000);
+    let env = SystemOpsEnv { data_dir: work.path().into(), relay: core.relay.clone(), local_mail: core.local_mail() };
+    let ((_lines, lrx), (_events, erx)) = (mpsc::unbounded_channel(), mpsc::unbounded_channel());
+    let task = tokio::spawn(super::super::run_loop(core, lrx, None, erx, Arc::default(), Arc::default(), Arc::default(), Arc::default()));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    env.tell("T-乙", "請把交接寫到 X").unwrap();
+    for _ in 0..100 {
+        if !sink.said.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    task.abort();
+    let said = sink.said.lock().unwrap().clone();
+    assert!(said.len() == 1 && said[0].contains("請把交接寫到 X") && fr.sent().is_empty(), "{said:?}");
 }
