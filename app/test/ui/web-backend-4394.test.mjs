@@ -393,3 +393,11 @@ test('#4394 指令名單：打後台的、自訂的與本機的合起來就是�
   for (const c of ['relay_list', 'relay_send', 'relay_room_read', 'relay_group', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases', 'open_link']) assert.ok(WEB_SUPPORTED_COMMANDS.includes(c), c)
   for (const c of ['relay_set_avatar', 'relay_attachment_reveal', 'relay_launch']) assert.ok(!WEB_SUPPORTED_COMMANDS.includes(c), c)
 })
+
+test('#2040 網頁讀固定提醒：網址帶的是 partner=夥伴代號，只有這一個欄位', async () => {
+  const r = rig({ replies: { partner_note: { json: {} } } })
+  await r.host.invoke('android_partner_note', { partnerId: 'p_0123456789abcdef0123' }).catch(() => {})
+  const sent = r.calls.find(c => c.action === 'partner_note')
+  const query = [...new URL(sent.url).searchParams].filter(([k]) => k !== 'action')
+  assert.deepEqual(query, [['partner', 'p_0123456789abcdef0123']])
+})

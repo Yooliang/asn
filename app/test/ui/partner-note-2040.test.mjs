@@ -83,6 +83,25 @@ test('#2040 讀不到：講原因、給「再試一次」，再試成功就換�
   } finally { m.unmount() }
 })
 
+test('#2040 連按「再試一次」：先問的比較晚回來，也不會蓋掉後問到的內容', async () => {
+  const waiting = []
+  const slow = { partnerNote: () => new Promise((ok, no) => waiting.push({ ok, no })) }
+  const m = mountComponent(AsnPartnerNote, { friend: F(), api: slow, layout: 'stack' })
+  try {
+    waiting[0].no(new Error('partner_note HTTP 500'))
+    await settle(m)
+    const again = [...drawer(m).querySelectorAll('button')].find(b => b.textContent.trim() === '再試一次')
+    again.dispatchEvent(new m.document.defaultView.Event('click'))
+    again.dispatchEvent(new m.document.defaultView.Event('click'))
+    assert.equal(waiting.length, 3)
+    waiting[2].ok({ partner_id: PID, note: '新的', note_at: AT })
+    await settle(m)
+    waiting[1].ok({ partner_id: PID, note: '舊的', note_at: AT })
+    await settle(m)
+    assert.equal(drawer(m).querySelector('.partner-note').textContent, '新的')
+  } finally { m.unmount() }
+})
+
 test('#2040 讀取結果：名單上沒有這位、後台還沒更新、回的是別人的，三種各有說法，都不會當成「還沒寫」', async () => {
   const why = async reply => { const v = await readPartnerNote(api(reply), PID); assert.equal(v.state, 'failed'); return v.why }
   assert.equal(await why(new Error('partner_note HTTP 404 partner_not_found')), UNKNOWN_PARTNER_PLAIN)
@@ -99,4 +118,5 @@ test('#2040 接線：名單頁與聊天窗都把「固定提醒」接到這個�
   assert.match(read('pages/list/buddy-menu.mjs'), /it\.key === NOTE_KEY\) \{ Object\.assign\(noteDlg, \{ open: true, friend: f \}\); return \}/)
   assert.match(read('lib/chat/actionbar.mjs'), /op === NOTE_KEY\) \{ noteOpen\.value = true; return \}/)
   assert.match(read('lib/chat/actionbar.mjs'), /<asn-partner-note v-if="noteOpen"/)
+  assert.match(read('lib/chat/actionbar.mjs'), /watch\(\(\) => props\.friend\?\.id, \(\) => \{[^\n]*noteOpen\.value = false;/, '聊天窗換到另一位就收掉，不留著上一位的內容')
 })
