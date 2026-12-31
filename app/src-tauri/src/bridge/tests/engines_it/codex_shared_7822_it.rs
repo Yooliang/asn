@@ -44,6 +44,8 @@ async fn _7822_對話是背景服務鎖著的_從開著的視窗裡找出那一�
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let got = seen();
+    let mut named: Vec<(String, u32)> = h.set.open_windows().into_iter().filter(|w| Path::new(&w.cwd) == cwd).map(|w| (w.name, w.pid)).collect();
+    named.sort();
     drop(held);
     for w in &mut windows {
         drop(w.stdin.take());
@@ -51,5 +53,6 @@ async fn _7822_對話是背景服務鎖著的_從開著的視窗裡找出那一�
     }
     assert_eq!(h.set.service_pids(), [std::process::id()]);
     assert_eq!(before, [0u32; 0], "對話不是背景服務鎖著的，就不去對視窗");
+    assert_eq!(named, [("小新".to_string(), windows[0].id()), ("小舊".to_string(), windows[1].id())]);
     assert_eq!(got, want, "另一個資料夾的、還沒取名的視窗不算");
 }
