@@ -1,0 +1,7 @@
+{
+  "reason": "#594 別台電腦的授權分頁也多一塊 pi 登入，這兩個情境是這次新加的，改之前別台沒有這一塊。",
+  "scenarios": [
+    "list-pi-logins-away-narrow",
+    "list-pi-logins-away-phone"
+  ]
+}

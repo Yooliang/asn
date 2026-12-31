@@ -1,9 +1,7 @@
 import { t } from '../i18n/t.mjs'
 import { EFFORTS } from './model-choices.mjs'
-import { createModelLoader } from './local-models.mjs'
-import { machinesByNode } from '../mobile/mobile-launch.mjs'
+import { createListSwitcher } from './model-list.mjs'
 
-const VENDOR = 'gemini'
 const CODE_TAIL = /^(.+)-(low|medium|high|xhigh|max)$/
 const NAME_TAIL = /^(.+?)\s*\((low|medium|high|xhigh|max)\)$/i
 
@@ -35,24 +33,4 @@ export function geminiChoices(list, current) {
   return { models, now: { model, version: '', effort: level?.effort ?? '', name: model ? '' : code }, effect: t('model.gemini_effect'), busy: '' }
 }
 
-export function createGeminiSwitcher({ api, selfNode, loader = createModelLoader }) {
-  return {
-    query(friend, { signal, force = false } = {}) {
-      const where = friend.node === selfNode && typeof api.agentModels === 'function' ? 'local' : 'remote'
-      const fetch = where === 'local' ? a => api.agentModels(a) : async () => machinesByNode(await api.launchers())[friend.node]?.launcher ?? null
-      return new Promise(done => {
-        const lists = loader({
-          fetch, where, vendorLabel: () => 'Gemini',
-          onChange(_vendor, view) {
-            if (view.loading || view.state === 'pending') return
-            if (!view.models.length) done({ state: 'none', reason: view.note, choices: null })
-            else done({ state: 'ready', reason: view.note, choices: geminiChoices(view.models, friend.model) })
-          },
-        })
-        signal?.addEventListener('abort', () => { lists.reset(); done(null) }, { once: true })
-        void lists.load(VENDOR, { force })
-      })
-    },
-    request: ({ model = '' }) => ({ op: 'model', input: { model } }),
-  }
-}
+export const createGeminiSwitcher = o => createListSwitcher({ ...o, vendor: 'gemini', choicesOf: geminiChoices })
