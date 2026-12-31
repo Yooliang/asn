@@ -31,8 +31,11 @@ fn checked_at() -> String {
 
 fn row(def: &catalog::ToolDef) -> ToolDetectRow {
     let binary_found = binary_on_path(&def.binary);
-    // 只有寫好「驗過再執行」流程的工具、而且在 Windows 上，才算能由 ASN 安裝（#933：不執行下載來的腳本）
-    let install_available = def.install == InstallKind::Verified && cfg!(windows);
+    let install_available = match def.install {
+        InstallKind::Verified => cfg!(windows),
+        InstallKind::Npm => crate::agent_setup::npm_install::ready(),
+        InstallKind::Manual => false,
+    };
     let login_available = binary_found && !def.login_argv.is_empty();
     ToolDetectRow {
         id: def.id.clone(),

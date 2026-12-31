@@ -232,7 +232,7 @@ fn clean_stale(dir: &Path, prefix: &str) {
     }
 }
 
-fn remove_with_retry(path: &Path) {
+pub(super) fn remove_with_retry(path: &Path) {
     for _ in 0..10 {
         if !path.exists() || std::fs::remove_file(path).is_ok() {
             return;
