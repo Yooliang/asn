@@ -205,7 +205,6 @@ import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
 import { bindNarrowBoxBack, bindNarrowClaimBack, bindNarrowGroupBack, bindTaskMgrBack } from './narrow-claim-back.mjs'
-import { createSheetHold } from '../../lib/mobile/sheet-back.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { useAddPick } from './use-add-pick.mjs'
 import { usePlusMenu } from './use-plus-menu.mjs'
@@ -338,8 +337,7 @@ const app = createApp({
     bindNarrowBoxBack('launch-notice', { state: launchNotice, hide: closeLaunchNotice }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowBoxBack('project-dlg', { state: projectDlg, hide: closeProjectDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowBoxBack('device-acct', { state: { get open() { return deviceAcct.node !== '' } }, hide: closeDeviceAcct }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
-    const takeoverHold = bindTaskMgrBack({ taskMgr, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
-    const forgetHold = createSheetHold({ record: 'forget-device', nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    const dialogHolds = bindTaskMgrBack({ taskMgr, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     const wideCloudKey = isPhone ? has => narrowLeave.setKey(has, () => { void cloudClaim.add.leave() }) : null
     const newKey = () => Boolean(cloudClaim.add.state.secret)
     const keepKey = createKeyAcrossLayouts({
@@ -667,7 +665,7 @@ const app = createApp({
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, PROJECT_MOVE_LABEL, PROJECT_NEW_LABEL, openProjectAdd, isProjectChat, closeProjectDlg, closeProjectMenu, pickProjectMenu, projectDlg, projectMenu, projectMenuItems, submitProjectDlg, buddyMenuProject, roomMenuProject,
       buddyMenuView, buddyWhyOf, modelPick, modelSwitcher, closeModelPick, onModelRecord, onModelRun,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      forgetHold, takeoverHold, narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
+      dialogHolds, narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
       phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plus, narrowHead, narrowHeadSub,
     }
   },

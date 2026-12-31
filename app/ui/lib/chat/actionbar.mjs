@@ -376,7 +376,7 @@ export const ActionBar = {
     skin: { type: String, default: '' },
     showBack: { type: Boolean, default: false },
     phone: { type: Boolean, default: false },
-    layout: { type: String, default: 'split' }, takeoverHold: { type: Function, default: null },
+    layout: { type: String, default: 'split' }, dialogHolds: { type: Object, default: null },
     term: { type: Object, default: null },
     screen: { type: Object, default: null },
     network: { type: Object, default: null },
@@ -411,11 +411,15 @@ export const ActionBar = {
     const takeover = createTakeoverLook({ api: props.api, friend: () => props.friend, selfNode: () => props.selfNode, active: () => props.active })
     const takeoverDlg = reactive({ open: false, friendId: '', partnerId: '', name: '' })
     let takeoverHeld = null
-    watch(() => takeoverDlg.open, on => { if (on) takeoverHeld = props.takeoverHold?.(() => { if (takeoverDlg.busy) return false; takeoverDlg.open = false; return true }) ?? null; else { takeoverHeld?.(); takeoverHeld = null } })
-    onBeforeUnmount(() => takeoverHeld?.())
+    watch(() => takeoverDlg.open, on => { if (on) takeoverHeld = props.dialogHolds?.takeover(() => { if (takeoverDlg.busy) return false; takeoverDlg.open = false; return true }) ?? null; else { takeoverHeld?.(); takeoverHeld = null } })
+    let opHeld = null
+    watch(() => opDlg.open, on => { if (on) opHeld = props.dialogHolds?.partnerOp(() => { opDlg.open = false; return true }) ?? null; else { opHeld?.(); opHeld = null } })
+    let modelHeld = null
+    watch(() => modelPick.open, on => { if (on) modelHeld = props.dialogHolds?.modelPick(() => { if (modelPick.busy) return false; modelPick.open = false; return true }) ?? null; else { modelHeld?.(); modelHeld = null } })
+    onBeforeUnmount(() => { takeoverHeld?.(); opHeld?.(); modelHeld?.() })
     function openTakeover() {
       if (!slot.value.window.ok) { void takeover.refresh(); return }
-      Object.assign(takeoverDlg, { open: true, friendId: props.friend.id, partnerId: props.friend.partnerId, name: name.value })
+      Object.assign(takeoverDlg, { open: true, busy: false, friendId: props.friend.id, partnerId: props.friend.partnerId, name: name.value })
     }
     function onTakenOver(r) {
       emit('op-record', { friendId: takeoverDlg.friendId, op: 'takeover', text: r.text, tone: 'ok', key: 'op', look: 'event' })

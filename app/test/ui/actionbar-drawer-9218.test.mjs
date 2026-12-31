@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { TakeoverDialog } from '../../ui/lib/partner/takeover.mjs'
+import { rig, settle as rigSettle } from '../helpers/narrow-sheet-rig.mjs'
+const { bindTaskMgrBack } = await import('../../ui/pages/list/narrow-claim-back.mjs')
 
 const PID = 'p_0123456789abcdef0123'
 const read = p => readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
@@ -67,14 +69,19 @@ test('#9218 接線：對話標頭三個框照窄版判定、設定頁兩個框�
   const list = read('pages/list/list.js')
   assert.match(list, /bindTaskMgrBack\(\{ taskMgr,/, '名單頁要把工作管理兩個抽屜的返回登記接上')
   const taskMgrBack = read('pages/list/narrow-claim-back.mjs')
-  assert.match(taskMgrBack, /bindNarrowBoxBack\('takeover'/, '接手抽屜的系統返回鍵要接 bindSheetBack')
+  assert.match(taskMgrBack, /createBoxHold\('takeover', sheetNav\)/, '接手抽屜的系統返回鍵要接 bindSheetBack')
+  assert.match(taskMgrBack, /createBoxHold\('head-partner-op', sheetNav\)/, '標頭夥伴選單抽屜要有自己的返回記錄，不跟名單層 partner-op 撞名')
+  assert.match(taskMgrBack, /createBoxHold\('head-model-pick', sheetNav\)/, '標頭切換模型抽屜要有自己的返回記錄，不跟名單層 model-pick 撞名')
   assert.match(taskMgrBack, /bindNarrowBoxBack\('tm-confirm'/, '工作管理確認抽屜的系統返回鍵要接 bindSheetBack')
-  assert.equal(html.split(':takeover-hold="takeoverHold"').length - 1, 3, '設定頁、對話區、終端標頭三入口都要傳接手返回登記')
-  assert.match(bar, /watch\(\(\) => takeoverDlg\.open, on => \{ if \(on\) takeoverHeld = props\.takeoverHold/, '對話標頭開的接手框也要登記返回記錄')
+  assert.equal(html.split(':dialog-holds="dialogHolds"').length - 1, 4, '窄版設定頁、寬版設定面板、對話區、終端標頭四入口都要傳返回登記')
+  assert.match(bar, /watch\(\(\) => takeoverDlg\.open, on => \{ if \(on\) takeoverHeld = props\.dialogHolds\?\.takeover\(/, '對話標頭開的接手框也要登記返回記錄')
+  assert.match(bar, /watch\(\(\) => opDlg\.open, on => \{ if \(on\) opHeld = props\.dialogHolds\?\.partnerOp\(\(\) => \{ opDlg\.open = false; return true \}\)/, '標頭夥伴選單每一項也要登記返回鍵，改名打字後按返回收得掉')
+  assert.match(bar, /watch\(\(\) => modelPick\.open, on => \{ if \(on\) modelHeld = props\.dialogHolds\?\.modelPick\(\(\) => \{ if \(modelPick\.busy\) return false; modelPick\.open = false; return true \}\)/, '標頭切換模型也要登記返回鍵，進行中不收')
+  assert.match(bar, /Object\.assign\(takeoverDlg, \{ open: true, busy: false,/, '重開接手框要重置忙碌，不然返回鍵會被上一輪的 busy 擋住')
   assert.match(bar, /if \(takeoverDlg\.busy\) return false/, '接手進行中返回鍵不收')
   assert.match(bar, /@busy="takeoverDlg\.busy = \$event"/)
-  assert.match(bar, /onBeforeUnmount\(\(\) => takeoverHeld\?\.\(\)\)/, '標頭卸載要釋放返回記錄')
-  assert.match(settings, /watch\(\(\) => Boolean\(props\.st\.taskMgr\?\.takeover\), on => \{ if \(on\) takeoverHeld = props\.takeoverHold/, '設定頁開的接手框也要登記返回記錄')
+  assert.match(bar, /onBeforeUnmount\(\(\) => \{ takeoverHeld\?\.\(\); opHeld\?\.\(\); modelHeld\?\.\(\) \}\)/, '標頭卸載要釋放三個返回記錄')
+  assert.match(settings, /watch\(\(\) => Boolean\(props\.st\.taskMgr\?\.takeover\), on => \{ if \(on\) takeoverHeld = props\.dialogHolds\?\.takeover\(/, '設定頁開的接手框也要登記返回記錄')
   assert.match(settings, /if \(takeoverBusy\) return false/, '設定頁接手進行中返回鍵不收')
   assert.match(settings, /@busy="setTakeoverBusy"/)
   assert.match(settings, /onBeforeUnmount\(\(\) => takeoverHeld\?\.\(\)\)/, '設定面板卸載要釋放返回記錄')
@@ -92,4 +99,32 @@ test('#9218 接手進行中會往外講忙碌，返回鍵那邊才知道不能�
     await settle(m)
     assert.deepEqual(m.emitted('busy'), [[true], [false]])
   } finally { m.unmount() }
+})
+
+test('#9218 標頭三框返回鍵行為：夥伴選單與切換模型按返回收得掉，模型進行中不收、記錄補回', async () => {
+  const t = rig()
+  try {
+    const holds = bindTaskMgrBack({ taskMgr: { state: { confirm: null }, cancel() {} }, sheetNav: t.sheetNav })
+    t.back.enter()
+    const op = { open: true }
+    const releaseOp = holds.partnerOp(() => { op.open = false; return true })
+    await rigSettle()
+    assert.equal(t.nav.sheet, 'head-partner-op', '開夥伴選單抽屜多一筆自己的返回記錄')
+    t.press()
+    await rigSettle()
+    assert.deepEqual([op.open, t.nav.sheet], [false, ''], '按返回只收抽屜、人還在對話')
+    releaseOp()
+    const model = { open: true, busy: true }
+    const releaseModel = holds.modelPick(() => { if (model.busy) return false; model.open = false; return true })
+    await rigSettle()
+    assert.equal(t.nav.sheet, 'head-model-pick')
+    t.press()
+    await rigSettle()
+    assert.deepEqual([model.open, t.nav.sheet], [true, 'head-model-pick'], '切換進行中按返回不收，記錄補回去')
+    model.busy = false
+    t.press()
+    await rigSettle()
+    assert.deepEqual([model.open, t.nav.sheet], [false, ''], '不忙了按返回收得掉')
+    releaseModel()
+  } finally { t.end() }
 })
