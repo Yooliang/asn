@@ -243,6 +243,7 @@ struct St {
     pending: Option<Arc<dyn Driver>>,
     handover: Option<String>,
     start_error: String,
+    start_seq: u64,
     model: String,
     auth_retry_at: u64,
     net_retried: HashSet<MailId>,
@@ -322,6 +323,7 @@ impl Worker {
                 pending: None,
                 handover: intro,
                 start_error: String::new(),
+                start_seq: 0,
                 model: i.cfg.model.clone(),
                 auth_retry_at: 0,
                 net_retried: HashSet::new(),
@@ -366,26 +368,6 @@ impl Worker {
     }
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
-    }
-    pub fn background(&self) -> Vec<super::acp_aside::Work> {
-        let driver = self.st.lock().unwrap().driver.clone();
-        driver.map(|d| d.background()).unwrap_or_default()
-    }
-    pub fn spent(&self) -> Option<(String, Spent)> {
-        let talk = self.session_id();
-        let driver = self.st.lock().unwrap().driver.clone();
-        if let Some(n) = driver.filter(|d| !talk.is_empty() && d.session_id() == talk).and_then(|d| d.take_spent()) {
-            self.i.store.spend(&self.i.cfg, &talk, n);
-        }
-        self.i.store.spent(&self.i.cfg)
-    }
-    pub fn flush_compactions(&self, driver: &Arc<dyn Driver>) {
-        let id = driver.session_id();
-        if !id.is_empty() {
-            if let Some(n) = driver.compactions() {
-                self.i.store.set_compactions(&self.i.cfg, &id, n);
-            }
-        }
     }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
@@ -667,10 +649,15 @@ impl Worker {
     }
     fn warm(self: &Arc<Self>) {
         let me = self.clone();
+        let seq = {
+            let mut s = self.st.lock().unwrap();
+            s.start_error.clear();
+            s.start_seq += 1;
+            s.start_seq
+        };
         crate::rt::spawn(async move {
             match me.ensure_driver(me.base_full()).await {
                 Ok(_) => {
-                    me.st.lock().unwrap().start_error.clear();
                     if me.st.lock().unwrap().health == Health::Unavailable {
                         me.set_health(Health::Ok, "");
                     }
@@ -678,7 +665,13 @@ impl Worker {
                 Err(e) if e.code == "stopped" => {}
                 Err(e) => {
                     let e = me.apply_failure(e, None);
-                    me.st.lock().unwrap().start_error = e.message;
+                    let mut s = me.st.lock().unwrap();
+                    if s.start_seq == seq {
+                        s.start_error = e.message;
+                    } else if s.health == Health::Unavailable && s.driver.as_ref().is_some_and(|d| d.alive()) {
+                        drop(s);
+                        me.set_health(Health::Ok, "");
+                    }
                 }
             }
         });
@@ -778,6 +771,7 @@ mod halt;
 pub mod handoff;
 mod perm_guard;
 mod aside;
+mod driver_says;
 pub use self::aside::{stopped_text, OLD_TIMER};
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};

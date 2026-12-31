@@ -40,6 +40,10 @@ impl LedgerMail {
         LedgerMail { rooms: LedgerRooms::at(home), titles: HashMap::new(), slips: HashMap::new(), cut: HashMap::new(), owed: HashMap::new(), places: HashMap::new(), replied: Default::default(), not_found: Default::default(), more_coming: false, undone_unsaved: None }
     }
 
+    pub(super) fn cut_times(&mut self) -> impl Iterator<Item = &mut u64> {
+        self.cut.values_mut()
+    }
+
     fn off(&mut self) {
         self.slips.clear();
         self.places.clear();

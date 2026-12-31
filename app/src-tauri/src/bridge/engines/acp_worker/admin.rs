@@ -242,7 +242,6 @@ impl Worker {
 
     pub fn admin_restart(self: &Arc<Self>) -> Result<u32, String> {
         let (pid, d) = self.take_driver_for_admin()?;
-        self.st.lock().unwrap().start_error.clear();
         if let Some(d) = d {
             d.stop();
         }
