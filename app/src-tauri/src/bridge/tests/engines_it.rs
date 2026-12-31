@@ -1783,6 +1783,7 @@ async fn acp_移除_名冊裡的工作者_結束程序_刪名冊與記下的模�
     set_model_blocking(&admin, &name, "grok-4.6").await.unwrap();
     let key = adopted_key(&h);
     assert_eq!(recorded_models(&h)["models"][&key], json!("grok-4.6"));
+    engines::acp_missed::note(h.work.path(), &engines::acp_config::WorkerKey::new(&key).unwrap(), "grok-9").unwrap();
     let r = remove_blocking(&admin, &name).await.unwrap();
     assert_eq!((r["pid"].as_u64(), r["removed"].clone()), (Some(pid), json!(true)));
     for _ in 0..100 {
@@ -1797,6 +1798,7 @@ async fn acp_移除_名冊裡的工作者_結束程序_刪名冊與記下的模�
     assert!(h.set.windows().iter().all(|w| w.name != name), "名單上看不到");
     assert!(engines::acp_admin::read_adopted(&h.work.path().join("acp-adopted.json")).is_empty(), "接手名冊刪掉了");
     assert!(recorded_models(&h)["models"].get(&key).is_none(), "記下的模型刪掉了");
+    assert_eq!(read_json(&h, engines::acp_missed::MISSED_FILE)["missed"], json!([]), "型號沒起來的記錄也刪掉了");
     assert_eq!(std::fs::read_to_string(cwd.join("筆記.md")).unwrap(), "留著", "工作資料夾的檔案留著");
     assert!(h.set.windows().iter().any(|w| w.name == "Grok"), "其他工作者不動");
     let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
