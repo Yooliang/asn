@@ -27,9 +27,10 @@ export function makeAsnCli({ spawn = spawnSync, env = process.env, platform = pr
   }
 }
 
-/** 失敗訊息：結束碼＋stderr 前 300 字（沒有 stderr 就只有結束碼） */
+/** 失敗訊息：結束碼＋去掉開頭提示行後的 stderr 前 300 字（沒有 stderr 就只有結束碼） */
+const NOTICE_LINES = ['後台網址存的是舊預設值']
 export const asnCliFail = r => {
-  const err = String(r?.stderr ?? '').trim()
+  const err = String(r?.stderr ?? '').split(/\r?\n/).filter(line => !NOTICE_LINES.some(n => line.includes(n))).join('\n').trim()
   return `結束碼 ${r?.status}${err ? `：${err.slice(0, 300)}` : ''}`
 }
 
