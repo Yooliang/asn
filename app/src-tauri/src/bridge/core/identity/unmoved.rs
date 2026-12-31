@@ -132,3 +132,23 @@ impl Unmoved {
         self.save(&left);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn _8941_記太多就放掉最早的_最多兩百筆_放掉的寫進記錄() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = Arc::new(BridgeLog::new(None));
+        let unmoved = Unmoved::load(dir.path(), log.clone());
+        let id = |tag: String| crate::bridge::known::test_id(&tag);
+        for i in 0..=MAX {
+            unmoved.begin(&[IdFile::Letters], &id(format!("舊{i}")), &id(format!("新{i}")), i as u64);
+        }
+        let left = Unmoved::load(dir.path(), log.clone());
+        let left = left.lock();
+        assert_eq!((left.len(), &left[0].from), (MAX, &id("舊1".into())));
+        assert_eq!(log.count("giving up"), 1);
+    }
+}

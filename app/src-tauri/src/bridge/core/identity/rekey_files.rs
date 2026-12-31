@@ -54,8 +54,12 @@ impl Core {
     }
 
     pub(in crate::bridge) fn test_move_id(&mut self, from: &PartnerId, to: &PartnerId) {
-        assert!(self.identity.directory.rekey(&self.identity.token, self.identity.gen, from, to));
+        self.test_change_id_only(from, to);
         self.move_to_new_ids(&[(from.clone(), to.clone())]);
+    }
+
+    pub(in crate::bridge) fn test_change_id_only(&mut self, from: &PartnerId, to: &PartnerId) {
+        assert!(self.identity.directory.rekey(&self.identity.token, self.identity.gen, from, to));
     }
 
     pub(in crate::bridge) fn test_told_to(&self, id: &str) -> Option<Option<PartnerId>> {

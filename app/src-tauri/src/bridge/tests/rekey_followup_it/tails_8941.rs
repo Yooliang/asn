@@ -197,6 +197,27 @@ fn _8941_上次搬到一半就關掉_再搬一次兩段都接上_不重複() {
 }
 
 #[test]
+fn _8941_先存好新的那份才封存舊的_封存寫不進去_信一封也不少_之後不多一份() {
+    use crate::bridge::corrlog::MAX_ENTRIES;
+    let dir = tempfile::tempdir().unwrap();
+    let corr = CorrLog::new(dir.path().to_path_buf());
+    let (old, new): (PartnerId, PartnerId) = (PID_B.parse().unwrap(), NEW_ID.parse().unwrap());
+    for i in 0..MAX_ENTRIES as u64 {
+        corr.append(&old, "T-乙", &letter(T0 + i * 1_000, "id-1", &format!("第{i:03}封"))).unwrap();
+    }
+    corr.append(&new, "T-乙", &letter(T0 + 900_000, "id-2", "換號後的信")).unwrap();
+    let wall = dir.path().join("archive");
+    std::fs::write(&wall, "擋住").unwrap();
+    assert!(corr.rekey(&old, &new, "T-乙", T0 + 1_000_000).is_err());
+    let text = std::fs::read_to_string(pid_file_of(dir.path(), NEW_ID)).unwrap();
+    assert!((0..MAX_ENTRIES).all(|i| text.contains(&format!("第{i:03}封"))) && text.contains("換號後的信"));
+    std::fs::remove_file(&wall).unwrap();
+    assert!(!corr.rekey(&old, &new, "T-乙", T0 + 1_100_000).unwrap(), "已經搬好，不用再搬");
+    corr.append(&new, "T-乙", &letter(T0 + 1_200_000, "id-3", "又一封")).unwrap();
+    assert_eq!(std::fs::read_dir(&wall).unwrap().count(), 1);
+}
+
+#[test]
 fn _8941_新的那份寫好了_舊的卻刪不掉_再搬一次不會多一份() {
     let dir = tempfile::tempdir().unwrap();
     let corr = CorrLog::new(dir.path().to_path_buf());
@@ -267,7 +288,7 @@ async fn _8941_用量還在排隊搬就又換一次編號_最後都在最新的�
     let held = usage_totals::hold_book_for_test();
     let real = m.rename(T0 + 10_000).await;
     let newest: PartnerId = NEW_ID.parse().unwrap();
-    m.core.test_move_id(&real, &newest);
+    m.core.test_change_id_only(&real, &newest);
     drop(held);
     let book = || usage_totals::load(m.data.path()).unwrap();
     soon("搬到最新的編號", || book().find(&newest, "s-now").is_some());

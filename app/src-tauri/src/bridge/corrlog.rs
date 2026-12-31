@@ -288,11 +288,18 @@ impl CorrLog {
             let not_yet = split_entries(split_header(&old).1).into_iter().filter(|e| !in_new.contains(e));
             let mut entries: Vec<String> = not_yet.chain(in_new.iter().copied()).map(|e| if e.ends_with('\n') { e.to_string() } else { format!("{e}\n") }).collect();
             entries.sort_by(|a, b| entry_stamp(a).cmp(entry_stamp(b)));
-            let text = self.rotate(&new_id, entries.concat(), now_ms)?;
-            let text = format!("{}\n\n{text}", header_line(&new_id, shown));
-            crate::settings::atomic::write(&new_file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("correspondence log {} not saved: {e}", new_file.display()))?;
+            let all = entries.concat();
+            let save = |body: &str| {
+                let text = format!("{}\n\n{body}", header_line(&new_id, shown));
+                crate::settings::atomic::write(&new_file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("correspondence log {} not saved: {e}", new_file.display()))
+            };
+            save(&all)?;
             std::fs::remove_file(&taken).or_else(|_| std::fs::write(&taken, "")).map_err(|e| format!("old correspondence log {} not removed: {e}", taken.display()))?;
             moved = true;
+            let live = self.rotate(&new_id, all.clone(), now_ms)?;
+            if live != all {
+                save(&live)?;
+            }
         }
     }
 
