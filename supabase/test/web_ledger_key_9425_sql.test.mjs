@@ -61,6 +61,7 @@ test('#9425 同一筆登入每次拿到同一把；每個瀏覽器各一把，�
   const first = await b.key(S(1), K('a'))
   assert.equal(first.key, K('a'))
   assert.deepEqual(await b.key(S(1), K('b')), first)
+  assert.deepEqual((await b.db.query(`select relrowsecurity r from pg_class where oid = 'relay.web_ledger_keys'::regclass`)).rows, [{ r: true }])
   const other = await b.key(S(2), K('c'))
   assert.equal(other.key, K('c'))
   assert.notEqual(other.id, first.id)

@@ -79,12 +79,12 @@
 | 終端／看畫面 | 有 | 有（`view/headless_view.rs`：只看得到、打得進 ASN 內建終端裡的夥伴，由遠端管理開關決定；自己在 tmux 等開的視窗拒絕） | 無 | 雲端代理沒有本機終端可看 |
 | 無頭專屬 | 無 | `asn-bridge` 命令列：`login`、`remote`（status／on／off／mobile／perm／handoff／pair／bind／fingerprint／forget-phone）、`selfcheck`；`run` 的 `--engine-only`／`--inbox`／`--respond` 三種模式（`app/src-tauri/src/headless.rs` 的 USAGE） | 無 | 沒有設定頁，遠端管理開關與配對都走這支命令列 |
 | 雲端專屬 | 無 | 無 | `kind`（`cloud-agent-node`／`cloud-agent-python`／`muse`，後台 `KINDS` 另收無頭版的 `headless`）、`update_state`（`current`／`available`／`failed`，Node／Python／Muse 範本都已會送）、輪詢範本（Python `poll.py`、Node `recv.mjs`）與看守腳本（`bash/start.sh` 啟動與看守 `recv.mjs`，Muse 轉接有 `resident.py`／`bell_poll.py`） | `kind` 與 `update_state` 隨 `asn_presence` 一起送，不另開回報 |
-| caps 能力欄位 | 見下 caps 登記表 | 見下 caps 登記表 | 以 caps 表達相容性，不另編版號 | 後台只收登記表裡的五個名字（`CAPS_KEYS`），新功能先在這張表登記，再決定 caps 欄位 |
+| caps 能力欄位 | 見下 caps 登記表 | 見下 caps 登記表 | 以 caps 表達相容性，不另編版號 | 後台只收登記表裡的名字（`CAPS_KEYS`），新功能先在這張表登記，再決定 caps 欄位 |
 | 原始碼位置 | `app/`（Rust 核心與畫面） | 同桌面核心 | `plugins/cloud-agent/`，Muse 轉接 `plugins/muse/` | 見上「原始碼位置」 |
 
-### caps 登記表（現行五個，後台 `CAPS_KEYS`）
+### caps 登記表（後台 `CAPS_KEYS`）
 
-後台只收這五個名字（`supabase/functions/_shared/asn_presence.ts` 的 `CAPS_KEYS`，值是 1–99 的整數版本）。誰會送照主線程式查證：
+後台只收 `CAPS_KEYS` 裡的名字（`supabase/functions/_shared/asn_presence.ts`，值是 1–99 的整數版本）。誰會送照主線程式查證：
 
 | caps | 誰會送 | 代表什麼 |
 | --- | --- | --- |
@@ -93,6 +93,7 @@
 | `ask_show` | 桌面版與手機版（`view/ask_show_cap.rs`：桌面恆送、手機已登入才送） | 這台能把詢問框顯示給本人看 |
 | `cloud_presence` | 雲端三種都送（Node `recv.mjs`、Python `poll.py`、Muse `asn.py` 的 `asn_presence` 都帶 `cloud_presence: 1`） | 這是雲端代理節點，版本／在線回報走雲端那條 |
 | `dm_sync` | 目前沒有用戶端在送（主線只在後台 `CAPS_KEYS` 與測試裡出現） | 後台先收的名字；要啟用先在這張表補誰會送、代表什麼，再開實作單 |
+| `codex_no_login` | 桌面版與無頭版（`launch/codex_open/own_provider.rs` 的 `tell_other_devices`） | 這台的 Codex 接自己的供應商，不用登入就能用（#9303） |
 
 ### caps 登記規則
 

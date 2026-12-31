@@ -64,11 +64,8 @@ const STUB = `
   grant usage on all sequences in schema realtime to authenticated, anon;`
 
 async function boot({ withRealtime = true, migrate = true } = {}) {
-  const db = track(new PGlite())
-  if (withRealtime) await db.exec(STUB)
-  else await db.exec('create role anon; create role authenticated;')
-  if (migrate) await db.exec(up)
-  return db
+  const steps = [withRealtime ? STUB : 'create role anon; create role authenticated;', ...(migrate ? [up] : [])]
+  return track(await PGlite.after(steps))
 }
 
 async function asRole(db, claims, topic, run) {
@@ -83,9 +80,7 @@ const seed = db => db.exec(`insert into realtime.messages(topic, extension) valu
   ('relay-bell-${TENANT}', 'broadcast'), ('tv_${NODE}', 'broadcast')`)
 
 async function world(...sqls) {
-  const db = track(new PGlite())
-  await db.exec(STUB)
-  for (const sql of sqls) await db.exec(sql)
+  const db = track(await PGlite.after([STUB, ...sqls]))
   await seed(db)
   return db
 }
