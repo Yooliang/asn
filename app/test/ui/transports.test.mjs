@@ -181,14 +181,14 @@ test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數�
     await t.termAdopt({ pid: 1 }); await t.termAdoptCandidates(); await t.termAdoptUnlock({ id: 'a' })
     await n.partnerNotices(); await n.autoResumeStatus()
     await d.deskAsk.partnerAskOffer('p', 'en'); await d.deskAsk.partnerAskChoose('p', 'h', 2)
-    await n.partnerNoticesActive();
+    await n.partnerNoticesActive(); await n.missedModels(); await n.missedModels('k1')
     assert.deepEqual(JSON.parse(JSON.stringify(calls.map(c => [c[0], c[1] ?? null]))), [
       ['partner_launch_local', { req: { name: 'x' } }],
       ['term_answer', { req: { id: 'a' } }], ['term_send', { req: { id: 'a' } }], ['term_read', { req: { id: 'a', lines: 40 } }], ['term_stop', { req: { id: 'a' } }],
       ['term_adopt', { req: { pid: 1 } }], ['term_adopt_candidates', null], ['term_adopt_unlock', { req: { id: 'a' } }],
       ['partner_notices', null], ['auto_resume_status', null],
       ['partner_ask_offer', { partnerId: 'p', lang: 'en' }], ['partner_ask_choose', { partnerId: 'p', hash: 'h', n: 2 }],
-      ['partner_notices_active', null],
+      ['partner_notices_active', null], ['missed_models', { done: null }], ['missed_models', { done: 'k1' }],
     ])
   })
   for (const g of ['localTerm', 'partnerNotice', 'deskAsk']) {
