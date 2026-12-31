@@ -35,9 +35,7 @@ const M2 = '00000000-0000-0000-0000-0000000000a2'
 const A = n => `00000000-0000-0000-0000-00000000b${String(n).padStart(3, '0')}`
 
 async function boot() {
-  const db = track(new PGlite())
-  // 表與既有 bind 函式的替身，條件與正式的 asn_relay_attach_bind 相同（未綁定、ready、未過期才綁）
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.attachments(id uuid primary key, owner_node text not null, status text not null default 'ready',
       message_id uuid, room_id text, room_seq bigint, expires_at timestamptz not null default now() + interval '1 day');
     create function public.asn_relay_attach_bind(p_node text, p_ids uuid[], p_message_id uuid, p_room text, p_seq bigint) returns jsonb language plpgsql as $$
@@ -45,8 +43,8 @@ async function boot() {
         update relay.attachments set message_id = p_message_id
           where id = any(coalesce(p_ids, array[]::uuid[])) and owner_node = p_node and status = 'ready'
             and message_id is null and room_id is null and expires_at > now();
-        get diagnostics v_n = row_count; return jsonb_build_object('bound', v_n); end $$;`)
-  await db.exec(mig)
+        get diagnostics v_n = row_count; return jsonb_build_object('bound', v_n); end $$;`, mig]
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   const add = (id, node = 'H', extra = '') => db.exec(`insert into relay.attachments(id, owner_node) values ('${id}', '${node}')${extra}`)
   const missing = async (ids, msg = M1, node = 'H') => (await q(`select public.asn_relay_attach_missing($1, $2::uuid[], $3::uuid) r`, [node, ids, msg]))[0].r
