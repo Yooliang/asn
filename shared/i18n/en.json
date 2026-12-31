@@ -538,6 +538,7 @@
   "partner.pi_old_effort": "This pi's ASN extension is too old to change the thinking effort. Update the extension, restart pi, then try again.",
   "partner.pi_switch_queued": "pi is busy. Queued: the model will switch after the current turn",
   "partner.pi_switched": "Model switched",
+  "partner.tasks_running": "{n} background tasks",
   "partner.what_effort": "Set thinking effort to {effort}",
   "partner.what_model_effort": "Switch the model to {model} with thinking effort {effort}",
   "photo.downloading": "Downloading…",

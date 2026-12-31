@@ -26,7 +26,7 @@ impl Worker {
         let c = self.compacted()?;
         let cfg = self.cfg();
         let context = self.context_usage().and_then(|(used, size)| usage_pct(used, size?)).map(|pct| Ctx { pct, at: c.read_ms });
-        let own = Some(Own { quota: own_quota(&cfg.roster_engine, crate::heartbeat::now_ms() as i64), busy: self.ready_to_hand_over().is_err() || self.still_going() });
+        let own = Some(Own { quota: own_quota(&cfg.roster_engine, crate::heartbeat::now_ms() as i64), busy: self.ready_to_hand_over().is_err() || !self.background().is_empty() });
         Some(Win { sid: self.session_id(), name: cfg.name.clone(), count: c.times, custom_config: false, context, last_compact_ms: c.last_ms, own })
     }
 }

@@ -530,6 +530,7 @@
   "partner.pi_old_effort": "這個 pi 的 ASN 擴充太舊，不能換思考強度；請更新 pi 的 ASN 擴充並重開 pi 再試",
   "partner.pi_switch_queued": "pi 正在忙，已排隊：做完這一輪就會切換模型",
   "partner.pi_switched": "已切換模型",
+  "partner.tasks_running": "背景工作 {n} 件",
   "partner.what_effort": "切換思考強度為 {effort}",
   "partner.what_model_effort": "切換模型為 {model}、思考強度為 {effort}",
   "photo.downloading": "下載中…",

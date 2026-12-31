@@ -97,6 +97,9 @@ pub trait Driver: Send + Sync {
     fn compacted(&self) -> Option<Compacted> {
         None
     }
+    fn background(&self) -> Vec<super::acp_aside::Work> {
+        vec![]
+    }
     fn compactions(&self) -> Option<u64> {
         None
     }
@@ -369,6 +372,10 @@ impl Worker {
     }
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
+    }
+    pub fn background(&self) -> Vec<super::acp_aside::Work> {
+        let driver = self.st.lock().unwrap().driver.clone();
+        driver.map(|d| d.background()).unwrap_or_default()
     }
     pub fn spent(&self) -> Option<(String, Spent)> {
         let talk = self.session_id();

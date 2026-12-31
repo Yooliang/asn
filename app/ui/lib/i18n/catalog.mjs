@@ -538,6 +538,7 @@ export const CATALOG = {
   "partner.pi_old_effort": { "zh-Hant": "這個 pi 的 ASN 擴充太舊，不能換思考強度；請更新 pi 的 ASN 擴充並重開 pi 再試", "en": "This pi's ASN extension is too old to change the thinking effort. Update the extension, restart pi, then try again." },
   "partner.pi_switch_queued": { "zh-Hant": "pi 正在忙，已排隊：做完這一輪就會切換模型", "en": "pi is busy. Queued: the model will switch after the current turn" },
   "partner.pi_switched": { "zh-Hant": "已切換模型", "en": "Model switched" },
+  "partner.tasks_running": { "zh-Hant": "背景工作 {n} 件", "en": "{n} background tasks" },
   "partner.what_effort": { "zh-Hant": "切換思考強度為 {effort}", "en": "Set thinking effort to {effort}" },
   "partner.what_model_effort": { "zh-Hant": "切換模型為 {model}、思考強度為 {effort}", "en": "Switch the model to {model} with thinking effort {effort}" },
   "photo.downloading": { "zh-Hant": "下載中…", "en": "Downloading…" },
