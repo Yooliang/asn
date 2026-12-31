@@ -5,7 +5,7 @@ const AGY: u32 = 9600;
 const ST: u64 = 1_762_400_000_000;
 
 fn register(h: &H, name: &str) {
-    let dir = h.work.path().join(crate::self_windows::DIR);
+    let dir = crate::self_windows::dir_in(&h.core.cfg.ledger_home);
     crate::self_windows::write(&dir, &crate::self_windows::Entry { name: name.into(), engine: "gemini".into(), pid: AGY, started_ms: ST, at: ST }).unwrap();
 }
 

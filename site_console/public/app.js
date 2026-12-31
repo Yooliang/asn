@@ -2,7 +2,7 @@ import { alarmText } from './alarm.js';
 import { subscribe } from './feed.js';
 import { GATES, gateOf } from './gates.js';
 import { githubJobs, ownMachines, ownNote, ownWaiting, verdictText } from './machines.js';
-import { heading, leftLabel, progressNote } from './progress-title.js';
+import { heading, leftLabel, olderNote, progressNote } from './progress-title.js';
 import { perVersion, prList } from './versions.js';
 import { clockOffset, ago, clock, day, minutes } from './time.js';
 
@@ -65,7 +65,7 @@ function normalize(raw) {
     pack: raw.pack ? { ...raw.pack, prs: raw.pack.prs ?? [], reason: raw.pack.reason ?? '' } : null,
     main: { rounds: (raw.main?.rounds ?? []).map((r) => ({ ...r, failed: r.failed ?? [] })) },
     hour: { pass: 0, fail: 0, buckets: [], ...(raw.hour ?? {}), fails: raw.hour?.fails ?? [] },
-    progress: raw.progress ? { title: raw.progress.title ?? '', done: raw.progress.done ?? 0, items: raw.progress.items ?? [] } : null,
+    progress: raw.progress ? { title: raw.progress.title ?? '', done: raw.progress.done ?? 0, items: raw.progress.items ?? [], older: raw.progress.older ?? [] } : null,
     progressAt: raw.progressAt ?? 0,
     release: raw.release ? { ...raw.release, packs: (raw.release.packs ?? []).map((p) => ({ ...p, prs: p.prs ?? [] })) } : null,
     releaseAt: raw.releaseAt ?? 0,
@@ -385,6 +385,9 @@ function draw() {
   setText($('n-queue'), String(data.now.queued.length));
   $('left').hidden = !data.progress;
   if (data.progress) setText($('n-left'), String(data.progress.items.length));
+  const older = olderNote(data.progress?.older ?? []);
+  $('older-left').hidden = !older;
+  setText($('older-left'), older);
   for (const id of ['board', 'headline', 'lamps', 'key']) $(id).hidden = false;
   document.title = `${data.now.running.length} 跑 ${data.now.queued.length} 排｜ASN 主控台`;
 }
