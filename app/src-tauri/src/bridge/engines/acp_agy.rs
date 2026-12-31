@@ -190,10 +190,9 @@ fn count_compaction(sh: &Arc<Shared>, s: &Value) {
     if sid.is_empty() || text("conversation_id").is_some_and(|c| !c.is_empty() && c != sid) {
         return;
     }
-    if let Some(step) = s.get("step_index").map(|v| v.to_string()) {
-        if !sh.cur.lock().unwrap().as_mut().is_some_and(|c| c.compacted.insert(step)) {
-            return;
-        }
+    let step = s.get("step_index").map(|v| v.to_string()).unwrap_or_default();
+    if !sh.cur.lock().unwrap().as_mut().is_some_and(|c| c.compacted.insert(step)) {
+        return;
     }
     let mut g = sh.compact_count.lock().unwrap();
     match g.as_mut() {

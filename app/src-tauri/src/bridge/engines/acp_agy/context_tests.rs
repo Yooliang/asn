@@ -122,6 +122,13 @@ fn _6489_壓縮次數_只數做完的壓縮步驟_同一步重送不重複_子�
     begin(&d);
     on("c2", 1, "checkpoint", "DONE");
     assert_eq!(d.compactions(), Some(1));
+    let no_index = json!({"event": "step_update", "step_update": {"conversation_id": "c2", "state": "DONE", "step_type": "checkpoint", "usage": {"input_tokens": 2407, "cache_read_tokens": 10119, "output_tokens": 1726}}});
+    on_event(&d.sh, &d.a, no_index.clone());
+    on_event(&d.sh, &d.a, no_index.clone());
+    assert_eq!(d.compactions(), Some(2), "沒帶步驟編號的同一步重送只算一次，跟用量合計同樣用空字串當鍵");
+    begin(&d);
+    on_event(&d.sh, &d.a, no_index);
+    assert_eq!(d.compactions(), Some(3), "下一輪沒帶編號的是新的一次，不能當上一輪的重送");
 }
 
 mod totals_3322 {
