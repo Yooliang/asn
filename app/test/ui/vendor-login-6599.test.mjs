@@ -164,7 +164,7 @@ function pageTwo() {
   const from = html.indexOf('<asn-vendor-login ')
   const end = html.indexOf('</asn-choice-group>', from)
   assert.ok(from > 0 && end > from, '引導畫面跟廠牌清單在同一個對話框的第 2 頁')
-  const prev = html.match(/<asn-button v-else ([^>]*)>〈 上一步<\/asn-button>/)
+  const prev = html.match(/<asn-button v-if="partnerDlg\.step > 1" ([^>]*)>〈 上一步<\/asn-button>/)
   assert.ok(prev, '清單頁的「上一步」')
   return `<div>${html.slice(from, end)}</asn-choice-group></div><asn-button class="next" :disabled="!partnerCanNext" @click="partnerNext">下一步</asn-button><asn-button class="prev" ${prev[1]}>上一步</asn-button></div>`
 }
