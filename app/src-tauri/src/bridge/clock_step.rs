@@ -23,6 +23,10 @@ pub fn in_last(now: u64, at: u64, span_ms: u64) -> bool {
     now.checked_sub(at).is_some_and(|gone| gone < span_ms)
 }
 
+pub fn moved_back(at: u64, by_ms: u64, now: u64) -> u64 {
+    if at > now { at.saturating_sub(by_ms).min(now) } else { at }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -47,5 +51,12 @@ mod tests {
         let hour = 3_600_000;
         assert!(in_last(H8, H8, hour) && in_last(H8, H8 - hour + 1, hour));
         assert!(!in_last(H8, H8 - hour, hour) && !in_last(H8, H8 + 1, hour));
+    }
+
+    #[test]
+    fn _8809_時鐘快的時候記的才往回移_本來就對的不動() {
+        assert_eq!(moved_back(H8 + 1_000, H8, 2_000), 1_000);
+        assert_eq!(moved_back(H8 + 5_000, H8, 2_000), 2_000);
+        assert_eq!(moved_back(1_500, H8, 2_000), 1_500);
     }
 }

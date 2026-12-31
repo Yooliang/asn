@@ -1,4 +1,5 @@
 use super::*;
+use crate::bridge::clock_step;
 
 impl Core {
     pub fn clock_back(&mut self, by_ms: u64, now: u64) {
@@ -15,6 +16,7 @@ impl Core {
             &mut self.next_probe_at,
             &mut self.outbox_bad_retry_at,
             &mut self.selftest_next_at,
+            &mut self.remote_flags_fail_at,
             &mut self.rotate.manual_retry_at,
             &mut self.stuck_retry_at,
             &mut self.wait_retry_at,
@@ -24,11 +26,17 @@ impl Core {
         for at in [&mut self.fwd_turn_open, &mut self.roster_fail_since].into_iter().flatten() {
             *at = (*at).min(now);
         }
-        for at in self.missing.values_mut().chain(self.owner_receipt_at.values_mut()) {
+        for at in self.missing.values_mut().chain(self.owner_receipt_at.values_mut()).chain(self.notice_ids.values_mut()).chain(self.notice_windows.values_mut()).chain(self.self_pull_first.values_mut()) {
             *at = (*at).min(now);
         }
         for (at, _) in &mut self.owner_receipts {
             *at = (*at).saturating_sub(by_ms).max(now).min(*at);
+        }
+        let held = self.held_items.values_mut().chain(self.fwd_items.values_mut()).map(|it| &mut it.received_at);
+        let rooms = self.fwd_rooms.values_mut().map(|r| &mut r.received_at);
+        let waits = self.held_first.values_mut().chain(self.await_first.values_mut()).chain(self.ledger.cut_times()).chain([&mut self.started_at, &mut self.hold_since]);
+        for at in held.chain(rooms).chain(waits) {
+            *at = clock_step::moved_back(*at, by_ms, now);
         }
         self.no_plugin.clock_back(now);
         self.partner_fail.clock_back(now);
@@ -46,13 +54,13 @@ impl Core {
         self.up_retry.rewind(by_ms, now);
         self.room_fail_notices.values_mut().for_each(|(at, _)| *at = (*at).min(now));
         self.rewind_pending(now, Some(by_ms));
-        self.rewind_waits(now);
+        self.rewind_waits(now, by_ms);
     }
 
     pub fn trim_waits(&mut self, now: u64) {
         self.rewind_outbox(now, outbox::RETRY_GAPS_MS[outbox::RETRY_GAPS_MS.len() - 1]);
         self.rewind_pending(now, None);
-        self.rewind_waits(now);
+        self.rewind_waits(now, 0);
     }
 
     fn rewind_pending(&mut self, now: u64, by_ms: Option<u64>) {
@@ -64,14 +72,14 @@ impl Core {
         for p in &mut self.pending {
             let put_off = by_ms.map_or(p.t.saturating_sub(p.t0) >= keep, |by| p.t > now + by);
             p.t = p.t.min(if put_off { now + keep } else { now });
-            p.t0 = p.t0.min(now);
+            p.t0 = if p.state == State::Held { clock_step::moved_back(p.t0, by_ms.unwrap_or(0), now) } else { p.t0.min(now) };
             p.notified_at = p.notified_at.map(|t| t.min(now));
         }
         self.persist();
     }
 
-    fn rewind_waits(&mut self, now: u64) {
-        if let Err(e) = self.held.rewind(now) {
+    fn rewind_waits(&mut self, now: u64, by_ms: u64) {
+        if let Err(e) = self.held.rewind(now, by_ms) {
             self.log.line(&format!("rooms held save failed: {e}"));
         }
         if let Err(e) = self.room_outbox.rewind(now) {
