@@ -2,8 +2,8 @@ use super::{safe_to_paste, AgentScreen, Screen};
 use crate::agent_setup::proc::strip_ansi;
 use crate::launch::claude_screen::input::parse;
 use crate::launch::claude_screen::is_rule;
-use crate::launch::term::grok_prompt::{ASK_HINT, EDGE};
 use crate::launch::term::GROK_TRUST_MARK;
+use crate::vendor_grok::menu::{ASK_HINT, EDGE};
 use crate::vendor_grok::screen::{only_suggested, BUSY_CANCEL, BUSY_STOP};
 
 const PROMPT: char = '❯';

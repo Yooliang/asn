@@ -21,6 +21,8 @@ pub(super) fn menu_offer(shown: &DisplayName, asked: &Menu, cwd: Option<&str>) -
         text: asked.text.chars().take(super::notices::PHONE_TEXT_MAX).collect(),
         complete: asked.complete && full_len <= super::notices::PHONE_TEXT_MAX,
         options: options_full.iter().filter(|o| !leave || o.kind == OptionKind::Deny).map(|o| ClaudeOption { n: o.n, label: o.label.clone() }).collect(),
+        options_typed: asked.typed_rows().into_iter().map(|(n, label)| ClaudeOption { n, label: phone_label(&label) }).collect(),
+        tells_after: asked.tells_after(),
         options_full,
         risk: if leave { perm_risk::assess(&asked.text, listed, cwd.filter(|c| !c.is_empty())) } else { perm_risk::Risk::default() },
         full_len,
