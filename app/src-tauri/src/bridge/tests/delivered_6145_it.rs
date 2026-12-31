@@ -49,8 +49,12 @@ async fn 收發室代寄回信後_交付記錄那邊問得到已回_等待清掉
 async fn 視窗改名後用新名寄信給原寄件人_問得到已回() {
     let mut h = harness(&[("T-乙", "idle")]).await;
     h.forward(mail(1, json!({})), T0 + 1000).await;
+    let f = h.work.path().join("delivered").join(uid(1));
+    let written = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    std::fs::OpenOptions::new().write(true).open(&f).unwrap().set_modified(written).unwrap();
     put_session(h.sessions.path(), 5000, "T-丙", "busy", 200);
     h.core.refresh_roster(T0 + 2000).await;
+    assert_eq!(std::fs::metadata(&f).unwrap().modified().unwrap(), written, "改名不能讓記錄多留");
     let d = read_delivered(h.work.path(), &uid(1)).unwrap();
     assert_eq!((d.target.as_str(), d.t0), ("T-丙", T0 + 1000), "收件名跟著改、交付時間不動");
     assert!(d.target_id.is_some());
@@ -66,6 +70,24 @@ async fn 代寄回信不寫直接回信的記號_重啟後重答照舊用同一�
     h.forward(mail(1, json!({})), T0 + 1000).await;
     h.core.on_reply("T-乙", "收到了", Some(uid(1))).await;
     assert!(!h.work.path().join("replied").join(uid(1)).exists());
+}
+
+#[tokio::test]
+async fn _5162_信交到一半重開_同名視窗換了一位_交付記錄跟著待回信換成新的那位() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.fr.put(mail(1, json!({})));
+    h.core.pull("test", T0 + 1000).await;
+    let before = read_delivered(h.work.path(), &uid(1)).unwrap().target_id;
+    std::fs::remove_file(h.sessions.path().join("5000.json")).unwrap();
+    put_session(h.sessions.path(), 7001, "T-乙", "idle", 900_000);
+    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0 + 500_000);
+    h.core.refresh_roster(T0 + 500_000).await;
+    h.core.pull("test", T0 + 501_000).await;
+    worker_ok(&mut h.core, &uid(1), T0 + 501_500).await;
+    h.core.tick(T0 + 560_000).await;
+    let now = read_delivered(h.work.path(), &uid(1)).unwrap().target_id;
+    assert!(before.is_some() && now.is_some() && now != before, "前提：換了一位 {before:?} {now:?}");
+    assert_eq!(h.core.roster.iter().map(|w| &w.partner_id).collect::<Vec<_>>(), [&now]);
 }
 
 #[test]

@@ -258,7 +258,7 @@ pub fn answered_in(work_dir: &std::path::Path, id: &str) -> bool {
 
 pub fn follow_delivered(work_dir: &std::path::Path, p: &Pending) -> Result<(), String> {
     let Some(old) = read_delivered(work_dir, &p.id) else { return Ok(()) };
-    let d = Delivered { target: p.target.clone(), ..old.clone() };
+    let d = Delivered { target: p.target.clone(), target_id: p.target_id.clone().or_else(|| old.target_id.clone()), ..old.clone() };
     if d == old { Ok(()) } else { d.save_over(&work_dir.join("delivered").join(&p.id)) }
 }
 
