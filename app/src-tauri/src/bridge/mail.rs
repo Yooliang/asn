@@ -200,6 +200,7 @@ pub fn sender_line(m: &Mail) -> String {
         "grok" => "Grok".to_string(),
         "agy" => "Antigravity".to_string(),
         "minimax" => "MiniMax".to_string(),
+        "muse" | "muse-code" => "Muse".to_string(),
         other => clean_label(other),
     };
     let mut where_ = String::new();
@@ -412,6 +413,14 @@ mod tests {
         let flag = "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
         assert_eq!(head_name(&format!("{flag}甲\u{E0067}\u{E007F}")), format!("{flag}甲"));
         assert_eq!(clean_label(&long).chars().count(), crate::names::PARTNER_NAME_MAX);
+    }
+
+    #[test]
+    fn _3410_電腦上的_muse_寄來的信_寄件人寫_muse_不寫代號() {
+        for engine in ["muse-code", "muse"] {
+            let m = Mail::from_json(&json!({"id": ID, "from_node": "X", "from_agent": "小繆", "to_agent": "T-甲", "trust": "member", "sender_engine": engine, "body": "x"})).unwrap();
+            assert!(sender_line(&m).contains("Muse 視窗"), "{}", sender_line(&m));
+        }
     }
 
     #[test]

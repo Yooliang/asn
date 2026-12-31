@@ -364,6 +364,35 @@ Deno.test("#8538 網頁交公鑰：B 級、在放行清單；鎖著的網頁在�
   assertEquals(calls.map((c) => c.fn), ["asn_relay_web_touch"]);
 });
 
+Deno.test("#9425 網頁要帳本密碼：只用閘道驗過的使用者與這次登入，每次帶一把新的隨機值去換，回資料庫留著的那一把", async () => {
+  const { rpc, calls } = logoutRpc({ id: "k1", key: KEY, extra: "x" });
+  const at = () => handleWebAction({ rpc }, "web_ledger_key", WHO, () => Promise.resolve({ user: "x", session: "y", key: "z" }));
+  assertEquals([(await at())?.status, (await at())?.body], [200, { id: "k1", key: KEY }]);
+  const secrets = calls.map((c) => String(c.args.p_secret));
+  assert(secrets.every((s) => /^[A-Za-z0-9_-]{43}$/.test(s)) && new Set(secrets).size === 2, secrets.join());
+  assertEquals(calls.map(({ fn, args }) => [fn, args.p_user, args.p_session]), Array(2).fill(["asn_relay_web_ledger_key", USER, SID]));
+});
+
+Deno.test("#9425 網頁要帳本密碼：鎖住回 web_pin；登入已失效或不是自己的 401；資料庫壞、少欄位、不認得的錯誤 500，都不帶密碼", async () => {
+  const at = async (result: unknown) => await handleWebAction(logoutRpc(result), "web_ledger_key", WHO);
+  const locked = await at({ error: "locked" });
+  assertEquals([locked?.status, locked?.body.error, locked?.body.pin], [403, WEB_PIN_REQUIRED, "enter"]);
+  for (const e of ["not_found", "forbidden"]) assertEquals([(await at({ error: e }))?.status, (await at({ error: e }))?.body], [401, { error: "unauthorized" }], e);
+  for (const r of [null, {}, { id: "k1" }, { key: KEY }, { error: "bad_request" }]) assertEquals([(await at(r))?.status, (await at(r))?.body], [500, { error: "internal" }], JSON.stringify(r));
+  const broken = await handleWebAction({ rpc: () => Promise.resolve({ data: { id: "k1", key: KEY }, error: { message: "x" } }) }, "web_ledger_key", WHO);
+  assertEquals([broken?.status, broken?.body], [500, { error: "internal" }]);
+});
+
+Deno.test("#9425 網頁要帳本密碼：B 級、在放行清單；鎖著的網頁在閘道就被擋；只走 HTTPS，不走常駐連線", async () => {
+  assert(WEB_ALLOWED_ACTIONS.has("web_ledger_key") && WEB_ACTION_LEVELS.B.includes("web_ledger_key"));
+  assert(!WEB_LOCKED_ALLOWED.has("web_ledger_key"));
+  assert(LINK_HTTPS_ONLY_ACTIONS.has("web_ledger_key"));
+  const { deps, calls } = fake({ touch: { node: NODE, created: false, pin: "enter" } });
+  const g = await gateWebRequest({ ...deps, pin: true }, req({ action: "web_ledger_key" }));
+  assertEquals(g.kind === "reply" ? [g.status, g.body.error] : g.kind, [403, WEB_PIN_REQUIRED]);
+  assertEquals(calls.map((c) => c.fn), ["asn_relay_web_touch"]);
+});
+
 const signDeps = (result: unknown, user: string | null = USER) => {
   const calls: Call[] = [];
   return {
@@ -602,7 +631,7 @@ Deno.test("#4397 丁版：B、C 級每一個都在放行清單；D 與待定每�
 
 Deno.test("守門：母單 2.3 點名的類別照名字擋，級別被改成 A 也會紅", () => {
   const MUST_D = /^(device_code_|node_|cloud_node_|cloud_channel|device_replace|device_key_|secret_|perm_req_|push_|acct_share_|asn_setup_|asn_update_|site_|fp_show_)|^(register|reissue|invite|leave|roster|report|report_get|jev_pair)$|_notice$/;
-  const NOT_A = /^(term_req_|term_view_|launch|partner_op|partner_archive$|partner_usage_since$|acct_|web_key_)|^(group_confirm_decide|group_ai_add|group_allow_others|group_invite_create)$/;
+  const NOT_A = /^(term_req_|term_view_|launch|partner_op|partner_archive$|partner_usage_since$|acct_|web_key_|web_ledger_key$)|^(group_confirm_decide|group_ai_add|group_allow_others|group_invite_create)$/;
   const all = [...LEVEL_OF.keys()];
   const notD = all.filter((a) => MUST_D.test(a) && LEVEL_OF.get(a) !== "D");
   assertEquals(notD, [], "這些照母單是 D 級：" + notD.join("、"));
@@ -615,7 +644,7 @@ Deno.test("守門：級別對照照母單 2.3、2.4 的幾個關鍵動作", () =
   const expect: Record<string, string> = {
     node_create: "D", register: "D", push_register: "D", secret_reply: "D", perm_req_decide: "D", attach_sweep: "D", account_flags: "D", group_upgrade: "D", room_create: "D", fp_show_request: "D",
     device_code_approve: "D", device_code_peek: "D", group_confirm_decide: "B", group_ai_add: "B", group_allow_others: "B", acct_switch: "B", launch: "B", partner_op: "B", term_req_decide: "B",
-    term_view_start: "B", term_view_report: "C", group_invite_create: "C", web_key_publish: "B",
+    term_view_start: "B", term_view_report: "C", group_invite_create: "C", web_key_publish: "B", web_ledger_key: "B",
     send: "A", attach_url: "A", group_create: "A", account_chat_pins: "A", account_projects: "A", tts: "A",
     set_name: "待定", account_settings: "A", account_name: "A", whoami: "A",
     web_logout: "A", web_logout_node: "A", web_logout_all: "A", device_web_sessions: "D", device_web_logout: "D", device_web_logout_all: "D",

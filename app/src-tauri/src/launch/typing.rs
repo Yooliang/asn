@@ -37,6 +37,7 @@ pub(crate) struct AgentTerm {
 
 pub(crate) trait AgentTerms: TermPort {
     fn agent_terms(&self, profile: &str) -> Vec<AgentTerm>;
+    fn agent_pids(&self, profile: &str) -> Vec<(String, u32)>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
