@@ -41,8 +41,7 @@ const T = '00000000-0000-0000-0000-0000000000f1'
 
 // 舊表與舊函式（回復檔裡就是目前線上的 11 參數定義）→ 再套新 migration，等於實際升級的路徑
 async function boot({ upgrade = true } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes (id text primary key, tenant_id uuid not null, status text not null default 'active');
     create table relay.attachments (
       id uuid primary key default gen_random_uuid(), tenant_id uuid not null, owner_node text not null, kind text not null, mime text not null,
@@ -51,9 +50,9 @@ async function boot({ upgrade = true } = {}) {
       expires_at timestamptz not null default (now() + interval '30 days'), removed_at timestamptz);
     create function public.asn_user_owns_node(p_user uuid, p_node text) returns boolean language sql as $$
       select p_user = '${OWNER}'::uuid and p_node = 'H' $$;
-    insert into relay.nodes values ('H', '${T}', 'active'), ('Z', '${T}', 'inactive');`)
-  await db.exec(down) // 目前線上的函式
-  if (upgrade) await db.exec(mig)
+    insert into relay.nodes values ('H', '${T}', 'active'), ('Z', '${T}', 'inactive');`, down, // 目前線上的函式
+    ...(upgrade ? [mig] : [])]
+  const db = track(await PGlite.after(steps))
   const q = async (t, a) => (await db.query(t, a)).rows
   // 舊資料：直接塞進表（時間在一小時前，不吃每分鐘 30 次的限流）
   const legacy = (n, bytes = 100, extra = '') => db.exec(
