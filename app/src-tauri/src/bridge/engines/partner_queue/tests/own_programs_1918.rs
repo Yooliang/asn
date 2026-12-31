@@ -16,7 +16,7 @@ impl QueueEnv for OwnEnv {
 #[test]
 fn _1918_minimax_自己的程式_走標準_acp_名單寫它自己的名字() {
     let d = tempfile::tempdir().unwrap();
-    let c = build_cfg(&OwnEnv(d.path().to_path_buf()), &req("minimax", "小米", d.path()), d.path()).unwrap();
+    let c = build_cfg(&OwnEnv(d.path().to_path_buf()), &req("mcode", "小米", d.path()), d.path()).unwrap();
     assert_eq!((c.protocol.as_str(), c.roster_engine.as_str(), c.label.as_str(), c.command.as_str()), ("acp", "minimax", "MiniMax Code", "mcode"));
     assert_eq!((c.args, c.env_pass), (vec!["acp".to_string()], Vec::<String>::new()));
 }
