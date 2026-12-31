@@ -4,6 +4,7 @@ import { partnerEngine } from '../partner/partner-ops.mjs'
 import { onTaskAwayText } from '../partner/partner-status.mjs'
 import { DEVICE_DETAIL_TEXT, deviceFriends, isDeviceHidden, isDeviceOnline, isDeviceRemoved } from './device-order.mjs'
 import { MODEL_CATALOG, isTermProfile } from '../launch/model-catalog.mjs'
+import { ownProgramOf } from '../launch/remote-launch-models.mjs'
 import { engineKey, engineRank } from '../roster/tabs.mjs'
 import { MUSE_CODE_ENGINE, SERVICE_ENGINE } from '../partner/partner-vendor.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
@@ -122,7 +123,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       const note = k === 'gemini' && !list.length ? { note: ROSTER_TEXT.geminiOff } : {}
       const st = vendorState({ isSelf, rep, accounts: list, installed: installedOf(k), noLogin, now })
       const action = installAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state })
-      const login = loginAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state, caps: machines[node]?.caps ?? null, own: profilesOf(launchers[node])?.find(p => p?.id === k)?.login ?? '' })
+      const login = loginAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state, caps: machines[node]?.caps ?? null, own: ownProgramOf({ profiles: profilesOf(launchers[node]) }, k).login })
       const relogin = authorizeAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state, caps: machines[node]?.caps ?? null }) ?? localReloginAction({ vendor: k, isSelf, phone, state: st.state })
       return { key: k, label: vendorLabel(k), state: st.state, stateText: st.text, ...(st.reason ? { stateReason: st.reason } : {}), ...(action ? { action } : {}), ...(login ? { login } : {}), ...(relogin ? { relogin } : {}), ...note, ...(via.length ? { via: via.map(x => PI_VIA_LABEL[x]).join('、'), iconKey: via.length === 1 ? via[0] : 'pi' } : {}), account: v.text, reported: v.reported, extra: v.extra, accounts: list, switchable, switchHint: canPick && !switchable ? '對方電腦的 ASN 沒有在線，無法切換' : '' }
     })

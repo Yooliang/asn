@@ -209,7 +209,7 @@ test('設備樹：別台已裝未登入的 Codex 有「從手機替這台登入�
 })
 
 test('設備樹：MiniMax 的按鈕看那台回報的能力和 mcode 登入了沒', () => {
-  const at = (caps, login) => vend(dev(tree({ machines: { [W]: { caps } }, launchers: { [W]: { profiles: [{ id: 'minimax', login }] } } }), '工作機'), 'minimax').login
+  const at = (caps, login) => vend(dev(tree({ machines: { [W]: { caps } }, launchers: { [W]: { profiles: [{ id: 'mcode', mode: 'background', login }] } } }), '工作機'), 'minimax').login
   assert.deepEqual(at({ login_minimax: 1 }, 'out'), { kind: 'remote' })
   assert.equal(at({ login_minimax: 1 }, 'in'), undefined)
   assert.equal(at(null, 'out'), undefined)
