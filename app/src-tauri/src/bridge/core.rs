@@ -483,6 +483,7 @@ pub struct Core {
     first_lines: first_line::FirstLines,
     tip_texts: super::mail::tips::TipTexts,
     rules_given: HashMap<PartnerId, frame_text::Given>,
+    notes_given: HashMap<PartnerId, frame_text::Given>,
     logins_said: HashMap<PartnerId, login_line::LoginsSaid>,
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,
