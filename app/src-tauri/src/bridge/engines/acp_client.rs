@@ -160,6 +160,10 @@ impl AcpClient {
                     if let Some(t) = c2.lock().unwrap().get_mut(m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("")) {
                         t.acted(&u);
                     }
+                    let ours = m.pointer("/params/sessionId").and_then(Value::as_str).is_some_and(|s| !s.is_empty() && *main2.lock().unwrap() == s);
+                    if let Some(step) = super::acp_doing::of_acp(&u).filter(|_| ours) {
+                        aside(Aside::Step(step));
+                    }
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         m2.lock().unwrap().entry(sid.clone()).or_default().from_update = true;

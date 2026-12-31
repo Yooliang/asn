@@ -93,3 +93,23 @@ async fn 版本太舊的那一份不會每次更新名單都再問_換一份才�
     w.engine.probe().await;
     assert!(w.engine.usable());
 }
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn 剛裝好的那一份還有人開著寫_等它放開再問_不當成不能用() {
+    use crate::nowin::NoWindow;
+    let w = world();
+    std::fs::create_dir(w.dir.path().join(".codex")).unwrap();
+    let at = w.dir.path().join("a").join("codex");
+    codex_at(&at, "0.154.0");
+    *w.found.lock().unwrap() = Some(at.clone());
+    let held = std::fs::OpenOptions::new().append(true).open(&at).unwrap();
+    assert_eq!(std::process::Command::new(&at).no_window().spawn().unwrap_err().kind(), std::io::ErrorKind::ExecutableFileBusy);
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        drop(held);
+    });
+    w.engine.probe().await;
+    release.join().unwrap();
+    assert_eq!((w.engine.usable(), runs(&at)), (true, 1), "{:?}", w.logs.lock().unwrap());
+}

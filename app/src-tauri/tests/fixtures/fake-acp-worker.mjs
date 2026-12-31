@@ -164,6 +164,12 @@ async function prompt(m) {
     return out({ id: m.id, error: { code: -32603, message: t[1] } })
   }
   if (/@@NET/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'request failed: Post "https://example.googleapis.com/v1:stream": read tcp 192.168.0.101:5->1.2.3.4:443: wsarecv: A connection attempt failed' } })
+  if ((t = /@@STEPS\s+(\[.*\])/.exec(body))) {
+    for (const { gate: until, from, ...update } of JSON.parse(t[1])) {
+      while (until && !fs.existsSync(until)) await new Promise(r => setTimeout(r, 20))
+      if (!until) out({ method: 'session/update', params: { sessionId: from ?? sid, update } })
+    }
+  }
   if ((t = /@@GATE\s+(\S+)/.exec(body))) while (!fs.existsSync(t[1])) await new Promise(r => setTimeout(r, 20))
   for (const p of body.matchAll(/@@PLAN(?:[ \t]+(.+))?/g)) {
     planning = true

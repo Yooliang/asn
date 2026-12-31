@@ -36,6 +36,8 @@ export function entriesOf(row, friendNick = '', from = '') {
       if (row.deliveredAt) e.deliveredAt = row.deliveredAt
       if (row.ackedAt) e.ackedAt = row.ackedAt
       if (from) e.from = from
+    } else if (row.replyTo) {
+      e.re = row.replyTo
     }
     out.push(e)
   }
