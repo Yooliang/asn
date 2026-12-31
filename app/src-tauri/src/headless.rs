@@ -477,6 +477,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
             return 2;
         }
     };
+    let Some(_turn) = crate::inbox_mode::once::turn(once, &cfg.dir, &say) else { return 3 };
     let lock = match lock::BridgeLock::take(&work_dir) {
         Ok(l) => l,
         Err(lock::LockError::HeldBy(pid)) => {

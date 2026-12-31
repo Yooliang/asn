@@ -1,14 +1,18 @@
 use super::{host_state::{Bad, HostState}, pull_once, rooms, roster_once, InboxCfg, InboxStore, MailApi};
 use crate::bridge::core::{BridgeLog, InboxSelf};
 use crate::heartbeat::now_ms;
+use crate::file_lock::{try_exclusive, Held};
 use crate::i18n::text;
 use crate::relay::Relay;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const MAIL_ROUNDS: usize = 100;
-const MORE: &str = "still more mail in the box";
+const ROOM_ROUNDS: usize = 10;
+const TURN_FILE: &str = "once.lock";
+const MORE: &str = "still more to fetch";
+const HELD_UP: &str = "the inbox only returns letters that are still open here";
 const LANG: &str = "zh-Hant";
 
 #[derive(Debug, PartialEq)]
@@ -23,7 +27,7 @@ impl Got {
         i32::from(self.mail.is_err() || self.rooms.is_err())
     }
 
-    fn lines(&self) -> Vec<String> {
+    pub(super) fn lines(&self) -> Vec<String> {
         let mut whys: Vec<String> = [&self.mail, &self.rooms].into_iter().filter_map(|got| got.as_ref().err()).map(|e| reason(e)).collect();
         whys.dedup();
         let mut out: Vec<String> = whys.iter().map(|why| text(LANG, "inbox.once_failed", &[("why", why)])).collect();
@@ -45,6 +49,7 @@ fn reason(e: &str) -> String {
         Bad::Login => text(LANG, "inbox.once_why_login", &[]),
         Bad::Write => text(LANG, "inbox.once_why_write", &[]),
         Bad::Other if e == MORE => text(LANG, "inbox.once_why_more", &[]),
+        Bad::Other if e == HELD_UP => text(LANG, "inbox.once_why_held_up", &[]),
         Bad::Other => text(LANG, "inbox.once_why_offline", &[]),
     }
 }
@@ -56,25 +61,52 @@ async fn all_mail<A: MailApi>(api: &A, store: &mut InboxStore, host: &mut HostSt
         host.note(&cfg.dir, now_ms(), &got);
         store.wipe_book_if_removed(&got, log).await;
         if got? == 0 {
+            return if store.held_up() { Err(HELD_UP.into()) } else { Ok(()) };
+        }
+    }
+    Err(MORE.into())
+}
+
+async fn all_rooms<A: MailApi>(api: &A, store: &mut InboxStore, read: &mut rooms::Read, own: &InboxSelf, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    let iso = || crate::cli::iso(now_ms());
+    for _ in 0..ROOM_ROUNDS {
+        rooms::pull(api, store, read, &|at| own.who(at), now_ms(), &iso, log).await?;
+        if !read.more && !store.more_in_book() {
             return Ok(());
         }
     }
     Err(MORE.into())
 }
 
+pub fn turn(once: bool, dir: &Path, say: &dyn Fn(&str)) -> Option<Option<Held>> {
+    if !once {
+        return Some(None);
+    }
+    match try_exclusive(&dir.join(TURN_FILE)) {
+        Ok(Some(held)) => Some(Some(held)),
+        Ok(None) => {
+            say(&text(LANG, "inbox.once_busy", &[]));
+            None
+        }
+        Err(e) => {
+            elog!("[ASN] once.lock: {e}");
+            Some(None)
+        }
+    }
+}
+
 pub async fn run_once<A: MailApi>(api: &A, mut store: InboxStore, cfg: &InboxCfg, log: &(dyn Fn(&str) + Sync)) -> Got {
-    let iso = || crate::cli::iso(now_ms());
     let mut host = HostState::begin_as(&cfg.dir, true);
     let (mut blocked, mut warned) = (None, false);
     let mut own = InboxSelf::new(&cfg.dir);
     let mut read = rooms::Read::load(&cfg.dir, log);
-    store.keep_book(&cfg.ledger_home);
+    store.keep_book_for_one_run(&cfg.ledger_home);
     roster_once(api, cfg, &mut blocked, &mut warned, &mut own, log).await;
     let mut mail = None;
     if !store.book_expected() {
         mail = Some(all_mail(api, &mut store, &mut host, cfg, log).await);
     }
-    let rooms = rooms::pull(api, &mut store, &mut read, &|at| own.who(at), now_ms(), &iso, log).await.map(|_| ());
+    let rooms = all_rooms(api, &mut store, &mut read, &own, log).await;
     let mail = match mail {
         Some(mail) => mail,
         None => all_mail(api, &mut store, &mut host, cfg, log).await,
@@ -84,10 +116,13 @@ pub async fn run_once<A: MailApi>(api: &A, mut store: InboxStore, cfg: &InboxCfg
             log(&format!("{what} failed (once): {e}"));
         }
     }
+    if mail.is_ok() && rooms.as_ref().is_err_and(|e| e != MORE) {
+        host.note(&cfg.dir, now_ms(), &rooms);
+    }
     Got { mail, rooms, listed: !warned }
 }
 
-pub(super) async fn say_here(relay: &Arc<Relay>, install: &crate::self_update::Install, log: &BridgeLog, work_dir: &std::path::Path) {
+pub(super) async fn say_here(relay: &Arc<Relay>, install: &crate::self_update::Install, log: &BridgeLog, work_dir: &Path) {
     relay.report_presence(env!("CARGO_PKG_VERSION"), Duration::from_secs(10)).await;
     if relay.presence_reported() {
         install.after_report(relay).await;
