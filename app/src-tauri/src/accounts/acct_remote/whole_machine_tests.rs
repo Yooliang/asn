@@ -106,3 +106,20 @@ fn _8607_讀不到登入檔_送空名單並記一行() {
     put(d.path(), ".claude.json", "{ \"oauthAccount\": { \"emailAddress\": \"me@x.test\" ");
     machine(d.path(), "讀不到登入檔");
 }
+
+#[tokio::test]
+async fn _9240_代理自己回報的額度真的跟著帳號回報送出去() {
+    let d = tempfile::tempdir().unwrap();
+    let work = crate::identity::work_dir(d.path(), "W");
+    let (_, now) = (std::fs::create_dir_all(&work).unwrap(), crate::heartbeat::now_ms());
+    crate::inbox_mode::report::change(&crate::inbox_mode::inbox_dir(&work), |r| r.owned_by("muse".into(), Some("me@x.test".into()), String::new())).unwrap();
+    let (url, seen) = tests::fake_server(vec![]);
+    let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
+    let homes = || machine::Homes { home: d.path().into(), claude: d.path().into(), claude_env: None };
+    machine::report_machine(&relay, &[], homes(), &work, false, &|_| {}).await.unwrap();
+    crate::inbox_mode::report::change(&crate::inbox_mode::inbox_dir(&work), |r| r.left(vec![crate::inbox_mode::report::Left { span: "weekly".into(), left_pct: 7, read_at: now, resets_at: None }], now)).unwrap();
+    machine::report_machine(&relay, &[], homes(), &work, false, &|_| {}).await.unwrap();
+    let sent: Vec<String> = seen.lock().unwrap().iter().filter(|r| r.starts_with("POST /relay?action=acct_report")).cloned().collect();
+    assert!(sent[0].contains(r#""vendor":"muse""#) && sent[0].contains("me@x.test") && !sent[0].contains("left_pct"), "{}", sent[0]);
+    assert!(sent[1].contains(r#""left_pct":7"#), "{}", sent[1]);
+}

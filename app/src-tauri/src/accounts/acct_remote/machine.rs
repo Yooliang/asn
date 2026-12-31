@@ -23,9 +23,10 @@ struct Extras {
     gemini: Vec<Value>,
     sub: (Option<String>, Sub),
     quota_fail: Option<crate::claude_quota::FailReport>,
+    own: Vec<Value>,
 }
 
-fn extras(homes: &Homes, work_dir: &Path) -> Extras {
+fn extras(homes: &Homes, work_dir: &Path, node: &str) -> Extras {
     let now = crate::heartbeat::now_ms() as i64;
     let env = || homes.claude_env.clone();
     Extras {
@@ -34,13 +35,14 @@ fn extras(homes: &Homes, work_dir: &Path) -> Extras {
         gemini: crate::gemini_quota::report_rows(&crate::gemini_quota::load_all(&homes.home), now),
         sub: (crate::claude_quota::live_email(&homes.claude, env()), crate::claude_quota::claude_subscription(&homes.claude, env()).0),
         quota_fail: crate::claude_quota::report_fail(&homes.claude, env(), now),
+        own: crate::inbox_mode::report::account_rows_at(&crate::person::Person::of(work_dir.parent().unwrap_or(work_dir), node).home_of("inbox")),
     }
 }
 
-async fn report_machine(relay: &Relay, list: &[AccountInfo], homes: Homes, work_dir: &Path, login_failed: bool, log: &impl Fn(String)) -> Result<Value, String> {
-    let work_dir = work_dir.to_path_buf();
-    let x = tokio::task::spawn_blocking(move || extras(&homes, &work_dir)).await.unwrap_or_default();
-    report(relay, list, x.others.codex.as_ref(), &x.claude_windows, &x.others.grok, &x.others.codex_windows, &x.gemini, login_failed, x.sub, x.quota_fail.as_ref(), log).await
+pub(super) async fn report_machine(relay: &Relay, list: &[AccountInfo], homes: Homes, work_dir: &Path, login_failed: bool, log: &impl Fn(String)) -> Result<Value, String> {
+    let (work_dir, node) = (work_dir.to_path_buf(), relay.node.clone());
+    let x = tokio::task::spawn_blocking(move || extras(&homes, &work_dir, &node)).await.unwrap_or_default();
+    report(relay, list, x.others.codex.as_ref(), &x.claude_windows, &x.others.grok, &x.others.codex_windows, &x.gemini, login_failed, x.sub, x.quota_fail.as_ref(), x.own, log).await
 }
 
 static LOGIN_FAILED_TOLD: LoginTold = LoginTold::new();
