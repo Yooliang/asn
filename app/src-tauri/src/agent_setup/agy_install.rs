@@ -607,6 +607,7 @@ mod tests {
             ("agent_setup/agy_install.rs", "定義在這裡"),
             ("agent_setup/claude_install.rs", "只找 claude"),
             ("agent_setup/claude_login.rs", "只找 claude"),
+            ("agent_setup/npm_install.rs", "只找 node、npm 和它裝的 pi"),
             ("agent_tools/detect.rs", "只回答有沒有"),
             ("agent_tools/models/mod.rs", "交給 models/run.rs 起"),
             ("agent_tools/status.rs", "只問 claude、codex、pi 的登入狀態"),
