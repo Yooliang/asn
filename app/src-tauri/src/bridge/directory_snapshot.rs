@@ -28,6 +28,7 @@ pub struct Entry {
     pub bridge_started: u64,
     pub window_started: u64,
     pub acp_sender: Option<String>,
+    pub term_sender: Option<String>,
     pub own_only: bool,
 }
 
@@ -54,6 +55,8 @@ fn file(work_dir: &Path, pid: u32) -> PathBuf {
     dir(work_dir).join(format!("{pid}.json"))
 }
 
+pub const TERM_ENGINE: &str = "agy-term";
+
 fn body(e: &Entry) -> String {
     let mut m = serde_json::Map::new();
     m.insert("bridgePid".into(), json!(e.bridge_pid));
@@ -63,6 +66,9 @@ fn body(e: &Entry) -> String {
     m.insert("windowStarted".into(), json!(e.window_started));
     if let Some(s) = &e.acp_sender {
         m.insert("acpSender".into(), json!(s));
+    }
+    if let Some(s) = &e.term_sender {
+        m.insert("termSender".into(), json!(s));
     }
     if e.own_only {
         m.insert("ownOnly".into(), json!(true));
@@ -78,8 +84,9 @@ pub fn entries_for(windows: &[Window], bridge: Bridge, created: &dyn Fn(u32) -> 
         .filter(|w| held(w))
         .filter(|w| !windows.iter().any(|o| held(o) && o.pid == w.pid && o.id() != w.id()))
         .filter_map(|w| {
-            let acp_sender = (w.engine == "acp" && crate::bridge::name_gate::is_compliant(&w.name)).then(|| w.name.clone());
-            Some(Entry { pid: w.pid, partner_id: w.id()?.clone(), bridge_pid: bridge.pid, bridge_started: bridge.started, window_started: created(w.pid).unwrap_or(0), acp_sender, own_only })
+            let sender_of = |engine: &str| (w.engine == engine && crate::bridge::name_gate::is_compliant(&w.name)).then(|| w.name.clone());
+            let (acp_sender, term_sender) = (sender_of("acp"), sender_of(TERM_ENGINE));
+            Some(Entry { pid: w.pid, partner_id: w.id()?.clone(), bridge_pid: bridge.pid, bridge_started: bridge.started, window_started: created(w.pid).unwrap_or(0), acp_sender, term_sender, own_only })
         })
         .fold(Vec::new(), |mut out: Vec<Entry>, e| {
             if !out.iter().any(|o| o.pid == e.pid) {
@@ -173,8 +180,9 @@ pub fn read(work_dir: &Path, pid: u32) -> Option<Entry> {
     }
     let partner_id = v.get("partnerId").and_then(Value::as_str)?.parse::<PartnerId>().ok()?;
     let n = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
-    let acp_sender = v.get("acpSender").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty() && crate::bridge::name_gate::is_compliant(s)).map(str::to_string);
-    Some(Entry { pid, partner_id, bridge_pid: u32::try_from(n("bridgePid")).unwrap_or(0), bridge_started: n("bridgeStarted"), window_started: n("windowStarted"), acp_sender, own_only: v.get("ownOnly") == Some(&Value::Bool(true)) })
+    let sender = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty() && crate::bridge::name_gate::is_compliant(s)).map(str::to_string);
+    let (acp_sender, term_sender) = (sender("acpSender"), sender("termSender"));
+    Some(Entry { pid, partner_id, bridge_pid: u32::try_from(n("bridgePid")).unwrap_or(0), bridge_started: n("bridgeStarted"), window_started: n("windowStarted"), acp_sender, term_sender, own_only: v.get("ownOnly") == Some(&Value::Bool(true)) })
 }
 
 pub fn work_dir_outside_home(work_dir: &Path, home: &Path) -> bool {
@@ -198,7 +206,7 @@ mod tests {
     }
 
     fn entry(pid: u32) -> Entry {
-        Entry { pid, partner_id: id(pid as u8), bridge_pid: 77, bridge_started: 1_700_000_000_000, window_started: 1_700_000_100_000, acp_sender: None, own_only: false }
+        Entry { pid, partner_id: id(pid as u8), bridge_pid: 77, bridge_started: 1_700_000_000_000, window_started: 1_700_000_100_000, acp_sender: None, term_sender: None, own_only: false }
     }
 
     fn window(pid: u32, partner: Option<PartnerId>) -> Window {
