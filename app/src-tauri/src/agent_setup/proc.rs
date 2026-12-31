@@ -96,6 +96,18 @@ impl Spawner for RealSpawner {
     }
 }
 
+pub struct EnvSpawner {
+    pub env: Vec<(String, String)>,
+}
+
+impl Spawner for EnvSpawner {
+    fn spawn(&self, exe: &Path, args: &[&str]) -> Result<Box<dyn LoginProc>, String> {
+        let mut cmd = Command::new(exe);
+        cmd.no_window().args(args).env_clear().envs(self.env.iter().map(|(k, v)| (k.as_str(), v.as_str()))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        start(cmd, None)
+    }
+}
+
 pub struct PartnerSpawner {
     pub pid_file: PathBuf,
     pub env: Vec<(String, String)>,
