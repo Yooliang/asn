@@ -2,13 +2,14 @@ use super::{safe_to_paste, AgentScreen, Screen};
 use crate::agent_setup::proc::strip_ansi;
 use crate::launch::claude_screen::input::parse;
 use crate::launch::claude_screen::is_rule;
-use crate::launch::term::grok_prompt::{only_suggested, ASK_HINT, EDGE};
-use crate::launch::term::{GROK_BUSY_CANCEL, GROK_BUSY_STOP, GROK_TRUST_MARK};
+use crate::launch::term::grok_prompt::{ASK_HINT, EDGE};
+use crate::launch::term::GROK_TRUST_MARK;
+use crate::vendor_grok::screen::{only_suggested, BUSY_CANCEL, BUSY_STOP};
 
 const PROMPT: char = '❯';
 const SIDE: char = '│';
 const SGR_ITALIC: usize = 3;
-const BUSY_FOOTERS: [&str; 3] = [GROK_BUSY_CANCEL, "Enter:queue", "Enter:send now"];
+const BUSY_FOOTERS: [&str; 3] = [BUSY_CANCEL, "Enter:queue", "Enter:send now"];
 const KNOWN_FOOTERS: [&str; 3] = [":shortcuts", "Shift+Tab:mode", "Grok Build"];
 const RUNNING_LOOKBACK: usize = 4;
 const TRUST_TAIL: usize = 6;
@@ -65,7 +66,7 @@ fn input_box(lines: &[&str], suggested: bool) -> Option<Screen> {
     }
     let footer = below.first().copied().unwrap_or("");
     let shows = |marks: &[&str]| marks.iter().any(|m| footer.contains(m));
-    let busy = shows(&BUSY_FOOTERS) || lines[top.saturating_sub(RUNNING_LOOKBACK)..top].iter().any(|l| l.ends_with(GROK_BUSY_STOP));
+    let busy = shows(&BUSY_FOOTERS) || lines[top.saturating_sub(RUNNING_LOOKBACK)..top].iter().any(|l| l.ends_with(BUSY_STOP));
     let text = std::iter::once(first).chain(rest.iter().copied()).collect::<Vec<_>>().join("\n").trim().to_string();
     let empty = text.is_empty() || suggested || only_suggested(footer);
     Some(match (empty, busy) {

@@ -187,6 +187,7 @@ impl PartnerOps {
             CLAUDE_ENGINE => self.execute_claude(op),
             PI_ENGINE => self.execute_pi_partner(&recorded, &partner),
             ACP_ENGINE => self.execute_acp_partner(&recorded, &partner),
+            codex_manage::CODEX_ENGINE => self.execute_codex_partner(&recorded, &partner),
             _ => failed(UNSUPPORTED),
         }
     }
