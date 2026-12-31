@@ -187,5 +187,7 @@ test('#9040 信收在這個節點自己的資料夾：照登入的節點或指�
     assert.match(r.run(h, r.bin, { ASN_RELAY_ID: 'mu-2' }), /WAKE .*"other-1"/, '指定的節點優先')
     fs.writeFileSync(path.join(h, 'old-files-owner'), 'mu-1\n')
     assert.match(r.run(h, r.bin, { ASN_RELAY_ID: 'mu-3' }), /SILENT ASN 沒有新信/, '舊位置是別人的就不看')
+    fs.rmSync(path.join(h, 'node'))
+    assert.match(r.run(h), /WAKE .*"old-2"/, '不知道是哪個節點就看舊位置')
   } finally { r.done() }
 })
