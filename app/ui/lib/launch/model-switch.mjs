@@ -8,7 +8,8 @@ export const MODEL_QUERY_TIMEOUT_MS = 2500
 
 export function modelRoute(friend, selfNode) {
   const engine = partnerEngine(friend)
-  if (engine === 'acp' && String(friend.engine).toLowerCase() === 'gemini') return 'gemini'
+  const worker = engine === 'acp' ? String(friend.engine).toLowerCase() : ''
+  if (worker === 'gemini' || worker === 'grok') return worker
   if (engine === 'pi') return 'pi'
   if (engine !== 'claude') return 'op'
   return friend?.node === selfNode ? 'local' : 'remote'
