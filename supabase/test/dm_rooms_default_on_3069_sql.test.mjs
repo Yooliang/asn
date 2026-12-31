@@ -7,7 +7,7 @@ import { compatWorlds, fnOf } from './_dm_world.mjs'
 import { all, one, PHN, U1, U2, W1 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const MIG = '20261231160000_dm_rooms_default_on.sql'
+const MIG = '20270101004500_dm_rooms_default_on.sql'
 const mig = readMigration(MIG), down = readMigration(`../rollback/${MIG.replace('.sql', '_down.sql')}`)
 const { skip, world } = await compatWorlds()
 const bodies = list => list.map(m => m.body)
