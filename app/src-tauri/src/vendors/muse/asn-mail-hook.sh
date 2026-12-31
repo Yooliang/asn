@@ -10,6 +10,7 @@ KEY="$(printf %s "$ASN_HOME_DIR" | md5sum | cut -c1-8)"
 ANNOUNCED="$STATE_DIR/asn-bridge-announced-$KEY.txt"
 PID_FILE="$STATE_DIR/asn-bridge-$KEY.pid"
 ALERTED="$STATE_DIR/asn-bridge-alerted-$KEY.txt"
+LEDGER_SEEDED="$STATE_DIR/asn-bridge-ledger-seeded-$KEY.txt"
 mkdir -p "$STATE_DIR"
 touch "$ANNOUNCED"
 
@@ -91,9 +92,11 @@ if [ "${HATCH_HOOK_DRY_RUN:-0}" != "1" ]; then
   fi
 fi
 
-NEW_IDS="$(INBOX_DIR="$INBOX_DIR" ANNOUNCED="$ANNOUNCED" python3 - <<'PY'
-import json, os
+SEED_LEDGER=0; [ -f "$LEDGER_SEEDED" ] || SEED_LEDGER=1
+NEW_IDS="$(INBOX_DIR="$INBOX_DIR" ASN_HOME_DIR="$ASN_HOME_DIR" ANNOUNCED="$ANNOUNCED" SEED_LEDGER="$SEED_LEDGER" ASN_RELAY_ID="${ASN_RELAY_ID:-}" python3 - <<'PY'
+import glob, json, os
 inbox = os.environ["INBOX_DIR"]
+home = os.environ["ASN_HOME_DIR"]
 def read_jsonl(name):
     out = []
     try:
@@ -115,14 +118,49 @@ try:
 except FileNotFoundError:
     announced = set()
 seen = set()
+def emit(mid):
+    if mid and mid not in seen and mid not in done and mid not in announced:
+        seen.add(mid)
+        print(mid)
 for name in ("inbox.jsonl",):
     for m in read_jsonl(name):
-        mid = m.get("id") or (f"room:{m.get('room')}:{m.get('seq')}" if m.get("room") and m.get("seq") is not None else None)
-        if mid and mid not in seen and mid not in done and mid not in announced:
-            seen.add(mid)
-            print(mid)
+        emit(m.get("id") or (f"room:{m.get('room')}:{m.get('seq')}" if m.get("room") and m.get("seq") is not None else None))
+own = {os.path.basename(k)[:-4] for k in glob.glob(os.path.join(home, "*.key"))}
+if os.environ.get("ASN_RELAY_ID"):
+    own.add(os.environ["ASN_RELAY_ID"])
+seed = os.environ.get("SEED_LEDGER") == "1"
+for path in sorted(glob.glob(os.path.join(home, "ledger", "rooms", "*.jsonl"))):
+    room = os.path.basename(path)[:-6]
+    try:
+        lines = open(path, encoding="utf-8", errors="replace")
+    except OSError:
+        continue
+    with lines:
+        for line in lines:
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            msg = rec.get("msg")
+            if rec.get("k") != "msg" or not isinstance(msg, dict):
+                continue
+            if msg.get("from_node") in own:
+                continue
+            legacy = msg.get("legacy_id")
+            mid = legacy if isinstance(legacy, str) and legacy else (
+                f"ledger:{room}:{rec['seq']}" if isinstance(rec.get("seq"), int) else None)
+            if seed:
+                if mid and mid not in announced:
+                    with open(os.environ["ANNOUNCED"], "a", encoding="utf-8") as f:
+                        f.write(mid + "\n")
+                    announced.add(mid)
+            else:
+                emit(mid)
 PY
 )"
+touch "$LEDGER_SEEDED"
 
 if [ -z "$NEW_IDS" ]; then
   silent "ASN 沒有新信" '{"new_count":0}'
