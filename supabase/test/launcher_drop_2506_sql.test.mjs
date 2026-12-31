@@ -12,12 +12,11 @@ const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create schema relay; create table relay.nodes(id text primary key, status text default 'active', can_invite boolean default false, can_roster boolean default true, launcher jsonb, launcher_at timestamptz);
-    insert into relay.nodes(id) values ('W');`)
-  for (const f of ['20261028140000_launcher_pi_models.sql', '20261126100000_launcher_models.sql']) await db.exec(read(f))
   const fn = /create or replace function public\.asn_relay_set_launcher\(.*?\$function\$;/s.exec(read('20261126110000_launch_model.sql'))
-  await db.exec(fn[0])
+  const steps = [`create schema relay; create table relay.nodes(id text primary key, status text default 'active', can_invite boolean default false, can_roster boolean default true, launcher jsonb, launcher_at timestamptz);
+    insert into relay.nodes(id) values ('W');`,
+    ...['20261028140000_launcher_pi_models.sql', '20261126100000_launcher_models.sql'].map(f => read(f)), fn[0]]
+  const db = track(await PGlite.after(steps))
   const set = async l => (await db.query('select public.asn_relay_set_launcher($1, $2::jsonb) r', ['W', JSON.stringify(l)])).rows[0].r
   return { db, set }
 }

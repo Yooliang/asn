@@ -351,6 +351,12 @@ pub(crate) fn offer_body(o: &PhoneOffer) -> Value {
         body["risk"] = json!({ "codes": o.risk.codes, "uncertain": o.risk.uncertain });
         body["full_len"] = json!(o.full_len);
     }
+    if !o.options_typed.is_empty() {
+        body["options_typed"] = o.options_typed.iter().map(|x| json!({ "n": x.n, "label": x.label })).collect();
+    }
+    if !o.tells_after.is_empty() {
+        body["tells_after"] = json!(o.tells_after);
+    }
     body
 }
 
