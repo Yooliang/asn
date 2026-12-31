@@ -83,6 +83,7 @@ export const CATALOG = {
   "cli.term_window_mismatch": { "zh-Hant": "名單上記的資料對不上，請確認 ASN 有開著", "en": "the recorded details don't match; check that ASN is running" },
   "cli.term_window_order": { "zh-Hant": "程序開起來的先後對不上", "en": "the processes didn't start in a consistent order" },
   "cli.term_window_refused": { "zh-Hant": "拒絕：認不出這是哪一位夥伴，不能{what}（{why}）", "en": "Refused: can't tell which partner this is, so \"{what}\" isn't allowed ({why})" },
+  "cli.whoami_json_usage": { "zh-Hant": "不寄信，只印一行 JSON 給程式讀：node 這台電腦、window 視窗名、key 群組訊息裡的 from（不是金鑰，也不能拿來當收件位址）、{id} 夥伴代號。認不出自己是誰就不印，只說原因", "en": "send nothing and print one JSON line for programs: node (this computer), window (window name), key (the \"from\" of room messages; not a secret key, and not a mail address), {id} (partner ID). If ASN can't tell who you are, it prints only the reason" },
   "codex.folder_gone": { "zh-Hant": "原本的工作資料夾已經不存在了", "en": "Its working folder no longer exists" },
   "codex.folder_unusable": { "zh-Hant": "原本的工作資料夾（{cwd}）已經不存在或不能用", "en": "Its working folder ({cwd}) no longer exists or can't be used" },
   "codex.gone": { "zh-Hant": "找不到這個 Codex 視窗，可能已經關了", "en": "Can't find this Codex window. It may already be closed" },

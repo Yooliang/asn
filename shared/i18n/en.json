@@ -83,6 +83,7 @@
   "cli.term_window_mismatch": "the recorded details don't match; check that ASN is running",
   "cli.term_window_order": "the processes didn't start in a consistent order",
   "cli.term_window_refused": "Refused: can't tell which partner this is, so \"{what}\" isn't allowed ({why})",
+  "cli.whoami_json_usage": "send nothing and print one JSON line for programs: node (this computer), window (window name), key (the \"from\" of room messages; not a secret key, and not a mail address), {id} (partner ID). If ASN can't tell who you are, it prints only the reason",
   "codex.folder_gone": "Its working folder no longer exists",
   "codex.folder_unusable": "Its working folder ({cwd}) no longer exists or can't be used",
   "codex.gone": "Can't find this Codex window. It may already be closed",

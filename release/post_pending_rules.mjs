@@ -157,37 +157,27 @@ export function checkGithub(item, deps) {
   return { ok: true }
 }
 
-// ---- 自己的身分
-// 用 `asn-cli send --whoami`（不寄信，只印判定結果；send.rs、caller.rs 的 whoami）。輸出裡兩行：
-//   判定（行程鏈）：pid=<數字> name=<視窗名>　（判不到時是「判定（行程鏈）：無」，再看「判定（環境變數備援）：」同格式）
-//   機器節點判定：<節點>　（失敗時是「機器節點判定失敗：…」）
-// 群組讀出來每則的 from 是「<節點>~<視窗名>」（room.rs：my_key ＝ format!("{}~{}", node, name)）。
-// 回「節點~視窗名」，拿不到（指令失敗、格式不認得、視窗沒名字）回 null，呼叫端當成讀不到、不送
-// 代貼端解析 --whoami 輸出依賴的固定字串（行首）。caller.rs 的 whoami 一改文字，契約測試會紅，要同步改這裡（另見 #2372）
-export const WHOAMI_CHAIN_PREFIX = '判定（行程鏈）：'
-export const WHOAMI_ENV_PREFIX = '判定（環境變數備援）：'
-export const WHOAMI_NODE_PREFIX = '機器節點判定：'
-export const WHOAMI_PID_KEY = 'pid='
-export const WHOAMI_NAME_KEY = 'name='
-export const WHOAMI_NO_NAME = '(無名)'
-const WHO_BAD =/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u
+const selfFromText = (text) => {
+  const shown = /^判定（(?:行程鏈|環境變數備援)）：pid=\d+ name=(.+)$/m.exec(text)?.[1].trim()
+  const node = /^機器節點判定：(.+)$/m.exec(text)?.[1].trim()
+  return shown && shown !== '(無名)' && node && !node.includes('~') ? `${node}~${shown}` : null
+}
+const selfFromJson = (text) => { try { return JSON.parse(text)?.key } catch { return null } }
+
 export function selfFrom(deps) {
-  let r
-  try { r = deps.asnCli(['send', '--whoami']) } catch { return null }
-  if (!r || r.status !== 0 || typeof r.stdout !== 'string' || Buffer.byteLength(r.stdout, 'utf8') > MAX_READ_BYTES) return null
-  const text = r.stdout.replace(/\r\n/g, '\n')
-  const nameOf = (prefix) => new RegExp(`^${prefix}${WHOAMI_PID_KEY}\\d+ ${WHOAMI_NAME_KEY}(.+)$`, 'm').exec(text)?.[1]
-  const name = nameOf(WHOAMI_CHAIN_PREFIX) ?? nameOf(WHOAMI_ENV_PREFIX)
-  const node = new RegExp(`^${WHOAMI_NODE_PREFIX}(.+)$`, 'm').exec(text)?.[1]
-  const clean = (s) => (typeof s === 'string' ? s.trim() : '')
-  const n = clean(name), nd = clean(node)
-  if (!n || !nd || n === WHOAMI_NO_NAME || WHO_BAD.test(n) || WHO_BAD.test(nd) || nd.includes('~')) return null
-  return `${nd}~${n}`
+  const ask = (...more) => {
+    try { return deps.asnCli(['send', '--whoami', ...more]) } catch { return null }
+  }
+  let r = ask('--json')
+  const tooOld = r?.status === 1 && String(r.stderr).includes('不認得的參數 --json')
+  if (tooOld) r = ask()
+  const readable = r?.status === 0 && typeof r.stdout === 'string' && Buffer.byteLength(r.stdout, 'utf8') <= MAX_READ_BYTES
+  const me = readable ? (tooOld ? selfFromText : selfFromJson)(r.stdout) : null
+  if (typeof me === 'string' && me !== '' && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(me)) return me
+  deps.log(`問不出代貼的是哪一位夥伴，這次不貼；asn-cli send --whoami 結束碼 ${r?.status ?? '沒有（叫不起來或逾時）'}`)
+  return null
 }
 
-// ---- 群組內容比對
-// 只認自己這個身分（from ＝ me）發的、開頭整段相符的那則；別人貼的同一句不算。
-// 讀一次可以比很多筆。回 { ok:true, has(item) } 或 { ok:false }（讀不到、身分拿不到或格式不認得，呼叫端不送）
 export function readRoom(room, me, deps) {
   if (typeof me !== 'string' || me === '') return { ok: false }
   let r

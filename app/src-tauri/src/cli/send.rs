@@ -1,4 +1,4 @@
-use super::caller::{backend, backend_and, find_caller, identity, relay, whoami, Caller};
+use super::caller::{backend, backend_and, find_caller, identity, relay, whoami, whoami_json, Caller};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
@@ -43,12 +43,17 @@ const USAGE: &str = "用法：
                      一般檔案收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx（25 MB），可執行檔、腳本一律擋。
                      檢查全在本機先做，任何一個不合格或上傳失敗都不寄信。收的人用 asn attach --id <編號> 下載。
   --whoami           不寄信，印出父行程鏈、session 對照、節點判定（除錯用）
+  --whoami --json    {WHOAMI_JSON}
 同一台機器上的其他視窗（含 ASN）也可以寄（--to <本機節點>/<視窗名>）；不能寄給自己這個視窗。
 只寫視窗名、而它不是成員代號時：本機剛好有一個同名視窗就改寄它（stderr 說明）；否則列出各電腦的同名視窗請你寫完整位址。所有夥伴的完整位址用 asn who 查。
 內文至多 {MAX_BODY} 字。寄件人（視窗名）由本程式自動判定，不能自填；信任一律是 member。";
 
 fn usage() -> String {
-    USAGE.replace("{MAX_FILES}", &MAX_FILES.to_string()).replace("{MAX_BODY}", &MAX_BODY.to_string())
+    USAGE.replace("{WHOAMI_JSON}", &crate::i18n::text("zh-Hant", "cli.whoami_json_usage", &[("id", "partner_id")])).replace("{MAX_FILES}", &MAX_FILES.to_string()).replace("{MAX_BODY}", &MAX_BODY.to_string())
+}
+
+fn unknown(k: &str) -> Fail {
+    Fail::new(1, format!("不認得的參數 {k}\n{}", usage()))
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -62,6 +67,7 @@ pub struct Args {
     pub reply: bool,
     pub no_reply: bool,
     pub whoami: bool,
+    pub json: bool,
     pub help: bool,
 }
 
@@ -84,8 +90,9 @@ pub fn parse_args(argv: &[String]) -> R<Args> {
             "--reply" => a.reply = true,
             "--no-reply" => a.no_reply = true,
             "--whoami" => a.whoami = true,
+            "--json" => a.json = true,
             "--help" | "-h" => a.help = true,
-            _ => return Err(Fail::new(1, format!("不認得的參數 {k}\n{}", usage()))),
+            _ => return Err(unknown(k)),
         }
         i += 1;
     }
@@ -167,9 +174,14 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
         io.outln(&usage());
         return Ok(0);
     }
-    if a.whoami {
-        whoami(env, io);
-        return Ok(0);
+    match (a.whoami, a.json) {
+        (true, true) => return whoami_json(env, io, sender).map(|_| 0),
+        (true, false) => {
+            whoami(env, io);
+            return Ok(0);
+        }
+        (false, true) => return Err(unknown("--json")),
+        (false, false) => {}
     }
     if a.to.is_some() == a.room.is_some() {
         return Err(Fail::new(1, format!("--to 與 --room 要二選一\n{}", usage())));

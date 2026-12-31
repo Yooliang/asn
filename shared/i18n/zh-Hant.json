@@ -81,6 +81,7 @@
   "cli.term_window_mismatch": "名單上記的資料對不上，請確認 ASN 有開著",
   "cli.term_window_order": "程序開起來的先後對不上",
   "cli.term_window_refused": "拒絕：認不出這是哪一位夥伴，不能{what}（{why}）",
+  "cli.whoami_json_usage": "不寄信，只印一行 JSON 給程式讀：node 這台電腦、window 視窗名、key 群組訊息裡的 from（不是金鑰，也不能拿來當收件位址）、{id} 夥伴代號。認不出自己是誰就不印，只說原因",
   "codex.folder_gone": "原本的工作資料夾已經不存在了",
   "codex.folder_unusable": "原本的工作資料夾（{cwd}）已經不存在或不能用",
   "codex.gone": "找不到這個 Codex 視窗，可能已經關了",
