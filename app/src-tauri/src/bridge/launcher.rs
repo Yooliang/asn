@@ -100,8 +100,7 @@ pub trait LaunchEnv: Send + Sync {
         false
     }
     fn close_unmatched(&self, _session: &str, _paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::no_service() }
-    /// 在 asn終端開 agy／grok，回終端編號。只收 tool、name、cwd，指令來自本機設定；config 的資料夾白名單是遠端設定的，不替資料夾補授權
-    fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<String, String> {
+    fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<(String, bool), String> {
         Err("這台電腦不能開 asn終端".into())
     }
 }
@@ -326,7 +325,7 @@ impl LaunchEnv for SystemEnv {
         crate::launch::term::cli_detectable(config, tool)
     }
     fn close_unmatched(&self, session: &str, paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::close_unmatched_here(session, paired) }
-    fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String> {
+    fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<(String, bool), String> {
         #[cfg(term_host)]
         {
             let terms = crate::launch::term::global().ok_or_else(|| "終端服務還沒準備好".to_string())?;
@@ -708,9 +707,10 @@ impl Launcher {
         let started = tokio::task::spawn_blocking(move || env.start_term(&cfg, tool, &n2, &cwd)).await.map_err(|e| format!("背景工作失敗：{e}")).and_then(|r| r);
         self.inflight.lock().unwrap().remove(&lower);
         match started {
-            Ok(id) => {
+            Ok((id, named)) => {
                 self.record(&l, "spawned", &format!("term={id}"));
-                self.report(&l, "ok", &format!("{name} 已在 asn終端開啟")).await;
+                let note = if named { String::new() } else { crate::i18n::text("zh-Hant", "launch.term_unnamed_note", &[]) };
+                self.report(&l, "ok", &(crate::i18n::text("zh-Hant", "launch.term_opened", &[("name", &name)]) + &note)).await;
             }
             Err(e) => self.report(&l, "failed", &format!("開不起來：{e}")).await,
         }

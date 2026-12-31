@@ -539,6 +539,8 @@ mod adopt_release_tests;
 mod asked_tests;
 #[cfg(test)]
 mod plan_file_tests;
+#[cfg(test)]
+mod rename_report_tests;
 
 #[cfg(all(test, feature = "gui"))]
 mod directory_tests;
@@ -592,7 +594,7 @@ mod login_since;
 mod plan_file;
 mod store_ops;
 mod owner;
-pub(crate) use self::owner::set_login_node;
+pub(crate) use self::owner::{set_login_node, START_TOLERANCE_MS};
 #[cfg(headless_term)]
 mod headless;
 #[cfg(headless_term)]
