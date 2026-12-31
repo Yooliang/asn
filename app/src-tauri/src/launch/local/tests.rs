@@ -12,7 +12,7 @@ fn 沒有工作資料夾_背景夥伴先擋下_再寫佇列() {
 fn 本機開背景夥伴_型號放進佇列項目_這裡不寫型號記錄() {
     let src = crate::settings::src_scan::prod_source_of("launch/local.rs", crate::settings::src_scan::module_source("launch/local.rs"));
     assert!(!src.contains("acp_models::set("), "型號由工作者啟動成功後記");
-    assert!(src.contains("enqueue_background(work_dir, &req.profile, &req.name, &launch_req.cwd, model)?;"), "選的型號要帶進佇列項目");
+    assert!(src.contains("enqueue_background(work_dir, &req.profile, &req.name, &launch_req.cwd, model, true)?;"), "選的型號要帶進佇列項目");
 }
 
 fn sv_wrap(a: &[&str]) -> Vec<String> {

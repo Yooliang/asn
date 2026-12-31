@@ -17,6 +17,7 @@ mod held;
 pub(crate) mod holder;
 mod outstanding;
 mod probe;
+mod relogin;
 mod turns;
 pub use detected::codex_here;
 
@@ -157,7 +158,7 @@ fn cut_off(t: &Value, held_since: Option<u64>) -> bool {
     let after_start = t.get("startedAt").and_then(Value::as_u64).map(|s| (s + 1) * 1000);
     turn_open(t) && held_since.is_none_or(|held| after_start.is_some_and(|s| s <= held))
 }
-fn turn_status(listed: &Result<Value, String>, held_since: Option<u64>) -> &'static str {
+pub(crate) fn turn_status(listed: &Result<Value, String>, held_since: Option<u64>) -> &'static str {
     match listed.as_ref().ok().and_then(|r| r.get("data")).and_then(Value::as_array) {
         Some(turns) if turns.first().is_some_and(|t| cut_off(t, held_since)) => TURN_CLOSED_STATUS,
         Some(turns) if turns.first().is_some_and(turn_open) => TURN_OPEN_STATUS,
@@ -258,6 +259,7 @@ struct Inner {
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
     live: Mutex<Option<Rpc>>,
+    reader_login: Mutex<Option<std::time::SystemTime>>,
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
     stopped: AtomicBool,
@@ -302,6 +304,7 @@ impl CodexEngine {
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
             live: Mutex::new(None),
+            reader_login: Mutex::new(None),
             queue_tx: Mutex::new(None),
             warned: Mutex::new(HashSet::new()),
             stopped: AtomicBool::new(false),
@@ -336,6 +339,7 @@ impl Inner {
             let mut g = self.reader.lock().await;
             if g.as_ref().map(|r| !r.alive()).unwrap_or(true) {
                 *g = None;
+                *self.reader_login.lock().unwrap() = relogin::login_written(&self.home);
                 let bin = self.bin();
                 let mut args = bin.pre;
                 args.push("app-server".into());
@@ -398,7 +402,7 @@ impl Inner {
             return cur;
         }
         let mut next = Health { t: now_ms(), ok: true, ..Default::default() };
-        match self.request("account/read", json!({ "refreshToken": false })).await {
+        match self.account(force).await {
             Err(e) => {
                 let mut h = self.health.lock().unwrap();
                 h.t = now_ms();
