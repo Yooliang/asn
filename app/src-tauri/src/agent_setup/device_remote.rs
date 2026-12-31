@@ -15,13 +15,11 @@ pub fn vendor_name(kind: &str) -> &'static str {
     }
 }
 
-pub const NOT_OURS: &str = "這台電腦的 MiniMax Code 不是用 ASN 裝的，或裝好後換過了。請先在這台電腦的「設定」按一次安裝，再從手機登入";
-
 /// 這台用哪個執行檔登入。Codex 用驗證過的安裝；Grok 等驗證過的安裝上線後才支援
 pub fn engine_here(kind: &str) -> Result<Box<dyn DeviceEngine + Send>, String> {
     match kind {
         "codex" => super::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
-        "minimax" => super::npm_install::kept("mcode").map(|exe| Box::new(MiniMax { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| NOT_OURS.to_string()),
+        "minimax" => super::npm_install::kept("mcode").map(|exe| Box::new(MiniMax { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| crate::i18n::text("zh-Hant", "mcode.login_not_ours", &[])),
         "grok" => Err("這台電腦還不支援由手機替你登入 Grok".to_string()),
         _ => Err("不支援的登入種類".to_string()),
     }

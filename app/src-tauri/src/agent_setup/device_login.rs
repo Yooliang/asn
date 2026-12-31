@@ -26,6 +26,7 @@
 #![allow(dead_code)]
 
 use super::proc::{run_capture, strip_ansi, LoginProc, ReadLine, Spawner};
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -87,7 +88,7 @@ pub trait DeviceEngine {
         self.is_code(line).then_some(line)
     }
     fn check_login(&self) -> Check;
-    fn failure_words(&self, _line: &str) -> Option<&'static str> {
+    fn failure_words(&self, _line: &str) -> Option<Cow<'static, str>> {
         None
     }
     fn says_signed_in(&self, _line: &str) -> bool {
@@ -235,7 +236,7 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
     let mut hear = |proc: &mut dyn LoginProc, wait: u64| {
         while let ReadLine::Line(raw) = proc.read_line(Duration::from_millis(wait)) {
             let clean = strip_ansi(&raw);
-            said = said.or_else(|| eng.failure_words(clean.trim()));
+            said = said.take().or_else(|| eng.failure_words(clean.trim()));
             signed_in |= eng.says_signed_in(clean.trim());
             wipe(clean);
             wipe(raw);
@@ -258,7 +259,7 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
     };
     if exit != 0 {
         elog!("登入程序結束，結束碼 {exit}，沒有登入成功");
-        return Outcome::Failed(said.unwrap_or(super::login::NOT_DONE).to_string());
+        return Outcome::Failed(said.map_or_else(|| super::login::NOT_DONE.to_string(), Cow::into_owned));
     }
     report(Step::Checking);
     match eng.check_login() {
@@ -301,8 +302,8 @@ impl DeviceEngine for Codex {
     fn is_code(&self, s: &str) -> bool {
         code_shape(s, 4..=4, 5..=5)
     }
-    fn failure_words(&self, line: &str) -> Option<&'static str> {
-        service_words(line.strip_prefix("Error logging in: ")?, "status ", CODEX_NO_NETWORK, CODEX_BUSY)
+    fn failure_words(&self, line: &str) -> Option<Cow<'static, str>> {
+        service_words(line.strip_prefix("Error logging in: ")?, "status ", CODEX_NO_NETWORK, CODEX_BUSY).map(Cow::Borrowed)
     }
     fn check_login(&self) -> Check {
         codex_status(run_capture(&self.exe, &["login", "status"], STATUS_TIMEOUT))
@@ -348,12 +349,12 @@ impl DeviceEngine for Grok {
     fn is_code(&self, s: &str) -> bool {
         code_shape(s, 4..=4, 4..=4)
     }
-    fn failure_words(&self, line: &str) -> Option<&'static str> {
+    fn failure_words(&self, line: &str) -> Option<Cow<'static, str>> {
         let why = line.strip_prefix("Error: ")?;
         if why.starts_with("Authorization denied") {
-            return Some(GROK_DENIED);
+            return Some(Cow::Borrowed(GROK_DENIED));
         }
-        service_words(why, "(HTTP ", GROK_NO_NETWORK, GROK_BUSY)
+        service_words(why, "(HTTP ", GROK_NO_NETWORK, GROK_BUSY).map(Cow::Borrowed)
     }
     fn says_signed_in(&self, line: &str) -> bool {
         line.starts_with("✓ Signed in as ")
@@ -469,7 +470,7 @@ mod tests {
         fn is_code(&self, s: &str) -> bool {
             code_shape(s, 4..=5, 4..=6)
         }
-        fn failure_words(&self, line: &str) -> Option<&'static str> {
+        fn failure_words(&self, line: &str) -> Option<Cow<'static, str>> {
             Codex { exe: PathBuf::new() }.failure_words(line)
         }
         fn check_login(&self) -> Check {
@@ -535,7 +536,7 @@ mod tests {
             ("Error: error decoding response body: missing field `error` at line 1 column 2", None),
             ("Waiting for authorization...", None),
         ] {
-            assert_eq!(grok.failure_words(said), want, "{said}");
+            assert_eq!(grok.failure_words(said).as_deref(), want, "{said}");
         }
     }
 

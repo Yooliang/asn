@@ -53,7 +53,7 @@ fn run(lines: &[&'static str], exit: i32) -> (Outcome, Vec<(String, String)>) {
 fn _9226_照真的_mcode_印的_讀得出網址和代碼_問不出登入了沒就請人看() {
     let (out, seen) = run(&[OPEN, CODE, WAITING, "Signed in."], 0);
     assert_eq!(seen, [(OPEN["Open: ".len()..].to_string(), "ABCD-EFGH".to_string())]);
-    assert_eq!(out, Outcome::Unconfirmed(UNSURE.into()));
+    assert_eq!(out, Outcome::Unconfirmed("無法確認 MiniMax 已登入，請本人看那台電腦的畫面".into()));
     let cn = OPEN.replace("minimax.io", "minimax.cn");
     assert_eq!(run(&[cn.leak(), CODE], 1).1.len(), 1, "中國區的登入頁也收");
 }
@@ -69,11 +69,11 @@ fn _9226_不是官方的網址_或代碼不像代碼_就不送出去() {
 #[test]
 fn _9226_被拒絕_過期_連不上_都講得出原因() {
     for (line, want) in [
-        ("The OAuth server rejected the request (access_denied).", DENIED),
-        ("The OAuth server rejected the request (expired_token).", EXPIRED),
-        ("fetch failed", NO_NETWORK),
+        ("The OAuth server rejected the request (access_denied).", "授權頁上按了拒絕，沒有登入"),
+        ("The OAuth server rejected the request (expired_token).", "代碼過期了，沒有登入，請重新發起"),
+        ("fetch failed", "這台電腦連不到 MiniMax 的登入服務，請確認這台電腦的網路，再試一次"),
     ] {
         assert_eq!(run(&[OPEN, CODE, WAITING, line], 1).0, Outcome::Failed(want.into()), "{line}");
     }
-    assert_eq!(run(&["fetch failed"], 1).0, Outcome::Failed(NO_NETWORK.into()), "還沒拿到代碼就斷線");
+    assert_eq!(run(&["fetch failed"], 1).0, Outcome::Failed("這台電腦連不到 MiniMax 的登入服務，請確認這台電腦的網路，再試一次".into()), "還沒拿到代碼就斷線");
 }
