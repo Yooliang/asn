@@ -1,3 +1,4 @@
+use super::ledger_mail::Stopped;
 use super::typed_mail::Stage;
 use super::*;
 use crate::bridge::clock_step::moved_back;
@@ -141,8 +142,10 @@ impl Core {
         Ok(())
     }
 
-    fn letter_step(&self, sid: &str, id: &str, given: u64) -> Result<Option<LetterStep>, roster::Torn> {
-        Ok(roster::mod_letter(&self.cfg.status_dir, sid, id)?.filter(|s| !matches!(s, LetterStep::Fail(at) if !(given..=self.now).contains(at))))
+    fn letter_step(&self, sid: &str, id: &str, given: u64, landed: Option<u64>) -> Result<Option<LetterStep>, roster::Torn> {
+        let soon = self.now + STATUS_AHEAD_MS;
+        let this_time = |at: u64| if given > self.now { at >= given || (landed.unwrap_or(0)..=soon).contains(&at) } else { (given..=soon).contains(&at) };
+        Ok(roster::mod_letter(&self.cfg.status_dir, sid, id)?.filter(|s| !matches!(s, LetterStep::Fail(at) if !this_time(*at))))
     }
 
     pub(super) fn turn_clock_back(&self, id: &str, by_ms: u64, now: u64) {
@@ -154,7 +157,7 @@ impl Core {
     }
 
     pub(super) fn letter_went_in(&self, sid: &str, id: &str, given: u64) -> bool {
-        matches!(self.letter_step(sid, id, given), Ok(Some(LetterStep::In | LetterStep::Over | LetterStep::Fail(_))))
+        matches!(self.letter_step(sid, id, given, None), Ok(Some(LetterStep::In | LetterStep::Over | LetterStep::Fail(_))))
     }
 
     pub(super) fn typed_after_all(&mut self, m: &Mail) -> bool {
@@ -224,8 +227,7 @@ impl Core {
                 self.watch_receipt(&id, &turn).await;
                 continue;
             }
-            let given = turn.given.unwrap_or(0);
-            let Ok(step) = self.letter_step(&turn.sid, &id, turn.landed.map_or(given, |at| at.min(given))) else { continue };
+            let Ok(step) = self.letter_step(&turn.sid, &id, turn.given.unwrap_or(0), turn.landed) else { continue };
             let went_in = matches!(step, Some(LetterStep::In | LetterStep::Over | LetterStep::Fail(_)));
             if went_in && turn.landed.is_none() {
                 self.turn_landed(&id).await;
@@ -263,10 +265,10 @@ impl Core {
     fn settled_since(&mut self, id: &str, at: u64) -> u64 {
         let now = self.now;
         let Some(slip) = self.ledger_slip_mut(id) else { return at };
-        let seen = slip.stopped.filter(|(seen, _)| *seen == at);
-        let stopped = seen.unwrap_or((at, if at > now + STATUS_AHEAD_MS { now } else { at }));
+        let known = slip.stopped.filter(|t| t.status_at == at);
+        let stopped = known.unwrap_or(Stopped { status_at: at, since: if at > now + STATUS_AHEAD_MS { now } else { at } });
         slip.stopped = Some(stopped);
-        stopped.1
+        stopped.since
     }
 
     fn rested(&mut self, id: &str, guess: TurnEnd) -> TurnEnd {

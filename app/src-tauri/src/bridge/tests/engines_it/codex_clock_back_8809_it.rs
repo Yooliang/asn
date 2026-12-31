@@ -62,6 +62,26 @@ async fn _8809_電腦時鐘往回撥以後_codex_才開始做的信_不當成被
 }
 
 #[tokio::test]
+async fn _8809_時鐘追上視窗開著的時間以後_還在做的信也不當成被中斷() {
+    let d = tempfile::tempdir().unwrap();
+    let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_TURN", "never")]);
+    let home = &cx.env.iter().find(|(k, _)| k == "CODEX_HOME").unwrap().1;
+    let mut h = codex_eh(&cx, &[]).await;
+    let ahead = std::time::SystemTime::now() + Duration::from_secs(6);
+    std::fs::File::options().write(true).open(Path::new(home).join("thread-writer-locks").join(format!("{CA}.lock"))).unwrap().set_modified(ahead).unwrap();
+    h.put_pull(to_agent(1, "視窗甲", "請算報價")).await;
+    h.wait("已轉交", |h| h.fr.acked() == vec![uid(1)]).await;
+    cx.set_state(|s| s["threads"][0]["turns"].as_array_mut().unwrap().last_mut().unwrap()["startedAt"] = json!(now() / 1000 - 1));
+    while std::time::SystemTime::now() < ahead + Duration::from_millis(1_500) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        while let Ok(ev) = h.rx.try_recv() {
+            h.core.on_engine_event(ev, now()).await;
+        }
+    }
+    assert!(h.bodies().is_empty(), "{:?}", h.bodies());
+}
+
+#[tokio::test]
 async fn _8809_視窗關著時電腦時鐘往回撥_照時間說還沒開始處理() {
     if !alone(module_path!(), "_8809_視窗關著時電腦時鐘往回撥_照時間說還沒開始處理") {
         return;

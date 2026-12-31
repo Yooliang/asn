@@ -1,5 +1,6 @@
 use super::{now_ms, Inner};
 use crate::bridge::clock_step::moved_back;
+use crate::bridge::engines::codex_state::held_since_ms;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -49,6 +50,15 @@ impl Inner {
             o.t0 = moved_back(o.t0, by_ms, now);
             o.closed_at = o.closed_at.map(|at| moved_back(at, by_ms, now));
         }
+    }
+
+    pub(super) fn held_since(&self, thread_id: &str) -> Option<u64> {
+        let at = held_since_ms(&self.home, thread_id, self.exists_only)?;
+        let mut early = self.early_locks.lock().unwrap();
+        if at > now_ms() {
+            early.insert(thread_id.to_string(), at);
+        }
+        Some(if early.get(thread_id) == Some(&at) { 0 } else { at })
     }
 
     pub(super) fn save_outstanding(&self) {

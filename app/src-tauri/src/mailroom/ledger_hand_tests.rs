@@ -77,6 +77,33 @@ fn _5162_一直拿著的那封_睡過頭再續不算次數_被別人領走就續
 }
 
 #[test]
+fn _8809_時間往回調_手上那封重新押著_還不能押的先留著_別人都領不走() {
+    let d = desk();
+    let w = d.writer();
+    d.with_letters(&w, 3);
+    let fast = T0 + 8 * 60 * MINUTE;
+    let keep = |seq: i64, now: i64| ok(ledger_keep(&d.ledger, &book(), A, seq, "one", now));
+    ok(take(&d, 1, "one", fast));
+    assert_eq!(keep(1, T0)["later"], Value::Null);
+    assert_eq!(take(&d, 1, "two", T0 + MINUTE)["error"], "taken");
+
+    ok(take(&d, 2, "one", fast));
+    ok(d.mark(A, json!({"step": "failed", "by": "one", "seqs": [2]}), fast));
+    ok(take(&d, 2, "one", fast + 20 * MINUTE));
+    let back = fast + 2 * 1_000;
+    assert_eq!(keep(2, back)["later"], true);
+    assert_eq!(take(&d, 2, "two", back)["error"], "taken");
+    assert_eq!(keep(2, fast + 10 * MINUTE)["later"], Value::Null);
+    assert_eq!(take(&d, 2, "two", fast + 11 * MINUTE)["error"], "taken");
+
+    for i in 0..4 {
+        ok(take(&d, 3, "one", fast + i * 60 * MINUTE));
+    }
+    assert_eq!(keep(3, T0)["later"], true);
+    assert_eq!(take(&d, 3, "two", T0)["error"], "taken");
+}
+
+#[test]
 fn _5162_不是成員_本人_空的領取編號都領不走() {
     let d = desk();
     let w = d.writer();

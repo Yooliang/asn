@@ -9,6 +9,12 @@ use crate::ledger_rooms::{book, failed, mail_of, pairs_by_room, partners_in, roo
 const LOOK_AGAIN_MS: u64 = 10 * 60 * 1000;
 const GAVE_UP: &str = "交出去四次都沒有做完，不再重試";
 
+#[derive(Clone, Copy)]
+pub(super) struct Stopped {
+    pub(super) status_at: u64,
+    pub(super) since: u64,
+}
+
 #[derive(Clone)]
 pub(super) struct Slip {
     pub(super) room: String,
@@ -19,7 +25,7 @@ pub(super) struct Slip {
     pub(super) nudged: bool,
     pub(super) rest: Option<u64>,
     pub(super) gone: Option<u64>,
-    pub(super) stopped: Option<(u64, u64)>,
+    pub(super) stopped: Option<Stopped>,
     handed: bool,
     typed: bool,
 }
@@ -326,10 +332,15 @@ impl Core {
 
     pub(super) fn ledger_clock_back(&mut self, by_ms: u64, now: u64) {
         for s in self.ledger.slips.values_mut() {
-            for at in [&mut s.rest, &mut s.gone].into_iter().flatten().chain(s.stopped.as_mut().map(|(_, since)| since)).chain([&mut s.seen_at]) {
+            for at in [&mut s.rest, &mut s.gone].into_iter().flatten().chain(s.stopped.as_mut().map(|t| &mut t.since)).chain([&mut s.seen_at]) {
                 *at = moved_back(*at, by_ms, now);
             }
+            s.taken_at = s.taken_at.map(|at| if at > now { 0 } else { at });
         }
+        for at in self.ledger.not_found.values_mut() {
+            *at = (*at).min(now);
+        }
+        self.ledger.rooms.clock_back(now);
         for id in self.typed_slips() {
             self.turn_clock_back(&id, by_ms, now);
         }
@@ -400,7 +411,7 @@ impl Core {
             return false;
         }
         if let Some(slip) = self.ledger.slips.get_mut(id) {
-            slip.taken_at = Some(self.now);
+            slip.taken_at = Some(if got["later"] == true { 0 } else { self.now });
         }
         true
     }

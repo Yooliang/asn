@@ -1,5 +1,6 @@
 use super::super::owner_submit_it::{count, notices, put_status, submitter, uid_step, MIN};
 use super::typed::{acked, own_letter, steps, turn, window, NEW};
+use super::undone::told;
 use super::*;
 use crate::bridge::partner_ops::SubmitOutcome;
 
@@ -127,6 +128,12 @@ async fn _8809_時間往回調_之後才出錯的照樣再給_之前那筆出錯
     assert_eq!(failed(&h), 1);
 
     let mut h = typed_while_fast().await;
+    errs(&h, T0 + 2 * MIN, FAST + 30_000);
+    h.core.clock_back(H8, T0 + 2 * MIN);
+    h.core.tick(T0 + 2 * MIN).await;
+    assert_eq!(failed(&h), 1);
+
+    let mut h = typed_while_fast().await;
     errs(&h, FAST + MIN, FAST + MIN);
     h.core.tick(FAST + MIN + 1).await;
     assert_eq!(failed(&h), 1);
@@ -136,6 +143,48 @@ async fn _8809_時間往回調_之後才出錯的照樣再給_之前那筆出錯
     h.core.pull("poll", T0 + 3 * MIN).await;
     h.core.tick(T0 + 3 * MIN + 1_000).await;
     assert_eq!((steps(&h).last().map(String::as_str), failed(&h)), (Some("injected"), 1), "{:?}", steps(&h));
+}
+
+#[tokio::test]
+async fn _8809_收發室那一輪慢了幾秒_出錯又關掉的照樣再給() {
+    let mut h = window("idle").await;
+    submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(1, own_letter(1));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    put_status(&h, json!({ "state": "ended", "plugin": NEW, "turnId": "t2", "at": T0 + MIN + 9_000, "detail": "出錯", "letters": [{ "id": uid(1), "step": "fail", "at": T0 + MIN + 8_000 }] }));
+    h.core.tick(T0 + MIN).await;
+    assert_eq!((failed(&h), acked(&h)), (1, json!(0)));
+}
+
+#[tokio::test]
+async fn _8809_時間往回調_正在做的那封馬上重新押著_別人領不走() {
+    let mut h = typed_while_fast().await;
+    turn(&h, "busy", "t2", T0 + MIN);
+    h.core.clock_back(H8, T0 + MIN);
+    h.core.tick(T0 + MIN).await;
+    assert_eq!(steps(&h), ["claimed", "injected", "claimed", "injected"]);
+    let ledger = crate::ledger_files::Ledger::at(&h.work.path().join("ledger-home"));
+    let took = |now| crate::ledger_hand::ledger_take(&ledger, &json!({ "room": ROOM }), HER, 1, "her", now as i64);
+    assert_eq!(took(T0 + 2 * MIN)["error"], "taken");
+    h.core.tick(T0 + 2 * MIN).await;
+    assert_eq!(steps(&h).len(), 4);
+}
+
+#[tokio::test]
+async fn _8809_時間往回調_四次都沒做完的照樣十五分鐘內通知擁有者() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", FAST).await;
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull("poll", FAST + 1).await;
+    h.core.ledger_tick_for_test(FAST + 16 * MIN).await;
+    let ledger = crate::ledger_files::Ledger::at(&h.work.path().join("ledger-home"));
+    let failed = crate::ledger_desk::ledger_mark(&ledger, &json!({ "room": ROOM }), HER, &json!({ "step": "failed", "by": "bridge", "seqs": [1], "final": true }), FAST as i64);
+    assert_eq!(failed["gave_up"], json!([1]));
+    h.core.clock_back(H8, T0 + 17 * MIN);
+    h.core.ledger_tick_for_test(T0 + 33 * MIN).await;
+    assert_eq!(told(&h), [json!({ "kind": "gave_up", "count": 1 })]);
 }
 
 #[tokio::test]

@@ -1,5 +1,5 @@
 use super::acp_worker::half_done;
-use super::codex_state::{held_since_ms, is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
+use super::codex_state::{is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
 use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent, Hold};
 use crate::bridge::roster::Window;
@@ -257,6 +257,7 @@ struct Inner {
     outstanding: Mutex<HashMap<String, Out>>,
     saved: Mutex<String>,
     clock: Mutex<ClockStep>,
+    early_locks: Mutex<crate::key_tables::ThreadIdTable<u64>>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
     live: Mutex<Option<Rpc>>,
@@ -302,6 +303,7 @@ impl CodexEngine {
             outstanding: Mutex::new(HashMap::new()),
             saved: Mutex::new(String::new()),
             clock: Mutex::new(ClockStep::new(std::time::Instant::now(), now_ms())),
+            early_locks: Mutex::new(HashMap::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
             live: Mutex::new(None),
@@ -475,7 +477,7 @@ impl Inner {
             wins.push((
                 Window {
                     name: name.clone(),
-                    status: Some(turn_status(&listed, held_since_ms(&self.home, id, self.exists_only)).into()),
+                    status: Some(turn_status(&listed, self.held_since(id)).into()),
                     cwd: cwd.clone(),
                     pid: 0,
                     updated_at: updated,
@@ -600,7 +602,7 @@ impl Inner {
                     continue;
                 }
             };
-            let held_since = held_since_ms(&self.home, &thread_id, self.exists_only);
+            let held_since = self.held_since(&thread_id);
             for id in ids {
                 let name = match self.outstanding.lock().unwrap().get(&id) {
                     Some(o) => o.name.clone(),
