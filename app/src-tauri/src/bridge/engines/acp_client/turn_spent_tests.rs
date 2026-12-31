@@ -98,3 +98,31 @@ fn _7808_同一輪先到先算_沒有編號的看這一輪有沒有通知過_別
     t.answered(&answer(Some("p3")));
     assert_eq!(t.take(), one, "通知沒帶用量，等回應帶");
 }
+
+fn answered(response: serde_json::Value) -> Option<Spent> {
+    let mut t = super::Tally::default();
+    t.answered(&response);
+    t.take()
+}
+
+#[test]
+fn _9228_標準欄位回報的一輪用量_真的_mcode_回答算得到() {
+    let real: serde_json::Value = serde_json::from_str(include_str!("../../../../tests/fixtures/mcode-acp/prompt-0.9.2.json")).unwrap();
+    assert_eq!(answered(real["prompt"].clone()), Some(Spent { input: 50, output: 25, ..Default::default() }));
+}
+
+#[test]
+fn _9228_快取另外算或含在輸入裡都不重複_對不起來不記() {
+    let of = |total: u64| answered(serde_json::json!({ "usage": { "inputTokens": 100, "outputTokens": 10, "cachedReadTokens": 60, "cachedWriteTokens": 30, "totalTokens": total } }));
+    assert_eq!(of(200), Some(Spent { input: 100, output: 10, cache_write: 30, cache_read: 60 }), "加起來才是總數，快取是另外的");
+    assert_eq!(of(110), Some(Spent { input: 10, output: 10, cache_write: 30, cache_read: 60 }), "總數已經等於輸入加輸出，快取含在輸入裡");
+    assert_eq!((of(150), of(5)), (None, None));
+    assert_eq!(answered(serde_json::json!({ "usage": { "inputTokens": 9, "outputTokens": 1, "totalTokens": 10, "cachedReadTokens": null } })), Some(Spent { input: 9, output: 1, ..Default::default() }), "標準允許快取寫空的");
+    assert_eq!(answered(serde_json::json!({ "usage": { "inputTokens": 9, "outputTokens": 1 } })), None, "沒有總數就分不出快取算在哪裡");
+}
+
+#[test]
+fn _9228_兩種欄位都有_照原本那一種_只算一次() {
+    let both = serde_json::json!({ "usage": { "inputTokens": 9, "outputTokens": 1, "totalTokens": 10 }, "_meta": { "usage": { "inputTokens": 9, "outputTokens": 1, "cachedReadTokens": 4 } } });
+    assert_eq!(answered(both), Some(Spent { input: 5, output: 1, cache_write: 0, cache_read: 4 }));
+}
