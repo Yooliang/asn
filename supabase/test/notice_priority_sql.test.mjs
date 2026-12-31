@@ -55,12 +55,12 @@ create function public.asn_relay_send(p_node text, p_agent text, p_to text, p_to
 `
 
 async function boot({ features = null, apply = true } = {}) {
-  const db = track(new PGlite())
-  await db.exec(BASE)
-  const t = (await db.query('insert into relay.tenants (owner_user, features) values ($1, $2) returning id', [OWNER, features])).rows[0].id
-  for (const id of ['na', 'nb']) await db.query('insert into relay.nodes (id, tenant_id, owner_user) values ($1, $2, $3)', [id, t, OWNER])
-  await db.exec(prevSend)
-  if (apply) await db.exec(mig)
+  const steps = [BASE,
+    `insert into relay.tenants (id, owner_user, features) values ('aaaaaaaa-0000-0000-0000-000000000001', '${OWNER}', ${features ? `'${JSON.stringify(features).replace(/'/g, "''")}'::jsonb` : 'null'});
+     insert into relay.nodes (id, tenant_id, owner_user) values ('na', 'aaaaaaaa-0000-0000-0000-000000000001', '${OWNER}'), ('nb', 'aaaaaaaa-0000-0000-0000-000000000001', '${OWNER}');`,
+    prevSend]
+  if (apply) steps.push(mig)
+  const db = track(await PGlite.after(steps))
   return db
 }
 const send = async (db, topic, node = 'na') => (await db.query('select public.asn_relay_send_notice($1, $2, $3, 100) as r', [node, topic, '內文'])).rows[0].r.notify
