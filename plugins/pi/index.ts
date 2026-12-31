@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, turnProvider, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
+import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, subagentNames, turnError, turnProvider, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { claimLetter, createLetters } from './letters.mjs'
 import { ABORT_FRESH_MS, BUSY_OPS, nextRequests, pruneControl, switchModel, writeResult } from './control.mjs'
 import { MAX_FILES, buildNoteArgv, buildSendArgv, buildStatusArgv, buildWhoArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
@@ -168,6 +168,7 @@ function registerInbox(pi: ExtensionAPI) {
   let controlBusy = false
   let halted = false
   let turnAt = 0
+  const subagents = new Map<string, { id: string; name: string }[]>()
   let asnName: { name: string; sessionWins: boolean } | null = null
 
   const stop = () => {
@@ -176,6 +177,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {}
     letters?.leave()
     letters = null
+    subagents.clear()
     if (sid) removeWindow(windowsDir, sid)
     sid = ''
   }
@@ -194,7 +196,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {
       try {
         const name = resolveWindowName({ env: process.env, sessionName: pi.getSessionName(), cwd: ctx.cwd, asn: asnName })
-        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, thinking: thinkingOf(pi), context: contextOf(ctx), totals: totalsOf(ctx), error, errorProvider, failedMails, at: Date.now() }))
+        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, thinking: thinkingOf(pi), context: contextOf(ctx), totals: totalsOf(ctx), error, errorProvider, failedMails, subagents: [...subagents.values()].flat(), at: Date.now() }))
       } catch {}
     }
     const book = createLetters({ inboxDir, sessionId: id, pid: process.pid, log: (text: string) => console.error(text) })
@@ -315,12 +317,21 @@ function registerInbox(pi: ExtensionAPI) {
     letters?.started()
     beat()
   })
+  pi.on('tool_execution_start', async (event) => {
+    if (event.toolName !== 'subagent') return
+    subagents.set(event.toolCallId, subagentNames(event.args).map((name: string, n: number) => ({ id: `${event.toolCallId}-${n}`, name })))
+    beat()
+  })
+  pi.on('tool_execution_end', async (event) => {
+    if (subagents.delete(event.toolCallId)) beat()
+  })
   pi.on('agent_end', async (event) => {
     error = turnError(event.messages)
     errorProvider = turnProvider(event.messages)
   })
   pi.on('agent_settled', async () => {
     state = 'idle'
+    subagents.clear()
     const why = halted ? 'aborted' : error
     if (why && mail) failedMails = [...failedMails, { mail, error: why }].slice(-10)
     mail = ''

@@ -34,7 +34,7 @@ export const LOCK_NOTICE = '很久沒有人使用。重新登入就能接著用�
 export const LOCK_TITLE = '畫面已鎖住'
 export const LOCK_WAIT_MS = 2_000
 
-export function createWebLogin({ session, store = createCredentialStore(), base, anon, fetchFn, page, backend = null, idle = null, locks = globalThis.navigator?.locks, now = () => Date.now(), timers = globalThis, log = console.warn, onLogout = () => {}, local = undefined }) {
+export function createWebLogin({ session, store = createCredentialStore(), base, anon, fetchFn, page, backend = null, idle = null, locks = globalThis.navigator?.locks, now = () => Date.now(), timers = globalThis, log = console.warn, onLogout = () => {}, onEnd = () => {}, local = undefined }) {
   let reason = '', locking = false
   const remember = (why, key = NOTICE_KEY) => { try { if (why) page.session.setItem(key, why); else page.session.removeItem(key) } catch (e) { log('[ASN]', `網頁登入說明存不進分頁暫存：${String(e?.message ?? e)}`) } }
   const recall = (key = NOTICE_KEY) => { try { return page.session.getItem(key) ?? '' } catch (e) { log('[ASN]', `網頁登入說明讀不到：${String(e?.message ?? e)}`); return '' } }
@@ -67,6 +67,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     shareReason(why)
     store.clear()
     session.clearToken()
+    onEnd()
     reason = why
     remember(why)
     changed()
@@ -182,6 +183,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       halfway = out.code === 'network'
       if (!halfway) page.clean()
       if (out.ok && store.save(out)) {
+        onEnd()
         idle?.begin()
         reason = ''
         remember('')
@@ -201,6 +203,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     if (await stillLocked()) return
     const c = store.load()
     if (!c) {
+      onEnd()
       if (!canKeep()) { failure = LOGIN_CANNOT_STORE; changed() }
       return
     }

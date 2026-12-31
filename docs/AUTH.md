@@ -247,6 +247,11 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
   - 網頁這一端（#4406，`app/ui/lib/web/web-view.mjs`）：登入後第一次看畫面時產金鑰，私鑰不能匯出、只留在這一頁的記憶體，同一次登入一直用同一把；登出、換帳號、被登出就丟掉並結束正在看的，鎖住或重新整理時頁面重載，金鑰也跟著沒了。每次發起看畫面前都再交一次公鑰。瀏覽器沒有 Ed25519 或 X25519 時不交、不發起，畫面上的「終端」變灰並說明要更新瀏覽器。
   - 被看的電腦撈請求（`term_view_pending`）時，網頁來的那筆帶平台 `web`、瀏覽器名稱（`from_name`，就是網頁節點名）與這把公鑰，`from_signed` 照設備金鑰的擔保判斷（`_shared/device_trust.ts`）；網頁沒交公鑰的請求撈不到。
   - 舊版電腦：被看的電腦最近一次在線回報（`relay.asn_presence`，雲端代理那種不算）的版本比 0.4.24（第一個會認網頁來源的電腦版本）舊、或還沒回報過，網頁發起回 409 `unsupported`，撈請求也不交網頁來的那筆，免得舊版把網頁記成認得的設備。電腦更新、回報新版本後再按一次就好。電腦與手機看畫面不看版本。
+- 網頁的帳本密碼（#9425，擁有者 2026-12-31 定）：網頁把對話帳本加密存在瀏覽器裡，密碼由後台給。`web_ledger_key`（沒有本文）回 `{ id, key }`：`key` 是 32 個隨機位元組，`id` 是這把的代號。一筆登入一把，第一次來要時產生，同一筆登入再要拿回同一把。
+  - 記在哪一筆只看閘道驗過的這筆網頁登入，不看本文；已登出、帳號停用、被 PIN 鎖住都不給。只走 HTTPS，不走常駐連線。
+  - 存在 `relay.web_ledger_keys`。登入失效（上面每一種）時由 `relay.web_sessions` 上的觸發器在同一個交易裡刪掉，帳號停用時由 `relay.tenants` 上的觸發器刪掉。用 PIN 鎖住時留著，打開後拿回同一把。
+  - 網頁這一端（`app/ui/lib/web/web-vault.mjs`）：密碼只留在分頁的記憶體；登出、換帳號、登入到期就連同存的密文一起清掉。存什麼、存多久見 [帳本設計](design/INBOX-LEDGER-5162.md) 第 9.5 節。
+  - 順序：先套 migration，再部署 Edge，網頁最後上。後台還沒有這個動作時，網頁照舊只用記憶體。
 - 網頁的 PIN（#7891）：登入網頁版之後要有一組 6 位數字的 PIN 才能用。Edge 設定 `ASN_WEB_PIN=1` 才打開，見 [BACKEND.md](BACKEND.md)；沒打開時跟原本一樣，下面的動作回 403 `web_forbidden`（設備頁那個回 400）。
   - 每筆登入一開始都是鎖著的（`relay.web_sessions.opened_at` 是空的）。鎖著時除了 `web_pin_set`、`web_pin_open`、`web_lock`、`web_logout`，其他動作一律回 403 `web_pin`，本文的 `pin` 說要做什麼：`create`（這個帳號還沒有 PIN，要建立）、`enter`（要輸入）、`wait`（錯太多次，`seconds` 秒後再試）。打開前就登入的網頁，下一個請求也一樣要先建立。
   - `web_pin_set`（本文 `{ pin, old? }`，忘記時改帶 `forgot: true`，見下）：第一次建立不用 `old`；已經有 PIN 要帶對的 `old` 才能改，改完其他網頁都鎖住。第一次建立、改、忘記後重設都可以多帶 `client_id`（UUID，#8492）：回應沒收到時照同樣內容重送，回原本的成功，不扣次數、不再寄通知、不會打開鎖著的網頁；只認同一個帳號最後一次設的那個，十分鐘內有效，新的 PIN 不一樣就照一般流程、那個編號也作廢，格式不對當作沒帶。六位全一樣或照順序的回 400 `pin_weak`。`web_pin_open`（本文 `{ pin }`）：輸入對了，這筆登入就能用。`web_lock`：把這筆登入鎖住，不登出，常駐層的連線一起關掉，回 `pin`（同上三種）；不用 PIN 的帳號沒有這個欄位。
@@ -278,7 +283,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 | 級 | 意思 | 動作 |
 |---|---|---|
 | A 可放行 | 登入就能做，等對應子單搬進放行清單 | 讀：`list`、`whoami`、`inbox`、`inbox_peek`、`resume`、`chat_history`、`read_sync`、`avatar`、`partner_avatar`、`partner_note`、`quota_read`、`room_list`、`room_read`、`room_pin_get`、`group_confirm_list`、`group_invite_preview`、`group_card_empty_list`、`group_card_find`、`group_note_list`。寫自己的：`web_pin_set`、`web_pin_open`、`web_lock`、`ack`、`send`、`sent_status`、`pair_open`、`room_delivered`、`room_ack`（兩人對話的開、收下、處理完，和 `send`、`ack` 同級；兩人聊天室的開關沒開就用不了，#3069）、`attach_init`、`attach_commit`、`attach_url`、`room_post`、`asn_presence`、`tts`、`tts_voices`、`group_create`、`group_rename`、`group_leave`、`group_invite_accept`、`group_invite_revoke`、`group_ai_remove`、`account_chat_pins`、`account_projects`、`account_device_prefs`、`account_settings`（網頁路線只放行讀取，見下）、`account_name`（自己的名字，讀改同一個動作；擁有者 2026-12-22 定網頁第一次沒名字問一次、之後隨時可改，#5711）。網頁自己的：`web_sessions_list`、`web_logout`、`web_logout_node`、`web_logout_all` |
-| B 控制或授予信任 | 丁版：網頁登入就能做（原本要每次手機允許） | 終端送字或代答（`term_req_list`、`term_req_decide`）；看畫面與遠端打字（`term_view_start`）；遠端開夥伴（`launch`、`launchers`、`launch_cancel`）；管理夥伴（`partner_op`、`partner_ops`、`partner_archive`、`partner_usage_since`）；遠端換 Claude 帳號（`acct_list`、`acct_switch`、`acct_switch_status`、`acct_switch_cancel`）；主持人確認（`group_confirm_decide`）；群組授予信任（`group_ai_add`、`group_allow_others`、`group_card_grant`、`group_card_default_set`）；受邀者送出執行卡讓 AI 動手（`group_card_submit`）；領常駐層連線用的短效憑證（`link_token`，#6214）；網頁交本次登入看畫面用的公鑰（`web_key_publish`，#8538） |
+| B 控制或授予信任 | 丁版：網頁登入就能做（原本要每次手機允許） | 終端送字或代答（`term_req_list`、`term_req_decide`）；看畫面與遠端打字（`term_view_start`）；遠端開夥伴（`launch`、`launchers`、`launch_cancel`）；管理夥伴（`partner_op`、`partner_ops`、`partner_archive`、`partner_usage_since`）；遠端換 Claude 帳號（`acct_list`、`acct_switch`、`acct_switch_status`、`acct_switch_cancel`）；主持人確認（`group_confirm_decide`）；群組授予信任（`group_ai_add`、`group_allow_others`、`group_card_grant`、`group_card_default_set`）；受邀者送出執行卡讓 AI 動手（`group_card_submit`）；領常駐層連線用的短效憑證（`link_token`，#6214）；網頁交本次登入看畫面用的公鑰（`web_key_publish`，#8538）；領本次登入的帳本密碼（`web_ledger_key`，#9425） |
 | C 看畫面與帶歷史給外人 | 丁版：網頁登入就能做（原本每次登入要手機允許一次） | 看畫面時回報狀態（`term_view_report`，看畫面的人那端）；建立邀請並帶最近 N 則給外人（`group_invite_create`） |
 | D 網頁不提供 | 只能在手機或電腦本機做 | 節點金鑰類（`register`、`reissue`、`node_*`）、雲端代理（`cloud_node_*`、`cloud_channel*`）、設備汰換與記住設備（`device_replace*`、`device_key_*`）、遠端密碼代填（`secret_*`）、權限請求代答（`perm_req_*`）、遠端安裝與更新（`asn_setup_*`、`asn_update_result`）、額度分享（`acct_share_*`）、推播註冊（`push_*`）、設備碼（`device_code_*`）、官網寫入（`site_*`）、請電腦顯示指紋（`fp_show_*`）、電腦端的取件與回報、各種 `*_notice`；設備頁管理網頁登入（`device_web_sessions`、`device_web_logout`、`device_web_logout_all`、`device_web_pin_set`，只走節點金鑰加本人簽章）。母單沒點名、照「沒列到就算 D」定的，見下一段 |
 | 待定 | 第一版不放行 | 見本節最後一張「還沒定的」：`set_name`、`window_rename`、`set_avatar`、`device_rename`、`group_member_remove`、`group_member_update` |
@@ -316,6 +321,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 | `device_code_peek` | D | #4161；8 碼只能在已登入的手機或電腦核准，網頁連查碼都不提供（擁有者 2026-12-24 定案）|
 | `term_view_start`（看畫面與打字） | B | #4397 丁版直接放行；網頁不用代碼，交本次登入的公鑰由後台替本人擔保，被看的電腦照後台擔保接受（#8538）；網頁那端怎麼簽握手、被看的電腦怎麼收在 #4402、#4406 |
 | `web_key_publish`（網頁交本次登入看畫面用的公鑰） | B | #8538：照「授予信任」定 B；名字不用 `device_key_` 開頭，那類照名字一律 D |
+| `web_ledger_key`（網頁領本次登入的帳本密碼） | B | #9425：照「授予信任」定 B，拿到就能解開這個瀏覽器存的對話；被 PIN 鎖住時不給 |
 | `term_view_report` | C | 同上 |
 | `group_invite_create` | C | #4397 丁版直接放行；邀請帶的舊權限欄位在網頁路線另外有上限（#4392），不影響級別 |
 | `group_card_grant`（AI 主人幫別人補自己 AI 的詢問卡、執行卡，或改成某個張數，#5907） | B | #5907 丁版直接放行：補卡是授予別人使用自己 AI 的次數，算授予信任 |

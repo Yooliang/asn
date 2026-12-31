@@ -42,7 +42,7 @@ impl PartnerOps {
             self.log.line(&e);
         }
         let Some(dir) = self.env.handover_next_dir() else { return };
-        if let Err(e) = handover_next::note(&dir, id, old, new, self.env.now_ms()) {
+        if let Err(e) = handover_next::note(&dir, &self.now_id(id), old, new, self.env.now_ms()) {
             self.log.line(&format!("{} save failed: {e}", handover_next::FILE));
         }
     }
@@ -57,20 +57,22 @@ impl PartnerOps {
         }
     }
 
-    /// 接回名單存好之後（#3070）：已經記到新對話的紀錄刪掉
     pub(crate) fn settle_handover_next(&self, entries: &[crate::bridge::known::KnownEntry]) {
         let Some(dir) = self.env.handover_next_dir() else { return };
-        if let Err(e) = handover_next::settle(&dir, entries) {
+        if let Err(e) = handover_next::settle(&dir, entries, |id| self.now_id(id)) {
             self.log.line(&format!("{} save failed: {e}", handover_next::FILE));
         }
     }
 
-    /// 收發橋每輪認人之前取走全部待寫的
     pub(crate) fn take_inherits(&self) -> Vec<(SessionId, PartnerId)> {
-        std::mem::take(&mut *self.inherits.lock().unwrap_or_else(|e| e.into_inner()))
+        let waiting = std::mem::take(&mut *self.inherits.lock().unwrap_or_else(|e| e.into_inner()));
+        waiting.into_iter().map(|(session, id)| (session, self.now_id(&id))).collect()
     }
 
-    /// 放進待寫清單（同一筆不重複）；收發橋遇到目錄存檔還沒讀成時也用它放回去，下一輪再寫
+    pub(super) fn now_id(&self, id: &PartnerId) -> PartnerId {
+        self.directory.lock().unwrap().as_ref().map_or_else(|| id.clone(), |d| d.now_id(id))
+    }
+
     pub(crate) fn put_back_inherit(&self, session: SessionId, id: PartnerId) {
         let mut waiting = self.inherits.lock().unwrap_or_else(|e| e.into_inner());
         if waiting.iter().any(|(s, p)| *s == session && *p == id) {

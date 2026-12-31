@@ -94,6 +94,7 @@ fn vendor_display(engine: Option<&str>) -> String {
         Some("codex") => "Codex".into(),
         Some("pi") => "pi".into(),
         Some("minimax") => "MiniMax".into(),
+        Some("muse") | Some("muse-code") => "Muse".into(),
         Some(e) if !e.is_empty() => engine.unwrap().trim().to_string(),
         _ => "AI 服務".into(),
     }
@@ -261,6 +262,7 @@ mod notice_tests {
         assert_eq!(vendor_display(Some("claude")), "Claude");
         assert_eq!(vendor_display(Some("pi")), "pi");
         assert_eq!(vendor_display(Some("minimax")), "MiniMax");
+        assert_eq!((vendor_display(Some("muse-code")), vendor_display(Some("muse"))), ("Muse".to_string(), "Muse".to_string()));
         assert_eq!(vendor_display(Some("deepseek")), "deepseek", "認不得的照原樣");
         assert_eq!(vendor_display(Some("")), "AI 服務");
         assert_eq!(vendor_display(None), "AI 服務");

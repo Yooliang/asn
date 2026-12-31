@@ -1,3 +1,4 @@
+use super::pi_hold::{held_now, settle_online, waiting_mail, HELD_DIR};
 use super::pi_letters::{letter_seen, reports_letters, spool_letter};
 use super::{BoxFut, Engine, EngineCtx, EngineEvent, LetterSeen};
 use crate::bridge::roster::{valid_sid, Window};
@@ -32,11 +33,17 @@ fn clean_name(s: &str) -> String {
     t.trim().chars().take(PARTNER_NAME_MAX).collect::<String>().trim().to_string()
 }
 
-fn read_record(path: &Path) -> Option<Value> {
+pub(in crate::bridge) fn read_record(path: &Path) -> Option<Value> {
     if std::fs::metadata(path).ok()?.len() > WINDOW_MAX_BYTES {
         return None;
     }
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+pub(crate) fn subagents_of(dir: &Path, sid: &str) -> Option<Vec<(String, String)>> {
+    let v = read_record(&dir.join(format!("{sid}.json")))?;
+    let text = |t: &Value, k: &str| t[k].as_str().unwrap_or_default().to_string();
+    Some(v["subagents"].as_array()?.iter().map(|t| (text(t, "id"), text(t, "name"))).collect())
 }
 
 fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bool) -> Option<Window> {
@@ -80,6 +87,10 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
         partner_id: None,
         worker_id: None,
     })
+}
+
+pub(crate) fn in_a_window(record: &Value) -> bool {
+    record["mode"].as_str().is_none_or(|m| m == "tui")
 }
 
 fn reads_tips(home: &Path, sid: &str) -> bool {
@@ -183,7 +194,11 @@ pub fn write_inbox(home: &Path, sid: &str, id: &str, to: &str, text: &str, now_m
     if valid_sid(sid) && valid_mail_id(id) && text.len() <= MAIL_MAX_BYTES && inbox_dir(home).join(sid).join("done").join(format!("{id}.json")).exists() {
         return Ok(());
     }
-    write_inbox_file(home, sid, id, text.len(), json!({ "v": 1, "id": id, "to": to, "text": text, "at": now_ms }))
+    write_inbox_file(home, sid, id, text.len(), plain(id, to, text, now_ms))
+}
+
+pub(super) fn plain(id: &str, to: &str, text: &str, now_ms: u64) -> Value {
+    json!({ "v": 1, "id": id, "to": to, "text": text, "at": now_ms })
 }
 
 pub(super) fn write_inbox_file(home: &Path, sid: &str, id: &str, size: usize, entry: Value) -> Result<(), String> {
@@ -194,8 +209,14 @@ pub(super) fn write_inbox_file(home: &Path, sid: &str, id: &str, size: usize, en
         return Err("信太大，pi 收件匣不收".into());
     }
     let dir = inbox_dir(home).join(sid);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("建立收件匣失敗：{e}"))?;
-    let pending = std::fs::read_dir(&dir).map(|r| r.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".json")).count()).unwrap_or(0);
+    let held = held_now();
+    let place = if held.contains(&dir) { dir.join(HELD_DIR) } else { dir };
+    spool(&place, id, &entry)
+}
+
+pub(super) fn spool(dir: &Path, id: &str, entry: &Value) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("建立收件匣失敗：{e}"))?;
+    let pending = waiting_mail(dir).map_or(0, |m| m.len());
     let target = dir.join(format!("{id}.json"));
     if pending >= INBOX_MAX_PENDING && !target.exists() {
         return Err(format!("pi 收件匣已積 {pending} 封未處理"));
@@ -284,6 +305,9 @@ impl Engine for PiEngine {
     fn reads_frame(&self, sid: &str) -> bool {
         reads_frame(&self.home, sid)
     }
+    fn holding(&self, id: &str) -> bool {
+        super::pi_hold::holding(&self.home, id)
+    }
     fn failed_provider(&self, sid: &str) -> Option<String> {
         super::pi_fail::provider_of(&read_record(&windows_dir(&self.home).join(format!("{sid}.json")))?)
     }
@@ -295,6 +319,7 @@ impl Engine for PiEngine {
             let ws = tokio::task::spawn_blocking(move || {
                 let now = PiEngine::now();
                 cleanup(&home, now, crate::heartbeat::pid_alive);
+                settle_online(&home, now);
                 let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);
                 crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));
                 ws
@@ -330,7 +355,7 @@ impl Engine for PiEngine {
     }
     fn letter_seen(&self, sid: &str, id: &str) -> Option<LetterSeen> {
         let ws = read_windows(&windows_dir(&self.home), PiEngine::now(), crate::heartbeat::pid_alive);
-        letter_seen(&self.home, sid, id, ws.iter().any(|w| w.session_id.as_deref() == Some(sid)), wrote_it)
+        letter_seen(&self.home, sid, id, |sid| ws.iter().any(|w| w.session_id.as_deref() == Some(sid)), wrote_it)
     }
 }
 

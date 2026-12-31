@@ -1,5 +1,6 @@
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { warnKindOf } from '../partner/partner-status.mjs'
+import { vendorOfEngine } from '../partner/partner-vendor.mjs'
 import { t } from '../i18n/t.mjs'
 
 export function headTone(status, friend = null) {
@@ -14,7 +15,8 @@ export function loginNote(friend) {
     name: String(friend?.nick ?? '').trim() || t('partner_login.somebody'),
     place: device ? t('partner_login.place', { device }) : t('partner_login.somewhere'),
   }
-  return agy ? t('partner_login.note_agy', say) : t('partner_login.note', say)
+  if (agy) return t('partner_login.note_agy', say)
+  return vendorOfEngine(friend?.engine) === 'muse' ? t('partner_login.note_muse', say) : t('partner_login.note', say)
 }
 
 export function warnKind(status, { hideBusy = false } = {}) {
