@@ -38,7 +38,10 @@
         },
         "mail-out": {
           "status": "ready",
-          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開；Mac 不行",
+          "issues": [
+            7791
+          ]
         },
         "room": {
           "status": "ready",
@@ -50,7 +53,10 @@
         },
         "file-out": {
           "status": "ready",
-          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
+          "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開；Mac 不行",
+          "issues": [
+            7791
+          ]
         },
         "call": {
           "status": "ready",
