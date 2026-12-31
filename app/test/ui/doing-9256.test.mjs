@@ -98,19 +98,30 @@ test('#9256 對話裡：開著就看得到、跟著事件變、點開才有指�
     p.m.find('.asn-doing-top').click()
     await settle(p.m)
     assert.match(p.text(), /python 檢查\.py/)
-    p.hub.push({ partner_id: PARTNER, run: raw({ n: 2 }) })
+    p.hub.push({ partner_id: PARTNER, runs: [raw({ n: 2 })] })
     await settle(p.m)
     assert.match(p.text(), /正在改「報價單\.xlsx」/)
-    p.hub.push({ partner_id: 'p_' + 'b'.repeat(20), run: raw({ mail: '別位', steps: [step('web', '', '', 'doing')] }) })
+    p.hub.push({ partner_id: 'p_' + 'b'.repeat(20), runs: [raw({ mail: '別位', steps: [step('web', '', '', 'doing')] })] })
     await settle(p.m)
     assert.doesNotMatch(p.text(), /上網/, '別位夥伴的不能混進來')
-    p.hub.push({ partner_id: PARTNER, run: raw({ n: 2, took: 61_000 }) })
+    p.hub.push({ partner_id: PARTNER, runs: [raw({ n: 2, took: 61_000 })] })
     p.props.log = [{ k: 'me', id: 'm1', text: '改一下', t: 1 }, { k: 'them', id: 'r1', re: 'm1', text: '改好了', t: 2 }]
     await settle(p.m)
     assertNoEl(p.m, '.doing-row', '做完要收掉')
     assert.match(p.m.find('.asn-doing-done').textContent, /做了 2 步・1 分 1 秒/)
   } finally { p.m.unmount() }
   assert.equal(p.hub.count(), 0, '關掉對話要退訂')
+})
+
+test('#9256 連著兩封：前一封做完、下一封馬上開始，前一封照樣收成一行', async () => {
+  const log = [{ k: 'me', id: 'm1', text: '一', t: 1 }, { k: 'me', id: 'm2', text: '二', t: 2 }, { k: 'them', id: 'r1', re: 'm1', text: '好了', t: 3 }]
+  const p = await mountPane(friendOf(), async () => [raw()], log)
+  try {
+    p.hub.push({ partner_id: PARTNER, runs: [raw({ took: 61_000 }), raw({ mail: 'm2', steps: [step('read', 'a.md', '', 'doing')] })] })
+    await settle(p.m)
+    assert.match(p.text(), /正在讀「a\.md」/)
+    assert.match(p.m.find('.asn-doing-done').textContent, /做了 1 步・1 分 1 秒/)
+  } finally { p.m.unmount() }
 })
 
 test('#9256 別台電腦的夥伴、沒有這個入口的平台：不問、不顯示', async () => {

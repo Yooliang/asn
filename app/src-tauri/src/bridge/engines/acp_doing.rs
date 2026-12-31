@@ -1,3 +1,5 @@
+mod plain;
+
 use super::acp_config::WorkerKey;
 use super::acp_policy::{clip, describe_acp_request, describe_agy_tool, is_registered_agy_tool};
 use crate::heartbeat::now_ms;
@@ -73,13 +75,6 @@ fn short_name(path: &str) -> String {
     clip(path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(""), FILE_CHARS)
 }
 
-fn bare_url(s: &str) -> &str {
-    let s = s.split(['?', '#']).next().unwrap_or("");
-    let s = s.split_once("://").map_or(s, |(_, rest)| rest);
-    let host = s.find('/').unwrap_or(s.len());
-    s[..host].rfind('@').map_or(s, |at| &s[at + 1..])
-}
-
 fn note_of(kind: Kind, params: Option<&Value>) -> String {
     let wanted: &[&str] = match kind {
         Kind::Run => &["commandline", "command"],
@@ -90,14 +85,15 @@ fn note_of(kind: Kind, params: Option<&Value>) -> String {
     let Some(all) = params.and_then(Value::as_object) else { return String::new() };
     for want in wanted {
         let Some(found) = all.iter().find(|(k, _)| k.to_lowercase() == *want).map(|(_, v)| v) else { continue };
-        let said = match found {
-            Value::String(s) if *want == "url" => bare_url(s).to_string(),
-            Value::String(s) => s.clone(),
-            Value::Array(a) => a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" "),
+        let said = match (kind, found) {
+            (Kind::Run, Value::String(line)) => plain::command(line, NOTE_CHARS),
+            (Kind::Run, Value::Array(words)) => plain::command_words(&words.iter().filter_map(Value::as_str).collect::<Vec<_>>(), NOTE_CHARS),
+            (_, Value::String(url)) if *want == "url" => plain::site(url),
+            (_, Value::String(asked)) => plain::query(asked, NOTE_CHARS),
             _ => continue,
         };
-        if !said.trim().is_empty() {
-            return clip(&said, NOTE_CHARS);
+        if !said.is_empty() {
+            return said;
         }
     }
     String::new()
@@ -202,14 +198,16 @@ struct Run {
     ended: Option<u64>,
     moved: u64,
     dropped: usize,
+    untold: bool,
     steps: VecDeque<Step>,
 }
 
 impl Run {
     fn take(&mut self, seen: Seen, now: u64) {
+        self.untold = true;
         let hidden = match self.steps.iter_mut().find(|s| s.key == seen.key) {
             Some(s) => {
-                s.kind = seen.kind.unwrap_or(s.kind);
+                s.kind = seen.kind.filter(|_| s.kind != Kind::Hidden).unwrap_or(s.kind);
                 s.how = seen.how.unwrap_or(s.how);
                 if !seen.file.is_empty() {
                     s.file = seen.file;
@@ -235,6 +233,7 @@ impl Run {
 
     fn close(&mut self, well: bool, now: u64) {
         self.ended = Some(now);
+        self.untold = true;
         for s in self.steps.iter_mut().filter(|s| s.how == How::Doing) {
             s.how = if well { How::Done } else { How::Failed };
         }
@@ -309,7 +308,7 @@ impl Board {
     fn begin(&self, worker: &WorkerKey, mail: &str, now: u64) {
         let mut book = self.book();
         let runs = book.runs.entry(worker.clone()).or_default();
-        runs.push_back(Run { mail: mail.into(), began: now, ended: None, moved: now, dropped: 0, steps: VecDeque::new() });
+        runs.push_back(Run { mail: mail.into(), began: now, ended: None, moved: now, dropped: 0, untold: true, steps: VecDeque::new() });
         while runs.len() > RUNS_KEPT {
             runs.pop_front();
         }
@@ -342,6 +341,11 @@ impl Board {
         self.book().runs.get(worker).into_iter().flatten().map(|r| r.told(now)).collect()
     }
 
+    pub fn news(&self, worker: &WorkerKey) -> Vec<Value> {
+        let now = now_ms();
+        self.book().runs.get_mut(worker).into_iter().flatten().filter_map(|r| std::mem::take(&mut r.untold).then(|| r.told(now))).collect()
+    }
+
     pub async fn changed(&self) -> Vec<WorkerKey> {
         loop {
             self.bell.notified().await;
@@ -363,12 +367,15 @@ fn acp() -> Engine {
 }
 
 pub fn runs_of(board: &Board, directory: &PartnerDirectory, who: &PartnerId) -> Vec<Value> {
-    directory.worker_ids(who, &acp()).iter().filter_map(|w| WorkerKey::new(w)).flat_map(|w| board.told(&w)).collect()
+    let mut runs: Vec<Value> = directory.worker_ids(who, &acp()).iter().filter_map(|w| WorkerKey::new(w)).flat_map(|w| board.told(&w)).collect();
+    runs.sort_by_key(|r| std::cmp::Reverse(r["age"].as_u64()));
+    runs
 }
 
 pub fn news_of(board: &Board, directory: &PartnerDirectory, worker: &WorkerKey) -> Option<Value> {
     let who = directory.by_worker(&acp(), worker.as_str())?;
-    Some(json!({ "partner_id": who.to_string(), "run": board.told(worker).pop()? }))
+    let runs = board.news(worker);
+    (!runs.is_empty()).then(|| json!({ "partner_id": who.to_string(), "runs": runs }))
 }
 
 #[cfg(test)]

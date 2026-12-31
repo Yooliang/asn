@@ -81,12 +81,35 @@ fn 標準協定的種類_9256_各有說法() {
 #[test]
 fn 點開才看得到的字_9256_密碼金鑰與網址參數都遮掉() {
     let key = format!("ghp_{}", "a1B2c3D4e5".repeat(4));
-    let run = agy(1, "run_command", "ACTIVE", json!({ "CommandLine": format!("curl -H 'Authorization: Bearer {key}' https://x.test") }));
-    assert!(!run.note.contains(&key) && run.note.starts_with("curl"), "{}", run.note);
+    let run = agy(1, "run_command", "ACTIVE", json!({ "CommandLine": format!("curl -H 'Authorization: Bearer {key}' https://x.test/a") }));
+    assert_eq!(run.note, "curl -H … x.test");
     let web = agy(1, "read_url_content", "ACTIVE", json!({ "Url": "https://me:pw@example.com/a/b?code=12345#token" }));
-    assert_eq!(web.note, "example.com/a/b");
-    let long = agy(1, "run_command", "ACTIVE", json!({ "CommandLine": "字".repeat(900) }));
-    assert_eq!(long.note.chars().count(), NOTE_CHARS + 1);
+    assert_eq!(web.note, "example.com");
+    let look = agy(1, "grep_search", "ACTIVE", json!({ "Query": "運費 2026" }));
+    assert_eq!(look.note, "運費 …");
+}
+
+#[test]
+fn 藏起來的內部步驟_9256_後來的更新不會翻出來() {
+    let b = Board::default();
+    b.begin(&w("w"), "m1", 0);
+    b.step_at(&w("w"), acp(json!({ "sessionUpdate": "tool_call", "toolCallId": "a", "kind": "other", "_meta": { "x.ai/tool": { "name": "todo_write" } } })), 1);
+    b.step_at(&w("w"), acp(json!({ "sessionUpdate": "tool_call_update", "toolCallId": "a", "kind": "other", "status": "completed" })), 2);
+    assert!(rows(&b, &w("w"), 3).is_empty());
+}
+
+#[test]
+fn 連著兩封_9256_有變的每一輪都說_說過的不重說() {
+    let b = Board::default();
+    let mails = |b: &Board| b.news(&w("w")).iter().map(|r| (r["mail"].as_str().unwrap().to_string(), r["took"].is_u64())).collect::<Vec<_>>();
+    b.begin(&w("w"), "m1", 0);
+    assert_eq!(mails(&b), [("m1".into(), false)]);
+    b.end(&w("w"), true, 5);
+    b.begin(&w("w"), "m2", 6);
+    assert_eq!(mails(&b), [("m1".into(), true), ("m2".into(), false)]);
+    b.step_at(&w("w"), agy(1, "read_file", "ACTIVE", json!({ "Path": "/w/a" })), 7);
+    assert_eq!(mails(&b), [("m2".into(), false)]);
+    assert!(mails(&b).is_empty());
 }
 
 #[test]

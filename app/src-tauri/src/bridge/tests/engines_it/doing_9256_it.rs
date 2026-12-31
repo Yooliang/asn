@@ -65,3 +65,21 @@ async fn 出錯與被關掉_都會收掉() {
     h.wait("關掉後收掉", |_| last_run("doing-stop")["took"].is_u64()).await;
     assert_eq!(steps("doing-stop"), ["run|||failed"]);
 }
+
+#[tokio::test]
+async fn 排著兩封_前一封做完也送得到() {
+    let me = WorkerKey::new("doing-two").unwrap();
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({ "worker_id": "doing-two" }))])), &[], "acp", &[]).await;
+    let one = "@@STEPS [{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"1\",\"kind\":\"execute\"}]";
+    h.put_pull(to_agent(1, "Gemini", one)).await;
+    h.put_pull(to_agent(2, "Gemini", one)).await;
+    let mut done: Vec<String> = vec![];
+    for _ in 0..40 {
+        done.extend(board().news(&me).iter().filter(|r| r["took"].is_u64()).filter_map(|r| r["mail"].as_str().map(String::from)));
+        if done.len() > 1 {
+            break;
+        }
+        tick_for(&mut h, 300).await;
+    }
+    assert_eq!(done, [uid(1), uid(2)], "每一封做完都要說一次");
+}

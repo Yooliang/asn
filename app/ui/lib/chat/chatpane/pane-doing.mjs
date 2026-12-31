@@ -26,7 +26,7 @@ export function usePaneDoing({ props, followTail }) {
     } catch (e) { console.warn('[ASN]', 'partner steps unreadable:', String(e?.message ?? e)) }
   }
   watch(who, id => { runs.value = []; if (id) void load(id) }, { immediate: true })
-  const off = props.eventHub?.subscribe(DOING_EVENT, p => { if (p?.partner_id && p.partner_id === who.value) take([p.run], one => joinRuns(runs.value, one)) })
+  const off = props.eventHub?.subscribe(DOING_EVENT, p => { if (p?.partner_id && p.partner_id === who.value) take(p.runs, some => joinRuns(runs.value, some)) })
 
   let timer = null
   watch(() => Boolean(live.value && props.active), on => {

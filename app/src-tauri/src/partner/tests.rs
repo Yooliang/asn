@@ -436,6 +436,6 @@ fn _9256_背景夥伴的步驟_照代號找得到_只給那一位() {
     assert_eq!((runs.len(), runs[0]["mail"].as_str(), runs[0]["steps"][0]["f"].as_str()), (1, Some("m1"), Some("a.txt")), "{runs:?}");
     assert!(runs_of(&board, &dir, &p(3)).is_empty());
     let news = news_of(&board, &dir, &w("w2")).unwrap();
-    assert_eq!((news["partner_id"].as_str(), news["run"]["mail"].as_str()), (Some(p(2).to_string().as_str()), Some("m2")));
+    assert_eq!((news["partner_id"].as_str(), news["runs"][0]["mail"].as_str()), (Some(p(2).to_string().as_str()), Some("m2")));
     assert!(news_of(&board, &dir, &w("還沒對上號")).is_none());
 }
