@@ -90,3 +90,19 @@ async fn _8733_不用回覆的告知信_改名後做完的答案不寄給別封�
     h.wait("合約回覆", |h| !h.fr.sent().is_empty()).await;
     assert_eq!(sent(&h), [answer(2, "視窗甲", "合約好了")]);
 }
+
+#[tokio::test]
+async fn _8733_信還排著就改名又開新對話_跟著搬到自己的新對話_不送給用走舊名字的() {
+    let _on = codex_swap_mail_1917_it::ManageOn::set(true);
+    let d = tempfile::tempdir().unwrap();
+    let new = "00000000-0000-7000-8000-00000000be02";
+    let cx = codex_fx(d.path(), two(), &[CA, CB], true, false, &[("FAKE_CODEX_HOLD", "1")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    h.put_pull(to_agent(1, "視窗甲", "請算報價")).await;
+    h.wait("排進去", |_| cx.queues().len() == 1).await;
+    rename(&mut h, &cx, &[(CA, "報價"), (CB, "視窗甲")]).await;
+    codex_swap_mail_1917_it::swap_window(&cx, "報價", CA, new);
+    h.set.refresh_all().await;
+    h.wait("搬到新的那段", |_| cx.queues().len() == 2).await;
+    assert_eq!(cx.queues()[1]["argv"][2].as_str(), Some(new));
+}
