@@ -18,7 +18,7 @@ fn asked(r: &Rig) -> Vec<Value> {
 
 fn typed(r: &Rig, id: &PartnerId, line: &str) -> (bool, String) {
     let s = crate::bridge::slash::parse_body(line).unwrap();
-    r.ops.worker_command(&CommandJob { mail_id: "m1".into(), partner: id.clone(), window: "小丙".into(), command: s.command, args: s.args, from_node: "P".into(), from_agent: "u:1".into(), sender: "擁有者".into(), reply_from: "收發室".into() })
+    r.ops.worker_command(&CommandJob { mail_id: "m1".into(), partner: id.clone(), window: "小丙".into(), command: s.command, args: s.args, from_node: "P".into(), from_agent: "u:1".into(), sender: "擁有者".into(), reply_from: "收發室".into(), seat: None })
 }
 
 #[test]
