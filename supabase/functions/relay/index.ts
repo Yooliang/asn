@@ -751,7 +751,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   if (action === "mux_down_notice" && req.method === "POST") {
     const p = parseMuxDownNotice(await req.json().catch(() => null));
     if (!p) return json(400, { error: "bad_request" });
-    const { data, error } = await db.rpc("asn_relay_mux_down_notice", { p_node: me.id, p_count: p.count, p_resumed: p.resumed });
+    const { data, error } = await db.rpc("asn_relay_mux_down_notice", { p_node: me.id, p_count: p.count, p_resumed: p.resumed, ...(p.names ? { p_names: p.names } : {}) });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error) return json(400, { error: data.error });

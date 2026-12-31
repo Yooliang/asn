@@ -278,13 +278,16 @@ fn _9044_一直開著收信的_換人登入就停下來_不再領() {
 }
 
 #[test]
-fn _9044_主人沒登入時_回報狀態_扣卡_查帳本_講的是真的原因() {
+fn _9044_主人沒登入時_回報狀態_固定提醒_扣卡_查帳本_講的是真的原因() {
     let b = backend(200);
     let f = yi_logged_in(&b.url());
     note(&f, JIA, DEAD_BRIDGE);
     let room = uid(1);
     for args in [
         vec!["status", "忙"],
+        vec!["note", "set", "先看單子"],
+        vec!["note", "show"],
+        vec!["note", "clear"],
         vec!["room", "card-use", "--room", &room, "--seq", "7", "--kind", "ask"],
         vec!["room", "card-request", "--room", &room, "--seq", "7", "--summary", "整理檔案"],
         vec!["ledger", "list"],
@@ -296,6 +299,26 @@ fn _9044_主人沒登入時_回報狀態_扣卡_查帳本_講的是真的原因(
     log_in(&f, JIA);
     let (_, _, err) = go(&f.env, &["status", "忙"], "");
     assert!(err.contains("剛開的視窗等一分鐘再試"), "{err}");
+}
+
+#[test]
+fn _9044_換人登入後_主人的收發室還在跑_固定提醒用主人的節點存_清_讀() {
+    let me = "p_aaaaaaaaaaaaaaaaaaaa";
+    let b = Fake::start(move |req: &Req, _| match req.action().as_str() {
+        "partner_note_set" => Resp::ok(json!({"partner_id": me, "note_at": null})),
+        "partner_note" => Resp::ok(json!({"partner_id": me, "note": "先看單子", "note_at": null})),
+        _ => Resp::json(404, json!({})),
+    });
+    let f = yi_logged_in(&b.url());
+    note(&f, JIA, BRIDGE_PID);
+    for (args, said) in [(vec!["note", "set", "先看單子"], "note updated"), (vec!["note", "clear"], "note cleared"), (vec!["note", "show"], "先看單子")] {
+        let (code, out, err) = go(&f.env, &args, "");
+        assert_eq!((code, out.trim()), (0, said), "{args:?} {err}");
+    }
+    let sent: Vec<_> = b.of("partner_note_set").iter().map(|r| r.json()).collect();
+    assert_eq!(sent, [json!({"partner_id": me, "text": "先看單子"}), json!({"partner_id": me, "text": ""})]);
+    assert_eq!(b.of("partner_note")[0].param("partner").as_deref(), Some(me));
+    assert_eq!((b.count(), keys(&b)), (3, vec![KEY.to_string()]));
 }
 
 #[test]
