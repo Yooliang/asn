@@ -1,4 +1,5 @@
 use super::acp_client::AcpClient;
+use super::BoxFut;
 use crate::i18n::text;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -21,6 +22,12 @@ pub struct Effort {
 pub struct ModelLevels {
     pub model: String,
     pub levels: Vec<String>,
+}
+
+pub trait Thinking: Send + Sync {
+    fn effort(&self) -> Option<Effort>;
+    fn model_efforts(&self) -> Vec<ModelLevels>;
+    fn set_effort(&self, level: String) -> BoxFut<'_, Result<(), String>>;
 }
 
 pub fn told(all: &[ModelLevels]) -> Value {

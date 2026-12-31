@@ -37,7 +37,7 @@
 
 ### pi 的切換模型、改名與排隊（電腦端，`engines/pi_control.rs`、`partner_ops/pi_queue.rs`）
 
-pi 視窗從遠端能做切換模型、改名和關閉。前兩種寫成請求檔交給 pi 的 ASN 擴充，擴充只在 pi 閒著時處理。
+pi 視窗從遠端能看詳情、切換模型、改名和關閉。詳情只讀電腦上本來就有的視窗登記，不送給 pi；切換模型和改名寫成請求檔交給 pi 的 ASN 擴充，擴充只在 pi 閒著時處理。
 
 - pi 閒著：等擴充寫回結果，當場回報成功或原因。等到逾時 pi 剛好變忙，就算排隊；還是閒著卻沒回，收回請求，回「pi 沒有回應」。
 - pi 正在忙：回「已排隊」，並在 ASN 資料夾的 `queued-pi-ops.json` 記一筆。橋每次定時檢查都看它，ASN 重開後接著看；有畫面和沒畫面的版本走同一份（#8673）。記不下來時 `tells_failure` 是 false。
@@ -197,7 +197,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 ### 詳情結果（`partner_op_result.result`，≤4 KB）
 
 `{pid, model, effort, engine:"claude", cwd, started_at, status, opened_by:"asn"|"user", shell_chain:[程式名…], mod_installed, context?:{used, limit, percent}}`。
-pi 視窗的詳情（#6999，給切換模型的畫面標「目前」用）：`{engine:"pi", pid, model, cwd, status, effort?}`。`effort` 是登記檔記的檔位；擴充版本小於 8 時不帶這一欄，畫面就不顯示思考強度。
+pi 視窗的詳情（選單的「詳情」和切換模型的畫面標「目前」共用，#6999、#1918）：`{engine:"pi", pid, model, cwd, status, started_at, opened_by, shell_chain, term_state?, context?, effort?}`。`effort` 是登記檔記的檔位；擴充版本小於 8 時不帶這一欄，畫面就不顯示思考強度。
 pi 的切換模型（#6999）：型號與 `effort` 走同一個請求；只換 `effort` 時由那台電腦補上目前的型號。`effort` 收 off、minimal、low、medium、high、xhigh、max；型號沒有那一檔時 pi 會自動換，`result.effort` 是實際變成的那一檔。
 `shell_chain` 由外往內排（例如 `windowsterminal.exe, powershell.exe, claude.exe`），只有執行檔名稱，不含路徑與命令列參數。關閉的結果是 `{pid, kept_terminal}`。
 

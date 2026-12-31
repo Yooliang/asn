@@ -122,8 +122,8 @@ impl Worker {
             protocol: cfg.protocol.clone(),
             engine_label: cfg.roster_engine.clone(),
             model: self.effective_model(),
-            effort: d.as_ref().and_then(|d| d.effort()),
-            model_efforts: d.as_ref().map(|d| d.model_efforts()).unwrap_or_default(),
+            effort: d.as_ref().and_then(|d| d.thinking()?.effort()),
+            model_efforts: d.as_ref().and_then(|d| Some(d.thinking()?.model_efforts())).unwrap_or_default(),
             permissions: [rule("read"), rule("write"), rule("execute"), rule("network")],
             cwd: cfg.cwd.to_string_lossy().to_string(),
             process_running: d.as_ref().map(|d| d.alive()).unwrap_or(false),
@@ -278,7 +278,6 @@ impl Worker {
 
     pub fn admin_restart(self: &Arc<Self>) -> Result<u32, String> {
         let (pid, d) = self.take_driver_for_admin()?;
-        self.st.lock().unwrap().start_error.clear();
         if let Some(d) = d {
             d.stop();
         }
@@ -381,12 +380,12 @@ impl Worker {
             Self::admin_busy(&s)?;
             s.driver.clone().filter(|d| d.alive()).ok_or_else(|| text("zh-Hant", "acp.effort_not_running", &[]))?
         };
-        let e = d.effort().ok_or_else(no_effort)?;
+        let e = d.thinking().and_then(|t| t.effort()).ok_or_else(no_effort)?;
         if !e.has(level) {
             return Err(e.not_listed(level));
         }
         let (pid, want) = (d.pid(), level.to_string());
-        run_blocking(async move { d.set_effort(want).await }, SET_MODEL_WAIT)??;
+        run_blocking(async move { d.thinking().ok_or_else(no_effort)?.set_effort(want).await }, SET_MODEL_WAIT)??;
         let saved = self.effort_key().ok_or_else(|| "settings incomplete or shared with another partner".to_string()).and_then(|k| acp_models::set(&self.i.store.beside(EFFORTS_FILE), &k, level));
         self.log(match &saved {
             Ok(_) => format!("thinking effort set to {level}, no restart"),
@@ -406,11 +405,11 @@ impl Worker {
             Err(e) => return self.log(format!("saved thinking effort unreadable, using the default: {e}")),
         };
         let Some(want) = want else { return };
-        let Some(e) = d.effort() else { return self.log(format!("saved thinking effort {want} not applied: this model has no levels")) };
+        let Some((t, e)) = d.thinking().and_then(|t| Some((t, t.effort()?))) else { return self.log(format!("saved thinking effort {want} not applied: this model has no levels")) };
         if e.now == want {
             return;
         }
-        let done = if e.has(&want) { d.set_effort(want.clone()).await } else { Err(e.not_listed(&want)) };
+        let done = if e.has(&want) { t.set_effort(want.clone()).await } else { Err(e.not_listed(&want)) };
         self.log(match done {
             Ok(()) => format!("saved thinking effort {want} applied"),
             Err(why) => format!("saved thinking effort {want} not applied, staying on {:?}: {why}", e.now),

@@ -1,6 +1,6 @@
 use super::acp_approvals::{ask_text, Answer, Approvals, Target};
 use super::acp_config::{NotifyTo, WorkerCfg};
-use super::acp_effort::{no_effort, Effort, ModelLevels};
+use super::acp_effort::Thinking;
 use super::acp_policy::{category_label, decide, inside_agy_conv_dir, is_network_error, paths_block_reason, read_block_reason, redact, upstream_5xx, Req, Verdict, WorkerError, NO_READ_PATH_NOTE};
 use super::acp_sensitive::{roots_for_worker, ReadVerdict};
 use super::mail_notes::{MAIL_EXTERNAL_DATA, MAIL_FRAME_MARK, MAIL_HEAD_MARK};
@@ -99,14 +99,8 @@ pub trait Driver: Send + Sync {
     fn take_spent(&self) -> Option<Spent> {
         None
     }
-    fn effort(&self) -> Option<Effort> {
+    fn thinking(&self) -> Option<&dyn Thinking> {
         None
-    }
-    fn model_efforts(&self) -> Vec<ModelLevels> {
-        vec![]
-    }
-    fn set_effort(&self, _level: String) -> BoxFut<'_, Result<(), String>> {
-        Box::pin(async { Err(no_effort()) })
     }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
@@ -248,6 +242,7 @@ struct St {
     pending: Option<Arc<dyn Driver>>,
     handover: Option<String>,
     start_error: String,
+    start_seq: u64,
     model: String,
     auth_retry_at: u64,
     net_retried: HashSet<MailId>,
@@ -327,6 +322,7 @@ impl Worker {
                 pending: None,
                 handover: intro,
                 start_error: String::new(),
+                start_seq: 0,
                 model: i.cfg.model.clone(),
                 auth_retry_at: 0,
                 net_retried: HashSet::new(),
@@ -669,10 +665,15 @@ impl Worker {
     }
     fn warm(self: &Arc<Self>) {
         let me = self.clone();
+        let seq = {
+            let mut s = self.st.lock().unwrap();
+            s.start_error.clear();
+            s.start_seq += 1;
+            s.start_seq
+        };
         crate::rt::spawn(async move {
             match me.ensure_driver(me.base_full()).await {
                 Ok(_) => {
-                    me.st.lock().unwrap().start_error.clear();
                     if me.st.lock().unwrap().health == Health::Unavailable {
                         me.set_health(Health::Ok, "");
                     }
@@ -680,7 +681,13 @@ impl Worker {
                 Err(e) if e.code == "stopped" => {}
                 Err(e) => {
                     let e = me.apply_failure(e, None);
-                    me.st.lock().unwrap().start_error = e.message;
+                    let mut s = me.st.lock().unwrap();
+                    if s.start_seq == seq {
+                        s.start_error = e.message;
+                    } else if s.health == Health::Unavailable && s.driver.as_ref().is_some_and(|d| d.alive()) {
+                        drop(s);
+                        me.set_health(Health::Ok, "");
+                    }
                 }
             }
         });
