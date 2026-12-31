@@ -15,13 +15,18 @@ export function workerChoices(list, current, effect = t('model.worker_effect')) 
   return { models, now: { model: known ? code : '', version: '', effort: '', name: known ? '' : code }, effect, busy: '' }
 }
 
+function whyNoEffort(info) {
+  if (info == null) return ''
+  if (!Object.hasOwn(info, 'efforts')) return t('model.old_computer')
+  return info.process_running === false ? t('model.grok_not_running') : ''
+}
+
 export function grokChoices(list, current, info = null) {
   const code = String(info?.model || current || '').trim()
   const c = workerChoices(list, code, t('model.grok_effect'))
   const models = c.models.map(m => ({ ...m, efforts: levelsOf(m.id === code ? info?.efforts : info?.model_efforts?.[m.id]) }))
   const effort = models.find(m => m.id === code)?.efforts.some(e => e.id === info?.effort) ? info.effort : ''
-  const oldComputer = info != null && !Object.hasOwn(info, 'efforts')
-  return { ...c, models, now: { ...c.now, effort }, modelNote: oldComputer ? t('model.old_computer') : '' }
+  return { ...c, models, now: { ...c.now, effort }, modelNote: whyNoEffort(info) }
 }
 
 export const createWorkerSwitcher = () => createTypedSwitcher({ choicesOf: workerChoices, typeIn: typeIn(t('model.worker_type_in')) })

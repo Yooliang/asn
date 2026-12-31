@@ -101,11 +101,13 @@ test('#6998 目前的型號以那台當下說的為準，名單晚一步也不�
   assert.deepEqual(levels(c, startPick(c)), ['低', '很高'])
 })
 
-test('#6998 列不出思考強度時說原因：那台太舊、讀不到、這個型號沒有檔位，三種不一樣；模型都還能換', async () => {
+test('#6998 列不出思考強度時說原因：那台太舊、讀不到、沒有在跑、這個型號沒有檔位，四種不一樣；模型都還能換', async () => {
   const { model_efforts, efforts, effort, ...oldInfo } = INFO
   const old = await asks(oldInfo), none = await asks(null), plain = await asks({ ...oldInfo, efforts: [] })
   assert.match(pickSections(old.choices, startPick(old.choices))[0].note, /那台電腦的 ASN 還不能換思考強度/)
   assert.match(none.reason, /讀不到這位夥伴現在的設定/)
+  const stopped = await asks({ ...oldInfo, efforts: [], process_running: false })
+  assert.match(pickSections(stopped.choices, startPick(stopped.choices))[0].note, /沒有在跑，重開後才看得到思考強度/)
   assert.deepEqual([old.reason, plain.reason, pickSections(plain.choices, startPick(plain.choices))[0].note], ['', '', ''])
   for (const { choices: c } of [old, none, plain]) {
     assert.equal(levels(c, startPick(c)), undefined)
@@ -126,6 +128,9 @@ test('#6998 只換思考強度也送得出去；沒記下來要說', async () =>
   const said = async result => (await fast(answers(result), p, op, input)).text
   assert.equal(await said({ kind: 'acp', effort: 'low', effort_saved: true }), '已切換思考強度。')
   assert.equal(await said({ kind: 'acp', effort: 'low', effort_saved: false }), '已切換思考強度，但沒能記下來，開新對話後會回到預設的那一檔。')
+  const both = async result => (await fast(answers(result), p, 'model', { model: 'grok-5', effort: 'low' })).text
+  assert.equal(await both({ kind: 'acp', model: 'grok-5', effort: 'low', effort_saved: false, saved: false }), '已切換模型與思考強度，但都沒能記下來，重開 ASN 後會回到原本的。')
+  assert.match(await both({ kind: 'acp', model: 'grok-5', effort: 'low', effort_saved: true, saved: false }), /已切換模型，但重開 ASN 後會回到原本的模型/)
 })
 
 test('#6998 那台一直不回：等一下就先列模型，不讓人乾等三分鐘，也不再一直問', async () => {
