@@ -71,8 +71,8 @@ const skip = PGlite ? false
   : '沒有安裝 @electric-sql/pglite'
 
 // 共同的舊狀態（還沒有第②③階段）：舊約束、舊函式
-async function oldState(db) {
-  await db.exec(`create role anon; create role authenticated; create role service_role;
+function oldState() {
+  return [`create role anon; create role authenticated; create role service_role;
     create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', role text default 'member', tenant_id uuid, launcher jsonb, bell_topic text,
       name text, machine text, launcher_at timestamptz, platform text, launch_closed_reason text, last_seen_at timestamptz,
@@ -82,22 +82,18 @@ async function oldState(db) {
       tenant_id uuid, status text default 'pending', detail text, created_at timestamptz default now(), taken_at timestamptz, done_at timestamptz);
     create function relay.online_window() returns interval language sql as $$select interval '3 minutes'$$;
     create function public.asn_user_owns_node(u uuid, n text) returns boolean language sql as 'select false';
-    create function public.asn_relay_launch_name_ok(n text) returns boolean language sql as $$select n ~ '^[A-Za-z0-9-]+$'$$;`)
-  await db.exec(piMig) // 舊的 9 參數版、窄規則的約束、舊的取件
-  await db.exec(baseMig.match(/CREATE OR REPLACE FUNCTION public\.irori_relay_launch_result.*?\$function\$;/is)[0].replace('irori_relay_launch_result', 'asn_relay_launch_result'))
-  // 7 參數版（原樣取自 20261123120000）
-  await db.exec(fnBody(owMig, 'public.asn_relay_launch', 'p_actor text, p_node text, p_profile text, p_name text, p_cwd text, p_first text, p_signed_user uuid DEFAULT NULL::uuid\\)'))
-  // 9 參數版：正式庫現行的版本（20261123120000，在線門檻用 relay.online_window()）
-  await db.exec(fnBody(owMig, 'public.asn_relay_launch', 'p_actor text, p_node text, p_profile text, p_name text, p_cwd text, p_first text, p_signed_user uuid, p_pi_provider text, p_pi_model text\\)'))
-  await db.exec(fnBody(owMig, 'public.asn_relay_launchers', 'p_actor'))
+    create function public.asn_relay_launch_name_ok(n text) returns boolean language sql as $$select n ~ '^[A-Za-z0-9-]+$'$$;`,
+    piMig,
+    baseMig.match(/CREATE OR REPLACE FUNCTION public\.irori_relay_launch_result.*?\$function\$;/is)[0].replace('irori_relay_launch_result', 'asn_relay_launch_result'),
+    fnBody(owMig, 'public.asn_relay_launch', 'p_actor text, p_node text, p_profile text, p_name text, p_cwd text, p_first text, p_signed_user uuid DEFAULT NULL::uuid\\)'),
+    fnBody(owMig, 'public.asn_relay_launch', 'p_actor text, p_node text, p_profile text, p_name text, p_cwd text, p_first text, p_signed_user uuid, p_pi_provider text, p_pi_model text\\)'),
+    fnBody(owMig, 'public.asn_relay_launchers', 'p_actor')]
 }
 
 const LAUNCHER = '{"profiles":[{"id":"claude"},{"id":"pi"}],"cwd_allow":["C:/x"]'
 
 async function setup({ apply = true } = {}) {
-  const db = track(new PGlite())
-  await oldState(db)
-  await db.exec(`insert into relay.nodes(id, role) values ('P', 'owner'), ('M', 'member');
+  const steps = [...oldState(), `insert into relay.nodes(id, role) values ('P', 'owner'), ('M', 'member');
     insert into relay.nodes(id, launcher, bell_topic) values
       ('W', '${LAUNCHER},"models":[],"launch_model":true,"max_per_hour":100}', 't-W'),
       ('R', '${LAUNCHER},"launch_model":true,"max_per_hour":2}', 't-R'),
@@ -105,10 +101,11 @@ async function setup({ apply = true } = {}) {
       ('OFF', '${LAUNCHER},"launch_model":false}', 't-OFF'),
       ('STR', '${LAUNCHER},"launch_model":"true"}', 't-STR'),
       ('S', '${LAUNCHER}}', 't-S'),
-      ('NL', null, 't-NL');`)
-  await db.exec(fnBody(modelsMig, 'relay.valid_model_id', 'p_id text\\)'))
-  await db.exec(fnBody(modelsMig, 'relay.sanitize_launcher_models', 'p_models jsonb\\)'))
-  if (apply) await db.exec(sql)
+      ('NL', null, 't-NL');`,
+    fnBody(modelsMig, 'relay.valid_model_id', 'p_id text\\)'),
+    fnBody(modelsMig, 'relay.sanitize_launcher_models', 'p_models jsonb\\)'),
+    ...(apply ? [sql] : [])]
+  const db = track(await PGlite.after(steps))
   const q = async (s, a = []) => (await db.query(s, a)).rows
   const launch = async (name, { actor = 'P', node = 'W', profile = 'claude', cwd = 'C:/x', first = null, pp = null, pm = null, model = null } = {}) =>
     (await q('select public.asn_relay_launch($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) r', [actor, node, profile, name, cwd, first, null, pp, pm, model]))[0].r
