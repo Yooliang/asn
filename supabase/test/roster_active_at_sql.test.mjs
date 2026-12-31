@@ -35,17 +35,15 @@ const P2 = 'p_00000000000000000002'
 const P3 = 'p_00000000000000000003'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create schema relay;
+  const steps = [`create role service_role; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', can_invite boolean default false, can_roster boolean default true,
       roster_bell_at timestamptz, bell_topic text, last_seen_at timestamptz default now());
     create table relay.partners(partner_id text primary key, node text references relay.nodes(id), current_name text, last_active_at timestamptz);
     create table relay.roster(node text, name text, status text, cwd_label text, engine text, detail text, context_pct smallint, mod_loaded boolean, kind text, receivable boolean,
       model text, hidden boolean, seen_at timestamptz default now(), primary key (node, name));
     insert into relay.nodes(id, tenant_id) values ('H', '${T1}'), ('W', '${T1}');
-    insert into relay.partners(partner_id, node, current_name) values ('${P1}', 'H', '小文'), ('${P2}', 'H', null), ('${P3}', 'W', '小文');`)
-  await db.exec(mig)
-  return db
+    insert into relay.partners(partner_id, node, current_name) values ('${P1}', 'H', '小文'), ('${P2}', 'H', null), ('${P3}', 'W', '小文');`, mig]
+  return track(await PGlite.after(steps))
 }
 const roster = async (db, node, agents) => (await db.query('select public.asn_relay_roster($1, $2::jsonb) r', [node, JSON.stringify(agents)])).rows[0].r
 const lastOf = async (db, id) => (await db.query('select last_active_at t from relay.partners where partner_id = $1', [id])).rows[0].t

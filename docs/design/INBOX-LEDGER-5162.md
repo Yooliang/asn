@@ -27,10 +27,10 @@
 
 ## 2. 檔案放哪裡
 
-〔補〕全部放在使用者資料夾（`paths/home.rs` 解析出來的那一個，一般是 `~/.asn`）底下的 `ledger/`。不放程式的資料夾，因為 Windows 上那個位置命令列找不到。
+〔補〕全部放在個人資料夾（`~/.asn/machine-<節點>/`，由 `paths/person.rs` 找）底下的 `ledger/`；還沒搬家的照用舊位置 `~/.asn/ledger/`（#9040）。不放程式的資料夾，因為 Windows 上那個位置命令列找不到。
 
 ```
-~/.asn/ledger/
+~/.asn/machine-<節點>/ledger/
   node.writer.lock            這台的寫者鎖
   rooms/<對話編號>.jsonl        熱檔：最近的訊息，只往後加
   rooms/<對話編號>.state.json   狀態檔：寫到哪、歸檔清單、每位成員的書籤

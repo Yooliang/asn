@@ -3,10 +3,9 @@ use super::*;
 
 impl Core {
     pub(super) fn self_pull_dir(&self) -> std::path::PathBuf {
-        self.cfg.status_dir.with_file_name(crate::self_windows::DIR)
+        crate::self_windows::dir_in(&self.cfg.system_home)
     }
 
-    /// 這個名字有一筆還有效的登記（程序在、建立時間對得上）
     pub(super) fn self_pull_registered(&self, name: &str) -> bool {
         let created = self.created.clone();
         crate::self_windows::live(&self.self_pull_dir(), &|p| created(p)).iter().any(|e| e.name == name)

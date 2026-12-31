@@ -603,10 +603,11 @@ mod tests {
     #[test]
     fn t7004_守門_每個可能起_agy_的地方都先問_launchable() {
         const ASKS: [&str; 6] = ["agent_tools/install.rs", "agent_tools/mod.rs", "agent_tools/models/run.rs", "bridge/engines/acp_agy.rs", "launch/term/open.rs", "quota/quota_readers/readers.rs"];
-        const NO_LAUNCH: [(&str, &str); 19] = [
+        const NO_LAUNCH: &[(&str, &str)] = &[
             ("agent_setup/agy_install.rs", "定義在這裡"),
             ("agent_setup/claude_install.rs", "只找 claude"),
             ("agent_setup/claude_login.rs", "只找 claude"),
+            ("agent_setup/npm_install.rs", "只找 node、npm 和它裝的 pi"),
             ("agent_tools/detect.rs", "只回答有沒有"),
             ("agent_tools/models/mod.rs", "交給 models/run.rs 起"),
             ("agent_tools/status.rs", "只問 claude、codex、pi 的登入狀態"),
@@ -619,6 +620,7 @@ mod tests {
             ("launch/pi_login.rs", "只找 pi"),
             ("launch/pi_setup.rs", "只找 pi"),
             ("launch/profiles.rs", "只寫設定，由 acp_agy.rs 起"),
+            ("launch/screen_reading/claude.rs", "只找 claude"),
             ("launch/term/facade.rs", "只回答開不開得了"),
             ("launch/term/helpers.rs", "只從設定拿指令，由 term/open.rs 起"),
             ("quota/quota_readers/run.rs", "交給 readers.rs 起"),

@@ -1,33 +1,37 @@
-// 共用終端服務（mux）掛掉（#596 第 4 項）：驗證電腦端送來的內容。
-// 節點一律取自金鑰；這裡只收中斷的夥伴數和有沒有自動接回。文字固定在資料庫函式。
-// 夥伴數 0＝服務裡沒有夥伴（只通知「這台的終端服務停了」；舊的資料庫函式會回 bad_request，電腦端只記 log）。
 import { optionalPartnerId } from "./partners.ts";
 
 const COUNT_MAX = 100;
 
-export type MuxDownNotice = { count: number; resumed: boolean };
+const NAME_MAX = 64;
+
+export type MuxDownNotice = { count: number; resumed: boolean; names?: string[] };
+
+const nameOk = (n: unknown): n is string => typeof n === "string" && n.length >= 1 && n.length <= NAME_MAX;
+const allNames = (v: unknown, count: number): v is string[] => Array.isArray(v) && v.length === count && v.every(nameOk);
+const crashNames = (v: unknown, count: number): { names?: string[] } => count > 0 && Array.isArray(v) && v.length === count ? { names: v.map((n) => nameOk(n) ? n : "") } : {};
 
 export function parseMuxDownNotice(body: unknown): MuxDownNotice | null {
   if (typeof body !== "object" || body === null) return null;
   const b = body as Record<string, unknown>;
   if (typeof b.count !== "number" || !Number.isInteger(b.count) || b.count < 0 || b.count > COUNT_MAX) return null;
   if (typeof b.resumed !== "boolean") return null;
-  return { count: b.count, resumed: b.resumed };
+  return { count: b.count, resumed: b.resumed, ...crashNames(b.names, b.count) };
 }
 
-const NAME_MAX = 64;
+const RESUME_CAUSES = ["reboot", "crash"] as const;
+type ResumeCause = typeof RESUME_CAUSES[number];
 
-export type MuxResumeNotice = { count: number; resumed: number; failed: string[]; cause?: "reboot"; resumedNames?: string[]; reasons?: string[]; at?: string; renamed?: string[] };
+export type MuxResumeNotice = { count: number; resumed: number; failed: string[]; cause?: ResumeCause; resumedNames?: string[]; reasons?: string[]; at?: string; renamed?: string[] };
 
 const REBOOT_REASONS = ["login", "memory", "launch"];
 const AT_PAST_MS = 24 * 3_600_000;
 const AT_FUTURE_MS = 10 * 60_000;
 
-function rebootExtras(b: Record<string, unknown>, resumed: number): Pick<MuxResumeNotice, "cause" | "resumedNames" | "reasons" | "at"> {
-  if (b.cause !== "reboot") return {};
-  const out: Pick<MuxResumeNotice, "cause" | "resumedNames" | "reasons" | "at"> = { cause: "reboot" };
-  const names = b.resumed_names;
-  if (Array.isArray(names) && names.length === resumed && names.every((n) => typeof n === "string" && n.length >= 1 && n.length <= NAME_MAX)) out.resumedNames = names as string[];
+function causeExtras(b: Record<string, unknown>, resumed: number): Pick<MuxResumeNotice, "cause" | "resumedNames" | "reasons" | "at"> {
+  const cause = RESUME_CAUSES.find((c) => c === b.cause);
+  if (!cause) return {};
+  const out: Pick<MuxResumeNotice, "cause" | "resumedNames" | "reasons" | "at"> = { cause };
+  if (allNames(b.resumed_names, resumed)) out.resumedNames = b.resumed_names;
   const reasons = b.reasons;
   if (Array.isArray(reasons) && reasons.length <= REBOOT_REASONS.length * 2) {
     const kept = [...new Set(reasons.filter((r): r is string => typeof r === "string" && REBOOT_REASONS.includes(r)))];
@@ -44,7 +48,7 @@ function rebootExtras(b: Record<string, unknown>, resumed: number): Pick<MuxResu
 function renamedExtra(b: Record<string, unknown>): Pick<MuxResumeNotice, "renamed"> {
   const names = b.renamed;
   if (!Array.isArray(names) || names.length > COUNT_MAX) return {};
-  const kept = names.filter((n): n is string => typeof n === "string" && n.length >= 1 && n.length <= NAME_MAX);
+  const kept = names.filter(nameOk);
   return kept.length ? { renamed: kept } : {};
 }
 
@@ -72,11 +76,11 @@ export function parseMuxResumeNoticeKeepGood(body: unknown): { notice: MuxResume
   if (b.resumed + b.failed.length !== b.count) return null;
   const dropped: string[] = [];
   const failed = b.failed.map((n) => {
-    if (typeof n === "string" && n.length >= 1 && n.length <= NAME_MAX) return n;
+    if (nameOk(n)) return n;
     if (dropped.length < DROPPED_MAX) dropped.push(typeof n === "string" ? [...n].slice(0, DROPPED_NAME_MAX).join("") : "");
     return "";
   });
-  return { notice: { count: b.count, resumed: b.resumed, failed, ...rebootExtras(b, b.resumed), ...renamedExtra(b) }, dropped };
+  return { notice: { count: b.count, resumed: b.resumed, failed, ...causeExtras(b, b.resumed), ...renamedExtra(b) }, dropped };
 }
 
 export type MuxResumeDeps = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> };

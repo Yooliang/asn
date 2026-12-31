@@ -2,10 +2,11 @@ import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { SRC, GATE, grab, rd, skip, boot, U1, U2 } from './_setup_phone_boot.mjs'
+import * as chain from './_partner_sync_boot.mjs'
 
 closeAtEnd()
 
-const FILE = '20261230913000_setup_login_window'
+const FILE = '20261231913000_setup_login_window'
 const MIG = rd(`migrations/${FILE}.sql`)
 const DOWN = rd(`rollback/${FILE}_down.sql`)
 const FRESH = grab(rd('migrations/20261212234600_node_caps_no_rewrite.sql'), 'create or replace function relay.node_cap_fresh(')
@@ -38,7 +39,8 @@ const CAN = { login_window: 1 }
 test('#6602 靜態：回復檔放回上一版的請求函式；能力鍵與電腦取請求那支只就地加減，不整支重寫；都只給 service_role；沒有註釋', () => {
   assert.ok(STEPS.includes(CAPS_STEP), '主線補 dm_sync 那一步的寫法變了，CAPS_NOW 要跟著改')
   for (const sql of [MIG, DOWN]) for (const name of ['asn_relay_set_node_caps', 'asn_relay_setup_poll', 'asn_setup_request']) assert.doesNotMatch(sql, new RegExp(`create or replace function public\\.${name}`, 'i'))
-  assert.ok(SRC.device.includes("setup_requests_kind_check check (kind in ('claude', 'codex', 'agy', 'grok'))") && DOWN.includes("setup_requests_kind_check check (kind in ('claude', 'codex', 'agy', 'grok'))"))
+  const kindsBefore = "setup_requests_kind_check check (kind in ('claude', 'codex', 'agy', 'grok', 'minimax'))"
+  assert.ok(chain.read('20261231061000_setup_login_grok_minimax.sql').includes(kindsBefore) && DOWN.includes(kindsBefore))
   for (const sql of [MIG, DOWN]) {
     assert.doesNotMatch(sql, /--/)
     assert.doesNotMatch(sql, /grant execute[^;]*to (anon|authenticated|public)/)
@@ -179,4 +181,32 @@ test('#6602 實跑：請求函式就地改，主線的在線算法（presence_li
   assert.equal(await askDef(h), after, '套兩次一樣')
   await h.db.exec(DOWN)
   assert.equal(await askDef(h), before)
+})
+
+test('#6602 實跑：照部署順序套到這張（含前一張加的 MiniMax）：MiniMax、Grok 的請求和能力照收，pi 登入視窗也收；回復後只拿掉 pi', { skip }, async () => {
+  const mine = `${FILE}.sql`
+  const db = await chain.boot(f => f <= mine)
+  const PC = chain.PC
+  const PHONE = 'pho1n1', KEY = 'B'.repeat(43)
+  await db.exec(`
+    insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine, platform)
+      values ('${PHONE}', '手機', 'k9', 'bell-ph', 'member', '${chain.T1}', '${chain.U1}', 'active', '手機', 'android');
+    insert into relay.device_keys(node, tenant_id, sign_pub) values ('${PHONE}', '${chain.T1}', '${KEY}');
+    insert into relay.asn_presence(node, window_name, status, version, updated_at) values ('${PC}', 'w', 'online', '0.9.0', now());`)
+  const caps = c => chain.one(db, 'public.asn_relay_set_node_caps($1, $2::jsonb)', [PC, JSON.stringify(c)])
+  const ask = (kind, mode) => chain.one(db, 'public.asn_setup_request(p_user => $1, p_node => $2, p_kind => $3, p_mode => $4)', [chain.U1, PC, kind, mode])
+  const device = async kind => {
+    const text = JSON.stringify({ v: 'asn-device-login-req-v1', rid: 'A'.repeat(22), t_node: PC, p_node: PHONE, vendor: kind, p_eph_pub: KEY, exp: Math.floor(Date.now() / 1000) + 600 })
+    const r = await chain.one(db, 'public.asn_setup_request($1, $2, $3, $4, $5, $6)', [chain.U1, PC, kind, text, 'C'.repeat(86), PHONE])
+    await db.exec('delete from relay.setup_requests')
+    return r
+  }
+  assert.deepEqual(await caps({ login_phone: 1, login_grok: 1, login_minimax: 1, login_window: 1, dm_sync: 1 }), { ok: true })
+  for (const kind of ['minimax', 'grok']) assert.equal((await device(kind)).ok, true, `${kind} 被這張蓋掉了`)
+  assert.equal((await ask('pi', 'login_window')).ok, true)
+  await db.exec('delete from relay.setup_requests')
+  await db.exec(DOWN)
+  assert.equal((await ask('pi', 'login_window')).error, 'bad_request')
+  for (const kind of ['minimax', 'grok']) assert.equal((await device(kind)).ok, true, `回復時把 ${kind} 也拿掉了`)
+  assert.deepEqual(await caps({ login_phone: 1, login_grok: 1, login_minimax: 1, dm_sync: 1 }), { ok: true })
 })

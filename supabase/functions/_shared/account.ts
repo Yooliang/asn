@@ -352,7 +352,7 @@ export async function handleAccountAction(
     const node = b.node;
     if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };
     const kind = b.kind ?? "claude";
-    if (typeof kind !== "string" || !["claude", "codex", "agy", "grok", "pi"].includes(kind)) return { status: 400, body: { error: "bad_request" } };
+    if (typeof kind !== "string" || !["claude", "codex", "agy", "grok", "minimax", "pi"].includes(kind)) return { status: 400, body: { error: "bad_request" } };
     const mode = b.mode ?? "install";
     if (mode !== "install" && mode !== "relogin" && mode !== "relogin_phone" && mode !== "login_window") return { status: 400, body: { error: "bad_request" } };
     if ((mode === "relogin" || mode === "relogin_phone") && kind !== "claude") return { status: 400, body: { error: "bad_request" } };
