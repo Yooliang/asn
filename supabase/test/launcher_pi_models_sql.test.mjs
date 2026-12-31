@@ -19,10 +19,9 @@ PGlite = await fastPGlite() // 沒裝回 null（略過實跑）；其他錯誤�
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 test('實跑（pglite）：pi_models 只留合格的 { provider, model }、最多 200 筆、太大只丟 pi_models；舊格式照常；其餘檢查不變', { skip }, async () => {
-  const db = track(new PGlite())
-  await db.exec(`create schema relay; create table relay.nodes(id text primary key, status text default 'active', can_invite boolean default false, can_roster boolean default true, launcher jsonb, launcher_at timestamptz);
-    insert into relay.nodes(id) values ('W');`)
-  await db.exec(sql)
+  const steps = [`create schema relay; create table relay.nodes(id text primary key, status text default 'active', can_invite boolean default false, can_roster boolean default true, launcher jsonb, launcher_at timestamptz);
+    insert into relay.nodes(id) values ('W');`, sql]
+  const db = track(await PGlite.after(steps))
   const set = async l => (await db.query('select public.asn_relay_set_launcher($1, $2::jsonb) r', ['W', l === null ? null : JSON.stringify(l)])).rows[0].r
   const get = async () => (await db.query("select launcher from relay.nodes where id = 'W'")).rows[0].launcher
   const base = { profiles: [{ id: 'pi', label: 'Pi' }], cwd_allow: ['C:/x'] }

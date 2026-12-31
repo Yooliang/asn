@@ -2,7 +2,7 @@
 import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { PARTIAL_LIST_NOTE, modelState } from '../../ui/lib/launch/remote-models.mjs'
+import { NONE_TEXT, PARTIAL_LIST_NOTE, modelState } from '../../ui/lib/launch/remote-models.mjs'
 import { LAUNCH_MODEL_RUN, NO_ENGINE_NOTE, launchModelChoices } from '../../ui/lib/launch/model-catalog.mjs'
 import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
@@ -25,12 +25,11 @@ test('本機對話框：Codex 開在視窗、profile 明寫 engine codex 才有�
   assert.equal(launchModelChoices('claude', 'term', { engine: 'codex' }).show, false, 'Claude 不會因為 engine 是 codex 就出下拉')
 })
 
-test('別台（手機與電腦版替別台開）：Codex 一律沒有下拉；Claude、Gemini 照舊', () => {
+test('別台（手機與電腦版替別台開）：那台沒回報 Codex 能選就沒有下拉，但要寫原因；Claude、Gemini 照舊', () => {
   const launcher = { launch_model: true, profiles: [{ id: 'codex', engine: 'codex' }, { id: 'claude', engine: 'claude' }] }
   const c = remoteLaunchModelChoice(launcher, { id: 'codex', profileId: 'codex' }, 'term')
-  assert.deepEqual(c, { show: false, kind: '', vendor: '', models: [], note: '' })
+  assert.deepEqual(c, { show: false, kind: '', vendor: '', models: [], note: NONE_TEXT })
   assert.equal(remoteLaunchModelChoice(launcher, { id: 'claude', profileId: 'claude' }, 'term').show, true)
-  // 就算呼叫端漏擋，手機組請求時也不會帶 Codex 的型號
   const req = buildLaunchRequest({ node: 'N', name: '甲', cwd: '/w', first: '', profile: 'codex' }, { run: 'term', row: { id: 'codex', profileId: 'codex' }, launcher, model: 'gpt-x-1' })
   assert.equal('model' in req, false)
 })

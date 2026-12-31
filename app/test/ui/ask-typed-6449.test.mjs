@@ -64,3 +64,12 @@ test('#6449 沒帶這兩欄、格式不對、跟能按的撞號、一項都不�
   }
   assert.deepEqual(optionsView(cur({ options_full: undefined, options_typed: TYPED })), [])
 })
+
+test('#6449 有 AI 解讀的框：能按的照樣有解讀，要打字的那一項寫的還是為什麼不能按', () => {
+  const c = cur({ options_typed: TYPED, reading: { plain: '它在問資料庫', options: [{ n: 1, plain: '跟後台一樣' }, { n: 2, plain: '不用另外裝' }] } })
+  const { m, btns } = draw(c)
+  try {
+    assert.deepEqual(btns.map(b => b.querySelector('small')?.textContent), ['跟後台一樣', '不用另外裝', t('ask.typed_there')])
+    assert.deepEqual(btns.map(b => b.disabled), [false, false, true])
+  } finally { m.unmount() }
+})
