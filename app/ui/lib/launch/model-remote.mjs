@@ -3,7 +3,7 @@ import { OP_FAIL_HEAD, runPartnerOp } from '../partner/partner-ops-ui.mjs'
 import { t } from '../i18n/t.mjs'
 
 const bareReason = text => (text.startsWith(OP_FAIL_HEAD) ? text.slice(OP_FAIL_HEAD.length) : text)
-export const noInfoReason = v => bareReason((v?.phase === 'done' ? '' : String(v?.text ?? '')) || t('model.remote_unread'))
+const noInfoReason = v => bareReason((v?.phase === 'done' ? '' : String(v?.text ?? '')) || t('model.remote_unread'))
 
 export function remoteState(info) {
   const viaPlugin = info?.mod_installed === true
