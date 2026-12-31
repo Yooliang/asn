@@ -65,8 +65,8 @@ pub fn held_since_ms(home: &Path, id: &str, exists_only: bool) -> Option<u64> {
     if !exists_only && !held(&path) {
         return None;
     }
-    let at = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-    Some(at.map_or(0, |d| d.as_millis() as u64))
+    let at = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
+    Some(at.filter(|at| *at <= crate::heartbeat::now_ms()).unwrap_or(0))
 }
 
 pub fn locked_thread_ids(home: &Path, exists_only: bool) -> crate::key_tables::ThreadIdSet {

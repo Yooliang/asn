@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 use std::time::Instant;
 
-pub const SLACK_MS: u64 = 5_000;
+const SLACK_MS: u64 = 5_000;
 
 pub struct ClockStep {
     at: Instant,

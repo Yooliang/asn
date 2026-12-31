@@ -19,6 +19,7 @@ pub(super) struct Slip {
     pub(super) nudged: bool,
     pub(super) rest: Option<u64>,
     pub(super) gone: Option<u64>,
+    pub(super) ahead: Option<(u64, u64)>,
     handed: bool,
     typed: bool,
 }
@@ -131,7 +132,7 @@ impl Core {
 
     fn slip(&mut self, id: &str, room: &str, member: &str, seq: i64) {
         self.ledger.places.insert(id.into(), (room.to_string(), member.to_string(), seq));
-        self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.to_string(), seq, taken_at: None, seen_at: self.now, nudged: false, rest: None, gone: None, handed: false, typed: false });
+        self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.to_string(), seq, taken_at: None, seen_at: self.now, nudged: false, rest: None, gone: None, ahead: None, handed: false, typed: false });
     }
 
     fn drop_stale_slips(&mut self, room: &str, member: &str, waiting: &Value) {

@@ -102,7 +102,12 @@ pub(in crate::bridge) struct TypedBook(MarkBook<Entry>);
 
 impl TypedBook {
     pub(super) fn load(work_dir: &std::path::Path, now: u64) -> TypedBook {
-        TypedBook(MarkBook::load(work_dir, BOOK_FILE, now))
+        TypedBook(MarkBook::load(work_dir, BOOK_FILE, now).each(|e: &mut Entry| {
+            e.at = e.at.min(now);
+            if let Some(landed) = e.turn.as_mut().and_then(|t| t.landed.as_mut()) {
+                *landed = (*landed).min(now);
+            }
+        }))
     }
 
     pub(super) fn unreadable(&self) -> Option<&str> {

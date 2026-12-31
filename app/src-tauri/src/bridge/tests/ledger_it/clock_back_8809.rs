@@ -18,7 +18,9 @@ async fn typed_while_fast() -> H {
 
 #[tokio::test]
 async fn _8809_時間往回調_沒領的信照樣滿三十分鐘提醒() {
-    let mut h = paired().await;
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0).await;
     h.core.cfg.one_per_turn = true;
     for seq in 1..=2 {
         h.fr.say(seq, letter(seq as u32, json!({})));
@@ -34,18 +36,20 @@ async fn _8809_時間往回調_沒領的信照樣滿三十分鐘提醒() {
 
 #[tokio::test]
 async fn _8809_時間往回調_打進去卻沒開始跑的信照樣五分鐘結案_重開也一樣() {
-    for reopen in [false, true] {
+    for (step, reopen) in [(true, false), (true, true), (false, true)] {
         let mut h = typed_while_fast().await;
-        h.core.clock_back(H8, T0 + MIN);
+        if step {
+            h.core.clock_back(H8, T0 + MIN);
+        }
         if reopen {
             h = h.reopened(T0 + MIN).await;
             submitter(&mut h, vec![SubmitOutcome::Resolved]);
             h.core.pull("startup", T0 + MIN).await;
         }
         h.core.tick(T0 + 4 * MIN).await;
-        assert_eq!(acked(&h), json!(0), "{reopen}");
+        assert_eq!(acked(&h), json!(0), "{step} {reopen}");
         h.core.tick(T0 + 6 * MIN).await;
-        assert_eq!(acked(&h), json!(1), "{reopen}");
+        assert_eq!(acked(&h), json!(1), "{step} {reopen}");
     }
 }
 
@@ -66,8 +70,52 @@ async fn _8809_時間往回調_停下來以後才調的_那一輪照樣算做完
     let mut h = typed_while_fast().await;
     turn(&h, "idle", "t2", FAST + MIN);
     h.core.clock_back(H8, T0 + MIN + 1_000);
-    h.core.tick(T0 + MIN + 10_000).await;
+    h.core.tick(T0 + MIN + 2_000).await;
+    assert_eq!(acked(&h), json!(0));
+    h.core.tick(T0 + MIN + 8_000).await;
     assert_eq!(acked(&h), json!(1));
+}
+
+#[tokio::test]
+async fn _8809_收發室那一輪慢了幾秒_剛停下來的照樣先等一下() {
+    let mut h = window("busy").await;
+    submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(1, own_letter(1));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    turn(&h, "idle", "t1", T0 + MIN + 9_000);
+    h.core.tick(T0 + MIN).await;
+    h.core.tick(T0 + MIN + 10_000).await;
+    assert_eq!(acked(&h), json!(0));
+    h.core.tick(T0 + MIN + 15_000).await;
+    assert_eq!(acked(&h), json!(1));
+}
+
+fn errs(h: &H, at: u64, fail_at: u64) {
+    put_status(h, json!({ "state": "idle", "plugin": NEW, "turnId": "t2", "at": at, "detail": "出錯", "letters": [{ "id": uid(1), "step": "fail", "at": fail_at }] }));
+}
+
+fn failed(h: &H) -> usize {
+    steps(h).iter().filter(|e| *e == "failed").count()
+}
+
+#[tokio::test]
+async fn _8809_時間往回調_之後才出錯的照樣再給_之前那筆出錯不算第二次() {
+    let mut h = typed_while_fast().await;
+    h.core.clock_back(H8, T0 + MIN);
+    errs(&h, T0 + 2 * MIN, T0 + 2 * MIN);
+    h.core.tick(T0 + 2 * MIN + 6_000).await;
+    assert_eq!(failed(&h), 1);
+
+    let mut h = typed_while_fast().await;
+    errs(&h, FAST + MIN, FAST + MIN);
+    h.core.tick(FAST + MIN + 1).await;
+    assert_eq!(failed(&h), 1);
+    submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.clock_back(H8, T0 + 2 * MIN);
+    h.core.pull("poll", T0 + 3 * MIN).await;
+    h.core.tick(T0 + 3 * MIN + 1_000).await;
+    assert_eq!((steps(&h).last().map(String::as_str), failed(&h)), (Some("injected"), 1), "{:?}", steps(&h));
 }
 
 #[tokio::test]

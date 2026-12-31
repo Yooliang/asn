@@ -1,6 +1,6 @@
 use super::typed_mail::Stage;
 use super::*;
-use crate::bridge::clock_step::{moved_back, SLACK_MS};
+use crate::bridge::clock_step::moved_back;
 use crate::i18n::text;
 use crate::ledger_pace::{TURN_GONE_MS, TURN_SETTLE_MS, TURN_START_MS};
 use crate::bridge::engines::LetterSeen;
@@ -70,7 +70,7 @@ pub(super) fn turn_end(doc: Option<&ModTurn>, hand: &Turn, landed: u64, alive: b
         return TurnEnd::Cut;
     }
     if hand.busy || doc.turn != hand.before {
-        return match now.saturating_sub(doc.at) >= TURN_SETTLE_MS || doc.at > now + SLACK_MS {
+        return match now.saturating_sub(doc.at) >= TURN_SETTLE_MS {
             false => TurnEnd::Open,
             true if doc.failed => if alive { TurnEnd::Failed } else { TurnEnd::Cut },
             true => TurnEnd::Over,
@@ -140,7 +140,7 @@ impl Core {
     }
 
     fn letter_step(&self, sid: &str, id: &str, given: u64) -> Result<Option<LetterStep>, roster::Torn> {
-        Ok(roster::mod_letter(&self.cfg.status_dir, sid, id)?.filter(|s| !matches!(s, LetterStep::Fail(at) if *at < given)))
+        Ok(roster::mod_letter(&self.cfg.status_dir, sid, id)?.filter(|s| !matches!(s, LetterStep::Fail(at) if !(given..=self.now).contains(at))))
     }
 
     pub(super) fn turn_clock_back(&self, id: &str, by_ms: u64, now: u64) {
@@ -222,7 +222,8 @@ impl Core {
                 self.watch_receipt(&id, &turn).await;
                 continue;
             }
-            let Ok(step) = self.letter_step(&turn.sid, &id, turn.given.unwrap_or(0)) else { continue };
+            let given = turn.given.unwrap_or(0);
+            let Ok(step) = self.letter_step(&turn.sid, &id, turn.landed.map_or(given, |at| at.min(given))) else { continue };
             let went_in = matches!(step, Some(LetterStep::In | LetterStep::Over | LetterStep::Fail(_)));
             if went_in && turn.landed.is_none() {
                 self.turn_landed(&id).await;
@@ -231,7 +232,10 @@ impl Core {
                 self.resume_flight(&id);
                 continue;
             };
-            let Ok(doc) = roster::mod_turn(&self.cfg.status_dir, &turn.sid) else { continue };
+            let Ok(mut doc) = roster::mod_turn(&self.cfg.status_dir, &turn.sid) else { continue };
+            if let Some(d) = &mut doc {
+                d.at = self.settled_since(&id, d.at);
+            }
             let alive = self.roster.iter().any(|w| w.pid == turn.pid && w.session_id.as_deref() == Some(turn.sid.as_str()));
             let guess = turn_end(doc.as_ref(), &turn, landed, alive, self.now);
             let ended = doc.is_some_and(|d| d.ended);
@@ -252,6 +256,13 @@ impl Core {
                 TurnEnd::Failed => self.turn_failed(&id).await,
             }
         }
+    }
+
+    fn settled_since(&mut self, id: &str, at: u64) -> u64 {
+        let now = self.now;
+        let Some(slip) = self.ledger_slip_mut(id) else { return at };
+        slip.ahead = (at > now).then(|| slip.ahead.filter(|(seen, _)| *seen == at).unwrap_or((at, now)));
+        slip.ahead.map_or(at, |(_, since)| since)
     }
 
     fn rested(&mut self, id: &str, guess: TurnEnd) -> TurnEnd {

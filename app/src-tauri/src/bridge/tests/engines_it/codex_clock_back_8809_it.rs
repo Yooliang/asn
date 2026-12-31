@@ -37,6 +37,31 @@ async fn _8809_等_codex_回覆時電腦時鐘往回撥_照時間告訴寄件人
 }
 
 #[tokio::test]
+async fn _8809_電腦時鐘往回撥以後_codex_才開始做的信_不當成被中斷() {
+    if !alone(module_path!(), "_8809_電腦時鐘往回撥以後_codex_才開始做的信_不當成被中斷") {
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_TURN", "never")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    set_back();
+    h.put_pull(to_agent(1, "視窗甲", "請算報價")).await;
+    h.wait("已轉交", |h| h.fr.acked() == vec![uid(1)]).await;
+    cx.set_state(|s| s["threads"][0]["turns"].as_array_mut().unwrap().last_mut().unwrap()["startedAt"] = json!(now() / 1000));
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    while let Ok(ev) = h.rx.try_recv() {
+        h.core.on_engine_event(ev, now()).await;
+    }
+    assert!(h.bodies().is_empty(), "{:?}", h.bodies());
+    cx.set_state(|s| {
+        let t = s["threads"][0]["turns"].as_array_mut().unwrap().last_mut().unwrap();
+        (t["status"], t["completedAt"]) = (json!("completed"), json!(now() / 1000 + 5));
+        t["items"].as_array_mut().unwrap().push(json!({"type": "agentMessage", "text": "報價是 3 萬", "phase": "final_answer"}));
+    });
+    told(&mut h, "報價是 3 萬").await;
+}
+
+#[tokio::test]
 async fn _8809_視窗關著時電腦時鐘往回撥_照時間說還沒開始處理() {
     if !alone(module_path!(), "_8809_視窗關著時電腦時鐘往回撥_照時間說還沒開始處理") {
         return;
