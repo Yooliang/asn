@@ -122,7 +122,6 @@ pub struct DriverArgs {
     pub compactions: Option<u64>,
     pub full_access: bool,
     pub guard: Arc<dyn Guard>,
-    /// 驅動的行程自己結束了（參數是 stderr 尾巴）
     pub on_exit: Arc<dyn Fn(String) + Send + Sync>,
     pub pids: Arc<PidBook>,
 }

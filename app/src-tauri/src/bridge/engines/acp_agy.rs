@@ -440,7 +440,7 @@ pub(crate) fn run_events_for_test(a: &DriverArgs, events: Vec<Value>) -> Option<
 
 #[cfg(test)]
 pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, UnparsedLine>>) -> Option<WorkerError> {
-    let sh = Arc::new(Shared::new(String::new()));
+    let sh = Arc::new(Shared::new(String::new(), None));
     let (tx, mut rx) = oneshot::channel();
     *sh.cur.lock().unwrap() = Some(Cur::new(Some(tx)));
     for l in lines {
