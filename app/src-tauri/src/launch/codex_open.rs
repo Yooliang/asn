@@ -1,3 +1,4 @@
+pub(crate) mod agents;
 mod daemon;
 pub(crate) mod desk;
 mod mail_tool;

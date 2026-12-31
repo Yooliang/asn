@@ -27,7 +27,9 @@ pub(super) struct FakeDesk {
     pub closes_while_asked: AtomicBool,
     pub talks: Mutex<Vec<OpenTalk>>,
     pub opened_at: std::sync::atomic::AtomicU64,
+    pub now: std::sync::atomic::AtomicU64,
     pub released: Mutex<Vec<String>>,
+    pub rollout: Mutex<Option<PathBuf>>,
     pub blows_up: AtomicBool,
     pub lets_go: AtomicBool,
     pub busy_later: AtomicBool,
@@ -70,6 +72,9 @@ impl Desk for FakeDesk {
             next.status = "busy";
         }
         now
+    }
+    fn rollout(&self, _id: &str) -> Option<PathBuf> {
+        self.rollout.lock().unwrap().clone()
     }
     fn rename(&self, id: &str, label: &str) -> Result<(), String> {
         self.renamed.lock().unwrap().push((id.into(), label.into()));
@@ -139,7 +144,7 @@ impl OpsEnv for CodexEnv {
     fn os(&self) -> &dyn Os { self.base.os() }
     fn allow_remote(&self) -> bool { self.base.allow_remote() }
     fn launch(&self, plan: &Plan) -> Result<(), String> { self.base.launch(plan) }
-    fn now_ms(&self) -> u64 { self.base.now_ms() }
+    fn now_ms(&self) -> u64 { Some(self.desk.now.load(Ordering::SeqCst)).filter(|t| *t > 0).unwrap_or_else(|| self.base.now_ms()) }
     fn timing(&self) -> Timing { self.base.timing() }
     fn mod_wait_ms(&self) -> u64 { self.base.mod_wait_ms() }
     fn mod_probe_ms(&self) -> u64 { self.base.mod_probe_ms() }
@@ -193,7 +198,7 @@ fn ops_with(r: &Rig, desk: &Arc<FakeDesk>, on: bool) -> Arc<PartnerOps> {
     ops
 }
 
-fn case_on(open: bool, on: bool) -> Case {
+pub(super) fn case_on(open: bool, on: bool) -> Case {
     let r = rig(Opt::default());
     let who = if open { rig_engine(&r, "codex", "小寇", Some(T), None) } else { rig_closed(&r, "codex", "小寇", T) };
     let desk = Arc::new(FakeDesk::default());
