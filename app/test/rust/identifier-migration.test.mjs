@@ -78,8 +78,8 @@ test('啟動：資料夾經 datadir::startup 決定，且在「同一個視窗�
   assert.ok(lib.indexOf('datadir::startup') < lib.indexOf('heartbeat::other_instance('), '先決定資料夾（內含舊版仍在跑的判斷），再做視窗名單一執行個體檢查')
 })
 
-test('遷移是複製不是搬：datadir.rs 沒有刪除或改名舊資料夾的呼叫', () => {
-  const d = rustProd(read('src-tauri', 'src', 'paths/datadir.rs'))
+test('遷移是複製不是搬：沒有刪除或改名舊資料夾的呼叫', () => {
+  const d = ['paths/datadir.rs', 'paths/carry.rs'].map((f) => rustProd(read('src-tauri', 'src', f))).join('\n')
   const calls = [...d.matchAll(/fs::(remove_dir_all|remove_file|remove_dir|rename)\(([^)]*)\)/g)].map((m) => `${m[1]}(${m[2]})`)
   for (const c of calls) assert.match(c, /staging/, `只能動暫存資料夾：${c}`)
   assert.ok(calls.length >= 2)
