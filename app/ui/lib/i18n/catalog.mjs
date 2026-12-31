@@ -458,6 +458,8 @@ export const CATALOG = {
   "model.wait_idle": { "zh-Hant": "對話進行中，等它閒置再切換", "en": "It's still working. Switch once it's idle." },
   "model.with_effort": { "zh-Hant": "{model}，思考強度：{effort}", "en": "{model}, thinking effort: {effort}" },
   "model.with_note": { "zh-Hant": "{model}（{note}）", "en": "{model} ({note})" },
+  "model.worker_effect": { "zh-Hant": "對話會保留，選好的會記下來。正在處理信件時不能換，等它做完再試。", "en": "The conversation is kept and your choice is remembered. It can't switch while handling a message. Try again when it's done." },
+  "model.worker_type_in": { "zh-Hant": "這種背景夥伴沒有型號清單。可以自己輸入代號；電腦會跟這位背景夥伴能用的比對，不在裡面會列出可以選的。", "en": "This kind of background partner has no model list. You can type a model ID. The computer checks it against what this background partner can use and lists the options if it isn't there." },
   "notice.filter": { "zh-Hant": "篩選通知", "en": "Filter notices" },
   "notice.filter_on": { "zh-Hant": "篩選通知，現在只看「{name}」", "en": "Filter notices, showing only {name}" },
   "notice.hidden_one": { "en": "{count} new notice is hidden by the filter" },
