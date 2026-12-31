@@ -501,6 +501,14 @@ mod tests {
     }
 
     #[test]
+    fn _3410_電腦上的_muse_寄來的信_寄件人寫_muse_不寫代號() {
+        for engine in ["muse-code", "muse"] {
+            let m = Mail::from_json(&json!({"id": ID, "from_node": "X", "from_agent": "小繆", "to_agent": "T-甲", "trust": "member", "sender_engine": engine, "body": "x"})).unwrap();
+            assert!(sender_line(&m).contains("Muse 視窗"), "{}", sender_line(&m));
+        }
+    }
+
+    #[test]
     fn 本人的信_位址是人代號_說明行有名字和設備_舊信頭不壞() {
         let alias = "u:3cda66252c34";
         let m = Mail::from_json(&json!({"id": ID, "from_node": "XISU", "from_agent": alias, "to_agent": "T-甲", "trust": "owner", "expects_reply": true,
