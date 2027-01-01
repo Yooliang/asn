@@ -115,7 +115,7 @@ fn 舊數字不留_五小時超過三十分鐘只收那一格() {
     }
     let v = view(&roster(vec![old.clone()]), &ask(8));
     assert_eq!((v.rows[0].five.as_ref().unwrap().text.as_str(), v.rows[0].week.as_ref().unwrap().text.as_str()), ("—", "41%"));
-    assert_eq!(v.foot[0].text, "數字太舊，點右上角更新");
+    assert_eq!(v.foot[0].text, "有的數字比較舊，等那台電腦回報");
     for w in old["windows"].as_array_mut().unwrap() {
         w["read_at"] = json!("2026-12-28T12:00:00Z");
     }

@@ -322,7 +322,9 @@ class AsnBridge(private val activity: MainActivity) {
     }
   }
 
-  /** 重新開啟 ASN（第一次登入建好這支手機的節點後，Rust 端要重新讀身分）。先叫起新的，再結束這個行程 */
+  @JavascriptInterface
+  fun takeOpenPage(): String = activity.takeOpenPage()
+
   @JavascriptInterface
   fun relaunch() {
     activity.runOnUiThread {
