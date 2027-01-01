@@ -119,10 +119,11 @@ pub fn act(ledger: &Ledger, member: &str, a: &Req, now: i64) -> R<Vec<Value>> {
         verb => {
             let step = if verb == "done" { "done" } else { "failed" };
             let got = checked(ledger_mark(ledger, &book, member, &json!({ "step": step, "by": a.by, "seqs": a.seqs, "why": a.why, "soon": a.soon }), now))?;
+            let mut row = json!({ "kind": step, "seqs": a.seqs, "acked_seq": got["acked_seq"], "gave_up": got["gave_up"] });
             if let Some(first) = got["refused"].as_array().and_then(|r| r.first()) {
-                return Err(Fail::new(3, format!("第 {} 則沒有標成功（{}）", first[0], first[1].as_str().unwrap_or("refused"))));
+                row["refused"] = first.clone();
             }
-            Ok(vec![json!({ "kind": step, "seqs": a.seqs, "acked_seq": got["acked_seq"], "gave_up": got["gave_up"] })])
+            Ok(vec![row])
         }
     }
 }
@@ -169,8 +170,12 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         return Err(super::owner::absent_or(env, Fail::new(2, UNKNOWN_PARTNER)));
     }
     for line in rows? {
+        let refused = line.get("refused").map(|first| Fail::new(3, format!("第 {} 則沒有標成功（{}）", first[0], first[1].as_str().unwrap_or("refused"))));
+        if refused.is_none() {
+            io.outln(&line.to_string());
+        }
         tell_senders(env, &me, &a.room, &member, &line, io).await;
-        io.outln(&line.to_string());
+        refused.map_or(Ok(()), Err)?;
     }
     Ok(0)
 }

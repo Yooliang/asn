@@ -67,6 +67,23 @@ fn _9240_第四次說做不成就不再重試_告訴寄件人一次() {
 }
 
 #[test]
+fn _9240_幾則一起說做不成_有一則早就做完_放棄的那一則照樣告訴寄件人() {
+    let b = Fake::start(|_, _| Resp::ok(json!({ "ok": true, "notify": "sent" })));
+    let f = desk_at(&b.url(), &format!("p:{ME}"));
+    let run = |args: &[&str]| go(&f.env, args, "");
+    for by in ["a", "b", "c"] {
+        run(&["ledger", "claim", "--room", ROOM, "--by", by]);
+        assert_eq!(run(&["ledger", "fail", "--room", ROOM, "--by", by, "--seq", "2", "--soon"]).0, 0);
+    }
+    run(&["ledger", "claim", "--room", ROOM, "--by", "d"]);
+    assert_eq!(run(&["ledger", "done", "--room", ROOM, "--by", "a", "--seq", "1"]).0, 0);
+    let (c, out, err) = run(&["ledger", "fail", "--room", ROOM, "--by", "d", "--seq", "1", "--seq", "2"]);
+    assert_eq!((c, out.as_str(), err.contains("第 1 則沒有標成功（settled）")), (3, "", true), "{err}");
+    let told: Vec<_> = b.of("bridge_notice").iter().map(|r| r.json()["reply_to"].clone()).collect();
+    assert_eq!(told, [json!(letter(2))]);
+}
+
+#[test]
 fn _5162_程序建立時間不夠準的平台_照橋寫的對照認得出是哪一位_認不出就講出來() {
     let mut f = desk(&format!("p:{ME}"));
     f.env.started_confirm = false;
