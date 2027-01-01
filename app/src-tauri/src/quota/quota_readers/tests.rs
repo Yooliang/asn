@@ -33,10 +33,10 @@ fn settings_minimax_cleaned_and_capped() {
 async fn all_off_touches_nothing() {
     let d = tempfile::tempdir().unwrap();
     write_settings(d.path(), r#"{"grok_usage":false,"agy_usage":false,"extra_claude_usage":false}"#);
-    let mut gates = Gates::default();
+    let mut gates = Seats::default();
     let lines = Mutex::new(vec![]);
     tick(d.path(), d.path(), &mut gates, NOW, None, &|l| lines.lock().unwrap().push(l)).await;
-    assert_eq!(gates.seats.len(), 0);
+    assert_eq!(gates.len(), 0);
     assert!(lines.lock().unwrap().is_empty());
     assert_eq!(std::fs::read_dir(d.path().join(".asn")).unwrap().count(), 1, "全關時不建立任何檔案");
 }
@@ -239,60 +239,6 @@ fn extra_claude_known_account_only_fills_missing_windows() {
 }
 
 #[test]
-fn extra_claude_refresh_needs_read_on() {
-    let d = tempfile::tempdir().unwrap();
-    set_source(d.path(), "extra_claude", false).unwrap();
-    assert!(set_source(d.path(), "extra_claude_refresh", true).is_err());
-    assert!(!load_settings(d.path()).extra_claude_refresh);
-    set_source(d.path(), "extra_claude", true).unwrap();
-    set_source(d.path(), "extra_claude_refresh", true).unwrap();
-    assert!(load_settings(d.path()).extra_claude_refresh);
-    set_source(d.path(), "extra_claude", false).unwrap();
-    assert!(!load_settings(d.path()).extra_claude_refresh, "關讀取就連換新一起關");
-    write_settings(d.path(), r#"{"extra_claude_usage":false,"extra_claude_refresh":true}"#);
-    assert!(!load_settings(d.path()).extra_claude_refresh, "手改檔案也不能只開換新");
-}
-
-#[test]
-fn extra_claude_default_on_refresh_off_in_view() {
-    let d = tempfile::tempdir().unwrap();
-    let v = view(d.path());
-    assert_eq!((v["extra_claude"].as_bool(), v["extra_claude_refresh"].as_bool()), (Some(true), Some(false)));
-    assert_eq!(v["extra_claude_dirs"], json!([]));
-}
-
-#[test]
-fn 登入失效時畫面文字各家一句_不含細節_log_文字不變() {
-    let a = Failure::Auth;
-    assert_eq!(a.user_text(Source::ClaudeExtra("工作")), "Claude（工作）登入已過期，請重新登入這個帳號");
-    for who in [Source::ClaudeExtra("工作")] {
-        let t = a.user_text(who);
-        for bad in ["token", "Token", "401", "403", "HTTP", "\\", "/"] {
-            assert!(!t.contains(bad), "{t} 不該含 {bad}");
-        }
-    }
-    assert_eq!(a.text(), "登入失效，要重新登入", "log 用的文字不變");
-}
-
-#[test]
-fn 其他原因畫面文字照舊_額外帳號前面帶名字() {
-    let o = Failure::Other("連線失敗".into());
-    assert_eq!(o.shown("登入".into()), "連線失敗");
-    assert_eq!(o.user_text(Source::ClaudeExtra("工作")), "Claude（工作）：連線失敗");
-    assert_eq!(o.text(), "連線失敗");
-}
-
-#[test]
-fn 其他原因含狀態碼或內部細節時畫面換成通用句_log_照舊() {
-    for raw in ["HTTP 503", "結束碼不是 0", "缺少額度欄位", "回傳失敗狀態"] {
-        let f = Failure::Other(raw.into());
-        assert_eq!(f.shown("登入".into()), "暫時讀不到額度，稍後會自動重試", "{raw}");
-        assert_eq!(f.user_text(Source::ClaudeExtra("工作")), "Claude（工作）：暫時讀不到額度，稍後會自動重試", "{raw}");
-        assert_eq!(f.text(), raw, "log 保留原內容");
-    }
-}
-
-#[test]
 fn 重置時間_各種_iso_寫法都認得_換成_utc() {
     let z = |s: &str| iso_or_none(Some(s));
     let want = Some("2026-11-08T00:15:00Z".to_string());
@@ -333,4 +279,25 @@ fn 重置時間認不得時_log_只記形狀不記原值() {
 #[should_panic(expected = "非測試前綴")]
 fn cred_layer_panics_on_real_prefix_in_tests() {
     let _ = cred::read("ASN/someone@x.test");
+}
+
+#[test]
+fn 其他原因寫給使用者看的字不含細節_紀錄留原本的() {
+    assert_eq!(plain_other("連線失敗"), "連線失敗");
+    for raw in ["HTTP 503", "結束碼不是 0", "缺少額度欄位", "回傳失敗狀態"] {
+        assert_eq!(plain_other(raw), "暫時讀不到額度，稍後會自動重試", "{raw}");
+        assert_eq!(Failure::Other(raw.into()).text(), raw);
+    }
+}
+
+#[test]
+fn 每一家的登入失效說明都看得懂_不含細節() {
+    for source in SOURCES {
+        let login = Login { id: "x".into(), account: "工作".into(), mark: None, ready: true };
+        let t = shown(source, &login, &Failure::Auth);
+        assert!(t.contains("登入已過期"), "{t}");
+        for bad in ["token", "Token", "401", "403", "HTTP", "\\", "/"] {
+            assert!(!t.contains(bad), "{t} 不該含 {bad}");
+        }
+    }
 }

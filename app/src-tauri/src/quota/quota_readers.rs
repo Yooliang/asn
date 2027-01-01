@@ -133,7 +133,7 @@ mod store;
 #[path = "quota_readers/source.rs"]
 mod source;
 pub use self::source::{Change, Login, Place, QuotaSource, Reading, Reads};
-pub(crate) use self::source::{read_sources, Seat};
+pub(crate) use self::source::{read_sources, shown, Seat};
 use crate::vendor_quota::SOURCES;
 #[path = "quota_readers/readers.rs"]
 pub(crate) mod readers;
@@ -152,7 +152,7 @@ use self::readers::{kill_tree};
 #[allow(unused_imports)]
 pub(crate) use self::readers::{client, get_json, modified_ms};
 #[allow(unused_imports)]
-use self::run::{Gates, tick};
+use self::run::{Seats, tick};
 #[allow(unused_imports)]
 pub use self::run::{run_loop};
 #[allow(unused_imports)]
@@ -167,5 +167,5 @@ pub use self::settings::{settings_path};
 #[allow(unused_imports)]
 use self::store::{FAILURES, STORE, plain_other, set_failure, store};
 #[allow(unused_imports)]
-pub use self::store::{Failure, Gate, ReaderExtras, Source, Store, report_extras, rows_of};
+pub use self::store::{Failure, Gate, ReaderExtras, Store, report_extras, rows_of};
 
