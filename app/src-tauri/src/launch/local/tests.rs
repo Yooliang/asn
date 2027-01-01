@@ -214,12 +214,11 @@ fn 守門_開窗前先查同名活夥伴() {
 fn 開新夥伴選型號_claude視窗帶model_內建通道記下_其他廠牌報錯() {
     assert_eq!(launch_model_plan("claude", false, ""), Ok(ModelPlan::None));
     assert_eq!(launch_model_plan("claude", false, "  "), Ok(ModelPlan::None), "空白＝不指定");
-    assert_eq!(launch_model_plan("claude", false, "sonnet"), Ok(ModelPlan::Arg("sonnet".into())));
+    assert_eq!(launch_model_plan("claude", false, "opus[1m]"), Ok(ModelPlan::Arg("opus[1m]".into())));
     assert!(launch_model_plan("", false, "opus").is_err(), "沒寫 engine 的自訂 profile 不補 --model");
-    assert_eq!(launch_model_plan("gemini", true, "gemini-3.8-flash-high"), Ok(ModelPlan::Record("gemini-3.8-flash-high".into())));
+    assert_eq!(launch_model_plan("gemini", true, "a:b@c+d"), Ok(ModelPlan::Record("a:b@c+d".into())));
     assert_eq!(launch_model_plan("codex", false, "gpt-5.5"), Ok(ModelPlan::Open("gpt-5.5".into())), "Codex 視窗：型號交給 codex_open 出口，不加 -m");
-    assert_eq!(launch_model_plan("codex", false, ""), Ok(ModelPlan::None));
-    assert!(launch_model_plan("codex", false, "a b").is_err(), "格式不對照樣擋");
+    assert_eq!(launch_model_plan("codex", false, ""), Ok(ModelPlan::None)); assert!(launch_model_plan("codex", false, "a b").is_err(), "格式不對照樣擋");
     assert!(launch_model_plan("grok", false, "x-1").is_err(), "其他廠牌視窗仍不能指定");
     assert!(launch_model_plan("claude", false, "--dangerously").is_err(), "不能以 - 開頭（會被當成旗標）");
     assert!(launch_model_plan("claude", false, "a b").is_err());

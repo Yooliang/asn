@@ -808,10 +808,11 @@ fn log_status(h: &H) -> Vec<String> {
 }
 
 #[test]
-fn 遠端只認兩個固定的終端_id_其他自訂_id_一律不是終端() {
+fn 遠端只認三個固定的終端_id_其他自訂_id_一律不是終端() {
     assert_eq!(launcher::remote_term_tool("gemini-term"), Some("agy"));
     assert_eq!(launcher::remote_term_tool("grok-term"), Some("grok"));
-    for id in ["agy", "grok", "gemini", "Gemini-term", "gemini-term ", "gemini-term2", "term", "claude", "bg", ""] {
+    assert_eq!(launcher::remote_term_tool("mcode-term"), Some("mcode"));
+    for id in ["agy", "grok", "gemini", "mcode", "minimax-term", "Gemini-term", "gemini-term ", "gemini-term2", "term", "claude", "bg", ""] {
         assert_eq!(launcher::remote_term_tool(id), None, "{id}");
     }
 }
@@ -820,7 +821,7 @@ fn 遠端只認兩個固定的終端_id_其他自訂_id_一律不是終端() {
 async fn 遠端終端_摘要只在同意_服務在用_偵測得到_cli_三者都成立時才帶_條件消失下一次就拿掉() {
     let mut l = lharness(|s, p| term_env(s, p, |_| {}), (30_000, 60_000, 20)).await;
     l.h.core.refresh_roster(T0).await;
-    assert_eq!(term_ids(&l.h), vec!["gemini-term", "grok-term"]);
+    assert_eq!(term_ids(&l.h), vec!["gemini-term", "grok-term", "mcode-term"]);
     let rosters = l.h.fr.rosters();
     let rows = rosters.last().unwrap()["launcher"]["profiles"].as_array().unwrap().clone();
     let g = rows.iter().find(|p| p["id"] == "gemini-term").unwrap();
@@ -834,8 +835,7 @@ async fn 遠端終端_摘要只在同意_服務在用_偵測得到_cli_三者都
     assert!(term_ids(&l.h).is_empty());
     flag(&l.env.term_active, true);
     l.h.core.refresh_roster(T0 + 2).await;
-    assert_eq!(term_ids(&l.h).len(), 2);
-    // 沒同意
+    assert_eq!(term_ids(&l.h).len(), 3);
     flag(&l.env.term_consent, false);
     l.h.core.refresh_roster(T0 + 3).await;
     assert!(term_ids(&l.h).is_empty());
@@ -865,9 +865,8 @@ async fn 遠端開終端_gemini_term_用_agy_只帶工具_名稱_資料夾_不�
 async fn 遠端開終端_執行前再驗三個條件_任一個不成立就拒絕並留失敗紀錄() {
     let mut l = lharness(|s, p| term_env(s, p, |_| {}), (30_000, 60_000, 20)).await;
     let cwd = l.proj.path().to_path_buf();
-    // 服務在執行前關掉（摘要先前帶過也不算數）
     l.h.core.refresh_roster(T0).await;
-    assert_eq!(term_ids(&l.h).len(), 2);
+    assert_eq!(term_ids(&l.h).len(), 3);
     flag(&l.env.term_active, false);
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-終端1", &cwd, json!({"profile": "gemini-term"})));
     l.h.core.pull("bell", T0).await;
@@ -1670,8 +1669,8 @@ async fn 遠端指定型號_用不上一律明確回_failed_不開窗不排佇�
         ("grok", json!({"model": "grok-4.7"}), launcher::MODEL_BG_UNSUPPORTED.into()),
         ("pi", json!({"model": "opus"}), launcher::MODEL_WITH_PI.into()),
         ("claude", json!({"model": "opus", "pi_provider": "minimax", "pi_model": "MiniMax-M3.1-Flash"}), launcher::MODEL_WITH_PI.into()),
-        ("gemini", json!({"model": "no-such-model"}), "這台電腦的 agy 沒有「no-such-model」".into()),
-        ("gemini", json!({"model": "a/b"}), launcher::MODEL_BG_FORMAT.into()),
+        ("gemini", json!({"model": "no:such@model"}), "這台電腦的 agy 沒有「no:such@model」".into()),
+        ("gemini", json!({"model": "a//b"}), crate::launch::local::MODEL_BAD.into()),
     ];
     for (profile, extra, want) in cases {
         let mut x = extra.clone();

@@ -1,14 +1,22 @@
-// 額度顯示的共用文字與小工具（#228、#1883）：純邏輯，node 與瀏覽器都能跑。
-// 數字的來源只有一條：各電腦的 ASN 直接向 Claude 查「這台目前登入的帳號」，送到後台，畫面讀後台的列表（account-roster.mjs）；
-// 這台自己目前登入的帳號另外讀本機的查詢狀態（claude_quota_state）。沒有數字就照實寫原因，不編數字、不沿用舊數字冒充現在的。
+import { t } from '../i18n/t.mjs'
 
 export { STALE_MS } from '../core/freshness.mjs'
-export const QUOTA_NOTE = '額度是各台電腦上次讀到的數字。'   // 手機「設備與帳號」最下面的一句（#374 縮短）
+export const QUOTA_NOTE = '額度是各台電腦上次讀到的數字。'
 
-// ---- 一條額度自己的重置時間（#374）----
-export const PLAN_UNKNOWN = '方案未知'   // 帳號卡第二行：沒有回報方案時
+export const PLAN_UNKNOWN = '方案未知'
 const WEEKDAYS = ['週日', '週一', '週二', '週三', '週四', '週五', '週六']
 const two = n => String(n).padStart(2, '0')
+
+const MINUTES_BELOW_MS = 6 * 3600_000
+const MINUTE_STEP = 5
+
+function hoursLeft(ms) {
+  if (ms >= MINUTES_BELOW_MS) return { hours: Math.round(ms / 3600_000), minutes: 0 }
+  const total = Math.max(60, Math.round(ms / 60_000 / MINUTE_STEP) * MINUTE_STEP)
+  return { hours: Math.floor(total / 60), minutes: total % 60 }
+}
+
+const hoursText = left => (left.minutes ? t('quota.reset_hours_minutes', left) : `約 ${left.hours} 小時後重置`)
 
 export function resetWhen(resetAt, now = Date.now()) {
   const t = Date.parse(typeof resetAt === 'string' ? resetAt : '')
@@ -16,7 +24,7 @@ export function resetWhen(resetAt, now = Date.now()) {
   const ms = t - now
   if (ms <= 0) return ''
   if (ms < 3600_000) return `約 ${Math.min(59, Math.max(1, Math.round(ms / 60_000)))} 分鐘後重置`
-  if (ms <= 24 * 3600_000) return `約 ${Math.round(ms / 3600_000)} 小時後重置`
+  if (ms <= 24 * 3600_000) return hoursText(hoursLeft(ms))
   const d = new Date(t), n = new Date(now)
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 86400_000)
   if (days >= 7) return `${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())} 重置`
