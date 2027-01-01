@@ -59,10 +59,10 @@ const clampRules = (rules, headRules, files, actual) => {
 }
 
 export function effectiveBase({ repo, ref, base, head, mainPush = isMainPush() }) {
-  const recorded = new Set([...cellsOf(base.blocks).keys(), ...cellsOf(head.blocks).keys()].map(fileOfCell).concat(base.notPartner.map(e => e.file)))
+  const worthReading = new Set([...cellsOf(base.blocks).keys(), ...cellsOf(head.blocks).keys()].map(fileOfCell).concat(base.notPartner.map(e => e.file)))
   if (mainPush) return { blocks: base.blocks, notPartner: base.notPartner, files: [] }
   const files = filesToCheck({ changed: changedFiles(repo, ref), baseBlocks: base.blocks, headBlocks: head.blocks, moves: head.moves })
-    .filter(f => recorded.has(f))
+    .filter(f => worthReading.has(f))
   const sources = readAt(repo, ref, files)
   const raw = scanSources(sources, base.entries).hits
   const named = applyNotPartner(raw, base.notPartner)
