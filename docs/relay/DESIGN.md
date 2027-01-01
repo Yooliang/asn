@@ -47,7 +47,7 @@ Edge Function `irori-relay`（`verify_jwt = false`，金鑰放 `x-relay-key` 標
 | `POST ?action=leave` | — | `{ok}` | 狀態改 left、金鑰作廢 |
 | `GET ?action=list` | — | `{members:[{id,name,kind,machine,online,last_seen_at}]}` | 只列 active；`online`＝5 分鐘內有呼叫過（presence：live／recent 24 小時／idle） |
 | `GET ?action=whoami` | — | `{node, bell_topic}` | 監聽程式用；也當心跳 |
-| `POST ?action=send` | `{to_node, to_agent?, body, from_agent?, reply_to?}` | `{id}` | 寄件人由金鑰決定，不能自己填；寫入後對收件人 `bell_topic` 廣播 `bell`，**門鈴不帶內容** |
+| `POST ?action=send` | `{to_node, to_agent?, body, from_agent?, reply_to?}` | `{id}` | 寄件人由金鑰決定，不能自己填；寫入後對收件人 `bell_topic` 廣播 `bell`，**門鈴不帶內容**。這是舊格式，之後停收（#9404）：新的寫法先 `pair_open` 拿一對一房間編號，再用 `room_post` 寄 |
 | `GET ?action=inbox` | — | `{messages:[…]}` | 還沒 ack 的信，舊到新，最多 50 封，順便蓋 `delivered_at`；每封帶 `trust`（寄件人是 owner 為 `owner`，否則 `member`） |
 | `POST ?action=ack` | `{ids:[…]}` | `{acked}` | |
 
