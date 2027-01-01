@@ -369,6 +369,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                         elog!("link-replaced emit failed: {e}");
                     }
                 });
+                tauri::async_runtime::spawn(doing_watch::tell_windows_far(handle.clone(), r.clone()));
                 let h = handle.clone();
                 tauri::async_runtime::spawn(r.link.polls.watch().tell(move |pace| {
                     if let Err(e) = h.emit("relay-pace", pace) {
