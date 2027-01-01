@@ -295,7 +295,7 @@ impl Worker {
     }
 
     pub fn admin_set_model(self: &Arc<Self>, model: &str, models_file: &Path) -> Result<(u32, bool, bool), String> {
-        if !crate::bridge::engines::acp_models::valid_model(model) {
+        if !crate::model_id::valid_model_id(model) {
             return Err("模型名稱只能用英數與 . _ : / @ + [ ] -，開頭要是英數，最多 100 字".into());
         }
         {
