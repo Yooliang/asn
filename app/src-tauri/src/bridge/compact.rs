@@ -33,9 +33,11 @@ use std::sync::Mutex;
 mod busy;
 mod gauge;
 mod ledger;
+mod worker;
 use busy::Deferred;
 use gauge::{call_ready, Gauge, Seen};
 pub use ledger::{write_body, Ledger, Snapshot, LEDGER_FILE};
+pub use worker::WorkerWin;
 
 pub const N_MIN: u32 = 2;
 pub const N_MAX: u32 = 10;

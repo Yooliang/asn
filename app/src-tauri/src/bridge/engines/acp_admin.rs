@@ -50,6 +50,9 @@ pub trait AcpAdmin: Send + Sync {
     fn session_holder(&self, _session_id: &str) -> Option<String> {
         None
     }
+    fn compact_wins(&self) -> Vec<crate::bridge::compact::WorkerWin> {
+        vec![]
+    }
 }
 
 pub struct Slot {
@@ -499,9 +502,13 @@ impl AcpAdmin for AcpAdminImpl {
         let store = (self.adopt)()?.store;
         self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone())
     }
+
+    fn compact_wins(&self) -> Vec<crate::bridge::compact::WorkerWin> {
+        let all: Vec<WorkerHandle> = self.workers.lock().unwrap().iter().map(|s| s.handle.clone()).collect();
+        all.iter().filter_map(|w| w.compact_win()).collect()
+    }
 }
 
-/// 測試用：照畫面上的名字找到那一位的固定編號鍵，再叫管理入口
 #[cfg(test)]
 pub mod by_shown {
     use super::{AcpAdmin, WorkerKey};
