@@ -1,10 +1,8 @@
-//! 無人值守寄信（Linux 收件匣節點）：只有明確啟用才放行，視窗名只取 ASN_INBOX_NAME／節點代號，其餘防護不變
 use super::*;
 use crate::cli::env::unattended_enabled;
 #[cfg(unix)]
 use crate::nowin::NoWindow;
 
-/// 沒有任何 Claude 視窗的無頭環境（行程鏈上沒有 session）；on＝已啟用無人值守
 fn headless(url: &str, on: bool, name: Option<&str>) -> Fx {
     let mut f = fx(url, Some("不該被用到"));
     f.env.procs = Arc::new(|| Ok([(SELF_PID, (1u32, "asn-cli".to_string()))].into_iter().collect()));
