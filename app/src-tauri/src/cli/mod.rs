@@ -99,12 +99,12 @@ pub fn is_subcommand(args: &[String]) -> bool {
 }
 
 const TOP_USAGE: &str = "用法：
-  asn send   --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>] [--file <路徑> ...]
+  asn send   --room <一對一房間編號 dm-…> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件編號|房間序號>] [--file <路徑> ...]   （信上沒有房間編號時才用舊寫法 --to <節點/視窗名>）
   asn send   --room <群組id|群組名> --body \"<內文>\"
   asn send   --whoami [--json]
   asn status \"<一句話>\" | --clear   （回報自己現在在做什麼，同群組的人看得到）
   asn note set \"...\" | show | clear   (asn note --help)
-  asn who    [名字片段] [--json] [--open-room]   （列出所有夥伴的完整收件位址「節點/視窗名」；不確定 --to 怎麼寫先查這個）
+  asn who    [名字片段] [--json] [--open-room]   （列出所有夥伴的編號，和你跟他的一對一房間；寄信前先查這個，還沒有房間就加 --open-room 開好）
   asn quota  [關鍵字] [--json]   （各帳號的額度剩多少、何時重置、哪些夥伴在用；讀這台電腦存的那一份帳號列表）
   asn recv   --once | --watch | --peek [--count-only]
   asn room   --rooms | --room-read <群組id|群組名|一對一房間編號> | open <夥伴編號|me>   [--last N | --since SEQ] [--json]
@@ -253,12 +253,10 @@ pub fn cmd_prefix(sub: &str) -> Option<String> {
     Some(format!("{} {sub}", command_path(&exe)))
 }
 
-/// 給設定頁「複製寄信指令」用的範例（完整路徑）
 pub fn send_example() -> Option<String> {
-    Some(format!("{} --to <節點/視窗名> --body \"內文\" --no-reply", cmd_prefix("send")?))
+    Some(crate::i18n::text("zh-Hant", "send.example", &[("cmd", &cmd_prefix("send")?)]))
 }
 
-/// 設定頁「寄信指令」：命令列的完整路徑與寄信範例；找不到執行檔回 null
 pub fn info() -> serde_json::Value {
     match (cli_exe(), send_example()) {
         (Some(p), Some(example)) => serde_json::json!({ "path": command_path(&p), "example": example }),

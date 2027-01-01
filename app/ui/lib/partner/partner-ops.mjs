@@ -121,7 +121,7 @@ export { isProcessEntry } from '../roster/roster.mjs'
 export const PROCESS_WHY = '只能顯示，不能管理'
 
 export const ADOPT_LABEL = '接手'
-export const ADOPT_ACK = '我已了解：會先關掉終端機那個 grok；ASN 看不到它忙不忙，正在做的事會被中斷'
+export const ADOPT_ACK = '我已了解：會先關掉終端機那個 grok；看不出它忙不忙的時候，正在做的事會被中斷'
 const adoptableEntry = (f, engine) => isProcessEntry(f) && engine.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#[1-9]\d*(（前景）)?\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const isGrokAdoptable = f => adoptableEntry(f, /^grok\b/i)
 export const isPiAdoptable = f => adoptableEntry(f, /^pi\b/i)
@@ -481,6 +481,8 @@ export function opProgressView(row, opts) {
   if (v.noteRid && where && v.phase === 'done' && opts?.op === 'handover') v.recText = { head: `${v.text}。交接檔位置：`, path: where, tail: displayDeviceName(opts.device) ? `（在 ${short(displayDeviceName(opts.device), 60)}）` : '' }
   return v
 }
+const droppedArgs = r => (Array.isArray(r.dropped_args) ? r.dropped_args.filter(x => typeof x === 'string') : [])
+
 function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
   const waited = sentAt ? now - sentAt : 0
   const limit = row?.status !== 'taken' ? OP_GIVE_UP_MS : op === 'handover' ? HANDOVER_GIVE_UP_MS : op === 'rename' || op === 'model' ? QUEUE_GIVE_UP_MS : OP_GIVE_UP_MS
@@ -490,14 +492,16 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
       const v = { phase: 'done', done: true, text: queued ? queued(row.result.tells_failure === true) : DONE_TEXT[op] ?? '完成。' }
       if (op === 'handover' && row.result?.kind === 'pi_adopt') {
         const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
-        const lost = Array.isArray(row.result.dropped_args) ? row.result.dropped_args.filter(x => typeof x === 'string') : []
+        const lost = droppedArgs(row.result)
         v.text = `已接手，用同一段對話開了新的 pi${who ? `「${who}」` : ''}${lost.length ? `，有 ${lost.length} 個啟動參數沒帶過來` : ''}`
         v.log = [`接手 pi：原本的 pi 已關閉${row.result.kept_terminal === false ? '' : '（終端機留著）'}，用同一段對話開了由 ASN 管理的 pi${who ? `「${who}」` : ''}${lost.length ? `；沒帶過來的參數：${lost.join(' ')}` : ''}`]
         return v
       }
       if (op === 'handover' && row.result?.kind === 'grok_term') {
         const term = typeof row.result.name === 'string' ? short(row.result.name, 60) : 'grok'
-        v.text = t('partner.adopt_term_done', { term })
+        const lost = droppedArgs(row.result).length
+        const note = row.result.args_read === false ? t('partner.adopt_args_unread') : lost ? t('partner.adopt_args_lost', { n: lost }) : ''
+        v.text = t('partner.adopt_term_done', { term }) + note
         return v
       }
       if (op === 'handover' && row.result?.kind === 'adopt') {

@@ -27,7 +27,7 @@ const mergedOf = async ($: any, cfg: SendConfig, rooms: Rooms, mails: readonly M
   const answers = await askOf($, cfg, rooms)(mails.map(m => m.id))
   const open = mails.filter(m => !isReplied(answers, m.id))
   for (const line of whyLog(answers, open.map(m => m.id))) $.ui.log(line)
-  return open.length > 0 ? mergedNote(open) : undefined
+  return open.length > 0 ? mergedNote(open, m => rooms.of(m.id, m.from)) : undefined
 }
 
 function outboxIo($: any, cfg: SendConfig, rooms: Rooms, report?: (outcome: SegmentOutcome) => void): OutboxIo {
@@ -188,7 +188,7 @@ export const register: Register = (on, options) => {
       name: 'asn_send',
       isDeferred: false,
       description:
-        '寄信給 ASN 收發室的成員或群組。寄給成員（to）一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。room 給群組編號（不計時）或一對一房間編號 dm-…（一樣要說 expects_reply），與 to 二選一。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
+        '寄信給 ASN 的夥伴、本人或群組。room 給一對一房間編號 dm-…（信上有就照抄），一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。room 給群組編號時不用說。信上沒有房間編號時才用 to，與 room 二選一。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
       inputSchema: {
         type: 'object',
         properties: {
@@ -364,7 +364,7 @@ export const register: Register = (on, options) => {
         const why = planAutoReply(e.reason, '', undefined, false)
         for (const m of out.notices) await send(m, noticeBody(e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, m.count), false)
         const unanswered = out.remind.filter(m => !unsent.some(f => f.id === m.id))
-        const asks = [...(unanswered.length > 0 ? [remindText(unanswered)] : []), ...(unsent.length > 0 ? [failedText(unsent.map(f => f.text))] : [])]
+        const asks = [...(unanswered.length > 0 ? [remindText(unanswered, m => rooms.of(m.id, m.from))] : []), ...(unsent.length > 0 ? [failedText(unsent.map(f => f.text))] : [])]
         if (asks.length > 0) {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')

@@ -86,6 +86,14 @@ function partnerIdField(o) {
   throw bad('夥伴代號格式不對')
 }
 
+function needPartnerId(o) {
+  const pid = partnerIdField(o)
+  if (pid === null) throw bad('夥伴代號格式不對')
+  return pid
+}
+
+export const partnerNoteQuery = ({ partnerId } = {}) => ({ partner: needPartnerId({ partner_id: partnerId }) })
+
 function who(pid, name) {
   if (pid === null && name === null) throw bad('視窗名字不對')
   return { ...(pid ? { partner_id: pid } : {}), ...(name ? { name } : {}) }
@@ -132,9 +140,7 @@ export function partnerArchiveBody({ body }) {
 export function partnerUsageSinceBody({ body }) {
   if (!isRecord(body)) throw bad('重新起算的內容格式不對')
   const node = nodeField(body)
-  const pid = partnerIdField(body)
-  if (pid === null) throw bad('夥伴代號格式不對')
-  return { node, partner_id: pid }
+  return { node, partner_id: needPartnerId(body) }
 }
 
 export const ACCT_EMAIL_MIN = 3
