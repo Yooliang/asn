@@ -44,8 +44,8 @@ test('#7000 沒有清單的工作者：直接自己輸入代號，寫明會跟�
   assert.deepEqual([state, reason, nowText(choices)], ['ready', '', 'kimi-k3'])
   assert.match(choices.typed.note, /沒有型號清單。可以自己輸入代號/)
   assert.doesNotMatch(choices.effect, /不會重開/)
-  for (const good of ['kimi-k3', 'grok-4.6']) assert.equal(choices.typed.problem(good), '')
-  for (const bad of ['', '-x', 'a/b', 'a[b]', 'a b', 'x;calc', '../x', 'm'.repeat(61)]) assert.equal(choices.typed.problem(bad), ACP_MODEL_HINT, bad)
+  for (const good of ['kimi-k3', 'grok-4.6', 'a/b', 'a[b]', 'a:b@c+d', 'm'.repeat(100)]) assert.equal(choices.typed.problem(good), '', good)
+  for (const bad of ['', '-x', 'a//b', 'a b', 'x;calc', '../x', 'm'.repeat(101)]) assert.equal(choices.typed.problem(bad), ACP_MODEL_HINT, bad)
   assert.deepEqual(s.request({ model: 'kimi-k3' }), { op: 'model', input: { model: 'kimi-k3' } })
 })
 

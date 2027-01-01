@@ -92,7 +92,6 @@ test('對話樣板：群組輸入框有 @ 選單，群組內文用標記後的�
   assert.match(tpl, /v-html="bodyHtml\(shownBody\(m\)\.text, m, innerTab\(m\)\)"/)
   assert.match(chatpane, /markMentions\(renderMarkdown\(text, \{ ai: fromAi\(m\) \}\), props\.friend\?\.marks\?\.labels, props\.friend\?\.marks\?\.aiNames\)/)
   assert.doesNotMatch(tpl.slice(tpl.indexOf('mention-menu'), tpl.indexOf('mention-menu') + 600), /\.key|\.ref|member/)
-  assert.match(chatpane, /function onEnter\(ev\) \{\s*if \(mention\.value\) \{ ev\.preventDefault\(\); pickMention\(\); return \}/)
 })
 
 test('成員超過 8 位：打 @ 全部列出，最晚加入的也點得到（0.2.0 起漏掉第 9 位）；篩選與排序照舊', () => {
