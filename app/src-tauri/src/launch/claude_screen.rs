@@ -738,6 +738,7 @@ mod real_358_tests;
 mod external_imports_tests;
 
 mod countdown;
+#[path = "../vendors/claude/claude_login_code.rs"]
 mod login_code;
 pub use self::login_code::{login_code_page, LoginCodePage};
 #[cfg(any(term_host, test))]
@@ -747,6 +748,7 @@ mod login_mark;
 #[cfg(any(term_host, test))]
 pub(crate) use self::login_mark::{login_mark, LoginMark};
 #[cfg(test)]
+#[path = "../vendors/claude/claude_login_code_tests.rs"]
 mod login_code_tests;
 #[cfg(test)]
 mod countdown_tests;
