@@ -30,13 +30,6 @@
       "chineseLinesAtInventory": 13
     },
     {
-      "prefix": "claude_screen/first_run.rs",
-      "audience": "交給畫面",
-      "destination": "領隊照清單開實作單（歸 #3620）",
-      "note": "第一次用 Claude Code 的詢問卡說明與按鈕字回畫面",
-      "chineseLinesAtInventory": 3
-    },
-    {
       "prefix": "claude_screen/phone.rs",
       "audience": "送到別台顯示",
       "destination": "#3768",
