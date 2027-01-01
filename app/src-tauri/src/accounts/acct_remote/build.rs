@@ -212,7 +212,37 @@ pub fn with_reader_rows(attempts: Vec<Value>, extras: &crate::quota_readers::Rea
     out
 }
 
-/// 錯誤字串形如「acct_report HTTP 400 bad_request」：只有 400（後台看不懂這份內容）才值得拿掉廠牌再送
+fn newcomer(mut mine: Value, rows: &[Value]) -> Value {
+    let claude = mine["vendor"] == "claude";
+    if claude {
+        mine["extra"] = json!(true);
+    }
+    mine["current"] = json!(!claude && !rows.iter().any(|r| r["vendor"] == mine["vendor"] && r["current"] == true));
+    mine
+}
+
+pub fn with_own_rows(mut attempts: Vec<Value>, own: Vec<Value>) -> Vec<Value> {
+    let Some(mut first) = attempts.first().cloned() else { return attempts };
+    let Some(rows) = first["accounts"].as_array_mut() else { return attempts };
+    let mut touched = false;
+    for mine in own {
+        match rows.iter().position(|r| r["vendor"] == mine["vendor"] && r["email"] == mine["email"]) {
+            Some(i) if rows[i].get("windows").is_none() && mine.get("windows").is_some() => rows[i]["windows"] = mine["windows"].clone(),
+            Some(_) => continue,
+            None if rows.len() < REPORT_MAX => rows.push(newcomer(mine, rows)),
+            None => {
+                elog!("[acct] the account list is full; the agent's own {} account is not sent", mine["vendor"]);
+                continue;
+            }
+        }
+        touched = true;
+    }
+    if touched {
+        attempts.insert(0, first);
+    }
+    attempts
+}
+
 pub(super) fn is_bad_request(err: &str) -> bool {
     err.split_whitespace().collect::<Vec<_>>().windows(2).any(|w| w == ["HTTP", "400"])
 }
