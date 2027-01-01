@@ -271,33 +271,85 @@ pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn
     login_as(client, url, dir, None, say, keys).await
 }
 
-pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Option<Option<&str>>, say: &dyn Fn(&str), keys: &Keys) -> Result<String, String> {
+pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Option<crate::cloud_claim::Ask<'_>>, say: &dyn Fn(&str), keys: &Keys) -> Result<String, String> {
+    use crate::cloud_claim;
     let pending = crate::device_id::generate_pending()?;
-    let st = match cloud {
-        Some(name) => start_cloud(client, url, name).await?,
-        None => start_with_pub(client, url, Some(pending.public_b64())).await?,
-    };
     let old = current_node(dir);
-    if let Some(old) = &old {
-        let notice = relogin_notice(old);
-        say(&if cloud.is_some() { notice.replace("asn-bridge run", "asn-bridge run --inbox") } else { notice });
+    let once = cloud.is_some_and(|ask| !ask.wait);
+    if let Some(id) = old.as_deref().filter(|_| once) {
+        if cloud_claim::still_in(dir, url, id).await? {
+            cloud_claim::forget(dir);
+            say(&cloud_claim::already(id));
+            return Ok(id.to_string());
+        }
     }
-    let lines = if cloud.is_some() { crate::cloud_node::instructions(&st.user_code, (st.expires_in / 60).max(1)) } else { instructions(&st.user_code, st.expires_in) };
-    for line in lines {
-        say(&line);
+    let again = cloud.and_then(|ask| cloud_claim::kept(dir, url, ask.name, say));
+    let mut ask_first = again.is_some();
+    let st = match (again, cloud) {
+        (Some(st), _) => st,
+        (None, Some(ask)) => {
+            cloud_claim::room(dir)?;
+            let st = start_cloud(client, url, ask.name).await?;
+            cloud_claim::keep(dir, url, ask.name, &st)?;
+            st
+        }
+        (None, None) => start_with_pub(client, url, Some(pending.public_b64())).await?,
+    };
+    let show = || {
+        if let Some(old) = &old {
+            let notice = relogin_notice(old);
+            say(&if once { cloud_claim::rejoin(old) } else if cloud.is_some() { notice.replace("asn-bridge run", "asn-bridge run --inbox") } else { notice });
+        }
+        let lines = if cloud.is_some() { crate::cloud_node::instructions(&st.user_code, (st.expires_in / 60).max(1)) } else { instructions(&st.user_code, st.expires_in) };
+        lines.iter().for_each(|line| say(line));
+    };
+    if !ask_first {
+        show();
+        if once {
+            return Err(cloud_claim::waiting(&st));
+        }
     }
     let started = Instant::now();
     let deadline = Duration::from_secs(st.expires_in);
-    loop {
-        tokio::time::sleep(Duration::from_secs(st.interval)).await;
-        if started.elapsed() > deadline + Duration::from_secs(st.interval) {
-            return Err(error_text("expired"));
+    let over = |text: String| {
+        let expired = text == error_text("expired");
+        if cloud.is_none() || !(expired || text == error_text("invalid_device_code")) {
+            return Err(text);
         }
-        match poll(client, url, &st.device_code).await {
-            Ok(Poll::Pending) => {}
-            Ok(Poll::Expired) => return Err(error_text("expired")),
+        cloud_claim::forget(dir);
+        if let Some(id) = current_node(dir).filter(|id| expired && Some(id) != old.as_ref()) {
+            say(&cloud_claim::already(&id));
+            return Ok(id);
+        }
+        Err(if expired { cloud_claim::expired() } else { text })
+    };
+    loop {
+        if !ask_first {
+            tokio::time::sleep(Duration::from_secs(st.interval)).await;
+        }
+        if started.elapsed() > deadline + Duration::from_secs(st.interval) {
+            return over(error_text("expired"));
+        }
+        let (answer, offline) = match poll(client, url, &st.device_code).await {
+            Err(e) if e.contains("連不上") || e.contains("讀不到") => (Ok(Poll::Pending), Some(e)),
+            answer => (answer, None),
+        };
+        match answer {
+            Ok(Poll::Pending) => {
+                if std::mem::take(&mut ask_first) {
+                    show();
+                }
+                if once {
+                    return Err(offline.into_iter().chain([cloud_claim::waiting(&st)]).collect::<Vec<_>>().join("\n"));
+                }
+            }
+            Ok(Poll::Expired) => return over(error_text("expired")),
             Ok(Poll::Approved { id, key, account, .. }) => {
-                if let Err(e) = save_key(dir, &id, &key) {
+                let saved = save_key(dir, &id, &key);
+                if cloud.is_some() {
+                    cloud_claim::forget(dir);
+                }
+                if let Err(e) = saved {
                     return Err(unsaved_key_text(&e, crate::relay::Relay::retire_unsaved_node(url, &id, &key).await));
                 }
                 if cloud.is_some() {
@@ -313,8 +365,7 @@ pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Op
                 }
                 return Ok(id);
             }
-            Err(e) if e.contains("連不上") || e.contains("讀不到") => {}
-            Err(e) => return Err(e),
+            Err(e) => return over(e),
         }
     }
 }

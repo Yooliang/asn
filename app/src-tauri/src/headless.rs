@@ -137,7 +137,7 @@ fn login(o: LoginOpts) -> i32 {
         }
     };
     crate::rt::block_on(async move {
-        let cloud = o.cloud.then_some(o.name.as_deref());
+        let cloud = o.cloud.then_some(crate::cloud_claim::Ask { name: o.name.as_deref(), wait: !o.no_wait });
         match crate::device_login::login_as(&client, &url, &dir, cloud, &say, &crate::device_login::Keys::real()).await {
             Ok(id) => {
                 match cloud {
@@ -145,6 +145,10 @@ fn login(o: LoginOpts) -> i32 {
                     Some(_) => crate::cloud_node::env_hint(home.as_deref(), given.as_deref()).iter().for_each(|line| say(line)),
                 }
                 0
+            }
+            Err(e) if o.no_wait && e != crate::relay::TENANT_INACTIVE_TEXT && crate::cloud_claim::alive(&dir, &url) => {
+                say(&e);
+                6
             }
             Err(e) => {
                 let e = if cloud.is_some() { e.replace("asn-bridge login", "asn-bridge login --cloud") } else { e };
@@ -157,6 +161,7 @@ fn login(o: LoginOpts) -> i32 {
 
 fn login_written(node: &str) -> Vec<String> {
     let mut v = crate::device_login::saved_names(node);
+    v.push(crate::cloud_claim::FILE.to_string());
     v.extend(crate::identity::work_dir(std::path::Path::new(""), node).file_name().map(|n| n.to_string_lossy().to_string()));
     v
 }

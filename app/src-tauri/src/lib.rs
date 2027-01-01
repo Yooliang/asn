@@ -35,7 +35,7 @@ mod attach_cache;
 #[path = "paths/datadir.rs"] mod datadir; #[path = "paths/carry.rs"] mod carry; #[path = "paths/person.rs"] mod person; #[path = "paths/own_data.rs"] mod own_data;
 #[cfg(test)] #[path = "util/test_guard.rs"]
 mod test_guard;
-#[path = "device/device_login.rs"] mod device_login; #[path = "device/cloud_node.rs"] mod cloud_node; #[cfg(all(test, desktop))] #[path = "device/cloud_node_tests.rs"] mod cloud_node_tests;
+#[path = "device/device_login.rs"] mod device_login; #[path = "device/cloud_node.rs"] mod cloud_node; #[path = "device/cloud_claim.rs"] mod cloud_claim; #[cfg(all(test, desktop))] #[path = "device/cloud_claim_tests.rs"] mod cloud_claim_tests; #[cfg(all(test, desktop))] #[path = "device/cloud_node_tests.rs"] mod cloud_node_tests;
 #[path = "util/envc.rs"] mod envc; #[path = "util/i18n.rs"] mod i18n;
 #[path = "util/private_fs.rs"] mod private_fs;
 mod flags;
