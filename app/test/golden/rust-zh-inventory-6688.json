@@ -359,6 +359,13 @@
       "chineseLinesAtInventory": 48
     },
     {
+      "prefix": "headless/",
+      "audience": "給 AI 夥伴或命令列讀",
+      "destination": "不做（第一批）",
+      "note": "從 headless.rs 拆出來的用法說明",
+      "chineseLinesAtInventory": 20
+    },
+    {
       "prefix": "inbox_mode.rs",
       "audience": "交給畫面",
       "destination": "#3620",

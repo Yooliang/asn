@@ -62,3 +62,13 @@ test('#1966 程式有跑但失敗：結束碼與 stderr 原樣帶回；asnCliFai
   assert.equal(asnCliFail({ status: 1, stderr: '' }), '結束碼 1')
   assert.equal(asnCliFail({ status: 1, stderr: 'x'.repeat(500) }).length, '結束碼 1：'.length + 300)
 })
+
+test('#9353 asn-cli 每個行程開頭的網址提示不佔掉真正的拒絕原因', () => {
+  const notice = '後台網址存的是舊預設值 https://x.supabase.co/functions/v1/relay，這台改用 https://relay.myasn.app；自訂網址不受影響'
+  const refuse = '拒絕：找不到呼叫者所屬的 Claude 視窗（只有在 Claude 視窗裡執行才能寄信）'
+  const out = asnCliFail({ status: 2, stderr: `${notice}\n${refuse}\n除錯：用 asn send --whoami 看父行程鏈與 session 對照\n` })
+  assert.ok(out.startsWith(`結束碼 2：${refuse}`), out)
+  assert.ok(!out.includes('舊預設值'))
+  assert.equal(asnCliFail({ status: 2, stderr: `${notice}\n` }), '結束碼 2')
+  assert.equal(asnCliFail({ status: 2, stderr: `${notice}\r\n${refuse}` }), `結束碼 2：${refuse}`)
+})
