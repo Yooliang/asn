@@ -392,7 +392,6 @@ mod tests {
         let p = poll(&c, &u, "x").await.unwrap();
         assert_eq!(p, Poll::Approved { id: "t1-box".into(), key: "SECRETKEY_once_only".into(), bell_topic: "bell-x".into(), account: None });
         assert!(!format!("{p:?}").contains("SECRETKEY_once_only"), "Debug 不印金鑰");
-        // 代號格式不對或沒金鑰＝不當成成功
         let (u, _) = fake_server(vec![(200, r#"{"status":"approved","id":"../x","key":"K"}"#.into())]);
         assert!(poll(&c, &u, "x").await.is_err());
         let (u, _) = fake_server(vec![(200, r#"{"status":"approved","id":"ok","key":" "}"#.into())]);

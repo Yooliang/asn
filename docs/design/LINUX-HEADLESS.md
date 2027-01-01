@@ -445,6 +445,8 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 雲端代理用 `asn-bridge login --cloud [--name <名字>]`（#9240）：申請短碼時說自己是雲端代理和名字，核准的人在「設定 → 設備」按「＋雲端代理」輸入短碼，名單上就是雲端夥伴，和舊的雲端範本走同一條核准。核准後在工作資料夾寫一個記號檔 `cloud-node`；有這個記號的機器，在線回報多帶 `caps` 的 `cloud_presence: 1` 和 `residency`（常駐是 1，`--once` 是 2），後台只收雲端節點的。沒有記號的主機送的東西不變。不帶設備公鑰，之後常駐啟動時照舊自己上傳。程式在 `src/device/cloud_node.rs`。
 
+`asn-bridge login` 的結束碼：0 成功、1 沒成功（過期、連不上、被拒）、2 設定錯。
+
 部署順序：兩個 migration（先 roster_kind 再 device_code）→ relay Edge Function → 發新版 ASN 與 asn-bridge。舊用戶端不受影響。
 
 ### 官網核准頁（已拿掉，#4161）
