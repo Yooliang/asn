@@ -29,6 +29,7 @@ pub(crate) mod pi;
 pub(crate) mod pi_models;
 pub(crate) mod pi_term;
 pub(crate) mod pi_setup;
+#[path = "../vendors/pi/pi_reopen.rs"]
 pub(crate) mod pi_reopen;
 pub(crate) mod prefs;
 pub(crate) mod profiles;
