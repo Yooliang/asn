@@ -11,6 +11,7 @@ mod perm;
 pub use perm::{perm_args_from_argv, perm_args_from_cmdline};
 pub(crate) use perm::{with_recorded_perm, PERM_UNREAD};
 pub mod pending;
+#[path = "../vendors/pi/pi_auto_resume.rs"]
 mod pi_side;
 use pi_side::{is_pi, resumable};
 mod reason;
