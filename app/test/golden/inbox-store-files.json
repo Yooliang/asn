@@ -228,7 +228,7 @@
       ],
       "use": "pi 換班時先留著的信，還在 pi 自己的收信資料夾裡（held/），換好就放回去"
     },
-    "app/src-tauri/src/bridge/engines/pi_letters.rs": {
+    "app/src-tauri/src/vendors/pi/pi_letters.rs": {
       "names": [
         "{id}.json",
         "{sid}.json"
