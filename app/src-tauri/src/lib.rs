@@ -191,6 +191,7 @@ mod codex_quota;
 #[path = "vendors/gemini/gemini_quota.rs"] #[cfg(desktop)]
 mod gemini_quota;
 #[path = "vendors/muse/muse_models.rs"] #[cfg(desktop)] mod muse_models;
+#[path = "vendors/grok/grok_models.rs"] #[cfg(desktop)] mod grok_models;
 #[path = "vendors/muse/quota.rs"] #[cfg(desktop)] mod muse_quota;
 #[path = "vendors/deepseek/deepseek_balance.rs"] #[cfg(all(desktop, any(feature = "gui", test)))]
 mod deepseek_balance;

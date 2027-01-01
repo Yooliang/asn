@@ -335,9 +335,6 @@
     "src/agent_tools/install.rs": {
       "allow dead_code": 1
     },
-    "src/agent_tools/models/parse.rs": {
-      "allow dead_code": 1
-    },
     "src/android/android_keywrap.rs": {
       "allow dead_code": 1
     },
