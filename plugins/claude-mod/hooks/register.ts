@@ -27,7 +27,7 @@ const mergedOf = async ($: any, cfg: SendConfig, rooms: Rooms, mails: readonly M
   const answers = await askOf($, cfg, rooms)(mails.map(m => m.id))
   const open = mails.filter(m => !isReplied(answers, m.id))
   for (const line of whyLog(answers, open.map(m => m.id))) $.ui.log(line)
-  return open.length > 0 ? mergedNote(open) : undefined
+  return open.length > 0 ? mergedNote(open, m => rooms.of(m.id, m.from)) : undefined
 }
 
 function outboxIo($: any, cfg: SendConfig, rooms: Rooms, report?: (outcome: SegmentOutcome) => void): OutboxIo {
@@ -364,7 +364,7 @@ export const register: Register = (on, options) => {
         const why = planAutoReply(e.reason, '', undefined, false)
         for (const m of out.notices) await send(m, noticeBody(e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, m.count), false)
         const unanswered = out.remind.filter(m => !unsent.some(f => f.id === m.id))
-        const asks = [...(unanswered.length > 0 ? [remindText(unanswered)] : []), ...(unsent.length > 0 ? [failedText(unsent.map(f => f.text))] : [])]
+        const asks = [...(unanswered.length > 0 ? [remindText(unanswered, m => rooms.of(m.id, m.from))] : []), ...(unsent.length > 0 ? [failedText(unsent.map(f => f.text))] : [])]
         if (asks.length > 0) {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')

@@ -181,6 +181,7 @@ const ZH_HANT_ALLOW = Object.fromEntries([
   'room.open_line',
   'room.open_no_peer',
   'room.open_not_yet',
+  'room.open_owner',
   'room.open_usage',
   'room.pair_not_mine',
   'send.example',
@@ -256,7 +257,7 @@ const RS_SKIP_BY = [
   { why: '寫給 AI 看的信件格式、規則與授權往返，編號要照抄', files: ['bridge/attach.rs', 'bridge/forward_gate.rs', 'bridge/mail.rs', 'bridge/mail/reply.rs', 'core/misroute.rs', 'core/outbox.rs', 'engines/acp_approvals.rs', 'claude/claude_mail.rs'] },
   { why: '開視窗與終端服務，句子帶程序代號與窗格編號；哪些會上畫面還沒逐句分（#6848）', files: ['bridge/handoff.rs', 'codex_open/trust.rs', 'launch/console.rs', 'launch/local.rs', 'local/headless_open.rs', 'launch/mux.rs', 'mux/stuck.rs', 'launch/mux_watch.rs', 'launch/prefs.rs', 'launch/stuck_prompt.rs', 'switch/linux_os.rs', 'switch/winapi.rs', 'term/helpers.rs', 'term/open.rs', 'term/store_ops.rs', 'launch/term_reclaim.rs', 'launch/term_spawn_recover.rs', 'wezterm/cli_ops.rs', 'mailroom/self_windows.rs', 'paths/datadir.rs', 'paths/home.rs', 'src/lib.rs'] },
   { why: '編號或參數格式不對的檢查；哪些會上畫面還沒逐句分（#6848）', files: ['acct_remote/reporting.rs', 'acct_remote/trust.rs', 'android/android.rs', 'engines/pi_control.rs', 'lib/relay_ui_cmds.rs', 'media/attach.rs', 'media/attach_cache.rs', 'media/saved_loc.rs', 'relay/builders.rs', 'secret_remote/wire.rs', 'view/term_remote.rs', 'view/view_remote.rs'] },
-  { why: '以前沒掃過，句子還沒改成白話（#6848）', files: ['engines/acp_config.rs', 'bridge/mod.rs', 'mod/start_run.rs', 'partner_ops/handoff_wait.rs', 'partner_ops/mod_ops.rs', 'usage_totals/pi.rs', 'relay/errors.rs', 'relay/signed_calls.rs', 'settings/mod.rs', 'settings/raw.rs', 'shell/webview_watch.rs', 'claude/claude_mod.rs', 'claude/compact_window.rs', 'gemini/gemini_session.rs'] },
+  { why: '以前沒掃過，句子還沒改成白話（#6848）', files: ['engines/acp_config.rs', 'bridge/mod.rs', 'mod/start_run.rs', 'partner_ops/handoff_wait.rs', 'partner_ops/mod_ops.rs', 'vendors/pi/pi_usage.rs', 'relay/errors.rs', 'relay/signed_calls.rs', 'settings/mod.rs', 'settings/raw.rs', 'shell/webview_watch.rs', 'claude/claude_mod.rs', 'claude/compact_window.rs', 'gemini/gemini_session.rs'] },
 ]
 const RS_SKIP = RS_SKIP_BY.flatMap(g => g.files)
 const RS_ALLOW = {
