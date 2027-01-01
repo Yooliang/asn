@@ -1,8 +1,9 @@
 use crate::device_login::{Started, CODE_TTL_SECS};
 use crate::heartbeat::now_ms;
 use crate::i18n::text;
+use crate::settings::atomic;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const FILE: &str = "cloud-claim.json";
 const LANG: &str = "zh-Hant";
@@ -13,7 +14,8 @@ pub struct Ask<'a> {
     pub wait: bool,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 struct Kept {
     url: String,
     called: Option<String>,
@@ -21,6 +23,10 @@ struct Kept {
     device_code: String,
     interval: u64,
     expires_at: u64,
+}
+
+fn file(dir: &Path) -> PathBuf {
+    dir.join(FILE)
 }
 
 pub fn waiting(st: &Started) -> String {
@@ -40,7 +46,10 @@ pub fn rejoin(id: &str) -> String {
 }
 
 fn read(dir: &Path, url: &str) -> Option<(Kept, u64)> {
-    let kept: Kept = serde_json::from_slice(&std::fs::read(dir.join(FILE)).ok()?).ok()?;
+    let kept: Kept = crate::json_state::load_or_default(&file(dir), "not valid JSON", "unreadable").unwrap_or_else(|e| {
+        elog!("[ASN] {FILE}: {e}");
+        Kept::default()
+    });
     let left = (kept.expires_at.saturating_sub(now_ms()) / 1000).min(CODE_TTL_SECS);
     (kept.url == url).then_some((kept, left))
 }
@@ -71,7 +80,7 @@ pub fn room(dir: &Path) -> Result<(), String> {
 }
 
 fn write(dir: &Path, body: &[u8]) -> Result<(), String> {
-    crate::private_fs::create_dir_all(dir).and_then(|()| crate::private_fs::write_private(&dir.join(FILE), body)).map_err(|e| {
+    crate::private_fs::create_dir_all(dir).and_then(|()| atomic::write(&file(dir), body, atomic::QUEUE)).map_err(|e| {
         elog!("[ASN] {FILE} not kept: {e}");
         text(LANG, "headless.cloud_not_kept", &[("dir", &dir.display().to_string())])
     })
@@ -88,7 +97,7 @@ pub async fn still_in(dir: &Path, url: &str, id: &str) -> Result<bool, String> {
 }
 
 pub fn forget(dir: &Path) {
-    match std::fs::remove_file(dir.join(FILE)) {
+    match std::fs::remove_file(file(dir)) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => elog!("[ASN] {FILE} not removed: {e}"),
         _ => {}
     }
