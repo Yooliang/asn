@@ -207,7 +207,8 @@ fn _9408_inbox_一對一的信帶房間編號和序號_不當成群組() {
     let rows: Vec<serde_json::Value> = out.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()).map(|m| json!([m["body"], m.get("room"), m.get("seq"), m.get("room_name")])).collect();
     assert_eq!(rows, [json!(["第2封", PAIR, 2, null]), json!(["第8封", null, null, null]), json!(["第9封", PAIR, 5, null])]);
     let replies: Vec<String> = out.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()["reply_cmd"].as_str().unwrap().split_once(" send ").unwrap().1.to_string()).collect();
-    assert_eq!(replies, [2, 8, 9].map(|n| format!("--to W/W-政策 --reply-to {} --no-reply --body \"內文\"", letter_id(n))), "一對一的信有房間編號，回信指令還是照一對一的寫法");
+    let how = |to: String, n| format!("{to} --reply-to {} --no-reply --body \"內文\"", letter_id(n));
+    assert_eq!(replies, [how(format!("--room {PAIR}"), 2), how("--to W/W-政策".into(), 8), how(format!("--room {PAIR}"), 9)], "有一對一房間的信教用房間編號回，沒有的照舊");
     let (_, out, _) = go(&f.env, &["inbox"], "");
     assert!(out.contains(&format!(" from=W/W-政策 (要回信) room={PAIR} seq=2\n")) && out.contains(&format!(" (要回信) room={PAIR} seq=5\n")) && out.contains(" (要回信)\n"), "{out}");
     assert!(!out.contains("群組"), "{out}");
