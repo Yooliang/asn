@@ -68,7 +68,10 @@ const ask = (sessionId, toolCall) => new Promise(resolve => {
 let planning = false
 const say = (sessionId, promptId, text) => out({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }, _meta: { promptId } } })
 const running = (sessionId, runningPromptId, runningText = '') => out({ method: '_x.ai/queue/changed', params: { sessionId, entries: [], runningPromptId, runningText } })
-const backgrounded = (sessionId, task) => out({ method: '_x.ai/task_backgrounded', params: { sessionId, update: { sessionUpdate: 'task_backgrounded', task_id: task } } })
+const backgrounded = (sessionId, task) => {
+  out({ method: '_x.ai/task_backgrounded', params: { sessionId, update: { sessionUpdate: 'task_backgrounded', task_id: task } } })
+  out({ method: '_x.ai/session_notification', params: { sessionId, update: { sessionUpdate: 'background_tasks', tasks: [{ task_id: task, description: `做${task}`, kind: 'bash', status: 'running' }] } } })
+}
 const completed = (sessionId, task, will_wake) => out({ method: '_x.ai/task_completed', params: { sessionId, update: { sessionUpdate: 'task_completed', task_snapshot: { task_id: task }, will_wake } } })
 async function background(sessionId, task, file) {
   backgrounded(sessionId, task)
