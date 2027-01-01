@@ -859,6 +859,7 @@ export const CATALOG = {
   "quota.spent": { "zh-Hant": "額度用完了（或被限流）", "en": "ran out of quota (or was rate limited)" },
   "quota_read.agy_again": { "zh-Hant": "Gemini 登入已過期，請在這台開一次 agy 或重新登入", "en": "Your Gemini sign-in has expired. Open agy once on this computer or sign in again." },
   "quota_read.agy_record_left": { "zh-Hant": "暫存的執行紀錄刪不掉", "en": "The temporary run record could not be deleted" },
+  "quota_read.cannot_run": { "zh-Hant": "無法執行", "en": "Could not run it" },
   "quota_read.grok_again": { "zh-Hant": "Grok 登入已過期，請在這台開一次 Grok 或重新登入", "en": "Your Grok sign-in has expired. Open Grok once on this computer or sign in again." },
   "quota_read.grok_no_login": { "zh-Hant": "沒有登入資料", "en": "No sign-in data" },
   "quota_read.line": { "zh-Hant": "額度讀取 {who}：{why}", "en": "Reading quota for {who}: {why}" },

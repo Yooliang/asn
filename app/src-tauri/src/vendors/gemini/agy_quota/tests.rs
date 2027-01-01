@@ -240,7 +240,7 @@ const AGY_OK: &str = r#"{"status":"SUCCESS","command":{"data":{"groups":[
 
 #[test]
 fn only_gemini_group_through_statusline_parser() {
-    let line = statusline(AGY_OK, "a@x.test").unwrap();
+    let line = agy_statusline(AGY_OK, "a@x.test").unwrap();
     let r = crate::gemini_quota::parse_statusline(&line, NOW).unwrap();
     assert_eq!(r.email, "a@x.test");
     assert_eq!((r.parsed.five_hour_pct, r.parsed.weekly_pct), (Some(80), Some(50)));
@@ -254,7 +254,7 @@ fn model_reply_is_not_quota() {
         r#"{"status":"SUCCESS","command":{"data":{"groups":[{"name":"Other","buckets":[]}]}}}"#,
         "這不是 JSON",
     ] {
-        assert_eq!(statusline(s, "a@x.test"), None, "{s}");
+        assert_eq!(agy_statusline(s, "a@x.test"), None, "{s}");
     }
 }
 

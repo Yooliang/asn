@@ -9,6 +9,10 @@
       "count": 4,
       "why": "從 stt.rs 搬來：清掉自己的暫存資料夾與舊的引擎資料夾，本來就可能不存在；真的清不掉，接著的建立或改名會失敗並回報"
     },
+    "app/src-tauri/src/vendors/gemini/agy_quota.rs": {
+      "count": 1,
+      "why": "刪暫存的執行紀錄；刪不掉時，讀完會另外寫一行紀錄"
+    },
     "app/ui/lib/core/parse-url.mjs": {
       "count": 1,
       "why": "解不開網址是要回報的結果（回 null，呼叫端照「不准」處理），不是失敗；訊息裡的網址每則都會走到，記下來會洗版"
@@ -169,7 +173,6 @@
     "app/src-tauri/src/vendors/claude/claude_extra.rs": 3,
     "app/src-tauri/src/vendors/claude/claude_login.rs": 1,
     "app/src-tauri/src/vendors/claude/claude_mod.rs": 3,
-    "app/src-tauri/src/vendors/gemini/agy_quota.rs": 1,
     "app/src-tauri/src/vendors/gemini/gemini_quota.rs": 1,
     "app/src-tauri/src/vendors/gemini/gemini_quota/seen.rs": 2,
     "app/src-tauri/src/view/term_remote.rs": 13,

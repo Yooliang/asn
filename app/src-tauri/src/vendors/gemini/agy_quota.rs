@@ -10,7 +10,7 @@ use std::sync::Mutex;
 const ID: &str = "agy";
 const TIMEOUT_SECS: u64 = 30;
 const PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
-const GROUP: &str = "Gemini Models";
+const AGY_GROUP: &str = "Gemini Models";
 const PRESENCE_FRESH_MS: i64 = 5 * 60_000;
 const LOG_DIR: &str = "agy-usage";
 const LOG_NAME: &str = "agy.log";
@@ -81,7 +81,7 @@ impl<F: Fn(i64) -> Here + Sync> QuotaSource for AgyQuota<F> {
 
     fn read<'a>(&'a self, at: &'a Place<'a>, _login: &'a Login) -> Reads<'a> {
         Box::pin(async move {
-            let bin = (self.0)(at.now_ms).bin.ok_or(Failure::Other("無法執行".into()))?;
+            let bin = (self.0)(at.now_ms).bin.ok_or(Failure::Other(text("zh-Hant", "quota_read.cannot_run", &[])))?;
             let bin = crate::agent_setup::agy_install::launchable_async(bin).await.map_err(Failure::Other)?;
             read_with(at.home, at.now_ms, |log| async move {
                 let args = ["--log-file".into(), log.into_os_string(), std::ffi::OsString::from("usage"), "--json".into()];
@@ -169,7 +169,7 @@ fn judge(ran: Result<Output, Cut>, log: &str) -> Result<String, Failure> {
         Ok(o) => (o.status.success(), text(&o.stdout), text(&o.stderr)),
         Err(cut) => (false, text(&cut.stdout), text(&cut.stderr)),
     };
-    let answered = ok && statusline(&stdout, "probe@agy.invalid").is_some();
+    let answered = ok && agy_statusline(&stdout, "probe@agy.invalid").is_some();
     if !answered && emails.is_empty() && signed_out(&stdout, &stderr, log) {
         return Err(Failure::Auth);
     }
@@ -179,7 +179,7 @@ fn judge(ran: Result<Output, Cut>, log: &str) -> Result<String, Failure> {
     }
     let mut emails = emails.into_iter();
     match (emails.next(), emails.next()) {
-        (Some(email), None) => statusline(&stdout, &email).ok_or(Failure::Other("沒有回傳額度資料".into())),
+        (Some(email), None) => agy_statusline(&stdout, &email).ok_or(Failure::Other("沒有回傳額度資料".into())),
         (None, _) => Err(Failure::Other("執行紀錄裡的帳號欄位讀不出來".into())),
         _ => Err(Failure::Other("執行紀錄裡的帳號欄位不只一個".into())),
     }
@@ -215,13 +215,13 @@ where
     crate::gemini_quota::record(home, &reading, now_ms).map(|_| ()).map_err(|_| Failure::Other("寫入失敗".into()))
 }
 
-fn statusline(stdout: &str, email: &str) -> Option<String> {
+fn agy_statusline(stdout: &str, email: &str) -> Option<String> {
     let v: Value = serde_json::from_str(stdout.trim_start_matches('\u{feff}').trim()).ok()?;
     if v["status"] != "SUCCESS" {
         return None;
     }
     let data = v.get("command")?.get("data")?;
-    let group = data["groups"].as_array()?.iter().find(|g| g["name"] == GROUP)?;
+    let group = data["groups"].as_array()?.iter().find(|g| g["name"] == AGY_GROUP)?;
     let mut quota = serde_json::Map::new();
     for b in group["buckets"].as_array()? {
         let key = match b["window"].as_str() {

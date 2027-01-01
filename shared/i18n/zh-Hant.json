@@ -850,6 +850,7 @@
   "quota.spent": "額度用完了（或被限流）",
   "quota_read.agy_again": "Gemini 登入已過期，請在這台開一次 agy 或重新登入",
   "quota_read.agy_record_left": "暫存的執行紀錄刪不掉",
+  "quota_read.cannot_run": "無法執行",
   "quota_read.grok_again": "Grok 登入已過期，請在這台開一次 Grok 或重新登入",
   "quota_read.grok_no_login": "沒有登入資料",
   "quota_read.line": "額度讀取 {who}：{why}",
