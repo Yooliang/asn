@@ -52,7 +52,7 @@ async fn _1917_codex_叫停後補的那一句和它的回答不寄給任何人_�
     assert_eq!(mailed(&h), ["看完了"]);
 }
 
-fn swap_window(cx: &Cx, label: &str, old: &str, new: &str) {
+pub(super) fn swap_window(cx: &Cx, label: &str, old: &str, new: &str) {
     let home = cx.dir.join("codex-home");
     std::fs::remove_file(home.join(format!("thread-writer-locks/{old}.lock"))).unwrap();
     std::fs::write(home.join(format!("thread-writer-locks/{new}.lock")), "").unwrap();
@@ -104,10 +104,10 @@ async fn _1917_codex_舊視窗關了新的還沒好_名單重讀過_信照樣留
     assert_eq!(h.fr.sent()[0]["body"], "接手的回");
 }
 
-struct ManageOn;
+pub(super) struct ManageOn;
 
 impl ManageOn {
-    fn set(on: bool) -> ManageOn {
+    pub(super) fn set(on: bool) -> ManageOn {
         crate::launch::codex_open::desk::TEST_MANAGE.set(Some(on));
         ManageOn
     }
