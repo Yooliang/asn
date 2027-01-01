@@ -19,9 +19,8 @@ const tagsOf = (items) => Object.fromEntries(items.map((x) => [tagName(x.platfor
 const doneOf = (m) => Object.fromEntries(Object.entries(m).map(([k, result]) => [k, { result, at: 'x', runId: '1' }]))
 const releaseOf = (tag) => { const v = tag.slice(1); return { tagName: tag, isDraft: false, isPrerelease: false, assets: [`ASN_${v}_x64-setup.exe`, `ASN_${v}_x64-setup.exe.sig`, `ASN_${v}_amd64.AppImage`, `ASN_${v}_amd64.AppImage.sig`, `ASN_${v}_amd64.deb`].map((name) => ({ name })) } }
 const okJson = (o) => ({ status: 0, stdout: JSON.stringify(o), stderr: '' })
-const WHO = '判定（行程鏈）：pid=5 name=a\n機器節點判定：n\n'
+const WHO = '{"key":"n~a"}\n'
 
-// 假的 GitHub：tags 是 標籤 → 完整 SHA（輕量標籤）。mode：ok 正常、down 全部失敗、throw 丟例外（逾時）、nested 標籤指到再包一層的 tag
 function fakeGh(e, tags, mode = 'ok') {
   e.calls.asked = []
   e.deps.gh = (args) => {
