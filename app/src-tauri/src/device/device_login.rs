@@ -276,17 +276,19 @@ pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Op
     let pending = crate::device_id::generate_pending()?;
     let old = current_node(dir);
     let once = cloud.is_some_and(|ask| !ask.wait);
-    let again = cloud.and_then(|ask| cloud_claim::kept(dir, url, ask.name, say));
-    if let Some(id) = old.as_deref().filter(|_| once && again.is_none()) {
-        if cloud_claim::still_in(dir, url, id).await {
+    if let Some(id) = old.as_deref().filter(|_| once) {
+        if cloud_claim::still_in(dir, url, id).await? {
+            cloud_claim::forget(dir);
             say(&cloud_claim::already(id));
             return Ok(id.to_string());
         }
     }
+    let again = cloud.and_then(|ask| cloud_claim::kept(dir, url, ask.name, say));
     let mut ask_first = again.is_some();
     let st = match (again, cloud) {
         (Some(st), _) => st,
         (None, Some(ask)) => {
+            cloud_claim::room(dir)?;
             let st = start_cloud(client, url, ask.name).await?;
             cloud_claim::keep(dir, url, ask.name, &st)?;
             st

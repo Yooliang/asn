@@ -63,17 +63,28 @@ pub fn kept(dir: &Path, url: &str, name: Option<&str>, say: &dyn Fn(&str)) -> Op
 
 pub fn keep(dir: &Path, url: &str, name: Option<&str>, st: &Started) -> Result<(), String> {
     let kept = Kept { url: url.into(), name: name.map(String::from), user_code: st.user_code.clone(), device_code: st.device_code.clone(), interval: st.interval, expires_at: now_ms() + st.expires_in * 1000 };
-    let body = serde_json::to_vec(&kept).map_err(|e| e.to_string())?;
-    crate::private_fs::create_dir_all(dir).and_then(|()| crate::private_fs::write_private(&dir.join(FILE), &body)).map_err(|e| {
+    write(dir, &serde_json::to_vec(&kept).map_err(|e| e.to_string())?)
+}
+
+pub fn room(dir: &Path) -> Result<(), String> {
+    write(dir, b"{}")
+}
+
+fn write(dir: &Path, body: &[u8]) -> Result<(), String> {
+    crate::private_fs::create_dir_all(dir).and_then(|()| crate::private_fs::write_private(&dir.join(FILE), body)).map_err(|e| {
         elog!("[ASN] {FILE} not kept: {e}");
         text(LANG, "headless.cloud_not_kept", &[("dir", &dir.display().to_string())])
     })
 }
 
-pub async fn still_in(dir: &Path, url: &str, id: &str) -> bool {
-    let Ok(key) = crate::identity::read_key(dir, id, None) else { return false };
+pub async fn still_in(dir: &Path, url: &str, id: &str) -> Result<bool, String> {
+    let Ok(key) = crate::identity::read_key(dir, id, None) else { return Ok(false) };
     let relay = crate::relay::Relay::new(url.trim_end_matches('/').to_string(), key, id.to_string(), String::new());
-    relay.list().await.err().and_then(|e| crate::cli::http_status(&e)) != Some(401)
+    match relay.list().await {
+        Err(e) if crate::relay::is_tenant_inactive(&e) => Err(crate::relay::TENANT_INACTIVE_TEXT.to_string()),
+        Err(e) => Ok(crate::cli::http_status(&e) != Some(401)),
+        Ok(_) => Ok(true),
+    }
 }
 
 pub fn forget(dir: &Path) {

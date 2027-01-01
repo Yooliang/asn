@@ -149,6 +149,7 @@ async fn _9240_資料夾寫不進去_先說清楚_不給一組接不回來的短
         assert!(got.unwrap_err().contains("寫不進去"));
         assert!(!said.contains("短碼"), "{said}");
     }
+    assert!(a.bodies("device_code_start").is_empty());
 }
 
 #[tokio::test]
@@ -166,6 +167,38 @@ async fn _9240_已經加入又跑先結束那種_直接結束_登入失效才重
     a.set("list", 401, r#"{"error":"unauthorized"}"#);
     let said = not_yet(&a, d.path(), None).await;
     assert!(said.contains("短碼：ABCD-2345") && said.contains("不能用了") && !said.contains("Ctrl+C"), "{said}");
+}
+
+#[tokio::test]
+async fn _9240_已經加入_留著的短碼不再問_也不叫人撤銷() {
+    let (a, d) = (api(), tempfile::tempdir().unwrap());
+    let file = d.path().join(FILE);
+    not_yet(&a, d.path(), None).await;
+    let left = std::fs::read_to_string(&file).unwrap();
+    a.set("device_code_poll", 200, APPROVED);
+    join(&a, d.path(), None, true).await.0.unwrap();
+    a.set("list", 200, r#"{"agents":[]}"#);
+    let mut old: serde_json::Value = serde_json::from_str(&left).unwrap();
+    old["expires_at"] = 1.into();
+    let asked = a.bodies("device_code_poll").len();
+    for kept in [left, old.to_string()] {
+        std::fs::write(&file, kept).unwrap();
+        let (got, said) = join(&a, d.path(), None, false).await;
+        assert_eq!(got.unwrap(), "t1-cloud");
+        assert!(!said.contains("撤銷") && !file.exists(), "{said}");
+    }
+    assert_eq!(a.bodies("device_code_poll").len(), asked);
+}
+
+#[tokio::test]
+async fn _9240_帳號停用中_照實說_不重新申請() {
+    let (a, d) = (api(), tempfile::tempdir().unwrap());
+    a.set("device_code_poll", 200, APPROVED);
+    join(&a, d.path(), None, true).await.0.unwrap();
+    a.set("list", 401, r#"{"error":"unauthorized","code":"tenant_inactive"}"#);
+    let (got, _) = join(&a, d.path(), None, false).await;
+    assert_eq!(got.unwrap_err(), crate::relay::TENANT_INACTIVE_TEXT);
+    assert_eq!(a.bodies("device_code_start").len(), 1);
 }
 
 #[tokio::test]
