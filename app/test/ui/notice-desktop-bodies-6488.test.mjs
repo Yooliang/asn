@@ -23,9 +23,9 @@ const TEST_ITEM = /#\[cfg\(test\)\](?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+
 const NOT_ACTION = new Set(['is_notice'])
 const ACTION = /"([a-z]+(?:_[a-z]+)*_(?:notice|alert)|chat_note|acct_report|device_key_publish|inbox_hold_until)"/g
 const SEND = /(?:\.|::)(?:api|api_status|api_with|call|signed_\w+)\(\s*"(send|room_post)"/g
-const METHODS = ['waiting_notice', 'waiting_notice_ok', 'owner_waiting_notice', 'handoff_wait_notice', 'send_back', 'send_back_legacy', 'tell_window', 'tell_window_pid', 'post_room', 'post_room_why', 'send_notice', 'finish_job', 'spawn_job', 'chat_note', 'chat_note_within', 'notify_owner', 'tell_user']
+const METHODS = ['waiting_notice', 'waiting_notice_ok', 'owner_waiting_notice', 'handoff_wait_notice', 'send_back', 'send_back_kept', 'tell_timeout', 'post_room_notice_kept', 'told_window', 'tell_window', 'tell_window_pid', 'post_room', 'post_room_why', 'send_notice', 'finish_job', 'spawn_job', 'chat_note', 'chat_note_within', 'notify_owner', 'tell_user']
 const METHOD = new RegExp(`(?:\\.|::)\\s*(${METHODS.join('|')})\\s*\\(`, 'g')
-const FREE = /(?<!\bfn\s+)\b(send_chat_note|live::alert|window_tells\.push)\s*\(/g
+const FREE = /(?<!\bfn\s+)\b(send_chat_note|live::alert|window_tells\.push|post_letter|local_mail\.put)\s*\(/g
 const FIELD = /\.(notify)\)\s*\(/g
 const ENV_TELL = /\.(tell)\s*\(/g
 const BRIDGE_LOG = /\b(ui_log::append)\s*\(/g
@@ -163,6 +163,10 @@ test('#6488 新的呼叫、新的通知動作、多一次呼叫，都會被指�
   for (const body of [
     'self.send_back(&o, "x", None, None).await;',
     'self\n            .tell_window(None, "x");',
+    'self.send_back_kept(&o, "x", None, None).await;',
+    'self.told_window(None, "x");',
+    'crate::letter_post::post_letter(&r, way, b, &log).await;',
+    'self.local_mail.put(&n, &w, to, "x", now);',
     'self.relay.api_status("brand_new_notice", json!({})).await;',
     'self.relay.api(\n            "send", None).await;',
     'crate::ui_log::append(&d, &[]);',
