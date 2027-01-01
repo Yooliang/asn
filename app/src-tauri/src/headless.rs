@@ -315,7 +315,7 @@ fn run(o: RunOpts) -> i32 {
             let (relay, log) = (relay.clone(), acct_log.clone());
             crate::rt::spawn(async move { crate::catch_up::run_headless(relay, |l| log.line(l), crate::poll_pace::RESUME_EVERY).await })
         });
-        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone(), crate::headless_acct::Setup::Windows));
+        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone(), crate::headless_acct::Setup::Windows, None));
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
         let restart = agent.restart.clone();
         init_perm_switch(perm_wake.is_some(), &work_dir);
@@ -518,8 +518,9 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), Arc::new(|| false));
         let restart = agent.restart.clone();
         let presence = spawn_presence(&relay, agent, &work_dir);
+        let muse = crate::quota_readers::Muse::here(&cfg.engine, &cfg.dir, &relay.node, crate::envc::get);
         let main = crate::rt::spawn(crate::inbox_mode::run_loop(relay.clone(), store, cfg, log.clone(), wake, shutdown.clone()));
-        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone(), work_dir.clone(), crate::headless_acct::Setup::ListenOnly));
+        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone(), work_dir.clone(), crate::headless_acct::Setup::ListenOnly, muse));
         let key = crate::key_bind::spawn_publish(&relay, &work_dir);
         let code = wait_for_stop_or_update(&restart).await;
         say("asn-bridge：收到停止訊號，收尾中");

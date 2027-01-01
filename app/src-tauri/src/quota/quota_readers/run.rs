@@ -10,6 +10,7 @@ pub(super) struct Gates {
     pub(super) agy_stopped: Option<i64>,
     pub(super) minimax: HashMap<String, Gate>,
     pub(super) extra_claude: HashMap<String, Gate>,
+    pub(super) muse: (Gate, String),
 }
 
 pub(super) fn note(log: &(impl Fn(String) + Sync), gate: &mut Gate, who: &str, f: &Failure, now_ms: i64, mark: Option<i64>) {
@@ -131,8 +132,7 @@ pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, agy: 
     }
 }
 
-/// 背景迴圈：每分鐘看一次設定與時間，全關時不連網、不執行任何程式。
-pub async fn run_loop(home: PathBuf, grok_home: PathBuf, free_bytes: impl Fn() -> Option<u64>, log: impl Fn(String) + Sync) {
+pub async fn run_loop(home: PathBuf, grok_home: PathBuf, muse: Option<Muse>, free_bytes: impl Fn() -> Option<u64>, log: impl Fn(String) + Sync) {
     let mut gates = Gates::default();
     let mut seen = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
     loop {
@@ -144,6 +144,9 @@ pub async fn run_loop(home: PathBuf, grok_home: PathBuf, free_bytes: impl Fn() -
             FAILURES.lock().unwrap_or_else(|e| e.into_inner()).clear();
         }
         let now_ms = crate::heartbeat::now_ms() as i64;
+        if let Some(muse) = &muse {
+            muse.tick(&mut gates.muse, now_ms, &log).await;
+        }
         let watch = agy_watch();
         let bin = if watch.eligible(now_ms) { crate::agent_tools::resolve_binary("agy") } else { None };
         tick(&home, &grok_home, &mut gates, &AgyEnv { watch, bin }, now_ms, free_bytes(), &log).await;
