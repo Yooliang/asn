@@ -118,6 +118,7 @@
     "claude-mod.json": "Claude 外掛裝了哪一版",
     "claude.json": "切換 Claude 帳號前的備份",
     "cli.json": "asn 指令裝在哪",
+    "cloud-claim.json": "雲端代理登入還沒核准的短碼",
     "codex-outstanding.json": "Codex 還沒結束的輪",
     "codex-quota.json": "Codex 額度",
     "compact-handoff.json": "壓縮太多次交接到哪",

@@ -1,0 +1,30 @@
+     http://127.0.0.1:9914/file-number-6 && wget -q
+     http://127.0.0.1:9914/file-number-7 && wget -q
+     http://127.0.0.1:9914/file-number-8 && wget -q
+     http://127.0.0.1:9914/file-number-9 && rm -rf /tmp/mcode94/wk/zz\",
+     description: \"抓九個\"})"}END
+
+
+  └ • Running code · 抓九個
+    └ … Running 抓九個
+
+
+  ╭─ ◆ Approval required ───────────────────────────────────────────── Bash ─╮
+  │ Run this command?                                                        │
+  │                                                                          │
+  │   $ wget -q http://127.0.0.1:9914/file-number-1 && wget -q               │
+  │     http://127.0.0.1:9914/file-number-2 && wget -q                       │
+  │     http://127.0.0.1:9914/file-number-3 && wget -q                       │
+  │   PTC: 抓九個                                                            │
+  │   Why · From PTC: Needs confirmation: bash subcommand decision for "wget │
+  │   -q http://127.0.0.1:9914/file-number-1". Needs confirmation: No        │
+  │ Details 6 of 14 lines · Ctrl+E review all                                │
+  │                                                                          │
+  │ › 1 Allow for this conversation    Ask again in a new conversation       │
+  │   2 Always allow matching actions  Review the saved scope next           │
+  │   3 Deny and guide MCode           Add guidance for MCode                │
+  ├──────────────────────────────────────────────────────────────────────────┤
+  │ ↑/↓ choose · Enter confirm · Esc deny · Ctrl+C stop                      │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+
+  wk │ ◇ CALL run_code {"d… │ Ask │ ✦ fake-1 · Thinking On │ Context 100% left

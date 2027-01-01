@@ -1,5 +1,6 @@
 use super::*;
 use crate::bridge::engines::acp_aside::Aside;
+use crate::bridge::engines::acp_client::asked_back::Question;
 use crate::bridge::engines::acp_doing::board;
 
 const TASKS_MAX: usize = 200;
@@ -11,6 +12,7 @@ pub struct Asides {
     now: Option<Job>,
     unsaid: Option<Job>,
     open: Vec<String>,
+    questions: Vec<Question>,
 }
 
 pub fn stopped_text(shown: &str) -> String {
@@ -23,6 +25,9 @@ impl Asides {
     }
     pub fn now(&self) -> Option<Job> {
         self.now.clone()
+    }
+    pub fn take_questions(&mut self) -> Vec<Question> {
+        std::mem::take(&mut self.questions)
     }
     pub fn settle(&mut self, answered: bool) -> Option<Job> {
         self.unsaid.take().filter(|_| answered)
@@ -95,6 +100,10 @@ impl Worker {
                 if self.i.events.send(EngineEvent::RosterChanged("acp")).is_err() {
                     self.log("the number of background tasks changed but the roster was not told");
                 }
+            }
+            Aside::Asked(all) => {
+                self.log(format!("asked back {} questions id={}", all.len(), s.whose().map(|j| j.id).unwrap_or_default()));
+                s.asides.questions.extend(all);
             }
             Aside::Step(seen) => {
                 drop(s);

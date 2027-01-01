@@ -157,6 +157,9 @@ pub fn change(dir: &Path, edit: impl FnOnce(&mut Report)) -> Result<(), String> 
 
 pub fn account_rows_at(work_dir: &Path) -> Vec<Value> {
     let dir = super::inbox_dir(work_dir);
+    if !super::host_state::lately(&dir) {
+        return vec![];
+    }
     match read(&dir) {
         Ok(r) => r.account_row().into_iter().collect(),
         Err(e) => {
