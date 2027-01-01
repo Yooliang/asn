@@ -118,3 +118,11 @@ fn _1918_pi_自動交接_額度用完_沒登入_不是開在視窗裡的_都不�
     }
     assert!(win(&talking(7, json!({ "mode": "tui" }))).is_some());
 }
+
+#[test]
+fn _1918_正式環境問_MiniMax_額度要接到額度讀取() {
+    let src = crate::settings::src_scan::module_source("bridge/partner_ops.rs").replace("\r\n", "\n");
+    let from = &src[src.find("impl OpsEnv for SystemOpsEnv {").unwrap()..];
+    let f = &from[from.find("    fn minimax_quota(&self, now_ms: i64) -> Vec<Value> {\n").unwrap()..];
+    assert!(f[..f.find("\n    }\n").unwrap()].ends_with("        crate::quota_readers::rows_of(\"minimax\", now_ms)"), "{}", &f[..200]);
+}

@@ -43,6 +43,11 @@ fn unfinished(why: &str) -> Option<&'static str> {
     why.contains(RECEIVED).then(|| if why.contains("可能做了一半") { "這一輪可能做了一半，先看一下再重新點名。" } else { "需要它處理請重新點名。" })
 }
 
+#[cfg(test)]
+pub(in crate::bridge) fn room_why(why: &str) -> Option<&'static str> {
+    room_fail_reason(why)
+}
+
 fn room_fail_reason(why: &str) -> Option<&'static str> {
     let w = why.to_lowercase();
     let has = |k: &str| why.contains(k) || w.contains(k);
