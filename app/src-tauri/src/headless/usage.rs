@@ -24,5 +24,5 @@ pub(super) fn base() -> &'static str {
 }
 
 pub(super) fn full() -> String {
-    format!("{USAGE}\n{}", crate::i18n::text("zh-Hant", "headless.usage_once", &[]))
+    format!("{USAGE}\n{}\n{}", crate::i18n::text("zh-Hant", "headless.usage_cloud", &[]), crate::i18n::text("zh-Hant", "headless.usage_once", &[]))
 }

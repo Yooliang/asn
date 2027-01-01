@@ -262,6 +262,12 @@ fn _9240_整支跑一次_真的會自己結束_收信鎖放開_常駐的在跑�
     let person = crate::person::Person::of(&home.join(".asn"), "T");
     assert_eq!(all_mails(&inbox_dir(&person.home_of("inbox"))).len(), 2);
     assert!(!b.fake.of("asn_presence").is_empty() && !b.fake.of("acct_report").is_empty());
+    assert!(b.fake.of("asn_presence")[0].json()["caps"].get("residency").is_none());
+    std::fs::write(work.join(crate::cloud_node::FILE), r#"{"account":{"vendor":"grok","email":"me@x.test"}}"#).unwrap();
+    run();
+    let caps = b.fake.of("asn_presence").last().unwrap().json()["caps"].clone();
+    assert_eq!(caps, json!({ "cloud_presence": 1, "residency": 2 }));
+    assert!(b.fake.of("acct_report").last().unwrap().json()["accounts"].to_string().contains("me@x.test"));
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::process::CommandExt;
