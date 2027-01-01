@@ -6,7 +6,8 @@ import type { ControlResult, Io } from './status'
 export const CONTROL_MAX_AGE_MS = 2 * 60 * 1000
 export const POLL_MS = 1500
 const SID_RE = /^[A-Za-z0-9_-]{1,128}$/
-const MODEL_RE = /^[A-Za-z0-9._:/\[\]-]{1,100}$/
+const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,99}$/
+const validModelId = (a: string) => MODEL_RE.test(a) && a.split('/').every(seg => seg !== '' && seg !== '.' && seg !== '..')
 const MAX_NAME = 100
 const COMMAND_RE = /^[A-Za-z0-9:_-]{1,64}$/
 const MAX_ARGS = 2000
@@ -95,7 +96,7 @@ export function parseControl(text: string, now: number): ControlRequest {
   const a = arg.trim()
   if (/[\u0000-\u001f\u007f]/.test(a)) return { kind: 'reject', id, detail: '參數含有控制字元，不執行' }
   if (op === 'rename' && [...a].length > MAX_NAME) return { kind: 'reject', id, detail: `新名字太長（上限 ${MAX_NAME} 字）` }
-  if (op === 'model' && !MODEL_RE.test(a)) return { kind: 'reject', id, detail: '模型名稱格式不合法（只收英數與 . _ : / [ ] -，上限 100 字）' }
+  if (op === 'model' && !validModelId(a)) return { kind: 'reject', id, detail: '模型名稱格式不合法（只收英數與 . _ : / @ + [ ] -，上限 100 字）' }
   return { kind: 'run', id, op, command: op, args: a }
 }
 

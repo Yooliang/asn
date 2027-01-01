@@ -105,6 +105,10 @@ impl Driver for AcpDriver {
         let sid = self.session_id();
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map_or(ContextRead::Unheard, |c| c.context_read(&sid))
     }
+    fn background(&self) -> Vec<super::acp_aside::Work> {
+        let client = self.sh.client.lock().unwrap().clone();
+        client.filter(|c| c.alive()).map(|c| c.background()).unwrap_or_default()
+    }
     fn take_spent(&self) -> Option<Spent> {
         self.sh.client.lock().unwrap().as_ref().and_then(|c| c.take_spent())
     }
@@ -495,9 +499,12 @@ impl AcpEngine {
             Some((used, limit)) => (limit.and_then(|size| usage_pct(used, size)), Some(used), limit),
             None => (None, None, None),
         };
+        let tasks = w.background().len();
+        let status = if tasks > 0 && w.status() == "idle" { "busy" } else { w.status() };
+        let detail = (tasks > 0).then(|| crate::i18n::text("zh-Hant", "partner.tasks_running", &[("n", &tasks.to_string())]));
         Window {
             name: cfg.name.clone(),
-            status: Some(w.status().to_string()),
+            status: Some(status.to_string()),
             cwd: cfg.cwd.to_string_lossy().to_string(),
             pid: w.pid(),
             updated_at: 0,
@@ -506,7 +513,7 @@ impl AcpEngine {
             engine_label: Some(cfg.roster_engine.clone()),
             no_fallback: true,
             cwd_label_override: Some(cfg.label.clone()),
-            detail: None,
+            detail,
             context_pct, context_used, context_limit,
             mod_loaded: false,
             model: Some(w.effective_model()).filter(|m| !m.is_empty()),
@@ -737,6 +744,7 @@ impl Engine for AcpEngine {
             for w in &ws {
                 w.maybe_revive();
             }
+            crate::launch::tasks::set_told(ws.iter().map(|w| (w.pid(), w.background())));
             crate::bridge::usage_totals::acp::set_totals(ws.iter().filter_map(|w| w.spent()));
             for w in ws.iter().filter(|w| w.cfg().protocol == "agy-stream") {
                 crate::bridge::usage_totals::agy::know(&w.session_id());

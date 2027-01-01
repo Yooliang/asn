@@ -1,9 +1,11 @@
 use super::mail_hold::Letter;
-use super::Inner;
-use crate::bridge::engines::codex_state::locked_thread_ids;
+use super::{now_ms, Inner};
+use crate::bridge::clock_step::moved_back;
+use crate::bridge::engines::codex_state::{held_since_ms, locked_thread_ids};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Instant;
 
 const FILE: &str = "codex-outstanding.json";
 
@@ -67,6 +69,23 @@ impl Inner {
         self.ctx.work_dir.join(FILE)
     }
 
+    pub(super) fn outstanding_clock_back(&self, now: u64) {
+        let Some(by_ms) = self.clock.lock().unwrap().back_by(Instant::now(), now) else { return };
+        for o in self.outstanding.lock().unwrap().values_mut() {
+            o.t0 = moved_back(o.t0, by_ms, now);
+            o.closed_at = o.closed_at.map(|at| moved_back(at, by_ms, now));
+        }
+    }
+
+    pub(super) fn held_since(&self, thread_id: &str) -> Option<u64> {
+        let at = held_since_ms(&self.home, thread_id, self.exists_only)?;
+        let mut early = self.early_locks.lock().unwrap();
+        if at > now_ms() {
+            early.insert(thread_id.to_string(), at);
+        }
+        Some(if early.get(thread_id) == Some(&at) { 0 } else { at })
+    }
+
     pub(super) fn save_outstanding(&self) {
         let now = text(self.outstanding.lock().unwrap().iter());
         let mut saved = self.saved.lock().unwrap();
@@ -80,10 +99,14 @@ impl Inner {
     }
 
     pub(super) fn restore_outstanding(self: &Arc<Self>) {
-        let list = load(&self.outstanding_file()).unwrap_or_else(|e| {
+        let mut list = load(&self.outstanding_file()).unwrap_or_else(|e| {
             self.ctx.log(format!("等 Codex 回覆的信讀不回來：{e}"));
             vec![]
         });
+        let now = now_ms();
+        for (_, o) in &mut list {
+            o.t0 = o.t0.min(now);
+        }
         if !list.is_empty() {
             self.ctx.log(format!("重開前等 Codex 回覆的信 {} 封，接著等", list.len()));
             self.outstanding.lock().unwrap().extend(list);
