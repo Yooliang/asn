@@ -128,7 +128,7 @@ async fn 沒存金鑰就說找不到_不連線() {
 
 #[test]
 fn 憑證名稱沒變_存過的金鑰照樣讀得到() {
-    assert!(include_str!("../minimax_quota.rs").contains("#[cfg(not(test))]\n    const PREFIX: &str = \"ASN/quota-minimax/\";"));
+    assert!(include_str!("../minimax_quota.rs").replace("\r\n", "\n").contains("#[cfg(not(test))]\n    const PREFIX: &str = \"ASN/quota-minimax/\";"));
 }
 
 #[cfg(windows)]
