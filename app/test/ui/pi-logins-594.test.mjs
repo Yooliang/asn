@@ -229,7 +229,7 @@ test('#594 pi 登入：查的那一步當場丟錯，改好之後重新檢查照
 })
 
 test('#594 pi 登入：電腦端會查的每一家都有名字，不會多一家卻不顯示', () => {
-  const rust = readFileSync(new URL('../../src-tauri/src/launch/pi_models.rs', import.meta.url), 'utf8')
+  const rust = readFileSync(new URL('../../src-tauri/src/vendors/pi/pi_models.rs', import.meta.url), 'utf8')
   const known = [.../pub const KNOWN_PROVIDERS: \[&str; \d+\] = \[([^\]]+)\]/.exec(rust)[1].matchAll(/"([^"]+)"/g)].map(m => m[1])
   assert.deepEqual(Object.keys(PI_LOGIN_NAMES).sort(), known.sort())
 })

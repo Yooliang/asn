@@ -26,6 +26,7 @@ pub(crate) mod cwds;
 pub(crate) mod local;
 pub(crate) mod pretrust;
 pub(crate) mod pi;
+#[path = "../vendors/pi/pi_models.rs"]
 pub(crate) mod pi_models;
 pub(crate) mod pi_term;
 pub(crate) mod pi_setup;
