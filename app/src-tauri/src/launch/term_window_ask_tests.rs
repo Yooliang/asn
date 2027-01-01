@@ -309,7 +309,7 @@ fn 守門_名單上的夥伴只用一份名單_進定時請求要過能力閘門
     let local = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("view/ask_local.rs"));
     assert!(local.contains("askable_partners()"), "本機對話框也看那份名單");
     assert!(!local.contains("window_phone") && !local.contains("current_window_offers"), "本機對話框不接視窗名那條");
-    let phone = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/claude_screen/phone.rs"));
+    let phone = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("vendors/claude/claude_phone.rs"));
     assert!(phone.contains("pub const LOGIN_ASKABLE: bool = true;"));
     assert_eq!(phone.matches("LOGIN_ASKABLE").count(), 2, "登入進不進清單只有這一處決定");
     assert!(phone.contains("(LOGIN_ASKABLE && code == status_code(ClaudeScreenKind::Login))"));

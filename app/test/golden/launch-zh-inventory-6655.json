@@ -44,13 +44,6 @@
       "chineseLinesAtInventory": 3
     },
     {
-      "prefix": "claude_screen/phone.rs",
-      "audience": "送到別台顯示",
-      "destination": "#3768",
-      "note": "手機詢問卡的按鈕與選項字，送到手機顯示",
-      "chineseLinesAtInventory": 9
-    },
-    {
       "prefix": "claude_screen/startup_ask.rs",
       "audience": "交給畫面",
       "destination": "領隊照清單開實作單（歸 #3620）",
