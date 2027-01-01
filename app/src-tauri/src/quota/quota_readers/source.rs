@@ -3,7 +3,6 @@ use std::future::Future;
 use std::pin::Pin;
 
 pub struct Place<'a> {
-    pub home: &'a Path,
     pub user_home: &'a Path,
 }
 

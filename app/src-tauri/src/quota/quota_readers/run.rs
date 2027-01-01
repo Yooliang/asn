@@ -24,7 +24,7 @@ pub(super) struct AgyEnv {
 pub(super) async fn tick(home: &Path, user_home: &Path, gates: &mut Gates, agy: &AgyEnv, now_ms: i64, free_bytes: Option<u64>, log: &(impl Fn(String) + Sync)) {
     let s = load_settings(home);
     store(|st| st.retain(&s));
-    read_sources(&SOURCES, &Place { home, user_home }, &s, &mut gates.seats, now_ms, log).await;
+    read_sources(&SOURCES, &Place { user_home }, &s, &mut gates.seats, now_ms, log).await;
     if s.extra_claude_usage {
         for (name, dir) in crate::claude_extra::dirs(home) {
             let gate = gates.extra_claude.entry(name.clone()).or_default();

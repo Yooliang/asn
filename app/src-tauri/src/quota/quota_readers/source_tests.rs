@@ -48,7 +48,7 @@ impl QuotaSource for Fake {
 async fn 加一家只要寫自己那一份_讀取_退避_失敗說明和存數字都由共用的做() {
     let fake = Fake(Mutex::new(vec![Err(Failure::Other("HTTP 503".into())), Ok("f@x.test"), Err(Failure::Auth)]));
     let home = tempfile::tempdir().unwrap();
-    let at = Place { home: home.path(), user_home: home.path() };
+    let at = Place { user_home: home.path() };
     let (s, mut seats, lines) = (Settings::default(), HashMap::new(), Mutex::new(vec![]));
     let log = |l: String| lines.lock().unwrap().push(l);
     let why = || FAILURES.lock().unwrap().get("fake-9536").cloned();

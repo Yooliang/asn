@@ -54,7 +54,7 @@ fn 開關只認自己的名字_關掉就不讀也不留數字() {
     let mut s = Settings::default();
     assert!(GrokQuota.switch("agy", false).is_none());
     let home = tempfile::tempdir().unwrap();
-    let at = Place { home: home.path(), user_home: home.path() };
+    let at = Place { user_home: home.path() };
     assert_eq!(GrokQuota.logins(&at, &s).len(), 1);
     GrokQuota.switch("grok", false).unwrap()(&mut s);
     assert_eq!(s, Settings { grok_usage: false, ..Default::default() });
