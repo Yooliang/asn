@@ -25,7 +25,6 @@ pub(super) async fn tick(home: &Path, user_home: &Path, gates: &mut Gates, agy: 
     let s = load_settings(home);
     store(|st| st.retain(&s));
     read_sources(&SOURCES, &Place { home, user_home }, &s, &mut gates.seats, now_ms, log).await;
-    // 空記憶體不夠：跳過這一輪，不算失敗，下一分鐘再看
     if s.extra_claude_usage {
         for (name, dir) in crate::claude_extra::dirs(home) {
             let gate = gates.extra_claude.entry(name.clone()).or_default();

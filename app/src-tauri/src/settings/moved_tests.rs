@@ -450,7 +450,6 @@ mod desktop {
         assert_eq!(auto_read(d2.path()), (true, false));
     }
 
-    // ---------------------------------------------------------------- R6 quota-readers.json
 
     use crate::{minimax_quota::MAX_MINIMAX, quota_readers::{load_settings, set_source, Settings}};
     fn old_quota(home: &Path) -> Settings {

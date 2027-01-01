@@ -109,7 +109,6 @@ impl Store {
     pub fn rows(&self, now_ms: i64) -> Vec<Value> {
         SOURCES.iter().flat_map(|source| source.rows(&self.windows(source.vendor(), now_ms))).collect()
     }
-    /// Claude 額外帳號：email → 窗
     pub fn extra_claude_windows(&self, now_ms: i64) -> HashMap<String, Vec<Value>> {
         self.extra_claude.iter().filter(|(_, (w, at))| !w.is_empty() && now_ms - at < KEEP_MS).map(|(e, (w, _))| (e.clone(), w.clone())).collect()
     }

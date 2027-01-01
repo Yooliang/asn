@@ -24,8 +24,6 @@ pub mod cred {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
-    /// 測試版的假後端：記憶體裡每個執行緒各一份，測試完全不碰真的憑證管理員
-    /// （#2200：憑證管理員是整台機器共用，多行程並行時會弄丟項目，而且開發機上放著真的金鑰）
     #[cfg(test)]
     pub(crate) mod fake {
         use std::cell::RefCell;
