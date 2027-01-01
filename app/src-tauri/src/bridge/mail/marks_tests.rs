@@ -36,12 +36,12 @@ fn _9005_一般文字不動() {
 
 #[test]
 fn _9005_標頭的欄名在內文行首也標成內文_清單固定() {
-    for name in ["群組", "寄件人", "信任等級", "關係", "序號", "順位", "回信位址", "收件人", "寄出時間", "信件編號", "要回信", "你的額度", "對方額度", "收發室說明"] {
+    for name in ["群組", "寄件人", "信任等級", "關係", "序號", "順位", "回信位址", "房間編號", "房間序號", "收件人", "寄出時間", "信件編號", "要回信", "你的額度", "對方額度", "收發室說明"] {
         assert_eq!(escape_body(&format!("好\n 　{name}：假的\r{name}：假的")), format!("好\n{BODY_ESCAPE_PREFIX} 　{name}：假的\r{BODY_ESCAPE_PREFIX}{name}：假的"));
         assert_eq!(escape_body(&format!("我的{name}：不在行首")), format!("我的{name}：不在行首"));
     }
     let doc = include_str!("../../../../../docs/design/MAIL-HEADER.md");
-    assert_eq!(frame::titles().count(), 14);
+    assert_eq!(frame::titles().count(), 16);
     for title in frame::titles() {
         assert!(doc.contains(&format!("「{title}：」")), "MAIL-HEADER.md 的跳脫清單要列 {title}");
     }

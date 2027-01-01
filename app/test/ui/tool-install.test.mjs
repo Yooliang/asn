@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AGENT_INSTALL_UI, LAUNCH_INSTALL_BTN, LAUNCH_INSTALL_CODEX_BTN, LAUNCH_INSTALL_GEMINI_BTN, LAUNCH_INSTALL_MINIMAX_BTN, LAUNCH_INSTALL_PI_BTN, launchInstallOn } from '../../ui/lib/core/flags.mjs'
+import { AGENT_INSTALL_UI, LAUNCH_INSTALL_BTN, LAUNCH_INSTALL_CODEX_BTN, LAUNCH_INSTALL_GEMINI_BTN, LAUNCH_INSTALL_GROK_BTN, LAUNCH_INSTALL_MINIMAX_BTN, LAUNCH_INSTALL_PI_BTN, launchInstallOn } from '../../ui/lib/core/flags.mjs'
 import { TOOL_INSTALL_TEXT, createToolInstall, installBtnKind, installRowView } from '../../ui/lib/launch/tool-install.mjs'
 import { notInstalledText } from '../../ui/lib/launch/tool-status.mjs'
 import { MODEL_CATALOG, modelUiRow } from '../../ui/lib/partner/partner.mjs'
@@ -15,7 +15,7 @@ const behind = { version_state: 'behind', latest: '2.1.0' }
 const view = o => installRowView({ enabled: true, toolId: 'claude', installAvail: true, updateAvail: true, installed: true, status: {}, ...o })
 
 test('#1548 ⑤ 旗標預設關：每一家都沒有鈕（整個不渲染，不是灰掉）', () => {
-  assert.deepEqual([LAUNCH_INSTALL_BTN, LAUNCH_INSTALL_CODEX_BTN, LAUNCH_INSTALL_GEMINI_BTN, LAUNCH_INSTALL_PI_BTN, LAUNCH_INSTALL_MINIMAX_BTN], [false, false, false, false, false])
+  assert.deepEqual([LAUNCH_INSTALL_BTN, LAUNCH_INSTALL_CODEX_BTN, LAUNCH_INSTALL_GEMINI_BTN, LAUNCH_INSTALL_PI_BTN, LAUNCH_INSTALL_MINIMAX_BTN, LAUNCH_INSTALL_GROK_BTN], [false, false, false, false, false, false])
   for (const id of IDS) for (const installed of [true, false]) for (const status of [behind, { version_state: 'latest' }, undefined]) {
     assert.equal(installRowView({ toolId: id, installAvail: true, updateAvail: true, installed, status }), null, `${id} ${installed}`)
     assert.equal(installRowView({ enabled: false, toolId: id, installAvail: true, installed, status }), null)
@@ -54,7 +54,7 @@ test('#1548 ⑤、#6619 旗標開：Claude、Codex、Gemini、pi 沒裝＝進行
   }
   globalThis.__smokeLaunchInstallBtn = IDS
   try {
-    assert.deepEqual(IDS.filter(launchInstallOn), ['claude', 'codex', 'agy', 'pi', 'mcode'], 'Grok 沒有開關可以開')
+    assert.deepEqual(IDS.filter(launchInstallOn), IDS, '每一家都有開關')
     globalThis.__smokeLaunchInstallBtn = ['codex']
     assert.deepEqual(IDS.filter(launchInstallOn), ['codex'], '只開 Codex 就只有 Codex 有鈕')
     assert.deepEqual(IDS.filter(toolId => installRowView({ toolId, installAvail: true, installed: false })), ['codex'])
@@ -140,6 +140,17 @@ test('#1548 ⑤ 失敗（回 ok:false 或丟錯）：白話顯示、原文只進
   t.ask({ toolId: 'claude', kind: 'update' }); await t.confirm()
   assert.equal(t.state.ok, true)
   assert.match(JSON.stringify(calls.log), /recheck down/)
+})
+
+test('#9226 MiniMax 資料庫元件放不進去、剛裝的被移除：看得到原因，還有「進行安裝」可以按；安裝和更新都一樣', async () => {
+  const why = JSON.parse(rd('../shared/i18n/zh-Hant.json'))['npm.part_taken_back'].replace('{app}', 'MiniMax Code')
+  for (const kind of ['install', 'update']) {
+    const { t, calls } = make(() => ({ ok: false, message: why, opened_login: false }))
+    t.ask({ toolId: 'mcode', kind }); await t.confirm()
+    const v = installRowView({ enabled: true, toolId: 'mcode', installAvail: true, updateAvail: true, ui: t.state, installed: false, status: undefined })
+    assert.deepEqual([v.showButton, v.label, v.blocked, v.result.ok, calls.refresh], [true, '進行安裝', false, false, 1], kind)
+    assert.ok(v.result.text.includes(why), v.result.text)
+  }
 })
 
 test('#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、窄版按鈕靠右', () => {

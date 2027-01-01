@@ -5,7 +5,7 @@ import { loginLinkHost, plainHttpsHost } from '../notice/secret-ask.mjs'
 import { modernPageNames } from '../partner/partner-launch-ui.mjs'
 
 export const POLL_MS = 3000
-export const VENDORS = Object.freeze({ codex: 'Codex', minimax: 'MiniMax' })
+export const VENDORS = Object.freeze({ codex: 'Codex', grok: 'Grok', minimax: 'MiniMax' })
 export const VENDOR_HOSTS = Object.freeze({ claude: Object.freeze(['claude.ai', 'claude.com']), codex: Object.freeze(['auth.openai.com']), grok: Object.freeze(['accounts.x.ai']), minimax: Object.freeze(['account.minimax.cn', 'account.minimax.io']) })
 
 const REQUIRED_QUERY = Object.freeze({ claude: Object.freeze(['code_challenge']) })
