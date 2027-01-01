@@ -160,10 +160,10 @@ fn signed_out(stdout: &str, stderr: &str, log: &str) -> bool {
 
 fn judge(ran: Result<Output, Cut>, log: &str) -> Result<String, Failure> {
     let emails = log_emails(log);
-    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    let shown = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
     let (ok, stdout, stderr) = match &ran {
-        Ok(o) => (o.status.success(), text(&o.stdout), text(&o.stderr)),
-        Err(cut) => (false, text(&cut.stdout), text(&cut.stderr)),
+        Ok(o) => (o.status.success(), shown(&o.stdout), shown(&o.stderr)),
+        Err(cut) => (false, shown(&cut.stdout), shown(&cut.stderr)),
     };
     let answered = ok && agy_statusline(&stdout, "probe@agy.invalid").is_some();
     if !answered && emails.is_empty() && signed_out(&stdout, &stderr, log) {
