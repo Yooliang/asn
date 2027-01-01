@@ -169,9 +169,8 @@ impl Progress {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Quota {
     Known { five: f64, week: f64 },
-    /// 這個帳號的額度資料沒有 5 小時窗（用量回應裡 five_hour 是 null，見 `claude_quota::query_usage`），而且這份資料夠新：只看每週（#2409 第 2 步）
     WeeklyOnly { week: f64 },
-    /// 讀不到、過期、登入失效、這個視窗用自訂設定資料夾：一律當不確定
+    PaidByUse { usable: bool },
     Unknown,
 }
 
@@ -253,17 +252,13 @@ pub fn quota_with_reason(v: &Value, custom: Option<&str>, view_why: Option<&str>
     }
 }
 
-// ---------- 狀態機 ----------
 
-/// 沒自動交接的原因（通知信與畫面「請交接」用）
 #[derive(Clone, Debug, PartialEq)]
 pub enum Why {
-    /// 額度不夠：哪一個窗（"5 小時"／"每週"）剩幾 %
     Quota { which: &'static str, pct: u32, limit: u32 },
+    NoBalance,
     Unknown,
-    /// 設定沒勾
     Off,
-    /// 自動交接做了但沒成功（狀態用；寄信走 `MailKind::FailedRetry`）
     Failed,
 }
 
@@ -276,7 +271,7 @@ pub enum Hold {
 impl Hold {
     pub fn of(why: &Why) -> Option<Hold> {
         match why {
-            Why::Quota { .. } => Some(Hold::Quota),
+            Why::Quota { .. } | Why::NoBalance => Some(Hold::Quota),
             Why::Unknown => Some(Hold::Unknown),
             Why::Off | Why::Failed => None,
         }
@@ -391,6 +386,7 @@ pub fn judge(enabled: bool, quota: &Quota, quota_used_pct: u32) -> Result<Option
     let min_left = f64::from(100 - limit);
     match quota {
         Quota::Unknown => Err(Why::Unknown),
+        Quota::PaidByUse { usable } => usable.then_some(None).ok_or(Why::NoBalance),
         Quota::WeeklyOnly { week } => {
             if *week < min_left {
                 Err(Why::Quota { which: "每週", pct: pct(*week), limit })
@@ -708,14 +704,15 @@ pub fn row_json(sid: &str) -> Value {
     }
 }
 
-/// 交給後台 compact_notice 的欄位：(kind, reason, pct)
+pub const REMIND_NO_BALANCE: &str = "remind_no_balance";
+
 pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<u32>) {
     match k {
         MailKind::Auto { pct5 } => ("auto", None, *pct5),
         MailKind::Remind(Why::Quota { which, pct, .. }) => ("remind_quota", Some(which), Some(*pct)),
         MailKind::Remind(Why::Unknown) => ("remind_unknown", None, None),
+        MailKind::Remind(Why::NoBalance) => (REMIND_NO_BALANCE, None, None),
         MailKind::Remind(Why::Off) => ("remind_off", None, None),
-        // 舊橋寄的種類：新橋失敗改寄下面那一種（每一輪叫了沒成功寄一封），後台仍認得它
         MailKind::Remind(Why::Failed) => ("remind_failed", None, None),
         MailKind::FailedRetry => ("remind_failed_retry", None, None),
         MailKind::Unconfirmed => ("auto_noshow", None, None),
