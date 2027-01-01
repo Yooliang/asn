@@ -22,12 +22,13 @@ fn client(dir: &tempfile::TempDir, said: &Arc<Mutex<Vec<String>>>) -> AcpClient 
     .unwrap()
 }
 
-async fn stopped(words: &str, ready: impl Fn(&AcpClient) -> bool) -> (AcpClient, Arc<Mutex<Vec<String>>>, tempfile::TempDir) {
+async fn stopped(words: &str, ready: impl Fn(&AcpClient) -> bool) -> (Arc<AcpClient>, Arc<Mutex<Vec<String>>>, tempfile::TempDir) {
     let (dir, said) = (tempfile::tempdir().unwrap(), Arc::default());
-    let c = client(&dir, &said);
+    let c = Arc::new(client(&dir, &said));
+    let asked = c.clone();
     c.initialize().await.unwrap();
     let sid = c.new_session(&dir.path().display().to_string()).await.unwrap();
-    let turn = c.prompt(&sid, words, 60_000);
+    let turn = asked.prompt(&sid, words, 60_000);
     tokio::pin!(turn);
     while !ready(&c) {
         tokio::select! {
@@ -37,7 +38,7 @@ async fn stopped(words: &str, ready: impl Fn(&AcpClient) -> bool) -> (AcpClient,
     }
     c.cancel(&sid);
     assert_eq!(turn.await.unwrap().1.as_deref(), Some("cancelled"));
-    (c, said, dir)
+    (c.clone(), said, dir)
 }
 
 async fn soon(what: &str, f: impl Fn() -> bool) {
