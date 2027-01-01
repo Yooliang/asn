@@ -26,6 +26,7 @@ pub mod grok_busy;
 pub mod mail_notes;
 pub mod partner_queue;
 pub mod pi;
+#[path = "../../vendors/pi/pi_fail.rs"]
 pub(crate) mod pi_fail;
 pub mod pi_hold;
 pub mod pi_letters;
