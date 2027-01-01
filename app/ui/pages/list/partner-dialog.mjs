@@ -11,13 +11,13 @@ import {
   remoteModelRows, foregroundOnlyProfile
 } from '../../lib/partner/partner-launch-ui.mjs'
 import {
-  LAUNCH_MODEL_RULES, launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
+  LAUNCH_MODEL_RULES, launchModelView, ownProgramOf, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
 } from '../../lib/launch/remote-launch-models.mjs'
 import { launchModelChoices, rowsOffered, vendorRows } from '../../lib/launch/model-catalog.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piStandIn, piVendorState, providerAuth, providerStates } from '../../lib/launch/pi-models.mjs'
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remoteAutoRun } from '../../lib/mobile/mobile-launch.mjs'
-import { autoRunFor, noVendorNote, signedInByCli, vendorCards } from '../../lib/launch/auto-run.mjs'
+import { OWN_PROGRAM_VENDORS, autoRunFor, eitherRow, noVendorNote, ownToolId, signedInByCli, vendorCards } from '../../lib/launch/auto-run.mjs'
 import { PENDING_TEXT } from '../../lib/launch/remote-models.mjs'
 import { VENDOR_INSTALL_TEXT, VENDOR_LOGIN_TEXT, createVendorLogin } from '../../lib/launch/vendor-login.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
@@ -62,7 +62,8 @@ const piOnlyRows = computed(() => (PI_VIA_READY && partnerDlg.node === info.node
   ? PI_ONLY_VENDORS.map(v => {
     const piHere = cliInstalled(cliTools.value, 'pi')
     const s = piVendorState(v.id, piInfo.models, piInfo.providers, { known: piInfo.done && piHere })
-    return { ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: piHere && !s.missing, channels: PI_ONLY_CHANNELS, piLoggedOut: s.loggedOut, piLacks: s.missing }
+    return eitherRow({ ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: piHere && !s.missing, channels: PI_ONLY_CHANNELS, piLoggedOut: s.loggedOut, piLacks: s.missing },
+      { piInstalled: piHere, piLoggedIn: !s.loggedOut && !s.missing, ownInstalled: cliInstalled(cliTools.value, ownToolId(v.id)), ownLogin: cliStatus.value?.[ownToolId(v.id)]?.login })
   })
   : []))
 const localAutoRun = row => {
@@ -120,8 +121,9 @@ export const vendorModelShown = m => vendorPicked(m) && (dlgPiPick.value || laun
 export const vendorModelLabel = m => t('launch.provider_models', { label: m.label })
 export const partnerCanRun = computed(() => dlgAuto.value.ok && dlgPicked.value?.disabled !== true && !vendorLogin.state.id)
 const vendorOf = id => dlgVendors.value.find(m => m.id === id)
-const vendorHere = t => (t.viaPi && t.local ? cliInstalled(cliTools.value, 'pi') : vendorOf(t.id)?.installed === true)
+const vendorHere = t => (t.viaPi && t.local && cliInstalled(cliTools.value, 'pi')) || vendorOf(t.id)?.installed === true
 export const vendorLoginPorts = { account: async () => {}, accountIn: () => false }
+const ownProgram = t => !t.viaPi && OWN_PROGRAM_VENDORS.includes(t.id)
 export const vendorLogin = createVendorLogin({
   reactive,
   open: tool => cliLoginApi.login(tool),
@@ -131,11 +133,13 @@ export const vendorLogin = createVendorLogin({
       if (!vendorHere(t)) return
     }
     if (t.viaPi) { if (t.local) await loadPiInfo(true); else if (!t.install) await refreshLaunchers() }
+    else if (ownProgram(t) && !t.local) await refreshLaunchers()
     else await (t.local && t.id !== 'grok' ? refreshCliStatus(false) : vendorLoginPorts.account(t))
   },
   isIn: t => (t.install ? vendorHere(t) : t.viaPi
     ? (t.local ? piChoiceFor(t.id, piInfo.models, piInfo.providers) : launchPiChoice({ id: t.id }, remoteLaunchers.value[t.node])).ok
-    : t.local && t.id !== 'grok' ? signedInByCli(cliStatus.value[t.id]) : vendorLoginPorts.accountIn(t)),
+    : ownProgram(t) && !t.local ? ownProgramOf(remoteLaunchers.value[t.node], t.id).login === 'in'
+    : t.local && t.id !== 'grok' ? signedInByCli(cliStatus.value[ownToolId(t.id)]) : vendorLoginPorts.accountIn(t)),
   onDone: async t => {
     await nextTick()
     if (!partnerDlg.open || partnerDlg.node !== t.node) return
