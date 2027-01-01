@@ -16,20 +16,20 @@ const send = (launcher, card) => {
   return buildLaunchRequest({ ...form, profile: card.profileId }, { run: auto.run, row: card, launcher })
 }
 
-test('#1918 MiniMax 自己的程式和經 pi 的代號不能一樣：一樣的話畫面分不出按了哪一張，經 pi 開的會漏帶模型', () => {
+test('#1918 自己的程式和 pi 都在：只有一張 MiniMax，經 pi 開，帶著提供者和模型', () => {
   const both = { profiles: [pi, own], pi_models: models }
   const shown = cards(both)
-  assert.deepEqual(shown.map(c => c.id).sort(), ['mcode', 'minimax'])
-  const byId = id => shown.find(c => c.id === id)
-  assert.deepEqual(send(both, byId('mcode')), { node: 'PC', name: '小迷', cwd: 'D:/work', first_message: null, profile: 'mcode' })
-  assert.deepEqual(send(both, byId('minimax')), { node: 'PC', name: '小迷', cwd: 'D:/work', first_message: null, profile: 'pi', pi_provider: 'minimax', pi_model: 'MiniMax-M3.1' })
+  assert.deepEqual(shown.map(c => c.id), ['minimax'])
+  assert.deepEqual(send(both, shown[0]), { node: 'PC', name: '小迷', cwd: 'D:/work', first_message: null, profile: 'pi', pi_provider: 'minimax', pi_model: 'MiniMax-M3.1' })
 })
 
-test('#1918 只裝 mcode：自己的那張開得了，經 pi 的那張照舊寫尚未安裝；只有 pi 的電腦跟原本一樣', () => {
+test('#1918 只裝 mcode：一張，開它自己的程式；只有 pi：一張，照舊經 pi', () => {
   const only = cards({ profiles: [own] })
-  assert.deepEqual(only.map(c => [c.id, c.disabled, c.badge.kind]), [['mcode', false, ''], ['minimax', true, 'missing']])
-  assert.equal(send({ profiles: [own] }, only[0]).profile, 'mcode')
-  assert.deepEqual(cards({ profiles: [pi], pi_models: models }).map(c => c.id), ['minimax'])
+  assert.deepEqual(only.map(c => [c.id, c.disabled]), [['minimax', false]])
+  assert.deepEqual(send({ profiles: [own] }, only[0]), { node: 'PC', name: '小迷', cwd: 'D:/work', first_message: null, profile: 'mcode' })
+  const viaPi = { profiles: [pi], pi_models: models }
+  assert.deepEqual(cards(viaPi).map(c => c.id), ['minimax'])
+  assert.equal(send(viaPi, cards(viaPi)[0]).profile, 'pi')
 })
 
 test('#1918 設備頁：裝了 mcode 的電腦寫 MiniMax，不另外多一家看不懂的', () => {

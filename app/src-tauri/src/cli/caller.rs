@@ -249,8 +249,9 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
             Some(n) => n,
             None => identity(env, false)?.node,
         };
-        let partner_id = crate::inbox_mode::own_partner(&crate::inbox_mode::inbox_dir(&env.person_home("inbox")));
-        return Ok(Caller { pid: env.self_pid, name, partner_id, is_background: false });
+        let dir = crate::inbox_mode::inbox_dir(&env.person_home("inbox"));
+        let partner_id = crate::inbox_mode::own_partner(&dir);
+        return Ok(Caller { pid: env.self_pid, name: crate::inbox_mode::ops::name_here(&dir, &name), partner_id, is_background: false });
     }
     let why = ev.table_error.map(|e| format!("；讀行程表失敗：{e}")).unwrap_or_default();
     let look = env.prefix("send").unwrap_or_else(|| "asn send".into());
@@ -390,7 +391,6 @@ pub fn whoami(env: &Env, io: &mut super::Io) {
         Some(c) => format!("pid={} name={}", c.pid, if c.name.is_empty() { "(無名)" } else { &c.name }),
         None => "無".into(),
     };
-    // 判定行的格式是代貼端解析的契約（release/post_pending_rules.mjs），夥伴代號另起一行，不接在判定行後面
     let id_line = |c: &Option<Caller>| c.as_ref().and_then(|c| c.partner_id.as_ref()).map(|id| format!("  （夥伴代號：{id}）"));
     io.outln(&format!("判定（行程鏈）：{}", show(&ev.via_chain)));
     if let Some(l) = id_line(&ev.via_chain) {
@@ -414,4 +414,11 @@ pub fn whoami(env: &Env, io: &mut super::Io) {
         Ok(i) => io.outln(&format!("機器節點判定：{}", i.node)),
         Err(e) => io.outln(&format!("機器節點判定失敗：{}", e.msg)),
     }
+}
+
+pub fn whoami_json(env: &Env, io: &mut super::Io, sender: &dyn Fn() -> R<Caller>) -> R<()> {
+    let me = sender()?;
+    let node = identity(env, false)?.node;
+    io.outln(&serde_json::json!({ "node": node, "window": me.name, "key": format!("{node}~{}", me.name), "partner_id": me.partner_id }).to_string());
+    Ok(())
 }

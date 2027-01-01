@@ -10,20 +10,26 @@ export function createFarDoing({ who, ask, onRuns, onCut, setTimer = (fn, ms) =>
   let waiting = null
   let unanswered = 0
   let known = false
+  let answered = false
 
   const quiet = () => { clearTimer(next); clearTimer(waiting); next = waiting = null }
-  const heard = () => { clearTimer(waiting); waiting = null; unanswered = 0; known = true; onCut(false) }
+  const askAgain = (fresh, ms) => { clearTimer(next); next = setTimer(() => { void poll(fresh) }, ms) }
+  const heard = () => {
+    if (unanswered >= UNANSWERED_MAX && next !== null) askAgain(false, ASK_MS)
+    clearTimer(waiting); waiting = null; unanswered = 0; known = answered = true; onCut(false)
+  }
   const missed = () => { waiting = null; unanswered += 1; if (known) onCut(true) }
 
   async function poll(fresh) {
     quiet()
     const mine = ++turn
     let reached = false
+    answered = false
     try { reached = (await ask({ ...who, fresh }))?.reached === true } catch (e) { log('[ASN]', 'partner steps on another device not reachable:', String(e?.message ?? e)) }
     if (!on || mine !== turn) return
     if (!reached) onCut(true)
-    else if (waiting === null) waiting = setTimer(missed, ANSWER_MS)
-    next = setTimer(() => { void poll(!reached) }, unanswered >= UNANSWERED_MAX ? ASK_SLOW_MS : ASK_MS)
+    else if (!answered) waiting = setTimer(missed, ANSWER_MS)
+    askAgain(!reached, unanswered >= UNANSWERED_MAX ? ASK_SLOW_MS : ASK_MS)
   }
 
   return {

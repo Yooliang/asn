@@ -1,0 +1,36 @@
+  │ › Added dual-watermark (schemaversion and mincompatibleversion) compatibility checks for bunny.sqlite so additi… │
+  │ › Blocked background task-delivery wakeups and retries against individually disabled BYOK custom models or mode… │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+   › SLOW 慢慢回
+
+
+  ● 開始
+
+  ● 開始
+
+
+   › CALL ask_user {"steps":[{"question":"要部署到哪裡？","options":[{"label":"測試站"},{"label":"正式站"},{"label":"
+     先不要"}]}]}END
+
+
+  ✓ Question dismissed
+
+
+   › CALL ask_user {"steps":[{"question":"要哪些？","multiSelect":true,"options":[{"label":"甲"},{"label":"乙
+     "}]},{"question":"何時？","options":[{"label":"今天"},{"label":"明天"}]}]}END
+
+
+
+  ╭─ Ask ───────────────────────────────────────────────────────────────────────────────────────────── 0/2 answered ─╮
+  │  ● Question 1       ○ Question 2                                                                                 │
+  │ 要哪些？                                                                                                         │
+  │                                                                                                                  │
+  │ → ○ 1  甲                                                                                                        │
+  │   ○ 2  乙                                                                                                        │
+  │     o  Other…                                                                                                    │
+  ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ ↑↓ move · Space toggle · Enter next · Tab/←/→ questions · Esc cancel                                             │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  /tmp/mcode94/wk │ ◇ SLOW 慢慢回 │ Auto │ ✦ fake-1 · Thinking On │ Context 100% left

@@ -126,3 +126,14 @@ fn 啟用後能回報自己的狀態_代號從收件匣讀_沒啟用照舊拒絕
         assert_eq!(b.of("partner_status").last().unwrap().json(), json!({"partner_id": me, "text": text}));
     }
 }
+
+#[test]
+fn _9236_主人在_asn_改過名字_寄信就用新名字() {
+    let b = backend(200);
+    let f = headless(&b.url(), true, Some("T-收件匣"));
+    let dir = crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("name.json"), r#"{"configured":"T-收件匣","name":"小雨"}"#).unwrap();
+    assert_eq!(go(&f.env, &["send", "--to", "PC1", "--body", "早安", "--no-reply"], "").0, 0);
+    assert_eq!(b.of("send")[0].json()["from_agent"], "小雨");
+}
