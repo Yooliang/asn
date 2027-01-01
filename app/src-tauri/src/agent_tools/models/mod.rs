@@ -26,6 +26,7 @@ mod run;
 pub use redact::{mask_reason, mask_text};
 pub use crate::model_id::{valid_model_id, MODEL_ID_PATTERN};
 pub use parse::{grok_help_has, parse_agy, parse_codex, parse_pi, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
+pub(crate) use parse::{push_unique, strip_bom};
 pub use run::{run, run_blocking, run_with_input, RunFail, Spawn};
 
 use crate::vendor_adapter::{ModelList, VendorAdapter};
@@ -186,7 +187,7 @@ impl VendorModels {
             Vendor::Claude => return claude_unsupported(),
             Vendor::Pi => parse_pi(text),
             Vendor::Gemini => parse_agy(text),
-            Vendor::Muse => parse::parse_muse(text),
+            Vendor::Muse => crate::muse_models::parse_muse(text),
             Vendor::Codex => match parse_codex(text) {
                 Ok(l) => l,
                 Err(e) => return Self::error(v, Code::ParseFailed, e),

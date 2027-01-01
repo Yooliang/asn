@@ -5,6 +5,10 @@
       "count": 1,
       "why": "把字交給程式的標準輸入：程式沒讀完就結束時會寫不進去，成不成功看它的結束代碼"
     },
+    "app/src-tauri/src/bridge/engines/acp/hand.rs": {
+      "count": 3,
+      "why": "從 acp.rs 原樣搬來（#9358 拆檔讓 acp.rs 不超過八百行）：三處都是寄出畫面事件通知的結果，acp.rs 那邊同數減少，總數沒增加"
+    },
     "app/src-tauri/src/media/stt/unpack.rs": {
       "count": 4,
       "why": "從 stt.rs 搬來：清掉自己的暫存資料夾與舊的引擎資料夾，本來就可能不存在；真的清不掉，接著的建立或改名會失敗並回報"
@@ -31,7 +35,6 @@
     "app/src-tauri/src/accounts/auth/token_store.rs": 1,
     "app/src-tauri/src/accounts/auth_notice.rs": 3,
     "app/src-tauri/src/agent_setup/agy_install.rs": 4,
-    "app/src-tauri/src/agent_setup/codex_install.rs": 3,
     "app/src-tauri/src/agent_setup/proc.rs": 10,
     "app/src-tauri/src/agent_setup/verified_install.rs": 5,
     "app/src-tauri/src/agent_tools/models/run.rs": 3,
@@ -48,7 +51,7 @@
     "app/src-tauri/src/bridge/core/short_fwd.rs": 1,
     "app/src-tauri/src/bridge/core/state_files.rs": 1,
     "app/src-tauri/src/bridge/core/upstream_retry.rs": 2,
-    "app/src-tauri/src/bridge/engines/acp.rs": 5,
+    "app/src-tauri/src/bridge/engines/acp.rs": 2,
     "app/src-tauri/src/bridge/engines/acp/roster.rs": 1,
     "app/src-tauri/src/bridge/engines/acp_admin.rs": 2,
     "app/src-tauri/src/bridge/engines/acp_agy.rs": 1,
@@ -170,6 +173,7 @@
     "app/src-tauri/src/vendors/claude/claude_extra.rs": 3,
     "app/src-tauri/src/vendors/claude/claude_login.rs": 1,
     "app/src-tauri/src/vendors/claude/claude_mod.rs": 3,
+    "app/src-tauri/src/vendors/codex/codex_install.rs": 3,
     "app/src-tauri/src/vendors/gemini/gemini_quota.rs": 1,
     "app/src-tauri/src/vendors/gemini/gemini_quota/seen.rs": 2,
     "app/src-tauri/src/view/term_remote.rs": 13,

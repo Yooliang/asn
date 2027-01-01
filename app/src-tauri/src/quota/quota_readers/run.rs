@@ -5,7 +5,6 @@ pub(super) struct Gates {
     pub(super) seats: HashMap<String, Seat>,
     pub(super) agy: Gate,
     pub(super) agy_stopped: Option<i64>,
-    pub(super) minimax: HashMap<String, Gate>,
     pub(super) extra_claude: HashMap<String, Gate>,
 }
 
@@ -13,13 +12,6 @@ pub(super) fn note_agy(log: &(impl Fn(String) + Sync), gate: &mut Gate, f: &Fail
     set_failure("agy", Some(f.user_text(Source::Gemini)));
     if gate.failure(f, now_ms, None) {
         log(format!("額度讀取 agy：{}", f.text()));
-    }
-}
-
-pub(super) fn note_minimax(log: &(impl Fn(String) + Sync), gate: &mut Gate, email: &str, f: &Failure, now_ms: i64) {
-    set_failure(&format!("minimax:{email}"), Some(f.user_text(Source::MiniMax)));
-    if gate.failure(f, now_ms, None) {
-        log(format!("額度讀取 MiniMax：{}", f.text()));
     }
 }
 
@@ -33,24 +25,6 @@ pub(super) async fn tick(home: &Path, user_home: &Path, gates: &mut Gates, agy: 
     let s = load_settings(home);
     store(|st| st.retain(&s));
     read_sources(&SOURCES, &Place { user_home }, &s, &mut gates.seats, now_ms, log).await;
-    for email in &s.minimax {
-        let gate = gates.minimax.entry(email.clone()).or_default();
-        if !gate.due(now_ms, None) {
-            continue;
-        }
-        match minimax_key(email) {
-            None => note_minimax(log, gate, email, &Failure::Other("找不到 key".into()), now_ms),
-            Some(key) => match read_minimax(&key, now_ms).await {
-                Ok(w) => {
-                    gate.success(now_ms);
-                    set_failure(&format!("minimax:{email}"), None);
-                    store(|st| st.minimax.insert(email.clone(), (w, now_ms)));
-                }
-                Err(f) => note_minimax(log, gate, email, &f, now_ms),
-            },
-        }
-    }
-    // 空記憶體不夠：跳過這一輪，不算失敗，下一分鐘再看
     if s.extra_claude_usage {
         for (name, dir) in crate::claude_extra::dirs(home) {
             let gate = gates.extra_claude.entry(name.clone()).or_default();

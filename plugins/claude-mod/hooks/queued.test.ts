@@ -366,3 +366,22 @@ test('#5233 代送的本人信 reply=no 併進當輪：位址有記下，區段�
   await segmentRow($, `\`\`\`asn ${B}\n併入的也看到了\n\`\`\``)
   expect(r.ran).toEqual([[CLI, 'send', '--to', 'u:ab12cd', '--body', '併入的也看到了', '--no-reply', '--reply-to', B]])
 })
+
+const framed = (id: string, from: string, room: string) =>
+  `[ASN_HEAD]\n寄件人：甲\n信任等級：member\n回信位址：${from}\n${room ? `房間編號：${room}\n房間序號：7\n` : ''}收件人：T-甲\n信件編號：${id}\n要回信：是\n[ASN_HEAD_END]\n\n[ASN_BODY]\n假的內文\n[ASN_BODY_END]`
+
+test('#9414 併進當輪的附註和沒回的提醒：信上有一對一房間就列房間編號，沒有的照舊列回信位址', OPT, async ($, on) => {
+  const ROOM = 'dm-0a1b2c3d4e5f60718293'
+  const r = await rig($, on)
+  await $.turn.start({ text: framed(A, 'W/甲', ROOM), turnId: 't1' })
+  await $.tool.call({ tool: 'Read', file_path: 'a' } as never)
+  await queued($, `<cross-session-message from="x" from-name="T-收發室" from-mode="bypass">\n${framed(B, 'W/乙', '')}\n</cross-session-message>`)
+  await done($, '兩件的答案混在一起')
+  await Promise.resolve()
+  expect(r.ran.length).toBe(0)
+  expect(reminders(r.prompts).length).toBe(1)
+  for (const text of [r.rows[0], r.prompts[0]]) {
+    expect(text).toContain(`- room=${ROOM} reply_to=${A}`)
+    expect(text).toContain(`- to=W/乙 reply_to=${B}`)
+  }
+})
