@@ -38,7 +38,7 @@ struct Shared {
 
 pub fn session_models(r: &Value) -> Option<(Vec<String>, Option<String>)> {
     let m = r.get("models")?;
-    let list = m.get("availableModels").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("modelId").and_then(Value::as_str)).filter(|x| super::acp_models::valid_model(x)).map(String::from).collect();
+    let list = m.get("availableModels").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("modelId").and_then(Value::as_str)).filter(|x| !x.contains('/') && crate::model_id::valid_model_id(x)).map(String::from).collect();
     Some((list, m.get("currentModelId").and_then(Value::as_str).map(String::from)))
 }
 
@@ -684,7 +684,7 @@ impl Engine for AcpEngine {
     }
 
     fn acp_admin(&self) -> Option<Arc<dyn super::acp_admin::AcpAdmin>> {
-        let (store_cell, queue_env) = (self.store.clone(), self.queue_env.clone());
+        let store_cell = self.store.clone();
         let (ctx, approvals, make_driver) = (self.ctx.clone(), self.approvals.clone(), self.make_driver.clone());
         let adopt: super::acp_admin::AdoptSource = Arc::new(move || {
             let store = store_cell.lock().unwrap().clone()?;
@@ -695,16 +695,6 @@ impl Engine for AcpEngine {
                     move |cfg| make_worker_with(&ctx, &approvals, &make_driver, cfg, store.clone(), false)
                 }),
                 store,
-                file: ctx.work_dir.join(ADOPTED_FILE),
-                events: ctx.events.clone(),
-                wait_ms: super::acp_admin::ADOPT_WAIT_MS,
-                base: {
-                    let (env, work_dir) = (queue_env.lock().unwrap().clone(), ctx.work_dir.clone());
-                    Arc::new(move |cwd: &str| {
-                        let req = super::partner_queue::Req { profile: "grok".into(), name: super::grok_adopt::worker_name(cwd, ""), cwd: cwd.to_string(), model: None, here: false };
-                        super::partner_queue::build_cfg(&*env, &req, &work_dir).map_err(|e| format!("這台電腦沒有現成的 Grok 內建通道工作者，改用「開新夥伴」的 grok 設定也開不起來：{e}"))
-                    })
-                },
             })
         });
         let wd = &self.ctx.work_dir;

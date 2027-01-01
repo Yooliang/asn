@@ -6,12 +6,9 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// 查到的最新版記這麼久（只在使用者按「重新檢查」時略過）
 pub const LATEST_TTL: Duration = Duration::from_secs(6 * 3600);
-/// 查失敗的結果只記這麼短（退避：不讓每次開設定頁都重打一次壞掉的網址；「重新檢查」一樣略過）
 pub const LATEST_FAIL_TTL: Duration = Duration::from_secs(60);
-/// 問登入狀態最多等這麼久
-const LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ToolStatusRow {
@@ -339,6 +336,17 @@ mod tests {
         assert_eq!(latest_for(&cache, "grok", t, false, &f), None);
         assert_eq!(f.log.borrow().len(), before);
         assert!(f.log.borrow().iter().all(|u| u == CLAUDE_URL || u == CODEX_URL), "{:?}", f.log.borrow());
+    }
+
+    #[test]
+    fn _1918_從_npm_裝的都會去問有沒有新版_grok_問它自己() {
+        let ours: Vec<_> = crate::agent_tools::catalog::tools().iter().filter(|d| crate::agent_setup::npm_install::of(&d.id).is_some() && d.id != "grok").collect();
+        assert!(ours.iter().any(|d| d.id == "pi"));
+        for d in ours {
+            let f = fake(Ok("2.0.31"), Ok(codex_body("rust-v0.48.0")));
+            latest_for(&LatestCache::default(), &d.id, Instant::now(), false, &f);
+            assert!(!f.log.borrow().is_empty(), "{} 沒去問", d.id);
+        }
     }
 
     #[test]

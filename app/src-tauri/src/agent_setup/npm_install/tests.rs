@@ -7,25 +7,29 @@ use std::io::Write;
 
 const PI: &str = "@earendil-works/pi-coding-agent";
 const MCODE: &str = "@minimax-ai/code";
+const GROK: &str = "@xai-official/grok";
 
-struct Npm {
+pub struct Npm {
     latest: Value,
     file: Vec<u8>,
 }
 
 impl Npm {
-    fn real() -> Self {
+    pub fn real() -> Self {
         Npm { latest: serde_json::from_str(include_str!("npm-latest.json")).unwrap(), file: b"not the real file".to_vec() }
     }
-    fn change(mut self, at: &str, to: Value) -> Self {
-        *self.latest[PI].pointer_mut(at).unwrap() = to;
+    fn change(self, at: &str, to: Value) -> Self {
+        self.change_in(PI, at, to)
+    }
+    pub fn change_in(mut self, which: &str, at: &str, to: Value) -> Self {
+        *self.latest[which].pointer_mut(at).unwrap() = to;
         self
     }
 }
 
 impl Fetch for Npm {
     fn get_text(&self, url: &str, _max: u64) -> Result<String, String> {
-        let package = url.strip_prefix("https://registry.npmjs.org/").and_then(|u| u.strip_suffix("/latest")).ok_or("別的網址")?;
+        let package = url.strip_prefix("https://registry.npmjs.org/").map(|u| u.strip_suffix("/latest").unwrap_or(u)).ok_or("別的網址")?;
         self.latest.get(package).map(Value::to_string).ok_or_else(|| "官方下載網站回 404".into())
     }
     fn download(&self, url: &str, out: &mut dyn Write, _max: u64) -> Result<u64, String> {
@@ -94,14 +98,14 @@ fn whole(fetch: &Npm, pc: &Pc) -> (Result<String, Fail>, Record) {
     let work = tempfile::tempdir().unwrap();
     let tool = Tool { label: "pi", binary: "pi", npm: of("pi").unwrap() };
     let out = with_record(&tool, |rec| install(&tool, fetch, pc, work.path(), rec));
-    assert_eq!(std::fs::read_dir(work.path()).unwrap().count(), 0, "沒裝成也不留下載的檔案");
+    assert_eq!(std::fs::read_dir(work.path().join("downloads")).map_or(0, Iterator::count), 0, "沒裝成也不留下載的檔案");
     out
 }
 
 #[test]
-fn _1918_只收這兩家_npm_真的登記資料簽章核對得過() {
+fn _1918_只收這三家_npm_真的登記資料簽章核對得過() {
     let names: Vec<_> = TOOLS.iter().map(|t| (t.tool, t.package)).collect();
-    assert_eq!(names, [("pi", PI), ("mcode", MCODE)], "要多收一家，先改 CLI-INSTALL-933.md 第 1.1 節");
+    assert_eq!(names, [("pi", PI), ("mcode", MCODE), ("grok", GROK)], "要多收一家，先改 CLI-INSTALL-933.md 第 1.1 節");
     let r = signed::latest(&Npm::real(), PI).unwrap();
     assert_eq!((r.version.as_str(), r.node.as_str(), r.url.as_str()), ("1.12.0", ">=22.19.0", "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.12.0.tgz"));
     assert_eq!(r.sum.len(), 128);
@@ -254,7 +258,14 @@ fn _1918_真的用_npm_裝() {
     let work = tempfile::tempdir().unwrap();
     for t in TOOLS {
         let tool = Tool { label: t.tool, binary: t.tool, npm: t };
-        let (r, rec) = with_record(&tool, |rec| install(&tool, &Curl, &here, work.path(), rec));
+        let (r, rec) = with_record(&tool, |rec| {
+            let ask = |exe: &Path| run(exe, &["--version"], ASK_TIMEOUT);
+            if t.own.is_some() { grok_install::install(&tool, &Curl, &grok_install::build().unwrap(), &work.path().join("bin"), work.path(), &ask, rec) } else { install(&tool, &Curl, &here, work.path(), rec) }
+        });
         println!("{r:?}\n{}", rec.line());
+        let exe = kept::unchanged(work.path(), t.tool).expect("剛裝好的那一份對得上");
+        if t.tool == "mcode" {
+            println!("{:?}", crate::agent_setup::device_login::minimax_for_real(&exe));
+        }
     }
 }

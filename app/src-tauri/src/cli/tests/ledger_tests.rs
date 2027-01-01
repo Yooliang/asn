@@ -50,6 +50,30 @@ fn _5162_列出_領_標做完_一行一筆() {
 }
 
 #[test]
+fn _9240_沒有視窗的收件匣節點_啟用後能領信_標做完_說做不成_沒啟用照舊拒絕() {
+    let mut f = desk(&format!("p:{ME}"));
+    f.env.procs = Arc::new(|| Ok([(SELF_PID, (1u32, "asn-cli".to_string()))].into_iter().collect()));
+    f.env.inbox_name = Some("T-收件匣".into());
+    let dir = crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"));
+    crate::inbox_mode::ensure_dir(&dir).unwrap();
+    std::fs::write(dir.join("partner-directory.json"), json!({ "version": 1, "partners": {}, "sessions": {}, "workers": [{ "engine": "inbox", "worker_id": "asn-inbox", "partner_id": ME }] }).to_string()).unwrap();
+    let (c, _, err) = go(&f.env, &["ledger", "claim", "--room", ROOM, "--by", "a"], "");
+    assert_eq!((c, err.contains("找不到呼叫者所屬的 Claude 視窗")), (2, true), "{err}");
+    f.env.unattended = true;
+    let run = |args: &[&str]| {
+        let (c, out, err) = go(&f.env, args, "");
+        assert_eq!(c, 0, "{args:?} {err}");
+        lines(&out)
+    };
+    assert_eq!(run(&["ledger", "list"])[0]["room"], ROOM);
+    assert_eq!(run(&["ledger", "claim", "--room", ROOM, "--by", "a"])[0]["claimed"], json!([1, 2]));
+    assert_eq!(run(&["ledger", "done", "--room", ROOM, "--by", "a", "--seq", "1"])[0]["acked_seq"], 1);
+    run(&["ledger", "fail", "--room", ROOM, "--by", "a", "--seq", "2", "--why", "做到一半被切斷", "--soon"]);
+    let again = run(&["ledger", "claim", "--room", ROOM, "--by", "b"]);
+    assert_eq!((&again[0]["claimed"], again.last().unwrap()["kind"].as_str()), (&json!([2]), Some("again")), "{again:?}");
+}
+
+#[test]
 fn _9240_第四次說做不成就不再重試_告訴寄件人一次() {
     let b = Fake::start(|_, _| Resp::ok(json!({ "ok": true, "notify": "sent" })));
     let f = desk_at(&b.url(), &format!("p:{ME}"));

@@ -93,8 +93,7 @@ export function piModelWire(input) {
   const w = m.provider ? `${m.provider}[${m.model}]` : m.model
   return w.length <= 100 ? w : ''
 }
-export const ACP_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
-export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high（只能用英數與 . _ -，最多 60 字）'
+export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high（只能用英數與 . _ : / @ + [ ] -，最多 100 字）'
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 99 字）'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
 export const LOST_TEXT = '沒有查到結果，請查看名單確認'
@@ -494,6 +493,11 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
         const lost = Array.isArray(row.result.dropped_args) ? row.result.dropped_args.filter(x => typeof x === 'string') : []
         v.text = `已接手，用同一段對話開了新的 pi${who ? `「${who}」` : ''}${lost.length ? `，有 ${lost.length} 個啟動參數沒帶過來` : ''}`
         v.log = [`接手 pi：原本的 pi 已關閉${row.result.kept_terminal === false ? '' : '（終端機留著）'}，用同一段對話開了由 ASN 管理的 pi${who ? `「${who}」` : ''}${lost.length ? `；沒帶過來的參數：${lost.join(' ')}` : ''}`]
+        return v
+      }
+      if (op === 'handover' && row.result?.kind === 'grok_term') {
+        const term = typeof row.result.name === 'string' ? short(row.result.name, 60) : 'grok'
+        v.text = t('partner.adopt_term_done', { term })
         return v
       }
       if (op === 'handover' && row.result?.kind === 'adopt') {

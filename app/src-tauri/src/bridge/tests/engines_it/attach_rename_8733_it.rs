@@ -177,11 +177,9 @@ async fn _8733_背景夥伴下載附件時被移除_退回說原因() {
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
-    let name = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap()["name"].as_str().unwrap().to_string();
-    wait_pid(&admin, &name, |_| true).await;
+    let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     h.set.refresh_all().await;
     h.core.on_engine_event(EngineEvent::RosterRefreshed, now()).await;
     let slow = Download::slow(&h);

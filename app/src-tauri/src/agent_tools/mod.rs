@@ -1,5 +1,5 @@
 mod acp_login;
-pub use acp_login::{mcode_login_told, muse_login_told};
+pub use acp_login::{mcode_logged_in, mcode_login_told, muse_login_told};
 mod catalog;
 mod detect;
 
@@ -35,7 +35,7 @@ fn row(def: &catalog::ToolDef) -> ToolDetectRow {
     let binary_found = binary_on_path(&def.binary);
     let install_available = match def.install {
         InstallKind::Verified => cfg!(windows),
-        InstallKind::Npm => crate::agent_setup::npm_install::ready(),
+        InstallKind::Npm => crate::agent_setup::npm_install::ready(&def.id),
         InstallKind::Manual => false,
     };
     let login_available = binary_found && !def.login_argv.is_empty();
@@ -176,9 +176,9 @@ mod tests {
     }
 
     #[test]
-    fn 能安裝的只有_windows_上的_claude_codex_agy_和有_npm_時的_pi_mcode() {
+    fn 能安裝的只有_windows_上的_claude_codex_agy_和核對得到_npm_簽章的() {
         for def in tools() {
-            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str()) || ["pi", "mcode"].contains(&def.id.as_str()) && crate::agent_setup::npm_install::ready();
+            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str()) || ["pi", "mcode", "grok"].contains(&def.id.as_str()) && crate::agent_setup::npm_install::ready(&def.id);
             assert_eq!(row(def).install_available, want, "{}", def.id);
         }
     }

@@ -505,6 +505,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), Arc::new(|| false));
         let restart = agent.restart.clone();
         let presence = spawn_presence(&relay, agent, &work_dir);
+        let quota = crate::muse_quota::start(&cfg.engine, &cfg.dir, &relay.node, log.clone());
         let main = crate::rt::spawn(crate::inbox_mode::run_loop(relay.clone(), store, cfg, log.clone(), wake, shutdown.clone()));
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone(), work_dir.clone(), crate::headless_acct::Setup::ListenOnly));
         let key = crate::key_bind::spawn_publish(&relay, &work_dir);
@@ -516,6 +517,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         key.abort();
         presence.abort();
         [bell, link].into_iter().flatten().for_each(|task| task.abort());
+        quota.into_iter().for_each(|task| task.abort());
         lock.release();
         code
     })
@@ -750,7 +752,7 @@ mod tests {
             "presence.rs", "input_consent.rs", "lib.rs", "main.rs", "rt.rs", "headless.rs", "account.rs", "ads.rs", "tray.rs", "updater.rs", "wins.rs", "shot.rs", "tts.rs", "stt.rs", "usage.rs", "cloud_invite.rs", "android.rs",
             "claude_mod.rs", "claude_accounts.rs", "codex_accounts.rs", "dialog.rs", "desktop.rs", "tests.rs", "claude_auth.rs", "projects.rs", "web_idle.rs", "account_security.rs",
             "relaunch.rs", "fp_show.rs", "account_switch.rs", "account_logout.rs", "guard.rs",
-            "ask_local.rs", "webview_watch.rs", "ui_scale_cmds.rs", "fixed.rs", "desk_note.rs", "fit_screen.rs", "codex_library.rs",
+            "ask_local.rs", "webview_watch.rs", "ui_scale_cmds.rs", "fixed.rs", "desk_note.rs", "fit_screen.rs", "quota_desk.rs", "codex_library.rs",
         ];
         fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
             for e in std::fs::read_dir(dir).unwrap().flatten() {

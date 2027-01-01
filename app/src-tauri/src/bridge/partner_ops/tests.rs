@@ -89,8 +89,7 @@ impl Os for FakeOs {
 }
 
 struct FakeEnv {
-    os: Arc<FakeOs>,
-    /// 前 N 次問「允許遠端管理嗎」回 true，之後回 false
+    os: Arc<FakeOs>, grok_term: grok_adopt_close_6512::FakeTerm,
     allow_first: AtomicUsize,
     asked: AtomicUsize,
     launched: Mutex<Vec<(String, PathBuf, Vec<String>)>>,
@@ -189,6 +188,8 @@ impl OpsEnv for FakeEnv {
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         self.cfg.lock().unwrap().clone()
     }
+    fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> { self.grok_term.ready() }
+    fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> { self.grok_term.open(cwd, session_id, titles) }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         self.told.lock().unwrap().push((to.to_string(), text.to_string()));
         *self.terminated_at_tell.lock().unwrap() = Some(self.os.terminated.lock().unwrap().len());
@@ -205,7 +206,7 @@ impl OpsEnv for FakeEnv {
         Ok(())
     }
     fn progress(&self, _op_id: &str, detail: &str) -> Result<(), String> {
-        Ok(self.progress.lock().unwrap().push(detail.to_string()))
+        self.grok_term.staged(detail); Ok(self.progress.lock().unwrap().push(detail.to_string()))
     }
     fn handover_record(&self) -> Option<PathBuf> {
         Some(self.pi_home.with_file_name("remote-handovers.json"))
@@ -456,7 +457,7 @@ fn rig(o: Opt) -> Rig {
         slept: std::sync::atomic::AtomicU64::new(0),
     });
     let env = Arc::new(FakeEnv {
-        os,
+        os, grok_term: Default::default(),
         allow_first: AtomicUsize::new(o.allow_first),
         asked: AtomicUsize::new(0),
         launched: Mutex::new(vec![]),
@@ -2292,9 +2293,8 @@ fn 過期_指令_外掛還活著就送_沒動靜短逾時回沒有回應() {
 struct FakeAcp {
     names: Vec<String>,
     calls: Mutex<Vec<String>>,
-    fail_with: Mutex<Option<String>>, plan_fail_with: Mutex<Option<String>>, on_plan: Mutex<Option<Box<dyn Fn() + Send>>>,
-    os: Mutex<Option<Arc<FakeOs>>>,
-    terminated_at_adopt: Mutex<Vec<u32>>,
+    fail_with: Mutex<Option<String>>,
+    holds: Mutex<Option<(String, String)>>,
 }
 
 fn worker_id_of(shown: &str) -> String {
@@ -2362,21 +2362,13 @@ impl AcpAdmin for FakeAcp {
         self.calls.lock().unwrap().push(format!("new_chat {} [{note}]", self.shown(key)));
         Ok(json!({ "kind": "acp", "pid": 4321 }))
     }
-    fn adopt_plan(&self, _session_id: &str, _cwd: &str) -> Result<Option<Value>, String> { if let Some(f) = self.on_plan.lock().unwrap().as_ref() { f(); } match self.plan_fail_with.lock().unwrap().clone() { Some(e) => Err(e), None => Ok(None) } }
-    fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
-        if let Some(os) = self.os.lock().unwrap().as_ref() {
-            *self.terminated_at_adopt.lock().unwrap() = os.terminated.lock().unwrap().clone();
-        }
-        self.calls.lock().unwrap().push(format!("adopt {session_id} {cwd}"));
-        match self.fail_with.lock().unwrap().clone() {
-            Some(e) => Err(e),
-            None => Ok(json!({ "kind": "adopt", "name": "grok-接手-專案", "already": false })),
-        }
+    fn session_holder(&self, session_id: &str) -> Option<String> {
+        self.holds.lock().unwrap().clone().filter(|h| h.0 == session_id).map(|h| h.1)
     }
 }
 
 fn with_acp(r: &Rig, names: &[&str]) -> Arc<FakeAcp> {
-    let a = Arc::new(FakeAcp { names: names.iter().map(|s| s.to_string()).collect(), calls: Mutex::new(vec![]), fail_with: Mutex::new(None), plan_fail_with: Mutex::new(None), on_plan: Mutex::new(None), os: Mutex::new(Some(r.env.os.clone())), terminated_at_adopt: Mutex::new(vec![]) });
+    let a = Arc::new(FakeAcp { names: names.iter().map(|s| s.to_string()).collect(), calls: Mutex::new(vec![]), fail_with: Mutex::new(None), holds: Mutex::new(None) });
     r.ops.set_acp(a.clone());
     a
 }
