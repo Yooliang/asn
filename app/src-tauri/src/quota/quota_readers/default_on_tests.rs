@@ -2,7 +2,7 @@ use super::*;
 use super::tests::{write_settings, NOW};
 
 async fn tick_once(home: &Path, gates: &mut Gates) {
-    tick(home, home, gates, &AgyEnv::default(), NOW, None, &|_| {}).await;
+    tick(home, home, gates, NOW, None, &|_| {}).await;
 }
 
 #[test]
@@ -40,7 +40,7 @@ async fn grok_新欄位關掉就不跑_舊欄位的_false_照跑() {
     let mut gates = Gates::default();
     write_settings(d.path(), r#"{"grok_usage":false}"#);
     tick_once(d.path(), &mut gates).await;
-    assert!(gates.seats.is_empty());
+    assert!(!gates.seats.contains_key("grok"));
     write_settings(d.path(), r#"{"grok":false}"#);
     tick_once(d.path(), &mut gates).await;
     assert_ne!(gates.seats["grok"].gate, Gate::default(), "沒有登入資料也算走過一次，之後照退避");
@@ -54,19 +54,19 @@ async fn grok_退避中登入檔出現或改過就下一輪讀_沒變照舊退�
     let minute = 60_000;
     tick_once(d.path(), &mut gates).await;
     let waiting = gates.seats["grok"].gate.clone();
-    tick(d.path(), d.path(), &mut gates, &AgyEnv::default(), NOW + minute, None, &|_| {}).await;
+    tick(d.path(), d.path(), &mut gates, NOW + minute, None, &|_| {}).await;
     assert_eq!(gates.seats["grok"].gate, waiting, "沒有登入檔：照退避");
     let file = d.path().join(".grok").join("auth.json");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, "{}").unwrap();
-    tick(d.path(), d.path(), &mut gates, &AgyEnv::default(), NOW + 2 * minute, None, &|_| {}).await;
+    tick(d.path(), d.path(), &mut gates, NOW + 2 * minute, None, &|_| {}).await;
     assert_ne!(gates.seats["grok"].gate, waiting, "登入檔出現：下一輪就讀");
     let waiting = gates.seats["grok"].gate.clone();
-    tick(d.path(), d.path(), &mut gates, &AgyEnv::default(), NOW + 3 * minute, None, &|_| {}).await;
+    tick(d.path(), d.path(), &mut gates, NOW + 3 * minute, None, &|_| {}).await;
     assert_eq!(gates.seats["grok"].gate, waiting, "登入檔沒變：照退避");
     let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
     std::fs::File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
-    tick(d.path(), d.path(), &mut gates, &AgyEnv::default(), NOW + 4 * minute, None, &|_| {}).await;
+    tick(d.path(), d.path(), &mut gates, NOW + 4 * minute, None, &|_| {}).await;
     assert_ne!(gates.seats["grok"].gate, waiting, "登入檔改過：下一輪就讀");
 }
 

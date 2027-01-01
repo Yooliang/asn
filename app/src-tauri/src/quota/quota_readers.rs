@@ -8,12 +8,8 @@ use std::sync::Mutex;
 const FILE: &str = "quota-readers.json";
 const READ_EVERY_MS: i64 = 10 * 60_000;
 const BACKOFF_MAX_MS: i64 = 6 * 60 * 60_000;
-/// 讀到的數字放太久就不送，不把過時的當成現在的
 const KEEP_MS: i64 = 60 * 60_000;
 const HTTP_TIMEOUT_SECS: u64 = 20;
-const AGY_TIMEOUT_SECS: u64 = 30;
-const AGY_PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
-const AGY_GROUP: &str = "Gemini Models";
 
 #[cfg(windows)]
 pub mod cred {
@@ -121,9 +117,6 @@ pub mod cred {
 #[path = "quota_readers/tests.rs"]
 #[cfg(test)]
 mod tests;
-#[path = "quota_readers/agy_tests.rs"]
-#[cfg(test)]
-mod agy_tests;
 #[path = "quota_readers/default_on_tests.rs"]
 #[cfg(test)]
 mod default_on_tests;
@@ -140,24 +133,16 @@ mod store;
 #[path = "quota_readers/source.rs"]
 mod source;
 pub use self::source::{Change, Login, Place, QuotaSource, Reading, Reads};
-use self::source::{read_sources, Seat};
+pub(crate) use self::source::{read_sources, Seat};
 use crate::vendor_quota::SOURCES;
 #[path = "quota_readers/readers.rs"]
 pub(crate) mod readers;
 #[path = "quota_readers/run.rs"]
 mod run;
-#[path = "quota_readers/agy.rs"]
-mod agy;
-pub use self::agy::{note_agy_reply, note_agy_roster};
-use self::agy::{agy_log_path, agy_watch, read_agy_with, terminal_read_since, AgyWatch};
-#[cfg(test)]
-use self::agy::{judge_agy, log_emails, signed_out, usable_partner};
-#[allow(unused_imports)]
-pub use self::parse::{agy_statusline};
 #[allow(unused_imports)]
 pub(crate) use self::parse::{iso_or_none, iso_shape, parse_iso_flex, window};
 #[allow(unused_imports)]
-use self::readers::{agy_paused, read_agy, run_with_timeout, Cut};
+pub(crate) use self::readers::{run_with_timeout, Cut};
 #[allow(unused_imports)]
 #[cfg(not(windows))]
 use self::readers::{kill_tree};
@@ -167,11 +152,12 @@ use self::readers::{kill_tree};
 #[allow(unused_imports)]
 pub(crate) use self::readers::{client, get_json, modified_ms};
 #[allow(unused_imports)]
-use self::run::{AgyEnv, Gates, note_agy, tick};
+use self::run::{Gates, tick};
 #[allow(unused_imports)]
 pub use self::run::{run_loop};
 #[allow(unused_imports)]
-use self::settings::{CHANGES, dir_of};
+use self::settings::{CHANGES};
+pub(crate) use self::settings::dir_of;
 pub(crate) use self::settings::change_settings;
 #[allow(unused_imports)]
 pub use self::settings::{Settings, load_settings, set_source, view};

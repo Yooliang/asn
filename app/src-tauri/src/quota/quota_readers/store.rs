@@ -12,7 +12,6 @@ pub enum Failure {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Source<'a> {
-    Gemini,
     ClaudeExtra(&'a str),
 }
 
@@ -27,10 +26,8 @@ impl Failure {
 
     pub fn user_text(&self, who: Source) -> String {
         match (self, who) {
-            (Failure::Auth, Source::Gemini) => "Gemini 登入已過期，請在這台開一次 agy 或重新登入".into(),
             (Failure::Auth, Source::ClaudeExtra(name)) => format!("Claude（{name}）登入已過期，請重新登入這個帳號"),
             (Failure::Other(s), Source::ClaudeExtra(name)) => format!("Claude（{name}）：{}", plain_other(s)),
-            (Failure::Other(s), _) => plain_other(s),
         }
     }
 

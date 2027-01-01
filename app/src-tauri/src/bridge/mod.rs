@@ -19,6 +19,8 @@ pub mod name_gate;
 pub mod directory_snapshot;
 pub mod alert_key;
 pub mod login_alert;
+#[path = "../vendors/pi/pi_login_alert.rs"]
+pub mod pi_login_alert;
 pub mod login_shared;
 pub mod wait_alert;
 pub mod mail;
