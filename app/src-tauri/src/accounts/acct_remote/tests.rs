@@ -458,8 +458,6 @@ fn 訂閱狀態只帶給登入的那個帳號_unknown_不帶_大小寫不分() {
 
 #[test]
 fn 訂閱狀態鍵的位置與後台讀的一致_同一層_只在_claude_列() {
-    // 後台（feat/1646-d-flag：account_switch.ts 的 a.sub_state、asn_relay_acct_report 的 v_row->'sub_state'）
-    // 從 accounts[] 每個物件的頂層讀，與 login_failed、usable_at 同層，值為 active／lapsed／unknown 字串
     let mut a = acct("a@x.test", true);
     a.usable_at_ms = Some(1_700_000_000_000);
     let v = report_told(&[a], Some(&codex("a@x.test", "plus", "chatgpt")), Told { login_failed: true, sub: (Some("a@x.test".into()), Sub::Lapsed), ..Default::default() });
