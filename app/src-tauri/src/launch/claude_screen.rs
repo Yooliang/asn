@@ -749,6 +749,7 @@ pub use self::countdown::without_countdown;
 mod phone;
 mod question;
 pub mod input;
+#[path = "../vendors/claude/claude_held.rs"]
 mod held;
 mod other_account;
 #[cfg(test)]
