@@ -82,7 +82,7 @@ impl<F: Fn(i64) -> Here + Sync> QuotaSource for AgyQuota<F> {
     fn read<'a>(&'a self, at: &'a Place<'a>, _login: &'a Login) -> Reads<'a> {
         Box::pin(async move {
             let bin = (self.0)(at.now_ms).bin.ok_or(Failure::Other(text("zh-Hant", "quota_read.cannot_run", &[])))?;
-            let bin = crate::agent_setup::agy_install::launchable_async(bin).await.map_err(Failure::Other)?;
+            let bin = crate::agy_install::launchable_async(bin).await.map_err(Failure::Other)?;
             read_with(at.home, at.now_ms, |log| async move {
                 let args = ["--log-file".into(), log.into_os_string(), std::ffi::OsString::from("usage"), "--json".into()];
                 run_with_timeout(bin.as_os_str(), &args, &[("AGY_CLI_DISABLE_AUTO_UPDATE", "true")], std::time::Duration::from_secs(TIMEOUT_SECS)).await
@@ -107,10 +107,6 @@ impl<F: Fn(i64) -> Here + Sync> QuotaSource for AgyQuota<F> {
     fn show(&self, _home: &Path, s: &Settings, failures: &HashMap<String, String>, page: &mut Value) {
         page["agy"] = json!(s.agy_usage);
         page["status"]["agy"] = json!(failures.get(ID));
-    }
-
-    fn rows(&self, _read: &HashMap<String, Vec<Value>>) -> Vec<Value> {
-        vec![]
     }
 }
 

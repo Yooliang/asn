@@ -272,6 +272,36 @@ pub fn abort(home: &Path, sid: &str, env: &SetModelEnv) -> Result<(), String> {
     }
 }
 
+pub const COMMAND_EXT: u64 = 9;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Ran {
+    Queued,
+    Compacting,
+    Sent,
+}
+
+pub fn run_command(home: &Path, sid: &str, command: &str, args: &str, env: &SetModelEnv) -> Result<Ran, String> {
+    let start = (env.now)();
+    live_window(home, sid, start, env.alive).ok_or(NO_PI_WINDOW)?;
+    if window_ext(home, sid) < COMMAND_EXT {
+        return Err(crate::i18n::text("zh-Hant", "pi_slash.old_ext", &[]));
+    }
+    let id = next_request_id('c', start);
+    write_request(home, sid, &id, &json!({ "v": 1, "id": id, "op": "run_command", "command": command, "args": args, "at": start }))?;
+    let r = await_request(home, sid, &id, env, json!({ "did": "queued" }), |v| match v["error"].as_str() {
+        _ if v["ok"] == true => Ok(v.clone()),
+        Some("terminal_only") => Err(crate::i18n::text("zh-Hant", "pi_slash.terminal_only", &[])),
+        Some("not_compacted") => Err(crate::i18n::text("zh-Hant", "pi_slash.not_compacted", &[])),
+        _ => Err(crate::i18n::text("zh-Hant", "pi_slash.failed", &[])),
+    })?;
+    Ok(match r["did"].as_str() {
+        Some("queued") => Ran::Queued,
+        Some("compacting") => Ran::Compacting,
+        _ => Ran::Sent,
+    })
+}
+
 fn await_request(home: &Path, sid: &str, id: &str, env: &SetModelEnv, mut queued_v: Value, outcome: impl Fn(&Value) -> Result<Value, String>) -> Result<Value, String> {
     queued_v["request"] = json!(id);
     if window_busy(home, sid, (env.now)(), env.alive) == Some(true) {
