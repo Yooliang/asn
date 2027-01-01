@@ -139,3 +139,29 @@ async fn _9254_名單讀不到_狀況變了才記一行() {
     }
     assert_eq!(lines(&h).len(), 2, "恢復也記一行：{:?}", lines(&h));
 }
+
+#[tokio::test]
+async fn _9446_對方說不用回還是答的時候_也不要對方再回() {
+    let mut h = boot_as("service", URL, staff(), OPEN).await;
+    h.ag.script("", "front", vec![(200, json!({ "answer": "好的", "status": "success" }))]);
+    h.put_pull(mail(1, json!({ "to_agent": "front", "expects_reply": false }))).await;
+    h.wait("寄回並 ack", |h| h.fr.acked() == vec![uid(1)]).await;
+    assert_eq!(h.fr.sent().iter().map(|s| s["expects_reply"].clone()).collect::<Vec<_>>(), [json!(false)]);
+    h.put_pull(mail(2, json!({ "to_agent": "front", "expects_reply": true }))).await;
+    h.wait("第二封寄回", |h| h.fr.acked().len() == 2).await;
+    assert_eq!(h.fr.sent()[1]["expects_reply"], Value::Null);
+}
+
+#[tokio::test]
+async fn _9446_兩邊都是一定會回的服務_也會停() {
+    let mut h = boot_as("service", URL, staff(), OPEN).await;
+    h.ag.script("", "front", (0..20).map(|_| (200, json!({ "answer": "好的", "status": "success" }))).collect());
+    let mut reply_to = Value::Null;
+    for n in 1..=5 {
+        h.put_pull(mail(n, json!({ "to_agent": "front", "expects_reply": false, "reply_to": reply_to }))).await;
+        h.wait("ack", |h| h.fr.acked().len() == n as usize).await;
+        h.settle(100).await;
+        reply_to = json!(uid(900 + h.fr.sent().len() as u32));
+    }
+    assert_eq!(h.fr.sent().len(), 4);
+}

@@ -40,9 +40,10 @@ impl Core {
         }
         let to = Self::node_agent(&o.from_node, &o.from_agent);
         let mut sent = true;
-        let mut parts = reply_parts::reply_parts(text).into_iter().peekable();
+        let (said, last) = self.last_word(&o.id, text, None);
+        let mut parts = reply_parts::reply_parts(&said).into_iter().peekable();
         while let Some(part) = parts.next().filter(|_| sent) {
-            let expects = parts.peek().map(|_| false);
+            let expects = parts.peek().map(|_| false).or(last);
             sent = !matches!(self.send_part(from, &o, &part, expects).await, outbox::ReplyOutcome::Failed);
         }
         if sent {
