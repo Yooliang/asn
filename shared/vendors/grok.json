@@ -132,11 +132,8 @@
           "status": "done"
         },
         "subagents": {
-          "status": "todo",
-          "why": "背景結果會寄回，但看不到清單",
-          "issues": [
-            7988
-          ]
+          "status": "partial",
+          "why": "名單寫幾件在跑；是哪幾件只有那台電腦上看得到"
         },
         "stuck": {
           "status": "partial",

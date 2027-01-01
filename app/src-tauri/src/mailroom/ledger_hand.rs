@@ -1,4 +1,4 @@
-use super::inbox_ledger::{is_msg, ledger_letter_phase, seq_of, CLAIM_MS, LEDGER_VERSION};
+use super::inbox_ledger::{is_msg, ledger_letter_phase, seq_of, CLAIM_MS, LEDGER_VERSION, SKEW_MS};
 use super::ledger_cloud::settled;
 use super::ledger_desk::{is_person, shown};
 use super::ledger_files::{flat, number, refuse, Access, Answer, Ledger, Room};
@@ -67,6 +67,10 @@ pub(crate) fn ledger_keep(ledger: &Ledger, book: &Value, member: &str, seq: i64,
     flat(take(ledger, book, member, seq, by, now, true))
 }
 
+pub(super) fn taken_later(letter: &Value, now: i64) -> bool {
+    letter["by"].is_string() && now < number(&letter["claimed_at"]) - SKEW_MS
+}
+
 fn take(ledger: &Ledger, book: &Value, member: &str, seq: i64, by: &str, now: i64, never_let_go: bool) -> Answer<Value> {
     if by.is_empty() {
         return Err(refuse("bad_request"));
@@ -76,16 +80,22 @@ fn take(ledger: &Ledger, book: &Value, member: &str, seq: i64, by: &str, now: i6
     if !hand.rows.iter().any(|r| seq_of(r) == seq && hand.owed(r, member)) {
         return Err(refuse("no_message"));
     }
-    let since = if never_let_go && hand.letter(seq)["by"] == by { now.min(number(&hand.letter(seq)["until"])) } else { now };
+    let mine = hand.letter(seq)["by"] == by;
+    let set_back = mine && taken_later(hand.letter(seq), now);
+    let since = if mine && never_let_go { now.min(number(&hand.letter(seq)["until"])) } else { now };
     if !hand.free(seq, by, since) {
-        return Err(refuse("taken"));
+        return if set_back && never_let_go { Ok(json!({"ok": true, "later": true})) } else { Err(refuse("taken")) };
     }
     let held = |s: i64| s == seq || hand.letter(s)["by"].is_string();
     let first_left = hand.rows.iter().filter(|r| hand.owed(r, member)).map(seq_of).find(|s| !held(*s));
     let read_to = first_left.map_or(room.end, |s| s - 1).max(hand.visible);
-    let fresh = hand.letter(seq)["by"] != by || number(&hand.letter(seq)["until"]) - now < RENEW_MS;
+    let fresh = set_back || hand.letter(seq)["by"] != by || number(&hand.letter(seq)["until"]) - now < RENEW_MS;
     if fresh {
-        room.add_events(vec![json!({"v": LEDGER_VERSION, "e": "claimed", "seq": seq, "m": member, "at": since, "by": by, "until": now + CLAIM_MS})])?;
+        let mut events = vec![json!({"v": LEDGER_VERSION, "e": "claimed", "seq": seq, "m": member, "at": since, "by": by, "until": now + CLAIM_MS})];
+        if set_back && hand.letter(seq)["injected"] == true {
+            events.push(json!({"v": LEDGER_VERSION, "e": "injected", "seq": seq, "m": member, "at": since, "by": by}));
+        }
+        room.add_events(events)?;
     }
     let seat = &mut room.seats[member];
     if read_to > number(&seat["read_seq"]) {
