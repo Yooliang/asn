@@ -571,7 +571,7 @@ pub struct Core {
     wait_alerts: super::wait_alert::WaitAlerts,
     wait_retry_at: u64,
     login_alerts: super::login_alert::LoginAlerts,
-    pi_logins: super::login_alert::PiLogins,
+    pi_logins: super::pi_login_alert::PiLogins,
     shared_logins: super::login_shared::SharedLogins,
     login_retry_at: u64,
     stuck_todo: Vec<stuck_prompt_notice::StuckItem>,
