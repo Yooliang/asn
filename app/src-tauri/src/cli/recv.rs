@@ -104,6 +104,9 @@ pub(super) fn to_line(m: &Value, cmd: Option<&str>, own: Option<&Own>, texts: &m
     if !atts.is_empty() {
         s.push_str(&format!(",\"attachments\":[{}]", atts.iter().map(attachment_json).collect::<Vec<_>>().join(",")));
     }
+    if let Some((room, seq)) = m["room"].as_str().zip(m["seq"].as_u64()) {
+        s.push_str(&format!(",\"room\":{},\"seq\":{seq}", js(room)));
+    }
     if let Some(section) = section {
         s.push_str(&format!(",\"tips\":{}", js(&section)));
     }
