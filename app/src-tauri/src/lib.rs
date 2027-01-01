@@ -187,9 +187,10 @@ mod cloud_invite;
 #[path = "vendors/codex/codex_accounts.rs"] #[cfg(desktop)]
 mod codex_accounts; #[path = "vendors/codex/codex_library.rs"] #[cfg(desktop)] mod codex_library;
 #[path = "vendors/codex/codex_quota.rs"] #[cfg(desktop)]
-mod codex_quota;
+mod codex_quota; #[path = "vendors/codex/codex_install.rs"] #[cfg(desktop)] pub(crate) mod codex_install;
 #[path = "vendors/gemini/gemini_quota.rs"] #[cfg(desktop)]
 mod gemini_quota;
+#[path = "vendors/muse/muse_models.rs"] #[cfg(desktop)] mod muse_models;
 #[path = "vendors/muse/quota.rs"] #[cfg(desktop)] mod muse_quota;
 #[path = "vendors/deepseek/deepseek_balance.rs"] #[cfg(all(desktop, any(feature = "gui", test)))]
 mod deepseek_balance;
@@ -197,7 +198,7 @@ mod deepseek_balance;
 mod quota_readers;
 #[path = "vendors/claude/claude_extra.rs"] #[cfg(desktop)]
 mod claude_extra;
-#[path = "vendors/adapter.rs"] #[cfg(desktop)] mod vendor_adapter; #[path = "vendors/codex/adapter.rs"] #[cfg(desktop)] mod vendor_codex; #[path = "vendors/gemini/agy.rs"] #[cfg(desktop)] mod vendor_agy; #[path = "vendors/grok/adapter.rs"] #[cfg(desktop)] mod vendor_grok; #[path = "vendors/grok/grok_quota.rs"] #[cfg(desktop)] mod grok_quota; #[path = "vendors/quota_sources.rs"] #[cfg(desktop)] mod vendor_quota; #[path = "vendors/minimax/adapter.rs"] #[cfg(desktop)] mod vendor_minimax; #[path = "vendors/adapter_tests.rs"] #[cfg(test)] mod vendor_adapter_tests; #[cfg(test)] #[path = "vendors/gemini/agy_allow.rs"] mod vendor_agy_allow; #[cfg(test)] #[path = "vendors/gemini/agy_allow_tests.rs"] mod vendor_agy_allow_tests;
+#[path = "vendors/adapter.rs"] #[cfg(desktop)] mod vendor_adapter; #[path = "vendors/codex/adapter.rs"] #[cfg(desktop)] mod vendor_codex; #[path = "vendors/gemini/agy.rs"] #[cfg(desktop)] mod vendor_agy; #[path = "vendors/grok/adapter.rs"] #[cfg(desktop)] mod vendor_grok; #[path = "vendors/grok/grok_quota.rs"] #[cfg(desktop)] mod grok_quota; #[path = "vendors/minimax/minimax_quota.rs"] #[cfg(desktop)] mod minimax_quota; #[path = "vendors/quota_sources.rs"] #[cfg(desktop)] mod vendor_quota; #[path = "vendors/minimax/adapter.rs"] #[cfg(desktop)] mod vendor_minimax; #[path = "vendors/adapter_tests.rs"] #[cfg(test)] mod vendor_adapter_tests; #[cfg(test)] #[path = "vendors/gemini/agy_allow.rs"] mod vendor_agy_allow; #[cfg(test)] #[path = "vendors/gemini/agy_allow_tests.rs"] mod vendor_agy_allow_tests;
 #[path = "vendors/gemini/gemini_session.rs"] #[cfg(desktop)]
 mod gemini_session;
 #[path = "vendors/grok/grok_accounts.rs"] #[cfg(desktop)]
@@ -231,7 +232,7 @@ mod ui_log;   // 電腦與手機共用（#2129 ①）：手機的 ui_log 指令�
 mod updater;
 #[path = "accounts/login_watch.rs"] #[cfg(desktop)]
 mod login_watch;
-#[path = "quota/usage.rs"] #[cfg(desktop)]
+#[path = "vendors/claude/claude_usage.rs"] #[cfg(desktop)]
 mod usage;
 #[path = "media/voicecfg.rs"] #[cfg(desktop)]
 mod voicecfg; #[cfg(target_os = "android")] #[path = "android/widget_jni.rs"] mod widget_jni;

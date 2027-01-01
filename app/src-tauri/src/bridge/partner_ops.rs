@@ -181,7 +181,7 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
         Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))
     }
-    fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _titles: &[String]) -> Result<String, String> {
+    fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _mode: Option<&'static str>, _titles: &[String]) -> Result<String, String> {
         Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))
     }
     fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
@@ -217,6 +217,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
         &crate::launch::codex_open::desk::RealDesk
     }
+    fn minimax_quota(&self, _now_ms: i64) -> Vec<Value> {
+        Vec::new()
+    }
+    fn deepseek_usable(&self, _now_ms: i64) -> Option<bool> {
+        None
+    }
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
     fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
 }
@@ -228,6 +234,18 @@ pub(crate) struct SystemOpsEnv {
 }
 
 impl OpsEnv for SystemOpsEnv {
+    fn minimax_quota(&self, now_ms: i64) -> Vec<Value> {
+        crate::quota_readers::report_extras(now_ms).added.into_iter().filter(|row| row["vendor"] == "minimax").collect()
+    }
+    fn deepseek_usable(&self, now_ms: i64) -> Option<bool> {
+        #[cfg(all(desktop, feature = "gui"))]
+        return crate::deepseek_balance::cmds::usable(now_ms);
+        #[cfg(not(all(desktop, feature = "gui")))]
+        {
+            let _ = now_ms;
+            None
+        }
+    }
     fn os(&self) -> &dyn Os {
         &switch::RealOs
     }
@@ -297,8 +315,8 @@ impl OpsEnv for SystemOpsEnv {
         crate::launch::term::grok_ready(config)
     }
     #[cfg(term_host)]
-    fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> {
-        crate::launch::term::resume_grok(cwd, session_id, titles, config)
+    fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, mode: Option<&'static str>, titles: &[String]) -> Result<String, String> {
+        crate::launch::term::resume_grok(cwd, session_id, mode, titles, config)
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         #[cfg(desktop)]
@@ -708,6 +726,7 @@ mod addressed;
 mod acp_handover;
 mod compact;
 mod compact_codex;
+mod compact_pi;
 mod dup;
 mod handoff_ask;
 mod handoff_wait;
@@ -740,6 +759,7 @@ pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, Takeov
 mod engine_ops;
 mod codex_handover;
 mod codex_window;
+#[path = "../vendors/codex/codex_manage.rs"]
 mod codex_manage;
 mod codex_takeover;
 mod pi_handover;

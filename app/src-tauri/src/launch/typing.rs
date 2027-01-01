@@ -9,8 +9,10 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 #[cfg(test)]
+#[path = "../vendors/gemini/agy_typing.rs"]
 pub(crate) mod agy;
 #[cfg(test)]
+#[path = "../vendors/gemini/agy_typing_tests.rs"]
 mod agy_tests;
 pub(crate) mod claude;
 #[cfg(test)]

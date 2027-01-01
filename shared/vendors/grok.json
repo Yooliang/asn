@@ -82,19 +82,16 @@
           "status": "done"
         },
         "effort": {
-          "status": "todo",
-          "why": "查過做得到，還沒寫",
-          "issues": [
-            6998
-          ]
+          "status": "done",
+          "why": "照 Grok 自己講的檔位；用真的 Grok 核對過它怎麼回，登入帳號後和 Windows 上還沒試"
         },
         "handover": {
           "status": "done",
           "why": "用真的 Grok 接假模型試過，沒在 Windows 試"
         },
         "auto-handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "Grok 自己壓縮時會講，照這台設定的次數和每週額度走同一套；用真的 Grok 接假模型試過，沒在 Windows 試"
         },
         "adopt": {
           "status": "partial",

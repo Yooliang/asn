@@ -141,7 +141,7 @@ pub async fn agy_models(cfg: &super::acp_config::WorkerCfg, env: &[(String, Stri
     })?;
     let list = parse_agy_models(&text);
     if list.is_empty() {
-        return Err("這個工作者沒有列出可選的模型".into());
+        return Err("這位背景夥伴沒有列出可選的模型".into());
     }
     Ok(list)
 }
@@ -150,7 +150,7 @@ pub async fn agy_models(cfg: &super::acp_config::WorkerCfg, env: &[(String, Stri
 pub fn not_listed(model: &str, list: &[String]) -> String {
     let shown: Vec<&str> = list.iter().take(20).map(String::as_str).collect();
     let more = if list.len() > shown.len() { format!(" 等 {} 個", list.len()) } else { String::new() };
-    format!("「{model}」不在這個工作者可選的模型裡。可選：{}{more}", shown.join("、"))
+    format!("「{model}」不在這位背景夥伴可選的模型裡。可選：{}{more}", shown.join("、"))
 }
 
 #[cfg(test)]

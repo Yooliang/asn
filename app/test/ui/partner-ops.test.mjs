@@ -73,6 +73,10 @@ test('#6519 接手 Grok 完成：說在哪個 ASN 終端接回、原本的已關
   const done = opProgressView({ status: 'ok', result: { kind: 'grok_term', name: 'grok-接手-專案', old_pid: 65324, kept_terminal: true } }, { op: 'handover' })
   assert.equal(done.text, '已接手：原本的 grok 已關閉，同一段對話接在 ASN 終端「grok-接手-專案」裡')
   assert.equal(done.done, true)
+  const said = more => opProgressView({ status: 'ok', result: { kind: 'grok_term', name: 'g', ...more } }, { op: 'handover' }).text
+  assert.equal(said({ dropped_args: ['--rules', '--add-dir'], args_read: true }), '已接手：原本的 grok 已關閉，同一段對話接在 ASN 終端「g」裡；有 2 個啟動參數沒帶過來')
+  assert.match(said({ dropped_args: [], args_read: false }), /；讀不到原本的啟動參數，用預設開$/)
+  assert.doesNotMatch(said({ dropped_args: [], args_read: true }), /參數/)
   const cmd = "cd '/home/a/專案' && 'grok' '--resume' '01a16c6d-6842-71c0-a78d-911586798d88'"
   const failed = opProgressView({ status: 'failed', detail: `原本的 grok 已關閉，新的沒開起來（終端服務沒有回應）。對話還在，可以手動接回：${cmd}` }, { op: 'handover' })
   assert.ok(failed.text.includes(cmd), failed.text)
@@ -384,7 +388,7 @@ test('ACP 工作者的詳情：引擎、模型、權限、工作資料夾、程�
   assert.deepEqual(rows, { PID: '4321', 模型: 'gemini-2.5-pro', 引擎: 'Gemini', 工作資料夾: 'D:\\w\\Gemini', 狀態: '閒置', 壓縮: '已壓縮 2 次', 權限: '讀取允許、寫入拒絕、執行詢問、上網允許', 程序: '執行中', 對話接續: '重開後接續上次的對話' })
   const none = Object.fromEntries(infoRows({ engine: 'gemini', process_running: false, has_session: false, permissions: { read: 'evil' } }).map(r => [r.label, r.value]))
   assert.deepEqual(none, { 引擎: 'Gemini', 程序: '沒有在跑', 對話接續: '還沒有對話紀錄' }, '看不懂的權限值不列')
-  const why = 'Gemini 工作者目前沒有在跑：工作資料夾不見了'
+  const why = 'Gemini 目前沒有在跑：工作資料夾不見了'
   const reason = r => infoRows({ engine: 'gemini', ...r }).find(x => x.label === '原因')?.value
   assert.equal(reason({ status: 'stopped', process_running: false, not_running_why: why }), why, '#3026 起不來的寫得出原因')
   assert.equal(reason({ process_running: true, not_running_why: why }), undefined)

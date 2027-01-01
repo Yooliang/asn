@@ -7,6 +7,37 @@ pub(super) struct ClosablePi {
     pub kept_terminal: bool,
 }
 
+fn switch_acp(acp: &dyn AcpAdmin, key: &WorkerKey, model: &str, effort: &str) -> OpResult {
+    let switched = match model {
+        "" if !effort.is_empty() => None,
+        _ => match acp.set_model(key, model) {
+            Ok(r) => Some(r),
+            Err(e) => return failed(e),
+        },
+    };
+    let model_text = switched.as_ref().map(|r| {
+        let how = if r["restarted"] == json!(true) { "帶同一段對話重開了，對話保留" } else { "沒有重開，對話保留" };
+        let keep = if r["saved"] == json!(false) { "；但沒能記下來，重開 ASN 後會回到原本的模型" } else { "" };
+        format!("已切換模型：{how}{keep}")
+    });
+    if effort.is_empty() {
+        return ok(model_text.unwrap_or_default(), switched);
+    }
+    let set = match acp.set_effort(key, effort) {
+        Ok(r) => r,
+        Err(e) => return failed(mod_ops::effort_left_text(switched.as_ref().map(|_| model), &e)),
+    };
+    let done = match set["effort_saved"].as_bool() {
+        Some(false) => crate::i18n::text("zh-Hant", "partner.op_effort_not_saved", &[]),
+        _ => crate::i18n::text("zh-Hant", "partner.op_effort_done", &[]),
+    };
+    let mut all = switched.unwrap_or_else(|| set.clone());
+    for k in ["effort", "effort_saved"] {
+        all[k] = set[k].clone();
+    }
+    ok(model_text.into_iter().chain([done]).collect::<Vec<_>>().join("；"), Some(all))
+}
+
 impl PartnerOps {
     pub(super) fn execute_acp(&self, op: &Op, key: &WorkerKey, acp: &dyn AcpAdmin) -> OpResult {
         if (self.protect)(&op.name, 0) {
@@ -35,27 +66,19 @@ impl PartnerOps {
                     return failed(CONSENT_OFF);
                 }
                 if op.op == "model" {
-                    // 模型代號由工作者再比對可選清單（Grok：agent 列出的；agy：agy models），不在清單裡就拒絕
-                    return match acp.set_model(key, op.model.trim()) {
-                        Ok(r) => {
-                            let how = if r["restarted"] == json!(true) { "工作者帶同一段對話重開了，對話保留" } else { "沒有重開，對話保留" };
-                            let keep = if r["saved"] == json!(false) { "；但沒能記下來，重開 ASN 後會回到原本的模型" } else { "" };
-                            ok(&format!("已切換模型：{how}{keep}"), Some(r))
-                        }
-                        Err(e) => failed(e),
-                    };
+                    return switch_acp(acp, key, op.model.trim(), op.effort.trim());
                 }
                 if op.op == "remove" {
                     self.stage(op, "closing");
                     return match acp.remove(key) {
-                        Ok(r) => ok("已移除：結束了工作者的程序，並從夥伴記錄刪掉；工作資料夾的檔案留著", Some(r)),
+                        Ok(r) => ok("已移除：已關掉，並從夥伴記錄刪掉；工作資料夾的檔案留著", Some(r)),
                         Err(e) => failed(e),
                     };
                 }
                 if op.op == "close" {
                     self.stage(op, "closing");
                     return match acp.stop(key) {
-                        Ok(r) => ok("已結束工作者的程序，本次不再收信；名單上顯示「已停止」，按「重開」或重啟 ASN 後恢復（沒有改任何設定）", Some(r)),
+                        Ok(r) => ok("已關掉，這次不再收信；名單上顯示「已停止」，按「重開」或重啟 ASN 後恢復（沒有改任何設定）", Some(r)),
                         Err(e) => failed(e),
                     };
                 }
@@ -67,7 +90,7 @@ impl PartnerOps {
                     };
                     self.stage(op, "opening");
                     return match acp.wait_started(key, RESTART_WAIT) {
-                        Ok(()) => ok("已結束工作者的程序，ASN 會重新啟動它，對話保留", Some(r)),
+                        Ok(()) => ok("已關掉，ASN 會重新啟動它，對話保留", Some(r)),
                         Err(e) => failed(format!("舊的關掉了，但沒有重新開起來：{e}")),
                     };
                 }
@@ -333,7 +356,8 @@ impl PartnerOps {
             return failed("這個 grok 已經不在執行了（名單可能過期），所以沒有接手");
         };
         let started0 = os.started_ms(pid);
-        let args = super::engines::pi_adopt::split_cmdline(&os.cmdline(pid).unwrap_or_default());
+        let line = os.cmdline(pid).filter(|l| !l.trim().is_empty());
+        let args = switch::parse_cmdline(line.as_deref().unwrap_or_default());
         if super::procscan::runs_in_background(&me.name, &args) || os.stdin_on_terminal(pid) == Some(false) {
             return failed(crate::i18n::text("zh-Hant", "partner.adopt_background", &[]));
         }
@@ -397,9 +421,13 @@ impl PartnerOps {
         }
         self.stage(op, "opening");
         let before = groks_on_it();
-        let manual = ga::manual_command(&found);
+        let carried = super::engines::grok_args::plan(&super::procscan::run_args(&me.name, &args));
+        if !carried.dropped.is_empty() {
+            self.log.line(&format!("adopt grok: pid={pid} launch args not carried over: {}", carried.dropped.join(" ")));
+        }
+        let manual = ga::manual_command(&found, carried.mode);
         let titles = [ga::worker_name(&found.cwd, ""), ga::worker_name(&found.cwd, &found.session_id)];
-        let term = match self.env.resume_grok(&cfg, &found.cwd, &found.session_id, &titles) {
+        let term = match self.env.resume_grok(&cfg, &found.cwd, &found.session_id, carried.mode, &titles) {
             Ok(t) => t,
             Err(e) => return failed(crate::i18n::text("zh-Hant", "partner.adopt_not_opened", &[("why", &e), ("manual", &manual)])),
         };
@@ -408,9 +436,14 @@ impl PartnerOps {
         if !seen {
             return unconfirmed(crate::i18n::text("zh-Hant", "partner.adopt_not_seen", &[("term", &term), ("manual", &manual)]));
         }
+        let lost = match (&line, carried.dropped.len()) {
+            (None, _) => crate::i18n::text("zh-Hant", "partner.adopt_args_unread", &[]),
+            (_, 0) => String::new(),
+            (_, n) => crate::i18n::text("zh-Hant", "partner.adopt_args_lost", &[("n", &n.to_string())]),
+        };
         ok(
-            crate::i18n::text("zh-Hant", "partner.adopt_term_done", &[("term", &term)]),
-            Some(json!({ "kind": "grok_term", "name": term, "old_pid": pid, "kept_terminal": host.is_none() })),
+            crate::i18n::text("zh-Hant", "partner.adopt_term_done", &[("term", &term)]) + &lost,
+            Some(json!({ "kind": "grok_term", "name": term, "old_pid": pid, "kept_terminal": host.is_none(), "dropped_args": carried.dropped, "args_read": line.is_some() })),
         )
     }
 

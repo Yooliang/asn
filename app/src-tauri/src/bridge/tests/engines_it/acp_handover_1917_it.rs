@@ -3,6 +3,7 @@ use crate::bridge::engines::acp_admin::AcpAdmin;
 use crate::bridge::engines::acp_config::WorkerKey;
 use crate::bridge::engines::acp_worker::handoff::NoHandoff;
 use crate::bridge::engines::acp_worker::test_hooks::{fail_spawn_in, net_wait_for};
+mod acp_auto_handover_1917_it;
 
 async fn blocking<T: Send + 'static>(admin: &ByShown, who: &str, f: impl FnOnce(&dyn AcpAdmin, WorkerKey) -> T + Send + 'static) -> T {
     let (a, key) = (admin.0.clone(), admin.0.key_of(who).unwrap());

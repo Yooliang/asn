@@ -112,13 +112,10 @@ struct FakeEnv {
     terminated_at_tell: Mutex<Option<usize>>,
     told_path: Arc<Mutex<Option<String>>>,
     progress: Mutex<Vec<String>>,
-    /// 模擬前任收到信就把交接寫好
     write_on_tell: AtomicBool,
     tell_fails: AtomicBool,
-    /// pi 視窗的家目錄（登記檔與控制檔）；pi_reply＝假擴充每次被等待時要回的結果（None＝不回，模擬 pi 忙碌）
     pi_home: PathBuf,
-    pi_reply: Mutex<Option<Value>>,
-    /// 接手開的 pi：(名字, 資料夾, 對話檔)；pi_launch_fail＝開不起來；pi_launch_registers＝開了之後擴充有沒有登記上名單
+    pi_reply: Mutex<Option<Value>>, minimax: Mutex<Vec<Value>>, deepseek: Mutex<Option<bool>>,
     pi_launched: Mutex<Vec<(String, String, String)>>,
     pi_launch_fail: AtomicBool,
     pi_launch_registers: AtomicBool,
@@ -133,7 +130,7 @@ struct FakeEnv {
 }
 
 impl OpsEnv for FakeEnv {
-    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_pi_terminal(&self, old: &str, new: &str) { self.relabeled.lock().unwrap().push((format!("pi:{old}"), new.to_string())); } fn relabel_terminal(&self, old: &str, new: &str) {
+    fn minimax_quota(&self, _now: i64) -> Vec<Value> { self.minimax.lock().unwrap().clone() } fn deepseek_usable(&self, _now: i64) -> Option<bool> { *self.deepseek.lock().unwrap() } fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_pi_terminal(&self, old: &str, new: &str) { self.relabeled.lock().unwrap().push((format!("pi:{old}"), new.to_string())); } fn relabel_terminal(&self, old: &str, new: &str) {
         self.relabeled.lock().unwrap().push((old.to_string(), new.to_string()));
     }
     fn mono_ms(&self) -> u64 {
@@ -192,7 +189,7 @@ impl OpsEnv for FakeEnv {
         self.cfg.lock().unwrap().clone()
     }
     fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> { self.grok_term.ready() }
-    fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> { self.grok_term.open(cwd, session_id, titles) }
+    fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, mode: Option<&'static str>, titles: &[String]) -> Result<String, String> { self.grok_term.modes.lock().unwrap().push(mode); self.grok_term.open(cwd, session_id, titles) }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         self.told.lock().unwrap().push((to.to_string(), text.to_string()));
         *self.terminated_at_tell.lock().unwrap() = Some(self.os.terminated.lock().unwrap().len());
@@ -480,7 +477,7 @@ fn rig(o: Opt) -> Rig {
         write_on_tell: AtomicBool::new(true),
         tell_fails: AtomicBool::new(false),
         pi_home: tmp.path().join("pihome"),
-        pi_reply: Mutex::new(None),
+        pi_reply: Mutex::new(None), minimax: Mutex::default(), deepseek: Mutex::default(),
         pi_launched: Mutex::new(vec![]),
         pi_launch_fail: AtomicBool::new(false),
         pi_launch_registers: AtomicBool::new(true),
@@ -2349,7 +2346,7 @@ impl AcpAdmin for FakeAcp {
     fn set_model(&self, key: &WorkerKey, model: &str) -> Result<Value, String> {
         self.calls.lock().unwrap().push(format!("model {} {model}", self.shown(key)));
         if model == "grok-9" {
-            return Err("「grok-9」不在這個工作者可選的模型裡。可選：grok-4.7".into());
+            return Err("「grok-9」不在這位背景夥伴可選的模型裡。可選：grok-4.7".into());
         }
         Ok(json!({ "kind": "acp", "pid": 4321, "model": model, "restarted": model.starts_with("gemini"), "saved": true }))
     }
@@ -2405,12 +2402,12 @@ fn acp_切換模型_交給工作者比對清單_結果寫明有沒有重開_被�
     let r = rig(Opt::default());
     let a = with_acp(&r, &["Gemini"]);
     let res = acp_run(&r, "model", json!({ "model": "gemini-3.8-flash-high" }));
-    assert_eq!((res.status, res.detail.as_str()), ("ok", "已切換模型：工作者帶同一段對話重開了，對話保留"));
+    assert_eq!((res.status, res.detail.as_str()), ("ok", "已切換模型：帶同一段對話重開了，對話保留"));
     let res = acp_run(&r, "model", json!({ "model": "grok-4.6" }));
     assert_eq!((res.status, res.detail.as_str()), ("ok", "已切換模型：沒有重開，對話保留"));
     let res = acp_run(&r, "model", json!({ "model": "grok-9" }));
     assert_eq!(res.status, "failed");
-    assert!(res.detail.contains("不在這個工作者可選的模型裡"), "{}", res.detail);
+    assert!(res.detail.contains("不在這位背景夥伴可選的模型裡"), "{}", res.detail);
     assert_eq!(a.calls.lock().unwrap().len(), 3);
     assert!(r.terminated().is_empty() && r.launched().is_empty(), "不用名稱找程序、不開視窗");
 }
@@ -2423,7 +2420,7 @@ fn acp_移除_交給工作者_被拒照實回_遠端開關關著不做_不是內
     assert_eq!(res.status, "failed");
     assert!(res.detail.contains("另外設定的") && !res.detail.contains("agents.json"), "{}", res.detail);
     let res = r.run("remove", json!({ "name": "小葛" }));
-    assert_eq!((res.status, res.detail.as_str()), ("ok", "已移除：結束了工作者的程序，並從夥伴記錄刪掉；工作資料夾的檔案留著"));
+    assert_eq!((res.status, res.detail.as_str()), ("ok", "已移除：已關掉，並從夥伴記錄刪掉；工作資料夾的檔案留著"));
     assert_eq!(*a.calls.lock().unwrap(), vec!["remove Gemini".to_string(), "remove 小葛".to_string()]);
     let res = r.run("remove", json!({}));
     assert_eq!((res.status, res.detail.as_str()), ("failed", UNSUPPORTED), "不是內建通道的工作者不能移除");
@@ -3343,9 +3340,9 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod acp_handover_1917; mod remote_effort_6995; mod pi_effort_6999; mod pi_info_1918; mod pi_stop_1918; mod own_windows_9043; mod now_id_8941; mod pi_handover; mod worker_slash_1918;
+mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod acp_handover_1917; mod remote_effort_6995; mod pi_effort_6999; mod pi_info_1918; mod pi_stop_1918; mod own_windows_9043; mod now_id_8941; mod pi_handover; mod pi_compact_1918; mod worker_slash_1918;
 
-
+mod acp_effort_6998;
 #[test]
 fn 讀狀態檔_半份和空檔算正在寫_沒檔和內容不對算沒有外掛() {
     let r = rig(Opt::default());

@@ -108,12 +108,13 @@ pub fn pids_on(grok_home: &Path, session_id: &str) -> Result<Vec<u32>, String> {
     Ok(live_pids(&read_active(grok_home)?, session_id))
 }
 
-pub fn resume_args(session_id: &str) -> [String; 2] {
-    ["--resume".to_string(), session_id.to_string()]
+pub fn resume_args(session_id: &str, mode: Option<&'static str>) -> Vec<String> {
+    let mode = mode.map(|m| ["--permission-mode", m]).into_iter().flatten();
+    ["--resume", session_id].into_iter().chain(mode).map(String::from).collect()
 }
 
-pub fn manual_command(found: &Found) -> String {
-    let argv: Vec<String> = std::iter::once("grok".to_string()).chain(resume_args(&found.session_id)).collect();
+pub fn manual_command(found: &Found, mode: Option<&'static str>) -> String {
+    let argv: Vec<String> = std::iter::once("grok".to_string()).chain(resume_args(&found.session_id, mode)).collect();
     crate::launch::switch::manual_command_here(&crate::launch::local::strip_verbatim_prefix(&found.cwd), &argv, None)
 }
 

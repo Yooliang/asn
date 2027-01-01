@@ -14,7 +14,7 @@ fn typed(r: &Rig, line: &str) -> (bool, String) {
 fn _1918_對背景夥伴打斜線指令_做得到的真的做() {
     let r = rig(Opt::default());
     let a = with_acp(&r, &["Gemini"]);
-    assert_eq!(typed(&r, "/model gemini-3.8-flash-high"), (true, "已切換模型：工作者帶同一段對話重開了，對話保留".into()));
+    assert_eq!(typed(&r, "/model gemini-3.8-flash-high"), (true, "已切換模型：帶同一段對話重開了，對話保留".into()));
     assert!(typed(&r, "/new").1.starts_with("已開新對話"));
     assert!(typed(&r, "/clear").1.starts_with("已開新對話"));
     assert!(typed(&r, "/stop").1.starts_with("已停下這一輪"));
@@ -32,7 +32,7 @@ fn _1918_對背景夥伴打斜線指令_做不到的講原因_不送給它() {
         assert!(said.contains("/model 型號") && said.contains("前面多打一個字就好"), "{said}");
     }
     assert!(a.calls.lock().unwrap().is_empty());
-    assert_eq!(typed(&r, "/model grok-9"), (false, "沒執行 /model：「grok-9」不在這個工作者可選的模型裡。可選：grok-4.7".into()));
+    assert_eq!(typed(&r, "/model grok-9"), (false, "沒執行 /model：「grok-9」不在這位背景夥伴可選的模型裡。可選：grok-4.7".into()));
 }
 
 #[test]

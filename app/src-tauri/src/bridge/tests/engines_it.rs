@@ -11,7 +11,7 @@ mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod cod
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
-
+mod effort_6998_it;
 fn fake(name: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name).display().to_string()
 }
@@ -26,7 +26,7 @@ pub(super) fn worker(name: &str, protocol: &str, extra: Value) -> Value {
     let script = if protocol == "agy-stream" { fake("fake-agy.mjs") } else { fake("fake-acp-worker.mjs") };
     let mut w = json!({
         "name": name, "worker_id": format!("wid-{name}"), "engine": "acp", "roster_engine": "gemini", "protocol": protocol, "command": "node", "args": [script], "label": "工作者",
-        "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LOAD", "FAKE_ACP_AUTH", "FAKE_AGY_STATE", "FAKE_AGY_STUBBORN", "FAKE_AGY_WRITE_MS", "FAKE_AGY_FAIL_EXIT_MS", "FAKE_AGY_ECHO_PID", "FAKE_AGY_WRITE_GATE", "FAKE_AGY_TREE", "FAKE_X", "FAKE_ACP_MODELS", "FAKE_AGY_MODELS", "FAKE_ACP_USAGE", "FAKE_ACP_TURN_USAGE"],
+        "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LOAD", "FAKE_ACP_AUTH", "FAKE_AGY_STATE", "FAKE_AGY_STUBBORN", "FAKE_AGY_WRITE_MS", "FAKE_AGY_FAIL_EXIT_MS", "FAKE_AGY_ECHO_PID", "FAKE_AGY_WRITE_GATE", "FAKE_AGY_TREE", "FAKE_X", "FAKE_ACP_MODELS", "FAKE_AGY_MODELS", "FAKE_ACP_USAGE", "FAKE_ACP_TURN_USAGE", "FAKE_ACP_EFFORTS", "FAKE_ACP_EFFORT_ID", "FAKE_ACP_EFFORT_STUCK"],
     });
     for (k, v) in extra.as_object().unwrap() {
         w[k] = v.clone();
@@ -227,7 +227,7 @@ async fn acp_write_明寫_deny_資料夾內的寫入被拒_讀資料夾內放行
     h.wait("回覆", |h| !h.fr.sent().is_empty()).await;
     let b = h.bodies().remove(0);
     assert!(b.contains("edit:denied") && b.contains("read:allowed"), "{b}");
-    assert!(b.contains("依這個工作者的政策被拒絕了") && b.contains("寫入"), "{b}");
+    assert!(b.contains("依它的權限設定被拒絕了") && b.contains("寫入"), "{b}");
 }
 
 #[tokio::test]
@@ -404,7 +404,7 @@ async fn acp_指令不存在_名單上不出現_寄信得到明確說明() {
     }
     assert!(h.core.roster.is_empty(), "起不來的工作者不列入名單：{}", h.log_text());
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
-    assert!(h.bodies().iter().any(|b| b.contains("Gemini 工作者目前沒有在跑：起不來：這台電腦找不到 irori-no-such-command-xyz")), "{:?}", h.bodies());
+    assert!(h.bodies().iter().any(|b| b.contains("Gemini 目前沒有在跑：起不來：這台電腦找不到 irori-no-such-command-xyz")), "{:?}", h.bodies());
 }
 
 #[tokio::test]
@@ -865,8 +865,7 @@ async fn agy_沒登入_額度用完_回報並標示狀態_通知指定的人() {
     h.core.refresh_roster(now()).await;
     assert_eq!(h.last_roster()["agents"][0]["status"], "login-required");
     let n = h.notices.lock().unwrap().clone();
-    assert!(n.iter().any(|x| x.to_node == "PC1" && x.body.starts_with("［工作者狀態］")), "{n:?}");
-    // 好了之後下一封成功並恢復 idle（agy 重新啟動；@@AUTH 只會讓那一封失敗）
+    assert!(n.iter().any(|x| x.to_node == "PC1" && x.body.starts_with("［背景夥伴狀態］")), "{n:?}");
     h.put_pull(to_agent(2, "Gemini", "好了")).await;
     h.wait("成功", |h| h.bodies().iter().any(|b| b.contains("收到：好了"))).await;
     h.set.refresh_all().await;
@@ -1675,7 +1674,7 @@ async fn acp_切換模型_清單外的被拒絕並列出可選的_不合法的�
     let admin = ByShown(h.set.acp_admin().unwrap());
     wait_pid(&admin, "Grok", |_| true).await;
     let e = set_model_blocking(&admin, "Grok", "grok-9").await.unwrap_err();
-    assert!(e.contains("不在這個工作者可選的模型裡") && e.contains("grok-4.7、grok-4.6"), "{e}");
+    assert!(e.contains("不在這位背景夥伴可選的模型裡") && e.contains("grok-4.7、grok-4.6"), "{e}");
     for bad in ["-x", "a b", "a//b", ""] {
         assert!(set_model_blocking(&admin, "Grok", bad).await.unwrap_err().contains("只能用英數"), "{bad}");
     }
@@ -1716,7 +1715,7 @@ async fn agy_切換模型_比對agy_models_帶同一段對話重開_下一輪帶
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     assert!(!h.bodies()[0].contains("/gemini"), "一開始沒帶 --model：{}", h.bodies()[0]);
     let e = set_model_blocking(&admin, "Gemini", "gemini-9").await.unwrap_err();
-    assert!(e.contains("不在這個工作者可選的模型裡") && e.contains("gemini-4-argon-medium"), "{e}");
+    assert!(e.contains("不在這位背景夥伴可選的模型裡") && e.contains("gemini-4-argon-medium"), "{e}");
     let pid = wait_pid(&admin, "Gemini", |_| true).await;
     let r = set_model_blocking(&admin, "Gemini", "gemini-3.8-flash-high").await.unwrap();
     assert_eq!((r["pid"].as_u64(), r["restarted"].clone(), r["saved"].clone()), (Some(pid), json!(true), json!(true)));
@@ -2221,7 +2220,7 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
     let bad = rename_blocking(&admin, &old, "-壞").await.unwrap_err();
     assert_eq!(bad, engines::acp_admin::BAD_NAME);
     assert!(h.log_text().contains("擋下：還沒有對話"), "擋下的原因也記 log");
-    let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "背景夥伴正在處理信件，等它做完再試", "背景夥伴正在啟動，稍後再試", "這個工作者正在關閉", "工作者管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
+    let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "背景夥伴正在處理信件，等它做完再試", "背景夥伴正在啟動，稍後再試", "這位背景夥伴正在關閉", "背景夥伴的管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
     for msg in all {
         assert!(msg.chars().count() <= 20, "給人看的說明 20 字內：{msg}");
     }

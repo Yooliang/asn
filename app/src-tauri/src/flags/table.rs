@@ -67,7 +67,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_MAILBOX_NAME", old!("MAILBOX_NAME"), "<節點>-收發室", "收發室視窗名", &["bridge/core.rs", "launch/taskmgr.rs"], Pin::Value("<節點>-收發室")),
     prod("ASN_MAILBOX_MODEL", old!("MAILBOX_MODEL"), "haiku（自動回信模式用 sonnet）", "收發室用的模型", &["bridge/core.rs", "headless.rs"], Pin::Value("haiku")),
     prod("ASN_ENGINES", old!("ENGINES"), "載入預設引擎（acp、pi 自動載入，service 與 aegis 不自動）", "要載入哪些引擎", &["bridge/core.rs", "bridge/mod/start_run.rs"], NO_FN),
-    prod("ASN_AGENTS_FILE", old!("AGENTS_FILE"), "~/.asn/machine-<節點>/agents.json，沒有就讀 ~/.asn/agents.json（測試編譯放工作資料夾）", "ACP 工作者設定檔位置", &["bridge/core.rs"], CFG_TEST),
+    prod("ASN_AGENTS_FILE", old!("AGENTS_FILE"), "~/.asn/machine-<節點>/agents.json，沒有就讀 ~/.asn/agents.json（測試編譯放工作資料夾）", "背景夥伴設定檔位置", &["bridge/core.rs"], CFG_TEST),
     prod("ASN_ROSTER_PROCS", old!("ROSTER_PROCS"), "開（0／false／off 才關；測試編譯預設關）", "名單掃描本機 claude 等程序", &["bridge/procscan.rs"], CFG_TEST),
     prod("ASN_ATTACH_CMD", old!("ATTACH_CMD"), "<asn-cli> attach", "下載附件的指令前綴", &["bridge/attach.rs"], NO_FN),
     prod("ASN_ROOM_CMD", old!("ROOM_CMD"), "<asn-cli> room", "群組「看更多」的指令前綴", &["bridge/attach.rs"], NO_FN),

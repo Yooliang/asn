@@ -10,7 +10,7 @@ import { srcModule } from '../helpers/rs-module.mjs'
 test('#1366 守門：群組失敗通知帶出固定白話原因，而且不貼原文', () => {
   const f = prod(src('bridge/core/fail_notice.rs'))
   const fn = f.split('fn room_fail_reason')[1].split('\n}\n')[0]
-  for (const k of ['需要重新登入', '額度用完了', '處理太久沒有動靜', '它想寫檔或執行指令，被擋下了', '它沒有產出回覆', '它的工作者沒在跑'])
+  for (const k of ['需要重新登入', '額度用完了', '處理太久沒有動靜', '它想寫檔或執行指令，被擋下了', '它沒有產出回覆', '它沒在跑'])
     assert.ok(fn.includes(k), `缺原因分類：${k}`)
   const t = f.split('fn room_notice_text')[1].split('\n}\n')[0]
   assert.match(t, /room_fail_reason\(why\)/, '通知文字要用原因分類')
@@ -42,7 +42,7 @@ test('#1486 守門：群組點名給內建通道（ACP）時，沒有回覆文�
   assert.match(seg, /EngineEvent::Replied/)
   assert.doesNotMatch(seg.split('} else if')[0], /EngineEvent::Fail/, '看過不回的分支不能回報失敗')
   assert.ok(i < w.indexOf('沒有產出回覆文字'), '群組分支要排在「沒有產出回覆文字」失敗分支之前')
-  const acp = src('bridge/engines/acp.rs')
+  const acp = srcModule('bridge/engines/acp.rs')
   assert.match(acp, /rooms::is_room_text\(text\)/)
   assert.match(acp, /no_reply, room \}/)
 })

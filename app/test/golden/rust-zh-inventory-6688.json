@@ -289,13 +289,6 @@
       "chineseLinesAtInventory": 9
     },
     {
-      "prefix": "bridge/usage_totals/",
-      "audience": "混合（結果句／記錄）",
-      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
-      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
-      "chineseLinesAtInventory": 6
-    },
-    {
       "prefix": "bridge/worker.rs",
       "audience": "只進記錄檔",
       "destination": "不做（第一批）",

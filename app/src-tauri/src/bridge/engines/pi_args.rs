@@ -1,7 +1,13 @@
 use crate::launch::pi_models::safe_name;
 
-const CARRIED: [&str; 2] = ["--provider", "--model"];
-const REPLACED: [&str; 7] = ["--session", "--session-id", "--fork", "-c", "--continue", "-r", "--resume"];
+const PI: Flags = Flags { carried: &["--provider", "--model"], replaced: &["--session", "--session-id", "--fork", "-c", "--continue", "-r", "--resume"], equals: false, value_ok: safe_name };
+
+pub(super) struct Flags {
+    pub carried: &'static [&'static str],
+    pub replaced: &'static [&'static str],
+    pub equals: bool,
+    pub value_ok: fn(&str) -> bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Reopen {
@@ -25,7 +31,15 @@ fn note(dropped: &mut Vec<String>, flag: &str) {
     }
 }
 
+fn given_same(profile_args: &[String], flag: &str, value: Option<&String>) -> bool {
+    profile_args.iter().enumerate().any(|(i, p)| p == flag && profile_args.get(i + 1).filter(|v| !v.starts_with('-')).is_none_or(|v| Some(v) == value))
+}
+
 pub fn plan(run_args: &[String], profile_args: &[String]) -> Reopen {
+    plan_with(&PI, run_args, profile_args)
+}
+
+pub(super) fn plan_with(flags: &Flags, run_args: &[String], profile_args: &[String]) -> Reopen {
     let mut out = Reopen::default();
     let mut found: Vec<(&str, String)> = Vec::new();
     let mut i = 0;
@@ -35,22 +49,28 @@ pub fn plan(run_args: &[String], profile_args: &[String]) -> Reopen {
         if a == "--" {
             break;
         }
-        if !a.starts_with('-') || REPLACED.contains(&a) {
+        let (given, inline) = match a.split_once('=') {
+            Some((n, v)) if flags.equals => (n, Some(v.to_string())),
+            _ => (a, None),
+        };
+        if !given.starts_with('-') || flags.replaced.contains(&given) {
             continue;
         }
-        let Some(flag) = CARRIED.iter().find(|f| **f == a) else {
-            if !profile_args.iter().any(|p| p == a) {
+        let Some(flag) = flags.carried.iter().find(|f| **f == given) else {
+            let same = if inline.is_some() { profile_args.iter().any(|p| p == a) } else { given_same(profile_args, a, run_args.get(i)) };
+            if !same {
                 note(&mut out.dropped, a);
             }
             continue;
         };
-        match run_args.get(i) {
-            Some(v) if safe_name(v) => {
+        let next = inline.is_none().then(|| run_args.get(i).cloned()).flatten();
+        match inline.clone().or(next).filter(|v| (flags.value_ok)(v)) {
+            Some(v) => {
                 found.retain(|(f, _)| f != flag);
-                found.push((flag, v.clone()));
-                i += 1;
+                found.push((flag, v));
+                i += usize::from(inline.is_none());
             }
-            _ => note(&mut out.dropped, flag),
+            None => note(&mut out.dropped, flag),
         }
     }
     for (flag, value) in found {
@@ -67,7 +87,7 @@ pub fn without_session(args: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = args.iter().peekable();
     while let Some(a) = rest.next() {
-        if !REPLACED.contains(&a.as_str()) {
+        if !PI.replaced.contains(&a.as_str()) {
             out.push(a.clone());
         } else if a.starts_with("--session") || a == "--fork" {
             rest.next_if(|v| !v.starts_with('-'));

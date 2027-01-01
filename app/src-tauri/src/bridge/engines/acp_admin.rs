@@ -22,16 +22,17 @@ pub trait AcpAdmin: Send + Sync {
     fn halt_turn(&self, _key: &WorkerKey) -> Result<Value, String> {
         Err(crate::i18n::text("zh-Hant", "partner.interrupt_cannot", &[]))
     }
+    fn set_effort(&self, _key: &WorkerKey, _level: &str) -> Result<Value, String> {
+        Err(super::acp_effort::no_effort())
+    }
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
-        Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
+        Err("這台電腦的 ASN 還不能切換這類背景夥伴的模型".into())
     }
-    /// 移除這個夥伴：結束程序，從名冊與記下的模型刪掉；中途失敗就回報做到哪一步
     fn remove(&self, _key: &WorkerKey) -> Result<Value, String> {
-        Err("這台電腦的 ASN 還不能移除這類工作者".into())
+        Err("這台電腦的 ASN 還不能移除這類背景夥伴".into())
     }
-    /// 改名：對話與工作資料夾不變，用新名字重開；中途失敗就恢復原名
     fn rename(&self, _key: &WorkerKey, _new_name: &str) -> Result<Value, String> {
-        Err("這台電腦的 ASN 還不能替這類工作者改名".into())
+        Err("這台電腦的 ASN 還不能替這類背景夥伴改名".into())
     }
     fn ready_to_hand_over(&self, _key: &WorkerKey) -> Result<(), String> {
         Err(crate::i18n::text("zh-Hant", "handoff.cannot", &[]))
@@ -46,6 +47,9 @@ pub trait AcpAdmin: Send + Sync {
     fn new_chat(&self, key: &WorkerKey, note: &str) -> Result<Value, String>;
     fn session_holder(&self, _session_id: &str) -> Option<String> {
         None
+    }
+    fn compact_wins(&self) -> Vec<crate::bridge::compact::WorkerWin> {
+        vec![]
     }
 }
 
@@ -85,7 +89,7 @@ pub fn keyed<'a>(ws: &'a [Slot], key: &WorkerKey) -> Option<&'a Slot> {
 }
 
 pub const NOT_FOUND: &str = "找不到這個工作者";
-pub const KEY_SHARED: &str = "有兩位工作者的設定重複了，ASN 分不清是哪一位，請到那台電腦的設定裡改掉其中一位";
+pub const KEY_SHARED: &str = "有兩位背景夥伴的設定重複了，ASN 分不清是哪一位，請到那台電腦的設定裡改掉其中一位";
 pub const ROSTER_UNREADABLE: &str = "這台電腦暫時讀不到夥伴的記錄，什麼都沒動，請稍後再試";
 
 const RENAME_OUTSIDE_CONFIG: &str = "這位是另外設定的，請到那台電腦改名";
@@ -370,24 +374,9 @@ impl AcpAdmin for AcpAdminImpl {
 
     fn info(&self, key: &WorkerKey) -> Option<Value> {
         let found = self.find(key)?;
-        let s = found.snapshot();
-        let model = Some(s.model.trim()).filter(|m| !m.is_empty());
-        let [r, w, e, n] = s.permissions;
-        Some(json!({
-            "pid": s.pid,
-            "model": model,
-            "engine": s.engine_label,
-            "cwd": s.cwd,
-            "status": s.status,
-            "kind": "acp",
-            "protocol": s.protocol,
-            "permissions": { r.0: r.1, w.0: w.1, e.0: e.1, n.0: n.1 },
-            "process_running": s.process_running,
-            "has_session": s.has_session,
-            "load_session": s.load_session,
-            "compactions": s.compactions,
-            "not_running_why": found.down_reply(),
-        }))
+        let mut told = found.snapshot().told();
+        told["not_running_why"] = json!(found.down_reply());
+        Some(told)
     }
 
     fn restart(&self, key: &WorkerKey) -> Result<Value, String> {
@@ -417,6 +406,12 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "acp", "pid": pid, "model": model, "restarted": restarted, "saved": saved }))
     }
 
+    fn set_effort(&self, key: &WorkerKey, level: &str) -> Result<Value, String> {
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
+        let (pid, saved) = w.admin_set_effort(level)?;
+        Ok(json!({ "kind": "acp", "pid": pid, "effort": level, "restarted": false, "effort_saved": saved }))
+    }
+
     fn remove(&self, key: &WorkerKey) -> Result<Value, String> {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let (in_partners, in_adopted) = self.memberships(key, "移除")?;
@@ -442,15 +437,17 @@ impl AcpAdmin for AcpAdminImpl {
             })
             .map_err(|e| half(REMOVE_HALF_ADOPTED, "接手夥伴的記錄沒清掉，重啟 ASN 後它會回來", e))?;
         }
+        let efforts = self.models_file.with_file_name(super::acp_effort::EFFORTS_FILE);
         if let Some(dir) = self.models_file.parent() {
             super::acp_missed::clear(dir, key.as_str()).map_err(|e| half(REMOVE_HALF_MODEL, "missed model note left behind", e))?;
         }
-        super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
+        super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（這位夥伴不會再回來）", e))?;
+        super::acp_models::remove(&efforts, key).map_err(|e| half(REMOVE_HALF_MODEL, "acp-effort-choices.json not cleaned", e))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
 
     fn rename(&self, key: &WorkerKey, new_name: &str) -> Result<Value, String> {
-        let env = (self.adopt)().ok_or("工作者管理還沒啟動")?;
+        let env = (self.adopt)().ok_or("背景夥伴的管理還沒啟動")?;
         let mut ws = self.workers.lock().unwrap();
         let current = position(&ws, key).map(|i| ws[i].name.clone()).unwrap_or_default();
         let (i, roster) = self.rename_check(&ws, key, new_name).inspect_err(|e| env.store.note(format!("acp: 工作者 {current} 改名為 {new_name} 擋下：{e}")))?;
@@ -503,9 +500,13 @@ impl AcpAdmin for AcpAdminImpl {
         let store = (self.adopt)()?.store;
         self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone())
     }
+
+    fn compact_wins(&self) -> Vec<crate::bridge::compact::WorkerWin> {
+        let all: Vec<WorkerHandle> = self.workers.lock().unwrap().iter().map(|s| s.handle.clone()).collect();
+        all.iter().filter_map(|w| w.compact_win()).collect()
+    }
 }
 
-/// 測試用：照畫面上的名字找到那一位的固定編號鍵，再叫管理入口
 #[cfg(test)]
 pub mod by_shown {
     use super::{AcpAdmin, WorkerKey};
@@ -537,6 +538,9 @@ pub mod by_shown {
         }
         pub fn set_model(&self, shown: &str, model: &str) -> Result<Value, String> {
             self.0.set_model(&self.key(shown), model)
+        }
+        pub fn set_effort(&self, shown: &str, level: &str) -> Result<Value, String> {
+            self.0.set_effort(&self.key(shown), level)
         }
         pub fn remove(&self, shown: &str) -> Result<Value, String> {
             self.0.remove(&self.key(shown))

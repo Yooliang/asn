@@ -1,4 +1,4 @@
-use super::verified_install::{self as vi, Deps, HashAlgo, Record, Release, Spec};
+use crate::agent_setup::verified_install::{self as vi, Deps, HashAlgo, Record, Release, Spec};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 
@@ -71,8 +71,7 @@ fn parse_latest_version(v: &serde_json::Value) -> Result<String, String> {
     Ok(version)
 }
 
-/// 官方 latest 頻道現在的版本號（只讀版本號、不看雜湊與下載；安裝流程與設定頁「最新版」共用，#1548）
-pub fn latest_version(fetch: &dyn super::net::Fetch) -> Result<String, String> {
+pub fn latest_version(fetch: &dyn crate::agent_setup::net::Fetch) -> Result<String, String> {
     let text = fetch.get_text(&url_latest(), MAX_METADATA_BYTES)?;
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|_| "官方清單讀不懂".to_string())?;
     parse_latest_version(&v)
@@ -191,9 +190,7 @@ fn ext_of(rel: &str) -> String {
     rel.rsplit('/').next().and_then(|n| n.rsplit_once('.')).map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
 }
 
-/// 驗包裡每個檔：腳本類出現就不裝；exe／dll 等要是 OpenAI 簽的（例外照 `EXCEPTIONS`）；一定要有 `bin/codex.exe`。
-/// 回 `bin/codex.exe` 的簽署者
-pub(crate) fn verify_package(sig: &dyn super::authenticode::SignatureCheck, root: &Path, files: &[String]) -> Result<String, String> {
+pub(crate) fn verify_package(sig: &dyn crate::agent_setup::authenticode::SignatureCheck, root: &Path, files: &[String]) -> Result<String, String> {
     if !files.iter().any(|f| f == "bin/codex.exe") {
         return Err("套件裡沒有 bin\\codex.exe，已放棄安裝".to_string());
     }
@@ -230,7 +227,7 @@ pub(crate) fn verify_package(sig: &dyn super::authenticode::SignatureCheck, root
     Ok(codex_signer)
 }
 
-use super::verified_install::version_in_output;
+use crate::agent_setup::verified_install::version_in_output;
 
 const CURRENT_FILE: &str = "current";
 
@@ -350,8 +347,7 @@ pub fn installed_in(tools: &Path) -> Option<PathBuf> {
     exe.is_file().then_some(exe)
 }
 
-/// PATH 上官方裝好的 codex.exe（簽署者完全等於 OpenAI OpCo, LLC）；npm 裝的 `codex.cmd` 不算
-pub fn official_on_path_in(sig: &dyn super::authenticode::SignatureCheck, dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
+pub fn official_on_path_in(sig: &dyn crate::agent_setup::authenticode::SignatureCheck, dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
     for d in dirs {
         let p = d.join("codex.exe");
         if p.is_file() && sig.signer(&p).ok().as_deref() == Some(EXPECTED_SIGNER) {
@@ -370,7 +366,7 @@ fn tools_dir() -> Result<PathBuf, String> {
 }
 
 pub fn usable_here() -> Option<PathBuf> {
-    let sig = super::authenticode::SystemSignatureCheck;
+    let sig = crate::agent_setup::authenticode::SystemSignatureCheck;
     let path = std::env::var_os("PATH")?;
     official_on_path_in(&sig, std::env::split_paths(&path)).or_else(|| tools_dir().ok().and_then(|t| installed_in(&t)))
 }
@@ -402,9 +398,9 @@ pub fn install_here(found: Option<&Path>) -> Result<String, String> {
 
 fn install_latest(tools: &Path) -> Result<String, String> {
     let target = target()?;
-    let sig = super::authenticode::SystemSignatureCheck;
+    let sig = crate::agent_setup::authenticode::SystemSignatureCheck;
     let setup = crate::identity::relay_home().join("setup");
-    let fetch = super::net::RealFetch;
+    let fetch = crate::agent_setup::net::RealFetch;
     let exec = vi::RealExec;
     let (r, rec) = install_with_record(&Deps { fetch: &fetch, sig: &sig, exec: &exec }, tools, &setup.join("downloads"), target);
     vi::write_record(&setup, &rec);
@@ -791,8 +787,8 @@ mod tests {
     #[test]
     #[ignore = "需要網路；手動執行：cargo test --lib codex_real_release_endpoints -- --ignored --nocapture"]
     fn codex_real_release_endpoints() {
-        let f = super::super::net::RealFetch;
-        let n = super::super::authenticode::SystemSignatureCheck;
+        let f = crate::agent_setup::net::RealFetch;
+        let n = crate::agent_setup::authenticode::SystemSignatureCheck;
         let e = vi::RealExec;
         let r = resolve(&Deps { fetch: &f, sig: &n, exec: &e }, T).unwrap();
         println!("version={} url={} sum={}", r.version, r.url, r.sum);

@@ -99,6 +99,7 @@
     "account.json": "Claude 帳號庫：帳號資訊",
     "acct_report.json": "帳號回報上次送了什麼",
     "acp-adopted.json": "接手的內建通道夥伴",
+    "acp-effort-choices.json": "內建通道夥伴選的思考強度",
     "acp-former-names.json": "內建通道夥伴以前的名字",
     "acp-model-choices.json": "內建通道夥伴選的型號",
     "acp-model-missed.json": "內建通道夥伴選了卻沒起來的型號，重開後要講一聲",
@@ -245,6 +246,12 @@
         "{v}.json"
       ],
       "use": "提示的固定段，照版本存"
+    },
+    "app/src-tauri/src/bridge/partner_ops/compact_pi.rs": {
+      "names": [
+        "{sid}.json"
+      ],
+      "use": "pi 視窗的登記檔（pi 擴充寫的），只讀壓縮次數和用量，不是收信存放"
     },
     "app/src-tauri/src/bridge/partner_ops/engine_ops.rs": {
       "names": [
