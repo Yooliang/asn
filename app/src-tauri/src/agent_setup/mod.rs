@@ -5,6 +5,7 @@ pub mod claude_login;
 pub mod codex_install;
 pub mod device_login;
 pub mod device_remote;
+pub mod kept;
 pub mod link;
 pub mod login;
 pub mod login_gate;
