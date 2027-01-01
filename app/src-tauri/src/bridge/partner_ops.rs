@@ -235,7 +235,7 @@ pub(crate) struct SystemOpsEnv {
 
 impl OpsEnv for SystemOpsEnv {
     fn minimax_quota(&self, now_ms: i64) -> Vec<Value> {
-        crate::quota_readers::report_extras(now_ms).minimax
+        crate::quota_readers::report_extras(now_ms).added.into_iter().filter(|row| row["vendor"] == "minimax").collect()
     }
     fn deepseek_usable(&self, now_ms: i64) -> Option<bool> {
         #[cfg(all(desktop, feature = "gui"))]
