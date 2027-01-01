@@ -21,7 +21,7 @@ pub fn models_from(answer: &Value) -> VendorModels {
     }
     let efforts = rows.iter().filter_map(|(id, row)| Some((id.clone(), crate::bridge::engines::acp_effort::levels_of(row.pointer(THINKING)?)))).filter(|(_, l)| !l.is_empty()).collect();
     let models = rows.into_iter().map(|(id, _)| ModelEntry { name: id.clone(), id }).collect();
-    VendorModels { efforts, ..VendorModels::listed(Vendor::Minimax, models) }
+    VendorModels { efforts, ..VendorModels::from_list(Vendor::Minimax, models) }
 }
 
 fn asked(spawner: &dyn Spawner, exe: &Path, args: &[&str], cwd: &Path, timeout: Duration) -> VendorModels {

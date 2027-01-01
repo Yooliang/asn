@@ -216,11 +216,7 @@ impl VendorModels {
         }
         Self::error(v, Code::ParseFailed, format!("{} 有輸出（{} 字）但一筆型號都解析不出來", v.binary(), text.chars().count()))
     }
-    /// 解析完的結果：空的算 Unavailable（多半是還沒登入）。**只給「真的沒輸出」用**，有輸出的走 `from_text`
-    pub(crate) fn listed(v: Vendor, list: Vec<ModelEntry>) -> Self {
-        Self::from_list(v, list)
-    }
-    fn from_list(v: Vendor, list: Vec<ModelEntry>) -> Self {
+    pub(crate) fn from_list(v: Vendor, list: Vec<ModelEntry>) -> Self {
         if list.is_empty() {
             Self::unavailable(v, Code::NotLoggedIn, "CLI 沒有列出任何型號（可能還沒登入）")
         } else {
@@ -527,10 +523,6 @@ pub async fn probe_uncached(v: Vendor, asked_by_user: bool) -> VendorModels {
     VendorModels::from_text(v, &text)
 }
 
-/// 探測一家；`force`＝略過快取（使用者按了「重新讀取」）。
-/// 與 `snapshot` 的背景重查共用「同一家同時只跑一個」的旗標：已經有人在查就等那一個，不再多開一個同家 CLI。
-/// `force` 撞上別人正在查時：等對方做完後**再搶一次旗標、自己真的重讀一次**（最多一次），
-/// 這樣 force 回的一定是「按下重新讀取之後才讀到的」，不會是按之前就開始的那次查詢的結果；非 force 照舊只等不重讀
 pub async fn probe(v: Vendor, force: bool) -> VendorModels {
     probe_in(global(), v, force, || probe_uncached(v, force)).await
 }
