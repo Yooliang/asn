@@ -42,8 +42,8 @@ pub(crate) fn record_of_letter(seats: &Seats, letter: &Value) -> Value {
         rooms::record_of(&json!({ "id": letter["room"], "name": letter["name"] }), (&id, label.unwrap_or_default()), &room_msg_of(letter), "")
     } else {
         let msg = &letter["msg"];
-        let known = mail_of("", letter, label).unwrap_or_else(|| {
-            json!({ "id": id, "from_node": msg["from_node"], "from_agent": msg["from_name"], "trust": msg["trust"], "to_agent": label, "body": msg["body"], "created_at": msg["at"], "expects_reply": msg["expects_reply"], "attachments": msg["attachments"] })
+        let known = mail_of(letter["room"].as_str().unwrap_or_default(), letter, label).unwrap_or_else(|| {
+            json!({ "id": id, "room": letter["room"], "seq": letter["seq"], "from_node": msg["from_node"], "from_agent": msg["from_name"], "trust": msg["trust"], "to_agent": label, "body": msg["body"], "created_at": msg["at"], "expects_reply": msg["expects_reply"], "attachments": msg["attachments"] })
         });
         super::record_of(&known, "")
     };

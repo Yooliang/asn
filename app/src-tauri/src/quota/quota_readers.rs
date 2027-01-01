@@ -136,7 +136,7 @@ pub use self::source::{Change, Login, Place, QuotaSource, Reading, Reads};
 pub(crate) use self::source::{read_sources, Seat};
 use crate::vendor_quota::SOURCES;
 #[path = "quota_readers/readers.rs"]
-mod readers;
+pub(crate) mod readers;
 #[path = "quota_readers/run.rs"]
 mod run;
 #[allow(unused_imports)]
