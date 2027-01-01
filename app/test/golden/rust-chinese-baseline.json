@@ -201,7 +201,7 @@
     "app/src-tauri/src/cli/grant_ask.rs": 1,
     "app/src-tauri/src/cli/inbox_cmd.rs": 13,
     "app/src-tauri/src/cli/ledger_cmd.rs": 23,
-    "app/src-tauri/src/cli/mod.rs": 26,
+    "app/src-tauri/src/cli/mod.rs": 25,
     "app/src-tauri/src/cli/photo.rs": 4,
     "app/src-tauri/src/cli/quota.rs": 24,
     "app/src-tauri/src/cli/quota_cmd.rs": 3,
