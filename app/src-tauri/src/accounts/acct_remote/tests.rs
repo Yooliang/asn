@@ -85,7 +85,7 @@ fn 帳號回報在背景跑_不靠畫面() {
     assert!(!list.contains("accounts.report()"), "畫面不再定時回報，才不會和背景工作各打一次");
 }
 
-use super::*;
+use super::{report_shapes::*, *};
 
 const U: &str = "11111111-2222-3333-4444-555555555555";
 
@@ -430,8 +430,9 @@ fn 登入失效只標使用中的_claude_那列_沒失效原樣不動() {
     bad.login_incomplete = true;
     let list = [acct("a@x.test", true), bad];
     let base = report_attempts(&list, None, &HashMap::new(), &[], &[], &[]);
-    assert_eq!(with_login_failed(base.clone(), false), base, "沒失效不多帶欄位");
-    let v = with_login_failed(base.clone(), true);
+    let failed = |login_failed| report_told(&list, None, Told { login_failed, ..Default::default() });
+    let (fine, v) = (failed(false), failed(true));
+    assert_eq!(fine, base, "沒失效不多帶欄位");
     assert_eq!(v.len(), base.len() * 2, "帶旗標的在前、原版當退路在後");
     assert_eq!(v[0]["accounts"][0]["login_failed"], json!(true));
     assert!(v[0]["accounts"][1].get("login_failed").is_none(), "非使用中的不標");
@@ -443,26 +444,23 @@ fn 登入失效只標使用中的_claude_那列_沒失效原樣不動() {
 fn 訂閱狀態只帶給登入的那個帳號_unknown_不帶_大小寫不分() {
     let list = [acct("a@x.test", true), acct("b@x.test", false)];
     let base = report_attempts(&list, None, &HashMap::new(), &[], &[], &[]);
-    let lapsed = with_sub_state(base.clone(), Some("A@X.TEST"), Sub::Lapsed);
+    let told = |email: Option<&str>, sub| report_told(&list, None, Told { sub: (email.map(String::from), sub), ..Default::default() });
+    let lapsed = told(Some("A@X.TEST"), Sub::Lapsed);
     assert_eq!(lapsed[0]["accounts"][0]["sub_state"], json!("lapsed"), "email 大小寫不同也對得上");
     assert!(lapsed[0]["accounts"][1].get("sub_state").is_none(), "非使用中的不帶");
-    let active = with_sub_state(base.clone(), Some("a@x.test"), Sub::Active);
+    let active = told(Some("a@x.test"), Sub::Active);
     assert_eq!(active[0]["accounts"][0]["sub_state"], json!("active"));
     assert!(active[0]["accounts"][1].get("sub_state").is_none());
-    assert_eq!(with_sub_state(base.clone(), Some("a@x.test"), Sub::Unknown), base, "Unknown 不帶，後台沿用上次的值");
-    assert_eq!(with_sub_state(base.clone(), None, Sub::Lapsed), base, "沒有登入帳號不帶");
-    assert_eq!(with_sub_state(base.clone(), Some("zzz@x.test"), Sub::Lapsed), base, "對不上任何帳號不帶");
+    assert_eq!(told(Some("a@x.test"), Sub::Unknown), base, "Unknown 不帶，後台沿用上次的值");
+    assert_eq!(told(None, Sub::Lapsed), base, "沒有登入帳號不帶");
+    assert_eq!(told(Some("zzz@x.test"), Sub::Lapsed), base, "對不上任何帳號不帶");
 }
 
 #[test]
 fn 訂閱狀態鍵的位置與後台讀的一致_同一層_只在_claude_列() {
-    // 後台（feat/1646-d-flag：account_switch.ts 的 a.sub_state、asn_relay_acct_report 的 v_row->'sub_state'）
-    // 從 accounts[] 每個物件的頂層讀，與 login_failed、usable_at 同層，值為 active／lapsed／unknown 字串
     let mut a = acct("a@x.test", true);
     a.usable_at_ms = Some(1_700_000_000_000);
-    let codex_login = codex("a@x.test", "plus", "chatgpt");
-    let full = build_report_all(&[a], Some(&codex_login), &HashMap::new(), &[], &[], &[]);
-    let v = with_sub_state(with_login_failed(vec![full], true), Some("a@x.test"), Sub::Lapsed);
+    let v = report_told(&[a], Some(&codex("a@x.test", "plus", "chatgpt")), Told { login_failed: true, sub: (Some("a@x.test".into()), Sub::Lapsed), ..Default::default() });
     let rows = v[0]["accounts"].as_array().unwrap();
     let claude = rows.iter().find(|r| r["vendor"] == "claude").unwrap();
     assert_eq!(claude["sub_state"], json!("lapsed"));
@@ -477,7 +475,7 @@ fn 訂閱狀態鍵的位置與後台讀的一致_同一層_只在_claude_列() {
 #[tokio::test]
 async fn 舊後台因多了登入失效欄位退回_400_時_退路送原版_回報不整份失敗() {
     let list = [acct("a@x.test", true)];
-    let attempts = with_login_failed(report_attempts(&list, None, &HashMap::new(), &[], &[], &[]), true);
+    let attempts = report_told(&list, None, Told { login_failed: true, ..Default::default() });
     let sent = std::sync::Arc::new(Mutex::new(vec![]));
     let s2 = sent.clone();
     let r = send_attempts(attempts, move |body| {

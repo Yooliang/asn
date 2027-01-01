@@ -53,17 +53,6 @@ pub(crate) fn collect(rows: ModelRows) -> Vec<ModelEntry> {
     out
 }
 
-/// `pi --list-models` 的表格：代號寫成「提供者/型號」（不同提供者可能有同名型號），顯示名＝型號
-pub fn parse_pi(text: &str) -> Vec<ModelEntry> {
-    let mut out = Vec::new();
-    for m in crate::launch::pi_models::parse_models(text) {
-        if !push_unique(&mut out, &format!("{}/{}", m.provider, m.model), &m.model) {
-            break;
-        }
-    }
-    out
-}
-
 pub fn parse_codex(text: &str) -> Result<Vec<ModelEntry>, String> {
     Ok(collect(Codex.model_rows(text.trim().trim_start_matches('\u{feff}'))?))
 }
@@ -150,28 +139,9 @@ mod tests {
     }
 
     #[test]
-    fn pi_表格_代號帶提供者_不同提供者的同名型號不衝突() {
-        let t = "provider      model                       context  max-out  thinking  images\n\
-aegis         aegis                       131.1K   8.2K     no        no    \n\
-anthropic     claude-sonnet-5-5           1M       128K     yes       yes   \n\
-aegis         claude-sonnet-5-5           1M       128K     yes       yes   \n";
-        let m = parse_pi(t);
-        let ids: Vec<&str> = m.iter().map(|x| x.id.as_str()).collect();
-        assert_eq!(ids, ["aegis/aegis", "anthropic/claude-sonnet-5-5", "aegis/claude-sonnet-5-5"]);
-        assert_eq!(m[1].name, "claude-sonnet-5-5");
-        assert!(parse_pi("").is_empty() && parse_pi("No models matching \"x\"").is_empty());
-    }
-
-    #[test]
-    fn 輸出開頭有_bom_三家解析器都照樣讀得到第一筆() {
+    fn 輸出開頭有_bom_解析器都照樣讀得到第一筆() {
         let agy = parse_agy("\u{feff}a-1\tName A\nb-2\tName B\n");
         assert_eq!(agy.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a-1", "b-2"], "agy 第一筆的代號不能帶著 BOM 被丟掉");
-        // pi：BOM 後面直接是資料列（沒有標題行）也要讀到
-        let pi = parse_pi("\u{feff}anthropic     claude-sonnet-5-5           1M       128K     yes       yes   \n");
-        assert_eq!(pi.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["anthropic/claude-sonnet-5-5"]);
-        // pi：BOM 在標題行前面也一樣
-        let pi2 = parse_pi("\u{feff}provider      model                       context  max-out  thinking  images\nanthropic     m1           1M       128K     yes       yes   \n");
-        assert_eq!(pi2.len(), 1);
         let codex = parse_codex("\u{feff}{\"models\":[{\"slug\":\"a\",\"visibility\":\"list\"}]}").unwrap();
         assert_eq!(codex.len(), 1);
     }

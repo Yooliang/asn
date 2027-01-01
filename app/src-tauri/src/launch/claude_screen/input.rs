@@ -1,4 +1,5 @@
-use super::{classify, is_agent_row, is_footer_line, is_rule, CURSOR, STATUS_LINE_MARKS};
+use super::{classify, is_agent_row, is_footer_line, CURSOR, STATUS_LINE_MARKS};
+use crate::launch::screen_rule::is_rule;
 
 pub(crate) const SPINNER_GLYPHS: [char; 11] = ['·', '✢', '✳', '✶', '✻', '✽', '✣', '✤', '✱', '*', '∗'];
 const RUNNING_MARKS: [&str; 2] = ["esc to interrupt", "queued messages"];

@@ -6,12 +6,15 @@ use crate::codex_library::tests::Here;
 fn _1917_codex_存著的帳號一起回報_使用中的不重複_舊後台的退路不帶() {
     use crate::codex_library::CodexAccount;
     let saved = |email: &str| CodexAccount { email: email.into(), plan: "plus".into(), current: false };
-    let attempts = report_attempts(&[], Some(&codex("me@x.test", "pro", "chatgpt")), &HashMap::new(), &[], &[], &[]);
-    let out = with_codex_saved(attempts, &[saved("b@x.test"), saved("me@x.test")]);
+    let sent = |login: Option<&CodexLogin>, saved: &[CodexAccount]| {
+        let groups = [crate::claude_report::report_rows(&[], &Default::default()), crate::codex_report::report_rows(login, &[], saved)];
+        every_attempt(&groups, &Default::default(), vec![])
+    };
+    let out = sent(Some(&codex("me@x.test", "pro", "chatgpt")), &[saved("b@x.test"), saved("me@x.test")]);
     assert_eq!(out[0]["accounts"], json!([{ "vendor": "codex", "email": "me@x.test", "plan": "pro", "current": true }, { "vendor": "codex", "email": "b@x.test", "plan": "plus", "current": false }]));
     assert_eq!(out.last().unwrap()["accounts"], json!([]), "只認 Claude 的舊後台那一份不帶");
     let many: Vec<CodexAccount> = (0..30).map(|i| saved(&format!("n{i}@x.test"))).collect();
-    let only_saved = with_codex_saved(report_attempts(&[], None, &HashMap::new(), &[], &[], &[]), &many);
+    let only_saved = sent(None, &many);
     assert_eq!(only_saved[0]["accounts"].as_array().unwrap().len(), 5);
 }
 
@@ -52,12 +55,12 @@ async fn _1917_codex_別台送來的切換_走到_codex_的帳號庫() {
 
 #[tokio::test]
 async fn _1917_codex_回報真的帶上這台存著的帳號_入口沒開就不帶() {
-    let _here = Here::with(&["b@x.test", "a@x.test"]);
+    let (_here, data) = (Here::with(&["b@x.test", "a@x.test"]), tempfile::tempdir().unwrap());
     for on in [true, false] {
         crate::launch::codex_open::desk::TEST_MANAGE.set(Some(on));
         let (url, seen) = fake_server(vec![]);
         let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
-        report(&relay, &[], None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), None, vec![], &|_| {}).await.unwrap();
+        report(&relay, &[crate::codex_report::read(data.path(), data.path(), 0)], vec![], &|_| {}).await.unwrap();
         let sent = seen.lock().unwrap().iter().find(|r| r.contains("acct_report")).cloned().unwrap();
         assert!(sent.contains("a@x.test") == on && sent.contains("b@x.test") == on && !sent.contains("FAKE"), "{sent}");
     }
