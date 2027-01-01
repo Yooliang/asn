@@ -179,7 +179,7 @@ mod claude_login;
 #[path = "vendors/claude/claude_mod.rs"] #[cfg(desktop)]
 mod claude_mod;
 #[path = "vendors/claude/claude_quota.rs"] #[cfg(desktop)]
-mod claude_quota;
+mod claude_quota; #[path = "vendors/claude/claude_install.rs"] #[cfg(desktop)] pub(crate) mod claude_install;
 #[path = "quota/quota_core.rs"] #[cfg(desktop)]
 mod quota_core;
 #[path = "mailroom/cloud_invite.rs"] #[cfg(feature = "gui")]
