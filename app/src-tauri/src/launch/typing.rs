@@ -11,6 +11,9 @@ pub(crate) mod agy;
 #[cfg(test)]
 #[path = "../vendors/gemini/agy_typing_tests.rs"]
 mod agy_tests;
+pub(crate) mod claude;
+#[cfg(test)]
+mod claude_tests;
 pub(crate) mod grok;
 #[cfg(test)]
 mod grok_tests;
@@ -46,6 +49,7 @@ pub(crate) trait AgentTerms: TermPort {
 pub(crate) enum Screen {
     Ready,
     Busy,
+    Guarded,
     Filled { busy: bool, text: String },
     Permission,
     Menu,
@@ -57,6 +61,7 @@ impl Screen {
         match self {
             Screen::Ready => "輸入框是空的",
             Screen::Busy => "它正在忙",
+            Screen::Guarded => "它正在忙，中途可能跳出權限框",
             Screen::Filled { .. } => "輸入框裡已經有字",
             Screen::Permission => "畫面上有權限框",
             Screen::Menu => "畫面上有選單",
@@ -161,7 +166,7 @@ impl Typist<'_> {
             return Err(Typed::Skipped(format!("{BOOK_FILE} 讀不了：{why}")));
         }
         let seen = self.screen(term).map_err(Typed::Skipped)?;
-        if held && matches!(seen, Screen::Ready | Screen::Busy) {
+        if held && matches!(seen, Screen::Ready | Screen::Busy | Screen::Guarded) {
             self.record(mail_id, Stage::Unsure);
             return Err(Typed::Unsure(GONE.into()));
         }
@@ -239,7 +244,7 @@ impl Typist<'_> {
         for _ in 0..TRIES {
             (self.pause)();
             match self.screen(term) {
-                Ok(Screen::Ready | Screen::Busy) => return Typed::Sent,
+                Ok(Screen::Ready | Screen::Busy | Screen::Guarded) => return Typed::Sent,
                 Ok(seen @ (Screen::Permission | Screen::Menu)) => return Typed::Unsure(seen.blocker().into()),
                 Ok(Screen::Filled { .. } | Screen::Unknown) => {}
                 Err(e) => why = e,
