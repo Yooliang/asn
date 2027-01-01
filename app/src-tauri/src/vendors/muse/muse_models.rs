@@ -2,7 +2,7 @@ use crate::agent_tools::models::parse::{push_unique, strip_bom};
 use crate::agent_tools::models::ModelEntry;
 
 fn muse_model_id(word: &str) -> bool {
-    crate::bridge::engines::acp_models::valid_model(word) && !word.ends_with('.') && word.bytes().any(|b| b.is_ascii_digit())
+    crate::model_id::valid_model_id(word) && !word.contains(['/', ':', '@', '+', '[']) && !word.ends_with('.') && word.bytes().any(|b| b.is_ascii_digit())
 }
 
 pub fn parse_muse(text: &str) -> Vec<ModelEntry> {

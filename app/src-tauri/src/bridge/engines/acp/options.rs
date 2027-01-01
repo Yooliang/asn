@@ -1,7 +1,7 @@
 use super::super::acp_client::AcpClient;
-use super::super::acp_models::valid_model;
 use super::super::rpc::RpcError;
 use super::AcpDriver;
+use crate::model_id::valid_model_id;
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,7 +70,7 @@ impl ModelOption {
             .collect();
         let short = |v: &str| parts_of(v).pop().unwrap_or_default();
         let shown = |v: &str| if values.iter().filter(|x| short(x) == short(v)).count() > 1 { parts_of(v).join(".") } else { short(v) };
-        let rows: Vec<(String, String)> = values.iter().map(|v| (shown(v), v.clone())).filter(|(m, _)| valid_model(m)).collect();
+        let rows: Vec<(String, String)> = values.iter().map(|v| (shown(v), v.clone())).filter(|(m, _)| valid_model_id(m)).collect();
         let current = model.get("currentValue").and_then(Value::as_str).and_then(|v| rows.iter().find(|r| r.1 == v)).map(|r| r.0.clone());
         Some(ModelOption { id, rows, current })
     }

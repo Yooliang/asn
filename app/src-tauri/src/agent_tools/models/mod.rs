@@ -15,9 +15,6 @@
 //!
 //! 摘要裡的形狀（`models` 陣列，每家一筆；與後台 `sanitizeModels` 收的完全一致）：
 //! `{vendor, status, code?, stale?, age_s?, models:[{id,name}]}`。status：ok／unavailable／error／pending；
-//! pending＝第一次還沒有結果（讀取中）；stale＝重查失敗、沿用上次的清單（status 仍是 ok，code 是這次失敗的原因，age_s＝這份清單距今幾秒）。
-//! `partial`（#2353 第④階段，false 不輸出）＝這家的清單不保證完整（Codex 只列可選的型號，預設用的可能不在裡面）；
-//! 目前只走本機的 `agent_models` 回應給本機對話框用，後台 sanitize 尚未放行這個欄位（遠端開放 Codex 時要一起放行）。
 pub(crate) mod parse;
 pub mod query;
 mod redact;
