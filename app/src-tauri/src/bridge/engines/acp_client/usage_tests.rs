@@ -57,6 +57,12 @@ fn 用量更新_2760_只收合理的一對() {
 }
 
 #[test]
+fn 用量更新_9228_真的_mcode_送來的讀得到用了多少和上限() {
+    let seen: serde_json::Value = serde_json::from_str(include_str!("../../../../tests/fixtures/mcode-acp/0.9.2.json")).unwrap();
+    assert_eq!(usage_of_update(&seen["usage_update"]["params"]["update"]), Some(ContextRead::Known(1254, 512000)));
+}
+
+#[test]
 fn 用量不合理_2760_每段對話變成不合理時記一次原文() {
     let mut t = std::collections::HashMap::new();
     assert!(!store_usage(&mut t, "s1".into(), ContextRead::Known(10, 100)));

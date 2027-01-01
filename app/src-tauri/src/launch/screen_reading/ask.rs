@@ -27,8 +27,14 @@ fn cut(s: &str, max: usize) -> String {
     format!("{head}\n[...]\n{tail}")
 }
 
+pub(super) fn masked(screen: &Screen) -> Option<(String, Vec<String>)> {
+    let labels: Option<Vec<String>> = screen.options.iter().map(|(_, label)| Some(cut(&safe(label)?, MAX_OPTION).replace('\n', " "))).collect();
+    Some((cut(&safe(&screen.text)?, MAX_TEXT), labels?))
+}
+
 pub(super) fn question(screen: &Screen) -> Option<String> {
-    let options: Option<Vec<String>> = screen.options.iter().map(|(n, label)| Some(format!("{n}. {}", cut(&safe(label)?, MAX_OPTION).replace('\n', " ")))).collect();
-    let body = serde_json::json!({ "screen": cut(&safe(&screen.text)?, MAX_TEXT), "options": options? });
+    let (text, labels) = masked(screen)?;
+    let options: Vec<String> = screen.options.iter().zip(labels).map(|((n, _), label)| format!("{n}. {label}")).collect();
+    let body = serde_json::json!({ "screen": text, "options": options });
     Some(format!("Write in {}.\nAnswer in this shape: {SHAPE}\n{LIMITS}\nThe screen:\n{body}", language(&screen.lang)))
 }

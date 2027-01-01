@@ -24,7 +24,6 @@
  "app/src-tauri/src/quota/usage.rs": 1,
  "app/src-tauri/src/relay/builders.rs": 1,
  "app/src-tauri/src/relay/errors.rs": 1,
- "app/src-tauri/src/shell/self_update.rs": 1,
  "app/src-tauri/src/statusline_restore.rs": 1,
  "app/src-tauri/src/vendors/claude/claude_accounts.rs": 1,
  "app/src-tauri/src/vendors/claude/claude_mail.rs": 1,
@@ -50,6 +49,7 @@
  "app/ui/themes/skin-boot.js": 3,
  "plugins/claude-mod/hooks/control.ts": 1,
  "plugins/claude-mod/hooks/status.ts": 1,
+ "plugins/cloud-agent/node/report-data.mjs": 1,
  "plugins/pi/inbox.mjs": 3,
  "plugins/pi/index.ts": 1,
  "release/bump.mjs": 1,
@@ -65,6 +65,6 @@
  "supabase/functions/_shared/secret_remote.ts": 1,
  "supabase/migrations/20261023010000_partner_archive.sql": 1,
  "supabase/migrations/20261130600000_partner_ops_partner_id.sql": 1,
- "supabase/migrations/20261216200000_bridge_notice_score.sql": 1,
+ "supabase/migrations/20270101021500_bridge_notice_to.sql": 1,
  "supabase/test": 1
 }

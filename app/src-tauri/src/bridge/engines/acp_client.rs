@@ -51,17 +51,17 @@ pub struct AcpClient {
 #[derive(Clone)]
 struct Left {
     chunks: Arc<Mutex<SessionIdTable<Talk>>>,
-    said: Arc<Mutex<Vec<String>>>,
+    said: Arc<Mutex<Vec<super::acp_aside::Work>>>,
     tell: Arc<dyn Fn(Aside) + Send + Sync>,
 }
 
 impl Left {
     fn check(&self) {
         let mut said = self.said.lock().unwrap();
-        let now: Vec<String> = self.chunks.lock().unwrap().values().flat_map(Talk::left).collect();
+        let now: Vec<_> = self.chunks.lock().unwrap().values().flat_map(Talk::running).collect();
         if *said != now {
             *said = now.clone();
-            (self.tell)(Aside::Left(now));
+            (self.tell)(Aside::Left(now.into_iter().map(|w| w.id).collect()));
         }
     }
 }
@@ -152,6 +152,7 @@ impl AcpClient {
         let e2 = effort.clone();
         let ulog = o.log.clone();
         let (perm, plan, act) = (o.on_permission.clone(), o.on_plan.clone(), o.on_activity.clone());
+        let asking: Mutex<asked_back::Asking> = Mutex::default();
         let rpc = Rpc::spawn(SpawnOpts {
             command: o.command,
             args: o.args,
@@ -178,6 +179,7 @@ impl AcpClient {
                     if u.get("sessionUpdate").and_then(Value::as_str) == Some("config_option_update") {
                         keep_effort(&e2, m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or(""), &u);
                     }
+                    asking.lock().unwrap().note(&u);
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         m2.lock().unwrap().entry(sid.clone()).or_default().from_update = true;
@@ -200,7 +202,12 @@ impl AcpClient {
                 };
                 if method == "session/request_permission" {
                     let params = m.get("params").cloned().unwrap_or(Value::Null);
-                    let fut = perm(params.clone());
+                    let fut = if asked_back::is_question(&params) {
+                        aside(Aside::Asked(asking.lock().unwrap().take(&params)));
+                        Box::pin(async { false })
+                    } else {
+                        perm(params.clone())
+                    };
                     crate::rt::spawn(async move {
                         let allow = fut.await;
                         let opts = params.get("options").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -401,6 +408,9 @@ impl AcpClient {
         self.meta.lock().unwrap().retain(|k, _| k == sid);
         self.effort.lock().unwrap().retain(|k, _| k == sid);
     }
+    pub fn background(&self) -> Vec<super::acp_aside::Work> {
+        self.chunks.lock().unwrap().values().flat_map(Talk::running).collect()
+    }
     pub fn lost(&self) -> Vec<String> {
         self.chunks.lock().unwrap().values_mut().flat_map(Talk::lost).collect()
     }
@@ -411,6 +421,7 @@ impl AcpClient {
 
 const PLAN_READY: &str = "x.ai/exit_plan_mode";
 
+pub mod asked_back;
 mod turn_spent;
 pub use turn_spent::Spent;
 use turn_spent::Tally;

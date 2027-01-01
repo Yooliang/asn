@@ -473,6 +473,11 @@ impl LedgerRooms {
         }
     }
 
+    pub(crate) fn clock_back(&mut self, now: u64) {
+        self.sweep_at = self.sweep_at.min(now + SWEEP_MS);
+        self.trim_at = self.trim_at.min(now + TRIM_MS);
+    }
+
     pub(crate) fn sweep_due(&self, now: u64) -> bool {
         self.on && now >= self.sweep_at
     }
@@ -530,8 +535,8 @@ impl LedgerRooms {
         let Some(letter) = letters["letters"].as_array().into_iter().flatten().find(find) else { return };
         let Some(mail) = mail_of(room, letter, letter["label"].as_str()).as_ref().and_then(Mail::from_json).filter(|m| !m.is_system_notice()) else { return };
         let (text, send) = gave_up_notice(&mail);
-        let told = match api.call("bridge_notice", Some(notice_route::body(&mail.id, &text))).await {
-            Err(e) if matches!(http_status(&e), Some(404 | 409 | 422)) => post_letter(api, Way::Old, send, log).await,
+        let told = match api.call("bridge_notice", Some(notice_route::body(&mail.id, (&mail.from_node, mail.from_agent.as_deref().unwrap_or("")), &text))).await {
+            Err(e) if notice_route::falls_back(&e) => post_letter(api, Way::Old, send, log).await,
             told => told,
         };
         if let Err(e) = told {

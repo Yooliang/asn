@@ -1,12 +1,13 @@
 mod options;
 mod roster;
+mod thinking;
 use options::{ModelOption, Reopen};
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_aside::Aside;
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
-use super::acp_effort::{Effort, ModelLevels, Thinking};
+use super::acp_effort::Thinking;
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
 use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Guard, Job, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
 use super::rpc::RpcError;
@@ -76,21 +77,6 @@ fn tell_lost(client: &AcpClient, guard: &Arc<dyn Guard>) {
     }
 }
 
-impl Thinking for AcpDriver {
-    fn effort(&self) -> Option<Effort> {
-        let sid = self.session_id();
-        self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).and_then(|c| c.effort(&sid))
-    }
-    fn model_efforts(&self) -> Vec<ModelLevels> {
-        self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map(|c| c.model_efforts()).unwrap_or_default()
-    }
-    fn set_effort(&self, level: String) -> BoxFut<'_, Result<(), String>> {
-        Box::pin(async move {
-            let client = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()).ok_or_else(|| crate::i18n::text("zh-Hant", "acp.effort_not_running", &[]))?;
-            super::acp_effort::switch(&client, &self.session_id(), &level, &self.a.log).await
-        })
-    }
-}
 impl Driver for AcpDriver {
     fn session_id(&self) -> String {
         self.sh.sid.lock().unwrap().clone()
@@ -123,6 +109,10 @@ impl Driver for AcpDriver {
     fn context_read(&self) -> ContextRead {
         let sid = self.session_id();
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map_or(ContextRead::Unheard, |c| c.context_read(&sid))
+    }
+    fn background(&self) -> Vec<super::acp_aside::Work> {
+        let client = self.sh.client.lock().unwrap().clone();
+        client.filter(|c| c.alive()).map(|c| c.background()).unwrap_or_default()
     }
     fn take_spent(&self) -> Option<Spent> {
         self.sh.client.lock().unwrap().as_ref().and_then(|c| c.take_spent())
@@ -514,9 +504,12 @@ impl AcpEngine {
             Some((used, limit)) => (limit.and_then(|size| usage_pct(used, size)), Some(used), limit),
             None => (None, None, None),
         };
+        let tasks = w.background().len();
+        let status = if tasks > 0 && w.status() == "idle" { "busy" } else { w.status() };
+        let detail = (tasks > 0).then(|| crate::i18n::text("zh-Hant", "partner.tasks_running", &[("n", &tasks.to_string())]));
         Window {
             name: cfg.name.clone(),
-            status: Some(w.status().to_string()),
+            status: Some(status.to_string()),
             cwd: cfg.cwd.to_string_lossy().to_string(),
             pid: w.pid(),
             updated_at: 0,
@@ -525,7 +518,7 @@ impl AcpEngine {
             engine_label: Some(cfg.roster_engine.clone()),
             no_fallback: true,
             cwd_label_override: Some(cfg.label.clone()),
-            detail: None,
+            detail,
             context_pct, context_used, context_limit,
             mod_loaded: false,
             model: Some(w.effective_model()).filter(|m| !m.is_empty()),
@@ -738,6 +731,7 @@ impl Engine for AcpEngine {
             for w in &ws {
                 w.maybe_revive();
             }
+            crate::launch::tasks::set_told(ws.iter().map(|w| (w.pid(), w.background())));
             crate::bridge::usage_totals::acp::set_totals(ws.iter().filter_map(|w| w.spent()));
             for w in ws.iter().filter(|w| w.cfg().protocol == "agy-stream") {
                 crate::bridge::usage_totals::agy::know(&w.session_id());
