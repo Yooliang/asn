@@ -1,0 +1,8 @@
+{
+  "reason": "#9256 第二張：看別台夥伴時斷了線，「正在做什麼」那一行換成「剛才在…」；照擁有者 2026-12-31 看過的設計圖。這三個情境是這次新加的。",
+  "scenarios": [
+    "list-narrow-doing-cut-aero",
+    "list-narrow-doing-cut-line",
+    "list-narrow-doing-cut-modern"
+  ]
+}

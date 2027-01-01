@@ -81,7 +81,7 @@ async fn _6939_手機_只收到關閉碼也算被取代_按重新連線馬上連
 async fn _6939_兩端同一個節點_按一次只換手一次_不互踢_馬上又被取代就回到原本的等待() {
     let newest = Arc::new(AtomicUsize::new(0));
     let mut s = server(tokens(9), newest_wins(newest.clone())).await;
-    let quick = || Pace { core: LinkConfig { ping_ms: 40, ..pace().core }, ..pace() };
+    let quick = || Pace { core: LinkConfig { ping_ms: 40, ping_misses: 1000, ..pace().core }, ..pace() };
     let first = rig(&s.base, on(), quick());
     let mut first_told = notices(&first);
     offer_of(&mut s).await;
@@ -176,7 +176,7 @@ async fn _6187_整疊_被取代就關上行並回原節奏_按重新連線換新
     })
     .await;
     let all = Some(json!({"version": 1, "link_enabled": true, "link_uplink": true, "link_slow_poll": true}));
-    let rig = rig(&s.base, all, Pace { core: LinkConfig { ping_ms: 60, ..pace().core }, steady: Duration::from_millis(100), ..pace() });
+    let rig = rig(&s.base, all, Pace { core: LinkConfig { ping_ms: 60, ping_misses: 1000, ..pace().core }, steady: Duration::from_millis(100), ..pace() });
     let mut told = notices(&rig);
     let polls = rig.relay.link.polls.watch();
     let healthy = async |want: bool| {
