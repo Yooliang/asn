@@ -242,9 +242,6 @@
     "src/vendors/claude/claude_accounts/switching.rs": {
       "switch_to": 1
     },
-    "src/vendors/claude/claude_usage.rs": {
-      "file_tokens": 1
-    },
     "src/vendors/gemini/gemini_quota.rs": {
       "hook": 1
     },

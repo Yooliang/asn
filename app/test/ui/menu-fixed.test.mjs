@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { manageItems } from '../../ui/lib/partner/archive.mjs'
-import { MENU_KEYS, opNeverWorks } from '../../ui/lib/partner/partner-ops.mjs'
+import { MENU_KEYS, opNeverWorks, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
 import { WHEN_FITS_OPS, phoneOpApplies } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { consoleBlock, canOfferConsole, managePanelItems, partnerMenuItems, wakeButtonView } from '../../ui/lib/chat/actionbar.mjs'
 import { modelSwitchBlock } from '../../ui/lib/launch/model-switch.mjs'
@@ -17,12 +17,13 @@ const KINDS = {
   'Claude 在線': F('H', 'a'), 'Claude 離線': F('H', 'b', { status: 'offline' }), '背景工作者在線': F('H', 'g', { engine: 'gemini' }), '背景工作者離線': F('H', 'g', { engine: 'gemini', status: 'offline' }),
   '雲端代理': F('G', 'k', { engine: 'grok', kind: 'grok' }), '其他引擎': F('H', 'x', { engine: 'codex' }), '沒開放遠端管理': F('C', 'c'),
 }
-const FIXED = [...MENU_KEYS, 'archive']
+const FIXED = [...MENU_KEYS.flatMap(k => (k === 'info' ? ['info', 'note'] : [k])), 'archive']
+const fixedOf = f => (partnerEngine(f) === 'cloud' ? FIXED.filter(k => k !== 'note') : FIXED)
 
 test('每種夥伴的選單都是同一套同一個順序；反灰一定有說明、能用一定沒有；說明純中文', () => {
   for (const [name, f] of Object.entries(KINDS)) {
     const items = manageItems(f, ctx)
-    assert.deepEqual(items.map(i => i.key), FIXED, name)
+    assert.deepEqual(items.map(i => i.key), fixedOf(f), name)
     for (const i of items) {
       assert.equal(Boolean(i.reason), !i.ok, `${name} ${i.key}`)
       assert.ok(!/[A-Za-z]{4,}/.test(i.reason), `純中文：${i.reason}`)
@@ -64,7 +65,7 @@ test('終端入口與切換模型：原因與啟用條件共用同一個判斷�
 test('對話上方「管理」：右鍵的 partnerMenuItems 拿掉喚醒（在第 2 格；不含前後景切換、切換模型）；右鍵的喚醒只在離線時列、兩邊都沒有納入管理（#1557）；反灰說明 20 字內', () => {
   for (const [name, f] of Object.entries(KINDS)) {
     const items = managePanelItems(f, ctx, [], { selfNode: 'H' })
-    const fixed = FIXED.filter(k => k !== 'model' && k !== 'resume' && !opNeverWorks(k, f) && (!WHEN_FITS_OPS.includes(k) || phoneOpApplies(k, f))).map(k => `p:${k}`)
+    const fixed = fixedOf(f).filter(k => k !== 'model' && k !== 'resume' && !opNeverWorks(k, f) && (!WHEN_FITS_OPS.includes(k) || phoneOpApplies(k, f))).map(k => `p:${k}`)
     assert.deepEqual(items.map(i => i.key), fixed, name)
     assert.deepEqual(items.map(({ sep, ...i }) => i), partnerMenuItems(f, ctx).filter(i => i.key !== 'p:resume'), `${name}：管理＝右鍵拿掉喚醒`)
     assert.equal(partnerMenuItems(f, ctx).some(i => i.key === 'p:resume'), phoneOpApplies('resume', f), `${name}：右鍵的喚醒只在用得到時才列（離線、不是內建通道；#1557）`)

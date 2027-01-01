@@ -3,6 +3,7 @@ import { modernPageNames } from './partner-launch-ui.mjs'
 import { manageItems } from './archive.mjs'
 import { WHEN_FITS_OPS, phoneOpApplies, phoneOpsRows } from '../mobile/mobile-ops.mjs'
 import { DISMISS_PENDING_KEY, DISMISS_PENDING_LABEL } from './partner.mjs'
+import { NOTE_KEY } from './partner-note.mjs'
 
 export const WHY_MAX = 20
 const BRIEF = new Map([
@@ -62,8 +63,9 @@ function deskRows(friend, ctx, surface) {
 
 const lastIfMissing = (i, list) => (i < 0 ? list.length : i)
 const bareKey = row => String(row.key).replace(/^p:/, '')
-const placeOf = row => lastIfMissing(MENU_KEYS.indexOf(bareKey(row)), MENU_KEYS)
-const groupOf = row => Math.min(lastIfMissing(MENU_GROUPS.findIndex(g => g.includes(bareKey(row))), MENU_GROUPS), MENU_GROUPS.length - 1)
+const standsBy = row => (bareKey(row) === NOTE_KEY ? 'info' : bareKey(row))
+const placeOf = row => lastIfMissing(MENU_KEYS.indexOf(standsBy(row)), MENU_KEYS)
+const groupOf = row => Math.min(lastIfMissing(MENU_GROUPS.findIndex(g => g.includes(standsBy(row))), MENU_GROUPS), MENU_GROUPS.length - 1)
 export function arrangeMenu(rows, { afterChat = false } = {}) {
   const sorted = [...rows].sort((a, b) => placeOf(a) - placeOf(b))
   return sorted.map((row, n) => {
