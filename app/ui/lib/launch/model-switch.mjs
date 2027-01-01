@@ -3,13 +3,14 @@ import { claudeChoices } from './model-choices.mjs'
 import { noWindowWhy, partnerEngine } from '../partner/partner-ops.mjs'
 import { withTimeout } from '../partner/partner-launch-ui.mjs'
 import { waitsChoice } from '../notice/ask-box.mjs'
+import { vendorOfEngine } from '../partner/partner-vendor.mjs'
 
 export const MODEL_QUERY_TIMEOUT_MS = 2500
 
 export function modelRoute(friend, selfNode) {
   const engine = partnerEngine(friend)
-  const maker = String(friend?.engine).toLowerCase()
-  if (engine === 'acp') return ['gemini', 'grok'].includes(maker) ? maker : 'worker'
+  const maker = vendorOfEngine(friend?.engine)
+  if (engine === 'acp') return ['gemini', 'grok', 'muse'].includes(maker) ? maker : 'worker'
   if (engine === 'pi') return 'pi'
   if (engine !== 'claude') return ''
   return friend?.node === selfNode ? 'local' : 'remote'
