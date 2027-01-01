@@ -3,7 +3,7 @@ use super::*;
 use crate::launch::codex_open::slash::Order;
 
 fn job(c: &Case, command: &str, args: &str) -> CommandJob {
-    CommandJob { mail_id: "m-1".into(), partner: c.who.clone(), window: "小寇".into(), command: command.into(), args: args.into(), from_node: "T".into(), from_agent: "u:3cda66252c34".into(), sender: "擁有者".into(), reply_from: "T-收發室".into() }
+    CommandJob { mail_id: "m-1".into(), partner: c.who.clone(), window: "小寇".into(), command: command.into(), args: args.into(), from_node: "T".into(), from_agent: "u:3cda66252c34".into(), sender: "擁有者".into(), reply_from: "T-收發室".into(), seat: None }
 }
 
 #[test]
