@@ -1,0 +1,14 @@
+{
+  "reason": "#1918 設定的「進階設定」多了 MiniMax 一列程式，下面的東西往下移。",
+  "scenarios": [
+    "list-set-advanced-aero",
+    "list-set-advanced-line",
+    "list-set-advanced-modern",
+    "list-set-narrow-advanced-aero",
+    "list-set-narrow-advanced-line",
+    "list-set-narrow-advanced-modern",
+    "m-set-advanced-aero",
+    "m-set-advanced-line",
+    "m-set-advanced-modern"
+  ]
+}

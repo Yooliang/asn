@@ -15,7 +15,7 @@ import { effortLabel } from '../launch/model-choices.mjs'
 import { t } from '../i18n/t.mjs'
 import { engineLabel } from '../roster/tabs.mjs'
 import { slashCommandOf } from '../chat/slash.mjs'
-import { vendorOfEngine } from './partner-vendor.mjs'
+import { MUSE_CODE_ENGINE, vendorOfEngine } from './partner-vendor.mjs'
 
 export const INTERRUPT_OP = 'interrupt'
 export const NEW_CHAT_OP = 'new_chat'
@@ -70,9 +70,9 @@ export const REASON = {
 const ACP_WHY = {
   resume: '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['info', 'rename', 'model', 'close', 'interrupt']
+export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close', 'interrupt']
+const lostArgsText = r => (r.dropped_args?.length ? t('partner.args_lost', { n: r.dropped_args.length }) : r.dropped_args === null && r.kept_terminal === true ? t('partner.args_unread') : '')
 const PI_WHY = {
-  handover: '這是 pi 視窗，換班接手還沒開放',
   get [NEW_CHAT_OP]() { return REASON.newChatWho },
   restart: REASON.restartOnlyAcp,
 }
@@ -103,7 +103,7 @@ export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])
 const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])
-const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'acp'])
+const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'minimax', MUSE_CODE_ENGINE, 'acp'])
 
 export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '' })
 
@@ -123,10 +123,8 @@ export function loadBlock(ctx = {}) {
 export { isProcessEntry } from '../roster/roster.mjs'
 export const PROCESS_WHY = '只能顯示，不能管理'
 
-// 接手：使用者自己在終端機開的 grok（前景程序條目），可以讓 ASN 的 Grok 工作者載入同一段對話。
-// 沿用「handover」這個動作代號（後台與簽章流程不用改），選單上改叫「接手」；真正找得到哪一段對話由電腦端決定，找不到會回原因。
 export const ADOPT_LABEL = '接手'
-export const ADOPT_ACK = '我已了解：接手後我會先關掉終端機那個 grok，兩邊同時用同一段對話可能互相覆蓋'
+export const ADOPT_ACK = '我已了解：會先關掉終端機那個 grok；ASN 看不到它忙不忙，正在做的事會被中斷'
 export const isGrokAdoptable = f => isProcessEntry(f) && /^grok\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const isPiAdoptable = f => isProcessEntry(f) && /^pi\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#\d+(（前景）)?\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const SELF_PULL_LABEL = '接進收發室'
@@ -295,7 +293,7 @@ export function opFormError(friend, op, input = {}, item = null) {
     if (!NAME_RE.test(n)) return NAME_RULE_ERR
     if (sameAsCurrentName(friend, n)) return '新名字和現在一樣'
   }
-  if (op === 'handover' && isGrokAdoptable(friend) && input.ack !== true) return '請先勾選確認：接手後要先關掉終端機那個 grok'
+  if (op === 'handover' && isGrokAdoptable(friend) && input.ack !== true) return '請先勾選確認：會先關掉終端機那個 grok，正在做的事會被中斷'
   if (op === 'handover' && isPiAdoptable(friend) && input.ack !== true) return '請先勾選確認：會先關掉原本的 pi'
   if (op === 'handover' && String(input.note ?? '').trim().length > NOTE_MAX) return OP_TEXT.noteTooLong
   return ''
@@ -511,6 +509,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
       if (op === 'resume' && row.result?.fresh === true) v.text = '已喚醒。之前沒有對話紀錄，從頭開始。'
       if (op === 'model' && row.result?.saved === false) v.text = '已切換模型，但重開 ASN 後會回到原本的模型。'
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
+      if (op === 'handover' && row.result?.engine === 'pi') v.text += lostArgsText(row.result)
       return v
     }
     case 'failed':

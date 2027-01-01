@@ -129,10 +129,12 @@ impl Core {
             if round == 0 && stock.is_none() {
                 self.drop_overdue_first_lines().await;
                 msgs.extend(self.first_lines.letters());
+                msgs.extend(self.local_letters());
             }
             let (mut dup, mut held) = (vec![], vec![]);
             for raw in msgs {
                 let Some(m) = Mail::from_json(&raw) else { continue };
+                self.note_letter_seat(&m.id, &raw);
                 if done.contains(&m.id) {
                     continue;
                 }

@@ -25,6 +25,7 @@ const CASES: Record<string, Case> = {
   secret_req: { action: "secret_request", body: { pub: PUB, program: "git", purpose: PRIVATE }, rpc: "asn_relay_secret_request", answer: { id: ID, expires_at: "2099-01-01T00:00:00Z", seconds_left: 60, bell_topics: ["bell-PC1"] }, bell: {}, needsSign: false },
   acct_switch: { action: "acct_switch", body: { node: "PC1", vendor: "claude", email: "b@x.test" }, rpc: "asn_relay_acct_switch", answer: { id: ID, bell_topic: "bell-PC1" }, bell: {}, needsSign: false },
   view_req: { action: "term_view_start", body: VIEW, rpc: "asn_relay_term_view_start", answer: { id: ID, topic: "t", to_pub: PUB, bell_topic: "bell-PC1" }, bell: {}, needsSign: true },
+  screen_read: { action: "screen_read_ask", body: { hash: HASH, screen: { text: "x", options: [{ n: 1, label: "Yes" }], lang: "en" } }, rpc: "asn_relay_screen_read_ask", answer: { ok: true, id: ID, bell_topic: "bell-PC1" }, bell: { kind: "screen_read" }, needsSign: false },
   fp_show: { action: "fp_show_request", body: { node: "PC1" }, rpc: "asn_relay_fp_show_request", answer: { id: ID, bell_topic: "bell-PC1" }, bell: { kind: "fp_show" }, needsSign: true },
   partner_op: { action: "partner_op", body: { node: "PC1", name: PRIVATE.slice(0, 5), op: "close" }, rpc: "asn_relay_partner_op", answer: { id: ID, bell_topic: "bell-PC1" }, bell: {}, needsSign: true },
   launch: { action: "launch", body: { node: "PC1", profile: "claude", name: "新夥伴", cwd: "D:/x", first_message: PRIVATE }, rpc: "asn_relay_launch", answer: { id: ID, bell_topic: "bell-PC1" }, bell: {}, needsSign: false },

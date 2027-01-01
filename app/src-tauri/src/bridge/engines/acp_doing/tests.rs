@@ -165,3 +165,19 @@ async fn 有變動_9256_說得出是哪一位_連著變只說一次() {
     assert_eq!(who, [w("v"), w("w")]);
     assert!(tokio::time::timeout(std::time::Duration::from_millis(50), b.changed()).await.is_err(), "沒有新的變動就等著");
 }
+
+#[test]
+fn 檔名_9256_只從路徑欄位拿_內容與查的字不會被當成檔名() {
+    let kept = json!({ "TargetContent": "金額/hunter", "TargetFile": "/w/a.txt" });
+    assert_eq!(agy(1, "replace_file_content", "ACTIVE", kept).file, "a.txt");
+    let looked = json!({ "sessionUpdate": "tool_call", "toolCallId": "a", "kind": "search", "rawInput": { "pattern": "/x/hunter", "path": "/w/案子" } });
+    assert_eq!(acp(looked).file, "案子");
+    for (kind, input) in [("search", json!({ "pattern": "/x/hunter" })), ("read", json!({ "note": "/x/hunter" })), ("edit", json!({ "new_string": "/x/hunter" }))] {
+        assert_eq!(acp(json!({ "sessionUpdate": "tool_call", "toolCallId": "a", "kind": kind, "rawInput": input })).file, "", "{kind}");
+    }
+    let b = Board::default();
+    b.begin(&w("w"), "m1", 0);
+    b.step_at(&w("w"), acp(json!({ "sessionUpdate": "tool_call", "toolCallId": "a", "kind": "execute" })), 1);
+    b.step_at(&w("w"), acp(json!({ "sessionUpdate": "tool_call_update", "toolCallId": "a", "rawInput": { "path": "/x/hunter" } })), 2);
+    assert_eq!(rows(&b, &w("w"), 3), ["run   doing"]);
+}
