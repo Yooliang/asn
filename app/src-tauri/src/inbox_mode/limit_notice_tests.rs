@@ -65,8 +65,10 @@ impl Desk {
 async fn _9240_額度用完_告訴每個等回信的人一次_不等回信的_做完的_很早的不打擾() {
     let d = desk("muse");
     let mut room = mail("room:g1:3:T~皮皮", "戊", 0, json!(true));
-    room["room"] = json!("g1");
-    put(d.dir.path(), &[mail("aaaaaaaa-1", "甲", 1, json!(true)), mail("aaaaaaaa-2", "甲", 0, json!(true)), mail("aaaaaaaa-3", "乙", 0, json!(false)), mail("aaaaaaaa-4", "丙", 0, Value::Null), mail("aaaaaaaa-5", "丁", 0, json!(true)), mail("aaaaaaaa-6", "己", 7 * 60, json!(true)), room]);
+    (room["room"], room["room_name"]) = (json!("g1"), Value::Null);
+    let mut first = mail("aaaaaaaa-1", "甲", 1, json!(true));
+    (first["room"], first["seq"]) = (json!("dm-0123456789abcdef0123"), json!(4));
+    put(d.dir.path(), &[first, mail("aaaaaaaa-2", "甲", 0, json!(true)), mail("aaaaaaaa-3", "乙", 0, json!(false)), mail("aaaaaaaa-4", "丙", 0, Value::Null), mail("aaaaaaaa-5", "丁", 0, json!(true)), mail("aaaaaaaa-6", "己", 7 * 60, json!(true)), room]);
     mark_done(d.dir.path(), "aaaaaaaa-5", "2027-01-01T00:00:00Z").unwrap();
     assert!(d.told().await.is_empty(), "沒有用完不寄");
     d.limited(false, None);
