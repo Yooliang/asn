@@ -182,7 +182,7 @@ impl Inner {
                 };
                 if carried && still_named && !done && tries < 3 {
                     self.warned.lock().unwrap().insert(format!("{key}-try{}", tries + 1));
-                    match self.request("thread/name/set", json!({ "threadId": b.id, "name": "" })).await {
+                    match self.request("thread/name/set", json!({ "threadId": b.id, "name": format!("{label}（舊）") })).await {
                         Ok(_) => {
                             self.warned.lock().unwrap().insert(key);
                         }
