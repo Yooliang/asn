@@ -6,7 +6,6 @@
 use serde_json::{json, Value};
 use std::path::Path;
 use std::time::{Duration, Instant};
-use crate::cloud_claim::{self, Ask};
 
 /// start 的結果。裝置碼是輪詢用的憑證，Debug 不印
 #[derive(Clone, PartialEq, Eq)]
@@ -272,7 +271,8 @@ pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn
     login_as(client, url, dir, None, say, keys).await
 }
 
-pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Option<Ask<'_>>, say: &dyn Fn(&str), keys: &Keys) -> Result<String, String> {
+pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Option<crate::cloud_claim::Ask<'_>>, say: &dyn Fn(&str), keys: &Keys) -> Result<String, String> {
+    use crate::cloud_claim;
     let pending = crate::device_id::generate_pending()?;
     let old = current_node(dir);
     let once = cloud.is_some_and(|ask| !ask.wait);
