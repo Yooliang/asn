@@ -237,7 +237,7 @@ mod tests {
             ("launch/config.rs", 2),
             ("bridge/engines/acp_config.rs", 1),
             ("vendors/grok/grok_adopt.rs", 1),
-            ("bridge/engines/pi_adopt.rs", 1),
+            ("vendors/pi/pi_adopt.rs", 1),
             ("relay/builders.rs", 1),
         ]);
         assert_eq!(counts(&["'\\u{4e00}'..='\\u{9fff}'"]), want, "名字規則本體的副本變了：只准變少，要新增請改問 is_compliant；變少請同步改這份清單與 docs/唯一出口.md");
@@ -257,7 +257,7 @@ mod tests {
     #[test]
     fn 守門_遠端操作比對名字只准經比較函式() {
         let moved: Vec<String> = prod_sources().into_iter().map(|(r, _)| r).filter(|r| r.starts_with("vendors/") && in_partner_ops(r)).collect();
-        for file in ["vendors/pi/compact_pi.rs", "vendors/pi/pi_queue.rs", "vendors/pi/pi_handover.rs", "vendors/pi/pi_ops.rs", "vendors/pi/pi_slash.rs", "vendors/codex/codex_manage.rs", "vendors/codex/codex_compact.rs"] {
+        for file in ["vendors/pi/compact_pi.rs", "vendors/pi/pi_queue.rs", "vendors/pi/pi_handover.rs", "vendors/pi/pi_ops.rs", "vendors/pi/pi_engine_ops.rs", "vendors/pi/pi_slash.rs", "vendors/codex/codex_manage.rs", "vendors/codex/codex_compact.rs", "vendors/codex/codex_slash.rs"] {
             assert!(moved.iter().any(|m| m == file), "搬到各家資料夾的也要查：{file}，現在查 {moved:?}");
         }
         let pats = ["== t.name", "== op.name", "!= op.name", "== Some(name)", "!= Some(name)", "== new_name", "!= Some(new_name)"];

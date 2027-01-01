@@ -162,3 +162,15 @@ test('#1917 列缺口：看得出哪一家缺哪一項，共用的有標出來�
   assert.match(run.stdout, /｜rename｜改名/)
   assert.equal(spawnSync(process.execPath, [path.join(ROOT, 'app/test/tools/vendor-gaps.mjs'), '沒這家'], { encoding: 'utf8' }).status, 1)
 })
+
+test('#9543 pi 的操作與接手只寫在 vendors/pi，共用的 engine_ops 不留第二份', () => {
+  const pi = code('app/src-tauri/src/vendors/pi/pi_engine_ops.rs')
+  const shared = code('app/src-tauri/src/bridge/partner_ops/engine_ops.rs')
+  for (const name of ['execute_pi', 'rename_pi', 'closable_pi', 'close_found_pi', 'close_pi', 'end_pi', 'execute_pi_adopt']) {
+    assert.match(pi, new RegExp(`fn ${name}\\(`), `${name} 要在 vendors/pi`)
+    assert.doesNotMatch(shared, new RegExp(`fn ${name}\\(`), `${name} 不能留在共用檔`)
+  }
+  assert.match(pi, /struct ClosablePi/)
+  assert.doesNotMatch(shared, /struct ClosablePi/)
+  assert.match(code('app/src-tauri/src/bridge/partner_ops.rs'), /#\[path = "\.\.\/vendors\/pi\/pi_engine_ops\.rs"\]/)
+})

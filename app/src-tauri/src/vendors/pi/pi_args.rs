@@ -113,4 +113,5 @@ pub fn dropped_note(dropped: &[String]) -> String {
 }
 
 #[cfg(test)]
+#[path = "pi_args/tests.rs"]
 mod tests;

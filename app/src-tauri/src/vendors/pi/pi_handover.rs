@@ -124,7 +124,7 @@ impl PiSide<'_> {
         Ok((config, req.cwd))
     }
 
-    fn able(&self) -> Result<(Carried, LaunchConfig, String, engine_ops::ClosablePi), String> {
+    fn able(&self) -> Result<(Carried, LaunchConfig, String, pi_engine_ops::ClosablePi), String> {
         if !is_compliant(&self.current_name()) {
             return Err(crate::launch::resume_name::NAME_RULE_TEXT.into());
         }
