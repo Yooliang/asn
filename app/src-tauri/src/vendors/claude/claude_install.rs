@@ -8,6 +8,7 @@ use crate::agent_setup::verified_install::{hex, open_locked, take_flag, version_
 use crate::agent_setup::verified_install as vi;
 #[cfg(unix)]
 use crate::login_phone::binary;
+#[cfg(test)]
 use std::fs::File;
 #[allow(unused_imports)]
 use std::io::Write;
@@ -60,7 +61,7 @@ fn parse_manifest(text: &str, version: &str, platform: &str) -> Result<(String, 
     Ok((sum, size))
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 fn hash_open_file(f: &File) -> Result<String, String> {
     vi::hash_open_file(f, SPEC.hash)
 }
@@ -98,12 +99,12 @@ pub fn install_with_record(d: &Deps, work: &Path, platform: &str, final_exe: &Pa
 }
 
 /// 驗證式安裝（不需要記錄的呼叫端用；目前只有測試）
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn install(d: &Deps, work: &Path, platform: &str, final_exe: &Path) -> Result<String, String> {
     install_with_record(d, work, platform, final_exe).0
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 fn verify_then_run(d: &Deps, guard: &File, path: &Path, want_sum: &str, version: &str, work: &Path) -> Result<(), String> {
     let mut rec = Record::start(&SPEC);
     vi::verify_then_run(d, &SPEC, guard, path, want_sum, &["install", version], work, INSTALL_TIMEOUT, &mut rec)
