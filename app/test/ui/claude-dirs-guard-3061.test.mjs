@@ -23,8 +23,8 @@ test("自己拼 ~/.claude 的只有這幾個檔（視窗名單、對話記錄、
     "statusline_restore.rs",
     OUTLET,
     "vendors/claude/claude_accounts/store.rs",
-    "vendors/claude/claude_mod.rs", // 外掛快取
-    "vendors/claude/compact_window.rs", // 寫設定檔用的單一資料夾
+    "vendors/claude/claude_mod.rs",
+    "vendors/claude/compact_window.rs",
   ].sort());
 });
 
