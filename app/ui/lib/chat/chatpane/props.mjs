@@ -49,6 +49,7 @@ export const CHATPANE_PROPS = {
     skin: { type: String, default: '' },
     showBack: { type: Boolean, default: false },
     openMember: { type: Function, default: null },
+    commandsFor: { type: Function, default: null },
     opNote: { type: Object, default: null },
     usageBar: { type: Boolean, default: true },
     usageApi: { type: Object, default: null },
