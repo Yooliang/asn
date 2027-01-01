@@ -4,6 +4,7 @@ import { TENANT_INACTIVE_CODE, suspendedError } from '../notice/suspended.mjs'
 import { PIN_CODE, PIN_TEXT } from './web-pin.mjs'
 import { createUplink } from './web-uplink.mjs'
 import { MUST_HAVE } from './action-retry.mjs'
+import { PAIR_ROOM_RE } from '../chat/pair-transport.mjs'
 
 export const WEB_USER_HEADER = 'x-asn-user'
 export const WEB_DEVICE_HEADER = 'x-asn-web'
@@ -20,7 +21,8 @@ export const signedOutError = () => Object.assign(new Error(SIGNED_OUT_TEXT), { 
 
 const offline = () => new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`)
 const lost = () => Object.assign(offline(), { lost: true })
-const sameLetter = (action, options) => action === 'send' && typeof options?.body?.client_id === 'string'
+const isLetter = (action, options) => action === 'send' || (action === 'room_post' && PAIR_ROOM_RE.test(options?.body?.room))
+const sameLetter = (action, options) => isLetter(action, options) && typeof options?.body?.client_id === 'string'
 const mayHaveArrived = e => e?.lost === true || (e?.status >= 502 && e?.status <= 504)
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 const SHAPE = Object.freeze({ string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) })
@@ -108,7 +110,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
       throw new Error(`no ${MUST_HAVE[action][0]}`)
     } catch (e) {
       log('[ASN]', `網頁後台 ${action} 的回應不是 ASN 的回應：${e instanceof SyntaxError ? 'not JSON' : e.message}`)
-      throw Object.assign(new Error(`${CONNECT_FAILED}：收到的不是 ASN 的回應${action === 'send' ? '。這封信不確定有沒有寄出，先問對方有沒有收到再重寄' : ''}`), { lost: action === 'send' })
+      throw Object.assign(new Error(`${CONNECT_FAILED}：收到的不是 ASN 的回應${isLetter(action, options) ? '。這封信不確定有沒有寄出，先問對方有沒有收到再重寄' : ''}`), { lost: isLetter(action, options) })
     }
   }
   return {

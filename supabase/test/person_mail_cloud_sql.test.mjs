@@ -26,10 +26,10 @@ const boot = fs.readFileSync(new URL('./owner_mail_fallback_headless_sql.test.mj
 const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 
-async function world(upTo = null) {
+async function world(upTo = null, pairs = false) {
   const db = track(await PGlite.after([boot, ...files.filter(f => !upTo || f < upTo).map(f => read(f))]))
   const one = async (sql, args) => (await db.query(sql, args)).rows[0]?.r
-  await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y'); insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者')`)
+  await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y'); insert into relay.tenants(id, owner_user, owner_name, features) values ('${T1}', '${U1}', '擁有者', '{"dm_rooms": ${pairs}}')`)
   const node = (id, kind, platform) => db.query(
     `insert into relay.nodes(id, name, key_hash, bell_topic, kind, role, platform, tenant_id, owner_user, status, machine) values ($1, $1, 'k-' || $1, 'bell-' || $1, $2, 'member', $3, '${T1}', '${U1}', 'active', 'm')`, [id, kind, platform])
   await node('PC', 'host', 'windows')
@@ -44,6 +44,17 @@ async function world(upTo = null) {
 }
 
 for (const kind of ['cloud-agent-node', 'cloud-agent-python', 'muse']) {
+  test(`${kind}（兩人聊天室）：本人寄給雲端代理算本人寄的，回信回到本人、換一台也看得到往來`, { skip }, async () => {
+    const w = await world(null, true)
+    await w.node('PC2', 'host', 'windows')
+    await w.report('CLOUD', '小雲', kind)
+    await w.send('PC', 'PC-ASN', 'CLOUD', '小雲', '你好', true)
+    await w.send('CLOUD', '小雲', w.alias, null, '收到', false)
+    const { rows } = await w.db.query('select from_identity, body from relay.room_messages order by seq')
+    assert.deepEqual(rows, [{ from_identity: `u:${U1}`, body: '你好' }, { from_identity: 'n:CLOUD/小雲', body: '收到' }])
+    assert.deepEqual([await w.mails(), await w.history('PC2'), await w.history('PC')], [[], ['me:你好', 'them:收到'], ['me:你好', 'them:收到']])
+  })
+
   test(`${kind}：本人寄給雲端代理算本人寄的，回信回到本人、換一台也看得到往來`, { skip }, async () => {
     const w = await world()
     await w.node('PC2', 'host', 'windows')

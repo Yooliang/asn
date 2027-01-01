@@ -214,3 +214,51 @@ async fn _8809_時間往回調_先到的是群組訊息_記的時間沒超過現
     let said = h.said();
     assert!(said.len() == 1 && !said[0].contains(&uid(1)), "{said:?}");
 }
+
+#[tokio::test]
+async fn _8809_時間往回調_先到的是信_記的時間沒超過現在_後到的群組訊息超過_還是先試送信() {
+    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    h.fr.put(mail(1, json!({"to_agent": "T-視窗甲"})));
+    h.core.pull("test", TQ + HOUR).await;
+    h.core.on_worker_line(quota_line(RESETS_S + 3600), TQ + HOUR + 1_000).await;
+    set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-視窗甲": true}}))], json!([{"member": "T~T-視窗甲", "read_seq": 1}]))]);
+    h.core.pull_rooms(TQ + HOUR + 50 * M).await;
+    h.core.clock_back(HOUR, TQ + 61 * M);
+    h.core.tick(TQ + 61 * M).await;
+    let said = h.said();
+    assert!(said.len() == 2 && said[1].contains(&uid(1)), "{said:?}");
+}
+
+#[tokio::test]
+async fn _8809_時間往回調_先到的信試送時又用完額度_下一次還是先送它() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.fr.put(mail(1, json!({})));
+    h.core.pull("test", TQ + HOUR).await;
+    h.core.on_worker_line(quota_line(RESETS_S + 3600), TQ + HOUR + 1_000).await;
+    h.fr.put(mail(2, json!({})));
+    h.core.pull("test", TQ + HOUR + 50 * M).await;
+    h.core.clock_back(HOUR, TQ + 61 * M);
+    h.core.tick(TQ + 61 * M).await;
+    h.core.on_worker_line(quota_line(RESETS_S + 7200), TQ + 61 * M + 1_000).await;
+    h.core.tick(TQ + 122 * M).await;
+    let said = h.said();
+    assert_eq!(said.len(), 3, "{said:?}");
+    assert!(said[1].contains(&uid(1)) && said[2].contains(&uid(1)), "{said:?}");
+}
+
+#[tokio::test]
+async fn _8809_時間往回調_三則混著_前兩則記的時間沒超過現在_還是先試送最先到的() {
+    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    h.core.on_worker_line(quota_line(RESETS_S + 3600), TQ + HOUR).await;
+    set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-視窗甲": true}}))], json!([{"member": "T~T-視窗甲", "read_seq": 1}]))]);
+    h.core.pull_rooms(TQ + HOUR + 1_000).await;
+    h.fr.put(mail(1, json!({"to_agent": "T-視窗甲"})));
+    h.core.pull("test", TQ + HOUR + 30 * M).await;
+    h.fr.put(mail(2, json!({"to_agent": "T-視窗甲"})));
+    h.core.pull("test", TQ + HOUR + 50 * M).await;
+    assert!(h.said().is_empty());
+    h.core.clock_back(HOUR, TQ + HOUR + 40 * M);
+    h.core.tick(TQ + HOUR + 40 * M).await;
+    let said = h.said();
+    assert!(said.len() == 1 && !said[0].contains(&uid(1)) && !said[0].contains(&uid(2)), "{said:?}");
+}

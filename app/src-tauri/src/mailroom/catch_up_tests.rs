@@ -108,7 +108,7 @@ async fn settle() {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn _8823_電腦手機_連線正常放慢後補漏接得住_畫面收到十分鐘補漏_別台改了只叫那一樣重抓_斷了就停() {
     let state = Arc::new(Mutex::new(seven()));
     let (pace, shown, calls, tasks) = told(state.clone()).await;
@@ -130,7 +130,7 @@ async fn _8823_電腦手機_連線正常放慢後補漏接得住_畫面收到十
     let before = resumes();
     tokio::time::sleep(EVERY * 6 + Duration::from_millis(20)).await;
     settle().await;
-    assert!((5..=7).contains(&(resumes() - before)), "每個間隔補漏一次：{}", resumes() - before);
+    assert_eq!(resumes() - before, 6, "每個間隔補漏一次");
     pace.set(Health::Lost, || true);
     settle().await;
     let before = resumes();
@@ -143,7 +143,7 @@ async fn _8823_電腦手機_連線正常放慢後補漏接得住_畫面收到十
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn _8823_電腦手機_後台只認得五樣或是舊後台_畫面照原節奏_不定時補漏() {
     for state in [json!({ "roster": "r", "rooms": "g", "launchers": "l", "device_prefs": "d", "chat_pins": "c" }), json!({})] {
         let old = state == json!({});
@@ -267,7 +267,7 @@ async fn _8823_沒畫面的主機_不帶本人簽章也接得住_待辦有才領
     task.abort();
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn _8823_沒畫面的主機_不看名單等畫面資料_每個間隔都補漏_後台沒回認得清單就只問一次() {
     for (known, more) in [(true, true), (false, false)] {
         let state = Arc::new(Mutex::new(node_reply()));

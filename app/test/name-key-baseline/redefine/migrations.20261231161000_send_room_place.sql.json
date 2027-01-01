@@ -1,0 +1,9 @@
+[
+  {
+    "file": "supabase/migrations/20261231161000_send_room_place.sql",
+    "fn": "public.asn_relay_send_idem",
+    "count": 10,
+    "reason": "重定義：重送時多回原本那一則的房間和序號（#9409），參數沿用前一版（20261227501300），處數不增加",
+    "task": "E2"
+  }
+]
