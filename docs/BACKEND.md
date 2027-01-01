@@ -47,6 +47,7 @@ supabase/
 - `send` 的收件人名字（`to_agent`）帶換行或其他控制字元時不收，回 400 `bad_request`。寄件人名字不能用系統通知的保留名（`_shared/reserved_sender.ts`）。
 - `send` 與 `room_post` 可帶 `client_id`（UUID，選填）：同一個節點重送時沿用同一個值，後台只收一次、回第一次的結果，不再敲門鈴、不再叫醒、不再推播。`room_post` 的鍵以「群組＋節點」為範圍，跟第一次的回應一起存在 `relay.room_messages` 的 `client_node`、`client_id`、`client_reply`（migration `20261224120500_room_post_client_id.sql`，#6205）；`room_post` 重送時，點名的 AI 因為額度用完沒收到，也照那一則記下的再回一次 `out_of_cards`（migration `20261224496000_room_post_lookup_missed.sql`，#8137）；格式不對回 400 `bad_client_id`，沒帶就照舊每次一則。部署順序：先套 migration 再部署 Edge，反過來也送得出去，只是還不會去重。
 - `group_card_grant`（補卡）也可帶 `client_id`（UUID，選填；#8149）：同一個人在同一個群組重送時沿用同一個值，後台只加一次，記在 relay.room_card_log 的 `client_id`；重送時回第一次的 `remaining`，多帶 `repeat: true` 與第一次的 `kind`、`count`，不敲門鈴、不推播、群組不多一行。沒帶就照舊每次都加，格式不對回 400。部署順序：先套 migration，再發 relay 函式；要退回時先退 relay 函式，再套 `supabase/rollback/20261227120000_card_grant_once_down.sql`。
+- `bridge_notice`（收發室自己說的話，由後台寄）除了 `reply_to` 和 `body`，也收 `to_node`、`to_agent`（選填；#9413，migration `20270101021500_bridge_notice_to.sql`）：找得到原信就照原信的寄件人，找不到或沒有原信編號才照帶來的寄。帶了收件人時寄不出去會回 429 `rate_limited` 或 422 `not_sent`；沒帶就跟以前一樣。部署順序：先套 migration，再發 relay 函式；要退回時先退 relay 函式，再套 `supabase/rollback/20270101021500_bridge_notice_to_down.sql`。
 - `room_confirm_request`（請主人確認）與 `room_confirm_status`（查放行）也可帶 `client_id`（UUID，選填；#8512，migration `20261228140000_cli_retry_same_answer.sql`）。請主人確認：同一位夥伴在同一個群組重送時回原本那一張，群組不多一則、不敲門鈴；類別或摘要跟原本那張不一樣回 409 `id_taken`。查放行：把放行用掉的那個編號記在 relay.room_confirms 的 `consumed_client_id`，同一個編號再查還是 `approved`，別的編號或沒帶就是 `used`；過了 24 小時一律 `expired`。沒帶就照舊，格式不對回 400 `bad_client_id`。`room_card_request`（開執行卡）帶 `again: true` 時，同一位夥伴對同一則已經開過，回 200 與那一張的 `id`、`short`、`status`、`summary`，多帶 `repeat: true`；沒帶照舊回 409 `already_requested`。先套 migration 或先部署 Edge 都行，只套一半時照舊的行為。
 
 ### 斷線補漏（`resume`，#6215）
@@ -118,6 +119,7 @@ supabase/
 - 叫本機來領指令（#6222、#6223、#6224、#8821）：權限回答、終端核准、遠端密碼、帳號切換、看畫面、指紋核對、夥伴操作（叫停、換班、改名這類）、開新夥伴八種，`ring` 旁另走 `pushCommand`，推一個 `{ v: 1, t: "cmd", kind }`，只有種類、沒有序號與內容。`public.asn_relay_link_cmd_target`（migration `20261224350000_link_cmd.sql`，唯讀）只給電腦、手機、無畫面節點，網頁與雲端節點不推；開關與上面相同。本機收到後照舊用節點金鑰走 HTTPS 領取，授權檢查都在那裡。
 - 選到別台時當場問登入狀態（#6956）：`acct_list` 帶 `ask: true`，授權照讀清單那一套（`asn_relay_acct_list`），過了才由 `askNode` 推一個 `{ v: 1, t: "cmd", kind: "acct_ask" }` 給那一台，那台立刻多回報一次帳號，不敲門鈴。給誰由 `public.asn_relay_link_cmd_node`（migration `20261224440000_link_cmd_node.sql`，唯讀，用設備代號查上一條那支函式）決定。回應是原本那份清單多一欄 `asked`：`true` 有送到、`false` 那台沒連著或送不到；後台或帳號沒開就沒有這一欄。部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224440000_link_cmd_node_down.sql`。
 - 手機要電腦「安裝並登入」、本人要電腦「更新」（#8821）：請求照舊夾在 `asn_presence` 的回應裡交給那台。`node_setup_request`、`node_update_request` 成功後，另由 `askNode` 推一個 `{ v: 1, t: "cmd", kind: "presence_ask" }`，那台收到就馬上回報一次在線，把請求領走，不用等下一次定時。常駐層說沒送到就再叫一次（#8823）。給誰走同一支 `public.asn_relay_link_cmd_node`，沒有新的資料庫檔；沒連著或送不到就照定時領。舊版的電腦不認得這一種，會當成一般門鈴把該問的都問一次，請求照定時領。
+- 別台夥伴正在做什麼（#9256）：手機、網頁、別台電腦開著那位背景夥伴的對話時送 `doing_watch`（`node`、`partner`、`fresh`），後台推 `{ v: 1, t: "cmd", kind: "doing_ask", partner, to, fresh }` 給夥伴所在那台；那台用 `doing_tell`（`to`、`partner`、`all`、`runs`）送步驟，後台只推給 `to` 那一台：`{ v: 1, t: "doing", node, partner, all, runs }`，沒有序號、不存、不寫進記錄。兩個動作都先問 `public.asn_relay_doing_link`（migration `20261231120000_partner_doing.sql`，唯讀）：同一個帳號、兩台都是帳號擁有者本人的設備、夥伴在那台、看的那台現在收得到推送（網頁要還登入著，設了 `ASN_WEB_PIN` 時要沒鎖住），有一項不合就回 404。邏輯在 `_shared/partner_doing.ts`。看的那邊每 30 秒續問一次，75 秒沒續就停；沒有人看就一則都不送，有變才送、最多兩秒一次。先套 migration，再發 relay 函式；沒套時兩個動作回 500，畫面照舊，只是看不到別台的步驟。
 - 部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224300000_link_push_down.sql`。
 
 ### 常駐層：有變就說一聲（#8821，預設關）
@@ -345,9 +347,18 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 
 ### 打開與關回 `dm_rooms`（一對一改走兩人聊天室，#3069）
 
-在正式環境打開、關回、搬舊信，都要先問擁有者。下面用部署的那個後台角色跑，`帳號` 是使用者的 uuid。搬信、寫回那兩支一次只做一批：把回傳的 `next` 原樣帶進下一次，直到 `done` 是 `true`；中途停掉就從頭再跑，不會重複。
+全部帳號預設就是開（擁有者 2026-12-31 定，migration `20270101004500_dm_rooms_default_on.sql`），舊信不搬：改預設那一刻還沒收的信照樣收得到，往來記錄兩段接在一起。平常不用做下面的事，出事要關回來才用。
 
-打開：
+**部署這支 migration 的前後**（只讀，只看數字）：
+
+1. 部署前後各看一次有沒有帳號明寫關：`select count(*) from relay.tenants where features -> 'dm_rooms' = 'false'::jsonb;`。不是 0 的，用下面「打開」第 3 步逐一打開。
+2. 部署後看每個帳號都開了：`select count(*) from relay.tenants t where t.owner_user is not null and not relay.dm_rooms_on(t.owner_user);`，要是 0。
+
+**全部關回去**：套 `supabase/rollback/20270101004500_dm_rooms_default_on_down.sql`，再**馬上**對每個變成關的帳號做下面「關回」的第 2、3 步；哪些帳號變成關：`select owner_user from relay.tenants where owner_user is not null and not relay.dm_rooms_on(owner_user);`。明寫開的帳號（擁有者自己的）不受影響，也要關的話另外做第 1 步。
+
+在正式環境關回、搬舊信，都要先問擁有者。下面用部署的那個後台角色跑，`帳號` 是使用者的 uuid。搬信、寫回那兩支一次只做一批：把回傳的 `next` 原樣帶進下一次，直到 `done` 是 `true`；中途停掉就從頭再跑，不會重複。
+
+打開一個明寫關的帳號（不搬舊信就只做第 3 步）：
 
 1. 開關還關著時搬舊信：`select relay.dm_migrate_step('帳號');`，之後 `select relay.dm_migrate_step('帳號', '上一次的 next');`。
 2. 核對：`select * from relay.dm_migration_check('帳號');`，`missing_letters` 要是 0 才往下。

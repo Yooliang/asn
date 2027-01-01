@@ -1,5 +1,6 @@
 use crate::bell::{bell_kind, Ring};
 use crate::link_core::{version_note, LinkConfig, LinkCore, LINK_CLOSE_REPLACED, LINK_NEWS_LEVEL};
+use crate::link_doing::DoingLine;
 use crate::link_uplink::{Answer, Desk, Door};
 use crate::poll_pace::{Health, PollPace};
 use crate::relay::presence_token::{fail_kind_of_err, parse_token, renew_delay, retry_delay, FailKind};
@@ -36,6 +37,7 @@ pub(crate) struct Rings {
     pub(crate) door: Arc<Door>,
     on: AtomicBool,
     pub(crate) polls: PollPace,
+    pub(crate) doing: DoingLine,
     #[cfg(test)]
     pub(crate) mid_turn: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     #[cfg(test)]
@@ -44,7 +46,7 @@ pub(crate) struct Rings {
 
 impl Default for Rings {
     fn default() -> Rings {
-        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0, door: Default::default(), on: AtomicBool::new(false), polls: PollPace::default(), #[cfg(test)] mid_turn: Mutex::new(None), #[cfg(test)] mid_read: Mutex::new(None) }
+        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0, door: Default::default(), on: AtomicBool::new(false), polls: PollPace::default(), doing: DoingLine::default(), #[cfg(test)] mid_turn: Mutex::new(None), #[cfg(test)] mid_read: Mutex::new(None) }
     }
 }
 
@@ -343,7 +345,7 @@ where
         for action in &actions {
             if is(action, "send") {
                 ws.send(Message::text(self.desk.text(&action["frame"]))).await.map_err(|e| Fall::soon(e.to_string()))?;
-            } else if is(action, "deliver") || is(action, "bell") {
+            } else if is(action, "deliver") || is(action, "bell") || is(action, "doing") {
                 (self.sinks.ring)(Ring::Bell(bell_kind(&json!({ "kind": frame["kind"] }))), frame);
             } else if is(action, "resync") {
                 (self.sinks.ring)(Ring::Joined, &Value::Null);
@@ -587,6 +589,9 @@ pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: Rin
     let desk = Desk::new(flags.link_uplink.then(|| relay.link.door.clone()));
     let (health_to, dir, tell) = (relay.clone(), data_dir.to_path_buf(), log.clone());
     let health = move |h| {
+        if h != Health::Well {
+            health_to.link.doing.line(false);
+        }
         if let Some(line) = health_to.link.polls.set(h, || crate::settings::peek_in::<crate::settings::NamesDoc>(&dir).value.link_slow_poll) {
             tell(line);
         }
@@ -595,7 +600,10 @@ pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: Rin
     let ring: RingTo = Arc::new(move |r, frame| {
         if is(frame, "cmd") && frame["kind"] == PRESENCE_ASK {
             asked.presence_wake.notify_one();
-        } else {
+        } else if !asked.link.doing.caught(frame) {
+            if r == Ring::Joined {
+                asked.link.doing.line(true);
+            }
             ring(r, frame);
         }
     });

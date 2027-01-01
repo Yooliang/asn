@@ -102,7 +102,7 @@ export const CHATPANE_TEMPLATE = `
         </div>
         <div class="msg doing-row" :class="'al-' + lay('them').align" v-if="doingLive" :key="'doing-' + doingLive.mail">
           <div class="m-av" v-if="lay('them').avatar"><asn-avatar :src="friendAv" :friend="friend" :status="friend.status" :hue="friend.hue"></asn-avatar></div>
-          <div class="m-main"><div :class="isLine ? 'l-name' : 'who'">{{ plain(friend.nick) }}</div><asn-doing :run="doingLive" :now="doingNow" @size="onDoingSize"></asn-doing></div>
+          <div class="m-main"><div :class="isLine ? 'l-name' : 'who'">{{ plain(friend.nick) }}</div><asn-doing :run="doingLive" :now="doingNow" :cut="doingCut" @size="onDoingSize"></asn-doing></div>
         </div>
         <slot name="msgs-tail"><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="$emit('ask-open')"></asn-ask-box><asn-handover-card v-else-if="handoverShown" :busy="handoverBusy" @handover="handover(friend, $event)"></asn-handover-card></slot>
       </div>

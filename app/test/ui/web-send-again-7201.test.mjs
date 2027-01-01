@@ -33,7 +33,7 @@ function rig(bad, { action = 'send', timeoutMs } = {}) {
   session.setToken('a.b.c')
   const backend = createBackend({ base: BASE, session, fetchFn, log: () => {}, resendWaitsMs: [0, 0, 0], ...(timeoutMs === undefined ? {} : { timeoutMs }) })
   const host = createWebHost({ storage: memory(), backend, base: BASE, fetchFn, releases: async () => [] })
-  return { host, letters, sent: () => calls.filter(c => c.called === action) }
+  return { host, letters, calls, sent: () => calls.filter(c => c.called === action) }
 }
 const text = r => r.host.invoke('relay_send', { payload: { to_node: NODE, body: '你好', expects_reply: true } })
 const file = r => r.host.invoke('relay_send_attachment', { payload: { to_node: NODE, kind: 'file', name: 'a.txt', data: btoa('abc'), caption: '', expects_reply: true } })
@@ -69,6 +69,33 @@ test('#7201 已經等滿一次逾時的時間就不再等下一輪', async () =>
   const r = rig(Array(9).fill('offline'), { timeoutMs: 0 })
   await assert.rejects(text(r))
   assert.equal(r.sent().length, 1)
+})
+
+test('#9418 震動和檔案寄進兩人對話，回應掉了也用同一個編號再寄；收到的不是 ASN 的回應時也一樣；群組不會', async () => {
+  const room = 'dm-0123456789abcdef0123', client_id = FILE_ID
+  const nudge = r => r.host.invoke('relay_pair', { action: 'room_post', body: { room, nudge: true, client_id, expects_reply: false } })
+  const attach = (r, to = room) => r.host.invoke('relay_send_attachment', { payload: { room: to, kind: 'file', name: 'a.txt', data: btoa('abc'), client_id } })
+  for (const go of [nudge, attach]) {
+    for (const mode of ['lost', 'cut', 502]) {
+      const r = rig([mode], { action: 'room_post' })
+      assert.equal((await go(r)).seq, 1)
+      assert.deepEqual(r.sent().map(c => c.body.client_id), [client_id, client_id])
+    }
+  }
+  const group = rig(['lost'], { action: 'room_post' })
+  await assert.rejects(attach(group, 'g1'))
+  assert.equal(group.sent().length, 1)
+})
+
+test('#9418 兩人對話剛關掉，改走舊路時同一個檔案不再上傳一次；群組被拒絕照舊重新上傳', async () => {
+  const pair = { room: 'dm-0123456789abcdef0123' }, group = { room: 'g1' }, mail = { to_node: NODE }
+  for (const [first, ups] of [[pair, 1], [group, 2]]) {
+    const r = rig([404], { action: 'room_post' })
+    const go = to => r.host.invoke('relay_send_attachment', { payload: { ...to, kind: 'file', name: 'a.txt', data: btoa('abc'), client_id: `22222222-2222-4222-8222-22222222222${ups}` } })
+    await assert.rejects(go(first))
+    assert.equal((await go(mail)).id, 'm1')
+    assert.equal(r.calls.filter(c => c.called === 'attach_init').length, ups)
+  }
 })
 
 test('#7201 沒有編號、後台分不出重複的動作（群組發話）不自動再寄', async () => {

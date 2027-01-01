@@ -1,5 +1,5 @@
 use super::acp_worker::half_done;
-use super::codex_state::{held_since_ms, locked_thread_ids, read_context_usage, read_name_index, takes_outside_words, NoOutsideWords, ALLOW_FULL_ACCESS, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
+use super::codex_state::{locked_thread_ids, read_context_usage, read_name_index, takes_outside_words, NoOutsideWords, ALLOW_FULL_ACCESS, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
 use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent, Hold};
 use crate::bridge::roster::Window;
@@ -38,7 +38,7 @@ pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
     env_get(env, "CODEX_HOME").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
 }
 
-use crate::bridge::clock_step::steady_ms;
+use crate::bridge::clock_step::{steady_ms, ClockStep};
 use crate::heartbeat::now_ms;
 
 pub(crate) fn login_required(acc: &Value) -> bool {
@@ -252,6 +252,7 @@ struct Inner {
     max_mail_chars: usize,
     open_talks: Mutex<Vec<super::codex_shared::Talk>>,
     exists_only: bool,
+    moves_mail: bool,
     allow_full_access: bool,
     reply_note: bool,
     skip_version: bool,
@@ -261,6 +262,8 @@ struct Inner {
     by_name: Mutex<HashMap<String, CW>>,
     outstanding: Mutex<HashMap<String, Out>>,
     saved: Mutex<String>,
+    clock: Mutex<ClockStep>,
+    early_locks: Mutex<crate::key_tables::SessionIdTable<u64>>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
     login: Mutex<Option<login::Stamp>>,
@@ -298,6 +301,7 @@ impl CodexEngine {
             outstanding_max_ms: num(&env, "ASN_CODEX_OUTSTANDING_MAX_MS", OUTSTANDING_MAX_MS),
             drain_warn_ms: num(&env, "ASN_CODEX_DRAIN_WARN_MS", 180_000),
             max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize,
+            moves_mail: crate::launch::codex_open::desk::manage_on(),
             exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists"),
             allow_full_access: flag(ALLOW_FULL_ACCESS).as_deref() == Some("1"),
             reply_note: flag("ASN_CODEX_REPLY_NOTE").as_deref() != Some("0"),
@@ -309,6 +313,8 @@ impl CodexEngine {
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
             saved: Mutex::new(String::new()),
+            clock: Mutex::new(ClockStep::new(std::time::Instant::now(), now_ms())),
+            early_locks: Mutex::new(HashMap::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
             login: Mutex::new(None),
@@ -479,7 +485,7 @@ impl Inner {
             wins.push((
                 Window {
                     name: name.clone(),
-                    status: Some(turn_status(&listed, held_since_ms(&self.home, id, self.exists_only)).into()),
+                    status: Some(turn_status(&listed, self.held_since(id)).into()),
                     cwd: cwd.clone(),
                     pid: 0,
                     updated_at: updated,
@@ -548,9 +554,12 @@ impl Inner {
         let _ = self.ctx.events.send(EngineEvent::Fail(id.to_string(), reason));
     }
 
+    fn seat(&self, who: &str) -> Option<CW> {
+        self.by_name.lock().unwrap().get(who).cloned()
+    }
+
     async fn deliver_async(self: &Arc<Self>, id: String, to: String, text: String) {
-        let seat = |who: &str| self.by_name.lock().unwrap().get(who).cloned();
-        let Some(mut w) = seat(&to) else { return self.fail(&id, format!("找不到開著的 Codex 視窗「{to}」")) };
+        let Some(mut w) = self.seat(&to) else { return self.fail(&id, format!("找不到開著的 Codex 視窗「{to}」")) };
         if self.must_park(&w.thread_id) {
             return self.park(mail_hold::Letter { thread: w.thread_id, id, to, text });
         }
@@ -561,7 +570,7 @@ impl Inner {
         let open = |w: &CW| locked_thread_ids(&self.home, self.exists_only).contains(&w.thread_id);
         if !open(&w) {
             self.list().await;
-            w = seat(&to).unwrap_or(w);
+            w = self.seat(&to).unwrap_or(w);
         }
         if !open(&w) {
             if self.between_talks(&w.thread_id) {
@@ -585,13 +594,14 @@ impl Inner {
             return self.fail(&id, format!("排進 Codex 佇列失敗：{}", e.chars().take(200).collect::<String>()));
         }
         let _ = self.ctx.events.send(EngineEvent::Sent(id.clone()));
-        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), ..Out::default() });
+        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), text: Some(text), ..Out::default() });
         self.save_outstanding();
         self.start_polling();
     }
 
     async fn poll_tick(&self) {
         let now = now_ms();
+        self.outstanding_clock_back(now);
         let mut by_thread: Vec<(String, Vec<String>)> = vec![];
         {
             let g = self.outstanding.lock().unwrap();
@@ -615,13 +625,16 @@ impl Inner {
                     continue;
                 }
             };
-            let held_since = held_since_ms(&self.home, &thread_id, self.exists_only);
+            let held_since = self.held_since(&thread_id);
             for id in ids {
                 let name = match self.outstanding.lock().unwrap().get(&id) {
                     Some(o) => o.name.clone(),
                     None => continue,
                 };
                 let Some(t) = turns.iter().find(|x| has_mark(&user_text_of(x), &id)) else {
+                    if self.moves_mail && held_since.is_none() && self.sent_on(&id) {
+                        continue;
+                    }
                     let mut g = self.outstanding.lock().unwrap();
                     if let Some(o) = g.get_mut(&id) {
                         if let Some(hold) = o.hold(turns.first(), held_since, now, self.drain_warn_ms) {

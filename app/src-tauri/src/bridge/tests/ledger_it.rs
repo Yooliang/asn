@@ -2,6 +2,7 @@ use super::*;
 use fake::{DmRoom, DmSeat};
 
 mod burst;
+mod clock_back_8809;
 pub(crate) mod fake;
 mod gaps;
 mod groups;
@@ -10,6 +11,7 @@ mod pi;
 mod renamed;
 mod report;
 mod respond;
+mod rooms_back;
 mod revoked;
 mod screen;
 mod tips;

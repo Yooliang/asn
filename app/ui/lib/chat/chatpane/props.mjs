@@ -26,6 +26,7 @@ export const CHATPANE_PROPS = {
     noBar: { type: Boolean, default: false },
     viewActive: { type: Boolean, default: null },
     agentApi: { type: Object, default: null },
+    doingApi: { type: Object, default: null },
     termViewApi: { type: Object, default: null },
     remoteInputApi: { type: Object, default: null },
     remoteViewApi: { type: Object, default: null },

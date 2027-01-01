@@ -236,11 +236,11 @@ fn _9042_開窗逾時先擱著的列也有主人() {
 fn _9042_啟動時先記登入的節點才認回與接終端() {
     let term = crate::settings::src_scan::module_source("launch/term.rs");
     let live = term.split("fn live_with(").nth(1).unwrap();
-    let (set, reclaim) = (live.find("svc.set_login(owner::login_node());").unwrap(), live.find("svc.reclaim()").unwrap());
+    let (set, reclaim) = (live.find("svc.set_login_with(owner::login_node());").unwrap(), live.find("svc.reclaim()").unwrap());
     assert!(set < reclaim);
     for (src, set, start) in [
-        (include_str!("../lib.rs"), "launch::term::set_login_node(&node);", "launch::term::live(&term_data_dir)"),
-        (include_str!("../headless.rs"), "launch::term::set_login_node(&id.node);", "connect_terminal(&work_dir);"),
+        (include_str!("../lib.rs"), "launch::term::set_login_node(&node, people::same_person(&identity::relay_home(), &node));", "launch::term::live(&term_data_dir)"),
+        (include_str!("../headless.rs"), "launch::term::set_login_node(&id.node, crate::people::same_person(&id.relay_home, &id.node));", "connect_terminal(&work_dir);"),
     ] {
         assert!(src.find(set).expect(set) < src.find(start).expect(start), "{set}");
     }
