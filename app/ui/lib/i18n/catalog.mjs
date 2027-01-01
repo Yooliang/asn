@@ -894,6 +894,7 @@ export const CATALOG = {
   "send.pair_not_member": { "zh-Hant": "你不在這段一對一對話裡，或這段對話換了編號，這次沒有寄出。改用 --to 寄，位址用 asn who 查", "en": "You are not in this one-to-one conversation, or its number has changed, so nothing was sent this time. Send with --to instead; look up the address with asn who" },
   "send.pair_only": { "zh-Hant": "這不是一對一的房間，信沒有寄出", "en": "That is not the number of a one-to-one room, so nothing was sent" },
   "send.pair_still_nagged": { "zh-Hant": "信寄出了，但這台的收信帳本讀不到，對方之前的來信可能還會提醒你回。帶 --reply-to 說明回哪一封就不會", "en": "The mail was sent, but this computer's mail ledger could not be read, so you may still be reminded about earlier mail from them. Add --reply-to to say which mail you are answering" },
+  "send.use_room_next": { "zh-Hant": "這段對話的房間編號是 {room}，之後寄給他用這個編號：寄信工具填 room，指令是 {cmd} --room {room} --body \"…\"，一樣要說等不等對方回", "en": "This conversation's room number is {room}. Use it next time: put it in room when using the mail tool, or run {cmd} --room {room} --body \"…\". Still say whether you expect a reply" },
   "service.url_not_local": { "zh-Hant": "自訂服務「{name}」的網址只能是這台主機自己的（127.0.0.1、localhost），請改 {key}", "en": "The address of the custom service \"{name}\" must be on this machine (127.0.0.1 or localhost). Change {key}." },
   "settings.log_share": { "zh-Hant": "傳送記錄", "en": "Send log" },
   "settings.log_share_empty": { "zh-Hant": "這支手機還沒有記錄可以傳", "en": "This phone has no log to send yet" },
