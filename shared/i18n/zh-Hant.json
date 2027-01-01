@@ -920,6 +920,8 @@
   "quota_read.grok_again": "Grok 登入已過期，請在這台開一次 Grok 或重新登入",
   "quota_read.grok_no_login": "沒有登入資料",
   "quota_read.line": "額度讀取 {who}：{why}",
+  "quota_read.minimax_again": "MiniMax 登入已過期，請重新輸入 key",
+  "quota_read.minimax_no_key": "找不到 key",
   "quota_read.odd_reset": "重置時間的格式不認得（形狀 {shape}）",
   "rename.codex_footer_later": "它視窗最下面那行名字，下次重開才會換",
   "rename.codex_keeps_window": "視窗不會關，對話保留",

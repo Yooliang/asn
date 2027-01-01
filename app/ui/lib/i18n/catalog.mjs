@@ -929,6 +929,8 @@ export const CATALOG = {
   "quota_read.grok_again": { "zh-Hant": "Grok 登入已過期，請在這台開一次 Grok 或重新登入", "en": "Your Grok sign-in has expired. Open Grok once on this computer or sign in again." },
   "quota_read.grok_no_login": { "zh-Hant": "沒有登入資料", "en": "No sign-in data" },
   "quota_read.line": { "zh-Hant": "額度讀取 {who}：{why}", "en": "Reading quota for {who}: {why}" },
+  "quota_read.minimax_again": { "zh-Hant": "MiniMax 登入已過期，請重新輸入 key", "en": "Your MiniMax sign-in has expired. Enter the key again." },
+  "quota_read.minimax_no_key": { "zh-Hant": "找不到 key", "en": "No key found" },
   "quota_read.odd_reset": { "zh-Hant": "重置時間的格式不認得（形狀 {shape}）", "en": "The reset time has an unknown format (shape {shape})" },
   "rename.codex_footer_later": { "zh-Hant": "它視窗最下面那行名字，下次重開才會換", "en": "The name at the bottom of its window changes the next time it is reopened." },
   "rename.codex_keeps_window": { "zh-Hant": "視窗不會關，對話保留", "en": "The window stays open and the conversation is kept." },
