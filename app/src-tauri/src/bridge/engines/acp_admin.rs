@@ -88,7 +88,7 @@ pub fn keyed<'a>(ws: &'a [Slot], key: &WorkerKey) -> Option<&'a Slot> {
     position(ws, key).map(|i| &ws[i])
 }
 
-pub const NOT_FOUND: &str = "找不到這個工作者";
+pub const NOT_FOUND: &str = "找不到這個背景夥伴";
 pub const KEY_SHARED: &str = "有兩位背景夥伴的設定重複了，ASN 分不清是哪一位，請到那台電腦的設定裡改掉其中一位";
 pub const ROSTER_UNREADABLE: &str = "這台電腦暫時讀不到夥伴的記錄，什麼都沒動，請稍後再試";
 

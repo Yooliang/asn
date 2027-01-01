@@ -162,6 +162,9 @@ impl PartnerOps {
         if op.op == "handover" {
             return self.handover_pi(op, window);
         }
+        if op.op == NEW_CHAT {
+            return self.new_chat_pi(op, window);
+        }
         if op.op == "info" {
             return self.info_pi(window);
         }
@@ -169,7 +172,7 @@ impl PartnerOps {
             return self.stop_pi(window);
         }
         if op.op != "model" {
-            return failed("pi 視窗目前只能看詳情、切換模型、改名、換班、停下這一輪和關閉，其他操作尚未開放");
+            return failed("pi 視窗目前只能看詳情、切換模型、改名、換班、開新對話、停下這一輪和關閉，其他操作尚未開放");
         }
         self.switch_pi(op, window)
     }

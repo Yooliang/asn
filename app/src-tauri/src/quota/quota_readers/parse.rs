@@ -69,22 +69,3 @@ pub(crate) fn iso_shape(s: &str) -> String {
         })
         .collect()
 }
-
-pub fn agy_statusline(stdout: &str, email: &str) -> Option<String> {
-    let v: Value = serde_json::from_str(stdout.trim_start_matches('\u{feff}').trim()).ok()?;
-    if v["status"] != "SUCCESS" {
-        return None;
-    }
-    let data = v.get("command")?.get("data")?;
-    let group = data["groups"].as_array()?.iter().find(|g| g["name"] == AGY_GROUP)?;
-    let mut quota = serde_json::Map::new();
-    for b in group["buckets"].as_array()? {
-        let key = match b["window"].as_str() {
-            Some("5h") => "gemini-5h",
-            Some("weekly") => "gemini-weekly",
-            _ => continue,
-        };
-        quota.insert(key.into(), b.clone());
-    }
-    Some(json!({ "email": email, "quota": quota }).to_string())
-}

@@ -31,21 +31,21 @@ impl QuotaSource for GrokQuota {
         if !s.grok_usage {
             return vec![];
         }
-        vec![Login { id: ID.into(), account: String::new(), mark: modified_ms(&login_file(at.user_home)) }]
+        vec![Login { id: ID.into(), account: String::new(), mark: modified_ms(&login_file(at.user_home)), ready: true }]
     }
 
     fn reads_again_when_login_changes(&self) -> bool {
         true
     }
 
-    fn read<'a>(&'a self, at: &'a Place<'a>, _login: &'a Login, now_ms: i64) -> Reads<'a> {
+    fn read<'a>(&'a self, at: &'a Place<'a>, _login: &'a Login) -> Reads<'a> {
         Box::pin(async move {
             let saved = std::fs::read(login_file(at.user_home)).ok();
             let (email, key) = saved.as_deref().and_then(login_of).ok_or(Failure::Other(text("zh-Hant", "quota_read.grok_no_login", &[])))?;
             let req = client()?.get(URL).bearer_auth(key).header("x-xai-token-auth", "xai-grok-cli").header("user-agent", "asn-quota-reader");
             let reply = get_json(req).await?;
             let odd = reset_shape(&reply).map(|shape| text("zh-Hant", "quota_read.odd_reset", &[("shape", &shape)]));
-            Ok(Reading { email, windows: windows_of(&reply, now_ms), odd })
+            Ok(Some(Reading { email, windows: windows_of(&reply, at.now_ms), odd }))
         })
     }
 

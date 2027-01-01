@@ -324,6 +324,7 @@ impl Core {
         if let Err(e) = self.typed_book.forget(id) {
             self.log.line(&format!("id={id} cannot clear typed mark: {e}"));
         }
+        self.type_again(id);
         if by_worker {
             self.skip_typing(id);
         }

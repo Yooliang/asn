@@ -64,6 +64,6 @@ pub(super) fn grok(sample: &str) -> String {
     read("typing-screens").or_else(|_| read("term-screens")).unwrap()
 }
 
-pub(super) fn claude(sample: &str) -> String {
+pub(crate) fn claude(sample: &str) -> String {
     std::fs::read_to_string(format!("{}/tests/fixtures/typing-screens/claude-{sample}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap()
 }
