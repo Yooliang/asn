@@ -36,6 +36,7 @@
    "app/src-tauri/src/vendors/claude/claude_extra/source.rs": 2,
    "app/src-tauri/src/vendors/claude/claude_mod.rs": 1,
    "app/src-tauri/src/vendors/claude/claude_quota.rs": 1,
+   "app/src-tauri/src/vendors/claude/claude_report.rs": 1,
    "app/src-tauri/src/vendors/claude/claude_usage.rs": 4,
    "app/src-tauri/src/vendors/claude/compact_window/observed.rs": 1,
    "app/src-tauri/src/vendors/codex/codex_state.rs": 7,
