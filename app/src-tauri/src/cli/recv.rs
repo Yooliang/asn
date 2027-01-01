@@ -4,6 +4,7 @@ use super::recv_ledger::{comes_again, stands, Broken, Desk, Shelf};
 use crate::ledger_rooms::Stand;
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for, Attachment};
+use super::inbox_cmd::{vendor_of, Own};
 use crate::bridge::mail::tips::TipTexts;
 use crate::heartbeat::{clear_heartbeat, now_ms, read_heartbeat, write_heartbeat};
 use crate::relay::encode_component;
@@ -77,9 +78,9 @@ pub fn attachment_json(a: &Attachment) -> String {
     )
 }
 
-pub fn to_line(m: &Value, cmd: Option<&str>, texts: &mut TipTexts) -> String {
+pub(super) fn to_line(m: &Value, cmd: Option<&str>, own: Option<&Own>, texts: &mut TipTexts) -> String {
     let atts = normalize(m.get("attachments"));
-    let section = m["tips"]["vendor"].as_str().and_then(|vendor| texts.section(&m["tips"], vendor));
+    let section = vendor_of(own, &m["tips"]).and_then(|vendor| texts.section(&m["tips"], vendor));
     let sent = m.get("body").and_then(Value::as_str).unwrap_or("");
     let shown = section.is_some().then(|| texts.shown_body(sent, &m["tips"]));
     let body0 = shown.as_deref().unwrap_or(sent);
@@ -105,6 +106,9 @@ pub fn to_line(m: &Value, cmd: Option<&str>, texts: &mut TipTexts) -> String {
     }
     if let Some(section) = section {
         s.push_str(&format!(",\"tips\":{}", js(&section)));
+    }
+    if let Some(own) = own {
+        s.push_str(&format!(",\"reply_cmd\":{}", js(&own.reply(m))));
     }
     s.push('}');
     s
@@ -198,6 +202,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let mut broken: Option<Broken> = None;
     let mut texts = TipTexts::at(&env.person_home("ledger"));
     let mut shelf = Shelf::of(env, &me).await;
+    let own = || Own::on(env, &id.work_dir);
     macro_rules! pull_shelf {
         () => {{
             let said = std::sync::Mutex::new(vec![]);
@@ -206,7 +211,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                     relay: &rl,
                     texts: &mut texts,
                     printed: &mut printed,
-                    print: &mut |m: &Value, texts: &mut TipTexts| io.put(&to_line(m, cmd.as_deref(), texts)),
+                    print: &mut |m: &Value, texts: &mut TipTexts| io.put(&to_line(m, cmd.as_deref(), own().as_ref(), texts)),
                     broken: &mut broken,
                     now: now_ms(),
                     log: &|l: &str| said.lock().unwrap_or_else(|p| p.into_inner()).push(l.to_string()),
@@ -258,7 +263,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                         _ => {}
                     }
                     if !printed.contains(&mid) {
-                        if let Err(e) = io.put(&to_line(&m, cmd.as_deref(), &mut texts)) {
+                        if let Err(e) = io.put(&to_line(&m, cmd.as_deref(), own().as_ref(), &mut texts)) {
                             broken = Some(Broken { why: e, next: comes_again() });
                             break;
                         }

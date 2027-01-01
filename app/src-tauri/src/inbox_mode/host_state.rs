@@ -4,6 +4,7 @@ use std::io::Write;
 use std::path::Path;
 
 pub(crate) const HOST_FILE: &str = "host-state";
+const PID: &str = "pid=";
 const WRITE_EVERY_MS: u64 = 30_000;
 const TELL_AFTER_MS: u64 = 180_000;
 
@@ -35,6 +36,7 @@ pub(crate) struct HostState {
     pub bad: Option<Bad>,
     pub bad_since: Option<u64>,
     once: bool,
+    pid: Option<u32>,
     written: Option<u64>,
 }
 
@@ -44,7 +46,7 @@ impl HostState {
     }
 
     pub(crate) fn begin_as(dir: &Path, once: bool) -> HostState {
-        let s = HostState { ok_at: read(dir).and_then(|s| s.ok_at), once, ..Default::default() };
+        let s = HostState { ok_at: read(dir).and_then(|s| s.ok_at), once, pid: Some(std::process::id()), ..Default::default() };
         s.write(dir);
         s
     }
@@ -71,7 +73,7 @@ impl HostState {
             Some(Bad::Write) => "write",
             Some(Bad::Other) => "other",
         };
-        let text = format!("{} {bad} {}{}", self.ok_at.unwrap_or(0), self.bad_since.unwrap_or(0), if self.once { " once" } else { "" });
+        let text = format!("{} {bad} {}{}{}", self.ok_at.unwrap_or(0), self.bad_since.unwrap_or(0), if self.once { " once" } else { "" }, self.pid.map(|p| format!(" {PID}{p}")).unwrap_or_default());
         if let Err(e) = crate::settings::atomic::write(&dir.join(HOST_FILE), text.as_bytes(), crate::settings::atomic::STATE) {
             elog!("[ASN] 收件匣主機的狀況寫不進去：{e}");
         }
@@ -91,7 +93,14 @@ fn read(dir: &Path) -> Option<HostState> {
         "other" => Some(Bad::Other),
         _ => return None,
     };
-    Some(HostState { ok_at, bad, bad_since: at(parts.next())?, once: parts.next() == Some("once"), written: None })
+    let bad_since = at(parts.next())?;
+    let more: Vec<&str> = parts.collect();
+    let pid = more.iter().find_map(|word| word.strip_prefix(PID)?.parse().ok());
+    Some(HostState { ok_at, bad, bad_since, once: more.contains(&"once"), pid, written: None })
+}
+
+pub(crate) fn hands_mail_over(home: &Path, receiving: Option<u32>) -> bool {
+    read(&inbox_dir(home)).is_some_and(|s| if receiving.is_some() { s.pid == receiving } else { s.once })
 }
 
 fn span(ms: u64) -> String {

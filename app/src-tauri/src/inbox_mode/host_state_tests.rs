@@ -1,4 +1,4 @@
-use super::host_state::{trouble, HostState, HOST_FILE};
+use super::host_state::{hands_mail_over, trouble, HostState, HOST_FILE};
 use super::{inbox_dir, run_loop, tests::cfg_for, InboxStore};
 use crate::bridge::core::BridgeLog;
 use crate::cli::testsupport::{Fake, Req, Resp};
@@ -206,4 +206,21 @@ fn _8598_磁碟沒有空間_狀況檔停在_ok_查信箱時照樣說寫不進去
     assert!(leftovers(&dir).is_empty());
     let names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     assert_eq!(names.len(), 2, "{names:?}");
+}
+
+#[test]
+fn _9500_收件匣的主機記下自己是哪一個程序_舊格式照樣讀得懂() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = inbox_dir(d.path());
+    super::ensure_dir(&dir).unwrap();
+    for once in [false, true] {
+        HostState::begin_as(&dir, once);
+        let me = Some(std::process::id());
+        assert_eq!((hands_mail_over(d.path(), me), hands_mail_over(d.path(), Some(1)), hands_mail_over(d.path(), None)), (true, false, once));
+    }
+    std::fs::write(dir.join(HOST_FILE), "5 login 3 once").unwrap();
+    assert_eq!((hands_mail_over(d.path(), Some(std::process::id())), hands_mail_over(d.path(), None)), (false, true));
+    assert!(trouble(d.path(), 10, false).unwrap().contains("登入已經失效"));
+    std::fs::remove_file(dir.join(HOST_FILE)).unwrap();
+    assert!(!hands_mail_over(d.path(), None));
 }

@@ -198,6 +198,61 @@ fn _9499_收件匣印出來的提示_叫他自己用指令回信_不說會自動
     assert!(!text.contains("原樣寄回") && !text.contains("[ASN_ASK]"), "{text}");
 }
 
+fn hosted(f: &Fx, state: &str) {
+    let dir = crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"));
+    crate::inbox_mode::ensure_dir(&dir).unwrap();
+    std::fs::write(dir.join(crate::inbox_mode::host_state::HOST_FILE), state).unwrap();
+}
+
+fn says_reply_yourself(row: &serde_json::Value, n: u64) -> bool {
+    let tips = row["tips"].as_str().unwrap();
+    let own = tips.contains("沒有人替你把回答寄回去") && !tips.contains("原樣寄回");
+    let asked = row["reply_cmd"].as_str().is_some_and(|c| c.contains(" send --to ") && c.contains(&format!("--reply-to {} --no-reply", letter_id(n))));
+    assert_eq!(own, asked, "{row}");
+    assert!(own || tips.contains("原樣寄回") && row["reply_cmd"].is_null(), "{row}");
+    own
+}
+
+#[test]
+fn _9500_收件匣模式的電腦_recv_和_ledger_的提示叫他自己回信_換回一般模式就照原本的() {
+    let w = World::start().on(&[(ME, "T-視窗甲")]);
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    for (n, state, own) in [(1, None, false), (2, Some("0 ok 0 once pid=1"), true), (3, Some("0 ok 0 pid=1"), false)] {
+        w.say(ME, n);
+        w.dm.lock().unwrap().rooms.get_mut(PAIR).unwrap().letters.last_mut().unwrap()["tips"] = json!({ "v": crate::bridge::mail::tips::now_v(), "at": "2026-12-24T00:00:00Z", "vendor": "auto", "acts": [], "status": [] });
+        if let Some(state) = state {
+            hosted(&f, state);
+        }
+        let (got, _) = recv(&f, &["--once"]);
+        assert_eq!((bodies(&got).len(), says_reply_yourself(&got[0], n)), (1, own), "{state:?}");
+        let (c, out, err) = go(&f.env, &["ledger", "read", "--room", PAIR, "--from", &n.to_string(), "--to", &n.to_string()], "");
+        assert_eq!((c, says_reply_yourself(&serde_json::from_str(out.trim()).unwrap(), n)), (0, own), "{state:?} {err}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn _9500_收信的程式正在跑_是收件匣那種才算_別的程式接手了就不算() {
+    use {crate::nowin::NoWindow, std::os::unix::process::CommandExt};
+    let w = World::start().on(&[(ME, "T-視窗甲")]);
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    written(&Ledger::at(&f.env.person_home("ledger")).writer().unwrap(), 1..=1);
+    let exe = f.home.join("asn-bridge");
+    std::os::unix::fs::symlink("/bin/sleep", &exe).unwrap();
+    let mut child = std::process::Command::new(&exe).arg0("sleep").arg("60").no_window().spawn().unwrap();
+    std::fs::create_dir_all(f.work()).unwrap();
+    std::fs::write(crate::bridge::lock::pid_file(&f.work()), child.id().to_string()).unwrap();
+    let asked = |state: String| {
+        hosted(&f, &state);
+        let (_, out, _) = go(&f.env, &["ledger", "read", "--room", PAIR, "--from", "1", "--to", "1"], "");
+        serde_json::from_str::<serde_json::Value>(out.trim()).unwrap()["reply_cmd"].is_string()
+    };
+    let got = [format!("0 ok 0 pid={}", child.id()), "0 ok 0 pid=1".into(), "0 ok 0 once pid=1".into(), "0 ok 0".into()].map(asked);
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_eq!(got, [true, false, false, false]);
+}
+
 const AI: &str = "p:p_00000000000000000001";
 
 #[test]
