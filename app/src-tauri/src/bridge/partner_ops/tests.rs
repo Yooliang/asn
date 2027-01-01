@@ -192,7 +192,7 @@ impl OpsEnv for FakeEnv {
         self.cfg.lock().unwrap().clone()
     }
     fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> { self.grok_term.ready() }
-    fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> { self.grok_term.open(cwd, session_id, titles) }
+    fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, mode: Option<&'static str>, titles: &[String]) -> Result<String, String> { self.grok_term.modes.lock().unwrap().push(mode); self.grok_term.open(cwd, session_id, titles) }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         self.told.lock().unwrap().push((to.to_string(), text.to_string()));
         *self.terminated_at_tell.lock().unwrap() = Some(self.os.terminated.lock().unwrap().len());

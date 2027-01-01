@@ -333,7 +333,8 @@ impl PartnerOps {
             return failed("這個 grok 已經不在執行了（名單可能過期），所以沒有接手");
         };
         let started0 = os.started_ms(pid);
-        let args = super::engines::pi_adopt::split_cmdline(&os.cmdline(pid).unwrap_or_default());
+        let line = os.cmdline(pid).filter(|l| !l.trim().is_empty());
+        let args = switch::parse_cmdline(line.as_deref().unwrap_or_default());
         if super::procscan::runs_in_background(&me.name, &args) || os.stdin_on_terminal(pid) == Some(false) {
             return failed(crate::i18n::text("zh-Hant", "partner.adopt_background", &[]));
         }
@@ -397,9 +398,13 @@ impl PartnerOps {
         }
         self.stage(op, "opening");
         let before = groks_on_it();
-        let manual = ga::manual_command(&found);
+        let carried = super::engines::grok_args::plan(&super::procscan::run_args(&me.name, &args));
+        if !carried.dropped.is_empty() {
+            self.log.line(&format!("adopt grok: pid={pid} launch args not carried over: {}", carried.dropped.join(" ")));
+        }
+        let manual = ga::manual_command(&found, carried.mode);
         let titles = [ga::worker_name(&found.cwd, ""), ga::worker_name(&found.cwd, &found.session_id)];
-        let term = match self.env.resume_grok(&cfg, &found.cwd, &found.session_id, &titles) {
+        let term = match self.env.resume_grok(&cfg, &found.cwd, &found.session_id, carried.mode, &titles) {
             Ok(t) => t,
             Err(e) => return failed(crate::i18n::text("zh-Hant", "partner.adopt_not_opened", &[("why", &e), ("manual", &manual)])),
         };
@@ -408,9 +413,14 @@ impl PartnerOps {
         if !seen {
             return unconfirmed(crate::i18n::text("zh-Hant", "partner.adopt_not_seen", &[("term", &term), ("manual", &manual)]));
         }
+        let lost = match (&line, carried.dropped.len()) {
+            (None, _) => crate::i18n::text("zh-Hant", "partner.adopt_args_unread", &[]),
+            (_, 0) => String::new(),
+            (_, n) => crate::i18n::text("zh-Hant", "partner.adopt_args_lost", &[("n", &n.to_string())]),
+        };
         ok(
-            crate::i18n::text("zh-Hant", "partner.adopt_term_done", &[("term", &term)]),
-            Some(json!({ "kind": "grok_term", "name": term, "old_pid": pid, "kept_terminal": host.is_none() })),
+            crate::i18n::text("zh-Hant", "partner.adopt_term_done", &[("term", &term)]) + &lost,
+            Some(json!({ "kind": "grok_term", "name": term, "old_pid": pid, "kept_terminal": host.is_none(), "dropped_args": carried.dropped, "args_read": line.is_some() })),
         )
     }
 

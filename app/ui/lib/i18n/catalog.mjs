@@ -730,6 +730,8 @@ export const CATALOG = {
   "ops.inbox_not_me": { "zh-Hant": "這台電腦上找不到這位夥伴，請關掉這個畫面再開一次", "en": "This partner is not on that host; refresh the list" },
   "ops.inbox_not_now": { "zh-Hant": "ASN 現在不收改名，名字沒有改，請稍後再試", "en": "ASN is not accepting renames right now; the name was not changed. Try again later" },
   "ops.inbox_unsure": { "zh-Hant": "ASN 沒有回應，還不確定有沒有改成", "en": "ASN did not answer, so it is not certain whether the name changed" },
+  "partner.adopt_args_lost": { "zh-Hant": "；有 {n} 個啟動參數沒帶過來", "en": "; {n} of its launch options didn't come along" },
+  "partner.adopt_args_unread": { "zh-Hant": "；讀不到原本的啟動參數，用預設開", "en": "; its original launch options couldn't be read, so it opened with the defaults" },
   "partner.adopt_asking": { "zh-Hant": "這個 grok 正在等你回答要不要放行，沒有接手，原本的 grok 沒有動。先在終端機回答它，等它做完再按接手", "en": "This grok is waiting for you to allow or reject something, so it wasn't adopted and was left alone. Answer it in the terminal, then adopt it once it finishes" },
   "partner.adopt_background": { "zh-Hant": "這個 grok 是在背景跑的，沒有人在終端機操作它，不能接手；原本的 grok 沒有動。要讓 ASN 管理，請在終端機直接開 grok 再按接手", "en": "This grok is running in the background with nobody operating it in a terminal, so it can't be adopted; the original grok was left alone. To let ASN manage it, start grok directly in a terminal and tap Adopt" },
   "partner.adopt_bad_talk": { "zh-Hant": "grok 記下的對話識別碼格式不對", "en": "The conversation ID that grok recorded isn't in the expected format" },
