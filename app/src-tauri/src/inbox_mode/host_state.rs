@@ -1,10 +1,12 @@
 use super::{inbox_dir, INBOX_FILE};
+use crate::heartbeat;
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 
 pub(crate) const HOST_FILE: &str = "host-state";
 const PID: &str = "pid=";
+const STARTED: &str = "started=";
 const WRITE_EVERY_MS: u64 = 30_000;
 const TELL_AFTER_MS: u64 = 180_000;
 
@@ -37,6 +39,7 @@ pub(crate) struct HostState {
     pub bad_since: Option<u64>,
     once: bool,
     pid: Option<u32>,
+    started: Option<u64>,
     written: Option<u64>,
 }
 
@@ -73,11 +76,16 @@ impl HostState {
             Some(Bad::Write) => "write",
             Some(Bad::Other) => "other",
         };
-        let text = format!("{} {bad} {}{}{}", self.ok_at.unwrap_or(0), self.bad_since.unwrap_or(0), if self.once { " once" } else { "" }, self.pid.map(|p| format!(" {PID}{p}")).unwrap_or_default());
+        let text = format!("{} {bad} {}{}{}", self.ok_at.unwrap_or(0), self.bad_since.unwrap_or(0), if self.once { " once" } else { "" }, self.pid.map(whose).unwrap_or_default());
         if let Err(e) = crate::settings::atomic::write(&dir.join(HOST_FILE), text.as_bytes(), crate::settings::atomic::STATE) {
             elog!("[ASN] 收件匣主機的狀況寫不進去：{e}");
         }
     }
+}
+
+fn whose(pid: u32) -> String {
+    let started = heartbeat::process_started_ms(pid).map(|t| format!(" {STARTED}{t}")).unwrap_or_default();
+    format!(" {PID}{pid}{started}")
 }
 
 fn read(dir: &Path) -> Option<HostState> {
@@ -96,11 +104,13 @@ fn read(dir: &Path) -> Option<HostState> {
     let bad_since = at(parts.next())?;
     let more: Vec<&str> = parts.collect();
     let pid = more.iter().find_map(|word| word.strip_prefix(PID)?.parse().ok());
-    Some(HostState { ok_at, bad, bad_since, once: more.contains(&"once"), pid, written: None })
+    let started = more.iter().find_map(|word| word.strip_prefix(STARTED)?.parse().ok());
+    Some(HostState { ok_at, bad, bad_since, once: more.contains(&"once"), pid, started, written: None })
 }
 
-pub(crate) fn hands_mail_over(home: &Path, receiving: Option<u32>) -> bool {
-    read(&inbox_dir(home)).is_some_and(|s| if receiving.is_some() { s.pid == receiving } else { s.once })
+pub(crate) fn hands_mail_over(home: &Path, receiving: impl FnOnce() -> Option<u32>) -> bool {
+    let same = |s: &HostState, p: u32| s.pid == Some(p) && !s.started.is_some_and(|at| heartbeat::old_process_gone(true, heartbeat::process_started_ms(p), at));
+    read(&inbox_dir(home)).is_some_and(|s| receiving().map_or(s.once, |p| same(&s, p)))
 }
 
 fn span(ms: u64) -> String {

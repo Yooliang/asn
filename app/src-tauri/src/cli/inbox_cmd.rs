@@ -107,7 +107,7 @@ pub(super) struct Own {
 
 impl Own {
     pub(super) fn on(env: &Env, work_dir: &Path) -> Option<Own> {
-        let receiving = lock::foreign_holder(work_dir, env.self_pid, lock::holder_alive(work_dir));
+        let receiving = || lock::foreign_holder(work_dir, env.self_pid, lock::holder_alive(work_dir));
         im::host_state::hands_mail_over(&env.person_home("inbox"), receiving).then(|| Own { cmd: env.prefix("attach"), before: super::caller::unattended_prefix(env) })
     }
 

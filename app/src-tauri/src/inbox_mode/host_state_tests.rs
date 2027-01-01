@@ -216,11 +216,27 @@ fn _9500_收件匣的主機記下自己是哪一個程序_舊格式照樣讀得�
     for once in [false, true] {
         HostState::begin_as(&dir, once);
         let me = Some(std::process::id());
-        assert_eq!((hands_mail_over(d.path(), me), hands_mail_over(d.path(), Some(1)), hands_mail_over(d.path(), None)), (true, false, once));
+        assert_eq!((hands_mail_over(d.path(), || me), hands_mail_over(d.path(), || Some(1)), hands_mail_over(d.path(), || None)), (true, false, once));
     }
     std::fs::write(dir.join(HOST_FILE), "5 login 3 once").unwrap();
-    assert_eq!((hands_mail_over(d.path(), Some(std::process::id())), hands_mail_over(d.path(), None)), (false, true));
+    assert_eq!((hands_mail_over(d.path(), || Some(std::process::id())), hands_mail_over(d.path(), || None)), (false, true));
     assert!(trouble(d.path(), 10, false).unwrap().contains("登入已經失效"));
     std::fs::remove_file(dir.join(HOST_FILE)).unwrap();
-    assert!(!hands_mail_over(d.path(), None));
+    assert!(!hands_mail_over(d.path(), || unreachable!("沒有收件匣就不用去找誰在收信")));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn _9500_容器重開後編號一樣的別的程序_不當成收件匣的主機() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = inbox_dir(d.path());
+    super::ensure_dir(&dir).unwrap();
+    let me = std::process::id();
+    let started = crate::heartbeat::process_started_ms(me).unwrap();
+    HostState::begin_as(&dir, false);
+    assert!(std::fs::read_to_string(dir.join(HOST_FILE)).unwrap().ends_with(&format!("pid={me} started={started}")));
+    for (at, same) in [(started, true), (started - 60_000, false)] {
+        std::fs::write(dir.join(HOST_FILE), format!("5 ok 0 pid={me} started={at}")).unwrap();
+        assert_eq!(hands_mail_over(d.path(), || Some(me)), same);
+    }
 }
