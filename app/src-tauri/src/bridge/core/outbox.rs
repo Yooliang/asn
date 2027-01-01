@@ -16,11 +16,15 @@ const OUTBOX_GIVE_UP_MS: u64 = 86_400_000;
 pub(super) const RETRY_GAPS_MS: [u64; 6] = [15_000, 60_000, 120_000, 300_000, 600_000, 1_800_000];
 const OUTBOX_BAD_RETRY_MS: u64 = 60_000;
 const OUTBOX_BAD_GIVE_UP_MS: u64 = 3_600_000;
-const REPLY_SEND_TIMEOUT: std::time::Duration = reply_send_timeout(cfg!(test));
+const REPLY_SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 const ATTACH_GONE_TRAILER: &str = "（附件已過期，沒有附上）";
 
-const fn reply_send_timeout(testing: bool) -> std::time::Duration {
-    if testing { std::time::Duration::from_millis(300) } else { std::time::Duration::from_secs(8) }
+struct SendWait(std::time::Duration);
+
+impl Default for SendWait {
+    fn default() -> Self {
+        SendWait(REPLY_SEND_TIMEOUT)
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -137,6 +141,7 @@ fn prune_bad_files(work_dir: &std::path::Path, keep: usize, remove: &dyn Fn(&std
 pub(super) struct Outbox {
     pub items: Vec<OutboxItem>,
     pub busy: MailIdSet,
+    send_wait: SendWait,
     file: PathBuf,
     tomb: MailIdMap<String>,
     tomb_left: Option<String>,
@@ -356,6 +361,11 @@ impl Core {
         }
     }
 
+    async fn post_kept(&self, it: &OutboxItem) -> Result<Value, String> {
+        let way = self.way_back(&it.reply_to, (&it.to_node, &it.to_agent), &it.from_agent).await;
+        self.post_letter(way, it.request_body(), Some(self.outbox.send_wait.0)).await
+    }
+
     pub(super) async fn send_reply(&mut self, from: &str, o: &Origin, body: &str, expects: Option<bool>) -> ReplyOutcome {
         if self.outbox.was_given_up(&o.id) {
             self.drop_late_part(from, o);
@@ -391,9 +401,10 @@ impl Core {
         if self.outbox.waits_for(&o.sender()) && matches!(self.outbox_store(item.clone(), true).await, ReplyOutcome::Stored) {
             return ReplyOutcome::Stored;
         }
-        match self.relay.api_with("send", Some(item.request_body()), REPLY_SEND_TIMEOUT).await {
+        match self.post_kept(&item).await {
             Ok(v) => {
                 self.log_attach_missing(&o.id, &v);
+                self.talk_said(&o.id, &v);
                 self.outbox.sent_one(self.now);
                 ReplyOutcome::Sent
             }
@@ -581,19 +592,20 @@ impl Core {
 
     async fn outbox_resend(&mut self, mut it: OutboxItem) -> Resend {
         let now = self.now;
-        let mut res = if it.notice { self.send_notice(&it).await } else { self.relay.api_with("send", Some(it.request_body()), REPLY_SEND_TIMEOUT).await };
+        let mut res = if it.notice { self.send_notice(&it).await } else { self.post_kept(&it).await };
         if let Err(e) = &res {
             if !it.attachment_ids.is_empty() && attach_gone(e) {
                 self.log.line(&format!("reply id={} attachments expired: resending without them", it.reply_to));
                 it.attachment_ids.clear();
                 it.body = format!("{}\n{ATTACH_GONE_TRAILER}", it.body);
                 self.outbox_update(&it);
-                res = self.relay.api_with("send", Some(it.request_body()), REPLY_SEND_TIMEOUT).await;
+                res = self.post_kept(&it).await;
             }
         }
         match res {
             Ok(v) => {
                 self.log_attach_missing(&it.reply_to, &v);
+                self.talk_said(&it.reply_to, &v);
                 self.outbox_remove(&it.client_id);
                 self.outbox.sent_one(now);
                 if !it.notice {
@@ -722,10 +734,13 @@ impl Core {
         }
     }
 
-    /// 測試用
     #[cfg(test)]
     pub(crate) fn outbox_ids(&self) -> Vec<String> {
         self.outbox.items.iter().map(|i| i.client_id.clone()).collect()
+    }
+    #[cfg(test)]
+    pub(crate) fn outbox_waits(&mut self, wait: std::time::Duration) {
+        self.outbox.send_wait = SendWait(wait);
     }
     #[cfg(test)]
     pub(crate) fn outbox_reply_tos(&self) -> Vec<String> {

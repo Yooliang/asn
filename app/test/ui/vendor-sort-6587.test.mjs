@@ -33,7 +33,7 @@ const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.met
 const piFixture = fs.readFileSync(new URL('../fixtures/pi-list-models-30home.txt', import.meta.url), 'utf8')
 const PI_MODELS = piFixture.split(/\r?\n/).slice(1).filter(l => l.trim()).map(l => { const c = l.trim().split(/\s+/); return { provider: c[0], model: c[1], thinking: c[4] === 'yes', images: c[5] === 'yes' } })
 const NO_DEEPSEEK = PI_MODELS.filter(m => m.provider !== 'deepseek')
-const cat = id => MODEL_CATALOG.find(m => m.id === id) ?? PI_ONLY_VENDORS.find(v => v.id === id)
+const cat = id => MODEL_CATALOG.find(m => m.id === id && !m.channelOnly) ?? PI_ONLY_VENDORS.find(v => v.id === id)
 const card = (id, opts = {}) => { const row = { ...cat(id), installed: opts.installed ?? true }; const badge = launchBadge(row, { loggedOut: opts.loggedOut === true }); return { ...row, badge, disabled: badge.disabled } }
 const brief = cards => cards.map(c => [c.id, c.badge.kind])
 
@@ -100,4 +100,15 @@ test('#6587 開在這台（真 pi 清單）：畫面上能選的在上，尚未�
   try {
     assert.deepEqual(await shownVendors(), [['Claude', '終端畫面'], ['Gemini', '無終端畫面'], ['MiniMax', '終端畫面'], ['Codex', '尚未登入'], ['DeepSeek', '尚未登入'], ['Grok', '尚未安裝']])
   } finally { dlg.partnerDlg.node = ''; dlg.dlgLoginOut.value = {}; cliTools.value = {} }
+})
+
+test('#3410 這台沒報 Muse Code 就不列它，報了才列', () => {
+  const before = cliTools.value
+  const listed = () => dlg.launchToolRows.value.map(r => r.id)
+  try {
+    cliTools.value = { claude: true }
+    assert.deepEqual(listed(), MODEL_CATALOG.filter(m => m.id !== 'muse').map(m => m.id))
+    cliTools.value = { claude: true, muse: false }
+    assert.deepEqual(listed(), MODEL_CATALOG.map(m => m.id))
+  } finally { cliTools.value = before }
 })

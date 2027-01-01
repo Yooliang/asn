@@ -567,15 +567,12 @@ pub async fn bind_this(app: &App, auth: &AuthState) -> Result<BindOutcome, Strin
             Ok(_) => call(&c.client, &c.relay_url, &token, "node_claim", Some(&id.key), json!({})).await,
             Err(e) => Err(e),
         };
-        return switch::after_claim(&app.data_dir, &switch::owner_of(auth), claimed);
+        return switch::claimed(&app.data_dir, &id.relay_home, auth, &id.node, claimed);
     }
     let (id, key) = create_node(app, &c, &token).await?;
+    switch::note_node(auth, &identity::relay_home(), &id);
     write_node_files(&identity::relay_home(), &id, &key, restrict_file)?;
-    Ok(created())
-}
-
-fn created() -> BindOutcome {
-    BindOutcome { state: "created", note: "已替這台電腦建立節點".into(), restart_failed: None }
+    Ok(BindOutcome { state: "created", note: "已替這台電腦建立節點".into(), restart_failed: None })
 }
 
 async fn create_node(app: &App, c: &Ctx, token: &str) -> Result<(String, String), String> {
@@ -585,11 +582,6 @@ async fn create_node(app: &App, c: &Ctx, token: &str) -> Result<(String, String)
     let v = call(&c.client, &c.relay_url, token, "node_create", None, json!({ "name": name, "machine": name, "device_id": device_id })).await?;
     let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     Ok((text("id"), text("key")))
-}
-
-#[tauri::command]
-pub async fn auth_take_over(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle) -> Result<BindOutcome, String> {
-    switch::take_over(&app, &auth, handle).await
 }
 
 #[tauri::command]
@@ -622,6 +614,7 @@ pub async fn update_remote_status(app: State<'_, App>, auth: State<'_, AuthState
 #[tauri::command]
 pub async fn auth_bind(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, reopen: Option<bool>) -> Result<BindOutcome, String> {
     let bound = bind_this(&app, &auth).await;
+    let bound = if reopen == Some(true) { bound } else { switch::into_own(&app, &auth, bound).await };
     let out = switch::settle(&app.data_dir, &auth, bound, reopen, || switch::reopen_at_login(&app, &handle)).await?;
     logout::signed_in(&app, &auth, &handle, out.state);
     if out.state != "created" {

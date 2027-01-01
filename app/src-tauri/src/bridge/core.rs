@@ -71,7 +71,7 @@ mod windows_known;
 pub(crate) mod codex_known;
 pub(crate) mod marks;
 mod respond_gap;
-mod send_back_ops;
+mod send_back_ops; mod letter_ways; mod local_letters;
 mod hand_again;
 mod seat_ops;
 mod roster_upload;
@@ -86,6 +86,7 @@ mod worker_down;
 mod reply_notices;
 mod respond_redo;
 mod respond_pause;
+mod auto_talk;
 mod later;
 pub(crate) mod room_msgs;
 mod tick_ops;
@@ -485,6 +486,7 @@ pub struct Core {
     held: HeldStore,
     seats: super::room_seats::Seats,
     first_lines: first_line::FirstLines,
+    local_mail: Arc<super::local_mail::LocalMail>,
     tip_texts: super::mail::tips::TipTexts,
     rules_given: HashMap<PartnerId, frame_text::Given>,
     notes_given: HashMap<PartnerId, frame_text::Given>,
@@ -546,6 +548,7 @@ pub struct Core {
     respond_left: HashSet<MailId>,
     respond_pause: Option<respond_pause::Pause>,
     respond_told: HashSet<SenderKey>,
+    talks: auto_talk::Talks,
     redo_parts: HashMap<MailId, u32>,
     recent_forwards: Vec<held_notice::Forwarded>,
     past: std::collections::VecDeque<Pending>,
