@@ -738,6 +738,7 @@ pub(crate) mod logout;
 mod pi_queue;
 mod restart_left;
 mod slash_wait;
+#[path = "../vendors/codex/codex_slash.rs"]
 mod codex_slash;
 mod worker_slash;
 pub(crate) mod chat_note;
@@ -769,6 +770,8 @@ mod dispatch;
 mod mod_ops;
 #[path = "../vendors/pi/pi_ops.rs"]
 mod pi_ops;
+#[path = "../vendors/pi/pi_engine_ops.rs"]
+mod pi_engine_ops;
 #[path = "../vendors/pi/pi_slash.rs"]
 mod pi_slash;
 pub(crate) use self::mod_ops::ask_id;

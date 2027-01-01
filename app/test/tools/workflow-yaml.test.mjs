@@ -202,7 +202,7 @@ test('#2834 scope 列檔的 jq 表達式：用真的 jq 跑含改名的 PR 檔�
 const SQL_SELECT = /_sql|login_domains/
 const sqlTestFiles = () => fs.readdirSync(new URL('supabase/test/', root)).filter(f => f.endsWith('.test.mjs') && SQL_SELECT.test(f.toLowerCase())).map(f => `supabase/test/${f}`)
 const codeOnly = src => src.split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).map(l => l.replace(/\s\/\/.*$/, '')).join('\n')
-const SQL_READS_RUST = ['app/src-tauri/src/agent_setup/claude_login.rs', 'app/src-tauri/src/agent_setup/device_login.rs', 'app/src-tauri/src/device/device_relay.rs', 'app/src-tauri/src/inbox_mode.rs', 'app/src-tauri/src/secret_remote/link.rs']
+const SQL_READS_RUST = ['app/src-tauri/src/agent_setup/device_login.rs', 'app/src-tauri/src/device/device_relay.rs', 'app/src-tauri/src/inbox_mode.rs', 'app/src-tauri/src/secret_remote/link.rs', 'app/src-tauri/src/vendors/claude/claude_login_flow.rs']
 
 test('#3437 sql-tests 讀的 Rust 檔：掃描 SQL 測試與它匯入的程式碼，讀 src-tauri 的只有登記的五個檔（新增讀取會紅）', () => {
   const entries = sqlTestFiles()

@@ -131,4 +131,5 @@ pub fn holding(home: &Path, id: &str) -> bool {
 }
 
 #[cfg(test)]
+#[path = "pi_hold/tests.rs"]
 mod tests;
