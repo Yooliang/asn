@@ -7,6 +7,7 @@ use crate::key_tables::MailIdTable;
 use crate::ledger_desk::{ledger_letters_in, ledger_mailbox, ledger_mark};
 use crate::ledger_files::{Access, Ledger};
 use crate::ledger_hand::ledger_take;
+use crate::letter_post::LetterSeat;
 use crate::ledger_rooms::{book as at, failed, mail_of, off_thread, pairs_by_room, partners_in, room_msg_of, Ask, Kind, LedgerRooms, Say, Seat, Stand, Wire};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -56,6 +57,12 @@ pub(crate) struct Shelved {
     pub(crate) tips: Value,
     pub(crate) over: bool,
     at: (Value, String, Value),
+}
+
+impl Shelved {
+    pub(crate) fn seat(&self) -> Option<LetterSeat> {
+        LetterSeat::of(&json!({ "room": self.at.0["room"], "seq": self.at.2, "from_node": self.record["from_node"], "from_agent": self.record["from_agent"] }))
+    }
 }
 
 pub(crate) struct Reading {

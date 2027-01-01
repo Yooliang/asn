@@ -168,7 +168,7 @@ pub fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         "quota" => quota(&said, &node, now)?,
         "ok" => {
             said.only(&[])?;
-            Box::new(|r: &mut Report| r.limit = None) as Edit
+            Box::new(Report::fine) as Edit
         }
         _ => return Err(wrong(text("zh-Hant", "cli.report_bad_what", &[]))),
     };

@@ -450,3 +450,22 @@ async fn _5162_連線推來帳本裡的信_當門鈴從帳本收_標做完不用
     finish(&home, &open()[0], NOW).unwrap();
     assert!(tests::wait_until(|| r.w.seat(ME).done == [1]).await, "兩秒內就說");
 }
+
+#[tokio::test]
+async fn _9240_額度用完_帳本裡等回信的那封回在同一個房間那一則底下() {
+    let w = World::start().on(&[(ME, "T-收件匣")]);
+    let mut h = Host::opened(&w).await;
+    w.say(ME, 1);
+    let _ = h.round(&w).await;
+    report::change(&h.dir, |r| r.limited(false, None, crate::heartbeat::now_ms())).unwrap();
+    let cfg = InboxCfg { dir: h.dir.clone(), ledger_home: h.home.clone(), ..tests::cfg_for(&h.dir, "T-收件匣") };
+    let api = tests::relay(&w.fake.url());
+    for _ in 0..2 {
+        limit_notice::tell(&*api, &cfg, &|_: &str| {}).await;
+    }
+    let posts: Vec<Value> = w.fake.of("room_post").iter().map(|r| r.json()).collect();
+    assert_eq!(posts.len(), 1, "{posts:?}");
+    assert_eq!((posts[0]["room"].as_str(), posts[0]["reply_to"].as_u64(), posts[0]["expects_reply"].as_bool()), (Some(PAIR), Some(1), Some(false)));
+    assert!(w.fake.of("send").is_empty());
+    assert_eq!(h.open(), ["第1封"], "說了不算處理完");
+}
