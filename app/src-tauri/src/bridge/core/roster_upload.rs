@@ -141,7 +141,7 @@ impl Core {
         .unwrap_or_default();
         roster::apply_hidden(&mut self.roster, &snap);
         crate::launch::console::reveal_stranded_windows(&self.roster, &stranded, &snap);
-        crate::quota_readers::note_agy_roster(&self.roster, now as i64);
+        crate::agy_quota::note_roster(&self.roster, now as i64);
         procs.retain(|p| !awaiting.iter().any(|a| a.pids.contains(&p.pid)));
         procs.extend(awaiting.iter().enumerate().map(|(i, a)| super::procscan::ProcAgent { partner_id: awaiting_ids.get(i).cloned(), ..crate::launch::awaiting::proc_agent(a) }));
         let pi_loaded = self.engines.as_ref().is_some_and(|e| e.has("pi"));
