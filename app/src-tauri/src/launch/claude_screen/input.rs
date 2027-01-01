@@ -163,7 +163,11 @@ fn empty_prompt_in(escaped: &str, cursor_x: i64, cursor_y: i64, under_login: boo
     if (frame.running && frame.bypass != Some(true)) || frame.bottom != row + 1 || cursor_x != 2 || usize::try_from(cursor_y) != Ok(row) {
         return false;
     }
-    let mut cells = rows[row].iter();
+    nothing_typed(&rows[row])
+}
+
+fn nothing_typed(row: &[Cell]) -> bool {
+    let mut cells = row.iter();
     let marked = cells.next().is_some_and(|c| c.ch == CURSOR) && cells.next().map_or(true, |c| c.ch.is_whitespace());
     let words: Vec<Style> = cells.filter(|c| !c.ch.is_whitespace()).map(|c| c.style).collect();
     let hint = match words.split_first() {
@@ -171,6 +175,22 @@ fn empty_prompt_in(escaped: &str, cursor_x: i64, cursor_y: i64, under_login: boo
         _ => &words[..],
     };
     marked && hint.iter().all(|s| s.has(DIM))
+}
+
+pub(crate) struct PromptBox {
+    pub(crate) text: String,
+    pub(crate) running: bool,
+    pub(crate) bypass: Option<bool>,
+}
+
+pub(crate) fn prompt_box(escaped: &str) -> Option<PromptBox> {
+    let rows = parse(escaped);
+    let lines = plain(&rows);
+    let Frame { top, bottom, running, bypass } = input_frame(&lines, false, false)?;
+    let hint_only = nothing_typed(&rows[top + 1]) && rows[top + 2..bottom].iter().flatten().all(|c| c.ch.is_whitespace() || c.style.has(DIM));
+    let inside = lines[top + 1..bottom].join("\n");
+    let text = if hint_only { String::new() } else { inside.strip_prefix(CURSOR).unwrap_or(&inside).trim().to_string() };
+    Some(PromptBox { text, running, bypass })
 }
 
 pub(crate) fn squash(text: &str) -> String {

@@ -1,6 +1,6 @@
 use super::*;
 
-const WHY: &str = "Gemini 工作者目前沒有在跑：起不來：這台電腦找不到 asn-no-such-command-xyz";
+const WHY: &str = "Gemini 目前沒有在跑：起不來：這台電腦找不到 asn-no-such-command-xyz";
 
 fn folder_of(admin: &ByShown) -> (std::path::PathBuf, std::path::PathBuf) {
     let cwd = std::path::PathBuf::from(admin.info("Gemini").unwrap()["cwd"].as_str().unwrap());

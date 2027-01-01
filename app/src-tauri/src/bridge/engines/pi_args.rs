@@ -31,6 +31,10 @@ fn note(dropped: &mut Vec<String>, flag: &str) {
     }
 }
 
+fn given_same(profile_args: &[String], flag: &str, value: Option<&String>) -> bool {
+    profile_args.iter().enumerate().any(|(i, p)| p == flag && profile_args.get(i + 1).filter(|v| !v.starts_with('-')).is_none_or(|v| Some(v) == value))
+}
+
 pub fn plan(run_args: &[String], profile_args: &[String]) -> Reopen {
     plan_with(&PI, run_args, profile_args)
 }
@@ -53,7 +57,8 @@ pub(super) fn plan_with(flags: &Flags, run_args: &[String], profile_args: &[Stri
             continue;
         }
         let Some(flag) = flags.carried.iter().find(|f| **f == given) else {
-            if !profile_args.iter().any(|p| p == a) {
+            let same = if inline.is_some() { profile_args.iter().any(|p| p == a) } else { given_same(profile_args, a, run_args.get(i)) };
+            if !same {
                 note(&mut out.dropped, a);
             }
             continue;

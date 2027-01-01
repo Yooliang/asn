@@ -49,7 +49,7 @@ test('_2720_開窗失敗與讀不到 grok 清單的畫面句不帶檔名與英�
     assert.doesNotMatch(text, /登記|\.log|bridge|到這台|看看有沒有開起來/, name)
     assert.match(text, /再試$|再開一次$/, name)
   }
-  const readActive = /pub fn read_active\([\s\S]*?\n\}/.exec(rust('bridge/engines/grok_adopt.rs'))?.[0] ?? ''
+  const readActive = /pub fn read_active\([\s\S]*?\n\}/.exec(rust('vendors/grok/grok_adopt.rs'))?.[0] ?? ''
   assert.match(readActive, /elog!\([^\n]*\{e\}/, '原文寫進記錄')
   assert.doesNotMatch(readActive, /format!\("讀不到[^"]*\{e\}/, '畫面句不帶原文')
 })

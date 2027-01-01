@@ -20,7 +20,7 @@ test('電腦回報的原因：等一下會好的才接「再按一次就會重�
 
 test('不在清單裡、但已經寫了該怎麼做的：也只寫原因；看不出原因的照舊可以重試', () => {
   for (const [op, detail] of [
-    ['model', '「gemini-3-pro」不在這個工作者可選的模型裡。可選：gemini-4-argon-medium、gemini-3.8-flash-high'],
+    ['model', '「gemini-3-pro」不在這位背景夥伴可選的模型裡。可選：gemini-4-argon-medium、gemini-3.8-flash-high'],
     ['remove', '這位是另外設定的，不能從這裡移除，請到那台電腦的設定裡移除'],
   ]) assert.deepEqual(bar(op, detail), { text: `沒有成功：${detail}`, noRetry: true })
   for (const detail of ['臨時狀況', '', null]) assert.equal(bar('restart', detail).noRetry, false, String(detail))
