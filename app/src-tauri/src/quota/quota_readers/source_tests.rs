@@ -36,7 +36,7 @@ impl QuotaSource for Fake {
 
     fn read<'a>(&'a self, at: &'a Place<'a>, _login: &'a Login) -> Reads<'a> {
         let next = self.replies.lock().unwrap().remove(0);
-        Box::pin(async move { next.map(|email| Some(Reading { email: email.into(), windows: window("weekly", 40.0, None, at.now_ms).into_iter().collect(), odd: Some("有點怪".into()) })) })
+        Box::pin(async move { next.map(|email| (!email.is_empty()).then(|| Reading { email: email.into(), windows: window("weekly", 40.0, None, at.now_ms).into_iter().collect(), odd: Some("有點怪".into()) })) })
     }
 
     fn in_use_since(&self, _at: &Place, _since_ms: i64) -> bool {
@@ -87,6 +87,16 @@ async fn 加一家只要寫自己那一份_讀取_退避_失敗說明和存數�
     read_sources(&[&fake], &at(second + 365 * BACKOFF_MAX_MS), &s, &mut seats, &log).await;
     assert_eq!(left(), 0, "登入沒換過就不再讀");
     assert_eq!(*lines.lock().unwrap(), ["額度讀取 假廠牌：HTTP 503", "額度讀取 假廠牌：有點怪", "額度讀取 假廠牌：登入失效，要重新登入"]);
+}
+
+#[tokio::test]
+async fn _9536_自己記數字的那一家_讀完不在共用那邊多存一筆() {
+    let own = fake("fake-9536-own", vec![Ok("")]);
+    let home = tempfile::tempdir().unwrap();
+    let at = Place { user_home: home.path(), home: home.path(), now_ms: NOW, free_bytes: None };
+    read_sources(&[&own], &at, &Settings::default(), &mut HashMap::new(), &|_| ()).await;
+    assert!(own.replies.lock().unwrap().is_empty());
+    assert!(store(|st| !st.read.contains_key("fake-9536-own")));
 }
 
 #[test]
