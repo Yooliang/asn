@@ -28,6 +28,7 @@ fn desk(engine: &str) -> Desk {
     let status = answer.clone();
     let fake = Fake::start(move |req: &Req, _| match (req.action().as_str(), status.load(Ordering::SeqCst)) {
         ("bridge_notice", 409) => Resp::json(409, json!({ "error": "cross_account" })),
+        ("bridge_notice", 422) => Resp::json(422, json!({ "error": "not_sent" })),
         ("bridge_notice", code) if code != 200 => Resp::json(code, json!({ "error": "no" })),
         ("inbox", _) => Resp::ok(json!({ "messages": [] })),
         _ => Resp::ok(json!({ "ok": true, "id": "x" })),
@@ -71,7 +72,7 @@ async fn _9240_額度用完_告訴每個等回信的人一次_不等回信的_�
     d.limited(false, None);
     let sent = d.told().await;
     assert_eq!(sent.len(), 1, "{sent:?}");
-    assert_eq!(sent[0], json!({ "reply_to": "aaaaaaaa-1", "body": "皮皮 額度用完，還不知道什麼時候恢復；信已收到，恢復後會處理。" }));
+    assert_eq!(sent[0], json!({ "to_node": "W", "to_agent": "甲", "reply_to": "aaaaaaaa-1", "body": "皮皮 額度用完，還不知道什麼時候恢復；信已收到，恢復後會處理。" }));
     assert_eq!(d.told().await.len(), 1, "同一次只說一次");
     put(d.dir.path(), &[mail("aaaaaaaa-1", "甲", 1, json!(true)), mail("bbbbbbbb-1", "庚", 0, json!(true))]);
     assert_eq!(d.told().await.len(), 2, "後來才寄來的也告訴他");
@@ -110,6 +111,18 @@ async fn _9240_系統通知送不到別的帳號就照一般的信寄_不掛在�
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert_eq!((sent[0]["to_node"].as_str(), sent[0]["to_agent"].as_str(), sent[0]["expects_reply"].as_bool(), sent[0]["from_agent"].as_str()), (Some("W"), Some("甲"), Some(false), Some("皮皮")));
     assert!(sent[0]["reply_to"].is_null() && sent[0]["client_id"].as_str().is_some_and(|id| id.len() == 36), "{}", sent[0]);
+}
+
+#[tokio::test]
+async fn _9240_對方不能收信時不改用舊寫法再寄() {
+    let d = desk("muse");
+    put(d.dir.path(), &[mail("aaaaaaaa-1", "甲", 0, json!(true))]);
+    d.answer.store(422, Ordering::SeqCst);
+    d.limited(false, None);
+    for _ in 0..2 {
+        assert_eq!(d.told().await.len(), 1);
+    }
+    assert!(d.sent("send").is_empty());
 }
 
 #[tokio::test]

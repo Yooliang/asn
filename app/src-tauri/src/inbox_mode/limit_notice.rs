@@ -71,10 +71,9 @@ fn notice(cfg: &InboxCfg, limit: &report::Limit) -> String {
 }
 
 async fn tell_one<A: MailApi>(api: &A, cfg: &InboxCfg, limit: &report::Limit, letter: &Waiting, log: &(dyn Fn(&str) + Sync)) -> Result<Value, String> {
-    let body = notice(cfg, limit);
-    match api.call("bridge_notice", Some(notice_route::body(&letter.id, &body))).await {
-        Err(e) if matches!(crate::cli::http_status(&e), Some(404 | 409 | 422)) && !e.contains("is_notice") => {
-            let (node, agent) = &letter.from;
+    let (body, (node, agent)) = (notice(cfg, limit), &letter.from);
+    match api.call("bridge_notice", Some(notice_route::body(&letter.id, (node, agent), &body))).await {
+        Err(e) if notice_route::falls_back(&e) => {
             let mut old = json!({ "to_node": node, "from_agent": cfg.name, "expects_reply": false, "body": body, "client_id": room_uuid(&letter.id, limit.at, "limit-notice") });
             if !agent.is_empty() {
                 old["to_agent"] = json!(agent);
