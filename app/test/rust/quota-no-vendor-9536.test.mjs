@@ -14,7 +14,7 @@ const found = text => {
 }
 const files = fs.readdirSync(QUOTA, { recursive: true }).map(f => f.replaceAll('\\', '/')).filter(f => SHARED.test(f) && f.endsWith('.rs') && !isRustTestFile(f.split('/').at(-1)))
 
-test('共用的額度程式不認得任何一家，也不寫網址；還沒搬的列在清單，搬完要刪掉', () => {
+test('共用的額度程式不認得任何一家，也不寫網址', () => {
   assert.ok(files.length > 5 && names.length > 6, `${files.length} 個檔、${names.length} 家`)
   assert.deepEqual(Object.fromEntries(files.map(f => [f, found(fs.readFileSync(new URL(f, QUOTA), 'utf8'))]).filter(([, got]) => got.length)), {})
 })
