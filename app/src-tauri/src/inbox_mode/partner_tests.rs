@@ -89,6 +89,7 @@ fn cfg_for(dir: &Path) -> InboxCfg {
         roster_403_retry_ms: 3_600_000,
         legacy_env: Vec::new,
         scan: |_| vec![],
+        ops: None,
     }
 }
 
@@ -415,4 +416,21 @@ fn _9240_讀不懂回報檔只講一次_換了原因再講() {
         own.unread(why.map(str::to_string), &log);
     }
     assert_eq!(told.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn _9236_別的視窗彼此同名不擋改名_跟自己撞名才擋() {
+    use crate::bridge::core::Renamed;
+    let d = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    let b = backend(true);
+    let api = relay(&b.fake.url());
+    let mut own = InboxSelf::new(d.path());
+    session_row(sessions.path(), 99_999_998, "撞名", Some(SID_A));
+    session_row(sessions.path(), 99_999_997, "撞名", Some(SID_B));
+    listed_round(&api, &mut own, sessions.path()).await;
+    let asked = b.fake.of("partner_sync").len();
+    assert_eq!(own.rename(&api, "撞名").await, Renamed::Taken);
+    assert_eq!(b.fake.of("partner_sync").len(), asked, "後台會兩列都不收，不用問");
+    assert_eq!(own.rename(&api, "小雨").await, Renamed::Done);
 }

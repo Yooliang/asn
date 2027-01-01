@@ -33,11 +33,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 profile: snap.profile,
                 cursor_x: None,
                 cursor_y: None,
-                reason: if snap.adopted.is_some() {
-                    "這個 CLI 還沒有閒置規則".into()
-                } else {
-                    "只有 grok 有閒置規則".into()
-                },
+                reason: "這個 CLI 還沒有閒置規則".into(),
                 prompt: None,
             });
         }
@@ -83,7 +79,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let (state, reason) = match now {
             Some(Resting::Ready) => ("idle", "連續兩次畫面相同且停在輸入框"),
             Some(Resting::Typing) => ("unknown", "輸入框裡有文字，不當成閒置"),
-            _ => ("unknown", "畫面沒有變化，但不是已確認的 grok 輸入框"),
+            _ => ("unknown", "畫面沒有變化，但看不出是不是停在輸入框"),
         };
         Ok(TermStatus {
             state: state.into(),

@@ -21,7 +21,9 @@ export const PI_EFFORTS = Object.freeze([
   { id: 'minimal', get label() { return t('model.effort_minimal') } },
   ...EFFORTS,
 ])
-export const effortLabel = id => PI_EFFORTS.find(e => e.id === id)?.label ?? id
+const SCALE = ['none', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']
+const capital = id => id[0].toUpperCase() + id.slice(1)
+export const effortLabel = id => PI_EFFORTS.find(e => e.id === id)?.label ?? (id === 'none' ? PI_EFFORTS[0].label : id ? capital(id) : '')
 
 export const PICK_TEXT = Object.freeze({
   get title() { return t('model.title') },
@@ -76,8 +78,9 @@ export const effortsOf = (c, id, version = '') => versionsOf(c, id).find(v => v.
 export const startPick = c => ({ model: c.now.model, version: c.now.version, effort: c.now.effort })
 
 function levelFor(levels, effort) {
-  const rank = id => PI_EFFORTS.findIndex(e => e.id === id)
-  if (rank(effort) >= 0) return (levels.filter(e => rank(e.id) <= rank(effort)).at(-1) ?? levels[0])?.id ?? ''
+  const rank = id => SCALE.indexOf(id)
+  if (levels.some(e => e.id === effort)) return effort
+  if (rank(effort) >= 0) return (levels.filter(e => rank(e.id) >= 0 && rank(e.id) <= rank(effort)).at(-1) ?? levels[0])?.id ?? ''
   return levels.some(e => e.send) ? (levels.find(e => e.id === 'medium') ?? levels[0]).id : ''
 }
 
@@ -115,11 +118,11 @@ export function pickSections(c, sel) {
   const T = PICK_TEXT
   const versions = versionsOf(c, sel.model)
   const efforts = effortsOf(c, sel.model, sel.version)
-  const lost = efforts.some(e => e.id === c.now.effort) ? null : PI_EFFORTS.find(e => e.id === c.now.effort)
+  const lost = c.now.effort && !efforts.some(e => e.id === c.now.effort) ? effortLabel(c.now.effort) : ''
   const onNow = sel.model !== '' && sel.model === c.now.model
   return [
     { key: 'model', label: c.names?.model ?? T.model, note: c.modelNote ?? '', items: c.models.map(m => ({ id: m.id, label: m.label, on: m.id === sel.model, tag: m.id === c.now.model ? T.now : '' })) },
     { key: 'version', label: c.names?.version ?? T.version, note: c.versionNote ?? '', items: versions.map((v, i) => ({ id: v.label, label: v.label, on: v.label === sel.version, tag: onNow && v.label === c.now.version ? T.now : !c.names && i === 0 && versions.length > 1 ? T.latest : '' })) },
-    { key: 'effort', label: T.effort, note: lost ? t('model.effort_gone', { level: lost.label }) : c.effortNote ?? T.effortNote, items: efforts.map(e => ({ id: e.id, label: e.label, on: e.id === sel.effort, tag: '' })) },
+    { key: 'effort', label: T.effort, note: lost ? t('model.effort_gone', { level: lost }) : c.effortNote ?? T.effortNote, items: efforts.map(e => ({ id: e.id, label: e.label, on: e.id === sel.effort, tag: '' })) },
   ].filter(s => s.items.length)
 }

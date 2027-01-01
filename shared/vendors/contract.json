@@ -741,6 +741,7 @@
       ],
       "partner_op_pending": [
         "app/src-tauri/src/bridge/partner_ops/dispatch.rs",
+        "app/src-tauri/src/inbox_mode/ops.rs",
         "plugins/cloud-agent/node/ops.mjs",
         "plugins/cloud-agent/python/poll.py"
       ],
