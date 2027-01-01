@@ -203,13 +203,20 @@ async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, 
     Ok((ack_ids.len(), unwritten))
 }
 
-pub fn roster_windows(name: &str, engine: &str, sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32) -> bool, now_ms: u64, presence: Option<presence::Presence>) -> Vec<Window> {
+pub fn roster_windows(name: &str, engine: &str, sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32) -> bool, now_ms: u64, presence: Option<presence::Presence>, said: &report::Report) -> Vec<Window> {
     let mut list: Vec<Window> = roster::read_local_with(sessions_dir, status_dir, |p, _| alive(p), 0, name, now_ms).unwrap_or_default();
     let mut me = Window::claude(name, Some("idle".into()), "", 0, now_ms, None);
     if let Some(pr) = presence {
         me.status = Some(pr.status);
         me.detail = pr.detail;
     }
+    if let Some(limit) = said.limit_now(now_ms) {
+        me.status = Some(if limit.login { "login-required" } else { "quota" }.into());
+        me.detail = Some(report::limit_text(limit));
+    }
+    me.model = said.model.clone();
+    me.cwd = said.cwd.clone().unwrap_or_default();
+    (me.context_used, me.context_limit, me.context_pct) = (said.context_used, said.context_limit, said.context_pct());
     me.engine = engine.to_string();
     list.insert(0, me);
     list
@@ -268,14 +275,16 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Op
         return;
     }
     let (name, engine, sd, st, dir) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone(), cfg.dir.clone());
-    let (windows, registered) = tokio::task::spawn_blocking(move || {
+    let (windows, registered, usage, unread) = tokio::task::spawn_blocking(move || {
         let alive = |p| crate::heartbeat::pid_alive(p) && crate::launch::live_process::real_is_claude(p);
         let all = roster::read_sessions_with(&sd, |p, _| alive(p), 0, "").unwrap_or_default();
-        (roster_windows(&name, &engine, &sd, &st, alive, now_ms(), presence::read(&dir, now_ms())), crate::bridge::procscan::registered_pids(&all))
+        let now = now_ms();
+        let (said, unread) = report::read(&dir).map_or_else(|e| (Default::default(), Some(e)), |r| (r, None));
+        (roster_windows(&name, &engine, &sd, &st, alive, now, presence::read(&dir, now), &said), crate::bridge::procscan::registered_pids(&all), said.usage_row(now), unread)
     })
     .await
     .unwrap_or_default();
-    // 本機執行中的代理（僅顯示、不可收信；開關見 procscan::enabled）
+    own.unread(unread, log);
     let scan = cfg.scan;
     let procs = tokio::task::spawn_blocking(move || scan(&registered)).await.unwrap_or_default();
     let body = crate::bridge::roster::assemble_roster_body(crate::bridge::roster::RosterBodyParts {
@@ -295,7 +304,7 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Op
             }
             *warned = false;
             let mut listed = windows;
-            own.sync(api, &mut listed, now_ms(), log).await;
+            own.sync(api, &mut listed, usage, now_ms(), log).await;
         }
         Err(e) => {
             if e.contains("403") {
@@ -464,13 +473,23 @@ pub(crate) mod book;
 
 pub mod presence;
 
+pub mod report;
+
 pub mod link;
+
+pub mod once;
 
 #[cfg(test)]
 mod book_tests;
 
 #[cfg(test)]
+mod report_tests;
+
+#[cfg(test)]
 mod link_tests;
+
+#[cfg(test)]
+mod once_tests;
 
 pub mod rooms;
 

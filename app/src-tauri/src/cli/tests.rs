@@ -11,6 +11,7 @@ use std::sync::Arc;
 mod acp_caller_tests;
 mod attach_tests;
 mod avatar_tests;
+mod report_tests;
 mod card_tests;
 mod ledger_tests; mod recv_ledger_tests;
 mod card_request_tests;

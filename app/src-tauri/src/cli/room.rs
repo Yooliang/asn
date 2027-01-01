@@ -268,7 +268,11 @@ fn parse_iso_ms(s: &str) -> Option<i64> {
     Some(((days * 24 + h) * 60 + mi - off) * 60_000 + se * 1000 + ms)
 }
 
-/// 台北時間（UTC+8）「2026/10/21 18:30:00」（和 zh-TW、hour12:false 的顯示一致）；解析失敗原樣回傳
+pub(crate) fn taipei_minute(ms: u64) -> String {
+    let at = taipei(&crate::timeutil::iso_secs(ms as i64));
+    at.rsplit_once(':').map_or(at.clone(), |(minute, _)| minute.to_string())
+}
+
 pub fn taipei(at: &str) -> String {
     let Some(ms) = parse_iso_ms(at) else { return at.to_string() };
     let secs = ms.div_euclid(1000) + 8 * 3600;
