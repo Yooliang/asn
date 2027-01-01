@@ -30,6 +30,9 @@ fn _9240_讀得懂_muse_的每週額度_跨年和看不懂的時間不亂猜() {
     assert_eq!(at("Jan 2 at 8:00 PM UTC-5", now), (0, Some(ms("2027-01-03T01:00:00Z"))));
     assert_eq!(at("Dec 31 at 8:00 PM CST", now), (0, Some(ms("2026-12-31T12:00:00Z"))), "剛過的重置時間留著，畫面才知道這一段結束了");
     assert_eq!(read("Usage: 30% of daily limit\nUsage: 25% of free weekly limit", now), Some((75, None)), "先寫每日的也找得到每週的");
+    let (daily, week) = ("Usage: 30% of daily limit\nresets Jan 2 at 9:00 AM CST\n", "Usage: 25% of free weekly limit\n");
+    assert_eq!(read(&format!("{daily}{week}resets Jan 5 at 9:00 AM CST\n"), now), Some((75, Some(ms("2027-01-05T01:00:00Z")))), "重置時間拿每週自己的，不拿前面每日的");
+    assert_eq!([format!("{daily}{week}"), format!("{week}{daily}")].map(|text| read(&text, now)), [Some((75, None)); 2], "每週沒寫重置時間，就不借每日的");
     for odd in ["Feb 30 at 8:00 PM CST", "Jan 2 at 8:00 PM PDT", "Jan 2", "Jan 2 at 13:00 PM CST", "Mar 9 at 8:00 PM CST", "Dec 30 at 8:00 PM CST"] {
         assert_eq!(at(odd, now), (0, None), "{odd}");
     }
