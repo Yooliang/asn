@@ -430,6 +430,8 @@ export const CATALOG = {
   "launch.no_provider": { "zh-Hant": "這台現在沒有能開的廠牌", "en": "No provider can be started on this computer right now." },
   "launch.own_background": { "zh-Hant": "在背景執行，可以收發信", "en": "Runs in the background, can send and receive mail" },
   "launch.own_mode": { "zh-Hant": "在背景執行，收到信才起來", "en": "Runs in the background and wakes up on mail" },
+  "launch.own_no_term": { "zh-Hant": "它沒有終端畫面", "en": "It has no terminal screen" },
+  "launch.own_or_pi": { "zh-Hant": "可以改經 pi 開", "en": "Can also be opened through pi" },
   "launch.pi_no_list": { "zh-Hant": "查不到那台的 pi 模型清單。pi 還沒登入的話，先到那台電腦開 pi 打 /login；登入過的話，到那台電腦的設定打開「允許我的其他設備替你的電腦開新夥伴」", "en": "Can't read pi's model list on that computer. If pi isn't signed in yet, open pi there and type /login. If it is, turn on \"Let my other devices start partners on your computer\" in that computer's settings" },
   "launch.provider_models": { "zh-Hant": "{label} 的型號", "en": "Models for {label}" },
   "launch.term_opened": { "zh-Hant": "{name} 已在 asn終端開啟", "en": "{name} is open in ASN Terminal" },
