@@ -1,5 +1,4 @@
 pub mod authenticode;
-pub mod claude_install;
 pub mod claude_login;
 pub mod device_login;
 pub mod device_remote;

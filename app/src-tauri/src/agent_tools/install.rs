@@ -149,7 +149,7 @@ fn run_verified(def: &ToolDef) -> Result<String, String> {
     }
     let found = super::detect::resolve_binary(&def.binary);
     match which {
-        Installer::Claude => crate::agent_setup::claude_install::install_here(),
+        Installer::Claude => crate::claude_install::install_here(),
         Installer::Codex => crate::codex_install::install_here(found.as_deref()),
         Installer::Agy => crate::agy_install::install_here(found.as_deref()),
     }

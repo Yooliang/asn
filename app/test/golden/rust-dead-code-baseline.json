@@ -307,9 +307,6 @@
     "src/accounts/auth_notice.rs": {
       "allow dead_code": 4
     },
-    "src/agent_setup/claude_install.rs": {
-      "allow dead_code": 3
-    },
     "src/agent_setup/device_login.rs": {
       "allow dead_code": 1
     },
@@ -326,9 +323,6 @@
       "allow dead_code": 2
     },
     "src/agent_tools/install.rs": {
-      "allow dead_code": 1
-    },
-    "src/agent_tools/models/parse.rs": {
       "allow dead_code": 1
     },
     "src/android/android_keywrap.rs": {

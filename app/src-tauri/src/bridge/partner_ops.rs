@@ -723,6 +723,7 @@ impl PartnerOps {
 mod addressed;
 mod acp_handover;
 mod compact;
+#[path = "../vendors/codex/codex_compact.rs"]
 mod compact_codex;
 #[path = "../vendors/pi/compact_pi.rs"]
 mod compact_pi;
@@ -733,6 +734,7 @@ mod handover;
 mod inherit;
 mod launch_inherit;
 pub(crate) mod logout;
+#[path = "../vendors/pi/pi_queue.rs"]
 mod pi_queue;
 mod restart_left;
 mod slash_wait;

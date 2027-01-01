@@ -18,8 +18,8 @@ impl QuotaSource for Fake {
         self.id
     }
 
-    fn label(&self) -> &'static str {
-        "假廠牌"
+    fn label(&self, _login: &Login) -> String {
+        "假廠牌".into()
     }
 
     fn keeps(&self, _s: &Settings, _email: &str) -> bool {
@@ -36,7 +36,7 @@ impl QuotaSource for Fake {
 
     fn read<'a>(&'a self, at: &'a Place<'a>, _login: &'a Login) -> Reads<'a> {
         let next = self.replies.lock().unwrap().remove(0);
-        Box::pin(async move { next.map(|email| Some(Reading { email: email.into(), windows: window("weekly", 40.0, None, at.now_ms).into_iter().collect(), odd: Some("有點怪".into()) })) })
+        Box::pin(async move { next.map(|email| (!email.is_empty()).then(|| Reading { email: email.into(), windows: window("weekly", 40.0, None, at.now_ms).into_iter().collect(), odd: Some("有點怪".into()) })) })
     }
 
     fn in_use_since(&self, _at: &Place, _since_ms: i64) -> bool {
@@ -51,11 +51,11 @@ impl QuotaSource for Fake {
         "請重新登入假廠牌".into()
     }
 
-    fn switch(&self, _source: &str, _on: bool) -> Option<Change> {
+    fn switch(&self, _home: &Path, _source: &str, _on: bool) -> Option<Result<Change, String>> {
         None
     }
 
-    fn show(&self, _s: &Settings, _failures: &HashMap<String, String>, _page: &mut Value) {}
+    fn show(&self, _home: &Path, _s: &Settings, _failures: &HashMap<String, String>, _page: &mut Value) {}
 
     fn rows(&self, _read: &HashMap<String, Vec<Value>>) -> Vec<Value> {
         vec![]
@@ -89,6 +89,16 @@ async fn 加一家只要寫自己那一份_讀取_退避_失敗說明和存數�
     assert_eq!(*lines.lock().unwrap(), ["額度讀取 假廠牌：HTTP 503", "額度讀取 假廠牌：有點怪", "額度讀取 假廠牌：登入失效，要重新登入"]);
 }
 
+#[tokio::test]
+async fn _9536_自己記數字的那一家_讀完不在共用那邊多存一筆() {
+    let own = fake("fake-9536-own", vec![Ok("")]);
+    let home = tempfile::tempdir().unwrap();
+    let at = Place { user_home: home.path(), home: home.path(), now_ms: NOW, free_bytes: None };
+    read_sources(&[&own], &at, &Settings::default(), &mut HashMap::new(), &|_| ()).await;
+    assert!(own.replies.lock().unwrap().is_empty());
+    assert!(store(|st| !st.read.contains_key("fake-9536-own")));
+}
+
 #[test]
 fn _1918_只要某一家的帳號列_別家的不混進來() {
     let put = |email: &str, windows: Option<Value>| {
@@ -102,6 +112,16 @@ fn _1918_只要某一家的帳號列_別家的不混進來() {
     put("rows-of@x.test", None);
     assert!(own.iter().any(|r| r["email"] == "rows-of@x.test" && r["windows"][0]["left_pct"] == 40), "{own:?}");
     assert!(other.is_empty(), "{other:?}");
+}
+
+#[test]
+fn _9536_claude_額外帳號讀到的數字_接得到帳號回報() {
+    let vendor = crate::claude_extra::ClaudeExtraQuota.vendor();
+    let window = json!({ "kind": "5h", "left_pct": 40 });
+    store(|st| st.read.entry(vendor).or_default().insert("extra-9536@x.test".into(), (vec![window.clone()], NOW)));
+    let report = report_extras(NOW);
+    store(|st| st.read.entry(vendor).or_default().remove("extra-9536@x.test"));
+    assert_eq!(report.extra_claude.get("extra-9536@x.test"), Some(&vec![window]));
 }
 
 #[test]

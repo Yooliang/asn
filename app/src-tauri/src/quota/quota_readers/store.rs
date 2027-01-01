@@ -10,31 +10,11 @@ pub enum Failure {
     Other(String),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Source<'a> {
-    ClaudeExtra(&'a str),
-}
-
 impl Failure {
-    /// 給 log 看的文字（內容只有固定文字或狀態碼，不含對方回應）
     pub fn text(&self) -> String {
         match self {
             Failure::Auth => "登入失效，要重新登入".into(),
             Failure::Other(s) => s.clone(),
-        }
-    }
-
-    pub fn user_text(&self, who: Source) -> String {
-        match (self, who) {
-            (Failure::Auth, Source::ClaudeExtra(name)) => format!("Claude（{name}）登入已過期，請重新登入這個帳號"),
-            (Failure::Other(s), Source::ClaudeExtra(name)) => format!("Claude（{name}）：{}", plain_other(s)),
-        }
-    }
-
-    pub fn shown(&self, sign_in_again: String) -> String {
-        match self {
-            Failure::Auth => sign_in_again,
-            Failure::Other(s) => plain_other(s),
         }
     }
 }
@@ -78,7 +58,6 @@ impl Gate {
 #[derive(Debug, Clone, Default)]
 pub struct Store {
     pub(super) read: HashMap<&'static str, HashMap<String, (Vec<Value>, i64)>>,
-    pub(super) extra_claude: HashMap<String, (Vec<Value>, i64)>,
 }
 
 pub(super) static STORE: Mutex<Option<Store>> = Mutex::new(None);
@@ -106,17 +85,11 @@ impl Store {
     pub fn rows(&self, now_ms: i64) -> Vec<Value> {
         SOURCES.iter().flat_map(|source| source.rows(&self.windows(source.vendor(), now_ms))).collect()
     }
-    pub fn extra_claude_windows(&self, now_ms: i64) -> HashMap<String, Vec<Value>> {
-        self.extra_claude.iter().filter(|(_, (w, at))| !w.is_empty() && now_ms - at < KEEP_MS).map(|(e, (w, _))| (e.clone(), w.clone())).collect()
-    }
     pub fn retain(&mut self, s: &Settings) {
         for source in SOURCES {
             if let Some(read) = self.read.get_mut(source.vendor()) {
                 read.retain(|email, _| source.keeps(s, email));
             }
-        }
-        if !s.extra_claude_usage {
-            self.extra_claude.clear();
         }
     }
 }
@@ -126,7 +99,7 @@ pub fn rows_of(vendor: &str, now_ms: i64) -> Vec<Value> {
 }
 
 pub fn report_extras(now_ms: i64) -> ReaderExtras {
-    store(|s| ReaderExtras { grok: s.windows("grok", now_ms), added: s.rows(now_ms), extra_claude: s.extra_claude_windows(now_ms) })
+    store(|s| ReaderExtras { grok: s.windows("grok", now_ms), added: s.rows(now_ms), extra_claude: s.windows("claude", now_ms) })
 }
 
 #[derive(Debug, Default, Clone)]

@@ -1,5 +1,6 @@
 use crate::agent_setup::verified_install::valid_version;
-use crate::agent_tools::models::{self, grok_help_has, run_blocking, Code, Status, Vendor, VendorModels};
+use crate::agent_tools::models::{self, run_blocking, Code, Status, Vendor, VendorModels};
+use crate::grok_models::grok_help_has;
 use serde_json::Value;
 use std::time::Duration;
 

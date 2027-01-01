@@ -54,8 +54,8 @@ impl<F: Fn(i64) -> Here + Sync> QuotaSource for AgyQuota<F> {
         "gemini"
     }
 
-    fn label(&self) -> &'static str {
-        ID
+    fn label(&self, _login: &Login) -> String {
+        ID.into()
     }
 
     fn keeps(&self, _s: &Settings, _email: &str) -> bool {
@@ -100,11 +100,11 @@ impl<F: Fn(i64) -> Here + Sync> QuotaSource for AgyQuota<F> {
         text("zh-Hant", "quota_read.agy_again", &[])
     }
 
-    fn switch(&self, source: &str, on: bool) -> Option<Change> {
-        (source == ID).then(|| Box::new(move |s: &mut Settings| s.agy_usage = on) as Change)
+    fn switch(&self, _home: &Path, source: &str, on: bool) -> Option<Result<Change, String>> {
+        (source == ID).then(|| Ok(Box::new(move |s: &mut Settings| s.agy_usage = on) as Change))
     }
 
-    fn show(&self, s: &Settings, failures: &HashMap<String, String>, page: &mut Value) {
+    fn show(&self, _home: &Path, s: &Settings, failures: &HashMap<String, String>, page: &mut Value) {
         page["agy"] = json!(s.agy_usage);
         page["status"]["agy"] = json!(failures.get(ID));
     }
