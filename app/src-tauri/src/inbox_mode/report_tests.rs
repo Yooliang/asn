@@ -93,20 +93,20 @@ fn _9240_自己的額度併進這台的帳號清單_不蓋掉別的帳號() {
     use crate::acct_remote::with_own_rows;
     let mine = json!({ "vendor": "muse", "email": "a@x.test", "plan": "", "current": true, "windows": [{ "name": "weekly" }] });
     let base = vec![json!({ "accounts": [{ "vendor": "claude", "email": "c@x.test" }] })];
-    assert_eq!(with_own_rows(base.clone(), vec![]), base, "沒回報時跟以前一字不差");
-    let got = with_own_rows(base.clone(), vec![mine.clone()]);
+    assert_eq!(with_own_rows(base.clone(), vec![], "claude"), base, "沒回報時跟以前一字不差");
+    let got = with_own_rows(base.clone(), vec![mine.clone()], "claude");
     assert_eq!(got, [json!({ "accounts": [{ "vendor": "claude", "email": "c@x.test" }, mine] }), base[0].clone()], "後台不收這一列時，退回去送原本那份");
     let read_here = vec![json!({ "accounts": [{ "vendor": "claude", "email": "c@x.test", "windows": ["這台自己讀的"] }] })];
     let bare = json!({ "vendor": "claude", "email": "c@x.test", "plan": "", "current": true });
-    assert_eq!(with_own_rows(base.clone(), vec![bare]), base, "沒帶數字時不多寫一格空的");
+    assert_eq!(with_own_rows(base.clone(), vec![bare], "claude"), base, "沒帶數字時不多寫一格空的");
     let other = json!({ "vendor": "claude", "email": "d@x.test", "plan": "", "current": true });
-    let two = with_own_rows(base.clone(), vec![other]);
+    let two = with_own_rows(base.clone(), vec![other], "claude");
     assert_eq!((two[0]["accounts"][1]["extra"].as_bool(), two[0]["accounts"][1]["current"].as_bool()), (Some(true), Some(false)), "不在這台帳號庫的 Claude 帳號不進可切換的清單");
     let codex = |email: &str| json!({ "vendor": "codex", "email": email, "current": true });
-    let two = with_own_rows(vec![json!({ "accounts": [codex("a@x.test")] })], vec![codex("b@x.test")]);
+    let two = with_own_rows(vec![json!({ "accounts": [codex("a@x.test")] })], vec![codex("b@x.test")], "claude");
     assert_eq!(two[0]["accounts"][1]["current"], false, "一家只有一個使用中");
     let said = json!({ "vendor": "claude", "email": "c@x.test", "windows": ["代理說的"] });
-    assert_eq!(with_own_rows(read_here.clone(), vec![said]), read_here, "這台自己讀得到就用自己的");
+    assert_eq!(with_own_rows(read_here.clone(), vec![said], "claude"), read_here, "這台自己讀得到就用自己的");
 }
 
 #[tokio::test]

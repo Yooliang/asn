@@ -246,7 +246,7 @@ fn 假權杖跑完整條路_log_畫面狀態_回報內容都不含權杖_標頭_
         lp.tick_at(0, h.path(), None, NOW, &f.net, &idle, &log);
         seen += &state_view(h.path(), None).to_string();
         seen += &serde_json::to_string(&report_windows(h.path(), None, NOW)).unwrap();
-        let report = crate::acct_remote::build_report_with_quota(&[crate::claude_accounts::AccountInfo { email: "a@x.test".into(), ..Default::default() }], None, &report_windows(h.path(), None, NOW));
+        let report = crate::acct_remote::report_shapes::build_report_with_quota(&[crate::claude_accounts::AccountInfo { email: "a@x.test".into(), ..Default::default() }], None, &report_windows(h.path(), None, NOW));
         seen += &report.to_string();
     }
     seen += &l.lock().unwrap().join("\n");
@@ -304,7 +304,7 @@ fn e2e_1_假憑證加假查詢回應_產生送後台的回報_跟黃金檔一致
     let mut lp = Loop::default();
     assert!(lp.tick_at(0, h.path(), None, NOW, &f.net, &idle, &log));
     let acct = crate::claude_accounts::AccountInfo { email: "a@x.test".into(), plan: "max".into(), current: true, saved: true, ..Default::default() };
-    let report = crate::acct_remote::build_report_with_quota(&[acct], None, &report_windows(h.path(), None, NOW));
+    let report = crate::acct_remote::report_shapes::build_report_with_quota(&[acct], None, &report_windows(h.path(), None, NOW));
     let golden: Value = serde_json::from_str(include_str!("../../../../../../supabase/test/fixtures/claude-quota-report.golden.json")).unwrap();
     assert_eq!(report, golden, "送後台的回報跟黃金檔不一致：{report}");
     assert!(l.lock().unwrap().is_empty(), "成功時不寫 log");

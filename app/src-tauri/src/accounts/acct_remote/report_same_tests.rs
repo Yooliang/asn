@@ -44,10 +44,9 @@ fn sent(case: Case) -> Vec<Value> {
     let grok_read = read_for((1..case.grok).map(|i| format!("g{i}@x.test")));
     let minimax_read = read_for((0..case.minimax).map(|i| format!("x{i}@x.test")));
     let extra_read = read_for((0..case.claude_extra).map(|i| format!("c{}@x.test", i * 24)));
-    let attempts = report_attempts(&list, login.as_ref(), &claude_windows, &grok, &windows(50), &gemini);
-    let attempts = with_quota_fail(with_sub_state(with_login_failed(attempts, case.trouble), case.trouble.then_some("C0@x.test"), Sub::Lapsed), case.trouble.then_some(&fail));
-    let attempts = with_reader_rows(attempts, &crate::quota_readers::ReadWindows::from([("grok", grok_read), ("minimax", minimax_read), ("claude", extra_read)]));
-    with_own_rows(with_codex_saved(attempts, &saved), own(case.own))
+    let told = crate::claude_report::Told { windows: claude_windows, login_failed: case.trouble, sub: (case.trouble.then(|| "C0@x.test".into()), Sub::Lapsed), fail: case.trouble.then_some(fail) };
+    let groups = [crate::claude_report::report_rows(&list, &told), crate::codex_report::report_rows(login.as_ref(), &windows(50), &saved), crate::grok_report::report_rows(&grok), crate::gemini_report::report_rows(gemini)];
+    every_attempt(&groups, &crate::quota_readers::ReadWindows::from([("grok", grok_read), ("minimax", minimax_read), ("claude", extra_read)]), own(case.own))
 }
 
 fn show(attempts: &[Value]) -> Vec<String> {
