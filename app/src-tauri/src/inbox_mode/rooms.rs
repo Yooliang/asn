@@ -12,6 +12,7 @@ const KEEP: [&str; 10] = ["from", "from_name", "from_label", "from_display_label
 pub struct Read {
     pub cursors: Cursors,
     pub seats: Seats,
+    pub more: bool,
 }
 
 impl Read {
@@ -20,7 +21,7 @@ impl Read {
         if let Some(n) = note {
             log(&n);
         }
-        Read { cursors: Cursors::load(dir), seats }
+        Read { cursors: Cursors::load(dir), seats, more: false }
     }
 }
 
@@ -49,6 +50,7 @@ fn seq_of(v: &Value) -> u64 {
 }
 
 pub async fn pull<A: MailApi>(api: &A, store: &mut InboxStore, read: &mut Read, who: &(dyn Fn(&str) -> Option<PartnerId> + Sync), now: u64, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
+    read.more = false;
     let list = match api.call("room_list", None).await {
         Err(e) if matches!(http_status(&e), Some(403 | 404)) => return Ok(0),
         r => r?,
@@ -79,7 +81,7 @@ pub async fn pull<A: MailApi>(api: &A, store: &mut InboxStore, read: &mut Read, 
 async fn pull_member<A: MailApi>(
     api: &A,
     store: &mut InboxStore,
-    Read { cursors, seats }: &mut Read,
+    Read { cursors, seats, more: left }: &mut Read,
     (room, id, mine, member): (&Value, &str, &Value, &str),
     now: u64,
     now_iso: &(dyn Fn() -> String + Sync),
@@ -122,8 +124,9 @@ async fn pull_member<A: MailApi>(
         }
         save(cursors, cur);
         if !more {
-            break;
+            return Ok(stored);
         }
     }
+    *left |= last > cur;
     Ok(stored)
 }

@@ -22,48 +22,23 @@ pub enum Cmd {
     Remote(crate::headless_remote::RemoteCmd),
 }
 
-#[derive(Debug, PartialEq, Eq, Default, Clone)]
-pub struct LoginOpts {
-    /// 後端網址（沒給就看 ASN_RELAY_URL，再沒有用預設）
-    pub url: Option<String>,
-    /// 存金鑰的資料夾（沒給就看 ASN_HOME，再沒有用 ~/.asn）
-    pub home: Option<String>,
-}
+mod login_args;
+pub use login_args::LoginOpts;
 
 #[derive(Debug, PartialEq, Eq, Default, Clone)]
 pub struct RunOpts {
     pub engine_only: bool,
     pub inbox: bool,
+    pub once: bool,
     pub respond: bool,
 }
 
-const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | mobile on|off | perm on|off | handoff on|off | pair | bind | fingerprint | forget-phone <手機>\n\
-  login          還沒有金鑰時用：印出短碼，請人在已登入的 ASN 輸入核准，金鑰自動存進資料夾的 <代號>.key（權限 600，不會顯示）\n\
-  run            讀資料夾（ASN_HOME，預設 ~/.asn，舊的 ~/.irori-relay 也認）裡的節點金鑰，啟動內建的收發信核心（收信、門鈴、名單回報）\n\
-  --engine-only  只有引擎：不啟動 claude -p 的自動回信 worker（也可設環境變數 ASN_BRIDGE_ENGINE_ONLY=1）\n\
-  --inbox        收件匣模式：不啟動 worker、不需 Aegis；信先存進 <ASN_HOME>/machine-<節點>/inbox/inbox.jsonl（fsync 後才 ack），代理用 asn-cli inbox 讀、asn-cli send 回信\n\
-                 （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_BRIDGE_INBOX=1）\n\
-  --respond      自動回信模式：沒有互動視窗的 Linux 主機，讓內建 claude -p 自己當一個可收信的視窗（名單回報、收信、群組叫醒都由它回答並寄回；需已登入 claude）\n\
-                 （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\
-  remote         遠端管理開關（這台沒有設定頁，用它看現在的值）：\n\
-\x20\x20\x20\x20remote status         列出遠端管理、手機可看、選項框傳到手機、自動交接現在是開還是關、怎麼改，這台的設備金鑰是否已登記為你本人，以及這台已配對的手機\n\
-\x20\x20\x20\x20remote on|off         遠端管理改成全帳號，這台不能單獨改（請到手機或電腦版 ASN 的「設定 → 安全性」改）\n\
-\x20\x20\x20\x20remote mobile on|off  手機可看改成全帳號，同上\n\
-\x20\x20\x20\x20remote perm on|off    選項框傳到手機改成全帳號，同上\n\x20\x20\x20\x20remote handoff on|off 壓縮太多次就自動交接，只管這台；on 後面可以接壓縮次數（2～10）和總額度百分比（50～99），什麼都不接就列出現在的值；--engine-only、--inbox、--respond 不做自動交接\n\
-\x20\x20\x20\x20remote pair           印出配對碼，讓手機第一次授權這台（已登記為本人時不用核對指紋；還沒登記時會印指紋請核對。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
-\x20\x20\x20\x20remote bind           把這台的設備金鑰登記為你本人的設備：印出一組 8 碼短碼，請在已登入 ASN 的手機或電腦輸入核准，核准後你的電腦和手機連這台不用再核對指紋（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
-\x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
-\x20\x20\x20\x20remote forget-phone <手機>  忘記一支已配對的手機（設備名或節點代號，remote status 列得出來；或指紋前 4 碼以上，已登記為本人的手機 status 不印指紋），它之後要授權這台得重新配對\n\
-  selfcheck      檢查這個執行檔在這台讀得到節點設定（更新換檔前試跑用）\n\
-  --version      顯示版本\n\
-  --help         顯示這段說明";
+mod usage;
 
-/// 說明文字（給測試核對用語）
 pub fn usage() -> &'static str {
-    USAGE
+    usage::base()
 }
 
-/// 解析命令列（不含程式名）。`env_engine_only`＝環境變數 ASN_BRIDGE_ENGINE_ONLY 的值
 pub fn parse_args(args: &[String], env_engine_only: Option<&str>) -> Result<Cmd, String> {
     parse_args_env(args, env_engine_only, None)
 }
@@ -79,25 +54,16 @@ pub fn parse_args_envs(args: &[String], env_engine_only: Option<&str>, env_inbox
     match it.next().map(String::as_str) {
         None | Some("-h") | Some("--help") | Some("help") => Ok(Cmd::Help),
         Some("-V") | Some("--version") | Some("version") => Ok(Cmd::Version),
-        Some("login") => {
-            let mut o = LoginOpts::default();
-            while let Some(a) = it.next() {
-                match a.as_str() {
-                    "--url" => o.url = Some(it.next().ok_or("--url 後面要接網址")?.clone()),
-                    "--home" => o.home = Some(it.next().ok_or("--home 後面要接資料夾")?.clone()),
-                    other => return Err(format!("不認得的參數：{other}")),
-                }
-            }
-            Ok(Cmd::Login(o))
-        }
+        Some("login") => login_args::parse(it).map(Cmd::Login),
         Some("selfcheck") => Ok(Cmd::SelfCheck),
         Some("remote") => crate::headless_remote::parse(&it.cloned().collect::<Vec<_>>()).map(Cmd::Remote),
         Some("run") => {
-            let mut o = RunOpts { engine_only: truthy(env_engine_only), inbox: truthy(env_inbox), respond: truthy(env_respond) };
+            let mut o = RunOpts { engine_only: truthy(env_engine_only), inbox: truthy(env_inbox), once: false, respond: truthy(env_respond) };
             for a in it {
                 match a.as_str() {
                     "--engine-only" => o.engine_only = true,
                     "--inbox" => o.inbox = true,
+                    "--once" => o.once = true,
                     "--respond" => o.respond = true,
                     other => return Err(format!("不認得的參數：{other}")),
                 }
@@ -107,6 +73,9 @@ pub fn parse_args_envs(args: &[String], env_engine_only: Option<&str>, env_inbox
             }
             if o.respond && (o.inbox || o.engine_only) {
                 return Err("--respond 不能和 --inbox、--engine-only 同時用".into());
+            }
+            if o.once && !o.inbox {
+                return Err(crate::i18n::text("zh-Hant", "inbox.once_needs_inbox", &[]));
             }
             Ok(Cmd::Run(o))
         }
@@ -135,7 +104,7 @@ pub fn main_with(args: &[String]) -> i32 {
     let env_respond = crate::envc::get("ASN_RESPOND");
     match parse_args_envs(args, env_only.as_deref(), env_inbox.as_deref(), env_respond.as_deref()) {
         Ok(Cmd::Help) => {
-            say(USAGE);
+            say(&usage::full());
             0
         }
         Ok(Cmd::Version) => {
@@ -147,14 +116,14 @@ pub fn main_with(args: &[String]) -> i32 {
         Ok(Cmd::Login(o)) => login(o),
         Ok(Cmd::Remote(c)) => crate::headless_remote::run(c),
         Err(e) => {
-            say(&format!("{e}\n{USAGE}"));
+            say(&format!("{e}\n{}", usage::full()));
             2
         }
     }
 }
 
-/// `asn-bridge login`：結束碼 0 成功、1 沒成功（過期、連不上、被拒）、2 設定錯
 fn login(o: LoginOpts) -> i32 {
+    let (home, given) = (o.home.clone(), o.url.clone());
     let url = crate::identity::base_url(o.url.or_else(|| crate::envc::get("ASN_RELAY_URL")));
     let dir = match o.home.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(h) => std::path::PathBuf::from(h),
@@ -168,12 +137,21 @@ fn login(o: LoginOpts) -> i32 {
         }
     };
     crate::rt::block_on(async move {
-        match crate::device_login::login(&client, &url, &dir, &say, &crate::device_login::Keys::real()).await {
+        let cloud = o.cloud.then_some(crate::cloud_claim::Ask { name: o.name.as_deref(), wait: !o.no_wait });
+        match crate::device_login::login_as(&client, &url, &dir, cloud, &say, &crate::device_login::Keys::real()).await {
             Ok(id) => {
-                say(&login_hint(&dir, &id));
+                match cloud {
+                    None => say(&login_hint(&dir, &id)),
+                    Some(_) => crate::cloud_node::env_hint(home.as_deref(), given.as_deref()).iter().for_each(|line| say(line)),
+                }
                 0
             }
+            Err(e) if o.no_wait && e != crate::relay::TENANT_INACTIVE_TEXT && crate::cloud_claim::alive(&dir, &url) => {
+                say(&e);
+                6
+            }
             Err(e) => {
+                let e = if cloud.is_some() { e.replace("asn-bridge login", "asn-bridge login --cloud") } else { e };
                 say(&format!("asn-bridge login：{e}"));
                 1
             }
@@ -183,12 +161,13 @@ fn login(o: LoginOpts) -> i32 {
 
 fn login_written(node: &str) -> Vec<String> {
     let mut v = crate::device_login::saved_names(node);
+    v.push(crate::cloud_claim::FILE.to_string());
     v.extend(crate::identity::work_dir(std::path::Path::new(""), node).file_name().map(|n| n.to_string_lossy().to_string()));
     v
 }
 
 fn work_written(work_dir: &std::path::Path) -> Vec<String> {
-    let mut v = vec![crate::device_id::KEY_FILE.to_string(), crate::key_bind::KEY_STATE_FILE.to_string()];
+    let mut v = vec![crate::device_id::KEY_FILE.to_string(), crate::key_bind::KEY_STATE_FILE.to_string(), crate::cloud_node::FILE.to_string()];
     if crate::key_bind::log_is_bind_only(&work_dir.join("bridge.log")) {
         v.push("bridge.log".to_string());
     }
@@ -256,12 +235,13 @@ fn run(o: RunOpts) -> i32 {
     let window = crate::default_window_name(&id.node);
     let relay = Arc::new(crate::relay::Relay::new(id.base_url.clone(), id.key.clone(), id.node.clone(), window));
     relay.set_owner_dir(work_dir.clone());
+    crate::cloud_node::tell(&relay, &work_dir, !o.once);
     crate::claude_login::set_log_dir(&work_dir);
     crate::launch::pretrust::set_log_dir(&work_dir);
     crate::cli::note::note_here();
     let anon_url = id.anon.as_deref().and_then(|a| crate::bell::ws_url(relay.base(), a));
     if o.inbox {
-        return run_inbox(&id.node, &home.primary, work_dir, relay, anon_url, install);
+        return run_inbox(&id.node, &home.primary, work_dir, relay, anon_url, install, o.once);
     }
     relay.set_presence_kind("headless");
 
@@ -479,8 +459,7 @@ fn inbox_start_line(node: &str, label: &str, known: usize) -> String {
     format!("inbox mode starting node={node} window={label} known={known}")
 }
 
-/// 收件匣模式：不啟動 worker 與引擎，只收信存檔、回報名單。結束碼沿用：2 設定錯、3 另一個收信者在跑
-fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::PathBuf, relay: Arc<crate::relay::Relay>, anon_url: Option<String>, install: crate::self_update::Install) -> i32 {
+fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::PathBuf, relay: Arc<crate::relay::Relay>, anon_url: Option<String>, install: crate::self_update::Install, once: bool) -> i32 {
     use crate::bridge::{core::BridgeLog, lock};
     let base = crate::bridge::core::Config::from_env(node, work_dir.clone());
     let cfg = crate::inbox_mode::InboxCfg::from_env(node, relay_home, &base);
@@ -491,6 +470,8 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
             return 2;
         }
     };
+    crate::cloud_node::keep_account(&work_dir, &cfg.dir);
+    let Some(_turn) = crate::inbox_mode::once::turn(once, &cfg.dir, &say) else { return 3 };
     let lock = match lock::BridgeLock::take(&work_dir) {
         Ok(l) => l,
         Err(lock::LockError::HeldBy(pid)) => {
@@ -505,6 +486,11 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
     let log = Arc::new(BridgeLog::new(Some(work_dir.join("bridge.log"))));
     log.line(&inbox_start_line(node, &cfg.name, store.len()));
     say(&format!("asn-bridge {} 啟動（收件匣模式）：節點 {node}，視窗名 {}，信存在 {}", env!("CARGO_PKG_VERSION"), cfg.name, cfg.dir.display()));
+    if once {
+        let code = crate::rt::block_on(crate::inbox_mode::once::receive(relay, store, cfg, log, install, work_dir, &say));
+        lock.release();
+        return code;
+    }
     crate::rt::block_on(async move {
         let (wake, shutdown) = (Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()));
         let link = crate::inbox_mode::link::start_link(relay.clone(), &work_dir, cfg.inflow.clone(), log.clone());
@@ -679,6 +665,17 @@ mod tests {
     }
 
     #[test]
+    fn _9240_收一次就結束_只能和收件匣模式一起用() {
+        let once = RunOpts { inbox: true, once: true, ..Default::default() };
+        assert_eq!(parse_args(&a(&["run", "--inbox", "--once"]), None).unwrap(), Cmd::Run(once.clone()));
+        assert_eq!(parse_args_env(&a(&["run", "--once"]), None, Some("1")).unwrap(), Cmd::Run(once));
+        for alone in [&["run", "--once"][..], &["run", "--once", "--engine-only"], &["run", "--once", "--respond"]] {
+            assert!(parse_args(&a(alone), None).unwrap_err().contains("--inbox"), "{alone:?}");
+        }
+        assert!(usage::full().contains("run --inbox --once"));
+    }
+
+    #[test]
     fn 自動回信旗標與環境變數_與其他模式互斥() {
         let respond = RunOpts { respond: true, ..Default::default() };
         assert_eq!(parse_args(&a(&["run", "--respond"]), None).unwrap(), Cmd::Run(respond.clone()));
@@ -688,7 +685,7 @@ mod tests {
         assert!(parse_args(&a(&["run", "--respond", "--engine-only"]), None).is_err());
         assert!(parse_args_envs(&a(&["run", "--inbox"]), None, None, Some("1")).is_err());
         assert!(parse_args_envs(&a(&["run"]), Some("1"), None, Some("1")).is_err());
-        assert!(USAGE.contains("--respond"));
+        assert!(usage().contains("--respond"));
     }
 
     #[test]
@@ -696,11 +693,11 @@ mod tests {
         assert_eq!(parse_args(&a(&["login"]), None).unwrap(), Cmd::Login(LoginOpts::default()));
         assert_eq!(
             parse_args(&a(&["login", "--url", "http://x/relay", "--home", "/h"]), None).unwrap(),
-            Cmd::Login(LoginOpts { url: Some("http://x/relay".into()), home: Some("/h".into()) })
+            Cmd::Login(LoginOpts { url: Some("http://x/relay".into()), home: Some("/h".into()), ..Default::default() })
         );
         assert!(parse_args(&a(&["login", "--url"]), None).is_err());
         assert!(parse_args(&a(&["login", "--bogus"]), None).is_err());
-        assert!(USAGE.contains("asn-bridge login"));
+        assert!(usage().contains("asn-bridge login"));
     }
 
     #[test]
