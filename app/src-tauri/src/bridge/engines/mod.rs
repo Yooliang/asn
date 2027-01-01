@@ -30,6 +30,7 @@ pub(crate) mod pi_fail;
 pub mod pi_hold;
 pub mod pi_letters;
 #[allow(dead_code)]
+#[path = "../../vendors/pi/pi_control.rs"]
 pub mod pi_control;
 #[allow(dead_code)]
 pub mod pi_adopt;
