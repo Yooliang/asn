@@ -7,7 +7,9 @@ use crate::bridge::rooms::room_text_for_window;
 use crate::bridge::mail::tips::TipTexts;
 use crate::inbox_mode as im;
 use crate::inbox_mode::book::{finish, shelved, Reading, Shelved};
+use crate::relay::valid_pair_room;
 use serde_json::{json, Value};
+use std::path::Path;
 
 const LANG: &str = "zh-Hant";
 
@@ -98,8 +100,32 @@ fn from_of(m: &Value, mail: Option<&Mail>) -> String {
     }
 }
 
+pub(super) struct Own {
+    cmd: Option<String>,
+    before: &'static str,
+}
+
+impl Own {
+    pub(super) fn on(env: &Env, work_dir: &Path) -> Option<Own> {
+        let receiving = || lock::foreign_holder(work_dir, env.self_pid, lock::holder_alive(work_dir));
+        im::host_state::hands_mail_over(&env.person_home("inbox"), receiving).then(|| Own { cmd: env.prefix("attach"), before: super::caller::unattended_prefix(env) })
+    }
+
+    pub(super) fn reply(&self, m: &Value) -> String {
+        how_to_reply(m, self.cmd.as_deref(), self.before)
+    }
+}
+
+pub(super) fn vendor_of<'a>(own: Option<&Own>, tips: &'a Value) -> Option<&'a str> {
+    own.map(|_| "inbox").or_else(|| tips["vendor"].as_str())
+}
+
+fn group_of(m: &Value) -> Option<&str> {
+    m["room"].as_str().filter(|room| !valid_pair_room(room))
+}
+
 fn how_to_reply(m: &Value, cmd: Option<&str>, before: &str) -> String {
-    match m["room"].as_str() {
+    match group_of(m) {
         Some(room) => crate::i18n::text(LANG, "inbox.room_reply", &[("asn", &program(cmd, before)), ("room", room)]),
         None => format!("{before}{}", reply_cmd(&from_of(m, Mail::from_json(m).as_ref()), m["id"].as_str().unwrap_or(""))),
     }
@@ -111,7 +137,7 @@ fn reply_line(m: &Value, cmd: Option<&str>, before: &str) -> String {
 
 fn fmt(m: &Value, cmd: Option<&str>, before: &str) -> String {
     let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("");
-    if let Some(room) = m.get("room").and_then(Value::as_str) {
+    if let Some(room) = group_of(m) {
         return fmt_room(m, room, cmd, before);
     }
     let reply = match m.get("expects_reply").and_then(Value::as_bool) {
@@ -123,11 +149,12 @@ fn fmt(m: &Value, cmd: Option<&str>, before: &str) -> String {
     let from = from_of(m, mail.as_ref());
     let to = if s("to_agent").is_empty() { "（未指定）".to_string() } else { head_name(s("to_agent")) };
     let rt = if s("reply_to").is_empty() { String::new() } else { format!(" reply_to={}", s("reply_to")) };
+    let place = mail.as_ref().and_then(|x| x.place.as_ref()).map(|(room, seq)| format!(" room={} seq={seq}", head_name(room))).unwrap_or_default();
     let who = mail.as_ref().map(sender_line).unwrap_or_default();
     let voice = if m.get("voice").and_then(Value::as_bool) == Some(true) { "\n（語音通話中寄出，內文是語音辨識的文字）" } else { "" };
     let tips = tips_line(m);
     let body = body_with_notes(&escape_body(s("body")), m.get("attachments"), cmd);
-    format!("[{}] {} to={to} from={from} ({reply}){rt}\n{tips}{who}{voice}\n{body}\n{}\n", s("id"), s("created_at"), reply_line(m, cmd, before))
+    format!("[{}] {} to={to} from={from} ({reply}){rt}{place}\n{tips}{who}{voice}\n{body}\n{}\n", s("id"), s("created_at"), reply_line(m, cmd, before))
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {

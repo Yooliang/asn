@@ -32,7 +32,7 @@ pi install <ASN 原始碼>/plugins/pi
 
 ## 第一期做了什麼
 
-1. **`asn_send` 工具**：`to`／`room` 二選一、`body` 必填（只傳檔案時可以不給）、寄給 `to` 或一對一房間（`room` 給 `dm-…`）時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；一對一房間用 `--pair` 交給 asn-cli，太舊的 asn-cli 不認得它會直接擋下，工具回「太舊，要更新」（#9412）；`reply_to` 選填，不自動帶；`files` 選填，最多四個完整路徑，對應 `--file`（#7927）。用 `execFile`（不經 shell）呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度照原本行為。回傳 stdout（`sent id=…`）或錯誤。另有 `asn_status`（回報在做什麼）與 `asn_who`（查夥伴的完整位址、夥伴編號和一對一房間編號，`name` 給名字、位址或電腦名稱的一段，選填；`open_room` 給 true 時，指得出是哪一位、還沒有房間就順便開好，對應 `asn-cli who --open-room`；開不成時名單照給、算成功，最後一行寫原因；太舊的 asn-cli 會擋下，工具請他先不帶 `open_room` 再查，更新後就能用；背後是 `asn-cli who`，輸出原樣給，#9412）。
+1. **`asn_send` 工具**：`to`／`room` 二選一、`body` 必填（只傳檔案時可以不給）、寄一對一（房間編號 `dm-…`，或 `to`）時 `expects_reply`（boolean）必填，群組不用，對應 `--reply`／`--no-reply`；一對一房間用 `--pair` 交給 asn-cli，太舊的 asn-cli 不認得它會直接擋下，工具回「太舊，要更新」（#9412）；`reply_to` 選填，不自動帶；`files` 選填，最多四個完整路徑，對應 `--file`（#7927）。用 `execFile`（不經 shell）呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度照原本行為。回傳 stdout（`sent id=…`）或錯誤。另有 `asn_status`（回報在做什麼）與 `asn_who`（查夥伴的完整位址、夥伴編號和一對一房間編號，`name` 給名字、位址或電腦名稱的一段，選填；`open_room` 給 true 時，指得出是哪一位、還沒有房間就順便開好，對應 `asn-cli who --open-room`；開不成時名單照給、算成功，最後一行寫原因；太舊的 asn-cli 會擋下，工具請他先不帶 `open_room` 再查，更新後就能用；背後是 `asn-cli who`，輸出原樣給，#9412）。
 2. **守門**（`pi.on("tool_call")`）：
    - `bash` 命令含 `send.mjs`／`asn send`／`asn-cli send`，用了 `--to` 卻沒有 `--reply`／`--no-reply` → 擋，提示改用 `asn_send`。`--room` 不擋。
    - 本人簽章紅線（ASN#118）：寄信的 bash 命令、`asn_send` 的 `to`／`room`／`reply_to` 與組出的路徑出現 `as_person`、`x-asn-user`、`--person`、`ASN_USER…`、`user_token` 之類字樣一律擋。`asn_send` 的內文 `body` 是要寄的文字，不檢查（與 claude-mod 一致）。
@@ -51,7 +51,7 @@ pi install <ASN 原始碼>/plugins/pi
 pi 擴充 ──每60秒──▶ ~/.asn/pi-windows/<sessionId>.json   （名單：名字、pid、idle／busy、at、內容用量 contextUsed／contextLimit、累積用量 usageTotal）
 橋 ──收到寄給該視窗的信──▶ ~/.asn/pi-inbox/<sessionId>/<信件編號>.json   （原子寫入，寫成功才 ack）
 pi 擴充 ──每2秒掃──▶ pi.sendMessage(triggerTurn) 注入 ──▶ 檔案移到 done/（去重）
-pi（模型）處理完 ──asn_send(to=回信位址, reply_to=信件編號)──▶ 寄件人
+pi（模型）處理完 ──asn_send(room=房間編號, reply_to=信件編號)──▶ 寄件人
 ```
 
 - **視窗名**：`ASN_PI_NAME` > pi 的工作階段名（`/name`）> `pi-<資料夾名>`；ASN 遠端改過名的例外，見下面「改名」。含斜線、控制字元會被清掉，限 60 字。名字重複時橋讓後者變成「名字-pid」。名單每 60 秒由橋重讀一次，改名或忙閒變化最慢約 1 分鐘出現。

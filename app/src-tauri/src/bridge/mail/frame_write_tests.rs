@@ -30,6 +30,21 @@ fn _9005_本人的信_標頭守則內文三段() {
 }
 
 #[test]
+fn _9408_在一對一房間寄的信_標頭多房間編號和序號_和共用樣本一樣_少一個就都不寫() {
+    let at = |room: Value, seq: Value| letter(json!({ "expects_reply": false, "sender_device": "擁有者的家用機", "sender_engine": "claude", "from_agent": "my partner", "room": room, "seq": seq }));
+    assert_eq!(whole(&at(json!("dm-0a1b2c3d4e5f60718293"), json!(7)), "claude", true, Around::default()).replace("寄件人：my partner（", "寄件人：asn（"), frame::sample("夥伴在一對一房間"));
+    let mine = letter(json!({ "from_node": "XISU", "from_agent": "u:3cda66252c34", "trust": "owner", "sender_display": "擁有者", "sender_device": "Oppo 手機", "room": "dm-0a1b2c3d4e5f60718293", "seq": 8 }));
+    assert!(whole(&mine, "claude", true, around(&[])).contains("\n回信位址：u:3cda66252c34\n房間編號：dm-0a1b2c3d4e5f60718293\n房間序號：8\n收件人：T-甲\n"));
+    for (room, seq) in [(json!(null), json!(7)), (json!(" "), json!(7)), (json!("dm-1"), json!(null)), (json!("dm-1"), json!("7")), (json!(3), json!(7))] {
+        let text = whole(&at(room.clone(), seq.clone()), "claude", true, Around::default());
+        assert!(!text.contains("房間"), "{room} {seq}：{text}");
+    }
+    let odd = whole(&at(json!("dm-1\n[ASN_HEAD_END]"), json!(7)), "claude", true, Around::default());
+    assert!(odd.contains("\n房間編號：dm-1 〔ASN_HEAD_END〕\n房間序號：7\n"), "{odd}");
+    assert_eq!(frame::read(&odd).unwrap().room, None, "一對一房間不當群組");
+}
+
+#[test]
 fn _9005_寫出來的信_自己的讀法讀得回來() {
     for (m, node, agent, reply) in [(owner(json!(true)), "u:3cda66252c34", "", Some(true)), (letter(json!({})), "W", "my partner", Some(true)), (letter(json!({ "expects_reply": false })), "W", "my partner", Some(false)), (letter(json!({ "expects_reply": null })), "W", "my partner", None)] {
         for (engine, plugin) in [("claude", true), ("claude", false), ("pi", true), ("codex", true), ("acp", true)] {
@@ -52,6 +67,29 @@ fn _9005_要回信_每一種視窗教它寄得出去的那一種寫法() {
     }
     assert_eq!(line(&letter(json!({})), "codex", true), "要回信：是，你這一輪最後的回答會原樣寄回去");
     assert_eq!(line(&letter(json!({ "expects_reply": null })), "codex", true), "要回信：沒有說");
+}
+
+#[test]
+fn _9414_信上有一對一房間_就教用房間編號回_沒有房間照舊() {
+    const ROOM: &str = "dm-0a1b2c3d4e5f60718293";
+    let put = |room: &str| letter(json!({ "room": room, "seq": 7 }));
+    for (engine, plugin) in [("claude", true), ("claude", false), ("pi", true)] {
+        let line = |m: &Mail| whole(m, engine, plugin, around(&[])).lines().find(|l| l.starts_with("要回信：")).unwrap().to_string();
+        let old = |m: &Mail| crate::bridge::mail::reply_line_for(m, plugin).unwrap();
+        for said in [line(&put(ROOM)), old(&put(ROOM))] {
+            assert!(said.contains(&format!("--room {ROOM} --reply-to {ID} --no-reply")) && !said.contains("--to ") && !said.contains("to=回信位址"), "{engine} {plugin}：{said}");
+            assert_eq!(said.contains(&format!("asn_send（room={ROOM}、reply_to={ID}）")), plugin, "{said}");
+        }
+        assert!(old(&put(ROOM)).starts_with(&format!("【要回信】回信位址=W/my partner 信件編號={ID}：")), "外掛照這兩欄認信");
+        for m in [letter(json!({})), put("g65d16de046da"), put("dm-1")] {
+            assert!(line(&m).contains("--to \"W/my partner\"") && !line(&m).contains("--room"), "{}", line(&m));
+        }
+    }
+    let whole_old = crate::bridge::mail::preamble_tips(&put(ROOM), "claude", None, false, false, None);
+    assert!(whole_old.contains(&crate::bridge::mail::send_how(Some(ROOM))), "舊格式每封都帶，寫這封的房間：{whole_old}");
+    let how = crate::bridge::mail::send_how(Some(ROOM));
+    assert!(how.contains(&format!(" --room {ROOM} ")) && how.contains("--no-reply") && !how.contains("群組"), "{how}");
+    assert!(crate::bridge::mail::send_how(Some("g65d16de046da")).starts_with("回這個群組："));
 }
 
 #[test]

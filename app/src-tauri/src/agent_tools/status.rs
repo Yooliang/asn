@@ -339,6 +339,17 @@ mod tests {
     }
 
     #[test]
+    fn _1918_從_npm_裝的都會去問有沒有新版_grok_問它自己() {
+        let ours: Vec<_> = crate::agent_tools::catalog::tools().iter().filter(|d| crate::agent_setup::npm_install::of(&d.id).is_some() && d.id != "grok").collect();
+        assert!(ours.iter().any(|d| d.id == "pi"));
+        for d in ours {
+            let f = fake(Ok("2.0.31"), Ok(codex_body("rust-v0.48.0")));
+            latest_for(&LatestCache::default(), &d.id, Instant::now(), false, &f);
+            assert!(!f.log.borrow().is_empty(), "{} 沒去問", d.id);
+        }
+    }
+
+    #[test]
     fn 網路失敗_逾時_亂字串都是查不到() {
         let t = Instant::now();
         for (why, claude, codex) in [

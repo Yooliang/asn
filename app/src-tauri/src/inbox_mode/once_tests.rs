@@ -80,6 +80,23 @@ async fn _9240_叫一次就把積著的信全部收完_名單回報一次_再叫
 }
 
 #[tokio::test]
+async fn _9240_額度用完_叫一次也會告訴等回信的人_下一次不再說() {
+    let d = tempfile::tempdir().unwrap();
+    let mut letter = said(1, "T");
+    (letter["expects_reply"], letter["created_at"]) = (json!(true), json!(crate::cli::iso(now_ms())));
+    let id = letter["id"].clone();
+    let b = mailbox(vec![letter], |_| None);
+    once(&b.fake, d.path()).await;
+    assert!(b.fake.of("bridge_notice").is_empty());
+    report::change(&inbox_dir(d.path()), |r| r.limited(false, None, now_ms())).unwrap();
+    for _ in 0..2 {
+        once(&b.fake, d.path()).await;
+    }
+    let told = b.fake.of("bridge_notice");
+    assert_eq!((told.len(), &told[0].json()["reply_to"]), (1, &id));
+}
+
+#[tokio::test]
 async fn _9240_帳本裡的信也收_做完的下一次叫起來才說() {
     let (d, w) = (tempfile::tempdir().unwrap(), World::start().on(&[(ME, "T-收件匣")]));
     once(&w.fake, d.path()).await;

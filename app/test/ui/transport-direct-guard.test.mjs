@@ -181,7 +181,7 @@ test('#3185 PR-D1 聊天窗上方功能列改拿 chatBar 窄介面：電腦指�
   assert.match(readUi('list/list.html'), /:agent-api="chatBarApi"/)
   assert.match(readUi('list/list.js'), /import \{ chatBarApi, doingApi, opDialogApi, phoneBarApi, piLocalApi \} from '\.\/ops-transport\.mjs'/)
   assert.doesNotMatch(readUi('chat/chat.js'), /import \{[^}]*\b(?:transport|mailTransport|desktopExtras)\b[^}]*\} from '[^']*core\/tauri\.mjs'/)
-  const want = ['subagentsQuery', 'partnerDoing', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'partnerRepo', 'partnerCommandsLocal', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault']
+  const want = ['subagentsQuery', 'partnerDoing', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'partnerRepo', 'partnerCommandsLocal', 'partnerUsageSince', 'partnerNote', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault']
   assert.deepEqual(DESKTOP_ONLY_METHODS.chatBar, want)
   assert.equal(transportsFor(capsDesktop).desktopOnly.chatBar, desktopExtras)
   const { chatBar } = transportsFor(capsAndroid).desktopOnly ?? {}

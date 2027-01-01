@@ -2,23 +2,23 @@ use super::*;
 
 const HOME_BOX: &str = "T-收發室";
 
-fn old_ones(h: &H) -> Vec<Value> {
+pub(super) fn old_ones(h: &H) -> Vec<Value> {
     h.fr.st.lock().unwrap().sent.clone()
 }
 
-fn posts(h: &H) -> Vec<Value> {
+pub(super) fn posts(h: &H) -> Vec<Value> {
     h.fr.st.lock().unwrap().dm.posts.clone()
 }
 
-fn asked(h: &H, action: &str) -> Vec<Value> {
+pub(super) fn asked(h: &H, action: &str) -> Vec<Value> {
     h.fr.st.lock().unwrap().dm.asked_rooms.iter().filter(|(a, _)| a == action).map(|(_, b)| b.clone()).collect()
 }
 
-fn refuse(h: &H, codes: &[(u16, &'static str)]) {
+pub(super) fn refuse(h: &H, codes: &[(u16, &'static str)]) {
     h.fr.st.lock().unwrap().dm.post_code = codes.to_vec();
 }
 
-async fn waiting(n: u32) -> H {
+pub(super) async fn waiting(n: u32) -> H {
     let mut h = harness(&TWO).await;
     h.fr.pair(&[(HER, "T-乙")]);
     h.core.pull("startup", T0 + 1).await;
@@ -28,7 +28,7 @@ async fn waiting(n: u32) -> H {
     h
 }
 
-async fn say(h: &mut H, text: &str, now: u64) {
+pub(super) async fn say(h: &mut H, text: &str, now: u64) {
     h.core.on_worker_line(res(&reply_block("T-乙", text)), now).await;
 }
 
@@ -221,4 +221,47 @@ async fn _9413_收發室自己說的話_系統通知寄不出去時照舊寄_不
     h.core.tick(T0 + 180_000).await;
     let old = old_ones(&h);
     assert_eq!((old.len(), &old[0]["from_agent"], posts(&h).len(), asked(&h, "room_post").len()), (1, &json!(HOME_BOX), 0, 0));
+}
+
+fn unplug(h: &H) {
+    for (i, (name, status)) in TWO.iter().enumerate() {
+        let pid = 5000 + i as u32;
+        std::fs::write(h.sessions.path().join(format!("{pid}.json")), json!({ "pid": pid, "sessionId": format!("no-mod-{pid}"), "name": name, "cwd": "D:\\x", "status": status, "kind": "interactive", "entrypoint": "cli", "updatedAt": 100 }).to_string()).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn _9414_久沒回的提醒_信上有房間就教用房間回_橋重開過也一樣() {
+    for (reopened, plugin) in [(false, true), (true, true), (false, false)] {
+        let mut h = waiting(4).await;
+        if reopened {
+            h.core.forget_letter_seats_for_test();
+        }
+        if !plugin {
+            unplug(&h);
+            h.core.refresh_roster(T0 + 4).await;
+        }
+        h.core.tick(T0 + 302_000).await;
+        let said = h.said();
+        let line = said.iter().flat_map(|t| t.lines()).find(|l| l.starts_with("（收發室提醒）")).unwrap_or_else(|| panic!("沒有提醒：{said:?}"));
+        assert!(line.contains(&crate::bridge::mail::reply_room_cmd(ROOM, &uid(4))) && !line.contains("--to "), "{line}");
+        assert_eq!(line.contains(&format!("asn_send（room={ROOM}、reply_to={}）", uid(4))), plugin, "{line}");
+    }
+}
+
+#[tokio::test]
+async fn _9414_沒載入外掛的視窗_守則不寫死哪一間_每封要回信的才寫那一間() {
+    let mut h = harness(&TWO).await;
+    unplug(&h);
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.refresh_roster(T0).await;
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    let said = h.said();
+    let text = said.iter().find(|t| t.contains(&uid(1))).unwrap_or_else(|| panic!("沒有轉交：{said:?}"));
+    let rules = text.split("[ASN_RULES]").nth(1).and_then(|t| t.split("[ASN_RULES_END]").next()).unwrap_or_else(|| panic!("沒有守則：{text}"));
+    let how = rules.lines().find(|l| l.starts_with("寄信：")).unwrap_or_else(|| panic!("沒有寄信指令：{rules}"));
+    assert!(how.contains("--room <信上的房間編號>") && how.contains("--to <回信位址>") && !rules.contains("dm-"), "守則隔很久才帶一次，寫死一間會寄錯人：{how}");
+    assert!(text.lines().any(|l| l.starts_with("要回信：") && l.contains(&crate::bridge::mail::reply_room_cmd(ROOM, &uid(1)))), "{text}");
 }

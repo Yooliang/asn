@@ -1,0 +1,8 @@
+{
+  "reason": "#2040 夥伴選單在「詳情」後面多一項「固定提醒」：手機「⋯」選單因此多一列、整份變高，其他列的順序和樣子不變。",
+  "scenarios": [
+    "list-390-chat-ops-aero",
+    "list-390-chat-ops-line",
+    "list-390-chat-ops-modern"
+  ]
+}

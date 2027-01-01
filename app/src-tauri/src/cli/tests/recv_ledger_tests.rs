@@ -44,7 +44,11 @@ fn _5162_recv_開關關著_問的事照舊_不建帳本() {
 #[test]
 fn _5162_recv_開關打開_印的那一行和舊路逐字相同_只收自己的_收完放掉寫的鎖() {
     let old = World::start();
-    old.loose.lock().unwrap().extend([said(1, "T-視窗甲"), said(3, "T-視窗甲")]);
+    old.loose.lock().unwrap().extend([1, 3].map(|n| {
+        let mut l = said(n, "T-視窗甲");
+        (l["room"], l["seq"]) = (json!(PAIR), json!(n));
+        l
+    }));
     let before = fx(&old.fake.url(), Some("T-視窗甲"));
     let w = World::start().on(&BOTH);
     [(ME, 1), (HER, 2), (ME, 3)].iter().for_each(|(seat, n)| w.say(seat, *n));
@@ -52,6 +56,8 @@ fn _5162_recv_開關打開_印的那一行和舊路逐字相同_只收自己的_
     let (_, was, _) = go(&before.env, &["recv", "--once"], "");
     let (c, now, err) = go(&f.env, &["recv", "--once"], "");
     assert_eq!((c, now.as_str()), (0, was.as_str()), "{err}");
+    let places: Vec<serde_json::Value> = now.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()).map(|m| json!([m["room"], m["seq"]])).collect();
+    assert_eq!(places, [json!([PAIR, 1]), json!([PAIR, 3])], "#9408 印得出房間編號和序號");
     assert_eq!((w.seat(ME).done, w.seat(HER).done, w.seat(HER).delivered), (vec![1, 2, 3], vec![1], 3), "別人的信只算送達");
     assert!(w.fake.of("ack").is_empty(), "照帳本回報，不走舊的確認");
     let notes: Vec<_> = events(&f.env.person_home("ledger"), PAIR).iter().map(|e| json!([e[0], e[1]])).collect();
@@ -186,6 +192,28 @@ fn _1917_帳本裡的信帶著提示_recv_和_inbox_都另外放_內文只有對
 }
 
 #[test]
+fn _9408_inbox_一對一的信帶房間編號和序號_不當成群組() {
+    let w = World::start().on(&[(ME, "T-視窗甲")]);
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    let dir = crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"));
+    crate::inbox_mode::ensure_dir(&dir).unwrap();
+    let mut stored = said(9, "T-視窗甲");
+    (stored["room"], stored["seq"]) = (json!(PAIR), json!(5));
+    for l in [stored, said(8, "T-視窗甲")] {
+        crate::private_fs::append_line_durable(&dir.join("inbox.jsonl"), &crate::inbox_mode::record_of(&l, "x").to_string()).unwrap();
+    }
+    written(&Ledger::at(&f.env.person_home("ledger")).writer().unwrap(), 2..=2);
+    let (_, out, _) = go(&f.env, &["inbox", "--json"], "");
+    let rows: Vec<serde_json::Value> = out.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()).map(|m| json!([m["body"], m.get("room"), m.get("seq"), m.get("room_name")])).collect();
+    assert_eq!(rows, [json!(["第2封", PAIR, 2, null]), json!(["第8封", null, null, null]), json!(["第9封", PAIR, 5, null])]);
+    let replies: Vec<String> = out.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()["reply_cmd"].as_str().unwrap().split_once(" send ").unwrap().1.to_string()).collect();
+    assert_eq!(replies, [2, 8, 9].map(|n| format!("--to W/W-政策 --reply-to {} --no-reply --body \"內文\"", letter_id(n))), "一對一的信有房間編號，回信指令還是照一對一的寫法");
+    let (_, out, _) = go(&f.env, &["inbox"], "");
+    assert!(out.contains(&format!(" from=W/W-政策 (要回信) room={PAIR} seq=2\n")) && out.contains(&format!(" (要回信) room={PAIR} seq=5\n")) && out.contains(" (要回信)\n"), "{out}");
+    assert!(!out.contains("群組"), "{out}");
+}
+
+#[test]
 fn _9499_收件匣印出來的提示_叫他自己用指令回信_不說會自動寄回() {
     let w = World::start().on(&BOTH);
     w.say(HER, 2);
@@ -196,6 +224,77 @@ fn _9499_收件匣印出來的提示_叫他自己用指令回信_不說會自動
     let (_, text, _) = go(&f.env, &["inbox"], "");
     assert!(text.contains("第2封") && text.contains("沒有人替你把回答寄回去") && text.contains(&format!("--reply-to {} --no-reply", letter_id(2))), "{text}");
     assert!(!text.contains("原樣寄回") && !text.contains("[ASN_ASK]"), "{text}");
+}
+
+fn hosted(f: &Fx, state: &str) {
+    let dir = crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"));
+    crate::inbox_mode::ensure_dir(&dir).unwrap();
+    std::fs::write(dir.join(crate::inbox_mode::host_state::HOST_FILE), state).unwrap();
+}
+
+fn says_reply_yourself(row: &serde_json::Value, n: u64) -> bool {
+    let tips = row["tips"].as_str().unwrap();
+    let own = tips.contains("沒有人替你把回答寄回去") && !tips.contains("原樣寄回");
+    let asked = row["reply_cmd"].as_str().is_some_and(|c| c.contains(" send --to ") && c.contains(&format!("--reply-to {} --no-reply", letter_id(n))));
+    assert_eq!(own, asked, "{row}");
+    assert!(own || tips.contains("原樣寄回") && row["reply_cmd"].is_null(), "{row}");
+    own
+}
+
+#[test]
+fn _9500_收件匣模式的電腦_recv_和_ledger_的提示叫他自己回信_換回一般模式就照原本的() {
+    let w = World::start().on(&[(ME, "T-視窗甲")]);
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    for (n, state, own) in [(1, None, false), (2, Some("0 ok 0 once pid=1"), true), (3, Some("0 ok 0 pid=1"), false)] {
+        w.say(ME, n);
+        w.dm.lock().unwrap().rooms.get_mut(PAIR).unwrap().letters.last_mut().unwrap()["tips"] = json!({ "v": crate::bridge::mail::tips::now_v(), "at": "2026-12-24T00:00:00Z", "vendor": "auto", "acts": [], "status": [] });
+        if let Some(state) = state {
+            hosted(&f, state);
+        }
+        let (got, _) = recv(&f, &["--once"]);
+        assert_eq!((bodies(&got).len(), says_reply_yourself(&got[0], n)), (1, own), "{state:?}");
+        let (c, out, err) = go(&f.env, &["ledger", "read", "--room", PAIR, "--from", &n.to_string(), "--to", &n.to_string()], "");
+        assert_eq!((c, says_reply_yourself(&serde_json::from_str(out.trim()).unwrap(), n)), (0, own), "{state:?} {err}");
+    }
+}
+
+#[test]
+fn _9500_ledger_讀群組_回信指令寄回那個群組_不當成一對一() {
+    let f = fx("http://127.0.0.1:9", Some("T-視窗甲"));
+    hosted(&f, "0 ok 0 once pid=1");
+    let w = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
+    let book = json!({ "room": "g1" });
+    let ok = |v: serde_json::Value| assert_eq!(v["ok"], true, "{v}");
+    ok(ledger_sync(&w, &book, &json!({ "kind": "group", "members": [{ "id": ME, "visible_from_seq": 0 }] }), 1));
+    let said = json!({ "seq": 1, "at": "2026-12-24T00:00:00Z", "from": "n:W/W-政策", "from_name": "政策", "trust": "member", "body": "群組第1則", "for_me": true });
+    ok(ledger_accept(&w, &book, &json!({ "views": { ME: [said] }, "since": 0, "seen_from": 0, "last_seq": 1, "full": false })));
+    let (c, out, err) = go(&f.env, &["ledger", "read", "--room", "g1", "--from", "1", "--to", "1"], "");
+    assert_eq!(c, 0, "{err}");
+    let row: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+    assert!(row["reply_cmd"].as_str().is_some_and(|cmd| cmd.contains(" send --room g1 ") && !cmd.contains("--to")), "{row}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn _9500_收信的程式正在跑_是收件匣那種才算_別的程式接手了就不算() {
+    use {crate::nowin::NoWindow, std::os::unix::process::CommandExt};
+    let w = World::start().on(&[(ME, "T-視窗甲")]);
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    written(&Ledger::at(&f.env.person_home("ledger")).writer().unwrap(), 1..=1);
+    let exe = f.home.join("asn-bridge");
+    std::os::unix::fs::symlink("/bin/sleep", &exe).unwrap();
+    let mut child = std::process::Command::new(&exe).arg0("sleep").arg("60").no_window().spawn().unwrap();
+    std::fs::create_dir_all(f.work()).unwrap();
+    std::fs::write(crate::bridge::lock::pid_file(&f.work()), child.id().to_string()).unwrap();
+    let asked = |state: String| {
+        hosted(&f, &state);
+        let (_, out, _) = go(&f.env, &["ledger", "read", "--room", PAIR, "--from", "1", "--to", "1"], "");
+        serde_json::from_str::<serde_json::Value>(out.trim()).unwrap()["reply_cmd"].is_string()
+    };
+    let got = [format!("0 ok 0 pid={}", child.id()), "0 ok 0 pid=1".into(), "0 ok 0 once pid=1".into(), "0 ok 0".into()].map(asked);
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_eq!(got, [true, false, false, false]);
 }
 
 const AI: &str = "p:p_00000000000000000001";
