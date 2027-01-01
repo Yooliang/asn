@@ -172,7 +172,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn in_partner_ops(rel: &str) -> bool {
-        let moved = || include_str!("partner_ops.rs").lines().filter_map(|l| l.trim().strip_prefix("#[path = \"../")?.strip_suffix("\"]"));
+        let moved = || include_str!("partner_ops.rs").lines().filter_map(|l| Some(l.trim().strip_prefix("#[path = \"")?.strip_suffix("\"]")?.trim_start_matches(['.', '/'])));
         rel == "bridge/partner_ops.rs" || rel.starts_with("bridge/partner_ops/") || moved().any(|m| m == rel)
     }
 
