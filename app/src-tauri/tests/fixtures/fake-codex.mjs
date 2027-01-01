@@ -135,7 +135,7 @@ if (argv[0] === '--version') {
       }
       case 'thread/name/set': {
         const t = find(m.params.threadId); if (!t) return error(m.id, 'unknown thread')
-        if (st.nameFails) return error(m.id, 'name refused')
+        if (st.nameFails || (st.clearFails && m.params.name === '')) return error(m.id, 'name refused')
         t.name = m.params.name; save(st)
         if (HOME) fs.appendFileSync(path.join(HOME, 'session_index.jsonl'), JSON.stringify({ id: t.id, thread_name: t.name, updated_at: new Date().toISOString() }) + '\n')
         return reply(m.id, {})

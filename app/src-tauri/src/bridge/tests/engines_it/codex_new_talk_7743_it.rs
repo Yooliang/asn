@@ -74,11 +74,16 @@ async fn _7743_視窗裡開新對話_講過話以後_名字和夥伴編號跟著
     assert_eq!((cx.queues()[0]["argv"][2].as_str(), h.fr.sent()[0]["body"].as_str()), (Some(new.as_str()), Some("新的那段回的")));
 
     let named = |cx: &Cx| cx.calls().iter().filter(|c| c["method"] == "thread/name/set").count();
-    assert_eq!(named(&cx), 1);
+    assert_eq!(named(&cx), 2, "新段套上名字，舊段同名清掉");
+    let cleared: Vec<Value> = cx.calls().into_iter().filter(|c| c["method"] == "thread/name/set" && c["params"]["name"] == "").collect();
+    assert_eq!(cleared.len(), 1);
+    assert_eq!(cleared[0]["params"]["threadId"], old, "清的是舊段，不是新段");
     let index = cx.dir.join("codex-home/session_index.jsonl");
+    let last_old = std::fs::read_to_string(&index).unwrap().lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|j| j["id"] == old).last().unwrap();
+    assert_eq!(last_old["thread_name"], "", "舊段在名字索引裡不再掛著同名");
     std::fs::write(&index, std::fs::read_to_string(&index).unwrap() + &json!({"id": new, "thread_name": "本人改的", "updated_at": "x"}).to_string() + "\n").unwrap();
     let seen = again(&mut h).await;
-    assert_eq!((seen.len(), seen[0]["name"].as_str(), named(&cx)), (1, Some("本人改的"), 1), "移過一次就不再動名字");
+    assert_eq!((seen.len(), seen[0]["name"].as_str(), named(&cx)), (1, Some("本人改的"), 2), "移過一次就不再動名字");
     assert_eq!(partner_of(&h, &new), Some(me));
 }
 
@@ -226,6 +231,32 @@ async fn _7743_名字改不成時先留在原本那段_不會出現兩位() {
     let seen = again(&mut h).await;
     assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some("小寇")));
     assert!(partner_of(&h, &old).is_some() && partner_of(&h, &new).is_none());
+    assert!(cx.calls().iter().all(|c| c["params"]["name"] != ""), "名字還沒跟過去之前，不清舊段");
+}
+
+#[tokio::test]
+async fn _7743_清舊段名字失敗_人留在新段_下一輪再清() {
+    let d = tempfile::tempdir().unwrap();
+    let t = ms();
+    let (old, new) = (thread_id(t - 9_000, 24), thread_id(t - 3_000, 25));
+    let cx = codex_fx(d.path(), vec![talk(&old, json!("小寇"))], &[], true, false, &REPLY);
+    let _a = hold(&cx, &old, t - 8_000);
+    let mut h = codex_eh(&cx, &[]).await;
+    let me = partner_of(&h, &old).expect("本來就認得");
+    let _b = hold(&cx, &new, t - 3_000);
+    speak(&cx, &new, json!("第一句話"));
+    cx.set_state(|s| s["clearFails"] = json!(true));
+    let seen = again(&mut h).await;
+    assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some("小寇")));
+    assert_eq!((partner_of(&h, &new), partner_of(&h, &old)), (Some(me.clone()), None), "清名失敗不退回舊段");
+    cx.set_state(|s| s["clearFails"] = json!(false));
+    let seen = again(&mut h).await;
+    assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some("小寇")));
+    assert_eq!(partner_of(&h, &new), Some(me));
+    let cleared = cx.calls().iter().filter(|c| c["method"] == "thread/name/set" && c["params"]["name"] == "").count();
+    assert_eq!(cleared, 2, "失敗那次加成功那次，之後不再清");
+    again(&mut h).await;
+    assert_eq!(cx.calls().iter().filter(|c| c["method"] == "thread/name/set" && c["params"]["name"] == "").count(), 2);
 }
 
 #[tokio::test]

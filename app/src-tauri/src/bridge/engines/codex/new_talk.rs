@@ -155,7 +155,7 @@ impl Inner {
             if let Some((b, label)) = from {
                 let own_name = last_label(&self.home, &now.id).is_some_and(|l| !named_by_codex(&l, &first_words));
                 if !own_name && !every_label_of(&self.home, &now.id).contains(&label) {
-                    if let Err(e) = self.request("thread/name/set", json!({ "threadId": now.id, "name": label })).await {
+                    if let Err(e) = self.request("thread/name/set", json!({ "threadId": now.id, "name": label.clone() })).await {
                         self.once(&format!("follow-{}", now.id), format!("codex: window moved to new conversation {} but the name could not follow, mail still goes to {}: {e}", now.id, b.id));
                         let gone = gone.as_ref() == Some(&b.id);
                         self.sit(pid, b.clone(), gone);
@@ -167,11 +167,27 @@ impl Inner {
                         continue;
                     }
                     self.ctx.log(format!("codex: window moved to a new conversation, following: {} -> {}", b.id, now.id));
-                    out.labels.push((now.id.clone(), label));
+                    out.labels.push((now.id.clone(), label.clone()));
                 }
                 let first = self.warned.lock().unwrap().insert(format!("moved-{}-{}", b.id, now.id));
                 if let (true, Ok(from), Ok(to)) = (first, b.id.parse(), now.id.parse()) {
                     MOVED.lock().unwrap_or_else(|e| e.into_inner()).push((from, to));
+                }
+                let carried = last_label(&self.home, &now.id).as_deref() == Some(label.as_str());
+                let still_named = last_label(&self.home, &b.id).as_deref() == Some(label.as_str());
+                let key = format!("cleared-{}-{}", b.id, now.id);
+                let (done, tries) = {
+                    let warned = self.warned.lock().unwrap();
+                    (warned.contains(&key), (1..=3).filter(|n| warned.contains(&format!("{key}-try{n}"))).count())
+                };
+                if carried && still_named && !done && tries < 3 {
+                    self.warned.lock().unwrap().insert(format!("{key}-try{}", tries + 1));
+                    match self.request("thread/name/set", json!({ "threadId": b.id, "name": "" })).await {
+                        Ok(_) => {
+                            self.warned.lock().unwrap().insert(key);
+                        }
+                        Err(e) => self.once(&format!("{key}-failed"), format!("codex: name followed to {} but the old conversation {} still carries it: {e}", now.id, b.id)),
+                    }
                 }
             }
             out.behind.extend(spoken.into_iter().map(|t| t.id));
