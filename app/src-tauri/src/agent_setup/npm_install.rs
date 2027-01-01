@@ -1,3 +1,4 @@
+use super::kept;
 use super::net::{Fetch, RealFetch, RedirectFetch};
 use super::proc::{run_capture_with, CaptureOpts};
 use super::verified_install::{discard, hash_open_file, open_locked, remove_with_retry, version_in_output, write_record, HashAlgo, InstallBusy, Record};
@@ -81,9 +82,9 @@ pub fn ready() -> bool {
 pub fn install_here(label: &str, binary: &str, npm: &'static NpmTool) -> Result<String, Fail> {
     let _busy = InstallBusy::take().map_err(|e| Fail::new(e.clone(), e))?;
     let tool = Tool { label, binary, npm };
-    let home = crate::identity::relay_home().join("setup");
+    let home = kept::here();
     let (r, rec) = with_record(&tool, |rec| match Here::find() {
-        Some(here) => install(&tool, &Net, &here, &home.join("downloads"), rec),
+        Some(here) => install(&tool, &Net, &here, &home, rec),
         None => Err(Fail::new(text(LANG, "npm.no_node", &[("app", label)]), "node or npm not found")),
     });
     write_record(&home, &rec);
@@ -98,7 +99,7 @@ pub fn with_record(t: &Tool, run: impl FnOnce(&mut Record) -> Result<String, Fai
     (r, rec)
 }
 
-pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, work: &Path, rec: &mut Record) -> Result<String, Fail> {
+pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, home: &Path, rec: &mut Record) -> Result<String, Fail> {
     let release = signed::latest(fetch, t.npm.package)?;
     let version = release.version.as_str();
     rec.version = Some(version.into());
@@ -108,8 +109,13 @@ pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, work: &Path, rec: &
     if let Some(now) = newer_already(m, &exe, version) {
         return Err(Fail::new(text(LANG, "install.already_newer", &[("now", &now), ("offered", version)]), format!("{} is {now}, npm has {version}", exe.display())));
     }
-    let (file, guard) = checked_file(t, fetch, &release, work, rec)?;
-    finish(t, fetch, m, &exe, version, file, guard)
+    let (file, guard) = checked_file(t, fetch, &release, &home.join("downloads"), rec)?;
+    let done = finish(t, fetch, m, &exe, version, file, guard)?;
+    let dir = t.npm.package.split('/').fold(modules_of(&exe), |p, s| p.join(s));
+    if let Err(e) = kept::keep(home, t.npm.tool, &exe, Some(&dir)) {
+        elog!("[ASN] could not note which {} was installed, so a phone cannot sign it in: {e}", t.label);
+    }
+    Ok(done)
 }
 
 fn modules_of(exe: &Path) -> PathBuf {
