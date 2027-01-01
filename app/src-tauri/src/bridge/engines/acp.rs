@@ -1,16 +1,18 @@
+mod hand;
 mod options;
 mod roster;
+mod thinking;
 use options::{ModelOption, Reopen};
-use super::acp_approvals::{parse_mail_text, Approvals};
+use super::acp_approvals::Approvals;
 use super::acp_admin::{holding, keyed, names_clash, Slot};
 use super::acp_aside::Aside;
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
+use super::acp_effort::Thinking;
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
-use super::acp_worker::{Compacted, ContextRead, Denied, Driver, DriverArgs, Guard, Job, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
+use super::acp_worker::{Compacted, ContextRead, Denied, Driver, DriverArgs, Guard, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
 use super::rpc::RpcError;
 use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent, KeylessList};
-use crate::bridge::mail::{head_reply, wants_reply};
 use crate::bridge::roster::{usage_pct, Window};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
@@ -100,6 +102,9 @@ impl Driver for AcpDriver {
     }
     fn current_model(&self) -> Option<String> {
         self.sh.models.lock().unwrap().1.clone()
+    }
+    fn thinking(&self) -> Option<&dyn Thinking> {
+        Some(self)
     }
     fn context_read(&self) -> ContextRead {
         let sid = self.session_id();
@@ -572,24 +577,6 @@ fn make_worker_with(ctx: &EngineCtx, approvals: &Arc<Approvals>, make_driver: &M
         work_dir: ctx.work_dir.clone(),
         real_home: ctx.home.clone(),
     })
-}
-
-impl AcpEngine {
-    fn hand(&self, w: &WorkerHandle, id: &str, to: &str, text: &str) {
-        let (node, agent, body) = parse_mail_text(text);
-        let answered = w.cfg().key().map(|k| self.approvals.handle_reply(&k, &node, &agent, &body)).filter(|r| r.handled);
-        if let Some(r) = answered {
-            let _ = self.ctx.events.send(EngineEvent::Sent(id.to_string()));
-            if let Some(note) = r.note {
-                let _ = self.ctx.events.send(EngineEvent::Reply { from: to.to_string(), text: note, mail_id: Some(id.to_string()) });
-            }
-            let _ = self.ctx.events.send(EngineEvent::Replied(id.to_string()));
-            return;
-        }
-        let no_reply = !wants_reply(head_reply(text), &body) || crate::notice_name::is_system_notice_name(&agent);
-        let room = crate::bridge::rooms::is_room_text(text);
-        w.enqueue(Job { id: id.to_string(), text: text.to_string(), sender_node: node, sender_agent: agent, no_reply, room });
-    }
 }
 
 impl Engine for AcpEngine {

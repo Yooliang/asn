@@ -27,6 +27,9 @@ impl ByShown {
     pub fn set_model(&self, shown: &str, model: &str) -> Result<Value, String> {
         self.0.set_model(&self.key(shown), model)
     }
+    pub fn set_effort(&self, shown: &str, level: &str) -> Result<Value, String> {
+        self.0.set_effort(&self.key(shown), level)
+    }
     pub fn remove(&self, shown: &str) -> Result<Value, String> {
         self.0.remove(&self.key(shown))
     }
