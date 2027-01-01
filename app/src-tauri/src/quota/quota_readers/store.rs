@@ -13,7 +13,6 @@ pub enum Failure {
 /// 失敗的是哪個來源：決定畫面上寫給使用者看的那句話（#1184）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Source<'a> {
-    Grok,
     Gemini,
     MiniMax,
     /// Claude 額外帳號，帶資料夾名
@@ -33,12 +32,18 @@ impl Failure {
     /// 畫面上不出現 token、路徑、HTTP 狀態碼以外的細節；細節只進 log（用 `text`）。
     pub fn user_text(&self, who: Source) -> String {
         match (self, who) {
-            (Failure::Auth, Source::Grok) => "Grok 登入已過期，請在這台開一次 Grok 或重新登入".into(),
             (Failure::Auth, Source::Gemini) => "Gemini 登入已過期，請在這台開一次 agy 或重新登入".into(),
             (Failure::Auth, Source::MiniMax) => "MiniMax 登入已過期，請重新輸入 key".into(),
             (Failure::Auth, Source::ClaudeExtra(name)) => format!("Claude（{name}）登入已過期，請重新登入這個帳號"),
             (Failure::Other(s), Source::ClaudeExtra(name)) => format!("Claude（{name}）：{}", plain_other(s)),
             (Failure::Other(s), _) => plain_other(s),
+        }
+    }
+
+    pub fn shown(&self, sign_in_again: String) -> String {
+        match self {
+            Failure::Auth => sign_in_again,
+            Failure::Other(s) => plain_other(s),
         }
     }
 }
@@ -52,7 +57,7 @@ pub(super) fn plain_other(s: &str) -> String {
     }
 }
 
-/// 一個來源的下次讀取時間。`mark` 是憑證的記號（Grok 用 auth.json 的修改時間）：被拒後記號變了才再試。
+/// 一個來源的下次讀取時間。`mark` 是憑證的記號：被拒後記號變了才再試。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Gate {
     pub(super) next_at: i64,
@@ -84,7 +89,7 @@ impl Gate {
 // ---------- 讀到的數字（只在記憶體，重開就沒了，下一輪再讀） ----------
 #[derive(Debug, Clone, Default)]
 pub struct Store {
-    pub(super) grok: HashMap<String, (Vec<Value>, i64)>,
+    pub(super) read: HashMap<&'static str, HashMap<String, (Vec<Value>, i64)>>,
     pub(super) minimax: HashMap<String, (Vec<Value>, i64)>,
     pub(super) extra_claude: HashMap<String, (Vec<Value>, i64)>,
 }
@@ -108,8 +113,8 @@ pub(super) fn store<R>(f: impl FnOnce(&mut Store) -> R) -> R {
 }
 
 impl Store {
-    pub fn grok_windows(&self, now_ms: i64) -> HashMap<String, Vec<Value>> {
-        self.grok.iter().filter(|(_, (w, at))| !w.is_empty() && now_ms - at < KEEP_MS).map(|(e, (w, _))| (e.clone(), w.clone())).collect()
+    pub fn windows(&self, vendor: &str, now_ms: i64) -> HashMap<String, Vec<Value>> {
+        self.read.get(vendor).into_iter().flatten().filter(|(_, (w, at))| !w.is_empty() && now_ms - at < KEEP_MS).map(|(e, (w, _))| (e.clone(), w.clone())).collect()
     }
     pub fn minimax_rows(&self, now_ms: i64) -> Vec<Value> {
         let mut emails: Vec<&String> = self.minimax.keys().collect();
@@ -129,8 +134,10 @@ impl Store {
     }
     /// 設定關掉的來源，數字立刻不送
     pub fn retain(&mut self, s: &Settings) {
-        if !s.grok_usage {
-            self.grok.clear();
+        for source in SOURCES {
+            if let Some(read) = self.read.get_mut(source.vendor()) {
+                read.retain(|email, _| source.keeps(s, email));
+            }
         }
         self.minimax.retain(|e, _| s.minimax.contains(e));
         if !s.extra_claude_usage {
@@ -141,7 +148,7 @@ impl Store {
 
 /// 給回報用：現在可以送的 Grok 窗（email → 窗）與 MiniMax 列
 pub fn report_extras(now_ms: i64) -> ReaderExtras {
-    store(|s| ReaderExtras { grok: s.grok_windows(now_ms), minimax: s.minimax_rows(now_ms), extra_claude: s.extra_claude_windows(now_ms) })
+    store(|s| ReaderExtras { grok: s.windows("grok", now_ms), minimax: s.minimax_rows(now_ms), extra_claude: s.extra_claude_windows(now_ms) })
 }
 
 /// 這一輪回報要帶的東西

@@ -36,7 +36,7 @@ async fn all_off_touches_nothing() {
     let mut gates = Gates::default();
     let lines = Mutex::new(vec![]);
     tick(d.path(), d.path(), &mut gates, &AgyEnv::default(), NOW, None, &|l| lines.lock().unwrap().push(l)).await;
-    assert_eq!(gates.grok, Gate::default());
+    assert_eq!(gates.seats.len(), 0);
     assert_eq!(gates.agy, Gate::default());
     assert!(lines.lock().unwrap().is_empty());
     assert_eq!(std::fs::read_dir(d.path().join(".asn")).unwrap().count(), 1, "全關時不建立任何檔案");
@@ -60,33 +60,6 @@ async fn timeout_kills_whole_tree() {
     let before = std::fs::metadata(&beat).unwrap().len();
     tokio::time::sleep(std::time::Duration::from_secs(4)).await;
     assert_eq!(std::fs::metadata(&beat).unwrap().len(), before, "內層還在跑＝只收了外層");
-}
-
-#[test]
-fn grok_login_takes_newest_and_needs_key() {
-    let two = br#"{"a":{"email":"Old@x.test","key":"k-old","create_time":"2026-01-01"},"b":{"email":"new@x.test","key":"k-new","create_time":"2026-06-01"}}"#;
-    assert_eq!(grok_login(two), Some(("new@x.test".into(), "k-new".into())));
-    assert_eq!(grok_login(br#"{"a":{"email":"a@x.test"}}"#), None);
-    assert_eq!(grok_login(br#"{"a":{"email":"a@x.test","key":""}}"#), None);
-    assert_eq!(grok_login(b"nope"), None);
-}
-
-#[test]
-fn grok_used_becomes_left() {
-    let w = parse_grok(&json!({"config": {"creditUsagePercent": 53, "currentPeriod": {"end": "2026-11-08T00:15:00.000Z"}}}), NOW);
-    assert_eq!(w.len(), 1);
-    assert_eq!((w[0]["name"].as_str(), w[0]["left_pct"].as_u64()), (Some("weekly"), Some(47)));
-    assert_eq!(w[0]["resets_at"], "2026-11-08T00:15:00Z");
-    assert_eq!(w[0]["read_at"], iso_secs(NOW));
-}
-
-#[test]
-fn grok_missing_value_is_not_zero() {
-    for v in [json!({"config": {"creditUsagePercent": null}}), json!({"config": {}}), json!({}), json!({"config": {"creditUsagePercent": "53"}}), json!({"config": {"creditUsagePercent": 130}})] {
-        assert!(parse_grok(&v, NOW).is_empty(), "{v}");
-    }
-    let no_end = parse_grok(&json!({"config": {"creditUsagePercent": 10, "currentPeriod": {"end": "壞"}}}), NOW);
-    assert_eq!(no_end[0]["resets_at"], Value::Null, "重置時間壞掉不猜");
 }
 
 fn minimax_ok() -> Value {
@@ -193,7 +166,7 @@ fn failure_text_has_no_response_content() {
 fn with_windows() -> Store {
     let w = vec![json!({"name": "weekly", "left_pct": 40})];
     let mut s = Store::default();
-    s.grok.insert("g@x.test".into(), (w.clone(), NOW));
+    s.read.entry("grok").or_default().insert("g@x.test".into(), (w.clone(), NOW));
     s.minimax.insert("m@x.test".into(), (w, NOW));
     s
 }
@@ -201,9 +174,9 @@ fn with_windows() -> Store {
 #[test]
 fn store_drops_old_and_empty() {
     let s = with_windows();
-    assert_eq!(s.grok_windows(NOW).len(), 1);
+    assert_eq!(s.windows("grok", NOW).len(), 1);
     assert_eq!(s.minimax_rows(NOW)[0]["vendor"], "minimax");
-    assert!(s.grok_windows(NOW + KEEP_MS).is_empty(), "放太久不送");
+    assert!(s.windows("grok", NOW + KEEP_MS).is_empty(), "放太久不送");
     assert!(s.minimax_rows(NOW + KEEP_MS).is_empty());
     let mut empty = Store::default();
     empty.minimax.insert("m@x.test".into(), (vec![], NOW));
@@ -214,7 +187,7 @@ fn store_drops_old_and_empty() {
 fn store_turned_off_stops_immediately() {
     let mut s = with_windows();
     s.retain(&Settings { grok_usage: false, ..Default::default() });
-    assert!(s.grok_windows(NOW).is_empty() && s.minimax_rows(NOW).is_empty());
+    assert!(s.windows("grok", NOW).is_empty() && s.minimax_rows(NOW).is_empty());
 }
 
 #[test]
@@ -226,7 +199,7 @@ fn report_rows_unchanged_when_nothing_read() {
 #[test]
 fn report_grok_windows_go_to_matching_row() {
     let a = vec![json!({"accounts": [{"vendor": "grok", "email": "g@x.test"}, {"vendor": "grok", "email": "h@x.test"}, {"vendor": "claude", "email": "g@x.test"}]})];
-    let got = with_reader_rows(a, &ReaderExtras { grok: with_windows().grok_windows(NOW), ..Default::default() });
+    let got = with_reader_rows(a, &ReaderExtras { grok: with_windows().windows("grok", NOW), ..Default::default() });
     assert_eq!(got.len(), 1, "只有 Grok 窗不多一份：舊後台本來就丟掉");
     let rows = got[0]["accounts"].as_array().unwrap();
     assert!(rows[0].get("windows").is_some());
@@ -399,11 +372,10 @@ fn extra_claude_default_on_refresh_off_in_view() {
 #[test]
 fn 登入失效時畫面文字各家一句_不含細節_log_文字不變() {
     let a = Failure::Auth;
-    assert_eq!(a.user_text(Source::Grok), "Grok 登入已過期，請在這台開一次 Grok 或重新登入");
     assert_eq!(a.user_text(Source::Gemini), "Gemini 登入已過期，請在這台開一次 agy 或重新登入");
     assert_eq!(a.user_text(Source::MiniMax), "MiniMax 登入已過期，請重新輸入 key");
     assert_eq!(a.user_text(Source::ClaudeExtra("工作")), "Claude（工作）登入已過期，請重新登入這個帳號");
-    for who in [Source::Grok, Source::Gemini, Source::MiniMax, Source::ClaudeExtra("工作")] {
+    for who in [Source::Gemini, Source::MiniMax, Source::ClaudeExtra("工作")] {
         let t = a.user_text(who);
         for bad in ["token", "Token", "401", "403", "HTTP", "\\", "/"] {
             assert!(!t.contains(bad), "{t} 不該含 {bad}");
@@ -415,7 +387,6 @@ fn 登入失效時畫面文字各家一句_不含細節_log_文字不變() {
 #[test]
 fn 其他原因畫面文字照舊_額外帳號前面帶名字() {
     let o = Failure::Other("連線失敗".into());
-    assert_eq!(o.user_text(Source::Grok), "連線失敗");
     assert_eq!(o.user_text(Source::Gemini), "連線失敗");
     assert_eq!(o.user_text(Source::MiniMax), "連線失敗");
     assert_eq!(o.user_text(Source::ClaudeExtra("工作")), "Claude（工作）：連線失敗");
@@ -426,7 +397,7 @@ fn 其他原因畫面文字照舊_額外帳號前面帶名字() {
 fn 其他原因含狀態碼或內部細節時畫面換成通用句_log_照舊() {
     for raw in ["HTTP 503", "結束碼不是 0", "缺少額度欄位", "回傳失敗狀態"] {
         let f = Failure::Other(raw.into());
-        assert_eq!(f.user_text(Source::Grok), "暫時讀不到額度，稍後會自動重試", "{raw}");
+        assert_eq!(f.user_text(Source::Gemini), "暫時讀不到額度，稍後會自動重試", "{raw}");
         assert_eq!(f.user_text(Source::ClaudeExtra("工作")), "Claude（工作）：暫時讀不到額度，稍後會自動重試", "{raw}");
         assert_eq!(f.text(), raw, "log 保留原內容");
     }
@@ -466,12 +437,6 @@ fn 重置時間_各種_iso_寫法都認得_換成_utc() {
 fn 重置時間認不得時_log_只記形狀不記原值() {
     assert_eq!(iso_shape("2026-11-08T00:15:00+08:00"), "dddd-dd-ddTdd:dd:dd+dd:dd");
     assert_eq!(iso_shape("Sun Nov 08 2026"), "aaa aaa dd dddd");
-    let bad = json!({"config": {"creditUsagePercent": 10, "currentPeriod": {"end": "1762560900"}}});
-    assert_eq!(grok_reset_shape(&bad).as_deref(), Some("dddddddddd"));
-    let ok = json!({"config": {"creditUsagePercent": 10, "currentPeriod": {"end": "2026-11-08T08:15:00+08:00"}}});
-    assert_eq!(grok_reset_shape(&ok), None);
-    assert_eq!(parse_grok(&ok, NOW)[0]["resets_at"], "2026-11-08T00:15:00Z", "Grok 帶時區偏移也有重置時間");
-    assert_eq!(grok_reset_shape(&json!({"config": {}})), None, "沒有這欄不算格式錯");
 }
 
 #[cfg(windows)]

@@ -458,7 +458,7 @@ mod desktop {
         let mut s: Settings = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default();
         s.minimax = s.minimax.iter().filter_map(|e| crate::claude_accounts::normalize_email(e)).take(MAX_MINIMAX).collect();
         s.extra_claude_refresh = s.extra_claude_refresh && s.extra_claude_usage;
-        s
+        Settings { extra: Default::default(), ..s }
     }
 
     #[test]
