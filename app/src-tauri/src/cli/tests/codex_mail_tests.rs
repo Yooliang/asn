@@ -201,3 +201,20 @@ fn _7814_查地址() {
     assert!(ok && said.starts_with("w02/小乙") && !said.contains("小丙"), "{said}");
     assert!(!use_tool(&s, "find_partner", json!({ "name": "--json" })).0);
 }
+
+#[test]
+fn _9412_查地址_列得出跟這扇視窗的房間_open_room_順便開好() {
+    let b = Fake::start(|req, _| match req.action().as_str() {
+        "list" => Resp::ok(json!({ "members": [{ "id": "w02", "name": "家用機", "agents": [{ "name": "小乙" }, { "name": "小丙" }] }, { "id": "T", "agents": [{ "name": "新寇", "partner_id": "p_aaaaaaaaaaaaaaaaaaaa" }] }] })),
+        "room_list" => Resp::ok(json!({ "dm_rooms": true, "rooms": [], "pairs": [{ "room": PAIR, "key": "p:p_aaaaaaaaaaaaaaaaaaaa", "peer": { "key": "n:w02/小乙", "name": "小乙" } }] })),
+        _ => Resp::ok(json!({ "room": "dm-bbbbbbbbbbbbbbbbbbbb" })),
+    });
+    let s = seat(&b.url(), "codex");
+    let (ok, said) = use_tool(&s, "find_partner", json!({ "name": "小", "open_room": false }));
+    assert!(ok && said.contains(&format!("w02/小乙\t在線\t家用機\t{PAIR}")) && b.of("pair_open").is_empty(), "{said}");
+    let (ok, said) = use_tool(&s, "find_partner", json!({ "name": "小丙", "open_room": true }));
+    assert!(ok && said == "w02/小丙\t在線\t家用機\tdm-bbbbbbbbbbbbbbbbbbbb", "{said}");
+    assert_eq!(b.of("pair_open")[0].json()["from_agent"], "新寇");
+    let (ok, said) = use_tool(&s, "find_partner", json!({ "name": "小丙", "open_room": "true" }));
+    assert!(!ok && said.contains("open_room") && b.of("pair_open").len() == 1, "{said}");
+}
