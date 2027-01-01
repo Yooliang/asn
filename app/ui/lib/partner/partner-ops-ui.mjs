@@ -77,6 +77,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
       const got = row.result?.effort, levels = { asked: effortLabel(input.effort), now: effortLabel(got) }
       if (!got) v.text = input.model ? t('partner.op_effort_left') : t('partner.op_effort_too_old')
       else if (got !== input.effort) v.text = input.model ? t('partner.op_effort_moved', levels) : t('partner.op_effort_only_moved', levels)
+      else if (row.result.effort_saved === false) v.text = row.result.saved === false ? t('partner.op_neither_saved') : t('partner.op_effort_not_saved')
       else if (!input.model) v.text = t('partner.op_effort_done')
     }
     if (op === 'close' && v.done && !REPORTED.includes(row?.status)) {
