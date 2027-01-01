@@ -9,6 +9,7 @@ const PID: &str = "pid=";
 const STARTED: &str = "started=";
 const WRITE_EVERY_MS: u64 = 30_000;
 const TELL_AFTER_MS: u64 = 180_000;
+const STILL_HERE: std::time::Duration = crate::poll_pace::MAIL_FLOOR.saturating_mul(2);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Bad {
@@ -86,6 +87,11 @@ impl HostState {
 fn whose(pid: u32) -> String {
     let started = heartbeat::process_started_ms(pid).map(|t| format!(" {STARTED}{t}")).unwrap_or_default();
     format!(" {PID}{pid}{started}")
+}
+
+pub(crate) fn lately(dir: &Path) -> bool {
+    let wrote = dir.join(HOST_FILE).metadata().and_then(|m| m.modified());
+    wrote.is_ok_and(|at| at.elapsed().map_or(true, |gone| gone < STILL_HERE))
 }
 
 fn read(dir: &Path) -> Option<HostState> {
