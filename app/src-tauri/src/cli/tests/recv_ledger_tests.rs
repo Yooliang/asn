@@ -206,9 +206,24 @@ fn _9408_inbox_一對一的信帶房間編號和序號_不當成群組() {
     let (_, out, _) = go(&f.env, &["inbox", "--json"], "");
     let rows: Vec<serde_json::Value> = out.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()).map(|m| json!([m["body"], m.get("room"), m.get("seq"), m.get("room_name")])).collect();
     assert_eq!(rows, [json!(["第2封", PAIR, 2, null]), json!(["第8封", null, null, null]), json!(["第9封", PAIR, 5, null])]);
+    let replies: Vec<String> = out.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()["reply_cmd"].as_str().unwrap().split_once(" send ").unwrap().1.to_string()).collect();
+    assert_eq!(replies, [2, 8, 9].map(|n| format!("--to W/W-政策 --reply-to {} --no-reply --body \"內文\"", letter_id(n))), "一對一的信有房間編號，回信指令還是照一對一的寫法");
     let (_, out, _) = go(&f.env, &["inbox"], "");
     assert!(out.contains(&format!(" from=W/W-政策 (要回信) room={PAIR} seq=2\n")) && out.contains(&format!(" (要回信) room={PAIR} seq=5\n")) && out.contains(" (要回信)\n"), "{out}");
     assert!(!out.contains("群組"), "{out}");
+}
+
+#[test]
+fn _9499_收件匣印出來的提示_叫他自己用指令回信_不說會自動寄回() {
+    let w = World::start().on(&BOTH);
+    w.say(HER, 2);
+    w.dm.lock().unwrap().rooms.get_mut(PAIR).unwrap().letters[0]["tips"] = json!({ "v": crate::bridge::mail::tips::now_v(), "at": "2026-12-24T00:00:00Z", "vendor": "auto", "acts": [], "status": [] });
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    recv(&f, &["--once"]);
+    crate::inbox_mode::ensure_dir(&crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"))).unwrap();
+    let (_, text, _) = go(&f.env, &["inbox"], "");
+    assert!(text.contains("第2封") && text.contains("沒有人替你把回答寄回去") && text.contains(&format!("--reply-to {} --no-reply", letter_id(2))), "{text}");
+    assert!(!text.contains("原樣寄回") && !text.contains("[ASN_ASK]"), "{text}");
 }
 
 const AI: &str = "p:p_00000000000000000001";
