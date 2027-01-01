@@ -128,7 +128,7 @@ const IMPLS = [
   [`${ROOM}/ledger_files.rs`, 'ledger-files.json', ['cases'], `${ROOM}/ledger_mailbox_tests.rs`],
   ['plugins/cloud-agent/node/ledger-files.mjs', 'ledger-files.json', ['cases'], 'plugins/cloud-agent/test/ledger-files-5162.test.mjs'],
   ['plugins/muse/ledger_files.py', 'ledger-files.json', ['cases'], 'plugins/muse/test/test_ledger_files.py'],
-  [`${BRIDGE}/engines/pi_letters.rs`, 'letter-report.json', ['pi'], `${BRIDGE}/engines/pi_letters.rs`],
+  ['app/src-tauri/src/vendors/pi/pi_letters.rs', 'letter-report.json', ['pi'], 'app/src-tauri/src/vendors/pi/pi_letters.rs'],
   ['plugins/pi/letters.mjs', 'letter-report.json', ['pi'], 'plugins/pi/test/letters.test.mjs'],
   [`${BRIDGE}/roster/mod_gate.rs`, 'letter-report.json', ['claude'], `${BRIDGE}/roster/mod_gate.rs`],
   ['plugins/claude-mod/hooks/letters.ts', 'letter-report.json', ['claude'], 'app/test/tools/letter-report-5162.test.mjs'],

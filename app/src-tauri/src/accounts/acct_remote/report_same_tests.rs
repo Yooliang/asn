@@ -44,10 +44,9 @@ fn sent(case: Case) -> Vec<Value> {
     let grok_read = read_for((1..case.grok).map(|i| format!("g{i}@x.test")));
     let minimax_read = read_for((0..case.minimax).map(|i| format!("x{i}@x.test")));
     let extra_read = read_for((0..case.claude_extra).map(|i| format!("c{}@x.test", i * 24)));
-    let attempts = report_attempts(&list, login.as_ref(), &claude_windows, &grok, &windows(50), &gemini);
-    let attempts = with_quota_fail(with_sub_state(with_login_failed(attempts, case.trouble), case.trouble.then_some("C0@x.test"), Sub::Lapsed), case.trouble.then_some(&fail));
-    let attempts = with_reader_rows(attempts, &crate::quota_readers::ReadWindows::from([("grok", grok_read), ("minimax", minimax_read), ("claude", extra_read)]));
-    with_own_rows(with_codex_saved(attempts, &saved), own(case.own))
+    let told = crate::claude_report::Told { windows: claude_windows, login_failed: case.trouble, sub: (case.trouble.then(|| "C0@x.test".into()), Sub::Lapsed), fail: case.trouble.then_some(fail) };
+    let groups = [crate::claude_report::report_rows(&list, &told), crate::codex_report::report_rows(login.as_ref(), &windows(50), &saved), crate::grok_report::report_rows(&grok), crate::gemini_report::report_rows(gemini)];
+    every_attempt(&groups, &crate::quota_readers::ReadWindows::from([("grok", grok_read), ("minimax", minimax_read), ("claude", extra_read)]), own(case.own))
 }
 
 fn show(attempts: &[Value]) -> Vec<String> {
@@ -105,4 +104,17 @@ fn 送給後台的每一份和重送順序_跟改成登記之前逐字相同() {
         assert_eq!(&now["cases"][name], attempts, "{name}");
     }
     assert_eq!(now, before, "{now}");
+}
+
+#[test]
+fn 多登記一家就會一起回報_舊後台的那兩份不帶() {
+    let row = json!({ "vendor": "someone", "email": "s@x.test", "plan": "", "current": true });
+    let someone = VendorRows { vendor: "someone", rows: vec![row.clone()], places: Some(1), backend: Backend::Newest, ..Default::default() };
+    let list = claude_list(25);
+    let login = codex("o@x.test", "plus", "chatgpt");
+    let groups = [crate::claude_report::report_rows(&list, &Default::default()), crate::codex_report::report_rows(Some(&login), &[], &[]), someone];
+    let sent = every_attempt(&groups, &Default::default(), vec![]);
+    let rows = |i: usize| sent[i]["accounts"].as_array().unwrap();
+    assert_eq!((sent.len(), rows(0).len(), rows(0).last()), (3, 20, Some(&row)));
+    assert!(!rows(1).contains(&row) && !rows(2).contains(&row));
 }

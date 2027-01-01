@@ -281,6 +281,7 @@ pub(crate) fn switch_model(os: &dyn Os, timing: &Timing, status: Option<&str>, w
 }
 
 #[cfg(test)]
+#[path = "codex_ops/tests"]
 mod tests {
     use super::*;
     use std::cell::RefCell;
