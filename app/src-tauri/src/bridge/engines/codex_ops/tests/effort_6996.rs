@@ -25,6 +25,17 @@ fn issue_6996_只換一項時_另一項照對話裡最後在用的一起帶() {
 }
 
 #[test]
+fn issue_6996_沿用的思考強度怪怪的_只換模型就不帶它() {
+    let args = v(&["codex", "-c", "model_reasoning_effort=LOW", "resume", "t"]);
+    let (fits, long) = ("a".repeat(16), "b".repeat(17));
+    for bad in ["High;x", "", "xhigh low", long.as_str()] {
+        assert_eq!(both(&args, only("m"), Some(&now("old", Some(bad)))).unwrap(), ("m".to_string(), None), "{bad}");
+    }
+    assert_eq!(both(&args, only("m"), None).unwrap().1, None, "命令列上寫壞的也一樣");
+    assert_eq!(both(&args, only("m"), Some(&now("old", Some(&fits)))).unwrap().1, Some(fits));
+}
+
+#[test]
 fn issue_6996_模型與思考強度只重開一次_兩項都對上才算成功() {
     let work = tempfile::tempdir().unwrap();
     let cwd = work.path().to_string_lossy().to_string();
