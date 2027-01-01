@@ -373,6 +373,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
     let mut read = rooms::Read::load(&cfg.dir, &lg);
     store.keep_book(&cfg.ledger_home);
     let mut marks = every(MARKS_MS);
+    let mut told = limit_notice::Told::default();
     let (mut mail_retry, mut room_retry) = (Retry::default(), Retry::default());
     let (mut pulled, mut asked);
     macro_rules! mail {
@@ -399,7 +400,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
                 mail!($why);
                 room!($why);
             }
-            limit_notice::tell(&*api, &cfg, &lg).await;
+            limit_notice::tell(&*api, &cfg, &mut told, &lg).await;
         };
     }
     roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
@@ -435,7 +436,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
             _ = tokio::time::sleep_until(rooms_at.into()), if slow => { room!("poll"); }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
             _ = marks.tick() => store.report_marks(&*api, &lg).await,
-            _ = limit_t.tick() => limit_notice::tell(&*api, &cfg, &lg).await,
+            _ = limit_t.tick() => limit_notice::tell(&*api, &cfg, &mut told, &lg).await,
             _ = tick.tick() => {
                 if mail_retry.due() {
                     mail!("retry");

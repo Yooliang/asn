@@ -452,7 +452,7 @@ async fn _5162_連線推來帳本裡的信_當門鈴從帳本收_標做完不用
 }
 
 #[tokio::test]
-async fn _9240_額度用完_帳本裡等回信的那封回在同一個房間那一則底下() {
+async fn _9240_額度用完_帳本裡等回信的那封也告訴他() {
     let w = World::start().on(&[(ME, "T-收件匣")]);
     let mut h = Host::opened(&w).await;
     w.say(ME, 1);
@@ -460,12 +460,13 @@ async fn _9240_額度用完_帳本裡等回信的那封回在同一個房間那�
     report::change(&h.dir, |r| r.limited(false, None, crate::heartbeat::now_ms())).unwrap();
     let cfg = InboxCfg { dir: h.dir.clone(), ledger_home: h.home.clone(), ..tests::cfg_for(&h.dir, "T-收件匣") };
     let api = tests::relay(&w.fake.url());
+    let mut memo = limit_notice::Told::default();
     for _ in 0..2 {
-        limit_notice::tell(&*api, &cfg, &|_: &str| {}).await;
+        limit_notice::tell(&*api, &cfg, &mut memo, &|_: &str| {}).await;
     }
-    let posts: Vec<Value> = w.fake.of("room_post").iter().map(|r| r.json()).collect();
-    assert_eq!(posts.len(), 1, "{posts:?}");
-    assert_eq!((posts[0]["room"].as_str(), posts[0]["reply_to"].as_u64(), posts[0]["expects_reply"].as_bool()), (Some(PAIR), Some(1), Some(false)));
+    let told = w.bodies("bridge_notice");
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0]["reply_to"], letter_id(1));
     assert!(w.fake.of("send").is_empty());
     assert_eq!(h.open(), ["第1封"], "說了不算處理完");
 }

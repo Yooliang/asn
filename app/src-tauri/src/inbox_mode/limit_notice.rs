@@ -1,20 +1,21 @@
 use super::{all_mails, book, done_ids, report, InboxCfg, MailApi};
 use crate::bridge::mail::head_name;
+use crate::bridge::notice_route;
+use crate::bridge::rooms::room_uuid;
 use crate::heartbeat::now_ms;
 use crate::i18n::text;
-use crate::letter_post::{post_letter, LetterSeat, Way};
+use crate::letter_post::{post_letter, Way};
 use crate::timeutil::parse_ts_ms;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::Path;
 
 const TOLD_FILE: &str = "limit-told.json";
-const EARLIER_MS: u64 = 600_000;
-const LOGIN_HOLD_MS: u64 = 6 * 3_600_000;
+const EARLIER_MS: u64 = 6 * 3_600_000;
 
-#[derive(Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-struct Told {
+pub(super) struct Told {
     at: u64,
     to: Vec<(String, String)>,
 }
@@ -22,7 +23,7 @@ struct Told {
 struct Waiting {
     id: String,
     from: (String, String),
-    seat: Option<LetterSeat>,
+    shelved: bool,
 }
 
 fn who(letter: &Value) -> (String, String) {
@@ -35,12 +36,16 @@ fn asks_since(letter: &Value, since: u64) -> bool {
     letter["expects_reply"] == true && came.is_some_and(|ms| ms >= since as i64)
 }
 
+fn answered(dir: &Path, id: &str) -> bool {
+    dir.parent().is_some_and(|work| work.join("replied").join(id).exists())
+}
+
 fn waiting(dir: &Path, ledger_home: &Path, since: u64, now: u64) -> Vec<Waiting> {
     let done = done_ids(dir);
-    let mailed = all_mails(dir).into_iter().filter(|m| !m["room"].is_string() && m["id"].as_str().is_some_and(|id| !done.contains(id)) && asks_since(m, since));
-    let mailed = mailed.map(|m| Waiting { id: m["id"].as_str().unwrap_or_default().to_string(), from: who(&m), seat: None });
-    let shelved = book::shelved(ledger_home, dir, now, false).letters.into_iter().filter(|l| !l.over && asks_since(&l.record, since));
-    let shelved = shelved.filter_map(|l| Some(Waiting { id: l.id.clone(), from: who(&l.record), seat: Some(l.seat()?) }));
+    let mailed = all_mails(dir).into_iter().filter(|m| !m["room"].is_string() && m["id"].as_str().is_some_and(|id| !done.contains(id) && !answered(dir, id)) && asks_since(m, since));
+    let mailed = mailed.map(|m| Waiting { id: m["id"].as_str().unwrap_or_default().to_string(), from: who(&m), shelved: false });
+    let shelved = book::shelved(ledger_home, dir, now, false).letters.into_iter().filter(|l| !l.over && !l.record["room"].is_string() && asks_since(&l.record, since));
+    let shelved = shelved.map(|l| Waiting { from: who(&l.record), id: l.id, shelved: true });
     mailed.chain(shelved).collect()
 }
 
@@ -61,39 +66,46 @@ fn notice(cfg: &InboxCfg, limit: &report::Limit) -> String {
     }
 }
 
-fn try_later(e: &str) -> bool {
-    crate::err_code::is_api_connect_failed(e) || matches!(crate::cli::http_status(e), Some(401 | 408 | 425 | 429))
+async fn tell_one<A: MailApi>(api: &A, cfg: &InboxCfg, limit: &report::Limit, letter: &Waiting, log: &(dyn Fn(&str) + Sync)) -> Result<Value, String> {
+    let body = notice(cfg, limit);
+    match api.call("bridge_notice", Some(notice_route::body(&letter.id, &body))).await {
+        Err(e) if matches!(crate::cli::http_status(&e), Some(404 | 409 | 422)) && !e.contains("is_notice") => {
+            let (node, agent) = &letter.from;
+            let mut old = json!({ "to_node": node, "from_agent": cfg.name, "expects_reply": false, "body": body, "client_id": room_uuid(&letter.id, limit.at, "limit-notice") });
+            if !agent.is_empty() {
+                old["to_agent"] = json!(agent);
+            }
+            post_letter(api, if letter.shelved { Way::First(cfg.name.clone()) } else { Way::Old }, old, log).await
+        }
+        told => told,
+    }
 }
 
-pub(super) async fn tell<A: MailApi>(api: &A, cfg: &InboxCfg, log: &(dyn Fn(&str) + Sync)) {
-    let (dir, home) = (cfg.dir.clone(), cfg.ledger_home.clone());
+pub(super) async fn tell<A: MailApi>(api: &A, cfg: &InboxCfg, memo: &mut Told, log: &(dyn Fn(&str) + Sync)) {
+    let (dir, home, known) = (cfg.dir.clone(), cfg.ledger_home.clone(), memo.clone());
     let found = tokio::task::spawn_blocking(move || {
         let now = now_ms();
         let limit = report::read(&dir).ok()?.limit_now(now).cloned()?;
         let letters = waiting(&dir, &home, limit.at.saturating_sub(EARLIER_MS), now);
-        Some((told_in(&dir, limit.at), limit, letters))
+        Some((if known.at == limit.at { known } else { told_in(&dir, limit.at) }, limit, letters))
     });
-    let Some((mut told, limit, letters)) = found.await.ok().flatten() else { return };
+    let Some((told, limit, letters)) = found.await.ok().flatten() else { return };
+    *memo = told;
     for letter in letters {
-        if told.to.contains(&letter.from) {
+        if memo.to.contains(&letter.from) {
             continue;
         }
-        let mut old = json!({ "to_node": letter.from.0, "from_agent": cfg.name, "reply_to": letter.id, "expects_reply": false, "body": notice(cfg, &limit) });
-        if !letter.from.1.is_empty() {
-            old["to_agent"] = json!(letter.from.1);
-        }
-        let way = letter.seat.map_or(Way::Old, |seat| Way::Back(seat, cfg.name.clone()));
-        match post_letter(api, way, old, log).await {
+        match tell_one(api, cfg, &limit, &letter, log).await {
             Ok(_) => log(&format!("limit notice sent id={}", head_name(&letter.id))),
             Err(e) => {
                 log(&format!("limit notice failed id={}: {e}", head_name(&letter.id)));
-                if try_later(&e) {
+                if crate::relay::is_transient_api_err(&e) || crate::cli::http_status(&e) == Some(401) {
                     return;
                 }
             }
         }
-        told.to.push(letter.from);
-        if let Err(e) = crate::settings::atomic::write(&cfg.dir.join(TOLD_FILE), json!(told).to_string().as_bytes(), crate::settings::atomic::STATE) {
+        memo.to.push(letter.from);
+        if let Err(e) = crate::settings::atomic::write(&cfg.dir.join(TOLD_FILE), json!(memo).to_string().as_bytes(), crate::settings::atomic::STATE) {
             log(&format!("limit-told not saved: {e}"));
         }
     }
@@ -104,10 +116,8 @@ pub(super) fn hold(engine: &str, said: &report::Report, dir: &Path, ledger_home:
         return None;
     }
     let Some(limit) = said.limit_now(now) else { return said.cleared.filter(|until| *until > now).map(|_| json!({ "inbox_hold_until": null })) };
-    let held = waiting(dir, ledger_home, limit.at, now).len();
-    let step = now.saturating_sub(limit.at) / LOGIN_HOLD_MS + 1;
-    let until = if limit.login { limit.at + step * LOGIN_HOLD_MS + EARLIER_MS } else { limit.until };
-    let mut row = json!({ "inbox_hold_until": until, "inbox_hold_count": held });
+    let held = waiting(dir, ledger_home, limit.at.saturating_sub(EARLIER_MS), now).len();
+    let mut row = json!({ "inbox_hold_until": limit.held_until(now), "inbox_hold_count": held });
     if limit.login {
         row["inbox_hold_kind"] = json!("auth");
     }
