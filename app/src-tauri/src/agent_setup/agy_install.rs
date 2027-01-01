@@ -623,6 +623,7 @@ mod tests {
             ("launch/screen_reading/claude.rs", "只找 claude"),
             ("launch/term/facade.rs", "只回答開不開得了"),
             ("launch/term/helpers.rs", "只從設定拿指令，由 term/open.rs 起"),
+            ("vendors/minimax/minimax_models.rs", "只起 mcode"),
             ("quota/quota_readers/run.rs", "交給 readers.rs 起"),
             ("vendors/grok/grok_quota.rs", "只回答 grok 有沒有"),
         ];
