@@ -15,14 +15,23 @@ pub struct InboxSelf {
     sync_warned: bool,
     unsaved_told: bool,
     dropped_told: Vec<String>,
+    usage_sent: Option<Value>,
+    unread_told: Option<String>,
 }
 
 impl InboxSelf {
     pub fn new(dir: &Path) -> InboxSelf {
-        InboxSelf { identity: Identity::new(), dir: dir.to_path_buf(), claim_off: false, sync_off: false, claim_warned: false, sync_warned: false, unsaved_told: false, dropped_told: Vec::new() }
+        InboxSelf { identity: Identity::new(), dir: dir.to_path_buf(), claim_off: false, sync_off: false, claim_warned: false, sync_warned: false, unsaved_told: false, dropped_told: Vec::new(), usage_sent: None, unread_told: None }
     }
 
-    pub async fn sync<A: MailApi>(&mut self, api: &A, windows: &mut [Window], now: u64, log: &(dyn Fn(&str) + Sync)) {
+    pub fn unread(&mut self, why: Option<String>, log: &(dyn Fn(&str) + Sync)) {
+        if why != self.unread_told {
+            why.iter().for_each(|w| log(w));
+            self.unread_told = why;
+        }
+    }
+
+    pub async fn sync<A: MailApi>(&mut self, api: &A, windows: &mut [Window], usage: Option<Value>, now: u64, log: &(dyn Fn(&str) + Sync)) {
         let Some(me) = windows.first_mut() else { return };
         me.worker_id = Some(INBOX_WORKER_ID.to_string());
         for w in windows.iter_mut() {
@@ -40,7 +49,7 @@ impl InboxSelf {
         }
         self.save(now, log);
         self.claim(api, windows, now, log).await;
-        self.report(api, windows, now, log).await;
+        self.report(api, windows, usage, now, log).await;
     }
 
     pub fn who(&self, address: &str) -> Option<PartnerId> {
@@ -126,7 +135,7 @@ impl InboxSelf {
         }
     }
 
-    async fn report<A: MailApi>(&mut self, api: &A, windows: &mut [Window], now: u64, log: &(dyn Fn(&str) + Sync)) {
+    async fn report<A: MailApi>(&mut self, api: &A, windows: &mut [Window], usage: Option<Value>, now: u64, log: &(dyn Fn(&str) + Sync)) {
         if self.sync_off {
             return;
         }
@@ -134,11 +143,24 @@ impl InboxSelf {
         if ready.is_empty() {
             return;
         }
-        let body = roster::partner_body_with_usage(&ready, None, &[]);
+        let mine = |w: &Window| w.worker_id.as_deref() == Some(INBOX_WORKER_ID);
+        let usage = usage.filter(|_| ready.first().is_some_and(mine));
+        let counted = usage.as_ref().map(|row| {
+            let mut counted = row.clone();
+            counted["age_s"] = Value::Null;
+            counted
+        });
+        let fresh = usage.as_ref().filter(|_| counted != self.usage_sent);
+        let mut body = roster::partner_body_with_usage(&ready, None, fresh.cloned().as_slice());
+        let taken = |row: &Value| ready.iter().any(|w| w.session_id.as_deref().is_some_and(|id| row["session_id"] == id));
+        if let Some(row) = usage.as_ref().filter(|row| !taken(row)) {
+            body["windows"][0]["session_id"] = row["session_id"].clone();
+        }
         let sent = vet::sent_codes(&body);
         match api.call("partner_sync", Some(body)).await {
             Ok(v) => {
                 self.sync_warned = false;
+                self.usage_sent = counted;
                 let dropped = roster::parse_dropped(&v);
                 if dropped != self.dropped_told {
                     if !dropped.is_empty() {

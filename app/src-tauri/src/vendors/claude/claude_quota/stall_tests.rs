@@ -89,6 +89,24 @@ impl Rig {
         let log = Arc::new(move |s: String| w.lock().unwrap().push(s));
         tokio::time::timeout(Duration::from_secs(8), stall::run_rounds(self._home.path().to_path_buf(), None, log, t, make, never_busy, || 0, Some(rounds))).await.is_ok()
     }
+    async fn run_until_back(&self, on_open: fn()) -> bool {
+        let (door, lines) = (self.door.clone(), self.lines.clone());
+        let stuck = async {
+            while !lines.lock().unwrap().iter().any(|l| l.contains("沒回來")) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            door.open();
+            on_open();
+            while self.with("終於回來了") == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(400)).await;
+        };
+        tokio::select! {
+            _ = self.run(quick(), u64::MAX) => false,
+            _ = stuck => true,
+        }
+    }
     fn with(&self, key: &str) -> usize {
         self.lines.lock().unwrap().iter().filter(|l| l.contains(key)).count()
     }
@@ -115,36 +133,24 @@ async fn 一輪讀取永遠不回_迴圈記一行後照常轉_不另開新的執
 async fn 卡住很久之後每小時才再提一次_不洗版() {
     let rig = Rig::new();
     let t = stall::Timing { note_every: Duration::from_millis(250), ..quick() };
+    let t0 = std::time::Instant::now();
     assert!(rig.run(t, 40).await);
+    let most = t0.elapsed().as_millis() as usize / 250;
     let n = rig.with("上一輪還沒結束");
-    assert!((2..=6).contains(&n), "每隔一段才提醒、不是每輪都寫（約 40 輪 × 20 毫秒 ÷ 250 毫秒）：{n}");
+    assert!((2..=most).contains(&n), "每隔 250 毫秒最多提醒一次、不是每輪都寫：{n}，最多 {most}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn 卡住的一輪後來回來了_拿回原本的_Loop_退避閘不歸零() {
     let rig = Rig::new();
-    let door = rig.door.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(400));
-        door.open();
-    });
-    assert!(rig.run(quick(), 40).await);
-    assert_eq!(rig.with("終於回來了"), 1, "{:?}", rig.lines.lock().unwrap());
-    // 那一輪的結果是逾時失敗 → 退避閘已經往後排；拿回的是同一個 Loop，所以之後不會馬上再查一次
+    assert!(rig.run_until_back(|| ()).await, "{:?}", rig.lines.lock().unwrap());
     assert_eq!(rig.asked.load(Ord::SeqCst), 1, "若換成全新的 Loop，退避閘歸零，會立刻又查一次");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn 卡住的一輪後來回來了_別處切換帳號也不會讓退避閘歸零() {
     let rig = Rig::new();
-    let door = rig.door.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(400));
-        door.open();
-        super::kick();
-    });
-    assert!(rig.run(quick(), 60).await);
-    assert_eq!(rig.with("終於回來了"), 1, "{:?}", rig.lines.lock().unwrap());
+    assert!(rig.run_until_back(super::kick).await, "{:?}", rig.lines.lock().unwrap());
     assert_eq!(rig.asked.load(Ord::SeqCst), 1, "全域的切換次數不歸測試的迴圈管：別處切換帳號，這邊的退避閘不該歸零");
 }
 

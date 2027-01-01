@@ -33,7 +33,6 @@ export const OP_PROGRESS_TEXT = Object.freeze({
   launchNew: '開新夥伴',})
 export const OP_DONE_HIDE_MS = 4000
 export const OP_UNCONFIRMED_HIDE_MS = 15000
-export const MODEL_RE = /^[A-Za-z0-9._[\]-]{1,60}$/
 export const OP_POLL_MS = 3000
 export const OP_GIVE_UP_MS = 3 * 60 * 1000
 export const QUEUE_GIVE_UP_MS = 15 * 60 * 1000
@@ -103,7 +102,7 @@ export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])
 const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])
-const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', MUSE_CODE_ENGINE, 'acp'])
+const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'minimax', MUSE_CODE_ENGINE, 'acp'])
 
 export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '' })
 
@@ -125,8 +124,9 @@ export const PROCESS_WHY = '只能顯示，不能管理'
 
 export const ADOPT_LABEL = '接手'
 export const ADOPT_ACK = '我已了解：會先關掉終端機那個 grok；ASN 看不到它忙不忙，正在做的事會被中斷'
-export const isGrokAdoptable = f => isProcessEntry(f) && /^grok\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
-export const isPiAdoptable = f => isProcessEntry(f) && /^pi\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#\d+(（前景）)?\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
+const adoptableEntry = (f, engine) => isProcessEntry(f) && engine.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#[1-9]\d*(（前景）)?\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
+export const isGrokAdoptable = f => adoptableEntry(f, /^grok\b/i)
+export const isPiAdoptable = f => adoptableEntry(f, /^pi\b/i)
 export const SELF_PULL_LABEL = '接進收發室'
 export const isSelfPullable = f => isProcessEntry(f) && /^gemini\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const selfPullPid = f => Number(/#(\d+)（前景）\s*$/.exec(String(f?.agent ?? f?.nick ?? ''))?.[1] ?? 0) || 0

@@ -21,6 +21,7 @@ pub(super) struct Book {
     told: Option<SystemTime>,
     others: Option<MailIdTable<Stand>>,
     full: bool,
+    more: bool,
 }
 
 fn seq_u64(v: &Value) -> u64 {
@@ -91,7 +92,7 @@ fn touched(ledger: &Ledger) -> Option<SystemTime> {
 
 impl Book {
     fn at(home: &Path) -> Book {
-        Book { rooms: LedgerRooms::at(home), texts: TipTexts::at(home), told: None, others: None, full: false }
+        Book { rooms: LedgerRooms::at(home), texts: TipTexts::at(home), told: None, others: None, full: false, more: false }
     }
 
     async fn report_all<A: MailApi>(&mut self, api: &A, log: Say<'_>) {
@@ -105,6 +106,19 @@ impl Book {
 impl InboxStore {
     pub(super) fn keep_book(&mut self, home: &Path) {
         self.book = Some(Book::at(home));
+    }
+
+    pub(super) fn keep_book_for_one_run(&mut self, home: &Path) {
+        let book = Book::at(home);
+        self.book = Some(Book { rooms: book.rooms.sweeping_first(), ..book });
+    }
+
+    pub(super) fn held_up(&self) -> bool {
+        self.book.as_ref().is_some_and(|b| b.full)
+    }
+
+    pub(super) fn more_in_book(&self) -> bool {
+        self.book.as_ref().is_some_and(|b| b.more)
     }
 
     pub(super) fn book_expected(&self) -> bool {
@@ -138,8 +152,8 @@ impl InboxStore {
     }
 
     pub(super) async fn follow_book<A: MailApi>(&mut self, api: &A, list: &Value, now: u64, log: Say<'_>) {
-        let Some(Book { rooms, texts, others, .. }) = self.book.as_mut() else { return };
-        *others = None;
+        let Some(Book { rooms, texts, others, more, .. }) = self.book.as_mut() else { return };
+        (*others, *more) = (None, false);
         let was = rooms.on();
         if !rooms.follow(list, now, log).await {
             return;
@@ -155,6 +169,7 @@ impl InboxStore {
             match rooms.collect(&mut Wire { api, texts, now, log }, room, Ask::pair(seats)).await {
                 Ok(got) => {
                     got.woken.iter().for_each(|w| log(&format!("ledger: stored room={room} {w}")));
+                    *more |= got.written < got.last;
                     rooms.uses(room, Kind::Pair);
                 }
                 Err(why) => {
