@@ -74,4 +74,5 @@ pub(crate) fn held_by_process(os: &dyn Os, file: &str) -> bool {
 }
 
 #[cfg(test)]
+#[path = "pi_session/tests.rs"]
 mod tests;

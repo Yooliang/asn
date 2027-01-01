@@ -1,5 +1,5 @@
-use super::authenticode::SignatureCheck;
-use super::verified_install::{self as vi, version_in_output, Deps, HashAlgo, Record, Release, Spec};
+use crate::agent_setup::authenticode::SignatureCheck;
+use crate::agent_setup::verified_install::{self as vi, version_in_output, Deps, HashAlgo, Record, Release, Spec};
 use std::io::{Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
@@ -46,9 +46,7 @@ fn parse_manifest(text: &str, platform: &str) -> Result<Release, String> {
     Ok(Release { version, platform: platform.to_string(), url, sum, size: None, max: MAX_BINARY_BYTES })
 }
 
-/// 官方 manifest 現在的版本號（只讀版本號；安裝流程與設定頁「最新版」共用，#1548）。
-/// 平台只決定讀哪一份 manifest，不支援的平台（例如 Linux）退回 Windows 那份：只為了知道版本號，不下載
-pub fn latest_version(fetch: &dyn super::net::Fetch) -> Result<String, String> {
+pub fn latest_version(fetch: &dyn crate::agent_setup::net::Fetch) -> Result<String, String> {
     let p = platform().unwrap_or("windows_amd64");
     let text = fetch.get_text(&manifest_url(p)?, MAX_MANIFEST_BYTES)?;
     parse_manifest(&text, p).map(|r| r.version)
@@ -180,7 +178,7 @@ fn launchable_in(sig: &dyn SignatureCheck, local_app_data: Option<&Path>, found:
 
 pub fn launchable(program: &Path) -> Result<PathBuf, String> {
     let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from);
-    launchable_in(&super::authenticode::SystemSignatureCheck, local.as_deref(), crate::agent_tools::resolve_binary, program)
+    launchable_in(&crate::agent_setup::authenticode::SystemSignatureCheck, local.as_deref(), crate::agent_tools::resolve_binary, program)
 }
 
 pub async fn launchable_async(program: PathBuf) -> Result<PathBuf, String> {
@@ -205,18 +203,8 @@ fn official_in(sig: &dyn SignatureCheck, local: Option<&Path>, path_dirs: impl I
     fixed.into_iter().chain(path_dirs.map(|d| d.join("agy.exe"))).find(|p| Some(p) != ours.as_ref() && p.is_file() && check_before_launch(sig, p).is_ok())
 }
 
-pub fn usable_in(sig: &dyn SignatureCheck, local_app_data: Option<&Path>, path_dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
-    official_in(sig, local_app_data, path_dirs).or_else(|| local_app_data.map(ours_in).filter(|p| p.is_file() && check_before_launch(sig, p).is_ok()))
-}
-
 fn path_dirs() -> Vec<PathBuf> {
     std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default()
-}
-
-#[allow(dead_code)]
-pub fn usable_here() -> Option<PathBuf> {
-    let la = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-    usable_in(&super::authenticode::SystemSignatureCheck, la.as_deref(), path_dirs().into_iter())
 }
 
 fn install_unless_foreign(sig: &dyn SignatureCheck, found: Option<&Path>, local: &Path, path_dirs: impl Iterator<Item = PathBuf>, install: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
@@ -234,11 +222,11 @@ pub fn install_here(found: Option<&Path>) -> Result<String, String> {
     let _busy = vi::InstallBusy::take()?;
     let platform = platform()?;
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or_else(|| "找不到 LOCALAPPDATA 資料夾".to_string())?;
-    let sig = super::authenticode::SystemSignatureCheck;
+    let sig = crate::agent_setup::authenticode::SystemSignatureCheck;
     install_unless_foreign(&sig, found, &local, path_dirs().into_iter(), || {
         let tools = tools_in(&local);
         let setup = crate::identity::relay_home().join("setup");
-        let fetch = super::net::RealFetch;
+        let fetch = crate::agent_setup::net::RealFetch;
         let exec = vi::RealExec;
         let (r, rec) = install_with_record(&Deps { fetch: &fetch, sig: &sig, exec: &exec }, &tools, &setup.join("downloads"), platform);
         vi::write_record(&setup, &rec);
@@ -521,19 +509,17 @@ mod tests {
         for x in [&off, &asn, &pathdir] {
             std::fs::create_dir_all(x).unwrap();
         }
-        assert_eq!(usable_in(&google(), Some(&la), std::iter::empty()), None);
+        assert_eq!(official_in(&google(), Some(&la), std::iter::empty()), None);
         std::fs::write(asn.join("agy.exe"), b"MZ").unwrap();
-        assert_eq!(usable_in(&google(), Some(&la), std::iter::empty()), Some(asn.join("agy.exe")));
+        assert_eq!(official_in(&google(), Some(&la), std::iter::empty()), None);
         std::fs::write(pathdir.join("agy.exe"), b"MZ").unwrap();
-        assert_eq!(usable_in(&google(), Some(&la), [pathdir.clone()].into_iter()), Some(pathdir.join("agy.exe")));
+        assert_eq!(official_in(&google(), Some(&la), [pathdir.clone()].into_iter()), Some(pathdir.join("agy.exe")));
         std::fs::write(off.join("agy.exe"), b"MZ").unwrap();
-        assert_eq!(usable_in(&google(), Some(&la), [pathdir.clone()].into_iter()), Some(off.join("agy.exe")), "官方預設位置最優先");
-        // 官方那份簽章不對 → 跳過它，用下一個驗得過的
+        assert_eq!(official_in(&google(), Some(&la), [pathdir.clone()].into_iter()), Some(off.join("agy.exe")), "官方預設位置最優先");
         let s = FakeSig(RefCell::new(vec![Ok("Someone".into())]), Ok(EXPECTED_SIGNER.into()));
-        assert_eq!(usable_in(&s, Some(&la), [pathdir.clone()].into_iter()), Some(pathdir.join("agy.exe")));
-        // 全部都驗不過 → 沒有
+        assert_eq!(official_in(&s, Some(&la), [pathdir.clone()].into_iter()), Some(pathdir.join("agy.exe")));
         let none = FakeSig(RefCell::new(vec![]), Err("壞了".into()));
-        assert_eq!(usable_in(&none, Some(&la), [pathdir].into_iter()), None);
+        assert_eq!(official_in(&none, Some(&la), [pathdir].into_iter()), None);
     }
 
     fn put(p: &Path) -> PathBuf {
@@ -604,7 +590,7 @@ mod tests {
     fn t7004_守門_每個可能起_agy_的地方都先問_launchable() {
         const ASKS: [&str; 6] = ["agent_tools/install.rs", "agent_tools/mod.rs", "agent_tools/models/run.rs", "bridge/engines/acp_agy.rs", "launch/term/open.rs", "vendors/gemini/agy_quota.rs"];
         const NO_LAUNCH: &[(&str, &str)] = &[
-            ("agent_setup/agy_install.rs", "定義在這裡"),
+            ("vendors/gemini/agy_install.rs", "定義在這裡"),
             ("vendors/claude/claude_install.rs", "只找 claude"),
             ("agent_setup/claude_login.rs", "只找 claude"),
             ("agent_setup/npm_install.rs", "只找 node、npm 和它裝的 pi"),
@@ -654,8 +640,8 @@ mod tests {
     #[test]
     #[ignore = "需要網路；手動執行：cargo test --lib agy_real_manifest -- --ignored --nocapture"]
     fn agy_real_manifest() {
-        let f = super::super::net::RealFetch;
-        let s = super::super::authenticode::SystemSignatureCheck;
+        let f = crate::agent_setup::net::RealFetch;
+        let s = crate::agent_setup::authenticode::SystemSignatureCheck;
         let e = vi::RealExec;
         let r = resolve(&Deps { fetch: &f, sig: &s, exec: &e }, P).unwrap();
         println!("version={} url={} sum_len={}", r.version, r.url, r.sum.len());

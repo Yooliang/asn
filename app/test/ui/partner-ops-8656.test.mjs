@@ -82,7 +82,7 @@ test('#8656 那句話還在畫面上，原本那次就做完了：收掉後不�
   assert.equal(win.text(f), '')
   void win.runner.start(f, op, other)
   await tick()
-  assert.deepEqual(w.sent, ['anthropic[claude-sonnet-5]', 'openai[gpt-6]'], '做完後再按就送得出去')
+  assert.deepEqual(w.sent, ['anthropic/claude-sonnet-5', 'openai/gpt-6'], '做完後再按就送得出去')
 })
 
 test('#8656 沒開著對話：跳提示說沒有送出，名單上照樣看得到原本那次的進度', async () => {

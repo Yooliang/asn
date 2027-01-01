@@ -282,7 +282,7 @@ async fn 後台各種回應對應成固定狀態() {
 
 #[test]
 fn 守門_指令先查核對過才交給送出函式() {
-    let src = include_str!("../account.rs").replace("\r\n", "\n");
+    let src = include_str!("../../accounts/account.rs").replace("\r\n", "\n");
     let body = src.split(concat!("pub async fn setup_device_", "request(")).nth(1).unwrap().split("\n}\n").next().unwrap();
     let (check, untrusted, send) = (body.find("confirmed_at.is_some()").unwrap(), body.find("\"state\": \"untrusted\"").unwrap(), body.find("claude_auth::send_request(").unwrap());
     assert!(check < untrusted && untrusted < send, "沒核對過就回 untrusted，不走送出函式");

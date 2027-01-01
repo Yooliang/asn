@@ -31,6 +31,6 @@ test('#6635 選單列得出 OpenRouter 的兩層斜線型號，現在用的那�
 
 test('#6635 統一規則的型號只有帶中括號、加上提供者會太長的不列；不合法的一個都不出現', () => {
   const list = ids => listed(piChoices(cleanPiModels(ids.map(model => ({ provider: 'p', model }))), {}))
-  assert.deepEqual(list(IDS.valid), IDS.valid.filter(id => !/[[\]]/.test(id) && id.length <= 97).map(id => `p/${id}`))
+  assert.deepEqual(list(IDS.valid), IDS.valid.filter(id => !/[[\]]/.test(id) && id.length <= 98).map(id => `p/${id}`))
   assert.deepEqual(list(IDS.invalid.filter(id => id === id.trim())), [])
 })

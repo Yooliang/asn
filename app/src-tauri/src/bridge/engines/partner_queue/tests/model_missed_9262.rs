@@ -27,6 +27,12 @@ impl Desk {
         eng
     }
 
+    async fn run_until(&self, fail: bool, line: Option<String>, settled: impl Fn(&Desk) -> bool) -> AcpEngine {
+        let eng = self.run(fail, line).await;
+        wait_for(|| settled(self)).await;
+        eng
+    }
+
     fn line(&self, model: Option<&str>, here: bool) -> String {
         let queue = self.work.path().join(QUEUE_FILE);
         crate::launch::local::enqueue_background(self.work.path(), "gemini", "小雙", &self.cwd.path().to_string_lossy(), model, here).unwrap();
@@ -64,12 +70,12 @@ fn pair(a: &str, b: &str) -> Vec<(String, String)> {
 async fn _9262_選的型號沒起來_當下不說_重開後用別的起來才說_只說到畫面收下為止() {
     let d = Desk::new();
     let line = d.line(Some("m-new"), true);
-    d.run(true, Some(line)).await.stop();
+    d.run_until(true, Some(line), Desk::noted).await.stop();
     assert!(d.told().is_empty(), "還沒重開，不多說");
     d.run(true, None).await.stop();
     assert!(d.told().is_empty(), "重開後也沒起來，還不能說這次用什麼");
     record(d.work.path(), &d.key(), "m-old");
-    d.run(false, None).await.stop();
+    d.run_until(false, None, |d| !d.told().is_empty()).await.stop();
     assert_eq!(d.told(), pair("m-new", "m-old"));
     d.run(false, None).await.stop();
     assert_eq!(d.told(), pair("m-new", "m-old"), "畫面還沒收下就再重開，不能不見");
@@ -82,8 +88,8 @@ async fn _9262_選的型號沒起來_當下不說_重開後用別的起來才說
 async fn _9262_重開後用的是預設型號_讀不到名字就留空() {
     let d = Desk::new();
     let line = d.line(Some("m-new"), true);
-    d.run(true, Some(line)).await.stop();
-    d.run(false, None).await.stop();
+    d.run_until(true, Some(line), Desk::noted).await.stop();
+    d.run_until(false, None, |d| !d.told().is_empty()).await.stop();
     assert_eq!(d.told(), pair("m-new", ""));
 }
 
@@ -104,23 +110,21 @@ async fn _9262_一次就起來_沒選型號_從別台開的都不說() {
 async fn _9262_重開後用的就是原本選的_不說也不留記錄() {
     let d = Desk::new();
     let line = d.line(Some("m-new"), true);
-    d.run(true, Some(line)).await.stop();
-    assert!(d.noted());
+    d.run_until(true, Some(line), Desk::noted).await.stop();
     record(d.work.path(), &d.key(), "m-new");
-    d.run(false, None).await.stop();
-    assert!(d.told().is_empty() && !d.noted());
+    d.run_until(false, None, |d| !d.noted()).await.stop();
+    assert!(d.told().is_empty());
 }
 
 #[tokio::test]
 async fn _9262_同名重開一位_舊的那位不留記錄() {
     let d = Desk::new();
     let line = d.line(Some("m-new"), true);
-    let eng = d.run(true, Some(line)).await;
+    let eng = d.run_until(true, Some(line), Desk::noted).await;
     let old = d.key();
     std::fs::write(d.work.path().join(QUEUE_FILE), format!("{}\n", d.line(None, true))).unwrap();
     eng.poll();
-    wait_for(|| d.key() != old).await;
-    assert!(!d.noted());
+    wait_for(|| d.key() != old && !d.noted()).await;
     eng.stop();
 }
 
