@@ -214,7 +214,7 @@
       ],
       "use": "pi 自己的對話檔，只讀"
     },
-    "app/src-tauri/src/bridge/engines/pi_control.rs": {
+    "app/src-tauri/src/vendors/pi/pi_control.rs": {
       "names": [
         "{id}.json",
         "{id}.result.json",

@@ -8,7 +8,7 @@ import { tmpDir } from '../../../app/test/helpers/tmp-dir.mjs'
 
 const vectors = name => JSON.parse(fs.readFileSync(new URL(`../../../shared/test-vectors/${name}.json`, import.meta.url), 'utf8'))
 const SPEC = vectors('pi-model-spec'), IDS = vectors('model-id')
-const rust = fs.readFileSync(new URL('../../../app/src-tauri/src/bridge/engines/pi_control.rs', import.meta.url), 'utf8')
+const rust = fs.readFileSync(new URL('../../../app/src-tauri/src/vendors/pi/pi_control.rs', import.meta.url), 'utf8')
 
 test('#6635 電腦端寫得出來的請求，擴充都讀得到，提供者和模型沒被拆錯', () => {
   const root = tmpDir('pi-control-slash-'), dir = path.join(root, 's1')

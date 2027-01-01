@@ -22,7 +22,7 @@ const READERS = [
 const SEES_ALL = {
   'bridge/core/roster_upload.rs': ['別人的狀態檔不能清；掃到的程序由 scan_excluding 篩', 2],
   'bridge/engines/pi.rs': ['共用入口', 1],
-  'bridge/engines/pi_control.rs': ['撞名', 1],
+  'vendors/pi/pi_control.rs': ['撞名', 1],
   'bridge/launcher/late.rs': ['對話是不是還開著', 1],
   'bridge/launcher/open_titles.rs': ['撞名', 1],
   'bridge/mod/start_run.rs': ['撞名', 1],
