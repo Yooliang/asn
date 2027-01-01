@@ -2,7 +2,7 @@ use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::body_with_notes;
 use crate::bridge::lock;
-use crate::bridge::mail::{escape_body, head_name, is_person_mail, reply_cmd, sender_line, Mail};
+use crate::bridge::mail::{escape_body, head_name, is_person_mail, reply_cmd, reply_room_cmd, sender_line, Mail};
 use crate::bridge::rooms::room_text_for_window;
 use crate::bridge::mail::tips::TipTexts;
 use crate::inbox_mode as im;
@@ -127,7 +127,11 @@ fn group_of(m: &Value) -> Option<&str> {
 fn how_to_reply(m: &Value, cmd: Option<&str>, before: &str) -> String {
     match group_of(m) {
         Some(room) => crate::i18n::text(LANG, "inbox.room_reply", &[("asn", &program(cmd, before)), ("room", room)]),
-        None => format!("{before}{}", reply_cmd(&from_of(m, Mail::from_json(m).as_ref()), m["id"].as_str().unwrap_or(""))),
+        None => {
+            let (mail, id) = (Mail::from_json(m), m["id"].as_str().unwrap_or(""));
+            let how = mail.as_ref().and_then(Mail::pair_room).map(|room| reply_room_cmd(room, id));
+            format!("{before}{}", how.unwrap_or_else(|| reply_cmd(&from_of(m, mail.as_ref()), id)))
+        }
     }
 }
 
