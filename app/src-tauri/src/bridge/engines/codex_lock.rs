@@ -1,10 +1,14 @@
+#[cfg(any(target_os = "linux", test))]
+use std::collections::{HashMap, HashSet};
 #[cfg(target_os = "linux")]
 use std::path::Path;
 
 #[cfg(target_os = "linux")]
-const WHOLE: usize = 64 * 1024;
+const PIECE: usize = 64 * 1024;
 #[cfg(target_os = "linux")]
-const LOOKS: usize = 8;
+const SURELY_WHOLE: usize = 2 * 1024;
+#[cfg(target_os = "linux")]
+const LOOKS: usize = 12;
 
 #[cfg(any(target_os = "linux", test))]
 fn held_in(locks: &str) -> impl Iterator<Item = (u32, &str)> {
@@ -16,48 +20,66 @@ fn held_in(locks: &str) -> impl Iterator<Item = (u32, &str)> {
 }
 
 #[cfg(any(target_os = "linux", test))]
-fn holders_in(locks: &str, files: &[String]) -> Vec<u32> {
-    let mut out: Vec<u32> = held_in(locks).filter(|(_, file)| files.iter().any(|x| x == file)).map(|(pid, _)| pid).collect();
-    out.sort_unstable();
-    out.dedup();
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct LockedFile(String);
+
+#[cfg(any(target_os = "linux", test))]
+#[derive(Default)]
+pub(crate) struct Owners(HashMap<LockedFile, Vec<u32>>);
+
+#[cfg(any(target_os = "linux", test))]
+fn owners_in(locks: &str, files: &HashSet<LockedFile>) -> Owners {
+    let mut out = Owners::default();
+    for (pid, file) in held_in(locks).map(|(pid, file)| (pid, LockedFile(file.to_string()))).filter(|(_, file)| files.contains(file)) {
+        out.0.entry(file).or_default().push(pid);
+    }
+    out.0.values_mut().for_each(|pids| pids.sort_unstable());
     out
 }
 
 #[cfg(target_os = "linux")]
-fn lock_table(files: &[String]) -> std::io::Result<String> {
+fn whole_list(text: &str, pieces: usize) -> bool {
+    pieces <= 1 && text.len() < SURELY_WHOLE
+}
+
+#[cfg(target_os = "linux")]
+fn owners(files: &HashSet<LockedFile>) -> std::io::Result<Owners> {
     use std::io::Read;
-    let mut all = String::new();
+    let mut found = Owners::default();
     for _ in 0..LOOKS {
         let mut file = std::fs::File::open("/proc/locks")?;
-        let mut piece = vec![0; WHOLE];
-        let mut pieces = 0;
+        let (mut piece, mut text, mut pieces) = (vec![0; PIECE], String::new(), 0);
         loop {
             match file.read(&mut piece)? {
                 0 => break,
-                n => all += &String::from_utf8_lossy(&piece[..n]),
+                n => text += &String::from_utf8_lossy(&piece[..n]),
             }
             pieces += 1;
         }
-        let shown: std::collections::HashSet<&str> = held_in(&all).map(|(_, file)| file).collect();
-        if pieces <= 1 || files.iter().all(|f| shown.contains(f.as_str())) {
+        let now = owners_in(&text, files);
+        if whole_list(&text, pieces) {
+            return Ok(now);
+        }
+        found.0.extend(now.0);
+        if files.iter().all(|f| found.0.contains_key(f)) {
             break;
         }
     }
-    Ok(all)
+    Ok(found)
 }
 
 #[cfg(target_os = "linux")]
-fn shown_in_locks(m: &std::fs::Metadata) -> String {
+fn shown_in_locks(m: &std::fs::Metadata) -> LockedFile {
     use std::os::linux::fs::MetadataExt;
     let dev = m.st_dev();
     let (major, minor) = (((dev >> 8) & 0xfff) | ((dev >> 32) & !0xfff), (dev & 0xff) | ((dev >> 12) & !0xff));
-    format!("{major:02x}:{minor:02x}:{}", m.st_ino())
+    LockedFile(format!("{major:02x}:{minor:02x}:{}", m.st_ino()))
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn lock_table_for<'a>(home: &Path, threads: impl IntoIterator<Item = &'a str>) -> std::io::Result<String> {
-    let files: Vec<String> = threads.into_iter().filter_map(|t| lock_file(home, t)).map(|m| shown_in_locks(&m)).collect();
-    lock_table(&files)
+pub(crate) fn owners_of<'a>(home: &Path, threads: impl IntoIterator<Item = &'a str>) -> std::io::Result<Owners> {
+    let files: HashSet<LockedFile> = threads.into_iter().filter_map(|t| lock_file(home, t)).map(|m| shown_in_locks(&m)).collect();
+    owners(&files)
 }
 
 #[cfg(target_os = "linux")]
@@ -66,20 +88,23 @@ fn lock_file(home: &Path, thread: &str) -> Option<std::fs::Metadata> {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn holder_since(locks: &str, home: &Path, thread: &str) -> Option<(u32, u64)> {
+pub(crate) fn holder_since(owners: &Owners, home: &Path, thread: &str) -> Option<(u32, u64)> {
     let m = lock_file(home, thread)?;
-    let pid = *holders_in(locks, &[shown_in_locks(&m)]).first()?;
+    let pid = *owners.0.get(&shown_in_locks(&m))?.first()?;
     let since = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
     Some((pid, since))
 }
 
 #[cfg(target_os = "linux")]
 pub fn holders(home: &Path, threads: &[String]) -> Vec<u32> {
-    let files: Vec<String> = threads.iter().filter_map(|t| lock_file(home, t)).map(|m| shown_in_locks(&m)).collect();
+    let files: HashSet<LockedFile> = threads.iter().filter_map(|t| lock_file(home, t)).map(|m| shown_in_locks(&m)).collect();
     if files.is_empty() {
         return vec![];
     }
-    lock_table(&files).map(|l| holders_in(&l, &files)).unwrap_or_default()
+    let mut out: Vec<u32> = owners(&files).unwrap_or_default().0.into_values().flatten().collect();
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 #[cfg(test)]
@@ -90,11 +115,11 @@ mod tests {
 
     #[test]
     fn _7822_只認鎖著這段對話的程序_別的檔_別顆磁碟_看不到編號的都不算() {
-        let of = |f: &str| holders_in(LOCKS, &[f.to_string()]);
+        let of = |f: &str| owners_in(LOCKS, &[LockedFile(f.to_string())].into()).0.into_values().flatten().collect::<Vec<_>>();
         assert_eq!(of("fe:00:2244800"), [28416]);
         assert_eq!(of("fe:00:2244665"), [0u32; 0], "資料庫的鎖不是對話的鎖");
         assert_eq!(of("fe:00:1"), [0u32; 0]);
-        assert_eq!(holders_in("", &["fe:00:1".to_string()]), [0u32; 0]);
+        assert!(owners_in("", &[LockedFile("fe:00:1".to_string())].into()).0.is_empty());
     }
 
     #[cfg(target_os = "linux")]
@@ -119,6 +144,13 @@ mod tests {
     }
     #[cfg(target_os = "linux")]
     #[test]
+    fn _9478_一次讀到剛好一頁的_可能後面還有_不能當成讀完了() {
+        assert!(whole_list("", 0) && whole_list("1: FLOCK  ADVISORY  WRITE 1 fe:00:1 0 EOF\n", 1));
+        assert!(!whole_list(&"x".repeat(4_064), 1) && !whole_list("短", 2));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn _9478_別的程式一直在上鎖放鎖_開著的對話也不會漏看() {
         use std::sync::atomic::{AtomicBool, Ordering};
         let d = tempfile::tempdir().unwrap();
@@ -136,16 +168,21 @@ mod tests {
                     }
                 });
             }
-            let few = (0..1_500).filter(|_| holders(d.path(), &["t1".to_string()]) != [std::process::id()]).count();
-            let many: Vec<String> = (0..160).map(|i| format!("m{i}")).collect();
-            let crowd: Vec<std::fs::File> = many.iter().map(|t| std::fs::File::create(d.path().join("thread-writer-locks").join(format!("{t}.lock"))).unwrap()).collect();
-            crowd.iter().for_each(|f| f.lock().unwrap());
-            let marks: Vec<String> = many.iter().map(|t| format!("{} ", shown_in_locks(&lock_file(d.path(), t).unwrap()))).collect();
-            let seen = |table: &str| marks.iter().all(|m| table.contains(m));
-            let missed = (few, (0..150).filter(|_| !seen(&lock_table_for(d.path(), many.iter().map(String::as_str)).unwrap())).count());
+            let ask = |times: usize, names: &[String]| (0..times).filter(|_| names.iter().any(|t| holder_since(&owners_of(d.path(), names.iter().map(String::as_str)).unwrap(), d.path(), t).is_none())).count();
+            let folder = d.path().join("thread-writer-locks");
+            let (mut crowd, mut names, mut missed) = (Vec::new(), vec!["t1".to_string()], Vec::new());
+            missed.push(ask(600, &names));
+            while names.len() < 160 {
+                names.push(format!("m{}", names.len()));
+                let more = std::fs::File::create(folder.join(format!("{}.lock", names[names.len() - 1]))).unwrap();
+                more.lock().unwrap();
+                crowd.push(more);
+            }
+            missed.push(ask(12, &names));
+            drop(crowd);
             stop.store(true, Ordering::Relaxed);
             missed
         });
-        assert_eq!(missed, (0, 0), "清單短的時候、長到一次讀不完的時候");
+        assert_eq!(missed, [0, 0], "清單短的時候、長到要分幾次讀的時候");
     }
 }
