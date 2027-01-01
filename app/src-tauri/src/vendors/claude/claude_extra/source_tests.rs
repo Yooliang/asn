@@ -12,8 +12,8 @@ fn at(home: &Path, now_ms: i64) -> Place<'_> {
     Place { home, user_home: home, now_ms, free_bytes: None }
 }
 
-fn saved(home: &Path, name: &str, text: &str) -> PathBuf {
-    let dir = root(home).join(name);
+fn saved(home: &Path, folder: &str, text: &str) -> PathBuf {
+    let dir = root(home).join(folder);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(CREDENTIALS), text).unwrap();
     dir
@@ -111,4 +111,14 @@ fn 設定頁列出每個資料夾和它最近的失敗_關掉就不留數字() {
     assert_eq!(page, json!({ "extra_claude": true, "extra_claude_refresh": false, "extra_claude_dirs": [{ "name": "a", "status": null }, { "name": "b", "status": "連線失敗" }] }));
     assert!(ClaudeExtraQuota.keeps(&Settings::default(), "q@x.test"));
     assert!(!ClaudeExtraQuota.keeps(&Settings { extra_claude_usage: false, ..Default::default() }, "q@x.test"));
+}
+
+#[test]
+fn 關掉讀取_自動換新也一起關_打開讀取不會自己打開換新() {
+    let after = |on: bool, before: bool| {
+        let mut s = Settings { extra_claude_usage: !on, extra_claude_refresh: before, ..Default::default() };
+        ClaudeExtraQuota.switch(Path::new("."), USAGE, on).unwrap().unwrap()(&mut s);
+        (s.extra_claude_usage, s.extra_claude_refresh)
+    };
+    assert_eq!((after(false, true), after(true, false), after(true, true)), ((false, false), (true, false), (true, true)));
 }

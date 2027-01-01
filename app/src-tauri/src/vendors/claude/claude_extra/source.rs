@@ -7,8 +7,8 @@ const REFRESH: &str = "extra_claude_refresh";
 
 pub struct ClaudeExtraQuota;
 
-fn login_id(name: &str) -> String {
-    format!("claude:{name}")
+fn login_id(folder: &str) -> String {
+    format!("claude:{folder}")
 }
 
 impl QuotaSource for ClaudeExtraQuota {
