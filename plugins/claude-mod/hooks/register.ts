@@ -1,9 +1,9 @@
 import type { Register } from 'claude-code'
-import { MAX_FILES, buildNoteArgv, buildSendArgv, buildStatusArgv, buildWhoArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, SEND_TIMEOUT_MS, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, NOTE_DESCRIPTION, NOTE_TEXT_HINT, STATUS_DESCRIPTION, STATUS_TEXT_HINT, WHO_DESCRIPTION, WHO_NAME_HINT, type SendConfig, type StopLike, createPace } from './lib'
+import { MAX_FILES, buildNoteArgv, buildSendArgv, buildStatusArgv, buildWhoArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, SEND_TIMEOUT_MS, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, NOTE_DESCRIPTION, NOTE_TEXT_HINT, STATUS_DESCRIPTION, STATUS_TEXT_HINT, WHO_DESCRIPTION, WHO_NAME_HINT, WHO_OPEN_HINT, type SendConfig, type StopLike, createPace } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, mergedNote, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { readFrame } from './frame'
 import { createLetters } from './letters'
-import { PAIR_OLD_TEXT, createRooms, pairTooOld, runLetter, type Rooms } from './rooms'
+import { PAIR_OLD_TEXT, WHO_OLD_TEXT, createRooms, pairTooOld, runLetter, whoTooOld, type Rooms } from './rooms'
 import { ASK_TIMEOUT_MS, type Asker, type Reply, createAsker, isKnown, isReplied, whyLine, whyLog } from './replied'
 import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { createCommands } from './commands'
@@ -221,7 +221,7 @@ export const register: Register = (on, options) => {
       name: 'asn_who',
       isDeferred: false,
       description: WHO_DESCRIPTION,
-      inputSchema: { type: 'object', properties: { name: { type: 'string', description: WHO_NAME_HINT } } },
+      inputSchema: { type: 'object', properties: { name: { type: 'string', description: WHO_NAME_HINT }, open_room: { type: 'boolean', description: WHO_OPEN_HINT } } },
     })
     return next(e)
   })
@@ -246,6 +246,7 @@ export const register: Register = (on, options) => {
     const built = buildWhoArgv(e as never, await findCli($, cfg()))
     if ('error' in built) return { result: `asn_who 失敗：${built.error}`, isError: true } as never
     const r = await $.process.run(built.argv, { timeoutMs: 30000 }).catch(err => ({ exitCode: -1, stdout: '', stderr: `asn-cli 跑不起來，${err instanceof Error ? err.message : String(err)}` }))
+    if (whoTooOld(r)) return { result: `asn_who 失敗：${WHO_OLD_TEXT}`, isError: true } as never
     if (r.exitCode !== 0) return { result: `asn_who 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`, isError: true } as never
     return { result: r.stdout.trim() } as never
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_who 發生內部錯誤' }))

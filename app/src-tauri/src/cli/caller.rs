@@ -249,12 +249,19 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
             Some(n) => n,
             None => identity(env, false)?.node,
         };
-        let partner_id = crate::inbox_mode::own_partner(&crate::inbox_mode::inbox_dir(&env.person_home("inbox")));
-        return Ok(Caller { pid: env.self_pid, name, partner_id, is_background: false });
+        let dir = crate::inbox_mode::inbox_dir(&env.person_home("inbox"));
+        let partner_id = crate::inbox_mode::own_partner(&dir);
+        return Ok(Caller { pid: env.self_pid, name: crate::inbox_mode::ops::name_here(&dir, &name), partner_id, is_background: false });
     }
     let why = ev.table_error.map(|e| format!("；讀行程表失敗：{e}")).unwrap_or_default();
     let look = env.prefix("send").unwrap_or_else(|| "asn send".into());
     Err(Fail::new(2, format!("拒絕：找不到呼叫者所屬的 Claude 視窗（只有在 Claude 視窗裡執行才能{what}）{why}\n除錯：用 {look} --whoami 看父行程鏈與 session 對照")))
+}
+
+pub(super) fn unattended_prefix(env: &Env) -> &'static str {
+    let ev = inspect(env);
+    let window = ev.via_chain.is_some() || ev.via_env.is_some() || ev.pi_stale.is_some() || ev.term_refused.is_some();
+    if !window && env.unattended_by(Some("1"), cfg!(windows)) { "ASN_CLI_UNATTENDED=1 " } else { "" }
 }
 
 pub struct Ident {

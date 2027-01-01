@@ -75,9 +75,8 @@ const PI_WHY = {
   get [NEW_CHAT_OP]() { return REASON.newChatWho },
   restart: REASON.restartOnlyAcp,
 }
-export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'interrupt', 'new_chat']
+export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'model', 'interrupt', 'new_chat']
 const CODEX_WHY = {
-  get model() { return t('ops.codex_no_model') },
   restart: REASON.restartOnlyAcp,
 }
 const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
@@ -94,8 +93,7 @@ export function piModelWire(input) {
   const w = m.provider ? `${m.provider}[${m.model}]` : m.model
   return w.length <= 100 ? w : ''
 }
-export const ACP_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
-export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high（只能用英數與 . _ -，最多 60 字）'
+export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high（只能用英數與 . _ : / @ + [ ] -，最多 100 字）'
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 99 字）'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
 export const LOST_TEXT = '沒有查到結果，請查看名單確認'

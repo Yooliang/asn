@@ -60,7 +60,7 @@ mod names;
 mod unaddressed_follow;
 mod identity;
 pub(super) use identity::ids_at;
-pub use identity::{InboxSelf, INBOX_WORKER_ID};
+pub use identity::{InboxSelf, Renamed, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
 mod typed_mail;
