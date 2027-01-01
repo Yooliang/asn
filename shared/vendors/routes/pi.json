@@ -39,8 +39,8 @@
       "status": "done"
     },
     "slash": {
-      "status": "todo",
-      "why": "只當一般文字送過去，要打開它的終端畫面自己打"
+      "status": "done",
+      "why": "雲端 Linux 電腦上用真的 pi 接假模型試過；Windows 沒有實際試過"
     },
     "rename": {
       "status": "done"

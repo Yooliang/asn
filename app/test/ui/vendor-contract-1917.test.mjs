@@ -129,7 +129,10 @@ const asksForHandoff = files => files.filter(([name, text]) => !HANDOVER_HOME.in
 test('#1917 換班的流程只有一份：Claude 也走 handover_with；請前任寫交接的話、等它寫完，整個資料夾別處都不另寫', () => {
   const dir = 'app/src-tauri/src/bridge/partner_ops'
   assert.match(code(`${dir}/handover.rs`), /self\.handover_with\(op, &ClaudeSide/)
-  const files = fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith('.rs') && !f.endsWith('_tests.rs') && f !== 'tests.rs').map(f => [f, code(`${dir}/${f}`).replace(/^\s*\/\/.*$/gm, '')])
+  const moved = [...code(`${dir}.rs`).matchAll(/#\[path = "\.\.\/(vendors\/[^"]+)"\]/g)].map(m => m[1])
+  assert.ok(moved.includes('vendors/pi/pi_handover.rs'))
+  const here = fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith('.rs') && !f.endsWith('_tests.rs') && f !== 'tests.rs').map(f => [f, `${dir}/${f}`])
+  const files = [...here, ...moved.map(f => [f, `app/src-tauri/src/${f}`])].map(([name, f]) => [name, code(f).replace(/^\s*\/\/.*$/gm, '')])
   assert.ok(files.length > 20)
   assert.deepEqual(asksForHandoff(files), [])
   assert.deepEqual(asksForHandoff([...files, ['codex_new.rs', 'self.wait_for_handoff(op, t, path)']]), ['codex_new.rs'])
