@@ -29,7 +29,7 @@ const { STATE, canUse } = await import('../../ui/lib/device/device-state.mjs')
 const { AsnChoiceCard, AsnChoiceGroup } = await import('../../ui/parts/choice-card.mjs')
 const { AsnVendorLogin } = await import('../../ui/parts/launch-dialogs.mjs')
 const { AsnButton } = await import('../../ui/lib/core/ui-kit.mjs')
-const { loggedOutFromCli } = await import('../../ui/lib/launch/auto-run.mjs')
+const { loggedOutFromCli, ownToolId } = await import('../../ui/lib/launch/auto-run.mjs')
 const { VENDOR_LOGIN_CLI, VENDOR_LOGIN_GIVE_UP_MS, VENDOR_LOGIN_POLL_MS, VENDOR_LOGIN_TEXT: T, createVendorLogin, vendorLoginPlan } = await import('../../ui/lib/launch/vendor-login.mjs')
 
 const read = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -158,7 +158,7 @@ test('#6599 三個步驟照「哪一家、哪一台」：別台沒有開登入�
   assert.deepEqual([there.canOpen, there.tool], [false, ''])
   assert.deepEqual(there.steps, [T.goThere('家用機'), T.runThere('grok login', 'Grok'), T.autoBackThere])
   assert.deepEqual(vendorLoginPlan(ds, { local: false, device: '家用機' }).steps[1], T.piThere('DeepSeek'))
-  for (const [id, cmd] of Object.entries(VENDOR_LOGIN_CLI)) assert.equal(cmd, CATALOG.find(x => x.id === id).loginCommand.join(' '), `${id} 的登入指令要跟工具目錄一樣`)
+  for (const [id, cmd] of Object.entries(VENDOR_LOGIN_CLI)) assert.equal(cmd, CATALOG.find(x => x.id === ownToolId(id)).loginCommand.join(' '), `${id} 的登入指令要跟工具目錄一樣`)
 })
 
 function pageTwo() {

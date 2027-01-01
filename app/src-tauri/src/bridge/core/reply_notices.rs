@@ -91,9 +91,7 @@ impl Core {
             return;
         };
         let name = if t.name.is_empty() { "群組".to_string() } else { format!("群組「{}」", t.name) };
-        // 沒有原信可掛（群組訊息不是信）：空編號會跳過 bridge_notice，走寄信那條，由收發室的信箱寄出，不含回信內文
         let o = Origin { id: String::new(), from_node: node, from_agent: agent };
-        // 標成不用回信（同 --no-reply）：觸發者多半也是 AI 視窗，收到告知不該再回一輪
         let sent = self.send_back(&o, &format!("收發室：{from} 在{name}的回覆沒能貼進去（{why}）。要它再答請重新點名。這封不用回覆。"), None, Some(false)).await;
         self.log.line(&format!("room reply from {from} id={id} not posted: notified the trigger sent={sent}"));
     }
@@ -174,7 +172,8 @@ impl Core {
 
     pub(super) async fn send_reply_parts(&mut self, from: &str, o: &Origin, text: &str, expects: Option<bool>) -> (outbox::ReplyOutcome, (usize, String)) {
         let mut outcome = outbox::ReplyOutcome::Sent;
-        let parts = reply_parts(text);
+        let (text, expects) = self.last_word(&o.id, text, expects);
+        let parts = reply_parts(&text);
         let last = parts.len() - 1;
         for (i, part) in parts.into_iter().enumerate() {
             match self.send_reply(from, o, &part, if i == last { expects } else { Some(false) }).await {

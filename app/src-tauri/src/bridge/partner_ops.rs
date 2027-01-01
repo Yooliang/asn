@@ -218,6 +218,7 @@ pub(crate) trait OpsEnv: Send + Sync {
 pub(crate) struct SystemOpsEnv {
     pub data_dir: PathBuf,
     pub relay: Arc<Relay>,
+    pub local_mail: Arc<super::local_mail::LocalMail>,
 }
 
 impl OpsEnv for SystemOpsEnv {
@@ -336,8 +337,8 @@ impl OpsEnv for SystemOpsEnv {
         }
     }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
-        let body = json!({ "to_node": self.relay.node, "to_agent": to, "body": text, "from_agent": self.relay.window_name(), "expects_reply": false });
-        crate::rt::block_on(crate::letter_post::post_letter(&*self.relay, crate::letter_post::Way::Old, body, &|_| {})).map(|_| ())
+        self.local_mail.put(&self.relay.node, &self.relay.window_name(), to, text, self.now_ms());
+        Ok(())
     }
     fn progress(&self, op_id: &str, detail: &str) -> Result<(), String> {
         crate::rt::block_on(self.relay.api("partner_op_progress", Some(json!({ "id": op_id, "detail": detail })))).map(|_| ())
@@ -620,28 +621,17 @@ pub(crate) struct PartnerOps {
     off: AtomicBool,
     warned: AtomicBool,
     seen: Mutex<crate::key_tables::RequestIdSet>,
-    /// 正在處理操作的夥伴（鍵是夥伴代號，見 `lock_key`；名字或對照表怎麼變都是同一把）
     inflight: Mutex<crate::key_tables::PartnerIdSet>,
-    /// 正在等前任寫交接的夥伴（鍵同 `inflight`，本機副本和原本那份共用）：這時本人按「關閉」要放行，才有「先關掉」的出口（#1908）
     handing: Arc<Mutex<crate::key_tables::PartnerIdSet>>,
-    /// 從信件來的 /指令：信件編號 → 是否已做完（做完才可以重 ack；做到一半的信再看到不能再執行）
     cmds: Mutex<crate::key_tables::MailIdTable<bool>>,
-    /// 夥伴目錄（跟收發橋同一份，只讀）：帶代號的操作靠它認人；沒接上收發橋就沒有
     directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
-    /// 收發室管理的 ACP 工作者（沒載入 ACP 引擎＝None）
     acp: Mutex<Option<Arc<dyn AcpAdmin>>>,
-    /// grok 的資料夾（~/.grok）：接手時只讀裡面的使用中對話登記與 sessions 的資料夾名稱。沒設＝不能接手
     grok_home: Mutex<Option<PathBuf>>,
-    /// 本人（從手機或電腦名單）下令關掉、也真的關掉了的視窗名字：收發室每輪取走，從「認得的夥伴」存檔拿掉，重開機後就不會接回（見 core/archive_sync.rs）
+    pub(crate) local_mail: Mutex<Arc<super::local_mail::LocalMail>>,
     closed: Mutex<Vec<String>>,
-    /// 喚醒目錄沒有列的離線夥伴時，開窗前登記的「對話 → 代號」：收發橋每輪認人之前取走、寫進夥伴目錄（見 partner_ops/inherit.rs，#2706）
-    /// 本機副本（`local_twin`）和原本那份共用同一個清單：收發橋只讀原本那份
     inherits: Arc<Mutex<Vec<(crate::partner::id::SessionId, PartnerId)>>>,
-    /// 手機開新夥伴時預留編號的那幾段對話（見 partner_ops/launch_inherit.rs，#2903）：收發橋取走後等視窗帶著它出現，期間不替新視窗向後台要號
     launch_armed: Mutex<Vec<crate::partner::id::SessionId>>,
-    /// 壓縮 N 次自動交接的巡檢狀態（#1852，見 partner_ops/compact.rs）
     compact: Mutex<compact::CompactState>,
-    /// 以前的程序留下的遠端換班回報到哪了（#2284，見 partner_ops/restart_left.rs）
     record_left: Mutex<restart_left::Record>,
 }
 
@@ -715,6 +705,7 @@ mod pi_queue;
 mod restart_left;
 mod slash_wait;
 mod codex_slash;
+mod worker_slash;
 pub(crate) mod chat_note;
 
 #[cfg(test)]
@@ -734,6 +725,7 @@ mod takeover_perm;
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
 mod codex_handover;
+mod codex_window;
 mod codex_manage;
 mod codex_takeover;
 mod pi_handover;

@@ -59,6 +59,7 @@ export const makeRelayApi = (call = invoke) => ({
   readSync: body => call('relay_read_sync', { body }),
   avatar: node => call('relay_avatar', { node }),
   partnerAvatar: partner => call('relay_partner_avatar', { partner }),
+  doingWatch: req => call('partner_doing_watch', req),
   setAvatar: avatar => call('relay_set_avatar', { avatar }),
   sendAttachment: payload => call('relay_send_attachment', { payload }),
   rooms: () => call('relay_rooms'),
@@ -76,6 +77,7 @@ export const desktopExtras = {
   taskManagerRestartAsn: () => invoke('task_manager_restart_asn'),
   taskManagerRestartMux: (confirmed = false) => invoke('task_manager_restart_mux', { confirmed }),
   partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
+  partnerCommandsLocal: partnerId => invoke('partner_commands_local', { partnerId }),
   partnerOp: body => invoke('relay_partner_op', { body }),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),
   selfWindowRegister: req => invoke('self_window_register', req),
@@ -208,7 +210,6 @@ export const authApi = {
   setProjects: projects => invoke('auth_projects_set', { projects }),
   setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
   bind: opts => invoke('auth_bind', opts),
-  takeOver: () => invoke('auth_take_over'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
 }
 export const makeDeviceReplaceApi = (call = invoke) => ({

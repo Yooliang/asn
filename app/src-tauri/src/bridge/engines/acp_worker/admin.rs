@@ -268,6 +268,20 @@ impl Worker {
         Ok(())
     }
 
+    pub(super) fn settle_start(&self, failed: Option<(u64, super::WorkerError)>) {
+        let mut s = self.st.lock().unwrap();
+        if s.driver.as_ref().is_some_and(|d| d.alive()) {
+            if s.health == super::Health::Unavailable {
+                s.health = super::Health::Ok;
+                s.health_reason.clear();
+                drop(s);
+                self.log_health(super::Health::Unavailable, super::Health::Ok, "");
+            }
+        } else if let Some((_, e)) = failed.filter(|(seq, _)| *seq == s.start_seq) {
+            s.start_error = e.message;
+        }
+    }
+
     pub(super) fn down_text(&self, reason: &str) -> String {
         format!("{} 工作者目前沒有在跑：{reason}", self.i.cfg.name)
     }
@@ -281,8 +295,8 @@ impl Worker {
     }
 
     pub fn admin_set_model(self: &Arc<Self>, model: &str, models_file: &Path) -> Result<(u32, bool, bool), String> {
-        if !crate::bridge::engines::acp_models::valid_model(model) {
-            return Err("模型名稱只能用英數與 . _ -，開頭要是英數，最多 60 字".into());
+        if !crate::model_id::valid_model_id(model) {
+            return Err("模型名稱只能用英數與 . _ : / @ + [ ] -，開頭要是英數，最多 100 字".into());
         }
         {
             let s = self.st.lock().unwrap();

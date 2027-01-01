@@ -45,6 +45,7 @@ impl Core {
         self.timers = pending::load_tasks(&saved, "timers");
         self.background = pending::load_tasks(&saved, "background");
         self.respond_load(&saved);
+        self.talks_load(&saved);
         let n = st.pending.iter().filter(|p| p.state == State::Notified).count();
         if !st.pending.is_empty() || !st.last.is_empty() || st.dropped > 0 {
             self.log.line(&format!("pending restored: {} (waiting {}, notified {}), lastRequester {}, expired/invalid dropped {}", st.pending.len(), st.pending.len() - n, n, st.last.len(), st.dropped));
@@ -155,6 +156,7 @@ impl Core {
             }
         }
         self.respond_save(&mut snap);
+        self.talks_save(&mut snap);
         for (field, tasks) in [("timers", &self.timers), ("background", &self.background)] {
             if !tasks.is_empty() {
                 snap[field] = tasks.iter().map(|(t, p)| json!({ "task": t, "mail": pending::to_record(p) })).collect();

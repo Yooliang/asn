@@ -246,6 +246,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone(), wd7.clone()), move || report_accounts(r6.clone(), wd6.clone())));
         }
         #[cfg(desktop)]
+        r.set_caps_source("login_minimax", Arc::new(|| agent_setup::kept::has_here("mcode").then(|| serde_json::json!({ "login_minimax": 1 }))));
+        #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
             start_acct_incoming(handle.clone(), r.clone(), handle.state::<App>().data_dir.clone(), work_dir.clone());
         }
@@ -370,6 +372,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                         elog!("link-replaced emit failed: {e}");
                     }
                 });
+                tauri::async_runtime::spawn(doing_watch::tell_windows_far(handle.clone(), r.clone()));
                 let h = handle.clone();
                 tauri::async_runtime::spawn(r.link.polls.watch().tell(move |pace| {
                     if let Err(e) = h.emit("relay-pace", pace) {
@@ -407,6 +410,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                             }
                             #[cfg(desktop)]
                             bell::BellAction::WakeAcctReport => claude_login::wake_report(),
+                            #[cfg(desktop)]
+                            bell::BellAction::WakeScreenRead => launch::screen_reading::others::rang(),
                             #[cfg(desktop)]
                             bell::BellAction::WakeSecret => {
                                 if let Some(w) = &secret_wake {

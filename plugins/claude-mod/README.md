@@ -33,7 +33,7 @@ claude plugin install asn@asn
 
 ## 第一期做了什麼
 
-1. **`asn_send` 工具**（`isDeferred:false`，全名 `mcp__asn__asn_send`）：`to`／`room` 二選一、`body` 必填（只傳檔案時可以不給）、寄給 `to` 時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；`reply_to` 選填；`files` 選填，最多四個完整路徑，對應 `--file`（#7927）。實際是呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度都照原本行為。回傳 stdout（`sent id=…`）或錯誤。**不會自動帶 reply_to**。另有 `asn_status`（回報在做什麼）與 `asn_who`（查夥伴的完整位址，`name` 給名字、位址或電腦名稱的一段，選填；背後是 `asn-cli who`，輸出原樣給）。
+1. **`asn_send` 工具**（`isDeferred:false`，全名 `mcp__asn__asn_send`）：`to`／`room` 二選一、`body` 必填（只傳檔案時可以不給）、寄給 `to` 或一對一房間（`room` 給 `dm-…`）時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；一對一房間用 `--pair` 交給 asn-cli，太舊的 asn-cli 不認得它會直接擋下，工具回「太舊，要更新」（#9412）；`reply_to` 選填；`files` 選填，最多四個完整路徑，對應 `--file`（#7927）。實際是呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度都照原本行為。回傳 stdout（`sent id=…`）或錯誤。**不會自動帶 reply_to**。另有 `asn_status`（回報在做什麼）與 `asn_who`（查夥伴的完整位址、夥伴編號和一對一房間編號，`name` 給名字、位址或電腦名稱的一段，選填；`open_room` 給 true 時，指得出是哪一位、還沒有房間就順便開好，對應 `asn-cli who --open-room`；開不成時名單照給、算成功，最後一行寫原因；太舊的 asn-cli 會擋下，工具請他先不帶 `open_room` 再查，更新後就能用；背後是 `asn-cli who`，輸出原樣給，#9412）。
 2. **Bash／PowerShell 守門**：命令裡有 `send.mjs`／`asn send`／`asn-cli send`，用了 `--to` 卻沒有 `--reply`／`--no-reply` → 拒絕並提示改用 asn_send。`--room` 不擋。
 3. **本人簽章紅線（ASN#118）**：mod 寄出的信一律是成員身分。`asn_send` 組出的參數、Bash 寄信命令只要出現 `as_person`、`x-asn-user`、`--person`、`ASN_USER…`、`user_token` 之類字樣就擋。mod 不傳任何環境變數給子行程，也不讀任何金鑰檔（金鑰由 asn-cli 自己讀）。
 
@@ -67,6 +67,20 @@ mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 rost
 - **寫檔方式**：直接覆蓋（無法先寫 `.tmp` 再改名），讀的一方讀到半份 JSON 要當沒有。任何寫檔失敗都吞掉（最多 `$.ui.log` 一行），不影響 Claude 運作。
 - **過期**：超過 30 分鐘沒更新的檔由讀的一方判為過期（ASN 內建橋負責），mod 不做清理。
 
+## 指令清單檔
+
+mod 把這個視窗能用的 `/` 指令寫到本機檔（#6459），ASN 電腦版在打字框打 `/` 時讀它，列成指令選單（#6470）。
+
+- **路徑**：`~/.asn/commands/<sessionId>.json`（`~` 的取法、資料夾不存在會自動建，與視窗狀態檔相同）。
+- **格式**：`{ "v": 1, "sessionId", "at", "plugin", "hash", "commands", "models", "dropped" }`
+  - `commands`：`[{ name, description, source }]`，順序照 Claude Code 給的。名字只收英數、`:`、`_`、`-`，最長 64 字；同名只留第一筆；最多 500 筆。`source` 是 `builtin`｜`plugin`｜`user`｜`mcp`，不認得的寫 `other`。
+  - `description` 壓成一行、遮掉像金鑰的字串、截到 80 字。整個檔超過 65,536 位元組時，說明改截到 40 字，再放不下就清空；指令不會因為放不下而少掉。
+  - `models`：`/config` 的模型清單裡，樣子合格的模型名稱，最多 50 個；讀不到就是空的，指令照寫。
+  - `dropped`：沒收進來的筆數。`hash`：`commands` 與 `models` 內容的雜湊，讀的一方可以拿來判斷有沒有變；`at` 不算在內。
+- **什麼時候寫**：開窗或外掛重新載入、換模型、主迴圈每輪結束各看一次。每次都拿檔案裡的內容比，一樣就不寫；檔案被清掉或壞掉就補寫。
+- **讀不到時**：讀清單丟錯、超過 3 秒、格式不對、一筆都不能用，都保留原本的檔，同一個原因在一個視窗裡只記一行。
+- 換對話（`/clear`、`/resume`）後寫到新的檔；`/clear` 之後要到第一輪結束才有新檔，在那之前當作沒有清單。舊檔不刪，過期由讀的一方判斷。
+
 ## 第三期：來信輪次自動回信
 
 由夥伴來信觸發的那一輪，做完時外掛自動把最後的回答寄回寄件人（#134）。本人（回信位址 `u:` 開頭）的信不整段自動寄，改走下面的區段（#4828）。
@@ -84,8 +98,8 @@ mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 rost
 - **記下來信**：`turn.start`（主迴圈，子代理忽略）解析開頭文字。要 `[RELAY 來信]` 開頭、`trust=member|owner`，且 `reply=yes`，或有新版「【要回信】」行（帶回信位址與 id，優先於第一行的 `from`／`id`；舊版只有第一行也能用）。`reply=no`／`?`、寄件人含「收發室」、內文以「［收發室］」開頭、trust 不是 member／owner 的一律不記。使用者自己打字的輪次不記。整段輸入剛好是一包 `<pasted_content id="…">` 時先拆掉外層再解析，包裝前後另有字就不拆。本人信送進視窗時只剩內文（#3908），不走這條：認信資訊由 submit 的 `mail` 欄位另外帶進來，見下面 submit 那段。
 - **代送的來信開一輪**：這一輪的文字若是跨工作階段的外層包裝，且包裝在最前面（前面最多一行引言）、裡面緊接 `[RELAY 來信]`，就照一般來信記下寄件人；不帶包裝的照舊。帶包裝的只認收發室送的（`from-name` 等於收發室視窗名：`ASN_MAILBOX_NAME`，沒設就用 `asn-cli send --whoami` 判定的節點組成 `<節點>-收發室`；併進當輪的代送列同一規則），其他工作階段的訊息不追蹤、不自動回寄。兩封以上一起開一輪時，都記進同一輪，整段回答不自動寄，照下一條逐封回。
 - **忙碌時插進當輪的訊息**（`hooks/turns.ts`）：`prompt.submit` 帶 `turnId` 的本人輸入先記著；`session.append` 的 `queued_command` 列（或送出後同一輪又有工具跑完）才算真的併入。沒併入的照舊，等它自己那一輪；還在排隊的會一直記到真的出現為止（跨輪也認）。只有背景工作會讓夥伴信的提醒延後，排程不會；本人的信都不延後。併入後（一般打字、`reply=no`、代送的來信也算；代送列只認外層包裝後第一個抬頭，要回的列入逐封回）整段回答不自動寄給任何人，併入那一列附上指示，要 AI 用 `asn_send` 帶 `reply_to` 逐封回；做完還有沒回的，用 `$.prompt.submit` 提醒一次，再沒回就寄一則固定文字給各自的寄件人。中斷或出錯時直接各自寄那一行。同一位有好幾封時只寄一則，「這封信」改寫成「你傳來的 N 封信」。
-- **本輪已回就不寄**：`asn_send` 的 `to` 等於寄件人或 `reply_to` 等於信件 id；或 Bash 的 send.mjs／asn send／asn-cli send 帶 `--reply-to <id>`／`--to <寄件人>`（成功才算）。
-- **`turn.complete`（同一 turnId、主迴圈，只限夥伴的信）**：`answer` 且沒有背景工作／排程（`classic.Stop`）→ 把 answer 寄回（`--to <from> --reply-to <id>`）；結尾是問句（`?`／`？`，或最後一句含嗎、呢、要不要、是否）→ `--reply` 並在內文前加「（對方在問）」，否則 `--no-reply`；跟同一位連續自動問超過 3 次時照寄、不再要對方回，並寫明先停在這裡；停過一次、或收到對方不是自動問的信（要不要回都算）就重新算；answer 為空寄「（這一輪沒有文字回覆）」；超過 20000 字截斷並註明。`aborted`／`error`／`refusal` → 寄一行「這封信的處理中斷了／出錯了／被拒答了」（`--no-reply`）。
+- **本輪已回就不寄**：`asn_send` 的 `to` 等於寄件人、`room` 等於那封信的房間，或 `reply_to` 等於信件 id；或 Bash 的 send.mjs／asn send／asn-cli send 帶 `--reply-to <id>`／`--to <寄件人>`（成功才算）。
+- **`turn.complete`（同一 turnId、主迴圈，只限夥伴的信）**：`answer` 且沒有背景工作／排程（`classic.Stop`）→ 把 answer 寄回（信頭有「房間編號」就 `--pair <編號> --reply-to <id>`；沒有房間、或房間那條確定沒寄出才 `--to <from>`，程式在 `hooks/rooms.ts`）；結尾是問句（`?`／`？`，或最後一句含嗎、呢、要不要、是否）→ `--reply` 並在內文前加「（對方在問）」，否則 `--no-reply`；跟同一位連續自動問超過 3 次時照寄、不再要對方回，並寫明先停在這裡；停過一次、或收到對方不是自動問的信（要不要回都算）就重新算；answer 為空寄「（這一輪沒有文字回覆）」；超過 20000 字截斷並註明。`aborted`／`error`／`refusal` → 寄一行「這封信的處理中斷了／出錯了／被拒答了」（`--no-reply`）。
 - **簽章**：自動寄出走同一個 `buildSendArgv`，簽章守門照舊（一律成員身分）。寄信失敗吞掉，最多 `$.ui.log` 一行。
 - **限制**：Stop 與 turn.complete 的先後沒保證，Stop 還沒到時最多等 0.6 秒。有背景工作或排程時整輪不寄，之後真正做完的那一輪若不是同一個 turnId（不是來信觸發）也不會寄；第一版不處理。【要回信】行格式已由 ASN 主線定案：第三行 `【要回信】回信位址=<位址> 信件編號=<id>：…`，只認這兩個欄位（值不含空白，遇空白或全形冒號結束）；第二行「寄件人：」說明含「收發室」也算系統信。
 
@@ -124,4 +138,4 @@ claude plugin validate plugins/claude-mod
 claude plugin test plugins/claude-mod
 ```
 
-寄信與來信解析的純邏輯在 `hooks/lib.ts`，視窗狀態檔邏輯在 `hooks/status.ts`；測試在 `hooks/asn.test.ts`、`hooks/block.test.ts`、`hooks/status.test.ts`、`hooks/reply.test.ts`、`hooks/control.test.ts`、`hooks/turns.test.ts`、`hooks/queued.test.ts`。
+寄信與來信解析的純邏輯在 `hooks/lib.ts`，視窗狀態檔邏輯在 `hooks/status.ts`，指令清單檔在 `hooks/commands.ts`；測試在 `hooks/asn.test.ts`、`hooks/block.test.ts`、`hooks/status.test.ts`、`hooks/reply.test.ts`、`hooks/control.test.ts`、`hooks/turns.test.ts`、`hooks/queued.test.ts`、`hooks/commands.test.ts`。

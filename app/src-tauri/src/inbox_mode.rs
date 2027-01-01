@@ -203,13 +203,20 @@ async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, 
     Ok((ack_ids.len(), unwritten))
 }
 
-pub fn roster_windows(name: &str, engine: &str, sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32) -> bool, now_ms: u64, presence: Option<presence::Presence>) -> Vec<Window> {
+pub fn roster_windows(name: &str, engine: &str, sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32) -> bool, now_ms: u64, presence: Option<presence::Presence>, said: &report::Report) -> Vec<Window> {
     let mut list: Vec<Window> = roster::read_local_with(sessions_dir, status_dir, |p, _| alive(p), 0, name, now_ms).unwrap_or_default();
     let mut me = Window::claude(name, Some("idle".into()), "", 0, now_ms, None);
     if let Some(pr) = presence {
         me.status = Some(pr.status);
         me.detail = pr.detail;
     }
+    if let Some(limit) = said.limit_now(now_ms) {
+        me.status = Some(if limit.login { "login-required" } else { "quota" }.into());
+        me.detail = Some(report::limit_text(limit));
+    }
+    me.model = said.model.clone();
+    me.cwd = said.cwd.clone().unwrap_or_default();
+    (me.context_used, me.context_limit, me.context_pct) = (said.context_used, said.context_limit, said.context_pct());
     me.engine = engine.to_string();
     list.insert(0, me);
     list
@@ -237,16 +244,18 @@ pub struct InboxCfg {
     pub roster_403_retry_ms: u64,
     pub legacy_env: fn() -> Vec<String>,
     pub scan: fn(&[u32]) -> Vec<crate::bridge::procscan::ProcAgent>,
+    pub ops: Option<Arc<ops::Hands>>,
 }
 
 impl InboxCfg {
     pub fn from_env(node: &str, relay_home: &Path, base: &crate::bridge::core::Config) -> InboxCfg {
         let name = crate::envc::get("ASN_INBOX_NAME").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| node.to_string());
         let engine = crate::envc::get("ASN_INBOX_ENGINE").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "inbox".into());
+        let dir = inbox_dir(&crate::person::Person::of(relay_home, node).home_of("inbox"));
         InboxCfg {
             name,
             engine,
-            dir: inbox_dir(&crate::person::Person::of(relay_home, node).home_of("inbox")),
+            dir,
             sessions_dir: base.sessions_dir.clone(),
             status_dir: base.status_dir.clone(),
             ledger_home: base.ledger_home.clone(),
@@ -257,6 +266,7 @@ impl InboxCfg {
             roster_403_retry_ms: 3_600_000,
             legacy_env: crate::envc::used_legacy,
             scan: crate::bridge::procscan::scan_system_excluding,
+            ops: None,
         }
     }
 }
@@ -268,17 +278,19 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Op
         return;
     }
     let (name, engine, sd, st, dir) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone(), cfg.dir.clone());
-    let (windows, registered) = tokio::task::spawn_blocking(move || {
+    let (windows, registered, usage, unread) = tokio::task::spawn_blocking(move || {
         let alive = |p| crate::heartbeat::pid_alive(p) && crate::launch::live_process::real_is_claude(p);
         let all = roster::read_sessions_with(&sd, |p, _| alive(p), 0, "").unwrap_or_default();
-        (roster_windows(&name, &engine, &sd, &st, alive, now_ms(), presence::read(&dir, now_ms())), crate::bridge::procscan::registered_pids(&all))
+        let now = now_ms();
+        let (said, unread) = report::read(&dir).map_or_else(|e| (Default::default(), Some(e)), |r| (r, None));
+        (roster_windows(&name, &engine, &sd, &st, alive, now, presence::read(&dir, now), &said), crate::bridge::procscan::registered_pids(&all), said.usage_row(now), unread)
     })
     .await
     .unwrap_or_default();
-    // 本機執行中的代理（僅顯示、不可收信；開關見 procscan::enabled）
+    own.unread(unread, log);
     let scan = cfg.scan;
     let procs = tokio::task::spawn_blocking(move || scan(&registered)).await.unwrap_or_default();
-    let body = crate::bridge::roster::assemble_roster_body(crate::bridge::roster::RosterBodyParts {
+    let mut body = crate::bridge::roster::assemble_roster_body(crate::bridge::roster::RosterBodyParts {
         windows: &windows,
         asn_window: None,
         launcher: Value::Null,
@@ -288,14 +300,18 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Op
         remote: Some((false, false)),
         meta: Some(crate::bridge::roster::UploadMeta { platform: crate::relay::platform_name(), launch_closed_reason: Some(crate::bridge::launcher::CLOSED_INBOX_MODE) }),
     });
+    if let Some(was) = own.name_before() {
+        body["agents"][0]["renamed_from"] = json!(was);
+    }
     match api.call("roster", Some(body)).await {
         Ok(_) => {
+            own.name_told();
             if *warned {
                 log("roster ok again");
             }
             *warned = false;
             let mut listed = windows;
-            own.sync(api, &mut listed, now_ms(), log).await;
+            own.sync(api, &mut listed, usage, now_ms(), log).await;
         }
         Err(e) => {
             if e.contains("403") {
@@ -334,7 +350,7 @@ impl Retry {
     }
 }
 
-pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: InboxCfg, log: Arc<BridgeLog>, wake: Arc<Notify>, shutdown: Arc<Notify>) {
+pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: InboxCfg, log: Arc<BridgeLog>, wake: Arc<Notify>, shutdown: Arc<Notify>) {
     let lg = |m: &str| log.line(m);
     let iso = || crate::cli::iso(now_ms());
     let every = |ms: u64| {
@@ -381,6 +397,14 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     }
     roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
     pull!("startup");
+    macro_rules! ops {
+        () => {
+            if ops::take(&*api, &mut cfg, &mut own, &lg).await {
+                roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
+            }
+        };
+    }
+    ops!();
     let poll_dur = Duration::from_millis(cfg.poll_ms.max(10));
     let mut polls = api.polls();
     loop {
@@ -396,7 +420,11 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
                     mail_retry.settle("pull", "link mail", link::land(&*api, &mut store, mails, &iso, &lg).await, &cfg.backoff_ms, &lg);
                 }
             }
-            _ = polls.due(Poll::Mail, poll_dur, pulled) => { pull!("poll"); }
+            _ = polls.due(Poll::Mail, poll_dur, pulled) => {
+                pull!("poll");
+                ops!();
+            }
+            _ = cfg.inflow.ops.notified() => ops!(),
             _ = tokio::time::sleep_until(rooms_at.into()), if slow => { room!("poll"); }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
             _ = marks.tick() => store.report_marks(&*api, &lg).await,
@@ -407,17 +435,24 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
                 if room_retry.due() {
                     room!("retry");
                 }
+                if cfg.ops.as_ref().is_some_and(|hands| hands.owed()) {
+                    ops!();
+                }
             }
             _ = shutdown.notified() => break,
         }
     }
 }
 
-/// 門鈴：取得頻道後連 Realtime，響鈴就喚醒主迴圈（沒有 anon 金鑰時呼叫端不要叫這個，只剩補拉）
-pub fn spawn_bell(relay: Arc<Relay>, url: String, wake: Arc<Notify>, log: Arc<BridgeLog>) -> crate::rt::JoinHandle<()> {
+pub fn spawn_bell(relay: Arc<Relay>, url: String, wake: Arc<Notify>, inflow: Arc<link::Inflow>, log: Arc<BridgeLog>) -> crate::rt::JoinHandle<()> {
     crate::rt::spawn(async move {
         let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| log.line(&format!("whoami failed: {e}"))).await;
-        crate::bell::run(url, topic, move |ring| if crate::bell::bridge_pull(ring) != crate::bell::BridgePull::None { wake.notify_one() }).await;
+        crate::bell::run(url, topic, move |ring| {
+            inflow.bell(ring);
+            if crate::bell::bridge_pull(ring) != crate::bell::BridgePull::None {
+                wake.notify_one();
+            }
+        }).await;
     })
 }
 
@@ -464,13 +499,28 @@ pub(crate) mod book;
 
 pub mod presence;
 
+pub mod ops;
+
+pub mod report;
+
 pub mod link;
+
+pub mod once;
 
 #[cfg(test)]
 mod book_tests;
 
 #[cfg(test)]
+mod ops_tests;
+
+#[cfg(test)]
+mod report_tests;
+
+#[cfg(test)]
 mod link_tests;
+
+#[cfg(test)]
+mod once_tests;
 
 pub mod rooms;
 
