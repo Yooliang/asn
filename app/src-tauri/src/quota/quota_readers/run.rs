@@ -1,22 +1,18 @@
-//! 背景讀取的迴圈：每一輪該讀哪些、記下結果、定時重來。
 use super::*;
 
-// ---------- 定時讀取 ----------
 #[derive(Default)]
 pub(super) struct Gates {
-    pub(super) grok: Gate,
-    pub(super) grok_tried: Option<i64>,
+    pub(super) seats: HashMap<String, Seat>,
     pub(super) agy: Gate,
     pub(super) agy_stopped: Option<i64>,
     pub(super) minimax: HashMap<String, Gate>,
     pub(super) extra_claude: HashMap<String, Gate>,
 }
 
-pub(super) fn note(log: &(impl Fn(String) + Sync), gate: &mut Gate, who: &str, f: &Failure, now_ms: i64, mark: Option<i64>) {
-    let (key, src) = if who == "Grok" { ("grok", Source::Grok) } else { ("agy", Source::Gemini) };
-    set_failure(key, Some(f.user_text(src)));
-    if gate.failure(f, now_ms, mark) {
-        log(format!("額度讀取 {who}：{}", f.text()));
+pub(super) fn note_agy(log: &(impl Fn(String) + Sync), gate: &mut Gate, f: &Failure, now_ms: i64) {
+    set_failure("agy", Some(f.user_text(Source::Gemini)));
+    if gate.failure(f, now_ms, None) {
+        log(format!("額度讀取 agy：{}", f.text()));
     }
 }
 
@@ -33,36 +29,12 @@ pub(super) struct AgyEnv {
     pub(super) bin: Option<PathBuf>,
 }
 
-pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, agy: &AgyEnv, now_ms: i64,free_bytes: Option<u64>, log: &(impl Fn(String) + Sync)) {
+pub(super) async fn tick(home: &Path, user_home: &Path, gates: &mut Gates, agy: &AgyEnv, now_ms: i64, free_bytes: Option<u64>, log: &(impl Fn(String) + Sync)) {
     let s = load_settings(home);
     store(|st| st.retain(&s));
-    if s.grok_usage {
-        let path = grok_home.join(".grok").join("auth.json");
-        let mark = modified_ms(&path);
-        if gates.grok.fails > 0 && mark.is_some() && mark != gates.grok_tried {
-            gates.grok = Gate::default();
-        }
-        if gates.grok.due(now_ms, mark) {
-            gates.grok_tried = mark;
-            match std::fs::read(&path).ok().as_deref().and_then(grok_login) {
-                None => note(log, &mut gates.grok, "Grok", &Failure::Other("沒有登入資料".into()), now_ms, mark),
-                Some((email, key)) => match read_grok(&key, now_ms).await {
-                    Ok((w, shape)) => {
-                        if let Some(shape) = shape {
-                            log(format!("額度讀取 Grok：重置時間的格式不認得（形狀 {shape}）"));
-                        }
-                        gates.grok.success(now_ms);
-                        set_failure("grok", None);
-                        store(|st| st.grok.insert(email, (w, now_ms)));
-                    }
-                    Err(f) => note(log, &mut gates.grok, "Grok", &f, now_ms, mark),
-                },
-            }
-        }
-    }
+    read_sources(&SOURCES, &Place { user_home }, &s, &mut gates.seats, now_ms, log).await;
     for email in &s.minimax {
         let gate = gates.minimax.entry(email.clone()).or_default();
-        // key 在憑證管理員看不到修改時間：被拒後要重開 ASN 或換 key（設定畫面會清掉這個狀態）才再試
         if !gate.due(now_ms, None) {
             continue;
         }
@@ -123,7 +95,7 @@ pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, agy: 
             if f == Failure::Auth {
                 gates.agy_stopped = Some(now_ms);
             }
-            note(log, &mut gates.agy, "agy", &f, now_ms, None);
+            note_agy(log, &mut gates.agy, &f, now_ms);
         }
     }
     if agy_log_path(home).exists() {
@@ -131,8 +103,7 @@ pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, agy: 
     }
 }
 
-/// 背景迴圈：每分鐘看一次設定與時間，全關時不連網、不執行任何程式。
-pub async fn run_loop(home: PathBuf, grok_home: PathBuf, free_bytes: impl Fn() -> Option<u64>, log: impl Fn(String) + Sync) {
+pub async fn run_loop(home: PathBuf, user_home: PathBuf, free_bytes: impl Fn() -> Option<u64>, log: impl Fn(String) + Sync) {
     let mut gates = Gates::default();
     let mut seen = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
     loop {
@@ -146,7 +117,7 @@ pub async fn run_loop(home: PathBuf, grok_home: PathBuf, free_bytes: impl Fn() -
         let now_ms = crate::heartbeat::now_ms() as i64;
         let watch = agy_watch();
         let bin = if watch.eligible(now_ms) { crate::agent_tools::resolve_binary("agy") } else { None };
-        tick(&home, &grok_home, &mut gates, &AgyEnv { watch, bin }, now_ms, free_bytes(), &log).await;
+        tick(&home, &user_home, &mut gates, &AgyEnv { watch, bin }, now_ms, free_bytes(), &log).await;
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
     }
 }

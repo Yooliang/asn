@@ -1,7 +1,5 @@
-//! 各家回應的解析：窗名與時間格式、Grok、MiniMax、agy 狀態列。
 use super::*;
 
-// ---------- 解析：全部是純函式，缺值一律不產生窗 ----------
 pub(crate) fn window(name: &str, left: f64, resets_at: Option<String>, now_ms: i64) -> Option<Value> {
     if !left.is_finite() || !(0.0..=100.0).contains(&left) {
         return None;
@@ -72,29 +70,6 @@ pub(crate) fn iso_shape(s: &str) -> String {
         .collect()
 }
 
-/// Grok 回應裡的重置時間有值、但格式認不得時，回它的形狀（給 log；#1195）
-pub(crate) fn grok_reset_shape(v: &Value) -> Option<String> {
-    let end = v["config"]["currentPeriod"]["end"].as_str()?;
-    parse_iso_flex(end).is_none().then(|| iso_shape(end))
-}
-
-/// auth.json → (email, key)。有好幾筆取 create_time 最新的；欄位不齊回 None。回傳值不得寫進 log。
-pub fn grok_login(bytes: &[u8]) -> Option<(String, String)> {
-    let v: Value = serde_json::from_slice(bytes).ok()?;
-    let email = crate::grok_accounts::email_of_auth(bytes)?;
-    let key = v.as_object()?.values().find(|e| e.get("email").and_then(Value::as_str).and_then(normalize_email).as_deref() == Some(email.as_str()))?.get("key")?.as_str()?;
-    (!key.is_empty()).then(|| (email, key.to_string()))
-}
-
-/// Grok 用量回應 → 每週窗。用量是已用 %，這裡轉成剩餘；欄位是 null 就沒有窗。
-pub fn parse_grok(v: &Value, now_ms: i64) -> Vec<Value> {
-    let cfg = &v["config"];
-    let Some(used) = cfg["creditUsagePercent"].as_f64() else { return vec![] };
-    let reset = iso_or_none(cfg["currentPeriod"]["end"].as_str());
-    window("weekly", 100.0 - used, reset, now_ms).into_iter().collect()
-}
-
-/// MiniMax 用量回應 → 窗。`base_resp.status_code` 不是 0 回 Err（HTTP 永遠 200）；週額度只採用 status 1、2。
 pub fn parse_minimax(v: &Value, now_ms: i64) -> Result<Vec<Value>, Failure> {
     if v["base_resp"]["status_code"].as_i64() != Some(0) {
         return Err(Failure::Other("回傳失敗狀態".into()));
