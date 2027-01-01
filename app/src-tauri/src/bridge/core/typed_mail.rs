@@ -102,7 +102,11 @@ pub(in crate::bridge) struct TypedBook(MarkBook<Entry>);
 
 impl TypedBook {
     pub(super) fn load(work_dir: &std::path::Path, now: u64) -> TypedBook {
-        TypedBook(MarkBook::load(work_dir, BOOK_FILE, now))
+        TypedBook(MarkBook::load(work_dir, BOOK_FILE, now).each(|e: &mut Entry| {
+            if let Some(landed) = e.turn.as_mut().and_then(|t| t.landed.as_mut()) {
+                *landed = (*landed).min(now);
+            }
+        }))
     }
 
     pub(super) fn unreadable(&self) -> Option<&str> {
@@ -245,7 +249,7 @@ impl Core {
         let Some(turn) = self.typed_book.turn(id).filter(|t| t.landed.is_none() && !t.receipt) else { return };
         let list = self.owner_submit.flights.entry(turn.sid.clone()).or_default();
         if !list.iter().any(|f| f.mail_id == *id) {
-            list.push(Flight { ask: turn.ask(id), mail_id: id.into(), from: turn.from, name: turn.name, sid: turn.sid, at: self.typed_book.since(id).unwrap_or(self.now), told: false, torn_since: None });
+            list.push(Flight { ask: turn.ask(id), mail_id: id.into(), from: turn.from, name: turn.name, sid: turn.sid, at: self.typed_book.since(id).map_or(self.now, |at| at.min(self.now)), told: false, torn_since: None });
         }
     }
 
