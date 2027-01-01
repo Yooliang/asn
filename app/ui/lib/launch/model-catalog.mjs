@@ -5,16 +5,16 @@ import { CLAUDE_ALIASES, CLAUDE_ALIAS_LABEL } from './remote-models.mjs'
 export const MODEL_CATALOG = [
   { id: 'claude', toolId: 'claude', profileId: 'claude', label: 'Claude', mode: 'window', modeLabel: '開在 ASN 終端，可以收發信', channels: { term: { status: 'window', why: '開在 ASN 終端，靠 ASN 外掛收發信' }, acp: { status: 'no', why: 'Claude 不支援' }, pi: { status: 'untested', why: 'pi 可以用 Claude 訂閱登入' } } },
   { id: 'codex', toolId: 'codex', profileId: 'codex', label: 'Codex', mode: 'window', modeLabel: '開在 ASN 終端', channels: { term: { status: 'window', why: '開在 ASN 終端' }, acp: { status: 'no', why: 'Codex 不支援' }, pi: { status: 'untested', why: 'pi 有 openai-codex 提供者' } } },
-  { id: 'gemini', toolId: 'agy', profileId: 'gemini', label: 'Gemini', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: '可以開在 ASN 終端，但收不到信' }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'untested', why: 'pi 可以用 Google AI Ultra 訂閱或 Gemini 金鑰' } } },
-  { id: 'grok', toolId: 'grok', profileId: 'grok', label: 'Grok', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: '可以開在 ASN 終端，但收不到信' }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'untested', why: 'pi 有 xai 提供者' } } },
-  { id: 'minimax', toolId: 'mcode', profileId: 'mcode', label: 'MiniMax', mode: 'background', modeLabel: t('launch.own_mode'), channelOnly: true, channels: { term: { status: 'no', why: t('launch.own_no_term') }, acp: { status: 'ok', why: t('launch.own_background') }, pi: { status: 'ok', why: t('launch.own_or_pi') } } },
+  { id: 'gemini', toolId: 'agy', profileId: 'gemini', label: 'Gemini', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: t('launch.term_no_mail') }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'untested', why: 'pi 可以用 Google AI Ultra 訂閱或 Gemini 金鑰' } } },
+  { id: 'grok', toolId: 'grok', profileId: 'grok', label: 'Grok', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: t('launch.term_no_mail') }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'untested', why: 'pi 有 xai 提供者' } } },
+  { id: 'minimax', toolId: 'mcode', profileId: 'mcode', label: 'MiniMax', mode: 'background', modeLabel: t('launch.own_mode'), channelOnly: true, channels: { term: { status: 'noinbox', why: t('launch.term_no_mail') }, acp: { status: 'ok', why: t('launch.own_background') }, pi: { status: 'ok', why: t('launch.own_or_pi') } } },
   { id: 'muse', toolId: 'muse', profileId: 'muse', label: 'Muse Code', mode: 'background', modeLabel: t('launch.own_mode'), listedOnly: true, channels: { term: { status: 'no', why: t('launch.background_only') }, acp: { status: 'ok', why: t('launch.own_background') }, pi: { status: 'untested', why: t('launch.muse_pi') } } },
   { id: 'pi', toolId: 'pi', profileId: 'pi', label: 'pi', mode: 'window', modeLabel: '開在 ASN 終端', foregroundOnly: true, channelOnly: true, channels: { term: { status: 'window', why: '開在 ASN 終端，靠 pi 擴充收發信' }, acp: { status: 'no', why: 'pi 不支援' }, pi: { status: 'ok', why: '可以切換提供者和模型' } } },
 ]
 
 export const rowsOffered = isListed => MODEL_CATALOG.filter(m => !m.listedOnly || isListed(m))
 
-export const isTermProfile = p => p?.mode === 'term' || (typeof p?.id === 'string' && MODEL_CATALOG.some(m => p.id === `${m.id}-term`))
+export const isTermProfile = p => p?.mode === 'term' || (typeof p?.id === 'string' && MODEL_CATALOG.some(m => p.id === `${m.profileId}-term`))
 
 export const CHANNEL_LABEL = { acp: 'acp通道', pi: 'asn終端（pi shell）', term: 'asn終端（原生 cli）' }
 export const CHANNEL_STATUS_TEXT = { ok: '可用', window: '開在 ASN 終端', noinbox: '收不到信', untested: '可以試試看', no: '不支援' }
@@ -27,24 +27,10 @@ export function channelRows(row) {
   return rows
 }
 
-/**
- * 開新夥伴的「模型」清單只列廠家（擁有者 10/27：pi 是通道，不是廠家）。目錄上 channelOnly 的（pi）不列進廠家清單，只在「運行」的「經 pi」出現。
- * 目錄裡仍留著 pi 這一列，因為後端啟動設定的 profile 叫 pi，經 pi 開的時候要用它。
- */
 export const vendorRows = rows => (Array.isArray(rows) ? rows : []).filter(r => r && !r.channelOnly)
 
-/**
- * 開新夥伴的「運行」四選一（#351，擁有者 10/27：開終端不是獨立功能，是開新夥伴的一個選項；名稱 #931 擁有者 11/06 定案，手機與電腦版共用）。
- * 順序＝優先序（#931 擁有者 11/07 定：asn終端優先，Claude 在 pi 已登入時也不再預設經 pi）：
- *   term asn終端（原生 cli）＞ acp acp通道（無介面）＞ pi asn終端（pi shell）＞ self 原始 cli 視窗（始終不能選，只顯示說明與接手入口）。
- *   例外：term 收不到信時（Grok／Gemini 開在 ASN 終端）不當預設，改用下一個能選的；都不行才用它。
- * row：目錄列（有 channels 與 toolId）；local：選的是這台電腦；piInstalled：這台偵測到 pi；piReady：ASN 已能帶提供者／模型開 pi（0.1.90 起）。
- * 回 { options: [{ key, label, ok, why, note }], selected }；selected＝依序第一個 ok 的（收不到信的 term 排到最後；沒有就 null）。
- * why／note 會直接顯示在畫面上（#931 文案規則：給使用者能據以行動的話，不寫議題編號、版本、內部原因）。
- */
 export const RUN_OPTION_LABEL = { acp: 'acp通道（無介面）', pi: 'asn終端（pi shell）', term: 'asn終端（原生 cli）', self: '原始 cli 視窗' }
-const TERM_PROFILES = ['grok', 'agy']   // asn終端只收這兩個（launch/term.rs resolve_command）
-// remoteTerm：別台的啟動器摘要有這一家的 asn終端（<id>-term，mode: term），可以遠端開進那台的 asn終端（#931 PR-2）；沒有就照舊「只能在那台電腦上開」
+const TERM_PROFILES = ['grok', 'agy', 'mcode']
 export function runOptions(row, { local = false, piInstalled = false, piReady = false, remoteTerm = false } = {}) {
   const ch = row?.channels ?? {}
   const st = k => ch[k]?.status

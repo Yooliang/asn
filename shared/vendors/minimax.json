@@ -71,11 +71,8 @@
           "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "slash": {
-          "status": "ready",
-          "why": "走背景夥伴共用的那一份，還沒進主線",
-          "issues": [
-            9222
-          ]
+          "status": "partial",
+          "why": "只收 /model、/new、/clear、/stop，其他的不送過去並說明。測試跑過，沒有真的叫它的程式試"
         },
         "rename": {
           "status": "done",
@@ -142,10 +139,10 @@
           "why": "用回信答，設成先問才會問"
         },
         "terminal": {
-          "status": "todo",
-          "why": "背景跑時沒有畫面；它有終端版，另開還沒寫",
+          "status": "partial",
+          "why": "背景跑時沒有畫面，另開終端版看得到但收不到信；在畫面上選終端的入口還沒有",
           "issues": [
-            9229
+            9259
           ]
         },
         "info": {

@@ -47,10 +47,13 @@ fn _7975_主機程式真的在跑_正常時不多說_登入失效才說() {
     let fine = go(&f.env, &["inbox"], "").2;
     std::fs::write(im::inbox_dir(&f.rh()).join(im::host_state::HOST_FILE), format!("0 login {}", ago(0))).unwrap();
     let refused = go(&f.env, &["inbox"], "").2;
+    crate::cloud_node::joined(&f.work(), "t1-cloud", None);
+    let cloud = go(&f.env, &["inbox"], "").2;
     child.kill().unwrap();
     child.wait().unwrap();
     assert_eq!(fine, "");
     assert!(refused.contains("登入已經失效") && refused.contains("asn-bridge login") && !refused.contains("最後一次"), "{refused}");
+    assert!(!refused.contains("--cloud") && cloud.contains("登入已經失效") && cloud.contains("asn-bridge login --cloud"), "{cloud}");
     assert!(go(&f.env, &["inbox"], "").2.contains("沒有在跑"));
 }
 
