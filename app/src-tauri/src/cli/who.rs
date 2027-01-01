@@ -8,7 +8,7 @@ pub const OPEN_ROOM: &str = "--open-room";
 
 const USAGE: &str = "用法：
   asn who [名字片段] [--json] [--open-room]
-  列出所有夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦、用哪個帳號，最後是夥伴編號（p_…）和我跟他的一對一房間（dm-…，開過才有）。寄信時 --to 照第一欄寫。
+  列出所有夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦、用哪個帳號，最後是夥伴編號（p_…）和我跟他的一對一房間（dm-…，開過才有）。寄信用房間編號；還沒有就加 --open-room 開好，真的開不了才把第一欄給 --to。
   帳號那一欄：這台有帳號列表、又知道是哪個帳號時才有；額度看 asn quota。
   名字片段：只列名字、位址或電腦名稱含這段字的（不分大小寫），也可以給整個夥伴編號。--json：每位一個物件（address、node、name、online、device、receivable、background、here、account、partner_id、room；不知道的是 null）。--open-room：名單只剩一位（或片段就是某一位的名字、完整位址、夥伴編號）、還沒有房間時順便開好，最後一欄就有編號。";
 

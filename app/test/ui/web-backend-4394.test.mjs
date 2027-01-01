@@ -82,6 +82,7 @@ const ROWS = [
   ['android_partner_ops', { ids: [UUID1] }, 'partner_ops', 'POST'],
   ['android_partner_archive', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123', archived: true } }, 'partner_archive', 'POST'],
   ['android_partner_usage_since', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123' } }, 'partner_usage_since', 'POST'],
+  ['android_partner_note', { partnerId: 'p_0123456789abcdef0123' }, 'partner_note', 'GET'],
   ['android_acct_list', { node: NODE }, 'acct_list', 'POST'],
   ['android_acct_switch', { node: NODE, email: 'a@b.c' }, 'acct_switch', 'POST'],
   ['android_acct_status', { ids: [UUID1] }, 'acct_switch_status', 'POST'],
@@ -392,4 +393,12 @@ test('#4394 指令名單：打後台的、自訂的與本機的合起來就是�
   assert.equal(new Set(WEB_SUPPORTED_COMMANDS).size, WEB_SUPPORTED_COMMANDS.length)
   for (const c of ['relay_list', 'relay_send', 'relay_room_read', 'relay_group', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases', 'open_link']) assert.ok(WEB_SUPPORTED_COMMANDS.includes(c), c)
   for (const c of ['relay_set_avatar', 'relay_attachment_reveal', 'relay_launch']) assert.ok(!WEB_SUPPORTED_COMMANDS.includes(c), c)
+})
+
+test('#2040 網頁讀固定提醒：網址帶的是 partner=夥伴代號，只有這一個欄位', async () => {
+  const r = rig({ replies: { partner_note: { json: {} } } })
+  await r.host.invoke('android_partner_note', { partnerId: 'p_0123456789abcdef0123' }).catch(() => {})
+  const sent = r.calls.find(c => c.action === 'partner_note')
+  const query = [...new URL(sent.url).searchParams].filter(([k]) => k !== 'action')
+  assert.deepEqual(query, [['partner', 'p_0123456789abcdef0123']])
 })

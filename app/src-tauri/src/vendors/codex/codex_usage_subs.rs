@@ -103,5 +103,5 @@ pub(super) fn total_under(rollout: &Path, top: &str) -> FileTokens {
 }
 
 #[cfg(test)]
-#[path = "codex_subs_tests.rs"]
+#[path = "codex_usage_subs_tests.rs"]
 mod tests;

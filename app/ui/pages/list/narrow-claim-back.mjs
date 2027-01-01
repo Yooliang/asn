@@ -29,5 +29,5 @@ function createBoxHold(record, sheetNav) {
 
 export function bindTaskMgrBack({ taskMgr, sheetNav }) {
   bindNarrowBoxBack('tm-confirm', { state: { get open() { return Boolean(taskMgr.state.confirm) } }, hide: () => taskMgr.cancel() }, sheetNav)
-  return { takeover: createBoxHold('takeover', sheetNav), partnerOp: createBoxHold('head-partner-op', sheetNav), modelPick: createBoxHold('head-model-pick', sheetNav), forget: createSheetHold({ record: 'forget-device', ...sheetNav }) }
+  return { takeover: createBoxHold('takeover', sheetNav), partnerOp: createBoxHold('head-partner-op', sheetNav), modelPick: createBoxHold('head-model-pick', sheetNav), partnerNote: createBoxHold('head-partner-note', sheetNav), forget: createSheetHold({ record: 'forget-device', ...sheetNav }) }
 }

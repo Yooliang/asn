@@ -19,6 +19,7 @@ pub struct InboxSelf {
     unread_told: Option<String>,
     listed: Vec<Window>,
     was: Option<String>,
+    hold_told: Option<Value>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -32,7 +33,7 @@ pub enum Renamed {
 
 impl InboxSelf {
     pub fn new(dir: &Path) -> InboxSelf {
-        InboxSelf { identity: Identity::new(), dir: dir.to_path_buf(), claim_off: false, sync_off: false, claim_warned: false, sync_warned: false, unsaved_told: false, dropped_told: Vec::new(), usage_sent: None, unread_told: None, listed: Vec::new(), was: None }
+        InboxSelf { identity: Identity::new(), dir: dir.to_path_buf(), claim_off: false, sync_off: false, claim_warned: false, sync_warned: false, unsaved_told: false, dropped_told: Vec::new(), usage_sent: None, unread_told: None, listed: Vec::new(), was: None, hold_told: None }
     }
 
     pub fn unread(&mut self, why: Option<String>, log: &(dyn Fn(&str) + Sync)) {
@@ -82,6 +83,15 @@ impl InboxSelf {
 
     pub fn name_told(&mut self) {
         self.was = None;
+    }
+
+    pub fn hold_due(&self, hold: Option<Value>) -> Option<Value> {
+        let same = |told: &Value, new: &Value| ["inbox_hold_until", "inbox_hold_kind"].iter().all(|key| told[*key] == new[*key]);
+        hold.filter(|new| !self.hold_told.as_ref().is_some_and(|told| same(told, new)))
+    }
+
+    pub fn hold_told(&mut self, hold: Option<Value>) {
+        self.hold_told = hold.or(self.hold_told.take());
     }
 
     pub async fn rename<A: MailApi>(&self, api: &A, to: &str) -> Renamed {
