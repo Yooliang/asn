@@ -92,11 +92,11 @@ test('重新讀取：帶 force，等的時候舊清單還在、按鈕停用，�
   assert.equal(r.last().state, 'unavailable', '使用者明確按了重新讀取，結果照實換')
 })
 
-test('窄規則：帶 / 的型號不列（切換模型後端會拒絕），筆數進 console', async () => {
+test('#2387 本機清單照統一規則全列：帶 / 的型號也列', async () => {
   const r = rig([{ models: [{ vendor: 'gemini', status: 'ok', models: [{ id: 'gemini-a', name: 'A' }, { id: 'vendor/x', name: 'X' }] }] }])
   await r.loader.load('gemini')
-  assert.deepEqual(r.last().models.map(m => m.id), ['gemini-a'])
-  assert.ok(logs.some(l => l.includes('1 筆因切換模型的格式限制')))
+  assert.deepEqual(r.last().models.map(m => m.id), ['gemini-a', 'vendor/x'])
+  assert.ok(!logs.some(l => l.includes('格式限制')))
 })
 
 test('reset：晚到的回應不採用、等待中的再問不再發', async () => {
