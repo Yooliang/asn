@@ -105,11 +105,13 @@ impl Core {
             e.poll();
         }
         self.keyless_tick();
+        self.ledger.tick_at = std::time::Instant::now();
         self.respond_tick().await;
         self.prune_inflight();
         self.roster_retry_tick(now).await;
         self.partner_retry_tick(now).await;
         self.release_held(now).await;
+        self.local_mail_tick(now).await;
         self.quota_tick(now).await;
         self.respond_pause_tick(now).await;
         self.flush_owner_receipts(now).await;

@@ -31,12 +31,12 @@ const useOpen = emit => {
 export const AsnDoing = {
   name: 'AsnDoing',
   components: { DoingSteps, DoingArrow },
-  props: { run: { type: Object, required: true }, now: { type: Number, required: true } },
+  props: { run: { type: Object, required: true }, now: { type: Number, required: true }, cut: { type: Boolean, default: false } },
   emits: ['size'],
   setup(props, { emit }) {
-    return { ...useOpen(emit), view: computed(() => doingView(props.run, props.now)) }
+    return { ...useOpen(emit), view: computed(() => doingView(props.run, props.now, props.cut)) }
   },
-  template: `<div class="m-body tone-them asn-doing" :class="{ 'is-still': view.still }" aria-live="off">
+  template: `<div class="m-body tone-them asn-doing" :class="{ 'is-still': view.still, 'is-cut': view.cut }" aria-live="off">
     <component :is="run.steps.length ? 'button' : 'div'" class="asn-doing-top" :type="run.steps.length ? 'button' : null" :aria-expanded="run.steps.length ? open : null" @click="run.steps.length && toggle()">
       <span class="asn-doing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
       <span class="asn-doing-head">{{ view.head }}</span>

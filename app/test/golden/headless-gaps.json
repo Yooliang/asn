@@ -80,6 +80,10 @@
       "n": 2,
       "why": "換登入帳號時清本機的額度帳本和本人的已讀、處理記號（#8648，照 #5162 第 9 題甲，對話照留）；額度帳本只有電腦版的帳號頁會寫，無畫面版不寫這份，沒有要清的"
     },
+    "mailroom/link_doing.rs": {
+      "n": 1,
+      "why": "收別台夥伴送來的步驟，只有畫面會看；被問了就送的那一半兩版都有"
+    },
     "quota/usage.rs": {
       "n": 2,
       "why": "設定頁的用量圖指令；用量巡檢兩版都有"
@@ -117,6 +121,7 @@
     "cloud_invite": "本機畫面的雲端邀請按鈕",
     "deepseek_balance": "設定頁填 DeepSeek 金鑰、看餘額，只有畫面用得到",
     "doing_cmds": "把夥伴的步驟交給本機畫面；收集步驟的程式兩版共用",
+    "doing_watch": "畫面開著時去問別台的步驟、把收到的交給畫面；送步驟的程式兩版共用",
     "fp_show": "在這台螢幕上跳出指紋視窗給手機核對",
     "guard": "桌面程式閃退後重開與提示；無畫面版由系統服務重開",
     "input_method": "輸入法",
@@ -145,9 +150,6 @@
   "startup": {
     "account::switch::bind_at_startup": {
       "why": "電腦版登入的帳號；無畫面版用配對的節點金鑰"
-    },
-    "account::switch::finish_at_startup": {
-      "why": "電腦版切換帳號後的收尾"
     },
     "acct_remote::report_loop": {
       "headless": "accounts/headless_acct.rs"

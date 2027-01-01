@@ -117,6 +117,7 @@ fn _1959_放棄過的信最多記五百封_舊的先忘_記過的重記算最新
 }
 
 #[test]
-fn _1959_正式版寄回信最多等八秒() {
-    assert_eq!(reply_send_timeout(false), std::time::Duration::from_secs(8));
+fn _1959_寄回信最多等八秒_測試也一樣() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(Outbox::load(dir.path()).0.send_wait.0, std::time::Duration::from_secs(8));
 }

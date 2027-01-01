@@ -67,7 +67,7 @@ async fn 第一次送出去了_再試時才連不上_不算沒送到() {
         let r = at("http", &l);
         let first = std::thread::spawn(move || {
             let mut c = l.accept().unwrap().0;
-            drop(l);
+            stop_listening(l);
             let q = read_request(&mut c);
             c.write_all(back).unwrap();
             q
@@ -79,6 +79,18 @@ async fn 第一次送出去了_再試時才連不上_不算沒送到() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn _9463_假後台停聽以後_就算有剛開的程式還帶著那個埠_也連不上() {
+    let l = to_be_closed();
+    let to = l.local_addr().unwrap();
+    let carried = l.try_clone().unwrap();
+    assert!(TcpStream::connect(to).is_ok());
+    stop_listening(l);
+    assert!(TcpStream::connect(to).is_err());
+    drop(carried);
+}
+
 #[tokio::test]
 async fn 之前開著的連線斷了也不會拿來送_所以分得出沒送到() {
     let l = to_be_closed();
@@ -86,7 +98,7 @@ async fn 之前開著的連線斷了也不會拿來送_所以分得出沒送到(
     let old = std::thread::spawn(move || {
         let mut c = l.accept().unwrap().0;
         read_request(&mut c);
-        drop(l);
+        stop_listening(l);
         say_ok(&mut c);
         read_request(&mut c)
     });
