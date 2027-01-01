@@ -175,8 +175,8 @@ test('帳號回報該不該重讀：沒讀過要讀；失敗過了一分鐘要�
   assert.equal(shouldRetryReport({ read: true, failedAt: Number.NaN }, 5), true, '失敗時間不明：讀')
 })
 
-test('從手機替這台登入的按鈕：只有 Codex、只給別台電腦、要確定已安裝沒登入（或登入失效）、要在線', () => {
-  assert.deepEqual(LOGIN_VENDOR_KEYS, ['codex'])
+test('從手機替這台登入的按鈕：Codex 只給別台電腦、要確定已安裝沒登入（或登入失效）、要在線', () => {
+  assert.deepEqual(LOGIN_VENDOR_KEYS, ['codex', 'minimax'])
   const ok = { vendor: 'codex', online: true, asnOnline: true }
   for (const state of [STATE.INSTALLED_LOGGED_OUT, STATE.LOGIN_FAILED]) assert.deepEqual(loginAction({ ...ok, state }), { kind: 'remote' }, state)
   for (const state of [STATE.LOGGED_IN, STATE.NOT_INSTALLED, STATE.UNKNOWN_INSTALL, STATE.LOGGED_OUT, STATE.NO_REPORT, '']) assert.equal(loginAction({ ...ok, state }), null, state)
@@ -186,6 +186,14 @@ test('從手機替這台登入的按鈕：只有 Codex、只給別台電腦、�
   assert.equal(loginAction({ ...ok, state: st, online: false }), null, '離線不給')
   assert.equal(loginAction({ ...ok, state: st, asnOnline: false }), null, '對方 ASN 沒在線不給')
   for (const vendor of ['claude', 'grok', 'gemini', 'agy', '']) assert.equal(loginAction({ ...ok, vendor, state: st }), null, vendor)
+})
+
+test('從手機替這台登入 MiniMax：那台說它會、而且 mcode 還沒登入才給；看的是 mcode 自己，不是別處的帳號', () => {
+  const ok = { vendor: 'minimax', online: true, asnOnline: true, caps: { login_minimax: 1 }, own: 'out' }
+  for (const state of [STATE.INSTALLED_LOGGED_OUT, STATE.LOGGED_IN]) assert.deepEqual(loginAction({ ...ok, state }), { kind: 'remote' }, state)
+  for (const [why, bad] of [['已登入', { own: 'in' }], ['查不到', { own: 'unknown' }], ['沒說', { own: '' }], ['舊版電腦', { caps: { login_phone: 1 } }], ['沒回報', { caps: null }], ['離線', { online: false }], ['本機', { isSelf: true }]]) {
+    assert.equal(loginAction({ ...ok, state: STATE.INSTALLED_LOGGED_OUT, ...bad }), null, why)
+  }
 })
 
 test('設備樹：別台已裝未登入的 Codex 有「從手機替這台登入」；本機、回報過期、離線、ASN 沒在線的沒有', () => {
@@ -198,4 +206,11 @@ test('設備樹：別台已裝未登入的 Codex 有「從手機替這台登入�
   assert.equal(vend(dev(asnOff, '工作機'), 'codex').login, undefined, 'ASN 沒在線')
   const loggedIn = tree({ reports: { [W]: { error: '', asnOnline: true, reportedAt: ago(60 * 1000), accounts: [{ vendor: 'codex', email: 'c@x.test', plan: '', current: true }] } } })
   assert.equal(vend(dev(loggedIn, '工作機'), 'codex').login, undefined, '已登入')
+})
+
+test('設備樹：MiniMax 的按鈕看那台回報的能力和 mcode 登入了沒', () => {
+  const at = (caps, login) => vend(dev(tree({ machines: { [W]: { caps } }, launchers: { [W]: { profiles: [{ id: 'mcode', mode: 'background', login }] } } }), '工作機'), 'minimax').login
+  assert.deepEqual(at({ login_minimax: 1 }, 'out'), { kind: 'remote' })
+  assert.equal(at({ login_minimax: 1 }, 'in'), undefined)
+  assert.equal(at(null, 'out'), undefined)
 })

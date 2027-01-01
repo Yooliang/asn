@@ -29,21 +29,19 @@ const PUB_LEN: usize = 32;
 const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
 const BLOB_V: u8 = 1;
-/// 密文：版本(1) + 代碼到期 unix 秒(8，大端) + nonce(12) + 加密後明文 + 驗證標籤(16)
 pub const CIPHER_BYTES: usize = 1 + 8 + NONCE_LEN + PLAIN_LEN + TAG_LEN;
 
-/// 各家裝置碼登入網址的主機（手機也要用，所以不放在只有電腦版才有的 agent_setup 裡）。
-/// 和 agent_setup::device_login 的同名清單、login_domains.json 的 exact 由一致性測試對齊
 pub const CODEX_LOGIN_HOSTS: [&str; 1] = ["auth.openai.com"];
 pub const GROK_LOGIN_HOSTS: [&str; 1] = ["accounts.x.ai"];
+pub const MINIMAX_LOGIN_HOSTS: [&str; 2] = ["account.minimax.cn", "account.minimax.io"];
 pub const CLAUDE_LOGIN_HOSTS: [&str; 2] = ["claude.ai", "claude.com"];
 
-/// 支援的種類與各自的登入網址主機
 pub fn vendor_hosts(vendor: &str) -> Option<&'static [&'static str]> {
     match vendor {
         "codex" => Some(&CODEX_LOGIN_HOSTS),
         "grok" => Some(&GROK_LOGIN_HOSTS),
         "claude" => Some(&CLAUDE_LOGIN_HOSTS),
+        "minimax" => Some(&MINIMAX_LOGIN_HOSTS),
         _ => None,
     }
 }
@@ -385,7 +383,7 @@ pub fn url_ok(url: &str, vendor: &str) -> bool {
     let Some(hosts) = vendor_hosts(vendor) else { return false };
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let host = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
-    hosts.contains(&host) && crate::secret_remote::link::valid_login_link(url)
+    hosts.contains(&host) && crate::secret_remote::link::plain_https_host(url).is_some()
 }
 
 #[cfg_attr(not(test), allow(dead_code))]

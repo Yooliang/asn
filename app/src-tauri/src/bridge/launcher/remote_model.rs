@@ -75,9 +75,6 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, listed: &dyn 
     }
     if p.mode == LaunchMode::Background {
         let Some(tool) = bg_tool(profile_id) else { return Err(MODEL_BG_UNSUPPORTED.into()) };
-        if !bg_model_valid(&m) {
-            return Err(MODEL_BG_FORMAT.into());
-        }
         return match listed(&m)? {
             true => Ok(RemoteModel::Record(m)),
             false => Err(crate::i18n::text("zh-Hant", "launch.model_gone", &[("tool", tool), ("model", &m)])),
@@ -87,11 +84,6 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, listed: &dyn 
     Ok(RemoteModel::Arg(m))
 }
 
-pub(super) fn bg_model_valid(m: &str) -> bool {
-    super::engines::acp_models::valid_model(m)
-}
-
-/// 工作者啟動成功後照它的固定編號鍵記下的型號，且跟請求指定的一致才算；沒有就 None
 pub fn confirmed_bg_model(work_dir: &Path, key: &WorkerKey, model: &str) -> Option<String> {
     let rec = super::engines::acp_models::read(&work_dir.join(super::engines::acp_models::MODELS_FILE)).ok()?;
     rec.get(key).filter(|m| m.as_str() == model).cloned()

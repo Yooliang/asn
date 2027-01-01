@@ -58,7 +58,7 @@ test('#6998 對話框：自己輸入的代號格式不對不能送，對了按�
     const input = m.document.body.querySelector('input[aria-label="模型"]')
     const type = async v => { input.value = v; await m.trigger(input, 'input'); await settle() }
     assert.match(text(), /Grok 還沒登入[^]*可以自己輸入代號/)
-    await type('xai/grok-5')
+    await type('xai//grok-5')
     assert.ok(text().includes(ACP_MODEL_HINT))
     assert.equal(go().hasAttribute('disabled'), true)
     await type('grok-5')

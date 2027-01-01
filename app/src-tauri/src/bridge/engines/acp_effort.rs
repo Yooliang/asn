@@ -1,6 +1,7 @@
 use super::acp_client::AcpClient;
 use super::BoxFut;
 use crate::i18n::text;
+use crate::model_id::valid_model_id;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -66,7 +67,7 @@ pub fn effort_of(options: &Value) -> Option<Effort> {
 pub fn model_efforts(resp: &Value) -> Option<Vec<ModelLevels>> {
     let models = resp.pointer("/models/availableModels")?.as_array()?;
     let of = |m: &Value| {
-        let model = str_of(m, "modelId").filter(|id| super::acp_models::valid_model(id))?.to_string();
+        let model = str_of(m, "modelId").filter(|id| !id.contains('/') && valid_model_id(id))?.to_string();
         let levels = levels_of(m.pointer("/_meta/reasoningEfforts")?);
         (!levels.is_empty()).then_some(ModelLevels { model, levels })
     };

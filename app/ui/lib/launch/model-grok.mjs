@@ -1,13 +1,14 @@
 import { t } from '../i18n/t.mjs'
 import { createListSwitcher, createTypedSwitcher } from './model-list.mjs'
 import { effortLabel } from './model-choices.mjs'
-import { ACP_MODEL_HINT, ACP_MODEL_RE } from '../partner/partner-ops.mjs'
+import { isValidModelId } from './model-id.mjs'
+import { ACP_MODEL_HINT } from '../partner/partner-ops.mjs'
 import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
 
 const EFFORT_RE = /^[a-z]{1,16}$/
 const INFO_WAIT_MS = 12000
 const levelsOf = raw => (Array.isArray(raw) ? raw : []).filter(id => typeof id === 'string' && EFFORT_RE.test(id)).map(id => ({ id, label: effortLabel(id) }))
-export const typeIn = (note, placeholder = t('model.grok_example')) => ({ note, placeholder, problem: v => (ACP_MODEL_RE.test(v) ? '' : ACP_MODEL_HINT) })
+export const typeIn = (note, placeholder = t('model.grok_example')) => ({ note, placeholder, problem: v => (isValidModelId(v) ? '' : ACP_MODEL_HINT) })
 
 export function workerChoices(list, current, effect = t('model.worker_effect')) {
   const models = list.map(m => ({ id: m.id, label: m.label })), code = String(current ?? '').trim()
