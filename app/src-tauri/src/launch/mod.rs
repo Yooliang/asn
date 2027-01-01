@@ -50,7 +50,6 @@ pub(crate) mod resume_name;
 pub(crate) mod codex_open;
 pub(crate) mod opening;
 pub(crate) mod mark_book;
-#[cfg(all(test, desktop))]
 pub(crate) mod typing;
 pub(crate) mod live_process;
 pub(crate) mod integrity;

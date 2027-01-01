@@ -578,6 +578,7 @@ mod read;
 mod port_impl;
 #[cfg(test)]
 mod agent_rows;
+mod letter;
 mod lookup;
 mod open_wait;
 mod partner_menu;
@@ -629,6 +630,7 @@ pub(crate) use self::facade::{cli_detectable, inherit_talk, env_notice_for, ever
 #[allow(unused_imports)]
 #[cfg(all(term_host, not(test)))]
 pub(crate) use self::facade::{win_host};
+pub(crate) use self::letter::type_owner_letter;
 #[allow(unused_imports)]
 #[cfg(term_host)]
 pub(crate) use self::facade::{global, pi_host};
