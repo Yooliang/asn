@@ -505,6 +505,8 @@ pub mod report;
 
 pub mod link;
 
+pub mod once;
+
 #[cfg(test)]
 mod book_tests;
 
@@ -516,6 +518,9 @@ mod report_tests;
 
 #[cfg(test)]
 mod link_tests;
+
+#[cfg(test)]
+mod once_tests;
 
 pub mod rooms;
 

@@ -66,6 +66,8 @@ const ALLOW = {
     ['inbox_mode/ops.rs:api:(>,', 2],
     ['inbox_mode/ops.rs:api:match>.', 1],
     ['inbox_mode.rs:api:*>,', 8],
+    ['inbox_mode/once.rs:api:(>:', 3],
+    ['inbox_mode/once.rs:api:(>,', 6],
     ['inbox_mode/rooms.rs:api:(>:', 2],
     ['inbox_mode/rooms.rs:api:match>.', 1],
     ['inbox_mode/rooms.rs:api:(>,', 4],

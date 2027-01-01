@@ -305,7 +305,7 @@ impl Relay {
     }
 
     #[cfg(desktop)]
-    pub(super) async fn report_unsure_update(&self) {
+    pub(crate) async fn report_unsure_update(&self) {
         if self.update_unsure.load(Ordering::SeqCst) && self.try_report_update_result(false, crate::handed::UNSURE).await {
             self.update_unsure.store(false, Ordering::SeqCst);
         }
