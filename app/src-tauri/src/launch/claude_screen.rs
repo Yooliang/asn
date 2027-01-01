@@ -773,9 +773,8 @@ mod first_run;
 mod first_run_tests;
 pub use self::first_run::FIRST_RUN_BUTTON;
 use self::first_run::{first_run, first_run_text};
-mod startup_ask;
-#[cfg(test)]
-mod startup_ask_tests;
+#[path = "../vendors/claude/claude_startup_ask.rs"] mod startup_ask;
+#[cfg(test)] #[path = "../vendors/claude/claude_startup_ask_tests.rs"] mod startup_ask_tests;
 use self::startup_ask::{startup_ask, startup_kind};
 pub(in crate::launch) use self::startup_ask::hidden_key_line;
 #[path = "../vendors/claude/claude_plan.rs"] mod plan;
