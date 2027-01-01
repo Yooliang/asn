@@ -725,6 +725,7 @@ impl PartnerOps {
 mod addressed;
 mod acp_handover;
 mod compact;
+#[path = "../vendors/codex/codex_compact.rs"]
 mod compact_codex;
 mod compact_pi;
 mod dup;
