@@ -7,18 +7,18 @@ const BOOK_FILE: &str = "wezterm-owners.json";
 const TALKS_MAX: usize = 1000;
 pub(crate) const START_TOLERANCE_MS: u64 = if cfg!(target_os = "linux") { crate::bridge::roster::SAME_PROC_TOLERANCE_MS } else { 0 };
 
-static LOGIN_NODE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static LOGIN_NODE: std::sync::OnceLock<(String, Vec<String>)> = std::sync::OnceLock::new();
 
-pub(crate) fn set_login_node(node: &str) {
+pub(crate) fn set_login_node(node: &str, same_person: Vec<String>) {
     if crate::identity::valid_id(node) {
-        LOGIN_NODE.get_or_init(|| node.to_string());
+        LOGIN_NODE.get_or_init(|| (node.to_string(), same_person));
     } else if !node.is_empty() {
         elog!("terminal owners off: this node id has an unexpected format");
     }
 }
 
 #[cfg(term_host)]
-pub(super) fn login_node() -> Option<String> {
+pub(super) fn login_node() -> Option<(String, Vec<String>)> {
     LOGIN_NODE.get().cloned()
 }
 
@@ -138,9 +138,20 @@ pub(super) fn pi_talk(argv: &[String]) -> Option<String> {
 }
 
 impl<R: Runner, F: Fs> TermService<R, F> {
-    #[cfg(any(term_host, test))]
+    #[cfg(test)]
     pub(super) fn set_login(&mut self, node: Option<String>) {
         self.login = node;
+    }
+
+    #[cfg(any(term_host, test))]
+    pub(super) fn set_login_with(&mut self, login: Option<(String, Vec<String>)>) {
+        let (node, same_person) = login.unzip();
+        self.login = node;
+        self.same_person = same_person.unwrap_or_default();
+    }
+
+    fn is_me(&self, node: &str) -> bool {
+        self.login.as_deref() == Some(node) || self.same_person.iter().any(|n| n == node)
     }
 
     fn book_file(&self) -> PathBuf {
@@ -186,7 +197,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     pub(super) fn is_own_row(&self, opened_by: Option<&str>) -> bool {
-        !self.keeps_only_own() || self.login.as_deref().zip(opened_by).is_none_or(|(me, by)| me == by)
+        !self.keeps_only_own() || opened_by.is_none_or(|by| self.is_me(by))
     }
 
     pub(super) fn own_rows<'a>(&'a self, inner: &'a Inner) -> impl Iterator<Item = &'a Session> {
@@ -197,11 +208,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let Some((login, since_ms)) = self.login.as_deref().zip(self.only_own_since) else { return true };
         let of_talk = || self.talk_owner(talk).unwrap_or_else(|| login.to_string());
         if pid == 0 {
-            return of_talk() == login;
+            return self.is_me(&of_talk());
         }
-        let Some(started_ms) = os.started_ms(pid) else { return of_talk() == login };
+        let Some(started_ms) = os.started_ms(pid) else { return self.is_me(&of_talk()) };
         if let Some(by) = self.settled.lock().unwrap().get(&pid).filter(|(at, _)| at.abs_diff(started_ms) <= START_TOLERANCE_MS).map(|(_, by)| by.clone()) {
-            return by == login;
+            return self.is_me(&by);
         }
         let line: Vec<u32> = std::iter::once(pid).chain(switch::ancestors(&os.processes(), pid)).collect();
         let row = line.iter().find_map(|up| self.row_opener(os, *up));
@@ -222,7 +233,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             settled.retain(|pid, _| os.alive(*pid));
             settled.insert(pid, (started_ms, by.clone()));
         }
-        let own = by == login;
+        let own = self.is_me(&by);
         if !in_row {
             if let Err(e) = self.edit_book(|book| book.note_outside(pid, started_ms, by)) {
                 elog!("{e}");
