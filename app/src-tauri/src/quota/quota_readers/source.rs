@@ -1,0 +1,74 @@
+use super::*;
+use std::future::Future;
+use std::pin::Pin;
+
+pub struct Place<'a> {
+    pub user_home: &'a Path,
+}
+
+pub struct Login {
+    pub id: String,
+    pub mark: Option<i64>,
+}
+
+pub struct Reading {
+    pub email: String,
+    pub windows: Vec<Value>,
+    pub odd: Option<String>,
+}
+
+pub type Reads<'a> = Pin<Box<dyn Future<Output = Result<Reading, Failure>> + Send + 'a>>;
+pub type Change = Box<dyn FnOnce(&mut Settings)>;
+
+pub trait QuotaSource: Sync {
+    fn vendor(&self) -> &'static str;
+    fn label(&self) -> &'static str;
+    fn keeps(&self, s: &Settings, email: &str) -> bool;
+    fn logins(&self, at: &Place, s: &Settings) -> Vec<Login>;
+    fn reads_again_when_login_changes(&self) -> bool;
+    fn read<'a>(&'a self, at: &'a Place<'a>, login: &'a Login, now_ms: i64) -> Reads<'a>;
+    fn sign_in_again(&self, login: &Login) -> String;
+    fn switch(&self, source: &str, on: bool) -> Option<Change>;
+    fn show(&self, s: &Settings, failures: &HashMap<String, String>, page: &mut Value);
+}
+
+#[derive(Default)]
+pub(super) struct Seat {
+    pub(super) gate: Gate,
+    tried: Option<i64>,
+}
+
+fn line(who: &str, why: &str) -> String {
+    crate::i18n::text("zh-Hant", "quota_read.line", &[("who", who), ("why", why)])
+}
+
+pub(super) async fn read_sources(sources: &[&dyn QuotaSource], at: &Place<'_>, s: &Settings, seats: &mut HashMap<String, Seat>, now_ms: i64, log: &(impl Fn(String) + Sync)) {
+    for source in sources {
+        for login in source.logins(at, s) {
+            let seat = seats.entry(login.id.clone()).or_default();
+            if source.reads_again_when_login_changes() && seat.gate.fails > 0 && login.mark.is_some() && login.mark != seat.tried {
+                seat.gate = Gate::default();
+            }
+            if !seat.gate.due(now_ms, login.mark) {
+                continue;
+            }
+            seat.tried = login.mark;
+            match source.read(at, &login, now_ms).await {
+                Ok(got) => {
+                    if let Some(odd) = got.odd {
+                        log(line(source.label(), &odd));
+                    }
+                    seat.gate.success(now_ms);
+                    set_failure(&login.id, None);
+                    store(|st| st.read.entry(source.vendor()).or_default().insert(got.email, (got.windows, now_ms)));
+                }
+                Err(f) => {
+                    set_failure(&login.id, Some(f.shown(source.sign_in_again(&login))));
+                    if seat.gate.failure(&f, now_ms, login.mark) {
+                        log(line(source.label(), &f.text()));
+                    }
+                }
+            }
+        }
+    }
+}
