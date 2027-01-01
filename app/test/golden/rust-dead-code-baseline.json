@@ -307,9 +307,6 @@
     "src/accounts/auth_notice.rs": {
       "allow dead_code": 4
     },
-    "src/agent_setup/agy_install.rs": {
-      "allow dead_code": 1
-    },
     "src/agent_setup/device_login.rs": {
       "allow dead_code": 1
     },

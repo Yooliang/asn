@@ -49,7 +49,7 @@ fn asn_installed_binary_real(tool: &str) -> Option<PathBuf> {
 }
 
 fn asn_installed_binary(local: &std::path::Path, tool: &str) -> Option<PathBuf> {
-    use crate::agent_setup::agy_install;
+    use crate::agy_install;
     use crate::codex_install;
     match tool {
         "codex" => codex_install::installed_in(&codex_install::tools_in(local)),
