@@ -22,7 +22,7 @@ export default {
     { op: 'match', pat: /<ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="\.\.\/\.\.\/img\/ab-group\.svg"[^>]*:items="groupAll" @pick="pickGroup">/, why: '「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區有「管理」鈕，選單搬到 body 並用 fixed 定位', from: 'actionbar.test.mjs:100' },
     { op: 'match', pat: /<ops-menu-button v-if="\(!isRoom && api\) \|\| opsAll\.length"/, why: '「⋯」搬到大按鈕區：收件人列不再有選單，大按鈕區有「管理」鈕，選單搬到 body 並用 fixed 定位', from: 'actionbar.test.mjs:101' },
     { op: 'match', pat: /from '\.\.\/partner\/archive\.mjs'/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:140' },
-    { op: 'match', pat: /<partner-op-dialog v-if="opDlg\.open" :friend="friend" :op="opDlg\.item\.key"/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:141' },
+    { op: 'match', pat: /<partner-op-dialog v-if="opDlg\.open" :layout="layout" :friend="friend" :op="opDlg\.item\.key"/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:141' },
     { op: 'match', pat: /role="separator"/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:142' },
     { op: 'match', pat: /:aria-disabled="it\.ok === false \? 'true' : 'false'"/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:144' },
     { op: 'match', pat: /<small class="asn-why" v-if="it\.ok === false && it\.why" :id="'ops-why-' \+ it\.key">\{\{ it\.why \}\}<\/small>/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:145' },
