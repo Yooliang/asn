@@ -151,7 +151,7 @@ fn finish(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, exe: &Path, version: &st
     discard(&file, guard);
     done?;
     if let Some((part, bytes)) = part {
-        native_part::place(t, part, &modules_of(exe), &bytes, m)?;
+        native_part::place(t, part, &modules_of(exe), &bytes, m).map_err(|e| take_back(t, m, exe, e))?;
     }
     if !answers(m, exe, version) {
         return Err(Fail::new(text(LANG, "npm.does_not_run", &[("app", t.label)]), format!("{} --version did not answer {version}", exe.display())));
@@ -162,6 +162,16 @@ fn finish(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, exe: &Path, version: &st
         Some(_) => String::new(),
     };
     Ok(text(LANG, "npm.installed", &[("app", t.label), ("version", version), ("more", &more)]))
+}
+
+fn take_back(t: &Tool, m: &dyn Machine, exe: &Path, e: Fail) -> Fail {
+    let args = ["uninstall", "-g", t.npm.package, "--ignore-scripts", "--json", "--loglevel=error", "--no-audit", "--no-fund"];
+    let left = match m.npm(&args, INSTALL_TIMEOUT) {
+        Ok((0, _)) if !exe.exists() => return Fail::new(text(LANG, "npm.part_taken_back", &[("app", t.label)]), e.raw),
+        Ok((code, out)) => format!("npm uninstall exit code {code}: {out}"),
+        Err(why) => why,
+    };
+    Fail::new(e.shown, format!("{}; {} is still there: {left}", e.raw, exe.display()))
 }
 
 fn check_node(t: &Tool, want: &str, m: &dyn Machine) -> Result<(), Fail> {

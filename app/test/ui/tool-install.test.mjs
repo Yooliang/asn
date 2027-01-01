@@ -142,6 +142,17 @@ test('#1548 ⑤ 失敗（回 ok:false 或丟錯）：白話顯示、原文只進
   assert.match(JSON.stringify(calls.log), /recheck down/)
 })
 
+test('#9226 MiniMax 資料庫元件放不進去、剛裝的被移除：看得到原因，還有「進行安裝」可以按；安裝和更新都一樣', async () => {
+  const why = JSON.parse(rd('../shared/i18n/zh-Hant.json'))['npm.part_taken_back'].replace('{app}', 'MiniMax Code')
+  for (const kind of ['install', 'update']) {
+    const { t, calls } = make(() => ({ ok: false, message: why, opened_login: false }))
+    t.ask({ toolId: 'mcode', kind }); await t.confirm()
+    const v = installRowView({ enabled: true, toolId: 'mcode', installAvail: true, updateAvail: true, ui: t.state, installed: false, status: undefined })
+    assert.deepEqual([v.showButton, v.label, v.blocked, v.result.ok, calls.refresh], [true, '進行安裝', false, false, 1], kind)
+    assert.ok(v.result.text.includes(why), v.result.text)
+  }
+})
+
 test('#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、窄版按鈕靠右', () => {
   for (const op of ['launch-install-ask', 'launch-install-yes', 'launch-install-no']) assert.ok(SETTING_OPS.includes(op), op)
   assert.match(rd('ui/lib/core/tauri.mjs'), /cliInstall: toolId => invoke\('ai_cli_install', \{ toolId \}\)/)
