@@ -45,7 +45,7 @@ pub trait Guard: Send + Sync {
     fn aside(&self, a: super::acp_aside::Aside);
 }
 
-pub use super::acp_client::{ContextRead, Spent};
+pub use super::acp_client::{Compacted, ContextRead, Spent};
 
 pub type ContextUsage = (u64, Option<u64>);
 
@@ -94,6 +94,9 @@ pub trait Driver: Send + Sync {
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
     }
+    fn compacted(&self) -> Option<Compacted> {
+        None
+    }
     fn background(&self) -> Vec<super::acp_aside::Work> {
         vec![]
     }
@@ -107,7 +110,7 @@ pub trait Driver: Send + Sync {
         None
     }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
-        Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
+        Box::pin(async { Err("這類背景夥伴沒有內建的切換模型".to_string()) })
     }
     fn touch(&self);
     fn start(&self) -> BoxFut<'_, Result<(), WorkerError>>;
@@ -590,7 +593,7 @@ impl Worker {
         };
         if stopped {
             d.stop();
-            return Err(WorkerError::new("stopped", "工作者被停止"));
+            return Err(WorkerError::new("stopped", "背景夥伴被停止"));
         }
         self.settle_missed_model(r.is_ok());
         r?;
@@ -679,15 +682,13 @@ impl Worker {
         }
     }
 
-    /// 收一封信排隊。排得進去就回報已轉交，並開始處理
     pub fn enqueue(self: &Arc<Self>, job: Job) {
         if self.st.lock().unwrap().admin_stopped {
-            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{} 工作者已被關閉（在夥伴管理按了關閉），這封信沒有處理；在夥伴管理按「重開」或重啟 ASN 後恢復", self.i.cfg.name)));
+            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{} 已被關閉（在夥伴管理按了關閉），這封信沒有處理；在夥伴管理按「重開」或重啟 ASN 後恢復", self.i.cfg.name)));
             return;
         }
-        // 改名、移除途中已經停掉的舊工作者：明說沒處理，不讓信卡在不會再跑的佇列裡
         if self.st.lock().unwrap().stopping {
-            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{} 工作者正在關閉，這封信沒有處理", self.i.cfg.name)));
+            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{} 正在關閉，這封信沒有處理", self.i.cfg.name)));
             return;
         }
         let (unavailable, reason, outstanding) = {
@@ -717,9 +718,8 @@ impl Worker {
             (s.queue.drain(..).collect::<Vec<_>>(), s.driver.take(), s.pending.take())
         };
         self.cancel_approvals();
-        // 重開 ASN 時這些事件沒人收，信還在後台信箱，重開後照常收；ASN 還開著（改名、移除）才會走到通知與 ack
         for j in queued {
-            let ev = if j.no_reply { EngineEvent::Replied(j.id) } else { EngineEvent::Fail(j.id, format!("{} 工作者正在關閉，這封信沒有處理", self.i.cfg.name)) };
+            let ev = if j.no_reply { EngineEvent::Replied(j.id) } else { EngineEvent::Fail(j.id, format!("{} 正在關閉，這封信沒有處理", self.i.cfg.name)) };
             let _ = self.i.events.send(ev);
         }
         if let Some(d) = d {

@@ -105,7 +105,8 @@ fn latest_failed(id: &str, why: &str) -> String {
 static CACHE: std::sync::LazyLock<LatestCache> = std::sync::LazyLock::new(LatestCache::default);
 
 fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, String>> {
-    use crate::agent_setup::{agy_install, claude_install, codex_install, npm_install};
+    use crate::agent_setup::{agy_install, claude_install, npm_install};
+    use crate::codex_install;
     match id {
         "claude" => Some(claude_install::latest_version(fetch)),
         "codex" => Some(codex_install::latest_version(fetch)),

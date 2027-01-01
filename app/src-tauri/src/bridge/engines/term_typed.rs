@@ -108,7 +108,7 @@ impl Desk {
 
     fn window_of(&self, pid: u32, term: AgentTerm) -> Window {
         let status = self.terms.text(&term.id).ok().and_then(|screen| match self.kind.agent.read(&screen) {
-            Screen::Busy | Screen::Filled { busy: true, .. } => Some("busy"),
+            Screen::Busy | Screen::Guarded | Screen::Filled { busy: true, .. } => Some("busy"),
             Screen::Ready | Screen::Filled { busy: false, .. } => Some("idle"),
             Screen::Permission | Screen::Menu | Screen::Unknown => None,
         });
