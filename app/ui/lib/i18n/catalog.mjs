@@ -784,6 +784,8 @@ export const CATALOG = {
   "partner.quota_out": { "zh-Hant": "額度用完", "en": "Out of quota" },
   "partner.quota_out_until": { "zh-Hant": "額度用完，台北時間 {at} 恢復", "en": "Out of quota until {at} Taipei time" },
   "partner.resume_by_hand": { "zh-Hant": "這種夥伴還不會自動接回，請手動喚醒", "en": "This kind of partner is not reopened automatically yet; wake it up yourself" },
+  "partner.tasks_end_one": { "en": "{count} background task is still running. It will stop too if it hasn't finished" },
+  "partner.tasks_end_other": { "zh-Hant": "還有 {count} 件背景工作在跑，沒做完的會一起停掉", "en": "{count} background tasks are still running. Any that haven't finished will stop too" },
   "partner.tasks_running": { "zh-Hant": "背景工作 {n} 件", "en": "{n} background tasks" },
   "partner.what_effort": { "zh-Hant": "切換思考強度為 {effort}", "en": "Set thinking effort to {effort}" },
   "partner.what_model_effort": { "zh-Hant": "切換模型為 {model}、思考強度為 {effort}", "en": "Switch the model to {model} with thinking effort {effort}" },
