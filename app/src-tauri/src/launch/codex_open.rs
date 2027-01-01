@@ -8,6 +8,7 @@ mod server;
 pub(crate) mod slash;
 #[path = "../vendors/codex/codex_stop.rs"]
 pub(crate) mod stop;
+#[path = "../vendors/codex/codex_succeed.rs"]
 pub(crate) mod succeed;
 mod trust;
 #[cfg(test)]
