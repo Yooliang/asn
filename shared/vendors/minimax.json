@@ -5,15 +5,11 @@
     "local": {
       "items": {
         "detect": {
-          "status": "partial",
-          "why": "查不到最新版",
-          "issues": [
-            9226
-          ]
+          "status": "done"
         },
         "install": {
-          "status": "todo",
-          "why": "一鍵安裝還沒寫",
+          "status": "partial",
+          "why": "寫好了，鈕先關著，等真的電腦裝過、更新過各一次；Node.js 22 要先換成 24",
           "issues": [
             9226
           ]
