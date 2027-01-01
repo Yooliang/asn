@@ -1,3 +1,4 @@
+use super::mail_hold::Letter;
 use super::{now_ms, Inner};
 use crate::bridge::clock_step::moved_back;
 use crate::bridge::engines::codex_state::{held_since_ms, locked_thread_ids};
@@ -50,13 +51,13 @@ impl Out {
 impl Inner {
     pub(super) fn sent_on(&self, id: &str) -> bool {
         let Some(o) = self.outstanding.lock().unwrap().get(id).cloned() else { return false };
-        let Some(now_in) = self.seat(&o.name).map(|w| w.thread_id) else { return false };
+        let Some(now_in) = self.seat_of(&o.thread_id, &o.name).map(|w| w.thread_id) else { return false };
         let Some(text) = o.left_behind(&now_in) else { return false };
         if !locked_thread_ids(&self.home, self.exists_only).contains(&now_in) {
             return false;
         }
         self.outstanding.lock().unwrap().remove(id);
-        if !self.queue_tx.lock().unwrap().as_ref().is_some_and(|tx| tx.send((id.to_string(), o.name.clone(), text)).is_ok()) {
+        if !self.queue_tx.lock().unwrap().as_ref().is_some_and(|tx| tx.send(Letter { thread: now_in.clone(), id: id.to_string(), to: o.name.clone(), text }).is_ok()) {
             self.outstanding.lock().unwrap().insert(id.to_string(), o);
             return false;
         }

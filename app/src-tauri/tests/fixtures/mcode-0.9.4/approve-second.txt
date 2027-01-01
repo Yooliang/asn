@@ -1,0 +1,30 @@
+  ╰──────────────────────────────────────────────────────────────────────────╯
+
+   › CALL run_code {"description":"抓網頁","code":"return await
+     tools.bash({command: \"wget -q http://127.0.0.1:9914/x\", description:
+     \"抓網頁\"})"}END
+
+
+  └ • Running code · 抓網頁
+    └ … Running 抓網頁
+
+
+  ╭─ ◆ Approval required ───────────────────────────────────────────── Bash ─╮
+  │ Run this command?                                                        │
+  │                                                                          │
+  │   $ wget -q http://127.0.0.1:9914/x                                      │
+  │   PTC: 抓網頁                                                            │
+  │   Why · From PTC: Needs confirmation: bash subcommand decision for "wget │
+  │   -q http://127.0.0.1:9914/x". Needs confirmation: No matching           │
+  │   permission rule for command: wget -q http://127.0.0.1:9914/x           │
+  │                                                                          │
+  │   1 Allow for this conversation    Ask again in a new conversation       │
+  │ › 2 Always allow matching actions  Stop asking for the scope below       │
+  │   3 Deny and guide MCode           Add guidance for MCode                │
+  │                                                                          │
+  │   Always       ["wget","-q","http://127.0.0.1:9914/x"]                   │
+  ├──────────────────────────────────────────────────────────────────────────┤
+  │ ↑/↓ choose · Enter confirm · Esc deny · Ctrl+C stop                      │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+
+  wk │ ◇ CALL run_code {"d… │ Ask │ ✦ fake-1 · Thinking On

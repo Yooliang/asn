@@ -1,0 +1,30 @@
+  ✓ Saved permission rule · bash
+
+  ● 完成
+
+
+   › CALL run_code {"description":"抓網頁","code":"return await
+     tools.bash({command: \"wget -q http://127.0.0.1:9914/y\", description:
+     \"抓網頁\"})"}END
+
+
+  └ • Running code · 抓網頁
+    └ … Running 抓網頁
+
+
+  ╭─ × Deny action ─────────────────────────────────────────────────── Bash ─╮
+  │ Deny this action?                                                        │
+  │                                                                          │
+  │   $ wget -q http://127.0.0.1:9914/y                                      │
+  │   PTC: 抓網頁                                                            │
+  │   Why · From PTC: Needs confirmation: bash subcommand decision for "wget │
+  │   -q http://127.0.0.1:9914/y". Needs confirmation: No matching           │
+  │   permission rule for command: wget -q http://127.0.0.1:9914/y           │
+  │                                                                          │
+  │ Add guidance for MCode, or leave this blank.                             │
+  │                                                                          │
+  ├──────────────────────────────────────────────────────────────────────────┤
+  │ Enter deny · Esc go back · Ctrl+C stop                                   │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+
+  wk │ ◇ CALL run_code {"d… │ Ask │ ✦ fake-1 · Thinking On │ Context 100% left
