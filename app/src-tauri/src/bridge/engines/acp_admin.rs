@@ -509,7 +509,6 @@ impl AcpAdmin for AcpAdminImpl {
     }
 }
 
-/// 測試用：照畫面上的名字找到那一位的固定編號鍵，再叫管理入口
 #[cfg(test)]
 pub mod by_shown {
     use super::{AcpAdmin, WorkerKey};
