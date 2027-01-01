@@ -6,7 +6,7 @@ use std::path::Path;
 pub(crate) const HOST_FILE: &str = "host-state";
 const WRITE_EVERY_MS: u64 = 30_000;
 const TELL_AFTER_MS: u64 = 180_000;
-const STILL_HERE: std::time::Duration = std::time::Duration::from_secs(3600);
+const STILL_HERE: std::time::Duration = crate::poll_pace::MAIL_FLOOR.saturating_mul(2);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Bad {

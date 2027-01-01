@@ -79,7 +79,12 @@ fn _9240_額度送給帳號頁_沒有數字也報是哪個帳號() {
     change(&dir, |r| r.quota.clear()).unwrap();
     assert_eq!(account_rows_at(d.path()), [json!({ "vendor": "muse", "email": "muse@n1.asn.local", "plan": "", "current": true })], "沒有數字也要說是哪個帳號，不然帳號卡上看不到這台");
     let host = std::fs::File::options().write(true).open(dir.join(host_state::HOST_FILE)).unwrap();
-    host.set_modified(std::time::SystemTime::now() - Duration::from_secs(3601)).unwrap();
+    let now = std::time::SystemTime::now();
+    for (wrote, why) in [(now - crate::poll_pace::MAIL_FLOOR - Duration::from_secs(300), "沒有新信時一小時才收一次，還在跑"), (now + Duration::from_secs(600), "時鐘往回調過，不當成停了")] {
+        host.set_modified(wrote).unwrap();
+        assert_eq!(account_rows_at(d.path()).len(), 1, "{why}");
+    }
+    host.set_modified(now - crate::poll_pace::MAIL_FLOOR * 2 - Duration::from_secs(1)).unwrap();
     assert!(account_rows_at(d.path()).is_empty(), "改用視窗以後，不再掛著代理以前回報的帳號");
 }
 
