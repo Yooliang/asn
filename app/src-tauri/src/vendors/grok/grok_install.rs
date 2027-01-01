@@ -82,11 +82,17 @@ fn clear(path: &Path) {
     }
 }
 
+fn drop_once(old: &Path) {
+    if let Err(e) = std::fs::remove_file(old).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) {
+        elog!("[ASN] {} is still in use, cleared next time: {e}", old.display());
+    }
+}
+
 fn aside(exe: &Path) -> io::Result<PathBuf> {
     let mut free = None;
     for n in 0..9 {
         let old = exe.with_extension(format!("asn-old{n}"));
-        let _ = std::fs::remove_file(&old);
+        drop_once(&old);
         if free.is_none() && old.symlink_metadata().is_err() {
             free = Some(old);
         }
@@ -108,7 +114,7 @@ fn point(exe: &Path, to: &Path) -> io::Result<()> {
         }
         return Err(e);
     }
-    let _ = std::fs::remove_file(&old);
+    drop_once(&old);
     Ok(())
 }
 
