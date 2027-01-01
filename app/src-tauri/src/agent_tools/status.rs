@@ -245,6 +245,7 @@ pub fn status_here(force: bool) -> ToolsStatusSnapshot {
     status_snapshot(force, &TimedFetch, &CACHE)
 }
 
+#[path = "../vendors/grok/grok_status.rs"]
 mod grok;
 #[cfg(test)]
 mod tests {
