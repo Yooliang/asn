@@ -179,7 +179,7 @@ mod claude_login;
 #[path = "vendors/claude/claude_mod.rs"] #[cfg(desktop)]
 mod claude_mod;
 #[path = "vendors/claude/claude_quota.rs"] #[cfg(desktop)]
-mod claude_quota;
+mod claude_quota; #[path = "vendors/claude/claude_install.rs"] #[cfg(desktop)] pub(crate) mod claude_install;
 #[path = "quota/quota_core.rs"] #[cfg(desktop)]
 mod quota_core;
 #[path = "mailroom/cloud_invite.rs"] #[cfg(feature = "gui")]
@@ -190,7 +190,7 @@ mod codex_accounts; #[path = "vendors/codex/codex_library.rs"] #[cfg(desktop)] m
 mod codex_quota; #[path = "vendors/codex/codex_install.rs"] #[cfg(desktop)] pub(crate) mod codex_install;
 #[path = "vendors/gemini/gemini_quota.rs"] #[cfg(desktop)]
 mod gemini_quota;
-#[path = "vendors/muse/muse_models.rs"] #[cfg(desktop)] mod muse_models;
+#[path = "vendors/muse/muse_models.rs"] #[cfg(desktop)] mod muse_models; #[path = "vendors/grok/grok_models.rs"] #[cfg(desktop)] mod grok_models;
 #[path = "vendors/muse/quota.rs"] #[cfg(desktop)] mod muse_quota;
 #[path = "vendors/deepseek/deepseek_balance.rs"] #[cfg(all(desktop, any(feature = "gui", test)))]
 mod deepseek_balance;
