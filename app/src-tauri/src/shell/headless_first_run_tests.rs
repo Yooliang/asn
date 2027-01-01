@@ -175,6 +175,7 @@ async fn _9240_登成雲端夥伴之後第一次啟動_仍判為全新() {
     let h = home_in(t.path());
     crate::device_login::login_as(&reqwest::Client::new(), &api.url, &h.primary, Some(crate::cloud_claim::Ask { name: None, wait: true }), &|_| {}, &plain_keys()).await.unwrap();
     let work = work_of(&h);
+    fs::write(h.primary.join(crate::cloud_claim::FILE), "{}").unwrap();
     assert!(work.join(crate::cloud_node::FILE).is_file());
     assert!(matches!(prepare_work_dir(&h, NODE, &work, NOW).unwrap(), Outcome::Fresh { .. }));
 }

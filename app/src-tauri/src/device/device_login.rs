@@ -298,11 +298,12 @@ pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Op
     let deadline = Duration::from_secs(st.expires_in);
     let once = cloud.is_some_and(|ask| !ask.wait);
     let over = |text: String| {
-        if cloud.is_none() {
+        let expired = text == error_text("expired");
+        if cloud.is_none() || !(expired || text == error_text("invalid_device_code")) {
             return text;
         }
         cloud_claim::forget(dir);
-        if text == error_text("expired") { cloud_claim::expired() } else { text }
+        if expired { cloud_claim::expired() } else { text }
     };
     loop {
         if !once {

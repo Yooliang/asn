@@ -65,6 +65,18 @@ async fn _9240_過期或換了後台就重新申請_過期要說怎麼清掉半�
     }
 }
 
+#[tokio::test]
+async fn _9240_後台一時不給問_短碼留著_不認得才丟掉() {
+    let (a, d) = (api(), tempfile::tempdir().unwrap());
+    let file = d.path().join(FILE);
+    for (status, body, stays) in [(429, r#"{"error":"rate_limited"}"#, true), (500, r#"{"error":"internal"}"#, true), (404, r#"{"error":"invalid_device_code"}"#, false)] {
+        a.set("device_code_poll", status, body);
+        join(&a, d.path(), None, false).await.0.unwrap_err();
+        assert_eq!(file.exists(), stays, "{body}");
+    }
+    assert_eq!(a.bodies("device_code_start").len(), 1);
+}
+
 #[test]
 fn _9240_先結束這個用法只給雲端夥伴() {
     let args = |words: &[&str]| parse_args(&words.iter().map(|w| w.to_string()).collect::<Vec<_>>(), None);

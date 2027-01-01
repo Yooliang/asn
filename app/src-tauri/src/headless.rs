@@ -162,6 +162,7 @@ fn login(o: LoginOpts) -> i32 {
 
 fn login_written(node: &str) -> Vec<String> {
     let mut v = crate::device_login::saved_names(node);
+    v.push(crate::cloud_claim::FILE.to_string());
     v.extend(crate::identity::work_dir(std::path::Path::new(""), node).file_name().map(|n| n.to_string_lossy().to_string()));
     v
 }
