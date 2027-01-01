@@ -284,3 +284,27 @@ fn _9412_房間那條確定沒寄出就回三_外掛才敢改寄位址_可能寄
         assert_eq!(c, want, "{action} {status} {code}：{err}");
     }
 }
+
+#[test]
+fn _9416_用舊寫法寄出後_順便告訴他這段對話的房間編號_和後台給的停收提醒() {
+    const TOLD: &str = "dm-0a1b2c3d4e5f60718293";
+    let say = |extra: Value| {
+        let b = Fake::start(move |_: &Req, _: u16| {
+            let mut r = json!({ "id": NEW_ID });
+            r.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            Resp::ok(r)
+        });
+        let f = fx(&b.url(), Some("T-視窗甲"));
+        let (c, out, err) = go(&f.env, &["send", "--to", "PC1", "--body", "x", "--no-reply"], "");
+        assert_eq!((c, b.of("send").len()), (0, 1), "{err}");
+        out.lines().map(String::from).collect::<Vec<_>>()
+    };
+    let told = say(json!({ "room": TOLD, "seq": 3 }));
+    assert!(told.len() == 2 && told[0].starts_with(&format!("sent id={NEW_ID} to=PC1")) && told[1].contains(&format!(" --room {TOLD} --body ")) && told[1].contains("填 room"), "{told:?}");
+    let warned = say(json!({ "room": TOLD, "seq": 3, "retire_note": "這種寫法\n 2 月停收 " }));
+    assert_eq!(warned[2..], ["這種寫法 2 月停收"], "{warned:?}");
+    assert_eq!(say(json!({ "retire_note": "停收" })).len(), 2);
+    for none in [json!({}), json!({ "room": null }), json!({ "room": "g65d16de046da" }), json!({ "room": 3, "retire_note": " " })] {
+        assert_eq!(say(none.clone()).len(), 1, "{none}");
+    }
+}

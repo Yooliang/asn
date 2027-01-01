@@ -182,6 +182,7 @@ const ZH_HANT_ALLOW = Object.fromEntries([
   'send.pair_bad_ref',
   'send.pair_no_letter',
   'send.pair_not_member',
+  'send.use_room_next',
   'who.rooms_unread',
 ].map(key => [key, COPIED]))
 const zhHant = () => readTable(readFileSync(new URL(`../../../${SOURCES['zh-Hant']}`, import.meta.url), 'utf8'), SOURCES['zh-Hant'])

@@ -103,3 +103,9 @@ fn not_sent(why: Fail) -> Fail {
 pub(super) fn turned_down(e: &str) -> bool {
     matches!(http_status(e), Some(400..=407 | 409..=428 | 430..=499))
 }
+
+pub(super) fn next_time(env: &Env, sent: &Value) -> Vec<String> {
+    let room = sent.get("room").and_then(Value::as_str).filter(|r| crate::relay::valid_pair_room(r));
+    let retiring = sent.get("retire_note").and_then(Value::as_str).map(|t| t.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|t| !t.is_empty());
+    room.map(|room| crate::i18n::text("zh-Hant", "send.use_room_next", &[("room", room), ("cmd", &env.prefix("send").unwrap_or_else(|| "asn send".into()))])).into_iter().chain(retiring).collect()
+}
