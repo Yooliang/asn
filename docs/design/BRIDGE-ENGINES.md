@@ -37,7 +37,7 @@ issue #12 內建橋第五期。`BRIDGE-RUST.md` 的第一至四段讓 ASN 內建
 | `acp_worker.rs` | 一位工作者：佇列、驅動、政策、問人、健康狀態；session 記憶在 `acp_worker/store.rs` | `acp-worker.mjs` |
 | `acp.rs` | ACP 引擎（含標準 ACP 驅動） | `acp.mjs`、`acp-driver-acp.mjs` |
 | `acp_agy.rs` | agy 原生 stream-json 驅動（絆線） | `acp-driver-agy.mjs` |
-| `codex.rs`、`codex_state.rs` | Codex 引擎；讀 `~/.codex` 的名單、鎖檔、權限設定 | `codex.mjs`、`codex-state.mjs`、`codex-bin.mjs` |
+| `codex.rs`、`vendors/codex/codex_state.rs` | Codex 引擎；讀 `~/.codex` 的名單、鎖檔、權限設定 | `codex.mjs`、`codex-state.mjs`、`codex-bin.mjs` |
 
 核心只多了：`Window` 帶 `engine`／`engine_label`／`no_fallback`（`roster.rs`）、`Core` 依視窗的引擎分流投遞（`core.rs` 的 `deliver`）、`on_engine_event`、`run_loop` 多收一條引擎事件通道（`mod.rs`）。**沒有任何非 Claude 引擎被載入時，行為與第四段完全相同**（既有測試只因 `Window` 多了欄位而改了建構寫法，預期都沒動）。
 

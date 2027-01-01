@@ -1,20 +1,14 @@
-//! 在 Windows 上安裝官方 Claude Code：取代過去的「下載官方腳本直接執行」。
-//! 做的事和官方安裝腳本一樣（下載版本號與清單、下載執行檔、比對 sha256、執行 `claude.exe install`），
-//! 驗證流程在共用的 `verified_install`（#933 PR-2）：鎖檔後重算雜湊、驗數位簽章（簽署者必須完全等於 `Anthropic, PBC`）、
-//! 執行同一個檔、裝完再驗裝出來的 `claude.exe`。這裡只放 Claude 自己的部分：頻道、清單格式、網址、平台。
-//! 版本從 `stable` 頻道取，執行時把驗過的確切版本號交給安裝程式（不只寫頻道名）。
-//! 全程只連 `downloads.claude.ai`，不跟轉址。
-
 #[allow(unused_imports)]
-use super::authenticode::SignatureCheck;
+use crate::agent_setup::authenticode::SignatureCheck;
 #[allow(unused_imports)]
-use super::net::Fetch;
-pub use super::verified_install::{valid_version, BrokenKind, Deps, Existing, RealExec};
+use crate::agent_setup::net::Fetch;
+pub use crate::agent_setup::verified_install::{valid_version, BrokenKind, Deps, Existing, RealExec};
 #[allow(unused_imports)]
-use super::verified_install::{hex, open_locked, take_flag, version_matches, Exec, HashAlgo, InstallBusy, Record, Release, Spec};
-use super::verified_install as vi;
+use crate::agent_setup::verified_install::{hex, open_locked, take_flag, version_matches, Exec, HashAlgo, InstallBusy, Record, Release, Spec};
+use crate::agent_setup::verified_install as vi;
 #[cfg(unix)]
 use crate::login_phone::binary;
+#[cfg(test)]
 use std::fs::File;
 #[allow(unused_imports)]
 use std::io::Write;
@@ -67,7 +61,7 @@ fn parse_manifest(text: &str, version: &str, platform: &str) -> Result<(String, 
     Ok((sum, size))
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 fn hash_open_file(f: &File) -> Result<String, String> {
     vi::hash_open_file(f, SPEC.hash)
 }
@@ -104,13 +98,12 @@ pub fn install_with_record(d: &Deps, work: &Path, platform: &str, final_exe: &Pa
     vi::install(d, &SPEC, &rel, &args, work, final_exe, INSTALL_TIMEOUT)
 }
 
-/// 驗證式安裝（不需要記錄的呼叫端用；目前只有測試）
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn install(d: &Deps, work: &Path, platform: &str, final_exe: &Path) -> Result<String, String> {
     install_with_record(d, work, platform, final_exe).0
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 fn verify_then_run(d: &Deps, guard: &File, path: &Path, want_sum: &str, version: &str, work: &Path) -> Result<(), String> {
     let mut rec = Record::start(&SPEC);
     vi::verify_then_run(d, &SPEC, guard, path, want_sum, &["install", version], work, INSTALL_TIMEOUT, &mut rec)
@@ -129,8 +122,8 @@ pub fn install_here() -> Result<String, String> {
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).ok_or_else(|| "找不到使用者資料夾".to_string())?;
     let final_exe = home.join(".local").join("bin").join("claude.exe");
     let work = record_dir().join("downloads");
-    let fetch = super::net::RealFetch;
-    let sig = super::authenticode::SystemSignatureCheck;
+    let fetch = crate::agent_setup::net::RealFetch;
+    let sig = crate::agent_setup::authenticode::SystemSignatureCheck;
     let exec = RealExec;
     let (r, rec) = install_with_record(&Deps { fetch: &fetch, sig: &sig, exec: &exec }, &work, platform, &final_exe);
     vi::write_record(&record_dir(), &rec);
@@ -148,7 +141,7 @@ pub fn inspect_here() -> Existing {
         return Existing::Broken(BrokenKind::CannotRun, "找不到使用者資料夾".to_string());
     };
     let final_exe = home.join(".local").join("bin").join("claude.exe");
-    inspect(&Deps { fetch: &super::net::RealFetch, sig: &super::authenticode::SystemSignatureCheck, exec: &RealExec }, &final_exe)
+    inspect(&Deps { fetch: &crate::agent_setup::net::RealFetch, sig: &crate::agent_setup::authenticode::SystemSignatureCheck, exec: &RealExec }, &final_exe)
 }
 
 #[cfg(unix)]
@@ -508,7 +501,7 @@ mod tests {
     #[test]
     #[ignore = "需要網路；手動執行：cargo test --lib real_release_endpoints -- --ignored --nocapture"]
     fn real_release_endpoints() {
-        let f = super::super::net::RealFetch;
+        let f = crate::agent_setup::net::RealFetch;
         let v = f.get_text(&url_channel(), MAX_VERSION_BYTES).unwrap();
         let v = v.trim();
         assert!(valid_version(v), "{v}");

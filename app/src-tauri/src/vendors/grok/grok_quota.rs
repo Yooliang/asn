@@ -19,8 +19,8 @@ impl QuotaSource for GrokQuota {
         ID
     }
 
-    fn label(&self) -> &'static str {
-        "Grok"
+    fn label(&self, _login: &Login) -> String {
+        "Grok".into()
     }
 
     fn keeps(&self, s: &Settings, _email: &str) -> bool {
@@ -53,11 +53,11 @@ impl QuotaSource for GrokQuota {
         text("zh-Hant", "quota_read.grok_again", &[])
     }
 
-    fn switch(&self, source: &str, on: bool) -> Option<Change> {
-        (source == ID).then(|| Box::new(move |s: &mut Settings| s.grok_usage = on) as Change)
+    fn switch(&self, _home: &Path, source: &str, on: bool) -> Option<Result<Change, String>> {
+        (source == ID).then(|| Ok(Box::new(move |s: &mut Settings| s.grok_usage = on) as Change))
     }
 
-    fn show(&self, s: &Settings, failures: &HashMap<String, String>, page: &mut Value) {
+    fn show(&self, _home: &Path, s: &Settings, failures: &HashMap<String, String>, page: &mut Value) {
         page["grok"] = json!(s.grok_usage);
         page["grok_installed"] = json!(crate::agent_tools::resolve_binary("grok").is_some());
         page["status"]["grok"] = json!(failures.get(ID));
