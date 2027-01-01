@@ -47,7 +47,12 @@ pub trait QuotaSource: Sync {
     }
     fn switch(&self, home: &Path, source: &str, on: bool) -> Option<Result<Change, String>>;
     fn show(&self, home: &Path, s: &Settings, failures: &HashMap<String, String>, page: &mut Value);
-    fn rows(&self, read: &HashMap<String, Vec<Value>>) -> Vec<Value>;
+    fn fills(&self, _row: &Value) -> bool {
+        false
+    }
+    fn rows(&self, _read: &HashMap<String, Vec<Value>>, _listed: &[String]) -> Vec<Value> {
+        vec![]
+    }
 }
 
 #[derive(Default)]

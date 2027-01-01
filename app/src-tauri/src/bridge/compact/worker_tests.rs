@@ -24,7 +24,7 @@ fn _1917_grok_的額度只看每週那一條_太舊_未來的_沒讀到都當不
 #[test]
 fn _1917_用現在登入的_grok_帳號自己的額度_別人的_沒登入_別家都當不確定() {
     let home = tempfile::tempdir().unwrap();
-    let read = |email: &str| ReaderExtras { grok: [(email.to_string(), week("2026-12-27T09:50:00Z"))].into(), ..Default::default() };
+    let read = |email: &str| ReadWindows::from([("grok", [(email.to_string(), week("2026-12-27T09:50:00Z"))].into())]);
     let quota = |engine: &str, email: &str| own_quota(engine, home.path(), &read(email), now());
     assert_eq!(quota("grok", "me@x.test"), Quota::Unknown, "沒登入");
     let login = crate::grok_accounts::login_dir(home.path());
