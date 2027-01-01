@@ -85,3 +85,21 @@ fn _9227_真的開程式來問_回答超過四千字也讀得完() {
     let got = asked(&clean_spawner(), Path::new("node"), &[&script.to_string_lossy()], dir.path(), Duration::from_secs(20));
     assert_eq!((got.code, got.models.len()), (Some(Code::Ok), 5), "{:?}", got.reason);
 }
+
+#[test]
+fn _9227_知道沒登入就不開程式_按重新讀取才真的問_沒裝也不開() {
+    let code = |exe: Option<&str>, by_user: bool, told: fn() -> &'static str| {
+        let opened = std::cell::Cell::new(0);
+        let got = read_from(exe.map(PathBuf::from), by_user, told, &|_| {
+            opened.set(opened.get() + 1);
+            models_from(&recorded()["session_new"])
+        });
+        (got.code, opened.get())
+    };
+    assert_eq!(code(Some("mcode"), false, || "out"), (Some(Code::NotLoggedIn), 0));
+    assert_eq!(code(Some("mcode"), true, || "out"), (Some(Code::Ok), 1), "可能剛登入，按了就要真的問");
+    for told in [(|| "in") as fn() -> &'static str, || "", || "unknown"] {
+        assert_eq!(code(Some("mcode"), false, told), (Some(Code::Ok), 1));
+    }
+    assert_eq!(code(None, true, || "in"), (Some(Code::NotInstalled), 0));
+}

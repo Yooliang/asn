@@ -2,7 +2,7 @@ use crate::agent_setup::proc::Spawner;
 use crate::agent_tools::acp_login::{ask, clean_spawner, mcode_login_told, odd_answer, signed_out, NoAnswer};
 use crate::agent_tools::models::{Code, ModelEntry, Vendor, VendorModels};
 use serde_json::{json, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const THINKING: &str = "/_meta/minimax-code~1model/thinking/effortOptions";
@@ -34,13 +34,17 @@ fn asked(spawner: &dyn Spawner, exe: &Path, args: &[&str], cwd: &Path, timeout: 
 }
 
 pub fn read(timeout: Duration, asked_by_user: bool) -> VendorModels {
-    let Some(exe) = crate::agent_tools::resolve_binary("mcode") else {
+    read_from(crate::agent_tools::resolve_binary("mcode"), asked_by_user, mcode_login_told, &|exe| asked(&clean_spawner(), exe, &["acp"], &std::env::temp_dir(), timeout))
+}
+
+fn read_from(exe: Option<PathBuf>, asked_by_user: bool, login_told: fn() -> &'static str, open: &dyn Fn(&Path) -> VendorModels) -> VendorModels {
+    let Some(exe) = exe else {
         return VendorModels::unavailable(Vendor::Minimax, Code::NotInstalled, "no mcode on this computer");
     };
-    if !asked_by_user && mcode_login_told() == "out" {
+    if !asked_by_user && login_told() == "out" {
         return no_login();
     }
-    asked(&clean_spawner(), &exe, &["acp"], &std::env::temp_dir(), timeout)
+    open(&exe)
 }
 
 #[cfg(test)]
