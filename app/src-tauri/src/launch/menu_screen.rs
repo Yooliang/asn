@@ -8,6 +8,8 @@ const MIN_RULE: usize = 10;
 const MAX_TAIL: usize = 4;
 const MAX_LINES: usize = 40;
 const MAX_ROWS: usize = 9;
+const MAX_SPAN: usize = 4;
+const BOTTOM: usize = 24;
 const KEY_HINTS: [&str; 5] = ["enter", "select", "confirm", "cancel", "navigate"];
 const INPUT_HINTS: [&str; 5] = ["shortcuts", "interrupt", "newline", "to send", ":send"];
 const NO_WORDS: [&str; 8] = ["no", "reject", "deny", "never", "cancel", "decline", "don't", "do"];
@@ -238,16 +240,64 @@ fn kind_of(label: &str) -> OptionKind {
     }
 }
 
+pub(crate) fn steady_text(screen: &str) -> String {
+    let lines: Vec<String> = screen.trim_end().lines().map(|l| steady(&line_of(l).body)).collect();
+    lines.join("\n")
+}
+
+fn says_type_here(lines: &[Line]) -> bool {
+    lines.iter().any(|l| INPUT_HINTS.iter().any(|w| l.body.to_lowercase().contains(w)))
+}
+
+pub(crate) fn maybe_asking(screen: &str) -> bool {
+    let lines: Vec<Line> = screen.trim_end().lines().map(line_of).collect();
+    let bottom = lines.len().saturating_sub(BOTTOM);
+    let Some(at) = lines.iter().rposition(|l| cursor_of(&l.body).is_some_and(|rest| !blank(rest))).filter(|at| *at >= bottom) else { return false };
+    let label_at = lines[at].body.chars().count() - cursor_of(&lines[at].body).unwrap_or("").trim_start().chars().count();
+    let beside = |i: usize| lines.get(i).is_some_and(|l| !blank(&l.body) && !is_rule(&l.body) && indent(&l.body) > 0 && indent(&l.body) <= label_at);
+    (beside(at + 1) || at > 0 && beside(at - 1)) && !says_type_here(&lines[at..])
+}
+
+pub(crate) fn pointed(screen: &str, spans: &[(usize, usize)]) -> Option<Menu> {
+    let lines: Vec<Line> = screen.trim_end().lines().map(line_of).collect();
+    let (first, last) = (spans.first()?.0, spans.last()?.1);
+    let sound = |(from, to): &(usize, usize)| *from >= 2 && from <= to && to - from < MAX_SPAN && *to <= lines.len() && lines[from - 1..*to].iter().all(|l| !blank(&l.body) && !is_rule(&l.body) && l.boxed == lines[first - 1].boxed);
+    let follows = |w: &[(usize, usize)]| w[1].0 > w[0].1 && lines[w[0].1..w[1].0 - 1].iter().all(|l| blank(&l.body));
+    if !(2..=MAX_ROWS).contains(&spans.len()) || last + BOTTOM < lines.len() || !spans.iter().all(sound) || !spans.windows(2).all(follows) {
+        return None;
+    }
+    let cursors: Vec<usize> = (first - 1..lines.len()).filter(|i| cursor_of(&lines[*i].body).is_some()).collect();
+    if cursors.len() != 1 || !spans.iter().any(|(from, _)| from - 1 == cursors[0]) || says_type_here(&lines[last..]) {
+        return None;
+    }
+    let rows = spans.iter().map(|(from, to)| {
+        let head = &lines[from - 1].body;
+        let label = cursor_of(head).unwrap_or(head).trim();
+        let mark = mark_of(numbered(head).map_or(label, |r| if r.marked { "( )" } else { label }));
+        let rest = lines[*from..*to].iter().map(|l| l.body.trim());
+        Row { n: None, chosen: from - 1 == cursors[0], marked: false, ticks: mark.is_some(), label_at: 0, label: std::iter::once(label).chain(rest).collect::<Vec<_>>().join(" ") }
+    });
+    let rows: Vec<Row> = rows.collect();
+    if rows.iter().any(|r| r.ticks || r.label.is_empty()) {
+        return None;
+    }
+    whole_menu(&lines, Block { top: first - 1, end: last, rows })
+}
+
 pub(crate) fn menu(screen: &str) -> Option<Menu> {
     let lines: Vec<Line> = screen.lines().map(line_of).collect();
     let block = [numbered_block(&lines), plain_block(&lines)].into_iter().flatten().filter(|b| (2..=MAX_ROWS).contains(&b.rows.len())).find(|b| waits_for_a_key(&lines, b))?;
+    whole_menu(&lines, block)
+}
+
+fn whole_menu(lines: &[Line], block: Block) -> Option<Menu> {
     let marked = block.rows.iter().any(|r| r.marked);
     let chosen: Vec<usize> = block.rows.iter().enumerate().filter(|(_, r)| r.chosen).map(|(i, _)| i).collect();
     let ticks = block.rows.iter().any(|r| r.ticks);
     if !ticks && (chosen.len() > 1 || chosen.is_empty() && !marked) {
         return None;
     }
-    let top = top_of(&lines, block.top);
+    let top = top_of(lines, block.top);
     let whole = top > 0 && lines[top..block.top].iter().any(|l| !blank(&l.body));
     let end = block.end + lines[block.end..].iter().take_while(|l| mark_of(&l.body).is_some()).count();
     let shown: Vec<String> = lines[top..end].iter().map(|l| steady(&l.body)).skip_while(|l| blank(l)).collect();
