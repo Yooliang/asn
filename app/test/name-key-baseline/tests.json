@@ -128,6 +128,7 @@
    "app/src-tauri/src/vendors/claude/claude_install.rs": 2,
    "app/src-tauri/src/vendors/claude/claude_mod/tests.rs": 1,
    "app/src-tauri/src/vendors/codex/codex_install.rs": 2,
+   "app/src-tauri/src/vendors/gemini/agy_install.rs": 2,
    "app/src-tauri/src/vendors/gemini/agy_quota/tests.rs": 1
   },
   "R5": {
