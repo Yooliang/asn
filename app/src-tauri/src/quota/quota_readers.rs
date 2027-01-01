@@ -1,7 +1,3 @@
-//! - MiniMax：key 由使用者在設定頁輸入，放 Windows 憑證管理員；不寫檔案、不放環境變數，存好後讀不回畫面。HTTP 永遠 200，要看 `base_resp`。
-//! - 每 10 分鐘最多讀一次，失敗退避；缺值就不送那個窗，不補 0。
-//!
-//! 紅線：不碰 `~/.claude`；金鑰、權杖與對方回應內容不進 log，也不進回報，回報只有 email 與數字。
 use crate::claude_accounts::normalize_email;
 use crate::quota_core::iso_secs;
 use crate::nowin::NoWindow;
@@ -17,9 +13,7 @@ const BACKOFF_MAX_MS: i64 = 6 * 60 * 60_000;
 const KEEP_MS: i64 = 60 * 60_000;
 const HTTP_TIMEOUT_SECS: u64 = 20;
 const AGY_TIMEOUT_SECS: u64 = 30;
-/// 空記憶體低於這個就不開 agy（跟其他會開程序的背景工作同一條線，見 launch/screen_watch.rs 的 PAUSE_BELOW_BYTES）
 const AGY_PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
-/// MiniMax 帳號最多幾個（回報總筆數有上限）
 pub const MAX_MINIMAX: usize = 2;
 const MINIMAX_URL: &str = "https://api.minimax.io/v1/token_plan/remains";
 const AGY_GROUP: &str = "Gemini Models";

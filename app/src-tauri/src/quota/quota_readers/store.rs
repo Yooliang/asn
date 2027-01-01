@@ -10,12 +10,10 @@ pub enum Failure {
     Other(String),
 }
 
-/// 失敗的是哪個來源：決定畫面上寫給使用者看的那句話（#1184）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Source<'a> {
     Gemini,
     MiniMax,
-    /// Claude 額外帳號，帶資料夾名
     ClaudeExtra(&'a str),
 }
 
@@ -28,8 +26,6 @@ impl Failure {
         }
     }
 
-    /// 給畫面看的文字：登入失效時各家一句使用者看得懂、知道要做什麼的話；其他原因（網路、格式）照舊。
-    /// 畫面上不出現 token、路徑、HTTP 狀態碼以外的細節；細節只進 log（用 `text`）。
     pub fn user_text(&self, who: Source) -> String {
         match (self, who) {
             (Failure::Auth, Source::Gemini) => "Gemini 登入已過期，請在這台開一次 agy 或重新登入".into(),
@@ -48,7 +44,6 @@ impl Failure {
     }
 }
 
-/// 其他原因的畫面文字：「連線失敗」這類使用者看得懂的照舊；狀態碼、結束碼、內部欄位這類細節換成通用句（細節只進 log）
 pub(super) fn plain_other(s: &str) -> String {
     if s.starts_with("HTTP ") || s.starts_with("結束碼") || s.contains("欄位") || s.contains("狀態") {
         "暫時讀不到額度，稍後會自動重試".into()
@@ -57,7 +52,6 @@ pub(super) fn plain_other(s: &str) -> String {
     }
 }
 
-/// 一個來源的下次讀取時間。`mark` 是憑證的記號：被拒後記號變了才再試。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Gate {
     pub(super) next_at: i64,
@@ -86,7 +80,6 @@ impl Gate {
     }
 }
 
-// ---------- 讀到的數字（只在記憶體，重開就沒了，下一輪再讀） ----------
 #[derive(Debug, Clone, Default)]
 pub struct Store {
     pub(super) read: HashMap<&'static str, HashMap<String, (Vec<Value>, i64)>>,
@@ -132,7 +125,6 @@ impl Store {
     pub fn extra_claude_windows(&self, now_ms: i64) -> HashMap<String, Vec<Value>> {
         self.extra_claude.iter().filter(|(_, (w, at))| !w.is_empty() && now_ms - at < KEEP_MS).map(|(e, (w, _))| (e.clone(), w.clone())).collect()
     }
-    /// 設定關掉的來源，數字立刻不送
     pub fn retain(&mut self, s: &Settings) {
         for source in SOURCES {
             if let Some(read) = self.read.get_mut(source.vendor()) {
@@ -146,12 +138,10 @@ impl Store {
     }
 }
 
-/// 給回報用：現在可以送的 Grok 窗（email → 窗）與 MiniMax 列
 pub fn report_extras(now_ms: i64) -> ReaderExtras {
     store(|s| ReaderExtras { grok: s.windows("grok", now_ms), minimax: s.minimax_rows(now_ms), extra_claude: s.extra_claude_windows(now_ms) })
 }
 
-/// 這一輪回報要帶的東西
 #[derive(Debug, Default, Clone)]
 pub struct ReaderExtras {
     pub grok: HashMap<String, Vec<Value>>,

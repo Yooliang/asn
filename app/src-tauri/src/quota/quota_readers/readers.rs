@@ -1,7 +1,5 @@
-//! 實際去讀：HTTP 用戶端、MiniMax／agy 的讀取、逾時處理與結束子程序。
 use super::*;
 
-// ---------- 連網 ----------
 pub(crate) fn client() -> Result<reqwest::Client, Failure> {
     reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(HTTP_TIMEOUT_SECS))

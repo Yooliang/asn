@@ -1,4 +1,3 @@
-//! 額度讀取器的設定：讀寫 quota-readers.json、各來源開關、MiniMax 金鑰清單、給畫面看的檢視。
 use super::*;
 
 pub use crate::settings::QuotaReadersDoc as Settings;
@@ -11,21 +10,14 @@ pub(super) fn dir_of(home: &Path) -> PathBuf {
     settings_path(home).parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
-/// email 正規化與上限、「換新要先開讀取」在 `QuotaReadersDoc::normalize`
 pub fn load_settings(home: &Path) -> Settings {
     Settings { extra: Default::default(), ..crate::settings::load_in::<Settings>(&dir_of(home)).value }
 }
 
-/// 持鎖「讀、改、寫」（原子寫入、保留不認得的欄位）。寫不進去回錯誤字串（原本只有「無法寫入設定」一句，
-/// 現在多了「檔案暫時讀不到、備份存不下來」的白話說明）。
-///
-/// 已知限制：只有行程內的鎖。asn-cli 與 Node 橋都不寫這個檔（已查），所以目前沒有跨行程的寫入者；
-/// 將來若有，同時寫只能後寫的贏。
 pub(super) fn update_settings(home: &Path, f: impl FnOnce(&mut Settings)) -> Result<(), String> {
     crate::settings::update_in::<Settings, _>(&dir_of(home), f).map_err(|e| e.to_string())
 }
 
-/// 設定變了就加一：背景迴圈看到會把退避狀態清掉，換了 key 或重新打開不用等
 pub(super) static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub(super) fn changed() {
@@ -90,7 +82,6 @@ pub fn remove_minimax(home: &Path, email: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 設定頁要的資料：開關、帳號、有沒有存 key、最近的失敗原因。沒有 key 本身。
 pub fn view(home: &Path) -> Value {
     view_with(home, cfg!(windows), |e| minimax_key(e).is_some())
 }

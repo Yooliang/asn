@@ -1,7 +1,5 @@
-//! 各家回應的解析：窗名與時間格式、MiniMax、agy 狀態列。
 use super::*;
 
-// ---------- 解析：全部是純函式，缺值一律不產生窗 ----------
 pub(crate) fn window(name: &str, left: f64, resets_at: Option<String>, now_ms: i64) -> Option<Value> {
     if !left.is_finite() || !(0.0..=100.0).contains(&left) {
         return None;
@@ -72,7 +70,6 @@ pub(crate) fn iso_shape(s: &str) -> String {
         .collect()
 }
 
-/// MiniMax 用量回應 → 窗。`base_resp.status_code` 不是 0 回 Err（HTTP 永遠 200）；週額度只採用 status 1、2。
 pub fn parse_minimax(v: &Value, now_ms: i64) -> Result<Vec<Value>, Failure> {
     if v["base_resp"]["status_code"].as_i64() != Some(0) {
         return Err(Failure::Other("回傳失敗狀態".into()));

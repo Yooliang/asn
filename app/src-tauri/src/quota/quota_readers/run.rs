@@ -1,7 +1,5 @@
-//! 背景讀取的迴圈：每一輪該讀哪些、記下結果、定時重來。
 use super::*;
 
-// ---------- 定時讀取 ----------
 #[derive(Default)]
 pub(super) struct Gates {
     pub(super) seats: HashMap<String, Seat>,
@@ -37,7 +35,6 @@ pub(super) async fn tick(home: &Path, user_home: &Path, gates: &mut Gates, agy: 
     read_sources(&SOURCES, &Place { home, user_home }, &s, &mut gates.seats, now_ms, log).await;
     for email in &s.minimax {
         let gate = gates.minimax.entry(email.clone()).or_default();
-        // key 在憑證管理員看不到修改時間：被拒後要重開 ASN 或換 key（設定畫面會清掉這個狀態）才再試
         if !gate.due(now_ms, None) {
             continue;
         }
@@ -106,7 +103,6 @@ pub(super) async fn tick(home: &Path, user_home: &Path, gates: &mut Gates, agy: 
     }
 }
 
-/// 背景迴圈：每分鐘看一次設定與時間，全關時不連網、不執行任何程式。
 pub async fn run_loop(home: PathBuf, user_home: PathBuf, free_bytes: impl Fn() -> Option<u64>, log: impl Fn(String) + Sync) {
     let mut gates = Gates::default();
     let mut seen = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
