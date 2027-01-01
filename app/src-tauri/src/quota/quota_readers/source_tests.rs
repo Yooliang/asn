@@ -79,3 +79,15 @@ fn 改過設定就叫背景讀取從頭來_不用等退避() {
     assert!(CHANGES.load(std::sync::atomic::Ordering::SeqCst) > before);
     assert!(!load_settings(home.path()).agy_usage);
 }
+
+#[test]
+fn 每個登入的代號都不一樣_失敗說明和退避才不會寫到別家() {
+    let home = tempfile::tempdir().unwrap();
+    let at = Place { user_home: home.path() };
+    let s = Settings { minimax: vec!["a@x.test".into(), "b@x.test".into()], ..Default::default() };
+    let mut ids: Vec<String> = SOURCES.iter().flat_map(|source| source.logins(&at, &s)).map(|login| login.id).collect();
+    let all = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!((ids.len(), ids.iter().any(|id| id.starts_with("a@"))), (all, false));
+}

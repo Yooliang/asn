@@ -506,9 +506,6 @@
     "src/quota/quota_core/merge.rs": {
       "allow dead_code": 1
     },
-    "src/quota/quota_readers.rs": {
-      "allow dead_code": 1
-    },
     "src/secret_remote/wire.rs": {
       "allow dead_code": 1
     },
