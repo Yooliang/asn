@@ -90,6 +90,21 @@ async fn 加一家只要寫自己那一份_讀取_退避_失敗說明和存數�
 }
 
 #[test]
+fn _1918_只要某一家的帳號列_別家的不混進來() {
+    let put = |email: &str, windows: Option<Value>| {
+        store(|st| match windows {
+            Some(w) => drop(st.read.entry("minimax").or_default().insert(email.into(), (vec![w], NOW))),
+            None => drop(st.read.entry("minimax").or_default().remove(email)),
+        })
+    };
+    put("rows-of@x.test", Some(json!({ "kind": "5h", "left_pct": 40 })));
+    let (own, other) = (rows_of("minimax", NOW), rows_of("grok", NOW));
+    put("rows-of@x.test", None);
+    assert!(own.iter().any(|r| r["email"] == "rows-of@x.test" && r["windows"][0]["left_pct"] == 40), "{own:?}");
+    assert!(other.is_empty(), "{other:?}");
+}
+
+#[test]
 fn 改過設定就叫背景讀取從頭來_不用等退避() {
     let home = tempfile::tempdir().unwrap();
     let before = CHANGES.load(SeqCst);

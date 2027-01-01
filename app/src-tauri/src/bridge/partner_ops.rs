@@ -235,7 +235,7 @@ pub(crate) struct SystemOpsEnv {
 
 impl OpsEnv for SystemOpsEnv {
     fn minimax_quota(&self, now_ms: i64) -> Vec<Value> {
-        crate::quota_readers::report_extras(now_ms).added.into_iter().filter(|row| row["vendor"] == "minimax").collect()
+        crate::quota_readers::rows_of("minimax", now_ms)
     }
     fn deepseek_usable(&self, now_ms: i64) -> Option<bool> {
         #[cfg(all(desktop, feature = "gui"))]
@@ -726,6 +726,7 @@ mod addressed;
 mod acp_handover;
 mod compact;
 mod compact_codex;
+#[path = "../vendors/pi/compact_pi.rs"]
 mod compact_pi;
 mod dup;
 mod handoff_ask;
@@ -762,6 +763,7 @@ mod codex_window;
 #[path = "../vendors/codex/codex_manage.rs"]
 mod codex_manage;
 mod codex_takeover;
+#[path = "../vendors/pi/pi_handover.rs"]
 mod pi_handover;
 mod dispatch;
 mod mod_ops;
