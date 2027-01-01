@@ -14,6 +14,7 @@ pub mod pending;
 mod pi_side;
 use pi_side::{is_pi, resumable};
 mod reason;
+#[path = "../vendors/codex/codex_auto_resume.rs"]
 pub(in crate::launch) mod codex;
 #[cfg(term_host)]
 mod cooling;
@@ -756,6 +757,7 @@ mod archive_wait;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+#[path = "../vendors/codex/codex_auto_resume_tests.rs"]
 mod codex_tests;
 #[cfg(test)]
 mod boot_tests;
