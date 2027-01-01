@@ -8,7 +8,6 @@ use std::sync::Mutex;
 const FILE: &str = "quota-readers.json";
 const READ_EVERY_MS: i64 = 10 * 60_000;
 const BACKOFF_MAX_MS: i64 = 6 * 60 * 60_000;
-/// 讀到的數字放太久就不送，不把過時的當成現在的
 const KEEP_MS: i64 = 60 * 60_000;
 const HTTP_TIMEOUT_SECS: u64 = 20;
 

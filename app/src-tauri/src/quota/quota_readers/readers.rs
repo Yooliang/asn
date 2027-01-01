@@ -20,8 +20,6 @@ pub(crate) async fn get_json(req: reqwest::RequestBuilder) -> Result<Value, Fail
     resp.json().await.map_err(|_| Failure::Other("回應格式不對".into()))
 }
 
-/// 跑外部程式，逾時就收掉自己開的這一棵。`kill_on_drop` 只收得到直接的程序，
-/// `resolve_binary` 可能回包裝腳本（npm 的 `.cmd`），底下還有子程序，所以要趁它還在時用 taskkill /T。
 pub(crate) async fn run_with_timeout<A: AsRef<std::ffi::OsStr>>(program: &std::ffi::OsStr, args: &[A], envs: &[(&str, &str)], limit: std::time::Duration) -> Result<std::process::Output, Cut> {
     let mut command = tokio::process::Command::new(program);
     command
