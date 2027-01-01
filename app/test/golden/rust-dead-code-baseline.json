@@ -170,7 +170,6 @@
     "src/launch/term_port.rs": {
       "default_unlocked": 1,
       "list": 1,
-      "send": 1,
       "stop": 1
     },
     "src/launch/term_view.rs": {

@@ -20,15 +20,6 @@ pub(crate) async fn get_json(req: reqwest::RequestBuilder) -> Result<Value, Fail
     resp.json().await.map_err(|_| Failure::Other("回應格式不對".into()))
 }
 
-pub(super) async fn read_agy(home: &Path, bin: &Path, now_ms: i64) -> Result<(), Failure> {
-    let bin = crate::agent_setup::agy_install::launchable_async(bin.to_path_buf()).await.map_err(Failure::Other)?;
-    read_agy_with(home, now_ms, |log| async move {
-        let args = ["--log-file".into(), log.into_os_string(), std::ffi::OsString::from("usage"), "--json".into()];
-        run_with_timeout(bin.as_os_str(), &args, &[("AGY_CLI_DISABLE_AUTO_UPDATE", "true")], std::time::Duration::from_secs(AGY_TIMEOUT_SECS)).await
-    })
-    .await
-}
-
 pub(crate) async fn run_with_timeout<A: AsRef<std::ffi::OsStr>>(program: &std::ffi::OsStr, args: &[A], envs: &[(&str, &str)], limit: std::time::Duration) -> Result<std::process::Output, Cut> {
     let mut command = tokio::process::Command::new(program);
     command
@@ -74,8 +65,8 @@ pub(crate) async fn run_with_timeout<A: AsRef<std::ffi::OsStr>>(program: &std::f
 
 pub(crate) struct Cut {
     pub(crate) failure: Failure,
-    pub(super) stdout: Vec<u8>,
-    pub(super) stderr: Vec<u8>,
+    pub(crate) stdout: Vec<u8>,
+    pub(crate) stderr: Vec<u8>,
 }
 
 impl From<Failure> for Cut {
@@ -102,11 +93,6 @@ pub(super) async fn kill_tree(pid: Option<u32>) {
 
 #[cfg(not(windows))]
 pub(super) async fn kill_tree(_pid: Option<u32>) {}
-
-/// 這一輪要不要因為空記憶體不夠跳過 agy。讀不到就照跑，跟其他背景工作一樣。
-pub(super) fn agy_paused(free_bytes: Option<u64>) -> bool {
-    free_bytes.is_some_and(|b| b < AGY_PAUSE_BELOW_BYTES)
-}
 
 pub(crate) fn modified_ms(path: &Path) -> Option<i64> {
     let t = std::fs::metadata(path).ok()?.modified().ok()?;
