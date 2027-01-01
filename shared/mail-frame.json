@@ -4,6 +4,8 @@
     "sender": "寄件人",
     "trust": "信任等級",
     "address": "回信位址",
+    "pair_room": "房間編號",
+    "pair_seq": "房間序號",
     "to": "收件人",
     "relation": "關係",
     "seq": "序號",
