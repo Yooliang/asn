@@ -82,7 +82,7 @@ pub async fn still_in(dir: &Path, url: &str, id: &str) -> Result<bool, String> {
     let relay = crate::relay::Relay::new(url.trim_end_matches('/').to_string(), key, id.to_string(), String::new());
     match relay.list().await {
         Err(e) if crate::relay::is_tenant_inactive(&e) => Err(crate::relay::TENANT_INACTIVE_TEXT.to_string()),
-        Err(e) => Ok(crate::cli::http_status(&e) != Some(401)),
+        Err(e) => Ok(!e.contains(crate::key_bind::UNAUTHORIZED_MARK)),
         Ok(_) => Ok(true),
     }
 }
