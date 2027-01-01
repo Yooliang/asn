@@ -91,9 +91,19 @@ test('#9068 背景夥伴照提示寫的列選項，對話畫面認得出來', ()
 test('#9005 要請擁有者決定時用選項框：跳得出選項框的每一家是同一句，還沒有的不提', () => {
   const told = vendor => tipsText({ v: TIPS.v, at: '2026-12-27T12:15:00Z', vendor, acts: [], status: [] }).split('\n')
   const about = Object.fromEntries(Object.keys(TIPS.fixed.vendors).map(v => [v, told(v).filter(l => l.includes('選項框')).length]))
-  assert.deepEqual(about, { claude: 2, claude_no_mod: 2, pi: 2, auto: 0, cloud: 0, muse: 0 })
+  assert.deepEqual(about, { claude: 2, claude_no_mod: 2, pi: 2, auto: 0, cloud: 0, muse: 0, inbox: 0 })
   for (const v of ['claude', 'claude_no_mod', 'pi']) {
     assert.ok(told(v).includes(common('decide')), v)
     assert.equal(told(v).filter(l => l.includes('要請擁有者決定')).length, 1, v)
   }
+})
+
+test('#9499 收件匣模式的夥伴：教他自己寄回去，每個參數都是 asn-cli send 收的', () => {
+  const told = tipsText({ v: TIPS.v, at: '2026-12-27T12:15:00Z', vendor: 'auto', acts: [], status: [] }, { vendor: 'inbox' })
+  assert.ok(!told.includes('原樣寄回') && !told.includes('[ASN_ASK]'))
+  const reply = TIPS.fixed.vendors.inbox[0]
+  const flags = reply.match(/--[a-z-]+/g)
+  assert.deepEqual(flags, ['--to', '--reply-to', '--body', '--reply', '--no-reply'])
+  const send = read('app/src-tauri/src/cli/send.rs')
+  for (const f of flags) assert.ok(send.includes(`"${f}" => a.`), f)
 })

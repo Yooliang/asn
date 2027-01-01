@@ -56,7 +56,7 @@ fn tips_line(m: &Value) -> String {
 }
 
 fn shown(mut letter: Shelved, texts: &mut TipTexts) -> Value {
-    if let Some(section) = letter.tips["vendor"].as_str().and_then(|vendor| texts.section(&letter.tips, vendor)) {
+    if let Some(section) = texts.section(&letter.tips, "inbox") {
         let body = letter.record["body"].as_str().map(|b| texts.shown_body(b, &letter.tips));
         letter.record["body"] = json!(body);
         letter.record["tips"] = json!(section);

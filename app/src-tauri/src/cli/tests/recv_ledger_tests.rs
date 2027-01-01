@@ -185,6 +185,19 @@ fn _1917_帳本裡的信帶著提示_recv_和_inbox_都另外放_內文只有對
     assert_eq!((row["body"].as_str(), row["tips"].as_str().is_some_and(|t| t.contains("你自己：額度還夠"))), (Some("第2封"), true));
 }
 
+#[test]
+fn _9499_收件匣印出來的提示_叫他自己用指令回信_不說會自動寄回() {
+    let w = World::start().on(&BOTH);
+    w.say(HER, 2);
+    w.dm.lock().unwrap().rooms.get_mut(PAIR).unwrap().letters[0]["tips"] = json!({ "v": crate::bridge::mail::tips::now_v(), "at": "2026-12-24T00:00:00Z", "vendor": "auto", "acts": [], "status": [] });
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    recv(&f, &["--once"]);
+    crate::inbox_mode::ensure_dir(&crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"))).unwrap();
+    let (_, text, _) = go(&f.env, &["inbox"], "");
+    assert!(text.contains("第2封") && text.contains("自己跑 asn-cli send"), "{text}");
+    assert!(!text.contains("原樣寄回") && !text.contains("[ASN_ASK]"), "{text}");
+}
+
 const AI: &str = "p:p_00000000000000000001";
 
 #[test]
