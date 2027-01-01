@@ -42,7 +42,6 @@ fn open(file: &Path) -> Disk {
     Disk::Usable(rows.iter().filter_map(|(k, m)| Some((WorkerKey::new(k)?, m.as_str().filter(|m| valid_model_id(m))?.to_string()))).collect())
 }
 
-/// 讀檔：沒有檔案＝空；壞檔、暫時讀不到、較新版本寫的回原因（呼叫端決定要不要記 log）
 pub fn read(file: &Path) -> Result<Models, String> {
     match open(file) {
         Disk::Usable(m) => Ok(m),
