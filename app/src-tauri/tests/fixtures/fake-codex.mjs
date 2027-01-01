@@ -76,6 +76,7 @@ if (argv[0] === '--version') {
   console.log(`codex-cli ${process.env.FAKE_CODEX_VERSION || '0.154.0'}`)
 } else if (argv[0] === 'queue') {
   record({ cmd: 'queue', argv })
+  if (process.env.FAKE_CODEX_QUEUE_GATE) while (!fs.existsSync(process.env.FAKE_CODEX_QUEUE_GATE)) nap(20)
   if (process.env.FAKE_CODEX_QUEUE_FAIL) { console.error(`Error: ${process.env.FAKE_CODEX_QUEUE_FAIL}`); process.exit(1) }
   locked(() => {
   const st = load()
@@ -135,7 +136,8 @@ if (argv[0] === '--version') {
       }
       case 'thread/name/set': {
         const t = find(m.params.threadId); if (!t) return error(m.id, 'unknown thread')
-        if (st.nameFails) return error(m.id, 'name refused')
+        if (typeof m.params.name !== 'string' || m.params.name.trim() === '') return error(m.id, 'thread name must not be empty')
+        if (st.nameFails || (st.clearFails && m.params.name.endsWith('（舊）'))) return error(m.id, 'name refused')
         t.name = m.params.name; save(st)
         if (HOME) fs.appendFileSync(path.join(HOME, 'session_index.jsonl'), JSON.stringify({ id: t.id, thread_name: t.name, updated_at: new Date().toISOString() }) + '\n')
         return reply(m.id, {})

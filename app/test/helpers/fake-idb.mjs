@@ -1,7 +1,7 @@
-export function fakeIdb({ noOpen = false, noPut = false, hang = '' } = {}) {
+export function fakeIdb({ noOpen = false, noPut = false, hang = '', slow = 0 } = {}) {
   const stores = new Map(), seen = []
   const idb = {
-    stores, seen, noOpen, noPut, hang, lines: [],
+    stores, seen, noOpen, noPut, hang, slow, lines: [],
     rows: name => [...(stores.get(name) ?? new Map())],
     open(name) {
       const req = {}
@@ -27,7 +27,8 @@ export function fakeIdb({ noOpen = false, noPut = false, hang = '' } = {}) {
       delete: k => ask(m => { m.delete(k) }),
       clear: () => ask(m => { m.clear() }),
     })
-    if (idb.hang !== mode) setImmediate(() => { try { for (const step of todo) step(); t.oncomplete?.() } catch (e) { t.error = e; t.onabort?.() } })
+    const later = idb.slow ? run => setTimeout(run, idb.slow) : setImmediate
+    if (idb.hang !== mode) later(() => { try { for (const step of todo) step(); t.oncomplete?.() } catch (e) { t.error = e; t.onabort?.() } })
     return t
   }
   return idb

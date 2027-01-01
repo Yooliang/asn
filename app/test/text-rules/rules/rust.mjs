@@ -47,7 +47,7 @@ export default {
   'app/src-tauri/src/android/android.rs': [
     { op: 'match', pat: /pub async fn android_push_register[\s\S]*?push_register\(&token\)/, why: 'Rust：註冊要先有在線回報；手機指令清單有、電腦清單沒有；後台動作名一致', from: 'android-push.test.mjs:131', lf: true },
     { op: 'match', pat: /pub async fn android_push_unregister[\s\S]*?push_unregister\(\)/, why: 'Rust：註冊要先有在線回報；手機指令清單有、電腦清單沒有；後台動作名一致', from: 'android-push.test.mjs:132', lf: true },
-    { op: 'match', pat: /let dir = app\.data_dir\.join\("received"\);/, why: '外殼橋：匯出只收「收到的檔案」資料夾（白名單），和 Rust 存檔的位置一致', from: 'android.test.mjs:157', lf: true },
+    { op: 'match', pat: /let dir = crate::own_data::shared\(&app\.data_dir\)\.join\("received"\);/, why: '外殼橋：匯出只收「收到的檔案」資料夾（白名單），和 Rust 存檔的位置一致', from: 'android.test.mjs:157', lf: true },
     { op: 'match', pat: /signing_token\(&auth\)\.await[\s\S]*?launch_signed\(&body, token\.as_deref\(\)\)/, why: '手機開新夥伴：只走要本人簽章的指令；不用電腦版不簽章的 relay_launch；不在線／未開放／沒登入不送出', from: 'android.test.mjs:279', msg: 'android_launch 取本人憑證交給 launch_signed', lf: true },
     { op: 'match', pat: /signing_token\(&auth\)\.await[\s\S]*?launchers_signed\(ids\.as_deref\(\), token\.as_deref\(\)\)/, why: '手機開新夥伴：只走要本人簽章的指令；不用電腦版不簽章的 relay_launch；不在線／未開放／沒登入不送出', from: 'android.test.mjs:280', lf: true },
     { op: 'match', pat: /const NOT_SHOWN: &str = "畫面不在前景，這段沒有送出，請回到終端畫面再打";/, why: '手機看電腦終端：五個指令手機也有（#1378 起手機也能在下方輸入框打字）', from: 'android.test.mjs:559', lf: true },
@@ -136,10 +136,6 @@ export default {
   ],
   'app/src-tauri/src/cli/room.rs': [
     { op: 'match', pat: /"confirm-request" \| "confirm-status"/, why: 'asn-cli：room 子命令認得 confirm-request／confirm-status，頂層說明有列；確認請求只在後台的人簽章動作之外走節點金鑰', from: 'groups-skill.test.mjs:31', lf: true },
-  ],
-  'app/src-tauri/src/cli/send.rs': [
-    { op: 'has', pat: '"--whoami"', why: '契約：send.rs 仍有 --whoami 進入點並呼叫 caller.rs 的 whoami（另見 #2372）', from: 'post-pending-whoami-contract.test.mjs:23' },
-    { op: 'match', pat: /if a\.whoami \{\s*whoami\(env, io\)/, why: '契約：send.rs 仍有 --whoami 進入點並呼叫 caller.rs 的 whoami（另見 #2372）', from: 'post-pending-whoami-contract.test.mjs:24' },
   ],
   'app/src-tauri/src/mailroom/cloud_invite.rs': [
     { op: 'match', pat: /pub async fn cloud_agent_approve\(/, why: '核准無畫面主機：前端指令有登錄、走登入憑證、畫面有入口、金鑰不經過這裡', from: 'cloud-invite.test.mjs:113', lf: true },

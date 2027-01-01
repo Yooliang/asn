@@ -6,12 +6,9 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// 查到的最新版記這麼久（只在使用者按「重新檢查」時略過）
 pub const LATEST_TTL: Duration = Duration::from_secs(6 * 3600);
-/// 查失敗的結果只記這麼短（退避：不讓每次開設定頁都重打一次壞掉的網址；「重新檢查」一樣略過）
 pub const LATEST_FAIL_TTL: Duration = Duration::from_secs(60);
-/// 問登入狀態最多等這麼久
-const LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ToolStatusRow {
@@ -113,13 +110,13 @@ fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, Stri
         "claude" => Some(claude_install::latest_version(fetch)),
         "codex" => Some(codex_install::latest_version(fetch)),
         "agy" => Some(agy_install::latest_version(fetch)),
-        "pi" => npm_install::of(id).map(|npm| npm_install::latest_version(fetch, npm)),
+        "pi" | "mcode" => npm_install::of(id).map(|npm| npm_install::latest_version(fetch, npm)),
         _ => None,
     }
 }
 
 pub fn latest_for(cache: &LatestCache, id: &str, now: Instant, force: bool, fetch: &dyn Fetch) -> Option<String> {
-    if !matches!(id, "claude" | "codex" | "agy" | "pi") {
+    if !matches!(id, "claude" | "codex" | "agy" | "pi" | "mcode") {
         return None;
     }
     cache.get(id, now, force, || latest_from_vendor(id, fetch).unwrap_or_else(|| Err("沒有官方來源".into())))

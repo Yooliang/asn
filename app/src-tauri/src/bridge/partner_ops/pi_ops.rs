@@ -5,7 +5,7 @@ use crate::bridge::engines::pi_control;
 pub(super) fn pi_switched_text(asked: Option<&str>, now: Option<&str>) -> String {
     match (asked, now) {
         (Some(asked), Some(now)) if asked != now => crate::i18n::text("zh-Hant", "partner.pi_effort_nearest", &[("asked", asked), ("now", now)]),
-        _ => crate::i18n::text("zh-Hant", "partner.pi_switched", &[]),
+        _ => crate::i18n::text("zh-Hant", "partner.model_switched", &[]),
     }
 }
 
