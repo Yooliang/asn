@@ -754,12 +754,14 @@ mod phone;
 mod question;
 pub mod input;
 mod held;
+#[path = "../vendors/claude/claude_other_account.rs"]
 mod other_account;
 #[cfg(test)]
 mod footer_case_tests;
 #[cfg(test)]
 mod plain_permission_tests;
 #[cfg(test)]
+#[path = "../vendors/claude/claude_other_account_tests.rs"]
 mod other_account_tests;
 #[allow(unused_imports)]
 pub use self::other_account::{OtherAccountMenu, OtherAccountScreen, other_account_menu, other_account_screen, other_account_unseen};
