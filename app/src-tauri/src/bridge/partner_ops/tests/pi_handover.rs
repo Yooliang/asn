@@ -12,7 +12,7 @@ pub(super) struct Opened {
     name: String,
     args: Vec<String>,
     pub(super) sid: String,
-    first: String,
+    pub(super) first: String,
 }
 
 thread_local! {
@@ -78,7 +78,7 @@ pub(super) fn hand_over(r: &Rig) -> OpResult {
     r.run("handover", json!({ "name": "小丙", "note": "先做甲" }))
 }
 
-fn asked() -> Vec<String> {
+pub(super) fn asked() -> Vec<String> {
     ASKED.with(|a| a.borrow().clone())
 }
 
@@ -116,7 +116,7 @@ pub(super) fn pi_is_awake(r: &Rig, then: impl Fn() + Send + 'static) {
     }));
 }
 
-fn untouched(r: &Rig) {
+pub(super) fn untouched(r: &Rig) {
     assert!(r.terminated().is_empty() && opened().is_empty(), "舊的還開著，也沒有開新的");
 }
 
@@ -277,7 +277,7 @@ fn pi_換班_舊的關不掉就不開新的() {
     assert!(opened().is_empty());
 }
 
-fn mail(home: &Path, sid: &str, id: &str) {
+pub(super) fn mail(home: &Path, sid: &str, id: &str) {
     pi::write_inbox(home, sid, id, "小丙", "來信", NOW).unwrap();
 }
 

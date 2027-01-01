@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex};
 
 mod dup;
 mod ack_retry;
-mod fail_notice;
+mod fail_notice; #[cfg(test)] pub(in crate::bridge) use fail_notice::room_why;
 mod upstream_retry;
 mod held_notice;
 mod login_notice;
@@ -63,7 +63,7 @@ pub(super) use identity::ids_at;
 pub use identity::{InboxSelf, Renamed, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
-mod typed_mail;
+mod typed_mail; mod typed_terminal;
 mod status_nudge; mod ledger_mail; mod ledger_nudge; mod typed_turn; pub(crate) use ledger_mail::gave_up_notice;
 
 mod construct;
@@ -179,6 +179,7 @@ pub struct Config {
     pub model: String,
     pub extra_env: Vec<(String, String)>,
     pub report_asn_window: bool,
+    pub type_owner_mail: bool,
     pub attach_cmd: Option<String>,
     pub room_cmd: Option<String>,
     pub room_stagger_ms: u64,
@@ -249,6 +250,7 @@ impl Config {
             claude_pre: vec![],
             model: crate::envc::get("ASN_MAILBOX_MODEL").filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "haiku".into()),
             extra_env: vec![],
+            type_owner_mail: crate::flags::on_exact_1("ASN_TYPE_OWNER_MAIL"),
             report_asn_window: true,
             attach_cmd: attach::attach_cmd_from_env(),
             room_cmd: attach::room_cmd_from_env(),
@@ -569,7 +571,7 @@ pub struct Core {
     wait_alerts: super::wait_alert::WaitAlerts,
     wait_retry_at: u64,
     login_alerts: super::login_alert::LoginAlerts,
-    pi_logins: super::login_alert::PiLogins,
+    pi_logins: super::pi_login_alert::PiLogins,
     shared_logins: super::login_shared::SharedLogins,
     login_retry_at: u64,
     stuck_todo: Vec<stuck_prompt_notice::StuckItem>,
@@ -625,6 +627,7 @@ pub struct Core {
     term_layout: term_note::TermLayout,
     typed_book: Arc<typed_mail::TypedBook>,
     owner_submit: typed_mail::SubmitState,
+    terminal: typed_terminal::Terminal,
     ledger: ledger_mail::LedgerMail,
 }
 
