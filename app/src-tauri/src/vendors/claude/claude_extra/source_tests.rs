@@ -89,6 +89,17 @@ fn 換新可能剛改過憑證檔_失敗後的記號要重看一次() {
     assert_eq!(ClaudeExtraQuota.mark_after_failure(&at(d.path(), NOW), &work()), modified_ms(&dir));
 }
 
+#[tokio::test]
+async fn _9536_自動換新關著就不去換_打開才輪到搶鎖() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = saved(d.path(), "工作", r#"{"claudeAiOauth":{"accessToken":"old","refreshToken":"r","expiresAt":1}}"#);
+    let _held = RefreshLock::take(&dir, LOCK_STALE).unwrap();
+    write_settings(d.path(), r#"{"extra_claude_refresh":false}"#);
+    assert_eq!(ClaudeExtraQuota.read(&at(d.path(), NOW), &work()).await.err(), Some(Failure::Auth));
+    write_settings(d.path(), r#"{"extra_claude_refresh":true}"#);
+    assert_eq!(ClaudeExtraQuota.read(&at(d.path(), NOW), &work()).await.err(), Some(Failure::Other("另一個程式正在換新".into())));
+}
+
 #[test]
 fn 重新打開自動換新就清掉上次的停換記號() {
     let d = tempfile::tempdir().unwrap();

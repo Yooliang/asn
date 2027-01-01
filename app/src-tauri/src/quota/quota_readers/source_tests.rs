@@ -95,19 +95,25 @@ async fn _9536_自己記數字的那一家_讀完不在共用那邊多存一筆(
     assert!(store(|st| !st.read.contains_key("fake-9536-own")));
 }
 
+fn with_read<R>(vendor: &'static str, email: &str, left_pct: i64, look: impl FnOnce() -> R) -> R {
+    store(|st| st.read.entry(vendor).or_default().insert(email.into(), (vec![json!({ "kind": "5h", "left_pct": left_pct })], NOW)));
+    let seen = look();
+    store(|st| st.read.entry(vendor).or_default().remove(email));
+    seen
+}
+
 #[test]
 fn _1918_只要某一家的帳號列_別家的不混進來() {
-    let put = |email: &str, windows: Option<Value>| {
-        store(|st| match windows {
-            Some(w) => drop(st.read.entry("minimax").or_default().insert(email.into(), (vec![w], NOW))),
-            None => drop(st.read.entry("minimax").or_default().remove(email)),
-        })
-    };
-    put("rows-of@x.test", Some(json!({ "kind": "5h", "left_pct": 40 })));
-    let (own, other) = (rows_of("minimax", NOW), rows_of("grok", NOW));
-    put("rows-of@x.test", None);
-    assert!(own.iter().any(|r| r["email"] == "rows-of@x.test" && r["windows"][0]["left_pct"] == 40), "{own:?}");
-    assert!(other.is_empty(), "{other:?}");
+    let (minimax, claude) = with_read("minimax", "rows-of@x.test", 40, || with_read("claude", "rows-of@c.test", 70, || (rows_of("minimax", NOW), rows_of("claude", NOW))));
+    let has = |rows: &[Value], email: &str, left_pct: i64| rows.iter().any(|r| r["email"] == email && r["windows"][0]["left_pct"] == left_pct);
+    assert!(has(&minimax, "rows-of@x.test", 40) && minimax.iter().all(|r| r["vendor"] == "minimax"), "{minimax:?}");
+    assert!(has(&claude, "rows-of@c.test", 70) && claude.iter().all(|r| r["vendor"] == "claude"), "{claude:?}");
+}
+
+#[test]
+fn _9536_claude_額外帳號讀到的數字_接得到帳號回報() {
+    let read = with_read(crate::claude_extra::ClaudeExtraQuota.vendor(), "extra-9536@x.test", 40, || read_windows(NOW));
+    assert_eq!(read["claude"].get("extra-9536@x.test"), Some(&vec![json!({ "kind": "5h", "left_pct": 40 })]));
 }
 
 #[test]
