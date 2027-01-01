@@ -175,3 +175,59 @@ fn _9411_這台還不知道自己的編號_就照名單認自己() {
     let (_, out, _) = go(&f.env, &["room", "--rooms"], "");
     assert!(out.contains(ROOM) && out.contains(OWNER) && !out.contains(THEIRS), "{out}");
 }
+
+#[test]
+fn _9412_查人順便開房間_只剩一位又還沒有房間才開_編號接在那一列後面() {
+    for (who, row, ask) in [("阿波", format!("T/阿波\t在線\t家用機（本機）\t{BO}\t{ROOM}\n"), json!({ "partner_id": BO })), ("另一位", format!("C/另一位\t在線\t雲\t{ROOM}\n"), json!({ "node": "C", "agent": "另一位" }))] {
+        let b = server(opened);
+        assert_eq!(go(&window(&b.url()).env, &["who", who, "--open-room"], ""), (0, row, String::new()));
+        let mut sent = b.of("pair_open")[0].json();
+        assert_eq!(sent.as_object_mut().unwrap().remove("from_agent"), Some(json!("T-視窗甲")));
+        assert_eq!(sent, ask);
+    }
+    let b = server(opened);
+    let f = window(&b.url());
+    let (_, out, _) = go(&f.env, &["who", "阿紅", "--open-room"], "");
+    assert_eq!(out, format!("W/阿紅\t在線\t公司機\t{AH}\t{ROOM}\n"), "已經有房間就用那一間");
+    let (_, out, _) = go(&f.env, &["who", "查無此人", "--open-room"], "");
+    assert_eq!(out, "沒有符合的夥伴\n");
+    let (c, out, _) = go(&f.env, &["who", "阿", "--open-room"], "");
+    assert!(c == 0 && out.contains("T/阿波") && out.contains("W/阿紅") && out.contains("房間沒有開，上面的名單照用") && out.contains("符合的不只一位"), "{c} {out}");
+    assert!(b.of("pair_open").is_empty());
+}
+
+#[test]
+fn _9412_名字包在別人的名字裡_照完整位址_名字_夥伴編號認出是哪一位才開() {
+    let b = Fake::start(|req, _| match req.action().as_str() {
+        "list" => Resp::ok(json!({ "members": [{ "id": "T", "name": "家用機", "agents": [{ "name": "T-視窗甲", "partner_id": ME }] }, { "id": "W", "name": "公司機", "agents": [{ "name": "阿紅" }, { "name": "阿紅2", "partner_id": BO }] }, { "id": "C", "name": "雲", "agents": [{ "name": "阿紅2" }] }] })),
+        "room_list" => Resp::ok(json!({ "dm_rooms": true, "rooms": [], "pairs": [] })),
+        _ => Resp::ok(json!({ "room": ROOM })),
+    });
+    let f = window(&b.url());
+    for (who, ask) in [("w/阿紅", json!({ "node": "W", "agent": "阿紅" })), ("阿紅", json!({ "node": "W", "agent": "阿紅" })), (BO, json!({ "partner_id": BO }))] {
+        let before = b.of("pair_open").len();
+        let (c, out, _) = go(&f.env, &["who", who, "--open-room"], "");
+        assert!(c == 0 && out.matches(ROOM).count() == 1 && !out.contains("沒有開"), "{who} {out}");
+        let mut sent = b.of("pair_open")[before].json();
+        sent.as_object_mut().unwrap().remove("from_agent");
+        assert_eq!(sent, ask, "{who}");
+    }
+    let before = b.of("pair_open").len();
+    let (_, out, _) = go(&f.env, &["who", "阿紅2", "--open-room"], "");
+    assert!(out.contains("符合的不只一位") && b.of("pair_open").len() == before, "同名的兩位不替人選：{out}");
+}
+
+#[test]
+fn _9412_房間沒開成_那一列照列_說沒有開和原因_認不出是哪個視窗也一樣_json_不混進去() {
+    let b = server(|_| Resp::json(409, json!({ "error": "same_identity" })));
+    let f = window(&b.url());
+    let (c, out, _) = go(&f.env, &["who", "阿波", "--open-room"], "");
+    assert!(c == 0 && out.starts_with(&format!("T/阿波\t在線\t家用機（本機）\t{BO}\n")) && out.contains("房間沒有開，上面的名單照用；寄信先照第一欄的位址寄。原因：這是你自己"), "{c} {out}");
+    let (_, out, err) = go(&f.env, &["who", "阿波", "--open-room", "--json"], "");
+    assert_eq!(serde_json::from_str::<Value>(out.trim()).unwrap()[0]["room"], Value::Null);
+    assert!(err.contains("這是你自己"), "{err}");
+    let f = fx(&b.url(), None);
+    let before = b.of("pair_open").len();
+    let (c, out, _) = go(&f.env, &["who", "阿波", "--open-room"], "");
+    assert!(c == 0 && out.starts_with("T/阿波") && out.contains("房間沒有開") && out.contains("它沒有名字") && b.of("pair_open").len() == before, "{c} {out}");
+}
