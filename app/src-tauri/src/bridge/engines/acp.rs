@@ -208,7 +208,7 @@ impl Driver for AcpDriver {
                 let cwd = cfg.cwd.to_string_lossy().to_string();
                 let mut sid = self.sh.sid.lock().unwrap().clone();
                 let mut resp: Option<Value> = None;
-                if cfg.adopted && sid == cfg.adopted_session {
+                if (cfg.adopted || !cfg.adopted_session.is_empty()) && sid == cfg.adopted_session {
                     if sid.is_empty() || !can_load {
                         return Err(RpcError { message: "這個 agent 沒有宣告能載入既有的對話，沒辦法接手".into(), code: None });
                     }
@@ -666,7 +666,7 @@ impl Engine for AcpEngine {
     }
 
     fn acp_admin(&self) -> Option<Arc<dyn super::acp_admin::AcpAdmin>> {
-        let store_cell = self.store.clone();
+        let (store_cell, queue_env) = (self.store.clone(), self.queue_env.clone());
         let (ctx, approvals, make_driver) = (self.ctx.clone(), self.approvals.clone(), self.make_driver.clone());
         let adopt: super::acp_admin::AdoptSource = Arc::new(move || {
             let store = store_cell.lock().unwrap().clone()?;
@@ -677,6 +677,10 @@ impl Engine for AcpEngine {
                     move |cfg| make_worker_with(&ctx, &approvals, &make_driver, cfg, store.clone(), false)
                 }),
                 store,
+                build: {
+                    let (env, work_dir) = (queue_env.lock().unwrap().clone(), ctx.work_dir.clone());
+                    Arc::new(move |req| super::partner_queue::build_cfg(&*env, req, &work_dir))
+                },
             })
         });
         let wd = &self.ctx.work_dir;

@@ -49,6 +49,12 @@ pub fn rename_prompt(before: &DisplayName, after: &DisplayName) -> String {
     format!("使用者把你的名字改成了『{after}』（原本叫『{before}』）。之後請用新名字自稱；前面的對話與手上的工作照舊接著做。")
 }
 
+pub enum LoadState {
+    Loading,
+    Ready,
+    Failed(String),
+}
+
 #[derive(Debug, Clone)]
 pub struct WorkerSnapshot {
     pub name: String,
@@ -103,6 +109,14 @@ impl Worker {
                 }
             },
         }
+    }
+
+    pub fn load_state(&self, session_id: &str) -> LoadState {
+        let s = self.st.lock().unwrap();
+        if s.driver.as_ref().is_some_and(|d| d.alive() && d.session_id() == session_id) {
+            return LoadState::Ready;
+        }
+        if s.starting || s.start_error.is_empty() { LoadState::Loading } else { LoadState::Failed(s.start_error.clone()) }
     }
 
     pub(super) fn admin_busy(s: &super::St) -> Result<(), String> {

@@ -160,6 +160,9 @@ impl PartnerOps {
             if let Some(pid) = super::engines::grok_adopt::proc_pid(&op.name) {
                 return self.execute_adopt(op, pid);
             }
+            if let Some(pid) = super::engines::minimax_adopt::proc_pid(&op.name) {
+                return self.execute_minimax_adopt(op, pid);
+            }
         }
         // 指令帶的名字受保護就不往下做（只會多擋、不會少擋）
         if (self.protect)(&op.name, 0) {

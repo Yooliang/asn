@@ -324,23 +324,11 @@ impl PartnerOps {
 
     pub(super) fn execute_adopt(&self, op: &Op, pid: u32) -> OpResult {
         use super::engines::{grok_adopt as ga, grok_busy::{doing, Doing}};
-        if !self.env.allow_remote() {
-            return failed(CONSENT_OFF);
-        }
-        let os = self.env.os();
-        let table = os.processes();
-        let Some(me) = table.iter().find(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok" && crate::bridge::own_windows::is_own(pid, None)) else {
-            return failed("這個 grok 已經不在執行了（名單可能過期），所以沒有接手");
+        let mine = match self.adopting(pid, "grok", "grok") {
+            Ok(m) => m,
+            Err(why) => return why,
         };
-        let started0 = os.started_ms(pid);
-        let line = os.cmdline(pid).filter(|l| !l.trim().is_empty());
-        let args = switch::parse_cmdline(line.as_deref().unwrap_or_default());
-        if super::procscan::runs_in_background(&me.name, &args) || os.stdin_on_terminal(pid) == Some(false) {
-            return failed(crate::i18n::text("zh-Hant", "partner.adopt_background", &[]));
-        }
-        if switch::opened_by_asn(os, &table, pid) || in_mux_server(&table, pid) {
-            return failed(crate::i18n::text("zh-Hant", "partner.adopt_in_asn", &[]));
-        }
+        let os = self.env.os();
         let Some(home) = self.grok_home.lock().unwrap().clone() else { return failed("找不到 grok 的資料夾位置，無法接手") };
         let active = match ga::read_active(&home) {
             Ok(t) => t,
@@ -358,10 +346,10 @@ impl PartnerOps {
             return failed(format!("{why}，所以沒有接手；{}", self.env.allow_folder_hint()));
         }
         if let Some(holder) = self.acp_admin().and_then(|a| a.session_holder(&found.session_id)) {
-            return failed(crate::i18n::text("zh-Hant", "partner.adopt_held", &[("holder", &holder)]));
+            return failed(crate::i18n::text("zh-Hant", "partner.adopt_held", &[("app", mine.app), ("holder", &holder)]));
         }
         if let Err(e) = self.env.grok_term_ready(&cfg) {
-            return failed(crate::i18n::text("zh-Hant", "partner.adopt_plan_failed", &[("why", &e)]));
+            return failed(crate::i18n::text("zh-Hant", "partner.adopt_plan_failed", &[("app", mine.app), ("why", &e)]));
         }
         let groks_on_it = || -> Result<Vec<u32>, String> {
             let table = os.processes();
@@ -373,32 +361,17 @@ impl PartnerOps {
             Ok(live) if live.iter().any(|other| *other != pid) => return failed(crate::i18n::text("zh-Hant", "partner.adopt_shared", &[])),
             Ok(_) => {}
         }
-        let table = os.processes();
-        let still_same = table.iter().any(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") && started0.is_some() && os.started_ms(pid) == started0;
-        if (self.protect)(&op.name, pid) || !still_same {
-            return failed(crate::i18n::text("zh-Hant", "partner.adopt_protected", &[]));
-        }
-        let host = switch::asn_host_of(os, &table, pid);
-        let allowed = switch::kill_set_with(&table, pid, host, os.own_pid(), &|p| os.started_ms(p));
-        if !allowed.contains(&pid) {
-            return failed(crate::i18n::text("zh-Hant", "partner.adopt_protected", &[]));
-        }
-        match doing(&home, &found.session_id) {
-            Doing::Nothing => {}
-            Doing::Working => return failed(crate::i18n::text("zh-Hant", "partner.adopt_busy", &[])),
-            Doing::Asking => return failed(crate::i18n::text("zh-Hant", "partner.adopt_asking", &[])),
-        }
-        self.stage(op, "closing");
-        if let Err(e) = switch::close_session(os, &self.env.timing(), pid, &allowed, host, host.is_some()) {
-            if os.alive(pid) { return failed(crate::i18n::text("zh-Hant", "partner.adopt_close_failed", &[("why", &e)])); }
-            return failed(crate::i18n::text("zh-Hant", "partner.adopt_close_tail_failed", &[("why", &e)]));
-        }
-        if os.alive(pid) {
-            return failed(crate::i18n::text("zh-Hant", "partner.adopt_still_running", &[]));
-        }
+        let kept = match self.close_adopted(op, &mine, &|| match doing(&home, &found.session_id) {
+            Doing::Nothing => None,
+            Doing::Working => Some(failed(crate::i18n::text("zh-Hant", "partner.adopt_busy", &[("app", mine.app)]))),
+            Doing::Asking => Some(failed(crate::i18n::text("zh-Hant", "partner.adopt_asking", &[]))),
+        }) {
+            Ok(kept) => kept,
+            Err(why) => return why,
+        };
         self.stage(op, "opening");
         let before = groks_on_it();
-        let carried = super::engines::grok_args::plan(&super::procscan::run_args(&me.name, &args));
+        let carried = super::engines::grok_args::plan(&super::procscan::run_args(&mine.program, &mine.args));
         if !carried.dropped.is_empty() {
             self.log.line(&format!("adopt grok: pid={pid} launch args not carried over: {}", carried.dropped.join(" ")));
         }
@@ -406,21 +379,21 @@ impl PartnerOps {
         let titles = [ga::worker_name(&found.cwd, ""), ga::worker_name(&found.cwd, &found.session_id)];
         let term = match self.env.resume_grok(&cfg, &found.cwd, &found.session_id, carried.mode, &titles) {
             Ok(t) => t,
-            Err(e) => return failed(crate::i18n::text("zh-Hant", "partner.adopt_not_opened", &[("why", &e), ("manual", &manual)])),
+            Err(e) => return failed(crate::i18n::text("zh-Hant", "partner.adopt_not_opened", &[("app", mine.app), ("why", &e), ("manual", &manual)])),
         };
         let is_new = |live: &u32| before.as_ref().is_ok_and(|old| !old.contains(live));
         let seen = switch::wait_until(os, self.env.timing().appear_wait_ms, self.env.timing().poll_ms, || groks_on_it().is_ok_and(|live| live.iter().any(is_new)));
         if !seen {
             return unconfirmed(crate::i18n::text("zh-Hant", "partner.adopt_not_seen", &[("term", &term), ("manual", &manual)]));
         }
-        let lost = match (&line, carried.dropped.len()) {
+        let lost = match (&mine.line, carried.dropped.len()) {
             (None, _) => crate::i18n::text("zh-Hant", "partner.adopt_args_unread", &[]),
             (_, 0) => String::new(),
             (_, n) => crate::i18n::text("zh-Hant", "partner.adopt_args_lost", &[("n", &n.to_string())]),
         };
         ok(
             crate::i18n::text("zh-Hant", "partner.adopt_term_done", &[("term", &term)]) + &lost,
-            Some(json!({ "kind": "grok_term", "name": term, "old_pid": pid, "kept_terminal": host.is_none(), "dropped_args": carried.dropped, "args_read": line.is_some() })),
+            Some(json!({ "kind": "grok_term", "name": term, "old_pid": pid, "kept_terminal": kept, "dropped_args": carried.dropped, "args_read": mine.line.is_some() })),
         )
     }
 

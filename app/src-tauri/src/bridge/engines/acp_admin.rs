@@ -47,6 +47,12 @@ pub trait AcpAdmin: Send + Sync {
     fn session_holder(&self, _session_id: &str) -> Option<String> {
         None
     }
+    fn can_take(&self, _take: &Take) -> Result<(), String> {
+        Err(NOT_RUNNING.into())
+    }
+    fn take(&self, _take: &Take) -> Result<Taken, String> {
+        Err(NOT_RUNNING.into())
+    }
 }
 
 pub struct Slot {
@@ -84,6 +90,7 @@ pub fn keyed<'a>(ws: &'a [Slot], key: &WorkerKey) -> Option<&'a Slot> {
     position(ws, key).map(|i| &ws[i])
 }
 
+const NOT_RUNNING: &str = "工作者管理還沒啟動";
 pub const NOT_FOUND: &str = "找不到這個工作者";
 pub const KEY_SHARED: &str = "有兩位工作者的設定重複了，ASN 分不清是哪一位，請到那台電腦的設定裡改掉其中一位";
 pub const ROSTER_UNREADABLE: &str = "這台電腦暫時讀不到夥伴的記錄，什麼都沒動，請稍後再試";
@@ -97,6 +104,9 @@ const REMOVE_HALF_MODEL: &str = "這位已經停掉了，但記下的模型沒�
 fn missing_in(ws: &[Slot], key: &WorkerKey) -> &'static str {
     if ws.iter().filter(|s| s.key == *key).count() > 1 { KEY_SHARED } else { NOT_FOUND }
 }
+
+mod take;
+pub use self::take::{Take, Taken};
 
 pub type AdoptSource = Arc<dyn Fn() -> Option<AdoptEnv> + Send + Sync>;
 
@@ -115,6 +125,7 @@ pub struct AcpAdminImpl {
 pub struct AdoptEnv {
     pub make: Arc<dyn Fn(Arc<WorkerCfg>) -> WorkerHandle + Send + Sync>,
     pub store: Arc<Store>,
+    pub build: Arc<dyn Fn(&super::partner_queue::Req) -> Result<WorkerCfg, String> + Send + Sync>,
 }
 
 pub fn try_read_adopted(file: &Path) -> Result<Vec<(String, String, String, String)>, String> {
@@ -450,7 +461,7 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn rename(&self, key: &WorkerKey, new_name: &str) -> Result<Value, String> {
-        let env = (self.adopt)().ok_or("工作者管理還沒啟動")?;
+        let env = (self.adopt)().ok_or(NOT_RUNNING)?;
         let mut ws = self.workers.lock().unwrap();
         let current = position(&ws, key).map(|i| ws[i].name.clone()).unwrap_or_default();
         let (i, roster) = self.rename_check(&ws, key, new_name).inspect_err(|e| env.store.note(format!("acp: 工作者 {current} 改名為 {new_name} 擋下：{e}")))?;
@@ -502,6 +513,14 @@ impl AcpAdmin for AcpAdminImpl {
     fn session_holder(&self, session_id: &str) -> Option<String> {
         let store = (self.adopt)()?.store;
         self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone())
+    }
+
+    fn can_take(&self, take: &Take) -> Result<(), String> {
+        self.build_taken(take).map(|_| ())
+    }
+
+    fn take(&self, take: &Take) -> Result<Taken, String> {
+        self.open_taken(take)
     }
 }
 

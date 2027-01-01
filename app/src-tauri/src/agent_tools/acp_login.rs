@@ -1,4 +1,4 @@
-use crate::agent_setup::proc::{EnvSpawner, ReadLine, Spawner};
+use crate::agent_setup::proc::{EnvSpawner, LongLines, ReadLine, Spawner};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Mutex;
@@ -7,23 +7,25 @@ use std::time::{Duration, Instant};
 const ASK_ID: u64 = 2;
 const NOT_LOGGED_IN: i64 = -32000;
 
-fn verdict(line: &str) -> Option<Result<bool, String>> {
+type Talks = Option<Vec<Value>>;
+
+fn verdict(line: &str) -> Option<Result<Talks, String>> {
     let v: Value = serde_json::from_str(line.trim()).ok()?;
     if v.get("id").and_then(Value::as_u64) != Some(ASK_ID) || v.get("method").is_some() {
         return None;
     }
-    Some(match (v.pointer("/result/sessions").is_some_and(Value::is_array), v.pointer("/error/code").and_then(Value::as_i64)) {
-        (true, None) => Ok(true),
-        (_, Some(NOT_LOGGED_IN)) => Ok(false),
+    Some(match (v.pointer("/result/sessions").and_then(Value::as_array), v.pointer("/error/code").and_then(Value::as_i64)) {
+        (Some(rows), None) => Ok(Some(rows.clone())),
+        (_, Some(NOT_LOGGED_IN)) => Ok(None),
         _ => Err(crate::i18n::text("zh-Hant", "mcode.odd_answer", &[("answer", &line.chars().take(200).collect::<String>())])),
     })
 }
 
-fn ask(spawner: &dyn Spawner, exe: &Path, args: &[&str], nowhere: &str, timeout: Duration) -> Result<bool, String> {
+fn ask(spawner: &dyn Spawner, exe: &Path, args: &[&str], folder: &str, timeout: Duration) -> Result<Talks, String> {
     let until = Instant::now() + timeout;
     let mut p = spawner.spawn(exe, args)?;
     let hello = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": 1, "clientCapabilities": {} } });
-    let list = json!({ "jsonrpc": "2.0", "id": ASK_ID, "method": "session/list", "params": { "cwd": nowhere } });
+    let list = json!({ "jsonrpc": "2.0", "id": ASK_ID, "method": "session/list", "params": { "cwd": folder } });
     let sent = p.write_stdin(format!("{hello}\n{list}\n").as_bytes());
     let answer = sent.and_then(|_| loop {
         match p.read_line(until.saturating_duration_since(Instant::now())) {
@@ -40,12 +42,22 @@ fn ask(spawner: &dyn Spawner, exe: &Path, args: &[&str], nowhere: &str, timeout:
     answer
 }
 
-pub(super) fn logged_in(exe: &Path, args: &[&str], timeout: Duration) -> Option<bool> {
+fn clean_spawner() -> EnvSpawner {
     let env: Vec<(String, String)> = crate::appimage::vars_os().into_iter().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
-    let spawner = EnvSpawner { env: crate::bridge::engines::acp_clean_env(&env, &[]) };
+    EnvSpawner { env: crate::bridge::engines::acp_clean_env(&env, &[]) }
+}
+
+const LIST_TIMEOUT: Duration = Duration::from_secs(30);
+
+pub fn mcode_talks(folder: &str) -> Result<Vec<Value>, String> {
+    let exe = super::resolve_binary("mcode").ok_or_else(|| crate::i18n::text("zh-Hant", "mcode.not_found", &[]))?;
+    ask(&LongLines(clean_spawner()), &exe, &["acp"], folder, LIST_TIMEOUT)?.ok_or_else(|| crate::i18n::text("zh-Hant", "mcode.signed_out", &[]))
+}
+
+pub(super) fn logged_in(exe: &Path, args: &[&str], timeout: Duration) -> Option<bool> {
     let nowhere = std::env::temp_dir().join("asn-login-check-no-such-folder").display().to_string();
-    match ask(&spawner, exe, args, &nowhere, timeout) {
-        Ok(v) => Some(v),
+    match ask(&clean_spawner(), exe, args, &nowhere, timeout) {
+        Ok(v) => Some(v.is_some()),
         Err(e) => {
             elog!("[ASN] {} 有沒有登入問不出來（畫面顯示「查不到」）：{e}", exe.display());
             None
@@ -148,7 +160,7 @@ mod tests {
         let seen = Rc::new(RefCell::new(vec![]));
         let got = ask(&Fake { lines, end, seen: seen.clone() }, Path::new("mcode"), &["acp"], "/沒有這個資料夾", Duration::from_secs(1));
         let seen = seen.borrow().clone();
-        (got, seen)
+        (got.map(|talks| talks.is_some()), seen)
     }
 
     #[test]
@@ -158,6 +170,13 @@ mod tests {
         assert!(asked(&["session_list_odd"], || ReadLine::Eof).0.unwrap_err().contains("看不懂"), "別的錯誤不能當成沒登入");
         assert!(asked(&[], || ReadLine::Timeout).0.is_err(), "等不到不能當成沒登入");
         assert!(asked(&[], || ReadLine::Eof).0.is_err());
+    }
+
+    #[test]
+    fn _9237_問清單_登入了拿得到每一段_沒登入回沒有() {
+        let listed: Value = serde_json::from_str(include_str!("../../tests/fixtures/mcode-acp/0.9.4/session_list.json")).unwrap();
+        assert_eq!(verdict(&listed.to_string()), Some(Ok(listed["result"]["sessions"].as_array().cloned())));
+        assert_eq!(verdict(&recorded()["session_list_logged_out"].to_string()), Some(Ok(None)));
     }
 
     #[test]

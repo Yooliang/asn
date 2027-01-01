@@ -123,6 +123,7 @@
     "compact-handoff.json": "壓縮太多次交接到哪",
     "credentials.json": "切換 Claude 帳號前的備份",
     "device_known.json": "記住的設備",
+    "messages.jsonl": "MiniMax 自己寫的每段對話紀錄，接手前只看它忙不忙",
     "events.jsonl": "grok 自己寫的每段對話紀錄，接手前只看它忙不忙",
     "first-lines.json": "新夥伴的第一句話，還沒交出去的先記著",
     "forward-selftest.json": "轉交自我檢查的結果",

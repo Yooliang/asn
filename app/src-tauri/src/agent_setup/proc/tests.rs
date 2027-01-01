@@ -184,3 +184,15 @@ fn 真的子程序逾時能殺掉整棵() {
     assert!(p.wait(Duration::from_secs(5)).is_some(), "殺掉後已結束");
     assert!(!pidf.exists(), "結束後記錄檔刪掉");
 }
+
+#[cfg(unix)]
+#[test]
+fn _9237_要整行的收得到整行_一般的照舊截短() {
+    let say = ["-c", "head -c 20000 /dev/zero | tr '\\0' x; echo"];
+    let env = || EnvSpawner { env: vec![("PATH".into(), "/usr/bin:/bin".into())] };
+    let got = |s: &dyn Spawner| match s.spawn(Path::new("/bin/sh"), &say).ok().unwrap().read_line(Duration::from_secs(10)) {
+        ReadLine::Line(l) => l.len(),
+        _ => 0,
+    };
+    assert_eq!((got(&LongLines(env())), got(&env())), (20_000, MAX_LINE_CHARS));
+}
