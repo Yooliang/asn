@@ -105,6 +105,7 @@ impl Core {
             e.poll();
         }
         self.keyless_tick();
+        self.ledger.tick_at = std::time::Instant::now();
         self.respond_tick().await;
         self.prune_inflight();
         self.roster_retry_tick(now).await;
