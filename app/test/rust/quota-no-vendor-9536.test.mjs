@@ -8,13 +8,9 @@ const VENDORS = new URL('../../../shared/vendors/', import.meta.url)
 const SHARED = /^quota_(readers|core)(\.rs$|\/)/
 const PROGRAM_NAMES = ['agy']
 const LEFT = {
-  'quota_readers.rs': ['agy', 'gemini'],
-  'quota_readers/agy.rs': ['agy', 'claude', 'gemini'],
-  'quota_readers/parse.rs': ['agy', 'gemini'],
-  'quota_readers/readers.rs': ['agy'],
-  'quota_readers/run.rs': ['agy', 'claude', 'gemini'],
-  'quota_readers/settings.rs': ['agy', 'claude'],
-  'quota_readers/store.rs': ['agy', 'claude', 'gemini', 'grok'],
+  'quota_readers/run.rs': ['claude'],
+  'quota_readers/settings.rs': ['claude'],
+  'quota_readers/store.rs': ['claude', 'grok'],
 }
 
 const names = [...fs.readdirSync(VENDORS).filter(f => f.endsWith('.json')).map(f => JSON.parse(fs.readFileSync(new URL(f, VENDORS), 'utf8')).id).filter(id => id && id !== 'pi'), ...PROGRAM_NAMES].sort()

@@ -8,8 +8,6 @@ const OLD = /工作者|內建通道/
 const LOG = /\blog\(|\bonce\(|\bnote\(|elog!|\.line\(/
 const KEPT = {
   'bridge/engines/acp/archived_hold.rs': ['acp: 工作者 {} 啟動（prot'],
-  'bridge/partner_ops.rs': ['找不到這個工作者'],
-  'bridge/engines/acp_admin.rs': ['找不到這個工作者'],
   'bridge/engines/golden.rs': ['工作者-1', '別的工作者'],
   'bridge/engines/acp_worker.rs': ['你是 ASN 收發室替你啟動的背景工作'],
   'bridge/engines/acp_worker/admin.rs': ['你是『{shown}』的下一任，前任的'],

@@ -242,7 +242,15 @@ impl Core {
         let text = self.sealed(format!("{pre_body}{body}"), Some(&to));
         let typed_body = if framed { text.clone() } else { typed_body };
         let mut typed = false;
-        let delivered = match self.owner_mail_into_window(&m, &to, &typed_body).await {
+        let given = match self.owner_mail_into_window(&m, &to, &typed_body).await {
+            Ok(given) => given,
+            Err(why) => {
+                self.log.line(&format!("id={} not typed into {target} yet, left in inbox: {why}", m.id));
+                self.remove(&m.id);
+                return Some(target);
+            }
+        };
+        let delivered = match given {
             Typed::Sent => {
                 typed = true;
                 self.record_typed(&m.id, Stage::Sent);
