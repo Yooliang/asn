@@ -41,7 +41,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("vendors/claude/claude_mod.rs", 2),
     ("vendors/codex/codex_accounts.rs", 1),
     ("launch/cwds.rs", 1),
-    ("launch/pi.rs", 1),
+    ("vendors/pi/pi_launch.rs", 1),
     ("launch/pi_setup.rs", 1),
     ("launch/term/watch.rs", 1),
     ("bridge/roster/mod_gate.rs", 1),

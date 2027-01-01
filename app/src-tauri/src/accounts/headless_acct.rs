@@ -192,7 +192,7 @@ mod tests {
     }
 
     fn body_of(login: &Login) -> serde_json::Value {
-        crate::acct_remote::build_report(&accounts_of(login), None)
+        crate::acct_remote::report_shapes::build_report(&accounts_of(login), None)
     }
 
     #[test]
@@ -279,7 +279,7 @@ mod tests {
         claude_accounts::save_current(home.path()).unwrap();
         let (login, list) = gather(home.path(), None, || claude_accounts::list_in(home.path(), None));
         assert_eq!(login, Login::In("two@example.com".into()));
-        let body = crate::acct_remote::build_report(&list, None);
+        let body = crate::acct_remote::report_shapes::build_report(&list, None);
         let rows: Vec<(String, bool)> = body["accounts"].as_array().unwrap().iter().map(|r| (r["email"].as_str().unwrap().to_string(), r["current"].as_bool().unwrap())).collect();
         assert!(rows.contains(&("one@example.com".into(), false)) && rows.contains(&("two@example.com".into(), true)), "{rows:?}");
         let text = body.to_string();
