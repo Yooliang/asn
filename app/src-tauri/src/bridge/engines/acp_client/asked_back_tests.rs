@@ -1,13 +1,13 @@
 use super::*;
 use serde_json::json;
 
-fn seen(name: &str) -> Value {
+fn seen(case: &str) -> Value {
     let all: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/mcode-acp/ask-0.9.4.json")).unwrap();
-    all[name].clone()
+    all[case].clone()
 }
 
-fn told(name: &str) -> Vec<Question> {
-    seen(name).as_array().unwrap().iter().find_map(|m| of_tool(&m["params"]["update"])).unwrap()
+fn told(case: &str) -> Vec<Question> {
+    seen(case).as_array().unwrap().iter().find_map(|m| of_tool(&m["params"]["update"])).unwrap()
 }
 
 fn two(words: &str, about: &str, many: bool) -> Question {
