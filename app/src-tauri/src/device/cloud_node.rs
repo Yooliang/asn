@@ -55,6 +55,17 @@ pub fn env_hint(home: Option<&str>, url: Option<&str>) -> Option<String> {
     (!set.is_empty()).then(|| text(LANG, "headless.cloud_env", &[("env", &set.join(" "))]))
 }
 
+pub fn login_with_cloud(said: &str) -> String {
+    said.replace("asn-bridge login", "asn-bridge login --cloud")
+}
+
+pub fn login_words(work_dir: &Path, said: &str) -> String {
+    if work_dir.join(FILE).is_file() {
+        return login_with_cloud(said);
+    }
+    said.to_string()
+}
+
 pub fn tell(relay: &Relay, work_dir: &Path, stays: bool) {
     if work_dir.join(FILE).is_file() {
         let caps = json!({ "cloud_presence": 1, "residency": if stays { 1 } else { 2 } });

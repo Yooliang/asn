@@ -110,3 +110,17 @@ fn _9240_登入的參數_名字只給雲端夥伴用() {
     assert!(args(&["login", "--cloud", "--as"]).is_err());
     assert_eq!(args(&["login"]), Ok(Cmd::Login(LoginOpts::default())));
 }
+
+#[test]
+fn _9240_一直開著的雲端代理金鑰被拿掉_記錄裡叫他用雲端那種登入_一般主機照舊() {
+    let d = tempfile::tempdir().unwrap();
+    for cloud in [false, true] {
+        if cloud {
+            joined(d.path(), "t1-cloud", None);
+        }
+        let r = Relay::new("http://127.0.0.1:1".into(), "k".into(), "T".into(), "T".into());
+        tell(&r, d.path(), true);
+        let ((), said) = crate::elog::capture(|| r.note_trouble(Some("asn_presence HTTP 401 unauthorized")));
+        assert!(said[0].contains("asn-bridge login") && said[0].contains("asn-bridge login --cloud") == cloud, "{cloud} {said:?}");
+    }
+}

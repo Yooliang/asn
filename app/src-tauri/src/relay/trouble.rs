@@ -17,10 +17,10 @@ fn news(before: Option<&str>, now: Option<&str>) -> Option<String> {
 }
 
 impl Relay {
-    pub(super) fn note_trouble(&self, now: Option<&str>) {
+    pub(crate) fn note_trouble(&self, now: Option<&str>) {
         let mut last = self.trouble.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(line) = news(last.as_deref(), now) {
-            elog!("{line}");
+            elog!("{}", if self.has_caps_source(crate::cloud_node::FILE) { crate::cloud_node::login_with_cloud(&line) } else { line });
             *last = now.map(str::to_string);
         }
     }
