@@ -241,7 +241,7 @@ pub(crate) fn rewrite_args_opts(args: &[String], session_id: Option<&str>, name:
     rewrite_args_named(args, session_id, name, true, model, prompt)
 }
 
-/// `rewrite_args_opts` 加一個開關：`pass_n`＝false 時不帶 `-n`（接回一位對話本來就有名字的夥伴，見 launch/resume_name.rs，#2493）。
+/// `rewrite_args_opts` 加一個開關：`pass_n`＝false 時不帶 `-n`（接回一位對話本來就有名字的夥伴，見 vendors/claude/claude_resume_name.rs，#2493）。
 /// 舊命令列的 `--remote-control <值>` 也一併換成目前的名字（值是開窗當時的名字，改名後就是舊名）；名字是空的就原樣不動。
 /// 這是唯一拼 `-n` 的地方（接回路徑另有 resume_name::apply_to_args 只做「換值或拿掉」，不從存檔名新增）
 pub(crate) fn rewrite_args_named(args: &[String], session_id: Option<&str>, name: &str, pass_n: bool, model: Option<&str>, prompt: Option<&str>) -> Vec<String> {

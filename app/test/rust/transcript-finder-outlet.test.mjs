@@ -9,7 +9,7 @@ import { rustProd, isRustTestFile } from '../helpers/rust-source-scan.mjs'
 
 const SRC = fileURLToPath(new URL('../../src-tauri/src/', import.meta.url))
 const OUTLET = 'launch/resume.rs'
-const CALLERS = ['bridge/partner_ops/transcripts.rs', 'launch/resume_name.rs', 'launch/subagents.rs']
+const CALLERS = ['bridge/partner_ops/transcripts.rs', 'vendors/claude/claude_resume_name.rs', 'launch/subagents.rs']
 // 檔名整個由一個變數決定＝拿編號找檔：`format!("{sid}.jsonl")`、`format!("{}.jsonl", sid)`、`.with_extension("jsonl")`
 const BY_ID = /format!\(\s*"\{[^{}"]*\}\.jsonl"|with_extension\(\s*"jsonl"\s*\)/
 

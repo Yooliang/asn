@@ -3232,6 +3232,12 @@
    "to": "app/src-tauri/src/vendors/pi/pi_launch.rs",
    "countOnly": true,
    "reason": "#9540 pi 開視窗程式搬進 vendors/pi，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
+   "from": "app/src-tauri/src/launch/resume_name.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_resume_name.rs",
+   "countOnly": true,
+   "reason": "#9540 Claude 接回名字程式搬進 vendors/claude，只搬位置，拿名字比對的寫法不變多"
   }
  ]
 }
