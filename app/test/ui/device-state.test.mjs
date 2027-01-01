@@ -176,7 +176,7 @@ test('帳號回報該不該重讀：沒讀過要讀；失敗過了一分鐘要�
 })
 
 test('從手機替這台登入的按鈕：Codex 只給別台電腦、要確定已安裝沒登入（或登入失效）、要在線', () => {
-  assert.deepEqual(LOGIN_VENDOR_KEYS, ['codex', 'minimax'])
+  assert.deepEqual(LOGIN_VENDOR_KEYS, ['codex', 'grok', 'minimax'])
   const ok = { vendor: 'codex', online: true, asnOnline: true }
   for (const state of [STATE.INSTALLED_LOGGED_OUT, STATE.LOGIN_FAILED]) assert.deepEqual(loginAction({ ...ok, state }), { kind: 'remote' }, state)
   for (const state of [STATE.LOGGED_IN, STATE.NOT_INSTALLED, STATE.UNKNOWN_INSTALL, STATE.LOGGED_OUT, STATE.NO_REPORT, '']) assert.equal(loginAction({ ...ok, state }), null, state)
@@ -206,6 +206,13 @@ test('設備樹：別台已裝未登入的 Codex 有「從手機替這台登入�
   assert.equal(vend(dev(asnOff, '工作機'), 'codex').login, undefined, 'ASN 沒在線')
   const loggedIn = tree({ reports: { [W]: { error: '', asnOnline: true, reportedAt: ago(60 * 1000), accounts: [{ vendor: 'codex', email: 'c@x.test', plan: '', current: true }] } } })
   assert.equal(vend(dev(loggedIn, '工作機'), 'codex').login, undefined, '已登入')
+})
+
+test('從手機替這台登入 Grok：那台說它會、已安裝沒登入才給', () => {
+  const ok = { vendor: 'grok', online: true, asnOnline: true, caps: { login_grok: 1 } }
+  for (const state of [STATE.INSTALLED_LOGGED_OUT, STATE.LOGIN_FAILED]) assert.deepEqual(loginAction({ ...ok, state }), { kind: 'remote' }, state)
+  for (const state of [STATE.LOGGED_IN, STATE.NOT_INSTALLED]) assert.equal(loginAction({ ...ok, state }), null, state)
+  for (const caps of [null, {}, { login_minimax: 1 }]) assert.equal(loginAction({ ...ok, state: STATE.INSTALLED_LOGGED_OUT, caps }), null)
 })
 
 test('設備樹：MiniMax 的按鈕看那台回報的能力和 mcode 登入了沒', () => {
