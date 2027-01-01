@@ -56,6 +56,7 @@ async fn _9240_等到一半被切斷_再跑接著等同一組() {
     let (a, d) = (api(), tempfile::tempdir().unwrap());
     let cut = tokio::time::timeout(std::time::Duration::from_millis(300), join(&a, d.path(), None, true)).await;
     assert!(cut.is_err());
+    a.on("device_code_poll", 200, PENDING);
     a.on("device_code_poll", 200, APPROVED);
     let (got, said) = join(&a, d.path(), None, true).await;
     assert_eq!(got.unwrap(), "t1-cloud");
