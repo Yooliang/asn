@@ -283,3 +283,16 @@ fn _9240_整支跑一次_真的會自己結束_收信鎖放開_常駐的在跑�
         assert_eq!(b.fake.of("inbox").len(), asked);
     }
 }
+
+#[tokio::test]
+async fn _9240_登入失效_雲端代理叫他用雲端那種登入_一般主機照舊() {
+    let d = tempfile::tempdir().unwrap();
+    for cloud in [false, true] {
+        if cloud {
+            crate::cloud_node::joined(&d.path().join("work"), "t1-cloud", None);
+        }
+        let b = mailbox(vec![], |_| Some(Resp::json(401, json!({ "error": "unauthorized" }))));
+        let (_, said) = received(&b.fake, d.path()).await;
+        assert!(said[0].contains("asn-bridge login") && said[0].contains("asn-bridge login --cloud") == cloud, "{cloud} {said:?}");
+    }
+}

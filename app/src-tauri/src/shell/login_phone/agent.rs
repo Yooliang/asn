@@ -147,7 +147,7 @@ impl Agent {
     }
 
     async fn report(&self, ok: bool, text: &str) {
-        if !self.relay.try_report_setup_result(ok, text, None).await {
+        if !self.relay.try_report_setup_result(ok, &crate::cloud_node::relay_words(&self.relay, text), None).await {
             self.say("result report did not arrive");
         }
     }
