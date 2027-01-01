@@ -40,3 +40,11 @@ fn _4975_旗標名字只留安全字元_值不進記錄() {
     assert_eq!(got.dropped, v(&["不明參數", "--ok-flag"]));
     assert!(!format!("{got:?}").contains("sk-secret"));
 }
+
+#[test]
+fn _1918_啟動設定有同一個旗標_值一樣才算帶過去了() {
+    let profile = v(&["--thinking", "high", "--verbose"]);
+    assert!(plan(&v(&["--thinking", "high", "--verbose", "請看圖"]), &profile).dropped.is_empty());
+    assert_eq!(plan(&v(&["--thinking", "low", "--verbose"]), &profile).dropped, v(&["--thinking"]));
+    assert_eq!(plan(&v(&["--thinking"]), &profile).dropped, v(&["--thinking"]));
+}

@@ -209,6 +209,9 @@ async function prompt(m) {
   if (stateDir) fs.writeFileSync(sFile(sid), JSON.stringify({ turns: n }))
   const said = /^群組：/m.test(whole) ? whole : body
   const reply = `收到：${said.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '').trim().slice(0, 60)} [${[`第${n}輪`, results.join(','), text.includes('背景工作者') ? '含說明' : '', text.includes('下一任') ? '接班' : '', curModel ? `模型=${curModel}` : '', curEffort ? `強度=${curEffort}` : ''].filter(Boolean).join(' ')}]${introOf(text)}`
+  const compact = kind => out({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: `auto_compact_${kind}`, tokens_before: 57027, tokens_after: 9000 } } })
+  if (/@@COMPACT/.test(body)) ['started', 'completed'].forEach(compact)
+  if (/@@NOCOMPACT/.test(body)) ['started', 'failed'].forEach(compact)
   const usage = (process.env.FAKE_ACP_USAGE || '').split(',').map(Number)
   if (usage.length === 2 && usage.every(Number.isFinite)) out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'usage_update', used: usage[0], size: usage[1] } } })
   if (/@@LATE\s/.test(body)) await new Promise(r => setTimeout(r, 600))

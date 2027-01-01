@@ -373,7 +373,7 @@ fn 查詢只有一份_額外帳號與命令與正式額度都走_claude_quota_qu
     assert!(extra.contains("claude_quota::query("));
     let mine = prod(include_str!("../claude_quota.rs"));
     assert_eq!(mine.matches("net.usage(").count(), 2, "只有 query 與 shape_report 兩處呼叫用量查詢（同一個 Net::usage）");
-    let cmd = include_str!("../../../cli/claude_usage_cmd.rs");
+    let cmd = include_str!("../claude_usage_cmd.rs");
     assert!(cmd.contains("claude_quota::shape_report(") && !cmd.contains("reqwest"));
 }
 

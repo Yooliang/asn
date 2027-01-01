@@ -20,7 +20,7 @@ pub fn engine_here(kind: &str) -> Result<Engine, String> {
 
 fn engine_in(home: &Path, kind: &str) -> Result<Engine, String> {
     match kind {
-        "codex" => super::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Engine).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
+        "codex" => crate::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Engine).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
         "minimax" => kept(home, "MiniMax Code", "mcode", |exe| Box::new(MiniMax { exe })),
         "grok" => kept(home, "Grok CLI", "grok", |exe| Box::new(Grok { exe })),
         _ => Err("不支援的登入種類".to_string()),

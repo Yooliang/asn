@@ -12,6 +12,7 @@ pub mod agy;
 pub mod codex;
 #[path = "../vendors/codex/codex_usage_subs.rs"]
 mod codex_subs;
+#[path = "../vendors/pi/pi_usage.rs"]
 pub mod pi;
 mod custom;
 pub use custom::{custom_of, publish_custom, rows_with_custom};
@@ -579,6 +580,7 @@ mod tests;
 #[path = "../vendors/codex/codex_usage_tests.rs"]
 mod codex_tests;
 #[cfg(test)]
+#[path = "../vendors/pi/pi_usage_tests.rs"]
 mod pi_tests;
 #[cfg(test)]
 mod acp_tests;
