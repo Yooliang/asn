@@ -54,7 +54,7 @@
 | `auto` | 最後的回答會自動寄回去的：Codex、背景的 Gemini、Grok、Muse Code、DeepSeek、MiniMax、內建通道 |
 | `cloud` | 用雲端代理範本接進來的，不分是哪一家 |
 | `muse` | 雲端的 Muse 外掛 |
-| `inbox` | 收件匣模式（`asn-bridge run --inbox`）的，用 `asn-cli inbox` 讀信、自己跑每一則附的回信指令回。後台不知道，由 `asn-cli inbox` 換 |
+| `inbox` | 收件匣模式（`asn-bridge run --inbox`）的，用 `asn-cli inbox` 讀信、自己跑每一則附的回信指令回。後台不知道，由 `asn-cli inbox` 換；同一台上的 `asn-cli recv`、`asn-cli ledger read`／`claim` 在這台現在是收件匣模式時也換（#9500） |
 
 - `auto` 不放「丟到背景」和「自己寄信」：它們那一輪最後的回答就是寄回去的信，丟到背景會寄回半成品。
 - 要請擁有者決定時用選項框，是大家共用的一條（#9005）；廠牌那一格只寫那一家怎麼跳。跳不出選項框的 `auto`、`cloud`、`muse`、`inbox` 用 `skip` 跳過；`auto` 在廠牌那一格寫怎麼在回答最後列選項，對話畫面把那一段變成按鈕（#9068，認法在 `app/ui/lib/partner/ask-choice.mjs`）。
@@ -86,7 +86,7 @@
 
 - 固定段就是 `v` 和 `vendor`，不存全文；`v` 查得回當時的字，因為發出去的版本不准再改。
 - 變動段是 `at`、`acts`、`status`，存當時的值，不存句子。
-- `vendor` 是後台認的。它不知道的由收信端換成自己的：電腦端照引擎和有沒有載入外掛，`asn-cli inbox` 一律 `inbox`（那一版的字沒有這一格時，固定段用隨程式帶的那一份），雲端範本一律 `cloud`，Muse 外掛一律 `muse`。
+- `vendor` 是後台認的。它不知道的由收信端換成自己的：電腦端照引擎和有沒有載入外掛，`asn-cli inbox` 一律 `inbox`，`recv`、`ledger` 看這台現在是不是收件匣模式（那一版的字沒有這一格時，固定段用隨程式帶的那一份），雲端範本一律 `cloud`，Muse 外掛一律 `muse`。
 - `quota` 就是 `asn_relay_partner_quota` 給的四個欄位，不另寫一份。查不到寫 `unknown`、太舊寫 `stale`，不猜。
 - 額度還夠時（`ok`）`quota` 多帶一欄 `tight`：`{"window":"five_hour","used_pct":62,"resets_at":"…"}`，是剩最少的那一種額度（#9005）。同時有五小時和一週的就比哪個剩得少；太舊的、已經過了重置時間的不算；沒有重置時間就不帶那一格。用完、太舊、查不到時沒有這一欄。後台還沒更新時也沒有，收信端照舊寫。
 - 每封多帶一欄 `login`：寄信人用哪個 ASN 帳號登入（#9005），例如 `{"provider":"google","name":"（Email）"}`。後台依寄信的節點或簽章的本人算，不看內文。寄信人和收信夥伴同一個帳號才有登入方式和帳號，LINE 登入的寫 LINE 名稱；別的帳號和群組訊息只有 `{"name":"（顯示名稱）"}`。認不出來就沒有這一欄。

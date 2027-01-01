@@ -1,4 +1,8 @@
 use super::*;
+#[path = "grok_adopt_args_6523.rs"]
+mod grok_adopt_args_6523;
+#[path = "grok_adopt_busy_6515.rs"]
+mod grok_adopt_busy_6515;
 
 type Ready = Box<dyn Fn() -> Result<(), String> + Send>;
 type Open = Box<dyn Fn() -> Result<(), String> + Send>;
@@ -10,6 +14,7 @@ pub(super) struct FakeTerm {
     on_open: Mutex<Option<Open>>,
     before_open: Mutex<Option<Staged>>,
     pub(super) opened: Mutex<Vec<(String, String, Vec<String>)>>,
+    pub(super) modes: Mutex<Vec<Option<&'static str>>>,
 }
 
 impl FakeTerm {
@@ -20,6 +25,15 @@ impl FakeTerm {
     }
     fn open_nothing(&self) {
         *self.on_open.lock().unwrap() = None;
+    }
+    pub(super) fn fail_open(&self) {
+        *self.on_open.lock().unwrap() = Some(Box::new(|| Err("開不起來".into())));
+    }
+    pub(super) fn when_ready(&self, f: impl Fn() + Send + 'static) {
+        *self.on_ready.lock().unwrap() = Some(Box::new(move || {
+            f();
+            Ok(())
+        }));
     }
     pub(super) fn ready(&self) -> Result<(), String> {
         self.on_ready.lock().unwrap().as_ref().map_or(Ok(()), |f| f())
@@ -64,7 +78,7 @@ pub(super) fn adopt_run(r: &Rig, entry: &str) -> OpResult {
     r.run("handover", json!({ "name": entry }))
 }
 
-fn untouched(r: &Rig, why: &str) {
+pub(super) fn untouched(r: &Rig, why: &str) {
     assert!(r.terminated().is_empty() && r.os().closed.lock().unwrap().is_empty(), "{why}：原本的程序不能動");
     assert!(r.env.grok_term.opened.lock().unwrap().is_empty(), "{why}：不能開終端");
 }
@@ -88,7 +102,7 @@ fn _6519_接手先關掉原本那個_grok_只結束它與子孫_再到_asn_終�
         assert_eq!(opened, vec![(work, GROK_SID.to_string(), vec![title.clone(), format!("{title}-01a1")])], "帶著原對話編號與原資料夾");
         assert!(res.detail.contains("原本的 grok 已關閉") && res.detail.contains(&format!("ASN 終端「{title}」")), "{}", res.detail);
         assert!(!res.detail.contains(GROK_SID), "結果不顯示對話編號");
-        assert_eq!(res.result.unwrap(), json!({ "kind": "grok_term", "name": title, "old_pid": 7001, "kept_terminal": true }));
+        assert_eq!(res.result.unwrap(), json!({ "kind": "grok_term", "name": title, "old_pid": 7001, "kept_terminal": true, "dropped_args": [], "args_read": true }));
         assert_eq!(*r.env.progress.lock().unwrap(), vec!["stage:closing", "stage:opening"]);
     }
 }
@@ -189,7 +203,7 @@ fn _6519_開終端前登記檔不在_當作沒有人在用_接回了就算成功
 fn _6519_新終端開不起來_說原本的已關閉並附手動接回的指令() {
     let r = rig(Opt::default());
     grok_rig(&r, grok_active(&r), true);
-    *r.env.grok_term.on_open.lock().unwrap() = Some(Box::new(|| Err("開不起來".into())));
+    r.env.grok_term.fail_open();
     let res = adopt_run(&r, "grok #7001（前景）");
     assert_eq!(res.status, "failed");
     assert!(res.detail.contains("原本的 grok 已關閉") && res.detail.contains("--resume") && res.detail.contains(GROK_SID) && res.detail.contains("開不起來"), "{}", res.detail);
@@ -282,6 +296,8 @@ fn _6515_背景跑的_grok_不能接手_包括_asn_自己的工作者() {
         ("grok -p 整理這個資料夾", None, true),
         ("grok --single 整理這個資料夾", None, true),
         ("grok --single=整理這個資料夾", None, true),
+        ("grok --prompt-file todo.txt", None, true),
+        ("grok --prompt-json=[]", None, true),
         ("grok", Some(false), true),
         ("grok", Some(true), false),
         ("grok", None, false),

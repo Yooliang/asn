@@ -16,7 +16,7 @@ export const TRANSPORT_METHODS = Object.freeze({
   relay: ['list', 'inbox', 'ack', 'send', 'history', 'sentStatus', 'readSync', 'avatar', 'partnerAvatar', 'doingWatch', 'setAvatar', 'sendAttachment', 'rooms', 'pair'],
   remoteView: ['available', 'start', 'pause', 'stop'],
   remoteInput: ['start', 'send', 'pause', 'stop'],
-  partnerOps: ['partnerOp', 'partnerOps', 'partnerArchive', 'partnerUsageSince'],
+  partnerOps: ['partnerOp', 'partnerOps', 'partnerArchive', 'partnerUsageSince', 'partnerNote'],
   launch: ['launch', 'launchers', 'launchCancel'],
   models: ['agentModels'],
   site: ['siteReleases', 'updateFeed'],
@@ -36,7 +36,7 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
   deskAsk: ['partnerAskOffer', 'partnerAskChoose'],
   taskManager: ['taskManagerList', 'termStop', 'taskManagerRestartAsn', 'taskManagerRestartMux', 'compactHandoffRequest', 'partnerOp', 'partnerOps', 'claudeTakeoverQuery', 'claudeTakeoverRun'],
   accountSwitch: ['accountSwitch'],
-  chatBar: ['subagentsQuery', 'partnerDoing', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'partnerRepo', 'partnerCommandsLocal', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault'],
+  chatBar: ['subagentsQuery', 'partnerDoing', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'partnerRepo', 'partnerCommandsLocal', 'partnerUsageSince', 'partnerNote', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault'],
 })
 
 const unsupportedGroup = names => Object.freeze(Object.fromEntries(names.map(name => [name, async () => { throw webUnsupportedError() }])))

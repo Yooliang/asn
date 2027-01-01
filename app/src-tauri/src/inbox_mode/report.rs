@@ -8,6 +8,8 @@ pub const REPORT_FILE: &str = "report.json";
 const HOUR_MS: u64 = 3_600_000;
 pub const LONGEST_MS: u64 = 8 * 24 * HOUR_MS;
 const AGE_MAX_S: u64 = 604_800;
+const LOGIN_HOLD_MS: u64 = 6 * HOUR_MS;
+const LOGIN_HOLD_SLACK_MS: u64 = 600_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -20,6 +22,7 @@ pub struct Report {
     pub context_limit: Option<u64>,
     pub usage: Option<Usage>,
     pub limit: Option<Limit>,
+    pub cleared: Option<u64>,
     pub quota: Vec<Left>,
     pub account: Option<Account>,
 }
@@ -59,11 +62,22 @@ pub struct Account {
     pub plan: String,
 }
 
+impl Limit {
+    pub fn held_until(&self, now: u64) -> u64 {
+        let step = now.saturating_sub(self.at) / LOGIN_HOLD_MS + 1;
+        if self.login { self.at + step * LOGIN_HOLD_MS + LOGIN_HOLD_SLACK_MS } else { self.until }
+    }
+}
+
 impl Report {
     pub fn limited(&mut self, login: bool, until: Option<u64>, now: u64) {
         let known = until.filter(|t| *t > now && *t <= now + LONGEST_MS);
-        let since = self.limit.as_ref().filter(|l| l.login == login && now < l.until).map_or(now, |l| l.at);
+        let since = self.limit.as_ref().filter(|l| l.login == login && (login || now < l.until)).map_or(now, |l| l.at);
         self.limit = Some(Limit { login, at: since, until: known.unwrap_or(now + HOUR_MS), known: known.is_some() });
+    }
+
+    pub fn fine(&mut self, now: u64) {
+        self.cleared = self.limit.take().map(|l| l.held_until(now)).or(self.cleared);
     }
 
     pub fn owned_by(&mut self, vendor: String, email: Option<String>, fallback: String) {

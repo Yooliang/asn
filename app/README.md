@@ -60,7 +60,9 @@ npm run build        # 出 asn 二進位、bundle/deb/*.deb、bundle/appimage/*.
 ASN 兼當命令列工具（寄信、收信、看群組、下載附件），**不需要 Node**。程式在 `src-tauri/src/cli/`，設計與取捨見 [docs/design/BRIDGE-RUST.md](../docs/design/BRIDGE-RUST.md) 第 10 節。
 
 ```
-asn-cli send --to <成員代號|節點/視窗名> --body "內文" (--reply|--no-reply) [--reply-to <信件id>] [--body-file 檔] [--file 路徑 ...]
+asn-cli who [名字片段] [--open-room]  # 查人，和你跟他的一對一房間；還沒有房間就順便開好，印出房間編號
+asn-cli room open me                 # 跟主人的一對一房間
+asn-cli send --room <房間編號 dm-…> --body "內文" (--reply|--no-reply) [--reply-to <信件編號|房間序號>] [--body-file 檔] [--file 路徑 ...]
 asn-cli send --room <群組id> --body "內文"
 asn-cli send --whoami            # 不寄信，印出父行程鏈、session 對照、節點判定
 asn-cli send --whoami --json     # 給程式讀的一行：{"node","window","key","partner_id"}；key 是群組訊息裡的 from
