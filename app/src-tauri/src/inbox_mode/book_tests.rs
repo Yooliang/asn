@@ -472,7 +472,8 @@ async fn _9240_額度用完_帳本裡等回信的那封也告訴他() {
     let mut h = Host::opened(&w).await;
     w.say(ME, 1);
     let _ = h.round(&w).await;
-    report::change(&h.dir, |r| r.limited(false, None, crate::heartbeat::now_ms())).unwrap();
+    let now = crate::heartbeat::now_ms();
+    report::change(&h.dir, |r| r.limited(false, Some(now + 3_600_000), now - now % 86_400_000)).unwrap();
     let cfg = InboxCfg { dir: h.dir.clone(), ledger_home: h.home.clone(), ..tests::cfg_for(&h.dir, "T-收件匣") };
     let api = tests::relay(&w.fake.url());
     let mut memo = limit_notice::Told::default();
