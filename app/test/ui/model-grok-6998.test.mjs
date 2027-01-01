@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { AsnModelPicker } from '../../ui/lib/launch/model-picker.mjs'
 import { nowText, pickChange, pickModel, pickSections, startPick } from '../../ui/lib/launch/model-choices.mjs'
-import { createGrokSwitcher, grokChoices } from '../../ui/lib/launch/model-grok.mjs'
+import { createGrokSwitcher } from '../../ui/lib/launch/model-grok.mjs'
+import { effortChoices } from '../../ui/lib/launch/model-worker.mjs'
 import { modelRoute } from '../../ui/lib/launch/model-switch.mjs'
 import { modelSwitcherFor } from '../../ui/lib/launch/model-switchers.mjs'
 import { ACP_MODEL_HINT, buildOpRequest } from '../../ui/lib/partner/partner-ops.mjs'
@@ -20,13 +21,13 @@ const local = (replies, asked = []) => ({ ...answers(INFO), agentModels: async a
 
 test('#6998 清單照原文一個一格，不是 grok 開頭的也列；沒有版本與思考強度那兩段', () => {
   assert.ok(IDS.length >= 3, IDS.join())
-  const c = grokChoices(list, IDS[1]), start = startPick(c)
+  const c = effortChoices(list, IDS[1]), start = startPick(c)
   assert.deepEqual(pickSections(c, start).map(s => [s.key, s.items.map(i => i.label)]), [['model', MODELS.map(m => m.id)]])
   assert.equal(nowText(c), IDS[1])
   assert.deepEqual(pickChange(c, start), {})
   assert.deepEqual(pickChange(c, pickModel(c, start, 'claude-sonnet-5')), { model: 'claude-sonnet-5' })
-  assert.equal(nowText(grokChoices(list, 'grok-old')), 'grok-old')
-  assert.equal(nowText(grokChoices(list, null)), '讀不到目前用的模型')
+  assert.equal(nowText(effortChoices(list, 'grok-old')), 'grok-old')
+  assert.equal(nowText(effortChoices(list, null)), '讀不到目前用的模型')
 })
 
 test('#6998 這台向本機讀 grok 的清單，別台與手機讀那台回報的', async () => {

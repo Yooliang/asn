@@ -35,7 +35,7 @@ const HOW_TO: &str = "新增的設定請走 settings::（Doc，或 load_text／s
 const PENDING_JSON: &[(&str, usize)] = &[
     ("shell/login_phone/record.rs", 2),
     ("bridge/engines/codex_state.rs", 1),
-    ("bridge/engines/grok_adopt.rs", 1),
+    ("vendors/grok/grok_adopt.rs", 1),
     ("bridge/partner_ops/engine_ops.rs", 1),
     ("bridge/partner_ops/mod_ops.rs", 1),
     ("vendors/claude/claude_mod.rs", 2),

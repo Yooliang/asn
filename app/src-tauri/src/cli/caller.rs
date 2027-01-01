@@ -191,7 +191,7 @@ pub fn inspect(env: &Env) -> Evidence {
                 break;
             }
             if let Some(c) = acp_caller(env, pid) {
-                ev.chain.push(ChainItem { pid, name: proc_name(pid), session: Some(format!("{}（背景工作者）", c.name)) });
+                ev.chain.push(ChainItem { pid, name: proc_name(pid), session: Some(format!("{}（背景夥伴）", c.name)) });
                 ev.via_chain = Some(c);
                 break;
             }
