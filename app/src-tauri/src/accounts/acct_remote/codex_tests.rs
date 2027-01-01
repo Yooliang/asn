@@ -19,6 +19,21 @@ fn _1917_codex_存著的帳號一起回報_使用中的不重複_舊後台的退
 }
 
 #[test]
+fn _9536_codex_額度最多回報四個視窗() {
+    let windows: Vec<Value> = (0..6).map(|i| json!({ "name": format!("w{i}"), "left_pct": i })).collect();
+    let got = crate::codex_report::report_rows(Some(&codex("me@x.test", "pro", "chatgpt")), &windows, &[]);
+    assert_eq!(got.rows[0]["windows"], json!(windows[..4]));
+}
+
+#[test]
+fn _9536_整台電腦一起回報_各家照固定順序排() {
+    let d = tempfile::tempdir().unwrap();
+    let homes = machine::Homes { home: d.path().into(), claude: d.path().into(), claude_env: None };
+    let order: Vec<_> = crate::vendor_rows::all(&[], &homes, d.path(), false).iter().map(|g| g.vendor).collect();
+    assert_eq!(order, ["claude", "codex", "grok", "gemini"]);
+}
+
+#[test]
 fn _1917_codex_別台送來的切換_入口開了才收() {
     let row = json!({ "id": "11111111-1111-4111-8111-111111111111", "requested_by": "H", "vendor": "codex", "email": "b@x.test" });
     for on in [false, true] {

@@ -721,6 +721,7 @@ mod arrow_menu_tests;
 mod switch_model_tests;
 
 #[cfg(test)]
+#[path = "../vendors/claude/claude_input_tests.rs"]
 mod input_tests;
 
 #[cfg(test)]
@@ -731,7 +732,9 @@ mod real_358_tests;
 #[cfg(test)]
 mod external_imports_tests;
 
+#[path = "../vendors/claude/claude_countdown.rs"]
 mod countdown;
+#[path = "../vendors/claude/claude_login_code.rs"]
 mod login_code;
 pub use self::login_code::{login_code_page, LoginCodePage};
 #[cfg(any(term_host, test))]
@@ -742,20 +745,25 @@ mod login_mark;
 #[cfg(any(term_host, test))]
 pub(crate) use self::login_mark::{login_mark, LoginMark};
 #[cfg(test)]
+#[path = "../vendors/claude/claude_login_code_tests.rs"]
 mod login_code_tests;
 #[cfg(test)]
+#[path = "../vendors/claude/claude_countdown_tests.rs"]
 mod countdown_tests;
 pub use self::countdown::without_countdown;
 mod phone;
 mod question;
+#[path = "../vendors/claude/claude_input.rs"]
 pub mod input;
 mod held;
+#[path = "../vendors/claude/claude_other_account.rs"]
 mod other_account;
 #[cfg(test)]
 mod footer_case_tests;
 #[cfg(test)]
 mod plain_permission_tests;
 #[cfg(test)]
+#[path = "../vendors/claude/claude_other_account_tests.rs"]
 mod other_account_tests;
 #[allow(unused_imports)]
 pub use self::other_account::{OtherAccountMenu, OtherAccountScreen, other_account_menu, other_account_screen, other_account_unseen};
@@ -770,9 +778,8 @@ mod startup_ask;
 mod startup_ask_tests;
 use self::startup_ask::{startup_ask, startup_kind};
 pub(in crate::launch) use self::startup_ask::hidden_key_line;
-mod plan;
-#[cfg(test)]
-mod plan_tests;
+#[path = "../vendors/claude/claude_plan.rs"] mod plan;
+#[cfg(test)] #[path = "../vendors/claude/claude_plan_tests.rs"] mod plan_tests;
 #[cfg(test)]
 mod new_ask_tests;
 #[cfg(test)]

@@ -196,10 +196,10 @@ test('#2479 R3：*_named、by_name、pick_*(…name 抓得到；Windows API 與�
   assert.equal(js('R3', 'isRenamed; pickColor(list)'), 0)
 })
 
-test('#2479 R4：只看 bridge、launch、cli 裡以字串當鍵的表', () => {
+test('#9619 R4：看 bridge、launch、cli、vendors 裡以字串當鍵的表，名字相近的資料夾不算', () => {
   const t = 'struct S { a: HashMap<String, u8>, b: std::collections::BTreeSet<String>, c: HashMap<(String, u8), u8>, d: HashMap::<String, u8> }'
-  for (const dir of ['bridge', 'launch', 'cli']) assert.equal(count('R4', `${SRC}/${dir}/x.rs`, t), 4, dir)
-  assert.equal(count('R4', `${SRC}/settings/x.rs`, t), 0)
+  for (const dir of ['bridge', 'launch', 'cli', 'vendors', 'vendors/claude']) assert.equal(count('R4', `${SRC}/${dir}/x.rs`, t), 4, dir)
+  for (const dir of ['settings', 'vendor', 'vendors2', 'bridge2', 'settings/vendors']) assert.equal(count('R4', `${SRC}/${dir}/x.rs`, t), 0, dir)
   assert.equal(rs('R4', 'struct S { a: HashMap<u32, String>, b: HashSet<PartnerId> }'), 0)
 })
 
