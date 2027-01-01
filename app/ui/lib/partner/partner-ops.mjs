@@ -33,7 +33,6 @@ export const OP_PROGRESS_TEXT = Object.freeze({
   launchNew: '開新夥伴',})
 export const OP_DONE_HIDE_MS = 4000
 export const OP_UNCONFIRMED_HIDE_MS = 15000
-export const MODEL_RE = /^[A-Za-z0-9._[\]-]{1,60}$/
 export const OP_POLL_MS = 3000
 export const OP_GIVE_UP_MS = 3 * 60 * 1000
 export const QUEUE_GIVE_UP_MS = 15 * 60 * 1000
