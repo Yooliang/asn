@@ -122,7 +122,13 @@
   "R4": {
    "app/src-tauri/src/bridge/engines/acp_worker/test_hooks.rs": 2,
    "app/src-tauri/src/bridge/tests/aegis_it.rs": 1,
-   "app/src-tauri/src/bridge/tests/engines_it.rs": 1
+   "app/src-tauri/src/bridge/tests/engines_it.rs": 1,
+   "app/src-tauri/src/vendors/claude/claude_accounts/tests.rs": 2,
+   "app/src-tauri/src/vendors/claude/claude_extra/source_tests.rs": 1,
+   "app/src-tauri/src/vendors/claude/claude_install.rs": 2,
+   "app/src-tauri/src/vendors/claude/claude_mod/tests.rs": 1,
+   "app/src-tauri/src/vendors/codex/codex_install.rs": 2,
+   "app/src-tauri/src/vendors/gemini/agy_quota/tests.rs": 1
   },
   "R5": {
    "app/src-tauri/gen/android/app/src/test/java/tw/yooliang/asn/ExportPathTest.kt": 1,

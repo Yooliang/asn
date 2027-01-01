@@ -47,16 +47,19 @@ export function filesToCheck({ changed, baseBlocks, headBlocks, moves }) {
   return [...new Set([...changed, ...differing, ...moves.flatMap(m => [m.from, m.to])])]
 }
 
-const clampRules = (rules, files, actual) => Object.fromEntries(Object.entries(rules).map(([rule, cells]) =>
-  [rule, Object.fromEntries(Object.entries(cells).map(([f, n]) => [f, files.has(f) ? Math.min(n, actual[rule]?.[f] ?? 0) : n]))]))
+const clampRules = (rules, headRules, files, actual) => {
+  const clamped = Object.fromEntries(Object.entries(rules).map(([rule, cells]) =>
+    [rule, Object.fromEntries(Object.entries(cells).map(([f, n]) => [f, files.has(f) ? Math.min(n, actual[rule]?.[f] ?? 0) : n]))]))
+  for (const [rule, cells] of Object.entries(headRules)) for (const [f, n] of Object.entries(cells)) {
+    if (rules[rule]?.[f] !== undefined || !files.has(f)) continue
+    const existing = Math.min(n, actual[rule]?.[f] ?? 0)
+    if (existing > 0) (clamped[rule] ??= {})[f] = existing
+  }
+  return clamped
+}
 
-/**
- * base：{ blocks: 各區基準, entries: 入口名單, notPartner: 清單條目, redefine: 清單條目 }；head：{ blocks, moves }
- * 回傳 { blocks, notPartner: 取小之後的值, files: 重算了哪些檔 }
- */
 export function effectiveBase({ repo, ref, base, head, mainPush = isMainPush() }) {
-  // 只有 base 基準或清單記過的檔需要讀：沒記過的本來就是 0
-  const recorded = new Set([...[...cellsOf(base.blocks).keys()].map(fileOfCell), ...base.notPartner.map(e => e.file)])
+  const recorded = new Set([...cellsOf(base.blocks).keys(), ...cellsOf(head.blocks).keys()].map(fileOfCell).concat(base.notPartner.map(e => e.file)))
   if (mainPush) return { blocks: base.blocks, notPartner: base.notPartner, files: [] }
   const files = filesToCheck({ changed: changedFiles(repo, ref), baseBlocks: base.blocks, headBlocks: head.blocks, moves: head.moves })
     .filter(f => recorded.has(f))
@@ -67,7 +70,7 @@ export function effectiveBase({ repo, ref, base, head, mainPush = isMainPush() }
   const covered = registeredHits(base.redefine, named.rest, { sources, migrations, cutoff: base.entries.migrationCutoff })
   const actual = named.rest.filter(h => !covered.has(h))
   const inSet = new Set(files)
-  const blocks = Object.fromEntries(BLOCKS.map(b => [b, { rules: clampRules(rulesOf(base.blocks, b), inSet, countBlock(actual, b)) }]))
+  const blocks = Object.fromEntries(BLOCKS.map(b => [b, { rules: clampRules(rulesOf(base.blocks, b), rulesOf(head.blocks, b), inSet, countBlock(actual, b)) }]))
   const notPartner = base.notPartner.flatMap((e, i) => {
     const count = inSet.has(e.file) ? named.used[i] : e.count
     return count > 0 ? [{ ...e, count }] : []
