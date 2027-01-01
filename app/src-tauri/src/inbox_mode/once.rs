@@ -133,7 +133,9 @@ pub(super) async fn say_here(relay: &Arc<Relay>, install: &crate::self_update::I
         crate::relay::refuse_remote_requests(relay).await;
     }
     let told = Mutex::new(crate::acct_remote::ReportLog::new());
-    let _ = crate::headless_acct::report_once(relay, log, &told, work_dir).await;
+    if let Err(e) = crate::headless_acct::report_once(relay, log, &told, work_dir).await {
+        elog!("[ASN] accounts not reported in this run: {e}");
+    }
 }
 
 pub async fn receive(relay: Arc<Relay>, store: InboxStore, cfg: InboxCfg, log: Arc<BridgeLog>, install: crate::self_update::Install, work_dir: PathBuf, say: &(dyn Fn(&str) + Sync)) -> i32 {
