@@ -1,13 +1,6 @@
-//! - Grok：讀 `~/.grok/auth.json` 的 key 查用量。只讀不換新；被拒就標「要重新登入」，auth.json 沒變之前不再打。
-//! - MiniMax：key 由使用者在設定頁輸入，放 Windows 憑證管理員；不寫檔案、不放環境變數，存好後讀不回畫面。HTTP 永遠 200，要看 `base_resp`。
-//! - 每 10 分鐘最多讀一次，失敗退避；缺值就不送那個窗，不補 0。
-//!
-//! 紅線：不碰 `~/.claude`；金鑰、權杖與對方回應內容不進 log，也不進回報，回報只有 email 與數字。
 use crate::claude_accounts::normalize_email;
 use crate::quota_core::iso_secs;
-use crate::settings::QuotaReadersDoc;
 use crate::nowin::NoWindow;
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,11 +13,8 @@ const BACKOFF_MAX_MS: i64 = 6 * 60 * 60_000;
 const KEEP_MS: i64 = 60 * 60_000;
 const HTTP_TIMEOUT_SECS: u64 = 20;
 const AGY_TIMEOUT_SECS: u64 = 30;
-/// 空記憶體低於這個就不開 agy（跟其他會開程序的背景工作同一條線，見 launch/screen_watch.rs 的 PAUSE_BELOW_BYTES）
 const AGY_PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
-/// MiniMax 帳號最多幾個（回報總筆數有上限）
 pub const MAX_MINIMAX: usize = 2;
-const GROK_URL: &str = "https://cli-chat-proxy.grok.com/v1/billing?format=credits";
 const MINIMAX_URL: &str = "https://api.minimax.io/v1/token_plan/remains";
 const AGY_GROUP: &str = "Gemini Models";
 
@@ -142,6 +132,9 @@ mod agy_tests;
 #[path = "quota_readers/default_on_tests.rs"]
 #[cfg(test)]
 mod default_on_tests;
+#[path = "quota_readers/source_tests.rs"]
+#[cfg(test)]
+mod source_tests;
 
 #[path = "quota_readers/settings.rs"]
 mod settings;
@@ -149,6 +142,11 @@ mod settings;
 mod parse;
 #[path = "quota_readers/store.rs"]
 mod store;
+#[path = "quota_readers/source.rs"]
+mod source;
+pub use self::source::{Change, Login, Place, QuotaSource, Reading, Reads};
+use self::source::{read_sources, Seat};
+use crate::vendor_quota::SOURCES;
 #[path = "quota_readers/readers.rs"]
 mod readers;
 #[path = "quota_readers/creds.rs"]
@@ -177,11 +175,11 @@ use self::creds::{delete_minimax_key, minimax_key, store_minimax_key};
 #[cfg_attr(not(windows), allow(dead_code))]
 use self::creds::{CRED_PREFIX};
 #[allow(unused_imports)]
-pub use self::parse::{agy_statusline, grok_login, parse_grok, parse_minimax};
+pub use self::parse::{agy_statusline, parse_minimax};
 #[allow(unused_imports)]
-pub(crate) use self::parse::{grok_reset_shape, iso_or_none, iso_shape, parse_iso_flex, window};
+pub(crate) use self::parse::{iso_or_none, iso_shape, parse_iso_flex, window};
 #[allow(unused_imports)]
-use self::readers::{agy_paused, modified_ms, read_agy, read_grok, read_minimax, run_with_timeout, Cut};
+use self::readers::{agy_paused, read_agy, read_minimax, run_with_timeout, Cut};
 #[allow(unused_imports)]
 #[cfg(not(windows))]
 use self::readers::{kill_tree};
@@ -189,13 +187,13 @@ use self::readers::{kill_tree};
 #[cfg(windows)]
 use self::readers::{kill_tree};
 #[allow(unused_imports)]
-pub(crate) use self::readers::{client, get_json};
+pub(crate) use self::readers::{client, get_json, modified_ms};
 #[allow(unused_imports)]
-use self::run::{AgyEnv, Gates, note, note_minimax, tick};
+use self::run::{AgyEnv, Gates, note_agy, note_minimax, tick};
 #[allow(unused_imports)]
 pub use self::run::{run_loop};
 #[allow(unused_imports)]
-use self::settings::{CHANGES, changed, clean_key, dir_of, from_doc, update_settings, view_with};
+use self::settings::{CHANGES, changed, clean_key, dir_of, update_settings, view_with};
 #[allow(unused_imports)]
 pub use self::settings::{Settings, add_minimax, load_settings, remove_minimax, set_source, view};
 #[allow(unused_imports)]
