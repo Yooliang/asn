@@ -40,7 +40,7 @@ fn sent(case: Case) -> Vec<Value> {
     let gemini: Vec<Value> = (0..case.gemini).map(|i| json!({ "vendor": "gemini", "email": format!("m{i}@x.test"), "plan": "Google AI Pro", "current": i == 0, "windows": windows(30) })).collect();
     let saved: Vec<_> = (0..case.codex_saved).map(|i| crate::codex_library::CodexAccount { email: if i == 1 { "o@x.test".into() } else { format!("o{i}@x.test") }, plan: "pro".into(), current: false }).collect();
     let fail = crate::claude_quota::FailReport { email: "C0@x.test".into(), fail: crate::claude_quota::QuotaFail::Timeout, ok_at_ms: Some(1_792_832_400_000) };
-    let claude_windows = read_for((0..case.claude.min(1)).map(|i| format!("c{i}@x.test")));
+    let claude_windows: HashMap<_, _> = (case.claude > 0).then(|| ("c0@x.test".to_string(), windows(90))).into_iter().collect();
     let grok_read = read_for((1..case.grok).map(|i| format!("g{i}@x.test")));
     let minimax_read = read_for((0..case.minimax).map(|i| format!("x{i}@x.test")));
     let extra_read = read_for((0..case.claude_extra).map(|i| format!("c{}@x.test", i * 24)));
