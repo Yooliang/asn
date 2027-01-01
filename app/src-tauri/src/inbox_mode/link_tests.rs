@@ -99,6 +99,7 @@ impl Desk {
             roster_403_retry_ms: 600_000,
             legacy_env: Vec::new,
             scan: |_| vec![],
+            ops: None,
         };
         let store = InboxStore { dir: dir.to_path_buf(), seen: HashSet::new(), book: None };
         self.tasks.push(crate::rt::spawn(run_loop(self.api(), store, cfg, self.log(), self.wake.clone(), Arc::new(Notify::new()))));

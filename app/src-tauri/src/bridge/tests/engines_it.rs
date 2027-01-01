@@ -5,9 +5,9 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown; mod codex_new_talk_7743_it; mod codex_swap_mail_1917_it; mod codex_slash_1917_it; mod codex_login_1917_it;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod codex_rename_8733_it; mod agy_steps_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod down_listed_3026_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it; mod codex_own_provider_9174_it;
+mod codex_rename_8733_it; mod agy_steps_it; mod attach_ready_7795_it; mod attach_rename_8733_it; mod rename_3951_it; mod acp_down_it; mod down_listed_3026_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it; mod codex_own_provider_9174_it;
 mod reply_id_it; mod half_done_it; mod long_reply_it; mod ledger; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it; mod bg_lost_7988_it; mod doing_9256_it; mod codex_lock_7822_it; mod codex_shared_7822_it; mod acp_spent_7808_it; mod shared_login_9185_it; mod codex_relogin_9199_it; mod clock_back_8809_it; mod codex_clock_back_8809_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it; mod bg_lost_7988_it; mod doing_9256_it; mod codex_lock_7822_it; mod codex_shared_7822_it; mod acp_spent_7808_it; mod shared_login_9185_it; mod codex_relogin_9199_it; mod clock_back_8809_it; mod codex_clock_back_8809_it; mod worker_slash_1918_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -1284,7 +1284,7 @@ async fn codex_轉交失敗_找不到視窗_佇列指令失敗_信太長_都有�
     h.wait("太長", |h| h.bodies().iter().any(|b| b.contains("信太長"))).await;
     std::fs::remove_file(std::path::Path::new(&cx.env.iter().find(|(k, _)| k == "CODEX_HOME").unwrap().1).join("thread-writer-locks").join(format!("{CA}.lock"))).unwrap();
     h.put_pull(to_agent(3, "視窗甲", "y")).await;
-    h.wait("已關閉", |h| h.bodies().iter().any(|b| b.contains("已關閉") || b.contains("找不到開著的 Codex 視窗"))).await;
+    h.wait("已關閉", |h| h.bodies().iter().any(|b| b.contains("已關閉") || b.contains("找不到這位夥伴了"))).await;
     assert_eq!(cx.queues().len(), 1, "只有第一封（佇列指令失敗那封）試過進佇列；太長與已關閉的信根本沒送出");
 }
 

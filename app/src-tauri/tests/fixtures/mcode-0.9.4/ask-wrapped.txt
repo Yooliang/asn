@@ -1,0 +1,30 @@
+    └ × Ran 抓網頁 · Permission denied by user for bash: Needs confirmation: …
+      PTC child bash (39ce1850-c362-4787-96b6-87e98b9dc52b) finished with
+      failed; do not assume its side effect completed.
+      PTC child bash (39ce1850-c362-4787-96b6-87e98b9dc52b) failed with
+      … 17 more lines
+
+  × Denied · bash
+
+  ● 完成
+
+
+   › CALL ask_user {"steps":[{"question":"要部署到哪裡？這一題寫得很長很長很
+     長很長很長很長很長很長很長很長很長很長很長","options":[{"label":"測試站
+     "},{"label":"正式站也寫得很長很長很長很長很長很長很長很長很長很長很長很
+     長很長很長很長"}]}]}END
+
+
+
+  ╭─ Ask ─────────────────────────────────────────────────────────── 1 of 1 ─╮
+  │ 要部署到哪裡？這一題寫得很長很長很長很長很長很長很長很長很長很長很長很長 │
+  │ 很長                                                                     │
+  │                                                                          │
+  │ › 1  測試站                                                              │
+  │   2  正式站也寫得很長很長很長很長很長很長很長很長很長很長很長很長很長很  │
+  │   3  Other…                                                              │
+  ├──────────────────────────────────────────────────────────────────────────┤
+  │ ↑↓ move · 1-3 select · Enter send · Esc cancel                           │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+
+  wk │ ◇ CALL run_code {"d… │ Ask │ ✦ fake-1 · Thinking On │ Context 100% left

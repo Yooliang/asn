@@ -48,7 +48,8 @@ export const skip = skipReason(process.platform, hasSh)
 
 export const BRIDGE = `#!/bin/sh
 echo "bridge $1 $(cat | wc -c | tr -d ' ')" >> "$ASN_TEST_DIR/calls"
-[ "$1" != --help ] || echo selfcheck
+[ "$1" != --help ] || echo "selfcheck \${ASN_TEST_HELP:-login --cloud --no-wait}"
+[ "$1" != --help ] || [ -z "\${ASN_TEST_HELP_EXIT:-}" ] || exit "$ASN_TEST_HELP_EXIT"
 [ "$1" != --version ] || echo "asn-bridge 9.8.7"
 if [ "$1" = login ]; then
   mkdir -p "$3"
@@ -70,7 +71,7 @@ export async function world() {
   const stub = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
   const read = rel => (fs.existsSync(path.join(dir, rel)) ? fs.readFileSync(path.join(dir, rel), 'utf8') : '')
 
-  const run = ({ os: osName = 'Linux', machine = 'x86_64', uid = '1000', name = 'asn', sudoUser = '', asnUser = '', systemd = true, activeOther = '', blankExecStart = '', oldSystemd = false, loginExit = '0', curlFails = '', failing = {}, script = fs.readFileSync(INSTALL, 'utf8') } = {}) => {
+  const run = ({ os: osName = 'Linux', machine = 'x86_64', uid = '1000', name = 'asn', sudoUser = '', asnUser = '', env = {}, systemd = true, activeOther = '', blankExecStart = '', oldSystemd = false, loginExit = '0', curlFails = '', failing = {}, script = fs.readFileSync(INSTALL, 'utf8') } = {}) => {
     stub('uname', `if [ "$1" = -s ]; then echo ${osName}; else echo ${machine}; fi`)
     stub('id', `case "$*" in -u) echo ${uid} ;; -un) echo ${name} ;; '-u root') echo 0 ;; '-u asn') echo 1000 ;; '-u bob') echo 1001 ;; *) exit 1 ;; esac`)
     stub('sudo', 'echo "sudo $*" >> "$ASN_TEST_DIR/calls"; "$@"')
@@ -110,7 +111,7 @@ echo "systemctl $*" >> "$ASN_TEST_DIR/calls"`)
     const boot = 'cd "$0" && ASN_TEST_DIR=$(pwd) && export ASN_TEST_DIR && mkdir -p loaded && for f in units/*.service; do [ ! -f "$f" ] || : > "loaded/$(basename "$f")"; done && PATH="$ASN_TEST_DIR/bin:$PATH" && export PATH && sh'
     const top = dir.replaceAll('\\', '/')
     const move = { ASN_MOVE_TEST: '1', ASN_MOVE_SYSTEMCTL: `${top}/bin/systemctl`, ASN_MOVE_UNIT_DIR: `${top}/units`, ASN_MOVE_LIB_DIR: `${top}/guard`, ASN_MOVE_HOME: `${top}/home`, ASN_MOVE_SETTLE: '0' }
-    const r = spawnSync('sh', ['-c', boot, top], { input: patched, encoding: 'utf8', env: { ...process.env, ...move, SUDO_USER: sudoUser, ASN_USER: asnUser, ASN_TEST_LOGIN_EXIT: loginExit } })
+    const r = spawnSync('sh', ['-c', boot, top], { input: patched, encoding: 'utf8', env: { ...process.env, ...move, SUDO_USER: sudoUser, ASN_USER: asnUser, ASN_TEST_LOGIN_EXIT: loginExit, ...env } })
     const calls = read('calls')
     fs.rmSync(path.join(dir, 'calls'), { force: true })
     return { ...r, calls }
