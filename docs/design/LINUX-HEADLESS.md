@@ -21,6 +21,7 @@
 收件匣模式（對應 §4 第 6～12、20 項；分支 `worktree-agent-a0167dc1ae690c409`，未部署）：
 
 - `asn-bridge run --inbox`（或環境變數 `ASN_BRIDGE_INBOX=1`；不能和 `--engine-only` 同用）：不啟動 claude worker、不需 Aegis。主體在 `src/inbox_mode.rs`（不依賴 Tauri）。
+  - 只收信，不碰使用者的 Claude：不裝也不更新 ASN 外掛、不補寫壓縮窗設定、不裝 pi（#9240）。帳號、額度照常讀、照常回報。`asn-bridge run`（會開視窗的模式）啟動時照舊會做這三件。
   - 收信：Realtime 門鈴＋每 2 分鐘補拉（`ASN_RELAY_POLL_MS`）；失敗退避 5/10/20/40/60 秒重試，信與群組各記各的、只重試失敗的那一種。每封信「先 append 到 `<ASN_HOME>/machine-<節點>/inbox/inbox.jsonl` 並 fsync，成功才 ack」；寫失敗不 ack（信留在收發室信箱）；以信件 id 去重，重啟時由檔案重建（ack 沒送達的信重啟後只補 ack、不重複寫）。壞行（寫到一半被砍斷）略過，下一筆自動補換行。
   - 即時連線（#6217，預設開）：工作資料夾的 `settings.json` 寫 `"link_enabled": false` 再重啟服務才關；開著多接一條常駐層連線，下行帶來的信直接走同一套「先寫檔並落盤、成功才 ack」，不必再拉一次。群組不走這條：後台只把群組訊息推給網頁、不推給電腦（`asn_relay_link_take`），主機的群組點名靠門鈴，門鈴斷了就等每 2 分鐘那次拉；收信放慢時，群組照樣每 2 分鐘拉。程式認得下行帶來的群組通知，收到會跟門鈴一樣叫醒去拉，但後台現在不會送。門鈴與每 2 分鐘補拉都照留；連不上、後台沒開、斷線就等於只剩它們，重連後先補拉一次。一般模式（`asn-bridge run`）用同一個旗標，下行只負責叫醒橋去收信。程式在 `src/inbox_mode/link.rs`，連線本身是電腦版那一份 `src/mailroom/link_run.rs`。連上會報自己是無畫面與主版號；後台說版本不合時，`bridge.log` 記一行說明、照舊用門鈴與輪詢，十分鐘後才再試（#6219）。
   - 群組：被點名（`for_me`）的群組訊息也存進同一個 `inbox.jsonl`（`src/inbox_mode/rooms.rs`），多帶 `room／room_name／seq／relation` 與卡片張數，編號由群組、序號、成員算出，重開不重存；讀到哪記在 `<ASN_HOME>/machine-<節點>/inbox/rooms-cursor.json`，寫檔失敗就停在那一則前面；一個群組讀不到，其他群組照收。`asn-cli inbox` 印出和電腦版一樣的群組抬頭、身分與卡片說明，最後一行是回群組的指令。`for_me` 由後台判斷，這裡不另外判斷。
@@ -39,8 +40,8 @@
   - 程式在 `src/inbox_mode/once.rs`，測試在 `src/inbox_mode/once_tests.rs`。
 - `asn-cli inbox [--all|--unread|--json|--done <id>…]`：讀 `inbox.jsonl`、標記已處理（寫 `done.jsonl`，可給前 8 碼以上唯一前綴；帳本裡的信記在帳本）。只讀本機檔案，不連後台。收信的程式沒在跑、登入失效、連不上超過 3 分鐘時，另外在標準錯誤寫一行（主機把狀況記在 `<ASN_HOME>/machine-<節點>/inbox/host-state`，#7975）；信照列、結束碼與 `--json` 的輸出不變。輸出格式照 `inbox.mjs`（抬頭、寄件人說明、內文跳脫、附件下載提示）。回信是代理自己呼叫 `asn-cli send --to <from_node>/<from_agent> --reply-to <id> … (--reply|--no-reply)`，橋不自動回。
 - 代理回報自己的狀況（`asn-cli report ok｜limit｜quota｜usage`，#9240）：額度用完、登入失效、額度剩多少、型號、位置和對話用量只有代理自己知道，記在 `<ASN_HOME>/machine-<節點>/inbox/report.json`，指令寫、橋讀。額度用完和登入失效蓋過忙閒；額度用完到恢復時間就自己消失，不知道時間的一小時後消失，登入失效要代理回報 `ok` 才消失。額度併進這台原本的帳號回報，這台自己讀得到的不蓋掉。要先設 `ASN_CLI_UNATTENDED=1`。程式在 `src/inbox_mode/report.rs`、`src/cli/report_cmd.rs`。
-- 額度用完或登入失效時告訴等回信的人（#9240）：代理回報 `asn-cli report limit` 後，橋每次收信和報名單時，替六小時內寄來、還沒處理也沒回過、對方在等回覆的信各說一句（同一位寄件人同一次只說一次，記在 `inbox/limit-told.json`；群組不說），信照樣留著。走後台的系統通知，不算回信；別的帳號收不到系統通知，才照一般的信寄。後台忙不過來就下次再說。Claude 的節點另外在名單帶 `inbox_hold_until`，後台會通知本人一次；後台那句寫死是 Claude，別家先不帶。程式在 `src/inbox_mode/limit_notice.rs`。
 - 主人在 ASN 看詳情、改名（#9236）：收件匣模式收到門鈴、即時連線或輪詢時取走操作，只認自己那一位。詳情回型號、位置、開始時間、忙閒和上下文，沒回報過的不寫；改名用原本的夥伴編號，後台收下才算數，存在 `<ASN_HOME>/machine-<節點>/inbox/name.json`，重開和 `asn-cli send` 都用新名字，之後主機把 `ASN_INBOX_NAME` 改成別的就以主機為準。群組裡的名字由後台在改名當下一起改，改名後的名單再帶一次 `renamed_from` 補漏。`asn-cli` 那邊的 `ASN_INBOX_NAME` 要跟橋設的一樣，才對得到新名字。其他操作沒有視窗可以做，當場回失敗。後台要把這台當雲端夥伴，ASN 的選單才會出現（#9240 第 6 項）。程式在 `src/inbox_mode/ops.rs`。
+- 額度用完或登入失效時告訴等回信的人（#9240）：代理回報 `asn-cli report limit` 後，橋每次收信和報名單時，替六小時內寄來、還沒處理也沒回過、對方在等回覆的信各說一句（同一位寄件人同一次只說一次，記在 `inbox/limit-told.json`；群組不說），信照樣留著。走後台的系統通知，不算回信；還沒更新的後台不收時，才照一般的信寄。後台忙不過來就下次再說。Claude 的節點另外在名單帶 `inbox_hold_until`，後台會通知本人一次；後台那句寫死是 Claude，別家先不帶。程式在 `src/inbox_mode/limit_notice.rs`。
 - 無人值守寄信（`ASN_CLI_UNATTENDED`）：收件匣節點上的 cron、腳本或 `claude -p` 沒有 Claude 視窗，原本 `asn-cli send` 會被「只有在 Claude 視窗裡執行才能寄信」擋下。三個條件**同時成立**才放行，預設全關：
   1. 不是 Windows（Windows 永遠要視窗驗證；在 Windows 上建資料夾加環境變數也繞不過）；
   2. 執行 `asn-cli` 的環境有 `ASN_CLI_UNATTENDED=1`（也認 true／yes／on）。注意是 **cli 這一側**的環境（cron 的 crontab、腳本的 export、代理的環境），不是 systemd 單元的環境；
@@ -445,6 +446,12 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 領取回應若在網路上遺失，主機一分鐘內且裝置碼還沒到期時再問就拿得到新金鑰（見上一行）；超過一分鐘、裝置碼已到期、金鑰已用過或節點已不在使用中就拿不到了（資料庫沒有明文）：請擁有者撤銷該節點後重新 login。
 
 用戶端：`asn-bridge login [--url] [--home]` 印短碼、輪詢、把金鑰寫到 `<ASN_HOME>/<代號>.key`（600、讀回比對、不印金鑰），沒有 `node` 檔時順便寫入。輸入短碼的地方在電腦與手機的「設定 → 設備 → ＋雲端設備」（Tauri 指令 `cloud_agent_approve`）。只能在已登入的 ASN 核准，主機不印任何網址（#4161）。
+
+雲端代理用 `asn-bridge login --cloud [--as <名字>]`（#9240）：申請短碼時說自己是雲端代理和名字，核准的人在「設定 → 設備」按「＋雲端代理」輸入短碼，名單上就是雲端夥伴，和舊的雲端範本走同一條核准。核准後在工作資料夾寫一個記號檔 `cloud-node`；有這個記號的機器，在線回報多帶 `caps` 的 `cloud_presence: 1` 和 `residency`（常駐是 1，`--once` 是 2），後台只收雲端節點的。沒有記號的主機送的東西不變。不帶設備公鑰，之後常駐啟動時照舊自己上傳。程式在 `src/device/cloud_node.rs`。
+
+雲端代理的指令常常等不了十分鐘，所以申請到的短碼會留在 `<ASN_HOME>/cloud-claim.json`（權限 600）：中途停掉，再跑一次同一行就接著等同一組，不重新申請。`--no-wait` 是印出短碼就結束（結束碼 6），在期限內核准後再跑一次同一行，問到核准就加入；已經加入、登入也還有效時直接結束（結束碼 0），所以可以每次被叫起來都先跑一次；這時留著的短碼不再問，直接刪掉。加入、過期、後台不認得就刪掉；換了後台網址也重新申請。程式在 `src/device/cloud_claim.rs`。
+
+`asn-bridge login` 的結束碼：0 成功、1 沒成功（過期、連不上、被拒、帳號停用中、寫不進資料夾）、2 設定錯、6 短碼還有效但還沒拿到核准結果（只有 `--no-wait` 會）。
 
 部署順序：兩個 migration（先 roster_kind 再 device_code）→ relay Edge Function → 發新版 ASN 與 asn-bridge。舊用戶端不受影響。
 

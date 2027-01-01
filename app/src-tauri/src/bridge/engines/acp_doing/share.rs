@@ -1,4 +1,4 @@
-use super::{board, runs_of};
+use super::{board, runs_of, RUNS_KEPT};
 use crate::bridge::core::BridgeLog;
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
@@ -32,7 +32,7 @@ fn still(run: &Value) -> Value {
 
 fn fitting(mut runs: Vec<Value>) -> Vec<Value> {
     let mut size: usize = runs.iter().map(|r| r.to_string().len()).sum();
-    while size > RUNS_BYTES && runs.len() > 1 {
+    while runs.len() > RUNS_KEPT || size > RUNS_BYTES && runs.len() > 1 {
         size -= runs.remove(0).to_string().len();
     }
     runs

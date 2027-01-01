@@ -35,7 +35,7 @@ mod attach_cache;
 #[path = "paths/datadir.rs"] mod datadir; #[path = "paths/carry.rs"] mod carry; #[path = "paths/person.rs"] mod person; #[path = "paths/own_data.rs"] mod own_data;
 #[cfg(test)] #[path = "util/test_guard.rs"]
 mod test_guard;
-#[path = "device/device_login.rs"] mod device_login;
+#[path = "device/device_login.rs"] mod device_login; #[path = "device/cloud_node.rs"] mod cloud_node; #[path = "device/cloud_claim.rs"] mod cloud_claim; #[cfg(all(test, desktop))] #[path = "device/cloud_claim_tests.rs"] mod cloud_claim_tests; #[cfg(all(test, desktop))] #[path = "device/cloud_node_tests.rs"] mod cloud_node_tests;
 #[path = "util/envc.rs"] mod envc; #[path = "util/i18n.rs"] mod i18n;
 #[path = "util/private_fs.rs"] mod private_fs;
 mod flags;
@@ -196,7 +196,7 @@ mod deepseek_balance;
 mod quota_readers;
 #[path = "vendors/claude/claude_extra.rs"] #[cfg(desktop)]
 mod claude_extra;
-#[path = "vendors/adapter.rs"] #[cfg(desktop)] mod vendor_adapter; #[path = "vendors/codex/adapter.rs"] #[cfg(desktop)] mod vendor_codex; #[path = "vendors/gemini/agy.rs"] #[cfg(desktop)] mod vendor_agy; #[path = "vendors/grok/adapter.rs"] #[cfg(desktop)] mod vendor_grok; #[path = "vendors/adapter_tests.rs"] #[cfg(test)] mod vendor_adapter_tests; #[cfg(test)] #[path = "vendors/gemini/agy_allow.rs"] mod vendor_agy_allow; #[cfg(test)] #[path = "vendors/gemini/agy_allow_tests.rs"] mod vendor_agy_allow_tests;
+#[path = "vendors/adapter.rs"] #[cfg(desktop)] mod vendor_adapter; #[path = "vendors/codex/adapter.rs"] #[cfg(desktop)] mod vendor_codex; #[path = "vendors/gemini/agy.rs"] #[cfg(desktop)] mod vendor_agy; #[path = "vendors/grok/adapter.rs"] #[cfg(desktop)] mod vendor_grok; #[path = "vendors/minimax/adapter.rs"] #[cfg(desktop)] mod vendor_minimax; #[path = "vendors/adapter_tests.rs"] #[cfg(test)] mod vendor_adapter_tests; #[cfg(test)] #[path = "vendors/gemini/agy_allow.rs"] mod vendor_agy_allow; #[cfg(test)] #[path = "vendors/gemini/agy_allow_tests.rs"] mod vendor_agy_allow_tests;
 #[path = "vendors/gemini/gemini_session.rs"] #[cfg(desktop)]
 mod gemini_session;
 #[path = "vendors/grok/grok_accounts.rs"] #[cfg(desktop)]

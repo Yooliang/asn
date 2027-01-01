@@ -181,7 +181,7 @@ test('#3110 第一道閘門 service_for：本體逐字照現行形狀（Windows 
 
 test('#3110 第二道閘門 panel_error：本體逐字照現行形狀（On 放行、TurnedOff／Unavailable 擋下），面板入口 start 用完整 if let Some(e) 形在解析指令與開窗之前先擋', () => {
   assert.equal(norm(fnText('launch/win_term.rs', 'fn panel_error(')),
-    'fn panel_error(service: Service) -> Option<&\'static str> { match service { Service::On => None, Service::TurnedOff => Some("終端服務沒有在使用，agy／grok 終端面板開不了。請在設定打開終端服務，重新啟動 ASN 後再試"), Service::Unavailable => Some("終端服務這次沒有在使用，agy／grok 終端面板開不了。請照設定頁的說明處理後，重新啟動 ASN 再試"), } }')
+    'fn panel_error(service: Service) -> Option<&\'static str> { match service { Service::On => None, Service::TurnedOff => Some("終端服務沒有在使用，這個終端開不了。請在設定打開終端服務，重新啟動 ASN 後再試"), Service::Unavailable => Some("終端服務這次沒有在使用，這個終端開不了。請照設定頁的說明處理後，重新啟動 ASN 再試"), } }')
   const start = norm(fnText('launch/term/open.rs', 'pub fn start(&self, profile: &str'))
   const gate = 'if let Some(e) = super::win_term::panel_error(self.panel_service) { return Err(e.into()); }'
   const iGate = start.indexOf(gate)

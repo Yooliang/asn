@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { mountComponent } from '../helpers/render.mjs'
 import { memStore } from '../helpers.mjs'
 
@@ -193,4 +194,13 @@ test('#9068 只顯示、收不到信的夥伴：看得到選項，按不下去',
 test('#9068 核准信的三個按鈕照舊', async () => {
   const p = open([them(PERM)])
   try { await p.settle(); assert.deepEqual(p.labels(), ['deny', 'all', 'allow'].map(askLabel)) } finally { p.m.unmount() }
+})
+
+test('#9229 夥伴的程式反問時寄來的樣子，電腦端和畫面認的是同一種', async () => {
+  const { cases } = JSON.parse(await readFile(new URL('../../../shared/test-vectors/ask-back.json', import.meta.url), 'utf8'))
+  for (const c of cases) {
+    assert.deepEqual(splitChoice(c.owner)?.labels ?? null, c.labels, c.name)
+    assert.equal(splitChoice(c.plain), null, c.name)
+    assert.equal(c.labels ? choicePlain(c.owner).includes('[ASN_ASK') : c.owner !== c.plain, false, c.name)
+  }
 })

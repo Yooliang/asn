@@ -279,6 +279,12 @@ fn _9240_整支跑一次_真的會自己結束_收信鎖放開_常駐的在跑�
     let person = crate::person::Person::of(&home.join(".asn"), "T");
     assert_eq!(all_mails(&inbox_dir(&person.home_of("inbox"))).len(), 2);
     assert!(!b.fake.of("asn_presence").is_empty() && !b.fake.of("acct_report").is_empty());
+    assert!(b.fake.of("asn_presence")[0].json()["caps"].get("residency").is_none());
+    std::fs::write(work.join(crate::cloud_node::FILE), r#"{"account":{"vendor":"grok","email":"me@x.test"}}"#).unwrap();
+    run();
+    let caps = b.fake.of("asn_presence").last().unwrap().json()["caps"].clone();
+    assert_eq!(caps, json!({ "cloud_presence": 1, "residency": 2 }));
+    assert!(b.fake.of("acct_report").last().unwrap().json()["accounts"].to_string().contains("me@x.test"));
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::process::CommandExt;
@@ -292,5 +298,18 @@ fn _9240_整支跑一次_真的會自己結束_收信鎖放開_常駐的在跑�
         child.wait().unwrap();
         assert!(said.contains("結束碼=3") && said.contains("已在跑"), "{said}");
         assert_eq!(b.fake.of("inbox").len(), asked);
+    }
+}
+
+#[tokio::test]
+async fn _9240_登入失效_雲端代理叫他用雲端那種登入_一般主機照舊() {
+    let d = tempfile::tempdir().unwrap();
+    for cloud in [false, true] {
+        if cloud {
+            crate::cloud_node::joined(&d.path().join("work"), "t1-cloud", None);
+        }
+        let b = mailbox(vec![], |_| Some(Resp::json(401, json!({ "error": "unauthorized" }))));
+        let (_, said) = received(&b.fake, d.path()).await;
+        assert!(said[0].contains("asn-bridge login") && said[0].contains("asn-bridge login --cloud") == cloud, "{cloud} {said:?}");
     }
 }

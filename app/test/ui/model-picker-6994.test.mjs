@@ -97,6 +97,7 @@ test('#6960 手機一列放幾個：名字連同「目前」放不進三個的�
   assert.deepEqual([pickColumns(providers, 'stack'), pickColumns(providers, 'split')], [2, 3])
   assert.equal(pickColumns(section(['sonnet5', '目前'], ['x']), 'stack'), 2)
   assert.equal(pickColumns(section(['5.6', '最新'], ['5.5', '目前'], ['5']), 'stack'), 3)
+  assert.equal(pickColumns(section(['5.6', 'Latest'], ['5.5', 'Current'], ['5']), 'stack'), 2, '英文的標籤比較長')
 })
 
 async function open(query, { run = async () => ({ ok: true }), layout = 'split' } = {}) {

@@ -50,6 +50,33 @@ const HELD = {
     assert.equal(r.body.notify, 'sent', JSON.stringify(r))
     assert.deepEqual(await last(w), { from: `${W1}/${W1}-收發室`, to: `${PAL}/q09`, body: '家用機：群組的回覆沒能貼進去', kind: null, reply_to: id, asks: false }, '不用系統的名字寄給別人')
   },
+  同一位受邀者的兩台: async w => {
+    await w.db.exec(`insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, platform, created_at, last_seen_at) values ('pal2', '乙的另一台', 'k78', 'bell-pal2', 'member', '${T1}', '${U2}', 'active', 'linux', now(), now())`)
+    assert.equal((await one(w.db, `select ${FN}('${PAL}', null, '內文', 'pal2', 'x1')`)).notify, 'sent')
+    assert.equal((await last(w)).from, `${PAL}/${PAL}-收發室`, '空間不是他的，不用系統的名字')
+  },
+  別台的信: async w => {
+    const id = await old(w, { from: PHN, agent: '手機畫面', to: W2 })
+    const r = await say(w, { reply_to: id, to_node: W2, to_agent: 'p02' })
+    assert.equal(r.body.notify, 'sent', JSON.stringify(r))
+    assert.equal((await last(w)).to, `${W2}/p02`, '不是寄給這台的信，不能拿它的寄件人來寄')
+  },
+  不收的: async w => {
+    for (const body of ['', '  ', '\u0007', 'x'.repeat(19937)]) assert.equal((await say(w, { body, to_node: W2 })).status, 400, body.slice(0, 5))
+    assert.deepEqual(await one(w.db, `select ${FN}('${W1}', null, '內文')`), { error: 'bad_request' })
+    await w.db.exec(`update relay.nodes set status = 'left' where id = '${W1}'`)
+    assert.deepEqual(await one(w.db, `select ${FN}('${W1}', null, '內文', '${W2}', 'p02')`), { error: 'forbidden' }, '移除掉的設備不能寄')
+    assert.equal(await count(w), 0)
+  },
+  要不要推: async w => {
+    await w.db.exec(`update relay.tenants set features = coalesce(features, '{}'::jsonb) || '{"notice_adjust": {"bridge": 40}}'::jsonb`)
+    const lost = crypto.randomUUID()
+    for (const [node, pushed] of [[W2, true], [PAL, false]]) {
+      assert.equal((await say(w, { reply_to: lost, to_node: node, to_agent: 'x1' })).body.notify, 'sent')
+      const m = (await all(w.db, 'select push_due is not null as pushed, reply_to, reply_ref from relay.messages where to_node = $1', [node]))[0]
+      assert.deepEqual(m, { pushed, reply_to: null, reply_ref: lost }, `${node}：寄給別人的不算系統通知，不推；找不到的原信記在 reply_ref`)
+    }
+  },
   次數上限: async w => {
     for (const [from, agent] of [[W2, 'p02'], [PAL, 'q09']]) {
       const id = await old(w, { from, agent }), got = []
@@ -109,6 +136,13 @@ for (const [why, from, to, red] of [
   ['有原信就照原信的寄件人', '  if r.from_node is not null then\n    v_reply', '  if p_to_node is null then\n    v_reply', '原信太舊'],
   ['找不到原信也記住是哪一封', '    v_reply := p_reply_to;\n    r.from_node := p_to_node;', '    r.from_node := p_to_node;', '次數上限'],
   ['收發室不回收發室', " or r.from_agent = r.from_node || '-收發室'", '', '原信是通知'],
+  ['空間的主人才用系統的名字', ' and public.asn_user_owns_node(v_owner, p_node) and public.asn_user_owns_node(v_owner, r.from_node)', '', '同一位受邀者的兩台'],
+  ['原信要是寄給這台的', 'where id = p_reply_to and to_node = p_node and (', 'where id = p_reply_to and (', '別台的信'],
+  ['移除掉的設備不能寄', "where id = p_node and status = 'active'", 'where id = p_node', '不收的'],
+  ['空白的不寄', 'char_length(btrim(v_text)) < 1 or ', '', '不收的'],
+  ['太長的不寄', ' or char_length(v_text) > 19936', '', '不收的'],
+  ['寄給別人的不推', 'case when v_same and v_score >= v_push_at', 'case when v_score >= v_push_at', '要不要推'],
+  ['分數夠高的要推', 'case when v_same and v_score >= v_push_at then now() end', 'null', '要不要推'],
   ['別的帳號不用系統的名字', 'case when v_same then v_agent else v_box end', 'v_agent', '別的帳號'],
   ['別的帳號不標成系統通知', 'set kind = case when v_same then v_kind end', 'set kind = v_kind', '別的帳號'],
   ['沒帶收件人的舊橋照舊回 409', 'if not v_same and p_to_node is null then', 'if false then', '別的帳號'],

@@ -22,13 +22,8 @@ pub enum Cmd {
     Remote(crate::headless_remote::RemoteCmd),
 }
 
-#[derive(Debug, PartialEq, Eq, Default, Clone)]
-pub struct LoginOpts {
-    /// 後端網址（沒給就看 ASN_RELAY_URL，再沒有用預設）
-    pub url: Option<String>,
-    /// 存金鑰的資料夾（沒給就看 ASN_HOME，再沒有用 ~/.asn）
-    pub home: Option<String>,
-}
+mod login_args;
+pub use login_args::LoginOpts;
 
 #[derive(Debug, PartialEq, Eq, Default, Clone)]
 pub struct RunOpts {
@@ -59,17 +54,7 @@ pub fn parse_args_envs(args: &[String], env_engine_only: Option<&str>, env_inbox
     match it.next().map(String::as_str) {
         None | Some("-h") | Some("--help") | Some("help") => Ok(Cmd::Help),
         Some("-V") | Some("--version") | Some("version") => Ok(Cmd::Version),
-        Some("login") => {
-            let mut o = LoginOpts::default();
-            while let Some(a) = it.next() {
-                match a.as_str() {
-                    "--url" => o.url = Some(it.next().ok_or("--url 後面要接網址")?.clone()),
-                    "--home" => o.home = Some(it.next().ok_or("--home 後面要接資料夾")?.clone()),
-                    other => return Err(format!("不認得的參數：{other}")),
-                }
-            }
-            Ok(Cmd::Login(o))
-        }
+        Some("login") => login_args::parse(it).map(Cmd::Login),
         Some("selfcheck") => Ok(Cmd::SelfCheck),
         Some("remote") => crate::headless_remote::parse(&it.cloned().collect::<Vec<_>>()).map(Cmd::Remote),
         Some("run") => {
@@ -137,8 +122,8 @@ pub fn main_with(args: &[String]) -> i32 {
     }
 }
 
-/// `asn-bridge login`：結束碼 0 成功、1 沒成功（過期、連不上、被拒）、2 設定錯
 fn login(o: LoginOpts) -> i32 {
+    let (home, given) = (o.home.clone(), o.url.clone());
     let url = crate::identity::base_url(o.url.or_else(|| crate::envc::get("ASN_RELAY_URL")));
     let dir = match o.home.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(h) => std::path::PathBuf::from(h),
@@ -152,12 +137,21 @@ fn login(o: LoginOpts) -> i32 {
         }
     };
     crate::rt::block_on(async move {
-        match crate::device_login::login(&client, &url, &dir, &say, &crate::device_login::Keys::real()).await {
+        let cloud = o.cloud.then_some(crate::cloud_claim::Ask { name: o.name.as_deref(), wait: !o.no_wait });
+        match crate::device_login::login_as(&client, &url, &dir, cloud, &say, &crate::device_login::Keys::real()).await {
             Ok(id) => {
-                say(&login_hint(&dir, &id));
+                match cloud {
+                    None => say(&login_hint(&dir, &id)),
+                    Some(_) => crate::cloud_node::env_hint(home.as_deref(), given.as_deref()).iter().for_each(|line| say(line)),
+                }
                 0
             }
+            Err(e) if o.no_wait && e != crate::relay::TENANT_INACTIVE_TEXT && crate::cloud_claim::alive(&dir, &url) => {
+                say(&e);
+                6
+            }
             Err(e) => {
+                let e = if cloud.is_some() { crate::cloud_node::login_with_cloud(&e) } else { e };
                 say(&format!("asn-bridge login：{e}"));
                 1
             }
@@ -167,12 +161,13 @@ fn login(o: LoginOpts) -> i32 {
 
 fn login_written(node: &str) -> Vec<String> {
     let mut v = crate::device_login::saved_names(node);
+    v.push(crate::cloud_claim::FILE.to_string());
     v.extend(crate::identity::work_dir(std::path::Path::new(""), node).file_name().map(|n| n.to_string_lossy().to_string()));
     v
 }
 
 fn work_written(work_dir: &std::path::Path) -> Vec<String> {
-    let mut v = vec![crate::device_id::KEY_FILE.to_string(), crate::key_bind::KEY_STATE_FILE.to_string()];
+    let mut v = vec![crate::device_id::KEY_FILE.to_string(), crate::key_bind::KEY_STATE_FILE.to_string(), crate::cloud_node::FILE.to_string()];
     if crate::key_bind::log_is_bind_only(&work_dir.join("bridge.log")) {
         v.push("bridge.log".to_string());
     }
@@ -240,6 +235,7 @@ fn run(o: RunOpts) -> i32 {
     let window = crate::default_window_name(&id.node);
     let relay = Arc::new(crate::relay::Relay::new(id.base_url.clone(), id.key.clone(), id.node.clone(), window));
     relay.set_owner_dir(work_dir.clone());
+    crate::cloud_node::tell(&relay, &work_dir, !o.once);
     crate::claude_login::set_log_dir(&work_dir);
     crate::launch::pretrust::set_log_dir(&work_dir);
     crate::cli::note::note_here();
@@ -299,7 +295,7 @@ fn run(o: RunOpts) -> i32 {
             let (relay, log) = (relay.clone(), acct_log.clone());
             crate::rt::spawn(async move { crate::catch_up::run_headless(relay, |l| log.line(l), crate::poll_pace::RESUME_EVERY).await })
         });
-        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone()));
+        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone(), crate::headless_acct::Setup::Windows));
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
         let restart = agent.restart.clone();
         init_perm_switch(perm_wake.is_some(), &work_dir);
@@ -474,6 +470,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
             return 2;
         }
     };
+    crate::cloud_node::keep_account(&work_dir, &cfg.dir);
     let Some(_turn) = crate::inbox_mode::once::turn(once, &cfg.dir, &say) else { return 3 };
     let lock = match lock::BridgeLock::take(&work_dir) {
         Ok(l) => l,
@@ -505,12 +502,11 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
                 None
             }
         };
-        // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新請求自己更新（#2863），安裝請求回報「不能」
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), Arc::new(|| false));
         let restart = agent.restart.clone();
         let presence = spawn_presence(&relay, agent, &work_dir);
         let main = crate::rt::spawn(crate::inbox_mode::run_loop(relay.clone(), store, cfg, log.clone(), wake, shutdown.clone()));
-        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone(), work_dir.clone()));
+        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone(), work_dir.clone(), crate::headless_acct::Setup::ListenOnly));
         let key = crate::key_bind::spawn_publish(&relay, &work_dir);
         let code = wait_for_stop_or_update(&restart).await;
         say("asn-bridge：收到停止訊號，收尾中");
@@ -697,7 +693,7 @@ mod tests {
         assert_eq!(parse_args(&a(&["login"]), None).unwrap(), Cmd::Login(LoginOpts::default()));
         assert_eq!(
             parse_args(&a(&["login", "--url", "http://x/relay", "--home", "/h"]), None).unwrap(),
-            Cmd::Login(LoginOpts { url: Some("http://x/relay".into()), home: Some("/h".into()) })
+            Cmd::Login(LoginOpts { url: Some("http://x/relay".into()), home: Some("/h".into()), ..Default::default() })
         );
         assert!(parse_args(&a(&["login", "--url"]), None).is_err());
         assert!(parse_args(&a(&["login", "--bogus"]), None).is_err());

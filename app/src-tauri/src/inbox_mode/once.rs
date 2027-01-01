@@ -142,6 +142,6 @@ pub(super) async fn say_here(relay: &Arc<Relay>, install: &crate::self_update::I
 pub async fn receive(relay: Arc<Relay>, store: InboxStore, cfg: InboxCfg, log: Arc<BridgeLog>, install: crate::self_update::Install, work_dir: PathBuf, say: &(dyn Fn(&str) + Sync)) -> i32 {
     let lg = |m: &str| log.line(m);
     let (got, ()) = tokio::join!(run_once(&*relay, store, &cfg, &lg), say_here(&relay, &install, &log, &work_dir));
-    got.lines().iter().for_each(|line| say(line));
+    got.lines().iter().for_each(|line| say(&crate::cloud_node::login_words(&work_dir, line)));
     got.code()
 }

@@ -165,6 +165,21 @@ async fn 登記設備金鑰_login_把設備金鑰寫進工作資料夾後_仍判
     assert!(crate::bridge::read_settings_file(&work).allow_remote_launch);
 }
 
+#[tokio::test]
+async fn _9240_登成雲端夥伴之後第一次啟動_仍判為全新() {
+    use crate::key_bind::tests::{plain_keys, FakeApi};
+    let api = FakeApi::start();
+    api.on("device_code_start", 200, r#"{"user_code":"ABCD-2345","device_code":"DEV","expires_in":600,"interval":0}"#);
+    api.on("device_code_poll", 200, r#"{"status":"approved","id":"box1","key":"KEY_for_test","bell_topic":"b"}"#);
+    let t = tempfile::tempdir().unwrap();
+    let h = home_in(t.path());
+    crate::device_login::login_as(&reqwest::Client::new(), &api.url, &h.primary, Some(crate::cloud_claim::Ask { name: None, wait: true }), &|_| {}, &plain_keys()).await.unwrap();
+    let work = work_of(&h);
+    fs::write(h.primary.join(crate::cloud_claim::FILE), "{}").unwrap();
+    assert!(work.join(crate::cloud_node::FILE).is_file());
+    assert!(matches!(prepare_work_dir(&h, NODE, &work, NOW).unwrap(), Outcome::Fresh { .. }));
+}
+
 #[test]
 fn 登記設備金鑰_工作資料夾除了設備金鑰還有別的東西_仍算舊機器() {
     let t = tempfile::tempdir().unwrap();
