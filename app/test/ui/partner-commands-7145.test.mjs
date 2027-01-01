@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
-import { COMMANDS_REASK_MS, commandListOf, createPartnerCommands } from '../../ui/lib/partner/partner-commands.mjs'
+import { COMMANDS_NONE_REASK_MS, COMMANDS_REASK_MS, commandListOf, createPartnerCommands } from '../../ui/lib/partner/partner-commands.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
@@ -59,14 +59,20 @@ test('#7145 不是這一台、不是 Claude、外掛沒載入、群組、沒有�
   assert.deepEqual(s.asked, [])
 })
 
-test('#7145 沒有清單記 60 秒；讀不到不記，下次再問', async () => {
+test('#7145 沒有清單只記幾秒；讀不到不記，下次再問', async () => {
   const none = setup(async () => null)
   assert.equal(await none.commandsFor(mate()), null)
   assert.equal(none.commandsFor(mate()), null)
   assert.equal(none.asked.length, 1)
-  none.pass(COMMANDS_REASK_MS)
+  none.pass(COMMANDS_NONE_REASK_MS)
   await none.commandsFor(mate())
   assert.equal(none.asked.length, 2)
+
+  const cleared = setup(async n => (n === 1 ? null : LIST))
+  assert.equal(await cleared.commandsFor(mate()), null)
+  cleared.pass(COMMANDS_NONE_REASK_MS)
+  assert.deepEqual(await cleared.commandsFor(mate()), WANT, '剛清空、清單晚一點才寫好：不用等一分鐘')
+  assert.ok(COMMANDS_NONE_REASK_MS <= 5_000)
 
   const bad = setup(async n => { if (n === 1) throw new Error('壞了'); return LIST })
   await assert.rejects(bad.commandsFor(mate()), /壞了/)
