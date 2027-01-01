@@ -1,3 +1,4 @@
+use crate::cloud_claim::Ask;
 use crate::cloud_node::{env_hint, joined, keep_account, tell, FILE};
 use crate::device_login::{login, login_as};
 use crate::inbox_mode::report;
@@ -23,7 +24,7 @@ async fn _9240_登成雲端夥伴_申請時說是雲端和名字_核准後記下
     for (name, sent) in [(Some("小雲"), json!({ "kind": "cloud", "name": "小雲" })), (None, json!({ "kind": "cloud" }))] {
         let (a, d, said) = (api(), tempfile::tempdir().unwrap(), Mutex::new(String::new()));
         let hear = |m: &str| said.lock().unwrap().push_str(&format!("{m}\n"));
-        let id = login_as(&reqwest::Client::new(), &a.url, d.path(), Some(name), &hear, &plain_keys()).await.unwrap();
+        let id = login_as(&reqwest::Client::new(), &a.url, d.path(), Some(Ask { name, wait: true }), &hear, &plain_keys()).await.unwrap();
         assert_eq!(a.bodies("device_code_start")[0], sent);
         let work = crate::identity::work_dir(d.path(), &id);
         assert!(work.join(FILE).is_file());
@@ -39,7 +40,7 @@ async fn _9240_核准時掛的帳號會說出來_第一次收信就記進回報_
     let (a, d, said) = (api(), tempfile::tempdir().unwrap(), Mutex::new(String::new()));
     a.set("device_code_poll", 200, r#"{"status":"approved","id":"t1-cloud","key":"K","bell_topic":"b","account":{"vendor":"grok","email":"me@x.test"}}"#);
     let hear = |m: &str| said.lock().unwrap().push_str(&format!("{m}\n"));
-    let id = login_as(&reqwest::Client::new(), &a.url, d.path(), Some(None), &hear, &plain_keys()).await.unwrap();
+    let id = login_as(&reqwest::Client::new(), &a.url, d.path(), Some(Ask { name: None, wait: true }), &hear, &plain_keys()).await.unwrap();
     assert!(said.lock().unwrap().contains("grok 的 me@x.test"));
     let (work, inbox) = (crate::identity::work_dir(d.path(), &id), d.path().join("inbox"));
     keep_account(&work, &inbox);
@@ -55,10 +56,10 @@ async fn _9240_已經登入過又來_叫人跑收信那種_名字被退就說換
     let (a, d, said) = (api(), tempfile::tempdir().unwrap(), Mutex::new(String::new()));
     std::fs::write(d.path().join("node"), "t1-old").unwrap();
     let hear = |m: &str| said.lock().unwrap().push_str(&format!("{m}\n"));
-    login_as(&reqwest::Client::new(), &a.url, d.path(), Some(None), &hear, &plain_keys()).await.unwrap();
+    login_as(&reqwest::Client::new(), &a.url, d.path(), Some(Ask { name: None, wait: true }), &hear, &plain_keys()).await.unwrap();
     assert!(said.lock().unwrap().contains("直接執行 asn-bridge run --inbox。"), "{said:?}");
     a.set("device_code_start", 400, r#"{"error":"bad_request"}"#);
-    let refused = login_as(&reqwest::Client::new(), &a.url, d.path(), Some(Some("收發室")), &|_| {}, &plain_keys()).await.unwrap_err();
+    let refused = login_as(&reqwest::Client::new(), &a.url, d.path(), Some(Ask { name: Some("收發室"), wait: true }), &|_| {}, &plain_keys()).await.unwrap_err();
     assert!(refused.contains("換一個"), "{refused}");
 }
 

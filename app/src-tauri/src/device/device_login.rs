@@ -6,6 +6,7 @@
 use serde_json::{json, Value};
 use std::path::Path;
 use std::time::{Duration, Instant};
+use crate::cloud_claim::{self, Ask};
 
 /// start 的結果。裝置碼是輪詢用的憑證，Debug 不印
 #[derive(Clone, PartialEq, Eq)]
@@ -271,10 +272,17 @@ pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn
     login_as(client, url, dir, None, say, keys).await
 }
 
-pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Option<Option<&str>>, say: &dyn Fn(&str), keys: &Keys) -> Result<String, String> {
+pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Option<Ask<'_>>, say: &dyn Fn(&str), keys: &Keys) -> Result<String, String> {
     let pending = crate::device_id::generate_pending()?;
     let st = match cloud {
-        Some(name) => start_cloud(client, url, name).await?,
+        Some(ask) => match cloud_claim::kept(dir, url, ask.name, say) {
+            Some(st) => st,
+            None => {
+                let st = start_cloud(client, url, ask.name).await?;
+                cloud_claim::keep(dir, url, ask.name, &st);
+                st
+            }
+        },
         None => start_with_pub(client, url, Some(pending.public_b64())).await?,
     };
     let old = current_node(dir);
@@ -288,15 +296,29 @@ pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Op
     }
     let started = Instant::now();
     let deadline = Duration::from_secs(st.expires_in);
+    let once = cloud.is_some_and(|ask| !ask.wait);
+    let over = |text: String| {
+        if cloud.is_none() {
+            return text;
+        }
+        cloud_claim::forget(dir);
+        if text == error_text("expired") { cloud_claim::expired() } else { text }
+    };
     loop {
-        tokio::time::sleep(Duration::from_secs(st.interval)).await;
+        if !once {
+            tokio::time::sleep(Duration::from_secs(st.interval)).await;
+        }
         if started.elapsed() > deadline + Duration::from_secs(st.interval) {
-            return Err(error_text("expired"));
+            return Err(over(error_text("expired")));
         }
         match poll(client, url, &st.device_code).await {
+            Ok(Poll::Pending) if once => return Err(cloud_claim::waiting()),
             Ok(Poll::Pending) => {}
-            Ok(Poll::Expired) => return Err(error_text("expired")),
+            Ok(Poll::Expired) => return Err(over(error_text("expired"))),
             Ok(Poll::Approved { id, key, account, .. }) => {
+                if cloud.is_some() {
+                    cloud_claim::forget(dir);
+                }
                 if let Err(e) = save_key(dir, &id, &key) {
                     return Err(unsaved_key_text(&e, crate::relay::Relay::retire_unsaved_node(url, &id, &key).await));
                 }
@@ -313,8 +335,12 @@ pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Op
                 }
                 return Ok(id);
             }
-            Err(e) if e.contains("連不上") || e.contains("讀不到") => {}
-            Err(e) => return Err(e),
+            Err(e) if e.contains("連不上") || e.contains("讀不到") => {
+                if once {
+                    return Err(e);
+                }
+            }
+            Err(e) => return Err(over(e)),
         }
     }
 }

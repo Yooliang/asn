@@ -138,7 +138,7 @@ fn login(o: LoginOpts) -> i32 {
         }
     };
     crate::rt::block_on(async move {
-        let cloud = o.cloud.then_some(o.name.as_deref());
+        let cloud = o.cloud.then_some(crate::cloud_claim::Ask { name: o.name.as_deref(), wait: !o.no_wait });
         match crate::device_login::login_as(&client, &url, &dir, cloud, &say, &crate::device_login::Keys::real()).await {
             Ok(id) => {
                 match cloud {
@@ -146,6 +146,10 @@ fn login(o: LoginOpts) -> i32 {
                     Some(_) => crate::cloud_node::env_hint(home.as_deref(), given.as_deref()).iter().for_each(|line| say(line)),
                 }
                 0
+            }
+            Err(e) if e == crate::cloud_claim::waiting() => {
+                say(&e);
+                6
             }
             Err(e) => {
                 let e = if cloud.is_some() { e.replace("asn-bridge login", "asn-bridge login --cloud") } else { e };
