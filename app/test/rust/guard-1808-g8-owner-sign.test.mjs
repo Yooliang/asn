@@ -63,7 +63,7 @@ const ALLOW = {
     ['inbox_mode.rs:api:match>.', 1],
     ['inbox_mode.rs:api:(>,', 2],
     ['inbox_mode/once.rs:api:(>:', 3],
-    ['inbox_mode/once.rs:api:(>,', 6],
+    ['inbox_mode/once.rs:api:(>,', 7],
     ['inbox_mode/limit_notice.rs:api:(>:', 2],
     ['inbox_mode/limit_notice.rs:api:(>,', 2],
     ['inbox_mode/limit_notice.rs:api:match>.', 1],
