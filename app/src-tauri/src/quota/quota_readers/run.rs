@@ -12,7 +12,6 @@ pub async fn run_loop(home: PathBuf, user_home: PathBuf, free_bytes: impl Fn() -
     let mut seats = Seats::default();
     let mut seen = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
     loop {
-        // 設定頁動過：換了 key、重新打開都不用等退避。失敗原因也清掉，下一次讀取再算。
         let now_changes = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
         if now_changes != seen {
             seen = now_changes;

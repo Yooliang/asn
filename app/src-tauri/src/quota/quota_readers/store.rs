@@ -11,7 +11,6 @@ pub enum Failure {
 }
 
 impl Failure {
-    /// 給 log 看的文字（內容只有固定文字或狀態碼，不含對方回應）
     pub fn text(&self) -> String {
         match self {
             Failure::Auth => "登入失效，要重新登入".into(),
