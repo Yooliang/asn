@@ -77,6 +77,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
       const got = row.result?.effort, levels = { asked: effortLabel(input.effort), now: effortLabel(got) }
       if (!got) v.text = input.model ? t('partner.op_effort_left') : t('partner.op_effort_too_old')
       else if (got !== input.effort) v.text = input.model ? t('partner.op_effort_moved', levels) : t('partner.op_effort_only_moved', levels)
+      else if (row.result.effort_saved === false) v.text = row.result.saved === false ? t('partner.op_neither_saved') : t('partner.op_effort_not_saved')
       else if (!input.model) v.text = t('partner.op_effort_done')
     }
     if (op === 'close' && v.done && !REPORTED.includes(row?.status)) {
@@ -303,7 +304,7 @@ export function opDialogText(op, name, device = '', engine = 'claude', { elsewhe
     }
     if (engine === 'adopt') return {
       title: '接手', lead: `要讓 ASN 接手${where}「${name}」的對話嗎？會改到 ASN 終端接著同一段對話。`, ok: '接手', auto: false, ack: ADOPT_ACK,
-      points: ['ASN 會找出這個 grok 正在用的那一段對話，找不到或不只一段就不會接手，並告訴你原因', '會先關掉終端機那個 grok（終端機留著），確認結束後在 ASN 終端重開 grok，接回同一段對話', '它正在回覆、跑工具或等你回答時不會接手，原本的那個不會被動到。有時看不出它忙不忙，請先確認它閒著，不然這一輪會中斷', '接手後可以在 ASN 終端看畫面、送字，但它收不到別人寄的信', '背景跑的 grok 不能接手，原本的那個不會被動到', '如果沒接上，對話還在，結果會附上手動接回的指令'],
+      points: ['ASN 會找出這個 grok 正在用的那一段對話，找不到或不只一段就不會接手，並告訴你原因', '會先關掉終端機那個 grok（終端機留著），確認結束後在 ASN 終端重開 grok，接回同一段對話', '它正在回覆、跑工具或等你回答時不會接手，原本的那個不會被動到。有時看不出它忙不忙，請先確認它閒著，不然這一輪會中斷', '型號會跟著對話回來。啟動時指定「每次都問」或「先規劃」會帶過去，在裡面切換過的權限模式不會；其他啟動參數不帶，會告訴你少了幾個', '接手後可以在 ASN 終端看畫面、送字，但它收不到別人寄的信', '背景跑的 grok 不能接手，原本的那個不會被動到', '如果沒接上，對話還在，結果會附上手動接回的指令'],
     }
     return engine === 'acp' ? {
       title, lead: t('partner.handover_bg_ask', { name }), ok: '開始換手', auto: false,

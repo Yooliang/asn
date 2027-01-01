@@ -132,6 +132,22 @@ fn _9411_開不起來講得出原因_還沒開放_找不到人_自己() {
 }
 
 #[test]
+fn _9411_給的位址其實是主人_不給房間編號_講清楚要用_me_查人順便開也一樣() {
+    fn owner(_: &Value) -> Resp {
+        Resp::ok(json!({ "room": OWNER, "key": format!("p:{ME}"), "peer": { "key": "u:11111111-1111-1111-1111-111111111111", "name": "小明", "kind": "human" } }))
+    }
+    let b = server(owner);
+    let f = window(&b.url());
+    for given in ["Z", "Z/小明"] {
+        let (c, out, err) = go(&f.env, &["room", "open", given], "");
+        assert!(c == 3 && out.is_empty() && err.contains("你的主人本人") && err.contains("asn room open me") && !err.contains(OWNER), "{given} {c} {out} {err}");
+    }
+    assert_eq!(go(&f.env, &["room", "open", "me"], ""), (0, format!("{OWNER}\n"), String::new()));
+    let (c, out, _) = go(&f.env, &["who", "另一位", "--open-room"], "");
+    assert!(c == 0 && out.starts_with("C/另一位\t在線\t雲\n") && out.contains("房間沒有開") && out.contains("你的主人本人") && !out.contains(OWNER), "{c} {out}");
+}
+
+#[test]
 fn _9411_rooms_群組後面列一對一_只列我自己的() {
     let b = server(opened);
     let f = window(&b.url());
