@@ -619,11 +619,12 @@ mod tests {
             ("launch/codex_open/server.rs", "只起 codex"),
             ("launch/pi_setup.rs", "只找 pi"),
             ("launch/profiles.rs", "只寫設定，由 acp_agy.rs 起"),
+            ("launch/term/grok_resume.rs", "只起 grok"),
             ("launch/screen_reading/claude.rs", "只找 claude"),
             ("launch/term/facade.rs", "只回答開不開得了"),
             ("launch/term/helpers.rs", "只從設定拿指令，由 term/open.rs 起"),
             ("quota/quota_readers/run.rs", "交給 readers.rs 起"),
-            ("quota/quota_readers/settings.rs", "只回答 grok 有沒有"),
+            ("vendors/grok/grok_quota.rs", "只回答 grok 有沒有"),
         ];
         const ALSO: [&str; 1] = ["shell/login_phone/agent.rs"];
         let mut seen = vec![];

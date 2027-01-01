@@ -8,6 +8,10 @@
       "n": 2,
       "why": "同一行記錄，電腦版寫 ui.log、無畫面版寫自己的記錄檔"
     },
+    "bridge/command_list.rs": {
+      "n": 2,
+      "why": "輸入框打 / 的清單由這台的畫面來讀；無畫面版沒有輸入框"
+    },
     "bridge/core/roster_notice.rs": {
       "n": 1,
       "why": "給人看的一行：bridge.log 兩版都寫，ui.log 只有電腦版有"
@@ -131,6 +135,7 @@
     "live_partner": "本機畫面指令",
     "log_report": "設定頁的回報問題按鈕",
     "presence": "名單畫面顯示誰在線；無畫面版自己的在線回報走 headless.rs",
+    "quota_widget": "桌面額度小工具要畫的內容",
     "relaunch": "桌面程式重新啟動自己；無畫面版由系統服務重啟",
     "setup": "電腦版的啟動；每一項都登記在這份清單的 startup",
     "shot": "本機截圖",

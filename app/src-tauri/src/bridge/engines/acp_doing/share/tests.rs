@@ -33,3 +33,11 @@ fn 看的人_9256_同時最多十六位_最久沒續問的先讓() {
     take(&mut watches, &ask(18), start);
     assert_eq!((watches.len(), who(&watches)[0]), (16, "PHONE4"));
 }
+
+#[test]
+fn 送的步驟_9256_一次最多二十輪_多的讓舊的先走() {
+    let runs = |n: usize| (0..n).map(|i| json!({ "mail": format!("m{i}") })).collect::<Vec<_>>();
+    let sent = fitting(runs(23));
+    assert_eq!((sent.len(), sent[0]["mail"].as_str(), sent[19]["mail"].as_str()), (20, Some("m3"), Some("m22")), "後台一次只收二十輪，多了整包退回");
+    assert_eq!(fitting(runs(20)).len(), 20);
+}
