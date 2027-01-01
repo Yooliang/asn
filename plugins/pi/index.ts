@@ -62,7 +62,7 @@ export default function (pi: ExtensionAPI) {
     name: 'asn_send',
     label: 'ASN 寄信',
     description:
-      '寄信給 ASN 收發室的成員或群組。寄給成員（to）一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。room 給群組編號（不計時）或一對一房間編號 dm-…（一樣要說 expects_reply），與 to 二選一。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
+      '寄信給 ASN 的夥伴、本人或群組。room 給一對一房間編號 dm-…（信上有就照抄），一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。room 給群組編號時不用說。信上沒有房間編號時才用 to，與 room 二選一。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
     promptSnippet: '寄 ASN 收發室信件（成員或群組）',
     promptGuidelines: [
       '用 asn_send 寄 ASN 信，不要在 bash 裡自己組寄信命令；寄給 to 時 expects_reply 必填。',

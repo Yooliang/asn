@@ -19,5 +19,6 @@ test('#3186 手機的功能列指令走手機那套，不叫電腦才有的指�
   assert.equal(await sent('partnerOps', []), 'android_partner_ops')
   assert.equal(await sent('partnerArchive', {}), 'android_partner_archive')
   assert.equal(await sent('partnerUsageSince', {}), 'android_partner_usage_since')
+  assert.equal(await sent('partnerNote', 'p_0123456789abcdef0123'), 'android_partner_note')
   assert.deepEqual(await phoneBarApi.agentModels(), { models: null })
 })

@@ -90,7 +90,7 @@ impl Core {
             rules.clear();
         } else if runs_commands(said.engine) {
             rules.push(cli_rule(ledger, plugin));
-            rules.extend((!plugin).then(|| mail::send_how(None)));
+            rules.extend((!plugin).then(|| if self.relay.pairs_on() { mail::send_ways() } else { mail::send_how(None) }));
         }
         let note = note.map(|(given, text)| {
             rules.push(text);
