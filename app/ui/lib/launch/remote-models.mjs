@@ -72,6 +72,8 @@ function staleNote(ageS) {
   return `清單是 ${Math.floor(ageS / 3600)} 小時前讀到的，剛才重新讀取失敗`
 }
 
+const EFFORT_RE = /^[a-z]{1,16}$/
+
 function cleanModels(list) {
   const out = [], seen = new Set()
   let dropped = 0
@@ -113,7 +115,8 @@ export function modelState(source, vendorId, ctx = {}) {
   }
 
   if (status === 'ok') {
-    const { models, dropped } = cleanModels(entry.models)
+    const { models: clean, dropped } = cleanModels(entry.models)
+    const models = clean.map(m => (Array.isArray(entry.efforts?.[m.id]) ? { ...m, efforts: entry.efforts[m.id].filter(e => EFFORT_RE.test(e)) } : m))
     if (dropped) console.info('[型號清單]', vendorId, `有 ${dropped} 筆格式不正確，已略過`)
     if (!models.length) return unavailable(failNote('ok', label, where))
     const hint = entry.partial !== true ? '' : where === 'local' ? PARTIAL_LIST_NOTE : t('launch.model_list_partial')

@@ -244,7 +244,7 @@ const PANE_GONE: &str = "這個窗格已經不在了";
 pub(crate) const VIEW_IN_APP: &str = "在對話裡按「終端」看這位夥伴";
 const TRUNC_MARK: &str = "…（已截斷）";
 pub(super) const GROK_TRUST_MARK: &str = "Do you trust the contents of this directory";
-const PROMPT_TEXT_CHARS: usize = 500;
+const PROMPT_TEXT_CHARS: usize = crate::vendor_adapter::SHOWN_CHARS;
 const PROMPT_TEXT_LINES: usize = 40;
 const MAX_MENU_DOWN: u32 = 20;
 const MAX_ANSWER_KEYS: usize = 32;
@@ -501,6 +501,7 @@ pub struct TermService<R, F> {
     asn_name_of: AsnNameOf,
     session_pids: term_ident::SessionPids,
     login: Option<String>,
+    same_person: Vec<String>,
     owners: Mutex<owner::Kept>,
     only_own_since: Option<u64>,
     settled: Mutex<BTreeMap<u32, (u64, String)>>,

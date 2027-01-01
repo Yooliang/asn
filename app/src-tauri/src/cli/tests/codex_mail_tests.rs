@@ -2,6 +2,7 @@ use super::*;
 use crate::cli::codex_mail::{self, serve, Place};
 
 const CODEX_PID: u32 = 9501;
+const PAIR: &str = "dm-0123456789abcdef0123";
 const THREAD: &str = "01a2b5d4-c0c5-7192-893f-f8e5443265ff";
 const FIRST_LINES: &str = r#"{"jsonrpc":"2.0","id":0,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"codex-mcp-client","title":"Codex","version":"0.180.0"}}}
@@ -83,6 +84,38 @@ fn _7814_主動寄信給別的夥伴_要等回信() {
 }
 
 #[test]
+fn _9412_用房間編號寄_一對一帶要不要回信和回哪一封_群組不帶() {
+    let asked = "00000000-0000-4000-8000-000000000002";
+    let b = Fake::start(move |req: &Req, _: u16| match req.action().as_str() {
+        "room_post" => Resp::ok(json!({ "seq": 12, "id": asked })),
+        "room_read" => Resp::ok(json!({ "messages": [{ "seq": 2, "legacy_id": asked }], "last_seq": 2 })),
+        _ => Resp::json(404, json!({ "error": "not_found" })),
+    });
+    let s = seat(&b.url(), "codex");
+    for input in [
+        json!({ "room": PAIR, "body": "在嗎", "expects_reply": true }),
+        json!({ "room": PAIR, "body": "好了", "expects_reply": false, "reply_to": asked }),
+        json!({ "room": PAIR, "body": "好了", "expects_reply": false, "reply_to": "2" }),
+        json!({ "room": "asn-dev", "body": "大家好", "expects_reply": true }),
+    ] {
+        let (ok, said) = use_tool(&s, "send_mail", input.clone());
+        assert!(ok, "{input}：{said}");
+    }
+    let sent: Vec<Value> = b.of("room_post").iter().map(|r| no_cid(r.json())).collect();
+    let mail = |body: &str, expects: bool, to: Value| {
+        let mut m = json!({ "room": PAIR, "from_agent": "新寇", "body": body, "expects_reply": expects });
+        if !to.is_null() {
+            m["reply_to"] = to;
+        }
+        m
+    };
+    assert_eq!(sent, [mail("在嗎", true, Value::Null), mail("好了", false, json!(2)), mail("好了", false, json!(2)), json!({ "room": "asn-dev", "from_agent": "新寇", "body": "大家好" })]);
+    let tools = ask(&s, FIRST_LINES).remove(2);
+    let input = &tools["result"]["tools"][0]["inputSchema"];
+    assert!(input["properties"]["room"].is_object() && input["required"] == json!(["expects_reply"]), "{input}");
+}
+
+#[test]
 fn _7814_資料夾外面的檔案_沒寫的欄位_寄給別人的帳號_都不寄() {
     let b = backend(200);
     let s = seat(&b.url(), "codex");
@@ -98,6 +131,9 @@ fn _7814_資料夾外面的檔案_沒寫的欄位_寄給別人的帳號_都不�
         (json!({ "to": "w02/ASN", "files": [""], "expects_reply": false }), "找不到檔案"),
         (json!({ "to": "w02/ASN", "body": "hi" }), "expects_reply"),
         (json!({ "body": "hi", "expects_reply": false }), "收件人"),
+        (json!({ "to": "w02/ASN", "room": PAIR, "body": "hi", "expects_reply": false }), "只能填一個"),
+        (json!({ "room": PAIR, "body": "hi" }), "expects_reply"),
+        (json!({ "room": "asn-dev", "body": "hi", "files": ["out/a.csv"], "expects_reply": false }), "不能把檔案傳進群組"),
         (json!({ "to": "w02/ASN", "body": "-", "expects_reply": false }), "沒有寄出"),
         (json!({ "to": "u:0123456789ab", "body": "hi", "expects_reply": false }), "自己帳號底下"),
         (json!({ "to": "T/新寇", "body": "hi", "expects_reply": false }), "收件人就是你自己"),
@@ -164,4 +200,21 @@ fn _7814_查地址() {
     let (ok, said) = use_tool(&s, "find_partner", json!({ "name": "小乙" }));
     assert!(ok && said.starts_with("w02/小乙") && !said.contains("小丙"), "{said}");
     assert!(!use_tool(&s, "find_partner", json!({ "name": "--json" })).0);
+}
+
+#[test]
+fn _9412_查地址_列得出跟這扇視窗的房間_open_room_順便開好() {
+    let b = Fake::start(|req, _| match req.action().as_str() {
+        "list" => Resp::ok(json!({ "members": [{ "id": "w02", "name": "家用機", "agents": [{ "name": "小乙" }, { "name": "小丙" }] }, { "id": "T", "agents": [{ "name": "新寇", "partner_id": "p_aaaaaaaaaaaaaaaaaaaa" }] }] })),
+        "room_list" => Resp::ok(json!({ "dm_rooms": true, "rooms": [], "pairs": [{ "room": PAIR, "key": "p:p_aaaaaaaaaaaaaaaaaaaa", "peer": { "key": "n:w02/小乙", "name": "小乙" } }] })),
+        _ => Resp::ok(json!({ "room": "dm-bbbbbbbbbbbbbbbbbbbb" })),
+    });
+    let s = seat(&b.url(), "codex");
+    let (ok, said) = use_tool(&s, "find_partner", json!({ "name": "小", "open_room": false }));
+    assert!(ok && said.contains(&format!("w02/小乙\t在線\t家用機\t{PAIR}")) && b.of("pair_open").is_empty(), "{said}");
+    let (ok, said) = use_tool(&s, "find_partner", json!({ "name": "小丙", "open_room": true }));
+    assert!(ok && said == "w02/小丙\t在線\t家用機\tdm-bbbbbbbbbbbbbbbbbbbb", "{said}");
+    assert_eq!(b.of("pair_open")[0].json()["from_agent"], "新寇");
+    let (ok, said) = use_tool(&s, "find_partner", json!({ "name": "小丙", "open_room": "true" }));
+    assert!(!ok && said.contains("open_room") && b.of("pair_open").len() == 1, "{said}");
 }

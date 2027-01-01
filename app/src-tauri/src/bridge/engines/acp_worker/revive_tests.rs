@@ -333,3 +333,27 @@ async fn _9368_上一次還沒收尾就來信把它開起來_不會被標成不�
     let s = r.w.st.lock().unwrap();
     assert_eq!((s.health, s.health_reason.as_str(), s.start_error.as_str()), (Health::Ok, "", ""));
 }
+
+#[tokio::test]
+async fn _9455_上一次開成功的收尾晚到_不會把這一次的不可用蓋掉() {
+    let r = rig(false, false);
+    r.w.start();
+    assert!(wait(|| r.w.st.lock().unwrap().driver.is_some()).await);
+    r.fail.store(true, Ordering::SeqCst);
+    r.w.admin_restart().unwrap();
+    assert!(wait(|| !r.w.st.lock().unwrap().start_error.is_empty()).await, "這一次要起不來");
+    r.w.settle_start(None);
+    assert_eq!(r.w.st.lock().unwrap().health, Health::Unavailable);
+    assert!(r.w.down_reply().is_some(), "沒有在跑，寄給它的信要當場說");
+}
+
+#[tokio::test]
+async fn _9455_程式活著時_收尾照舊把不可用改回正常() {
+    let r = rig(false, false);
+    r.w.start();
+    assert!(wait(|| r.w.st.lock().unwrap().driver.is_some()).await);
+    r.w.set_health(Health::Unavailable, "上次起不來");
+    r.w.settle_start(None);
+    let s = r.w.st.lock().unwrap();
+    assert_eq!((s.health, s.health_reason.as_str()), (Health::Ok, ""));
+}

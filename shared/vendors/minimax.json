@@ -5,88 +5,108 @@
     "local": {
       "items": {
         "detect": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done"
         },
         "install": {
-          "status": "todo",
-          "why": "官方程式 MiniMax Code（mcode）用 npm 裝，一鍵安裝還沒寫"
+          "status": "partial",
+          "why": "寫好了，鈕先關著，等真的電腦裝過、更新過各一次；Node.js 22 要先換成 24",
+          "issues": [
+            9226
+          ]
         },
         "login": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "照 mcode 錄下來的回答測過，沒有用真的帳號試"
         },
         "phone-login": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "還沒寫",
+          "issues": [
+            9226
+          ]
         },
         "open": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "照 mcode 錄下來的回答測過，沒有用真的帳號試"
         },
         "open-remote": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "照 mcode 錄下來的回答測過，沒有用真的帳號試"
         },
         "pick-model": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "開新夥伴時還不能選",
+          "issues": [
+            9227
+          ]
         },
         "mail-in": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "照 mcode 錄下來的回答測過，沒有用真的帳號試"
         },
         "mail-out": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過；Mac 不行",
+          "issues": [
+            7791
+          ]
         },
         "room": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "file-in": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "file-out": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過；Mac 不行",
+          "issues": [
+            7791
+          ]
         },
         "call": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "slash": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "只收 /model、/new、/clear、/stop，其他的不送過去並說明。測試跑過，沒有真的叫它的程式試"
         },
         "rename": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "close": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過；忙的時候關不掉",
+          "issues": [
+            7962
+          ]
         },
         "resume": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "照 mcode 錄下來的回答測過，沒有用真的帳號試"
         },
         "come-back": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "switch-model": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "照 mcode 錄下來的回答測過，沒有用真的帳號試"
         },
         "effort": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "還沒寫",
+          "issues": [
+            9227
+          ]
         },
         "handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "auto-handover": {
           "status": "todo",
@@ -94,59 +114,79 @@
         },
         "adopt": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "還沒寫",
+          "issues": [
+            9237
+          ]
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "busy": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "waiting": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "走背景夥伴共用的那一份，還沒進主線",
+          "issues": [
+            6739
+          ]
         },
         "answer": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "用回信答，設成先問才會問"
         },
         "terminal": {
-          "status": "todo",
-          "why": "背景跑時沒有畫面；它有終端版，另開還沒寫"
+          "status": "partial",
+          "why": "背景跑時沒有畫面，另開終端版看得到但收不到信；在畫面上選終端的入口還沒有",
+          "issues": [
+            9259
+          ]
         },
         "info": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "subagents": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "還沒寫",
+          "issues": [
+            9229
+          ]
         },
         "stuck": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done"
         },
         "tokens": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "背景跑的有，從裝這一版起算；自己在終端開的沒有"
         },
         "quota": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "設定頁看得到額度，要另外貼一次金鑰；它自己的登入還沒接",
+          "issues": [
+            9228
+          ]
         },
         "limit-told": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "沒登入有講；額度用完還沒有自己的說法",
+          "issues": [
+            9228
+          ]
         },
         "accounts": {
           "status": "todo",
-          "why": "做得到，還沒寫（#9272）：官方程式可以用 --profile 放多個帳號；但對話跟著帳號分開放，照它的方式切，舊對話接不回來"
+          "why": "做得到，還沒寫：官方程式可以用 --profile 放多個帳號；但對話跟著帳號分開放，照它的方式切，舊對話接不回來",
+          "issues": [
+            9272
+          ]
         }
       }
     },

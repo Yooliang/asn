@@ -9,7 +9,7 @@ pub(super) struct Sample {
 }
 
 pub(super) fn resolve_command(profile: &str, config: &LaunchConfig) -> Result<String, String> {
-    let vendor = vendor_adapter::for_asn_terminal(profile).ok_or("終端只允許 agy 與 grok，不能指定其他指令")?;
+    let vendor = vendor_adapter::for_asn_terminal(profile).ok_or_else(|| crate::i18n::text("zh-Hant", "launch.term_not_offered", &[]))?;
     let key = vendor.launch_key();
     let prof = config.profiles.get(key).ok_or_else(|| format!("這台電腦的啟動設定裡沒有 {profile}"))?;
     if prof.disabled {

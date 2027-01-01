@@ -349,3 +349,21 @@ fn _9043_沒登入過節點就不篩() {
     assert_eq!(svc.partner_rows().len(), 4);
     assert!(svc.is_own_window(&Procs(vec![(71, Some(5))]), 71, None));
 }
+
+#[test]
+fn _9046_同一個人換了新節點_舊節點開的視窗還是他的_乙照樣看不到() {
+    let (rig, _) = mux_rig();
+    three_and_one(&rig);
+    let os = Procs(vec![(71, Some(5))]);
+    signed_in(&rig, Some("jia")).note_partners(&os, &[seen(71, None)]).unwrap();
+    let mut svc = only_own(&rig, "jia2", 0);
+    let mine = |svc: &FakeSvc| (svc.partner_rows().into_iter().map(|p| p.id).collect::<Vec<_>>(), svc.is_own_window(&os, 71, None), svc.is_own_window(&os, 0, Some("sid-1")));
+    assert_eq!(mine(&svc), (vec![], false, false), "不知道是同一個人");
+    svc.set_login_with(Some(("jia2".into(), vec!["jia2".into(), "jia".into()])));
+    assert_eq!(mine(&svc), (vec!["1".into(), "2".into(), "3".into()], true, true));
+    let mut fresh = only_own(&rig, "jia2", 0);
+    fresh.set_login_with(Some(("jia2".into(), vec!["jia2".into(), "jia".into()])));
+    assert!(fresh.is_own_window(&os, 71, None), "第一次問就要認得");
+    svc.set_login_with(Some(("yi".into(), vec!["yi".into()])));
+    assert_eq!(mine(&svc), (vec!["4".into()], false, false));
+}

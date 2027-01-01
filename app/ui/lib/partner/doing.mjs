@@ -10,36 +10,43 @@ const STEP_TEXT = Object.freeze({
     doing: file => (file ? t('doing.read_doing_file', { file }) : t('doing.read_doing')),
     done: file => (file ? t('doing.read_done_file', { file }) : t('doing.read_done')),
     failed: file => (file ? t('doing.read_failed_file', { file }) : t('doing.read_failed')),
+    was: file => (file ? t('doing.was_read_file', { file }) : t('doing.was_read')),
   },
   look: {
     doing: file => (file ? t('doing.look_doing_file', { file }) : t('doing.look_doing')),
     done: file => (file ? t('doing.look_done_file', { file }) : t('doing.look_done')),
     failed: file => (file ? t('doing.look_failed_file', { file }) : t('doing.look_failed')),
+    was: file => (file ? t('doing.was_look_file', { file }) : t('doing.was_look')),
   },
   edit: {
     doing: file => (file ? t('doing.edit_doing_file', { file }) : t('doing.edit_doing')),
     done: file => (file ? t('doing.edit_done_file', { file }) : t('doing.edit_done')),
     failed: file => (file ? t('doing.edit_failed_file', { file }) : t('doing.edit_failed')),
+    was: file => (file ? t('doing.was_edit_file', { file }) : t('doing.was_edit')),
   },
   drop: {
     doing: file => (file ? t('doing.drop_doing_file', { file }) : t('doing.drop_doing')),
     done: file => (file ? t('doing.drop_done_file', { file }) : t('doing.drop_done')),
     failed: file => (file ? t('doing.drop_failed_file', { file }) : t('doing.drop_failed')),
+    was: file => (file ? t('doing.was_drop_file', { file }) : t('doing.was_drop')),
   },
   run: {
     doing: () => t('doing.run_doing'),
     done: () => t('doing.run_done'),
     failed: () => t('doing.run_failed'),
+    was: () => t('doing.was_run'),
   },
   web: {
     doing: () => t('doing.web_doing'),
     done: () => t('doing.web_done'),
     failed: () => t('doing.web_failed'),
+    was: () => t('doing.was_web'),
   },
   tool: {
     doing: () => t('doing.tool_doing'),
     done: () => t('doing.tool_done'),
     failed: () => t('doing.tool_failed'),
+    was: () => t('doing.was_tool'),
   },
 })
 const MARKS = Object.freeze({ doing: () => t('doing.mark_doing'), done: () => t('doing.mark_done'), failed: () => t('doing.mark_failed') })
@@ -98,15 +105,16 @@ const quietText = ms => {
 export const stepText = step => STEP_TEXT[step.kind][step.how](step.file)
 export const markText = step => MARKS[step.how]()
 
-export function doingView(run, now) {
+export function doingView(run, now, cut = false) {
   const step = run.steps.findLast(s => s.how === 'doing') ?? run.steps.at(-1) ?? null
+  if (cut) return { head: step ? stepText({ ...step, how: 'was' }) : t('doing.was_thinking'), sub: t('doing.cut'), still: false, cut }
   const idle = Math.max(0, now - run.moved)
   const still = idle >= QUIET_MS
   const paused = step && step.how !== 'doing' && idle >= PAUSE_MS
   const head = !step ? t('doing.thinking') : paused ? t('doing.next') : stepText({ ...step, how: 'doing' })
   const time = still ? quietText(idle) : spanText(now - run.began)
-  if (!run.count) return { head, sub: still ? t('doing.still', { time }) : time, still }
-  return { head, sub: still ? t('doing.sub_still', { n: run.count, time }) : t('doing.sub', { n: run.count, time }), still }
+  if (!run.count) return { head, sub: still ? t('doing.still', { time }) : time, still, cut }
+  return { head, sub: still ? t('doing.sub_still', { n: run.count, time }) : t('doing.sub', { n: run.count, time }), still, cut }
 }
 
 export const tookText = run => t('doing.took', { count: run.count, time: spanText(run.took) })
