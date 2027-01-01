@@ -150,7 +150,7 @@ fn run_verified(def: &ToolDef) -> Result<String, String> {
     let found = super::detect::resolve_binary(&def.binary);
     match which {
         Installer::Claude => crate::agent_setup::claude_install::install_here(),
-        Installer::Codex => crate::agent_setup::codex_install::install_here(found.as_deref()),
+        Installer::Codex => crate::codex_install::install_here(found.as_deref()),
         Installer::Agy => crate::agent_setup::agy_install::install_here(found.as_deref()),
     }
 }
@@ -159,7 +159,7 @@ pub(super) fn updatable_here(def: &ToolDef) -> bool {
     let ours = |is: fn(&std::path::Path) -> bool| super::detect::resolve_binary(&def.binary).is_some_and(|p| is(&p));
     match installer_of(&def.id) {
         Some(Installer::Claude) => true,
-        Some(Installer::Codex) => ours(crate::agent_setup::codex_install::is_ours),
+        Some(Installer::Codex) => ours(crate::codex_install::is_ours),
         Some(Installer::Agy) => ours(crate::agent_setup::agy_install::is_ours),
         None => crate::agent_setup::npm_install::updatable(&def.id, super::detect::resolve_binary(&def.binary)),
     }

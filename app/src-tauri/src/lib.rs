@@ -188,6 +188,8 @@ mod cloud_invite;
 mod codex_accounts; #[path = "vendors/codex/codex_library.rs"] #[cfg(desktop)] mod codex_library;
 #[path = "vendors/codex/codex_quota.rs"] #[cfg(desktop)]
 mod codex_quota;
+#[path = "vendors/codex/codex_install.rs"] #[cfg(desktop)]
+pub(crate) mod codex_install;
 #[path = "vendors/gemini/gemini_quota.rs"] #[cfg(desktop)]
 mod gemini_quota;
 #[path = "vendors/deepseek/deepseek_balance.rs"] #[cfg(all(desktop, any(feature = "gui", test)))]

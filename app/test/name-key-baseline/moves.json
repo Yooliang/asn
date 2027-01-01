@@ -3184,6 +3184,12 @@
    "to": "app/src-tauri/src/bridge/engines/service.rs",
    "countOnly": true,
    "reason": "#9254 轉信引擎改成通用的自訂服務，檔案跟著改名，拿名字比對的寫法不變多"
+  },
+  {
+   "from": "app/src-tauri/src/agent_setup/codex_install.rs",
+   "to": "app/src-tauri/src/vendors/codex/codex_install.rs",
+   "countOnly": true,
+   "reason": "#9542 Codex 安裝程式搬進 vendors/codex，只搬位置，拿名字比對的寫法不變多"
   }
  ]
 }

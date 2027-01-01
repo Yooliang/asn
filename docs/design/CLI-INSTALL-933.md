@@ -114,7 +114,7 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
   - 「更新」先不做，畫面只顯示目前版本。
   - 雜湊三方一致；每個 exe／dll 都要 `OpenAI OpCo, LLC`，只有兩個寫死相對路徑的例外：`codex-path\rg.exe` 允許沒簽章、`vcruntime140.dll` 必須是 `Microsoft Windows`。例外寫成常數，有測試鎖住。
   - 不退回 GitHub；不跟任何轉址。
-- `agent_setup/codex_install.rs`：
+- `vendors/codex/codex_install.rs`：
   - 解 tar.gz，只收一般檔與資料夾，不收連結、絕對路徑、`..`，最多 200 項、600 MB。
   - 先解到暫存資料夾，全驗過才改名就位。
   - 腳本類檔案出現就整包不裝；`bin\codex.exe --version` 要看得到驗過的版本。
