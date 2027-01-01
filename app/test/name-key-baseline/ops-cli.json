@@ -23,12 +23,10 @@
   },
   "R3": {
    "app/src-tauri/src/bridge/engines/codex.rs": 4,
-   "app/src-tauri/src/bridge/engines/codex_state.rs": 3,
    "app/src-tauri/src/bridge/partner_ops/transcripts.rs": 1
   },
   "R4": {
    "app/src-tauri/src/bridge/engines/codex.rs": 3,
-   "app/src-tauri/src/bridge/engines/codex_state.rs": 7,
    "app/src-tauri/src/bridge/engines/partner_queue.rs": 1
   },
   "R5": {

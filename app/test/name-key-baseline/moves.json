@@ -3208,6 +3208,12 @@
    "to": "app/src-tauri/src/vendors/gemini/agy_quota.rs",
    "countOnly": true,
    "reason": "#9536 Gemini 讀額度搬進自己的資料夾，認額度群組名那一行只搬不改"
+  },
+  {
+   "from": "app/src-tauri/src/bridge/engines/codex_state.rs",
+   "to": "app/src-tauri/src/vendors/codex/codex_state.rs",
+   "countOnly": true,
+   "reason": "#9545 Codex 狀態程式搬進 vendors/codex，只搬位置，拿名字比對的寫法不變多"
   }
  ]
 }
