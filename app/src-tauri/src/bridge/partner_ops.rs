@@ -767,6 +767,7 @@ mod pi_handover;
 mod dispatch;
 mod mod_ops;
 mod pi_ops;
+#[path = "../vendors/pi/pi_slash.rs"]
 mod pi_slash;
 pub(crate) use self::mod_ops::ask_id;
 mod basic_ops;

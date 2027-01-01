@@ -69,7 +69,7 @@ fn _1918_對_pi_打斜線指令_切換模型_改名_停下_跟選單同一份() 
     let id = pi(&r, COMMAND_EXT, "idle");
     assert_eq!(typed(&r, &id, "/model"), (true, text("zh-Hant", "worker_slash.model_now", &[("model", "MiniMax-M3.1")])));
     *r.env.pi_reply.lock().unwrap() = Some(json!({ "ok": true, "model": "MiniMax-M3.1", "provider": "minimax" }));
-    assert_eq!(typed(&r, &id, "/model minimax/MiniMax-M3.1"), (true, text("zh-Hant", "partner.pi_switched", &[])));
+    assert_eq!(typed(&r, &id, "/model minimax/MiniMax-M3.1"), (true, text("zh-Hant", "partner.model_switched", &[])));
     let r = rig(Opt::default());
     let id = pi(&r, COMMAND_EXT, "idle");
     *r.env.pi_reply.lock().unwrap() = Some(json!({ "ok": true, "name": "小丁" }));
