@@ -257,6 +257,12 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
     Err(Fail::new(2, format!("拒絕：找不到呼叫者所屬的 Claude 視窗（只有在 Claude 視窗裡執行才能{what}）{why}\n除錯：用 {look} --whoami 看父行程鏈與 session 對照")))
 }
 
+pub(super) fn unattended_prefix(env: &Env) -> &'static str {
+    let ev = inspect(env);
+    let window = ev.via_chain.is_some() || ev.via_env.is_some() || ev.pi_stale.is_some() || ev.term_refused.is_some();
+    if !window && env.unattended_by(Some("1"), cfg!(windows)) { "ASN_CLI_UNATTENDED=1 " } else { "" }
+}
+
 pub struct Ident {
     pub node: String,
     pub base_url: String,

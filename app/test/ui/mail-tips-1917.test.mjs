@@ -98,12 +98,8 @@ test('#9005 要請擁有者決定時用選項框：跳得出選項框的每一�
   }
 })
 
-test('#9499 收件匣模式的夥伴：教他自己寄回去，每個參數都是 asn-cli send 收的', () => {
+test('#9499 收件匣模式的夥伴：教他自己寄回去，不提選項框和自動寄回', () => {
   const told = tipsText({ v: TIPS.v, at: '2026-12-27T12:15:00Z', vendor: 'auto', acts: [], status: [] }, { vendor: 'inbox' })
-  assert.ok(!told.includes('原樣寄回') && !told.includes('[ASN_ASK]'))
-  const reply = TIPS.fixed.vendors.inbox[0]
-  const flags = reply.match(/--[a-z-]+/g)
-  assert.deepEqual(flags, ['--to', '--reply-to', '--body', '--reply', '--no-reply'])
-  const send = read('app/src-tauri/src/cli/send.rs')
-  for (const f of flags) assert.ok(send.includes(`"${f}" => a.`), f)
+  assert.ok(told.includes('沒有人替你把回答寄回去') && told.includes('回信指令'))
+  for (const wrong of ['原樣寄回', '[ASN_ASK]', '選項框']) assert.ok(!told.includes(wrong), wrong)
 })

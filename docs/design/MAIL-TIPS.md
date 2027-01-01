@@ -54,7 +54,7 @@
 | `auto` | 最後的回答會自動寄回去的：Codex、背景的 Gemini、Grok、Muse Code、DeepSeek、MiniMax、內建通道 |
 | `cloud` | 用雲端代理範本接進來的，不分是哪一家 |
 | `muse` | 雲端的 Muse 外掛 |
-| `inbox` | 收件匣模式（`asn-bridge run --inbox`）的，用 `asn-cli inbox` 讀信、自己跑 `asn-cli send` 回。後台不知道，由 `asn-cli inbox` 換 |
+| `inbox` | 收件匣模式（`asn-bridge run --inbox`）的，用 `asn-cli inbox` 讀信、自己跑每一則附的回信指令回。後台不知道，由 `asn-cli inbox` 換 |
 
 - `auto` 不放「丟到背景」和「自己寄信」：它們那一輪最後的回答就是寄回去的信，丟到背景會寄回半成品。
 - 要請擁有者決定時用選項框，是大家共用的一條（#9005）；廠牌那一格只寫那一家怎麼跳。跳不出選項框的 `auto`、`cloud`、`muse`、`inbox` 用 `skip` 跳過；`auto` 在廠牌那一格寫怎麼在回答最後列選項，對話畫面把那一段變成按鈕（#9068，認法在 `app/ui/lib/partner/ask-choice.mjs`）。

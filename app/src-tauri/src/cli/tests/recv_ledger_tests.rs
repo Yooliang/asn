@@ -194,7 +194,7 @@ fn _9499_收件匣印出來的提示_叫他自己用指令回信_不說會自動
     recv(&f, &["--once"]);
     crate::inbox_mode::ensure_dir(&crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"))).unwrap();
     let (_, text, _) = go(&f.env, &["inbox"], "");
-    assert!(text.contains("第2封") && text.contains("自己跑 asn-cli send"), "{text}");
+    assert!(text.contains("第2封") && text.contains("沒有人替你把回答寄回去") && text.contains(&format!("--reply-to {} --no-reply", letter_id(2))), "{text}");
     assert!(!text.contains("原樣寄回") && !text.contains("[ASN_ASK]"), "{text}");
 }
 

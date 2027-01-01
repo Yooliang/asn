@@ -126,3 +126,37 @@ fn 啟用後能回報自己的狀態_代號從收件匣讀_沒啟用照舊拒絕
         assert_eq!(b.of("partner_status").last().unwrap().json(), json!({"partner_id": me, "text": text}));
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn _9499_收件匣印的回信指令_照抄進終端機就寄得出去_名字有空白也行_有視窗的不加前綴() {
+    let b = backend(200);
+    let mut f = headless(&b.url(), false, None);
+    let dir = crate::inbox_mode::inbox_dir(&f.rh());
+    crate::inbox_mode::ensure_dir(&dir).unwrap();
+    let letter = json!({ "id": uid(1), "trust": "member", "from_node": "PC1", "from_agent": "小明 二號", "to_agent": "T", "body": "在嗎", "created_at": "2026-10-24T00:00:00Z", "expects_reply": true });
+    let said = json!({ "id": uid(2), "room": "g1", "room_name": "對帳群", "seq": 9, "from": "PC1~甲", "from_node": "PC1", "from_agent": "甲", "relation": "mine_ai", "trust": "member", "body": "@T", "created_at": "2026-10-24T00:00:01Z" });
+    for m in [&letter, &said] {
+        crate::private_fs::append_line_durable(&dir.join(crate::inbox_mode::INBOX_FILE), &m.to_string()).unwrap();
+    }
+    let cmds = |f: &Fx| go(&f.env, &["inbox", "--json"], "").1.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["reply_cmd"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let printed = cmds(&f);
+    let (_, text, _) = go(&f.env, &["inbox"], "");
+    assert!(text.contains(&format!("（回信：{}）", printed[0])) && text.contains("ASN_CLI_UNATTENDED=1") && text.contains("send --room g1"), "{text}");
+    f.env.unattended = true;
+    for cmd in &printed {
+        assert!(cmd.starts_with("ASN_CLI_UNATTENDED=1 "), "{cmd}");
+        let typed = format!("set -- {}; printf '%s\\n' \"$@\"", cmd.split_once(" send ").unwrap().1);
+        let words = String::from_utf8(std::process::Command::new("sh").args(["-c", &typed]).output().unwrap().stdout).unwrap();
+        let args: Vec<&str> = std::iter::once("send").chain(words.lines()).collect();
+        let (c, _, err) = go(&f.env, &args, "");
+        assert_eq!(c, 0, "{cmd}\n{err}");
+    }
+    let sent = b.of("send")[0].json();
+    assert_eq!((&sent["to_node"], &sent["to_agent"], &sent["reply_to"], &sent["body"]), (&json!("PC1"), &json!("小明 二號"), &json!(uid(1)), &json!("內文")));
+    assert_eq!(b.of("room_post")[0].json()["body"], "內文");
+    let w = fx(&b.url(), Some("T-甲"));
+    crate::inbox_mode::ensure_dir(&crate::inbox_mode::inbox_dir(&w.rh())).unwrap();
+    crate::private_fs::append_line_durable(&crate::inbox_mode::inbox_dir(&w.rh()).join(crate::inbox_mode::INBOX_FILE), &letter.to_string()).unwrap();
+    assert!(!cmds(&w)[0].contains("ASN_CLI_UNATTENDED"));
+}
