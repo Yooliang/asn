@@ -1,7 +1,7 @@
-use super::{meta_limit, store_usage, usage_of_prompt, usage_of_update, AcpClient, AcpOpts, ContextRead};
+use super::{keep_effort, meta_limit, no_effort, store_usage, usage_of_prompt, usage_of_update, AcpClient, AcpOpts, ContextRead, Effort, SessionIdTable};
 use crate::bridge::engines::BoxFut;
 use serde_json::json;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 fn fake_client(dir: &tempfile::TempDir, usage: &str, log: crate::bridge::engines::rpc::Log) -> AcpClient {
     fake_client_env(dir, usage, &[], log)
@@ -197,7 +197,7 @@ async fn _6998_換思考強度不動用量的上限_換型號後照它送來的�
     assert_eq!((e.now.as_str(), e.levels), ("low", vec!["low".to_string()]), "它說自己改用哪一檔，就照它說的");
     c.set_model(&a, "c").await.unwrap();
     assert_eq!(c.effort(&a), None);
-    assert!(c.set_effort(&a, "low").await.is_err(), "這個型號沒有檔位");
+    assert_eq!(c.set_effort(&a, "low").await.unwrap_err().message, no_effort(), "這個型號沒有檔位，就不送出去");
     let b = c.new_session(&dir.path().display().to_string()).await.unwrap();
     assert!(!c.effort.lock().unwrap().contains_key(&a), "換新對話要清掉舊對話那一份");
     let _ = b;
@@ -225,4 +225,16 @@ async fn _6998_換型號後它什麼都沒說_檔位照開場那份清單換() {
     c.set_effort(&a, "low").await.unwrap();
     assert_eq!(now(), seen("low", &["low", "medium"]), "從沒有檔位的型號換過來也調得動");
     c.stop();
+}
+
+#[test]
+fn _6998_它說現在沒有思考強度這一項_就不留舊的那一檔_沒提到就照舊() {
+    let table: Mutex<SessionIdTable<Effort>> = Mutex::default();
+    let told = json!({ "configOptions": [{ "id": "reasoning_effort", "category": "thought_level", "currentValue": "low", "options": [{ "value": "low" }, { "value": "high" }] }] });
+    let now = || table.lock().unwrap().get("s").map(|e| e.now.clone());
+    keep_effort(&table, "s", &told);
+    keep_effort(&table, "s", &json!({}));
+    assert_eq!(now().as_deref(), Some("low"));
+    keep_effort(&table, "s", &json!({ "configOptions": [{ "id": "model", "category": "model", "options": [] }] }));
+    assert_eq!(now(), None);
 }
