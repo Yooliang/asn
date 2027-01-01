@@ -57,7 +57,7 @@ impl QuotaSource for MiniMaxQuota {
         show_with(s, failures, page, cfg!(windows), |email| vault::read(email).is_some());
     }
 
-    fn rows(&self, read: &HashMap<String, Vec<Value>>) -> Vec<Value> {
+    fn rows(&self, read: &HashMap<String, Vec<Value>>, _listed: &[String]) -> Vec<Value> {
         let mut emails: Vec<&String> = read.keys().collect();
         emails.sort();
         emails.into_iter().take(MAX_MINIMAX).map(|e| json!({ "vendor": ID, "email": e, "plan": "", "current": true, "windows": read[e] })).collect()

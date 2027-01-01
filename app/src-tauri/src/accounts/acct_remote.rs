@@ -44,6 +44,9 @@ mod quota_fail_tests;
 #[path = "acct_remote/rate_limit_tests.rs"]
 #[cfg(test)]
 mod rate_limit_tests;
+#[path = "acct_remote/report_same_tests.rs"]
+#[cfg(test)]
+mod report_same_tests;
 #[path = "acct_remote/codex_tests.rs"]
 #[cfg(test)]
 mod codex_tests;
