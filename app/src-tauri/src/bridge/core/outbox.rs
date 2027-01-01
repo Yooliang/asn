@@ -16,11 +16,15 @@ const OUTBOX_GIVE_UP_MS: u64 = 86_400_000;
 pub(super) const RETRY_GAPS_MS: [u64; 6] = [15_000, 60_000, 120_000, 300_000, 600_000, 1_800_000];
 const OUTBOX_BAD_RETRY_MS: u64 = 60_000;
 const OUTBOX_BAD_GIVE_UP_MS: u64 = 3_600_000;
-const REPLY_SEND_TIMEOUT: std::time::Duration = reply_send_timeout(cfg!(test));
+const REPLY_SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 const ATTACH_GONE_TRAILER: &str = "（附件已過期，沒有附上）";
 
-const fn reply_send_timeout(testing: bool) -> std::time::Duration {
-    if testing { std::time::Duration::from_millis(300) } else { std::time::Duration::from_secs(8) }
+struct SendWait(std::time::Duration);
+
+impl Default for SendWait {
+    fn default() -> Self {
+        SendWait(REPLY_SEND_TIMEOUT)
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -137,6 +141,7 @@ fn prune_bad_files(work_dir: &std::path::Path, keep: usize, remove: &dyn Fn(&std
 pub(super) struct Outbox {
     pub items: Vec<OutboxItem>,
     pub busy: MailIdSet,
+    send_wait: SendWait,
     file: PathBuf,
     tomb: MailIdMap<String>,
     tomb_left: Option<String>,
@@ -358,7 +363,7 @@ impl Core {
 
     async fn post_kept(&self, it: &OutboxItem) -> Result<Value, String> {
         let way = self.way_back(&it.reply_to, (&it.to_node, &it.to_agent), &it.from_agent).await;
-        self.post_letter(way, it.request_body(), Some(REPLY_SEND_TIMEOUT)).await
+        self.post_letter(way, it.request_body(), Some(self.outbox.send_wait.0)).await
     }
 
     pub(super) async fn send_reply(&mut self, from: &str, o: &Origin, body: &str, expects: Option<bool>) -> ReplyOutcome {
@@ -729,10 +734,13 @@ impl Core {
         }
     }
 
-    /// 測試用
     #[cfg(test)]
     pub(crate) fn outbox_ids(&self) -> Vec<String> {
         self.outbox.items.iter().map(|i| i.client_id.clone()).collect()
+    }
+    #[cfg(test)]
+    pub(crate) fn outbox_waits(&mut self, wait: std::time::Duration) {
+        self.outbox.send_wait = SendWait(wait);
     }
     #[cfg(test)]
     pub(crate) fn outbox_reply_tos(&self) -> Vec<String> {

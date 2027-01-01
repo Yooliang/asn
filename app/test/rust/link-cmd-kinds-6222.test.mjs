@@ -13,6 +13,7 @@ test('#6222 #6223 #6224 後台的指令、當場問登入狀態（#6956）與本
   assert.deepEqual(byBridge.sort(), ['launch', 'partner_op'])
   const run = fs.readFileSync(new URL('../../src-tauri/src/mailroom/link_run.rs', import.meta.url), 'utf8')
   const byPresence = /const PRESENCE_ASK: &str = "(\w+)"/.exec(run)[1]
-  assert.deepEqual([...known.map(([k]) => k), ...byBridge, byPresence].sort(), [...KINDS].sort())
+  const byDoing = /const DOING_ASK: &str = "(\w+)"/.exec(fs.readFileSync(new URL('../../src-tauri/src/mailroom/link_doing.rs', import.meta.url), 'utf8'))[1]
+  assert.deepEqual([...known.map(([k]) => k), ...byBridge, byPresence, byDoing].sort(), [...KINDS].sort())
   assert.equal(new Set(known.map(([, a]) => a)).size, known.length)
 })
