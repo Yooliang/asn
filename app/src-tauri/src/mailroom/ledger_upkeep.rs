@@ -2,6 +2,7 @@ use super::inbox_ledger::{count, ledger_cut, ledger_letter_phase, ledger_letter_
 use super::ledger_cloud::{each_room, files_by_room, missing_of, remove};
 use super::ledger_desk::is_person;
 use super::ledger_files::{failed, file_names, flat, lines_of, number, passed, read_rows, sync_dir, Access, Answer, Ledger, Room, Span, Writer};
+use super::ledger_hand::taken_later;
 use super::ledger_undone::told_file;
 use super::private_fs;
 use serde_json::{json, Map, Value};
@@ -96,7 +97,7 @@ pub(crate) fn ledger_sweep(w: &Writer, now: i64) -> Value {
         for member in room.partners() {
             let letters = room.letters(&member);
             let mut ended = Vec::new();
-            for (seq, letter) in letters.as_object().into_iter().flatten().filter(|(_, l)| ledger_letter_phase(&json!({"letter": l, "now": now}))["phase"] == "spent") {
+            for (seq, letter) in letters.as_object().into_iter().flatten().filter(|(_, l)| ledger_letter_phase(&json!({"letter": l, "now": now}))["phase"] == "spent" && !taken_later(l, now)) {
                 let event = json!({"v": LEDGER_VERSION, "e": "failed", "seq": seq.parse::<i64>().unwrap_or(0), "m": member, "at": now, "by": "sweep", "why": "spent", "final": true});
                 if ledger_letter_step(&json!({"letter": letter, "event": event}))["ok"] == true {
                     ended.push(event["seq"].clone());

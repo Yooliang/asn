@@ -2,11 +2,14 @@ import { SECURITY_SCOPE_TEXT } from './security.mjs'
 
 export const ADVANCED_KEY = 'advanced'
 
+const CLI_SUB = '命令列工具的安裝與登入'
+
 export const ADVANCED_VENDORS = Object.freeze([
   { key: 'claude', title: 'Claude', sub: '換帳號、交接、提示、外掛' },
-  { key: 'codex', title: 'Codex', sub: '命令列工具的安裝與登入' },
-  { key: 'gemini', title: 'Gemini', sub: '命令列工具的安裝與登入' },
-  { key: 'grok', title: 'Grok', sub: '命令列工具的安裝與登入' },
+  { key: 'codex', title: 'Codex', sub: CLI_SUB },
+  { key: 'gemini', title: 'Gemini', sub: CLI_SUB },
+  { key: 'grok', title: 'Grok', sub: CLI_SUB },
+  { key: 'minimax', title: 'MiniMax', sub: CLI_SUB },
   { key: 'pi', title: 'pi', sub: '與 ASN 互通' },
 ].map(v => Object.freeze(v)))
 
@@ -27,8 +30,8 @@ export const ADVANCED_TEXT = Object.freeze({
   phonePi: '請在各台電腦上設定。',
 })
 
-const CLI_NAMES = Object.freeze({ claude: 'Claude Code 命令列工具', codex: 'Codex 命令列工具', gemini: 'Gemini 命令列工具', grok: 'Grok 命令列工具', pi: 'pi 命令列工具' })
-export const advancedCliName = vendor => CLI_NAMES[vendor] ?? '命令列工具'
+const CLI_NAMES = Object.freeze({ claude: 'Claude Code ', codex: 'Codex ', gemini: 'Gemini ', grok: 'Grok ', minimax: 'MiniMax Code ', pi: 'pi ' })
+export const advancedCliName = vendor => `${CLI_NAMES[vendor] ?? ''}命令列工具`
 export const advancedToolHead = vendor => `${advancedCliName(vendor)}：安裝與登入`
 export const advancedVendor = vendor => ADVANCED_VENDORS.find(v => v.key === vendor) ?? null
 export const advancedKey = vendor => (advancedVendor(vendor) ? `${ADVANCED_KEY}:${vendor}` : ADVANCED_KEY)

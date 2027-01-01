@@ -35,6 +35,7 @@ pub enum BellAction {
     WakeTerm,
     WakeView,
     WakeFpShow,
+    WakeScreenRead,
     WakeAcctSwitch,
     WakeAcctReport,
 }
@@ -64,6 +65,7 @@ fn command_action(kind: &str) -> Option<BellAction> {
         "perm_req" => BellAction::WakePerm,
         "term_req" => BellAction::WakeTerm,
         "fp_show" => BellAction::WakeFpShow,
+        "screen_read" => BellAction::WakeScreenRead,
         "secret_req" => BellAction::WakeSecret,
         "acct_switch" => BellAction::WakeAcctSwitch,
         "acct_ask" => BellAction::WakeAcctReport,
@@ -595,6 +597,7 @@ pub(crate) mod tests {
         let sc = |k: &str| Ring::Bell(BellKind::Scoped(k.into()));
         assert_eq!(ring_actions(&sc("perm_req")), vec![WakePerm]);
         assert_eq!(ring_actions(&sc("term_req")), vec![WakeTerm]);
+        assert_eq!(ring_actions(&sc("screen_read")), vec![WakeScreenRead]);
         assert_eq!(ring_actions(&sc("fp_show")), vec![WakeFpShow], "手機要核對指紋：只叫醒指紋視窗的領取（#1863）");
         assert!(!ring_actions(&Ring::Bell(BellKind::Legacy)).contains(&WakeFpShow), "舊門鈴（每封信）不多打 fp_show_take");
         assert_eq!(bell_kind(&json!({"kind": "fp_show"})), BellKind::Scoped("fp_show".into()), "後台的門鈴只帶 kind");

@@ -4,6 +4,8 @@ import { CONNECT_FAILED } from '../notice/plain-errors.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
 import { acctCancelBody, acctListBody, acctStatusBody, acctSwitchBody, launchBody, launchCancelBody, launchersBody, partnerArchiveBody, partnerOpBody, partnerOpsBody, partnerUsageSinceBody, phoneLikeError } from './web-remote-ops.mjs'
 
+const partnerOf = partner => { if (!isPartnerId(partner)) throw bad(`夥伴編號格式不對：${partner}`); return partner }
+
 export const WEB_NAME_TEXT = Object.freeze({ readFailed: '讀不到帳號名稱，請稍後再試。', saveFailed: '名字沒有存成功，請稍後再試。' })
 export const WEB_READ_TEXT = Object.freeze({ otherAccountAuto: '這項設定暫時讀不到，請稍後再試' })
 
@@ -24,7 +26,8 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   relay_sent_status: { action: 'sent_status', body: ({ ids }) => ({ ids: idList(ids, STATUS_MAX) }) },
   relay_read_sync: { action: 'read_sync', body: readSyncBody },
   relay_avatar: { action: 'avatar', query: ({ node }) => ({ node: nodeOf(node) }) },
-  relay_partner_avatar: { action: 'partner_avatar', query: ({ partner }) => { if (!isPartnerId(partner)) throw bad(`夥伴編號格式不對：${partner}`); return { partner } } },
+  relay_partner_avatar: { action: 'partner_avatar', query: ({ partner }) => ({ partner: partnerOf(partner) }) },
+  partner_doing_watch: { action: 'doing_watch', body: ({ node, partnerId, fresh }) => ({ node: nodeOf(node), partner: partnerOf(partnerId), fresh: fresh === true }) },
   relay_rooms: { action: 'room_list' },
   relay_room_read: { action: 'room_read', query: roomReadQuery },
   relay_room_post: { action: 'room_post', body: roomPostBody },
@@ -67,7 +70,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'android_push_register',
   'android_push_unregister', 'android_term_req_decide', 'android_term_req_list', 'askpass_answer', 'askpass_info',
   'auth_account_security_set', 'auth_bind', 'auth_cancel', 'auth_locked', 'auth_notice_prefs_get',
-  'auth_notice_prefs_set', 'auth_other_account_auto_set', 'auth_take_over', 'auth_unlock', 'auth_web_idle_set', 'auto_resume_status', 'autostart_blocked',
+  'auth_notice_prefs_set', 'auth_other_account_auto_set', 'auth_unlock', 'auth_web_idle_set', 'auto_resume_status', 'autostart_blocked',
   'autostart_get', 'autostart_note', 'autostart_set', 'autostart_supported', 'bridge_fill_keyless', 'bridge_remove_keyless', 'bridge_retry_partner_sync', 'bridge_retry_roster',
   'bridge_retry_sys_alert', 'bridge_retry_term_fetch', 'bridge_set_auto_resume', 'bridge_set_compact_handoff',
   'bridge_set_screen_watch', 'bridge_set_status_nudge', 'bridge_set_term_server', 'bridge_set_unaddressed_to', 'bridge_status', 'bridge_takeover', 'capture_ui_ready',
