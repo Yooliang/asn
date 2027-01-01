@@ -106,7 +106,7 @@
 | 判斷結束／存活 | `term.rs:97`（`window_gone`）、`:65-67`（`EARLY_EXIT_WATCH`，早退偵測）、`launch/mux_watch.rs`、`launch/auto_resume.rs`；信件側 `bridge/engines/acp_worker.rs`（工作者存活）、`bridge/engines/pi.rs:43`（`parse_window`） | 各家「怎樣算結束」目前不是同一種訊號 |
 | 判斷登入失效 | Claude：`login_watch.rs`（讀對話紀錄，設計見 `docs/design/LOGIN-EXPIRED-ALERT.md`）、畫面 `ClaudeScreenKind::Login`（`claude_screen.rs:18`）、`bridge/core/quota.rs`、`launch/auto_resume.rs:77`（`fn login`）；ACP：`bridge/engines/acp_policy.rs:449`（`classify_failure`，字串比對）、`acp_worker.rs:709`（401 自動重開驅動） | 三個機制各管一塊 |
 | ACP 背景通道（Gemini＝agy、Grok） | `bridge/engines/acp_agy.rs`（`AgyDriver`，`agy_args:21`）、`acp.rs`、`acp_client.rs`、`acp_models.rs:73`（`parse_agy_models`）、`acp_policy.rs:75`（`category_of_agy_tool`） | 核心已有 `Driver`／`Guard` 兩個 trait（`acp_worker.rs:69,77`） |
-| Codex／pi 信件側引擎 | `bridge/engines/codex.rs`、`vendors/codex/codex_ops.rs`、`codex_state.rs`、`pi.rs`、`pi_control.rs`、`pi_adopt.rs`、`grok_adopt.rs` | 已實作核心的 `Engine` trait（`engines/mod.rs:68`） |
+| Codex／pi 信件側引擎 | `bridge/engines/codex.rs`、`vendors/codex/codex_ops.rs`、`vendors/codex/codex_state.rs`、`pi.rs`、`pi_control.rs`、`pi_adopt.rs`、`grok_adopt.rs` | 已實作核心的 `Engine` trait（`engines/mod.rs:68`） |
 | 遠端開窗允許規則 | `bridge/launcher.rs:70-77`（`remote_allowed`：視窗型只認 engine 為空／claude／pi；背景型只認 grok、gemini 的 acp） | 規則寫死廠商名 |
 | 換模型、視窗管理 | `launch/switch.rs`（`looks_like_claude:120`、`rewrite_args:195`）、`bridge/partner_ops.rs`（pi 走 `pi_control`，Codex 走 `codex_ops`）、`launch/console.rs:115-129`（依 engine 分三路） | |
 | 額度、帳號 | `acct_remote.rs`（字串次數 52）、`claude_quota.rs`、`claude_accounts.rs`、`codex_accounts.rs` | **這版計畫不動**：屬額度系統（0.2.13）而非廠商適配 |

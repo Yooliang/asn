@@ -19,6 +19,7 @@ pub mod codex;
 #[allow(dead_code)]
 #[path = "../../vendors/codex/codex_ops.rs"]
 pub mod codex_ops;
+#[path = "../../vendors/codex/codex_state.rs"]
 pub mod codex_state; pub mod codex_lock; pub mod codex_shared;
 #[path = "../../vendors/grok/grok_adopt.rs"]
 pub mod grok_adopt;
@@ -31,6 +32,7 @@ pub(crate) mod pi_fail;
 pub mod pi_hold;
 pub mod pi_letters;
 #[allow(dead_code)]
+#[path = "../../vendors/pi/pi_control.rs"]
 pub mod pi_control;
 #[allow(dead_code)]
 pub mod pi_adopt;
