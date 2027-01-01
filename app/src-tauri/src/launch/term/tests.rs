@@ -327,7 +327,7 @@ fn 非白名單拒絕且不啟動() {
     let rig = make(default_profiles(), vec![]);
     for name in ["claude", "gemini", "cmd", "Grok", ""] {
         let err = rig.svc.start(name, &rig.cwd, &rig.config).unwrap_err();
-        assert!(err.contains("只允許 agy 與 grok"), "{name}: {err}");
+        assert!(err.contains("不能開在 ASN 終端"), "{name}: {err}");
     }
     assert!(started_args(&rig.runner).is_empty(), "白名單被拿掉時，啟動設定裡的 claude 會被執行");
     let mut disabled = default_profiles();
@@ -800,7 +800,7 @@ fn agy_穩定停在輸入框仍是_unknown() {
     let st = rig.svc.status(&id).unwrap();
     assert_eq!(st.state, "unknown");
     assert_eq!(st.profile, "agy");
-    assert!(st.reason.contains("grok"), "{}", st.reason);
+    assert!(st.reason.contains("還沒有閒置規則"), "{}", st.reason);
     assert!(st.cursor_x.is_none() && st.cursor_y.is_none());
     assert!(!rig.runner.args().iter().any(|a| a.iter().any(|x| x == "get-text")), "agy 不讀畫面");
     assert!(rig.runner.inner.sleeps.borrow().is_empty(), "agy 不取樣");
