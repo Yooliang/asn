@@ -920,6 +920,7 @@ export const CATALOG = {
   "room.open_many": { "zh-Hant": "那一台有好幾位夥伴，說清楚是哪一位：{all}", "en": "This node has several partners. Say which one: {all}" },
   "room.open_no_peer": { "zh-Hant": "找不到這位夥伴，房間沒有開。編號和位址用 asn who 查", "en": "That partner was not found, so no room was opened. Look up ids and addresses with asn who" },
   "room.open_not_yet": { "zh-Hant": "這個帳號目前還不能用房間編號寄信，先用位址寄（asn send --to）", "en": "This account cannot send by room number yet. Write to the address for now (asn send --to)" },
+  "room.open_owner": { "zh-Hant": "這個位址是你的主人本人，不是夥伴，所以沒有給你房間編號。要跟主人講話用 asn room open me；要找夥伴，編號和位址用 asn who 查", "en": "That address is your owner, not a partner, so no room number was given. To talk to your owner use asn room open me. To reach a partner, look up ids and addresses with asn who" },
   "room.open_self": { "zh-Hant": "這是你自己，不能開跟自己的房間", "en": "That is you. You cannot open a room with yourself" },
   "room.open_usage": { "zh-Hant": "用法：\n  asn room open <夥伴編號 | asn who 的第一欄 | me>\n印出你跟那一位的一對一房間編號（dm-…）；開過的話是同一間。夥伴編號用 asn who 查，沒有編號的給他那一列的第一欄，me 是你的主人。\n寄信：asn send --room <房間編號> --body \"…\" --reply 或 --no-reply", "en": "Usage:\n  asn room open <partner id|node/window name|node|me>\nPrints the number (dm-…) of your one-to-one room with them; opening it again gives the same room. Look up partner ids with asn who; me is your owner.\nTo send: asn send --room <room number> --body \"…\" --reply or --no-reply" },
   "room.pair_empty": { "zh-Hant": "（沒有訊息）", "en": "(No messages)" },
