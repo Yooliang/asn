@@ -3,13 +3,13 @@ use crate::i18n;
 
 const LANG: &str = "zh-Hant";
 
-fn not_done(command: &str, why: &str) -> (bool, String) {
+pub(super) fn not_done(command: &str, why: &str) -> (bool, String) {
     (false, i18n::text(LANG, "codex_slash.not_run", &[("command", &format!("/{command}")), ("why", why)]))
 }
 
 impl PartnerOps {
     pub(crate) fn worker_takes_commands(&self, partner: &PartnerId) -> bool {
-        self.directory_entry(&partner.to_string()).is_ok_and(|(found, _)| found.engine.0 == ACP_ENGINE)
+        self.directory_entry(&partner.to_string()).is_ok_and(|(found, _)| [ACP_ENGINE, PI_ENGINE].contains(&found.engine.0.as_str()))
     }
 
     pub(crate) fn start_worker_command(self: &Arc<Self>, job: CommandJob) {
@@ -18,11 +18,14 @@ impl PartnerOps {
     }
 
     pub(super) fn worker_command(&self, job: &CommandJob) -> (bool, String) {
+        let pi = self.directory_entry(&job.partner.to_string()).is_ok_and(|(found, _)| found.engine.0 == PI_ENGINE);
         let op = match (job.command.as_str(), job.args.trim().is_empty()) {
             ("model", true) => return self.model_in_use(job),
             ("model", false) => "model",
             ("new" | "clear", true) => NEW_CHAT,
             ("stop", true) => INTERRUPT,
+            ("name", false) if pi => "rename",
+            _ if pi => return self.pi_command(job),
             (other, _) => return (false, i18n::text(LANG, "worker_slash.not_here", &[("command", other)])),
         };
         let r = self.worker_op(job, op);
@@ -41,7 +44,7 @@ impl PartnerOps {
     }
 
     fn worker_op(&self, job: &CommandJob, what: &str) -> OpResult {
-        let op = Op::parse(&json!({ "id": job.mail_id, "name": job.window, "op": what, "model": job.args.trim(), "partner_id": job.partner.to_string() }));
+        let op = Op::parse(&json!({ "id": job.mail_id, "name": job.window, "op": what, "model": job.args.trim(), "new_name": job.args.trim(), "partner_id": job.partner.to_string() }));
         let keys = [job.partner.to_string()];
         let first = self.claim(&keys);
         if !first && !self.close_allowed_during_handoff(what, &keys[0]) {

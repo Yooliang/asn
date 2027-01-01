@@ -226,13 +226,6 @@
       "chineseLinesAtInventory": 1
     },
     {
-      "prefix": "pi.rs",
-      "audience": "本單範圍外",
-      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
-      "note": "已各自成單（pi*）",
-      "chineseLinesAtInventory": 3
-    },
-    {
       "prefix": "pi_setup.rs",
       "audience": "本單範圍外",
       "destination": "不在 #6655 範圍，同類先登記免得守門漏",

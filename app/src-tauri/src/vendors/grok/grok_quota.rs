@@ -63,8 +63,8 @@ impl QuotaSource for GrokQuota {
         page["status"]["grok"] = json!(failures.get(ID));
     }
 
-    fn rows(&self, _read: &HashMap<String, Vec<Value>>) -> Vec<Value> {
-        vec![]
+    fn fills(&self, _row: &Value) -> bool {
+        true
     }
 }
 
