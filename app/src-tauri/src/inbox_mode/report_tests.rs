@@ -70,12 +70,17 @@ fn _9240_額度送給帳號頁_沒有數字也報是哪個帳號() {
         r.left(vec![report::Left { span: "weekly".into(), left_pct: 40, read_at: NOW, resets_at: Some(NOW + HOUR) }], NOW);
     })
     .unwrap();
+    assert!(account_rows_at(d.path()).is_empty(), "收件匣模式沒跑過，這份不算");
+    let _ = host_state::HostState::begin(&dir);
     assert_eq!(
         account_rows_at(d.path()),
         [json!({ "vendor": "muse", "email": "muse@n1.asn.local", "plan": "", "current": true, "windows": [{ "name": "weekly", "left_pct": 40, "read_at": "2027-01-01T00:00:00Z", "resets_at": "2027-01-01T01:00:00Z" }] })]
     );
     change(&dir, |r| r.quota.clear()).unwrap();
     assert_eq!(account_rows_at(d.path()), [json!({ "vendor": "muse", "email": "muse@n1.asn.local", "plan": "", "current": true })], "沒有數字也要說是哪個帳號，不然帳號卡上看不到這台");
+    let host = std::fs::File::options().write(true).open(dir.join(host_state::HOST_FILE)).unwrap();
+    host.set_modified(std::time::SystemTime::now() - Duration::from_secs(3601)).unwrap();
+    assert!(account_rows_at(d.path()).is_empty(), "改用視窗以後，不再掛著代理以前回報的帳號");
 }
 
 #[test]
