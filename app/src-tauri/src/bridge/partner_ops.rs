@@ -758,6 +758,7 @@ mod takeover_perm;
 #[cfg(feature = "gui")]
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
+#[path = "../vendors/codex/codex_handover.rs"]
 mod codex_handover;
 mod codex_window;
 #[path = "../vendors/codex/codex_manage.rs"]
