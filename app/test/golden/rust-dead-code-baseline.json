@@ -511,9 +511,6 @@
     "src/util/timeutil.rs": {
       "allow dead_code": 1
     },
-    "src/vendors/gemini/agy_install.rs": {
-      "allow dead_code": 1
-    },
     "src/view/headless_view.rs": {
       "allow dead_code": 1
     },
