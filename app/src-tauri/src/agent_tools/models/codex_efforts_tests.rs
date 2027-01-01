@@ -35,6 +35,13 @@ fn issue_6996_怪檔位丟掉_重複只留一個() {
 }
 
 #[test]
+fn issue_6996_檔位名最長十六個字_多一個就丟掉() {
+    let (fits, long) = ("a".repeat(16), "b".repeat(17));
+    let t = serde_json::json!({ "models": [{ "slug": "a", "visibility": "list", "supported_reasoning_levels": [{ "effort": long }, { "effort": fits }] }] }).to_string();
+    assert_eq!(VendorModels::from_text(Vendor::Codex, &t).efforts["a"], [fits]);
+}
+
+#[test]
 fn issue_6996_回報給別台的摘要帶著檔位_截掉的型號檔位也一起拿掉() {
     let r = VendorModels::from_text(Vendor::Codex, OFFICIAL);
     let sent = serde_json::to_value(limit_for_report(vec![r.clone()])).unwrap();

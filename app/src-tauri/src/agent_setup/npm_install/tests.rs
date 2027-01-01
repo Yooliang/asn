@@ -94,7 +94,7 @@ fn whole(fetch: &Npm, pc: &Pc) -> (Result<String, Fail>, Record) {
     let work = tempfile::tempdir().unwrap();
     let tool = Tool { label: "pi", binary: "pi", npm: of("pi").unwrap() };
     let out = with_record(&tool, |rec| install(&tool, fetch, pc, work.path(), rec));
-    assert_eq!(std::fs::read_dir(work.path()).unwrap().count(), 0, "沒裝成也不留下載的檔案");
+    assert_eq!(std::fs::read_dir(work.path().join("downloads")).map_or(0, Iterator::count), 0, "沒裝成也不留下載的檔案");
     out
 }
 
@@ -256,5 +256,9 @@ fn _1918_真的用_npm_裝() {
         let tool = Tool { label: t.tool, binary: t.tool, npm: t };
         let (r, rec) = with_record(&tool, |rec| install(&tool, &Curl, &here, work.path(), rec));
         println!("{r:?}\n{}", rec.line());
+        let exe = kept::unchanged(work.path(), t.tool).expect("剛裝好的那一份對得上");
+        if t.tool == "mcode" {
+            println!("{:?}", crate::agent_setup::device_login::minimax_for_real(&exe));
+        }
     }
 }
