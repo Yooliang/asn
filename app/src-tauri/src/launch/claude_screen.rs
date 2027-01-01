@@ -51,7 +51,7 @@ const MAX_FOOTER_LINES: usize = 3;
 const MAX_MORE_MARKS: usize = 2;
 const OPTION_LOOKUP_LINES: usize = 8;
 const MAX_OPTIONS: usize = 9;
-const MIN_RULE_CHARS: usize = 10;
+use super::screen_rule::is_rule;
 const STATUS_LINE_MARKS: [&str; 6] = ["bypass permissions on", "auto mode on", "manual mode on", "accept edits on", "plan mode on", "? for shortcuts"];
 const FOOTER_PREFIXES: [&str; 5] = ["Tab to amend", "Esc to cancel", "Enter to confirm", "Enter to select", "Enter to continue"];
 const PLAIN_PERMISSION: [&str; 2] = ["No", "Yes"];
@@ -260,12 +260,6 @@ fn is_agent_row(line: &str) -> bool {
     let t = line.trim_start();
     let mut c = t.chars();
     matches!(c.next(), Some('●' | '○')) && c.next() == Some(' ')
-}
-
-pub(crate) fn is_rule(line: &str) -> bool {
-    let is_line = |c: char| matches!(c, '─' | '╌' | '▔' | '▁');
-    let t = line.trim();
-    t.chars().next().is_some_and(is_line) && t.chars().last().is_some_and(is_line) && t.chars().filter(|c| is_line(*c)).count() >= MIN_RULE_CHARS
 }
 
 fn notice_above_input(lines: &[&str]) -> Option<ClaudeScreen> {
@@ -743,6 +737,7 @@ pub use self::login_code::{login_code_page, LoginCodePage};
 #[cfg(any(term_host, test))]
 pub(crate) use self::{login_code::{finishing_login, login_done}, phone::login_rejected};
 #[cfg(any(term_host, test))]
+#[path = "../vendors/claude/claude_login_mark.rs"]
 mod login_mark;
 #[cfg(any(term_host, test))]
 pub(crate) use self::login_mark::{login_mark, LoginMark};
