@@ -110,6 +110,20 @@ fn 保底掃描_四次都沒做完的記終局_只講一次() {
     assert_eq!(d.cursor(A)["acked_seq"], 2);
 }
 
+#[test]
+fn _8809_時間往回調_第四次還在做的那封_保底掃描先不收() {
+    let d = desk();
+    let w = d.writer();
+    d.with_letters(&w, 1);
+    let fast = T0 + 8 * 60 * MINUTE;
+    for i in 0..4 {
+        ok(d.claim(A, &format!("w{i}"), fast + i * 11 * MINUTE));
+    }
+    assert_eq!(ok(ledger_sweep(&w, T0 + 15 * MINUTE))["rooms"], json!({}));
+    d.done(A, "w3", &[1], T0 + 16 * MINUTE);
+    assert_eq!(d.cursor(A)["acked_seq"], 1);
+}
+
 #[cfg(unix)]
 #[test]
 fn 清除_鎖檔要是原來那一個_不能刪掉重建() {
