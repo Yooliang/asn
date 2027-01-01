@@ -21,7 +21,6 @@ const findR3 = code => unique(R3.flatMap(re => at(code, re)))
 
 const R4 = /\b(?:HashMap|BTreeMap|HashSet|BTreeSet)\s*(?:::)?\s*<\s*(?:\(\s*)?(?:std::string::)?String\b/g
 
-// ── R5：參數用字串收夥伴名字 ──
 const REF = "(?:&\\s*(?:'\\w+\\s+)?(?:mut\\s+)?)?"
 const TEXT = '(?:std::string::)?(?:str|String)\\b'
 const RUST_TEXT = [
