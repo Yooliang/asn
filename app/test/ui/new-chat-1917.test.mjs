@@ -12,7 +12,7 @@ const SURFACES = ['context', 'panel', 'more', 'phone']
 const row = (f, key, surface) => buildPartnerMenu(f, ctx, surface).find(i => String(i.key).replace(/^p:/, '') === key)
 const words = t => `${t.lead}${t.points.join('')}`
 
-test('#1917 背景的 Gemini、Grok 有「換班接手」也有「開新對話」，四個選單入口都一樣；別種夥伴不列開新對話', () => {
+test('#1917 背景的 Gemini、Grok 有「換班接手」也有「開新對話」，四個選單入口都一樣；pi 視窗也有，Claude 不列（#1918）', () => {
   for (const s of SURFACES) {
     for (const engine of ['gemini', 'grok']) {
       assert.match(row(F(engine), 'handover', s).label, /^換班接手/, `${engine} ${s}`)
@@ -20,7 +20,8 @@ test('#1917 背景的 Gemini、Grok 有「換班接手」也有「開新對話�
       assert.match(fresh.label, /^開新對話/)
       assert.equal(fresh.ok, true)
     }
-    for (const engine of ['claude', 'pi']) assert.equal(row(F(engine), 'new_chat', s), undefined, `${engine} ${s}`)
+    assert.equal(row(F('pi'), 'new_chat', s).ok, true, `pi ${s}`)
+    assert.equal(row(F('claude'), 'new_chat', s), undefined, `claude ${s}`)
   }
   assert.equal(menuItems(F('claude'), ctx).find(i => i.key === 'new_chat').reason, '這種夥伴還不能從這裡開新對話')
 })
