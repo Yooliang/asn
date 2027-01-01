@@ -473,6 +473,11 @@ impl LedgerRooms {
         }
     }
 
+    pub(crate) fn clock_back(&mut self, now: u64) {
+        self.sweep_at = self.sweep_at.min(now + SWEEP_MS);
+        self.trim_at = self.trim_at.min(now + TRIM_MS);
+    }
+
     pub(crate) fn sweep_due(&self, now: u64) -> bool {
         self.on && now >= self.sweep_at
     }

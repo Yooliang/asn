@@ -12,7 +12,7 @@ const ADDED = [
   "account_settings", "account_device_prefs", "account_chat_pins", "account_projects", "account_name", "tts", "tts_voices",
 ];
 const PAIR = ["pair_open", "room_delivered", "room_ack"];
-const NOTE = ["partner_note"];
+const NOTE = ["partner_note", "doing_watch"];
 const CARD_READS = ["group_card_empty_list", "group_card_find", "group_note_list"];
 const RESUME = ["resume"];
 const PIN = ["web_pin_set", "web_pin_open", "web_lock"];
