@@ -56,11 +56,18 @@ pub fn env_hint(home: Option<&str>, url: Option<&str>) -> Option<String> {
 }
 
 pub fn login_with_cloud(said: &str) -> String {
-    said.replace("asn-bridge login", "asn-bridge login --cloud")
+    said.replace("asn-bridge login --cloud", "asn-bridge login").replace("asn-bridge login", "asn-bridge login --cloud")
 }
 
 pub fn login_words(work_dir: &Path, said: &str) -> String {
     if work_dir.join(FILE).is_file() {
+        return login_with_cloud(said);
+    }
+    said.to_string()
+}
+
+pub fn relay_words(relay: &Relay, said: &str) -> String {
+    if relay.has_caps_source(FILE) {
         return login_with_cloud(said);
     }
     said.to_string()

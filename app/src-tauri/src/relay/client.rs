@@ -316,7 +316,7 @@ impl Relay {
     }
 
     pub fn has_caps_source(&self, owner: &str) -> bool {
-        self.caps_sources.lock().unwrap_or_else(|p| p.into_inner()).iter().any(|(name, _)| *name == owner)
+        self.caps_sources.lock().unwrap_or_else(|p| p.into_inner()).iter().any(|(o, _)| *o == owner)
     }
 
     pub fn set_caps_source(&self, owner: &'static str, source: CapsSource) {

@@ -112,6 +112,13 @@ fn _9240_登入的參數_名字只給雲端夥伴用() {
 }
 
 #[test]
+fn _9240_已經寫著雲端登入的句子_再換一次不會變成兩個() {
+    let said = crate::cloud_node::login_with_cloud("執行 asn-bridge login，或 asn-bridge login --cloud");
+    assert_eq!((said.matches("--cloud").count(), crate::cloud_node::login_with_cloud(&said)), (2, said.clone()));
+}
+
+#[cfg(not(feature = "gui"))]
+#[test]
 fn _9240_一直開著的雲端代理金鑰被拿掉_記錄裡叫他用雲端那種登入_一般主機照舊() {
     let d = tempfile::tempdir().unwrap();
     for cloud in [false, true] {

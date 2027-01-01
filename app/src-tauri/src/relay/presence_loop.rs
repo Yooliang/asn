@@ -91,7 +91,7 @@ pub const HEADLESS_NO_SETUP: &str = "這台是無視窗版，暫時不能從遠�
 /// 所以有請求就明確回報「不能」，手機那邊馬上看到白話原因。更新請求由 `self_update::Agent` 處理（#2863）
 pub async fn refuse_remote_requests(r: &Relay) {
     if r.take_setup_request().is_some() {
-        r.report_setup_result(false, HEADLESS_NO_SETUP, None).await;
+        r.report_setup_result(false, &crate::cloud_node::relay_words(r, HEADLESS_NO_SETUP), None).await;
     }
 }
 
@@ -555,5 +555,9 @@ mod tests {
         assert!(no_english(HEADLESS_NO_SETUP));
         drop(s);
         assert!(r.take_setup_request().is_none(), "請求已被取走，不重複回報");
+        r.set_caps_source(crate::cloud_node::FILE, std::sync::Arc::new(|| None));
+        *r.setup_requested.lock().unwrap() = Some(SetupAsk { by: "u".into(), kind: "claude".into(), device: None, mode: "install".into() });
+        refuse_remote_requests(&r).await;
+        assert!(seen.lock().unwrap()[1].contains("asn-bridge login --cloud 登入"));
     }
 }
