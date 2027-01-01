@@ -164,18 +164,11 @@
           "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
-          "status": "ready",
-          "why": "分支已寫好",
-          "issues": [
-            7762
-          ]
+          "status": "done"
         },
         "tokens": {
-          "status": "todo",
-          "why": "還沒寫",
-          "issues": [
-            9228
-          ]
+          "status": "done",
+          "why": "背景跑的有，從裝這一版起算；自己在終端開的沒有"
         },
         "quota": {
           "status": "partial",
