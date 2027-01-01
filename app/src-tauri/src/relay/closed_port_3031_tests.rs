@@ -50,21 +50,34 @@ fn 測試用的關閉埠_不在系統自動配埠的範圍_別的測試綁0號�
 
 #[test]
 fn 假後台不再先綁0號埠又放掉_一律改拿測試用的關閉埠() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("relay");
+    let let_go = regex::Regex::new(r#"bind\((?:"127\.0\.0\.1:0"|\("127\.0\.0\.1",0\))\)\.unwrap\(\)(?:\.local_addr\(\)\.unwrap\(\)\.port\(\)|;(?:let\w+=)?\w+\.local_addr\(\)\.unwrap\(\)\.port\(\)(?:\}|;drop\())"#).unwrap();
+    let squeezed = |src: &str| src.split_whitespace().collect::<String>();
+    for bad in [
+        r#"let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port(); go(port)"#,
+        r#"{ let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); l.local_addr().unwrap().port() }"#,
+        r#"let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); let port = l.local_addr().unwrap().port(); drop(l);"#,
+    ] {
+        assert!(let_go.is_match(&squeezed(bad)), "{bad}");
+    }
     let me = std::path::Path::new(file!()).file_name().unwrap().to_owned();
-    let mut seen = 0;
-    for e in std::fs::read_dir(&dir).unwrap() {
-        let path = e.unwrap().path();
-        if path.extension().is_none_or(|x| x != "rs") || path.file_name() == Some(me.as_os_str()) { continue; }
-        let src = std::fs::read_to_string(&path).unwrap().split_whitespace().collect::<String>();
-        seen += 1;
-        for host in [r#""127.0.0.1:0""#, r#"("127.0.0.1",0)"#] {
-            let bad = format!("bind({host}).unwrap().local_addr().unwrap().port()");
-            assert!(!src.contains(&bad), "{} 又用了「綁 0 號埠拿到號碼就放掉」：放掉之後別的測試可能拿到同一個埠，改用 closed_port()", path.display());
-            assert!(!only_for_its_number(&src, host), "{} 有一段綁了 0 號埠，只拿走號碼就放掉：改用 closed_port()", path.display());
+    let (mut dirs, mut seen) = (vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")], 0);
+    while let Some(dir) = dirs.pop() {
+        for e in std::fs::read_dir(&dir).unwrap() {
+            let path = e.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            if path.extension().is_none_or(|x| x != "rs") || path.file_name() == Some(me.as_os_str()) { continue; }
+            seen += 1;
+            let src = squeezed(&std::fs::read_to_string(&path).unwrap());
+            assert!(!let_go.is_match(&src), "{} 又用了「綁 0 號埠拿到號碼就放掉」：放掉之後別的測試可能拿到同一個埠，改用 closed_port()", path.display());
+            for host in [r#""127.0.0.1:0""#, r#"("127.0.0.1",0)"#] {
+                assert!(!only_for_its_number(&src, host), "{} 有一段綁了 0 號埠，只拿走號碼就放掉：改用 closed_port()", path.display());
+            }
         }
     }
-    assert!(seen >= 10, "relay 資料夾只讀到 {seen} 個檔，路徑可能錯了");
+    assert!(seen >= 500, "src 只讀到 {seen} 個檔，路徑可能錯了");
 }
 
 fn only_for_its_number(squeezed: &str, host: &str) -> bool {
