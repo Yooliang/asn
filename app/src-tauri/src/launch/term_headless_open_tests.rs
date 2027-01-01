@@ -222,7 +222,7 @@ mod headless {
     fn _2863_3c_關舊視窗前問得到開不開得了() {
         use crate::bridge::partner_ops::{OpsEnv, SystemOpsEnv};
         let relay = std::sync::Arc::new(crate::relay::Relay::new("http://127.0.0.1:9".into(), "k".into(), "T".into(), "T-ASN".into()));
-        let env = SystemOpsEnv { data_dir: std::env::temp_dir(), relay };
+        let env = SystemOpsEnv { data_dir: std::env::temp_dir(), relay, local_mail: Default::default() };
         assert_eq!(env.relaunch_blocked().as_deref(), Some(win_term::HEADLESS_NOT_READY), "服務沒啟動");
         let (rig, _paths) = rig();
         let _i = install(&rig);
@@ -235,7 +235,7 @@ mod headless {
     fn _2863_4_關舊視窗前真的把終端服務起一次() {
         use crate::bridge::partner_ops::{OpsEnv, SystemOpsEnv};
         let relay = std::sync::Arc::new(crate::relay::Relay::new("http://127.0.0.1:9".into(), "k".into(), "T".into(), "T-ASN".into()));
-        let env = SystemOpsEnv { data_dir: std::env::temp_dir(), relay };
+        let env = SystemOpsEnv { data_dir: std::env::temp_dir(), relay, local_mail: Default::default() };
         let d = tempfile::tempdir().unwrap();
         let blocker = d.path().join("not-a-dir");
         std::fs::write(&blocker, "x").unwrap();

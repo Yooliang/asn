@@ -132,3 +132,37 @@ async fn _9413_沒有內文_或開關關著_都說沒寄出去() {
     assert!(h.said().last().unwrap().contains("沒有寄出去"));
     assert_eq!((posts(&h).len(), old_ones(&h).len()), (0, 0));
 }
+
+#[tokio::test]
+async fn _9413_兩個房間都有同一個序號_寫哪個房間就回哪個房間的那一則() {
+    let other = "dm-00000000000000000009";
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    {
+        let mut st = h.fr.st.lock().unwrap();
+        let seats = st.dm.rooms[ROOM].seats.clone();
+        st.dm.rooms.insert(other.into(), DmRoom { seats, ..Default::default() });
+    }
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(7, letter(1, json!({})));
+    {
+        let mut st = h.fr.st.lock().unwrap();
+        let room = st.dm.rooms.get_mut(other).unwrap();
+        room.last = 7;
+        room.letters.push(letter(2, json!({ "seq": 7, "seat": HER })));
+    }
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    for room in [ROOM, other] {
+        say_in(&mut h, &format!("room={room} re=7 reply=no"), room).await;
+    }
+    let got: Vec<_> = posts(&h).iter().map(|p| (p["room"].clone(), p["body"].clone(), p["reply_to"].clone())).collect();
+    assert_eq!(got, [(json!(ROOM), json!(ROOM), json!(7)), (json!(other), json!(other), json!(7))]);
+}
+
+#[tokio::test]
+async fn _9413_直接寫房間的長信分幾則寄_只有最後一則要等回信() {
+    let mut h = waiting(1).await;
+    say_in(&mut h, &format!("room={ROOM} reply=yes"), &"很長的一句話。\n".repeat(5_000)).await;
+    let waits: Vec<_> = posts(&h).iter().map(|p| p["expects_reply"] == true).collect();
+    assert_eq!(waits, [false, false, true]);
+}

@@ -2,6 +2,7 @@ use super::*;
 use fake::{DmRoom, DmSeat};
 
 mod burst;
+mod clock_back_8809;
 pub(crate) mod fake;
 mod gaps;
 mod groups;

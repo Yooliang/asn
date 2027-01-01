@@ -75,6 +75,7 @@ export function createLinkCore(config = {}) {
       if ('err' in frame) out.err = frame.err
       return [out]
     }
+    if (frame.t === 'doing') return [{ t: 'doing', frame }]
     if (frame.t === 'bell') return [typeof frame.kind === 'string' && NEWS_KIND.test(frame.kind) ? { t: 'bell', kind: frame.kind } : { t: 'bell' }]
     if (frame.t === 'msg' || frame.t === 'cmd') {
       if (!Number.isInteger(frame.seq) || frame.seq < 1) return [{ t: 'bell' }]
@@ -218,6 +219,7 @@ export function makeLink({ transport, sink, store, clock, fallback, onFallback, 
       else if (action.t === 'close') transport.close()
       else if (action.t === 'send') transport.send(action.frame)
       else if (action.t === 'deliver') { try { sink(action.frame); store.save(action.seq) } catch (err) { failed.push({ seq: action.seq, err }) } }
+      else if (action.t === 'doing') sink(action.frame)
       else if (action.t === 'bell') sink(action.kind ? { t: 'bell', kind: action.kind } : { t: 'bell' })
       else if (action.t === 'fallback') { note(action); onFallback?.(action.reason) }
       else if (action.t === 'agreed') note(action)
