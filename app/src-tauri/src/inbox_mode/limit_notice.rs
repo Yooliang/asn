@@ -31,6 +31,10 @@ fn who(letter: &Value) -> (String, String) {
     (word("from_node"), word("from_agent"))
 }
 
+fn from_group(letter: &Value) -> bool {
+    letter.get("room_name").is_some()
+}
+
 fn asks_since(letter: &Value, since: u64) -> bool {
     let came = ["received_at", "created_at"].iter().find_map(|key| letter[*key].as_str().and_then(parse_ts_ms));
     letter["expects_reply"] == true && came.is_some_and(|ms| ms >= since as i64)
@@ -42,9 +46,9 @@ fn answered(dir: &Path, id: &str) -> bool {
 
 fn waiting(dir: &Path, ledger_home: &Path, since: u64, now: u64) -> Vec<Waiting> {
     let done = done_ids(dir);
-    let mailed = all_mails(dir).into_iter().filter(|m| !m["room"].is_string() && m["id"].as_str().is_some_and(|id| !done.contains(id) && !answered(dir, id)) && asks_since(m, since));
+    let mailed = all_mails(dir).into_iter().filter(|m| !from_group(m) && m["id"].as_str().is_some_and(|id| !done.contains(id) && !answered(dir, id)) && asks_since(m, since));
     let mailed = mailed.map(|m| Waiting { id: m["id"].as_str().unwrap_or_default().to_string(), from: who(&m), shelved: false });
-    let shelved = book::shelved(ledger_home, dir, now, false).letters.into_iter().filter(|l| !l.over && !l.record["room"].is_string() && asks_since(&l.record, since));
+    let shelved = book::shelved(ledger_home, dir, now, false).letters.into_iter().filter(|l| !l.over && !from_group(&l.record) && asks_since(&l.record, since));
     let shelved = shelved.map(|l| Waiting { from: who(&l.record), id: l.id, shelved: true });
     mailed.chain(shelved).collect()
 }
