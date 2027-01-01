@@ -365,7 +365,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
         i
     };
     let mut host = host_state::HostState::begin(&cfg.dir);
-    let (mut roster_t, mut tick) = (every(cfg.roster_ms), every(250));
+    let (mut roster_t, mut limit_t, mut tick) = (every(cfg.roster_ms), every(cfg.roster_ms), every(250));
     roster_t.tick().await;
     tick.tick().await;
     let (mut blocked, mut warned) = (None, false);
@@ -433,20 +433,18 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
             }
             _ = cfg.inflow.ops.notified() => ops!(),
             _ = tokio::time::sleep_until(rooms_at.into()), if slow => { room!("poll"); }
-            _ = roster_t.tick() => {
-                roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
-                limit_notice::tell(&*api, &cfg, &lg).await;
-                if cfg.ops.as_ref().is_some_and(|hands| hands.owed()) {
-                    ops!();
-                }
-            }
+            _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
             _ = marks.tick() => store.report_marks(&*api, &lg).await,
+            _ = limit_t.tick() => limit_notice::tell(&*api, &cfg, &lg).await,
             _ = tick.tick() => {
                 if mail_retry.due() {
                     mail!("retry");
                 }
                 if room_retry.due() {
                     room!("retry");
+                }
+                if cfg.ops.as_ref().is_some_and(|hands| hands.owed()) {
+                    ops!();
                 }
             }
             _ = shutdown.notified() => break,
@@ -457,7 +455,12 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
 pub fn spawn_bell(relay: Arc<Relay>, url: String, wake: Arc<Notify>, inflow: Arc<link::Inflow>, log: Arc<BridgeLog>) -> crate::rt::JoinHandle<()> {
     crate::rt::spawn(async move {
         let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| log.line(&format!("whoami failed: {e}"))).await;
-        crate::bell::run(url, topic, move |ring| inflow.bell(ring, &wake)).await;
+        crate::bell::run(url, topic, move |ring| {
+            inflow.bell(ring);
+            if crate::bell::bridge_pull(ring) != crate::bell::BridgePull::None {
+                wake.notify_one();
+            }
+        }).await;
     })
 }
 

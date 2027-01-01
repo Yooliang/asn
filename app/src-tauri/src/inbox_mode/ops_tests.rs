@@ -227,24 +227,20 @@ fn _9236_收得到才說自己會收_門鈴和即時連線都斷了又很久才�
     assert!(able());
     let inflow = armed(90_001);
     assert!(!able());
-    let wake = Notify::new();
-    inflow.bell(&crate::bell::Ring::Joined, &wake);
+    inflow.bell(&crate::bell::Ring::Joined);
     assert!(able());
     inflow.arrive(&crate::bell::Ring::Joined, &json!({}));
-    inflow.bell(&crate::bell::Ring::Down, &wake);
+    inflow.bell(&crate::bell::Ring::Down);
     assert!(able(), "還有即時連線");
     inflow.arrive(&crate::bell::Ring::Down, &json!({}));
     assert!(!able());
 }
 
 #[tokio::test]
-async fn _9236_門鈴響了_信和操作都去看() {
-    let (inflow, wake) = (link::Inflow::default(), Notify::new());
-    inflow.bell(&ring_all(), &wake);
-    for rung in [&wake, &inflow.ops] {
-        tokio::time::timeout(Duration::from_secs(1), rung.notified()).await.unwrap();
-    }
-    inflow.bell(&crate::bell::Ring::Bell(crate::bell::BellKind::Scoped("room".into())), &wake);
-    wake.notified().await;
+async fn _9236_門鈴響了_操作也去看() {
+    let inflow = link::Inflow::default();
+    inflow.bell(&ring_all());
+    tokio::time::timeout(Duration::from_secs(1), inflow.ops.notified()).await.unwrap();
+    inflow.bell(&crate::bell::Ring::Bell(crate::bell::BellKind::Scoped("room".into())));
     assert!(tokio::time::timeout(Duration::from_millis(50), inflow.ops.notified()).await.is_err(), "只有群組的門鈴不用多問一次");
 }

@@ -184,10 +184,7 @@ impl Inflow {
         }
     }
 
-    pub(super) fn bell(&self, ring: &Ring, wake: &tokio::sync::Notify) {
+    pub(super) fn bell(&self, ring: &Ring) {
         self.ring_ops(ring, &self.bell_up);
-        if bridge_pull(ring) != BridgePull::None {
-            wake.notify_one();
-        }
     }
 }
