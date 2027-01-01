@@ -39,6 +39,7 @@ pub mod rooms;
 pub mod room_seats;
 mod result_outbox;
 mod card_hint;
+pub(crate) mod local_mail;
 pub mod worker;
 
 #[cfg(test)]

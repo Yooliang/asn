@@ -59,6 +59,7 @@ export const makeRelayApi = (call = invoke) => ({
   readSync: body => call('relay_read_sync', { body }),
   avatar: node => call('relay_avatar', { node }),
   partnerAvatar: partner => call('relay_partner_avatar', { partner }),
+  doingWatch: req => call('partner_doing_watch', req),
   setAvatar: avatar => call('relay_set_avatar', { avatar }),
   sendAttachment: payload => call('relay_send_attachment', { payload }),
   rooms: () => call('relay_rooms'),
@@ -87,7 +88,7 @@ export const desktopExtras = {
   launch: body => invoke('relay_launch', { body }),
   launchers: ids => invoke('relay_launchers', { ids: ids ?? null }),
   launchCancel: id => invoke('relay_launch_cancel', { id }),
-  accountSwitch: (vendor, email) => invoke(vendor === 'grok' ? 'grok_account_switch' : 'claude_account_switch', { email }),
+  accountSwitch: (vendor, email) => invoke(vendor === 'grok' ? 'grok_account_switch' : vendor === 'codex' ? 'codex_account_switch' : 'claude_account_switch', { email }),
   cliDetect: () => invoke('ai_cli_detect'),
   cliStatus: force => invoke('ai_cli_status', { force: force === true }),
   cliInstall: toolId => invoke('ai_cli_install', { toolId }),
@@ -209,7 +210,6 @@ export const authApi = {
   setProjects: projects => invoke('auth_projects_set', { projects }),
   setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
   bind: opts => invoke('auth_bind', opts),
-  takeOver: () => invoke('auth_take_over'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
 }
 export const makeDeviceReplaceApi = (call = invoke) => ({
@@ -493,6 +493,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   current: () => call('claude_account_current'),
   grokList: () => call('grok_accounts_list'),
   codexCurrent: () => call('codex_account_current'),
+  codexList: () => call('codex_accounts_list'),
   modReport: () => call('claude_mod_report'),
   modInstall: () => call('claude_mod_check', { again: true }),
   loginFailed: () => call('claude_login_failed'),
@@ -502,6 +503,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   remove: email => call('claude_account_delete', { email }),
   undo: () => call('claude_account_undo'),
   grokSwitch: email => call('grok_account_switch', { email }),
+  codexSwitch: email => call('codex_account_switch', { email }),
   remoteReport: () => call('acct_remote_report'),
   remoteList: node => call(remoteList, { node }),
   remoteAsk: node => call(remoteList, { node, ask: true }),
@@ -656,7 +658,7 @@ export const mobilePushApi = makeMobilePushApi()
 
 export const makeMobileAccountApi = (call = invoke) => ({
   list: node => call('android_acct_list', { node }),
-  switchTo: (node, email, clientId) => call('android_acct_switch', { node, email, ...(clientId ? { clientId } : {}) }),
+  switchTo: (node, email, vendor = 'claude', clientId) => call('android_acct_switch', { node, email, vendor, ...(clientId ? { clientId } : {}) }),
   status: ids => call('android_acct_status', { ids }),
   cancel: id => call('android_acct_cancel', { id }),
   roster: () => call('android_acct_roster'),

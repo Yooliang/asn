@@ -8,6 +8,7 @@ button.asn-doing-top{cursor:pointer}
 .asn-doing-dots i:nth-child(3){animation-delay:.4s}
 @keyframes asn-doing-dot{0%,100%{opacity:1}50%{opacity:.3}}
 .asn-doing.is-still .asn-doing-dots i{background:currentColor;opacity:.4;animation:none}
+.asn-doing.is-cut .asn-doing-dots i{border:1px solid currentColor;background:none;opacity:.5;animation:none}
 .asn-doing-more{display:inline-flex;align-items:center;gap:var(--sp-1);font-size:var(--fs-1);opacity:.75;white-space:nowrap}
 .asn-doing-sub{grid-column:2/-1;font-size:var(--fs-1);opacity:.75;font-variant-numeric:tabular-nums}
 .asn-doing-arrow{display:block;flex:none}

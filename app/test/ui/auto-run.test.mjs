@@ -142,7 +142,7 @@ test('本機：pi 的狀態判斷（piVendorState）：沒查到不標；這版 
 })
 
 test('本機廠牌列：沒偵測到 CLI＝尚未安裝（反灰），偵測到就可選', () => {
-  const rows = MODEL_CATALOG.filter(m => !m.channelOnly).map(m => modelUiRow(m, m.id === 'claude' ? { binary_found: true } : undefined))
+  const rows = MODEL_CATALOG.filter(m => !m.channelOnly && !m.listedOnly).map(m => modelUiRow(m, m.id === 'claude' ? { binary_found: true } : undefined))
   const cards = vendorCards(rows)
   assert.deepEqual(cards.map(c => [c.id, c.badge.text, c.disabled]), [['claude', '終端畫面', false], ['codex', '尚未安裝', true], ['gemini', '尚未安裝', true], ['grok', '尚未安裝', true]])
 })
