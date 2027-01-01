@@ -84,6 +84,7 @@ export const desktopExtras = {
   partnerOps: ids => invoke('relay_partner_ops', { ids }),
   partnerArchive: body => invoke('relay_partner_archive', { body }),
   partnerUsageSince: body => invoke('relay_partner_usage_since', { body }),
+  partnerNote: partnerId => invoke('relay_partner_note', { partnerId }),
   authStatus: () => invoke('auth_status'),
   launch: body => invoke('relay_launch', { body }),
   launchers: ids => invoke('relay_launchers', { ids: ids ?? null }),
@@ -572,6 +573,7 @@ export const makeMobileOpsApi = (call = invoke) => ({
   partnerOps: ids => call('android_partner_ops', { ids }),
   partnerArchive: body => call('android_partner_archive', { body }),
   partnerUsageSince: body => call('android_partner_usage_since', { body }),
+  partnerNote: partnerId => call('android_partner_note', { partnerId }),
 })
 export const mobileOpsApi = makeMobileOpsApi()
 export const makeMobilePhotoApi = (call = invoke) => ({

@@ -3,7 +3,7 @@
 use super::*;
 use crate::launch::profiles::LaunchMode;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf}; mod handover_side_1917; mod logout_9045; mod codex_window_6996; mod grok_adopt_close_6512; use grok_adopt_close_6512::{adopt_run, grok_rig, GROK_SID};
+use std::path::{Path, PathBuf}; mod handover_side_1917; mod logout_9045; mod logout_codex_9173; mod codex_window_6996; mod grok_adopt_close_6512; use grok_adopt_close_6512::{adopt_run, grok_rig, GROK_SID};
 use std::io::{Read, Write};
 use std::sync::atomic::AtomicUsize; mod codex_manage_1917; mod codex_handover_1917; mod codex_takeover_4976; mod codex_compact_1917; mod codex_slash_1917;
 
@@ -32,7 +32,7 @@ struct FakeOs {
     own: u32,
     started: Mutex<HashMap<u32, u64>>,
     on_sleep: Mutex<Option<Box<dyn Fn() + Send>>>,
-    cwds: Mutex<HashMap<u32, String>>,
+    cwds: Mutex<HashMap<u32, String>>, talk_at: Mutex<Vec<(String, u32)>>,
     on_tty: Mutex<HashMap<u32, bool>>,
     immortal: Mutex<HashSet<u32>>,
     mux_sess: Mutex<HashMap<u32, String>>,
@@ -40,7 +40,7 @@ struct FakeOs {
     slept: std::sync::atomic::AtomicU64,
 }
 
-impl Os for FakeOs {
+impl Os for FakeOs { fn codex_window(&self, talk: &str) -> Option<u32> { self.talk_at.lock().unwrap().iter().find(|(t, _)| t == talk).map(|(_, pid)| *pid) }
     fn cmdline(&self, pid: u32) -> Option<String> {
         self.cmd.lock().unwrap().get(&pid).cloned()
     }
@@ -192,7 +192,7 @@ impl OpsEnv for FakeEnv {
         self.cfg.lock().unwrap().clone()
     }
     fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> { self.grok_term.ready() }
-    fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> { self.grok_term.open(cwd, session_id, titles) }
+    fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, mode: Option<&'static str>, titles: &[String]) -> Result<String, String> { self.grok_term.modes.lock().unwrap().push(mode); self.grok_term.open(cwd, session_id, titles) }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         self.told.lock().unwrap().push((to.to_string(), text.to_string()));
         *self.terminated_at_tell.lock().unwrap() = Some(self.os.terminated.lock().unwrap().len());
@@ -452,7 +452,7 @@ fn rig(o: Opt) -> Rig {
         own: 300,
         started: Mutex::new(HashMap::new()),
         on_sleep: Mutex::new(None),
-        cwds: Mutex::new(HashMap::new()),
+        talk_at: Default::default(), cwds: Mutex::new(HashMap::new()),
         on_tty: Mutex::new(HashMap::new()),
         immortal: Mutex::new(HashSet::new()),
         mux_sess: Mutex::new(HashMap::new()),
@@ -3345,7 +3345,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
 
 mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod acp_handover_1917; mod remote_effort_6995; mod pi_effort_6999; mod pi_info_1918; mod pi_stop_1918; mod own_windows_9043; mod now_id_8941; mod pi_handover; mod worker_slash_1918;
 
-
+mod acp_effort_6998;
 #[test]
 fn 讀狀態檔_半份和空檔算正在寫_沒檔和內容不對算沒有外掛() {
     let r = rig(Opt::default());

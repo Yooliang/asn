@@ -281,13 +281,14 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Op
     if blocked_until.is_some_and(|t| Instant::now() < t) {
         return;
     }
-    let (name, engine, sd, st, dir) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone(), cfg.dir.clone());
-    let (windows, registered, usage, unread) = tokio::task::spawn_blocking(move || {
+    let (name, engine, sd, st, dir, home) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone(), cfg.dir.clone(), cfg.ledger_home.clone());
+    let (windows, registered, usage, unread, hold) = tokio::task::spawn_blocking(move || {
         let alive = |p| crate::heartbeat::pid_alive(p) && crate::launch::live_process::real_is_claude(p);
         let all = roster::read_sessions_with(&sd, |p, _| alive(p), 0, "").unwrap_or_default();
         let now = now_ms();
         let (said, unread) = report::read(&dir).map_or_else(|e| (Default::default(), Some(e)), |r| (r, None));
-        (roster_windows(&name, &engine, &sd, &st, alive, now, presence::read(&dir, now), &said), crate::bridge::procscan::registered_pids(&all), said.usage_row(now), unread)
+        let hold = limit_notice::hold(&engine, &said, &dir, &home, now);
+        (roster_windows(&name, &engine, &sd, &st, alive, now, presence::read(&dir, now), &said), crate::bridge::procscan::registered_pids(&all), said.usage_row(now), unread, hold)
     })
     .await
     .unwrap_or_default();
@@ -307,8 +308,13 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Op
     if let Some(was) = own.name_before() {
         body["agents"][0]["renamed_from"] = json!(was);
     }
+    let hold = own.hold_due(hold);
+    for (key, value) in hold.as_ref().and_then(Value::as_object).into_iter().flatten() {
+        body[key] = value.clone();
+    }
     match api.call("roster", Some(body)).await {
         Ok(_) => {
+            own.hold_told(hold);
             own.name_told();
             if *warned {
                 log("roster ok again");
@@ -363,7 +369,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
         i
     };
     let mut host = host_state::HostState::begin(&cfg.dir);
-    let (mut roster_t, mut tick) = (every(cfg.roster_ms), every(250));
+    let (mut roster_t, mut limit_t, mut tick) = (every(cfg.roster_ms), every(cfg.roster_ms), every(250));
     roster_t.tick().await;
     tick.tick().await;
     let (mut blocked, mut warned) = (None, false);
@@ -371,6 +377,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
     let mut read = rooms::Read::load(&cfg.dir, &lg);
     store.keep_book(&cfg.ledger_home);
     let mut marks = every(MARKS_MS);
+    let mut told = limit_notice::Told::default();
     let (mut mail_retry, mut room_retry) = (Retry::default(), Retry::default());
     let (mut pulled, mut asked);
     macro_rules! mail {
@@ -397,6 +404,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
                 mail!($why);
                 room!($why);
             }
+            limit_notice::tell(&*api, &cfg, &mut told, &lg).await;
         };
     }
     roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
@@ -432,6 +440,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, mut cfg: I
             _ = tokio::time::sleep_until(rooms_at.into()), if slow => { room!("poll"); }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
             _ = marks.tick() => store.report_marks(&*api, &lg).await,
+            _ = limit_t.tick() => limit_notice::tell(&*api, &cfg, &mut told, &lg).await,
             _ = tick.tick() => {
                 if mail_retry.due() {
                     mail!("retry");
@@ -503,6 +512,8 @@ pub(crate) mod book;
 
 pub mod presence;
 
+mod limit_notice;
+
 pub mod ops;
 
 pub mod report;
@@ -513,6 +524,9 @@ pub mod once;
 
 #[cfg(test)]
 mod book_tests;
+
+#[cfg(test)]
+mod limit_notice_tests;
 
 #[cfg(test)]
 mod ops_tests;

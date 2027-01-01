@@ -70,6 +70,52 @@
             <!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. -->
         </activity>
 
+        <receiver
+            android:name=".QuotaBigWidget"
+            android:exported="false"
+            android:label="@string/qw_big_name"
+            android:process=":widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qw_big" />
+        </receiver>
+        <receiver
+            android:name=".QuotaStripWidget"
+            android:exported="false"
+            android:label="@string/qw_strip_name"
+            android:process=":widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qw_strip" />
+        </receiver>
+        <receiver
+            android:name=".QuotaSmallWidget"
+            android:exported="false"
+            android:label="@string/qw_small_name"
+            android:process=":widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qw_small" />
+        </receiver>
+        <activity
+            android:name=".QuotaPickActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:process=":widget"
+            android:theme="@style/QwPick">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".QuotaWidgetJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:process=":widget" />
+
         <service
             android:name=".AsnMessagingService"
             android:exported="false">

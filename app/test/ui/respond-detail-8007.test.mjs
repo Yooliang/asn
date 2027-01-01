@@ -30,7 +30,7 @@ test('#8007 自動回信模式的電腦：詳情、改名、關閉、換班都�
   }
 })
 
-test('#8007 選單最上面一行說明是自動回信模式（電腦右鍵、管理面板、手機都一樣），管理項目整組都灰（封存是本機名單的事，照舊）', () => {
+test('#8007 選單最上面一行說明是自動回信模式（電腦右鍵、管理面板、手機都一樣），管理項目整組都灰（封存、看固定提醒不必動到視窗，照舊）', () => {
   const ctx = ctxOf({ launch_closed_reason: RESPOND })
   for (const surface of ['context', 'panel', 'phone']) {
     const rows = buildPartnerMenu(friend, ctx, surface)
@@ -38,7 +38,7 @@ test('#8007 選單最上面一行說明是自動回信模式（電腦右鍵、�
     assert.equal(rows[0].ok, false, surface)
     const reason = surface === 'phone' ? briefWhy(rows[0].reason) : rows[0].reason
     assert.equal(reason, SHORT, surface)
-    assert.deepEqual(rows.filter(r => r.ok).map(r => r.key.replace('p:', '')), ['archive'], surface)
+    assert.deepEqual(rows.filter(r => r.ok).map(r => r.key.replace('p:', '')), ['note', 'archive'], surface)
   }
   assert.ok([...SHORT].length <= WHY_MAX)
 })
