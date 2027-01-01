@@ -631,11 +631,11 @@ fn 啟動清理_只刪別的行程留下的機密檔暫存檔() {
     std::fs::write(rh.path().join(&live), "keep").unwrap();
     std::fs::write(dd.path().join(&stale_login), "x").unwrap();
     std::fs::write(dd.path().join("settings.json.tmp"), "keep").unwrap();
-    assert_eq!(cleanup_leftover_tmp(rh.path(), dd.path()), 2);
+    assert_eq!(cleanup_leftover_tmp(&[rh.path(), dd.path()]), 2);
     assert_eq!(files(rh.path()), vec!["n1.key".to_string(), live.clone(), "other.txt.1.2.tmp".to_string()]);
     assert_eq!(files(dd.path()), vec!["settings.json.tmp"]);
-    assert_eq!(cleanup_leftover_tmp(rh.path(), rh.path()), 0);
-    assert_eq!(cleanup_leftover_tmp(&rh.path().join("none"), dd.path()), 0, "資料夾不存在不出錯");
+    assert_eq!(cleanup_leftover_tmp(&[rh.path(), rh.path()]), 0);
+    assert_eq!(cleanup_leftover_tmp(&[&rh.path().join("none"), dd.path()]), 0, "資料夾不存在不出錯");
 }
 
 #[test]
