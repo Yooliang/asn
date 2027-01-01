@@ -419,7 +419,10 @@ export const ActionBar = {
     watch(() => opDlg.open, on => { if (on) opHeld = props.dialogHolds?.partnerOp(() => { opDlg.open = false; return true }) ?? null; else { opHeld?.(); opHeld = null } })
     let modelHeld = null
     watch(() => modelPick.open, on => { if (on) modelHeld = props.dialogHolds?.modelPick(() => { if (modelPick.busy) return false; modelPick.open = false; return true }) ?? null; else { modelHeld?.(); modelHeld = null } })
+    let noteHeld = null
+    watch(noteOpen, on => { if (on) noteHeld = props.dialogHolds?.partnerNote(() => { noteOpen.value = false; return true }) ?? null; else { noteHeld?.(); noteHeld = null } })
     onBeforeUnmount(() => { takeoverHeld?.(); opHeld?.(); modelHeld?.() })
+    onBeforeUnmount(() => noteHeld?.())
     function openTakeover() {
       if (!slot.value.window.ok) { void takeover.refresh(); return }
       Object.assign(takeoverDlg, { open: true, busy: false, friendId: props.friend.id, partnerId: props.friend.partnerId, name: name.value })
@@ -599,7 +602,7 @@ export const ActionBar = {
   </template>
   <takeover-dialog v-if="takeoverDlg.open" :layout="layout" :api="api" :partner-id="takeoverDlg.partnerId" :name="takeoverDlg.name" @close="takeoverDlg.open = false" @busy="takeoverDlg.busy = $event" @done="onTakenOver"></takeover-dialog>
   <partner-op-dialog v-if="opDlg.open" :layout="layout" :friend="friend" :op="opDlg.item.key" :item="opDlg.item" :api="api" :self-node="selfNode" @close="opDlg.open = false" @run="onOpRun" @launch-new="onLaunchNew"></partner-op-dialog>
-  <asn-partner-note v-if="noteOpen" :friend="friend" :api="api" @close="noteOpen = false"></asn-partner-note>
+  <asn-partner-note v-if="noteOpen" :layout="layout" :friend="friend" :api="api" @close="noteOpen = false"></asn-partner-note>
   <teleport :to="opSlot" :disabled="!opSlot" v-if="!opLine"><partner-op-strip :runner="opRunner" :runs="opRun.runs" :only="friend && friend.id"></partner-op-strip></teleport>
   <ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="../../img/ab-group.svg" tip="邀請、加 AI、成員與設定" :items="groupAll" @pick="pickGroup"></ops-menu-button>
   <ops-menu-button v-if="(!isRoom && api) || opsAll.length" :items="opsAll" :disabled="!isRoom && !slot.manage.ok" :reason="slot.manage.reason" @pick="pickOps"></ops-menu-button>

@@ -801,7 +801,6 @@
   "partner.note_empty": "{name} 還沒有寫固定提醒。",
   "partner.note_failed": "這次沒有讀到，請再試一次。",
   "partner.note_label": "固定提醒",
-  "partner.note_loading": "正在讀取…",
   "partner.note_not_yet": "目前還看不到固定提醒，請晚點再試。",
   "partner.note_title": "{name} 的固定提醒",
   "partner.note_updated": "上次更新：{time}",

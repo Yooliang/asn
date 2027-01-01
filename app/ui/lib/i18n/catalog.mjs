@@ -809,7 +809,6 @@ export const CATALOG = {
   "partner.note_empty": { "zh-Hant": "{name} 還沒有寫固定提醒。", "en": "{name} hasn't written a standing note yet." },
   "partner.note_failed": { "zh-Hant": "這次沒有讀到，請再試一次。", "en": "Couldn't load the note. Try again." },
   "partner.note_label": { "zh-Hant": "固定提醒", "en": "Standing note" },
-  "partner.note_loading": { "zh-Hant": "正在讀取…", "en": "Loading…" },
   "partner.note_not_yet": { "zh-Hant": "目前還看不到固定提醒，請晚點再試。", "en": "Standing notes can't be shown yet. Try again later." },
   "partner.note_title": { "zh-Hant": "{name} 的固定提醒", "en": "{name}'s standing note" },
   "partner.note_updated": { "zh-Hant": "上次更新：{time}", "en": "Last updated: {time}" },

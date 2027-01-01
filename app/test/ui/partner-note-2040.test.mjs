@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { AsnPartnerNote } from '../../ui/parts/partner-note.mjs'
+import { ActionBar } from '../../ui/lib/chat/actionbar.mjs'
 import { noteMenuItems, noteTime, readPartnerNote } from '../../ui/lib/partner/partner-note.mjs'
 import { manageItems } from '../../ui/lib/partner/archive.mjs'
 import { buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'
@@ -111,12 +112,43 @@ test('#2040 讀取結果：名單上沒有這位、後台還沒更新、回的�
   assert.equal((await readPartnerNote({}, PID)).state, 'failed', '這個畫面沒有讀取的方法也講得出來')
 })
 
+test('#2040 對話標頭的選單點「固定提醒」：窄版是抽屜、電腦是跳出框，按返回收得掉，關掉或換人就放掉返回記錄', async () => {
+  for (const layout of ['stack', 'split']) {
+    const back = [], freed = []
+    const hold = name => fn => { back.push([name, fn]); return () => freed.push(name) }
+    const dialogHolds = { takeover: hold('takeover'), partnerOp: hold('partnerOp'), modelPick: hold('modelPick'), partnerNote: hold('partnerNote') }
+    const m = mountComponent(ActionBar, { friend: F(), selfNode: 'H', skin: 'aero', layout, dialogHolds, api: api({ partner_id: PID, note: '先講結論', note_at: AT }) })
+    const box = () => layout === 'stack' ? drawer(m) : popup(m)
+    const open = async () => {
+      await m.trigger(m.find('[data-slot="manage"]'), 'click'); await settle(m)
+      await m.trigger([...m.document.body.querySelectorAll('.ab-ops [role="menuitem"]')].find(b => b.textContent.includes('固定提醒')), 'click'); await settle(m)
+      assert.match(box().textContent, /先講結論/, layout)
+      assertNoEl(m.document.body, layout === 'stack' ? '.dlg-back' : '.m-ops.sheet', layout)
+    }
+    try {
+      await settle(m)
+      await open()
+      assert.deepEqual(back.map(b => b[0]), ['partnerNote'], layout)
+      assert.equal(back[0][1](), true); await settle(m)
+      assert.equal(box(), null, '按返回收得掉')
+      await open()
+      await press(m, box(), '關閉'); await settle(m)
+      assert.deepEqual([box(), freed.length], [null, 2], '按關閉也放掉返回記錄')
+      await open()
+    } finally { m.unmount() }
+    assert.deepEqual(freed, ['partnerNote', 'partnerNote', 'partnerNote'], '開著就離開也放掉')
+  }
+})
+
 test('#2040 接線：名單頁與聊天窗都把「固定提醒」接到這個框，窄版用抽屜、返回鍵收得掉', () => {
   const read = p => readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
   assert.match(read('pages/list/list.html'), /<asn-partner-note v-if="noteDlg\.open" [^>]*:layout="paneOnly \? 'stack' : 'split'"/)
   assert.match(read('pages/list/list.js'), /bindNarrowBoxBack\('partner-note', \{ state: noteDlg, hide: closeNoteDlg \}/)
   assert.match(read('pages/list/buddy-menu.mjs'), /it\.key === NOTE_KEY\) \{ Object\.assign\(noteDlg, \{ open: true, friend: f \}\); return \}/)
   assert.match(read('lib/chat/actionbar.mjs'), /op === NOTE_KEY\) \{ noteOpen\.value = true; return \}/)
-  assert.match(read('lib/chat/actionbar.mjs'), /<asn-partner-note v-if="noteOpen"/)
+  assert.match(read('lib/chat/actionbar.mjs'), /<asn-partner-note v-if="noteOpen" :layout="layout"/, '對話標頭打開的也跟著窄版用抽屜')
+  assert.match(read('lib/chat/actionbar.mjs'), /watch\(noteOpen, on => \{ if \(on\) noteHeld = props\.dialogHolds\?\.partnerNote\(\(\) => \{ noteOpen\.value = false; return true \}\)/, '對話標頭打開的也要登記返回鍵')
+  assert.match(read('lib/chat/actionbar.mjs'), /onBeforeUnmount\(\(\) => noteHeld\?\.\(\)\)/, '標頭卸載要釋放返回記錄')
+  assert.match(read('pages/list/narrow-claim-back.mjs'), /partnerNote: createBoxHold\('head-partner-note', sheetNav\)/, '標頭打開的要有自己的返回記錄，不跟名單層 partner-note 撞名')
   assert.match(read('lib/chat/actionbar.mjs'), /watch\(\(\) => props\.friend\?\.id, \(\) => \{[^\n]*noteOpen\.value = false;/, '聊天窗換到另一位就收掉，不留著上一位的內容')
 })

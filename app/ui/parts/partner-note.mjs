@@ -28,7 +28,7 @@ export const AsnPartnerNote = {
     return { t, name, view, load }
   },
   template: `<asn-dialog :layout="layout" show-title :title="t('partner.note_title', { name })" @close="$emit('close')">
-    <asn-status kind="busy" :text="t('partner.note_loading')" v-if="view.state === 'loading'"></asn-status>
+    <asn-status kind="busy" :text="t('slash.loading')" v-if="view.state === 'loading'"></asn-status>
     <asn-status kind="fail" :text="view.why" v-else-if="view.state === 'failed'"></asn-status>
     <template v-else-if="view.text">
       <p class="asn-lead keep-lines partner-note">{{ view.text }}</p>

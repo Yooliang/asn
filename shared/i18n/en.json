@@ -809,7 +809,6 @@
   "partner.note_empty": "{name} hasn't written a standing note yet.",
   "partner.note_failed": "Couldn't load the note. Try again.",
   "partner.note_label": "Standing note",
-  "partner.note_loading": "Loading…",
   "partner.note_not_yet": "Standing notes can't be shown yet. Try again later.",
   "partner.note_title": "{name}'s standing note",
   "partner.note_updated": "Last updated: {time}",
