@@ -1,0 +1,25 @@
+{
+  "reason": "#8930 安全性頁多一格「選項畫面智慧解讀」（開關和問號說明），下面的內容一起往下。停在安全性頁的探測截圖（list-launch-set 系列）跟著變。",
+  "scenarios": [
+    "list-set-security-aero",
+    "list-set-security-modern",
+    "list-set-security-line",
+    "m-set-security-aero",
+    "m-set-security-modern",
+    "m-set-security-line",
+    "list-set-narrow-security-aero",
+    "list-set-narrow-security-modern",
+    "list-set-narrow-security-line",
+    "list-launch-set",
+    "list-launch-set-line",
+    "list-launch-set-modern",
+    "list-launch-set-narrow",
+    "list-launch-set-line-narrow",
+    "list-launch-set-modern-narrow",
+    "list-launch-set-err",
+    "list-launch-set-modfail",
+    "list-launch-set-nomod",
+    "list-launch-set-out",
+    "list-launch-set-statusfail"
+  ]
+}

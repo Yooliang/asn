@@ -234,7 +234,10 @@ pub fn log_info(dir: &Path, text: &str) {
     let _ = append(dir, &[format!("{} info [ASN] {text}", crate::auth_notice::iso_secs(crate::heartbeat::now_ms() as i64))]);
 }
 
-/// 因更新憑證被拒絕而清掉登入時寫一行（detail 只有狀態碼與錯誤代碼）；資料夾是空的（截圖模式）不寫
+pub fn relay_logger(dir: PathBuf) -> std::sync::Arc<dyn Fn(&str) + Send + Sync> {
+    std::sync::Arc::new(move |line: &str| log_info(&dir, line.strip_prefix("[ASN] ").unwrap_or(line)))
+}
+
 pub fn signout_logger(dir: PathBuf) -> Box<dyn Fn(&str) + Send + Sync> {
     Box::new(move |detail| {
         if !dir.as_os_str().is_empty() {
@@ -344,10 +347,8 @@ pub fn settle_after_pid(pid: u32, first: std::time::Duration, extra: std::time::
     AfterPid::StillAlive
 }
 
-/// 開一個新的自己（參數照舊，再帶 `--after-pid <本程序>`），成功回 Ok；呼叫端接著結束本程式。
-/// 取代 tauri 的 `AppHandle::restart`（它讓新程序繼承本程序的 stderr）
 pub fn relaunch_self() -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = crate::appimage::app_file().map_err(|e| e.to_string())?;
     let old: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     relaunch_command(&exe, &relaunch_args(&old, std::process::id())).spawn().map(|_| ()).map_err(|e| e.to_string())
 }

@@ -1,3 +1,4 @@
+import { plainReported } from '../notice/plain-errors.mjs'
 import { POLL_MS as SETUP_POLL_MS, SETUP_TEXT, setupErrorText, setupLeadOf, setupStateOf, setupStep } from './mobile-setup.mjs'
 import { LOGIN_TEXT, POLL_MS as LOGIN_POLL_MS, VENDORS as LOGIN_VENDORS, fetchView, loginErrorText, requestView, secondsLeft } from './mobile-device-login.mjs'
 
@@ -75,7 +76,7 @@ export function createRemoteLogin({ api, reactive, openLink, setIntervalFn = set
       let s = null
       try { s = setupStateOf((await api.remoteStatus())?.nodes, node) } catch (e) { console.info('[ASN] 讀不到替別台登入的結果', String(e?.message ?? e)); return }
       if (g !== gen || st.node !== node || st.stage !== 'show') return
-      if (s && (s.state === 'done' || s.state === 'failed')) end(s.detail || (s.state === 'done' ? LOGIN_TEXT.doneOk : LOGIN_TEXT.failed), s.state === 'done')
+      if (s && (s.state === 'done' || s.state === 'failed')) end(plainReported(s.detail) || (s.state === 'done' ? LOGIN_TEXT.doneOk : LOGIN_TEXT.failed), s.state === 'done')
       return
     }
     if (st.stage !== 'waiting' || !rid) return

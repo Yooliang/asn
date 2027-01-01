@@ -44,11 +44,17 @@ export function asnLastByNode(members) {
   return out
 }
 
+export const markOnTask = (friends, members) => {
+  const nodes = new Set((Array.isArray(members) ? members : []).filter(m => isCloudAgentNode(m) && m.resident === false).map(m => m.id))
+  for (const f of friends) f.onTask = nodes.has(f.node)
+  return friends
+}
+
 export const cloudOnlineNodes = members => (Array.isArray(members) ? members : []).filter(m => typeof m?.id === 'string' && isCloudAgentNode(m) && m.online === true).map(m => m.id)
 
 export const isCloudAgentDevice = (node, friends, cloudOnline = []) => cloudOnline.includes(node) || (friends ?? []).some(f => f.node === node && f.cloudNode === true)
+export const isCloudWithoutLaunchItems = (node, friends, cloudOnline, launcher) => isCloudAgentDevice(node, friends, cloudOnline) && !(Array.isArray(launcher?.profiles) && launcher.profiles.length > 0)
 
-// 版本比大小：只比 x.y.z 三段數字（預發布字尾不比）；a 比 b 舊回 -1、相同 0、較新 1；格式不對回 0（不亂提示）
 export function compareVersion(a, b) {
   if (!VERSION.test(String(a)) || !VERSION.test(String(b))) return 0
   const n = v => v.split('-')[0].split('.').map(Number)

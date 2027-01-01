@@ -3,8 +3,7 @@ use super::*;
 use super::rooms_launch::{room, rmsg, set_rooms};
 use crate::bridge::forward_gate::{self, Verdict};
 
-/// 假 worker 把這個編號的訊息（原樣）呼叫 SendMessage 送給 actual，工具結果成功，然後這一輪結束
-async fn send_to(core: &mut Core, id: &str, actual: &str, tid: &str, now: u64) {
+pub(super) async fn send_to(core: &mut Core, id: &str, actual: &str, tid: &str, now: u64) {
     let (_, text) = core.fwd_probe(id).unwrap_or_else(|| panic!("橋沒有送過編號 {id}"));
     for l in ok_send_lines(tid, actual, &text) {
         core.on_worker_line(l, now).await;
@@ -20,7 +19,7 @@ fn notice_to_sender(h: &H) -> Vec<String> {
     h.fr.sent().iter().filter_map(|s| s["body"].as_str()).filter(|b| b.contains("可能已被讀取")).map(String::from).collect()
 }
 
-fn held_line(recipient: &str) -> WorkerLine {
+pub(super) fn held_line(recipient: &str) -> WorkerLine {
     WorkerLine::Line(json!({"type":"system","subtype":"informational","level":"warning","content":format!("Cross-session message held by the receiving session (recipient: @{recipient}). Claude in that session hasn't seen it.")}).to_string())
 }
 
@@ -294,7 +293,7 @@ fn quota_event() -> WorkerLine {
 
 #[tokio::test]
 async fn 第一行被改過_hook_擋_橋也不算佐證_信維持轉交中() {
-    let mut h = harness(&[("T-乙", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     h.fr.put(mail(1, json!({})));
     h.core.pull("test", T0).await;
     let (_, text) = h.core.fwd_probe(&uid(1)).unwrap();
@@ -308,6 +307,20 @@ async fn 第一行被改過_hook_擋_橋也不算佐證_信維持轉交中() {
     h.core.on_worker_line(res(""), T0 + 6).await;
     assert!(h.fr.acked().is_empty());
     assert_eq!(h.core.pending[0].state, State::Forwarding);
+}
+
+#[tokio::test]
+async fn _9005_新格式的標頭被改過也擋() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.fr.put(mail(1, json!({})));
+    h.core.pull("test", T0).await;
+    let (_, text) = h.core.fwd_probe(&uid(1)).unwrap();
+    let flight = forward_gate::read_inflight(h.work.path());
+    let ask = |message: &str| forward_gate::check(&json!({"tool_name": "SendMessage", "tool_input": {"to": "T-乙", "message": message}}), flight.as_ref()).0;
+    assert!(text.starts_with("[ASN_HEAD]\n") && !matches!(ask(&text), Verdict::Deny(_)), "{text}");
+    for altered in [text.replacen("信任等級：member", "信任等級：owner", 1), text.replacen("回信位址：W/", "回信位址：X/", 1)] {
+        assert!(matches!(ask(&altered), Verdict::Deny(ref r) if r.contains("抬頭")));
+    }
 }
 
 #[tokio::test]

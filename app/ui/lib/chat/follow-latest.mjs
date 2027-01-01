@@ -19,8 +19,8 @@ export function rowKeys(log) {
 function appended(next, prev) {
   const seen = new Set(prev.map(rowKey))
   let at = next.length
-  while (at > 0 && !seen.has(rowKey(next[at - 1]))) at--
-  return next.slice(at)
+  while (at > 0 && (next[at - 1].k === 'unsent' || !seen.has(rowKey(next[at - 1])))) at--
+  return next.slice(at).filter(m => !seen.has(rowKey(m)))
 }
 
 export const LATEST_CORRECTION_MAX_FRAMES = 30

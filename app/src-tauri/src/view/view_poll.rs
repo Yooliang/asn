@@ -61,8 +61,12 @@ pub fn from_bool(can: fn(&std::path::Path) -> bool) -> impl Fn(&std::path::Path)
 pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: std::path::PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: impl Fn(&std::path::Path) -> Result<(), String>) {
     let rt = tokio::runtime::Handle::current();
     let mut polls = relay.link.polls.watch();
+    let ctl_bell = view_stream::CtlBell::default();
+    let mut poll = crate::poll_pace::Poll::Command;
     loop {
-        let _ = view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake, &mut polls).await;
+        if view_wake::wait_next(std::mem::replace(&mut poll, crate::poll_pace::Poll::Command), std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake, &mut polls).await == view_wake::Woke::Bell {
+            ctl_bell.ring();
+        }
         let verdict = can_view(&data_dir);
         host.gate_result(&data_dir, &verdict);
         if verdict.is_err() {
@@ -76,6 +80,7 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
         let allow_mobile = !settings.mobile_view_off;
         let Ok(known) = host.load_known(&data_dir) else { continue };
         let Ok(v) = relay.api("term_view_pending", Some(serde_json::json!({}))).await else { continue };
+        poll = crate::link_asks::Ask::View.after(crate::link_asks::none_in(&v, "requests"));
         let Ok(key) = ({
             let (h, d) = (host.clone(), data_dir.clone());
             tokio::task::spawn_blocking(move || h.load_key(&d)).await.map_err(|e| e.to_string()).and_then(|r| r)
@@ -93,12 +98,23 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
             let row_scope = row.get("scope").and_then(Value::as_str).and_then(view_handshake::Scope::parse).unwrap_or(view_handshake::Scope::View);
             let row_tofu = row.get("from_node").and_then(Value::as_str).filter(|_| !peer_pub.is_empty()).map(|n| known.check(n, &peer_pub));
             let own_pub = key.public_b64();
+            let web = row.get("from_platform").and_then(Value::as_str) == Some("web");
             let hs = |tofu: Option<device_id::Tofu>, result: &str, reason: &str| {
-                host.log_line(&format!("{} info [ASN] {}", quota_core::iso_secs(auth::now_ms() as i64), view_log::line(view_log::Side::Target, &id, row_scope, &own_pub, &peer_pub, tofu, result, reason)));
+                let line = view_log::line(view_log::Side::Target, &id, row_scope, &own_pub, &peer_pub, tofu, result, reason);
+                host.log_line(&format!("{} info [ASN] {}", quota_core::iso_secs(auth::now_ms() as i64), if web { view_log::web_line(line) } else { line }));
             };
             let mut rej: &str = "rejected_other";
             let from_node = row.get("from_node").and_then(Value::as_str).unwrap_or("");
             let trial = if row.get("from_signed").and_then(Value::as_bool) == Some(true) { known.with_signed(from_node, &peer_pub, auth::now_ms()) } else { None };
+            if web && trial.is_none() {
+                let signed = row.get("from_signed").and_then(Value::as_bool) == Some(true);
+                let (code, reason) = if !allow_mobile { ("mobile_off", view_stream::MOBILE_OFF) } else if signed { ("web_declined", "rejected") } else { ("web_unsigned", "rejected") };
+                hs(row_tofu, "rejected", code);
+                if let Err(e) = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": reason }))).await {
+                    elog!("[ASN] 網頁來的看畫面請求拒絕了，但回報後台失敗：{e}");
+                }
+                continue;
+            }
             let trusted = trial.as_ref().unwrap_or(&known);
             let verified = match view_seen::check_unseen(&data_dir, &id, now_s) {
                 Err(e) => {
@@ -151,7 +167,9 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                 }
                 Ok(a) => {
                     let tofu_a = row_tofu.unwrap_or(a.tofu);
-                    let kept = if trial.is_some() {
+                    let kept = if web {
+                        true
+                    } else if trial.is_some() {
                         match device_id::live::trust_signed(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms()) {
                             Ok(out) => {
                                 if out == device_id::Accept::Added {
@@ -181,7 +199,7 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                         let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
                         continue;
                     }
-                    let who = host.who_label(trusted, &a.session.d_node, &a.from_name, &a.from_pub, tofu_a);
+                    let who = if web { crate::input_consent::web_bar_label(&a.from_name) } else { host.who_label(trusted, &a.session.d_node, &a.from_name, &a.from_pub, tofu_a) };
                     let mobile = a.mobile;
                     let view_stream::Accepted { session, t_eph, t_sig, key: session_key, .. } = a;
                     let (h, w) = (host.clone(), session.window.clone());
@@ -224,7 +242,7 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                         _ => None,
                     };
                     let partner_id = row.get("partner_id").and_then(Value::as_str).and_then(|s| s.parse::<partner::id::PartnerId>().ok());
-                    let mut port = host.make_port(PortArgs { id: id.clone(), who, window: session.window.clone(), partner_id, stop, out, input, mobile });
+                    let mut port = view_stream::BellPort { port: host.make_port(PortArgs { id: id.clone(), who, window: session.window.clone(), partner_id, stop, out, input, mobile }), ear: ctl_bell.ear() };
                     let relay2 = relay.clone();
                     let rt2 = rt.clone();
                     std::thread::spawn(move || {
@@ -243,7 +261,10 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
     }
 }
 
-/// 這些測試不掛 gui：`cargo test --no-default-features` 也會編進去、跑起來（輪詢主體以前在 gui 後面，無視窗橋用不到）
+#[cfg(test)]
+#[path = "view_asks_tests.rs"]
+mod asks_tests;
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -260,8 +281,18 @@ pub(crate) mod tests {
     pub(crate) struct FakeBackend {
         pub(crate) url: String,
         seen: Arc<Mutex<Vec<(String, String)>>>,
+        active: Arc<Mutex<Vec<Value>>>,
+        pending_reply: Arc<Mutex<Option<(&'static str, String)>>>,
+        extra: Arc<Mutex<Value>>,
+        broken: Arc<Mutex<Option<&'static str>>>,
     }
     impl FakeBackend {
+        pub(crate) fn break_down(&self, action: &'static str) {
+            *self.broken.lock().unwrap() = Some(action);
+        }
+        pub(crate) fn also_answer(&self, extra: Value) {
+            *self.extra.lock().unwrap() = extra;
+        }
         pub(crate) fn start(batches: Vec<Vec<Value>>) -> FakeBackend {
             Self::start_refusing(batches, None)
         }
@@ -276,6 +307,10 @@ pub(crate) mod tests {
             let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
             let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
             let (s2, q) = (seen.clone(), Arc::new(Mutex::new(VecDeque::from(batches))));
+            let (active, pending_reply): (Arc<Mutex<Vec<Value>>>, Arc<Mutex<Option<(&'static str, String)>>>) = Default::default();
+            let (a2, p2) = (active.clone(), pending_reply.clone());
+            let (extra, broken): (Arc<Mutex<Value>>, Arc<Mutex<Option<&'static str>>>) = Default::default();
+            let (e2, b2) = (extra.clone(), broken.clone());
             std::thread::spawn(move || {
                 for c in l.incoming() {
                     let Ok(mut c) = c else { break };
@@ -300,16 +335,27 @@ pub(crate) mod tests {
                     let action = text.split("action=").nth(1).and_then(|r| r.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next()).unwrap_or("").to_string();
                     let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
                     let reply = if action == answered {
-                        json!({ "requests": q.lock().unwrap().pop_front().unwrap_or_default(), "active": [] }).to_string()
+                        let mut reply = json!({ "requests": q.lock().unwrap().pop_front().unwrap_or_default(), "active": a2.lock().unwrap().clone() });
+                        for (k, v) in e2.lock().unwrap().as_object().into_iter().flatten() {
+                            reply[k] = v.clone();
+                        }
+                        reply.to_string()
                     } else {
                         r#"{"ok":true}"#.to_string()
                     };
-                    let (code, reply) = if refuse.is_some_and(|r| body.contains(r)) { ("400 Bad Request", r#"{"error":"bad_request"}"#.to_string()) } else { ("200 OK", reply) };
+                    let over = if action == "term_view_pending" { p2.lock().unwrap().clone() } else { None };
+                    let (code, reply) = if refuse.is_some_and(|r| body.contains(r)) { ("400 Bad Request", r#"{"error":"bad_request"}"#.to_string()) } else if *b2.lock().unwrap() == Some(action.as_str()) { ("500 Internal Server Error", r#"{"error":"internal"}"#.to_string()) } else { over.unwrap_or(("200 OK", reply)) };
                     s2.lock().unwrap().push((action, body));
                     let _ = write!(c, "HTTP/1.1 {code}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}", reply.len());
                 }
             });
-            FakeBackend { url, seen }
+            FakeBackend { url, seen, active, pending_reply, extra, broken }
+        }
+        pub(crate) fn set_active(&self, rows: Vec<Value>) {
+            *self.active.lock().unwrap() = rows;
+        }
+        pub(crate) fn set_pending_reply(&self, reply: Option<(&'static str, &str)>) {
+            *self.pending_reply.lock().unwrap() = reply.map(|(code, body)| (code, body.to_string()));
         }
         pub(crate) fn count(&self, action: &str) -> usize {
             self.seen.lock().unwrap().iter().filter(|(a, _)| a == action).count()
@@ -319,8 +365,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// 假的 port：認不得視窗，`run_t` 一開頭就結束並記一行（證明 run_t 真的被起了），沒有 Tauri
-    struct FakePort(Arc<Mutex<Vec<String>>>);
+    pub(crate) struct FakePort(Arc<Mutex<Vec<String>>>);
     impl view_stream::TPort for FakePort {
         fn window_ok(&mut self) -> bool {
             false
@@ -357,13 +402,10 @@ pub(crate) mod tests {
     }
 
     #[derive(Default)]
-    struct FakeHost {
-        /// 輪詢寫進 ui.log 的行
+    pub(crate) struct FakeHost {
         logs: Mutex<Vec<String>>,
-        /// run_t 透過 port 記的行
         port_logs: Arc<Mutex<Vec<String>>>,
         ports: Mutex<Vec<(String, String)>>,
-        /// 每次組 port 時收到的 `PortArgs.mobile`（#2862 補測）
         port_mobile: Mutex<Vec<bool>>,
     }
     impl ViewPollHost for FakeHost {
@@ -418,14 +460,14 @@ pub(crate) mod tests {
 
     fn start_on(backend: FakeBackend, can_view: fn(&std::path::Path) -> bool) -> Rig {
         let dir = tempfile::tempdir().unwrap();
-        bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(dir.path(), "remote_launch", true).unwrap();
         let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
         let (host, wake) = (Arc::new(FakeHost::default()), Arc::new(tokio::sync::Notify::new()));
         let task = tokio::spawn(run_view_poller(host.clone(), relay, dir.path().to_path_buf(), "t".into(), wake.clone(), move |dir| if can_view(dir) { Ok(()) } else { Err("測試".to_string()) }));
         Rig { host, backend, wake, task, dir }
     }
 
-    async fn until(what: &str, mut ok: impl FnMut() -> bool) {
+    pub(crate) async fn until(what: &str, mut ok: impl FnMut() -> bool) {
         let t = Instant::now();
         while !ok() {
             assert!(t.elapsed() < Duration::from_secs(10), "等不到：{what}");
@@ -441,7 +483,7 @@ pub(crate) mod tests {
 
     fn start_counting(batches: Vec<Vec<Value>>, passes: usize) -> Rig {
         let dir = tempfile::tempdir().unwrap();
-        bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(dir.path(), "remote_launch", true).unwrap();
         let backend = FakeBackend::start(batches);
         let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
         let (host, wake) = (Arc::new(FakeHost::default()), Arc::new(tokio::sync::Notify::new()));
@@ -469,7 +511,7 @@ pub(crate) mod tests {
             for (passes, remote, asked) in [(usize::MAX, true, true), (0, true, false), (usize::MAX, false, false)] {
                 let (_dd, d) = d_key();
                 let rig = start_counting(vec![vec![request(&d, Scope::View)]], passes);
-                bridge::update_settings(rig.dir.path(), |s| s.allow_remote_launch = remote).unwrap();
+                crate::settings::account_security::put(rig.dir.path(), "remote_launch", remote).unwrap();
                 let _line = wake_by(way, "view_req", rig.wake.clone()).await;
                 if asked {
                     until("查觀看請求並接受", || rig.backend.count("term_view_accept") == 1).await;
@@ -580,13 +622,12 @@ pub(crate) mod tests {
     async fn 本機不允許遠端開視窗_一次後台都不查() {
         let (_dd, d) = d_key();
         let rig = start(vec![vec![request(&d, Scope::View)]], |_| true);
-        bridge::update_settings(rig.dir.path(), |s| s.allow_remote_launch = false).unwrap();
+        crate::settings::account_security::put(rig.dir.path(), "remote_launch", false).unwrap();
         rig.wake.notify_one();
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(rig.backend.count("term_view_pending"), 0, "授權第一道：關著就連待處理都不查");
         assert!(rig.backend.seen.lock().unwrap().is_empty());
-        // 對照：打開之後同一個輪詢活著、馬上查、接受（證明上面不是輪詢死了）
-        bridge::update_settings(rig.dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(rig.dir.path(), "remote_launch", true).unwrap();
         rig.wake.notify_one();
         until("打開後查了", || rig.backend.count("term_view_pending") == 1 && rig.backend.count("term_view_accept") == 1).await;
         rig.task.abort();
@@ -598,7 +639,7 @@ pub(crate) mod tests {
         let mut row = request(&d, Scope::View);
         row["from_platform"] = json!("android");
         let rig = start(vec![vec![row]], |_| true);
-        bridge::update_settings(rig.dir.path(), |s| s.mobile_view_off = true).unwrap();
+        crate::settings::account_security::put(rig.dir.path(), "mobile_view", false).unwrap();
         rig.wake.notify_one();
         until("回報拒絕", || rig.backend.count("term_view_stop") == 1).await;
         assert_eq!(rig.backend.bodies("term_view_stop")[0], json!({ "id": ID, "reason": view_stream::MOBILE_OFF }));
@@ -712,5 +753,13 @@ pub(crate) mod tests {
         let f = lib.split("fn start_view_poller(").nth(1).expect("有 start_view_poller").split("\n}\n").next().unwrap();
         assert!(f.contains("view_poll::run_view_poller(") && f.contains("device_id::can_be_viewed_here"), "桌面輪詢要走共用主體，並傳入能不能被看的判斷");
         assert!(!f.contains("view_wake::wait_next") && !f.contains("accept_request_with") && !f.contains("input_allowed"), "桌面端不能再自己寫一份輪詢");
+    }
+
+    mod web {
+        include!("view_poll_web_tests.rs");
+    }
+
+    mod ctl_bell {
+        include!("view_poll_ctl_bell_tests.rs");
     }
 }

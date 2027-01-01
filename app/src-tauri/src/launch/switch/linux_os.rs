@@ -102,6 +102,9 @@ impl Os for RealOs {
     fn cwd(&self, pid: u32) -> Option<String> {
         std::fs::read_link(format!("/proc/{pid}/cwd")).ok().map(|p| p.to_string_lossy().into_owned())
     }
+    fn codex_window(&self, talk: &str) -> Option<u32> {
+        crate::launch::codex_open::desk::window_here(talk)
+    }
     fn processes(&self) -> Vec<Proc> {
         own_processes(ProcOs::new().processes(), my_uid(), &owner_uid)
     }
@@ -330,7 +333,7 @@ mod tests {
     fn _2863_正式環境的_os_是真的_守門找得到後代() {
         use crate::bridge::partner_ops::{OpsEnv, SystemOpsEnv};
         let relay = std::sync::Arc::new(crate::relay::Relay::new("http://127.0.0.1:9".into(), "k".into(), "T".into(), "T-ASN".into()));
-        let env = SystemOpsEnv { data_dir: std::env::temp_dir(), relay };
+        let env = SystemOpsEnv { data_dir: std::env::temp_dir(), relay, local_mail: Default::default() };
         let os = env.os();
         let kid = spawn(&["sleep", "60"]);
         let pid = kid.0.id();

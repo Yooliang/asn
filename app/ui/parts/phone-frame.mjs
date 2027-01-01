@@ -3,6 +3,7 @@ import { emo } from '../lib/chat/text.mjs'
 import { UsageIcon } from '../lib/usage/usage-bar.mjs'
 import { AsnButton, AsnNote } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
+import { PROJECT_NEW_LABEL } from '../lib/roster/project-menu.mjs'
 import { focusMenu, leaveMenu, menuKeydown, openedByKey } from '../lib/core/menu-keys.mjs'
 
 export const AsnPhoneTabs = {
@@ -66,7 +67,7 @@ export const AsnPhonePlus = {
       await nextTick()
       focusMenu(menu.value)
     })
-    return { btn, menu, toggle, onKey }
+    return { btn, menu, toggle, onKey, PROJECT_NEW_LABEL }
   },
   template: `<div class="m-plus-wrap" @keydown="onKey">
     <button class="m-icon-btn" type="button" ref="btn" :aria-label="badge ? '新增，' + badge + ' 個終端等你回答' : '新增'" :title="badge ? '新增（' + badge + ' 個終端等你回答）' : null" aria-haspopup="menu" :aria-expanded="open" @click="toggle"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="term-badge" v-if="badge" aria-hidden="true">{{ badge }}</span></button>
@@ -75,6 +76,7 @@ export const AsnPhonePlus = {
       <button type="button" role="menuitem" @click="$emit('pick', 'create')">建立群組</button>
       <button type="button" role="menuitem" @click="$emit('pick', 'join')">加入群組／貼邀請碼</button>
       <button type="button" role="menuitem" @click="$emit('pick', 'launch')">開新夥伴</button>
+      <button type="button" role="menuitem" @click="$emit('pick', 'project')">{{ PROJECT_NEW_LABEL }}</button>
     </div>
   </div>`,
 }
@@ -83,7 +85,7 @@ export const PHONE_CHAT_HEAD_TEMPLATE = `
 <header class="m-head m-chathead" :class="view.rootClass">
   <button class="m-icon-btn m-back" type="button" :aria-label="BACK_ARIA" :title="BACK_ARIA" @click="$emit('back')"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <button class="m-plate" type="button" :class="{ 'is-offline': view.plate.offline }" :aria-label="view.plate.aria" :disabled="view.plate.disabled" @click="$emit('more')"><img class="m-plate-pic" :class="'st-' + friend.status" :src="avatar" alt="" width="28" height="28"><b class="m-plate-name" v-html="emo(view.plate.name)"></b><small class="m-plate-sub" v-if="view.plate.sub"><template v-if="view.plate.busyTag">{{ view.plate.machine }}{{ view.plate.machine ? '・' : '' }}<span class="l-busy">{{ view.plate.state }}</span></template><template v-else>{{ view.plate.sub }}</template></small><small class="m-plate-count" v-if="view.plate.count">{{ view.plate.count }}</small></button>
-  <button class="m-icon-btn m-head-term" type="button" v-if="view.term" :class="{ on: view.term.on }" :aria-label="view.term.label" :title="view.term.label" @click="$emit('term')"><line-icon :name="view.term.line"></line-icon></button>
+  <button class="m-icon-btn m-head-term" type="button" v-if="view.term" :class="{ on: view.term.on }" :aria-disabled="view.term.off ? 'true' : null" :aria-label="view.term.label" :title="view.term.label" @click="$emit('term')"><line-icon :name="view.term.line"></line-icon></button>
   <div class="m-head-offline" v-if="view.offline">
     <button class="m-offline-btn" :class="{ 'is-multi': (view.offline.lines || []).length > 1 }" type="button" aria-haspopup="true" :aria-expanded="offlineOpen" :aria-label="view.offline.aria" :title="view.offline.title" @click="$emit('offline')"><template v-if="(view.offline.lines || []).length > 1"><span v-for="(l, i) in view.offline.lines" :key="i" class="m-offline-line">{{ l }}</span></template><template v-else>{{ view.offline.label }}</template></button>
     <div class="m-plus-back" v-if="offlineOpen" @click="$emit('offline')"></div>
@@ -121,7 +123,8 @@ export const PHONE_OPS_TEMPLATE = `
     <button v-if="view.usage" type="button" class="m-ops-item usage-menu-item" @click="$emit('pick', { kind: 'usage', key: 'usage' })"><usage-icon class="mi-ic" name="coin"></usage-icon><span class="m-opt-t">{{ view.usage.label }}</span></button>
     <button v-if="pin" type="button" class="m-ops-item" @click="$emit('pin')"><line-icon class="mi-ic" name="pin"></line-icon><span class="m-opt-t">{{ pin.label }}</span></button>
     <asn-note v-for="n in view.notes" :key="n">{{ n }}</asn-note>
-    <button v-for="i in view.rows" :key="i.key" type="button" class="m-ops-item" :class="{ off: !i.ok }" :aria-disabled="i.ok ? 'false' : 'true'" :aria-describedby="i.ok ? null : 'ops-why-' + i.key" @click="pickRow(i)"><line-icon class="mi-ic" :class="{ danger: isDangerItem(i) }" :name="itemIcon(i)"></line-icon><span class="m-opt-t">{{ i.label }}</span><small class="asn-why" :id="'ops-why-' + i.key" v-if="!i.ok && i.why">{{ i.why }}</small></button>
+    <template v-for="i in view.rows" :key="i.key"><div class="ab-sep" v-if="i.sep" role="separator"></div><button type="button" class="m-ops-item" :class="{ off: !i.ok }" :aria-disabled="i.ok ? 'false' : 'true'" :aria-describedby="i.ok ? null : 'ops-why-' + i.key" @click="pickRow(i)"><line-icon class="mi-ic" :class="{ danger: isDangerItem(i) }" :name="itemIcon(i)"></line-icon><span class="m-opt-t">{{ i.label }}</span><small class="asn-why" :id="'ops-why-' + i.key" v-if="!i.ok && i.why">{{ i.why }}</small></button></template>
+    <div class="ab-sep" v-if="view.rows.length && view.groups.length" role="separator"></div>
     <button v-for="g in view.groups" :key="g.key" type="button" class="m-ops-item" :class="{ off: g.ok === false }" :aria-disabled="g.ok === false ? 'true' : 'false'" :aria-describedby="g.ok === false ? 'ops-why-' + g.key : null" @click="g.ok === false || $emit('pick', { kind: 'group', key: g.key })"><line-icon class="mi-ic" :name="itemIcon(g)"></line-icon><span class="m-opt-t">{{ g.label }}</span><small class="asn-why" :id="'ops-why-' + g.key" v-if="g.ok === false">{{ g.reason }}</small><small class="m-opt-desc" v-else-if="g.note">{{ g.note }}</small></button>
     <asn-button class="m-ops-cancel" @click="$emit('close')">取消</asn-button>
     </template>

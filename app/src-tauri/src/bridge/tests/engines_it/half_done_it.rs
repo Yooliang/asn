@@ -2,12 +2,32 @@ use super::*;
 
 const ASK_FIRST: &str = "這一輪可能做了一半，再寄一次之前先看一下。";
 
+pub(super) fn failed_as(h: &EH) -> Option<u16> {
+    h.core.log.recent().iter().filter(|l| l.contains("forward failed id=")).find_map(|l| crate::bridge::engines::acp_policy::upstream_5xx(l))
+}
+
 #[tokio::test]
 async fn agy_收到信後中途死掉_寫收到了但沒有做完_不寫轉交失敗() {
     let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
     h.put_pull(to_agent(1, "Gemini", "@@CRASH")).await;
     h.wait("說明", |h| h.bodies().iter().any(|b| b.contains("沒有做完"))).await;
-    assert_eq!(h.bodies().last().unwrap(), &format!("[收發室] Gemini 收到了，但沒有做完：它的程式中途結束了。（錯誤：行程結束了（code=3）：fatal: boom）{ASK_FIRST}"));
+    assert_eq!(h.bodies().last().unwrap(), &format!("[收發室] Gemini 收到了，但沒有做完：它的程式中途結束了。{ASK_FIRST}"));
+}
+
+#[tokio::test]
+async fn agy_出錯後還沒結束就來下一封信_開新的程式做_不送進快結束的那個() {
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[("FAKE_AGY_FAIL_EXIT_MS", "3000"), ("FAKE_AGY_ECHO_PID", "1")], "acp", &[]).await;
+    let mut pids = vec![];
+    for (n, body) in [(1, "在嗎"), (2, "@@ERR API Error: 402 Payment Required"), (3, "恢復了嗎")] {
+        h.put_pull(to_agent(n, "Gemini", body)).await;
+        h.wait("回信", |h| h.bodies().len() == n as usize).await;
+        let got = h.bodies().pop().unwrap();
+        if n != 2 {
+            assert!(got.contains(&format!("收到：{body}")), "{got}");
+            pids.push(got.split_once("(pid=").unwrap().1.split(')').next().unwrap().to_string());
+        }
+    }
+    assert_ne!(pids[0], pids[1], "402 之後那個程式快結束了，下一封要換新的");
 }
 
 #[tokio::test]

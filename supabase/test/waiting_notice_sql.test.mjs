@@ -39,16 +39,15 @@ const OWNER_A = 'bbbbbbbb-0000-0000-0000-00000000000a'
 const OWNER_B = 'bbbbbbbb-0000-0000-0000-00000000000b'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid, name text);
     create table relay.messages(id uuid default gen_random_uuid() primary key, fanout_id uuid, from_node text, from_agent text, to_node text, body text, expects_reply boolean, created_at timestamptz default now());
     insert into relay.nodes(id, owner_user, name) values ('H', '${OWNER_A}', '家用機'), ('P', '${OWNER_B}', E'手\\n機'), ('W', '${OWNER_A}', '工作機'), ('X', null, '沒有主人'), ('F', '${OWNER_A}', '會失敗');
     create function public.asn_user_owns_node(u uuid, n text) returns boolean language sql as $$ select n <> 'W' $$;
     create function public.asn_person_alias(u uuid) returns text language sql as $$ select 'u:' || right(u::text, 4) $$;
     create function public.asn_relay_send(a text, b text, c text, d text, e text, f uuid, g boolean, h uuid, i boolean) returns jsonb language plpgsql as $$
-      begin if a = 'F' then return jsonb_build_object('error', 'boom'); end if; insert into relay.messages(from_node, from_agent, to_node, body, expects_reply) values (a, b, c, e, g); return jsonb_build_object('ok', true, 'bell_topics', jsonb_build_array('bell-1')); end $$;`)
-  await db.exec(mig)
+      begin if a = 'F' then return jsonb_build_object('error', 'boom'); end if; insert into relay.messages(from_node, from_agent, to_node, body, expects_reply) values (a, b, c, e, g); return jsonb_build_object('ok', true, 'bell_topics', jsonb_build_array('bell-1')); end $$;`, mig]
+  const db = track(await PGlite.after(steps))
   return db
 }
 const notice = async (db, node, kind = 'permission', detail = null, win = '小乙', tool = null) => (await db.query('select public.asn_relay_waiting_notice($1, $2, $3, $4, $5) r', [node, win, kind, detail, tool])).rows[0].r

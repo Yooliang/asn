@@ -33,7 +33,7 @@ export function rig({ narrow = true, column = 'chat' } = {}) {
   }
   const env = { narrow, column }
   const nav = reactive({ sheet: '' })
-  const back = createNarrowBack({ history, isNarrow: () => env.narrow, column: () => (env.narrow ? env.column : ''), hasChat: () => true, showList() { env.column = 'list' }, showChat() { env.column = 'chat' }, setSheet: record => { nav.sheet = record } })
+  const back = createNarrowBack({ history, isNarrow: () => env.narrow, column: () => (env.narrow ? env.column : ''), hasChat: () => env.hasChat !== false, showList() { env.column = 'list' }, showChat() { env.column = 'chat' }, setSheet: record => { nav.sheet = record } })
   const fourthSt = reactive(narrowFourthState())
   const fourth = createNarrowFourth({ history, st: fourthSt, isNarrow: () => env.narrow, column: () => (env.narrow ? env.column : ''), showList() { env.column = 'list' } })
   const flush = () => {

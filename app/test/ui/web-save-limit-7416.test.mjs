@@ -81,10 +81,10 @@ test('#7416 每則都很大（照片縮圖）：最久沒聊的先不存，最�
 })
 
 test('#7416 對話都不長時，不用從兩千則一路試下來', () => {
-  let tries = 0
-  const limit = { size: t => { tries++; return t.length }, max: 1_000_000 }
+  let measured = 0
+  const limit = { size: t => { measured += t.length; return t.length }, max: 1_000_000 }
   const out = fit(Object.fromEntries(Array.from({ length: 40 }, (_, c) => [`c${c}`, rows(150, 'x'.repeat(400), c * 1000)])), limit)
   assert.equal(out.trimmed, true)
-  assert.ok(tries <= 6, `量了 ${tries} 次`)
+  assert.ok(measured <= 5_000_000, `量了 ${measured} 個字`)
   assert.equal(fit({ a: rows(150, 'x') }).trimmed, false)
 })

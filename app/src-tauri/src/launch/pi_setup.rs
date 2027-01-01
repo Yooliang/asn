@@ -356,10 +356,8 @@ pub(crate) fn run_pi(args: &[&str], timeout_secs: u64) -> Result<(i32, String), 
     RealRunner { timeout: std::time::Duration::from_secs(timeout_secs) }.run(&pi, &args)
 }
 
-/// ASN 自己帶的擴充資料夾（有 index.ts 的那層）
 fn real_ext_dir() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let found = super::pi::find_pi_extension(exe.parent()?)?;
+    let found = super::pi::own_extension()?;
     let dir = found.parent()?.to_string_lossy().to_string();
     Some(PathBuf::from(super::local::strip_verbatim_prefix(&dir)))
 }
@@ -414,6 +412,24 @@ pub fn auto_install_real() -> Option<Result<Value, String>> {
         AutoOutcome::Skipped => None,
         AutoOutcome::Installed => Some(Ok(with_auto(real_state(&files).0.to_json()))),
         AutoOutcome::Failed(e) => Some(Err(e)),
+    }
+}
+
+pub const START_AFTER: std::time::Duration = std::time::Duration::from_secs(20);
+
+pub async fn install_at_start() -> Option<String> {
+    tokio::time::sleep(START_AFTER).await;
+    match tokio::task::spawn_blocking(auto_install_real).await {
+        Ok(out) => install_note(&out),
+        Err(e) => install_note(&Some(Err(format!("{}：{e}", crate::i18n::text("zh-Hant", "common.background_interrupted", &[]))))),
+    }
+}
+
+pub fn install_note(out: &Option<Result<Value, String>>) -> Option<String> {
+    match out {
+        Some(Ok(_)) => Some(crate::i18n::text("zh-Hant", "pi.auto_installed", &[])),
+        Some(Err(e)) => Some(crate::i18n::text("zh-Hant", "pi.auto_install_failed", &[("reason", e)])),
+        None => None,
     }
 }
 

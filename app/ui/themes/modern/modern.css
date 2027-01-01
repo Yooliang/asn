@@ -14,8 +14,8 @@
   --quota-warn:#e0a030; --quota-low:#c4463d;
   --font-ui:"Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC","PingFang TC",system-ui,sans-serif;
 }
-:root[data-skin="modern"] body{font-size:14px}
-:root[data-skin="modern"] body.m-body,:root[data-skin="modern"] .chat-area.m-body{font-size:15px}
+:root[data-skin="modern"] body{font-size:var(--fs-3)}
+:root[data-skin="modern"] body.m-body,:root[data-skin="modern"] .chat-area.m-body{font-size:var(--fs-2)}
 
 :root[data-skin="modern"] .tb:hover{background:var(--modern-hover);border-color:transparent}
 
@@ -58,33 +58,30 @@
 
 :root[data-skin="modern"] .mbtn:hover{background:var(--modern-hover)}
 :root[data-skin="modern"] .mbtn.on{border-color:var(--accent);color:var(--accent)}
-:root[data-skin="modern"] .mbtn.mbtn-offline{width:auto;min-width:36px;padding:0 14px;border-radius:999px;font-size:12.5px;white-space:nowrap;color:var(--fg)}
+:root[data-skin="modern"] .mbtn.mbtn-offline{width:auto;min-width:36px;padding:0 var(--sp-4);border-radius:999px;font-size:var(--fs-2);white-space:nowrap;color:var(--fg)}
 :root[data-skin="modern"] .mbtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
-/* 左欄：對話清單的選取態（白底卡片＋陰影、14px 圓角） */
 :root[data-skin="modern"] .buddy,:root[data-skin="modern"] .room-btn{border-radius:14px}
 :root[data-skin="modern"] .buddy.on,:root[data-skin="modern"] .room-btn.on{background:var(--panel);border-color:transparent;box-shadow:0 1px 2px rgba(20,30,25,.05),0 8px 24px rgba(20,30,25,.06)}
-/* 搜尋列旁的「＋」（開新視窗）：36px 圓鈕，和搜尋鈕一樣大；原本在用戶區裡的那顆藏起來 */
 :root[data-skin="modern"] .search-plus:hover{background:var(--modern-hover)}
 :root[data-skin="modern"] .search .search-ic{width:36px;height:36px;border-radius:50%}
 
-/* 左欄底部用戶區：移到最下面（廣告框在它正上方），32px 頭像、名字、「在線・這台電腦」 */
-:root[data-skin="modern"] .list-pane > .me{order:99;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid #e6e4df;border-bottom:0;background:var(--panel)}
+:root[data-skin="modern"] .list-pane > .me{order:99;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border-top:1px solid #e6e4df;border-bottom:0;background:var(--panel)}
 
-/* .ad 填滿外框：外框已有邊和圓角，裡面不再畫一圈（上面「名單」那段的 .ad 邊框在這裡收掉） */
 :root[data-skin="modern"] .ad.link:hover{filter:none;background:var(--modern-hover)}
-:root[data-skin="modern"] .ad-new{top:6px;right:8px;left:auto;width:auto;padding:0 7px;transform:none;border-radius:999px;background:var(--modern-soft);color:var(--accent);font:600 10px/16px var(--font-ui);letter-spacing:.04em;text-shadow:none;box-shadow:none}
+:root[data-skin="modern"] .ad-new{top:6px;right:8px;left:auto;width:auto;padding:0 var(--sp-2);transform:none;border-radius:999px;background:var(--modern-soft);color:var(--accent);font:600 10px/16px var(--font-ui);letter-spacing:.04em;text-shadow:none;box-shadow:none}
 
 :root[data-skin="modern"] .m-plate-head > .m-pic,:root[data-skin="modern"] .m-plate-head > .m-head-tx,:root[data-skin="modern"] .m-plate-head > .m-head-more{display:none}
 :root[data-skin="modern"] .m-plate-head .m-head-term.on{border-color:var(--accent);background:var(--modern-soft)}
 :root[data-skin="modern"] .m-chat .m-term-switch{display:none}
-:root[data-skin="modern"] .compose-row{padding:10px 32px 18px}
-:root[data-skin="modern"] .compose-main{position:relative;flex:1;flex-direction:row;align-items:flex-end;gap:6px;box-sizing:border-box;width:100%;max-width:760px;min-height:52px;margin:0 auto;padding:5px 5px 5px 6px;border:1px solid #e6e4df;border-radius:26px;background:var(--panel);box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.06)}
-:root[data-skin="modern"] .m-chat .compose-row{padding:var(--sp-2) var(--sp-3) 10px;border-top:0;background:var(--panel-soft)}
-:root[data-skin="modern"] .m-chat .compose-main{min-height:50px;max-width:none;padding:var(--sp-1) var(--sp-1) var(--sp-1) 5px;border:1px solid #e6e4df;border-radius:25px;background:var(--panel)}
+:root[data-skin="modern"] .compose-row{padding:var(--sp-2) 32px var(--sp-4)}
+:root[data-skin="modern"] .compose-main{position:relative;flex:1;flex-direction:row;align-items:flex-end;gap:var(--sp-2);box-sizing:border-box;width:100%;max-width:760px;min-height:52px;margin:0 auto;padding:var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);border:1px solid #e6e4df;border-radius:26px;background:var(--panel);box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.06)}
+:root[data-skin="modern"] .m-chat .compose-row{padding:var(--sp-2) var(--sp-3);border-top:0;background:var(--panel-soft)}
+:root[data-skin="modern"] .m-chat .compose-main{min-height:50px;max-width:none;padding:var(--sp-1);border:1px solid #e6e4df;border-radius:25px;background:var(--panel)}
 :root[data-skin="modern"] .compose-main .composer{display:contents}
-:root[data-skin="modern"] .compose-main .composer textarea{flex:1;min-width:0;order:2;align-self:stretch;height:auto;min-height:0;max-height:140px;padding:9px 6px;border:0;border-radius:0;background:transparent;font-size:14px;line-height:22px;field-sizing:content}
-:root[data-skin="modern"] .m-chat .compose-main .composer textarea{font-size:15px;min-height:0;padding:9px var(--sp-1)}
+:root[data-skin="modern"] .compose-main .composer textarea{flex:1;min-width:0;order:2;align-self:stretch;height:auto;min-height:0;max-height:140px;padding:var(--sp-2);border:0;border-radius:0;background:transparent;font-size:var(--fs-3);line-height:22px;field-sizing:content}
+:root[data-skin="modern"] .m-chat .compose-main .composer textarea{font-size:var(--fs-3);min-height:0;padding:var(--sp-2) var(--sp-1)}
+:root[data-skin="modern"] .m-body .m-chat .compose-main .composer textarea{font-size:var(--fs-2)}
 :root[data-skin="modern"] .shell.merged:not(.narrow-frame) .chatpane-main:not(:has(.term-view-screen)) .compose-row{padding-left:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px);padding-right:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px)}
 :root[data-skin="modern"] .shell.merged:not(.narrow-frame) .compose-main{flex-wrap:wrap}
 :root[data-skin="modern"] .shell.merged:not(.narrow-frame) .compose-main .composer textarea{flex:1 1 72px;min-width:72px}
@@ -123,11 +120,9 @@
 :root[data-skin="modern"] .fpm{background:none;border:0;box-shadow:none;width:22px;height:22px}
 :root[data-skin="modern"] .fpm > svg:first-child{stroke-width:1.75}
 :root[data-skin="modern"] .m-dv-row.sel{background:var(--modern-soft);box-shadow:inset 3px 0 0 var(--accent)}
-/* 手機設備頁選中的那一列（#1539） */
 :root[data-skin="modern"] .pin-dot{right:-2px;bottom:-2px;width:18px;height:18px;padding:2px;border:2px solid var(--panel);box-shadow:none}
-:root[data-skin="modern"] .avb.xl .pin-dot{right:4px;bottom:4px;width:26px;height:26px;padding:5px;border-width:3px}
+:root[data-skin="modern"] .avb.xl .pin-dot{right:4px;bottom:4px;width:26px;height:26px;padding:var(--sp-1);border-width:3px}
 
-/* ---------- 看大圖的另存、關閉與左右切換（#1728）：現代＝半透明白圓鈕＋白色線條圖示；到頭的那一顆透明度 .35 ---------- */
 :root[data-skin="modern"]{--att-r:12px}
 :root[data-skin="modern"] .photo-viewer .pv-btn{border:0;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;box-shadow:none}
 :root[data-skin="modern"] .photo-viewer .pv-btn:hover:not(:disabled){background:#2f7a70}

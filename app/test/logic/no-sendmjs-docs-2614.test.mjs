@@ -14,9 +14,8 @@ const DOCS = [
   ['plugins/claude-mod/skills/asn', 'SKILL.md'],
   ['plugins/claude-mod/.claude-plugin', 'plugin.json'],
   ['plugins/pi', 'README.md'],
-  ['app', 'ui', 'lib', 'settings/guides.mjs'],
+  ...fs.readdirSync(path.join(root, 'app/ui/lib/settings/guides')).map(f => ['app', 'ui', 'lib', 'settings/guides', f]),
 ]
-// 讀舊設定的退路程式
 const CODE = [
   ['plugins/claude-mod/hooks', 'lib.ts'],
   ['plugins/claude-mod/hooks', 'register.ts'],

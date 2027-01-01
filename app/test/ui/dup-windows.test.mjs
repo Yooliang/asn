@@ -38,7 +38,7 @@ test('對話窗：只拆對方私信的記號、按鈕一直看得到、按一�
   assert.match(pane, /const d = m\?\.k === 'them' && !isRoom\.value \? splitDupMark\(b\.text\)/, '群組不拆')
   assert.match(pane, /text: shownMine\(m\?\.text\)/, '自己寄出的指令顯示白話')
   assert.match(pane, /<div class="dup-act" v-if="shownBody\(m\)\.dup\.length"/)
-  assert.match(pane, /class="dup-close" type="button" :disabled="dupPressed\(m, i\) \|\| displayOnly" @click="closeDup\(m, i, w\)"/)
+  assert.match(pane, /class="dup-close" type="button" :tabindex="innerTab\(m\)" :disabled="dupPressed\(m, i\) \|\| displayOnly" @click="closeDup\(m, i, w\)"/)
   assert.match(pane, /emit\('send', dupCloseText\(w\.pid\)\)/)
 })
 

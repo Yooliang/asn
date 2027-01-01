@@ -40,3 +40,15 @@ Deno.test("t3066 格式不對不進資料庫；資料庫的錯照實回", async 
   }
   assertEquals((await handleChatNote(deps(null, new Error("x")).d, "H", { partner_id: PID, code: "handover_ok" })).status, 500);
 });
+
+Deno.test("t9428 敲鈴時帶上那一則的編號，常駐連線才知道要通知誰；沒有編號的照舊只敲一聲", async () => {
+  const run = async (data: Record<string, unknown>) => {
+    const rung: unknown[][] = [];
+    const ring = (...a: unknown[]) => { rung.push(a); return Promise.resolve(); };
+    await handleChatNote({ ...deps(data).d, ring }, "H", { partner_id: PID, code: "handover_ok" });
+    return rung;
+  };
+  const id = "11111111-2222-3333-4444-555555555555";
+  assertEquals(await run({ ok: true, notify: "sent", id, bell_topics: ["b1", "b2"] }), [["b1", {}, { mail: id }], ["b2", {}, { mail: id }]]);
+  assertEquals(await run({ ok: true, notify: "sent", bell_topics: ["b1"] }), [["b1", {}, undefined]]);
+});

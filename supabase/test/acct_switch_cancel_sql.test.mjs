@@ -36,8 +36,7 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const U2 = '22222222-2222-2222-2222-222222222222'
 
 async function setup({ apply = true } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid);
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', role text default 'member', owner_user uuid, bell_topic text, unique (tenant_id, id));
     create table relay.asn_presence(node text, updated_at timestamptz default now());
@@ -46,13 +45,10 @@ async function setup({ apply = true } = {}) {
         where n.id = p_node and n.status = 'active' and n.owner_user = p_user and t.owner_user = p_user) $$;
     insert into relay.tenants values ('${T1}', '${U1}'), ('${T2}', '${U2}');
     insert into relay.nodes(id, tenant_id, role, owner_user, bell_topic) values ('P', '${T1}', 'member', '${U1}', 'bell-P'), ('H', '${T1}', 'owner', '${U1}', 'bell-H'), ('W', '${T1}', 'member', '${U1}', 'bell-W'),
-      ('X', '${T2}', 'owner', '${U2}', 'bell-X');`)
-  await db.exec(base)
-  for (const p of prior) await db.exec(p)
-  await db.exec(`insert into relay.asn_presence(node) values ('W');
-    insert into relay.asn_accounts(node, accounts) values ('W', '[{"vendor":"claude","email":"b@x.test","plan":"max","current":false}]'::jsonb);`)
-  if (apply) await db.exec(mig)
-  return db
+      ('X', '${T2}', 'owner', '${U2}', 'bell-X');`, base, ...prior, `insert into relay.asn_presence(node) values ('W');
+    insert into relay.asn_accounts(node, accounts) values ('W', '[{"vendor":"claude","email":"b@x.test","plan":"max","current":false}]'::jsonb);`]
+  if (apply) steps.push(mig)
+  return track(await PGlite.after(steps))
 }
 const q1 = async (db, sql, args = []) => (await db.query(sql, args)).rows[0]?.r
 const ask = (db, actor, node = 'W', email = 'b@x.test') => q1(db, `select public.asn_relay_acct_switch($1, $2, 'claude', $3, $4::uuid) r`, [actor, node, email, U1])

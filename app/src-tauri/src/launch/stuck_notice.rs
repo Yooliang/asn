@@ -28,30 +28,25 @@ pub(crate) fn with_screen(shown: &DisplayName, code: Option<&str>, fallback: &st
     message_for(shown, code).unwrap_or_else(|| fallback.to_string())
 }
 
-/// 讀畫面目前對這一位的判斷（只取這兩種代號），照提醒上記的夥伴代號找，同名的別位不會混進來；
-/// 提醒上沒有代號（還沒認到是哪一位）的不算。視窗版電腦端才有背景讀畫面；其他版本或沒讀到一律 None。
-/// 只讀背景工作已經判斷好的結果（記憶體裡的固定代號），不在這裡讀畫面
 pub(crate) fn current_code(who: &PartnerId) -> Option<&'static str> {
-    #[cfg(all(desktop, feature = "gui"))]
+    #[cfg(term_host)]
     {
         super::term::partner_notices().into_iter().find(|n| n.partner_id.as_ref().is_some_and(|p| p == who) && super::screen_catalog::has_terminal_step(n.code)).map(|n| n.code)
     }
-    #[cfg(not(all(desktop, feature = "gui")))]
+    #[cfg(not(term_host))]
     {
         let _ = who;
         None
     }
 }
 
-/// 同 [`current_code`]，照視窗標題上的名字找：只給「剛要開、名單與目錄還沒有這一位」的開窗流程用
-/// （遠端開新夥伴時只有請求裡打的名字）。已經認得的夥伴一律用 [`current_code`]
 pub(crate) fn current_code_by_title(shown: &DisplayName) -> Option<&'static str> {
-    #[cfg(all(desktop, feature = "gui"))]
+    #[cfg(term_host)]
     {
         let wanted = shown.to_string();
         super::term::partner_notices().into_iter().find(|n| n.name == wanted && super::screen_catalog::has_terminal_step(n.code)).map(|n| n.code)
     }
-    #[cfg(not(all(desktop, feature = "gui")))]
+    #[cfg(not(term_host))]
     {
         let _ = shown;
         None

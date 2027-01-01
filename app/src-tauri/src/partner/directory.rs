@@ -46,33 +46,25 @@ pub(super) struct Row {
 
 #[derive(Default)]
 pub(super) struct State {
-    /// 鍵與 `partner.id` 相同
     pub(super) rows: HashMap<PartnerId, Row>,
-    /// 目前世代：只有帶著它的寫入算數
     #[cfg(desktop)]
     pub(super) generation: u64,
-    /// 本機認得的「對話編號 →（代號, 最後看到）」：一位可以有很多段
     #[cfg(desktop)]
     pub(super) sessions: HashMap<SessionId, (PartnerId, u64)>,
-    /// 引擎自己的穩定鍵（引擎, worker_id）→ 代號
     #[cfg(desktop)]
     pub(super) workers: HashMap<(super::record::Engine, String), PartnerId>,
-    /// 後台收下過的那幾位
     #[cfg(desktop)]
     pub(super) confirmed: std::collections::HashSet<PartnerId>,
-    /// 還沒用掉的接替宣告：（認哪個視窗, 接哪一位, 期限）
     #[cfg(desktop)]
     pub(super) successors: Vec<(super::bind::SuccessorKey, PartnerId, u64)>,
-    /// 待編號：本機新發的暫時編號 → 要號鍵（見 `claim.rs`）。不在裡面的列都是舊號（存檔讀進來、後台收下過）
     #[cfg(desktop)]
     pub(super) claims: HashMap<PartnerId, String>,
-    /// 這一世代存檔讀寫到哪裡；`None`＝還沒讀
     #[cfg(desktop)]
     pub(super) disk: Option<super::store::Disk>,
-    /// 還沒被取走的事件
     #[cfg(desktop)]
     pub(super) notes: std::collections::VecDeque<super::bind::DirectoryNote>,
-    /// 要存的內容變了
+    #[cfg(desktop)]
+    pub(super) moved: HashMap<PartnerId, PartnerId>,
     #[cfg(desktop)]
     pub(super) dirty: bool,
 }
@@ -217,7 +209,16 @@ impl PartnerDirectory {
         self.read().holders_of(session)
     }
 
-    /// 後台收下過這一位（本次或以前）
+    #[cfg(desktop)]
+    pub fn now_id(&self, id: &PartnerId) -> PartnerId {
+        let state = self.read();
+        let mut at = id;
+        while let Some(next) = state.moved.get(at) {
+            at = next;
+        }
+        at.clone()
+    }
+
     #[cfg(desktop)]
     pub fn confirmed(&self, id: &PartnerId) -> bool {
         self.read().confirmed.contains(id)
@@ -245,5 +246,10 @@ impl PartnerDirectory {
     /// 送進視窗用的現名（離線的夥伴回最後一次看到的）
     pub fn wire_name(&self, id: &PartnerId) -> Option<RawName> {
         self.read().rows.get(id).map(|r| r.raw.clone())
+    }
+
+    #[cfg(desktop)]
+    pub fn by_worker(&self, engine: &super::record::Engine, worker_id: &str) -> Option<PartnerId> {
+        self.read().workers.get(&(engine.clone(), worker_id.to_string())).cloned()
     }
 }

@@ -1,3 +1,4 @@
+import { plainReported } from '../notice/plain-errors.mjs'
 
 const CLAUDE = 'Claude Code'
 const INSTALL_END = Object.freeze({
@@ -51,7 +52,7 @@ export function applyEvent(view, e) {
   if (e.phase === 'job') return withJob(v, e)
   if (v.done) return v
   if (e.phase === 'starting') return v
-  const text = clean(e.text)
+  const text = clean(plainReported(e.text))
   if (e.phase === 'done') {
     v.done = true
     v.ok = e.ok === true
@@ -62,7 +63,7 @@ export function applyEvent(view, e) {
     v.unsure = e.unsure === true
     v.title = titleOf(v)
     v.line = text || (v.ok ? '完成' : '沒有完成')
-    const note = clean(e.replaced)
+    const note = clean(plainReported(e.replaced))
     if (note) v.notes.push(note)
     return v
   }

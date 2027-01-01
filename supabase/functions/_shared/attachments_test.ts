@@ -294,9 +294,9 @@ Deno.test("relay/index.ts：附件動作在節點驗證之後；send 寄出前�
   assert(send.includes("sendReply("), "回應統一由 sendReply 組");
   assertEquals((src.match(/withAttachments\(/g) ?? []).length >= 2, true, "兩種 inbox 都要附帶附件");
   assert(src.includes("missing = await bindRoomAttachments(") && src.includes("r.body.attachments_missing = missing"));
-  assertEquals((src.match(/await with(Room)?Attachments\(/g) ?? []).length, 4);
-  assertEquals((src.match(/messages \? json\(200, \{[^}]*messages \}\) : json\(500, \{ error: "internal" \}\)/g) ?? []).length, 2, "查附件失敗時收信算失敗");
-  assert(src.includes('if (!r.body.messages) return json(500, { error: "internal" });'));
+  assertEquals((src.match(/await with(Room)?Attachments\(/g) ?? []).length, 5);
+  assertEquals((src.match(/if \(!messages\) return json\(500, \{ error: "internal" \}\);/g) ?? []).length, 2, "查附件失敗時收信算失敗");
+  assertEquals(src.split(`if (!r.body.messages) return json(500, { error: "internal" });`).length - 1, 2, "群組與兩人對話讀不到附件都算失敗");
   assert(src.includes('if (error) { console.error("asn_relay_roster_has failed"); return null; }'));
   assert(src.includes('"attachments"') && src.includes("createSignedUploadUrl") && src.includes("createSignedUrl"));
 });
@@ -397,6 +397,7 @@ Deno.test("reconcileAttachments：核對函式不存在或失敗或回怪東西�
 Deno.test("sendReply：齊全只有 {id}（舊客戶端看到的形狀不變）；有缺才多 attachments_missing，仍是 200", () => {
   assertEquals(sendReply("m1", []), { status: 200, body: { id: "m1" } });
   assertEquals(sendReply("m1", [U(2)]), { status: 200, body: { id: "m1", attachments_missing: [U(2)] } });
+  assertEquals(sendReply("m1", [], { room: "dm-1", seq: 2 }), { status: 200, body: { id: "m1", room: "dm-1", seq: 2 } });
 });
 
 Deno.test("額度常數：張數上限 50000、容量上限 500 MB", () => {

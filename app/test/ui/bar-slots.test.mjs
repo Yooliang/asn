@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { BAR_KEYS, NO_TERM_WHY, TASKS_WHY, barSlots, modelViaPartnerOp } from '../../ui/lib/chat/actionbar.mjs'
+import { BAR_KEYS, NO_TERM_WHY, TASKS_WHY, barSlots } from '../../ui/lib/chat/actionbar.mjs'
+import { modelRoute } from '../../ui/lib/launch/model-switch.mjs'
 import { WHY_MAX, briefWhy } from '../../ui/lib/partner/partner-menu.mjs'
 import { REASON } from '../../ui/lib/partner/partner-ops.mjs'
 import { canOfferSubagents } from '../../ui/lib/tasks/subagents.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -52,23 +53,25 @@ test('ACP 工作者（名單上 engine 是 gemini／grok）：第 2 格「ACP �
   for (const engine of ['gemini', 'grok', 'agy']) {
     const f = F({ engine })
     const v = view(f)
-    assert.deepEqual([v.window.label, v.window.ok, v.window.reason], ['ACP 模式', false, '內建通道執行，沒有視窗'], engine)
+    assert.deepEqual([v.window.label, v.window.ok, v.window.reason], ['ACP 模式', false, '在背景執行，沒有視窗'], engine)
     assert.equal(v.model.ok, true, `${engine}：對話頁和右鍵一樣可以換模型`)
     assert.equal(v.subs.ok, false)
-    assert.equal(modelViaPartnerOp(f), true, '走夥伴管理對話框（手動輸入代號）')
+    assert.equal(modelRoute(f, 'H'), engine === 'agy' ? 'worker' : engine, '都開切換模型框，沒有清單的自己輸入代號')
   }
-  assert.equal(view(F({ engine: 'gemini', status: 'offline' })).model.reason, '工作者已離線')
+  assert.equal(view(F({ engine: 'gemini', status: 'offline' })).model.reason, '背景夥伴已離線')
   assert.equal(view(F({ engine: 'gemini' }), { ...CTX, ops: { signedIn: false } }).model.ok, false, '沒登入就跟右鍵一樣反灰')
   assert.equal(view(F({ engine: 'grok', kind: 'grok', node: 'G' })).window.label, '終端', '雲端代理不是 ACP')
 })
 
-test('pi 視窗：切換模型可按（向 pi 查清單）、子代理不適用；別台電腦的 pi 照右鍵規則', () => {
+test('pi 視窗：切換模型可按（向 pi 查清單）、子代理看得到；別台電腦的 pi 照右鍵規則', () => {
   const v = view(F({ engine: 'pi' }))
   assert.equal(v.model.ok, true)
-  assert.equal(modelViaPartnerOp(F({ engine: 'pi' })), true)
-  assert.equal(v.subs.reason, '只有 Claude 有子代理')
+  assert.equal(modelRoute(F({ engine: 'pi' }), 'H'), 'pi')
+  assert.deepEqual([v.subs.ok, v.subs.reason], [true, ''])
+  assert.equal(view(F({ engine: 'codex' })).subs.reason, '看不到這一家的子代理')
+  assert.equal(view(F({ engine: 'pi', node: 'W' })).subs.reason, '視窗在另一台電腦上')
   assert.equal(v.window.label, '終端', 'pi 照一般夥伴放「終端」')
-  assert.equal(modelViaPartnerOp(F()), false, 'Claude 用型號選單')
+  assert.deepEqual([modelRoute(F(), 'H'), modelRoute(F({ node: 'W' }), 'H')], ['local', 'remote'], 'Claude 用同一個切換模型框')
 })
 
 test('唯讀（自己開的程式、不能收信）與等待中（視窗開啟中）', () => {
@@ -90,20 +93,16 @@ test('別台電腦、沒有 transport、沒選到夥伴', () => {
   assert.equal(view(F({ node: 'W' }), open).model.ok, true)
   assert.equal(view(F({ node: 'W', receivable: false }), open).model.reason, '只能顯示，不能切換')
   assert.equal(view(F({ node: 'W', engine: 'codex' }), open).model.ok, false)
-  assert.deepEqual([modelViaPartnerOp(F({ node: 'W' }), 'H'), modelViaPartnerOp(F(), 'H'), modelViaPartnerOp(null, 'H')], [true, false, false])
   const noApi = view(F(), { ...CTX, api: false })
   assert.equal(noApi.window.reason, NO_TERM_WHY)
   assert.equal(noApi.model.reason, '這個畫面不能切換模型')
   assert.ok(barSlots(null).every(s => !s.ok && s.reason === '沒有選到夥伴'))
 })
 
-test('子代理那一格與 canOfferSubagents 一致；切換模型帶查詢結果時照查詢', () => {
+test('子代理那一格與 canOfferSubagents 一致', () => {
   for (const f of [F(), F({ node: 'W' }), F({ engine: 'gemini' }), F({ engine: 'codex' }), F({ pending: true })]) {
     assert.equal(view(f).subs.ok, canOfferSubagents(f, { selfNode: 'H', engine: f.engine }), JSON.stringify(f))
   }
-  assert.equal(view(F(), { ...CTX, modelQuery: { state: 'checking', items: [] } }).model.reason, '檢查中…')
-  assert.equal(view(F(), { ...CTX, modelQuery: { state: 'ready', items: [{ id: 'x' }] } }).model.ok, true)
-  assert.equal(view(F(), { ...CTX, modelQuery: { state: 'ready', items: [] } }).model.reason, '查不到可切換的模型')
 })
 
 test('長原因縮成 20 字內：認得的換短說法，其餘截斷', () => {
@@ -117,7 +116,7 @@ test('長原因縮成 20 字內：認得的換短說法，其餘截斷', () => {
 
 test('接線：名單右鍵用 barSlots 的第 3 格與 partnerMenuItems；ACP／pi 的切換模型開夥伴管理對話框', () => {
   const js = jsSource('ui/pages/list/list.js'), html = read('ui/pages/list/list.html'), bar = read('ui/lib/chat/actionbar.mjs')
-  assert.match(js, /const s = barSlots\(c, \{ selfNode: info\.node, api: true, ops: buddyOpsCtx\.value, modelQuery: buddyModel\.show \? buddyModel : null \}\)/)
+  assert.match(js, /const s = barSlots\(c, \{ selfNode: info\.node, api: true, ops: buddyOpsCtx\.value \}\)/)
   assert.doesNotMatch(js, /it\.key === 'adopt'/, '#1557：右鍵沒有納入管理（搬到工作管理員）')
   assert.doesNotMatch(bar + js + read('ui/lib/launch/model-switch.mjs') + read('ui/lib/tasks/subagents.mjs'), /friend\.engine === 'acp'|c\.engine === 'acp'/, 'ACP 一律看 partnerEngine')
 })

@@ -24,8 +24,7 @@ const O = 'bbbbbbbb-0000-0000-0000-000000000001'
 const ALIAS = 'u:bbbbbbbb0000'
 
 async function setup(sql) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, character_node text, owner_name text);
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', owner_user uuid, role text, platform text, bell_topic text, created_at timestamptz default now());
     create table relay.asn_presence(node text, window_name text, updated_at timestamptz default now());
@@ -38,8 +37,8 @@ async function setup(sql) {
       ('PC', '${T}', '${O}', 'windows', 'bell-pc', now() - interval '3 days'),
       ('PC2', '${T}', '${O}', null, 'bell-pc2', now() - interval '2 days'),
       ('AI', '${T}', '${O}', 'linux', 'bell-ai', now() - interval '1 day'),
-      ('PHONE', '${T}', '${O}', 'android', 'bell-phone', now());`)
-  await db.exec(sql)
+      ('PHONE', '${T}', '${O}', 'android', 'bell-phone', now());`, sql]
+  const db = track(await PGlite.after(steps))
   return db
 }
 const seen = (db, node, win, ago) => db.exec(`insert into relay.asn_presence(node, window_name, updated_at) values ('${node}', '${win}', now() - interval '${ago}')`)

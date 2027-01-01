@@ -1,5 +1,13 @@
+pub mod frame;
+pub mod frame_write;
+mod marks;
 mod reply;
-pub use reply::{reply_cmd, reply_line_for, responsive_note_with};
+mod send_head;
+pub mod tips;
+pub use marks::{escape_body, without_marks};
+pub use send_head::{parse_send_head, SendHead};
+pub(in crate::bridge) use reply::{send_how, send_ways};
+pub use reply::{reply_cmd, reply_line_for, reply_room_cmd, reply_room_how, responsive_note_with, tips_block};
 #[cfg(test)]
 pub use reply::{reply_line, responsive_note_for};
 
@@ -32,9 +40,10 @@ pub fn wants_reply(field: Option<bool>, body: &str) -> bool {
     }
 }
 
-/// 從轉交給引擎的信件全文取出抬頭上的 reply 欄位：yes→Some(true)、no→Some(false)、`?` 或不是來信抬頭→None。
-/// 只認第一行【最後面】那個 reply=（橋寫在最後；寄件人自填的視窗名就算含 " reply=no" 也排在它前面，騙不到）
 pub fn head_reply(text: &str) -> Option<bool> {
+    if let Some(f) = frame::read(text) {
+        return f.reply;
+    }
     let first = text.lines().next().unwrap_or("");
     if !first.starts_with("[RELAY 來信]") {
         return None;
@@ -59,10 +68,12 @@ pub struct Mail {
     pub from_agent: Option<String>,
     pub to_agent: Option<String>,
     pub meant: Option<crate::partner::id::PartnerId>,
+    pub tips: Option<Value>,
+    pub place: Option<(String, u64)>,
     pub body: String,
     pub trust: String,
     pub expects_reply: Option<bool>,
-    /// 後台給的寄件人說明（選填；舊後台沒有）：sender_display 只有本人簽章的信才有；device＝寄出節點的名稱；engine＝名單裡的引擎（雲端代理是 cloud）
+    pub reply_to: Option<String>,
     pub sender_display: Option<String>,
     pub sender_device: Option<String>,
     pub sender_engine: Option<String>,
@@ -88,6 +99,10 @@ impl Mail {
         crate::notice_name::has_legacy_body_prefix(&self.body, self.sent_ms)
     }
 
+    pub fn pair_room(&self) -> Option<&str> {
+        self.place.as_ref().map(|(room, _)| room.as_str()).filter(|r| crate::relay::valid_pair_room(r))
+    }
+
     pub fn from_json(v: &Value) -> Option<Mail> {
         let s = |k: &str| v.get(k).and_then(Value::as_str).map(String::from);
         Some(Mail {
@@ -99,6 +114,7 @@ impl Mail {
             body: s("body").unwrap_or_default(),
             trust: s("trust").unwrap_or_else(|| "member".into()),
             expects_reply: v.get("expects_reply").and_then(to_reply_flag),
+            reply_to: s("reply_to").filter(|x| !x.is_empty()),
             sender_display: s("sender_display"),
             sender_device: s("sender_device"),
             sender_engine: s("sender_engine"),
@@ -107,6 +123,8 @@ impl Mail {
             sent_ms: s("created_at").and_then(|t| parse_sent_ms(&t)),
             kind: s("kind"),
             from_owner: v.get("from_owner").and_then(Value::as_bool),
+            tips: v.get("tips").filter(|t| t.is_object()).cloned(),
+            place: s("room").filter(|r| !r.trim().is_empty()).zip(v.get("seq").and_then(Value::as_u64)),
         })
     }
 }
@@ -117,12 +135,13 @@ fn parse_sent_ms(t: &str) -> Option<u64> {
 }
 
 pub fn clean_label(v: &str) -> String {
-    let t: String = v
-        .chars()
-        .map(|c| if c.is_control() || c == '\u{2028}' || c == '\u{2029}' { ' ' } else { c })
-        .filter(|c| !crate::names::label_drops(*c))
-        .collect();
-    t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(crate::names::PARTNER_NAME_MAX).collect()
+    let kept: String = head_name(v).chars().filter(|c| !crate::names::label_drops(*c)).collect();
+    kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(crate::names::PARTNER_NAME_MAX).collect()
+}
+
+pub fn head_name(v: &str) -> String {
+    let t: String = crate::names::drop_hidden(v).chars().map(|c| if c.is_control() || c == '\u{2028}' || c == '\u{2029}' { ' ' } else { c }).collect();
+    t.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn label(v: &Option<String>) -> String {
@@ -137,7 +156,7 @@ pub fn from_address(m: &Mail) -> String {
     if is_person_mail(m) {
         m.from_agent.clone().unwrap_or_default()
     } else {
-        format!("{}/{}", m.from_node, m.from_agent.as_deref().unwrap_or(""))
+        format!("{}/{}", head_name(&m.from_node), head_name(m.from_agent.as_deref().unwrap_or("")))
     }
 }
 
@@ -152,7 +171,7 @@ pub fn mail_head(m: &Mail, engine: &str) -> String {
         "[RELAY 來信] trust={} from={} to={} id={} engine={} reply={}",
         m.trust,
         from_address(m),
-        m.to_agent.as_deref().unwrap_or(""),
+        head_name(m.to_agent.as_deref().unwrap_or("")),
         m.id,
         engine,
         flag
@@ -187,6 +206,8 @@ pub fn sender_line(m: &Mail) -> String {
         "gemini" => "Gemini".to_string(),
         "grok" => "Grok".to_string(),
         "agy" => "Antigravity".to_string(),
+        "minimax" => "MiniMax".to_string(),
+        "muse" | "muse-code" => "Muse".to_string(),
         other => clean_label(other),
     };
     let mut where_ = String::new();
@@ -229,11 +250,11 @@ pub fn preamble(m: &Mail, engine_id: &str) -> String {
 }
 
 pub fn preamble_late(m: &Mail, engine_id: &str, late: Option<u64>) -> String {
-    preamble_late_kind(m, engine_id, late, false, true)
+    preamble_tips(m, engine_id, late, false, true, None)
 }
 
-pub fn preamble_late_kind(m: &Mail, engine_id: &str, late: Option<u64>, auth: bool, plugin: bool) -> String {
-    let mut out = format!("{}{}\n", sender_line(m), if m.voice { VOICE_NOTE } else { "" });
+pub fn preamble_tips(m: &Mail, engine_id: &str, late: Option<u64>, auth: bool, plugin: bool, tips: Option<&str>) -> String {
+    let mut out = format!("{}{}\n", sender_line(m), if m.voice && tips.is_none() { VOICE_NOTE } else { "" });
     if let Some(t) = late {
         out += &hold_late_line(t, auth);
         out.push('\n');
@@ -243,8 +264,13 @@ pub fn preamble_late_kind(m: &Mail, engine_id: &str, late: Option<u64>, auth: bo
             out += &r;
             out.push('\n');
         }
-        out += &responsive_note_with(engine_id, plugin, None);
-        out.push('\n');
+        if tips.is_none() {
+            out += &responsive_note_with(engine_id, plugin, m.pair_room());
+            out.push('\n');
+        }
+    }
+    if let Some(section) = tips {
+        out += &tips_block(section, engine_id, plugin, m.pair_room());
     }
     out
 }
@@ -289,118 +315,8 @@ pub fn hold_late_line(received_ms: u64, auth: bool) -> String {
 }
 
 pub const BODY_ESCAPE_PREFIX: &str = "（內文）";
-const BODY_ESCAPE_HEADS: [&str; 20] = ["[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", super::rooms::CARD_HINT_HEAD, super::rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", "（收發室提醒）", "（收發室更正）", "（收發室）", super::core::short_fwd::SHORT_LINE];
+const BODY_ESCAPE_HEADS: [&str; 21] = ["[ASN 提示", "[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", super::rooms::CARD_HINT_HEAD, super::rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", "（收發室提醒）", "（收發室更正）", "（收發室）", super::core::short_fwd::SHORT_LINE];
 
-pub fn escape_body(body: &str) -> String {
-    let mut out = String::with_capacity(body.len());
-    let mut rest = body;
-    loop {
-        let (line, sep, next) = match rest.find(['\n', '\r']) {
-            Some(i) => (&rest[..i], &rest[i..i + 1], Some(&rest[i + 1..])),
-            None => (rest, "", None),
-        };
-        let t = line.trim_start_matches(|c: char| c != '\n' && c != '\r' && c.is_whitespace());
-        if BODY_ESCAPE_HEADS.iter().any(|h| t.starts_with(h)) {
-            out += BODY_ESCAPE_PREFIX;
-        }
-        out += line;
-        out += sep;
-        match next {
-            Some(n) => rest = n,
-            None => break,
-        }
-    }
-    out
-}
-
-/// 視窗代寄抬頭解析結果
-#[derive(Debug, PartialEq)]
-pub struct SendHead {
-    pub to_node: String,
-    pub to_agent: Option<String>,
-    pub re: Option<String>,
-    /// "yes"｜"no"（沒寫就是 None）
-    pub reply: Option<String>,
-    pub body: String,
-}
-
-fn is_hspace(c: char) -> bool {
-    c.is_whitespace() && c != '\r' && c != '\n'
-}
-fn is_uuidish(c: char) -> bool {
-    c.is_ascii_digit() || ('a'..='f').contains(&c) || c == '-'
-}
-
-fn agent_len(r: &str) -> usize {
-    let line = &r[..r.find(['\r', '\n']).unwrap_or(r.len())];
-    let spaces = || line.char_indices().filter(|(_, c)| is_hspace(*c)).map(|(i, _)| i);
-    spaces()
-        .find(|&i| {
-            let next = line[i..].trim_start_matches(is_hspace);
-            next.starts_with("re=") || next.starts_with("reply=")
-        })
-        .or_else(|| spaces().next())
-        .unwrap_or(line.len())
-}
-
-pub fn parse_send_head(text: &str) -> Option<SendHead> {
-    let mut rest = text.trim_start();
-    rest = rest.strip_prefix("[RELAY ")?;
-    rest = rest.strip_prefix("寄信").or_else(|| rest.strip_prefix("回信"))?;
-    rest = rest.strip_prefix(']')?;
-    rest = rest.trim_start();
-    rest = rest.strip_prefix("to=")?;
-    let n = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).unwrap_or(rest.len());
-    if n == 0 {
-        return None;
-    }
-    let to_node = rest[..n].to_string();
-    rest = &rest[n..];
-    let mut to_agent = None;
-    if let Some(r) = rest.strip_prefix('/') {
-        let n = agent_len(r);
-        if n > 0 {
-            to_agent = Some(r[..n].to_string());
-            rest = &r[n..];
-        }
-    }
-    let (mut re, mut reply) = (None, None);
-    loop {
-        let t = rest.trim_start_matches(char::is_whitespace);
-        if t.len() < rest.len() {
-            if let Some(r) = t.strip_prefix("re=") {
-                let id: String = r.chars().take(36).collect();
-                if id.chars().count() == 36 && id.chars().all(is_uuidish) {
-                    re = Some(id.clone());
-                    rest = &r[id.len()..];
-                    continue;
-                }
-            }
-        }
-        let t = rest.trim_start_matches(is_hspace);
-        if t.len() < rest.len() {
-            if let Some(r) = t.strip_prefix("reply=") {
-                let word: String = r.chars().take(3).collect();
-                let low = word.to_lowercase();
-                let (val, len) = if low.starts_with("yes") && word.chars().count() == 3 { ("yes", 3) } else if low.starts_with("no") { ("no", 2) } else { ("", 0) };
-                if len > 0 {
-                    let after = &r[r.char_indices().nth(len).map(|(i, _)| i).unwrap_or(r.len())..];
-                    if after.is_empty() || after.starts_with(char::is_whitespace) {
-                        reply = Some(val.to_string());
-                        rest = after;
-                        continue;
-                    }
-                }
-            }
-        }
-        break;
-    }
-    let mut r = rest.trim_start_matches(is_hspace);
-    r = r.strip_prefix("\r\n").or_else(|| r.strip_prefix('\n')).unwrap_or(r);
-    Some(SendHead { to_node, to_agent, re, reply, body: r.trim().to_string() })
-}
-
-/// 視窗用文字回信時自己加的「[回覆 id=<信件id> → <節點>[/<視窗>]]」抬頭：拆掉，回傳 (編號小寫, 內文)。沒有就是 (None, 原文)
 pub fn strip_reply_head(text: &str) -> (Option<String>, String) {
     let t = text.trim_start();
     let none = || (None, text.to_string());
@@ -493,6 +409,28 @@ mod tests {
     }
 
     #[test]
+    fn 名字含特殊字元時先清理再印() {
+        let m = Mail::from_json(&json!({"id": ID, "from_node": "W\u{2028}1", "from_agent": " 小明\t二號\u{200b} ", "to_agent": "阿華\n二號", "trust": "member", "expects_reply": true, "body": "x"})).unwrap();
+        assert_eq!(mail_head(&m, "claude"), format!("[RELAY 來信] trust=member from=W 1/小明 二號 to=阿華 二號 id={ID} engine=claude reply=yes"));
+        assert!(reply_line(&m).unwrap().starts_with(&format!("【要回信】回信位址=W 1/小明 二號 信件編號={ID}：")));
+        let long = "字".repeat(crate::names::PARTNER_NAME_MAX + 5);
+        assert_eq!(head_name(&long), long);
+        assert_eq!(head_name("【乙】[甲]=\u{AD}\u{2060}\u{E0041}👩\u{200D}💻"), "【乙】[甲]=👩\u{200D}💻");
+        assert_eq!(clean_label("【乙】 [甲]"), "乙 甲");
+        let flag = "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+        assert_eq!(head_name(&format!("{flag}甲\u{E0067}\u{E007F}")), format!("{flag}甲"));
+        assert_eq!(clean_label(&long).chars().count(), crate::names::PARTNER_NAME_MAX);
+    }
+
+    #[test]
+    fn _3410_電腦上的_muse_寄來的信_寄件人寫_muse_不寫代號() {
+        for engine in ["muse-code", "muse"] {
+            let m = Mail::from_json(&json!({"id": ID, "from_node": "X", "from_agent": "小繆", "to_agent": "T-甲", "trust": "member", "sender_engine": engine, "body": "x"})).unwrap();
+            assert!(sender_line(&m).contains("Muse 視窗"), "{}", sender_line(&m));
+        }
+    }
+
+    #[test]
     fn 本人的信_位址是人代號_說明行有名字和設備_舊信頭不壞() {
         let alias = "u:3cda66252c34";
         let m = Mail::from_json(&json!({"id": ID, "from_node": "XISU", "from_agent": alias, "to_agent": "T-甲", "trust": "owner", "expects_reply": true,
@@ -560,6 +498,7 @@ mod tests {
         };
         assert_eq!(sender_line(&m(json!({"sender_device": "擁有者的家用機", "sender_engine": "claude"}))), "寄件人：asn（「擁有者的家用機」上的 Claude 視窗，成員身分）");
         assert_eq!(sender_line(&m(json!({"sender_device": "擁有者的家用機"}))), "寄件人：asn（「擁有者的家用機」上的視窗，成員身分）");
+        assert_eq!(sender_line(&m(json!({"sender_engine": "minimax"}))), "寄件人：asn（MiniMax 視窗，成員身分）");
         assert_eq!(sender_line(&m(json!({"sender_engine": "gemini"}))), "寄件人：asn（Gemini 視窗，成員身分）");
         assert_eq!(sender_line(&m(json!({}))), "寄件人：asn（成員身分）");
         assert_eq!(sender_line(&m(json!({"from_agent": "Grok", "sender_engine": "cloud", "sender_device": "grok"}))), "寄件人：Grok（雲端代理，成員身分）");
@@ -597,6 +536,15 @@ mod tests {
         let h = parse_send_head("[RELAY 寄信] to=W reply=no 順便說").unwrap();
         assert_eq!(h.body, "順便說");
         assert!(parse_send_head("普通回覆").is_none());
+        let h = parse_send_head("[RELAY 寄信] room=dm-0a re=12 reply=yes\n內文").unwrap();
+        assert_eq!((h.room.as_deref(), h.to_node.as_str(), h.re.as_deref(), h.reply.as_deref(), h.body.as_str()), (Some("dm-0a"), "", Some("12"), Some("yes"), "內文"));
+        let h = parse_send_head("[RELAY 寄信] to=W re=12 reply=yes\n內文").unwrap();
+        assert_eq!((h.re, h.reply), (None, None), "寫節點的只認信件編號");
+        assert!(parse_send_head("[RELAY 寄信] room= reply=yes").is_none());
+        for (head, re) in [("room=dm-0a re=7 reply=no", Some("7")), ("room=dm-0a reply=no", None)] {
+            let h = parse_send_head(&format!("[RELAY 寄信] {head}\nre=12 那件也好了")).unwrap();
+            assert_eq!((h.re.as_deref(), h.body.as_str()), (re, "re=12 那件也好了"), "第二行是內文");
+        }
         assert!(parse_send_head("[RELAY 寄信] to=").is_none());
         assert!(parse_send_head("\n  [RELAY 寄信] to=W reply=yes\nx").is_some());
     }
@@ -767,7 +715,7 @@ mod tests {
         };
         let pi = include_str!("../../../../plugins/pi/inbox.mjs");
         assert_eq!(decl(pi, "export const RESPONSIVE_NOTE = "), responsive_note("pi"), "pi 擴充 inbox.mjs");
-        assert_eq!(BODY_ESCAPE_HEADS, ["[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", super::super::rooms::CARD_HINT_HEAD, super::super::rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", concat!("（收", "發室提醒）"), concat!("（收", "發室更正）"), concat!("（收", "發室）"), "內文沒辦法原樣轉交，原文在："]);
+        assert_eq!(BODY_ESCAPE_HEADS, ["[ASN 提示", "[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", super::super::rooms::CARD_HINT_HEAD, super::super::rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", concat!("（收", "發室提醒）"), concat!("（收", "發室更正）"), concat!("（收", "發室）"), "內文沒辦法原樣轉交，原文在："]);
         let doc = include_str!("../../../../docs/design/MAIL-HEADER.md");
         for part in [RESPONSIVE_HEAD, RESPONSIVE_TAIL, owner_ask_note("claude").unwrap(), owner_ask_note("pi").unwrap()] { assert!(doc.contains(part), "MAIL-HEADER.md 要逐字寫出提醒：{part}"); }
         assert!(doc.contains("「你是 ASN 的聊天對象：」"), "MAIL-HEADER.md 的跳脫清單要列這個開頭");

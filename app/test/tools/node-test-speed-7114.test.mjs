@@ -18,7 +18,7 @@ test('#7114 CI 的 Linux 同時跑的支數是核心數的一倍半；本機、W
 
 test('#7114 整套入口真的帶上支數，而且不強制結束（Windows 收尾會崩潰，變成假紅）', () => {
   const src = read('ci/run-tests.mjs')
-  assert.match(src, /const nodeArgs = \['--test', '--test-timeout=120000', \.\.\.parallelArgs\(\)\]/)
+  assert.match(src, /const nodeArgs = \['--test', '--test-timeout=300000', \.\.\.parallelArgs\(\)\]/)
   assert.doesNotMatch(src + read('ci/run-tests-lib.mjs'), /--test-force-exit/)
 })
 

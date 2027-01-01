@@ -28,7 +28,7 @@ struct Rig {
 
 fn start(batches: Vec<Vec<Value>>, can_view: fn(&Path) -> Result<(), String>, setup: impl FnOnce(&Path)) -> Rig {
     let dir = tempfile::tempdir().unwrap();
-    bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+    crate::settings::account_security::put(dir.path(), "remote_launch", true).unwrap();
     setup(dir.path());
     let backend = FakeBackend::start(batches);
     let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
@@ -103,11 +103,11 @@ fn 能不能被看的說明_條件齊備為真_缺一為假() {
     let d = tempfile::tempdir().unwrap();
     std::fs::set_permissions(d.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     plain_key(d.path()).unwrap();
-    bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
     assert!(screen_viewable(d.path()), "金鑰檔 0600、資料夾只有本人可寫、遠端管理開：可被看");
-    bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
     assert!(!screen_viewable(d.path()), "遠端管理關");
-    bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
     let key = d.path().join(device_id::KEY_FILE);
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
     assert!(!screen_viewable(d.path()), "金鑰檔太寬");
@@ -161,7 +161,7 @@ mod gate_log {
     }
 
     fn ready(dir: &Path) {
-        bridge::update_settings(dir, |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(dir, "remote_launch", true).unwrap();
         let key = dir.join(device_id::KEY_FILE);
         std::fs::write(&key, "k").unwrap();
         chmod(&key, 0o600);
@@ -178,7 +178,7 @@ mod gate_log {
             host.gate_result(d.path(), &headless_view_gate::verdict(d.path()));
             assert!(!log.has(NOT_VIEWABLE_LINE), "{what}：齊備時不該寫不能被看 {:?}", log.recent());
             match what {
-                "遠端管理關" => bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap(),
+                "遠端管理關" => crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap(),
                 "金鑰檔權限" => chmod(&d.path().join(device_id::KEY_FILE), 0o644),
                 _ => chmod(d.path(), 0o777),
             }
@@ -218,7 +218,7 @@ mod key_state_tests {
 
     fn serve_with(api: &FakeApi) -> Rig {
         let dir = tempfile::tempdir().unwrap();
-        bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(dir.path(), "remote_launch", true).unwrap();
         let relay = Arc::new(Relay::new(api.url.clone(), "k".into(), "t".into(), "w".into()));
         let (log, wake) = (Arc::new(BridgeLog::new(None)), Arc::new(tokio::sync::Notify::new()));
         let host = Arc::new(HeadlessPollHost { log: log.clone(), rt: tokio::runtime::Handle::current(), relay: relay.clone(), terms: empty_terms(dir.path()), data_dir: dir.path().into(), net: None, key: plain_key, gate_note: Default::default() });

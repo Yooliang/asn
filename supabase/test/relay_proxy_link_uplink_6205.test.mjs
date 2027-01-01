@@ -9,7 +9,7 @@ import { LINK_HTTPS_ONLY_ACTIONS, LINK_UPLINK_HEADER, LINK_UPLINK_SECRET_ENV, se
 import { DEVICE_CODE_ACTIONS } from '../functions/_shared/device_code.ts'
 import { WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS } from '../functions/_shared/web_session.ts'
 import { linkKeyTag } from '../functions/_shared/link_token.ts'
-import { LINK_INTERNAL_SCOPE } from '../functions/_shared/link_internal.ts'
+import { LINK_INTERNAL_SCOPE, LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from '../functions/_shared/link_internal.ts'
 
 const WORKER_ENV = { ASN_LINK_ENABLED: '1', ASN_LINK_UPLINK_ENABLED: '1', ...uplinkEnv }
 const TAG = 'ab'.repeat(16)
@@ -349,7 +349,7 @@ test('#6205 守門：名字像發憑證、換金鑰、邀請登記的動作，�
 
 test('#6205 連線憑證只在上行開著時多帶金鑰標記，同一把金鑰標記相同、看不出金鑰雜湊', async () => {
   const { handleLinkToken, LINK_SECRET_ENV } = await import('../functions/_shared/link_token.ts')
-  const mint = async (on, key_hash) => claimsOf((await (await handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET, ...(on ? { [LINK_UPLINK_SECRET_ENV]: UPLINK } : {}) })[k], now: Date.now, limiter: { take: () => true }, rpc: async () => ({ data: { current: true }, error: null }) },
+  const mint = async (on, key_hash) => claimsOf((await (await handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET, [LINK_INTERNAL_SECRET_ENV]: 'i'.repeat(40), [LINK_INTERNAL_URL_ENV]: 'https://relay.example.test/link/internal', ...(on ? { [LINK_UPLINK_SECRET_ENV]: UPLINK } : {}) })[k], now: Date.now, limiter: { take: () => true }, rpc: async fn => ({ data: fn === 'asn_relay_link_account' ? true : { current: true }, error: null }) },
     { id: NODE, tenant_id: TENANT, key_hash }, false)).json()).token)
   assert.deepEqual(Object.keys(await mint(false, 'h1')).sort(), ['asn_node', 'asn_scope', 'asn_tenant', 'exp', 'iat', 'jti'])
   const [a, b, c] = [await mint(true, 'h1'), await mint(true, 'h1'), await mint(true, 'h2')]

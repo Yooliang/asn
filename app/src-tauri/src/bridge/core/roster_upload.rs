@@ -47,6 +47,14 @@ impl Core {
         self.cfg.view_gate.map(|_| self.remote_flags().is_some_and(|(view, _)| view))
     }
 
+    fn others_windows(&self) -> Vec<Window> {
+        if !crate::bridge::own_windows::filtering() {
+            return Vec::new();
+        }
+        let (alive, is_claude) = (self.alive.clone(), self.claude_check.clone());
+        roster::read_every_session_with(&self.cfg.sessions_dir, |p, _| alive(p) && is_claude(p)).unwrap_or_default()
+    }
+
     pub async fn refresh_roster(&mut self, now: u64) {
         self.now = now;
         let all = self.read_local_round(true, now);
@@ -57,11 +65,12 @@ impl Core {
         }
         if let Some(all) = all {
             let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
-            let live: Vec<String> = l.iter().filter_map(|w| w.session_id.clone()).collect();
-            // 有 Claude 資料夾讀不開時，名單上沒有不代表結束了：狀態檔先不清（asn#3061）
+            let live: Vec<String> = l.iter().chain(&self.others_windows()).filter_map(|w| w.session_id.clone()).collect();
             if crate::claude_dirs::complete(&self.cfg.sessions_dir) {
-                roster::cleanup_mod_status(&self.cfg.status_dir, &live, now);
-                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, now);
+                self.settle_submits().await;
+                roster::cleanup_mod_status(&self.cfg.status_dir, &live, &self.typed_book.open_sids(), now, roster::MOD_STATUS_MAX_BYTES);
+                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, &[], now, roster::MOD_STATUS_MAX_BYTES);
+                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(command_list::DIR), &live, &[], now, command_list::MAX_BYTES);
             }
             self.roster_fp = Some(roster::local_fingerprint(&l));
             self.roster_at = now;
@@ -70,17 +79,18 @@ impl Core {
             self.tell_claude_same_names();
         }
         let mut list = self.claude_roster.clone();
+        let not_mailbox = |w: &Window| w.name != self.cfg.mailbox_name;
+        let name_free = |list: &[Window], one: &Window| !list.iter().any(|w| same_name(&w.name, &one.name));
         if let Some(e) = &self.engines {
-            list.extend(e.windows().into_iter().filter(|w| w.name != self.cfg.mailbox_name));
+            list.extend(e.windows().into_iter().filter(not_mailbox));
         }
-        // 本人接進收發室的視窗（只能自己收信）：登記還有效（程序在、建立時間對得上）才列；和既有視窗同名的不列
         let created = self.created.clone();
         for e in crate::self_windows::live(&self.self_pull_dir(), &|p| created(p)) {
-            if !list.iter().any(|w| same_name(&w.name, &e.name)) {
-                list.push(Window::self_pull(&e, now));
+            let own = Window::self_pull(&e, now);
+            if name_free(&list, &own) {
+                list.push(own);
             }
         }
-        // 自動回信：worker 自己當一個可收信的視窗（同名的別的視窗讓位，一個名字只能對應一個收件者）
         if let Some(me) = self.cfg.respond.clone() {
             list.retain(|w| w.name != me);
             let st = self.respond_status();
@@ -93,11 +103,15 @@ impl Core {
         if self.cfg.wait_alert {
             roster::mark_unknown_status(&mut list);
         }
+        let receivable = list.len();
+        let mut down = self.engines.as_ref().map(|e| e.down_windows()).unwrap_or_default();
+        down.retain(|d| not_mailbox(d) && name_free(&list, d) && !list.iter().any(|w| w.worker_id.is_some() && w.worker_id == d.worker_id));
+        list.extend(down);
         let asn = self.cfg.report_asn_window.then(|| self.relay.window_name());
-        // 視窗開著、卡在第一次確認畫面還沒進到對話的夥伴：和名單一起交給目錄認人，下面也列成「僅顯示」條目
         let (awaiting_src, awaiting_now) = (self.awaiting_src.clone(), now);
         let awaiting = tokio::task::spawn_blocking(move || awaiting_src(awaiting_now)).await.unwrap_or_default();
         let awaiting_ids = self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
+        self.down = list.split_off(receivable);
         self.roster = list;
         self.follow_unaddressed();
         self.write_directory_snapshot();
@@ -106,16 +120,19 @@ impl Core {
         self.persist();
         self.roster_ok = self.roster.iter().all(|w| w.partner_id.is_some());
         self.note_known_windows(now);
+        self.retry_unmoved(now);
         let (launcher, closed_reason) = match self.launcher.clone() {
             Some(l) => tokio::task::spawn_blocking(move || (l.summary(), l.closed_reason())).await.unwrap_or((Value::Null, None)),
             None => (Value::Null, self.cfg.respond.as_ref().map(|_| crate::bridge::launcher::CLOSED_RESPOND_MODE)),
         };
-        let registered = super::procscan::registered_pids(&self.roster);
+        let (registered, engines) = (super::procscan::registered_pids(&self.roster), self.engines.clone().filter(|_| super::procscan::enabled()));
         let (mut procs, snap, stranded) = tokio::task::spawn_blocking(move || {
             let snap = crate::launch::console::window_snapshot();
             let scan = super::procscan::enabled();
             let table = if scan { super::procscan::system_table() } else { Vec::new() };
-            let mut procs = super::procscan::scan_excluding(&table, std::process::id(), &registered);
+            let registered = [registered, engines.as_ref().map(|e| e.window_pids()).unwrap_or_default()].concat();
+            let services = engines.map(|e| e.service_pids()).unwrap_or_default();
+            let mut procs = super::procscan::scan_roster(&table, std::process::id(), &registered, &services);
             super::procscan::mark_unattended(&mut procs, &|pid| super::procscan::stdin_on_terminal(std::path::Path::new("/proc"), pid));
             let stranded = crate::launch::console::stranded_partners(&table, &snap);
             (procs, snap, stranded)
@@ -136,11 +153,9 @@ impl Core {
                 p.detail = Some(super::engines::pi_unregistered_detail(pi_loaded).to_string());
             }
         }
-        // 在忙也算活躍（E4）：這一輪忙碌的視窗記成現在；名單上沒有的名字不保留
         self.active = roster::active_marks(&self.active, &self.roster, now);
-        // 名字太長、沒舊名、後台從沒認得的那一筆這一輪不上傳（#2544）；其餘照傳，後台認得過的交給後台只丟那一筆
         let withheld = self.roster_withheld();
-        let mut upload: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
+        let mut upload: Vec<Window> = self.shown_windows().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
         self.known.display_windows(&mut upload, crate::bridge::name_gate::display_effective());
         let unreported: Vec<String> = upload.iter().filter_map(|w| w.partner_id.as_ref().filter(|id| self.identity.is_unreported(id)).map(|id| id.to_string())).collect();
         self.relay.offer_presence_states(roster::presence_states(&upload, &unreported));
@@ -164,6 +179,7 @@ impl Core {
                 }
             }
         }
+        let print = body.to_string();
         let due = roster::mod_report_due((self.mod_src)(), self.mod_sent.as_ref(), now);
         if let Some(m) = &due {
             body["mod"] = m.clone();
@@ -186,10 +202,16 @@ impl Core {
                 body["inbox_hold_capped"] = json!(true);
             }
         }
-        // 名字不在這裡判斷（全部照傳，後台才知道有東西被丟）；被丟的名字由回應的 dropped 通知。這裡只記 status／cwd_label 被截斷
         self.note_roster_clips();
+        if due.is_none() && !hold_due && self.relay.roster_may_rest() && super::resting(self.roster_sent.as_ref(), &print) {
+            self.sync_partners(asn.as_deref(), now).await;
+            return;
+        }
+        let names: Vec<String> = body["agents"].as_array().into_iter().flatten().filter_map(|a| a["name"].as_str().map(str::to_string)).collect();
         match self.relay.api("roster", Some(body)).await {
             Ok(resp) => {
+                self.roster_sent = Some((print, tokio::time::Instant::now()));
+                self.relay.note_roster_names(names);
                 self.roster_warned = false;
                 self.note_roster_post(true, now);
                 self.note_roster_dropped(&resp);
@@ -206,6 +228,8 @@ impl Core {
                 }
             }
             Err(e) => {
+                self.relay.forget_roster_names();
+                self.roster_sent = None;
                 if !self.roster_warned {
                     self.log.line(&format!("roster post failed: {e} (will keep trying quietly)"));
                     self.roster_warned = true;
@@ -229,14 +253,16 @@ impl Core {
         self.note_sync_dups();
         self.note_withheld();
         let own = self.asn_partner_id();
-        #[cfg(all(feature = "gui", desktop))]
         let usage = self.usage_report_rows(now);
-        #[cfg(not(all(feature = "gui", desktop)))]
-        let usage: Vec<serde_json::Value> = Vec::new();
         let body = roster::partner_body_with_usage(&self.reportable_windows(), asn.map(|n| (n, own.as_ref())), &usage);
         let sent = identity::sent_codes(&body);
+        let (print, most) = super::partner_print(&body);
+        if self.relay.roster_may_rest() && super::resting_within(self.partner_sent.as_ref(), &print, most) {
+            return;
+        }
         match self.relay.api("partner_sync", Some(body)).await {
             Ok(v) => {
+                self.partner_sent = Some((print, tokio::time::Instant::now()));
                 self.partner_warned = false;
                 self.note_partner_ok();
                 self.note_partner_dropped(roster::parse_dropped(&v));
@@ -252,6 +278,7 @@ impl Core {
                 self.log.line("partner_sync not supported by backend (carrying on without partner ids)");
             }
             Err(e) => {
+                self.partner_sent = None;
                 if !self.partner_warned {
                     self.log.line(&format!("partner_sync failed: {e} (will keep trying quietly)"));
                     self.partner_warned = true;
@@ -305,11 +332,7 @@ impl Core {
                 continue;
             }
             let line = format!("[ASN] 名單同步：{}，這一輪後台不會更新", g.what);
-            self.log.line(&line);
-            #[cfg(feature = "gui")]
-            {
-                let _ = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
-            }
+            self.tell_user(&line);
         }
     }
 

@@ -151,7 +151,11 @@ test('實跑：approve 沒帶 bind 一律 invalid_code，不消耗短碼、不�
   assert.deepEqual(await keyRow(db, H), { sign_pub: A, signed_by: U1 })
   assert.equal(await codeStatus(db, 'a1'), 'consumed')
   assert.equal((await db.query(`select node_id from relay.device_codes where user_hash = 'a1'`)).rows[0].node_id, H)
-  assert.equal((await approve(db, U1, 'a1', true)).error, 'invalid_code', '一次性')
+  assert.deepEqual(await approve(db, U1, 'a1', true), { ...r, bell_topics: [] })
+  assert.equal((await approve(db, U1, 'a1', false)).error, 'invalid_code')
+  assert.equal((await approve(db, U2, 'a1', true)).error, 'invalid_code')
+  await db.exec(`update relay.device_keys set sign_pub = '${B}' where node = '${H}'`)
+  assert.equal((await approve(db, U1, 'a1', true)).error, 'invalid_code')
   assert.equal((await db.query(`select count(*)::int n from relay.nodes`)).rows[0].n, 7, '不新建節點')
   const dh = (await db.query(`select device_hash from relay.device_codes where user_hash = 'a1'`)).rows[0].device_hash
   assert.deepEqual(await rpc(db, 'asn_device_code_poll', { p_device_hash: dh, p_key_hash: 'KH' }), { status: 'expired' })

@@ -1,13 +1,18 @@
-// 開新夥伴：對話框狀態、預設名字、啟動中列、輪詢遠端 launch 結果。
 import { MODEL_CATALOG } from '../launch/model-catalog.mjs'
+import { manualInstallHint } from '../launch/tool-install.mjs'
 import { hasTyped } from '../partner-id.mjs'
 import { OPENING_TEXT } from '../launch/open-wait.mjs'
 import { stuckFromRow, stuckShortOf } from '../launch/stuck-where.mjs'
+import { NO_PROJECT_KEY, PROJECT_DIM } from '../roster/dims.mjs'
+import { NO_PROJECT_LABEL } from '../roster/projects.mjs'
+import { displayVendorKey, engineLabel } from '../roster/tabs.mjs'
+import { MUSE_CODE_ENGINE } from './partner-vendor.mjs'
+import { termUnnamed } from '../mobile/mobile-launch.mjs'
 
 export { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 
 export function defaultPartnerName(friends, profileId) {
-  const base = profileId === 'gemini' ? 'Gemini' : profileId === 'grok' ? 'Grok' : profileId === 'codex' ? 'Codex' : '夥伴'
+  const base = profileId === 'gemini' ? 'Gemini' : profileId === 'grok' ? 'Grok' : profileId === 'codex' ? 'Codex' : profileId === 'muse' ? 'Muse' : '夥伴'
   const re = new RegExp(`^${base}-(\\d+)$`)
   let max = 0
   for (const f of friends) {
@@ -33,14 +38,14 @@ export function pendingFriend({ node, device, name, profileId, mode, inTermServi
     launchMode: mode,
     launchInTermService: inTermService === true,
     launchSince: t0 ?? Date.now(),
-    engine: profileId === 'gemini' ? 'gemini' : profileId === 'grok' ? 'grok' : null,
+    engine: profileId === 'gemini' ? 'gemini' : profileId === 'grok' ? 'grok' : profileId === 'muse' ? MUSE_CODE_ENGINE : null,
   }
 }
 
 export const withLaunchId = (pending, pendId, launchId) => pending.map(p => (p.id === pendId ? { ...p, launchId } : p))
 
 export function applyLaunchStuck(pending, tracks, rows) {
-  const gone = new Set((rows ?? []).filter(r => r.status === 'failed' || (r.cancel_status === 'done' && (r.cancel_outcome === 'closed' || r.cancel_outcome === 'gone'))).map(r => r.id))
+  const gone = new Set((rows ?? []).filter(r => r.status === 'failed' || termUnnamed(r) || (r.cancel_status === 'done' && (r.cancel_outcome === 'closed' || r.cancel_outcome === 'gone'))).map(r => r.id))
   const kept = gone.size ? pending.filter(p => !gone.has(p.launchId) && !tracks.some(t => t.pendingId === p.id && gone.has(t.id))) : pending
   let changed = kept.length !== pending.length
   const next = kept.map(p => {
@@ -60,8 +65,20 @@ export function applyLaunchStuck(pending, tracks, rows) {
   return changed ? next : pending
 }
 
-export function injectPendingGroups(groups, pending) {
+const homeGroupOf = (groupDim, p) => {
+  if (groupDim === PROJECT_DIM) return { key: NO_PROJECT_KEY, kind: PROJECT_DIM, project: '', label: NO_PROJECT_LABEL }
+  if (groupDim !== 'engine') return null
+  const k = displayVendorKey(p)
+  return { key: `engine:${k}`, kind: 'engine', label: engineLabel(k) }
+}
+export function injectPendingGroups(groups, pending, groupDim = '') {
   if (!pending.length) return groups
+  if (homeGroupOf(groupDim, pending[0])) {
+    return pending.reduceRight((out, p) => {
+      const home = homeGroupOf(groupDim, p)
+      return out.some(g => g.key === home.key) ? out.map(g => (g.key === home.key ? { ...g, items: [p, ...g.items] } : g)) : [...out, { ...home, items: [p] }]
+    }, groups)
+  }
   const inGroup = (g, p) => (g.kind === 'device' && g.node === p.node) || g.key === 'status:pending' || g.kind === 'none'
   const loose = pending.filter(p => !groups.some(g => inGroup(g, p)))
   const out = groups.map(g => {
@@ -71,9 +88,9 @@ export function injectPendingGroups(groups, pending) {
   return loose.length ? [{ key: 'pending', label: '待處理', items: loose }, ...out] : out
 }
 
-// 還沒出現在名單上的啟動中列（使用者打的名字 → 名單上有沒有這位：partner-id.mjs 的打字入口）
 export function resolvePending(pending, friends) {
-  return pending.filter(p => !hasTyped(friends, p.node, p.agent))
+  const live = friends.filter(f => f?.status !== 'offline')
+  return pending.filter(p => !hasTyped(live, p.node, p.agent))
 }
 
 export function settlePending(pending, friends) {
@@ -95,7 +112,7 @@ export function modelUiRow(catalogItem, tool) {
   return {
     ...catalogItem,
     installed,
-    installHint: tool?.install_blurb ?? tool?.installHint ?? tool?.install_hint ?? '',
+    installHint: (tool && manualInstallHint(catalogItem.toolId ?? catalogItem.id)) || (tool?.install_blurb ?? tool?.installHint ?? tool?.install_hint ?? ''),
     version: tool?.version ?? '',
   }
 }

@@ -8,7 +8,6 @@ import { createCloudClaim } from '../../ui/lib/account/cloud-claim.mjs'
 import { SETTING_CATS, catByKey } from '../../ui/lib/settings/settings-cats.mjs'
 import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { narrowSettingKeys } from '../../ui/lib/roster/narrow-settings.mjs'
-import { phoneGuideList } from '../../ui/lib/mobile/mobile-guides.mjs'
 import { guideByKey } from '../../ui/lib/settings/guides.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
@@ -286,9 +285,9 @@ test('#3186 舊手機頁刪掉後沒有「雲端代理」設定分類，使用�
   assert.ok(!SETTING_CATS.some(c => c.key === 'cloud'))
   assert.equal(catByKey('cloud'), null)
   assert.deepEqual(MOBILE_SETTING_KEYS, narrowSettingKeys({ phone: true }), '手機的分類表和清單頁實際列出的一樣')
-  const note = phoneGuideList().find(g => g.key === 'cloud').note
-  for (const label of [catByKey('devices').title, ADD_TEXT.buttons.agent, ADD_TEXT.buttons.host]) assert.ok(note.includes(`「${label}」`), `手機指引沒有指到「${label}」`)
-  assert.doesNotMatch(note, /分頁有「雲端代理」/)
+  const said = ['cloud', 'devices'].flatMap(k => guideByKey(k).blocks).map(b => b.t).join('\n')
+  for (const label of [catByKey('devices').title, ADD_TEXT.buttons.agent, ADD_TEXT.buttons.host]) assert.ok(said.includes(`「${label}」`), `使用指引沒有指到「${label}」`)
+  assert.doesNotMatch(said, /分頁有「雲端代理」/)
   assert.doesNotMatch(JSON.stringify(guideByKey('cloud').blocks), /舊版手機/)
 })
 

@@ -1,11 +1,8 @@
 import { isPartnerId } from '../partner-id.mjs'
-import { FORBIDDEN_CODE } from '../web/web-backend.mjs'
 
 export const CARDS_FOR_YOUR_AI = '對你的 AI 還有幾張'
 export const CARD_GRANT_NOTE = '卡片不會自動補，用完要你補；想讓這位暫時不能用你的 AI，就選「直接改成」改成 0 張。'
 export const CARDS_LOAD_FAILED = '讀不到成員還有幾張卡，晚點再打開看看。'
-export const CARDS_WEB_UNAVAILABLE = '網頁版還看不到成員還有幾張卡，請在電腦或手機的 ASN 打開成員與設定。'
-export const cardsLoadFailedText = e => (e?.code === FORBIDDEN_CODE ? CARDS_WEB_UNAVAILABLE : CARDS_LOAD_FAILED)
 export const CARD_GRANT = '補卡'
 export const CARD_KIND_TEXT = Object.freeze({ ask: '詢問卡', exec: '執行卡' })
 export const CARD_MODE_TEXT = Object.freeze({ add: '加上', set: '直接改成' })
@@ -26,6 +23,15 @@ export function memberCards(notes) {
   return out
 }
 
+export function memberNotes(notes) {
+  const out = {}
+  for (const n of Array.isArray(notes) ? notes : []) {
+    if (!n || typeof n.key !== 'string' || !KEY_RE.test(n.key) || n.invited_by_me !== true) continue
+    out[n.key] = { invitedByMe: true, aiNote: typeof n.ai_note === 'string' ? n.ai_note : '' }
+  }
+  return out
+}
+
 export const cardRowText = c => `${c.name}：詢問 ${shownCount(c.ask)}、執行 ${shownCount(c.exec)}`
 export const grantTitle = g => `幫 ${g.who} 補 ${g.aiName} 的卡`
 
@@ -39,10 +45,13 @@ export function grantProblem(g) {
   return ''
 }
 
-export const grantBody = (room, g) => ({ room, member: g.ref, ai: g.partnerId, kind: g.kind, count: Number(String(g.count).trim()), set: g.mode === 'set' })
+export const grantBody = (room, g) => ({ room, member: g.ref, ai: g.partnerId, kind: g.kind, count: Number(String(g.count).trim()), set: g.mode === 'set', client_id: g.clientId })
 
 export function grantDoneText(g, res) {
   const left = count(res?.remaining)
+  if (res?.repeat === true && (res.kind !== g.kind || res.count !== Number(g.count) || (g.mode === 'set' && left !== res.count))) {
+    return `剛才那次其實已經補好了，${g.who} 對 ${g.aiName} 的${CARD_KIND_TEXT[res.kind]}那時是 ${shownCount(left)}。這次改的沒有再補，要改請再按一次「${CARD_GRANT}」。`
+  }
   return left === null ? `已幫 ${g.who} 補好 ${g.aiName} 的${CARD_KIND_TEXT[g.kind]}。` : `${g.who} 對 ${g.aiName} 的${CARD_KIND_TEXT[g.kind]}現在有 ${left} 張。`
 }
 

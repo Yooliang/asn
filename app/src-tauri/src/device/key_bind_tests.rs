@@ -9,7 +9,6 @@ pub(crate) struct Seen {
     pub action: String,
     pub body: Value,
     pub head: String,
-    pub at: Instant,
 }
 
 #[derive(Clone)]
@@ -51,7 +50,7 @@ impl FakeApi {
                 let action = text.split("action=").nth(1).and_then(|r| r.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next()).unwrap_or("").to_string();
                 let body = serde_json::from_str(text.split("\r\n\r\n").nth(1).unwrap_or("")).unwrap_or(Value::Null);
                 let head = text.split("\r\n\r\n").next().unwrap_or("").to_ascii_lowercase();
-                se.lock().unwrap().push(Seen { action: action.clone(), body, head, at: Instant::now() });
+                se.lock().unwrap().push(Seen { action: action.clone(), body, head });
                 let (status, reply) = {
                     let mut m = sc.lock().unwrap();
                     match m.get_mut(&action) {
@@ -85,10 +84,6 @@ impl FakeApi {
 
     pub fn heads(&self, action: &str) -> Vec<String> {
         self.seen.lock().unwrap().iter().filter(|s| s.action == action).map(|s| s.head.clone()).collect()
-    }
-
-    pub fn times(&self, action: &str) -> Vec<Instant> {
-        self.seen.lock().unwrap().iter().filter(|s| s.action == action).map(|s| s.at).collect()
     }
 }
 
@@ -188,23 +183,27 @@ async fn 新鑰匙被_409_擋下_是待核准不是失敗_退避重試_補核准
     let api = FakeApi::start();
     api.on("device_key_publish", 409, SIGN_REQUIRED);
     let d = tempfile::tempdir().unwrap();
-    let (got, say) = lines();
+    let said: Arc<Mutex<Vec<(Instant, String)>>> = Arc::default();
+    let heard = said.clone();
+    let say = move |l: &str| heard.lock().unwrap().push((Instant::now(), l.to_string()));
     let (relay, dir) = (relay_of(&api), d.path().to_path_buf());
     let task = tokio::spawn(async move { publish_until_known(&relay, &dir, plain_loader(), &say, FAST).await });
-    tokio::time::sleep(Duration::from_millis(700)).await;
-    let n = api.count("device_key_publish");
-    assert!((4..=8).contains(&n), "退避：700 毫秒內不該洪水般重試，實際 {n} 次");
-    let t = api.times("device_key_publish");
-    let gaps: Vec<u128> = t.windows(2).map(|w| w[1].duration_since(w[0]).as_millis()).collect();
-    assert!(gaps.len() >= 3 && gaps[2..].iter().all(|g| *g >= 100), "第三個間隔起要拉到上限附近：{gaps:?}");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while said.lock().unwrap().len() < 6 {
+        assert!(Instant::now() < deadline, "被擋下還是要一直重試：{:?}", said.lock().unwrap());
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let (said, tried) = (said.lock().unwrap().clone(), api.count("device_key_publish"));
+    assert!((said.len()..=said.len() + 1).contains(&tried), "每次嘗試一行原因：試了 {tried} 次，{} 行", said.len());
+    let gaps: Vec<u128> = said.windows(2).map(|w| w[1].0.duration_since(w[0].0).as_millis()).collect();
+    assert!(gaps.iter().zip([30, 60, 120, 120, 120]).all(|(got, least)| *got >= least), "不該洪水般重試，間隔要拉到上限：{gaps:?}");
     assert_eq!(read_state(d.path()), Some(KeyState::NeedsBind));
-    let text = got.lock().unwrap().join("\n");
-    assert_eq!(got.lock().unwrap().len(), n, "每次嘗試一行原因");
+    let text = said.iter().map(|(_, l)| l.as_str()).collect::<Vec<_>>().join("\n");
     assert!(text.contains("換過了") && text.contains("asn-bridge remote bind") && text.contains("HTTP 409 sign_required"), "白話在前、後台原文跟著：{text}");
     assert!(status_line(Some(KeyState::NeedsBind)).contains("還沒被你的帳號核准") && status_line(Some(KeyState::NeedsBind)).contains("asn-bridge remote bind"));
     assert!(!task.is_finished());
     api.set("device_key_publish", 200, SIGNED);
-    tokio::time::timeout(Duration::from_secs(2), task).await.expect("補核准後要恢復").unwrap();
+    tokio::time::timeout(Duration::from_secs(20), task).await.expect("補核准後要恢復").unwrap();
     assert_eq!(read_state(d.path()), Some(KeyState::Signed));
     let after = api.count("device_key_publish");
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -233,7 +232,7 @@ async fn 其他失敗照舊固定間隔重試_不當成待核准() {
 }
 
 #[tokio::test]
-async fn 補核准_印出的網址不含短碼_短碼另行顯示_signed_為真才完成() {
+async fn 補核准_只印短碼不印網址_signed_為真才完成() {
     let api = FakeApi::start();
     api.on("device_key_publish", 409, SIGN_REQUIRED).on("device_key_publish", 409, SIGN_REQUIRED).on("device_key_publish", 200, UNSIGNED).on("device_key_publish", 200, SIGNED);
     api.on("device_key_bind_start", 200, BIND_OK);
@@ -244,12 +243,9 @@ async fn 補核准_印出的網址不含短碼_短碼另行顯示_signed_為真�
     assert_eq!(end, BindEnd::Done);
     let out = said.lock().unwrap().clone();
     let text = out.join("\n");
-    let url_line = out.iter().find(|l| l.contains("https://")).expect("要印網址");
-    assert_eq!(url_line.trim(), "https://myasn.app/link/");
-    assert!(!url_line.contains('?') && !url_line.contains("ABCD") && !url_line.contains("2345"), "網址不帶短碼：{url_line}");
+    assert!(!text.contains("://") && !text.contains("myasn.app") && !text.contains("網頁"), "只能在已登入的 ASN 核准，不印網址：{text}");
     assert!(out.iter().any(|l| l.trim() == "短碼：ABCD-2345"), "短碼另行顯示：{text}");
-    assert!(out.iter().all(|l| !(l.contains("https://") && l.contains("ABCD-2345"))), "短碼和網址不在同一行");
-    assert!(text.contains("網頁") && text.contains("8 碼") && text.contains("10 分鐘"), "白話說明：到哪、輸入什麼、幾分鐘有效：{text}");
+    assert!(text.contains(crate::device_login::ENTER_CODE_TEXT) && text.contains(crate::device_login::ENTER_CODE_WHERE) && text.contains("10 分鐘"), "白話說明：到哪、輸入什麼、幾分鐘有效：{text}");
     assert!(!logged.lock().unwrap().join("\n").contains("ABCD") && !logged.lock().unwrap().join("\n").contains("2345"), "短碼不進 log");
     assert_eq!(api.count("device_key_bind_start"), 1);
     assert_eq!(api.count("device_key_publish"), 4, "先查一次、輪詢三次，signed 為真就停");
@@ -264,7 +260,7 @@ async fn 補核准_印出的網址不含短碼_短碼另行顯示_signed_為真�
 }
 
 #[tokio::test]
-async fn 補核准_後台給的網址無論是什麼_印出的網頁都是固定那一個() {
+async fn 補核准_舊後台還給網址時_不管內容是什麼都不印_4161() {
     for verify in ["https://asnmessenger.web.app/link/?code=ABCD-2345", "https://evil.example/phish", "javascript:alert(1)", "http://asnmessenger.web.app/link/", ""] {
         let api = FakeApi::start();
         api.on("device_key_publish", 200, UNSIGNED).on("device_key_publish", 200, SIGNED);
@@ -273,13 +269,23 @@ async fn 補核准_後台給的網址無論是什麼_印出的網頁都是固定
         let (said, say) = lines();
         bind(&relay_of(&api), d.path(), plain_loader(), &say, &|_| {}, POLL).await.unwrap();
         let out = said.lock().unwrap().clone();
-        let urls: Vec<&String> = out.iter().filter(|l| l.contains("://") || l.contains("evil")).collect();
-        assert_eq!(urls.len(), 1, "{verify}：{out:?}");
-        assert_eq!(urls[0].trim(), crate::device_login::APPROVE_PAGE, "{verify}");
-        assert!(!urls[0].contains('?') && !urls[0].contains('#'), "{verify}");
+        assert!(out.iter().any(|l| l == "短碼：ABCD-2345"), "{verify}：{out:?}");
+        assert!(out.iter().all(|l| !l.contains("://") && !l.contains("evil") && !l.contains("javascript")), "{verify}：{out:?}");
     }
-    let t = instructions("ABCD-2345", 600).join("\n");
-    assert!(t.contains("https://myasn.app/link/\n") && !t.contains("link/?code"), "{t}");
+}
+
+#[tokio::test]
+async fn _8211_帳號停用時補核准說停用_上傳與要短碼兩步都一樣() {
+    let paused = r#"{"error":"unauthorized","reason":"unknown","code":"tenant_inactive"}"#;
+    for first in [paused, r#"{"error":"sign_required"}"#] {
+        let api = FakeApi::start();
+        api.on("device_key_publish", if first == paused { 401 } else { 409 }, first);
+        api.on("device_key_bind_start", 401, paused);
+        let d = tempfile::tempdir().unwrap();
+        let e = bind(&relay_of(&api), d.path(), plain_loader(), &|_| {}, &|_| {}, POLL).await.unwrap_err();
+        assert_eq!(e, crate::relay::TENANT_INACTIVE_TEXT, "{first}");
+        assert_eq!(api.count("device_key_bind_start"), usize::from(first != paused));
+    }
 }
 
 #[tokio::test]

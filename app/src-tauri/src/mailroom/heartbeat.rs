@@ -22,7 +22,11 @@ pub struct Heartbeat {
 }
 
 pub fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    #[cfg(test)]
+    return now - crate::clock_set_back_tests::back_ms();
+    #[cfg(not(test))]
+    now
 }
 
 pub fn self_recv_dir(work_dir: &Path) -> PathBuf {
@@ -129,17 +133,16 @@ pub fn old_process_gone(alive: bool, now_started_ms: Option<u64>, want_started_m
 #[cfg_attr(windows, allow(dead_code))]
 const USER_HZ: u64 = 100;
 
-/// 從 /proc/<pid>/stat 和 /proc/stat 的內容算出開始時間（秒，從 1970 起）。
-/// starttime 是「)」之後的第 20 個欄位（整行第 22 欄，單位是時鐘刻度）；comm 可能含空白和括號，所以從最後一個「)」切。
-/// 開機時間是 /proc/stat 的 btime。任何一個讀不到就回 None
-#[cfg_attr(windows, allow(dead_code))]
-pub fn parse_start_secs(stat: &str, proc_stat: &str) -> Option<u64> {
-    let ticks: u64 = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
-    let btime: u64 = proc_stat.lines().find_map(|l| l.strip_prefix("btime ")?.trim().parse().ok())?;
-    Some(btime + ticks / USER_HZ)
+pub fn start_ticks(stat: &str) -> Option<u64> {
+    stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()
 }
 
-/// 行程開始時間（秒，從 1970 起）。Linux 讀 /proc；其他平台查不到。heartbeat 和 orphans 共用這一份
+#[cfg_attr(windows, allow(dead_code))]
+pub fn parse_start_secs(stat: &str, proc_stat: &str) -> Option<u64> {
+    let btime: u64 = proc_stat.lines().find_map(|l| l.strip_prefix("btime ")?.trim().parse().ok())?;
+    Some(btime + start_ticks(stat)? / USER_HZ)
+}
+
 #[cfg(target_os = "linux")]
 pub fn process_start_secs(pid: u32) -> Option<u64> {
     let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;

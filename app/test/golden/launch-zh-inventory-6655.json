@@ -1,0 +1,453 @@
+{
+  "note": "#6655 盤點：launch/ 扣掉已各自成單部分（term/、wezterm*、term_adopt.rs、switch*、local*、pi*、config.rs，登記為本單範圍外）後，其餘含中文檔逐檔分類與去處。chineseLinesAtInventory 是盤點當下（主線 ce0d0f223a）rust-chinese-baseline.json 的行數，只供領隊開單估份量，不釘死；守門擋 launch/ 含中文但沒登記的檔與登記了卻不存在的檔。交給畫面那一類共 25 檔、214 行，領隊照清單開實作單。",
+  "entries": [
+    {
+      "prefix": "auto_resume.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "自動接回失敗請手動喚醒的提示句回畫面與名單",
+      "chineseLinesAtInventory": 16
+    },
+    {
+      "prefix": "auto_resume/archive_wait.rs",
+      "audience": "只進記錄檔",
+      "destination": "第一批不做",
+      "note": "封存名單查詢逾時的記錄句",
+      "chineseLinesAtInventory": 1
+    },
+    {
+      "prefix": "auto_resume/pending.rs",
+      "audience": "只進記錄檔",
+      "destination": "第一批不做",
+      "note": "待接回紀錄讀寫刪的過程只進記錄",
+      "chineseLinesAtInventory": 6
+    },
+    {
+      "prefix": "awaiting.rs",
+      "audience": "混合（交給畫面／寫進對話）",
+      "destination": "領隊照清單開實作單（歸 #3620）；寫進信的歸 #3771",
+      "note": "名單上的等確認說明回畫面，轉交失敗的信內文寫進對話",
+      "chineseLinesAtInventory": 13
+    },
+    {
+      "prefix": "claude_screen/first_run.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "第一次用 Claude Code 的詢問卡說明與按鈕字回畫面",
+      "chineseLinesAtInventory": 3
+    },
+    {
+      "prefix": "claude_screen/held.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "被扣住的信在詢問卡上的說明字回畫面",
+      "chineseLinesAtInventory": 3
+    },
+    {
+      "prefix": "claude_screen/phone.rs",
+      "audience": "送到別台顯示",
+      "destination": "#3768",
+      "note": "手機詢問卡的按鈕與選項字，送到手機顯示",
+      "chineseLinesAtInventory": 9
+    },
+    {
+      "prefix": "claude_screen/startup_ask.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "啟動詢問頁的說明句回畫面",
+      "chineseLinesAtInventory": 2
+    },
+    {
+      "prefix": "cli_gate.rs",
+      "audience": "混合（交給畫面／只進記錄檔）",
+      "destination": "領隊照清單開實作單（歸 #3620）；記錄部分第一批不做",
+      "note": "終端服務忙碌與略過讀畫面的錯誤句回畫面，排隊耗時進記錄",
+      "chineseLinesAtInventory": 11
+    },
+    {
+      "prefix": "codex_open.rs",
+      "audience": "混合（交給畫面／給 AI 夥伴讀）",
+      "destination": "領隊照清單開實作單（歸 #3620）；給 AI 的開窗說明第一批不做",
+      "note": "開 Codex 錯誤句回畫面，開窗時寫給夥伴的收發室說明屬給 AI 讀",
+      "chineseLinesAtInventory": 17
+    },
+    {
+      "prefix": "codex_open/server.rs",
+      "audience": "混合（只進記錄檔／交給畫面）",
+      "destination": "記錄部分第一批不做；錯誤句領隊照清單開實作單（歸 #3620）",
+      "note": "app-server 啟停進記錄，拿不到對話代號的錯誤句往上回",
+      "chineseLinesAtInventory": 5
+    },
+    {
+      "prefix": "codex_open/trust.rs",
+      "audience": "混合（交給畫面／只進記錄檔）",
+      "destination": "領隊照清單開實作單（歸 #3620）；記錄部分第一批不做",
+      "note": "讀不開 Codex 設定檔的錯誤句回畫面，信任設定過程進記錄",
+      "chineseLinesAtInventory": 6
+    },
+    {
+      "prefix": "config.rs",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單",
+      "chineseLinesAtInventory": 17
+    },
+    {
+      "prefix": "console.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "主控台視窗切換失敗的原因句回畫面",
+      "chineseLinesAtInventory": 8
+    },
+    {
+      "prefix": "console_resolve.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "不能單獨切換主控台的原因句回畫面",
+      "chineseLinesAtInventory": 5
+    },
+    {
+      "prefix": "cwds.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "工作資料夾加入被拒的原因句回畫面",
+      "chineseLinesAtInventory": 13
+    },
+    {
+      "prefix": "exit_class.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "夥伴程序結束碼的白話說明回畫面與名單",
+      "chineseLinesAtInventory": 6
+    },
+    {
+      "prefix": "live_process.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "視窗還開著、正在啟動、可能卡住的提示句回畫面",
+      "chineseLinesAtInventory": 4
+    },
+    {
+      "prefix": "local.rs",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單",
+      "chineseLinesAtInventory": 21
+    },
+    {
+      "prefix": "local/",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單",
+      "chineseLinesAtInventory": 30
+    },
+    {
+      "prefix": "mod.rs",
+      "audience": "混合（交給畫面／只進記錄檔）",
+      "destination": "開窗錯誤句歸 #2402（#6712 接正本）；其餘領隊照清單開實作單",
+      "note": "launch_error_text 與 launch_cancel_error_text 的開窗錯誤對照在這支，照 #2402 處理，這裡只標註",
+      "chineseLinesAtInventory": 31
+    },
+    {
+      "prefix": "mux.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "終端服務連線與清單錯誤句回畫面；產生的設定檔說明字串一併在此",
+      "chineseLinesAtInventory": 22
+    },
+    {
+      "prefix": "mux/env.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "不傳給夥伴的環境變數警告與資料夾建立失敗句回畫面",
+      "chineseLinesAtInventory": 2
+    },
+    {
+      "prefix": "mux/job.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "啟動方式會不會讓夥伴跟著關閉的說明句回畫面",
+      "chineseLinesAtInventory": 7
+    },
+    {
+      "prefix": "mux/lock.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "等終端服務啟動鎖逾時的錯誤句回畫面",
+      "chineseLinesAtInventory": 2
+    },
+    {
+      "prefix": "mux/stuck.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "卡死終端服務處置取消的原因句回畫面",
+      "chineseLinesAtInventory": 17
+    },
+    {
+      "prefix": "mux_heartbeat.rs",
+      "audience": "只進記錄檔",
+      "destination": "第一批不做",
+      "note": "心跳檔讀不到與對不上的判斷只進記錄",
+      "chineseLinesAtInventory": 3
+    },
+    {
+      "prefix": "mux_restart.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "重啟終端服務的結果與擋下原因句回畫面",
+      "chineseLinesAtInventory": 16
+    },
+    {
+      "prefix": "mux_round.rs",
+      "audience": "混合（交給畫面／只進記錄檔）",
+      "destination": "領隊照清單開實作單（歸 #3620）；記錄部分第一批不做",
+      "note": "卡住先不重啟的提示回畫面，每輪處置進記錄",
+      "chineseLinesAtInventory": 13
+    },
+    {
+      "prefix": "mux_watch.rs",
+      "audience": "混合（寫進通知／只進記錄檔）",
+      "destination": "#3771；記錄部分第一批不做",
+      "note": "終端服務中斷原因與冷卻提示進通知，結束碼判讀進記錄",
+      "chineseLinesAtInventory": 39
+    },
+    {
+      "prefix": "mux_watch/event_log.rs",
+      "audience": "混合（交給畫面／只進記錄檔）",
+      "destination": "領隊照清單開實作單（歸 #3620）；記錄部分第一批不做",
+      "note": "事件記錄的崩潰摘要句，診斷時給人看",
+      "chineseLinesAtInventory": 5
+    },
+    {
+      "prefix": "opening.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "視窗正在開啟中的提示句回畫面",
+      "chineseLinesAtInventory": 1
+    },
+    {
+      "prefix": "pi.rs",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單（pi*）",
+      "chineseLinesAtInventory": 3
+    },
+    {
+      "prefix": "pi_models.rs",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單（pi*）",
+      "chineseLinesAtInventory": 2
+    },
+    {
+      "prefix": "pi_setup.rs",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單（pi*）",
+      "chineseLinesAtInventory": 18
+    },
+    {
+      "prefix": "pi_term.rs",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單（pi*）",
+      "chineseLinesAtInventory": 7
+    },
+    {
+      "prefix": "prefs.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "啟動設定損毀與讀不到的錯誤句回畫面（已帶代碼的照 #3618 規則）",
+      "chineseLinesAtInventory": 5
+    },
+    {
+      "prefix": "pretrust.rs",
+      "audience": "混合（交給畫面／只進記錄檔）",
+      "destination": "領隊照清單開實作單（歸 #3620）；記錄部分第一批不做",
+      "note": "沒能把工作資料夾標成已信任的原因句",
+      "chineseLinesAtInventory": 2
+    },
+    {
+      "prefix": "proc_tree.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "不能結束這個行程的原因句回畫面",
+      "chineseLinesAtInventory": 4
+    },
+    {
+      "prefix": "resume.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "空對話檔移不開的錯誤句回畫面",
+      "chineseLinesAtInventory": 1
+    },
+    {
+      "prefix": "resume_name.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "命名規則與撞名改名的提示句回畫面",
+      "chineseLinesAtInventory": 6
+    },
+    {
+      "prefix": "screen_catalog.rs",
+      "audience": "交給畫面",
+      "destination": "畫面搬遷（領隊照清單開實作單，歸 #3620）",
+      "note": "SCREEN_CATALOG 是名單說明、提醒文字、終端提示的正本，產出 app/ui/lib/launch/stuck-screens.mjs；歸畫面搬遷，不歸這張盤點",
+      "chineseLinesAtInventory": 56
+    },
+    {
+      "prefix": "screen_watch.rs",
+      "audience": "混合（交給畫面／只進記錄檔）",
+      "destination": "領隊照清單開實作單（歸 #3620）；記錄部分第一批不做",
+      "note": "功能沒開啟的錯誤句回畫面，讀畫面失敗次數進記錄",
+      "chineseLinesAtInventory": 3
+    },
+    {
+      "prefix": "stuck_notice.rs",
+      "audience": "混合（比對用關鍵字／寫進通知）",
+      "destination": "#3616 白名單；通知句歸 #3771",
+      "note": "登入關鍵字比對與卡住提醒句",
+      "chineseLinesAtInventory": 4
+    },
+    {
+      "prefix": "stuck_prompt.rs",
+      "audience": "混合（給 AI 夥伴讀／寫進通知）",
+      "destination": "給 AI 的第一批不做；通知歸 #3771",
+      "note": "寫給夥伴視窗的卡住提示與保底通知紀錄",
+      "chineseLinesAtInventory": 6
+    },
+    {
+      "prefix": "stuck_resume.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "卡在接回中的視窗不能這樣關的原因句回畫面",
+      "chineseLinesAtInventory": 5
+    },
+    {
+      "prefix": "switch.rs",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單",
+      "chineseLinesAtInventory": 27
+    },
+    {
+      "prefix": "switch/",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單",
+      "chineseLinesAtInventory": 8
+    },
+    {
+      "prefix": "taskmgr.rs",
+      "audience": "混合（交給畫面／比對用關鍵字）",
+      "destination": "領隊照清單開實作單（歸 #3620）；比對部分進 #3616 白名單",
+      "note": "工作管理員狀態的原因字與重啟狀態比對",
+      "chineseLinesAtInventory": 4
+    },
+    {
+      "prefix": "tasks.rs",
+      "audience": "比對用關鍵字",
+      "destination": "#3616 白名單",
+      "note": "從工作階段說明文字讀背景工作件數，比對的是別人寫的字",
+      "chineseLinesAtInventory": 3
+    },
+    {
+      "prefix": "term.rs",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單（#3620 點名）",
+      "chineseLinesAtInventory": 7
+    },
+    {
+      "prefix": "term/",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單（#3620 點名）",
+      "chineseLinesAtInventory": 195
+    },
+    {
+      "prefix": "term_adopt.rs",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單",
+      "chineseLinesAtInventory": 35
+    },
+    {
+      "prefix": "term_ident.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "唯讀程序來源不能結束的錯誤句回畫面",
+      "chineseLinesAtInventory": 1
+    },
+    {
+      "prefix": "term_reclaim.rs",
+      "audience": "混合（寫進通知／只進記錄檔）",
+      "destination": "#3771；記錄部分第一批不做",
+      "note": "終端對照表接不回的注意句進通知，逐列處置進 view_log 記錄",
+      "chineseLinesAtInventory": 29
+    },
+    {
+      "prefix": "term_spawn_recover.rs",
+      "audience": "混合（交給畫面／只進記錄檔）",
+      "destination": "領隊照清單開實作單（歸 #3620）；記錄部分第一批不做",
+      "note": "開窗格逾時稍後自動接回的提示回畫面，處置過程進記錄",
+      "chineseLinesAtInventory": 7
+    },
+    {
+      "prefix": "term_state.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "終端狀態的原因句回畫面與名單",
+      "chineseLinesAtInventory": 5
+    },
+    {
+      "prefix": "term_view.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3620）",
+      "note": "看畫面與打字被拒的原因句回畫面",
+      "chineseLinesAtInventory": 4
+    },
+    {
+      "prefix": "watch_ledger.rs",
+      "audience": "只進記錄檔",
+      "destination": "第一批不做",
+      "note": "監看狀態檔寫不進去與恢復的記錄句",
+      "chineseLinesAtInventory": 4
+    },
+    {
+      "prefix": "wezterm.rs",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單",
+      "chineseLinesAtInventory": 7
+    },
+    {
+      "prefix": "wezterm/",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單",
+      "chineseLinesAtInventory": 34
+    },
+    {
+      "prefix": "wezterm_fetch.rs",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單",
+      "chineseLinesAtInventory": 58
+    },
+    {
+      "prefix": "wezterm_fetch/",
+      "audience": "本單範圍外",
+      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
+      "note": "已各自成單",
+      "chineseLinesAtInventory": 9
+    },
+    {
+      "prefix": "win_term.rs",
+      "audience": "混合（交給畫面／只進記錄檔）",
+      "destination": "領隊照清單開實作單（歸 #3620）；記錄部分第一批不做",
+      "note": "內建終端退回一般終端的提示回畫面，等待過程進記錄",
+      "chineseLinesAtInventory": 20
+    }
+  ]
+}

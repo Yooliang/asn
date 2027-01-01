@@ -2,7 +2,8 @@ import { AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnSelect } from './setting-parts.mjs'
 import { AsnListRow } from './device-list.mjs'
 import { useStack } from './layout.mjs'
-import { WEB_IDLE_TEXT, createWebIdle, newWebIdleState, webIdleChoices } from '../lib/device/web-idle.mjs'
+import { createWebIdle, newWebIdleState, webIdleChoices } from '../lib/device/web-idle.mjs'
+import { WEB_IDLE_TEXT } from '../lib/device/web-idle-text.mjs'
 
 export const AsnWebIdle = {
   name: 'AsnWebIdle',

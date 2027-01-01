@@ -69,7 +69,7 @@ test('#4409 LINE 登入：還沒登入 LINE 就交給 SDK 登入，不去換憑�
 
 test('#4409 LINE 登入：換不到憑證講白話、原文進記錄，憑證不留', async () => {
   const cases = [
-    [{ status: 401, body: { error: 'unauthorized' } }, 'unusable'],
+    [{ status: 401, body: { error: 'unauthorized' } }, 'noToken'],
     [{ status: 403, body: { error: 'forbidden' } }, 'unusable'],
     [{ status: 429, body: { error: 'rate_limited' } }, 'busy'],
     [{ status: 503, body: { error: 'line_unavailable' } }, 'busy'],
@@ -114,22 +114,24 @@ test('#4409 LINE 登入：重新換證同時只跑一次；ID token 過期就交
   assert.ok(old.calls.some(c => c[0] === 'login'))
 })
 
+const REFUSED = { status: 401, body: { error: 'unauthorized' } }
+
 test('#4409 LINE 登入：在 LINE 裡 ID token 過期時重新載入頁面拿新的，不呼叫 SDK 登入（LINE 裡不能用）；開機就過期不重載', async () => {
   const sdk = fakeSdk({ exp: 1, inClient: true })
-  const f = fakeFetch([])
+  const f = fakeFetch([REFUSED])
   let reloads = 0
   const login = createLiffLogin({ sdk, liffId: 'x', base: BASE, session: fakeSession(), fetchFn: f.fn, now: () => 5000, reload: () => { reloads++ }, here: () => '', log: quiet })
   assert.deepEqual(await login.boot(), { ok: false, reason: 'noToken' })
+  assert.equal(reloads, 0)
   assert.deepEqual(await login.renew(), { ok: false, reason: 'redirecting' })
   assert.equal(reloads, 1)
-  assert.equal(f.seen.length, 0)
+  assert.equal(f.seen.length, 1)
   assert.ok(!sdk.calls.some(c => c[0] === 'login'))
   const outside = fakeSdk({ exp: 1 })
-  const g = fakeFetch([])
+  const g = fakeFetch([REFUSED])
   const browser = createLiffLogin({ sdk: outside, liffId: 'x', base: BASE, session: fakeSession(), fetchFn: g.fn, now: () => 5000, reload: () => { reloads++ }, here: () => '', log: quiet })
   assert.deepEqual(await browser.boot(), { ok: false, reason: 'redirecting' })
-  assert.equal(g.seen.length, 0, '外部瀏覽器開機時拿到過期的 ID token 就重新登入，不拿去換')
-  assert.ok(outside.calls.some(c => c[0] === 'login'))
+  assert.equal(outside.calls.filter(c => c[0] === 'login').length, 1, '外部瀏覽器開機時後台說過期，就重新登入一次')
   assert.equal(reloads, 1)
 })
 

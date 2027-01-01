@@ -41,7 +41,8 @@ impl Seen {
             if !self.had {
                 return Gauge::Missing;
             }
-            let since = *self.gap_since.get_or_insert(now);
+            let since = self.gap_since.map_or(now, |t| t.min(now));
+            self.gap_since = Some(since);
             return if now.saturating_sub(since) >= GAP_MS { Gauge::Missing } else { Gauge::Stale };
         };
         self.had = true;

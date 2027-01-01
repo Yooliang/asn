@@ -1,5 +1,6 @@
-use super::slash_wait::{dialog_text, moved_text};
+use super::slash_wait::{dialog_text, moved_text, MODEL_UNSURE};
 use super::*;
+use crate::letter_post::{post_letter, Way};
 
 const LOCAL_MOD_WAIT_MS: u64 = 100_000;
 pub(super) const LATE_RESTORE_POLL_MS: u64 = 500;
@@ -8,11 +9,37 @@ pub(super) const LATE_RESTORE_MAX_MS: u64 = 60 * 60 * 1000;
 pub(crate) fn local_wait_ms(env_wait_ms: u64) -> u64 {
     env_wait_ms.min(LOCAL_MOD_WAIT_MS)
 }
+
+pub(crate) fn ask_id(mail_id: &str, given: u64) -> String {
+    format!("{mail_id}@{given}")
+}
+
+fn mail_of_ask(ask: &str) -> &str {
+    ask.split_once('@').map_or(ask, |(mail_id, _)| mail_id)
+}
+
 pub(super) fn model_wait_text(wait_ms: u64) -> String {
     format!("等了 {} 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。沒看到確認框，就是視窗還在忙，這次沒換。", wait_text(wait_ms))
 }
 
 const EFFORT_MIN_WAIT_MS: u64 = 10_000;
+
+fn effort_no_reply() -> String {
+    crate::i18n::text("zh-Hant", "partner.effort_no_reply", &[])
+}
+
+pub(super) fn effort_left_text(model: Option<&str>, why: &str) -> String {
+    model.map_or_else(|| why.to_string(), |m| format!("模型已換成 {m}，但是{why}"))
+}
+
+pub(super) fn switched_result(mut window: Value, model: Option<&str>, effort: Option<&str>) -> Value {
+    for (key, value) in [("model", model), ("effort", effort)] {
+        if let Some(v) = value {
+            window[key] = json!(v);
+        }
+    }
+    window
+}
 
 pub(super) fn effort_verdict(level: &str, said: &str) -> Result<(), String> {
     let flat = said.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -387,26 +414,45 @@ impl PartnerOps {
         };
         let spent = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let wait_ms = local_wait_ms(self.env.mod_wait_ms()).saturating_sub(spent).max(EFFORT_MIN_WAIT_MS.min(self.env.mod_wait_ms()));
-        let why = match self.effort_via_plugin(t, level, wait_ms) {
+        let id = format!("local-effort-{}-{}", t.pid, self.env.now_ms());
+        let why = match self.effort_via_plugin(&id, t, level, wait_ms, &mut || {}) {
             Some(Ok(())) => return Some(json!({ "ok": true, "newPid": t.pid, "sessionId": t.session_id, "model": model.unwrap_or(""), "effort": level, "manual": "", "via": "plugin" })),
             Some(Err(why)) => why,
             None if model.is_none() => return None,
-            None => "視窗的外掛沒有回應，思考強度沒換".to_string(),
+            None => effort_no_reply(),
         };
-        let reason = model.map_or_else(|| why.clone(), |m| format!("模型已換成 {m}，但是{why}"));
-        Some(json!({ "ok": false, "stage": "effort", "reason": reason, "model": model.unwrap_or(""), "manual": "", "closed": false }))
+        Some(json!({ "ok": false, "stage": "effort", "reason": effort_left_text(model, &why), "model": model.unwrap_or(""), "manual": "", "closed": false }))
     }
 
-    fn effort_via_plugin(&self, t: &switch::Target, level: &str, wait_ms: u64) -> Option<Result<(), String>> {
+    pub(super) fn switch_via_mod(&self, op: &Op, t: &switch::Target, model: Option<&str>, effort: Option<&str>) -> ModRes {
+        let started = std::time::Instant::now();
+        if let Some(m) = model {
+            match self.via_mod(op, t, m) {
+                ModRes::Done(r) if r.status == "ok" && effort.is_some() => {}
+                other => return other,
+            }
+        }
+        let Some(level) = effort else { return ModRes::Fallback };
+        let spent = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let wait_ms = self.env.mod_wait_ms().saturating_sub(spent).max(EFFORT_MIN_WAIT_MS.min(self.env.mod_wait_ms()));
+        let why = match self.effort_via_plugin(&format!("{}-effort", op.id), t, level, wait_ms, &mut || self.stage(op, "queued")) {
+            Some(Ok(())) => return ModRes::Done(ok("已由視窗內的外掛完成", Some(switched_result(json!({ "pid": t.pid, "via": "mod" }), model, effort)))),
+            Some(Err(why)) => why,
+            None if model.is_none() => return ModRes::Fallback,
+            None => effort_no_reply(),
+        };
+        ModRes::Done(failed(effort_left_text(model, &why)))
+    }
+
+    fn effort_via_plugin(&self, id: &str, t: &switch::Target, level: &str, wait_ms: u64, on_slow: &mut dyn FnMut()) -> Option<Result<(), String>> {
         let live = self.mod_live(&t.session_id, t.pid)?;
-        let id = format!("local-effort-{}-{}", t.pid, self.env.now_ms());
         let body = json!({ "id": id, "op": "command", "command": "effort", "args": level, "at": self.env.now_ms() });
         let kept = keep_default_effort(&self.dirs.sessions.sibling("settings.json"), &self.log);
         if !self.write_control(&t.session_id, &body) {
             return None;
         }
-        let got = self.await_control_within(wait_ms, false, &t.session_id, t.pid, &id, live.probe_baseline(), &mut || {});
-        self.settle_default_model(Some(kept), matches!(got, Awaited::Timeout), &t.session_id, &id);
+        let got = self.await_control_within(wait_ms, false, &t.session_id, t.pid, id, live.probe_baseline(), on_slow);
+        self.settle_default_model(Some(kept), matches!(got, Awaited::Timeout), &t.session_id, id);
         match got {
             Awaited::Lost => None,
             Awaited::Timeout | Awaited::Dialog => {
@@ -468,7 +514,8 @@ impl PartnerOps {
         if !job.from_agent.is_empty() {
             b["to_agent"] = json!(job.from_agent);
         }
-        if let Err(e) = self.relay.api("send", Some(b)).await {
+        let way = job.seat.clone().filter(|_| self.relay.pairs_on()).map_or(Way::Old, |seat| Way::Back(seat, job.window.clone()));
+        if let Err(e) = post_letter(&*self.relay, way, b, &|l: &str| self.log.line(l)).await {
             self.log.line(&format!("slash command reply failed id={}: {e}", job.mail_id));
         }
         if let Err(e) = self.relay.api("ack", Some(json!({ "ids": [job.mail_id] }))).await {
@@ -506,7 +553,7 @@ impl PartnerOps {
         let probe = self.session_pid(sid).and_then(|pid| self.mod_live(sid, pid)).and_then(|l| l.probe_baseline());
         let pid = self.session_pid(sid).unwrap_or(0);
         let mut timed_out = false;
-        let done = match self.await_control(sid, pid, &job.mail_id, probe, &mut self.opened_dialog(pid, started)) {
+        let done = match self.await_control(sid, pid, &job.mail_id, probe, &mut self.opened_dialog(sid, pid, started)) {
             Awaited::Dialog => {
                 timed_out = true;
                 self.log.line(&format!("control dialog id={} op=command command={} sid={sid}", job.mail_id, job.command));
@@ -514,6 +561,7 @@ impl PartnerOps {
             }
             Awaited::Lost if self.moved_on(sid, pid) => (true, moved_text(cmd, &job.command)),
             Awaited::Got(true, d) => (true, if d.is_empty() { format!("已執行 {cmd}") } else { d }),
+            Awaited::Got(false, d) if d.starts_with(MODEL_UNSURE) => (false, d),
             Awaited::Got(false, d) => (false, format!("沒執行 {cmd}：{}", if d.is_empty() { "視窗的外掛回報失敗".to_string() } else { d })),
             Awaited::Lost => (false, format!("沒執行 {cmd}：視窗的外掛已經沒有回應")),
             Awaited::Timeout => {
@@ -527,12 +575,12 @@ impl PartnerOps {
         done
     }
 
-    pub(crate) fn submit_owner_mail(&self, partner: &PartnerId, sid: &str, mail_id: &str, mail_from: (&str, bool), text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
+    pub(crate) fn submit_owner_mail<'a>(&self, partner: &PartnerId, sid: &str, ask: &str, mail_from: impl Into<MailFrom<'a>>, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
         let keys = [partner.to_string()];
         if !self.claim(&keys) {
             return SubmitOutcome::Skipped("同一個視窗還有別的外掛操作在做，這封信不等它".to_string());
         }
-        let out = self.submit_turn(partner, sid, mail_id, mail_from, text, mark);
+        let out = self.submit_turn(partner, sid, ask, mail_from.into(), text, mark);
         self.release(&keys);
         out
     }
@@ -541,15 +589,17 @@ impl PartnerOps {
         cap_ms.min(if idle { SUBMIT_WAIT_IDLE_MS } else { SUBMIT_WAIT_BUSY_MS })
     }
 
-    pub(super) fn submit_turn(&self, partner: &PartnerId, sid: &str, mail_id: &str, mail_from: (&str, bool), text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
-        let (from, reply) = mail_from;
+    pub(super) fn submit_turn(&self, partner: &PartnerId, sid: &str, ask: &str, mail_from: MailFrom<'_>, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
         if self.command_target(partner).as_deref() != Some(sid) {
             return SubmitOutcome::Skipped("視窗已經關了、換了，或外掛沒有回報".to_string());
         }
         if let Err(e) = mark() {
             return SubmitOutcome::Skipped(format!("記不下「已交給外掛」：{e}"));
         }
-        let body = json!({ "id": mail_id, "op": "submit", "text": text, "at": self.env.now_ms(), "mail": { "from": from, "id": mail_id, "reply": reply } });
+        let mut body = json!({ "id": ask, "op": "submit", "text": text, "at": self.env.now_ms(), "mail": { "from": mail_from.from, "id": mail_of_ask(ask), "reply": mail_from.reply } });
+        if mail_from.track {
+            body["mail"]["track"] = json!(true);
+        }
         if !self.write_control(sid, &body) {
             return SubmitOutcome::Skipped("寫不出控制檔".to_string());
         }
@@ -558,7 +608,7 @@ impl PartnerOps {
         let idle = live.as_ref().is_some_and(|l| l.status.get("state").and_then(Value::as_str) == Some("idle"));
         let probe = live.and_then(|l| l.probe_baseline());
         let wait_ms = Self::submit_wait_for(idle, self.env.mod_wait_ms());
-        match self.await_control_within(wait_ms, true, sid, pid, mail_id, probe, &mut || {}) {
+        match self.await_control_within(wait_ms, true, sid, pid, ask, probe, &mut || {}) {
             Awaited::Got(true, _) => SubmitOutcome::Resolved,
             Awaited::Got(false, d) if d.contains(SUBMIT_NO_RESEND) || d.contains(SUBMIT_REMOVED) => SubmitOutcome::Unsure(d),
             Awaited::Got(false, d) => SubmitOutcome::Refused(if d.is_empty() { "視窗的外掛回報失敗".to_string() } else { d }),

@@ -1,4 +1,4 @@
-// 純函式：組 argv、判斷 Bash 命令。不碰 $，方便測試。
+import { FRAME_HEAD, readFrame, type Frame } from './frame.ts'
 
 export type SendInput = {
   to?: string
@@ -10,6 +10,7 @@ export type SendInput = {
 }
 
 export const MAX_FILES = 4
+export const SEND_TIMEOUT_MS = 120000
 
 export function sendFiles(i: SendInput): string[] {
   return (Array.isArray(i.files) ? i.files : []).map(f => String(f ?? '').trim()).filter(Boolean)
@@ -26,7 +27,12 @@ export function mentionsPersonSignature(text: string): boolean {
   return PERSON_RE.test(text)
 }
 
+const NO_CLI = '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就到 /plugin 設定頁填 asn-cli 的完整路徑'
+
 export type BuildResult = { argv: string[] } | { error: string }
+
+const PAIR_ROOM = /^dm-[0-9a-f]{20}$/
+export const isPairRoom = (room: string): boolean => PAIR_ROOM.test(room)
 
 export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   const to = (i.to ?? '').trim()
@@ -36,15 +42,16 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   if (!body && !files.length) return { error: 'body 必填（只傳檔案時可以不給，改給 files）' }
   if (files.length > MAX_FILES) return { error: `一次最多傳 ${MAX_FILES} 個檔案（給了 ${files.length} 個）` }
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
-  if (to && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
+  const one = !!to || isPairRoom(room)
+  if (one && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
-  if (!cli) return { error: '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就到 /plugin 設定頁填 asn-cli 的完整路徑' }
+  if (!cli) return { error: NO_CLI }
 
   const argv = [cli, 'send']
   if (to) argv.push('--to', to)
-  else argv.push('--room', room)
+  else argv.push(one ? '--pair' : '--room', room)
   if (body) argv.push('--body', body)
-  if (to) argv.push(i.expects_reply ? '--reply' : '--no-reply')
+  if (one) argv.push(i.expects_reply ? '--reply' : '--no-reply')
   if (i.reply_to && i.reply_to.trim()) argv.push('--reply-to', i.reply_to.trim())
   const nonBody = argv.filter((_, idx) => argv[idx - 1] !== '--body')
   if (mentionsPersonSignature(nonBody.join('\n'))) {
@@ -54,10 +61,47 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   return { argv }
 }
 
+export const STATUS_DESCRIPTION = '回報你現在在做什麼（一句話，最多 60 字），同群組的人看得到，像真人的狀態文字。開始做事或換工作時更新；不發通知、不叫醒任何人。text 給空字串＝清掉。'
+export const STATUS_TEXT_HINT = '你現在在做什麼；空字串＝清掉'
+
+export function buildStatusArgv(i: { text?: unknown }, c: SendConfig): BuildResult {
+  if (typeof i.text !== 'string') return { error: 'text 必填（空字串＝清掉狀態）' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: NO_CLI }
+  const text = i.text.replace(/\s+/g, ' ').trim()
+  if (text.startsWith('--')) return { error: '狀態不能用 -- 開頭' }
+  return { argv: [cli, 'status', text || '--clear'] }
+}
+
+export const NOTE_DESCRIPTION = '改你自己的固定提醒（最多 500 字，可以好幾行）：收信時會放在守則段帶給你，新開的視窗、對話壓縮之後、每隔 15 分鐘各帶一次，換班後照舊。適合放正在做什麼、一定要記得的事。每次給完整內容，會蓋掉原本那一份；text 給空字串＝清掉。不給 text＝看現在寫了什麼。你的擁有者看得到，不要放密碼或金鑰。'
+export const NOTE_TEXT_HINT = '固定提醒的完整內容；空字串＝清掉；不給＝只看現在寫了什麼'
+
+export function buildNoteArgv(i: { text?: unknown }, c: SendConfig): BuildResult {
+  if (i.text !== undefined && typeof i.text !== 'string') return { error: 'text 要是文字（空字串＝清掉，不給＝只看）' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: NO_CLI }
+  if (i.text === undefined) return { argv: [cli, 'note', 'show'] }
+  const text = i.text.trim()
+  return { argv: text ? [cli, 'note', 'set', text] : [cli, 'note', 'clear'] }
+}
+
+export const WHO_DESCRIPTION = '查夥伴在不在線、在哪台電腦、夥伴編號（p_ 開頭，只用來認人，不能填進 to 或 room），和你跟他的一對一房間編號（dm- 開頭，開過才有）。寄信前先查：asn_send 的 room 照抄房間編號；那一列還沒有，就再查一次、open_room 填 true 開好。真的開不了，才把第一欄（節點/視窗名）填進 to。'
+export const WHO_NAME_HINT = '名字、位址或電腦名稱的一段，或整個夥伴編號，不分大小寫，選填；不給就列出全部'
+export const WHO_OPEN_HINT = '準備寄信給他、那一列還沒有房間編號時填 true，順便開好，編號接在那一列最後；只是查人不用填'
+export const OPEN_ROOM = '--open-room'
+
+export function buildWhoArgv(i: { name?: unknown; open_room?: unknown }, c: SendConfig): BuildResult {
+  if (i.name !== undefined && typeof i.name !== 'string') return { error: 'name 要給文字，不給就列出全部' }
+  if (i.open_room !== undefined && typeof i.open_room !== 'boolean') return { error: 'open_room 要填 true 或 false' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: NO_CLI }
+  const name = (i.name ?? '').replace(/\s+/g, ' ').trim()
+  if (name.startsWith('-')) return { error: 'name 不能用 - 開頭' }
+  return { argv: [cli, 'who', ...(name ? [name] : []), ...(i.open_room ? [OPEN_ROOM] : [])] }
+}
+
 export type CmdSegment = { tokens: string[]; raw: string }
 
-// 把 Bash 命令依 &&、||、;、|、換行切成幾段，每段拆成詞（引號內算同一個詞、去掉引號）。
-// heredoc 內文（<<WORD … WORD）與 PowerShell here-string（@"…"@／@'…'@）整段算同一個詞；引號裡的文字不會被當成運算子。
 export function splitCommand(command: string): CmdSegment[] {
   const out: CmdSegment[] = []
   let tokens: string[] = []
@@ -80,7 +124,10 @@ export function splitCommand(command: string): CmdSegment[] {
   let i = 0
   while (i < n) {
     const c = command[i]
-    if (c === '@' && (command[i + 1] === '"' || command[i + 1] === "'") && (command[i + 2] === '\n' || command[i + 2] === '\r')) {
+    if ((c === '\\' || c === '`') && command[i - 1] !== c && (command[i + 1] === '\n' || (command[i + 1] === '\r' && command[i + 2] === '\n'))) {
+      endTok()
+      i += command[i + 1] === '\r' ? 3 : 2
+    } else if (c === '@' && (command[i + 1] === '"' || command[i + 1] === "'") && (command[i + 2] === '\n' || command[i + 2] === '\r')) {
       has = true
       const q = command[i + 1]
       let j = command.indexOf('\n', i)
@@ -192,19 +239,47 @@ export function guardBash(command: string): string | undefined {
 
 export function startNotice(version: string): string {
   const v = version.trim() || '（版本不明）'
-  return `這台電腦裝了 ASN ${v}（AI 夥伴與人互寄信件的收發室）。收到「[RELAY 來信]」、要寄信或回信、被問到 ASN 版本或新功能時，先看 asn 技能：裡面有 asn-cli 用法、信任等級規則與各版更新說明。回本人（擁有者）的話，把要給他的字用 \`\`\`asn <信件編號> 區段包起來（編號可省略），包住的部分才會寄到他手機，沒包的不寄。`
+  return `這台電腦裝了 ASN ${v}（AI 夥伴與人互寄信件的收發室）。收到「${FRAME_HEAD}」或「[RELAY 來信]」、要寄信或回信、被問到 ASN 版本或新功能時，先看 asn 技能：裡面有 asn-cli 用法、信任等級規則與各版更新說明。回本人（擁有者）的話，把要給他的字用 \`\`\`asn <信件編號> 區段包起來（編號可省略），包住的部分才會寄到他手機，沒包的不寄。`
 }
 
 export type AsnBlock = { id?: string; body: string; closed: boolean }
 
+const REPLY_OPEN = /^ {0,3}\[ASN_REPLY(?:\s+([^\]]*))?\]\s*(.*)$/i
+const REPLY_END = '[ASN_REPLY_END]'
+const FENCE = /^(\s*)(`{3,}(?=[^`]*$)|~{3,})\s*(.*)$/
+const fenceEnd = (lines: readonly string[], from: number, marks: string): number =>
+  lines.findIndex((l, i) => i > from && l.trim().startsWith(marks) && l.trim().split(marks[0] as string).join('') === '')
+
 export function asnBlocks(text: string): AsnBlock[] {
   const out: AsnBlock[] = []
+  let reply: { id?: string; lines: string[] } | undefined
   let fence: { mark: string; size: number; indent: number; asn?: { id?: string; lines: string[] } } | undefined
   const push = (b: { id?: string; lines: string[] }, closed: boolean) => {
     const body = b.lines.join('\n').replace(/^\s*\n/, '').trimEnd()
     if (body) out.push({ ...(b.id ? { id: b.id } : {}), body, closed })
   }
-  for (const line of text.split(/\r?\n/)) {
+  const lines = text.split(/\r?\n/)
+  let codeEnd = -1
+  for (const [at, line] of lines.entries()) {
+    const begin = fence || at <= codeEnd ? null : REPLY_OPEN.exec(line)
+    if (begin) {
+      if (reply) push(reply, true)
+      const id = new RegExp(UUID).exec(begin[1] ?? '')?.[0]?.toLowerCase()
+      reply = { ...(id ? { id } : {}), lines: [] }
+    }
+    if (reply) {
+      const said = begin ? (begin[2] as string) : line
+      const kept = said.trimEnd()
+      const marks = at > codeEnd ? FENCE.exec(said)?.[2] : undefined
+      if (marks) codeEnd = fenceEnd(lines, at, marks)
+      const last = at > codeEnd && kept.toUpperCase().endsWith(REPLY_END)
+      reply.lines.push(last ? kept.slice(0, -REPLY_END.length).trimEnd() : said)
+      if (last) {
+        push(reply, true)
+        reply = undefined
+      }
+      continue
+    }
     if (fence) {
       const end = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1]
       if (end && end[0] === fence.mark && end.length >= fence.size) {
@@ -213,7 +288,7 @@ export function asnBlocks(text: string): AsnBlock[] {
       } else if (fence.asn) fence.asn.lines.push(line.replace(new RegExp(`^ {0,${fence.indent}}`), ''))
       continue
     }
-    const open = /^(\s*)(`{3,}(?=[^`]*$)|~{3,})\s*(.*)$/.exec(line)
+    const open = FENCE.exec(line)
     if (!open) continue
     const [, lead = '', marks = '', info = ''] = open
     const asn = marks[0] === '`' && lead.length <= 3 ? /^asn(?:\s+(.*))?$/.exec(info.trim()) : null
@@ -221,12 +296,21 @@ export function asnBlocks(text: string): AsnBlock[] {
     fence = { mark: marks[0] as string, size: marks.length, indent: lead.length, ...(asn ? { asn: { ...(id ? { id } : {}), lines: [] } } : {}) }
   }
   if (fence?.asn) push(fence.asn, false)
+  if (reply) push(reply, false)
   return out
 }
 
 export function capBody(text: string): string {
-  const chars = [...text]
-  return chars.length > BODY_LIMIT ? `${chars.slice(0, BODY_LIMIT - 30).join('')}\n…（內容過長，已截斷）` : text
+  if (text.length <= BODY_LIMIT) return text
+  const suffix = '\n…（內容過長，已截斷）'
+  let used = 0
+  let out = ''
+  for (const ch of text) {
+    if (used + ch.length > BODY_LIMIT - suffix.length) break
+    used += ch.length
+    out += ch
+  }
+  return `${out}${suffix}`
 }
 
 const ASKING = '（對方在問）'
@@ -274,10 +358,6 @@ export type RelayHead = {
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 
-// 解析開頭文字。不是 `[RELAY 來信]` 開頭回 undefined。
-// 第一行：[RELAY 來信] trust=<owner|member> from=<回信位址> to=<視窗> id=<信件id> engine=… reply=<yes|no>（舊信沒有 reply 欄位）
-// 第二行：寄件人：<可讀說明>
-// 第三行（只有 reply=yes）：【要回信】回信位址=<位址> 信件編號=<id>：…（值不含空白，遇空白或全形冒號結束）
 const WHOLE_PASTE = /^<pasted_content id="([0-9a-f]{4})">\r?\n([\s\S]*?)\r?\n<\/pasted_content id="\1">\s*$/
 
 export function unwrapPasted(text: string): string {
@@ -288,7 +368,7 @@ function envelope(text: string): { sender: string; body: string } | undefined {
   const tag = /<cross-session-message\b[^>]*>\s*/.exec(text)
   if (!tag) return undefined
   const body = text.slice(tag.index + tag[0].length)
-  if (!body.startsWith('[RELAY 來信]')) return undefined
+  if (!body.startsWith('[RELAY 來信]') && !body.startsWith(FRAME_HEAD)) return undefined
   return { sender: /\sfrom-name="([^"]*)"/.exec(tag[0])?.[1] ?? '', body }
 }
 
@@ -318,9 +398,17 @@ export async function resolveMailbox(
   return node ? `${node}-收發室` : undefined
 }
 
+const letterIn = (text: string): string => unwrapPasted(String(text ?? '').replace(/^﻿/, '').trimStart())
+export const frameOf = (text: string): Frame | undefined => readFrame(letterIn(text))
+
 export function parseRelayHead(text: string): RelayHead | undefined {
-  const s = String(text ?? '').replace(/^﻿/, '').trimStart()
-  const lines = unwrapPasted(s).split(/\r?\n/)
+  const letter = letterIn(text)
+  const frame = readFrame(letter)
+  if (frame) {
+    const { room, trust, address, id, reply, sender, body } = frame
+    return room ? undefined : { trust, from: address, id, reply, sender, body }
+  }
+  const lines = letter.split(/\r?\n/)
   const first = lines[0] ?? ''
   if (!first.startsWith('[RELAY 來信]')) return undefined
   const trust = /\strust=(\S+)/.exec(first)?.[1] ?? ''

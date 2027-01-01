@@ -1,6 +1,3 @@
-// #1752（接 #931／#1126）整條路的守門：Rust 端送出的摘要 → 後台 sanitizeLauncher → 畫面 remoteModelRows。
-// 以前兩段各測各的：畫面的測試自己造帶 mode: 'term' 的假資料，後台把 mode 丟掉，所以畫面的過濾在真實資料上永遠不觸發。
-// 這支把兩段接起來，輸入的形狀由 app/src-tauri/src/bridge/launcher.rs 的 TERM_PROFILES 與 summary() 讀出來，不手寫一份剛好會過的資料。
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { launchErrorText as backendErrorText, sanitizeLauncher } from "./launch.ts";
 // @ts-ignore
@@ -8,7 +5,9 @@ import { remoteModelRows, remoteTermProfile } from "../../../app/ui/lib/partner/
 // @ts-ignore
 import { isTermProfile } from "../../../app/ui/lib/launch/model-catalog.mjs";
 // @ts-ignore
-import { NARROW_RE, NONE_TEXT, modelState } from "../../../app/ui/lib/launch/remote-models.mjs";
+import { NONE_TEXT, modelState } from "../../../app/ui/lib/launch/remote-models.mjs";
+// @ts-ignore
+import { isValidModelId } from "../../../app/ui/lib/launch/model-id.mjs";
 // @ts-ignore
 import { launchModelView, remoteLaunchModelChoice } from "../../../app/ui/lib/launch/remote-launch-models.mjs";
 // @ts-ignore
@@ -18,12 +17,23 @@ const LAUNCHER_RS = new URL("../../../app/src-tauri/src/bridge/launcher.rs", imp
 
 type P = Record<string, unknown>;
 
-// 從 launcher.rs 讀出 TERM_PROFILES（id, label, 工具, 設定鍵）；讀不到就紅，不退回手寫的值
+function rustFiles(dir: URL): string[] {
+  return [...Deno.readDirSync(dir)].flatMap((e) => e.isDirectory ? rustFiles(new URL(`${e.name}/`, dir)) : e.name.endsWith(".rs") ? [Deno.readTextFileSync(new URL(e.name, dir))] : []);
+}
+
 function termProfilesFromRust(src: string): { id: string; label: string; engine: string }[] {
-  const m = src.match(/const TERM_PROFILES[^=]*=\s*\[([^\]]*)\];/);
-  assert(m, "launcher.rs 找不到 TERM_PROFILES：這支守門測試要跟著 Rust 端的形狀走");
-  const out = [...m[1].matchAll(/\("([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\)/g)].map((x) => ({ id: x[1], label: x[2], engine: x[3] }));
-  assert(out.length >= 2, "TERM_PROFILES 至少要有 gemini-term 與 grok-term");
+  assert(/by_asn_terminal_id|asn_terminal_id/.test(src), "launcher.rs 不再向介面問 asn終端：這支守門測試要跟著 Rust 端的形狀走");
+  const vendors = new URL("../../../app/src-tauri/src/vendors/", import.meta.url);
+  const adapter = Deno.readTextFileSync(new URL("adapter.rs", vendors));
+  const listed = [...(adapter.match(/pub const ADAPTERS[^=]*=\s*\[([^\]]*)\];/)?.[1] ?? "").matchAll(/&(\w+)/g)].map((m) => m[1]);
+  const suffix = adapter.match(/fn asn_terminal_id[^}]*format!\("\{\}([^"]+)"/)?.[1] ?? "";
+  const files = rustFiles(vendors);
+  const out = listed.map((name) => {
+    const own = files.map((f) => f.split(`impl VendorAdapter for ${name} {`)[1]).find(Boolean) ?? "";
+    const says = (fn: string) => own.match(new RegExp(`fn ${fn}\\(&self\\)[^{]*\\{\\s*"?([^"\\s]+)"?\\s*\\}`))?.[1] ?? "";
+    return { id: says("launch_key") + suffix, label: `${says("label")}（asn終端）`, engine: says("program"), on: says("in_asn_terminal") === "true" };
+  }).filter((t) => t.on).map(({ on: _on, ...t }) => t);
+  assert(out.length >= 2 && out.every((t) => t.label[0] !== "（" && t.engine && t.id !== suffix) && suffix, "至少要讀得到 gemini-term 與 grok-term");
   return out;
 }
 
@@ -98,27 +108,28 @@ Deno.test("#2353 第③階段：指定型號只在那台電腦有回報 models �
 const SUMMARY_GOLDEN = new URL("../../../shared/test-vectors/launcher-summary-models-2355p4.json", import.meta.url);
 Deno.test("#2355 P4 整條路：Rust 摘要的 models、launch_model → 後台 sanitizeLauncher → 畫面型號下拉（Claude 別名、Gemini 讀清單；沒旗標或舊電腦不出下拉）", async () => {
   const src = await Deno.readTextFile(LAUNCHER_RS);
-  const golden = JSON.parse(await Deno.readTextFile(SUMMARY_GOLDEN)) as { launch_model: boolean; models: { vendor: string; models: { id: string; name: string }[] }[] };
+  const golden = JSON.parse(await Deno.readTextFile(SUMMARY_GOLDEN)) as { launch_model: boolean; launch_model_vendors: string[]; models: { vendor: string; models: { id: string; name: string }[] }[] };
   assertEquals(golden.launch_model, true, "golden 的旗標");
   const agy = golden.models.find((m) => m.vendor === "gemini")!.models;
   assert(agy.length > 3, "golden 的 gemini 清單讀不到");
   const sent = {
     ...summaryShapeFromRust(src, termProfilesFromRust(src)),
     launch_model: golden.launch_model,
+    launch_model_vendors: golden.launch_model_vendors,
     models: golden.models,
   };
   const stored = sanitizeLauncher(sent) as Record<string, unknown>;
   assert(stored && !("error" in stored));
   assertEquals(stored.launch_model, true, "旗標過了後台還在");
+  assertEquals(stored.launch_model_vendors, golden.launch_model_vendors, "能選的廠牌過了後台還在");
 
-  // 畫面：Gemini（背景夥伴）下拉的清單＝樣本的每一筆，順序不變
   const rows = remoteModelRows(stored) as { id: string; profileId: string }[];
   const gem = rows.find((r) => r.id === "gemini")!;
   const choice = remoteLaunchModelChoice(stored, gem, "acp");
   assertEquals([choice.show, choice.kind, choice.vendor], [true, "list", "gemini"]);
-  const state = modelState(stored, "gemini", { where: "remote", narrow: true });
+  const state = modelState(stored, "gemini", { where: "remote" });
   assertEquals(state.state, "ready");
-  assertEquals(state.models.map((m: { id: string }) => m.id), agy.filter((m) => NARROW_RE.test(m.id)).map((m) => m.id));
+  assertEquals(state.models.map((m: { id: string }) => m.id), agy.filter((m) => isValidModelId(m.id)).map((m) => m.id));
   const view = launchModelView(choice, { ...state, loading: false });
   assert(view.models.length > 3 && view.note === "");
 
@@ -127,14 +138,14 @@ Deno.test("#2355 P4 整條路：Rust 摘要的 models、launch_model → 後台 
   assertEquals([claude.show, claude.kind], [true, "aliases"]);
   assertEquals(claude.models.map((m: { id: string }) => m.id), ["fable", "opus", "sonnet", "haiku"]);
 
-  // 沒帶 launch_model（舊電腦／舊版 ASN）：不出下拉，只有一句說明
-  const { launch_model: _drop, ...noFlag } = sent;
+  const { launch_model: _drop, launch_model_vendors: _which, ...noFlag } = sent;
   const old = sanitizeLauncher(noFlag) as Record<string, unknown>;
   const oldRows = remoteModelRows(old) as { id: string; profileId: string }[];
   const oldChoice = remoteLaunchModelChoice(old, oldRows.find((r) => r.id === "gemini")!, "acp");
   assertEquals([oldChoice.show, oldChoice.note], [false, NONE_TEXT]);
+  const newer = remoteLaunchModelChoice({ ...stored, launch_model_vendors: ["claude"] }, gem, "acp");
+  assertEquals([newer.show, newer.note], [false, "那台電腦現在不能替這一家選型號，會用它自己的設定"]);
 
-  // 完全沒有 models（更舊的電腦）：modelState 是 none
   const { models: _m, ...noModels } = sent;
   const none = sanitizeLauncher(noModels) as Record<string, unknown>;
   assertEquals(modelState(none, "gemini", { where: "remote" }).state, "none");

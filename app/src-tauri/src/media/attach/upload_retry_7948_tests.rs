@@ -145,3 +145,27 @@ fn _7948_已經有了_只認儲存端的重複回應() {
         assert!(!already_uploaded(s, b), "{s} {b}");
     }
 }
+
+#[tokio::test]
+async fn _8486_斷線重試也算在同一個時限裡_不會超過() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let h2 = hits.clone();
+    std::thread::spawn(move || {
+        for c in l.incoming() {
+            let Ok(c) = c else { break };
+            h2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(400));
+                drop(c);
+            });
+        }
+    });
+    let url = format!("http://127.0.0.1:{port}/storage/up?token=t");
+    let t0 = std::time::Instant::now();
+    let got = put_bytes(&FAST, &reqwest::Client::new(), &url, "text/plain", b"hello", Duration::from_millis(600)).await;
+    assert!(matches!(&got, Err(UploadFail::PutNet(_))), "{got:?}");
+    assert!(t0.elapsed() < Duration::from_millis(1100), "用了 {:?}", t0.elapsed());
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2, "第一次斷了再試一次，第二次撐到總時限為止");
+}

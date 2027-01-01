@@ -22,7 +22,8 @@ test('守門：送字的命令只在打字的 API；看畫面那份照舊沒有'
   assert.match(input, /invoke\('term_view_remote_input'/)
   for (const f of uiFiles()) {
     if (f.endsWith('tauri.mjs') || f.endsWith('web-commands.mjs')) continue
-    assert.ok(!fs.readFileSync(f, 'utf8').includes('term_view_remote_input'), f + ' 不能直接送字')
+    const uses = fs.readFileSync(f, 'utf8').match(/term_view_remote_input.?/g) ?? []
+    assert.deepEqual(uses, f.endsWith('web-host.mjs') ? ['term_view_remote_input:'] : [], f + ' 不能直接送字；網頁主機只准接這個命令')
   }
 })
 

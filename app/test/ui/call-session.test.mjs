@@ -54,9 +54,8 @@ test('計時顯示', () => {
   assert.equal(formatCallTime(-5), '00:00')
 })
 
-// ---------- 通話流程 ----------
 function rig({ ready = true, micError = '', recognized = '你好嗎' } = {}) {
-  const r = { sent: [], spoken: [], transcribed: 0, micStops: 0, micStarts: 0, timers: new Map(), nextTimer: 1, time: 1_000_000, listeners: new Set(), recognized, ready }
+  const r = { sent: [], spoken: [], transcribed: 0, micStops: 0, micStarts: 0, timers: new Map(), nextTimer: 1, time: 1_000, listeners: new Set(), recognized, ready }
   r.mic = {
     rate: RATE,
     start: async ({ onChunk }) => { r.micStarts++; if (micError) throw new Error(micError); r.onChunk = onChunk },
@@ -204,7 +203,24 @@ test('通話：對方一直沒回信，過一陣子不再顯示思考中', async
   await r.call.end()
 })
 
-// ---------- 接線與守門 ----------
+test('#8485 通話：沒送出去的那句不再等回信，三分鐘後不會說「對方還沒回信」；前一句還在等就照等', async () => {
+  const r = rig()
+  const lost = n => ({ k: 'unsent', id: `unsent-${n}`, text: r.sent.at(-1), why: '訊息沒有送到：連不上', busy: false, t: r.time })
+  await r.call.start([])
+  r.feed(oneSentence()); await flush()
+  r.call.onLog([lost(1)])
+  assert.equal(r.call.state.phase, 'listening')
+  r.advance(181_000)
+  assert.equal(r.call.state.note, '訊息沒有送到：連不上')
+  r.feed(oneSentence()); await flush()
+  r.feed(oneSentence()); await flush()
+  r.call.onLog([lost(1), lost(2)])
+  assert.equal(r.call.state.phase, 'waiting')
+  r.advance(181_000)
+  assert.match(r.call.state.note, /還沒回信/)
+  await r.call.end()
+})
+
 test('接進語音功能：通話只用辨識與念出的指令，不自己寄信；通話中麥克風輸入讓路', async () => {
   const calls = []
   const take = build([0.6, 0.002, false], [1.5, 0.1, true], [1.5, 0.002, false])
@@ -227,7 +243,7 @@ test('接進語音功能：通話只用辨識與念出的指令，不自己寄�
   for (let i = 0; i < take.samples.length; i += CHUNK) onChunk(take.samples.slice(i, i + CHUNK))
   await flush()
   assert.equal(sent.length, 1)
-  call.onLog([{ k: 'them', t: 1, text: '收到', id: 'a' }])
+  call.onLog([{ k: 'them', t: Date.now(), text: '收到', id: 'a' }])
   await flush()
   assert.ok(calls.includes('tts_speak'))
   await ui.toggleMic(() => {})
@@ -326,7 +342,7 @@ test('通話中往上捲補進更舊的訊息：舊的不念；舊回覆帶結�
   await r.call.end()
 })
 
-test('通話：開始時清單是空的，之後來的訊息照念（沒有可比的起算時間）', async () => {
+test('通話：開始時清單是空的，之後來的訊息照念', async () => {
   const r = rig()
   await r.call.start([])
   r.call.onLog([{ k: 'them', t: 10, text: '第一句', id: 'a' }])

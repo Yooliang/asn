@@ -5,6 +5,7 @@ import { groupRequest } from '../web/web-requests.mjs'
 import { LINK_REFUSED, POPUP_BLOCKED, linkAllowed, openInNewTab } from '../web/web-host.mjs'
 import { attachmentInfo, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from '../web/web-attach.mjs'
 import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
+import { SUSPENDED_CODE } from '../notice/suspended.mjs'
 import { canRetry, LIFF_TEXT } from './liff-login.mjs'
 
 export const LIFF_GROUP_ACTIONS = Object.freeze(['group_invite_preview', 'group_invite_accept', 'group_card_submit'])
@@ -46,12 +47,13 @@ export function createLiffHost({ backend, login, base = '', fetchFn = undefined,
     for (let own = false; ;) {
       const used = login.turn?.()
       try { return await backend.call(action, options) } catch (e) {
+        if (e?.code === SUSPENDED_CODE) throw giveUp('suspended')
         if (e?.code !== SIGNED_OUT_CODE) throw e
         if (own) throw giveUp('unusable')
       }
       const again = await login.renew(used)
       if (again.reason === 'redirecting') throw liffUnusableError('redirecting')
-      if (canRetry(again.reason)) throw blipError(again.reason)
+      if (again.reason !== 'full' && canRetry(again.reason)) throw blipError(again.reason)
       if (!again.ok) throw giveUp(again.reason)
       own = again.shared !== true
     }

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { webcrypto } from 'node:crypto'
-import { mountComponent } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
@@ -52,7 +52,22 @@ test('#4401 兩個新能力：電腦與手機有、網頁沒有', () => {
 })
 
 test('#4401 接線：認得的電腦清單看 knownPeers、帳號清單看 accountRoster', () => {
-  assert.match(jsSource('ui/pages/list/launch-state.mjs'), /export async function refreshKnown\(\) \{\n  if \(isPhone\) return refreshPhoneKnown\(\)\n  if \(!caps\.knownPeers\) return\n/)
+  assert.match(jsSource('ui/pages/list/launch-state.mjs'), /export async function refreshKnown\(\) \{\n  if \(!caps\.knownPeers\) return\n/)
   assert.match(jsSource('ui/pages/list/use-devices-voice.mjs'), /local: caps\.hostAgents,\n\s+rosterOn: caps\.accountRoster,/)
   assert.match(jsSource('ui/lib/settings/settings-panel.mjs'), /caps\.accountRoster \? ROSTER_TEXT\.noList : WEB_LOCK_TEXT\.accounts/)
+})
+
+test('#4401 帳號頁清單／額度牆切換：網頁不出現，電腦與手機照舊', async () => {
+  const web = mountComponent(SettingsPanel, { st: ST, catKey: 'accounts', title: '帳號', caps: capsWeb, webLock: true }, DOC)
+  try {
+    await waitFor(() => web.container.textContent.includes(WEB_LOCK_TEXT.accounts), { what: '網頁的白話說明' })
+    assertNoEl(web, '.asn-acct-viewtoggle', '網頁不該有清單／額度牆切換')
+  } finally { web.unmount() }
+  for (const caps of [capsDesktop, capsAndroid]) {
+    const m = mountComponent(SettingsPanel, { st: ST, catKey: 'accounts', title: '帳號', caps }, DOC)
+    try {
+      await waitFor(() => m.find('.asn-acct-viewtoggle'), { what: '清單／額度牆切換' })
+    } finally { m.unmount() }
+  }
+  assert.match(jsSource('ui/pages/list/list.html'), /<asn-account-view-toggle v-if="caps\.accountRoster !== false && narrowSet\.acctTab === 'accounts'"/)
 })

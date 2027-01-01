@@ -15,7 +15,7 @@ const now = () => Math.floor(Date.now() / 1000)
 const envOf = m => k => m[k]
 
 async function issue(edgeEnv) {
-  const res = await handleLinkToken({ env: envOf(edgeEnv), now: Date.now, limiter: OPEN }, ME, false)
+  const res = await handleLinkToken({ env: envOf({ ASN_LINK_INTERNAL_SECRET: 'i'.repeat(40), ASN_LINK_INTERNAL_URL: 'https://relay.example.test/link/internal', ...edgeEnv }), now: Date.now, limiter: OPEN, rpc: async () => ({ data: true, error: null }) }, ME, false)
   assert.equal(res.status, 200)
   return (await res.json()).token
 }

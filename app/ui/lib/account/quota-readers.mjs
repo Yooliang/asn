@@ -1,7 +1,4 @@
-// 這台讀額度與查詢代碼（todo-next-193；#2111 ④ 起在「設備 → 這台」）。設定頁的狀態與動作；純邏輯，node 測試可直接載入。
-// MiniMax key 只經過這裡交給 Rust 存進憑證管理員，不留在狀態裡，也不進設定頁快照。
-// 查詢代碼只在開的當下回一次：放在狀態裡顯示，使用者關掉或換一筆就清掉，之後讀不回來。
-
+import { t } from '../i18n/t.mjs'
 import { quotaShareErrorText } from '../notice/plain-errors.mjs'
 import { makeQuotaReadersApi } from '../core/tauri.mjs'
 
@@ -42,6 +39,10 @@ export const QUOTA_TEXT = {
   shareConfirmRevoke: '撤銷代碼',
   shareAgainWarn: '舊代碼會立刻失效，用舊代碼的服務要換新的。',
   shareRevokeWarn: '撤銷後，用這組代碼的服務就查不到了。',
+  get deleteAccount() { return t('accounts.delete_account') },
+  get deleteWarn() { return t('accounts.delete_warn') },
+  get deleteCurrentWhy() { return t('accounts.delete_current_why') },
+  get menuBusyWhy() { return t('accounts.menu_busy_why') },
   codeTitle: '查詢代碼',
   codeOnce: '只顯示這一次，請先複製。遺失了只能重新產生，舊的會失效。拿到代碼的人可以查這個帳號的額度數字，查不到 email。',
   copy: '複製',
@@ -83,12 +84,13 @@ export function normalizeReaders(v) {
 
 export const shareKey = (vendor, account) => `${vendor}\n${account}`
 
-/** 帳號卡「⋯」選單的項目（電腦；手機沒有查詢代碼功能所以不放）：沒有代碼＝產生；已有代碼＝重新產生＋撤銷（撤銷用危險色）。刪除帳號走另一頁的既有流程，不放在這裡 */
-export const accountMenuItems = shared => (shared === true
-  ? [{ key: 'share', label: QUOTA_TEXT.shareAgain }, { key: 'unshare', label: QUOTA_TEXT.shareRevoke, danger: true }]
-  : [{ key: 'share', label: QUOTA_TEXT.share }])
+export const accountMenuItems = (shared, canDelete = false, deleteWhy = '') => [
+  ...(shared === true
+    ? [{ key: 'share', label: QUOTA_TEXT.shareAgain }, { key: 'unshare', label: QUOTA_TEXT.shareRevoke, danger: true }]
+    : [{ key: 'share', label: QUOTA_TEXT.share }]),
+  ...(canDelete === true ? [{ key: 'delete', label: QUOTA_TEXT.deleteAccount, danger: true, disabled: Boolean(deleteWhy), reason: deleteWhy || '' }] : []),
+]
 
-/** 這張卡正在等原位確認的是哪一個動作（重新產生／撤銷）：null＝沒有；yes 鈕與警語都從這裡來 */
 export function shareConfirmOf(confirm, key) {
   if (confirm === `again\n${key}`) return { op: 'quota-share', text: QUOTA_TEXT.shareAgainWarn, yes: QUOTA_TEXT.shareConfirmAgain, danger: false }
   if (confirm === `revoke\n${key}`) return { op: 'quota-unshare', text: QUOTA_TEXT.shareRevokeWarn, yes: QUOTA_TEXT.shareConfirmRevoke, danger: true }
@@ -96,13 +98,10 @@ export function shareConfirmOf(confirm, key) {
 }
 
 export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged = () => {}, clipboard = t => globalThis.navigator.clipboard.writeText(t), log = (...a) => console.info(...a) }) {
-  const api = makeQuotaReadersApi(invoke)   // 指令名與參數形狀都在 lib/core/tauri.mjs 的出口（#2106 ⑬）
-  // msg＝讀額度設定（MiniMax、自動換新）的訊息，只在「設備 → 這台 → 這台讀額度」顯示；
-  // shareMsg＝查詢代碼（產生、撤銷、複製）的訊息 { key, text }，顯示在帳號頁那張帳號卡上。兩邊各寫各的，不共用一個欄位
-  const s = reactive({ ...EMPTY, busy: false, msg: '', shareMsg: null, code: null, copied: false, confirm: '' })
+  const api = makeQuotaReadersApi(invoke)
+  const s = reactive({ ...EMPTY, busy: false, msg: '', shareMsg: null, code: null, copied: false, confirm: '', minimaxTry: null })
   const apply = v => { Object.assign(s, normalizeReaders(v)) }
   const fail = (text, e) => { s.msg = text; log('[額度來源]', typeof e === 'string' ? e : e?.message ?? String(e)) }
-  // 查詢代碼的失敗：白話寫在那張帳號卡上（shareMsg），原文進 log
   const shareFailed = (key, text, e) => { s.shareMsg = { key, text }; log('[額度來源]', typeof e === 'string' ? e : e?.message ?? String(e)) }
   const run = async (failText, work) => {
     if (s.busy) return false
@@ -111,7 +110,7 @@ export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged =
   }
   const load = async () => { try { apply(await api.get()) } catch (e) { log('[額度來源]', e) } }
   const setSource = (source, on) => run(QUOTA_TEXT.failGeneric, async () => apply(await api.set(source, on === true)))
-  const addMinimax = async ({ email, key } = {}) => {
+  const saveMinimax = async (email, key) => {
     const mail = String(email ?? '').trim()
     const k = String(key ?? '').trim()
     if (!mail || !k) { s.msg = QUOTA_TEXT.failInput; return false }
@@ -120,7 +119,11 @@ export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged =
     if (ok) s.msg = QUOTA_TEXT.added
     return ok
   }
-  // 按兩次才生效的動作（移除、重新產生、撤銷）：第一次只把按鈕變成確認
+  const addMinimax = async ({ email, key } = {}) => {
+    const ok = await saveMinimax(email, key)
+    s.minimaxTry = { n: (s.minimaxTry?.n ?? 0) + 1, email, ok }
+    return ok
+  }
   const confirmed = id => { if (s.confirm === id) { s.confirm = ''; return true } s.confirm = id; s.msg = ''; s.shareMsg = null; return false }
   const removeMinimax = async email => {
     if (!confirmed(`minimax\n${email}`)) return false
@@ -176,6 +179,6 @@ export function quotaReadersView(s) {
   return {
     grok: s.grok, grokInstalled: s.grokInstalled, agy: s.agy, minimax: s.minimax, minimaxSupported: s.minimaxSupported, status: s.status,
     extra: s.extra, extraRefresh: s.extraRefresh, extraDirs: s.extraDirs,
-    busy: s.busy, msg: s.msg, shareMsg: s.shareMsg, code: s.code, copied: s.copied, confirm: s.confirm,
+    busy: s.busy, msg: s.msg, shareMsg: s.shareMsg, code: s.code, copied: s.copied, confirm: s.confirm, minimaxTry: s.minimaxTry,
   }
 }

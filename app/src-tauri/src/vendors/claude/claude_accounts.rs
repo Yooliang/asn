@@ -89,16 +89,12 @@ pub const PLAN_FROM_NONE: &str = "無";
 const PLAN_FROM_CRED: &str = "credentials";
 const PLAN_KEYS: [&str; 3] = ["subscriptionType", "organizationType", "billingType"];
 
-/// 使用中帳號方案變動的記錄狀態：記住上次的值，只有值變了才產生一行
 #[derive(Default)]
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub struct PlanLog {
     last: Option<String>,
 }
 
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
 impl PlanLog {
-    /// 觀察目前方案；第一次回「初始」行，之後只有值變了才回一行。行內只有方案值與欄位名，不含帳號與其他欄位
     pub fn observe(&mut self, plan: &str, from: &str) -> Option<String> {
         let new: String = plan.chars().filter(|c| !c.is_control()).take(30).collect();
         let shown = |s: &str| if s.is_empty() { "（空）".to_string() } else { s.to_string() };
@@ -284,13 +280,13 @@ use self::scan::{Saved, Top, current_fragment, email_of_fragment, field, fragmen
 #[allow(unused_imports)]
 pub use self::scan::{extract_fragment, replace_fragment};
 #[allow(unused_imports)]
-use self::store::{account_dir, backup_dir, cj_path, ensure_private, ensure_store, store_root};
+use self::store::{account_dir, backup_dir, cj_path, ensure_store, store_root};
 #[allow(unused_imports)]
 pub use self::store::{claude_home, email_dir_name, normalize_email};
 #[cfg(test)]
 pub(crate) use self::store::TEST_HOME;
 #[allow(unused_imports)]
-pub(crate) use self::store::{cred_path, cred_path_in};
+pub(crate) use self::store::{cred_path, cred_path_in, ensure_private};
 #[allow(unused_imports)]
 use self::switching::{ABSENT_CJ, ABSENT_CRED, LOCK, SWITCH_SEQ, bump_switch_seq, lock_as, lock_on, why_text};
 #[allow(unused_imports)]

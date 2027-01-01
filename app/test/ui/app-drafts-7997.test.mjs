@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DRAFTS_MAX_CHARS, DRAFTS_WAIT_MS, createAppDrafts } from '../../ui/lib/chat/app-drafts.mjs'
+import { DRAFTS_LOAD_MS, DRAFTS_MAX_CHARS, DRAFTS_WAIT_MS, createAppDrafts } from '../../ui/lib/chat/app-drafts.mjs'
 import { draftsOf, setDraftKeeper } from '../../ui/lib/chat/draft-store.mjs'
 import { makeStore } from '../../ui/lib/core/tauri.mjs'
 import { mountComponent } from '../helpers/render.mjs'
@@ -14,9 +14,9 @@ function phone(t) {
   globalThis.Vue = probe.Vue
   t.after(() => { setDraftKeeper(null); probe.unmount(); if (had) Object.defineProperty(globalThis, 'Vue', had); else delete globalThis.Vue })
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const p = { file: null, writes: 0, logs: [], broken: '' }
+  const p = { file: null, writes: 0, logs: [], broken: '', stuck: null }
   const store = makeStore('drafts', {
-    load: async () => { if (p.broken === 'load') throw new Error('讀不到'); return p.file },
+    load: async () => { await p.stuck; if (p.broken === 'load') throw new Error('讀不到'); return p.file },
     save: async (name, text) => { if (p.broken === 'save') throw new Error('空間不夠'); p.writes += 1; p.file = text },
   })
   p.open = async () => {
@@ -95,4 +95,57 @@ test('#7997 接線：電腦與手機 App 在畫面掛上之前讀回來；網頁
   const at = list.indexOf('if (!isWeb && !info.shot) setDraftKeeper(await createAppDrafts({ store: store(\'drafts\')')
   assert.ok(at > 0 && at < list.indexOf('keepWindowDrafts({') && at < list.indexOf("app.mount('#app')"))
   assert.match(list, /pageVisibility\.watch\(shown => \{ if \(!shown\) void fn\(\) \}\)/)
+})
+
+const stick = p => { let free; p.stuck = new Promise(ok => { free = ok }); return async () => { free(); p.stuck = null; await tick(); await tick() } }
+const openStuck = async (t, p) => {
+  let opened = null
+  void p.open().then(a => { opened = a })
+  await tick()
+  assert.equal(opened, null)
+  t.mock.timers.tick(DRAFTS_LOAD_MS)
+  await tick()
+  assert.ok(opened, '讀草稿卡住時，畫面照樣要開')
+  return opened
+}
+const savedTexts = p => JSON.parse(p.file).texts
+
+test('讀草稿卡住：到時間就先開畫面、照常打字，原因寫進記錄；卡著時不蓋掉存檔', async t => {
+  const p = phone(t)
+  p.file = JSON.stringify({ texts: { p_a: '上次給甲', p_b: '上次給乙' } })
+  stick(p)
+  const a = await openStuck(t, p)
+  assert.deepEqual(p.logs, ['[ASN] 打到一半的字讀不回來：逾時'])
+  a.drafts.write('p_a', '這次給甲')
+  await a.wait(DRAFTS_WAIT_MS * 3)
+  await a.hide()
+  assert.equal(a.drafts.read('p_a'), '這次給甲')
+  assert.deepEqual(savedTexts(p), { p_a: '上次給甲', p_b: '上次給乙' })
+})
+
+test('讀草稿晚一點才讀回來：補進還沒動過的那幾段，這次打的和清掉的不被蓋掉，一起存', async t => {
+  const p = phone(t)
+  p.file = JSON.stringify({ texts: { p_a: '上次給甲', p_b: '上次給乙', p_c: '上次給丙' } })
+  const free = stick(p)
+  const a = await openStuck(t, p)
+  a.drafts.write('p_a', '這次給甲')
+  a.drafts.write('p_c', '打了又')
+  a.drafts.write('p_c', '')
+  await free()
+  assert.deepEqual(['p_a', 'p_b', 'p_c'].map(a.drafts.read), ['這次給甲', '上次給乙', ''])
+  await a.wait(DRAFTS_WAIT_MS)
+  assert.deepEqual(savedTexts(p), { p_a: '這次給甲', p_b: '上次給乙' })
+})
+
+test('讀草稿卡住後才說讀不到：這次打的照樣存得進去', async t => {
+  const p = phone(t)
+  const free = stick(p)
+  const a = await openStuck(t, p)
+  a.drafts.write('p_a', '這次給甲')
+  await a.wait(DRAFTS_WAIT_MS)
+  assert.equal(p.file, null)
+  p.broken = 'load'
+  await free()
+  await a.wait(DRAFTS_WAIT_MS)
+  assert.deepEqual(savedTexts(p), { p_a: '這次給甲' })
 })

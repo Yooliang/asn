@@ -274,6 +274,9 @@ class AsnBridge(private val activity: MainActivity) {
     }
     return openShareSheet(send)
   }
+  @JavascriptInterface fun photoLocationState(): String = PhotoPick.state(activity)
+  @JavascriptInterface fun photoKeepLocation(on: Boolean, ask: Boolean): String = PhotoPick.keep(activity, on, ask)
+  @JavascriptInterface fun photoLocationSettings(): Boolean = PhotoPick.openSettings(activity)
   @JavascriptInterface fun callStopListen() = activity.callVoice.stopListen()
   @JavascriptInterface fun callSpeak(id: String, text: String) = activity.callVoice.speak(id, text)
   @JavascriptInterface fun callStopSpeak() = activity.callVoice.stopSpeak()
@@ -319,7 +322,9 @@ class AsnBridge(private val activity: MainActivity) {
     }
   }
 
-  /** 重新開啟 ASN（第一次登入建好這支手機的節點後，Rust 端要重新讀身分）。先叫起新的，再結束這個行程 */
+  @JavascriptInterface
+  fun takeOpenPage(): String = activity.takeOpenPage()
+
   @JavascriptInterface
   fun relaunch() {
     activity.runOnUiThread {

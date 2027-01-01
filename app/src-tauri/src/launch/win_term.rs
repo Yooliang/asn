@@ -85,7 +85,7 @@ thread_local! {
     static NATIVE_WHY: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
 }
 
-fn mark_native(why: &'static str) {
+pub(super) fn mark_native(why: &'static str) {
     NATIVE_WHY.with(|c| c.set(Some(why)));
 }
 
@@ -197,7 +197,7 @@ pub(crate) const KIND_WINDOW: &str = "window";
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct WinSpec {
     pub kind: &'static str,
-    /// 夥伴名字（放進分頁標題，認領仍靠前面的 ASN:編號）
+    pub engine: &'static str,
     pub title: String,
     pub argv: Vec<String>,
     pub env: EnvVars,
@@ -246,8 +246,8 @@ pub(crate) fn service_for(windows: bool, use_mux: bool, blocked: bool) -> Servic
 pub(crate) fn panel_error(service: Service) -> Option<&'static str> {
     match service {
         Service::On => None,
-        Service::TurnedOff => Some("終端服務沒有在使用，agy／grok 終端面板開不了。請在設定打開終端服務，重新啟動 ASN 後再試"),
-        Service::Unavailable => Some("終端服務這次沒有在使用，agy／grok 終端面板開不了。請照設定頁的說明處理後，重新啟動 ASN 再試"),
+        Service::TurnedOff => Some("終端服務沒有在使用，這個終端開不了。請在設定打開終端服務，重新啟動 ASN 後再試"),
+        Service::Unavailable => Some("終端服務這次沒有在使用，這個終端開不了。請照設定頁的說明處理後，重新啟動 ASN 再試"),
     }
 }
 
@@ -306,7 +306,10 @@ pub(crate) fn relaunch_hidden(service_active: bool) -> (bool, bool) {
 pub(crate) fn spec_for(title: &str, command: &str, args: &[String], hidden: bool, env: EnvVars) -> WinSpec {
     let argv: Vec<String> = std::iter::once(command.to_string()).chain(args.iter().cloned()).collect();
     let kind = if super::switch::looks_like_claude(&argv) || super::switch::wraps_claude(&argv) { KIND_CLAUDE } else { KIND_WINDOW };
-    WinSpec { kind, title: title.to_string(), session_id: if kind == KIND_CLAUDE { session_id_of(args) } else { None }, argv, env, hidden }
+    let codex = if kind == KIND_WINDOW { super::codex_open::codex_window(&argv) } else { None };
+    let engine = if codex.is_some() { crate::bridge::engines::codex::ENGINE_ID } else { "" };
+    let session_id = if kind == KIND_CLAUDE { session_id_of(args) } else { codex.and_then(|c| c.thread) };
+    WinSpec { kind, engine, title: title.to_string(), session_id, argv, env, hidden }
 }
 
 pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> {

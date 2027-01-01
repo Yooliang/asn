@@ -75,7 +75,21 @@ export const kitScopeDefs = css => {
   return { root: pick(scopes[':root']), mBody: pick(scopes['.m-body']) }
 }
 
-export const styleImportHrefs = html => [...html.replace(/<plaintext(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*$/i, '').replace(/<!-->|<!--->|<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes|select|frameset)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>(?:[\s\S]*?<\/\1(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>|[\s\S]*$)/gi, '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (m, inner) => /<style(?=[\s/>])/i.test(inner) ? '' : inner).matchAll(/<style(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)(?:<\/style(?=[\s/>])(?:[^>"\']|"[^"]*"|\'[^\']*\')*>|$)/gi)].flatMap(m => [...cssUnescape(m[1].replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '')).matchAll(/(?:^|[;}])[\s\x00-\x1f]*@import[\s\x00-\x1f]*(?:url\([\s\x00-\x1f]*(?:"([^"]*)"|'([^']*)'|([^)]*?))[\s\x00-\x1f]*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim()))
+const WS = String.raw`\t\n\f\r `
+const ATTR_VALUE = String.raw`(?:"[^"]*"|'[^']*'|[^${WS}>"'][^${WS}>]*(?=[${WS}>])|(?=>))`
+const ATTR = String.raw`(?:=[^${WS}/>=]*|[^${WS}/>=]+)(?:[${WS}]*=[${WS}]*${ATTR_VALUE}|(?=[${WS}/>])(?![${WS}]*=))`
+const TAG_TAIL = String.raw`(?=[${WS}/>])(?=[^>]*>)(?:[${WS}/]|${ATTR})*>`
+const HTML_TOKENS = new RegExp([
+  String.raw`<!--(?:-?>|[\s\S]*?(?:--!?>|$))`,
+  String.raw`<(?:[!?]|\/(?![a-zA-Z]))[^>]*>?`,
+  String.raw`<plaintext${TAG_TAIL}[\s\S]*$`,
+  String.raw`<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes|select|frameset)${TAG_TAIL}[\s\S]*?(?=<\/\1[${WS}/>]|$)`,
+  String.raw`<style${TAG_TAIL}(?<css>[\s\S]*?)(?=<\/style[${WS}/>]|$)`,
+  String.raw`<\/?[a-zA-Z][^${WS}/>]*${TAG_TAIL}`,
+  String.raw`<\/?[a-zA-Z][\s\S]*$`
+].join('|'), 'gi')
+
+export const styleImportHrefs = html => { const blocks = [...html.matchAll(HTML_TOKENS)].map(token => (token.groups.css ?? '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')); return blocks.flatMap(block => [...cssUnescape(block.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '').replace(/<!--|-->/g, '')).matchAll(/(?:^|[;}])[\s\x00-\x1f]*@import[\s\x00-\x1f]*(?:url\([\s\x00-\x1f]*(?:"([^"]*)"|'([^']*)'|([^)]*?))[\s\x00-\x1f]*\)|"([^"]*)"|'([^']*)')/gi)].map(i => (i[1] ?? i[2] ?? i[3] ?? i[4] ?? i[5] ?? '').trim())) }
 
 export const hasImport = css => /@[\x00-\x1f]*import(?![\w-])/i.test(cssUnescape(maskCommentsAndStrings(css)))
 

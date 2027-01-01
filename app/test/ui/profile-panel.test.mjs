@@ -58,8 +58,8 @@ test('手機版面（stack）：大頭貼卡 → 名字與帳號卡 → 狀態�
     const cards = m.findAll('.m-form')
     assert.equal(cards.length, 2, '名字與帳號一張卡，狀態與個人訊息一張卡')
     assert.ok(cards[0].querySelector('input[maxlength="40"]'), '名字那張卡有名字輸入框')
-    assert.deepEqual(m.findAll('.m-form > p').map(p => p.className + ':' + p.textContent), ['m-err:名字不能是空的', 'm-acct:已登入：a@example.com'])
-    assert.deepEqual(m.findAll('.m-form p.m-err').map(p => p.getAttribute('role')), ['alert'])
+    assert.deepEqual(m.findAll('.m-form > p').map(p => p.className + ':' + p.textContent), ['asn-status k-fail:名字不能是空的', 'm-acct:已登入：a@example.com'])
+    assert.deepEqual(m.findAll('.m-form p.asn-status.k-fail').map(p => p.getAttribute('role')), ['alert'])
     assert.deepEqual(m.findAll('.m-form select option').map(o => o.textContent), ['線上', '忙碌'])
     assert.equal(m.find('.m-form input[placeholder="輸入個人訊息"]').getAttribute('maxlength'), '60')
     for (const i of m.findAll('.m-form input[maxlength="40"]')) assert.equal(i.getAttribute('enterkeyhint'), 'done')
@@ -67,7 +67,7 @@ test('手機版面（stack）：大頭貼卡 → 名字與帳號卡 → 狀態�
   const n = mountComponent(AsnProfilePanel, { ...STACK_PROPS, hasUpload: false })
   try {
     assertNoEl(n, '.m-link', '沒上傳過沒有「改回自動產生」')
-    assertNoEl(n, '.m-err')
+    assertNoEl(n, '.asn-status.k-fail')
   } finally { n.unmount() }
 })
 

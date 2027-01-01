@@ -1,3 +1,5 @@
+import { t } from '../i18n/t.mjs'
+
 export const NOTICE_API = Symbol('noticeApi')
 
 export const NOTICE_LEVELS = Object.freeze([
@@ -20,7 +22,7 @@ export const NOTICE_GROUPS = Object.freeze([
     title: '卡住',
     help: '關：不寄。只進通知頁：寄到通知頁，手機不跳鎖屏。跳鎖屏：同時在手機鎖屏跳出。這是帳號的設定，所有設備一起改。',
     rows: Object.freeze([
-      row('mux_down', '終端服務中斷與接回', '終端服務中斷，以及自動接回做完後回報接回了哪幾位（整台重開機後也是）。'),
+      row('mux_down', '終端服務中斷與接回', '終端服務中斷，以及自動接回做完後回報接回了哪幾位（整台重開機後、夥伴的程式意外關閉時也是）。'),
       row('mux_blind', '看不到終端服務', 'ASN 大約 5 分鐘看不到終端服務的狀態。'),
       row('app_crash', 'ASN 意外關閉後重開', '電腦上的 ASN 意外關閉後重新開啟，同一台每小時最多 2 則。'),
       row('misroute', '信轉交錯視窗', '收發室把信轉交錯了視窗。'),
@@ -42,6 +44,7 @@ export const NOTICE_GROUPS = Object.freeze([
     help: '',
     rows: Object.freeze([
       row('quota', 'Claude 額度用完、信件暫扣', 'Claude 額度用完開始扣住信件，或扣住的信到了上限。'),
+      Object.freeze({ topic: 'line_push_quota', get label() { return t('settings.notice_line_push_quota_label') }, get help() { return t('settings.notice_line_push_quota_help') } }),
       row('bridge', '收發室回覆給你的話', '收發室有話要回給寄信的人，例如轉交失敗、回信沒送出。'),
     ]),
   }),

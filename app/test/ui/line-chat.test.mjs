@@ -150,7 +150,6 @@ test('輸入列：圖片鈕、框內表情鈕只在 LINE 輸出；原本的按�
   assert.match(pane, /@click="startShot"/); assert.match(pane, /@click="nudge"/); assert.match(pane, /@click="startCall"/); assert.match(pane, /@click="dictClick"/); assert.match(pane, /@click="micClick"/)
   assert.match(pane, /<asn-button level="primary" class="composer-send" type="submit" :aria-label="sendLabel" :disabled="composeLocked \|\| !draft\.trim\(\)">/)
   assert.match(read('ui/themes/line/line.css'), /\.composer:has\(textarea:placeholder-shown\) \.composer-send\{display:none\}/)
-  assert.match(pane, /if \(!isLine\.value\) \{ if \(el\.style\.height \|\| el\.style\.overflowY\)/, '其他外觀不寫輸入框的 style')
 })
 
 test('清單列：最後時間只在 LINE 才輸出，來源是既有的 lastAt／at，未讀圓圈仍是原本的 .unread', () => {

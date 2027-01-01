@@ -8,6 +8,7 @@ import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanFont } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 
+import { pagesOf } from '../helpers/sheet-pages-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
@@ -15,8 +16,9 @@ const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, scanF
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
-const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT]
-const BANNED_NAMES = ['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'activeStylesheet', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'MOBILE_FS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'makeImportViolations']
+const PAGES_IMPORT = "import { pagesOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, PAGES_IMPORT]
+const BANNED_NAMES = ['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'activeStylesheet', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'MOBILE_FS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'makeImportViolations', 'pagesOf']
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const maskCssText = css => css.replace(/\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|url\([^)]*\)/gi, m => ' '.repeat(m.length))
 const topRuleBodies = (css, selector) => {
@@ -91,14 +93,14 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   }
 })
 
-test('#2105 kit 字級／間距：宣告恰 48 條（font 16、間距 32），字級 token 用處恰 11、間距 token 用處恰 24，寫死 px 恰為實測五處（字級 --why-fs 間接 12px 一處、間距四處），新增或換值要在同一張 PR 更新守門', () => {
+test('#2105 kit 字級／間距：宣告恰 62 條（font 20、間距 42），字級 token 用處恰 15、間距 token 用處恰 34，寫死 px 恰為實測五處（字級 --why-fs 間接 12px 一處、間距四處），新增或換值要在同一張 PR 更新守門', () => {
   const css = read('ui/themes/base/kit.css')
   const found = scanFont(css)
-  assert.equal(found.decls.length, 48, `kit.css 字級／間距宣告應恰為實測 48 條，掃到 ${found.decls.length} 條，新增宣告（scroll 間距、非 px 單位都算）要在同一張 PR 更新這支守門`)
-  assert.equal(found.font.length, 16, `kit.css font-size／font 宣告應恰為實測 16 條，掃到 ${found.font.length} 條`)
-  assert.equal(found.spacing.length, 32, `kit.css 間距宣告應恰為實測 32 條，掃到 ${found.spacing.length} 條`)
-  assert.equal(found.tokenUses, 11, `kit.css 字級 token 用處應恰為實測 11 處，掃到 ${found.tokenUses} 處，遷移或新增要在同一張 PR 更新這支守門`)
-  assert.equal(found.spacing.reduce((n, d) => n + (d.value.match(/var\(--sp-[1-5]\)/g) ?? []).length, 0), 24, 'kit.css 間距 token 用處應恰為實測 24 處，換成 rem／% 等尺度外單位或新增要在同一張 PR 更新這支守門')
+  assert.equal(found.decls.length, 62, `kit.css 字級／間距宣告應恰為實測 62 條，掃到 ${found.decls.length} 條，新增宣告（scroll 間距、非 px 單位都算）要在同一張 PR 更新這支守門`)
+  assert.equal(found.font.length, 20, `kit.css font-size／font 宣告應恰為實測 20 條，掃到 ${found.font.length} 條`)
+  assert.equal(found.spacing.length, 42, `kit.css 間距宣告應恰為實測 42 條，掃到 ${found.spacing.length} 條`)
+  assert.equal(found.tokenUses, 15, `kit.css 字級 token 用處應恰為實測 15 處，掃到 ${found.tokenUses} 處，遷移或新增要在同一張 PR 更新這支守門`)
+  assert.equal(found.spacing.reduce((n, d) => n + (d.value.match(/var\(--sp-[1-5]\)/g) ?? []).length, 0), 34, 'kit.css 間距 token 用處應恰為實測 34 處，換成 rem／% 等尺度外單位或新增要在同一張 PR 更新這支守門')
   assert.deepEqual(found.px, [{ prop: 'font-size', value: 'var(--why-fs)', px: '12px', via: '--why-fs' }], 'kit.css 字級寫死 px 應恰為 --why-fs 間接的 12px 一處（asn-why 固定 12px，見 docs/唯一出口.md），其他寫死要改 var(--fs-1)～var(--fs-4)')
   assert.deepEqual(found.exact, found.px, 'kit.css 等於字級 token 值的寫死 px 應恰為 --why-fs 那一處')
   assert.deepEqual(found.spacingPx, [
@@ -195,7 +197,7 @@ test('#2105 載入 kit.css 的頁面清單恰釘，頁面都有以 link href 真
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css')).sort()
-  assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'liff/liff.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 kit.css 的頁面清單變了，新增頁面要確認字級／間距 token 有定義並更新這支守門')
+  assert.deepEqual(loading, pagesOf('themes/base/kit.css'), '載入 kit.css 的頁面清單變了，新增頁面要確認字級／間距 token 有定義並更新這支守門')
   for (const f of loading) assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 的 kit.css 連結要同時通過共用 loadsKitCss 判定`)
   assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../themes/base/kit.css">', 'themes/base/kit.css'), true)
   assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../themes/./base/kit.css">', 'themes/base/kit.css'), true)
@@ -232,7 +234,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.deepEqual(FS_ROOT_TOKENS, { '--fs-1': '11px', '--fs-2': '12px', '--fs-3': '14px', '--fs-4': '16px' })
   assert.throws(() => { FS_TOKENS['--fs-3'] = '9px' }, TypeError, '改 FS_TOKENS 的值要丟錯')
   assert.equal(FS_TOKENS['--fs-3'], '16px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'kit 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {

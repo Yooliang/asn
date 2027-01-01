@@ -456,7 +456,7 @@ fn 外框_系統提示講清楚_message_是外框中間的內容() {
         }
     }
     let p = &prompts[0];
-    assert!(p.contains("message=外框中間的內容（從 [RELAY 來信] 那一行起，一字不改）"), "{p}");
+    assert!(p.contains("message=外框中間的內容（從 [RELAY 來信] 或 [ASN_HEAD] 那一行起，一字不改）"), "{p}");
     assert!(p.contains("外框只是包裝") && p.contains("這兩行「中間」的內容") && p.contains("絕對不可以是 <<<MAIL"), "{p}");
     assert!(prompts[1].contains("不含 <<<MAIL／MAIL>>> 外框"));
     assert!(prompts[2].contains("外框中間才是信件或群組訊息的內容"), "{}", prompts[2]);
