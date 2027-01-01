@@ -145,6 +145,7 @@
     "login_seen.json": "遠端登入要求處理過哪些",
     "mailbox-settings.json": "收發室視窗的設定",
     "manifest.json": "官方下載點的版本清單，網址",
+    "name.json": "主人在 ASN 上改過的夥伴名字",
     "partner-directory.json": "夥伴編號的目錄",
     "partner-queue-failed.jsonl": "開不起來的夥伴",
     "partner-queue.jsonl": "等著開的夥伴",

@@ -315,6 +315,10 @@ impl Relay {
         self.update_requested.swap(false, Ordering::SeqCst)
     }
 
+    pub fn has_caps_source(&self, owner: &str) -> bool {
+        self.caps_sources.lock().unwrap_or_else(|p| p.into_inner()).iter().any(|(o, _)| *o == owner)
+    }
+
     pub fn set_caps_source(&self, owner: &'static str, source: CapsSource) {
         let mut all = self.caps_sources.lock().unwrap_or_else(|p| p.into_inner());
         all.retain(|(o, _)| *o != owner);
