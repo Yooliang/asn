@@ -2,14 +2,14 @@ import { t } from '../i18n/t.mjs'
 import { PI_EFFORTS } from './model-choices.mjs'
 import { cleanPiModels } from './pi-models.mjs'
 import { machinesByNode } from '../mobile/mobile-launch.mjs'
-import { PI_MODEL_HINT, parsePiModel, piModelWire } from '../partner/partner-ops.mjs'
+import { PI_MODEL_HINT, parsePiModel, piModelSend } from '../partner/partner-ops.mjs'
 import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
 
 export function piProviders(models, thinking) {
   const found = new Map()
   for (const { provider, model, thinking: thinks } of models) {
     const send = `${provider}/${model}`
-    if (!piModelWire(send)) continue
+    if (!piModelSend(send)) continue
     if (!found.has(provider)) found.set(provider, { id: provider, label: provider, versions: [] })
     found.get(provider).versions.push({ label: model, send, efforts: thinking && thinks ? PI_EFFORTS : [] })
   }
@@ -25,7 +25,7 @@ export function piChoices(list, { model = '', effort, thinking = false, note = '
   return {
     models, names: { model: t('model.provider'), version: t('model.model') }, effortNote: t('model.pi_effort_note'), modelNote: note,
     now: { ...now, effort: levels.some(e => e.id === effort) ? effort : '' }, effect: t('model.pi_effect'), busy: '',
-    ...(models.length ? {} : { typed: { placeholder: t('model.pi_example'), problem: v => (piModelWire(v) ? '' : PI_MODEL_HINT) } }),
+    ...(models.length ? {} : { typed: { placeholder: t('model.pi_example'), problem: v => (piModelSend(v) ? '' : PI_MODEL_HINT) } }),
   }
 }
 
