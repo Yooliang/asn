@@ -1,0 +1,36 @@
+  │ Tips for getting started                                                                                         │
+  │ › Use /sessions to resume earlier work.                                                                          │
+  │ › Use /history to review and branch from earlier prompts.                                                        │
+  │ › Use /plan before a change that needs design or investigation.                                                  │
+  ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ What's new · /changelog for history                                                                              │
+  │ › Reduced Bunny mode (mcode --bunny) and Local Runtime main-thread latency and startup overhead: briefing gener… │
+  │ › Added dual-watermark (schemaversion and mincompatibleversion) compatibility checks for bunny.sqlite so additi… │
+  │ › Blocked background task-delivery wakeups and retries against individually disabled BYOK custom models or mode… │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+   › SLOW 慢慢回
+
+
+  ● 開始
+
+  ● 開始
+
+
+   › CALL ask_user {"steps":[{"question":"要部署到哪裡？","options":[{"label":"測試站"},{"label":"正式站"},{"label":"
+     先不要"}]}]}END
+
+
+
+  ╭─ Ask ─────────────────────────────────────────────────────────────────────────────────────────────────── 1 of 1 ─╮
+  │ 要部署到哪裡？                                                                                                   │
+  │                                                                                                                  │
+  │ › 1  測試站                                                                                                      │
+  │   2  正式站                                                                                                      │
+  │   3  先不要                                                                                                      │
+  │   4  Other…                                                                                                      │
+  ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ ↑↓ move · 1-4 select · Enter send · Esc cancel                                                                   │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  /tmp/mcode94/wk │ ◇ SLOW 慢慢回 │ Auto │ ✦ fake-1 · Thinking On │ Context 100% left

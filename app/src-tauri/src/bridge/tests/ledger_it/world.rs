@@ -54,6 +54,9 @@ impl World {
             if off.lock().unwrap().contains(&action) {
                 return Resp::json(503, json!({ "error": "internal" }));
             }
+            if off.lock().unwrap().contains(&format!("沒有 {action}")) {
+                return Resp::json(404, json!({ "error": "not_found" }));
+            }
             let (mut dm, groups) = (d.lock().unwrap(), g.lock().unwrap());
             if let Some((code, out)) = dm.answer(&action, &req.json(), &groups) {
                 return Resp::json(code, out);
