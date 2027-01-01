@@ -111,6 +111,16 @@ fn _1918_只要某一家的帳號列_別家的不混進來() {
 }
 
 #[test]
+fn _9536_claude_額外帳號讀到的數字_接得到帳號回報() {
+    let vendor = crate::claude_extra::ClaudeExtraQuota.vendor();
+    let window = json!({ "kind": "5h", "left_pct": 40 });
+    store(|st| st.read.entry(vendor).or_default().insert("extra-9536@x.test".into(), (vec![window.clone()], NOW)));
+    let report = report_extras(NOW);
+    store(|st| st.read.entry(vendor).or_default().remove("extra-9536@x.test"));
+    assert_eq!(report.extra_claude.get("extra-9536@x.test"), Some(&vec![window]));
+}
+
+#[test]
 fn 改過設定就叫背景讀取從頭來_不用等退避() {
     let home = tempfile::tempdir().unwrap();
     let before = CHANGES.load(SeqCst);
