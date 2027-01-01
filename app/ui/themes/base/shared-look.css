@@ -85,6 +85,8 @@
 .hero-dots button{border-color:rgba(30,60,100,.55);background:rgba(255,255,255,.65)}
 .hero-dots button.on{background:rgba(30,60,100,.85)}
 .guide-ic{background:linear-gradient(90deg,#6fb6f0 0 49%,#1f5d9e 49% 51%,#e8f3fd 51%);border-color:#1f5d9e;box-shadow:0 1px 1px rgba(0,30,80,.25)}
+.m-guide-badge{background:var(--panel-soft);border-color:var(--line);color:var(--muted)}
+.m-guide-badge.is-desktop{background:var(--warn-bg);border-color:var(--warn-line)}
 .guide-article h2{color:var(--title-fg)}
 .g-step b{background:linear-gradient(#8fc4f2,#3a86d4);color:#fff}
 .photo{border-color:#9bb8d6;background:#f4f8fc}

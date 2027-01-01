@@ -17,7 +17,16 @@ pub(super) fn partner_notices() -> Vec<launch::term::PartnerNotice> {
     launch::term::partner_notices()
 }
 
-/// 讀畫面這次實際有沒有在跑（給逾時後決定要不要切前台）；非 Windows 沒設環境變數就是沒跑
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) fn missed_models(app: State<'_, App>, done: Option<String>) -> Result<Vec<bridge::engines::acp_missed::Told>, String> {
+    if let Some(key) = done {
+        bridge::engines::acp_missed::clear(&app.work_dir, &key)?;
+    }
+    Ok(bridge::engines::acp_missed::to_tell(&app.work_dir))
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
@@ -157,6 +166,8 @@ pub(super) fn start_perm_remote_poller(
     use tauri::Manager;
     relay.set_caps_source(perm_remote::ASK_SERVE_CAP, std::sync::Arc::new(perm_remote::serve_caps));
     relay.set_caps_source(perm_remote::ASK_SHOW_CAP, std::sync::Arc::new(perm_remote::show_caps));
+    let reader = app.clone();
+    tauri::async_runtime::spawn(launch::screen_reading::others::serve(relay.clone(), data_dir.clone(), move || reader.state::<auth::AuthState>().status().signed_in));
     tauri::async_runtime::spawn(perm_remote::run_poller(relay, terms, data_dir, perm_wake, move || app.state::<auth::AuthState>().status().signed_in));
 }
 
@@ -173,12 +184,11 @@ pub(super) fn start_term_remote_poller(
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         let mut polls = relay.link.polls.watch();
         loop {
-            if app.state::<auth::AuthState>().status().signed_in {
-                term_remote::poll_once(relay.as_ref(), terms.as_ref(), &data_dir).await;
-            }
+            let none = app.state::<auth::AuthState>().status().signed_in && term_remote::poll_once(relay.as_ref(), terms.as_ref(), &data_dir).await;
+            let poll = link_asks::Ask::Term.after(none);
             let gap = term_remote::next_poll_gap(term_remote::has_pending());
             tokio::select! {
-                _ = polls.due(poll_pace::Poll::Command, gap, std::time::Instant::now()) => {}
+                _ = polls.due(poll, gap, tokio::time::Instant::now()) => {}
                 _ = wake.notified() => {}
                 _ = term_remote::new_req_notify().notified() => {}
             }

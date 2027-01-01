@@ -140,13 +140,14 @@ pub(super) fn voice_cfg_set(app: State<'_, App>, cfg: voicecfg::VoiceCfg) -> Res
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) fn quit_app(app: AppHandle) {
-    #[cfg(desktop)] // 自動接回只有電腦版有；launch 模組手機版沒編進去
+    #[cfg(desktop)]
     launch::auto_resume::note_user_quit(&app.state::<App>().work_dir);
-    #[cfg(desktop)] // 同上：只有電腦版有 launch
+    #[cfg(desktop)]
     {
-        // 監看狀態檔：先封存共用紀錄再刪檔，進行中那一輪的寫入不會把它寫回來（#2578 P1a-2）
-        let ledger = app.try_state::<Arc<launch::term::LiveTerms>>().map(|t| t.watch_ledger());
-        launch::mux_watch::note_user_quit(&app.state::<App>().work_dir, ledger.as_deref());
+        let terms = app.try_state::<Arc<launch::term::LiveTerms>>();
+        let mux = terms.as_ref().and_then(|t| t.mux_now());
+        let ledger = terms.map(|t| t.watch_ledger());
+        launch::mux_watch::note_user_quit(&app.state::<App>().work_dir, ledger.as_deref(), mux);
     }
     cleanup(&app);
     app.exit(0);
@@ -174,13 +175,6 @@ pub(super) fn bridge_status(m: State<'_, bridge::Manager>) -> bridge::Status {
 #[tauri::command]
 pub(super) fn bridge_set_enabled(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
     m.set_enabled(on)
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) fn bridge_set_remote_launch(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
-    m.set_remote_launch(on)
 }
 
 #[cfg(feature = "gui")]
@@ -266,24 +260,6 @@ pub(super) async fn compact_handoff_request(m: State<'_, bridge::Manager>, partn
     bridge::compact::manual_outcome(&session.to_string(), answer, bridge::compact::MANUAL_WAIT).await
 }
 
-/// 打開／關閉「權限框傳到其他設備」（#853）
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) fn bridge_set_perm_phone(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
-    let s = m.set_perm_phone(on)?;
-    perm_remote::set_user_off(!on);
-    Ok(s)
-}
-
-/// 打開／關閉「允許移動設備查看終端」（預設開）。關掉後手機不能看這台
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) fn bridge_set_mobile_view(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
-    m.set_mobile_view(on)
-}
-
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
@@ -292,6 +268,13 @@ pub(super) fn bridge_set_screen_watch(m: State<'_, bridge::Manager>, on: bool) -
     let s = m.set_screen_watch(on)?;
     launch::term::screen_watch_set_user_off(!on);
     Ok(s)
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) fn bridge_set_status_nudge(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
+    m.set_status_nudge(on)
 }
 
 #[cfg(feature = "gui")]

@@ -457,3 +457,10 @@ fn 剛裝好的_pi_寫入端還開著_忙碌時等一下再試_不當成失敗()
     let (code, out) = r.expect("忙碌是暫時的，要等到能跑");
     assert_eq!((code, out.trim()), (0, "1.2.3"));
 }
+
+#[test]
+fn 自動安裝的結果_電腦版和沒畫面的橋記同一行_原因帶著_8607() {
+    assert_eq!(install_note(&Some(Ok(json!({})))).as_deref(), Some("pi 與 ASN 互通：已自動安裝擴充"));
+    assert_eq!(install_note(&Some(Err("找不到 pi".into()))).as_deref(), Some("pi 與 ASN 互通：自動安裝沒成功：找不到 pi"));
+    assert_eq!(install_note(&None), None);
+}

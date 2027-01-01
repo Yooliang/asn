@@ -12,7 +12,7 @@ const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'
 const assertNoTabShots = r => assert.deepEqual(r.files.filter(f => /^(tabs-(?!login)|panel-)/.test(f)), [], 'noTabs 不該拍逐頁籤截圖')
 const tmpOut = tag => e2eTmpDir(`asn-e2e-${tag}-`)
 
-test('已有金鑰、選了暫時不登入：照舊進名單，不打帳號 API', e2eOpts, async () => {
+test('截圖模式沒登入：照樣進名單，不打帳號 API', e2eOpts, async () => {
   const r = await runShot(tmpOut('key-skipped'), defaultExe, { login: 'skipped', noTabs: true })
   assert.equal(r.code, 0, r.log)
   assertNoTabShots(r)

@@ -1,13 +1,7 @@
-//! `asn attach`：下載收到的附件（照片）到本機。
-//!   asn attach --id <附件編號> [--out <路徑>]
-//! 向收發室換一次短效下載網址，再把檔案存到本機路徑並印出 `saved <路徑>`。
-//! 預設存到 ~/.asn/machine-<節點>/attachments/<編號前 8 碼>-<檔名>；不覆蓋既有檔案（--out 指到已存在的檔案會拒絕）。
-//! 只有寄件人與收件人（群組＝成員）換得到網址；沒權限一律 404。金鑰絕不印出。
-//! 結束碼：1 用法／目的地已有檔案、4 後端或下載錯誤（含沒權限、已過期、檔案內容不對）。
-use super::caller::{http_status, identity};
+use super::caller::{explain, http_status, identity};
 use super::env::Env;
 use super::{Fail, Io, R};
-use crate::attach::{content_ok, ext_of, is_uuid, limit_of, same_host};
+use crate::attach::{content_ok, ext_of, is_uuid, limit_of, same_host, size_time};
 use crate::bridge::attach::safe_text;
 use crate::relay::Relay;
 use std::path::{Path, PathBuf};
@@ -61,7 +55,6 @@ pub struct Saved {
     pub path: PathBuf,
 }
 
-/// rl：收發室客戶端；out_dir：預設存放資料夾；out：使用者指定的完整路徑
 pub async fn download(rl: &Relay, id: &str, out_dir: &Path, out: Option<&str>) -> R<Saved> {
     if !is_uuid(id) {
         return Err(Fail::new(1, "--id 要是附件編號（uuid）"));
@@ -70,7 +63,7 @@ pub async fn download(rl: &Relay, id: &str, out_dir: &Path, out: Option<&str>) -
         let why = match http_status(&e) {
             Some(404) => "找不到這個附件，或你沒有權限下載".to_string(),
             Some(410) => "這個附件已過期（超過保存期限，檔案已刪除）".to_string(),
-            _ => e,
+            _ => explain(e),
         };
         Fail::new(4, format!("取不到下載網址：{why}"))
     })?;
@@ -87,13 +80,14 @@ pub async fn download(rl: &Relay, id: &str, out_dir: &Path, out: Option<&str>) -
         }
         None => out_dir.join(local_name(id, name, &mime)),
     };
-    if target.exists() {
-        if out.is_some() {
-            return Err(Fail::new(1, format!("目的地已有檔案，不覆蓋：{}", target.display())));
-        }
+    let size = info.get("bytes").and_then(|v| v.as_u64());
+    if out.is_some() && std::fs::symlink_metadata(&target).is_ok() {
+        return Err(Fail::new(1, format!("目的地已有檔案，不覆蓋：{}", target.display())));
+    }
+    if out.is_none() && size.is_some_and(|n| std::fs::metadata(&target).is_ok_and(|m| m.is_file() && m.len() == n)) {
         return Ok(Saved { path: target });
     }
-    let res = reqwest::Client::new().get(url).timeout(Duration::from_secs(60)).send().await.map_err(|e| Fail::new(4, format!("下載失敗：{}", e.without_url())))?;
+    let res = reqwest::Client::new().get(url).timeout(Duration::from_secs(60) + size_time(size.unwrap_or(0))).send().await.map_err(|e| Fail::new(4, format!("下載失敗：{}", e.without_url())))?;
     if !res.status().is_success() {
         return Err(Fail::new(4, format!("下載失敗：HTTP {}", res.status().as_u16())));
     }
@@ -105,7 +99,7 @@ pub async fn download(rl: &Relay, id: &str, out_dir: &Path, out: Option<&str>) -
     if buf.len() > limit {
         return Err(Fail::new(4, format!("檔案超過 {} MB 上限，拒絕存檔", limit / 1024 / 1024)));
     }
-    if let Some(n) = info.get("bytes").and_then(|v| v.as_u64()) {
+    if let Some(n) = size {
         if n as usize != buf.len() {
             return Err(Fail::new(4, format!("檔案大小不符（應為 {n}，收到 {}），拒絕存檔", buf.len())));
         }
@@ -113,12 +107,18 @@ pub async fn download(rl: &Relay, id: &str, out_dir: &Path, out: Option<&str>) -
     if !content_ok(&mime, &buf) {
         return Err(Fail::new(4, "檔案內容跟型別對不上，拒絕存檔"));
     }
-    if let Some(d) = target.parent() {
-        std::fs::create_dir_all(d).map_err(|e| Fail::new(4, format!("寫檔失敗：{e}")))?;
-    }
-    use std::io::Write;
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&target).map_err(|e| Fail::new(if e.kind() == std::io::ErrorKind::AlreadyExists { 1 } else { 4 }, format!("寫檔失敗：{e}")))?;
-    f.write_all(&buf).map_err(|e| Fail::new(4, format!("寫檔失敗：{e}")))?;
+    let written = if out.is_some() {
+        crate::settings::atomic::write_new(&target, &buf, crate::settings::atomic::SETTINGS)
+    } else {
+        crate::settings::atomic::write(&target, &buf, crate::settings::atomic::SETTINGS)
+    };
+    written.map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            Fail::new(1, format!("目的地已有檔案，不覆蓋：{}", target.display()))
+        } else {
+            Fail::new(4, format!("寫檔失敗：{e}"))
+        }
+    })?;
     Ok(Saved { path: target })
 }
 

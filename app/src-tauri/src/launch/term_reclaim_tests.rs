@@ -72,8 +72,8 @@ fn 重試_沒有暫存的列就不下任何_cli() {
 fn 重試_同一個通訊檔一輪只讀一次清單() {
     let rig = make(default_profiles(), vec![Some(1_000), Some(1_000)]);
     *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
-    let r5 = row("5", "pi", "1000", "");
-    let r6 = row("6", "pi", "1000", "").replace(r#""pane_id":7"#, r#""pane_id":8"#);
+    let r5 = row("5", "grok", "1000", "");
+    let r6 = row("6", "grok", "1000", "").replace(r#""pane_id":7"#, r#""pane_id":8"#);
     write_store(&rig.store, 7, &format!("{r5},{r6}"));
     rig.svc.reclaim().unwrap();
     assert_eq!(rig.svc.waiting_count(), 2);
@@ -353,12 +353,10 @@ fn 例行標記的接線_只在背景工作_使用者動作不標() {
     assert!(prod.contains("cli_gate::routine(|| terms.partner_screen_view(id))"), "背景監看讀畫面要標例行");
     assert!(prod.contains("cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))"), "掃已結束窗格要標例行");
     assert_eq!(prod.matches("cli_gate::routine(").count(), 3, "例行標記只有這三處：監看、掃已結束窗格、開窗逾時的唯讀判斷（term/peek.rs）（認領的在 term_reclaim.rs）");
-    for call in ["super::account_watch::read_view(&*terms, &id);", "let view = read_view(terms, &id);"] {
-        let after = prod.split(call).nth(1).unwrap_or_else(|| panic!("找不到 {call}"));
-        let (skip_block, _) = after.split_once("continue;").expect("背景讀畫面被略過要 continue");
-        let (a, b) = (skip_block.find("cli_gate::is_skipped(e)"), skip_block.find("schedule.skipped(&id, now);"));
-        assert!(skip_block.lines().count() <= 4 && matches!((a, b), (Some(a), Some(b)) if a < b), "背景讀畫面被略過要 schedule.skipped 後 continue：{skip_block}");
-    }
+    let after = prod.split("let view = read_view(terms, &id);").nth(1).expect("找不到讀畫面那一行");
+    let (skip_block, _) = after.split_once("continue;").expect("背景讀畫面被略過要 continue");
+    let (a, b) = (skip_block.find("cli_gate::is_skipped(e)"), skip_block.find("schedule.skipped(&id, now);"));
+    assert!(skip_block.lines().count() <= 4 && matches!((a, b), (Some(a), Some(b)) if a < b), "背景讀畫面被略過要 schedule.skipped 後 continue：{skip_block}");
     for f in ["fn partner_screen_checked", "fn permission_checked", "fn early_exit", "pub fn answer", "pub fn partner_term_id", "pub fn term_id_of_partner", "fn live_partner_row"] {
         let body = prod.split(f).nth(1).unwrap_or_else(|| panic!("找不到 {f}"));
         let body = body.split("\n    }\n").next().unwrap();

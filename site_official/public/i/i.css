@@ -6,5 +6,7 @@
 .invite-actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
 .invite-actions .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .invite-bad{color:#b3261e;font-weight:600}
+.invite-no-app{font-size:14px;line-height:1.7}
 .invite-steps{padding-left:20px;line-height:1.7;font-size:14px}
 .invite-note{font-size:12px;line-height:1.6;color:#47607a;margin-top:14px}
+.invite [hidden]{display:none!important}

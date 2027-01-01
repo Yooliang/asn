@@ -561,10 +561,9 @@ const CODEX_FIXTURE: &str = include_str!("../../../tests/fixtures/codex-models/d
 
 #[test]
 fn grok_廠牌明列_all_五家_pi_最後_id_與執行檔() {
-    assert_eq!(Vendor::ALL, [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Pi]);
+    assert_eq!(Vendor::ALL, [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Muse, Vendor::Pi]);
     assert_eq!((Vendor::Grok.id(), Vendor::Grok.binary()), ("grok", "grok"));
     assert_eq!(Vendor::from_id("grok"), Some(Vendor::Grok));
-    // 讀清單與開 Grok 夥伴（launch/profiles.rs）找執行檔走同一個 resolve_binary
     assert!(include_str!("mod.rs").split("#[cfg(test)]").next().unwrap().contains("super::resolve_binary(v.binary())"));
     assert!(include_str!("../../launch/profiles.rs").contains(r#"resolve_binary("grok")"#));
 }
@@ -672,11 +671,10 @@ fn grok_help_自己失敗_照指令失敗處理_也不跑_models() {
 fn grok_守門_探測先問_help_再跑_models_且真探測走這條() {
     let src = include_str!("mod.rs").split("#[cfg(test)]").next().unwrap();
     let body = src.split("async fn probe_grok<").nth(1).unwrap().split("\n}").next().unwrap();
-    let (h, m) = (body.find(r#"&["--help"]"#).unwrap(), body.find(r#"&["models"]"#).unwrap());
+    let (h, m) = (body.find(r#"&["--help"]"#).unwrap(), body.find("runner(Grok.model_list().args").unwrap());
     assert!(h < m && body.contains("grok_help_has_models"), "要先 --help、確認有 models 才跑 models");
     assert!(src.contains("Vendor::Grok => return probe_grok_real().await"), "probe_uncached 的 Grok 要走兩步探測");
-    // 其他地方不准直接把 models 當參數送給 grok
-    assert!(!src.contains(r#"Vendor::Grok => (&["models"]"#));
+    assert!(!src.contains(r#"Vendor::Grok => (&["models"]"#), "其他地方不准直接把 models 當參數送給 grok");
 }
 
 #[test]
@@ -728,7 +726,7 @@ fn max_list() -> Vec<VendorModels> {
             code: Some(Code::Ok),
             stale: false,
             age_s: None,
-            partial: false,
+            partial: false, efforts: Default::default(),
             models: (0..300).map(|i| ModelEntry { id: pad(format!("{v}-{i:03}-"), 'x', 100), name: pad(format!("{v} {i:03} "), 'N', 80) }).collect(),
             reason: String::new(),
         })

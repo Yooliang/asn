@@ -8,7 +8,7 @@ const TENANT = "0b6f3c1e-8d2a-4c57-9e41-5a7d2f90c3b8";
 function fake() {
   const calls: string[] = [];
   const deps: EntryFake = {
-    rpc: (fn) => { calls.push(fn); return Promise.resolve({ data: null, error: { message: "no handler" } }); },
+    rpc: (fn) => { calls.push(fn); return Promise.resolve(fn === "asn_relay_key_state" ? { data: "unknown", error: null } : { data: null, error: { message: "no handler" } }); },
     ring: () => Promise.resolve(),
   };
   return { deps, calls };

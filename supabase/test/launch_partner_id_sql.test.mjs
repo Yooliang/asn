@@ -152,7 +152,7 @@ test('⑥舊版電腦不理編號、自己發別的編號上報同名視窗：�
 })
 
 test('⑦回復檔：函式本體回到上一版（逐字）、欄位、約束、索引都不在；之後開窗照舊不帶編號', { skip }, async () => {
-  const { db, launch } = await setup()
+  const { db, launch } = await setup(f => f <= F)
   await launch('x1')
   await db.exec(down)
   const prev = read('20261126110000_launch_model.sql')
@@ -179,7 +179,7 @@ test('⑦回復檔：函式本體回到上一版（逐字）、欄位、約束�
 
 test('權限：開窗與取件函式的執行權限與上一版相同（只有 service_role）', { skip }, async () => {
   const { db } = await setup()
-  for (const sig of ['public.asn_relay_launch(text,text,text,text,text,text,uuid,text,text,text)','public.asn_relay_launch_pending(text)']) {
+  for (const sig of ['public.asn_relay_launch(text,text,text,text,text,text,uuid,text,text,text,uuid)','public.asn_relay_launch_pending(text)']) {
     const r = (await rows(db, `select has_function_privilege('anon', $1, 'execute') a, has_function_privilege('authenticated', $1, 'execute') b, has_function_privilege('service_role', $1, 'execute') c`, [sig]))[0]
     assert.deepEqual(r, { a: false, b: false, c: true }, sig)
   }

@@ -34,6 +34,7 @@ const OK: Handlers = {
   asn_node_create: { id: "OLD2", bell_topic: "b", rotated: true },
   asn_relay_node_tenant: TENANT,
   asn_relay_link_take: null,
+  asn_account_device_prefs: { prefs: null },
 };
 
 function fake(handlers: Handlers, answer: () => Response | Promise<Response> = () => Response.json({ ok: true, closed: 1 })) {
@@ -134,7 +135,8 @@ Deno.test("#6212 沒設機密或網址：回應一樣、不連常駐層、也不
     if (!NEW_KEY_EACH_TIME.includes(action)) assertEquals(b.value.body, a.value.body, name);
     assertEquals([b.value.status, off.revoked, b.warned], [200, [], []], name);
     assertEquals(off.rpcs.includes("asn_relay_node_tenant"), false, name);
-    const own = (rpcs: string[]) => rpcs.filter((fn) => fn !== "asn_relay_node_tenant" && fn !== "asn_relay_link_take");
+    const own = (rpcs: string[]) => rpcs.filter((fn) => fn !== "asn_relay_node_tenant" && fn !== "asn_relay_link_take" && fn !== "asn_account_device_prefs");
+    assertEquals(off.rpcs.includes("asn_account_device_prefs"), false, name);
     assertEquals(own(on.rpcs), own(off.rpcs), name);
   }
 });

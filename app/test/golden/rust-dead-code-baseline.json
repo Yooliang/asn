@@ -8,8 +8,6 @@
       "give_up_unread": 1
     },
     "src/accounts/acct_remote/trust.rs": {
-      "set_trust_own": 1,
-      "set_trust_signed": 1,
       "trust_signed": 1
     },
     "src/accounts/login_watch.rs": {
@@ -42,9 +40,6 @@
     "src/bridge/engines/acp_worker/admin.rs": {
       "name": 1
     },
-    "src/bridge/engines/aegis.rs": {
-      "cfg": 1
-    },
     "src/bridge/forward_gate.rs": {
       "write_inflight": 1
     },
@@ -61,9 +56,6 @@
     "src/bridge/mod.rs": {
       "settings_path": 1,
       "write_settings": 1
-    },
-    "src/bridge/partner_ops.rs": {
-      "by": 1
     },
     "src/bridge/roster.rs": {
       "context_pct": 1,
@@ -185,13 +177,10 @@
       "pending_bytes": 1
     },
     "src/launch/win_term.rs": {
-      "NATIVE_NO_SERVICE": 1,
-      "NATIVE_OFF": 1,
       "RELAUNCH_WAIT_MS": 1,
       "RELAUNCH_WAIT_STEP_MS": 1,
       "WIN_TERM_FALLBACK": 1,
       "config_expected": 1,
-      "mark_native": 1,
       "native_reason_when_off": 1,
       "open_window": 1,
       "open_window_gated": 1,
@@ -211,7 +200,6 @@
       "view_backend_see": 1
     },
     "src/mailroom/bell.rs": {
-      "Down": 1,
       "classify": 1,
       "join_msg": 1
     },
@@ -231,9 +219,6 @@
       "SAME_RESET_MS": 1,
       "took_five": 1,
       "took_week": 1
-    },
-    "src/quota/quota_readers/creds.rs": {
-      "cred_target": 1
     },
     "src/quota/usage.rs": {
       "file_tokens": 1
@@ -332,9 +317,6 @@
     "src/agent_setup/claude_install.rs": {
       "allow dead_code": 3
     },
-    "src/agent_setup/codex_install.rs": {
-      "allow dead_code": 1
-    },
     "src/agent_setup/device_login.rs": {
       "allow dead_code": 1
     },
@@ -358,9 +340,6 @@
     },
     "src/android/android_keywrap.rs": {
       "allow dead_code": 1
-    },
-    "src/bridge/core.rs": {
-      "allow dead_code": 2
     },
     "src/bridge/core/partner_round.rs": {
       "allow dead_code": 3
@@ -527,12 +506,6 @@
     "src/quota/quota_core/merge.rs": {
       "allow dead_code": 1
     },
-    "src/quota/quota_readers.rs": {
-      "allow dead_code": 1
-    },
-    "src/quota/quota_readers/creds.rs": {
-      "allow dead_code": 1
-    },
     "src/secret_remote/wire.rs": {
       "allow dead_code": 1
     },
@@ -544,9 +517,6 @@
     },
     "src/util/timeutil.rs": {
       "allow dead_code": 1
-    },
-    "src/vendors/claude/claude_accounts.rs": {
-      "allow dead_code": 2
     },
     "src/view/headless_view.rs": {
       "allow dead_code": 1

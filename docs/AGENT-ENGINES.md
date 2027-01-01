@@ -70,7 +70,7 @@
 - **pi** ＝ Mario Zechner 的 coding agent（原 `badlogic/pi-mono`，2026-05 移到 Earendil Works，套件名 `@earendil-works/pi-coding-agent`，MIT，Node ≥ 22.19，Windows 可用）。官方 [GitHub](https://github.com/earendil-works/pi)。預設只有 read／bash／edit／write 四個工具，靠擴充、skills、prompt 範本、套件客製。
 - **它自己是 agent，不是包裝器**：內建多家模型的統一 API（Pi AI），自己跑工具迴圈。登入方式（本機文件 `docs/providers.md`）：訂閱 OAuth（ChatGPT Plus/Pro＝Codex、Claude Pro/Max、GitHub Copilot、**xAI Grok／X 訂閱**、OpenRouter）、30 幾家的 API 金鑰環境變數、`auth.json`、雲端環境登入。**沒有偵測其他 CLI 或其憑證的功能。**
 - 注意帳務：文件寫明 Claude Pro/Max 在 pi 這類第三方 harness 用的是「extra usage」，**按 token 另計，不扣 Claude 方案額度**。
-- Google 的 Gemini 訂閱（agy 的登入）**不在 pi 的訂閱清單**；Google 官方也說不准把 agy 的憑證抽出來給別的程式用（見第 3 節），所以 pi 解不了 Gemini 的訂閱用法（要用 `GEMINI_API_KEY` 另計費）。
+- Gemini 有兩條路（2026-12-27 在 pi 1.12.0 實際列過提供者）：`google-ai-ultra` 是 Google AI Ultra 訂閱登入（pi 1.9.0 起，每 7 天要重新登入，額度每月一份、和 agy 的額度分開）；`google` 是 `GEMINI_API_KEY`，照用量計費。agy 的登入仍然不能拿給 pi 用：Google 官方不准把 agy 的憑證抽出來給別的程式（見第 3 節）。
 - **外部入口（回答「pi 開的視窗傳得進去嗎」）**：
   - `pi --mode rpc`：stdin／stdout 一行一則 JSON，指令有 `prompt`、`steer`、`follow_up`、`abort`、`get_state`、`get_last_assistant_text`、`new_session`、`switch_session`…，事件有 `agent_end`、`agent_settled`。**實測**：在 `irori-probe` 資料夾用白名單環境啟動，`get_state` 立即回傳（含 `sessionName`、`isStreaming`）。但這是「Irori 啟動的 pi 行程」，文件沒有附著到使用者已開的互動 pi 的方式（[rpc.md](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md)）。
   - `--mode json`（單次事件流）、TypeScript SDK、ACP 轉接器（社群 `pi-acp`，登錄表有）。
@@ -124,7 +124,7 @@
   - **名稱衝突**：官方版和社群版都叫 `grok`。裝官方版前要先處理（解除社群版，或用完整路徑／`npx` 呼叫）。
 - 另一條：pi 的 `/login xai` 可用 Grok／X 訂閱，走 pi 的 RPC（見第 2 節）。
 - 來源：[Grok Build 概覽](https://docs.x.ai/build/overview)、[無頭模式](https://docs.x.ai/build/cli/headless-scripting)、[Sessions](https://docs.x.ai/build/features/sessions)、[ACP 登錄表](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json)。
-- **接手使用者自己開的 grok（2026-10-25，已實作，尚未用真的 grok 實測 `session/load`）**：名單上的「grok #pid（前景）」沒有外部入口，但 grok 自己把使用中的對話登記在 `~/.grok/active_sessions.json`（陣列：session_id、pid、cwd、opened_at），對話資料夾在 `~/.grok/sessions/<編碼後的工作資料夾>/<session_id>/`。選單「接手」（沿用 `handover` 動作代號，後台不用改）用名單上的 pid 查登記檔，唯一才採用（沒登記、同 pid 對到多段、對話資料夾不在、登記比程序還早＝pid 被重用，一律不接手並回中文原因）；然後用現有 Grok 工作者的指令另開專屬工作者「grok-接手-<資料夾名>」（`bridge/engines/grok_adopt.rs`），以 ACP `session/load` 載入同一段對話，載不進來就失敗、不退回開新對話（`WorkerCfg.adopted`）。專屬工作者寫檔與執行指令一律放行（#2351 起不分廠牌、不分開法），寫檔範圍換成只有那段對話的資料夾；接手名冊存 `acp-adopted.json`，橋重啟後建回來。只讀登記檔與資料夾名稱，不讀對話內容、不碰 auth；絕不結束或操作使用者的 grok 程序。風險：終端機的 grok 與專屬工作者同時寫同一段對話可能互相覆蓋，所以對話框要二次確認「接手後請先關掉終端機那個 grok」。
+- **接手使用者自己開的 grok（2026-10-25 起；2026-12-31 改成接回 ASN 終端，#6512、#6519）**：名單上的「grok #pid（前景）」沒有外部入口，但 grok 自己把使用中的對話登記在 `~/.grok/active_sessions.json`（陣列：session_id、pid、cwd、opened_at），對話資料夾在 `~/.grok/sessions/<編碼後的工作資料夾>/<session_id>/`。選單「接手」（沿用 `handover` 動作代號，後台不用改）用名單上的 pid 查登記檔，唯一才採用（沒登記、同 pid 對到多段、對話資料夾不在、登記比程序還早＝pid 被重用，一律不接手並回中文原因）。背景執行的（`grok agent …`、`-p`、`--single`、標準輸入不在終端機）、別的帳號開的、已經開在 ASN 終端裡的、對話已有背景夥伴在用的、同一段對話同時開在兩個 grok 裡的也不接手；正在回覆、跑工具、等人回答的（看那段對話的 `events.jsonl` 只認紀錄種類，#6515）也不接手，看不出來時靠確認框的勾選；ASN 終端開得起來先查過，才關掉原本那個 grok 與它的子孫、確認結束，再用 `grok --resume <對話編號>` 在 ASN 終端開回原資料夾；型號與思考強度對話自己會記得，不要帶 `-m`（視窗裡帶了 Grok 會改掉使用者的預設型號）；權限模式不會跟著回來，原本是 `default`、`plan` 的帶過去，會放寬權限的不帶、列進「沒帶過來」（#6523，`bridge/engines/grok_args.rs`）（`bridge/partner_ops/engine_ops.rs`、`launch/term/grok_resume.rs`）。登記檔出現同一段對話、而且是另一個活著的 grok，才算接上；等不到就回「還沒看到接回」並附手動接回的指令。接手後在 ASN 終端看畫面、送字，收不到別人寄的信。以前接手出來的專屬工作者（`grok-接手-<資料夾名>`，名冊 `acp-adopted.json`、`WorkerCfg.adopted`）照舊：重啟後用 `session/load` 建回同一段對話、收得到信，載不進來就失敗、不退回開新對話；不再新增這一種。只讀登記檔、資料夾名稱和 `events.jsonl` 每一筆的種類，不讀對話內容、不碰 auth。`grok --resume` 接回同一段對話在 Linux 用真的 grok 1.0.116 試過（#6508），Windows、macOS 沒試過。
 - **未實測**：官方 Grok Build 的安裝與 ACP（需要訂閱登入，且 Windows 為 best-effort）。要實測時再做，約一個工作階段內可完成（裝 → 登入 → `tools-acp-probe.mjs prompt custom "…" --cmd <grok 路徑> agent stdio`）。
 
 ---
@@ -293,7 +293,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 ```
 
 - 類別：`read`（讀、搜尋、思考）、`write`（寫、刪、搬）、`execute`（執行指令）、`network`（抓網頁／搜尋）、`other`（分不出類別）。
-- `ask`＝問人：轉接器把「哪個工作者想做什麼（檔案或指令的摘要，已遮蔽疑似金鑰／token）」寄給 `ask.notify`（預設 `"sender"`＝原寄件人；可寫 `{"node":"PC1"}` 寄給指定的節點（例如帳號擁有者的 ASN），由他決定），**回信寫給工作者**：「允許 ABCD」「拒絕 ABCD」「全部允許 ABCD」（全部允許＝這一輪之後的同類請求都放行，下一輪重新問）。只有被問的節點的回覆算數（別人冒名不算，會被當成一般來信送進模型）；沒附編號時只認單純的一個表態（「允許」「拒絕」「好」「ok」），免得「好的，我晚點看」被當成放行。`ask.timeout_ms`（預設 5 分鐘）內沒回就**自動拒絕**並通知被問的人。
+- `ask`＝問人：轉接器把「哪個工作者想做什麼（檔案或指令的摘要，已遮蔽疑似金鑰／token）」寄給 `ask.notify`（預設 `"sender"`＝原寄件人，群組裡點名時改寄給這位夥伴的主人、只認主人本人的回覆，寄不出去就在群組說問不到主人、那件事先沒做；可寫 `{"node":"PC1"}` 寄給指定的節點（例如帳號擁有者的 ASN），由他決定），**回信寫給工作者**：「允許 ABCD」「拒絕 ABCD」「全部允許 ABCD」（全部允許＝這一輪之後的同類請求都放行，下一輪重新問）。只有被問的節點的回覆算數（別人冒名不算，會被當成一般來信送進模型）；沒附編號時只認單純的一個表態（「允許」「拒絕」「好」「ok」），免得「好的，我晚點看」被當成放行。在 ASN 的對話裡，這一則底下有「拒絕」「這一輪都允許」「允許」三顆按鈕，按了就送出信上寫的那一句，不用自己打（#7970）；已經回過或逾時的編號再回一次，工作者回一句「［授權詢問 ABCD］已經結束了」，不當成新的一封信。`ask.timeout_ms`（預設 5 分鐘）內沒回就**自動拒絕**並通知被問的人。
 - **agy-stream 的限制**：agy 無頭模式不能在執行中暫停，所以 `write`、`network`、`other` 設 `ask` 會自動降成 `deny`（log 提醒）。`execute:"ask"` 以「事後問」實作：指令被 agy 擋下後，問你要不要放行，同意就用放行模式（`--dangerously-skip-permissions`，只這一輪、resume 同一段對話）請它重做，之後回到一般模式。
 - **標準 ACP 路線**：`write`／`execute`／`network` 都能真的「先問再做」。要用真能問的 agent（例如 Grok Build `grok agent stdio`，**這台沒裝、未實測**；社群 agy 包裝不會送請求，設 ask 也不會被問）。
 - 範本與預設政策：`read`、`write`、`execute`、`network` 預設 `allow`，`other` 預設 `deny`；有路徑的寫入以 `allow_dirs`（預設只有工作資料夾）為界，資料夾外一律拒絕；讀取可以讀這台電腦上的檔，只擋敏感位置（登入資料、金鑰、各工具的設定與對話記錄）。**升級後行為改變**：手寫 `allow_dirs` 用來收窄讀取的，升級後讀取不再受它限制，只有寫入照舊。**敏感讀取清單是防誤觸和提示注入的第一層，不是邊界；要完全封閉，請把 `execute` 和 `network` 都設成 `deny`。** agy 是事後才看到步驟，命中敏感位置會整輪中止，但那一次讀取可能已經發生，所以不要當成「一定擋得住」；**agy 被中止，不代表資料沒有送出去**。已知限制：在大小寫不分的檔案系統（例如 macOS 預設）上，只有 Windows 版會把路徑比對轉成小寫，其他平台的大小寫寫法差異不在比對範圍內。**執行指令沒有路徑可查，工作資料夾不是沙盒**：agy 開著放行模式時指令能碰到資料夾外，邊界只靠專用空資料夾、角色說明與可信的寄件人。要收緊就在 agents.json 明寫 `deny`。提示注入若引誘它把資料帶進網址有外洩風險，要全封閉就把 `network` 設 `deny`。
@@ -305,7 +305,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 | 沒登入／登入失效（agy 要 Google 瀏覽器登入；ACP 的 `Authentication required`） | 結果的 `error` 或 stderr／JSON-RPC 錯誤文字符合「not logged in／login／authentication／unauthenticated／401…」；ACP 在啟動握手時就會發現 | `login-required`（手機聯絡人顯示「需要登入」，詳細頁紅字「需要到電腦前登入」） | 寄件人收到「Gemini 需要登入… 請到這台電腦前在終端機執行 agy 完成 Google 瀏覽器登入，好了再寄一次」；`ask.notify` 裡指定的人（非寄件人）另外收到一封，同一狀態一小時最多一次 |
 | 額度用完／被限流 | 文字符合「quota／rate limit／RESOURCE_EXHAUSTED／429／usage limit」（先判額度再判登入） | `quota`（「額度用完」） | 寄件人收到「[收發室] Gemini 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。」群組寫「…這則可能沒做完，先看一下再重新點名。」每一家（含 402 要付款）都是同一句；`ask.notify` 裡指定的人照舊另外收到一封 |
 | 一輪太久沒動靜 | 看門狗：`turn_timeout_ms`（預設 5 分鐘，任何事件／等人授權都會重計）；`turn_max_ms` 總上限 30 分鐘 | 不變 | 殺掉該行程、回報「處理太久沒有動靜，已中止這一輪」；下一封自動重啟並 resume |
-| 行程中途死掉／指令不存在 | 結束碼＋stderr 尾端 | 起不來（找不到指令）→ 從名單消失，每分鐘重試；寄信得到「工作者目前沒有在跑：原因」 | 寄件人收到說明 |
+| 行程中途死掉／指令不存在 | 結束碼＋stderr 尾端 | 起不來（找不到指令）→ 名單上標「已停止」，詳情寫原因，每分鐘重試，也按得到「重開」；寄信得到「工作者目前沒有在跑：原因」 | 寄件人收到說明 |
 | 違反政策（絆線） | 見 9.2 | 不變 | 「Gemini 想做不被允許的事：寫入：檔案：X（原因）。已立刻中止這一輪；若是寫檔，檔案可能已經被寫入」 |
 | 佇列太長 | `queue_max`（預設 10，含正在處理的那封） | `busy` | 超過的信立刻回「前面還排著 N 封信，這封先不收」 |
 

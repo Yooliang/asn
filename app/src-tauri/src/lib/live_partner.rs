@@ -28,7 +28,7 @@ pub(super) fn live_session_in(directory: Option<&PartnerDirectory>, who: &Partne
 
 pub(super) fn add_partner_ids(out: &mut Value, by_session: &dyn Fn(&SessionId) -> Option<PartnerId>) {
     let Some(rows) = out.get_mut("rows").and_then(|r| r.as_array_mut()) else { return };
-    for r in rows.iter_mut().filter(|r| matches!(r.get("kind").and_then(|k| k.as_str()), Some("claude" | "pi"))) {
+    for r in rows.iter_mut().filter(|r| matches!(r.get("kind").and_then(|k| k.as_str()), Some("claude" | "pi" | "process"))) {
         let who = r.get("session_id").and_then(|s| s.as_str()).and_then(|s| s.parse::<SessionId>().ok()).and_then(|s| by_session(&s));
         if let Some(id) = who {
             r["partner_id"] = Value::String(id.to_string());
@@ -73,6 +73,7 @@ mod tests {
         let a: PartnerId = "p_0000000000000000000a".parse().unwrap();
         let b: PartnerId = "p_0000000000000000000b".parse().unwrap();
         let c: PartnerId = "p_0000000000000000000c".parse().unwrap();
+        let d: PartnerId = "p_0000000000000000000d".parse().unwrap();
         let mut out = serde_json::json!({"rows": [
             {"kind": "claude", "name": "同名", "session_id": "sess-a"},
             {"kind": "claude", "name": "同名", "session_id": "sess-b"},
@@ -80,15 +81,18 @@ mod tests {
             {"kind": "claude", "name": "沒有對話編號"},
             {"kind": "pi", "name": "同名", "session_id": "sess-pi"},
             {"kind": "terminal", "name": "同名", "session_id": "sess-a"},
+            {"kind": "process", "name": "同名", "session_id": "sess-codex"},
+            {"kind": "process", "name": "codex #9"},
         ]});
         add_partner_ids(&mut out, &|s| match s.to_string().as_str() {
             "sess-a" => Some(a.clone()),
             "sess-b" => Some(b.clone()),
             "sess-pi" => Some(c.clone()),
+            "sess-codex" => Some(d.clone()),
             _ => None,
         });
         let ids: Vec<Option<&str>> = out["rows"].as_array().unwrap().iter().map(|r| r["partner_id"].as_str()).collect();
-        assert_eq!(ids, vec![Some("p_0000000000000000000a"), Some("p_0000000000000000000b"), None, None, Some("p_0000000000000000000c"), None]);
+        assert_eq!(ids, vec![Some("p_0000000000000000000a"), Some("p_0000000000000000000b"), None, None, Some("p_0000000000000000000c"), None, Some("p_0000000000000000000d"), None]);
         let mut empty = serde_json::json!({"known": []});
         add_partner_ids(&mut empty, &|_| None);
         assert_eq!(empty, serde_json::json!({"known": []}));

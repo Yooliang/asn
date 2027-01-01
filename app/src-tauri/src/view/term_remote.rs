@@ -476,14 +476,15 @@ async fn handle_closed(data_dir: &Path, row: &Value) {
     log_event(data_dir, "closed", id, "-", 0, status);
 }
 
-pub async fn poll_once(relay: &Relay, terms: &LiveTerms, data_dir: &Path) {
-    let Ok(v) = api_take(relay).await else { return };
+pub async fn poll_once(relay: &Relay, terms: &LiveTerms, data_dir: &Path) -> bool {
+    let Ok(v) = api_take(relay).await else { return false };
     for row in v.get("closed").and_then(Value::as_array).cloned().unwrap_or_default() {
         handle_closed(data_dir, &row).await;
     }
     for row in v.get("requests").and_then(Value::as_array).cloned().unwrap_or_default() {
         execute_taken(relay, terms, data_dir, &row).await;
     }
+    crate::link_asks::none_in(&v, "requests") && crate::link_asks::no_extra(&v, "closed") && !has_pending()
 }
 
 #[derive(Clone, Debug, Serialize)]

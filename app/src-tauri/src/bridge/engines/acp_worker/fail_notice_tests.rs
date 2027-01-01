@@ -1,5 +1,6 @@
 use super::fail_notice::{program_name, requester_for};
 use super::*;
+use crate::clock_set_back_tests::{alone, set_back};
 
 fn job(device: &str, seat: &str) -> Job {
     Job { id: "1".into(), text: String::new(), sender_node: device.into(), sender_agent: seat.into(), no_reply: false, room: false }
@@ -13,6 +14,10 @@ fn _問要不要放行_問的就是寄信的人時寫你_問別人時寫是誰()
     assert_eq!(requester_for(Some(&job("PC1", "甲")), &Target { node: "PC1".into(), agent: Some("乙".into()) }), "PC1/甲", "同一台的別位不算同一個人");
     assert_eq!(requester_for(Some(&job("u:abc", "")), &Target { node: "PC1".into(), agent: None }), "u:abc", "沒有視窗名就不留斜線");
     assert_eq!(requester_for(None, &me), "");
+    for text in ["[群組 專案群] trust=member from=甲 #3\n內文".to_string(), crate::bridge::mail::frame::sample("群組來信")] {
+        let room = Job { text, room: true, ..job("", "") };
+        assert_eq!(requester_for(Some(&room), &me), format!("{}專案群」", crate::bridge::engines::acp_approvals::ROOM_FROM));
+    }
     assert!(super::super::acp_approvals::ask_text("G", "AB12", "x", "你", 60_000).contains("起因：你的來信\n"));
 }
 
@@ -35,8 +40,16 @@ fn worker(protocol: &str) -> (Arc<Worker>, tempfile::TempDir) {
 }
 
 fn worker_with(protocol: &str, command: &str) -> (Arc<Worker>, tempfile::TempDir) {
+    worker_asking(protocol, command, serde_json::json!({}))
+}
+
+fn worker_asking(protocol: &str, command: &str, ask: serde_json::Value) -> (Arc<Worker>, tempfile::TempDir) {
+    worker_of(serde_json::json!({"name": "Gem", "engine": "acp", "command": command, "protocol": protocol, "ask": ask}))
+}
+
+fn worker_of(cfg: serde_json::Value) -> (Arc<Worker>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let cfg = crate::bridge::engines::acp_config::normalize_worker(&serde_json::json!({"name": "Gem", "engine": "acp", "command": command, "protocol": protocol}), dir.path(), 0).unwrap().0;
+    let cfg = crate::bridge::engines::acp_config::normalize_worker(&cfg, dir.path(), 0).unwrap().0;
     let w = Worker::new(WorkerInit {
         cfg: Arc::new(cfg),
         env: Arc::new(crate::bridge::engines::acp_sensitive::env_without_homes()),
@@ -56,6 +69,29 @@ fn worker_with(protocol: &str, command: &str) -> (Arc<Worker>, tempfile::TempDir
 }
 
 #[tokio::test]
+async fn _8809_過了一小時_電腦時鐘往回撥也照樣再重開一次登入_再通知一次主人() {
+    if !alone(module_path!(), "_8809_過了一小時_電腦時鐘往回撥也照樣再重開一次登入_再通知一次主人") {
+        return;
+    }
+    let (w, _dir) = worker_asking("acp", "x", serde_json::json!({ "notify": [{ "node": "PC1", "agent": "甲" }] }));
+    let noticed = || w.st.lock().unwrap().owner_notice_at.get("auth").copied().unwrap_or(0);
+    assert!(w.take_auth_retry());
+    assert!(!w.take_auth_retry(), "一小時內只試一次");
+    w.notice_owners("auth", "要登入", None);
+    let hour_ago = noticed() - OWNER_NOTICE_COOLDOWN_MS;
+    {
+        let mut s = w.st.lock().unwrap();
+        s.auth_retry_at = hour_ago;
+        s.owner_notice_at.insert("auth", hour_ago);
+    }
+    set_back();
+    assert!(w.take_auth_retry());
+    assert!(!w.take_auth_retry());
+    w.notice_owners("auth", "要登入", None);
+    assert!(noticed() > hour_ago);
+}
+
+#[tokio::test]
 async fn _這一輪出錯_確定沒動手才寫沒有動手做() {
     for (protocol, had_steps, idle) in [("agy-stream", false, true), ("agy-stream", true, false), ("acp", false, false)] {
         let (w, _dir) = worker(protocol);
@@ -69,5 +105,52 @@ async fn _這一輪出錯_確定沒動手才寫沒有動手做() {
 #[tokio::test]
 async fn _要登入的說明_真的只寫程式名_沒有路徑() {
     let (w, _dir) = worker_with("acp", r"C:\Users\a\npm\gemini.cmd");
-    assert_eq!(w.explain(&WorkerError::new("auth", "401")), "Gem 需要登入：帳號登入失效或還沒登入。請登入 gemini，好了再寄一次。（錯誤：401）");
+    assert_eq!(w.explain(&WorkerError::new("auth", "401")), "Gem 需要登入：帳號登入失效或還沒登入。請在那台電腦登入 gemini，好了再寄一次。");
+}
+
+#[tokio::test]
+async fn _1918_minimax_要登入_說得出要打哪個指令() {
+    let (w, _dir) = worker_of(serde_json::json!({"name": "Gem", "engine": "acp", "command": "x", "protocol": "acp", "roster_engine": "minimax"}));
+    let said = w.explain(&WorkerError::new("auth", "401"));
+    assert!(said.starts_with("Gem 需要登入") && said.contains("執行 mcode login，") && said.ends_with("好了再寄一次。"), "{said}");
+}
+
+fn grok_login(home: &std::path::Path, text: &str) {
+    std::fs::create_dir_all(home.join(".grok")).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(home.join(".grok/auth.json"), text).unwrap();
+}
+
+#[tokio::test]
+async fn _9199_grok_重新登入以後_不用先寄信_名單自己恢復() {
+    const IN: &str = r#"{"https://auth.x.ai::a":{"key":"FAKE","email":"a@x.test"}}"#;
+    let of = |vendor: &str| worker_of(serde_json::json!({"name": "G", "engine": "acp", "command": "x", "protocol": "acp", "roster_engine": vendor}));
+    let (w, home) = of("grok");
+    grok_login(home.path(), IN);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    w.apply_failure(WorkerError::new("auth", "401"), None);
+    w.maybe_revive();
+    assert_eq!(w.status(), "login-required", "失敗之前就在的登入檔不算");
+    grok_login(home.path(), "{}");
+    w.maybe_revive();
+    assert_eq!(w.status(), "login-required", "Grok 自己把登入清掉，不是登入好了");
+    grok_login(home.path(), IN);
+    w.maybe_revive();
+    assert_eq!(w.status(), "idle");
+
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    w.apply_failure(WorkerError::new("auth", "401"), None);
+    w.maybe_revive();
+    assert_eq!(w.status(), "login-required", "又失效一次，要等新的登入");
+
+    w.apply_failure(WorkerError::new("quota", "429"), None);
+    grok_login(home.path(), IN);
+    w.maybe_revive();
+    assert_eq!(w.status(), "quota", "額度用完跟登入檔無關");
+
+    let (w, home) = of("gemini");
+    w.apply_failure(WorkerError::new("auth", "401"), None);
+    grok_login(home.path(), IN);
+    w.maybe_revive();
+    assert_eq!(w.status(), "login-required", "別家的登入檔不算");
 }

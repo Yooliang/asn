@@ -5,24 +5,18 @@
 import { USAGE_SINCE_TEXT as TEXT, isSignedOut, isConnectFailed } from '../notice/plain-errors.mjs'
 import { clockText } from './usage-format.mjs'
 import { activeAtOf } from '../roster/roster.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
-export const SINCE_CONFIRM_MS = 3000 // 再按一次確認的等待時間；說明文字裡的「3 秒」要跟這個一致
-export const SINCE_MIN_GAP_MS = 400  // 進入確認後這麼短的時間內的再按忽略：連點兩下（雙擊）不能一路衝過確認直接送出
+export const SINCE_CONFIRM_MS = 3000
+export const SINCE_MIN_GAP_MS = 400
 
-/** 送給後台的內容：節點與夥伴代號來自名單（認人只送代號，不送名字） */
 export const buildSinceBody = friend => ({ node: friend?.node, partner_id: friend?.partnerId })
 
-// 傳輸層（Rust）只有真的連不上才用「連線失敗」（"<動作> 連線失敗：…"）；其餘一律當失敗——後台有回話（含 404、409）、格式被擋下、尚未登入，重試也不會變
-/** 傳輸層丟出的錯誤原文 → 'offline'（連不上）或 'fail'（失敗）。正向比對「連線失敗」，不用排除法：沒看過的錯誤不會被誤判成連不上而讓鈕灰掉 */
 export const sinceErrorKind = raw => (isConnectFailed(raw) ? 'offline' : 'fail')
 
 const jsonOf = v => { try { return JSON.stringify(v) } catch { return String(v) } }
 const fail = (kind, text) => ({ ok: false, kind, text })
 
-/**
- * 送出一次重新起算。回 { ok: true, sinceAt（毫秒）, text } 或 { ok: false, kind: 'fail' | 'offline', text }；不丟錯。
- * api 要有 partnerUsageSince（lib/core/tauri.mjs 的 transport）；沒有（舊的傳輸層）就說要先更新。
- */
 export async function runSince({ api, friend, now = Date.now, log = (...a) => console.info('[ASN]', ...a) } = {}) {
   if (!friend?.partnerId || !friend?.node) { log('[用量] 重新起算：夥伴沒有代號或節點'); return fail('fail', TEXT.failNoPartner) }
   if (typeof api?.partnerUsageSince !== 'function') { log('[用量] 重新起算：這個畫面還沒有接上命令'); return fail('fail', TEXT.failNoApi) }
@@ -65,7 +59,7 @@ export function createSinceFlow({ confirmMs = SINCE_CONFIRM_MS, minGapMs = SINCE
     const st = stateFor(key)
     if (st === 'busy') return null
     if (st === 'idle') { beginConfirm(key); return null }
-    if (now() - confirmAt < minGapMs) return null   // 連點兩下：第二下當沒按，仍在確認中、計時不重來
+    if (sinceMs(confirmAt, now()) < minGapMs) return null
     stopTimer(); confirmKey = ''; busy.add(key); notify()
     try { return await send() } catch (e) { console.warn('[ASN]', '[用量] 重新起算送出時出錯：', typeof e === 'string' ? e : e?.message ?? String(e)); return fail('fail', TEXT.fail) } finally { busy.delete(key); notify() }
   }

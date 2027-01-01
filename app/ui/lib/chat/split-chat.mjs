@@ -1,0 +1,23 @@
+const ASK_WAIT_MS = 20_000
+
+export const mineViewVia = ({ api, hub, emit, wait = ASK_WAIT_MS }) => api && {
+  ...api,
+  available: async node => {
+    let off = () => {}, timer = null
+    const answer = new Promise(resolve => {
+      off = hub.subscribe('asn:mine-view', r => { if (r?.node === node) resolve(r.ok) })
+      timer = setTimeout(() => resolve(null), wait)
+    })
+    try {
+      await hub.readyFor(['asn:mine-view'])
+      emit('asn:cmd', { op: 'mine-view', node })
+      return await answer
+    } finally { clearTimeout(timer); off() }
+  },
+}
+
+export const splitPane = ({ id, remoteView, hub, emit, bar, computed }) => ({
+  remoteViewApi: mineViewVia({ api: remoteView, hub, emit }),
+  handover: computed(() => (bar()?.canHandover ? () => bar().startHandover() : null)),
+  handoverBusy: computed(() => !!bar()?.opRun?.handing?.[id]),
+})

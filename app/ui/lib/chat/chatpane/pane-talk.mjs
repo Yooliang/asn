@@ -2,16 +2,17 @@ import { openLink } from '../../core/tauri.mjs'
 import { handleLinkClick } from '../markdown.mjs'
 import { autoAvatarDataUrl, avatarSrc } from '../../avatar/avatar.mjs'
 import { memberFace } from '../../rooms/groups.mjs'
-import { findQuoted, replyTarget, splitQuote } from '../reply-quote.mjs'
+import { findQuoted, quoteShown, replyTarget, splitQuote } from '../reply-quote.mjs'
 import { keyDir } from '../../photo/photo-nav.mjs'
 import { canCallPartner } from '../../mobile/mobile-call.mjs'
 import { splitCallEnd } from '../../call/call-end.mjs'
 import { dupCloseText, shownMine, splitDupMark } from '../../partner/dup-windows.mjs'
+import { askDoneText, askResult, askUnsent, pickButtons, pickResult, splitAsk, splitPick } from '../../partner/ask-reply.mjs'
 import { DICT_TIP, appendDictation } from '../../mobile/mobile-dictation.mjs'
 import { buildNameHints } from '../../voice/stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
-import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
+import { clearAndFocus, focusCompose, focusComposeOnOpen } from './focus.mjs'
 import { codeOf, copyOut } from '../copy-actions.mjs'
 import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
 import { createJumpLand } from '../jump-land.mjs'
@@ -21,8 +22,8 @@ import { keepScroll } from '../scrollback.mjs'
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
 export function usePaneTalk({
-  props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
-  getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
+  props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice,
+  getKeep, setKeep, holdFor, waitBusy, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
 }) {
     function insertEmo(code) {
       draft.value = (draft.value ? draft.value + ' ' : '') + code
@@ -58,6 +59,13 @@ export function usePaneTalk({
       replying.value = replyTarget(m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: i })
       focusCompose(composeEl)
     }
+    function replyAgain(m) {
+      const quote = splitQuote(m.text).quote
+      if (!quote || (replying.value && draft.value.trim())) return
+      const i = Number.isInteger(m.replySeq) ? props.log.findIndex(x => x.seq === m.replySeq) : findQuoted(props.log, props.log.length, quote, { meName: selfNameIn(props.friend, props.me) })
+      if (i >= 0) startReply(props.log[i], i)
+      else replying.value = { ...quote, shown: quoteShown(quote).text, seq: m.replySeq, mention: '' }
+    }
     const actAt = ref(-1)
     function tapMsg(i, e) {
       if (e?.target?.closest?.('a,button,input,textarea,.quote,.msg-ref')) return
@@ -65,14 +73,23 @@ export function usePaneTalk({
     }
     const cancelReply = () => clearAndFocus(replying, composeEl)
     const msgQuote = m => m?.reply ?? splitQuote(m?.text).quote
+    const quoteTexts = new WeakMap()
+    const whoSaid = () => ({ meName: selfNameIn(props.friend, props.me), nick: isRoom.value ? '' : props.friend?.nick })
+    function quoteText(m, i) {
+      const q = msgQuote(m), kept = quoteTexts.get(m)
+      if (kept?.excerpt === q.excerpt && (kept.found || kept.first === props.log[0])) return kept.text
+      const now = { excerpt: q.excerpt, first: props.log[0], ...quoteShown(q, props.log[findQuoted(props.log, i, q, whoSaid())]) }
+      quoteTexts.set(m, now)
+      return now.text
+    }
     const noteFor = text => tell('jump_note', { text })
     const jumpLand = createJumpLand()
     onBeforeUnmount(() => jumpLand.stop())
     watch(() => props.friend?.id, () => jumpLand.stop())
     const landJump = el => {
-      setHoldUntil(Date.now() + 1500)
+      holdFor(1500)
       el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      jumpLand.start(msgsEl.value, el, { onActive: () => setHoldUntil(Date.now() + 400) })
+      jumpLand.start(msgsEl.value, el, { onActive: () => holdFor(400) })
       el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400)
     }
     const OLDER_TRIES = 8
@@ -83,16 +100,17 @@ export function usePaneTalk({
         noteFor('這則太舊，載不到。')
         return
       }
-      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: selfNameIn(props.friend, props.me) }) }
+      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, whoSaid()) }
       let at = find()
       if (at < 0 && props.loadOlder && props.friend) {
         const owner = fid()
         const box = msgsEl.value, mine = !getKeep() && !!box
         if (mine) setKeep({ top: box.scrollTop, h: box.scrollHeight })
         try {
-          for (let n = 0; at < 0 && n < OLDER_TRIES; n++) {
+          for (let n = 0; at < 0 && n < OLDER_TRIES && msgsEl.value;) {
             let r
             try { r = await props.loadOlder(props.friend.id) } catch { r = { error: true } }
+            if (r?.busy) await waitBusy(r); else n++
             await nextTick(); await new Promise(res => requestAnimationFrame(() => res()))
             if (fid() !== owner) return
             at = find()
@@ -147,7 +165,6 @@ export function usePaneTalk({
     const onRefUp = () => { clearTimeout(pressTimer); pressAt = null }
     const onRefMenu = ev => { if (refOf(ev?.target)) ev.preventDefault() }
     const onRefKey = ev => { const r = refOf(ev?.target); if (r) { ev.preventDefault(); openRef(r) } }
-    watch(() => props.friend?.id, () => { replying.value = null })
     const spkOf = m => props.friend?.spk?.[m.fk] ?? null
     const spkOff = m => spkOf(m)?.off === true
     const spkVendorKey = m => String(spkOf(m)?.vendor ?? '') || 'other'
@@ -158,15 +175,14 @@ export function usePaneTalk({
     const msgKey = (m, i) => (m.id ? String(m.id) : `${m.t}:${i}`)
     const msgTier = m => tierOf(m)
     const msgStatusTip = m => statusTip(m)
-    const spk = computed(() => props.speakApi || props.voice)   // 喇叭鈕背後的念出功能：電腦是 voice，手機是 speakApi（同一顆鈕、同一份去格式規則）
+    const spk = computed(() => props.speakApi || props.voice)
     const speaking = (m, i) => !!spk.value && spk.value.state.tts.key === msgKey(m, i) && spk.value.state.tts.phase !== 'idle'
     const speakTip = (m, i) => (speaking(m, i) ? '停止念出' : '念出這則訊息')
-    const speak = (m, i) => spk.value && spk.value.speak(msgKey(m, i), shownBody(m).text)
+    const speak = (m, i) => spk.value && spk.value.speak(msgKey(m, i), fullBody(m))
     const MIC_TIP = { starting: '準備麥克風…按一下取消', recording: '聆聽中…停頓一下就出字，按一下結束（Esc 取消）', recognizing: '辨識中…按一下取消' }
     const micTip = computed(() => MIC_TIP[props.voice?.state.mic.phase] || '語音輸入（按一下開始說話）')
-    // ---- 通話（#99）：每個面板自己一個通話；回信到達（log 變多）時交給通話念出來。換夥伴、切走分頁、關掉面板都自動掛斷 ----
     const call = props.callApi?.newCall ? props.callApi.newCall({ hints: () => buildNameHints(props.friend, props.hintNames), friendId: () => props.friend?.id }) : props.voice?.newCall ? props.voice.newCall({ send: (t, o) => emit('send', t, o), hints: () => buildNameHints(props.friend, props.hintNames) }) : null
-    const showCallBtn = computed(() => !!props.callApi && !!call && !isNotice.value && canCallPartner(props.friend))   // 手機：工具列的「通話」鈕，只有 AI 夥伴才有
+    const showCallBtn = computed(() => !!props.callApi && !!call && !isNotice.value && canCallPartner(props.friend))
     const callActive = computed(() => !!call && call.state.active)
     const startCall = () => { if (call && !call.state.active) void call.start(props.log) }
     const hangUp = () => { if (call) void call.end() }
@@ -248,15 +264,19 @@ export function usePaneTalk({
       watch(() => props.viewActive ?? props.active, a => { if (!a) closeVoice() })
       onBeforeUnmount(() => closeVoice())
     }
-    // 對方（通話對象）回信最後一行的結束記號不顯示在對話裡，改顯示一行小提示
-    // 同名兩個視窗的說明（#584）：記號行改成「關掉」按鈕；自己寄出的關閉指令改顯示白話
+    const askOf = text => {
+      const got = splitAsk(text)
+      return got.ask || !props.friend?.partnerId ? got : splitPick(text)
+    }
+    const doneOf = (m, ask) => (ask.labels ? pickResult(props.log, m, ask) : askDoneText(askResult(props.log, m, ask)) ?? '')
     const shownBody = m => {
       const b = m?.k === 'them' ? splitCallEnd(m.text) : { text: shownMine(m?.text), ends: false }
       const d = m?.k === 'them' && !isRoom.value ? splitDupMark(b.text) : { text: b.text, wins: [] }
-      const body = splitQuote(d.text).body
+      const { text: open, full = open, ask } = m?.k !== 'them' || isRoom.value || isNotice.value ? { text: splitQuote(d.text).body, ask: null } : askOf(splitQuote(d.text).body)
+      const body = ask?.labels && doneOf(m, ask) ? full : open
       const chat = isNotice.value ? noticeChatBody(m) : null
-      if (chat) return { ...b, text: [chat.title, chat.rest, NOTICE_CHAT_LEAD].filter(Boolean).join('\n\n'), screen: chat.screen, dup: d.wins }
-      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, screen: '', dup: d.wins }
+      if (chat) return { ...b, text: [chat.title, chat.rest, NOTICE_CHAT_LEAD].filter(Boolean).join('\n\n'), screen: chat.screen, dup: d.wins, ask: null }
+      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, full, screen: '', dup: d.wins, ask }
     }
     const noting = computed(() => [props.voice?.state, call?.state, dict?.state].find(s => s?.note))
     const noted = computed(() => noting.value?.note || ''), readError = computed(() => spk.value?.state.tts.error || '')
@@ -272,9 +292,25 @@ export function usePaneTalk({
       emit('send', dupCloseText(w.pid))
     }
     const dupPressed = (m, i) => dupDone.value.has(msgKey(m, i))
-    const takeCompose = () => { if (props.active) focusComposeNow(composeEl) }
+    const fullBody = m => { const b = shownBody(m); return b.full ?? b.text }
+    const askSent = ref(new Map())
+    const askKey = (m, ask) => ask.id ?? msgKey(m, '')
+    const timesSaid = said => props.log.filter(x => x?.k !== 'them' && x?.text === said).length
+    const askView = m => {
+      const { ask } = shownBody(m)
+      return { done: doneOf(m, ask), picks: ask.labels ? pickButtons(ask) : null, disabled: displayOnly.value || askSent.value.has(askKey(m, ask)) || askUnsent(props.log, ask) }
+    }
+    const answerAsk = (m, kind) => {
+      const { ask } = shownBody(m)
+      if (askView(m).disabled) return
+      const said = ask.say[kind]
+      askSent.value = new Map(askSent.value).set(askKey(m, ask), { said, before: timesSaid(said) })
+      emit('send', said)
+    }
+    watch(() => props.log.length, () => { askSent.value = new Map([...askSent.value].filter(([, { said, before }]) => timesSaid(said) <= before)) }, { flush: 'post' })
+    watch(() => props.friend?.id, () => { askSent.value = new Map() })
+    const takeCompose = () => { if (props.active) focusComposeOnOpen(composeEl) }
     onMounted(() => {
-      scrollDown()
       if (composeEl.value) takeCompose()
       else { const later = watch(composeEl, el => { if (el) { later.stop(); takeCompose() } }, { flush: 'post' }) }
       if (props.shotApi) props.shotApi.supported().then(v => { shotOk.value = v === true }).catch(() => {})
@@ -294,7 +330,7 @@ export function usePaneTalk({
     }
     onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     const docEl = ref(null)
-    const copyMsg = m => copyOut(shownBody(m).text, { tell })
+    const copyMsg = m => copyOut(fullBody(m), { tell })
     const onBodyClick = ev => {
       const code = codeOf(ev?.target)
       if (code !== null) { ev.preventDefault?.(); void copyOut(code, { tell }); return }
@@ -303,10 +339,10 @@ export function usePaneTalk({
       handleLinkClick(ev, url => openLink(url))
     }
     return {
-      insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
+      insertEmo, micClick, canReply, startReply, replyAgain, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
-      showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
+      showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, askView, answerAsk, docEl,
       onBodyClick, copyMsg
     }
 }

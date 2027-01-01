@@ -9,6 +9,7 @@ type Json = any;
 import { recordAcct, recordBlocked } from "./auth_observe.ts";
 import type { SigState } from "./owner_sign.ts";
 import { contextPct as pctOrNull } from "./roster.ts";
+import { clientIdArg } from "./send_client_id.ts";
 import { rpcCall } from "./rpc_call.ts";
 import type { LinkRef } from "./link_push.ts";
 import { reasonCounts } from "./read_sync.ts";
@@ -32,7 +33,7 @@ const ERROR_TEXT: Record<string, string> = {
   forbidden: "只有使用者本人（擁有者設備）能遠端切換帳號",
   not_found: "找不到這台電腦（或這筆指令）",
   bad_request: "資料格式不對",
-  bad_vendor: "目前只支援切換 Claude、Grok 帳號",
+  bad_vendor: "這個服務的帳號還不能從這裡切換",
   bad_email: "email 格式不對",
   asn_offline: "對方電腦的 ASN 沒有在線，無法切換",
   unknown_account: "對方電腦的帳號庫裡沒有這個 email（請對方開著 ASN 讓清單更新）",
@@ -196,17 +197,16 @@ export function parseReportEntries(b: Json): ParsedReport | null {
   }
   return { accounts, dropped, dropped_total: droppedTotal };
 }
-/** 只取留下來的帳號（壞的已丟）；名單本身不合（不是陣列、超過上限）回 null */
 export const parseReport = (b: Json): ReportedAccount[] | null => parseReportEntries(b)?.accounts ?? null;
 
-export type SwitchRequest = { node: string; vendor: "claude" | "grok"; email: string };
+export type SwitchRequest = { node: string; vendor: "claude" | "grok" | "codex"; email: string };
 export function parseSwitch(b: Json): SwitchRequest | { error: string } {
   if (!b || typeof b !== "object" || Array.isArray(b)) return { error: "bad_request" };
   if (typeof b.node !== "string" || !NODE_ID_RE.test(b.node)) return { error: "bad_request" };
-  if (b.vendor !== "claude" && b.vendor !== "grok") return { error: "bad_vendor" };
+  if (b.vendor !== "claude" && b.vendor !== "grok" && b.vendor !== "codex") return { error: "bad_vendor" };
   const email = cleanEmail(b.email);
   if (!email) return { error: "bad_email" };
-  return { node: b.node, vendor: b.vendor, email }; // 多餘欄位（command、token…）一律丟掉
+  return { node: b.node, vendor: b.vendor, email };
 }
 
 const call = rpcCall(fail);
@@ -336,14 +336,15 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
   if (action === "acct_switch") {
     const req = parseSwitch(params);
     if ("error" in req) return fail(req.error);
-    const r = await call(deps, "asn_relay_acct_switch", { p_actor: me.id, p_node: req.node, p_vendor: req.vendor, p_email: req.email, ...signedArg });
+    const args = { p_actor: me.id, p_node: req.node, p_vendor: req.vendor, p_email: req.email, ...signedArg };
+    const r = await call(deps, "asn_relay_acct_switch", { ...args, ...clientIdArg(params.client_id) }, args);
     if (isReply(r)) return r;
     await deps.ring(r.data.bell_topic, {}, { cmd: "acct_switch" });
     await recordAcct(deps.rpc, { action, node: me.id, user: signedUser, state: sigState });
     return { status: 200, body: { id: r.data.id } };
   }
   if (action === "acct_switch_pending") {
-    const r = await call(deps, "asn_relay_acct_switch_pending", { p_node: me.id });
+    const r = await call(deps, "asn_relay_acct_switch_pending", { p_node: me.id, ...(params?.again === true ? { p_again: true } : {}) });
     return isReply(r) ? r : { status: 200, body: { requests: r.data?.requests ?? [] } };
   }
   if (action === "acct_switch_result") {

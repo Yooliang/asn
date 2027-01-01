@@ -4,9 +4,8 @@
 use super::*;
 use crate::env_table::EnvVars;
 use crate::launch::mux_round::{run_round_stuck, Round, Sink, StuckGuard};
-use crate::launch::mux_watch::{exited_members, pending_split, read_notice, Member, ProcHandle, Tracker, Watch, STATE_FILE, TICK_MS};
+use crate::launch::mux_watch::{exited_members, pending_split, read_notice, Incident, Member, ProcHandle, Tracker, Watch, STATE_FILE, TICK_MS};
 
-/// 0xC0000409 在結束標記裡的寫法（有號十進位）
 const CRASH: i32 = -1_073_740_791;
 const KILLED: i32 = if cfg!(windows) { CRASH } else { 137 };
 const KILLS: [i32; 2] = if cfg!(windows) { [CRASH, 0x4001_0004] } else { [137, 139] };
@@ -40,8 +39,8 @@ impl Sink for Out {
     fn record(&self, line: &str) {
         self.records.borrow_mut().push(line.to_string());
     }
-    fn resume(&self, partners: Vec<Member>, resume: bool) {
-        self.resumes.borrow_mut().push((partners, resume));
+    fn resume(&self, inc: &Incident) {
+        self.resumes.borrow_mut().push((inc.partners.clone(), inc.resume));
     }
 }
 
@@ -98,6 +97,10 @@ fn open_second(rig: &Rig, name: &str) {
     *rig.runner.inner.list_json.borrow_mut() = both_panes();
 }
 
+fn told(m: &Mon) -> Option<(Vec<String>, bool)> {
+    crate::launch::mux_watch::read_crash_notice(m.dir.path()).map(|n| (n.names, n.resumed))
+}
+
 #[test]
 fn _2578_當掉類結束碼_不算自己結束_要求接回_服務不停_對照碼零停了服務() {
     for (code, crashed) in [(CRASH, true), (0, false)] {
@@ -116,7 +119,8 @@ fn _2578_當掉類結束碼_不算自己結束_要求接回_服務不停_對照�
             assert_eq!(m.mail_view(), (names(&["小乙"]), vec![]), "信先留著，不當成自己結束");
             assert_eq!(*m.out.resumes.borrow(), vec![(names(&["小乙"]), true)]);
             assert!(rig.runner.killed().is_empty(), "服務不能停：要接回到現有的服務");
-            assert_eq!(read_notice(m.dir.path()).map(|n| (n.0, n.1)), Some((1, true)));
+            assert_eq!(told(&m), Some((vec!["小乙".into()], true)), "通知要講是哪一位的程式關閉了");
+            assert_eq!(read_notice(m.dir.path()), None, "終端服務沒斷，不寫成服務中斷");
         } else {
             assert_eq!(m.mail_view(), (vec![], names(&["小乙"])));
             assert!(m.out.resumes.borrow().is_empty());
@@ -283,7 +287,7 @@ fn _3681_被記憶體不足中止的夥伴_走監看一輪_要求接回並排通
     *rig.runner.inner.list_json.borrow_mut() = "[]".into();
     m.round(&rig.svc);
     assert_eq!(*m.out.resumes.borrow(), vec![(names(&["小乙"]), true)]);
-    assert_eq!(read_notice(m.dir.path()).map(|n| (n.0, n.1)), Some((1, true)));
+    assert_eq!(told(&m), Some((vec!["小乙".into()], true)));
     let line = m.out.records.borrow().join("\n");
     assert!(line.contains("夥伴程式異常結束（結束碼 137（被強制結束））"), "{line}");
 }

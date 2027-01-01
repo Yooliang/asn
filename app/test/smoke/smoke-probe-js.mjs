@@ -21,20 +21,18 @@ export const TXT_JS = `const txt = e => (e ? e.textContent.replace(/\\s+/g, ' ')
 export const TXT_NULLSAFE_JS = `const txt = e => (e?.textContent || '').replace(/\\s+/g, ' ').trim();`
 export const TXT_SPLIT_JS = `const txt = e => (e ? e.textContent.split(String.fromCharCode(10)).join(' ').split(' ').filter(Boolean).join(' ') : '');`
 
-// ─── 真輸入（__smokeInput）：送出後等 ms 毫秒 ───
-// real(req, ms)：呼叫端可以再指定等多久，沒指定就等 ms。等完那一次還沒做完（機器忙）就再等到做完（#2957），不量滑到一半的畫面
 export const realJs = ms => `const real = async (req, ms) => { const done = (globalThis.__smokeSeq = (globalThis.__smokeSeq || 0) + 1); globalThis.__smokeInput(JSON.stringify({ ...req, done })); await sleep(ms || ${ms}); for (let i = 0; i < 100 && !(globalThis.__smokeDone >= done); i++) await sleep(50) };`
-// real(req)：固定等 ms 毫秒（async）
 export const realFixedJs = ms => `const real = async req => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(${ms}) };`
-// real(req)：不用 async，直接回傳 sleep 的 Promise
 export const realRetJs = ms => `const real = req => { globalThis.__smokeInput(JSON.stringify(req)); return sleep(${ms}) };`
 
-// ─── 輪詢等到條件成立（每 100 毫秒看一次，最多 n 次；等不到回 null） ───
 export const pollJs = (name, n) => `const ${name} = async (fn, n = ${n}) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(100) } return null };`
-// 同上，但呼叫端可以指定間隔 ms（預設 100）
 export const pollMsJs = (name, n) => `const ${name} = async (fn, n = ${n}, ms = 100) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await sleep(ms) } return null };`
 
-// ─── 其他小函式 ───
+export const PAGER_SELECTOR = '.nsw-pager'
+export const PAGER_SETTLE_WAIT_MS = 3000
+export const PAGER_STILL_JS = `const pagerBusy = () => [...document.querySelectorAll('${PAGER_SELECTOR}')].find(p => p.getAnimations().length || (getComputedStyle(p).willChange !== 'auto' && !p.classList.contains('dragging')));
+  const pagerStill = async () => { for (let t = 0; t < ${PAGER_SETTLE_WAIT_MS} && pagerBusy(); t += 50) await new Promise(r => setTimeout(r, 50)); return pagerBusy() };`
+
 export const CALLS_JS = `const calls = name => (globalThis.__smokeCalls || []).filter(c => c[0] === name);`
 export const ESC_JS = `const esc = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));`
 export const FAIL_JS = `const fail = why => ({ ok: false, why });`
@@ -147,8 +145,6 @@ export const NO_COMPOSE_GUARD_JS = `if (!ta || !go) return { ok: false, why: '�
 export const WAIT_CHOOSER_JS = `for (let i = 0; i < 60 && globalThis.__smokeChooser === undefined; i++) await sleep(100);`
 export const MODEL_LIST_OPEN_JS = `if (!want.closed && s && s.options.length > 1) s.size = Math.min(s.options.length, 9);`
 export const MODEL_CLOSED_GUARD_JS = `if (want.closed && (!s || s.size > 1 || s.multiple)) throw new Error('收合版的型號應該是下拉，不是展開的清單');`
-export const NOTE_ON_FAIL_GUARD_JS = `if (!(await waitFor(note, 60))) return fail('讀不到時要有說明');`
-export const ARGON_HIGH_GUARD_JS = `if (!o.includes('Gemini 4 Argon (High)')) return fail('清單裡沒有 Gemini 4 Argon (High)');`
 export const MODEL_LIST_GUARD_JS = `if (!(await waitFor(() => opts().length > 1, 60))) return fail('型號下拉沒有出現清單：' + opts().join('、') + '／' + txt(hint()));`
 export const ARIA_OFFLINE_GUARD_JS = `if (!/離線/.test(btn.getAttribute('aria-label') || '')) return { ok: false, why: '按鈕沒有 aria-label' };`
 export const NO_LAUNCH_BOX_GUARD_JS = `if (!box) return { ok: false, why: '找不到進階設定裡的工具狀態' };`
@@ -168,7 +164,6 @@ export const HSCROLL_APPEARED_GUARD_JS = `if (document.documentElement.scrollWid
 export const HSCROLL_WINDOW_GUARD_JS = `if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '視窗出現橫向捲動' };`
 export const GROUP_MENU_GUARD_JS = `if (JSON.stringify(got) !== JSON.stringify(want)) return { ok: false, why: '群組選單不符：' + JSON.stringify(got) };`
 export const OFFLINE_NAMES_GUARD_JS = `if (JSON.stringify(rows()) !== JSON.stringify(want.names)) return { ok: false, why: '離線名單不符：' + JSON.stringify(rows()) };`
-export const NOTE_READY_GUARD_JS = `if (note()) return fail('ready 不該有說明：' + txt(note()));`
 export const TOP_TABS_ORDER_GUARD_JS = `if (order !== '夥伴|對話|設定|通知') return { ok: false, why: '上方大分頁的字或順序不對：' + order };`
 export const RETRY_ABSENT_GUARD_JS = `if (retry()) return fail('版本較舊不該有「再查一次」');`
 export const TA_CLEARED_GUARD_JS = `if (ta.value !== '') return { ok: false, why: '送出後輸入框沒有清空' };`

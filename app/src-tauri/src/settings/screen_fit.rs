@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
     pub x: i32,
@@ -9,6 +11,31 @@ pub struct Rect {
 pub fn into_area(win: Rect, area: Rect) -> Rect {
     let (w, h) = (win.w.min(area.w), win.h.min(area.h));
     Rect { x: win.x.min(area.x + area.w - w).max(area.x), y: win.y.min(area.y + area.h - h).max(area.y), w, h }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Corner {
+    pub x: i32,
+    pub y: i32,
+    pub right: bool,
+    pub bottom: bool,
+}
+
+impl Corner {
+    pub fn of(win: Rect, area: Rect) -> Corner {
+        let right = 2 * win.x + win.w > 2 * area.x + area.w;
+        let bottom = 2 * win.y + win.h > 2 * area.y + area.h;
+        Corner { x: win.x + if right { win.w } else { 0 }, y: win.y + if bottom { win.h } else { 0 }, right, bottom }
+    }
+    pub fn resting(area: Rect) -> Corner {
+        Corner { x: area.x + area.w, y: area.y + area.h, right: true, bottom: true }
+    }
+    pub fn within(&self, area: Rect) -> bool {
+        (area.x..=area.x + area.w).contains(&self.x) && (area.y..=area.y + area.h).contains(&self.y)
+    }
+    pub fn spread(&self, (w, h): (i32, i32), area: Rect) -> Rect {
+        into_area(Rect { x: self.x - if self.right { w } else { 0 }, y: self.y - if self.bottom { h } else { 0 }, w, h }, area)
+    }
 }
 
 #[cfg(test)]
@@ -62,5 +89,24 @@ mod tests {
         assert!(scale.contains("place_on_screen(w, (now.width.max(min_w), now.height.max(min_h)), false);") && !scale.contains(".set_size("));
         let place = include_str!("../shell/wins/fit_screen.rs");
         assert!(place.contains("into_area(start, area)") && place.contains("m.work_area()"), "量的是扣掉工作列的範圍");
+    }
+
+    #[test]
+    fn 額度小工具靠哪個角_變大變小都釘住那個角() {
+        let small = r(1100, 660, 240, 60);
+        let corner = Corner::of(small, LAPTOP);
+        assert_eq!(corner, Corner { x: 1340, y: 720, right: true, bottom: true });
+        assert_eq!(corner.spread((364, 280), LAPTOP), r(976, 440, 364, 280));
+        assert_eq!(corner.spread((240, 60), LAPTOP), small, "收回來要回原位");
+        let top_left = Corner::of(r(20, 10, 240, 60), LAPTOP);
+        assert_eq!(top_left.spread((364, 280), LAPTOP), r(20, 10, 364, 280));
+    }
+
+    #[test]
+    fn 額度小工具_角落在別的螢幕就不算_放不下就往裡挪() {
+        let corner = Corner { x: 3000, y: 500, right: true, bottom: true };
+        assert!(!corner.within(LAPTOP));
+        assert!(Corner::resting(LAPTOP).within(LAPTOP));
+        assert_eq!(Corner { x: 100, y: 90, right: true, bottom: true }.spread((364, 280), LAPTOP), r(0, 0, 364, 280));
     }
 }

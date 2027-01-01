@@ -1,11 +1,4 @@
-// 帳號列表（#374 第一批，畫面）：把後台 acct_roster 回的「本人所有設備回報的各廠牌帳號與額度」整理成畫面資料。
-// 電腦（list.js、設定頁、切換對話框）與手機（m.js、mobile-acct.mjs）共用這一份。純函式：不改輸入、一律回傳新物件。
-// 後台回傳（supabase/migrations/20261029100000_acct_roster.sql 的 asn_relay_acct_roster）：
-//   { now, accounts: [{ vendor, account, plan, windows:[{ name, left_pct, resets_at, read_at, read_node }], seen_at, seen_node, nodes:[{ node, current, reported_at }] }] }
-//   windows 空陣列＝沒有額度資料；nodes 空陣列＝目前沒有任何一台還在回報它（後台保留 30 天）。
-//   nodes[] 每台另有 login_failed、login_incomplete、sub_state；某台額度讀不到時多 quota_fail（timeout／rate_limited／login_expired／unavailable）與選填的 quota_ok_at
-//   （該台最後一次成功讀到額度的時間，UTC 到秒的 ISO 字串）。沒有問題時這兩個鍵不存在（#3196）。
-// 後台沒部署、沒登入、回錯（404／forbidden）時一律當「沒有列表」（null），畫面退回各設備自己回報的數字。
+import { reopensAfterSwitch, switchableVendors } from './switch-vendors.mjs'
 import { STATE } from '../device/device-state.mjs'
 import { deviceNameOf } from '../device/device-known.mjs'
 import { agoText } from './cloud-invite.mjs'
@@ -14,6 +7,7 @@ import { FIVE_HOUR_STALE_MS, STALE_MS } from '../core/freshness.mjs'
 import { inDevicePageOrder } from '../device/device-order.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { pctOf } from './context-usage.mjs'
+import { nodeTail } from '../device/device-identity.mjs'
 
 export const ROSTER_TEXT = {
   title: '我的帳號',
@@ -61,14 +55,14 @@ export function windowLabel(name) {
 const windowRank = name => (name === 'five_hour' ? 0 : name === 'weekly' ? 1 : 2)
 const windowMinutes = name => { const m = /^w(\d+)$/.exec(String(name ?? '')); return m ? Number(m[1]) : 0 }
 
-/** 設備名截到 max 個字（以字元計，中文一字算一個） */
 export function shortDevice(label, max = DEVICE_MAX, node = '') {
   const chars = Array.from(String(label ?? '').trim())
-  if (!chars.length) return unnamedLabelOf(node)   // 沒名字：寫「電腦（X7K2）」這種辨認線索（和通知同一個寫法）；連代號都沒有只寫「電腦」
-  return chars.length > max ? chars.slice(0, max).join('') : chars.join('')
+  if (!chars.length) return unnamedLabelOf(node)
+  const tail = Array.from(nodeTail(node) ? `（${nodeTail(node)}）` : '')
+  const cut = tail.length && chars.join('').endsWith(tail.join('')) ? tail : []
+  return chars.length > max ? [...chars.slice(0, Math.min(chars.length - cut.length, max)), ...cut].join('') : chars.join('')
 }
 
-/** 節點 → 設備名稱：名單裡那台的 device 欄；對不到寫「電腦（代號末 4 碼）」這種辨認線索，本機也一樣（#1829、#1803） */
 export function nodeLabelOf(friends = [], { nodeNames = null } = {}) {
   return node => deviceNameOf(node, { nodeNames, friends }) || unnamedLabelOf(node, { friends })
 }
@@ -104,6 +98,19 @@ export function quotaStateOf(entry, { now = Date.now() } = {}) {
   const live = lineWindows(wins).filter(w => !windowOver(w, now))
   if (!live.length || zeroWithoutReset(wins)) return { state: 'unknown', window: null, resets_at: null, read_at: null }
   return { state: live.some(w => windowOld(w, now)) ? 'stale' : 'ok', window: null, resets_at: null, read_at: isoSecs(oldestRead(live).read) }
+}
+
+export function quotaTimeline(entry, { nodeLabel = node => unnamedLabelOf(node) } = {}) {
+  const wins = cleanWindows(entry)
+  const edges = [...new Set(wins.flatMap(w => [w.reset, w.read + staleMsOf(w.name) + 1]).filter(t => t != null))].sort((a, b) => a - b)
+  const from = (start, now) => {
+    const { state, window } = quotaStateOf(entry, { now })
+    return { from_ms: start, state, window, over: wins.filter(w => windowOver(w, now)).map(w => w.name) }
+  }
+  return {
+    windows: wins.map(w => ({ slot: w.name, label: windowLabel(w.name), left_pct: w.pct, resets_at_ms: w.reset, read_at_ms: w.read, read_on: w.node ? shortDevice(nodeLabel(w.node), DEVICE_MAX, w.node) : '' })),
+    states: [from(0, (edges[0] ?? 1) - 1), ...edges.map(t => from(t, t))],
+  }
 }
 
 export function rosterQuota(entry, opts = {}) {
@@ -193,6 +200,27 @@ export function rosterLookup(roster) {
   const map = new Map()
   for (const e of roster.accounts) if (e?.vendor && e?.account) map.set(keyOf(e.vendor, e.account), e)
   return (vendor, account) => map.get(keyOf(vendor, account)) ?? null
+}
+
+export function rosterUseOn(roster, node) {
+  const uses = new Map()
+  for (const e of rosterOk(roster) && node ? roster.accounts : []) {
+    const n = (Array.isArray(e?.nodes) ? e.nodes : []).find(x => x?.node === node)
+    if (!n || !e.vendor || !e.account) continue
+    const vendor = String(e.vendor).toLowerCase(), mail = String(e.account).trim().toLowerCase()
+    const use = uses.get(vendor) ?? { at: null, seen: new Set(), current: new Set() }
+    use.at = Math.max(use.at ?? -Infinity, time(n.reported_at) ?? -Infinity)
+    use.seen.add(mail)
+    if (n.current === true) use.current.add(mail)
+    uses.set(vendor, use)
+  }
+  return (vendor, email, { current = false, reportedAt = '' } = {}) => {
+    const use = uses.get(vendor), mail = String(email ?? '').trim().toLowerCase()
+    const told = time(reportedAt)
+    if (!use || told == null || use.at === -Infinity) return { current }
+    const newer = use.at >= Math.floor(told / 1000) * 1000 && (use.seen.has(mail) || use.current.size > 0)
+    return { current: newer ? use.current.has(mail) : current, judged: true }
+  }
 }
 
 export function unreportedLogins(roster, node, { list, grok, codex } = {}) {
@@ -305,7 +333,7 @@ export const usedOnText = row => (row?.usedOn ?? []).map(n => (n.current ? `${n.
 
 export const DEVICE_BUTTON_TEXT = { group: '用在哪幾台' }
 
-export const CLOUD_PAIR_VENDORS = Object.freeze(['claude', 'codex', 'grok', 'muse'])
+export const CLOUD_PAIR_VENDORS = Object.freeze(['claude', 'codex', 'gemini', 'grok', 'muse'])
 export const ROSTER_VENDORS = Object.freeze(['claude', 'codex', 'gemini', 'grok', 'minimax', 'muse'])
 export const ADD_KIND_TITLE = Object.freeze({ pc: '一般設備', agent: '雲端代理' })
 export const ADD_BUTTON_TEXT = Object.freeze({ pc: `＋${ADD_KIND_TITLE.pc}`, agent: `＋${ADD_KIND_TITLE.agent}` })
@@ -319,7 +347,8 @@ export const CLOUD_SLOT_TEXT = Object.freeze({ title: '雲端', empty: '尚未�
 export const CLOUD_VENDOR_NAME = Object.freeze({ claude: 'Duet', codex: 'dots', gemini: 'Spark', grok: 'Grok Bot', minimax: 'MaxClaw', muse: 'Muse' })
 export const cloudTitleOf = vendor => { const name = CLOUD_VENDOR_NAME[String(vendor ?? '').toLowerCase()]; return name ? `${CLOUD_SLOT_TEXT.title} ${name}` : CLOUD_SLOT_TEXT.title }
 
-export function accountCloudSlot(devices, vendor, email, usedOn) {
+export function accountCloudSlot(devices, vendor, email, usedOn, opts = {}) {
+  const now = Number.isFinite(opts.now) ? opts.now : Date.now()
   const mail = String(email ?? '').trim().toLowerCase()
   const used = new Map((Array.isArray(usedOn) ? usedOn : []).filter(u => u && typeof u.node === 'string' && u.node).map(u => [u.node, u]))
   for (const d of inDevicePageOrder(devices)) {
@@ -329,7 +358,8 @@ export function accountCloudSlot(devices, vendor, email, usedOn) {
     const u = used.get(d.key)
     if (!has && !u) continue
     const online = d.online === true
-    return { node: d.key, label: d.label || u?.label || unnamedLabelOf(d.key), online, text: online ? CLOUD_SLOT_TEXT.online : CLOUD_SLOT_TEXT.offline }
+    const ageLabel = online ? '' : agoFrom(d.seenMs, now)
+    return { node: d.key, label: d.label || u?.label || unnamedLabelOf(d.key), online, text: online ? CLOUD_SLOT_TEXT.online : d.onTaskText || CLOUD_SLOT_TEXT.offline, ...(ageLabel ? { ageLabel } : {}) }
   }
   return null
 }
@@ -373,7 +403,7 @@ function rowStateOf(d, v, has, vendor, isCurrent, vendors) {
   if (d.phone || d.kind === '手機') return { state: 'blocked', reason: DEVICE_BLOCK_REASON.phone }
   const count = (v.accounts ?? []).length
   if (d.self) {
-    if (vendor === 'grok' && count <= 1) return { state: 'blocked', reason: DEVICE_BLOCK_REASON.single }
+    if (reopensAfterSwitch(vendor) && count <= 1) return { state: 'blocked', reason: DEVICE_BLOCK_REASON.single }
     return { state: 'switch', reason: '' }
   }
   if (v.switchable) return { state: 'switch', reason: '' }
@@ -389,16 +419,6 @@ function quotaNoteOf(u, now) {
   return ago ? `${QUOTA_FAIL_TEXT[code]}，${QUOTA_LINES.lastOk} ${ago}` : QUOTA_FAIL_TEXT[code]
 }
 
-/**
- * 帳號卡的「用在哪幾台」：一台一列（#2111 ②、#2110、#1858，電腦與手機共用這一個函式）。
- * devices＝設備樹（{ key, label, self, hidden, removed, phone, kind, vendors }）；usedOn＝後台回報的 [{ node, label, current }]；
- * opts.switchingNode＝正在切換的那台（該列顯示「切換中…」）；opts.vendors＝這個平台能切換的服務（預設 Claude、Grok；手機只有 Claude）。
- * 回 [{ node, label, self, current, state: 'current'|'switch'|'busy'|'blocked', reason, quotaNote? }]，使用中的排前面。
- * 不列：設備代號在設備樹找不到的舊紀錄、已隱藏、已永久移除、沒登入這個帳號的設備。
- * 本機以本機帳號庫（設備樹裡本機自己的帳號）為準：它說在用就是「使用中」，不管後台列表怎麼說。
- * 某台回報了額度讀不到（usedOn 那一格有 quotaFail，#3196）：那一列多一個 quotaNote，寫白話原因與最後成功的時間（opts.now＝現在，預設系統時間）；
- * 沒回報問題的台沒有這個鍵；離線中的列不加（不拿舊回報說話）；已經寫了「登入已失效」的列不再重複寫登入過期。
- */
 export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
   const mail = String(email ?? '').trim().toLowerCase()
   const now = Number.isFinite(opts.now) ? opts.now : Date.now()
@@ -414,9 +434,9 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
     const usingByBackend = u?.current === true && !v
     if (!has && !unreported && !usingByBackend && !auth) continue
     const offline = deviceRowOffline(d, v)
-    const current = !offline && (d.self && has ? has.current === true : (u?.current === true || has?.current === true))
-    const st = offline ? { state: 'offline', reason: '' } : rowStateOf(d, v ?? { accounts: [] }, has, vendor, current, Array.isArray(opts.vendors) ? opts.vendors : ['claude', 'grok'])
-    const busy = st.state !== 'current' && st.state !== 'offline' && opts.switchingNode === d.key
+    const current = !offline && ((d.self || has?.judged) && has ? has.current === true : u?.current === true || has?.current === true)
+    const st = offline ? { state: 'offline', reason: '' } : rowStateOf(d, v ?? { accounts: [] }, has, vendor, current, Array.isArray(opts.vendors) ? opts.vendors : switchableVendors())
+    const busy = st.state !== 'current' && st.state !== 'offline' && [opts.switchingNode ?? []].flat().includes(d.key)
     const label = d.label || u?.label || unnamedLabelOf(d.key)
     const quotaNote = offline ? '' : quotaNoteOf(u, now)
     if (auth) {

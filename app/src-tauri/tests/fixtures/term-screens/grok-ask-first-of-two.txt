@@ -1,0 +1,24 @@
+
+  /h/<user>/demo                                    2.8k / 200k │ [Dashboard]
+
+
+     ❯ 兩題 1                                                        9:58 PM
+
+
+
+
+    ◆ Waiting for answers: 2 questions…                     0.0s ⇣2.84k [stop]
+
+  ┃
+  ┃  第一題？
+  ┃
+  ┃
+  ┃  1 (○) 是  a
+  ┃  2 (○) 否  b
+  ┃  z (○) Type your answer here
+  ┃
+  ┃  [1/2] ↑/↓ navigate · ←/→ question · y copy               Enter:select
+  ┃
+
+  Tab:next answer  │  Esc:scrollback  │  Shift+x:dismiss
+

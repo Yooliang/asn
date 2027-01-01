@@ -23,7 +23,7 @@ pub(super) fn quota_readers_set(source: String, on: bool) -> Result<Value, Strin
 #[tauri::command]
 pub(super) fn quota_minimax_add(email: String, key: String) -> Result<Value, String> {
     let home = identity::home_dir();
-    quota_readers::add_minimax(&home, &email, &key)?;
+    minimax_quota::add(&home, &email, &key)?;
     Ok(quota_readers::view(&home))
 }
 
@@ -32,7 +32,7 @@ pub(super) fn quota_minimax_add(email: String, key: String) -> Result<Value, Str
 #[tauri::command]
 pub(super) fn quota_minimax_remove(email: String) -> Result<Value, String> {
     let home = identity::home_dir();
-    quota_readers::remove_minimax(&home, &email)?;
+    minimax_quota::remove(&home, &email)?;
     Ok(quota_readers::view(&home))
 }
 
@@ -54,14 +54,78 @@ pub(super) async fn quota_share_revoke(app: State<'_, App>, auth: State<'_, auth
     r.quota_share_signed(false, &vendor, &account, token.as_deref()).await
 }
 
-/// 帳號列表（#374）：本人所有設備回報的各廠牌帳號與額度。要本人簽章；沒登入回錯，不打後台
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+static ACCOUNTS_DESK: std::sync::LazyLock<ledger_accounts::Desk> = std::sync::LazyLock::new(Default::default);
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+fn accounts_book() -> ledger_accounts::Accounts {
+    ledger_accounts::Accounts::at(&person::home_here("ledger"))
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn acct_roster(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
+pub(super) async fn acct_roster(app: State<'_, App>, auth: State<'_, auth::AuthState>, kept: State<'_, quota_widget::kept::Kept>) -> Result<Value, String> {
+    roster_now(&app, &auth, &kept).await
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+async fn roster_now(app: &App, auth: &auth::AuthState, kept: &quota_widget::kept::Kept) -> Result<Value, String> {
     let r = relay_of(&app)?;
+    let still = auth.login_watch();
     let token = account::signing_token(&auth).await;
-    r.acct_roster_signed(token.as_deref()).await
+    let roster = r.acct_roster_signed(token.as_deref()).await?;
+    let now = heartbeat::now_ms() as i64;
+    if still() {
+        kept.put(auth.status().email.as_deref(), &roster, now);
+    }
+    ACCOUNTS_DESK.remember(Box::new(still), &roster, now);
+    Ok(roster)
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn quota_widget_view(app: State<'_, App>, auth: State<'_, auth::AuthState>, kept: State<'_, quota_widget::kept::Kept>, lang: String, offset_min: i64, refresh: bool) -> Result<Value, String> {
+    let status = auth.status();
+    if !status.signed_in {
+        return Ok(serde_json::json!({ "signed_in": false, "failed": false, "view": null }));
+    }
+    let email = status.email.as_deref();
+    let now = heartbeat::now_ms() as i64;
+    if kept.due(email, refresh, now) {
+        if let Err(e) = roster_now(&app, &auth, &kept).await {
+            elog!("quota widget: cannot read the account list: {e}");
+            kept.fail(email);
+        }
+    }
+    let (roster, failed) = kept.read(email);
+    let ask = quota_widget::Ask { now, offset_min, lang: &lang, max_rows: quota_widget::DESK_ROWS };
+    Ok(serde_json::json!({ "signed_in": true, "failed": failed, "view": roster.map(|r| quota_widget::view(&r, &ask)) }))
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn accounts_ledger_read(app: State<'_, App>) -> Result<Value, String> {
+    if app.shot.is_some() {
+        return Ok(serde_json::json!({"error": "no_snapshot"}));
+    }
+    tauri::async_runtime::spawn_blocking(|| accounts_book().read()).await.map_err(|e| e.to_string())
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn accounts_ledger_save(app: State<'_, App>, rev: Value, quota: Value, partners: Value) -> Result<Value, String> {
+    if app.shot.is_some() {
+        return Ok(serde_json::json!({"ok": true, "kept": true}));
+    }
+    let save = move || ACCOUNTS_DESK.save(&accounts_book(), &rev, &quota, &partners, heartbeat::now_ms() as i64);
+    tauri::async_runtime::spawn_blocking(save).await.map_err(|e| e.to_string())
 }
 
 #[cfg(feature = "gui")]
@@ -82,12 +146,12 @@ pub(super) async fn acct_remote_list(app: State<'_, App>, auth: State<'_, auth::
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn acct_remote_request(app: State<'_, App>, auth: State<'_, auth::AuthState>, node: String, email: String, vendor: Option<String>) -> Result<Value, String> {
+pub(super) async fn acct_remote_request(app: State<'_, App>, auth: State<'_, auth::AuthState>, node: String, email: String, vendor: Option<String>, client_id: Option<String>) -> Result<Value, String> {
     let token = account::signing_token_checked(&auth).await;
     if let Err(f) = &token {
         auth_notice::report_fail(*f);
     }
-    acct_remote::remote_request(relay_of(&app)?.as_ref(), &node, &email, vendor.as_deref().unwrap_or("claude"), token).await
+    acct_remote::remote_request(relay_of(&app)?.as_ref(), &node, &email, vendor.as_deref().unwrap_or("claude"), client_id.as_deref(), token).await
 }
 
 #[cfg(feature = "gui")]
@@ -138,13 +202,6 @@ pub(super) async fn acct_remote_decline(app: State<'_, App>, id: String) -> Resu
 #[tauri::command]
 pub(super) fn acct_remote_allow_get(app: State<'_, App>) -> bool {
     acct_remote::allow_switch(&app.data_dir)
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) fn acct_remote_allow_set(app: State<'_, App>, on: bool) -> Result<(), String> {
-    acct_remote::set_allow_switch(&app.data_dir, on)
 }
 
 #[cfg(feature = "gui")]

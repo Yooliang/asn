@@ -1,0 +1,25 @@
+{
+  "note": "刻意保留、不搬進字串表的中文（比對別的程式畫面的關鍵字、資料夾名、讀終端畫面用的標記）白名單：每筆以檔案＋整行字串內容釘住（不用行號）、寫理由；白名單裡的行不計入畫面（#6543）與 Rust（#6546）棘輪基準。多加一筆要同一張 PR 把對應基準降下來並在 PR 說明寫理由；程式裡已經沒有那一行時守門會紅，請把該筆拿掉。規則見 #6549",
+  "entries": [
+    {
+      "file": "app/src-tauri/src/bridge/engines/acp_approvals.rs",
+      "text": "if [\"不允許\", \"不同意\", \"不可以\", \"不行\", \"不要\", \"拒絕\", \"禁止\", \"否決\", \"別做\"].iter().any(|k| t.contains(k)) || starts(&[\"no\", \"n\", \"deny\", \"reject\", \"否\"]) {",
+      "reason": "比對使用者回覆裡的拒絕關鍵字（不允許那一組），不是顯示給人看的句子，不搬進字串表"
+    },
+    {
+      "file": "app/src-tauri/src/bridge/engines/acp_approvals.rs",
+      "text": "if [\"允許\", \"同意\", \"核可\", \"批准\", \"沒問題\"].iter().any(|k| t.contains(k)) || starts(&[\"好的\", \"好\", \"可以\", \"ok\", \"okay\", \"yes\", \"y\", \"allow\", \"approve\"]) {",
+      "reason": "比對使用者回覆裡的核准關鍵字（允許那一組），不是顯示給人看的句子，不搬進字串表"
+    },
+    {
+      "file": "app/src-tauri/src/bridge/engines/acp_approvals.rs",
+      "text": "if [\"全部允許\", \"全部同意\", \"都允許\", \"都可以\", \"這次全部\", \"allowall\", \"approveall\", \"yestoall\"].iter().any(|k| squeezed.contains(k)) {",
+      "reason": "比對使用者回覆裡的核准關鍵字（全部允許那一組），不是顯示給人看的句子，不搬進字串表"
+    },
+    {
+      "file": "app/src-tauri/src/bridge/partner_ops.rs",
+      "text": "pub(crate) const HANDOFF_SUBDIR: &str = \"交接\";",
+      "reason": "交接資料夾名，是磁碟上的路徑名稱不是顯示句，改名會讓既有交接檔找不到，不搬進字串表"
+    }
+  ]
+}

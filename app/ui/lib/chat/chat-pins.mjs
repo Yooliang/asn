@@ -1,15 +1,8 @@
-// 對話名單的「釘選」（純邏輯，node 與瀏覽器共用，不碰 DOM）。全部回新物件，不改傳進來的那份。
-// 存的格式就是之後帳號層同步要用的那一份：{ pins: [{ id, at }], unpinned: [{ id, at }], rev }
-//   - id：一對一用夥伴的對話鍵（節點/夥伴代號，改名不換鍵），群組用 room:<群組代號>；舊格式（節點/名字）的紀錄讀回時整筆丟掉
-//   - at：釘選（或取消釘選）當下的毫秒時間；釘選的排序用它，合併兩份時也看它
-//   - unpinned：取消釘選的紀錄，合併時才知道「這個 id 是被取消的，不是沒釘過」
-//   - rev：每改一次加一
-// 同一個 id 只會在 pins 或 unpinned 其中一邊（normalize 會收斂）。
 import { isChatKey } from '../partner-id.mjs'
-import { isPositive as validAt } from '../core/value.mjs'
+import { isPositive as validAt, oldestGone } from '../core/value.mjs'
 
 export const MAX_PINS = 50
-export const MAX_UNPINNED = 200   // 取消紀錄只留最近的這麼多筆，免得越存越大
+export const MAX_UNPINNED = 200
 export const PIN_LIMIT_TEXT = `最多只能釘選 ${MAX_PINS} 個對話，請先取消一些再釘選。`
 export const EMPTY_PINS = Object.freeze({ pins: Object.freeze([]), unpinned: Object.freeze([]), rev: 0 })
 
@@ -58,36 +51,40 @@ export function normalizePins(raw) {
 }
 
 export const isPinned = (state, id) => Boolean(validChatId(id) && state?.pins?.some(p => p.id === id))
-export const pinCount = state => (Array.isArray(state?.pins) ? state.pins.length : 0)
+export const pinCount = (state, gone = null) => (Array.isArray(state?.pins) ? state.pins.filter(p => !gone?.(p.id)).length : 0)
 
-/** 釘選：回 { ok, state, text }。已經釘了就原樣回；滿 50 個拒絕並給提示字；id 不合法也拒絕 */
-export function pinChat(state, id, at = Date.now()) {
+const after = (cur, id, at) => {
+  const last = [...cur.pins, ...cur.unpinned].find(e => e.id === id)?.at ?? 0
+  return Math.max(validAt(at) ? Math.floor(at) : Date.now(), last + 1)
+}
+
+export function pinChat(state, id, at = Date.now(), gone = null) {
   const cur = normalizePins(state)
   if (!validChatId(id)) return { ok: false, state: cur, text: '這個對話釘不了。' }
   if (isPinned(cur, id)) return { ok: true, state: cur, text: '' }
-  if (cur.pins.length >= MAX_PINS) return { ok: false, state: cur, text: PIN_LIMIT_TEXT }
-  const when = validAt(at) ? Math.floor(at) : Date.now()
-  const next = { pins: [...cur.pins, { id, at: when }], unpinned: cur.unpinned.filter(u => u.id !== id), rev: cur.rev + 1 }
+  const over = cur.pins.length + 1 - MAX_PINS
+  const out = oldestGone(cur.pins, p => gone?.(p.id), over)
+  if (out.length < over) return { ok: false, state: cur, text: PIN_LIMIT_TEXT }
+  const when = after(cur, id, at)
+  const next = { pins: [...cur.pins.filter(p => !out.includes(p)), { id, at: when }], unpinned: [...out.map(p => ({ id: p.id, at: after(cur, p.id, at) })), ...cur.unpinned.filter(u => u.id !== id)], rev: cur.rev + 1 }
   return { ok: true, state: normalizePins(next), text: '' }
 }
 
-/** 取消釘選：留一筆取消紀錄（同步合併用）。本來就沒釘也記一筆，方便另一台之後蓋掉舊的釘選 */
 export function unpinChat(state, id, at = Date.now()) {
   const cur = normalizePins(state)
   if (!validChatId(id)) return cur
-  const when = validAt(at) ? Math.floor(at) : Date.now()
+  const when = after(cur, id, at)
   return normalizePins({ pins: cur.pins.filter(p => p.id !== id), unpinned: [{ id, at: when }, ...cur.unpinned.filter(u => u.id !== id)], rev: cur.rev + 1 })
 }
 
-/** 選單按「釘選／取消釘選」：回 { ok, state, text, pinned }（pinned＝按完之後是不是釘著） */
-export function togglePin(state, id, at = Date.now()) {
+export function togglePin(state, id, at = Date.now(), gone = null) {
   if (isPinned(state, id)) return { ok: true, state: unpinChat(state, id, at), text: '', pinned: false }
-  const r = pinChat(state, id, at)
+  const r = pinChat(state, id, at, gone)
   return { ...r, pinned: r.ok }
 }
-export const pinMenuItem = (state, id) => {
+export const pinMenuItem = (state, id, gone = null) => {
   if (isPinned(state, id)) return { label: '取消釘選', ok: true, why: '' }
-  const full = pinCount(state) >= MAX_PINS
+  const full = pinCount(state, gone) >= MAX_PINS
   return { label: '釘選', ok: !full, why: full ? `已釘滿 ${MAX_PINS} 個，先取消一個` : '' }
 }
 export const pinMenuLabel = (state, id) => pinMenuItem(state, id).label

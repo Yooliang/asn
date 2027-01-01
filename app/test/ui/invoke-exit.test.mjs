@@ -21,7 +21,7 @@ export const PENDING = {}
 
 test('除 tauri.mjs 外，不准直接呼叫 __TAURI__.core.invoke', () => {
   const bad = files.filter(f => /(__TAURI__|\bT)\??\.core\??\.invoke/.test(src(f))).map(rel)
-  assert.deepEqual(bad, [], `這些檔繞過出口：${bad.join(', ')}（改走 lib/core/tauri.mjs 的 invoke 或 transport）`)
+  assert.deepEqual(bad, [], `這些檔繞過出口：${bad.join(', ')}（改走 lib/core/tauri.mjs 的 invoke，或在那裡加包裝再經 transportsFor 取）`)
 })
 
 test('直接呼叫 invoke( 的檔案與次數只准少、不准多，變少要同步更新待搬清單', () => {
@@ -31,7 +31,7 @@ test('直接呼叫 invoke( 的檔案與次數只准少、不准多，變少要�
     if (n) now[rel(f)] = n
   }
   const more = Object.entries(now).filter(([k, n]) => n > (PENDING[k] ?? 0)).map(([k, n]) => `${k}：${PENDING[k] ?? 0} → ${n}`)
-  assert.deepEqual(more, [], `直接 invoke 變多或新檔出現，請改走 lib/core/tauri.mjs 的 transport：${more.join('；')}`)
+  assert.deepEqual(more, [], `直接 invoke 變多或新檔出現，請在 lib/core/tauri.mjs 加包裝，再經 transportsFor 取：${more.join('；')}`)
   const less = Object.entries(PENDING).filter(([k, n]) => (now[k] ?? 0) < n).map(([k, n]) => `${k}：清單 ${n} → 實際 ${now[k] ?? 0}`)
   assert.deepEqual(less, [], `次數變少了，請同步更新本檔的待搬清單：${less.join('；')}`)
 })
@@ -153,8 +153,8 @@ test('設定頁出口：指令名與參數形狀不變', async () => {
     ['set_frame', { native: true }], ['set_close_to_tray', { tray: false }], ['tray_available', undefined],
     ['guard_get', undefined], ['guard_set', { on: true }], ['guard_resume', undefined],
     ['autostart_supported', undefined], ['autostart_get', undefined], ['autostart_blocked', undefined], ['autostart_note', undefined], ['autostart_set', { on: true }],
-    ['bridge_status', undefined], ['bridge_set_remote_launch', { on: true }], ['bridge_set_auto_resume', { on: false }], ['bridge_set_compact_handoff', { on: true, n: 4, quotaPct: 98 }],
-    ['bridge_set_term_server', { on: true }], ['bridge_retry_term_fetch', undefined], ['bridge_set_perm_phone', { on: true }], ['bridge_set_mobile_view', { on: false }],
+    ['bridge_status', undefined], ['auth_account_security_set', { key: 'remote_launch', on: true }], ['bridge_status', undefined], ['bridge_set_auto_resume', { on: false }], ['bridge_set_compact_handoff', { on: true, n: 4, quotaPct: 98 }],
+    ['bridge_set_term_server', { on: true }], ['bridge_retry_term_fetch', undefined], ['auth_account_security_set', { key: 'perm_phone', on: true }], ['bridge_status', undefined], ['auth_account_security_set', { key: 'mobile_view', on: false }], ['bridge_status', undefined],
  ['bridge_set_screen_watch', { on: true }], ['bridge_set_unaddressed_to', { name: 'x' }], ['bridge_takeover', { confirmed: true }],
     ['update_check', undefined], ['update_install', undefined], ['update_remote_status', undefined], ['update_remote_request', { node: 'N1' }],
     ['open_machine_log_dir', undefined],
@@ -224,8 +224,8 @@ test('list.js 第三批：已搬的指令不再直接 invoke、走具名出口�
     'set_tray_unread', 'set_presence', 'set_now_playing', 'ads_fetch', 'term_remote_offer_answer', 'term_remote_offer_send', 'term_remote_withdraw', 'term_remote_pending', 'open_url', 'open_link']
   for (const c of moved) assert.ok(!s.includes("invoke('" + c + "'"), `${c} 還在 list.js 直接呼叫`)
   assert.ok(src(path.join(UI, 'pages/panel/panel.js')).includes('knownDeviceApi.ownFingerprintQr()'), 'knownDeviceApi.ownFingerprintQr()（panel.js）')
-  for (const api of ['logViewApi.relayLogPaths(', 'knownDeviceApi.list()', 'knownDeviceApi.setLoginOk(', 'knownDeviceApi.forget(', 'termRemoteApi.offerSend(', 'termRemoteApi.withdraw(', 'termRemoteApi.pending()',
-    'linkApi.openLink(', 'linkApi.openUrl(', 'linkApi.invitePending()', 'trayApi.setUnread(', 'trayApi.setPresence(', 'trayApi.setNowPlaying(', 'trayApi.adsFetch()', 'termRemoteErrorText(']) assert.ok(s.includes(api), api)
+  for (const api of ['logViewApi.relayLogPaths(', 'knownDevicesApi.list()', 'knownDeviceApi.setLoginOk(', 'knownDevicesApi.forget(', 'termRemoteApi.offerSend(', 'termRemoteApi.withdraw(', 'termRemoteApi.pending()',
+    'linkApi.openLink(', 'adOpener(caps, linkApi)', 'linkApi.invitePending()', 'trayApi.setUnread(', 'trayApi.setPresence(', 'trayApi.setNowPlaying(', 'trayApi.adsFetch()', 'termRemoteErrorText(']) assert.ok(s.includes(api), api)
   assert.deepEqual([...s.matchAll(/(?<![\w.$])invoke\('([a-z_]+)'/g)].map(x => x[1]), [])
   const ex = src(path.join(UI, 'lib/core/tauri.mjs'))
   for (const c of moved) assert.ok(ex.includes(`'${c}'`), `${c} 不在 tauri.mjs 出口`)
@@ -325,7 +325,7 @@ test('帳號卡出口：指令名與參數形狀不變', async () => {
     ['claude_account_save', undefined], ['claude_account_switch', { email: 'a@x.test' }], ['claude_account_delete', { email: 'a@x.test' }], ['claude_account_undo', undefined], ['grok_account_switch', { email: 'a@x.test' }],
     ['acct_remote_report', undefined], ['acct_remote_list', { node: 'N1' }], ['acct_remote_request', { node: 'N1', email: 'a@x.test', vendor: 'claude' }], ['acct_remote_status', { ids: ['i1'] }],
     ['acct_remote_pending', undefined], ['acct_remote_apply', { id: 'i1', confirmed: false }], ['acct_remote_apply', { id: 'i2', confirmed: true }], ['acct_remote_decline', { id: 'i1' }],
-    ['acct_remote_allow_get', undefined], ['acct_remote_allow_set', { on: true }],
+    ['acct_remote_allow_get', undefined], ['auth_account_security_set', { key: 'allow_switch', on: true }],
     ['ai_cli_login', { toolId: 'pi' }],
   ])
 })
@@ -334,7 +334,7 @@ test('⑫：claude-accounts 與 list.js 不再直接 invoke、走具名出口', 
   const a = src(path.join(UI, 'lib', 'account/claude-accounts.mjs')), l = jsSource('ui/pages/list/list.js')
   assert.ok(!l.includes("'ai_cli_login'"), 'list.js 還在直接呼叫 ai_cli_login')
   for (const call of ['api.roster()', 'api.list()', 'api.current()', 'api.grokList()', 'api.codexCurrent()', 'api.modReport()', 'api.loginFailed()', 'api.quotaState()', 'api.save()', 'api.switchTo(email)', 'api.remove(email)', 'api.undo()',
-    'api.grokSwitch(email)', 'api.remoteReport()', 'api.remoteList(node)', 'api.remoteRequest(node, email, vendor)', 'api.remoteStatus([sent.id])', 'api.remotePending()',
+    'api.grokSwitch(email)', 'api.remoteReport()', 'api.remoteList(node)', 'api.remoteRequest(node, email, vendor, b.client_id)', 'api.remoteStatus([sent.id])', 'api.remotePending()',
     'api.remoteApply(id, true)', 'api.remoteDecline(id)', 'api.allowGet()', 'api.allowSet(on)']) assert.ok(a.includes(call), call)
   assert.ok(l.includes('cliLoginApi.login(v.tool)') && l.includes("cliLoginApi.login('pi')"))
 })
@@ -348,7 +348,7 @@ test('手機帳號與讀額度出口：指令名與參數形狀不變', async ()
   const q = m.makeQuotaReadersApi()
   await q.get(); await q.set('extra_claude_refresh', true); await q.minimaxAdd('a@x.test', 'k'); await q.minimaxRemove('a@x.test'); await q.shareCreate('claude', 'a@x.test'); await q.shareRevoke('claude', 'a@x.test')
   assert.deepEqual(calls, [
-    ['android_acct_list', { node: 'N1' }], ['android_acct_switch', { node: 'N1', email: 'a@x.test' }], ['android_acct_status', { ids: ['i1'] }], ['android_acct_roster', undefined],
+    ['android_acct_list', { node: 'N1' }], ['android_acct_switch', { node: 'N1', email: 'a@x.test', vendor: 'claude' }], ['android_acct_status', { ids: ['i1'] }], ['android_acct_roster', undefined],
     ['quota_readers_get', undefined], ['quota_readers_set', { source: 'extra_claude_refresh', on: true }], ['quota_minimax_add', { email: 'a@x.test', key: 'k' }], ['quota_minimax_remove', { email: 'a@x.test' }],
     ['quota_share_create', { vendor: 'claude', account: 'a@x.test' }], ['quota_share_revoke', { vendor: 'claude', account: 'a@x.test' }],
   ])

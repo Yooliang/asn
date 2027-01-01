@@ -1,5 +1,5 @@
-// 電腦端問「這台的主人要不要在換帳號的畫面自動選繼續」（#2725）：只回這一個布林。
-// 節點一律是金鑰所屬的那一台。回不出明確的 true 就當關（電腦端只有收到 true 才代按）。
+import { accountSecurity } from "./account_security.ts";
+
 export type AccountFlagsDeps = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> };
 
 export async function handleAccountFlags(deps: AccountFlagsDeps, nodeId: string): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -10,5 +10,11 @@ export async function handleAccountFlags(deps: AccountFlagsDeps, nodeId: string)
   }
   const d = (data ?? {}) as Record<string, unknown>;
   if (d.error !== undefined) return { status: 403, body: { error: "forbidden" } };
-  return { status: 200, body: { other_account_auto: d.other_account_auto === true } };
+  const security = accountSecurity(d.security);
+  return { status: 200, body: { other_account_auto: d.other_account_auto === true, ...(security ? { security } : {}) } };
+}
+
+export async function keepPhotoLocation(deps: AccountFlagsDeps, nodeId: string): Promise<boolean> {
+  const r = await handleAccountFlags(deps, nodeId);
+  return r.status === 200 && (r.body.security as { keep_photo_location?: unknown } | undefined)?.keep_photo_location === true;
 }

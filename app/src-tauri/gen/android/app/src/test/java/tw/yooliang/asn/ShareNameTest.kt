@@ -37,4 +37,11 @@ class ShareNameTest {
       assertEquals(false, old.exists())
     } finally { cache.deleteRecursively() }
   }
+
+  @Test fun longNamesDoNotStartWithHalfACharacter() {
+    val got = ShareName.safe("\uD83D\uDE00".repeat(50) + ".jpeg")
+    assertEquals(false, got.first().isLowSurrogate())
+    assertEquals(ShareName.MAX_CHARS - 1, got.length)
+    assertEquals(true, got.endsWith(".jpeg"))
+  }
 }

@@ -37,9 +37,9 @@ const page = async (over, fn) => {
   try { await fn(m) } finally { m.unmount() }
 }
 const shows = (m, text) => waitFor(() => m.container.textContent.includes(text), { what: text })
-const logoutOnly = async m => {
+const logoutNow = async m => {
   await m.trigger(await waitFor(() => [...m.container.querySelectorAll('.m-logout button')].find(b => b.textContent.trim() === '登出'), { what: '登出鈕' }), 'click')
-  await m.trigger(m.findAll('button').find(b => b.textContent.trim() === '只登出'), 'click')
+  await m.trigger(m.findAll('[role=alertdialog] button').find(b => b.textContent.trim() === '登出'), 'click')
 }
 const field = (m, label) => m.findAll('label').find(l => l.textContent.trim().startsWith(label))?.querySelector('input, select') ?? null
 const withPage = async (fn, { st = ST, signedIn } = {}) => {
@@ -97,11 +97,11 @@ test('窄版個人頁：改名字，離開欄位就存後台，存好的名字�
     await waitFor(() => count('auth_account_name_set') === 1, { what: '存名字' })
     assert.deepEqual(calls.find(c => c[0] === 'auth_account_name_set')[1], { name: '小華' })
     assert.equal(field(m, '我的名字').value, '小華')
-    assert.ok(m.find('.m-err') === null)
+    assert.ok(m.find('.asn-status.k-fail') === null)
   })
 })
 
-test('窄版個人頁：改名字失敗就還原並在欄位下方顯示白話錯誤，不是無聲', async () => {
+test('窄版個人頁：改名字失敗就留著打的字，欄位下方顯示白話錯誤和「再存一次」，不是無聲', async () => {
   reset({ failName: true })
   await withPage(async m => {
     backend.failName = true
@@ -109,9 +109,10 @@ test('窄版個人頁：改名字失敗就還原並在欄位下方顯示白話�
     input.value = '小華'
     await m.trigger(input, 'input')
     await m.trigger(input, 'change')
-    const err = await waitFor(() => m.find('.m-err'), { what: '名字錯誤訊息' })
+    const err = await waitFor(() => m.find('.asn-status.k-fail'), { what: '名字錯誤訊息' })
     assert.ok(err.textContent.trim().length > 0)
-    assert.equal(field(m, '我的名字').value, '小明')
+    assert.equal(field(m, '我的名字').value, '小華')
+    assert.ok(m.findByText('再存一次'))
   })
 })
 
@@ -150,7 +151,7 @@ test('窄版個人頁：頭像動作送出事件（選檔、改回自動、開�
   }, { st: { ...ST, hasUpload: true } })
 })
 
-test('窄版個人頁：已登入就有登出，按了先問（說明＋取消／只登出／登出並關閉），不直接登出', async () => {
+test('窄版個人頁：已登入就有登出，按了先問（要不要關夥伴、取消、登出），不直接登出', async () => {
   await withPage(async m => {
     const box = m.find('.m-logout')
     assert.ok(box, '登出放在頁面最下面的 m-logout')
@@ -166,7 +167,7 @@ test('#3186 窄版個人頁的登出：送出登出之前，先叫清單頁給�
   const order = []
   const releasePush = async () => { order.push(`解除登記（auth_logout ${count('auth_logout') ? '已送' : '未送'}）`) }
   await withPage(async m => {
-    await logoutOnly(m)
+    await logoutNow(m)
     await waitFor(() => count('auth_logout') > 0, { what: '送出登出' })
     assert.deepEqual(order, ['解除登記（auth_logout 未送）'])
   }, { st: { ...ST, releasePush } })
@@ -181,10 +182,10 @@ test('#7745 在這一頁登入好，最下面的「登出」馬上出現，不�
   })
 })
 
-test('窄版個人頁：只登出之後，名字欄與頁首不再是上一個帳號的名字', async () => {
+test('窄版個人頁：登出之後，名字欄與頁首不再是上一個帳號的名字', async () => {
   await withPage(async m => {
     await waitFor(() => field(m, '我的名字').value === '小明', { what: '登出前是帳號名稱' })
-    await logoutOnly(m)
+    await logoutNow(m)
     await waitFor(() => m.find('.login-set'), { what: '登出後出現登入卡' })
     assert.equal(field(m, '我的名字').value, '我')
     assert.ok(!m.find('.m-card-av').textContent.includes('小明'), '頁首不留上一個帳號的名字')
@@ -202,7 +203,7 @@ test('窄版個人頁：登出後才回來的舊帳號名稱不套上去', async
   const m = mountComponent(NarrowProfile, { api, st: ST, meAv: '' })
   try {
     await waitFor(() => answer, { what: '帳號名稱查詢送出' })
-    await logoutOnly(m)
+    await logoutNow(m)
     await waitFor(() => m.find('.login-set'), { what: '登出後出現登入卡' })
     answer({ owner_name: '小明' })
     await new Promise(r => setTimeout(r, 20))

@@ -102,3 +102,19 @@ async fn 短暫讀不到就恢復_沒講過就不記已恢復() {
     assert_eq!(core.log.count(AGAIN), 0, "沒講過就不記已恢復");
     assert_eq!(core.log.count(STILL), 0);
 }
+
+#[tokio::test]
+async fn _8734_時間往回調_一直讀不成的旗標照樣五分鐘就出現() {
+    const H8: u64 = 8 * 3_600_000;
+    let rig = Rig::new(ok());
+    lock_directory(&rig);
+    let mut core = rig.core(T0 + H8);
+    let health = core.directory_health();
+    core.refresh_roster(T0 + H8).await;
+    core.refresh_roster(T0 + H8 + FIVE_MIN).await;
+    assert_eq!(core.log.count(STILL), 1);
+    core.clock_back(H8, T0);
+    core.refresh_roster(T0 + FIVE_MIN).await;
+    assert!(health.failing());
+    assert_eq!(core.log.count(STILL), 2);
+}

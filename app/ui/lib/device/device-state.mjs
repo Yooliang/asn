@@ -1,26 +1,22 @@
 import { loginFailed } from '../account/claude-accounts.mjs'
 
 import { REPORT_FRESH_MS } from '../core/freshness.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
+import { t } from '../i18n/t.mjs'
 export { REPORT_FRESH_MS } from '../core/freshness.mjs'
 
-// 帳號回報讀失敗後多久可以再讀一次（電腦版、手機版共用）。剛開 ASN 時常常還沒登入、簽章拿不到，第一次讀就失敗；
-// 以前失敗的那台不會再讀，那台的帳號就一直列不出來，也排除不了「掛著雲端代理視窗的電腦」（雲端標示不再靠它猜，#2867）。現在失敗後超過這段時間就視為該重讀。
 export const REPORT_RETRY_MS = 60_000
-/**
- * 這台的帳號回報該不該（重）讀。
- * failedAt：上次讀失敗的時間（毫秒）；沒有就是沒失敗過。讀成功的（沒有 failedAt）不重讀（手機版另有自己的一分鐘間隔，見 createReportPrefetch）。
- * 沒讀過 → true；失敗過且已超過 retryMs → true；失敗但還沒到時間 → false；失敗時間不明（舊紀錄）→ true
- */
+
 export function shouldRetryReport({ read = false, failedAt = null } = {}, now = Date.now(), retryMs = REPORT_RETRY_MS) {
   if (!read) return true
   if (failedAt === null || failedAt === undefined) return false
   if (!Number.isFinite(failedAt)) return true
-  return now - failedAt >= retryMs
+  return sinceMs(failedAt, now) >= retryMs
 }
 
-/** 電腦版與手機版共用的狀態鍵 */
 export const STATE = Object.freeze({
   LOGGED_IN: 'logged_in',
+  NOT_NEEDED: 'login_not_needed',
   LOGIN_FAILED: 'login_failed',
   INSTALLED_LOGGED_OUT: 'installed_logged_out',
   LOGGED_OUT: 'logged_out',
@@ -29,8 +25,10 @@ export const STATE = Object.freeze({
   NO_REPORT: 'no_report',
 })
 
-/** 給使用者看的字（沒有內部代號） */
+export const canUse = state => state === STATE.LOGGED_IN || state === STATE.NOT_NEEDED
+
 export const STATE_TEXT = Object.freeze({
+  get [STATE.NOT_NEEDED]() { return t('launch.login_not_needed') },
   [STATE.LOGIN_FAILED]: '登入失效，要重新登入',
   [STATE.INSTALLED_LOGGED_OUT]: '已安裝，還沒登入',
   [STATE.LOGGED_OUT]: '沒有登入',
@@ -87,13 +85,7 @@ export function reportFreshness(rep, now = Date.now()) {
   return now - t > REPORT_FRESH_MS ? 'stale' : 'fresh'
 }
 
-/**
- * 一台設備上一家 AI 的狀態。
- * isSelf：本機（帳號與偵測都是本機的，不看回報）；rep：別台的帳號回報；accounts：這家在這台的帳號（有 current／loginFailed 旗標）；
- * installed：true／false／null（null＝不知道，例如那台沒開放啟動器）
- * → { state, text, reason? }（text 是畫面上整句；已登入時帶帳號）
- */
-export function vendorState({ isSelf = false, rep = null, accounts = [], installed = null, now = Date.now() } = {}) {
+export function vendorState({ isSelf = false, rep = null, accounts = [], installed = null, noLogin = false, now = Date.now() } = {}) {
   if (!isSelf) {
     const fresh = reportFreshness(rep, now)
     if (fresh !== 'fresh') return { state: STATE.NO_REPORT, text: STATE_TEXT[STATE.NO_REPORT], reason: fresh }
@@ -104,9 +96,9 @@ export function vendorState({ isSelf = false, rep = null, accounts = [], install
     if (cur.loginFailed === true || loginFailed(cur)) return { state: STATE.LOGIN_FAILED, text: STATE_TEXT[STATE.LOGIN_FAILED] }
     return { state: STATE.LOGGED_IN, text: `已登入 ${cur.email}` }
   }
+  if (noLogin && installed !== false) return { state: STATE.NOT_NEEDED, text: STATE_TEXT[STATE.NOT_NEEDED] }
   if (installed === true) return { state: STATE.INSTALLED_LOGGED_OUT, text: STATE_TEXT[STATE.INSTALLED_LOGGED_OUT] }
   if (installed === false) return { state: STATE.NOT_INSTALLED, text: STATE_TEXT[STATE.NOT_INSTALLED] }
-  // 回報是新的、這家沒有帳號、也不知道有沒有裝：只能說沒有登入，不亂說未安裝
   return { state: STATE.LOGGED_OUT, text: STATE_TEXT[STATE.LOGGED_OUT] }
 }
 
@@ -126,17 +118,13 @@ export function installAction({ vendor, isSelf = false, phone = false, online = 
   return { kind: 'remote' }
 }
 
-/** 手機能替別台電腦登入的廠商（裝置碼型；Grok 等驗證過的安裝上線後再加） */
-export const LOGIN_VENDOR_KEYS = Object.freeze(['codex'])
+export const LOGIN_VENDOR_KEYS = Object.freeze(['codex', 'grok', 'minimax'])
 
-/**
- * 這家 AI 在這台設備上有沒有「從手機替這台登入」可以按（只登入，不安裝）。
- * → null（沒有）或 { kind: 'remote' }。
- * 只給別台電腦：在線、ASN 在線、確定已安裝但沒登入（或登入失效）。不知道有沒有裝、未安裝、已登入、沒收到回報的都不給
- */
-export function loginAction({ vendor, isSelf = false, phone = false, online = false, asnOnline = true, state = '' } = {}) {
+export function loginAction({ vendor, isSelf = false, phone = false, online = false, asnOnline = true, state = '', caps = null, own = '' } = {}) {
   if (!LOGIN_VENDOR_KEYS.includes(vendor) || isSelf || phone) return null
-  if (![STATE.INSTALLED_LOGGED_OUT, STATE.LOGIN_FAILED].includes(state)) return null
+  if (vendor !== 'codex' && !(Number(caps?.[`login_${vendor}`]) >= 1)) return null
+  const out = vendor === 'minimax' ? own === 'out' : [STATE.INSTALLED_LOGGED_OUT, STATE.LOGIN_FAILED].includes(state)
+  if (!out) return null
   if (!online || asnOnline !== true) return null
   return { kind: 'remote' }
 }
@@ -165,6 +153,7 @@ export const CORE_VENDORS = Object.freeze(['claude', 'codex', 'grok'])
 
 export const SHORT_TEXT = Object.freeze({
   [STATE.LOGGED_IN]: '已登入',
+  get [STATE.NOT_NEEDED]() { return t('launch.login_not_needed') },
   [STATE.LOGIN_FAILED]: '登入失效',
   [STATE.INSTALLED_LOGGED_OUT]: '已安裝未登入',
   [STATE.LOGGED_OUT]: '沒有登入',
@@ -200,6 +189,11 @@ export function deviceReportStatus({ rep = null, online = true, self = false, ph
   if (reportFreshness(rep, now) === 'fresh') return REPORT_STATUS.OK
   return (rep?.failCount ?? 0) >= REPORT_FAIL_LIMIT ? REPORT_STATUS.FAILED : REPORT_STATUS.LOADING
 }
+
+export const UNSORTED_TEXT = Object.freeze({
+  get tag() { return t('device.unsorted_tag') },
+  get note() { return t('device.unsorted_note') },
+})
 
 export function reportNote(status) {
   if (status === REPORT_STATUS.LOADING) return { text: REPORT_TEXT.loading, kind: 'busy' }

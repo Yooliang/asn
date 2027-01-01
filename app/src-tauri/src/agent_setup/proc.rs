@@ -71,7 +71,7 @@ pub fn strip_ansi(s: &str) -> String {
                         break;
                     }
                 }
-            } else {
+            } else if matches!(it.next(), Some('(' | ')')) {
                 it.next();
             }
         } else if c != '\r' {
@@ -93,6 +93,18 @@ impl Spawner for RealSpawner {
         let mut cmd = Command::new(exe);
         cmd.no_window().args(args).envs(self.env.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         start(cmd, self.pid_file.clone())
+    }
+}
+
+pub struct EnvSpawner {
+    pub env: Vec<(String, String)>,
+}
+
+impl Spawner for EnvSpawner {
+    fn spawn(&self, exe: &Path, args: &[&str]) -> Result<Box<dyn LoginProc>, String> {
+        let mut cmd = Command::new(exe);
+        cmd.no_window().args(args).env_clear().envs(self.env.iter().map(|(k, v)| (k.as_str(), v.as_str()))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        start(cmd, None)
     }
 }
 

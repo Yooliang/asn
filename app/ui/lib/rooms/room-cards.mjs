@@ -1,7 +1,8 @@
 import { AsnButton } from '../core/ui-kit.mjs'
 import { givenLabel, isAiMember, safeLabel } from './groups.mjs'
 import { COLLAB_TEXT } from './collab.mjs'
-import { memberMentionLabel, mentionedIn } from '../chat/mention.mjs'
+import { memberMentionLabel } from '../chat/mention.mjs'
+import { mentionedIn } from '../chat/mention-match.mjs'
 
 export const ROOM_CARDS_TEXT = Object.freeze({
   button: '可用額度',

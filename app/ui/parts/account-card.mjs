@@ -80,7 +80,7 @@ export const AsnAccountCard = {
       <div class="asn-acct-devs" v-if="rows.length || hasCloud" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + acct.account">
         <div v-if="hasCloud" :class="['asn-acct-cloud', cloud ? (cloud.online ? 'is-on' : 'is-off') : 'is-empty']" :data-cloud="cloud ? cloud.node : ''">
           <span class="asn-acct-devname">
-            <span class="asn-acct-devn" v-if="cloud"><span class="asn-acct-devlabel asn-acct-cloudname" :title="cloud.label">{{ cloud.label }}</span><i class="asn-acct-clouddot" role="img" :title="cloud.text" :aria-label="cloud.text"></i></span>
+            <span class="asn-acct-devn" v-if="cloud"><span class="asn-acct-devlabel asn-acct-cloudname" :title="cloud.label">{{ cloud.label }}</span><span class="asn-acct-age" v-if="cloud.ageLabel">{{ cloud.ageLabel }}</span><i class="asn-acct-clouddot" role="img" :title="cloud.text" :aria-label="cloud.text"></i></span>
             <span class="asn-acct-devn" v-else><span class="asn-acct-devlabel asn-acct-cloudtitle" :title="cloudTitle">{{ cloudTitle }}</span><span class="asn-acct-cloudstate">{{ CLOUD_SLOT_TEXT.empty }}</span></span>
           </span>
           <asn-button fixed class="asn-acct-cloudpartners" v-if="cloud && pairable" :disabled="busy" :aria-label="CLOUD_SLOT_TEXT.partners + ' ' + cloud.label" @click="$emit('partners', { node: cloud.node, label: cloud.label, vendor })">{{ CLOUD_SLOT_TEXT.partners }}</asn-button>
@@ -105,4 +105,31 @@ export const AsnAccountCard = {
     </div>
     <slot name="foot"></slot>
   </li>`,
+}
+
+const PRESSABLE = Object.freeze(['switch', 'busy', 'blocked', 'offline'])
+
+export const AsnAccountSwitch = {
+  name: 'AsnAccountSwitch',
+  components: { AsnButton },
+  props: { row: { type: Object, default: null }, busy: { type: Boolean, default: false } },
+  emits: ['switch'],
+  setup(props) {
+    const { computed } = globalThis.Vue
+    return { DEVICE_ROW_TEXT, shown: computed(() => PRESSABLE.includes(props.row?.state)) }
+  },
+  template: `<template v-if="shown">
+      <small v-if="row.reason">{{ row.reason }}</small>
+      <asn-button fixed class="dv-devbtn" :state="row.look === 'switch' ? '' : row.look" :disabled="row.state !== 'switch' || busy" @click="$emit('switch', row)">{{ DEVICE_ROW_TEXT[row.state] }}</asn-button>
+    </template>`,
+}
+
+export const AsnAccountSwitchResult = {
+  name: 'AsnAccountSwitchResult',
+  components: { AsnButton, AsnStatus },
+  props: { result: { type: Object, default: null } },
+  template: `<template v-if="result">
+      <asn-status :kind="result.kind" :text="result.text"></asn-status>
+      <asn-button fixed class="dv-devcancel" v-if="result.cancel" :aria-label="result.cancel.aria" @click="result.cancel.run()">{{ result.cancel.label }}</asn-button>
+    </template>`,
 }

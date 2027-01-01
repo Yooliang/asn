@@ -20,8 +20,8 @@ impl Core {
     pub(super) fn deliver_raw(&mut self, id: &str, at: Option<&PartnerId>, to: &str, text: &str) -> Result<(), String> {
         let eng = self.engine_of(at);
         if eng != "claude" {
-            return match &self.engines {
-                Some(e) => e.deliver(&eng, id, to, text),
+            return match self.engines.as_ref().zip(at) {
+                Some((e, p)) => e.deliver(&eng, p, id, to, text),
                 None => Err(format!("沒有載入「{eng}」引擎")),
             };
         }
@@ -114,7 +114,7 @@ impl Core {
         if let Err(e) = super::forward_gate::write_full(&self.cfg.work_dir, id, text) {
             self.log.line(&format!("forward-full write failed id={id}: {e} (the hook only checks the first line)"));
         }
-        self.parser.register_head(id, to, super::forward_gate::head_hash(super::forward_gate::first_line(text)));
+        self.parser.register_head(id, to, super::forward_gate::head_hash(&super::forward_gate::letter_head(text)));
         self.parser.keep_original(id, text);
         forward_text(&self.parser.nonce, id, to, text)
     }

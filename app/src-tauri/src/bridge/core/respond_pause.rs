@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 const ERROR_RETRY_MS: u64 = 60_000;
 const QUOTA_KEEP_MS: u64 = 8 * 86_400_000;
 const LATER_NOTE: &str = "（收發室）這則晚了一點才交給你（額度用完、登入過期或暫時出錯），上一輪可能做到一半，先確認現況再動手。";
-const GAVE_UP: &str = "它暫時出錯，自動再試一次還是沒有成功，請晚點再寄";
+const GAVE_UP: &str = "它暫時出錯，自動再試一次還是沒有成功。";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Why {
@@ -93,6 +93,15 @@ impl Core {
         self.respond_told.clear();
         if let Some(p) = &mut self.respond_pause {
             p.until = self.now;
+        }
+    }
+
+    pub(super) fn respond_pause_clock_back(&mut self, by_ms: u64, now: u64) {
+        let Some(p) = &mut self.respond_pause else { return };
+        if p.why != Why::Quota {
+            p.until = p.until.min(now);
+        } else if p.until <= now + by_ms + QUOTA_RETRY_MS {
+            p.until = p.until.min(now + QUOTA_RETRY_MS);
         }
     }
 

@@ -1,6 +1,3 @@
-//! 安卓版專屬：App 私有資料夾、開系統瀏覽器、收到的檔案存放。
-//! 整個模組只在安卓建置編進去（lib.rs 的 `#[cfg(target_os = "android")] mod android;`）。
-//! 登入的回呼網址與電腦版同一套（本機回送位址，見 auth.rs），所以後台的轉址白名單不用改。
 use crate::relay_cmds::api_signed_by_owner;
 use crate::{attach, relay_of, saved_loc, App};
 use std::path::PathBuf;
@@ -42,7 +39,7 @@ fn unique_in(dir: &std::path::Path, fname: &str) -> PathBuf {
 pub async fn relay_attachment_save(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, handle: AppHandle, id: String, name: Option<String>) -> Result<Option<String>, String> {
     let r = relay_of(&app)?;
     let cache = crate::attach_cache_of(&handle, &app, &auth);
-    let dir = app.data_dir.join("received");
+    let dir = crate::own_data::shared(&app.data_dir).join("received");
     std::fs::create_dir_all(&dir).map_err(|e| format!("建不了資料夾：{e}"))?;
     let saved = attach::save_as(cache.as_ref(), &r, &reqwest::Client::new(), &id, name.as_deref().unwrap_or(""), |fname, _ext| Some(unique_in(&dir, fname))).await?;
     Ok(saved.map(|p| p.display().to_string()))
@@ -157,18 +154,18 @@ pub async fn android_acct_list(app: State<'_, App>, auth: State<'_, crate::auth:
 pub async fn android_acct_roster(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>) -> Result<serde_json::Value, String> {
     let r = relay_of(&app)?;
     let token = crate::account::signing_token(&auth).await;
-    r.acct_roster_signed(token.as_deref()).await
+    let roster = r.acct_roster_signed(token.as_deref()).await?;
+    crate::quota_widget::phone::keep_if_used(&app.data_dir, auth.status().email.as_deref(), &roster, crate::heartbeat::now_ms() as i64);
+    Ok(roster)
 }
 
-/// 送出「切換成這個 email」的指令（對方電腦預設要使用者按同意才會換）。要本人簽章；沒登入回錯，不打後台。回 { id }
 #[tauri::command]
-pub async fn android_acct_switch(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, node: String, email: String) -> Result<serde_json::Value, String> {
+pub async fn android_acct_switch(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, node: String, email: String, vendor: Option<String>, client_id: Option<String>) -> Result<serde_json::Value, String> {
     let r = relay_of(&app)?;
     let token = crate::account::signing_token(&auth).await;
-    r.acct_switch_signed(&node, &email, token.as_deref()).await
+    r.acct_switch_signed(&node, vendor.as_deref().unwrap_or("claude"), &email, client_id.as_deref(), token.as_deref()).await
 }
 
-/// 查切換指令的結果（pending／taken／ok／failed／denied 與失敗原因）。回 { switches: [...] }
 #[tauri::command]
 pub async fn android_acct_status(app: State<'_, App>, ids: Vec<String>) -> Result<serde_json::Value, String> {
     relay_of(&app)?.acct_switch_status(&ids).await
@@ -195,12 +192,11 @@ pub async fn android_term_req_decide(app: State<'_, App>, auth: State<'_, crate:
 }
 
 #[tauri::command]
-pub async fn android_room_read(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, room: String, agent: Option<String>, since: u64, limit: Option<u64>, mark: bool) -> Result<serde_json::Value, String> {
+pub async fn android_room_read(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, room: String, agent: Option<String>, since: u64, limit: Option<u64>, mark: bool, held_to: Option<u64>) -> Result<serde_json::Value, String> {
     let token = crate::account::signing_token(&auth).await;
-    relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, token.as_deref()).await
+    relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, held_to, token.as_deref()).await
 }
 
-/// 在群組發言（限成員）：要本人簽章，後台才標成本人發言；沒登入回錯，不打後台。回 { seq, mentions }
 #[tauri::command]
 pub async fn android_room_post(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, body: serde_json::Value) -> Result<serde_json::Value, String> {
     let r = relay_of(&app)?;
@@ -230,33 +226,29 @@ pub async fn term_view_remote_start(window: tauri::WebviewWindow, app: State<'_,
     if !crate::consent::label_ok(window.label()) {
         return Err(crate::consent::VIEW_NOT_VERIFIED.into());
     }
-    crate::consent::gate_start(&app.data_dir, sc, &to_node, &partner, challenge.as_deref())?;
+    let kept = crate::consent::gate_start(&app.data_dir, sc, &to_node, challenge.as_deref())?;
+    if let Err(e) = &kept {
+        elog!("[consent] the phone check was not kept, the next one asks again: {e}");
+    }
     let url = net.0.clone().ok_or("這支手機現在連不上即時頻道，不能看畫面")?;
     let relay = relay_of(&app)?;
     let handle = window.app_handle().clone();
     let backend = std::sync::Arc::new(crate::LiveBackend::new(handle.clone(), relay, app.data_dir.clone()));
     let begun = crate::view_d::start_view(backend.as_ref(), views.inner(), inputs.inner(), &app.node, to_node, partner, machine, scope.as_deref(), crate::auth::now_ms()).await?;
-    // 回給畫面的資料多帶有沒有確認過（不帶指紋）
     let started = crate::view_d::started_view_json(&begun);
     let sink = std::sync::Arc::new(crate::LiveSink::new(handle, window.label().to_string()));
+    if kept.is_ok() {
+        crate::rt::spawn(crate::consent::end_when_over(app.data_dir.clone(), views.inner().clone(), begun.id.clone()));
+    }
     crate::view_d::spawn_view(backend, sink, views.inner().clone(), inputs.inner().clone(), url, begun);
     Ok(started)
 }
 
 #[tauri::command]
-pub fn term_view_remote_granted(window: tauri::WebviewWindow, to_node: String, partner: String) -> bool {
-    crate::consent::label_ok(window.label()) && crate::consent::granted(&to_node, &partner)
+pub fn term_view_remote_granted(window: tauri::WebviewWindow, app: State<'_, App>) -> bool {
+    crate::consent::label_ok(window.label()) && crate::consent::granted(&app.data_dir)
 }
 
-#[tauri::command]
-pub fn term_view_remote_revoke(window: tauri::WebviewWindow) {
-    if crate::consent::label_ok(window.label()) {
-        crate::consent::revoke_grant();
-    }
-}
-
-/// 本人在下方輸入框打的字（#1378）：和電腦版同名同參數。只送到開著的打字工作階段：那台接受了（那邊的人按過允許或符合免問）、
-/// 這台驗過那台的簽章之後才登記（view_d_input）；沒登記、已結束、停住的一律回錯。畫面藏起來（暫停）時也不送
 #[tauri::command]
 pub async fn term_view_remote_input(views: State<'_, std::sync::Arc<crate::view_remote::RemoteViews>>, inputs: State<'_, std::sync::Arc<crate::view_d_input::RemoteInputs>>, id: String, data: String, paste: Option<bool>) -> Result<(), String> {
     if views.want(&id) != crate::view_remote::Want::Watching {
@@ -265,16 +257,13 @@ pub async fn term_view_remote_input(views: State<'_, std::sync::Arc<crate::view_
     crate::view_d_input::send(inputs.inner(), &id, &data, paste.unwrap_or(false), crate::auth::now_ms()).await
 }
 
-/// 打字的畫面不在前景（被藏起來）
 const NOT_SHOWN: &str = "畫面不在前景，這段沒有送出，請回到終端畫面再打";
 
-/// 暫停（畫面藏起來）或繼續
 #[tauri::command]
-pub fn term_view_remote_set(views: State<'_, std::sync::Arc<crate::view_remote::RemoteViews>>, id: String, paused: bool) {
-    crate::view_d::set_paused(views.inner(), &id, paused);
+pub fn term_view_remote_set(app: State<'_, App>, views: State<'_, std::sync::Arc<crate::view_remote::RemoteViews>>, id: String, paused: bool) {
+    crate::consent::set_paused(&app.data_dir, views.inner(), &id, paused);
 }
 
-/// 本人按「結束」
 #[tauri::command]
 pub fn term_view_remote_stop(views: State<'_, std::sync::Arc<crate::view_remote::RemoteViews>>, id: String) {
     crate::view_d::stop(views.inner(), &id);
@@ -365,4 +354,9 @@ pub async fn android_known_rename(window: tauri::WebviewWindow, app: State<'_, A
     // 改的是這支手機自己：本機視窗名跟著換成後台那一份（#1803）
     r.presence_wake.notify_one();
     Ok(crate::follow_self_rename(&app, r.as_ref(), &node, v))
+}
+
+#[tauri::command]
+pub async fn android_partner_note(app: State<'_, App>, partner_id: crate::partner::id::PartnerId) -> Result<serde_json::Value, String> {
+    relay_of(&app)?.api(&format!("partner_note&partner={partner_id}"), None).await
 }

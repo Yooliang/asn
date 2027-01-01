@@ -10,6 +10,13 @@ pub(super) struct RespondGap {
     no_start: Option<&'static str>,
 }
 
+impl RespondGap {
+    pub(super) fn clock_back(&mut self, now: u64) {
+        self.from = self.from.map(|t| t.min(now));
+        self.quiet_since = self.quiet_since.map(|t| t.min(now));
+    }
+}
+
 impl Core {
     pub(super) fn respond_line(&mut self) {
         self.respond_gap.quiet_since = None;

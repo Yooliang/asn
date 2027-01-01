@@ -1,4 +1,4 @@
-import { buildHour, buildMain, buildNow, buildPr, buildProgress, mentionedIssues, rollupChecks, toCheck, typicalSeconds } from './lib.mjs';
+import { buildHour, buildMain, buildNow, buildPr, buildProgress, mentionedIssues, olderByVersion, rollupChecks, toCheck, typicalSeconds } from './lib.mjs';
 import { createOwn } from './own.mjs';
 import { mergeReview } from './pack-rules.mjs';
 import { MAIN, OVERVIEW, REPO, SUITES } from './queries.mjs';
@@ -50,8 +50,8 @@ export function createCollector({ github, meter, readMilestone, readRelease = as
     if (!milestone) return {};
     const openPrs = prNodes.map((p, i) => ({ n: p.number, title: p.title, draft: p.isDraft, stage: prs[i].stage }));
     const justMerged = commits.flatMap((c) => c.associatedPullRequests.nodes).map((p) => [p.number, mentionedIssues(p.title)]);
-    const { title, issues, done, merged, at } = milestone;
-    return { progress: buildProgress({ title, issues, done, openPrs, mergedRefs: [...merged, ...justMerged] }), progressAt: at };
+    const { title, issues, done, older, merged, at } = milestone;
+    return { progress: buildProgress({ title, issues, done, older, openPrs, mergedRefs: [...merged, ...justMerged] }), progressAt: at };
   }
 
   async function collectRelease(now) {
@@ -103,7 +103,8 @@ export function createCollector({ github, meter, readMilestone, readRelease = as
     const typical = typicalSeconds([...prNodes.map((p) => p.commits.nodes[0]?.commit), ...commits].flatMap(rollupChecks));
     const prs = prNodes.map((p) => buildPr(p, conflicts.includes(p.number), mergeReview));
     conflicts = prs.filter((p) => p.conflict).map((p) => p.n);
-    const must = { prs, main: buildMain(commits), quota: shortUntil ? { shortUntil } : null };
+    const older = olderByVersion(overview.oldest?.nodes ?? [], prs);
+    const must = { prs, older, main: buildMain(commits), quota: shortUntil ? { shortUntil } : null };
     if (!checking) return { ...must, pack: await packer.look(overview) };
     const [pack, progress, release] = await Promise.all([packer.look(overview), collectProgress({ prNodes, prs, commits, now }), collectRelease(now)]);
     return {

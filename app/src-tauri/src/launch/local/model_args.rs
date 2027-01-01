@@ -13,17 +13,13 @@ pub(crate) enum ModelPlan {
     Open(String),
 }
 
-/// 型號要怎麼帶：空＝不指定；代號只收英數與 . _ -（英數開頭、60 字內）；
-/// 背景模式（Gemini 等內建通道）放進佇列項目；視窗：Claude 收 `--model`；Codex 型號走 codex_open 出口（建新對話時帶給 thread/start，不加 `-m`）
 pub(crate) fn launch_model_plan(engine: &str, background: bool, model: &str) -> Result<ModelPlan, String> {
     let m = model.trim();
     if m.is_empty() {
         return Ok(ModelPlan::None);
     }
-    // Codex 視窗的型號是直接給 thread/start 的，只驗統一規則（model_id）；其他家仍用較窄的 acp_models::valid_model
-    let format_ok = if !background && engine == "codex" { crate::model_id::valid_model_id(m) } else { crate::bridge::engines::acp_models::valid_model(m) };
-    if !format_ok {
-        return Err("型號代號格式不對（只能用英數與 . _ -）".into());
+    if !crate::model_id::valid_model_id(m) {
+        return Err("型號代號格式不對（只能用英數與 . _ : / @ + [ ] -）".into());
     }
     if background {
         return Ok(ModelPlan::Record(m.to_string()));
@@ -77,6 +73,7 @@ pub(crate) fn remote_model_args(engine: &str, args: &[String], model: &str) -> R
             Ok(out)
         }
         "" => Err(MODEL_NO_ENGINE.into()),
+        e if crate::launch::codex_open::desk::opens_remotely(e) => Ok(args.to_vec()),
         _ => Err(MODEL_NO_VENDOR.into()),
     }
 }

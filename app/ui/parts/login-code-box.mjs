@@ -10,6 +10,7 @@ export const AsnLoginCode = {
   },
   setup: () => ({ T: LOGIN_CODE_TEXT }),
   data: () => ({ code: '' }),
+  watch: { 'ask.cur.login.url'() { this.code = '' } },
   computed: {
     pasted() { return this.code.trim() },
     form() { return !this.ask.result && !this.ask.waiting },

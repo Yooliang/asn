@@ -18,10 +18,9 @@ impl AcpEngine {
             if worker_id.is_empty() {
                 continue;
             }
-            let req = crate::bridge::engines::partner_queue::Req { profile, name: name.clone(), cwd, model: None };
+            let req = crate::bridge::engines::partner_queue::Req { profile, name: name.clone(), cwd, model: None, here: false };
             let env = self.queue_env.lock().unwrap().clone();
-            // 固定編號鍵沿用名冊裡記的
-            if let Err(e) = crate::bridge::engines::partner_queue::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|cfg| self.add_partner(WorkerCfg { worker_id, ..cfg }, false)) {
+            if let Err(e) = crate::bridge::engines::partner_queue::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|cfg| self.add_partner(WorkerCfg { worker_id, ..cfg }, false, false)) {
                 self.ctx.log(format!("acp: 重啟後沒能建回背景工作者「{name}」：{e}"));
             }
         }
@@ -47,7 +46,7 @@ impl AcpEngine {
             let base = match &base_grok {
                 Some(b) => b.clone(),
                 None => {
-                    let req = crate::bridge::engines::partner_queue::Req { profile: "grok".into(), name: name.clone(), cwd: cwd.clone(), model: None };
+                    let req = crate::bridge::engines::partner_queue::Req { profile: "grok".into(), name: name.clone(), cwd: cwd.clone(), model: None, here: false };
                     let env = self.queue_env.lock().unwrap().clone();
                     match crate::bridge::engines::partner_queue::build_cfg(&*env, &req, &self.ctx.work_dir) {
                         Ok(c) => c,
@@ -58,9 +57,11 @@ impl AcpEngine {
                     }
                 }
             };
-            // 重啟建回來的不是新夥伴：固定編號鍵換回名冊裡記的；要在記帳本之前
-            let cfg = Arc::new(WorkerCfg { worker_id, ..crate::bridge::engines::grok_adopt::adopted_cfg(&base, &name, &cwd) });
-            store.set(&cfg, &sid);
+            let cfg = Arc::new(WorkerCfg { worker_id, ..crate::bridge::engines::grok_adopt::adopted_cfg(&base, &name, &cwd, &sid) });
+            let handed_over = cfg.key().is_some_and(|k| crate::bridge::engines::acp_admin::is_handed_over(&self.ctx.work_dir.join(ADOPTED_FILE), &k));
+            if store.get(&cfg).is_empty() && !handed_over {
+                store.set(&cfg, &sid);
+            }
             let w = self.make_worker(cfg, store.clone());
             self.workers.lock().unwrap().extend(Slot::of(w.clone()));
             w.start();

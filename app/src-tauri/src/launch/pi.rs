@@ -29,8 +29,11 @@ fn has_index(dir: &Path) -> Option<PathBuf> {
     p.is_file().then_some(p)
 }
 
-/// 從執行檔所在資料夾往上找：安裝資料夾裡是 `<安裝>/pi-extension/index.ts`（與執行檔同層）；
-/// 開發環境（target/debug/…）往上會碰到 repo 的 `plugins/pi/index.ts`。
+pub(crate) fn own_extension() -> Option<PathBuf> {
+    let packed = crate::bundled::dir("pi-extension").map(|d| d.join("index.ts")).filter(|p| p.is_file());
+    packed.or_else(|| find_pi_extension(std::env::current_exe().ok()?.parent()?))
+}
+
 pub(crate) fn find_pi_extension(start: &Path) -> Option<PathBuf> {
     for a in start.ancestors() {
         if let Some(p) = has_index(a) {
@@ -59,11 +62,7 @@ pub(crate) fn resolve_ext_state() -> ExtState {
     if extension_installed(settings.as_deref(), auto) {
         return ExtState::Installed;
     }
-    let found = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(Path::to_path_buf))
-        .and_then(|d| find_pi_extension(&d));
-    match found {
+    match own_extension() {
         Some(p) => ExtState::Path(PathBuf::from(super::local::strip_verbatim_prefix(&p.to_string_lossy()))),
         None => ExtState::Missing,
     }

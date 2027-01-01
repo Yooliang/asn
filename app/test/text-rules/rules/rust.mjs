@@ -19,10 +19,11 @@ export default {
     { op: 'notMatch', pat: /(taskkill|nsExec|KillProcess)/i, why: '安裝掛鉤：WEZTERM_FILES 每個檔更新前都改名（清單一致）；.old 刪不掉就輪替到 .old1～.old9；裝完與解除安裝清 .old*', from: 'wezterm-bundle.test.mjs:156', msg: '掛鉤不殺任何程序', lf: true },
   ],
   'app/src-tauri/src/accounts/account.rs': [
+    { op: 'match', pat: /let bound = bind_this\(&app, &auth\)\.await;[\s\S]*?switch::settle\([\s\S]*?\n    logout::signed_in\(&app, &auth, &handle, out\.state\);\n    if out\.state != "created"/, why: '#9045 登出時關了夥伴：登入前不領信、不接回；登入（或開起來就已登入）才照名單接回並收發信', from: 'logout-panel.test.mjs' },
     { op: 'match', pat: /"account_settings"/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:35', lf: true },
     { op: 'match', pat: /owner_name: owner_name_of\(&v\)/, why: '名字兩層、頭像圓角方形：我的名字（帳號層、唯讀）與這台設備的名稱分開；對話與「我」頂端用帳號名；.m-pic 不是圓形', from: 'android.test.mjs:363', msg: '帳號名字來自 account_bootstrap 的 tenant.owner_name', lf: true },
-    { op: 'match', pat: /handle: AppHandle, stop: Option<bool>\) -> Result<\(\), String> \{/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:56', lf: true },
-    { op: 'match', pat: /if stop == Some\(true\) \{\s*stop_soon\(&app, handle\);\s*\} else \{\s*restart_now\(&app, handle\)\.await\?;/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:57', msg: '沒選就照舊重新啟動、收發信照常', lf: true },
+    { op: 'match', pat: /handle: AppHandle, close_partners: Option<bool>\) -> Result<\(\), String> \{\n    let closed = logout::before\(&app, &auth, &handle, close_partners == Some\(true\)\)\.await\?;/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:56', lf: true },
+    { op: 'match', pat: /logout::undo_if\(closed, &app, &handle, auth\.sign_out\(\)\)\?;[\s\S]*?restart_now\(&app, handle\)\.await\n\}/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:57', msg: '先關夥伴才登出，登出後一律重開到登入畫面', lf: true },
     { op: 'match', pat: /pub async fn setup_remote_request[\s\S]*?"node_setup_request"/, why: '接線守門：先確認才送出、送出只在「確認安裝」、離開頁面就停止輪詢、手機註冊了兩個指令、文字是人話', from: 'mobile-setup.test.mjs:180', lf: true },
     { op: 'match', pat: /pub async fn setup_remote_status[\s\S]*?"node_setup_status"/, why: '接線守門：先確認才送出、送出只在「確認安裝」、離開頁面就停止輪詢、手機註冊了兩個指令、文字是人話', from: 'mobile-setup.test.mjs:181', lf: true },
     { op: 'match', pat: /pub async fn signing_token_checked/, why: 'Rust 守門：手機也設清掉登入的記錄與事件；群組列表回 signed；簽章失敗有原因', from: 'relogin-bar.test.mjs:156', lf: true },
@@ -36,6 +37,7 @@ export default {
     { op: 'has', pat: 'agent-tools.catalog.json', why: 'Rust 端載入同一份 catalog.json', from: 'agent-tools.test.mjs:16' },
   ],
   'app/src-tauri/src/agent_tools/status.rs': [
+    { op: 'match', pat: /"codex" => codex_login\([^\n]*codex_needs_no_login\(force\)\)/, why: '#9174 Codex 說沒登入時要再問它需不需要登入，接自己供應商的才選得到' },
     { op: 'match', pat: /LATEST_TTL: Duration = Duration::from_secs\(6 \* 3600\)/, why: '#1548 後端：命令已登記、只在電腦端；最新版只連三個官方網址、有逾時；登入不讀憑證檔', from: 'tool-status.test.mjs:69', lf: true },
     { op: 'match', pat: /status_snapshot\(force, &TimedFetch, &CACHE\)/, why: '#1548 後端：命令已登記、只在電腦端；最新版只連三個官方網址、有逾時；登入不讀憑證檔', from: 'tool-status.test.mjs:70', msg: '真的環境走短逾時的連線', lf: true },
   ],
@@ -45,7 +47,7 @@ export default {
   'app/src-tauri/src/android/android.rs': [
     { op: 'match', pat: /pub async fn android_push_register[\s\S]*?push_register\(&token\)/, why: 'Rust：註冊要先有在線回報；手機指令清單有、電腦清單沒有；後台動作名一致', from: 'android-push.test.mjs:131', lf: true },
     { op: 'match', pat: /pub async fn android_push_unregister[\s\S]*?push_unregister\(\)/, why: 'Rust：註冊要先有在線回報；手機指令清單有、電腦清單沒有；後台動作名一致', from: 'android-push.test.mjs:132', lf: true },
-    { op: 'match', pat: /let dir = app\.data_dir\.join\("received"\);/, why: '外殼橋：匯出只收「收到的檔案」資料夾（白名單），和 Rust 存檔的位置一致', from: 'android.test.mjs:157', lf: true },
+    { op: 'match', pat: /let dir = crate::own_data::shared\(&app\.data_dir\)\.join\("received"\);/, why: '外殼橋：匯出只收「收到的檔案」資料夾（白名單），和 Rust 存檔的位置一致', from: 'android.test.mjs:157', lf: true },
     { op: 'match', pat: /signing_token\(&auth\)\.await[\s\S]*?launch_signed\(&body, token\.as_deref\(\)\)/, why: '手機開新夥伴：只走要本人簽章的指令；不用電腦版不簽章的 relay_launch；不在線／未開放／沒登入不送出', from: 'android.test.mjs:279', msg: 'android_launch 取本人憑證交給 launch_signed', lf: true },
     { op: 'match', pat: /signing_token\(&auth\)\.await[\s\S]*?launchers_signed\(ids\.as_deref\(\), token\.as_deref\(\)\)/, why: '手機開新夥伴：只走要本人簽章的指令；不用電腦版不簽章的 relay_launch；不在線／未開放／沒登入不送出', from: 'android.test.mjs:280', lf: true },
     { op: 'match', pat: /const NOT_SHOWN: &str = "畫面不在前景，這段沒有送出，請回到終端畫面再打";/, why: '手機看電腦終端：五個指令手機也有（#1378 起手機也能在下方輸入框打字）', from: 'android.test.mjs:559', lf: true },
@@ -59,11 +61,21 @@ export default {
     { op: 'match', pat: /api_signed_by_owner\(&app, &auth, "不能確認終端請求", "term_req_decide"/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:97', lf: true },
     { op: 'match', pat: /build_term_decide_body\(&id, &decision, choice_n, &hash\)\?/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:98', msg: '決定前先檢查欄位', lf: true },
   ],
+  'app/src-tauri/src/launch/auto_resume.rs': [
+    { op: 'match', pat: /fn launch\(&self, e: &KnownEntry\) -> Result<\(\), String> \{\s*if super::logout_list::stopped\(&self\.work_dir\) \{/, why: '#9045 登出時關了夥伴：登入前不領信、不接回；正在一位一位接回時按登出，後面的也不再開', from: 'logout-panel.test.mjs' },
+  ],
+  'app/src-tauri/src/lib.rs': [
+    { op: 'match', pat: /account::logout::at_startup\(is_shot, &work_dir, &term_data_dir, &auth_state\);[\s\S]*?setup::before_window\(&bridge_mgr, is_shot\)/, why: '#9045 登出時關了夥伴：登入前不領信、不接回；登入（或開起來就已登入）才照名單接回並收發信', from: 'logout-panel.test.mjs' },
+    { op: 'match', pat: /partners_closed: account::logout::partners_closed\(&app\)/, why: '#9045 登出時關了夥伴：登入前不領信、不接回；登入（或開起來就已登入）才照名單接回並收發信', from: 'logout-panel.test.mjs' },
+  ],
   'app/src-tauri/src/lib/relay_cmds.rs': [
     { op: 'match', pat: /build_perm_decide_body\(&id, choice_n, &hash\)\?/, why: '守門：權限框的兩支指令手機與電腦共用、簽章、欄位先檢查；舊表不動', from: 'perm-ask.test.mjs:94', lf: true },
     { op: 'match', pat: /api_signed_by_owner\(&app, &auth, "不能回答權限提示", "perm_req_list"/, why: '守門：權限框的兩支指令手機與電腦共用、簽章、欄位先檢查；舊表不動', from: 'perm-ask.test.mjs:95', lf: true },
     { op: 'match', pat: /api_signed_by_owner\(&app, &auth, "不能回答權限提示", "perm_req_decide"/, why: '守門：權限框的兩支指令手機與電腦共用、簽章、欄位先檢查；舊表不動', from: 'perm-ask.test.mjs:95', lf: true },
     { op: 'match', pat: /r\.signed_required\(action, body, token\.as_deref\(\), crate::err_code::signed_out\(doing\)\)/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:97', msg: '沒簽章憑證不打後台、有憑證才帶著它打', lf: true },
+  ],
+  'app/src-tauri/src/lib/setup.rs': [
+    { op: 'match', pat: /if launch::logout_list::stopped\(&dir\) \{\s*continue;\s*\}\s*let Some\(r\) = h\.state::<App>\(\)\.relay\.clone\(\) else \{ return \};\s*match r\.fallback_tick/, why: '#9045 登出時關了夥伴：登入前不領信、不接回；登入（或開起來就已登入）才照名單接回並收發信', from: 'logout-panel.test.mjs' },
   ],
   'app/src-tauri/src/android/android_keywrap.rs': [
     { op: 'match', pat: /AndroidKeyStore/, why: '手機設備金鑰：包裝金鑰在系統金鑰庫、備份規則整個排除、手機啟動時上傳公鑰、不碰 Kotlin 與權限', from: 'android.test.mjs:524', lf: true },
@@ -99,7 +111,7 @@ export default {
   'app/src-tauri/src/bridge/engines/acp_admin.rs': [
     { op: 'match', pat: /fn info\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
     { op: 'match', pat: /fn restart\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
-    { op: 'match', pat: /fn handover\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
+    { op: 'match', pat: /fn write_handoff\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
     { op: 'match', pat: /fn stop\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
     { op: 'match', pat: /fn set_model\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
     { op: 'match', pat: /fn remove\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
@@ -124,10 +136,6 @@ export default {
   ],
   'app/src-tauri/src/cli/room.rs': [
     { op: 'match', pat: /"confirm-request" \| "confirm-status"/, why: 'asn-cli：room 子命令認得 confirm-request／confirm-status，頂層說明有列；確認請求只在後台的人簽章動作之外走節點金鑰', from: 'groups-skill.test.mjs:31', lf: true },
-  ],
-  'app/src-tauri/src/cli/send.rs': [
-    { op: 'has', pat: '"--whoami"', why: '契約：send.rs 仍有 --whoami 進入點並呼叫 caller.rs 的 whoami（另見 #2372）', from: 'post-pending-whoami-contract.test.mjs:23' },
-    { op: 'match', pat: /if a\.whoami \{\s*whoami\(env, io\)/, why: '契約：send.rs 仍有 --whoami 進入點並呼叫 caller.rs 的 whoami（另見 #2372）', from: 'post-pending-whoami-contract.test.mjs:24' },
   ],
   'app/src-tauri/src/mailroom/cloud_invite.rs': [
     { op: 'match', pat: /pub async fn cloud_agent_approve\(/, why: '核准無畫面主機：前端指令有登錄、走登入憑證、畫面有入口、金鑰不經過這裡', from: 'cloud-invite.test.mjs:113', lf: true },

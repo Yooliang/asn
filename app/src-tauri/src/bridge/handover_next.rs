@@ -1,7 +1,4 @@
-//! 換班接到一半的紀錄（asn#3070）：開新視窗**之前**記下「這位夥伴的舊對話接到哪段新對話」。
-//! 接回名單（known-partners.json）只由收發橋掃名單時更新、整份從記憶體覆寫，橋沒掃到就重開機時還是舊對話，所以另存一個小檔。
-//! 「新視窗上工了沒」看新對話的紀錄檔在不在（Claude 收到第一句話才寫出），不讀內文、不看名字。
-//! 橋把新對話記進接回名單之後就刪；超過 7 天不認。
+use super::engines::pi_session;
 use crate::bridge::known::KnownEntry;
 use crate::partner::id::{PartnerId, SessionId};
 use serde::{Deserialize, Serialize};
@@ -54,10 +51,14 @@ pub(crate) fn note(dir: &Path, partner: &PartnerId, old: &str, new: &SessionId, 
     })
 }
 
-/// 接回名單已經記到新對話的：那一筆（和它前面接過來的幾筆）不用再留
-pub(crate) fn settle(dir: &Path, entries: &[KnownEntry]) -> Result<(), String> {
+pub(crate) fn settle(dir: &Path, entries: &[KnownEntry], now_id: impl Fn(&PartnerId) -> PartnerId) -> Result<(), String> {
     update(dir, |all| {
-        let before = all.len();
+        let before = all.clone();
+        for rec in all.iter_mut() {
+            if let Ok(id) = rec.partner_id.parse() {
+                rec.partner_id = now_id(&id).to_string();
+            }
+        }
         for e in entries {
             let Some(id) = e.id.as_ref().map(ToString::to_string) else { continue };
             let mut reached = e.facts.session.clone();
@@ -65,7 +66,7 @@ pub(crate) fn settle(dir: &Path, entries: &[KnownEntry]) -> Result<(), String> {
                 reached = all.remove(at).old;
             }
         }
-        all.len() != before
+        *all != before
     })
 }
 
@@ -74,21 +75,36 @@ fn written_at(projects: &crate::claude_dirs::Dirs, sid: &str) -> Option<SystemTi
     crate::launch::resume::transcript_files(projects, sid, None).filter_map(|p| p.metadata().ok()?.modified().ok()).max()
 }
 
-/// 新對話上工了沒：紀錄檔在，而且不比舊對話舊（之後又有人喚醒舊對話繼續做，就照舊對話）
-fn taken_over(projects: &crate::claude_dirs::Dirs, n: &Next) -> bool {
-    written_at(projects, &n.new).is_some_and(|new| written_at(projects, &n.old).is_none_or(|old| new >= old))
+fn taken_over(written: &dyn Fn(&str) -> Option<SystemTime>, n: &Next) -> bool {
+    written(&n.new).is_some_and(|new| written(&n.old).is_none_or(|old| new >= old))
 }
 
-/// 接回名單套上換班紀錄：還停在舊對話、而新對話已經上工的，換成新對話；沒上工的照舊
-pub(crate) fn apply(dir: &Path, projects: impl Into<crate::claude_dirs::Dirs>, mut entries: Vec<KnownEntry>, now: u64) -> Vec<KnownEntry> {
-    let projects: crate::claude_dirs::Dirs = projects.into();
+pub(crate) fn apply(dir: &Path, projects: impl Into<crate::claude_dirs::Dirs>, entries: Vec<KnownEntry>, now: u64) -> Vec<KnownEntry> {
+    apply_in(dir, &projects.into(), &pi_session::agent_dir(), entries, now)
+}
+
+fn apply_in(dir: &Path, projects: &crate::claude_dirs::Dirs, pi_dir: &Path, mut entries: Vec<KnownEntry>, now: u64) -> Vec<KnownEntry> {
+    follow(dir, "claude", &|sid| written_at(projects, sid), &mut entries, now);
+    follow(dir, "pi", &|sid| pi_session::written_at(pi_dir, sid), &mut entries, now);
+    entries
+}
+
+pub(crate) fn apply_codex(dir: &Path, home: &Path, mut entries: Vec<KnownEntry>, now: u64) -> Vec<KnownEntry> {
+    let written = |sid: &str| crate::bridge::engines::codex_state::rollout_of(home, sid)?.metadata().ok()?.modified().ok();
+    follow(dir, crate::bridge::engines::codex::ENGINE_ID, &written, &mut entries, now);
+    entries
+}
+
+fn follow(dir: &Path, engine: &str, written: &dyn Fn(&str) -> Option<SystemTime>, entries: &mut [KnownEntry], now: u64) {
     let all = load(dir, now);
-    for e in entries.iter_mut().filter(|e| e.engine == "claude") {
+    for e in entries.iter_mut().filter(|e| e.engine == engine) {
         let Some(id) = e.id.as_ref().map(ToString::to_string) else { continue };
         for _ in 0..all.len() {
-            let Some(rec) = all.iter().find(|rec| rec.partner_id == id && rec.old == e.facts.session && taken_over(&projects, rec)) else { break };
+            let Some(rec) = all.iter().find(|rec| rec.partner_id == id && rec.old == e.facts.session && taken_over(written, rec)) else { break };
             e.facts.session = rec.new.clone();
         }
     }
-    entries
 }
+
+#[cfg(test)]
+mod pi_1918_tests;

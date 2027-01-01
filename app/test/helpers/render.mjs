@@ -52,11 +52,11 @@ const uninstall = (e) => {
     if (d) Object.defineProperty(globalThis, k, d)
     else delete globalThis[k]
   }
-  e.win.document.body.innerHTML = ''   // window 本身留著給下一次掛載用（行程結束時一起消失）
+  e.win.document.body.innerHTML = ''
 }
 
-// 元件宣告的 emits（陣列或物件）→ 事件名清單
 const emitNames = (C) => (Array.isArray(C.emits) ? C.emits : C.emits && typeof C.emits === 'object' ? Object.keys(C.emits) : [])
+const afterMounted = () => { const from = performance.now(); while (performance.now() - from < 1) continue }
 const camel = (s) => s.replace(/-(\w)/g, (_, c) => c.toUpperCase())
 
 export function mountComponent(Component, props = {}, { globals = {}, slots, provide = [] } = {}) {
@@ -77,19 +77,17 @@ export function mountComponent(Component, props = {}, { globals = {}, slots, pro
 
   const find = (sel, root = container) => root.querySelector(sel)
   const findAll = (sel, root = container) => [...root.querySelectorAll(sel)]
-  // 依可見文字找元素（預設找按鈕）：文字用「包含」比對，去掉前後空白
   const findByText = (text, sel = 'button', root = container) => findAll(sel, root).find((el) => el.textContent.includes(text)) ?? null
-  // 觸發事件並等 Vue 更新完。init 裡的 checked／value 會先寫到元素上（模擬使用者改了它）再發事件；其餘欄位進事件本身。
   const trigger = async (el, type, init = {}) => {
     if (!el) throw new Error(`trigger(${type})：找不到元素`)
     const { checked, value, ...evInit } = init
     if (checked !== undefined) el.checked = checked
     if (value !== undefined) el.value = value
     const Ev = type === 'click' || /^(mouse|pointer|dbl)/.test(type) ? win.MouseEvent : /^key/.test(type) ? win.KeyboardEvent : win.Event
+    afterMounted()
     el.dispatchEvent(new Ev(type, { bubbles: true, cancelable: true, ...evInit }))
     await Vue.nextTick()
   }
-  // 某個 emit 事件收到的所有參數（每次一個陣列）；不給名稱＝全部 [名稱, ...參數]
   const emitted = (name) => (name === undefined ? events.map((e) => [...e]) : events.filter((e) => e[0] === name).map((e) => e.slice(1)))
   const unmount = () => {
     if (done) return

@@ -15,20 +15,21 @@ use crate::launch;
 use crate::launch::term::LiveTerms;
 use crate::partner::id::PartnerId;
 
-/// 這一位現在有沒有可以在對話裡回答的框。回和手機收到的同一份內容；沒有框、讀不到都回空（工具列那行提示照舊留著）
 #[tauri::command]
-pub(crate) async fn partner_ask_offer(terms: State<'_, Arc<LiveTerms>>, partner_id: PartnerId) -> Result<Option<Value>, String> {
-    // 畫面巡檢沒說這一位停在框上，就不去讀它的畫面
+pub(crate) async fn partner_ask_offer(app: State<'_, crate::App>, terms: State<'_, Arc<LiveTerms>>, partner_id: PartnerId, lang: Option<String>) -> Result<Option<Value>, String> {
     let waiting = launch::term::askable_partners().contains(&partner_id);
     if !waiting {
         return Ok(None);
     }
     let terms = terms.inner().clone();
-    launch::blocking_timeout(move || Ok(launch::term::partner_phone_offer(&terms, &partner_id).ok().map(|o| crate::perm_remote::offer_body(&o)))).await
+    let offer = launch::blocking_timeout(move || Ok(launch::term::partner_phone_offer(&terms, &partner_id).ok().filter(|o| !o.is_login_code()))).await?;
+    Ok(offer.map(|o| {
+        let mut body = crate::perm_remote::offer_body(&o);
+        launch::screen_reading::add_to(&app.data_dir, &o, lang.as_deref(), &mut body);
+        body
+    }))
 }
 
-/// 本人在對話裡按了框的某個選項。送之前全部重查（框還在、內容沒變、這個選項還在）。
-/// 回 true＝對話小字已經由後台記了（#3163），畫面不另寫本機那行
 #[tauri::command]
 pub(crate) async fn partner_ask_choose(app: State<'_, crate::App>, terms: State<'_, Arc<LiveTerms>>, partner_id: PartnerId, hash: String, n: u32) -> Result<bool, String> {
     let terms = terms.inner().clone();

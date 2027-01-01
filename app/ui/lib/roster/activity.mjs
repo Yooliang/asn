@@ -4,6 +4,7 @@
 import { lastTrafficAt } from './recent.mjs'
 import { AWAITING_STATUS } from '../partner/awaiting.mjs'
 import { waitsYou } from '../notice/ask-box.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 export const ACTIVE_WINDOW_MS = 8 * 60 * 60 * 1000
 export const LEAVE_GRACE_MS = 5 * 60 * 1000
@@ -31,7 +32,7 @@ export function nextActivity(prev, { status, lastAt }, now) {
   if (raw === 'offline') {
     if (!prev || prev.level === 'offline') return { level: 'offline', offSince: prev?.offSince ?? now }
     const offSince = Number.isFinite(prev.offSince) ? prev.offSince : now
-    return now - offSince >= OFFLINE_DEBOUNCE_MS ? { level: 'offline', offSince } : { level: prev.level, offSince }
+    return sinceMs(offSince, now) >= OFFLINE_DEBOUNCE_MS ? { level: 'offline', offSince } : { level: prev.level, offSince }
   }
   if (raw === 'idle' && prev?.level === 'active' && Number.isFinite(lastAt) && lastAt >= now - ACTIVE_WINDOW_MS - LEAVE_GRACE_MS) return { level: 'active', offSince: null }
   return { level: raw, offSince: null }

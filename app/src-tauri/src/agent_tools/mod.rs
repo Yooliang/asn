@@ -1,7 +1,5 @@
-//! 本機 AI CLI 偵測（PATH）、驗證式安裝與登入引導。不執行下載來的安裝腳本（#933），見 `install.rs`。
-//! 工具清單與 `shared/agent-tools.catalog.json` 共用，供 issue #23／#48 重用。
-//! 不讀取 OAuth 憑證或 auth.json。
-
+mod acp_login;
+pub use acp_login::{mcode_logged_in, mcode_login_told, muse_login_told};
 mod catalog;
 mod detect;
 
@@ -16,7 +14,9 @@ mod types;
 pub use status::{compare_versions, status_here, ToolsStatusSnapshot, VersionState};
 pub use types::{InstallResult, ToolDetectRow, ToolsDetectSnapshot};
 
-use catalog::{tool, InstallKind, tools};
+use catalog::{offered_tools, tool, InstallKind};
+#[cfg(test)]
+use catalog::tools;
 use detect::binary_on_path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -33,16 +33,19 @@ fn checked_at() -> String {
 
 fn row(def: &catalog::ToolDef) -> ToolDetectRow {
     let binary_found = binary_on_path(&def.binary);
-    // 只有寫好「驗過再執行」流程的工具、而且在 Windows 上，才算能由 ASN 安裝（#933：不執行下載來的腳本）
-    let install_available = def.install == InstallKind::Verified && cfg!(windows);
+    let install_available = match def.install {
+        InstallKind::Verified => cfg!(windows),
+        InstallKind::Npm => crate::agent_setup::npm_install::ready(&def.id),
+        InstallKind::Manual => false,
+    };
     let login_available = binary_found && !def.login_argv.is_empty();
     ToolDetectRow {
         id: def.id.clone(),
         label: def.label.clone(),
         binary_found,
         install_available,
+        update_available: install_available && binary_found && install::updatable_here(def),
         login_available,
-        // 這台不能由 ASN 安裝（例如非 Windows 上的 Claude）就不顯示「ASN 會下載、驗證後安裝」那段，改成請使用者到官網
         install_blurb: if install_available || def.install == InstallKind::Manual { def.install_blurb.clone() } else { install::manual_text(def) },
         login_blurb: def.login_blurb.clone(),
         version: String::new(),
@@ -70,6 +73,13 @@ fn installed_version(binary: &str) -> String {
         return String::new();
     }
     let Some(exe) = resolve_binary(binary) else { return String::new() };
+    let exe = match crate::agent_setup::agy_install::launchable(&exe) {
+        Ok(p) => p,
+        Err(e) => {
+            elog!("[偵測] {binary} 不問版本：{e}");
+            return String::new();
+        }
+    };
     match crate::agent_setup::proc::run_capture(&exe, &["--version"], VERSION_TIMEOUT) {
         Ok((0, out)) => parse_version(&out).unwrap_or_default(),
         _ => String::new(),
@@ -85,11 +95,10 @@ pub(crate) fn detect_row(d: &catalog::ToolDef) -> ToolDetectRow {
     r
 }
 
-/// 五家同時問版本（各自最多 5 秒），整份偵測不會被某一家拖太久
 pub fn detect_snapshot() -> ToolsDetectSnapshot {
-    let defs = tools();
+    let defs = offered_tools();
     let rows = std::thread::scope(|s| {
-        let jobs: Vec<_> = defs.iter().map(|d| (d, s.spawn(move || detect_row(d)))).collect();
+        let jobs: Vec<_> = defs.iter().map(|d| (*d, s.spawn(move || detect_row(d)))).collect();
         jobs.into_iter().map(|(d, h)| h.join().unwrap_or_else(|_| row(d))).collect()
     });
     ToolsDetectSnapshot { checked_at: checked_at(), tools: rows }
@@ -163,13 +172,13 @@ mod tests {
 
     #[test]
     fn 工具清單載入() {
-        assert_eq!(tools().len(), 5);
+        assert_eq!(tools().len(), 7);
     }
 
     #[test]
-    fn 能安裝的只有_windows_上的_claude() {
+    fn 能安裝的只有_windows_上的_claude_codex_agy_和核對得到_npm_簽章的() {
         for def in tools() {
-            let want = cfg!(windows) && def.id == "claude";
+            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str()) || ["pi", "mcode", "grok"].contains(&def.id.as_str()) && crate::agent_setup::npm_install::ready(&def.id);
             assert_eq!(row(def).install_available, want, "{}", def.id);
         }
     }
@@ -179,7 +188,7 @@ mod tests {
         for def in tools() {
             let r = row(def);
             if r.install_available {
-                assert!(r.install_blurb.contains("驗過數位簽章"), "{}：{}", def.id, r.install_blurb);
+                assert!(r.install_blurb.contains("驗過數位簽章") || r.install_blurb.contains("核對過 npm 的簽章"), "{}：{}", def.id, r.install_blurb);
             } else {
                 assert!(r.install_blurb.contains("官網"), "{}：{}", def.id, r.install_blurb);
                 assert!(!r.install_blurb.contains("將從"), "{}：{}", def.id, r.install_blurb);

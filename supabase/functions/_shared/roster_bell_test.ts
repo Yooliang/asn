@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { flushRosterBellLater, ROSTER_BELL_DUE_MAX_MS, ROSTER_BELL_MARGIN_MS, rosterBellDueMs, scheduleRosterBellFlush } from "./roster_bell.ts";
+import { askRosterRing, flushRosterBellLater, ringRosterOf, ROSTER_BELL_DUE_MAX_MS, ROSTER_BELL_MARGIN_MS, rosterBellDueMs, scheduleRosterBellFlush } from "./roster_bell.ts";
 
 const index = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url)).replace(/\r\n/g, "\n");
 const sql = Deno.readTextFileSync(new URL("../../migrations/20261219120000_roster_bell_merge.sql", import.meta.url)).replace(/\r\n/g, "\n");
@@ -104,9 +104,80 @@ Deno.test("待送秒數上限跟設定表秒數上限一致：設定改大，後
   assert(/least\(ceil\(extract\(epoch from v_gap\) \* 1000\)/.test(sql));
 });
 
-Deno.test("relay Edge Function：名單回報後先敲這次的門鈴，再把整份回應交給排補敲，用這台的編號、背景執行、門鈴種類照舊是 roster", () => {
-  const i = index.indexOf("rosterBellTopics(data)");
-  const k = index.indexOf("scheduleRosterBellFlush(");
-  assert(i > 0 && k > i);
-  assert(/const ringRoster = \(t: string\) => ring\(t, ROSTER_BELL\);\n\s*for \(const t of rosterBellTopics\(data\)\) await ringRoster\(t\);\n\s*scheduleRosterBellFlush\(\{[^\n]*ring: ringRoster,[^\n]*background: signal\.background \}, me\.id, data\);/.test(index));
+Deno.test("relay Edge Function：名單回報後把整份回應交給先敲後排補敲的出口，用這台的編號；門鈴種類照舊是 roster、補敲在背景", () => {
+  assert(/await ringRosterOf\(rosterBellDeps\(\), me\.id, data\);\n\s*sweepTick\(\);/.test(index));
+  assert(/const rosterBellDeps = \(\) => \(\{[^\n]*ring: \(t: string\) => ring\(t, ROSTER_BELL\),[^\n]*background: signal\.background \}\);/.test(index));
+});
+
+Deno.test("先敲後排：回應裡的門鈴馬上敲，帶待送秒數才在背景排補敲", async () => {
+  const f = fake([{ data: { bell_topics: ["late"] } }]);
+  const jobs: Promise<unknown>[] = [];
+  const deps = { ...f.deps, background: (p: Promise<unknown>) => { jobs.push(p); } };
+  await ringRosterOf(deps, "n1", { bell_topics: ["a", "b", "a"] });
+  assertEquals(f.rung, ["a", "b"]);
+  assertEquals(jobs.length, 0);
+  await ringRosterOf(deps, "n1", { bell_topics: [], bell_due_ms: 900 });
+  assertEquals(jobs.length, 1);
+  await jobs[0];
+  assertEquals(f.rung, ["a", "b", "late"]);
+});
+
+Deno.test("先敲後排：門鈴丟例外不往外丟（在背景跑），寫進 log", async () => {
+  const logged: unknown[][] = [];
+  const orig = console.error;
+  console.error = (...a: unknown[]) => { logged.push(a); };
+  try {
+    const f = fake([]);
+    await ringRosterOf({ ...f.deps, ring: () => Promise.reject(new Error("down")), background: () => {} }, "n9", { bell_topics: ["a"] });
+  } finally {
+    console.error = orig;
+  }
+  assertEquals(logged.map((l) => l[0]), ["roster bell ring error"]);
+});
+
+Deno.test("換頭像、改名的名單鈴：問資料庫要這台帳號的門鈴再敲；資料庫出錯、拒絕、丟例外都不敲、寫進 log、不往外丟", async () => {
+  const ok = fake([{ data: { bell_topics: ["t1", "t2"] } }]);
+  await askRosterRing({ ...ok.deps, background: () => {} }, "n3");
+  assertEquals(ok.calls, [["asn_relay_roster_ring", { p_node: "n3", p_structural: true }]]);
+  assertEquals(ok.rung, ["t1", "t2"]);
+  const logged: unknown[][] = [];
+  const orig = console.error;
+  console.error = (...a: unknown[]) => { logged.push(a); };
+  try {
+    for (const reply of [{ data: null, error: { message: "missing function" } }, { data: { error: "not_found" } }]) {
+      const f = fake([reply]);
+      await askRosterRing({ ...f.deps, background: () => {} }, "n4");
+      assertEquals(f.rung, []);
+    }
+    const thrown = fake([]);
+    await askRosterRing({ ...thrown.deps, rpc: () => Promise.reject(new Error("network")), background: () => {} }, "n5");
+    assertEquals(thrown.rung, []);
+  } finally {
+    console.error = orig;
+  }
+  assertEquals(logged.map((l) => l[0]), ["roster ring failed", "roster ring refused", "roster ring error"]);
+});
+
+const actionBody = (name: string) => {
+  const a = index.indexOf(`if (action === "${name}" && req.method === "POST")`);
+  assert(a > 0, name);
+  return index.slice(a, index.indexOf("\n  }\n", a));
+};
+
+Deno.test("relay Edge Function：設備頭像、夥伴頭像寫入成功才在背景敲這台帳號的名單鈴；寫入失敗的路徑先回，不敲", () => {
+  for (const name of ["set_avatar", "set_partner_avatar"]) {
+    const body = actionBody(name);
+    const k = body.indexOf("signal.background(askRosterRing(rosterBellDeps(), me.id))");
+    assert(k > 0, name);
+  }
+  const own = actionBody("set_avatar");
+  assert(own.indexOf("signal.background(askRosterRing(") > own.lastIndexOf("if (data?.error) return json(400"));
+  assert(/if \(r\.status === 200\) signal\.background\(askRosterRing\(rosterBellDeps\(\), me\.id\)\);/.test(actionBody("set_partner_avatar")));
+});
+
+Deno.test("relay Edge Function：在線回報（電腦與網頁）把資料庫回應交給先敲後排的出口；設備改名用送出改名的這台敲名單鈴（名單鈴不敲送出的那台，被改名的那台才收得到）", () => {
+  const app = index.slice(index.indexOf('if (action === "asn_presence" && req.method === "POST") {'));
+  assert(app.slice(0, app.indexOf("pollUpdate(")).includes("signal.background(ringRosterOf(rosterBellDeps(), me.id, data));"));
+  assert(index.includes("afterSet: (data) => signal.background(ringRosterOf(rosterBellDeps(), me.id, data))"));
+  assert(index.includes("afterRename: () => signal.background(askRosterRing(rosterBellDeps(), me.id))"));
 });

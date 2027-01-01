@@ -16,17 +16,9 @@
       "lib/partner/display-only.mjs",
       "lib/photo/photo.mjs"
     ],
-    "內建通道執行，沒有視窗": [
-      "lib/chat/actionbar.mjs",
-      "lib/launch/model-switch.mjs"
-    ],
     "只有你本人登入的設備能確認": [
       "lib/notice/secret-ask.mjs",
       "lib/term/term-ask.mjs"
-    ],
-    "同意並安裝": [
-      "lib/launch/pi-setup.mjs",
-      "lib/launch/tool-install.mjs"
     ],
     "大頭貼格式不對": [
       "lib/avatar/avatar.mjs",
@@ -68,10 +60,6 @@
     "找不到這個終端": [
       "lib/tasks/task-manager.mjs",
       "lib/term/term-panel.mjs"
-    ],
-    "找不到這個視窗": [
-      "lib/chat/actionbar.mjs",
-      "lib/launch/model-switch.mjs"
     ],
     "找不到這台設備（它不在你的帳號底下）": [
       "lib/account/auth-words.mjs",
@@ -200,10 +188,6 @@
       "lib/notice/secret-ask.mjs",
       "lib/term/term-ask.mjs"
     ],
-    "請從清單選一個模型": [
-      "lib/partner/partner-ops-ui.mjs",
-      "lib/partner/partner-ops.mjs"
-    ],
     "請選一個圖片檔。": [
       "lib/avatar/avatar-canvas.mjs",
       "lib/photo/photo-canvas.mjs"
@@ -281,5 +265,5 @@
     "[ASN]讀剪貼簿失敗": "log 前綴文字，不是使用者看得到的畫面文字",
     "[ASN]這台的指紋讀不到": "log 前綴文字，不是使用者看得到的畫面文字"
   },
-  "listHtmlCjkLines": 96
+  "listHtmlCjkLines": 94
 }

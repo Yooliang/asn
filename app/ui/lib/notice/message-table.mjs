@@ -30,6 +30,8 @@ export const ACK_ACTION = '知道了'
 const UPDATE_ACTION = '更新'
 const UPDATE_RETRY_ACTION = '重試'
 
+const PLAIN_TEXT = Object.freeze({ text: '白話' })
+
 const CAMERA_MISS = '打不開相機：請到手機的「設定 → 應用程式 → ASN → 權限」確認相機已允許；也可以改按「傳照片」從相簿選。'
 
 export const MESSAGES = Object.freeze([
@@ -269,7 +271,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.relogin, seconds: 0,
     text: '{text}', slots: { text: '白話' }, action: RELOGIN_BAR_ACTION,
-    when: '這台已有節點金鑰、收發信照常，但登入掉了（或選了暫時不登入）；按 × 就先不再提，登入之後又掉才會再出現；電腦與手機各自給「這台電腦」或「這支手機」的那一句',
+    when: '這台已有節點金鑰、收發信照常，但登入掉了；按 × 就先不再提，登入之後又掉才會再出現；電腦與手機各自給「這台電腦」或「這支手機」的那一句',
   }),
   Object.freeze({
     key: 'settings_unread',
@@ -290,7 +292,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.saveFail, seconds: 0,
     text: '{text}', slots: { text: '白話' }, action: SAVE_FAIL_ACTION, actionBusy: SAVE_FAIL_ACTION_BUSY,
-    when: '設定或對話存不進這台設備（硬碟滿了、資料夾不能寫），5 秒後再存一次還是不行；之後每 30 秒自己再存，存成就撤回',
+    when: '設定或對話存不進這台設備（硬碟滿了、資料夾不能寫、檔案被別的程式占用），5 秒後再存一次還是不行；之後每 30 秒自己再存，存成就撤回',
   }),
   Object.freeze({
     key: 'web_bell_down',
@@ -401,14 +403,21 @@ export const MESSAGES = Object.freeze([
     key: 'chat_note_ask',
     adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
     level: 'plain', priority: P.other, seconds: 0,
-    text: '{text}', slots: { text: '白話' },
+    text: '{text}', slots: PLAIN_TEXT,
     when: '後台寄來的詢問框結果（允許、永遠允許、拒絕），整句就是文字，不接夥伴名',
+  }),
+  Object.freeze({
+    key: 'model_missed',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '{text}', slots: PLAIN_TEXT,
+    when: '本機開背景夥伴時選的型號沒起來，重開 ASN 後改用別的型號，寫在那位夥伴的對話',
   }),
   Object.freeze({
     key: 'chat_note_unknown',
     adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
     level: 'plain', priority: P.other, seconds: 0,
-    text: '{text}', slots: { text: '白話' },
+    text: '{text}', slots: PLAIN_TEXT,
     when: '後台寄來、這一版還不認得代碼的小字，內文由後台生成',
   }),
   Object.freeze({
@@ -501,6 +510,13 @@ export const MESSAGES = Object.freeze([
     level: 'plain', priority: P.other, seconds: 4,
     title: '{peer}', text: '已經登入', slots: { peer: '夥伴名' },
     when: '夥伴登入完成',
+  }),
+  Object.freeze({
+    key: 'login_many',
+    adjustable: false, place: ['F'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 4,
+    title: '{peer}', text: '和另外 {n} 位夥伴已經登入', slots: { peer: '夥伴名', n: '白話' },
+    when: '超過三位夥伴同時登入（例如一台電腦剛開機），只跳一則、只響一聲',
   }),
   Object.freeze({
     key: 'context_near_full',

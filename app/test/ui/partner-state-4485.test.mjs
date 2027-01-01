@@ -40,6 +40,7 @@ test('#4485 畫面狀態逐一釘住：執行中・僅顯示與狀態不明不�
     online: 'idle', busy: 'busy', away: 'waiting_user', awaiting: 'waiting_user', offline: 'offline',
     running: 'unknown', unknown: 'unknown',
     stopped: 'held', 'login-required': 'held', quota: 'held', unavailable: 'held',
+    maybe_stuck: 'maybe_stuck',
   })
 })
 
@@ -92,6 +93,9 @@ test('#4485 各引擎來源只報得出自己有的訊號，報不出的回 unkn
   assert.equal(stateOf({ source: 'codex-app-server', status: 'limit' }), 'held')
   assert.equal(stateOf({ source: 'pi-registry', status: 'idle' }), 'idle')
   assert.equal(stateOf({ source: 'grok-screen', status: 'waiting' }), 'waiting_user')
+  assert.equal(stateOf({ source: 'codex-screen', status: 'waiting' }), 'waiting_user')
+  assert.equal(stateOf({ source: 'codex-screen', status: 'busy' }), 'unknown')
+  assert.equal(stateOf({ source: 'codex-screen', status: 'idle' }), 'unknown')
   assert.equal(stateOf({ source: 'claude-plugin', status: 'waiting' }), 'waiting_user')
 })
 
@@ -100,6 +104,8 @@ test('#4485 等使用者分得出引擎回報與讀畫面兩類', () => {
   const screen = partnerStateOf(report({ source: 'claude-screen', status: 'waiting' }), NOW)
   assert.deepEqual([engine.state, engine.via, engine.engine], ['waiting_user', 'engine', 'acp'])
   assert.deepEqual([screen.state, screen.via, screen.engine], ['waiting_user', 'screen', 'claude'])
+  const codexScreen = partnerStateOf(report({ source: 'codex-screen', status: 'waiting' }), NOW)
+  assert.deepEqual([codexScreen.state, codexScreen.via, codexScreen.engine], ['waiting_user', 'screen', 'codex'])
 })
 
 test('#4485 矩陣六個引擎都有登記的來源，來源的方式只分引擎回報與讀畫面', () => {
