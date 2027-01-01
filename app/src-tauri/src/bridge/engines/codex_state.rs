@@ -6,15 +6,21 @@ pub fn read_name_index(home: &Path) -> (HashMap<String, String>, HashMap<String,
     read_name_index_checked(home).unwrap_or_default()
 }
 
-/// 同 [`read_name_index`]，但讀不到要讓呼叫端知道：檔案不存在＝新機器的正常狀態（回空），其他讀取錯誤（權限、被鎖、不是文字檔）回 Err。
-/// 開新夥伴要靠它決定「接舊對話還是開新的」，讀不到時不能當成沒有（#2485）
+fn index_text(home: &Path) -> std::io::Result<String> {
+    match std::fs::read_to_string(home.join("session_index.jsonl")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        read => read,
+    }
+}
+
 pub fn read_name_index_checked(home: &Path) -> std::io::Result<(HashMap<String, String>, HashMap<String, Vec<String>>)> {
-    let text = match std::fs::read_to_string(home.join("session_index.jsonl")) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e),
-    };
-    Ok(index_from_text(&text))
+    index_text(home).map(|text| index_from_text(&text))
+}
+
+pub(super) fn every_label_of(home: &Path, id: &str) -> Vec<String> {
+    let text = index_text(home).unwrap_or_default();
+    let rows = text.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).filter(|j| j["id"] == id);
+    rows.map(|j| j["thread_name"].as_str().unwrap_or_default().trim().to_string()).collect()
 }
 
 fn index_from_text(text: &str) -> (HashMap<String, String>, HashMap<String, Vec<String>>) {
@@ -54,9 +60,13 @@ fn held(path: &Path) -> bool {
 #[cfg(not(windows))]
 fn held(path: &Path) -> bool {
     match std::fs::OpenOptions::new().read(true).write(true).open(path) {
-        Ok(f) => f.try_lock().is_err(),
+        Ok(f) => taken(&f),
         Err(e) => e.kind() != std::io::ErrorKind::NotFound,
     }
+}
+#[cfg(not(windows))]
+fn taken(f: &std::fs::File) -> bool {
+    f.try_lock().is_err() || f.unlock().is_err()
 }
 
 pub fn held_since_ms(home: &Path, id: &str, exists_only: bool) -> Option<u64> {
@@ -105,6 +115,52 @@ pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Optio
         let limit = info.get("model_context_window")?.as_u64().filter(|n| *n > 0)?;
         Some((crate::bridge::roster::usage_pct(used, limit)?, used, limit))
     })
+}
+
+pub(crate) fn born_ms(id: &str) -> Option<u64> {
+    let hex: String = id.chars().filter(|c| *c != '-').collect();
+    (hex.len() == 32 && hex.is_ascii() && &hex[12..13] == "7").then(|| u64::from_str_radix(&hex[..12], 16).ok()).flatten()
+}
+
+const DAY_MS: u64 = 86_400_000;
+
+pub fn rollout_of(home: &Path, id: &str) -> Option<std::path::PathBuf> {
+    let born = born_ms(id)?;
+    let end = format!("-{id}.jsonl");
+    [born, born.saturating_sub(DAY_MS), born + DAY_MS].into_iter().find_map(|at| {
+        let day = crate::quota_core::iso_secs(at as i64);
+        let dir = home.join("sessions").join(&day[..4]).join(&day[5..7]).join(&day[8..10]);
+        std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| p.file_name().is_some_and(|f| f.to_string_lossy().ends_with(&end)))
+    })
+}
+
+pub fn first_row(rollout: &Path) -> Option<serde_json::Value> {
+    let mut line = String::new();
+    BufReader::new(std::fs::File::open(rollout).ok()?).read_line(&mut line).ok()?;
+    serde_json::from_str(&line).ok()
+}
+
+pub(crate) fn is_no_rollout(message: &str) -> bool {
+    message.contains("missing source rollout") || message.contains("no rollout found")
+}
+
+pub(crate) const NOT_LOADED: &str = "thread not loaded";
+
+pub(crate) fn never_spoken(message: &str) -> bool {
+    is_no_rollout(message) || message.contains(NOT_LOADED)
+}
+
+pub fn turn_going(rollout: &Path) -> bool {
+    let last = scan_tail(rollout, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES, "\"type\":\"event_msg\"", |j| match j.pointer("/payload/type")?.as_str()? {
+        "task_started" => Some(true),
+        "task_complete" | "turn_aborted" => Some(false),
+        _ => None,
+    });
+    last == Some(true)
+}
+
+pub fn last_count<T>(rollout: &Path, pick: impl Fn(&serde_json::Value) -> Option<T>) -> Option<T> {
+    scan_tail(rollout, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES, "\"type\":\"token_count\"", pick)
 }
 
 pub const ROLLOUT_CHUNK: usize = 1 << 18;
@@ -228,6 +284,25 @@ fn scan_tail<T>(rollout: &Path, chunk: usize, max_bytes: u64, needle: &str, pars
     None
 }
 
+pub const ALLOW_FULL_ACCESS: &str = "ASN_CODEX_ALLOW_FULL_ACCESS";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoOutsideWords {
+    Unread,
+    FullAccess,
+}
+
+pub fn takes_outside_words(rollout: Option<&Path>, allow_full: bool) -> Result<(), NoOutsideWords> {
+    if allow_full {
+        return Ok(());
+    }
+    match rollout.and_then(|p| read_policy(p, 1 << 20, 64 << 20)) {
+        None => Err(NoOutsideWords::Unread),
+        Some(p) if is_full_access(&p) => Err(NoOutsideWords::FullAccess),
+        Some(_) => Ok(()),
+    }
+}
+
 pub fn is_full_access(p: &Policy) -> bool {
     matches!(p.sandbox.as_str(), "danger-full-access" | "external-sandbox" | "externalSandbox" | "dangerFullAccess")
 }
@@ -292,9 +367,24 @@ mod tests {
         owner.lock().unwrap();
         assert_eq!(locked_thread_ids(d.path(), false).len(), 1, "有人鎖著");
         assert!(held_since_ms(d.path(), A, false).is_some_and(|t| t > 0));
-        drop(owner);
+        owner.unlock().unwrap();
         assert!(locked_thread_ids(d.path(), false).is_empty(), "查的時候沒有把鎖留在自己手上，放掉就不算開著");
         assert_eq!(held_since_ms(d.path(), B, false), None, "沒有這個檔");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn 查完就放開鎖_檔案還被剛開的程式帶著也不會誤判成開著() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join(format!("{A}.lock"));
+        std::fs::write(&p, "").unwrap();
+        let asked = std::fs::OpenOptions::new().read(true).write(true).open(&p).unwrap();
+        let carried = asked.try_clone().unwrap();
+        assert!(!taken(&asked));
+        drop(asked);
+        assert!(!held(&p), "剛才查的那一次沒有把鎖留下來");
+        carried.lock().unwrap();
+        assert!(held(&p), "真的有人鎖著照樣認得");
     }
 
     #[cfg(windows)]

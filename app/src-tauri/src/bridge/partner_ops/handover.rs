@@ -4,6 +4,10 @@ use std::cell::RefCell;
 
 const LANG: &str = "zh-Hant";
 
+pub(super) fn wrote_none(why: &str) -> OpResult {
+    OpResult { result: Some(json!({ "next": NEW_CHAT })), ..failed(i18n::text(LANG, "handoff.retry_or_new", &[("why", why.trim_end_matches('。'))])) }
+}
+
 pub(super) trait HandoverSide {
     fn shown(&self) -> DisplayName;
     fn ready(&self) -> Result<(), String>;
@@ -15,10 +19,10 @@ pub(super) trait HandoverSide {
     fn hold_mail(&self, _hold: bool) {}
 }
 
-struct HeldMail<'a>(&'a dyn HandoverSide);
+pub(super) struct HeldMail<'a>(&'a dyn HandoverSide);
 
 impl<'a> HeldMail<'a> {
-    fn start(side: &'a dyn HandoverSide) -> HeldMail<'a> {
+    pub(super) fn start(side: &'a dyn HandoverSide) -> HeldMail<'a> {
         side.hold_mail(true);
         HeldMail(side)
     }
@@ -49,6 +53,30 @@ fn add_to_result(r: &mut OpResult, extra: Value) {
 }
 
 impl PartnerOps {
+    pub(super) fn ask_in_window(&self, op: &Op, t: &switch::Target, path: &Path, tell: impl FnOnce(&str) -> Result<(), String>, gave_up: &dyn Fn() -> Option<String>) -> Result<Option<String>, OpResult> {
+        let label = clean(&t.name, PARTNER_NAME_MAX);
+        if let Err(e) = tell(&ask_handoff_text(op.ask.who, op.ask.ctx_pct, op.ask.compactions, path)) {
+            self.log.line(&format!("partner_op handover: cannot ask {label} to write handoff: {}", clean(&e, 120)));
+            return Err(failed(handoff_wait::fail_text(&i18n::text(LANG, "handoff.not_asked", &[]))));
+        }
+        match self.wait_for_handoff(op, t, path, gave_up) {
+            handoff_wait::HandoffWait::Written => Ok(None),
+            handoff_wait::HandoffWait::WindowGone => Err(failed(i18n::text(LANG, "handoff.window_gone", &[("next", handoff_wait::FAIL_NEXT_GONE)]))),
+            handoff_wait::HandoffWait::Abandoned => {
+                self.log.line(&format!("partner_op handover: {label} was compacted again while the handoff was being written, round abandoned, old window left open (path {})", path.display()));
+                Err(abandoned(handoff_wait::abandon_text(op.ask.who == Notifier::System)))
+            }
+            handoff_wait::HandoffWait::GaveUp(why) => {
+                self.log.line(&format!("partner_op handover: {label} failed on the handoff request, old window left open"));
+                Err(failed(handoff_wait::fail_text(why.trim_end_matches('。'))))
+            }
+            handoff_wait::HandoffWait::TimedOut => {
+                self.log.line(&format!("partner_op handover: {label} did not finish the handoff in time, old window left open (path {})", path.display()));
+                Err(failed(handoff_wait::fail_text(&i18n::text(LANG, "handoff.not_done_in_time", &[]))))
+            }
+        }
+    }
+
     pub(super) fn handover(&self, op: &Op, t: switch::Target) -> OpResult {
         self.handover_with(op, &ClaudeSide { ops: self, op, seen: RefCell::new(t) })
     }
@@ -133,24 +161,8 @@ impl HandoverSide for ClaudeSide<'_> {
     }
 
     fn ask(&self, path: &Path) -> Result<Option<String>, OpResult> {
-        let (ops, op, t) = (self.ops, self.op, self.seen.borrow());
-        let label = clean(&t.name, PARTNER_NAME_MAX);
-        if let Err(e) = ops.env.tell(&t.name, &ask_handoff_text(op.ask.who, op.ask.ctx_pct, op.ask.compactions, path)) {
-            ops.log.line(&format!("partner_op handover: cannot ask {label} to write handoff: {}", clean(&e, 120)));
-            return Err(failed(handoff_wait::fail_text(&i18n::text(LANG, "handoff.not_asked", &[]))));
-        }
-        match ops.wait_for_handoff(op, &t, path) {
-            handoff_wait::HandoffWait::Written => Ok(None),
-            handoff_wait::HandoffWait::WindowGone => Err(failed(i18n::text(LANG, "handoff.window_gone", &[("next", handoff_wait::FAIL_NEXT_GONE)]))),
-            handoff_wait::HandoffWait::Abandoned => {
-                ops.log.line(&format!("partner_op handover: {label} was compacted again while the handoff was being written, round abandoned, old window left open (path {})", path.display()));
-                Err(abandoned(handoff_wait::abandon_text(op.ask.who == Notifier::System)))
-            }
-            handoff_wait::HandoffWait::TimedOut => {
-                ops.log.line(&format!("partner_op handover: {label} did not finish the handoff in time, old window left open (path {})", path.display()));
-                Err(failed(handoff_wait::fail_text(&i18n::text(LANG, "handoff.not_done_in_time", &[]))))
-            }
-        }
+        let t = self.seen.borrow();
+        self.ops.ask_in_window(self.op, &t, path, |text| self.ops.env.tell(&t.name, text), &|| None)
     }
 
     fn unchanged(&self) -> Result<(), String> {

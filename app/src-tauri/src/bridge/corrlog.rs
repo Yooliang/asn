@@ -1,10 +1,3 @@
-//! 往來記錄（issue #107）：橋每轉交一封信、每收到視窗的一則回覆，就追加到
-//! `%USERPROFILE%\.asn\handoff\<檔名>.md`，同名的新 session 接手時可以先讀。檔案只在本機。
-//! - 檔名（#153、#2479）：一律 `<夥伴代號>.md`，視窗改名、換 session 都續寫同一份。以前用視窗名當檔名的舊檔留在原地，不併、不刪。
-//! - 每筆記錄以「▌」開頭的標頭行起頭；內文裡以「▌」開頭的行會被縮排一格，所以數筆數不會被內文騙。
-//! - 單筆內文超過 4 KB 截斷並加「（以下省略）」。
-//! - 檔案超過 1 MB 或 200 筆：舊的搬到 `archive/<視窗名>-<yyyymmdd-HHMMSS>.md`，活檔只留最近的（最多 200 筆、不超過 1 MB）。
-//! - 寫檔用 write_atomic；行程內用一把互斥鎖串起來（一台電腦只有一個橋）。
 use crate::partner::id::PartnerId;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -35,10 +28,6 @@ fn split_header(text: &str) -> (Option<&str>, &str) {
         Some(i) => (Some(text[..i].trim_end_matches('\r')), &text[i + 1..]),
         None => (Some(text.trim_end_matches('\r')), ""),
     }
-}
-
-pub fn default_dir() -> PathBuf {
-    crate::home::system_item(&crate::identity::home_dir(), "handoff")
 }
 
 pub fn safe_name(name: &str) -> String {
@@ -256,11 +245,14 @@ impl CorrLog {
     }
 
     pub fn append(&self, partner: &PartnerId, shown: &str, e: &Entry) -> Result<(), String> {
+        self.append_to(|| partner.clone(), shown, e)
+    }
+
+    pub fn append_to(&self, who: impl FnOnce() -> PartnerId, shown: &str, e: &Entry) -> Result<(), String> {
         let _g = files_lock();
-        let id = partner.to_string();
+        let id = who().to_string();
         let file = pid_file_of(&self.dir, &id);
         let existing = read_existing(&file)?;
-        // 檔頭行先拆開：輪替只認記錄，不能把檔頭當雜訊丟掉
         let (_, rest) = split_header(&existing);
         let mut text = rest.trim_start_matches(['\r', '\n']).to_string();
         if !text.is_empty() && !text.ends_with('\n') {
@@ -279,20 +271,36 @@ impl CorrLog {
         }
         let _g = files_lock();
         let (old_id, new_id) = (from.to_string(), to.to_string());
-        let old_file = pid_file_of(&self.dir, &old_id);
-        let old = read_existing(&old_file)?;
-        if old.is_empty() {
-            return Ok(false);
+        let (old_file, new_file) = (pid_file_of(&self.dir, &old_id), pid_file_of(&self.dir, &new_id));
+        let taken = old_file.with_extension("md.moving");
+        let mut moved = false;
+        loop {
+            let new = read_existing(&new_file)?;
+            let mut old = read_existing(&taken)?;
+            if old.is_empty() {
+                old = read_existing(&old_file)?;
+                if old.is_empty() {
+                    return Ok(moved);
+                }
+                std::fs::rename(&old_file, &taken).map_err(|e| format!("old correspondence log {} is in use: {e}", old_file.display()))?;
+            }
+            let in_new = split_entries(split_header(&new).1);
+            let not_yet = split_entries(split_header(&old).1).into_iter().filter(|e| !in_new.contains(e));
+            let mut entries: Vec<String> = not_yet.chain(in_new.iter().copied()).map(|e| if e.ends_with('\n') { e.to_string() } else { format!("{e}\n") }).collect();
+            entries.sort_by(|a, b| entry_stamp(a).cmp(entry_stamp(b)));
+            let all = entries.concat();
+            let save = |body: &str| {
+                let text = format!("{}\n\n{body}", header_line(&new_id, shown));
+                crate::settings::atomic::write(&new_file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("correspondence log {} not saved: {e}", new_file.display()))
+            };
+            save(&all)?;
+            std::fs::remove_file(&taken).or_else(|_| std::fs::write(&taken, "")).map_err(|e| format!("old correspondence log {} not removed: {e}", taken.display()))?;
+            moved = true;
+            let live = self.rotate(&new_id, all.clone(), now_ms)?;
+            if live != all {
+                save(&live)?;
+            }
         }
-        let new_file = pid_file_of(&self.dir, &new_id);
-        let new = read_existing(&new_file)?;
-        let mut entries: Vec<String> = [&old, &new].into_iter().flat_map(|t| split_entries(split_header(t).1)).map(|e| if e.ends_with('\n') { e.to_string() } else { format!("{e}\n") }).collect();
-        entries.sort_by(|a, b| entry_stamp(a).cmp(entry_stamp(b)));
-        let text = self.rotate(&new_id, entries.concat(), now_ms)?;
-        let text = format!("{}\n\n{text}", header_line(&new_id, shown));
-        crate::settings::atomic::write(&new_file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("correspondence log {} not saved: {e}", new_file.display()))?;
-        std::fs::remove_file(&old_file).map_err(|e| format!("old correspondence log {} not removed: {e}", old_file.display()))?;
-        Ok(true)
     }
 
     fn rotate(&self, stem: &str, text: String, now_ms: u64) -> Result<String, String> {

@@ -22,21 +22,23 @@ test('#1548 ⑤ 旗標預設關：每一家都沒有鈕（整個不渲染，不�
   }
 })
 
-test('#6619 入口關著、還沒裝：Codex、Gemini 照舊請人到官網安裝；打開哪一家，哪一家才寫會下載安裝', () => {
+test('#6619、#6593 入口關著、還沒裝：Claude、Codex、Gemini 都請人到官網安裝；打開哪一家，哪一家才寫會下載安裝', () => {
   const catalog = JSON.parse(rd('../shared/agent-tools.catalog.json')).tools
   const shown = (vendor, install_available) => {
     const item = MODEL_CATALOG.find(m => m.id === vendor), row = catalog.find(x => x.id === (item.toolId ?? item.id))
     return notInstalledText(modelUiRow(item, { ...row, binary_found: false, install_available }).installHint, false)
   }
-  const manual = { codex: /^ASN 還不能替你安裝 Codex，請到 OpenAI 官網照說明安裝/, gemini: /^ASN 還不能替你安裝 agy，請到 Google Antigravity 官網照說明安裝/, pi: /^ASN 還不能替你安裝 pi，請照 pi 官網說明安裝/, minimax: /^ASN 還不能替你安裝 MiniMax Code，請到 MiniMax 官網照說明安裝/ }
+  const manual = { claude: /^ASN 還不能替你安裝 Claude Code，請到 Anthropic 官網照說明安裝/, codex: /^ASN 還不能替你安裝 Codex，請到 OpenAI 官網照說明安裝/, gemini: /^ASN 還不能替你安裝 agy，請到 Google Antigravity 官網照說明安裝/, pi: /^ASN 還不能替你安裝 pi，請照 pi 官網說明安裝/, minimax: /^ASN 還不能替你安裝 MiniMax Code，請到 MiniMax 官網照說明安裝/ }
   for (const windows of [true, false]) for (const [vendor, want] of Object.entries(manual)) assert.match(shown(vendor, windows), want, `${vendor} ${windows}`)
-  assert.match(shown('claude', true), /^將從 Anthropic 官方網站下載/)
   assert.equal(modelUiRow(MODEL_CATALOG.find(m => m.id === 'codex'), undefined).installHint, '', '還沒查到之前不先下結論')
   globalThis.__smokeLaunchInstallBtn = ['codex', 'pi']
   try {
     assert.match(shown('codex', true), /^將從 OpenAI 官方網站下載/)
     assert.match(shown('pi', true), /^將從 npm 官方網站下載 pi，核對過 npm 的簽章才安裝/)
     assert.match(shown('gemini', true), manual.gemini)
+    assert.match(shown('claude', true), manual.claude)
+    globalThis.__smokeLaunchInstallBtn = ['claude']
+    assert.match(shown('claude', true), /^將從 Anthropic 官方網站下載/)
   } finally { delete globalThis.__smokeLaunchInstallBtn }
 })
 

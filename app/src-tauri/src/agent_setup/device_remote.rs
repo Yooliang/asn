@@ -158,9 +158,9 @@ mod tests {
     fn 手機共用的主機清單_和電腦端的完全相同() {
         assert_eq!(crate::device_relay::CODEX_LOGIN_HOSTS, super::super::device_login::CODEX_HOSTS);
         assert_eq!(crate::device_relay::GROK_LOGIN_HOSTS, super::super::device_login::GROK_HOSTS);
+        assert_eq!(crate::device_relay::MINIMAX_LOGIN_HOSTS, super::super::device_login::MINIMAX_HOSTS);
     }
 
-    /// 放回重試時的 404 不能誤殺正在授權的登入：只有第一次就 404 才停
     #[test]
     fn 守門_重試才遇到_404_當成已送達() {
         let lib = crate::settings::src_scan::module_source("lib.rs");
@@ -174,6 +174,23 @@ mod tests {
         for (kind, says) in [("grok", "Grok CLI"), ("minimax", "MiniMax Code"), ("claude", "不支援的登入種類")] {
             assert!(engine_in(home.path(), kind).map(|_| ()).unwrap_err().contains(says), "{kind}");
         }
+    }
+
+    #[test]
+    fn _9226_登入前核對過才給_minimax_的執行檔_沒裝過或換過都不給() {
+        let dir = tempfile::tempdir().unwrap();
+        let (home, code, exe) = (dir.path().join("setup"), dir.path().join("code"), dir.path().join("mcode"));
+        std::fs::create_dir_all(code.join("node_modules")).unwrap();
+        for file in [&exe, &code.join("cli.js"), &code.join("node_modules").join("x.js")] {
+            std::fs::write(file, "原本的").unwrap();
+        }
+        let given = || engine_in(&home, "minimax").map(|eng| eng.exe());
+        let refused = Err(crate::i18n::text("zh-Hant", "npm.not_kept", &[("app", "MiniMax Code")]));
+        assert_eq!(given(), refused, "沒有安裝記錄");
+        crate::agent_setup::kept::keep(&home, "mcode", &exe, Some(&code)).unwrap();
+        assert_eq!(given(), Ok(exe.clone()));
+        std::fs::write(code.join("node_modules").join("x.js"), "換過").unwrap();
+        assert_eq!(given(), refused, "裝好後換過");
     }
 
     #[test]

@@ -3,9 +3,19 @@ import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 
 const ACTION_TEXT = { open: GUIDE_TEXT.open, login: GUIDE_TEXT.login, install: GUIDE_TEXT.install }
 
+export const AsnGuideSite = {
+  name: 'AsnGuideSite',
+  components: { AsnNote },
+  props: { site: { type: Object, required: true } },
+  emits: ['go'],
+  setup: () => ({ T: GUIDE_TEXT }),
+  template: `<asn-note>{{ site.before }}<a class="ng-link" href="#" role="link" @click.prevent="$emit('go', site)">{{ site.name }}</a>{{ site.after }}</asn-note>
+    <asn-note class="ng-edge" v-if="site.edge">{{ T.edgeKeep }}</asn-note>`,
+}
+
 export const NewGuideCard = {
   name: 'NewGuideCard',
-  components: { AsnButton, AsnNote, AsnStatus },
+  components: { AsnButton, AsnGuideSite, AsnNote, AsnStatus },
   props: { rows: { type: Array, required: true }, hint: { type: Object, default: null }, rechecking: { type: Boolean, default: false }, canRecheck: { type: Boolean, default: false } },
   emits: ['act', 'site', 'hide', 'recheck'],
   setup(props) {
@@ -26,8 +36,7 @@ export const NewGuideCard = {
           <asn-button class="ng-btn" v-else-if="r.action" :data-act="r.action" @click="$emit('act', r)">{{ actionText(r) }}</asn-button>
         </span>
         <asn-note v-if="r.note">{{ r.note }}</asn-note>
-        <asn-note v-if="r.site">{{ r.site.before }}<a class="ng-link" href="#" role="link" @click.prevent="$emit('site', r.site)">{{ r.site.name }}</a>{{ r.site.after }}</asn-note>
-        <asn-note class="ng-edge" v-if="r.site?.edge">{{ T.edgeKeep }}</asn-note>
+        <asn-guide-site v-if="r.site" :site="r.site" @go="$emit('site', $event)"></asn-guide-site>
         <asn-status :kind="hint.kind || 'warn'" v-if="hint && hint.key === r.key && hint.text" role="alert" :text="hint.text"></asn-status>
       </li>
     </ul>

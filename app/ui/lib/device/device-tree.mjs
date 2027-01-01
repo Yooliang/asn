@@ -4,20 +4,22 @@ import { partnerEngine } from '../partner/partner-ops.mjs'
 import { onTaskAwayText } from '../partner/partner-status.mjs'
 import { DEVICE_DETAIL_TEXT, deviceFriends, isDeviceHidden, isDeviceOnline, isDeviceRemoved } from './device-order.mjs'
 import { MODEL_CATALOG, isTermProfile } from '../launch/model-catalog.mjs'
+import { ownProgramOf } from '../launch/remote-launch-models.mjs'
 import { engineKey, engineRank } from '../roster/tabs.mjs'
-import { MUSE_CODE_ENGINE } from '../partner/partner-vendor.mjs'
+import { MUSE_CODE_ENGINE, SERVICE_ENGINE } from '../partner/partner-vendor.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
 import { accountLine, loginIncomplete, loginFailed, usableAtText } from '../account/claude-accounts.mjs'
 import { deviceIdentity } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
 import { deviceAsn, isCloudAgentDevice } from './presence.mjs'
 import { ROSTER_TEXT, nodeLabelOf, rosterAccountsOn, rosterLookup, rosterOk, rosterQuota, rosterUseOn, selfClaudeQuota } from '../account/account-roster.mjs'
+import { canSwitchVendor } from '../account/switch-vendors.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, UNSORTED_TEXT, deviceReportStatus, deviceStateLine, engineEvidence, installAction, isCloudNode, loginAction, localReloginAction, authorizeAction, rememberCloud, reportFreshness, reportNote, vendorState } from './device-state.mjs'
 
 export const NOT_REPORTED = '未回報'
 const VENDOR_OF = { gpt: 'codex', [MUSE_CODE_ENGINE]: 'muse' }
-const SKIP = new Set(['asn', 'other', ''])
+const SKIP = new Set(['asn', 'other', '', SERVICE_ENGINE])
 export const VENDOR_LABEL = { claude: 'Claude', codex: 'OpenAI（Codex）', gemini: 'Gemini', grok: 'Grok', pi: 'Pi', acp: '背景夥伴', deepseek: 'DeepSeek', minimax: 'MiniMax', aegis: 'Aegis' }
 const vendorLabel = k => VENDOR_LABEL[k] ?? k.charAt(0).toUpperCase() + k.slice(1)
 const PI_VIA_LABEL = { claude: 'Claude', gpt: 'OpenAI', gemini: 'Gemini', grok: 'Grok', deepseek: 'DeepSeek', minimax: 'MiniMax' }
@@ -31,22 +33,25 @@ export function piBackends(friends) {
   return keys
 }
 const vendorKey = e => { const k = String(e ?? '').trim().toLowerCase(); return VENDOR_OF[k] ?? k }
-// 一台的啟動器 profiles：電腦版放 { profiles }，手機版放整筆電腦設定 { launcher: { profiles } }；沒開放（沒有）回 null
 export const profilesOf = l => (Array.isArray(l?.profiles) ? l.profiles : Array.isArray(l?.launcher?.profiles) ? l.launcher.profiles : null)
-// 算「這台有哪些 AI／裝了哪些」用的 profiles：去掉 asn終端（mode: 'term'，gemini-term／grok-term）。那兩個是遠端開進 asn終端用的虛擬項目，
-// 用的是 Gemini／Grok 本身的登入，不是另外的 CLI，不能在登入狀態列成「Gemini-term 已安裝未登入」
 export const vendorProfilesOf = l => (profilesOf(l) ?? []).filter(p => !isTermProfile(p))
 
-// 一個廠商底下的帳號 → 顯示用的字
-function accountView(rows, { loggedOut = false } = {}) {
+function accountView(rows, { loggedOut = false, noLogin = false } = {}) {
   const cur = rows.find(a => a.current)
   const others = rows.filter(a => a !== cur)
+  if (!rows.length && noLogin) return { text: STATE_TEXT[STATE.NOT_NEEDED], reported: true, extra: '' }
   if (!rows.length) return { text: loggedOut ? '目前沒有登入' : NOT_REPORTED, reported: loggedOut, extra: '' }
   if (!cur) return { text: '尚未選用帳號', reported: true, extra: `${rows.length} 個帳號：${rows.map(accountLine).join('、')}` }
   return { text: accountLine(cur), reported: true, extra: others.length ? `另有 ${others.length} 個帳號：${others.map(accountLine).join('、')}` : '' }
 }
 
-export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, roster = null, claudeState = null, selfIsPhone = false, selfIsWeb = false, now = Date.now(), cloudNodes = [], nodeNames = null, realNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
+function codexAccounts(text, saved) {
+  const cur = saved.find(a => a.current === true)
+  const now = cur ? { email: cur.email, plan: cur.plan, current: true } : { email: text, plan: '', current: true }
+  return [now, ...saved.filter(a => a !== cur).map(a => ({ email: a.email, plan: a.plan, current: false }))]
+}
+
+export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, codexSaved = [], roster = null, claudeState = null, selfIsPhone = false, selfIsWeb = false, now = Date.now(), cloudNodes = [], nodeNames = null, realNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
   const friends = deviceFriends(allFriends)
   const rows = launchDeviceRows(friends, { selfNode, nodeNames, nodeOrder, deviceOrder, withMembers: true, cloudOnline }).filter(d => !isWebNode(d.key, nodeKinds) && !(selfIsWeb && d.key === selfNode))
   const look = rosterLookup(roster)
@@ -83,15 +88,15 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       const k = vendorKey(cat?.id ?? p?.id)
       if (!SKIP.has(k)) keys.add(k)
     }
-    // 這台裝了哪些 AI：視窗在用的引擎、啟動器回報的 CLI；啟動器沒開放（沒有 profiles）就是「不知道」，不能當成沒裝
+    const codexNoLogin = isSelf ? self.codex?.noLogin === true : Number(machines[node]?.caps?.codex_no_login) >= 1
     const installedKeys = new Set()
+    if (codexNoLogin && !isSelf) { keys.add('codex'); installedKeys.add('codex') }
     for (const f of mine) { const k = vendorKey(engineKey(f)); if (!SKIP.has(k)) installedKeys.add(k) }
     for (const p of vendorProfilesOf(launchers[node])) {
       const cat = MODEL_CATALOG.find(m => m.profileId === p?.id)
       const k = vendorKey(cat?.id ?? p?.id)
       if (!SKIP.has(k)) installedKeys.add(k)
     }
-    // 沒有啟動器回報、或本機偵測還沒跑完（detected: false）＝不知道，不能說「沒裝」
     const installedKnown = profilesOf(launchers[node]) !== null && launchers[node]?.detected !== false
     const installedOf = k => (installedKeys.has(k) ? true : (installedKnown ? false : null))
     const accts = {}
@@ -100,7 +105,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       if (accts.claude.length) keys.add('claude')
       accts.grok = (self.grok ?? []).map(a => ({ email: a.email, plan: '', current: a.current === true }))
       if (accts.grok.length) keys.add('grok')
-      if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = [{ email: self.codex.text, plan: '', current: true }] }
+      if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = codexAccounts(self.codex.text, codexSaved) }
     } else if (rep && !rep.error) {
       const usedNow = rosterUseOn(roster, node)
       for (const a of rep.accounts ?? []) {
@@ -117,14 +122,15 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     const ago = !isSelf && rep && !rep.error ? agoText(rep.reportedAt, now) : ''
     const vendors = [...keys].sort((a, b) => engineRank(a) - engineRank(b) || a.localeCompare(b)).map(k => {
       const list = accts[k] ?? []
-      const v = accountView(list, { loggedOut: isSelf && (k === 'claude' || k === 'codex') })
-      const canPick = (k === 'claude' || k === 'grok') && !isSelf && list.length >= 2
+      const noLogin = k === 'codex' && codexNoLogin
+      const v = accountView(list, { loggedOut: isSelf && (k === 'claude' || k === 'codex'), noLogin })
+      const canPick = canSwitchVendor(k) && !isSelf && list.length >= 2
       const switchable = canPick && rep?.asnOnline === true
       const via = k === 'pi' ? piBackends(mine) : []
       const note = k === 'gemini' && !list.length ? { note: ROSTER_TEXT.geminiOff } : {}
-      const st = vendorState({ isSelf, rep, accounts: list, installed: installedOf(k), now })
+      const st = vendorState({ isSelf, rep, accounts: list, installed: installedOf(k), noLogin, now })
       const action = installAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state })
-      const login = loginAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state, caps: machines[node]?.caps ?? null, own: profilesOf(launchers[node])?.find(p => p?.id === k)?.login ?? '' })
+      const login = loginAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state, caps: machines[node]?.caps ?? null, own: ownProgramOf({ profiles: profilesOf(launchers[node]) }, k).login })
       const relogin = authorizeAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state, caps: machines[node]?.caps ?? null }) ?? localReloginAction({ vendor: k, isSelf, phone, state: st.state })
       return { key: k, label: vendorLabel(k), state: st.state, stateText: st.text, ...(st.reason ? { stateReason: st.reason } : {}), ...(action ? { action } : {}), ...(login ? { login } : {}), ...(relogin ? { relogin } : {}), ...note, ...(via.length ? { via: via.map(x => PI_VIA_LABEL[x]).join('、'), iconKey: via.length === 1 ? via[0] : 'pi' } : {}), account: v.text, reported: v.reported, extra: v.extra, accounts: list, switchable, switchHint: canPick && !switchable ? '對方電腦的 ASN 沒有在線，無法切換' : '' }
     })
@@ -143,7 +149,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     return {
       key: node, label, realLabel: displayDeviceName(realNames?.[node]) || named, named: Boolean(named), identity: deviceIdentity({ node, label, named: Boolean(named), platform, phone, online: isOn, createdMs: nodeFacts?.[node]?.createdMs ?? 0, seenMs: nodeFacts?.[node]?.seenMs ?? 0, version: asnVersion, now }), self: isSelf, platform, phone, cloud, missing, cloudStore, stateLine: deviceStateLine({ vendors, missing, phone, online: isOn, self: isSelf, cloud }), reportStatus, reportTag: unsorted ? UNSORTED_TEXT.tag : reportStatus === 'failed' ? REPORT_TEXT.failedTag : '', reportNote: unsorted ? { text: UNSORTED_TEXT.note, kind: 'empty' } : reportNote(reportStatus), hidden: mine.length > 0 && isDeviceHidden(node, friends, { selfNode, shown, cloudOnline }), removed: isDeviceRemoved(node, removed, { selfNode }), kind: phone ? '手機' : '電腦', kindLabel: deviceKindLabel({ kind: phone ? '手機' : '電腦', cloud }), online: isOn, onlineText: isOn ? '在線' : onTaskText || '離線中', onTaskText, ...(Number.isFinite(nodeFacts?.[node]?.seenMs) && nodeFacts[node].seenMs > 0 ? { seenMs: nodeFacts[node].seenMs } : {}),
       reportedText: ago ? `帳號最後回報：${ago}` : (!isSelf && rep?.error ? '帳號回報讀取失敗' : ''),
-      asnOnline: isSelf || rep?.asnOnline === true, ...(rep?.authState ? { authState: rep.authState } : {}), asnVersion, cloudKind: cloud ? DEVICE_DETAIL_TEXT.cloudKinds[cloudState[node]?.kind] ?? '' : '', updateState: cloud ? cloudState[node]?.updateState ?? '' : '', asnLastAt: asnLast[node]?.updatedAt || '', caps: machines[node]?.caps ?? null, vendors, empty: vendors.length ? '' : '這台設備還沒有回報任何廠商',
+      asnOnline: isSelf || rep?.asnOnline === true, ...(rep?.authState ? { authState: rep.authState } : {}), asnVersion, cloudKind: cloud ? DEVICE_DETAIL_TEXT.cloudKinds[cloudState[node]?.kind] ?? '' : '', updateState: cloud ? cloudState[node]?.updateState ?? '' : '', asnLastAt: asnLast[node]?.updatedAt || '', caps: machines[node]?.caps ?? null, vendors, empty: vendors.length ? '' : '這台設備還沒有回報任何廠商', ...(!vendors.length && mine.some(f => engineKey(f) === SERVICE_ENGINE) ? { serviceOnly: true } : {}),
     }
   })
 }

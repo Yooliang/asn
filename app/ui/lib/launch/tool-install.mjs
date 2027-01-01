@@ -28,7 +28,7 @@ export const TOOL_INSTALL_TEXT = Object.freeze({
 
 export const installToolName = toolId => MODEL_CATALOG.find(m => (m.toolId ?? m.id) === toolId)?.label ?? String(toolId ?? '')
 
-const MANUAL = Object.freeze({ codex: () => t('install.manual_codex'), agy: () => t('install.manual_agy'), pi: () => t('install.manual_pi'), mcode: () => t('install.manual_minimax'), grok: () => t('install.manual_grok') })
+const MANUAL = Object.freeze({ claude: () => t('install.manual_claude'), codex: () => t('install.manual_codex'), agy: () => t('install.manual_agy'), pi: () => t('install.manual_pi'), mcode: () => t('install.manual_minimax'), grok: () => t('install.manual_grok') })
 const BY_NPM = Object.freeze(['pi', 'mcode', 'grok'])
 export const manualInstallHint = toolId => (Object.hasOwn(MANUAL, toolId) && !launchInstallOn(toolId) ? MANUAL[toolId]() : '')
 

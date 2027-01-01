@@ -101,6 +101,7 @@
     "acp-adopted.json": "接手的內建通道夥伴",
     "acp-former-names.json": "內建通道夥伴以前的名字",
     "acp-model-choices.json": "內建通道夥伴選的型號",
+    "acp-model-missed.json": "內建通道夥伴選了卻沒起來的型號，重開後要講一聲",
     "acp-partners.json": "內建通道夥伴名冊",
     "acp-sessions.json": "內建通道的對話編號",
     "action_retry.json": "共用的重試表，只讀",
@@ -130,6 +131,7 @@
     "handover-next.json": "換班的下一步",
     "heartbeat.json": "Muse 的心跳",
     "holding.json": "雲端代理額度扣住沒有",
+    "id-moves.json": "夥伴換編號時沒搬成、等著再搬的",
     "installed_plugins.json": "Claude 自己的外掛清單，只讀",
     "known-partners.json": "認得的夥伴",
     "late-launches.json": "開新夥伴後還沒按確認、等著補送第一句話的那幾筆",
@@ -164,6 +166,7 @@
     "transcript.jsonl": "Antigravity 自己的對話紀錄，只看時間",
     "unsent-launch-results.json": "開夥伴的結果沒送成的重送",
     "unsent-op-results.json": "夥伴操作的結果沒送成的重送",
+    "usage-sent.json": "雲端代理的輪詢版送過的用量",
     "usage-totals.json": "累積用量",
     "version.json": "官網技能文件的版本",
     "wait-alerts.json": "等本人回答通知過哪些",
@@ -182,6 +185,12 @@
         ".claude.json"
       ],
       "use": "Claude 自己的設定，只比對路徑"
+    },
+    "app/src-tauri/src/bridge/engines/codex_state.rs": {
+      "names": [
+        "-{id}.jsonl"
+      ],
+      "use": "Codex 自己的對話檔，只讀"
     },
     "app/src-tauri/src/bridge/engines/pi.rs": {
       "names": [
@@ -205,6 +214,12 @@
         "{sid}.json"
       ],
       "use": "遙控 pi 的指令與結果"
+    },
+    "app/src-tauri/src/bridge/engines/pi_hold.rs": {
+      "names": [
+        "{id}.json"
+      ],
+      "use": "pi 換班時先留著的信，還在 pi 自己的收信資料夾裡（held/），換好就放回去"
     },
     "app/src-tauri/src/bridge/engines/pi_letters.rs": {
       "names": [
@@ -230,6 +245,12 @@
         "{sid}.json"
       ],
       "use": "Claude 外掛的控制檔"
+    },
+    "app/src-tauri/src/bridge/partner_ops/pi_handover.rs": {
+      "names": [
+        "{sid}.json"
+      ],
+      "use": "pi 視窗的登記檔（pi 擴充寫的），不是收信存放"
     },
     "app/src-tauri/src/bridge/roster.rs": {
       "names": [

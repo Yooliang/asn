@@ -16,7 +16,7 @@ export const browser = { user: U1, web: { device: 'browser-device-0001', session
 export const get = (who, query = {}) => ({ ...who, method: 'GET', query })
 export const post = (who, body = {}) => ({ ...who, body })
 
-export async function world() {
+export async function world({ pairs = false } = {}) {
   const w = await relayWorld(track(await PGlite.after([SUPABASE_STUBS, ...migrationFiles().map(f => runnable(readMigration(f))), `
       insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
       insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '小明'), ('${T2}', '${U2}', '小美');
@@ -51,6 +51,7 @@ export async function world() {
         ('${id(12)}', '${T1}', '${PHN}', 'file', 'text/plain', 'a.txt', 3, 'p/ready.bin', 'ready', '${id(1)}'), ('${id(13)}', '${T1}', '${PHN}', 'file', 'text/plain', 'b.txt', 3, 'p/pending.bin', 'pending', null);`])))
   await w.db.exec(`update relay.partner_ops set created_at = now() where id = '${id(3)}';
     ${[['term', 5], ['perm', 7], ['secret', 9]].map(([t, n]) => `update relay.${t}_requests set expires_at = now() + interval '5 minutes' where id = '${id(n)}';`).join(' ')}`)
+  await w.db.exec(`update relay.tenants set features = coalesce(features, '{}') || '{"dm_rooms": ${pairs}}' where owner_user = '${U1}'`)
   w.files.set('p/pending.bin', new Uint8Array(3))
   const ok = async (action, req) => { const r = await w.call(action, req); assert.equal(r.status, 200, `${action} ${JSON.stringify(r.body)}`); return r.body }
   const room = (await ok('group_create', post(phone, { name: '專案', ai: [`${PC}~p01`] }))).id

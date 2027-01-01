@@ -67,6 +67,14 @@ fn _9226_不是官方的網址_或代碼不像代碼_就不送出去() {
 }
 
 #[test]
+fn _9226_代碼只收_4_到_16_個字() {
+    let eng = MiniMax { exe: PathBuf::new() };
+    for (len, want) in [(3, false), (4, true), (16, true), (17, false)] {
+        assert_eq!(eng.is_code(&"A".repeat(len)), want, "{len}");
+    }
+}
+
+#[test]
 fn _9226_被拒絕_過期_連不上_都講得出原因() {
     for (line, want) in [
         ("The OAuth server rejected the request (access_denied).", "授權頁上按了拒絕，沒有登入"),

@@ -78,8 +78,8 @@ fn snapshot(roster: &Value, quota: &Value, partners: &Value, read_at_ms: i64) ->
 }
 
 impl Accounts {
-    pub(crate) fn at(relay_home: &Path) -> Accounts {
-        Accounts { root: relay_home.join("ledger") }
+    pub(crate) fn at(home: &Path) -> Accounts {
+        Accounts { root: home.join("ledger") }
     }
 
     fn file(&self) -> PathBuf {

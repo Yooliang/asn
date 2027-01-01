@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { cleanRuns, doingView, doneRuns, earlierText, joinRuns, liveRun, spanText, stepText, tookText } from '../../ui/lib/partner/doing.mjs'
 import { entriesOf, cleanRow } from '../../ui/lib/chat/history.mjs'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
+import doing from '../smoke/probes/doing.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
@@ -21,6 +22,12 @@ test('#9256 那一行說得出正在做什麼、第幾步、過了多久，跟�
   assert.deepEqual(view({ n: 3 }), { head: '正在改「報價單.xlsx」', sub: '第 3 步・50 秒', still: false })
   assert.equal(view({ n: 3 }, 45_000).sub, '第 3 步・1 分 35 秒')
   assert.deepEqual(view({ n: 0, steps: [], age: 2_000 }), { head: '收到了，正在想怎麼做', sub: '2 秒', still: false })
+})
+
+test('#9334 拍照的情境：那一行放著半分鐘，字也不會變', () => {
+  const shown = doing.scenarios.flatMap(sc => Object.values(doing.table(sc).partner_doing.values)).flat().map(r => liveRun(cleanRuns([r], T0))).filter(Boolean)
+  assert.equal(shown.length, 6)
+  for (const run of shown) assert.deepEqual(doingView(run, T0 + 30_000), doingView(run, T0))
 })
 
 test('#9256 兩步中間：剛做完先留著那一步，停久一點改說在想下一步', () => {

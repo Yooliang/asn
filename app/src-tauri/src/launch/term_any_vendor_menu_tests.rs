@@ -130,3 +130,17 @@ fn _8930_看畫面的迴圈_別家停在選項框也提醒_走了就收_一直�
         assert!(reads(&rig) > still, "還是會看");
     }
 }
+
+#[test]
+fn _6449_要打字的那一項跟著框送出去_標成不能按_送過來也不按() {
+    let rig = window_of("window", "window", "", include_str!("../../tests/fixtures/term-screens/grok-ask-options.txt"));
+    let o = rig.svc.phone_offer_with(&code_of("小乙"), None).unwrap();
+    let body = crate::perm_remote::offer_body(&o);
+    assert_eq!(body["options_typed"], serde_json::json!([{ "n": 3, "label": "Type your answer here" }]));
+    assert_eq!(body["options_full"].as_array().unwrap().iter().map(|x| x["n"].as_u64().unwrap()).collect::<Vec<_>>(), [1, 2], "舊版畫面和舊後台只看這一欄，那一項不在裡面");
+    assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 3, None).unwrap_err().contains("沒有這個選項"));
+    assert!(sent(&rig).is_empty(), "{:?}", sent(&rig));
+    let codex = window_of("window", "window", "codex", CODEX);
+    let body = crate::perm_remote::offer_body(&codex.svc.phone_offer_with(&code_of("小乙"), None).unwrap());
+    assert_eq!((&body["tells_after"], body.get("options_typed")), (&serde_json::json!([3]), None));
+}

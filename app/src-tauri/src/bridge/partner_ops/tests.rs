@@ -5,7 +5,7 @@ use crate::launch::profiles::LaunchMode;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf}; mod handover_side_1917; mod logout_9045;
 use std::io::{Read, Write};
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::AtomicUsize; mod codex_manage_1917; mod codex_handover_1917; mod codex_takeover_4976; mod codex_compact_1917; mod codex_slash_1917;
 
 const NOW: u64 = 1_800_000_000_000;
 
@@ -240,8 +240,8 @@ impl OpsEnv for FakeEnv {
             std::fs::write(d.join("newsid.json"), v.to_string()).unwrap();
             self.os.alive.lock().unwrap().insert(4900);
         }
-        self.launch_err.lock().unwrap().clone().map_or(Ok(4900), |(m, parked)| { self.parked.store(parked, Ordering::SeqCst); Err(m) })   // 逾時暫時接不回（#2846）：同 launch_err 的用法
-    }
+        self.launch_err.lock().unwrap().clone().map_or(Ok(4900), |(m, parked)| { self.parked.store(parked, Ordering::SeqCst); Err(m) })
+    } fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, _cwd: &str, sid: &str, first: &str) -> Result<u32, String> { pi_handover::open(self, config, name, sid, first) } fn pi_can_join(&self) -> Result<(), String> { pi_handover::joinable() }
     fn pi_sleep(&self, _ms: u64) {
         let Some(reply) = self.pi_reply.lock().unwrap().clone() else { return };
         let dir = self.pi_home.join(".asn").join("pi-control").join("psid");
@@ -2048,10 +2048,9 @@ fn nobody() -> PartnerId {
 }
 
 fn job(cmd: &str, args: &str) -> CommandJob {
-    CommandJob { mail_id: "mail-1".into(), partner: nobody(), window: "目標".into(), command: cmd.into(), args: args.into(), from_node: "T".into(), from_agent: "u:3cda66252c34".into(), sender: "擁有者（本人）".into(), reply_from: "T-收發室".into() }
+    CommandJob { mail_id: "mail-1".into(), partner: nobody(), window: "目標".into(), command: cmd.into(), args: args.into(), from_node: "T".into(), from_agent: "u:3cda66252c34".into(), sender: "擁有者（本人）".into(), reply_from: "T-收發室".into(), seat: None }
 }
 
-/// 給「目標」(220) 的指令：順便接上認得它的夥伴目錄
 fn job_for_220(r: &Rig, cmd: &str, args: &str) -> CommandJob {
     CommandJob { partner: rig_partners(r, &[(220, "目標")]).remove(0), ..job(cmd, args) }
 }
@@ -2956,10 +2955,10 @@ fn pi_切換模型_錯誤翻成中文_忙碌逾時_不能用的動作_遠端開�
     let orphans: Vec<String> = std::fs::read_dir(&ctl).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string())
         .filter(|n| n.ends_with(".json") && !n.ends_with(".result.json") && !ctl.join(n.replace(".json", ".result.json")).exists()).collect();
     assert!(orphans.is_empty(), "沒回的請求要刪掉：{orphans:?}");
-    for op in ["handover", "resume", "restart", "info"] {
+    for op in ["resume", "restart"] {
         let res = r.run(op, json!({ "name": "小丙", "new_name": "新名" }));
         assert_eq!(res.status, "failed", "{op}");
-        assert!(res.detail.contains("只能切換模型、改名、停下這一輪和關閉"), "{op}: {}", res.detail);
+        assert!(res.detail.contains("只能看詳情、切換模型、改名、換班、停下這一輪和關閉"), "{op}: {}", res.detail);
     }
     let res = r.run("rename", json!({ "name": "小丙", "new_name": "新名" }));
     assert!(res.detail.contains("擴充太舊，不能改名"), "{}", res.detail);
@@ -3395,7 +3394,7 @@ const SID_PI: &str = "01a19067-d6cf-72d2-8995-c9e714ffa73b";
 
 #[test]
 fn 對話編號像不像_pi() {
-    assert!(looks_like_pi_sid(SID_PI));
+    use super::engines::pi_session::looks_like_pi_sid; assert!(looks_like_pi_sid(SID_PI));
     assert!(!looks_like_pi_sid("aaaaaaaa-1111-4222-8333-444444444444"), "v4 是 Claude 的");
     assert!(!looks_like_pi_sid(SID_A) && !looks_like_pi_sid(SID));
     assert!(!looks_like_pi_sid("01a19067-d6cf-72d2-8995-c9e714ffa73"), "長度不對");
@@ -3405,10 +3404,10 @@ fn 對話編號像不像_pi() {
 #[test]
 fn pi_喚醒_還沒講過話_說沒有紀錄檔_不說壞掉() {
     let r = rig(Opt::default());
-    put_pi_file(&r, SID_A, SID_A); // sessions 資料夾在，只是沒有這個編號
+    put_pi_file(&r, SID_A, SID_A);
     *r.env.cfg.lock().unwrap() = Ok(pi_adopt_cfg(&r));
     let res = resume(&r, "Pi妹妹", SID_PI);
-    assert_eq!((res.status, res.detail.as_str()), ("failed", PI_NEVER_TALKED));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", super::engines::pi_session::never_talked()));
     assert!(res.detail.contains("還沒講過話") && res.detail.contains("開新的夥伴"));
     assert!(r.env.pi_launched.lock().unwrap().is_empty());
 }
@@ -3419,7 +3418,7 @@ fn pi_喚醒_設定資料夾不在_說找不到設定資料夾並提示環境變
     *r.env.cfg.lock().unwrap() = Ok(pi_adopt_cfg(&r));
     assert!(!r.env.pi_home.join(".pi").join("agent").join("sessions").exists());
     let res = resume(&r, "Pi妹妹", SID_PI);
-    assert_eq!(res.detail, PI_NO_AGENT_DIR);
+    assert_eq!(res.detail, super::engines::pi_session::no_agent_dir());
     assert!(res.detail.contains("PI_CODING_AGENT_DIR"));
 }
 
@@ -3438,7 +3437,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod acp_handover_1917; mod remote_effort_6995; mod pi_stop_1918; mod own_windows_9043;
+mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod acp_handover_1917; mod remote_effort_6995; mod pi_effort_6999; mod pi_info_1918; mod pi_stop_1918; mod own_windows_9043; mod now_id_8941; mod pi_handover;
 
 
 #[test]

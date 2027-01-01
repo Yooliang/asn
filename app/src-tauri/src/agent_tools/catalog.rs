@@ -80,6 +80,14 @@ pub fn tool(id: &str) -> Option<&'static ToolDef> {
     tools().iter().find(|t| t.id == id)
 }
 
+fn offered(muse_code: bool) -> Vec<&'static ToolDef> {
+    tools().iter().filter(|t| muse_code || t.id != "muse").collect()
+}
+
+pub fn offered_tools() -> Vec<&'static ToolDef> {
+    offered(crate::launch::profiles::muse_code_wanted())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,8 +95,19 @@ mod tests {
     #[test]
     fn 清單與_issue23_一致() {
         let ids: Vec<_> = tools().iter().map(|t| t.id.as_str()).collect();
-        assert_eq!(ids, ["claude", "codex", "agy", "grok", "pi", "mcode"]);
+        assert_eq!(ids, ["claude", "codex", "agy", "grok", "pi", "mcode", "muse"]);
         assert_eq!(tool("agy").unwrap().binary, "agy");
+    }
+
+    #[test]
+    fn 沒開_muse_code_的入口_這台不報它_別家照報_3410() {
+        let ids = |on: bool| offered(on).iter().map(|t| t.id.as_str()).collect::<Vec<_>>();
+        assert_eq!(ids(false), ["claude", "codex", "agy", "grok", "pi", "mcode"]);
+        assert_eq!(ids(true), ["claude", "codex", "agy", "grok", "pi", "mcode", "muse"]);
+        assert_eq!(offered_tools().iter().any(|t| t.id == "muse"), crate::launch::profiles::muse_code_wanted());
+        let def = tool("muse").unwrap();
+        assert_eq!((def.binary.as_str(), def.engine.as_str(), def.install), ("muse", "muse-code", InstallKind::Manual));
+        assert_eq!(def.login_argv, ["muse", "login"]);
     }
 
     #[test]

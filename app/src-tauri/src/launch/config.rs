@@ -1,5 +1,4 @@
 use super::profiles::{bootstrap_config, LaunchMode, Profile};
-use crate::identity::relay_home;
 use crate::names::PARTNER_NAME_MAX;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -16,11 +15,9 @@ pub const ERR_CWD_ALLOW_EMPTY: &str = "工作資料夾白名單 cwd_allow 是空
 pub fn launcher_config_path() -> PathBuf {
     crate::envc::get_os("ASN_LAUNCHER_FILE")
         .map(PathBuf::from)
-        .unwrap_or_else(|| relay_home().join("launcher.json"))
+        .unwrap_or_else(|| crate::person::here("launcher.json"))
 }
 
-/// 夥伴名字規則的本體。正式碼不准直接呼叫它，一律問 `bridge::name_gate::is_compliant`（唯一出口，#2498 3c-1）；
-/// 守門：`bridge/name_gate.rs` 的 `守門_名字規則只有一個出口`
 pub fn valid_partner_name(name: &str) -> bool {
     if name.is_empty() || name.chars().count() > PARTNER_NAME_MAX {
         return false;

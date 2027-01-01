@@ -198,6 +198,7 @@ pub fn sender_line(m: &Mail) -> String {
         "grok" => "Grok".to_string(),
         "agy" => "Antigravity".to_string(),
         "minimax" => "MiniMax".to_string(),
+        "muse" | "muse-code" => "Muse".to_string(),
         other => clean_label(other),
     };
     let mut where_ = String::new();
@@ -500,6 +501,14 @@ mod tests {
     }
 
     #[test]
+    fn _3410_電腦上的_muse_寄來的信_寄件人寫_muse_不寫代號() {
+        for engine in ["muse-code", "muse"] {
+            let m = Mail::from_json(&json!({"id": ID, "from_node": "X", "from_agent": "小繆", "to_agent": "T-甲", "trust": "member", "sender_engine": engine, "body": "x"})).unwrap();
+            assert!(sender_line(&m).contains("Muse 視窗"), "{}", sender_line(&m));
+        }
+    }
+
+    #[test]
     fn 本人的信_位址是人代號_說明行有名字和設備_舊信頭不壞() {
         let alias = "u:3cda66252c34";
         let m = Mail::from_json(&json!({"id": ID, "from_node": "XISU", "from_agent": alias, "to_agent": "T-甲", "trust": "owner", "expects_reply": true,
@@ -567,6 +576,7 @@ mod tests {
         };
         assert_eq!(sender_line(&m(json!({"sender_device": "擁有者的家用機", "sender_engine": "claude"}))), "寄件人：asn（「擁有者的家用機」上的 Claude 視窗，成員身分）");
         assert_eq!(sender_line(&m(json!({"sender_device": "擁有者的家用機"}))), "寄件人：asn（「擁有者的家用機」上的視窗，成員身分）");
+        assert_eq!(sender_line(&m(json!({"sender_engine": "minimax"}))), "寄件人：asn（MiniMax 視窗，成員身分）");
         assert_eq!(sender_line(&m(json!({"sender_engine": "gemini"}))), "寄件人：asn（Gemini 視窗，成員身分）");
         assert_eq!(sender_line(&m(json!({}))), "寄件人：asn（成員身分）");
         assert_eq!(sender_line(&m(json!({"from_agent": "Grok", "sender_engine": "cloud", "sender_device": "grok"}))), "寄件人：Grok（雲端代理，成員身分）");

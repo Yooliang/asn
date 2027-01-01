@@ -1,3 +1,5 @@
+import { t } from '../i18n/t.mjs'
+
 export const AGENT_INSTALL_UI = false
 
 export const LAUNCH_INSTALL_BTN = false
@@ -8,6 +10,10 @@ export const LAUNCH_INSTALL_MINIMAX_BTN = false
 export const LAUNCH_INSTALL_GROK_BTN = false
 
 export const PI_VIA_READY = true
+
+export const CODEX_MANAGE_UI = false
+
+export const codexManageOn = () => CODEX_MANAGE_UI === true || globalThis.__smokeCodexManage === true
 
 const INSTALL_BTN = Object.freeze({ claude: LAUNCH_INSTALL_BTN, codex: LAUNCH_INSTALL_CODEX_BTN, agy: LAUNCH_INSTALL_GEMINI_BTN, pi: LAUNCH_INSTALL_PI_BTN, mcode: LAUNCH_INSTALL_MINIMAX_BTN, grok: LAUNCH_INSTALL_GROK_BTN })
 export const launchInstallOn = toolId => Object.hasOwn(INSTALL_BTN, toolId) && (INSTALL_BTN[toolId] === true || globalThis.__smokeLaunchInstallBtn?.includes?.(toolId) === true)
@@ -41,5 +47,12 @@ export const FLAGS = Object.freeze([
     value: PI_VIA_READY,
     purpose: '開新夥伴對話框的「經 pi」選項是否就緒',
     readers: Object.freeze(['ui/pages/list/list.js']),
+  }),
+  Object.freeze({
+    name: 'CODEX_MANAGE_UI',
+    value: CODEX_MANAGE_UI,
+    purpose: t('flags.codex_manage'),
+    readers: Object.freeze(['ui/lib/partner/partner-ops.mjs']),
+    via: Object.freeze(['codexManageOn']),
   }),
 ])

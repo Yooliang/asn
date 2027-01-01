@@ -14,13 +14,21 @@ const WORKER_FAIL_WARN_AT: u32 = 3;
 const WORKER_FAIL_WARN_EVERY: u32 = 10;
 const SPENT: Option<&str> = Some("額度用完了");
 const EXTRA: Option<&str> = Some("extra-usage");
+const BALANCE: Option<&str> = Some("balance");
 
 pub(in crate::bridge) fn extra_spent() -> String {
     crate::i18n::text("zh-Hant", "quota.extra_spent", &[])
 }
 
+pub(in crate::bridge) fn balance_spent() -> String {
+    crate::i18n::text("zh-Hant", "quota.balance_spent", &[])
+}
+
 fn spent_words(reason: Option<&'static str>) -> Option<String> {
-    if reason == SPENT { Some(crate::i18n::text("zh-Hant", "quota.spent", &[])) } else { reason.filter(|_| reason == EXTRA).map(|_| crate::i18n::text("zh-Hant", "quota.extra_spent_why", &[])) }
+    let say = |r: Option<&str>, text: fn() -> String| (reason == r).then(text);
+    say(SPENT, || crate::i18n::text("zh-Hant", "quota.spent", &[]))
+        .or_else(|| say(EXTRA, || crate::i18n::text("zh-Hant", "quota.extra_spent_why", &[])))
+        .or_else(|| say(BALANCE, || crate::i18n::text("zh-Hant", "quota.balance_spent_why", &[])))
 }
 
 pub(super) fn spent_text(why: &str) -> String {
@@ -42,6 +50,8 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
         Some("需要重新登入")
     } else if has(&extra_spent()) {
         EXTRA
+    } else if has(&balance_spent()) && !has(RECEIVED) {
+        BALANCE
     } else if (has("額度用完了") && !has(RECEIVED)) || Core::is_payment_error(why) {
         SPENT
     } else if has("超過整輪上限") {
@@ -84,6 +94,7 @@ fn vendor_display(engine: Option<&str>) -> String {
         Some("codex") => "Codex".into(),
         Some("pi") => "pi".into(),
         Some("minimax") => "MiniMax".into(),
+        Some("muse") | Some("muse-code") => "Muse".into(),
         Some(e) if !e.is_empty() => engine.unwrap().trim().to_string(),
         _ => "AI 服務".into(),
     }
@@ -251,6 +262,7 @@ mod notice_tests {
         assert_eq!(vendor_display(Some("claude")), "Claude");
         assert_eq!(vendor_display(Some("pi")), "pi");
         assert_eq!(vendor_display(Some("minimax")), "MiniMax");
+        assert_eq!((vendor_display(Some("muse-code")), vendor_display(Some("muse"))), ("Muse".to_string(), "Muse".to_string()));
         assert_eq!(vendor_display(Some("deepseek")), "deepseek", "認不得的照原樣");
         assert_eq!(vendor_display(Some("")), "AI 服務");
         assert_eq!(vendor_display(None), "AI 服務");

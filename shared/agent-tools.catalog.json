@@ -90,6 +90,21 @@
       ],
       "install_blurb": "將從 npm 官方網站下載 MiniMax Code，核對過 npm 的簽章才安裝（這台電腦要先有 Node.js 24）。",
       "login_blurb": "瀏覽器會打開 MiniMax 的登入頁，依畫面完成登入。"
+    },
+    {
+      "id": "muse",
+      "label": "Muse Code",
+      "binary": "muse",
+      "engine": "muse-code",
+      "install": {
+        "kind": "manual"
+      },
+      "loginCommand": [
+        "muse",
+        "login"
+      ],
+      "install_blurb": "ASN 還不能替你安裝 Muse Code，請到 Meta 官網照說明安裝；裝好後 ASN 會自動偵測。",
+      "login_blurb": "會給你一個網址和代碼，用瀏覽器登入 Meta 帳號。"
     }
   ]
 }

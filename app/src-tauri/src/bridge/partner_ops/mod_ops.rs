@@ -1,5 +1,6 @@
 use super::slash_wait::{dialog_text, moved_text, MODEL_UNSURE};
 use super::*;
+use crate::letter_post::{post_letter, Way};
 
 const LOCAL_MOD_WAIT_MS: u64 = 100_000;
 pub(super) const LATE_RESTORE_POLL_MS: u64 = 500;
@@ -27,7 +28,7 @@ fn effort_no_reply() -> String {
     crate::i18n::text("zh-Hant", "partner.effort_no_reply", &[])
 }
 
-fn effort_left_text(model: Option<&str>, why: &str) -> String {
+pub(super) fn effort_left_text(model: Option<&str>, why: &str) -> String {
     model.map_or_else(|| why.to_string(), |m| format!("模型已換成 {m}，但是{why}"))
 }
 
@@ -513,7 +514,8 @@ impl PartnerOps {
         if !job.from_agent.is_empty() {
             b["to_agent"] = json!(job.from_agent);
         }
-        if let Err(e) = self.relay.api("send", Some(b)).await {
+        let way = job.seat.clone().filter(|_| self.relay.pairs_on()).map_or(Way::Old, |seat| Way::Back(seat, job.window.clone()));
+        if let Err(e) = post_letter(&*self.relay, way, b, &|l: &str| self.log.line(l)).await {
             self.log.line(&format!("slash command reply failed id={}: {e}", job.mail_id));
         }
         if let Err(e) = self.relay.api("ack", Some(json!({ "ids": [job.mail_id] }))).await {

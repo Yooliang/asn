@@ -3,12 +3,12 @@ import { t } from '../i18n/t.mjs'
 import { isCloudAgentDevice, isCloudWithoutLaunchItems } from '../device/presence.mjs'
 import { deviceFriends, isDeviceOnline, launchDeviceEntries } from '../device/device-order.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
-import { MODEL_CATALOG, vendorRows } from '../launch/model-catalog.mjs'
+import { MODEL_CATALOG, rowsOffered, vendorRows } from '../launch/model-catalog.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendorRows, piStandIn, piVendorState } from '../launch/pi-models.mjs'
 import { autoRunFor, eitherRow, vendorCards } from '../launch/auto-run.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { stuckFromRow, stuckTextOf } from '../launch/stuck-where.mjs'
-import { ownProgramOf, remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
+import { ownProgramOf, remoteLaunchModelChoice, remoteModelVendors } from '../launch/remote-launch-models.mjs'
 import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { resolveTyped } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
@@ -115,7 +115,7 @@ export function launchVendorCards(launcher, { loggedOut = {} } = {}) {
   const pi = remotePi(launcher)
   const present = launchVendors(launcher)
   const byId = new Map(present.map(v => [v.id, v]))
-  const listed = vendorRows(MODEL_CATALOG).filter(m => m.id !== 'codex').map(m => piStandIn(byId.get(m.id) ?? { ...m, installed: false }, { ...pi, channels: PI_ONLY_CHANNELS, tellUnread: true }))
+  const listed = vendorRows(rowsOffered(m => byId.has(m.id) || remoteModelVendors(launcher).includes(m.id))).filter(m => m.id !== 'codex').map(m => piStandIn(byId.get(m.id) ?? { ...m, installed: false }, { ...pi, channels: PI_ONLY_CHANNELS, tellUnread: true }))
   const custom = present.filter(v => !v.viaPiOnly && !MODEL_CATALOG.some(m => m.id === v.id))
   const piOut = {}
   const piOnly = PI_ONLY_VENDORS.map(v => {
@@ -237,4 +237,7 @@ const friendlyDetail = d => modernPageNames(String(d ?? '').trim()).slice(0, 200
 
 export const appearedModel = (friends, node, name) => resolveTyped(friends, node, name, { live: true })?.model ?? ''
 
-export const appearedIn = (friends, node, name) => resolveTyped(friends, node, name, { live: true }) !== null
+export const appearedIn = (friends, node, name) => {
+  const found = resolveTyped(friends, node, name, { live: true })
+  return found !== null && found.status !== 'stopped'
+}
