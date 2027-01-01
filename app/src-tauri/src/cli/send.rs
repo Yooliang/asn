@@ -33,7 +33,7 @@ pub(super) fn quota_note(r: &Value) -> Option<String> {
     }
 }
 const USAGE: &str = "用法：
-  asn send (--to <成員代號 | 節點/視窗名> | --room <一對一房間編號 dm-…>) --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id，一對一房間也收房間序號>]
+  asn send (--room <一對一房間編號 dm-…> | 舊寫法 --to <節點/視窗名>) --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id，一對一房間也收房間序號>]
   asn send --room <群組id|群組名> --body \"<內文>\"
   --reply | --no-reply  寄給成員／視窗、一對一房間（含回信 --reply-to）時二選一、一定要給，兩個不能同時給：
                      --reply＝我在等對方回信（ASN 10 分鐘沒收到回覆會提醒）；--no-reply＝只是告知，不用回、不會提醒。
@@ -45,8 +45,8 @@ const USAGE: &str = "用法：
                      檢查全在本機先做，任何一個不合格或上傳失敗都不寄信。收的人用 asn attach --id <編號> 下載。
   --whoami           不寄信，印出父行程鏈、session 對照、節點判定（除錯用）
   --whoami --json    {WHOAMI_JSON}
-同一台機器上的其他視窗（含 ASN）也可以寄（--to <本機節點>/<視窗名>）；不能寄給自己這個視窗。
-只寫視窗名、而它不是成員代號時：本機剛好有一個同名視窗就改寄它（stderr 說明）；否則列出各電腦的同名視窗請你寫完整位址。所有夥伴的完整位址用 asn who 查。
+一對一房間編號：信上有就照抄；沒有就 asn who <名字> --open-room，那一列最後就是。舊寫法 --to 之後會停收，信上沒有房間編號時才用。不能寄給自己這個視窗。
+--to 只寫視窗名、而它不是成員代號時：本機剛好有一個同名視窗就改寄它（stderr 說明）；否則列出各電腦的同名視窗請你寫完整位址。
 內文至多 {MAX_BODY} 字。寄件人（視窗名）由本程式自動判定，不能自填；信任一律是 member。";
 
 fn usage() -> String {
@@ -365,6 +365,9 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
         }
         mark_sent(&id.work_dir, &me.name, &to_node, &to_agent, now);
         io.outln(&format!("sent id={} to={shown} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));
+        for line in super::send_pair::next_time(env, &r) {
+            io.outln(&line);
+        }
         if let Some(n) = quota_note(&r) {
             io.outln(&n);
         }

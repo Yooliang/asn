@@ -433,23 +433,6 @@ async fn 消化_grok_gemini_出現在名單_引擎名正確_admin_找得到_佇�
 }
 
 #[tokio::test]
-async fn 接手_沒有現成的_grok_工作者_改用開新夥伴的_grok_設定做底() {
-    let mut h = H::new();
-    h.enqueue(&[queue_line("gemini", "小雙", h.cwd.path())]);
-    h.eng.poll();
-    let admin = ByShown(h.eng.acp_admin().unwrap());
-    assert!(!admin.has_worker("小格"));
-    let cwd = h.cwd.path().display().to_string();
-    let a = admin.clone();
-    let e = tokio::task::spawn_blocking(move || a.adopt("sess-grok1", &cwd)).await.unwrap().unwrap_err();
-    assert!(!e.contains("沒有可以接手 Grok 的設定"), "{e}");
-    assert!(e.contains("載入"), "要走到載入對話那一步：{e}");
-    assert!(!h.work.path().join("acp-adopted.json").exists());
-    h.eng.stop();
-    let _ = h.rx.try_recv();
-}
-
-#[tokio::test]
 async fn 去重_同名不重複建立_失敗都記_log_有中文原因() {
     let h = H::new();
     h.enqueue(&[queue_line("grok", "小格", h.cwd.path())]);

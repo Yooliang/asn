@@ -1,11 +1,12 @@
 import type { Register } from 'claude-code'
-import { MAX_FILES, buildNoteArgv, buildSendArgv, buildStatusArgv, buildWhoArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, SEND_TIMEOUT_MS, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, NOTE_DESCRIPTION, NOTE_TEXT_HINT, STATUS_DESCRIPTION, STATUS_TEXT_HINT, WHO_DESCRIPTION, WHO_NAME_HINT, type SendConfig, type StopLike, createPace } from './lib'
+import { MAX_FILES, buildNoteArgv, buildSendArgv, buildStatusArgv, buildWhoArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, SEND_TIMEOUT_MS, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, NOTE_DESCRIPTION, NOTE_TEXT_HINT, STATUS_DESCRIPTION, STATUS_TEXT_HINT, WHO_DESCRIPTION, WHO_NAME_HINT, WHO_OPEN_HINT, type SendConfig, type StopLike, createPace } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, mergedNote, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { readFrame } from './frame'
 import { createLetters } from './letters'
-import { PAIR_OLD_TEXT, createRooms, pairTooOld, runLetter, type Rooms } from './rooms'
+import { PAIR_OLD_TEXT, WHO_OLD_TEXT, createRooms, pairTooOld, runLetter, whoTooOld, type Rooms } from './rooms'
 import { ASK_TIMEOUT_MS, type Asker, type Reply, createAsker, isKnown, isReplied, whyLine, whyLog } from './replied'
 import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
+import { createCommands } from './commands'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
@@ -26,7 +27,7 @@ const mergedOf = async ($: any, cfg: SendConfig, rooms: Rooms, mails: readonly M
   const answers = await askOf($, cfg, rooms)(mails.map(m => m.id))
   const open = mails.filter(m => !isReplied(answers, m.id))
   for (const line of whyLog(answers, open.map(m => m.id))) $.ui.log(line)
-  return open.length > 0 ? mergedNote(open) : undefined
+  return open.length > 0 ? mergedNote(open, m => rooms.of(m.id, m.from)) : undefined
 }
 
 function outboxIo($: any, cfg: SendConfig, rooms: Rooms, report?: (outcome: SegmentOutcome) => void): OutboxIo {
@@ -50,9 +51,14 @@ function statusIo($: any) {
   return { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: (p: string) => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }
 }
 
+function commandsIo($: any) {
+  return { ...statusIo($), commands: () => $.command.list(), config: () => $.config.list(), sleep: (ms: number) => $.clock.sleep(ms) }
+}
+
 export const register: Register = (on, options) => {
   const str = (k: string): string => (typeof options[k] === 'string' ? (options[k] as string) : '')
   const st = createStatus()
+  const cmds = createCommands()
   const ctl = createControl(st)
   let ctlTimer: { cancel: () => void } | undefined
   let pollControl: (() => Promise<void>) | undefined
@@ -143,6 +149,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('session.start', async ($, e, next) => {
+    void cmds.refresh(commandsIo($))
     st.sessionStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
     try {
       ctlTimer?.cancel()
@@ -181,7 +188,7 @@ export const register: Register = (on, options) => {
       name: 'asn_send',
       isDeferred: false,
       description:
-        '寄信給 ASN 收發室的成員或群組。寄給成員（to）一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。room 給群組編號（不計時）或一對一房間編號 dm-…（一樣要說 expects_reply），與 to 二選一。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
+        '寄信給 ASN 的夥伴、本人或群組。room 給一對一房間編號 dm-…（信上有就照抄），一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。room 給群組編號時不用說。信上沒有房間編號時才用 to，與 room 二選一。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
       inputSchema: {
         type: 'object',
         properties: {
@@ -214,7 +221,7 @@ export const register: Register = (on, options) => {
       name: 'asn_who',
       isDeferred: false,
       description: WHO_DESCRIPTION,
-      inputSchema: { type: 'object', properties: { name: { type: 'string', description: WHO_NAME_HINT } } },
+      inputSchema: { type: 'object', properties: { name: { type: 'string', description: WHO_NAME_HINT }, open_room: { type: 'boolean', description: WHO_OPEN_HINT } } },
     })
     return next(e)
   })
@@ -239,6 +246,7 @@ export const register: Register = (on, options) => {
     const built = buildWhoArgv(e as never, await findCli($, cfg()))
     if ('error' in built) return { result: `asn_who 失敗：${built.error}`, isError: true } as never
     const r = await $.process.run(built.argv, { timeoutMs: 30000 }).catch(err => ({ exitCode: -1, stdout: '', stderr: `asn-cli 跑不起來，${err instanceof Error ? err.message : String(err)}` }))
+    if (whoTooOld(r)) return { result: `asn_who 失敗：${WHO_OLD_TEXT}`, isError: true } as never
     if (r.exitCode !== 0) return { result: `asn_who 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`, isError: true } as never
     return { result: r.stdout.trim() } as never
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_who 發生內部錯誤' }))
@@ -315,7 +323,13 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
+  on('classic.PostModelSwitch', async ($, e, next) => {
+    void cmds.refresh(commandsIo($))
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined) void cmds.refresh(commandsIo($))
     if (e.agentId === undefined) st.turnComplete({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.reason)
     const failed = e.agentId === undefined && outbox.busy(e.turnId) ? await outbox.end(outboxIo($, cfg(), rooms, outcome => void st.setSegment(statusIo($), outcome)), e.turnId) : []
     const closed = e.agentId === undefined ? turns.close(e.turnId) : undefined
@@ -350,7 +364,7 @@ export const register: Register = (on, options) => {
         const why = planAutoReply(e.reason, '', undefined, false)
         for (const m of out.notices) await send(m, noticeBody(e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, m.count), false)
         const unanswered = out.remind.filter(m => !unsent.some(f => f.id === m.id))
-        const asks = [...(unanswered.length > 0 ? [remindText(unanswered)] : []), ...(unsent.length > 0 ? [failedText(unsent.map(f => f.text))] : [])]
+        const asks = [...(unanswered.length > 0 ? [remindText(unanswered, m => rooms.of(m.id, m.from))] : []), ...(unsent.length > 0 ? [failedText(unsent.map(f => f.text))] : [])]
         if (asks.length > 0) {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')

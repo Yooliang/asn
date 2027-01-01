@@ -3,11 +3,11 @@ use super::reply_parts::reply_parts;
 
 pub(super) const SOCKET_ADDRESS_PREFIX: &str = "uds:";
 
-fn head_of(text: &str) -> String {
+pub(super) fn head_of(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect()
 }
 
-fn again(done: usize) -> String {
+pub(super) fn again(done: usize) -> String {
     match done {
         0 => "要重寄請再傳一次".to_string(),
         n => format!("這封太長，分成幾則寄：前 {n} 則已經寄到，不要重傳；從下面這段開頭起沒有寄到，只重傳這段以後的"),
@@ -47,8 +47,8 @@ impl Core {
         }
     }
 
-    fn tell_empty(&mut self, from: &str, h: &SendHead) {
-        let to = Self::node_agent(&h.to_node, h.to_agent.as_deref().unwrap_or(""));
+    pub(super) fn tell_empty(&mut self, from: &str, h: &SendHead) {
+        let to = h.room.clone().unwrap_or_else(|| Self::node_agent(&h.to_node, h.to_agent.as_deref().unwrap_or("")));
         self.log.line(&format!("mail from {from} to {to} not sent: empty body"));
         self.tell_window(self.partner_at(from).as_ref(), &format!("（收發室）你寄給 {to} 的信沒有寄出去：只有第一行抬頭，沒有內文。內文寫在抬頭下面，再傳一次。（這是系統通知，不用回覆。）"));
     }
@@ -59,7 +59,6 @@ impl Core {
         self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你傳給收發室的代寄信沒有寄出：第一行 [RELAY 寄信] to=… 少了 reply=yes 或 reply=no。等對方回信就寫 reply=yes、只是告知就寫 reply=no（回信 re=<id> 也一樣要寫），補上後請重傳一次。（這是系統通知，不用回覆。）內文開頭：{head}"));
     }
 
-    /// 這個名字是不是引擎（Aegis、內建通道、pi 等）管的視窗：通知會變成它的一輪工作，不適合
     pub(super) fn is_engine_window(&self, name: &str) -> bool {
         self.engines.as_ref().is_some_and(|e| e.windows().iter().any(|w| w.name == name))
     }
@@ -67,8 +66,9 @@ impl Core {
     pub(super) fn tell_reply_failed(&mut self, from: &str, o: &Origin, text: &str, done: usize) {
         let to = Self::node_agent(&mail::head_name(&o.from_node), &mail::head_name(&o.from_agent));
         let head = head_of(text);
+        let place = self.letter_seat(&o.id).filter(|seat| self.relay.pairs_on() && seat.came_from((&o.from_node, &o.from_agent))).map_or_else(|| format!("to={to} re={}", o.id), |seat| format!("room={} re={}", seat.room, seat.seq));
         self.log.line(&format!("reply from {from} id={} not sent: told the window", o.id));
-        self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你剛才的回信沒有寄出去（寄送失敗）：收件人 {to}，回的是信件 {}。{}，第一行寫 [RELAY 寄信] to={to} re={} reply=no（要等對方回信就寫 reply=yes）。（這是系統通知，不用回覆。）內文開頭：{head}", o.id, again(done), o.id));
+        self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你剛才的回信沒有寄出去（寄送失敗）：收件人 {to}，回的是信件 {}。{}，第一行寫 [RELAY 寄信] {place} reply=no（要等對方回信就寫 reply=yes）。（這是系統通知，不用回覆。）內文開頭：{head}", o.id, again(done)));
     }
 
     pub(super) async fn tell_room_reply_failed(&mut self, from: &str, id: &str, err: &str, left: (usize, &str)) {
@@ -91,9 +91,7 @@ impl Core {
             return;
         };
         let name = if t.name.is_empty() { "群組".to_string() } else { format!("群組「{}」", t.name) };
-        // 沒有原信可掛（群組訊息不是信）：空編號會跳過 bridge_notice，走寄信那條，由收發室的信箱寄出，不含回信內文
         let o = Origin { id: String::new(), from_node: node, from_agent: agent };
-        // 標成不用回信（同 --no-reply）：觸發者多半也是 AI 視窗，收到告知不該再回一輪
         let sent = self.send_back(&o, &format!("收發室：{from} 在{name}的回覆沒能貼進去（{why}）。要它再答請重新點名。這封不用回覆。"), None, Some(false)).await;
         self.log.line(&format!("room reply from {from} id={id} not posted: notified the trigger sent={sent}"));
     }
@@ -284,7 +282,13 @@ impl Core {
         let mut text = text.to_string();
         let mut mail_id = mail_id;
         let mut expects: Option<bool> = None;
-        let head = parse_send_head(&text);
+        let mut head = parse_send_head(&text);
+        if head.as_ref().is_some_and(|h| h.room.is_some()) {
+            head = self.room_head(from, head.unwrap_or_default(), mail_id.as_deref()).await;
+            if head.is_none() {
+                return;
+            }
+        }
         if let Some(h) = &head {
             if h.re.is_none() && mail_id.is_none() {
                 if h.reply.is_some() {

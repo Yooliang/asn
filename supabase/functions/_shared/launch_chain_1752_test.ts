@@ -5,7 +5,9 @@ import { remoteModelRows, remoteTermProfile } from "../../../app/ui/lib/partner/
 // @ts-ignore
 import { isTermProfile } from "../../../app/ui/lib/launch/model-catalog.mjs";
 // @ts-ignore
-import { NARROW_RE, NONE_TEXT, modelState } from "../../../app/ui/lib/launch/remote-models.mjs";
+import { NONE_TEXT, modelState } from "../../../app/ui/lib/launch/remote-models.mjs";
+// @ts-ignore
+import { isValidModelId } from "../../../app/ui/lib/launch/model-id.mjs";
 // @ts-ignore
 import { launchModelView, remoteLaunchModelChoice } from "../../../app/ui/lib/launch/remote-launch-models.mjs";
 // @ts-ignore
@@ -125,9 +127,9 @@ Deno.test("#2355 P4 整條路：Rust 摘要的 models、launch_model → 後台 
   const gem = rows.find((r) => r.id === "gemini")!;
   const choice = remoteLaunchModelChoice(stored, gem, "acp");
   assertEquals([choice.show, choice.kind, choice.vendor], [true, "list", "gemini"]);
-  const state = modelState(stored, "gemini", { where: "remote", narrow: true });
+  const state = modelState(stored, "gemini", { where: "remote" });
   assertEquals(state.state, "ready");
-  assertEquals(state.models.map((m: { id: string }) => m.id), agy.filter((m) => NARROW_RE.test(m.id)).map((m) => m.id));
+  assertEquals(state.models.map((m: { id: string }) => m.id), agy.filter((m) => isValidModelId(m.id)).map((m) => m.id));
   const view = launchModelView(choice, { ...state, loading: false });
   assert(view.models.length > 3 && view.note === "");
 

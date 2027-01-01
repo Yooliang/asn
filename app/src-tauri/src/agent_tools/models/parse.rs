@@ -3,6 +3,8 @@ use crate::vendor_adapter::{ModelRows, VendorAdapter};
 use crate::vendor_agy::Agy;
 use crate::vendor_codex::Codex;
 use crate::vendor_grok::Grok;
+use serde_json::Value;
+use std::collections::BTreeMap;
 
 pub const MAX_MODELS: usize = 300;
 pub const REPORT_MAX_MODELS: usize = 50;
@@ -19,12 +21,10 @@ pub fn is_format_char(c: char) -> bool {
         | 0x110BD | 0x110CD | 0x13430..=0x1343F | 0x1BCA0..=0x1BCA3 | 0x1D173..=0x1D17A | 0xE0001 | 0xE0020..=0xE007F)
 }
 
-/// 去掉開頭的 UTF-8 BOM
-fn strip_bom(s: &str) -> &str {
+pub(crate) fn strip_bom(s: &str) -> &str {
     s.strip_prefix('\u{feff}').unwrap_or(s)
 }
 
-/// 顯示名：拿掉控制字元與格式字元（雙向、零寬）、頭尾空白、截斷；空的就用代號
 fn clean_name(raw: &str, id: &str) -> String {
     let n: String = raw.chars().filter(|c| !c.is_control() && !is_format_char(*c)).collect::<String>().trim().chars().take(NAME_MAX_CHARS).collect();
     if n.is_empty() {
@@ -34,7 +34,7 @@ fn clean_name(raw: &str, id: &str) -> String {
     }
 }
 
-fn push_unique(out: &mut Vec<ModelEntry>, id: &str, name: &str) -> bool {
+pub(crate) fn push_unique(out: &mut Vec<ModelEntry>, id: &str, name: &str) -> bool {
     if out.len() >= MAX_MODELS {
         return false;
     }
@@ -42,25 +42,6 @@ fn push_unique(out: &mut Vec<ModelEntry>, id: &str, name: &str) -> bool {
         out.push(ModelEntry { id: id.to_string(), name: clean_name(name, id) });
     }
     true
-}
-
-fn muse_model_id(word: &str) -> bool {
-    crate::bridge::engines::acp_models::valid_model(word) && !word.ends_with('.') && word.bytes().any(|b| b.is_ascii_digit())
-}
-
-pub fn parse_muse(text: &str) -> Vec<ModelEntry> {
-    let mut out = Vec::new();
-    for line in strip_bom(text).lines().map(str::trim) {
-        let mut words = line.split_whitespace();
-        let Some(id) = words.next().filter(|w| muse_model_id(w)) else { continue };
-        if words.next().is_some_and(|w| w != "(default)") {
-            continue;
-        }
-        if !push_unique(&mut out, id, id) {
-            break;
-        }
-    }
-    out
 }
 
 pub fn parse_agy(stdout: &str) -> Vec<ModelEntry> {
@@ -86,6 +67,30 @@ pub fn parse_pi(text: &str) -> Vec<ModelEntry> {
 
 pub fn parse_codex(text: &str) -> Result<Vec<ModelEntry>, String> {
     Ok(collect(Codex.model_rows(text.trim().trim_start_matches('\u{feff}'))?))
+}
+
+const EFFORT_MAX_LEVELS: usize = 12;
+
+fn effort_name(v: &Value) -> Option<&str> {
+    v.as_str().filter(|e| (1..=16).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_lowercase()))
+}
+
+pub fn codex_efforts(text: &str, listed: &[ModelEntry]) -> BTreeMap<String, Vec<String>> {
+    let v: Value = serde_json::from_str(text.trim().trim_start_matches('\u{feff}')).unwrap_or(Value::Null);
+    let mut out = BTreeMap::new();
+    for m in v.get("models").and_then(Value::as_array).into_iter().flatten() {
+        let Some(slug) = m.get("slug").and_then(Value::as_str).map(str::trim).filter(|s| listed.iter().any(|l| l.id == *s)) else { continue };
+        let mut levels: Vec<String> = vec![];
+        for e in m.get("supported_reasoning_levels").and_then(Value::as_array).into_iter().flatten().filter_map(|l| effort_name(l.get("effort")?)) {
+            if levels.len() < EFFORT_MAX_LEVELS && !levels.iter().any(|l| l == e) {
+                levels.push(e.to_string());
+            }
+        }
+        if !levels.is_empty() {
+            out.entry(slug.to_string()).or_insert(levels);
+        }
+    }
+    out
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

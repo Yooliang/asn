@@ -22,7 +22,7 @@ fn desk_at(url: &str, seat: &str) -> Fx {
     let book = json!({ "room": ROOM });
     let ok = |v: serde_json::Value| assert_eq!(v["ok"], true, "{v}");
     ok(ledger_sync(&w, &book, &json!({ "kind": "pair", "members": [{ "id": seat, "visible_from_seq": 0 }] }), 1));
-    let views: Vec<_> = (1..=2).map(|s| json!({ "seq": s, "at": "2026-12-24T00:00:00Z", "from": "u:1", "from_name": "小明", "body": format!("第{s}則"), "legacy_id": letter(s), "for_me": true })).collect();
+    let views: Vec<_> = (1..=2).map(|s| json!({ "seq": s, "at": "2026-12-24T00:00:00Z", "from": "u:1", "from_name": "小明", "body": format!("第{s}則"), "legacy_id": letter(s), "for_me": true, "letter": { "from_node": "W", "from_agent": "W-政策" } })).collect();
     ok(ledger_accept(&w, &book, &json!({ "views": { seat: views }, "since": 0, "seen_from": 0, "last_seq": 2, "full": false })));
     f
 }
@@ -47,6 +47,64 @@ fn _5162_列出_領_標做完_一行一筆() {
     assert_eq!((c, err.contains("第 9 則沒有標成功（no_message）")), (3, true), "{err}");
     let (c, out, err) = run(&["ledger", "done", "--room", ROOM, "--by", &by, "--seq", "1", "--seq", "2"]);
     assert_eq!((c, lines(&out)[0]["acked_seq"].clone()), (0, json!(2)), "{err}");
+}
+
+#[test]
+fn _9240_沒有視窗的收件匣節點_啟用後能領信_標做完_說做不成_沒啟用照舊拒絕() {
+    let mut f = desk(&format!("p:{ME}"));
+    f.env.procs = Arc::new(|| Ok([(SELF_PID, (1u32, "asn-cli".to_string()))].into_iter().collect()));
+    f.env.inbox_name = Some("T-收件匣".into());
+    let dir = crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"));
+    crate::inbox_mode::ensure_dir(&dir).unwrap();
+    std::fs::write(dir.join("partner-directory.json"), json!({ "version": 1, "partners": {}, "sessions": {}, "workers": [{ "engine": "inbox", "worker_id": "asn-inbox", "partner_id": ME }] }).to_string()).unwrap();
+    let (c, _, err) = go(&f.env, &["ledger", "claim", "--room", ROOM, "--by", "a"], "");
+    assert_eq!((c, err.contains("找不到呼叫者所屬的 Claude 視窗")), (2, true), "{err}");
+    f.env.unattended = true;
+    let run = |args: &[&str]| {
+        let (c, out, err) = go(&f.env, args, "");
+        assert_eq!(c, 0, "{args:?} {err}");
+        lines(&out)
+    };
+    assert_eq!(run(&["ledger", "list"])[0]["room"], ROOM);
+    assert_eq!(run(&["ledger", "claim", "--room", ROOM, "--by", "a"])[0]["claimed"], json!([1, 2]));
+    assert_eq!(run(&["ledger", "done", "--room", ROOM, "--by", "a", "--seq", "1"])[0]["acked_seq"], 1);
+    run(&["ledger", "fail", "--room", ROOM, "--by", "a", "--seq", "2", "--why", "做到一半被切斷", "--soon"]);
+    let again = run(&["ledger", "claim", "--room", ROOM, "--by", "b"]);
+    assert_eq!((&again[0]["claimed"], again.last().unwrap()["kind"].as_str()), (&json!([2]), Some("again")), "{again:?}");
+}
+
+#[test]
+fn _9240_第四次說做不成就不再重試_告訴寄件人一次() {
+    let b = Fake::start(|_, _| Resp::ok(json!({ "ok": true, "notify": "sent" })));
+    let f = desk_at(&b.url(), &format!("p:{ME}"));
+    for by in ["a", "b", "c", "d"] {
+        assert_eq!(b.of("bridge_notice").len(), 0, "還會再重試，先不說");
+        for args in [vec!["ledger", "claim", "--room", ROOM, "--by", by], vec!["ledger", "fail", "--room", ROOM, "--by", by, "--seq", "2", "--soon"]] {
+            let (c, _, err) = go(&f.env, &args, "");
+            assert_eq!(c, 0, "{args:?} {err}");
+        }
+    }
+    let told: Vec<_> = b.of("bridge_notice").iter().map(|r| r.json()).collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0]["reply_to"], letter(2));
+    assert!(told[0]["body"].as_str().unwrap().contains("四次都沒有做完"), "{}", told[0]);
+}
+
+#[test]
+fn _9240_幾則一起說做不成_有一則早就做完_放棄的那一則照樣告訴寄件人() {
+    let b = Fake::start(|_, _| Resp::ok(json!({ "ok": true, "notify": "sent" })));
+    let f = desk_at(&b.url(), &format!("p:{ME}"));
+    let run = |args: &[&str]| go(&f.env, args, "");
+    for by in ["a", "b", "c"] {
+        run(&["ledger", "claim", "--room", ROOM, "--by", by]);
+        assert_eq!(run(&["ledger", "fail", "--room", ROOM, "--by", by, "--seq", "2", "--soon"]).0, 0);
+    }
+    run(&["ledger", "claim", "--room", ROOM, "--by", "d"]);
+    assert_eq!(run(&["ledger", "done", "--room", ROOM, "--by", "a", "--seq", "1"]).0, 0);
+    let (c, out, err) = run(&["ledger", "fail", "--room", ROOM, "--by", "d", "--seq", "1", "--seq", "2"]);
+    assert_eq!((c, out.as_str(), err.contains("第 1 則沒有標成功（settled）")), (3, "", true), "{err}");
+    let told: Vec<_> = b.of("bridge_notice").iter().map(|r| r.json()["reply_to"].clone()).collect();
+    assert_eq!(told, [json!(letter(2))]);
 }
 
 #[test]

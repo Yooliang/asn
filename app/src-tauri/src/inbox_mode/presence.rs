@@ -102,7 +102,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join(super::PRESENCE_FILE), r#"{"status":"busy","detail":"審 PR","tasks":2,"updated_at":1,"ttl_secs":900}"#).unwrap();
         let pr = super::read(d.path(), 100_000);
-        let ws = crate::inbox_mode::roster_windows("皮皮", "muse", &d.path().join("沒有"), &d.path().join("沒有2"), |_| true, 100_000, pr);
+        let ws = crate::inbox_mode::roster_windows("皮皮", "muse", &d.path().join("沒有"), &d.path().join("沒有2"), |_| true, 100_000, pr, &Default::default());
         let agent = &crate::inbox_mode::roster_body_of(&ws)["agents"][0];
         assert_eq!(agent["status"], "busy");
         assert_eq!(agent["detail"], "背景工作 2 件・審 PR");

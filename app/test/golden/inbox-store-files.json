@@ -99,6 +99,7 @@
     "account.json": "Claude 帳號庫：帳號資訊",
     "acct_report.json": "帳號回報上次送了什麼",
     "acp-adopted.json": "接手的內建通道夥伴",
+    "acp-effort-choices.json": "內建通道夥伴選的思考強度",
     "acp-former-names.json": "內建通道夥伴以前的名字",
     "acp-model-choices.json": "內建通道夥伴選的型號",
     "acp-model-missed.json": "內建通道夥伴選了卻沒起來的型號，重開後要講一聲",
@@ -118,11 +119,13 @@
     "claude-mod.json": "Claude 外掛裝了哪一版",
     "claude.json": "切換 Claude 帳號前的備份",
     "cli.json": "asn 指令裝在哪",
+    "cloud-claim.json": "雲端代理登入還沒核准的短碼",
     "codex-outstanding.json": "Codex 還沒結束的輪",
     "codex-quota.json": "Codex 額度",
     "compact-handoff.json": "壓縮太多次交接到哪",
     "credentials.json": "切換 Claude 帳號前的備份",
     "device_known.json": "記住的設備",
+    "events.jsonl": "grok 自己寫的每段對話紀錄，接手前只看它忙不忙",
     "first-lines.json": "新夥伴的第一句話，還沒交出去的先記著",
     "forward-selftest.json": "轉交自我檢查的結果",
     "gemini-quota-seen.json": "Gemini 額度上次看到的數值",
@@ -137,12 +140,14 @@
     "known-words.json": "夥伴步驟的說明裡認得的字，程式附的清單，只讀",
     "late-launches.json": "開新夥伴後還沒按確認、等著補送第一句話的那幾筆",
     "launch-history.json": "開過哪些夥伴",
+    "limit-told.json": "額度用完時告訴過誰",
     "limit-told.jsonl": "跟哪幾位說過額度用完",
     "last-poll.json": "雲端代理的輪詢版上次什麼時候跑",
     "login-alerts.json": "登入失效通知過哪些",
     "login_seen.json": "遠端登入要求處理過哪些",
     "mailbox-settings.json": "收發室視窗的設定",
     "manifest.json": "官方下載點的版本清單，網址",
+    "name.json": "主人在 ASN 上改過的夥伴名字",
     "partner-directory.json": "夥伴編號的目錄",
     "partner-queue-failed.jsonl": "開不起來的夥伴",
     "partner-queue.jsonl": "等著開的夥伴",
@@ -175,6 +180,12 @@
     "wake.json": "Muse 上次為哪幾封叫醒、隔多久再叫"
   },
   "varies": {
+    "app/src-tauri/src/bridge/command_list/read.rs": {
+      "names": [
+        "{sid}.json"
+      ],
+      "use": "Claude 外掛寫的指令清單，只讀"
+    },
     "app/src-tauri/src/bridge/directory_snapshot.rs": {
       "names": [
         ".json",
@@ -341,6 +352,12 @@
         ".claude.json"
       ],
       "use": "看現在登入哪個 Claude 帳號，只讀"
+    },
+    "plugins/claude-mod/hooks/commands.ts": {
+      "names": [
+        "${sessionId}.json"
+      ],
+      "use": "這個視窗可用的指令清單，不是信"
     },
     "plugins/claude-mod/hooks/control.ts": {
       "names": [

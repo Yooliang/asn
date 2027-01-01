@@ -6,8 +6,12 @@ use std::sync::Mutex;
 use crate::key_tables::SessionIdTable;
 
 pub mod acp;
+#[path = "../vendors/gemini/agy_usage.rs"]
 pub mod agy;
-pub mod codex; mod codex_subs;
+#[path = "../vendors/codex/codex_usage.rs"]
+pub mod codex;
+#[path = "../vendors/codex/codex_usage_subs.rs"]
+mod codex_subs;
 pub mod pi;
 mod custom;
 pub use custom::{custom_of, publish_custom, rows_with_custom};
@@ -572,10 +576,12 @@ pub fn published_rows(dir: &Path, now_ms: u64) -> Vec<WindowRow> {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+#[path = "../vendors/codex/codex_usage_tests.rs"]
 mod codex_tests;
 #[cfg(test)]
 mod pi_tests;
 #[cfg(test)]
 mod acp_tests;
 #[cfg(test)]
+#[path = "../vendors/gemini/agy_usage_tests.rs"]
 mod agy_tests;

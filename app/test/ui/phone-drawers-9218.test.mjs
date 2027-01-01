@@ -85,13 +85,14 @@ test('#9218 接線：名單頁窄到只剩一欄就給抽屜版面，每個抽�
     assert.ok(found[0].includes(PANE), `${tag} 要照 paneOnly 給版面`)
   }
   for (const record of ['new-partner', 'launch-notice', 'project-dlg', 'device-acct']) assert.ok(js.includes(`bindNarrowBoxBack('${record}'`), `${record} 的返回鍵`)
-  assert.match(js, /createSheetHold\(\{ record: 'forget-device'/)
-  assert.match(html, /<settings-panel v-if="narrowSet\.panel"[^>]*:forget-hold="forgetHold"/)
+  assert.match(read('pages/list/narrow-claim-back.mjs'), /forget: createSheetHold\(\{ record: 'forget-device'/)
+  assert.match(html, /<settings-panel v-if="narrowSet\.panel"[^>]*:dialog-holds="dialogHolds"/)
   assert.match(read('lib/settings/settings-panel.mjs'), /<asn-forget-confirm v-if="forgetBox" [^>]*:layout="panelLayout"/)
 })
 
 test('#9218 開新夥伴的抽屜：每一步都有「取消」；填了名字或第一句話，點外面不收，開始之後收得掉', () => {
   const html = read('pages/list/list.html')
+  assert.match(html, /<asn-dialog v-if="partnerDlg\.open" [^>]*title="開新夥伴" show-title /, '抽屜上面看得到標題')
   assert.match(html, /<asn-button v-if="paneOnly \|\| partnerDlg\.step === 1" [^>]*@click="closePartnerDlg">取消</)
   const rule = /class="partner-dlg"[^>]*:backdrop-close="([^"]+)"/.exec(html)[1]
   const closes = new Function('paneOnly', 'partnerDlg', `return ${rule}`)
@@ -158,7 +159,7 @@ test('#9218 沒有東西會弄丟的畫面照常收：專案新增完成、配�
 test('#9218 設定頁問「忘記這台」時占住返回鍵，按取消就放掉', async () => {
   const log = []
   const known = { ...asSettingsView(normalizeList({ peers: [{ node: 'Z', name: '舊電腦', confirmed: true, fp: '00112233445566778899aabbccddeeff' }] }), []), busy: false, error: '', listError: '', ownFp: '' }
-  const m = mountComponent(SettingsPanel, { st: { devices: buildDeviceTree({ friends: [], nodeOrder: ['H'], selfNode: 'H', now: Date.now(), version: '1', machines: { H: { platform: 'windows' } }, asn: {}, nodeFacts: {} }), accounts: {}, version: '1', known }, meAv: '', ...narrowPanelProps(acctPage(''), {}), phone: true, forgetHold: () => { log.push('占'); return () => log.push('放') } })
+  const m = mountComponent(SettingsPanel, { st: { devices: buildDeviceTree({ friends: [], nodeOrder: ['H'], selfNode: 'H', now: Date.now(), version: '1', machines: { H: { platform: 'windows' } }, asn: {}, nodeFacts: {} }), accounts: {}, version: '1', known }, meAv: '', ...narrowPanelProps(acctPage(''), {}), phone: true, dialogHolds: { forget: () => { log.push('占'); return () => log.push('放') } } })
   const settle = async () => { for (let i = 0; i < 4; i++) { await new Promise(done => setTimeout(done, 0)); await m.nextTick() } }
   try {
     await settle()

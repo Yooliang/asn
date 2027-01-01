@@ -14,13 +14,12 @@ pub fn decide(taken: &mut HashMap<String, (String, Instant)>, id: &str, allowed:
     })
 }
 
-// ---------- 送給收發室的動作 ----------
-/// 被退回（HTTP 400）時的退路見 [`report_attempts`]：拿掉 gemini 再送，再不行只送 Claude；其他錯誤不退步
 #[allow(clippy::too_many_arguments)]
-pub async fn report(relay: &Relay, list: &[AccountInfo], codex: Option<&CodexLogin>, claude_windows: &HashMap<String, Vec<Value>>, grok: &[crate::grok_accounts::GrokAccount], codex_windows: &[Value], gemini: &[Value], login_failed: bool, sub: (Option<String>, Sub), quota_fail: Option<&crate::claude_quota::FailReport>, log: &impl Fn(String)) -> Result<Value, String> {
+pub async fn report(relay: &Relay, list: &[AccountInfo], codex: Option<&CodexLogin>, claude_windows: &HashMap<String, Vec<Value>>, grok: &[crate::grok_accounts::GrokAccount], codex_windows: &[Value], gemini: &[Value], login_failed: bool, sub: (Option<String>, Sub), quota_fail: Option<&crate::claude_quota::FailReport>, own: Vec<Value>, log: &impl Fn(String)) -> Result<Value, String> {
     let extras = crate::quota_readers::report_extras(crate::heartbeat::now_ms() as i64);
     let attempts = with_reader_rows(with_quota_fail(with_sub_state(with_login_failed(report_attempts(list, codex, claude_windows, grok, codex_windows, gemini), login_failed), sub.0.as_deref(), sub.1), quota_fail), &extras);
     let attempts = with_codex_saved(attempts, &crate::codex_library::saved_here());
+    let attempts = with_own_rows(attempts, own);
     let r = send_attempts(attempts, |body| relay.api("acct_report", Some(body)), log).await;
     if let Ok(v) = &r {
         if let Some(line) = dropped_line(v) {

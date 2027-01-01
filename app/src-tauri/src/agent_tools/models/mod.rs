@@ -26,6 +26,7 @@ mod run;
 pub use redact::{mask_reason, mask_text};
 pub use crate::model_id::{valid_model_id, MODEL_ID_PATTERN};
 pub use parse::{grok_help_has, parse_agy, parse_codex, parse_pi, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
+pub(crate) use parse::{push_unique, strip_bom};
 pub use run::{run, run_blocking, run_with_input, RunFail, Spawn};
 
 use crate::vendor_adapter::{ModelList, VendorAdapter};
@@ -33,7 +34,7 @@ use crate::vendor_agy::Agy;
 use crate::vendor_codex::Codex;
 use crate::vendor_grok::Grok;
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -114,21 +115,17 @@ pub fn code_of(e: &RunFail) -> Code {
 pub struct VendorModels {
     pub vendor: String,
     pub status: Status,
-    /// 固定代碼；pending 沒有
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<Code>,
-    /// 重查失敗、沿用上次成功的清單（status 維持 ok，code 是這次失敗的原因）
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
-    /// stale 時：這份清單距上次成功讀到幾秒
     #[serde(skip_serializing_if = "Option::is_none")]
     pub age_s: Option<u64>,
-    /// 「清單不保證完整」（#2353 第④階段）：這家 CLI 列出來的清單可能少了它預設在用的型號（Codex 的清單只列「可選」的，
-    /// 預設用的不一定在裡面）。畫面看到它就在下拉下方加一句資訊級說明；沒有這個標記就不顯示。false 時不輸出
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub partial: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub efforts: BTreeMap<String, Vec<String>>,
     pub models: Vec<ModelEntry>,
-    /// 給 log 看的原因（Ok 時為空）。**絕不序列化**：原文可能帶路徑、帳號、環境值
     #[serde(skip)]
     pub reason: String,
 }
@@ -143,6 +140,7 @@ impl std::fmt::Debug for VendorModels {
             .field("stale", &self.stale)
             .field("age_s", &self.age_s)
             .field("partial", &self.partial)
+            .field("efforts", &self.efforts)
             .field("models", &self.models)
             .field("reason", &format_args!("<已遮蔽 {} 字>", self.reason.chars().count()))
             .finish()
@@ -168,7 +166,7 @@ pub fn failure_log_line(v: &VendorModels) -> Option<String> {
 
 impl VendorModels {
     fn new(v: Vendor, status: Status, code: Option<Code>, models: Vec<ModelEntry>, reason: impl Into<String>) -> Self {
-        VendorModels { vendor: v.id().into(), status, code, stale: false, age_s: None, partial: false, models, reason: reason.into() }
+        VendorModels { vendor: v.id().into(), status, code, stale: false, age_s: None, partial: false, efforts: BTreeMap::new(), models, reason: reason.into() }
     }
     pub fn unavailable(v: Vendor, code: Code, reason: impl Into<String>) -> Self {
         Self::new(v, Status::Unavailable, Some(code), vec![], reason)
@@ -189,7 +187,7 @@ impl VendorModels {
             Vendor::Claude => return claude_unsupported(),
             Vendor::Pi => parse_pi(text),
             Vendor::Gemini => parse_agy(text),
-            Vendor::Muse => parse::parse_muse(text),
+            Vendor::Muse => crate::muse_models::parse_muse(text),
             Vendor::Codex => match parse_codex(text) {
                 Ok(l) => l,
                 Err(e) => return Self::error(v, Code::ParseFailed, e),
@@ -203,8 +201,10 @@ impl VendorModels {
         };
         if !list.is_empty() {
             let mut r = Self::from_list(v, list);
-            // Codex：`codex debug models` 只列「可選」的，它預設在用的型號可能不在裡面 → 標「清單不保證完整」
             r.partial = v == Vendor::Codex;
+            if v == Vendor::Codex {
+                r.efforts = parse::codex_efforts(text, &r.models);
+            }
             return r;
         }
         if v == Vendor::Codex {
@@ -572,17 +572,19 @@ fn json_len<T: Serialize>(t: &T) -> usize {
     serde_json::to_vec(t).map(|b| b.len()).unwrap_or(usize::MAX / 8)
 }
 
-/// 回報前的精簡（R9）：每家最多 `REPORT_MAX_MODELS` 筆、全部合計序列化後的 JSON 最多 `REPORT_MAX_BYTES` 位元組。
-/// 超過就從後面截掉並在 reason 說明；一筆都放不下的那家改成 Error。每家有保底額度（`REPORT_FLOOR_BYTES`），
-/// 排在前面的不會把後面的吃光。這跟讀取上限（`STDOUT_CAP`）是兩件事
 pub fn limit_for_report(list: Vec<VendorModels>) -> Vec<VendorModels> {
-    limit_with(list, REPORT_MAX_MODELS, REPORT_MAX_BYTES, REPORT_FLOOR_BYTES)
+    let list = list.into_iter().map(|v| keep_efforts(v, REPORT_MAX_MODELS)).collect();
+    limit_with(list, REPORT_MAX_MODELS, REPORT_MAX_BYTES, REPORT_FLOOR_BYTES).into_iter().map(|v| keep_efforts(v, REPORT_MAX_MODELS)).collect()
 }
 
-/// 一筆都放不下時狀態會改成 error 並補上 code，先留這麼多位元組的餘裕（reason 不上雲，不算）
+fn keep_efforts(mut v: VendorModels, first: usize) -> VendorModels {
+    let ids: Vec<&str> = v.models.iter().take(first).map(|m| m.id.as_str()).collect();
+    v.efforts.retain(|id, _| ids.contains(&id.as_str()));
+    v
+}
+
 const FIELD_SLACK: usize = 40;
 
-/// 這家回報時最多幾筆：pi 放寬到 `PI_REPORT_MAX_MODELS`（與 `pi_models` 並行一版，不能退化），其餘用 `max_models`
 fn cap_for(vendor: &str, max_models: usize) -> usize {
     if vendor == Vendor::Pi.id() {
         max_models.max(PI_REPORT_MAX_MODELS)
@@ -670,6 +672,8 @@ pub(crate) fn seed_samples_for_test(agy_text: &str) {
     c.put(Vendor::Pi,VendorModels::unavailable(Vendor::Pi, Code::NotInstalled, "沒裝"), now);
 }
 
+#[cfg(test)]
+mod codex_efforts_tests;
 #[cfg(test)]
 pub(super) fn remember(vendor: Vendor, seen: VendorModels) {
     global().put(vendor, seen, Instant::now());

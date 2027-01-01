@@ -21,7 +21,11 @@ fn kept_letter(ledger: &Ledger, asks: &Value) -> Option<Value> {
     let got = ledger_replied(ledger, asks);
     let found = &got["found"][0];
     let (room, seq) = (found["room"].as_str()?, &found["seq"]);
-    found["seats"].as_array()?.iter().filter_map(|s| s["member"].as_str()).find_map(|who| {
+    letter_at(ledger, room, found["seats"].as_array()?.iter().filter_map(|s| s["member"].as_str()), seq)
+}
+
+pub(super) fn letter_at<'a>(ledger: &Ledger, room: &str, mut members: impl Iterator<Item = &'a str>, seq: &Value) -> Option<Value> {
+    members.find_map(|who| {
         let read = ledger_read(ledger, &json!({ "room": room }), who, &json!({ "from": seq, "to": seq }));
         mail_of(room, &read["messages"][0], None)
     })
@@ -54,15 +58,19 @@ impl Core {
         LetterSeat::of(&raw)
     }
 
-    pub(super) async fn way_back(&self, id: &str, to: (&str, &str), speaker: &str) -> Way {
-        if !self.relay.pairs_on() {
-            return Way::Old;
-        }
-        let seat = match self.letter_seat(id) {
+    pub(super) async fn letter_place(&self, id: &str) -> Option<LetterSeat> {
+        match self.letter_seat(id) {
             Some(seat) => Some(seat),
             None => self.seat_on_disk(id).await,
-        };
-        match seat {
+        }
+    }
+
+    pub(super) async fn seat_of(&self, id: &str) -> Option<LetterSeat> {
+        if self.relay.pairs_on() { self.letter_place(id).await } else { None }
+    }
+
+    pub(super) async fn way_back(&self, id: &str, to: (&str, &str), speaker: &str) -> Way {
+        match self.seat_of(id).await {
             Some(seat) if seat.came_from(to) => Way::Back(seat, speaker.to_string()),
             _ => Way::Old,
         }

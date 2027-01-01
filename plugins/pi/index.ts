@@ -8,7 +8,7 @@ import { Type } from 'typebox'
 import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, subagentNames, turnError, turnProvider, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { claimLetter, createLetters } from './letters.mjs'
 import { ABORT_FRESH_MS, BUSY_OPS, nextRequests, pruneControl, switchModel, writeResult } from './control.mjs'
-import { MAX_FILES, buildNoteArgv, buildSendArgv, buildStatusArgv, buildWhoArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
+import { MAX_FILES, buildNoteArgv, buildSendArgv, buildStatusArgv, buildWhoArgv, guardAsnSendInput, guardBash, resolveConfig, runSend, WHO_DESCRIPTION, WHO_NAME_HINT, WHO_OPEN_HINT } from './lib.mjs'
 
 const HEARTBEAT_MS = 60_000
 const POLL_MS = 2_000
@@ -62,7 +62,7 @@ export default function (pi: ExtensionAPI) {
     name: 'asn_send',
     label: 'ASN 寄信',
     description:
-      '寄信給 ASN 收發室的成員或群組。寄給成員（to）一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。room 給群組編號（不計時）或一對一房間編號 dm-…（一樣要說 expects_reply），與 to 二選一。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
+      '寄信給 ASN 的夥伴、本人或群組。room 給一對一房間編號 dm-…（信上有就照抄），一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。room 給群組編號時不用說。信上沒有房間編號時才用 to，與 room 二選一。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
     promptSnippet: '寄 ASN 收發室信件（成員或群組）',
     promptGuidelines: [
       '用 asn_send 寄 ASN 信，不要在 bash 裡自己組寄信命令；寄給 to 時 expects_reply 必填。',
@@ -120,10 +120,13 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: 'asn_who',
     label: 'ASN 查位址',
-    description: '查夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦。寄信前不確定位址就先查，asn_send 的 to 照第一欄寫。',
+    description: WHO_DESCRIPTION,
     promptSnippet: '查 ASN 夥伴的收件位址',
     promptGuidelines: ['不確定夥伴的位址就用 asn_who 查，不要在 bash 裡自己跑 asn-cli who，也不要只憑名字猜。'],
-    parameters: Type.Object({ name: Type.Optional(Type.String({ description: '名字、位址或電腦名稱的一段，不分大小寫，選填；不給就列出全部' })) }),
+    parameters: Type.Object({
+      name: Type.Optional(Type.String({ description: WHO_NAME_HINT })),
+      open_room: Type.Optional(Type.Boolean({ description: WHO_OPEN_HINT })),
+    }),
     async execute(_id, params, signal) {
       const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], details: {}, isError: true })
       const built = buildWhoArgv(params, resolveConfig(process.env, loadFileConfig(), process.platform, notedCli(), existsSync))
