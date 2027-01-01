@@ -33,10 +33,10 @@
        這台已有節點金鑰（~/.asn 的現有節點）→ node_claim：Bearer 登入憑證＋x-relay-key 現有金鑰，
                           節點的 owner_user 設成此帳號，金鑰不變 → 直接進名單
                           └ 回 tenant_not_yours（舊租戶還沒被管理者認領）→ **不擋使用**，照常用現有金鑰進名單
-                          └ 回 already_claimed（這台是別的帳號的）→ 停在登入畫面，讓本人選（見「換一個 ASN 帳號登入」）
+                          └ 回 already_claimed（這台是別的帳號的）→ 換到他自己的節點和資料夾，重新開啟（見「換一個 ASN 帳號登入」）
 ```
 
-**綁定失敗不擋使用，只有這台是別的帳號的時候例外。** 已有金鑰的電腦 node_claim 沒成功（舊租戶還沒被認領、連不上後台、…），照常進名單；之後**每次啟動，只要已登入就在背景再試一次**（開機後約 2 秒），管理者認領舊租戶後下次啟動就自動綁上。設定「個人」頁的登入區用小字提示：「這台電腦尚未綁到你的帳號（管理者認領後會自動完成）」。
+**綁定失敗不擋使用，只有換人登入、還沒換好節點的時候例外。** 已有金鑰的電腦 node_claim 沒成功（舊租戶還沒被認領、連不上後台、…），照常進名單；之後**每次啟動，只要已登入就在背景再試一次**（開機後約 2 秒），管理者認領舊租戶後下次啟動就自動綁上。設定「個人」頁的登入區用小字提示：「這台電腦尚未綁到你的帳號（管理者認領後會自動完成）」。
 
 **登出**：通知後台作廢這次登入、清掉本機登入權杖，ASN 重新啟動並回到登入畫面。**節點金鑰照樣保留，不刪。**
 
@@ -47,12 +47,19 @@
 - 沒選：夥伴繼續工作，照常收發信；名單照記，他再登入時，中間重開過機才照名單補接。
 - 登入過期不算登出，夥伴照常工作。
 
-**換一個 ASN 帳號登入**：同一台設備登入另一個帳號時，先停在登入畫面，不進名單，讓本人選：
+**換一個 ASN 帳號登入**：每個人在這台有自己的節點和自己的資料夾。換人登入就直接換到他那一份，不用選，也不刪任何人的東西。
 
-- **用回原本的帳號**：登出這次的帳號，回到登入畫面。這台存的東西都不動。
-- **把這台改成我的**：先說明會刪掉什麼，再按一次才做。電腦與手機會替這個帳號建立新的節點，重新開啟時刪掉這台存的訊息、照片、名字、設定和原本的節點金鑰；夥伴資料夾裡的檔案不動。原本帳號的設備清單裡，這台會變成離線。
+1. 後台說這台現在的節點是別人的，就找這個人在這台用過的節點（記在 `~/.asn/people.json`，登入的人只記雜湊），用留著的金鑰問後台，認得就換過去。
+2. 沒來過、或金鑰不能用了，就替他建節點。同一個帳號加同一台電腦，後台給回同一個編號，不會變成兩台。被移除又加回來、拿到新編號的，第一次開啟時把他舊資料夾裡的對話和設定接過來，舊的留著。
+3. 金鑰寫好，最後才改「這台現在是哪個節點」，然後重新開啟，回到登入畫面對過一次就進名單。中間斷網或當機都留在登入畫面，兩個人的資料都沒動；按「再試一次」、或下次開啟會接著做。
 
-還沒選之前什麼都不刪；關掉再開，還是停在這個選擇。登出後仍記得上次是哪個帳號（只記雜湊）：登入的不是同一位、又連不上後台時，留在登入畫面，連上了再試。網頁版在對話存檔裡記著是哪個帳號的（只記雜湊），換帳號登入時一樣先問；改成我的只刪這個瀏覽器存的，外觀和這次的登入留著。程式在 `accounts/account/account_switch.rs`、`ui/lib/account/account-switch.mjs`、`ui/parts/other-account-choice.mjs`。
+- 前一個人的資料夾、節點金鑰、開著的終端視窗都不動，他再登入就接回來。登出時選了關掉夥伴的，名單也留在他自己的資料夾，等他登入才接回。他的設備清單裡，這台在他登出期間是離線。
+- **背景的夥伴會停**：背景模式的 Gemini、Grok 是 ASN 帶著跑的，換人時 ASN 會重新開啟，它們跟著結束，等主人登入再接回原本的對話。開在終端視窗裡的不受影響。
+- 手機一樣分開。「收到的檔案」和看電腦畫面的驗證記號由外殼直接讀寫，留在原位；換人登入時，上一個人的驗證在登出那一刻就作廢。
+- 節點用環境變數指定（`ASN_RELAY_ID`、`ASN_RELAY_KEY`）、設了 `ASN_DATA`、或 `ASN_OWN_WINDOWS=0` 關掉分開時，不能在這台換人，登入畫面會說明，請用回原本的帳號。已經分開的，關掉之後照用自己的資料夾。
+- **裝回舊版要小心**：舊版不認得個人資料夾，誰登入都會讀原位那一份（第一個用新版的人搬家之前的對話和設定）。
+
+登出後仍記得上次是哪個帳號（只記雜湊）：登入的不是同一位、又連不上後台時，留在登入畫面，連上了再試。**網頁版不一樣**：資料在瀏覽器裡，換帳號登入時先停下來問；改成我的只刪這個瀏覽器存的，外觀和這次的登入留著。程式在 `accounts/account/account_switch.rs`、`device/people.rs`、`paths/own_data.rs`；網頁版在 `ui/lib/account/account-switch.mjs`、`ui/parts/other-account-choice.mjs`。
 
 **沒有「不登入也能用」這條路。** 沒登入就停在登入畫面，已有節點金鑰的電腦也一樣；背景收發信和夥伴照常工作。以前按過「暫時不登入」的電腦，開起來會清掉那個記號（資料夾裡的 `login_skipped`），要登入才進得了名單。沒有畫面的 Linux 主機用 `asn-bridge`，不走這個畫面，不受影響。
 
@@ -282,13 +289,13 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 
 | 級 | 意思 | 動作 |
 |---|---|---|
-| A 可放行 | 登入就能做，等對應子單搬進放行清單 | 讀：`list`、`whoami`、`inbox`、`inbox_peek`、`resume`、`chat_history`、`read_sync`、`avatar`、`partner_avatar`、`partner_note`、`quota_read`、`room_list`、`room_read`、`room_pin_get`、`group_confirm_list`、`group_invite_preview`、`group_card_empty_list`、`group_card_find`、`group_note_list`。寫自己的：`web_pin_set`、`web_pin_open`、`web_lock`、`ack`、`send`、`sent_status`、`pair_open`、`room_delivered`、`room_ack`（兩人對話的開、收下、處理完，和 `send`、`ack` 同級；兩人聊天室的開關沒開就用不了，#3069）、`attach_init`、`attach_commit`、`attach_url`、`room_post`、`asn_presence`、`tts`、`tts_voices`、`group_create`、`group_rename`、`group_leave`、`group_invite_accept`、`group_invite_revoke`、`group_ai_remove`、`account_chat_pins`、`account_projects`、`account_device_prefs`、`account_settings`（網頁路線只放行讀取，見下）、`account_name`（自己的名字，讀改同一個動作；擁有者 2026-12-22 定網頁第一次沒名字問一次、之後隨時可改，#5711）。網頁自己的：`web_sessions_list`、`web_logout`、`web_logout_node`、`web_logout_all` |
+| A 可放行 | 登入就能做，等對應子單搬進放行清單 | 讀：`list`、`whoami`、`inbox`、`inbox_peek`、`resume`、`chat_history`、`read_sync`、`avatar`、`partner_avatar`、`partner_note`、`doing_watch`、`quota_read`、`room_list`、`room_read`、`room_pin_get`、`group_confirm_list`、`group_invite_preview`、`group_card_empty_list`、`group_card_find`、`group_note_list`。寫自己的：`web_pin_set`、`web_pin_open`、`web_lock`、`ack`、`send`、`sent_status`、`pair_open`、`room_delivered`、`room_ack`（兩人對話的開、收下、處理完，和 `send`、`ack` 同級；兩人聊天室的開關沒開就用不了，#3069）、`attach_init`、`attach_commit`、`attach_url`、`room_post`、`asn_presence`、`tts`、`tts_voices`、`group_create`、`group_rename`、`group_leave`、`group_invite_accept`、`group_invite_revoke`、`group_ai_remove`、`account_chat_pins`、`account_projects`、`account_device_prefs`、`account_settings`（網頁路線只放行讀取，見下）、`account_name`（自己的名字，讀改同一個動作；擁有者 2026-12-22 定網頁第一次沒名字問一次、之後隨時可改，#5711）。網頁自己的：`web_sessions_list`、`web_logout`、`web_logout_node`、`web_logout_all` |
 | B 控制或授予信任 | 丁版：網頁登入就能做（原本要每次手機允許） | 終端送字或代答（`term_req_list`、`term_req_decide`）；看畫面與遠端打字（`term_view_start`）；遠端開夥伴（`launch`、`launchers`、`launch_cancel`）；管理夥伴（`partner_op`、`partner_ops`、`partner_archive`、`partner_usage_since`）；遠端換 Claude 帳號（`acct_list`、`acct_switch`、`acct_switch_status`、`acct_switch_cancel`）；主持人確認（`group_confirm_decide`）；群組授予信任（`group_ai_add`、`group_allow_others`、`group_card_grant`、`group_card_default_set`）；受邀者送出執行卡讓 AI 動手（`group_card_submit`）；領常駐層連線用的短效憑證（`link_token`，#6214）；網頁交本次登入看畫面用的公鑰（`web_key_publish`，#8538）；領本次登入的帳本密碼（`web_ledger_key`，#9425） |
 | C 看畫面與帶歷史給外人 | 丁版：網頁登入就能做（原本每次登入要手機允許一次） | 看畫面時回報狀態（`term_view_report`，看畫面的人那端）；建立邀請並帶最近 N 則給外人（`group_invite_create`） |
 | D 網頁不提供 | 只能在手機或電腦本機做 | 節點金鑰類（`register`、`reissue`、`node_*`）、雲端代理（`cloud_node_*`、`cloud_channel*`）、設備汰換與記住設備（`device_replace*`、`device_key_*`）、遠端密碼代填（`secret_*`）、權限請求代答（`perm_req_*`）、遠端安裝與更新（`asn_setup_*`、`asn_update_result`）、額度分享（`acct_share_*`）、推播註冊（`push_*`）、設備碼（`device_code_*`）、官網寫入（`site_*`）、請電腦顯示指紋（`fp_show_*`）、電腦端的取件與回報、各種 `*_notice`；設備頁管理網頁登入（`device_web_sessions`、`device_web_logout`、`device_web_logout_all`、`device_web_pin_set`，只走節點金鑰加本人簽章）。母單沒點名、照「沒列到就算 D」定的，見下一段 |
 | 待定 | 第一版不放行 | 見本節最後一張「還沒定的」：`set_name`、`window_rename`、`set_avatar`、`device_rename`、`group_member_remove`、`group_member_update` |
 
-- 母單沒點名、依預設歸 D 的動作：`account_bootstrap`、`account_notice_prefs`（通知偏好，讀寫同一個動作）、`account_flags`、`partner_status`（夥伴自己回報狀態）、`partner_note_set`（夥伴自己改固定提醒，#2040）、`status_nudge`（要不要提醒夥伴更新狀態）、`set_partner_avatar`（電腦用節點金鑰改夥伴頭像）、`acct_roster`、`cloud_node_list`、`cloud_channel_list`、`usage_list`、`usage_report`、`chat_note`、`invite`、`leave`、`jev_pair`、`presence_token`、`report`、`report_get`、`roster`、`attach_sweep`（清理過期附件的運維動作）、`group_upgrade`、`room_create`、`room_add`、`room_remove`、`room_pin_set`、`room_confirm_request`、`room_confirm_status`、`room_card_use`（AI 扣問話的人對它的卡，問的人不是這個 AI 的主人就扣，#5897）、`room_card_request`（AI 請受邀者送出執行卡，#5905）。之後要開放其中一個，先改級別。
+- 母單沒點名、依預設歸 D 的動作：`account_bootstrap`、`account_notice_prefs`（通知偏好，讀寫同一個動作）、`account_flags`、`partner_status`（夥伴自己回報狀態）、`partner_note_set`（夥伴自己改固定提醒，#2040）、`doing_tell`（夥伴所在那台把正在做的步驟送給正在看的裝置，#9256）、`status_nudge`（要不要提醒夥伴更新狀態）、`set_partner_avatar`（電腦用節點金鑰改夥伴頭像）、`acct_roster`、`cloud_node_list`、`cloud_channel_list`、`usage_list`、`usage_report`、`chat_note`、`invite`、`leave`、`jev_pair`、`presence_token`、`report`、`report_get`、`roster`、`attach_sweep`（清理過期附件的運維動作）、`group_upgrade`、`room_create`、`room_add`、`room_remove`、`room_pin_set`、`room_confirm_request`、`room_confirm_status`、`room_card_use`（AI 扣問話的人對它的卡，問的人不是這個 AI 的主人就扣，#5897）、`room_card_request`（AI 請受邀者送出執行卡，#5905）。之後要開放其中一個，先改級別。
 - `account_settings` 一個動作讀寫都做，讀取算 A，寫入待定（第 9 項）。#4384 的做法：動作列 A 級放行，網頁路線帶 `ai_wake_limit`、`other_account_auto`、`web_idle_minutes` 任一寫入欄位，就在進帳號處理之前回 403 `web_forbidden`（欄位清單是 `_shared/web_session.ts` 的 `WEB_READ_ONLY_FIELDS`）；第 9 項決定開寫入時，刪掉那一關。`account_chat_pins`、`account_projects`、`account_device_prefs` 寫入的只是自己的釘選、專案與排序，別人看不到，所以整個動作照第 9 項建議定 A；改頭像、視窗名、設備名別人看得到，才待定（帳號名稱 `account_name` 已於 #5711 放行為 A 級）。
 - `link_token`（常駐層連線用的短效憑證，#6787）原本歸 D，#6214 網頁接上常駐層時改成 B：照「發出憑證」那條分級原則，不列 A。網頁路線多一道旗標：後台環境變數 `ASN_LINK_WEB` 恰好是 `1`、而且簽憑證的機密有設、這個帳號的 `link_push` 也開了（#6216）、推下行的機密與網址也都設好（#6187），才發給網頁；沒開照舊回 403 `web_forbidden`。憑證裡的帳號與節點只取自這筆網頁登入查到的節點，不看請求本文；登出、閒置、滿 14 天的登入在閘道就回 401，領不到。同類的 `presence_token` 沒有一起開。
 - 丁版沒有手機允許。被偷的網頁登入靠閒置鎖住畫面（本人選）、總時長 14 天上限、手機與電腦的設備頁看得到並一鍵登出來收（#4391、#5665、#4396）。B、C 級仍分開標，方便之後要對哪一類加限制時找得到。

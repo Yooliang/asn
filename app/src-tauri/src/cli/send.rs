@@ -1,4 +1,4 @@
-use super::caller::{backend, backend_and, find_caller, identity, relay, whoami, Caller};
+use super::caller::{backend, backend_and, find_caller, identity, relay, whoami, whoami_json, Caller};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
@@ -6,7 +6,7 @@ use crate::attach::{missing_attachment_names, missing_attachments_message, room_
 use crate::bridge::core::sent_mark_name;
 use serde_json::{json, Value};
 use std::path::Path;
-use super::send_pair::{refused, said, Talk};
+use super::send_pair::{refused, said, turned_down, Talk};
 use super::unsure::{mark_name, no_answer, Unsure, MAYBE_POSTED, MAYBE_SENT};
 
 const MAX_BODY: usize = 20000;
@@ -37,25 +37,31 @@ const USAGE: &str = "用法：
   asn send --room <群組id|群組名> --body \"<內文>\"
   --reply | --no-reply  寄給成員／視窗、一對一房間（含回信 --reply-to）時二選一、一定要給，兩個不能同時給：
                      --reply＝我在等對方回信（ASN 10 分鐘沒收到回覆會提醒）；--no-reply＝只是告知，不用回、不會提醒。
-                     結果以欄位送給後端，不會在內文加標記。--room 群組本來就不計時，給了會忽略（印一行說明）。
+                     結果以欄位送給後端，不會在內文加標記。--room 群組本來就不計時，給了會忽略（印一行說明）。--pair <dm-…> 跟 --room 給一對一房間一樣，給外掛用：舊版 asn 不認得，會直接擋下。
   --body-file <檔>   內文從檔案讀；--body -  內文從 stdin 讀
   --file <路徑>      附件，可重複，一封至多 {MAX_FILES} 個（--to、--room 都能用；內文可省略，只有附件時內文就是附件清單）。
                      照片收 png、jpg、webp（png、jpg 會自動轉成 webp、太大會縮小；webp 原檔寄出，至多 5 MB）；
                      一般檔案收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx（25 MB），可執行檔、腳本一律擋。
                      檢查全在本機先做，任何一個不合格或上傳失敗都不寄信。收的人用 asn attach --id <編號> 下載。
   --whoami           不寄信，印出父行程鏈、session 對照、節點判定（除錯用）
+  --whoami --json    {WHOAMI_JSON}
 同一台機器上的其他視窗（含 ASN）也可以寄（--to <本機節點>/<視窗名>）；不能寄給自己這個視窗。
 只寫視窗名、而它不是成員代號時：本機剛好有一個同名視窗就改寄它（stderr 說明）；否則列出各電腦的同名視窗請你寫完整位址。所有夥伴的完整位址用 asn who 查。
 內文至多 {MAX_BODY} 字。寄件人（視窗名）由本程式自動判定，不能自填；信任一律是 member。";
 
 fn usage() -> String {
-    USAGE.replace("{MAX_FILES}", &MAX_FILES.to_string()).replace("{MAX_BODY}", &MAX_BODY.to_string())
+    USAGE.replace("{WHOAMI_JSON}", &crate::i18n::text("zh-Hant", "cli.whoami_json_usage", &[("id", "partner_id")])).replace("{MAX_FILES}", &MAX_FILES.to_string()).replace("{MAX_BODY}", &MAX_BODY.to_string())
+}
+
+fn unknown(k: &str) -> Fail {
+    Fail::new(1, format!("不認得的參數 {k}\n{}", usage()))
 }
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Args {
     pub to: Option<String>,
     pub room: Option<String>,
+    pub pair: Option<String>,
     pub body: Option<String>,
     pub body_file: Option<String>,
     pub reply_to: Option<String>,
@@ -63,6 +69,7 @@ pub struct Args {
     pub reply: bool,
     pub no_reply: bool,
     pub whoami: bool,
+    pub json: bool,
     pub help: bool,
 }
 
@@ -78,6 +85,7 @@ pub fn parse_args(argv: &[String]) -> R<Args> {
         match k {
             "--to" => a.to = Some(need()?),
             "--room" => a.room = Some(need()?),
+            "--pair" => a.pair = Some(need()?),
             "--body" => a.body = Some(need()?),
             "--body-file" => a.body_file = Some(need()?),
             "--reply-to" => a.reply_to = Some(need()?),
@@ -85,8 +93,9 @@ pub fn parse_args(argv: &[String]) -> R<Args> {
             "--reply" => a.reply = true,
             "--no-reply" => a.no_reply = true,
             "--whoami" => a.whoami = true,
+            "--json" => a.json = true,
             "--help" | "-h" => a.help = true,
-            _ => return Err(Fail::new(1, format!("不認得的參數 {k}\n{}", usage()))),
+            _ => return Err(unknown(k)),
         }
         i += 1;
     }
@@ -163,17 +172,28 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
 }
 
 pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn() -> R<Caller>) -> R<i32> {
-    let a = parse_args(argv)?;
+    let mut a = parse_args(argv)?;
     if a.help {
         io.outln(&usage());
         return Ok(0);
     }
-    if a.whoami {
-        whoami(env, io);
-        return Ok(0);
+    match (a.whoami, a.json) {
+        (true, true) => return whoami_json(env, io, sender).map(|_| 0),
+        (true, false) => {
+            whoami(env, io);
+            return Ok(0);
+        }
+        (false, true) => return Err(unknown("--json")),
+        (false, false) => {}
     }
-    if a.to.is_some() == a.room.is_some() {
+    if [&a.to, &a.room, &a.pair].into_iter().flatten().count() != 1 {
         return Err(Fail::new(1, format!("--to 與 --room 要二選一\n{}", usage())));
+    }
+    if let Some(room) = a.pair.take() {
+        if !crate::relay::valid_pair_room(room.trim()) {
+            return Err(Fail::new(1, crate::i18n::text("zh-Hant", "send.pair_only", &[])));
+        }
+        a.room = Some(room);
     }
     let pair = a.room.as_deref().map(str::trim).filter(|r| crate::relay::valid_pair_room(r));
     let (expects_reply, note) = resolve_reply_flag(a.reply, a.no_reply, a.room.is_some() && pair.is_none())?;
@@ -256,7 +276,7 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
         if let Some(ids) = &attachment_ids {
             b["attachment_ids"] = json!(ids);
         }
-        let r = rl.api("room_post", Some(b)).await.map_err(|e| if e.contains("not_member") { again.clear_if_rejected(&e); refused(e) } else { unsent(e) })?;
+        let r = rl.api("room_post", Some(b)).await.map_err(|e| if turned_down(&e) { again.clear_if_rejected(&e); refused(e) } else { unsent(e) })?;
         again.done();
         if let Some(o) = &origin {
             mark_replied(&id.work_dir, &o.id, now);

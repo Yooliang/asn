@@ -30,7 +30,7 @@ impl Core {
                 return Some(to);
             }
             let at = by_id.clone().or_else(|| self.partner_at(&to));
-            if self.engine_of(at.as_ref()) == "claude" && crate::heartbeat::read_heartbeat(&self.cfg.work_dir, &to).map(|h| crate::heartbeat::alive_fresh(&h, self.now, crate::heartbeat::stale_ms(), |p| (self.alive)(p))).unwrap_or(false) {
+            if self.hears_by_itself(at.as_ref(), &to) {
                 if self.self_handled.insert(m.id.clone().into()) {
                     self.log.line(&format!("id={} to={to} window receives by itself (recv heartbeat): bridge skips", m.id));
                 }
