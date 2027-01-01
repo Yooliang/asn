@@ -81,6 +81,6 @@ impl QuotaSource for ClaudeExtraQuota {
     }
 }
 
-#[path = "source_tests.rs"]
 #[cfg(test)]
+#[path = "source_tests.rs"]
 mod source_tests;
