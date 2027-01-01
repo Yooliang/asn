@@ -182,7 +182,7 @@ fn _9173_視窗關了_背景服務還佔著對話_先請它放開再接回() {
 
 #[test]
 fn _9173_重開機後的接回_也先請背景服務放開() {
-    let me = crate::settings::src_scan::prod_source(include_str!("../auto_resume.rs"));
+    let me = crate::settings::src_scan::prod_source(include_str!("../../launch/auto_resume.rs"));
     let live = me.split("impl Deps for RealDeps").nth(1).unwrap().split("fn live(").nth(1).unwrap().split("fn ").next().unwrap();
     assert!(live.contains("codex::live(e)"), "{live}");
 }
