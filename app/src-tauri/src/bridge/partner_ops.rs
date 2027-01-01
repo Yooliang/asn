@@ -736,6 +736,7 @@ pub(crate) mod logout;
 mod pi_queue;
 mod restart_left;
 mod slash_wait;
+#[path = "../vendors/codex/codex_slash.rs"]
 mod codex_slash;
 mod worker_slash;
 pub(crate) mod chat_note;
