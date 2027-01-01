@@ -147,6 +147,10 @@ async fn 後台說那台沒綁定帳號_不白等_固定一句_子程序收掉()
     rig.agent.handle(ask).await;
     assert_eq!(rig.last_result(), (false, run::NOT_BOUND_TEXT.to_string()));
     assert_eq!(rig.fake.read("got_code"), "");
+    rig.relay.set_caps_source(crate::cloud_node::FILE, std::sync::Arc::new(|| None));
+    let (_, ask) = rig.request(None);
+    rig.agent.handle(ask).await;
+    assert_eq!(rig.last_result(), (false, format!("{} --cloud", run::NOT_BOUND_TEXT)));
 }
 
 #[tokio::test(flavor = "multi_thread")]

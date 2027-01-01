@@ -199,42 +199,42 @@
     "白名單外_claude [\"claude\"]",
     {
       "ok": null,
-      "err": "終端只允許 agy 與 grok，不能指定其他指令"
+      "err": "這個廠牌不能開在 ASN 終端"
     }
   ],
   [
     "白名單外_pi [\"pi\"]",
     {
       "ok": null,
-      "err": "終端只允許 agy 與 grok，不能指定其他指令"
+      "err": "這個廠牌不能開在 ASN 終端"
     }
   ],
   [
     "白名單外_gemini編號 [\"gemini\"]",
     {
       "ok": null,
-      "err": "終端只允許 agy 與 grok，不能指定其他指令"
+      "err": "這個廠牌不能開在 ASN 終端"
     }
   ],
   [
     "白名單外_空字串 [\"\"]",
     {
       "ok": null,
-      "err": "終端只允許 agy 與 grok，不能指定其他指令"
+      "err": "這個廠牌不能開在 ASN 終端"
     }
   ],
   [
     "白名單外_大寫AGY [\"AGY\"]",
     {
       "ok": null,
-      "err": "終端只允許 agy 與 grok，不能指定其他指令"
+      "err": "這個廠牌不能開在 ASN 終端"
     }
   ],
   [
     "白名單外_agy加空白 [\"agy \"]",
     {
       "ok": null,
-      "err": "終端只允許 agy 與 grok，不能指定其他指令"
+      "err": "這個廠牌不能開在 ASN 終端"
     }
   ]
 ]
