@@ -3186,6 +3186,18 @@
    "reason": "#9254 轉信引擎改成通用的自訂服務，檔案跟著改名，拿名字比對的寫法不變多"
   },
   {
+   "from": "app/src-tauri/src/bridge/engines/grok_adopt.rs",
+   "to": "app/src-tauri/src/vendors/grok/grok_adopt.rs",
+   "countOnly": true,
+   "reason": "#9540 Grok 接手程式搬進 vendors/grok，只搬位置，內容不變"
+  },
+  {
+   "from": "app/src-tauri/src/agent_setup/codex_install.rs",
+   "to": "app/src-tauri/src/vendors/codex/codex_install.rs",
+   "countOnly": true,
+   "reason": "#9542 Codex 安裝程式搬進 vendors/codex，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
    "from": "app/src-tauri/src/quota/quota_readers/parse.rs",
    "to": "app/src-tauri/src/vendors/minimax/minimax_quota.rs",
    "countOnly": true,

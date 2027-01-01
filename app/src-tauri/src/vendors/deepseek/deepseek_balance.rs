@@ -100,6 +100,10 @@ impl Desk<'_> {
         };
     }
 
+    pub fn usable(&self, now_ms: i64) -> Option<bool> {
+        self.last().read.as_ref().filter(|(_, at)| now_ms - at < KEEP_MS).and_then(|(b, _)| b["usable"].as_bool())
+    }
+
     pub fn view(&self, now_ms: i64) -> Value {
         let has_key = self.vault.read().is_some();
         let last = self.last();
@@ -185,6 +189,10 @@ pub(crate) mod cmds {
 
     fn desk() -> Desk<'static> {
         Desk { vault: &SystemVault, url: URL, last: &LAST }
+    }
+
+    pub fn usable(now_ms: i64) -> Option<bool> {
+        desk().usable(now_ms)
     }
 
     fn now() -> i64 {

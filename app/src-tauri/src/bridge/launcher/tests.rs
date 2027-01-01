@@ -211,7 +211,7 @@ fn 排進佇列前先驗_缺執行檔_未授權資料夾_壞名字_不是背景�
     let e = queue_background(&ok, "grok", "小格", &other.path().to_string_lossy(), None, work.path()).unwrap_err();
     assert!(e.contains("不在允許清單"), "{e}");
     assert!(queue_background(&ok, "grok", "-壞", &cwd_s, None, work.path()).unwrap_err().contains("視窗名格式不對"));
-    assert!(queue_background(&ok, "claude", "小格", &cwd_s, None, work.path()).unwrap_err().contains("不是內建通道"));
+    assert!(queue_background(&ok, "claude", "小格", &cwd_s, None, work.path()).unwrap_err().contains("不是背景夥伴的啟動設定"));
     assert!(queue_background(&ok, "nope", "小格", &cwd_s, None, work.path()).unwrap_err().contains("沒有這個啟動設定"));
     assert!(!queue.exists(), "驗不過一行都不能寫進佇列");
     queue_background(&ok, "grok", "小格", &cwd_s, None, work.path()).unwrap();

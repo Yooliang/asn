@@ -19,6 +19,7 @@ pub mod codex;
 #[allow(dead_code)]
 pub mod codex_ops;
 pub mod codex_state; pub mod codex_lock; pub mod codex_shared;
+#[path = "../../vendors/grok/grok_adopt.rs"]
 pub mod grok_adopt;
 pub mod grok_args;
 pub mod grok_busy;
