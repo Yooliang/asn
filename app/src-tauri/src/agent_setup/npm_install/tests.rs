@@ -260,7 +260,7 @@ fn _1918_真的用_npm_裝() {
         let tool = Tool { label: t.tool, binary: t.tool, npm: t };
         let (r, rec) = with_record(&tool, |rec| {
             let ask = |exe: &Path| run(exe, &["--version"], ASK_TIMEOUT);
-            if t.one_file { one_file::install(&tool, &Curl, &one_file::build().unwrap(), &work.path().join("bin"), work.path(), &ask, rec) } else { install(&tool, &Curl, &here, work.path(), rec) }
+            if t.own.is_some() { grok_install::install(&tool, &Curl, &grok_install::build().unwrap(), &work.path().join("bin"), work.path(), &ask, rec) } else { install(&tool, &Curl, &here, work.path(), rec) }
         });
         println!("{r:?}\n{}", rec.line());
         let exe = kept::unchanged(work.path(), t.tool).expect("剛裝好的那一份對得上");

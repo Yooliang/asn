@@ -10,8 +10,9 @@ use std::time::Duration;
 
 mod native_part;
 mod node_range;
-mod one_file;
 mod signed;
+#[path = "../vendors/grok/grok_install.rs"]
+mod grok_install;
 
 use native_part::{NativePart, SQLITE};
 
@@ -19,13 +20,19 @@ pub struct NpmTool {
     pub tool: &'static str,
     pub package: &'static str,
     part: Option<&'static NativePart>,
-    one_file: bool,
+    own: Option<&'static OwnWay>,
+}
+
+pub struct OwnWay {
+    ours: fn(&Path) -> bool,
+    fits: fn() -> bool,
+    install: fn(&Tool, &Path, &mut Record) -> Result<String, Fail>,
 }
 
 pub const TOOLS: &[NpmTool] = &[
-    NpmTool { tool: "pi", package: "@earendil-works/pi-coding-agent", part: None, one_file: false },
-    NpmTool { tool: "mcode", package: "@minimax-ai/code", part: Some(&SQLITE), one_file: false },
-    NpmTool { tool: "grok", package: "@xai-official/grok", part: None, one_file: true },
+    NpmTool { tool: "pi", package: "@earendil-works/pi-coding-agent", part: None, own: None },
+    NpmTool { tool: "mcode", package: "@minimax-ai/code", part: Some(&SQLITE), own: None },
+    NpmTool { tool: "grok", package: "@xai-official/grok", part: None, own: Some(&grok_install::WAY) },
 ];
 
 const LANG: &str = "zh-Hant";
@@ -68,7 +75,7 @@ pub fn latest_version(fetch: &dyn Fetch, npm: &NpmTool) -> Result<String, String
 }
 
 pub fn updatable(tool: &str, found: Option<PathBuf>) -> bool {
-    of(tool).zip(found).is_some_and(|(npm, exe)| if npm.one_file { one_file::ours(&exe) } else { npm.owns(&exe) })
+    of(tool).zip(found).is_some_and(|(npm, exe)| npm.own.map_or_else(|| npm.owns(&exe), |way| (way.ours)(&exe)))
 }
 
 impl NpmTool {
@@ -82,17 +89,17 @@ impl NpmTool {
 }
 
 pub fn ready(tool: &str) -> bool {
-    of(tool).is_some_and(|npm| if npm.one_file { one_file::build().is_some() } else { Here::find().is_some() })
+    of(tool).is_some_and(|npm| npm.own.map_or_else(|| Here::find().is_some(), |way| (way.fits)()))
 }
 
 pub fn install_here(label: &str, binary: &str, npm: &'static NpmTool) -> Result<String, Fail> {
     let _busy = InstallBusy::take().map_err(|e| Fail::new(e.clone(), e))?;
     let tool = Tool { label, binary, npm };
     let home = kept::here();
-    let (r, rec) = with_record(&tool, |rec| match Here::find() {
-        _ if npm.one_file => one_file::install_here(&tool, &home, rec),
-        Some(here) => install(&tool, &Net, &here, &home, rec),
-        None => Err(Fail::new(text(LANG, "npm.no_node", &[("app", label)]), "node or npm not found")),
+    let (r, rec) = with_record(&tool, |rec| match (npm.own, Here::find()) {
+        (Some(way), _) => (way.install)(&tool, &home, rec),
+        (None, Some(here)) => install(&tool, &Net, &here, &home, rec),
+        (None, None) => Err(Fail::new(text(LANG, "npm.no_node", &[("app", label)]), "node or npm not found")),
     });
     write_record(&home, &rec);
     r

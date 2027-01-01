@@ -62,7 +62,7 @@
    - 裝完把整個套件資料夾和入口檔（Grok 只有一個檔）算成一個雜湊，記在這台（`agent_setup/kept.rs`）。MiniMax 用 npm 全域安裝時，它用到的套件都裝在這個資料夾裡（0.9.4 實際裝過），所以一起算進去；執行它的 Node.js 不在裡面。
    - 手機要求登入時重算一次。少一個檔、多一個檔、改一個字都不登入，請使用者在這台再按一次安裝。用 `mcode update` 更新過的也一樣。Grok 會自己更新，但它每一版是分開的檔，我們認的是自己放的那一版。
    - 把關照舊：這支手機要事先被允許、要求要有手機的設備簽章、網址和代碼加密送回、結果由這台回報。
-10. Grok 只有一個執行檔，不交給 npm，也不用 Node.js（`agent_setup/npm_install/one_file.rs`）：
+10. Grok 只有一個執行檔，不交給 npm，也不用 Node.js（`vendors/grok/grok_install.rs`）：
    - 先核對主套件 `@xai-official/grok` 的簽章，拿到最新版號；再核對這台電腦用的那一包（例如 `@xai-official/grok-win32-x64`）同一版的簽章和 sha512，才解開。
    - 放的位置和官方安裝腳本一樣：`~/.grok/bin/grok-<版本>`，再讓 `grok` 指到它。執行一次 `--version` 對得上才換過去；舊版的檔留著，正在用的不受影響。
    - 那裡已經有別的方式裝的 `grok` 就不動，請使用者先移除。不改使用者的 `config.toml`。

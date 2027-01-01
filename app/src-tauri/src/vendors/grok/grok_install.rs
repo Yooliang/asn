@@ -1,9 +1,11 @@
-use super::{checked_file, not_older, remember, run, signed, AskVersion, Fail, Net, Tool, ASK_TIMEOUT, LANG};
+use super::{checked_file, not_older, remember, run, signed, AskVersion, Fail, Net, OwnWay, Tool, ASK_TIMEOUT, LANG};
 use crate::agent_setup::net::Fetch;
 use crate::agent_setup::verified_install::{discard, remove_with_retry, version_in_output, Record};
 use crate::i18n::text;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+
+pub const WAY: OwnWay = OwnWay { ours, fits: || build().is_some(), install: install_here };
 
 const MAX: u64 = 600 << 20;
 const EXE: &str = std::env::consts::EXE_SUFFIX;
@@ -80,12 +82,23 @@ fn clear(path: &Path) {
     }
 }
 
+fn aside(exe: &Path) -> io::Result<PathBuf> {
+    let mut free = None;
+    for n in 0..9 {
+        let old = exe.with_extension(format!("asn-old{n}"));
+        clear(&old);
+        if free.is_none() && old.symlink_metadata().is_err() {
+            free = Some(old);
+        }
+    }
+    free.ok_or_else(|| io::ErrorKind::AlreadyExists.into())
+}
+
 fn point(exe: &Path, to: &Path) -> io::Result<()> {
-    let (new, old) = (exe.with_extension("asn-new"), exe.with_extension("asn-old"));
+    let (new, old) = (exe.with_extension("asn-new"), aside(exe)?);
     clear(&new);
     same_as(to, &new)?;
     if cfg!(windows) && exe.exists() {
-        clear(&old);
         std::fs::rename(exe, &old)?;
     }
     if let Err(e) = std::fs::rename(&new, exe) {
@@ -149,5 +162,5 @@ fn put(t: &Tool, version: &str, tgz: &Path, exe: &Path, ask: AskVersion) -> Resu
 }
 
 #[cfg(test)]
-#[path = "one_file_tests.rs"]
+#[path = "grok_install/tests.rs"]
 mod tests;

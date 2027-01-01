@@ -115,3 +115,21 @@ fn _9226_別的方式裝的不動_比較新的不換舊() {
     let e = with_record(&t, |rec| install(&t, &Npm::real(), "linux-x64", &pc.bin(), pc.0.path(), &ask, rec)).0.unwrap_err();
     assert!(e.shown.contains("比較新的版本（1.0.123）") && *asked.borrow() == 1, "{e:?}");
 }
+
+#[test]
+fn 上一次換下來的舊檔還刪不掉_就換一個名字放_之後再清() {
+    let d = tempfile::tempdir().unwrap();
+    let exe = d.path().join(format!("grok{EXE}"));
+    let (first, second) = (exe.with_extension("asn-old0"), exe.with_extension("asn-old1"));
+    assert_eq!(aside(&exe).unwrap(), first);
+    std::fs::create_dir(&first).unwrap();
+    std::fs::write(&second, "old").unwrap();
+    assert_eq!(aside(&exe).unwrap(), second);
+    assert!(!second.exists() && first.exists());
+}
+
+#[test]
+fn 沒有_node_也能裝_只看這台有沒有對應的那一包() {
+    assert!(build().is_some());
+    assert!(super::super::ready("grok"));
+}
