@@ -50,7 +50,7 @@
       "gives": "裝好的版本，或一句失敗原因；下載來源、雜湊、簽章的紀錄進 log",
       "cannot": "沒有可驗證的官方來源時，工具目錄維持 manual，畫面給官網說明",
       "claude": [
-        "app/src-tauri/src/agent_setup/claude_install.rs#install_with_record"
+        "app/src-tauri/src/vendors/claude/claude_install.rs#install_with_record"
       ],
       "plug": [
         "shared/agent-tools.catalog.json",

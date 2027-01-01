@@ -53,7 +53,7 @@
 - 額度：MiniMax 看這台電腦查到的額度，剛好只有一個帳號才算數；DeepSeek、OpenRouter 用錢算，直接換。DeepSeek 查到餘額不能用時只提醒，不換。
 - 其他家的額度從 pi 讀不到，照「讀不到額度」只提醒。
 
-### pi 的切換模型、改名與排隊（電腦端，`engines/pi_control.rs`、`partner_ops/pi_queue.rs`）
+### pi 的切換模型、改名與排隊（電腦端，`vendors/pi/pi_control.rs`、`vendors/pi/pi_queue.rs`）
 
 pi 視窗從遠端能看詳情、切換模型、改名、換班和關閉。詳情只讀電腦上本來就有的視窗登記，不送給 pi；切換模型和改名寫成請求檔交給 pi 的 ASN 擴充，擴充只在 pi 閒著時處理。
 

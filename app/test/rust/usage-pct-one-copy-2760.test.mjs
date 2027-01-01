@@ -16,8 +16,8 @@ const rustFiles = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e 
 
 test('#2760 Codex、pi、ACP 的內容用量百分比都叫 roster 的 usage_pct', () => {
   assert.match(read('bridge/roster.rs'), /pub fn usage_pct\(used: u64, limit: u64\) -> Option<u8>/)
-  for (const [f, args] of [['acp.rs', 'used, size'], ['pi.rs', 'used, limit'], ['codex_state.rs', 'used, limit']]) {
-    assert.match(read(`bridge/engines/${f}`), new RegExp(`\\busage_pct\\(${args}\\)`), f)
+  for (const [f, args] of [['bridge/engines/acp.rs', 'used, size'], ['bridge/engines/pi.rs', 'used, limit'], ['vendors/codex/codex_state.rs', 'used, limit']]) {
+    assert.match(read(f), new RegExp(`\\busage_pct\\(${args}\\)`), f)
   }
 })
 

@@ -265,7 +265,7 @@ async fn 沒登入時設定頁和紀錄各寫一句_刪不掉的暫存紀錄也�
     let env = Here { watch: Watch { usable: true, seen_at: NOW, replied_at: 0 }, bin: Some(bin) };
     assert_eq!(run_tick(d.path(), &mut Seats::new(), &env, NOW, None).await, ["額度讀取 agy：登入失效，要重新登入"]);
     let login = Login { id: ID.into(), account: String::new(), mark: None, ready: true };
-    assert_eq!(Failure::Auth.shown(AGY_QUOTA.sign_in_again(&login)), "Gemini 登入已過期，請在這台開一次 agy 或重新登入");
+    assert_eq!(crate::quota_readers::shown(&AGY_QUOTA, &login, &Failure::Auth), "Gemini 登入已過期，請在這台開一次 agy 或重新登入");
     let at = Place { home: d.path(), user_home: d.path(), now_ms: NOW, free_bytes: None };
     assert_eq!(AGY_QUOTA.left_behind(&at), None);
     std::fs::write(log_path(d.path()), "x").unwrap();
@@ -275,6 +275,6 @@ async fn 沒登入時設定頁和紀錄各寫一句_刪不掉的暫存紀錄也�
 #[test]
 fn 設定頁看得到開關和最近的失敗() {
     let mut page = json!({ "status": {} });
-    AGY_QUOTA.show(&Settings { agy_usage: false, ..Default::default() }, &HashMap::from([(ID.to_string(), "連線失敗".to_string())]), &mut page);
+    AGY_QUOTA.show(Path::new("."), &Settings { agy_usage: false, ..Default::default() }, &HashMap::from([(ID.to_string(), "連線失敗".to_string())]), &mut page);
     assert_eq!(page, json!({ "agy": false, "status": { "agy": "連線失敗" } }));
 }

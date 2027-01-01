@@ -27,38 +27,18 @@ pub(crate) fn change_settings(home: &Path, f: impl FnOnce(&mut Settings)) -> Res
 }
 
 pub fn set_source(home: &Path, source: &str, on: bool) -> Result<(), String> {
-    if let Some(apply) = SOURCES.iter().find_map(|one| one.switch(source, on)) {
-        return change_settings(home, apply);
+    match SOURCES.iter().find_map(|one| one.switch(home, source, on)) {
+        Some(apply) => change_settings(home, apply?),
+        None => Err("不認得的來源".into()),
     }
-    let apply: Change = match source {
-        "extra_claude" => Box::new(move |s| {
-            s.extra_claude_usage = on;
-            s.extra_claude_refresh = s.extra_claude_refresh && on;
-        }),
-        "extra_claude_refresh" => {
-            if on && !load_settings(home).extra_claude_usage {
-                return Err("要先打開讀取".into());
-            }
-            // 使用者自己重新打開：之前換新失敗的記號清掉，下一輪才會再試
-            crate::claude_extra::clear_stops(home);
-            Box::new(move |s| s.extra_claude_refresh = on)
-        }
-        _ => return Err("不認得的來源".into()),
-    };
-    change_settings(home, apply)
 }
 
 pub fn view(home: &Path) -> Value {
     let s = load_settings(home);
     let failures = FAILURES.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let extra: Vec<Value> = crate::claude_extra::dirs(home).into_iter().map(|(name, _)| json!({ "name": name, "status": failures.get(&format!("claude:{name}")) })).collect();
-    let mut page = json!({
-        "extra_claude": s.extra_claude_usage, "extra_claude_refresh": s.extra_claude_refresh, "extra_claude_dirs": extra,
-        "status": {
-        },
-    });
+    let mut page = json!({ "status": {} });
     for source in SOURCES {
-        source.show(&s, &failures, &mut page);
+        source.show(home, &s, &failures, &mut page);
     }
     page
 }

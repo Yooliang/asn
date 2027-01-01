@@ -25,8 +25,8 @@ mod run;
 
 pub use redact::{mask_reason, mask_text};
 pub use crate::model_id::{valid_model_id, MODEL_ID_PATTERN};
-pub use parse::{grok_help_has, parse_agy, parse_codex, parse_pi, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
-pub(crate) use parse::{push_unique, strip_bom};
+pub use parse::{parse_agy, parse_codex, parse_pi, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
+pub(crate) use parse::{collect, push_unique, strip_bom};
 pub use run::{run, run_blocking, run_with_input, RunFail, Spawn};
 
 use crate::vendor_adapter::{ModelList, VendorAdapter};
@@ -192,11 +192,11 @@ impl VendorModels {
                 Ok(l) => l,
                 Err(e) => return Self::error(v, Code::ParseFailed, e),
             },
-            Vendor::Grok => match parse::parse_grok(text) {
+            Vendor::Grok => match crate::grok_models::parse_grok(text) {
                 Ok(g) => g.models,
-                Err(parse::GrokFail::NotLoggedIn) => return Self::unavailable(v, Code::NotLoggedIn, "grok models 第一行說還沒登入（照樣列了型號，但不當成可用清單）"),
-                Err(parse::GrokFail::Unsupported) => return Self::unavailable(v, Code::Unsupported, "這個版本的 grok 沒有 models 指令（版本太舊）"),
-                Err(parse::GrokFail::Unreadable(e)) => return Self::error(v, Code::ParseFailed, e),
+                Err(crate::grok_models::GrokFail::NotLoggedIn) => return Self::unavailable(v, Code::NotLoggedIn, "grok models 第一行說還沒登入（照樣列了型號，但不當成可用清單）"),
+                Err(crate::grok_models::GrokFail::Unsupported) => return Self::unavailable(v, Code::Unsupported, "這個版本的 grok 沒有 models 指令（版本太舊）"),
+                Err(crate::grok_models::GrokFail::Unreadable(e)) => return Self::error(v, Code::ParseFailed, e),
             },
         };
         if !list.is_empty() {
@@ -470,7 +470,7 @@ where
         Ok(t) => t,
         Err(e) => return VendorModels::error(v, code_of(&e), e.reason("grok --help")),
     };
-    if !parse::grok_help_has_models(&help) {
+    if !crate::grok_models::grok_help_has_models(&help) {
         return VendorModels::unavailable(v, Code::Unsupported, "grok --help 的指令清單裡沒有 models（版本太舊），沒有執行 grok models");
     }
     match runner(Grok.model_list().args, PROBE_TIMEOUT).await {

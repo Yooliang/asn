@@ -21,8 +21,8 @@ impl QuotaSource for MiniMaxQuota {
         ID
     }
 
-    fn label(&self) -> &'static str {
-        "MiniMax"
+    fn label(&self, _login: &Login) -> String {
+        "MiniMax".into()
     }
 
     fn keeps(&self, s: &Settings, email: &str) -> bool {
@@ -49,11 +49,11 @@ impl QuotaSource for MiniMaxQuota {
         text("zh-Hant", "quota_read.minimax_again", &[])
     }
 
-    fn switch(&self, _source: &str, _on: bool) -> Option<Change> {
+    fn switch(&self, _home: &Path, _source: &str, _on: bool) -> Option<Result<Change, String>> {
         None
     }
 
-    fn show(&self, s: &Settings, failures: &HashMap<String, String>, page: &mut Value) {
+    fn show(&self, _home: &Path, s: &Settings, failures: &HashMap<String, String>, page: &mut Value) {
         show_with(s, failures, page, cfg!(windows), |email| vault::read(email).is_some());
     }
 

@@ -1,14 +1,4 @@
-//! 「替這台電腦安裝並登入 Claude Code」的對外入口（#628 第 4 段）。桌面按鈕與手機觸發的遠端指令都只能走這裡，
-//! 本人簽章（登入憑證）不經過 asn-cli，也不經過夥伴能呼叫的任何指令：由視窗程式建一個「取權杖的函式」傳進來，
-//! 要用的時候（登入網址送出前）才取，因為安裝要好幾分鐘，事先取好的權杖可能在安裝途中過期。
-//! 整段在獨立的執行緒裡跑：登入要等手機貼回授權碼，過程用 `rt::block_on` 等後台，不能擋住也不能卡在非同步工作執行緒裡（會 panic）。
-//!
-//! 開始前先看這台電腦的現況，**已經好好的就不動它**：
-//!   - 已裝好且正常（簽章有效、跑得出版本）：不下載、不重裝、不比版本（Claude 會自己更新，比了可能把新版降回頻道版本）；壞了才重裝
-//!   - 已登入：一律不跑 `claude auth login`，直接回「已登入」（要換帳號走切換帳號）
-//!   - 看不出登入狀態：停下來回報，不當成沒登入——寧可多按一次，也不蓋掉別人的登入
-
-use super::claude_install::{BrokenKind, Existing};
+use crate::claude_install::{BrokenKind, Existing};
 use super::claude_login::LoginState;
 use super::login::{Outcome, Phone, Step};
 use super::phone::{SecretPhone, PURPOSE, PURPOSE_RELOGIN};
@@ -365,7 +355,7 @@ pub type TokenFn = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 pub type EvidenceFn = Arc<dyn Fn() -> Option<&'static str> + Send + Sync>;
 
 pub fn start_claude(relay: Arc<Relay>, token: TokenFn, relogin_evidence: EvidenceFn, report: impl Fn(Event) + Send + 'static, done: impl FnOnce(Done) + Send + 'static) -> Result<(), String> {
-    let round = Round { thread: "asn-agent-setup", purpose: PURPOSE, install: super::claude_install::install_here, flow: run_with };
+    let round = Round { thread: "asn-agent-setup", purpose: PURPOSE, install: crate::claude_install::install_here, flow: run_with };
     spawn_round(round, relay, token, relogin_evidence, report, done)
 }
 
@@ -393,11 +383,11 @@ fn spawn_round(round: Round, relay: Arc<Relay>, token: TokenFn, relogin_evidence
         let get = move || token();
         let phone = SecretPhone { purpose: round.purpose, be: relay.as_ref(), token: &get, cancelled: is_cancelled, poll: Duration::from_secs(2) };
         let steps = Steps {
-            inspect: &super::claude_install::inspect_here,
+            inspect: &crate::claude_install::inspect_here,
             install: &round.install,
             state: &super::claude_login::login_state_here,
             cancelled: &is_cancelled,
-            on_path: &|| super::claude_install::find_on_path().map(|p| p.to_string_lossy().into_owned()),
+            on_path: &|| crate::claude_install::find_on_path().map(|p| p.to_string_lossy().into_owned()),
             login: &|p, r| super::claude_login::login_here(p, r),
             relogin_evidence: &|| relogin_evidence(),
         };
