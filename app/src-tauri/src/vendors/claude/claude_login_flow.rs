@@ -331,7 +331,6 @@ mod tests {
     #[test]
     fn _2517_啟動登入時帶印完整網址的環境變數() {
         assert_eq!(LOGIN_ENV, [("CLAUDE_CODE_FULL_SIGN_IN_LINK", "1")]);
-        // 正式的登入入口要把它交給啟動程序
         let body = crate::settings::src_scan::prod_source(include_str!("claude_login_flow.rs"));
         let here = &body[body.find("pub fn login_here").expect("有 login_here")..];
         assert!(here.contains("env: LOGIN_ENV.to_vec()"), "login_here 啟動登入時要帶 LOGIN_ENV");
@@ -400,7 +399,6 @@ mod tests {
     fn 登入指令固定_不用長效權杖的登入方式() {
         let fc = mk(Ok((0, String::new())));
         assert_eq!(eng(&fc).args(), vec!["auth", "login", "--claudeai"]);
-        // 禁用清單：會印出或接收長效權杖的做法不能出現在這支引擎的正式程式碼
         let src = include_str!("claude_login_flow.rs");
         let body = &crate::settings::src_scan::prod_source(src);
         for banned in [["setup", "-token"].concat(), ["CLAUDE_CODE_", "OAUTH_TOKEN"].concat(), ["ANTHROPIC_", "API_KEY"].concat()] {
