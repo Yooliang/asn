@@ -6,6 +6,7 @@ import { recordRoleOnly } from "./auth_observe.ts";
 import { rpcMissing } from "./account_me.ts";
 import { keepPhotoLocation } from "./account_flags.ts";
 import { UUID_RE as UUID } from "./id_format.ts";
+import type { SentPlace } from "./send_client_id.ts";
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
@@ -366,9 +367,8 @@ export async function reconcileAttachments(
   return missing;
 }
 
-/** 寄信成功的回應：附件齊全就只有 {id}（與以前相同）；有缺才多 attachments_missing */
-export function sendReply(id: string, missing: string[]): Reply {
-  return { status: 200, body: missing.length ? { id, attachments_missing: missing } : { id } };
+export function sendReply(id: string, missing: string[], place: SentPlace = {}): Reply {
+  return { status: 200, body: { id, ...place, ...(missing.length ? { attachments_missing: missing } : {}) } };
 }
 
 async function attachRows(deps: { rpc: Rpc }, args: Record<string, unknown>): Promise<Json[] | null> {
