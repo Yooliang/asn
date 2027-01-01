@@ -164,7 +164,6 @@ impl PartnerOps {
                 return self.execute_minimax_adopt(op, pid);
             }
         }
-        // 指令帶的名字受保護就不往下做（只會多擋、不會少擋）
         if (self.protect)(&op.name, 0) {
             return failed(PROTECTED);
         }

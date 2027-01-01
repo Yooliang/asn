@@ -1,5 +1,3 @@
-//! 遠端管理夥伴視窗的單元測試：作業系統一律用假的（不開視窗、不結束程序），資料夾都是暫存資料夾，
-//! 後台只連 127.0.0.1 的假伺服器。六條安全規則各有對應的測試（名稱以「規則N」開頭）。
 use super::*;
 use crate::launch::profiles::LaunchMode; use crate::bridge::engines::acp_admin::{Take, Taken};
 use std::collections::HashMap;
