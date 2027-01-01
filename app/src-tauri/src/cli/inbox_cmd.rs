@@ -147,9 +147,10 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
         return Ok(if bad > 0 { 1 } else { 0 });
     }
-    let running = super::caller::identity(env, false).map_or(true, |i| lock::foreign_holder(&i.work_dir, env.self_pid, lock::holder_alive(&i.work_dir)).is_some());
+    let here = super::caller::identity(env, false);
+    let running = here.as_ref().map_or(true, |i| lock::foreign_holder(&i.work_dir, env.self_pid, lock::holder_alive(&i.work_dir)).is_some());
     if let Some(t) = im::host_state::trouble(&env.person_home("inbox"), crate::heartbeat::now_ms(), running) {
-        io.errln(&t);
+        io.errln(&here.map_or(t.clone(), |i| crate::cloud_node::login_words(&i.work_dir, &t)));
     }
     let mut done = im::done_ids(&dir);
     let mut mails = im::all_mails(&dir);

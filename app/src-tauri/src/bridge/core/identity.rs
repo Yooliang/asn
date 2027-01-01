@@ -19,7 +19,7 @@ mod stall;
 pub(super) mod unmoved;
 mod vet;
 mod withheld;
-pub use inbox_self::{InboxSelf, INBOX_WORKER_ID};
+pub use inbox_self::{InboxSelf, Renamed, INBOX_WORKER_ID};
 pub(super) use vet::sent_codes;
 #[cfg(test)]
 mod probe;
