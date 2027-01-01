@@ -15,6 +15,7 @@ pub struct Report {
     pub at: u64,
     pub model: Option<String>,
     pub cwd: Option<String>,
+    pub started_at: Option<u64>,
     pub context_used: Option<u64>,
     pub context_limit: Option<u64>,
     pub usage: Option<Usage>,
@@ -144,6 +145,9 @@ pub fn change(dir: &Path, edit: impl FnOnce(&mut Report)) -> Result<(), String> 
 
 pub fn account_rows_at(work_dir: &Path) -> Vec<Value> {
     let dir = super::inbox_dir(work_dir);
+    if !super::host_state::lately(&dir) {
+        return vec![];
+    }
     match read(&dir) {
         Ok(r) => r.account_row().into_iter().collect(),
         Err(e) => {

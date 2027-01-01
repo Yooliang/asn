@@ -95,3 +95,26 @@ test('兩邊的 asn_who 說法一樣；會被當成參數的名字、不是文�
   }
   assert.deepEqual(c.ran, [])
 })
+
+test('#9412 兩邊的 asn_who：open_room 給 true 才請命令列順便開房間；不是真假值的不跑；兩邊寫的一樣', posix, async t => {
+  const c = claude(() => ({ exitCode: 0, stdout: LIST, stderr: '' })), p = pi(t, 'printf "%s|" "$@"')
+  await c.who({ name: '雯雯', open_room: true })
+  await c.who({ name: '雯雯', open_room: false })
+  assert.deepEqual(c.ran.map(r => r.argv.slice(1)), [['who', '雯雯', '--open-room'], ['who', '雯雯']])
+  assert.deepEqual([(await p.who({ name: '雯雯', open_room: true })).text, (await p.who({ open_room: false })).text], ['who|雯雯|--open-room|', 'who|'])
+  const [a, b] = [await c.who({ open_room: 'yes' }), await p.who({ open_room: 'yes' })]
+  assert.ok(a.failed && a.text.includes('open_room'), a.text)
+  assert.deepEqual(a, b)
+  assert.equal(c.ran.length, 2)
+  const hint = (await c.tools()).find(isWho).inputSchema.properties.open_room.description
+  assert.ok(hint && JSON.stringify(p.tools.find(isWho).parameters).includes(hint), hint)
+})
+
+test('#9412 asn-cli 太舊、不認得 --open-room：講要更新、這次先怎麼做，不貼整份用法', posix, async t => {
+  const c = await claude(() => ({ exitCode: 1, stdout: '', stderr: '不認得的參數 --open-room\n用法：…' })).who({ name: 'x', open_room: true })
+  const p = await pi(t, 'echo "不認得的參數 --open-room" >&2; echo 用法 >&2; exit 1').who({ name: 'x', open_room: true })
+  assert.ok(c.failed && c.text.startsWith('asn_who 失敗：') && c.text.includes('更新 ASN') && c.text.includes('先不帶 open_room') && !c.text.includes('用法'), c.text)
+  assert.deepEqual(p, c)
+  const other = await claude(() => ({ exitCode: 1, stdout: '', stderr: '不認得的參數 --x' })).who({ open_room: true })
+  assert.equal(other.text, 'asn_who 失敗（exit 1）：不認得的參數 --x')
+})
