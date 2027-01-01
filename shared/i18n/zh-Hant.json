@@ -700,6 +700,7 @@
   "npm.other_install": "這台電腦已經有一個用別的方式裝的 {app}。請先移除它，再按一次。",
   "npm.part_not_reached": "{app} 還要一個資料庫元件，從 GitHub 下載不到，沒有安裝。請確認網路正常，再按一次。",
   "npm.part_other_node": "{app} 還要一個資料庫元件，官方沒有給 Node.js {have} 的核對碼，所以沒有安裝。請先到 Node.js 官網換成 {want} 版，再按一次。",
+  "npm.part_taken_back": "{app} 的資料庫元件放不進去或打不開，這次沒有裝成，剛裝的已經移除。請再按一次「進行安裝」。",
   "npm.see_log": "原因已經寫進記錄。請再按一次，還是不行就照 {app} 官網的說明自己安裝。",
   "npm.too_slow": "{app} 沒有在時間內安裝完。請確認網路正常，再按一次。",
   "ops.codex_offline": "這個 Codex 視窗已離線，要先喚醒才能「{action}」",

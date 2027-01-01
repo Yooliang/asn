@@ -707,6 +707,7 @@ export const CATALOG = {
   "npm.other_install": { "zh-Hant": "這台電腦已經有一個用別的方式裝的 {app}。請先移除它，再按一次。", "en": "{app} is already installed another way. Remove it, then try again." },
   "npm.part_not_reached": { "zh-Hant": "{app} 還要一個資料庫元件，從 GitHub 下載不到，沒有安裝。請確認網路正常，再按一次。", "en": "{app} also needs a database part, and it couldn't be downloaded from GitHub. Nothing was installed. Check the network, then try again." },
   "npm.part_other_node": { "zh-Hant": "{app} 還要一個資料庫元件，官方沒有給 Node.js {have} 的核對碼，所以沒有安裝。請先到 Node.js 官網換成 {want} 版，再按一次。", "en": "{app} also needs a database part, and there is no official checksum for Node.js {have}. Nothing was installed. Switch to Node.js {want} from its website, then try again." },
+  "npm.part_taken_back": { "zh-Hant": "{app} 的資料庫元件放不進去或打不開，這次沒有裝成，剛裝的已經移除。請再按一次「進行安裝」。", "en": "The database part of {app} could not be put in place or opened, so it was not installed and the new copy was removed. Press \"Install\" again." },
   "npm.see_log": { "zh-Hant": "原因已經寫進記錄。請再按一次，還是不行就照 {app} 官網的說明自己安裝。", "en": "The reason is in the log. Try again, and if it still fails, follow the official {app} instructions." },
   "npm.too_slow": { "zh-Hant": "{app} 沒有在時間內安裝完。請確認網路正常，再按一次。", "en": "{app} did not finish installing in time. Check the network, then try again." },
   "ops.codex_offline": { "zh-Hant": "這個 Codex 視窗已離線，要先喚醒才能「{action}」", "en": "This Codex window is offline. Wake it first to use “{action}”." },
