@@ -19,6 +19,10 @@ test('共用的額度程式不認得任何一家，也不寫網址', () => {
   assert.deepEqual(Object.fromEntries(files.map(f => [f, found(fs.readFileSync(new URL(f, QUOTA), 'utf8'))]).filter(([, got]) => got.length)), {})
 })
 
+test('組帳號回報的共用程式也不認得任何一家', () => {
+  assert.deepEqual(found(fs.readFileSync(new URL('../accounts/acct_remote/build.rs', QUOTA), 'utf8')), [])
+})
+
 test('寫了廠牌名稱或網址就抓得到，註釋不算', () => {
   assert.deepEqual(found('const A: &str = "grok";'), ['grok'])
   assert.deepEqual(found('fn read_minimax() {}'), ['minimax'])
