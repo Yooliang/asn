@@ -43,6 +43,7 @@ impl Core {
             *at = clock_step::moved_back(*at, by_ms, now);
         }
         self.no_plugin.clock_back(now);
+        self.local_mail.clock_back(by_ms, now);
         self.partner_fail.clock_back(now);
         self.owner_submit.clock_back(now);
         self.respond_gap.clock_back(now);
