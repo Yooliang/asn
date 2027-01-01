@@ -168,7 +168,8 @@ test('#6999 走哪條路：pi 走這張的，這台與別台都是；送出的�
   assert.deepEqual(s.request({ effort: 'low' }), { op: 'model', input: { model: '', effort: 'low' } })
   const base = { node: 'P', op: 'model', partner_id: friend.partnerId }
   assert.deepEqual(buildOpRequest(friend, 'model', { model: '', effort: 'low' }), { ...base, effort: 'low' })
-  assert.deepEqual(buildOpRequest(friend, 'model', { model: 'xai/grok-5', effort: 'low' }), { ...base, model: 'xai[grok-5]', effort: 'low' })
+  assert.deepEqual(buildOpRequest(friend, 'model', { model: 'xai/grok-5', effort: 'low' }), { ...base, model: 'xai/grok-5', effort: 'low' })
+  assert.deepEqual(buildOpRequest(friend, 'model', { model: '-x/gpt-6' }), { ...base, model: '' })
 })
 
 test('#6999 pi 改用別檔時，結果寫實際變成哪一檔', async () => {
