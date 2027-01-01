@@ -192,8 +192,7 @@ test('#4954 長任務落在放手後幾秒內時，行尾註明放手後多久',
 test('#4954 真的計時：預設環境量得到忙等的時間，沒有影格功能也不壞', () => {
   const trace = createPerfTrace({ info: () => {} })
   trace.install()
-  const t0 = performance.now()
-  assert.equal(trace.step('忙等', () => { while (performance.now() - t0 < 60); return 'done' }), 'done')
+  assert.equal(trace.step('忙等', () => { const t0 = performance.now(); while (performance.now() - t0 < 60); return 'done' }), 'done')
   const e = trace.entries().at(-1)
   assert.equal(e.name, '忙等')
   assert.ok(e.ms >= 59 && e.ms < 500, `量到 ${e.ms}`)
