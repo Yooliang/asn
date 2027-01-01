@@ -98,14 +98,14 @@ fn _9240_只有雲端夥伴才回報是不是一直開著() {
 
 #[test]
 fn _9240_登入的參數_名字只給雲端夥伴用() {
-    let want = |name: Option<&str>| Ok(Cmd::Login(LoginOpts { cloud: true, name: name.map(String::from), ..Default::default() }));
+    let want = |called: Option<&str>| Ok(Cmd::Login(LoginOpts { cloud: true, name: called.map(String::from), ..Default::default() }));
     assert_eq!(args(&["login", "--cloud"]), want(None));
-    assert_eq!(args(&["login", "--cloud", "--name", " 小雲 "]), want(Some("小雲")));
-    assert!(args(&["login", "--name", "小雲"]).unwrap_err().contains("--cloud"));
+    assert_eq!(args(&["login", "--cloud", "--as", " 小雲 "]), want(Some("小雲")));
+    assert!(args(&["login", "--as", "小雲"]).unwrap_err().contains("--cloud"));
     let long = "雲".repeat(41);
     for bad in ["", "  ", "--url", "a\nb", &long] {
-        assert!(args(&["login", "--cloud", "--name", bad]).unwrap_err().contains("1 到 40 個字"), "{bad:?}");
+        assert!(args(&["login", "--cloud", "--as", bad]).unwrap_err().contains("1 到 40 個字"), "{bad:?}");
     }
-    assert!(args(&["login", "--cloud", "--name"]).is_err());
+    assert!(args(&["login", "--cloud", "--as"]).is_err());
     assert_eq!(args(&["login"]), Ok(Cmd::Login(LoginOpts::default())));
 }

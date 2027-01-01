@@ -122,10 +122,10 @@ pub async fn start_with_pub(client: &reqwest::Client, url: &str, sign_pub: Optio
     start(client, url, body).await
 }
 
-pub async fn start_cloud(client: &reqwest::Client, url: &str, name: Option<&str>) -> Result<Started, String> {
+pub async fn start_cloud(client: &reqwest::Client, url: &str, called: Option<&str>) -> Result<Started, String> {
     let mut body = json!({ "kind": "cloud" });
-    if let Some(name) = name {
-        body["name"] = json!(name);
+    if let Some(called) = called {
+        body["name"] = json!(called);
     }
     start(client, url, body).await
 }
