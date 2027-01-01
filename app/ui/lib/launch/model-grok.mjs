@@ -1,8 +1,9 @@
 import { t } from '../i18n/t.mjs'
 import { createListSwitcher, createTypedSwitcher } from './model-list.mjs'
-import { ACP_MODEL_HINT, ACP_MODEL_RE } from '../partner/partner-ops.mjs'
+import { ACP_MODEL_HINT } from '../partner/partner-ops.mjs'
+import { isValidModelId } from './model-id.mjs'
 
-export const typeIn = (note, placeholder = t('model.grok_example')) => ({ note, placeholder, problem: v => (ACP_MODEL_RE.test(v) ? '' : ACP_MODEL_HINT) })
+export const typeIn = (note, placeholder = t('model.grok_example')) => ({ note, placeholder, problem: v => (isValidModelId(v) ? '' : ACP_MODEL_HINT) })
 
 export function workerChoices(list, current, effect = t('model.worker_effect')) {
   const models = list.map(m => ({ id: m.id, label: m.label })), code = String(current ?? '').trim()
