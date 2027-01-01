@@ -5,13 +5,15 @@ import { isPhoneDevice } from './node-platform.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
 import { msgOf } from '../notice/plain-errors.mjs'
 import { trimmed as str } from '../core/value.mjs'
+import { nameWithTail } from './device-known.mjs'
+import { latestCall } from '../core/latest-call.mjs'
 
 export const REPLACE_TEXT = {
   title: phone => `有一台新的${phone ? '手機' : '電腦'}連上了`,
   intro: name => `「${name}」是第一次連上。它是用來取代哪一台嗎？`,
   keep: '不是，兩台都留',
   replace: name => `取代 ${name}`,
-  explain: (name, renames) => `取代後，${name} 會移到「已移除的設備」，可以恢復；新的這台${renames ? `沿用「${name}」這個名字` : '保留目前的名字'}。`,
+  explain: (label, renames, name = label) => `取代後，${label} 會移到「已移除的設備」，可以恢復；新的這台${renames ? `沿用「${name}」這個名字` : '保留目前的名字'}。`,
   candidateAria: name => `選擇要取代「${name}」`,
   offline: '離線中',
   lastSeen: ago => `離線中 · 最後在線 ${ago}`,
@@ -43,15 +45,18 @@ export function replaceCardsView(raw, { now = Date.now(), pick = {}, removed = [
     if (removed.includes(node)) continue
     const cands = (Array.isArray(c?.candidates) ? c.candidates : [])
       .filter(x => str(x?.node) && !removed.includes(str(x.node)))
-      .map(x => ({ id: str(x.node), label: str(x.name) || '舊設備', line: lastSeenText(x.last_seen, now), renames: x.renames !== false }))
+      .map(x => ({ id: str(x.node), real: str(x.name) || '舊設備', line: lastSeenText(x.last_seen, now), renames: x.renames !== false }))
     if (!node || !cands.length) continue
-    const name = str(c.name) || '新設備'
+    const real = str(c.name) || '新設備'
+    const shown = (id, own) => ([real, ...cands.map(x => x.real)].filter(r => r === own).length > 1 ? nameWithTail(id, own) : own)
+    for (const x of cands) x.label = shown(x.id, x.real)
+    const name = shown(node, real)
     const sel = cands.some(x => x.id === pick[node]) ? pick[node] : cands[0].id
-    const { label: selLabel, renames } = cands.find(x => x.id === sel)
+    const { label: selLabel, real: selReal, renames } = cands.find(x => x.id === sel)
     out.push({
       id: node, phone: isPhoneDevice({ platform: str(c.platform) }), name, sel,
       title: REPLACE_TEXT.title(isPhoneDevice({ platform: str(c.platform) })), intro: REPLACE_TEXT.intro(name),
-      candidates: cands, keepLabel: REPLACE_TEXT.keep, replaceLabel: REPLACE_TEXT.replace(selLabel), explain: REPLACE_TEXT.explain(selLabel, renames),
+      candidates: cands, keepLabel: REPLACE_TEXT.keep, replaceLabel: REPLACE_TEXT.replace(selLabel), explain: REPLACE_TEXT.explain(selLabel, renames, selReal),
     })
   }
   return out
@@ -74,13 +79,11 @@ export async function syncAfterReplace({ getPrefs, devSync, refreshRoster, log =
 
 export function createReplaceFlow({ state, api, beforeReplace = async () => true, afterReplace = async () => {}, log = console.info, now = () => Date.now(), removed = () => [] }) {
   const fail = (what, e) => { log(`[ASN] ${what}沒成功`, msgOf(e)); state.error = msgOf(e) || REPLACE_TEXT.failed }
-  async function load() {
-    try {
-      state.raw = await api.candidates(); state.rawAt = now()
-    } catch (e) {
-      log('[ASN] 讀不到新設備卡片', msgOf(e))
-    }
-  }
+  const load = latestCall({
+    fetch: () => api.candidates(),
+    apply: raw => { state.raw = raw; state.rawAt = now() },
+    fail: e => log('[ASN] 讀不到新設備卡片', msgOf(e)),
+  })
   const view = () => replaceCardsView(state.raw, { now: now(), pick: state.pick, removed: removed() ?? [] })
   const choose = (newNode, oldNode) => { state.pick = { ...state.pick, [newNode]: oldNode } }
   async function replace(newNode, oldNode) {
@@ -95,7 +98,7 @@ export function createReplaceFlow({ state, api, beforeReplace = async () => true
     if (!ready) { state.error = REPLACE_TEXT.syncFirst; state.busy = ''; return false }
     try {
       const r = await api.replace(newNode, oldNode)
-      state.note = replaceDoneNote({ already: r?.already === true, renamed: r?.renamed === true }, old.label)
+      state.note = replaceDoneNote({ already: r?.already === true, renamed: r?.renamed === true }, old.real)
     } catch (e) { fail('取代', e); state.busy = ''; return false }
     try { await afterReplace(oldNode, newNode) } catch (e) { log('[ASN] 取代後更新畫面沒成功', msgOf(e)) }
     await load()

@@ -1,6 +1,7 @@
 use crate::agent_setup::net::{self, Fetch};
 use crate::agent_setup::verified_install::{self as vi, Exec};
 use crate::bridge::core::BridgeLog;
+use crate::file_lock;
 use crate::relay::Relay;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,8 +30,7 @@ const CONFIRM_WITHIN: Duration = Duration::from_secs(180);
 const IDLE_WAIT: Duration = Duration::from_secs(600);
 const TRIAL_TIMEOUT: Duration = Duration::from_secs(30);
 
-// ---- 給手機看的原因（後台只轉這一句）------------------------------------------------------------
-pub const NOT_MANAGED: &str = "這台的遠端管理沒開，請到那台執行 asn-bridge remote on 後再試";
+pub const NOT_MANAGED: &str = concat!("這台的遠端管理沒開，請", headless_on_hint!(), "後再試");
 pub const NOT_SERVICE: &str = "這台的無畫面版不是由系統服務啟動，不能從遠端更新";
 pub const NOT_MOVED: &str = "這台的安裝位置不能自己更新，請照說明在那台執行一次搬安裝位置的腳本";
 pub const KILLS_PARTNERS: &str = "這台的服務重啟時會一併結束夥伴，沒有更新；請在那台執行一次搬安裝位置的腳本";
@@ -428,14 +428,13 @@ fn rollback(dir: &Path) -> Result<(), String> {
     Err(raw)
 }
 
-/// 跨程序鎖：拿得到回握著的檔（放掉＝解鎖，程序結束也會放）
-pub fn lock(dir: &Path) -> Result<std::fs::File, Fail> {
-    let f = std::fs::OpenOptions::new().create(true).write(true).truncate(false).open(dir.join(LOCK)).map_err(|e| fail(NOT_MOVED, format!("{}: {e}", dir.display())))?;
-    f.try_lock().map_err(|e| fail(ALREADY_RUNNING, format!("{e}")))?;
-    Ok(f)
+pub(crate) fn lock(dir: &Path) -> Result<file_lock::Held, Fail> {
+    match file_lock::try_exclusive(&dir.join(LOCK)) {
+        Ok(Some(held)) => Ok(held),
+        Ok(None) => Err(fail(ALREADY_RUNNING, "another update holds the lock")),
+        Err(e) => Err(fail(NOT_MOVED, format!("{}: {e}", dir.display()))),
+    }
 }
-
-// ---- 這個執行檔裝在哪裡、啟動時看記號 --------------------------------------------------------------
 
 #[derive(Clone)]
 pub struct Install {
@@ -565,7 +564,7 @@ impl Agent {
         });
     }
 
-    fn plan(&self) -> Result<(std::fs::File, Plan, Option<String>), Fail> {
+    fn plan(&self) -> Result<(file_lock::Held, Plan, Option<String>), Fail> {
         if !crate::bridge::remote_management_on(&self.work_dir) {
             return Err(fail(NOT_MANAGED, "remote management is off"));
         }

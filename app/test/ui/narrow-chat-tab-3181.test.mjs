@@ -221,7 +221,7 @@ test('名單頁接上了：讀回與寫出 lastChat、讀到了與回前景時�
   assert.match(voice, /watch\(\(\) => chatTab\.target\(\), \(\) => void chatTab\.arrive\(\)\)/)
   assert.match(voice, /window\.addEventListener\('focus', \(\) => void chatTab\.arrive\(\)\)/)
   assert.match(voice, /if \(key !== 'chats'\) chatTab\.cancel\(\)/)
-  assert.match(read('list.js'), /\|\| \(tabs\.includes\(savedMe\.lastChat\) \? savedMe\.lastChat : ''\) \|\| tabs\.at\(-1\)/)
+  assert.match(read('open-first-chats.mjs'), /\|\| \(tabs\.includes\(savedMe\.lastChat\) \? savedMe\.lastChat : ''\) \|\| tabs\.at\(-1\)/)
 })
 
 test('#4954 滑過去時已經看得到的那一則：放開只切進對話，不整套重開；換一則才重開', () => {

@@ -1,4 +1,4 @@
-use super::caller::{backend, find_caller, identity, relay, whoami};
+use super::caller::{backend, backend_and, find_caller, identity, relay, whoami, whoami_json, Caller};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
@@ -6,6 +6,7 @@ use crate::attach::{missing_attachment_names, missing_attachments_message, room_
 use crate::bridge::core::sent_mark_name;
 use serde_json::{json, Value};
 use std::path::Path;
+use super::send_pair::{refused, said, turned_down, Talk};
 use super::unsure::{mark_name, no_answer, Unsure, MAYBE_POSTED, MAYBE_SENT};
 
 const MAX_BODY: usize = 20000;
@@ -32,29 +33,35 @@ pub(super) fn quota_note(r: &Value) -> Option<String> {
     }
 }
 const USAGE: &str = "用法：
-  asn send --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>]
+  asn send (--room <一對一房間編號 dm-…> | 舊寫法 --to <節點/視窗名>) --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id，一對一房間也收房間序號>]
   asn send --room <群組id|群組名> --body \"<內文>\"
-  --reply | --no-reply  寄給成員／視窗（含回信 --reply-to）時二選一、一定要給，兩個不能同時給：
+  --reply | --no-reply  寄給成員／視窗、一對一房間（含回信 --reply-to）時二選一、一定要給，兩個不能同時給：
                      --reply＝我在等對方回信（ASN 10 分鐘沒收到回覆會提醒）；--no-reply＝只是告知，不用回、不會提醒。
-                     結果以欄位送給後端，不會在內文加標記。--room 群組本來就不計時，給了會忽略（印一行說明）。
+                     結果以欄位送給後端，不會在內文加標記。--room 群組本來就不計時，給了會忽略（印一行說明）。--pair <dm-…> 跟 --room 給一對一房間一樣，給外掛用：舊版 asn 不認得，會直接擋下。
   --body-file <檔>   內文從檔案讀；--body -  內文從 stdin 讀
   --file <路徑>      附件，可重複，一封至多 {MAX_FILES} 個（--to、--room 都能用；內文可省略，只有附件時內文就是附件清單）。
                      照片收 png、jpg、webp（png、jpg 會自動轉成 webp、太大會縮小；webp 原檔寄出，至多 5 MB）；
                      一般檔案收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx（25 MB），可執行檔、腳本一律擋。
                      檢查全在本機先做，任何一個不合格或上傳失敗都不寄信。收的人用 asn attach --id <編號> 下載。
   --whoami           不寄信，印出父行程鏈、session 對照、節點判定（除錯用）
-同一台機器上的其他視窗（含 ASN）也可以寄（--to <本機節點>/<視窗名>）；不能寄給自己這個視窗。
-只寫視窗名、而它不是成員代號時：本機剛好有一個同名視窗就改寄它（stderr 說明）；否則列出各電腦的同名視窗請你寫完整位址。所有夥伴的完整位址用 asn who 查。
+  --whoami --json    {WHOAMI_JSON}
+一對一房間編號：信上有就照抄；沒有就 asn who <名字> --open-room，那一列最後就是。舊寫法 --to 之後會停收，信上沒有房間編號時才用。不能寄給自己這個視窗。
+--to 只寫視窗名、而它不是成員代號時：本機剛好有一個同名視窗就改寄它（stderr 說明）；否則列出各電腦的同名視窗請你寫完整位址。
 內文至多 {MAX_BODY} 字。寄件人（視窗名）由本程式自動判定，不能自填；信任一律是 member。";
 
 fn usage() -> String {
-    USAGE.replace("{MAX_FILES}", &MAX_FILES.to_string()).replace("{MAX_BODY}", &MAX_BODY.to_string())
+    USAGE.replace("{WHOAMI_JSON}", &crate::i18n::text("zh-Hant", "cli.whoami_json_usage", &[("id", "partner_id")])).replace("{MAX_FILES}", &MAX_FILES.to_string()).replace("{MAX_BODY}", &MAX_BODY.to_string())
+}
+
+fn unknown(k: &str) -> Fail {
+    Fail::new(1, format!("不認得的參數 {k}\n{}", usage()))
 }
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Args {
     pub to: Option<String>,
     pub room: Option<String>,
+    pub pair: Option<String>,
     pub body: Option<String>,
     pub body_file: Option<String>,
     pub reply_to: Option<String>,
@@ -62,6 +69,7 @@ pub struct Args {
     pub reply: bool,
     pub no_reply: bool,
     pub whoami: bool,
+    pub json: bool,
     pub help: bool,
 }
 
@@ -77,6 +85,7 @@ pub fn parse_args(argv: &[String]) -> R<Args> {
         match k {
             "--to" => a.to = Some(need()?),
             "--room" => a.room = Some(need()?),
+            "--pair" => a.pair = Some(need()?),
             "--body" => a.body = Some(need()?),
             "--body-file" => a.body_file = Some(need()?),
             "--reply-to" => a.reply_to = Some(need()?),
@@ -84,8 +93,9 @@ pub fn parse_args(argv: &[String]) -> R<Args> {
             "--reply" => a.reply = true,
             "--no-reply" => a.no_reply = true,
             "--whoami" => a.whoami = true,
+            "--json" => a.json = true,
             "--help" | "-h" => a.help = true,
-            _ => return Err(Fail::new(1, format!("不認得的參數 {k}\n{}", usage()))),
+            _ => return Err(unknown(k)),
         }
         i += 1;
     }
@@ -122,7 +132,6 @@ pub fn mark_replied(work_dir: &Path, mail_id: &str, now: u64) {
     }
 }
 
-/// 每次寄給某節點／視窗也留記號：橋計時到時，若收件視窗在轉交後曾寄信給原寄件人，就不再寄「沒有回覆」
 pub fn mark_sent(work_dir: &Path, from: &str, to_node: &str, to_agent: &str, now: u64) {
     let d = work_dir.join("sent");
     if std::fs::create_dir_all(&d).is_ok() {
@@ -136,7 +145,7 @@ fn read_stdin(io: &mut Io) -> R<String> {
     super::text_in::text_of(&buf)
 }
 
-async fn post_room(rl: &crate::relay::Relay, node: &str, me: &super::caller::Caller, want: &str, mut b: Value, unsent: impl Fn(String) -> Fail) -> R<(String, Value)> {
+async fn post_room(rl: &crate::relay::Relay, node: &str, me: &super::caller::Caller, want: &str, mut b: Value, unsent: impl Fn(String) -> Fail, clear: impl Fn()) -> R<(String, Value)> {
     let want = want.trim();
     if crate::relay::valid_room_id(want) {
         b["room"] = json!(want);
@@ -146,32 +155,48 @@ async fn post_room(rl: &crate::relay::Relay, node: &str, me: &super::caller::Cal
             Err(e) => return Err(unsent(e)),
         }
     }
-    let room = super::room::my_room_id(rl, &format!("{node}~{}", me.name), me, want).await?;
+    let room = match super::room::my_room_id(rl, &format!("{node}~{}", me.name), me, want).await {
+        Ok(room) => room,
+        Err(e) => {
+            clear();
+            return Err(e);
+        }
+    };
     b["room"] = json!(room);
     let r = rl.api("room_post", Some(b)).await.map_err(unsent)?;
     Ok((room, r))
 }
 
-fn explain(e: String, more: &str) -> Fail {
-    let mut f = backend(e);
-    f.msg = format!("{}\n{more}", f.msg);
-    f
+pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
+    post(argv, env, io, &|| find_caller(env, "寄信")).await
 }
 
-pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
-    let a = parse_args(argv)?;
+pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn() -> R<Caller>) -> R<i32> {
+    let mut a = parse_args(argv)?;
     if a.help {
         io.outln(&usage());
         return Ok(0);
     }
-    if a.whoami {
-        whoami(env, io);
-        return Ok(0);
+    match (a.whoami, a.json) {
+        (true, true) => return whoami_json(env, io, sender).map(|_| 0),
+        (true, false) => {
+            whoami(env, io);
+            return Ok(0);
+        }
+        (false, true) => return Err(unknown("--json")),
+        (false, false) => {}
     }
-    if a.to.is_some() == a.room.is_some() {
+    if [&a.to, &a.room, &a.pair].into_iter().flatten().count() != 1 {
         return Err(Fail::new(1, format!("--to 與 --room 要二選一\n{}", usage())));
     }
-    let (expects_reply, note) = resolve_reply_flag(a.reply, a.no_reply, a.room.is_some())?;
+    if let Some(room) = a.pair.take() {
+        if !crate::relay::valid_pair_room(room.trim()) {
+            return Err(Fail::new(1, crate::i18n::text("zh-Hant", "send.pair_only", &[])));
+        }
+        a.room = Some(room);
+    }
+    let pair = a.room.as_deref().map(str::trim).filter(|r| crate::relay::valid_pair_room(r));
+    let (expects_reply, note) = resolve_reply_flag(a.reply, a.no_reply, a.room.is_some() && pair.is_none())?;
     let mut body = match (&a.body_file, &a.body) {
         (Some(f), _) => super::text_in::text_file(f)?,
         (None, Some(b)) if b == "-" => read_stdin(io)?,
@@ -191,7 +216,8 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if len > MAX_BODY {
         return Err(Fail::new(1, format!("內文 {len} 字，超過 {MAX_BODY} 字")));
     }
-    if let Some(r) = &a.reply_to {
+    let asked = pair.and(a.reply_to.as_deref()).map(said).transpose()?;
+    if let Some(r) = a.reply_to.as_ref().filter(|_| pair.is_none()) {
         if !is_uuid(r) {
             return Err(Fail::new(1, "--reply-to 要是信件 id（uuid）"));
         }
@@ -213,32 +239,67 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
     }
     let id = identity(env, true)?;
-    let me = find_caller(env, "寄信")?; // 先認人，再寄
-    // 同節點可以寄（例如寄給本機的 ASN）：信經後端回到本機橋，照一般信轉交。只擋「寄給自己這個視窗」
+    let me = sender()?;
     if to_node == id.node && !to_agent.is_empty() && me.is_me(&to_agent) {
         return Err(Fail::new(1, format!("收件人就是你自己（{}/{}）；不能寄給自己", id.node, me.name)));
     }
     let now = crate::heartbeat::now_ms();
     let rl = relay(&id, &me.name);
     let room = a.room.as_deref().unwrap_or("");
+    let talk = pair.map(|room| Talk::kept(env, &id.node, &me, room, now));
+    let origin = match (&talk, &asked) {
+        (Some(talk), Some(asked)) => Some(talk.find(&rl, &me, asked).await?),
+        _ => None,
+    };
     let mark = mark_name(&[&me.name, a.to.as_deref().unwrap_or(""), room, &body, a.reply_to.as_deref().unwrap_or(""), if expects_reply == Some(true) { "1" } else { "0" }], &items);
     let again = Unsure::find(&id.work_dir, &mark, now);
     let uploaded = again.files.clone().filter(|f| f.len() == items.len());
     let attachment_ids = if items.is_empty() { None } else if uploaded.is_some() { uploaded } else { Some(upload_items(&rl, &items).await?) };
+    let marked = again.keep(attachment_ids.as_deref().unwrap_or(&[]), now);
+    if !marked {
+        io.errln(&crate::i18n::text("zh-Hant", "err.unsure_mark_failed_send", &[]));
+    }
     let unsent = |e: String| {
-        if no_answer(&e) && again.keep(attachment_ids.as_deref().unwrap_or(&[]), now) {
-            return explain(e, if room.is_empty() { MAYBE_SENT } else { MAYBE_POSTED });
+        if no_answer(&e) && (marked || again.keep(attachment_ids.as_deref().unwrap_or(&[]), now)) {
+            return backend_and(e, if room.is_empty() || pair.is_some() { MAYBE_SENT } else { MAYBE_POSTED });
         }
+        again.clear_if_rejected(&e);
         backend(e)
     };
     let names: Vec<String> = items.iter().map(|i| i.name.clone()).collect();
     let lack: Option<String>;
-    if let Some(want) = &a.room {
+    if let (Some(room), Some(talk)) = (pair, &talk) {
+        let mut b = json!({ "room": room, "body": body, "from_agent": me.name, "expects_reply": expects_reply, "client_id": again.client_id });
+        if let Some(o) = &origin {
+            b["reply_to"] = json!(o.seq);
+        }
+        if let Some(ids) = &attachment_ids {
+            b["attachment_ids"] = json!(ids);
+        }
+        let r = rl.api("room_post", Some(b)).await.map_err(|e| if turned_down(&e) { again.clear_if_rejected(&e); refused(e) } else { unsent(e) })?;
+        again.done();
+        if let Some(o) = &origin {
+            mark_replied(&id.work_dir, &o.id, now);
+            super::ledger_cmd::answered(env, &id.node, &me, &o.id, io);
+        }
+        for (node, agent) in talk.senders() {
+            mark_sent(&id.work_dir, &me.name, node, agent, now);
+        }
+        if talk.unread && origin.is_none() {
+            io.errln(&crate::i18n::text("zh-Hant", "send.pair_still_nagged", &[]));
+        }
+        let seq = r.get("seq").and_then(Value::as_u64).filter(|n| *n > 0).map(|n| format!(" seq={n}")).unwrap_or_default();
+        io.outln(&format!("sent id={} room={room}{seq} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));
+        if let Some(n) = quota_note(&r) {
+            io.outln(&n);
+        }
+        lack = missing_attachments_message(&missing_attachment_names(&names, attachment_ids.as_deref().unwrap_or(&[]), &r));
+    } else if let Some(want) = &a.room {
         let mut b = json!({ "body": body, "from_agent": me.name, "client_id": again.client_id });
         if let Some(ids) = &attachment_ids {
             b["attachment_ids"] = json!(ids);
         }
-        let (room, r) = post_room(&rl, &id.node, &me, want, b, &unsent).await?;
+        let (room, r) = post_room(&rl, &id.node, &me, want, b, &unsent, || again.clear_if_new()).await?;
         again.done();
         let seq = r.get("seq").and_then(Value::as_i64).map(|s| format!(" seq={s}")).unwrap_or_default();
         io.outln(&format!("posted room={room}{seq} from={}/{}", id.node, me.name));
@@ -262,19 +323,30 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         let r = match first {
             Ok(r) => r,
             Err(e) if lookup_first || (to_agent.is_empty() && e.contains("unknown_to_node") && !crate::relay::is_person_alias(&to_node)) => {
-                let members = rl.list().await.map_err(|le| backend(if e.is_empty() { le } else { e.clone() }))?;
-                let (w, compliant_path) = window_fallback(members.get("members").unwrap_or(&Value::Null), &to_node, &id.node).map_err(|c| {
-                    if lookup_first && c.is_empty() {
-                        Fail::new(1, format!("--to {to_node} 的成員代號格式不對，這台（{}）也沒有叫這個名字的視窗", id.node))
-                    } else {
-                        Fail::new(4, window_fallback_error(&e, &to_node, &id.node, &c))
+                let members = match rl.list().await {
+                    Ok(m) => m,
+                    Err(le) => {
+                        again.clear_if_new();
+                        return Err(backend(if e.is_empty() { le } else { e.clone() }));
                     }
-                })?;
+                };
+                let (w, compliant_path) = match window_fallback(members.get("members").unwrap_or(&Value::Null), &to_node, &id.node) {
+                    Ok(found) => found,
+                    Err(c) => {
+                        again.clear_if_new();
+                        return Err(if lookup_first && c.is_empty() {
+                            Fail::new(1, format!("--to {to_node} 的成員代號格式不對，這台（{}）也沒有叫這個名字的視窗", id.node))
+                        } else {
+                            Fail::new(4, window_fallback_error(&e, &to_node, &id.node, &c))
+                        });
+                    }
+                };
                 let compliant_self = compliant_path
                     && me.name.chars().any(|c| crate::bridge::name_gate::is_compliant(&c.to_string()))
                     && crate::bridge::name_gate::to_compliant(&to_node, "", &|_| false).to_lowercase()
                         == crate::bridge::name_gate::to_compliant(&me.name, "", &|_| false).to_lowercase();
                 if me.is_me(&w) || me.is_me(&to_node) || compliant_self {
+                    again.clear_if_new();
                     return Err(Fail::new(1, format!("收件人就是你自己（{}/{}）；不能寄給自己", id.node, me.name)));
                 }
                 (to_node, to_agent) = (id.node.clone(), w);
@@ -289,9 +361,13 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         again.done();
         if let Some(r) = &a.reply_to {
             mark_replied(&id.work_dir, r, now);
+            super::ledger_cmd::answered(env, &id.node, &me, r, io);
         }
         mark_sent(&id.work_dir, &me.name, &to_node, &to_agent, now);
         io.outln(&format!("sent id={} to={shown} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));
+        for line in super::send_pair::next_time(env, &r) {
+            io.outln(&line);
+        }
         if let Some(n) = quota_note(&r) {
             io.outln(&n);
         }

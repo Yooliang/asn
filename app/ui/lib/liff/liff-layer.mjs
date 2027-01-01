@@ -13,6 +13,7 @@ export function createBackLayer({ push, history }) {
       close = null
       gate.back(() => {})
     },
+    leave(then) { if (!gate.busy()) gate.back(then) },
     popped() {
       if (gate.busy()) {
         gate.take()()

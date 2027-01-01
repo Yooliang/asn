@@ -1,4 +1,6 @@
+import { timeoutSignal } from './timeout-signal.mjs'
 import { UNREADABLE_TEXT } from '../update/releases.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 export const SITE_CACHE_MS = 10 * 60 * 1000
 export const SITE_MAX_ROWS = 40
@@ -24,9 +26,9 @@ export function parseReleases(rows) {
 export function createSiteReleases({ base, anon, fetchFn = (...a) => globalThis.fetch(...a), now = Date.now, log = console.warn }) {
   let cached = null
   return async ({ force = false } = {}) => {
-    if (!force && cached && now() - cached.at < SITE_CACHE_MS) return cached.rows
+    if (!force && cached && sinceMs(cached.at, now()) < SITE_CACHE_MS) return cached.rows
     try {
-      const res = await fetchFn(releasesUrl(base), { headers: { apikey: anon, authorization: `Bearer ${anon}`, accept: 'application/json' }, signal: AbortSignal.timeout(10_000) })
+      const res = await fetchFn(releasesUrl(base), { headers: { apikey: anon, authorization: `Bearer ${anon}`, accept: 'application/json' }, signal: timeoutSignal(10_000) })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const rows = parseReleases(await res.json())
       cached = { at: now(), rows }

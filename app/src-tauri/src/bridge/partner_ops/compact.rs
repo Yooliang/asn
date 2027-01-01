@@ -110,9 +110,6 @@ impl OpsEnv for LocalEnv {
     fn allow_folder_hint(&self) -> &'static str {
         self.0.allow_folder_hint()
     }
-    fn auto_handoff(&self) -> bool {
-        self.0.auto_handoff()
-    }
     fn now_ms(&self) -> u64 {
         self.0.now_ms()
     }
@@ -169,6 +166,12 @@ impl OpsEnv for LocalEnv {
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
         self.0.launch_pi_session(config, name, cwd, session_file)
     }
+    fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
+        self.0.launch_pi_fresh(config, name, cwd, session_id, first_words)
+    }
+    fn pi_can_join(&self) -> Result<(), String> {
+        self.0.pi_can_join()
+    }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         self.0.session_partners(session)
     }
@@ -184,12 +187,20 @@ impl OpsEnv for LocalEnv {
     fn headless_viewable(&self) -> Option<bool> {
         self.0.headless_viewable()
     }
+    fn relabel_pi_terminal(&self, old: &str, new: &str) {
+        self.0.relabel_pi_terminal(old, new)
+    }
     fn relabel_terminal(&self, old: &str, new: &str) {
         self.0.relabel_terminal(old, new)
     }
+    fn codex_manage(&self) -> bool {
+        self.0.codex_manage()
+    }
+    fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
+        self.0.codex_desk()
+    }
 }
 
-/// 視窗自己的環境變數（只有 Linux 讀得到：/proc/<pid>/environ；其他平台是 None，改靠 ASN 環境與命令列）
 fn window_environ(pid: u32) -> Option<Vec<u8>> {
     #[cfg(target_os = "linux")]
     {
@@ -291,7 +302,11 @@ impl PartnerOps {
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).writer = Some(w);
     }
 
-    /// 測試用：把巡檢的限速歸零，讓測試連續巡檢好幾次（正式程式照舊每 `TICK_MS` 一次）
+    #[cfg(test)]
+    pub(crate) fn compact_ran_at(&self, ms: u64) {
+        self.compact.lock().unwrap_or_else(|e| e.into_inner()).last_ms = ms;
+    }
+
     #[cfg(test)]
     pub(crate) fn compact_rewind_throttle(&self) {
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).last_ms = 0;
@@ -345,54 +360,35 @@ impl PartnerOps {
                         Some(w) => st.custom_why.insert(sid.to_string(), w),
                         None => st.custom_why.remove(sid),
                     };
-                    // 上下文用量：外掛狀態檔的 context.percent 與外掛讀那個用量的時間 ctxAt（效期與名單用的同一份判斷）；
-                    // 讀不到（沒有狀態檔、舊版外掛沒有 ctxAt、沒有用量欄位）就是 None：從來沒讀到過的退回壓縮完才叫，讀到過的先等（見 compact/gauge.rs）
                     let context = roster::read_mod_context(&self.dirs.status, sid, self.env.now_ms()).map(|(pct, at)| compact::Ctx { pct, at });
-                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms })
+                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms, own_quota: None })
                 }
                 Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, PARTNER_NAME_MAX), clean(&e.to_string(), 80))),
             }
         }
+        wins.extend(self.codex_wins(&mut st.progress));
         let live: HashSet<&str> = wins.iter().map(|w| w.sid.as_str()).collect();
         st.progress.retain(|k, _| live.contains(k.as_str()));
         st.custom_why.retain(|k, _| live.contains(k.as_str()));
-        // 只把「是不是自訂設定資料夾」的布林交給用量畫面（原因字串可能含路徑，不外傳）
-        #[cfg(all(feature = "gui", desktop))]
         crate::bridge::usage_totals::publish_custom(wins.iter().map(|w| (w.sid.clone(), w.custom_config)));
         wins
     }
 
-    /// 巡檢一輪（內建收發室每個 tick 叫一次，這裡自己限速）：數次數、判斷、動手。`enabled`／`n` 是這台的設定
     pub(crate) async fn compact_tick(self: &Arc<Self>, enabled: bool, n: u32, quota_used_pct: u32) {
-        self.compact_patrol(enabled, n, quota_used_pct, compact::quota_now).await
+        self.compact_round(enabled, n, quota_used_pct, compact::quota_now).await
     }
 
-    /// 定時自動觸發的唯一入口：這台不做自動交接就整輪不巡（不叫人寫交接、不寄提醒）。手機、網頁按的「換班」走遠端待辦，不經這裡
-    pub(super) async fn compact_patrol(self: &Arc<Self>, enabled: bool, n: u32, quota_used_pct: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
-        if self.env.auto_handoff() {
-            self.compact_round(enabled, n, quota_used_pct, read_quota).await
-        }
-    }
-
-    /// 啟動時在 bridge.log 講一次這台不做自動交接
-    pub(crate) fn note_auto_handoff(&self) {
-        if !self.env.auto_handoff() {
-            self.log.line("這台是沒有視窗的版本，不做「壓縮次數到上限自動交接」；要換班請從網頁或手機按「換班」");
-        }
-    }
-
-    /// `compact_tick` 的本體；額度怎麼讀由呼叫端給（正式用 `compact::quota_now`，測試給固定值，不讀這台機器上真的額度）
     pub(crate) async fn compact_round(self: &Arc<Self>, enabled: bool, n: u32, quota_used_pct: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
-        self.compact_round_with(compact::take_manual(), enabled, n, quota_used_pct, read_quota).await
+        let new_window_seen = self.env.headless_viewable() != Some(false);
+        self.compact_round_with(compact::take_manual(), enabled && new_window_seen, n, quota_used_pct, read_quota).await
     }
 
-    /// `compact_round` 的本體；手動交接請求由呼叫端給（測試不經全程序共用的那一列隊伍）
     pub(super) async fn compact_round_with(self: &Arc<Self>, asks: Vec<compact::ManualAsk>, enabled: bool, n: u32, quota_used_pct: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
         let manual: Vec<String> = asks.iter().map(|(sid, _)| sid.clone()).collect();
         let now = self.env.now_ms();
         {
             let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
-            if manual.is_empty() && now.saturating_sub(st.last_ms) < TICK_MS {
+            if manual.is_empty() && crate::bridge::clock_step::in_last(now, st.last_ms, TICK_MS) {
                 return;
             }
             st.last_ms = now;
@@ -400,19 +396,14 @@ impl PartnerOps {
         let me = self.clone();
         let patrol = tokio::task::spawn_blocking(move || {
             let wins = me.compact_scan();
-            // 額度只在有視窗輪數到 N 時才讀（平常什麼都不用查）；讀不到就是 Unknown，只會提醒。
-            // 這是「可能要叫」的寬鬆條件（沒看用量、也沒看這一輪叫過沒有）：真正要不要叫由狀態機判斷
             let near = |w: &Win| compact::round_of(w.count) >= n;
-            let (quota, quota_why) = if wins.iter().any(near) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
+            let (quota, quota_why) = if wins.iter().any(|w| near(w) && w.own_quota.is_none()) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
             let mut st = me.compact.lock().unwrap_or_else(|e| e.into_inner());
-            // 正在等前任寫交接的視窗：壓縮次數增加了就通知等待迴圈作罷（交接中的視窗狀態機不碰，所以這一步要在這裡做）
             st.flag_recompressed(&wins);
-            // 只記原因代碼給 log 用（#2409）：視窗被當成自訂設定資料夾時記那個來源，否則記額度那一邊的原因
             let prev = std::mem::take(&mut st.reasons);
             for w in wins.iter().filter(|w| near(w)) {
-                let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone() };
+                let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone().filter(|_| w.own_quota.is_none()) };
                 if let Some(r) = why {
-                    // 額度資料沒有 5 小時窗、改只看每週：每個視窗記一次，讓人分得出走的是哪條路（只有代碼，不含帳號）
                     if r == compact::REASON_WEEKLY_ONLY && prev.get(&w.sid) != Some(&r) {
                         me.log.line(&format!("compact: 額度資料沒有 5 小時窗，只看每週 window={} reason={r}", clean(&w.name, PARTNER_NAME_MAX)));
                     }
@@ -491,10 +482,9 @@ impl PartnerOps {
             return;
         };
         compact::answer_manual(asked, compact::ManualAnswer::Started);
-        // 登記「叫它的時候已壓縮幾次」與作罷旗標：等它寫交接的期間巡檢發現壓縮次數增加，就立旗標讓等待迴圈作罷
         let abandon = Arc::new(AtomicBool::new(false));
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).waiting.insert(sid.clone(), (count, abandon.clone()));
-        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id, ask: AskFacts { who: if auto { Notifier::System } else { Notifier::User }, ctx_pct, compactions: Some(count) }, abandon: Some(abandon) };
+        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), effort: String::new(), session_id: String::new(), note: String::new(), with_handoff: true, by: String::new(), by_label: who, created_at: String::new(), partner_id, ask: AskFacts { who: if auto { Notifier::System } else { Notifier::User }, ctx_pct, compactions: Some(count) }, abandon: Some(abandon) };
         self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();
         let r = tokio::task::spawn_blocking(move || {
@@ -554,7 +544,11 @@ impl PartnerOps {
         let Act::Hold { sid, name, count, why } = act else { return };
         let (me, sid, to, count, why) = (self.clone(), sid.clone(), name.clone(), *count, why.clone());
         let sent = tokio::task::spawn_blocking(move || {
-            let path = me.partner_of_session(&sid).and_then(|p| handoff_path(&me.handoff_dir, &p.to_string(), me.env.now_ms()));
+            let who = me.partner_of_session(&sid);
+            if who.as_ref().is_some_and(|p| me.runs_codex(p)) {
+                return me.env.codex_desk().say(&sid, &super::handoff_ask::hold_notice_text(&why, count, None));
+            }
+            let path = who.and_then(|p| handoff_path(&me.handoff_dir, &p.to_string(), me.env.now_ms()));
             me.env.tell(&to, &super::handoff_ask::hold_notice_text(&why, count, path.as_deref()))
         })
         .await

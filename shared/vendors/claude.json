@@ -1,0 +1,196 @@
+{
+  "id": "claude",
+  "label": "Claude",
+  "routes": {
+    "local": {
+      "items": {
+        "detect": {
+          "status": "done"
+        },
+        "install": {
+          "status": "done",
+          "why": "只有 Windows"
+        },
+        "login": {
+          "status": "done"
+        },
+        "phone-login": {
+          "status": "ready",
+          "why": "寫好了，還沒進主線",
+          "issues": [
+            8247
+          ]
+        },
+        "open": {
+          "status": "done"
+        },
+        "open-remote": {
+          "status": "done"
+        },
+        "pick-model": {
+          "status": "done"
+        },
+        "mail-in": {
+          "status": "done"
+        },
+        "mail-out": {
+          "status": "done"
+        },
+        "room": {
+          "status": "done"
+        },
+        "file-in": {
+          "status": "done"
+        },
+        "file-out": {
+          "status": "done"
+        },
+        "call": {
+          "status": "done"
+        },
+        "slash": {
+          "status": "done",
+          "why": "有些指令的回話看不到",
+          "issues": [
+            7884
+          ]
+        },
+        "rename": {
+          "status": "done"
+        },
+        "close": {
+          "status": "done"
+        },
+        "resume": {
+          "status": "done"
+        },
+        "come-back": {
+          "status": "done"
+        },
+        "switch-model": {
+          "status": "done"
+        },
+        "effort": {
+          "status": "ready",
+          "why": "寫好了，還沒進主線",
+          "issues": [
+            7027,
+            7049,
+            7051
+          ]
+        },
+        "handover": {
+          "status": "done"
+        },
+        "auto-handover": {
+          "status": "done"
+        },
+        "adopt": {
+          "status": "done"
+        },
+        "interrupt": {
+          "status": "partial",
+          "why": "要到它的終端畫面按 Esc，沒有專用按鈕，寄件人也收不到「沒有做完」"
+        },
+        "busy": {
+          "status": "done"
+        },
+        "waiting": {
+          "status": "done"
+        },
+        "answer": {
+          "status": "done"
+        },
+        "terminal": {
+          "status": "done"
+        },
+        "info": {
+          "status": "done"
+        },
+        "subagents": {
+          "status": "done"
+        },
+        "stuck": {
+          "status": "ready",
+          "why": "電腦和後台都寫好了，等名單畫面那一段進來才看得到",
+          "issues": [
+            6562
+          ]
+        },
+        "context": {
+          "status": "done"
+        },
+        "tokens": {
+          "status": "done"
+        },
+        "quota": {
+          "status": "done"
+        },
+        "limit-told": {
+          "status": "done"
+        },
+        "accounts": {
+          "status": "done"
+        }
+      }
+    },
+    "pi": {
+      "items": {
+        "login": {
+          "status": "ready",
+          "why": "打開 pi 並打好登入指令寫好了，等登入按鈕那一段進來才按得到",
+          "issues": [
+            6602
+          ]
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "Anthropic 不准別的程式代做 Claude 帳號登入，要先決定做不做"
+        },
+        "quota": {
+          "status": "partial",
+          "why": "算 Claude 那一份額度（擁有者定），只有一個 Claude 帳號時帳號頁看得到；pi 自己寫明扣的是加購用量，加購還剩多少讀不到"
+        },
+        "limit-told": {
+          "status": "done"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "它靠換模型就能換家"
+        }
+      }
+    },
+    "cloud": {
+      "items": {
+        "detect": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "install": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "login": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "phone-login": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "quota": {
+          "status": "partial",
+          "why": "要代理自己送數字上來；自動回報的寫好了，還沒進主線"
+        },
+        "limit-told": {
+          "status": "done",
+          "why": "還沒在真的雲端試過"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        }
+      }
+    }
+  }
+}

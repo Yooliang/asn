@@ -39,6 +39,6 @@ fn 名字含換行的夥伴_換班帶的前情仍找得到那份往來記錄() {
     let partner: crate::partner::id::PartnerId = PID_B.parse().unwrap();
     let e = Entry { ts_ms: T0, dir: Dir::Received, from: "甲", to: "乙", id: "id-1", body: "前情內文", attachments: &[] };
     log.append(&partner, "目前\n▌ 己", &e).unwrap();
-    let tail = corrlog::history_tail(dir.path(), "目前\n▌ 己", 2000, None);
+    let tail = corrlog::history_tail(dir.path(), &partner, 2000, None).unwrap();
     assert!(tail.contains("前情內文"), "名字含換行也要找得到：{tail:?}");
 }

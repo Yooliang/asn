@@ -262,8 +262,8 @@ fn 網址必須與收發室同主機() {
 
 #[test]
 fn 錯誤代碼轉白話() {
-    assert!(explain("attach_init HTTP 413 quota_exceeded").contains("空間滿了"));
-    assert!(explain("attach_init HTTP 413 quota_exceeded:device").contains("空間滿了"));
+    assert!(explain("attach_init HTTP 413 quota_exceeded").contains("附件空間滿了"));
+    assert!(explain("attach_init HTTP 413 quota_exceeded:device").contains("附件空間滿了"));
     assert!(explain("attach_init HTTP 413 quota_exceeded:agent").contains("AI 視窗"));
     assert!(explain("attach_init HTTP 413 file_too_large").contains("5 MB"));
     assert!(explain("attach_init HTTP 404").contains("還不支援"));
@@ -301,7 +301,7 @@ fn 另存_實際路徑_副檔名對齊型別_控制字元去掉_可執行檔擋�
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct Req { method: String, pub(super) path: String, key: Option<String>, user: Option<String>, ctype: Option<String>, pub(super) body: Vec<u8> }
+pub(super) struct Req { method: String, pub(super) path: String, key: Option<String>, pub(super) user: Option<String>, ctype: Option<String>, pub(super) body: Vec<u8> }
 
 pub(super) fn serve(handler: impl Fn(&Req, u16) -> (u16, Vec<u8>, &'static str) + Send + Sync + 'static) -> (u16, Arc<Mutex<Vec<Req>>>) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();

@@ -172,14 +172,36 @@ fn 呼叫者_接進收發室的名字跟活著的視窗同名_不算() {
     crate::self_windows::write(&dir, &crate::self_windows::Entry { name: "pi-alice".into(), engine: "gemini".into(), pid: agy_pid, started_ms: started_at, at: started_at }).unwrap();
     let pd = f.rh().join("pi-windows");
     std::fs::create_dir_all(&pd).unwrap();
-    std::fs::write(pd.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": 9500, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    std::fs::write(pd.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": 9500, "cwd": "", "state": "idle", "at": crate::heartbeat::now_ms()}).to_string()).unwrap();
     assert!(find_caller(&env, "寄信").is_err(), "跟活著的 pi 視窗同名");
-    // 不同名：照常
     crate::self_windows::write(&dir, &crate::self_windows::Entry { name: "agy-1".into(), engine: "gemini".into(), pid: agy_pid, started_ms: started_at, at: started_at }).unwrap();
     assert_eq!(find_caller(&env, "寄信").unwrap().name, "agy-1");
 }
 
-// pi 從別的 Claude 視窗底下開出來時，寄件人要是 pi 自己的視窗，不能算成上面那個 Claude 視窗
+#[test]
+fn 呼叫者_接進收發室的名字跟名單上的_pi_名字撞名_照名字_pid_與新鮮度判斷_8735() {
+    use super::super::caller::find_caller;
+    let f = fx("http://127.0.0.1:1", Some("上層Claude"));
+    let agy_pid = 9600u32;
+    let started_at: u64 = 1_762_400_000_000;
+    let table: ProcTable = [(SELF_PID, (BASH_PID, "asn-cli.exe".to_string())), (BASH_PID, (agy_pid, "bash.exe".to_string())), (agy_pid, (1, "agy.exe".to_string()))].into_iter().collect();
+    let mut env = f.env.clone();
+    env.procs = Arc::new(move || Ok(table.clone()));
+    env.started = Arc::new(move |p| (p == agy_pid).then_some(started_at + 200));
+    let dir = crate::self_windows::dir_in(&f.rh());
+    let pd = f.rh().join("pi-windows");
+    std::fs::create_dir_all(&pd).unwrap();
+    let now = crate::heartbeat::now_ms();
+    std::fs::write(pd.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": 9500, "cwd": "", "state": "idle", "at": now}).to_string()).unwrap();
+    std::fs::write(pd.join("s2.json"), json!({"v": 1, "engine": "pi", "sessionId": "s2", "name": "pi-alice", "pid": 9501, "cwd": "", "state": "idle", "at": now}).to_string()).unwrap();
+    crate::self_windows::write(&dir, &crate::self_windows::Entry { name: "pi-alice-9501".into(), engine: "gemini".into(), pid: agy_pid, started_ms: started_at, at: started_at }).unwrap();
+    assert!(find_caller(&env, "寄信").is_err(), "同名第二個 pi 在名單上叫 pi-alice-9501，這個名字有人在用");
+    std::fs::remove_file(pd.join("s2.json")).unwrap();
+    std::fs::write(pd.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": 9500, "cwd": "", "state": "idle", "at": now - 6 * 60 * 1000}).to_string()).unwrap();
+    crate::self_windows::write(&dir, &crate::self_windows::Entry { name: "pi-alice".into(), engine: "gemini".into(), pid: agy_pid, started_ms: started_at, at: started_at }).unwrap();
+    assert_eq!(find_caller(&env, "寄信").unwrap().name, "pi-alice", "登記超過 5 分鐘沒更新，名單上沒有它，不擋");
+}
+
 #[test]
 fn 呼叫者_pi_視窗登記的_pid_在父行程鏈上_優先於更上層的_claude_視窗() {
     use super::super::caller::find_caller;
@@ -188,16 +210,13 @@ fn 呼叫者_pi_視窗登記的_pid_在父行程鏈上_優先於更上層的_cla
     let table: ProcTable = [(SELF_PID, (BASH_PID, "asn-cli.exe".to_string())), (BASH_PID, (pi_pid, "bash.exe".to_string())), (pi_pid, (CLAUDE_PID, "node.exe".to_string())), (CLAUDE_PID, (1, "claude.exe".to_string()))].into_iter().collect();
     let mut env = f.env.clone();
     env.procs = Arc::new(move || Ok(table.clone()));
-    // 沒有 pi 登記：往上找到 Claude 視窗
     assert_eq!(find_caller(&env, "寄信").unwrap().name, "上層Claude");
-    // 有登記：pi 自己
     let d = f.rh().join("pi-windows");
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": pi_pid, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": pi_pid, "cwd": "", "state": "idle", "at": crate::heartbeat::now_ms()}).to_string()).unwrap();
     let c = find_caller(&env, "寄信").unwrap();
     assert_eq!((c.name.as_str(), c.pid), ("pi-alice", pi_pid));
-    // 別人的 pid 登記不算（pid 不在鏈上）
-    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "別的pi", "pid": 7777, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "別的pi", "pid": 7777, "cwd": "", "state": "idle", "at": crate::heartbeat::now_ms()}).to_string()).unwrap();
     assert_eq!(find_caller(&env, "寄信").unwrap().name, "上層Claude");
 }
 
@@ -216,12 +235,10 @@ fn id(c: char) -> PartnerId {
     format!("p_{}", c.to_string().repeat(20)).parse().unwrap()
 }
 
-/// 橋為 `pid` 這個視窗寫的快照內容（來源欄位都對得上）
 fn entry(pid: u32, who: &PartnerId, window_started: u64) -> Entry {
-    Entry { pid, partner_id: who.clone(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started, acp_sender: None }
+    Entry { pid, partner_id: who.clone(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started, acp_sender: None, term_sender: None, own_only: false }
 }
 
-/// 用橋真正的寫入口（`sync`）寫快照檔：資料夾裡剛好是這幾份
 fn put_entries(f: &Fx, entries: &[Entry]) {
     directory_snapshot::sync(&f.work(), entries).unwrap();
 }
@@ -419,23 +436,21 @@ fn 呼叫者_接進收發室的視窗與_pi_視窗_也問快照檔認代號() {
     crate::self_windows::remove(&dir, agy_pid, agy_st);
     let d = f.rh().join("pi-windows");
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": agy_pid, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": agy_pid, "cwd": "", "state": "idle", "at": crate::heartbeat::now_ms()}).to_string()).unwrap();
     let c = find_caller(&env, "寄信").unwrap();
     assert_eq!((c.name.as_str(), c.partner_id.clone()), ("pi-alice", Some(id('c'))));
 }
 
 #[test]
-fn whoami_顯示夥伴代號_判定行的格式不變() {
+fn whoami_顯示夥伴代號_json_也帶() {
     let b = backend(200);
     let mut f = ready();
     f.env.relay_url = Some(b.url());
     let (_, out, _) = go(&f.env, &["send", "--whoami"], "");
     assert!(out.contains(&format!("（夥伴代號：{}）", id('a'))), "{out}");
     assert!(!out.contains("視窗現名"), "{out}");
-    // 判定行的格式是代貼端解析的契約（release/post_pending_rules.mjs 的 `name=(.+)$`）：行尾就是名字，不能接別的字
-    let judged = out.lines().find(|l| l.starts_with("判定（行程鏈）：")).expect("有判定行");
-    assert!(judged.ends_with(&format!(" name={NAME}")), "{judged}");
-    // 沒有快照檔：沒有代號那一行
+    let (_, out, _) = go(&f.env, &["send", "--whoami", "--json"], "");
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["partner_id"], json!(id('a')), "{out}");
     let f2 = fx(&b.url(), Some(NAME));
     let (_, out, _) = go(&f2.env, &["send", "--whoami"], "");
     assert!(!out.contains("夥伴代號"), "{out}");
@@ -450,7 +465,7 @@ fn 呼叫者_主機資料夾換了位置_還是認得家目錄底下登記的_pi
     let mut env = f.env.clone();
     env.procs = Arc::new(move || Ok(table.clone()));
     std::fs::create_dir_all(&env.pi_windows).unwrap();
-    std::fs::write(env.pi_windows.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": pi_pid, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    std::fs::write(env.pi_windows.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": pi_pid, "cwd": "", "state": "idle", "at": crate::heartbeat::now_ms()}).to_string()).unwrap();
     env.relay_home = f.rh().join("別的位置");
     let c = find_caller(&env, "寄信").unwrap();
     assert_eq!((c.name.as_str(), c.pid), ("pi-alice", pi_pid));

@@ -82,6 +82,7 @@ impl Launcher {
             name
         };
         self.cancel.cancelled.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string());
+        self.forget_late(id);
         let Some(name) = name else { return };
         for _ in 0..RELEASE_POLLS {
             if !self.inflight.lock().unwrap_or_else(|e| e.into_inner()).contains(&name) {
@@ -89,6 +90,10 @@ impl Launcher {
             }
             tokio::time::sleep(std::time::Duration::from_millis(self.poll_ms)).await;
         }
+    }
+
+    pub(in crate::bridge) fn all_sent(&self) -> bool {
+        self.results.unsent().is_empty()
     }
 
     pub(super) async fn cancel_all(self: &Arc<Self>, pending: &Value) {
@@ -115,9 +120,7 @@ impl Launcher {
         let why = if code == "no_record" { format!(" {detail}") } else { String::new() };
         self.log.line(&format!("launch cancel {} by={} -> {code}{why}", log_id(&id), log_id(&by)));
         let body = json!({ "id": id, "outcome": kind, "detail": detail });
-        if let Err(e) = self.relay.api("launch_cancel_result", Some(body)).await {
-            self.log.line(&format!("launch_cancel_result failed id={}: {e}", log_id(&id)));
-        }
+        self.results.report("launch_cancel_result", body).await;
     }
 
     async fn decide_cancel(self: &Arc<Self>, id: &str) -> Unmatched {

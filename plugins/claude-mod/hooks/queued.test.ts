@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing'
+import { answerReplied, noteSent } from './fake-cli.test'
 
 const A = '11111111-2222-3333-4444-555555555555'
 const B = '22222222-2222-3333-4444-555555555555'
@@ -10,6 +11,7 @@ const mail = (id: string, from: string) =>
 
 const rig = async ($: any, on: any, vars: Record<string, string> = {}) => {
   const ran: string[][] = []
+  const replied = new Set<string>()
   const prompts: string[] = []
   const rows: string[] = []
   on('env.get', (_: unknown, e: { name: string }) => ({ value: /^(ASN|IRORI)_/.test(e.name) ? vars[e.name] : 'C:/Users/u' }) as never)
@@ -34,12 +36,15 @@ const rig = async ($: any, on: any, vars: Record<string, string> = {}) => {
   on('classic.Stop', () => ({}) as never)
   on('process.run', (_: unknown, e: { argv: string[] }) => {
     if (e.argv.includes('--whoami')) return { value: { exitCode: 0, stdout: '假的判定過程\n機器節點判定：T\n', stderr: '' } } as never
+    const asked = answerReplied(e.argv, replied)
+    if (asked) return { value: asked } as never
     ran.push([...e.argv])
+    noteSent(e.argv, replied)
     return { value: { exitCode: 0, stdout: 'sent id=1\n', stderr: '' } } as never
   })
   on('tool.call', () => ({ result: 'ok' }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  return { ran, prompts, rows }
+  return { ran, prompts, rows, replied }
 }
 
 const queued = ($: any, text: string) =>
@@ -60,10 +65,13 @@ test('忙碌時併進當輪：不自動寄整段答案，指示附在併入的�
   await queued($, mail(B, 'u:ab12cd'))
   expect(r.rows[0]).toContain(`reply_to=${A}`)
   expect(r.rows[0]).toContain(`reply_to=${B}`)
+  expect(r.rows[0]).toContain('擇一，兩種都用他會收到兩次')
+  expect(r.rows[0]).not.toContain('整段回答不會自動寄給任何人')
   await done($, '兩件的答案混在一起')
   await Promise.resolve()
   expect(r.ran.length).toBe(0)
   expect(r.prompts.join('\n')).toContain('ASN 回信提醒')
+  expect(r.prompts.join('\n')).toContain('擇一，兩種都用他會收到兩次')
 })
 
 const mergedThenStop = async ($: any, background: unknown[], crons: unknown[]) => {
@@ -323,6 +331,8 @@ test('併入的信在提醒輪用 PowerShell 命令列帶編號逐封回過：�
   await $.turn.start({ text: reminders(r.prompts)[0] as string, turnId: 't2' })
   await $.tool.call({ tool: 'PowerShell', command: `& "C:\\ASN\\asn-cli.exe" send --to W/甲 --reply-to ${A} --body 回覆甲 --no-reply` } as never)
   await $.tool.call({ tool: 'PowerShell', command: `$b = @"\n回覆乙\n"@\n& asn-cli send --to u:ab12cd --reply-to ${B} --body $b --no-reply` } as never)
+  r.replied.add(A)
+  r.replied.add(B)
   await done($, '兩封都回了', 't2')
   await Promise.resolve()
   expect(r.ran.length).toBe(0)
@@ -355,4 +365,23 @@ test('#5233 代送的本人信 reply=no 併進當輪：位址有記下，區段�
   expect(r.rows.join('\n')).toContain('擁有者從 ASN（手機）傳來的')
   await segmentRow($, `\`\`\`asn ${B}\n併入的也看到了\n\`\`\``)
   expect(r.ran).toEqual([[CLI, 'send', '--to', 'u:ab12cd', '--body', '併入的也看到了', '--no-reply', '--reply-to', B]])
+})
+
+const framed = (id: string, from: string, room: string) =>
+  `[ASN_HEAD]\n寄件人：甲\n信任等級：member\n回信位址：${from}\n${room ? `房間編號：${room}\n房間序號：7\n` : ''}收件人：T-甲\n信件編號：${id}\n要回信：是\n[ASN_HEAD_END]\n\n[ASN_BODY]\n假的內文\n[ASN_BODY_END]`
+
+test('#9414 併進當輪的附註和沒回的提醒：信上有一對一房間就列房間編號，沒有的照舊列回信位址', OPT, async ($, on) => {
+  const ROOM = 'dm-0a1b2c3d4e5f60718293'
+  const r = await rig($, on)
+  await $.turn.start({ text: framed(A, 'W/甲', ROOM), turnId: 't1' })
+  await $.tool.call({ tool: 'Read', file_path: 'a' } as never)
+  await queued($, `<cross-session-message from="x" from-name="T-收發室" from-mode="bypass">\n${framed(B, 'W/乙', '')}\n</cross-session-message>`)
+  await done($, '兩件的答案混在一起')
+  await Promise.resolve()
+  expect(r.ran.length).toBe(0)
+  expect(reminders(r.prompts).length).toBe(1)
+  for (const text of [r.rows[0], r.prompts[0]]) {
+    expect(text).toContain(`- room=${ROOM} reply_to=${A}`)
+    expect(text).toContain(`- to=W/乙 reply_to=${B}`)
+  }
 })

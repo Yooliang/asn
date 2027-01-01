@@ -11,18 +11,27 @@ use std::sync::Arc;
 mod acp_caller_tests;
 mod attach_tests;
 mod avatar_tests;
+mod report_tests;
 mod card_tests;
+mod ledger_tests; mod recv_ledger_tests;
 mod card_request_tests;
+mod codex_mail_tests;
 mod confirm_tests;
+mod confirm_again_8512_tests;
 mod has_metadata_4399_tests;
 mod image_hint_tests;
+mod pi_same_name_8735_tests;
 mod inbox_host_tests;
 mod inbox_tests;
 #[cfg(target_os = "linux")]
 mod linux_partner_tests;
 mod not_json_8148_tests;
 mod photo_tests;
+mod recv_print_8735_tests;
 mod recv_tests;
+mod replied_tests;
+mod room_ledger_l13_tests;
+mod pair_rooms_tests;
 mod room_missing_tests;
 mod room_tests;
 mod secret_blip_tests;
@@ -30,17 +39,23 @@ mod secret_tests;
 mod send_name_tests;
 mod send_quota_tests;
 mod mention_over_tests;
+mod send_pair_tests;
 mod send_room_tests;
 mod send_tests;
 mod send_text_tests;
 mod site_tests;
 mod quota_chain_tests;
-mod who_tests;
+mod quota_tests;
+mod who_tests; mod whoami_json_2372_tests;
 mod unattended_tests;
 mod unsure_tests;
 mod unit_tests;
 mod usage_tests;
 mod plain_words_tests;
+mod owner_9044_tests;
+mod note_tests;
+mod status_tests;
+mod term_caller_tests;
 
 pub const SELF_PID: u32 = 9001;
 pub const BASH_PID: u32 = 9002;
@@ -120,6 +135,7 @@ pub fn fx(url: &str, window: Option<&str>) -> Fx {
         unattended: false,
         inbox_name: None,
         cmd_prefix: Some("/x/asn-cli".into()),
+        owner: Default::default(),
     };
     Fx { _d: d, home, env, window_alive: flag }
 }

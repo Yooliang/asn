@@ -222,16 +222,11 @@ fn 試跑沒過就不換() {
 fn 同一時間只准一個更新() {
     let d = tempfile::tempdir().unwrap();
     let held = lock(d.path()).unwrap();
-    assert_eq!(lock(d.path()).unwrap_err().say, ALREADY_RUNNING);
+    assert_eq!(lock(d.path()).err().unwrap().say, ALREADY_RUNNING);
+    let inherited = held.inherited();
     drop(held);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    loop {
-        match lock(d.path()) {
-            Ok(_) => break,
-            Err(e) if e.say == ALREADY_RUNNING && std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(10)),
-            Err(e) => panic!("放開鎖後 2 秒內應能再拿到：{}", e.say),
-        }
-    }
+    assert!(lock(d.path()).is_ok(), "放開就能再拿，不等別的程式把那份檔關掉");
+    drop(inherited);
 }
 
 #[test]
@@ -324,6 +319,7 @@ async fn 回報成功後_新版清記號_換回的舊版回報失敗且送到才
 #[tokio::test]
 async fn 在線回報成功才接更新_遠端管理沒開就回原因() {
     let d = tempfile::tempdir().unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
     let (url, seen) = fake_server(200);
     let r = relay(url);
     let agent = Agent::new(r.clone(), Install::at(d.path().join("asn-bridge"), "1.0.0"), d.path().to_path_buf(), Arc::new(|| false));
@@ -341,7 +337,7 @@ pub(super) fn read_log(d: &Path) -> String {
 #[tokio::test]
 async fn 遠端管理開著但不是系統服務_回原因() {
     let d = tempfile::tempdir().unwrap();
-    crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
     let (url, seen) = fake_server(200);
     let agent = Agent::new(relay(url), Install::at(d.path().join("asn-bridge"), "1.0.0"), d.path().to_path_buf(), Arc::new(|| false));
     agent.update(Duration::ZERO, Duration::from_millis(1)).await;
@@ -375,29 +371,29 @@ async fn 開窗或換班做到一半先等_做完才換檔並要求重啟() {
 #[tokio::test]
 async fn 剛換上的新版沒在時限內回報就到點處理_回報過就不處理() {
     let d = tempfile::tempdir().unwrap();
-    let waiting = || std::fs::write(d.path().join(PENDING), mark("1.0.0", "2.0.0")).unwrap();
-    let run = |confirm: bool| {
-        waiting();
+    let r = relay("http://127.0.0.1:1/relay".into());
+    let run = |within: Duration| {
+        std::fs::write(d.path().join(PENDING), mark("1.0.0", "2.0.0")).unwrap();
         let install = Install::at(d.path().join("asn-bridge"), "2.0.0");
         let (tx, rx) = std::sync::mpsc::channel();
-        install.watch(Duration::from_millis(150), move || tx.send(()).unwrap());
-        (install, confirm, rx)
+        install.watch(within, move || tx.send(()).unwrap());
+        (install, rx)
     };
-    let (_i, _, rx) = run(false);
+    let (_i, rx) = run(Duration::from_millis(150));
     assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok(), "沒回報就到點");
-    let (install, _, rx) = run(true);
-    install.after_report(&relay("http://127.0.0.1:1/relay".into())).await;
-    assert!(rx.recv_timeout(Duration::from_millis(600)).is_err(), "回報過就不處理");
-    // 沒有記號（平常的啟動）：不限時
+    let (install, rx) = run(Duration::from_secs(1));
+    install.after_report(&r).await;
+    assert!(rx.recv_timeout(Duration::from_millis(1500)).is_err(), "回報過就不處理");
     let install = Install::at(d.path().join("asn-bridge"), "2.0.0");
     let (tx, rx) = std::sync::mpsc::channel();
     install.watch(Duration::ZERO, move || tx.send(()).unwrap());
-    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "平常的啟動不限時");
 }
 
 #[tokio::test]
 async fn 手機按了更新_回報迴圈收到後接手_只接一次() {
     let d = tempfile::tempdir().unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
     let (url, seen) = crate::relay::tests::fake_server_with(200, r#"{"ok":true,"update_requested":true}"#);
     let r = relay(url);
     let agent = Agent::new(r.clone(), Install::at(d.path().join("asn-bridge"), "1.0.0"), d.path().to_path_buf(), Arc::new(|| false));

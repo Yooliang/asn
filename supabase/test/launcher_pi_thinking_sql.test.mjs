@@ -15,7 +15,7 @@ const bare = sql => sql.split('\n').filter(l => !l.trim().startsWith('--')).map(
 
 test('靜態：回復檔除了註釋逐字＝上一版；只換這一支函式，不動權限', () => {
   assert.equal(files.filter(f => f.startsWith('20261224193500_')).length, 1, '版本號沒撞')
-  assert.deepEqual(files.filter(f => f > PREVIOUS && f !== F && read(f).toLowerCase().includes(NAME)), [])
+  assert.deepEqual(files.filter(f => f > PREVIOUS && f < F && read(f).toLowerCase().includes(NAME)), [])
   assert.equal(body(down), bare(body(read(PREVIOUS))))
   for (const sql of [mig, down]) {
     assert.equal(sql.replace(body(sql), 'BODY').trim(), 'begin;\n\nBODY\n\ncommit;')
@@ -29,11 +29,10 @@ const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 async function world() {
-  const db = track(new PGlite())
-  await db.exec(`create schema relay; create table relay.nodes(id text primary key, status text default 'active', can_invite boolean default false, can_roster boolean default true, launcher jsonb, launcher_at timestamptz);
-    insert into relay.nodes(id) values ('W');`)
-  for (const f of ['20261028140000_launcher_pi_models.sql', '20261126100000_launcher_models.sql']) await db.exec(read(f))
-  await db.exec(body(read(PREVIOUS)))
+  const steps = [`create schema relay; create table relay.nodes(id text primary key, status text default 'active', can_invite boolean default false, can_roster boolean default true, launcher jsonb, launcher_at timestamptz);
+    insert into relay.nodes(id) values ('W');`]
+  steps.push(...['20261028140000_launcher_pi_models.sql', '20261126100000_launcher_models.sql'].map(read), body(read(PREVIOUS)))
+  const db = track(await PGlite.after(steps))
   const set = async l => (await db.query('select public.asn_relay_set_launcher($1, $2::jsonb) r', ['W', JSON.stringify(l)])).rows[0].r
   const get = async () => (await db.query("select launcher from relay.nodes where id = 'W'")).rows[0].launcher
   return { db, set, get }

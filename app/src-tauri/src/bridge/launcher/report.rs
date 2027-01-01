@@ -11,8 +11,6 @@ impl Launcher {
         if let Some(c) = stuck_code {
             body["stuck_code"] = json!(c);
         }
-        if let Err(e) = self.relay.api("launch_result", Some(body)).await {
-            self.log.line(&format!("launch_result failed id={id}: {e}"));
-        }
+        self.results.report("launch_result", body).await;
     }
 }

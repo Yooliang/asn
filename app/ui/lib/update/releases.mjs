@@ -50,9 +50,9 @@ export function createReleasesLoader(read, skip = () => false, now = () => Date.
   const releases = globalThis.Vue.reactive(initialReleases())
   const reload = async (force = false) => {
     if (skip() || releases.phase === 'loading') return
-    const { failCount } = releases
+    const prev = { ...releases }
     releases.phase = 'loading'
-    Object.assign(releases, stampReleases({ failCount }, await loadReleases(read, { force }), now()))
+    Object.assign(releases, stampReleases(prev, await loadReleases(read, { force }), now()))
   }
   return { releases, reload }
 }

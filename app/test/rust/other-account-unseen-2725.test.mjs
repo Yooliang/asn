@@ -8,7 +8,7 @@ const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src-t
 const code = rel => fs.readFileSync(path.join(SRC, rel), 'utf8').split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join('\n')
 
 test('換帳號畫面認不得時：背景監看寫最後幾行進 ui.log、走既有的通知（不新增種類），同一段只寫一次', () => {
-  assert.match(code('launch/term/watch.rs'), /account\.see\(/, '監看要交給換帳號畫面那一份判斷')
+  assert.match(code('launch/term/screen_loop.rs'), /account\.see\(/, '監看要交給換帳號畫面那一份判斷')
   const watch = code('launch/term/account_watch.rs')
   const at = watch.indexOf('other_account_unseen(text)')
   assert.ok(at > 0, '監看要呼叫 other_account_unseen')

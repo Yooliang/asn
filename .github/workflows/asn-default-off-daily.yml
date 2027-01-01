@@ -1,0 +1,36 @@
+name: ASN 預設關開關每日檢查
+
+on:
+  schedule:
+    - cron: '10 17 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: asn-default-off-daily
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: 負責打開的單關了、開關預設還是關，就在那張單提醒一次
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          set -uo pipefail
+          text="$(node ci/default-off-daily.mjs --comment)"
+          code=$?
+          echo "$text"
+          echo "$text" >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"

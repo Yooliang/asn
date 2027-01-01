@@ -39,3 +39,16 @@ test('#4479 plugins/claude-mod 的測試有 CI 在跑，改壞會紅', () => {
   assert.match(step, /^\s+run: npx --yes @anthropic-ai\/claude-code@2\.1\.336 plugin test plugins\/claude-mod\s*$/m, '要用釘住版本的正版 claude plugin test 跑，不准換成沒釘版本或自寫執行器')
   assert.doesNotMatch(step, /continue-on-error|\|\| true|set \+e|^\s+if:/m, '這一步不准吞掉失敗或被條件略過')
 })
+
+test('#5162 plugins/muse 的 Python 測試吃的共用測試資料，只改資料的 PR 也會跑到那一步', () => {
+  const python = fs.readdirSync(new URL('plugins/muse/test/', root)).filter(f => f.endsWith('.py')).map(f => read(`plugins/muse/test/${f}`)).join('\n')
+  const vectors = [...python.matchAll(/^\w+ = load\("([^"]+)"\)$/gm)].map(m => `shared/test-vectors/${m[1]}`)
+  assert.ok(vectors.length >= 2, '找不到 Python 測試讀的共用測試資料')
+  const pattern = read('.github/workflows/asn-node-tests.yml').match(/grep -Eq '([^']+)'; then plugins=true; fi/)?.[1]
+  assert.ok(pattern, '找不到決定要不要跑外掛測試的那一行')
+  for (const file of [...vectors, 'plugins/muse/ledger_rules.py']) {
+    assert.ok(fs.existsSync(new URL(file, root)), file)
+    assert.match(file, new RegExp(pattern), `只改 ${file} 也要跑外掛測試`)
+  }
+  assert.doesNotMatch('shared/test-vectors/other.json', new RegExp(pattern))
+})

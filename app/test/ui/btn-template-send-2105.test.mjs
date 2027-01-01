@@ -11,7 +11,7 @@ test('#2105 第 2b 項：對話模板不再有舊按鈕 class，送出與看大�
   const s = read('lib/chat/chatpane/template.mjs')
   assert.ok(!/(?<![\w-])(aero-btn|m-btn|gs-btn)(?![\w-])/.test(s))
   assert.match(s, /<asn-button level="primary" class="composer-send" type="submit" :aria-label="sendLabel" :disabled="composeLocked \|\| !draft\.trim\(\)">\{\{ sendLabel \}\}<\/asn-button>/)
-  assert.match(s, /<asn-button v-if="!viewerHere" class="pv-btn pv-save" @click="saveViewer" :disabled="viewer\.busy \|\| !\(viewer\.src \|\| viewer\.doc\)" aria-label="另存"/)
+  assert.match(s, /<asn-button v-if="!viewerHere" class="pv-btn pv-save" @click="saveViewer" :disabled="isSaving\(viewer\) \|\| !\(viewer\.src \|\| viewer\.doc\)" aria-label="另存"/)
   assert.match(s, /<asn-button class="pv-btn pv-close" @click="closeViewer" aria-label="關閉"/)
 })
 

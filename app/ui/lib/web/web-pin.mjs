@@ -1,3 +1,5 @@
+import { t } from '../i18n/t.mjs'
+
 export const PIN_CODE = 'web:pin'
 export const PIN_DIGITS = 6
 export const PIN_TEXT = Object.freeze({
@@ -6,6 +8,7 @@ export const PIN_TEXT = Object.freeze({
   mismatch: '兩次輸入的不一樣，再輸入一次',
   free: '用 LINE 登入的帳號不用設 PIN',
   again: '重新登入後，就能設一組新的 PIN',
+  get exists() { return t('web.pin_exists') },
   stale: '登入後隔太久了，再按一次「忘記 PIN」重新登入',
 })
 
@@ -28,6 +31,6 @@ export function pinAnswer(e) {
   if (e?.backendCode === 'pin_free') return { text: PIN_TEXT.free }
   if (e?.backendCode === 'pin_stale') return { kind: 'enter', text: PIN_TEXT.stale }
   if (e?.backendCode === 'no_pin') return { kind: 'create' }
-  if (e?.backendCode === 'pin_exists') return { kind: 'enter' }
+  if (e?.backendCode === 'pin_exists') return { kind: 'enter', text: PIN_TEXT.exists }
   return null
 }

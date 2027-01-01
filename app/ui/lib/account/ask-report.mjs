@@ -1,3 +1,5 @@
+import { sinceMs } from '../core/paced-query.mjs'
+
 export const ASK_STEPS_MS = Object.freeze([1000, 1500, 2500, 3000])
 export const ASK_AGAIN_MS = 30_000
 
@@ -16,7 +18,7 @@ export function createReportAsk({ ask, reload, read, reactive = o => o, sleep = 
   async function start(node) {
     const mine = ++turn
     waiting.node = ''
-    if (asked[node] && confirmed(node) && now() - asked[node].at < ASK_AGAIN_MS) return
+    if (asked[node] && confirmed(node) && sinceMs(asked[node].at, now()) < ASK_AGAIN_MS) return
     if (!unsupported) waiting.node = node
     const v = await ask(node)
     if (mine !== turn) return

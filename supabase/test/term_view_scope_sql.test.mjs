@@ -9,9 +9,9 @@ import { randomUUID as uuid } from 'node:crypto'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261108100000_term_view_scope.sql'
-const LATEST = '20261130740000_term_perm_notice_partner_id.sql' // 之後重新定義了九參數的 start（多收夥伴編號），還原驗證與上鎖順序要一起看
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
+const LATEST = files.filter(f => read(f).includes('create or replace function public.asn_relay_term_view_start(')).at(-1)
 
 test('靜態：只加 scope 欄；沒有同意或內容欄位；函式只給 service_role；舊簽名還在', () => {
   const code = read(MIG).split('\n').filter(l => !l.trim().startsWith('--')).join('\n')

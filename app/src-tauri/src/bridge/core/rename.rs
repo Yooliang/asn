@@ -183,11 +183,7 @@ impl Core {
             self.window_tells.push((ch.pid, blocked_text(&ch.old, &ch.new, ch.verdict)));
         } else {
             self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; {} windows share the new name so it cannot be told to the window by name, and its session file has no messaging socket; terminal table left alone", ch.pid, ch.old, ch.new, holders.len()));
-            #[cfg(feature = "gui")]
-            {
-                let line = format!("[ASN] 夥伴改名：有 {} 個視窗都叫「{}」，其中一個剛從「{}」改名，終端清單先沒有跟著改，請把其中一個改成不同的名字", holders.len(), ch.new, ch.old);
-                let _ = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
-            }
+            self.tell_user(&format!("[ASN] 夥伴改名：有 {} 個視窗都叫「{}」，其中一個剛從「{}」改名，終端清單先沒有跟著改，請把其中一個改成不同的名字", holders.len(), ch.new, ch.old));
         }
     }
 }

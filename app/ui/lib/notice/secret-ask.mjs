@@ -1,6 +1,5 @@
-// 手機上確認「別台電腦／雲端代理要密碼」的請求（#26 第二期，設計見 docs/design/SECRET-REMOTE.md）的畫面邏輯。
-// 密碼只存在畫面的輸入欄與 invoke 的參數：不寫瀏覽器儲存、不放網址、不印出來。加密在 Rust 端（android_secret_reply），這裡不碰任何金鑰。
 import { isSignedOut } from './plain-errors.mjs'
+import { SUSPENDED_TEXT, isSuspended } from './suspended.mjs'
 
 export const POLL_MS = 30_000
 export const SECRET_MAX_BYTES = 1024
@@ -15,9 +14,9 @@ const ERR = [
   ['已經結束', '這筆請求已經結束（過期或已處理）'],
   ['bad_cipher', '送出的內容格式不對，請再試一次'],
 ]
-// 錯誤字串 → 中文：照對照表找第一個出現在字串裡的代碼，都沒有就給預設句。term-ask.mjs 也用這個，各帶自己的對照表
 export function makeErrorText(table) {
   return e => {
+    if (isSuspended(e)) return SUSPENDED_TEXT
     const s = isSignedOut(e) ? 'unauthorized' : String(e?.message ?? e ?? '')
     for (const [k, t] of table) if (s.includes(k)) return t
     return '送出失敗，請稍後再試'
@@ -25,13 +24,9 @@ export function makeErrorText(table) {
 }
 export const errorText = makeErrorText(ERR)
 
-// 登入網址（#628）：請求可以附一個官方登入頁的網址，讓本人在手機上打開、授權、把授權碼貼回。
-// 不信 Rust 端或後台回來的內容，這裡再驗一次（與 Rust 的 secret_remote/link.rs、資料庫約束、Edge Function 同一條規則）：
-// 只收 https；主機是 LOGIN_HOSTS 的網域本身或其子網域、或 LOGIN_EXACT_HOSTS 的主機本身（#933）；埠只能 443；不能帶帳號密碼；整串只許可見 ASCII 且沒有反斜線。
-// 清單的唯一來源是 supabase/functions/_shared/login_domains.json（suffix／exact），這裡的兩份由一致性測試比對
 export const LOGIN_HOSTS = ['claude.ai', 'claude.com', 'anthropic.com']
 export const LOGIN_EXACT_HOSTS = ['auth.openai.com', 'accounts.x.ai']
-export function loginLinkHost(url) {
+export function plainHttpsHost(url) {
   if (typeof url !== 'string' || url.length < 12 || url.length > 2048) return null
   if (!url.startsWith('https://')) return null
   for (let i = 0; i < url.length; i++) { const c = url.charCodeAt(i); if (c < 0x21 || c > 0x7e || c === 0x5c) return null }
@@ -42,7 +37,12 @@ export function loginLinkHost(url) {
   let host = authority
   const colon = authority.indexOf(':')
   if (colon >= 0) { if (authority.slice(colon + 1) !== '443') return null; host = authority.slice(0, colon) }
-  if (!/^[a-z0-9.-]+$/.test(host)) return null
+  return /^[a-z0-9.-]+$/.test(host) ? host : null
+}
+
+export function loginLinkHost(url) {
+  const host = plainHttpsHost(url)
+  if (host === null) return null
   const ok = LOGIN_EXACT_HOSTS.includes(host) || LOGIN_HOSTS.some(h => host === h || (host.endsWith('.' + h) && !host.startsWith('.') && !host.slice(0, -h.length).includes('..')))
   return ok ? host : null
 }

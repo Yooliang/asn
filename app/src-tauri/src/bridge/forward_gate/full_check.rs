@@ -1,10 +1,4 @@
-//! 整封核對（#2945）：沒有走原文替換的轉交，模型是用 SendMessage 把信重打一次。
-//! 以前 hook 只比第一行的指紋，第二行以後模型改了橋也不知道（信尾整行不見、信尾代號被換、內文中段被改都發生過）。
-//! 現在橋登記時另存一份「帶編號的全文」（`forward-full/<編號>`），hook 在送出前把模型要送的 message 和它逐字比對，
-//! 兩邊先照 `normalize_body` 統一（換行種類、行尾空白、結尾空白、BOM），統一後不同就擋下（送出前擋＝沒送出，重送不會變兩份），並告訴模型第一個不同的行號。
-//! 這個檔只給「退回重打」的路徑用；原文替換（`forward-body`）的流程完全不碰，兩個資料夾分開，
-//! 因為 worker 提示詞的分流看的是 inflight 該編號有沒有 body 欄位，不能因為這裡存了檔就被誤判成原文替換。
-use super::{file_of, first_line, normalize_body, private_dir, strip_frame, trailing_id, Verdict};
+use super::{file_of, letter_id, normalize_body, private_dir, strip_frame, Verdict};
 use serde_json::Value;
 use std::path::Path;
 
@@ -59,7 +53,7 @@ pub fn gate(dir: &Path, input: &Value, v: Verdict, log: String) -> (Verdict, Str
         _ => None,
     };
     let Some(got) = got else { return (v, log) };
-    let Some(id) = trailing_id(first_line(strip_frame(&got))) else { return (v, log) };
+    let Some(id) = letter_id(strip_frame(&got)) else { return (v, log) };
     let Some(full) = read_full(dir, &id) else { return (v, log) };
     match first_diff(&full, &got) {
         None => (v, log),

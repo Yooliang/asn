@@ -22,7 +22,7 @@ const fakeSession = () => {
 }
 const fakeSdk = () => ({ init: async () => {}, isLoggedIn: () => true, isInClient: () => true, login() {}, getIDToken: () => ID_TOKEN, getDecodedIDToken: () => ({ exp: Infinity }) })
 
-function server({ hasAccount = false, preview = { valid: true, inviter_name: '阿明', room_name: '案子' }, previewStatus = 200, rooms = [{ id: 'r1', name: '案子', members: [{ member: '~u:aaaa' }], mine: [{ member: '~u:aaaa', unread: 0 }] }] } = {}) {
+function server({ hasAccount = false, shut = '', preview = { valid: true, inviter_name: '阿明', room_name: '案子' }, previewStatus = 200, rooms = [{ id: 'r1', name: '案子', members: [{ member: '~u:aaaa' }], mine: [{ member: '~u:aaaa', unread: 0 }] }] } = {}) {
   const seen = []
   let account = hasAccount
   const fetchFn = async (url, init) => {
@@ -37,7 +37,7 @@ function server({ hasAccount = false, preview = { valid: true, inviter_name: '�
     }
     if (action === LIFF_PREVIEW_ACTION) return reply(previewStatus, previewStatus === 200 ? preview : { error: 'x' })
     if (!init.headers?.[WEB_USER_HEADER] || !account) return reply(401, { error: 'unauthorized' })
-    if (action === 'group_invite_preview') return reply(200, { kind: 'room', room_name: '案子', inviter_name: '阿明' })
+    if (action === 'group_invite_preview') return (shut ? reply(shut === 'room_closed' ? 410 : 409, { error: shut }) : reply(200, { kind: 'room', room_name: '案子', inviter_name: '阿明' }))
     if (action === 'group_invite_accept') return reply(200, { room_id: 'r1' })
     if (action === 'room_list') return reply(200, { rooms })
     if (action === 'room_read') return reply(200, { messages: [] })
@@ -56,6 +56,8 @@ function rig(opts = {}) {
   const app = createLiffApp({ hostCall: host.invoke, nav: (p, o) => paths.push([p, o?.replace === true]), login, log: quiet })
   return { srv, session, login, app, paths }
 }
+
+const SHUT = [['room_closed', '這個群組已經結束了。', false], ['member_limit', '這個群組的人數已經滿了，請邀請你的人先空出位子，再試一次。', true]]
 
 const render = async app => {
   const Vue = globalThis.Vue ?? (globalThis.Vue = await import('vue'))
@@ -116,6 +118,7 @@ test('#4409 不需登入看邀請：不帶登入憑證，回有效與否、邀�
   assert.deepEqual(await r.login.invitePreview(CODE), { ok: true, valid: true, inviter: '阿明', room: '案子' })
   assert.deepEqual(r.srv.seen[0], { action: LIFF_PREVIEW_ACTION, body: { code: CODE }, auth: null })
   assert.deepEqual(await rig({ preview: { valid: false } }).login.invitePreview(CODE), { ok: true, valid: false, inviter: '', room: '' })
+  assert.deepEqual(await rig({ preview: { valid: true, inviter_name: '\u200b', room_name: '案\u202e子' } }).login.invitePreview(CODE), { ok: true, valid: true, inviter: '', room: '案子' })
   assert.deepEqual(await rig({ previewStatus: 429 }).login.invitePreview(CODE), { ok: false, reason: 'busy' })
   assert.deepEqual(await rig({ preview: { inviter_name: '阿明' } }).login.invitePreview(CODE), { ok: false, reason: 'unusable' })
   const off = createLiffLogin({ sdk: fakeSdk(), liffId: 'x', base: BASE, session: fakeSession(), fetchFn: async () => { throw new TypeError('net') }, log: quiet })
@@ -240,4 +243,18 @@ test('#4409 白話對照：後台的 signup_consent_required 在前端是原因 
   assert.equal(LIFF_TEXT[LIFF_CONSENT_REASON], '要先同意 ASN 的隱私權政策才能建立帳號，請關掉再從 LINE 打開一次')
   const host = createLiffHost({ backend: { call: async () => { throw Object.assign(new Error('x'), { code: 'auth:signed_out' }) } }, login: { renew: async () => ({ ok: false, reason: LIFF_CONSENT_REASON }) } })
   await assert.rejects(host.invoke('relay_rooms', {}), e => e.message === LIFF_TEXT.consent)
+})
+
+test('#8459 群組結束或滿了的邀請：還沒有帳號的人一開始就看到原因，不會先建帳號；有帳號的人也一樣；滿了可以再試', async () => {
+  for (const [shut, text, retry] of SHUT) {
+    for (const hasAccount of [false, true]) {
+      const { srv, login, app } = rig({ hasAccount, shut, preview: { valid: false, reason: shut } })
+      const booted = await login.boot()
+      const to = liffRoute(`/i/${CODE}`)
+      await (booted.ok ? app.open(to) : app.openConsent(to))
+      assert.deepEqual([app.state.page, app.state.text, app.state.retry], ['unusable', text, retry], `${shut} ${hasAccount}`)
+      assert.equal(srv.hasAccount(), hasAccount)
+      assert.ok(!srv.actions().includes('group_invite_accept'))
+    }
+  }
 })

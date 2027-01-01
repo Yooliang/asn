@@ -1,16 +1,20 @@
 use super::*;
 use super::builders::is_uuid_str;
 
+pub(super) const NUDGE_NO_REPLY: &str = "震動不等回信（expects_reply 要是 false）";
+
+pub(super) fn nudge_text(screen: &str) -> String {
+    format!("（{screen} 傳送了一個震動）\n{NUDGE_HINT}")
+}
+
 pub fn build_send_body(payload: &Value, window: &str) -> Result<Value, String> {
     let o = payload.as_object().ok_or("寄信內容格式不對")?;
     let to_node = o.get("to_node").and_then(Value::as_str).unwrap_or("");
     if !crate::identity::valid_id(to_node) {
         return Err(format!("收件節點格式不對：{to_node}"));
     }
-    // 震動：前端只說 nudge:true，內文由這裡用視窗名組成「（某某 傳送了一個震動）」（視窗名以本程式為準，前端不能自填）
     let nudge = o.get("nudge").and_then(Value::as_bool).unwrap_or(false);
-    // 第二行請收到的 AI 回一個震動（與 ui/lib/chat/text.mjs 的 NUDGE_HINT 同一句）
-    let nudge_body = format!("（{window} 傳送了一個震動）\n{NUDGE_HINT}");
+    let nudge_body = nudge_text(window);
     let body = if nudge { nudge_body.as_str() } else { o.get("body").and_then(Value::as_str).unwrap_or("").trim_end() };
     if body.is_empty() {
         return Err("內文是空的".into());
@@ -21,7 +25,7 @@ pub fn build_send_body(payload: &Value, window: &str) -> Result<Value, String> {
     let expects = o.get("expects_reply").and_then(Value::as_bool).ok_or("expects_reply 一定要明說（true 或 false）")?;
     let mut m = Map::new();
     if nudge && expects {
-        return Err("震動不等回信（expects_reply 要是 false）".into());
+        return Err(NUDGE_NO_REPLY.into());
     }
     m.insert("to_node".into(), json!(to_node));
     if let Some(a) = o.get("to_agent").and_then(Value::as_str).filter(|s| !s.is_empty()) {
@@ -101,12 +105,19 @@ pub fn valid_before(s: &str) -> bool {
     s.len() >= 17 && s.len() <= 40 && b[0].is_ascii_digit() && s.contains('T') && b.iter().all(|c| c.is_ascii_digit() || matches!(c, b'T' | b':' | b'.' | b'-' | b'+' | b'Z'))
 }
 
-/// 往來記錄請求加上「早於」時間（選填）：沒帶或格式不對就不送，後台回最近的那批（行為與從前相同）
 pub fn with_before(body: Value, before: Option<&str>) -> Value {
     with_optional(body, "before", before, valid_before)
 }
 
-/// 「這是某某的接班」請求內容（#153）：前任夥伴 ID、新視窗的節點與名字；格式不對就不送
+pub fn with_held(mut body: Value, held: Option<&Value>) -> Value {
+    let number = |k: &str| held.and_then(|h| h[k].as_u64()).filter(|n| *n > 0);
+    let room = held.and_then(|h| h["room"].as_str()).filter(|r| r.len() <= 64 && r.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
+    if let (Some(room), Some(from), Some(to)) = (room, number("from"), number("to")) {
+        body["held"] = json!({ "room": room, "from": from, "to": to });
+    }
+    body
+}
+
 pub fn build_succeed_body(predecessor: &str, node: &str, name: &str) -> Result<Value, String> {
     if !valid_partner_id(predecessor) {
         return Err("前任夥伴格式不對".into());

@@ -1,14 +1,12 @@
-//! 組帳號回報：清單、額度、登入失敗、訂閱狀態、各家讀取列，與送出時的重試。
 use super::*;
+
+const REPORT_MAX: usize = 20;
+const CODEX_SAVED_MAX: usize = 5;
 
 pub(super) use crate::attach::is_uuid;
 
-/// 設備代號：英數、底線、連字號，1～32 字（和後台同一條規則，全專案只有 identity::valid_id 那一份）
 pub use crate::identity::valid_id as valid_node;
 
-/// 回報的內容：只有廠商、email、方案、是否使用中。
-/// Codex 只放「目前登入」那一個（用 ChatGPT 帳號登入且有 email 才放；API 金鑰模式沒有帳號可顯示就不放）；
-/// 權杖、金鑰、帳號編號一律不碰：`CodexLogin` 本身就只有 email／方案／登入方式三個欄位。
 pub fn build_report(list: &[AccountInfo], codex: Option<&CodexLogin>) -> Value {
     build_report_with_quota(list, codex, &HashMap::new())
 }
@@ -160,9 +158,20 @@ pub(super) fn sub_state_str(sub: Sub) -> Option<&'static str> {
     }
 }
 
-/// 額度讀取器（quota_readers.rs）讀到的：Grok 的窗掛到對應帳號那列；MiniMax 另外加列。
-/// 舊後台看到 minimax 會以 HTTP 400 退回整份，所以有 MiniMax 時多一份排在最前面，退回後照原本的順序送（[`send_attempts`] 只在 400 才往下一份）。
-/// 總筆數上限 20：不夠就從後面拿掉非使用中的 Claude。什麼都沒讀到時原樣回傳。
+pub fn with_codex_saved(mut attempts: Vec<Value>, saved: &[crate::codex_library::CodexAccount]) -> Vec<Value> {
+    for (i, a) in attempts.iter_mut().enumerate() {
+        let Some(rows) = a["accounts"].as_array_mut() else { continue };
+        if i > 0 && !rows.iter().any(|r| r["vendor"] == "codex") {
+            continue;
+        }
+        let known: Vec<Value> = rows.iter().filter(|r| r["vendor"] == "codex").map(|r| r["email"].clone()).collect();
+        let room = REPORT_MAX.saturating_sub(rows.len()).min(CODEX_SAVED_MAX);
+        let more: Vec<Value> = saved.iter().filter(|s| !known.iter().any(|k| *k == s.email.as_str())).take(room).map(|s| json!({ "vendor": "codex", "email": s.email, "plan": s.plan.chars().filter(|c| !c.is_control()).take(30).collect::<String>(), "current": false })).collect();
+        rows.extend(more);
+    }
+    attempts
+}
+
 pub fn with_reader_rows(attempts: Vec<Value>, extras: &crate::quota_readers::ReaderExtras) -> Vec<Value> {
     let mut out: Vec<Value> = attempts
         .into_iter()
@@ -186,8 +195,7 @@ pub fn with_reader_rows(attempts: Vec<Value>, extras: &crate::quota_readers::Rea
     let known: Vec<String> = out.first().and_then(|a| a["accounts"].as_array()).into_iter().flatten().filter(|r| r["vendor"] == "claude").filter_map(|r| r["email"].as_str().map(str::to_string)).collect();
     let mut emails: Vec<&String> = extras.extra_claude.keys().filter(|e| !known.contains(e)).collect();
     emails.sort();
-    // 額外帳號不在這台的帳號庫，標 extra：後台不記進可切換的清單，只進帳號列表
-    let added: Vec<Value> = emails.into_iter().map(|e| json!({ "vendor": "claude", "email": e, "plan": "", "current": false, "extra": true, "windows": extras.extra_claude[e] })).chain(extras.minimax.iter().cloned()).collect();
+    let added: Vec<Value> = emails.into_iter().map(|e| json!({ "vendor": "claude", "email": e, "plan": "", "current": false, "extra": true, "windows": extras.extra_claude[e] })).chain(extras.added.iter().cloned()).collect();
     if added.is_empty() || out.is_empty() {
         return out;
     }
@@ -203,7 +211,37 @@ pub fn with_reader_rows(attempts: Vec<Value>, extras: &crate::quota_readers::Rea
     out
 }
 
-/// 錯誤字串形如「acct_report HTTP 400 bad_request」：只有 400（後台看不懂這份內容）才值得拿掉廠牌再送
+fn newcomer(mut mine: Value, rows: &[Value]) -> Value {
+    let claude = mine["vendor"] == "claude";
+    if claude {
+        mine["extra"] = json!(true);
+    }
+    mine["current"] = json!(!claude && !rows.iter().any(|r| r["vendor"] == mine["vendor"] && r["current"] == true));
+    mine
+}
+
+pub fn with_own_rows(mut attempts: Vec<Value>, own: Vec<Value>) -> Vec<Value> {
+    let Some(mut first) = attempts.first().cloned() else { return attempts };
+    let Some(rows) = first["accounts"].as_array_mut() else { return attempts };
+    let mut touched = false;
+    for mine in own {
+        match rows.iter().position(|r| r["vendor"] == mine["vendor"] && r["email"] == mine["email"]) {
+            Some(i) if rows[i].get("windows").is_none() && mine.get("windows").is_some() => rows[i]["windows"] = mine["windows"].clone(),
+            Some(_) => continue,
+            None if rows.len() < REPORT_MAX => rows.push(newcomer(mine, rows)),
+            None => {
+                elog!("[acct] the account list is full; the agent's own {} account is not sent", mine["vendor"]);
+                continue;
+            }
+        }
+        touched = true;
+    }
+    if touched {
+        attempts.insert(0, first);
+    }
+    attempts
+}
+
 pub(super) fn is_bad_request(err: &str) -> bool {
     err.split_whitespace().collect::<Vec<_>>().windows(2).any(|w| w == ["HTTP", "400"])
 }

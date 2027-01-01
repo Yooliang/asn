@@ -38,7 +38,7 @@ class MainActivity : TauriActivity() {
   override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     if (requestCode == CallVoice.REQ_MIC) callVoice.onPermissionResult(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
-    // 通知權限的回答（只問一次，被拒之後不再問）：給了就請網頁去取權杖
+    if (requestCode == PhotoPick.REQ_LOCATION) PhotoPick.onPermissionResult(this, grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
     if (requestCode == AsnPush.REQ_NOTIF) pushEvent("{\"t\":\"perm\",\"granted\":${grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED}}")
   }
 
@@ -58,6 +58,7 @@ class MainActivity : TauriActivity() {
     } finally {
       super.onStop()
     }
+    QuotaDraw.redrawSoon(this)
   }
 
   override fun onStart() {
@@ -66,9 +67,29 @@ class MainActivity : TauriActivity() {
     AsnPush.clearShown(this)
   }
 
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    if (intent.action != OPEN_ACCOUNTS) return
+    val w = webView ?: return setIntent(intent)
+    w.post { w.evaluateJavascript("window.__asnOpenEvent && window.__asnOpenEvent('{\"page\":\"accounts\"}')", null) }
+  }
+
+  fun takeOpenPage(): String {
+    if (intent?.action != OPEN_ACCOUNTS) return ""
+    intent.action = Intent.ACTION_MAIN
+    return "accounts"
+  }
+
+  fun photoEvent(json: String) {
+    val w = webView ?: return
+    w.post { w.evaluateJavascript("window.__asnPhotoEvent && window.__asnPhotoEvent(${org.json.JSONObject.quote(json)})", null) }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
+    LastBack.leaveOpen(onBackPressedDispatcher) { moveTaskToBack(true) }
     val reopened = savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
     if (reopened) intent = Intent(this, MainActivity::class.java)
+    BootMark.write(this)
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     current = this
@@ -94,5 +115,6 @@ class MainActivity : TauriActivity() {
     webView.settings.setSupportZoom(false)
     webView.settings.builtInZoomControls = false
     webView.settings.displayZoomControls = false
+    PhotoPick.install(this, webView)
   }
 }

@@ -28,12 +28,10 @@ PGlite = await fastPGlite() // 沒裝回 null（略過實跑）；其他錯誤�
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 test('實跑（pglite）：格式過濾、排序去重、最多 64 個、只改自己節點、寫入時間；沒回報過的節點維持 null', { skip }, async () => {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', name text);
-    insert into relay.nodes(id, name) values ('A','桌機'), ('B','舊版設備'), ('X','停用'); update relay.nodes set status = 'revoked' where id = 'X';`)
-  await db.exec(sql)
-  await db.exec(sql) // 可重跑
+    insert into relay.nodes(id, name) values ('A','桌機'), ('B','舊版設備'), ('X','停用'); update relay.nodes set status = 'revoked' where id = 'X';`, sql, sql]
+  const db = track(await PGlite.after(steps))
   const set = async (node, names) => (await db.query('select public.asn_relay_set_legacy_env($1,$2) r', [node, names])).rows[0].r
   const row = async id => (await db.query('select used_legacy_env, used_legacy_env_at from relay.nodes where id = $1', [id])).rows[0]
 
@@ -78,13 +76,10 @@ test('靜態（限流版）：只換函式、security definer、search_path 空�
 })
 
 test('實跑（pglite，限流版）：同清單一小時內不寫、清單變了就寫、超過一小時同清單會寫、不存在／停用回 forbidden；權限沒放寬；回復後每次都寫', { skip }, async () => {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', name text);
-    insert into relay.nodes(id, name) values ('A','桌機'), ('B','另一台'), ('X','停用'); update relay.nodes set status = 'revoked' where id = 'X';`)
-  await db.exec(sql)
-  await db.exec(throttleSql)
-  await db.exec(throttleSql) // 可重跑
+    insert into relay.nodes(id, name) values ('A','桌機'), ('B','另一台'), ('X','停用'); update relay.nodes set status = 'revoked' where id = 'X';`, sql, throttleSql, throttleSql]
+  const db = track(await PGlite.after(steps))
   const set = async (node, names) => (await db.query('select public.asn_relay_set_legacy_env($1,$2) r', [node, names])).rows[0].r
   const row = async id => (await db.query('select used_legacy_env, used_legacy_env_at from relay.nodes where id = $1', [id])).rows[0]
   const ago = async (id, iv) => db.query('update relay.nodes set used_legacy_env_at = now() - $2::interval where id = $1', [id, iv])

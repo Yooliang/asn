@@ -1,5 +1,5 @@
 const TAB_LABELS = ['夥伴', '對話', '設定', '通知']
-const PLUS_ITEMS = ['建立群組', '加入群組／貼邀請碼', '開新夥伴']
+const PLUS_ITEMS = ['建立群組', '加入群組／貼邀請碼', '開新夥伴', '新增專案…']
 
 const tabsAero = { place: '上', labels: TAB_LABELS, icons: 0, cur: '對話' }
 const tabsModern = { place: '上', labels: TAB_LABELS, icons: 4, cur: '對話' }

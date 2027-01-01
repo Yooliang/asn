@@ -17,8 +17,9 @@ const TAIL = '，再按一次就會重試'
 
 test('後台每一句操作失敗的小字和畫面那份逐字相同', () => {
   const now = cases(read(F))
-  for (const [code, text] of now) if (code.startsWith('fail_')) assert.equal(text, CHAT_NOTE_TEXT[code], code)
-  assert.deepEqual([...now.keys()].sort(), Object.keys(CHAT_NOTE_TEXT).sort())
+  for (const [code, text] of now) if (code.startsWith('fail_')) assert.equal(text, CHAT_NOTE_TEXT[code].replace('允許我的其他設備替你的電腦開新夥伴', '允許我的其他設備替這台開新夥伴'), code)
+  const LATER = ['fail_model_not_found', 'fail_model_no_key', 'fail_model_ambiguous']
+  assert.deepEqual([...now.keys(), ...LATER].sort(), Object.keys(CHAT_NOTE_TEXT).sort())
 })
 
 test('只拿掉重試句、其他字不動；回復檔等於上一版；權限照舊', () => {

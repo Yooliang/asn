@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import http from 'node:http'
 import { execFile } from 'node:child_process'
-import { buildSendArgv, guardAsnSendInput, guardBash, mentionsPersonSignature, resolveConfig, runSend } from '../lib.mjs'
+import { buildNoteArgv, buildSendArgv, guardAsnSendInput, guardBash, mentionsPersonSignature, resolveConfig, runSend } from '../lib.mjs'
 
 const CLI = { asnCliPath: 'C:/ASN/asn-cli.exe' }
 
@@ -16,6 +16,14 @@ test('argv：--reply／--no-reply／--reply-to／--room', () => {
   assert.deepEqual(buildSendArgv({ room: 'r1', body: 'hi' }, CLI), {
     argv: ['C:/ASN/asn-cli.exe', 'send', '--room', 'r1', '--body', 'hi'],
   })
+})
+
+test('#9410 argv：一對一房間要說 expects_reply 才寄，帶得出旗標與房間序號；群組照舊', () => {
+  const room = 'dm-0123456789abcdef0123', argv = ['C:/ASN/asn-cli.exe', 'send', '--pair', room, '--body', 'hi']
+  assert.match(buildSendArgv({ room, body: 'hi' }, CLI).error, /expects_reply 必填/)
+  assert.deepEqual(buildSendArgv({ room, body: 'hi', expects_reply: true }, CLI), { argv: [...argv, '--reply'] })
+  assert.deepEqual(buildSendArgv({ room: ` ${room} `, body: 'hi', expects_reply: false, reply_to: '12' }, CLI), { argv: [...argv, '--no-reply', '--reply-to', '12'] })
+  assert.equal(buildSendArgv({ room: 'g1', body: 'hi', expects_reply: true }, CLI).argv.includes('--reply'), false)
 })
 
 test('argv：缺欄位一律回錯誤', () => {
@@ -92,6 +100,13 @@ test('runSend：execFile 不經 shell、不帶 env；成功與失敗文字', asy
   assert.deepEqual(await runSend(['x'], bad), { ok: false, text: 'asn_send 失敗（2）：no node key' })
 })
 
+test('#9412 asn-cli 太舊、不認得一對一房間：講要更新，不印整段用法；別的失敗照舊', async () => {
+  const says = err => (file, args, opts, cb) => cb(Object.assign(new Error('x'), { code: 1 }), '', err)
+  const old = await runSend(['x'], says('不認得的參數 --pair\n用法：…'))
+  assert.deepEqual([old.ok, /太舊/.test(old.text), /沒有寄出/.test(old.text), /用法/.test(old.text)], [false, true, true, false])
+  assert.equal((await runSend(['x'], says('不認得的參數 --file'))).text, 'asn_send 失敗（1）：不認得的參數 --file')
+})
+
 test('runSend：真 execFile 打 127.0.0.1 假伺服器（node -e 當假 asn-cli）', async () => {
   let got = ''
   const srv = http.createServer((req, res) => {
@@ -123,5 +138,14 @@ test('帶檔案的信給足時間；少附一個算寄出，說明照給', async
   const exec = code => (_f, _a, o, cb) => { seen.push(o.timeout); cb(code ? Object.assign(new Error('x'), { code }) : null, 'sent id=1\n', code ? 'a.png 沒附上' : '') }
   assert.deepEqual(await runSend(['cli', 'send', '--file', '/t/a.png'], exec(5)), { ok: true, text: 'sent id=1\na.png 沒附上' })
   assert.equal((await runSend(['cli', 'send'], exec(4))).ok, false)
-  assert.deepEqual(seen, [300000, 60000])
+  assert.deepEqual(seen, [300000, 120000])
+})
+
+test('#2040 asn_set_note：給內容就整份換掉，空的清掉，不給只看；換行原樣帶過去', () => {
+  const cli = CLI.asnCliPath
+  assert.deepEqual(buildNoteArgv({ text: ' 第一行\n--第二行 ' }, CLI), { argv: [cli, 'note', 'set', '第一行\n--第二行'] })
+  assert.deepEqual(buildNoteArgv({ text: ' \n' }, CLI), { argv: [cli, 'note', 'clear'] })
+  assert.deepEqual(buildNoteArgv({ text: '' }, CLI), { argv: [cli, 'note', 'clear'] })
+  assert.deepEqual(buildNoteArgv({}, CLI), { argv: [cli, 'note', 'show'] })
+  for (const [i, c] of [[{ text: 3 }, CLI], [{ text: null }, CLI], [{ text: 'x' }, {}]]) assert.ok('error' in buildNoteArgv(i, c))
 })

@@ -60,18 +60,14 @@ pub(super) async fn local_windows() -> Result<Value, String> {
         if !crate::claude_dirs::complete(&dirs) {
             return None;
         }
-        bridge::roster::read_local_all(dirs, &home.join(".asn").join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
+        bridge::roster::read_local_all(dirs, &home::plugin_dir(&home).join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
     })
     .await
     .map_err(|e| e.to_string())?;
-    // 讀不到要明說（回錯誤）：前端把「本機沒有這個視窗」當成已關閉，不能把讀失敗當成空清單
     let list = list.ok_or_else(|| "讀不到本機視窗清單".to_string())?;
-    Ok(Value::Array(list.iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated })).collect()))
+    Ok(Value::Array(list.iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated, "state_source": bridge::engines::state_source_of(w) })).collect()))
 }
 
-/// 訊息裡單獨的「#編號」要連到哪個 GitHub 倉庫（#1776）：給夥伴代號，回「擁有者/倉庫」；讀不到就回 null（前端當普通文字）。
-/// 代號問目錄那一位現在的程序，再到本機視窗清單找這個程序的工作資料夾（同名的別位不會混進來）；
-/// 前端不能給路徑；只讀 .git 設定檔，不碰網路。
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
@@ -88,12 +84,10 @@ pub(super) async fn partner_repo(m: State<'_, bridge::Manager>, partner_id: part
 pub(super) async fn task_manager_list(app: State<'_, App>, m: State<'_, bridge::Manager>, terms: State<'_, Arc<launch::term::LiveTerms>>) -> Result<Value, String> {
     let (work_dir, data_dir, node) = (app.work_dir.clone(), app.data_dir.clone(), app.node.clone());
     let asn_window = app.relay.as_ref().map(|r| r.window_name()).unwrap_or_default();
-    let term_rows: Vec<launch::taskmgr::TermIn> = terms.list().into_iter().map(|t| launch::taskmgr::TermIn { id: t.id, profile: t.profile, pid: t.pid, started_ms: t.started_ms, cwd: t.cwd, adopted: t.adopted }).collect();
-    // 對照表裡的夥伴視窗：只用來找「卡在接回中」的（判斷全在 taskmgr::build）
-    let partners = terms.partner_rows();
-    let mux_expected = terms.mux_expected();
-    let mut out = tokio::task::spawn_blocking(move || launch::taskmgr::collect(&work_dir, &data_dir, &node, &asn_window, term_rows, partners, mux_expected)).await.map_err(|e| e.to_string())??;
-    // Claude 視窗的列補上夥伴代號（照對話編號問目錄）：畫面上要代號的按鈕（交接）靠它，不拿名字找
+    let rows: Vec<launch::taskmgr::TermIn> = terms.list().into_iter().map(|t| launch::taskmgr::TermIn { id: t.id, profile: t.profile, pid: t.pid, started_ms: t.started_ms, cwd: t.cwd, adopted: t.adopted }).collect();
+    let term_state = launch::taskmgr::TermState { rows, partners: terms.partner_rows(), use_mux: terms.mux_expected() };
+    let engines = m.engines();
+    let mut out = tokio::task::spawn_blocking(move || launch::taskmgr::collect(&work_dir, &data_dir, &node, &asn_window, term_state, engines)).await.map_err(|e| e.to_string())??;
     let directory = m.partner_directory();
     live_partner::add_partner_ids(&mut out, &|s| directory.as_ref().and_then(|d| d.by_session(s)));
     Ok(out)
@@ -314,4 +308,12 @@ pub(super) async fn term_send(app: State<'_, App>, terms: State<'_, Arc<launch::
 pub(super) async fn term_read(terms: State<'_, Arc<launch::term::LiveTerms>>, req: launch::term::TermReadReq) -> Result<String, String> {
     let terms = terms.inner().clone();
     launch::blocking_timeout(move || terms.read(&req.id, req.lines)).await
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn partner_commands_local(m: State<'_, bridge::Manager>, partner_id: partner::id::PartnerId) -> Result<Option<bridge::command_list::CommandList>, String> {
+    let Ok(session) = live_partner::live_session(&m, &partner_id) else { return Ok(None) };
+    tokio::task::spawn_blocking(move || bridge::command_list::read_for(&launch::tasks::status_dir(), &session.to_string())).await.map_err(|e| e.to_string())
 }

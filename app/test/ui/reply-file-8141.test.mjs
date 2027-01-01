@@ -117,9 +117,10 @@ test('#8141 傳失敗按重送：引用還在；字還給輸入框時回覆列�
   assert.match(w.m.find('.reply-bar').textContent, /要哪一種格式？/)
   await w.retry()
   await w.reach(2)
-  assert.equal(w.calls()[1].caption, `${ROOM_QUOTE}\n@${AI}`)
+  assert.equal(w.calls()[1].caption, `${ROOM_QUOTE}\n@${AI} 用這種`)
   assert.equal(w.calls()[1].photo.reply_to, 1)
-  assert.deepEqual(await w.say(w.vm.draft), [`${ROOM_QUOTE}\n@${AI} 用這種`, { replySeq: 1 }])
+  assert.equal(w.vm.draft, '')
+  assertNoEl(w.m, '.reply-bar')
 })
 
 test('#8141 截圖標註傳失敗：字和回覆列一起還；重送時引用還在', async t => {
@@ -137,7 +138,7 @@ test('#8141 截圖標註傳失敗：字和回覆列一起還；重送時引用�
   await w.retry()
   await w.reach(2)
   assert.equal(w.calls()[1].photo.reply_to, 1)
-  assert.equal(w.calls()[1].caption, `${ROOM_QUOTE}\n@${AI}`)
+  assert.equal(w.calls()[1].caption, `${ROOM_QUOTE}\n@${AI} 用這種`)
 })
 
 test('#8141 只傳檔案沒打字而失敗：回覆列不回來，免得黏到下一則；重送仍帶引用', async t => {
