@@ -8,6 +8,7 @@ use crate::key_tables::SessionIdTable;
 pub mod acp;
 pub mod agy;
 pub mod codex; mod codex_subs;
+#[path = "../vendors/pi/pi_usage.rs"]
 pub mod pi;
 mod custom;
 pub use custom::{custom_of, publish_custom, rows_with_custom};
@@ -574,6 +575,7 @@ mod tests;
 #[cfg(test)]
 mod codex_tests;
 #[cfg(test)]
+#[path = "../vendors/pi/pi_usage_tests.rs"]
 mod pi_tests;
 #[cfg(test)]
 mod acp_tests;
