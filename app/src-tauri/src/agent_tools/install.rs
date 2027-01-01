@@ -269,16 +269,6 @@ mod tests {
     }
 
     #[test]
-    fn 請使用者到官網的工具_不安裝也不開登入() {
-        for id in ["grok"] {
-            let r = install_tool(id, true);
-            assert!(!r.ok, "{id} 不能由 ASN 安裝");
-            assert!(!r.opened_login, "{id} 沒裝成就不開登入終端機");
-            assert!(r.message.contains("請到官網"), "{id}：{}", r.message);
-        }
-    }
-
-    #[test]
     fn 清單標_verified_的每一家都有對應的安裝流程_反過來也是_6613() {
         for def in super::super::catalog::tools() {
             assert_eq!(installer_of(&def.id).is_some(), def.install == InstallKind::Verified, "{}：清單標記與分派不一致", def.id);
@@ -289,19 +279,21 @@ mod tests {
     }
 
     #[test]
-    fn 清單標了_verified_但沒有寫好流程的_也不裝() {
-        let fake = ToolDef {
-            id: "grok".into(),
-            label: "Grok".into(),
-            binary: "grok".into(),
-            engine: "grok".into(),
-            install: InstallKind::Verified,
-            login_argv: vec![],
-            install_blurb: String::new(),
-            login_blurb: String::new(),
-        };
-        let e = run_install(&fake).unwrap_err();
-        assert!(e.contains("請到官網"), "{e}");
+    fn 沒有寫好流程的_不論清單怎麼標都不裝_請到官網() {
+        for install in [InstallKind::Manual, InstallKind::Verified, InstallKind::Npm] {
+            let fake = ToolDef {
+                id: "muse".into(),
+                label: "Muse".into(),
+                binary: "muse".into(),
+                engine: "muse".into(),
+                install,
+                login_argv: vec![],
+                install_blurb: String::new(),
+                login_blurb: String::new(),
+            };
+            let e = run_install(&fake).unwrap_err();
+            assert!(e.contains("請到官網"), "{install:?}：{e}");
+        }
     }
 
     const GLOBAL_NPM: &str = "npm 全域安裝";

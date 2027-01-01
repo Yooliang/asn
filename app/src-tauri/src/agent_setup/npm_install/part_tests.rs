@@ -155,3 +155,74 @@ fn _9226_對過才叫_npm_裝_裝完那個檔真的在() {
         assert!(!file.exists(), "用完要刪掉下載的檔案");
     }
 }
+
+struct Shelf {
+    opens: i32,
+    uninstall: Result<(i32, String), String>,
+    exe: PathBuf,
+    blocked: Option<PathBuf>,
+    ran: RefCell<Vec<String>>,
+}
+
+impl Machine for Shelf {
+    fn node(&self, args: &[&str], timeout: Duration) -> Result<(i32, String), String> {
+        Pc(NODE_24.0, self.opens).node(args, timeout)
+    }
+    fn npm(&self, args: &[&str], _timeout: Duration) -> Result<(i32, String), String> {
+        self.ran.borrow_mut().push(args.join(" "));
+        if args[0] == "install" {
+            std::fs::create_dir_all(self.exe.parent().unwrap()).unwrap();
+            std::fs::write(&self.exe, "0.9.4").unwrap();
+            if let Some(at) = &self.blocked {
+                std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+                std::fs::write(at, "擋住資料夾").unwrap();
+            }
+            return Ok((0, "{}".into()));
+        }
+        if matches!(self.uninstall, Ok((0, _))) {
+            std::fs::remove_file(&self.exe).unwrap();
+        }
+        self.uninstall.clone()
+    }
+    fn program_version(&self, exe: &Path) -> Result<(i32, String), String> {
+        std::fs::read_to_string(exe).map(|v| (0, v)).map_err(|e| e.to_string())
+    }
+    fn found(&self, _binary: &str) -> Option<PathBuf> {
+        self.exe.is_file().then(|| self.exe.clone())
+    }
+}
+
+#[test]
+fn _9226_元件放不進去或開不了_剛裝的要移除_設定頁才有鈕可以再按() {
+    const UNINSTALL: &str = "uninstall -g @minimax-ai/code --ignore-scripts ";
+    let gone = || Ok((0, "{}".to_string()));
+    for (why, opens, block, old, uninstall, stays, say) in [
+        ("都好", 0, false, false, gone(), true, "已安裝 MiniMax Code 0.9.4"),
+        ("開不了", 1, false, false, gone(), false, "請再按一次「進行安裝」"),
+        ("放不進去", 0, true, false, gone(), false, "請再按一次「進行安裝」"),
+        ("更新時開不了", 1, false, true, gone(), false, "請再按一次「進行安裝」"),
+        ("移除失敗", 1, false, false, Ok((1, "EBUSY".into())), true, "執行不起來"),
+        ("移除太久", 1, false, false, Err("took too long".into()), true, "執行不起來"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let file = package(dir.path(), "12.11.1", &list_of("12.11.1", REAL));
+        let guard = crate::agent_setup::verified_install::open_locked(&file).unwrap();
+        let exe = if cfg!(windows) { dir.path().join("mcode.cmd") } else { dir.path().join("bin").join("mcode") };
+        let modules = crate::agent_setup::npm_install::modules_of(&exe);
+        let blocked = block.then(|| modules.join("@minimax-ai").join("code").join("node_modules"));
+        if old {
+            std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+            std::fs::write(&exe, "0.9.3").unwrap();
+        }
+        let pc = Shelf { opens, uninstall: uninstall.clone(), exe: exe.clone(), blocked, ran: RefCell::default() };
+        let r = crate::agent_setup::npm_install::finish(&mcode(), &Site::with(REAL), &pc, &exe, "0.9.4", file, guard);
+        let ran = pc.ran.borrow();
+        let bad = opens != 0 || block;
+        assert_eq!((r.is_err(), ran.len(), pc.found("mcode").is_some()), (bad, 1 + usize::from(bad), stays), "{why}：{r:?} {ran:?}");
+        assert!(!bad || ran[1].starts_with(UNINSTALL), "{why}：{ran:?}");
+        let (shown, raw) = r.map_or_else(|e| (e.shown, e.raw), |ok| (ok, String::new()));
+        assert!(shown.contains(say), "{why}：{shown}");
+        assert!(!bad || raw.contains(if block { "node_modules" } else { "did not open a database" }), "{why}：原來的原因要留在記錄裡：{raw}");
+        assert!(!(bad && stays) || raw.contains("is still there"), "{why}：移除不成也要記：{raw}");
+    }
+}

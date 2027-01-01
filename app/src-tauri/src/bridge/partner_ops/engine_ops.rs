@@ -360,7 +360,9 @@ impl PartnerOps {
         if super::procscan::runs_in_background(&me.name, &args) || os.stdin_on_terminal(pid) == Some(false) {
             return failed(crate::i18n::text("zh-Hant", "partner.adopt_background", &[]));
         }
-        let Some(acp) = self.acp_admin() else { return failed("這台電腦的 ASN 沒有載入內建通道功能，無法接手") };
+        if switch::opened_by_asn(os, &table, pid) || in_mux_server(&table, pid) {
+            return failed(crate::i18n::text("zh-Hant", "partner.adopt_in_asn", &[]));
+        }
         let Some(home) = self.grok_home.lock().unwrap().clone() else { return failed("找不到 grok 的資料夾位置，無法接手") };
         let active = match ga::read_active(&home) {
             Ok(t) => t,
@@ -377,8 +379,21 @@ impl PartnerOps {
         if let Err(why) = crate::launch::config::allowed_cwd(&cfg, &found.cwd) {
             return failed(format!("{why}，所以沒有接手；{}", self.env.allow_folder_hint()));
         }
-        if let Err(e) = acp.adopt_plan(&found.session_id, &found.cwd) {
+        if let Some(holder) = self.acp_admin().and_then(|a| a.session_holder(&found.session_id)) {
+            return failed(crate::i18n::text("zh-Hant", "partner.adopt_held", &[("holder", &holder)]));
+        }
+        if let Err(e) = self.env.grok_term_ready(&cfg) {
             return failed(crate::i18n::text("zh-Hant", "partner.adopt_plan_failed", &[("why", &e)]));
+        }
+        let groks_on_it = || -> Result<Vec<u32>, String> {
+            let table = os.processes();
+            let is_grok = |live: &u32| os.alive(*live) && table.iter().any(|p| p.pid == *live && switch::exe_stem(&p.name) == "grok");
+            Ok(ga::pids_on(&home, &found.session_id)?.into_iter().filter(is_grok).collect())
+        };
+        match groks_on_it() {
+            Err(e) => return failed(e),
+            Ok(live) if live.iter().any(|other| *other != pid) => return failed(crate::i18n::text("zh-Hant", "partner.adopt_shared", &[])),
+            Ok(_) => {}
         }
         let table = os.processes();
         let still_same = table.iter().any(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") && started0.is_some() && os.started_ms(pid) == started0;
@@ -399,20 +414,24 @@ impl PartnerOps {
             return failed(crate::i18n::text("zh-Hant", "partner.adopt_still_running", &[]));
         }
         self.stage(op, "opening");
-        match acp.adopt(&found.session_id, &found.cwd) {
-            Ok(r) => {
-                let name = r.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-                let already = r.get("already").and_then(Value::as_bool) == Some(true);
-                let detail = format!("{}專屬背景夥伴「{name}」，之後寄給它的信會接在同一段對話後面。原本終端機那個 grok 已關閉", if already { "已經接手過了：" } else { "已開好" });
-                ok(detail, Some(json!({ "kind": "adopt", "name": name, "already": already, "old_pid": pid, "kept_terminal": host.is_none() })))
-            }
-            Err(e) => failed(crate::i18n::text("zh-Hant", "partner.adopt_load_failed", &[("why", &e)])),
+        let before = groks_on_it();
+        let manual = ga::manual_command(&found);
+        let titles = [ga::worker_name(&found.cwd, ""), ga::worker_name(&found.cwd, &found.session_id)];
+        let term = match self.env.resume_grok(&cfg, &found.cwd, &found.session_id, &titles) {
+            Ok(t) => t,
+            Err(e) => return failed(crate::i18n::text("zh-Hant", "partner.adopt_not_opened", &[("why", &e), ("manual", &manual)])),
+        };
+        let is_new = |live: &u32| before.as_ref().is_ok_and(|old| !old.contains(live));
+        let seen = switch::wait_until(os, self.env.timing().appear_wait_ms, self.env.timing().poll_ms, || groks_on_it().is_ok_and(|live| live.iter().any(is_new)));
+        if !seen {
+            return unconfirmed(crate::i18n::text("zh-Hant", "partner.adopt_not_seen", &[("term", &term), ("manual", &manual)]));
         }
+        ok(
+            crate::i18n::text("zh-Hant", "partner.adopt_term_done", &[("term", &term)]),
+            Some(json!({ "kind": "grok_term", "name": term, "old_pid": pid, "kept_terminal": host.is_none() })),
+        )
     }
 
-    /// sessions/<pid>.json 的這一筆現在是一個活著的 claude 程序（pid 被別的程式重用不算）。
-    /// 和名單、喚醒的同一段對話判斷共用 live_process::live_claude_pid，不看 startedAt
-    /// 程序表由呼叫端在入口抓一次傳進來
     pub(super) fn session_live(&self, s: &Value, table: &[switch::Proc]) -> bool {
         let Some(pid) = s.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok()) else { return false };
         crate::launch::live_process::live_claude_pid(self.env.os(), table, pid)
