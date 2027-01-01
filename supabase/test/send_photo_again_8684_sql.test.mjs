@@ -27,7 +27,9 @@ for (const [store, pairs, bound] of [['信件表', false, 'message_id = $2'], ['
     const w = await world({ pairs })
     await w.db.exec(`update relay.attachments set status = 'ready' where id = '${id(13)}'`)
     const { first, second } = await whileFirstWrites(w, letter('看附件'))
-    assert.deepEqual([first.status, second.status, second.body], [200, 200, { id: first.body.id }])
+    const { id: mail, room, seq } = first.body
+    assert.equal(/^dm-/.test(room ?? '') && seq > 0, pairs, '寫進聊天室才帶房間和序號')
+    assert.deepEqual([first.status, second.status, second.body], [200, 200, pairs ? { id: mail, room, seq } : { id: mail }])
     assert.equal(await count(w, '看附件'), 1)
     assert.equal((await row(w, `select ${bound} as same from relay.attachments where id = $1`, [id(13), first.body.id])).same, true)
     assert.equal(second.sent.filter(x => String(x.body).includes('bell-pc')).length, 1, '兩次合起來只敲一次門鈴')
