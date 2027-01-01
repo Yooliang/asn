@@ -13,7 +13,11 @@ export function createFarDoing({ who, ask, onRuns, onCut, setTimer = (fn, ms) =>
   let answered = false
 
   const quiet = () => { clearTimer(next); clearTimer(waiting); next = waiting = null }
-  const heard = () => { clearTimer(waiting); waiting = null; unanswered = 0; known = answered = true; onCut(false) }
+  const askAgain = (fresh, ms) => { clearTimer(next); next = setTimer(() => { void poll(fresh) }, ms) }
+  const heard = () => {
+    if (unanswered >= UNANSWERED_MAX && next !== null) askAgain(false, ASK_MS)
+    clearTimer(waiting); waiting = null; unanswered = 0; known = answered = true; onCut(false)
+  }
   const missed = () => { waiting = null; unanswered += 1; if (known) onCut(true) }
 
   async function poll(fresh) {
@@ -25,7 +29,7 @@ export function createFarDoing({ who, ask, onRuns, onCut, setTimer = (fn, ms) =>
     if (!on || mine !== turn) return
     if (!reached) onCut(true)
     else if (!answered) waiting = setTimer(missed, ANSWER_MS)
-    next = setTimer(() => { void poll(!reached) }, unanswered >= UNANSWERED_MAX ? ASK_SLOW_MS : ASK_MS)
+    askAgain(!reached, unanswered >= UNANSWERED_MAX ? ASK_SLOW_MS : ASK_MS)
   }
 
   return {

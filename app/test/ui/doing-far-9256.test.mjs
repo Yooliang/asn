@@ -100,6 +100,21 @@ test('#9256 舊版的那台不會回：問兩次沒回就放慢，也不標斷�
   assert.deepEqual([r.asks.length, r.cuts], [4, []])
 })
 
+test('#9256 放慢以後那台又回了：三十秒後就再問，不等五分鐘', async () => {
+  const r = rig(async () => ({ reached: true }))
+  await r.start()
+  await r.time.pass(61_000)
+  assert.equal(r.asks.length, 3)
+  r.far.hear(news([raw()], true))
+  await r.time.pass(29_000)
+  assert.equal(r.asks.length, 3)
+  await r.time.pass(2_000)
+  assert.equal(r.asks.length, 4)
+  r.far.hear(news([raw()], true))
+  await r.time.pass(30_000)
+  assert.equal(r.asks.length, 5, '之後照平常的步調')
+})
+
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 
 test('#9256 手機與網頁的對話：看得到別台夥伴的步驟，斷線換樣子，接回來做完就收掉；別種引擎不問', async () => {
