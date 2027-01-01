@@ -3,7 +3,7 @@
 use super::*;
 use crate::launch::profiles::LaunchMode;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf}; mod handover_side_1917; mod logout_9045; mod codex_window_6996; mod grok_adopt_close_6512; use grok_adopt_close_6512::{adopt_run, grok_rig, GROK_SID};
+use std::path::{Path, PathBuf}; mod handover_side_1917; mod logout_9045; mod logout_codex_9173; mod codex_window_6996; mod grok_adopt_close_6512; use grok_adopt_close_6512::{adopt_run, grok_rig, GROK_SID};
 use std::io::{Read, Write};
 use std::sync::atomic::AtomicUsize; mod codex_manage_1917; mod codex_handover_1917; mod codex_takeover_4976; mod codex_compact_1917; mod codex_slash_1917;
 
@@ -32,7 +32,7 @@ struct FakeOs {
     own: u32,
     started: Mutex<HashMap<u32, u64>>,
     on_sleep: Mutex<Option<Box<dyn Fn() + Send>>>,
-    cwds: Mutex<HashMap<u32, String>>,
+    cwds: Mutex<HashMap<u32, String>>, talk_at: Mutex<Vec<(String, u32)>>,
     on_tty: Mutex<HashMap<u32, bool>>,
     immortal: Mutex<HashSet<u32>>,
     mux_sess: Mutex<HashMap<u32, String>>,
@@ -40,7 +40,7 @@ struct FakeOs {
     slept: std::sync::atomic::AtomicU64,
 }
 
-impl Os for FakeOs {
+impl Os for FakeOs { fn codex_window(&self, talk: &str) -> Option<u32> { self.talk_at.lock().unwrap().iter().find(|(t, _)| t == talk).map(|(_, pid)| *pid) }
     fn cmdline(&self, pid: u32) -> Option<String> {
         self.cmd.lock().unwrap().get(&pid).cloned()
     }
@@ -192,7 +192,7 @@ impl OpsEnv for FakeEnv {
         self.cfg.lock().unwrap().clone()
     }
     fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> { self.grok_term.ready() }
-    fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> { self.grok_term.open(cwd, session_id, titles) }
+    fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, mode: Option<&'static str>, titles: &[String]) -> Result<String, String> { self.grok_term.modes.lock().unwrap().push(mode); self.grok_term.open(cwd, session_id, titles) }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         self.told.lock().unwrap().push((to.to_string(), text.to_string()));
         *self.terminated_at_tell.lock().unwrap() = Some(self.os.terminated.lock().unwrap().len());
@@ -452,7 +452,7 @@ fn rig(o: Opt) -> Rig {
         own: 300,
         started: Mutex::new(HashMap::new()),
         on_sleep: Mutex::new(None),
-        cwds: Mutex::new(HashMap::new()),
+        talk_at: Default::default(), cwds: Mutex::new(HashMap::new()),
         on_tty: Mutex::new(HashMap::new()),
         immortal: Mutex::new(HashSet::new()),
         mux_sess: Mutex::new(HashMap::new()),

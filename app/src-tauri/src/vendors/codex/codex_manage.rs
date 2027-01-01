@@ -68,10 +68,14 @@ impl PartnerOps {
     }
 
     pub(super) fn codex_target(&self, id: &PartnerId, sid: &str) -> Result<codex_ops::CodexTarget, String> {
+        self.codex_target_among(id, sid, &|| self.env.codex_desk().open_talks())
+    }
+
+    pub(super) fn codex_target_among(&self, id: &PartnerId, sid: &str, open: &dyn Fn() -> Vec<codex_ops::OpenTalk>) -> Result<codex_ops::CodexTarget, String> {
         let directory = self.directory.lock().unwrap().clone().ok_or(codex_gone_text())?;
         let os = self.env.os();
         let table = os.processes();
-        codex_ops::resolve(os, &table, &directory, id).or_else(|why| codex_ops::only_one_in_folder(os, &table, sid, &self.env.codex_desk().open_talks()).ok_or(why))
+        codex_ops::resolve(os, &table, &directory, id).or_else(|why| codex_ops::only_one_in_folder(os, &table, sid, &open()).ok_or(why))
     }
 
     pub(super) fn codex_let_go(&self, sid: &str) -> bool {

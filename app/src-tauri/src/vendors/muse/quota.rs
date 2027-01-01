@@ -54,7 +54,7 @@ fn resets_at(text: &str, now_ms: i64) -> Option<u64> {
 
 fn parse_muse(text: &str, now_ms: i64) -> Option<Left> {
     let weekly = |said: &str| said.lines().next()?.split_once('%').filter(|(_, rest)| rest.contains("weekly limit"))?.0.trim().parse::<u32>().ok();
-    let used = text.split("Usage:").skip(1).find_map(weekly)?;
+    let (used, text) = text.split("Usage:").skip(1).find_map(|said| Some((weekly(said)?, said)))?;
     Some(Left { span: "weekly".into(), left_pct: 100 - used.min(100) as u8, read_at: now_ms as u64, resets_at: resets_at(text, now_ms) })
 }
 

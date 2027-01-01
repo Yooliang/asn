@@ -15,7 +15,7 @@ const FRIENDS = {
   'Pi': F('p', { engine: 'pi' }), 'Codex': F('f', { engine: 'codex' }), '雲端代理': F('g', { engine: 'grok', kind: 'grok' }),
   '已封存': F('h', { archived: true }),
 }
-const STANDARD = ['interrupt', 'resume', 'restart', '|', 'model', 'info', 'rename', 'handover', 'new_chat', '|', 'close', 'archive', 'unarchive']
+const STANDARD = ['interrupt', 'resume', 'restart', '|', 'model', 'info', 'note', 'rename', 'handover', 'new_chat', '|', 'close', 'archive', 'unarchive']
 const bare = k => String(k).replace(/^p:/, '')
 const drawn = rows => rows.flatMap(r => (r.sep ? ['|', bare(r.key)] : [bare(r.key)]))
 const isPartnerRow = r => STANDARD.includes(bare(r.key))
@@ -56,14 +56,14 @@ test('四個入口、每一種夥伴：都照標準順序，組與組之間一�
 })
 
 test('實際畫出來的樣子：在線、離線、內建通道、Codex', () => {
-  assert.equal(rightClick(FRIENDS['Claude 在線']).join(' '), 'pin open | model info rename handover | close archive')
-  assert.equal(rightClick(FRIENDS['Claude 離線']).join(' '), 'pin open resume | model info rename handover | close archive', '喚醒跟釘選、開啟對話同一組，中間不加線')
-  assert.equal(rightClick(FRIENDS['內建通道在線']).join(' '), 'pin open restart | model info rename handover new_chat | close archive')
-  assert.equal(drawn(arrangeMenu(partnerMenuItems(FRIENDS.Codex, ctx), { afterChat: true })).join(' '), '| archive', '只剩封存：跟上面的釘選、開啟對話隔開')
-  assert.equal(drawn(managePanelItems(FRIENDS['Claude 在線'], ctx, opsMenuItems(FRIENDS['Claude 在線']))).join(' '), 'info rename handover | close archive | invite')
-  assert.equal(drawn(buildPartnerMenu(FRIENDS['Claude 離線'], ctx, 'phone')).join(' '), 'resume | model info rename handover | close archive')
-  assert.equal(drawn(more(FRIENDS['Claude 離線'])).join(' '), 'resume | model info rename handover | close archive | invite | call subs tasks')
-  assert.equal(drawn(more(FRIENDS.Codex)).slice(0, 3).join(' '), 'archive | invite')
+  assert.equal(rightClick(FRIENDS['Claude 在線']).join(' '), 'pin open | model info note rename handover | close archive')
+  assert.equal(rightClick(FRIENDS['Claude 離線']).join(' '), 'pin open resume | model info note rename handover | close archive', '喚醒跟釘選、開啟對話同一組，中間不加線')
+  assert.equal(rightClick(FRIENDS['內建通道在線']).join(' '), 'pin open restart | model info note rename handover new_chat | close archive')
+  assert.equal(drawn(arrangeMenu(partnerMenuItems(FRIENDS.Codex, ctx), { afterChat: true })).join(' '), '| note | archive', '只剩固定提醒與封存：跟上面的釘選、開啟對話隔開')
+  assert.equal(drawn(managePanelItems(FRIENDS['Claude 在線'], ctx, opsMenuItems(FRIENDS['Claude 在線']))).join(' '), 'info note rename handover | close archive | invite')
+  assert.equal(drawn(buildPartnerMenu(FRIENDS['Claude 離線'], ctx, 'phone')).join(' '), 'resume | model info note rename handover | close archive')
+  assert.equal(drawn(more(FRIENDS['Claude 離線'])).join(' '), 'resume | model info note rename handover | close archive | invite | call subs tasks')
+  assert.equal(drawn(more(FRIENDS.Codex)).slice(0, 5).join(' '), 'note | archive | invite')
 })
 
 test('arrangeMenu：亂序進來也排成標準順序，不改動傳進來的列，同一份原因的收合照舊', () => {

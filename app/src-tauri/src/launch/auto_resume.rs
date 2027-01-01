@@ -14,7 +14,7 @@ pub mod pending;
 mod pi_side;
 use pi_side::{is_pi, resumable};
 mod reason;
-mod codex;
+pub(in crate::launch) mod codex;
 #[cfg(term_host)]
 mod cooling;
 pub use reason::{reason_kind, reason_kinds};
@@ -603,7 +603,7 @@ impl Deps for RealDeps {
             return e.id.as_ref().is_some_and(in_term) || pi_side::Pi::real().live(e, self.now());
         }
         if codex::back(e) {
-            return codex::is_open(e);
+            return codex::live(e);
         }
         already_live_for(&super::switch::RealOs, &super::console::read_every_session(&self.sessions), &e.facts.session, e.id.as_ref(), &in_term)
     }

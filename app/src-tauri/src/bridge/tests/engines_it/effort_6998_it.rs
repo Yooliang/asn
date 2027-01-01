@@ -164,14 +164,17 @@ async fn _6998_移除夥伴時_記下的思考強度也刪掉() {
     let state = tempfile::tempdir().unwrap();
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
-    let h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_MODELS", "grok-4.6"), ("FAKE_ACP_EFFORTS", "grok-4.6=low/high")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
+    let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_MODELS", "grok-4.6"), ("FAKE_ACP_EFFORTS", "grok-4.6=low/high")], "acp", &[]).await;
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
-    let name = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap()["name"].as_str().unwrap().to_string();
-    wait_pid(&admin, &name, |_| true).await;
-    set_effort_blocking(&admin, &name, "low").await.unwrap();
+    let (name, cwd) = ("grok-接手-專案", cwd.display().to_string());
+    let row = json!({ "name": name, "session_id": "sess-grok1", "cwd": cwd, "worker_id": "0123456789abcdef0123" });
+    std::fs::write(h.work.path().join("acp-adopted.json"), json!({ "version": 1, "adopted": [row] }).to_string()).unwrap();
+    h.restart().await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    wait_pid(&admin, name, |_| true).await;
+    set_effort_blocking(&admin, name, "low").await.unwrap();
     assert_eq!(efforts_file(&h)["models"][adopted_key(&h)], json!("low"));
-    remove_blocking(&admin, &name).await.unwrap();
+    remove_blocking(&admin, name).await.unwrap();
     assert_eq!(efforts_file(&h)["models"], json!({}));
 }

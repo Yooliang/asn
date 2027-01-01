@@ -21,7 +21,12 @@ const KEPT = 20
 const SHORT_TYPED = 8
 
 const squash = (text: string): string => text.replace(/<\/?pasted_content[^>]*>/g, '').replace(/\s+/g, '').toLowerCase()
-const list = (mails: readonly Mail[]): string => mails.map(m => `- to=${m.from} reply_to=${m.id}`).join('\n')
+export type RoomOf = (mail: Mail) => string | undefined
+const list = (mails: readonly Mail[], roomOf: RoomOf): string =>
+  mails
+    .map(m => ({ m, room: roomOf(m) }))
+    .map(({ m, room }) => `- ${room ? `room=${room}` : `to=${m.from}`} reply_to=${m.id}`)
+    .join('\n')
 
 export const isOwner = (from: string): boolean => from.startsWith('u:')
 
@@ -38,15 +43,15 @@ const OWNER_LINE = '本人（u: 開頭）的信：回覆只用一種方式，擇
 const ownerLine = (mails: readonly Mail[]): string => (mails.some(m => isOwner(m.from)) ? `\n${OWNER_LINE}` : '')
 const PARTNER_WAY = '夥伴的信整段回答不會自動寄出，請逐封用 asn_send 回（帶 reply_to），'
 
-export const remindText = (mails: readonly Mail[]): string =>
+export const remindText = (mails: readonly Mail[], roomOf: RoomOf = () => undefined): string =>
   mails.every(m => isOwner(m.from))
-    ? `${REMIND_MARK}下面本人的信還沒回覆，沒用區段包起來的字不會寄出。每封只寫那一封的回覆：\n${list(mails)}\n${OWNER_LINE}`
-    : `${REMIND_MARK}下面的信還沒回覆。它們是在忙碌時併進同一輪的。${PARTNER_WAY}每封只寫那一封的回覆：\n${list(mails)}${ownerLine(mails)}`
+    ? `${REMIND_MARK}下面本人的信還沒回覆，沒用區段包起來的字不會寄出。每封只寫那一封的回覆：\n${list(mails, roomOf)}\n${OWNER_LINE}`
+    : `${REMIND_MARK}下面的信還沒回覆。它們是在忙碌時併進同一輪的。${PARTNER_WAY}每封只寫那一封的回覆：\n${list(mails, roomOf)}${ownerLine(mails)}`
 
-export const mergedNote = (mails: readonly Mail[]): string =>
+export const mergedNote = (mails: readonly Mail[], roomOf: RoomOf = () => undefined): string =>
   mails.every(m => isOwner(m.from))
-    ? `〔ASN〕這一輪插進了新訊息。下面本人的信每封只寫那一封的回覆：\n${list(mails)}\n${OWNER_LINE}`
-    : `〔ASN〕這一輪插進了新訊息。${PARTNER_WAY}每封只寫那一封的回覆：\n${list(mails)}${ownerLine(mails)}`
+    ? `〔ASN〕這一輪插進了新訊息。下面本人的信每封只寫那一封的回覆：\n${list(mails, roomOf)}\n${OWNER_LINE}`
+    : `〔ASN〕這一輪插進了新訊息。${PARTNER_WAY}每封只寫那一封的回覆：\n${list(mails, roomOf)}${ownerLine(mails)}`
 
 export function createTurns() {
   let turnId: string | undefined

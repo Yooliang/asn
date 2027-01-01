@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qw_big_name">Quota: all accounts</string>
+    <string name="qw_big_note">Soonest to reset first. Make it taller to list everything</string>
+    <string name="qw_strip_name">Quota: one row</string>
+    <string name="qw_strip_note">For each vendor, the account that resets soonest and still has quota</string>
+    <string name="qw_small_name">Quota: one account</string>
+    <string name="qw_small_note">Tap the account name to switch to the vendor\'s next account</string>
+</resources>

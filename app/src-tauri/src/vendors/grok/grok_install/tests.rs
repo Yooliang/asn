@@ -1,5 +1,5 @@
 use super::super::tests::Npm;
-use super::super::{of, with_record, NpmTool};
+use super::super::{of, updatable, with_record, NpmTool};
 use super::*;
 use serde_json::json;
 use std::cell::RefCell;
@@ -132,4 +132,61 @@ fn 上一次換下來的舊檔還刪不掉_就換一個名字放_之後再清() 
 fn 沒有_node_也能裝_只看這台有沒有對應的那一包() {
     assert!(build().is_some());
     assert!(super::super::ready("grok"));
+}
+
+fn placed(home: &Path, points_to: &str) -> PathBuf {
+    let bin = home.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let (exe, file) = (bin.join(format!("grok{EXE}")), format!("{points_to}{EXE}"));
+    std::fs::write(bin.join(&file), "program").unwrap();
+    same_as(&bin.join(&file), &exe).unwrap();
+    exe
+}
+
+#[test]
+fn _9271_只有_asn_放的那一種才算自己的_才由_asn_更新() {
+    let d = tempfile::tempdir().unwrap();
+    for (points_to, mine) in [("grok-1.0.122", true), ("grok-latest", false), ("grok1.0.122", false), ("other-1.0.122", false)] {
+        let exe = placed(&d.path().join(points_to), points_to);
+        assert_eq!((ours(&exe), updatable("grok", Some(exe))), (mine, mine), "{points_to}");
+    }
+    let plain = d.path().join(format!("grok{EXE}"));
+    std::fs::write(&plain, "program").unwrap();
+    assert!(!ours(&plain) && !updatable("grok", Some(plain)) && !updatable("grok", None), "沒有指到帶版號的檔");
+}
+
+#[cfg(windows)]
+#[test]
+fn _9271_大小不一樣就不是同一份() {
+    let d = tempfile::tempdir().unwrap();
+    let exe = placed(d.path(), "grok-1.0.122");
+    std::fs::write(&exe, "another program").unwrap();
+    assert!(!ours(&exe));
+}
+
+#[test]
+fn _9271_裝好才記下是哪一份_沒裝成記錄不動_檔被換過就不認() {
+    let pc = Pc::new();
+    let home = pc.0.path();
+    let put = |version: &str, packed: &[u8]| put_and_note(&tool(), version, &tgz(home, packed), &pc.exe(), home, &reads);
+    let known = || crate::agent_setup::kept::unchanged(home, "grok");
+    let file = |version: &str| pc.bin().join(format!("grok-{version}{EXE}"));
+    assert_eq!(known(), None);
+    put("1.0.122", V122).unwrap();
+    assert_eq!(known(), Some(file("1.0.122")), "記的是帶版號的那一份");
+    put("1.0.123", V122).unwrap_err();
+    assert_eq!(known(), Some(file("1.0.122")), "沒裝成");
+    put("1.0.123", V123).unwrap();
+    assert_eq!(known(), Some(file("1.0.123")));
+    std::fs::write(file("1.0.123"), "program 1.0.123 changed").unwrap();
+    assert_eq!(known(), None, "換過");
+}
+
+#[test]
+fn _9271_安裝紀錄寫得出版本_簽章來源_和下載檔的雜湊() {
+    let pc = Pc::new();
+    let t = tool();
+    let (r, rec) = with_record(&t, |rec| install(&t, &Npm::real(), "linux-x64", &pc.bin(), pc.0.path(), &reads, rec));
+    assert!(r.is_err() && !rec.ok);
+    assert_eq!((rec.version.as_deref(), rec.signer.as_deref(), rec.sum.is_some()), (Some("1.0.122"), Some("npm registry"), true));
 }
