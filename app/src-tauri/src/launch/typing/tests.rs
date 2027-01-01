@@ -1,4 +1,5 @@
 use super::agy::Agy;
+use super::claude::Claude;
 use super::grok::Grok;
 use super::samples::*;
 use super::*;
@@ -375,4 +376,50 @@ fn _8956_grok_結尾會跳清單的信_存檔後只打一句() {
     assert_eq!(desk.run_as(&Grok, &port, "m1", "第一行\n最後看 @a"), Typed::Sent);
     assert_eq!(port.sent(), [pasted(&line), enter()]);
     assert_eq!(std::fs::read_to_string(path).unwrap(), "第一行\n最後看 @a");
+}
+
+const CLAUDE_MAIL: &str = "[ASN_HEAD]\n寄件人：小美（家用機）\n編號：m1\n[ASN_HEAD_END]\n[ASN_BODY]\n甲\n乙\n[ASN_BODY_END]";
+
+#[test]
+fn _9015_打進_claude_貼上_看到收成一句才按_enter_開始忙就算送出() {
+    for before in [claude("idle"), claude("idle-manual")] {
+        let port = Fake::showing(&[before, claude("pasted-folded"), claude("busy")]);
+        assert_eq!(Desk::new().run_as(&Claude, &port, "m1", CLAUDE_MAIL), Typed::Sent);
+        assert_eq!(port.sent(), [(CLAUDE_MAIL.to_string(), true), ("\r".to_string(), false)]);
+    }
+}
+
+#[test]
+fn _9015_claude_忙的時候_略過權限的視窗照打_其他的先等() {
+    let busy = claude("busy");
+    let port = Fake::showing(&[busy.replace("auto mode on", "bypass permissions on"), claude("busy-folded"), claude("queued")]);
+    assert_eq!(Desk::new().run_as(&Claude, &port, "m1", CLAUDE_MAIL), Typed::Sent);
+    let port = Fake::showing(&[busy]);
+    assert_eq!(Desk::new().run_as(&Claude, &port, "m1", CLAUDE_MAIL), Typed::Skipped("它正在忙，中途可能跳出權限框".into()));
+    assert!(port.sent().is_empty());
+}
+
+#[test]
+fn _9015_claude_貼上後沒收成預期的樣子_或跳出權限框_不按_enter() {
+    for after in ["pasted", "permission", "shell"] {
+        let port = Fake::showing(&[claude("idle"), claude(after)]);
+        assert!(matches!(Desk::new().run_as(&Claude, &port, "m1", CLAUDE_MAIL), Typed::Skipped(_)), "{after}");
+        assert_eq!(port.sent(), [(CLAUDE_MAIL.to_string(), true)], "{after}");
+    }
+}
+
+#[test]
+fn _9015_claude_上次貼了沒送的字還在_壓住權限框也接著按_enter_字不見了就不重打() {
+    let desk = Desk::new();
+    let port = Fake::showing(&[claude("idle"), claude("pasted-one-line")]);
+    assert!(matches!(desk.run_as(&Claude, &port, "m1", CLAUDE_MAIL), Typed::Skipped(_)));
+    let port = Fake::showing(&[claude("permission-draft"), claude("queued")]);
+    assert_eq!(desk.run_as(&Claude, &port, "m1", CLAUDE_MAIL), Typed::Sent);
+    assert_eq!(port.sent(), [("\r".to_string(), false)]);
+    let desk = Desk::new();
+    let port = Fake::showing(&[claude("idle"), claude("pasted-one-line")]);
+    assert!(matches!(desk.run_as(&Claude, &port, "m2", CLAUDE_MAIL), Typed::Skipped(_)));
+    let port = Fake::showing(&[claude("busy")]);
+    assert!(matches!(desk.run_as(&Claude, &port, "m2", CLAUDE_MAIL), Typed::Unsure(_)));
+    assert!(port.sent().is_empty());
 }
