@@ -44,7 +44,11 @@ fn _5162_recv_開關關著_問的事照舊_不建帳本() {
 #[test]
 fn _5162_recv_開關打開_印的那一行和舊路逐字相同_只收自己的_收完放掉寫的鎖() {
     let old = World::start();
-    old.loose.lock().unwrap().extend([said(1, "T-視窗甲"), said(3, "T-視窗甲")]);
+    old.loose.lock().unwrap().extend([1, 3].map(|n| {
+        let mut l = said(n, "T-視窗甲");
+        (l["room"], l["seq"]) = (json!(PAIR), json!(n));
+        l
+    }));
     let before = fx(&old.fake.url(), Some("T-視窗甲"));
     let w = World::start().on(&BOTH);
     [(ME, 1), (HER, 2), (ME, 3)].iter().for_each(|(seat, n)| w.say(seat, *n));
@@ -52,6 +56,8 @@ fn _5162_recv_開關打開_印的那一行和舊路逐字相同_只收自己的_
     let (_, was, _) = go(&before.env, &["recv", "--once"], "");
     let (c, now, err) = go(&f.env, &["recv", "--once"], "");
     assert_eq!((c, now.as_str()), (0, was.as_str()), "{err}");
+    let places: Vec<serde_json::Value> = now.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()).map(|m| json!([m["room"], m["seq"]])).collect();
+    assert_eq!(places, [json!([PAIR, 1]), json!([PAIR, 3])], "#9408 印得出房間編號和序號");
     assert_eq!((w.seat(ME).done, w.seat(HER).done, w.seat(HER).delivered), (vec![1, 2, 3], vec![1], 3), "別人的信只算送達");
     assert!(w.fake.of("ack").is_empty(), "照帳本回報，不走舊的確認");
     let notes: Vec<_> = events(&f.env.person_home("ledger"), PAIR).iter().map(|e| json!([e[0], e[1]])).collect();
@@ -183,6 +189,28 @@ fn _1917_帳本裡的信帶著提示_recv_和_inbox_都另外放_內文只有對
     let (_, row, _) = go(&f.env, &["inbox", "--json"], "");
     let row: serde_json::Value = serde_json::from_str(&row).unwrap();
     assert_eq!((row["body"].as_str(), row["tips"].as_str().is_some_and(|t| t.contains("你自己：額度還夠"))), (Some("第2封"), true));
+}
+
+#[test]
+fn _9408_inbox_一對一的信帶房間編號和序號_不當成群組() {
+    let w = World::start().on(&[(ME, "T-視窗甲")]);
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    let dir = crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"));
+    crate::inbox_mode::ensure_dir(&dir).unwrap();
+    let mut stored = said(9, "T-視窗甲");
+    (stored["room"], stored["seq"]) = (json!(PAIR), json!(5));
+    for l in [stored, said(8, "T-視窗甲")] {
+        crate::private_fs::append_line_durable(&dir.join("inbox.jsonl"), &crate::inbox_mode::record_of(&l, "x").to_string()).unwrap();
+    }
+    written(&Ledger::at(&f.env.person_home("ledger")).writer().unwrap(), 2..=2);
+    let (_, out, _) = go(&f.env, &["inbox", "--json"], "");
+    let rows: Vec<serde_json::Value> = out.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()).map(|m| json!([m["body"], m.get("room"), m.get("seq"), m.get("room_name")])).collect();
+    assert_eq!(rows, [json!(["第2封", PAIR, 2, null]), json!(["第8封", null, null, null]), json!(["第9封", PAIR, 5, null])]);
+    let replies: Vec<String> = out.lines().map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()["reply_cmd"].as_str().unwrap().split_once(" send ").unwrap().1.to_string()).collect();
+    assert_eq!(replies, [2, 8, 9].map(|n| format!("--to W/W-政策 --reply-to {} --no-reply --body \"內文\"", letter_id(n))), "一對一的信有房間編號，回信指令還是照一對一的寫法");
+    let (_, out, _) = go(&f.env, &["inbox"], "");
+    assert!(out.contains(&format!(" from=W/W-政策 (要回信) room={PAIR} seq=2\n")) && out.contains(&format!(" (要回信) room={PAIR} seq=5\n")) && out.contains(" (要回信)\n"), "{out}");
+    assert!(!out.contains("群組"), "{out}");
 }
 
 #[test]
