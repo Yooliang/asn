@@ -27,7 +27,7 @@
     "app/src-tauri/src/agent_setup/claude_login.rs": 14,
     "app/src-tauri/src/agent_setup/codex_install.rs": 41,
     "app/src-tauri/src/agent_setup/device_login.rs": 11,
-    "app/src-tauri/src/agent_setup/device_remote.rs": 12,
+    "app/src-tauri/src/agent_setup/device_remote.rs": 11,
     "app/src-tauri/src/agent_setup/link.rs": 1,
     "app/src-tauri/src/agent_setup/login.rs": 9,
     "app/src-tauri/src/agent_setup/login_gate.rs": 4,

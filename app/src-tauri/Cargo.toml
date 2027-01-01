@@ -63,6 +63,7 @@ png = "0.17"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 tar = "0.4"
+brotli-decompressor = "6"
 lzma-rs = { version = "=0.3.0", default-features = false }
 zeroize = "1"
 ring = "0.17"
