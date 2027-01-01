@@ -19,5 +19,26 @@
     }
    ]
   }
+ },
+ "@minimax-ai/code": {
+  "name": "@minimax-ai/code",
+  "version": "0.9.4",
+  "engines": {
+   "node": ">=22.19 <23 || >=24 <27"
+  },
+  "dist": {
+   "integrity": "sha512-ASwKem3krSEiuPq9wKhhZObj88pC8tm8Hj/IRC4YwXruG3v9pdgh2ieeX4AxqX40W7R/BGfJFrmyA8jLSN6EDg==",
+   "tarball": "https://registry.npmjs.org/@minimax-ai/code/-/code-0.9.4.tgz",
+   "signatures": [
+    {
+     "sig": "MEYCIQDikJPm7jh4nrw4543g5rhgttoyN0Mm/u+DNeRrS/GXMAIhAIRFmMNMZbZ8QYKz7yLgAw3FZATeKVrE/y0VNWWHhh/m",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    },
+    {
+     "sig": "MEYCIQCHWrabhEKwnMxFXD2MKhYTjoVkmFT9sVgvcoGl5g1FbwIhAMP82aSyj2dgNzqD/jZRFu3n6wRqlOohbfnkhd9vS8/x",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    }
+   ]
+  }
  }
 }

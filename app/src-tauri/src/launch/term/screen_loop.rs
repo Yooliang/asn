@@ -6,6 +6,7 @@ use crate::launch::stuck_prompt::StuckWatch;
 use crate::launch::{auto_continue as auto, claude_screen, cli_gate};
 
 const STILL_MS: u64 = 60_000;
+const STUCK_MS: u64 = 10_000;
 
 type Note<'a> = &'a dyn Fn(u64, &str);
 
@@ -111,6 +112,7 @@ impl ScreenLoop {
             Some((_, text)) if self.others.get(id).is_none_or(|m| m.text != *text) => {
                 self.others.insert(id.to_string(), Moving { text: text.clone(), since: now });
             }
+            Some((None, text)) if self.others.get(id).is_some_and(|m| now.saturating_sub(m.since) >= STUCK_MS) => crate::launch::screen_reading::unknown::look_at(text, now),
             _ => {}
         }
         if claude && seen.and_then(|(_, text)| claude_screen::classify(text)).is_some_and(|s| s.pickable) {

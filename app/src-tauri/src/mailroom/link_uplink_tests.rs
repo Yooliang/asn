@@ -197,11 +197,14 @@ async fn _6205_逾時過後先停用_問候通了才再走連線() {
     rig.relay.api("launch", Some(json!({}))).await.unwrap_err();
     ready(&rig).await;
     assert_eq!(rig.relay.api("list", None).await.unwrap(), json!({"via": "link"}));
-    let mut hellos = 0;
+    let mut asked = vec![];
     while let Ok(seen) = s.seen.try_recv() {
-        hellos += usize::from(matches!(&seen, Seen::Text(t) if t.contains("whoami")));
+        if let Seen::Text(t) = seen {
+            asked.extend(req_of(Some(&t)).map(|r| r["a"].as_str().unwrap().to_string()));
+        }
     }
-    assert_eq!(hellos, 2, "接通一次、逾時後再確認一次");
+    asked.dedup();
+    assert_eq!(asked, ["whoami", "launch", "whoami", "list"], "接通先問候；逾時後問候通了才送下一件");
 }
 
 #[tokio::test]

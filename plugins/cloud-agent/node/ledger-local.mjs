@@ -10,6 +10,7 @@ import { cleanAttachments, ensureDir, recordOf, roomSender, UUID_RE } from './li
 export const FULL_LIST = 20
 const POLL = fileURLToPath(new URL('./poll.py', import.meta.url))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
+export const ASK_WAIT_MS = 10_000
 export const askDir = ledger => path.join(ledger.root, 'ask')
 export const windowOf = label => (label?.includes('~') ? label.slice(label.indexOf('~') + 1) : '')
 
@@ -48,7 +49,7 @@ function askPoll(request) {
   try { return JSON.parse(got.stdout) } catch { return { error: 'no_writer' } }
 }
 
-export async function askWriter(ledger, request, waitMs = 10_000) {
+export async function askWriter(ledger, request, waitMs = ASK_WAIT_MS) {
   if (!ledger.writer()) return askPoll(request)
   const dir = askDir(ledger)
   ensureDir(dir)
