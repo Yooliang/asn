@@ -222,7 +222,7 @@
       ],
       "use": "遙控 pi 的指令與結果"
     },
-    "app/src-tauri/src/bridge/engines/pi_hold.rs": {
+    "app/src-tauri/src/vendors/pi/pi_hold.rs": {
       "names": [
         "{id}.json"
       ],
