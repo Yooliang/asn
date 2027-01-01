@@ -3190,6 +3190,12 @@
    "to": "app/src-tauri/src/vendors/minimax/minimax_quota.rs",
    "countOnly": true,
    "reason": "#9536 MiniMax 讀額度搬進自己的資料夾，認模型名那一行只搬不改"
+  },
+  {
+   "from": "app/src-tauri/src/agent_setup/claude_install.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_install.rs",
+   "countOnly": true,
+   "reason": "#9542 Claude 安裝搬進自己的資料夾，只搬不改行為"
   }
  ]
 }

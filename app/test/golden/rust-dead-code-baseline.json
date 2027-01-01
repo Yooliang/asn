@@ -273,6 +273,9 @@
     "src/vendors/claude/claude_accounts/switching.rs": {
       "switch_to": 1
     },
+    "src/vendors/claude/claude_install.rs": {
+      "allow dead_code": 3
+    },
     "src/vendors/claude/claude_json.rs": {
       "windows_key": 1
     },
@@ -313,9 +316,6 @@
     },
     "src/agent_setup/agy_install.rs": {
       "allow dead_code": 1
-    },
-    "src/agent_setup/claude_install.rs": {
-      "allow dead_code": 3
     },
     "src/agent_setup/device_login.rs": {
       "allow dead_code": 1

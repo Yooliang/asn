@@ -10,7 +10,7 @@
 
 | 項目 | 狀態 | 位置 |
 |---|---|---|
-| Claude 安裝 | **已有「驗過再執行」**：只連 `downloads.claude.ai`、不跟轉址；比對 sha256、鎖檔後重算、Authenticode 簽署者必須完全等於 `Anthropic, PBC`；執行驗過的同一個檔；裝完再驗一次 | `agent_setup/claude_install.rs`、`authenticode.rs`、`net.rs` |
+| Claude 安裝 | **已有「驗過再執行」**：只連 `downloads.claude.ai`、不跟轉址；比對 sha256、鎖檔後重算、Authenticode 簽署者必須完全等於 `Anthropic, PBC`；執行驗過的同一個檔；裝完再驗一次 | `vendors/claude/claude_install.rs`、`agent_setup/authenticode.rs`、`agent_setup/net.rs` |
 | Claude 登入 | **已有**（授權碼送回型）：`claude auth login --claudeai`，網址經 `secret_remote` 送到本人手機，授權碼加密回傳、只在記憶體、寫進標準輸入後清零；`claude auth status` 結束碼確認 | `agent_setup/{login,claude_login,phone,link,proc}.rs` |
 | 手機遠端觸發 | **已有，只限 Claude**：後台 `setup_requests`（`kind` 只收 `'claude'`）、要本人登入憑證才建得了請求；本機三道把關（開關預設關、ASN 已登入、同一個帳號） | `agent_setup/{remote,switch,setup}.rs`、`20261102140000_setup_requests.sql`、`functions/relay/index.ts:464` |
 | 畫面入口 | **藏著**：`AGENT_INSTALL_UI = false`（dde5b99b「真機跑過再開」） | `ui/lib/device/device-state.mjs:164`、`settings-panel.mjs:349,374`、`mobile-setup.mjs:72` |

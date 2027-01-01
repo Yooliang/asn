@@ -605,7 +605,7 @@ mod tests {
         const ASKS: [&str; 6] = ["agent_tools/install.rs", "agent_tools/mod.rs", "agent_tools/models/run.rs", "bridge/engines/acp_agy.rs", "launch/term/open.rs", "quota/quota_readers/readers.rs"];
         const NO_LAUNCH: &[(&str, &str)] = &[
             ("agent_setup/agy_install.rs", "定義在這裡"),
-            ("agent_setup/claude_install.rs", "只找 claude"),
+            ("vendors/claude/claude_install.rs", "只找 claude"),
             ("agent_setup/claude_login.rs", "只找 claude"),
             ("agent_setup/npm_install.rs", "只找 node、npm 和它裝的 pi"),
             ("agent_tools/detect.rs", "只回答有沒有"),

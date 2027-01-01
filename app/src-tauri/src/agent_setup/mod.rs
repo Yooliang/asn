@@ -1,6 +1,5 @@
 pub mod agy_install;
 pub mod authenticode;
-pub mod claude_install;
 pub mod claude_login;
 pub mod codex_install;
 pub mod device_login;
