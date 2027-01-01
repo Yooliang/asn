@@ -438,7 +438,13 @@ impl Core {
     }
 
     pub(super) async fn tell_typing_unsure(&mut self, origin: &Origin, to: &str) -> bool {
-        let text = if self.terminal.begun(&origin.id) { crate::i18n::text("zh-Hant", "typing.owner_unsure", &[("name", to)]) } else { format!("你寄給「{to}」的信{SUBMIT_UNSURE_TEXT}") };
+        let text = if self.terminal.begun(&origin.id) {
+            crate::i18n::text("zh-Hant", "typing.owner_unsure", &[("name", to)])
+        } else if self.terminal.record_lost() && !self.owner_submit.by_submit.contains(&origin.id) {
+            crate::i18n::text("zh-Hant", "typing.owner_lost", &[("name", to)])
+        } else {
+            format!("你寄給「{to}」的信{SUBMIT_UNSURE_TEXT}")
+        };
         if !self.send_back(origin, &text, None, Some(false)).await {
             return false;
         }

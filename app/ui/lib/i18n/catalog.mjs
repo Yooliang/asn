@@ -1021,6 +1021,7 @@ export const CATALOG = {
   "typing.not_confirmed": { "zh-Hant": "貼上後在輸入框裡看不到完整內容，沒有按 Enter", "en": "The full text did not show in the input box after pasting, so Enter was not pressed" },
   "typing.nothing": { "zh-Hant": "沒有可以送的字", "en": "There is no text to send" },
   "typing.one_ahead": { "zh-Hant": "前一封還在它的輸入框裡", "en": "The previous message is still in its input box" },
+  "typing.owner_lost": { "zh-Hant": "你寄給「{name}」的信有沒有打進它的終端，現在看不出來（打字紀錄讀不了），不會重送。請到它的終端看一下，沒看到這封信就再寄一次。", "en": "It is unclear whether your message to {name} was typed into its terminal, because the typing record cannot be read. It will not be sent again. Check its terminal, and send it again if you do not see the message." },
   "typing.owner_unsure": { "zh-Hant": "你寄給「{name}」的信已經打進它的終端，但看不出有沒有送出，不會重打，也不會改由收發室代送。請到它的終端看一下：字還在輸入框裡就按 Enter，沒看到這封信就再寄一次。", "en": "Your message to {name} was typed into its terminal, but it is unclear whether it was sent. It will not be typed again or sent another way. Check its terminal: if the text is still in the input box, press Enter; if you do not see the message, send it again." },
   "typing.permission": { "zh-Hant": "畫面上有權限框", "en": "A permission prompt is open on its screen" },
   "typing.read_file": { "zh-Hant": "請讀這個檔案，照裡面的內容處理：{path}", "en": "Please read this file and do what it says: {path}" },

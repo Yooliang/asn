@@ -199,6 +199,32 @@ async fn _9015_打到一半程式結束_開關關了或終端沒了也不重送_
 }
 
 #[tokio::test]
+async fn _9015_打字紀錄讀不了_之前寄的不重送只說一次_之後寄的照舊交給外掛() {
+    for on in [true, false] {
+        let (h, ..) = ready().await;
+        std::fs::write(h.work.path().join(LETTER_BOOK), "壞掉").unwrap();
+        let mut h = h.reopened(T0).await;
+        let pane = Arc::new(Claude::default());
+        let calls = joins(&mut h, &pane);
+        h.core.cfg.type_owner_mail = on;
+        let sent_at = |n: u32, ms: u64| {
+            let mut m = own(n, A, true);
+            m["created_at"] = json!(crate::quota_core::iso_secs(ms as i64));
+            m
+        };
+        h.fr.put(sent_at(1, T0 - MIN));
+        h.fr.put(own(2, A, true));
+        h.core.pull("test", T0 + 1).await;
+        let said = notices(&h);
+        assert!(said.len() == 2 && said.iter().all(|s| s.contains("打字紀錄讀不了") && !s.contains("外掛")), "{said:?}");
+        assert_eq!((pane.sent().len(), count(&calls), h.said().len(), h.fr.acked()), (0, 0, 0, vec![uid(1), uid(2)]), "{on}");
+        h.fr.put(sent_at(3, T0 + 5 * MIN));
+        h.core.pull("test", T0 + 5 * MIN).await;
+        assert_eq!((pane.sent().len(), count(&calls), notices(&h).len()), (0, 1, 2), "{on}");
+    }
+}
+
+#[tokio::test]
 async fn _9015_打字的程式當掉_還沒打的照舊交給外掛() {
     let (mut h, _, calls) = ready().await;
     h.core.set_owner_typer(Arc::new(|_, _, _, _| -> Landing { panic!("打字時當掉") }));

@@ -1021,6 +1021,7 @@
   "typing.not_confirmed": "The full text did not show in the input box after pasting, so Enter was not pressed",
   "typing.nothing": "There is no text to send",
   "typing.one_ahead": "The previous message is still in its input box",
+  "typing.owner_lost": "It is unclear whether your message to {name} was typed into its terminal, because the typing record cannot be read. It will not be sent again. Check its terminal, and send it again if you do not see the message.",
   "typing.owner_unsure": "Your message to {name} was typed into its terminal, but it is unclear whether it was sent. It will not be typed again or sent another way. Check its terminal: if the text is still in the input box, press Enter; if you do not see the message, send it again.",
   "typing.permission": "A permission prompt is open on its screen",
   "typing.read_file": "Please read this file and do what it says: {path}",

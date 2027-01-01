@@ -6,6 +6,7 @@ use crate::launch::typing::{open_book, ScreenBook};
 
 const LEFT_MAX_MS: u64 = 30 * 60_000;
 const LEFT_RETRY_MS: u64 = 10_000;
+const CLOCKS_APART_MS: u64 = 60_000;
 
 pub(in crate::bridge) type OwnerTyper = Arc<dyn Fn(&ScreenBook, &PartnerId, u32, &Letter<'_>) -> Landing + Send + Sync>;
 
@@ -19,17 +20,32 @@ pub(in crate::bridge) struct Terminal {
     typer: OwnerTyper,
     book: Arc<ScreenBook>,
     left: MailIdTable<Left>,
+    lost_at: Option<u64>,
 }
 
 impl Terminal {
     pub(super) fn load(work_dir: &std::path::Path, now: u64) -> Terminal {
-        Terminal { typer: Arc::new(crate::launch::term::type_owner_letter), book: Arc::new(open_book(work_dir, LETTER_BOOK, now)), left: Default::default() }
+        let book = open_book(work_dir, LETTER_BOOK, now);
+        let lost_at = book.unreadable().map(|_| now);
+        Terminal { typer: Arc::new(crate::launch::term::type_owner_letter), book: Arc::new(book), left: Default::default(), lost_at }
     }
 
     pub(super) fn clock_back(&mut self, now: u64) {
         for left in self.left.values_mut() {
             left.since = left.since.min(now);
         }
+    }
+
+    pub(super) fn unreadable(&self) -> Option<&str> {
+        self.book.unreadable()
+    }
+
+    pub(super) fn record_lost(&self) -> bool {
+        self.lost_at.is_some()
+    }
+
+    fn maybe_typed(&self, m: &Mail) -> bool {
+        self.lost_at.is_some_and(|at| m.sent_ms.is_none_or(|sent| sent <= at + CLOCKS_APART_MS))
     }
 
     pub(super) fn begun(&self, id: &str) -> bool {
@@ -49,6 +65,9 @@ impl Core {
     pub(super) async fn owner_mail_into_terminal(&mut self, m: &Mail, to: &PartnerId, text: &str) -> Landing {
         let begun = self.terminal.begun(&m.id);
         if !begun {
+            if self.terminal.maybe_typed(m) && !self.sent_by_worker(&m.id) {
+                return Landing::Unsure(crate::i18n::text("zh-Hant", "typing.record_unreadable", &[("why", self.terminal.unreadable().unwrap_or_default())]));
+            }
             if !self.cfg.type_owner_mail || self.sent_by_worker(&m.id) || !self.answers_from_terminal(to) {
                 return Landing::Elsewhere(String::new());
             }

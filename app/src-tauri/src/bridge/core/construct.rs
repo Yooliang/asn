@@ -29,6 +29,9 @@ impl Core {
         if let Some(why) = c.typed_book.unreadable() {
             c.log.line(&format!("typed-mails.json unreadable, owner mail is not typed: {why}"));
         }
+        if let Some(why) = c.terminal.unreadable() {
+            c.log.line(&format!("{} unreadable, nothing is typed into terminals and owner mail sent before now is not sent again: {why}", crate::launch::typing::letter::LETTER_BOOK));
+        }
         c.restore();
         c.restore_flights(now);
         for w in &outbox_logs {
