@@ -18,8 +18,6 @@ const WAITED_MAX: usize = 1000;
 
 const SUBMIT_MISSED_TEXT: &str = "沒有送進它的視窗：視窗裡的 ASN 外掛把這封信擋下了。這封信已經收下，不會自動代送，請再寄一次。";
 
-const TERMINAL_UNSURE_TEXT: &str = "已經打進它的終端，但看不出有沒有送出，不會重打，也不會改由收發室代送。請到它的終端看一下：字還在輸入框裡就按 Enter，沒看到這封信就再寄一次。";
-
 const SUBMIT_UNSURE_TEXT: &str = "已交給它視窗裡的 ASN 外掛，但一直沒收到「已送進對話」的回報。可能排在選單或這一輪之後才會送進去，不會自動重送，也不會改由收發室代送。請到它的視窗看一下；等它這一輪做完還是沒看到這封信，再寄一次。";
 
 #[derive(Clone)]
@@ -440,8 +438,7 @@ impl Core {
     }
 
     pub(super) async fn tell_typing_unsure(&mut self, origin: &Origin, to: &str) -> bool {
-        let why = if self.terminal.begun(&origin.id) { TERMINAL_UNSURE_TEXT } else { SUBMIT_UNSURE_TEXT };
-        let text = format!("你寄給「{to}」的信{why}");
+        let text = if self.terminal.begun(&origin.id) { crate::i18n::text("zh-Hant", "typing.owner_unsure", &[("name", to)]) } else { format!("你寄給「{to}」的信{SUBMIT_UNSURE_TEXT}") };
         if !self.send_back(origin, &text, None, Some(false)).await {
             return false;
         }

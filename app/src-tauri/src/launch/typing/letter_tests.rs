@@ -110,7 +110,7 @@ fn _9015_打到一半程式結束_不管終端還在不在都說不確定() {
     let (desk, pane) = (Desk::new(), Pane::default());
     std::fs::write(desk.0.path().join(LETTER_BOOK), r#"{"m1":{"state":"typing","at":1}}"#).unwrap();
     for seat in [Some(&pane), None] {
-        assert_eq!(desk.give(seat, MAIL), Landing::Unsure(EARLIER.into()));
+        assert_eq!(desk.give(seat, MAIL), Landing::Unsure(earlier()));
     }
     assert!(pane.boxed.borrow().is_empty());
 }

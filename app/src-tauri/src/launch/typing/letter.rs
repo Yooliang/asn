@@ -4,7 +4,6 @@ use crate::launch::term_port::TermPort;
 use std::path::Path;
 
 pub(crate) const LETTER_BOOK: &str = "typed-letters.json";
-const TOO_LONG: &str = "信太長，不直接打進終端";
 
 pub(crate) struct Letter<'a> {
     pub(crate) id: &'a str,
@@ -37,7 +36,7 @@ pub(crate) fn type_letter(seat: Seat<'_>, book: &ScreenBook, letter: &Letter<'_>
         return done.into();
     }
     if !Claude.pastes_directly(&cleaned(letter.text)) {
-        return Landing::Elsewhere(TOO_LONG.into());
+        return Landing::Elsewhere(crate::i18n::fixed("zh-Hant", "typing.too_long").into());
     }
     let typed = match seat {
         Ok((port, term)) => Typist { port, agent: &Claude, book, long_dir: Path::new(""), pause, now: letter.now }.type_mail(&term, letter.id, letter.text),

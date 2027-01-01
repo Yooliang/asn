@@ -6,7 +6,6 @@ use crate::launch::typing::{open_book, ScreenBook};
 
 const LEFT_MAX_MS: u64 = 30 * 60_000;
 const LEFT_RETRY_MS: u64 = 10_000;
-const ONE_AHEAD: &str = "前一封還在它的輸入框裡";
 
 pub(in crate::bridge) type OwnerTyper = Arc<dyn Fn(&ScreenBook, &PartnerId, u32, &Letter<'_>) -> Landing + Send + Sync>;
 
@@ -55,7 +54,7 @@ impl Core {
             }
             if self.terminal.one_ahead(&m.id, to, self.now) {
                 self.retry_at.get_or_insert(self.now + LEFT_RETRY_MS);
-                return Landing::Left(ONE_AHEAD.into());
+                return Landing::Left(crate::i18n::fixed("zh-Hant", "typing.one_ahead").into());
             }
         }
         let (pid, sid) = self.window(Some(to)).map_or((0, None), |w| (w.pid, w.session_id.clone()));
