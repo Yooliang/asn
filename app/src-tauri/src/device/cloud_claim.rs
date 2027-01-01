@@ -1,4 +1,4 @@
-use crate::device_login::Started;
+use crate::device_login::{Started, CODE_TTL_SECS};
 use crate::heartbeat::now_ms;
 use crate::i18n::text;
 use serde::{Deserialize, Serialize};
@@ -23,36 +23,57 @@ struct Kept {
     expires_at: u64,
 }
 
-pub fn waiting() -> String {
-    text(LANG, "headless.cloud_waiting", &[])
+pub fn waiting(st: &Started) -> String {
+    text(LANG, "headless.cloud_waiting", &[("minutes", &(st.expires_in / 60).max(1).to_string())])
 }
 
 pub fn expired() -> String {
     text(LANG, "headless.cloud_expired", &[])
 }
 
-pub fn kept(dir: &Path, url: &str, name: Option<&str>, say: &dyn Fn(&str)) -> Option<Started> {
+pub fn already(id: &str) -> String {
+    text(LANG, "headless.cloud_already", &[("id", id)])
+}
+
+pub fn rejoin(id: &str) -> String {
+    text(LANG, "headless.cloud_rejoin", &[("id", id)])
+}
+
+fn read(dir: &Path, url: &str) -> Option<(Kept, u64)> {
     let kept: Kept = serde_json::from_slice(&std::fs::read(dir.join(FILE)).ok()?).ok()?;
-    let left = kept.expires_at.saturating_sub(now_ms()) / 1000;
-    if kept.url != url || left == 0 {
+    let left = (kept.expires_at.saturating_sub(now_ms()) / 1000).min(CODE_TTL_SECS);
+    (kept.url == url).then_some((kept, left))
+}
+
+pub fn alive(dir: &Path, url: &str) -> bool {
+    read(dir, url).is_some_and(|(_, left)| left > 0)
+}
+
+pub fn kept(dir: &Path, url: &str, name: Option<&str>, say: &dyn Fn(&str)) -> Option<Started> {
+    let (kept, left) = read(dir, url)?;
+    if left == 0 {
+        say(&text(LANG, "headless.cloud_last_expired", &[]));
         return None;
     }
-    say(&text(LANG, "headless.cloud_again", &[]));
     if let Some(name) = name.filter(|n| kept.name.as_deref() != Some(*n)) {
         say(&text(LANG, "headless.cloud_again_name", &[("name", name)]));
     }
     Some(Started { user_code: kept.user_code, device_code: kept.device_code, interval: kept.interval, expires_in: left })
 }
 
-pub fn keep(dir: &Path, url: &str, name: Option<&str>, st: &Started) {
+pub fn keep(dir: &Path, url: &str, name: Option<&str>, st: &Started) -> Result<(), String> {
     let kept = Kept { url: url.into(), name: name.map(String::from), user_code: st.user_code.clone(), device_code: st.device_code.clone(), interval: st.interval, expires_at: now_ms() + st.expires_in * 1000 };
-    let saved = serde_json::to_vec(&kept).map_err(std::io::Error::from).and_then(|body| {
-        crate::private_fs::create_dir_all(dir)?;
-        crate::private_fs::write_private(&dir.join(FILE), &body)
-    });
-    if let Err(e) = saved {
+    let body = serde_json::to_vec(&kept).map_err(|e| e.to_string())?;
+    crate::private_fs::create_dir_all(dir).and_then(|()| crate::private_fs::write_private(&dir.join(FILE), &body)).map_err(|e| {
         elog!("[ASN] {FILE} not kept: {e}");
-    }
+        text(LANG, "headless.cloud_not_kept", &[("dir", &dir.display().to_string())])
+    })
+}
+
+pub async fn still_in(dir: &Path, url: &str, id: &str) -> bool {
+    let Ok(key) = crate::identity::read_key(dir, id, None) else { return false };
+    let relay = crate::relay::Relay::new(url.trim_end_matches('/').to_string(), key, id.to_string(), String::new());
+    relay.list().await.err().and_then(|e| crate::cli::http_status(&e)) != Some(401)
 }
 
 pub fn forget(dir: &Path) {

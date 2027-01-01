@@ -122,7 +122,6 @@ pub fn main_with(args: &[String]) -> i32 {
     }
 }
 
-/// `asn-bridge login`：結束碼 0 成功、1 沒成功（過期、連不上、被拒）、2 設定錯
 fn login(o: LoginOpts) -> i32 {
     let (home, given) = (o.home.clone(), o.url.clone());
     let url = crate::identity::base_url(o.url.or_else(|| crate::envc::get("ASN_RELAY_URL")));
@@ -147,7 +146,7 @@ fn login(o: LoginOpts) -> i32 {
                 }
                 0
             }
-            Err(e) if e == crate::cloud_claim::waiting() => {
+            Err(e) if o.no_wait && crate::cloud_claim::alive(&dir, &url) => {
                 say(&e);
                 6
             }
