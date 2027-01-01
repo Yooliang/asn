@@ -31,7 +31,7 @@ impl QuotaSource for GrokQuota {
         if !s.grok_usage {
             return vec![];
         }
-        vec![Login { id: ID.into(), mark: modified_ms(&login_file(at.user_home)) }]
+        vec![Login { id: ID.into(), account: String::new(), mark: modified_ms(&login_file(at.user_home)) }]
     }
 
     fn reads_again_when_login_changes(&self) -> bool {
@@ -61,6 +61,10 @@ impl QuotaSource for GrokQuota {
         page["grok"] = json!(s.grok_usage);
         page["grok_installed"] = json!(crate::agent_tools::resolve_binary("grok").is_some());
         page["status"]["grok"] = json!(failures.get(ID));
+    }
+
+    fn rows(&self, _read: &HashMap<String, Vec<Value>>) -> Vec<Value> {
+        vec![]
     }
 }
 

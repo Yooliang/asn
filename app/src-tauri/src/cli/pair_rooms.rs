@@ -147,11 +147,15 @@ pub(super) async fn open(rl: &Relay, me: &Caller, want: &str, io: &mut Io<'_>) -
 }
 
 async fn opened(rl: &Relay, me: &Caller, mut ask: Value) -> R<String> {
+    let owner_meant = ask["person"] == true;
     ask["from_agent"] = json!(me.name);
     let got = match rl.api("pair_open", Some(ask)).await {
         Ok(got) => got,
         Err(e) => return Err(why_not(rl, e).await),
     };
+    if !owner_meant && got["peer"]["key"].as_str().is_some_and(|k| k.starts_with("u:")) {
+        return Err(Fail::new(3, i18n::text(LANG, "room.open_owner", &[])));
+    }
     got["room"].as_str().filter(|r| valid_pair_room(r)).map(String::from).ok_or_else(|| backend("pair_open answered without a room".into()))
 }
 

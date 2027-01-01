@@ -14,21 +14,21 @@ pub fn load_settings(home: &Path) -> Settings {
     Settings { extra: Default::default(), ..crate::settings::load_in::<Settings>(&dir_of(home)).value }
 }
 
-pub(super) fn update_settings(home: &Path, f: impl FnOnce(&mut Settings)) -> Result<(), String> {
+fn update_settings(home: &Path, f: impl FnOnce(&mut Settings)) -> Result<(), String> {
     crate::settings::update_in::<Settings, _>(&dir_of(home), f).map_err(|e| e.to_string())
 }
 
 pub(super) static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-pub(super) fn changed() {
+pub(crate) fn change_settings(home: &Path, f: impl FnOnce(&mut Settings)) -> Result<(), String> {
+    update_settings(home, f)?;
     CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
 }
 
 pub fn set_source(home: &Path, source: &str, on: bool) -> Result<(), String> {
     if let Some(apply) = SOURCES.iter().find_map(|one| one.switch(source, on)) {
-        update_settings(home, apply)?;
-        changed();
-        return Ok(());
+        return change_settings(home, apply);
     }
     let apply: Change = match source {
         "agy" => Box::new(move |s| s.agy_usage = on),
@@ -46,57 +46,18 @@ pub fn set_source(home: &Path, source: &str, on: bool) -> Result<(), String> {
         }
         _ => return Err("不認得的來源".into()),
     };
-    update_settings(home, apply)?;
-    changed();
-    Ok(())
-}
-
-pub(super) fn clean_key(key: &str) -> Option<&str> {
-    let k = key.trim();
-    (!k.is_empty() && k.len() <= 512 && !k.chars().any(char::is_control)).then_some(k)
-}
-
-/// 先存 key 再寫設定：中途失敗頂多多一筆用不到的憑證，不會有設定指著不存在的 key。key 不進檔案、不回傳。
-pub fn add_minimax(home: &Path, email: &str, key: &str) -> Result<(), String> {
-    let email = normalize_email(email).ok_or("email 格式不對")?;
-    let key = clean_key(key).ok_or("key 格式不對")?;
-    let s = load_settings(home);
-    if !s.minimax.contains(&email) && s.minimax.len() >= MAX_MINIMAX {
-        return Err("帳號已滿".into());
-    }
-    store_minimax_key(&email, key)?;
-    update_settings(home, |s| {
-        if !s.minimax.contains(&email) {
-            s.minimax.push(email);
-        }
-    })?;
-    changed();
-    Ok(())
-}
-
-pub fn remove_minimax(home: &Path, email: &str) -> Result<(), String> {
-    let email = normalize_email(email).ok_or("email 格式不對")?;
-    update_settings(home, |s| s.minimax.retain(|e| *e != email))?;
-    delete_minimax_key(&email);
-    changed();
-    Ok(())
+    change_settings(home, apply)
 }
 
 pub fn view(home: &Path) -> Value {
-    view_with(home, cfg!(windows), |e| minimax_key(e).is_some())
-}
-
-pub(super) fn view_with(home: &Path, supported: bool, has_key: impl Fn(&str) -> bool) -> Value {
     let s = load_settings(home);
     let failures = FAILURES.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let minimax: Vec<Value> = s.minimax.iter().map(|e| json!({ "email": e, "has_key": has_key(e) })).collect();
     let extra: Vec<Value> = crate::claude_extra::dirs(home).into_iter().map(|(name, _)| json!({ "name": name, "status": failures.get(&format!("claude:{name}")) })).collect();
     let mut page = json!({
-        "agy": s.agy_usage, "minimax": minimax, "minimax_supported": supported,
+        "agy": s.agy_usage,
         "extra_claude": s.extra_claude_usage, "extra_claude_refresh": s.extra_claude_refresh, "extra_claude_dirs": extra,
         "status": {
             "agy": failures.get("agy"),
-            "minimax": s.minimax.iter().filter_map(|e| failures.get(&format!("minimax:{e}")).map(|f| (e.clone(), json!(f)))).collect::<serde_json::Map<_, _>>(),
         },
     });
     for source in SOURCES {

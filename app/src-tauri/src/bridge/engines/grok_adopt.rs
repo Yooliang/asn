@@ -108,12 +108,13 @@ pub fn pids_on(grok_home: &Path, session_id: &str) -> Result<Vec<u32>, String> {
     Ok(live_pids(&read_active(grok_home)?, session_id))
 }
 
-pub fn resume_args(session_id: &str) -> [String; 2] {
-    ["--resume".to_string(), session_id.to_string()]
+pub fn resume_args(session_id: &str, mode: Option<&'static str>) -> Vec<String> {
+    let mode = mode.map(|m| ["--permission-mode", m]).into_iter().flatten();
+    ["--resume", session_id].into_iter().chain(mode).map(String::from).collect()
 }
 
-pub fn manual_command(found: &Found) -> String {
-    let argv: Vec<String> = std::iter::once("grok".to_string()).chain(resume_args(&found.session_id)).collect();
+pub fn manual_command(found: &Found, mode: Option<&'static str>) -> String {
+    let argv: Vec<String> = std::iter::once("grok".to_string()).chain(resume_args(&found.session_id, mode)).collect();
     crate::launch::switch::manual_command_here(&crate::launch::local::strip_verbatim_prefix(&found.cwd), &argv, None)
 }
 
@@ -121,16 +122,18 @@ pub fn grok_home_of(home: &Path) -> PathBuf {
     home.join(".grok")
 }
 
-/// `<grok_home>/sessions/*/<session_id>` 有沒有這個資料夾（只列目錄名稱，不開任何檔案）
-pub fn session_dir_exists(grok_home: &Path, session_id: &str) -> bool {
+pub(super) fn session_dir(grok_home: &Path, session_id: &str) -> Option<PathBuf> {
     if !valid_session_id(session_id) {
-        return false;
+        return None;
     }
-    let Ok(rd) = std::fs::read_dir(grok_home.join("sessions")) else { return false };
-    rd.flatten().any(|d| d.path().join(session_id).is_dir())
+    let rd = std::fs::read_dir(grok_home.join("sessions")).ok()?;
+    rd.flatten().map(|d| d.path().join(session_id)).find(|d| d.is_dir())
 }
 
-/// 讀登記檔（只讀這一個檔）
+pub fn session_dir_exists(grok_home: &Path, session_id: &str) -> bool {
+    session_dir(grok_home, session_id).is_some()
+}
+
 pub fn read_active(grok_home: &Path) -> Result<String, String> {
     std::fs::read_to_string(grok_home.join("active_sessions.json")).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {

@@ -3190,6 +3190,12 @@
    "to": "app/src-tauri/src/vendors/codex/codex_install.rs",
    "countOnly": true,
    "reason": "#9542 Codex 安裝程式搬進 vendors/codex，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
+   "from": "app/src-tauri/src/quota/quota_readers/parse.rs",
+   "to": "app/src-tauri/src/vendors/minimax/minimax_quota.rs",
+   "countOnly": true,
+   "reason": "#9536 MiniMax 讀額度搬進自己的資料夾，認模型名那一行只搬不改"
   }
  ]
 }
