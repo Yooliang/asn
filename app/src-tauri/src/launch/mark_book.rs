@@ -78,6 +78,11 @@ impl<M: Mark> MarkBook<M> {
         read(&self.entries.lock().unwrap())
     }
 
+    pub(crate) fn each(self, change: impl FnMut(&mut M)) -> MarkBook<M> {
+        self.entries.lock().unwrap().values_mut().for_each(change);
+        self
+    }
+
     pub(crate) fn put(&self, id: &str, new: impl FnOnce(Option<&M>) -> M) -> Result<(), String> {
         let mut g = self.entries.lock().unwrap();
         let entry = new(g.get(id));
