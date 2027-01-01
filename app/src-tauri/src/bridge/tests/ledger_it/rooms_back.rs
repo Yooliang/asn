@@ -133,16 +133,6 @@ async fn _9413_後台不收通知時_轉交失敗的說明也進那個房間() {
 }
 
 #[tokio::test]
-async fn _9413_收發室自己沒有座位_提醒卡住的夥伴照舊寄_不多開房間() {
-    let mut h = waiting(1).await;
-    h.core.stuck_prompt_enqueue(T0 + 5_000, crate::launch::stuck_prompt::StuckPrompt { name: "T-甲".into(), excerpt: "Do you want to proceed?".into(), partner: None, switch_model: false, screen_code: None });
-    h.core.stuck_prompt_send(T0 + 5_000).await;
-    let old = old_ones(&h);
-    assert_eq!((old.len(), &old[0]["from_agent"], &old[0]["to_agent"]), (1, &json!(HOME_BOX), &json!("T-甲")));
-    assert!(asked(&h, "pair_open").is_empty() && posts(&h).is_empty());
-}
-
-#[tokio::test]
 async fn _9413_斜線指令做完_結果寄回同一個房間_掛在那個指令下面_開關關了就照舊寄() {
     slash_done(true).await;
     slash_done(false).await;

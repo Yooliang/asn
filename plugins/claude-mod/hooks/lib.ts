@@ -1,4 +1,4 @@
-import { FRAME_HEAD, readFrame } from './frame.ts'
+import { FRAME_HEAD, readFrame, type Frame } from './frame.ts'
 
 export type SendInput = {
   to?: string
@@ -32,6 +32,7 @@ const NO_CLI = '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先�
 export type BuildResult = { argv: string[] } | { error: string }
 
 const PAIR_ROOM = /^dm-[0-9a-f]{20}$/
+export const isPairRoom = (room: string): boolean => PAIR_ROOM.test(room)
 
 export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   const to = (i.to ?? '').trim()
@@ -41,14 +42,14 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   if (!body && !files.length) return { error: 'body 必填（只傳檔案時可以不給，改給 files）' }
   if (files.length > MAX_FILES) return { error: `一次最多傳 ${MAX_FILES} 個檔案（給了 ${files.length} 個）` }
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
-  const one = !!to || PAIR_ROOM.test(room)
+  const one = !!to || isPairRoom(room)
   if (one && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
   if (!cli) return { error: NO_CLI }
 
   const argv = [cli, 'send']
   if (to) argv.push('--to', to)
-  else argv.push('--room', room)
+  else argv.push(one ? '--pair' : '--room', room)
   if (body) argv.push('--body', body)
   if (one) argv.push(i.expects_reply ? '--reply' : '--no-reply')
   if (i.reply_to && i.reply_to.trim()) argv.push('--reply-to', i.reply_to.trim())
@@ -394,9 +395,11 @@ export async function resolveMailbox(
   return node ? `${node}-收發室` : undefined
 }
 
+const letterIn = (text: string): string => unwrapPasted(String(text ?? '').replace(/^﻿/, '').trimStart())
+export const frameOf = (text: string): Frame | undefined => readFrame(letterIn(text))
+
 export function parseRelayHead(text: string): RelayHead | undefined {
-  const s = String(text ?? '').replace(/^﻿/, '').trimStart()
-  const letter = unwrapPasted(s)
+  const letter = letterIn(text)
   const frame = readFrame(letter)
   if (frame) {
     const { room, trust, address, id, reply, sender, body } = frame

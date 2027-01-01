@@ -48,17 +48,17 @@ pub struct AcpClient {
 #[derive(Clone)]
 struct Left {
     chunks: Arc<Mutex<SessionIdTable<Talk>>>,
-    said: Arc<Mutex<Vec<String>>>,
+    said: Arc<Mutex<Vec<super::acp_aside::Work>>>,
     tell: Arc<dyn Fn(Aside) + Send + Sync>,
 }
 
 impl Left {
     fn check(&self) {
         let mut said = self.said.lock().unwrap();
-        let now: Vec<String> = self.chunks.lock().unwrap().values().flat_map(Talk::left).collect();
+        let now: Vec<_> = self.chunks.lock().unwrap().values().flat_map(Talk::running).collect();
         if *said != now {
             *said = now.clone();
-            (self.tell)(Aside::Left(now));
+            (self.tell)(Aside::Left(now.into_iter().map(|w| w.id).collect()));
         }
     }
 }
@@ -349,6 +349,9 @@ impl AcpClient {
         self.usage.lock().unwrap().retain(|k, _| k == sid);
         *self.spent.lock().unwrap() = Tally::default();
         self.meta.lock().unwrap().retain(|k, _| k == sid);
+    }
+    pub fn background(&self) -> Vec<super::acp_aside::Work> {
+        self.chunks.lock().unwrap().values().flat_map(Talk::running).collect()
     }
     pub fn lost(&self) -> Vec<String> {
         self.chunks.lock().unwrap().values_mut().flat_map(Talk::lost).collect()

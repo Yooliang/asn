@@ -243,3 +243,44 @@ fn _9410_群組照舊_不計時也不必選() {
     assert_eq!(no_cid(b.of("room_post")[0].json()), json!({ "room": "g1", "body": "好了", "from_agent": "T-視窗甲" }));
     assert!(!f.work().join("sent").exists());
 }
+
+#[test]
+fn _9412_外掛用的那個參數_和給房間編號寄出去的一樣_不是一對一房間就不寄() {
+    let b = server();
+    let f = window(&b.url());
+    for flag in ["--room", "--pair"] {
+        let (c, out, err) = go(&f.env, &["send", flag, ROOM, "--body", flag, "--reply"], "");
+        assert!(c == 0 && out.contains(&format!("room={ROOM} seq=9")), "{flag}：{out}{err}");
+    }
+    let sent: Vec<Value> = b.of("room_post").iter().map(|r| no_cid(r.json())).collect();
+    let mail = |body: &str| json!({ "room": ROOM, "from_agent": "T-視窗甲", "body": body, "expects_reply": true });
+    assert_eq!(sent, [mail("--room"), mail("--pair")]);
+    for bad in ["asn-dev", "dm-0123", "DM-0123456789ABCDEF0123"] {
+        let (c, _, err) = go(&f.env, &["send", "--pair", bad, "--body", "x", "--reply"], "");
+        assert!(c == 1 && err.contains("不是一對一的房間"), "{bad}：{err}");
+    }
+    let (c, _, err) = go(&f.env, &["send", "--room", "asn-dev", "--pair", ROOM, "--body", "x", "--reply"], "");
+    assert!(c == 1 && err.contains("二選一"), "{c} {err}");
+    assert_eq!(b.of("room_post").len(), 2, "不對的編號、兩個都給，都沒有打後台");
+}
+
+#[test]
+fn _9412_房間那條確定沒寄出就回三_外掛才敢改寄位址_可能寄到了的回四() {
+    for (action, status, code, want) in [
+        ("room_read", 500, "x", 3),
+        ("room_read", 403, "not_member", 3),
+        ("room_post", 403, "unknown_agent", 3),
+        ("room_post", 403, "not_member", 3),
+        ("room_post", 429, "rate_limited", 4),
+        ("room_post", 500, "x", 4),
+    ] {
+        let b = Fake::start(move |req, _| match req.action() {
+            a if a == action => Resp::json(status, json!({ "error": code })),
+            a if a == "room_read" => Resp::ok(json!({ "messages": [{ "seq": 3, "legacy_id": letter(3) }] })),
+            _ => Resp::ok(json!({ "seq": 9 })),
+        });
+        let f = window(&b.url());
+        let (c, _, err) = go(&f.env, &["send", "--pair", ROOM, "--body", "回你", "--no-reply", "--reply-to", "3"], "");
+        assert_eq!(c, want, "{action} {status} {code}：{err}");
+    }
+}
