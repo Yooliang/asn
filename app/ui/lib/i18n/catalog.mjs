@@ -1009,4 +1009,8 @@ export const CATALOG = {
   "worker.sign_in_agy": { "zh-Hant": "請在終端機執行 agy 完成 Google 瀏覽器登入", "en": "Run agy in a terminal and finish signing in with Google in the browser" },
   "worker.sign_in_minimax": { "zh-Hant": "請在那台電腦的終端機執行 mcode login，照畫面登入", "en": "On that computer, run mcode login in a terminal and follow the steps" },
   "worker.sign_in_muse": { "zh-Hant": "請在那台電腦的終端機執行 muse login，用 Meta 帳號登入", "en": "On that computer, run muse login in a terminal and sign in with your Meta account" },
+  "worker_slash.hands_full": { "zh-Hant": "它正在處理上一個操作，請稍後再試", "en": "It is still working on the previous action. Try again later." },
+  "worker_slash.model_now": { "zh-Hant": "現在用的型號是 {model}。要換就打 /model 型號", "en": "It is using {model} now. To switch, type /model and a model name." },
+  "worker_slash.model_unknown": { "zh-Hant": "看不出現在用哪個型號。要換就打 /model 型號", "en": "The current model cannot be read. To switch, type /model and a model name." },
+  "worker_slash.not_here": { "zh-Hant": "沒執行 /{command}：它在背景跑，沒有終端可以打這個指令。這裡能用的是：/model 型號（切換模型）、/new（開新對話）、/stop（停下這一輪）。這一句沒有送給它；要當一般文字送，前面多打一個字就好", "en": "/{command} was not run: this partner works in the background and has no terminal to type it in. What works here: /model and a model name (switch model), /new (start a new chat), /stop (stop this turn). This line was not sent to it. To send it as plain text, put any character in front." },
 }
