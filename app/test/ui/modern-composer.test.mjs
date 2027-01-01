@@ -35,7 +35,7 @@ test('樣板：送出鈕的 aria-label 綁 sendLabel、字照舊；Enter／Shift
   assert.match(form, /<asn-button level="primary" class="composer-send" type="submit" :aria-label="sendLabel" :disabled="composeLocked \|\| !draft\.trim\(\)">\{\{ sendLabel \}\}<\/asn-button>/)
   assert.match(form, /<form class="composer" @submit\.prevent="send">/)
   assert.match(form, /@keydown="onComposeKey" @keydown\.enter\.exact="onEnter"/, 'Enter 送出、Shift+Enter 沒綁（照預設換行）')
-  assert.match(pane, /function onEnter\(ev\) \{\n\s+if \(mention\.value\) \{ ev\.preventDefault\(\); pickMention\(\); return \}\n\s+if \(!props\.enterSends\) return\n\s+ev\.preventDefault\(\)\n\s+send\(\)/)
+  assert.match(pane, /function onEnter\(ev\) \{\n\s+if \(takeEnter\(props\.enterSends\)\) \{ ev\.preventDefault\(\); return \}\n\s+if \(!props\.enterSends\) return\n\s+ev\.preventDefault\(\)\n\s+send\(\)/)
   assert.match(pane, /const sendLabel = computed\(\(\) => \(termCompose\.value \? SEND_LABEL_TERM : SEND_LABEL\)\)/, '看終端時的「送出」那條路沒動')
   for (const h of ['@click="startCall"', '@click="dictClick"', '@click="micClick"', '@click="nudge"', '@click="fileEl && fileEl.click()"', '@click="docEl && docEl.click()"', '@click="startShot"', '@click="pickerOpen = !pickerOpen"']) assert.ok(pane.includes(h), '舊工具鈕還在：' + h)
   assert.equal((pane.match(/m-term-switch/g) || []).length, 1, '對話／終端切換鈕只有原本那一顆')

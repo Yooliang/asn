@@ -7,14 +7,13 @@ import { copyManualCommand, modelRecord, submitSwitch } from './model-switch.mjs
 const LONG_NAME = 24
 const WIDE_NAME = 12
 const PHONE_NAME = 8
-const TAG_ROOM = 2
 
 export function pickColumns(section, layout) {
   if (section.key === 'effort') return section.items.length > 5 ? 4 : section.items.length
   const longest = Math.max(...section.items.map(i => i.label.length))
   if (longest > LONG_NAME) return 1
   if (longest > WIDE_NAME) return 2
-  if (layout === 'stack' && Math.max(...section.items.map(i => i.label.length + (i.tag ? TAG_ROOM : 0))) > PHONE_NAME) return 2
+  if (layout === 'stack' && Math.max(...section.items.map(i => i.label.length + (i.tag?.length ?? 0))) > PHONE_NAME) return 2
   if (section.items.length !== 4) return 3
   return layout === 'stack' ? 2 : 4
 }

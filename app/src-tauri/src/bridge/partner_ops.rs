@@ -178,6 +178,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_session(config, name, cwd, session_file, false)
     }
+    fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
+        Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))
+    }
+    fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _titles: &[String]) -> Result<String, String> {
+        Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))
+    }
     fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_fresh(config, name, cwd, session_id, first_words)
     }
@@ -285,6 +291,14 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn launch_config_here(&self) -> Result<LaunchConfig, String> {
         super::launcher::SystemEnv::new(self.data_dir.clone()).config_here()
+    }
+    #[cfg(term_host)]
+    fn grok_term_ready(&self, config: &LaunchConfig) -> Result<(), String> {
+        crate::launch::term::grok_ready(config)
+    }
+    #[cfg(term_host)]
+    fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> {
+        crate::launch::term::resume_grok(cwd, session_id, titles, config)
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         #[cfg(desktop)]
@@ -705,6 +719,7 @@ mod pi_queue;
 mod restart_left;
 mod slash_wait;
 mod codex_slash;
+mod worker_slash;
 pub(crate) mod chat_note;
 
 #[cfg(test)]
@@ -724,6 +739,7 @@ mod takeover_perm;
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
 mod codex_handover;
+mod codex_window;
 mod codex_manage;
 mod codex_takeover;
 mod pi_handover;

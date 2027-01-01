@@ -1,24 +1,28 @@
-//! #933 PR-5b 電腦端：手機要求替這台登入裝置碼型 CLI（Codex、Grok）。
-//! 跑 `login --device-auth`；讀到網址＋代碼時不顯示在這台（本人不在這台前面），改加密交給後台轉給發起的手機。
-//! 請求的檢查與加密格式在 crate::device_relay（手機共用）。
-use super::device_login::{Codex, DeviceCode, DeviceEngine, Outcome, Show};
+use super::device_login::{Codex, DeviceCode, DeviceEngine, Grok, MiniMax, Outcome, Show};
 use crate::device_id::DeviceKey;
 use crate::device_relay::{seal, Request, Sealed};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub fn vendor_name(kind: &str) -> &'static str {
-    match kind {
-        "codex" => "Codex",
-        "grok" => "Grok",
-        _ => "CLI",
-    }
+    [("codex", "Codex"), ("grok", "Grok"), ("minimax", "MiniMax")].iter().find(|(key, _)| *key == kind).map_or("CLI", |(_, name)| name)
 }
 
-/// 這台用哪個執行檔登入。Codex 用驗證過的安裝；Grok 等驗證過的安裝上線後才支援
-pub fn engine_here(kind: &str) -> Result<Box<dyn DeviceEngine + Send>, String> {
+type Engine = Box<dyn DeviceEngine + Send>;
+
+fn kept(home: &Path, label: &str, tool: &str, engine: fn(PathBuf) -> Engine) -> Result<Engine, String> {
+    super::kept::unchanged(home, tool).map(engine).ok_or_else(|| crate::i18n::text("zh-Hant", "npm.not_kept", &[("app", label)]))
+}
+
+pub fn engine_here(kind: &str) -> Result<Engine, String> {
+    engine_in(&super::kept::here(), kind)
+}
+
+fn engine_in(home: &Path, kind: &str) -> Result<Engine, String> {
     match kind {
-        "codex" => super::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
-        "grok" => Err("這台電腦還不支援由手機替你登入 Grok".to_string()),
+        "codex" => super::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Engine).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
+        "minimax" => kept(home, "MiniMax Code", "mcode", |exe| Box::new(MiniMax { exe })),
+        "grok" => kept(home, "Grok CLI", "grok", |exe| Box::new(Grok { exe })),
         _ => Err("不支援的登入種類".to_string()),
     }
 }
@@ -154,9 +158,9 @@ mod tests {
     fn 手機共用的主機清單_和電腦端的完全相同() {
         assert_eq!(crate::device_relay::CODEX_LOGIN_HOSTS, super::super::device_login::CODEX_HOSTS);
         assert_eq!(crate::device_relay::GROK_LOGIN_HOSTS, super::super::device_login::GROK_HOSTS);
+        assert_eq!(crate::device_relay::MINIMAX_LOGIN_HOSTS, super::super::device_login::MINIMAX_HOSTS);
     }
 
-    /// 放回重試時的 404 不能誤殺正在授權的登入：只有第一次就 404 才停
     #[test]
     fn 守門_重試才遇到_404_當成已送達() {
         let lib = crate::settings::src_scan::module_source("lib.rs");
@@ -165,9 +169,28 @@ mod tests {
     }
 
     #[test]
-    fn grok_與不認得的種類_先不跑() {
-        assert!(engine_here("grok").is_err());
-        assert!(engine_here("claude").is_err());
+    fn 不是_asn_裝的_grok_minimax_和不認得的種類_不跑() {
+        let home = tempfile::tempdir().unwrap();
+        for (kind, says) in [("grok", "Grok CLI"), ("minimax", "MiniMax Code"), ("claude", "不支援的登入種類")] {
+            assert!(engine_in(home.path(), kind).map(|_| ()).unwrap_err().contains(says), "{kind}");
+        }
+    }
+
+    #[test]
+    fn _9226_登入前核對過才給_minimax_的執行檔_沒裝過或換過都不給() {
+        let dir = tempfile::tempdir().unwrap();
+        let (home, code, exe) = (dir.path().join("setup"), dir.path().join("code"), dir.path().join("mcode"));
+        std::fs::create_dir_all(code.join("node_modules")).unwrap();
+        for file in [&exe, &code.join("cli.js"), &code.join("node_modules").join("x.js")] {
+            std::fs::write(file, "原本的").unwrap();
+        }
+        let given = || engine_in(&home, "minimax").map(|eng| eng.exe());
+        let refused = Err(crate::i18n::text("zh-Hant", "npm.not_kept", &[("app", "MiniMax Code")]));
+        assert_eq!(given(), refused, "沒有安裝記錄");
+        crate::agent_setup::kept::keep(&home, "mcode", &exe, Some(&code)).unwrap();
+        assert_eq!(given(), Ok(exe.clone()));
+        std::fs::write(code.join("node_modules").join("x.js"), "換過").unwrap();
+        assert_eq!(given(), refused, "裝好後換過");
     }
 
     #[test]

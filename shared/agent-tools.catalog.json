@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "comment": "issue #23 開新視窗偵測用的工具清單，Rust（agent_tools/catalog.rs）編譯時載入。install.kind：verified＝ASN 自己下載、比對雜湊、驗數位簽章後安裝；npm＝核對過 npm 的簽章，再用這台電腦的 npm 安裝（只有 pi，規則在 CLI-INSTALL-933.md 第 1.1 節）；manual＝請使用者到官網安裝，ASN 只偵測。不放任何安裝腳本網址（#933：不執行下載來的腳本）。",
+  "comment": "issue #23 開新視窗偵測用的工具清單，Rust（agent_tools/catalog.rs）編譯時載入。install.kind：verified＝ASN 自己下載、比對雜湊、驗數位簽章後安裝；npm＝核對過 npm 的簽章，再安裝（pi 和 MiniMax 交給這台電腦的 npm，Grok 由 ASN 自己放好，規則在 CLI-INSTALL-933.md 第 1.1 節）；manual＝請使用者到官網安裝，ASN 只偵測。不放任何安裝腳本網址（#933：不執行下載來的腳本）。",
   "tools": [
     {
       "id": "claude",
@@ -53,13 +53,13 @@
       "binary": "grok",
       "engine": "grok",
       "install": {
-        "kind": "manual"
+        "kind": "npm"
       },
       "loginCommand": [
         "grok",
         "login"
       ],
-      "install_blurb": "ASN 還不能替你安裝 Grok CLI，請到 xAI 官網照說明安裝（若 PATH 上已有社群版 grok，請先移除以免衝突）；裝好後 ASN 會自動偵測。",
+      "install_blurb": "將從 npm 官方網站下載 xAI 的 Grok，核對過 npm 的簽章才安裝，不用先裝 Node.js（這台電腦已有社群版 grok 的話，請先移除以免衝突）。",
       "login_blurb": "終端機會執行 grok login，依畫面完成登入。"
     },
     {
@@ -82,13 +82,13 @@
       "binary": "mcode",
       "engine": "minimax",
       "install": {
-        "kind": "manual"
+        "kind": "npm"
       },
       "loginCommand": [
         "mcode",
         "login"
       ],
-      "install_blurb": "ASN 還不能替你安裝 MiniMax Code，請到 MiniMax 官網照說明安裝；裝好後 ASN 會自動偵測。",
+      "install_blurb": "將從 npm 官方網站下載 MiniMax Code，核對過 npm 的簽章才安裝（這台電腦要先有 Node.js 24）。",
       "login_blurb": "瀏覽器會打開 MiniMax 的登入頁，依畫面完成登入。"
     },
     {

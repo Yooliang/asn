@@ -21,7 +21,7 @@
 
 ## 1. 共通規則（每張 PR 都要守）
 
-1. **不執行任何下載來的腳本**：不跑 `install.ps1`／`install.sh`，不 `irm | iex`、不 `curl | sh`、不 `npm install -g`（只有第 1.1 節的 pi 例外）。官方腳本只當「讀的參考」，由 ASN 用 Rust 重做同樣步驟。
+1. **不執行任何下載來的腳本**：不跑 `install.ps1`／`install.sh`，不 `irm | iex`、不 `curl | sh`、不 `npm install -g`（只有第 1.1 節的 pi 和 MiniMax 例外，Grok 也看那一節）。官方腳本只當「讀的參考」，由 ASN 用 Rust 重做同樣步驟。
 2. **下載來源釘在程式裡**：每家一組固定網域（https、不跟轉址、限制大小與時間）。清單內容裡的下載網址也必須落在同一組網域，否則拒絕。
 3. **完整性兩層以上**：官方清單提供的雜湊（sha256／sha512）＋ Windows Authenticode（`WinVerifyTrust` 驗整條鏈，簽署者名稱**完全相等**才過）。任何一層不過：刪檔、不執行、回報。
 4. **版本不寫死**：取官方的穩定頻道，把清單裡的確切版本號記下；裝完用 `--version` 對照。不在 ASN 裡釘死版本號，因為各家會自動更新，釘死的版本很快過期，還可能把使用者降版。寫死在程式裡的是**網域、簽署者名稱、雜湊演算法**。每次安裝都記下版本、檔案雜湊、簽署者（第 5 節第 5 點）。
@@ -38,11 +38,11 @@
      - 不能由信件、asn-cli、夥伴能呼叫的指令觸發。
 9. **給人看的字**：手機與電腦共用一份文字（比照 `launch-run-parity` 的比對測試），不寫議題編號與內部原因。
 
-### 1.1 例外：pi 用這台電腦的 npm 安裝
+### 1.1 例外：pi、MiniMax、Grok 從 npm 官方網站拿，核對 npm 的簽章
 
-擁有者 2026-12-31 決定：pi 讓 ASN 一鍵安裝。他知道裝之前核對的是 npm 的簽章，沒有 Windows 數位簽章可以核對。
+擁有者 2026-12-31 決定：pi 和 MiniMax（`mcode`）讓 ASN 一鍵安裝。他知道裝之前核對的是 npm 的簽章，沒有 Windows 數位簽章可以核對。同一天他說各家都要能一鍵安裝，Grok 也照這一節：xAI 的 `grok.exe` 沒有數位簽章，但它在 npm 上的每一包都有簽章。
 
-只放寬兩點：第 1 點的 `npm install -g`，和第 3 點的 Authenticode。只有 pi；其他家要這樣裝，先改這一節。MiniMax 他同一天也答應了，它多一個元件要核對，等 #9226 做好再加進來。其他規則照舊，手機代為安裝、登入的規則也沒有放寬。
+只放寬兩點：第 1 點的 `npm install -g`，和第 3 點的 Authenticode。只有這三家；其他家要這樣裝，先改這一節。其他規則照舊，手機代為安裝的規則也沒有放寬；手機代登入 MiniMax、Grok 見第 9 點。
 
 做法只有一份，在 `agent_setup/npm_install.rs`，別處不准叫 npm 全域安裝（守門測試在 `agent_tools/install.rs`）：
 
@@ -53,6 +53,20 @@
 5. 套件用到的其他套件由 npm 下載，只由 npm 自己比對雜湊。ASN 沒有核對它們的簽章。
 6. 安裝腳本一律不跑（`--ignore-scripts`）。
 7. 裝完實際執行一次 `--version`，版本對得上才算成功。成功或失敗都記一行。
+8. MiniMax 多一個 SQLite 執行檔，平常由安裝腳本下載。我們不跑腳本，由 ASN 自己拿：
+   - 簽過的套件裡附了一份 sha256 清單（`verify-native-install.mjs`）。從核對過的套件檔讀，不從網路另外拿。
+   - 檔案從 GitHub 的 `WiseLibs/better-sqlite3` 發行頁下載，只跟轉址到 GitHub 自己的檔案主機。
+   - 先下載、對過清單，才叫 npm 裝。對不上就停，什麼都不裝。裝完放進套件自己的資料夾，實際開一次資料庫，開得起來才算成功。
+   - 放不進去或開不起來，就用 npm 把剛裝的移除，設定頁才會再有「進行安裝」可以按。更新時舊的那份已經被換掉，所以也是移除，不是換回舊版。移除不成會寫進記錄。
+   - 清單只有 Node.js 24、26 用的檔（2026-12-31，0.9.4）。Node.js 22 對不上，請使用者換成 24，不改成不核對就裝。
+9. 手機代登入 MiniMax、Grok，只執行 ASN 自己裝的那一份。它們沒有數位簽章可以當下驗，所以改成：
+   - 裝完把整個套件資料夾和入口檔（Grok 只有一個檔）算成一個雜湊，記在這台（`agent_setup/kept.rs`）。MiniMax 用 npm 全域安裝時，它用到的套件都裝在這個資料夾裡（0.9.4 實際裝過），所以一起算進去；執行它的 Node.js 不在裡面。
+   - 手機要求登入時重算一次。少一個檔、多一個檔、改一個字都不登入，請使用者在這台再按一次安裝。用 `mcode update` 更新過的也一樣。Grok 會自己更新，但它每一版是分開的檔，我們認的是自己放的那一版。
+   - 把關照舊：這支手機要事先被允許、要求要有手機的設備簽章、網址和代碼加密送回、結果由這台回報。
+10. Grok 只有一個執行檔，不交給 npm，也不用 Node.js（`vendors/grok/grok_install.rs`）：
+   - 先核對主套件 `@xai-official/grok` 的簽章，拿到最新版號；再核對這台電腦用的那一包（例如 `@xai-official/grok-win32-x64`）同一版的簽章和 sha512，才解開。
+   - 放的位置和官方安裝腳本一樣：`~/.grok/bin/grok-<版本>`，再讓 `grok` 指到它。執行一次 `--version` 對得上才換過去；舊版的檔留著，正在用的不受影響。
+   - 那裡已經有別的方式裝的 `grok` 就不動，請使用者先移除。不改使用者的 `config.toml`。
 
 ## 2. 各家下載來源與核對方式
 
@@ -65,14 +79,14 @@
 | Gemini（agy） | manifest：官方腳本寫死的 `antigravity-cli-auto-updater-974169037036.us-central1.run.app` 的 `/manifests/<平台>.json`；執行檔：`storage.googleapis.com` 的 `/antigravity-public/antigravity-cli/` 底下（主機＋路徑前綴都釘，見 PR-4） | 清單 sha512（本身沒簽章）＋ Authenticode | `Google LLC`（1.5.3 實測） | 穩定版 | C 只能操作畫面（沒有 `login` 子命令） | 待實測（候選：`agy` 某個狀態輸出、或 ACP `authenticate`） |
 | Grok | `x.ai`（`cli/` 底下的清單與執行檔） | **官方腳本對 `grok.exe` 沒有比對雜湊**（#629），只能靠 Authenticode | **待實測**：#629 時工作機只有社群版，沒看到官方版的簽署者 | 穩定版 | A 裝置碼：`grok login --device-auth`（RFC 8628） | 待實測 |
 
-Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽章**，就只剩「同網域下載」一層，不符合第 1 節第 3 條。這種情況**不做一鍵安裝**，畫面改成「請到 xAI 官網照說明安裝，裝好後 ASN 會自動偵測」，登入（裝置碼）照做。
+Grok 的規則：`grok.exe` 沒有 Authenticode 簽章（2026-12-31 看過 1.0.122），從 `x.ai` 下載就只剩「同網域下載」一層，不符合第 1 節第 3 條，所以不從那裡裝。改從 npm 官方網站拿，照第 1.1 節第 10 點核對。
 
 ## 3. 拆成幾張 PR
 
 順序：PR-1 → PR-2 →（PR-3、PR-4 可並行）→ PR-5 → PR-6 → PR-7 → PR-8；PR-9 視 Grok 實測結果。每張都要 asn真 親審、西川二審。動到 migration 的那張另外照 migration 規則。
 
 ### PR-1 關掉舊的「執行網路腳本」安裝路（先做，獨立可合）
-- `agent_tools/install.rs`：刪掉 `irm | iex`、`curl | bash`、`npm install -g` 三段（後來 pi 的 npm 安裝見第 1.1 節）。Claude 照舊走 `claude_install`；其他工具回「這家還不能由 ASN 安裝，請到官網安裝」。
+- `agent_tools/install.rs`：刪掉 `irm | iex`、`curl | bash`、`npm install -g` 三段（後來 pi 和 MiniMax 的 npm 安裝見第 1.1 節）。Claude 照舊走 `claude_install`；其他工具回「這家還不能由 ASN 安裝，請到官網安裝」。
 - `agent_tools/mod.rs`：`ai_cli_install` 只接「驗過再執行」登記過的工具。
 - `shared/agent-tools.catalog.json`：`install` 的 `ps1`、`sh`、`npm` 欄位**整個拿掉**，只剩 `kind`（`verified`／`npm`／`manual`；認不得的當 `manual`）；`agent_tools/catalog.rs` 同步（#1156 實作）。
 - 測試：

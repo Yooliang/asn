@@ -165,6 +165,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     }
     if handle.state::<App>().shot.is_none() {
         std::thread::spawn(tray::repair_autostart);
+        wins::quota_desk::open_if_kept(&handle);
     }
     if background {
         tray::start_hidden(&handle);
@@ -243,6 +244,10 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let (r6, r7, wd6, wd7) = (r.clone(), r.clone(), work_dir.clone(), work_dir.clone());
             let every = std::time::Duration::from_secs(300);
             tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone(), wd7.clone()), move || report_accounts(r6.clone(), wd6.clone())));
+        }
+        #[cfg(desktop)]
+        for (cap, tool) in [("login_minimax", "mcode"), ("login_grok", "grok")] {
+            r.set_caps_source(cap, Arc::new(move || agent_setup::kept::has_here(tool).then(|| serde_json::json!({ cap: 1 }))));
         }
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {

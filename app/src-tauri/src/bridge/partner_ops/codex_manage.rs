@@ -11,10 +11,6 @@ pub(super) fn codex_gone_text() -> &'static str {
     crate::i18n::fixed("zh-Hant", "codex.gone")
 }
 
-fn codex_no_model_text() -> &'static str {
-    crate::i18n::fixed("zh-Hant", "codex.no_model_switch")
-}
-
 fn codex_name_taken_text() -> &'static str {
     crate::i18n::fixed("zh-Hant", "codex.name_taken")
 }
@@ -49,8 +45,8 @@ impl PartnerOps {
         if op.op == "resume" {
             return self.resume_codex(&op.name, &partner.id, sid, None);
         }
-        if !["info", "rename", "close", "handover", "new_chat", "interrupt"].contains(&op.op.as_str()) {
-            return failed(if op.op == "model" { codex_no_model_text() } else { UNSUPPORTED });
+        if !["info", "rename", "close", "handover", "new_chat", "interrupt", "model"].contains(&op.op.as_str()) {
+            return failed(UNSUPPORTED);
         }
         let desk = self.env.codex_desk();
         if !roster::valid_sid(sid) || !desk.is_open(sid) {
@@ -66,6 +62,7 @@ impl PartnerOps {
             Ok(None) => failed(codex_gone_text()),
             Ok(Some(look)) if op.op == "info" => self.info_codex(partner, sid, &look),
             Ok(Some(look)) if op.op == "close" => self.close_codex(op, partner, sid, &look),
+            Ok(Some(look)) if op.op == "model" => self.switch_codex(op, partner, sid, &look),
             Ok(Some(look)) => self.codex_successor(op, partner, sid, look),
         }
     }
@@ -145,11 +142,11 @@ impl PartnerOps {
         let table = os.processes();
         let pid = self.codex_target(&partner.id, sid).ok().map(|t| t.pid);
         let mut r = json!({ "engine": CODEX_ENGINE, "status": look.status });
-        if let Some(m) = &look.model {
-            r["model"] = json!(clean(m, 80));
-        }
-        if let Some(e) = &look.effort {
-            r["effort"] = json!(clean(e, 20));
+        if let Some(now) = codex_window::now_using(look) {
+            r["model"] = json!(clean(&now.model, 80));
+            if let Some(e) = &now.effort {
+                r["effort"] = json!(clean(e, 20));
+            }
         }
         if !look.cwd.is_empty() {
             r["cwd"] = json!(clean(&look.cwd, 300));
