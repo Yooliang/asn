@@ -1,13 +1,14 @@
 use super::*;
 use crate::launch::claude_screen::{phone_label, status_code, ClaudeOption, ClaudeScreenKind, FullOption, OptionKind};
-use crate::launch::menu_screen::{menu, Menu};
+use crate::launch::menu_screen::Menu;
+use crate::launch::screen_reading::unknown::menu_of;
 use crate::launch::perm_risk;
 
 const SETTLE_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
 const SETTLE_TRIES: usize = 10;
 
 pub(super) fn menu_code(screen: &str) -> Option<&'static str> {
-    let kind = if menu(screen)?.asks_leave() { ClaudeScreenKind::Permission } else { ClaudeScreenKind::Question };
+    let kind = if menu_of(screen)?.asks_leave() { ClaudeScreenKind::Permission } else { ClaudeScreenKind::Question };
     Some(status_code(kind))
 }
 
@@ -21,6 +22,8 @@ pub(super) fn menu_offer(shown: &DisplayName, asked: &Menu, cwd: Option<&str>) -
         text: asked.text.chars().take(super::notices::PHONE_TEXT_MAX).collect(),
         complete: asked.complete && full_len <= super::notices::PHONE_TEXT_MAX,
         options: options_full.iter().filter(|o| !leave || o.kind == OptionKind::Deny).map(|o| ClaudeOption { n: o.n, label: o.label.clone() }).collect(),
+        options_typed: asked.typed_rows().into_iter().map(|(n, label)| ClaudeOption { n, label: phone_label(&label) }).collect(),
+        tells_after: asked.tells_after(),
         options_full,
         risk: if leave { perm_risk::assess(&asked.text, listed, cwd.filter(|c| !c.is_empty())) } else { perm_risk::Risk::default() },
         full_len,
@@ -40,7 +43,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let snap = self.snapshot_p(row, true)?;
         self.verify_window(&snap)?;
         let (snap, text) = self.screen_of_live_window(row, snap)?;
-        Ok(menu(&text).map(|asked| {
+        Ok(menu_of(&text).map(|asked| {
             let offer = menu_offer(&self.row_display(row), &asked, Some(&snap.cwd));
             (snap, asked, offer)
         }))

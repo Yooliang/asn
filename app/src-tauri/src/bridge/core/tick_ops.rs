@@ -6,6 +6,9 @@ impl Core {
         self.now = now;
         if let Some(e) = self.engines.clone() {
             e.refresh_one("pi").await;
+            if crate::launch::codex_open::desk::manage_on() {
+                e.refresh_one(crate::bridge::engines::codex::ENGINE_ID).await;
+            }
         }
         self.refresh_roster(now).await;
         self.note_launched_id(&ev);
@@ -36,8 +39,13 @@ impl Core {
         self.pending[i].nudged = true;
         let who = if p.sender_desc.is_empty() { Some(mail::clean_label(&p.from_agent)).filter(|n| !n.is_empty()).unwrap_or_else(|| "對方".to_string()) } else { p.sender_desc.clone() };
         let to = if crate::relay::is_person_alias(&p.from_agent) { p.from_agent.to_string() } else { Self::node_agent(&mail::head_name(&p.from_node), &mail::head_name(&p.from_agent)) };
-        let cmd = mail::reply_cmd(&to, id);
-        let how = if self.window_has_plugin(p.target_id.as_ref()) { format!("asn_send（to={to}、reply_to={id}）或 {cmd}") } else { cmd };
+        let plugin = self.window_has_plugin(p.target_id.as_ref());
+        let how = match (self.seat_of(id).await, plugin) {
+            (Some(seat), true) => mail::reply_room_how(&seat.room, id),
+            (Some(seat), false) => mail::reply_room_cmd(&seat.room, id),
+            (None, true) => format!("asn_send（to={to}、reply_to={id}）或 {}", mail::reply_cmd(&to, id)),
+            (None, false) => mail::reply_cmd(&to, id),
+        };
         let text = format!("（收發室提醒）你還沒回覆 {who} 的信 {id}，若已處理完請用 {how} 寄回結果");
         self.tell_window(p.target_id.as_ref(), &text);
         self.log.line(&format!("nudged window {} for id={id}", p.target));
@@ -102,11 +110,13 @@ impl Core {
             e.poll();
         }
         self.keyless_tick();
+        self.ledger.tick_at = std::time::Instant::now();
         self.respond_tick().await;
         self.prune_inflight();
         self.roster_retry_tick(now).await;
         self.partner_retry_tick(now).await;
         self.release_held(now).await;
+        self.local_mail_tick(now).await;
         self.quota_tick(now).await;
         self.respond_pause_tick(now).await;
         self.flush_owner_receipts(now).await;
@@ -153,13 +163,13 @@ impl Core {
         for id in ids {
             let Some(i) = self.idx(&id) else { continue };
             let p = self.pending[i].clone();
+            if p.state == State::Forwarding && self.engines.as_ref().is_some_and(|e| e.holding(&id)) {
+                self.pending[i].t0 = now;
+                continue;
+            }
             if p.state == State::Forwarding && now.saturating_sub(p.t0) > self.cfg.forward_timeout_ms {
-                // 額度扣住期間試送的那一封沒等到 worker 的任何回報：沒回應不是額度用完的證據（worker 可能卡死或壞了），
-                // 所以不延長暫停。已經過了暫停時間才試送的，第一次沒回應就解除；還沒到的，連續第二次沒回應才解除。
-                // 還沒解除時這封回到扣住（不寄逾時通知、不 ack、不記轉交逾時），一小時後再試；解除時走下面一般的逾時流程
                 if self.probe_id.as_deref() == Some(id.as_str()) {
                     if self.quota_probe_miss("probe unanswered") {
-                        // 已解除：這封走下面一般的逾時流程
                     } else {
                         self.quota_hold_forwarding();
                         self.persist();

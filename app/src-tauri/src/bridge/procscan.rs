@@ -57,9 +57,10 @@ impl ProcAgent {
         } else {
             "（前景）"
         };
+        let engine = if self.engine == MUSE_CODE { "muse" } else { self.engine.as_str() };
         match &self.label {
-            Some(l) => format!("{} · {} #{}{place}", self.engine, l, self.pid),
-            None => format!("{} #{}{place}", self.engine, self.pid),
+            Some(l) => format!("{engine} · {l} #{}{place}", self.pid),
+            None => format!("{engine} #{}{place}", self.pid),
         }
     }
     pub fn to_json(&self) -> Value {
@@ -118,11 +119,13 @@ fn engine_of_name(stem: &str) -> Option<&'static str> {
         "grok" => "grok",
         "mcode" | "minimax-code" => "minimax",
         "dsh" => "deepseek",
+        s if s == "muse" || s.starts_with("muse-bin-") => MUSE_CODE,
         _ => return None,
     })
 }
 
-/// 腳本路徑（node／bun 跑的那支）→ 引擎
+const MUSE_CODE: &str = "muse-code";
+
 fn engine_of_script(script: &str) -> Option<&'static str> {
     let p = script.replace('\\', "/").to_lowercase();
     if p.contains("/@anthropic-ai/claude-code/") || p.contains("/claude-code/") {
@@ -145,10 +148,9 @@ fn engine_of_script(script: &str) -> Option<&'static str> {
     }
     let base = p.rsplit('/').next().unwrap_or("");
     let stem = base.rsplit_once('.').map(|x| x.0).unwrap_or(base);
-    engine_of_name(stem)
+    engine_of_name(stem).filter(|e| *e != MUSE_CODE)
 }
 
-/// 這個程序是不是 pi（直接跑 pi，或 node／bun 跑 pi 的腳本）。exe＝執行檔名；cmdline＝含第 0 項的命令列（0.2 A5 接手用）
 pub fn is_pi_process(exe: &str, cmdline: &[String]) -> bool {
     engine_of_process(exe, cmdline) == Some("pi")
 }
@@ -232,6 +234,7 @@ fn is_background(engine: &str, args: &[String]) -> bool {
     (engine == "deepseek" && dsh_profile_of(args).is_some_and(|p| DSH_WITHOUT_TERMINAL.contains(&p)))
         || has("-p")
         || has("--print")
+        || (engine == "grok" && args.iter().any(|a| matches!(a.split('=').next(), Some("--single" | "--prompt-file" | "--prompt-json"))))
         || args.iter().any(|a| a.starts_with("--print="))
         || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve") | Some("acp"))
         || (has("agent") && (has("stdio") || has("headless") || has("serve") || has("leader")))
@@ -247,19 +250,12 @@ fn clean(v: &str) -> Option<String> {
     Some(v.to_string())
 }
 
-/// 模型家族（小寫）。命令列的模型名只送「家族＋已知等級詞＋數字版本」，其餘字一律丟掉：
-/// gpt-4o-acme-prod 只送「gpt 4o」，自訂部署名、帳號代號這類字不會出去。
-/// 比對前一律轉小寫，並只看最後一個「/」之後（anthropic/claude-opus-4 這種寫法）。
-const MODEL_FAMILIES: &[&str] = &["claude", "gpt", "gemini", "grok", "glm", "deepseek", "qwen", "kimi", "minimax", "codex"];
-/// 單獨寫等級（--model sonnet）時視為 claude
+const MODEL_FAMILIES: &[&str] = &["claude", "gpt", "gemini", "grok", "glm", "deepseek", "qwen", "kimi", "minimax", "codex", "muse"];
 const CLAUDE_TIERS: &[&str] = &["opus", "sonnet", "haiku"];
-/// 已知等級詞；不在這裡、也不是版本號的字都丟掉
 const MODEL_TIERS: &[&str] = &[
-    "opus", "sonnet", "haiku", "pro", "flash", "lite", "mini", "nano", "turbo", "max", "plus", "coder", "codex", "chat", "reasoner", "thinking", "instruct", "preview", "air", "text",
+    "opus", "sonnet", "haiku", "pro", "flash", "lite", "mini", "nano", "turbo", "max", "plus", "coder", "codex", "chat", "reasoner", "thinking", "instruct", "preview", "air", "text", "spark", "ember",
 ];
-/// 已知的供應商名稱（小寫）；等於它，或接著分隔字元（minimax-cn、google-vertex）才算，送出的只有這裡的名稱本身
 const KNOWN_PROVIDERS: &[&str] = &["anthropic", "openai", "google", "gemini", "xai", "minimax", "zhipu", "zai", "deepseek", "moonshot", "mistral", "openrouter", "groq", "ollama", "azure", "bedrock"];
-/// 命令列上有給模型或供應商，但不是已知命名時，名單上顯示的簡稱（原值不送、不記錄）
 pub const OTHER_MODEL_LABEL: &str = "其他模型";
 
 fn starts_delimited(v: &str, base: &str) -> bool {

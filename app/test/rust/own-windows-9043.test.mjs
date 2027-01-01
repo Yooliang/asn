@@ -59,6 +59,7 @@ const ALL_ROWS = {
   'launch/term/setup.rs': 1,
   'launch/term/status.rs': 7,
   'launch/term/store_ops.rs': 3,
+  'launch/term/talk_moved.rs': 2,
   'launch/term_ident.rs': 16,
   'launch/term_reclaim.rs': 5,
   'launch/term_state.rs': 3,
@@ -87,7 +88,7 @@ test('共用入口真的篩過', () => {
   assert.match(body('mailroom/self_windows.rs', 'pub fn live('), /own_windows::is_own\(/)
   assert.match(body('launch/console.rs', 'pub(crate) fn stranded_partners('), /own_windows::is_own\(/)
   assert.match(body('launch/term/facade.rs', 'pub fn set_global('), /own_windows::install\([\s\S]*is_own_window\(/)
-  assert.match(sources['launch/term/watch.rs'], /set_login\(owner::login_node\(\)\);\s*if crate::bridge::own_windows::wanted\(\) \{\s*svc\.keep_only_own\(/)
+  assert.match(sources['launch/term/watch.rs'], /set_login_with\(owner::login_node\(\)\);\s*if crate::bridge::own_windows::wanted\(\) \{\s*svc\.keep_only_own\(/)
 })
 
 test('故意繞過共用入口的寫法都抓得到', () => {

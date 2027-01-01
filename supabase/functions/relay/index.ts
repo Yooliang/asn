@@ -24,9 +24,10 @@ import { handleDeviceRename } from "../_shared/device_rename.ts";
 import { withListQuota } from "../_shared/list_quota.ts";
 import { clientIp } from "../_shared/client_ip.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
-import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
+import { findSentByClientId, parseClientId, placeOf, sendWithClientId } from "../_shared/send_client_id.ts";
 import { withMailTips, withRoomTips } from "../_shared/mail_tips.ts";
 import { recipientQuota, withRecipientQuota } from "../_shared/recipient_quota.ts";
+import { countOldSend } from "../_shared/old_send_count.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
 import { normalizeRosterAgents, planRosterGroupSync, rosterDropped } from "../_shared/roster.ts";
 import { askRosterRing, reportPresenceReady, ringRosterOf } from "../_shared/roster_bell.ts";
@@ -59,11 +60,13 @@ import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
 import { noteReply, parsePartnerNote } from "../_shared/partner_note.ts";
 import { parsePartnerStatus, parseStatusNudge } from "../_shared/partner_status.ts";
 import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_shared/launch.ts";
+import { DOING_ACTIONS, handleDoingAction } from "../_shared/partner_doing.ts";
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
 import { ACCT_ACTIONS, handleAcctAction, requireSignedFlag } from "../_shared/account_switch.ts";
 import { handleQuotaRead, handleQuotaShare, QUOTA_READ_ACTION, QUOTA_SHARE_ACTIONS } from "../_shared/quota_read.ts";
 import { handleTermReqAction, TERM_REQ_ACTIONS, TERM_REQ_SIGNED_ACTIONS } from "../_shared/term_request.ts";
 import { handlePermReqAction, PERM_REQ_ACTIONS, PERM_REQ_SIGNED_ACTIONS } from "../_shared/perm_request.ts";
+import { handleScreenReadAction, SCREEN_READ_ACTIONS } from "../_shared/screen_read.ts";
 import { FP_SHOW_ACTIONS, FP_SHOW_SIGNED_ACTIONS, handleFpShowAction } from "../_shared/fp_show.ts";
 import { handleReport, handleReportGet } from "../_shared/report.ts";
 import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNABLE_ACTIONS, handleDevicePairAction } from "../_shared/device_pair.ts";
@@ -505,6 +508,11 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const r = noteReply(data);
     return json(r.status, r.body);
   }
+  if (action && DOING_ACTIONS.has(action)) {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const r = await handleDoingAction({ rpc, link: linkDeps }, me.id, action, await req.json().catch(() => null));
+    return json(r.status, r.body);
+  }
   if (action === "status_nudge" && req.method === "POST") {
     const p = parseStatusNudge(await req.json().catch(() => null));
     if (!p) return json(400, { error: "bad_request" });
@@ -655,6 +663,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   if (action === "bridge_notice" && req.method === "POST") {
     const r = await handleBridgeNotice({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me.id, await req.json().catch(() => null));
     if (r.body.notify === "sent") pushNotice(me.id);
+    if (r.ownerMail) signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "owner_mail", me.id, r.ownerMail));
     return json(r.status, r.body);
   }
   if (action === "chat_note" && req.method === "POST") {
@@ -1005,10 +1014,11 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const cid = parseClientId(b.client_id);
     if (!cid.ok) return json(400, { error: "bad_client_id" });
     const replay = async () => {
-      const dup = cid.id ? await findSentByClientId(rpc, me.id, cid.id) : null;
-      if (!dup) return null;
+      const found = cid.id ? await findSentByClientId(rpc, me.id, cid.id) : null;
+      if (!found) return null;
+      const dup = found.id;
       console.info("send duplicate ignored", dup);
-      return sendReply(dup, await reconcileAttachments({ rpc }, me.id, parseAttachmentIds(b.attachment_ids) ?? [], dup));
+      return sendReply(dup, await reconcileAttachments({ rpc }, me.id, parseAttachmentIds(b.attachment_ids) ?? [], dup), found.place);
     };
     const seen = await replay();
     if (seen) return json(seen.status, seen.body);
@@ -1037,7 +1047,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (sent?.error) return json(400, { error: sent.error });
     if (sent?.duplicate === true) {
       console.info("send duplicate ignored", sent.id);
-      const r = sendReply(sent.id, await reconcileAttachments({ rpc }, me.id, att.ids, sent.id));
+      const r = sendReply(sent.id, await reconcileAttachments({ rpc }, me.id, att.ids, sent.id), placeOf(sent));
       return json(r.status, r.body);
     }
     const missing = await reconcileAttachments({ rpc }, me.id, att.ids, sent.id);
@@ -1045,7 +1055,8 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     for (const t of bellTopicsOf({ bell_topics: sent.sync_topics })) await ring(t, SYNC_BELL);
     if (typeof (sent as { fanout?: unknown }).fanout === "number") signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "owner_mail", me.id, sent.id));
     await touchActive(rpc, me.id, str(b.from_agent));
-    const done = sendReply(sent.id, missing);
+    signal.background(countOldSend(rpc, me.id, sent.id));
+    const done = sendReply(sent.id, missing, placeOf(sent));
     return json(done.status, withRecipientQuota(done.body, await recipientQuota(rpc, me.id, sent.id)));
   }
   if (action && LAUNCH_ACTIONS.has(action)) {
@@ -1138,6 +1149,11 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
     const signedFp = FP_SHOW_SIGNED_ACTIONS.has(action) ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
     const r = await handleFpShowAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, params, signedFp);
+    return json(r.status, r.body);
+  }
+  if (action && SCREEN_READ_ACTIONS.has(action)) {
+    const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
+    const r = await handleScreenReadAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, raw);
     return json(r.status, r.body);
   }
   if (action && DEVICE_PAIR_ACTIONS.has(action)) {

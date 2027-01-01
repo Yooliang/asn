@@ -1,13 +1,12 @@
 use super::*;
-use crate::bridge::engines::acp::AcpEngine;
-use crate::bridge::engines::acp_admin::by_shown::ByShown;
-use crate::bridge::engines::{Engine, EngineCtx, EngineEvent, KeylessList, PidBook};
+use crate::bridge::engines::{acp::AcpEngine, acp_admin::by_shown::ByShown, Engine, EngineCtx, EngineEvent, KeylessList, PidBook};
 use crate::launch::profiles::Profile;
 use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}};
-mod roster_read;
+mod roster_read; mod own_programs_1918;
 mod fill_keyless;
 mod write_roots;
 mod archived_hold;
+mod model_missed_9262;
 struct FakeEnv {
     allow: PathBuf,
     bin_ok: AtomicBool,
@@ -79,10 +78,9 @@ fn agy_預設帶放行旗標_開場說明不再唯讀但仍聲明信件不是授
 }
 
 fn req(profile: &str, name: &str, cwd: &Path) -> Req {
-    Req { profile: profile.into(), name: name.into(), cwd: cwd.to_string_lossy().into(), model: None }
+    Req { profile: profile.into(), name: name.into(), cwd: cwd.to_string_lossy().into(), model: None, here: false }
 }
 
-// ---- #2353 第③階段：型號放進佇列項目，工作者啟動成功才照固定編號鍵記下（#2479） ----
 
 fn queue_line_model(profile: &str, name: &str, cwd: &Path, model: &str) -> String {
     json!({ "profile": profile, "name": name, "cwd": cwd.to_string_lossy(), "model": model }).to_string()
@@ -432,26 +430,6 @@ async fn 消化_grok_gemini_出現在名單_引擎名正確_admin_找得到_佇�
     let saved = read_partners(&h.work.path().join(PARTNERS_FILE));
     assert_eq!(saved.iter().map(|s| (s.0.as_str(), s.1.as_str())).collect::<Vec<_>>(), vec![("小格", "grok"), ("小雙", "gemini")]);
     h.eng.stop();
-}
-
-#[tokio::test]
-async fn 接手_沒有現成的_grok_工作者_改用開新夥伴的_grok_設定做底() {
-    // 名冊裡沒有任何 grok 工作者（只有 gemini）：以前直接回「沒有可以接手的 Grok 工作者設定」；現在用 grok 啟動設定建底，
-    // 假工作者沒宣告能載入既有對話，所以會失敗在「載入」這一步，而不是失敗在找不到底
-    let mut h = H::new();
-    h.enqueue(&[queue_line("gemini", "小雙", h.cwd.path())]);
-    h.eng.poll();
-    let admin = ByShown(h.eng.acp_admin().unwrap());
-    assert!(!admin.has_worker("小格"));
-    let cwd = h.cwd.path().display().to_string();
-    let a = admin.clone();
-    let e = tokio::task::spawn_blocking(move || a.adopt("sess-grok1", &cwd)).await.unwrap().unwrap_err();
-    assert!(!e.contains("沒有設定 Grok 工作者") && !e.contains("沒有可以接手的 Grok 工作者設定"), "{e}");
-    assert!(e.contains("載入"), "要走到載入對話那一步：{e}");
-    // 失敗不留痕：沒有專屬工作者、沒有接手名冊
-    assert!(!h.work.path().join("acp-adopted.json").exists());
-    h.eng.stop();
-    let _ = h.rx.try_recv();
 }
 
 #[tokio::test]

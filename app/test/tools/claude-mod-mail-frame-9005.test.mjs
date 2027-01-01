@@ -21,8 +21,8 @@ test('#9005 外掛讀新格式和共用樣本一致；讀不成的不當來信',
       assert.equal(got, undefined, name)
       continue
     }
-    const { room, trust, address, id, reply, sender, body } = want
-    assert.deepEqual(got, { room, trust, address, id, reply, sender, body }, name)
+    const { room, trust, address, id, reply, sender, body, pair_room: pairRoom = '', pair_seq: pairSeq = 0 } = want
+    assert.deepEqual(got, { room, trust, address, pairRoom, pairSeq, id, reply, sender, body }, name)
     const head = parseRelayHead(text)
     if (room) assert.equal(head, undefined, `${name}：群組的不當個人信追`)
     else assert.deepEqual(head, { trust, from: address, id, reply, sender, body }, name)
@@ -35,6 +35,14 @@ test('#9005 新格式的信記得住要回誰；不用回的、群組的不記',
   assert.deepEqual(trackFromText(caseOf('行尾是 CRLF'), 't1'), { turnId: 't1', from: 'W/my partner', id: ID })
   for (const name of ['夥伴的信', '舊後台沒說', '群組來信', '信任等級不是']) assert.equal(trackFromText(caseOf(name), 't1'), undefined, name)
   assert.equal(ownerMailFromText(caseOf('夥伴的信')), undefined)
+})
+
+test('#9408 多了房間編號和序號，照樣當個人信追，回的還是信上的回信位址', () => {
+  const letter = caseOf('在一對一房間寄的信，本人寫的')
+  assert.deepEqual([readFrame(letter).pairRoom, readFrame(letter).pairSeq], ['dm-0a1b2c3d4e5f60718293', 8])
+  assert.deepEqual(trackFromText(letter, 't1'), { turnId: 't1', from: OWNER, id: ID })
+  assert.equal(carriesFrame(letter), true)
+  assert.equal(readFrame(letter.replace('房間序號：8', '房間序號：#x')).pairSeq, 0)
 })
 
 test('#9005 收發室代送的新格式認得出來；別人代送的照舊不拆', () => {

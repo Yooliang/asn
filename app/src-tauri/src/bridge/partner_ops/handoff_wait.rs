@@ -43,18 +43,13 @@ pub(crate) fn notice_due(elapsed_ms: u64, last: Option<u64>) -> bool {
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum HandoffWait {
-    /// 交接檔出現而且大小穩定
     Written,
-    /// 等到上限還沒寫完：不關舊視窗
     TimedOut,
-    /// 等的時候舊視窗被關了（本人自己關掉）
     WindowGone,
-    /// 等的時候前任又被壓縮了，而且交接檔還沒寫出來：這一輪作罷。不算失敗、不關舊視窗（只有本機發起的交接會有，見 `Op::abandon`）
     Abandoned,
+    GaveUp(String),
 }
 
-/// 作罷時回報的結果（給人看的）：前任寫交接時又被壓縮了，再交接只會掉更多細節，所以這一次先不交接。
-/// 自動交接說下一輪會再叫；本人按的「交接」不一定有開自動交接，改說可以再按一次
 pub(crate) fn abandon_text(auto: bool) -> &'static str {
     if auto {
         "它在寫交接時又被壓縮了，這一次先不交接，舊視窗還在。之後用量再到 80% 時，會再叫它交接一次。"
@@ -161,8 +156,7 @@ impl PartnerOps {
         agents_from_query(&v)
     }
 
-    /// 等太久：通知擁有者（後台 waiting_notice，kind=handoff_wait）。送不進去、舊後台不認得都只寫 log，換班照常等
-    fn notify_owner_waiting(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) {
+    pub(super) fn notify_owner_waiting(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) {
         let label = clean(&shown.to_string(), PARTNER_NAME_MAX);
         match self.env.handoff_wait_notice(shown, agents, minutes) {
             Ok(note) => self.log.line(&format!(
@@ -176,13 +170,9 @@ impl PartnerOps {
         }
     }
 
-    /// 等前任把交接寫完（檔案出現且大小連續兩次相同）。不會因為前任還在忙就放棄；等到 `handoff_wait_ms` 才回 TimedOut。
-    /// 唯一提早收手的情形是本機發起的交接（`op.abandon` 有值）：前任在等待中又被壓縮、交接檔還沒出現，回 Abandoned（沒有自訂的時間或次數上限，只看壓縮次數有沒有增加）。
-    /// 等待中回報畫面階段：還有子代理就 `agents:N`、讀不到件數就 `agents`
-    pub(crate) fn wait_for_handoff(&self, op: &Op, t: &switch::Target, path: &Path) -> HandoffWait {
+    pub(crate) fn wait_for_handoff(&self, op: &Op, t: &switch::Target, path: &Path, gave_up: &dyn Fn() -> Option<String>) -> HandoffWait {
         let (total, poll) = (self.env.handoff_wait_ms(), self.env.handoff_poll_ms());
         let os = self.env.os();
-        // 時間一律問 env（測試換成假時鐘，不真的睡）
         let t0 = self.env.mono_ms();
         let mut last_len: Option<u64> = None;
         let mut sent: Option<String> = None;
@@ -205,6 +195,9 @@ impl PartnerOps {
             // 檔案已經出現的（可能剛寫完、下一次輪詢就看得出穩不穩）不作罷，照常等它寫穩，免得丟掉寫好的交接
             if last_len.is_none() && op.abandon.as_ref().is_some_and(|f| f.load(Ordering::SeqCst)) {
                 return HandoffWait::Abandoned;
+            }
+            if let Some(why) = gave_up().filter(|_| last_len.is_none()) {
+                return HandoffWait::GaveUp(why);
             }
             let now = self.running_agents(t);
             zero_reads = if now == Some(0) { zero_reads + 1 } else { 0 };

@@ -92,6 +92,7 @@ pub struct Evidence {
     pub via_env: Option<Caller>,
     pub env_socket: String,
     pub pi_stale: Option<u32>,
+    pub term_refused: Option<&'static str>,
 }
 
 pub fn read_session(dirs: &crate::claude_dirs::Dirs, pid: u32) -> Option<Value> {
@@ -174,6 +175,21 @@ pub fn inspect(env: &Env) -> Evidence {
                 ev.pi_stale = Some(pid);
                 break;
             }
+            if let Some(found) = super::term_caller::term_caller(env, table, pid) {
+                let note = match found {
+                    Ok(c) => {
+                        let note = crate::i18n::text("zh-Hant", "cli.term_window_label", &[("name", &c.name)]);
+                        ev.via_chain = Some(c);
+                        note
+                    }
+                    Err(why) => {
+                        ev.term_refused = Some(why);
+                        crate::i18n::text("zh-Hant", "cli.term_window_label_refused", &[("why", why)])
+                    }
+                };
+                ev.chain.push(ChainItem { pid, name: proc_name(pid), session: Some(note) });
+                break;
+            }
             if let Some(c) = acp_caller(env, pid) {
                 ev.chain.push(ChainItem { pid, name: proc_name(pid), session: Some(format!("{}（背景工作者）", c.name)) });
                 ev.via_chain = Some(c);
@@ -202,7 +218,7 @@ pub fn inspect(env: &Env) -> Evidence {
             hops += 1;
         }
     }
-    if !ev.env_socket.is_empty() && ev.pi_stale.is_none() {
+    if !ev.env_socket.is_empty() && ev.pi_stale.is_none() && ev.term_refused.is_none() {
         ev.via_env = socket_session(env).map(|(pid, s)| claude_caller(env, pid, &s));
     }
     ev
@@ -214,6 +230,10 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
         elog!("caller: pi window pid {pid} has a registration in {} but it is stale or unreadable", env.pi_windows.display());
         return Err(Fail::new(2, crate::i18n::text("zh-Hant", "cli.pi_window_stale", &[])));
     }
+    if let Some(why) = ev.term_refused {
+        elog!("caller: terminal window refused: {why}");
+        return Err(Fail::new(2, crate::i18n::text("zh-Hant", "cli.term_window_refused", &[("what", what), ("why", why)])));
+    }
     if let Some(hit) = ev.via_chain.clone().or(ev.via_env.clone()) {
         if hit.is_background && what == "收信" {
             return Err(Fail::new(2, "拒絕：背景夥伴的信由收發室直接轉交，不能用 asn-cli recv 收信（避免與橋搶信）"));
@@ -224,17 +244,24 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
         }
         return Ok(hit);
     }
-    if env.unattended && matches!(what, "寄信" | "回報狀態" | "查群組" | "請主人確認" | "扣受邀者的卡" | "請對方送出執行卡") {
+    if env.unattended && matches!(what, "寄信" | "回報狀態" | "查群組" | "讀帳本" | "請主人確認" | "扣受邀者的卡" | "請對方送出執行卡") {
         let name = match env.inbox_name.clone() {
             Some(n) => n,
             None => identity(env, false)?.node,
         };
-        let partner_id = crate::inbox_mode::own_partner(&crate::inbox_mode::inbox_dir(&env.person_home("inbox")));
-        return Ok(Caller { pid: env.self_pid, name, partner_id, is_background: false });
+        let dir = crate::inbox_mode::inbox_dir(&env.person_home("inbox"));
+        let partner_id = crate::inbox_mode::own_partner(&dir);
+        return Ok(Caller { pid: env.self_pid, name: crate::inbox_mode::ops::name_here(&dir, &name), partner_id, is_background: false });
     }
     let why = ev.table_error.map(|e| format!("；讀行程表失敗：{e}")).unwrap_or_default();
     let look = env.prefix("send").unwrap_or_else(|| "asn send".into());
     Err(Fail::new(2, format!("拒絕：找不到呼叫者所屬的 Claude 視窗（只有在 Claude 視窗裡執行才能{what}）{why}\n除錯：用 {look} --whoami 看父行程鏈與 session 對照")))
+}
+
+pub(super) fn unattended_prefix(env: &Env) -> &'static str {
+    let ev = inspect(env);
+    let window = ev.via_chain.is_some() || ev.via_env.is_some() || ev.pi_stale.is_some() || ev.term_refused.is_some();
+    if !window && env.unattended_by(Some("1"), cfg!(windows)) { "ASN_CLI_UNATTENDED=1 " } else { "" }
 }
 
 pub struct Ident {
@@ -370,7 +397,6 @@ pub fn whoami(env: &Env, io: &mut super::Io) {
         Some(c) => format!("pid={} name={}", c.pid, if c.name.is_empty() { "(無名)" } else { &c.name }),
         None => "無".into(),
     };
-    // 判定行的格式是代貼端解析的契約（release/post_pending_rules.mjs），夥伴代號另起一行，不接在判定行後面
     let id_line = |c: &Option<Caller>| c.as_ref().and_then(|c| c.partner_id.as_ref()).map(|id| format!("  （夥伴代號：{id}）"));
     io.outln(&format!("判定（行程鏈）：{}", show(&ev.via_chain)));
     if let Some(l) = id_line(&ev.via_chain) {
@@ -394,4 +420,11 @@ pub fn whoami(env: &Env, io: &mut super::Io) {
         Ok(i) => io.outln(&format!("機器節點判定：{}", i.node)),
         Err(e) => io.outln(&format!("機器節點判定失敗：{}", e.msg)),
     }
+}
+
+pub fn whoami_json(env: &Env, io: &mut super::Io, sender: &dyn Fn() -> R<Caller>) -> R<()> {
+    let me = sender()?;
+    let node = identity(env, false)?.node;
+    io.outln(&serde_json::json!({ "node": node, "window": me.name, "key": format!("{node}~{}", me.name), "partner_id": me.partner_id }).to_string());
+    Ok(())
 }

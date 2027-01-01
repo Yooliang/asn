@@ -1,4 +1,6 @@
+use super::codex_manage::CODEX_ENGINE;
 use super::*;
+use crate::bridge::engines::codex_ops;
 use crate::bridge::known::Known;
 use crate::launch::auto_resume::PERM_UNREAD;
 use crate::launch::logout_list::Row;
@@ -6,11 +8,13 @@ use crate::launch::logout_list::Row;
 const AT_ONCE: usize = 8;
 const ROUNDS: usize = 3;
 const TERMINAL_ENGINE: &str = "terminal";
+const BUSY_OR_NOT: Option<&str> = Some("idle");
 
 #[derive(Clone)]
 enum Kind {
     Claude(u32),
     Pi(Box<roster::Window>),
+    Codex(u32),
     Worker,
     Pane(String),
     Other(String),
@@ -28,7 +32,7 @@ pub(crate) struct OpenPartner {
 impl OpenPartner {
     fn pid(&self) -> Option<u32> {
         match &self.kind {
-            Kind::Claude(pid) => Some(*pid),
+            Kind::Claude(pid) | Kind::Codex(pid) => Some(*pid),
             Kind::Pi(w) => Some(w.pid),
             Kind::Worker | Kind::Pane(_) | Kind::Other(_) => None,
         }
@@ -103,6 +107,62 @@ impl PartnerOps {
         windows.into_iter().map(one).collect()
     }
 
+    fn codex_windows(&self) -> Vec<(Partner, String, u32)> {
+        let directory = self.directory.lock().unwrap().clone().filter(|_| self.env.codex_manage());
+        let Some(directory) = directory else { return Vec::new() };
+        let desk = self.env.codex_desk();
+        let talk = |p: Partner| {
+            let session = directory.session_of(&p.id)?.to_string();
+            let since = Some(&session).filter(|s| roster::valid_sid(s)).and_then(|s| desk.opened_ms(s))?;
+            Some((since, p, session))
+        };
+        let mut talks: Vec<_> = directory.list().into_iter().filter(|p| p.engine.0 == CODEX_ENGINE).filter_map(talk).collect();
+        talks.sort_by_key(|(since, ..)| std::cmp::Reverse(*since));
+        let listed = std::cell::OnceCell::new();
+        let all_open = || listed.get_or_init(|| desk.open_talks()).clone();
+        let mut out: Vec<(Partner, String, u32)> = Vec::new();
+        for (_, p, session) in talks {
+            let Ok(found) = self.codex_target_among(&p.id, &session, &all_open) else { continue };
+            if crate::bridge::own_windows::is_own(found.pid, Some(&session)) && !out.iter().any(|(.., pid)| *pid == found.pid) {
+                out.push((p, session, found.pid));
+            }
+        }
+        out
+    }
+
+    fn open_codex(&self, known: &Known, table: &[Proc]) -> Vec<OpenPartner> {
+        let facts = known.entries();
+        let one = |(p, session, pid): (Partner, String, u32)| {
+            let by_asn = switch::opened_by_asn(self.env.os(), table, pid);
+            let look = if by_asn { self.env.codex_desk().look(&session) } else { Err(String::new()) };
+            let (busy, cwd) = match look {
+                Ok(look) => {
+                    let look = look?;
+                    (!switch::is_idle(Some(look.status)), look.cwd)
+                }
+                Err(_) => (true, facts.iter().find(|e| e.facts.session == session).map(|e| e.facts.cwd.clone()).unwrap_or_default()),
+            };
+            let shown = p.display.to_string();
+            let guarded = (self.protect)(&shown, pid);
+            let row = Row { name: shown, id: Some(p.id), engine: CODEX_ENGINE.into(), session, cwd, ..Row::default() };
+            Some(OpenPartner { row, by_asn, busy, guarded, kind: Kind::Codex(pid) })
+        };
+        std::thread::scope(|s| {
+            let one = &one;
+            let running: Vec<_> = self.codex_windows().into_iter().map(|w| s.spawn(move || one(w))).collect();
+            running.into_iter().filter_map(|t| t.join().ok().flatten()).collect()
+        })
+    }
+
+    fn end_codex(&self, row: &Row) -> Result<(), String> {
+        let id = row.id.as_ref().ok_or("no partner id")?;
+        codex_ops::close(self.env.os(), &self.env.timing(), &|| self.codex_target(id, &row.session), BUSY_OR_NOT)?;
+        if !self.codex_let_go(&row.session) {
+            self.log.line(&format!("logout: codex talk {} still held by the background service", row.session));
+        }
+        Ok(())
+    }
+
     fn open_workers(&self) -> Vec<OpenPartner> {
         let (Some(acp), Some(directory)) = (self.acp_admin(), self.directory.lock().unwrap().clone()) else { return Vec::new() };
         let live = |p: &Partner| directory.worker_ids(&p.id, &p.engine).iter().filter_map(|w| WorkerKey::new(w)).find(|k| acp.has_worker(k));
@@ -134,6 +194,7 @@ impl PartnerOps {
         let table = self.env.os().processes();
         let mut all = self.open_claude(known, &table)?;
         all.extend(self.open_pi(&table));
+        all.extend(self.open_codex(known, &table));
         all.extend(self.open_panes(&all));
         all.extend(self.open_workers());
         all.retain(|p| !p.guarded);
@@ -146,6 +207,7 @@ impl PartnerOps {
             Kind::Worker => Ok(()),
             Kind::Pane(id) => self.env.stop_pane(id).or_else(|why| if self.env.partner_panes().iter().any(|p| p.id == *id) { Err(why) } else { Ok(()) }),
             Kind::Other(id) => self.env.stop_other_pane(id).or_else(|why| if self.env.other_panes().iter().any(|p| p.id == *id) { Err(why) } else { Ok(()) }),
+            Kind::Codex(_) => self.end_codex(&p.row),
             Kind::Pi(w) => done(self.end_pi(w, &|| {})),
             Kind::Claude(pid) => done(self.close_here(&switch::resolve(self.env.os(), &self.dirs.sessions, *pid, None)?)),
         }

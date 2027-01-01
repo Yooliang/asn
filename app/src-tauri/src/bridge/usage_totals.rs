@@ -6,8 +6,12 @@ use std::sync::Mutex;
 use crate::key_tables::SessionIdTable;
 
 pub mod acp;
+#[path = "../vendors/gemini/agy_usage.rs"]
 pub mod agy;
-pub mod codex; mod codex_subs;
+#[path = "../vendors/codex/codex_usage.rs"]
+pub mod codex;
+#[path = "../vendors/codex/codex_usage_subs.rs"]
+mod codex_subs;
 pub mod pi;
 mod custom;
 pub use custom::{custom_of, publish_custom, rows_with_custom};
@@ -298,8 +302,14 @@ fn update(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, fresh: bool, now
     Ok(v)
 }
 
+#[cfg(test)]
 pub fn rekey(dir: &Path, from: &PartnerId, to: &PartnerId) -> Result<bool, String> {
+    rekey_to(dir, from, || to.clone())
+}
+
+pub fn rekey_to(dir: &Path, from: &PartnerId, to: impl FnOnce() -> PartnerId) -> Result<bool, String> {
     let _w = lock(&BOOK_LOCK);
+    let to = &to();
     agy::rekey(from, to);
     let mut book = load(dir)?;
     if !book.windows.iter().any(|w| w.partner_id == *from) {
@@ -325,12 +335,8 @@ pub fn rekey(dir: &Path, from: &PartnerId, to: &PartnerId) -> Result<bool, Strin
     Ok(true)
 }
 
-pub fn rekey_later(dir: PathBuf, from: PartnerId, to: PartnerId, log: std::sync::Arc<crate::bridge::core::BridgeLog>) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
-        if let Err(e) = rekey(&dir, &from, &to) {
-            log.line(&format!("usage totals not moved from {from} to {to}: {e}"));
-        }
-    })
+pub fn rekey_later(dir: PathBuf, from: PartnerId, to: impl FnOnce() -> PartnerId + Send + 'static, done: impl FnOnce(Result<bool, String>) + Send + 'static) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || done(rekey_to(&dir, &from, to)))
 }
 
 #[cfg(test)]
@@ -570,10 +576,12 @@ pub fn published_rows(dir: &Path, now_ms: u64) -> Vec<WindowRow> {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+#[path = "../vendors/codex/codex_usage_tests.rs"]
 mod codex_tests;
 #[cfg(test)]
 mod pi_tests;
 #[cfg(test)]
 mod acp_tests;
 #[cfg(test)]
+#[path = "../vendors/gemini/agy_usage_tests.rs"]
 mod agy_tests;

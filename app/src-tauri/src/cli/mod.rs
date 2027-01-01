@@ -29,11 +29,16 @@ mod card_request;
 mod confirm;
 mod grant_ask;
 mod owner;
+mod report_cmd;
 mod room;
+pub(crate) use room::taipei_minute;
+mod pair_rooms;
 mod secret;
 mod send;
+mod send_pair;
 mod site_cmd;
 mod status_cmd;
+mod term_caller;
 mod text_in;
 mod unsure;
 mod upload;
@@ -87,22 +92,22 @@ impl Io<'_> {
     }
 }
 
-pub const SUBCOMMANDS: [&str; 20] = ["replied", "send", "status", "note", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate", codex_mail::SUBCOMMAND];
+pub const SUBCOMMANDS: [&str; 21] = ["report", "replied", "send", "status", "note", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate", codex_mail::SUBCOMMAND];
 
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
 }
 
 const TOP_USAGE: &str = "用法：
-  asn send   --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>] [--file <路徑> ...]
+  asn send   --room <一對一房間編號 dm-…> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件編號|房間序號>] [--file <路徑> ...]   （信上沒有房間編號時才用舊寫法 --to <節點/視窗名>）
   asn send   --room <群組id|群組名> --body \"<內文>\"
-  asn send   --whoami
+  asn send   --whoami [--json]
   asn status \"<一句話>\" | --clear   （回報自己現在在做什麼，同群組的人看得到）
   asn note set \"...\" | show | clear   (asn note --help)
-  asn who    [名字片段] [--json]   （列出所有夥伴的完整收件位址「節點/視窗名」；不確定 --to 怎麼寫先查這個）
+  asn who    [名字片段] [--json] [--open-room]   （列出所有夥伴的編號，和你跟他的一對一房間；寄信前先查這個，還沒有房間就加 --open-room 開好）
   asn quota  [關鍵字] [--json]   （各帳號的額度剩多少、何時重置、哪些夥伴在用；讀這台電腦存的那一份帳號列表）
   asn recv   --once | --watch | --peek [--count-only]
-  asn room   --rooms | --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
+  asn room   --rooms | --room-read <群組id|群組名|一對一房間編號> | open <夥伴編號|me>   [--last N | --since SEQ] [--json]
   asn room   confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話>\"   （危險操作前請主人確認）
   asn room   confirm-status <id> [--peek]
   asn room   card-use --room <群組id|群組名> --seq <訊息序號> --kind ask|exec   （AI 扣邀請你的人帶來的受邀者的詢問卡或執行卡）
@@ -140,6 +145,7 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
             "send" => send::main(rest, env, io).await,
             "status" => status_cmd::main(rest, env, io).await,
             "note" => note_cmd::main(rest, env, io).await,
+            "report" => report_cmd::main(rest, env, io),
             "recv" => recv::main(rest, env, io).await,
             "room" => room::main(rest, env, io).await,
             "ledger" => ledger_cmd::main(rest, env, io).await,
@@ -247,12 +253,10 @@ pub fn cmd_prefix(sub: &str) -> Option<String> {
     Some(format!("{} {sub}", command_path(&exe)))
 }
 
-/// 給設定頁「複製寄信指令」用的範例（完整路徑）
 pub fn send_example() -> Option<String> {
-    Some(format!("{} --to <節點/視窗名> --body \"內文\" --no-reply", cmd_prefix("send")?))
+    Some(crate::i18n::text("zh-Hant", "send.example", &[("cmd", &cmd_prefix("send")?)]))
 }
 
-/// 設定頁「寄信指令」：命令列的完整路徑與寄信範例；找不到執行檔回 null
 pub fn info() -> serde_json::Value {
     match (cli_exe(), send_example()) {
         (Some(p), Some(example)) => serde_json::json!({ "path": command_path(&p), "example": example }),

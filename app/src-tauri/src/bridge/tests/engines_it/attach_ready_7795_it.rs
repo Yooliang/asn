@@ -3,17 +3,17 @@ use crate::bridge::attach_ready::{AttachReady, Fetch};
 
 const CMD: &str = "/x/asn-cli attach";
 
-fn file(n: u32) -> String {
+pub(super) fn file(n: u32) -> String {
     format!("00000000-0000-0000-0000-{n:012}")
 }
 
-fn with_file(n: u32, to: &str, body: &str) -> Value {
+pub(super) fn with_file(n: u32, to: &str, body: &str) -> Value {
     let mut m = to_agent(n, to, body);
     m["attachments"] = json!([{"id": file(n), "kind": "image", "name": "貓.webp", "mime": "image/webp", "bytes": 2048, "width": 10, "height": 20, "expired": false}]);
     m
 }
 
-fn use_files(h: &EH, fetch: Fetch) -> Arc<Mutex<Vec<String>>> {
+pub(super) fn use_files(h: &EH, fetch: Fetch) -> Arc<Mutex<Vec<String>>> {
     let told: Arc<Mutex<Vec<String>>> = Default::default();
     let t2 = told.clone();
     h.set.set_files(AttachReady { cmd: CMD.into(), fetch, log: Arc::new(move |l| t2.lock().unwrap().push(l)) });

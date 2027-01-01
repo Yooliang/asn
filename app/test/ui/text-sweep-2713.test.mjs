@@ -170,8 +170,33 @@ const isTail = (file, tail) => `/${file}`.endsWith(`/${tail}`)
 const allowedIn = (allow, f, s) => Object.entries(allow).some(([tail, list]) => isTail(f, tail) && list.some(a => (a.startsWith('=') ? s === a.slice(1) : s.includes(a))))
 const sharedTails = (tails, files) => tails.filter(t => files.filter(f => isTail(f, t)).length > 1)
 
+const COPIED = '命令列印給 AI 看的話，編號要照抄進下一個指令'
+const ZH_HANT_ALLOW = Object.fromEntries([
+  'codex_mail.find',
+  'codex_mail.find_name',
+  'codex_mail.find_open',
+  'codex_mail.room',
+  'mail.send_ways',
+  'room.open_bad_peer',
+  'room.open_line',
+  'room.open_no_peer',
+  'room.open_not_yet',
+  'room.open_owner',
+  'room.open_usage',
+  'room.pair_not_mine',
+  'send.example',
+  'send.pair_bad_ref',
+  'send.pair_no_letter',
+  'send.pair_not_member',
+  'send.use_room_next',
+  'who.rooms_unread',
+].map(key => [key, COPIED]))
+const zhHant = () => readTable(readFileSync(new URL(`../../../${SOURCES['zh-Hant']}`, import.meta.url), 'utf8'), SOURCES['zh-Hant'])
+const allowedInCatalog = Object.keys(ZH_HANT_ALLOW).map(key => `=${JSON.stringify(zhHant()[key] ?? '').slice(1, -1)}`)
+
 const UI_FILES = listFiles('ui/').filter(f => /\.m?js$/.test(f) && !f.startsWith('vendor/')).map(f => `ui/${f}`)
 const UI_ALLOW_BY = [
+  { why: '字串表合出來的檔，照 ZH_HANT_ALLOW 登記的鍵放行', files: { 'i18n/catalog.mjs': allowedInCatalog } },
   { why: '只進 log，不上畫面', files: { 'partner-ops.mjs': ['設定檔沒改'] } },
   { why: '給寫程式的人看的說明或檢查，不上畫面', files: { 'rust-events.mjs': ['{joined, by_node}（', '陣列 [{id,who,window,input,partnerId}]（'], 'setting-needs.mjs': ['ITEM_NEEDS 重複登記'] } },
   { why: '編號就是要給人看的：分辨同名的程序、兩台設備核對是不是同一件授權', files: { 'task-manager.mjs': ['程序編號', '（編號 ${o.pid}）'], 'auth-words.mjs': ['=（編號 ${id}）'], 'account/relogin-drawer.mjs': ['=${t}（編號 '] } },
@@ -211,7 +236,6 @@ test('#7940_守門_app/ui 中文句子不再寫工作者或內建通道_舊版�
   assert.ok(isNoPartnerTarget('有兩位背景夥伴的設定重複了，ASN 分不清是哪一位'))
 })
 
-const ZH_HANT_ALLOW = {}
 export function zhHantInternalHits(table, allow = ZH_HANT_ALLOW) {
   return Object.entries(table).filter(([key, text]) => INTERNAL.test(text) && !(key in allow)).map(([key, text]) => `${key} ${text}`)
 }

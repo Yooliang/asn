@@ -4,13 +4,12 @@ use super::*;
 const AGY: u32 = 9600;
 const ST: u64 = 1_762_400_000_000;
 
-fn register(h: &H, name: &str) {
+pub(super) fn register(h: &H, name: &str) {
     let dir = crate::self_windows::dir_in(&h.core.cfg.ledger_home);
     crate::self_windows::write(&dir, &crate::self_windows::Entry { name: name.into(), engine: "gemini".into(), pid: AGY, started_ms: ST, at: ST }).unwrap();
 }
 
-/// AGY 這個程序還在（建立時間和登記一致）；其他 pid 照原本的假環境
-fn agy_alive(h: &mut H) {
+pub(super) fn agy_alive(h: &mut H) {
     h.core.set_created(Arc::new(|p| if p == AGY { Some(ST + 100) } else { None }));
 }
 fn agy_gone(h: &mut H) {
@@ -116,4 +115,21 @@ async fn 和既有視窗同名的登記不列_信照常送給原本的視窗() {
     let same: Vec<&Value> = r["agents"].as_array().unwrap().iter().filter(|a| a["name"] == "T-乙").collect();
     assert_eq!(same.len(), 1);
     assert!(same[0].get("kind").is_none() || same[0]["kind"] != "selfpull", "原本的視窗優先");
+}
+
+#[tokio::test]
+async fn _8809_時間往回調_放太久沒被收走的照樣十二小時退回() {
+    const H8: u64 = 8 * 3_600_000;
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    register(&h, "agy-1");
+    agy_alive(&mut h);
+    h.core.refresh_roster(T0 + H8).await;
+    h.fr.put(mail(1, json!({"to_agent": "agy-1"})));
+    h.core.pull("test", T0 + H8).await;
+    h.core.clock_back(H8, T0);
+    h.core.refresh_roster(T0 + 12 * 3_600_000 - 60_000).await;
+    h.core.pull("test", T0 + 12 * 3_600_000 - 60_000).await;
+    assert!(h.fr.acked().is_empty());
+    h.core.pull("test", T0 + 12 * 3_600_000).await;
+    assert_eq!(h.fr.acked(), vec![uid(1)]);
 }

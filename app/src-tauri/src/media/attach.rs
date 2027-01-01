@@ -275,6 +275,10 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
 
 pub const LAPSED_AFTER_UPLOAD: &str = "登入過期了，這則沒有送出。請重新登入後再按一次重送，已經傳好的檔案不用重傳";
 
+fn pair_closed(e: &str) -> bool {
+    ["room_post HTTP 403", "room_post HTTP 404", "room_post HTTP 400 bad_attachment"].iter().any(|s| e.starts_with(s))
+}
+
 fn lapsed(e: &str) -> bool {
     e.contains("HTTP 401") && !crate::relay::is_tenant_inactive(e)
 }
@@ -290,6 +294,7 @@ where
     let caption = payload.get("caption").and_then(Value::as_str).unwrap_or("");
     let text = photo_text(photo.kind, &photo.name, caption);
     let room = payload.get("room").and_then(Value::as_str).filter(|r| !r.is_empty()).map(String::from);
+    let pair = room.as_deref().is_some_and(crate::relay::valid_pair_room);
     let signed = token.map_or(false, |t| !t.is_empty());
     let mut body = if room.is_some() {
         if !signed {
@@ -302,7 +307,12 @@ where
         if let Some(n) = payload.get("reply_to") {
             rp["reply_to"] = n.clone();
         }
-        crate::relay::build_room_post_body(&rp)?
+        if pair {
+            rp["expects_reply"] = json!(true);
+            crate::relay::build_pair_body("room_post", &rp, &relay.window_name())?
+        } else {
+            crate::relay::build_room_post_body(&rp)?
+        }
     } else {
         let mut send = payload.as_object().cloned().unwrap_or_default();
         send.insert("body".into(), json!(text));
@@ -334,13 +344,17 @@ where
         relay.signed_optional("send", Some(body), token).await
     };
     if let Some(k) = &key {
-        if !sent.as_ref().is_err_and(|e| crate::relay::is_transient_api_err(e) || crate::relay::is_tenant_inactive(e) || lapsed(e)) {
+        if !sent.as_ref().is_err_and(|e| crate::relay::is_transient_api_err(e) || crate::relay::is_tenant_inactive(e) || lapsed(e) || (pair && pair_closed(e))) {
             forget_upload(k);
         }
     }
     let sent = sent.map_err(|e| if room.is_some() && lapsed(&e) { LAPSED_AFTER_UPLOAD.to_string() } else { explain(&e) })?;
     if room.is_some() {
         let mut out = room_sent(&sent, &id, &photo);
+        if pair {
+            out["id"] = json!(sent.get("id"));
+            out["duplicate"] = json!(sent.get("duplicate").and_then(Value::as_bool) == Some(true));
+        }
         if let Some(msg) = room_missing_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
             out["missing_note"] = json!(msg);
         }
@@ -549,6 +563,9 @@ mod upload_tests;
 #[path = "attach/resend_7944_tests.rs"]
 #[cfg(test)]
 mod resend_7944_tests;
+#[path = "attach/pair_file_9418_tests.rs"]
+#[cfg(test)]
+mod pair_file_9418_tests;
 #[path = "attach/token_expire_8545_tests.rs"]
 #[cfg(test)]
 mod token_expire_8545_tests;

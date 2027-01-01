@@ -1,9 +1,6 @@
-//! 內建收發室橋的啟動與主迴圈：執行中的橋、啟動錯誤、一輪一輪收信送信的迴圈。
 use super::*;
+use crate::letter_post::{post_letter, Way};
 
-// ---- 執行 --------------------------------------------------------------------------------------
-
-/// 「只有引擎」模式用的空殼：沒有收發室 worker，要交給它的信一律回失敗（核心會照轉交失敗處理）
 pub(super) struct NoWorker;
 
 impl WorkerSink for NoWorker {
@@ -21,7 +18,8 @@ pub(super) fn engine_notifier(relay: Arc<Relay>, log: Arc<BridgeLog>) -> engines
             if let Some(a) = &n.to_agent {
                 b["to_agent"] = json!(a);
             }
-            if let Err(e) = r.api("send", Some(b)).await {
+            let way = if r.pairs_on() { Way::First(n.from_agent.clone()) } else { Way::Old };
+            if let Err(e) = post_letter(&*r, way, b, &|said: &str| l.line(said)).await {
                 l.line(&format!("engine notice to {} failed: {e}", n.to_node));
                 n.lost.notify_one();
             }
@@ -172,7 +170,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         let pi_home = engines::want_pi(cfg.engines.as_deref()).then(|| cfg.home.clone());
         let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || {
             let ws = roster::read_every_session_with(&sessions, |p, _| alive2(p) && claude2(p)).map(|all| roster::without_excluded(&all, sink2.pid(), &mailbox));
-            launcher::open_titles(ws, r2.active_names(), pi_home.as_deref())
+            launcher::open_titles(ws, r2.active_names(), pi_home.as_deref(), launcher::codex_titles())
         });
         let (l, rx) = Launcher::new(relay.clone(), log.clone(), cfg.work_dir.clone(), env, names);
         core.set_launcher(l.clone());
@@ -237,8 +235,12 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         let _done = done_guard;
         run_loop(core, lines, launched_rx, ev_rx, loop_wake, loop_mail_wake, loop_room_wake, loop_shutdown).await
     }));
+    tasks.push(crate::rt::spawn(engines::acp_doing::share::run(relay.clone(), directory.clone(), log.clone())));
     if let Some(e) = &engine_set {
         tasks.push(e.spawn_refresher(cfg.engine_refresh_ms));
+    }
+    if let Some(dir) = cfg.data_dir.clone().filter(|_| cfg.acct_wake) {
+        tasks.push(crate::rt::spawn(crate::launch::screen_reading::others::serve(relay.clone(), dir, || true)));
     }
     match anon_url {
         Some(url) => {
@@ -264,6 +266,9 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
                         crate::bell::wake_perm(ring, p);
                     }
                     if acct_wake {
+                        if crate::bell::ring_actions(ring).contains(&crate::bell::BellAction::WakeScreenRead) {
+                            crate::launch::screen_reading::others::rang();
+                        }
                         crate::bell::wake_acct(ring, &crate::acct_remote::INCOMING_WAKE);
                         crate::bell::wake_acct_report(ring, &crate::claude_login::WAKE);
                     }
@@ -314,6 +319,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
     let mut pace = core.relay.link.polls.watch();
     let mut pulled = tokio::time::Instant::now();
     let mut asked = pulled;
+    let local = core.local_mail();
     let mut clock = clock_step::ClockStep::new(std::time::Instant::now(), now());
     loop {
         let (slow, unpushed_at) = (polls.is_slow(), core.unpushed_at(&polls, poll_dur, asked, pulled));
@@ -326,6 +332,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
                 core.more_coming(false);
             }
             _ = wake.notified() => { core.pull("bell", now()).await; pulled = tokio::time::Instant::now(); asked = pulled; }
+            _ = local.ring.notified() => core.hand_local_mail(now()).await,
             _ = mail_wake.notified() => core.pull_mail("bell-mail", now()).await,
             _ = room_wake.notified() => core.pull_rooms(now()).await,
             _ = polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled) => {

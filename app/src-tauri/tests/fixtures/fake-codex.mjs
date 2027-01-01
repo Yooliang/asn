@@ -63,7 +63,7 @@ function finalize(st) {
   if (dirty) save(st)
   return st
 }
-const summary = t => ({ id: t.id, name: t.name ?? null, cwd: t.cwd, path: t.path ?? null, ephemeral: !!t.ephemeral, parentThreadId: t.parentThreadId ?? null,
+const summary = t => ({ id: t.id, preview: t.preview ?? '', name: t.name ?? null, cwd: t.cwd, path: t.path ?? null, ephemeral: !!t.ephemeral, parentThreadId: t.parentThreadId ?? null,
   agentRole: t.agentRole ?? null, updatedAt: t.updatedAt ?? 0, status: { type: 'notLoaded' }, turns: [] })
 
 const argv = process.argv.slice(2)
@@ -76,6 +76,7 @@ if (argv[0] === '--version') {
   console.log(`codex-cli ${process.env.FAKE_CODEX_VERSION || '0.154.0'}`)
 } else if (argv[0] === 'queue') {
   record({ cmd: 'queue', argv })
+  if (process.env.FAKE_CODEX_QUEUE_GATE) while (!fs.existsSync(process.env.FAKE_CODEX_QUEUE_GATE)) nap(20)
   if (process.env.FAKE_CODEX_QUEUE_FAIL) { console.error(`Error: ${process.env.FAKE_CODEX_QUEUE_FAIL}`); process.exit(1) }
   locked(() => {
   const st = load()
@@ -99,7 +100,8 @@ if (argv[0] === '--version') {
   console.log(`Queued message ${uuid(n)} for thread ${t.id}.`)
   })
 } else if (argv[0] === 'app-server') {
-  const made = []   // 這個行程替 thread/start 建的鎖檔，結束時刪掉（真 codex 乾淨結束才釋放 thread-writer-lock）
+  let lost = false
+  const made = []
   const cleanup = () => { for (const f of made) try { fs.unlinkSync(f) } catch {} }
   process.on('exit', cleanup)
   const rl = readline.createInterface({ input: process.stdin })
@@ -115,7 +117,7 @@ if (argv[0] === '--version') {
     const find = id => st.threads.find(t => t.id === id)
     switch (m.method) {
       case 'initialize': return reply(m.id, { userAgent: 'fake-codex', codexHome: HOME })
-      case 'account/read': return reply(m.id, st.accountRead ?? (st.login === false ? { account: null, requiresOpenaiAuth: true } : { account: { type: 'chatgpt', planType: 'plus' }, requiresOpenaiAuth: true }))
+      case 'account/read': lost ||= st.login === 'revoked'; return reply(m.id, st.accountRead ?? (lost || st.login === false ? { account: null, requiresOpenaiAuth: true } : { account: { type: 'chatgpt', planType: 'plus' }, requiresOpenaiAuth: true }))
       case 'account/rateLimits/read': return reply(m.id, { ordinaryUsageAllowed: !st.limit, rateLimits: { primary: { usedPercent: st.limit ? 100 : 5, windowDurationMins: 300, resetsAt: 1791058114 }, secondary: { usedPercent: 1, windowDurationMins: 10080, resetsAt: 1791644914 }, rateLimitReachedType: st.limit ? 'primary' : null } })
       case 'thread/read': { const t = find(m.params.threadId); return t ? reply(m.id, { thread: summary(t) }) : error(m.id, 'no rollout found') }
       case 'thread/turns/list': {
@@ -134,6 +136,8 @@ if (argv[0] === '--version') {
       }
       case 'thread/name/set': {
         const t = find(m.params.threadId); if (!t) return error(m.id, 'unknown thread')
+        if (typeof m.params.name !== 'string' || m.params.name.trim() === '') return error(m.id, 'thread name must not be empty')
+        if (st.nameFails || (st.clearFails && m.params.name.endsWith('（舊）'))) return error(m.id, 'name refused')
         t.name = m.params.name; save(st)
         if (HOME) fs.appendFileSync(path.join(HOME, 'session_index.jsonl'), JSON.stringify({ id: t.id, thread_name: t.name, updated_at: new Date().toISOString() }) + '\n')
         return reply(m.id, {})

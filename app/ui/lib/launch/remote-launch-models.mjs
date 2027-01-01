@@ -1,18 +1,30 @@
 import { NONE_TEXT, PENDING_TEXT } from './remote-models.mjs'
-import { CLAUDE_ALIAS_MODELS, launchModelChoices } from './model-catalog.mjs'
+import { CLAUDE_ALIAS_MODELS, MODEL_CATALOG, launchModelChoices } from './model-catalog.mjs'
 import { t } from '../i18n/t.mjs'
 import { localProfileEngine } from '../partner/partner-launch-ui.mjs'
 
 const VENDORS_BEFORE_REPORT = Object.freeze(['claude', 'gemini'])
+
+const LIST_LABELS = { gemini: 'Gemini', codex: 'Codex', muse: 'Muse Code' }
+
+export const LAUNCH_MODEL_RULES = Object.freeze({
+  vendorLabel: v => LIST_LABELS[v] ?? v,
+})
 
 export const remoteModelVendors = launcher => {
   if (launcher?.launch_model !== true) return []
   return Array.isArray(launcher.launch_model_vendors) ? launcher.launch_model_vendors : VENDORS_BEFORE_REPORT
 }
 
+export function ownProgramOf(launcher, vendor) {
+  const profile = MODEL_CATALOG.find(m => m.id === vendor)?.profileId ?? vendor
+  const own = (Array.isArray(launcher?.profiles) ? launcher.profiles : []).find(p => p?.id === profile && p.mode === 'background')
+  return own ? { installed: true, login: ['in', 'out'].includes(own.login) ? own.login : 'unknown' } : { installed: false, login: 'unknown' }
+}
+
 export function remoteLaunchModelChoice(launcher, row, run) {
   const taken = remoteModelVendors(launcher).includes(row?.id)
-  const c = launchModelChoices(row?.id, run, { engine: localProfileEngine(row?.profileId, launcher), remote: !taken })
+  const c = launchModelChoices(row?.id, run, { engine: localProfileEngine(row?.profileId, launcher) })
   return !c.show || taken ? c : { show: false, kind: '', vendor: '', models: [], note: Array.isArray(launcher?.launch_model_vendors) ? t('launch.model_not_taken') : NONE_TEXT }
 }
 

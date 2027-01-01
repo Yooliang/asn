@@ -58,8 +58,7 @@ impl From<&Dirs> for Dirs {
     }
 }
 
-/// 同一件事只記一次（每次讀都會經過）
-fn log_once(line: String) {
+pub(crate) fn log_once(line: String) {
     static SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
     if SEEN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).insert(line.clone()) {
         elog!("{line}");

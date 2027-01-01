@@ -5,12 +5,15 @@ import { LineIcon, itemIcon, isDangerItem } from './line-icons.mjs'
 import { bindSwitchAsk, modelRoute, modelSwitchBlock } from '../launch/model-switch.mjs'
 import { modelSwitcherFor } from '../launch/model-switchers.mjs'
 import { AsnModelPicker } from '../launch/model-picker.mjs'
-import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
+import { SUBAGENT_POLL_MS, hasSubagents, subagentView } from '../tasks/subagents.mjs'
+import { t } from '../i18n/t.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
 import { WAKE_ENGINES, initialOpsCtx, menuItems, noWindowWhy, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
 import { archiveResultText, runArchive } from '../partner/archive.mjs'
+import { NOTE_KEY } from '../partner/partner-note.mjs'
+import { AsnPartnerNote } from '../../parts/partner-note.mjs'
 import { usePaneTell } from './chatpane/pane-bar.mjs'
 import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
@@ -98,7 +101,7 @@ function modelOpWhy(f, ctx) {
 }
 function modelSlot(f, engine, ctx) {
   if (f.pending) return slot('model', BAR_LABEL.model, '視窗還在開啟中')
-  if (ctx.phone || (ctx.api && modelRoute(f, ctx.selfNode) === 'remote')) return slot('model', BAR_LABEL.model, (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelOpWhy(f, ctx))
+  if (ctx.phone || (ctx.api && ['remote', 'codex'].includes(modelRoute(f, ctx.selfNode)))) return slot('model', BAR_LABEL.model, (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelOpWhy(f, ctx))
   if (!ctx.api) return slot('model', BAR_LABEL.model, '這個畫面不能切換模型')
   if (engine === 'acp' || engine === 'pi') return slot('model', BAR_LABEL.model, modelOpWhy(f, ctx))
   const why = (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelSwitchBlock(f, { selfNode: ctx.selfNode, engine: friendEngine(f) })
@@ -106,7 +109,7 @@ function modelSlot(f, engine, ctx) {
   return slot('model', BAR_LABEL.model, why)
 }
 function subsSlot(f, engine, ctx) {
-  const why = (f.pending ? '視窗還在開啟中' : '') || (isDisplayOnly(f) ? '只能顯示，不能查看' : '') || (engine !== 'claude' ? '只有 Claude 有子代理' : '')
+  const why = (f.pending ? '視窗還在開啟中' : '') || (isDisplayOnly(f) ? '只能顯示，不能查看' : '') || (hasSubagents(engine) ? '' : t('chat.subs_not_shown'))
     || (ctx.phone ? PHONE_WHY.subs : '') || (f.node !== ctx.selfNode ? '視窗在另一台電腦上' : '') || (f.status === 'offline' ? OFFLINE_WHY : '') || (ctx.subagents ? '' : '這個畫面不能查看')
   return slot('subs', ctx.subLabel || BAR_LABEL.subs, why)
 }
@@ -359,7 +362,7 @@ const WAKE_TIP = '叫醒這個夥伴，接回原本的對話'
 
 export const ActionBar = {
   name: 'ActionBar',
-  components: { TakeoverDialog, PartnerOpDialog, PartnerOpStrip, AsnModelPicker, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, LineIcon },
+  components: { TakeoverDialog, AsnPartnerNote, PartnerOpDialog, PartnerOpStrip, AsnModelPicker, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, LineIcon },
   props: {
     opSlot: { type: Object, default: null },
     opLine: { type: Boolean, default: false },
@@ -375,6 +378,7 @@ export const ActionBar = {
     skin: { type: String, default: '' },
     showBack: { type: Boolean, default: false },
     phone: { type: Boolean, default: false },
+    layout: { type: String, default: 'split' }, dialogHolds: { type: Object, default: null },
     term: { type: Object, default: null },
     screen: { type: Object, default: null },
     network: { type: Object, default: null },
@@ -389,6 +393,7 @@ export const ActionBar = {
     const root = ref(null)
     const opsCtx = reactive(initialOpsCtx())
     const opDlg = reactive({ open: false, item: null })
+    const noteOpen = ref(false)
     const opRun = reactive({ runs: {} })
     const opRunner = createOpRunner({ api: props.api, state: opRun, flights: pageFlights, onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false && Boolean(root.value) })
     const onOpRun = opRunner.onRun(() => props.friend)
@@ -408,9 +413,19 @@ export const ActionBar = {
     const opsAll = computed(() => (lite.value ? props.ops.map(i => ({ ...i, ok: true, reason: '' })) : props.api && !isRoom.value ? managePanelItems(props.friend, opsCtx, props.ops) : props.ops.map(i => ({ ...i, ok: true, reason: '' }))))
     const takeover = createTakeoverLook({ api: props.api, friend: () => props.friend, selfNode: () => props.selfNode, active: () => props.active })
     const takeoverDlg = reactive({ open: false, friendId: '', partnerId: '', name: '' })
+    let takeoverHeld = null
+    watch(() => takeoverDlg.open, on => { if (on) takeoverHeld = props.dialogHolds?.takeover(() => { if (takeoverDlg.busy) return false; takeoverDlg.open = false; return true }) ?? null; else { takeoverHeld?.(); takeoverHeld = null } })
+    let opHeld = null
+    watch(() => opDlg.open, on => { if (on) opHeld = props.dialogHolds?.partnerOp(() => { opDlg.open = false; return true }) ?? null; else { opHeld?.(); opHeld = null } })
+    let modelHeld = null
+    watch(() => modelPick.open, on => { if (on) modelHeld = props.dialogHolds?.modelPick(() => { if (modelPick.busy) return false; modelPick.open = false; return true }) ?? null; else { modelHeld?.(); modelHeld = null } })
+    let noteHeld = null
+    watch(noteOpen, on => { if (on) noteHeld = props.dialogHolds?.partnerNote(() => { noteOpen.value = false; return true }) ?? null; else { noteHeld?.(); noteHeld = null } })
+    onBeforeUnmount(() => { takeoverHeld?.(); opHeld?.(); modelHeld?.() })
+    onBeforeUnmount(() => noteHeld?.())
     function openTakeover() {
       if (!slot.value.window.ok) { void takeover.refresh(); return }
-      Object.assign(takeoverDlg, { open: true, friendId: props.friend.id, partnerId: props.friend.partnerId, name: name.value })
+      Object.assign(takeoverDlg, { open: true, busy: false, friendId: props.friend.id, partnerId: props.friend.partnerId, name: name.value })
     }
     function onTakenOver(r) {
       emit('op-record', { friendId: takeoverDlg.friendId, op: 'takeover', text: r.text, tone: 'ok', key: 'op', look: 'event' })
@@ -488,6 +503,7 @@ export const ActionBar = {
         else tell('archive_failed', { text: archiveResultText(props.friend, r) })
         return
       }
+      if (op === NOTE_KEY) { noteOpen.value = true; return }
       Object.assign(opDlg, { open: true, item: { key: op, ok: true, reason: '' } })
     }
     const canRestart = computed(() => Boolean(!lite.value && !isRoom.value && props.api && opsAll.value.find(i => i.key === 'p:restart')?.ok))
@@ -510,7 +526,6 @@ export const ActionBar = {
       if (!slot.value.model.ok) return
       takeMenuTurn(shutMenus)
       subs.open = false; tasks.open = false
-      if (modelRoute(props.friend, props.selfNode) === 'op') { Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
       Object.assign(modelPick, { open: true, friend: props.friend, busy: false })
     }
     const closeModelPick = () => closeUnlessBusy(modelPick)
@@ -538,11 +553,11 @@ export const ActionBar = {
     onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onMenuKey); startSubs(); void loadOps() })
     onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onMenuKey); stopSubs(); opsRetry.stop() })
     watch(() => props.active, a => { if (a) { void loadSubs(); void loadOps() } })
-    watch(() => props.friend?.id, () => { subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; opsRetry.ok(); startSubs(); void loadOps() })
+    watch(() => props.friend?.id, () => { subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; noteOpen.value = false; opsRetry.ok(); startSubs(); void loadOps() })
     watch(() => props.friend?.status, () => { void loadOps() })
     watch(showSubs, () => startSubs())
     watch(() => slot.value.tasks.ok, ok => { if (!ok) tasks.open = false })
-    return { canRestart, restartPartner, viewEntry, canHandover, startHandover, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, onModelRun, opDlg, startCall, subs, subView, toggleSubs, onModel, modelPick, closeModelPick, switcher, ACP_LABEL, TERM_BTN_TERM, CALL_TIP, MODEL_TIP, WAKE_TIP }
+    return { canRestart, restartPartner, viewEntry, canHandover, startHandover, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, onModelRun, opDlg, noteOpen, startCall, subs, subView, toggleSubs, onModel, modelPick, closeModelPick, switcher, ACP_LABEL, TERM_BTN_TERM, CALL_TIP, MODEL_TIP, WAKE_TIP }
   },
   template: `
 <div class="actionbar" ref="root" v-if="showBar" role="toolbar" aria-label="代理功能列">
@@ -585,12 +600,13 @@ export const ActionBar = {
       </ul>
     </div>
   </template>
-  <takeover-dialog v-if="takeoverDlg.open" :api="api" :partner-id="takeoverDlg.partnerId" :name="takeoverDlg.name" @close="takeoverDlg.open = false" @done="onTakenOver"></takeover-dialog>
-  <partner-op-dialog v-if="opDlg.open" :friend="friend" :op="opDlg.item.key" :item="opDlg.item" :api="api" :self-node="selfNode" @close="opDlg.open = false" @run="onOpRun" @launch-new="onLaunchNew"></partner-op-dialog>
+  <takeover-dialog v-if="takeoverDlg.open" :layout="layout" :api="api" :partner-id="takeoverDlg.partnerId" :name="takeoverDlg.name" @close="takeoverDlg.open = false" @busy="takeoverDlg.busy = $event" @done="onTakenOver"></takeover-dialog>
+  <partner-op-dialog v-if="opDlg.open" :layout="layout" :friend="friend" :op="opDlg.item.key" :item="opDlg.item" :api="api" :self-node="selfNode" @close="opDlg.open = false" @run="onOpRun" @launch-new="onLaunchNew"></partner-op-dialog>
+  <asn-partner-note v-if="noteOpen" :layout="layout" :friend="friend" :api="api" @close="noteOpen = false"></asn-partner-note>
   <teleport :to="opSlot" :disabled="!opSlot" v-if="!opLine"><partner-op-strip :runner="opRunner" :runs="opRun.runs" :only="friend && friend.id"></partner-op-strip></teleport>
   <ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="../../img/ab-group.svg" tip="邀請、加 AI、成員與設定" :items="groupAll" @pick="pickGroup"></ops-menu-button>
   <ops-menu-button v-if="(!isRoom && api) || opsAll.length" :items="opsAll" :disabled="!isRoom && !slot.manage.ok" :reason="slot.manage.reason" @pick="pickOps"></ops-menu-button>
-  <asn-model-picker v-if="modelPick.open" :friend="modelPick.friend" :switcher="switcher" @busy="modelPick.busy = $event" @close="closeModelPick" @run="onModelRun" @record="$emit('op-record', $event)"></asn-model-picker>
+  <asn-model-picker v-if="modelPick.open" :layout="layout" :friend="modelPick.friend" :switcher="switcher" @busy="modelPick.busy = $event" @close="closeModelPick" @run="onModelRun" @record="$emit('op-record', $event)"></asn-model-picker>
 </div>
 <div class="mbar" v-if="showBar" role="toolbar" aria-label="對話標頭">
   <button class="mbar-back" type="button" v-if="skin === 'line' && showBack" aria-label="返回名單" title="返回名單" @click="$emit('back')"><line-icon name="back" :size="22"></line-icon></button>

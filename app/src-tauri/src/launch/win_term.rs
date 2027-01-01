@@ -85,7 +85,7 @@ thread_local! {
     static NATIVE_WHY: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
 }
 
-fn mark_native(why: &'static str) {
+pub(super) fn mark_native(why: &'static str) {
     NATIVE_WHY.with(|c| c.set(Some(why)));
 }
 
@@ -246,8 +246,8 @@ pub(crate) fn service_for(windows: bool, use_mux: bool, blocked: bool) -> Servic
 pub(crate) fn panel_error(service: Service) -> Option<&'static str> {
     match service {
         Service::On => None,
-        Service::TurnedOff => Some("終端服務沒有在使用，agy／grok 終端面板開不了。請在設定打開終端服務，重新啟動 ASN 後再試"),
-        Service::Unavailable => Some("終端服務這次沒有在使用，agy／grok 終端面板開不了。請照設定頁的說明處理後，重新啟動 ASN 再試"),
+        Service::TurnedOff => Some("終端服務沒有在使用，這個終端開不了。請在設定打開終端服務，重新啟動 ASN 後再試"),
+        Service::Unavailable => Some("終端服務這次沒有在使用，這個終端開不了。請照設定頁的說明處理後，重新啟動 ASN 再試"),
     }
 }
 

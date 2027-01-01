@@ -17,8 +17,11 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   logout_partners: { open: 3, busy: 1, pi: 1, outside: 1, other: 1 },
   auth_account_info: signedIn ? { email: 'me@example.com', created: '2026-01-01', node_count: 1, this_node_mine: true, name: '測試者' } : null,
   auth_other_account_auto_get: true,
+  quota_widget_prefs: { pinned: false, folded: false },
+  quota_widget_view: { signed_in: signedIn, failed: false, view: { read_at: null, rows: [], all: [], briefs: [], more: '', foot: [] } },
+  quota_widget_fit: false,
   auth_web_idle_get: 240,
-  auth_account_security_get: { keep_photo_location: false, remote_launch: true, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true },
+  auth_account_security_get: { keep_photo_location: false, remote_launch: true, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true, screen_reading: true },
   auth_notice_prefs_get: NOTICE_ITEMS,
   auth_notice_prefs_set: NOTICE_ITEMS,
   store_load: { by: 'name', values: { onboard: JSON.stringify({ done: true }), chats: JSON.stringify({ friends: [], logs: {} }), me: JSON.stringify({}) }, fallback: null },
@@ -225,8 +228,7 @@ export function resetRoster(now = SMOKE_NOW, { passed = false } = {}) {
 }
 const RESET_WEEK_TEXT = resetWhen(resetRoster().accounts[0].windows[1].resets_at, SMOKE_NOW)
 export const RESET_PROBES = {
-  // 圓環（每週）＋週重置時間在上、5 小時橫條（占格寬 80%、置中）＋它的重置時間在下
-  resets: { quota: '.dv-my', fiveShare: 0.8, want: { claude: ['Claude', '72%', '每週', RESET_WEEK_TEXT, '5 小時', '40%', '約 3 小時後重置'] } },
+  resets: { quota: '.dv-my', fiveShare: 0.8, want: { claude: ['Claude', '72%', '每週', RESET_WEEK_TEXT, '5 小時', '40%', '約 3 小時 10 分後重置'] } },
   passed: { quota: '.dv-my', want: { claude: ['Claude', '72%', '每週'] }, absent: { claude: ['5 小時', '40%'] } },
 }
 export const noticeMails = (now = Date.now()) => [

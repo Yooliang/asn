@@ -1,4 +1,5 @@
 use super::pi::{inbox_dir, windows_dir, write_inbox_file};
+use super::pi_hold::where_letter;
 use super::LetterSeen;
 use crate::bridge::roster::valid_sid;
 use serde_json::{json, Value};
@@ -23,13 +24,16 @@ fn files(home: &Path, sid: &str, id: &str) -> Option<(PathBuf, PathBuf)> {
     (valid_sid(sid) && valid_sid(id)).then(|| (dir.join(format!("{id}.json")), dir.join("done").join(format!("{id}.json"))))
 }
 
-pub fn letter_seen(home: &Path, sid: &str, id: &str, open: bool, alive: impl Fn(u32, u64) -> bool) -> Option<LetterSeen> {
-    let (spool, done) = files(home, sid, id)?;
-    let seen = seen_in(&spool, &done, open, ext_of(home, sid), alive)?;
-    if seen == LetterSeen::Cut {
-        clear(&done).ok()?;
-    }
-    Some(seen)
+pub fn letter_seen(home: &Path, sid: &str, id: &str, open: impl Fn(&str) -> bool, alive: impl Fn(u32, u64) -> bool) -> Option<LetterSeen> {
+    files(home, sid, id)?;
+    where_letter(home, sid, id, |at, spool, kept| {
+        let done = files(home, at, id)?.1;
+        let seen = seen_in(&spool, &done, kept || open(at), ext_of(home, at), alive)?;
+        if seen == LetterSeen::Cut {
+            clear(&done).ok()?;
+        }
+        Some(seen)
+    })
 }
 
 fn clear(done: &Path) -> std::io::Result<()> {
@@ -101,7 +105,7 @@ mod tests {
         }
 
         fn seen(&self, open: bool, live: u32) -> LetterSeen {
-            letter_seen(self.home.path(), &self.sid, &self.id, open, |p, _| p == live).unwrap()
+            letter_seen(self.home.path(), &self.sid, &self.id, |_| open, |p, _| p == live).unwrap()
         }
 
         fn spool(&self) {

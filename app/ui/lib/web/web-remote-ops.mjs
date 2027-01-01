@@ -86,6 +86,14 @@ function partnerIdField(o) {
   throw bad('夥伴代號格式不對')
 }
 
+function needPartnerId(o) {
+  const pid = partnerIdField(o)
+  if (pid === null) throw bad('夥伴代號格式不對')
+  return pid
+}
+
+export const partnerNoteQuery = ({ partnerId } = {}) => ({ partner: needPartnerId({ partner_id: partnerId }) })
+
 function who(pid, name) {
   if (pid === null && name === null) throw bad('視窗名字不對')
   return { ...(pid ? { partner_id: pid } : {}), ...(name ? { name } : {}) }
@@ -132,9 +140,7 @@ export function partnerArchiveBody({ body }) {
 export function partnerUsageSinceBody({ body }) {
   if (!isRecord(body)) throw bad('重新起算的內容格式不對')
   const node = nodeField(body)
-  const pid = partnerIdField(body)
-  if (pid === null) throw bad('夥伴代號格式不對')
-  return { node, partner_id: pid }
+  return { node, partner_id: needPartnerId(body) }
 }
 
 export const ACCT_EMAIL_MIN = 3
@@ -154,11 +160,15 @@ export function acctEmail(raw) {
 
 export const acctListBody = ({ node, ask }) => ({ node: acctNode(node), ...(ask === true ? { ask: true } : {}) })
 
-export function acctSwitchBody({ node, email, clientId: again }) {
+const ACCT_SWITCH_VENDORS = new Set(['claude', 'grok', 'codex'])
+
+export function acctSwitchBody({ node, email, vendor, clientId: again }) {
   const n = acctNode(node)
+  const v = vendor ?? 'claude'
+  if (!ACCT_SWITCH_VENDORS.has(v)) throw bad(t('accounts.switch_vendor_bad'))
   const e = acctEmail(email)
   if (e === null) throw bad(t('accounts.email_bad'))
-  return { node: n, vendor: 'claude', email: e, ...clientId({ client_id: again }) }
+  return { node: n, vendor: v, email: e, ...clientId({ client_id: again }) }
 }
 
 export function acctStatusBody({ ids }) {

@@ -198,7 +198,7 @@
 | 連不上與逾時 | `app/src-tauri/src/util/err_code.rs` 的 `CONNECT_FAILED`、`TIMED_OUT` | 送廠商失敗時用同樣的字，前端才認得 |
 | 錄音格式 | `app/ui/lib/voice/wav.mjs` 的 `takeToWavBase64` | 16 kHz、單聲道、16 位元的 WAV |
 | 設備機密的存法 | `app/src-tauri/src/device/secret_file.rs` 的 `write_sealed`、`read_secret`、`platform_aead` | 安卓用系統金鑰庫加密，Windows 用系統的使用者加密；`platform_aead` 在其他電腦系統回「沒有」，電腦版要做時得另外處理。不放進 `mobilePrefs`、`voice.json`，也不寫進記錄 |
-| 只存不給看的金鑰欄位 | `app/src-tauri/src/quota/quota_readers/settings.rs` 的 `add_minimax`、`remove_minimax` | 電腦版已有的做法（存在 Windows 認證管理員，其他系統不支援）：可以加、可以刪，畫面只看得到「有沒有」 |
+| 只存不給看的金鑰欄位 | `app/src-tauri/src/vendors/minimax/minimax_quota.rs` 的 `add`、`remove` | 電腦版已有的做法（存在 Windows 認證管理員，其他系統不支援）：可以加、可以刪，畫面只看得到「有沒有」 |
 
 ## 七、價格
 

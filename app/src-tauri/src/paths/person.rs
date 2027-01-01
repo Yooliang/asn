@@ -1,5 +1,5 @@
 use crate::carry::{self, carry_dir, copy_synced, Copier, Job, Outcome};
-use crate::{file_lock, heartbeat, identity, private_fs};
+use crate::{file_lock, heartbeat, identity, people, private_fs};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -9,10 +9,12 @@ const LEDGER: &str = "ledger";
 const HANDOFF: &str = "handoff";
 const INBOX: &str = "inbox";
 const MOVED: [&str; 3] = [LEDGER, HANDOFF, INBOX];
+const FOLLOWS: [&str; 4] = [HANDOFF, INBOX, "agents.json", "launcher.json"];
 
 pub struct Person {
     home: PathBuf,
     node: String,
+    before: Vec<String>,
     old_handoff: PathBuf,
 }
 
@@ -65,7 +67,9 @@ fn parent(place: &Path) -> PathBuf {
 impl Person {
     pub fn of(home: &Path, node: &str) -> Person {
         let old_handoff = if cfg!(test) { home.join(HANDOFF) } else { crate::home::system_item(&identity::home_dir(), HANDOFF) };
-        Person { home: home.to_path_buf(), node: node.to_string(), old_handoff }
+        let mut before = people::same_person(home, node);
+        before.retain(|n| n != node);
+        Person { home: home.to_path_buf(), node: node.to_string(), before, old_handoff }
     }
 
     fn work(&self) -> PathBuf {
@@ -80,13 +84,19 @@ impl Person {
         owner_of(&self.home).or_else(|| node_in(&self.home.join("node"))).unwrap_or_else(|| self.node.clone())
     }
 
-    fn old_is_mine(&self) -> bool {
-        self.old_owner() == self.node
+    fn olds(&self, item: &str) -> Vec<PathBuf> {
+        let (owner, before) = (self.old_owner(), if FOLLOWS.contains(&item) { &self.before[..] } else { &[] });
+        let mut olds: Vec<PathBuf> = before.iter().map(|n| identity::work_dir(&self.home, n).join(item)).collect();
+        if owner == self.node || before.contains(&owner) {
+            olds.push(self.old(item));
+        }
+        olds.retain(|p| p.exists());
+        olds
     }
 
     pub fn place(&self, item: &str) -> PathBuf {
-        let (old, mine) = (self.old(item), self.own(item));
-        if !mine.exists() && old.exists() && self.old_is_mine() { old } else { mine }
+        let mine = self.own(item);
+        if mine.exists() { mine } else { self.olds(item).into_iter().next().unwrap_or(mine) }
     }
 
     fn own(&self, item: &str) -> PathBuf {
@@ -110,12 +120,14 @@ impl Person {
     }
 
     fn in_use(&self, now: u64) -> Option<String> {
-        let (work, me) = (self.work(), std::process::id());
-        #[cfg(desktop)]
-        if let Some(pid) = crate::bridge::lock::foreign_holder(&work, me, crate::bridge::lock::holder_alive(&work)) {
-            return Some(format!("another ASN is receiving mail (pid {pid})"));
-        }
-        crate::datadir::other_asn_alive(&work, me, now, heartbeat::stale_ms(), heartbeat::pid_alive, |_| None).map(|h| format!("a window is receiving its own mail (pid {})", h.pid))
+        let me = std::process::id();
+        std::iter::once(&self.node).chain(&self.before).map(|n| identity::work_dir(&self.home, n)).find_map(|work| {
+            #[cfg(desktop)]
+            if let Some(pid) = crate::bridge::lock::foreign_holder(&work, me, crate::bridge::lock::holder_alive(&work)) {
+                return Some(format!("another ASN is receiving mail (pid {pid})"));
+            }
+            crate::datadir::other_asn_alive(&work, me, now, heartbeat::stale_ms(), heartbeat::pid_alive, |_| None).map(|h| format!("a window is receiving its own mail (pid {})", h.pid))
+        })
     }
 
     pub fn move_in(&self, now: u64) -> Vec<String> {
@@ -129,7 +141,7 @@ impl Person {
         if let Err(e) = self.claim() {
             return vec![format!("personal files not moved: cannot note whose the old ones are: {e}")];
         }
-        if !self.old_is_mine() {
+        if MOVED.iter().all(|item| self.olds(item).is_empty()) {
             return vec![];
         }
         let ready = private_fs::create_dir_all(&self.work()).and_then(|_| file_lock::exclusive(&self.work().join("person-move.lock")));
@@ -137,11 +149,12 @@ impl Person {
             Ok(held) => held,
             Err(e) => return vec![format!("personal files not moved: the folder cannot be written: {e}")],
         };
-        MOVED.iter().filter_map(|item| self.move_one(item, busy, copier, now)).collect()
+        MOVED.iter().flat_map(|item| self.move_one(item, busy, copier, now)).collect()
     }
 
-    fn move_one(&self, item: &str, busy: &dyn Fn() -> Option<String>, copier: Copier, now: u64) -> Option<String> {
-        let (old, new) = (self.old(item), self.work().join(item));
+    fn move_one(&self, item: &str, busy: &dyn Fn() -> Option<String>, copier: Copier, now: u64) -> Vec<String> {
+        let (olds, new) = (self.olds(item), self.work().join(item));
+        let Some(old) = olds.first() else { return vec![] };
         let mut writer = None;
         let done = if item == LEDGER && old.is_dir() && !new.exists() {
             match file_lock::try_exclusive(&old.join("node.writer.lock")) {
@@ -155,19 +168,19 @@ impl Person {
         } else {
             None
         };
-        let done = done.unwrap_or_else(|| carry_dir(&Job { old: &old, new: &new, marker: MARKER, skip: &passing }, busy, copier, now / 1000));
+        let done = done.unwrap_or_else(|| carry_dir(&Job { old, new: &new, marker: MARKER, skip: &passing }, busy, copier, now / 1000));
         drop(writer);
         match done {
             Outcome::Copied { files, bytes, links } => {
                 let left = if links.is_empty() { String::new() } else { format!("; links are not copied: {}", links.join(", ")) };
-                Some(format!("{item} copied into this person's folder ({files} files, {bytes} bytes); the old one stays{left}"))
+                vec![format!("{item} copied into this person's folder ({files} files, {bytes} bytes); the old one stays{left}")]
             }
-            Outcome::Blocked(why) => Some(format!("{item} not moved, the old one stays in use until the next start: {why}")),
-            Outcome::Failed(why) => Some(format!("{item} failed to move, the old one stays in use until the next start: {why}")),
+            Outcome::Blocked(why) => vec![format!("{item} not moved, the old one stays in use until the next start: {why}")],
+            Outcome::Failed(why) => vec![format!("{item} failed to move, the old one stays in use until the next start: {why}")],
             #[cfg(desktop)]
-            Outcome::AlreadyNew if item == INBOX => self.late_mails(&old, &new, busy),
-            Outcome::AlreadyNew => self.newer_at_old(&old, &new).then(|| format!("{item}: the old folder has newer files, probably from an older version; they are not merged")),
-            Outcome::Fresh | Outcome::NothingToCopy => None,
+            Outcome::AlreadyNew if item == INBOX => olds.iter().filter_map(|old| self.late_mails(old, &new, busy)).collect(),
+            Outcome::AlreadyNew => olds.iter().filter(|old| self.newer_at_old(old, &new)).map(|_| format!("{item}: the old folder has newer files, probably from an older version; they are not merged")).collect(),
+            Outcome::Fresh | Outcome::NothingToCopy => vec![],
         }
     }
 

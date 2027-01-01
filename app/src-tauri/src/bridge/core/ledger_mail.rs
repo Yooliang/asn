@@ -1,12 +1,20 @@
 use super::*;
+use crate::bridge::clock_step::moved_back;
 use crate::ledger_desk::{ledger_mark, ledger_read, ledger_replied, seat_in};
 use crate::ledger_files::Writer;
 use crate::ledger_hand::{ledger_keep, ledger_take, BRIDGE as BY};
 use crate::ledger_pace::RENEW_MS;
+use crate::letter_post::LetterSeat;
 use crate::ledger_rooms::{book, failed, mail_of, pairs_by_room, partners_in, room_msg_of, Ask, Kind, LedgerRooms, Seat, Wire};
 
 const LOOK_AGAIN_MS: u64 = 10 * 60 * 1000;
 const GAVE_UP: &str = "交出去四次都沒有做完，不再重試";
+
+#[derive(Clone, Copy)]
+pub(super) struct Stopped {
+    pub(super) status_at: u64,
+    pub(super) since: u64,
+}
 
 #[derive(Clone)]
 pub(super) struct Slip {
@@ -18,6 +26,7 @@ pub(super) struct Slip {
     pub(super) nudged: bool,
     pub(super) rest: Option<u64>,
     pub(super) gone: Option<u64>,
+    pub(super) stopped: Option<Stopped>,
     handed: bool,
     typed: bool,
 }
@@ -31,13 +40,19 @@ pub(super) struct LedgerMail {
     places: crate::key_tables::MailIdTable<(String, String, i64)>,
     pub(super) replied: crate::key_tables::MailIdSet,
     not_found: crate::key_tables::MailIdTable<u64>,
+    pub(super) tick_at: std::time::Instant,
     more_coming: bool,
     pub(super) undone_unsaved: Option<Value>,
+    pub(super) letter_seats: crate::key_tables::MailIdTable<LetterSeat>,
 }
 
 impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
-        LedgerMail { rooms: LedgerRooms::at(home), titles: HashMap::new(), slips: HashMap::new(), cut: HashMap::new(), owed: HashMap::new(), places: HashMap::new(), replied: Default::default(), not_found: Default::default(), more_coming: false, undone_unsaved: None }
+        LedgerMail { rooms: LedgerRooms::at(home), titles: HashMap::new(), slips: HashMap::new(), cut: HashMap::new(), owed: HashMap::new(), places: HashMap::new(), replied: Default::default(), not_found: Default::default(), tick_at: std::time::Instant::now(), more_coming: false, undone_unsaved: None, letter_seats: HashMap::new() }
+    }
+
+    pub(super) fn cut_times(&mut self) -> impl Iterator<Item = &mut u64> {
+        self.cut.values_mut()
     }
 
     fn off(&mut self) {
@@ -47,6 +62,7 @@ impl LedgerMail {
         self.not_found.clear();
         self.cut.clear();
         self.owed.clear();
+        self.letter_seats.clear();
     }
 }
 
@@ -78,6 +94,7 @@ impl Core {
     }
 
     pub(super) async fn ledger_follow(&mut self, list: &Value) -> bool {
+        self.relay.pairs_on.store(list["dm_rooms"] == true, std::sync::atomic::Ordering::Relaxed);
         let was = self.ledger.rooms.on();
         let on = self.ledger.rooms.follow(list, self.now, &|l: &str| self.log.line(l)).await;
         if on && !was {
@@ -126,7 +143,7 @@ impl Core {
 
     fn slip(&mut self, id: &str, room: &str, member: &str, seq: i64) {
         self.ledger.places.insert(id.into(), (room.to_string(), member.to_string(), seq));
-        self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.to_string(), seq, taken_at: None, seen_at: self.now, nudged: false, rest: None, gone: None, handed: false, typed: false });
+        self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.to_string(), seq, taken_at: None, seen_at: self.now, nudged: false, rest: None, gone: None, stopped: None, handed: false, typed: false });
     }
 
     fn drop_stale_slips(&mut self, room: &str, member: &str, waiting: &Value) {
@@ -318,6 +335,22 @@ impl Core {
         }
     }
 
+    pub(super) fn ledger_clock_back(&mut self, by_ms: u64, now: u64) {
+        for s in self.ledger.slips.values_mut() {
+            for at in [&mut s.rest, &mut s.gone].into_iter().flatten().chain(s.stopped.as_mut().map(|t| &mut t.since)).chain([&mut s.seen_at]) {
+                *at = moved_back(*at, by_ms, now);
+            }
+            s.taken_at = s.taken_at.map(|at| if at > now { 0 } else { at });
+        }
+        for at in self.ledger.not_found.values_mut() {
+            *at = (*at).min(now);
+        }
+        self.ledger.rooms.clock_back(now);
+        for id in self.typed_slips() {
+            self.turn_clock_back(&id, by_ms, now);
+        }
+    }
+
     pub(super) fn typed_slips(&self) -> Vec<String> {
         self.ledger.slips.iter().filter(|(_, s)| s.typed).map(|(id, _)| id.to_string()).collect()
     }
@@ -436,6 +469,11 @@ impl Core {
     pub(in crate::bridge) async fn ledger_tick_for_test(&mut self, now: u64) {
         self.now = now;
         self.ledger_tick().await;
+    }
+
+    #[cfg(test)]
+    pub(in crate::bridge) fn stall_for_test(&mut self, ms: u64) {
+        self.ledger.tick_at = std::time::Instant::now().checked_sub(std::time::Duration::from_millis(ms)).unwrap();
     }
 
     pub(super) async fn ledger_replied(&mut self, ids: &[String]) {

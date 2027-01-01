@@ -1,21 +1,24 @@
+mod hand;
 mod options;
 mod roster;
+mod thinking;
 use options::{ModelOption, Reopen};
-use super::acp_approvals::{parse_mail_text, Approvals};
-use super::acp_admin::{holding, names_clash, Slot};
+use super::acp_approvals::Approvals;
+use super::acp_admin::{holding, keyed, names_clash, Slot};
 use super::acp_aside::Aside;
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
+use super::acp_effort::Thinking;
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
-use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Guard, Job, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
+use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Guard, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
 use super::rpc::RpcError;
 use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent, KeylessList};
-use crate::bridge::mail::{head_reply, wants_reply};
 use crate::bridge::roster::{usage_pct, Window};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::bridge::clock_step::steady_ms;
 use crate::heartbeat::now_ms;
 use crate::text_clip::clip_chars;
 
@@ -39,7 +42,7 @@ struct Shared {
 
 pub fn session_models(r: &Value) -> Option<(Vec<String>, Option<String>)> {
     let m = r.get("models")?;
-    let list = m.get("availableModels").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("modelId").and_then(Value::as_str)).filter(|x| super::acp_models::valid_model(x)).map(String::from).collect();
+    let list = m.get("availableModels").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("modelId").and_then(Value::as_str)).filter(|x| !x.contains('/') && crate::model_id::valid_model_id(x)).map(String::from).collect();
     Some((list, m.get("currentModelId").and_then(Value::as_str).map(String::from)))
 }
 
@@ -102,9 +105,16 @@ impl Driver for AcpDriver {
     fn current_model(&self) -> Option<String> {
         self.sh.models.lock().unwrap().1.clone()
     }
+    fn thinking(&self) -> Option<&dyn Thinking> {
+        Some(self)
+    }
     fn context_read(&self) -> ContextRead {
         let sid = self.session_id();
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map_or(ContextRead::Unheard, |c| c.context_read(&sid))
+    }
+    fn background(&self) -> Vec<super::acp_aside::Work> {
+        let client = self.sh.client.lock().unwrap().clone();
+        client.filter(|c| c.alive()).map(|c| c.background()).unwrap_or_default()
     }
     fn take_spent(&self) -> Option<Spent> {
         self.sh.client.lock().unwrap().as_ref().and_then(|c| c.take_spent())
@@ -122,7 +132,7 @@ impl Driver for AcpDriver {
         })
     }
     fn touch(&self) {
-        self.sh.last_activity.store(now_ms(), Ordering::SeqCst);
+        self.sh.last_activity.store(steady_ms(), Ordering::SeqCst);
     }
 
     fn start(&self) -> BoxFut<'_, Result<(), WorkerError>> {
@@ -170,7 +180,7 @@ impl Driver for AcpDriver {
                         ok
                     })
                 }),
-                on_activity: Arc::new(move || sh_act.last_activity.store(now_ms(), Ordering::SeqCst)),
+                on_activity: Arc::new(move || sh_act.last_activity.store(steady_ms(), Ordering::SeqCst)),
                 on_exit: Arc::new(move |_why| {
                     if !sh_exit.stopped.load(Ordering::SeqCst) {
                         let client = sh_exit.client.lock().unwrap().clone();
@@ -262,7 +272,7 @@ impl Driver for AcpDriver {
                 *d = Some(vec![]);
             }
             let sid = self.session_id();
-            let started = now_ms();
+            let started = steady_ms();
             self.touch();
             let prompt = client.prompt(&sid, &text, max_ms + 5000);
             tokio::pin!(prompt);
@@ -270,11 +280,11 @@ impl Driver for AcpDriver {
             let result = loop {
                 let last = self.sh.last_activity.load(Ordering::SeqCst);
                 let wake = (last + timeout_ms).min(started + max_ms);
-                let wait = wake.saturating_sub(now_ms()).max(1);
+                let wait = wake.saturating_sub(steady_ms()).max(1);
                 tokio::select! {
                     r = &mut prompt => break Some(r),
                     _ = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {
-                        let (n, last) = (now_ms(), self.sh.last_activity.load(Ordering::SeqCst));
+                        let (n, last) = (steady_ms(), self.sh.last_activity.load(Ordering::SeqCst));
                         if n >= started + max_ms { too_long = true; break None }
                         if n >= last + timeout_ms { break None }
                     }
@@ -369,11 +379,7 @@ impl AcpEngine {
         *self.queue_env.lock().unwrap() = env;
     }
 
-    /// 動態加一個背景工作者（開新夥伴）。同名且還在名單上（沒被關閉）＝失敗；同名但已被關閉／起不來＝換成新的，
-    /// 回被換下來那一位的固定編號鍵。
-    /// pinned＝佇列項目帶了型號（cfg.model 就是項目的）：工作者建立時以項目為準、不被記下的模型蓋掉，
-    /// 等它真的用這個型號啟動成功才把型號記下來
-    fn add_partner(&self, cfg: WorkerCfg, pinned: bool) -> Result<Option<WorkerKey>, String> {
+    fn add_partner(&self, cfg: WorkerCfg, pinned: bool, here: bool) -> Result<Option<WorkerKey>, String> {
         let store = self.store.lock().unwrap().clone().ok_or("工作者管理還沒啟動")?;
         let mut replaced = None;
         {
@@ -384,14 +390,19 @@ impl AcpEngine {
                 }
                 let old = ws.remove(i);
                 old.handle.stop();
+                if let Err(e) = super::acp_missed::clear(&self.ctx.work_dir, old.key.as_str()) {
+                    self.ctx.log(format!("acp: missed model note not cleared: {e}"));
+                }
                 replaced = Some(old.key);
             }
         }
         std::fs::create_dir_all(&cfg.cwd).map_err(|e| format!("工作資料夾建不起來（{}）：{e}", cfg.cwd.display()))?;
         let name = cfg.name.clone();
         let protocol = cfg.protocol.clone();
-        // 權限在 build_cfg 時就固定（Gemini 一律放行寫檔與執行指令），重開、換班接手、換模型都沿用同一份 cfg，不需另外重算
         let w = make_worker_with(&self.ctx, &self.approvals, &self.make_driver, Arc::new(cfg), store, pinned);
+        if pinned && here {
+            w.model_chosen_here();
+        }
         let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;
         self.workers.lock().unwrap().push(slot);
         w.start();
@@ -414,9 +425,8 @@ impl AcpEngine {
                 continue;
             }
             let name = cfg.name.clone();
-            match self.add_partner(cfg, false) {
+            match self.add_partner(cfg, false, false) {
                 Ok(Some(old)) => {
-                    // 同名但已關閉／起不來的舊的被換掉了：比照「開新夥伴」清掉名冊裡舊的那一列，免得重開後名冊與設定檔同名兩位互撞
                     if let Err(e) = pq::forget(&self.ctx.work_dir.join(pq::PARTNERS_FILE), &old) {
                         self.ctx.log(format!("acp: 補編號換掉了同名的舊夥伴「{name}」，但名冊舊列沒能清掉：{e}"));
                     }
@@ -466,10 +476,9 @@ impl AcpEngine {
                 }
             };
             let r = pq::build_cfg(&*env, &req, &self.ctx.work_dir).and_then(|mut cfg| {
-                // 開新夥伴＝新建：這裡才給固定編號鍵（#2479）。build_cfg 也用在重啟建回與接手的底，不在那裡給
                 cfg.worker_id = new_worker_id();
                 let made = (cfg.cwd.display().to_string(), cfg.worker_id.clone());
-                self.add_partner(cfg, req.model.is_some()).map(|replaced| (made, replaced))
+                self.add_partner(cfg, req.model.is_some(), req.here).map(|replaced| (made, replaced))
             });
             match r {
                 Ok(((cwd, worker_id), replaced)) => {
@@ -497,9 +506,12 @@ impl AcpEngine {
             Some((used, limit)) => (limit.and_then(|size| usage_pct(used, size)), Some(used), limit),
             None => (None, None, None),
         };
+        let tasks = w.background().len();
+        let status = if tasks > 0 && w.status() == "idle" { "busy" } else { w.status() };
+        let detail = (tasks > 0).then(|| crate::i18n::text("zh-Hant", "partner.tasks_running", &[("n", &tasks.to_string())]));
         Window {
             name: cfg.name.clone(),
-            status: Some(w.status().to_string()),
+            status: Some(status.to_string()),
             cwd: cfg.cwd.to_string_lossy().to_string(),
             pid: w.pid(),
             updated_at: 0,
@@ -508,7 +520,7 @@ impl AcpEngine {
             engine_label: Some(cfg.roster_engine.clone()),
             no_fallback: true,
             cwd_label_override: Some(cfg.label.clone()),
-            detail: None,
+            detail,
             context_pct, context_used, context_limit,
             mod_loaded: false,
             model: Some(w.effective_model()).filter(|m| !m.is_empty()),
@@ -661,7 +673,7 @@ impl Engine for AcpEngine {
     }
 
     fn acp_admin(&self) -> Option<Arc<dyn super::acp_admin::AcpAdmin>> {
-        let (store_cell, queue_env) = (self.store.clone(), self.queue_env.clone());
+        let store_cell = self.store.clone();
         let (ctx, approvals, make_driver) = (self.ctx.clone(), self.approvals.clone(), self.make_driver.clone());
         let adopt: super::acp_admin::AdoptSource = Arc::new(move || {
             let store = store_cell.lock().unwrap().clone()?;
@@ -672,16 +684,6 @@ impl Engine for AcpEngine {
                     move |cfg| make_worker_with(&ctx, &approvals, &make_driver, cfg, store.clone(), false)
                 }),
                 store,
-                file: ctx.work_dir.join(ADOPTED_FILE),
-                events: ctx.events.clone(),
-                wait_ms: super::acp_admin::ADOPT_WAIT_MS,
-                base: {
-                    let (env, work_dir) = (queue_env.lock().unwrap().clone(), ctx.work_dir.clone());
-                    Arc::new(move |cwd: &str| {
-                        let req = super::partner_queue::Req { profile: "grok".into(), name: super::grok_adopt::worker_name(cwd, ""), cwd: cwd.to_string(), model: None };
-                        super::partner_queue::build_cfg(&*env, &req, &work_dir).map_err(|e| format!("這台電腦沒有現成的 Grok 內建通道工作者，改用「開新夥伴」的 grok 設定也開不起來：{e}"))
-                    })
-                },
             })
         });
         let wd = &self.ctx.work_dir;
@@ -721,6 +723,7 @@ impl Engine for AcpEngine {
             for w in &ws {
                 w.maybe_revive();
             }
+            crate::launch::tasks::set_told(ws.iter().map(|w| (w.pid(), w.background())));
             crate::bridge::usage_totals::acp::set_totals(ws.iter().filter_map(|w| w.spent()));
             for w in ws.iter().filter(|w| w.cfg().protocol == "agy-stream") {
                 crate::bridge::usage_totals::agy::know(&w.session_id());
@@ -729,29 +732,29 @@ impl Engine for AcpEngine {
         })
     }
 
+    fn fixed_id_of(&self, to: &str) -> Option<String> {
+        let ws = self.workers.lock().unwrap();
+        holding(&ws, to).filter(|s| keyed(&ws, &s.key).is_some()).map(|s| s.key.as_str().to_string())
+    }
+
+    fn deliver_by_id(&self, fixed_id: &str, id: &str, _to: &str, text: &str) -> Result<(), String> {
+        let found = WorkerKey::new(fixed_id).and_then(|key| keyed(&self.workers.lock().unwrap(), &key).map(|s| (s.handle.clone(), s.name.clone())));
+        let (w, to) = found.ok_or_else(super::partner_gone)?;
+        self.hand(&w, id, &to, text);
+        Ok(())
+    }
+
+    fn down_windows(&self) -> Vec<Window> {
+        self.workers.lock().unwrap().iter().filter(|s| !s.handle.listed()).map(|s| Window { status: Some("stopped".into()), ..Self::window_of(&s.handle) }).collect()
+    }
+
     fn down_reply(&self, asked: &str) -> Option<String> {
         self.workers.lock().unwrap().iter().find(|s| names_clash(&s.name, asked))?.handle.down_reply()
     }
 
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
         let Some(w) = holding(&self.workers.lock().unwrap(), to).map(|s| s.handle.clone()) else { return Err(format!("沒有名叫 {to} 的 acp 工作者")) };
-        let (node, agent, body) = parse_mail_text(text);
-        // 在等授權的是哪一位照固定編號鍵找；收件名只用來認出這封信寄給誰
-        let answered = w.cfg().key().map(|k| self.approvals.handle_reply(&k, &node, &agent, &body)).filter(|r| r.handled);
-        if let Some(r) = answered {
-            let _ = self.ctx.events.send(EngineEvent::Sent(id.to_string()));
-            if let Some(note) = r.note {
-                let _ = self.ctx.events.send(EngineEvent::Reply { from: to.to_string(), text: note, mail_id: Some(id.to_string()) });
-            }
-            let _ = self.ctx.events.send(EngineEvent::Replied(id.to_string()));
-            return Ok(());
-        }
-        // 要不要把回覆寄回：和橋同一條規則——抬頭的 reply=yes|no 是寄件人明說的，有就只看它；
-        // reply=?（舊信沒有欄位）才退回看內文標記。寄件人是收發室的系統信照舊不寄回
-        let no_reply = !wants_reply(head_reply(text), &body) || crate::notice_name::is_system_notice_name(&agent);
-        // 群組訊息（#1366）：可以不回。這一輪沒文字＝看過不回，不當失敗；有文字照舊貼回群組
-        let room = crate::bridge::rooms::is_room_text(text);
-        w.enqueue(Job { id: id.to_string(), text: text.to_string(), sender_node: node, sender_agent: agent, no_reply, room });
+        self.hand(&w, id, to, text);
         Ok(())
     }
 }

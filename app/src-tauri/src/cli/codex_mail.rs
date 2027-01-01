@@ -79,13 +79,14 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "room": { "type": "string", "description": crate::i18n::fixed("zh-Hant", "codex_mail.room") },
                     "to": { "type": "string", "description": crate::i18n::text("zh-Hant", "codex_mail.to", &[("mark", MAIL_HEAD_MARK), ("find", FIND_TOOL)]) },
                     "body": { "type": "string", "description": crate::i18n::fixed("zh-Hant", "codex_mail.body") },
                     "files": { "type": "array", "items": { "type": "string" }, "maxItems": super::upload::MAX_FILES, "description": crate::i18n::fixed("zh-Hant", "codex_mail.files") },
                     "expects_reply": { "type": "boolean", "description": crate::i18n::fixed("zh-Hant", "codex_mail.expects") },
                     "reply_to": { "type": "string", "description": crate::i18n::fixed("zh-Hant", "codex_mail.reply_to") }
                 },
-                "required": ["to", "expects_reply"],
+                "required": ["expects_reply"],
                 "additionalProperties": false
             }
         },
@@ -94,7 +95,10 @@ fn tools() -> Value {
             "description": crate::i18n::fixed("zh-Hant", "codex_mail.find"),
             "inputSchema": {
                 "type": "object",
-                "properties": { "name": { "type": "string", "description": crate::i18n::fixed("zh-Hant", "codex_mail.find_name") } },
+                "properties": {
+                    "name": { "type": "string", "description": crate::i18n::fixed("zh-Hant", "codex_mail.find_name") },
+                    "open_room": { "type": "boolean", "description": crate::i18n::fixed("zh-Hant", "codex_mail.find_open") }
+                },
                 "additionalProperties": false
             }
         }
@@ -112,7 +116,7 @@ async fn call(params: &Value, env: &Env, place: &Place) -> Value {
             (Err(e), _) | (_, Err(e)) => Err(e),
         },
         FIND_TOOL => match find_args(input) {
-            Ok(argv) => who::main(&argv, env, &mut io).await,
+            Ok(argv) => who::list(&argv, env, &mut io, &|| codex_caller(env, place, thread_of(params))).await,
             Err(e) => Err(e),
         },
         other => Err(Fail::new(1, crate::i18n::text("zh-Hant", "codex_mail.no_tool", &[("name", other)]))),
@@ -157,23 +161,34 @@ fn text<'a>(input: &'a Value, key: &str) -> &'a str {
 }
 
 fn find_args(input: &Value) -> R<Vec<String>> {
-    match text(input, "name") {
-        "" => Ok(vec![]),
-        n if n.starts_with("--") => Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.bad_name"))),
-        n => Ok(vec![n.to_string()]),
+    let name = text(input, "name");
+    if name.starts_with("--") {
+        return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.bad_name")));
     }
+    let open = match input.get("open_room") {
+        None | Some(Value::Null) => false,
+        Some(v) => v.as_bool().ok_or_else(|| Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.bad_open")))?,
+    };
+    Ok([Some(name).filter(|n| !n.is_empty()), open.then_some(who::OPEN_ROOM)].into_iter().flatten().map(String::from).collect())
 }
 
 pub fn send_args(input: &Value, work: &Path) -> R<Vec<String>> {
-    let to = text(input, "to");
-    if to.is_empty() {
+    let (to, room) = (text(input, "to"), text(input, "room"));
+    if to.is_empty() && room.is_empty() {
         return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.no_to")));
+    }
+    if !to.is_empty() && !room.is_empty() {
+        return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.both")));
     }
     if to.starts_with("u:") {
         return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.own_only")));
     }
     let expects = input.get("expects_reply").and_then(Value::as_bool).ok_or_else(|| Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.no_expects")))?;
-    let mut argv: Vec<String> = ["--to", to, if expects { "--reply" } else { "--no-reply" }].map(String::from).to_vec();
+    let mut argv: Vec<String> = if to.is_empty() { ["--room", room] } else { ["--to", to] }.map(String::from).to_vec();
+    let one = !to.is_empty() || crate::relay::valid_pair_room(room);
+    if one {
+        argv.push(if expects { "--reply" } else { "--no-reply" }.to_string());
+    }
     match input.get("body").and_then(Value::as_str) {
         Some("-") => return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.dash"))),
         Some(b) if !b.trim().is_empty() => argv.extend(["--body".to_string(), b.to_string()]),
@@ -183,8 +198,12 @@ pub fn send_args(input: &Value, work: &Path) -> R<Vec<String>> {
         "" => {}
         id => argv.extend(["--reply-to".to_string(), id.to_string()]),
     }
+    if !one && input.get("files").and_then(Value::as_array).is_some_and(|f| !f.is_empty()) {
+        return Err(Fail::new(1, crate::i18n::fixed("zh-Hant", "codex_mail.group_files")));
+    }
     for f in input.get("files").and_then(Value::as_array).into_iter().flatten() {
-        argv.extend(["--file".to_string(), inside(work, f.as_str().unwrap_or(""))?]);
+        let name = f.as_str().filter(|n| !n.trim().is_empty()).ok_or_else(|| Fail::new(1, crate::i18n::text("zh-Hant", "codex_mail.no_file", &[("file", &f.to_string())])))?;
+        argv.extend(["--file".to_string(), inside(work, name)?]);
     }
     Ok(argv)
 }

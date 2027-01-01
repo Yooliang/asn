@@ -1,0 +1,36 @@
+
+              ███╗   ███╗██╗███╗   ██╗██╗███╗   ███╗ █████╗ ██╗  ██╗     ██████╗ ██████╗ ██████╗ ███████╗
+              ████╗ ████║██║████╗  ██║██║████╗ ████║██╔══██╗╚██╗██╔╝    ██╔════╝██╔═══██╗██╔══██╗██╔════╝
+              ██╔████╔██║██║██╔██╗ ██║██║██╔████╔██║███████║ ╚███╔╝     ██║     ██║   ██║██║  ██║█████╗
+              ██║╚██╔╝██║██║██║╚██╗██║██║██║╚██╔╝██║██╔══██║ ██╔██╗     ██║     ██║   ██║██║  ██║██╔══╝
+              ██║ ╚═╝ ██║██║██║ ╚████║██║██║ ╚═╝ ██║██║  ██║██╔╝ ██╗    ╚██████╗╚██████╔╝██████╔╝███████╗
+              ╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝     ╚═════╝ ╚═════╝ ╚═════╝ ╚══════╝
+
+  ╭─ v0.9.4 ─────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ Tips for getting started                                                                                         │
+  │ › Use /sessions to resume earlier work.                                                                          │
+  │ › Use /history to review and branch from earlier prompts.                                                        │
+  │ › Use /plan before a change that needs design or investigation.                                                  │
+  ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ What's new · /changelog for history                                                                              │
+  │ › Reduced Bunny mode (mcode --bunny) and Local Runtime main-thread latency and startup overhead: briefing gener… │
+  │ › Added dual-watermark (schemaversion and mincompatibleversion) compatibility checks for bunny.sqlite so additi… │
+  │ › Blocked background task-delivery wakeups and retries against individually disabled BYOK custom models or mode… │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+   › SLOW 慢慢回
+
+
+  ● 開始
+
+  ● 開始
+
+    └ Interrupted after 16s
+
+    Message · Enter send · Ctrl+J newline                                        Tip: /rewind restores an earlier turn
+    ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ›  Ask Mcode to do anything
+    ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /tmp/mcode94/wk │ ◇ SLOW 慢慢回 │ Auto │ ✦ fake-1 · Thinking On
+

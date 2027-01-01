@@ -1,8 +1,7 @@
-//! Core：把結果寄回給寄件人。
 use super::*;
+use crate::letter_post::Way;
 
 impl Core {
-    /// 測試用：直接寄一則給 node/agent（走和正式一樣的 send_back，含設備名前綴）
     #[cfg(test)]
     pub(in crate::bridge) async fn send_back_for_test(&self, node: &str, agent: &str, body: &str, from: Option<&PartnerId>) -> bool {
         let o = Origin { id: "00000000-0000-0000-0000-000000000009".into(), from_node: node.into(), from_agent: agent.into() };
@@ -16,8 +15,16 @@ impl Core {
     pub(super) async fn send_back_as(&self, o: &Origin, body: &str, from: Option<&PartnerId>, expects_reply: Option<bool>, client_id: &str) -> Result<(), String> {
         let on_behalf = from.is_some();
         let raw = dev_prefix::without_old_head(body, on_behalf);
-        if notice_route::use_bridge_notice(!on_behalf, &o.id) {
-            let (status, resp) = match self.relay.api_status("bridge_notice", notice_route::body(&o.id, raw)).await {
+        if !on_behalf {
+            let mut waits = self.relay.send_backoff_ms().iter().filter(|_| o.id.is_empty());
+            let answer = loop {
+                let answer = self.relay.api_status("bridge_notice", notice_route::body(&o.id, (&o.from_node, &o.from_agent), raw)).await;
+                match waits.next() {
+                    Some(ms) if answer.as_ref().map_or(true, |(status, _)| matches!(status, 502..=504)) => tokio::time::sleep(std::time::Duration::from_millis(*ms)).await,
+                    _ => break answer,
+                }
+            };
+            let (status, resp) = match answer {
                 Ok(answer) => answer,
                 Err(e) => {
                     self.log.line(&format!("bridge notice failed id={}: {e}", o.id));
@@ -46,7 +53,11 @@ impl Core {
         if let Some(e) = expects_reply {
             b["expects_reply"] = json!(e);
         }
-        self.relay.api("send", Some(b)).await.map(|_| ()).inspect_err(|e| self.log.line(&format!("send back failed id={}: {e}", o.id)))
+        let way = match from {
+            Some(_) => self.way_back(&o.id, (&o.from_node, &o.from_agent), &self.sender_name(from)).await,
+            None => Way::Old,
+        };
+        self.post_letter(way, b, None).await.map(|_| ()).inspect_err(|e| self.log.line(&format!("send back failed id={}: {e}", o.id)))
     }
 
     pub(super) fn sender_name(&self, from: Option<&PartnerId>) -> String {

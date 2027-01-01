@@ -5,6 +5,7 @@ use crate::partner::id::{DisplayName, PartnerId};
 use super::attach;
 use super::corrlog::{self, CorrLog, Dir, Entry};
 use super::channel_turns;
+use super::command_list;
 use super::engines::{EngineEvent, EngineSet, Hold};
 use super::forward_selftest;
 use super::launcher::{Launched, Launcher};
@@ -59,7 +60,7 @@ mod names;
 mod unaddressed_follow;
 mod identity;
 pub(super) use identity::ids_at;
-pub use identity::{InboxSelf, INBOX_WORKER_ID};
+pub use identity::{InboxSelf, Renamed, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
 mod typed_mail;
@@ -68,9 +69,10 @@ mod status_nudge; mod ledger_mail; mod ledger_nudge; mod typed_turn; pub(crate) 
 mod construct;
 mod state_files; mod reply_parts;
 mod windows_known;
+pub(crate) mod codex_known;
 pub(crate) mod marks;
 mod respond_gap;
-mod send_back_ops;
+mod send_back_ops; mod letter_ways; mod local_letters; mod room_head;
 mod hand_again;
 mod seat_ops;
 mod roster_upload;
@@ -85,6 +87,7 @@ mod worker_down;
 mod reply_notices;
 mod respond_redo;
 mod respond_pause;
+mod auto_talk;
 mod later;
 pub(crate) mod room_msgs;
 mod tick_ops;
@@ -406,6 +409,7 @@ const DIRECT_NOTE: &str = "（這個視窗自己用命令列回了信，內文�
 pub struct Core {
     pub cfg: Config,
     pub(super) relay: Arc<Relay>,
+    down: Vec<Window>,
     sink: Arc<dyn WorkerSink>,
     pub parser: Parser,
     pub log: Arc<BridgeLog>,
@@ -483,6 +487,7 @@ pub struct Core {
     held: HeldStore,
     seats: super::room_seats::Seats,
     first_lines: first_line::FirstLines,
+    local_mail: Arc<super::local_mail::LocalMail>,
     tip_texts: super::mail::tips::TipTexts,
     rules_given: HashMap<PartnerId, frame_text::Given>,
     notes_given: HashMap<PartnerId, frame_text::Given>,
@@ -494,6 +499,7 @@ pub struct Core {
     claude_roster: Vec<Window>,
     snapshot_err: Option<String>,
     corr: CorrLog,
+    unmoved: Arc<identity::unmoved::Unmoved>,
     identity: identity::Identity,
     partner_off: bool,
     partner_warned: bool,
@@ -543,6 +549,7 @@ pub struct Core {
     respond_left: HashSet<MailId>,
     respond_pause: Option<respond_pause::Pause>,
     respond_told: HashSet<SenderKey>,
+    talks: auto_talk::Talks,
     redo_parts: HashMap<MailId, u32>,
     recent_forwards: Vec<held_notice::Forwarded>,
     past: std::collections::VecDeque<Pending>,
@@ -583,6 +590,8 @@ pub struct Core {
     known: super::known::Known,
     pub window_probe: Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>>,
     probed: HashMap<u32, (bool, Vec<String>)>,
+    pub codex_probe: Option<codex_known::CodexProbe>,
+    codex_probed: crate::key_tables::SessionIdTable<codex_known::Opened>,
     seen_run: HashSet<PartnerId>,
     missing: HashMap<PartnerId, u64>,
     started_at: u64,
@@ -610,6 +619,7 @@ pub struct Core {
     name_rule_told: HashMap<name_notice::ToldKey, String>,
     relabel_told: HashMap<name_notice::ToldKey, (String, String)>,
     terms_noted: (Vec<crate::launch::term::term_ident::TermSeen>, u64, u64),
+    talks_moved: Vec<term_note::Moved>,
     room_gave_up: Vec<String>,
     term_noter: term_note::TermNoter,
     term_layout: term_note::TermLayout,

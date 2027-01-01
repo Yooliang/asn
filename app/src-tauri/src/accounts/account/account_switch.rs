@@ -1,21 +1,20 @@
-use super::{bind_this, create_node, created, ctx, restart_now, restrict_file, with_restart_result, write_node_files, BindOutcome, CallErr};
+use super::{bind_this, call, create_node, ctx, restart_now, restrict_file, write_node_files, BindOutcome, CallErr};
 use crate::auth::AuthState;
-use crate::{identity, App};
+use crate::{identity, own_data, people, App};
+use crate::own_data::shared;
 use crate::settings::atomic;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::future::Future;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
 
 const OWNER_FILE: &str = "login_owner.json";
-const SWITCH_FILE: &str = "account_switch.json";
-const DATA_FILES: [&str; 13] = ["asn-chats", "asn-me", "asn-onboard", "settings.", "acct-", "account-security.", "agent-setup-prefs", "bridge.json", "device_key", "device_known", "device-key", "view_seen", "term-remote"];
-const DATA_DIRS: [&str; 2] = ["consent", "received"];
-const KEPT: [&str; 6] = ["workers", "cwd", "ledger", "handoff", "agents.json", "launcher.json"];
 
-const NOT_ASKED_TEXT: &str = "這台不需要換帳號，請重新開啟 ASN";
 const ENV_ID_TEXT: &str = "這台的 ASN 身分是用環境變數指定的，不能在這裡改";
+
+static LEFT: AtomicBool = AtomicBool::new(false);
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 #[serde(tag = "state", rename_all = "lowercase")]
@@ -24,10 +23,8 @@ enum Owner {
     Other,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
-struct Switch {
-    from: String,
-    to: String,
+fn unsaved(e: impl std::fmt::Display) -> String {
+    format!("存不了設定：{e}")
 }
 
 fn read<T: serde::de::DeserializeOwned>(file: &Path) -> Option<T> {
@@ -35,28 +32,17 @@ fn read<T: serde::de::DeserializeOwned>(file: &Path) -> Option<T> {
 }
 
 fn save<T: Serialize>(file: &Path, v: &T) -> Result<(), String> {
-    let text = serde_json::to_string(v).map_err(|e| format!("存不了設定：{e}"))?;
-    atomic::write(file, text.as_bytes(), atomic::SETTINGS).map_err(|e| format!("存不了設定：{e}"))
-}
-
-fn drop_file(file: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(file) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
+    let text = serde_json::to_string(v).map_err(unsaved)?;
+    atomic::write(file, text.as_bytes(), atomic::SETTINGS).map_err(unsaved)
 }
 
 pub fn blocked(data_dir: &Path) -> bool {
-    read::<Owner>(&data_dir.join(OWNER_FILE)) == Some(Owner::Other)
-}
-
-fn forget(data_dir: &Path) -> Result<(), String> {
-    drop_file(&data_dir.join(OWNER_FILE)).map_err(|e| format!("清不掉設定：{e}"))
+    read::<Owner>(&shared(data_dir).join(OWNER_FILE)) == Some(Owner::Other)
 }
 
 pub fn held(data_dir: &Path, auth: &AuthState) -> bool {
     let now = auth.status();
-    blocked(data_dir) || (now.signed_in && last_is_other(data_dir, &crate::attach_cache::owner_key(now.email.as_deref())))
+    LEFT.load(Ordering::SeqCst) || blocked(data_dir) || (now.signed_in && last_is_other(data_dir, &crate::attach_cache::owner_key(now.email.as_deref())))
 }
 
 pub fn own(data_dir: &Path, auth: &AuthState) -> Result<(), String> {
@@ -78,11 +64,24 @@ pub async fn settle<F: Future<Output = ()>>(data_dir: &Path, auth: &AuthState, b
 }
 
 fn last_is_other(data_dir: &Path, who: &str) -> bool {
-    matches!(read::<Owner>(&data_dir.join(OWNER_FILE)), Some(Owner::Mine { who: last }) if last != who)
+    matches!(read::<Owner>(&shared(data_dir).join(OWNER_FILE)), Some(Owner::Mine { who: last }) if last != who)
+}
+
+pub fn claimed(data_dir: &Path, home: &Path, auth: &AuthState, node: &str, r: Result<Value, CallErr>) -> Result<BindOutcome, String> {
+    let login = owner_of(auth);
+    let gone = |e: &CallErr| e.code == "invalid_key" && (blocked(data_dir) || last_is_other(data_dir, &login));
+    let r = r.map_err(|e| if gone(&e) { CallErr { code: "already_claimed".into(), text: e.text } } else { e });
+    match &r {
+        Ok(_) => note_node(auth, home, node),
+        Err(e) if e.code == "already_claimed" => note_last(data_dir, home, node)?,
+        Err(_) => {}
+    }
+    after_claim(data_dir, &login, r)
 }
 
 pub fn after_claim(data_dir: &Path, who: &str, r: Result<Value, CallErr>) -> Result<BindOutcome, String> {
-    let file = data_dir.join(OWNER_FILE);
+    let file = shared(data_dir).join(OWNER_FILE);
+    let arrived = r.is_ok() && (blocked(data_dir) || last_is_other(data_dir, who));
     match &r {
         Ok(_) => save(&file, &Owner::Mine { who: who.into() })?,
         Err(e) if e.code == "already_claimed" => save(&file, &Owner::Other)?,
@@ -92,88 +91,106 @@ pub fn after_claim(data_dir: &Path, who: &str, r: Result<Value, CallErr>) -> Res
             Some(_) => return Err(e.text.clone()),
         },
     }
-    Ok(super::claim_outcome(r))
-}
-
-pub fn begin(data_dir: &Path, from: &str, to: &str, write_node: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-    let file = data_dir.join(SWITCH_FILE);
-    save(&file, &Switch { from: from.into(), to: to.into() })?;
-    if let Err(e) = write_node() {
-        if let Err(left) = drop_file(&file) {
-            elog!("[ASN] 換帳號的記號清不掉：{left}");
-        }
-        return Err(e);
-    }
-    forget(data_dir)
-}
-
-pub fn finish_at_startup(data_dir: &Path, relay_home: &Path, node: &str) {
-    let file = data_dir.join(SWITCH_FILE);
-    let Some(s) = read::<Switch>(&file) else { return };
-    if s.to == node && s.from != node && identity::valid_id(&s.from) {
-        let left = clear(data_dir, relay_home, &s.from);
-        if !left.is_empty() {
-            elog!("[ASN] 換帳號：還有 {} 個檔案刪不掉，下次開啟再刪", left.len());
-            return;
-        }
-    }
-    if let Err(e) = drop_file(&file) {
-        elog!("[ASN] 換帳號的記號清不掉：{e}");
-    }
-}
-
-fn clear(data_dir: &Path, relay_home: &Path, from: &str) -> Vec<PathBuf> {
-    let mut left = vec![];
-    let mut gone = |p: PathBuf| {
-        let r = if p.is_dir() { std::fs::remove_dir_all(&p) } else { drop_file(&p) };
-        if r.is_err() {
-            left.push(p);
-        }
-    };
-    for (name, path) in entries(data_dir) {
-        if DATA_FILES.iter().any(|f| name.starts_with(f)) || DATA_DIRS.contains(&name.as_str()) {
-            gone(path);
-        }
-    }
-    let work = identity::work_dir(relay_home, from);
-    for (file, path) in entries(&work) {
-        if !KEPT.contains(&file.as_str()) && !file.starts_with("agents.json.bak-") {
-            gone(path);
-        }
-    }
-    gone(relay_home.join("inbox"));
-    if entries(&work).is_empty() {
-        gone(work);
-    }
-    if crate::secret_file::remove_node_key(relay_home, from).is_err() {
-        left.push(relay_home.into());
-    }
-    left
-}
-
-fn entries(dir: &Path) -> Vec<(String, PathBuf)> {
-    std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.path())).collect()
+    let out = super::claim_outcome(r);
+    Ok(if arrived { BindOutcome { state: "arrived", ..out } } else { out })
 }
 
 pub fn owner_of(auth: &AuthState) -> String {
     crate::attach_cache::owner_key(auth.status().email.as_deref())
 }
 
-pub async fn take_over(app: &App, auth: &AuthState, handle: AppHandle) -> Result<BindOutcome, String> {
-    if app.shot.is_some() || !blocked(&app.data_dir) {
-        return Err(NOT_ASKED_TEXT.into());
+fn who(auth: &AuthState) -> Option<String> {
+    auth.status().email.map(|email| crate::attach_cache::owner_key(Some(&email)))
+}
+
+pub fn note_node(auth: &AuthState, home: &Path, node: &str) {
+    if let Err(e) = people::note(home, who(auth).as_deref(), node) {
+        elog!("[ASN] {e}");
     }
-    if identity::from_env() {
-        return Err(ENV_ID_TEXT.into());
+}
+
+fn note_last(data_dir: &Path, home: &Path, node: &str) -> Result<(), String> {
+    match read::<Owner>(&shared(data_dir).join(OWNER_FILE)) {
+        Some(Owner::Mine { who }) if who != crate::attach_cache::owner_key(None) => people::note(home, Some(&who), node).map_err(unsaved),
+        _ => Ok(()),
     }
-    let old = identity::resolve()?.node;
+}
+
+async fn kept_node<F: Future<Output = Result<Value, CallErr>>>(nodes: &[String], key: impl Fn(&str) -> Option<String>, claim: impl Fn(String) -> F) -> Result<Option<String>, String> {
+    for node in nodes {
+        let Some(key) = key(node) else { continue };
+        match claim(key).await {
+            Ok(_) => return Ok(Some(node.clone())),
+            Err(e) if ["", "internal", "rate_limited", "unauthorized", "tenant_inactive"].contains(&e.code.as_str()) => return Err(e.text),
+            Err(e) => elog!("[ASN] a kept node of this login is not usable: {}", e.code),
+        }
+    }
+    Ok(None)
+}
+
+async fn switch_to<C, N>(data_dir: &Path, home: &Path, now: &str, auth: &AuthState, claim: impl Fn(String) -> C, create: impl FnOnce() -> N) -> Result<(), String>
+where
+    C: Future<Output = Result<Value, CallErr>>,
+    N: Future<Output = Result<(String, String), String>>,
+{
+    let first = own_data::first_owner(&shared(data_dir), now).map_err(unsaved)?;
+    let mut nodes = people::nodes_of(home, who(auth).as_deref());
+    if !nodes.contains(&first) {
+        nodes.push(first);
+    }
+    nodes.retain(|n| n != now);
+    match kept_node(&nodes, |n| identity::read_key(home, n, None).ok(), claim).await? {
+        Some(node) => {
+            note_node(auth, home, &node);
+            atomic::write(&home.join("node"), node.as_bytes(), atomic::SETTINGS).map_err(unsaved)?;
+        }
+        None => {
+            let (id, key) = create().await?;
+            note_node(auth, home, &id);
+            write_node_files(home, &id, &key, restrict_file)?;
+        }
+    }
+    Ok(())
+}
+
+struct Now {
+    left: bool,
+    shot: bool,
+    held: bool,
+    from_env: bool,
+    apart: bool,
+}
+
+fn stop(now: &Now, bound: Result<BindOutcome, String>) -> Option<Result<BindOutcome, String>> {
+    if now.left {
+        return Some(Ok(moved()));
+    }
+    match bound {
+        Ok(o) if o.state == "pending" && now.held => Some(Err(o.note)),
+        Ok(o) if o.state != "other_account" || now.shot => Some(Ok(o)),
+        Ok(_) if now.from_env => Some(Err(ENV_ID_TEXT.into())),
+        Ok(_) if !now.apart => Some(Err(crate::i18n::text("zh-Hant", "login.other_kept", &[]))),
+        Ok(_) => None,
+        Err(e) => Some(Err(e)),
+    }
+}
+
+fn moved() -> BindOutcome {
+    BindOutcome { state: "created", note: String::new(), restart_failed: None }
+}
+
+pub async fn into_own(app: &App, auth: &AuthState, bound: Result<BindOutcome, String>) -> Result<BindOutcome, String> {
+    let now = Now { left: LEFT.load(Ordering::SeqCst), shot: app.shot.is_some(), held: held(&app.data_dir, auth), from_env: identity::from_env(), apart: own_data::active() };
+    if let Some(done) = stop(&now, bound) {
+        return done;
+    }
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
-    let (id, key) = create_node(app, &c, &token).await?;
-    begin(&app.data_dir, &old, &id, || write_node_files(&identity::relay_home(), &id, &key, restrict_file))?;
-    crate::clear_attach_cache(&handle);
-    let restart = restart_now(app, handle).await;
-    Ok(with_restart_result(created(), restart))
+    let (c, token) = (&c, token.as_str());
+    let claim = |key: String| async move { call(&c.client, &c.relay_url, token, "node_claim", Some(&key), serde_json::json!({})).await };
+    switch_to(&app.data_dir, &identity::relay_home(), &identity::resolve()?.node, auth, claim, || create_node(app, c, token)).await?;
+    LEFT.store(true, Ordering::SeqCst);
+    Ok(moved())
 }
 
 pub async fn bind_at_startup(app: &App, auth: &AuthState, handle: &AppHandle) {

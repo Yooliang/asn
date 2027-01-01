@@ -16,11 +16,12 @@ import { termUnnamed } from '../../lib/mobile/mobile-launch.mjs'
 import { t } from '../../lib/i18n/t.mjs'
 import { initialOpsCtx, opNeverWorks, sharedWhy } from '../../lib/partner/partner-ops.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
+import { NOTE_KEY } from '../../lib/partner/partner-note.mjs'
 import {
   collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
   launchFailedNoticeText, shouldActOnLaunchTimeout, termServiceTrustNoticeText
 } from '../../lib/partner/partner-launch-notify.mjs'
-import { bindSwitchAsk, modelRoute } from '../../lib/launch/model-switch.mjs'
+import { bindSwitchAsk } from '../../lib/launch/model-switch.mjs'
 import { modelSwitcherFor } from '../../lib/launch/model-switchers.mjs'
 import {
   barSlots, groupMenuItems, partnerMenuItems
@@ -78,14 +79,16 @@ export async function refreshOpsCtx() {
 }
 export const buddyOpsCtx = computed(() => ({ ...opsCtx, friends: friends.value, asn: asnMap.value }))
 export const buddyOpItems = computed(() => partnerMenuItems(buddyMenuFriend.value, buddyOpsCtx.value).map(i => ({ ...i, key: i.key.slice(2) })))
+export const noteDlg = reactive({ open: false, friend: null })
 export const opDlg = reactive({ open: false, op: '', friend: null, item: null, taken: [] })
 export function openPartnerOp(it) {
   const f = buddyMenuFriend.value
   if (!f || !it?.ok) return
   closeBuddyMenu()
-  if (it.key === 'model' && modelRoute(f, info.node) !== 'op') { Object.assign(modelPick, { open: true, friend: f, busy: false }); return }
+  if (it.key === 'model') { Object.assign(modelPick, { open: true, friend: f, busy: false }); return }
   if (it.key === DISMISS_PENDING_KEY && f.pending === true) { launchPending.value = dismissPending(launchPending.value, f.id); return }
   if (it.key === 'archive' || it.key === 'unarchive') { void setArchived(f, it.key === 'archive'); return }
+  if (it.key === NOTE_KEY) { Object.assign(noteDlg, { open: true, friend: f }); return }
   Object.assign(opDlg, { open: true, op: it.key, friend: f, item: it, taken: friends.value.filter(x => x && x.node === f.node && x.agent).map(x => String(x.agent)) })
 }
 export function openPartnerOpFor(friend, key) { buddyMenuFriend.value = friend; openPartnerOp({ key, ok: true, reason: '' }) }
@@ -93,6 +96,7 @@ void loadEnvNotice(localTermApi).then(t => { bridge.envNotice = t })
 setInterval(() => void loadEnvNotice(localTermApi).then(t => { bridge.envNotice = t }), 10 * 60_000)
 setForgetter(f => core.forgetFriend(f))
 export function closeOpDlg() { opDlg.open = false }
+export function closeNoteDlg() { noteDlg.open = false }
 export const opRun = reactive({ runs: {} })
 export const opRunner = createOpRunner({ api: opsApi, state: opRun, flights: pageFlights, run: makeOpRun({ onArchived: async r => { if (r.ok) await core.refreshRoster() } }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
 async function setArchived(f, archived) {

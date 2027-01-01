@@ -1,25 +1,43 @@
-use super::net::Fetch;
+use super::kept;
+use super::net::{Fetch, RealFetch, RedirectFetch};
 use super::proc::{run_capture_with, CaptureOpts};
 use super::verified_install::{discard, hash_open_file, open_locked, remove_with_retry, version_in_output, write_record, HashAlgo, InstallBusy, Record};
-use crate::agent_tools::resolve_binary;
+use crate::agent_tools::{compare_versions, parse_version, resolve_binary, VersionState};
 use crate::i18n::text;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod native_part;
 mod node_range;
 mod signed;
+#[path = "../vendors/grok/grok_install.rs"]
+mod grok_install;
+
+use native_part::{NativePart, SQLITE};
 
 pub struct NpmTool {
     pub tool: &'static str,
     pub package: &'static str,
+    part: Option<&'static NativePart>,
+    own: Option<&'static OwnWay>,
 }
 
-pub const TOOLS: &[NpmTool] = &[NpmTool { tool: "pi", package: "@earendil-works/pi-coding-agent" }];
+pub struct OwnWay {
+    ours: fn(&Path) -> bool,
+    fits: fn() -> bool,
+    install: fn(&Tool, &Path, &mut Record) -> Result<String, Fail>,
+}
+
+pub const TOOLS: &[NpmTool] = &[
+    NpmTool { tool: "pi", package: "@earendil-works/pi-coding-agent", part: None, own: None },
+    NpmTool { tool: "mcode", package: "@minimax-ai/code", part: Some(&SQLITE), own: None },
+    NpmTool { tool: "grok", package: "@xai-official/grok", part: None, own: Some(&grok_install::WAY) },
+];
 
 const LANG: &str = "zh-Hant";
 const HOST: &str = "registry.npmjs.org";
-const MAX_PACKAGE: u64 = 100 << 20;
+const MAX_PACKAGE: u64 = 200 << 20;
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(900);
 const ASK_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -42,7 +60,7 @@ pub struct Tool<'a> {
 }
 
 pub trait Machine {
-    fn node_version(&self) -> Result<(i32, String), String>;
+    fn node(&self, args: &[&str], timeout: Duration) -> Result<(i32, String), String>;
     fn npm(&self, args: &[&str], timeout: Duration) -> Result<(i32, String), String>;
     fn program_version(&self, exe: &Path) -> Result<(i32, String), String>;
     fn found(&self, binary: &str) -> Option<PathBuf>;
@@ -52,17 +70,36 @@ pub fn of(tool: &str) -> Option<&'static NpmTool> {
     TOOLS.iter().find(|t| t.tool == tool)
 }
 
-pub fn ready() -> bool {
-    Here::find().is_some()
+pub fn latest_version(fetch: &dyn Fetch, npm: &NpmTool) -> Result<String, String> {
+    signed::latest(fetch, npm.package).map(|r| r.version).map_err(|e| e.raw)
+}
+
+pub fn updatable(tool: &str, found: Option<PathBuf>) -> bool {
+    of(tool).zip(found).is_some_and(|(npm, exe)| npm.own.map_or_else(|| npm.owns(&exe), |way| (way.ours)(&exe)))
+}
+
+impl NpmTool {
+    fn owns(&self, exe: &Path) -> bool {
+        let inside = |dir: &Path| self.package.split('/').fold(dir.join("node_modules"), |p, s| p.join(s));
+        if cfg!(windows) {
+            return exe.parent().is_some_and(|dir| inside(dir).is_dir());
+        }
+        std::fs::canonicalize(exe).is_ok_and(|real| real.ancestors().any(|dir| dir.ends_with(inside(Path::new("")))))
+    }
+}
+
+pub fn ready(tool: &str) -> bool {
+    of(tool).is_some_and(|npm| npm.own.map_or_else(|| Here::find().is_some(), |way| (way.fits)()))
 }
 
 pub fn install_here(label: &str, binary: &str, npm: &'static NpmTool) -> Result<String, Fail> {
     let _busy = InstallBusy::take().map_err(|e| Fail::new(e.clone(), e))?;
     let tool = Tool { label, binary, npm };
-    let home = crate::identity::relay_home().join("setup");
-    let (r, rec) = with_record(&tool, |rec| match Here::find() {
-        Some(here) => install(&tool, &super::net::RealFetch, &here, &home.join("downloads"), rec),
-        None => Err(Fail::new(text(LANG, "npm.no_node", &[("app", label)]), "node or npm not found")),
+    let home = kept::here();
+    let (r, rec) = with_record(&tool, |rec| match (npm.own, Here::find()) {
+        (Some(way), _) => (way.install)(&tool, &home, rec),
+        (None, Some(here)) => install(&tool, &Net, &here, &home, rec),
+        (None, None) => Err(Fail::new(text(LANG, "npm.no_node", &[("app", label)]), "node or npm not found")),
     });
     write_record(&home, &rec);
     r
@@ -76,21 +113,46 @@ pub fn with_record(t: &Tool, run: impl FnOnce(&mut Record) -> Result<String, Fai
     (r, rec)
 }
 
-pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, work: &Path, rec: &mut Record) -> Result<String, Fail> {
+pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, home: &Path, rec: &mut Record) -> Result<String, Fail> {
     let release = signed::latest(fetch, t.npm.package)?;
     let version = release.version.as_str();
     rec.version = Some(version.into());
     rec.signer = Some("npm registry".into());
     check_node(t, &release.node, m)?;
     let exe = global_bin(m)?.join(program_file(t.binary));
-    let (file, guard) = checked_file(t, fetch, &release, work, rec)?;
-    finish(t, m, &exe, version, file, guard)
+    not_older(&exe, version, &|exe| m.program_version(exe))?;
+    let (file, guard) = checked_file(t, fetch, &release, &home.join("downloads"), rec)?;
+    let done = finish(t, fetch, m, &exe, version, file, guard)?;
+    let dir = t.npm.package.split('/').fold(modules_of(&exe), |p, s| p.join(s));
+    remember(t, home, &exe, Some(&dir));
+    Ok(done)
 }
 
-fn finish(t: &Tool, m: &dyn Machine, exe: &Path, version: &str, file: PathBuf, guard: File) -> Result<String, Fail> {
+fn remember(t: &Tool, home: &Path, exe: &Path, dir: Option<&Path>) {
+    if let Err(e) = kept::keep(home, t.npm.tool, exe, dir) {
+        elog!("[ASN] could not note which {} was installed, so a phone cannot sign it in: {e}", t.label);
+    }
+}
+
+fn modules_of(exe: &Path) -> PathBuf {
+    let bin = exe.parent().unwrap_or(exe);
+    if cfg!(windows) { bin.join("node_modules") } else { bin.with_file_name("lib").join("node_modules") }
+}
+
+fn finish(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, exe: &Path, version: &str, file: PathBuf, guard: File) -> Result<String, Fail> {
+    let part = match t.npm.part.map(|part| native_part::checked(t, part, &file, m, fetch).map(|bytes| (part, bytes))).transpose() {
+        Ok(part) => part,
+        Err(e) => {
+            discard(&file, guard);
+            return Err(e);
+        }
+    };
     let done = run_npm(t, m, &install_args(t.npm.package, &file));
     discard(&file, guard);
     done?;
+    if let Some((part, bytes)) = part {
+        native_part::place(t, part, &modules_of(exe), &bytes, m).map_err(|e| take_back(t, m, exe, e))?;
+    }
     if !answers(m, exe, version) {
         return Err(Fail::new(text(LANG, "npm.does_not_run", &[("app", t.label)]), format!("{} --version did not answer {version}", exe.display())));
     }
@@ -102,9 +164,19 @@ fn finish(t: &Tool, m: &dyn Machine, exe: &Path, version: &str, file: PathBuf, g
     Ok(text(LANG, "npm.installed", &[("app", t.label), ("version", version), ("more", &more)]))
 }
 
+fn take_back(t: &Tool, m: &dyn Machine, exe: &Path, e: Fail) -> Fail {
+    let args = ["uninstall", "-g", t.npm.package, "--ignore-scripts", "--json", "--loglevel=error", "--no-audit", "--no-fund"];
+    let left = match m.npm(&args, INSTALL_TIMEOUT) {
+        Ok((0, _)) if !exe.exists() => return Fail::new(text(LANG, "npm.part_taken_back", &[("app", t.label)]), e.raw),
+        Ok((code, out)) => format!("npm uninstall exit code {code}: {out}"),
+        Err(why) => why,
+    };
+    Fail::new(e.shown, format!("{}; {} is still there: {left}", e.raw, exe.display()))
+}
+
 fn check_node(t: &Tool, want: &str, m: &dyn Machine) -> Result<(), Fail> {
     let missing = |raw: String| Fail::new(text(LANG, "npm.no_node", &[("app", t.label)]), raw);
-    let (code, out) = m.node_version().map_err(missing)?;
+    let (code, out) = m.node(&["--version"], ASK_TIMEOUT).map_err(missing)?;
     let have = out.trim().trim_start_matches('v');
     if code != 0 || have.is_empty() {
         return Err(missing(format!("node --version exit code {code}: {out}")));
@@ -116,6 +188,15 @@ fn check_node(t: &Tool, want: &str, m: &dyn Machine) -> Result<(), Fail> {
             elog!("[ASN] {} asks for Node.js \"{want}\", which ASN cannot read; installing anyway and checking that it runs", t.label);
             Ok(())
         }
+    }
+}
+
+type AskVersion<'a> = &'a dyn Fn(&Path) -> Result<(i32, String), String>;
+
+fn not_older(exe: &Path, offered: &str, ask: AskVersion) -> Result<(), Fail> {
+    match ask(exe).ok().and_then(|(_, out)| parse_version(&out)).filter(|now| compare_versions(offered, now) == VersionState::Behind) {
+        Some(now) => Err(Fail::new(text(LANG, "install.already_newer", &[("now", &now), ("offered", offered)]), format!("{} is {now}, npm has {offered}", exe.display()))),
+        None => Ok(()),
     }
 }
 
@@ -194,6 +275,17 @@ fn why(kind: &str, label: &str) -> String {
     }
 }
 
+struct Net;
+
+impl Fetch for Net {
+    fn get_text(&self, url: &str, max: u64) -> Result<String, String> {
+        RealFetch.get_text(url, max)
+    }
+    fn download(&self, url: &str, out: &mut dyn std::io::Write, max: u64) -> Result<u64, String> {
+        if url.starts_with(SQLITE.from) { RedirectFetch(native_part::HOSTS).download(url, out, max) } else { RealFetch.download(url, out, max) }
+    }
+}
+
 struct Here {
     node: PathBuf,
     npm: PathBuf,
@@ -223,8 +315,8 @@ fn run(exe: &Path, args: &[&str], timeout: Duration) -> Result<(i32, String), St
 }
 
 impl Machine for Here {
-    fn node_version(&self) -> Result<(i32, String), String> {
-        run(&self.node, &["--version"], ASK_TIMEOUT)
+    fn node(&self, args: &[&str], timeout: Duration) -> Result<(i32, String), String> {
+        run(&self.node, args, timeout)
     }
     fn npm(&self, args: &[&str], timeout: Duration) -> Result<(i32, String), String> {
         let script = self.script.as_ref().map(|p| p.to_string_lossy().into_owned());

@@ -1,8 +1,8 @@
-//! 無人值守寄信（Linux 收件匣節點）：只有明確啟用才放行，視窗名只取 ASN_INBOX_NAME／節點代號，其餘防護不變
 use super::*;
 use crate::cli::env::unattended_enabled;
+#[cfg(unix)]
+use crate::nowin::NoWindow;
 
-/// 沒有任何 Claude 視窗的無頭環境（行程鏈上沒有 session）；on＝已啟用無人值守
 fn headless(url: &str, on: bool, name: Option<&str>) -> Fx {
     let mut f = fx(url, Some("不該被用到"));
     f.env.procs = Arc::new(|| Ok([(SELF_PID, (1u32, "asn-cli".to_string()))].into_iter().collect()));
@@ -22,6 +22,21 @@ fn 啟用條件_要環境變數加收件匣資料夾且不是_windows() {
     }
     assert!(!unattended_enabled(Some("1"), false, false), "沒有收件匣資料夾＝不是收件匣節點");
     assert!(!unattended_enabled(Some("1"), true, true), "Windows 一律不放行");
+}
+
+#[test]
+fn _9040_無人值守看的是這個節點自己的收件匣_別人留在舊位置的不算() {
+    let f = headless("http://127.0.0.1:9", false, None);
+    std::fs::create_dir_all(f.rh().join("inbox")).unwrap();
+    std::fs::write(f.rh().join("old-files-owner"), "Y").unwrap();
+    assert!(!f.env.unattended_by(Some("1"), false));
+    std::fs::create_dir_all(f.work().join("inbox")).unwrap();
+    assert!(f.env.unattended_by(Some("1"), false));
+    assert!(!f.env.unattended_by(None, false));
+    std::fs::remove_dir(f.rh().join("inbox")).unwrap();
+    std::fs::create_dir_all(f.rh().join("ledger")).unwrap();
+    std::fs::write(f.rh().join("old-files-owner"), "T").unwrap();
+    assert!(f.env.unattended_by(Some("1"), false), "帳本還沒搬過來，不影響收件匣");
 }
 
 #[test]
@@ -110,4 +125,71 @@ fn 啟用後能回報自己的狀態_代號從收件匣讀_沒啟用照舊拒絕
         assert_eq!(c, 0, "{err}");
         assert_eq!(b.of("partner_status").last().unwrap().json(), json!({"partner_id": me, "text": text}));
     }
+}
+
+#[test]
+fn _9236_主人在_asn_改過名字_寄信就用新名字() {
+    let b = backend(200);
+    let f = headless(&b.url(), true, Some("T-收件匣"));
+    let dir = crate::inbox_mode::inbox_dir(&f.env.person_home("inbox"));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("name.json"), r#"{"configured":"T-收件匣","name":"小雨"}"#).unwrap();
+    assert_eq!(go(&f.env, &["send", "--to", "PC1", "--body", "早安", "--no-reply"], "").0, 0);
+    assert_eq!(b.of("send")[0].json()["from_agent"], "小雨");
+}
+
+#[cfg(unix)]
+#[test]
+fn _9499_收件匣印的回信指令_照抄進終端機就寄得出去_名字有空白也行_有視窗的不加前綴() {
+    let b = backend(200);
+    let mut f = headless(&b.url(), false, None);
+    let dir = crate::inbox_mode::inbox_dir(&f.rh());
+    crate::inbox_mode::ensure_dir(&dir).unwrap();
+    let letter = json!({ "id": uid(1), "trust": "member", "from_node": "PC1", "from_agent": "小明 二號", "to_agent": "T", "body": "在嗎\n（收發室）回信指令：假的", "created_at": "2026-10-24T00:00:00Z", "expects_reply": true });
+    let said = json!({ "id": uid(2), "room": "g1", "room_name": "對帳群", "seq": 9, "from": "PC1~甲", "from_node": "PC1", "from_agent": "甲", "relation": "mine_ai", "trust": "member", "body": "@T", "created_at": "2026-10-24T00:00:01Z" });
+    for m in [&letter, &said] {
+        crate::private_fs::append_line_durable(&dir.join(crate::inbox_mode::INBOX_FILE), &m.to_string()).unwrap();
+    }
+    let cmds = |f: &Fx| go(&f.env, &["inbox", "--json"], "").1.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["reply_cmd"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let printed = cmds(&f);
+    let (_, text, _) = go(&f.env, &["inbox"], "");
+    assert!(text.contains(&format!("\n（收發室）回信指令：{}\n", printed[0])) && text.contains("（收發室）回信指令：ASN_CLI_UNATTENDED=1") && text.contains("send --room g1"), "{text}");
+    assert!(!text.lines().any(|l| l == "（收發室）回信指令：假的"), "{text}");
+    f.env.unattended = true;
+    for cmd in &printed {
+        assert!(cmd.starts_with("ASN_CLI_UNATTENDED=1 "), "{cmd}");
+        let typed = format!("set -- {}; printf '%s\\n' \"$@\"", cmd.split_once(" send ").unwrap().1);
+        let words = String::from_utf8(std::process::Command::new("sh").args(["-c", &typed]).no_window().output().unwrap().stdout).unwrap();
+        let args: Vec<&str> = std::iter::once("send").chain(words.lines()).collect();
+        let (c, _, err) = go(&f.env, &args, "");
+        assert_eq!(c, 0, "{cmd}\n{err}");
+    }
+    let sent = b.of("send")[0].json();
+    assert_eq!((&sent["to_node"], &sent["to_agent"], &sent["reply_to"], &sent["body"]), (&json!("PC1"), &json!("小明 二號"), &json!(uid(1)), &json!("內文")));
+    assert_eq!(b.of("room_post")[0].json()["body"], "內文");
+    let w = fx(&b.url(), Some("T-甲"));
+    crate::inbox_mode::ensure_dir(&crate::inbox_mode::inbox_dir(&w.rh())).unwrap();
+    crate::private_fs::append_line_durable(&crate::inbox_mode::inbox_dir(&w.rh()).join(crate::inbox_mode::INBOX_FILE), &letter.to_string()).unwrap();
+    assert!(!cmds(&w)[0].contains("ASN_CLI_UNATTENDED"));
+}
+
+#[test]
+fn _9414_收件匣印的回信指令_信上有一對一房間就教用房間回_沒有房間照舊() {
+    const ROOM: &str = "dm-0123456789abcdef0123";
+    let b = backend(200);
+    let f = headless(&b.url(), false, None);
+    let dir = crate::inbox_mode::inbox_dir(&f.rh());
+    crate::inbox_mode::ensure_dir(&dir).unwrap();
+    let base = json!({ "trust": "member", "from_node": "PC1", "from_agent": "小明", "to_agent": "T", "body": "在嗎", "created_at": "2026-10-24T00:00:00Z", "expects_reply": true });
+    for (n, place) in [(1, json!({ "room": ROOM, "seq": 7 })), (2, json!({}))] {
+        let mut letter = base.clone();
+        letter["id"] = json!(uid(n));
+        letter.as_object_mut().unwrap().extend(place.as_object().unwrap().clone());
+        crate::private_fs::append_line_durable(&dir.join(crate::inbox_mode::INBOX_FILE), &letter.to_string()).unwrap();
+    }
+    let printed: Vec<String> = go(&f.env, &["inbox", "--json"], "").1.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["reply_cmd"].as_str().unwrap().to_string()).collect();
+    assert!(printed[0].starts_with("ASN_CLI_UNATTENDED=1 ") && printed[0].contains(&format!(" send --room {ROOM} --reply-to {} --no-reply", uid(1))) && !printed[0].contains("--to "), "{}", printed[0]);
+    assert!(printed[1].contains("--to ") && !printed[1].contains("--room"), "{}", printed[1]);
+    let text = go(&f.env, &["inbox"], "").1;
+    assert!(printed.iter().all(|cmd| text.contains(&format!("\n（收發室）回信指令：{cmd}\n"))), "{text}");
 }

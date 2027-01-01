@@ -1,8 +1,10 @@
 use super::ModelEntry;
-use crate::vendor_adapter::VendorAdapter;
+use crate::vendor_adapter::{ModelRows, VendorAdapter};
 use crate::vendor_agy::Agy;
+use crate::vendor_codex::Codex;
 use crate::vendor_grok::Grok;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 pub const MAX_MODELS: usize = 300;
 pub const REPORT_MAX_MODELS: usize = 50;
@@ -19,12 +21,10 @@ pub fn is_format_char(c: char) -> bool {
         | 0x110BD | 0x110CD | 0x13430..=0x1343F | 0x1BCA0..=0x1BCA3 | 0x1D173..=0x1D17A | 0xE0001 | 0xE0020..=0xE007F)
 }
 
-/// 去掉開頭的 UTF-8 BOM
-fn strip_bom(s: &str) -> &str {
+pub(crate) fn strip_bom(s: &str) -> &str {
     s.strip_prefix('\u{feff}').unwrap_or(s)
 }
 
-/// 顯示名：拿掉控制字元與格式字元（雙向、零寬）、頭尾空白、截斷；空的就用代號
 fn clean_name(raw: &str, id: &str) -> String {
     let n: String = raw.chars().filter(|c| !c.is_control() && !is_format_char(*c)).collect::<String>().trim().chars().take(NAME_MAX_CHARS).collect();
     if n.is_empty() {
@@ -34,7 +34,7 @@ fn clean_name(raw: &str, id: &str) -> String {
     }
 }
 
-fn push_unique(out: &mut Vec<ModelEntry>, id: &str, name: &str) -> bool {
+pub(crate) fn push_unique(out: &mut Vec<ModelEntry>, id: &str, name: &str) -> bool {
     if out.len() >= MAX_MODELS {
         return false;
     }
@@ -45,12 +45,12 @@ fn push_unique(out: &mut Vec<ModelEntry>, id: &str, name: &str) -> bool {
 }
 
 pub fn parse_agy(stdout: &str) -> Vec<ModelEntry> {
-    collect(Agy.model_rows(strip_bom(stdout)))
+    collect(Agy.model_rows(strip_bom(stdout)).unwrap_or_default())
 }
 
-fn collect(rows: Vec<(&str, &str)>) -> Vec<ModelEntry> {
+fn collect(rows: ModelRows) -> Vec<ModelEntry> {
     let mut out = Vec::new();
-    rows.into_iter().all(|(id, name)| push_unique(&mut out, id, name));
+    rows.iter().all(|(id, name)| push_unique(&mut out, id, name));
     out
 }
 
@@ -65,25 +65,34 @@ pub fn parse_pi(text: &str) -> Vec<ModelEntry> {
     out
 }
 
-/// `codex debug models` 的 JSON：只收 `visibility == "list"` 的（`hide` 是 CLI 自己不給人選的內部型號，
-/// 例如 gpt-reserve、codex-auto-review），照 `priority` 由小到大排（沒有的排最後，同分照原順序）。
-/// 不是合法 JSON、或沒有 `models` 陣列＝回錯誤原因（給 log）
 pub fn parse_codex(text: &str) -> Result<Vec<ModelEntry>, String> {
-    let v: Value = serde_json::from_str(text.trim().trim_start_matches('\u{feff}')).map_err(|e| format!("輸出不是合法的 JSON：{e}"))?;
-    let arr = v.get("models").and_then(Value::as_array).ok_or_else(|| "輸出缺少 models 陣列".to_string())?;
-    let mut rows: Vec<(i64, &Value)> = arr.iter().filter(|m| m.get("visibility").and_then(Value::as_str) == Some("list")).map(|m| (m.get("priority").and_then(Value::as_i64).unwrap_or(i64::MAX), m)).collect();
-    rows.sort_by_key(|(p, _)| *p);
-    let mut out = Vec::new();
-    for (_, m) in rows {
-        let Some(slug) = m.get("slug").and_then(Value::as_str) else { continue };
-        if !push_unique(&mut out, slug.trim(), m.get("display_name").and_then(Value::as_str).unwrap_or("")) {
-            break;
-        }
-    }
-    Ok(out)
+    Ok(collect(Codex.model_rows(text.trim().trim_start_matches('\u{feff}'))?))
 }
 
-/// `grok models` 解析後的結果：預設型號（沒寫＝None）與可用清單
+const EFFORT_MAX_LEVELS: usize = 12;
+
+fn effort_name(v: &Value) -> Option<&str> {
+    v.as_str().filter(|e| (1..=16).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_lowercase()))
+}
+
+pub fn codex_efforts(text: &str, listed: &[ModelEntry]) -> BTreeMap<String, Vec<String>> {
+    let v: Value = serde_json::from_str(text.trim().trim_start_matches('\u{feff}')).unwrap_or(Value::Null);
+    let mut out = BTreeMap::new();
+    for m in v.get("models").and_then(Value::as_array).into_iter().flatten() {
+        let Some(slug) = m.get("slug").and_then(Value::as_str).map(str::trim).filter(|s| listed.iter().any(|l| l.id == *s)) else { continue };
+        let mut levels: Vec<String> = vec![];
+        for e in m.get("supported_reasoning_levels").and_then(Value::as_array).into_iter().flatten().filter_map(|l| effort_name(l.get("effort")?)) {
+            if levels.len() < EFFORT_MAX_LEVELS && !levels.iter().any(|l| l == e) {
+                levels.push(e.to_string());
+            }
+        }
+        if !levels.is_empty() {
+            out.entry(slug.to_string()).or_insert(levels);
+        }
+    }
+    out
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GrokModels {
     #[cfg_attr(not(test), allow(dead_code))]
@@ -151,7 +160,7 @@ pub fn parse_grok(text: &str) -> Result<GrokModels, GrokFail> {
             default = Some(id.to_string());
         }
     }
-    let out = collect(Grok.model_rows(strip_bom(text)));
+    let out = collect(Grok.model_rows(strip_bom(text)).unwrap_or_default());
     if out.is_empty() {
         return Err(GrokFail::Unreadable("已登入但清單裡沒有任何可用型號".into()));
     }

@@ -2,6 +2,7 @@ import { createLinkLine, LINK_REST_MS, LINK_STEADY_MS } from '../link/link-line.
 import { getLocal, sessionStore, setLocal } from '../settings/local-prefs.mjs'
 import { BELL_EVENT } from './web-bell.mjs'
 import { createWebPace, PACE_EVENT, RESUME_MS, withList } from './web-pace.mjs'
+import { DOING_EVENT } from '../partner/doing.mjs'
 import { createMarks, createResume, createResumeGate, createResumeStore, newsOf, newsOfFrame } from './web-resume.mjs'
 import { createTabSeat } from './web-tab.mjs'
 import { incoming, LINK_TOKEN_ACTION, outgoing } from './web-uplink.mjs'
@@ -74,6 +75,7 @@ export function createWebLink({
   const ring = news => { void emit(BELL_EVENT, news) }
   const take = news => { ring(news); if (news.rooms) kept?.advance(news.rooms) }
   const announce = news => { take(news); seat?.tell(news) }
+  const doing = news => { void emit(DOING_EVENT, news); seat?.tell({ doing: news }) }
   const lentNews = news => (news.mail ? { ...news, mail: news.mail.map(m => ({ ...m, shared: true })) } : news)
   const resumeFailed = e => { log('[ASN]', `常駐連線補漏失敗，改用原本的拉信：${String(e?.message ?? e)}`) }
   const answered = got => {
@@ -112,6 +114,7 @@ export function createWebLink({
   const openLink = () => {
     const sink = frame => {
       if (frame.t === 'cmd') { log('[ASN]', '網頁沒有本機指令，略過一則常駐連線的指令'); return }
+      if (frame.t === 'doing') { doing({ node: frame.node, partner_id: frame.partner, all: frame.all, runs: frame.runs }); return }
       if (frame.t === 'resync') { void gate?.start(true); return }
       announce(newsOfFrame(frame))
     }
@@ -130,8 +133,8 @@ export function createWebLink({
         return frame => { receive(frame); pace.heard(frame); arm() }
       },
       onDial: waiting,
-      onOpen: () => { quietAt = -Infinity; void gate?.start() },
-      onLost: () => { unarm(); pace.lost(); gate?.reset() },
+      onOpen: () => { quietAt = -Infinity; void gate?.start(); doing({ up: true }) },
+      onLost: () => { doing({ up: false }); unarm(); pace.lost(); gate?.reset() },
       onRest: refused => { gate?.reset(); if (refused) settle('off') },
       onFallback: reason => { unarm(); pace.lost(); if (reason === 'replaced') replaced(); if (reason === 'version') { gate?.reset(); settle('off') } },
       makeSocket, setTimer, clearTimer, now, random, log,
@@ -173,7 +176,7 @@ export function createWebLink({
       marksFull = false
       pace.joined()
       try {
-        seat = createTabSeat({ name: seatName(node), locks, makeChannel, onTaken: () => { pace.taken(); openLink() }, onLeft: closeLink, onNews: news => (news?.pace ? pace.hear(news.pace) : take(lentNews(newsOf(news)))), log })
+        seat = createTabSeat({ name: seatName(node), locks, makeChannel, onTaken: () => { pace.taken(); openLink() }, onLeft: closeLink, onNews: news => (news?.doing ? void emit(DOING_EVENT, news.doing) : news?.pace ? pace.hear(news.pace) : take(lentNews(newsOf(news)))), log })
         unwatch = screen.onVisibility(watch)
         seat.queue()
         watch()

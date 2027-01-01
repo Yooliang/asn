@@ -84,13 +84,17 @@ test('對話框文字：換班接手說明流程、全部純中文、不出現�
   }
 })
 
-test('接手的對話框：講明先關掉終端機那個 grok、兩邊同時用可能互相覆蓋，並要求勾選確認；一般換班接手沒有這些', () => {
+test('接手的對話框：講明會先關掉終端機那個 grok、正在做的事會被中斷，並要求勾選確認；一般換班接手沒有這些', () => {
   const t = opDialogText('handover', 'grok #65324（前景）', '家用機', 'adopt')
   assert.equal(t.title, '接手')
   assert.equal(t.ok, '接手')
   const all = [t.lead, ...t.points, t.ack].join('\n')
-  assert.match(all, /接手後請先關掉終端機那個 grok/)
-  assert.match(all, /兩邊同時用同一段對話可能互相覆蓋/)
+  assert.match(all, /會先關掉終端機那個 grok/)
+  assert.match(all, /正在做的事會被中斷/)
+  assert.match(all, /在 ASN 終端重開 grok，接回同一段對話/)
+  assert.match(all, /收不到別人寄的信/)
+  assert.doesNotMatch(all, /背景夥伴載入/)
+  assert.doesNotMatch(all, /不會替你關|請先關掉/)
   assert.ok(t.ack && t.ack.length > 5)
   assert.ok(!/[A-Za-z]{4,}/.test(all.replace(/grok|ASN|#\d+/gi, '')), `文字純中文：${all}`)
   assert.equal(opDialogText('handover', '小文', '家用機', 'claude').ack, undefined)
@@ -197,16 +201,6 @@ test('對話框文字：重開要確認、換班接手依引擎說不同的事�
   assert.ok(claude.points.some(p => /寫完才關掉它的視窗/.test(p) && /關閉視窗/.test(p)), '#1908：說明寫完才關，以及卡住時的出口')
   assert.ok(!claude.points.some(p => /最久等十分鐘|沒寫完也會繼續/.test(p)), '舊的「逾時照樣繼續」說法不能留著')
   for (const t of [r, acp, claude]) for (const s of [t.title, t.lead, t.ok, ...t.points]) assert.ok(!/[A-Za-z]{4,}/.test(s.replace('Gemini', '')), `純中文：${s}`)
-})
-
-test('內建通道工作者的「切換模型」對話框：說清楚只能選列得出來的、Grok 不重開、忙時不能換、會記下來', () => {
-  const t = opDialogText('model', 'Grok', '工作機', 'acp')
-  assert.match(t.lead, /「Grok」換成哪個模型/)
-  assert.equal(t.placeholder, '例如 grok-4.6')
-  const all = t.points.join('\n')
-  for (const re of [/不在清單裡會被拒絕/, /Grok 直接換，不會重開/, /正在處理信件時不能換/, /重開 ASN 也照新的模型/]) assert.match(all, re)
-  assert.doesNotMatch(all, /pi/, '不混進 pi 的說明')
-  assert.equal(opDialogText('model', '小甲', '', 'claude').placeholder, undefined, 'Claude 與 pi 的文字不變')
 })
 
 test('內建通道的「關閉視窗」對話框（#5890）：跟一般視窗同一個名字，寫明會結束程序、重啟 ASN 後會恢復，不叫人去找管理者（#1763）', () => {

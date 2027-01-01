@@ -30,7 +30,7 @@ impl Core {
                 return Some(to);
             }
             let at = by_id.clone().or_else(|| self.partner_at(&to));
-            if self.engine_of(at.as_ref()) == "claude" && crate::heartbeat::read_heartbeat(&self.cfg.work_dir, &to).map(|h| crate::heartbeat::alive_fresh(&h, self.now, crate::heartbeat::stale_ms(), |p| (self.alive)(p))).unwrap_or(false) {
+            if self.hears_by_itself(at.as_ref(), &to) {
                 if self.self_handled.insert(m.id.clone().into()) {
                     self.log.line(&format!("id={} to={to} window receives by itself (recv heartbeat): bridge skips", m.id));
                 }
@@ -96,7 +96,7 @@ impl Core {
             to = matched.first().cloned();
         }
         let always = { let eng = self.engine_of(to.as_ref()); self.engines.as_ref().is_some_and(|e| e.always_replies(&eng)) };
-        let no_reply = (!wants_reply(m.expects_reply, &m.body) && !always) || m.is_system_notice();
+        let no_reply = (!wants_reply(m.expects_reply, &m.body) && (!always || self.talk_over(&m))) || m.is_system_notice();
         let mut p = Pending::new(&m.id, &m.from_node, &from_agent, &target, self.now, no_reply);
         p.sender_desc = mail::sender_line(&m).trim_start_matches("寄件人：").to_string();
         p.target_id = to.clone();
@@ -139,6 +139,22 @@ impl Core {
                 }
                 return Some(target);
             }
+            if let Some((po, sid)) = po.as_ref().and_then(|po| Some((po, po.codex_command_target(&to)?))) {
+                if !self.take_letter(&m.id).await {
+                    return Some(target);
+                }
+                self.log.line(&format!("id={} from={}/{} is a slash command /{} for {target}: handled for the codex window", m.id, m.from_node, from_agent, cmd.command));
+                po.start_codex_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender: p.sender_desc.clone(), reply_from: self.cfg.mailbox_name.clone(), seat: self.letter_seat(&m.id) }, sid);
+                return Some(target);
+            }
+            if let Some(po) = po.as_ref().filter(|po| po.worker_takes_commands(&to)) {
+                if !self.take_letter(&m.id).await {
+                    return Some(target);
+                }
+                self.log.line(&format!("id={} from={}/{} is a slash command /{} for {target}: handled for the background partner", m.id, m.from_node, from_agent, cmd.command));
+                po.start_worker_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender: p.sender_desc.clone(), reply_from: self.cfg.mailbox_name.clone(), seat: self.letter_seat(&m.id) });
+                return Some(target);
+            }
             let sid = if self.engine_of(Some(&to)) == "claude" { po.as_ref().and_then(|po| po.command_target(&to)) } else { None };
             match (po, sid) {
                 (Some(po), Some(sid)) => {
@@ -147,7 +163,7 @@ impl Core {
                     }
                     self.log.line(&format!("id={} from={}/{} is a slash command /{} for {target}: handed to the window's plugin", m.id, m.from_node, from_agent, cmd.command));
                     let sender = p.sender_desc.clone();
-                    po.start_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender, reply_from: self.cfg.mailbox_name.clone() }, sid);
+                    po.start_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender, reply_from: self.cfg.mailbox_name.clone(), seat: self.letter_seat(&m.id) }, sid);
                     return Some(target);
                 }
                 _ => no_mod_notice = true,
@@ -182,6 +198,7 @@ impl Core {
         let late = self.late_from.take().or_else(|| self.held_first.get(&m.id).copied());
         let await_at = self.await_first.remove(&m.id).map(|t| m.sent_ms.unwrap_or(t));
         let origin = Origin::of(&p);
+        self.talk_heard(&m);
         self.note_delivered(&p);
         self.pending.push(p);
         let mut resend_note = "";

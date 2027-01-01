@@ -6,25 +6,30 @@ use std::collections::HashMap;
 use std::io::Write;
 
 const PI: &str = "@earendil-works/pi-coding-agent";
+const MCODE: &str = "@minimax-ai/code";
+const GROK: &str = "@xai-official/grok";
 
-struct Npm {
+pub struct Npm {
     latest: Value,
     file: Vec<u8>,
 }
 
 impl Npm {
-    fn real() -> Self {
+    pub fn real() -> Self {
         Npm { latest: serde_json::from_str(include_str!("npm-latest.json")).unwrap(), file: b"not the real file".to_vec() }
     }
-    fn change(mut self, at: &str, to: Value) -> Self {
-        *self.latest[PI].pointer_mut(at).unwrap() = to;
+    fn change(self, at: &str, to: Value) -> Self {
+        self.change_in(PI, at, to)
+    }
+    pub fn change_in(mut self, which: &str, at: &str, to: Value) -> Self {
+        *self.latest[which].pointer_mut(at).unwrap() = to;
         self
     }
 }
 
 impl Fetch for Npm {
     fn get_text(&self, url: &str, _max: u64) -> Result<String, String> {
-        let package = url.strip_prefix("https://registry.npmjs.org/").and_then(|u| u.strip_suffix("/latest")).ok_or("別的網址")?;
+        let package = url.strip_prefix("https://registry.npmjs.org/").map(|u| u.strip_suffix("/latest").unwrap_or(u)).ok_or("別的網址")?;
         self.latest.get(package).map(Value::to_string).ok_or_else(|| "官方下載網站回 404".into())
     }
     fn download(&self, url: &str, out: &mut dyn Write, _max: u64) -> Result<u64, String> {
@@ -58,7 +63,7 @@ impl Pc {
 }
 
 impl Machine for Pc {
-    fn node_version(&self) -> Result<(i32, String), String> {
+    fn node(&self, _args: &[&str], _timeout: Duration) -> Result<(i32, String), String> {
         Ok((0, format!("{}\n", self.node)))
     }
     fn npm(&self, args: &[&str], _t: Duration) -> Result<(i32, String), String> {
@@ -84,7 +89,7 @@ fn after_check(want: &str, pc: &Pc) -> Result<String, Fail> {
     std::fs::write(&file, b"x").unwrap();
     let guard = open_locked(&file).unwrap();
     let tool = Tool { label: "pi", binary: "pi", npm };
-    let r = finish(&tool, pc, &installed("pi"), want, file.clone(), guard);
+    let r = finish(&tool, &Npm::real(), pc, &installed("pi"), want, file.clone(), guard);
     assert!(!file.exists(), "用完要刪掉下載的檔案");
     r
 }
@@ -93,17 +98,19 @@ fn whole(fetch: &Npm, pc: &Pc) -> (Result<String, Fail>, Record) {
     let work = tempfile::tempdir().unwrap();
     let tool = Tool { label: "pi", binary: "pi", npm: of("pi").unwrap() };
     let out = with_record(&tool, |rec| install(&tool, fetch, pc, work.path(), rec));
-    assert_eq!(std::fs::read_dir(work.path()).unwrap().count(), 0, "沒裝成也不留下載的檔案");
+    assert_eq!(std::fs::read_dir(work.path().join("downloads")).map_or(0, Iterator::count), 0, "沒裝成也不留下載的檔案");
     out
 }
 
 #[test]
-fn _1918_只收_pi_npm_真的登記資料簽章核對得過() {
+fn _1918_只收這三家_npm_真的登記資料簽章核對得過() {
     let names: Vec<_> = TOOLS.iter().map(|t| (t.tool, t.package)).collect();
-    assert_eq!(names, [("pi", PI)], "要多收一家，先改 CLI-INSTALL-933.md 第 1.1 節");
+    assert_eq!(names, [("pi", PI), ("mcode", MCODE), ("grok", GROK)], "要多收一家，先改 CLI-INSTALL-933.md 第 1.1 節");
     let r = signed::latest(&Npm::real(), PI).unwrap();
     assert_eq!((r.version.as_str(), r.node.as_str(), r.url.as_str()), ("1.12.0", ">=22.19.0", "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.12.0.tgz"));
     assert_eq!(r.sum.len(), 128);
+    let r = signed::latest(&Npm::real(), MCODE).unwrap();
+    assert_eq!((r.version.as_str(), r.node.as_str()), ("0.9.4", ">=22.19 <23 || >=24 <27"));
 }
 
 #[test]
@@ -146,6 +153,9 @@ fn _1918_node_版本不符就先說_不下載也不裝() {
     let said = whole(&Npm::real(), &pc).0.unwrap_err().shown;
     assert_eq!(said, "這台電腦的 Node.js 是 20.20.0，pi 要 22.19.0 以上。請先到 Node.js 官網換成符合的版本，再按一次。");
     let two = "^24.22.3 || >=26.13.1";
+    for (have, ok) in [("22.18.0", false), ("22.24.0", true), ("23.1.0", false), ("26.0.0", true), ("27.0.0", false)] {
+        assert_eq!(node_range::allows(">=22.19 <23 || >=24 <27", have), Some(ok), "MiniMax {have}");
+    }
     for (have, ok) in [("24.22.2", false), ("24.22.3", true), ("25.9.0", false), ("26.13.0", false), ("26.13.1", true), ("28.0.0", true)] {
         assert_eq!(node_range::allows(two, have), Some(ok), "{have}");
     }
@@ -154,6 +164,16 @@ fn _1918_node_版本不符就先說_不下載也不裝() {
         assert_eq!(node_range::allows(unread, "24.0.0"), None, "{unread}：看不懂就不猜");
     }
     assert_eq!(node_range::plain(two), "24 版的 24.22.3 以上，或 26.13.1 以上");
+}
+
+#[test]
+fn _1918_這台已經比官方給的新_不下載也不換成舊的() {
+    for (have, newer) in [("1.13.0", true), ("1.12.0", false), ("1.2.0", false), ("看不懂", false)] {
+        let pc = Pc::with("pi", have);
+        let said = whole(&Npm::real(), &pc).0.map_or_else(|e| e.shown, |ok| ok);
+        assert_eq!(said.contains("這台已經是比較新的版本（1.13.0），官方現在給的是 1.12.0"), newer, "{have}：{said}");
+        assert!(!newer || pc.ran.borrow().is_empty());
+    }
 }
 
 #[test]
@@ -195,6 +215,27 @@ fn _1918_windows_直接用_node_跑_npm_不經過命令列() {
     assert_eq!(npm_command(&node, &npm, false), Some((npm, None)));
 }
 
+#[test]
+fn _1918_查得到_npm_上的最新版_只有_npm_裝的那一份才由_asn_更新() {
+    let npm = of("pi").unwrap();
+    assert_eq!(latest_version(&Npm::real(), npm).unwrap(), "1.12.0");
+    assert!(latest_version(&Npm::real().change("/version", json!("1.13.0")), npm).is_err(), "簽章不對的版本號不拿來說有新版");
+    let dir = tempfile::tempdir().unwrap();
+    let root = if cfg!(windows) { dir.path().to_path_buf() } else { dir.path().join("lib") };
+    let inside = root.join("node_modules").join("@earendil-works").join("pi-coding-agent");
+    std::fs::create_dir_all(&inside).unwrap();
+    let (exe, alone) = (dir.path().join(program_file("pi")), dir.path().join("elsewhere").join(program_file("pi")));
+    std::fs::create_dir_all(alone.parent().unwrap()).unwrap();
+    std::fs::write(&alone, "").unwrap();
+    std::fs::write(inside.join("cli.js"), "").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(inside.join("cli.js"), &exe).unwrap();
+    assert!(updatable("pi", Some(exe.clone())), "npm 裝的");
+    for (tool, found, why) in [("pi", Some(alone), "別種方式裝的"), ("pi", None, "沒裝"), ("grok", Some(exe), "不走 npm 的")] {
+        assert!(!updatable(tool, found), "{why}：不由 ASN 更新");
+    }
+}
+
 struct Curl;
 
 impl Fetch for Curl {
@@ -204,7 +245,7 @@ impl Fetch for Curl {
         String::from_utf8(out).map_err(|e| e.to_string())
     }
     fn download(&self, url: &str, out: &mut dyn Write, _max: u64) -> Result<u64, String> {
-        let got = std::process::Command::new("curl").no_window().args(["-fsS", url]).output().map_err(|e| e.to_string())?;
+        let got = std::process::Command::new("curl").no_window().args(["-fsSL", url]).output().map_err(|e| e.to_string())?;
         out.write_all(&got.stdout).map_err(|e| e.to_string())?;
         if got.status.success() { Ok(got.stdout.len() as u64) } else { Err(String::from_utf8_lossy(&got.stderr).into_owned()) }
     }
@@ -217,7 +258,14 @@ fn _1918_真的用_npm_裝() {
     let work = tempfile::tempdir().unwrap();
     for t in TOOLS {
         let tool = Tool { label: t.tool, binary: t.tool, npm: t };
-        let (r, rec) = with_record(&tool, |rec| install(&tool, &Curl, &here, work.path(), rec));
+        let (r, rec) = with_record(&tool, |rec| {
+            let ask = |exe: &Path| run(exe, &["--version"], ASK_TIMEOUT);
+            if t.own.is_some() { grok_install::install(&tool, &Curl, &grok_install::build().unwrap(), &work.path().join("bin"), work.path(), &ask, rec) } else { install(&tool, &Curl, &here, work.path(), rec) }
+        });
         println!("{r:?}\n{}", rec.line());
+        let exe = kept::unchanged(work.path(), t.tool).expect("剛裝好的那一份對得上");
+        if t.tool == "mcode" {
+            println!("{:?}", crate::agent_setup::device_login::minimax_for_real(&exe));
+        }
     }
 }

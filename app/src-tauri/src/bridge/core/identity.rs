@@ -16,9 +16,10 @@ mod inbox_self;
 mod rekey_files;
 mod rekey_notices;
 mod stall;
+pub(super) mod unmoved;
 mod vet;
 mod withheld;
-pub use inbox_self::{InboxSelf, INBOX_WORKER_ID};
+pub use inbox_self::{InboxSelf, Renamed, INBOX_WORKER_ID};
 pub(super) use vet::sent_codes;
 #[cfg(test)]
 mod probe;
@@ -128,13 +129,15 @@ impl Core {
         self.note_directory_load(now);
     }
 
-    /// 喚醒目錄沒有列的離線夥伴時（#2706），遠端操作在開窗前登記了「這段對話是後台名冊上的哪一位」：認人之前寫進目錄
-    /// （寫入口 `inherit`），新視窗帶著這段對話出現時第 1 步就認回同一位，不會另發代號。
-    /// 目錄存檔還沒讀成的放回去，下一輪再寫（那一輪的 `ingest` 也不發代號，不會搶先鑄新號）；
-    /// 被拒絕的原因（別位名下、格式不對、世代過期）目錄已記成事件，隨後由 `save_directory` 印進 log，不靜默
     fn apply_inherits(&mut self, now: u64) {
-        let Some(ops) = self.partner_ops.clone() else { return };
         let identity = &self.identity;
+        for (from, to) in crate::bridge::engines::codex::new_talk::take_moved(|s| !identity.directory.session_holders(s).is_empty()) {
+            for partner in identity.directory.session_holders(&from) {
+                identity.directory.inherit(&identity.token, identity.gen, &to, &partner, now);
+            }
+            self.talks_moved.push((from, to));
+        }
+        let Some(ops) = self.partner_ops.clone() else { return };
         for (session, partner) in ops.take_inherits() {
             if identity.directory.inherit(&identity.token, identity.gen, &session, &partner, now) == Inherited::NotReady {
                 ops.put_back_inherit(session, partner);
@@ -229,10 +232,15 @@ impl Core {
         }
     }
 
-    /// 目錄裡這個位址對得到的每一位（在線的優先，都離線才回離線的）。同名另開過的位址離線時不只一位：
-    /// 問終端監看的名單時，任一位在名單裡就算
     pub(super) fn partners_seen(&self, address: &str) -> Vec<PartnerId> {
-        match self.resolved(None, address) {
+        let found = match self.resolved(None, address) {
+            Resolve::One(id) if self.down.iter().any(|w| w.partner_id.as_ref() == Some(&id)) => match self.identity.directory.resolve_typed(address) {
+                Resolve::NotFound => Resolve::One(id),
+                everyone => everyone,
+            },
+            found => found,
+        };
+        match found {
             Resolve::One(id) => vec![id],
             Resolve::Ambiguous(ids) => ids,
             Resolve::NotFound => Vec::new(),
@@ -313,8 +321,12 @@ impl Core {
         self.identity.directory.clone()
     }
 
+    pub(super) fn shown_windows(&self) -> impl Iterator<Item = &Window> {
+        self.roster.iter().chain(&self.down)
+    }
+
     pub(super) fn reportable_windows(&self) -> Vec<Window> {
-        let mut windows: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| self.identity.is_unreported(id))).cloned().collect();
+        let mut windows: Vec<Window> = self.shown_windows().filter(|w| !w.partner_id.as_ref().is_some_and(|id| self.identity.is_unreported(id))).cloned().collect();
         self.known.display_windows(&mut windows, crate::bridge::name_gate::display_effective());
         windows
     }
@@ -330,10 +342,9 @@ impl Core {
         self.save_directory(now);
     }
 
-    /// 編號換了（後台併號、不收換新號、向後台要到正式編號）：名單、ASN 自己的代號與記在代號上的每一張表都跟著換
     pub(super) fn move_to_new_ids(&mut self, changed: &[(PartnerId, PartnerId)]) {
         for (from, to) in changed {
-            for w in self.roster.iter_mut().filter(|w| w.partner_id.as_ref() == Some(from)) {
+            for w in self.roster.iter_mut().chain(&mut self.down).filter(|w| w.partner_id.as_ref() == Some(from)) {
                 w.partner_id = Some(to.clone());
             }
             if self.identity.asn.as_ref() == Some(from) {

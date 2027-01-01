@@ -1,5 +1,7 @@
 use crate::vendor_agy::Agy;
+use crate::vendor_codex::Codex;
 use crate::vendor_grok::Grok;
+use crate::vendor_minimax::MiniMax;
 
 pub struct ChannelStart<'a> {
     pub before: &'a [String],
@@ -8,6 +10,31 @@ pub struct ChannelStart<'a> {
     pub full_access: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModelList {
+    pub args: &'static [&'static str],
+    pub with_stderr: bool,
+}
+
+pub type ModelRows = Vec<(String, String)>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resting {
+    Working,
+    Ready,
+    Typing,
+    Unsure,
+}
+
+pub struct Menu {
+    pub text: String,
+    pub options: Vec<(char, String)>,
+    pub cursor: u32,
+}
+
+pub const ENTER: char = '\r';
+pub const SHOWN_CHARS: usize = 500;
+
 pub trait VendorAdapter: Sync {
     #[cfg(test)]
     fn id(&self) -> &'static str;
@@ -15,16 +42,31 @@ pub trait VendorAdapter: Sync {
     fn program(&self) -> &'static str;
     fn launch_key(&self) -> &'static str;
     fn in_asn_terminal(&self) -> bool;
-    fn terminal_keeps_exit(&self) -> bool;
-    fn terminal_args(&self, offered: &dyn Fn() -> Vec<String>) -> Vec<String>;
+    fn terminal_keeps_exit(&self) -> bool {
+        false
+    }
+    fn terminal_args(&self, _offered: &dyn Fn() -> Vec<String>) -> Vec<String> {
+        vec![]
+    }
     fn remote_background(&self) -> bool;
+    fn resting(&self, _screen: &str) -> Option<Resting> {
+        None
+    }
+    fn menu(&self, _screen: &str) -> Option<Menu> {
+        None
+    }
     fn channel_args(&self, start: &ChannelStart) -> Vec<String> {
         start.before.to_vec()
     }
-    fn model_rows<'a>(&self, listed: &'a str) -> Vec<(&'a str, &'a str)>;
+    fn model_list(&self) -> ModelList {
+        ModelList { args: &[], with_stderr: false }
+    }
+    fn model_rows(&self, _listed: &str) -> Result<ModelRows, String> {
+        Err(format!("{} has no command that lists models", self.program()))
+    }
 }
 
-pub const ADAPTERS: [&dyn VendorAdapter; 2] = [&Agy, &Grok];
+pub const ADAPTERS: [&dyn VendorAdapter; 4] = [&Codex, &Agy, &Grok, &MiniMax];
 
 pub fn by_program(program: &str) -> Option<&'static dyn VendorAdapter> {
     ADAPTERS.into_iter().find(|a| a.program() == program)

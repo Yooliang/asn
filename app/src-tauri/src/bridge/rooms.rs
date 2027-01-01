@@ -314,11 +314,11 @@ impl HeldStore {
         }
         if self.items == before { Ok(()) } else { self.save() }
     }
-    pub fn rewind(&mut self, now: u64) -> Result<(), String> {
+    pub fn rewind(&mut self, now: u64, order: &super::clock_step::InOrder) -> Result<(), String> {
         let before = self.items.clone();
         for h in self.items.iter_mut() {
             h.due = h.due.min(now + if h.fails > 0 { HELD_RETRY_MS } else { h.delay_ms });
-            h.held_at = h.held_at.min(now);
+            h.held_at = order.of(h.held_at);
         }
         if self.items == before { Ok(()) } else { self.save() }
     }
