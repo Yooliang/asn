@@ -24,6 +24,7 @@ pub(crate) mod console;
 pub(crate) mod console_resolve;
 pub(crate) mod cwds;
 pub(crate) mod local;
+#[path = "../vendors/claude/claude_pretrust.rs"]
 pub(crate) mod pretrust;
 pub(crate) mod pi;
 #[path = "../vendors/pi/pi_models.rs"]
