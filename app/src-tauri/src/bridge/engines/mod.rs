@@ -18,6 +18,7 @@ pub mod acp_worker;
 pub mod codex;
 #[allow(dead_code)]
 pub mod codex_ops;
+#[path = "../../vendors/codex/codex_state.rs"]
 pub mod codex_state; pub mod codex_lock; pub mod codex_shared;
 #[path = "../../vendors/grok/grok_adopt.rs"]
 pub mod grok_adopt;

@@ -20,7 +20,8 @@
    "app/src-tauri/src/view/perm_remote.rs": 1
   },
   "R3": {
-   "app/src-tauri/src/bridge/roster.rs": 5
+   "app/src-tauri/src/bridge/roster.rs": 5,
+   "app/src-tauri/src/vendors/codex/codex_state.rs": 3
   },
   "R4": {
    "app/src-tauri/src/bridge/core.rs": 4,
