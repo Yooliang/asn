@@ -27,6 +27,7 @@ import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplace
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
 import { withMailTips, withRoomTips } from "../_shared/mail_tips.ts";
 import { recipientQuota, withRecipientQuota } from "../_shared/recipient_quota.ts";
+import { countOldSend } from "../_shared/old_send_count.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
 import { normalizeRosterAgents, planRosterGroupSync, rosterDropped } from "../_shared/roster.ts";
 import { askRosterRing, reportPresenceReady, ringRosterOf } from "../_shared/roster_bell.ts";
@@ -59,6 +60,7 @@ import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
 import { noteReply, parsePartnerNote } from "../_shared/partner_note.ts";
 import { parsePartnerStatus, parseStatusNudge } from "../_shared/partner_status.ts";
 import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_shared/launch.ts";
+import { DOING_ACTIONS, handleDoingAction } from "../_shared/partner_doing.ts";
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
 import { ACCT_ACTIONS, handleAcctAction, requireSignedFlag } from "../_shared/account_switch.ts";
 import { handleQuotaRead, handleQuotaShare, QUOTA_READ_ACTION, QUOTA_SHARE_ACTIONS } from "../_shared/quota_read.ts";
@@ -506,6 +508,11 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const r = noteReply(data);
     return json(r.status, r.body);
   }
+  if (action && DOING_ACTIONS.has(action)) {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const r = await handleDoingAction({ rpc, link: linkDeps }, me.id, action, await req.json().catch(() => null));
+    return json(r.status, r.body);
+  }
   if (action === "status_nudge" && req.method === "POST") {
     const p = parseStatusNudge(await req.json().catch(() => null));
     if (!p) return json(400, { error: "bad_request" });
@@ -656,6 +663,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   if (action === "bridge_notice" && req.method === "POST") {
     const r = await handleBridgeNotice({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me.id, await req.json().catch(() => null));
     if (r.body.notify === "sent") pushNotice(me.id);
+    if (r.ownerMail) signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "owner_mail", me.id, r.ownerMail));
     return json(r.status, r.body);
   }
   if (action === "chat_note" && req.method === "POST") {
@@ -1046,6 +1054,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     for (const t of bellTopicsOf({ bell_topics: sent.sync_topics })) await ring(t, SYNC_BELL);
     if (typeof (sent as { fanout?: unknown }).fanout === "number") signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "owner_mail", me.id, sent.id));
     await touchActive(rpc, me.id, str(b.from_agent));
+    signal.background(countOldSend(rpc, me.id, sent.id));
     const done = sendReply(sent.id, missing);
     return json(done.status, withRecipientQuota(done.body, await recipientQuota(rpc, me.id, sent.id)));
   }

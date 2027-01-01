@@ -52,6 +52,7 @@ const ROWS = [
   ['relay_read_sync', { body: { marks: [{ key: 'chat:abc', at: 5 }] } }, 'read_sync', 'POST'],
   ['relay_avatar', { node: NODE }, 'avatar', 'GET'],
   ['relay_partner_avatar', { partner: 'p_0123456789abcdef0123' }, 'partner_avatar', 'GET'],
+  ['partner_doing_watch', { node: NODE, partnerId: 'p_0123456789abcdef0123', fresh: true }, 'doing_watch', 'POST'],
   ['relay_rooms', {}, 'room_list', 'GET'],
   ['relay_room_read', { room: 'r1', agent: null, since: 0, limit: 10, mark: false }, 'room_read', 'GET'],
   ['relay_room_post', { body: { room: 'r1', body: '嗨' } }, 'room_post', 'POST'],

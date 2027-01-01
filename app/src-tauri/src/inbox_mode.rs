@@ -207,9 +207,13 @@ async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, 
     Ok((ack_ids.len(), unwritten))
 }
 
-pub fn roster_windows(name: &str, engine: &str, sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32) -> bool, now_ms: u64) -> Vec<Window> {
+pub fn roster_windows(name: &str, engine: &str, sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32) -> bool, now_ms: u64, presence: Option<presence::Presence>) -> Vec<Window> {
     let mut list: Vec<Window> = roster::read_local_with(sessions_dir, status_dir, |p, _| alive(p), 0, name, now_ms).unwrap_or_default();
     let mut me = Window::claude(name, Some("idle".into()), "", 0, now_ms, None);
+    if let Some(pr) = presence {
+        me.status = Some(pr.status);
+        me.detail = pr.detail;
+    }
     me.engine = engine.to_string();
     list.insert(0, me);
     list
@@ -267,13 +271,11 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Op
     if blocked_until.is_some_and(|t| Instant::now() < t) {
         return;
     }
-    let (name, engine, sd, st) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone());
-    // 讀資料夾與 /proc 放背景執行緒，不卡住收信
+    let (name, engine, sd, st, dir) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone(), cfg.dir.clone());
     let (windows, registered) = tokio::task::spawn_blocking(move || {
         let alive = |p| crate::heartbeat::pid_alive(p) && crate::launch::live_process::real_is_claude(p);
-        // 已登記視窗的程序不再列成僅顯示條目（#2874）。從全部 sessions 取：和收件匣視窗同名的那個不另列視窗，程序也不能再冒出來
         let all = roster::read_sessions_with(&sd, |p, _| alive(p), 0, "").unwrap_or_default();
-        (roster_windows(&name, &engine, &sd, &st, alive, now_ms()), crate::bridge::procscan::registered_pids(&all))
+        (roster_windows(&name, &engine, &sd, &st, alive, now_ms(), presence::read(&dir, now_ms())), crate::bridge::procscan::registered_pids(&all))
     })
     .await
     .unwrap_or_default();
@@ -463,6 +465,8 @@ pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>
 }
 
 pub(crate) mod book;
+
+pub mod presence;
 
 pub mod link;
 

@@ -34,6 +34,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             asn_name_of: default_asn_name_of(),
             session_pids: term_ident::default_session_pids(),
             login: None,
+            same_person: Vec::new(),
             owners: Mutex::default(),
             only_own_since: None,
             settled: Mutex::default(),

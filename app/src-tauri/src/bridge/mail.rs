@@ -71,7 +71,7 @@ pub struct Mail {
     pub body: String,
     pub trust: String,
     pub expects_reply: Option<bool>,
-    /// 後台給的寄件人說明（選填；舊後台沒有）：sender_display 只有本人簽章的信才有；device＝寄出節點的名稱；engine＝名單裡的引擎（雲端代理是 cloud）
+    pub reply_to: Option<String>,
     pub sender_display: Option<String>,
     pub sender_device: Option<String>,
     pub sender_engine: Option<String>,
@@ -108,6 +108,7 @@ impl Mail {
             body: s("body").unwrap_or_default(),
             trust: s("trust").unwrap_or_else(|| "member".into()),
             expects_reply: v.get("expects_reply").and_then(to_reply_flag),
+            reply_to: s("reply_to").filter(|x| !x.is_empty()),
             sender_display: s("sender_display"),
             sender_device: s("sender_device"),
             sender_engine: s("sender_engine"),
@@ -199,6 +200,8 @@ pub fn sender_line(m: &Mail) -> String {
         "gemini" => "Gemini".to_string(),
         "grok" => "Grok".to_string(),
         "agy" => "Antigravity".to_string(),
+        "minimax" => "MiniMax".to_string(),
+        "muse" | "muse-code" => "Muse".to_string(),
         other => clean_label(other),
     };
     let mut where_ = String::new();
@@ -498,6 +501,14 @@ mod tests {
         let flag = "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
         assert_eq!(head_name(&format!("{flag}甲\u{E0067}\u{E007F}")), format!("{flag}甲"));
         assert_eq!(clean_label(&long).chars().count(), crate::names::PARTNER_NAME_MAX);
+    }
+
+    #[test]
+    fn _3410_電腦上的_muse_寄來的信_寄件人寫_muse_不寫代號() {
+        for engine in ["muse-code", "muse"] {
+            let m = Mail::from_json(&json!({"id": ID, "from_node": "X", "from_agent": "小繆", "to_agent": "T-甲", "trust": "member", "sender_engine": engine, "body": "x"})).unwrap();
+            assert!(sender_line(&m).contains("Muse 視窗"), "{}", sender_line(&m));
+        }
     }
 
     #[test]

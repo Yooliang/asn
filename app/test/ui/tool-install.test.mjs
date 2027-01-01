@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AGENT_INSTALL_UI, LAUNCH_INSTALL_BTN, LAUNCH_INSTALL_CODEX_BTN, LAUNCH_INSTALL_GEMINI_BTN, launchInstallOn } from '../../ui/lib/core/flags.mjs'
+import { AGENT_INSTALL_UI, LAUNCH_INSTALL_BTN, LAUNCH_INSTALL_CODEX_BTN, LAUNCH_INSTALL_GEMINI_BTN, LAUNCH_INSTALL_PI_BTN, launchInstallOn } from '../../ui/lib/core/flags.mjs'
 import { TOOL_INSTALL_TEXT, createToolInstall, installBtnKind, installRowView } from '../../ui/lib/launch/tool-install.mjs'
 import { notInstalledText } from '../../ui/lib/launch/tool-status.mjs'
 import { MODEL_CATALOG, modelUiRow } from '../../ui/lib/partner/partner.mjs'
@@ -15,7 +15,7 @@ const behind = { version_state: 'behind', latest: '2.1.0' }
 const view = o => installRowView({ enabled: true, toolId: 'claude', installAvail: true, updateAvail: true, installed: true, status: {}, ...o })
 
 test('#1548 ⑤ 旗標預設關：五家都沒有鈕（整個不渲染，不是灰掉）', () => {
-  assert.deepEqual([LAUNCH_INSTALL_BTN, LAUNCH_INSTALL_CODEX_BTN, LAUNCH_INSTALL_GEMINI_BTN], [false, false, false])
+  assert.deepEqual([LAUNCH_INSTALL_BTN, LAUNCH_INSTALL_CODEX_BTN, LAUNCH_INSTALL_GEMINI_BTN, LAUNCH_INSTALL_PI_BTN], [false, false, false, false])
   for (const id of IDS) for (const installed of [true, false]) for (const status of [behind, { version_state: 'latest' }, undefined]) {
     assert.equal(installRowView({ toolId: id, installAvail: true, updateAvail: true, installed, status }), null, `${id} ${installed}`)
     assert.equal(installRowView({ enabled: false, toolId: id, installAvail: true, installed, status }), null)
@@ -28,12 +28,13 @@ test('#6619、#6593 入口關著、還沒裝：Claude、Codex、Gemini 都請人
     const item = MODEL_CATALOG.find(m => m.id === vendor), row = catalog.find(x => x.id === (item.toolId ?? item.id))
     return notInstalledText(modelUiRow(item, { ...row, binary_found: false, install_available }).installHint, false)
   }
-  const manual = { claude: /^ASN 還不能替你安裝 Claude Code，請到 Anthropic 官網照說明安裝/, codex: /^ASN 還不能替你安裝 Codex，請到 OpenAI 官網照說明安裝/, gemini: /^ASN 還不能替你安裝 agy，請到 Google Antigravity 官網照說明安裝/ }
+  const manual = { claude: /^ASN 還不能替你安裝 Claude Code，請到 Anthropic 官網照說明安裝/, codex: /^ASN 還不能替你安裝 Codex，請到 OpenAI 官網照說明安裝/, gemini: /^ASN 還不能替你安裝 agy，請到 Google Antigravity 官網照說明安裝/, pi: /^ASN 還不能替你安裝 pi，請照 pi 官網說明安裝/ }
   for (const windows of [true, false]) for (const [vendor, want] of Object.entries(manual)) assert.match(shown(vendor, windows), want, `${vendor} ${windows}`)
   assert.equal(modelUiRow(MODEL_CATALOG.find(m => m.id === 'codex'), undefined).installHint, '', '還沒查到之前不先下結論')
-  globalThis.__smokeLaunchInstallBtn = ['codex']
+  globalThis.__smokeLaunchInstallBtn = ['codex', 'pi']
   try {
     assert.match(shown('codex', true), /^將從 OpenAI 官方網站下載/)
+    assert.match(shown('pi', true), /^將從 npm 官方網站下載 pi，核對過 npm 的簽章才安裝/)
     assert.match(shown('gemini', true), manual.gemini)
     assert.match(shown('claude', true), manual.claude)
     globalThis.__smokeLaunchInstallBtn = ['claude']
@@ -41,8 +42,8 @@ test('#6619、#6593 入口關著、還沒裝：Claude、Codex、Gemini 都請人
   } finally { delete globalThis.__smokeLaunchInstallBtn }
 })
 
-test('#1548 ⑤、#6619 旗標開：Claude、Codex、Gemini 沒裝＝進行安裝、有新版＝進行更新；其他狀態與 Grok、pi 都沒有', () => {
-  for (const toolId of ['claude', 'codex', 'agy']) {
+test('#1548 ⑤、#6619 旗標開：Claude、Codex、Gemini、pi 沒裝＝進行安裝、有新版＝進行更新；其他狀態與 Grok 都沒有', () => {
+  for (const toolId of ['claude', 'codex', 'agy', 'pi']) {
     for (const [o, label] of [[{ installed: false }, '進行安裝'], [{ status: behind }, '進行更新']]) {
       const v = view({ toolId, ...o })
       assert.deepEqual([v.toolId, v.label, v.showButton, v.blocked, v.note], [toolId, label, true, false, ''])
@@ -53,7 +54,7 @@ test('#1548 ⑤、#6619 旗標開：Claude、Codex、Gemini 沒裝＝進行安�
   }
   globalThis.__smokeLaunchInstallBtn = IDS
   try {
-    assert.deepEqual(IDS.filter(launchInstallOn), ['claude', 'codex', 'agy'], 'Grok、pi 沒有開關可以開')
+    assert.deepEqual(IDS.filter(launchInstallOn), ['claude', 'codex', 'agy', 'pi'], 'Grok 沒有開關可以開')
     globalThis.__smokeLaunchInstallBtn = ['codex']
     assert.deepEqual(IDS.filter(launchInstallOn), ['codex'], '只開 Codex 就只有 Codex 有鈕')
     assert.deepEqual(IDS.filter(toolId => installRowView({ toolId, installAvail: true, installed: false })), ['codex'])
@@ -108,6 +109,19 @@ test('#1548 ⑤ 同意後呼叫 ai_cli_install（只傳 claude）、原位顯示
   assert.match(done.result.text, /已安裝完成/)
   assert.doesNotMatch(done.result.text, /內部原文/)
   assert.equal(done.showButton, false, '裝好、重查後鈕消失，結果那行字留著')
+})
+
+test('#1918 pi 走 npm：確認時講的是核對 npm 的簽章，不說數位簽章；裝好照後端講的話顯示', async () => {
+  const { t } = make(() => ({ ok: true, message: '已安裝 pi 1.12.0，npm 的官方簽章核對過。這台電腦還有另一份 pi', opened_login: false }))
+  const piView = o => installRowView({ enabled: true, toolId: 'pi', installAvail: true, updateAvail: true, ui: t.state, ...o })
+  for (const [kind, o] of [['install', { installed: false }], ['update', { installed: true, status: behind }]]) {
+    t.ask({ toolId: 'pi', kind })
+    const { text } = piView(o).confirm
+    assert.match(text, /核對過 npm 的簽章才用這台電腦的 npm/)
+    assert.doesNotMatch(text, /數位簽章/)
+  }
+  await t.confirm()
+  assert.match(piView({ installed: true, status: { version_state: 'latest' } }).result.text, /還有另一份 pi/)
 })
 
 test('#1548 ⑤ 失敗（回 ok:false 或丟錯）：白話顯示、原文只進 log、完成後一樣重跑狀態、鈕還在可重試', async () => {

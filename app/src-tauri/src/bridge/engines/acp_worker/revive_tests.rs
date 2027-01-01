@@ -164,6 +164,23 @@ async fn admin_stop_之後列名單不會再把它喚回() {
 }
 
 #[tokio::test]
+async fn _8809_過了重試間隔_電腦時鐘往回撥也照樣喚回() {
+    if !crate::clock_set_back_tests::alone(module_path!(), "_8809_過了重試間隔_電腦時鐘往回撥也照樣喚回") {
+        return;
+    }
+    let r = rig(true, false);
+    r.w.start();
+    assert!(wait(|| r.w.st.lock().unwrap().health == Health::Unavailable && r.settled()).await);
+    r.w.st.lock().unwrap().last_try_at -= 60_000;
+    crate::clock_set_back_tests::set_back();
+    r.w.maybe_revive();
+    assert!(wait(|| r.count() == 2 && r.settled()).await);
+    r.w.maybe_revive();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(r.count(), 2, "剛試過，要再等一分鐘");
+}
+
+#[tokio::test]
 async fn stop_之後列名單不會再把它喚回() {
     let r = rig(true, false);
     unavailable_and_revivable(&r).await;
@@ -297,4 +314,46 @@ async fn _9300_重開已經成功_上一次晚到的收尾不會把它標成不�
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert_eq!(r.w.down_reply(), None, "已經開起來了，寄給它的信不該被退");
     assert_eq!(r.w.st.lock().unwrap().start_error, "");
+}
+
+#[tokio::test]
+async fn _9368_上一次還沒收尾就來信把它開起來_不會被標成不可用() {
+    let r = rig(true, false);
+    let (w, fail, again) = (Arc::downgrade(&r.w), r.fail.clone(), AtomicBool::new(true));
+    *r.on_log.lock().unwrap() = Some(Arc::new(move |line| {
+        if line.contains("unavailable") && again.swap(false, Ordering::SeqCst) {
+            fail.store(false, Ordering::SeqCst);
+            let w = w.upgrade().unwrap();
+            assert!(std::thread::spawn(move || crate::rt::block_on(w.driver_for_turn(false)).is_ok()).join().unwrap());
+        }
+    }));
+    r.w.start();
+    assert!(wait(|| r.w.st.lock().unwrap().driver.is_some()).await);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let s = r.w.st.lock().unwrap();
+    assert_eq!((s.health, s.health_reason.as_str(), s.start_error.as_str()), (Health::Ok, "", ""));
+}
+
+#[tokio::test]
+async fn _9455_上一次開成功的收尾晚到_不會把這一次的不可用蓋掉() {
+    let r = rig(false, false);
+    r.w.start();
+    assert!(wait(|| r.w.st.lock().unwrap().driver.is_some()).await);
+    r.fail.store(true, Ordering::SeqCst);
+    r.w.admin_restart().unwrap();
+    assert!(wait(|| !r.w.st.lock().unwrap().start_error.is_empty()).await, "這一次要起不來");
+    r.w.settle_start(None);
+    assert_eq!(r.w.st.lock().unwrap().health, Health::Unavailable);
+    assert!(r.w.down_reply().is_some(), "沒有在跑，寄給它的信要當場說");
+}
+
+#[tokio::test]
+async fn _9455_程式活著時_收尾照舊把不可用改回正常() {
+    let r = rig(false, false);
+    r.w.start();
+    assert!(wait(|| r.w.st.lock().unwrap().driver.is_some()).await);
+    r.w.set_health(Health::Unavailable, "上次起不來");
+    r.w.settle_start(None);
+    let s = r.w.st.lock().unwrap();
+    assert_eq!((s.health, s.health_reason.as_str()), (Health::Ok, ""));
 }

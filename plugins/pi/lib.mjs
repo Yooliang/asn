@@ -22,6 +22,8 @@ export function resolveConfig(env = {}, fileConfig = {}, platform = process.plat
 
 export const MAX_FILES = 4
 const SENT_LACKS_FILE = 5
+const PAIR_OLD_MARK = '不認得的參數 --pair'
+export const PAIR_OLD_TEXT = '這台的 asn-cli 太舊，還不能用一對一房間編號寄，這封沒有寄出。先改用 to 寄（reply_to 要給信件編號，不能給房間序號）；更新 ASN 之後就能用房間編號'
 export const sendFiles = i => (Array.isArray(i?.files) ? i.files : []).map(f => String(f ?? '').trim()).filter(Boolean)
 
 const NO_CLI = '尚未設定 asn-cli 路徑，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就設環境變數 ASN_CLI_PATH'
@@ -53,6 +55,8 @@ export function buildWhoArgv(i, c) {
   return { argv: [cli, 'who', ...(name ? [name] : [])] }
 }
 
+const PAIR_ROOM = /^dm-[0-9a-f]{20}$/
+
 export function buildSendArgv(i, c) {
   const to = (i.to ?? '').trim()
   const room = (i.room ?? '').trim()
@@ -61,15 +65,16 @@ export function buildSendArgv(i, c) {
   if (!body && !files.length) return { error: 'body 必填（只傳檔案時可以不給，改給 files）' }
   if (files.length > MAX_FILES) return { error: `一次最多傳 ${MAX_FILES} 個檔案（給了 ${files.length} 個）` }
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
-  if (to && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
+  const one = !!to || PAIR_ROOM.test(room)
+  if (one && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
   if (!cli) return { error: NO_CLI }
 
   const argv = [cli, 'send']
   if (to) argv.push('--to', to)
-  else argv.push('--room', room)
+  else argv.push(one ? '--pair' : '--room', room)
   if (body) argv.push('--body', body)
-  if (to) argv.push(i.expects_reply ? '--reply' : '--no-reply')
+  if (one) argv.push(i.expects_reply ? '--reply' : '--no-reply')
   if (i.reply_to && String(i.reply_to).trim()) argv.push('--reply-to', String(i.reply_to).trim())
   const nonBody = argv.filter((_, idx) => argv[idx - 1] !== '--body')
   if (mentionsPersonSignature(nonBody.join('\n'))) {
@@ -105,6 +110,7 @@ export function runSend(argv, exec, { timeoutMs = argv.includes('--file') ? 3000
       const out = String(stdout ?? '').trim()
       const errText = String(stderr ?? '').trim()
       if (err?.code === SENT_LACKS_FILE) resolve({ ok: true, text: [out, errText].filter(Boolean).join('\n') })
+      else if (err && (errText + out).includes(PAIR_OLD_MARK)) resolve({ ok: false, text: `asn_send 失敗：${PAIR_OLD_TEXT}` })
       else if (err) {
         const code = err.code ?? 'error'
         resolve({ ok: false, text: `asn_send 失敗（${code}）：${errText || out || err.message}` })

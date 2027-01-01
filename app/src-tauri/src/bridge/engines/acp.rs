@@ -16,6 +16,7 @@ use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::bridge::clock_step::steady_ms;
 use crate::heartbeat::now_ms;
 use crate::text_clip::clip_chars;
 
@@ -104,6 +105,10 @@ impl Driver for AcpDriver {
         let sid = self.session_id();
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map_or(ContextRead::Unheard, |c| c.context_read(&sid))
     }
+    fn background(&self) -> Vec<super::acp_aside::Work> {
+        let client = self.sh.client.lock().unwrap().clone();
+        client.filter(|c| c.alive()).map(|c| c.background()).unwrap_or_default()
+    }
     fn take_spent(&self) -> Option<Spent> {
         self.sh.client.lock().unwrap().as_ref().and_then(|c| c.take_spent())
     }
@@ -120,7 +125,7 @@ impl Driver for AcpDriver {
         })
     }
     fn touch(&self) {
-        self.sh.last_activity.store(now_ms(), Ordering::SeqCst);
+        self.sh.last_activity.store(steady_ms(), Ordering::SeqCst);
     }
 
     fn start(&self) -> BoxFut<'_, Result<(), WorkerError>> {
@@ -168,7 +173,7 @@ impl Driver for AcpDriver {
                         ok
                     })
                 }),
-                on_activity: Arc::new(move || sh_act.last_activity.store(now_ms(), Ordering::SeqCst)),
+                on_activity: Arc::new(move || sh_act.last_activity.store(steady_ms(), Ordering::SeqCst)),
                 on_exit: Arc::new(move |_why| {
                     if !sh_exit.stopped.load(Ordering::SeqCst) {
                         let client = sh_exit.client.lock().unwrap().clone();
@@ -260,7 +265,7 @@ impl Driver for AcpDriver {
                 *d = Some(vec![]);
             }
             let sid = self.session_id();
-            let started = now_ms();
+            let started = steady_ms();
             self.touch();
             let prompt = client.prompt(&sid, &text, max_ms + 5000);
             tokio::pin!(prompt);
@@ -268,11 +273,11 @@ impl Driver for AcpDriver {
             let result = loop {
                 let last = self.sh.last_activity.load(Ordering::SeqCst);
                 let wake = (last + timeout_ms).min(started + max_ms);
-                let wait = wake.saturating_sub(now_ms()).max(1);
+                let wait = wake.saturating_sub(steady_ms()).max(1);
                 tokio::select! {
                     r = &mut prompt => break Some(r),
                     _ = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {
-                        let (n, last) = (now_ms(), self.sh.last_activity.load(Ordering::SeqCst));
+                        let (n, last) = (steady_ms(), self.sh.last_activity.load(Ordering::SeqCst));
                         if n >= started + max_ms { too_long = true; break None }
                         if n >= last + timeout_ms { break None }
                     }
@@ -494,9 +499,12 @@ impl AcpEngine {
             Some((used, limit)) => (limit.and_then(|size| usage_pct(used, size)), Some(used), limit),
             None => (None, None, None),
         };
+        let tasks = w.background().len();
+        let status = if tasks > 0 && w.status() == "idle" { "busy" } else { w.status() };
+        let detail = (tasks > 0).then(|| crate::i18n::text("zh-Hant", "partner.tasks_running", &[("n", &tasks.to_string())]));
         Window {
             name: cfg.name.clone(),
-            status: Some(w.status().to_string()),
+            status: Some(status.to_string()),
             cwd: cfg.cwd.to_string_lossy().to_string(),
             pid: w.pid(),
             updated_at: 0,
@@ -505,7 +513,7 @@ impl AcpEngine {
             engine_label: Some(cfg.roster_engine.clone()),
             no_fallback: true,
             cwd_label_override: Some(cfg.label.clone()),
-            detail: None,
+            detail,
             context_pct, context_used, context_limit,
             mod_loaded: false,
             model: Some(w.effective_model()).filter(|m| !m.is_empty()),
@@ -718,12 +726,17 @@ impl Engine for AcpEngine {
             for w in &ws {
                 w.maybe_revive();
             }
+            crate::launch::tasks::set_told(ws.iter().map(|w| (w.pid(), w.background())));
             crate::bridge::usage_totals::acp::set_totals(ws.iter().filter_map(|w| w.spent()));
             for w in ws.iter().filter(|w| w.cfg().protocol == "agy-stream") {
                 crate::bridge::usage_totals::agy::know(&w.session_id());
             }
             Some(ws.iter().filter(|w| w.listed()).map(|w| Self::window_of(w)).collect())
         })
+    }
+
+    fn down_windows(&self) -> Vec<Window> {
+        self.workers.lock().unwrap().iter().filter(|s| !s.handle.listed()).map(|s| Window { status: Some("stopped".into()), ..Self::window_of(&s.handle) }).collect()
     }
 
     fn down_reply(&self, asked: &str) -> Option<String> {

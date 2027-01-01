@@ -26,7 +26,7 @@ fn note(f: &Fx, node: &str, bridge_pid: u32) {
 
 fn note_in(home: &Path, node: &str, bridge_pid: u32, own_only: bool) {
     let bridge_started = if bridge_pid == BRIDGE_PID { BRIDGE_ST } else { 1 };
-    let e = Entry { pid: CLAUDE_PID, partner_id: "p_aaaaaaaaaaaaaaaaaaaa".parse().unwrap(), bridge_pid, bridge_started, window_started: WIN_ST, acp_sender: None, own_only };
+    let e = Entry { pid: CLAUDE_PID, partner_id: "p_aaaaaaaaaaaaaaaaaaaa".parse().unwrap(), bridge_pid, bridge_started, window_started: WIN_ST, acp_sender: None, term_sender: None, own_only };
     directory_snapshot::sync(&home.join(format!("machine-{node}")), &[e]).unwrap();
 }
 
@@ -367,4 +367,34 @@ fn _9044_只有一個人用過的電腦_寄信收信照舊() {
     let sent = b.of("send")[1].json();
     assert_eq!((&sent["body"], &sent["from_agent"], &sent["to_node"]), (&plain["body"], &plain["from_agent"], &plain["to_node"]));
     assert_eq!(keys(&b), [KEY]);
+}
+
+#[test]
+fn _9046_甲拿到新節點_舊節點開的夥伴改用新的寄_新的金鑰不在就照舊() {
+    let b = backend(200);
+    let mut f = yi_logged_in(&b.url());
+    f.env.owner.mark = Some(JIA.into());
+    note(&f, JIA, DEAD_BRIDGE);
+    note(&f, "T2", DEAD_BRIDGE);
+    let who = |node: &str| crate::people::note(&f.rh(), Some("甲"), node).unwrap();
+    who(JIA);
+    who("T2");
+    assert_eq!(send(&f).0, 0);
+    assert_eq!(keys(&b), [KEY], "新節點的金鑰還沒寫好");
+    let b = backend(200);
+    let mut f2 = yi_logged_in(&b.url());
+    f2.env.owner.mark = Some(JIA.into());
+    note(&f2, JIA, DEAD_BRIDGE);
+    note(&f2, "T2", DEAD_BRIDGE);
+    std::fs::write(f2.rh().join("T2.key"), "fake-new-key").unwrap();
+    for node in [JIA, "T2"] {
+        crate::people::note(&f2.rh(), Some("甲"), node).unwrap();
+    }
+    let (code, out, err) = send(&f2);
+    assert!(code == 0 && out.contains("from=T2/T-視窗甲"), "{out}{err}");
+    assert_eq!(keys(&b), ["fake-new-key"]);
+    f2.env.owner = Default::default();
+    f2.env.owner.on = true;
+    let (code, out, err) = send(&f2);
+    assert!(code == 0 && out.contains("from=T2/T-視窗甲"), "沒有記號時，兩個節點的紀錄算同一個人：{out}{err}");
 }
