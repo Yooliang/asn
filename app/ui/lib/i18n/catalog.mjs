@@ -598,6 +598,7 @@ export const CATALOG = {
   "mail.nudge_line": { "zh-Hant": "- {who}（asn ledger claim --room {room}）：{n} 則還沒領", "en": "- {who} (asn ledger claim --room {room}): {n} not claimed yet" },
   "mail.nudge_more": { "zh-Hant": "另外還有 {n} 個對話，用 asn ledger list 看。", "en": "{n} more conversations are waiting. Run asn ledger list to see them." },
   "mail.nudge_pair": { "zh-Hant": "兩人對話", "en": "Direct conversation" },
+  "mail.partner_gone": { "zh-Hant": "信要交過去的時候找不到這位夥伴了，可能關掉了，或改成跟別位同名。請看一下名單，再寄一次", "en": "This partner could not be found when the mail was handed over. It may have been closed, or renamed to match another one. Check the list, then send it again" },
   "mail.receipt_stuck": { "zh-Hant": "清不掉上次的收信紀錄：{why}", "en": "Could not clear the previous receipt: {why}" },
   "mail.turn_cut": { "zh-Hant": "視窗中途結束，這一輪沒有做完", "en": "The window closed before this turn was finished" },
   "mail.turn_failed": { "zh-Hant": "這一輪出錯，沒有做完", "en": "This turn hit an error and didn't finish" },
