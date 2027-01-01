@@ -49,8 +49,10 @@ pub fn rename_prompt(before: &DisplayName, after: &DisplayName) -> String {
     format!("使用者把你的名字改成了『{after}』（原本叫『{before}』）。之後請用新名字自稱；前面的對話與手上的工作照舊接著做。")
 }
 
+#[derive(PartialEq)]
 pub enum LoadState {
     Loading,
+    Stopped,
     Ready,
     Failed(String),
 }
@@ -116,7 +118,11 @@ impl Worker {
         if s.driver.as_ref().is_some_and(|d| d.alive() && d.session_id() == session_id) {
             return LoadState::Ready;
         }
-        if s.starting || s.start_error.is_empty() { LoadState::Loading } else { LoadState::Failed(s.start_error.clone()) }
+        match (s.starting, s.start_error.is_empty()) {
+            (true, _) => LoadState::Loading,
+            (false, true) => LoadState::Stopped,
+            (false, false) => LoadState::Failed(s.start_error.clone()),
+        }
     }
 
     pub(super) fn admin_busy(s: &super::St) -> Result<(), String> {

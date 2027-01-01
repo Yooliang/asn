@@ -7,7 +7,7 @@ const ASKING: &str = include_str!("../../../tests/fixtures/mcode-acp/0.9.4/askin
 
 fn recorded() -> Vec<Talk> {
     let v: Value = serde_json::from_str(include_str!("../../../tests/fixtures/mcode-acp/0.9.4/session_list.json")).unwrap();
-    read_talks(v["result"]["sessions"].as_array().unwrap())
+    read_talks(v["result"]["sessions"].as_array().unwrap()).unwrap()
 }
 
 fn facts(cwd: &str, started_ms: u64) -> Facts<'_> {
@@ -17,7 +17,7 @@ fn facts(cwd: &str, started_ms: u64) -> Facts<'_> {
 #[test]
 fn _9237_名單條目取出程序編號_只認_minimax_的() {
     assert_eq!(["minimax #94", "minimax #94（前景）"].map(proc_pid), [Some(94), Some(94)]);
-    assert_eq!(["pi · MiniMax #94（前景）", "minimax #94（背景）x", "MiniMax-專案", "minimax"].map(proc_pid), [None, Some(94), None, None]);
+    assert_eq!(["pi · MiniMax #94（前景）", "minimax #94（背景）", "MiniMax-專案", "minimax"].map(proc_pid), [None, Some(94), None, None]);
 }
 
 #[test]
@@ -36,20 +36,23 @@ fn _9237_真的清單_開起來以後只有一段更新過才接_零段多段都
 }
 
 #[test]
-fn _9237_讀不懂的那幾筆跳過_識別碼不對的不拿去當參數() {
+fn _9237_清單有一筆讀不懂就說看不懂_不拿剩下的猜() {
     let good = json!({ "sessionId": SID, "cwd": "/p", "updatedAt": "2027-01-01T02:06:43.060Z" });
     let with = |k: &str, v: Value| {
         let mut r = good.clone();
         r[k] = v;
         r
     };
-    let rows = [good.clone(), with("sessionId", json!("--yolo")), with("sessionId", json!("mvs_../../x1234")), with("updatedAt", json!("昨天")), with("cwd", Value::Null)];
-    assert_eq!(read_talks(&rows), [Talk { session_id: SID.into(), cwd: "/p".into(), updated_ms: 1_798_769_203_060 }]);
+    assert_eq!(read_talks(&[good.clone()]).unwrap(), [Talk { session_id: SID.into(), cwd: "/p".into(), updated_ms: 1_798_769_203_060 }]);
+    for odd in [with("sessionId", json!("--yolo")), with("sessionId", json!("mvs_../../x1234")), with("updatedAt", json!("昨天")), with("cwd", Value::Null)] {
+        let told = read_talks(&[good.clone(), odd.clone()]).unwrap_err();
+        assert!(told.contains("看不懂它的對話清單"), "{odd}：{told}");
+    }
 }
 
 fn with_book(text: &str) -> tempfile::TempDir {
     let d = tempfile::tempdir().unwrap();
-    let day = d.path().join("v2/sessions/2027/01/01");
+    let day = d.path().join(".minimax/v2/sessions/2027/01/01");
     let other = day.join("01-54-32-032-session_bXZzXzUyZGRlNGU4YjhmZTRkNWNiNmMzMWVjZTBkNjI0YmU0");
     let mine = day.join("01-54-22-584-session_bXZzXzRlNTJhYTljMjRlOTRhMGRhYzA1ZmVhYjRhMDAzMjQz");
     for (dir, text) in [(other, ""), (mine, text)] {
@@ -75,14 +78,6 @@ fn _9237_記錄找不到當作閒著_最後一筆太長讀不完整就當在忙(
     assert!(!busy(with_book("").path(), SID));
     let long = json!({ "message": { "role": "toolResult", "content": "x".repeat(100_000) } }).to_string();
     assert!(busy(with_book(&format!("{FINISHED}\n{long}")).path(), SID));
-}
-
-#[test]
-fn _9237_資料夾照程式自己的設定找() {
-    let home = Path::new("/home/me");
-    assert_eq!(data_dir(home, None), home.join(".minimax"));
-    assert_eq!(data_dir(home, Some(" ".into())), home.join(".minimax"));
-    assert_eq!(data_dir(home, Some("/data/mm".into())), Path::new("/data/mm"));
 }
 
 #[test]

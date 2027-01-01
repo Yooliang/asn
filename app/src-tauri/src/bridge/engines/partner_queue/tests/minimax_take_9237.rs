@@ -32,6 +32,10 @@ impl Rig {
     }
 
     fn start(&self) -> AcpEngine {
+        self.start_when(true)
+    }
+
+    fn start_when(&self, archive_read: bool) -> AcpEngine {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         std::mem::forget(rx);
         let vars = self.talks.path().join("vars");
@@ -51,6 +55,7 @@ impl Rig {
         };
         let eng = AcpEngine::new(ctx, None);
         eng.set_queue_env(Arc::new(McodeEnv { allowed: self.cwd.path().to_path_buf(), vars }));
+        eng.set_archive_checked(archive_read);
         eng.start();
         eng
     }
@@ -81,8 +86,10 @@ async fn _9237_接手後是一般的背景夥伴_接著同一段對話_重開_as
     assert_eq!(r.take(&eng, "MiniMax-專案").await, Ok(Taken { remembered: true }));
     let holder = |e: &AcpEngine| e.acp_admin().unwrap().session_holder(SID);
     assert_eq!(holder(&eng).as_deref(), Some("MiniMax-專案"));
+    assert!(r.book().contains(SID));
     assert_eq!(r.partners(), [("MiniMax-專案".to_string(), "mcode".to_string())]);
-    assert!(r.take(&eng, "minimax-專案").await.unwrap_err().contains("已經有別的夥伴"), "撞名不把原本那位換掉");
+    let same_name = Take { profile: "mcode", name: "minimax-專案", cwd: &r.cwd.path().display().to_string(), session_id: "mvs_f51bf52759d7468b80476be24a103e8b" };
+    assert!(eng.acp_admin().unwrap().take(&same_name).unwrap_err().contains("已經有別的夥伴"), "撞名不把原本那位換掉");
     assert_eq!(holder(&eng).as_deref(), Some("MiniMax-專案"));
     eng.stop();
     let again = r.start();
@@ -100,6 +107,58 @@ async fn _9237_那段對話載入不了就撤掉_不偷偷開一段新的_也不
     assert!(r.partners().is_empty());
     assert!(!r.book().contains(SID) && !r.book().contains("sess-"), "{}", r.book());
     eng.stop();
+}
+
+#[tokio::test]
+async fn _9237_載入後程式自己結束_不用等一分鐘就說原因_也不留下來() {
+    let r = Rig::new();
+    std::fs::write(r.talks.path().join(format!("{SID}.json")), r#"{"turns":2,"quit":true}"#).unwrap();
+    let eng = r.start();
+    let from = std::time::Instant::now();
+    assert!(r.take(&eng, "MiniMax-專案").await.is_err());
+    assert!(from.elapsed() < std::time::Duration::from_secs(30), "{:?}", from.elapsed());
+    assert!(!eng.acp_admin().unwrap().name_in_use("MiniMax-專案") && r.partners().is_empty() && !r.book().contains(SID));
+    eng.stop();
+}
+
+#[tokio::test]
+async fn _9237_名冊上有_還沒開著的夥伴_名字和對話都算它的_還在讀封存名單就先不接() {
+    let r = Rig::new();
+    r.has_talk();
+    let eng = r.start();
+    r.take(&eng, "MiniMax-專案").await.unwrap();
+    eng.stop();
+    let cwd = r.cwd.path().display().to_string();
+    let other = Take { profile: "mcode", name: "另一位", cwd: &cwd, session_id: SID };
+    let early = r.start_when(false);
+    let told = early.acp_admin().unwrap().can_take(&other).unwrap_err();
+    assert!(told.contains("稍後再試"), "{told}");
+    early.stop();
+    let roster = r.work.path().join(PARTNERS_FILE);
+    std::fs::write(&roster, std::fs::read_to_string(&roster).unwrap().replace("\"mcode\"", "\"舊的那家\"")).unwrap();
+    let late = r.start();
+    let admin = late.acp_admin().unwrap();
+    assert!(!admin.name_in_use("MiniMax-專案"), "這一位沒開起來");
+    assert_eq!(admin.name_recorded("minimax-專案"), Ok(true));
+    assert_eq!(admin.name_recorded("另一位"), Ok(false));
+    let told = admin.can_take(&other).unwrap_err();
+    assert!(told.contains("夥伴「MiniMax-專案」的"), "{told}");
+    std::fs::write(&roster, "壞掉").unwrap();
+    assert!(admin.name_recorded("另一位").is_err() && admin.can_take(&other).is_err(), "名冊讀不懂就不接");
+    late.stop();
+}
+
+#[test]
+fn _9237_同時記好幾位_一位都不會被蓋掉() {
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join(PARTNERS_FILE);
+    std::thread::scope(|s| {
+        for n in 0..16 {
+            let file = &file;
+            s.spawn(move || remember(file, &format!("第{n}位"), "mcode", "/p", &format!("acp-{n:032x}"), None).unwrap());
+        }
+    });
+    assert_eq!(read_partners(&file).len(), 16);
 }
 
 #[tokio::test]

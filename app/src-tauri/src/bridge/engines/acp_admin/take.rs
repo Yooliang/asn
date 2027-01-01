@@ -4,6 +4,7 @@ use super::*;
 use std::time::{Duration, Instant};
 
 const WAIT: Duration = Duration::from_secs(60);
+const QUIT_AFTER: Duration = Duration::from_secs(3);
 
 pub struct Take<'a> {
     pub profile: &'a str,
@@ -18,10 +19,26 @@ pub struct Taken {
 }
 
 impl AcpAdminImpl {
+    pub(super) fn recorded(&self, shown: &str) -> Result<bool, String> {
+        let b = self.books_to_adopt()?;
+        let same = |n: &str| names_clash(n, shown);
+        Ok(b.partners.iter().chain(&b.adopted).any(|r| same(&r.0)) || b.config.iter().any(|r| same(&r.0)))
+    }
+
+    fn away_on(&self, env: &AdoptEnv, session_id: &str) -> Result<Option<String>, String> {
+        let b = self.books_to_adopt()?;
+        let rows = b.partners.iter().chain(&b.adopted).map(|r| (&r.0, &r.3)).chain(b.config.iter().map(|r| (&r.0, &r.1)));
+        let mut on_it = rows.filter(|(_, id)| WorkerKey::new(id).is_some_and(|k| env.store.talk_of(&k).as_deref() == Some(session_id)));
+        Ok(on_it.next().map(|(shown, _)| shown.clone()))
+    }
+
     pub(super) fn build_taken(&self, take: &Take) -> Result<(AdoptEnv, WorkerCfg), String> {
         let env = (self.adopt)().ok_or(NOT_RUNNING)?;
         let req = Req { profile: take.profile.into(), name: take.name.into(), cwd: take.cwd.into(), model: None, here: false };
         let mut cfg = (env.build)(&req)?;
+        if let Some(holder) = self.away_on(&env, take.session_id)? {
+            return Err(crate::i18n::text("zh-Hant", "partner.adopt_held_away", &[("holder", &holder)]));
+        }
         cfg.worker_id = super::super::new_worker_id();
         cfg.adopted_session = take.session_id.into();
         Ok((env, cfg))
@@ -53,19 +70,26 @@ impl AcpAdminImpl {
         if let Err(e) = &saved {
             env.store.note(format!("acp: adopted partner not saved, it will not survive a restart: {e}"));
         }
-        let _ = self.events.send(EngineEvent::RosterChanged("acp"));
+        if self.events.send(EngineEvent::RosterChanged("acp")).is_err() {
+            env.store.note("acp: nobody is listening for roster changes, the adopted partner shows up on the next refresh".into());
+        }
         Ok(Taken { remembered: saved.is_ok() })
     }
 }
 
 fn wait_loaded(w: &WorkerHandle, session_id: &str) -> Result<(), String> {
-    let until = Instant::now() + WAIT;
+    let from = Instant::now();
+    let mut seen_ready = false;
     loop {
-        match w.load_state(session_id) {
-            LoadState::Ready => return Ok(()),
+        let now = w.load_state(session_id);
+        let still_ready = seen_ready && now == LoadState::Ready;
+        seen_ready = now == LoadState::Ready;
+        match now {
+            LoadState::Ready if still_ready => return Ok(()),
             LoadState::Failed(e) => return Err(e),
-            LoadState::Loading if Instant::now() > until => return Err(crate::i18n::text("zh-Hant", "partner.adopt_slow", &[])),
-            LoadState::Loading => std::thread::sleep(Duration::from_millis(50)),
+            LoadState::Stopped if from.elapsed() > QUIT_AFTER => return Err(crate::i18n::text("zh-Hant", "partner.adopt_quit", &[])),
+            _ if from.elapsed() > WAIT => return Err(crate::i18n::text("zh-Hant", "partner.adopt_slow", &[])),
+            _ => std::thread::sleep(Duration::from_millis(100)),
         }
     }
 }

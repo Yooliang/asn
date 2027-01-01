@@ -47,6 +47,9 @@ pub trait AcpAdmin: Send + Sync {
     fn session_holder(&self, _session_id: &str) -> Option<String> {
         None
     }
+    fn name_recorded(&self, _shown: &str) -> Result<bool, String> {
+        Ok(false)
+    }
     fn can_take(&self, _take: &Take) -> Result<(), String> {
         Err(NOT_RUNNING.into())
     }
@@ -231,6 +234,12 @@ fn roll_back(undo: Vec<Undo>, note: &dyn Fn(String), from: &str, to: &str) -> bo
     all
 }
 
+struct Books {
+    partners: Vec<super::acp::RosterRow>,
+    adopted: Vec<super::acp::RosterRow>,
+    config: Vec<(String, String)>,
+}
+
 impl AcpAdminImpl {
     fn find(&self, key: &WorkerKey) -> Option<WorkerHandle> {
         let ws = self.workers.lock().unwrap();
@@ -262,6 +271,18 @@ impl AcpAdminImpl {
     }
 
     /// 改名前的檢查（握著工作者清單時呼叫，什麼都不動）：回 (在清單裡的位置, 從哪份名冊來)
+    fn books(&self, doing: &str) -> Result<Books, String> {
+        Ok(Books {
+            partners: super::partner_queue::try_read_partners(&self.partners_file).map_err(|e| self.unreadable(doing, e))?,
+            adopted: try_read_adopted(&self.adopted_file).map_err(|e| self.unreadable(doing, e))?,
+            config: fill::read_config_rows(&self.agents_file).map_err(|e| self.unreadable(doing, e))?,
+        })
+    }
+
+    fn books_to_adopt(&self) -> Result<Books, String> {
+        self.books("接手")
+    }
+
     fn rename_check(&self, ws: &[Slot], key: &WorkerKey, new_name: &str) -> Result<(usize, Roster), String> {
         if !crate::bridge::name_gate::is_compliant(new_name) {
             return Err(BAD_NAME.into());
@@ -271,9 +292,7 @@ impl AcpAdminImpl {
         if names_clash(new_name, current) {
             return Err("新名字和現在的一樣".into());
         }
-        let partners = super::partner_queue::try_read_partners(&self.partners_file).map_err(|e| self.unreadable("改名", e))?;
-        let adopted = try_read_adopted(&self.adopted_file).map_err(|e| self.unreadable("改名", e))?;
-        let config = fill::read_config_rows(&self.agents_file).map_err(|e| self.unreadable("改名", e))?;
+        let Books { partners, adopted, config } = self.books("改名")?;
         let same = |n: &str| names_clash(n, new_name);
         if ws.iter().any(|s| same(&s.name)) || partners.iter().any(|(n, _, _, _)| same(n)) || adopted.iter().any(|(n, _, _, _)| same(n)) || config.iter().any(|(n, _)| same(n)) {
             return Err("已有同名的夥伴，換個名字".into());
@@ -513,6 +532,10 @@ impl AcpAdmin for AcpAdminImpl {
     fn session_holder(&self, session_id: &str) -> Option<String> {
         let store = (self.adopt)()?.store;
         self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone())
+    }
+
+    fn name_recorded(&self, shown: &str) -> Result<bool, String> {
+        self.recorded(shown)
     }
 
     fn can_take(&self, take: &Take) -> Result<(), String> {

@@ -189,7 +189,7 @@ impl OpsEnv for FakeEnv {
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         self.cfg.lock().unwrap().clone()
     }
-    fn mcode_talks(&self, folder: &str) -> Result<Vec<crate::bridge::engines::minimax_adopt::Talk>, String> { self.mcode.ask(folder) } fn mcode_data(&self) -> PathBuf { self.mcode.data.lock().unwrap().clone() } fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> { self.grok_term.ready() }
+    fn mcode_talks(&self, folder: &str) -> Result<Vec<crate::bridge::engines::minimax_adopt::Talk>, String> { self.mcode.ask(folder) } fn mcode_home(&self) -> PathBuf { self.mcode.home.lock().unwrap().clone() } fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> { self.grok_term.ready() }
     fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, mode: Option<&'static str>, titles: &[String]) -> Result<String, String> { self.grok_term.modes.lock().unwrap().push(mode); self.grok_term.open(cwd, session_id, titles) }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         self.told.lock().unwrap().push((to.to_string(), text.to_string()));
@@ -2365,7 +2365,7 @@ impl AcpAdmin for FakeAcp {
     }
     fn session_holder(&self, session_id: &str) -> Option<String> {
         self.holds.lock().unwrap().clone().filter(|h| h.0 == session_id).map(|h| h.1)
-    } fn can_take(&self, take: &Take) -> Result<(), String> { self.took("can_take", take) } fn take(&self, take: &Take) -> Result<Taken, String> { self.taken(take) }
+    } fn name_recorded(&self, shown: &str) -> Result<bool, String> { self.recorded(shown) } fn can_take(&self, take: &Take) -> Result<(), String> { self.took("can_take", take) } fn take(&self, take: &Take) -> Result<Taken, String> { self.taken(take) }
 }
 
 fn with_acp(r: &Rig, names: &[&str]) -> Arc<FakeAcp> {

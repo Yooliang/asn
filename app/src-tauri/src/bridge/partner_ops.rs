@@ -179,10 +179,10 @@ pub(crate) trait OpsEnv: Send + Sync {
         crate::launch::local::start_pi_session(config, name, cwd, session_file, false)
     }
     fn mcode_talks(&self, folder: &str) -> Result<Vec<super::engines::minimax_adopt::Talk>, String> {
-        crate::agent_tools::mcode_talks(folder).map(|rows| super::engines::minimax_adopt::read_talks(&rows))
+        super::engines::minimax_adopt::read_talks(&crate::agent_tools::mcode_talks(folder)?)
     }
-    fn mcode_data(&self) -> PathBuf {
-        super::engines::minimax_adopt::data_dir(&crate::identity::home_dir(), std::env::var("MINIMAX_DATA_DIR").ok())
+    fn mcode_home(&self) -> PathBuf {
+        crate::identity::home_dir()
     }
     fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
         Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))

@@ -20,7 +20,7 @@ test('_9237_自己開的 MiniMax 有「接手」，帶不帶（前景）都一�
 test('_9237_要勾選確認才送，送出去的跟別家的接手一樣', () => {
   const f = proc('minimax #94')
   const item = menuItems(f, ctx).find(i => i.key === 'handover')
-  assert.match(opFormError(f, 'handover', { ack: false }, item), /先勾選確認：會先關掉終端機那個 MiniMax/)
+  assert.match(opFormError(f, 'handover', { ack: false }, item), /請先勾選確認：會先關掉終端機那個 MiniMax/)
   assert.equal(opFormError(f, 'handover', { ack: true }, item), '')
   assert.deepEqual(buildOpRequest(f, 'handover', {}), { node: 'H', name: 'minimax #94', op: 'handover' })
 })
@@ -30,13 +30,20 @@ test('_9237_對話框照實寫：會關掉原本的、變成背景夥伴、分�
   assert.equal(t.title, ADOPT_LABEL)
   assert.match(t.lead, /「家用機」上的「minimax #94」的對話嗎？會改成背景夥伴/)
   assert.match(t.ack, /會先關掉終端機那個 MiniMax/)
+  assert.equal(opDialogText('handover', 'minimax #94', '', 'bg_adopt').lead, '要讓 ASN 接手「minimax #94」的對話嗎？會改成背景夥伴，接著同一段對話。')
   const all = t.points.join('\n')
-  for (const re of [/分不出來就不會接手/, /先關掉終端機那個 MiniMax（終端機留著）/, /等你回答時不會接手/, /「MiniMax-資料夾名」/, /手動接回的指令/]) assert.match(all, re)
+  for (const re of [/還沒講話的，先在那段講一句再接手/, /就不會接手，並告訴你原因/, /執行指令不會再停下來問你/, /先關掉終端機那個 MiniMax（終端機留著）/, /等你回答時不會接手/, /「MiniMax-資料夾名」/, /手動接回的指令/]) assert.match(all, re)
   assert.doesNotMatch(all + t.lead + t.ack, /\{\w+\}/)
 })
 
 test('_9237_做完說夥伴叫什麼；沒能記住的多說一句', () => {
   const done = remembered => opProgressView({ status: 'ok', result: { kind: 'bg_adopt', name: 'MiniMax-專案', remembered } }, { op: 'handover' }).text
   assert.equal(done(true), '已接手：原本的 MiniMax 已關閉，背景夥伴「MiniMax-專案」接著同一段對話，寄信給它就能繼續')
-  assert.match(done(false), /寄信給它就能繼續；但這台電腦沒能記住它，重開 ASN 後它不會回來/)
+  assert.match(done(false), /寄信給它就能繼續；但沒能記住它，重開 ASN 後它不會回來/)
+})
+
+test('_9237_沒開起來時，接回的指令再長也整行看得到', () => {
+  const manual = `cd '/home/me/${'很長的資料夾'.repeat(25)}'; mcode --session mvs_4e52aa9c24e94a0dac05feab4a003243`
+  const { text } = opProgressView({ status: 'failed', detail: `原本的 MiniMax 已關閉，新的沒開起來。對話還在，可以手動接回：${manual}（原因：載入那段對話失敗）` }, { op: 'handover' })
+  assert.ok(manual.length > 200 && text.includes(manual), text)
 })

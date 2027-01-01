@@ -363,7 +363,7 @@ impl PartnerOps {
         }
         let kept = match self.close_adopted(op, &mine, &|| match doing(&home, &found.session_id) {
             Doing::Nothing => None,
-            Doing::Working => Some(failed(crate::i18n::text("zh-Hant", "partner.adopt_busy", &[("app", mine.app)]))),
+            Doing::Working => Some(failed(crate::i18n::text("zh-Hant", "partner.adopt_busy", &[]))),
             Doing::Asking => Some(failed(crate::i18n::text("zh-Hant", "partner.adopt_asking", &[]))),
         }) {
             Ok(kept) => kept,

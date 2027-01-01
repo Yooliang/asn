@@ -135,6 +135,10 @@ impl Store {
         g.rows.get(&key).filter(|e| e.fits(cfg) && !g.shared.contains(&key)).cloned()
     }
 
+    pub fn talk_of(&self, key: &WorkerKey) -> Option<String> {
+        self.ledger().rows.get(key).map(|e| e.session_id.clone()).filter(|id| !id.is_empty())
+    }
+
     pub fn get(&self, cfg: &WorkerCfg) -> String {
         self.entry(cfg).map(|e| e.session_id).unwrap_or_default()
     }

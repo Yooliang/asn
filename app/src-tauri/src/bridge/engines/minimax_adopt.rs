@@ -45,12 +45,19 @@ pub fn valid_session_id(s: &str) -> bool {
     s.strip_prefix("mvs_").is_some_and(|id| (8..=64).contains(&id.len()) && id.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
-pub fn read_talks(rows: &[Value]) -> Vec<Talk> {
+fn read_talk(row: &Value) -> Option<Talk> {
+    let text = |k: &str| row.get(k).and_then(Value::as_str);
+    let session_id = text("sessionId").filter(|s| valid_session_id(s))?;
+    Some(Talk { session_id: session_id.into(), cwd: text("cwd")?.into(), updated_ms: parse_utc_ms(text("updatedAt")?)? })
+}
+
+pub fn read_talks(rows: &[Value]) -> Result<Vec<Talk>, String> {
     rows.iter()
-        .filter_map(|r| {
-            let text = |k: &str| r.get(k).and_then(Value::as_str);
-            let session_id = text("sessionId").filter(|s| valid_session_id(s))?;
-            Some(Talk { session_id: session_id.into(), cwd: text("cwd")?.into(), updated_ms: parse_utc_ms(text("updatedAt")?)? })
+        .map(|row| {
+            read_talk(row).ok_or_else(|| {
+                elog!("adopt minimax: unreadable row in its session list: {}", row.to_string().chars().take(300).collect::<String>());
+                crate::i18n::text("zh-Hant", "mcode.odd_list", &[])
+            })
         })
         .collect()
 }
@@ -71,15 +78,11 @@ pub fn resolve(f: &Facts, talks: &[Talk]) -> Result<Talk, Unclear> {
     }
 }
 
-pub fn data_dir(home: &Path, set: Option<String>) -> PathBuf {
-    set.filter(|d| !d.trim().is_empty()).map_or_else(|| home.join(".minimax"), PathBuf::from)
-}
-
-fn book(data_dir: &Path, session_id: &str) -> Option<PathBuf> {
+fn messages_file(home: &Path, session_id: &str) -> Option<PathBuf> {
     use base64::Engine;
     let tail = format!("session_{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(session_id));
     let under = |dirs: Vec<PathBuf>| -> Vec<PathBuf> { dirs.iter().filter_map(|d| std::fs::read_dir(d).ok()).flat_map(|rd| rd.flatten().map(|e| e.path())).collect() };
-    let days = under(under(under(vec![data_dir.join("v2").join("sessions")])));
+    let days = under(under(under(vec![home.join(".minimax/v2/sessions")])));
     under(days).into_iter().find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(&tail))).map(|p| p.join("messages.jsonl"))
 }
 
@@ -90,9 +93,9 @@ fn finished(tail: &str) -> Option<bool> {
     })
 }
 
-pub fn busy(data_dir: &Path, session_id: &str) -> bool {
-    let Some(file) = book(data_dir, session_id) else {
-        elog!("adopt minimax: its message book was not found, going on as if idle");
+pub fn busy(home: &Path, session_id: &str) -> bool {
+    let Some(file) = messages_file(home, session_id) else {
+        elog!("adopt minimax: its messages file was not found, going on as if idle");
         return false;
     };
     match super::grok_busy::read_tail(&file) {

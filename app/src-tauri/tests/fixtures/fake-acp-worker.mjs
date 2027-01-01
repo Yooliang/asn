@@ -45,7 +45,9 @@ rl.on('line', line => {
   }
   if (m.method === 'session/load') {
     if (!stateDir || !fs.existsSync(sFile(m.params.sessionId))) return out({ id: m.id, error: { code: -32602, message: 'session not found' } })
-    return out({ id: m.id, result: { ...modelsField() } })
+    out({ id: m.id, result: { ...modelsField() } })
+    if (fs.readFileSync(sFile(m.params.sessionId), 'utf8').includes('quit')) process.exit(0)
+    return
   }
   if (m.method === 'session/set_model') {
     if (!models.includes(m.params.modelId)) return out({ id: m.id, error: { code: -32602, message: `unknown model ${m.params.modelId}` } })
