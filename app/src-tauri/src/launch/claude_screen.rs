@@ -731,6 +731,7 @@ mod real_358_tests;
 #[cfg(test)]
 mod external_imports_tests;
 
+#[path = "../vendors/claude/claude_countdown.rs"]
 mod countdown;
 #[path = "../vendors/claude/claude_login_code.rs"]
 mod login_code;
@@ -746,6 +747,7 @@ pub(crate) use self::login_mark::{login_mark, LoginMark};
 #[path = "../vendors/claude/claude_login_code_tests.rs"]
 mod login_code_tests;
 #[cfg(test)]
+#[path = "../vendors/claude/claude_countdown_tests.rs"]
 mod countdown_tests;
 pub use self::countdown::without_countdown;
 mod phone;
