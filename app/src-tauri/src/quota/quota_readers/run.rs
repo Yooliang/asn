@@ -32,7 +32,7 @@ pub(super) struct AgyEnv {
 pub(super) async fn tick(home: &Path, user_home: &Path, gates: &mut Gates, agy: &AgyEnv, now_ms: i64, free_bytes: Option<u64>, log: &(impl Fn(String) + Sync)) {
     let s = load_settings(home);
     store(|st| st.retain(&s));
-    read_sources(&SOURCES, &Place { home, user_home }, &s, &mut gates.seats, now_ms, log).await;
+    read_sources(&SOURCES, &Place { user_home }, &s, &mut gates.seats, now_ms, log).await;
     for email in &s.minimax {
         let gate = gates.minimax.entry(email.clone()).or_default();
         if !gate.due(now_ms, None) {
