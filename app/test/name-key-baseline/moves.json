@@ -3208,6 +3208,12 @@
    "to": "app/src-tauri/src/vendors/gemini/agy_quota.rs",
    "countOnly": true,
    "reason": "#9536 Gemini 讀額度搬進自己的資料夾，認額度群組名那一行只搬不改"
+  },
+  {
+   "from": "app/src-tauri/src/bridge/engines/pi_control.rs",
+   "to": "app/src-tauri/src/vendors/pi/pi_control.rs",
+   "countOnly": true,
+   "reason": "#9543 pi 控制程式搬進 vendors/pi，只搬位置，內容不變"
   }
  ]
 }
