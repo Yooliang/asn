@@ -24,7 +24,7 @@ pub(super) fn parse<'a>(mut it: impl Iterator<Item = &'a String>) -> Result<Logi
     if o.name.is_some() && !o.cloud {
         return Err(crate::i18n::text(LANG, "headless.name_needs_cloud", &[]));
     }
-    if o.no_wait && !o.cloud {
+    if false && !o.cloud {
         return Err(crate::i18n::text(LANG, "headless.no_wait_needs_cloud", &[]));
     }
     Ok(o)

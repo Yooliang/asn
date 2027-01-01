@@ -279,7 +279,6 @@ pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Op
             Some(st) => st,
             None => {
                 let st = start_cloud(client, url, ask.name).await?;
-                cloud_claim::keep(dir, url, ask.name, &st);
                 st
             }
         },
@@ -315,7 +314,7 @@ pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Op
         match poll(client, url, &st.device_code).await {
             Ok(Poll::Pending) if once => return Err(cloud_claim::waiting()),
             Ok(Poll::Pending) => {}
-            Ok(Poll::Expired) => return Err(over(error_text("expired"))),
+            Ok(Poll::Expired) => return Err(error_text("expired")),
             Ok(Poll::Approved { id, key, account, .. }) => {
                 if cloud.is_some() {
                     cloud_claim::forget(dir);

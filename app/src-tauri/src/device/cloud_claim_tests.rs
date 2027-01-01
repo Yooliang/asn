@@ -83,3 +83,18 @@ fn _9240_先結束這個用法只給雲端夥伴() {
     assert!(args(&["login", "--cloud", "--no-wait"]).is_ok());
     assert!(args(&["login", "--no-wait"]).unwrap_err().contains("--cloud"));
 }
+
+#[test]
+fn _9240_結束碼分得出還沒核准和登入好了() {
+    let (a, d) = (api(), tempfile::tempdir().unwrap());
+    let home = d.path().to_str().unwrap();
+    let run = |more: &[&str]| {
+        let words = [&["login", "--cloud", "--home", home, "--url", a.url.as_str()], more].concat();
+        crate::headless::main_with(&words.iter().map(|w| w.to_string()).collect::<Vec<_>>())
+    };
+    assert_eq!(run(&["--no-wait"]), 6);
+    a.set("device_code_poll", 200, APPROVED);
+    assert_eq!(run(&["--no-wait"]), 0);
+    a.set("device_code_poll", 410, r#"{"error":"expired"}"#);
+    assert_eq!(run(&["--no-wait"]), 1);
+}
