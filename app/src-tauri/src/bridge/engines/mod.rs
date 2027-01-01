@@ -20,6 +20,7 @@ pub mod codex_ops;
 pub mod codex_state; pub mod codex_lock; pub mod codex_shared;
 #[path = "../../vendors/grok/grok_adopt.rs"]
 pub mod grok_adopt;
+pub mod grok_busy;
 pub mod mail_notes;
 pub mod partner_queue;
 pub mod pi;

@@ -65,11 +65,12 @@ impl Core {
         }
     }
 
+    pub(super) async fn seat_of(&self, id: &str) -> Option<LetterSeat> {
+        if self.relay.pairs_on() { self.letter_place(id).await } else { None }
+    }
+
     pub(super) async fn way_back(&self, id: &str, to: (&str, &str), speaker: &str) -> Way {
-        if !self.relay.pairs_on() {
-            return Way::Old;
-        }
-        match self.letter_place(id).await {
+        match self.seat_of(id).await {
             Some(seat) if seat.came_from(to) => Way::Back(seat, speaker.to_string()),
             _ => Way::Old,
         }
