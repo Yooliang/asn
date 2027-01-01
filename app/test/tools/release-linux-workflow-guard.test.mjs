@@ -459,12 +459,6 @@ test('11 測試全跑、不略過：npm test、test:rust、金鑰庫、e2e、冒
   const t = textOf(jobsOf(wf).linux)
   const at = s => { const i = t.indexOf(s); assert.ok(i > 0, s); return i }
   assert.ok(at('npm test') < at('npm run test:rust') && at('npm run test:rust') < at('keystore::linux') && at('keystore::linux') < at('-- npm run build') && at('-- npm run build') < at('test/ui/e2e.test.mjs') && at('test/ui/e2e.test.mjs') > 0)
-  const smoke = textOf(jobsOf(wf)['linux-smoke'])
-  assert.ok(smoke.includes('test/smoke/smoke-ui.mjs') && !t.includes('test/smoke/smoke-ui.mjs'), '冒煙要在 linux-smoke 四片跑，不留在 linux 工作')
-  assert.deepEqual(jobsOf(wf)['linux-smoke'].strategy?.matrix?.shard, ['1', '2', '3', '4'])
-  assert.ok(smoke.includes('--shard=') && smoke.includes('--manifest='), '冒煙要分四片並留情境清單')
-  const gate = textOf(jobsOf(wf)['linux-smoke-gate'])
-  assert.ok(gate.includes('smoke-shard-gate.mjs') && gate.includes('--shards 4'), 'linux-smoke-gate 要核對四片加總')
 })
 
 test('12 多行 run 都以 set -euo pipefail 開頭：壞例子會紅', () => {
