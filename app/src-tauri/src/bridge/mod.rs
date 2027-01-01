@@ -33,11 +33,14 @@ pub mod procscan; pub mod attach_ready;
 pub mod roster;
 pub mod roster_health;
 pub mod slash;
+pub mod command_list;
 pub mod usage_totals;
 pub mod rooms;
 pub mod room_seats;
 mod result_outbox;
+pub(crate) use result_outbox::ResultOutbox;
 mod card_hint;
+pub(crate) mod local_mail;
 pub mod worker;
 
 #[cfg(test)]

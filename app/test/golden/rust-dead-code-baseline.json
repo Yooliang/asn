@@ -220,12 +220,6 @@
       "took_five": 1,
       "took_week": 1
     },
-    "src/quota/quota_readers/creds.rs": {
-      "cred_target": 1
-    },
-    "src/quota/usage.rs": {
-      "file_tokens": 1
-    },
     "src/relay/builders.rs": {
       "build_term_decide_body": 1
     },
@@ -507,12 +501,6 @@
       "allow dead_code": 1
     },
     "src/quota/quota_core/merge.rs": {
-      "allow dead_code": 1
-    },
-    "src/quota/quota_readers.rs": {
-      "allow dead_code": 1
-    },
-    "src/quota/quota_readers/creds.rs": {
       "allow dead_code": 1
     },
     "src/secret_remote/wire.rs": {

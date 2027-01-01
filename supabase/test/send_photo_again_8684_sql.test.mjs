@@ -6,7 +6,7 @@ import { readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
 const row = async (w, sql, args) => (await w.db.query(sql, args)).rows[0]
-const count = async (w, body) => (await row(w, 'select count(*)::int n from relay.messages where body = $1', [body])).n
+const count = async (w, body) => (await row(w, 'select (select count(*) from relay.messages where body = $1)::int + (select count(*) from relay.room_messages where body = $1)::int n', [body])).n
 
 const letter = (body, x = {}) => post(phone, { to_node: PC, to_agent: 'p01', body, attachment_ids: [id(13)], client_id: id(777), from_agent: '我的手機', ...x })
 async function whileFirstWrites(w, first) {
@@ -22,15 +22,19 @@ async function whileFirstWrites(w, first) {
   return { first: await done, second }
 }
 
-test('#8684 帶附件的信第一次還在寫就再送一次：回第一次那封，不說附件有問題，只寄一封', { skip }, async () => {
-  const w = await world()
-  await w.db.exec(`update relay.attachments set status = 'ready' where id = '${id(13)}'`)
-  const { first, second } = await whileFirstWrites(w, letter('看附件'))
-  assert.deepEqual([first.status, second.status, second.body], [200, 200, { id: first.body.id }])
-  assert.equal(await count(w, '看附件'), 1)
-  assert.equal((await row(w, 'select message_id from relay.attachments where id = $1', [id(13)])).message_id, first.body.id)
-  assert.equal(second.sent.filter(x => String(x.body).includes('bell-pc')).length, 1, '兩次合起來只敲一次門鈴')
-})
+for (const [store, pairs, bound] of [['信件表', false, 'message_id = $2'], ['兩人聊天室', true, '(room_id, room_seq) = (select l.room_id, l.seq from relay.dm_legacy_ids l where l.legacy_id = $2)']]) {
+  test(`#8684 帶附件的信第一次還在寫就再送一次（寫進${store}）：回第一次那封，不說附件有問題，只寄一封`, { skip }, async () => {
+    const w = await world({ pairs })
+    await w.db.exec(`update relay.attachments set status = 'ready' where id = '${id(13)}'`)
+    const { first, second } = await whileFirstWrites(w, letter('看附件'))
+    const { id: mail, room, seq } = first.body
+    assert.equal(/^dm-/.test(room ?? '') && seq > 0, pairs, '寫進聊天室才帶房間和序號')
+    assert.deepEqual([first.status, second.status, second.body], [200, 200, pairs ? { id: mail, room, seq } : { id: mail }])
+    assert.equal(await count(w, '看附件'), 1)
+    assert.equal((await row(w, `select ${bound} as same from relay.attachments where id = $1`, [id(13), first.body.id])).same, true)
+    assert.equal(second.sent.filter(x => String(x.body).includes('bell-pc')).length, 1, '兩次合起來只敲一次門鈴')
+  })
+}
 
 test('#8684 附件真的已經用在別封信：照舊說附件有問題，不寄出', { skip }, async () => {
   const w = await world()

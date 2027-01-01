@@ -1,15 +1,22 @@
 use super::term::PhoneOffer;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
+use std::future::Future;
 use std::path::Path;
 use std::sync::Mutex;
 
 mod ask;
 mod claude;
 mod mask;
+pub mod others;
 mod reply;
+pub mod unknown;
+#[cfg(test)]
+mod others_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unknown_tests;
 
 use self::claude::read_with_claude;
 
@@ -83,7 +90,7 @@ impl Readings {
     }
 }
 
-static READINGS: Mutex<Readings> = Mutex::new(Readings::new());
+pub(crate) static READINGS: Mutex<Readings> = Mutex::new(Readings::new());
 
 fn screen_of(offer: &PhoneOffer, lang: &str) -> Option<Screen> {
     if offer.is_login() || offer.is_login_code() {
@@ -114,10 +121,30 @@ pub fn add_to(data_dir: &Path, offer: &PhoneOffer, lang: Option<&str>, body: &mu
     let Some(screen) = look(&READINGS, on, offer, lang, crate::auth::now_ms(), body) else { return };
     let dir = data_dir.to_path_buf();
     crate::rt::spawn(async move {
-        let got = read_with_claude(&dir, &screen).await;
-        if let Err(why) = &got {
-            elog!("[ASN] screen reading failed: {why}");
-        }
-        READINGS.lock().unwrap_or_else(|e| e.into_inner()).finish(&screen, got.ok());
+        let got = match others::ask_other_devices(&screen).await {
+            Some(reading) => Some(reading),
+            None => read_here(&dir, screen.clone()).await,
+        };
+        READINGS.lock().unwrap_or_else(|e| e.into_inner()).finish(&screen, got);
     });
+}
+
+async fn read_here(data_dir: &Path, screen: Screen) -> Option<Reading> {
+    read_with_claude(data_dir, &screen).await.inspect_err(|why| elog!("[ASN] screen reading failed: {why}")).ok()
+}
+
+async fn read_for_other<R: Future<Output = Option<Reading>>>(readings: &Mutex<Readings>, screen: Screen, read: impl Fn(Screen) -> R) -> Option<Reading> {
+    let all = || readings.lock().unwrap_or_else(|e| e.into_inner());
+    if !all().reserve(&screen, crate::auth::now_ms()) {
+        return None;
+    }
+    let got = read(screen.clone()).await;
+    all().finish(&screen, got.clone());
+    got
+}
+
+pub fn reading_of(data_dir: &Path, offer: &PhoneOffer, lang: &str) -> Option<Value> {
+    let mut body = json!({});
+    add_to(data_dir, offer, Some(lang), &mut body);
+    body.get_mut("reading").map(Value::take)
 }

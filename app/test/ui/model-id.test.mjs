@@ -21,3 +21,9 @@ test('pi 的 SAFE 規則與統一規則是同一條（pi-models.mjs 裡的字面
   const src = fs.readFileSync(new URL('../../ui/lib/launch/pi-models.mjs', import.meta.url), 'utf8')
   assert.ok(src.includes(`const SAFE = /${MODEL_ID_PATTERN}/`), 'pi-models.mjs 的 SAFE 與統一規則不同')
 })
+
+test('Claude 外掛 control.ts 的 MODEL_RE 與統一規則是同一條（字面值）', () => {
+  const src = fs.readFileSync(new URL('../../../plugins/claude-mod/hooks/control.ts', import.meta.url), 'utf8')
+  assert.ok(src.includes(`const MODEL_RE = /${MODEL_ID_PATTERN}/`), 'control.ts 的 MODEL_RE 與統一規則不同')
+  assert.ok(src.includes("a.split('/').every(seg => seg !== '' && seg !== '.' && seg !== '..')"), 'control.ts 少了分段檢查')
+})

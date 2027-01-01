@@ -18,6 +18,14 @@ test('argv：--reply／--no-reply／--reply-to／--room', () => {
   })
 })
 
+test('#9410 argv：一對一房間要說 expects_reply 才寄，帶得出旗標與房間序號；群組照舊', () => {
+  const room = 'dm-0123456789abcdef0123', argv = ['C:/ASN/asn-cli.exe', 'send', '--pair', room, '--body', 'hi']
+  assert.match(buildSendArgv({ room, body: 'hi' }, CLI).error, /expects_reply 必填/)
+  assert.deepEqual(buildSendArgv({ room, body: 'hi', expects_reply: true }, CLI), { argv: [...argv, '--reply'] })
+  assert.deepEqual(buildSendArgv({ room: ` ${room} `, body: 'hi', expects_reply: false, reply_to: '12' }, CLI), { argv: [...argv, '--no-reply', '--reply-to', '12'] })
+  assert.equal(buildSendArgv({ room: 'g1', body: 'hi', expects_reply: true }, CLI).argv.includes('--reply'), false)
+})
+
 test('argv：缺欄位一律回錯誤', () => {
   for (const [i, c] of [
     [{ to: 'X', body: 'hi' }, CLI],
@@ -90,6 +98,13 @@ test('runSend：execFile 不經 shell、不帶 env；成功與失敗文字', asy
 
   const bad = (file, args, opts, cb) => cb(Object.assign(new Error('x'), { code: 2 }), '', 'no node key')
   assert.deepEqual(await runSend(['x'], bad), { ok: false, text: 'asn_send 失敗（2）：no node key' })
+})
+
+test('#9412 asn-cli 太舊、不認得一對一房間：講要更新，不印整段用法；別的失敗照舊', async () => {
+  const says = err => (file, args, opts, cb) => cb(Object.assign(new Error('x'), { code: 1 }), '', err)
+  const old = await runSend(['x'], says('不認得的參數 --pair\n用法：…'))
+  assert.deepEqual([old.ok, /太舊/.test(old.text), /沒有寄出/.test(old.text), /用法/.test(old.text)], [false, true, true, false])
+  assert.equal((await runSend(['x'], says('不認得的參數 --file'))).text, 'asn_send 失敗（1）：不認得的參數 --file')
 })
 
 test('runSend：真 execFile 打 127.0.0.1 假伺服器（node -e 當假 asn-cli）', async () => {

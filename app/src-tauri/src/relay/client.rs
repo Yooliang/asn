@@ -16,6 +16,11 @@ pub(super) const OFFLINE_REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
 pub(super) const OFFLINE_GRACE: Duration = Duration::from_secs(2);
 
 impl Relay {
+    #[cfg(desktop)]
+    pub(crate) fn pairs_on(&self) -> bool {
+        self.pairs_on.load(Ordering::Relaxed)
+    }
+
     pub fn new(base: String, key: String, node: String, window: String) -> Relay {
         Relay {
             client: reqwest::Client::new(), room_client: Default::default(), room_limits: if cfg!(test) { TEST_ROOM_LIMITS } else { ROOM_LIMITS }, base, entry: entry::global(), key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
@@ -28,6 +33,8 @@ impl Relay {
             update_handed: crate::handed::Handed::of(None),
             #[cfg(desktop)]
             update_unsure: AtomicBool::new(false),
+            #[cfg(desktop)]
+            pairs_on: AtomicBool::new(false),
         }
     }
 
@@ -298,7 +305,7 @@ impl Relay {
     }
 
     #[cfg(desktop)]
-    pub(super) async fn report_unsure_update(&self) {
+    pub(crate) async fn report_unsure_update(&self) {
         if self.update_unsure.load(Ordering::SeqCst) && self.try_report_update_result(false, crate::handed::UNSURE).await {
             self.update_unsure.store(false, Ordering::SeqCst);
         }
@@ -306,6 +313,10 @@ impl Relay {
 
     pub fn take_update_request(&self) -> bool {
         self.update_requested.swap(false, Ordering::SeqCst)
+    }
+
+    pub fn has_caps_source(&self, owner: &str) -> bool {
+        self.caps_sources.lock().unwrap_or_else(|p| p.into_inner()).iter().any(|(o, _)| *o == owner)
     }
 
     pub fn set_caps_source(&self, owner: &'static str, source: CapsSource) {

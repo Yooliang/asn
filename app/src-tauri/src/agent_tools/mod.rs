@@ -1,5 +1,5 @@
 mod acp_login;
-pub use acp_login::mcode_login_told;
+pub use acp_login::{mcode_logged_in, mcode_login_told, muse_login_told};
 mod catalog;
 mod detect;
 
@@ -14,7 +14,9 @@ mod types;
 pub use status::{compare_versions, status_here, ToolsStatusSnapshot, VersionState};
 pub use types::{InstallResult, ToolDetectRow, ToolsDetectSnapshot};
 
-use catalog::{tool, InstallKind, tools};
+use catalog::{offered_tools, tool, InstallKind};
+#[cfg(test)]
+use catalog::tools;
 use detect::binary_on_path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -33,7 +35,7 @@ fn row(def: &catalog::ToolDef) -> ToolDetectRow {
     let binary_found = binary_on_path(&def.binary);
     let install_available = match def.install {
         InstallKind::Verified => cfg!(windows),
-        InstallKind::Npm => crate::agent_setup::npm_install::ready(),
+        InstallKind::Npm => crate::agent_setup::npm_install::ready(&def.id),
         InstallKind::Manual => false,
     };
     let login_available = binary_found && !def.login_argv.is_empty();
@@ -93,11 +95,10 @@ pub(crate) fn detect_row(d: &catalog::ToolDef) -> ToolDetectRow {
     r
 }
 
-/// 五家同時問版本（各自最多 5 秒），整份偵測不會被某一家拖太久
 pub fn detect_snapshot() -> ToolsDetectSnapshot {
-    let defs = tools();
+    let defs = offered_tools();
     let rows = std::thread::scope(|s| {
-        let jobs: Vec<_> = defs.iter().map(|d| (d, s.spawn(move || detect_row(d)))).collect();
+        let jobs: Vec<_> = defs.iter().map(|d| (*d, s.spawn(move || detect_row(d)))).collect();
         jobs.into_iter().map(|(d, h)| h.join().unwrap_or_else(|_| row(d))).collect()
     });
     ToolsDetectSnapshot { checked_at: checked_at(), tools: rows }
@@ -171,13 +172,13 @@ mod tests {
 
     #[test]
     fn 工具清單載入() {
-        assert_eq!(tools().len(), 6);
+        assert_eq!(tools().len(), 7);
     }
 
     #[test]
-    fn 能安裝的只有_windows_上的_claude_codex_agy_和有_npm_時的_pi() {
+    fn 能安裝的只有_windows_上的_claude_codex_agy_和核對得到_npm_簽章的() {
         for def in tools() {
-            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str()) || def.id == "pi" && crate::agent_setup::npm_install::ready();
+            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str()) || ["pi", "mcode", "grok"].contains(&def.id.as_str()) && crate::agent_setup::npm_install::ready(&def.id);
             assert_eq!(row(def).install_available, want, "{}", def.id);
         }
     }

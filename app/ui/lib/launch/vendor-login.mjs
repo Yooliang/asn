@@ -3,7 +3,7 @@ import { t } from '../i18n/t.mjs'
 export const VENDOR_LOGIN_POLL_MS = Object.freeze({ here: 5000, there: 15000 })
 export const VENDOR_LOGIN_GIVE_UP_MS = 5 * 60 * 1000
 
-export const VENDOR_LOGIN_CLI = Object.freeze({ claude: 'claude auth login', codex: 'codex login', grok: 'grok login' })
+export const VENDOR_LOGIN_CLI = Object.freeze({ claude: 'claude auth login', codex: 'codex login', grok: 'grok login', minimax: 'mcode login', muse: 'muse login' })
 
 export const VENDOR_LOGIN_TEXT = Object.freeze({
   go: (label) => t('launch_login.go', { label }),

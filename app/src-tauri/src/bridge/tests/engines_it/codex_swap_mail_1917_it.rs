@@ -52,7 +52,7 @@ async fn _1917_codex_叫停後補的那一句和它的回答不寄給任何人_�
     assert_eq!(mailed(&h), ["看完了"]);
 }
 
-fn swap_window(cx: &Cx, label: &str, old: &str, new: &str) {
+pub(super) fn swap_window(cx: &Cx, label: &str, old: &str, new: &str) {
     let home = cx.dir.join("codex-home");
     std::fs::remove_file(home.join(format!("thread-writer-locks/{old}.lock"))).unwrap();
     std::fs::write(home.join(format!("thread-writer-locks/{new}.lock")), "").unwrap();
@@ -102,6 +102,71 @@ async fn _1917_codex_舊視窗關了新的還沒好_名單重讀過_信照樣留
     h.wait("新的那段回覆", |h| h.fr.sent().len() == 2).await;
     assert!(cx.queues().iter().all(|q| q["argv"][2].as_str() == Some(new)));
     assert_eq!(h.fr.sent()[0]["body"], "接手的回");
+}
+
+pub(super) struct ManageOn;
+
+impl ManageOn {
+    pub(super) fn set(on: bool) -> ManageOn {
+        crate::launch::codex_open::desk::TEST_MANAGE.set(Some(on));
+        ManageOn
+    }
+}
+
+impl Drop for ManageOn {
+    fn drop(&mut self) {
+        crate::launch::codex_open::desk::TEST_MANAGE.set(None);
+    }
+}
+
+#[tokio::test]
+async fn _1917_codex_入口沒開_舊視窗關了又開一個同名的_還沒輪到的信不搬() {
+    let _off = ManageOn::set(false);
+    let d = tempfile::tempdir().unwrap();
+    let (old, new) = ("00000000-0000-7000-8000-00000000bd01", "00000000-0000-7000-8000-00000000bd02");
+    let cx = codex_fx(d.path(), vec![json!({"id": old, "name": "換新的", "updatedAt": 3000})], &[old], true, false, &[("FAKE_CODEX_HOLD", "1")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    h.put_pull(to_agent(1, "換新的", "還沒輪到的")).await;
+    h.wait("排進去", |_| cx.queues().len() == 1).await;
+    swap_window(&cx, "換新的", old, new);
+    h.set.refresh_all().await;
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    assert_eq!(cx.queues().len(), 1);
+}
+
+#[tokio::test]
+async fn _1917_codex_開新對話時_排在舊那段還沒輪到的信跟著搬_只回一次_已經在做的不搬() {
+    let _on = ManageOn::set(true);
+    let d = tempfile::tempdir().unwrap();
+    let (old, new) = ("00000000-0000-7000-8000-00000000bb01", "00000000-0000-7000-8000-00000000bb02");
+    let cx = codex_fx(d.path(), vec![json!({"id": old, "name": "換新的", "updatedAt": 3000})], &[old], true, false, &[("FAKE_CODEX_HOLD", "1")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    h.put_pull(to_agent(1, "換新的", "正在做的")).await;
+    h.wait("第一封排進去", |_| cx.queues().len() == 1).await;
+    let turn = |id: &str, status: &str, said: &str, answer: &str| json!({"id": id, "status": status, "startedAt": 5, "completedAt": if status == "completed" { json!(9) } else { Value::Null }, "items": [{"type": "userMessage", "content": [{"type": "text", "text": said}]}, {"type": "agentMessage", "text": answer, "phase": "final_answer"}]});
+    let doing = Cx::message(&cx.queues()[0]);
+    cx.set_state(|s| s["threads"][0]["turns"] = json!([turn("one", "inProgress", &doing, "")]));
+    h.put_pull(to_agent(2, "換新的", "還沒輪到的")).await;
+    h.wait("第二封排進去", |_| cx.queues().len() == 2).await;
+
+    mail_hold::set(old, true);
+    swap_window(&cx, "換新的", old, new);
+    h.set.refresh_all().await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(cx.queues().len(), 2, "還在換，先不搬");
+    mail_hold::set(old, false);
+    h.set.refresh_all().await;
+    h.wait("搬到新的那段", |_| cx.queues().len() == 3).await;
+    let moved = cx.queues()[2].clone();
+    assert!(moved["argv"][2].as_str() == Some(new) && Cx::message(&moved).contains("還沒輪到的"));
+    cx.set_state(|s| s["threads"][1]["turns"] = json!([turn("two", "completed", &Cx::message(&moved), "新的做完了")]));
+    let answers = |h: &EH| h.fr.sent().iter().filter(|m| m["body"] == "新的做完了").count();
+    h.wait("新的那段回覆", |h| answers(h) == 1).await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    while let Ok(ev) = h.rx.try_recv() {
+        h.core.on_engine_event(ev, now()).await;
+    }
+    assert_eq!((answers(&h), cx.queues().len()), (1, 3), "不重送、不重回");
 }
 
 #[tokio::test]

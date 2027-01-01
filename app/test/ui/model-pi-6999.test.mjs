@@ -8,7 +8,8 @@ import { createPiSwitcher, piChoices } from '../../ui/lib/launch/model-pi.mjs'
 import { t as say } from '../../ui/lib/i18n/t.mjs'
 import { modelRoute } from '../../ui/lib/launch/model-switch.mjs'
 import { modelSwitcherFor } from '../../ui/lib/launch/model-switchers.mjs'
-import { MODEL_RE, PI_MODEL_HINT, buildOpRequest, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { PI_MODEL_HINT, buildOpRequest, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { isValidModelId } from '../../ui/lib/launch/model-id.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 
 const RAW = [
@@ -35,7 +36,7 @@ test('#6999 先選提供者再選模型，會思考的才有思考強度七檔�
   assert.equal(labels(c, pickVersion(c, sel, 'MiniMax-M2.7'), 'effort'), undefined)
   assert.ok(pickSections(c, sel).flatMap(s => s.items).every(i => i.tag !== '最新'))
   assert.match(pickSections(c, sel).at(-1).note, /pi 會自動換成它有的/)
-  for (const v of c.models.flatMap(m => m.versions)) assert.ok(MODEL_RE.test(buildOpRequest(friend, 'model', { model: v.send }).model), v.send)
+  for (const v of c.models.flatMap(m => m.versions)) assert.ok(isValidModelId(buildOpRequest(friend, 'model', { model: v.send }).model), v.send)
 })
 
 test('#6999 #6635 OpenRouter 名稱裡有 / 的模型：列得出來、送得出去，也認得目前用的就是它', () => {

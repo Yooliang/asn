@@ -3,7 +3,7 @@ import { t } from '../../lib/i18n/t.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { launchSetupApi, modelsApi, piLocalApi } from './ops-transport.mjs'
 import { cliLoginApi, linkApi } from '../../lib/core/tauri.mjs'
-import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
+import { cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
 import { cwdChoices, hasCwd, localCwds, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
 import {
@@ -11,13 +11,13 @@ import {
   remoteModelRows, foregroundOnlyProfile
 } from '../../lib/partner/partner-launch-ui.mjs'
 import {
-  LAUNCH_MODEL_RULES, launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
+  LAUNCH_MODEL_RULES, launchModelView, ownProgramOf, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
 } from '../../lib/launch/remote-launch-models.mjs'
-import { launchModelChoices, vendorRows } from '../../lib/launch/model-catalog.mjs'
+import { launchModelChoices, rowsOffered, vendorRows } from '../../lib/launch/model-catalog.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
-import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piStandIn, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
+import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piStandIn, piVendorState, providerAuth, providerStates } from '../../lib/launch/pi-models.mjs'
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remoteAutoRun } from '../../lib/mobile/mobile-launch.mjs'
-import { autoRunFor, noVendorNote, signedInByCli, vendorCards } from '../../lib/launch/auto-run.mjs'
+import { OWN_PROGRAM_VENDORS, autoRunFor, eitherRow, noVendorNote, ownToolId, signedInByCli, vendorCards } from '../../lib/launch/auto-run.mjs'
 import { PENDING_TEXT } from '../../lib/launch/remote-models.mjs'
 import { VENDOR_INSTALL_TEXT, VENDOR_LOGIN_TEXT, createVendorLogin } from '../../lib/launch/vendor-login.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
@@ -36,30 +36,34 @@ import {
   launchPending, launchersSeen, refreshCliTools, refreshLaunchers, remoteLaunchers, remoteMachines, stateLog
 } from './launch-state.mjs'
 
-export const launchToolRows = computed(() => MODEL_CATALOG.map(m => modelUiRow(m, cliTools.value[m.toolId ?? m.id])))
+export const launchToolRows = computed(() => rowsOffered(m => Object.hasOwn(cliTools.value, m.toolId ?? m.id)).map(m => modelUiRow(m, cliTools.value[m.toolId ?? m.id])))
 export const partnerModels = computed(() => launchToolRows.value)
 export const dlgModels = computed(() => (partnerDlg.node && partnerDlg.node !== info.node ? remoteModelRows(remoteLaunchers.value[partnerDlg.node]) : partnerModels.value))
 export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', profile: 'claude', name: '', cwd: '', firstMessage: '', busy: false, error: '', modeLabel: '', step: 1, piModel: '', vendor: '', model: '', progress: null, friendId: '', named: false, round: 0 })
 export const partnerActions = computed(() => (partnerDlg.progress ? launchStage({ progress: partnerDlg.progress, canView: true }).actions : []))
 export const partnerFgOnly = computed(() => partnerDlg.node === info.node && foregroundOnlyProfile(partnerDlg.profile))
 export const dlgRow = computed(() => (partnerDlg.vendor && dlgVendors.value.find(m => m.id === partnerDlg.vendor)) || dlgModels.value.find(m => m.profileId === partnerDlg.profile))
-export const piInfo = reactive({ models: [], providers: {}, at: 0, done: false })
+export const piInfo = reactive({ models: [], providers: {}, auth: {}, at: 0, done: false })
 async function loadPiInfo(force = false) {
   if (!force && sinceMs(piInfo.at, Date.now()) < 60_000) return
   piInfo.at = Date.now()
   try { piInfo.models = cleanPiModels(await piLocalApi.piModels(force)) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
-  try { piInfo.providers = providerStates(await piLocalApi.piProviders(force)) } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); piInfo.providers = {} }
+  try {
+    const rows = await piLocalApi.piProviders(force)
+    Object.assign(piInfo, { providers: providerStates(rows), auth: providerAuth(rows) })
+  } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); Object.assign(piInfo, { providers: {}, auth: {} }) }
   piInfo.done = true
 }
 export const dlgLoginOut = ref({})
 export const dlgRemote = computed(() => !!partnerDlg.node && partnerDlg.node !== info.node)
 export const dlgRemoteLauncher = computed(() => (dlgRemote.value ? remoteLaunchers.value[partnerDlg.node] ?? null : null))
-export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.value, dlgRemoteLauncher.value) : piChoiceFor(dlgRow.value?.id, piInfo.models, piInfo.providers)))
+export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.value, dlgRemoteLauncher.value) : piChoiceFor(dlgRow.value?.id, piInfo.models, piInfo.providers, piInfo.auth)))
 const piOnlyRows = computed(() => (PI_VIA_READY && partnerDlg.node === info.node
   ? PI_ONLY_VENDORS.map(v => {
     const piHere = cliInstalled(cliTools.value, 'pi')
     const s = piVendorState(v.id, piInfo.models, piInfo.providers, { known: piInfo.done && piHere })
-    return { ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: piHere && !s.missing, channels: PI_ONLY_CHANNELS, piLoggedOut: s.loggedOut, piLacks: s.missing }
+    return eitherRow({ ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: piHere && !s.missing, channels: PI_ONLY_CHANNELS, piLoggedOut: s.loggedOut, piLacks: s.missing },
+      { piInstalled: piHere, piLoggedIn: !s.loggedOut && !s.missing, ownInstalled: cliInstalled(cliTools.value, ownToolId(v.id)), ownLogin: cliStatus.value?.[ownToolId(v.id)]?.login })
   })
   : []))
 const localAutoRun = row => {
@@ -117,8 +121,9 @@ export const vendorModelShown = m => vendorPicked(m) && (dlgPiPick.value || laun
 export const vendorModelLabel = m => t('launch.provider_models', { label: m.label })
 export const partnerCanRun = computed(() => dlgAuto.value.ok && dlgPicked.value?.disabled !== true && !vendorLogin.state.id)
 const vendorOf = id => dlgVendors.value.find(m => m.id === id)
-const vendorHere = t => (t.viaPi && t.local ? cliInstalled(cliTools.value, 'pi') : vendorOf(t.id)?.installed === true)
+const vendorHere = t => (t.viaPi && t.local && cliInstalled(cliTools.value, 'pi')) || vendorOf(t.id)?.installed === true
 export const vendorLoginPorts = { account: async () => {}, accountIn: () => false }
+const ownProgram = t => !t.viaPi && OWN_PROGRAM_VENDORS.includes(t.id)
 export const vendorLogin = createVendorLogin({
   reactive,
   open: tool => cliLoginApi.login(tool),
@@ -128,11 +133,13 @@ export const vendorLogin = createVendorLogin({
       if (!vendorHere(t)) return
     }
     if (t.viaPi) { if (t.local) await loadPiInfo(true); else if (!t.install) await refreshLaunchers() }
+    else if (ownProgram(t) && !t.local) await refreshLaunchers()
     else await (t.local && t.id !== 'grok' ? refreshCliStatus(false) : vendorLoginPorts.account(t))
   },
   isIn: t => (t.install ? vendorHere(t) : t.viaPi
     ? (t.local ? piChoiceFor(t.id, piInfo.models, piInfo.providers) : launchPiChoice({ id: t.id }, remoteLaunchers.value[t.node])).ok
-    : t.local && t.id !== 'grok' ? signedInByCli(cliStatus.value[t.id]) : vendorLoginPorts.accountIn(t)),
+    : ownProgram(t) && !t.local ? ownProgramOf(remoteLaunchers.value[t.node], t.id).login === 'in'
+    : t.local && t.id !== 'grok' ? signedInByCli(cliStatus.value[ownToolId(t.id)]) : vendorLoginPorts.accountIn(t)),
   onDone: async t => {
     await nextTick()
     if (!partnerDlg.open || partnerDlg.node !== t.node) return

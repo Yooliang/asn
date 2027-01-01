@@ -1,7 +1,6 @@
-//! 一個 ACP 工作者：序列化的信件佇列＋長駐驅動（agy 原生或標準 ACP）＋權限政策＋問人授權＋健康狀態。
-//! 對應 engines/acp-worker.mjs。不知道仲介與橋，只透過事件通道（已轉交／失敗／回覆）與 Notifier（寄授權詢問／登入通知）跟外面講話。
 use super::acp_approvals::{ask_text, Answer, Approvals, Target};
 use super::acp_config::{NotifyTo, WorkerCfg};
+use super::acp_effort::Thinking;
 use super::acp_policy::{category_label, decide, inside_agy_conv_dir, is_network_error, paths_block_reason, read_block_reason, redact, upstream_5xx, Req, Verdict, WorkerError, NO_READ_PATH_NOTE};
 use super::acp_sensitive::{roots_for_worker, ReadVerdict};
 use super::mail_notes::{MAIL_EXTERNAL_DATA, MAIL_FRAME_MARK, MAIL_HEAD_MARK};
@@ -46,7 +45,7 @@ pub trait Guard: Send + Sync {
     fn aside(&self, a: super::acp_aside::Aside);
 }
 
-pub use super::acp_client::{ContextRead, Spent};
+pub use super::acp_client::{Compacted, ContextRead, Spent};
 
 pub type ContextUsage = (u64, Option<u64>);
 
@@ -95,10 +94,19 @@ pub trait Driver: Send + Sync {
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
     }
+    fn compacted(&self) -> Option<Compacted> {
+        None
+    }
+    fn background(&self) -> Vec<super::acp_aside::Work> {
+        vec![]
+    }
     fn compactions(&self) -> Option<u64> {
         None
     }
     fn take_spent(&self) -> Option<Spent> {
+        None
+    }
+    fn thinking(&self) -> Option<&dyn Thinking> {
         None
     }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
@@ -367,22 +375,6 @@ impl Worker {
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
     }
-    pub fn spent(&self) -> Option<(String, Spent)> {
-        let talk = self.session_id();
-        let driver = self.st.lock().unwrap().driver.clone();
-        if let Some(n) = driver.filter(|d| !talk.is_empty() && d.session_id() == talk).and_then(|d| d.take_spent()) {
-            self.i.store.spend(&self.i.cfg, &talk, n);
-        }
-        self.i.store.spent(&self.i.cfg)
-    }
-    pub fn flush_compactions(&self, driver: &Arc<dyn Driver>) {
-        let id = driver.session_id();
-        if !id.is_empty() {
-            if let Some(n) = driver.compactions() {
-                self.i.store.set_compactions(&self.i.cfg, &id, n);
-            }
-        }
-    }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
         let mut s = self.st.lock().unwrap();
@@ -581,6 +573,7 @@ impl Worker {
         let called_off = |s: &St| s.stopping || s.driver_gen != gen;
         if r.is_ok() && !called_off(&self.st.lock().unwrap()) {
             self.record_started_model();
+            self.restore_effort(&d).await;
         }
         let (stopped, gone, back_up) = {
             let mut s = self.st.lock().unwrap();
@@ -670,28 +663,12 @@ impl Worker {
             s.start_seq
         };
         crate::rt::spawn(async move {
-            match me.ensure_driver(me.base_full()).await {
-                Ok(_) => {
-                    if me.st.lock().unwrap().health == Health::Unavailable {
-                        me.set_health(Health::Ok, "");
-                    }
-                }
-                Err(e) if e.code == "stopped" => {}
-                Err(e) => {
-                    let e = me.apply_failure(e, None);
-                    let mut s = me.st.lock().unwrap();
-                    if s.driver.as_ref().is_some_and(|d| d.alive()) {
-                        if s.health == Health::Unavailable {
-                            s.health = Health::Ok;
-                            s.health_reason.clear();
-                            drop(s);
-                            me.log_health(Health::Unavailable, Health::Ok, "");
-                        }
-                    } else if s.start_seq == seq {
-                        s.start_error = e.message;
-                    }
-                }
-            }
+            let failed = match me.ensure_driver(me.base_full()).await {
+                Ok(_) => None,
+                Err(e) if e.code == "stopped" => return,
+                Err(e) => Some((seq, me.apply_failure(e, None))),
+            };
+            me.settle_start(failed);
         });
     }
     pub fn maybe_revive(self: &Arc<Self>) {
@@ -786,6 +763,8 @@ mod halt;
 pub mod handoff;
 mod perm_guard;
 mod aside;
+mod asking;
+mod driver_says;
 pub use self::aside::{stopped_text, OLD_TIMER};
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};

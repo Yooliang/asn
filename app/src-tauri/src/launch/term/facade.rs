@@ -587,6 +587,28 @@ pub fn start_remote<R: Runner, F: Fs>(terms: &TermService<R, F>, tool: &str, nam
     Ok((id, renamed.is_ok()))
 }
 
+#[cfg(term_host)]
+fn terms_here() -> Result<&'static std::sync::Arc<LiveTerms>, String> {
+    GLOBAL.get().ok_or_else(|| crate::i18n::text("zh-Hant", "partner.adopt_term_wait", &[]))
+}
+
+#[cfg(term_host)]
+pub(crate) fn grok_ready(config: &LaunchConfig) -> Result<(), String> {
+    let terms = terms_here()?;
+    terms.grok_ready(config)?;
+    if !cli_detectable(config, "grok") {
+        return Err(crate::i18n::text("zh-Hant", "partner.adopt_no_program", &[]));
+    }
+    terms.ensure_ready()
+}
+
+#[cfg(term_host)]
+pub(crate) fn resume_grok(cwd: &str, session_id: &str, mode: Option<&'static str>, titles: &[String], config: &LaunchConfig) -> Result<String, String> {
+    let terms = terms_here()?;
+    terms.ensure_config()?;
+    terms.resume_grok(cwd, session_id, mode, titles, config)
+}
+
 pub(crate) fn cli_detectable(config: &LaunchConfig, tool: &str) -> bool {
     resolve_command(tool, config).is_ok_and(|c| crate::bridge::engines::partner_queue::binary_exists(&c))
 }

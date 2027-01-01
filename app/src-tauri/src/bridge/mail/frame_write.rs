@@ -1,4 +1,4 @@
-use super::frame::{say, title, word, ADDRESS, BODY, BODY_END, HEAD, HEAD_END, ID, MY_QUOTA, NOTE, RANK, RELATION, REPLY, ROOM, RULES, RULES_END, SENDER, SENT, SEQ, THEIR_QUOTA, TO, TRUST};
+use super::frame::{say, title, word, ADDRESS, BODY, BODY_END, HEAD, HEAD_END, ID, MY_QUOTA, NOTE, PAIR_ROOM, PAIR_SEQ, RANK, RELATION, REPLY, ROOM, RULES, RULES_END, SENDER, SENT, SEQ, THEIR_QUOTA, TO, TRUST};
 use super::reply::reply_how;
 use super::{from_address, head_name, sender_line, sends_own_mail, without_marks, Mail};
 use crate::bridge::rooms;
@@ -62,7 +62,9 @@ fn block(fields: Vec<(&str, String)>, around: Around) -> String {
 
 pub fn mail_block(m: &Mail, engine_id: &str, plugin: bool, around: Around) -> String {
     let sender = sender_line(m);
-    let mut fields = vec![(SENDER, own_value(SENDER, &sender)), (TRUST, m.trust.clone()), (ADDRESS, from_address(m)), (TO, without_marks(&head_name(m.to_agent.as_deref().unwrap_or(""))))];
+    let mut fields = vec![(SENDER, own_value(SENDER, &sender)), (TRUST, m.trust.clone()), (ADDRESS, from_address(m))];
+    fields.extend(m.place.iter().flat_map(|(room, seq)| [(PAIR_ROOM, without_marks(&head_name(room))), (PAIR_SEQ, seq.to_string())]));
+    fields.push((TO, without_marks(&head_name(m.to_agent.as_deref().unwrap_or("")))));
     fields.extend(m.sent_ms.map(|t| (SENT, sent_at(t))));
     fields.extend([(ID, m.id.clone()), (REPLY, wants(m, engine_id, plugin))]);
     block(fields, around)

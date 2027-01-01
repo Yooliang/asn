@@ -410,6 +410,24 @@ start_service() {
   say "完成：服務 asn-bridge 已啟動，開機會自動執行。狀態：systemctl status asn-bridge"
 }
 
+install_for_cloud() {
+  [ -n "${HOME:-}" ] || fail "沒有設定家目錄（環境變數 HOME），不知道要裝到哪裡"
+  dest=${ASN_BIN_DIR:-$HOME/.local/lib/asn-bridge-cloud}
+  plain_path "$dest" || fail "安裝位置要是完整路徑，而且不含空白或特殊字元：$dest"
+  mkdir -p "$dest" 2>/dev/null && [ -w "$dest" ] || fail "寫不進 $dest；用 ASN_BIN_DIR 換一個你寫得進去的完整路徑"
+  put=
+  has_systemd=no
+  install_binaries
+  can=$("$dest/asn-bridge" --help </dev/null 2>&1) || fail "asn-bridge 在這台跑不起來：$can"
+  case "$can" in
+    *--no-wait*) ;;
+    *) fail "下載站目前的 $version 還不能登成雲端代理，請等下一版再試" ;;
+  esac
+  say "只放了執行檔：沒有登入、沒有裝服務，也沒有動這台原本的設定。"
+  say "位置：$dest"
+  say "接著照這份說明設好環境變數，再申請加入：$site/skill/asn-bridge-cloud.md"
+}
+
 main() {
   base=https://download.myasn.app
   site=https://www.myasn.app
@@ -428,16 +446,22 @@ main() {
   for tool in curl sha256sum awk sed mktemp install; do
     command -v "$tool" >/dev/null 2>&1 || fail "找不到指令 $tool，請先安裝"
   done
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  chmod 755 "$tmp"
+
+  case "${ASN_CLOUD:-}" in
+    '') ;;
+    1) install_for_cloud; return 0 ;;
+    *) fail "ASN_CLOUD 只能設成 1（雲端代理用），或不要設" ;;
+  esac
+
   uid=$(id -u)
   sudo_cmd=
   if [ "$uid" -ne 0 ]; then
     command -v sudo >/dev/null 2>&1 || fail "要安裝需要 root 權限：這台沒有 sudo，請改用 root 執行"
     sudo_cmd=sudo
   fi
-
-  tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
-  chmod 755 "$tmp"
 
   has_systemd=no
   if command -v systemctl >/dev/null 2>&1 && systemctl show-environment >/dev/null 2>&1; then

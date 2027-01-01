@@ -10,9 +10,10 @@ export const RUST_EVENTS = Object.freeze({
   'asn:stt-progress': { scope: 'all', platform: 'desktop', shape: '{stage,done,total}' },
   'update-progress': { scope: 'all', platform: 'desktop', shape: '{done,total}' },
   'claude-mod-status': { scope: 'all', platform: 'desktop', shape: '安裝回報物件' },
-  'partner-doing': { scope: 'all', platform: 'desktop', shape: '{partner_id, runs}' },
+  'partner-doing': { scope: 'all', platform: 'both', shape: '{partner_id, runs, node?, all?} | {up}' },
   'claude-account-auto': { scope: 'all', platform: 'desktop', shape: '物件' },
   'grok-account-auto': { scope: 'all', platform: 'desktop', shape: '物件' },
+  'codex-account-auto': { scope: 'all', platform: 'desktop', shape: 'object' },
   'acct-incoming': { scope: 'all', platform: 'desktop', shape: '無（畫面收到後讀 acct_remote_pending）' },
   'auth-login-url': { scope: 'all', platform: 'both', shape: 'url' },
   'auth-signed-out': { scope: 'all', platform: 'both', shape: '無' },
@@ -41,15 +42,15 @@ export const RUST_EVENTS = Object.freeze({
   'asn:panel': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ kind, key }', from: 'list', to: 'panel' },
   'asn:settings': { origin: 'js', scope: 'all', platform: 'desktop', shape: '設定快照', from: 'list', to: 'panel' },
   'asn:call': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, active }', from: 'chat', to: 'list' },
-  'asn:cmd': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ op, … }', from: 'chat,panel', to: 'list' },
+  'asn:cmd': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ op, … }', from: 'chat,panel,quota-widget', to: 'list' },
   'asn:set': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ op, value }', from: 'panel,list', to: 'list' },
-  // 外觀：skin-boot.js 是 classic script（要在畫面出來前套好外觀，不能 import），直接聽 Tauri 事件，不經 hub
   'asn:skin': { origin: 'js', scope: 'all', platform: 'desktop', shape: '外觀字串', from: 'list', to: 'themes/skin-boot.js', exception: 'skin-boot' },
   'shell:push': { origin: 'shell', hook: '__asnPushEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '推播事件物件（外殼送 JSON 字串，入口解開；權杖只在這裡過，不記錄）', from: 'MainActivity.kt', to: 'mobile-push.mjs' },
   'shell:call': { origin: 'shell', hook: '__asnCallEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t,…}（perm／level／partial／result／error／tts-done／tts-error／background）', from: 'CallVoice.kt', to: 'mobile-call.mjs,mobile-dictation.mjs' },
   'shell:read': { origin: 'shell', hook: '__asnReadEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t,…}（念出的進度與 read-voices）', from: 'ReadAloud.kt', to: 'shells/android-bridge.mjs 的 readBridge' },
   'shell:fg': { origin: 'shell', hook: '__asnFgEvent', args: 'bool', scope: 'all', platform: 'mobile', shape: 'bool（true＝回到前景）', from: 'MainActivity.kt', to: 'foreground-report.mjs,phone-voice.mjs' },
   'shell:photo': { origin: 'shell', hook: '__asnPhotoEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t:"perm",state:"granted|ask|denied|none"}', from: 'MainActivity.kt', to: 'shells/android-bridge.mjs photoBridge' },
+  'shell:open': { origin: 'shell', hook: '__asnOpenEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{page:"accounts"}', from: 'MainActivity.kt', to: 'shells/android-bridge.mjs openPage' },
   'shell:confirm': { origin: 'shell', hook: '__asnConfirmViewer', args: 'callback', scope: 'all', platform: 'mobile', shape: '{id,result}（本人確認的結果）', from: 'ViewerConfirm.kt', to: 'shells/android-confirm.mjs' },
 })
 
@@ -59,4 +60,4 @@ export const rustEventNames = () => Object.keys(RUST_EVENTS).filter(k => !isJsEv
 export const jsEventNames = () => Object.keys(RUST_EVENTS).filter(isJsEvent)
 export const shellEventNames = () => Object.keys(RUST_EVENTS).filter(isShellEvent)
 
-export const HUB_MIGRATED = Object.freeze(['partner-doing', 'agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:ui-scale', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-login-url', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-pace', 'relay-presence', 'link-replaced', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:draft', 'asn:mine-view', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set', 'asn:web-signed-out'])
+export const HUB_MIGRATED = Object.freeze(['partner-doing', 'agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:ui-scale', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'codex-account-auto', 'acct-incoming', 'auth-login-url', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-pace', 'relay-presence', 'link-replaced', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:draft', 'asn:mine-view', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set', 'asn:web-signed-out'])

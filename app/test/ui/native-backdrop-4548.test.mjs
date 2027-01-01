@@ -40,7 +40,7 @@ test('換外觀（別的視窗改、事件通知）時原生底色跟著換', ()
 })
 
 test('透明的提示視窗與安裝進度視窗不塗底色', () => {
-  for (const page of ['toast/toast', 'setup-progress/setup-progress']) assert.match(read(`ui/pages/${page}.html`), /<html[^>]*class="toast-page"/)
+  for (const page of ['toast/toast', 'setup-progress/setup-progress', 'quota-widget/quota-widget']) assert.match(read(`ui/pages/${page}.html`), /<html[^>]*class="toast-page"/)
   assert.deepEqual(boot('aero', { classes: ['toast-page'] }).painted, [])
 })
 

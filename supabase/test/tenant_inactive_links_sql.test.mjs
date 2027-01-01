@@ -34,7 +34,7 @@ const freshDb = async () => track(await PGlite.after([SUPABASE_STUBS,
 
 const WORLD = `
   insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
-  insert into relay.tenants(id, owner_user, owner_name, features) values ('${T1}', '${U1}', '阿明', '{"link_push": true}'), ('${T2}', '${U2}', '阿華', '{"link_push": true}');
+  insert into relay.tenants(id, owner_user, owner_name, features) values ('${T1}', '${U1}', '阿明', '{"link_push": true, "dm_rooms": false}'), ('${T2}', '${U2}', '阿華', '{"link_push": true, "dm_rooms": false}');
   insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine, platform) values
     ('pc1', '阿明的機', 'k1', 'bell-pc1', 'member', '${T1}', '${U1}', 'active', '電腦', 'windows'),
     ('pc1b', '阿明的筆電', 'k1b', 'bell-pc1b', 'member', '${T1}', '${U1}', 'active', '電腦', 'windows'),

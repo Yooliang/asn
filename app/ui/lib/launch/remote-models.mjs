@@ -43,19 +43,8 @@ export function remoteView(view) {
   return { ...view, note: retry ? [view.note, REMOTE_REFRESH_HINT].filter(Boolean).join('。') : view.note, retryLabel: retry ? REMOTE_RETRY_LABEL : '' }
 }
 
-const VENDOR_LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'pi', grok: 'Grok' })
+const VENDOR_LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'pi', grok: 'Grok', muse: 'Muse Code' })
 
-/**
- * 切換模型／遠端開窗的窄規則（#2387 修好前的暫時過濾）：只收英數與 . _ -，開頭英數，最多 60 字。
- * 與 Rust 的 acp_models::valid_model（launch_model_plan 用）同一條，是各處規則裡最窄的。
- * #2387 做完後，連同 modelState 的 narrow 選項一起刪掉。
- */
-export const NARROW_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
-
-/**
- * CODE_TEXT 的某一句（換上廠牌名稱）；不認得的代碼回 UNKNOWN_FAILURE_TEXT。
- * where：'local'（本機）或 'remote'（別台，預設）；其他值當 remote。
- */
 export function codeText(code, vendorLabel = '', where = 'remote') {
   const e = typeof code === 'string' && Object.prototype.hasOwnProperty.call(CODE_TEXT, code) ? CODE_TEXT[code] : null
   const t = e ? (where === 'local' ? e.local : e.remote) : ''
@@ -83,42 +72,27 @@ function staleNote(ageS) {
   return `清單是 ${Math.floor(ageS / 3600)} 小時前讀到的，剛才重新讀取失敗`
 }
 
-/** 回報裡的 models → 乾淨的 [{ id, label }]：代號不合格、重複的丟掉；narrow 時再丟掉窄規則不收的。丟掉的筆數回在 dropped / narrowed */
-function cleanModels(list, narrow) {
+const EFFORT_RE = /^[a-z]{1,16}$/
+
+function cleanModels(list) {
   const out = [], seen = new Set()
-  let dropped = 0, narrowed = 0
+  let dropped = 0
   for (const m of Array.isArray(list) ? list : []) {
     const id = typeof m?.id === 'string' ? m.id : ''
     if (!isValidModelId(id) || seen.has(id)) { dropped++; continue }
-    if (narrow && !NARROW_RE.test(id)) { narrowed++; continue }
     seen.add(id)
     const name = typeof m?.name === 'string' ? m.name.trim() : ''
     out.push({ id, label: name && name.length <= 100 ? name : id })
   }
-  return { models: out, dropped, narrowed }
+  return { models: out, dropped }
 }
 
-/**
- * 「清單不保證完整」的一句資訊級說明（#2353 第④階段，位置在型號欄位下方，不是警告）。
- * 只由探測結果帶的標記 partial（Codex 的清單只列可選的、預設用的型號可能不在裡面）決定要不要出現；程式裡不寫任何具體型號名。
- * 電腦版與手機版共用這一個常數與 modelState 的 hint 欄位
- */
 export const PARTIAL_LIST_NOTE = '清單來自這台的 Codex，預設用的型號可能不在裡面'
 
 const result = (state, models, note, canRetry, hint = '') => ({ state, models, note, canRetry, hint })
 
 function unavailable(note, canRetry = true) { return result('unavailable', [], note, canRetry) }
 
-/**
- * 某廠牌的型號清單 → 畫面狀態。
- * source：launcher（別台，有 models 陣列）或本機命令的回應（同一個形狀）；沒有 models 陣列＝none。
- * ctx：{ now, launcherAt, vendorLabel, narrow, where }
- *   where：'local'（本機，文案說「這台電腦」）或 'remote'（別台，預設，說「那台電腦」）。
- *   now／launcherAt：毫秒數、Date 或 ISO 字串；pending 超過 PENDING_TIMEOUT_MS（以 launcherAt 為準）就當 unavailable。沒給 launcherAt（本機）就不判斷。
- *   narrow：true 時濾掉窄規則不收的型號（#2387 修好前用），被濾掉的筆數寫一行 console.info（只有廠牌與筆數）。
- * 回 { state: 'ready'|'stale'|'pending'|'unavailable'|'none', models: [{ id, label }], note, canRetry, hint }；note 是給使用者看的白話；
- * hint＝清單不保證完整時的一句資訊級說明（entry.partial === true 才有，否則空字串）。
- */
 export function modelState(source, vendorId, ctx = {}) {
   const list = source?.models
   const where = ctx.where === 'local' ? 'local' : 'remote'
@@ -141,9 +115,9 @@ export function modelState(source, vendorId, ctx = {}) {
   }
 
   if (status === 'ok') {
-    const { models, dropped, narrowed } = cleanModels(entry.models, ctx.narrow === true)
+    const { models: clean, dropped } = cleanModels(entry.models)
+    const models = clean.map(m => (Array.isArray(entry.efforts?.[m.id]) ? { ...m, efforts: entry.efforts[m.id].filter(e => EFFORT_RE.test(e)) } : m))
     if (dropped) console.info('[型號清單]', vendorId, `有 ${dropped} 筆格式不正確，已略過`)
-    if (narrowed) console.info(`[型號清單] ${vendorId} 有 ${narrowed} 筆因切換模型的格式限制先不列出`)
     if (!models.length) return unavailable(failNote('ok', label, where))
     const hint = entry.partial !== true ? '' : where === 'local' ? PARTIAL_LIST_NOTE : t('launch.model_list_partial')
     if (entry.stale === true) {

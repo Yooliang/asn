@@ -8,6 +8,7 @@ pub mod acp_client;
 pub mod acp_config;
 pub mod acp_doing;
 pub mod agy_quiet;
+pub mod acp_effort;
 pub mod acp_missed;
 pub mod acp_models;
 pub mod acp_policy;
@@ -18,11 +19,15 @@ pub mod codex;
 #[allow(dead_code)]
 pub mod codex_ops;
 pub mod codex_state; pub mod codex_lock; pub mod codex_shared;
+#[path = "../../vendors/grok/grok_adopt.rs"]
 pub mod grok_adopt;
+pub mod grok_args;
+pub mod grok_busy;
 pub mod mail_notes;
 pub mod partner_queue;
 pub mod pi;
-mod pi_fail;
+pub(crate) mod pi_fail;
+pub mod pi_hold;
 pub mod pi_letters;
 #[allow(dead_code)]
 pub mod pi_control;
@@ -129,6 +134,10 @@ pub struct OpenWindow {
     pub session_id: String,
 }
 
+fn partner_gone() -> String {
+    crate::i18n::text("zh-Hant", "mail.partner_gone", &[])
+}
+
 const FILL_UNSUPPORTED: &str = "這類夥伴不能補設定";
 
 pub trait Engine: Send + Sync {
@@ -137,6 +146,12 @@ pub trait Engine: Send + Sync {
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String>;
     fn deliver_at(&self, _at: &PartnerId, id: &str, to: &str, text: &str) -> Result<(), String> {
         self.deliver(id, to, text)
+    }
+    fn fixed_id_of(&self, _to: &str) -> Option<String> {
+        None
+    }
+    fn deliver_by_id(&self, _fixed_id: &str, _id: &str, _to: &str, _text: &str) -> Result<(), String> {
+        Err(partner_gone())
     }
     fn deliver_followed(&self, _id: &str, _to: &str, _text: &str) -> Option<Result<(String, u32), String>> {
         None
@@ -486,11 +501,15 @@ impl EngineSet {
         match self.engines.iter().find(|e| e.id() == engine) {
             Some(e) => {
                 let Some((files, mut turn)) = self.files_for(engine, at, text) else { return e.deliver_at(at, id, to, text) };
-                let (e, events, id, to, text) = (e.clone(), self.events.clone(), id.to_string(), to.to_string(), text.to_string());
+                let (e, events, fixed_id, id, to, text) = (e.clone(), self.events.clone(), e.fixed_id_of(to), id.to_string(), to.to_string(), text.to_string());
                 crate::rt::spawn(async move {
                     let text = files.fill(text).await;
                     turn.come().await;
-                    if let Err(why) = e.deliver(&id, &to, &text) {
+                    let handed = match fixed_id {
+                        Some(who) => e.deliver_by_id(&who, &id, &to, &text),
+                        None => e.deliver(&id, &to, &text),
+                    };
+                    if let Err(why) = handed {
                         if events.send(EngineEvent::Fail(id, why)).is_err() {
                             (files.log)("附件下載好了，但收發室已經停止，這封等下次啟動再送".into());
                         }

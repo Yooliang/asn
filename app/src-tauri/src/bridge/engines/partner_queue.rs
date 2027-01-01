@@ -76,7 +76,7 @@ pub fn parse_line(line: &str) -> Result<Req, String> {
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("").to_string();
     let model = match v.get("model") {
         None | Some(Value::Null) => None,
-        Some(Value::String(m)) if super::acp_models::valid_model(m) => Some(m.clone()),
+        Some(Value::String(m)) if crate::model_id::valid_model_id(m) => Some(m.clone()),
         Some(_) => return Err("請求裡的型號格式不對".into()),
     };
     let r = Req { profile: s("profile"), name: s("name"), cwd: s("cwd"), model, here: v["here"] == true };

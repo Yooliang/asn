@@ -49,8 +49,9 @@ pub trait LaunchEnv: Send + Sync {
     fn agy_model_listed(&self, _model: &str) -> Result<bool, String> {
         Err(AGY_LIST_UNREADABLE.into())
     }
-    /// 這台電腦上有沒有同名而且還活著的夥伴視窗（#654）：名單快取之外再即時查一次（程序編號、啟動時間都核對），
-    /// 擋住「名單還沒更新、視窗還沒上線」時遠端又開出第二個同名視窗。預設沒有（測試用的環境不用查）
+    fn muse_model_listed(&self, _model: &str) -> Result<bool, String> {
+        Err(remote_model::muse_unreadable())
+    }
     fn live_window(&self, _engine: &str, _name: &str) -> bool {
         false
     }
@@ -273,6 +274,10 @@ impl LaunchEnv for SystemEnv {
         let v = snapshot(Vendor::Gemini);
         agy_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)
     }
+    fn muse_model_listed(&self, model: &str) -> Result<bool, String> {
+        use crate::agent_tools::models::{snapshot, Vendor};
+        remote_model::muse_listed(&snapshot(Vendor::Muse), model)
+    }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
         self.open(config, profile, name, cwd, pi_args, model, None)
     }
@@ -348,15 +353,6 @@ impl SystemEnv {
         let bg = crate::launch::win_term::relaunch_hidden(crate::launch::win_term::term_server_active()).0;
         remember::remember_opened(&self.data_dir, cwd, crate::launch::local::start_remote_window(config, profile, title, cwd, crate::launch::local::RemoteShow::real(bg), pi_args, model, session), &|m| elog!("{m}"))
     }
-}
-
-/// agy 型號清單核對（吃快照的純函式，讓清單沒有或讀不到的情況可以直接測）：
-/// 狀態不是 Ok＝讀不到清單，回錯誤；清單裡沒有這個型號回 false
-pub(crate) fn agy_listed<'a>(status: crate::agent_tools::models::Status, ids: impl IntoIterator<Item = &'a str>, model: &str) -> Result<bool, String> {
-    if status != crate::agent_tools::models::Status::Ok {
-        return Err(AGY_LIST_UNREADABLE.into());
-    }
-    Ok(ids.into_iter().any(|id| id == model))
 }
 
 pub fn queue_background(env: &dyn pq::QueueEnv, profile: &str, name: &str, cwd: &str, model: Option<&str>, work_dir: &Path) -> Result<(), String> {
@@ -595,10 +591,9 @@ impl Launcher {
         }
         let (is_bg, is_pi) = cfg.profiles.get(&profile).map(|p| (p.mode == LaunchMode::Background, p.engine == "pi")).unwrap_or((false, false));
         let claude_window = cfg.profiles.get(&profile).is_some_and(|p| p.mode == LaunchMode::Window && (p.engine.is_empty() || p.engine == "claude"));
-        // 遠端指定的型號（#2353）：先驗再用；用不上就明確回錯，不退回預設型號。agy 清單在快取裡讀，仍放背景執行緒
         let (me1, l1, prof1, pid1) = (self.clone(), l.clone(), cfg.profiles.get(&profile).cloned(), profile.clone());
         let model_plan = match tokio::task::spawn_blocking(move || match &prof1 {
-            Some(p) => remote_model_plan(&l1, &pid1, p, &|m| me1.env.agy_model_listed(m)),
+            Some(p) => remote_model_plan(&l1, &pid1, p, &|m| remote_model::bg_model_listed(me1.env.as_ref(), &pid1, m)),
             None => Err("沒有這個啟動設定".to_string()),
         })
         .await
@@ -789,9 +784,9 @@ mod remote_model;
 mod report;
 mod stuck;
 #[allow(unused_imports)]
-pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
+pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
-use self::remote_model::{bg_model_valid, remote_model_vendors};
+use self::remote_model::{agy_listed, remote_model_vendors};
 #[allow(unused_imports)]
 pub use self::remote_model::{RemoteModel, confirmed_bg_model, remote_model_field, remote_model_plan};
 

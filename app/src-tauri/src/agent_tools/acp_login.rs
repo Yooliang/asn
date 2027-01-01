@@ -87,9 +87,20 @@ fn last_told(told: &'static Mutex<Told>, now: Instant, ask: fn() -> &'static str
     g.state
 }
 
+pub fn mcode_logged_in(exe: &Path) -> Option<bool> {
+    logged_in(exe, &["acp"], super::status::LOGIN_TIMEOUT)
+}
+
 pub fn mcode_login_told() -> &'static str {
     static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "", same: 0 });
     last_told(&TOLD, Instant::now(), || super::status::login_for("mcode", false).0, &|job| {
+        std::thread::spawn(job);
+    })
+}
+
+pub fn muse_login_told() -> &'static str {
+    static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "", same: 0 });
+    last_told(&TOLD, Instant::now(), || super::status::login_for("muse", false).0, &|job| {
         std::thread::spawn(job);
     })
 }

@@ -26,7 +26,12 @@ let nextReq = 500
 const models = (process.env.FAKE_ACP_MODELS || '').split(',').filter(Boolean)
 let curModel = models[0] || ''
 const modelLimits = Object.fromEntries((process.env.FAKE_ACP_MODEL_LIMITS || '').split(',').filter(Boolean).map(x => { const [id, n] = x.split('='); return [id, Number(n)] }))
-const modelsField = () => models.length ? { models: { availableModels: models.map(id => ({ modelId: id, name: id.toUpperCase(), ...(id in modelLimits ? { _meta: { totalContextTokens: modelLimits[id] } } : {}) })), currentModelId: curModel } } : {}
+const efforts = Object.fromEntries((process.env.FAKE_ACP_EFFORTS || '').split(',').filter(Boolean).map(x => x.split('=')).map(([m, l]) => [m, l.split('/')]))
+const effortId = process.env.FAKE_ACP_EFFORT_ID || 'reasoning_effort'
+let curEffort = efforts[curModel]?.at(-1) ?? ''
+const configOptions = () => efforts[curModel] ? [{ id: effortId, name: 'Reasoning Effort', category: 'thought_level', type: 'select', currentValue: curEffort, options: efforts[curModel].map(v => ({ value: v, name: v })) }] : []
+const modelMeta = id => ({ ...(id in modelLimits ? { totalContextTokens: modelLimits[id] } : {}), ...(efforts[id] ? { reasoningEfforts: efforts[id].map(v => ({ id: v, value: v })) } : {}) })
+const modelsField = () => models.length ? { models: { availableModels: models.map(id => ({ modelId: id, name: id.toUpperCase(), ...(id in modelLimits || efforts[id] ? { _meta: modelMeta(id) } : {}) })), currentModelId: curModel }, ...(process.env.FAKE_ACP_EFFORTS ? { configOptions: configOptions() } : {}) } : {}
 const metaUsed = Number(process.env.FAKE_ACP_META_USAGE)
 
 const rl = readline.createInterface({ input: process.stdin })
@@ -50,7 +55,16 @@ rl.on('line', line => {
   if (m.method === 'session/set_model') {
     if (!models.includes(m.params.modelId)) return out({ id: m.id, error: { code: -32602, message: `unknown model ${m.params.modelId}` } })
     curModel = m.params.modelId
+    if (process.env.FAKE_ACP_EFFORTS) {
+      if (!efforts[curModel]?.includes(curEffort)) curEffort = efforts[curModel]?.at(-1) ?? ''
+      if (process.env.FAKE_ACP_EFFORT_QUIET !== '1') out({ method: 'session/update', params: { sessionId: m.params.sessionId, update: { sessionUpdate: 'config_option_update', configOptions: configOptions() } } })
+    }
     return out({ id: m.id, result: {} })
+  }
+  if (m.method === 'session/set_config_option') {
+    if (process.env.FAKE_ACP_EFFORT_STUCK === 'refuse' || m.params.configId !== effortId || !efforts[curModel]?.includes(m.params.value)) return out({ id: m.id, error: { code: -32602, message: 'Invalid params', data: 'unknown reasoning_effort value' } })
+    if (process.env.FAKE_ACP_EFFORT_STUCK !== '1') curEffort = m.params.value
+    return out({ id: m.id, result: { configOptions: configOptions() } })
   }
   if (m.method === 'session/cancel') { for (const stop of holding.splice(0)) stop(); return }
   if (m.method === 'session/prompt') { void prompt(m); return }
@@ -68,7 +82,10 @@ const ask = (sessionId, toolCall) => new Promise(resolve => {
 let planning = false
 const say = (sessionId, promptId, text) => out({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }, _meta: { promptId } } })
 const running = (sessionId, runningPromptId, runningText = '') => out({ method: '_x.ai/queue/changed', params: { sessionId, entries: [], runningPromptId, runningText } })
-const backgrounded = (sessionId, task) => out({ method: '_x.ai/task_backgrounded', params: { sessionId, update: { sessionUpdate: 'task_backgrounded', task_id: task } } })
+const backgrounded = (sessionId, task) => {
+  out({ method: '_x.ai/task_backgrounded', params: { sessionId, update: { sessionUpdate: 'task_backgrounded', task_id: task } } })
+  out({ method: '_x.ai/session_notification', params: { sessionId, update: { sessionUpdate: 'background_tasks', tasks: [{ task_id: task, description: `做${task}`, kind: 'bash', status: 'running' }] } } })
+}
 const completed = (sessionId, task, will_wake) => out({ method: '_x.ai/task_completed', params: { sessionId, update: { sessionUpdate: 'task_completed', task_snapshot: { task_id: task }, will_wake } } })
 async function background(sessionId, task, file) {
   backgrounded(sessionId, task)
@@ -191,7 +208,10 @@ async function prompt(m) {
   const n = turnsOf(sid) + 1
   if (stateDir) fs.writeFileSync(sFile(sid), JSON.stringify({ turns: n }))
   const said = /^群組：/m.test(whole) ? whole : body
-  const reply = `收到：${said.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '').trim().slice(0, 60)} [${[`第${n}輪`, results.join(','), text.includes('背景工作者') ? '含說明' : '', text.includes('下一任') ? '接班' : '', curModel ? `模型=${curModel}` : ''].filter(Boolean).join(' ')}]${introOf(text)}`
+  const reply = `收到：${said.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '').trim().slice(0, 60)} [${[`第${n}輪`, results.join(','), text.includes('背景工作者') ? '含說明' : '', text.includes('下一任') ? '接班' : '', curModel ? `模型=${curModel}` : '', curEffort ? `強度=${curEffort}` : ''].filter(Boolean).join(' ')}]${introOf(text)}`
+  const compact = kind => out({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: `auto_compact_${kind}`, tokens_before: 57027, tokens_after: 9000 } } })
+  if (/@@COMPACT/.test(body)) ['started', 'completed'].forEach(compact)
+  if (/@@NOCOMPACT/.test(body)) ['started', 'failed'].forEach(compact)
   const usage = (process.env.FAKE_ACP_USAGE || '').split(',').map(Number)
   if (usage.length === 2 && usage.every(Number.isFinite)) out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'usage_update', used: usage[0], size: usage[1] } } })
   if (/@@LATE\s/.test(body)) await new Promise(r => setTimeout(r, 600))

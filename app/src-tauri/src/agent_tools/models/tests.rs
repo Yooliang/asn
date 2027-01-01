@@ -561,10 +561,9 @@ const CODEX_FIXTURE: &str = include_str!("../../../tests/fixtures/codex-models/d
 
 #[test]
 fn grok_廠牌明列_all_五家_pi_最後_id_與執行檔() {
-    assert_eq!(Vendor::ALL, [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Pi]);
+    assert_eq!(Vendor::ALL, [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Muse, Vendor::Pi]);
     assert_eq!((Vendor::Grok.id(), Vendor::Grok.binary()), ("grok", "grok"));
     assert_eq!(Vendor::from_id("grok"), Some(Vendor::Grok));
-    // 讀清單與開 Grok 夥伴（launch/profiles.rs）找執行檔走同一個 resolve_binary
     assert!(include_str!("mod.rs").split("#[cfg(test)]").next().unwrap().contains("super::resolve_binary(v.binary())"));
     assert!(include_str!("../../launch/profiles.rs").contains(r#"resolve_binary("grok")"#));
 }
@@ -727,7 +726,7 @@ fn max_list() -> Vec<VendorModels> {
             code: Some(Code::Ok),
             stale: false,
             age_s: None,
-            partial: false,
+            partial: false, efforts: Default::default(),
             models: (0..300).map(|i| ModelEntry { id: pad(format!("{v}-{i:03}-"), 'x', 100), name: pad(format!("{v} {i:03} "), 'N', 80) }).collect(),
             reason: String::new(),
         })

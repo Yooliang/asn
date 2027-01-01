@@ -42,7 +42,7 @@ test('#1486 守門：群組點名給內建通道（ACP）時，沒有回覆文�
   assert.match(seg, /EngineEvent::Replied/)
   assert.doesNotMatch(seg.split('} else if')[0], /EngineEvent::Fail/, '看過不回的分支不能回報失敗')
   assert.ok(i < w.indexOf('沒有產出回覆文字'), '群組分支要排在「沒有產出回覆文字」失敗分支之前')
-  const acp = src('bridge/engines/acp.rs')
+  const acp = srcModule('bridge/engines/acp.rs')
   assert.match(acp, /rooms::is_room_text\(text\)/)
   assert.match(acp, /no_reply, room \}/)
 })

@@ -24,6 +24,14 @@ test('#2040 asn_set_note：給內容就整份換掉，空的清掉，不給只�
   for (const [i, c] of [[{ text: 3 }, CLI], [{ text: null }, CLI], [{ text: 'x' }, {}]] as const) expect('error' in buildNoteArgv(i, c as never)).toBe(true)
 })
 
+test('#9410 argv：一對一房間要說 expects_reply 才寄，帶得出旗標與房間序號；群組照舊', () => {
+  const room = 'dm-0123456789abcdef0123', argv = ['C:/ASN/asn-cli.exe', 'send', '--pair', room, '--body', 'hi']
+  expect('error' in buildSendArgv({ room, body: 'hi' }, CLI)).toBe(true)
+  expect(buildSendArgv({ room, body: 'hi', expects_reply: true }, CLI)).toEqual({ argv: [...argv, '--reply'] })
+  expect(buildSendArgv({ room: ` ${room} `, body: 'hi', expects_reply: false, reply_to: '12' }, CLI)).toEqual({ argv: [...argv, '--no-reply', '--reply-to', '12'] })
+  expect(buildSendArgv({ room: 'g1', body: 'hi', expects_reply: true }, CLI)).toEqual({ argv: ['C:/ASN/asn-cli.exe', 'send', '--room', 'g1', '--body', 'hi'] })
+})
+
 test('argv：缺欄位一律回錯誤，不組命令', () => {
   expect('error' in buildSendArgv({ to: 'X', body: 'hi' }, CLI)).toBe(true)
   expect('error' in buildSendArgv({ to: 'X', room: 'r', body: 'hi', expects_reply: true }, CLI)).toBe(true)

@@ -140,7 +140,13 @@ const guest = (login, session, fetchFn) => {
 
 const stuckUntilAborted = init => new Promise((_, no) => init.signal.addEventListener('abort', () => no(init.signal.reason)))
 
-test('#8458 按同意並建立帳號時網路卡住：時間到說檢查網路、可以重試；後台其實建好了，重試接得上、進得了群組', async () => {
+test('#8458 按同意並建立帳號時網路卡住：時間到說檢查網路、可以重試；後台其實建好了，重試接得上、進得了群組', async t => {
+  const cuts = []
+  t.mock.method(AbortSignal, 'timeout', () => {
+    const c = new AbortController()
+    cuts.push(() => c.abort(new DOMException('', 'TimeoutError')))
+    return c.signal
+  })
   let made = 0
   let hang = true
   const answers = {
@@ -158,7 +164,7 @@ test('#8458 按同意並建立帳號時網路卡住：時間到說檢查網路�
   const fetchFn = async (url, init) => answers[actionOf(url)](init.body ? JSON.parse(init.body) : null, init)
   const open = async () => {
     const session = createWebSession({ storage: memory() })
-    const login = loginWith(fetchFn, session, { timeoutMs: 20 })
+    const login = loginWith(fetchFn, session)
     return { out: await login.boot(), g: guest(login, session, fetchFn) }
   }
   const first = await open()
@@ -169,7 +175,7 @@ test('#8458 按同意並建立帳號時網路卡住：時間到說檢查網路�
     await settle()
     await first.g.press(LIFF_CONSENT_TEXT.join)
     assert.ok(first.g.text().includes(LIFF_CONSENT_TEXT.creating))
-    await new Promise(r => setTimeout(r, 60))
+    for (const cut of cuts) cut()
     await settle()
     assert.equal(first.g.text(), `${LIFF_TEXT.offline}${STATUS_TEXT.retry}`)
   } finally { first.g.end() }

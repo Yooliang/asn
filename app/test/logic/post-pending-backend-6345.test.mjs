@@ -14,7 +14,7 @@ const CFG = path.join('/cfg', 'post-room.json')
 const SELF = 'n~a'
 const DEPLOYED_BOTH = 'ASN_BACKEND_DEPLOYED 1234abcd 資料庫、relay 函式\n'
 const MESSAGE = '後台已自動部署（主線 1234abcd：資料庫、relay 函式）'
-const whoami = { status: 0, stdout: '判定（行程鏈）：pid=5 name=a\n判定（環境變數備援）：無\n機器節點判定：n\n', stderr: '' }
+const whoami = { status: 0, stdout: '{"key":"n~a"}\n', stderr: '' }
 
 const deployRound = (e, stdout = DEPLOYED_BOTH) => {
   e.clock.t += BACKEND_EVERY_MS

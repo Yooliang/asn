@@ -15,6 +15,7 @@ import { effortLabel } from '../launch/model-choices.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
 import { t } from '../i18n/t.mjs'
+import { taskCountOf } from '../tasks/tasks.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
 const rawText = e => String(e?.message ?? e ?? '').trim() || '原因不明'
@@ -76,6 +77,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
       const got = row.result?.effort, levels = { asked: effortLabel(input.effort), now: effortLabel(got) }
       if (!got) v.text = input.model ? t('partner.op_effort_left') : t('partner.op_effort_too_old')
       else if (got !== input.effort) v.text = input.model ? t('partner.op_effort_moved', levels) : t('partner.op_effort_only_moved', levels)
+      else if (row.result.effort_saved === false) v.text = row.result.saved === false ? t('partner.op_neither_saved') : t('partner.op_effort_not_saved')
       else if (!input.model) v.text = t('partner.op_effort_done')
     }
     if (op === 'close' && v.done && !REPORTED.includes(row?.status)) {
@@ -301,19 +303,29 @@ export function opDialogText(op, name, device = '', engine = 'claude', { elsewhe
       points: ['會先關掉原本的 pi（終端機留著），再用同一段對話開一個由 ASN 管理的 pi', '外面開的 pi 沒有 ASN 的擴充，ASN 看不到它忙不忙。它如果正在回覆或跑工具，這一輪會直接中斷，請先確認它閒著', '只有原本啟動時給的型號與供應商會帶過來。其他啟動參數（外掛、技能、系統提示、思考程度、工具清單、金鑰、第一句話與檔案、信任資料夾的選擇）和原本終端機裡設的環境變數都不會帶過來，要的話接手後自己再設', 'ASN 會找出這個 pi 正在用的那一段對話；找不到或不只一段就不會接手，什麼都不關', '剛開還沒講過話的 pi 找不到對話，請先在 pi 裡講一句再試', '新的 pi 名字是「pi-資料夾名」，接手後可以再改名', '如果新的沒開起來，對話檔還在，結果會附上手動接回的指令'],
     }
     if (engine === 'adopt') return {
-      title: '接手', lead: `要讓 ASN 的 Grok 背景夥伴接手${where}「${name}」的對話嗎？`, ok: '接手', auto: false, ack: ADOPT_ACK,
-      points: ['ASN 會找出這個 grok 正在用的那一段對話，找不到或不只一段就不會接手，並告訴你原因', '另外開一位專屬的 Grok 背景夥伴載入同一段對話，之後寄給它的信會接在這段對話後面，回覆照一般夥伴寄回', '接手後請先關掉終端機那個 grok，兩邊同時用同一段對話可能互相覆蓋', 'ASN 不會替你關掉終端機裡的 grok'],
+      title: '接手', lead: `要讓 ASN 接手${where}「${name}」的對話嗎？會改到 ASN 終端接著同一段對話。`, ok: '接手', auto: false, ack: ADOPT_ACK,
+      points: ['ASN 會找出這個 grok 正在用的那一段對話，找不到或不只一段就不會接手，並告訴你原因', '會先關掉終端機那個 grok（終端機留著），確認結束後在 ASN 終端重開 grok，接回同一段對話', '它正在回覆、跑工具或等你回答時不會接手，原本的那個不會被動到。有時看不出它忙不忙，請先確認它閒著，不然這一輪會中斷', '型號會跟著對話回來。啟動時指定「每次都問」或「先規劃」會帶過去，在裡面切換過的權限模式不會；其他啟動參數不帶，會告訴你少了幾個', '接手後可以在 ASN 終端看畫面、送字，但它收不到別人寄的信', '背景跑的 grok 不能接手，原本的那個不會被動到', '如果沒接上，對話還在，結果會附上手動接回的指令'],
     }
     return engine === 'acp' ? {
       title, lead: t('partner.handover_bg_ask', { name }), ok: '開始換手', auto: false,
       points: [t('partner.handover_bg_write'), t('partner.handover_bg_new'), t('partner.handover_bg_fail'), ...(elsewhere ? [t('partner.handover_bg_old_pc')] : [])],
     } : {
       title, lead: `要讓「${name}」${where}視窗換班接手嗎？`, ok: '開始換手', auto: false,
-      points: ['通知它該換手了：手上有子代理就讓它做完收尾，再把交接寫到一個檔案，要寫到接手的人不用回頭問（最多等 3 小時，寫完才往下走，不用再按任何東西；等到上限還沒寫完就不換班，舊視窗不會被自動關掉）', '寫完才關掉它的視窗；真的卡住不想等，可以從選單按「關閉視窗」', '用同一個名字開一個新的，新夥伴會先讀交接檔和前任最後的對話紀錄，接著把工作做下去'],
+      points: ['通知它該換手了：手上有子代理就讓它做完收尾，再把交接寫到一個檔案，要寫到接手的人不用回頭問（最多等 3 小時，寫完才往下走，不用再按任何東西；等到上限還沒寫完就不換班，舊視窗不會被自動關掉）', '寫完才關掉它的視窗；真的卡住不想等，可以從選單按「關閉視窗」', '用同一個名字開一個新的，新夥伴會先讀交接檔和前任最後的對話紀錄，接著把工作做下去', ...(engine === 'pi' ? [t('partner.handover_pi_args')] : [])],
     }
     case 'resume': return { title, lead: `叫醒「${name}」${where}視窗，接回原本的對話。`, points: [], ok: '喚醒', auto: true }
     default: return { title, lead: '', points: [], ok: '確定', auto: op === 'info' }
   }
+}
+
+const LEAVES_IT_RUNNING = ['adopt', 'self_pull']
+export function endsTasks(op, engine) {
+  if (op === 'rename') return engine === 'acp'
+  return ['close', 'restart', 'handover', NEW_CHAT_OP].includes(op) && !LEAVES_IT_RUNNING.includes(engine)
+}
+export const tasksPoint = (op, engine, psm) => {
+  const n = endsTasks(op, engine) ? taskCountOf(psm) : 0
+  return n ? t('partner.tasks_end', { count: n }) : ''
 }
 
 const OP_STATUS_KIND = Object.freeze({ sent: 'busy', working: 'busy', done: 'ok', failed: 'fail' })
@@ -335,7 +347,12 @@ export const PartnerOpDialog = {
   setup(props, { emit }) {
     const { ref, reactive, computed, onMounted, onBeforeUnmount } = globalThis.Vue
     const name = props.friend.agent || props.friend.nick
-    const text = computed(() => opDialogText(props.op, name, props.friend.device, dialogEngine(props.friend), { elsewhere: !props.selfNode || props.friend.node !== props.selfNode }))
+    const text = computed(() => {
+      const engine = dialogEngine(props.friend)
+      const said = opDialogText(props.op, name, props.friend.device, engine, { elsewhere: !props.selfNode || props.friend.node !== props.selfNode })
+      const running = tasksPoint(props.op, engine, props.friend.psm)
+      return running ? { ...said, points: [running, ...said.points] } : said
+    })
     const form = reactive({ newName: name, note: '', ack: false })
     const st = reactive({ phase: 'form', error: '', busy: false, view: null })
     let closed = false

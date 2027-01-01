@@ -69,9 +69,10 @@ dependencies = [
 
 [[package]]
 name = "asn"
-version = "0.5.4"
+version = "0.5.7"
 dependencies = [
  "base64 0.22.1",
+ "brotli-decompressor",
  "flate2",
  "futures-util",
  "getrandom 0.3.4",

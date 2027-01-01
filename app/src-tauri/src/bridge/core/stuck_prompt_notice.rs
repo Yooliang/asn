@@ -55,8 +55,8 @@ impl Core {
                 failed |= !item.owner_done;
             }
             if !item.partner_done {
-                item.partner_done = self.stuck_notice_partner(&item.p).await;
-                failed |= !item.partner_done;
+                self.stuck_notice_partner(&item.p);
+                item.partner_done = true;
             }
         }
         todo.retain(|i| {
@@ -115,18 +115,9 @@ impl Core {
         }
     }
 
-    async fn stuck_notice_partner(&self, p: &StuckPrompt) -> bool {
+    fn stuck_notice_partner(&self, p: &StuckPrompt) {
         let text = if p.switch_model { PARTNER_SWITCH_TEXT } else { PARTNER_TEXT };
-        let body = json!({ "to_node": self.cfg.node, "to_agent": p.name, "body": text, "from_agent": self.cfg.mailbox_name, "expects_reply": false });
-        match self.relay.api("send", Some(body)).await {
-            Ok(_) => {
-                self.log.line(&format!("stuck-prompt partner window={} sent", p.name));
-                true
-            }
-            Err(e) => {
-                self.log.line(&format!("stuck-prompt partner failed window={}: {e}", p.name));
-                false
-            }
-        }
+        self.local_mail.put(&self.cfg.node, &self.cfg.mailbox_name, &p.name, text, self.now);
+        self.log.line(&format!("stuck-prompt partner window={} queued", p.name));
     }
 }
