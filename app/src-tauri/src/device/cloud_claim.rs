@@ -47,7 +47,7 @@ pub fn rejoin(id: &str) -> String {
 
 fn read(dir: &Path, url: &str) -> Option<(Kept, u64)> {
     let kept: Kept = crate::json_state::load_or_default(&file(dir), "not valid JSON", "unreadable").unwrap_or_else(|e| {
-        elog!("[ASN] {FILE}: {e}");
+        elog!("[ASN] pending cloud login: {e}");
         Kept::default()
     });
     let left = (kept.expires_at.saturating_sub(now_ms()) / 1000).min(CODE_TTL_SECS);
