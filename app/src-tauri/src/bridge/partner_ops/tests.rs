@@ -3,7 +3,7 @@
 use super::*;
 use crate::launch::profiles::LaunchMode;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf}; mod handover_side_1917; mod logout_9045;
+use std::path::{Path, PathBuf}; mod handover_side_1917; mod logout_9045; mod grok_adopt_close_6512; use grok_adopt_close_6512::{adopt_run, grok_rig, GROK_SID};
 use std::io::{Read, Write};
 use std::sync::atomic::AtomicUsize; mod codex_manage_1917; mod codex_handover_1917; mod codex_takeover_4976; mod codex_compact_1917; mod codex_slash_1917;
 
@@ -2292,10 +2292,11 @@ fn 過期_指令_外掛還活著就送_沒動靜短逾時回沒有回應() {
 struct FakeAcp {
     names: Vec<String>,
     calls: Mutex<Vec<String>>,
-    fail_with: Mutex<Option<String>>,
+    fail_with: Mutex<Option<String>>, plan_fail_with: Mutex<Option<String>>, on_plan: Mutex<Option<Box<dyn Fn() + Send>>>,
+    os: Mutex<Option<Arc<FakeOs>>>,
+    terminated_at_adopt: Mutex<Vec<u32>>,
 }
 
-/// 假工作者清單裡叫 `shown` 的那一位的固定編號鍵（rig 接的目錄也照這個給）
 fn worker_id_of(shown: &str) -> String {
     format!("wid-{shown}")
 }
@@ -2361,7 +2362,11 @@ impl AcpAdmin for FakeAcp {
         self.calls.lock().unwrap().push(format!("new_chat {} [{note}]", self.shown(key)));
         Ok(json!({ "kind": "acp", "pid": 4321 }))
     }
+    fn adopt_plan(&self, _session_id: &str, _cwd: &str) -> Result<Option<Value>, String> { if let Some(f) = self.on_plan.lock().unwrap().as_ref() { f(); } match self.plan_fail_with.lock().unwrap().clone() { Some(e) => Err(e), None => Ok(None) } }
     fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
+        if let Some(os) = self.os.lock().unwrap().as_ref() {
+            *self.terminated_at_adopt.lock().unwrap() = os.terminated.lock().unwrap().clone();
+        }
         self.calls.lock().unwrap().push(format!("adopt {session_id} {cwd}"));
         match self.fail_with.lock().unwrap().clone() {
             Some(e) => Err(e),
@@ -2370,101 +2375,10 @@ impl AcpAdmin for FakeAcp {
     }
 }
 
-const GROK_SID: &str = "01a16c6d-6842-71c0-a78d-911586798d88";
-
-/// 假的 ~/.grok：使用中對話登記（pid 7001 對 GROK_SID）與 sessions 底下的對話資料夾；假程序表加上 grok.exe(7001)
-fn grok_rig(r: &Rig, active: Value, with_dir: bool) {
-    let home = r.tmp.path().join("grokhome");
-    std::fs::create_dir_all(home.join("sessions").join("D%3A%5C專案")).unwrap();
-    if with_dir {
-        std::fs::create_dir_all(home.join("sessions").join("D%3A%5C專案").join(GROK_SID)).unwrap();
-    }
-    std::fs::write(home.join("active_sessions.json"), active.to_string()).unwrap();
-    r.ops.set_grok_home(home);
-    r.os().table.lock().unwrap().push(p(7001, 100, "grok.exe"));
-    r.os().alive.lock().unwrap().insert(7001);
-}
-fn grok_active(r: &Rig) -> Value {
-    json!([{ "session_id": GROK_SID, "pid": 7001, "cwd": r.work.to_str().unwrap(), "opened_at": "2026-10-24T05:41:12.4Z" }])
-}
-fn adopt_run(r: &Rig, name: &str) -> OpResult {
-    r.run("handover", json!({ "name": name }))
-}
-
 fn with_acp(r: &Rig, names: &[&str]) -> Arc<FakeAcp> {
-    let a = Arc::new(FakeAcp { names: names.iter().map(|s| s.to_string()).collect(), calls: Mutex::new(vec![]), fail_with: Mutex::new(None) });
+    let a = Arc::new(FakeAcp { names: names.iter().map(|s| s.to_string()).collect(), calls: Mutex::new(vec![]), fail_with: Mutex::new(None), plan_fail_with: Mutex::new(None), on_plan: Mutex::new(None), os: Mutex::new(Some(r.env.os.clone())), terminated_at_adopt: Mutex::new(vec![]) });
     r.ops.set_acp(a.clone());
     a
-}
-
-#[test]
-fn 接手_用_pid_查到唯一的對話_交給工作者入口_絕不碰那個_grok_程序() {
-    let r = rig(Opt::default());
-    grok_rig(&r, grok_active(&r), true);
-    let a = with_acp(&r, &["Grok"]);
-    let res = adopt_run(&r, "grok #7001（前景）");
-    assert_eq!(res.status, "ok", "{}", res.detail);
-    assert_eq!(*a.calls.lock().unwrap(), vec![format!("adopt {GROK_SID} {}", r.work.to_str().unwrap())]);
-    assert!(res.detail.contains("專屬工作者「grok-接手-專案」") && res.detail.contains("先關掉終端機那個 grok") && res.detail.contains("互相覆蓋"), "{}", res.detail);
-    assert_eq!(res.result.unwrap(), json!({ "kind": "adopt", "name": "grok-接手-專案", "already": false }));
-    assert!(r.terminated().is_empty() && r.os().closed.lock().unwrap().is_empty() && r.launched().is_empty(), "不結束、不關閉、不開任何視窗");
-    assert!(!res.detail.contains(GROK_SID), "結果不顯示對話編號");
-}
-
-#[test]
-fn 接手_做不到就不接手_回中文原因_工作者入口完全沒被呼叫() {
-    let none = |r: &Rig, a: &Arc<FakeAcp>, name: &str, want: &str| {
-        let res = adopt_run(r, name);
-        assert_eq!(res.status, "failed", "{name}");
-        assert!(res.detail.contains(want), "{name}：{}", res.detail);
-        assert!(a.calls.lock().unwrap().is_empty() && r.terminated().is_empty(), "{name}");
-    };
-    // 沒有登記這個 pid
-    let r = rig(Opt::default());
-    grok_rig(&r, json!([{ "session_id": GROK_SID, "pid": 1, "cwd": "D:\\x", "opened_at": "" }]), true);
-    let a = with_acp(&r, &["Grok"]);
-    none(&r, &a, "grok #7001（前景）", "找不到這個 grok 正在用的對話");
-    // 同一個 pid 對到兩段不同對話
-    let r = rig(Opt::default());
-    grok_rig(&r, json!([{ "session_id": GROK_SID, "pid": 7001, "cwd": "D:\\x", "opened_at": "" }, { "session_id": "01a16c71-c809-7650-898d-fde24188667f", "pid": 7001, "cwd": "D:\\x", "opened_at": "" }]), true);
-    let a = with_acp(&r, &["Grok"]);
-    none(&r, &a, "grok #7001（前景）", "同時對得上 2 段");
-    let r = rig(Opt::default());
-    grok_rig(&r, grok_active(&r), false);
-    let a = with_acp(&r, &["Grok"]);
-    none(&r, &a, "grok #7001（前景）", "找不到這段對話的紀錄資料夾");
-    let r = rig(Opt::default());
-    grok_rig(&r, grok_active(&r), true);
-    let a = with_acp(&r, &["Grok"]);
-    none(&r, &a, "grok #231（前景）", "已經不在執行");
-    let r = rig(Opt::default());
-    grok_rig(&r, grok_active(&r), true);
-    *r.ops.grok_home.lock().unwrap() = None;
-    let a = with_acp(&r, &["Grok"]);
-    none(&r, &a, "grok #7001（前景）", "找不到 grok 的資料夾位置");
-    let r = rig(Opt::default());
-    grok_rig(&r, grok_active(&r), true);
-    assert!(adopt_run(&r, "grok #7001（前景）").detail.contains("沒有載入內建通道功能"));
-    let r = rig(Opt { allow_first: 0, ..Opt::default() });
-    grok_rig(&r, grok_active(&r), true);
-    let a = with_acp(&r, &["Grok"]);
-    none(&r, &a, "grok #7001（前景）", CONSENT_OFF);
-}
-
-#[test]
-fn 接手_工作者載入失敗的原因原樣回報_一般名字的換班接手不受影響() {
-    let r = rig(Opt::default());
-    grok_rig(&r, grok_active(&r), true);
-    let a = with_acp(&r, &["Grok"]);
-    *a.fail_with.lock().unwrap() = Some("專屬工作者沒能載入那段對話，已撤掉：載入那段對話失敗：session not found".into());
-    let res = adopt_run(&r, "grok #7001（前景）");
-    assert_eq!(res.status, "failed");
-    assert!(res.detail.contains("沒能載入那段對話"));
-    // 名字不是 grok 程序條目：維持原本（找不到視窗）
-    let res = adopt_run(&r, "pi #7001（前景）");
-    assert_eq!(res.status, "failed");
-    assert!(!res.detail.contains("grok"), "{}", res.detail);
-    assert_eq!(a.calls.lock().unwrap().len(), 1);
 }
 
 fn acp_run(r: &Rig, op: &str, extra: Value) -> OpResult {
