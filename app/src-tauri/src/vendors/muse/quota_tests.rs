@@ -1,5 +1,7 @@
 use super::*;
 use crate::inbox_mode::{host_state::HostState, inbox_dir, report};
+#[cfg(unix)]
+use crate::nowin::NoWindow;
 use std::sync::Mutex;
 
 const READ_MS: i64 = 10 * MINUTE_MS;
@@ -8,7 +10,7 @@ const SAID: &str = "You have a free plan and does not have a subscription.\nUsag
 #[cfg(unix)]
 fn fake_program(dir: &Path, body: &str) -> PathBuf {
     let path = dir.join(format!("fake-{}.sh", std::fs::read_dir(dir).unwrap().count()));
-    let wrote = std::process::Command::new("sh").args(["-c", "printf '#!/bin/sh\\n%s\\n' \"$1\" > \"$0\" && chmod 755 \"$0\""]).arg(&path).arg(body).status().unwrap();
+    let wrote = std::process::Command::new("sh").no_window().args(["-c", "printf '#!/bin/sh\\n%s\\n' \"$1\" > \"$0\" && chmod 755 \"$0\""]).arg(&path).arg(body).status().unwrap();
     assert!(wrote.success());
     path
 }
