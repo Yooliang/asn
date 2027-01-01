@@ -46,7 +46,7 @@ mod send_text_tests;
 mod site_tests;
 mod quota_chain_tests;
 mod quota_tests;
-mod who_tests;
+mod who_tests; mod whoami_json_2372_tests;
 mod unattended_tests;
 mod unsure_tests;
 mod unit_tests;

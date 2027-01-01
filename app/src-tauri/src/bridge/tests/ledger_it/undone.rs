@@ -1,7 +1,7 @@
 use super::super::owner_submit_it::MIN;
 use super::*;
 
-fn told(h: &H) -> Vec<Value> {
+pub(super) fn told(h: &H) -> Vec<Value> {
     h.fr.calls("mail_undone_notice")
 }
 

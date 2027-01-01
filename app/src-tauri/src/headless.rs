@@ -285,7 +285,7 @@ fn run(o: RunOpts) -> i32 {
     say(&format!("asn-bridge {} 啟動：節點 {}，資料夾 {}（引擎專用={}）", env!("CARGO_PKG_VERSION"), id.node, home.primary.display(), o.engine_only));
     say("asn-bridge：無視窗模式，主控台切換、UI 自動化、系統匣皆關閉");
 
-    crate::launch::term::set_login_node(&id.node);
+    crate::launch::term::set_login_node(&id.node, crate::people::same_person(&id.relay_home, &id.node));
     #[cfg(headless_term)]
     if wants_terminal(&o) {
         connect_terminal(&work_dir);
@@ -315,7 +315,7 @@ fn run(o: RunOpts) -> i32 {
             let (relay, log) = (relay.clone(), acct_log.clone());
             crate::rt::spawn(async move { crate::catch_up::run_headless(relay, |l| log.line(l), crate::poll_pace::RESUME_EVERY).await })
         });
-        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone()));
+        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone(), crate::headless_acct::Setup::Windows));
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
         let restart = agent.restart.clone();
         init_perm_switch(perm_wake.is_some(), &work_dir);
@@ -515,12 +515,11 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
                 None
             }
         };
-        // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新請求自己更新（#2863），安裝請求回報「不能」
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), Arc::new(|| false));
         let restart = agent.restart.clone();
         let presence = spawn_presence(&relay, agent, &work_dir);
         let main = crate::rt::spawn(crate::inbox_mode::run_loop(relay.clone(), store, cfg, log.clone(), wake, shutdown.clone()));
-        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone(), work_dir.clone()));
+        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone(), work_dir.clone(), crate::headless_acct::Setup::ListenOnly));
         let key = crate::key_bind::spawn_publish(&relay, &work_dir);
         let code = wait_for_stop_or_update(&restart).await;
         say("asn-bridge：收到停止訊號，收尾中");

@@ -83,12 +83,14 @@ pub(super) fn absent_or(env: &Env, other: Fail) -> Fail {
 }
 
 fn find(env: &Env) -> Result<Option<String>, String> {
-    let mark = env.owner.mark.as_deref().map(str::trim).filter(|m| crate::identity::valid_id(m)).map(str::to_string);
+    let mark = env.owner.mark.as_deref().map(str::trim).filter(|m| crate::identity::valid_id(m)).map(|m| newest(env, m));
     let mut noted = noted(env);
     if noted.iter().any(|n| n.live) {
         noted.retain(|n| n.live);
     }
-    let nodes: Vec<String> = noted.into_iter().map(|n| n.node).collect();
+    let mut nodes: Vec<String> = noted.into_iter().map(|n| newest(env, &n.node)).collect();
+    nodes.sort();
+    nodes.dedup();
     match (mark, nodes.as_slice()) {
         (mark, []) => {
             if let Some(mark) = mark {
@@ -103,6 +105,10 @@ fn find(env: &Env) -> Result<Option<String>, String> {
             Err(mismatch_text())
         }
     }
+}
+
+fn newest(env: &Env, node: &str) -> String {
+    crate::people::newest(&env.relay_home, node)
 }
 
 fn noted(env: &Env) -> Vec<Noted> {
