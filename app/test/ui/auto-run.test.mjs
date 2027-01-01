@@ -17,8 +17,8 @@ const piOnly = id => ({ ...PI_ONLY_VENDORS.find(v => v.id === id), viaPiOnly: tr
 const PI_MODELS = [{ provider: 'anthropic', model: 'claude-sonnet-5' }, { provider: 'deepseek', model: 'deepseek-v4' }, { provider: 'minimax', model: 'MiniMax-M3' }]
 const prof = ids => ids.map(id => ({ id }))
 
-test('autoRunFor 對照表：Claude、Codex 用終端；Gemini、Grok 用背景通道；只能經 pi 的廠牌（DeepSeek、MiniMax）用 pi', () => {
-  assert.deepEqual(AUTO_RUN, { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp' })
+test('autoRunFor 對照表：Claude、Codex 用終端；Gemini、Grok、MiniMax 自己的程式用背景通道；經 pi 的 DeepSeek、MiniMax 用 pi', () => {
+  assert.deepEqual(AUTO_RUN, { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp', minimax: 'acp' })
   const table = [['claude', 'term', 'claude'], ['codex', 'term', 'codex'], ['gemini', 'acp', 'gemini'], ['grok', 'acp', 'grok']]
   for (const local of [true, false]) {
     for (const piInstalled of [true, false]) {
