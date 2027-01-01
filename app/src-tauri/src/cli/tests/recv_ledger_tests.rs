@@ -236,7 +236,7 @@ fn hosted(f: &Fx, state: &str) {
 fn says_reply_yourself(row: &serde_json::Value, n: u64) -> bool {
     let tips = row["tips"].as_str().unwrap();
     let own = tips.contains("沒有人替你把回答寄回去") && !tips.contains("原樣寄回");
-    let asked = row["reply_cmd"].as_str().is_some_and(|c| c.contains(" send --to ") && c.contains(&format!("--reply-to {} --no-reply", letter_id(n))));
+    let asked = row["reply_cmd"].as_str().is_some_and(|c| c.contains(" send --room dm-") && c.contains(&format!("--reply-to {} --no-reply", letter_id(n))));
     assert_eq!(own, asked, "{row}");
     assert!(own || tips.contains("原樣寄回") && row["reply_cmd"].is_null(), "{row}");
     own
