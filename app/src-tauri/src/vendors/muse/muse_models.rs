@@ -1,4 +1,4 @@
-use crate::agent_tools::models::parse::{push_unique, strip_bom};
+use crate::agent_tools::models::{push_unique, strip_bom};
 use crate::agent_tools::models::ModelEntry;
 
 fn muse_model_id(word: &str) -> bool {
