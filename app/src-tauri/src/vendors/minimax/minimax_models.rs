@@ -1,0 +1,48 @@
+use crate::agent_setup::proc::Spawner;
+use crate::agent_tools::acp_login::{ask, clean_spawner, mcode_login_told, odd_answer, signed_out, NoAnswer};
+use crate::agent_tools::models::{Code, ModelEntry, Vendor, VendorModels};
+use serde_json::{json, Value};
+use std::path::Path;
+use std::time::Duration;
+
+const THINKING: &str = "/_meta/minimax-code~1model/thinking/effortOptions";
+
+fn no_login() -> VendorModels {
+    VendorModels::unavailable(Vendor::Minimax, Code::NotLoggedIn, "mcode said it is not signed in")
+}
+
+pub fn models_from(answer: &Value) -> VendorModels {
+    if signed_out(answer) {
+        return no_login();
+    }
+    let rows = answer.get("result").map(crate::bridge::engines::acp::offered_models).unwrap_or_default();
+    if rows.is_empty() {
+        return VendorModels::error(Vendor::Minimax, Code::ParseFailed, odd_answer(answer));
+    }
+    let efforts = rows.iter().filter_map(|(id, row)| Some((id.clone(), crate::bridge::engines::acp_effort::levels_of(row.pointer(THINKING)?)))).filter(|(_, l)| !l.is_empty()).collect();
+    let models = rows.into_iter().map(|(id, _)| ModelEntry { name: id.clone(), id }).collect();
+    VendorModels { efforts, ..VendorModels::listed(Vendor::Minimax, models) }
+}
+
+fn asked(spawner: &dyn Spawner, exe: &Path, args: &[&str], cwd: &Path, timeout: Duration) -> VendorModels {
+    let open = ("session/new", json!({ "cwd": cwd.display().to_string(), "mcpServers": [] }));
+    match ask(spawner, exe, args, open, timeout) {
+        Ok(answer) => models_from(&answer),
+        Err(NoAnswer::Timeout) => VendorModels::error(Vendor::Minimax, Code::Timeout, NoAnswer::Timeout.why()),
+        Err(e) => VendorModels::error(Vendor::Minimax, Code::SpawnFailed, e.why()),
+    }
+}
+
+pub fn read(timeout: Duration, asked_by_user: bool) -> VendorModels {
+    let Some(exe) = crate::agent_tools::resolve_binary("mcode") else {
+        return VendorModels::unavailable(Vendor::Minimax, Code::NotInstalled, "no mcode on this computer");
+    };
+    if !asked_by_user && mcode_login_told() == "out" {
+        return no_login();
+    }
+    asked(&clean_spawner(), &exe, &["acp"], &std::env::temp_dir(), timeout)
+}
+
+#[cfg(test)]
+#[path = "minimax_models_tests.rs"]
+mod tests;

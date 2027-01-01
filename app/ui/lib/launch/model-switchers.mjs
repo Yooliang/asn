@@ -1,6 +1,7 @@
 import { createCodexSwitcher } from './model-codex.mjs'
 import { createGeminiSwitcher } from './model-gemini.mjs'
 import { createGrokSwitcher, createWorkerSwitcher } from './model-grok.mjs'
+import { createMinimaxSwitcher } from './model-minimax.mjs'
 import { createMuseSwitcher } from './model-muse.mjs'
 import { createPiSwitcher } from './model-pi.mjs'
 import { createRemoteModelSwitcher } from './model-remote.mjs'
@@ -14,6 +15,7 @@ const MAKERS = {
   gemini: ({ api, selfNode }) => createGeminiSwitcher({ api, selfNode }),
   grok: ({ api, selfNode }) => createGrokSwitcher({ api, selfNode }),
   codex: ({ api, selfNode }) => createCodexSwitcher({ api, selfNode }),
+  minimax: ({ api, selfNode }) => createMinimaxSwitcher({ api, selfNode }),
   muse: ({ api, selfNode }) => createMuseSwitcher({ api, selfNode }),
   worker: createWorkerSwitcher,
   pi: ({ api, selfNode }) => createPiSwitcher({ api, selfNode }),

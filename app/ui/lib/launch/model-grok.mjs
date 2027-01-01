@@ -25,32 +25,36 @@ function whyNoEffort(info) {
 export function grokChoices(list, current, info = null) {
   const code = String(info?.model || current || '').trim()
   const c = workerChoices(list, code, t('model.grok_effect'))
-  const models = c.models.map(m => ({ ...m, efforts: levelsOf(m.id === code ? info?.efforts : info?.model_efforts?.[m.id]) }))
+  const tunable = Array.isArray(info?.efforts) && info.process_running !== false
+  const others = m => info?.model_efforts?.[m.id] ?? (tunable ? list.find(l => l.id === m.id).efforts : [])
+  const models = c.models.map(m => ({ ...m, efforts: levelsOf(m.id === code ? info?.efforts : others(m)) }))
   const effort = models.find(m => m.id === code)?.efforts.some(e => e.id === info?.effort) ? info.effort : ''
   return { ...c, models, now: { ...c.now, effort }, modelNote: whyNoEffort(info) }
 }
 
 export const createWorkerSwitcher = () => createTypedSwitcher({ choicesOf: workerChoices, typeIn: typeIn(t('model.worker_type_in')) })
 
-function infoWithin(ms, ask) {
+function infoWithin(ms, vendor, ask) {
   return new Promise(done => {
     let late = false
-    const timer = setTimeout(() => { late = true; console.info('[ASN] grok settings not answered in time'); done(null) }, ms)
-    void ask(() => late).then(v => (v?.phase === 'done' ? v.result : null), e => { console.info('[ASN] grok settings unreadable', e?.message ?? e); return null })
+    const timer = setTimeout(() => { late = true; console.info('[ASN] settings not answered in time', vendor); done(null) }, ms)
+    void ask(() => late).then(v => (v?.phase === 'done' ? v.result : null), e => { console.info('[ASN] settings unreadable', vendor, e?.message ?? e); return null })
       .then(v => { clearTimeout(timer); done(v) })
   })
 }
 
-export function createGrokSwitcher({ api, selfNode, run = runPartnerOp, infoWaitMs = INFO_WAIT_MS }) {
-  const lists = createListSwitcher({ api, selfNode, vendor: 'grok', choicesOf: grokChoices, typeIn: typeIn(t('model.grok_type_in')) })
+export const createGrokSwitcher = o => createThinkingSwitcher({ ...o, vendor: 'grok', typed: typeIn(t('model.grok_type_in')) })
+
+export function createThinkingSwitcher({ api, selfNode, vendor, typed: byHand, run = runPartnerOp, infoWaitMs = INFO_WAIT_MS }) {
+  const lists = createListSwitcher({ api, selfNode, vendor, choicesOf: (list, current) => ({ ...grokChoices(list, current), list }), typeIn: byHand })
   return {
     async query(friend, o = {}) {
       const [st, info] = await Promise.all([
         lists.query(friend, o),
-        infoWithin(infoWaitMs, late => run(api, friend, 'info', {}, { cancelled: () => late() || o.signal?.aborted === true })),
+        infoWithin(infoWaitMs, vendor, late => run(api, friend, 'info', {}, { cancelled: () => late() || o.signal?.aborted === true })),
       ])
       if (!st?.choices) return st
-      const { typed } = st.choices, choices = grokChoices(st.choices.models, friend.model, info)
+      const { typed, list } = st.choices, choices = grokChoices(list, friend.model, info)
       return { ...st, reason: st.reason || (info ? '' : t('model.grok_unread')), choices: { ...choices, ...(typed ? { typed } : {}) } }
     },
     request: ({ model = '', effort = '' }) => ({ op: 'model', input: { model, ...(effort ? { effort } : {}) } }),

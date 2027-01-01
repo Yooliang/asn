@@ -11,7 +11,7 @@ mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod cod
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
-mod effort_6998_it;
+mod effort_6998_it; mod mcode_model_9227_it;
 fn fake(name: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name).display().to_string()
 }

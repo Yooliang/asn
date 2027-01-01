@@ -188,6 +188,7 @@ impl VendorModels {
             Vendor::Pi => parse_pi(text),
             Vendor::Gemini => parse_agy(text),
             Vendor::Muse => crate::muse_models::parse_muse(text),
+            Vendor::Minimax => return serde_json::from_str(text).map_or_else(|e| Self::error(v, Code::ParseFailed, e.to_string()), |a| crate::minimax_models::models_from(&a)),
             Vendor::Codex => match parse_codex(text) {
                 Ok(l) => l,
                 Err(e) => return Self::error(v, Code::ParseFailed, e),
@@ -216,6 +217,9 @@ impl VendorModels {
         Self::error(v, Code::ParseFailed, format!("{} 有輸出（{} 字）但一筆型號都解析不出來", v.binary(), text.chars().count()))
     }
     /// 解析完的結果：空的算 Unavailable（多半是還沒登入）。**只給「真的沒輸出」用**，有輸出的走 `from_text`
+    pub(crate) fn listed(v: Vendor, list: Vec<ModelEntry>) -> Self {
+        Self::from_list(v, list)
+    }
     fn from_list(v: Vendor, list: Vec<ModelEntry>) -> Self {
         if list.is_empty() {
             Self::unavailable(v, Code::NotLoggedIn, "CLI 沒有列出任何型號（可能還沒登入）")
@@ -231,12 +235,13 @@ pub enum Vendor {
     Codex,
     Gemini,
     Grok,
+    Minimax,
     Muse,
     Pi,
 }
 
 impl Vendor {
-    pub const ALL: [Vendor; 6] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Muse, Vendor::Pi];
+    pub const ALL: [Vendor; 7] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Minimax, Vendor::Muse, Vendor::Pi];
     fn offered(muse_code: bool) -> Vec<Vendor> {
         Self::ALL.into_iter().filter(|v| muse_code || *v != Vendor::Muse).collect()
     }
@@ -249,6 +254,7 @@ impl Vendor {
             Vendor::Codex => "codex",
             Vendor::Gemini => "gemini",
             Vendor::Grok => "grok",
+            Vendor::Minimax => "minimax",
             Vendor::Muse => "muse",
             Vendor::Pi => "pi",
         }
@@ -259,6 +265,7 @@ impl Vendor {
             Vendor::Codex => "codex",
             Vendor::Gemini => "agy",
             Vendor::Grok => "grok",
+            Vendor::Minimax => "mcode",
             Vendor::Muse => "muse",
             Vendor::Pi => "pi",
         }
@@ -305,6 +312,7 @@ fn ttl_for(slot: &Slot) -> Duration {
     match (slot.value.status, slot.value.code) {
         (Status::Ok, _) if !slot.value.stale => OK_TTL,
         (Status::Unavailable, Some(Code::NotInstalled)) => NOT_INSTALLED_TTL,
+        (_, Some(code)) if slot.value.vendor == Vendor::Minimax.id() && code != Code::NotLoggedIn => NOT_INSTALLED_TTL,
         _ => FAIL_TTL,
     }
 }
@@ -496,13 +504,17 @@ async fn probe_grok_real() -> VendorModels {
     .await
 }
 
-pub async fn probe_uncached(v: Vendor) -> VendorModels {
+pub async fn probe_uncached(v: Vendor, asked_by_user: bool) -> VendorModels {
     let (ask, env) = match v {
         Vendor::Claude => return claude_unsupported(),
         Vendor::Pi => (ModelList { args: &["--list-models"], with_stderr: true }, pi_env()),
         Vendor::Gemini => (Agy.model_list(), agy_env_from(&os_vars())),
         Vendor::Muse => (ModelList { args: &["exec", "--list-models"], with_stderr: false }, agy_env_from(&os_vars())),
         Vendor::Grok => return probe_grok_real().await,
+        Vendor::Minimax => {
+            let asked = tokio::task::spawn_blocking(move || crate::minimax_models::read(PROBE_TIMEOUT, asked_by_user)).await;
+            return asked.unwrap_or_else(|e| VendorModels::error(v, Code::SpawnFailed, e.to_string()));
+        }
         Vendor::Codex => (Codex.model_list(), codex_env_from(&os_vars())),
     };
     let Some(spec) = spawn_for(v, ask.args, env, ask.with_stderr) else {
@@ -520,7 +532,7 @@ pub async fn probe_uncached(v: Vendor) -> VendorModels {
 /// `force` 撞上別人正在查時：等對方做完後**再搶一次旗標、自己真的重讀一次**（最多一次），
 /// 這樣 force 回的一定是「按下重新讀取之後才讀到的」，不會是按之前就開始的那次查詢的結果；非 force 照舊只等不重讀
 pub async fn probe(v: Vendor, force: bool) -> VendorModels {
-    probe_in(global(), v, force, || probe_uncached(v)).await
+    probe_in(global(), v, force, || probe_uncached(v, force)).await
 }
 
 async fn probe_in<F, Fut>(c: &'static ProbeCache, v: Vendor, force: bool, fetch: F) -> VendorModels
@@ -557,7 +569,7 @@ pub fn snapshot(v: Vendor) -> VendorModels {
     let (value, claim) = global().begin(v, Instant::now());
     if let Some(claim) = claim {
         crate::rt::spawn(async move {
-            let r = probe_uncached(v).await;
+            let r = probe_uncached(v, false).await;
             claim.finish(r);
         });
     }
@@ -669,6 +681,7 @@ pub(crate) fn seed_samples_for_test(agy_text: &str) {
     c.put(Vendor::Claude, claude_unsupported(), now);
     c.put(Vendor::Codex, VendorModels::unavailable(Vendor::Codex, Code::NotInstalled, "沒裝"), now);
     c.put(Vendor::Grok, VendorModels::unavailable(Vendor::Grok, Code::NotInstalled, "沒裝"), now);
+    c.put(Vendor::Minimax, VendorModels::unavailable(Vendor::Minimax, Code::NotInstalled, ""), now);
     c.put(Vendor::Pi,VendorModels::unavailable(Vendor::Pi, Code::NotInstalled, "沒裝"), now);
 }
 

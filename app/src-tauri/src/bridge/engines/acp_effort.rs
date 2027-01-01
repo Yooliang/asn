@@ -10,7 +10,7 @@ pub const EFFORTS_FILE: &str = "acp-effort-choices.json";
 const THOUGHT_LEVEL: &str = "thought_level";
 const EFFORT_ID: &str = "reasoning_effort";
 const MODELS_TOLD: usize = 20;
-const LOW_TO_HIGH: [&str; 8] = ["off", "none", "minimal", "low", "medium", "high", "xhigh", "max"];
+const LOW_TO_HIGH: [&str; 9] = ["default", "off", "none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Effort {
@@ -47,9 +47,9 @@ fn str_of<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
     v.get(k).and_then(Value::as_str)
 }
 
-fn levels_of(rows: &Value) -> Vec<String> {
+pub(crate) fn levels_of(rows: &Value) -> Vec<String> {
     let flat = rows.as_array().into_iter().flatten().flat_map(|o| o.get("options").and_then(Value::as_array).cloned().unwrap_or_else(|| vec![o.clone()]));
-    let mut levels: Vec<String> = flat.filter_map(|o| str_of(&o, "value").filter(|v| valid_level(v)).map(String::from)).collect();
+    let mut levels: Vec<String> = flat.filter_map(|o| o.as_str().or_else(|| str_of(&o, "value")).filter(|v| valid_level(v)).map(String::from)).collect();
     levels.sort_by_key(|v| LOW_TO_HIGH.iter().position(|k| k == v).unwrap_or(LOW_TO_HIGH.len()));
     levels.dedup();
     levels

@@ -190,7 +190,7 @@ mod codex_accounts; #[path = "vendors/codex/codex_library.rs"] #[cfg(desktop)] m
 mod codex_quota;
 #[path = "vendors/gemini/gemini_quota.rs"] #[cfg(desktop)]
 mod gemini_quota;
-#[path = "vendors/muse/muse_models.rs"] #[cfg(desktop)] mod muse_models;
+#[path = "vendors/muse/muse_models.rs"] #[cfg(desktop)] mod muse_models; #[path = "vendors/minimax/minimax_models.rs"] #[cfg(desktop)] mod minimax_models;
 #[path = "vendors/muse/quota.rs"] #[cfg(desktop)] mod muse_quota;
 #[path = "vendors/deepseek/deepseek_balance.rs"] #[cfg(all(desktop, any(feature = "gui", test)))]
 mod deepseek_balance;
