@@ -258,6 +258,22 @@ fn _9500_收件匣模式的電腦_recv_和_ledger_的提示叫他自己回信_�
     }
 }
 
+#[test]
+fn _9500_ledger_讀群組_回信指令寄回那個群組_不當成一對一() {
+    let f = fx("http://127.0.0.1:9", Some("T-視窗甲"));
+    hosted(&f, "0 ok 0 once pid=1");
+    let w = Ledger::at(&f.env.person_home("ledger")).writer().unwrap();
+    let book = json!({ "room": "g1" });
+    let ok = |v: serde_json::Value| assert_eq!(v["ok"], true, "{v}");
+    ok(ledger_sync(&w, &book, &json!({ "kind": "group", "members": [{ "id": ME, "visible_from_seq": 0 }] }), 1));
+    let said = json!({ "seq": 1, "at": "2026-12-24T00:00:00Z", "from": "n:W/W-政策", "from_name": "政策", "trust": "member", "body": "群組第1則", "for_me": true });
+    ok(ledger_accept(&w, &book, &json!({ "views": { ME: [said] }, "since": 0, "seen_from": 0, "last_seq": 1, "full": false })));
+    let (c, out, err) = go(&f.env, &["ledger", "read", "--room", "g1", "--from", "1", "--to", "1"], "");
+    assert_eq!(c, 0, "{err}");
+    let row: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+    assert!(row["reply_cmd"].as_str().is_some_and(|cmd| cmd.contains(" send --room g1 ") && !cmd.contains("--to")), "{row}");
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn _9500_收信的程式正在跑_是收件匣那種才算_別的程式接手了就不算() {
