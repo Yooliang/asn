@@ -27,7 +27,7 @@ pub type Change = Box<dyn FnOnce(&mut Settings)>;
 
 pub trait QuotaSource: Sync {
     fn vendor(&self) -> &'static str;
-    fn label(&self) -> &'static str;
+    fn label(&self, login: &Login) -> String;
     fn keeps(&self, s: &Settings, email: &str) -> bool;
     fn logins(&self, at: &Place, s: &Settings) -> Vec<Login>;
     fn reads_again_when_login_changes(&self) -> bool;
@@ -35,12 +35,18 @@ pub trait QuotaSource: Sync {
     fn in_use_since(&self, _at: &Place, _since_ms: i64) -> bool {
         false
     }
+    fn mark_after_failure(&self, _at: &Place, login: &Login) -> Option<i64> {
+        login.mark
+    }
     fn left_behind(&self, _at: &Place) -> Option<String> {
         None
     }
     fn sign_in_again(&self, login: &Login) -> String;
-    fn switch(&self, source: &str, on: bool) -> Option<Change>;
-    fn show(&self, s: &Settings, failures: &HashMap<String, String>, page: &mut Value);
+    fn other_reason(&self, _login: &Login, why: String) -> String {
+        why
+    }
+    fn switch(&self, home: &Path, source: &str, on: bool) -> Option<Result<Change, String>>;
+    fn show(&self, home: &Path, s: &Settings, failures: &HashMap<String, String>, page: &mut Value);
     fn rows(&self, read: &HashMap<String, Vec<Value>>) -> Vec<Value>;
 }
 
@@ -53,6 +59,13 @@ pub(crate) struct Seat {
 
 fn line(who: &str, why: &str) -> String {
     crate::i18n::text("zh-Hant", "quota_read.line", &[("who", who), ("why", why)])
+}
+
+pub(crate) fn shown(source: &dyn QuotaSource, login: &Login, f: &Failure) -> String {
+    match f {
+        Failure::Auth => source.sign_in_again(login),
+        Failure::Other(why) => source.other_reason(login, plain_other(why)),
+    }
 }
 
 pub(crate) async fn read_sources(sources: &[&dyn QuotaSource], at: &Place<'_>, s: &Settings, seats: &mut HashMap<String, Seat>, log: &(impl Fn(String) + Sync)) {
@@ -78,7 +91,7 @@ pub(crate) async fn read_sources(sources: &[&dyn QuotaSource], at: &Place<'_>, s
                     set_failure(&login.id, None);
                     if let Some(Reading { email, windows, odd }) = got {
                         if let Some(odd) = odd {
-                            log(line(source.label(), &odd));
+                            log(line(&source.label(&login), &odd));
                         }
                         store(|st| st.read.entry(source.vendor()).or_default().insert(email, (windows, now_ms)));
                     }
@@ -87,14 +100,14 @@ pub(crate) async fn read_sources(sources: &[&dyn QuotaSource], at: &Place<'_>, s
                     if f == Failure::Auth {
                         seat.signed_out_at = Some(now_ms);
                     }
-                    set_failure(&login.id, Some(f.shown(source.sign_in_again(&login))));
-                    if seat.gate.failure(&f, now_ms, login.mark) {
-                        log(line(source.label(), &f.text()));
+                    set_failure(&login.id, Some(shown(*source, &login, &f)));
+                    if seat.gate.failure(&f, now_ms, source.mark_after_failure(at, &login)) {
+                        log(line(&source.label(&login), &f.text()));
                     }
                 }
             }
             if let Some(left) = source.left_behind(at) {
-                log(line(source.label(), &left));
+                log(line(&source.label(&login), &left));
             }
         }
     }

@@ -14,15 +14,19 @@ pub(crate) mod agy;
 #[cfg(test)]
 #[path = "../vendors/gemini/agy_typing_tests.rs"]
 mod agy_tests;
+#[path = "../vendors/claude/claude_typing.rs"]
 pub(crate) mod claude;
 #[cfg(test)]
+#[path = "../vendors/claude/claude_typing_tests.rs"]
 mod claude_tests;
 #[cfg(test)]
+#[path = "../vendors/grok/grok_typing.rs"]
 pub(crate) mod grok;
 pub(crate) mod letter;
 #[cfg(test)]
 mod letter_tests;
 #[cfg(test)]
+#[path = "../vendors/grok/grok_typing_tests.rs"]
 mod grok_tests;
 #[cfg(test)]
 pub(crate) mod samples;

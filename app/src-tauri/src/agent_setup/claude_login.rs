@@ -4,7 +4,7 @@ use super::authenticode::SignatureCheck;
 #[cfg(not(unix))]
 use super::authenticode::SystemSignatureCheck;
 #[cfg(any(not(unix), test))]
-use super::claude_install::EXPECTED_SIGNER;
+use crate::claude_install::EXPECTED_SIGNER;
 use super::login::{Limits, LoginEngine, Outcome, Phone, Step};
 use super::proc::{reap_stale, run_capture, RealSpawner};
 use std::path::{Path, PathBuf};
@@ -207,12 +207,12 @@ fn login_exe_here() -> Result<PathBuf, String> {
 
 #[cfg(unix)]
 fn login_exe_here() -> Result<PathBuf, String> {
-    super::claude_install::safe_exe_here().map_err(not_usable)
+    crate::claude_install::safe_exe_here().map_err(not_usable)
 }
 
 #[cfg(unix)]
-fn not_usable(e: super::claude_install::Existing) -> String {
-    use super::claude_install::Existing;
+fn not_usable(e: crate::claude_install::Existing) -> String {
+    use crate::claude_install::Existing;
     match e {
         Existing::Refused(text, _) => text.to_string(),
         Existing::Missing => "還沒有安裝 Claude Code，請先安裝".to_string(),

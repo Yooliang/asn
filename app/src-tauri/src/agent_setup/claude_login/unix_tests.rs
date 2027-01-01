@@ -1,4 +1,4 @@
-use super::super::claude_install::{inspect_found, safe_exe, Existing, NOT_NATIVE, NOT_SAFE};
+use crate::claude_install::{inspect_found, safe_exe, Existing, NOT_NATIVE, NOT_SAFE};
 use super::super::login::{Ask, Secret};
 use super::super::verified_install::{BrokenKind, Exec};
 use super::*;
