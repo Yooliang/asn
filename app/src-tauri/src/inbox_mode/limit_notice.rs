@@ -8,7 +8,7 @@ use crate::letter_post::{post_letter, Way};
 use crate::timeutil::parse_ts_ms;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const TOLD_FILE: &str = "limit-told.json";
 const EARLIER_MS: u64 = 6 * 3_600_000;
@@ -49,8 +49,12 @@ fn waiting(dir: &Path, ledger_home: &Path, since: u64, now: u64) -> Vec<Waiting>
     mailed.chain(shelved).collect()
 }
 
+fn told_file(dir: &Path) -> PathBuf {
+    dir.join(TOLD_FILE)
+}
+
 fn told_in(dir: &Path, at: u64) -> Told {
-    let told: Told = crate::json_state::load_or_default(&dir.join(TOLD_FILE), "limit-told file is not valid JSON", "limit-told file unreadable").unwrap_or_else(|e| {
+    let told: Told = crate::json_state::load_or_default(&told_file(dir), "limit-told file is not valid JSON", "limit-told file unreadable").unwrap_or_else(|e| {
         elog!("[inbox] {e}; starting a new one");
         Told::default()
     });
@@ -105,7 +109,7 @@ pub(super) async fn tell<A: MailApi>(api: &A, cfg: &InboxCfg, memo: &mut Told, l
             }
         }
         memo.to.push(letter.from);
-        if let Err(e) = crate::settings::atomic::write(&cfg.dir.join(TOLD_FILE), json!(memo).to_string().as_bytes(), crate::settings::atomic::STATE) {
+        if let Err(e) = crate::settings::atomic::write(&told_file(&cfg.dir), json!(memo).to_string().as_bytes(), crate::settings::atomic::STATE) {
             log(&format!("limit-told not saved: {e}"));
         }
     }
