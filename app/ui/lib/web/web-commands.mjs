@@ -2,7 +2,7 @@ import { pinAnswer } from './web-pin.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { CONNECT_FAILED } from '../notice/plain-errors.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
-import { acctCancelBody, acctListBody, acctStatusBody, acctSwitchBody, launchBody, launchCancelBody, launchersBody, partnerArchiveBody, partnerOpBody, partnerOpsBody, partnerUsageSinceBody, phoneLikeError } from './web-remote-ops.mjs'
+import { acctCancelBody, acctListBody, acctStatusBody, acctSwitchBody, launchBody, launchCancelBody, launchersBody, partnerArchiveBody, partnerNoteQuery, partnerOpBody, partnerOpsBody, partnerUsageSinceBody, phoneLikeError } from './web-remote-ops.mjs'
 
 const partnerOf = partner => { if (!isPartnerId(partner)) throw bad(`夥伴編號格式不對：${partner}`); return partner }
 
@@ -54,6 +54,7 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   android_partner_ops: { action: 'partner_ops', body: partnerOpsBody, onError: phoneLikeError('partner_ops') },
   android_partner_archive: { action: 'partner_archive', body: partnerArchiveBody, onError: phoneLikeError('partner_archive') },
   android_partner_usage_since: { action: 'partner_usage_since', body: partnerUsageSinceBody, onError: phoneLikeError('partner_usage_since') },
+  android_partner_note: { action: 'partner_note', query: partnerNoteQuery, onError: phoneLikeError('partner_note') },
   android_acct_list: { action: 'acct_list', body: acctListBody, onError: phoneLikeError('acct_list') },
   android_acct_switch: { action: 'acct_switch', body: acctSwitchBody, onError: phoneLikeError('acct_switch') },
   android_acct_status: { action: 'acct_switch_status', body: acctStatusBody, onError: phoneLikeError('acct_switch_status') },
@@ -85,7 +86,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'open_panel', 'open_ui_log', 'open_url', 'open_windows', 'partner_ask_choose', 'partner_ask_offer', 'partner_commands_local', 'partner_doing', 'partner_launch_local', 'partner_notices', 'partner_notices_active',
   'partner_repo', 'perm_req_decide', 'perm_req_list', 'perm_req_reply', 'pi_models', 'pi_providers', 'pi_setup_install', 'pi_setup_remove', 'pi_setup_status',
   'deepseek_balance_get', 'deepseek_balance_read', 'deepseek_key_save', 'deepseek_key_remove', 'quit_app', 'quota_minimax_add', 'quota_minimax_remove', 'quota_readers_get', 'quota_readers_set', 'quota_share_create', 'quota_share_revoke', 'quota_widget_drag', 'quota_widget_fit', 'quota_widget_fold', 'quota_widget_pin', 'quota_widget_prefs', 'quota_widget_view', 'relaunch', 'relay_attachment_open', 'relay_attachment_reveal', 'relay_attachment_saved_record', 'relay_attachment_saved_state', 'relay_device_replace', 'relay_device_replace_candidates', 'relay_device_replace_dismiss', 
-  'relay_launch', 'relay_launch_cancel', 'relay_launchers', 'relay_log_paths', 'relay_partner_archive', 'relay_partner_op',
+  'relay_launch', 'relay_launch_cancel', 'relay_launchers', 'relay_log_paths', 'relay_partner_archive', 'relay_partner_note', 'relay_partner_op',
   'relay_partner_ops', 'relay_partner_usage_since', 'relay_set_avatar',
   'secret_req_pending', 'secret_req_reply', 'self_window_default', 'self_window_register', 'set_close_to_tray', 'set_foreground', 'set_frame', 'set_now_playing',
   'set_presence', 'set_tray_unread', 'setup_device_cancel', 'setup_device_fetch', 'setup_device_request', 'setup_node_key_fetch', 'setup_node_pair_clear',

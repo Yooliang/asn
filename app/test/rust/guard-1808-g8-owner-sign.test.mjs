@@ -98,6 +98,7 @@ const ALLOW = {
   ]),
   nonlit: new Map([
     ['bridge/core/room_msgs.rs:api:format:room_read', 1],
+    ['android/android.rs:api:format:partner_note', 1],
     ['bridge/core/upstream_retry.rs:api:var:action', 1],
     ['cli/attach_cmd.rs:api:format:attach_url', 1],
     ['cli/card.rs:api:format:room_card_use', 1],
@@ -116,6 +117,7 @@ const ALLOW = {
     ['lib/relay_cmds.rs:signed_required:var:action', 1],
     ['lib/relay_ui_cmds.rs:api:format:avatar', 1],
     ['lib/relay_ui_cmds.rs:api:format:partner_avatar', 1],
+    ['lib/relay_ui_cmds.rs:api:format:partner_note', 1],
     ['lib/setup.rs:signed_optional:var:action:Some(&token)', 1],
     ['lib/view_backend.rs:signed_required:var:action', 1],
     ['mailroom/catch_up.rs:api:var:action', 1],
