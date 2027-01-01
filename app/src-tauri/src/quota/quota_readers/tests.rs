@@ -203,6 +203,22 @@ fn settings_round_trip_and_atomic() {
 }
 
 #[test]
+fn _9536_舊設定檔打開後四個開關各按一次_存出來的內容跟搬之前一樣() {
+    let d = tempfile::tempdir().unwrap();
+    write_settings(d.path(), r#"{"grok_usage":false,"extra_claude":false,"minimax":["m@x.test"],"later":7}"#);
+    for (source, on, [grok, agy, extra, refresh]) in [
+        ("grok", true, [true, true, true, false]),
+        ("agy", false, [true, false, true, false]),
+        ("extra_claude_refresh", true, [true, false, true, true]),
+        ("extra_claude", false, [true, false, false, false]),
+    ] {
+        set_source(d.path(), source, on).unwrap();
+        let saved: Value = serde_json::from_slice(&std::fs::read(settings_path(d.path())).unwrap()).unwrap();
+        assert_eq!(saved, json!({ "version": 1, "grok_usage": grok, "agy_usage": agy, "minimax": ["m@x.test"], "extra_claude_usage": extra, "extra_claude_refresh": refresh, "extra_claude": false, "later": 7 }), "{source}");
+    }
+}
+
+#[test]
 fn view_has_no_key_and_defaults_on() {
     let d = tempfile::tempdir().unwrap();
     let v = view(d.path());
