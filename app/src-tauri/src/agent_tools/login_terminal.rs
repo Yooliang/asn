@@ -40,7 +40,8 @@ fn open_with(terminals: impl Iterator<Item = (PathBuf, &'static str)>, program: 
 }
 
 fn stays_open(terminal: &Path, run: &str, program: &str, args: &[String]) -> Result<(), String> {
-    let mut child = Command::new(terminal)
+    let mut cmd = Command::new(terminal);
+    let mut child = crate::appimage::clean(&mut cmd)
         .current_dir(crate::identity::home_dir())
         .args([run, "bash", "-lc", RUN, "asn-login", program])
         .args(args)

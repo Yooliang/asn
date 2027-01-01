@@ -137,12 +137,13 @@ pub struct Observed {
     pub hb_at: Option<((u32, u64), u64)>,
 }
 
-/// 一次事故
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Incident {
     pub partners: Vec<Member>,
-    /// 這次要不要自動接回（十分鐘內第二次是 false）
     pub resume: bool,
+    pub cooling: Vec<Member>,
+    pub announced: bool,
+    pub crash_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -157,13 +158,10 @@ struct Seen {
 pub struct Watch {
     seen: Option<Seen>,
     pub last_resume_at: Option<u64>,
-    /// 上次因為「只有夥伴當掉」而接回的時間（#2578 S0）：自己的十分鐘額度，不占服務中斷的
     #[serde(default)]
-    pub last_crash_resume_at: Option<u64>,
-    /// 存檔時的開機時間：開機時間變了＝重開機，夥伴不見了是 #788 的事，不重複接
+    pub crash_resumed: Vec<(Member, u64)>,
     #[serde(default)]
     boot: Option<u64>,
-    /// 事故後還沒接回來的夥伴：寄給它們的信先留著、不退回（橋接核心讀這份）。回來了或過 12 小時就拿掉
     #[serde(default)]
     lost: Vec<Member>,
     #[serde(default)]
@@ -272,10 +270,6 @@ impl Watch {
         held
     }
 
-    /// `tick` 之後、存檔之前併入當掉的夥伴（#2578 S0）。回（事故, 是不是只有當掉）：
-    /// - 加進還沒接回的名單，寄給它們的信先留著
-    /// - 同一輪有服務事故就合成一次：服務事故已決定接回就沿用、不再查額度；服務事故名單原本是空的（當掉的先拿掉了）要重算
-    /// - 只有當掉：用自己的接回額度（十分鐘一次），不占服務中斷的
     pub fn merge_crashed(&mut self, service: Option<Incident>, crashed: &[(Member, i32)], now: u64) -> Option<(Incident, bool)> {
         if crashed.is_empty() {
             return service.map(|inc| (inc, false));
@@ -303,11 +297,11 @@ impl Watch {
                 Some((inc, false))
             }
             None => {
-                let resume = self.last_crash_resume_at.is_none_or(|t| now.saturating_sub(t) >= RESUME_GAP_MS);
-                if resume {
-                    self.last_crash_resume_at = Some(now);
-                }
-                Some((Incident { partners: ended, resume }, true))
+                self.crash_resumed.retain(|(_, at)| now.saturating_sub(*at) < RESUME_GAP_MS);
+                let announced = !self.crash_resumed.is_empty();
+                let (cooling, again): (Vec<Member>, Vec<Member>) = ended.iter().cloned().partition(|m| self.crash_resumed.iter().any(|(r, _)| r == m));
+                self.crash_resumed.extend(again.iter().map(|m| (m.clone(), now)));
+                Some((Incident { partners: ended, resume: !again.is_empty(), cooling, announced, crash_only: true }, true))
             }
         }
     }
@@ -396,7 +390,7 @@ impl Watch {
             }
         }
         self.lost_at = now;
-        Some(Incident { partners: p.partners, resume })
+        Some(Incident { partners: p.partners, resume, ..Default::default() })
     }
 }
 
@@ -618,9 +612,9 @@ impl super::mux_round::Sink for RealSink {
     fn dispose_stuck(&self, expected: (u32, u64), seq: u64) -> super::mux::Disposal {
         self.terms.dispose_stuck_mux(expected, seq)
     }
-    fn resume(&self, partners: Vec<Member>, resume: bool) {
-        let (wd, dd, log) = (self.work_dir.clone(), self.data_dir.clone(), self.log.clone());
-        if !dispatch("asn-mux-resume", move || super::auto_resume::after_mux_crash(&wd, &dd, &partners, resume, &*log)) {
+    fn resume(&self, inc: &Incident) {
+        let (wd, dd, log, inc) = (self.work_dir.clone(), self.data_dir.clone(), self.log.clone(), inc.clone());
+        if !dispatch("asn-mux-resume", move || super::auto_resume::after_mux_crash(&wd, &dd, &inc, &*log)) {
             elog!("接回夥伴的背景工作開不了（不影響監看）");
         }
     }
@@ -711,12 +705,16 @@ mod tests;
 mod signal_tests;
 #[cfg(test)]
 mod down_tests;
+#[cfg(test)]
+mod crash_notice_tests;
 
 mod blind_notice;
+mod crash_notice;
 mod recheck_quit;
 mod event_log;
 #[allow(unused_imports)]
 pub use self::blind_notice::{BLIND_FILE, BLIND_ROUNDS, Blind, BlindEvent, NOTICE_FILE, NOTICE_MAX_COUNT, clear_blind, clear_notice, queue_blind, queue_notice, read_blind, read_notice};
+pub use self::crash_notice::{clear_crash_notice, queue_crash_notice, queue_incident_notice, read_crash_notice, CRASH_NOTICE_FILE};
 #[allow(unused_imports)]
 use self::event_log::{hex_text, parse_pid};
 #[allow(unused_imports)]
@@ -739,3 +737,5 @@ use self::recheck_quit::{QUITTING, RECHECK, take_recheck};
 pub use self::recheck_quit::{note_user_quit, request_recheck, wait_tick};
 #[cfg(test)]
 mod idle_tests;
+#[cfg(test)]
+mod quit_tests;

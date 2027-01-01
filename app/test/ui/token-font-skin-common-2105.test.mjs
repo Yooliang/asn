@@ -10,6 +10,7 @@ import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } f
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { decodeHtmlRefs, fontVarRefs, inUiScan } from '../helpers/token-font-page-2105.mjs'
 
+import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
@@ -19,8 +20,9 @@ const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const PAGE_IMPORT = "import { decodeHtmlRefs, fontVarRefs, inUiScan } from '../helpers/token-font-page-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'MOBILE_FS', 'kitScopeDefs', 'unescapeCss', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'inUiScan', 'makeImportViolations', 'makeFontValueOk'])
+const PAGES_IMPORT = "import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'MOBILE_FS', 'kitScopeDefs', 'unescapeCss', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'inUiScan', 'makeImportViolations', 'makeFontValueOk', 'pagesOf', 'pathsOf'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
 
@@ -74,19 +76,19 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
 })
 
-test('#2105 skin-common 字級：宣告數恰釘（字級 22 條、間距 52 條）、字級值恰為實測 22 值、寫死 px 恰四處、等值寫死恰一處、token 用處恰 15、間距寫死恰三處，新增寫死／間接引用都要更新守門', () => {
+test('#2105 skin-common 字級：宣告數恰釘（字級 22 條、間距 55 條）、字級值恰為實測 22 值、寫死 px 恰四處、等值寫死恰一處、token 用處恰 15、間距寫死恰三處，新增寫死／間接引用都要更新守門', () => {
   const css = read('ui/themes/shared/skin-common.css')
   const found = scanFont(css)
-  assert.equal(found.decls.length, 74, `skin-common.css 字級／間距宣告應恰 74 條，掃到 ${found.decls.length} 條`)
+  assert.equal(found.decls.length, 77, `skin-common.css 字級／間距宣告應恰 77 條，掃到 ${found.decls.length} 條`)
   assert.equal(found.font.length, 22, `skin-common.css 應恰有 22 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
-  assert.equal(found.spacing.length, 52, `skin-common.css 應恰有 52 條間距宣告，掃到 ${found.spacing.length} 條`)
+  assert.equal(found.spacing.length, 55, `skin-common.css 應恰有 55 條間距宣告，掃到 ${found.spacing.length} 條`)
   assert.deepEqual(found.font.map(d => d.value), ['22px', 'var(--fs-2)', '10px', '10px', 'var(--fs-3)', 'var(--fs-2)', 'inherit', 'var(--fs-3)', 'inherit', 'var(--fs-1)', 'var(--fs-1)', 'var(--fs-3)', 'var(--fs-2)', 'var(--fs-3)', 'var(--fs-2)', 'var(--fs-2)', 'inherit', 'var(--fs-2)', 'var(--fs-1)', 'var(--fs-3)', 'var(--fs-2)', '18px'], 'skin-common 字級值恰釘實測 22 值，改值或新增都要更新守門')
   assert.deepEqual(found.px.map(d => d.px), ['22px', '10px', '10px', '18px'], '字級寫死 px 恰四處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
   assert.deepEqual(found.exact.map(d => d.px), ['18px'], '等於字級 token 值的寫死恰一處')
   assert.equal(found.tokenUses, 15, `字級 token 用處恰 15，掃到 ${found.tokenUses} 處`)
   assert.deepEqual(found.spacingPx.map(d => d.px), ['1px', '3px', '3px'], '間距寫死 px 恰三處')
-  assert.deepEqual(found.spacing.map(d => d.prop), ['padding', 'gap', 'gap', 'padding', 'padding', 'padding', 'gap', 'padding', 'margin', 'margin', 'margin-inline', 'padding', 'padding', 'gap', 'padding', 'margin', 'padding', 'margin', 'padding', 'column-gap', 'gap', 'padding', 'gap', 'padding', 'padding', 'padding', 'padding', 'margin', 'padding', 'padding', 'margin-bottom', 'padding', 'margin', 'padding', 'gap', 'gap', 'padding', 'padding', 'margin', 'gap', 'padding', 'margin', 'gap', 'padding', 'gap', 'padding', 'gap', 'padding', 'padding', 'column-gap', 'column-gap', 'gap'], 'skin-common 間距屬性恰釘實測 50 條，新增或改屬性都要更新守門')
-  assert.deepEqual(found.spacing.map(d => d.value), ['var(--sp-1) var(--sp-2)', 'var(--sp-2)', 'var(--sp-2)', 'var(--sp-2) var(--sp-3)', '0 var(--sp-4)', 'var(--sp-3) var(--sp-4)', 'var(--sp-2)', 'var(--sp-3) var(--sp-4)', '0 var(--sp-2)', 'var(--sp-2) var(--sp-3)', '0', 'var(--sp-4)', 'var(--sp-3) var(--sp-4)', 'var(--sp-2)', 'var(--sp-2) var(--sp-4)', '0', '0', '0', '0 var(--sp-4)', 'var(--sp-2)', 'var(--sp-2)', 'var(--sp-1) var(--sp-4) var(--sp-1) var(--sp-1)', 'var(--sp-2)', '0', 'var(--sp-2) var(--sp-4)', '0 var(--sp-3)', '0 var(--sp-2)', '0', '0', 'var(--sp-3) var(--sp-4)', '0', 'var(--sp-1) var(--sp-2) 0', '0', '0', '1px', '0 var(--sp-1)', '0 3px', '0 0 0 3px', 'var(--sp-1) var(--sp-3) var(--sp-2)', 'var(--sp-2)', 'var(--sp-1) var(--sp-3)', '0', 'var(--sp-2)', 'var(--sp-1) var(--sp-4) var(--sp-1) var(--sp-1)', '0', 'var(--sp-1)', 'var(--sp-3)', '0 var(--sp-3)', '0 var(--chat-gap) var(--chat-gap)', 'var(--sp-2)', 'var(--sp-3)', 'var(--sp-1)'], 'skin-common 間距值恰釘實測 50 值，改 rem／%／calc 放大或間接變數都要更新守門')
+  assert.deepEqual(found.spacing.map(d => d.prop), ['padding', 'gap', 'gap', 'padding', 'padding', 'padding', 'gap', 'padding', 'margin', 'margin', 'margin-inline', 'padding', 'padding', 'gap', 'padding', 'margin', 'padding', 'margin', 'padding', 'column-gap', 'gap', 'padding', 'gap', 'padding', 'padding', 'padding', 'padding', 'margin', 'padding', 'padding', 'margin-bottom', 'padding', 'margin', 'padding', 'gap', 'gap', 'padding', 'padding', 'margin', 'gap', 'padding', 'margin', 'gap', 'padding', 'margin-top', 'margin-top', 'margin-top', 'gap', 'padding', 'gap', 'padding', 'padding', 'column-gap', 'column-gap', 'gap'], 'skin-common 間距屬性恰釘實測 50 條，新增或改屬性都要更新守門')
+  assert.deepEqual(found.spacing.map(d => d.value), ['var(--sp-1) var(--sp-2)', 'var(--sp-2)', 'var(--sp-2)', 'var(--sp-2) var(--sp-3)', '0 var(--sp-4)', 'var(--sp-3) var(--sp-4)', 'var(--sp-2)', 'var(--sp-3) var(--sp-4)', '0 var(--sp-2)', 'var(--sp-2) var(--sp-3)', '0', 'var(--sp-4)', 'var(--sp-3) var(--sp-4)', 'var(--sp-2)', 'var(--sp-2) var(--sp-4)', '0', '0', '0', '0 var(--sp-4)', 'var(--sp-2)', 'var(--sp-2)', 'var(--sp-1) var(--sp-4) var(--sp-1) var(--sp-1)', 'var(--sp-2)', '0', 'var(--sp-2) var(--sp-4)', '0 var(--sp-3)', '0 var(--sp-2)', '0', '0', 'var(--sp-3) var(--sp-4)', '0', 'var(--sp-1) var(--sp-2) 0', '0', '0', '1px', '0 var(--sp-1)', '0 3px', '0 0 0 3px', 'var(--sp-1) var(--sp-3) var(--sp-2)', 'var(--sp-2)', 'var(--sp-1) var(--sp-3)', '0', 'var(--sp-2)', 'var(--sp-1) var(--sp-4) var(--sp-1) var(--sp-1)', 'calc(var(--sp-5) + var(--sp-3) + var(--sp-2))', 'calc(var(--voice-tip-h) + var(--sp-2))', 'calc(var(--voice-tip-h) + var(--sp-5) + var(--sp-4) + var(--sp-3))', '0', 'var(--sp-1)', 'var(--sp-3)', '0 var(--sp-3)', '0 var(--chat-gap) var(--chat-gap)', 'var(--sp-2)', 'var(--sp-3)', 'var(--sp-1)'], 'skin-common 間距值恰釘實測 55 值，改 rem／%／calc 放大或間接變數都要更新守門')
   assert.deepEqual(fontVarRefs(css), ['--fs-2', '--fs-3', '--fs-2', '--fs-3', '--fs-1', '--fs-1', '--fs-3', '--fs-2', '--fs-3', '--fs-2', '--fs-2', '--fs-2', '--fs-1', '--fs-3', '--fs-2'], 'skin-common 字級宣告恰引用實測 15 處 --fs-1～--fs-3，新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
   assert.deepEqual(fontVarRefs('.a{font-size:var(--brand-size)}'), ['--brand-size'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs-5)}'), ['--fs-5'])
@@ -188,9 +190,9 @@ test('#2105 載入 skin-common 的頁面都有以啟用中的 link 載入定義 
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/shared/skin-common.css')).sort()
-  assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'liff/liff.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 skin-common.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, pagesOf('themes/shared/skin-common.css'), '載入 skin-common.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => inUiScan(f) && /\.(?:html|css|js|mjs)$/i.test(f) && f !== 'themes/shared/skin-common.css' && /skin-common\.css/i.test(unescapeCss(decodeHtmlRefs(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, '').replace(/['\"`]\s*\+\s*['\"`]/g, ''))))).sort()
-  assert.deepEqual(referencing, ['pages/askpass/askpass.html', 'pages/chat/chat.html', 'pages/liff/liff.html', 'pages/list/list.html', 'pages/login/login.html', 'pages/onboard/onboard.html', 'pages/panel/panel.html', 'pages/setup-progress/setup-progress.html', 'pages/toast/toast.html', 'parts/account-card.css', 'themes/line/line.css', 'themes/modern/modern.css'], '引用 skin-common.css 的 HTML／CSS／JS／mjs（含 @import／preload／編碼／字串拼接／pages 外）恰為載入八頁加三支 CSS 註釋提及，新增引用要確認 kit.css 並更新守門')
+  assert.deepEqual(referencing, [...pathsOf('themes/shared/skin-common.css'), 'parts/account-card.css', 'themes/line/line.css', 'themes/modern/modern.css'], '引用 skin-common.css 的 HTML／CSS／JS／mjs（含 @import／preload／編碼／字串拼接／pages 外）恰為載入八頁加三支 CSS 註釋提及，新增引用要確認 kit.css 並更新守門')
   for (const bad of ['<div style="--fs&#45;3:99px"></div>', '<div style="--fs&bsol;2d 3:99px"></div>', '<div style="--fs-3&#58;99px"></div>', '<div style="--fs&hyphen;3:99px"></div>']) assert.match(unescapeCss(decodeHtmlRefs(bad)), /--(?:fs|sp)-[1-5](?:\s|\/\*[\s\S]*?\*\/)*:/, bad); for (const bad of ['<style>@import "../../themes/shared/skin-commo\\6e.css";</style>', '<link rel="preload" href="../../themes/shared/skin-commo%6e.css">', "load('skin-' + 'common.css')"]) assert.match(unescapeCss(decodeHtmlRefs(bad.replace(/['"`]\s*\+\s*['"`]/g, ''))), /skin-common\.css/i, bad)
   assert.deepEqual(['vendor/xterm.js', 'vendor/xterm.css', 'vendorx/evil.js', 'pages/vendor/evil.js', 'vendor.js'].filter(inUiScan), ['vendorx/evil.js', 'pages/vendor/evil.js', 'vendor.js'], '掃描只略過 ui/vendor/ 這個 prep 產生的第三方資料夾，其他路徑照掃')
   assert.match(read('.gitignore'), /^ui\/vendor\/$/m, 'ui/vendor/ 要維持 git 忽略的 prep 產物，略過掃描才成立')
@@ -256,7 +258,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.deepEqual(SP_TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { FS_TOKENS['--fs-3'] = '9px' }, TypeError, '改 FS_TOKENS 的值要丟錯')
   assert.equal(FS_TOKENS['--fs-3'], '16px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'skin-common 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過'); assert.notDeepEqual(importViolations(exactImports + '\nconst decodeHtmlRefs = evil'), [], '本地遮蔽 decodeHtmlRefs 要被抓到')
   for (const exact of EXACT_IMPORTS) {

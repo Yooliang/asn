@@ -28,6 +28,7 @@ import {
 import { growthSinceBase } from '../helpers/name-key-base.mjs'
 import { ALLOWED_ENTRIES, checkEntries, entriesChanges, callRows, diffCalls } from '../helpers/name-key-entries.mjs'
 import { applyAllowances, definitionsOf } from '../helpers/name-key-redefine.mjs'
+import { FOLDER, readRedefine, redefineAt } from '../helpers/name-key-redefine-files.mjs'
 import { callParamHits } from '../helpers/name-key-calls.mjs'
 import { checkMoves, excuseMoves } from '../helpers/name-key-moves.mjs'
 
@@ -41,7 +42,7 @@ const readJson = name => JSON.parse(fs.readFileSync(path.join(DIR, name), 'utf8'
 const hasFile = name => fs.existsSync(path.join(DIR, name))
 const entries = readJson('entries.json')
 const notPartner = readJson('not-partner.json')
-const redefine = readJson('redefine.json')
+const redefine = readRedefine(DIR)
 const moves = readJson('moves.json')
 const base = resolveBaseRef(root)
 const baseMigrations = base.ref ? migrationsAt(REPO, base.ref) : null
@@ -87,7 +88,7 @@ const baseline = readBaseline()   // 更新模式可能剛改寫過，重讀
 test('#2479 前提：掃得到各語言的檔案，基準各區都在（否則守門是空的）', t => {
   const min = { rs: 300, js: 500, html: 5, kt: 8 }
   for (const [lang, n] of Object.entries(min)) assert.ok((scan.files[lang] ?? 0) >= n, `${lang} 只掃到 ${scan.files[lang] ?? 0} 個檔`)
-  assert.deepEqual(fs.readdirSync(DIR).sort(), [...BLOCKS.map(b => `${b}.json`), 'entries.json', 'moves.json', 'not-partner.json', 'redefine.json'].sort(), '基準資料夾的檔案固定這幾個')
+  assert.deepEqual(fs.readdirSync(DIR).filter(f => f !== FOLDER).sort(), [...BLOCKS.map(b => `${b}.json`), 'entries.json', 'moves.json', 'not-partner.json', 'redefine.json'].sort(), '基準資料夾的檔案固定這幾個')
   for (const b of BLOCKS) for (const [rule, files] of Object.entries(baseline[b].rules)) {
     assert.ok(RULE_IDS.includes(rule), `${b}.json 有不認得的規則 ${rule}`)
     for (const [f, n] of Object.entries(files)) assert.ok(Number.isInteger(n) && n > 0, `${b}.json ${rule} ${f} 的處數要是正整數`)
@@ -119,7 +120,7 @@ test('#2479 非夥伴名清單：每條有理由、而且都還用得到', t => 
 })
 
 test('#2479 放行清單：redefine.json 每一條都符合條件、moves.json 格式正確', t => {
-  assert.deepEqual(allowanceErrors, [], `放行條件見 redefine.json 的 note；超出條件的請改用代號，或寄領隊另核`)
+  assert.deepEqual([...redefine.errors, ...allowanceErrors], [], `放行條件見 redefine.json 的 note；超出條件的請改用代號，或寄領隊另核`)
   assert.deepEqual(checkMoves(moves.entries), [])
   reportLagging(t, allowanceLag, 'redefine.json 登記的呼叫處數比程式多：把 count 改小或整條刪掉')
 })
@@ -139,14 +140,13 @@ test('#2479 和 PR base 比：基準與清單只准減少、入口值與切點�
   const { ref, skip } = base
   if (skip) { t.skip(skip); return }
   if (!existsAt(REPO, ref, DIR_GIT)) { t.skip(`${ref} 上還沒有名字當鍵的基準（第一次加入）`); return }
-  // 資料夾在 base 上有、某一份沒有：當成空的，新檔裡的每一筆一樣要比
   const at = (name, empty) => (existsAt(REPO, ref, `${DIR_GIT}/${name}`) ? JSON.parse(showAt(REPO, ref, `${DIR_GIT}/${name}`)) : empty)
   const baseEntries = at('entries.json', entries)
   const { grew, listed, files } = growthSinceBase({
     repo: REPO, ref,
     base: {
       blocks: Object.fromEntries(BLOCKS.map(b => [b, at(`${b}.json`, { rules: {} })])), entries: baseEntries,
-      notPartner: at('not-partner.json', { entries: [] }).entries, redefine: at('redefine.json', { entries: [] }).entries,
+      notPartner: at('not-partner.json', { entries: [] }).entries, redefine: redefineAt(REPO, ref, DIR_GIT).entries,
     },
     head: { blocks: baseline, notPartner: notPartner.entries, moves: moves.entries, hits: rest },
   })

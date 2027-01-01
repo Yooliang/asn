@@ -106,7 +106,7 @@ test('接線：滾輪以游標為中心放大；拖曳平移；雙指捏合；�
 
 test('接線守門：看大圖的圖片綁上縮放、打開與關掉都重設；觸控交給程式處理', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
-  for (const h of ['@wheel="zoomer.onWheel"', '@dblclick="zoomer.onDblClick"', '@pointerdown="zoomer.onPointerDown"', '@pointermove="zoomer.onPointerMove"', '@pointerup="zoomer.onPointerUp"', '@pointercancel="zoomer.onPointerUp"', ':style="pvStyle"']) {
+  for (const h of ['@wheel="zoomer.onWheel"', '@dblclick="zoomer.onDblClick"', '@pointerdown="zoomer.onPointerDown($event)', '@pointermove="zoomer.onPointerMove"', '@pointerup="zoomer.onPointerUp($event)', '@pointercancel="zoomer.onPointerUp($event)', ':style="pvStyle"']) {
     assert.ok(pane.includes(h), `少了 ${h}`)
   }
   assert.match(pane, /function closeViewer\(\) \{\s*if \(viewer\.value\) \{ viewer\.value = null; zoomer\.reset\(\); return \}/)

@@ -105,10 +105,9 @@ impl Core {
     }
 
     fn held_room_id(&self, id: &str) -> bool {
-        self.held.items().iter().any(|h| h.held_at > 0 && rooms::room_uuid(&h.room_id, h.seq, &h.member) == id)
+        self.held.items().iter().any(|h| h.held_at > 0 && self.seats.mail_id(&h.room_id, h.seq, &h.member) == id)
     }
 
-    /// 定時整理：不在轉交中、也不是剛送出的說明的編號，從 hook 的 inflight 檔拿掉（hook 之後一律擋）
     pub(super) fn prune_inflight(&mut self) {
         let stale: Vec<String> = self.parser.inflight_pairs().into_iter().map(|(id, _)| id).filter(|id| self.idx(id).is_none() && !self.notice_ids.contains_key(id) && !self.held_room_id(id)).collect();
         for id in stale {

@@ -336,9 +336,9 @@ test('連線中斷的簡短原因：逾時、憑證、後台出錯、連不上�
 })
 
 test('收信：一次 250 封，ack 分批、每批最多 100 個（後台一次超過 100 個整批 400）', async () => {
-  const acks = []
+  const acks = [], acked = new Set()
   const msgs = Array.from({ length: 250 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_node: 'T', to_agent: NAME, body: `m${i}`, created_at: '2026-10-27T08:00:00Z' }))
-  const transport = { list: async () => ({ members: roster() }), inbox: async () => ({ messages: msgs }), ack: async ids => { acks.push(ids.length); return { acked: ids.length } }, send: async () => ({}) }
+  const transport = { list: async () => ({ members: roster() }), inbox: async () => ({ messages: msgs.filter(m => !acked.has(m.id)) }), ack: async ids => { acks.push(ids.length); ids.forEach(i => acked.add(i)); return { acked: ids.length } }, send: async () => ({}) }
   const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: NAME, isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000 })
   await core.pull('test')
   assert.deepEqual(acks, [100, 100, 50])

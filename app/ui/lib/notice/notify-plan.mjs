@@ -33,11 +33,12 @@ function vibrateMs(n, phonePrefs, watching) {
   return 0
 }
 
-export function notifyPlan(n, { caps, notifyPrefs = null, phonePrefs = DEFAULT_VIBRATE_PREFS, status = 'online', openId = '', foreground = true, browserOn = false, tabHidden = false, log = m => console.warn('[ASN]', m) } = {}) {
+export function notifyPlan(n, { caps, notifyPrefs = null, phonePrefs = DEFAULT_VIBRATE_PREFS, status = 'online', openId = '', foreground = true, browserOn = false, tabHidden = false, seenElsewhere = false, log = m => console.warn('[ASN]', m) } = {}) {
   if (typeof caps?.desktopToast !== 'boolean' || typeof caps?.notifySound !== 'boolean' || typeof caps?.vibrate !== 'boolean') {
     log(`來信提醒沒拿到能力表，這則不提醒（kind=${String(n?.kind)}）`)
     return { ...QUIET }
   }
+  if (seenElsewhere) return { ...QUIET }
   const watching = foreground && openId !== '' && openId === (n?.friend?.id ?? '')
   return {
     sound: caps.notifySound ? soundOf(n, notifyPrefs, status) : null,

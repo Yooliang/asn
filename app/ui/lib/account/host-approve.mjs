@@ -5,13 +5,12 @@ const hasControl = s => /[\u0000-\u001f\u007f-\u009f]/.test(s)
 export const STALE_CODE = /已經用過|已經過期/
 export const UNKNOWN_KIND_TEXT = '這組碼無法辨認，請重新取得'
 export const BIND_TEXT = Object.freeze({
-  review: '請先看清楚上面的說明，確認沒問題再按一次「確認」。',
   confirm: '按下「確認」後，這台設備會被登記為你本人的設備。不是你剛剛在操作的那台，請不要確認。',
   replaces: '這台之前登記過另一把金鑰，核准後會換成這次的。',
   button: '確認',
 })
 export const HOST_CONFIRM_TEXT = '主機是新版時，核准後會一併登記為你本人的設備。'
-export const CLAIM_PLATFORM = Object.freeze({ claude: 'Claude', codex: 'Codex', grok: 'Grok', muse: 'Muse' })
+export const CLAIM_PLATFORM = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', muse: 'Muse' })
 export const CLAIMED_TEXT = Object.freeze({
   note: '廠牌與信箱是代理自己填的，未經驗證，請核對是不是你的帳號。',
   existing: go => `這個帳號已經在帳號頁上了；按${go}會再綁一個雲端對話到它。`,
@@ -31,6 +30,10 @@ export const claimedOf = body => {
   const claimed = cleanClaimed(body?.claimed)
   return claimed ? { claimed, accountState: body?.account_state === 'existing' ? 'existing' : 'new' } : {}
 }
+export const joinedOf = body => {
+  const { id, name, account } = body?.joined ?? {}
+  return typeof id === 'string' && id ? { joined: { id, name: typeof name === 'string' ? name : '', account: cleanClaimed(account) } } : {}
+}
 export const claimedLine = (peek, go = '核准', binds = false) => (peek?.claimed
   ? `代理自報的帳號是 ${CLAIM_PLATFORM[peek.claimed.vendor] ?? peek.claimed.vendor}「${peek.claimed.account}」。${CLAIMED_TEXT.note}${peek.accountState === 'existing' ? (binds ? CLAIMED_TEXT.existing(go) : CLAIMED_TEXT.existingUnbound(go)) : (binds ? CLAIMED_TEXT.fresh(go) : CLAIMED_TEXT.freshUnbound(go))}`
   : '')
@@ -49,7 +52,7 @@ export function readPeekBody(body) {
     const name = typeof body.name === 'string' && body.name.trim() && !hasControl(body.name) ? [...body.name.trim()].slice(0, 40).join('') : null
     const minutes = Number.isFinite(body.age_s) && body.age_s >= 0 ? Math.floor(body.age_s / 60) : null
     const bind = kind === 'bind' ? { bind: true, replacesKey: body.replaces_key === true } : {}
-    return { ok: true, cloud: kind === 'cloud', name, minutes, ...bind, ...(kind === 'cloud' ? claimedOf(body) : {}) }
+    return { ok: true, cloud: kind === 'cloud', name, minutes, ...bind, ...(kind === 'cloud' ? claimedOf(body) : {}), ...joinedOf(body) }
   }
   logUnknownKind(body)
   return { ok: false, code: 'unknown_kind', text: UNKNOWN_KIND_TEXT }

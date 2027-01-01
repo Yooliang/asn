@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { buildSendArgv, guardBash, mentionsPersonSignature, startNotice } from './lib'
+import { buildNoteArgv, buildSendArgv, guardBash, mentionsPersonSignature, startNotice } from './lib'
 
 const CLI = { asnCliPath: 'C:/ASN/asn-cli.exe' }
 
@@ -13,6 +13,23 @@ test('argv：--reply／--no-reply／--reply-to／--room', () => {
   expect(buildSendArgv({ room: 'r1', body: 'hi' }, CLI)).toEqual({
     argv: ['C:/ASN/asn-cli.exe', 'send', '--room', 'r1', '--body', 'hi'],
   })
+})
+
+test('#2040 asn_set_note：給內容就整份換掉，空的清掉，不給只看；換行原樣帶過去', () => {
+  const cli = CLI.asnCliPath
+  expect(buildNoteArgv({ text: ' 第一行\n--第二行 ' }, CLI)).toEqual({ argv: [cli, 'note', 'set', '第一行\n--第二行'] })
+  expect(buildNoteArgv({ text: ' \n' }, CLI)).toEqual({ argv: [cli, 'note', 'clear'] })
+  expect(buildNoteArgv({ text: '' }, CLI)).toEqual({ argv: [cli, 'note', 'clear'] })
+  expect(buildNoteArgv({}, CLI)).toEqual({ argv: [cli, 'note', 'show'] })
+  for (const [i, c] of [[{ text: 3 }, CLI], [{ text: null }, CLI], [{ text: 'x' }, {}]] as const) expect('error' in buildNoteArgv(i, c as never)).toBe(true)
+})
+
+test('#9410 argv：一對一房間要說 expects_reply 才寄，帶得出旗標與房間序號；群組照舊', () => {
+  const room = 'dm-0123456789abcdef0123', argv = ['C:/ASN/asn-cli.exe', 'send', '--pair', room, '--body', 'hi']
+  expect('error' in buildSendArgv({ room, body: 'hi' }, CLI)).toBe(true)
+  expect(buildSendArgv({ room, body: 'hi', expects_reply: true }, CLI)).toEqual({ argv: [...argv, '--reply'] })
+  expect(buildSendArgv({ room: ` ${room} `, body: 'hi', expects_reply: false, reply_to: '12' }, CLI)).toEqual({ argv: [...argv, '--no-reply', '--reply-to', '12'] })
+  expect(buildSendArgv({ room: 'g1', body: 'hi', expects_reply: true }, CLI)).toEqual({ argv: ['C:/ASN/asn-cli.exe', 'send', '--room', 'g1', '--body', 'hi'] })
 })
 
 test('argv：缺欄位一律回錯誤，不組命令', () => {
@@ -42,6 +59,18 @@ test('Bash 守門：--to 沒旗標擋、有旗標與 --room 放行', () => {
   expect(guardBash('node send.mjs --room r1 --body hi')).toBeUndefined()
   expect(guardBash('ls -la')).toBeUndefined()
   expect(guardBash('asn recv --once')).toBeUndefined()
+})
+
+test('Bash 守門：多行續行（Bash \\／PowerShell 反引號）的寄信指令照同一條看（#8736）', () => {
+  const need = '請加 --reply 或 --no-reply，或改用 asn_send 工具'
+  expect(guardBash('asn send --to PC1 \\\n  --no-reply --body hi')).toBeUndefined()
+  expect(guardBash('asn send --to PC1 `\n  --reply --body hi')).toBeUndefined()
+  expect(guardBash('asn send --to PC1 \\\r\n  --no-reply')).toBeUndefined()
+  expect(guardBash('asn send --to PC1 \\\n  --body hi')).toBe(need)
+  expect(guardBash('asn send --to PC1 --no-reply \\\n  --as_person')).toContain('本人簽章')
+  expect(guardBash('asn send --to PC1\n--no-reply')).toBe(need)
+  expect(guardBash('asn send --to PC1 \\\\\n  --no-reply')).toBe(need)
+  expect(guardBash('asn send --to PC1 ``\n  --no-reply')).toBe(need)
 })
 
 test('Bash 守門：本人簽章相關一律擋（即使有旗標）', () => {
@@ -80,7 +109,11 @@ test('Bash 守門：只認真正的指令呼叫，引號／heredoc 裡的字不�
 
 test('外掛本體：asn_send 走 $.process.run、缺欄位不執行', { options: { asn_cli_path: 'C:/ASN/asn-cli.exe' } }, async ($, on) => {
   const ran: string[][] = []
-  on('tool.register', () => ({ value: { tool: 'mcp__asn__asn_send' } }) as never)
+  const named: string[] = []
+  on('tool.register', (_, e) => {
+    named.push((e as { name: string }).name)
+    return { value: { tool: `mcp__asn__${(e as { name: string }).name}` } } as never
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('process.run', (_, e) => {
     ran.push([...(e as { argv: string[] }).argv])
@@ -89,6 +122,7 @@ test('外掛本體：asn_send 走 $.process.run、缺欄位不執行', { options
   on('tool.call', () => ({ result: {} }))
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect([...named].sort()).toEqual(['asn_send', 'asn_set_note', 'asn_status', 'asn_who'])
   const denied = await $.tool.call({ tool: 'Bash', command: 'node send.mjs --to X --body hi' })
   expect(denied.deny).toContain('--reply')
   const ok = await $.tool.call({ tool: 'Bash', command: 'node send.mjs --to X --body hi --no-reply' })
@@ -102,9 +136,12 @@ test('外掛本體：asn_send 走 $.process.run、缺欄位不執行', { options
 
   await $.tool.call({ tool: 'mcp__asn__asn_send', to: 'PC1', body: 'hi' } as never)
   expect(ran.length).toBe(1)
+
+  const noted = await $.tool.call({ tool: 'mcp__asn__asn_set_note', text: '記得交接' } as never)
+  expect(ran.slice(1)).toEqual([['C:/ASN/asn-cli.exe', 'note', 'set', '記得交接']])
+  expect(JSON.stringify(noted)).toContain('sent id=1')
 })
 
-// asn_cli_path 留空：自動找 LOCALAPPDATA 下 ASN 資料夾的 asn-cli.exe（存在才用），否則回「尚未設定」
 const DEFAULT_CLI = 'C:\\Users\\u\\AppData\\Local\\ASN\\asn-cli.exe'
 const autoFind = async ($: any, on: any, present: boolean) => {
   const ran: string[][] = []

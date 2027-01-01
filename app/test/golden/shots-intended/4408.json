@@ -1,0 +1,12 @@
+{
+  "reason": "#4408：通知設定頁「額度」那一組多一列「LINE 提醒這個月用完」（開關和一行說明），放在「Claude 額度用完、信件暫扣」下面、「收發室回覆給你的話」上面；下面的列往下移一列。只有通知設定頁變，版面樣式不變。",
+  "scenarios": [
+    "m-set-notices-360",
+    "m-set-notices-aero",
+    "m-set-notices-line",
+    "m-set-notices-modern",
+    "list-set-narrow-notices-aero",
+    "list-set-narrow-notices-line",
+    "list-set-narrow-notices-modern"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "session": {
+    "id": "11111111-2222-3333-4444-555555555555",
+    "d_node": "web-node-1",
+    "t_node": "t-node-1",
+    "window": "小乙",
+    "scope": "input",
+    "expires_s": 1830000000
+  },
+  "d_pub": "L1QfdncFSp6gDfl3I4SaoywMJCHpj0LWao5Ct9lycF4",
+  "d_eph": "Hn3sXmVjDjjJFE_1R6zX1JkNiyeDL9HlqGa4RjxypHE",
+  "d_sig": "dNyAOuvbxniqQCLKPsEOxMoFyXh5xRWY6QvPn6QKDwbLKxTemxHdq5gF0mfv1BaMPNx5Bz9hMcoWut0gVBzpCw",
+  "t_pub": "ITASYnPvnnbX1j75ikdDqTVWzWx0TZgO2JxEHiTi43M",
+  "t_eph": "1OfYMkks9btBV-Gq7Loh3Rytd9Qj8gN58aJyjUk8QjA",
+  "t_sig": "m8Id2AW3AROfEMrRCjPjMI7OQi-ztK5VioSkSdznPKb_kaTdUKiYkhcuRxum7IT_KgL7PPfltv8QpJ2FSfkgBw",
+  "shared_hex": "9bae9dace80e259577871ecbd27977dca837ef07c7d2e0319af5e5e3f986603c",
+  "session_key_hex": "ef901acc3efac72289a3b3e0f7e40afb9c688a3639ec65475b1f5ce13d8a5739",
+  "input_key_hex": "d84b82da417d20a26da8c9c58d56560e9e2a85832cfd06b0ab755acf175752f0",
+  "frame_seq": 7,
+  "frame_wire": "AAAAAAAAAAemFTAVFXgk3prCJXzvcDryVF_W2cey41AlXjFa2jS8NzvN6dTXh4OOd0jD4ud9FDPB4jHcWy4gDqj6chNcOnPp5smz01QbPSujate_voBpdVJxlH0vzkmAECHVSBrX1--teJ4D9SIfKgpavRGcDj70kMoF4xQ9xgklbLT5tF470YQi_8mCMdQlLA",
+  "frame_text_filtered": "hello \u001b[31mred\u001b[0m end",
+  "end_seq": 8,
+  "end_wire": "AAAAAAAAAAiC6Ja8iWWRLzUVDHUCrxEJDA934L3s1_abAYGlOqgvnXMb8e7FymciVDZrv5fTkO7lNw",
+  "end_code": "target_ended",
+  "input_seq": 3,
+  "input_wire": "AAAAAAAAAAMWjhvJm4WE0pwJISf6kwIJzfp41xxriJKUaghe9Xq_X4362JXnEfhoojRe3Q",
+  "input_data": "ls -la\r"
+}

@@ -27,7 +27,7 @@ const phone = (o: Record<string, unknown> = {}) => ({ node: "NEWPC", kind: "clau
 Deno.test("node_setup_request：新模式只對 claude、三個簽章欄都要有；通過時多帶 p_mode，舊模式的呼叫形狀不變", async () => {
   const f = fake(() => ({ ok: true, already: false, state: "pending" }));
   const r = await handleAccountAction(f.deps, "node_setup_request", bearer, null, phone());
-  assertEquals(r, { status: 200, body: { ok: true, already: false, state: "pending" } });
+  assertEquals(r, { status: 200, body: { ok: true, already: false, state: "pending" }, asked: "NEWPC" });
   assertEquals(f.calls[0].args, { p_user: UID, p_node: "NEWPC", p_kind: "claude", p_payload: '{"v":"asn-device-login-req-v2"}', p_sig: SIG, p_p_node: "PHONE", p_mode: "relogin_phone" });
   for (const bad of [phone({ payload: undefined }), phone({ sig: undefined }), phone({ p_node: undefined }), phone({ kind: "codex" }), phone({ kind: "agy" }), phone({ mode: "RELOGIN_PHONE" }), phone({ mode: "relogin_phone2" })]) {
     const g = fake();

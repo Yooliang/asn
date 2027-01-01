@@ -112,3 +112,23 @@ async fn _2284_同一程序裡收發室重開_還在跑的換班不當遺留() {
     r.ops.handover_done("h3");
     assert!(record(&r).contains("h4") && !record(&r).contains("h3"), "{}", record(&r));
 }
+
+#[tokio::test]
+async fn _8860_夥伴管理_問到空的才算沒有待辦_有請求_問失敗都不算_遺留或結果沒送到另外看得出來() {
+    let st = Arc::new(Mutex::new(Srv { result_code: 500, ..Default::default() }));
+    let r = rig_with_server(Opt::default(), st.clone());
+    assert!(!r.ops.all_sent(), "還沒查過上次有沒有留下東西");
+    assert!(r.ops.pull().await && r.ops.all_sent());
+    st.lock().unwrap().ops = vec![json!({ "id": "88600004-2222-3333-4444-555555555555", "op": "沒這種", "name": "T-小文" })];
+    assert!(!r.ops.pull().await, "有請求");
+    wait_results(&st, 1).await;
+    assert!(r.ops.pull().await && !r.ops.all_sent(), "後台沒有新的，可是結果還沒送到");
+
+    let left = rig_with_server(Opt::default(), st.clone());
+    leave(&left, "left-8860", false);
+    assert!(left.ops.pull().await && !left.ops.all_sent(), "上次留下的還沒回報到");
+
+    let old = rig_with_server(Opt::default(), Arc::new(Mutex::new(Srv { unsupported: true, ..Default::default() })));
+    assert!(!old.ops.pull().await, "問失敗");
+    assert!(old.ops.pull().await, "後台不認得這個動作，之後不再問");
+}

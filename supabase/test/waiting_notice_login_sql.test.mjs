@@ -57,18 +57,17 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const OWNER = 'bbbbbbbb-0000-0000-0000-00000000000a'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid, name text);
     create table relay.messages(id uuid default gen_random_uuid() primary key, fanout_id uuid, from_node text, from_agent text, to_node text, body text, expects_reply boolean, kind text, created_at timestamptz default now());
     insert into relay.nodes(id, owner_user, name) values ('W', '${OWNER}', '工作機'), ('X', null, '沒有主人');
     create function public.asn_user_owns_node(u uuid, n text) returns boolean language sql as $$ select true $$;
     create function public.asn_person_alias(u uuid) returns text language sql as $$ select 'u:' || right(u::text, 4) $$;
     create function public.asn_relay_send(a text, b text, c text, d text, e text, f uuid, g boolean, h uuid, i boolean) returns jsonb language plpgsql as $$
-      declare v uuid; begin insert into relay.messages(from_node, from_agent, to_node, body, expects_reply) values (a, b, c, e, g) returning id into v; return jsonb_build_object('ok', true, 'id', v, 'bell_topics', jsonb_build_array('bell-1')); end $$;`)
-  await db.exec(fnOf('20261111100000_notice_center.sql', 'asn_relay_send_notice'))
-  await db.exec(fnOf('20261111100000_notice_center.sql', 'asn_relay_waiting_notice')) // 上一版
-  await db.exec(mig)
+      declare v uuid; begin insert into relay.messages(from_node, from_agent, to_node, body, expects_reply) values (a, b, c, e, g) returning id into v; return jsonb_build_object('ok', true, 'id', v, 'bell_topics', jsonb_build_array('bell-1')); end $$;`, fnOf('20261111100000_notice_center.sql', 'asn_relay_send_notice'),
+    fnOf('20261111100000_notice_center.sql', 'asn_relay_waiting_notice'),
+    mig]
+  const db = track(await PGlite.after(steps))
   return db
 }
 const notice = async (db, node, kind, win = 'asn雯') => (await db.query('select public.asn_relay_waiting_notice($1, $2, $3, null, null) r', [node, win, kind])).rows[0].r

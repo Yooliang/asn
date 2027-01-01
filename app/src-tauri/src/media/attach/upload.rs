@@ -1,9 +1,7 @@
-use super::{is_uuid, same_host};
+use super::{is_uuid, same_host, transfer_time};
 use crate::relay::Relay;
 use serde_json::{json, Value};
-use std::time::Duration;
-
-pub const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+use std::time::{Duration, Instant};
 
 #[derive(Debug, PartialEq)]
 pub enum UploadFail {
@@ -39,15 +37,16 @@ pub async fn upload_one(relay: &Relay, http: &reqwest::Client, init: Value, mime
     if !same_host(url, relay.base()) {
         return Err(UploadFail::OffHost);
     }
-    put_bytes(relay.send_backoff_ms(), http, url, mime, bytes, UPLOAD_TIMEOUT).await?;
+    put_bytes(relay.send_backoff_ms(), http, url, mime, bytes, transfer_time(bytes.len() as u64)).await?;
     relay.api_resend("attach_commit", Some(json!({ "id": id })), None).await.map_err(UploadFail::Api)?;
     Ok(id)
 }
 
 async fn put_bytes(backoff: &[u64], http: &reqwest::Client, url: &str, mime: &str, bytes: &[u8], timeout: Duration) -> Result<(), UploadFail> {
+    let until = Instant::now() + timeout;
     let mut tries = 0;
     loop {
-        let sent = http.put(url).header("content-type", mime).timeout(timeout).body(bytes.to_vec()).send().await;
+        let sent = http.put(url).header("content-type", mime).timeout(until.saturating_duration_since(Instant::now())).body(bytes.to_vec()).send().await;
         let (wait, why) = match sent {
             Ok(r) if r.status().is_success() => return Ok(()),
             Ok(r) => {

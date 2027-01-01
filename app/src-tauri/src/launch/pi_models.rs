@@ -20,7 +20,7 @@ fn store<T>(slot: &Mutex<Option<(Instant, T)>>, v: T) {
 const LIST_TIMEOUT_SECS: u64 = 10;
 const MAX_MODELS: usize = 300;
 const READ_MAX: usize = 5_000;
-pub const KNOWN_PROVIDERS: [&str; 8] = ["anthropic", "openai-codex", "openai", "xai", "google", "deepseek", "minimax", "qwen"];
+pub const KNOWN_PROVIDERS: [&str; 10] = ["anthropic", "openai-codex", "openai", "xai", "google", "google-ai-ultra", "deepseek", "minimax", "meta", "qwen"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PiModel {
@@ -156,15 +156,30 @@ pub fn models_real(force: bool) -> Vec<PiModel> {
     }
 }
 
-fn check_one(p: &'static str) -> Value {
-    let state = match super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS) {
-        Ok((_, out)) => parse_auth(&out),
-        Err(_) => "unknown",
-    };
-    json!({ "provider": p, "state": state })
+fn asked_providers(muse_code: bool) -> Vec<&'static str> {
+    KNOWN_PROVIDERS.into_iter().filter(|p| muse_code || *p != "meta").collect()
 }
 
-/// 8 個提供者同時查（各自一條執行緒，單一逾時 10 秒，整體最多約 10 秒），順序照 KNOWN_PROVIDERS
+fn auth_type_of(text: &str) -> Option<&'static str> {
+    let v = text.lines().find_map(|l| serde_json::from_str::<Value>(l.trim()).ok())?;
+    ["oauth", "api_key"].into_iter().find(|k| v.get("authType").and_then(Value::as_str) == Some(k))
+}
+
+fn provider_row(p: &str, out: &str) -> Value {
+    let mut row = json!({ "provider": p, "state": parse_auth(out) });
+    if let Some(auth) = auth_type_of(out) {
+        row["auth"] = json!(auth);
+    }
+    row
+}
+
+fn check_one(p: &'static str) -> Value {
+    match super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS) {
+        Ok((_, out)) => provider_row(p, &out),
+        Err(_) => json!({ "provider": p, "state": "unknown" }),
+    }
+}
+
 pub fn providers_real(force: bool) -> Value {
     if !force {
         if let Some(v) = fresh(&PROVIDERS_CACHE, Instant::now()) {
@@ -172,8 +187,9 @@ pub fn providers_real(force: bool) -> Value {
         }
     }
     let rows: Vec<Value> = std::thread::scope(|sc| {
-        let hs: Vec<_> = KNOWN_PROVIDERS.iter().map(|p| sc.spawn(move || check_one(p))).collect();
-        hs.into_iter().zip(KNOWN_PROVIDERS).map(|(h, p)| h.join().unwrap_or_else(|_| json!({ "provider": p, "state": "unknown" }))).collect()
+        let asked = asked_providers(super::profiles::muse_code_wanted());
+        let hs: Vec<_> = asked.iter().map(|&p| sc.spawn(move || check_one(p))).collect();
+        hs.into_iter().zip(asked).map(|(h, p)| h.join().unwrap_or_else(|_| json!({ "provider": p, "state": "unknown" }))).collect()
     });
     let v = json!(rows);
     if rows.iter().any(|r| r["state"] != "unknown") {
@@ -184,6 +200,22 @@ pub fn providers_real(force: bool) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn 沒開_muse_code_的入口_不問_pi_有沒有登入_meta_9234() {
+        assert!(!super::asked_providers(false).contains(&"meta"));
+        assert_eq!(super::asked_providers(true), super::KNOWN_PROVIDERS);
+        assert_eq!(super::asked_providers(false).len() + 1, super::KNOWN_PROVIDERS.len());
+    }
+
+    #[test]
+    fn 登入狀態_9234_帶出是帳號登入還是金鑰_舊版_pi_沒說就不帶() {
+        let row = |out: &str| super::provider_row("meta", out);
+        assert_eq!(row(r#"{"status":"ready","provider":"meta","authType":"oauth"}"#), serde_json::json!({ "provider": "meta", "state": "ready", "auth": "oauth" }));
+        assert_eq!(row(r#"{"status":"ready","provider":"meta","authType":"api_key"}"#)["auth"], "api_key");
+        assert_eq!(row(r#"{"status":"ready","provider":"meta","authType":"別的"}"#), serde_json::json!({ "provider": "meta", "state": "ready" }));
+        assert_eq!(row(r#"{"status":"not_ready","provider":"meta","reason":"credentials_not_configured"}"#), serde_json::json!({ "provider": "meta", "state": "not_ready" }));
+    }
+
     #[test]
     fn 摘要的模型清單_只讀快取不等_過期才在背景重查一次_同時只跑一個_第一次先不帶() {
         use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -316,7 +348,7 @@ deepseek      deepseek-v4-pro             1M       384K     yes       no    \n";
         let p = providers_real(true);
         eprintln!("providers 並行耗時 {:?}", t.elapsed());
         let arr = p.as_array().unwrap();
-        assert_eq!(arr.len(), KNOWN_PROVIDERS.len());
+        assert_eq!(arr.len(), super::asked_providers(crate::launch::profiles::muse_code_wanted()).len());
         assert!(arr.iter().any(|r| r["provider"] == "qwen" && r["state"] == "missing"), "pi 1.4.0 沒有 qwen：{p}");
         eprintln!("models={} providers={p}", m.len());
     }

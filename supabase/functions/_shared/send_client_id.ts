@@ -10,18 +10,23 @@ export function parseClientId(v: unknown): { ok: true; id: string | null } | { o
   return { ok: false };
 }
 
-/** 寄信前先認重複：回已寄出那封的 id；沒有、或後台還沒套用查詢函式、或查詢失敗，回 null（之後寄信時資料庫還會再去重一次） */
-export async function findSentByClientId(rpc: RpcFn, node: string, clientId: string): Promise<string | null> {
+export type SentPlace = { room: string; seq: number } | Record<never, never>;
+
+export function placeOf(data: unknown): SentPlace {
+  const { room, seq } = (data ?? {}) as { room?: unknown; seq?: unknown };
+  return typeof room === "string" && Number.isSafeInteger(seq) ? { room, seq: seq as number } : {};
+}
+
+export async function findSentByClientId(rpc: RpcFn, node: string, clientId: string): Promise<{ id: string; place: SentPlace } | null> {
   const { data, error } = await rpc("asn_relay_send_lookup", { p_node: node, p_client_id: clientId });
   if (error) {
     if (!rpcMissing(error)) console.error("send_lookup", error);
     return null;
   }
   const id = (data as { id?: unknown } | null)?.id;
-  return typeof id === "string" ? id : null;
+  return typeof id === "string" ? { id, place: placeOf(data) } : null;
 }
 
-/** 寄信：有 client_id 走 asn_relay_send_idem（資料庫去重）；後台還沒套用（找不到函式）→ 退回一般寄信 */
 export async function sendWithClientId(
   rpc: RpcFn,
   clientId: string | null,
@@ -31,4 +36,9 @@ export async function sendWithClientId(
   const r = await rpc("asn_relay_send_idem", { ...args, p_client_id: clientId });
   if (r.error && rpcMissing(r.error)) return await sendWithPerson(rpc, args);
   return r;
+}
+
+export function clientIdArg(v: unknown): { p_client_id?: string } {
+  const c = parseClientId(v);
+  return c.ok && c.id ? { p_client_id: c.id } : {};
 }

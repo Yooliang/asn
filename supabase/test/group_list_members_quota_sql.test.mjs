@@ -41,8 +41,7 @@ const HOUR = 3600_000
 const iso = (ms) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(/\.\d+Z$/, 'Z')
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -50,8 +49,8 @@ async function boot() {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files.filter((f) => f <= F)) await db.exec(read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`, ...files.filter((f) => f <= F).map((f) => read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))]
+  const db = track(await PGlite.after(steps))
   const now = Date.now()
   const win = JSON.stringify([{ name: 'weekly', left_pct: 0, read_at: iso(now - 60_000), read_node: W1, resets_at: iso(now + 5 * HOUR) }])
   await db.exec(`

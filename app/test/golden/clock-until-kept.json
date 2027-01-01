@@ -1,0 +1,20 @@
+{
+  "到期、放棄等待的期限：時鐘往回時晚一點才到，換成 sinceMs 會馬上當成過期": {
+    "lib/account/switch-result.mjs": 1,
+    "lib/chat/chatpane/pane-pending.mjs": 1,
+    "lib/chat/markdown.mjs": 1,
+    "lib/mobile/launch-track.mjs": 2,
+    "lib/partner/partner-launch-notify.mjs": 1,
+    "lib/tasks/task-manager.mjs": 1,
+    "lib/web/web-backend.mjs": 1
+  },
+  "到期時間是後台給的": {
+    "lib/notice/ask-session.mjs": 1,
+    "lib/rooms/card-submit.mjs": 1,
+    "lib/web/web-login.mjs": 2
+  },
+  "已經自己處理時鐘往回": {
+    "lib/link/inbox-ledger.mjs": 2,
+    "lib/link/link-core.mjs": 3
+  }
+}

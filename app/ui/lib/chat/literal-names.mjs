@@ -1,8 +1,11 @@
-const REST = String.raw`(?:\*\*|~~)?(?:\\(?:\*\*|~~)|(?!https?:\/\/|\[[^\]\n]{0,200}\]\(https?:|\*\*|~~)[^\s\x60|<>"，。；：、！？」』）]|(?: [\w().&+-]{1,40}){1,4}(?=\\[^*_]))*`
+const REST = String.raw`(?:\*\*|~~)?(?:\\(?:\*\*|~~)|(?!https?:\/\/|\[[^\]\n]{0,200}\]\(https?:|\*\*|~~)[^\s\x60|<>"，。；：、！？」』）]|(?: [\p{L}\p{N}_().&+-]{1,40}){1,4}(?=\\(?:[^*_]|\*[.*\\]|_[\w.-]*(?:\\|\.\w))))*`
+const CJK = String.raw`\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}`
+const notAfterWord = (extra, cjkOk) => new RegExp((cjkOk ? `(?![${CJK}])` : '') + String.raw`[\p{L}\p{N}_` + extra + ']$', 'u')
 const starting = (head, notAfter) => ({ notAfter, re: new RegExp(head + REST, 'uy') })
 const DRIVE = starting(String.raw`[A-Za-z]:\\(?!\\|\*(?![.*\\]))`, /[A-Za-z0-9_\\]$/)
-const SHARE = starting(String.raw`\\\\[^\\\s*]+\\(?!\\)`, /[\p{L}\p{N}_\\:.)\]%~]$/u)
-const ROOTED = starting(String.raw`(?:%\w{1,40}%|\$env:\w{1,40}|\$HOME|~|\.{1,2})\\(?!\\)`, /[\p{L}\p{N}_\\.~%$]$/u)
+const SHARE = starting(String.raw`\\\\[^\\\s*]+\\(?!\\)`, notAfterWord(String.raw`\\:.)\]%~`, true))
+const ROOTED = starting(String.raw`(?:%\w{1,40}%|\$env:\w{1,40}|\$HOME|~)\\(?!\\)`, notAfterWord(String.raw`\\.~%$`, true))
+const DOTTED = starting(String.raw`\.{1,2}\\(?!\\)`, notAfterWord(String.raw`\\.~%$`, false))
 const DOT_FOLDER = { after: /[A-Za-z_]$/, re: /\\\.(?=[A-Za-z])/y }
 const WORD = /[\p{L}\p{N}_]$/u
 const DUNDER_IN_PATH = { after: /[./\\]$/, re: /__[a-z][a-z0-9]*(?:_[a-z0-9]+)*__(?![\p{L}\p{N}_])/uy }
@@ -13,7 +16,7 @@ function kindsAt(s, i) {
   if (c === '_') return next === '_' ? [DUNDER_IN_PATH, DUNDER] : []
   if (c === '\\') return next === '\\' ? [SHARE] : [DOT_FOLDER]
   if (c === '~') return next === '\\' ? [ROOTED] : []
-  if (c === '.') return next === '\\' || (next === '.' && s[i + 2] === '\\') ? [ROOTED] : []
+  if (c === '.') return next === '\\' || (next === '.' && s[i + 2] === '\\') ? [DOTTED] : []
   if (c === '%' || c === '$') return [ROOTED]
   return next === ':' && s[i + 2] === '\\' ? [DRIVE] : []
 }

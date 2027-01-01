@@ -10,9 +10,15 @@ mod attach_cmd;
 mod avatar_cmd;
 mod inbox_cmd;
 pub mod note;
+mod note_cmd;
 pub(crate) mod caller;
+mod ledger_cmd;
+mod recv_ledger;
+pub(crate) mod replied_cmd;
+mod quota;
 mod quota_cmd;
 mod claude_usage_cmd;
+pub(crate) mod codex_mail;
 mod gemini_quota_cmd;
 pub(crate) mod env;
 mod forward_gate_cmd;
@@ -21,10 +27,18 @@ mod recv;
 mod card;
 mod card_request;
 mod confirm;
+mod grant_ask;
+mod owner;
+mod report_cmd;
 mod room;
+pub(crate) use room::taipei_minute;
+mod pair_rooms;
 mod secret;
 mod send;
+mod send_pair;
 mod site_cmd;
+mod status_cmd;
+mod term_caller;
 mod text_in;
 mod unsure;
 mod upload;
@@ -35,7 +49,9 @@ pub(crate) mod testsupport;
 #[cfg(test)]
 mod tests;
 
+pub use attach_cmd::download as download_attachment;
 pub(crate) use caller::http_status;
+pub(crate) use send::mark_replied;
 pub use caller::process_table;
 pub use recv::iso;
 pub use env::{Env, ProcTable};
@@ -64,8 +80,11 @@ pub struct Io<'a> {
 }
 impl Io<'_> {
     pub fn outln(&mut self, s: &str) {
-        let _ = writeln!(self.out, "{s}");
-        let _ = self.out.flush();
+        let _ = self.put(s);
+    }
+    pub fn put(&mut self, s: &str) -> std::io::Result<()> {
+        writeln!(self.out, "{s}")?;
+        self.out.flush()
     }
     pub fn errln(&mut self, s: &str) {
         let _ = writeln!(self.err, "{s}");
@@ -73,24 +92,28 @@ impl Io<'_> {
     }
 }
 
-pub const SUBCOMMANDS: [&str; 14] = ["send", "recv", "room", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "who", "site", "forward-gate"];
+pub const SUBCOMMANDS: [&str; 21] = ["report", "replied", "send", "status", "note", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate", codex_mail::SUBCOMMAND];
 
-/// 第一個參數是子命令才算命令列呼叫（asn.exe 據此決定要不要跑命令列）
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
 }
 
 const TOP_USAGE: &str = "用法：
-  asn send   --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>] [--file <路徑> ...]
+  asn send   --room <一對一房間編號 dm-…> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件編號|房間序號>] [--file <路徑> ...]   （信上沒有房間編號時才用舊寫法 --to <節點/視窗名>）
   asn send   --room <群組id|群組名> --body \"<內文>\"
-  asn send   --whoami
-  asn who    [名字片段] [--json]   （列出所有夥伴的完整收件位址「節點/視窗名」；不確定 --to 怎麼寫先查這個）
+  asn send   --whoami [--json]
+  asn status \"<一句話>\" | --clear   （回報自己現在在做什麼，同群組的人看得到）
+  asn note set \"...\" | show | clear   (asn note --help)
+  asn who    [名字片段] [--json] [--open-room]   （列出所有夥伴的編號，和你跟他的一對一房間；寄信前先查這個，還沒有房間就加 --open-room 開好）
+  asn quota  [關鍵字] [--json]   （各帳號的額度剩多少、何時重置、哪些夥伴在用；讀這台電腦存的那一份帳號列表）
   asn recv   --once | --watch | --peek [--count-only]
-  asn room   --rooms | --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
-  asn room   confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話>\"   （危險操作前請主持人確認）
+  asn room   --rooms | --room-read <群組id|群組名|一對一房間編號> | open <夥伴編號|me>   [--last N | --since SEQ] [--json]
+  asn room   confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話>\"   （危險操作前請主人確認）
   asn room   confirm-status <id> [--peek]
   asn room   card-use --room <群組id|群組名> --seq <訊息序號> --kind ask|exec   （AI 扣邀請你的人帶來的受邀者的詢問卡或執行卡）
   asn room   card-request --room <群組id|群組名> --seq <訊息序號> --summary \"<一句話>\"   （要動手前請對方送出執行卡）
+  asn replied <mail-id>… [--json]   (asn replied --help)
+  asn ledger list | read | claim | done | fail   （讀這台的收信帳本：有哪些對話、領下一批、標記做完）
   asn attach --id <附件編號> [--out <路徑>]
   asn avatar set --file <圖> / clear   （夥伴換自己的頭像：png／jpg／webp 會在本機裁成正方形、縮成 96×96；只能改呼叫者自己，每小時 5 次）
   asn inbox   [--all | --json | --done <信件id> ...]   （收件匣模式：讀 asn-bridge run --inbox 存下的信、標記已處理）
@@ -104,7 +127,6 @@ const TOP_USAGE: &str = "用法：
   asn gemini-quota  < 狀態列資料   （ASN 開的 agy 視窗自動帶上：記下目前 Gemini 帳號的剩餘額度，印一行狀態）
 各子命令加 --help 看詳細說明。身分（節點、寄件視窗名）自動判定，不能自填。";
 
-/// 跑一個子命令；回結束碼。不論成功失敗，錯誤都印到 io.err
 pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
     let Some(sub) = args.first() else {
         io.errln(TOP_USAGE);
@@ -121,8 +143,13 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
     let res: R<i32> = rt.block_on(async {
         match sub.as_str() {
             "send" => send::main(rest, env, io).await,
+            "status" => status_cmd::main(rest, env, io).await,
+            "note" => note_cmd::main(rest, env, io).await,
+            "report" => report_cmd::main(rest, env, io),
             "recv" => recv::main(rest, env, io).await,
             "room" => room::main(rest, env, io).await,
+            "ledger" => ledger_cmd::main(rest, env, io).await,
+            "replied" => replied_cmd::main(rest, env, io).await,
             "attach" => attach_cmd::main(rest, env, io).await,
             "avatar" => avatar_cmd::main(rest, env, io).await,
             "secret" => secret::main(rest, env, io).await,
@@ -131,10 +158,11 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
             "claude-quota" => quota_cmd::main(rest, env, io).await,
             "claude-usage" => claude_usage_cmd::main(rest, env, io).await,
             "gemini-quota" => gemini_quota_cmd::main(rest, env, io).await,
+            "quota" => quota::main(rest, env, io).await,
             "who" => who::main(rest, env, io).await,
             "site" => site_cmd::main(rest, env, io).await,
             "forward-gate" => forward_gate_cmd::main(rest, env, io).await,
-            // 無視窗版自己更新時，換檔前用它確認新的執行檔跑得起來、版本對（#2863）
+            codex_mail::SUBCOMMAND => codex_mail::main(rest, env, io).await,
             "--version" | "-V" => {
                 io.outln(&format!("asn-cli {}", env!("CARGO_PKG_VERSION")));
                 Ok(0)
@@ -225,12 +253,10 @@ pub fn cmd_prefix(sub: &str) -> Option<String> {
     Some(format!("{} {sub}", command_path(&exe)))
 }
 
-/// 給設定頁「複製寄信指令」用的範例（完整路徑）
 pub fn send_example() -> Option<String> {
-    Some(format!("{} --to <節點/視窗名> --body \"內文\" --no-reply", cmd_prefix("send")?))
+    Some(crate::i18n::text("zh-Hant", "send.example", &[("cmd", &cmd_prefix("send")?)]))
 }
 
-/// 設定頁「寄信指令」：命令列的完整路徑與寄信範例；找不到執行檔回 null
 pub fn info() -> serde_json::Value {
     match (cli_exe(), send_example()) {
         (Some(p), Some(example)) => serde_json::json!({ "path": command_path(&p), "example": example }),

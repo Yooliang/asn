@@ -71,7 +71,7 @@ export const UsageBar = {
           </span>
         </span>
       </span>
-      <span class="usage-item usage-ctx" v-if="view.ctx" :class="phone ? '' : 'asn-hover-host'" :tabindex="phone ? null : 0" :title="phone ? view.ctx.title : null" :aria-describedby="phone ? null : uid + '-ctx'"><usage-icon name="gauge"></usage-icon><span class="usage-meter" :class="'tone-' + view.ctx.tone" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="view.ctx.pct" :aria-label="view.ctx.title"><i :class="'tone-' + view.ctx.tone" :style="{ width: view.ctx.pct + '%' }"></i></span><b>{{ view.ctx.text }}</b><asn-hover-tip v-if="!phone" :id="uid + '-ctx'" :text="view.ctx.title" align="end"></asn-hover-tip></span>
+      <span class="usage-item usage-ctx" v-if="view.ctx" :class="[phone ? '' : 'asn-hover-host', view.ctx.pct === null ? 'is-used' : '']" :tabindex="phone ? null : 0" :title="phone ? view.ctx.title : null" :aria-describedby="phone ? null : uid + '-ctx'"><usage-icon name="gauge"></usage-icon><span class="usage-meter" v-if="view.ctx.pct !== null" :class="'tone-' + view.ctx.tone" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="view.ctx.pct" :aria-label="view.ctx.title"><i :class="'tone-' + view.ctx.tone" :style="{ width: view.ctx.pct + '%' }"></i></span><b>{{ view.ctx.text }}</b><asn-hover-tip v-if="!phone" :id="uid + '-ctx'" :text="view.ctx.title" align="end"></asn-hover-tip></span>
       <span class="usage-item usage-ctx is-empty" v-else><usage-icon name="gauge"></usage-icon><span class="usage-meter is-pending" aria-hidden="true"></span><b class="usage-ph">—</b></span>
     </template>
   </div>`,
@@ -95,7 +95,7 @@ export const UsageSheet = {
       <template v-else>
         <section class="usage-sec" v-if="view.ctxDetail">
           <h2 class="usage-sheet-h"><usage-icon name="gauge"></usage-icon>{{ USAGE_TEXT.ctxTitle }}<asn-help :label="'說明：' + USAGE_TEXT.ctxTitle" :text="view.ctxDetail.tip.join(' ')"></asn-help></h2>
-          <div class="usage-gaugerow"><div class="usage-gauge" :class="view.ctxDetail.pct === null ? 'is-pending' : 'tone-' + view.ctxDetail.tone" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="view.ctxDetail.pct" :aria-label="USAGE_TEXT.ctxTitle"><i v-if="view.ctxDetail.pct !== null" :style="{ width: view.ctxDetail.pct + '%' }"></i></div><b class="usage-gauge-pct" :class="view.ctxDetail.tone ? 'tone-' + view.ctxDetail.tone : ''">{{ view.ctxDetail.pct === null ? '—' : view.ctxDetail.pct + '%' }}</b></div>
+          <div class="usage-gaugerow" v-if="!view.ctxDetail.noGauge"><div class="usage-gauge" :class="view.ctxDetail.pct === null ? 'is-pending' : 'tone-' + view.ctxDetail.tone" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="view.ctxDetail.pct" :aria-label="USAGE_TEXT.ctxTitle"><i v-if="view.ctxDetail.pct !== null" :style="{ width: view.ctxDetail.pct + '%' }"></i></div><b class="usage-gauge-pct" :class="view.ctxDetail.tone ? 'tone-' + view.ctxDetail.tone : ''">{{ view.ctxDetail.pct === null ? '—' : view.ctxDetail.pct + '%' }}</b></div>
           <p class="usage-sheet-line">{{ view.ctxDetail.line }}</p>
         </section>
         <section class="usage-sec" v-if="view.compactDetail">

@@ -39,8 +39,8 @@ test('app/ui 每一支：沒有沒註解的空 catch（要嘛 console.warn，要
 const LIST_PART1 = [
   ['const autostart = reactive', 'export const autoCheck = ref('],
   ['const checkUpdate =', 'setInterval(() => { void refreshReleases(); if (autoCheck.value) void checkUpdate() }, CHECK_MS)'], ['let onSignedIn', 'export const mineViewApi = {'],
-  ['const setFrame = async', 'const panelGuide = computed'],
-  ['const ttsVoices = ref', 'const accounts = createAccountsUi('],
+  ['const tryPref = async', 'const panelGuide = computed'],
+  ['const ttsVoices = ref', 'const accountsLedger ='],
 ]
 test('list.js 第一批搬過的區段：沒有沒註解的空 catch、畫面不直接放 e.message', () => {
   const s = jsSource('ui/pages/list/list.js')
@@ -159,7 +159,7 @@ test('小檔的出口：指令名與參數形狀不變', async () => {
 })
 
 test('askpass／setup-progress／toast／login-panel：不直接 invoke(、走具名出口', () => {
-  for (const [f, re] of [['pages/askpass/askpass.js', /askpassApi\.answer\(id, payload\)/], ['pages/askpass/askpass.js', /askpassApi\.info\(id\)/], ['pages/setup-progress/setup-progress.js', /setupProgressApi\.snapshot\(\)/], ['pages/setup-progress/setup-progress.js', /setupProgressApi\.cancel\(\)/], ['pages/toast/toast.js', /toastApi\.click\(t\.cid\)/], ['pages/toast/toast.js', /toastApi\.painted\(\)/], ['lib/account/login-panel.mjs', /autostartApi\.get\(\)/]]) {
+  for (const [f, re] of [['pages/askpass/askpass.js', /askpassApi\.answer\(id, payload\)/], ['pages/askpass/askpass.js', /askpassApi\.info\(id\)/], ['pages/setup-progress/setup-progress.js', /setupProgressApi\.snapshot\(\)/], ['pages/setup-progress/setup-progress.js', /setupProgressApi\.cancel\(\)/], ['pages/toast/toast.js', /toastApi\.click\(t\.cid\)/], ['pages/toast/toast.js', /toastApi\.painted\(\)/], ['lib/account/login-panel.mjs', /authApi\.logout\(close === true\)/]]) {
     const s = read(f)
     assert.doesNotMatch(s, /(?<![\w.$])invoke\(/, `${f} 還有直接 invoke(`)
     assert.match(s, re, f)

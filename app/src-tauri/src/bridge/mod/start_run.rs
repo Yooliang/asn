@@ -1,9 +1,6 @@
-//! 內建收發室橋的啟動與主迴圈：執行中的橋、啟動錯誤、一輪一輪收信送信的迴圈。
 use super::*;
+use crate::letter_post::{post_letter, Way};
 
-// ---- 執行 --------------------------------------------------------------------------------------
-
-/// 「只有引擎」模式用的空殼：沒有收發室 worker，要交給它的信一律回失敗（核心會照轉交失敗處理）
 pub(super) struct NoWorker;
 
 impl WorkerSink for NoWorker {
@@ -11,6 +8,23 @@ impl WorkerSink for NoWorker {
         Err("沒有啟用收發室 worker（只有引擎模式）".into())
     }
     fn kill(&self) {}
+}
+
+pub(super) fn engine_notifier(relay: Arc<Relay>, log: Arc<BridgeLog>) -> engines::Notifier {
+    Arc::new(move |n: Notice| {
+        let (r, l) = (relay.clone(), log.clone());
+        crate::rt::spawn(async move {
+            let mut b = json!({ "to_node": n.to_node, "body": n.body, "from_agent": n.from_agent });
+            if let Some(a) = &n.to_agent {
+                b["to_agent"] = json!(a);
+            }
+            let way = if r.pairs_on() { Way::First(n.from_agent.clone()) } else { Way::Old };
+            if let Err(e) = post_letter(&*r, way, b, &|said: &str| l.line(said)).await {
+                l.line(&format!("engine notice to {} failed: {e}", n.to_node));
+                n.lost.notify_one();
+            }
+        });
+    })
 }
 
 pub struct Running {
@@ -99,8 +113,10 @@ pub fn start(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>) -> Result
     start_with(cfg, relay, anon_url, None)
 }
 
-/// 同 [`start`]，launch_env 有值就接上遠端開視窗（第三段）
 pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, launch_env: Option<Arc<dyn LaunchEnv>>) -> Result<Running, StartError> {
+    for service in engines::service::configured(&cfg.engine_env, cfg.engines.as_deref()) {
+        service.check().map_err(StartError::Other)?;
+    }
     let lock = lock::BridgeLock::acquire(&cfg.work_dir, std::process::id(), lock::holder_alive(&cfg.work_dir)).map_err(|e| match e {
         lock::LockError::HeldBy(p) => StartError::HeldBy(p),
         lock::LockError::Io(m) => StartError::Other(format!("拿不到收信鎖：{m}")),
@@ -153,8 +169,8 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         let (sessions, mailbox, r2, sink2, alive2, claude2) = (cfg.sessions_dir.clone(), cfg.mailbox_name.clone(), relay.clone(), core.sink(), alive.clone(), core.claude_check());
         let pi_home = engines::want_pi(cfg.engines.as_deref()).then(|| cfg.home.clone());
         let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || {
-            let ws = roster::read_sessions_with(&sessions, |p, _| alive2(p) && claude2(p), sink2.pid(), &mailbox);
-            launcher::open_titles(ws, r2.active_names(), pi_home.as_deref())
+            let ws = roster::read_every_session_with(&sessions, |p, _| alive2(p) && claude2(p)).map(|all| roster::without_excluded(&all, sink2.pid(), &mailbox));
+            launcher::open_titles(ws, r2.active_names(), pi_home.as_deref(), launcher::codex_titles())
         });
         let (l, rx) = Launcher::new(relay.clone(), log.clone(), cfg.work_dir.clone(), env, names);
         core.set_launcher(l.clone());
@@ -172,25 +188,11 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             window_work.push(Arc::new(move || ops3.busy()));
             core.set_partner_ops(ops);
         }
+        l.resume_late();
         rx
     });
-    // 其他引擎（ACP 背景工作者、Codex）：沒有設定檔也沒有 ~/.codex 就是 None，行為和以前完全一樣
     let (ev_tx, ev_rx) = mpsc::unbounded_channel::<EngineEvent>();
-    let notify: engines::Notifier = {
-        let (r, l) = (relay.clone(), log.clone());
-        Arc::new(move |n: Notice| {
-            let (r, l) = (r.clone(), l.clone());
-            crate::rt::spawn(async move {
-                let mut b = json!({ "to_node": n.to_node, "body": n.body, "from_agent": n.from_agent });
-                if let Some(a) = &n.to_agent {
-                    b["to_agent"] = json!(a);
-                }
-                if let Err(e) = r.api("send", Some(b)).await {
-                    l.line(&format!("engine notice to {} failed: {e}", n.to_node));
-                }
-            });
-        })
-    };
+    let notify = engine_notifier(relay.clone(), log.clone());
     let ectx = EngineCtx {
         log: {
             let l = log.clone();
@@ -223,6 +225,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     let keyless = core.keyless_state();
     let directory = Some(core.directory_handle());
     let ops = core.partner_ops_handle();
+    let rooms_bell = core.rooms_bell.clone();
     crate::launch::term::hand_directory(directory.clone());
     let mut tasks = vec![];
     let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -232,8 +235,12 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         let _done = done_guard;
         run_loop(core, lines, launched_rx, ev_rx, loop_wake, loop_mail_wake, loop_room_wake, loop_shutdown).await
     }));
+    tasks.push(crate::rt::spawn(engines::acp_doing::share::run(relay.clone(), directory.clone(), log.clone())));
     if let Some(e) = &engine_set {
         tasks.push(e.spawn_refresher(cfg.engine_refresh_ms));
+    }
+    if let Some(dir) = cfg.data_dir.clone().filter(|_| cfg.acct_wake) {
+        tasks.push(crate::rt::spawn(crate::launch::screen_reading::others::serve(relay.clone(), dir, || true)));
     }
     match anon_url {
         Some(url) => {
@@ -242,9 +249,16 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             let perm_wake = cfg.perm_wake.clone();
             let acct_wake = cfg.acct_wake;
             let rings = relay.link.subscribe();
+            let only_bell = acct_wake.then(|| relay.clone());
             tasks.push(crate::rt::spawn(async move {
                 let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| l2.line(&format!("whoami failed: {e}"))).await;
-                crate::link_run::hear(rings, url, topic, move |ring| {
+                let heard = move |up| {
+                    rooms_bell.store(up, std::sync::atomic::Ordering::Relaxed);
+                    if let Some(r) = &only_bell {
+                        r.link.polls.bell(up);
+                    }
+                };
+                crate::link_run::hear_with_bell(rings, url, topic, heard, move |ring| {
                     if let Some(v) = &view_wake {
                         crate::bell::wake_view(ring, v);
                     }
@@ -252,6 +266,9 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
                         crate::bell::wake_perm(ring, p);
                     }
                     if acct_wake {
+                        if crate::bell::ring_actions(ring).contains(&crate::bell::BellAction::WakeScreenRead) {
+                            crate::launch::screen_reading::others::rang();
+                        }
                         crate::bell::wake_acct(ring, &crate::acct_remote::INCOMING_WAKE);
                         crate::bell::wake_acct_report(ring, &crate::claude_login::WAKE);
                     }
@@ -294,30 +311,48 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
         e.poll();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(8), e.refresh_all()).await;
     }
+    core.trim_waits(now());
     core.refresh_roster(now()).await;
     core.pull("startup", now()).await;
     let poll_dur = std::time::Duration::from_millis(core.cfg.poll_ms.max(10));
     let mut polls = core.relay.link.polls.watch();
     let mut pace = core.relay.link.polls.watch();
-    let mut pulled = std::time::Instant::now();
+    let mut pulled = tokio::time::Instant::now();
     let mut asked = pulled;
+    let local = core.local_mail();
+    let mut clock = clock_step::ClockStep::new(std::time::Instant::now(), now());
     loop {
-        let (slow, unpushed_at) = (polls.is_slow(), asked.max(pulled) + poll_dur);
+        let (slow, unpushed_at) = (polls.is_slow(), core.unpushed_at(&polls, poll_dur, asked, pulled));
         tokio::select! {
             Some(l) = lines.recv() => core.on_worker_line(l, now()).await,
             Some(ev) = launched.recv() => core.on_launched(ev, now()).await,
-            Some(ev) = engine_events.recv() => core.on_engine_event(ev, now()).await,
-            _ = wake.notified() => { core.pull("bell", now()).await; pulled = std::time::Instant::now(); }
+            Some(ev) = engine_events.recv() => {
+                core.more_coming(!engine_events.is_empty());
+                core.on_engine_event(ev, now()).await;
+                core.more_coming(false);
+            }
+            _ = wake.notified() => { core.pull("bell", now()).await; pulled = tokio::time::Instant::now(); asked = pulled; }
+            _ = local.ring.notified() => core.hand_local_mail(now()).await,
             _ = mail_wake.notified() => core.pull_mail("bell-mail", now()).await,
             _ = room_wake.notified() => core.pull_rooms(now()).await,
-            _ = polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled) => { core.pull("poll", now()).await; pulled = std::time::Instant::now(); }
+            _ = polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled) => {
+                if core.ops_wait(&polls, asked) {
+                    core.pull_but_ops("poll", now()).await;
+                    pulled = tokio::time::Instant::now();
+                } else {
+                    core.pull("poll", now()).await;
+                    pulled = tokio::time::Instant::now();
+                    asked = pulled;
+                }
+            }
             _ = pace.turned() => {}
-            _ = tokio::time::sleep_until(unpushed_at.into()), if slow => { core.pull_unpushed(now()).await; asked = std::time::Instant::now(); }
+            _ = tokio::time::sleep_until(unpushed_at), if slow => { core.pull_unpushed(now()).await; asked = tokio::time::Instant::now(); }
             _ = roster.tick() => core.refresh_roster(now()).await,
             _ = watch.tick(), if watch_on => { core.watch_local(now()).await; }
             _ = tick.tick() => {
+                if let Some(ms) = clock.back_by(std::time::Instant::now(), now()) { core.clock_back(ms, now()); }
                 core.tick(now()).await;
-                if core.retry_due(now()) { core.pull("retry", now()).await; pulled = std::time::Instant::now(); }
+                if core.retry_due(now()) { core.pull("retry", now()).await; pulled = tokio::time::Instant::now(); asked = pulled; }
             }
             _ = shutdown.notified() => break,
         }

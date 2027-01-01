@@ -15,7 +15,7 @@ const lib = srcModule('lib.rs')
 const cargo = read('src-tauri', 'Cargo.toml')
 
 const DESKTOP_MODS = ['acct_remote', 'statusline_restore', 'term_remote', 'ads', 'agent_tools', 'askpass', 'bridge', 'cli', 'claude_accounts', 'claude_json', 'compact_window','claude_mod', 'claude_quota', 'codex_accounts', 'codex_quota', 'launch', 'shot', 'stt', 'tray', 'tts', 'updater', 'usage', 'voicecfg', 'wins']
-const DESKTOP_CMDS = ['term_viewed_stop', 'device_known_list', 'device_known_forget', 'device_rename', 'device_known_login_ok', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'term_view_available', 'term_view_open', 'term_view_close', 'term_view_set', 'term_view_pane', 'bridge_status', 'bridge_set_enabled', 'bridge_set_remote_launch', 'bridge_set_mobile_view','bridge_set_unaddressed_to', 'bridge_takeover', 'cli_info', 'askpass_info', 'askpass_answer', 'relay_launch', 'relay_launchers', 'partner_launch_local', 'term_send', 'term_read', 'term_list', 'term_stop', 'term_status', 'term_rename', 'term_answer', 'launch_cwd_candidates', 'launch_cwd_browse', 'subagents_query', 'tasks_query', 'model_switch_query', 'model_switch_run', 'claude_takeover_query', 'claude_takeover_run', 'launch_prefs_get', 'launch_prefs_set', 'usage_summary', 'claude_accounts_list', 'claude_account_current', 'claude_account_save', 'claude_account_switch', 'claude_account_delete', 'claude_mod_report', 'claude_mod_check', 'claude_quota_state', 'codex_account_current', 'acct_remote_report', 'acct_remote_list', 'acct_roster', 'acct_remote_request', 'acct_remote_apply', 'ai_cli_detect', 'ai_cli_status', 'ai_cli_install', 'ai_cli_login', 'set_now_playing', 'open_machine_log_dir', 'open_ui_log', 'relay_log_paths', 'open_url', 'ads_fetch', 'tray_available', 'set_close_to_tray', 'set_tray_unread', 'autostart_get', 'autostart_set', 'update_check', 'update_install', 'open_chat', 'open_panel', 'win_ctl', 'frame_native', 'set_frame', 'show_toast', 'shake', 'shot_begin', 'shot_supported', 'stt_transcribe', 'stt_install', 'tts_speak', 'tts_voices', 'voice_cfg_get', 'voice_cfg_set', 'relay_attachment_reveal', 'relay_attachment_open', 'auth_skip_login']
+const DESKTOP_CMDS = ['partner_doing', 'term_viewed_stop', 'device_known_list', 'device_known_forget', 'device_rename', 'device_known_login_ok', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'term_view_available', 'term_view_open', 'term_view_close', 'term_view_set', 'term_view_pane', 'bridge_status', 'bridge_set_enabled', 'bridge_set_unaddressed_to', 'bridge_takeover', 'cli_info', 'askpass_info', 'askpass_answer', 'relay_launch', 'relay_launchers', 'partner_launch_local', 'term_send', 'term_read', 'term_list', 'term_stop', 'term_status', 'term_rename', 'term_answer', 'launch_cwd_candidates', 'launch_cwd_browse', 'subagents_query', 'tasks_query', 'model_switch_query', 'model_switch_run', 'claude_takeover_query', 'claude_takeover_run', 'launch_prefs_get', 'launch_prefs_set', 'usage_summary', 'claude_accounts_list', 'claude_account_current', 'claude_account_save', 'claude_account_switch', 'claude_account_delete', 'claude_mod_report', 'claude_mod_check', 'claude_quota_state', 'codex_account_current', 'acct_remote_report', 'acct_remote_list', 'acct_roster', 'acct_remote_request', 'acct_remote_apply', 'ai_cli_detect', 'ai_cli_status', 'ai_cli_install', 'ai_cli_login', 'set_now_playing', 'open_machine_log_dir', 'open_ui_log', 'relay_log_paths', 'open_url', 'ads_fetch', 'tray_available', 'set_close_to_tray', 'set_tray_unread', 'autostart_get', 'autostart_set', 'update_check', 'update_install', 'open_chat', 'open_panel', 'win_ctl', 'frame_native', 'set_frame', 'show_toast', 'shake', 'shot_begin', 'shot_supported', 'stt_transcribe', 'stt_install', 'tts_speak', 'tts_voices', 'voice_cfg_get', 'voice_cfg_set', 'relay_attachment_reveal', 'relay_attachment_open']
 
 test('電腦端模組：每一個都掛 cfg(desktop)，手機建置不編譯', () => {
   for (const m of DESKTOP_MODS) {
@@ -69,6 +69,10 @@ test('Cargo：系統匣、自動更新、系統加密連線只在非安卓；安
   assert.doesNotMatch(common, /tray-icon|tauri-plugin-updater|native-tls|rustls|opener/, '共用區不放平台專屬的東西')
   assert.match(desktop, /tray-icon/); assert.match(desktop, /tauri-plugin-updater/); assert.match(desktop, /reqwest[^\n]*native-tls/); assert.match(desktop, /tokio-tungstenite[^\n]*native-tls/)
   assert.match(linux, /reqwest[^\n]*rustls/); assert.doesNotMatch(linux, /native-tls/, 'Linux 一律純 Rust 加密連線（無視窗橋不裝 OpenSSL）')
+  assert.match(linux, /reqwest[^\n]*rustls-tls-webpki-roots[^\n]*rustls-tls-native-roots/, '#3382 Linux 收寄信認內建加系統根憑證（代理換憑證的機器靠系統那份）')
+  assert.match(linux, /tokio-tungstenite[^\n]*rustls-tls-webpki-roots[^\n]*rustls-tls-native-roots/, '#3382 Linux 即時連線認內建加系統根憑證')
+  assert.match(linux, /reqwest[^\n]*default-features = false/, '#3382 Linux reqwest 不開預設功能（不拉回 OpenSSL）')
+  assert.doesNotMatch(android + desktop + common, /rustls-tls-native-roots/, '#3382 系統根憑證只加 Linux 區，安卓與 Windows／macOS 不波及')
   assert.match(android, /reqwest[^\n]*rustls/); assert.match(android, /tokio-tungstenite[^\n]*rustls/); assert.match(android, /tauri-plugin-opener/)
   assert.doesNotMatch(android, /native-tls|tray-icon|updater/, '安卓不用 OpenSSL（交叉編譯很痛）、沒有系統匣與自動更新')
 })
@@ -89,8 +93,9 @@ test('設定：電腦版識別與視窗不變；安卓套件名固定 tw.yoolian
 test('安卓專案：套件名、權限、關閉備份、登入回來的網址協定；沒有正式簽章金鑰', () => {
   const g = (...p) => read('src-tauri', 'gen', 'android', ...p)
   const manifest = g('app', 'src', 'main', 'AndroidManifest.xml')
-  // 麥克風只為「通話」（#99）要：必須有，而且只有這一個多出來的危險權限
-  assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.(\w+)"/g)].map(m => m[1]).sort(), ['INTERNET', 'POST_NOTIFICATIONS', 'RECORD_AUDIO', 'VIBRATE'], '權限只有網路、通知（推播，#797）、震動、麥克風（另有安裝權限的置換字串）')
+  assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.(\w+)"/g)].map(m => m[1]).sort(), ['ACCESS_MEDIA_LOCATION', 'INTERNET', 'POST_NOTIFICATIONS', 'RECORD_AUDIO', 'VIBRATE'], '權限只有網路、通知（推播，#797）、震動、麥克風、讀照片拍攝地點（#7020，開關打開才問；另有安裝權限的置換字串）')
+  const configChanges = /android:configChanges="([^"]+)"/.exec(manifest)?.[1].split('|') ?? []
+  for (const change of ['fontScale', 'density']) assert.ok(configChanges.includes(change), `改系統字體或顯示大小不重建畫面，configChanges 要有 ${change}（#9137）`)
   assert.match(g('.gitignore'), /keystore\.properties/)
   const kt = fs.readdirSync(path.join(root, 'src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn'))
   assert.ok(kt.includes('MainActivity.kt') && kt.includes('AsnBridge.kt'))
@@ -322,7 +327,7 @@ test('手機群組對話：讀走節點金鑰、發言走要本人簽章的專�
   assert.doesNotMatch(post, /\.api\(/, '發言不能繞過簽章直接打後台')
   const relay = srcModule('relay.rs')
   assert.match(/pub async fn room_post_signed[\s\S]*?\n    \}/.exec(relay)[0], /signed_required\(\"room_post\", Some\(b\), token, crate::err_code::signed_out\(/, '沒憑證在打後台之前就回錯')
-  assert.match(read('ui', 'lib', 'core/tauri.mjs'), /mobileRoomApi = makeRoomApi\(invoke, \{ readCmd: 'android_room_read', postCmd: 'android_room_post' \}\)/)
+  assert.match(read('ui', 'lib', 'core/tauri.mjs'), /mobileRoomApi = nativeRooms\(makeRoomApi\(invoke, \{ readCmd: 'android_room_read', postCmd: 'android_room_post' \}\)\)/)
 })
 
 test('手機設備金鑰：包裝金鑰在系統金鑰庫、備份規則整個排除、手機啟動時上傳公鑰、不碰 Kotlin 與權限', () => {
@@ -351,9 +356,9 @@ test('手機看電腦終端：五個指令手機也有（#1378 起手機也能�
   const start = rs.split('pub async fn term_view_remote_start')[1].split('\n}\n')[0]
   assert.match(start, /parse_scope\(scope\.as_deref\(\)\)\?/, '手機的 start 先檢查範圍')
   assert.ok(start.indexOf('parse_scope(') < start.indexOf('relay_of('), '先檢查範圍、用掉打字的憑證，再碰任何東西')
-  // 打字：Rust 用掉本人驗證過的一次性憑證才往下走（看畫面不用）；憑證由參數帶進來
   assert.match(start, /challenge: Option<String>\)/)
-  assert.match(start, /crate::consent::gate_start\(&app\.data_dir, sc, &to_node, &partner, challenge\.as_deref\(\)\)\?/)
+  assert.match(start, /crate::consent::gate_start\(&app\.data_dir, sc, &to_node, challenge\.as_deref\(\)\)\?/)
+  assert.match(start, /let kept = crate::consent::gate_start\([^\n]*\n\s*if let Err\(e\) = &kept \{\n\s*elog!\("\[consent\] [^"]*\{e\}"\);/, '驗過的紀錄沒存成要留一行')
   assert.ok(start.indexOf('consent::gate_start(') < start.indexOf('relay_of('), '先用憑證，再碰後台')
   assert.doesNotMatch(start, /inputs\.count\(\)/, '打字的上限在共用核心發起時占位，不先查再登記')
   assert.match(start, /view_d::start_view\(backend\.as_ref\(\), views\.inner\(\), inputs\.inner\(\),/, '指紋確認、金鑰比對、占位都在共用核心')
@@ -428,6 +433,31 @@ test('生物辨識框上的字：查看終端用固定字；帶憑證的只用 R
   const tok = an.slice(an.indexOf('pub fn android_known_token('), an.indexOf('pub fn android_known_confirm('))
   assert.match(tok, /consent::describe\(act, crate::consent::prompt_name\(peer\), &peer\.node, &crate::device_id::fp_grouped\(&peer\.sign_pub\)\)/, '框上的字由 Rust 從本機記住的資料決定')
   assert.ok(tok.indexOf('consent::issue(') < tok.indexOf('consent::write_desc('))
+  assert.equal((tok.match(/consent::describe\(/g) ?? []).length, 3, '框上的字三條路都只來自 describe()')
+  assert.ok(tok.includes('crate::consent::write_desc(&app.data_dir, &challenge, &text)'), '寫進說明檔的就是 describe() 算出的那段字')
+  const rsRoot = path.join(root, 'src-tauri', 'src')
+  const stack = [rsRoot]
+  const callers = []
+  while (stack.length) {
+    const dir = stack.pop()
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, e.name)
+      if (e.isDirectory()) stack.push(abs)
+      else if (e.name.endsWith('.rs')) {
+        const rel = path.relative(rsRoot, abs).split(path.sep).join('/')
+        const hits = (fs.readFileSync(abs, 'utf8').match(/write_desc\(/g) ?? []).length
+        if (hits && rel !== 'device/consent.rs') callers.push([rel, hits])
+      }
+    }
+  }
+  assert.deepEqual(callers, [['android/android.rs', 1]], 'write_desc 的呼叫端只有發憑證那一處')
+  assert.ok(vc.includes('fun ask(activity: MainActivity, callbackId: String, challenge: String? = null)'), 'ViewerConfirm.ask 不收文字參數')
+  assert.ok(vc.includes('val title = if (challenge == null) VIEW_TITLE else readDescription(activity, challenge)'), '標題只有固定字或說明檔兩種來源')
+  for (const m of vc.matchAll(/setSubtitle\(([^)]*)\)/g)) assert.equal(m[1], '"請驗證是你本人"', '副標只能是固定字')
+  assert.ok(vc.includes('createConfirmDeviceCredentialIntent(title, "請驗證是你本人")'), '螢幕鎖畫面的副標只能是固定字')
+  const bridge = read(...KT_DIR, 'AsnBridge.kt')
+  assert.deepEqual([...bridge.matchAll(/fun (confirm\w+)\(([^)]*)\)/g)].map(m => `${m[1]}(${m[2]})`), ['confirmViewer(callbackId: String)', 'confirmWithToken(callbackId: String, challenge: String)'], '網頁橋的確認入口不收文字參數')
+  assert.deepEqual([...bridge.matchAll(/ViewerConfirm\.ask\(([^)]*)\)/g)].map(m => m[1]), ['activity, callbackId', 'activity, callbackId, challenge'], '橋只把編號與憑證交給確認框，不傳字')
 })
 test('#3186 h3 手機不掃 QR Code：沒有掃描畫面與解碼函式庫，除了主畫面沒有別的 activity 對外開放，手機指令沒有掃描與請電腦跳碼', () => {
   const manifest = read('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'AndroidManifest.xml')

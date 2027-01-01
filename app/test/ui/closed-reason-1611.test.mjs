@@ -46,7 +46,7 @@ test('開放中（有 launcher）不受影響，就算殘留舊原因也照開�
 })
 
 test('長句講去哪裡改；短句 20 字內', () => {
-  assert.match(CLOSED_REASONS.noConsent, /設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」/)
+  assert.match(CLOSED_REASONS.noConsent, /設定 → 安全性，勾「允許我的其他設備替你的電腦開新夥伴」/)
   assert.match(CLOSED_REASONS.noProfile, /找不到 Claude/)
   assert.match(CLOSED_REASONS.noCwd, /設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾/)
   const want = { noConsent: '那台沒勾開新夥伴的允許', noProfile: '那台還找不到 Claude', noCwd: '那台白名單是空的' }
@@ -69,9 +69,9 @@ test('跨語言一致：launcher.rs 的原因句常數與前端常數表逐字�
   assert.equal(grab('CLOSED_NO_CONSENT'), CLOSED_REASONS.noConsent)
   assert.equal(grab('CLOSED_NO_PROFILE'), CLOSED_REASONS.noProfile)
   assert.equal(grab('CLOSED_NO_CWD'), CLOSED_REASONS.noCwd)
-  assert.equal(grab('HEADLESS_CLOSED_NO_CONSENT'), CLOSED_REASONS.headlessNoConsent)
+  assert.match(rs, /pub const HEADLESS_CLOSED_NO_CONSENT: &str = headless_on_hint!\(\);/)
+  assert.equal(srcModule('cell_macros.rs').match(/macro_rules! headless_on_hint \{\s*\(\) => \{\s*"([^"]*)"/)?.[1], CLOSED_REASONS.headlessNoConsent)
   assert.equal(grab('HEADLESS_CLOSED_NO_CWD'), CLOSED_REASONS.headlessNoCwd)
-  // 電腦端三種失敗要真的對到這三句（分類函式沒被改壞）
   assert.match(rs, /Some\(NO_CONFIG\) => Some\(CLOSED_NO_CONSENT\)/)
   assert.match(rs, /Some\(NO_REMOTE_PROFILE\) \| Some\(crate::launch::config::ERR_NO_SETUP\) => Some\(CLOSED_NO_PROFILE\)/)
   assert.match(rs, /Some\(NO_CWD\) \| Some\(crate::launch::config::ERR_CWD_ALLOW_EMPTY\) => Some\(CLOSED_NO_CWD\)/)

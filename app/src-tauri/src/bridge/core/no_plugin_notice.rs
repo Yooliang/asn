@@ -9,7 +9,14 @@ const GIVE_UP_MS: u64 = 3_600_000;
 pub(super) struct NoPluginNotice {
     since: Option<u64>,
     told: bool,
-    retry_at: u64,
+    pub(super) retry_at: u64,
+}
+
+impl NoPluginNotice {
+    pub(super) fn clock_back(&mut self, now: u64) {
+        self.since = self.since.map(|t| t.min(now));
+        self.retry_at = self.retry_at.min(now);
+    }
 }
 
 impl Core {

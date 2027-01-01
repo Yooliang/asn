@@ -1,0 +1,83 @@
+{
+ "@earendil-works/pi-coding-agent": {
+  "name": "@earendil-works/pi-coding-agent",
+  "version": "1.12.0",
+  "engines": {
+   "node": ">=22.19.0"
+  },
+  "dist": {
+   "integrity": "sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ==",
+   "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.12.0.tgz",
+   "signatures": [
+    {
+     "sig": "MEQCIBjjeO4Y2J9boqDYhgbkvF1JCXeDM3nJt89vgZJHfnyIAiBZBEp6Vq0MqPGayfADCjYeflDQW/I2u3Nq7fuxITCgPA==",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    },
+    {
+     "sig": "MEQCIAMZUqIPOkVSjRXBU0MGudhIiXHJWAlBXFpitGu7SRmCAiAv6oPK02pjrCsxELzdjV0wNDHp8d009bJGttnH2PllbA==",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    }
+   ]
+  }
+ },
+ "@minimax-ai/code": {
+  "name": "@minimax-ai/code",
+  "version": "0.9.4",
+  "engines": {
+   "node": ">=22.19 <23 || >=24 <27"
+  },
+  "dist": {
+   "integrity": "sha512-ASwKem3krSEiuPq9wKhhZObj88pC8tm8Hj/IRC4YwXruG3v9pdgh2ieeX4AxqX40W7R/BGfJFrmyA8jLSN6EDg==",
+   "tarball": "https://registry.npmjs.org/@minimax-ai/code/-/code-0.9.4.tgz",
+   "signatures": [
+    {
+     "sig": "MEYCIQDikJPm7jh4nrw4543g5rhgttoyN0Mm/u+DNeRrS/GXMAIhAIRFmMNMZbZ8QYKz7yLgAw3FZATeKVrE/y0VNWWHhh/m",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    },
+    {
+     "sig": "MEYCIQCHWrabhEKwnMxFXD2MKhYTjoVkmFT9sVgvcoGl5g1FbwIhAMP82aSyj2dgNzqD/jZRFu3n6wRqlOohbfnkhd9vS8/x",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    }
+   ]
+  }
+ },
+ "@xai-official/grok": {
+  "name": "@xai-official/grok",
+  "version": "1.0.122",
+  "engines": {
+   "node": ">=20"
+  },
+  "dist": {
+   "integrity": "sha512-LRsispKrYqoJbPEYuDEw66V1ox2ROqG8Ru7cLimDGuFTniLmd7wZEUZSu8qO1NYdlFHy0SySnYrYuakuQ91QYA==",
+   "tarball": "https://registry.npmjs.org/@xai-official/grok/-/grok-1.0.122.tgz",
+   "signatures": [
+    {
+     "sig": "MEUCIQCkyP14t8xj6l1Ps3un8WG3MjChmuzXWgZveDJiTWim5wIgbyJBHv5TQuUXxI6dV15AsxCh1/a0yvA5TsYRkaxcm0g=",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    },
+    {
+     "sig": "MEUCIQCtKja0P5d38d5V0Od2IucuM/2vQEbmr5vEghA7NiPC/wIgMS55dsfKJU+2MBZ6qZ3zXRMJ8p74ZOEPDAklIVNs/tg=",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    }
+   ]
+  }
+ },
+ "@xai-official/grok-linux-x64/1.0.122": {
+  "name": "@xai-official/grok-linux-x64",
+  "version": "1.0.122",
+  "dist": {
+   "integrity": "sha512-KJWAnzd9ppt/fN8oo2SYCdpAZuu94gPDQ2TWHL2k5n3UTK05cpIKKdMZJOL+dsR+AkHh8z4NMRPd1GzhL9t6+g==",
+   "tarball": "https://registry.npmjs.org/@xai-official/grok-linux-x64/-/grok-linux-x64-1.0.122.tgz",
+   "signatures": [
+    {
+     "sig": "MEUCIFtBpNPEPc2OZapcy9UpnlFQxfozlZrFrDfqlHqvwV+xAiEAv8oLqNeQZw2INODJ0DNsxJ3vOsePuqeDN6Td4wV4Mmw=",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    },
+    {
+     "sig": "MEQCIC5voaBG/ghaHk7sC+AQYh9+F009ZWbiV4nSI2mn5QoqAiANBDvdW9lJ/VIW1beOqZNFa8Vo77UtDeSMrmshSSRDPA==",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    }
+   ]
+  }
+ }
+}

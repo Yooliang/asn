@@ -13,7 +13,7 @@ const tree = list => withDeviceBuddies(buildDeviceTree({
 }), { friends: list, selfNode: 'H' })
 const QUOTA = { grokInstalled: false, grok: false, agy: false, extra: false, extraDirs: [], extraRefresh: false, confirm: '', busy: false, minimaxSupported: false, minimax: [], msg: '', status: {} }
 const KNOWN = { peers: [{ node: 'Q', label: 'Q', fingerprint: 'aabbccddeeff00112233445566778899', firstSeenMs: Date.parse('2026-11-09T12:00:00+08:00'), loginOk: false }], ownFp: '00112233445566778899aabbccddeeff' }
-const snapshot = list => ({ devices: tree(list), accounts: { allowSwitch: true, msg: '' }, quotaReaders: QUOTA, known: KNOWN, version: '0.3.19' })
+const snapshot = list => ({ devices: tree(list), accounts: { allowSwitch: true, msg: '' }, quotaReaders: QUOTA, known: KNOWN, version: '0.3.19', remoteUpdates: { mine: { Q: null }, errs: {}, unread: false } })
 
 export const panelDeviceProbeSource = ({ skin = 'aero' } = {}) => `(async () => {
   try {
@@ -65,8 +65,10 @@ export const panelDeviceProbeSource = ({ skin = 'aero' } = {}) => `(async () => 
   const nr = node().getBoundingClientRect();
   if (nr.right > innerWidth + 1 || nr.left < -1) return fail('詳情超出視窗：' + Math.round(nr.left) + '~' + Math.round(nr.right) + ' 對 ' + innerWidth);
   upd.click();
-  if (!(await waitFor(() => calls('update_remote_request').length === 1))) return fail('按「更新」沒有送出遠端更新');
-  if (calls('update_remote_request')[0][1]?.node !== 'Q') return fail('更新要送給那一台 Q：' + JSON.stringify(calls('update_remote_request')[0]));
+  const asked = () => sent.filter(s => s[0] === 'asn:cmd' && s[1]?.op === 'remote-update');
+  if (!(await waitFor(() => asked().length === 1))) return fail('按「更新」沒有請名單送出遠端更新');
+  if (asked()[0][1].node !== 'Q') return fail('更新要送給那一台 Q：' + JSON.stringify(asked()[0]));
+  if (calls('update_remote_request').length) return fail('設定視窗不該自己再送一次');
   const buddy = buddies[0];
   buddy.click();
   if (!(await waitFor(() => sent.some(s => s[0] === 'asn:cmd' && s[1]?.op === 'open-chat')))) return fail('點夥伴沒有請樞紐開對話：' + JSON.stringify(sent.map(s => s[0])));
@@ -95,7 +97,6 @@ export default {
   ],
   table: scenario => (scenario.state?.panelDevice ? {
     site_releases: [{ version: '0.3.19', date: '2026-12-01', lines: ['示範'], platforms: ['官網'] }, { version: '0.3.17', date: '2026-11-20', lines: ['示範'], platforms: ['官網'] }],
-    update_remote_status: { nodes: [{ id: 'Q', update: null }] },
     update_remote_request: {},
   } : undefined),
 }

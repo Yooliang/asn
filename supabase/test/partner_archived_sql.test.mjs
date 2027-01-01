@@ -109,11 +109,12 @@ test('實跑：整條 migration 套完，讀封存表的資料庫函式只有登
   const rows = (await db.query(`select n.nspname || '.' || p.proname f, p.prosrc s from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where p.prosrc ilike '%partner_archives%' order by 1`)).rows
   assert.deepEqual(rows.map(r => r.f), [
-    'public.asn_relay_list',            // 只列出節點全部封存鍵（archived_keys）
-    'public.asn_relay_partner_archive', // 寫入封存
-    'public.asn_relay_partner_sync',    // 重新回報時自動解除
-    'relay.messages_unarchive_sender',  // 寄信時自動解除
-    'relay.partner_archived',           // 判斷有沒有被封存（唯一一份）
+    'public.asn_relay_list',
+    'public.asn_relay_partner_archive',
+    'public.asn_relay_partner_sync',
+    'relay.messages_unarchive_sender',
+    'relay.pair_put',
+    'relay.partner_archived',
   ])
   const listSrc = rows.find(r => r.f === 'public.asn_relay_list').s
   assert.equal(listSrc.match(/partner_archives/g).length, 1)

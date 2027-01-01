@@ -69,13 +69,15 @@ dependencies = [
 
 [[package]]
 name = "asn"
-version = "0.4.19"
+version = "0.5.7"
 dependencies = [
  "base64 0.22.1",
+ "brotli-decompressor",
  "flate2",
  "futures-util",
  "getrandom 0.3.4",
  "gtk",
+ "hyper-util",
  "icu_normalizer",
  "image",
  "jni 0.21.1",
@@ -109,6 +111,7 @@ dependencies = [
  "webview2-com",
  "windows",
  "windows-sys 0.59.0",
+ "x11-dl",
  "zeroize",
  "zip 2.6.1",
 ]
@@ -1852,6 +1855,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "rustls",
+ "rustls-native-certs",
  "tokio",
  "tokio-rustls",
  "tower-service",
@@ -3620,6 +3624,7 @@ dependencies = [
  "pin-project-lite",
  "quinn",
  "rustls",
+ "rustls-native-certs",
  "rustls-pki-types",
  "serde",
  "serde_json",
@@ -5044,6 +5049,7 @@ dependencies = [
  "log",
  "native-tls",
  "rustls",
+ "rustls-native-certs",
  "rustls-pki-types",
  "tokio",
  "tokio-native-tls",

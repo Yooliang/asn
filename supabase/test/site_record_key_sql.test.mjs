@@ -51,14 +51,10 @@ const hash = s => createHash('sha256').update(s).digest('hex')
 const KEY = hash('site-record-test-key')
 const REL = { version: '9.0.1', released_on: '2026-10-28', items: ['新增：官網版本紀錄'], platforms: ['官網'], commit_sha: 'abc1234' }
 
-async function chain(db, keep) {
-  await db.exec(SUPABASE_STUBS)
-  for (const f of files.filter(keep)) await db.exec(runnable(readMigration(f)))
-}
+const chain = keep => PGlite.after([SUPABASE_STUBS, ...files.filter(keep).map(f => runnable(readMigration(f)))])
 
 async function boot() {
-  const db = track(new PGlite())
-  await chain(db, f => f <= MIG)
+  const db = track(await chain(f => f <= MIG))
   await db.exec(`insert into auth.users(id, email) values ('${USER}', 'a@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${TENANT}', '${USER}', '負責人');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine) values
@@ -159,8 +155,7 @@ test('實跑：每個帳號每小時 120 次的上限，金鑰與節點共用', 
 })
 
 test('實跑：回復檔把函式定義放回套用前、拿掉金鑰表與新函式；再套一次照常', { skip }, async () => {
-  const before = track(new PGlite())
-  await chain(before, f => f < MIG)
+  const before = track(await chain(f => f < MIG))
   const snapshot = async db => (await db.query(`select p.oid::regprocedure::text as name, pg_get_functiondef(p.oid) as def, coalesce(p.proacl::text, '') as acl
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'relay') and p.proname like '%site%' order by 1`)).rows

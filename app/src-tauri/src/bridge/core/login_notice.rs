@@ -1,14 +1,11 @@
-//! 夥伴視窗停在登入逾時畫面（#1792）：通知本人手機。走 waiting_notice（kind=login，後台寫固定內文），
-//! 也不吃 ASN_WAIT_ALERT 開關。失敗只記 log，隔一分鐘再試。
-use super::super::login_alert::{login_window_text, LoginWin, LOGIN_FILE};
+use super::super::login_alert::{LoginWin, LOGIN_FILE};
 use super::*;
 
 const RETRY_MS: u64 = 60_000;
 
 impl Core {
-    /// 讀畫面（背景工作）最新判成 login 的視窗名；沒有桌面或測試時為空
     fn login_windows() -> Vec<String> {
-        #[cfg(all(feature = "gui", not(test)))]
+        #[cfg(all(term_host, not(test)))]
         {
             let login = crate::launch::claude_screen::status_code(crate::launch::claude_screen::ClaudeScreenKind::Login);
             return crate::launch::term::partner_notices().into_iter().filter(|n| n.code == login).map(|n| n.name).collect();
@@ -21,7 +18,10 @@ impl Core {
         if self.cfg.respond.is_some() || now < self.login_retry_at {
             return;
         }
-        let wins = self.login_wins(&Self::login_windows());
+        let mut wins = self.login_wins(&Self::login_windows());
+        let engines = self.engines.clone();
+        wins.extend(self.pi_logins.see(now, &self.roster, |sid| engines.as_ref()?.failed_provider("pi", sid)));
+        wins.extend(self.shared_logins.see(now, &self.roster));
         self.login_notice_send(now, &wins).await;
     }
 
@@ -42,11 +42,10 @@ impl Core {
             .collect()
     }
 
-    pub(super) async fn login_notice_send(&mut self, now: u64, wins: &[LoginWin]) {
+    pub(in crate::bridge) async fn login_notice_send(&mut self, now: u64, wins: &[LoginWin]) {
         for win in self.login_alerts.due(now, wins) {
             let name = win.name.clone();
-            let body = json!({ "window": login_window_text(&DisplayName::new(&name)), "kind": "login", "detail": Value::Null, "tool": Value::Null });
-            match self.relay.waiting_notice_ok(body).await {
+            match self.relay.waiting_notice_ok(win.body()).await {
                 Ok(v) => {
                     let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");
                     self.log.line(&format!("login-alert window={name} notify={notify}"));

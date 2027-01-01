@@ -25,3 +25,13 @@ async fn 長回信分兩則_後台拒絕第一則_後面不再寄_只說一次�
     assert_eq!((attempts(&h).len(), h.fr.sent().len()), (1, 0), "只寄出後半會看不懂");
     assert_eq!(h.said()[before..].iter().filter(|s| s.contains("沒有寄出去")).count(), 1);
 }
+
+#[tokio::test]
+async fn _8511_長回信分幾則_只有最後一則等回覆_沒說要不要回也一樣() {
+    for (head, last) in [(format!("[RELAY 寄信] to=W/W-政策 re={} reply=yes\n", uid(1)), json!(true)), (String::new(), Value::Null)] {
+        let mut h = rig().await;
+        reply(&mut h, &format!("{head}{}", two_parts()), T0 + 3_000).await;
+        let asks: Vec<Value> = h.fr.sent().iter().map(|m| m["expects_reply"].clone()).collect();
+        assert_eq!(asks, [json!(false), last]);
+    }
+}

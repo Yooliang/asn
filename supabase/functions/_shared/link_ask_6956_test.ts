@@ -48,7 +48,7 @@ Deno.test("#6956 整支進入點：當場問就叫那一台回報一次，框裡
 Deno.test("#6956 那台沒連著、或常駐層送不到：照樣回清單，說沒有問到", async () => {
   for (const setup of [{ delivered: 0 }, { status: 503 }]) {
     const r = await ask({ node: "PC1", ask: true }, setup);
-    assertEquals([r.reply.status, r.reply.body], [200, { ...REPORT, asked: false }], JSON.stringify(setup));
+    assertEquals([r.reply.status, r.reply.body, r.pushed], [200, { ...REPORT, asked: false }, [FRAME]], JSON.stringify(setup));
   }
 });
 

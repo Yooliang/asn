@@ -76,7 +76,7 @@ test('手機框頁頭（#3498 第 1 步）：頭像＋標題＋副行＋右側�
   } finally { custom.unmount() }
 })
 
-test('手機框「＋」選單（#3498 第 1 步）：關著只有鈕，開著三項照舊，點外面與選項各發事件', async () => {
+test('手機框「＋」選單（#3498 第 1 步）：關著只有鈕，開著四項，點外面與選項各發事件', async () => {
   const closed = mountComponent(AsnPhonePlus, { open: false })
   try {
     assert.ok(!closed.find('.m-plus-menu'))
@@ -89,7 +89,7 @@ test('手機框「＋」選單（#3498 第 1 步）：關著只有鈕，開著�
   try {
     assert.equal(open.find('button').getAttribute('aria-expanded'), 'true')
     const items = open.findAll('.m-plus-menu button[role="menuitem"]')
-    assert.deepEqual(items.map(b => b.textContent), ['建立群組', '加入群組／貼邀請碼', '開新夥伴'])
+    assert.deepEqual(items.map(b => b.textContent), ['建立群組', '加入群組／貼邀請碼', '開新夥伴', '新增專案…'])
     await open.trigger(items[2], 'click')
     assert.deepEqual(open.emitted('pick'), [['launch']])
     await open.trigger(open.find('.m-plus-back'), 'click')

@@ -31,10 +31,9 @@ async fn 沒有外掛狀態檔的視窗_備用轉交給照抄就能用的指令_
     let mut h = ready(None).await;
     h.forward(own(1), T0).await;
     let t = typed_text(&h);
-    let note = t.lines().find(|l| l.starts_with("你是 ASN 的聊天對象：")).unwrap();
-    assert_eq!(note, crate::bridge::mail::responsive_note_for("claude", false));
+    let note = crate::bridge::mail::tips::section_of(&t).unwrap();
     assert!(note.contains("沒有載入 ASN 外掛") && note.contains(" send --to <回信位址> --body \"內文\" --no-reply"), "{note}");
-    let reply = t.lines().find(|l| l.starts_with("【要回信】")).unwrap();
+    let reply = t.lines().find(|l| l.starts_with("要回信：是")).unwrap();
     let cli = crate::cli::cmd_prefix("send").unwrap();
     assert!(cli.contains(['/', '\\']) && reply.contains(&format!("請用 {cli} --to u:3cda66252c34 --reply-to {} --no-reply --body \"內文\" 寄回", uid(1))), "照抄就能用，要有完整路徑：{reply}");
     assert!(!reply.contains("asn_send"), "{reply}");
@@ -91,7 +90,7 @@ async fn 群組信轉給沒有外掛的視窗_抬頭下給回這個群組的指�
     let msgs = vec![super::rooms_launch::rmsg(3, json!({"forMe": {"T-乙": true}}))];
     super::rooms_launch::set_rooms(&h, vec![super::rooms_launch::room(msgs, json!([{"member": "T~T-乙", "read_seq": 1}]))]);
     h.core.pull("test", T0).await;
-    let t = h.said().iter().find(|x| x.contains("[群組 專案群]")).cloned().unwrap_or_default();
+    let t = h.said().iter().find(|x| x.contains("\n群組：專案群\n")).cloned().unwrap_or_default();
     assert!(t.contains("沒有載入 ASN 外掛") && !t.contains("回覆擁有者要用 ```asn"), "{t}");
 }
 

@@ -1,0 +1,7 @@
+{
+  "reason": "#6449 兩個新情境，主線沒有這兩張：要自己打字的那一項畫成不能按、下面寫原因；原本的畫面不變。",
+  "scenarios": [
+    "list-askbox-narrow-typed",
+    "list-askbox-typed"
+  ]
+}

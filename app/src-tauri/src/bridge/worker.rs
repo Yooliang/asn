@@ -322,6 +322,11 @@ impl Parser {
         out.working = matches!(ty, "assistant" | "user") || (ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("init"));
         if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("informational") {
             let content = ev.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            if let Some((kind, recipients, more, count)) = cross_session_batch(content) {
+                out.logs.push(format!("cross-session {kind} count={count} more={more} recipients={}", recipients.join(", ").chars().take(200).collect::<String>()));
+                out.events.push(WorkerEvent::DeliveryProblems { kind, recipients, more, count });
+                return out;
+            }
             match cross_session_notice(content) {
                 Some((Some(kind), Some(recipient))) => {
                     out.logs.push(format!("cross-session {kind} recipient={}", recipient.chars().take(80).collect::<String>()));
@@ -362,9 +367,8 @@ impl Parser {
                     }
                     self.send_tids.push_back(tid.to_string());
                     let Some(call) = c.get("input").and_then(super::forward_gate::parse_send_call) else { continue };
-                    // 和閘門同一套容錯：模型誤帶的 <<<MAIL／MAIL>>> 外框與前後空白先拿掉，再看編號、比抬頭
                     let msg = super::forward_gate::strip_frame(&call.message);
-                    let Some(id) = super::forward_gate::trailing_id(super::forward_gate::first_line(msg)) else { continue };
+                    let Some(id) = super::forward_gate::letter_id(msg) else { continue };
                     if self.tid_mail.len() >= 64 {
                         self.tid_mail.pop_front();
                     }
@@ -374,8 +378,7 @@ impl Parser {
                         out.logs.push(super::forward_gate::body_compare_line(&id, self.originals.get(&id).map(String::as_str), msg));
                     }
                     let Some(expected) = self.expected_of(&id) else { continue };
-                    let head_ok = self.heads.get(&id).is_none_or(|h| *h == super::forward_gate::head_hash(super::forward_gate::first_line(msg)));
-                    // 收件人對、欄位一致，但第一行和橋送出的不一樣：不算佐證（hook 也會擋），也不是送錯
+                    let head_ok = self.heads.get(&id).is_none_or(|h| *h == super::forward_gate::head_hash(&super::forward_gate::letter_head(msg)));
                     if call.to == expected && !call.inconsistent && !head_ok {
                         continue;
                     }
@@ -582,10 +585,9 @@ impl ProcWorker {
         let (line_tx, line_rx) = mpsc::unbounded_channel();
         let w = ProcWorker { sh: sh.clone(), work_dir: spec.work_dir.clone() };
         let log = Arc::new(log);
-        crate::rt::spawn(supervise(spec, sh, line_tx, log));
+        crate::rt::spawn(supervise(spec, sh, line_tx, log, Arc::new(crate::agent_tools::resolve_binary)));
         (w, line_rx)
     }
-    /// 結束：不再重啟，關掉自己啟動的 worker（記下的 PID，連它的子孫）並刪 mailbox.pid
     pub fn stop(&self) {
         self.sh.stop.store(true, Ordering::SeqCst);
         self.sh.kill_now.notify_one();
@@ -623,7 +625,7 @@ fn tell(to: &mpsc::UnboundedSender<WorkerLine>, line: WorkerLine) {
     let _ = to.send(line);
 }
 
-async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSender<WorkerLine>, log: Arc<dyn Fn(String) + Send + Sync>) {
+async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSender<WorkerLine>, log: Arc<dyn Fn(String) + Send + Sync>, find: start::Find) {
     let mut restarts = 0u32;
     while !sh.stop.load(Ordering::SeqCst) {
         let settings = spec.work_dir.join("mailbox-settings.json");
@@ -638,7 +640,7 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
             if spec.respond.is_none() && start::here_refuses_skip() {
                 args = start::only_listed_tools(args);
             }
-            let mut cmd = tokio::process::Command::new(&spec.bin);
+            let mut cmd = tokio::process::Command::new(start::bin_now(&spec.bin, &find));
             cmd.no_window()
                 .args(args)
                 .current_dir(&cwd)
@@ -754,7 +756,11 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod frame_letter_tests;
+#[cfg(test)]
 mod to_exact_tests;
+#[cfg(test)]
+mod together_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod group_tests;
 
@@ -764,7 +770,7 @@ mod events;
 mod start;
 pub use self::start::CannotStart;
 #[allow(unused_imports)]
-use self::events::{cross_session_notice, is_limit_text, quota_of_info};
+use self::events::{cross_session_batch, cross_session_notice, is_limit_text, quota_of_info};
 #[allow(unused_imports)]
 pub use self::events::{Parsed, WorkerEvent, is_auth_text, valid_resets_at};
 #[allow(unused_imports)]

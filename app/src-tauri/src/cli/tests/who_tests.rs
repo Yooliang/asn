@@ -33,6 +33,7 @@ fn 名單轉位址_本機排最前_背景運行照列並標出_離線與只顯�
 fn who_指令_印位址_json_與參數錯誤() {
     let b = Fake::start(|req: &Req, _| match req.action().as_str() {
         "list" => Resp::ok(json!({"members": members()})),
+        "room_list" => Resp::ok(json!({"rooms": []})),
         _ => Resp::json(404, json!({"error": "not_found"})),
     });
     let f = fx(&b.url(), Some("T-視窗甲"));
@@ -42,7 +43,7 @@ fn who_指令_印位址_json_與參數錯誤() {
     let (c, out, _) = go(&f.env, &["who", "政策", "--json"], "");
     assert_eq!(c, 0);
     let v: Value = serde_json::from_str(out.trim()).unwrap();
-    assert_eq!(v, json!([{"address": "W/W-政策", "node": "W", "name": "W-政策", "online": true, "device": "公司機", "receivable": true, "background": false, "here": false}]));
+    assert_eq!(v, json!([{"address": "W/W-政策", "node": "W", "name": "W-政策", "online": true, "device": "公司機", "receivable": true, "background": false, "here": false, "account": null, "partner_id": null, "room": null}]));
     let (c, out, _) = go(&f.env, &["who", "藏起來"], "");
     assert_eq!((c, out.trim()), (0, "T/藏起來\t在線、背景運行\t家用機（本機）"), "背景運行的也查得到位址");
     let (c, out, _) = go(&f.env, &["who", "沒有這個"], "");

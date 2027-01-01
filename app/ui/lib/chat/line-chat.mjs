@@ -104,3 +104,20 @@ export function composeFieldHeight(scrollH, { lineH = 22, extra = 18, border = 0
   const height = Math.min(max, Math.max(min, Math.ceil(want)))
   return { height, scroll: want > max }
 }
+
+const cssGrows = () => globalThis.CSS?.supports?.('field-sizing', 'content') === true
+
+export function fitField(el, line = false) {
+  const cs = getComputedStyle(el), px = k => parseFloat(cs[k]) || 0
+  if (line) {
+    el.style.height = '0px'
+    const r = composeFieldHeight(el.scrollHeight, { lineH: px('lineHeight') || 22, extra: px('paddingTop') + px('paddingBottom'), border: px('borderTopWidth') + px('borderBottomWidth') })
+    el.style.height = r.height + 'px'; el.style.overflowY = r.scroll ? 'auto' : 'hidden'
+    return
+  }
+  if (el.style.height || el.style.overflowY) { el.style.height = ''; el.style.overflowY = '' }
+  if (!cssGrows() && px('maxHeight') > 0) {
+    el.style.height = '0px'
+    el.style.height = el.scrollHeight + px('borderTopWidth') + px('borderBottomWidth') + 'px'
+  }
+}

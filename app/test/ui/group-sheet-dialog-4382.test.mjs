@@ -81,7 +81,7 @@ test('#4382 隱私說明只有一個常數：建立、邀請「？」、加入�
   const t = mountSheet()
   const notes = () => [...t.m.document.body.querySelectorAll('.gs-body .asn-note')].map(n => n.textContent.trim())
   const help = async () => {
-    t.m.document.body.querySelector('.gs-seedrow .asn-help').click(); await t.m.nextTick()
+    [...t.m.document.body.querySelectorAll('.gs-seedrow .asn-help')].find(b => b.getAttribute('aria-label') === '說明').click(); await t.m.nextTick()
     return t.m.document.body.querySelector('.gs-seedrow .asn-note').textContent.trim()
   }
   try {
@@ -135,25 +135,11 @@ const bestFor = (rules, match, prop) => rules
   .filter(x => x.value !== null)
   .sort((a, b) => b.spec - a.spec)[0] ?? null
 
-test('#4382 現代與 LINE 外觀下，窄版群組對話框仍是上方兩角圓、只有上框；寬版維持 10px 四角', () => {
+test('#4382 群組面板的圓角與框線交給共用外殼：group.css 不寫，外觀檔替電腦小窗設的才蓋得到', () => {
   const skin = cssRules(readCss('shared/skin-common.css'))
   const group = cssRules(readCss('base/group.css'))
   const onDlg = sel => /\.dlg$/.test(sel)
-  const onPanel = sel => /\.gs-panel$/.test(sel)
-  const skinRadius = bestFor(skin.top, onDlg, 'border-radius')
-  const skinBorder = bestFor(skin.top, onDlg, 'border')
-  assert.ok(skinRadius && skinBorder, '外觀檔應該有替 .dlg 設圓角與框線的規則')
-  const narrowRadius = bestFor(group.top, onPanel, 'border-radius')
-  const narrowWidth = bestFor(group.top, onPanel, 'border-width')
-  assert.ok(narrowRadius.spec > skinRadius.spec, `窄版圓角的選擇器 ${narrowRadius.sel} 權重要高過外觀的 ${skinRadius.sel}`)
-  assert.ok(narrowWidth.spec > skinBorder.spec, `窄版框線的選擇器 ${narrowWidth.sel} 權重要高過外觀的 ${skinBorder.sel}`)
-  assert.equal(narrowRadius.value, '14px 14px 0 0')
-  assert.equal(narrowWidth.value, '1px 0 0')
-  const wideRules = group.media.filter(r => /min-width:\s*780px/.test(r.media))
-  const wideRadius = bestFor(wideRules, onPanel, 'border-radius')
-  const wideWidth = bestFor(wideRules, onPanel, 'border-width')
-  assert.ok(wideRadius.spec >= narrowRadius.spec, '寬版圓角要蓋得過窄版那條')
-  assert.ok(wideWidth.spec >= narrowWidth.spec, '寬版框線要蓋得過窄版那條')
-  assert.equal(wideRadius.value, '10px')
-  assert.equal(wideWidth.value, '1px')
+  const onPanel = sel => /\.gs-(?:panel|sheet)$/.test(sel)
+  assert.ok(bestFor(skin.top, onDlg, 'border-radius') && bestFor(skin.top, onDlg, 'border'), '外觀檔應該有替 .dlg 設圓角與框線的規則')
+  for (const rules of [group.top, group.media]) for (const prop of ['border-radius', 'border-width', 'border']) assert.equal(bestFor(rules, onPanel, prop)?.sel, undefined, `${prop} 不該寫在 group.css 的群組面板上`)
 })

@@ -185,6 +185,16 @@ test('#3101 收信、名單的門鈴不算', async t => {
   assert.equal(a.seen.listed, 1)
 })
 
+test('#8823 權限框的門鈴帶了種類（即時連線把指令換成門鈴）照樣再問；別的待辦門鈴不算', async t => {
+  const a = start(t, { friend: null, roster: [away1], hands: true })
+  await rounds(a)
+  for (const kind of ['term_req', 'secret_req']) { await a.bell({ kind }); await rounds(a, HALF_MINUTE) }
+  assert.equal(a.seen.listed, 1)
+  await a.bell({ kind: 'perm_req' })
+  await rounds(a, HALF_MINUTE)
+  assert.equal(a.seen.listed, 2)
+})
+
 test('#3101 沒登入不問後台', async t => {
   const a = start(t, { friend: null, roster: [away1], signedIn: () => false, hands: true })
   await rounds(a, HALF_MINUTE)
@@ -343,7 +353,7 @@ test('「開啟終端選擇」只開不關', async t => {
 
 test('登入狀態由重新登入的那一份提供', async () => {
   let signed = true
-  const w = createReloginWatch({ status: async () => ({ signed_in: signed }), canSkipLogin: () => true })
+  const w = createReloginWatch({ status: async () => ({ signed_in: signed }), hasNode: () => true })
   assert.equal(w.st.signedIn, false, '還沒查到當沒登入')
   await w.refresh()
   assert.equal(w.st.signedIn, true)

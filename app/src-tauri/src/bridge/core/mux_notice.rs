@@ -1,6 +1,3 @@
-//! 共用的終端服務中斷：請後台寄信通知本人（#596）。偵測在背景執行緒（launch/mux_watch），那邊只排一個通知檔；
-//! 這裡每輪看有沒有，有就呼叫後台 `mux_down_notice`。文字固定在後台，只帶人數與有沒有接回，不帶夥伴名字。
-//! 舊後台（404）、參數不合（400）、節點停用（403）都只記 log、不重試；寄送失敗隔一分鐘再試，事故過了十分鐘就放棄。
 use super::*;
 use crate::launch::mux_watch;
 
@@ -28,17 +25,7 @@ fn tidy_name(shown: &DisplayName) -> String {
     if t.encode_utf16().count() <= NAME_MAX_UNITS {
         return t.to_string();
     }
-    let mut out = String::new();
-    let mut units = 0;
-    for c in t.chars() {
-        units += c.len_utf16();
-        if units > NAME_MAX_UNITS - 1 {
-            break;
-        }
-        out.push(c);
-    }
-    out.push('…');
-    out
+    crate::text_clip::clip_utf16(t, NAME_MAX_UNITS - 1) + "…"
 }
 
 impl Core {
@@ -104,9 +91,6 @@ impl Core {
         }
     }
 
-    /// 終端服務中斷後的自動接回做完了（launch/mux_round 排了結果檔）：請後台寄一則「斷了幾位、接回幾位、誰沒接回」給本人，
-    /// 放在原本的 mux_down 通知種類裡。舊後台（404）、參數不合（400）、節點停用（403）只記 log 不重試（事故當下那一則已經寄過）；
-    /// 寄送失敗隔一分鐘再試，過一小時放棄。名字只在這則通知帶；沒接回的原因是技術細節，只進 ui.log
     pub async fn mux_resume_notice_tick(&mut self, now: u64) {
         if self.cfg.respond.is_some() || now < self.mux_resume_notice_retry_at {
             return;
@@ -119,12 +103,11 @@ impl Core {
             crate::launch::mux_round::clear_resume_notice(&dir);
             return;
         }
-        // 名字先整理：太長的截短、空的補名字，後台才不會整則回 400、通知寄不出去
         let failed: Vec<String> = failed.iter().map(|n| tidy_name(&DisplayName::new(n))).collect();
         let mut body = json!({ "count": count, "resumed": resumed, "failed": failed });
-        if notice.reboot {
+        if !notice.cause.is_empty() {
             let ok_names: Vec<String> = notice.resumed_names.iter().map(|n| tidy_name(&DisplayName::new(n))).collect();
-            body["cause"] = json!("reboot");
+            body["cause"] = json!(notice.cause);
             body["resumed_names"] = json!(ok_names);
             body["reasons"] = json!(notice.reasons);
             if at > 0 {
@@ -171,31 +154,45 @@ impl Core {
             mux_watch::clear_notice(&dir);
             return;
         }
-        let body = json!({ "count": count, "resumed": resumed });
+        if self.send_mux_notice(json!({ "count": count, "resumed": resumed }), &format!("count={count} resumed={resumed}"), now).await {
+            mux_watch::clear_notice(&dir);
+        }
+    }
+
+    pub async fn crash_notice_tick(&mut self, now: u64) {
+        if self.cfg.respond.is_some() || now < self.mux_notice_retry_at {
+            return;
+        }
+        let dir = self.cfg.work_dir.clone();
+        let Some(crashed) = mux_watch::read_crash_notice(&dir) else { return };
+        let (count, resumed) = (crashed.names.len(), crashed.resumed);
+        if crate::heartbeat::now_ms().saturating_sub(crashed.at) > GIVE_UP_MS {
+            self.log.line(&format!("mux-notice: crash notice older than ten minutes, dropped count={count}"));
+            return mux_watch::clear_crash_notice(&dir, &crashed);
+        }
+        let names: Vec<String> = crashed.names.iter().map(|n| tidy_name(&DisplayName::new(n))).collect();
+        if self.send_mux_notice(json!({ "count": count, "resumed": resumed, "names": names }), &format!("count={count} resumed={resumed} crashed"), now).await {
+            mux_watch::clear_crash_notice(&dir, &crashed);
+        }
+    }
+
+    async fn send_mux_notice(&mut self, body: Value, said: &str, now: u64) -> bool {
         match self.relay.api_status("mux_down_notice", body).await {
             Ok((200, v)) => {
                 let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");
-                self.log.line(&format!("mux-notice count={count} resumed={resumed} notify={notify}"));
-                match notify {
-                    // 寄出了、後台查不到擁有者、到上限：這次事故到此為止
-                    "sent" | "skipped" | "rate_limited" => mux_watch::clear_notice(&dir),
-                    // 寄送失敗（或看不懂的回答）：隔一分鐘再試
-                    _ => self.mux_notice_retry_at = now + RETRY_MS,
+                self.log.line(&format!("mux-notice {said} notify={notify}"));
+                if matches!(notify, "sent" | "skipped" | "rate_limited") {
+                    return true;
                 }
             }
-            // 舊後台沒有這個動作、參數不合、節點停用：再試也一樣，只留本機提示
             Ok((status @ (400 | 403 | 404), _)) => {
-                self.log.line(&format!("mux-notice: 後台回 {status}，只留本機提示 count={count}"));
-                mux_watch::clear_notice(&dir);
+                self.log.line(&format!("mux-notice: 後台回 {status}，只留本機提示 {said}"));
+                return true;
             }
-            Ok((status, _)) => {
-                self.mux_notice_retry_at = now + RETRY_MS;
-                self.log.line(&format!("mux-notice: 後台回 {status}，稍後再試"));
-            }
-            Err(e) => {
-                self.mux_notice_retry_at = now + RETRY_MS;
-                self.log.line(&format!("mux-notice failed: {e}"));
-            }
+            Ok((status, _)) => self.log.line(&format!("mux-notice: 後台回 {status}，稍後再試")),
+            Err(e) => self.log.line(&format!("mux-notice failed: {e}")),
         }
+        self.mux_notice_retry_at = now + RETRY_MS;
+        false
     }
 }

@@ -14,7 +14,7 @@ export type LinkInternalDeps = {
 };
 
 export type LinkFrame = { v: 1; t: string } & Record<string, unknown>;
-type LinkCommand = { v: 1; op: "push"; nodes: string[]; frame: LinkFrame } | { v: 1; op: "revoke"; node?: string };
+type LinkCommand = { v: 1; op: "push" | "news"; nodes: string[]; frame: LinkFrame } | { v: 1; op: "revoke"; node?: string };
 
 export const linkInternalEnabled = (env: LinkInternalDeps["env"]) => Boolean(env(LINK_INTERNAL_SECRET_ENV) && env(LINK_INTERNAL_URL_ENV));
 
@@ -57,6 +57,11 @@ const countOf = (v: unknown) => (typeof v === "number" ? v : 0);
 export async function pushLink(deps: LinkInternalDeps, tenant: string | null, nodes: string[], frame: LinkFrame): Promise<number> {
   if (nodes.length === 0) return 0;
   return countOf((await callLink(deps, tenant, { v: 1, op: "push", nodes, frame }))?.delivered);
+}
+
+export async function newsLink(deps: LinkInternalDeps, tenant: string | null, nodes: string[], frame: LinkFrame): Promise<number> {
+  if (nodes.length === 0) return 0;
+  return countOf((await callLink(deps, tenant, { v: 1, op: "news", nodes, frame }))?.delivered);
 }
 
 export async function revokeLink(deps: LinkInternalDeps, tenant: string | null, node?: string): Promise<number> {
