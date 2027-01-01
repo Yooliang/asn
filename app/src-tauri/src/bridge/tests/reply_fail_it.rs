@@ -181,10 +181,12 @@ async fn 群組回信貼不進去_429_也算失敗_告訴那個視窗() {
 
 async fn room_reply_failed_told_once(old_backend: bool) {
     let mut r = rig().await;
+    r.core.relay = Arc::new(Relay::new(r.fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()).with_connect_retry(&[1, 1, 1]));
     {
         let mut s = r.fr.st.lock().unwrap();
         s.room_post_status = 500;
         s.bridge_notice_on = !old_backend;
+        s.notice_fail_n = if old_backend { 0 } else { 2 };
         s.rooms = vec![room(vec![rmsg(2, json!({"forMe": {"pi-demo": true}}))], json!([{"member": "T~pi-demo", "read_seq": 1}]))];
     }
     r.core.pull("test", now()).await;

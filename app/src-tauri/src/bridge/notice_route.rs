@@ -17,7 +17,7 @@ pub fn classify(status: Option<u16>, resp: &Value) -> NoticeOutcome {
         Some(400) if resp.get("error").and_then(Value::as_str) == Some("bad_request") => NoticeOutcome::Fallback,
         Some(409) if resp.get("error").and_then(Value::as_str) == Some("cross_account") => NoticeOutcome::Fallback,
         Some(422) if resp.get("error").and_then(Value::as_str) == Some("no_origin") => NoticeOutcome::Fallback,
-        Some(422) if resp.get("error").and_then(Value::as_str) == Some("is_notice") => NoticeOutcome::Sent,
+        Some(422) if matches!(resp.get("error").and_then(Value::as_str), Some("is_notice" | "not_sent")) => NoticeOutcome::Sent,
         _ => NoticeOutcome::Drop,
     }
 }
@@ -55,6 +55,8 @@ mod tests {
         assert_eq!(classify(Some(400), &json!({"error":"bad_body"})), NoticeOutcome::Drop);
         assert_eq!(classify(Some(422), &json!({"error":"no_origin"})), NoticeOutcome::Fallback, "舊信照舊寄");
         assert_eq!(classify(Some(422), &json!({"error":"is_notice"})), NoticeOutcome::Sent, "原信是通知：不寄、當作處理完");
+        assert_eq!(classify(Some(422), &json!({"error":"not_sent"})), NoticeOutcome::Sent, "對方不能收信：再寄也一樣，當作處理完");
+        assert_eq!(classify(Some(429), &json!({"error":"rate_limited"})), NoticeOutcome::Drop, "寄太快：之後再寄");
         for s in [400, 422, 500] {
             assert_eq!(classify(Some(s), &json!({})), NoticeOutcome::Drop);
         }

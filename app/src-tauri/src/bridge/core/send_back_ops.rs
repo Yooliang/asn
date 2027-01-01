@@ -16,7 +16,15 @@ impl Core {
         let on_behalf = from.is_some();
         let raw = dev_prefix::without_old_head(body, on_behalf);
         if !on_behalf {
-            let (status, resp) = match self.relay.api_status("bridge_notice", notice_route::body(&o.id, (&o.from_node, &o.from_agent), raw)).await {
+            let mut waits = self.relay.send_backoff_ms().iter().filter(|_| o.id.is_empty());
+            let answer = loop {
+                let answer = self.relay.api_status("bridge_notice", notice_route::body(&o.id, (&o.from_node, &o.from_agent), raw)).await;
+                match waits.next() {
+                    Some(ms) if answer.as_ref().map_or(true, |(status, _)| matches!(status, 502..=504)) => tokio::time::sleep(std::time::Duration::from_millis(*ms)).await,
+                    _ => break answer,
+                }
+            };
+            let (status, resp) = match answer {
                 Ok(answer) => answer,
                 Err(e) => {
                     self.log.line(&format!("bridge notice failed id={}: {e}", o.id));
