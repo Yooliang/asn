@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { buildLocalNotices, runLocalConfirm, dismissNote, DISMISS_NOTE, DISMISS_NOTE_ONE } from '../../ui/lib/notice/notice-local.mjs'
 import { FILL_NOT_LISTED } from '../../ui/lib/partner/keyless-watch.mjs'
 import { BAD_REQUEST_TEXT, isBadRequest } from '../../ui/lib/notice/plain-errors.mjs'
-import { opErrorText, opProgressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD } from '../../ui/lib/partner/partner-ops.mjs'
+import { opErrorText, opProgressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD_NEW } from '../../ui/lib/partner/partner-ops.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { briefWhy as briefWhyForTest } from '../../ui/lib/partner/partner-menu.mjs'
@@ -144,7 +144,7 @@ test('_2702_移除半途失敗與設定重複_走完 opProgressView 加 runBanne
   const shared = /pub const KEY_SHARED: &str = "([^"]+)";/.exec(admin)?.[1]
   assert.equal(half.length, 3, `三句都找得到：${half}`)
   assert.ok(half.every(s => s.startsWith(REMOVE_HALF_HEAD)), '與前端句首同字')
-  assert.ok(shared?.startsWith(KEY_SHARED_HEAD), `${shared}`)
+  assert.ok(shared?.startsWith(KEY_SHARED_HEAD_NEW), `${shared}`)
   for (const s of [...half, shared]) {
     assert.ok(s.length <= 80, s)
     const v = opProgressView({ status: 'failed', detail: s }, { op: 'remove' })
