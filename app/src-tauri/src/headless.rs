@@ -285,7 +285,7 @@ fn run(o: RunOpts) -> i32 {
     say(&format!("asn-bridge {} 啟動：節點 {}，資料夾 {}（引擎專用={}）", env!("CARGO_PKG_VERSION"), id.node, home.primary.display(), o.engine_only));
     say("asn-bridge：無視窗模式，主控台切換、UI 自動化、系統匣皆關閉");
 
-    crate::launch::term::set_login_node(&id.node);
+    crate::launch::term::set_login_node(&id.node, crate::people::same_person(&id.relay_home, &id.node));
     #[cfg(headless_term)]
     if wants_terminal(&o) {
         connect_terminal(&work_dir);

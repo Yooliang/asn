@@ -1,6 +1,6 @@
 use super::acp_worker::half_done;
 use super::codex_ops::valid_codex_model;
-use super::codex_state::{held_since_ms, locked_thread_ids, read_context_usage, read_name_index, read_turn_settings, takes_outside_words, NoOutsideWords, ALLOW_FULL_ACCESS, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
+use super::codex_state::{locked_thread_ids, read_context_usage, read_name_index, read_turn_settings, takes_outside_words, NoOutsideWords, ALLOW_FULL_ACCESS, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
 use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent, Hold};
 use crate::bridge::roster::Window;
@@ -39,7 +39,7 @@ pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
     env_get(env, "CODEX_HOME").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
 }
 
-use crate::bridge::clock_step::steady_ms;
+use crate::bridge::clock_step::{steady_ms, ClockStep};
 use crate::heartbeat::now_ms;
 
 pub(crate) fn login_required(acc: &Value) -> bool {
@@ -263,6 +263,8 @@ struct Inner {
     by_name: Mutex<HashMap<String, CW>>,
     outstanding: Mutex<HashMap<String, Out>>,
     saved: Mutex<String>,
+    clock: Mutex<ClockStep>,
+    early_locks: Mutex<crate::key_tables::SessionIdTable<u64>>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
     login: Mutex<Option<login::Stamp>>,
@@ -312,6 +314,8 @@ impl CodexEngine {
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
             saved: Mutex::new(String::new()),
+            clock: Mutex::new(ClockStep::new(std::time::Instant::now(), now_ms())),
+            early_locks: Mutex::new(HashMap::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
             login: Mutex::new(None),
@@ -484,7 +488,7 @@ impl Inner {
             wins.push((
                 Window {
                     name: name.clone(),
-                    status: Some(turn_status(&listed, held_since_ms(&self.home, id, self.exists_only)).into()),
+                    status: Some(turn_status(&listed, self.held_since(id)).into()),
                     cwd: cwd.clone(),
                     pid: 0,
                     updated_at: updated,
@@ -600,6 +604,7 @@ impl Inner {
 
     async fn poll_tick(&self) {
         let now = now_ms();
+        self.outstanding_clock_back(now);
         let mut by_thread: Vec<(String, Vec<String>)> = vec![];
         {
             let g = self.outstanding.lock().unwrap();
@@ -623,7 +628,7 @@ impl Inner {
                     continue;
                 }
             };
-            let held_since = held_since_ms(&self.home, &thread_id, self.exists_only);
+            let held_since = self.held_since(&thread_id);
             for id in ids {
                 let name = match self.outstanding.lock().unwrap().get(&id) {
                     Some(o) => o.name.clone(),

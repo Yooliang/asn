@@ -1,7 +1,7 @@
 mod plain;
 
 use super::acp_config::WorkerKey;
-use super::acp_policy::{clip, describe_acp_request, describe_agy_tool, is_registered_agy_tool};
+use super::acp_policy::is_registered_agy_tool;
 use crate::heartbeat::now_ms;
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
@@ -28,6 +28,10 @@ pub enum Kind {
 }
 
 impl Kind {
+    fn has_file(self) -> bool {
+        matches!(self, Kind::Read | Kind::Look | Kind::Edit | Kind::Drop)
+    }
+
     fn code(self) -> &'static str {
         match self {
             Kind::Read => "read",
@@ -71,8 +75,14 @@ fn text<'a>(v: &'a Value, at: &str) -> &'a str {
     v.pointer(at).and_then(Value::as_str).unwrap_or("")
 }
 
-fn short_name(path: &str) -> String {
-    clip(path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(""), FILE_CHARS)
+fn file_of(locations: Option<&Value>, params: Option<&Value>) -> String {
+    let named = |key: &str| {
+        let key = key.to_lowercase();
+        ["path", "file", "filename", "directory", "dir", "folder"].iter().any(|w| key.ends_with(w))
+    };
+    let told = locations.and_then(Value::as_array).into_iter().flatten().filter_map(|l| l.get("path").and_then(Value::as_str));
+    let given = params.and_then(Value::as_object).into_iter().flatten().filter(|(k, _)| named(k)).filter_map(|(_, v)| v.as_str());
+    told.chain(given).map(|p| plain::name(p, FILE_CHARS)).find(|n| !n.is_empty()).unwrap_or_default()
 }
 
 fn note_of(kind: Kind, params: Option<&Value>) -> String {
@@ -122,8 +132,8 @@ pub fn of_agy(step: &Value) -> Seen {
     let tool = text(step, "/tool_name");
     let params = step.pointer("/tool_info/parameters");
     let kind = kind_of_agy(tool);
-    let names_file = matches!(kind, Kind::Read | Kind::Look | Kind::Edit | Kind::Drop);
-    let file = if names_file { describe_agy_tool(tool, params).paths.first().map(|p| short_name(p)).unwrap_or_default() } else { String::new() };
+    let names_file = kind.has_file();
+    let file = if names_file { file_of(None, params) } else { String::new() };
     let how = match text(step, "/state") {
         "DONE" => How::Done,
         "ERROR" => How::Failed,
@@ -169,12 +179,8 @@ pub fn of_acp(update: &Value) -> Option<Seen> {
         None => None,
     };
     let params = update.get("rawInput");
-    let names_file = !matches!(kind, Some(Kind::Run | Kind::Web | Kind::Tool | Kind::Hidden));
-    let file = if names_file && (params.is_some() || update.get("locations").is_some()) {
-        describe_acp_request(&json!({ "toolCall": update })).paths.first().map(|p| short_name(p)).unwrap_or_default()
-    } else {
-        String::new()
-    };
+    let names_file = kind.is_none_or(Kind::has_file);
+    let file = if names_file { file_of(update.get("locations"), params) } else { String::new() };
     let how = match text(update, "/status") {
         "completed" => Some(How::Done),
         "failed" => Some(How::Failed),
@@ -240,7 +246,7 @@ impl Run {
     }
 
     fn told(&self, now: u64) -> Value {
-        let steps: Vec<Value> = self.steps.iter().filter(|s| s.kind != Kind::Hidden).map(|s| json!({ "k": s.kind.code(), "f": s.file, "d": s.note, "s": s.how.code() })).collect();
+        let steps: Vec<Value> = self.steps.iter().filter(|s| s.kind != Kind::Hidden).map(|s| json!({ "k": s.kind.code(), "f": if s.kind.has_file() { s.file.as_str() } else { "" }, "d": s.note, "s": s.how.code() })).collect();
         json!({
             "mail": self.mail,
             "age": now.saturating_sub(self.began),
@@ -378,5 +384,6 @@ pub fn news_of(board: &Board, directory: &PartnerDirectory, worker: &WorkerKey) 
     (!runs.is_empty()).then(|| json!({ "partner_id": who.to_string(), "runs": runs }))
 }
 
+pub mod share;
 #[cfg(test)]
 mod tests;
