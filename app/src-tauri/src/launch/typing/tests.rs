@@ -71,7 +71,7 @@ impl Desk {
     }
 
     fn run_as(&self, agent: &dyn AgentScreen, port: &Fake, id: &str, text: &str) -> Typed {
-        let book = open_book(self.dir.path(), 1_000);
+        let book = open_book(self.dir.path(), QUEUE_BOOK, 1_000);
         let long_dir = self.dir.path().join("long");
         Typist { port, agent, book: &book, long_dir: &long_dir, pause: &|| {}, now: 1_000 }.type_mail("t1", id, text)
     }
@@ -211,7 +211,7 @@ fn _8955_送不進終端_貼上失敗算沒打_enter失敗算不確定() {
 #[test]
 fn _8955_打到一半就中斷留下的記號_不重打() {
     let desk = Desk::new();
-    std::fs::write(desk.dir.path().join(BOOK_FILE), r#"{"m1":{"state":"typing","at":1000}}"#).unwrap();
+    std::fs::write(desk.dir.path().join(QUEUE_BOOK), r#"{"m1":{"state":"typing","at":1000}}"#).unwrap();
     let port = Fake::showing(&[idle()]);
     assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Unsure(EARLIER.into()));
     assert!(port.sent().is_empty());
@@ -220,16 +220,16 @@ fn _8955_打到一半就中斷留下的記號_不重打() {
 #[test]
 fn _8955_記號簿讀不懂_不打() {
     let desk = Desk::new();
-    std::fs::write(desk.dir.path().join(BOOK_FILE), "壞掉").unwrap();
+    std::fs::write(desk.dir.path().join(QUEUE_BOOK), "壞掉").unwrap();
     let port = Fake::showing(&[idle()]);
-    assert!(matches!(desk.run(&port, "m1", "嗨"), Typed::Skipped(why) if why.contains(BOOK_FILE)));
+    assert!(matches!(desk.run(&port, "m1", "嗨"), Typed::Skipped(why) if why.contains("打字紀錄讀不了")));
     assert!(port.sent().is_empty());
 }
 
 #[test]
 fn _8955_貼上的當下記號檔已經是打到一半() {
     let desk = Desk::new();
-    let port = Fake { book_file: Some(desk.dir.path().join(BOOK_FILE)), ..Fake::showing(&[idle(), holding("嗨"), idle()]) };
+    let port = Fake { book_file: Some(desk.dir.path().join(QUEUE_BOOK)), ..Fake::showing(&[idle(), holding("嗨"), idle()]) };
     assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Sent);
     let at_paste: Value = serde_json::from_str(&port.book_at_paste.borrow()).unwrap();
     assert_eq!(at_paste["m1"]["state"], "typing");
@@ -305,7 +305,7 @@ fn _8955_留在框裡的字被改過_等著_不按enter() {
     let port = Fake::showing(&[holding("嗨 我再補一句")]);
     assert_eq!(desk.run(&port, "m1", "嗨"), skipped("輸入框裡已經有字"));
     assert!(port.sent().is_empty());
-    assert!(open_book(desk.dir.path(), 1_000).get("m1").is_some_and(|m| m.held));
+    assert!(open_book(desk.dir.path(), QUEUE_BOOK, 1_000).get("m1").is_some_and(|m| m.held));
 }
 
 #[test]

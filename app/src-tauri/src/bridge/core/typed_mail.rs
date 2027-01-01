@@ -3,6 +3,7 @@ use super::super::partner_ops::{MailFrom, SUBMIT_NO_RESEND, SUBMIT_REMOVED, TORN
 use super::typed_turn::Turn;
 use super::*;
 use crate::launch::mark_book::{Mark, MarkBook};
+use crate::launch::typing::letter::Landing;
 pub(super) use crate::launch::mark_book::{Stage, Typed};
 
 const BOOK_FILE: &str = "typed-mails.json";
@@ -16,6 +17,8 @@ const SUBMIT_HARD_MAX_MS: u64 = 30 * 60_000;
 const WAITED_MAX: usize = 1000;
 
 const SUBMIT_MISSED_TEXT: &str = "沒有送進它的視窗：視窗裡的 ASN 外掛把這封信擋下了。這封信已經收下，不會自動代送，請再寄一次。";
+
+const TERMINAL_UNSURE_TEXT: &str = "已經打進它的終端，但看不出有沒有送出，不會重打，也不會改由收發室代送。請到它的終端看一下：字還在輸入框裡就按 Enter，沒看到這封信就再寄一次。";
 
 const SUBMIT_UNSURE_TEXT: &str = "已交給它視窗裡的 ASN 外掛，但一直沒收到「已送進對話」的回報。可能排在選單或這一輪之後才會送進去，不會自動重送，也不會改由收發室代送。請到它的視窗看一下；等它這一輪做完還是沒看到這封信，再寄一次。";
 
@@ -170,10 +173,24 @@ impl Core {
         roster::mod_status_loaded(&self.cfg.status_dir, &sid, self.now)
     }
 
-    pub(super) async fn owner_mail_into_window(&mut self, m: &Mail, to: &PartnerId, body: &str) -> Typed {
+    pub(super) async fn owner_mail_into_window(&mut self, m: &Mail, to: &PartnerId, body: &str) -> Result<Typed, String> {
         if !is_person_mail(m) || m.is_system_notice() || self.engine_of(Some(to)) != "claude" || self.is_respond(Some(to)) {
-            return Typed::Skipped(String::new());
+            return Ok(Typed::Skipped(String::new()));
         }
+        match self.owner_mail_into_terminal(m, to, body).await {
+            Landing::Sent => Ok(Typed::Sent),
+            Landing::Unsure(why) => Ok(Typed::Unsure(why)),
+            Landing::Left(why) => Err(why),
+            Landing::Elsewhere(why) => {
+                if !why.is_empty() {
+                    self.log.line(&format!("id={} not typed into the terminal: {why}", m.id));
+                }
+                Ok(self.owner_mail_by_plugin(m, to, body).await)
+            }
+        }
+    }
+
+    async fn owner_mail_by_plugin(&mut self, m: &Mail, to: &PartnerId, body: &str) -> Typed {
         if self.owner_submit.by_worker.contains(&m.id) {
             return Typed::Skipped(crate::i18n::text("zh-Hant", "mail.typed_by_worker", &[]));
         }
@@ -239,6 +256,10 @@ impl Core {
             return false;
         }
         true
+    }
+
+    pub(super) fn sent_by_worker(&self, id: &str) -> bool {
+        self.owner_submit.by_worker.contains(id)
     }
 
     pub(super) fn skip_typing(&mut self, id: &str) {
@@ -419,7 +440,8 @@ impl Core {
     }
 
     pub(super) async fn tell_typing_unsure(&mut self, origin: &Origin, to: &str) -> bool {
-        let text = format!("你寄給「{to}」的信{SUBMIT_UNSURE_TEXT}");
+        let why = if self.terminal.begun(&origin.id) { TERMINAL_UNSURE_TEXT } else { SUBMIT_UNSURE_TEXT };
+        let text = format!("你寄給「{to}」的信{why}");
         if !self.send_back(origin, &text, None, Some(false)).await {
             return false;
         }

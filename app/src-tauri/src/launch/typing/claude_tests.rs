@@ -22,8 +22,8 @@ fn bypassed(sample: &str) -> String {
     changed
 }
 
-fn term_screen(name: &str) -> String {
-    std::fs::read_to_string(format!("{}/tests/fixtures/{name}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap()
+fn term_screen(fixture: &str) -> String {
+    std::fs::read_to_string(format!("{}/tests/fixtures/{fixture}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap()
 }
 
 #[test]

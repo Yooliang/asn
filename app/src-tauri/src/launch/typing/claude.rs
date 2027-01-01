@@ -26,6 +26,10 @@ impl AgentScreen for Claude {
         true
     }
 
+    fn overlay_keeps_box(&self) -> bool {
+        true
+    }
+
     fn pastes_directly(&self, body: &str) -> bool {
         let chars = body.chars().count();
         let folds = body.split('\n').count() >= FOLDS_FROM_LINES || chars > FOLDS_OVER_CHARS;

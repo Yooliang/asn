@@ -63,7 +63,7 @@ pub(super) use identity::ids_at;
 pub use identity::{InboxSelf, Renamed, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
-mod typed_mail;
+mod typed_mail; mod typed_terminal;
 mod status_nudge; mod ledger_mail; mod ledger_nudge; mod typed_turn; pub(crate) use ledger_mail::gave_up_notice;
 
 mod construct;
@@ -167,6 +167,7 @@ pub struct Config {
     pub one_per_turn: bool,
     /// 夥伴卡在框上超過兩分鐘通知本人（ASN_WAIT_ALERT=1，預設關；todo-next-162）
     pub wait_alert: bool,
+    pub type_owner_mail: bool,
     /// 轉交內容和原信逐字相同（ASN_FORWARD_EXACT，預設開，設 0 關）：開著還要通過啟動自我測試才生效；沒過就走退回重打
     pub forward_exact: bool,
     /// 還沒有自我測試時，開發機用這個強制生效（ASN_FORWARD_EXACT_UNVERIFIED=1）
@@ -241,6 +242,7 @@ impl Config {
             one_per_turn: crate::envc::get("ASN_FORWARD_ONE_PER_TURN").map(|v| v.trim() != "0").unwrap_or(true),
             // 新變數沒有舊環境名稱，不走 envc 的新舊名對照；改走登記表的型別化讀取（值 trim 後剛好 "1" 才開，#2163）
             wait_alert: crate::flags::on_exact_1("ASN_WAIT_ALERT"),
+            type_owner_mail: crate::flags::on_exact_1("ASN_TYPE_OWNER_MAIL"),
             forward_exact: super::worker::forward_exact_enabled(),
             forward_exact_unverified: crate::flags::on_exact_1("ASN_FORWARD_EXACT_UNVERIFIED"),
             forward_hook,
@@ -625,6 +627,7 @@ pub struct Core {
     term_layout: term_note::TermLayout,
     typed_book: Arc<typed_mail::TypedBook>,
     owner_submit: typed_mail::SubmitState,
+    terminal: typed_terminal::Terminal,
     ledger: ledger_mail::LedgerMail,
 }
 
