@@ -1,8 +1,5 @@
-//! #3238：現有的 claude 跑 `--version` 結束了，輸出卻沒讀完（它留下的背景程序握著輸出管線，#3236 之後最多多等 1 秒就放手）時，
-//! 不能當成「跑不起來」而重裝使用者好好的安裝；要停下來講「暫時無法確認」。
-//! 真的子程序（.cmd／sh 腳本）、真的 `inspect`，只有簽章與下載是假的。
 use super::super::authenticode::SignatureCheck;
-use super::super::claude_install::{inspect, EXPECTED_SIGNER};
+use crate::claude_install::{inspect, EXPECTED_SIGNER};
 use super::super::login::Ask;
 use super::super::net::Fetch;
 use super::super::verified_install::{Deps, Exec, RealExec, VersionProbe};

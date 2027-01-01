@@ -260,7 +260,7 @@ mod tests {
     fn 守門_遠端操作比對名字只准經比較函式() {
         let pats = ["== t.name", "== op.name", "!= op.name", "== Some(name)", "!= Some(name)", "== new_name", "!= Some(new_name)"];
         let mut got = BTreeMap::new();
-        for (rel, prod) in prod_sources().into_iter().filter(|(r, _)| ["bridge/partner_ops.rs", "vendors/pi/pi_ops.rs", "vendors/codex/codex_manage.rs"].contains(&r.as_str()) || r.starts_with("bridge/partner_ops/")) {
+        for (rel, prod) in prod_sources().into_iter().filter(|(r, _)| ["bridge/partner_ops.rs", "vendors/pi/pi_ops.rs", "vendors/pi/pi_queue.rs", "vendors/pi/pi_handover.rs", "vendors/pi/compact_pi.rs", "vendors/codex/codex_manage.rs", "vendors/codex/codex_compact.rs"].contains(&r.as_str()) || r.starts_with("bridge/partner_ops/")) {
             for p in pats {
                 let n = prod.matches(p).count();
                 if n > 0 {

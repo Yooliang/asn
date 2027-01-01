@@ -8,8 +8,6 @@ const VENDORS = new URL('../../../shared/vendors/', import.meta.url)
 const SHARED = /^quota_(readers|core)(\.rs$|\/)/
 const PROGRAM_NAMES = ['agy']
 const LEFT = {
-  'quota_readers/run.rs': ['claude'],
-  'quota_readers/settings.rs': ['claude'],
   'quota_readers/store.rs': ['claude', 'grok'],
 }
 
