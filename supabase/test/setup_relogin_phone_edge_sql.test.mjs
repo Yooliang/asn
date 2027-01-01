@@ -37,10 +37,10 @@ test('實跑：新 Edge 對新後台——手機簽章的授權請求走得通�
   const log = []
   const deps = bridge(h, log)
   const sent = phoneReq()
-  assert.deepEqual(await act(deps, 'node_setup_request', sent), { status: 200, body: { ok: true, already: false, state: 'pending' } })
+  assert.deepEqual(await act(deps, 'node_setup_request', sent), { status: 200, body: { ok: true, already: false, state: 'pending' }, asked: 'PC' })
   assert.deepEqual(log[0].args, { p_user: U1, p_node: 'PC', p_kind: 'claude', p_payload: sent.payload, p_sig: SIG, p_p_node: 'PH', p_mode: 'relogin_phone' })
   assert.deepEqual(await act(deps, 'node_setup_request', phoneReq({ payload: bodyV2({ rid: 'Z'.repeat(22) }) })),
-    { status: 200, body: { ok: true, already: true, state: 'pending', kind: 'claude', mode: 'relogin_phone' } })
+    { status: 200, body: { ok: true, already: true, state: 'pending', kind: 'claude', mode: 'relogin_phone' }, asked: 'PC' })
 })
 
 test('實跑：新 Edge 對新後台——沒開下限時回 409 asn_outdated；簽章欄缺任何一個、種類不是 claude 都在 Edge 就擋下、不碰資料庫', { skip }, async () => {
@@ -59,7 +59,7 @@ test('實跑：新 Edge 對放寬到 0.3.20 的後台——0.3.19 回 409 asn_ou
   const low = await ready('gate', { version: '0.3.19' })
   assert.deepEqual(await act(bridge(low, []), 'node_setup_request', phoneReq()), { status: 409, body: { error: 'asn_outdated' } })
   const top = await ready('gate', { version: '0.3.20' })
-  assert.deepEqual(await act(bridge(top, []), 'node_setup_request', phoneReq()), { status: 200, body: { ok: true, already: false, state: 'pending' } })
+  assert.deepEqual(await act(bridge(top, []), 'node_setup_request', phoneReq()), { status: 200, body: { ok: true, already: false, state: 'pending' }, asked: 'PC' })
 })
 
 test('實跑：舊呼叫形狀不變——install 兩參數、relogin 多帶 p_mode；codex 照舊帶本文', { skip }, async () => {
@@ -67,7 +67,7 @@ test('實跑：舊呼叫形狀不變——install 兩參數、relogin 多帶 p_m
   await h.node('OLD', { version: '0.2.27' })
   const log = []
   const deps = bridge(h, log)
-  assert.deepEqual(await act(deps, 'node_setup_request', { node: 'OLD', mode: 'install' }), { status: 200, body: { ok: true, already: false, state: 'pending' } })
+  assert.deepEqual(await act(deps, 'node_setup_request', { node: 'OLD', mode: 'install' }), { status: 200, body: { ok: true, already: false, state: 'pending' }, asked: 'OLD' })
   assert.deepEqual(log[0].args, { p_user: U1, p_node: 'OLD' })
   await h.db.query('delete from relay.setup_requests')
   await act(deps, 'node_setup_request', { node: 'OLD', mode: 'relogin' })

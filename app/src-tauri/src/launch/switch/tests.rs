@@ -83,16 +83,16 @@ fn 目前模型_沒指定就是none() {
 }
 
 #[test]
-fn 模型名稱檢查() {
-    for ok in ["opus", "sonnet", "haiku", "claude-opus-4-5", "opus[1m]", "sonnet-4.5"] {
+fn 模型名稱檢查_照統一型號規則_2387() {
+    for ok in ["opus", "sonnet", "haiku", "claude-opus-4-5", "opus[1m]", "sonnet-4.5", "a:b", "a@b", "a+b", "anthropic/claude-sonnet-5-5"] {
         assert!(valid_model(ok), "{ok}");
     }
-    for bad in ["", "-x", "a b", "a;b", "a&b", "$(x)", "a\"b", "中文"] {
+    assert!(valid_model(&"a".repeat(100)), "統一規則上限 100 字");
+    for bad in ["", "-x", "a b", "a;b", "a&b", "$(x)", "a\"b", "中文", ".x", "_x", "/x", "[x]", "../x", "a//b", "a/"] {
         assert!(!valid_model(bad), "{bad}");
     }
+    assert!(!valid_model(&"a".repeat(101)), "超過統一規則上限 100 字");
 }
-
-// ---- 參數改寫
 
 #[test]
 fn 改寫_各種舊參數組合() {

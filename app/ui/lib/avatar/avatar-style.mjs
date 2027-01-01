@@ -9,9 +9,9 @@ export const AVATAR_STYLE_KEY = 'asnAvatarStyle'
 
 const defs = new Map([[DEFAULT_AVATAR_STYLE, vendor.botttsNeutral], ['shapes', vendor.shapes]])
 const loading = new Map()
-const broken = new Set()
-let chosen = null    // null＝還沒讀過本機
-let version = null    // Vue 的 shallowRef，換風格或分檔載到時加一
+const broken = new Map()
+let chosen = null
+let version = null
 const track = () => { version ??= globalThis.Vue?.shallowRef(0) ?? null; return version?.value }
 const bump = () => { if (version) version.value++ }
 
@@ -21,34 +21,31 @@ export function currentAvatarStyle() {
   return chosen
 }
 
-const importStyle = s => import(`../../vendor/dicebear-${s}.mjs`)
+const importStyle = (s, tries) => (tries ? import(new URL(`../../vendor/dicebear-${s}.mjs?r=${tries}`, import.meta.url)) : import(`../../vendor/dicebear-${s}.mjs`))
 
-// 分檔的風格載一次；載不到（打包漏了）回 null，畫面照舊用預設、選單把那一格變灰。load 只有測試會換
 export function loadAvatarStyle(id, load = importStyle) {
   const s = avatarStyleOf(id).id
   if (defs.has(s)) return Promise.resolve(defs.get(s))
   let p = loading.get(s)
   if (!p) {
-    p = load(s).then(
-      m => { defs.set(s, m); bump(); return m },
-      e => { console.info(`[ASN] 頭像風格 ${s} 載不到，先用預設`, String(e?.message ?? e)); broken.add(s); bump(); return null })
+    p = load(s, broken.get(s) ?? 0).then(
+      m => { defs.set(s, m); broken.delete(s); bump(); return m },
+      e => { console.info(`[ASN] 頭像風格 ${s} 載不到，先用預設`, String(e?.message ?? e)); broken.set(s, (broken.get(s) ?? 0) + 1); loading.delete(s); bump(); return null })
     loading.set(s, p)
   }
   return p
 }
 
-// 載不到的風格（在 computed 裡問的話，載失敗時會自己重畫）
 export function avatarStyleBroken(id) {
   track()
   return broken.has(avatarStyleOf(id).id)
 }
 
-// 畫圖用：回 [實際用的風格, 定義]。還沒載到就先用預設畫
 export function drawableStyle(id) {
   track()
   const s = avatarStyleOf(id).id
   if (defs.has(s)) return [s, defs.get(s)]
-  void loadAvatarStyle(s)
+  if (!broken.has(s)) void loadAvatarStyle(s)
   return [DEFAULT_AVATAR_STYLE, defs.get(DEFAULT_AVATAR_STYLE)]
 }
 

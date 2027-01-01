@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { parseMentions, unmatchedMentions } from '../../../supabase/functions/_shared/rooms.ts'
 import { applyMention, markMentions, mentionQuery, mentionTargets } from '../../ui/lib/chat/mention.mjs'
 import { renderMarkdown } from '../../ui/lib/chat/markdown.mjs'
-import { replyTarget } from '../../ui/lib/chat/reply-quote.mjs'
-import { roomItems, roomLog, roomPseudoFriend } from '../../ui/lib/mobile/mobile-rooms.mjs'
+import { composeReply, findQuoted, replyTarget } from '../../ui/lib/chat/reply-quote.mjs'
+import { myRoomName, roomItems, roomLog, roomPseudoFriend, selfNameIn } from '../../ui/lib/mobile/mobile-rooms.mjs'
 import { cardSubmitView } from '../../ui/lib/rooms/card-submit.mjs'
 import { confirmCards, groupErrorText, memberRows } from '../../ui/lib/rooms/groups.mjs'
 import { offlineNames, quotaOutNames } from '../../ui/lib/rooms/group-offline.mjs'
@@ -63,6 +63,21 @@ test('名字有波浪號：確認卡、引用作者、叫醒順序、已讀名�
   assert.equal(roomItems([{ id: 'g1', name: '群', members: MEMBERS, last_body: '您好', last_from_name: OWNER, last_from_kind: 'human' }])[0].last, `${OWNER}：您好`)
 })
 
+test('#8144 自己的名字有波浪號：在群組回覆自己，送出去的引用寫完整名字，也找得回原本那則', () => {
+  const nameOf = members => selfNameIn(friendOf(members), { nick: '家裡電腦' })
+  for (const mine of [OWNER, '小美~♡', '快樂 ~ 小明']) {
+    const members = [human('~u:me', mine, { mine: true }), ai('x:eeee5555', '小虎', '阿明')]
+    const meName = nameOf(members)
+    assert.equal(meName, mine)
+    const log = [{ k: 'me', text: '我先說' }]
+    const target = replyTarget(log[0], { friend: friendOf(members), meName, index: 0 })
+    assert.ok(composeReply(target, '補一句').includes(`回覆 ${mine}：我先說`), mine)
+    assert.equal(findQuoted(log, 1, { author: target.author, excerpt: target.excerpt }, { meName }), 0)
+  }
+  assert.equal(myRoomName([human('x:a', OWNER), human('~u:me', OWNER, { mine: true })]), `${OWNER}（2）`)
+  assert.equal(nameOf(bare([human('~u:me', 'n9~小美', { mine: true })])), '小美')
+})
+
 test('帶不進來的夥伴：用挑選清單上看到的名字，清單上沒有的不露出節點代號', () => {
   const raw = 'relay_group HTTP 400 bad_member:n9~小虎'
   assert.equal(groupErrorText(raw, [{ key: 'n9~小虎', label: '小虎~備用', device: '' }]), '「小虎~備用」不在你的名單裡，帶不進來。')
@@ -96,5 +111,5 @@ test('名字裡塞節點代號、成員代號或 @：不會顯示成別人的名
       assert.ok(mentionTargets(members).some(t => t.label === '阿海') && mentionTargets(members).some(t => t.label === '小虎（家用機）'))
     }
   })
-  assert.deepEqual(mentionTargets([...real, ...names.map((n, i) => human(`x:ffff000${i}`, n))]).map(t => t.label), ['阿海', 'x~阿海', '阿海 x:0b9c8f3a-1111', '小虎（家用機）'])
+  assert.deepEqual(mentionTargets([...real, ...names.map((n, i) => human(`x:ffff000${i}`, n))]).map(t => t.label), ['阿海', 'x~阿海', '阿海 x:0b9c8f3a-1111', '阿海@x', '小虎（家用機）'])
 })

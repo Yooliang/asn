@@ -3,6 +3,9 @@ use super::*;
 use crate::bridge::engines::acp_policy::upstream_5xx;
 use crate::bridge::engines::acp_worker::RECEIVED;
 
+mod plain_why;
+pub(super) use plain_why::plain_why;
+
 const MAIL_NOTICE_HEAD: &str = "[收發室] ";
 const HELD_NOTICE_HEAD: &str = "（收發室）";
 pub(super) const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
@@ -10,9 +13,30 @@ const ROOM_NOTICE_GAP_MS: u64 = 600_000;
 const WORKER_FAIL_WARN_AT: u32 = 3;
 const WORKER_FAIL_WARN_EVERY: u32 = 10;
 const SPENT: Option<&str> = Some("額度用完了");
+const EXTRA: Option<&str> = Some("extra-usage");
+const BALANCE: Option<&str> = Some("balance");
+
+pub(in crate::bridge) fn extra_spent() -> String {
+    crate::i18n::text("zh-Hant", "quota.extra_spent", &[])
+}
+
+pub(in crate::bridge) fn balance_spent() -> String {
+    crate::i18n::text("zh-Hant", "quota.balance_spent", &[])
+}
+
+fn spent_words(reason: Option<&'static str>) -> Option<String> {
+    let say = |r: Option<&str>, text: fn() -> String| (reason == r).then(text);
+    say(SPENT, || crate::i18n::text("zh-Hant", "quota.spent", &[]))
+        .or_else(|| say(EXTRA, || crate::i18n::text("zh-Hant", "quota.extra_spent_why", &[])))
+        .or_else(|| say(BALANCE, || crate::i18n::text("zh-Hant", "quota.balance_spent_why", &[])))
+}
+
+pub(super) fn spent_text(why: &str) -> String {
+    spent_words(room_fail_reason(why)).unwrap_or_else(|| crate::i18n::text("zh-Hant", "quota.spent", &[]))
+}
 
 pub(super) fn quota_spent(why: &str) -> bool {
-    room_fail_reason(why) == SPENT
+    spent_words(room_fail_reason(why)).is_some()
 }
 
 fn unfinished(why: &str) -> Option<&'static str> {
@@ -24,6 +48,10 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
     let has = |k: &str| why.contains(k) || w.contains(k);
     if has("需要登入") || has("登入失效") {
         Some("需要重新登入")
+    } else if has(&extra_spent()) {
+        EXTRA
+    } else if has(&balance_spent()) && !has(RECEIVED) {
+        BALANCE
     } else if (has("額度用完了") && !has(RECEIVED)) || Core::is_payment_error(why) {
         SPENT
     } else if has("超過整輪上限") {
@@ -38,6 +66,10 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
         Some("它的程式中途結束了")
     } else if has("中途被停止") {
         Some("它被停止了")
+    } else if has("ASN 中途重開") {
+        Some("ASN 中途重開了兩次")
+    } else if has("過了一天") {
+        Some("過了一天，不再等它")
     } else if has("網路斷線") {
         Some("網路斷線")
     } else if has("沒有在跑") || has("被關閉") || has("被停止") || has("正在關閉") || has("起不來") {
@@ -61,6 +93,8 @@ fn vendor_display(engine: Option<&str>) -> String {
         Some("claude") => "Claude".into(),
         Some("codex") => "Codex".into(),
         Some("pi") => "pi".into(),
+        Some("minimax") => "MiniMax".into(),
+        Some("muse") | Some("muse-code") => "Muse".into(),
         Some(e) if !e.is_empty() => engine.unwrap().trim().to_string(),
         _ => "AI 服務".into(),
     }
@@ -75,8 +109,8 @@ fn room_notice_text(seq: u64, shown: &DisplayName, skipped: u32, timed_out: bool
     if why == ELEVATED_WHY {
         return format!("{ROOM_NOTICE_HEAD}{seq} 轉交給 {name} 沒有成功：{why}{more}");
     }
-    if room_fail_reason(why) == SPENT && !reply_blocked && !timed_out {
-        return format!("{ROOM_NOTICE_HEAD}{seq} {name} 的額度用完了（或被限流），這則可能沒做完，先看一下再重新點名。{more}");
+    if let Some(spent) = spent_words(room_fail_reason(why)).filter(|_| !reply_blocked && !timed_out) {
+        return format!("{ROOM_NOTICE_HEAD}{seq} {name} 的{spent}，這則可能沒做完，先看一下再重新點名。{more}");
     }
     if !reply_blocked && !timed_out {
         if let Some(code) = upstream_5xx(why) {
@@ -227,6 +261,8 @@ mod notice_tests {
         assert_eq!(vendor_display(Some("codex")), "Codex");
         assert_eq!(vendor_display(Some("claude")), "Claude");
         assert_eq!(vendor_display(Some("pi")), "pi");
+        assert_eq!(vendor_display(Some("minimax")), "MiniMax");
+        assert_eq!((vendor_display(Some("muse-code")), vendor_display(Some("muse"))), ("Muse".to_string(), "Muse".to_string()));
         assert_eq!(vendor_display(Some("deepseek")), "deepseek", "認不得的照原樣");
         assert_eq!(vendor_display(Some("")), "AI 服務");
         assert_eq!(vendor_display(None), "AI 服務");
@@ -285,29 +321,29 @@ impl Core {
         }
     }
 
-    /// 群組訊息轉交失敗或逾時：貼一則說明到群組，不經收發室。通知本身失敗就不再通知；同一個收件視窗有冷卻
-    pub(super) async fn room_forward_failed(&mut self, id: &str, kind: &str, timed_out: bool, why: &str) {
-        let Some(p) = self.idx(id).map(|i| self.pending[i].clone()) else { return };
-        let Some(room) = p.room else { return };
+    pub(super) async fn room_forward_failed(&mut self, id: &str, kind: &str, timed_out: bool, unsent: bool, why: &str) -> bool {
+        let Some(p) = self.idx(id).map(|i| self.pending[i].clone()) else { return true };
+        let Some(room) = p.room else { return true };
         self.count_forward_fail(kind, id, &DisplayName::new(&p.target));
         if self.bounce_notices.contains(id) {
             self.log.line(&format!("room failure notice not posted id={id}: the failed message is itself a notice"));
-            return;
+            return true;
         }
         let key = NoticeKey::of(&room.id, "", p.target_id.as_ref(), &p.target);
         let Some(skipped) = self.room_notice_turn(&key) else {
             self.log.line(&format!("room failure notice skipped id={id}: posted recently for {}", p.target));
-            return;
+            return true;
         };
         let vendor = self.worker_vendor(p.target_id.as_ref());
-        let posted = self.post_room(&room, &room_notice_text(room.seq, &DisplayName::new(&p.target), skipped, timed_out, Self::reply_blocked(why), why, vendor.as_deref())).await;
+        let text = room_notice_text(room.seq, &DisplayName::new(&p.target), skipped, timed_out, Self::reply_blocked(why), why, vendor.as_deref());
+        let Some(posted) = self.post_room_notice_kept(id, (&room, p.target_id.as_ref()), &text, !unsent).await else { return false };
         self.log.line(&format!("room failure notice room={} #{} -> {} posted={posted}", room.id, room.seq, p.target));
         if posted {
             self.room_fail_notices.insert(key, (self.now, 0));
         }
+        true
     }
 
-    /// 排了自動補送：在群組貼一則過渡說明。冷卻另算（不和最後的失敗說明共用，補送用完時那則照貼）；同一則只貼一次由呼叫端保證
     pub(super) async fn room_retry_wait_notice(&mut self, id: &str, why: &str) {
         let Some(p) = self.idx(id).map(|i| self.pending[i].clone()) else { return };
         let (Some(room), Some(code)) = (p.room, upstream_5xx(why)) else { return };
@@ -331,7 +367,7 @@ impl Core {
             self.log.line(&format!("room delivery {kind} notice skipped room={} #{}: posted recently for {target}", room.id, room.seq));
             return;
         };
-        let posted = self.post_room(room, &room_delivery_text(room.seq, &DisplayName::new(target), kind, skipped)).await;
+        let posted = self.post_room(&self.room_now(room, to), &room_delivery_text(room.seq, &DisplayName::new(target), kind, skipped)).await;
         self.log.line(&format!("room delivery {kind} notice room={} #{} -> {target} posted={posted}", room.id, room.seq));
         if posted {
             self.room_fail_notices.insert(key, (self.now, 0));

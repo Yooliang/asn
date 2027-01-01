@@ -1,29 +1,30 @@
 use super::acp_config::{WorkerCfg, WorkerKey};
-use super::acp_worker::admin::LoadState;
+use super::acp_worker::handoff::NoHandoff;
 use super::acp_worker::{Store, WorkerHandle};
 use super::{EngineEvent, EventTx, KeylessList};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// 接手載入對話最多等這麼久（毫秒）：子程序冷啟動加 session/load
-pub const ADOPT_WAIT_MS: u64 = 60_000;
+const NEW_TALK_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 pub trait AcpAdmin: Send + Sync {
-    /// 收發室管理的工作者裡有固定編號鍵是這一把的嗎（恰好一位才算）
     fn has_worker(&self, key: &WorkerKey) -> bool;
-    /// 有沒有工作者正叫這個名字：只給擋撞名用，認人一律照固定編號鍵
     fn name_in_use(&self, name: &str) -> bool;
-    /// 測試用：叫這個名字的那一位的固定編號鍵
     #[cfg(test)]
     fn key_of(&self, shown: &str) -> Option<WorkerKey>;
-    /// 詳情（欄位名與 Claude 視窗的詳情一致，另加 permissions、process_running、has_session、load_session）
     fn info(&self, key: &WorkerKey) -> Option<Value>;
-    /// 重開（保留對話）
     fn restart(&self, key: &WorkerKey) -> Result<Value, String>;
-    /// 關閉（停止本次執行）：結束子行程、不再收信、名單上暫時看不到；不改 agents.json。重開或重啟 ASN 恢復
+    fn wait_started(&self, _key: &WorkerKey, _max: std::time::Duration) -> Result<(), String> {
+        Ok(())
+    }
     fn stop(&self, key: &WorkerKey) -> Result<Value, String>;
-    /// 切換模型（模型先比對可選清單；正在處理信件就拒絕，不排隊）
+    fn halt_turn(&self, _key: &WorkerKey) -> Result<Value, String> {
+        Err(crate::i18n::text("zh-Hant", "partner.interrupt_cannot", &[]))
+    }
+    fn set_effort(&self, _key: &WorkerKey, _level: &str) -> Result<Value, String> {
+        Err(super::acp_effort::no_effort())
+    }
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
     }
@@ -35,15 +36,22 @@ pub trait AcpAdmin: Send + Sync {
     fn rename(&self, _key: &WorkerKey, _new_name: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能替這類工作者改名".into())
     }
-    /// 換班接手（清掉對話後重開，第一則提示是接班說明）
-    fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String>;
-    /// 接手：另開一個專屬的 Grok 工作者，載入指定的對話（session）。會等到載入成功或失敗才回；只動自己新開的工作者，不碰任何既有程序
-    fn adopt(&self, _session_id: &str, _cwd: &str) -> Result<Value, String> {
-        Err("沒有可以接手的 Grok 工作者設定".into())
+    fn ready_to_hand_over(&self, _key: &WorkerKey) -> Result<(), String> {
+        Err(crate::i18n::text("zh-Hant", "handoff.cannot", &[]))
+    }
+    fn hold_mail(&self, _key: &WorkerKey, _hold: bool) {}
+    fn write_handoff(&self, _key: &WorkerKey, _ask: &str) -> Result<String, NoHandoff> {
+        Err(NoHandoff { why: crate::i18n::text("zh-Hant", "handoff.cannot", &[]), try_new_chat: false })
+    }
+    fn take_over(&self, _key: &WorkerKey, _first_words: &str) -> Result<Value, String> {
+        Err(crate::i18n::text("zh-Hant", "handoff.cannot", &[]))
+    }
+    fn new_chat(&self, key: &WorkerKey, note: &str) -> Result<Value, String>;
+    fn session_holder(&self, _session_id: &str) -> Option<String> {
+        None
     }
 }
 
-/// 工作者清單的一位：以固定編號鍵認人；`name` 是顯示名，也是寄信的收件地址（改名＝整筆換掉）
 pub struct Slot {
     pub key: WorkerKey,
     pub name: String,
@@ -110,15 +118,8 @@ pub struct AcpAdminImpl {
 pub struct AdoptEnv {
     pub make: Arc<dyn Fn(Arc<WorkerCfg>) -> WorkerHandle + Send + Sync>,
     pub store: Arc<Store>,
-    pub file: PathBuf,
-    pub events: EventTx,
-    pub wait_ms: u64,
-    /// 沒有現成的 Grok 工作者時，用「開新夥伴」的 grok 啟動設定（授權、白名單、執行檔檢查都照開新夥伴那條路）做接手的底；參數是要接手的資料夾
-    pub base: Arc<dyn Fn(&str) -> Result<WorkerCfg, String> + Send + Sync>,
 }
 
-/// 接手名冊（重啟後把專屬工作者建回來）：[(name, session_id, cwd, worker_id)]。舊的那一筆沒有 worker_id 就是空字串，不補。
-/// 沒有檔案＝空名冊；檔在但讀不到（被占用、權限）或讀不懂回錯，讓呼叫端記 log、不把「讀不到」當成「沒有人」
 pub fn try_read_adopted(file: &Path) -> Result<Vec<(String, String, String, String)>, String> {
     super::partner_queue::try_read_roster(file, "接手夥伴記錄", "adopted", "session_id")
 }
@@ -150,21 +151,18 @@ fn rename_adopted(file: &Path, key: &WorkerKey, to: &str) -> Result<(), String> 
     })
 }
 
-/// 把一筆記進接手名冊。讓位的舊筆：同一個固定編號鍵的（同一位），以及同名而沒有固定編號鍵的（認不出是誰、不會載入）。
-/// 有自己的鍵的別位就算同名也原樣留著
-fn remember_adopted(file: &Path, row: Value) -> Result<(), String> {
+fn mark_handed_over(file: &Path, key: &WorkerKey) -> Result<(), String> {
     edit_adopted(file, |arr| {
-        let key = WorkerKey::of_row(&row);
-        arr.retain(|e| match WorkerKey::of_row(e) {
-            Some(old) => key.as_ref() != Some(&old),
-            None => e.get("name") != row.get("name"),
-        });
-        arr.push(row);
+        arr.iter_mut().filter(|e| key.is_row(e)).for_each(|e| e["handed_over"] = json!(true));
         Ok(())
     })
 }
 
-/// 從接手名冊的內容拿掉 `key` 那一位的各筆
+pub fn is_handed_over(file: &Path, key: &WorkerKey) -> bool {
+    let rows = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    rows.as_ref().and_then(|v| v["adopted"].as_array()).is_some_and(|a| a.iter().any(|e| key.is_row(e) && e["handed_over"] == true))
+}
+
 fn drop_rows(rows: &mut Vec<Value>, key: &WorkerKey) {
     rows.retain(|e| !key.is_row(e));
 }
@@ -346,6 +344,19 @@ impl AcpAdminImpl {
     }
 }
 
+impl AcpAdminImpl {
+    fn left_old_talk(&self, key: &WorkerKey, w: &WorkerHandle) {
+        if !w.cfg().adopted {
+            return;
+        }
+        if let Err(e) = mark_handed_over(&self.adopted_file, key) {
+            if let Some(env) = (self.adopt)() {
+                env.store.note(format!("acp: takeover book not updated after the new session; a restart may resume the old one: {e}"));
+            }
+        }
+    }
+}
+
 impl AcpAdmin for AcpAdminImpl {
     fn has_worker(&self, key: &WorkerKey) -> bool {
         self.find(key).is_some()
@@ -361,22 +372,10 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn info(&self, key: &WorkerKey) -> Option<Value> {
-        let s = self.find(key)?.snapshot();
-        let model = Some(s.model.trim()).filter(|m| !m.is_empty());
-        let [r, w, e, n] = s.permissions;
-        Some(json!({
-            "pid": s.pid,
-            "model": model,
-            "engine": s.engine_label,
-            "cwd": s.cwd,
-            "status": s.status,
-            "kind": "acp",
-            "protocol": s.protocol,
-            "permissions": { r.0: r.1, w.0: w.1, e.0: e.1, n.0: n.1 },
-            "process_running": s.process_running,
-            "has_session": s.has_session,
-            "load_session": s.load_session,
-        }))
+        let found = self.find(key)?;
+        let mut told = found.snapshot().told();
+        told["not_running_why"] = json!(found.down_reply());
+        Some(told)
     }
 
     fn restart(&self, key: &WorkerKey) -> Result<Value, String> {
@@ -385,16 +384,31 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "acp", "pid": pid, "kept_session": w.snapshot().has_session }))
     }
 
+    fn wait_started(&self, key: &WorkerKey, max: std::time::Duration) -> Result<(), String> {
+        self.find(key).ok_or_else(|| self.missing(key))?.wait_started(max)
+    }
+
     fn stop(&self, key: &WorkerKey) -> Result<Value, String> {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let pid = w.admin_stop()?;
         Ok(json!({ "kind": "acp", "pid": pid, "stopped": true }))
     }
 
+    fn halt_turn(&self, key: &WorkerKey) -> Result<Value, String> {
+        let halted = self.find(key).ok_or_else(|| self.missing(key))?.halt_turn()?;
+        Ok(json!({ "kind": "acp", "halted": halted }))
+    }
+
     fn set_model(&self, key: &WorkerKey, model: &str) -> Result<Value, String> {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let (pid, restarted, saved) = w.admin_set_model(model, &self.models_file)?;
         Ok(json!({ "kind": "acp", "pid": pid, "model": model, "restarted": restarted, "saved": saved }))
+    }
+
+    fn set_effort(&self, key: &WorkerKey, level: &str) -> Result<Value, String> {
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
+        let (pid, saved) = w.admin_set_effort(level)?;
+        Ok(json!({ "kind": "acp", "pid": pid, "effort": level, "restarted": false, "effort_saved": saved }))
     }
 
     fn remove(&self, key: &WorkerKey) -> Result<Value, String> {
@@ -422,7 +436,12 @@ impl AcpAdmin for AcpAdminImpl {
             })
             .map_err(|e| half(REMOVE_HALF_ADOPTED, "接手夥伴的記錄沒清掉，重啟 ASN 後它會回來", e))?;
         }
+        let efforts = self.models_file.with_file_name(super::acp_effort::EFFORTS_FILE);
+        if let Some(dir) = self.models_file.parent() {
+            super::acp_missed::clear(dir, key.as_str()).map_err(|e| half(REMOVE_HALF_MODEL, "missed model note left behind", e))?;
+        }
         super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
+        super::acp_models::remove(&efforts, key).map_err(|e| half(REMOVE_HALF_MODEL, "acp-effort-choices.json not cleaned", e))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
 
@@ -447,75 +466,38 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "acp", "pid": pid, "old_name": current, "new_name": new_name }))
     }
 
-    fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String> {
-        let w = self.find(key).ok_or_else(|| self.missing(key))?;
-        let pid = w.admin_handover(note)?;
-        Ok(json!({ "kind": "acp", "pid": pid, "handoff_done": false }))
+    fn ready_to_hand_over(&self, key: &WorkerKey) -> Result<(), String> {
+        self.find(key).ok_or_else(|| self.missing(key))?.ready_to_hand_over()
     }
 
-    fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
-        let env = (self.adopt)().ok_or("沒有可以接手的 Grok 工作者設定")?;
-        let using = self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && env.store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone());
-        if let Some(name) = using {
-            return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
+    fn hold_mail(&self, key: &WorkerKey, hold: bool) {
+        if let Some(w) = self.find(key) {
+            w.hold_mail(hold);
         }
-        // 以現有的 Grok 工作者（名單引擎 grok、標準 ACP）的設定為底；沒有就不做，不猜指令
-        let existing = self
-            .workers
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|s| s.handle.cfg().clone())
-            .find(|c| c.roster_engine == "grok" && c.protocol == "acp" && !c.adopted);
-        let base = match existing {
-            Some(c) => c,
-            None => (env.base)(cwd)?,
-        };
-        let mut name = super::grok_adopt::worker_name(cwd, "");
-        if let Some(w) = self.holder_of(&name) {
-            if env.store.get(w.cfg()) == session_id {
-                return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
-            }
-            name = super::grok_adopt::worker_name(cwd, session_id);
-            if let Some(w) = self.holder_of(&name) {
-                if env.store.get(w.cfg()) == session_id {
-                    return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
-                }
-                return Err("已經有同名的專屬工作者在用別的對話，沒辦法再開".into());
-            }
-        }
-        let cfg = Arc::new(super::grok_adopt::adopted_cfg(&base, &name, cwd));
-        env.store.set(&cfg, session_id);
-        let w = (env.make)(cfg.clone());
-        let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;
-        let key = slot.key.clone();
-        w.mark_adopted();
-        self.workers.lock().unwrap().push(slot);
-        w.start();
-        let t0 = std::time::Instant::now();
-        let outcome = loop {
-            match w.load_state(session_id) {
-                LoadState::Ready => break Ok(()),
-                LoadState::Failed(e) => break Err(e),
-                LoadState::Loading => {}
-            }
-            if t0.elapsed().as_millis() as u64 > env.wait_ms {
-                break Err("等了太久，對話還沒載入完".to_string());
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        };
-        if let Err(e) = outcome {
-            w.stop();
-            self.workers.lock().unwrap().retain(|s| s.key != key);
-            env.store.clear(&cfg);
-            return Err(format!("專屬工作者沒能載入那段對話，已撤掉：{e}"));
-        }
-        // 成功才寫進接手名冊。寫不進去時工作者照跑，只是重啟後不會回來：記一行
-        if let Err(e) = remember_adopted(&env.file, json!({ "name": name, "session_id": session_id, "cwd": cwd, "worker_id": cfg.worker_id })) {
-            env.store.note(format!("acp: adopted roster not saved, this worker will not survive a restart: {e}"));
-        }
-        let _ = env.events.send(EngineEvent::RosterChanged("acp"));
-        Ok(json!({ "kind": "adopt", "name": name, "already": false }))
+    }
+
+    fn write_handoff(&self, key: &WorkerKey, ask: &str) -> Result<String, NoHandoff> {
+        let w = self.find(key).ok_or_else(|| NoHandoff { why: self.missing(key).to_string(), try_new_chat: false })?;
+        w.write_handoff(ask)
+    }
+
+    fn take_over(&self, key: &WorkerKey, first_words: &str) -> Result<Value, String> {
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
+        let pid = w.take_over(first_words, NEW_TALK_WAIT)?;
+        self.left_old_talk(key, &w);
+        Ok(json!({ "kind": "acp", "pid": pid }))
+    }
+
+    fn new_chat(&self, key: &WorkerKey, note: &str) -> Result<Value, String> {
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
+        let pid = w.admin_new_chat(note, NEW_TALK_WAIT)?;
+        self.left_old_talk(key, &w);
+        Ok(json!({ "kind": "acp", "pid": pid }))
+    }
+
+    fn session_holder(&self, session_id: &str) -> Option<String> {
+        let store = (self.adopt)()?.store;
+        self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone())
     }
 }
 
@@ -546,8 +528,14 @@ pub mod by_shown {
         pub fn stop(&self, shown: &str) -> Result<Value, String> {
             self.0.stop(&self.key(shown))
         }
+        pub fn halt_turn(&self, shown: &str) -> Result<Value, String> {
+            self.0.halt_turn(&self.key(shown))
+        }
         pub fn set_model(&self, shown: &str, model: &str) -> Result<Value, String> {
             self.0.set_model(&self.key(shown), model)
+        }
+        pub fn set_effort(&self, shown: &str, level: &str) -> Result<Value, String> {
+            self.0.set_effort(&self.key(shown), level)
         }
         pub fn remove(&self, shown: &str) -> Result<Value, String> {
             self.0.remove(&self.key(shown))
@@ -555,11 +543,11 @@ pub mod by_shown {
         pub fn rename(&self, shown: &str, to: &str) -> Result<Value, String> {
             self.0.rename(&self.key(shown), to)
         }
-        pub fn handover(&self, shown: &str, note: &str) -> Result<Value, String> {
-            self.0.handover(&self.key(shown), note)
+        pub fn new_chat(&self, shown: &str, note: &str) -> Result<Value, String> {
+            self.0.new_chat(&self.key(shown), note)
         }
-        pub fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
-            self.0.adopt(session_id, cwd)
+        pub fn session_holder(&self, session_id: &str) -> Option<String> {
+            self.0.session_holder(session_id)
         }
     }
 }
@@ -600,30 +588,20 @@ mod tests {
         let odd = json!({ "note": "讀不出名字的一筆" });
         std::fs::write(&f, json!({ "version": 1, "adopted": [old, odd] }).to_string()).unwrap();
         assert_eq!(read_adopted(&f), vec![("舊的".to_string(), "sess-old".to_string(), "C:/old".to_string(), String::new())], "舊筆沒有編號就是空的");
-        let raw = || serde_json::from_str::<Value>(&std::fs::read_to_string(&f).unwrap()).unwrap()["adopted"].clone();
         let row = |n: &str, s: &str, c: &str, k: &str| json!({ "name": n, "session_id": s, "cwd": c, "worker_id": k });
+        std::fs::write(&f, json!({ "version": 1, "adopted": [old, odd, row("甲", "sess-a", "C:/a", "k1"), row("乙", "sess-b", "C:/b", "k2")] }).to_string()).unwrap();
+        let raw = || serde_json::from_str::<Value>(&std::fs::read_to_string(&f).unwrap()).unwrap()["adopted"].clone();
         let key = |k: &str| WorkerKey::new(k).unwrap();
-        remember_adopted(&f, row("甲", "sess-a", "C:/a", "k1")).unwrap();
-        assert_eq!(raw(), json!([old, odd, row("甲", "sess-a", "C:/a", "k1")]));
         rename_adopted(&f, &key("k1"), "乙").unwrap();
-        assert_eq!(raw(), json!([old, odd, row("乙", "sess-a", "C:/a", "k1")]));
+        assert_eq!(raw(), json!([old, odd, row("乙", "sess-a", "C:/a", "k1"), row("乙", "sess-b", "C:/b", "k2")]), "同名而鍵不同是兩位，只改指到的那一位");
         assert!(rename_adopted(&f, &key("k9"), "丁").is_err(), "沒有這一把鍵");
-        // 同名而鍵不同是兩位，都留著；同一把鍵才取代
-        remember_adopted(&f, row("乙", "sess-b", "C:/b", "k2")).unwrap();
-        assert_eq!(raw(), json!([old, odd, row("乙", "sess-a", "C:/a", "k1"), row("乙", "sess-b", "C:/b", "k2")]));
-        remember_adopted(&f, row("乙二", "sess-b2", "C:/b2", "k2")).unwrap();
-        assert_eq!(raw(), json!([old, odd, row("乙", "sess-a", "C:/a", "k1"), row("乙二", "sess-b2", "C:/b2", "k2")]), "同一把鍵＝新值");
         let gone = || edit_adopted(&f, |arr| {
             drop_rows(arr, &key("k2"));
             Ok(())
         });
         gone().unwrap();
         assert_eq!(raw(), json!([old, odd, row("乙", "sess-a", "C:/a", "k1")]), "只刪指到的那一位");
-        // 同名而沒有固定編號鍵的舊筆清掉
-        remember_adopted(&f, row("舊的", "sess-n", "C:/n", "k4")).unwrap();
-        assert_eq!(raw(), json!([odd, row("乙", "sess-a", "C:/a", "k1"), row("舊的", "sess-n", "C:/n", "k4")]));
         std::fs::write(&f, "{壞").unwrap();
-        assert!(remember_adopted(&f, row("丙", "sess-c", "C:/c", "k3")).is_err());
         assert!(rename_adopted(&f, &key("k1"), "丙").is_err());
         assert!(gone().is_err());
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "{壞", "舊內容不能被洗掉");

@@ -65,7 +65,7 @@ test('#5378 右下角小視窗三套外觀級聯後與搬移前同值', () => {
   for (const skin of ['aero', 'modern', 'line']) {
     const t = cascade(skin, '.toast')
     assert.equal(t['border-width'], '1px', skin); assert.equal(t['border-style'], 'solid', skin)
-    assert.equal(t['border-radius'], '7px', skin); assert.equal(t.padding, '0 5px 5px', skin)
+    assert.equal(t['border-radius'], '7px', skin); assert.equal(t.padding, '0 var(--sp-1) var(--sp-1)', skin)
     assert.equal(t.cursor, 'pointer', skin); assert.match(t.animation, /^slide-in /, skin)
     const body = cascade(skin, '.toast-body')
     assert.equal(body['background-image'], 'linear-gradient(var(--panel),var(--panel-soft))', skin)

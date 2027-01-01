@@ -71,11 +71,12 @@ const toneOf = (friend, req) => {
   return !known && (friend?.awaiting === true || shows(friend, DANGER_LABELS)) ? 'danger' : 'normal'
 }
 
-/** 名單那一列右側的手（#3090）：沒在等回空字串。quietId＝剛按過的那一位，名單上的畫面字晚一點才更新，手先收掉 */
-export function waitTone(friend, requests = [], quietId = '') {
+export const waitsListed = f => waitsYou({ ...f, needsInput: false })
+
+export function waitTone(friend, requests = [], quiet = false) {
   if (!friend || friend.room) return ''
   const req = askFor(requests, friend)
-  if (!req && (friend.id === quietId || !waitsYou(friend))) return ''
+  if (!req && (quiet || !waitsYou(friend))) return ''
   return toneOf(friend, req)
 }
 
@@ -157,9 +158,7 @@ export function recordText(cur, n, result) {
   const picked = cur?.full?.find(o => o.n === n)
   const kind = picked?.kind
   if (kind === 'allow_once') return BOX_TEXT.allowed
-  // 敏感畫面（信任資料夾、額度選單、換帳號、計畫核准）每一項都用這個種類（要按住才算），裡面有離開、停止這些；字面是同意的才寫成同意。
-  // 計畫核准的「逐一確認」那一項之後改檔還是會問，不能寫成之後不再詢問
-  if (kind === 'allow_always' && /^Yes\b/.test(picked.label)) return /^Yes, manually approve\b/.test(picked.label) ? BOX_TEXT.allowed : BOX_TEXT.allowedAlways
+  if (kind === 'allow_always' && /^Yes\b/.test(picked.label)) return /^Yes, (manually approve|add it)\b/.test(picked.label) ? BOX_TEXT.allowed : BOX_TEXT.allowedAlways
   if (kind === 'deny') return BOX_TEXT.denied
   const held = isHeldOptions(cur?.options) ? cur.options.find(o => o.n === n) : null
   return held ? BOX_TEXT.pickedLabel(held.label) : BOX_TEXT.picked(n)

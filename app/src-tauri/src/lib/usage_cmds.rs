@@ -11,8 +11,11 @@ pub(super) async fn usage_recalc(app: State<'_, App>, m: State<'_, bridge::Manag
     let session = live_partner::live_session(&m, &partner_id)?.to_string();
     let data_dir = app.data_dir.clone();
     tokio::task::spawn_blocking(move || {
-        if let Some(total) = usage_totals::pi::totals().remove(&session) {
+        if let Some(total) = usage_totals::told_totals().remove(&session) {
             return usage_totals::recalc_pi(&data_dir, &partner_id, &session, total, heartbeat::now_ms());
+        }
+        if usage_totals::agy::is_counted(&session) {
+            return usage_totals::recalc_agy(&data_dir, &partner_id, &session, heartbeat::now_ms());
         }
         if let Some(rollout) = usage_totals::codex::rollouts().remove(&session) {
             return usage_totals::recalc_codex(&data_dir, &partner_id, &session, &rollout, heartbeat::now_ms());

@@ -112,17 +112,12 @@ pub fn is_busy_status(s: Option<&str>) -> bool {
     matches!(s.map(|x| x.to_lowercase()).as_deref(), Some("busy") | Some("working") | Some("running"))
 }
 
-/// 外掛狀態檔多久內算有效（毫秒）
 pub const MOD_STATUS_MAX_AGE_MS: u64 = 30 * 60 * 1000;
-/// 「忙碌類」狀態（busy／background／scheduled）的有效期：外掛每 5 分鐘至少重寫一次 at（心跳），
-/// 超過 10 分鐘沒更新就是外掛停了或視窗卡死，不能一直顯示忙碌——不採用，回到 sessions/<pid>.json 給的狀態
 pub const MOD_BUSY_MAX_AGE_MS: u64 = 10 * 60 * 1000;
-const MOD_STATUS_MAX_BYTES: u64 = 16 * 1024;
+pub const MOD_STATUS_MAX_BYTES: u64 = 16 * 1024;
 const MOD_DETAIL_MAX_CHARS: usize = 80;
-/// session 檔沒有 status 的 Claude 視窗：名單上寫這句，不能看起來像沒有卡住（內部欄位可能改版）
 pub const UNKNOWN_STATUS_DETAIL: &str = "狀態不明";
 
-/// 名單標出讀不到狀態的 Claude 視窗（外掛有回報的不算）
 pub fn mark_unknown_status(windows: &mut [Window]) {
     for w in windows.iter_mut().filter(|w| w.engine == "claude" && w.status.is_none() && w.detail.is_none()) {
         w.detail = Some(UNKNOWN_STATUS_DETAIL.to_string());
@@ -188,8 +183,8 @@ pub fn read_mod_question(dir: &Path, sid: &str) -> Option<String> {
     Some(if options.is_empty() { format!("問題：{question}") } else { format!("問題：{question}；選項：{}", options.join("、")) })
 }
 
-/// 外掛在 session 結束時寫的說明（外掛刪不了檔，只能寫 idle＋這句）；看到它就不採用，名單照 sessions/<pid>.json
 pub const MOD_ENDED_DETAIL: &str = "已結束";
+pub const MOD_FAILED_DETAIL: &str = "\u{51fa}\u{932f}";
 
 pub fn valid_sid(sid: &str) -> bool {
     !sid.is_empty() && sid.len() <= 128 && sid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
@@ -322,21 +317,18 @@ pub fn context_counts(v: &Value, window: u64) -> (Option<u8>, Option<u64>, Optio
     (Some(pct), Some(used.round() as u64), Some(w))
 }
 
-/// 順手清掉 `<dir>` 底下過時的狀態檔：只刪檔名是合法 sessionId 的 .json、內容是完整 JSON 且 sessionId 與檔名相符、
-/// 而且 `at` 已超過有效期，再加上（已結束，或這個 session 已不在現行視窗名單）。讀不了、半份、壞檔一律不動。
-/// live_sids＝這一輪 sessions/<pid>.json 讀到的 sessionId；呼叫端讀 sessions 失敗時不要呼叫。回傳刪掉幾個。
-pub fn cleanup_mod_status(dir: &Path, live_sids: &[String], now_ms: u64) -> usize {
+pub fn cleanup_mod_status(dir: &Path, live_sids: &[String], keep: &[String], now_ms: u64, max_bytes: u64) -> usize {
     let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
     let mut n = 0;
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         let Some(stem) = name.strip_suffix(".json") else { continue };
-        if !valid_sid(stem) {
+        if !valid_sid(stem) || keep.iter().any(|s| s == stem) {
             continue;
         }
         let path = e.path();
         let Ok(meta) = std::fs::metadata(&path) else { continue };
-        if !meta.is_file() || meta.len() > MOD_STATUS_MAX_BYTES {
+        if !meta.is_file() || meta.len() > max_bytes {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(&path) else { continue };
@@ -386,7 +378,6 @@ fn parse_session(v: &Value) -> Option<Window> {
 
 const MIN_EPOCH_MS: u64 = 100_000_000_000;
 pub const SAME_PROC_TOLERANCE_MS: u64 = 60_000;
-
 pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     match created_ms {
         Some(c) if started_at_ms >= MIN_EPOCH_MS => c <= started_at_ms.saturating_add(SAME_PROC_TOLERANCE_MS),
@@ -394,13 +385,19 @@ pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     }
 }
 
+#[cfg(test)]
 pub fn read_sessions(dir: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
     read_sessions_with(dir, |p, _| alive(p), exclude_pid, exclude_name)
 }
 
-/// 同 read_sessions，但 alive 多收 session 檔的 startedAt（毫秒，沒有就是 0），讓呼叫端能分辨「同一個程序」與「pid 被重用」。
-/// 幾個資料夾一起讀、同一個程序編號只出一列（`claude_dirs::records`）
 pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
+    let mut list = read_every_session_with(dirs, alive)?;
+    list.retain(|w| !is_excluded(w, exclude_pid, exclude_name));
+    super::own_windows::keep_windows(&mut list);
+    Some(list)
+}
+
+pub fn read_every_session_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32, u64) -> bool) -> Option<Vec<Window>> {
     let (records, coverage) = crate::claude_dirs::records(&dirs.into());
     if coverage == crate::claude_dirs::Coverage::Nothing {
         return None;
@@ -410,7 +407,7 @@ pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl
         let Some(file_pid) = r.path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u32>().ok()) else { continue };
         let Some(w) = parse_session(&r.value) else { continue };
         let started = r.value.get("startedAt").and_then(Value::as_u64).unwrap_or(0);
-        if naming::still_naming(&r.value, started, crate::heartbeat::now_ms()) || w.pid != file_pid || !alive(w.pid, started) || is_excluded(&w, exclude_pid, exclude_name) {
+        if naming::still_naming(&r.value, started, crate::heartbeat::now_ms()) || w.pid != file_pid || !alive(w.pid, started) {
             continue;
         }
         out.push(w);
@@ -768,7 +765,7 @@ pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
 
 mod mod_gate;
 mod naming;
-pub use self::mod_gate::{mod_flight_view, mod_status_loaded, mod_submit_block, mod_submit_reason, mod_takes_submit, FlightView, SubmitBlock};
+pub use self::mod_gate::{mod_flight_view, mod_letter, mod_reads_frame, mod_status_loaded, mod_submit_block, mod_submit_reason, mod_takes_submit, mod_turn, FlightView, LetterStep, ModTurn, SubmitBlock, Torn};
 
 #[cfg(test)]
 mod tests;

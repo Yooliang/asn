@@ -14,7 +14,7 @@ const U1 = '11111111-1111-4111-8111-111111111111'
 const U2 = '22222222-2222-4222-8222-222222222222'
 const TABLES = ['relay.account_plans', 'relay.account_payments']
 const FN = 'public.asn_account_plan(uuid)'
-const FREE = { free: true, plan: null, status: null, period_end: null }
+const FREE = { free: true, plan: null, next_plan: null, status: null, period_end: null }
 
 let shared
 async function open() {
@@ -59,6 +59,20 @@ test('#6716 實跑：沒有紀錄的帳號讀出來是免費版；沒給帳號�
   const { read } = await boot()
   assert.deepEqual(await read(U1), FREE)
   assert.deepEqual(await read(null), { error: 'bad_request' })
+})
+
+test('#6716 #6445 實跑：降檔先記下一期的檔次，這一期照目前的檔次；回到免費時不帶；下一期不能跟目前一樣或是空白', { skip }, async () => {
+  const { q, read, plan } = await boot()
+  await plan(U1, 'active', '10 days', '大')
+  assert.equal((await read(U1)).next_plan, null)
+  await q(`update relay.account_plans set next_plan = '小'`)
+  const r = await read(U1)
+  assert.deepEqual([r.free, r.plan, r.next_plan], [false, '大', '小'])
+  await q(`update relay.account_plans set status = 'expired'`)
+  assert.equal((await read(U1)).next_plan, null)
+  for (const bad of ['大', '  ', '檔'.repeat(41)]) {
+    await assert.rejects(q('update relay.account_plans set next_plan = $1', [bad]), /account_plans_next_check/, bad)
+  }
 })
 
 test('#6716 實跑：使用中、寬限中、已取消未到期都照付費方案；已取消且到期、已到期都回免費版', { skip }, async () => {
@@ -112,7 +126,7 @@ test('#6716 實跑：金額要大於零、狀態只收三種、付款成功一�
 test('#6716 實跑：兩張表只有登記的欄位，沒有放卡號的地方', { skip }, async () => {
   const { q } = await boot()
   const cols = async t => (await q(`select attname from pg_attribute where attrelid = $1::regclass and attnum > 0 and not attisdropped order by attnum`, [t])).map(r => r.attname)
-  assert.deepEqual(await cols('relay.account_plans'), ['user_id', 'plan', 'status', 'period_end', 'provider_sub', 'updated_at'])
+  assert.deepEqual(await cols('relay.account_plans'), ['user_id', 'plan', 'next_plan', 'status', 'period_end', 'provider_sub', 'updated_at'])
   assert.deepEqual(await cols('relay.account_payments'), ['order_no', 'user_id', 'plan', 'amount_twd', 'status', 'provider_trade_no', 'created_at', 'paid_at'])
 })
 
@@ -121,7 +135,7 @@ test('#6716 實跑：讀取只回指定帳號自己的，別的帳號有付費�
   await plan(U2, 'active', '10 days', '方案乙', 'sub-2')
   assert.deepEqual(await read(U1), FREE)
   assert.equal((await read(U2)).plan, '方案乙')
-  assert.deepEqual(Object.keys(await read(U2)).sort(), ['free', 'period_end', 'plan', 'status'])
+  assert.deepEqual(Object.keys(await read(U2)).sort(), ['free', 'next_plan', 'period_end', 'plan', 'status'])
 })
 
 test('#6716 實跑：匿名與登入角色不能讀寫兩張表，也不能呼叫讀取函式', { skip }, async () => {

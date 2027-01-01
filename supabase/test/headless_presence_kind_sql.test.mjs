@@ -63,13 +63,13 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 async function world(upTo = null) {
   const db = track(await PGlite.after([SETUP, ...files.filter(f => !upTo || f < upTo).map(read)]))
   await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y');
-    insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者');`)
+    insert into relay.tenants(id, owner_user, owner_name, features) values ('${T1}', '${U1}', '擁有者', '{"dm_rooms": false}');`)
   const q = async (t, a) => (await db.query(t, a)).rows
   const node = (id, o = {}) => db.query(
     `insert into relay.nodes(id, name, key_hash, bell_topic, kind, role, platform, tenant_id, owner_user, status, machine)
      values ($1, $1, $2, $3, 'other', $7, $4, $5, $6, 'active', 'm')`,
     [id, 'k-' + id, 'bell-' + id, o.platform ?? null, T1, U1, o.role ?? 'member'])
-  const report = async (n, kind = null) => (await q(`select public.asn_relay_asn_presence_set($1, $2, '0.3.54', 'online', null, null, $3, null) r`, [n, n + '-ASN', kind]))[0].r
+  const report = async (n, kind = null) => (({ bell_topics, bell_due_ms, ...rest }) => rest)((await q(`select public.asn_relay_asn_presence_set($1, $2, '0.3.54', 'online', null, null, $3, null) r`, [n, n + '-ASN', kind]))[0].r)
   const alias = (await q(`select public.asn_person_alias($1) a`, [U1]))[0].a
   const send = async (from, to, agent = null) => (await q(`select public.asn_relay_send_core($1, '寄件窗', $2, $3, '內文', null) r`, [from, to, agent]))[0].r
   const rows = () => q(`select to_node, to_agent from relay.messages order by to_node`)

@@ -137,3 +137,9 @@ test('asn終端的兩個虛擬 profile（gemini-term／grok-term，mode: term）
   assert.equal(only.stateLine, plain.stateLine)
   assert.deepEqual(only.vendors.map(v => v.key), plain.vendors.map(v => v.key))
 })
+
+test('#8773 設備樹把最後在線時間（nodeFacts seenMs）帶在設備那筆上，帳號頁雲端列跟設備頁說同一個時間；沒有就不帶', () => {
+  const t = buildDeviceTree({ ...base(), nodeFacts: { [W]: { seenMs: NOW - 10 * 60_000 } } })
+  assert.equal(byLabel(t, '工作機').seenMs, NOW - 10 * 60_000)
+  assert.equal(byLabel(t, '家用機').seenMs, undefined)
+})

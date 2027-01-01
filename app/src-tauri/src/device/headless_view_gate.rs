@@ -23,7 +23,7 @@ impl Refusal {
     pub fn line(&self) -> String {
         match self {
             Refusal::WindowBuild => "這是有畫面的版本，被看與遠端打字走電腦版自己的規則".into(),
-            Refusal::RemoteOff => "遠端管理關著（要開，執行 asn-bridge remote on）".into(),
+            Refusal::RemoteOff => concat!("遠端管理關著（要開，", headless_on_hint!(), "）").into(),
             Refusal::KeyMissing => "找不到設備金鑰檔".into(),
             Refusal::KeyUnreadable(e) => format!("讀不了設備金鑰檔的屬性：{e}"),
             Refusal::KeyNotPlainFile => "設備金鑰檔不是一般檔案（是連結或別的種類）".into(),

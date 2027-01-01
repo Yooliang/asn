@@ -18,9 +18,15 @@ export function withUnreadGroup(groups, rows, q, lastOf = () => '', groupDim = '
   return [...pending, { key: UNREAD_GROUP_KEY, kind: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL, items }, ...rest]
 }
 
-const lastLineRow = (item, lastOf) => {
-  const lastLine = item.roomRow ? '' : lastOf(item.id)
-  return lastLine ? { ...item, lastLine } : item
-}
+export const withRowLines = (groups, lineOf) => groups.map(g => ({
+  ...g,
+  items: g.items.map(item => (item.roomRow || item.pending || item.isNotice ? item : { ...item, psm: '', line: lineOf(item) })),
+}))
 
-export const withLastLines = (groups, lastOf) => groups.map(g => (g.key === UNREAD_GROUP_KEY ? g : { ...g, items: g.items.map(item => lastLineRow(item, lastOf)) }))
+export const withPartnerLines = (groups, lineOf) => groups.map(g => (g.key === UNREAD_GROUP_KEY ? g : {
+  ...g,
+  items: g.items.map(item => {
+    const line = item.roomRow ? null : lineOf(item)
+    return line ? { ...item, line } : item
+  }),
+}))

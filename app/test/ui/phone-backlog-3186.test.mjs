@@ -12,14 +12,14 @@ const roster = () => [
   { id: 'W', agents: [{ name: 'W-政策', status: 'idle', cwd_label: 'policy-tw' }] },
 ].map(withCodes)
 
-test('#3186 m2 久未回來不重複提醒：手機的名單頁（窄版）與舊手機頁用同一個門檻，網頁版也是（#7169），電腦版不設', () => {
+test('#3186 m2 久未回來不重複提醒：手機的名單頁（窄版）與舊手機頁用同一個門檻，網頁版（#7169）、電腦版也是', () => {
   assert.equal(PHONE_BACKLOG_AFTER_MS, 5 * 60_000)
   const roster = read('../../ui/pages/list/core-roster.mjs')
-  assert.match(roster, /new AsnCore\(\{[\s\S]*?backlogAfterMs: isPhone \|\| isWeb \? PHONE_BACKLOG_AFTER_MS : 0,/)
+  assert.match(roster, /new AsnCore\(\{[\s\S]*?backlogAfterMs: PHONE_BACKLOG_AFTER_MS,/)
   assert.match(roster, /import \{[^}]*\bisPhone\b[^}]*\bisWeb\b[^}]*\} from '..\/..\/shells\/current-shell\.mjs'/)
 })
 
-test('#3186 m2 用這個門檻：超過 5 分鐘的舊信超過 3 封只跳一則提示、新信照常；門檻設 0（電腦）每封都跳', async () => {
+test('#3186 m2 用這個門檻：超過 5 分鐘的舊信超過 3 封只跳一則提示、新信照常；門檻設 0 每封都跳', async () => {
   const old = new Date(Date.now() - 3_600_000).toISOString()
   const fresh = new Date().toISOString()
   const mk = (i, at) => ({ id: `00000000-0000-4000-8000-${String(900 + i).padStart(12, '0')}`, from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_agent: NAME, body: `信-${i}`, trust: 'member', created_at: at })
@@ -33,5 +33,5 @@ test('#3186 m2 用這個門檻：超過 5 分鐘的舊信超過 3 封只跳一�
     return notes.length
   }
   assert.equal(await run(PHONE_BACKLOG_AFTER_MS), 2, '5 封舊信合併成一則、新信一則')
-  assert.equal(await run(0), 6, '電腦版每封都提示')
+  assert.equal(await run(0), 6, '沒有門檻時每封都提示')
 })

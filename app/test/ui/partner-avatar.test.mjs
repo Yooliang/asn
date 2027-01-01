@@ -79,6 +79,45 @@ test('同步：設備頭像與夥伴頭像共存，各取各的；夥伴編號�
   await core.stop()
 })
 
+test('#8009 頭像格式不對記住該更新時間，同一張不每輪重抓；更新時間變了才再抓', async () => {
+  let members = [node([agent('壞圖', P2, 't1')])]
+  const byPartner = { [P2]: 'data:image/svg+xml;base64,PHN2Zz4=' }
+  const { core, calls } = setup(() => members, byPartner)
+  await core.refreshRoster()
+  await core.refreshRoster()
+  await core.refreshRoster()
+  assert.deepEqual(calls, [`partner:${P2}`], '同一更新時間的壞圖只抓一次')
+  assert.deepEqual(core.avatarMap(), {})
+  byPartner[P2] = PNG2
+  members = [node([agent('壞圖', P2, 't2')])]
+  await core.refreshRoster()
+  assert.deepEqual(calls, [`partner:${P2}`, `partner:${P2}`], '更新時間變了才再抓')
+  assert.equal(core.avatarMap()[partnerAvatarKey(P2)], PNG2)
+  await core.refreshRoster()
+  assert.equal(calls.length, 2, '抓到好圖後照舊不重取')
+  await core.stop()
+})
+
+test('#8009 頭像回應沒有 avatar 欄位不記成壞圖，下一輪照樣再抓', async () => {
+  const calls = []
+  let reply = { success: false }
+  const transport = {
+    list: async () => ({ members: [node([agent('小文', P1, 't1')])] }),
+    inbox: async () => ({ messages: [] }),
+    ack: async () => ({}),
+    avatar: async () => ({ avatar: NODE_UP }),
+    partnerAvatar: async pid => { calls.push(`partner:${pid}`); return reply },
+  }
+  const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: 'T-ASN', pollMs: 60_000, rosterMs: 60_000 })
+  await core.refreshRoster()
+  assert.deepEqual(core.avatarMap(), {}, '回應沒有圖，先沒有頭像')
+  reply = { avatar: PNG }
+  await core.refreshRoster()
+  assert.deepEqual(calls, [`partner:${P1}`, `partner:${P1}`], '同一更新時間下一輪再抓，不被記成壞圖擋住')
+  assert.equal(core.avatarMap()[partnerAvatarKey(P1)], PNG)
+  await core.stop()
+})
+
 test('舊傳輸層沒有 partnerAvatar：夥伴這一層略過，設備頭像照常', async () => {
   const members = [node([agent('小文', P1, 't1')], { avatar_updated_at: 'n1' })]
   const { core, calls } = setup(() => members, {}, { withPartnerApi: false })

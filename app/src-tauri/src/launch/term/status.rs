@@ -1,14 +1,9 @@
-//! TermService：狀態、代答、改名與標題對齊。
 use super::*;
+use crate::vendor_adapter::{self, Resting};
 
 impl<R: Runner, F: Fs> TermService<R, F> {
-    /// 忙或閒。只認自己的編號。agy 沒有規則，直接 unknown，連畫面都不讀。
-    /// grok：取樣、睡一段、再取樣。兩次的畫面與游標都相同，且有空的輸入框，才是 idle；有變化是 busy；其餘 unknown。
-    /// 任一次畫面是信任提問、選單、或解析不出的選單模樣，就是 waiting_user，優先於閒置。這裡不送字。
-    /// 第一次畫面含「[stop]」或「Ctrl+c:cancel」就是處理中，直接 busy，不等第二次。
     pub fn status(&self, id: &str) -> Result<TermStatus, String> {
         let snap = self.snapshot(id)?;
-        // 畫面每一輪都走這裡（status → sample → get-text）：先確定視窗還活著，死掉的不下 cli
         self.verify_window(&snap)?;
         let dir = self.dir()?;
         let w = self.wez(&dir);
@@ -31,17 +26,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 Err(e) => unknown_status(&snap.profile, &format!("讀不到畫面或游標，無法判斷：{e}")),
             });
         }
-        if snap.profile != "grok" {
+        let resting = |screen: &str| vendor_adapter::by_program(&snap.profile).and_then(|v| v.resting(screen));
+        if resting("").is_none() {
             return Ok(TermStatus {
                 state: "unknown".into(),
                 profile: snap.profile,
                 cursor_x: None,
                 cursor_y: None,
-                reason: if snap.adopted.is_some() {
-                    "這個 CLI 還沒有閒置規則".into()
-                } else {
-                    "只有 grok 有閒置規則".into()
-                },
+                reason: "這個 CLI 還沒有閒置規則".into(),
                 prompt: None,
             });
         }
@@ -49,10 +41,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             Ok(s) => s,
             Err(e) => return Ok(unknown_status(&snap.profile, &format!("讀不到畫面或游標，無法判斷：{e}"))),
         };
-        if let Some(p) = classify_prompt(&first.text) {
+        if let Some(p) = classify_prompt_for(&snap.profile, &first.text) {
             return Ok(waiting_status(&snap.profile, first.cursor_x, first.cursor_y, p));
         }
-        if grok_processing(&first.text) {
+        if resting(&first.text) == Some(Resting::Working) {
             return Ok(TermStatus {
                 state: "busy".into(),
                 profile: snap.profile,
@@ -67,13 +59,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             Ok(s) => s,
             Err(e) => return Ok(unknown_status(&snap.profile, &format!("讀不到畫面或游標，無法判斷：{e}"))),
         };
-        if let Some(p) = classify_prompt(&second.text) {
+        if let Some(p) = classify_prompt_for(&snap.profile, &second.text) {
             return Ok(waiting_status(&snap.profile, second.cursor_x, second.cursor_y, p));
         }
         let cursor_x = Some(second.cursor_x);
         let cursor_y = Some(second.cursor_y);
-        if grok_processing(&second.text) || first.text != second.text || first.cursor_x != second.cursor_x || first.cursor_y != second.cursor_y {
-            let reason = if grok_processing(&second.text) { "畫面含處理中標記" } else { "畫面或游標有變化" };
+        let now = resting(&second.text);
+        if now == Some(Resting::Working) || first.text != second.text || first.cursor_x != second.cursor_x || first.cursor_y != second.cursor_y {
+            let reason = if now == Some(Resting::Working) { "畫面含處理中標記" } else { "畫面或游標有變化" };
             return Ok(TermStatus {
                 state: "busy".into(),
                 profile: snap.profile,
@@ -83,10 +76,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 prompt: None,
             });
         }
-        let (state, reason) = match grok_input_box(&second.text) {
-            InputBox::Empty => ("idle", "連續兩次畫面相同且停在輸入框"),
-            InputBox::Typing => ("unknown", "輸入框裡有文字，不當成閒置"),
-            InputBox::None => ("unknown", "畫面沒有變化，但不是已確認的 grok 輸入框"),
+        let (state, reason) = match now {
+            Some(Resting::Ready) => ("idle", "連續兩次畫面相同且停在輸入框"),
+            Some(Resting::Typing) => ("unknown", "輸入框裡有文字，不當成閒置"),
+            _ => ("unknown", "畫面沒有變化，但看不出是不是停在輸入框"),
         };
         Ok(TermStatus {
             state: state.into(),
@@ -140,7 +133,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let keys = match prompt_kind {
             "trust_dialog" => trust_keys(n)?,
-            "menu" => menu_keys(seen.cursor, n)?,
+            "menu" => match vendor_pick(&snap.profile, &text, n) {
+                Some(key) => vec![key],
+                None => menu_keys(seen.cursor, n)?,
+            },
             _ => return Err("不認得這個提示，不能代答".into()),
         };
         let bytes = encode_keys(&keys)?;
@@ -193,20 +189,28 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(())
     }
 
-    /// 夥伴改名後同步終端對照表（#2471）：把夥伴視窗列（kind 非空）裡名字是 `old` 的標題改成 `ASN:{編號} {new}`、
-    /// 同步分頁標題、存檔。暫時接不回的列（parked）只改存檔的標題。回傳改了幾列。
-    /// 分頁標題設不成（窗格不在、指令失敗）仍然改表，原因記 log，不靜默。
     pub fn relabel_partner(&self, old: &str, new: &str) -> Relabel {
-        // 先看有沒有對應的終端列：手開、不在終端清單的視窗沒有列，不管新名字是什麼都回 NoRows（沒有什麼要同步，也就不會被拒）
+        self.relabel_rows(old, new, false, |profile| profile != "pi")
+    }
+
+    pub fn relabel_pi(&self, old: &str, new: &str) -> Relabel {
+        self.relabel_rows(old, new, true, |profile| profile == "pi")
+    }
+
+    fn relabel_rows(&self, old: &str, new: &str, only_one: bool, engine: impl Fn(&str) -> bool) -> Relabel {
         let live: Vec<(String, u64, PathBuf)> = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter(|s| !s.kind.is_empty() && partner_label(&s.id, &s.title) == Some(old)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone())).collect()
+            self.own_rows(&g).filter(|s| engine(&s.profile) && super::open_wait::is_launch_row(&s.id, &s.title, &s.profile, &s.kind, old)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone())).collect()
         };
         let parked_n = {
             let g = self.inner.lock().unwrap();
-            g.parked.iter().filter(|t| !t.kind.is_empty() && partner_label(&t.id, &t.title) == Some(old)).count()
+            g.parked.iter().filter(|t| self.is_own_row(t.opened_by.as_deref()) && engine(&t.profile) && super::open_wait::is_launch_row(&t.id, &t.title, &t.profile, &t.kind, old)).count()
         };
         if live.is_empty() && parked_n == 0 {
+            return Relabel::NoRows;
+        }
+        if only_one && live.len() + parked_n > 1 {
+            elog!("pi 改名同步終端：同名的不只一位，分不出是哪一位，標題不改（{old} → {new}）");
             return Relabel::NoRows;
         }
         let new = match normalize_title(new) {
@@ -235,7 +239,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         {
             let mut g = self.inner.lock().unwrap();
-            for t in g.parked.iter_mut().filter(|t| !t.kind.is_empty() && partner_label(&t.id, &t.title) == Some(old)) {
+            for t in g.parked.iter_mut().filter(|t| self.is_own_row(t.opened_by.as_deref()) && engine(&t.profile) && super::open_wait::is_launch_row(&t.id, &t.title, &t.profile, &t.kind, old)) {
                 t.title = format!("ASN:{} {new}", t.id);
                 done += 1;
             }
@@ -246,13 +250,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Relabel::Done { rows: done }
     }
 
-    /// 對照表裡所有夥伴列（kind 非空，含暫時接不回的 parked 列）標題上的名字，去掉重複、保持出現順序。
-    /// 給「標題對齊」用（#2498 H2 D2）：呼叫端逐個換成 ASN 用的名字，不同就 `relabel_partner`。只讀記憶體
     pub fn partner_title_names(&self) -> Vec<String> {
         let g = self.inner.lock().unwrap();
         let mut out: Vec<String> = Vec::new();
-        let live = g.sessions.iter().filter(|s| !s.kind.is_empty()).filter_map(|s| partner_label(&s.id, &s.title));
-        let parked = g.parked.iter().filter(|t| !t.kind.is_empty()).filter_map(|t| partner_label(&t.id, &t.title));
+        let live = g.sessions.iter().filter(|s| super::open_wait::is_partner_window(&s.profile, &s.kind)).filter_map(|s| partner_label(&s.id, &s.title));
+        let parked = g.parked.iter().filter(|t| super::open_wait::is_partner_window(&t.profile, &t.kind)).filter_map(|t| partner_label(&t.id, &t.title));
         for n in live.chain(parked) {
             if !out.iter().any(|o| o == n) {
                 out.push(n.to_string());

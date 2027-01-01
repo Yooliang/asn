@@ -45,12 +45,12 @@ test('本機新增、遠端開窗、開機接回都呼叫同一個信任函式�
   assert.ok(pre.includes('engine.is_empty() || engine == "claude"'))
 })
 
-test('信任寫到 Claude 實際讀的那份：CLAUDE_CONFIG_DIR 優先，失敗記 ui.log', () => {
+test('信任寫到 Claude 實際讀的那份：CLAUDE_CONFIG_DIR 優先，失敗留一行記錄', () => {
   const pre = prod(src('launch/pretrust.rs'))
   assert.ok(pre.includes('trust_dir(&claude_home(), crate::claude_dirs::env_value())'))
   const dirs = prod(src('vendors/claude/claude_dirs.rs'))
   assert.match(dirs, /const ENV: &str = "CLAUDE_CONFIG_DIR";/)
   assert.match(dirs, /fn env_value\(\) -> Option<OsString> \{\n\s*std::env::var_os\(ENV\)/)
-  assert.ok(pre.includes('ui_log::append'))
+  assert.ok(pre.includes('work_log::info('))
   assert.ok(pre.includes('開夥伴前沒能把工作資料夾標成已信任'))
 })

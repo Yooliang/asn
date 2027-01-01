@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { managePanelItems, partnerMenuItems } from '../../ui/lib/chat/actionbar.mjs'
 import { MENU_SURFACES, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'
-import { MENU_KEYS, opNeverWorks } from '../../ui/lib/partner/partner-ops.mjs'
+import { MENU_KEYS, opNeverWorks, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
 
 const F = (agent, o = {}) => ({ id: `P/${agent}`, partnerId: 'p_00000000000000006857', node: 'P', agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
 const ctx = { machines: { P: { online: true, launcher: { profiles: [{ id: 'claude' }], cwd_allow: ['D:/x'] } } }, loaded: true, signedIn: true, checking: false, authError: '', loadError: '' }
@@ -19,11 +19,11 @@ const menus = f => ({
 })
 const bare = k => String(k).replace(/^p:/, '')
 
-test('#6857 雲端代理與 Codex：右鍵、「管理」、手機「⋯」、對話「⋯」都沒有灰掉的項目，只剩封存', () => {
+test('#6857 雲端代理與 Codex：右鍵、「管理」、手機「⋯」、對話「⋯」都沒有灰掉的項目，雲端代理只剩封存、Codex 只剩固定提醒與封存', () => {
   for (const [name, f] of Object.entries(NEVER)) {
     for (const [where, items] of Object.entries(menus(f))) {
       assert.deepEqual(items.filter(i => i.ok === false).map(i => i.key), [], `${name} ${where}`)
-      assert.deepEqual(items.map(i => bare(i.key)), ['archive'], `${name} ${where}`)
+      assert.deepEqual(items.map(i => bare(i.key)), partnerEngine(f) === 'cloud' ? ['archive'] : ['note', 'archive'], `${name} ${where}`)
     }
   }
 })

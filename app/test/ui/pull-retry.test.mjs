@@ -106,6 +106,6 @@ test('群組：清單或開著的群組讀不到就算失敗，讀到了就不�
 test('間隔：沒失敗照原本，失敗後 10、20、40 秒，不會比原本慢', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 9].map(n => soonerAfterFails(n, 60_000)), [60_000, 10_000, 20_000, 40_000, 60_000, 60_000])
   const page = jsSource('ui/pages/list/core-roster.mjs')
-  assert.match(page, /shownMs: \(\) => soonerAfterFails\(roomFails, 60_000\)/)
+  assert.match(page, /const ms = roomFails > 0 \? 60_000 : listPace\.ms\(60_000\);.*soonerAfterFails\(roomFails, ms\)/)
   assert.match(page, /roomFails = hub\.missed\(\[\.\.\.openedRooms\]\.map\(roomIdOf\)\) \? roomFails \+ 1 : 0/)
 })

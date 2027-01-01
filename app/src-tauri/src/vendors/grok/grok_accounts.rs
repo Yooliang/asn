@@ -29,14 +29,12 @@ fn auth_path(home: &Path) -> PathBuf {
     login_dir(home).join(AUTH)
 }
 fn store_root(home: &Path) -> PathBuf {
-    home.join(".asn").join("grok-accounts")
+    crate::home::system_item(home, "grok-accounts")
 }
 fn backup_path(home: &Path) -> PathBuf {
-    home.join(".asn").join("grok-backup").join(AUTH)
+    crate::home::system_item(home, "grok-backup").join(AUTH)
 }
 
-/// 從 auth.json 的內容取出目前登入的 email：每一筆登入資料有 email 欄位；有好幾筆就取 create_time 最新的那筆。
-/// 不是合法 JSON、沒有任何筆有合格 email，回 None。
 pub fn email_of_auth(bytes: &[u8]) -> Option<String> {
     let v: Value = serde_json::from_slice(bytes).ok()?;
     let mut best: Option<(String, String)> = None;
@@ -104,6 +102,11 @@ pub fn login_state(home: &Path) -> crate::claude_login::Login {
         None if serde_json::from_slice::<serde_json::Map<String, Value>>(&bytes).is_ok() => Login::NotLoggedIn,
         None => Login::Unreadable("檔案格式不對".into()),
     }
+}
+
+pub fn logged_in_since(home: &Path, at: std::time::SystemTime) -> bool {
+    let written = std::fs::metadata(auth_path(home)).and_then(|m| m.modified());
+    written.is_ok_and(|t| t > at) && matches!(login_state(home), crate::claude_login::Login::In(_))
 }
 
 pub fn list_with_login(home: &Path) -> Vec<GrokAccount> {
@@ -179,8 +182,21 @@ pub fn auto_tick(home: &Path) -> Result<AutoOutcome, String> {
     auto_sync(home)
 }
 
-/// 背景工作：先等 first，之後每 every 同步一次；有動作就叫 on_event
-pub async fn auto_loop(first: std::time::Duration, every: std::time::Duration, on_event: impl Fn(&AutoOutcome) + Send + 'static) {
+pub const AUTO_FIRST: std::time::Duration = std::time::Duration::from_secs(20);
+
+pub fn auto_every() -> std::time::Duration {
+    std::time::Duration::from_millis(crate::env_ms("ASN_GROK_AUTO_MS", 60_000))
+}
+
+fn auto_line(out: &AutoOutcome) -> Option<String> {
+    match out {
+        AutoOutcome::Added(e) => Some(format!("已自動加入 Grok 帳號 {e}")),
+        AutoOutcome::Updated(e) => Some(format!("已更新 Grok 帳號 {e} 的登入資料")),
+        AutoOutcome::Nothing | AutoOutcome::External(_) => None,
+    }
+}
+
+pub async fn auto_loop(first: std::time::Duration, every: std::time::Duration, on_event: impl Fn(&AutoOutcome) + Send + 'static, on_line: impl Fn(String) + Send + 'static) {
     tokio::time::sleep(first).await;
     let mut steady = Steady::default();
     loop {
@@ -193,10 +209,8 @@ pub async fn auto_loop(first: std::time::Duration, every: std::time::Duration, o
         .await;
         if let Ok((out, st)) = r {
             steady = st;
-            match &out {
-                AutoOutcome::Added(e) => elog!("已自動加入 Grok 帳號 {e}"),
-                AutoOutcome::Updated(e) => elog!("已更新 Grok 帳號 {e} 的登入資料"),
-                AutoOutcome::Nothing | AutoOutcome::External(_) => {}
+            if let Some(line) = auto_line(&out) {
+                on_line(line);
             }
             if out != AutoOutcome::Nothing {
                 on_event(&out);

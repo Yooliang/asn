@@ -262,8 +262,6 @@ mod vet_it;
 mod launch_it;
 mod changed_it;
 
-/// #2708：名單同步帶用量列（欄位 usage）；沒有這個視窗的用量就不多這個欄位。兩件事放同一支測試，因為公布的列是全域的、不能和別支並行
-#[cfg(all(feature = "gui", desktop))]
 #[tokio::test]
 async fn 名單同步帶用量列_沒有就不多欄位() {
     use crate::bridge::usage_totals::{set_published_for_test, WindowRow};
@@ -279,13 +277,9 @@ async fn 名單同步帶用量列_沒有就不多欄位() {
     set_published_for_test(data.path(), T0, vec![row(SID), row("sess-other-0000")]);
     core.refresh_roster(T0 + 1).await;
     let u = last()["usage"].clone();
-    // #2728：每列多帶設定的自動交接次數 compact_limit；這個測試沒給設定資料夾，等於預設（開著、3 次）
     assert_eq!(u, json!([{"session_id": SID, "new_tokens": 11, "output_tokens": 22, "cache_read_tokens": 33, "sub_tokens": 4, "compact": 2, "age_s": 0, "compact_limit": crate::bridge::compact::N_DEFAULT}]));
 }
 
-/// #2708：名單帶出用量要節流（同一輪巡檢的數字不重送，換新一輪或滿 55 秒才送），
-/// 而且用量變了不會讓本機監看多送一次名單（用量不進指紋）
-#[cfg(all(feature = "gui", desktop))]
 #[tokio::test]
 async fn 隨夥伴同步帶用量_且用量變了不多送名單() {
     use crate::bridge::usage_totals::{set_published_for_test, WindowRow};
@@ -314,4 +308,28 @@ async fn 隨夥伴同步帶用量_且用量變了不多送名單() {
     set_published_for_test(data.path(), T0 + 70_000, vec![row(99)]);
     assert!(!core.watch_local(T0 + 70_000).await);
     assert_eq!(counts(), before, "只改用量內容不會多送名單或夥伴同步");
+}
+
+#[tokio::test]
+async fn 無畫面版本送出的夥伴同步_有對話時用量不是空的_8605() {
+    let rig = Rig::new(ok());
+    let mut core = rig.core(T0);
+    let data = tempfile::tempdir().unwrap();
+    core.cfg.data_dir = Some(data.path().to_path_buf());
+    core.refresh_roster(T0).await;
+    let who: crate::partner::id::PartnerId = id_of(&core).expect("有代號").parse().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let line = r#"{"type":"assistant","timestamp":"2026-12-28T01:00:00.000Z","cwd":"/srv/work","requestId":"r_8605","message":{"id":"m_8605","model":"claude-sonnet-5-5","usage":{"input_tokens":7,"output_tokens":40,"cache_creation_input_tokens":3,"cache_read_input_tokens":900}}}"#;
+    let file = root.path().join("projects").join("-srv-work").join(format!("{SID}.jsonl"));
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, format!("{line}\n")).unwrap();
+    let rows = crate::bridge::usage_totals::refresh_all(data.path(), &[root.path().to_path_buf()], &Default::default(), &[(who, SID.to_string(), None)], T0 + 1);
+    assert_eq!(rows.len(), 1, "掃得到這段對話的紀錄檔");
+    crate::bridge::usage_totals::set_published_for_test(data.path(), T0 + 1, rows);
+    core.refresh_roster(T0 + 2).await;
+    let post = rig.fr.st.lock().unwrap().partner_posts.last().cloned().expect("送過夥伴同步");
+    let usage = post.get("usage").and_then(Value::as_array).cloned().unwrap_or_default();
+    assert_eq!(usage.len(), 1, "有對話時夥伴同步要帶用量，不能是空的：{post}");
+    assert_eq!(usage[0]["session_id"], json!(SID));
+    assert_eq!((usage[0]["new_tokens"].as_u64(), usage[0]["output_tokens"].as_u64(), usage[0]["cache_read_tokens"].as_u64()), (Some(10), Some(40), Some(900)));
 }

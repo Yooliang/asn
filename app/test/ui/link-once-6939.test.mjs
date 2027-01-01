@@ -37,7 +37,7 @@ function slowly(w) {
 }
 
 const issue = async (secret = SECRET) => {
-  const deps = { env: (k) => ({ [LINK_SECRET_ENV]: secret })[k], now: Date.now, limiter: { take: () => true } }
+  const deps = { env: (k) => ({ [LINK_SECRET_ENV]: secret, ASN_LINK_INTERNAL_SECRET: 'i'.repeat(40), ASN_LINK_INTERNAL_URL: 'https://relay.example.test/link/internal' })[k], now: Date.now, limiter: { take: () => true }, rpc: async () => ({ data: true, error: null }) }
   return (await (await handleLinkToken(deps, { id: NODE, tenant_id: TENANT }, false)).json()).token
 }
 const claimsOf = (token) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'))

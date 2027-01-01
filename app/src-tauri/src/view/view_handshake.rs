@@ -125,17 +125,17 @@ impl hkdf::KeyType for Len32 {
 fn derive(eph: Eph, s: &Session, d_eph: &str, t_eph: &str, peer_eph: &str) -> Result<SessionKey, String> {
     let peer = B64.decode(peer_eph).map_err(|_| "對方的金鑰不對".to_string())?;
     let peer = agreement::UnparsedPublicKey::new(&agreement::X25519, peer);
-    agreement::agree_ephemeral(eph.private, &peer, |ikm| {
-        let prk = hkdf::Salt::new(hkdf::HKDF_SHA256, s.id.as_bytes()).extract(ikm);
-        let lines = s.lines();
-        let info: [&[u8]; 4] = [KDF_LABEL, lines.as_bytes(), d_eph.as_bytes(), t_eph.as_bytes()];
-        let mut out = Zeroizing::new([0u8; 32]);
-        prk.expand(&info, Len32).and_then(|o| o.fill(&mut out[..])).map(|_| SessionKey(out)).map_err(|_| "導出金鑰失敗".to_string())
-    })
-    .map_err(|_| "對方的金鑰不對".to_string())?
+    agreement::agree_ephemeral(eph.private, &peer, |ikm| kdf(ikm, s, d_eph, t_eph)).map_err(|_| "對方的金鑰不對".to_string())?
 }
 
-/// D 發起：產生一次性金鑰、用 D 的設備金鑰簽。回（一次性金鑰, 簽章）
+fn kdf(ikm: &[u8], s: &Session, d_eph: &str, t_eph: &str) -> Result<SessionKey, String> {
+    let prk = hkdf::Salt::new(hkdf::HKDF_SHA256, s.id.as_bytes()).extract(ikm);
+    let lines = s.lines();
+    let info: [&[u8]; 4] = [KDF_LABEL, lines.as_bytes(), d_eph.as_bytes(), t_eph.as_bytes()];
+    let mut out = Zeroizing::new([0u8; 32]);
+    prk.expand(&info, Len32).and_then(|o| o.fill(&mut out[..])).map(|_| SessionKey(out)).map_err(|_| "導出金鑰失敗".to_string())
+}
+
 pub fn d_start(key: &DeviceKey, s: &Session, now_s: i64) -> Result<(Eph, String), String> {
     if !s.live_at(now_s) {
         return Err("到期時間不對".into());
@@ -186,6 +186,36 @@ mod tests {
     }
     fn session() -> Session {
         Session { id: "11111111-2222-3333-4444-555555555555".into(), d_node: "d".into(), t_node: "t".into(), window: "小乙".into(), scope: Scope::View, expires_s: NOW + 600 }
+    }
+
+    #[test]
+    fn _4406_網頁產的簽章金鑰畫面打字_這邊都認得() {
+        let v: serde_json::Value = serde_json::from_str(include_str!("../../../../shared/test-vectors/web-view-crypto.json")).unwrap();
+        let g = |k: &str| v[k].as_str().unwrap().to_string();
+        let w = &v["session"];
+        let s = Session {
+            id: w["id"].as_str().unwrap().into(),
+            d_node: w["d_node"].as_str().unwrap().into(),
+            t_node: w["t_node"].as_str().unwrap().into(),
+            window: w["window"].as_str().unwrap().into(),
+            scope: Scope::parse(w["scope"].as_str().unwrap()).unwrap(),
+            expires_s: w["expires_s"].as_i64().unwrap(),
+        };
+        assert!(device_id::verify(&g("d_pub"), &s.d_message(&g("d_eph")), &g("d_sig")));
+        assert!(device_id::verify(&g("t_pub"), &s.t_message(&g("d_eph"), &g("t_eph")), &g("t_sig")));
+        let hex = |h: String| (0..h.len()).step_by(2).map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap()).collect::<Vec<u8>>();
+        let key = kdf(&hex(g("shared_hex")), &s, &g("d_eph"), &g("t_eph")).unwrap();
+        assert_eq!(key.raw().to_vec(), hex(g("session_key_hex")));
+        let input = crate::view_input::input_key(&key).unwrap();
+        assert_eq!(input.raw().to_vec(), hex(g("input_key_hex")));
+        let (seq, keys) = crate::view_input::open(&input, &s.id, &g("input_wire")).unwrap();
+        assert_eq!((seq, keys.d.as_str(), keys.p), (v["input_seq"].as_u64().unwrap(), g("input_data").as_str(), false));
+        let mut rx = crate::view_frame::DReceiver::new(kdf(&hex(g("shared_hex")), &s, &g("d_eph"), &g("t_eph")).unwrap(), &s.id);
+        match rx.receive(&g("frame_wire")) {
+            crate::view_frame::Received::Frame(seq, f) => assert_eq!((seq, f.text), (v["frame_seq"].as_u64().unwrap(), g("frame_text_filtered"))),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(rx.receive_end(&g("end_wire")), Some(g("end_code")));
     }
 
     #[test]

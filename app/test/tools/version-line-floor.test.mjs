@@ -18,6 +18,10 @@ const floorFile = content => {
   return file
 }
 
+const [LINE_MAJOR, LINE_MINOR] = LINE_FLOOR.split('.')
+const at = patch => `${LINE_MAJOR}.${LINE_MINOR}.${patch}`
+const re = v => v.replace(/\./g, '\\.')
+
 test('#5654 版本線下限：低於下限從下限的下一版發起，到了下限之後每次加一', () => {
   for (const [current, next] of [['0.3.55', '0.4.1'], ['0.3.99', '0.4.1'], ['0.4.0', '0.4.1'], ['0.4.1', '0.4.2'], ['0.5.3', '0.5.4']]) {
     assert.equal(nextVersion(current, '0.4.0'), next, current)
@@ -57,9 +61,9 @@ const openPlan = (latest, deps = {}) => {
   })
 }
 
-test('#5654 開發版線：最新標籤低於下限時開 0.4.1，之後照常加一', () => {
-  assert.match(openPlan('0.3.55'), /版號：0\.3\.55 → 0\.4\.1/)
-  assert.match(openPlan('0.4.1'), /版號：0\.4\.1 → 0\.4\.2/)
+test('#5654 開發版線：最新標籤低於下限時開下限的下一版，之後照常加一', () => {
+  assert.match(openPlan('0.3.55'), new RegExp(`版號：0\\.3\\.55 → ${re(at(1))}`))
+  assert.match(openPlan(at(1)), new RegExp(`版號：${re(at(1))} → ${re(at(2))}`))
   assert.match(openPlan('0.3.55', { floor: '0.0.0' }), /版號：0\.3\.55 → 0\.3\.56/)
 })
 
@@ -88,29 +92,29 @@ const branchLog = (git, version) => {
   return parseChangelog(git(['show', 'FETCH_HEAD:app/CHANGELOG.md']))
 }
 
-test('#5654 真的開出 0.4.1 發版線：版本檔是 0.4.1，接在真的更新說明上不算缺版', () => {
+test('#5654 真的開出下限下一版的發版線：版本檔是那一版，接在真的更新說明上不算缺版', () => {
   openOnRealLog({}, ({ git }) => {
-    const versions = branchLog(git, '0.4.1').map(e => e.version)
-    assert.equal(versions[0], '0.4.1')
+    const versions = branchLog(git, at(1)).map(e => e.version)
+    assert.equal(versions[0], at(1))
     assert.deepEqual(minorsWithGaps(versions), [])
   })
 })
 
-test('#5654 0.4.1 放棄後改開 0.4.2：更新說明補一段 0.4.1 沒有上架，仍不算缺版', () => {
-  openOnRealLog({ tagged: ['0.4.1'], drafts: ['v0.4.1'] }, ({ git }) => {
-    const entries = branchLog(git, '0.4.2')
-    assert.deepEqual(entries.slice(0, 2).map(e => e.version), ['0.4.2', '0.4.1'])
-    assert.deepEqual(entries[1].lines, [SKIPPED_NOTE('0.4.2')])
+test('#5654 下限下一版放棄後改開再下一版：更新說明補一段沒有上架，仍不算缺版', () => {
+  openOnRealLog({ tagged: [at(1)], drafts: [`v${at(1)}`] }, ({ git }) => {
+    const entries = branchLog(git, at(2))
+    assert.deepEqual(entries.slice(0, 2).map(e => e.version), [at(2), at(1)])
+    assert.deepEqual(entries[1].lines, [SKIPPED_NOTE(at(2))])
     assert.deepEqual(minorsWithGaps(entries.map(e => e.version)), [])
   })
 })
 
-test('#5654 放棄還沒打標籤的 0.3 發版線：訊息講下一條線用 0.4.1', () => {
+test('#5654 放棄還沒打標籤的 0.3 發版線：訊息講下一條線用下限的下一版', () => {
   openOnRealLog({}, ({ git }) => {
     git(['push', '--quiet', 'origin', 'HEAD:refs/heads/release/0.3.999'])
     const logs = []
     abandonLine({ git, gh: createGh(), log: m => logs.push(m), version: '0.3.999' })
-    assert.match(logs.join('\n'), /版號沒用掉，下一條線用 0\.4\.1/)
+    assert.match(logs.join('\n'), new RegExp(`版號沒用掉，下一條線用 ${re(at(1))}`))
   })
 })
 
@@ -139,8 +143,8 @@ test('#5654 備援的 bump.mjs 加第三段時也從下限起算（在暫存複�
   for (const [rel, text] of Object.entries(versionFiles('0.3.55'))) put(rel, text)
   const bump = spawnSync(process.execPath, [path.join(tree, 'release', 'bump.mjs')], { encoding: 'utf8' })
   assert.equal(bump.status, 0, bump.stderr)
-  assert.match(bump.stdout, /0\.3\.55 → 0\.4\.1/)
-  assert.match(fs.readFileSync(path.join(tree, 'app/package.json'), 'utf8'), /"version": "0\.4\.1"/)
+  assert.match(bump.stdout, new RegExp(`0\\.3\\.55 → ${re(at(1))}`))
+  assert.match(fs.readFileSync(path.join(tree, 'app/package.json'), 'utf8'), new RegExp(`"version": "${re(at(1))}"`))
 })
 
 const tagAt = async (current, version, { allowSkip = false } = {}) => {
@@ -164,22 +168,22 @@ const tagAt = async (current, version, { allowSkip = false } = {}) => {
   return { ok: result.ok, text: logs.join('\n') }
 }
 
-test('#5654 手動打標籤：版本低於下限時接 0.4.1，擋下 0.3.56 與 0.4.0', async () => {
-  const good = await tagAt('0.3.55', '0.4.1')
+test('#5654 手動打標籤：版本低於下限時接下限的下一版，擋下 0.3.56 與下限本身', async () => {
+  const good = await tagAt('0.3.55', at(1))
   assert.equal(good.ok, true, good.text)
-  assert.match(good.text, /新版號：0\.3\.55 → 0\.4\.1/)
-  for (const version of ['0.3.56', '0.4.0']) {
+  assert.match(good.text, new RegExp(`新版號：0\\.3\\.55 → ${re(at(1))}`))
+  for (const version of ['0.3.56', LINE_FLOOR]) {
     const bad = await tagAt('0.3.55', version)
     assert.equal(bad.ok, false, version)
-    assert.match(bad.text, /版號要正好是 0\.4\.1（目前版號 0\.3\.55，低於版本線下限 0\.4\.0，從下限算起）/)
+    assert.match(bad.text, new RegExp(`版號要正好是 ${re(at(1))}（目前版號 0\\.3\\.55，低於版本線下限 ${re(LINE_FLOOR)}，從下限算起）`))
   }
-  const skipped = await tagAt('0.3.55', '0.4.5', { allowSkip: true })
+  const skipped = await tagAt('0.3.55', at(5), { allowSkip: true })
   assert.equal(skipped.ok, true, skipped.text)
 })
 
 test('#5654 手動打標籤：到了下限之後照舊只收加一', async () => {
-  assert.equal((await tagAt('0.4.1', '0.4.2')).ok, true)
-  const bad = await tagAt('0.4.1', '0.4.3')
+  assert.equal((await tagAt(at(1), at(2))).ok, true)
+  const bad = await tagAt(at(1), at(3))
   assert.equal(bad.ok, false)
-  assert.match(bad.text, /版號要正好是 0\.4\.2（目前版號 0\.4\.1，加一）/)
+  assert.match(bad.text, new RegExp(`版號要正好是 ${re(at(2))}（目前版號 ${re(at(1))}，加一）`))
 })

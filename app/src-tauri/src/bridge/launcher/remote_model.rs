@@ -1,14 +1,60 @@
-//! 遠端指定的型號怎麼用：型號欄位、型號方案、背景夥伴型號的確認。
 use super::*;
 
-/// 遠端指定的型號怎麼用（#2353 第③階段）
+pub const REMOTE_MODEL_VENDORS: [&str; 4] = ["claude", "codex", "gemini", "muse"];
+const MUSE: &str = "muse";
+const MUSE_LABEL: &str = "Muse Code";
+
+pub(super) fn remote_model_vendors() -> Vec<&'static str> {
+    let on = |v: &str| match v {
+        MUSE => muse_offered(),
+        super::engines::codex::ENGINE_ID => crate::launch::codex_open::desk::manage_on(),
+        _ => true,
+    };
+    REMOTE_MODEL_VENDORS.into_iter().filter(|v| on(v)).collect()
+}
+
+fn muse_offered() -> bool {
+    #[cfg(test)]
+    if let Some(on) = tests::TEST_MUSE.get() {
+        return on;
+    }
+    crate::launch::profiles::muse_code_wanted()
+}
+
+fn bg_tool(profile_id: &str) -> Option<&'static str> {
+    match profile_id {
+        "gemini" => Some("agy"),
+        MUSE if muse_offered() => Some(MUSE_LABEL),
+        _ => None,
+    }
+}
+
+pub(super) fn bg_model_listed(env: &dyn LaunchEnv, profile_id: &str, model: &str) -> Result<bool, String> {
+    if profile_id == MUSE { env.muse_model_listed(model) } else { env.agy_model_listed(model) }
+}
+
+pub(crate) fn agy_listed<'a>(status: crate::agent_tools::models::Status, ids: impl IntoIterator<Item = &'a str>, model: &str) -> Result<bool, String> {
+    if status != crate::agent_tools::models::Status::Ok {
+        return Err(AGY_LIST_UNREADABLE.into());
+    }
+    Ok(ids.into_iter().any(|id| id == model))
+}
+
+pub(crate) fn muse_listed(v: &crate::agent_tools::models::VendorModels, model: &str) -> Result<bool, String> {
+    if v.status != crate::agent_tools::models::Status::Ok {
+        return Err(muse_unreadable());
+    }
+    Ok(v.models.iter().any(|m| m.id == model))
+}
+
+pub(super) fn muse_unreadable() -> String {
+    crate::i18n::text("zh-Hant", "launch.models_unreadable", &[("tool", MUSE_LABEL)])
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum RemoteModel {
-    /// 沒指定：行為跟以前完全相同
     None,
-    /// Claude 視窗：開窗時帶單一參數 `--model=<值>`
     Arg(String),
-    /// Gemini（agy）背景夥伴：型號放進佇列項目，工作者建起來時優先採用；工作者用它啟動成功才照固定編號鍵記下
     Record(String),
 }
 
@@ -21,39 +67,104 @@ pub fn remote_model_field(l: &Value) -> Result<Option<String>, String> {
     }
 }
 
-/// 遠端指定型號 → 怎麼用。先驗格式（統一規則，不信任後台已驗過）、再依 profile 分流：
-/// pi 與 `pi_*` 欄位不並存；Claude 視窗（明寫 engine）→ Arg；Gemini 背景（先核對 agy 清單）→ Record；
-/// Grok、沒寫 engine 的自訂 profile、其他廠牌 → 回中文原因，不退回預設型號。
-/// agy_listed＝這台 agy 列不列得出這個型號（Err＝讀不到清單）
-pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, agy_listed: &dyn Fn(&str) -> Result<bool, String>) -> Result<RemoteModel, String> {
+pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, listed: &dyn Fn(&str) -> Result<bool, String>) -> Result<RemoteModel, String> {
     let Some(m) = remote_model_field(l)? else { return Ok(RemoteModel::None) };
     let has = |k: &str| l.get(k).is_some_and(|v| !v.is_null() && v.as_str().is_none_or(|x| !x.trim().is_empty()));
     if p.engine == "pi" || has("pi_provider") || has("pi_model") {
         return Err(MODEL_WITH_PI.into());
     }
     if p.mode == LaunchMode::Background {
-        if profile_id != "gemini" {
-            return Err(MODEL_BG_UNSUPPORTED.into());
-        }
-        // 記下的模型載入時會濾掉不合窄規則的代號，所以先擋下，不讓它被無聲丟掉
-        if !bg_model_valid(&m) {
-            return Err(MODEL_BG_FORMAT.into());
-        }
-        return match agy_listed(&m)? {
+        let Some(tool) = bg_tool(profile_id) else { return Err(MODEL_BG_UNSUPPORTED.into()) };
+        return match listed(&m)? {
             true => Ok(RemoteModel::Record(m)),
-            false => Err(format!("這台電腦的 agy 沒有「{m}」這個型號（可能清單剛換過），請重新選一次")),
+            false => Err(crate::i18n::text("zh-Hant", "launch.model_gone", &[("tool", tool), ("model", &m)])),
         };
     }
     crate::launch::local::remote_model_args(&p.engine, &[], &m)?;
     Ok(RemoteModel::Arg(m))
 }
 
-pub(super) fn bg_model_valid(m: &str) -> bool {
-    super::engines::acp_models::valid_model(m)
-}
-
-/// 工作者啟動成功後照它的固定編號鍵記下的型號，且跟請求指定的一致才算；沒有就 None
 pub fn confirmed_bg_model(work_dir: &Path, key: &WorkerKey, model: &str) -> Option<String> {
     let rec = super::engines::acp_models::read(&work_dir.join(super::engines::acp_models::MODELS_FILE)).ok()?;
     rec.get(key).filter(|m| m.as_str() == model).cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    thread_local! {
+        pub(super) static TEST_MUSE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    }
+
+    fn told_is_what_we_take() {
+        let prof = |engine: &str, mode: LaunchMode| Profile { label: "x".into(), command: "c".into(), args: vec![], engine: engine.into(), mode, disabled: false, disabled_reason: String::new() };
+        let cases = [("claude", prof("claude", LaunchMode::Window)), ("codex", prof("codex", LaunchMode::Window)), ("gemini", prof("acp", LaunchMode::Background)), ("grok", prof("acp", LaunchMode::Background)), ("muse", prof("acp", LaunchMode::Background)), ("deepseek", prof("acp", LaunchMode::Background)), ("minimax", prof("acp", LaunchMode::Background))];
+        for v in REMOTE_MODEL_VENDORS {
+            assert!(cases.iter().any(|(id, _)| *id == v), "{v} 加進回報，這裡也要加它的開法");
+        }
+        let told = remote_model_vendors();
+        for (id, p) in &cases {
+            let taken = remote_model_plan(&json!({ "model": "m-1" }), id, p, &|_| Ok(true)).is_ok();
+            assert_eq!(taken, told.contains(id), "{id}：回報說能選，就一定要收；收了就要回報");
+        }
+    }
+
+    #[test]
+    fn 回報能選型號的廠牌_跟真的收不收一致_1917() {
+        for on in [false, true] {
+            for codex_on in [false, true] {
+                TEST_MUSE.set(Some(on));
+                crate::launch::codex_open::desk::TEST_MANAGE.set(Some(codex_on));
+                told_is_what_we_take();
+                let told = remote_model_vendors();
+                assert_eq!((told.contains(&MUSE), told.contains(&"codex")), (on, codex_on));
+            }
+        }
+        TEST_MUSE.set(None);
+        crate::launch::codex_open::desk::TEST_MANAGE.set(None);
+    }
+
+    #[test]
+    fn _9231_遠端指定_muse_型號_清單有才收_沒有就說是_muse_code_沒有() {
+        TEST_MUSE.set(Some(true));
+        let p = Profile { label: "x".into(), command: "muse".into(), args: vec![], engine: "acp".into(), mode: LaunchMode::Background, disabled: false, disabled_reason: String::new() };
+        let plan = |m: &str| remote_model_plan(&json!({ "model": m }), MUSE, &p, &|x| Ok(x == "muse-spark-1.2"));
+        assert_eq!(plan("muse-spark-1.2"), Ok(RemoteModel::Record("muse-spark-1.2".into())));
+        let e = plan("muse-9").unwrap_err();
+        assert!(e.contains("Muse Code 沒有「muse-9」") && !e.contains("agy"), "{e}");
+        TEST_MUSE.set(None);
+    }
+
+    struct Lists;
+    impl LaunchEnv for Lists {
+        fn config(&self, _fresh: bool) -> Result<LaunchConfig, String> {
+            Err(String::new())
+        }
+        fn start(&self, _: &LaunchConfig, _: &str, _: &str, _: &str, _: &[String], _: Option<&str>) -> Result<u32, String> {
+            Err(String::new())
+        }
+        fn agy_model_listed(&self, m: &str) -> Result<bool, String> {
+            Ok(m.starts_with("gemini"))
+        }
+        fn muse_model_listed(&self, m: &str) -> Result<bool, String> {
+            Ok(m.starts_with("muse"))
+        }
+    }
+
+    #[test]
+    fn _9231_各家的型號只跟自己的清單比() {
+        for (profile, model, want) in [(MUSE, "muse-spark-1.2", true), (MUSE, "gemini-3.8-flash", false), ("gemini", "gemini-3.8-flash", true), ("gemini", "muse-spark-1.2", false)] {
+            assert_eq!(bg_model_listed(&Lists, profile, model), Ok(want), "{profile} {model}");
+        }
+    }
+
+    #[test]
+    fn _9231_讀不到_muse_的清單就不放行_說是哪一家() {
+        use crate::agent_tools::models::{Code, Vendor, VendorModels};
+        let ok = VendorModels::from_text(Vendor::Muse, "muse-spark-1.2\n");
+        assert_eq!((muse_listed(&ok, "muse-spark-1.2"), muse_listed(&ok, "muse-9")), (Ok(true), Ok(false)));
+        let out = muse_listed(&VendorModels::unavailable(Vendor::Muse, Code::NotLoggedIn, ""), "muse-spark-1.2").unwrap_err();
+        assert!(out.contains("Muse Code") && !out.contains("agy"), "{out}");
+    }
 }

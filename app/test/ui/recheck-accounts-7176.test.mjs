@@ -1,7 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { nextTick, reactive, watch } from 'vue'
+import { closeChatTab, openChatTab } from '../../ui/lib/roster/ctabs.mjs'
+import { panelItem, panelTabId, panelTitle } from '../../ui/lib/settings/panels.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
-import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
+import { lift } from '../helpers/lift.mjs'
+import { codexHere, createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { GUIDE_VENDORS, guideRows, localVendorStates } from '../../ui/lib/device/new-computer-guide.mjs'
 import { rosterView, unreportedLogins } from '../../ui/lib/account/account-roster.mjs'
 import { normalizeCatKey } from '../../ui/lib/settings/settings-cats.mjs'
@@ -13,20 +17,13 @@ function setup() {
   const api = { list: async () => [], current: async () => null, grokList: async () => [], codexCurrent: async () => login, modReport: async () => null, loginFailed: async () => false, quotaState: async () => null }
   return { accounts: createAccountsUi({ api, reactive: x => x, log: () => {}, rosterOn: false }), signIn: () => { login = { email: 'me@example.com' } } }
 }
-const lift = (file, from, to, deps) => {
-  const src = jsSource(file)
-  const at = src.indexOf(from)
-  assert.ok(at > 0, from)
-  const body = src.slice(at, src.indexOf(to, at) + to.length)
-  return new Function(...Object.keys(deps), `${body}; return ${from.match(/const (\w+)/)[1]}`)(...Object.values(deps))
-}
 
 test('#7176 引導卡「重新檢查」：Codex 登入好就變成「開一個視窗」，查完按鈕才恢復', async () => {
   const { accounts, signIn } = setup()
   await accounts.refresh()
   assert.equal(codexRow(accounts.state.codex).action, 'login')
   const guideRechecking = { value: false }, seen = []
-  const guideRecheck = lift('ui/pages/list/use-devices-voice.mjs', 'const guideRecheck = async () => {', '= false } }', { guideRechecking, refreshCliTools: async () => { seen.push(guideRechecking.value) }, accounts })
+  const guideRecheck = lift('ui/pages/list/use-devices-voice.mjs', 'const guideRecheck = async () => {', '= false } }', { guideRechecking, refreshCliTools: async () => { seen.push(guideRechecking.value) }, refreshCliStatus: async () => {}, accounts })
   signIn()
   await guideRecheck()
   assert.deepEqual(seen, [true])
@@ -46,11 +43,59 @@ test('#7176 進設備頁、帳號頁：重讀這台的帳號；進別頁不讀',
   }
 })
 
+function settingsPage(mode) {
+  const chat = jsSource('ui/pages/list/chat-open.mjs'), list = jsSource('ui/pages/list/list.js')
+  const cut = (src, from, to) => { const at = src.indexOf(from); assert.ok(at >= 0, from); return src.slice(at, src.indexOf(to, at) + to.length) }
+  const line = (src, from) => cut(src, from, '\n')
+  const body = [
+    line(chat, 'watch(() => ui.active === panelTabId'),
+    cut(chat, 'export async function openPanel', '\n}'), cut(chat, 'export async function closePanel', '\n}'), line(chat, 'export const activateTab'),
+    cut(list, 'const settingShown = k => {', '\n    }'), line(list, 'watch([() => ui.panel.setting'),
+  ].join('\n').replace(/^export /gm, '')
+  const ui = reactive({ mode, tabs: [], active: '', pinnedChat: [], panel: { setting: 'look', guide: '' } })
+  const reads = { count: 0 }
+  const none = () => {}
+  const deps = {
+    watch, ui, normalizeCatKey, panelItem, panelTabId, panelTitle, openChatTab, closeChatTab, heldForKey: () => false, sync: none, enterChatPane: none,
+    shellApi: { showMain: async () => {} }, windowApi: { openPanel: async () => {}, closePanels: async () => {} }, emit: none, panelAim: { keep: none }, authWant: () => ({}), sizes: { merged: {}, setting: { w: 1, h: 1 } },
+    replacePace: { wake: none }, launchersPace: { wake: none }, core: { markRead: none }, isRoomChat: () => false, openedRooms: new Set(),
+    taskMgr: { close: none }, advancedVendorOf: () => '', refreshCliStatus: none, loadPiSetup: none, SECURITY_KEY: 'security', accounts: { openPage: async () => { reads.count++ }, refreshQuota: async () => {} },
+  }
+  const page = new Function(...Object.keys(deps), `${body}; return { openPanel, closePanel, activateTab }`)(...Object.values(deps))
+  const after = async act => { const before = reads.count; await act(); await nextTick(); return reads.count - before }
+  return { ui, after, ...page }
+}
+
+for (const mode of ['merged', 'split']) {
+  test(`#7176 帳號頁、設備頁（${mode}）：關掉分頁再開同一頁、再點一次同一頁，都重讀一次`, async () => {
+    for (const key of ['accounts', 'devices']) {
+      const p = settingsPage(mode)
+      assert.equal(await p.after(() => p.openPanel('setting', key)), 1, key + ' 第一次進')
+      await p.closePanel('setting')
+      await nextTick()
+      assert.equal(await p.after(() => p.openPanel('setting', key)), 1, key + ' 關掉再開')
+      assert.equal(await p.after(() => p.openPanel('setting', key)), 1, key + ' 再點一次')
+      assert.equal(await p.after(() => p.openPanel('setting', 'look')), 0, '別頁不讀')
+    }
+  })
+}
+
+test('#7176 帳號頁：切到別的分頁再切回來就重讀；設定分頁停在別頁時不讀', async () => {
+  const p = settingsPage('merged')
+  await p.openPanel('setting', 'accounts')
+  p.ui.tabs.push('chat-1')
+  assert.equal(await p.after(() => p.activateTab('chat-1')), 0)
+  assert.equal(await p.after(() => p.activateTab(panelTabId('setting'))), 1)
+  await p.openPanel('setting', 'look')
+  await p.activateTab('chat-1')
+  assert.equal(await p.after(() => p.activateTab(panelTabId('setting'))), 0)
+})
+
 test('#7176 引導卡「重新檢查」：Claude 登入好、還沒進帳號庫，也變成「開一個視窗」', async () => {
   let login = null
   const api = { list: async () => [], current: async () => login, grokList: async () => [], codexCurrent: async () => null, modReport: async () => null, loginFailed: async () => false, quotaState: async () => null }
   const accounts = createAccountsUi({ api, reactive: x => x, log: () => {}, rosterOn: false })
-  const guideStates = lift('ui/pages/list/use-devices-voice.mjs', 'const guideStates = computed(', '\n    }))', { computed: fn => fn, localVendorStates, cliTools: { value: { claude: {} } }, acctReady: { value: true }, GUIDE_VENDORS, cliInstalled: () => true, accounts, codexLine: () => '' })
+  const guideStates = lift('ui/pages/list/use-devices-voice.mjs', 'const guideStates = computed(', '\n    }))', { computed: fn => fn, localVendorStates, cliTools: { value: { claude: {} } }, acctReady: { value: true }, GUIDE_VENDORS, cliInstalled: () => true, accounts, codexSelf: { value: codexHere(null) }, cliStatus: { value: {} }, cliStatusBusy: { value: false } })
   const action = () => guideRows({ states: guideStates() }).find(r => r.key === 'claude').action
   await accounts.refresh()
   assert.equal(action(), 'login')

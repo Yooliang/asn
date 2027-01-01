@@ -110,20 +110,12 @@ test('unavailable／error：每個代碼都有白話，廠牌名換進去，代�
   assert.equal(codeText('__proto__'), UNKNOWN_FAILURE_TEXT)
 })
 
-test('narrow：濾掉窄規則不收的型號，log 只有廠牌與筆數；不開 narrow 就全留', () => {
+test('#2387 型號清單照統一規則全列：含 /、:、@、+、[ ] 與 61 字的型號不被窄規則濾掉', () => {
   const ids = ['gemini-3.8-flash', 'a/b', 'a:b', 'a@b', 'a+b', 'a[1m]', 'x'.repeat(61), 'x'.repeat(60)]
-  const wide = modelState(src(ok('gemini', ids)), 'gemini')
-  assert.equal(wide.models.length, ids.length)
+  const r = modelState(src(ok('gemini', ids)), 'gemini')
+  assert.deepEqual(r.models.map(m => m.id), ids)
   assert.ok(!logs.some(l => l.includes('格式限制')))
-  const r = modelState(src(ok('gemini', ids)), 'gemini', { narrow: true })
-  assert.deepEqual(r.models.map(m => m.id), ['gemini-3.8-flash', 'x'.repeat(60)])
-  const line = logs.find(l => l.includes('格式限制'))
-  assert.equal(line, '[型號清單] gemini 有 6 筆因切換模型的格式限制先不列出')
-  assert.ok(!ids.slice(1, 6).some(id => line.includes(id)))
-})
-
-test('narrow 濾光所有型號 → unavailable', () => {
-  assert.equal(modelState(src(ok('gemini', ['a/b'])), 'gemini', { narrow: true }).state, 'unavailable')
+  assert.equal(modelState(src(ok('gemini', ['a/b'])), 'gemini').state, 'ready')
 })
 
 test('CODE_TEXT：鍵＝Rust Code 的 8 個值（讀原始碼守門）', () => {

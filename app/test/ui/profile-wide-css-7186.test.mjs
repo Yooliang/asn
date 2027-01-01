@@ -55,11 +55,11 @@ test('#7186 獨立設定視窗：看個人頁時載入手機樣式表本體，�
   } finally { base.remove(); page.remove() }
 })
 
-test('#7186 寬版個人頁整頁跟其他設定頁一樣最寬 792 並置中，頁名不跟著縮', () => {
+test('#7186 寬版個人頁整頁跟其他設定頁一樣最寬共用上限（#8612 --set-page-max）並置中，頁名不跟著縮', () => {
   const rule = read('parts/style-chat-media.css').split('\n').filter(l => l.startsWith('.panel-pane > .panel-set:has(> .m-card-av)'))
   assert.equal(rule.length, 1)
   assert.match(rule[0], / > :not\(\.panel-h\)\{/)
-  assert.match(rule[0], /max-width:calc\(var\(--sp-5\)\*33\)/)
+  assert.match(rule[0], /max-width:var\(--set-page-max\)/)
   assert.match(rule[0], /align-self:center/)
   assert.match(read('parts/parts.css'), /\.asn-sec\{[^}]*max-width:calc\(var\(--sp-5\) \* 33\)/)
 })

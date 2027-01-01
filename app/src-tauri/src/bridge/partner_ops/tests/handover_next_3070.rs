@@ -100,3 +100,25 @@ fn _3070_接回名單沒記到又換了一次班_順著接到最後一段上工�
     write_transcript(&r.projects, third);
     assert_eq!(resumes(&r, &id), third);
 }
+
+#[test]
+fn _1917_codex_換班接到一半重開_新對話講過話就接新的_還沒有就接舊的() {
+    let (d, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (old, new) = ("01a2b5d4-c0c5-7192-893f-f8e5443265ff", "01a2b5d4-c0c5-7192-893f-f8e544326500");
+    let who: PartnerId = "p_0000000000000000000a".parse().unwrap();
+    let known = || {
+        let mut k = Known::default();
+        k.touch(&who, "小寇", "codex", NOW);
+        k.set_facts(&who, WindowFacts { session: old.into(), cwd: "D:/w".into(), asn_opened: true, perm: Vec::new(), hidden: false });
+        k.entries()
+    };
+    handover_next::note(d.path(), &who, old, &new.parse().unwrap(), NOW).unwrap();
+    let resumes = || handover_next::apply_codex(d.path(), home.path(), known(), NOW).remove(0).facts.session;
+    let born = crate::quota_core::iso_secs(crate::bridge::engines::codex_state::born_ms(old).unwrap() as i64);
+    let day = home.path().join("sessions").join(&born[..4]).join(&born[5..7]).join(&born[8..10]);
+    std::fs::create_dir_all(&day).unwrap();
+    std::fs::write(day.join(format!("rollout-x-{old}.jsonl")), "{}").unwrap();
+    assert_eq!(resumes(), old);
+    std::fs::write(day.join(format!("rollout-x-{new}.jsonl")), "{}").unwrap();
+    assert_eq!(resumes(), new);
+}

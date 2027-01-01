@@ -23,6 +23,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.dir().is_err()
     }
 
+    pub fn mux_now(&self) -> Option<Option<(u32, u64)>> {
+        self.use_mux.then(|| self.mux_handle(&self.dir().ok()?, BTreeMap::new()).ok()?.live_pid())
+    }
+
     pub fn mux_snapshot(&self) -> Option<super::mux_watch::Observed> {
         self.mux_snapshot_at(Instant::now())
     }
@@ -113,13 +117,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.mux_handle(&dir, mux_base_env()).map_err(RestartError::Failed)
     }
 
-    /// 屬於這個（活著的）服務、ASN 有記錄的窗格數：對照表裡開在 mux 的列（夥伴、pi、終端面板都算，不分有沒有包裝殼）
     pub(super) fn managed_mux_panes(&self, live: Option<(u32, u64)>) -> usize {
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().filter(|s| s.window.mux).filter(|s| live.map_or(true, |(p, b)| s.window.gui_pid == p && s.window.started_ms == Some(b))).count()
+        self.own_rows(&g).filter(|s| s.window.mux).filter(|s| live.map_or(true, |(p, b)| s.window.gui_pid == p && s.window.started_ms == Some(b))).count()
     }
 
-    /// 同 [`Self::mux_snapshot`]，現在時刻由外面給（測試用）。其餘每輪照做，只有核對窗格清單受 [`SWEEP_MISSING_EVERY`] 限制
     pub(super) fn mux_snapshot_at(&self, now: Instant) -> Option<super::mux_watch::Observed> {
         if !self.use_mux {
             return None;
@@ -145,7 +147,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let partners = {
             let g = self.inner.lock().unwrap();
-            super::mux_watch::first_of_each(g.sessions.iter().filter_map(|s| {
+            super::mux_watch::first_of_each(self.own_rows(&g).filter_map(|s| {
                 live_partner_label(live, s.window.mux, (&s.profile, &s.kind), (s.window.gui_pid, s.window.started_ms), &s.id, &s.title)?;
                 row_member(s.partner_id.as_ref(), &s.id, &s.title)
             }))
@@ -162,10 +164,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Some(super::mux_watch::Observed { live, partners, keyless, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
     }
 
-    fn keyless_rows(&self) -> usize {
+    pub(super) fn keyless_rows(&self) -> usize {
         let g = self.inner.lock().unwrap();
-        let live_rows = g.sessions.iter().filter(|s| s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind)).filter(|s| row_member(s.partner_id.as_ref(), &s.id, &s.title).is_none()).count();
-        let parked_rows = g.parked.iter().filter(|t| t.mux && super::open_wait::is_partner_window(&t.profile, &t.kind)).filter(|t| row_member(t.partner_id.as_ref(), &t.id, &t.title).is_none()).count();
+        let live_rows = self.own_rows(&g).filter(|s| s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind)).filter(|s| row_member(s.partner_id.as_ref(), &s.id, &s.title).is_none()).count();
+        let parked_rows = g.parked.iter().filter(|t| self.is_own_row(t.opened_by.as_deref()) && t.mux && super::open_wait::is_partner_window(&t.profile, &t.kind)).filter(|t| row_member(t.partner_id.as_ref(), &t.id, &t.title).is_none()).count();
         live_rows + parked_rows
     }
 
@@ -216,7 +218,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             let g = &*g;
             g.sessions
                 .iter()
-                .filter(|s| s.window.mux)
+                .filter(|s| s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind))
                 .filter(|s| !g.probed.contains_key(&s.id))
                 .filter_map(|s| s.exit_nonce.clone().map(|n| (s.id.clone(), s.pane_id, s.window.sock.clone(), n, row_member(s.partner_id.as_ref(), &s.id, &s.title))))
                 .collect()
@@ -239,9 +241,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if !dead.is_empty() {
             {
                 let mut g = self.inner.lock().unwrap();
+                let mine: Vec<String> = self.own_rows(&g).map(|s| s.id.clone()).collect();
                 g.sessions.retain(|s| !dead.iter().any(|(id, ..)| *id == s.id));
                 for (id, _, _, who, code) in &dead {
-                    if let Some(who) = who {
+                    if let Some(who) = who.as_ref().filter(|_| mine.contains(id)) {
                         g.note_partner_end(who.clone(), *code, id);
                     }
                 }
@@ -321,7 +324,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let g = self.inner.lock().unwrap();
         g.sessions
             .iter()
-            .filter(|s| s.kind == super::win_term::KIND_CLAUDE && wanted.current(s))
+            .filter(|s| super::open_wait::is_partner_window(&s.profile, &s.kind) && wanted.current(s))
             .filter(|s| {
                 if !s.window.mux {
                     return true;
@@ -359,11 +362,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         !self.inner.lock().unwrap().crashed.is_empty()
     }
 
-    /// 對照表裡的夥伴視窗（claude）列：有對話編號、有名字的才算。只讀，給工作管理員找「卡在接回中」的視窗
     pub fn partner_refs(&self) -> Vec<super::stuck_resume::PartnerRef> {
         let g = self.inner.lock().unwrap();
-        g.sessions
-            .iter()
+        self.own_rows(&g)
             .filter(|s| s.kind == super::win_term::KIND_CLAUDE)
             .filter_map(|s| {
                 let sid = s.session_id.clone().filter(|x| !x.is_empty())?;
@@ -373,11 +374,19 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             .collect()
     }
 
-    /// 對照表裡所有的夥伴視窗（claude）列，有名字就算（對話編號可以是空的：新開的對話沒有）。只讀，找「等你按確認」的視窗用
     pub fn partner_rows(&self) -> Vec<super::stuck_resume::PartnerRef> {
+        self.rows_where(|s| self.is_own_row(s.opened_by.as_deref()))
+    }
+
+    pub fn every_partner_row(&self) -> Vec<super::stuck_resume::PartnerRef> {
+        self.rows_where(|_| true)
+    }
+
+    fn rows_where(&self, wanted: impl Fn(&Session) -> bool) -> Vec<super::stuck_resume::PartnerRef> {
         let g = self.inner.lock().unwrap();
         g.sessions
             .iter()
+            .filter(|s| wanted(s))
             .filter(|s| s.kind == super::win_term::KIND_CLAUDE)
             .filter_map(|s| {
                 let name = partner_label(&s.id, &s.title)?.to_string();
@@ -387,7 +396,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             .collect()
     }
 
-    /// 記著這個對話編號的夥伴視窗列；沒有、或同一個編號對到兩列以上（不猜）＝None。只讀
+    pub fn other_ai_rows(&self) -> Vec<super::stuck_resume::PartnerRef> {
+        let g = self.inner.lock().unwrap();
+        let named = |s: &Session| partner_label(&s.id, &s.title).unwrap_or(&s.profile).to_string();
+        let row = |s: &Session| super::stuck_resume::PartnerRef { id: s.id.clone(), name: named(s), session_id: String::new(), mux: true, gui_pid: s.window.gui_pid, started_ms: s.window.started_ms, cwd: s.cwd.clone() };
+        self.own_rows(&g).filter(|s| s.window.mux && s.kind != super::win_term::KIND_CLAUDE).map(row).collect()
+    }
+
     pub fn partner_by_session(&self, sid: &str) -> Option<super::stuck_resume::PartnerRef> {
         let mut hits = self.partner_refs().into_iter().filter(|p| p.session_id == sid);
         let first = hits.next()?;

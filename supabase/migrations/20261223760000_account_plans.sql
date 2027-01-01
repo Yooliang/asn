@@ -3,12 +3,14 @@ begin;
 create table if not exists relay.account_plans (
   user_id uuid primary key references auth.users (id) on delete cascade,
   plan text not null,
+  next_plan text,
   status text not null,
   period_end timestamptz not null,
   provider_sub text,
   updated_at timestamptz not null default now(),
   constraint account_plans_sub_key unique (provider_sub),
   constraint account_plans_plan_check check (char_length(btrim(plan)) between 1 and 40),
+  constraint account_plans_next_check check (next_plan is null or (next_plan <> plan and char_length(btrim(next_plan)) between 1 and 40)),
   constraint account_plans_status_check check (status in ('active', 'grace', 'canceled', 'expired'))
 );
 alter table relay.account_plans enable row level security;
@@ -50,6 +52,7 @@ begin
   select * into v_row from relay.account_plans where user_id = p_user;
   v_free := not found or v_row.status = 'expired' or (v_row.status = 'canceled' and v_row.period_end <= now());
   return jsonb_build_object('free', v_free, 'plan', case when not v_free then v_row.plan end,
+    'next_plan', case when not v_free then v_row.next_plan end,
     'status', v_row.status, 'period_end', v_row.period_end);
 end;
 $function$;

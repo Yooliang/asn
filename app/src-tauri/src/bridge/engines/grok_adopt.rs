@@ -30,11 +30,10 @@ pub fn proc_pid(entry_label: &str) -> Option<u32> {
     digits.parse::<u32>().ok().filter(|p| *p > 0)
 }
 
-pub(super) fn valid_session_id(s: &str) -> bool {
-    (8..=64).contains(&s.len()) && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+pub(crate) fn valid_session_id(s: &str) -> bool {
+    (8..=64).contains(&s.len()) && !s.starts_with('-') && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
 }
 
-/// "2026-10-24T05:41:12.401307800Z" → Unix 毫秒；格式不對回 None
 pub fn parse_utc_ms(s: &str) -> Option<u64> {
     let (date, time) = s.trim().trim_end_matches('Z').split_once('T')?;
     let mut d = date.split('-').map(|x| x.parse::<i64>().ok());
@@ -93,21 +92,48 @@ pub fn resolve(active_json: &str, pid: u32, session_exists: &dyn Fn(&str) -> boo
     Ok(Found { session_id: sid.to_string(), cwd: cwd.to_string() })
 }
 
-/// 家目錄底下的 grok 資料夾
+pub fn live_pids(active_json: &str, session_id: &str) -> Vec<u32> {
+    let Ok(v) = serde_json::from_str::<Value>(active_json.trim_start_matches('\u{feff}')) else { return vec![] };
+    let list = v.as_array().or_else(|| v.get("sessions").and_then(Value::as_array)).cloned().unwrap_or_default();
+    list.iter()
+        .filter(|e| e.get("session_id").and_then(Value::as_str) == Some(session_id))
+        .filter_map(|e| e.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok()))
+        .collect()
+}
+
+pub fn pids_on(grok_home: &Path, session_id: &str) -> Result<Vec<u32>, String> {
+    if matches!(grok_home.join("active_sessions.json").try_exists(), Ok(false)) {
+        return Ok(vec![]);
+    }
+    Ok(live_pids(&read_active(grok_home)?, session_id))
+}
+
+pub fn resume_args(session_id: &str, mode: Option<&'static str>) -> Vec<String> {
+    let mode = mode.map(|m| ["--permission-mode", m]).into_iter().flatten();
+    ["--resume", session_id].into_iter().chain(mode).map(String::from).collect()
+}
+
+pub fn manual_command(found: &Found, mode: Option<&'static str>) -> String {
+    let argv: Vec<String> = std::iter::once("grok".to_string()).chain(resume_args(&found.session_id, mode)).collect();
+    crate::launch::switch::manual_command_here(&crate::launch::local::strip_verbatim_prefix(&found.cwd), &argv, None)
+}
+
 pub fn grok_home_of(home: &Path) -> PathBuf {
     home.join(".grok")
 }
 
-/// `<grok_home>/sessions/*/<session_id>` 有沒有這個資料夾（只列目錄名稱，不開任何檔案）
-pub fn session_dir_exists(grok_home: &Path, session_id: &str) -> bool {
+pub(super) fn session_dir(grok_home: &Path, session_id: &str) -> Option<PathBuf> {
     if !valid_session_id(session_id) {
-        return false;
+        return None;
     }
-    let Ok(rd) = std::fs::read_dir(grok_home.join("sessions")) else { return false };
-    rd.flatten().any(|d| d.path().join(session_id).is_dir())
+    let rd = std::fs::read_dir(grok_home.join("sessions")).ok()?;
+    rd.flatten().map(|d| d.path().join(session_id)).find(|d| d.is_dir())
 }
 
-/// 讀登記檔（只讀這一個檔）
+pub fn session_dir_exists(grok_home: &Path, session_id: &str) -> bool {
+    session_dir(grok_home, session_id).is_some()
+}
+
 pub fn read_active(grok_home: &Path) -> Result<String, String> {
     std::fs::read_to_string(grok_home.join("active_sessions.json")).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
@@ -131,11 +157,7 @@ pub fn worker_name(cwd: &str, suffix: &str) -> String {
     format!("{head}{}{tail}", clean.chars().take(room).collect::<String>().trim_end_matches('-'))
 }
 
-/// 以現有的 Grok 工作者設定為底，做出接手專用的設定：同一個指令與登入環境，工作資料夾換成那段對話的資料夾；
-/// 寫檔、執行指令一律放行，不管底下的設定原本是什麼（#2351 起不分廠牌、不分開法都放行）；寫檔仍只限接手那段對話的工作資料夾（`allow_dirs`）。
-/// `adopted`＝載入失敗不准偷偷開新對話。固定編號鍵（#2479）換新值，不沿用底設定的（那是另一位夥伴的）；
-/// 重啟後建回接手過的工作者時，呼叫端再換回名冊裡記的那一個
-pub fn adopted_cfg(base: &WorkerCfg, name: &str, cwd: &str) -> WorkerCfg {
+pub fn adopted_cfg(base: &WorkerCfg, name: &str, cwd: &str, session: &str) -> WorkerCfg {
     use super::acp_policy::Verdict;
     let mut c = base.clone();
     c.worker_id = new_worker_id();
@@ -143,15 +165,11 @@ pub fn adopted_cfg(base: &WorkerCfg, name: &str, cwd: &str) -> WorkerCfg {
     c.cwd = PathBuf::from(cwd);
     c.label = "接手".to_string();
     c.adopted = true;
+    c.adopted_session = session.to_string();
     c.permissions.allow_dirs = vec![PathBuf::from(cwd)];
     c.permissions.rules.insert("write", Verdict::Allow);
     c.permissions.rules.insert("execute", Verdict::Allow);
     c
-}
-
-/// 接手後第一則提示（接在開場說明後面）
-pub fn adopt_prompt(name: &str) -> String {
-    format!("你是『{name}』：使用者原本在終端機裡用 grok 進行的這一段對話，現在由 ASN 收發室接手。前面的對話內容都還在，請照原本的脈絡繼續。之後的每一則訊息都是經收發室轉來的信，請先確認寄件人要什麼，再接著做。")
 }
 
 #[cfg(test)]
@@ -177,7 +195,7 @@ mod tests {
             let raw = serde_json::json!({ "name": "Grok", "engine": "acp", "command": "grok", "protocol": "acp", "roster_engine": "grok",
                 "permissions": { "write": base_rule, "execute": base_rule } });
             let (base, _) = normalize_worker(&raw, Path::new("/wd"), 0).unwrap();
-            let a = adopted_cfg(&base, "grok-接手-x", cwd);
+            let a = adopted_cfg(&base, "grok-接手-x", cwd, SID);
             assert_eq!((a.permissions.rule("write"), a.permissions.rule("execute")), (Verdict::Allow, Verdict::Allow), "底下是 {base_rule}");
             assert_eq!(a.permissions.rule("other"), base.permissions.rule("other"), "其他類別不動");
             assert_eq!(a.permissions.allow_dirs, vec![PathBuf::from(cwd)], "底下是 {base_rule}：白名單只有接手那段對話的資料夾");
@@ -193,7 +211,7 @@ mod tests {
         let raw = serde_json::json!({ "name": "Grok", "engine": "acp", "command": "grok", "protocol": "acp", "roster_engine": "grok", "worker_id": "base-key" });
         let (base, _) = normalize_worker(&raw, Path::new("/wd"), 0).unwrap();
         assert_eq!(base.worker_id, "base-key", "前提：底設定有自己的編號");
-        let (a, b) = (adopted_cfg(&base, "grok-接手-x", "/p"), adopted_cfg(&base, "grok-接手-x", "/p"));
+        let (a, b) = (adopted_cfg(&base, "grok-接手-x", "/p", SID), adopted_cfg(&base, "grok-接手-x", "/p", SID));
         assert!(a.worker_id.len() == 20 && a.worker_id.chars().all(|c| c.is_ascii_hexdigit()), "{}", a.worker_id);
         assert_ne!(a.worker_id, b.worker_id, "每次新接手都是新值，不由名字推");
     }

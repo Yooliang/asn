@@ -23,13 +23,28 @@ node site_webapp/check.mjs                  # 無頭瀏覽器打開建好的頁�
 node site_webapp/serve.mjs                  # 本機用站台設定的標頭開起來看，http://127.0.0.1:5070/
 ```
 
-輸出在 `site_webapp/dist/`（不進版控）。共用的暫存、換名、掃描走 `build/lib/site-build.mjs`；樣板預先編譯在 `build/lib/precompile-templates.mjs`。
+輸出在 `site_webapp/dist/`（不進版控）。
+
+## 量一小時打幾次後台（#8823）
+
+```sh
+node site_webapp/measure-hour.mjs --browser=<無頭瀏覽器路徑> [--minutes=60]
+```
+
+- **怎麼量**：用真的瀏覽器開建好的網頁版，後台換成工具裡的假回應，常駐連線和門鈴也是假的，連線一直保持正常。瀏覽器的虛擬時間每次往前快轉一分鐘，分動作數網頁發給後台的請求。
+- **要先準備**：先建好網頁版。用 root 跑時會自動加 `--no-sandbox`。
+- **輸出**：開頁那幾秒的請求次數、快轉期間每個動作的次數，以及連線上送了哪些訊框。
+- **限制**：假後台只回最小的形狀，所以這個數字是「沒有人動」時的量；有人發言、門鈴響的情況不在裡面。共用的暫存、換名、掃描走 `build/lib/site-build.mjs`；樣板預先編譯在 `build/lib/precompile-templates.mjs`。
 
 ## 樣板怎麼預先編譯
 
 1. 在子行程裡載入 `app/ui/lib`、`app/ui/parts` 下寫了 `template` 的模組，把匯出的元件（含工廠函式產的、帶變數組出來的）收成一張樣板清單；程式裡每一個純字串寫法的 `template:` 都要在清單裡，少一份建置就停。
 2. 清單與 `list.html` 的根畫面一起用 Vue 附的編譯器編成函式，輸出 `lib/web/web-templates.js`，用 `Vue.registerRuntimeCompiler` 接上：執行期的樣板編譯只查這張表，查不到就丟「網頁版沒有預先編譯這份畫面樣板」。
 3. `pages/list/list.js` 的根元件加上 `render`，`list.html` 的 `#app` 清空。`vendor/vue.global.prod.js` 換成套件附的執行期版本。
+
+## 分頁圖示
+
+建置時在 `list.html` 的標題後面加上分頁圖示、加到手機主畫面的圖示與名稱（ASN）。圖示檔跟官網同一份，從 `site_official/public/` 複製，這裡不另存。
 
 ## 程式檔怎麼合起來（#7569）
 

@@ -23,18 +23,15 @@ pub const DIR: &str = "directory";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub pid: u32,
-    /// 這個程序現在是哪一位夥伴
     pub partner_id: PartnerId,
-    /// 寫這份檔的橋的程序編號；0＝沒有
     pub bridge_pid: u32,
-    /// 寫檔的橋的程序啟動時間（毫秒）；0＝沒有或查不到
     pub bridge_started: u64,
-    /// 這個視窗程序的啟動時間（毫秒）；0＝沒有或查不到
     pub window_started: u64,
     pub acp_sender: Option<String>,
+    pub term_sender: Option<String>,
+    pub own_only: bool,
 }
 
-/// 寫快照檔的橋自己：程序編號與啟動時間（asn-cli 讀檔時核對橋還在、還是同一個）
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bridge {
     pub pid: u32,
@@ -58,6 +55,8 @@ fn file(work_dir: &Path, pid: u32) -> PathBuf {
     dir(work_dir).join(format!("{pid}.json"))
 }
 
+pub const TERM_ENGINE: &str = "agy-term";
+
 fn body(e: &Entry) -> String {
     let mut m = serde_json::Map::new();
     m.insert("bridgePid".into(), json!(e.bridge_pid));
@@ -68,21 +67,26 @@ fn body(e: &Entry) -> String {
     if let Some(s) = &e.acp_sender {
         m.insert("acpSender".into(), json!(s));
     }
+    if let Some(s) = &e.term_sender {
+        m.insert("termSender".into(), json!(s));
+    }
+    if e.own_only {
+        m.insert("ownOnly".into(), json!(true));
+    }
     Value::Object(m).to_string()
 }
 
-/// 這一輪名單 → 要寫的快照檔內容：只收有代號、有程序編號的視窗。
-/// 同一個程序編號對到不只一個代號時（不該發生）兩邊都不寫：認不出是哪一位，寧可讓 asn-cli 當沒有代號。
-/// `bridge` 是寫檔的橋；`created` 查視窗程序的啟動時間（查不到記 0）
 pub fn entries_for(windows: &[Window], bridge: Bridge, created: &dyn Fn(u32) -> Option<u64>) -> Vec<Entry> {
     let held = |w: &Window| w.pid != 0 && w.id().is_some();
+    let own_only = super::own_windows::filtering();
     windows
         .iter()
         .filter(|w| held(w))
         .filter(|w| !windows.iter().any(|o| held(o) && o.pid == w.pid && o.id() != w.id()))
         .filter_map(|w| {
-            let acp_sender = (w.engine == "acp" && crate::bridge::name_gate::is_compliant(&w.name)).then(|| w.name.clone());
-            Some(Entry { pid: w.pid, partner_id: w.id()?.clone(), bridge_pid: bridge.pid, bridge_started: bridge.started, window_started: created(w.pid).unwrap_or(0), acp_sender })
+            let sender_of = |engine: &str| (w.engine == engine && crate::bridge::name_gate::is_compliant(&w.name)).then(|| w.name.clone());
+            let (acp_sender, term_sender) = (sender_of("acp"), sender_of(TERM_ENGINE));
+            Some(Entry { pid: w.pid, partner_id: w.id()?.clone(), bridge_pid: bridge.pid, bridge_started: bridge.started, window_started: created(w.pid).unwrap_or(0), acp_sender, term_sender, own_only })
         })
         .fold(Vec::new(), |mut out: Vec<Entry>, e| {
             if !out.iter().any(|o| o.pid == e.pid) {
@@ -175,14 +179,12 @@ pub fn read(work_dir: &Path, pid: u32) -> Option<Entry> {
         return None;
     }
     let partner_id = v.get("partnerId").and_then(Value::as_str)?.parse::<PartnerId>().ok()?;
-    // 來源欄位：缺的一律記 0（讀的一方當作確認不了）
     let n = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
-    let acp_sender = v.get("acpSender").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty() && crate::bridge::name_gate::is_compliant(s)).map(str::to_string);
-    Some(Entry { pid, partner_id, bridge_pid: u32::try_from(n("bridgePid")).unwrap_or(0), bridge_started: n("bridgeStarted"), window_started: n("windowStarted"), acp_sender })
+    let sender = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty() && crate::bridge::name_gate::is_compliant(s)).map(str::to_string);
+    let (acp_sender, term_sender) = (sender("acpSender"), sender("termSender"));
+    Some(Entry { pid, partner_id, bridge_pid: u32::try_from(n("bridgePid")).unwrap_or(0), bridge_started: n("bridgeStarted"), window_started: n("windowStarted"), acp_sender, term_sender, own_only: v.get("ownOnly") == Some(&Value::Bool(true)) })
 }
 
-/// 工作資料夾不在使用者家目錄底下嗎（兩邊任一邊是空的＝確認不了，不提醒）。
-/// 快照檔放在多人共用的位置時，別的使用者也寫得進去，所以建議放在家目錄內
 pub fn work_dir_outside_home(work_dir: &Path, home: &Path) -> bool {
     !work_dir.as_os_str().is_empty() && !home.as_os_str().is_empty() && !work_dir.starts_with(home)
 }
@@ -204,7 +206,7 @@ mod tests {
     }
 
     fn entry(pid: u32) -> Entry {
-        Entry { pid, partner_id: id(pid as u8), bridge_pid: 77, bridge_started: 1_700_000_000_000, window_started: 1_700_000_100_000, acp_sender: None }
+        Entry { pid, partner_id: id(pid as u8), bridge_pid: 77, bridge_started: 1_700_000_000_000, window_started: 1_700_000_100_000, acp_sender: None, term_sender: None, own_only: false }
     }
 
     fn window(pid: u32, partner: Option<PartnerId>) -> Window {

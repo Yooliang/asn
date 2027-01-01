@@ -37,7 +37,7 @@ export function parseDeviceRename(b: unknown): { node: string; name: string } | 
 }
 
 export async function handleDeviceRename(
-  deps: SignedDeps,
+  deps: SignedDeps & { afterRename?: () => void },
   me: { id: string },
   signHeader: string | null,
   body: unknown,
@@ -56,5 +56,6 @@ export async function handleDeviceRename(
   if (d?.error === "not_found") return { status: 404, body: { error: "not_found" } };
   if (d?.error === "rate_limited") return { status: 429, body: { error: "rate_limited" } };
   if (d?.error || d?.ok !== true) return { status: 400, body: { error: d?.error ?? "bad_request" } };
+  if (d.changed === true) deps.afterRename?.();
   return { status: 200, body: { ok: true, name: d.name, changed: d.changed === true } };
 }

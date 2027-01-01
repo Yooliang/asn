@@ -11,6 +11,7 @@ import { cssUnescapeStrict } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { decodeHtmlRefs, fontVarRefs, spacingVarRefs } from '../helpers/token-font-page-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
+import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
@@ -20,8 +21,9 @@ const GUARD_STRONG_IMPORT = "import { cssUnescapeStrict } from '../helpers/js-im
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const PAGE_IMPORT = "import { decodeHtmlRefs, fontVarRefs, spacingVarRefs } from '../helpers/token-font-page-2105.mjs'"
 const CONST_FOLD_IMPORT = "import { decodePct } from '../helpers/const-fold-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, GUARD_STRONG_IMPORT, SPACING_IMPORT, PAGE_IMPORT, CONST_FOLD_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'sharedCssUnescape', 'cssUnescape', 'cssUnescapeStrict', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'entityDecode', 'spacingVarRefs', 'varRefsOf', 'decodePct', 'percentDecode', 'makeImportViolations'])
+const PAGES_IMPORT = "import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, GUARD_STRONG_IMPORT, SPACING_IMPORT, PAGE_IMPORT, CONST_FOLD_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'sharedCssUnescape', 'cssUnescape', 'cssUnescapeStrict', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'entityDecode', 'spacingVarRefs', 'varRefsOf', 'decodePct', 'percentDecode', 'makeImportViolations', 'pagesOf', 'pathsOf'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const referencesModern = html => {
   const seen = new Set([html]), queue = [[html, 0]]
@@ -33,7 +35,7 @@ const referencesModern = html => {
   return false
 }
 const pageDefs = (scanDefs, html) => [...scanDefs(html.replace(/\r\n|\r/g, '\n')), ...scanDefs(decodeHtmlRefs(html).replace(/\r\n|\r/g, '\n')), ...[...html.matchAll(/(?=(?<![-\w])style[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))/gi)].flatMap(m => scanDefs(`.x{${decodeHtmlRefs(m[1] ?? m[2] ?? m[3]).replace(/\r\n|\r/g, '\n')}}`))]
-const fontValueOk = makeFontValueOk([/^inherit$/i, /^(?:14px|15px|12\.5px|0)$/, /^600 10px\/16px var\(--font-ui\)$/])
+const fontValueOk = makeFontValueOk([/^inherit$/i, /^0$/, /^600 10px\/16px var\(--font-ui\)$/])
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、間距變數恰定義在頂層 :root 一組、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
@@ -81,25 +83,25 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
 })
 
-test('#2105 modern 字級：宣告數恰釘（字級 8 條、間距 30 條）、字級值恰為實測八值、寫死 px 恰七處、等值寫死恰三處、token 用處恰 0、間距寫死恰二十六處，新增寫死／間接引用都要更新守門', () => {
+test('#2105 modern 字級：宣告數恰釘（字級 9 條、間距 30 條）、字級值恰為實測九值、寫死 px 恰兩處、等值寫死恰一處、token 用處恰 6、間距寫死恰八處，新增寫死／間接引用都要更新守門', () => {
   const css = read('ui/themes/modern/modern.css')
   const found = scanFont(css)
-  assert.equal(found.decls.length, 38, `modern.css 字級／間距宣告應恰 38 條，掃到 ${found.decls.length} 條`)
-  assert.equal(found.font.length, 8, `modern.css 應恰有 8 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
+  assert.equal(found.decls.length, 39, `modern.css 字級／間距宣告應恰 39 條，掃到 ${found.decls.length} 條`)
+  assert.equal(found.font.length, 9, `modern.css 應恰有 9 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
   assert.equal(found.spacing.length, 30, `modern.css 應恰有 30 條間距宣告，掃到 ${found.spacing.length} 條`)
-  assert.deepEqual(found.font.map(d => d.value), ['14px', '15px', '12.5px', '600 10px/16px var(--font-ui)', '14px', '15px', 'inherit', '0'], 'modern 字級值恰釘實測八值，改值或新增都要更新守門')
-  assert.deepEqual(found.px.map(d => d.px), ['14px', '15px', '12.5px', '10px', '16px', '14px', '15px'], '字級寫死 px 恰七處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
-  assert.deepEqual(found.exact.map(d => d.px), ['14px', '16px', '14px'], '等於字級 token 值的寫死恰三處')
-  assert.equal(found.tokenUses, 0, `字級 token 用處恰 0，掃到 ${found.tokenUses} 處`)
-  assert.deepEqual(found.spacingPx.map(d => d.px), ['42px', '15px', '14px', '10px', '10px', '14px', '7px', '10px', '32px', '18px', '6px', '5px', '5px', '5px', '6px', '10px', '5px', '9px', '6px', '9px', '600px', '32px', '600px', '32px', '2px', '5px'], '間距寫死 px 恰二十六處')
-  assert.deepEqual(fontVarRefs(css), ['--font-ui'], 'modern 字級宣告目前只引用 --font-ui（font 簡寫的字體），新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
+  assert.deepEqual(found.font.map(d => d.value), ['var(--fs-3)', 'var(--fs-2)', 'var(--fs-2)', '600 10px/16px var(--font-ui)', 'var(--fs-3)', 'var(--fs-3)', 'var(--fs-2)', 'inherit', '0'], 'modern 字級值恰釘實測九值，改值或新增都要更新守門')
+  assert.deepEqual(found.px.map(d => d.px), ['10px', '16px'], '字級寫死 px 恰兩處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
+  assert.deepEqual(found.exact.map(d => d.px), ['16px'], '等於字級 token 值的寫死恰一處')
+  assert.equal(found.tokenUses, 6, `字級 token 用處恰 6，掃到 ${found.tokenUses} 處`)
+  assert.deepEqual(found.spacingPx.map(d => d.px), ['42px', '15px', '32px', '600px', '32px', '600px', '32px', '2px'], '間距寫死 px 恰八處')
+  assert.deepEqual(fontVarRefs(css), ['--fs-3', '--fs-2', '--fs-2', '--font-ui', '--fs-3', '--fs-3', '--fs-2'], 'modern 字級宣告目前只引用 --font-ui（font 簡寫的字體），新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
   assert.deepEqual(fontVarRefs('.a{font-size:var(--brand-size)}'), ['--brand-size'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs-5)}'), ['--fs-5'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--sp-5,99px)}'), ['--sp-5'])
   assert.deepEqual(fontVarRefs('.a{--x:var(--sp-5);font-size:var(--x)}'), ['--x'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs\\-3)}'), ['--fs-3'])
   assert.deepEqual(fontVarRefs('.a{font-size:xvar(--brand-size)}'), [])
-  assert.deepEqual(spacingVarRefs(css), ['--sp-2', '--sp-3', '--sp-2', '--sp-3', '--sp-1', '--sp-1', '--sp-1', '--sp-1', '--sp-2', '--sp-2', '--sp-1', '--sp-2', '--sp-3', '--sp-3'], 'modern 間距宣告引用恰釘實測十四個 --sp-1～--sp-3，跨檔定義的間接引用不准混入')
+  assert.deepEqual(spacingVarRefs(css), ['--sp-2', '--sp-3', '--sp-4', '--sp-2', '--sp-2', '--sp-4', '--sp-2', '--sp-2', '--sp-4', '--sp-2', '--sp-1', '--sp-1', '--sp-1', '--sp-2', '--sp-2', '--sp-3', '--sp-1', '--sp-2', '--sp-2', '--sp-1', '--sp-2', '--sp-2', '--sp-1', '--sp-2', '--sp-3', '--sp-3', '--sp-1'], 'modern 間距宣告引用恰釘實測二十七個 --sp-1～--sp-3，跨檔定義的間接引用不准混入')
   assert.deepEqual(spacingVarRefs('.a{margin:var(--brand,42px);padding:var(--sp-6,9px)}'), ['--brand', '--sp-6'])
   const bannedDecl = /@import\b|(?:^|[;{])[ \t\n\r\f]*(?:zoom|all|size-adjust|font-size-adjust)[ \t\n\r\f]*:/i
   assert.doesNotMatch(maskCommentsAndStrings(css), bannedDecl, 'modern.css 不准 @import 外部樣式、zoom／all 重置／size-adjust／font-size-adjust 縮放文字，這些不在字級掃描白名單內')
@@ -111,11 +113,11 @@ test('#2105 modern 字級：宣告數恰釘（字級 8 條、間距 30 條）、
   assert.doesNotMatch(maskCommentsAndStrings(css), /(?:^|[;{])[ \t\n\r\f]*text-indent[ \t\n\r\f]*:/i, 'modern.css 目前無 text-indent，新增要在同一張 PR 更新守門')
   assert.deepEqual([...maskCommentsAndStrings(css).matchAll(/transform[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['none'], 'transform 恰釘實測 none，scale 放大文字要在同一張 PR 更新守門')
   assert.doesNotMatch(maskCommentsAndStrings(css), /(?:^|[;{])[ \t\n\r\f]*(?:scale|word-spacing)[ \t\n\r\f]*:/i, 'modern.css 目前無 scale／word-spacing，新增要在同一張 PR 更新守門')
-  assert.deepEqual(found.font.filter(d => !fontValueOk(d)), [], 'modern 字級宣告形狀只准實測 12.5px／14px／15px、600 10px/16px var(--font-ui)、var(--fs-1)～var(--fs-4)（備援只准 px 或同白名單 var）、inherit 或 0，calc 放大與 rem／%／pt 等尺度外單位都算寫死')
-  for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '16px', '10px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,999px)', 'var(--fs-3,var(--fs-2,999px))', 'initial', 'unset', 'revert-layer', '600 99px/16px var(--font-ui)', '600 10px/99px var(--font-ui)', '600 10px/16px var(--brand-font)', 'var(--font-ui)']) {
+  assert.deepEqual(found.font.filter(d => !fontValueOk(d)), [], 'modern 字級宣告形狀只准 600 10px/16px var(--font-ui)、var(--fs-1)～var(--fs-4)（備援只准 px 或同白名單 var）、inherit 或 0，calc 放大與 rem／%／pt 等尺度外單位都算寫死')
+  for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '16px', '10px', '12.5px', '14px', '15px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,999px)', 'var(--fs-3,var(--fs-2,999px))', 'initial', 'unset', 'revert-layer', '600 99px/16px var(--font-ui)', '600 10px/99px var(--font-ui)', '600 10px/16px var(--brand-font)', 'var(--font-ui)']) {
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')
   }
-  for (const good of ['14px', '15px', '12.5px', '600 10px/16px var(--font-ui)', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit', '0']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
+  for (const good of ['600 10px/16px var(--font-ui)', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit', '0']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
 })
 
 test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小數正規化，只有真 var(--fs-1)～var(--fs-4)／var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，font 簡寫與間距宣告含 grid-gap／scroll 間距、廠商前綴間距別名與 text-size-adjust 的 px 一併擋，自訂變數間接寫死追定義、假 var 不豁免', () => {
@@ -191,9 +193,9 @@ test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小�
 test('#2105 載入 modern 的頁面都有以啟用中的 link 載入定義 token 的 kit.css', () => {
   const pagesDir = path.join(root, 'ui/pages'), pages = fs.readdirSync(pagesDir, { recursive: true }).filter(f => String(f).endsWith('.html')).map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/modern/modern.css')).sort()
-  assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'liff/liff.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 modern.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, pagesOf('themes/modern/modern.css'), '載入 modern.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.html$/i.test(f) && referencesModern(read(`ui/${f}`))).sort()
-  assert.deepEqual(referencing, ['pages/askpass/askpass.html', 'pages/chat/chat.html', 'pages/liff/liff.html', 'pages/list/list.html', 'pages/login/login.html', 'pages/onboard/onboard.html', 'pages/panel/panel.html', 'pages/setup-progress/setup-progress.html', 'pages/toast/toast.html'], '引用 modern.css 的 HTML（含 @import／preload／pages 外）恰為載入八頁，新增引用要確認 kit.css 並更新守門')
+  assert.deepEqual(referencing, pathsOf('themes/modern/modern.css'), '引用 modern.css 的 HTML（含 @import／preload／pages 外）恰為載入八頁，新增引用要確認 kit.css 並更新守門')
   for (const ref of ['<link rel="stylesheet" href="themes/modern/modern&#46;css">', '<link rel="stylesheet" href="themes/modern/modern&#x2e;css">', '<link rel="stylesheet" href="themes/modern/modern&period;css">', '<!-- x --!><link rel="stylesheet" href="themes/modern/modern.css">', '<!--><link rel="stylesheet" href="themes/modern/modern.css">', '<!---><link rel="stylesheet" href="themes/modern/modern.css">', '<title><!--</title><link rel="stylesheet" href="modern.css"><!-- -->', '<link href="mod&#9;ern.css">', '<link href="themes/modern/modern%2ecss">', '<link href="themes/modern/modern&percnt;2ecss">', '<style>@import "modern\\2e\tcss";</style>', '<style>.a{background:url(modern\\2e\ncss)}</style>', '<style>@import "modern\\25 2ecss";</style>', '<style>@import "modern\\\n.css";</style>', '<style>@import "modern\\\r.css";</style>', '<style>@import "modern\\\r\n.css";</style>', '<style>@import "modern\\\f.css";</style>', "<style>@import 'modern\\\n.css';</style>", '<style>.a{background:url("modern\\\n.css")}</style>', '<style>@import "mod\\\nern.css";</style>', '<style>@import "modern.c\\\nss";</style>', '<style>@import "modern\\&#10;.css";</style>', '<style>@import "modern&bsol;\n.css";</style>', '<style>@import "modern\\2e\\\ncss";</style>', '<style>@import "modern\\2e\\\rcss";</style>', '<style>@import "modern\\2e\\\r\ncss";</style>', '<style>@import "modern\\2e\\\fcss";</style>', '<style>@import "m\\6f\\\ndern.css";</style>', '<style>@import "mo\\64\\\nern.css";</style>', '<style>@import "modern\\25\\\n2ecss";</style>', '<style>@import "modern.\\9\\\ncss";</style>', '<style>@import "modern.\\d\\\ncss";</style>', "<style>.a{background:url('modern\\2e\\&NewLine;css')}</style>", '<style>@import "modern\\2e&bsol;&#10;css";</style>', '<style>@import "modern\\2e&bsol;&#12;css";</style>', '<style>@import "modern\\00002e\\\ncss";</style>', '<style>@import "modern\\2E\\\ncss";</style>', '<style>@import "modern\\2e \\\ncss";</style>', '<style>@import "modern\\2e\\\n\\\ncss";</style>', '<style>@import "modern\\2e%5c%0acss";</style>', '<style>@import "modern\\2e%63ss";</style>', '<link href="themes/modern/modern%2\tecss">', '<link href="themes/modern/modern%2\necss">', '<style>@import "modern\\25 5c2e css";</style>', '<style>@import "modern\\25 5c%0a.css";</style>', '<link href="modern%5\tc2e css">', '<link href="modern%5\rc2e css">', '<link href="modern%5\nc2e css">', '<link href="modern%5c%092e%20css">', '<link href="modern%26%2346%3bcss">', '<style>@import "modern\\26 #46;css";</style>', '<link href="modern%25252ecss">', '<link href="modern&amp;#46;css">', '<style>@import "modern\\25 26#46;css";</style>', '<link href="modern%5c25%202ecss">', '<link href="modern%2525252ecss">', '<link href="modern&amp;amp;#46;css">']) assert.equal(referencesModern(ref), true, '實體編碼／註釋提早結束後的 modern 引用要被抓進清單：' + ref)
   for (const notRef of ['<style>@import "modern\\2ecss";</style>', '<style>@import "modern.\\9css";</style>', '<style>@import "modern\\\\2e css";</style>', '<style>@import "modern\\\\2e css";</style>\t&amp;', '<style>@import "modern\\5c2e css";</style>']) assert.equal(referencesModern(notRef), false, 'hex 跳脫把後面字母併進去或反斜線本身被跳脫時瀏覽器不載入 modern.css，不誤殺：' + notRef)
   assert.equal(referencesModern('<!-- <link rel="stylesheet" href="themes/modern/modern&#46;css"> -->'), true, '註釋不剝、保守算引用，上下文盲剝除會漏掉 title／屬性／raw text 裡假註釋後的真 link')
@@ -256,7 +258,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.deepEqual(SP_TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { FS_TOKENS['--fs-3'] = '9px' }, TypeError, '改 FS_TOKENS 的值要丟錯')
   assert.equal(FS_TOKENS['--fs-3'], '16px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + GUARD_STRONG_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT + '\n' + CONST_FOLD_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + GUARD_STRONG_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT + '\n' + CONST_FOLD_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'modern 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   for (const own of ['referencesModern', 'pageDefs', 'fontValueOk', 'importViolations']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過'); assert.notDeepEqual(importViolations(exactImports + '\nconst decodeHtmlRefs = evil'), [], '本地遮蔽 decodeHtmlRefs 要被抓到'); assert.notDeepEqual(importViolations(exactImports + '\nconst entityDecode = evil'), [], '本地遮蔽 entityDecode 要被抓到'); assert.notDeepEqual(importViolations(exactImports + '\nconst decodePct = evil'), [], '本地遮蔽 decodePct 要被抓到'); assert.notDeepEqual(importViolations(exactImports + '\nconst percentDecode = evil'), [], '本地 percentDecode 副本要被抓到')

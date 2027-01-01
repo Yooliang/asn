@@ -25,7 +25,7 @@ async function send(t, note) {
   fs.mkdirSync(path.join(home, '.asn'))
   if (note) fs.writeFileSync(path.join(home, '.asn', 'cli.json'), JSON.stringify({ path: note(cli) }))
   let tool
-  extension({ on: () => {}, registerTool: x => (tool = x), getSessionName: () => undefined })
+  extension({ on: () => {}, registerTool: x => { if (x.label === 'ASN 寄信') tool = x }, getSessionName: () => undefined })
   return JSON.stringify(await tool.execute('c1', { to: 'PC1', body: 'hi', expects_reply: false }, undefined, undefined, {}).catch(e => String(e)))
 }
 

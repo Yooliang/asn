@@ -25,11 +25,16 @@ mod run;
 
 pub use redact::{mask_reason, mask_text};
 pub use crate::model_id::{valid_model_id, MODEL_ID_PATTERN};
-pub use parse::{parse_agy, parse_codex, parse_pi, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
-pub use run::{run, run_blocking, RunFail, Spawn};
+pub use parse::{grok_help_has, parse_agy, parse_codex, parse_pi, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
+pub(crate) use parse::{push_unique, strip_bom};
+pub use run::{run, run_blocking, run_with_input, RunFail, Spawn};
 
+use crate::vendor_adapter::{ModelList, VendorAdapter};
+use crate::vendor_agy::Agy;
+use crate::vendor_codex::Codex;
+use crate::vendor_grok::Grok;
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -110,21 +115,17 @@ pub fn code_of(e: &RunFail) -> Code {
 pub struct VendorModels {
     pub vendor: String,
     pub status: Status,
-    /// 固定代碼；pending 沒有
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<Code>,
-    /// 重查失敗、沿用上次成功的清單（status 維持 ok，code 是這次失敗的原因）
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
-    /// stale 時：這份清單距上次成功讀到幾秒
     #[serde(skip_serializing_if = "Option::is_none")]
     pub age_s: Option<u64>,
-    /// 「清單不保證完整」（#2353 第④階段）：這家 CLI 列出來的清單可能少了它預設在用的型號（Codex 的清單只列「可選」的，
-    /// 預設用的不一定在裡面）。畫面看到它就在下拉下方加一句資訊級說明；沒有這個標記就不顯示。false 時不輸出
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub partial: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub efforts: BTreeMap<String, Vec<String>>,
     pub models: Vec<ModelEntry>,
-    /// 給 log 看的原因（Ok 時為空）。**絕不序列化**：原文可能帶路徑、帳號、環境值
     #[serde(skip)]
     pub reason: String,
 }
@@ -139,6 +140,7 @@ impl std::fmt::Debug for VendorModels {
             .field("stale", &self.stale)
             .field("age_s", &self.age_s)
             .field("partial", &self.partial)
+            .field("efforts", &self.efforts)
             .field("models", &self.models)
             .field("reason", &format_args!("<已遮蔽 {} 字>", self.reason.chars().count()))
             .finish()
@@ -164,7 +166,7 @@ pub fn failure_log_line(v: &VendorModels) -> Option<String> {
 
 impl VendorModels {
     fn new(v: Vendor, status: Status, code: Option<Code>, models: Vec<ModelEntry>, reason: impl Into<String>) -> Self {
-        VendorModels { vendor: v.id().into(), status, code, stale: false, age_s: None, partial: false, models, reason: reason.into() }
+        VendorModels { vendor: v.id().into(), status, code, stale: false, age_s: None, partial: false, efforts: BTreeMap::new(), models, reason: reason.into() }
     }
     pub fn unavailable(v: Vendor, code: Code, reason: impl Into<String>) -> Self {
         Self::new(v, Status::Unavailable, Some(code), vec![], reason)
@@ -185,6 +187,7 @@ impl VendorModels {
             Vendor::Claude => return claude_unsupported(),
             Vendor::Pi => parse_pi(text),
             Vendor::Gemini => parse_agy(text),
+            Vendor::Muse => crate::muse_models::parse_muse(text),
             Vendor::Codex => match parse_codex(text) {
                 Ok(l) => l,
                 Err(e) => return Self::error(v, Code::ParseFailed, e),
@@ -198,8 +201,10 @@ impl VendorModels {
         };
         if !list.is_empty() {
             let mut r = Self::from_list(v, list);
-            // Codex：`codex debug models` 只列「可選」的，它預設在用的型號可能不在裡面 → 標「清單不保證完整」
             r.partial = v == Vendor::Codex;
+            if v == Vendor::Codex {
+                r.efforts = parse::codex_efforts(text, &r.models);
+            }
             return r;
         }
         if v == Vendor::Codex {
@@ -224,21 +229,27 @@ impl VendorModels {
 pub enum Vendor {
     Claude,
     Codex,
-    /// agy（目錄上的廠牌 id 是 gemini）
     Gemini,
     Grok,
+    Muse,
     Pi,
 }
 
 impl Vendor {
-    /// pi 排最後（回報上限的保底額度、wire 向量都是這個順序）
-    pub const ALL: [Vendor; 5] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Pi];
+    pub const ALL: [Vendor; 6] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Muse, Vendor::Pi];
+    fn offered(muse_code: bool) -> Vec<Vendor> {
+        Self::ALL.into_iter().filter(|v| muse_code || *v != Vendor::Muse).collect()
+    }
+    pub fn here() -> Vec<Vendor> {
+        Self::offered(crate::launch::profiles::muse_code_wanted())
+    }
     pub fn id(self) -> &'static str {
         match self {
             Vendor::Claude => "claude",
             Vendor::Codex => "codex",
             Vendor::Gemini => "gemini",
             Vendor::Grok => "grok",
+            Vendor::Muse => "muse",
             Vendor::Pi => "pi",
         }
     }
@@ -248,6 +259,7 @@ impl Vendor {
             Vendor::Codex => "codex",
             Vendor::Gemini => "agy",
             Vendor::Grok => "grok",
+            Vendor::Muse => "muse",
             Vendor::Pi => "pi",
         }
     }
@@ -391,16 +403,10 @@ fn global() -> &'static ProbeCache {
     C.get_or_init(ProbeCache::default)
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// 探測
-// ---------------------------------------------------------------------------------------------------------------------
-
-/// 目前這個程序的環境。用 `vars_os`：有非 UTF-8 的變數時不會 panic
-fn os_vars() -> Vec<(OsString, OsString)> {
-    std::env::vars_os().collect()
+pub(super) fn os_vars() -> Vec<(OsString, OsString)> {
+    crate::appimage::vars_os()
 }
 
-/// 名字與值都是合法 UTF-8 的才留；轉不了的那一個變數略過（不整份丟掉）
 pub fn utf8_vars(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
     vars.iter().filter_map(|(k, v)| Some((k.to_str()?.to_string(), v.to_str()?.to_string()))).collect()
 }
@@ -430,7 +436,7 @@ fn pi_env() -> Vec<(String, String)> {
     pi_env_from(&os_vars())
 }
 
-fn spawn_for(v: Vendor, args: &[&str], env: Vec<(String, String)>, merge_stderr: bool) -> Option<Spawn> {
+pub(super) fn spawn_for(v: Vendor, args: &[&str], env: Vec<(String, String)>, merge_stderr: bool) -> Option<Spawn> {
     let program = super::resolve_binary(v.binary())?;
     Some(Spawn { program, args: args.iter().map(|s| s.to_string()).collect(), cwd: None, env, merge_stderr })
 }
@@ -467,20 +473,19 @@ where
     if !parse::grok_help_has_models(&help) {
         return VendorModels::unavailable(v, Code::Unsupported, "grok --help 的指令清單裡沒有 models（版本太舊），沒有執行 grok models");
     }
-    match runner(&["models"], PROBE_TIMEOUT).await {
+    match runner(Grok.model_list().args, PROBE_TIMEOUT).await {
         Ok(text) => VendorModels::from_text(v, &text),
         Err(e) => VendorModels::error(v, code_of(&e), e.reason("grok models")),
     }
 }
 
-/// 真的跑 Grok：找不到執行檔＝沒安裝；環境用 `grok_env_from`；stderr 也接進來（要讀得到 clap 的錯誤字句）
 async fn probe_grok_real() -> VendorModels {
     let env = grok_env_from(&os_vars());
-    if spawn_for(Vendor::Grok, &["--help"], env.clone(), true).is_none() {
+    if spawn_for(Vendor::Grok, &["--help"], env.clone(), Grok.model_list().with_stderr).is_none() {
         return VendorModels::unavailable(Vendor::Grok, Code::NotInstalled, format!("這台電腦找不到 {}", Vendor::Grok.binary()));
     }
     probe_grok(move |args, timeout| {
-        let spec = spawn_for(Vendor::Grok, args, env.clone(), true);
+        let spec = spawn_for(Vendor::Grok, args, env.clone(), Grok.model_list().with_stderr);
         async move {
             match spec {
                 Some(s) => run(s, timeout).await,
@@ -491,17 +496,16 @@ async fn probe_grok_real() -> VendorModels {
     .await
 }
 
-/// 不看快取直接探測一家
 pub async fn probe_uncached(v: Vendor) -> VendorModels {
-    let (args, env, merge): (&[&str], _, _) = match v {
+    let (ask, env) = match v {
         Vendor::Claude => return claude_unsupported(),
-        Vendor::Pi => (&["--list-models"], pi_env(), true),
-        Vendor::Gemini => (&["models"], agy_env_from(&os_vars()), false),
-        // Grok 先問 --help 確認有 models 子指令才跑 grok models（兩步與逾時都在 probe_grok_real）
+        Vendor::Pi => (ModelList { args: &["--list-models"], with_stderr: true }, pi_env()),
+        Vendor::Gemini => (Agy.model_list(), agy_env_from(&os_vars())),
+        Vendor::Muse => (ModelList { args: &["exec", "--list-models"], with_stderr: false }, agy_env_from(&os_vars())),
         Vendor::Grok => return probe_grok_real().await,
-        Vendor::Codex => (&["debug", "models"], codex_env_from(&os_vars()), false),
+        Vendor::Codex => (Codex.model_list(), codex_env_from(&os_vars())),
     };
-    let Some(spec) = spawn_for(v, args, env, merge) else {
+    let Some(spec) = spawn_for(v, ask.args, env, ask.with_stderr) else {
         return VendorModels::unavailable(v, Code::NotInstalled, format!("這台電腦找不到 {}", v.binary()));
     };
     let text = match run(spec, PROBE_TIMEOUT).await {
@@ -560,27 +564,27 @@ pub fn snapshot(v: Vendor) -> VendorModels {
     value
 }
 
-/// 各家一起的快取摘要（不等）
 pub fn snapshot_all() -> Vec<VendorModels> {
-    Vendor::ALL.iter().map(|v| snapshot(*v)).collect()
+    Vendor::here().into_iter().map(snapshot).collect()
 }
 
-/// 序列化成 JSON 後的位元組數（回報上限照這個算，不是只算代號加顯示名）
 fn json_len<T: Serialize>(t: &T) -> usize {
     serde_json::to_vec(t).map(|b| b.len()).unwrap_or(usize::MAX / 8)
 }
 
-/// 回報前的精簡（R9）：每家最多 `REPORT_MAX_MODELS` 筆、全部合計序列化後的 JSON 最多 `REPORT_MAX_BYTES` 位元組。
-/// 超過就從後面截掉並在 reason 說明；一筆都放不下的那家改成 Error。每家有保底額度（`REPORT_FLOOR_BYTES`），
-/// 排在前面的不會把後面的吃光。這跟讀取上限（`STDOUT_CAP`）是兩件事
 pub fn limit_for_report(list: Vec<VendorModels>) -> Vec<VendorModels> {
-    limit_with(list, REPORT_MAX_MODELS, REPORT_MAX_BYTES, REPORT_FLOOR_BYTES)
+    let list = list.into_iter().map(|v| keep_efforts(v, REPORT_MAX_MODELS)).collect();
+    limit_with(list, REPORT_MAX_MODELS, REPORT_MAX_BYTES, REPORT_FLOOR_BYTES).into_iter().map(|v| keep_efforts(v, REPORT_MAX_MODELS)).collect()
 }
 
-/// 一筆都放不下時狀態會改成 error 並補上 code，先留這麼多位元組的餘裕（reason 不上雲，不算）
+fn keep_efforts(mut v: VendorModels, first: usize) -> VendorModels {
+    let ids: Vec<&str> = v.models.iter().take(first).map(|m| m.id.as_str()).collect();
+    v.efforts.retain(|id, _| ids.contains(&id.as_str()));
+    v
+}
+
 const FIELD_SLACK: usize = 40;
 
-/// 這家回報時最多幾筆：pi 放寬到 `PI_REPORT_MAX_MODELS`（與 `pi_models` 並行一版，不能退化），其餘用 `max_models`
 fn cap_for(vendor: &str, max_models: usize) -> usize {
     if vendor == Vendor::Pi.id() {
         max_models.max(PI_REPORT_MAX_MODELS)
@@ -668,6 +672,15 @@ pub(crate) fn seed_samples_for_test(agy_text: &str) {
     c.put(Vendor::Pi,VendorModels::unavailable(Vendor::Pi, Code::NotInstalled, "沒裝"), now);
 }
 
+#[cfg(test)]
+mod codex_efforts_tests;
+#[cfg(test)]
+pub(super) fn remember(vendor: Vendor, seen: VendorModels) {
+    global().put(vendor, seen, Instant::now());
+}
+
+#[cfg(test)]
+mod muse_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

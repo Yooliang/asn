@@ -3,6 +3,7 @@
 import { BOX_TEXT } from '../notice/ask-box.mjs'
 import { routeMail } from '../partner/routing.mjs'
 import { plain } from './text.mjs'
+import { t } from '../i18n/t.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 
 const failed = reason => `：沒有成功：${reason}`
@@ -17,7 +18,7 @@ export const CHAT_NOTE_TEXT = {
   ask_allowed_always: BOX_TEXT.allowedAlways,
   ask_denied: BOX_TEXT.denied,
   op_failed: '：沒有成功',
-  fail_consent: failed('這台電腦沒有開啟「允許我的其他設備替這台開新夥伴」'),
+  fail_consent: failed('這台電腦沒有開啟「允許我的其他設備替你的電腦開新夥伴」'),
   fail_protected: failed('ASN 通知與 ASN 自己的視窗不能操作'),
   fail_unsupported: failed('這類夥伴不支援這個操作'),
   fail_no_window: failed('找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。'),
@@ -33,19 +34,22 @@ export const CHAT_NOTE_TEXT = {
   fail_busy: again('這個視窗正在處理上一個操作，請稍後再試'),
   fail_window_changed: again('這個視窗在等待期間換了，請重新操作'),
   fail_same_name: failed('新名字和目前的一樣'),
-  fail_same_name_now: failed('新名字和現在的一樣'),
-  fail_name_taken: failed('這台電腦已經有同名的視窗，換個名字'),
+  get fail_same_name_now() { return failed(t('codex.same_name')) },
+  get fail_name_taken() { return failed(t('codex.name_taken')) },
   fail_name_rule: failed('新名字不合規則'),
   fail_bad_model: failed('模型名稱不合法'),
   fail_no_record: failed('找不到原本的對話紀錄，只能開新的夥伴'),
   fail_no_session: failed('這位夥伴沒有可接回的對話，只能開新的夥伴'),
   fail_session_owned: failed('這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴'),
-  fail_online: failed('這位夥伴已經在線上'),
-  fail_folder_gone: failed('原本的工作資料夾已經不存在了'),
+  get fail_online() { return failed(t('codex.online')) },
+  get fail_folder_gone() { return failed(t('codex.folder_gone')) },
   fail_folder_blocked: failed('原本的工作資料夾不在這台電腦允許的清單內，不能從遠端喚醒'),
   fail_no_pi: failed('這台電腦的啟動設定裡沒有 pi，無法喚醒'),
   fail_unseen: again('暫時讀不到這段對話有沒有開著，沒有開新夥伴（持續如此請到那台電腦檢查）'),
-  fail_pi_never_talked: failed('這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴'),
+  get fail_pi_never_talked() { return failed(t('pi.never_talked')) },
+  get fail_model_not_found() { return t('chat.note_model_not_found') },
+  get fail_model_no_key() { return t('chat.note_model_no_key') },
+  get fail_model_ambiguous() { return t('chat.note_model_ambiguous') },
 }
 
 const isEventCode = code => code === 'op_failed' || code.startsWith('handover_') || code.startsWith('fail_')

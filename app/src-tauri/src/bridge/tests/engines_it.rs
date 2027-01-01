@@ -1,15 +1,17 @@
 use super::*;
+mod acp_options_1918_it; mod asked_back_9229_it; mod muse_code_3410_it;
+mod keyless_2479_it;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, PidBook};
-use crate::bridge::engines::acp_admin::by_shown::ByShown;
+use crate::bridge::engines::acp_admin::by_shown::ByShown; mod codex_new_talk_7743_it; mod codex_swap_mail_1917_it; mod codex_slash_1917_it; mod codex_login_1917_it;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod agy_steps_it; mod rename_3951_it;
-mod reply_id_it; mod half_done_it; mod long_reply_it; mod acp_plan_it; mod acp_later_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it;
+mod codex_rename_8733_it; mod agy_steps_it; mod attach_ready_7795_it; mod attach_rename_8733_it; mod rename_3951_it; mod acp_down_it; mod down_listed_3026_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it; mod codex_own_provider_9174_it;
+mod reply_id_it; mod half_done_it; mod long_reply_it; mod ledger; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it; mod bg_lost_7988_it; mod doing_9256_it; mod codex_lock_7822_it; mod codex_shared_7822_it; mod acp_spent_7808_it; mod shared_login_9185_it; mod codex_relogin_9199_it; mod clock_back_8809_it; mod codex_clock_back_8809_it; mod worker_slash_1918_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
-
+mod effort_6998_it;
 fn fake(name: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name).display().to_string()
 }
@@ -24,7 +26,7 @@ pub(super) fn worker(name: &str, protocol: &str, extra: Value) -> Value {
     let script = if protocol == "agy-stream" { fake("fake-agy.mjs") } else { fake("fake-acp-worker.mjs") };
     let mut w = json!({
         "name": name, "worker_id": format!("wid-{name}"), "engine": "acp", "roster_engine": "gemini", "protocol": protocol, "command": "node", "args": [script], "label": "工作者",
-        "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LOAD", "FAKE_ACP_AUTH", "FAKE_AGY_STATE", "FAKE_AGY_STUBBORN", "FAKE_AGY_WRITE_MS", "FAKE_AGY_FAIL_EXIT_MS", "FAKE_AGY_ECHO_PID", "FAKE_AGY_WRITE_GATE", "FAKE_AGY_TREE", "FAKE_X", "FAKE_ACP_MODELS", "FAKE_AGY_MODELS", "FAKE_ACP_USAGE"],
+        "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LOAD", "FAKE_ACP_AUTH", "FAKE_AGY_STATE", "FAKE_AGY_STUBBORN", "FAKE_AGY_WRITE_MS", "FAKE_AGY_FAIL_EXIT_MS", "FAKE_AGY_ECHO_PID", "FAKE_AGY_WRITE_GATE", "FAKE_AGY_TREE", "FAKE_X", "FAKE_ACP_MODELS", "FAKE_AGY_MODELS", "FAKE_ACP_USAGE", "FAKE_ACP_TURN_USAGE", "FAKE_ACP_EFFORTS", "FAKE_ACP_EFFORT_ID", "FAKE_ACP_EFFORT_STUCK"],
     });
     for (k, v) in extra.as_object().unwrap() {
         w[k] = v.clone();
@@ -333,7 +335,7 @@ async fn acp_啟動時要求登入_名單標_login_required_寄信得到說明_�
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
     h.wait("失敗說明", |h| h.bodies().iter().any(|b| b.contains("需要登入"))).await;
     let b = h.bodies().into_iter().find(|b| b.contains("需要登入")).unwrap();
-    assert!(b.starts_with("[收發室] 轉交給 Gemini 失敗：") && b.contains("請登入 node"), "{b}");
+    assert!(b.starts_with("[收發室] 轉交給 Gemini 失敗：") && b.contains("請在那台電腦登入 node，好了再寄一次。") && !b.contains("錯誤"), "{b}");
     assert!(h.fr.acked().contains(&uid(1)), "信沒有被吞：已通知寄件人並 ack");
 }
 
@@ -402,12 +404,8 @@ async fn acp_指令不存在_名單上不出現_寄信得到明確說明() {
     }
     assert!(h.core.roster.is_empty(), "起不來的工作者不列入名單：{}", h.log_text());
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
-    assert!(h.bodies().iter().any(|b| b.contains("找不到名叫「Gemini」的 session")), "{:?}", h.bodies());
+    assert!(h.bodies().iter().any(|b| b.contains("Gemini 工作者目前沒有在跑：起不來：這台電腦找不到 irori-no-such-command-xyz")), "{:?}", h.bodies());
 }
-
-// ================================================================================================
-// agy 原生 stream-json
-// ================================================================================================
 
 #[tokio::test]
 async fn agy_收信回覆_同一段對話_重啟後_resume() {
@@ -460,14 +458,14 @@ async fn agy_舊對話壞了改開新對話_名下的往來記錄當前情帶進
     let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[("FAKE_AGY_STATE", &st)], "acp", &[]).await;
     let hist = h.work.path().join("handoff");
     std::fs::create_dir_all(&hist).unwrap();
-    std::fs::write(hist.join("Gemini.md"), "▌ 2026-10-28 09:00 收到｜擁有者 → Gemini｜id=a1\n預算表放在 D 槽的財務資料夾\n\n").unwrap();
-    h.put_pull(to_agent(1, "Gemini", "@@POISON")).await;
+    std::fs::write(hist.join("Gemini.md"), "▌ 2026-10-28 09:00 收到｜擁有者 → Gemini｜id=a1\n舊版同名檔的信\n\n").unwrap();
+    h.put_pull(to_agent(1, "Gemini", "預算表放在 D 槽的財務資料夾 @@POISON")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     h.restart().await;
     h.put_pull(to_agent(2, "Gemini", "@@ECHO_ALL")).await;
     h.wait("新對話的第一則", |h| h.bodies().iter().any(|b| b.contains("下一任"))).await;
     let got = h.bodies().into_iter().find(|b| b.contains("下一任")).unwrap();
-    assert!(got.contains("往來記錄") && got.contains("預算表放在 D 槽的財務資料夾"), "換新對話要把往來記錄帶進去：{got}");
+    assert!(got.contains("往來記錄") && got.contains("預算表放在 D 槽的財務資料夾") && !got.contains("舊版同名檔的信"), "換新對話要把往來記錄帶進去：{got}");
 }
 
 #[tokio::test]
@@ -491,7 +489,7 @@ async fn agy_網路暫時斷線_等一下自動再試一次_成功就當沒事_�
 }
 
 #[tokio::test]
-async fn agy_上游回5xx加HTML錯誤頁_等一下自動再試一次_成功就當沒事_還是502就保留原文_不改成連不上() {
+async fn agy_上游回5xx加HTML錯誤頁_等一下自動再試一次_成功就當沒事_還是502就說出錯_原文留在記錄檔_不改成連不上() {
     crate::bridge::engines::acp_worker::set_net_retry_ms_for_test(400);
     let dir = tempfile::tempdir().unwrap();
     let m1 = dir.path().join("up1").display().to_string();
@@ -501,9 +499,9 @@ async fn agy_上游回5xx加HTML錯誤頁_等一下自動再試一次_成功就�
     h.wait("再試後成功", |h| h.bodies().iter().any(|b| b.contains("收到：") && b.contains("UP502_ONCE"))).await;
     assert!(!h.bodies().iter().any(|b| b.contains("(code 502)") || b.contains("出錯")), "{:?}", h.bodies());
     assert!(h.log_text().contains("上游暫時出錯（502）：等") && h.log_text().contains("再試一次後恢復正常"), "{}", h.log_text());
-    // 第二封：每次都 502 → 只再試一次，之後照舊回錯誤原文（群組通知靠 (code 502)＋HTML response 認出來，不能被改寫）
     h.put_pull(to_agent(2, "Gemini", "@@UP502")).await;
-    h.wait("回錯誤", |h| h.bodies().iter().any(|b| b.contains("(code 502)") && b.contains("HTML response"))).await;
+    h.wait("回錯誤", |h| h.bodies().iter().any(|b| b == "[收發室] Gemini 收到了，但這一輪出錯，沒有動手做。請先看一下它的狀況，再寄一次。")).await;
+    assert_eq!(half_done_it::failed_as(&h), Some(502));
     assert!(!h.bodies().iter().any(|b| b.contains("暫時連不上") || b.contains("需要登入")), "{:?}", h.bodies());
     assert_eq!(h.log_text().matches("上游暫時出錯（502）：等").count(), 2, "每封各再試一次、不是無限重試：{}", h.log_text());
 }
@@ -514,10 +512,8 @@ async fn agy_上游502前這一輪已經動過手_不整封重送_檔案只寫�
     let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
     let mark = h.work.path().join("workers").join("Gemini").join("steps502.txt");
     h.put_pull(to_agent(1, "Gemini", &format!("@@WRITE_UP502 {}", mark.display()))).await;
-    h.wait("可能做了一半", |h| h.bodies().iter().any(|b| b.contains("(code 502)") && b.contains("HTML response") && b.contains("這一輪可能做了一半"))).await;
-    // 原文要留著：群組通知靠它認出是上游出錯（#1366），不能退回「沒有轉交」
-    let body = h.bodies().into_iter().find(|b| b.contains("這一輪可能做了一半")).unwrap();
-    assert!(crate::bridge::engines::acp_policy::upstream_5xx(&body) == Some(502), "{body}");
+    h.wait("可能做了一半", |h| h.bodies().iter().any(|b| b == "[收發室] Gemini 收到了，但沒有做完：這一輪出錯（這一輪可能做了一半）。")).await;
+    assert_eq!(half_done_it::failed_as(&h), Some(502));
     tokio::time::sleep(std::time::Duration::from_millis(600)).await;
     assert_eq!(std::fs::read_to_string(&mark).unwrap().lines().count(), 1, "只動手一次，沒有被重送");
     assert!(!h.log_text().contains("上游暫時出錯（502）：等"), "{}", h.log_text());
@@ -907,7 +903,7 @@ async fn agy_登入失效_自動重開一次把同一封信再試_成功就不�
 fn room_for(h: &EH, msgs: Vec<(u64, &str)>) {
     let messages: Vec<Value> = msgs
         .iter()
-        .map(|(seq, body)| json!({"seq": seq, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": body, "mentions": [], "at": "t", "forMe": {"Gemini": true}}))
+        .map(|(seq, body)| json!({"seq": seq, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": body, "mentions": [], "at": "2026-12-24T00:00:00Z", "forMe": {"Gemini": true}}))
         .collect();
     let last = msgs.last().map(|m| m.0).unwrap_or(0);
     let room = json!({"id": "R1", "name": "專案群", "last_seq": last, "mine": [{"member": "W~Gemini", "read_seq": 1}], "messages": messages});
@@ -1219,7 +1215,7 @@ async fn codex_名單_有名字且正被開著的視窗_忙碌是最後一個_tu
 }
 
 #[tokio::test]
-async fn codex_轉交_先_sent_再回覆_佇列收到原信全文加編號標記_抬頭_engine_codex_回覆原樣寄回() {
+async fn codex_轉交_先_sent_再回覆_佇列收到原信全文加編號標記_回覆原樣寄回() {
     let d = tempfile::tempdir().unwrap();
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_REPLY", "好的，已處理完畢")]);
     let mut h = codex_eh(&cx, &[]).await;
@@ -1229,8 +1225,8 @@ async fn codex_轉交_先_sent_再回覆_佇列收到原信全文加編號標記
     assert_eq!(q.len(), 1);
     assert_eq!(q[0]["argv"][2], CA, "對準 thread id");
     let m = Cx::message(&q[0]);
-    assert!(m.starts_with("[RELAY 來信] trust=member from=W/W-政策 to=視窗甲 "), "{m}");
-    assert!(m.contains("engine=codex reply=yes") && m.contains("請看一下 -- 這個"), "{m}");
+    assert!(m.starts_with("[ASN_HEAD]\n") && m.contains("\n信任等級：member\n回信位址：W/W-政策\n收件人：視窗甲\n"), "{m}");
+    assert!(m.contains("\n要回信：是，你這一輪最後的回答會原樣寄回去\n") && m.contains("\n[ASN_BODY]\n請看一下 -- 這個\n[ASN_BODY_END]"), "{m}");
     assert!(m.contains(&format!("asn-mail:{}", uid(1))) && m.contains("最終回覆會由收發室自動寄回"), "{m}");
     assert!(m.contains("你與收發室的往來記錄在"), "Codex 視窗讀得到檔案：附往來記錄路徑");
     let s = h.fr.sent();
@@ -1283,13 +1279,12 @@ async fn codex_轉交失敗_找不到視窗_佇列指令失敗_信太長_都有�
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_QUEUE_FAIL", "boom queue"), ("IRORI_CODEX_MAX_MAIL_CHARS", "300")]);
     let mut h = codex_eh(&cx, &[]).await;
     h.put_pull(to_agent(1, "視窗甲", "x")).await;
-    h.wait("佇列失敗", |h| h.bodies().iter().any(|b| b.contains("排進 Codex 佇列失敗：boom queue"))).await;
+    h.wait("佇列失敗", |h| h.bodies().iter().any(|b| b == "[收發室] 轉交給 視窗甲 失敗：排進 Codex 佇列失敗。請先看一下它的狀況，再寄一次。")).await;
     h.put_pull(to_agent(2, "視窗甲", &"長".repeat(400))).await;
     h.wait("太長", |h| h.bodies().iter().any(|b| b.contains("信太長"))).await;
-    // 視窗關閉：鎖檔不見
     std::fs::remove_file(std::path::Path::new(&cx.env.iter().find(|(k, _)| k == "CODEX_HOME").unwrap().1).join("thread-writer-locks").join(format!("{CA}.lock"))).unwrap();
     h.put_pull(to_agent(3, "視窗甲", "y")).await;
-    h.wait("已關閉", |h| h.bodies().iter().any(|b| b.contains("已關閉") || b.contains("找不到開著的 Codex 視窗"))).await;
+    h.wait("已關閉", |h| h.bodies().iter().any(|b| b.contains("已關閉") || b.contains("找不到這位夥伴了"))).await;
     assert_eq!(cx.queues().len(), 1, "只有第一封（佇列指令失敗那封）試過進佇列；太長與已關閉的信根本沒送出");
 }
 
@@ -1371,15 +1366,11 @@ async fn codex_不可用_版本太舊_名單不列_deliver_同步失敗() {
     assert_eq!(cx.dir, d.path());
 }
 
-// ================================================================================================
-// 三種引擎共存、整條路徑
-// ================================================================================================
 
 #[tokio::test]
-async fn 共存_名單同時有_claude_gemini_codex_各走各的路_抬頭_engine_用名單上的名稱() {
+async fn 共存_名單同時有_claude_gemini_codex_各走各的路_收件人用名單上的名稱() {
     let d = tempfile::tempdir().unwrap();
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_REPLY", "codex 說好")]);
-    // Gemini 設定放進同一組環境（兩個引擎同時載入）
     let fr = FakeRelay::start();
     let work = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
@@ -1398,13 +1389,12 @@ async fn 共存_名單同時有_claude_gemini_codex_各走各的路_抬頭_engin
     h.core.pull("test", now()).await;
     let said = h.sink.said.lock().unwrap().clone();
     assert_eq!(said.len(), 1, "只有給 Claude 的信走收發室 worker");
-    assert!(said[0].contains("engine=claude") && said[0].contains("給 Claude"));
+    assert!(said[0].contains("\n收件人：T-甲\n") && said[0].contains("給 Claude"));
     h.wait("Gemini 與 Codex 回覆", |h| h.fr.sent().len() == 2).await;
     let s = h.fr.sent();
     assert!(s.iter().any(|m| m["from_agent"] == "Gemini" && m["body"].as_str().unwrap().contains("收到：給 Gemini")), "{s:?}");
     assert!(s.iter().any(|m| m["from_agent"] == "視窗甲" && m["body"] == "codex 說好"), "{s:?}");
-    assert!(Cx::message(&cx.queues()[0]).contains("engine=codex"));
-    // Claude 的信仍在等 SENT；回報後照舊 ack
+    assert!(Cx::message(&cx.queues()[0]).contains("\n收件人：視窗甲\n"));
     worker_ok(&mut h.core, &uid(1), now()).await;
     assert!(h.fr.acked().contains(&uid(1)));
 }
@@ -1538,9 +1528,8 @@ async fn acp_遠端管理_詳情_重開只結束記在帳本的程序且對話�
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
     assert!(h.bodies()[1].contains("[第2輪]") && !h.bodies()[1].contains("含說明"), "重開後接續同一段對話：{}", h.bodies()[1]);
     let sid1 = session_of(&h, "wid-Gemini");
-    // 換班接手：清掉對話、結束程序、開新的；第一則提示附接班說明（含使用者補的話）
-    let r = admin.handover("Gemini", "別動資料庫").unwrap();
-    assert_eq!((r["pid"].as_u64(), r["handoff_done"].clone()), (Some(pid2), json!(false)));
+    let r = admin.new_chat("Gemini", "別動資料庫").unwrap();
+    assert_eq!(r["pid"].as_u64(), Some(pid2));
     wait_pid(&admin, "Gemini", |p| p != pid2).await;
     wait_dead(pid2, "換班接手後舊程序真的結束了").await;
     h.put_pull(to_agent(3, "Gemini", "three")).await;
@@ -1552,8 +1541,7 @@ async fn acp_遠端管理_詳情_重開只結束記在帳本的程序且對話�
     h.put_pull(to_agent(4, "Gemini", "four")).await;
     h.wait("回覆4", |h| h.fr.sent().len() == 4).await;
     assert!(h.bodies()[3].contains("[第2輪]") && !h.bodies()[3].contains("接班"), "{}", h.bodies()[3]);
-    // Claude 視窗名字不是工作者
-    assert!(admin.restart("T-甲").is_err() && admin.handover("T-甲", "").is_err() && admin.info("T-甲").is_none());
+    assert!(admin.restart("T-甲").is_err() && admin.new_chat("T-甲", "").is_err() && admin.info("T-甲").is_none());
 }
 
 #[tokio::test]
@@ -1571,7 +1559,7 @@ async fn acp_遠端管理_正在處理信件時不重開_不換手_程序沒被�
     }
     let e = admin.restart("Gemini").unwrap_err();
     assert!(e.contains("處理信件"), "{e}");
-    assert!(admin.handover("Gemini", "").unwrap_err().contains("處理信件"));
+    assert!(admin.new_chat("Gemini", "").unwrap_err().contains("處理信件"));
     assert!(crate::heartbeat::pid_alive(pid as u32), "程序沒被結束");
 }
 
@@ -1618,14 +1606,14 @@ async fn agy_遠端管理_重開保留對話_換班接手換新對話() {
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     let info = admin.info("Gemini").unwrap();
     assert_eq!((info["has_session"].clone(), info["load_session"].clone()), (json!(true), json!(true)));
-    // 回信寄出後工作者還在收尾（狀態仍是忙碌），這時重開／換班會被拒絕「工作者正在處理信件」：先等它閒下來（#994）
+    assert_eq!(info["compactions"], json!(0), "#6489：新對話的壓縮次數從 0 數起，詳情要帶這個數字，不是沒有這個欄位：{info}");
     wait_not_busy(&admin, "Gemini").await;
     admin.restart("Gemini").unwrap();
     h.put_pull(to_agent(2, "Gemini", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
-    assert!(h.bodies()[1].contains("[第2輪 full"), "{}", h.bodies()[1]);
+    assert!(h.bodies()[1].contains("[第2輪 full"), "{}", h.bodies()[1]); assert_eq!(admin.info("Gemini").unwrap()["compactions"], json!(0), "#6489：重開換了驅動，同一段對話的壓縮次數照帳本接著，不歸零也不消失");
     wait_not_busy(&admin, "Gemini").await;
-    admin.handover("Gemini", "").unwrap();
+    admin.new_chat("Gemini", "").unwrap();
     h.put_pull(to_agent(3, "Gemini", "三")).await;
     h.wait("回覆3", |h| h.fr.sent().len() == 3).await;
     assert!(h.bodies()[2].contains("[第1輪 full 含說明"), "{}", h.bodies()[2]);
@@ -1677,7 +1665,7 @@ async fn acp_切換模型_原生切換不重開_下一輪用新模型_對話接�
     h.put_pull(to_agent(3, "Grok", "三")).await;
     h.wait("回覆3", |h| h.fr.sent().len() == 3).await;
     assert!(h.bodies()[2].contains("模型=grok-4.6"), "重開後照新模型：{}", h.bodies()[2]);
-    assert!(h.log_text().contains("已套用記下的模型 grok-4.6"), "{}", h.log_text());
+    assert!(h.log_text().contains("saved model grok-4.6 applied"), "{}", h.log_text());
 }
 
 #[tokio::test]
@@ -1688,7 +1676,7 @@ async fn acp_切換模型_清單外的被拒絕並列出可選的_不合法的�
     wait_pid(&admin, "Grok", |_| true).await;
     let e = set_model_blocking(&admin, "Grok", "grok-9").await.unwrap_err();
     assert!(e.contains("不在這個工作者可選的模型裡") && e.contains("grok-4.7、grok-4.6"), "{e}");
-    for bad in ["-x", "a b", "a/b", ""] {
+    for bad in ["-x", "a b", "a//b", ""] {
         assert!(set_model_blocking(&admin, "Grok", bad).await.unwrap_err().contains("只能用英數"), "{bad}");
     }
     assert!(!h.work.path().join(engines::acp_models::MODELS_FILE).exists(), "被拒絕時不記");
@@ -1717,7 +1705,7 @@ async fn acp_記下的模型檔壞了_照原設定啟動並記log_記下的模�
     h.put_pull(to_agent(2, "Grok", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
     assert!(h.bodies()[1].contains("模型=grok-4.7"), "{}", h.bodies()[1]);
-    assert!(h.log_text().contains("記下的模型 grok-0 不在這個 agent 列出的可選模型裡，照預設跑"), "{}", h.log_text());
+    assert!(h.log_text().contains("saved model grok-0 is not in the list the agent offers, using its default"), "{}", h.log_text());
 }
 
 #[tokio::test]
@@ -1787,15 +1775,15 @@ async fn acp_移除_名冊裡的工作者_結束程序_刪名冊與記下的模�
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_MODELS", "grok-4.7,grok-4.6")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
     std::fs::write(cwd.join("筆記.md"), "留著").unwrap();
-    let name = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap()["name"].as_str().unwrap().to_string();
+    let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     let pid = wait_pid(&admin, &name, |_| true).await;
     set_model_blocking(&admin, &name, "grok-4.6").await.unwrap();
     let key = adopted_key(&h);
     assert_eq!(recorded_models(&h)["models"][&key], json!("grok-4.6"));
+    engines::acp_missed::note(h.work.path(), &engines::acp_config::WorkerKey::new(&key).unwrap(), "grok-9").unwrap();
     let r = remove_blocking(&admin, &name).await.unwrap();
     assert_eq!((r["pid"].as_u64(), r["removed"].clone()), (Some(pid), json!(true)));
     for _ in 0..100 {
@@ -1810,14 +1798,11 @@ async fn acp_移除_名冊裡的工作者_結束程序_刪名冊與記下的模�
     assert!(h.set.windows().iter().all(|w| w.name != name), "名單上看不到");
     assert!(engines::acp_admin::read_adopted(&h.work.path().join("acp-adopted.json")).is_empty(), "接手名冊刪掉了");
     assert!(recorded_models(&h)["models"].get(&key).is_none(), "記下的模型刪掉了");
+    assert_eq!(read_json(&h, engines::acp_missed::MISSED_FILE)["missed"], json!([]), "型號沒起來的記錄也刪掉了");
     assert_eq!(std::fs::read_to_string(cwd.join("筆記.md")).unwrap(), "留著", "工作資料夾的檔案留著");
     assert!(h.set.windows().iter().any(|w| w.name == "Grok"), "其他工作者不動");
-    // 同名的新夥伴（再接手一次同一個資料夾）用預設模型，不繼承舊的
-    let again = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
-    assert_eq!(again["name"].as_str(), Some(name.as_str()));
-    wait_pid(&admin, &name, |_| true).await;
+    let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     assert_eq!(admin.info(&name).unwrap()["model"], json!("grok-4.7"), "沒有繼承移除前記下的模型");
-    // 重開 ASN 後，被移除的不會回來（只回來重新接手的那一個）
     remove_blocking(&admin, &name).await.unwrap();
     h.restart().await;
     let admin = ByShown(h.set.acp_admin().unwrap());
@@ -1830,10 +1815,9 @@ async fn acp_移除_處理信件中拒絕_什麼都不動() {
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
-    let name = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap()["name"].as_str().unwrap().to_string();
+    let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     wait_pid(&admin, &name, |_| true).await;
     h.set.refresh_all().await;
     h.core.refresh_roster(now()).await;
@@ -1849,31 +1833,33 @@ async fn acp_移除_處理信件中拒絕_什麼都不動() {
     assert_eq!(engines::acp_admin::read_adopted(&h.work.path().join("acp-adopted.json")).len(), 1, "名冊沒動");
 }
 
-// ================================================================================================
-// 接手使用者自己在終端機開的 grok：專屬工作者用 session/load 載入同一段對話（假的 ACP 程式，不啟動真的 grok）
-// ================================================================================================
+
+async fn seed_adopted(h: &mut EH, session: &str, cwd: &str) -> (ByShown, String) {
+    let shown = engines::grok_adopt::worker_name(cwd, "");
+    let row = json!({ "name": shown, "session_id": session, "cwd": cwd, "worker_id": "0123456789abcdef0123" });
+    std::fs::write(h.work.path().join("acp-adopted.json"), json!({ "version": 1, "adopted": [row] }).to_string()).unwrap();
+    h.restart().await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    wait_pid(&admin, &shown, |_| true).await;
+    (admin, shown)
+}
 
 fn grok_base() -> Value {
     worker("Grok", "acp", json!({ "roster_engine": "grok", "permissions": { "write": "allow", "execute": "deny" } }))
 }
 
-async fn adopt_blocking(admin: &ByShown, sid: &str, cwd: &str) -> Result<Value, String> {
-    let (a, sid, cwd) = (admin.clone(), sid.to_string(), cwd.to_string());
-    tokio::task::spawn_blocking(move || a.adopt(&sid, &cwd)).await.unwrap()
-}
-
 #[tokio::test]
-async fn acp_接手_專屬工作者載入既有對話_信接在同一段後面_名單有名字_重啟後建回來() {
+async fn acp_以前接手的專屬工作者_載入既有對話_信接在同一段後面_名單有名字_重啟後建回來() {
     let state = tempfile::tempdir().unwrap();
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().expect("有載入 ACP 引擎"));
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
-    let r = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
-    assert_eq!((r["kind"].as_str(), r["name"].as_str(), r["already"].clone()), (Some("adopt"), Some("grok-接手-專案"), json!(false)));
-    // 名單：新工作者以名字出現，引擎標 grok；既有的 Grok 工作者不動
+    let (admin, shown) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
+    assert_eq!(shown, "grok-接手-專案");
+    assert_eq!(admin.session_holder("sess-grok1"), Some(shown), "接手別的終端的 Grok 前，靠它知道這段對話已經有背景夥伴在用");
+    assert_eq!(admin.session_holder("sess-none"), None);
     h.set.refresh_all().await;
     h.core.refresh_roster(now()).await;
     let agents = h.last_roster()["agents"].as_array().unwrap().clone();
@@ -1886,10 +1872,6 @@ async fn acp_接手_專屬工作者載入既有對話_信接在同一段後面_�
     assert_eq!(h.fr.sent()[0]["from_agent"].as_str(), Some("grok-接手-專案"), "回覆照一般工作者寄回");
     assert_eq!(ledger_row(&h, &adopted_key(&h))["session_id"], "sess-grok1", "帳本記著那一段對話");
     assert!(std::fs::read_to_string(h.work.path().join("acp-adopted.json")).unwrap().contains("grok-接手-專案"));
-    // 再接手同一段：不重複開
-    let again = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
-    assert_eq!(again["already"], json!(true));
-    // 橋重啟：專屬工作者自己建回來，繼續同一段（第 4 輪、不再附說明）
     h.restart().await;
     h.put_pull(to_agent(2, "grok-接手-專案", "再來")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
@@ -1921,57 +1903,6 @@ async fn _2479_c2_舊筆不上名單不做夥伴同步_寄給它的信走一般�
     h.set.stop();
 }
 
-/// #2479：舊筆清單由橋現讀放進共享狀態；畫面要求移除只在下一次定時檢查做一次，做完放開；有沒成功的亮旗標、記 log，再按可恢復；
-/// 橋沒在跑時回白話錯誤
-#[tokio::test]
-async fn _2479_c2_橋回報舊筆清單_移除要求只做一次_失敗亮旗標可再按() {
-    let h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[], "acp", &[]).await;
-    let file = h.work.path().join("acp-partners.json");
-    let rows = json!({ "version": 1, "partners": [{ "name": "開的舊", "profile": "grok", "cwd": "C:/p" }] }).to_string();
-    std::fs::write(&file, &rows).unwrap();
-    let state = h.core.keyless_state();
-    assert_eq!(*state.list.lock().unwrap(), engines::KeylessList::default(), "前提：還沒檢查"); assert!(!state.checked.load(std::sync::atomic::Ordering::SeqCst), "前提：還沒查過時標記是 false");
-    h.core.keyless_tick(); assert!(state.checked.load(std::sync::atomic::Ordering::SeqCst), "查過一次就標成已查過");
-    assert_eq!(state.list.lock().unwrap().removable, vec!["開的舊".to_string()]);
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), rows, "沒人要求就不動檔案");
-    assert!(state.act.request_retry() && !state.act.request_retry(), "連按只收一次");
-    assert!(state.act.retrying());
-    h.core.keyless_tick();
-    assert!(!state.act.retrying() && !state.act.failing(), "做完放開按鈕");
-    assert!(state.list.lock().unwrap().removable.is_empty());
-    h.core.keyless_tick();
-    assert_eq!(h.core.log.count("keyless partners: removal requested"), 1, "要求只執行一次");
-    // 名冊讀不懂：旗標亮、原因進 log、按鈕放開
-    std::fs::write(&file, "{壞").unwrap();
-    assert!(state.act.request_retry());
-    h.core.keyless_tick();
-    assert!(state.act.failing() && !state.act.retrying());
-    assert_eq!(h.core.log.count("keyless partners: removal incomplete"), 1);
-    std::fs::write(&file, &rows).unwrap();
-    assert!(state.act.request_retry());
-    h.core.keyless_tick();
-    assert!(!state.act.failing() && state.list.lock().unwrap().removable.is_empty(), "再按就恢復");
-    h.set.stop();
-    let d = tempfile::tempdir().unwrap();
-    let stopped = crate::bridge::Manager::new(None, None, "T".into(), d.path().to_path_buf(), d.path().to_path_buf());
-    let e = stopped.remove_keyless().unwrap_err();
-    assert!(e.contains("沒有在運作"), "{e}");
-}
-
-/// #2479：定時檢查本身就會帶出清單（不用另外呼叫）
-#[tokio::test]
-async fn _2479_c2_定時檢查帶出舊筆清單() {
-    let mut old = worker("舊的", "acp", json!({}));
-    old.as_object_mut().unwrap().remove("worker_id");
-    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), old])), &[], "acp", &[]).await;
-    let state = h.core.keyless_state();
-    assert!(state.list.lock().unwrap().config.is_empty(), "前提：還沒檢查");
-    h.core.tick(now()).await;
-    assert_eq!(state.list.lock().unwrap().config, vec!["舊的".to_string()]);
-    h.set.stop();
-}
-
-/// 重讀一次名單，回帶著這個固定編號鍵的視窗的夥伴代號
 async fn partner_of_key(h: &mut EH, key: &str) -> Option<crate::partner::id::PartnerId> {
     roster_now(h).await;
     h.core.roster.iter().find(|w| w.worker_id.as_deref() == Some(key)).and_then(|w| w.partner_id.clone())
@@ -1992,7 +1923,7 @@ async fn _2479_c2_手寫工作者換新對話_名單帶同一個固定編號_代
     assert!(partner.is_some(), "名單視窗帶設定寫的那一個，並有夥伴代號");
     let first = session(&h);
     wait_not_busy(&admin, "Gemini").await;
-    admin.handover("Gemini", "").unwrap();
+    admin.new_chat("Gemini", "").unwrap();
     wait_pid(&admin, "Gemini", |p| p != pid).await;
     h.put_pull(to_agent(2, "Gemini", "two")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
@@ -2001,20 +1932,18 @@ async fn _2479_c2_手寫工作者換新對話_名單帶同一個固定編號_代
     h.set.stop();
 }
 
-/// #2479：固定編號鍵在接手時產生（不沿用底設定的），改名與重啟沿用，帳本記同一個；移除後再接手是新值
 #[tokio::test]
-async fn _2479_c2_接手給新的固定編號_改名與重啟沿用_移除後再接手是新值() {
+async fn _2479_c2_接手的工作者用名冊記的固定編號_改名與重啟沿用() {
     let state = tempfile::tempdir().unwrap();
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut base = grok_base();
     base["worker_id"] = json!("base-key");
     let mut h = eh(Some(json!([base])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
     let cwd = cwd.display().to_string();
-    let name = adopt_blocking(&admin, "sess-grok1", &cwd).await.unwrap()["name"].as_str().unwrap().to_string();
+    let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd).await;
     wait_pid(&admin, &name, |_| true).await;
     let id_of = adopted_key;
     let first = id_of(&h);
@@ -2034,10 +1963,6 @@ async fn _2479_c2_接手給新的固定編號_改名與重啟沿用_移除後再
     assert_eq!(ledger_row(&h, &first)["session_id"], json!("sess-grok1"), "重啟建回來用名冊裡的鍵接同一段");
     assert_ne!(ledger_row(&h, "base-key")["session_id"], json!("sess-grok1"), "接手的對話沒有記到底設定那把鍵上");
     assert_eq!(partner_of_key(&mut h, &first).await, partner, "重啟後代號不變");
-    remove_blocking(&admin, "小葛").await.unwrap();
-    let again = adopt_blocking(&admin, "sess-grok1", &cwd).await.unwrap();
-    assert_eq!(again["already"], json!(false));
-    assert_ne!(id_of(&h), first, "移除後再接手是新的一位");
     h.set.stop();
 }
 
@@ -2048,10 +1973,9 @@ async fn acp_接手的_grok_舊帳本沒有指紋_重啟後重送開場說明_�
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
-    adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
+    let (admin, _) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     h.set.refresh_all().await;
     h.core.refresh_roster(now()).await;
     h.put_pull(to_agent(1, "grok-接手-專案", "一")).await;
@@ -2085,52 +2009,14 @@ async fn acp_接手的_grok_舊帳本沒有指紋_重啟後重送開場說明_�
 }
 
 #[tokio::test]
-async fn acp_接手_載不進來就失敗_不偷偷開新對話_不留工作者_也不留紀錄() {
-    let state = tempfile::tempdir().unwrap();
-    let st = state.path().display().to_string();
-    // 1. 對話不存在（session/load 失敗）
-    let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
-    let cwd = h.work.path().join("專案");
-    std::fs::create_dir_all(&cwd).unwrap();
-    let e = adopt_blocking(&admin, "sess-none", &cwd.display().to_string()).await.unwrap_err();
-    assert!(e.contains("沒能載入那段對話") && e.contains("session not found"), "{e}");
-    assert!(!admin.has_worker("grok-接手-專案"));
-    h.core.refresh_roster(now()).await;
-    assert!(!h.last_roster()["agents"].to_string().contains("grok-接手"));
-    let saved = std::fs::read_to_string(h.work.path().join(engines::acp_worker::SESSIONS_FILE)).unwrap_or_default();
-    assert!(!saved.contains("sess-none"), "帳本沒留下：{saved}");
-    assert!(!h.work.path().join("acp-adopted.json").exists(), "接手名冊沒寫");
-    assert!(h.fr.sent().is_empty());
-    h.set.stop();
-    // 2. agent 沒宣告 loadSession
-    std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":2}"#).unwrap();
-    let h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st)], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
-    let e = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap_err();
-    assert!(e.contains("沒有宣告能載入既有的對話"), "{e}");
-    assert!(!admin.has_worker("grok-接手-專案"));
-    // 3. 沒有設定 Grok 工作者：不猜指令
-    let h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
-    let e = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap_err();
-    // 沒有現成的 Grok 工作者：改用開新夥伴的 grok 啟動設定做底（照開新夥伴那條路驗授權與白名單）；這裡的測試環境沒有授權，所以是被擋下，而且說明是哪條路擋的
-    // 擋下的原因看這台機器：有啟動設定＝白名單擋（沒有授權）；完全沒裝 CLI（例如 GitHub 的 Linux 建置）＝沒有可用的啟動設定；裝了別的 CLI 但沒裝 grok＝沒有 grok 這個設定（#762）。三種都不能自己猜指令
-    assert!(e.contains("改用「開新夥伴」的 grok 設定也開不起來"), "{e}");
-    assert!(e.contains("不在允許清單") || e.contains("還沒有可用的啟動設定") || e.contains("沒有這個啟動設定"), "{e}");
-    assert!(!admin.has_worker("grok-接手-專案"));
-}
-
-#[tokio::test]
 async fn acp_接手_寫檔與執行一律放行_工作資料夾白名單換成那段對話的資料夾() {
     let state = tempfile::tempdir().unwrap();
     std::fs::write(state.path().join("sess-grok1.json"), r#"{"turns":0}"#).unwrap();
     let st = state.path().display().to_string();
-    let h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
+    let mut h = eh(Some(json!([grok_base()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1")], "acp", &[]).await;
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
-    adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap();
+    let (admin, _) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     let info = admin.info("grok-接手-專案").unwrap();
     assert_eq!(info["permissions"]["write"], "allow", "#2351：接手的專屬工作者寫檔放行");
     assert_eq!(info["permissions"]["execute"], "allow", "底下的 Grok 設定是 execute=deny，接手後也放行");
@@ -2192,11 +2078,10 @@ async fn rename_rig(state: &tempfile::TempDir, extra: Vec<Value>) -> (EH, ByShow
     let st = state.path().display().to_string();
     let mut workers = vec![grok_base()];
     workers.extend(extra);
-    let h = eh(Some(json!(workers)), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_MODELS", "grok-4.7,grok-4.6")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
+    let mut h = eh(Some(json!(workers)), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_MODELS", "grok-4.7,grok-4.6")], "acp", &[]).await;
     let cwd = h.work.path().join("專案");
     std::fs::create_dir_all(&cwd).unwrap();
-    let name = adopt_blocking(&admin, "sess-grok1", &cwd.display().to_string()).await.unwrap()["name"].as_str().unwrap().to_string();
+    let (admin, name) = seed_adopted(&mut h, "sess-grok1", &cwd.display().to_string()).await;
     wait_pid(&admin, &name, |_| true).await;
     (h, admin, name)
 }
@@ -2336,7 +2221,7 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
     let bad = rename_blocking(&admin, &old, "-壞").await.unwrap_err();
     assert_eq!(bad, engines::acp_admin::BAD_NAME);
     assert!(h.log_text().contains("擋下：還沒有對話"), "擋下的原因也記 log");
-    let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "工作者正在處理信件，等它做完再試", "工作者正在啟動，稍後再試", "這個工作者正在關閉", "工作者管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
+    let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "背景夥伴正在處理信件，等它做完再試", "背景夥伴正在啟動，稍後再試", "這個工作者正在關閉", "工作者管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
     for msg in all {
         assert!(msg.chars().count() <= 20, "給人看的說明 20 字內：{msg}");
     }
@@ -2347,9 +2232,8 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
     let (a2, o2) = (admin.clone(), old.clone());
     tokio::task::spawn_blocking(move || a2.restart(&o2)).await.unwrap().unwrap();
     wait_pid(&admin, &old, |_| true).await;
-    // 換班接手後還沒有對話：後台會當成新夥伴，所以擋
     let (a2, o2) = (admin.clone(), old.clone());
-    tokio::task::spawn_blocking(move || a2.handover(&o2, "")).await.unwrap().unwrap();
+    tokio::task::spawn_blocking(move || a2.new_chat(&o2, "")).await.unwrap().unwrap();
     assert_eq!(rename_blocking(&admin, &old, "小新").await.unwrap_err(), "還沒有對話，請先寄一封信給它");
     assert!(admin.has_worker(&old) && admin.has_worker("Gemini") && !admin.has_worker("小新"), "都沒動");
     assert!(!h.work.path().join(engines::acp_renames::RENAMES_FILE).exists());
@@ -2409,21 +2293,6 @@ async fn acp_改名後_有活的同名視窗就照原名送給它_舊名對照�
     assert!(!h.sink.said.lock().unwrap().join("\n").contains("沒有同名視窗了"), "沒有交給已關的視窗");
 }
 
-#[tokio::test]
-async fn acp_改名後再接手同一段對話_回已經接過了_不重複開() {
-    let state = tempfile::tempdir().unwrap();
-    let (h, admin, old) = rename_rig(&state, vec![]).await;
-    rename_blocking(&admin, &old, "小葛").await.unwrap();
-    let cwd = h.work.path().join("專案").display().to_string();
-    let again = adopt_blocking(&admin, "sess-grok1", &cwd).await.unwrap();
-    assert_eq!((again["already"].clone(), again["name"].as_str()), (json!(true), Some("小葛")));
-    assert!(!admin.has_worker(&old), "沒有用原本的名字再開一個");
-    assert_eq!(engines::acp_admin::read_adopted(&h.work.path().join("acp-adopted.json")).len(), 1);
-}
-
-// =============================================================================================
-// 內建通道：重開 ASN 時沒做完的信（#828）
-// =============================================================================================
 
 const RESEND_WORDS: &str = "上一輪可能做到一半";
 
@@ -2541,7 +2410,7 @@ async fn 通道信_重送一次還沒做完_通知寄件人_不再重送() {
     h.restart().await;
     h.core.pull("test", now()).await;
     h.wait("通知寄件人", |h| h.fr.sent().len() == 1).await;
-    assert!(h.bodies()[0].contains("沒有處理完"), "{}", h.bodies()[0]);
+    assert_eq!(h.bodies()[0], "[收發室] Gemini 收到了，但沒有做完：ASN 中途重開了兩次。這一輪可能做了一半，再寄一次之前先看一下。");
     h.wait("ack", |h| h.fr.acked() == vec![uid(1)]).await;
     assert!(!crate::bridge::channel_turns::resent(h.work.path(), &uid(1)));
     let log = bridge_log(&h);
@@ -2880,3 +2749,5 @@ async fn 單號2292_再試仍是502_舊驅動還沒結束時補送_不能沿用�
     assert!(!body.contains(&format!("(pid={})", pids[1])), "補送沿用了快結束的舊驅動（pid={}）：{body}", pids[1]);
     assert!(!h.log_text().contains("code=crash"), "補送不該被舊驅動的結束拖成 crash：{}", h.log_text());
 }
+
+mod grok_holder_6519_it;

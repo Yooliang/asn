@@ -15,14 +15,14 @@ test('復古 Aero：新的「＋」與語音輸入鈕在 style.css 預設就是 
 })
 
 test('modern.css：膠囊（單列 52／手機 50、26／25px 圓角、#e6e4df 細邊、指定陰影）、上方工具列收起、「＋」展開', () => {
-  const at = ':root[data-skin="modern"] .compose-row{padding:10px 32px 18px}'
+  const at = ':root[data-skin="modern"] .compose-row{padding:var(--sp-2) 32px var(--sp-4)}'
   assert.ok(modern.includes(at), '要有輸入框膠囊區塊')
   const own = read('ui/themes/modern/modern.css')
   const blk = own.slice(own.indexOf(at)) + String.fromCharCode(10) + modern
   const main = blk.match(/\.compose-main\{[^}]*\}/)[0]
   for (const part of ['min-height:52px', 'max-width:760px', 'border:1px solid #e6e4df', 'border-radius:26px', 'box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.06)']) assert.ok(main.includes(part), '膠囊要有 ' + part)
-  assert.match(blk, /\.compose-row\{padding:10px 32px 18px\}/)
-  assert.match(blk, /\.m-chat \.compose-row\{padding:var\(--sp-2\) var\(--sp-3\) 10px/)
+  assert.match(blk, /\.compose-row\{padding:var\(--sp-2\) 32px var\(--sp-4\)\}/)
+  assert.match(blk, /\.m-chat \.compose-row\{padding:var\(--sp-2\) var\(--sp-3\);/)
   assert.match(blk, /\.m-chat \.compose-main\{min-height:50px;[^}]*border-radius:25px/)
   assert.match(blk, /\.compose-main \.composer\{display:contents\}/)
   assert.match(blk, /\.compose-main > \.toolbar\{display:none\}/)
@@ -35,7 +35,7 @@ test('樣板：送出鈕的 aria-label 綁 sendLabel、字照舊；Enter／Shift
   assert.match(form, /<asn-button level="primary" class="composer-send" type="submit" :aria-label="sendLabel" :disabled="composeLocked \|\| !draft\.trim\(\)">\{\{ sendLabel \}\}<\/asn-button>/)
   assert.match(form, /<form class="composer" @submit\.prevent="send">/)
   assert.match(form, /@keydown="onComposeKey" @keydown\.enter\.exact="onEnter"/, 'Enter 送出、Shift+Enter 沒綁（照預設換行）')
-  assert.match(pane, /function onEnter\(ev\) \{\n\s+if \(mention\.value\) \{ ev\.preventDefault\(\); pickMention\(\); return \}\n\s+if \(!props\.enterSends\) return\n\s+ev\.preventDefault\(\)\n\s+send\(\)/)
+  assert.match(pane, /function onEnter\(ev\) \{\n\s+if \(takeEnter\(props\.enterSends\)\) \{ ev\.preventDefault\(\); return \}\n\s+if \(!props\.enterSends\) return\n\s+ev\.preventDefault\(\)\n\s+send\(\)/)
   assert.match(pane, /const sendLabel = computed\(\(\) => \(termCompose\.value \? SEND_LABEL_TERM : SEND_LABEL\)\)/, '看終端時的「送出」那條路沒動')
   for (const h of ['@click="startCall"', '@click="dictClick"', '@click="micClick"', '@click="nudge"', '@click="fileEl && fileEl.click()"', '@click="docEl && docEl.click()"', '@click="startShot"', '@click="pickerOpen = !pickerOpen"']) assert.ok(pane.includes(h), '舊工具鈕還在：' + h)
   assert.equal((pane.match(/m-term-switch/g) || []).length, 1, '對話／終端切換鈕只有原本那一顆')

@@ -1,13 +1,5 @@
-// 夥伴狀態的唯一一份對照表（#2441）。純資料與純函式，瀏覽器與 node 共用。
-// 過去名單轉換、對話標題、名牌、名單灰字、群組排序、詳情各寫一份清單，橋多送一種狀態、前端就悄悄當成線上；
-// 現在所有地方都從這裡取，test/ui/partner-status-contract.test.mjs 會和 Rust 原始碼雙向比對。
+import { t } from '../i18n/t.mjs'
 
-/**
- * 橋或其他來源回報的原始狀態值 → 畫面狀態。
- * origin：bridge＝Rust 橋會送（守門測試要求 Rust 真的有送、而且這裡有登記）；
- *         external＝橋不送，只有舊版或別的工具回報過的別名（Claude 外掛、第三方），保留相容；守門測試要求 Rust 不能送這幾個。
- * text：夥伴詳情「狀態」一列的白話字。
- */
 export const RAW_STATUS = Object.freeze({
   idle: { to: 'online', text: '閒置', origin: 'bridge' },
   online: { to: 'online', text: '閒置', origin: 'external' },
@@ -23,18 +15,10 @@ export const RAW_STATUS = Object.freeze({
   stopped: { to: 'stopped', text: '已停止', origin: 'bridge' },
   'login-required': { to: 'login-required', text: '要重新登入', origin: 'bridge' },
   quota: { to: 'quota', text: '額度用完', origin: 'bridge' },
-  limit: { to: 'quota', text: '額度用完', origin: 'bridge' },   // Codex 的額度用完
-  unavailable: { to: 'unavailable', text: '暫時不可用', origin: 'external' },   // 橋不會把它送進名單（不可用的工作者不列出）；只保留給舊版或別的來源，畫面照實顯示「暫時不可用」而不是「狀態不明」
+  limit: { to: 'quota', text: '額度用完', origin: 'bridge' },
+  unavailable: { to: 'unavailable', text: '暫時不可用', origin: 'external' },
 })
 
-/**
- * 畫面狀態的屬性：
- * label＝對話視窗的狀態字；plate＝名牌狀態字；note＝名單上名字後面的灰字（空＝不加）；
- * rank＝挑夥伴進群組時的排序（小的在前，null＝排在最後）；live＝這台設備算不算在線（設備層級用，roster.mjs 由它產生設備在線清單）。
- * announces＝「已經登入」通知：從離線或要重新登入轉成這個狀態時才發（獨立旗標，不從別的欄位推導）。
- *   發：線上、忙碌、暫離、等你按確認；不發：執行中（程序掃描條目，每次本機啟動一個 CLI 都會出現）、已停止、
- *   要重新登入、額度用完、狀態不明、暫時不可用。
- */
 export const SCREEN_STATUS = Object.freeze({
   online: { label: '線上', plate: '在線', note: '', rank: 0, live: true, announces: true },
   busy: { label: '忙碌', plate: '忙碌', note: '忙碌', rank: 1, live: true, announces: true },
@@ -47,14 +31,24 @@ export const SCREEN_STATUS = Object.freeze({
   quota: { label: '額度用完', plate: '額度用完', note: '額度用完', rank: null, live: true, announces: false },
   unknown: { label: '狀態不明', plate: '狀態不明', note: '狀態不明', rank: null, live: true, announces: false },
   unavailable: { label: '暫時不可用', plate: '暫時不可用', note: '', rank: null, live: true, announces: false },
+  maybe_stuck: {
+    get label() { return t('partner.maybe_stuck') },
+    get plate() { return t('partner.maybe_stuck') },
+    get note() { return t('partner.maybe_stuck') },
+    get hint() { return t('partner.maybe_stuck_hint') },
+    look: 'away', rank: 2, live: true, announces: false,
+  },
 })
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
 const keysWhere =pick => Object.keys(SCREEN_STATUS).filter(k => pick(SCREEN_STATUS[k]))
 export const LIVE_SCREEN_STATUSES = Object.freeze(keysWhere(s => s.live))
-export const STATUS_LABEL = Object.freeze(Object.fromEntries(Object.entries(SCREEN_STATUS).map(([k, v]) => [k, v.label])))
-export const PLATE_LABEL = Object.freeze(Object.fromEntries(Object.entries(SCREEN_STATUS).map(([k, v]) => [k, v.plate])))
-export const STATUS_NOTE = Object.freeze(Object.fromEntries(Object.entries(SCREEN_STATUS).filter(([, v]) => v.note).map(([k, v]) => [k, v.note])))
+const wordsOf = field => Object.freeze(Object.defineProperties({}, Object.fromEntries(Object.entries(SCREEN_STATUS)
+  .map(([k, v]) => [k, Object.getOwnPropertyDescriptor(v, field)])
+  .filter(([, word]) => word.value !== ''))))
+export const STATUS_LABEL = wordsOf('label')
+export const PLATE_LABEL = wordsOf('plate')
+export const STATUS_NOTE = wordsOf('note')
 export const STATUS_RANK = Object.freeze(Object.fromEntries(Object.entries(SCREEN_STATUS).filter(([, v]) => v.rank != null).map(([k, v]) => [k, v.rank])))
 export const DETAIL_TEXT = Object.freeze(Object.fromEntries(Object.entries(RAW_STATUS).map(([k, v]) => [k, v.text])))
 
@@ -93,4 +87,6 @@ export function announcesLogin(prev, next) {
 export const MY_STATUS_OPTIONS = Object.freeze(Object.fromEntries(['online', 'busy', 'away', 'offline'].map(k => [k, STATUS_LABEL[k]])))
 export const myStatusOf = saved => (Object.hasOwn(MY_STATUS_OPTIONS, saved ?? '') ? saved : 'online')
 
-export const friendStatusText = f => (f?.awaiting === true ? STATUS_LABEL.awaiting : has(STATUS_LABEL, f?.status) ? STATUS_LABEL[f.status] : '')
+export const onTaskAwayText = f => (f?.status === 'offline' && f?.onTask === true ? t('partner.on_task') : '')
+
+export const friendStatusText = f => onTaskAwayText(f) || (f?.awaiting === true ? STATUS_LABEL.awaiting : has(STATUS_LABEL, f?.status) ? STATUS_LABEL[f.status] : '')

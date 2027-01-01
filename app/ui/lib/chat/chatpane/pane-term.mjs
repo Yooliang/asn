@@ -1,8 +1,6 @@
-// 對話區（setup 前段）：草稿與「＋」選單、夥伴操作進度、終端畫面、看別台電腦的畫面。
-// 從 chatpane.mjs 的 setup() 切出來的一段組合函式（#2479 清債，只搬不改）：照原順序被 setup() 呼叫，要用的東西由外面傳進來、做出來的東西回傳。
 import { hasSideCol } from '../../roster/merge.mjs'
 import { canOfferConsole, groupMenuItems, opsMenuItems, sameFriend } from '../actionbar.mjs'
-import { REMOTE_LABEL, REMOTE_TIP, askRemote, remoteEntry, useScreenGrant } from '../../term/term-remote.mjs'
+import { REMOTE_LABEL, REMOTE_TIP, askRemoteWhy, remoteEntry } from '../../term/term-remote.mjs'
 import { TYPING_ENDED_TEXT, createGrace } from '../../term/term-grace.mjs'
 import { INPUT_TEXT } from '../../term/term-remote-input.mjs'
 import { viewedIdsOf } from '../../term/term-viewed.mjs'
@@ -11,7 +9,7 @@ import {
   createReprobe, stuckCodeOf, termBaseOk, termEntry
 } from '../../term/term-entry.mjs'
 import { isAsnWindow, showsWaiting } from '../../roster/roster.mjs'
-import { isBackgroundPartner } from '../../partner/partner-ops.mjs'
+import { noWindowWhy } from '../../partner/partner-ops.mjs'
 import { usePerChatDraft } from '../draft-store.mjs'
 
 const { ref, watch, onBeforeUnmount, computed, onMounted, nextTick } = Vue
@@ -19,7 +17,7 @@ const { ref, watch, onBeforeUnmount, computed, onMounted, nextTick } = Vue
 const REMOTE_ROW = Object.freeze({ danger: 'remote_danger', info: 'remote_info', ask: 'remote_ask', warn: 'remote_warn' })
 
 export function usePaneTerm({ props, emit, bar, tell, untell }) {
-    const { draft, draftKey, drafts } = usePerChatDraft(() => props.friend)
+    const { draft, draftKey, drafts, replying } = usePerChatDraft(() => props.friend)
     const pickerOpen = ref(false), nudgeCooling = ref(false)
     const plusOpen = ref(false)
     function onToolbarClick(ev) {
@@ -43,7 +41,6 @@ export function usePaneTerm({ props, emit, bar, tell, untell }) {
       if (document.activeElement?.closest('.picker')) composeEl.value?.focus()
       return true
     })
-    const replying = ref(null)
     const msgsEl = ref(null), composeEl = ref(null)
     const barNote = ref(null)
     const onOpNote = n => { barNote.value = n }
@@ -105,16 +102,11 @@ export function usePaneTerm({ props, emit, bar, tell, untell }) {
     onBeforeUnmount(() => reprobe.stop())
     watch(() => [termInService.value, termBase.value, termPartnerId.value, props.active, props.friend?.id].join('\n'), () => waitPoll.sync(props.active === true && termBase.value && termPartnerId.value !== '' && termInService.value !== 'ok'), { immediate: true })
     onBeforeUnmount(() => waitPoll.stop())
-    const remoteAvail = ref(null)
-    const canRemote = computed(() => !canTermView.value && !isBackgroundPartner(props.friend) && remoteEntry({ api: props.remoteViewApi, friend: props.friend, selfNode: props.selfNode, avail: remoteAvail.value }))
+    const remoteAvail = ref(null), remoteWhy = ref('')
+    const canRemote = computed(() => !canTermView.value && !noWindowWhy(props.friend) && remoteEntry({ api: props.remoteViewApi, friend: props.friend, selfNode: props.selfNode, avail: remoteAvail.value }))
     const remoteOn = ref(false)
     const remoteShown = computed(() => remoteOn.value && canRemote.value)
-    // 打字（0.2.10）：在看畫面時才有，按了換成可以打字的畫面；關掉看畫面就一起收掉
     const remoteTyping = ref(false)
-    // 電腦版看／打字別台畫面的狀態：放在視窗最下面的狀態列（.typing），不在終端上方；手機也一樣（0.2.17），共用同一個 remoteBarState。
-    // 畫面上的字只走底部條的固定函式（打字送不出去的紅字最優先、其他提示次之、純資訊最低）；來源說「沒了」就撤回。
-    // 條上沒有鈕：要結束打字或重新看，都用現有的「終端」切換（電腦＝功能列，手機＝對話頁的訊息／終端切換），切換會結束打字與觀看
-    // remoteBar 只剩資料（哪一邊在說、看畫面是不是因離開太久而結束），給輸入框判斷「現在能不能直接打字」，不再畫在畫面上
     const remoteBar = ref(null), rinEl = ref(null)
     const setRemoteBar = (src, s) => {
       const key = 'remote:' + src
@@ -144,25 +136,36 @@ export function usePaneTerm({ props, emit, bar, tell, untell }) {
       if (!a) { if (remoteTyping.value) { typingEndedNote.value = TYPING_ENDED_TEXT; remoteTyping.value = false } else if (remoteShown.value) graceView.leave(); return }
       if (graceView.back() === 'kept') nextTick(() => rvEl.value?.refit?.())
     })
-    const mSwitch = computed(() => props.noBar && canRemote.value)
-    const mToggle = computed(() => mTermToggle(remoteShown.value))
+    const mSwitch = computed(() => props.noBar && (canRemote.value || viewWhy.value !== ''))
+    const mToggle = computed(() => ({ ...mTermToggle(remoteShown.value), off: viewWhy.value }))
     const showMsgs = () => { remoteOn.value = false }
-    useScreenGrant({ api: () => props.remoteViewApi, shown: remoteShown, friendId: () => props.friend?.id })
     watch(remoteShown, on => { if (!on) { remoteBar.value = null; untell('remote_info', { id: 'view' }); untell('remote_info', { id: 'input' }); typingEndedNote.value = ''; graceView.cancel() } })
     onBeforeUnmount(() => graceView.cancel())
-    const showTerm = () => { remoteOn.value = true; remoteTyping.value = false }
+    const showTerm = () => { if (viewWhy.value) { toggleWhy(); return } remoteOn.value = true; remoteTyping.value = false }
     async function probeRemote() {
       const f = props.friend
       if (!props.remoteViewApi || !f?.node || f.node === props.selfNode || !remoteLive.value) return
-      const r = await askRemote(props.remoteViewApi, f.node)
+      const { avail: r, why } = await askRemoteWhy(props.remoteViewApi, f.node)
       if (sameFriend(props.friend, f) && !(r === null && remoteOn.value)) remoteAvail.value = r
+      if (sameFriend(props.friend, f)) remoteWhy.value = why
     }
-    const termBar = computed(() => (canRemote.value ? { ready: true, remote: true, on: remoteShown.value, label: REMOTE_LABEL, tip: REMOTE_TIP } : { ready: canTermView.value, on: termShown.value, stuck: props.friend?.status === 'offline' && Boolean(stuckCode.value), waiting: termEntryView.value.waiting, note: termEntryView.value.note }))
+    const viewWhy = computed(() => (remoteWhy.value && !noWindowWhy(props.friend) && props.friend?.pending !== true && props.friend?.status !== 'offline' ? remoteWhy.value : ''))
+    let whyFor = ''
+    const hideWhy = () => { if (whyFor) untell('remote_warn', { id: 'blocked', friendId: whyFor }); whyFor = '' }
+    const toggleWhy = () => {
+      if (whyFor) { hideWhy(); return }
+      whyFor = props.friend?.id || ''
+      tell('remote_warn', { text: viewWhy.value }, { id: 'blocked', friendId: whyFor })
+    }
+    watch(viewWhy, why => { if (!why) hideWhy() })
+    const termBar = computed(() => (canRemote.value ? { ready: true, remote: true, on: remoteShown.value, label: REMOTE_LABEL, tip: REMOTE_TIP } : { ready: canTermView.value, on: termShown.value, stuck: props.friend?.status === 'offline' && Boolean(stuckCode.value), ...(viewWhy.value ? { why: viewWhy.value } : {}), waiting: termEntryView.value.waiting, note: termEntryView.value.note }))
     const toggleTerm = () => {
       if (canRemote.value) { remoteOn.value = !remoteOn.value; remoteTyping.value = false; return }
+      if (viewWhy.value) { toggleWhy(); return }
       if (canTermView.value) termViewOn.value = !termViewOn.value
     }
-    watch(() => props.friend?.id, () => { remoteOn.value = false; remoteAvail.value = null; void probeRemote() })
+    watch(() => props.friend?.id, () => { remoteOn.value = false; remoteAvail.value = null; remoteWhy.value = ''; void probeRemote() })
+    watch(() => props.remoteViewApi?.seen?.(props.friend?.node) === true, on => { if (on && remoteAvail.value !== true) void probeRemote() })
     watch(remoteLive, a => { if (a) void probeRemote() })
     onMounted(() => { void probeRemote() })
     watch(() => props.friend?.id, () => { termViewOn.value = false; termInService.value = null })

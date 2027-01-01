@@ -19,7 +19,7 @@ const runSave = (file, patch = {}, store = memStore(file)) => {
   const scope = {
     savedMe: file ?? {}, meStore: store, deviceFieldsToSave, dimsToSave, patchWithFallback,
     me: { nick: '本機', psm: '', status: 'online', ...patch.me }, devPrefs: {},
-    chatPins: ref([]), showNowPlaying: ref(true), notifyPrefs: ref({}), skin: ref(patch.skin ?? 'aero'), frame: ref('x'), uiScale: ref(100), closeTo: ref('x'),
+    chatPins: ref([]), chatPinsOwner: ref(''), projects: ref({}), projectsOwner: ref(''), projectOrder: ref([]), showNowPlaying: ref(true), notifyPrefs: ref({}), skin: ref(patch.skin ?? 'aero'), frame: ref('x'), uiScale: ref(100), closeTo: ref('x'),
     autoAddClaude: ref(false), autoCheck: ref(true),
     dims: { tabDim: 'a', groupDim: 'b' }, ui: { mode: 'm', dpMode: 'd', bubble: 1, toolbar: 1, collapsed: [], pinnedChat: '', ...patch.ui },
     sizes: { split: 1, merged: 2, guide: 3, setting: 4 }, sess: { ready: false, saved: { tabs: [] }, ...patch.sess }, currentSession: () => ({}),

@@ -196,7 +196,7 @@ mod live {
     use crate::relay::Relay;
     use serde_json::json;
     use std::sync::Arc;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     use tauri::{AppHandle, Manager};
     use tokio::sync::{mpsc, Notify};
 
@@ -239,7 +239,7 @@ mod live {
             let mut polls = relay.link.polls.watch();
             let io = RealIo { app: app.clone(), relay };
             let mut tr = Tracker::default();
-            let base = Instant::now();
+            let base = tokio::time::Instant::now();
             let now = move || base.elapsed().as_secs();
             let signed_in = |app: &AppHandle| app.state::<crate::auth::AuthState>().status().signed_in;
             if signed_in(&app) {
@@ -251,7 +251,7 @@ mod live {
                     _ = wake.notified() => {
                         if signed_in(&app) { step(&io, &mut tr, now()).await }
                     }
-                    _ = polls.due(Poll::Command, Duration::from_secs(OPEN_POLL_SECS), Instant::now()), if has_open => {
+                    _ = polls.due(Poll::Command, Duration::from_secs(OPEN_POLL_SECS), tokio::time::Instant::now()), if has_open => {
                         if signed_in(&app) { step(&io, &mut tr, now()).await } else { check_timeout(&io, &mut tr, now()) }
                     }
                     ev = rx.recv() => match ev {

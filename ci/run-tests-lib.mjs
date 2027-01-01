@@ -61,11 +61,19 @@ export function startFailText(err) {
   return `測試程式啟動失敗：${START_WHY[code] ?? '作業系統沒有讓它啟動'}（錯誤代碼 ${code}）`
 }
 
-export function runSuite({ nodeArgs, files, cwd, env, xvfb, limitMs, say = console.error, run = spawnSync, stdio = 'inherit', now = Date.now, cmdLimit = CMD_LIMIT }) {
+export function runSuite({ rerunOnTimeout = false, say = console.error, ...opts }) {
+  const first = runOnce({ ...opts, say })
+  if (!rerunOnTimeout || !first.timedOutClean) return first.code
+  say('第一次超時、已自動重跑一次（超時前沒有看到測試失敗）')
+  return runOnce({ ...opts, say }).code
+}
+
+function runOnce({ nodeArgs, files, cwd, env, xvfb, limitMs, say, run = spawnSync, stdio = 'inherit', now = Date.now, cmdLimit = CMD_LIMIT }) {
   const kind = process.stdout.isTTY ? 'spec' : 'tap'
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-tap-'))
   const spawn = (args, timeout = limitMs) => (xvfb ? run('xvfb-run', ['-a', process.execPath, ...args], { cwd, stdio, env, timeout }) : run(process.execPath, args, { cwd, stdio, env, timeout }))
   const started = now()
+  const end = (code, timedOutClean = false) => ({ code, timedOutClean })
   try {
     const head = [...nodeArgs, `--test-reporter=${kind}`, '--test-reporter-destination=stdout', '--test-reporter=tap']
     const fixed = [process.execPath, 'xvfb-run', '-a', ...head, `--test-reporter-destination=${path.join(dir, 'run-000.tap')}`].reduce((n, x) => n + x.length + 1, 0)
@@ -78,28 +86,29 @@ export function runSuite({ nodeArgs, files, cwd, env, xvfb, limitMs, say = conso
       const left = limitMs - (now() - started)
       if (left <= 0) {
         say(`測試超過 ${limitMs / 60000} 分鐘沒結束，後面還有 ${batches.length - i} 批沒跑到，算失敗`)
-        return 1
+        return end(1, !red)
       }
       const tapFile = path.join(dir, `run-${String(i).padStart(3, '0')}.tap`)
       const r = spawn([...head, `--test-reporter-destination=${tapFile}`, ...batches[i]], left)
       if (r.error?.code === 'ETIMEDOUT') {
         say(`測試超過 ${limitMs / 60000} 分鐘沒結束，已收掉（多半是某支測試失敗後沒關假後台）`)
-        return 1
+        const seen = splitFiles(fs.existsSync(tapFile) ? fs.readFileSync(tapFile, 'utf8') : '')
+        return end(1, !red && !seen.files.length && !seen.others)
       }
       if (r.error) {
         say(startFailText(r.error))
-        return 1
+        return end(1)
       }
       if (r.status === 0) continue
-      if (typeof r.status !== 'number') return 1
+      if (typeof r.status !== 'number') return end(1)
       red = true
       const tap = fs.existsSync(tapFile) ? fs.readFileSync(tapFile, 'utf8') : ''
       const got = splitFiles(tap)
       split.push(...got.files)
       others += got.others
     }
-    if (!red) return 0
-    if (!split.length || others || split.some(f => !known.has(path.resolve(cwd, f)))) return 1
+    if (!red) return end(0)
+    if (!split.length || others || split.some(f => !known.has(path.resolve(cwd, f)))) return end(1)
     let ok = true
     for (const f of split) {
       say(`執行器切包錯誤（Node 測試執行器解析子行程輸出時切壞，不是這個檔的內容），已單獨重跑一次：${f}`)
@@ -108,7 +117,7 @@ export function runSuite({ nodeArgs, files, cwd, env, xvfb, limitMs, say = conso
       if (again.status === 0) say(`重跑通過：${f}`)
       else { say(`重跑仍然失敗，算紅：${f}`); ok = false }
     }
-    return ok ? 0 : 1
+    return end(ok ? 0 : 1)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

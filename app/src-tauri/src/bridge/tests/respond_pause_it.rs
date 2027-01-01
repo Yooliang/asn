@@ -133,9 +133,25 @@ async fn 暫時出錯_一分鐘後再試一次_還是不行才告訴寄件人() 
     assert_eq!(ids(&sink).len(), 2);
     let told = r.told();
     assert_eq!(told.len(), 1);
-    assert!(told[0].0 == uid(1) && told[0].1.contains("再試一次還是沒有成功"), "{told:?}");
+    assert!(told[0].0 == uid(1) && told[0].1.contains("收到了，但沒有做完：它暫時出錯，自動再試一次還是沒有成功。這一輪可能做了一半"), "{told:?}");
     c.tick(TQ + 9 * MIN).await;
     assert_eq!((ids(&sink).len(), r.told().len()), (2, 1));
+}
+
+#[tokio::test]
+async fn _7978_群組點名_暫時出錯再試還是不行_說收到了沒做完_不說沒轉交() {
+    let r = Rig::new();
+    let (mut c, sink) = r.boot(TQ).await;
+    r.mention(2);
+    c.pull("test", TQ).await;
+    for n in 0..2 {
+        c.on_worker_line(failed("API Error: 529 Overloaded"), TQ + n * MIN).await;
+        c.tick(TQ + (n + 1) * MIN).await;
+    }
+    assert_eq!(ids(&sink).len(), 2);
+    let posts = r.posts();
+    assert_eq!(posts.len(), 1);
+    assert!(posts[0].contains("收到了，但沒有做完：") && posts[0].contains("可能做了一半") && !posts[0].contains("沒有轉交"), "{posts:?}");
 }
 
 #[tokio::test]
@@ -303,4 +319,33 @@ async fn 停超過一天_重開後夥伴還沒起來_不會先被清掉() {
     c.tick(at + 1_000).await;
     c.on_worker_line(WorkerLine::Started(1), at + 6_000).await;
     assert_eq!(ids(&sink), [uid(1)]);
+}
+
+#[tokio::test]
+async fn _8734_時間往回調_暫時出錯的下一輪就再試_不等時鐘追上() {
+    let r = Rig::new();
+    let (mut c, sink) = r.boot(TQ).await;
+    r.fr.put(mail(1, json!({"to_agent": ME})));
+    c.pull("test", TQ + 8 * HOUR).await;
+    c.on_worker_line(failed("API Error: 529 Overloaded"), TQ + 8 * HOUR).await;
+    c.clock_back(8 * HOUR, TQ);
+    c.tick(TQ + 1_000).await;
+    assert_eq!(ids(&sink).len(), 2);
+}
+
+#[tokio::test]
+async fn _8734_時間往回調_額度重置時間照後台給的_沒給時間的一小時後就再試() {
+    let unknown = || WorkerLine::Line(json!({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "rateLimitType": "five_hour"}}).to_string());
+    for (line, after, tries) in [(quota_line(RESETS_S), HOUR + 1_000, 1), (unknown(), HOUR + 1_000, 2)] {
+        let r = Rig::new();
+        let (mut c, sink) = r.boot(TQ).await;
+        r.fr.put(mail(1, json!({"to_agent": ME})));
+        c.pull("test", TQ).await;
+        c.on_worker_line(line, TQ + 1_000).await;
+        c.on_worker_line(failed("You've hit your limit"), TQ + 1_001).await;
+        let back = TQ + 2_000 - 8 * HOUR;
+        c.clock_back(8 * HOUR, back);
+        c.tick(back + after).await;
+        assert_eq!(ids(&sink).len(), tries);
+    }
 }

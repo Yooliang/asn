@@ -1,9 +1,9 @@
-// list.js 的「開新夥伴對話框的資料與動作」（#2479 清債，只搬不改）：原本在 list.js 第 706～903 行。
-// 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
 import { PI_VIA_READY } from '../../lib/core/flags.mjs'
+import { t } from '../../lib/i18n/t.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { launchSetupApi, modelsApi, piLocalApi } from './ops-transport.mjs'
-import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
+import { cliLoginApi, linkApi } from '../../lib/core/tauri.mjs'
+import { cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
 import { cwdChoices, hasCwd, localCwds, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
 import {
@@ -11,80 +11,90 @@ import {
   remoteModelRows, foregroundOnlyProfile
 } from '../../lib/partner/partner-launch-ui.mjs'
 import {
-  launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
+  LAUNCH_MODEL_RULES, launchModelView, ownProgramOf, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
 } from '../../lib/launch/remote-launch-models.mjs'
-import { launchModelChoices, vendorRows } from '../../lib/launch/model-catalog.mjs'
+import { launchModelChoices, rowsOffered, vendorRows } from '../../lib/launch/model-catalog.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
-import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
-import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remotePi } from '../../lib/mobile/mobile-launch.mjs'
-import { autoRunFor, vendorCards } from '../../lib/launch/auto-run.mjs'
+import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piStandIn, piVendorState, providerAuth, providerStates } from '../../lib/launch/pi-models.mjs'
+import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remoteAutoRun } from '../../lib/mobile/mobile-launch.mjs'
+import { OWN_PROGRAM_VENDORS, autoRunFor, eitherRow, noVendorNote, ownToolId, signedInByCli, vendorCards } from '../../lib/launch/auto-run.mjs'
+import { PENDING_TEXT } from '../../lib/launch/remote-models.mjs'
+import { VENDOR_INSTALL_TEXT, VENDOR_LOGIN_TEXT, createVendorLogin } from '../../lib/launch/vendor-login.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
+import { GUIDE_VENDORS, guideSiteOf } from '../../lib/device/new-computer-guide.mjs'
+import { isCloudWithoutLaunchItems } from '../../lib/device/presence.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { caps } from '../../shells/current-shell.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { leaveMenu, menuKeydown } from '../../lib/core/menu-keys.mjs'
-import { computed, reactive, ref, watch } from './boot.mjs'
+import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
 import { bridge, devPrefs, info } from './startup-prefs.mjs'
 import { asnMap, cloudOnline, friends, nodeNames, nodeOrder } from './core-roster.mjs'
+import { sinceMs } from '../../lib/core/paced-query.mjs'
 import {
-  cliTools, cwdReason, defaultCwdAllowFromCli, launchPrefs, loadLaunchPrefs, refreshCliStatus,
-  launchersSeen, refreshCliTools, refreshLaunchers, remoteLaunchers, remoteMachines, stateLog
+  cliStatus, cliTools, cwdReason, defaultCwdAllowFromCli, launchPrefs, loadLaunchPrefs, refreshCliStatus,
+  launchPending, launchersSeen, refreshCliTools, refreshLaunchers, remoteLaunchers, remoteMachines, stateLog
 } from './launch-state.mjs'
 
-export const launchToolRows = computed(() => MODEL_CATALOG.map(m => modelUiRow(m, cliTools.value[m.toolId ?? m.id])))
+export const launchToolRows = computed(() => rowsOffered(m => Object.hasOwn(cliTools.value, m.toolId ?? m.id)).map(m => modelUiRow(m, cliTools.value[m.toolId ?? m.id])))
 export const partnerModels = computed(() => launchToolRows.value)
 export const dlgModels = computed(() => (partnerDlg.node && partnerDlg.node !== info.node ? remoteModelRows(remoteLaunchers.value[partnerDlg.node]) : partnerModels.value))
-export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', profile: 'claude', name: '', cwd: '', firstMessage: '', busy: false, error: '', modeLabel: '', step: 1, piModel: '', vendor: '', model: '', progress: null, friendId: '' })
+export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', profile: 'claude', name: '', cwd: '', firstMessage: '', busy: false, error: '', modeLabel: '', step: 1, piModel: '', vendor: '', model: '', progress: null, friendId: '', named: false, round: 0 })
 export const partnerActions = computed(() => (partnerDlg.progress ? launchStage({ progress: partnerDlg.progress, canView: true }).actions : []))
 export const partnerFgOnly = computed(() => partnerDlg.node === info.node && foregroundOnlyProfile(partnerDlg.profile))
 export const dlgRow = computed(() => (partnerDlg.vendor && dlgVendors.value.find(m => m.id === partnerDlg.vendor)) || dlgModels.value.find(m => m.profileId === partnerDlg.profile))
-export const piInfo = reactive({ models: [], providers: {}, at: 0, done: false })
-async function loadPiInfo() {
-  if (Date.now() - piInfo.at < 60_000) return
+export const piInfo = reactive({ models: [], providers: {}, auth: {}, at: 0, done: false })
+async function loadPiInfo(force = false) {
+  if (!force && sinceMs(piInfo.at, Date.now()) < 60_000) return
   piInfo.at = Date.now()
-  try { piInfo.models = cleanPiModels(await piLocalApi.piModels()) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
-  try { piInfo.providers = providerStates(await piLocalApi.piProviders()) } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); piInfo.providers = {} }
+  try { piInfo.models = cleanPiModels(await piLocalApi.piModels(force)) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
+  try {
+    const rows = await piLocalApi.piProviders(force)
+    Object.assign(piInfo, { providers: providerStates(rows), auth: providerAuth(rows) })
+  } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); Object.assign(piInfo, { providers: {}, auth: {} }) }
   piInfo.done = true
 }
-// 這台（或選的那台）確定沒登入的廠牌：{ 廠牌 id: true }；由 setup 裡的 watch 依本機偵測、帳號回報更新（只在拿到新鮮資料時才標）
 export const dlgLoginOut = ref({})
-// 別台設備（D2 #422）：用那台回報的 pi 模型清單（要開放遠端管理），跟手機同一套
 export const dlgRemote = computed(() => !!partnerDlg.node && partnerDlg.node !== info.node)
 export const dlgRemoteLauncher = computed(() => (dlgRemote.value ? remoteLaunchers.value[partnerDlg.node] ?? null : null))
-export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.value, dlgRemoteLauncher.value) : piChoiceFor(dlgRow.value?.id, piInfo.models, piInfo.providers)))
-// 「經 pi」是否就緒的旗標 PI_VIA_READY 在 lib/core/flags.mjs（含原本的說明）
-// 只能經 pi 的廠牌（#351）：永遠列出（#2354），沒有 pi＝尚未安裝、pi 沒登入這家＝尚未登入；遠端開 pi 帶模型還沒做，所以只在選這台時加
+export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.value, dlgRemoteLauncher.value) : piChoiceFor(dlgRow.value?.id, piInfo.models, piInfo.providers, piInfo.auth)))
 const piOnlyRows = computed(() => (PI_VIA_READY && partnerDlg.node === info.node
   ? PI_ONLY_VENDORS.map(v => {
-    const s = piVendorState(v.id, piInfo.models, piInfo.providers, { known: piInfo.done && cliInstalled(cliTools.value, 'pi') })
-    return { ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: cliInstalled(cliTools.value, 'pi') && !s.missing, channels: PI_ONLY_CHANNELS, piLoggedOut: s.loggedOut }
+    const piHere = cliInstalled(cliTools.value, 'pi')
+    const s = piVendorState(v.id, piInfo.models, piInfo.providers, { known: piInfo.done && piHere })
+    return eitherRow({ ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: piHere && !s.missing, channels: PI_ONLY_CHANNELS, piLoggedOut: s.loggedOut, piLacks: s.missing },
+      { piInstalled: piHere, piLoggedIn: !s.loggedOut && !s.missing, ownInstalled: cliInstalled(cliTools.value, ownToolId(v.id)), ownLogin: cliStatus.value?.[ownToolId(v.id)]?.login })
   })
   : []))
+const localAutoRun = row => {
+  const pi = piChoiceFor(row?.id, piInfo.models, piInfo.providers)
+  return autoRunFor(row, { local: partnerDlg.node === info.node, piInstalled: cliInstalled(cliTools.value, 'pi'), piReady: PI_VIA_READY && pi.ok, piWhy: PI_VIA_READY ? pi.why : '' })
+}
+const piPending = row => row?.viaPiOnly === true && !dlgRemote.value && !piInfo.done
 export const dlgVendors = computed(() => {
   if (dlgRemote.value) return launchVendorCards(dlgRemoteLauncher.value, { loggedOut: dlgLoginOut.value })
+  const runOf = row => (piPending(row) ? null : localAutoRun(row))
   const own = vendorRows(dlgModels.value)
-  if (!PI_VIA_READY) return vendorCards(own, { loggedOut: dlgLoginOut.value })
+  if (!PI_VIA_READY) return vendorCards(own, { loggedOut: dlgLoginOut.value, runOf })
   const piOut = Object.fromEntries(piOnlyRows.value.filter(r => r.piLoggedOut).map(r => [r.id, true]))
-  return vendorCards([...own, ...piOnlyRows.value], { loggedOut: { ...dlgLoginOut.value, ...piOut } })
+  const pi = { installed: cliInstalled(cliTools.value, 'pi'), models: piInfo.models, providers: piInfo.providers, channels: PI_ONLY_CHANNELS }
+  return vendorCards([...own.map(r => piStandIn(r, pi)), ...piOnlyRows.value], { loggedOut: { ...dlgLoginOut.value, ...piOut }, runOf })
 })
-// 這個廠牌自動用的開法（手機同一份 autoRunFor）；經 pi 不能用時，原因用 pi 自己回答的（沒登入、這版 pi 沒有、沒列出模型）
-export const dlgAuto = computed(() => autoRunFor(dlgRow.value, {
-  local: partnerDlg.node === info.node,
-  piInstalled: dlgRemote.value ? remotePi(dlgRemoteLauncher.value).installed : cliInstalled(cliTools.value, 'pi'),
-  piReady: PI_VIA_READY && piChoice.value.ok,
-  piWhy: PI_VIA_READY && !piChoice.value.ok ? piChoice.value.why : '',
-}))
-// 第 2 頁「型號」（#539 之四）：這家有清單、開在這台才出現；預設＝不指定（照原本的開法）。清單跟「切換模型」同一份（switchModelsFor）
-// 只能經 pi 的廠牌（DeepSeek、MiniMax）同一格改成 pi 的模型清單（dlgPiPick）
-// #2355 P3：清單向本機讀（agent_models）。Claude 讀不到清單，放別名；別台電腦的下拉是 P4，這裡不出。讀取狀態與 pending 自動再問都在 local-models.mjs
-// #2355 P4：替別台開也有下拉。清單來自那台回報的摘要（remoteLaunchers[node].models），那台沒有回報 launch_model 就不出下拉、寫一句說明（remote-launch-models.mjs）；
-// 「再查一次」只是重新向後台問一次（那台會自己定期更新，沒辦法從這裡叫它重讀）
+watch(dlgVendors, rows => {
+  if (!partnerDlg.open || !partnerDlg.node) return
+  const cur = rows.find(m => m.id === partnerDlg.vendor)
+  if (cur?.disabled) { const f = rows.find(m => !m.disabled); if (f) pickPartnerModel(f) }
+})
+export const dlgAuto = computed(() => (dlgRemote.value ? remoteAutoRun(dlgRow.value, dlgRemoteLauncher.value) : localAutoRun(dlgRow.value)))
+export const dlgVendorNote = computed(() => {
+  if (!dlgRemote.value && !Object.keys(cliTools.value).length) return ''
+  return noVendorNote(dlgVendors.value) || (piPending(dlgRow.value) ? PENDING_TEXT : '')
+})
 const launchModelViews = ref({})
 const remoteModelViews = ref({})
-// Codex 的型號代號走統一規則（後端 launch_model_plan 對 Codex 也只驗統一規則），不套切換模型的窄規則（narrow）
-const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex', onChange: viewsSetter(launchModelViews) })
+const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), ...LAUNCH_MODEL_RULES, onChange: viewsSetter(launchModelViews) })
 const remoteModelLoader = createModelLoader({
-  where: 'remote', vendorLabel: v => (v === 'gemini' ? 'Gemini' : v),
+  where: 'remote', ...LAUNCH_MODEL_RULES,
   fetch: async ({ force, retry }) => { if (force || retry) await refreshLaunchers(); return remoteLaunchers.value[partnerDlg.node] ?? null },
   onChange: viewsSetter(remoteModelViews),
 })
@@ -104,10 +114,60 @@ export const launchModelPick = computed(() => pickedModel(launchModel.value, par
 watch(() => launchModel.value.show, () => { const kept = pickKeptWhenShown(launchModel.value, partnerDlg.model); if (kept !== partnerDlg.model) partnerDlg.model = kept })
 export const dlgPiPick = computed(() => dlgAuto.value.run === 'pi' && piChoice.value.ok)
 export const partnerChips = computed(() => launchChips({ device: partnerDlg.deviceLabel, vendor: dlgRow.value?.label, model: dlgPiPick.value ? partnerDlg.piModel : launchModel.value.models?.find(m => m.id === partnerDlg.model)?.label, name: partnerDlg.name }))
-export const partnerCanRun = computed(() => dlgAuto.value.ok)
+const isDlgVendor = m => (partnerDlg.vendor ? m.id === partnerDlg.vendor : m.profileId === partnerDlg.profile)
+const dlgPicked = computed(() => dlgVendors.value.find(isDlgVendor))
+export const vendorPicked = m => m.disabled !== true && isDlgVendor(m)
+export const vendorModelShown = m => vendorPicked(m) && (dlgPiPick.value || launchModel.value.show || Boolean(launchModel.value.note))
+export const vendorModelLabel = m => t('launch.provider_models', { label: m.label })
+export const partnerCanRun = computed(() => dlgAuto.value.ok && dlgPicked.value?.disabled !== true && !vendorLogin.state.id)
+const vendorOf = id => dlgVendors.value.find(m => m.id === id)
+const vendorHere = t => (t.viaPi && t.local && cliInstalled(cliTools.value, 'pi')) || vendorOf(t.id)?.installed === true
+export const vendorLoginPorts = { account: async () => {}, accountIn: () => false }
+const ownProgram = t => !t.viaPi && OWN_PROGRAM_VENDORS.includes(t.id)
+export const vendorLogin = createVendorLogin({
+  reactive,
+  open: tool => cliLoginApi.login(tool),
+  check: async t => {
+    if (t.install) {
+      await (t.local ? refreshCliTools() : refreshLaunchers())
+      if (!vendorHere(t)) return
+    }
+    if (t.viaPi) { if (t.local) await loadPiInfo(true); else if (!t.install) await refreshLaunchers() }
+    else if (ownProgram(t) && !t.local) await refreshLaunchers()
+    else await (t.local && t.id !== 'grok' ? refreshCliStatus(false) : vendorLoginPorts.account(t))
+  },
+  isIn: t => (t.install ? vendorHere(t) : t.viaPi
+    ? (t.local ? piChoiceFor(t.id, piInfo.models, piInfo.providers) : launchPiChoice({ id: t.id }, remoteLaunchers.value[t.node])).ok
+    : ownProgram(t) && !t.local ? ownProgramOf(remoteLaunchers.value[t.node], t.id).login === 'in'
+    : t.local && t.id !== 'grok' ? signedInByCli(cliStatus.value[ownToolId(t.id)]) : vendorLoginPorts.accountIn(t)),
+  onDone: async t => {
+    await nextTick()
+    if (!partnerDlg.open || partnerDlg.node !== t.node) return
+    const m = vendorOf(t.id)
+    if (m) pickPartnerModel(m)
+  },
+  errorText: plainMessage,
+  log: (m, e) => console.info('[ASN]', m, String(e?.message ?? e)),
+})
+const GO_TEXT = Object.freeze({ loggedOut: VENDOR_LOGIN_TEXT.go, missing: VENDOR_INSTALL_TEXT.go })
+const looked = m => dlgRemote.value || Boolean(cliTools.value[m.viaPiOnly ? 'pi' : m.toolId ?? m.id])
+export const vendorLoginGo = m => (m.piLacks || (m.badge.kind === 'missing' && !looked(m)) ? '' : GO_TEXT[m.badge.kind]?.(m.label) ?? '')
+const installHintOf = m => (m.viaPiOnly ? modelUiRow({ toolId: 'pi' }, cliTools.value.pi).installHint : m.installHint)
+export function startVendorLogin(m) {
+  if (!vendorLoginGo(m)) return
+  const local = partnerDlg.node === info.node
+  const install = m.badge.kind === 'missing'
+  void vendorLogin.start(m, { node: partnerDlg.node, local, device: partnerDlg.deviceLabel, install, hint: install ? installHintOf(m) : '', site: install ? guideSiteOf(m.id, platformOf(info.node)) : null })
+}
+export function openGuideSite(site) {
+  if (!GUIDE_VENDORS.some(v => v.url === site?.url)) return
+  linkApi.openLink(site.url).catch(e => console.info('[ASN] open site failed', String(e?.message ?? e)))
+}
+watch(() => [partnerDlg.open, partnerDlg.node, partnerDlg.step], () => vendorLogin.back())
 export const partnerInTermService = computed(() => launchInTermService({ local: partnerDlg.node === info.node, run: dlgAuto.value.run, termServerActive: bridge.termServerActive }))
 const launchCtx = computed(() => ({ hosts: caps.hostAgents, selfNode: info.node, partnerModels: partnerModels.value, remoteLaunchers: remoteLaunchers.value, remoteMachines: remoteMachines.value, friends: friends.value, asn: asnMap.value, cloudOnline: cloudOnline.value, launchersSeen: launchersSeen.value }))
 export const launchDeviceRowsList = computed(() => launchDeviceRows(friends.value, { hosts: caps.hostAgents, selfNode: info.node, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value }))
+export const partnerDeviceRows = computed(() => launchDeviceRowsList.value.filter(d => !isCloudWithoutLaunchItems(d.key, friends.value, cloudOnline.value, remoteLaunchers.value[d.key])))
 export function launchDisableReasonFor(nodeKey) { return launchDisableReason(nodeKey, launchCtx.value) }
 const localCwdList = ref([])
 export async function refreshCwdCandidates() {
@@ -137,19 +197,22 @@ export async function browsePartnerCwd() {
   } catch (e) { partnerDlg.error = plainMessage(e); stateLog.cwdRejected('加入', cwdReason(e)) }
 }
 export function pickPartnerModel(m) {
-  if (m.disabled) return   // 尚未安裝、尚未登入的不能選
+  if (m.disabled) return
   partnerDlg.vendor = m.id
   partnerDlg.profile = m.profileId
   partnerDlg.model = ''
   partnerDlg.piModel = ''
   partnerDlg.modeLabel = m.modeLabel
-  partnerDlg.name = defaultPartnerName(friends.value, m.viaPiOnly ? m.id : m.profileId)
+  if (!partnerDlg.named || !partnerDlg.name.trim()) partnerDlg.name = defaultPartnerName([...friends.value, ...launchPending.value], m.viaPiOnly ? m.id : m.profileId)
 }
 export function openPartnerDlg(nodeKey = '') {
   closeLaunchPicker()
   if (!nodeKey || nodeKey === info.node) { void refreshCliTools(); void refreshCliStatus(false) }
   if (launchersSeen.value !== 'ok') void refreshLaunchers()
   partnerDlg.open = true
+  partnerDlg.round += 1
+  partnerDlg.name = ''
+  partnerDlg.named = false
   partnerDlg.node = ''
   partnerDlg.deviceLabel = ''
   partnerDlg.error = ''
@@ -206,6 +269,7 @@ export function partnerDevKey(e) {
   e.currentTarget?.querySelector?.(`[data-node="${CSS.escape(next)}"]`)?.focus?.()
 }
 export const partnerCanNext = computed(() => (partnerDlg.step === 1 ? !!partnerDlg.node && !launchDisableReasonFor(partnerDlg.node) : partnerCanRun.value))
+export function partnerBack() { if (vendorLogin.state.id) vendorLogin.back(); else partnerDlg.step -= 1 }
 export function partnerNext() { if (partnerCanNext.value && partnerDlg.step < 3) partnerDlg.step += 1 }
 export function openPartnerDlgOn({ node, vendor }) {
   openPartnerDlg(node)

@@ -93,7 +93,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const PC = 'wrk9b2', PH = 'phn1a1'
 const SEED = `
     insert into auth.users(id, email) values ('${U1}', 'a@x.y');
-    insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者');
+    insert into relay.tenants(id, owner_user, owner_name, features) values ('${T1}', '${U1}', '擁有者', '{"dm_rooms": false}');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine, platform) values
       ('${PC}', '工作機', 'k1', 'bell-pc', 'member', '${T1}', '${U1}', 'active', '電腦', 'windows'),
       ('${PH}', '手機', 'k2', 'bell-ph', 'member', '${T1}', '${U1}', 'active', '手機', 'android');`
@@ -107,12 +107,12 @@ const upToMig = f => f <= MIG
 const beforeMig = f => f < MIG
 
 const q = async (db, sql, args) => (await db.query(sql, args)).rows
-// 用具名參數呼叫，和 Edge 的 db.rpc 一樣
+const noBell = ({ bell_topics, bell_due_ms, ...rest }) => rest
 async function setPresence(db, extra = {}, options) {
   const a = { p_node: PC, p_window: 'ASN', p_version: '0.2.40', p_status: 'online', p_psm: null, ...extra }
   const keys = Object.keys(a)
   const sql = `select public.asn_relay_asn_presence_set(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`
-  return (await db.query(sql, keys.map(k => a[k]), options)).rows[0].r
+  return noBell((await db.query(sql, keys.map(k => a[k]), options)).rows[0].r)
 }
 const mirror = async (db, node = PC) => (await q(db, `select * from relay.reports where node = $1 and kind = 'presence'`, [node]))[0]
 const mirrorCount = async db => (await q(db, `select count(*)::int c from relay.reports where kind = 'presence'`))[0].c

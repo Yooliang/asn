@@ -29,17 +29,24 @@ globalThis.__TAURI__ = { core: { invoke: async cmd => {
 } } }
 
 const { ActionBar } = await import('../../ui/lib/chat/actionbar.mjs')
-const { MODEL_SWITCHING_PLUGIN_TEXT } = await import('../../ui/lib/launch/model-switch.mjs')
+const { AsnModelPicker } = await import('../../ui/lib/launch/model-picker.mjs')
+const { claudeChoices } = await import('../../ui/lib/launch/model-choices.mjs')
 const { STUCK_SCREENS } = await import('../../ui/lib/launch/stuck-screens.mjs')
 const { pageScreen } = await import('../../ui/shells/page-screen.mjs')
 const menu = await import('../../ui/pages/list/buddy-menu.mjs')
 const { core, friends } = await import('../../ui/pages/list/core-roster.mjs')
+const { info } = await import('../../ui/pages/list/startup-prefs.mjs')
 
 const ASKS = STUCK_SCREENS.find(s => s.code === 'switch_model').label
+const SWITCHING = claudeChoices(QUERY).busy
 const friend = (o = {}) => ({ id: `M1/${PID}`, node: 'M1', agent: 'Rosa', nick: 'Rosa', partnerId: PID, engine: 'claude', status: 'online', ...o })
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(r => setImmediate(r)) }
 const button = text => [...win.document.body.querySelectorAll('button')].find(b => b.textContent.trim() === text)
 const press = async el => { el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true })); await settle() }
+const pickAndSwitch = async label => {
+  await press([...win.document.body.querySelectorAll('[data-pick="model"] button')].find(b => b.textContent.includes(label)))
+  await press(button('切換'))
+}
 const dlgText = () => win.document.body.querySelector('.dlg')?.textContent ?? ''
 
 async function mountBar(t) {
@@ -53,8 +60,7 @@ async function mountBar(t) {
   await settle()
   const start = async label => {
     await press(host.querySelector('[data-slot="model"]'))
-    await press([...host.querySelectorAll('button')].find(b => b.textContent.includes(label)))
-    await press(button('切換'))
+    await pickAndSwitch(label)
   }
   return { f, notes, start }
 }
@@ -62,7 +68,7 @@ async function mountBar(t) {
 test('#7904 對話上方：切換途中 Claude 停下來問，視窗自己收起來，不再擋住要回答的框', async t => {
   const { f, notes, start } = await mountBar(t)
   await start('Opus')
-  assert.ok(dlgText().includes(MODEL_SWITCHING_PLUGIN_TEXT))
+  assert.ok(dlgText().includes(SWITCHING))
   assert.equal(pageScreen.covered(), true, '視窗開著時詢問框不放選項')
   f.value = friend({ psm: ASKS })
   await settle()
@@ -72,7 +78,7 @@ test('#7904 對話上方：切換途中 Claude 停下來問，視窗自己收起
   runs[0]({ ok: true })
   await settle()
   assert.equal(dlgText(), '', '結果回來不會把視窗再開起來')
-  assert.deepEqual(notes.map(n => n.text), ['Rosa：已切換為 Opus'])
+  assert.deepEqual(notes.map(n => n.text), ['Rosa：已切換為 Opus 5.6'])
 })
 
 test('#7904 對話上方：Claude 沒有問，視窗照舊開著，換好寫在視窗裡', async t => {
@@ -80,10 +86,10 @@ test('#7904 對話上方：Claude 沒有問，視窗照舊開著，換好寫在�
   await start('Opus')
   f.value = friend({ status: 'busy' })
   await settle()
-  assert.ok(dlgText().includes(MODEL_SWITCHING_PLUGIN_TEXT))
+  assert.ok(dlgText().includes(SWITCHING))
   runs[0]({ ok: true })
   await settle()
-  assert.ok(dlgText().includes('已切換為 Opus'))
+  assert.ok(dlgText().includes('已切換為 Opus 5.6'))
   assert.equal(notes.length, 1)
 })
 
@@ -97,30 +103,37 @@ test('#7904 收起來之後又開一次：前一次的結果不寫進後一次�
   await start('Sonnet')
   runs[0]({ ok: false, reason: '前一次的原因' })
   await settle()
-  assert.ok(dlgText().includes(MODEL_SWITCHING_PLUGIN_TEXT), '後一次還在跑')
+  assert.ok(dlgText().includes(SWITCHING), '後一次還在跑')
   assert.ok(!dlgText().includes('前一次的原因'))
   runs[1]({ ok: true })
   await settle()
-  assert.ok(dlgText().includes('已切換為 Sonnet'))
-  assert.deepEqual(notes.map(n => n.text), ['Rosa：沒有成功：前一次的原因', 'Rosa：已切換為 Sonnet'])
+  assert.ok(dlgText().includes('已切換為 Sonnet 5.6'))
+  assert.deepEqual(notes.map(n => n.text), ['Rosa：沒有成功：前一次的原因', 'Rosa：已切換為 Sonnet 5.6'])
 })
 
 test('#7904 名單右鍵：問的是這一位才收，結果照舊留在這一位的對話', async t => {
   runs.length = 0
+  info.node = 'M1'
   const other = friend({ id: 'M1/other', partnerId: 'p_1123456789abcdef0123', nick: 'Nora', agent: 'Nora' })
   const kept = t.mock.method(core, 'addBarRecord', () => {})
   friends.value = [friend(), other]
-  menu.openModelConfirm({ friend: friend(), item: { id: 'opus', label: 'Opus' }, st: { partnerId: PID, current: 'Haiku', raw: QUERY } })
-  const sent = menu.submitModelDlg()
+  const page = { render: () => (menu.modelPick.open ? Vue.h(AsnModelPicker, { friend: menu.modelPick.friend, switcher: menu.modelSwitcher.value, onBusy: on => { menu.modelPick.busy = on }, onClose: menu.closeModelPick, onRecord: menu.onModelRecord }) : null) }
+  const host = win.document.body.appendChild(win.document.createElement('div'))
+  const app = Vue.createApp(page)
+  app.mount(host)
+  t.after(() => { app.unmount(); host.remove() })
+  menu.openPartnerOpFor(friend(), 'model')
   await settle()
+  await pickAndSwitch('Opus')
   friends.value = [friend(), { ...other, psm: ASKS }]
   await settle()
-  assert.deepEqual([menu.modelDlg.open, menu.modelDlg.busy], [true, true])
+  assert.deepEqual([menu.modelPick.open, menu.modelPick.busy], [true, true])
   friends.value = [friend({ psm: ASKS }), other]
   await settle()
-  assert.equal(menu.modelDlg.open, false)
+  assert.equal(menu.modelPick.open, false)
+  assert.equal(dlgText(), '')
   runs[0]({ ok: true })
-  await sent
-  assert.deepEqual([menu.modelDlg.open, menu.modelDlg.done], [false, ''])
-  assert.deepEqual(kept.mock.calls.map(c => c.arguments.slice(0, 2)), [[`M1/${PID}`, 'Rosa：已切換為 Opus']])
+  await settle()
+  assert.equal(menu.modelPick.open, false)
+  assert.deepEqual(kept.mock.calls.map(c => c.arguments.slice(0, 2)), [[`M1/${PID}`, 'Rosa：已切換為 Opus 5.6']])
 })

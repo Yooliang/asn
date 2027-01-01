@@ -294,15 +294,10 @@ pub fn write_plain_atomic(path: &Path, bytes: &[u8], restrict: &dyn Fn(&Path) ->
     }
 }
 
-/// 啟動時清掉上次當掉留下的換檔暫存檔：只認 `<節點>.key`（節點金鑰）與 `login.bin`（登入資料）的暫存檔，
-/// 名字要完全符合 `<檔名>.<行程號>.<序號>.tmp`；這個行程自己的不動（可能正在寫）。回清掉幾個
-pub fn cleanup_leftover_tmp(relay_home: &Path, data_dir: &Path) -> usize {
+pub fn cleanup_leftover_tmp(dirs: &[&Path]) -> usize {
     let mut n = 0;
     let me = std::process::id();
-    for (i, dir) in [relay_home, data_dir].into_iter().enumerate() {
-        if i == 1 && dir == relay_home {
-            continue;
-        }
+    for dir in dirs {
         let Ok(rd) = std::fs::read_dir(dir) else { continue };
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().to_string();

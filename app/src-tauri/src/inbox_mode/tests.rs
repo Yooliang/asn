@@ -56,6 +56,20 @@ fn lines(dir: &Path) -> Vec<Value> {
 }
 
 #[tokio::test]
+async fn 收信紀錄的名字先清理成一行_收件匣存原本的() {
+    let d = tempfile::tempdir().unwrap();
+    let b = backend(|_| {}, 200);
+    let mut odd = mail(A, "第一封");
+    (odd["from_node"], odd["from_agent"]) = (json!("W\u{2028}1"), json!(" 小明\t二號\n"));
+    b.mails.lock().unwrap().push(odd);
+    let mut store = InboxStore::open(d.path()).unwrap();
+    let (said, lg) = log_sink();
+    pull_once(&*relay(&b.fake.url()), &mut store, &iso, &lg).await.unwrap();
+    assert!(said.lock().unwrap().iter().any(|l| l.contains(" from=W 1/小明 二號 expects_reply=")), "{said:?}");
+    assert_eq!(lines(d.path())[0]["from_agent"], json!(" 小明\t二號\n"));
+}
+
+#[tokio::test]
 async fn 新信先寫檔再_ack_且同一封只寫一次() {
     let d = tempfile::tempdir().unwrap();
     let b = backend(|_| {}, 200);
@@ -105,9 +119,10 @@ async fn 寫檔失敗_不_ack_信留在收發室_修好後下一輪補收() {
     let mut store = InboxStore {
         dir: d.path().to_path_buf(),
         seen: HashSet::new(),
+        book: None,
     };
     let (logs, lg) = log_sink();
-    assert_eq!(pull_once(&*api, &mut store, &iso, &lg).await.unwrap(), 0);
+    assert!(pull_once(&*api, &mut store, &iso, &lg).await.is_err(), "寫不進去要算這一輪沒收成");
     assert!(b.fake.of("ack").is_empty(), "寫失敗不可 ack");
     assert!(!store.has(A));
     assert!(logs.lock().unwrap().iter().any(|l| l.contains("not acked")));
@@ -189,8 +204,8 @@ fn 名單_收件匣視窗加本機執行中的_claude_視窗_用傳入的存活�
     put(101, json!({"pid": 101, "name": "家-甲", "cwd": "/home/u/proj", "status": "busy", "kind": "interactive", "entrypoint": "cli"}));
     put(102, json!({"pid": 102, "name": "家-乙", "cwd": "/home/u/work", "status": "idle", "kind": "interactive", "entrypoint": "cli"}));
     put(103, json!({"pid": 103, "name": "家-已死", "kind": "interactive", "entrypoint": "cli"}));
-    put(104, json!({"pid": 104, "name": "T", "kind": "interactive", "entrypoint": "cli"})); // 與收件匣視窗同名：不重複
-    let ws = roster_windows("T", "claude", sessions.path(), status.path(), |p| p != 103, 1000);
+    put(104, json!({"pid": 104, "name": "T", "kind": "interactive", "entrypoint": "cli"}));
+    let ws = roster_windows("T", "claude", sessions.path(), status.path(), |p| p != 103, 1000, None, &Default::default());
     let body = roster_body_of(&ws);
     let agents = body["agents"].as_array().unwrap();
     let names: Vec<&str> = agents.iter().map(|a| a["name"].as_str().unwrap()).collect();
@@ -205,7 +220,7 @@ fn 名單_收件匣視窗加本機執行中的_claude_視窗_用傳入的存活�
 #[test]
 fn 名單_sessions_資料夾不存在也有收件匣視窗() {
     let d = tempfile::tempdir().unwrap();
-    let ws = roster_windows("T", "grok", &d.path().join("沒有"), &d.path().join("沒有2"), |_| true, 1);
+    let ws = roster_windows("T", "grok", &d.path().join("沒有"), &d.path().join("沒有2"), |_| true, 1, None, &Default::default());
     assert_eq!(ws.len(), 1);
     assert_eq!(roster_body_of(&ws)["agents"][0]["engine"], "grok");
 }
@@ -217,12 +232,15 @@ pub(super) fn cfg_for(dir: &Path, name: &str) -> InboxCfg {
         dir: dir.to_path_buf(),
         sessions_dir: dir.join("沒有sessions").into(),
         status_dir: dir.join("沒有status"),
+        ledger_home: dir.join("ledger-home"),
+        inflow: Default::default(),
         poll_ms: 80,
         roster_ms: 10_000,
         backoff_ms: vec![30, 60],
         roster_403_retry_ms: 3_600_000,
         legacy_env: || vec!["IRORI_RELAY_ID".into()],
         scan: |_| vec![],
+        ops: None,
     }
 }
 
@@ -454,4 +472,22 @@ async fn 最後一行截在中文字中間_其他的信照樣讀得到_不重存
         let ids: Vec<Value> = lines(d.path()).iter().map(|m| m["id"].clone()).collect();
         assert_eq!(ids, [json!(A), json!(B)], "{cut}");
     }
+}
+
+#[tokio::test]
+async fn 一封寫不進去_其他寫好的照樣_ack_這一輪算沒收成() {
+    let d = tempfile::tempdir().unwrap();
+    let b = backend(|_| {}, 200);
+    b.mails.lock().unwrap().extend([mail(A, "x"), mail(B, "y")]);
+    let api = relay(&b.fake.url());
+    let mut store = InboxStore::open(d.path()).unwrap();
+    store.append(A, &record_of(&mail(A, "x"), &iso())).unwrap();
+    std::fs::remove_file(d.path().join(INBOX_FILE)).unwrap();
+    std::fs::create_dir(d.path().join(INBOX_FILE)).unwrap();
+    let (_logs, lg) = log_sink();
+    let err = pull_once(&*api, &mut store, &iso, &lg).await.unwrap_err();
+    assert!(err.starts_with(WRITE_FAILED), "{err}");
+    assert_eq!(b.fake.of("ack").len(), 1);
+    assert_eq!(b.fake.of("ack")[0].json()["ids"], json!([A]), "已經在檔案裡的照樣 ack，寫不進去的不 ack");
+    assert!(!store.has(B));
 }

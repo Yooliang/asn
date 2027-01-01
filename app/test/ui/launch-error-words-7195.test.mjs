@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { jsSource } from '../helpers/js-module.mjs'
+import { sendLaunch } from '../../ui/lib/core/client-id.mjs'
 import { CODE_TEXT, FAIL_PREFIX, launchErrorText } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { OFFLINE_TEXT, plainMessage } from '../../ui/lib/notice/plain-errors.mjs'
 
@@ -14,7 +15,7 @@ function submitWith({ node = 'pc', fail, showing = false }) {
     partnerDlg, launchErrorText, plainMessage, FAIL_PREFIX, info: { node: 'me' }, paintSeq: 0, MODEL_CATALOG: [], core: { friends: new Map() },
     partnerCanRun: { value: true }, dlgAuto: { value: {} }, dlgRow: { value: null }, dlgRemoteLauncher: { value: null }, launchModelPick: { value: '' }, partnerInTermService: { value: false },
     launchPending: { value: [] }, pendingFriend: () => ({ id: 'x' }), foregroundOnlyProfile: () => false,
-    launchApi: { launch: reject }, launchSetupApi: { partnerLaunchLocal: reject }, remoteLaunchRequest: () => ({}), localLaunchRequest: () => ({}),
+    sendLaunch, launchApi: { launch: reject }, launchSetupApi: { partnerLaunchLocal: reject }, remoteLaunchRequest: () => ({}), localLaunchRequest: () => ({}),
     launchProgressView: () => ({}), showPartnerProgress: v => { if (v.phase === 'failed') partnerDlg.progress = v },
   }
   return new Function('known', `with (known) { ${body}; return submitPartnerDlg }`)(known)().then(() => partnerDlg)

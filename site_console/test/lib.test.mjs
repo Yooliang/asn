@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNow, latestChecks, prStage, reviewerOf, reviewStatus, settleAggregates, shortTitle } from '../collector/lib.mjs';
+import { buildNow, checkState, latestChecks, prStage, reviewerOf, reviewStatus, settleAggregates, shortTitle, tally } from '../collector/lib.mjs';
 import { jobInfo, workflowInfo } from '../collector/names.mjs';
 
 const A = 'a'.repeat(40);
@@ -52,6 +52,40 @@ test('署名：夥伴實際用過的幾種寫法都認得', () => {
 test('同名檢查只取最新一次，舊的取消不影響', () => {
   const out = latestChecks([check('pr-checklist', 'cancel', 1), check('pr-checklist', 'pass', 2), check('pr-checklist', 'pass', 2, 'X')]);
   assert.deepEqual(out.map((c) => c.state), ['pass', 'pass']);
+});
+
+const FORM = [
+  [162709311221, 142207123412, 'cancelled', '18:20:07'],
+  [162709389554, 142207169127, 'failure', '18:20:20'],
+  [162709883866, 142207603959, 'success', '18:21:01'],
+  [162721750768, 142207123412, 'cancelled', '18:39:58'],
+  [162721823530, 142207169127, 'failure', '18:40:04'],
+].map(([id, round, conclusion, at]) => ({ id, round, workflow: 'ASN PR 範本檢查', event: 'pull_request', name: 'pr-checklist', state: checkState({ status: 'completed', conclusion }), startedAt: `2026-12-29T${at}Z` }));
+const quiet = { pass: 0, run: 0, queue: 0, fail: 0, cancel: 0, failed: [] };
+
+test('#8915 重跑前面那輪（#8834 的真紀錄）：後面那輪已經過了，就看後面那輪；同一輪自己重跑才看時間', () => {
+  for (const list of [FORM, [...FORM].reverse()]) assert.deepEqual(tally(list), { ...quiet, pass: 1 });
+  const again = { ...FORM[4], round: FORM[2].round };
+  assert.deepEqual(tally([...FORM, again]), { ...quiet, fail: 1, failed: ['說明範本檢查'] });
+  assert.equal(tally(FORM.map((c, i) => (i === 2 ? { ...c, event: 'workflow_dispatch' } : c))).fail, 1);
+  assert.equal(tally(FORM.map((c) => ({ ...c, round: 0 }))).fail, 1);
+});
+
+test('#8915 後面那輪沒過、重跑前面那輪卻過了：還是沒過；中間有人手動跑過，答案也不跟著讀到的順序變', () => {
+  const [first, second] = [FORM[1], FORM[2]];
+  const red = { ...second, state: 'fail' };
+  const redo = { ...first, id: FORM[4].id, state: 'pass', startedAt: FORM[4].startedAt };
+  for (const list of [[red, redo], [redo, red]]) assert.equal(tally(list).fail, 1);
+  const byHand = { ...second, id: 162715000000, round: 142210000000, event: 'workflow_dispatch', state: 'fail', startedAt: '2026-12-29T18:30:00Z' };
+  const [a, b, c] = [{ ...second, state: 'pass' }, { ...redo, state: 'pass' }, byHand];
+  for (const list of [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]) assert.deepEqual(tally(list), { ...quiet, fail: 1, failed: ['說明範本檢查'] });
+});
+
+test('#8889 主控台的檢查數字：後面有新的一輪時，前一輪被取消的不算（#8888 的真紀錄）', () => {
+  const at = (name, state, round) => ({ id: round, round, workflow: 'ASN Linux 建置', event: 'pull_request', name, state, startedAt: '2026-12-29T16:27:30Z' });
+  const early = at('sql-tests', 'cancel', 142148659028);
+  assert.deepEqual(tally([early, at('sql-tests (1)', 'pass', 142148661743)]), { ...quiet, pass: 1 });
+  assert.deepEqual(tally([early]), { ...quiet, cancel: 1 });
 });
 
 test('彙整項：各份被取消 → 不算沒過；各份沒過 → 只算各份；各份都過 → 真的沒過', () => {

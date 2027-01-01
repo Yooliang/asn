@@ -11,21 +11,6 @@ import { openAtTextScale } from './term-text-scale.mjs'
 import { AsnButton } from '../core/ui-kit.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
-export function useScreenGrant({ api, shown, friendId }) {
-  const { watch, onMounted, onBeforeUnmount } = globalThis.Vue
-  const revoke = () => {
-    const a = api()
-    if (typeof a?.revoke !== 'function') return
-    void Promise.resolve(a.revoke()).catch(e => console.info('[ASN] 撤銷終端授權沒送到', String(e?.message ?? e)))
-  }
-  const onHidden = () => { if (document.visibilityState === 'hidden') revoke() }
-  watch(shown, on => { if (!on) revoke() })
-  watch(friendId, () => revoke())
-  onMounted(() => document.addEventListener('visibilitychange', onHidden))
-  onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onHidden); revoke() })
-}
-
-// 第 2 格的字和本機終端一樣（#1029 前是「看畫面」）
 export const REMOTE_LABEL = '終端'
 export const REMOTE_TIP = '看這位夥伴在那台電腦上的終端（再按一次回到訊息）'
 export const FRAME_EVENT = 'term-view-remote-frame'
@@ -80,7 +65,10 @@ export function remoteEntry({ api, friend, selfNode, avail }) {
   return Boolean(api) && Boolean(friend?.node) && friend.node !== selfNode && friend?.status !== 'offline' && avail === true
 }
 
-/** 問電腦端這台能不能看那台：true／false；問不到回 null（原因只進 console） */
+export async function askRemoteWhy(api, node) {
+  const avail = await askRemote(api, node)
+  return { avail, why: avail === false ? await api.blockedWhy?.(node) ?? '' : '' }
+}
 export async function askRemote(api, node) {
   if (!api || typeof api.available !== 'function' || !node) return null
   try {

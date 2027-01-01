@@ -1,4 +1,4 @@
-import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, REPLY_TIMEOUT_MS, logKey, makeRefresh } from '../call/call-session.mjs'
+import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, REPLY_TIMEOUT_MS, makeRefresh } from '../call/call-session.mjs'
 import { namesJsonOf, normalize } from '../voice/stt-text.mjs'
 import { phoneSttLangTag } from '../voice/voice-prefs.mjs'
 import { speechSegments } from '../voice/speech-split.mjs'
@@ -7,10 +7,11 @@ import { plainMessage } from '../notice/plain-errors.mjs'
 import { isAsnWindow } from '../roster/roster.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { CALL_END_NOTE } from '../call/call-end.mjs'
+import { createTakeFresh } from '../call/call-fresh.mjs'
 import { callReply } from '../call/call-reply.mjs'
 import { createMicPermission } from '../voice/mic-permission.mjs'
 import { setNote } from '../voice/voice-note.mjs'
-import { DICT_STALL_MS, DICT_VOICE_LEVEL, DICT_VOICE_MIN, DICT_VOICE_STALL_MAX_MS, DICT_VOICE_STALL_MS } from './mobile-dictation.mjs'
+import { DICT_STALL_MS, DICT_VOICE_LEVEL, DICT_VOICE_MIN, DICT_VOICE_STALL_MAX_MS, DICT_VOICE_STALL_MS, finalText } from './mobile-dictation.mjs'
 
 export const MOBILE_PHASE_TEXT = {
   starting: '準備中…',
@@ -58,11 +59,11 @@ export function createMobileCall({
   let gen = 0, t0 = 0, tick = null, unsub = null
   let listening = false, sending = false, awaiting = 0, guard = false
   let silent = 0, errors = 0, busyCount = 0, spoken = 0
-  let sentCalls = 0, closing = false   // sentCalls：這次通話已寄出幾封語音信（對方的結束記號只認這之後的回信）；closing：對方要掛斷，念完就結束
+  let sentCalls = 0, closing = false
   const outstanding = new Set()
-  let seen = new Set()
+  let takeFresh = null
   let relistenTimer = null, guardTimer = null, replyTimer = null, speakDog = null
-  const perm = createMicPermission({ native, setTimer, clearTimer, timeoutMs: PERM_TIMEOUT_MS })   // 等使用者回答麥克風權限（跟語音輸入共用）
+  const perm = createMicPermission({ native, setTimer, clearTimer, timeoutMs: PERM_TIMEOUT_MS })
 
   const speakingNow = () => outstanding.size > 0
   const refresh = makeRefresh(state, () => t0, () => (speakingNow() ? 'speaking' : sending ? 'sending' : awaiting > 0 ? 'waiting' : 'listening'))
@@ -118,7 +119,7 @@ export function createMobileCall({
     try { await send(`${CALL_MARKER}\n${text}`, { voice: true }) } catch (e) {
       if (my !== gen) return
       awaiting = Math.max(0, awaiting - 1); clearTimer(replyTimer)
-      setNote(state, `寄不出去：${e?.message || '失敗'}`, true)
+      setNote(state, e.message)
     }
     if (my !== gen) return
     sending = false
@@ -176,7 +177,7 @@ export function createMobileCall({
       case 'result':
         if (!listening) return
         listening = false; state.level = 0; disarm()
-        void handleResult(e.text, my); return
+        void handleResult(finalText(e.text, partial), my); return
       case 'error':
         if (!listening) return
         listening = false; state.level = 0; disarm()
@@ -199,10 +200,7 @@ export function createMobileCall({
     if (!state.active || !t0) return
     let fresh = false
     for (const m of entries ?? []) {
-      if (m?.k !== 'them') continue
-      const key = logKey(m)
-      if (seen.has(key)) continue
-      seen.add(key)
+      if (m?.k !== 'them' || !takeFresh(m)) continue
       const { ends, shown, say, note } = callReply(m, CALL_SPEAK_MAX)
       if (ends && sentCalls > 0) closing = true
       if (!shown && !note) continue
@@ -231,7 +229,7 @@ export function createMobileCall({
     setNote(state, ''); state.heard = ''; state.reply = ''
     const my = ++gen
     Object.assign(state, { active: true, phase: 'starting', muted: false, seconds: 0, level: 0 })
-    seen = new Set((entries ?? []).filter(m => m?.k === 'them').map(logKey))
+    takeFresh = createTakeFresh(entries, now())
     listening = sending = guard = closing = false; awaiting = 0; sentCalls = 0; silent = errors = busyCount = 0; outstanding.clear()
     voiceWait = DICT_VOICE_STALL_MS
     const fail = async msg => {

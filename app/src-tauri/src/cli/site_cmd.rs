@@ -214,6 +214,9 @@ fn check(action: &str, status: u16, v: &Value) -> R<()> {
     if (200..300).contains(&status) && v.get("ok").and_then(Value::as_bool) == Some(true) {
         return Ok(());
     }
+    if crate::relay::key_tenant_inactive(status, v) {
+        return Err(backend(format!("{action} HTTP {status} {}", crate::relay::TENANT_INACTIVE)));
+    }
     let code = v.get("error").and_then(Value::as_str).unwrap_or("");
     let detail = v.get("detail").and_then(Value::as_str).map(String::from);
     match status {

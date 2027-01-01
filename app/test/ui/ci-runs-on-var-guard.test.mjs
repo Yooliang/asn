@@ -18,6 +18,7 @@ export const MOVABLE = Object.freeze({
   'console-deploy.yml': ['scope', 'console-dryrun', 'console-gate'],
   'site-deploy.yml': ['scope', 'site-dryrun', 'site-gate'],
   'webapp-deploy.yml': ['scope', 'webapp-dryrun', 'webapp-gate'],
+  'liff-deploy.yml': ['scope', 'liff-dryrun', 'liff-gate'],
   'wezterm-build.yml': ['scope', 'wezterm-gate'],
 })
 

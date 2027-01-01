@@ -27,7 +27,7 @@ pub async fn execute(s: &Setup<'_>, say: &dyn Fn(&str)) -> Result<(), String> {
     }
     let log_file = crate::bridge::core::BridgeLog::new(Some(s.dir.join("bridge.log")));
     let log = |line: &str| log_file.line(&format!("{}{line}", key_bind::LOG_PREFIX));
-    match key_bind::bind(s.relay, s.dir, s.load.clone(), say, &log, s.poll).await? {
+    match key_bind::bind(s.relay, s.dir, s.load.clone(), say, &log, s.poll).await.map_err(|e| crate::cloud_node::login_words(s.dir, &e))? {
         BindEnd::AlreadySigned => say(key_bind::ALREADY_TEXT),
         BindEnd::Done => say(key_bind::DONE_TEXT),
     }

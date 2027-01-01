@@ -36,7 +36,7 @@ const GZ: &str = "content-encoding: gzip\r\n";
 
 #[tokio::test]
 async fn _7660_呼叫後台說收壓縮的_回來的內容解開後跟沒壓縮一樣() {
-    let text = json!({ "windows": (0..200).map(|i| json!({ "name": format!("夥伴{i}"), "status": "忙碌" })).collect::<Vec<_>>() }).to_string();
+    let text = json!({ "members": (0..200).map(|i| json!({ "name": format!("夥伴{i}"), "status": "忙碌" })).collect::<Vec<_>>() }).to_string();
     let small = packed(&text);
     assert!(small.len() * 5 < text.len());
     let (gz, seen) = server("200 OK", GZ, small).await;
@@ -65,4 +65,11 @@ async fn _7660_壓縮的內容壞掉_寄信不當成功() {
     let body = json!({ "to": "b", "body": "嗨", "client_id": "11111111-2222-4333-8444-555555555555" });
     let e = relay(&url).api("send", Some(body)).await.unwrap_err();
     assert!(e.contains(crate::err_code::READ_BROKEN), "{e}");
+}
+
+#[test]
+fn _7660_解開後超過上限就停_剛好在上限的照收() {
+    let small = packed(&"a".repeat(4000));
+    assert_eq!(gz::unpack(&small, 4000), Ok("a".repeat(4000)));
+    assert_eq!(gz::unpack(&small, 3999), Err(()));
 }

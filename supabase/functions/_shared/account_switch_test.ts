@@ -114,7 +114,7 @@ Deno.test("acct_login_alert：收件人不由用戶端指定、只轉四個固�
 Deno.test("parseSwitch：指令只帶節點與 email；多餘欄位（憑證、指令）丟掉", () => {
   assertEquals(parseSwitch({ node: "W", vendor: "claude", email: "B@X.test", token: "SECRET", command: "calc.exe" }), { node: "W", vendor: "claude", email: "b@x.test" });
   assertEquals(parseSwitch({ node: "W;x", vendor: "claude", email: "b@x.test" }), { error: "bad_request" });
-  assertEquals(parseSwitch({ node: "W", vendor: "codex", email: "b@x.test" }), { error: "bad_vendor" });
+  assertEquals(parseSwitch({ node: "W", vendor: "codex", email: "b@x.test" }), { node: "W", vendor: "codex", email: "b@x.test" });
   assertEquals(parseSwitch({ node: "W", vendor: "gemini", email: "b@x.test" }), { error: "bad_vendor" });
   assertEquals(parseSwitch({ node: "W", vendor: "grok", email: "B@X.test", token: "SECRET" }), { node: "W", vendor: "grok", email: "b@x.test" });
   assertEquals(parseSwitch({ node: "W", vendor: "claude", email: "../x" }), { error: "bad_email" });
@@ -170,6 +170,10 @@ Deno.test("acct_list／acct_switch_status／pending／result 的參數檢查與�
   const pr = await handleAcctAction(p.deps, { id: "W" }, "acct_switch_pending", {});
   assertEquals(pr.body.requests.length, 1);
   assertEquals(p.calls[0], { fn: "asn_relay_acct_switch_pending", args: { p_node: "W" } });
+  await handleAcctAction(p.deps, { id: "W" }, "acct_switch_pending", { again: true });
+  assertEquals(p.calls[1].args, { p_node: "W", p_again: true });
+  await handleAcctAction(p.deps, { id: "W" }, "acct_switch_pending", { again: "1" });
+  assertEquals(p.calls[2].args, { p_node: "W" });
 
   const res = fakeDeps(() => ({ ok: true }));
   assertEquals((await handleAcctAction(res.deps, { id: "W" }, "acct_switch_result", { id: ID, status: "ok", detail: "x".repeat(900) })).status, 200);

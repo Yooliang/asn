@@ -20,7 +20,7 @@ test('#3186 寬版手機的設定分類照手機能力，電腦照舊', () => {
   const phone = wideSettingCats({ phone: true }).map(c => c.key)
   assert.ok(phone.includes('notify') && phone.includes('devices'))
   for (const key of DESKTOP_ONLY) assert.ok(!phone.includes(key), key)
-  assert.equal(wideSettingCats({ phone: false }), SETTING_CATS)
+  assert.deepEqual(wideSettingCats({ phone: false }), SETTING_CATS)
 })
 
 function mountList(isPhone) {
@@ -116,5 +116,5 @@ test('#3186 清單頁讓指紋驗證跟著寬版或窄版的面板', () => {
 })
 
 test('#3186 清單頁把分類清單與手機旗標交給樣板', () => {
-  assert.match(read('ui/pages/list/list.js'), /settingCats: wideSettingCats\(\{ phone: isPhone \}\), widePanel: widePhonePanelProps\(\{ phone: isPhone, peerVerify, caps \}\)/)
+  assert.match(read('ui/pages/list/list.js'), /settingCats: wideSettingCats\(\{ phone: isPhone, caps \}\), widePanel: widePhonePanelProps\(\{ phone: isPhone, peerVerify, caps \}\)/)
 })

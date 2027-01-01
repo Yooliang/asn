@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { boardOf, decide, describe, isFull, isOwnBranch, labeledOf, mails, memberOf, mergeMessage, newPack, numbersOf, OWN_PREFIX, packBody, packTitle, parseMode, readyAfter, refs, SIZE, toMember, toView, toWatch, withDefaults } from './pack-lib.mjs';
-import { CAN_ALL } from './pack-rules.mjs';
-import { OWNER, packQuery, REPO as FULL_NAME, REPO_NAME } from './queries.mjs';
+import { CAN_ALL, tipOf } from './pack-rules.mjs';
+import { moreChecksQuery, moreFilesQuery, olderCommentsQuery, OWNER, packQuery, REPO as FULL_NAME, REPO_NAME } from './queries.mjs';
 import { FREE_TURN } from './turn.mjs';
 
 const REPO = `repos/${FULL_NAME}`;
@@ -17,9 +17,65 @@ const isDenied = ({ status, message }) => status === 403 && /workflow|not access
 
 const WRITES = new Set(['open', 'resume', 'gone', 'merge', 'void']);
 
+const MAX_PAGES = 30;
+const contextsOf = (pr) => tipOf(pr)?.statusCheckRollup?.contexts;
+const withContexts = (pr, contexts) => ({ ...pr, commits: { nodes: [{ commit: { ...tipOf(pr), statusCheckRollup: { contexts } } }] } });
+
+const COMMENTS = {
+  query: olderCommentsQuery,
+  listOf: (pr) => pr.comments,
+  pageOf: (got) => got.comments,
+  cursor: ({ pageInfo }) => pageInfo?.hasPreviousPage && pageInfo.startCursor,
+  idOf: (c) => c.id,
+  join: (pr, page, fresh) => ({ ...pr, comments: { ...page, nodes: [...fresh, ...pr.comments.nodes] } }),
+};
+const CHECKS = {
+  query: moreChecksQuery,
+  listOf: contextsOf,
+  pageOf: (got, pr) => (got.headRefOid === pr.headRefOid ? contextsOf(got) : null),
+  cursor: ({ pageInfo }) => pageInfo?.hasNextPage && pageInfo.endCursor,
+  idOf: (c) => c.databaseId,
+  join: (pr, page, fresh) => withContexts(pr, { ...page, nodes: [...contextsOf(pr).nodes, ...fresh] }),
+};
+const FILES = {
+  query: moreFilesQuery,
+  listOf: (pr) => pr.files,
+  pageOf: (got, pr) => (got.headRefOid === pr.headRefOid && got.files.totalCount === pr.files.totalCount ? got.files : null),
+  cursor: ({ pageInfo }) => pageInfo?.hasNextPage && pageInfo.endCursor,
+  idOf: (f) => f.path,
+  join: (pr, page, fresh) => ({ ...pr, files: { ...page, nodes: [...pr.files.nodes, ...fresh] } }),
+};
+
+async function readAll(github, prs, { query, listOf, pageOf, cursor, idOf, join }) {
+  const left = (pr) => {
+    const list = listOf(pr);
+    return list?.totalCount > list?.nodes.length && cursor(list);
+  };
+  let current = prs;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const missing = current.filter(left);
+    if (!missing.length) return current;
+    const { repository } = await github.graphql(query(missing.map((pr) => ({ number: pr.number, at: left(pr) }))));
+    let grew = false;
+    current = current.map((pr) => {
+      const got = repository[`p${pr.number}`];
+      const more = got && pageOf(got, pr);
+      if (!left(pr) || !more) return pr;
+      const known = new Set(listOf(pr).nodes.map(idOf));
+      const fresh = more.nodes.filter((n) => !known.has(idOf(n)));
+      grew ||= fresh.length > 0;
+      return join(pr, more, fresh);
+    });
+    if (!grew) return current;
+  }
+  return current;
+}
+
 async function readDetails(github, numbers) {
   const view = toView((await github.graphql(packQuery(numbers))).repository);
-  return { ...view, prs: await github.vouch(view.prs) };
+  let prs = view.prs;
+  for (const kind of [COMMENTS, CHECKS, FILES]) prs = await readAll(github, prs, kind);
+  return { ...view, prs: await github.vouch(prs) };
 }
 export const readView = (github, overview, state, turn = 0) => readDetails(github, toWatch(overview, state, turn));
 

@@ -1,4 +1,5 @@
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 export const WEB_USED_KEY = 'asnWebUsedAt'
 const DEFAULT_MINUTES = 240
@@ -24,7 +25,7 @@ export function createIdleWatch({ session, storage = undefined, win = globalThis
   const begin = () => at(now())
   const mark = () => { const v = read(); if (v === null || Math.abs(now() - v.at) >= MARK_MS) begin() }
   const learn = async () => {
-    if (now() - limitAt < LIMIT_MS) return
+    if (sinceMs(limitAt, now()) < LIMIT_MS) return
     try {
       const got = await readMinutes()
       if (!Number.isInteger(got) || got <= 0) return
