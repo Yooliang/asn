@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { CHAT_NOTE_TEXT } from '../../app/ui/lib/chat/chat-note.mjs'
 
 closeAtEnd()
-const F = '20261231140000_chat_note_no_partner.sql'
+const F = '20270102020000_chat_note_no_partner.sql'
 const PREV = '20261228686000_chat_note_pi_reason.sql'
 const DIR = new URL('../migrations/', import.meta.url)
 const read = (f) => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r+\n/g, '\n')
