@@ -229,17 +229,14 @@ export const checkLinux = raw => {
   for (const [k, only] of [['id-token', 'attest-linux'], ['attestations', 'attest-linux'], ['issues', 'notify']]) {
     for (const [jobId, j] of Object.entries(jobs)) if (jobId !== only && new RegExp(`^${k}:`, 'm').test(textOf(j))) bad.push(`${k} 只能在 ${only}，但 ${jobId} 有`)
   }
-  // actions：guard 只准 read、write 只准 linux-site-publish（其餘 job 一律不准有）
   for (const [jobId, j] of Object.entries(jobs)) for (const m of textOf(j).matchAll(/^actions:\s*(\S+)/gm)) if (!(jobId === 'guard' && m[1] === 'read') && !(jobId === SITE_JOB && m[1] === 'write')) bad.push(`actions: ${m[1]} 不准出現在 ${jobId}（guard 只准 read、write 只准 ${SITE_JOB}）`)
   bad.push(...usesProblems(wf), ...checkoutProblems(wf, 4))
-  // 下游看 auto、順序
   if (jobs.linux !== undefined && jobs.linux.if !== AUTO_IF) bad.push(`job linux 要有 if: ${AUTO_IF}`)
   if (jobs.linux !== undefined && needsOf(jobs.linux).join() !== 'guard') bad.push('linux 只能依賴 guard')
   if (jobs['attest-linux'] !== undefined && needsOf(jobs['attest-linux']).join() !== 'linux,linux-bridge,linux-smoke-gate') bad.push('attest-linux 要在 linux、linux-bridge 與 linux-smoke-gate 之後')
   if (jobs.notify !== undefined) {
     if (jobs.notify.if !== 'always()') bad.push('notify 要有 if: always()')
     for (const j of ['guard', 'linux', 'linux-bridge', 'linux-smoke-gate', 'attest-linux']) if (!needsOf(jobs.notify).includes(j)) bad.push(`notify 的 needs 缺 ${j}`)
-    // 比照電腦版 desktop-sign：linux-sign 刻意不接進通知
     if (needsOf(jobs.notify).includes(SIGN_JOB)) bad.push('notify 不接 linux-sign（notify_status 還不認得它）')
     for (const j of [PUBLISH_JOB, SITE_JOB]) if (needsOf(jobs.notify).includes(j)) bad.push(`notify 不接 ${j}（比照 desktop-publish）`)
   }

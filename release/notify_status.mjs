@@ -22,16 +22,10 @@ const NEEDS = {
   linux: ['guard'], 'linux-bridge': ['guard'], 'linux-smoke': ['guard'], 'linux-smoke-gate': ['linux-smoke'], 'attest-linux': ['linux', 'linux-bridge', 'linux-smoke-gate'],
 }
 
-// repo variable ASN_RELEASE_AUTO：只有值恰為 true 才是 true（未設定、空字串、false、TRUE 都不是）
-// 守門失敗時能寫進公開留言的步驟名：只收這幾個固定的字串（不收呼叫端給的任意文字）
-// 與 asn-release.yml 的 guard「記錄卡在哪一步」那步輸出的字串一一對應（守門測試會對照）
 export const GUARD_STEPS =['標籤與版本檔', 'Play 版號計算', 'CHANGELOG 與官網紀錄預檢', 'GitHub Release 狀態', '別的發版 run 在跑', '其他']
 
-// 連結只收本 repo 的 Actions 執行頁（run 或 job），不收查詢字串、片段與其他網域
 export const RUN_URL_RE = /^https:\/\/github\.com\/Yooliang\/asn\/actions\/runs\/[0-9]+(\/job\/[0-9]+)?$/
 
-// Play 兩條測試軌道的結果文字（內部測試必成功才會到這裡）。playAlpha：{ status: 'ok'|'failed', kind: 'permission'|'notfound'|'other' }。
-// 只用固定說明，不放 Google 的原始錯誤（留言在公開 issue）。沒給 playAlpha 就只講內部測試。
 const ALPHA_WHY = {
   permission: ['服務帳戶沒有封閉測試的發布權限', 'Play Console 的「使用者和權限」，替服務帳戶打開「發布到測試軌道」'],
   notfound: ['Play 上找不到封閉測試軌道', 'Play Console 的「測試」→「封閉測試」，確認軌道已建立'],
