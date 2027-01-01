@@ -171,6 +171,11 @@ mod tests {
     // 再去掉註解（註解裡寫到字樣不算）。「還沒收斂」的清單只准變少：實際比清單多紅、比清單少也紅（要同步改清單）。
     use std::collections::BTreeMap;
 
+    fn in_partner_ops(rel: &str) -> bool {
+        let moved = || include_str!("partner_ops.rs").lines().filter_map(|l| l.trim().strip_prefix("#[path = \"../")?.strip_suffix("\"]"));
+        rel == "bridge/partner_ops.rs" || rel.starts_with("bridge/partner_ops/") || moved().any(|m| m == rel)
+    }
+
     fn prod_sources() -> Vec<(String, String)> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         crate::settings::src_scan::prod_files(&root).into_iter().map(|(rel, prod)| (rel, crate::settings::src_scan::strip_comments(&prod))).collect()
@@ -258,9 +263,13 @@ mod tests {
     /// 「現名與手機給的名字是否不同」都問 `window_called`；pi 的登記檔照對話編號認視窗
     #[test]
     fn 守門_遠端操作比對名字只准經比較函式() {
+        let moved: Vec<String> = prod_sources().into_iter().map(|(r, _)| r).filter(|r| r.starts_with("vendors/") && in_partner_ops(r)).collect();
+        for file in ["vendors/pi/compact_pi.rs", "vendors/pi/pi_handover.rs", "vendors/pi/pi_slash.rs"] {
+            assert!(moved.iter().any(|m| m == file), "搬到各家資料夾的也要查：{file}，現在查 {moved:?}");
+        }
         let pats = ["== t.name", "== op.name", "!= op.name", "== Some(name)", "!= Some(name)", "== new_name", "!= Some(new_name)"];
         let mut got = BTreeMap::new();
-        for (rel, prod) in prod_sources().into_iter().filter(|(r, _)| r == "bridge/partner_ops.rs" || r.starts_with("bridge/partner_ops/")) {
+        for (rel, prod) in prod_sources().into_iter().filter(|(r, _)| in_partner_ops(r)) {
             for p in pats {
                 let n = prod.matches(p).count();
                 if n > 0 {
@@ -317,7 +326,7 @@ mod tests {
         assert!(begin.contains("window_ident(&op.partner_id)") && begin.contains("take_turn_with(") && begin.contains("release("), "begin 照代號算身分再搶位，做完 release");
         let close_dup = fn_body("bridge/partner_ops/dup.rs", "fn close_dup(");
         assert!(close_dup.contains("same_name.iter()") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight，鍵是那幾位的代號");
-        let ops_inflight: crate::key_tables::SourcePathMap<usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
+        let ops_inflight: crate::key_tables::SourcePathMap<usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| in_partner_ops(f)).collect();
         assert_eq!(ops_inflight, expect(&[("bridge/partner_ops/window_find.rs", 3)]), "PartnerOps 的 inflight 只准 claim、release 動它（busy 只讀有沒有人在做）");
         assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops/handover.rs", 1)]));
         for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover_with("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {
