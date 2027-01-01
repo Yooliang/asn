@@ -10,7 +10,7 @@
       "command": "agy",
       "args": [],
       "cwd": "C:\\Users\\你\\.asn\\workers\\Gemini",
-      "label": "工作者",
+      "label": "背景夥伴",
       "model": "",
       "permissions": {
         "read": "allow",
@@ -37,7 +37,7 @@
       "command": "node",
       "args": ["C:\\path\\to\\node_modules\\google-antigravity-acp\\dist\\cli.js", "--binary-path", "C:\\Users\\你\\AppData\\Local\\agy\\bin\\agy.exe", "--no-skip-permissions"],
       "cwd": "C:\\Users\\你\\.asn\\workers\\Gemini-ACP",
-      "label": "工作者",
+      "label": "背景夥伴",
       "permissions": { "write": "deny", "execute": "deny" }
     },
     {

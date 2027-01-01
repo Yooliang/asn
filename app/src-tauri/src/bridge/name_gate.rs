@@ -234,7 +234,7 @@ mod tests {
         let want = expect(&[
             ("launch/config.rs", 2),
             ("bridge/engines/acp_config.rs", 1),
-            ("bridge/engines/grok_adopt.rs", 1),
+            ("vendors/grok/grok_adopt.rs", 1),
             ("bridge/engines/pi_adopt.rs", 1),
             ("relay/builders.rs", 1),
         ]);

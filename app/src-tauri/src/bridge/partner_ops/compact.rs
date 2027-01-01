@@ -214,14 +214,12 @@ fn window_environ(pid: u32) -> Option<Vec<u8>> {
 }
 
 impl PartnerOps {
-    /// 本機發起專用的副本（見檔頭）：只有程式內部的壓縮巡檢與工作管理員的「交接」鈕會用，後台佇列碰不到
     pub(crate) fn local_twin(&self) -> Arc<PartnerOps> {
         let mut twin = PartnerOps::new(self.relay.clone(), self.log.clone(), self.handoff_dir.clone(), Arc::new(LocalEnv(self.env.clone())), self.dirs.clone(), self.protect.clone());
-        // 換班登記的「新對話屬於哪一位」要交到原本那份，收發橋只從那裡取（#2898）
         let own = Arc::get_mut(&mut twin).expect("剛建好的副本只有這一份參考");
         own.inherits = self.inherits.clone();
-        // 「換班等前任」的清單也交到原本那份：等交接期間遠端按「關閉」照換班的規則放行（#2990；操作位由 `run_handover` 在原本那份佔）
         own.handing = self.handing.clone();
+        own.acp = Mutex::new(self.acp_admin());
         if let Some(directory) = self.directory.lock().unwrap().clone() {
             twin.set_directory(directory);
         }
@@ -367,10 +365,13 @@ impl PartnerOps {
             }
         }
         wins.extend(self.codex_wins(&mut st.progress));
+        wins.extend(self.pi_wins());
         let live: HashSet<&str> = wins.iter().map(|w| w.sid.as_str()).collect();
         st.progress.retain(|k, _| live.contains(k.as_str()));
         st.custom_why.retain(|k, _| live.contains(k.as_str()));
         crate::bridge::usage_totals::publish_custom(wins.iter().map(|w| (w.sid.clone(), w.custom_config)));
+        drop(st);
+        wins.extend(self.acp_admin().map(|a| a.compact_wins()).unwrap_or_default().into_iter().map(|w| w.win));
         wins
     }
 
@@ -466,11 +467,10 @@ impl PartnerOps {
         let who = if auto { format!("本機（壓縮 {count} 次自動交接）") } else { "本機（工作管理員按交接）".to_string() };
         let partner_id = self.partner_of_session(&sid).map(|p| p.to_string()).unwrap_or_default();
         let name = shown.to_string();
-        // 按了「交接」、在等答覆的人（自動交接沒有）
         let asked = if auto { None } else { self.compact.lock().unwrap_or_else(|e| e.into_inner()).replies.remove(&sid) }.unwrap_or_default();
-        // 和遠端操作搶同一個位子：搶不到就先不交接。不算失敗（不寄信）、不算叫過這一輪，自動的下一次巡檢再看
-        let Some(turn) = self.turn_guard(lock_key(&partner_id)) else {
-            self.log.line(&format!("compact: 「{}」正在處理另一個操作，這次先不交接", clean(&name, PARTNER_NAME_MAX)));
+        let working = auto && self.acp_admin().is_some_and(|a| a.compact_wins().iter().any(|w| w.win.sid == sid && w.busy));
+        let Some(turn) = (!working).then(|| self.turn_guard(lock_key(&partner_id))).flatten() else {
+            self.log.line(&format!("compact: 「{}」{}，這次先不交接", clean(&name, PARTNER_NAME_MAX), if working { "手上還有事" } else { "正在處理另一個操作" }));
             let flush = {
                 let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
                 st.tracker.postpone(&sid);
@@ -559,14 +559,10 @@ impl PartnerOps {
         }
     }
 
-    /// 寄通知信給本人（後台 compact_notice）。舊後台（404）、參數不合（400）、節點停用（403）、寄送失敗都只記 log，不擋交接
     async fn send_compact_mail(&self, act: &Act) {
         let Act::Mail { sid, name, count, kind, n } = act else { return };
-        let (k, reason, pct) = compact::mail_fields(kind);
-        // 只有「讀不到額度」那一種信才附原因代碼（#2409）；不影響寄不寄、寄什麼
+        let (mut k, reason, pct) = compact::mail_fields(kind);
         let why = if k == "remind_unknown" { self.compact.lock().unwrap_or_else(|e| e.into_inner()).reasons.get(sid).cloned() } else { None };
-        // `count` 是實際壓縮了幾次，`n` 是設定的「壓縮 N 次自動交接」：通知裡教人取消勾選時要講設定的那個（#2705）
-        // 後台（Edge 的 COUNT_MAX、資料庫函式的 p_count）只收 1～100，超過回 bad_request、信就丟掉；壓縮超過 100 次的視窗，信裡照樣寄、數字寫 100
         let mut body = json!({ "window": clean(name, PARTNER_NAME_MAX), "count": (*count).min(NOTICE_COUNT_MAX), "kind": k, "n": n });
         if let Some(r) = reason {
             body["reason"] = json!(r);
@@ -574,7 +570,14 @@ impl PartnerOps {
         if let Some(p) = pct {
             body["pct"] = json!(p);
         }
-        match self.relay.api_status("compact_notice", body).await {
+        let mut answer = self.relay.api_status("compact_notice", body.clone()).await;
+        if k == compact::REMIND_NO_BALANCE && matches!(answer, Ok((400, _))) {
+            self.log.line(&format!("compact-notice: 後台還不認得 {k}，改寄 remind_unknown window={}", clean(name, PARTNER_NAME_MAX)));
+            k = "remind_unknown";
+            body["kind"] = json!(k);
+            answer = self.relay.api_status("compact_notice", body).await;
+        }
+        match answer {
             Ok((200, v)) => self.log.line(&compact::notice_line(&clean(name, PARTNER_NAME_MAX), k, v.get("notify").and_then(Value::as_str).unwrap_or(""), why.as_deref())),
             Ok((status, _)) => self.log.line(&format!("compact-notice: 後台回 {status}，只記 log window={} kind={k}{}", clean(name, PARTNER_NAME_MAX), why.as_deref().map(|r| format!(" reason={r}")).unwrap_or_default())),
             Err(e) => self.log.line(&format!("compact-notice failed: {}", clean(&e, 120))),
