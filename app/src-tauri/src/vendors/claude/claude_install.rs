@@ -98,7 +98,6 @@ pub fn install_with_record(d: &Deps, work: &Path, platform: &str, final_exe: &Pa
     vi::install(d, &SPEC, &rel, &args, work, final_exe, INSTALL_TIMEOUT)
 }
 
-/// 驗證式安裝（不需要記錄的呼叫端用；目前只有測試）
 #[cfg(test)]
 pub fn install(d: &Deps, work: &Path, platform: &str, final_exe: &Path) -> Result<String, String> {
     install_with_record(d, work, platform, final_exe).0

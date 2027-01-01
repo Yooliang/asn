@@ -42,7 +42,7 @@ fn 重置時間認不得時只記形狀() {
 
 #[test]
 fn 登入失效和其他原因寫給使用者看的字() {
-    let login = Login { id: ID.into(), account: String::new(), mark: None };
+    let login = Login { id: ID.into(), account: String::new(), mark: None, ready: true };
     let shown = |f: Failure| f.shown(GrokQuota.sign_in_again(&login));
     assert_eq!(shown(Failure::Auth), "Grok 登入已過期，請在這台開一次 Grok 或重新登入");
     assert_eq!(shown(Failure::Other("連線失敗".into())), "連線失敗");
@@ -54,7 +54,7 @@ fn 開關只認自己的名字_關掉就不讀也不留數字() {
     let mut s = Settings::default();
     assert!(GrokQuota.switch("agy", false).is_none());
     let home = tempfile::tempdir().unwrap();
-    let at = Place { user_home: home.path() };
+    let at = Place { home: home.path(), user_home: home.path(), now_ms: NOW, free_bytes: None };
     assert_eq!(GrokQuota.logins(&at, &s).len(), 1);
     GrokQuota.switch("grok", false).unwrap()(&mut s);
     assert_eq!(s, Settings { grok_usage: false, ..Default::default() });

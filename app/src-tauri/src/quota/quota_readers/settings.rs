@@ -6,7 +6,7 @@ pub fn settings_path(home: &Path) -> PathBuf {
     crate::home::system_item(home, FILE)
 }
 
-pub(super) fn dir_of(home: &Path) -> PathBuf {
+pub(crate) fn dir_of(home: &Path) -> PathBuf {
     settings_path(home).parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
@@ -31,7 +31,6 @@ pub fn set_source(home: &Path, source: &str, on: bool) -> Result<(), String> {
         return change_settings(home, apply);
     }
     let apply: Change = match source {
-        "agy" => Box::new(move |s| s.agy_usage = on),
         "extra_claude" => Box::new(move |s| {
             s.extra_claude_usage = on;
             s.extra_claude_refresh = s.extra_claude_refresh && on;
@@ -54,10 +53,8 @@ pub fn view(home: &Path) -> Value {
     let failures = FAILURES.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let extra: Vec<Value> = crate::claude_extra::dirs(home).into_iter().map(|(name, _)| json!({ "name": name, "status": failures.get(&format!("claude:{name}")) })).collect();
     let mut page = json!({
-        "agy": s.agy_usage,
         "extra_claude": s.extra_claude_usage, "extra_claude_refresh": s.extra_claude_refresh, "extra_claude_dirs": extra,
         "status": {
-            "agy": failures.get("agy"),
         },
     });
     for source in SOURCES {

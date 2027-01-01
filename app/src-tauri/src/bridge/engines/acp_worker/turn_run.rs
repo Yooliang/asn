@@ -340,7 +340,7 @@ impl Worker {
         if self.st.lock().unwrap().health != Health::Ok {
             self.set_health(Health::Ok, "");
         }
-        crate::quota_readers::note_agy_reply(&self.i.cfg.roster_engine, now_ms() as i64);
+        crate::agy_quota::note_reply(&self.i.cfg.roster_engine, now_ms() as i64);
     }
 
     pub(super) fn drop_broken_driver(&self, code: &str) {

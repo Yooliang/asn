@@ -68,7 +68,7 @@ test('#6999 登記檔記目前的思考強度，讀不到或怪值不寫', () =>
 })
 
 test('#6999 電腦端用來認「收得下思考強度」的版本號，跟擴充報的對得上；5、6 版沒有這個功能，不能算', () => {
-  const rust = fs.readFileSync(new URL('../../../app/src-tauri/src/bridge/engines/pi_control.rs', import.meta.url), 'utf8')
+  const rust = fs.readFileSync(new URL('../../../app/src-tauri/src/vendors/pi/pi_control.rs', import.meta.url), 'utf8')
   const need = Number(/pub const THINKING_EXT: u64 = (\d+);/.exec(rust)[1])
   assert.ok(need > 6 && need <= EXT_VERSION, `${need}`)
 })
