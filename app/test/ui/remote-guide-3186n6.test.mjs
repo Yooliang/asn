@@ -133,8 +133,9 @@ test('#3186 n6 按了沒地方走的不給鈕：安裝入口沒開、也接不�
   const rows = remoteGuideRows(card({ accounts: [] }), false)
   const claude = rows.find(r => r.key === 'claude')
   assert.deepEqual([claude.action, claude.note], [null, GUIDE_TEXT.loginHere])
-  const grok = remoteGuideRows({ vendors: [{ key: 'grok', state: 'login_failed', relogin: { kind: 'remote' } }], missing: [] }, false).find(r => r.key === 'grok')
-  assert.equal(grok.action, null, '手機沒有替 Grok 登入的流程')
+  const action = (key, more) => remoteGuideRows({ vendors: [{ key, state: 'login_failed', ...more }], missing: [] }, false).find(r => r.key === key).action
+  assert.equal(action('grok', {}), null, '那台還做不到替 Grok 登入')
+  assert.equal(action('grok', { login: { kind: 'remote' } }), 'login', '那台做得到就給鈕')
 })
 
 test('#3186 n6 清單頁接住「開一個視窗」：開新夥伴框、選好那台和那一家', () => {

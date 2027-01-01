@@ -114,7 +114,7 @@ mod tests {
     fn 能一鍵安裝的只有這幾家_其他都是請使用者到官網() {
         let of = |kind| tools().iter().filter(|t| t.install == kind).map(|t| t.id.as_str()).collect::<Vec<_>>();
         assert_eq!(of(InstallKind::Verified), ["claude", "codex", "agy"]);
-        assert_eq!(of(InstallKind::Npm), ["pi", "mcode"]);
+        assert_eq!(of(InstallKind::Npm), ["grok", "pi", "mcode"]);
         assert!(of(InstallKind::Npm).iter().all(|id| crate::agent_setup::npm_install::of(id).is_some()), "清單寫 npm 的，npm_install.rs 要有它的套件名稱");
     }
 
