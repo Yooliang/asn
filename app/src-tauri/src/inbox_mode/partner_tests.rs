@@ -61,7 +61,7 @@ fn me() -> Window {
 async fn round(api: &Relay, own: &mut InboxSelf) -> Option<String> {
     let mut w = me();
     let lg = |_: &str| {};
-    own.sync(api, std::slice::from_mut(&mut w), 5_000, &lg).await;
+    own.sync(api, std::slice::from_mut(&mut w), None, 5_000, &lg).await;
     w.partner_id.map(|id| id.to_string())
 }
 
@@ -192,9 +192,9 @@ fn sessions_with_two() -> tempfile::TempDir {
 
 async fn listed_round(api: &Relay, own: &mut InboxSelf, sessions: &Path) -> Vec<(String, Option<String>)> {
     let status = sessions.join("沒有status");
-    let mut ws = roster_windows(ME, "inbox", sessions, &status, |_| true, 1000, None);
+    let mut ws = roster_windows(ME, "inbox", sessions, &status, |_| true, 1000, None, &Default::default());
     let lg = |_: &str| {};
-    own.sync(api, &mut ws, 5_000, &lg).await;
+    own.sync(api, &mut ws, None, 5_000, &lg).await;
     ws.into_iter().map(|w| (w.name, w.partner_id.map(|id| id.to_string()))).collect()
 }
 
@@ -383,4 +383,36 @@ async fn _3447_查不到啟動時間的程序換對話_算新的一位() {
     let after = listed_round(&api, &mut own, sessions.path()).await;
     assert_ne!(after[1].1, before[1].1, "只有程序編號、沒有啟動時間，不能拿來認人");
     assert_eq!(b.fake.of("partner_claim").len(), 3, "新的一位要多要一次號");
+}
+
+#[tokio::test]
+async fn _9240_回報的對話就是名單上那個視窗的_不寫兩次() {
+    let d = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    let b = backend(true);
+    let api = relay(&b.fake.url());
+    let mut own = InboxSelf::new(d.path());
+    session_row(sessions.path(), 99_999_998, "家-同一段", Some(SID_A));
+    let usage = |id: &str| Some(json!({ "session_id": id, "new_tokens": 1, "output_tokens": 1, "cache_read_tokens": 1, "sub_tokens": 0, "age_s": 0, "compact_none": true }));
+    for id in [SID_A, SID_B] {
+        let mut ws = roster_windows(ME, "inbox", sessions.path(), &sessions.path().join("沒有status"), |_| true, 1000, None, &Default::default());
+        own.sync(&api, &mut ws, usage(id), 5_000, &|_: &str| {}).await;
+    }
+    let sent: Vec<serde_json::Value> = b.fake.of("partner_sync").iter().map(|r| r.json()).collect();
+    let ids = |body: &serde_json::Value| body["windows"].as_array().unwrap().iter().map(|w| w["session_id"].as_str().map(str::to_string)).collect::<Vec<_>>();
+    assert_eq!(ids(&sent[0]), [None, Some(SID_A.to_string())], "兩列同一段對話，後台會兩列都不收");
+    assert_eq!(sent[0]["usage"][0]["session_id"], SID_A);
+    assert_eq!(ids(&sent[1]), [Some(SID_B.to_string()), Some(SID_A.to_string())]);
+}
+
+#[test]
+fn _9240_讀不懂回報檔只講一次_換了原因再講() {
+    let d = tempfile::tempdir().unwrap();
+    let mut own = InboxSelf::new(d.path());
+    let told = Mutex::new(vec![]);
+    let log = |l: &str| told.lock().unwrap().push(l.to_string());
+    for why in [Some("壞了"), Some("壞了"), None, Some("壞了")] {
+        own.unread(why.map(str::to_string), &log);
+    }
+    assert_eq!(told.lock().unwrap().len(), 2);
 }

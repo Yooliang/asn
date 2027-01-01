@@ -29,6 +29,18 @@ test('接手：前景 grok 程序條目的「換班接手」位置變成可用�
   assert.ok(items.filter(i => i.key !== 'handover').every(i => !i.ok && i.reason === '只能顯示，不能管理'), '其餘仍是僅顯示的說明')
 })
 
+test('#6526 Linux 的 grok 程序條目名字不帶前景背景，照樣有「接手」；帶（背景）的仍然沒有', async () => {
+  const { isGrokAdoptable, dialogEngine, ADOPT_LABEL } = await import('../../ui/lib/partner/partner-ops.mjs')
+  const linux = GROK({ agent: 'grok #65324', nick: 'grok #65324' })
+  assert.equal(isGrokAdoptable(linux), true)
+  assert.equal(dialogEngine(linux), 'adopt')
+  assert.deepEqual(menuItems(linux, ctx).filter(i => i.key === 'handover').map(i => [i.label, i.ok]), [[ADOPT_LABEL, true]])
+  assert.equal(isGrokAdoptable(GROK({ agent: 'grok · xAI #65324', nick: 'grok · xAI #65324' })), true, '帶供應商標籤的 Linux 條目也一樣')
+  assert.equal(isGrokAdoptable(GROK({ agent: 'grok #65324（背景）', nick: 'grok #65324（背景）' })), false)
+  assert.equal(isGrokAdoptable(GROK({ agent: 'grok', nick: 'grok' })), false, '沒有程序編號的不是掃描條目')
+  assert.equal(isGrokAdoptable(GROK({ agent: 'grok #0', nick: 'grok #0' })), false, '編號 0 不是真的程序')
+})
+
 test('接手：背景 grok、其他引擎的程序條目、沒登入、電腦沒開放遠端管理時都不能用，並說明原因', async () => {
   const { isGrokAdoptable } = await import('../../ui/lib/partner/partner-ops.mjs')
   const h = (f, c = ctx) => menuItems(f, c).find(i => i.key === 'handover')

@@ -87,7 +87,7 @@ pub use self::actions::pending;
 #[allow(unused_imports)]
 use self::build::{is_bad_request, is_uuid, report_vendors, sub_state_str};
 #[allow(unused_imports)]
-pub use self::build::{build_report, build_report_all, build_report_full, build_report_windows, build_report_with_quota, report_attempts, send_attempts, valid_node, with_codex_saved, with_login_failed, with_quota_fail, with_reader_rows, with_sub_state};
+pub use self::build::{build_report, build_report_all, build_report_full, build_report_windows, build_report_with_quota, report_attempts, send_attempts, valid_node, with_codex_saved, with_login_failed, with_quota_fail, with_own_rows, with_reader_rows, with_sub_state};
 #[allow(unused_imports)]
 use self::outbox::{OUTBOX_MAX, OUTBOX_MAX_AGE_MS, RESULT_RETRY_DELAYS_MS, ResultSend, classify_send_error, flush_rows, outbox_path, outbox_push, outbox_read, outbox_write, post_result, send_result, send_with_retry};
 #[allow(unused_imports)]

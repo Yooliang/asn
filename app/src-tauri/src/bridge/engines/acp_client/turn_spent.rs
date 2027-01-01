@@ -26,6 +26,25 @@ impl Spent {
         let input = token_count(u, "inputTokens")?.checked_sub(cache_read)?.checked_sub(cache_write)?;
         Some(Spent { input, output: token_count(u, "outputTokens")?, cache_write, cache_read }).filter(|s| *s != Spent::default())
     }
+
+    fn of_standard(u: &Value) -> Option<Spent> {
+        let cached = |k: &str| u.get(k).filter(|v| !v.is_null()).map_or(Some(0), |_| token_count(u, k));
+        let (input, output, total) = (token_count(u, "inputTokens")?, token_count(u, "outputTokens")?, token_count(u, "totalTokens")?);
+        let (cache_read, cache_write) = (cached("cachedReadTokens")?, cached("cachedWriteTokens")?);
+        let input = match total.checked_sub(input.checked_add(output)?)? {
+            0 => input.checked_sub(cache_read)?.checked_sub(cache_write)?,
+            apart if apart == cache_read.checked_add(cache_write)? => input,
+            _ => return None,
+        };
+        Some(Spent { input, output, cache_write, cache_read }).filter(|s| *s != Spent::default())
+    }
+
+    fn in_answer(response: &Value) -> Option<Spent> {
+        match response.pointer("/_meta/usage") {
+            Some(u) => Spent::of(u),
+            None => response.get("usage").and_then(Spent::of_standard),
+        }
+    }
 }
 
 const KEEP: usize = 50;
@@ -38,11 +57,11 @@ pub(super) struct Tally {
 }
 
 impl Tally {
-    fn add(&mut self, prompt: &str, usage: Option<&Value>) -> bool {
+    fn add(&mut self, prompt: &str, spent: Option<Spent>) -> bool {
         if self.counted.iter().any(|p| p == prompt) {
             return false;
         }
-        let Some(n) = usage.and_then(Spent::of) else { return false };
+        let Some(n) = spent else { return false };
         if !prompt.is_empty() {
             if self.counted.len() >= KEEP {
                 self.counted.remove(0);
@@ -60,14 +79,14 @@ impl Tally {
     pub(super) fn noted(&mut self, params: &Value) {
         let at = |p: &str| params.pointer(p).and_then(Value::as_str).unwrap_or("");
         if at("/update/sessionUpdate") == "turn_completed" && !at("/update/prompt_id").is_empty() {
-            self.told_now |= self.add(at("/update/prompt_id"), params.pointer("/update/usage"));
+            self.told_now |= self.add(at("/update/prompt_id"), params.pointer("/update/usage").and_then(Spent::of));
         }
     }
 
     pub(super) fn answered(&mut self, response: &Value) {
         let prompt = response.pointer("/_meta/promptId").and_then(Value::as_str).unwrap_or("");
         if !(prompt.is_empty() && self.told_now) {
-            self.add(prompt, response.pointer("/_meta/usage"));
+            self.add(prompt, Spent::in_answer(response));
         }
     }
 

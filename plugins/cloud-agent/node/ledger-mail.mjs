@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { ledgerAccept, ledgerBoot, ledgerMailbox, ledgerMark, ledgerPurge, ledgerReport, ledgerReported, ledgerSeats, ledgerSweep, ledgerSync, ledgerTake, ledgerTrim, ledgerWipe, isPerson } from './ledger-book.mjs'
 import { isObj, Ledger } from './ledger-files.mjs'
-import { askDir, mailOf, windowOf } from './ledger-local.mjs'
+import { ASK_WAIT_MS, askDir, mailOf, windowOf } from './ledger-local.mjs'
 import { ensureDir, writeAtomic } from './lib.mjs'
 
 const PAGE = 100
@@ -283,17 +283,20 @@ export class LedgerMail {
   serve() {
     const dir = askDir(this.ledger)
     ensureDir(dir)
-    for (const name of fs.readdirSync(dir)) fs.rmSync(path.join(dir, name), { force: true })
+    this.dropOld(dir, () => true, ASK_WAIT_MS)
     const look = () => { try { this.answerAll(dir) } catch (e) { this.say('ask', `ledger ask failed: ${e.message}`) } }
     try { this.watching = fs.watch(dir, look) } catch (e) { this.log(`ledger ask watch unavailable: ${e.code}`) }
     this.asking = setInterval(look, 500)
   }
 
-  answerAll(dir) {
-    for (const name of fs.readdirSync(dir).filter(n => n.endsWith('.answer'))) {
-      const file = path.join(dir, name)
-      if (this.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? this.now()) > 60_000) fs.rmSync(file, { force: true })
+  dropOld(dir, which, ms) {
+    for (const file of fs.readdirSync(dir).filter(which).map(name => path.join(dir, name))) {
+      if (this.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? this.now()) > ms) fs.rmSync(file, { force: true })
     }
+  }
+
+  answerAll(dir) {
+    this.dropOld(dir, name => !name.endsWith('.json'), 60_000)
     for (const name of fs.readdirSync(dir).filter(n => n.endsWith('.json'))) {
       const file = path.join(dir, name), work = file.replace(/\.json$/, '.work')
       try { fs.renameSync(file, work) } catch { continue }

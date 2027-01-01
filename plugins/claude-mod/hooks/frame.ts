@@ -10,6 +10,8 @@ export type Frame = {
   room: boolean
   trust: string
   address: string
+  pairRoom: string
+  pairSeq: number
   id: string
   reply: 'yes' | 'no' | '?'
   sender: string
@@ -35,6 +37,8 @@ export function readFrame(text: string): Frame | undefined {
     room: fields.has('群組'),
     trust: trust === 'owner' || trust === 'member' ? trust : '',
     address: field('回信位址'),
+    pairRoom: field('房間編號'),
+    pairSeq: Number(field('房間序號')) || 0,
     id: UUID.exec(field('信件編號'))?.[0]?.toLowerCase() ?? '',
     reply: wants.startsWith('是') ? 'yes' : wants.startsWith('否') ? 'no' : '?',
     sender: field('寄件人'),

@@ -63,10 +63,11 @@ test('背景還原的群組不標已讀：open 帶 mark:false 就不叫後台標
 })
 
 test('接線守門：還原帶群組、等群組列表、整合模式讀進群組訊息但不拉主視窗', () => {
-  const l = read('ui/pages/list/list.js')
+  const l = read('ui/pages/list/open-first-chats.mjs')
   assert.ok(l.includes('roomsLoaded: hub.st.loaded') && l.includes('roomsErr: hub.st.err'), '要等群組列表載完、讀取失敗不還原')
-  const fn = l.slice(l.indexOf('async function restoreOpenSession'), l.indexOf('if (!info.shot) {', l.indexOf('async function restoreOpenSession')))
+  const fn = l.slice(l.indexOf('async function restoreOpenSession'), l.indexOf('export function openFirstChats'))
   assert.ok(fn.includes('openedRooms.add(id)') && fn.includes('hub.open('), '整合模式還原群組要讀訊息')
   assert.ok(!fn.includes("'show_main'") && !fn.includes('openRoomChat('), '整合模式還原不拉主視窗')
+  assert.ok(fn.includes('id === ui.active ? {} : { mark: false }'), '只有目前分頁標已讀，背景的分頁不標')
   assert.ok(fn.includes('!isRoomChat(ui.active)'), '目前分頁是群組時不走 1 對 1 的已讀')
 })

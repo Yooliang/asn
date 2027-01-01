@@ -240,6 +240,20 @@ impl Worker {
         Ok(())
     }
 
+    pub(super) fn settle_start(&self, failed: Option<(u64, super::WorkerError)>) {
+        let mut s = self.st.lock().unwrap();
+        if s.driver.as_ref().is_some_and(|d| d.alive()) {
+            if s.health == super::Health::Unavailable {
+                s.health = super::Health::Ok;
+                s.health_reason.clear();
+                drop(s);
+                self.log_health(super::Health::Unavailable, super::Health::Ok, "");
+            }
+        } else if let Some((_, e)) = failed.filter(|(seq, _)| *seq == s.start_seq) {
+            s.start_error = e.message;
+        }
+    }
+
     pub(super) fn down_text(&self, reason: &str) -> String {
         format!("{} 工作者目前沒有在跑：{reason}", self.i.cfg.name)
     }
