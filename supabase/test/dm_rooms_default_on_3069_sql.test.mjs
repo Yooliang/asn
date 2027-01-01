@@ -96,6 +96,10 @@ const oldOne = async w => {
 for (const [how, off, on] of [
   ['單獨關這個帳號', w => w.turn(false), w => w.turn(true)],
   ['套回復檔', w => w.db.exec(runnable(down)), w => w.db.exec(runnable(mig))],
+  ['套用之後才建立的帳號（還沒有開過的紀錄）直接套回復檔', async w => {
+    await w.db.exec("delete from relay.account_events where event = 'dm_rooms_set'")
+    await w.db.exec(runnable(down))
+  }, w => w.db.exec(runnable(mig))],
 ]) {
   test(`#3069 預設打開過就算開過：${how}、寫回、再補搬舊信，已經用掉的序號不重編，還沒看的不變成看過`, { skip }, async () => {
     const w = await world({ on: false, upto: MIG })
