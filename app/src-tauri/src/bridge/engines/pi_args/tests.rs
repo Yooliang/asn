@@ -48,3 +48,12 @@ fn _1918_啟動設定有同一個旗標_值一樣才算帶過去了() {
     assert_eq!(plan(&v(&["--thinking", "low", "--verbose"]), &profile).dropped, v(&["--thinking"]));
     assert_eq!(plan(&v(&["--thinking"]), &profile).dropped, v(&["--thinking"]));
 }
+
+#[test]
+fn _1918_用等號寫的旗標要整串一樣才算帶過去了() {
+    let flags = Flags { equals: true, ..PI };
+    let dropped = |run: &str| plan_with(&flags, &v(&[run, "請看圖"]), &v(&["--thinking=high", "-e", "./a.ts"])).dropped;
+    assert!(dropped("--thinking=high").is_empty());
+    assert_eq!(dropped("--thinking=low"), v(&["--thinking"]));
+    assert!(plan_with(&flags, &v(&["--thinking=high", "請看圖"]), &v(&["--thinking=high", "./a.ts"])).dropped.is_empty(), "後面接的不是它的值");
+}

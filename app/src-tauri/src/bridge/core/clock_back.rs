@@ -51,6 +51,7 @@ impl Core {
         self.identity.clock_back(now);
         self.rotate.clock_back(now);
         self.wait_alerts.clock_back(now);
+        self.terminal.clock_back(now);
         self.login_alerts.clock_back(now);
         self.sys_alert.clock_back(now);
         self.hold_try_at = 0;

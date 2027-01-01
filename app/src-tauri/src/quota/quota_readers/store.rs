@@ -94,6 +94,10 @@ impl Store {
     }
 }
 
+pub fn rows_of(vendor: &str, now_ms: i64) -> Vec<Value> {
+    store(|s| s.rows(now_ms)).into_iter().filter(|row| row["vendor"] == vendor).collect()
+}
+
 pub fn report_extras(now_ms: i64) -> ReaderExtras {
     store(|s| ReaderExtras { grok: s.windows("grok", now_ms), added: s.rows(now_ms), extra_claude: s.windows("claude", now_ms) })
 }

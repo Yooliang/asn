@@ -69,10 +69,9 @@ export const REASON = {
 const ACP_WHY = {
   resume: '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close', 'interrupt']
+export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close', 'interrupt', 'new_chat']
 const lostArgsText = r => (r.dropped_args?.length ? t('partner.args_lost', { n: r.dropped_args.length }) : r.dropped_args === null && r.kept_terminal === true ? t('partner.args_unread') : '')
 const PI_WHY = {
-  get [NEW_CHAT_OP]() { return REASON.newChatWho },
   restart: REASON.restartOnlyAcp,
 }
 export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'model', 'interrupt', 'new_chat']
@@ -237,7 +236,7 @@ function itemReason(key, friend, engine, offline, ctx) {
 }
 
 function unpairedReason(key, friend, ctx) {
-  return (key === INTERRUPT_OP || ONLINE_OPS.includes(key)) && !friend.partnerId ? notPairedYetText(ctx) : ''
+  return ([INTERRUPT_OP, NEW_CHAT_OP].includes(key) || ONLINE_OPS.includes(key)) && !friend.partnerId ? notPairedYetText(ctx) : ''
 }
 
 function cloudReason(key, friend, offline, ctx) {

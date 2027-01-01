@@ -25,19 +25,41 @@ function walk(dir, skipDirs, out) {
   }
 }
 
-/** file＝foo.rs 的絕對路徑；prod＝true 時每個檔都先去掉 `#[cfg(test)]` 的項目（只看正式碼） */
-export function readModule(file, { prod = false } = {}) {
+function movedOutMods(text, file) {
+  const home = path.dirname(file)
+  const out = []
+  let attrs = ''
+  for (const line of text.split('\n')) {
+    const mod = line.match(/(?:^|\s)(?:pub(?:\([^)]*\))?\s+)?mod\s+([a-z_0-9]+);/)
+    if (mod) {
+      const all = attrs + line
+      const target = all.match(/#\[path\s*=\s*"([^"]+)"\]/)?.[1]
+      if (target && !/#\[cfg\(test\)\]/.test(all)) {
+        const full = path.resolve(home, target)
+        if (!full.startsWith(home + path.sep)) out.push({ name: mod[1], full })
+      }
+      attrs = ''
+    } else if (/^\s*#\[/.test(line)) {
+      attrs += line + '\n'
+    } else if (line.trim()) {
+      attrs = ''
+    }
+  }
+  return out
+}
+
+export function readModule(file, { prod = false } = {}, seen = new Set()) {
   const load = f => (prod ? rustProd(clean(fs.readFileSync(f, 'utf8'))) : clean(fs.readFileSync(f, 'utf8')))
   const text = load(file)
+  seen.add(path.resolve(file))
   const dir = file.slice(0, -3)
-  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return text
   const skip = testNames(text)
   const kids = []
-  walk(dir, skip, kids)
+  if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) walk(dir, skip, kids)
   const parts = kids.filter(k => !skip.has(path.basename(k, '.rs'))).map(k => unSplit(load(k)))
-  // lib.rs 的 generate_handler! 清單裡，命令名前面的「子模組::」是切檔加的；看原文的測試要的是切之前的清單，讀進來時拿掉
-  const names = kids.map(k => path.basename(k, '.rs')).filter(n => !skip.has(n))
-  // 本檔裡切檔腳本加的重新匯出（use self::子模組::{…};）也拿掉，免得名字在文字裡多出現一次
+  const moved = movedOutMods(text, file).filter(m => !skip.has(m.name) && !seen.has(m.full) && !kids.includes(m.full) && fs.existsSync(m.full))
+  for (const m of moved) parts.push(unSplit(readModule(m.full, { prod }, seen)))
+  const names = [...kids.map(k => path.basename(k, '.rs')), ...moved.map(m => m.name)].filter(n => !skip.has(n))
   const reexports = names.length ? new RegExp(`^(?:#\\[allow\\(unused_imports\\)\\]\\n)?(?:#\\[cfg[^\\n]*\\n)*(?:pub(?:\\([^)]*\\))? )?use self::(?:${names.join('|')})::\\{[^}]*\\};\\n`, 'gm') : null
   const bare = reexports ? text.replace(reexports, '') : text
   const main = path.basename(file) === 'lib.rs' && names.length ? bare.replace(new RegExp(`(?<![\\w:])(?:${names.join('|')})::(?=\\w)`, 'g'), '') : bare

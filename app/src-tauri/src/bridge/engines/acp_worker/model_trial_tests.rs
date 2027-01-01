@@ -236,7 +236,7 @@ fn _6640_哪些失敗算型號被拒() {
         (e("agent", "API error (attempt 1): request failed (code 502): HTML response"), "", false),
         (e("quota", "quota exceeded for model"), "", false),
         (e("auth", "invalid credentials"), "", false),
-        (e("stopped", "工作者被停止"), "", false),
+        (e("stopped", "背景夥伴被停止"), "", false),
         (e("timeout", "unknown model"), "", false),
     ] {
         assert_eq!(model_refused(&err, sid), want, "{} {} sid={sid}", err.code, err.message);
