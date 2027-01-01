@@ -1,0 +1,36 @@
+
+
+  └ • Ran code · 抓網頁 · 1 call
+      {"status":"complete","isError":false,"output":"(no
+      output)","data":{"status":"complete","exitCode":0},"truncation":{"truncated":false,"fullOutputPath":"/tmp/mcode9
+      4/home/.minimax/background-tasks/bg_ecdaa3e6-b191-4a7a-b362-1e61cdef3421/output.log"}}
+
+  ● 完成
+
+
+   › CALL ask_user {"title":"部署","steps":[{"question":"要部署到哪裡？","header":"地點","options":[{"label":"測試站
+     ","description":"只有自己人看得到"},{"label":"正式站"}]}]}END
+
+
+  ✓ Answers sent
+    要部署到哪裡？  正式站
+
+  ● 完成
+
+    └ Completed in 0s · ⚡ 3500 tok/s
+
+    Prompt · Enter send · Ctrl+J newline
+    ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ›  /
+    ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+     → help                    Show available commands
+       new (clear)             Start a fresh session in the current workspace
+       changelog               Show the packaged MCode update history
+       sessions (resume)       Search, resume, and manage sessions
+       goal                    Start or manage the current Session Goal
+       plan                    Switch Plan Mode or view the latest Plan
+       review                  Review staged, unstaged, and untracked local changes
+       side (btw)              Ask a side question without interrupting the running task
+       (1/67)
+
+  /tmp/mcode94/wk │ ◇ SLOW 慢慢回 │ Ask │ ✦ fake-1 · Thinking On │ Context 100% left

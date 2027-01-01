@@ -94,3 +94,16 @@ fn bridge_log_找短碼前先去掉每行開頭的時間戳_時間戳含短碼�
     assert!(log_body("1797559523459 bind: 完成\n2345 沒有時間戳的續行").contains("2345"));
 }
 
+
+#[tokio::test]
+async fn _9240_雲端代理綁定時金鑰不被接受_叫他用雲端那種登入() {
+    for (cloud, want) in [(false, key_bind::REVOKED_TEXT.to_string()), (true, key_bind::REVOKED_TEXT.replace("login", "login --cloud"))] {
+        let api = FakeApi::start();
+        api.on("device_key_publish", 401, r#"{"error":"unauthorized"}"#);
+        let d = tempfile::tempdir().unwrap();
+        if cloud {
+            crate::cloud_node::joined(d.path(), "t1-cloud", None);
+        }
+        assert_eq!(run(&api, d.path(), false, Some(1000)).await.0.unwrap_err(), want);
+    }
+}
