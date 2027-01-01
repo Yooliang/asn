@@ -142,7 +142,7 @@ mod agy_tests;
 #[path = "quota_readers/default_on_tests.rs"]
 #[cfg(test)]
 mod default_on_tests;
-#[path = "quota_readers/muse_tests.rs"]
+#[path = "../vendors/muse/quota_tests.rs"]
 #[cfg(test)]
 mod muse_tests;
 
@@ -160,7 +160,7 @@ mod creds;
 mod run;
 #[path = "quota_readers/agy.rs"]
 mod agy;
-#[path = "quota_readers/muse.rs"]
+#[path = "../vendors/muse/quota.rs"]
 mod muse;
 pub use self::muse::Muse;
 pub use self::agy::{note_agy_reply, note_agy_roster};
