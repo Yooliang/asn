@@ -8,6 +8,7 @@ pub mod acp_client;
 pub mod acp_config;
 pub mod acp_doing;
 pub mod agy_quiet;
+pub mod acp_effort;
 pub mod acp_missed;
 pub mod acp_models;
 pub mod acp_policy;
@@ -20,6 +21,7 @@ pub mod codex_ops;
 pub mod codex_state; pub mod codex_lock; pub mod codex_shared;
 #[path = "../../vendors/grok/grok_adopt.rs"]
 pub mod grok_adopt;
+pub mod grok_args;
 pub mod grok_busy;
 pub mod mail_notes;
 pub mod partner_queue;

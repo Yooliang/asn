@@ -1,7 +1,6 @@
-//! 一個 ACP 工作者：序列化的信件佇列＋長駐驅動（agy 原生或標準 ACP）＋權限政策＋問人授權＋健康狀態。
-//! 對應 engines/acp-worker.mjs。不知道仲介與橋，只透過事件通道（已轉交／失敗／回覆）與 Notifier（寄授權詢問／登入通知）跟外面講話。
 use super::acp_approvals::{ask_text, Answer, Approvals, Target};
 use super::acp_config::{NotifyTo, WorkerCfg};
+use super::acp_effort::Thinking;
 use super::acp_policy::{category_label, decide, inside_agy_conv_dir, is_network_error, paths_block_reason, read_block_reason, redact, upstream_5xx, Req, Verdict, WorkerError, NO_READ_PATH_NOTE};
 use super::acp_sensitive::{roots_for_worker, ReadVerdict};
 use super::mail_notes::{MAIL_EXTERNAL_DATA, MAIL_FRAME_MARK, MAIL_HEAD_MARK};
@@ -102,6 +101,9 @@ pub trait Driver: Send + Sync {
         None
     }
     fn take_spent(&self) -> Option<Spent> {
+        None
+    }
+    fn thinking(&self) -> Option<&dyn Thinking> {
         None
     }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
@@ -568,6 +570,7 @@ impl Worker {
         let called_off = |s: &St| s.stopping || s.driver_gen != gen;
         if r.is_ok() && !called_off(&self.st.lock().unwrap()) {
             self.record_started_model();
+            self.restore_effort(&d).await;
         }
         let (stopped, gone, back_up) = {
             let mut s = self.st.lock().unwrap();

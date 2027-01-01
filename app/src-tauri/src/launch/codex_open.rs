@@ -6,6 +6,7 @@ mod opened;
 pub(crate) mod own_provider;
 mod server;
 pub(crate) mod slash;
+#[path = "../vendors/codex/codex_stop.rs"]
 pub(crate) mod stop;
 pub(crate) mod succeed;
 mod trust;
