@@ -70,9 +70,9 @@ export function remoteModelRows(launcher) {
   })
 }
 
-/** 那台摘要裡這一家的 asn終端 profile id（<目錄 id>-term 且 mode: term）；沒有回空字串（舊版、沒開終端服務、沒裝那家 CLI） */
 export function remoteTermProfile(launcher, row) {
-  const id = row?.id ? `${row.id}-term` : ''
+  const key = row?.profileId ?? row?.id
+  const id = key ? `${key}-term` : ''
   const list = Array.isArray(launcher?.profiles) ? launcher.profiles : []
   return id && list.some(p => p?.id === id && isTermProfile(p)) ? id : ''
 }

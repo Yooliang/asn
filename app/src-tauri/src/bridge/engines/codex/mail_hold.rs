@@ -55,12 +55,13 @@ impl Inner {
             me.list().await;
             let letters: Vec<Letter> = me.parked.lock().unwrap().extract_if(.., |l| l.thread == thread).collect();
             for l in letters {
+                let id = l.id.clone();
                 let back = match me.queue_tx.lock().unwrap().as_ref() {
-                    Some(tx) => tx.send((l.id.clone(), l.to, l.text)).is_ok(),
+                    Some(tx) => tx.send(l).is_ok(),
                     None => false,
                 };
                 if !back {
-                    me.ctx.log(format!("codex: engine stopped after the handover, mail not taken, will be taken on next start id={}", l.id));
+                    me.ctx.log(format!("codex: engine stopped after the handover, mail not taken, will be taken on next start id={id}"));
                 }
             }
         });

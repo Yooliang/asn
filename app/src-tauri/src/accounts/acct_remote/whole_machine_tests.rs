@@ -113,6 +113,7 @@ async fn _9240_代理自己回報的額度真的跟著帳號回報送出去() {
     let work = crate::identity::work_dir(d.path(), "W");
     let (_, now) = (std::fs::create_dir_all(&work).unwrap(), crate::heartbeat::now_ms());
     crate::inbox_mode::report::change(&crate::inbox_mode::inbox_dir(&work), |r| r.owned_by("muse".into(), Some("me@x.test".into()), String::new())).unwrap();
+    let _ = crate::inbox_mode::host_state::HostState::begin(&crate::inbox_mode::inbox_dir(&work));
     let (url, seen) = tests::fake_server(vec![]);
     let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
     let homes = || machine::Homes { home: d.path().into(), claude: d.path().into(), claude_env: None };

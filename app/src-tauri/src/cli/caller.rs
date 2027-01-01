@@ -249,8 +249,9 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
             Some(n) => n,
             None => identity(env, false)?.node,
         };
-        let partner_id = crate::inbox_mode::own_partner(&crate::inbox_mode::inbox_dir(&env.person_home("inbox")));
-        return Ok(Caller { pid: env.self_pid, name, partner_id, is_background: false });
+        let dir = crate::inbox_mode::inbox_dir(&env.person_home("inbox"));
+        let partner_id = crate::inbox_mode::own_partner(&dir);
+        return Ok(Caller { pid: env.self_pid, name: crate::inbox_mode::ops::name_here(&dir, &name), partner_id, is_background: false });
     }
     let why = ev.table_error.map(|e| format!("；讀行程表失敗：{e}")).unwrap_or_default();
     let look = env.prefix("send").unwrap_or_else(|| "asn send".into());

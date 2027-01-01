@@ -216,3 +216,12 @@ async fn _9413_電腦時鐘往回調_不用等時鐘追上就再寄() {
     h.core.tick(T0 + 61_000).await;
     assert!(h.fr.sent().len() == 1 && h.core.local_mail().letters().is_empty());
 }
+
+#[tokio::test]
+async fn _9413_交不出去時_三十秒才再試一次() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.core.tick(T0 + 60_000).await;
+    let tried = h.core.local_mail();
+    assert!(!tried.again(T0 + 89_999));
+    assert!(tried.again(T0 + 90_000));
+}
