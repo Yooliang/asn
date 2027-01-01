@@ -85,6 +85,7 @@ export const RUST_READS = [
   'app/ui/pages/askpass/askpass.js',
   'app/ui/pages/list/list.js',
   'app/test/fixtures/partner-op-request.json',
+  'app/test/fixtures/whoami.json',
   'app/test/golden/op-note-3163.json',
   'app/test/golden/relay-entry-cases.json',
   'app/test/golden/rust-dead-code-baseline.json',
