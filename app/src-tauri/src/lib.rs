@@ -189,7 +189,7 @@ mod codex_accounts; #[path = "vendors/codex/codex_library.rs"] #[cfg(desktop)] m
 #[path = "vendors/codex/codex_quota.rs"] #[cfg(desktop)]
 mod codex_quota; #[path = "vendors/codex/codex_install.rs"] #[cfg(desktop)] pub(crate) mod codex_install;
 #[path = "vendors/gemini/gemini_quota.rs"] #[cfg(desktop)]
-mod gemini_quota;
+mod gemini_quota; #[path = "vendors/gemini/agy_install.rs"] #[cfg(desktop)] pub(crate) mod agy_install;
 #[path = "vendors/muse/muse_models.rs"] #[cfg(desktop)] mod muse_models; #[path = "vendors/grok/grok_models.rs"] #[cfg(desktop)] mod grok_models; #[path = "vendors/pi/pi_model_parse.rs"] #[cfg(desktop)] mod pi_model_parse;
 #[path = "vendors/muse/quota.rs"] #[cfg(desktop)] mod muse_quota;
 #[path = "vendors/deepseek/deepseek_balance.rs"] #[cfg(all(desktop, any(feature = "gui", test)))]
