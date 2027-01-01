@@ -721,6 +721,7 @@ mod arrow_menu_tests;
 mod switch_model_tests;
 
 #[cfg(test)]
+#[path = "../vendors/claude/claude_input_tests.rs"]
 mod input_tests;
 
 #[cfg(test)]
@@ -748,6 +749,7 @@ mod countdown_tests;
 pub use self::countdown::without_countdown;
 mod phone;
 mod question;
+#[path = "../vendors/claude/claude_input.rs"]
 pub mod input;
 mod held;
 mod other_account;
