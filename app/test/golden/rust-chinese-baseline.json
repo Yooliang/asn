@@ -3,7 +3,6 @@
   "files": {
     "app/src-tauri/src/accounts/account.rs": 47,
     "app/src-tauri/src/accounts/account/account_switch.rs": 2,
-    "app/src-tauri/src/accounts/account/claude_auth.rs": 1,
     "app/src-tauri/src/accounts/account/projects.rs": 3,
     "app/src-tauri/src/accounts/account_security.rs": 3,
     "app/src-tauri/src/accounts/acct_remote/actions.rs": 4,
@@ -435,6 +434,7 @@
     "app/src-tauri/src/vendors/claude/claude_accounts/scan.rs": 3,
     "app/src-tauri/src/vendors/claude/claude_accounts/store.rs": 2,
     "app/src-tauri/src/vendors/claude/claude_accounts/switching.rs": 14,
+    "app/src-tauri/src/vendors/claude/claude_auth.rs": 1,
     "app/src-tauri/src/vendors/claude/claude_dirs.rs": 3,
     "app/src-tauri/src/vendors/claude/claude_extra.rs": 3,
     "app/src-tauri/src/vendors/claude/claude_json.rs": 11,
