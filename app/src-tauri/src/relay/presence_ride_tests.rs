@@ -4,11 +4,16 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 async fn backend(calls: Arc<Mutex<Vec<String>>>) -> String {
+    backend_saying(calls, |_| (200, r#"{"ok":true,"live_seconds":600}"#)).await
+}
+
+pub(super) async fn backend_saying(calls: Arc<Mutex<Vec<String>>>, say: impl Fn(usize) -> (u16, &'static str) + Send + Sync + 'static) -> String {
+    let say = Arc::new(say);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {
         while let Ok((mut sock, _)) = listener.accept().await {
-            let calls = calls.clone();
+            let (calls, say) = (calls.clone(), say.clone());
             tokio::spawn(async move {
                 let mut buf = vec![];
                 let mut tmp = [0u8; 8192];
@@ -28,11 +33,15 @@ async fn backend(calls: Arc<Mutex<Vec<String>>>) -> String {
                             Ok(n) => buf.extend_from_slice(&tmp[..n]),
                         }
                     }
-                    let path = head.split(' ').nth(1).unwrap_or("").to_string();
+                    let path = head.split(' ').nth(1).unwrap_or("");
+                    let call = format!("{path} {}", String::from_utf8_lossy(&buf[end + 4..end + 4 + len]));
                     buf.drain(..end + 4 + len);
-                    calls.lock().unwrap().push(path);
-                    let text = r#"{"ok":true,"live_seconds":600}"#;
-                    let out = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{text}", text.len());
+                    let (code, text) = {
+                        let mut calls = calls.lock().unwrap();
+                        calls.push(call);
+                        say(calls.len() - 1)
+                    };
+                    let out = format!("HTTP/1.1 {code} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{text}", text.len());
                     if sock.write_all(out.as_bytes()).await.is_err() {
                         return;
                     }
@@ -54,7 +63,7 @@ async fn riding() -> (Arc<Relay>, Arc<Mutex<Vec<String>>>, tokio::task::JoinHand
     (r, calls, h)
 }
 
-fn reports(calls: &Arc<Mutex<Vec<String>>>) -> usize {
+pub(super) fn reports(calls: &Arc<Mutex<Vec<String>>>) -> usize {
     calls.lock().unwrap().iter().filter(|p| p.contains("asn_presence")).count()
 }
 

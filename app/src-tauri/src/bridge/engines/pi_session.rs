@@ -34,6 +34,10 @@ pub fn find(agent_dir: &Path, sid: &str) -> Option<Found> {
     }
 }
 
+pub fn written_at(agent_dir: &Path, sid: &str) -> Option<std::time::SystemTime> {
+    find(agent_dir, sid)?.path.metadata().ok()?.modified().ok()
+}
+
 pub fn no_record_reason(agent_dir: &Path, sid: &str) -> Option<&'static str> {
     if !looks_like_pi_sid(sid) {
         return None;

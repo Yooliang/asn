@@ -189,6 +189,7 @@ impl VendorModels {
             Vendor::Claude => return claude_unsupported(),
             Vendor::Pi => parse_pi(text),
             Vendor::Gemini => parse_agy(text),
+            Vendor::Muse => parse::parse_muse(text),
             Vendor::Codex => match parse_codex(text) {
                 Ok(l) => l,
                 Err(e) => return Self::error(v, Code::ParseFailed, e),
@@ -228,21 +229,27 @@ impl VendorModels {
 pub enum Vendor {
     Claude,
     Codex,
-    /// agy（目錄上的廠牌 id 是 gemini）
     Gemini,
     Grok,
+    Muse,
     Pi,
 }
 
 impl Vendor {
-    /// pi 排最後（回報上限的保底額度、wire 向量都是這個順序）
-    pub const ALL: [Vendor; 5] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Pi];
+    pub const ALL: [Vendor; 6] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Muse, Vendor::Pi];
+    fn offered(muse_code: bool) -> Vec<Vendor> {
+        Self::ALL.into_iter().filter(|v| muse_code || *v != Vendor::Muse).collect()
+    }
+    pub fn here() -> Vec<Vendor> {
+        Self::offered(crate::launch::profiles::muse_code_wanted())
+    }
     pub fn id(self) -> &'static str {
         match self {
             Vendor::Claude => "claude",
             Vendor::Codex => "codex",
             Vendor::Gemini => "gemini",
             Vendor::Grok => "grok",
+            Vendor::Muse => "muse",
             Vendor::Pi => "pi",
         }
     }
@@ -252,6 +259,7 @@ impl Vendor {
             Vendor::Codex => "codex",
             Vendor::Gemini => "agy",
             Vendor::Grok => "grok",
+            Vendor::Muse => "muse",
             Vendor::Pi => "pi",
         }
     }
@@ -493,6 +501,7 @@ pub async fn probe_uncached(v: Vendor) -> VendorModels {
         Vendor::Claude => return claude_unsupported(),
         Vendor::Pi => (ModelList { args: &["--list-models"], with_stderr: true }, pi_env()),
         Vendor::Gemini => (Agy.model_list(), agy_env_from(&os_vars())),
+        Vendor::Muse => (ModelList { args: &["exec", "--list-models"], with_stderr: false }, agy_env_from(&os_vars())),
         Vendor::Grok => return probe_grok_real().await,
         Vendor::Codex => (Codex.model_list(), codex_env_from(&os_vars())),
     };
@@ -555,12 +564,10 @@ pub fn snapshot(v: Vendor) -> VendorModels {
     value
 }
 
-/// 各家一起的快取摘要（不等）
 pub fn snapshot_all() -> Vec<VendorModels> {
-    Vendor::ALL.iter().map(|v| snapshot(*v)).collect()
+    Vendor::here().into_iter().map(snapshot).collect()
 }
 
-/// 序列化成 JSON 後的位元組數（回報上限照這個算，不是只算代號加顯示名）
 fn json_len<T: Serialize>(t: &T) -> usize {
     serde_json::to_vec(t).map(|b| b.len()).unwrap_or(usize::MAX / 8)
 }
@@ -668,6 +675,8 @@ pub(super) fn remember(vendor: Vendor, seen: VendorModels) {
     global().put(vendor, seen, Instant::now());
 }
 
+#[cfg(test)]
+mod muse_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

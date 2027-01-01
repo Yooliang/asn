@@ -70,7 +70,7 @@ pub struct Mail {
     pub body: String,
     pub trust: String,
     pub expects_reply: Option<bool>,
-    /// 後台給的寄件人說明（選填；舊後台沒有）：sender_display 只有本人簽章的信才有；device＝寄出節點的名稱；engine＝名單裡的引擎（雲端代理是 cloud）
+    pub reply_to: Option<String>,
     pub sender_display: Option<String>,
     pub sender_device: Option<String>,
     pub sender_engine: Option<String>,
@@ -107,6 +107,7 @@ impl Mail {
             body: s("body").unwrap_or_default(),
             trust: s("trust").unwrap_or_else(|| "member".into()),
             expects_reply: v.get("expects_reply").and_then(to_reply_flag),
+            reply_to: s("reply_to").filter(|x| !x.is_empty()),
             sender_display: s("sender_display"),
             sender_device: s("sender_device"),
             sender_engine: s("sender_engine"),
@@ -576,6 +577,7 @@ mod tests {
         };
         assert_eq!(sender_line(&m(json!({"sender_device": "擁有者的家用機", "sender_engine": "claude"}))), "寄件人：asn（「擁有者的家用機」上的 Claude 視窗，成員身分）");
         assert_eq!(sender_line(&m(json!({"sender_device": "擁有者的家用機"}))), "寄件人：asn（「擁有者的家用機」上的視窗，成員身分）");
+        assert_eq!(sender_line(&m(json!({"sender_engine": "minimax"}))), "寄件人：asn（MiniMax 視窗，成員身分）");
         assert_eq!(sender_line(&m(json!({"sender_engine": "gemini"}))), "寄件人：asn（Gemini 視窗，成員身分）");
         assert_eq!(sender_line(&m(json!({}))), "寄件人：asn（成員身分）");
         assert_eq!(sender_line(&m(json!({"from_agent": "Grok", "sender_engine": "cloud", "sender_device": "grok"}))), "寄件人：Grok（雲端代理，成員身分）");
