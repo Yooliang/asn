@@ -166,9 +166,6 @@ mod tests {
         }
     }
 
-    // ---- 守門（#2498 PR-3c-1）：名字規則只有一個出口 ----
-    // 全 src 正式碼掃描（`settings::src_scan::prod_files`：去掉 #[cfg(test)] 項目與外部測試檔，並檢查掃到的檔數不會假綠），
-    // 再去掉註解（註解裡寫到字樣不算）。「還沒收斂」的清單只准變少：實際比清單多紅、比清單少也紅（要同步改清單）。
     use std::collections::BTreeMap;
 
     fn in_partner_ops(rel: &str) -> bool {
@@ -257,10 +254,6 @@ mod tests {
         }
     }
 
-    /// G4：partner_ops 拿「手機給的名字」比對視窗的 `==`／`!=`，次數只准變少。
-    /// 新的比對請走 `window_called`／`typed_name_in_use`／`shares_name_with_other`。清單已空：
-    /// reopen 收舊 pid 與等新視窗（現名對現名，要逐字才對）改問 `same_raw_name`；「新名字和現在一樣」、喚醒的「已在線上」、
-    /// 「現名與手機給的名字是否不同」都問 `window_called`；pi 的登記檔照對話編號認視窗
     #[test]
     fn 守門_遠端操作比對名字只准經比較函式() {
         let moved: Vec<String> = prod_sources().into_iter().map(|(r, _)| r).filter(|r| r.starts_with("vendors/") && in_partner_ops(r)).collect();
