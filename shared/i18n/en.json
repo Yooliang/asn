@@ -598,6 +598,7 @@
   "mail.nudge_line": "- {who} (asn ledger claim --room {room}): {n} not claimed yet",
   "mail.nudge_more": "{n} more conversations are waiting. Run asn ledger list to see them.",
   "mail.nudge_pair": "Direct conversation",
+  "mail.partner_gone": "This partner could not be found when the mail was handed over. It may have been closed, or renamed to match another one. Check the list, then send it again",
   "mail.receipt_stuck": "Could not clear the previous receipt: {why}",
   "mail.turn_cut": "The window closed before this turn was finished",
   "mail.turn_failed": "This turn hit an error and didn't finish",
