@@ -1,19 +1,49 @@
 #[cfg(target_os = "linux")]
 use std::path::Path;
 
+#[cfg(target_os = "linux")]
+const WHOLE: usize = 64 * 1024;
+#[cfg(target_os = "linux")]
+const LOOKS: usize = 8;
+
+#[cfg(any(target_os = "linux", test))]
+fn held_in(locks: &str) -> impl Iterator<Item = (u32, &str)> {
+    locks.lines().filter_map(|l| {
+        let f: Vec<&str> = l.split_whitespace().skip(1).filter(|w| *w != "->").collect();
+        let (kind, how, pid, file) = (f.first()?, f.get(2)?, f.get(3)?.parse::<u32>().ok()?, f.get(4)?);
+        (*kind == "FLOCK" && *how == "WRITE" && pid != 0).then_some((pid, *file))
+    })
+}
+
 #[cfg(any(target_os = "linux", test))]
 fn holders_in(locks: &str, files: &[String]) -> Vec<u32> {
-    let mut out: Vec<u32> = locks
-        .lines()
-        .filter_map(|l| {
-            let f: Vec<&str> = l.split_whitespace().skip(1).filter(|w| *w != "->").collect();
-            let (kind, how, pid, file) = (f.first()?, f.get(2)?, f.get(3)?.parse::<u32>().ok()?, f.get(4)?);
-            (*kind == "FLOCK" && *how == "WRITE" && pid != 0 && files.iter().any(|x| x == file)).then_some(pid)
-        })
-        .collect();
+    let mut out: Vec<u32> = held_in(locks).filter(|(_, file)| files.iter().any(|x| x == file)).map(|(pid, _)| pid).collect();
     out.sort_unstable();
     out.dedup();
     out
+}
+
+#[cfg(target_os = "linux")]
+fn lock_table(files: &[String]) -> std::io::Result<String> {
+    use std::io::Read;
+    let mut all = String::new();
+    for _ in 0..LOOKS {
+        let mut file = std::fs::File::open("/proc/locks")?;
+        let mut piece = vec![0; WHOLE];
+        let mut pieces = 0;
+        loop {
+            match file.read(&mut piece)? {
+                0 => break,
+                n => all += &String::from_utf8_lossy(&piece[..n]),
+            }
+            pieces += 1;
+        }
+        let shown: std::collections::HashSet<&str> = held_in(&all).map(|(_, file)| file).collect();
+        if pieces <= 1 || files.iter().all(|f| shown.contains(f.as_str())) {
+            break;
+        }
+    }
+    Ok(all)
 }
 
 #[cfg(target_os = "linux")]
@@ -22,6 +52,12 @@ fn shown_in_locks(m: &std::fs::Metadata) -> String {
     let dev = m.st_dev();
     let (major, minor) = (((dev >> 8) & 0xfff) | ((dev >> 32) & !0xfff), (dev & 0xff) | ((dev >> 12) & !0xff));
     format!("{major:02x}:{minor:02x}:{}", m.st_ino())
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn lock_table_for<'a>(home: &Path, threads: impl IntoIterator<Item = &'a str>) -> std::io::Result<String> {
+    let files: Vec<String> = threads.into_iter().filter_map(|t| lock_file(home, t)).map(|m| shown_in_locks(&m)).collect();
+    lock_table(&files)
 }
 
 #[cfg(target_os = "linux")]
@@ -43,7 +79,7 @@ pub fn holders(home: &Path, threads: &[String]) -> Vec<u32> {
     if files.is_empty() {
         return vec![];
     }
-    std::fs::read_to_string("/proc/locks").map(|l| holders_in(&l, &files)).unwrap_or_default()
+    lock_table(&files).map(|l| holders_in(&l, &files)).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -80,5 +116,36 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert_eq!(ask(), [0u32; 0], "放開了");
+    }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn _9478_別的程式一直在上鎖放鎖_開著的對話也不會漏看() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("thread-writer-locks")).unwrap();
+        let held = std::fs::File::create(d.path().join("thread-writer-locks").join("t1.lock")).unwrap();
+        held.try_lock().unwrap();
+        let stop = AtomicBool::new(false);
+        let missed = std::thread::scope(|s| {
+            for n in 0..3 {
+                let (stop, dir) = (&stop, d.path());
+                s.spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        let others: Vec<std::fs::File> = (0..6).map(|i| std::fs::File::create(dir.join(format!("other-{n}-{i}"))).unwrap()).collect();
+                        others.iter().for_each(|f| f.lock().unwrap());
+                    }
+                });
+            }
+            let few = (0..1_500).filter(|_| holders(d.path(), &["t1".to_string()]) != [std::process::id()]).count();
+            let many: Vec<String> = (0..160).map(|i| format!("m{i}")).collect();
+            let crowd: Vec<std::fs::File> = many.iter().map(|t| std::fs::File::create(d.path().join("thread-writer-locks").join(format!("{t}.lock"))).unwrap()).collect();
+            crowd.iter().for_each(|f| f.lock().unwrap());
+            let marks: Vec<String> = many.iter().map(|t| format!("{} ", shown_in_locks(&lock_file(d.path(), t).unwrap()))).collect();
+            let seen = |table: &str| marks.iter().all(|m| table.contains(m));
+            let missed = (few, (0..150).filter(|_| !seen(&lock_table_for(d.path(), many.iter().map(String::as_str)).unwrap())).count());
+            stop.store(true, Ordering::Relaxed);
+            missed
+        });
+        assert_eq!(missed, (0, 0), "清單短的時候、長到一次讀不完的時候");
     }
 }

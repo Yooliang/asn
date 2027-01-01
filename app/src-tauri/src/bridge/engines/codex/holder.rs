@@ -1,7 +1,7 @@
 use crate::key_tables::ThreadIdSet;
 use std::path::Path;
 #[cfg(target_os = "linux")]
-use crate::bridge::engines::codex_lock::holder_since;
+use crate::bridge::engines::codex_lock::{holder_since, lock_table_for};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Held {
@@ -16,13 +16,13 @@ fn serves_many(pid: u32) -> bool {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn window_holding(home: &Path, id: &str) -> Option<u32> {
-    let table = std::fs::read_to_string("/proc/locks").ok()?;
+    let table = lock_table_for(home, [id]).ok()?;
     holder_since(&table, home, id).map(|(pid, _)| pid).filter(|pid| !serves_many(*pid))
 }
 
 #[cfg(target_os = "linux")]
 pub(super) fn talks_per_window(home: &Path, held: &ThreadIdSet) -> Vec<(u32, Vec<Held>)> {
-    let Ok(table) = std::fs::read_to_string("/proc/locks") else { return vec![] };
+    let Ok(table) = lock_table_for(home, held.iter().map(String::as_str)) else { return vec![] };
     let mut windows: Vec<(u32, Vec<Held>)> = vec![];
     for id in held {
         let Some((pid, since)) = holder_since(&table, home, id) else { continue };
@@ -42,7 +42,7 @@ pub(super) fn talks_per_window(_home: &Path, _held: &ThreadIdSet) -> Vec<(u32, V
 
 #[cfg(target_os = "linux")]
 pub(crate) fn runs_talk(home: &Path, id: &str, pid: u32) -> bool {
-    std::fs::read_to_string("/proc/locks").is_ok_and(|table| holder_since(&table, home, id).is_some_and(|(owner, _)| owner == pid))
+    lock_table_for(home, [id]).is_ok_and(|table| holder_since(&table, home, id).is_some_and(|(owner, _)| owner == pid))
 }
 
 #[cfg(not(target_os = "linux"))]
