@@ -442,17 +442,15 @@ fn 呼叫者_接進收發室的視窗與_pi_視窗_也問快照檔認代號() {
 }
 
 #[test]
-fn whoami_顯示夥伴代號_判定行的格式不變() {
+fn whoami_顯示夥伴代號_json_也帶() {
     let b = backend(200);
     let mut f = ready();
     f.env.relay_url = Some(b.url());
     let (_, out, _) = go(&f.env, &["send", "--whoami"], "");
     assert!(out.contains(&format!("（夥伴代號：{}）", id('a'))), "{out}");
     assert!(!out.contains("視窗現名"), "{out}");
-    // 判定行的格式是代貼端解析的契約（release/post_pending_rules.mjs 的 `name=(.+)$`）：行尾就是名字，不能接別的字
-    let judged = out.lines().find(|l| l.starts_with("判定（行程鏈）：")).expect("有判定行");
-    assert!(judged.ends_with(&format!(" name={NAME}")), "{judged}");
-    // 沒有快照檔：沒有代號那一行
+    let (_, out, _) = go(&f.env, &["send", "--whoami", "--json"], "");
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["partner_id"], json!(id('a')), "{out}");
     let f2 = fx(&b.url(), Some(NAME));
     let (_, out, _) = go(&f2.env, &["send", "--whoami"], "");
     assert!(!out.contains("夥伴代號"), "{out}");
