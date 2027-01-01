@@ -55,6 +55,8 @@ pub struct Left {
 pub struct Account {
     pub vendor: String,
     pub email: String,
+    #[serde(default)]
+    pub plan: String,
 }
 
 impl Report {
@@ -69,7 +71,7 @@ impl Report {
         if kept.is_none() {
             self.quota.clear();
         }
-        self.account = kept.or(Some(Account { vendor, email: email.unwrap_or(fallback) }));
+        self.account = kept.or(Some(Account { vendor, email: email.unwrap_or(fallback), plan: String::new() }));
     }
 
     pub fn left(&mut self, rows: Vec<Left>, now: u64) {
@@ -98,7 +100,7 @@ impl Report {
 
     pub fn account_row(&self) -> Option<Value> {
         let who = self.account.as_ref()?;
-        let mut row = json!({ "vendor": who.vendor, "email": who.email, "plan": "", "current": true });
+        let mut row = json!({ "vendor": who.vendor, "email": who.email, "plan": who.plan, "current": true });
         if !self.quota.is_empty() {
             row["windows"] = self.quota.iter().map(window_of).collect();
         }

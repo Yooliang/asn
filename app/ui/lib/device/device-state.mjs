@@ -118,11 +118,12 @@ export function installAction({ vendor, isSelf = false, phone = false, online = 
   return { kind: 'remote' }
 }
 
-export const LOGIN_VENDOR_KEYS = Object.freeze(['codex', 'minimax'])
+export const LOGIN_VENDOR_KEYS = Object.freeze(['codex', 'grok', 'minimax'])
 
 export function loginAction({ vendor, isSelf = false, phone = false, online = false, asnOnline = true, state = '', caps = null, own = '' } = {}) {
   if (!LOGIN_VENDOR_KEYS.includes(vendor) || isSelf || phone) return null
-  const out = vendor === 'minimax' ? own === 'out' && Number(caps?.login_minimax) >= 1 : [STATE.INSTALLED_LOGGED_OUT, STATE.LOGIN_FAILED].includes(state)
+  if (vendor !== 'codex' && !(Number(caps?.[`login_${vendor}`]) >= 1)) return null
+  const out = vendor === 'minimax' ? own === 'out' : [STATE.INSTALLED_LOGGED_OUT, STATE.LOGIN_FAILED].includes(state)
   if (!out) return null
   if (!online || asnOnline !== true) return null
   return { kind: 'remote' }
