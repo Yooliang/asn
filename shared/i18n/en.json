@@ -104,6 +104,7 @@
   "codex.not_asked": "Couldn't send that to this Codex window. Try again later",
   "codex.not_made": "Codex couldn't prepare the new conversation. Try again later. The full reason is in the log",
   "codex.not_renamed": "Codex didn't change the name. Try again later. The full reason is in the log",
+  "codex.old_talk_suffix": " (old)",
   "codex.online": "This partner is already online",
   "codex.own_resume": "This computer's Codex launch settings already name a conversation to resume, so it can't be reopened from here",
   "codex.renamed": "Renamed, and the conversation is kept. The name at the bottom of its window changes the next time it is reopened",

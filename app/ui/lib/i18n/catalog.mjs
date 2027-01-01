@@ -104,6 +104,7 @@ export const CATALOG = {
   "codex.not_asked": { "zh-Hant": "沒能把話送進這個 Codex 視窗，請稍後再試", "en": "Couldn't send that to this Codex window. Try again later" },
   "codex.not_made": { "zh-Hant": "Codex 沒能準備好接手的對話，請稍後再試；詳細原因已記在紀錄裡", "en": "Codex couldn't prepare the new conversation. Try again later. The full reason is in the log" },
   "codex.not_renamed": { "zh-Hant": "Codex 沒有把名字改過去，請稍後再試；詳細原因已記在紀錄裡", "en": "Codex didn't change the name. Try again later. The full reason is in the log" },
+  "codex.old_talk_suffix": { "zh-Hant": "（舊）", "en": " (old)" },
   "codex.online": { "zh-Hant": "這位夥伴已經在線上", "en": "This partner is already online" },
   "codex.own_resume": { "zh-Hant": "這台電腦的 Codex 啟動設定自己指定了要接的對話，不能從這裡接回", "en": "This computer's Codex launch settings already name a conversation to resume, so it can't be reopened from here" },
   "codex.renamed": { "zh-Hant": "已改名，對話保留；它視窗最下面那行名字，下次重開才會換", "en": "Renamed, and the conversation is kept. The name at the bottom of its window changes the next time it is reopened" },

@@ -102,6 +102,7 @@
   "codex.not_asked": "沒能把話送進這個 Codex 視窗，請稍後再試",
   "codex.not_made": "Codex 沒能準備好接手的對話，請稍後再試；詳細原因已記在紀錄裡",
   "codex.not_renamed": "Codex 沒有把名字改過去，請稍後再試；詳細原因已記在紀錄裡",
+  "codex.old_talk_suffix": "（舊）",
   "codex.online": "這位夥伴已經在線上",
   "codex.own_resume": "這台電腦的 Codex 啟動設定自己指定了要接的對話，不能從這裡接回",
   "codex.renamed": "已改名，對話保留；它視窗最下面那行名字，下次重開才會換",

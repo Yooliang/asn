@@ -75,7 +75,7 @@ async fn _7743_視窗裡開新對話_講過話以後_名字和夥伴編號跟著
 
     let named = |cx: &Cx| cx.calls().iter().filter(|c| c["method"] == "thread/name/set").count();
     assert_eq!(named(&cx), 2, "新段套上名字，舊段改成分得出的名字");
-    let cleared: Vec<Value> = cx.calls().into_iter().filter(|c| c["method"] == "thread/name/set" && c["params"]["name"] == "小寇（舊）").collect();
+    let cleared: Vec<Value> = cx.calls().into_iter().filter(|c| c["method"] == "thread/name/set" && c.pointer("/params/name").and_then(Value::as_str) == Some("小寇（舊）")).collect();
     assert_eq!(cleared.len(), 1);
     assert_eq!(cleared[0]["params"]["threadId"], old, "改的是舊段，不是新段");
     let index = cx.dir.join("codex-home/session_index.jsonl");
@@ -231,7 +231,7 @@ async fn _7743_名字改不成時先留在原本那段_不會出現兩位() {
     let seen = again(&mut h).await;
     assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some("小寇")));
     assert!(partner_of(&h, &old).is_some() && partner_of(&h, &new).is_none());
-    assert!(cx.calls().iter().all(|c| c["params"]["name"] != "小寇（舊）"), "名字還沒跟過去之前，不改舊段");
+    assert!(cx.calls().iter().all(|c| c.pointer("/params/name").and_then(Value::as_str) != Some("小寇（舊）")), "名字還沒跟過去之前，不改舊段");
 }
 
 #[tokio::test]
@@ -253,10 +253,10 @@ async fn _7743_改舊段名字失敗_人留在新段_下一輪再改() {
     let seen = again(&mut h).await;
     assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some("小寇")));
     assert_eq!((partner_of(&h, &new), partner_of(&h, &old)), (Some(me), None), "舊段改成小寇（舊）後名單仍只有一位，不認成另一位");
-    let cleared = cx.calls().iter().filter(|c| c["method"] == "thread/name/set" && c["params"]["name"] == "小寇（舊）").count();
+    let cleared = cx.calls().iter().filter(|c| c["method"] == "thread/name/set" && c.pointer("/params/name").and_then(Value::as_str) == Some("小寇（舊）")).count();
     assert_eq!(cleared, 2, "失敗那次加成功那次，之後不再清");
     again(&mut h).await;
-    assert_eq!(cx.calls().iter().filter(|c| c["method"] == "thread/name/set" && c["params"]["name"] == "小寇（舊）").count(), 2);
+    assert_eq!(cx.calls().iter().filter(|c| c["method"] == "thread/name/set" && c.pointer("/params/name").and_then(Value::as_str) == Some("小寇（舊）")).count(), 2);
 }
 
 #[tokio::test]
