@@ -235,6 +235,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         let _done = done_guard;
         run_loop(core, lines, launched_rx, ev_rx, loop_wake, loop_mail_wake, loop_room_wake, loop_shutdown).await
     }));
+    tasks.push(crate::rt::spawn(engines::acp_doing::share::run(relay.clone(), directory.clone(), log.clone())));
     if let Some(e) = &engine_set {
         tasks.push(e.spawn_refresher(cfg.engine_refresh_ms));
     }

@@ -60,3 +60,62 @@ fn 查的字與網址_9256_留得住意思_藏得住代碼() {
         assert_eq!(site(url), want, "{url}");
     }
 }
+
+#[test]
+fn 指令_9256_換行跳脫註解與接在旗標後面的值_都不出現() {
+    const S: &str = "hunter";
+    for line in [
+        "mysql --password --hunter", "x --token -hunter=1", "mysql --password hunt\\ hunter.md", "curl -d \"{\\\"password\\\":\\\"x; hunter y\\\"}\" x.test", "echo 'a'\\''; hunter y'",
+        "ls # x; hunter y", "curl https://x.test/?a=1&hunter", "curl https://x.test/?a=1;hunter", "PASS=a|hunter ls", "cargo login hunter", "docker login hunter", "npm token hunter",
+        "git commit -m \"fix hunter.md\"", "echo \"my password is hunter.md\"", "curl -d hunter.txt x.test", "python -c \"x hunter.py\"", "gh pr create -b hunter.md", "x --pw hunter.md", "x --recovery-code hunter.md",
+    ] {
+        assert!(!short(line).contains(S), "{line} → {}", short(line));
+    }
+    for (line, want) in [("npm run build", "npm run build"), ("gh pr view 12", "gh pr view …"), ("tar -xf a.tar.gz", "tar -xf a.tar.gz"), ("git status; ls", "git status; ls"), ("A=1 cargo test && ls", "cargo test && ls")] {
+        assert_eq!(short(line), want, "{line}");
+    }
+}
+
+#[test]
+fn 查的字與網址_9256_更多私密字樣與長代碼() {
+    for said in ["pass word hunter", "device code hunter", "my pw is hunter", "通行碼 hunter", "恢复码 hunter", "seed phrase hunter", "cvv 123", "hunterHunterHunterHunterH"] {
+        assert_eq!(query(said, 160), "", "{said}");
+    }
+    for (url, want) in [("hunter", "…"), ("https://me:123/4@x.test/a", "…"), ("https://jane.doe:12345/6@x.test", "…"), ("https://a1b2c3d4e5f6g7.hooks.x.test/a", "….hooks.x.test")] {
+        assert_eq!(site(url), want, "{url}");
+    }
+}
+
+#[test]
+fn 檔名_9256_只收像檔名的() {
+    for (path, want) in [("/w/報價單.xlsx", "報價單.xlsx"), ("C:\\案子\\", "案子"), ("/w/src2", "src2"), ("https://x.test/hunter", ""), ("a\nhunter", ""), ("/run/a1B2c3D4e5F6g7", "")] {
+        assert_eq!(name(path, 60), want, "{path}");
+    }
+}
+
+#[test]
+fn 指令_9256_只顯示清單上認得的字() {
+    const S: &str = "hunter";
+    for line in [
+        "hunter", "Hunter --all", "x --hunter", "ls --hunter", "ls -hunter=1", "npm hunter", "npm run hunter", "make hunter", "python -m hunter", "mysql --password correct horse hunter.md", "vault token hunter.md", "ls password hunter.md", "node login hunter",
+    ] {
+        assert!(!short(line).to_lowercase().contains(S), "{line} → {}", short(line));
+    }
+    for (line, want) in [("npm run build -- --watch", "npm run build … --watch"), ("不認得的程式 a.md", ""), ("git log --oneline -5", "git log --oneline …"), ("Get-ChildItem -Path C:\\a -Recurse", "Get-ChildItem -Path … -Recurse")] {
+        assert_eq!(short(line), want, "{line}");
+    }
+    let known = &looks().known;
+    assert!(known.programs.len() > 100 && known.words.iter().all(|w| !w.contains(' ')));
+}
+
+#[test]
+fn 指令_9256_選項只留認得的_帶不帶等號都一樣() {
+    for line in ["x -hunter=1", "x -phunter=1", "x -passwordhunter=x", "docker login -hunter=1", "docker login -hunter", "mysql -phunter", "docker login --hunter=1", "docker login --passwordhunter=1", "mysql -phunter=1 a", "ls -hunter=1"] {
+        assert!(!short(line).contains("hunter"), "{line} → {}", short(line));
+    }
+    assert!(!short("mysql -pq a").contains("-pq"));
+    assert_eq!(short("cargo test --package=asn -v"), "cargo test --package … -v");
+    for url in ["https://me:p#ss@x.test/a", "https://jane.doe:12#ss@x.test/a", "file:///home/me/a.md", "https://x.test/hook/T000/B000/XXXX"] {
+        assert!(["…", "x.test"].contains(&site(url).as_str()), "{url} → {}", site(url));
+    }
+}
