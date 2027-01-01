@@ -11,6 +11,7 @@ pub mod npm_install;
 pub mod phone;
 pub mod proc;
 pub mod remote;
+#[path = "../vendors/claude/claude_setup.rs"]
 pub mod setup;
 pub mod switch;
 pub mod verified_install;

@@ -388,10 +388,9 @@ fn 重新登入_結果類別是固定詞_不帶版本與路徑() {
     assert_eq!((j["ok"].as_bool(), j["healthy"].as_bool()), (Some(true), Some(true)));
 }
 
-/// 重新登入的流程與入口，原始碼裡不能出現呼叫安裝或下載的地方
 #[test]
 fn 守門_重新登入的流程不呼叫安裝() {
-    let src = include_str!("../setup.rs").replace("\r\n", "\n");
+    let src = include_str!("../claude_setup.rs").replace("\r\n", "\n");
     let body = &crate::settings::src_scan::prod_source(src);
     let run = &body[body.find("pub fn run_relogin_with").unwrap()..];
     let run = &run[..run.find("\n}\n").unwrap()];
@@ -422,10 +421,9 @@ fn 同時只允許一個_第二次直接回錯_放掉後可再取() {
     assert!(Busy::take(&FLAG).is_ok());
 }
 
-/// 登入要等後台（rt::block_on），從非同步工作執行緒直接呼叫會 panic；入口一律開獨立執行緒，而且鎖在開執行緒之前就取
 #[test]
 fn 守門_入口在獨立執行緒裡跑_鎖在開執行緒之前() {
-    let src = include_str!("../setup.rs").replace("\r\n", "\n");
+    let src = include_str!("../claude_setup.rs").replace("\r\n", "\n");
     let body = &crate::settings::src_scan::prod_source(src);
     let at = body.find("fn spawn_round").unwrap();
     let (take, spawn) = (body[at..].find("Busy::take(&BUSY)?").unwrap(), body[at..].find("std::thread::Builder::new()").unwrap());
@@ -438,7 +436,7 @@ fn 守門_入口在獨立執行緒裡跑_鎖在開執行緒之前() {
 
 #[test]
 fn _7691_重新登入送到手機的用途是重新登入_新電腦的是新電腦() {
-    let src = include_str!("../setup.rs").replace("\r\n", "\n");
+    let src = include_str!("../claude_setup.rs").replace("\r\n", "\n");
     let body = &crate::settings::src_scan::prod_source(&src);
     let round = |entry: &str| body.split(entry).nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
     assert!(round("pub fn start_claude_relogin(").contains("purpose: PURPOSE_RELOGIN,"));
