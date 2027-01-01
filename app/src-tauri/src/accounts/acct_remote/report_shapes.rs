@@ -1,6 +1,6 @@
 use super::build::{attempts_of, shape};
 use super::*;
-use crate::claude_report::Told;
+pub use crate::claude_report::Told;
 use crate::grok_accounts::GrokAccount;
 
 type Windows = HashMap<String, Vec<Value>>;

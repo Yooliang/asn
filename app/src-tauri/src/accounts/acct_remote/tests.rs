@@ -86,7 +86,6 @@ fn 帳號回報在背景跑_不靠畫面() {
 }
 
 use super::{report_shapes::*, *};
-use crate::claude_report::Told;
 
 const U: &str = "11111111-2222-3333-4444-555555555555";
 
@@ -432,8 +431,8 @@ fn 登入失效只標使用中的_claude_那列_沒失效原樣不動() {
     let list = [acct("a@x.test", true), bad];
     let base = report_attempts(&list, None, &HashMap::new(), &[], &[], &[]);
     let failed = |login_failed| report_told(&list, None, Told { login_failed, ..Default::default() });
-    assert_eq!(failed(false), base, "沒失效不多帶欄位");
-    let v = failed(true);
+    let (fine, v) = (failed(false), failed(true));
+    assert_eq!(fine, base, "沒失效不多帶欄位");
     assert_eq!(v.len(), base.len() * 2, "帶旗標的在前、原版當退路在後");
     assert_eq!(v[0]["accounts"][0]["login_failed"], json!(true));
     assert!(v[0]["accounts"][1].get("login_failed").is_none(), "非使用中的不標");
@@ -463,8 +462,7 @@ fn 訂閱狀態鍵的位置與後台讀的一致_同一層_只在_claude_列() {
     // 從 accounts[] 每個物件的頂層讀，與 login_failed、usable_at 同層，值為 active／lapsed／unknown 字串
     let mut a = acct("a@x.test", true);
     a.usable_at_ms = Some(1_700_000_000_000);
-    let codex_login = codex("a@x.test", "plus", "chatgpt");
-    let v = report_told(&[a], Some(&codex_login), Told { login_failed: true, sub: (Some("a@x.test".into()), Sub::Lapsed), ..Default::default() });
+    let v = report_told(&[a], Some(&codex("a@x.test", "plus", "chatgpt")), Told { login_failed: true, sub: (Some("a@x.test".into()), Sub::Lapsed), ..Default::default() });
     let rows = v[0]["accounts"].as_array().unwrap();
     let claude = rows.iter().find(|r| r["vendor"] == "claude").unwrap();
     assert_eq!(claude["sub_state"], json!("lapsed"));

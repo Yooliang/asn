@@ -1,9 +1,6 @@
 {
   "note": "Rust 死碼棘輪（#5232）：warnings＝桌面版（預設 gui）cargo check --lib 的死碼警告，檔案 → 項目名稱 → 處數；allows＝每個檔關掉死碼警告的屬性處數（allow 或 expect 裡的 dead_code、unused、warnings）。兩邊都只准減少。重新產生（只減不增，要在 Linux 的 app 資料夾裡跑）：node ../ci/rust-dead-code.mjs --update",
   "warnings": {
-    "src/accounts/acct_remote/build.rs": {
-      "build_report": 1
-    },
     "src/accounts/acct_remote/incoming.rs": {
       "give_up_unread": 1
     },

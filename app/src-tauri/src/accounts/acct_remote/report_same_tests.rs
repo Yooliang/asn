@@ -105,3 +105,16 @@ fn 送給後台的每一份和重送順序_跟改成登記之前逐字相同() {
     }
     assert_eq!(now, before, "{now}");
 }
+
+#[test]
+fn 多登記一家就會一起回報_舊後台的那兩份不帶() {
+    let row = json!({ "vendor": "someone", "email": "s@x.test", "plan": "", "current": true });
+    let someone = VendorRows { vendor: "someone", rows: vec![row.clone()], places: Some(1), backend: Backend::Newest, ..Default::default() };
+    let list = claude_list(25);
+    let login = codex("o@x.test", "plus", "chatgpt");
+    let groups = [crate::claude_report::report_rows(&list, &Default::default()), crate::codex_report::report_rows(Some(&login), &[], &[]), someone];
+    let sent = every_attempt(&groups, &Default::default(), vec![]);
+    let rows = |i: usize| sent[i]["accounts"].as_array().unwrap();
+    assert_eq!((sent.len(), rows(0).len(), rows(0).last()), (3, 20, Some(&row)));
+    assert!(!rows(1).contains(&row) && !rows(2).contains(&row));
+}
