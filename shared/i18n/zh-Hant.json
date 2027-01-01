@@ -477,7 +477,7 @@
   "install.manual_agy": "ASN 還不能替你安裝 agy，請到 Google Antigravity 官網照說明安裝（不是舊版 gemini 指令，也不是 Gmail 工具 gogcli）；裝好後 ASN 會自動偵測。",
   "install.manual_claude": "ASN 還不能替你安裝 Claude Code，請到 Anthropic 官網照說明安裝；裝好後 ASN 會自動偵測。",
   "install.manual_codex": "ASN 還不能替你安裝 Codex，請到 OpenAI 官網照說明安裝；裝好後 ASN 會自動偵測。",
-  "install.manual_grok": "ASN 還不能替你安裝 Grok CLI，請到 xAI 官網照說明安裝（這台電腦已有社群版 grok 的話，請先移除以免衝突）；裝好後 ASN 會自動偵測。",
+  "install.manual_grok": "ASN 還不能替你安裝 Grok CLI，請到 xAI 官網照說明安裝（若 PATH 上已有社群版 grok，請先移除以免衝突）；裝好後 ASN 會自動偵測。",
   "install.manual_minimax": "ASN 還不能替你安裝 MiniMax Code，請到 MiniMax 官網照說明安裝（建議用 Node.js 24）；裝好後 ASN 會自動偵測。",
   "install.manual_pi": "ASN 還不能替你安裝 pi，請照 pi 官網說明安裝（需 Node.js 22.19 以上）；裝好後 ASN 會自動偵測。",
   "install.not_ours": "這台的 {name} 不是 ASN 裝的，請用原本安裝的方式更新。",
