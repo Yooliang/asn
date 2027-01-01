@@ -16,6 +16,7 @@ mod rooms_back;
 mod revoked;
 mod screen;
 mod tips;
+mod into_terminal;
 mod typed;
 mod undone;
 pub(crate) mod world;

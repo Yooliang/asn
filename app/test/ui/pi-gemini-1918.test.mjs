@@ -75,7 +75,7 @@ test('#1918 經 pi 的 Gemini 不算到 agy 登入的那個帳號額度上', () 
 })
 
 test('#1918 pi 登入那一格：電腦會查的每一家都有名字，Ultra 訂閱登入了也看得到', () => {
-  const rust = readFileSync(new URL('../../src-tauri/src/launch/pi_models.rs', import.meta.url), 'utf8')
+  const rust = readFileSync(new URL('../../src-tauri/src/vendors/pi/pi_models.rs', import.meta.url), 'utf8')
   const asked = [...rust.match(/KNOWN_PROVIDERS: \[&str; \d+\] = \[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1])
   assert.deepEqual(asked.toSorted(), Object.keys(PI_LOGIN_NAMES).toSorted())
   assert.equal(PI_LOGIN_NAMES['google-ai-ultra'], 'Google AI Ultra（Gemini）')

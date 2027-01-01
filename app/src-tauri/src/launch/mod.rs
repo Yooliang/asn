@@ -26,9 +26,11 @@ pub(crate) mod cwds;
 pub(crate) mod local;
 pub(crate) mod pretrust;
 pub(crate) mod pi;
+#[path = "../vendors/pi/pi_models.rs"]
 pub(crate) mod pi_models;
 pub(crate) mod pi_term;
 pub(crate) mod pi_setup;
+#[path = "../vendors/pi/pi_reopen.rs"]
 pub(crate) mod pi_reopen;
 pub(crate) mod prefs;
 pub(crate) mod profiles;
@@ -50,7 +52,6 @@ pub(crate) mod resume_name;
 pub(crate) mod codex_open;
 pub(crate) mod opening;
 pub(crate) mod mark_book;
-#[cfg(all(test, desktop))]
 pub(crate) mod typing;
 pub(crate) mod live_process;
 pub(crate) mod integrity;

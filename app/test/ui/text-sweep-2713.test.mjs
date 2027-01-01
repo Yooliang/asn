@@ -220,9 +220,8 @@ test('_2702_全域守門_app/ui 每支程式的中文句子不含內部詞', () 
 const BG_OLD = /工作者|內建通道/
 const BG_ALLOW = {
   'partner-ops.mjs': ['有兩位工作者的設定重複了', '關閉內建通道工作者：只結束這次執行的程序'],
-  'chat/chat-note.mjs': ['找不到這個工作者'],
 }
-test('#7940_守門_app/ui 中文句子不再寫工作者或內建通道_舊版比對與log與後台句除外', () => {
+test('#7940_守門_app/ui 中文句子不再寫工作者或內建通道_舊版比對與log除外', () => {
   const hits = []
   for (const f of UI_FILES) for (const [i, line] of read(f).split('\n').entries()) {
     if (/^\s*(\/\/|\*|\/\*|import)/.test(line) || isLogLine(line)) continue

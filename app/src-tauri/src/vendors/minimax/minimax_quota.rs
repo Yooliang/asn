@@ -30,18 +30,18 @@ impl QuotaSource for MiniMaxQuota {
     }
 
     fn logins(&self, _at: &Place, s: &Settings) -> Vec<Login> {
-        s.minimax.iter().map(|email| Login { id: login_id(email), account: email.clone(), mark: None }).collect()
+        s.minimax.iter().map(|email| Login { id: login_id(email), account: email.clone(), mark: None, ready: true }).collect()
     }
 
     fn reads_again_when_login_changes(&self) -> bool {
         false
     }
 
-    fn read<'a>(&'a self, _at: &'a Place<'a>, login: &'a Login, now_ms: i64) -> Reads<'a> {
+    fn read<'a>(&'a self, at: &'a Place<'a>, login: &'a Login) -> Reads<'a> {
         Box::pin(async move {
             let key = vault::read(&login.account).ok_or(Failure::Other(text("zh-Hant", "quota_read.minimax_no_key", &[])))?;
             let req = client()?.get(URL).bearer_auth(key).header("user-agent", "asn-quota-reader");
-            Ok(Reading { email: login.account.clone(), windows: windows_of(&get_json(req).await?, now_ms)?, odd: None })
+            Ok(Some(Reading { email: login.account.clone(), windows: windows_of(&get_json(req).await?, at.now_ms)?, odd: None }))
         })
     }
 
