@@ -36,7 +36,7 @@ test('登入檔的盯看與信任資料夾的失敗，沒畫面的橋寫進 brid
     const at = run.indexOf(m)
     assert.ok(at >= 0 && at < inbox, m)
   }
-  for (const f of ['vendors/claude/claude_login.rs', 'launch/pretrust.rs', 'lib/relay_cmds.rs']) assert.match(src(f), /work_log::info\(/, f)
+  for (const f of ['vendors/claude/claude_login.rs', 'vendors/claude/claude_pretrust.rs', 'lib/relay_cmds.rs']) assert.match(src(f), /work_log::info\(/, f)
 })
 
 test('方案變動的那一行跟著共用的帳號回報走', () => {

@@ -125,7 +125,7 @@
 | #931 名稱 | 現有程式碼中的對應 | 現況 |
 |---|---|---|
 | asn終端（原生 cli） | `model-catalog.mjs` 的 `term`；Claude／Codex／pi 走 `launch/win_term.rs`（`WinTermHost`，`:114`）＋ mux；agy／grok 走 `launch/term.rs` 的 `TermService` | 兩條不同的程式路徑 |
-| asn終端（pi shell） | `model-catalog.mjs` 的 `pi`；`launch/pi.rs`、`launch/pi_term.rs`（`PiTermHost`，`:15`）、`pi_setup.rs` | 0.2.18 要讓它真正可用 |
+| asn終端（pi shell） | `model-catalog.mjs` 的 `pi`；`vendors/pi/pi_launch.rs`、`launch/pi_term.rs`（`PiTermHost`，`:15`）、`pi_setup.rs` | 0.2.18 要讓它真正可用 |
 | acp通道（無介面） | `model-catalog.mjs` 的 `acp`；`bridge/engines/acp*.rs`、`launch/local.rs:237`（`enqueue_background`） | Gemini、Grok 可用；Claude 不做 |
 | 原始 cli 視窗 | 現行 `runOptions` 的 `self`（`:82`，只顯示說明、不能選）與 `win_term` 失敗後的退路（`WIN_TERM_FALLBACK`，`win_term.rs:11`、`launch/local.rs:297` `start_window_windows`／`:640` `start_window_unix`） | 要確認它在 #931 裡是「ASN 幫開的一般視窗」還是「使用者自己開、ASN 接手」（見 §9 Q3） |
 

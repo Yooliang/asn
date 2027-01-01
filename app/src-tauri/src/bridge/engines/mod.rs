@@ -31,7 +31,9 @@ pub mod partner_queue;
 pub mod pi;
 #[path = "../../vendors/pi/pi_fail.rs"]
 pub(crate) mod pi_fail;
+#[path = "../../vendors/pi/pi_hold.rs"]
 pub mod pi_hold;
+#[path = "../../vendors/pi/pi_letters.rs"]
 pub mod pi_letters;
 #[allow(dead_code)]
 #[path = "../../vendors/pi/pi_control.rs"]

@@ -44,6 +44,9 @@ mod quota_fail_tests;
 #[path = "acct_remote/rate_limit_tests.rs"]
 #[cfg(test)]
 mod rate_limit_tests;
+#[path = "acct_remote/report_shapes.rs"]
+#[cfg(test)]
+pub(crate) mod report_shapes;
 #[path = "acct_remote/report_same_tests.rs"]
 #[cfg(test)]
 mod report_same_tests;
@@ -74,7 +77,7 @@ mod actions;
 mod machine;
 #[cfg(feature = "gui")]
 pub use self::machine::claude_screen_says_login;
-pub use self::machine::{login_turned_here, report_here};
+pub use self::machine::{Homes, login_turned_here, report_here};
 #[path = "acct_remote/incoming.rs"]
 mod incoming;
 #[allow(unused_imports)]
@@ -88,9 +91,9 @@ pub use self::actions::{Switch, apply, apply_with, decline, local_switch_of};
 #[cfg(test)]
 pub use self::actions::pending;
 #[allow(unused_imports)]
-use self::build::{is_bad_request, is_uuid, report_vendors, sub_state_str};
+use self::build::{every_attempt, is_bad_request, is_uuid, report_vendors};
 #[allow(unused_imports)]
-pub use self::build::{build_report, build_report_all, build_report_full, build_report_windows, build_report_with_quota, report_attempts, send_attempts, valid_node, with_codex_saved, with_login_failed, with_quota_fail, with_own_rows, with_reader_rows, with_sub_state};
+pub use self::build::{Backend, VendorRows, send_attempts, valid_node, with_own_rows, with_reader_rows};
 #[allow(unused_imports)]
 use self::outbox::{OUTBOX_MAX, OUTBOX_MAX_AGE_MS, RESULT_RETRY_DELAYS_MS, ResultSend, classify_send_error, flush_rows, outbox_path, outbox_push, outbox_read, outbox_write, post_result, send_result, send_with_retry};
 #[allow(unused_imports)]
@@ -100,7 +103,7 @@ use self::reporting::{REPORT_FAIL_LOG_EVERY, report_due, report_loop_paced, requ
 #[allow(unused_imports)]
 pub(crate) use self::reporting::report_loop_on;
 #[allow(unused_imports)]
-pub use self::reporting::{LoginTold, OtherLogins, ReportLog, decide, dropped_line, other_logins, other_logins_in, remote_list, remote_request, remote_status, report, report_loop, signin_prompt};
+pub use self::reporting::{LoginTold, ReportLog, decide, dropped_line, remote_list, remote_request, remote_status, report, report_loop, signin_prompt};
 #[cfg(test)]
 pub(crate) use self::reporting::report_loop_with;
 #[allow(unused_imports)]
