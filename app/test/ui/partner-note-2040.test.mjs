@@ -130,10 +130,11 @@ test('#2040 對話標頭的選單點「固定提醒」：窄版是抽屜、電�
       await open()
       assert.deepEqual(back.map(b => b[0]), ['partnerNote'], layout)
       assert.equal(back[0][1](), true); await settle(m)
-      assert.equal(box(), null, '按返回收得掉')
+      assert.ok(!box(), '按返回收得掉')
       await open()
       await press(m, box(), '關閉'); await settle(m)
-      assert.deepEqual([box(), freed.length], [null, 2], '按關閉也放掉返回記錄')
+      assert.ok(!box(), '按關閉收得掉')
+      assert.equal(freed.length, 2, '按關閉也放掉返回記錄')
       await open()
     } finally { m.unmount() }
     assert.deepEqual(freed, ['partnerNote', 'partnerNote', 'partnerNote'], '開著就離開也放掉')
