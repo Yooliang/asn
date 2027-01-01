@@ -179,9 +179,6 @@
       "took_five": 1,
       "took_week": 1
     },
-    "src/quota/usage.rs": {
-      "file_tokens": 1
-    },
     "src/relay/builders.rs": {
       "build_term_decide_body": 1
     },
@@ -244,6 +241,9 @@
     },
     "src/vendors/claude/claude_accounts/switching.rs": {
       "switch_to": 1
+    },
+    "src/vendors/claude/claude_usage.rs": {
+      "file_tokens": 1
     },
     "src/vendors/gemini/gemini_quota.rs": {
       "hook": 1

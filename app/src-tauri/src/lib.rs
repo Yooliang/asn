@@ -231,7 +231,7 @@ mod ui_log;   // 電腦與手機共用（#2129 ①）：手機的 ui_log 指令�
 mod updater;
 #[path = "accounts/login_watch.rs"] #[cfg(desktop)]
 mod login_watch;
-#[path = "quota/usage.rs"] #[cfg(desktop)]
+#[path = "vendors/claude/claude_usage.rs"] #[cfg(desktop)]
 mod usage;
 #[path = "media/voicecfg.rs"] #[cfg(desktop)]
 mod voicecfg;

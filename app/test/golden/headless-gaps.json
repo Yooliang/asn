@@ -88,10 +88,6 @@
       "n": 1,
       "why": "收別台夥伴送來的步驟，只有畫面會看；被問了就送的那一半兩版都有"
     },
-    "quota/usage.rs": {
-      "n": 2,
-      "why": "設定頁的用量圖指令；用量巡檢兩版都有"
-    },
     "relay/trouble.rs": {
       "n": 1,
       "why": "同一件事的說明文字，電腦版叫人重新登入，無畫面版叫人下指令"
@@ -99,6 +95,10 @@
     "vendors/claude/claude_mod.rs": {
       "n": 2,
       "why": "設定頁的外掛狀態與重裝按鈕"
+    },
+    "vendors/claude/claude_usage.rs": {
+      "n": 2,
+      "why": "設定頁的用量圖指令；用量巡檢兩版都有"
     },
     "vendors/deepseek/deepseek_balance.rs": {
       "n": 1,

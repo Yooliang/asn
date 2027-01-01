@@ -223,9 +223,6 @@
     "src/quota/quota_readers/creds.rs": {
       "cred_target": 1
     },
-    "src/quota/usage.rs": {
-      "file_tokens": 1
-    },
     "src/relay/builders.rs": {
       "build_term_decide_body": 1
     },
@@ -278,6 +275,9 @@
     },
     "src/vendors/claude/claude_json.rs": {
       "windows_key": 1
+    },
+    "src/vendors/claude/claude_usage.rs": {
+      "file_tokens": 1
     },
     "src/vendors/gemini/gemini_quota.rs": {
       "hook": 1

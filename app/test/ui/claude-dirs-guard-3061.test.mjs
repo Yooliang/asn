@@ -19,10 +19,10 @@ const hits = (re) => sources.filter(([, t]) => re.test(t)).map(([p]) => p).sort(
 
 test("自己拼 ~/.claude 的只有這幾個檔（視窗名單、對話記錄、用量一律走出口）", () => {
   assert.deepEqual(hits(/join\("\.claude["/\\]/), [
-    "quota/usage.rs", // real_roots：只給登入失效偵測
-    "statusline_restore.rs", // 清舊版寫在 ~/.claude 的狀態列
+    "vendors/claude/claude_usage.rs",
+    "statusline_restore.rs",
     OUTLET,
-    "vendors/claude/claude_accounts/store.rs", // 帳號切換的登入檔固定在家目錄
+    "vendors/claude/claude_accounts/store.rs",
     "vendors/claude/claude_mod.rs", // 外掛快取
     "vendors/claude/compact_window.rs", // 寫設定檔用的單一資料夾
   ].sort());
@@ -31,9 +31,9 @@ test("自己拼 ~/.claude 的只有這幾個檔（視窗名單、對話記錄、
 test("讀 CLAUDE_CONFIG_DIR 找名單或對話記錄的只有出口", () => {
   assert.deepEqual(hits(/var(_os)?\("CLAUDE_CONFIG_DIR"\)/), [
     "accounts/headless_acct.rs",
-    "bridge/compact.rs", // 只判斷有沒有設
-    "launch/term/screen_actions.rs", // 計畫檔
-    "quota/usage.rs",
+    "bridge/compact.rs",
+    "launch/term/screen_actions.rs",
+    "vendors/claude/claude_usage.rs",
     "vendors/claude/claude_accounts.rs",
     "vendors/claude/claude_login.rs",
     "vendors/claude/compact_window.rs",
@@ -41,7 +41,7 @@ test("讀 CLAUDE_CONFIG_DIR 找名單或對話記錄的只有出口", () => {
 });
 
 test("只看單邊的舊規則 real_roots 只剩登入失效偵測在用", () => {
-  assert.deepEqual(hits(/\breal_roots\(/), ["accounts/login_watch.rs", "quota/usage.rs"]);
-  const usage = sources.find(([p]) => p === "quota/usage.rs")[1];
+  assert.deepEqual(hits(/\breal_roots\(/), ["accounts/login_watch.rs", "vendors/claude/claude_usage.rs"]);
+  const usage = sources.find(([p]) => p === "vendors/claude/claude_usage.rs")[1];
   assert.equal(usage.match(/\breal_roots\(/g).length, 1, "usage.rs 只定義它，用量掃描走 claude_dirs::read_roots");
 });
