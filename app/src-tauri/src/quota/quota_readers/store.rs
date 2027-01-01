@@ -82,9 +82,6 @@ impl Store {
     pub fn windows(&self, vendor: &str, now_ms: i64) -> HashMap<String, Vec<Value>> {
         self.read.get(vendor).into_iter().flatten().filter(|(_, (w, at))| !w.is_empty() && now_ms - at < KEEP_MS).map(|(e, (w, _))| (e.clone(), w.clone())).collect()
     }
-    pub fn rows(&self, now_ms: i64) -> Vec<Value> {
-        SOURCES.iter().flat_map(|source| source.rows(&self.windows(source.vendor(), now_ms))).collect()
-    }
     pub fn retain(&mut self, s: &Settings) {
         for source in SOURCES {
             if let Some(read) = self.read.get_mut(source.vendor()) {
@@ -94,13 +91,23 @@ impl Store {
     }
 }
 
-pub fn report_extras(now_ms: i64) -> ReaderExtras {
-    store(|s| ReaderExtras { grok: s.windows("grok", now_ms), added: s.rows(now_ms), extra_claude: s.windows("claude", now_ms) })
+pub type ReadWindows = HashMap<&'static str, HashMap<String, Vec<Value>>>;
+
+pub fn read_windows(now_ms: i64) -> ReadWindows {
+    store(|s| SOURCES.iter().map(|source| (source.vendor(), s.windows(source.vendor(), now_ms))).collect())
 }
 
-#[derive(Debug, Default, Clone)]
-pub struct ReaderExtras {
-    pub grok: HashMap<String, Vec<Value>>,
-    pub added: Vec<Value>,
-    pub extra_claude: HashMap<String, Vec<Value>>,
+pub fn fill_rows(rows: &mut [Value], read: &ReadWindows) {
+    for row in rows {
+        let Some(source) = SOURCES.iter().find(|source| row["vendor"] == source.vendor()) else { continue };
+        let found = row["email"].as_str().and_then(|email| read.get(source.vendor())?.get(email));
+        if let Some(windows) = found.filter(|_| source.fills(row)) {
+            row["windows"] = json!(windows);
+        }
+    }
+}
+
+pub fn own_rows(listed: &[Value], read: &ReadWindows) -> Vec<Value> {
+    let listed_by = |vendor: &str| listed.iter().filter(|r| r["vendor"] == vendor).filter_map(|r| r["email"].as_str().map(str::to_string)).collect::<Vec<_>>();
+    SOURCES.iter().filter_map(|source| Some(source.rows(read.get(source.vendor())?, &listed_by(source.vendor())))).flatten().collect()
 }

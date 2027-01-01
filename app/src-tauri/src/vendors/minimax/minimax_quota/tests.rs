@@ -100,8 +100,8 @@ fn 每個帳號各讀各的_拿掉的帳號數字也不留() {
 #[test]
 fn 回報自己一列_照信箱排_最多兩個() {
     let read = HashMap::from(["b@x.test", "c@x.test", "a@x.test"].map(|e| (e.to_string(), vec![json!({ "name": "weekly", "left_pct": 40 })])));
-    assert_eq!(MiniMaxQuota.rows(&read), ["a@x.test", "b@x.test"].map(|e| json!({ "vendor": "minimax", "email": e, "plan": "", "current": true, "windows": [{ "name": "weekly", "left_pct": 40 }] })));
-    assert!(MiniMaxQuota.rows(&HashMap::new()).is_empty());
+    assert_eq!(MiniMaxQuota.rows(&read, &[]), ["a@x.test", "b@x.test"].map(|e| json!({ "vendor": "minimax", "email": e, "plan": "", "current": true, "windows": [{ "name": "weekly", "left_pct": 40 }] })));
+    assert!(MiniMaxQuota.rows(&HashMap::new(), &[]).is_empty());
 }
 
 #[test]

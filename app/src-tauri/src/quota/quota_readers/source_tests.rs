@@ -56,10 +56,6 @@ impl QuotaSource for Fake {
     }
 
     fn show(&self, _home: &Path, _s: &Settings, _failures: &HashMap<String, String>, _page: &mut Value) {}
-
-    fn rows(&self, _read: &HashMap<String, Vec<Value>>) -> Vec<Value> {
-        vec![]
-    }
 }
 
 #[tokio::test]

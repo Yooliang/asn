@@ -108,10 +108,6 @@ impl<F: Fn(i64) -> Here + Sync> QuotaSource for AgyQuota<F> {
         page["agy"] = json!(s.agy_usage);
         page["status"]["agy"] = json!(failures.get(ID));
     }
-
-    fn rows(&self, _read: &HashMap<String, Vec<Value>>) -> Vec<Value> {
-        vec![]
-    }
 }
 
 fn paused(free_bytes: Option<u64>) -> bool {
