@@ -624,7 +624,7 @@ pub async fn auth_bind(app: State<'_, App>, auth: State<'_, AuthState>, handle: 
     Ok(with_restart_result(out, restart))
 }
 
-#[path = "account/claude_auth.rs"]
+#[path = "../vendors/claude/claude_auth.rs"]
 pub mod claude_auth;
 
 #[path = "account/account_logout.rs"]
@@ -640,7 +640,7 @@ pub mod projects;
 #[cfg(test)]
 mod tests;
 
-#[path = "account/claude_auth_tests.rs"]
+#[path = "../vendors/claude/claude_auth_tests.rs"]
 #[cfg(test)]
 mod claude_auth_tests;
 

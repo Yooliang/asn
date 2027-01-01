@@ -91,10 +91,10 @@ test('pi 視窗能「關閉」（0.2 A2）；離線的反灰', () => {
   assert.equal(ok(P('小丙', 'pi', { status: 'offline' }), 'close').ok, false)
 })
 
-test('pi 視窗的切換模型：離線反灰、送出內容把「提供者/模型」寫成後台收得下的格式', () => {
+test('pi 視窗的切換模型：離線反灰、送出內容原樣帶「提供者/模型」', () => {
   const pi = P('小丙', 'pi')
   assert.equal(ok(P('小丙', 'pi', { status: 'offline' }), 'model').ok, false)
-  assert.deepEqual(buildOpRequest(pi, 'model', { model: ' anthropic/claude-sonnet-5 ' }), { node: 'H', partner_id: pi.partnerId, op: 'model', model: 'anthropic[claude-sonnet-5]' })
+  assert.deepEqual(buildOpRequest(pi, 'model', { model: ' anthropic/claude-sonnet-5 ' }), { node: 'H', partner_id: pi.partnerId, op: 'model', model: 'anthropic/claude-sonnet-5' })
   assert.equal(buildOpRequest(pi, 'model', { model: 'gpt-6' }).model, 'gpt-6')
   assert.ok(isValidModelId(buildOpRequest(pi, 'model', { model: 'openai-codex/gpt-6.1' }).model), '後台的格式檢查收得下')
   assert.ok(isValidModelId(buildOpRequest(pi, 'model', { model: 'openrouter/z-ai:glm@4.6+fast' }).model), '含 :、@、+ 的型號也過後台的統一規則')
