@@ -26,7 +26,7 @@ fn _1918_對背景夥伴打斜線指令_做得到的真的做() {
 fn _1918_對背景夥伴打斜線指令_做不到的講原因_不送給它() {
     let r = rig(Opt::default());
     let a = with_acp(&r, &["Gemini"]);
-    for line in ["/compact", "/new 順便做這個", "/stop 一下", "/tmp 滿了"] {
+    for line in ["/compact", "/new 順便做這個", "/stop 一下", "/tmp 滿了", "/name 新名字"] {
         let (good, said) = typed(&r, line);
         assert!(!good && said.starts_with(&format!("沒執行 {}：它在背景跑", line.split(' ').next().unwrap())), "{said}");
         assert!(said.contains("/model 型號") && said.contains("前面多打一個字就好"), "{said}");
@@ -56,10 +56,10 @@ fn _1918_沒開遠端管理或正在做別的操作_斜線指令照樣擋_等它
 }
 
 #[test]
-fn _1918_只有背景夥伴走這裡_claude_和_pi_照原本的() {
+fn _1918_背景夥伴和_pi_走這裡_claude_照原本的() {
     let r = rig(Opt::default());
     let _a = with_acp(&r, &["Gemini"]);
     assert!(r.ops.worker_takes_commands(&rig_engine(&r, "acp", "Gemini", None, None)));
-    assert!(!r.ops.worker_takes_commands(&rig_engine(&r, "pi", "小丙", None, None)));
+    assert!(r.ops.worker_takes_commands(&rig_engine(&r, "pi", "小丙", None, None)));
     assert!(!r.ops.worker_takes_commands(&rig_engine(&r, "claude", "小丁", None, None)));
 }

@@ -76,8 +76,14 @@ impl QuotaSource for ClaudeExtraQuota {
         page["extra_claude_dirs"] = dirs(home).into_iter().map(|(name, _)| json!({ "name": name, "status": failures.get(&login_id(&name)) })).collect();
     }
 
-    fn rows(&self, _read: &HashMap<String, Vec<Value>>) -> Vec<Value> {
-        vec![]
+    fn fills(&self, row: &Value) -> bool {
+        row.get("windows").is_none()
+    }
+
+    fn rows(&self, read: &HashMap<String, Vec<Value>>, listed: &[String]) -> Vec<Value> {
+        let mut emails: Vec<&String> = read.keys().filter(|email| !listed.contains(email)).collect();
+        emails.sort();
+        emails.into_iter().map(|email| json!({ "vendor": self.vendor(), "email": email, "plan": "", "current": false, "extra": true, "windows": read[email] })).collect()
     }
 }
 

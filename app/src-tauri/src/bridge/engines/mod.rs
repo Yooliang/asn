@@ -7,6 +7,7 @@ pub mod acp_approvals;
 pub mod acp_client;
 pub mod acp_config;
 pub mod acp_doing;
+#[path = "../../vendors/gemini/agy_quiet.rs"]
 pub mod agy_quiet;
 pub mod acp_effort;
 pub mod acp_missed;
@@ -27,6 +28,7 @@ pub mod grok_busy;
 pub mod mail_notes;
 pub mod partner_queue;
 pub mod pi;
+#[path = "../../vendors/pi/pi_fail.rs"]
 pub(crate) mod pi_fail;
 pub mod pi_hold;
 pub mod pi_letters;
@@ -37,6 +39,7 @@ pub mod pi_control;
 pub mod pi_adopt;
 #[path = "../../vendors/pi/pi_args.rs"]
 pub mod pi_args;
+#[path = "../../vendors/pi/pi_session.rs"]
 pub mod pi_session;
 pub mod rpc;
 #[cfg(all(test, desktop))]

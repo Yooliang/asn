@@ -167,5 +167,5 @@ pub use self::settings::{settings_path};
 #[allow(unused_imports)]
 use self::store::{FAILURES, STORE, plain_other, set_failure, store};
 #[allow(unused_imports)]
-pub use self::store::{Failure, Gate, ReaderExtras, Store, report_extras, rows_of};
+pub use self::store::{fill_rows, own_rows, rows_of, read_windows, Failure, Gate, ReadWindows, Store};
 

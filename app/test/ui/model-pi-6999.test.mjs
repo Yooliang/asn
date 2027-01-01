@@ -44,7 +44,7 @@ test('#6999 #6635 OpenRouter 名稱裡有 / 的模型：列得出來、送得出
   const c = piChoices(list, { model: 'openrouter/z-ai/glm-4.6', effort: 'low', thinking: true }), sel = startPick(c)
   assert.equal(nowText(c), 'openrouter z-ai/glm-4.6，思考強度：低')
   const change = pickChange(c, pickVersion(c, sel, 'anthropic/claude-sonnet-5'))
-  assert.deepEqual(buildOpRequest(friend, 'model', change), { node: 'P', op: 'model', partner_id: friend.partnerId, model: 'openrouter[anthropic/claude-sonnet-5]', effort: 'low' })
+  assert.deepEqual(buildOpRequest(friend, 'model', change), { node: 'P', op: 'model', partner_id: friend.partnerId, model: 'openrouter/anthropic/claude-sonnet-5', effort: 'low' })
 })
 
 test('#6999 停在目前用的那一個；不在清單裡就照原文寫，選了提供者先選它的第一個模型', () => {
@@ -168,7 +168,8 @@ test('#6999 走哪條路：pi 走這張的，這台與別台都是；送出的�
   assert.deepEqual(s.request({ effort: 'low' }), { op: 'model', input: { model: '', effort: 'low' } })
   const base = { node: 'P', op: 'model', partner_id: friend.partnerId }
   assert.deepEqual(buildOpRequest(friend, 'model', { model: '', effort: 'low' }), { ...base, effort: 'low' })
-  assert.deepEqual(buildOpRequest(friend, 'model', { model: 'xai/grok-5', effort: 'low' }), { ...base, model: 'xai[grok-5]', effort: 'low' })
+  assert.deepEqual(buildOpRequest(friend, 'model', { model: 'xai/grok-5', effort: 'low' }), { ...base, model: 'xai/grok-5', effort: 'low' })
+  assert.deepEqual(buildOpRequest(friend, 'model', { model: '-x/gpt-6' }), { ...base, model: '' })
 })
 
 test('#6999 pi 改用別檔時，結果寫實際變成哪一檔', async () => {
