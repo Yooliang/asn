@@ -97,6 +97,10 @@ pub fn read_windows(now_ms: i64) -> ReadWindows {
     store(|s| SOURCES.iter().map(|source| (source.vendor(), s.windows(source.vendor(), now_ms))).collect())
 }
 
+pub fn rows_of(vendor: &str, now_ms: i64) -> Vec<Value> {
+    own_rows(&[], &read_windows(now_ms)).into_iter().filter(|row| row["vendor"] == vendor).collect()
+}
+
 pub fn fill_rows(rows: &mut [Value], read: &ReadWindows) {
     for row in rows {
         let Some(source) = SOURCES.iter().find(|source| row["vendor"] == source.vendor()) else { continue };
