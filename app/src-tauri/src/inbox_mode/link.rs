@@ -5,6 +5,7 @@ use crate::link_run::Pace;
 use crate::relay::Relay;
 use serde_json::Value;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::Notify;
 
@@ -20,6 +21,9 @@ pub(super) struct Arrived {
 #[derive(Default)]
 pub struct Inflow {
     due: Notify,
+    pub(super) ops: Notify,
+    pub(super) bell_up: AtomicBool,
+    pub(super) link_up: AtomicBool,
     waiting: Mutex<Arrived>,
 }
 
@@ -42,6 +46,7 @@ impl Inflow {
     }
 
     pub(super) fn arrive(&self, ring: &Ring, frame: &Value) {
+        self.ring_ops(ring, &self.link_up);
         let mails = mails_of(frame);
         if mails.is_none() && bridge_pull(ring) == BridgePull::None {
             return;

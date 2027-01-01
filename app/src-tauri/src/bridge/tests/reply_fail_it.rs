@@ -179,29 +179,41 @@ async fn 群組回信貼不進去_429_也算失敗_告訴那個視窗() {
     assert!(t[0].contains("發言太頻繁"), "{}", t[0]);
 }
 
-#[tokio::test]
-async fn 引擎視窗的群組回信貼不進去_通知觸發的人一次_不含回信內文() {
+async fn room_reply_failed_told_once(old_backend: bool) {
     let mut r = rig().await;
+    r.core.relay = Arc::new(Relay::new(r.fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()).with_connect_retry(&[1, 1, 1]));
     {
         let mut s = r.fr.st.lock().unwrap();
         s.room_post_status = 500;
+        s.bridge_notice_on = !old_backend;
+        s.notice_fail_n = if old_backend { 0 } else { 2 };
         s.rooms = vec![room(vec![rmsg(2, json!({"forMe": {"pi-demo": true}}))], json!([{"member": "T~pi-demo", "read_seq": 1}]))];
     }
     r.core.pull("test", now()).await;
     r.drain().await;
     assert_eq!(r.core.pending.len(), 1, "群組訊息已交給 pi-demo");
     r.core.on_reply("pi-demo", SECRET, None).await;
-    let s = r.fr.sent();
+    let told = |r: &PR| {
+        let st = r.fr.st.lock().unwrap();
+        if old_backend { assert!(st.bridge_notices.is_empty()); st.sent.clone() } else { assert!(st.sent.is_empty(), "不用舊的寄法：{:?}", st.sent); st.bridge_notices.clone() }
+    };
+    let s = told(&r);
     assert_eq!(s.len(), 1, "觸發的人收到一則通知：{s:?}");
     assert_eq!((s[0]["to_node"].as_str(), s[0]["to_agent"].as_str()), (Some("W"), Some("W-政策")));
     let body = s[0]["body"].as_str().unwrap();
     assert!(body.contains("pi-demo") && body.contains("群組「專案群」") && body.contains("沒能貼進去"), "{body}");
     assert!(!body.contains("機密內文"), "不含回信內文：{body}");
     assert!(body.contains("這封不用回覆"), "{body}");
-    assert_eq!(s[0]["expects_reply"].as_bool(), Some(false), "標成不用回信（同 --no-reply），收到的 AI 視窗不會再回一輪");
-    // 同一則群組訊息再失敗一次：不再通知
+    assert!(s[0]["reply_to"].as_str().unwrap_or_default().is_empty(), "群組訊息不是信，沒有原信編號");
+    assert_eq!(s[0]["expects_reply"].as_bool(), old_backend.then_some(false), "標成不用回信（同 --no-reply），收到的 AI 視窗不會再回一輪");
     r.core.on_reply("pi-demo", SECRET, None).await;
-    assert_eq!(r.fr.sent().len(), 1, "每則群組訊息只通知一次");
+    assert_eq!(told(&r).len(), 1, "每則群組訊息只通知一次");
+}
+
+#[tokio::test]
+async fn 引擎視窗的群組回信貼不進去_通知觸發的人一次_不含回信內文() {
+    room_reply_failed_told_once(false).await;
+    room_reply_failed_told_once(true).await;
 }
 
 #[tokio::test]

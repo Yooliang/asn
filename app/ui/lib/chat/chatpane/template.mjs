@@ -2,7 +2,7 @@ export const CHATPANE_TEMPLATE = `
 <open-wait-pane v-if="friend && friend.pending" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :event-hub="eventHub" :active="remoteLive" :end-on-leave="viewActive !== null" @screen="onRemoteScreen" @term="v => { pendingTerm = v }"><template #keys="k"><term-key-area v-if="noBar || phone" :number-key-list="numberKeyList" :url-row="urlRow" :keys-usable="k.usable" :copy-note="copyNote" :phone="phone" @press="k.press" @copy="copyScreen" @url="onUrlRow"></term-key-area></template><slot name="msgs-tail"><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="$emit('ask-open')"></asn-ask-box></slot></open-wait-pane>
 <div class="pane chatpane" :class="classes" v-else-if="friend">
   <open-wait-pane v-if="friend.entryKind === 'process'" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :event-hub="eventHub" :active="active" @term="v => { waitTermOn = v }"></open-wait-pane>
-  <action-bar :friend="friend" :self-node="selfNode" :api="agentApi" ref="abEl" :op-line="true" @op-note="onOpNote" @op-record="onOpRecord" :active="active" :callable="!!call" :phone="phone" :term="termBar" :screen="screen" :network="network" v-if="!noBar && !isNotice && (!isRoom || opsItems.length || groupItems.length)" :ops="opsItems" :group="groupItems" @ops="pickMenu" @call="startCall" @term="toggleTerm" :avatar="friendAv" :skin="skin" :show-back="showBack" @back="$emit('back')" @member="jumpMember"></action-bar>
+  <action-bar :friend="friend" :self-node="selfNode" :api="agentApi" ref="abEl" :op-line="true" @op-note="onOpNote" @op-record="onOpRecord" :active="active" :callable="!!call" :phone="phone" :layout="dialogLayout" :dialog-holds="dialogHolds" :term="termBar" :screen="screen" :network="network" v-if="!noBar && !isNotice && (!isRoom || opsItems.length || groupItems.length)" :ops="opsItems" :group="groupItems" @ops="pickMenu" @call="startCall" @term="toggleTerm" :avatar="friendAv" :skin="skin" :show-back="showBack" @back="$emit('back')" @member="jumpMember"></action-bar>
   <div class="chatpane-body" v-show="!waitTermOn">
   <div class="chatpane-main">
   <term-view v-if="termShown" ref="tvEl" @unsent="restoreDraft" @used="onTermUsed":api="termViewApi" :event-hub="eventHub" :partner-id="termPartnerId" :name="termViewName" :active="active" :keep="viewActive === null"></term-view>
@@ -166,8 +166,12 @@ export const CHATPANE_TEMPLATE = `
       </div>
       <div class="reply-bar" v-if="replying"><span class="reply-bar-text"><b>回覆 {{ plain(replying.author) }}</b>：{{ replying.shown }}</span><button class="reply-bar-x" type="button" @click="cancelReply" aria-label="取消回覆" title="取消回覆">✕</button></div>
       <form class="composer" @submit.prevent="send">
-        <live-part><ul class="mention-menu" ref="menuEl" v-if="mention" role="listbox" aria-label="選擇要點名的成員" @scroll.passive="syncMore" @mousedown.prevent>
-          <li v-for="(o, i) in mention.options" :key="o.label"><button type="button" role="option" :class="{ on: i === mention.idx, off: o.off === true }" :aria-selected="i === mention.idx" @click="pickMention(o)"><span class="mention-name">{{ o.label }}</span><small class="mention-cards" v-if="o.cards">{{ o.cards }}</small><small class="who-badge" :class="'is-' + o.kind">{{ o.badge }}</small></button></li>
+        <live-part><ul class="mention-menu" :class="{ 'is-slash': mention.kind === 'slash' }" ref="menuEl" v-if="mention" role="listbox" :aria-label="mention.title" @scroll.passive="syncMore" @mousedown.prevent>
+          <template v-for="(o, i) in mention.options" :key="o.id">
+            <li class="mention-head" v-if="o.head" role="presentation">{{ o.head }}</li>
+            <li><button type="button" role="option" :class="{ on: i === mention.idx, off: o.off === true }" :aria-selected="i === mention.idx" @click="pickMention(o)"><span class="mention-name">{{ o.label }}</span><small class="mention-cards" v-if="o.cards">{{ o.cards }}</small><small class="who-badge" :class="'is-' + o.kind" v-if="o.badge">{{ o.badge }}</small><span class="mention-desc" v-if="o.desc">{{ o.desc }}</span></button></li>
+          </template>
+          <li class="mention-note" v-if="mention.note" role="status">{{ mention.note }}<asn-button v-if="mention.retry" level="text" @click="onDraftInput">{{ mention.retry }}</asn-button></li>
           <li class="mention-more" v-if="mentionMore" aria-hidden="true">{{ MENTION_MORE_HINT }} ▾</li>
         </ul></live-part>
         <button class="mc-plus" type="button" @click="plusOpen = !plusOpen" @keydown.esc="plusOpen = false" :aria-expanded="plusOpen" aria-label="附件與更多" title="附件與更多" v-show="!termCompose">

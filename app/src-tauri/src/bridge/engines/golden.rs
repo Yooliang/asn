@@ -62,8 +62,8 @@ fn agy_模型清單解析() {
     out.insert("只有換行", parse_agy_models("\n\r\n\n"));
     out.insert("無換行單行", parse_agy_models("one-id\tName"));
     out.insert("兩個Tab只取第一欄", parse_agy_models("a-1\tb\tc\n"));
-    out.insert("六十字合法", parse_agy_models(&format!("{}\tx\n", "a".repeat(60))));
-    out.insert("六十一字不合法", parse_agy_models(&format!("{}\tx\n", "a".repeat(61))));
+    out.insert("一百字合法", parse_agy_models(&format!("{}\tx\n", "a".repeat(100))));
+    out.insert("一百零一字不合法", parse_agy_models(&format!("{}\tx\n", "a".repeat(101))));
     golden!("acp/parse_agy_models.json", &to_golden(&out));
 }
 

@@ -26,7 +26,8 @@ function statusLine(s, S) {
 
 export function tipsText(tips, { catalog = TIPS, vendor = tips?.vendor } = {}) {
   if (!tips || tips.v !== catalog.v) return ''
-  const { fixed, changing, foot } = catalog
+  const { changing, foot } = catalog
+  const { fixed } = [catalog, TIPS].find(c => c.fixed.vendors[vendor]) ?? catalog
   const key = fixed.vendors[vendor] ? vendor : 'auto'
   const changed = [
     ...(tips.acts ?? []).filter(a => changing.acts[a]).map(a => changing.acts[a]),

@@ -1,6 +1,7 @@
 use crate::vendor_agy::Agy;
 use crate::vendor_codex::Codex;
 use crate::vendor_grok::Grok;
+use crate::vendor_minimax::MiniMax;
 
 pub struct ChannelStart<'a> {
     pub before: &'a [String],
@@ -31,6 +32,9 @@ pub struct Menu {
     pub cursor: u32,
 }
 
+pub const ENTER: char = '\r';
+pub const SHOWN_CHARS: usize = 500;
+
 pub trait VendorAdapter: Sync {
     #[cfg(test)]
     fn id(&self) -> &'static str;
@@ -54,11 +58,15 @@ pub trait VendorAdapter: Sync {
     fn channel_args(&self, start: &ChannelStart) -> Vec<String> {
         start.before.to_vec()
     }
-    fn model_list(&self) -> ModelList;
-    fn model_rows(&self, listed: &str) -> Result<ModelRows, String>;
+    fn model_list(&self) -> ModelList {
+        ModelList { args: &[], with_stderr: false }
+    }
+    fn model_rows(&self, _listed: &str) -> Result<ModelRows, String> {
+        Err(format!("{} has no command that lists models", self.program()))
+    }
 }
 
-pub const ADAPTERS: [&dyn VendorAdapter; 3] = [&Codex, &Agy, &Grok];
+pub const ADAPTERS: [&dyn VendorAdapter; 4] = [&Codex, &Agy, &Grok, &MiniMax];
 
 pub fn by_program(program: &str) -> Option<&'static dyn VendorAdapter> {
     ADAPTERS.into_iter().find(|a| a.program() == program)
