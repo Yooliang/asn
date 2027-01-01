@@ -927,6 +927,7 @@
   "room.open_many": "那一台有好幾位夥伴，說清楚是哪一位：{all}",
   "room.open_no_peer": "找不到這位夥伴，房間沒有開。編號和位址用 asn who 查",
   "room.open_not_yet": "這個帳號目前還不能用房間編號寄信，先用位址寄（asn send --to）",
+  "room.open_owner": "這個位址是你的主人本人，不是夥伴，所以沒有給你房間編號。要跟主人講話用 asn room open me；要找夥伴，編號和位址用 asn who 查",
   "room.open_self": "這是你自己，不能開跟自己的房間",
   "room.open_usage": "用法：\n  asn room open <夥伴編號 | asn who 的第一欄 | me>\n印出你跟那一位的一對一房間編號（dm-…）；開過的話是同一間。夥伴編號用 asn who 查，沒有編號的給他那一列的第一欄，me 是你的主人。\n寄信：asn send --room <房間編號> --body \"…\" --reply 或 --no-reply",
   "room.pair_empty": "（沒有訊息）",
