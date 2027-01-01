@@ -11,14 +11,14 @@ test('共用清單與 issue23 偵測順序', () => {
   assert.ok(!tools.some(t => t.id === 'gemini'))
 })
 
-test('#933、#1918：清單的 install 只剩 kind，沒有安裝腳本網址；verified 只有 Claude、Codex、agy，npm 只有 pi', () => {
+test('#933、#1918：清單的 install 只剩 kind，沒有安裝腳本網址；verified 只有 Claude、Codex、agy，npm 只有 pi、MiniMax', () => {
   const cat = catalog()
   for (const t of cat.tools) {
     assert.deepEqual(Object.keys(t.install), ['kind'], t.id)
     assert.ok(['verified', 'npm', 'manual'].includes(t.install.kind), t.id)
   }
   assert.deepEqual(cat.tools.filter(t => t.install.kind === 'verified').map(t => t.id), ['claude', 'codex', 'agy'])
-  assert.deepEqual(cat.tools.filter(t => t.install.kind === 'npm').map(t => t.id), ['pi'])
+  assert.deepEqual(cat.tools.filter(t => t.install.kind === 'npm').map(t => t.id), ['pi', 'mcode'])
 })
 
 test('#933 守衛：JS（共用、畫面、腳本）也不能執行下載來的腳本或 npm 全域安裝', () => {
