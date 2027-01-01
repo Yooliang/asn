@@ -32,7 +32,7 @@ impl Core {
             if let Some(a) = &h.to_agent {
                 b["to_agent"] = json!(a);
             }
-            match self.relay.api("send", Some(b)).await {
+            match self.post_letter(self.way_first(from), b, None).await {
                 Ok(r) => {
                     let nid = r.get("id").and_then(Value::as_str).unwrap_or("?");
                     self.log.line(&format!("new mail from {from} -> {}/{} id={nid} sent=true reply={}", h.to_node, h.to_agent.clone().unwrap_or_default(), h.reply.clone().unwrap_or_default()));
@@ -174,7 +174,8 @@ impl Core {
 
     pub(super) async fn send_reply_parts(&mut self, from: &str, o: &Origin, text: &str, expects: Option<bool>) -> (outbox::ReplyOutcome, (usize, String)) {
         let mut outcome = outbox::ReplyOutcome::Sent;
-        let parts = reply_parts(text);
+        let (text, expects) = self.last_word(&o.id, text, expects);
+        let parts = reply_parts(&text);
         let last = parts.len() - 1;
         for (i, part) in parts.into_iter().enumerate() {
             match self.send_reply(from, o, &part, if i == last { expects } else { Some(false) }).await {

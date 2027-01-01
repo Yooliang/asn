@@ -115,9 +115,11 @@ supabase/
 - 框是 `{ v, t: 'msg', seq, kind, fmt, a, q, b }`：`a` 是對應的 HTTPS 動作（`inbox` 或 `room_read`），`b` 就是那個動作回的內文，只放一則；`fmt` 是內文格式版本。讀不到內容或整框超過 255 KB（Worker 內部介面收 256 KB）時改送沒有序號的 `{ v, t: 'bell', kind }`。
 - 序號每個節點一串（`relay.link_seq`），從那一列建立當下的秒數往上、逐一加一；`relay.link_log` 記哪一號是哪一則（只有編號，沒有內文），保留 3 天。先配號再推，推失敗會留下缺口，端一看到跳號就整批重拉。整套回復再重套後從當下秒數重新起算，要不退回舊號，這段期間推給該節點的則數得少於建立到重套之間經過的秒數。
 - 推送走 `_shared/link_internal.ts` 的 `pushLink`，逾時 3 秒；沒有連線或送不到就停在那一則。整段在背景跑，失敗只記 `link_push`、`link_internal` 加固定字樣，不影響寄信與發言。
+- 沒有內文可推時改送 `{ v: 1, t: "bell", kind: "mail" }`，叫對方來收，走 `pushMailBell`。會走到這裡的是：信寫在兩人對話裡（`send`、`room_post`、換班結果這類小字 `chat_note`），或這一則已經收下、推過了，這時只是多收一次。`send` 和 `chat_note` 敲鈴時帶那一則的編號，查不到內文才改送；`room_post` 直接送。給誰：電腦、手機、無畫面節點問 `public.asn_relay_link_cmd_target`；查不到再問 `public.asn_relay_link_news_nodes`，還登入著（設了密碼的要開著）的網頁也敲得到（#9428）。沒有新的資料庫檔。
 - 叫本機來領指令（#6222、#6223、#6224、#8821）：權限回答、終端核准、遠端密碼、帳號切換、看畫面、指紋核對、夥伴操作（叫停、換班、改名這類）、開新夥伴八種，`ring` 旁另走 `pushCommand`，推一個 `{ v: 1, t: "cmd", kind }`，只有種類、沒有序號與內容。`public.asn_relay_link_cmd_target`（migration `20261224350000_link_cmd.sql`，唯讀）只給電腦、手機、無畫面節點，網頁與雲端節點不推；開關與上面相同。本機收到後照舊用節點金鑰走 HTTPS 領取，授權檢查都在那裡。
 - 選到別台時當場問登入狀態（#6956）：`acct_list` 帶 `ask: true`，授權照讀清單那一套（`asn_relay_acct_list`），過了才由 `askNode` 推一個 `{ v: 1, t: "cmd", kind: "acct_ask" }` 給那一台，那台立刻多回報一次帳號，不敲門鈴。給誰由 `public.asn_relay_link_cmd_node`（migration `20261224440000_link_cmd_node.sql`，唯讀，用設備代號查上一條那支函式）決定。回應是原本那份清單多一欄 `asked`：`true` 有送到、`false` 那台沒連著或送不到；後台或帳號沒開就沒有這一欄。部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224440000_link_cmd_node_down.sql`。
 - 手機要電腦「安裝並登入」、本人要電腦「更新」（#8821）：請求照舊夾在 `asn_presence` 的回應裡交給那台。`node_setup_request`、`node_update_request` 成功後，另由 `askNode` 推一個 `{ v: 1, t: "cmd", kind: "presence_ask" }`，那台收到就馬上回報一次在線，把請求領走，不用等下一次定時。常駐層說沒送到就再叫一次（#8823）。給誰走同一支 `public.asn_relay_link_cmd_node`，沒有新的資料庫檔；沒連著或送不到就照定時領。舊版的電腦不認得這一種，會當成一般門鈴把該問的都問一次，請求照定時領。
+- 別台夥伴正在做什麼（#9256）：手機、網頁、別台電腦開著那位背景夥伴的對話時送 `doing_watch`（`node`、`partner`、`fresh`），後台推 `{ v: 1, t: "cmd", kind: "doing_ask", partner, to, fresh }` 給夥伴所在那台；那台用 `doing_tell`（`to`、`partner`、`all`、`runs`）送步驟，後台只推給 `to` 那一台：`{ v: 1, t: "doing", node, partner, all, runs }`，沒有序號、不存、不寫進記錄。兩個動作都先問 `public.asn_relay_doing_link`（migration `20261231120000_partner_doing.sql`，唯讀）：同一個帳號、兩台都是帳號擁有者本人的設備、夥伴在那台、看的那台現在收得到推送（網頁要還登入著，設了 `ASN_WEB_PIN` 時要沒鎖住），有一項不合就回 404。邏輯在 `_shared/partner_doing.ts`。看的那邊每 30 秒續問一次，75 秒沒續就停；沒有人看就一則都不送，有變才送、最多兩秒一次。先套 migration，再發 relay 函式；沒套時兩個動作回 500，畫面照舊，只是看不到別台的步驟。
 - 部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224300000_link_push_down.sql`。
 
 ### 常駐層：有變就說一聲（#8821，預設關）
@@ -345,9 +347,18 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 
 ### 打開與關回 `dm_rooms`（一對一改走兩人聊天室，#3069）
 
-在正式環境打開、關回、搬舊信，都要先問擁有者。下面用部署的那個後台角色跑，`帳號` 是使用者的 uuid。搬信、寫回那兩支一次只做一批：把回傳的 `next` 原樣帶進下一次，直到 `done` 是 `true`；中途停掉就從頭再跑，不會重複。
+全部帳號預設就是開（擁有者 2026-12-31 定，migration `20270101004500_dm_rooms_default_on.sql`），舊信不搬：改預設那一刻還沒收的信照樣收得到，往來記錄兩段接在一起。平常不用做下面的事，出事要關回來才用。
 
-打開：
+**部署這支 migration 的前後**（只讀，只看數字）：
+
+1. 部署前後各看一次有沒有帳號明寫關：`select count(*) from relay.tenants where features -> 'dm_rooms' = 'false'::jsonb;`。不是 0 的，用下面「打開」第 3 步逐一打開。
+2. 部署後看每個帳號都開了：`select count(*) from relay.tenants t where t.owner_user is not null and not relay.dm_rooms_on(t.owner_user);`，要是 0。
+
+**全部關回去**：套 `supabase/rollback/20270101004500_dm_rooms_default_on_down.sql`，再**馬上**對每個變成關的帳號做下面「關回」的第 2、3 步；哪些帳號變成關：`select owner_user from relay.tenants where owner_user is not null and not relay.dm_rooms_on(owner_user);`。明寫開的帳號（擁有者自己的）不受影響，也要關的話另外做第 1 步。
+
+在正式環境關回、搬舊信，都要先問擁有者。下面用部署的那個後台角色跑，`帳號` 是使用者的 uuid。搬信、寫回那兩支一次只做一批：把回傳的 `next` 原樣帶進下一次，直到 `done` 是 `true`；中途停掉就從頭再跑，不會重複。
+
+打開一個明寫關的帳號（不搬舊信就只做第 3 步）：
 
 1. 開關還關著時搬舊信：`select relay.dm_migrate_step('帳號');`，之後 `select relay.dm_migrate_step('帳號', '上一次的 next');`。
 2. 核對：`select * from relay.dm_migration_check('帳號');`，`missing_letters` 要是 0 才往下。

@@ -1,18 +1,12 @@
-//! 對話上方「工作項目」大按鈕的列表（#539 之三）：這個本機 Claude 視窗正在跑哪些背景工作。
-//! 資料來源：ASN 的 Claude Code 外掛寫的狀態檔 `~/.asn/status/<sessionId>.json` 裡的 `tasks`
-//! （外掛從 Stop hook 的 background_tasks 取 id／說明／類型，不存指令全文）。
-//! 視窗名字 → sessions/<pid>.json 找 sessionId（同子代理查詢）→ 讀狀態檔。全程只讀檔、不啟動子程序。
-//! 狀態檔是別的程式寫的：只取看得懂的字串欄位、再截一次長度；檔太大、壞檔、sessionId 不符、過期一律當沒有。
-//! 舊版外掛沒有 tasks：只從 detail「背景工作 N 件」讀件數，列表空著。
-//! #1368：每筆多一個 st（run＝在跑／idle＝閒置，白名單，其他或缺一律當在跑）；回傳 count 只算在跑的、idle 另給閒置件數
-//! （新版外掛 detail 是「背景工作 N 件・閒置 M 件」；沒有「閒置」那段就是 0）。
 use super::console;
+use crate::bridge::engines::acp_aside::Work;
 use crate::bridge::roster::{valid_sid, MOD_BUSY_MAX_AGE_MS};
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 const MAX_BYTES: u64 = 16 * 1024;
 const MAX_ITEMS: usize = 20;
@@ -158,10 +152,37 @@ use crate::heartbeat::now_ms;
 
 use super::subagents::alive;
 
+struct Told(Mutex<Vec<(u32, Vec<TaskItem>)>>);
+
+static TOLD: Told = Told(Mutex::new(Vec::new()));
+
+pub(crate) fn set_told(list: impl IntoIterator<Item = (u32, Vec<Work>)>) {
+    TOLD.set(list);
+}
+
+impl Told {
+    fn set(&self, list: impl IntoIterator<Item = (u32, Vec<Work>)>) {
+        let items = |all: Vec<Work>| all.into_iter().map(|w| TaskItem { id: w.id, description: w.name, kind: w.kind, st: ST_RUN.into() }).collect();
+        let told = list.into_iter().filter(|(pid, _)| *pid != 0).map(|(pid, all)| (pid, items(all))).collect();
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = told;
+    }
+
+    fn of(&self, pid: u32) -> Option<Value> {
+        let told = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let (_, items) = told.iter().find(|(p, _)| *p == pid)?;
+        Some(json!({ "ok": true, "known": true, "count": items.len(), "idle": 0, "items": items.iter().take(MAX_ITEMS).collect::<Vec<_>>() }))
+    }
+}
+
 pub fn tasks_query(req: TasksReq) -> Result<Value, String> {
+    if let Some(told) = req.window.as_ref().and_then(|w| w.as_ref().ok()).and_then(|pid| TOLD.of(*pid)) {
+        return Ok(told);
+    }
     Ok(query_with(crate::claude_dirs::session_dirs(), &status_dir(), req.window.and_then(Result::ok), alive, now_ms()))
 }
 
+#[cfg(test)]
+mod told_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

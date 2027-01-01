@@ -118,10 +118,27 @@ where
 
 #[cfg(test)]
 mod tests {
+    use super::super::presence_ride_tests::{backend_saying, reports};
     use super::super::tests::fake_server;
     use super::*;
-    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::{AtomicU16, AtomicUsize};
     use std::sync::Arc;
+
+    const EVERY: Duration = Duration::from_secs(60);
+    const A_MOMENT: Duration = Duration::from_secs(1);
+    const TEN_MINUTES: &str = r#"{"ok":true,"live_seconds":600}"#;
+
+    async fn relay_saying(say: impl Fn(usize) -> (u16, &'static str) + Send + Sync + 'static) -> (Relay, Arc<Mutex<Vec<String>>>) {
+        let calls = Arc::new(Mutex::new(vec![]));
+        let url = backend_saying(calls.clone(), say).await;
+        (Relay::new(url, "k".into(), "H".into(), "H-ASN".into()), calls)
+    }
+
+    async fn reports_in(calls: &Arc<Mutex<Vec<String>>>, span: Duration) -> usize {
+        let was = reports(calls);
+        tokio::time::sleep(span).await;
+        reports(calls) - was
+    }
 
     async fn wait_for(n: &Arc<AtomicUsize>, want: usize) -> bool {
         for _ in 0..200 {
@@ -155,70 +172,42 @@ mod tests {
         h.abort();
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn 送過離線之後_安裝沒成功_叫回來就接著回報在線() {
-        let (url, seen) = fake_server(200);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
-        let n = Arc::new(AtomicUsize::new(0));
-        let (r2, n2) = (r.clone(), n.clone());
-        let h = tokio::spawn(async move {
-            presence_loop(&r2, "0.1.13", Duration::from_millis(1), Duration::from_millis(30), move || {
-                n2.fetch_add(1, Ordering::SeqCst);
-                async {}
-            })
-            .await
-        });
-        assert!(wait_for(&n, 1).await);
+        let (r, calls) = relay_saying(|_| (200, r#"{"ok":true}"#)).await;
+        let r = Arc::new(r);
+        let h = spawn_loop(&r, EVERY);
+        assert_eq!(reports_in(&calls, A_MOMENT).await, 1);
         let r3 = r.clone();
         tokio::task::spawn_blocking(move || r3.report_offline_blocking("0.1.13")).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        let quiet = n.load(Ordering::SeqCst);
-        tokio::time::sleep(Duration::from_millis(150)).await;
-        assert_eq!(n.load(Ordering::SeqCst), quiet, "送過離線就安靜");
+        assert!(calls.lock().unwrap().last().unwrap().contains(r#""status":"offline""#));
+        assert_eq!(reports_in(&calls, EVERY * 5).await, 0, "送過離線就安靜");
         r.resume_presence();
-        assert!(wait_for(&n, quiet + 2).await, "叫回來之後照舊一輪一輪回報");
-        assert!(seen.lock().unwrap().last().unwrap().contains(r#""status":"online""#));
+        assert_eq!(reports_in(&calls, A_MOMENT).await, 1, "叫回來就馬上回報");
+        assert_eq!(reports_in(&calls, EVERY).await, 1, "之後照舊一輪一輪回報");
+        assert!(calls.lock().unwrap().last().unwrap().contains(r#""status":"online""#));
         h.abort();
     }
 
-    fn switchable_server(code: Arc<AtomicUsize>, hits: Arc<AtomicUsize>) -> String {
-        use std::io::{Read, Write};
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
-        std::thread::spawn(move || {
-            for c in l.incoming() {
-                let Ok(mut c) = c else { break };
-                let _ = c.read(&mut [0u8; 8192]);
-                let now = code.load(Ordering::SeqCst);
-                hits.fetch_add(1, Ordering::SeqCst);
-                let _ = write!(c, "HTTP/1.1 {now} X\r\ncontent-type: application/json\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{{\"ok\":true}}");
-            }
-        });
-        url
-    }
-
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn 在線回報_3025_收到404放慢再試_叫醒不連打_成功就回正常間隔_只在進出時記錄() {
-        for bad in [404, 400] {
-            let (code, hits) = (Arc::new(AtomicUsize::new(bad)), Arc::new(AtomicUsize::new(0)));
-            let r = Arc::new(Relay::new(switchable_server(code.clone(), hits.clone()), "k".into(), "H".into(), "H-ASN".into()));
+        for bad in [404u16, 400] {
+            let code = Arc::new(AtomicU16::new(bad));
+            let c2 = code.clone();
+            let (r, calls) = relay_saying(move |_| (c2.load(Ordering::SeqCst), r#"{"ok":true}"#)).await;
+            let r = Arc::new(r);
             let lines = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
             let l2 = lines.clone();
             r.set_log_sink(Arc::new(move |s: &str| l2.lock().unwrap().push(s.to_string())));
-            let r2 = r.clone();
-            // 正常間隔 200 毫秒，放慢後是 1 秒
-            let h = tokio::spawn(async move { presence_loop(&r2, "0.1.13", Duration::from_millis(1), Duration::from_millis(200), || async {}).await });
-            assert!(wait_for(&hits, 1).await);
+            let h = spawn_loop(&r, EVERY);
+            assert_eq!(reports_in(&calls, A_MOMENT).await, 1);
             r.presence_wake.notify_one();
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            assert_eq!(hits.load(Ordering::SeqCst), 1, "放慢中：過了正常間隔、也被叫醒，都不再打");
-            assert!(wait_for(&hits, 2).await, "不是永久停：放慢後還會再試");
+            assert_eq!(reports_in(&calls, EVERY * 4).await, 0, "放慢中：過了正常間隔、也被叫醒，都不再打");
+            assert_eq!(reports_in(&calls, EVERY).await, 1, "不是永久停：放慢後還會再試");
             assert!(!r.presence_reported());
             code.store(200, Ordering::SeqCst);
-            assert!(wait_for(&hits, 3).await);
-            let recovered = std::time::Instant::now();
-            assert!(wait_for(&hits, 5).await);
-            assert!(recovered.elapsed() < Duration::from_millis(900), "恢復後回到正常間隔：{:?}", recovered.elapsed());
+            assert!(reports_in(&calls, EVERY * 5).await >= 1);
+            assert_eq!(reports_in(&calls, EVERY * 3).await, 3, "恢復後回到正常間隔");
             assert!(r.presence_reported(), "恢復後推播註冊的前提成立");
             h.abort();
             let lines = lines.lock().unwrap();
@@ -315,42 +304,20 @@ mod tests {
         h.abort();
     }
 
-    fn server_saying(bodies: Vec<&'static str>) -> (String, Arc<AtomicUsize>) {
-        use std::io::{Read, Write};
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
-        let hits = Arc::new(AtomicUsize::new(0));
-        let n = hits.clone();
-        std::thread::spawn(move || {
-            for c in l.incoming() {
-                let Ok(mut c) = c else { break };
-                let _ = c.read(&mut [0u8; 8192]);
-                let body = bodies[n.fetch_add(1, Ordering::SeqCst).min(bodies.len() - 1)];
-                let _ = write!(c, "HTTP/1.1 200 X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
-            }
-        });
-        (url, hits)
-    }
-
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn _8823_十分鐘才報一次時_連線來叫就馬上去領安裝請求_沒做完之前照每個間隔報() {
-        let quiet = r#"{"ok":true,"live_seconds":600}"#;
         let asked = r#"{"ok":true,"live_seconds":600,"setup_requested":true,"setup_requested_by":"u1"}"#;
-        let (url, hits) = server_saying(vec![quiet, asked, quiet]);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
+        let (r, calls) = relay_saying(move |n| (200, if n == 1 { asked } else { TEN_MINUTES })).await;
+        let r = Arc::new(r);
         slow_pace(&r);
-        let h = spawn_loop(&r, Duration::from_millis(100));
-        assert!(wait_for(&hits, 1).await);
-        tokio::time::sleep(Duration::from_millis(400)).await;
-        assert_eq!(hits.load(Ordering::SeqCst), 1, "前提：這台在等十分鐘");
+        let h = spawn_loop(&r, EVERY);
+        assert_eq!(reports_in(&calls, EVERY * 5).await, 1, "前提：這台在等十分鐘");
         r.presence_wake.notify_one();
-        assert!(wait_for(&hits, 4).await, "叫一聲就去領，還沒做完就照每個間隔報");
+        assert_eq!(reports_in(&calls, A_MOMENT).await, 1, "叫一聲就去領");
+        assert_eq!(reports_in(&calls, EVERY * 2).await, 2, "還沒做完就照每個間隔報");
         assert!(r.take_setup_request().is_some(), "請求領到了");
-        assert!(wait_for(&hits, 5).await);
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        let settled = hits.load(Ordering::SeqCst);
-        tokio::time::sleep(Duration::from_millis(400)).await;
-        assert_eq!(hits.load(Ordering::SeqCst), settled, "做完就回到十分鐘一次");
+        assert_eq!(reports_in(&calls, EVERY).await, 1);
+        assert_eq!(reports_in(&calls, EVERY * 5).await, 0, "做完就回到十分鐘一次");
         h.abort();
     }
 
@@ -395,23 +362,20 @@ mod tests {
         h.abort();
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn _8823_先開始報再放慢_之後節奏只是補漏或門鈴變了_不多報() {
-        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
-        let h = spawn_loop(&r, Duration::from_millis(50));
-        assert!(sent(&seen, 1).await);
+        let (r, calls) = relay_saying(|_| (200, TEN_MINUTES)).await;
+        let r = Arc::new(r);
+        let h = spawn_loop(&r, EVERY);
+        assert_eq!(reports_in(&calls, A_MOMENT).await, 1);
         slow_pace(&r);
-        assert!(sent(&seen, 2).await);
-        tokio::time::sleep(Duration::from_millis(150)).await;
-        let n = seen.lock().unwrap().len();
-        assert_eq!(n, 2, "放慢那一刻已經在等，不因為節奏變了馬上再報");
-        assert!(seen.lock().unwrap()[n - 1].contains("next_within"));
+        assert_eq!(reports_in(&calls, EVERY / 2).await, 0, "放慢那一刻已經在等，不因為節奏變了馬上再報");
+        assert_eq!(reports_in(&calls, EVERY).await, 1);
+        assert!(calls.lock().unwrap()[1].contains("next_within"));
         r.link.polls.caught(true);
         r.link.polls.bell(true);
         r.link.polls.caught(false);
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        assert_eq!(seen.lock().unwrap().len(), n, "補漏、門鈴變了都不是在線變了");
+        assert_eq!(reports_in(&calls, EVERY * 5).await, 0, "補漏、門鈴變了都不是在線變了");
         h.abort();
     }
 
@@ -430,31 +394,26 @@ mod tests {
         h.abort();
     }
 
-    async fn quiet(seen: &Arc<Mutex<Vec<String>>>) -> usize {
-        tokio::time::sleep(Duration::from_millis(400)).await;
-        seen.lock().unwrap().len()
-    }
-
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn _8823_手機進背景_報一次帶十分鐘就不再每分鐘報_連線收掉也不多報_回前景馬上報() {
-        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "手機".into()).with_foreground_report());
+        let (r, calls) = relay_saying(|_| (200, TEN_MINUTES)).await;
+        let r = Arc::new(r.with_foreground_report());
         r.set_foreground(true);
         slow_pace(&r);
-        let h = spawn_loop(&r, Duration::from_millis(50));
-        assert!(sent(&seen, 2).await, "前景照每個間隔報");
+        let h = spawn_loop(&r, EVERY);
+        assert_eq!(reports_in(&calls, A_MOMENT).await, 2, "開頭報一次，剛進前景再叫一次");
+        assert_eq!(reports_in(&calls, front_every(EVERY)).await, 1, "前景隔一倍半報一次");
         r.set_foreground(false);
-        quiet(&seen).await;
-        let gone = seen.lock().unwrap().len();
-        let last = seen.lock().unwrap()[gone - 1].clone();
+        assert_eq!(reports_in(&calls, EVERY * 4).await, 1, "進背景只報一次");
+        let last = calls.lock().unwrap().last().unwrap().clone();
         assert!(last.contains(r#""foreground":false"#) && last.contains(r#""next_within":600"#), "{last}");
         r.link.polls.set(crate::poll_pace::Health::Away, || true);
         r.link.polls.bell(true);
         r.link.polls.bell(false);
-        assert_eq!(quiet(&seen).await, gone, "背景裡連線收掉、門鈴斷了又接上，都不多報");
+        assert_eq!(reports_in(&calls, EVERY * 4).await, 0, "背景裡連線收掉、門鈴斷了又接上，都不多報");
         r.set_foreground(true);
-        assert!(sent(&seen, gone + 1).await);
-        let back = seen.lock().unwrap()[gone].clone();
+        assert!(reports_in(&calls, A_MOMENT).await >= 1, "回前景馬上報");
+        let back = calls.lock().unwrap().last().unwrap().clone();
         assert!(back.contains(r#""foreground":true"#) && !back.contains("next_within"), "{back}");
         h.abort();
     }
@@ -471,13 +430,15 @@ mod tests {
     async fn _8823_手機在前景隔久一點報_頁面被凍住沒說進背景_前景一過期就報() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
         let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "手機".into()).with_foreground_report());
-        r.set_foreground_at(true, crate::heartbeat::now_ms() - crate::relay::FG_TTL_MS + 700);
+        r.set_foreground(true);
         slow_pace(&r);
         let h = spawn_loop(&r, Duration::from_secs(30));
         assert!(sent(&seen, 1).await);
         assert!(seen.lock().unwrap()[0].contains(r#""foreground":true"#));
+        r.set_foreground_at(true, crate::heartbeat::now_ms() - crate::relay::FG_TTL_MS + 700);
+        r.presence_wake.notify_one();
         let told = || seen.lock().unwrap().iter().any(|b| b.contains(r#""foreground":false"#));
-        for _ in 0..300 {
+        for _ in 0..1000 {
             if told() {
                 break;
             }
@@ -487,34 +448,26 @@ mod tests {
         h.abort();
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn _8823_手機在前景_連線正常隔一倍半才報_不帶秒數_斷線或報失敗就照每個間隔() {
-        const EVERY: Duration = Duration::from_millis(200);
-        let (code, hits) = (Arc::new(AtomicUsize::new(200)), Arc::new(AtomicUsize::new(0)));
-        let r = Arc::new(Relay::new(switchable_server(code.clone(), hits.clone()), "k".into(), "H".into(), "手機".into()).with_foreground_report());
+        let code = Arc::new(AtomicU16::new(200));
+        let c2 = code.clone();
+        let (r, calls) = relay_saying(move |_| (c2.load(Ordering::SeqCst), r#"{"ok":true}"#)).await;
+        let r = Arc::new(r.with_foreground_report());
         r.set_foreground(true);
         slow_pace(&r);
         let h = spawn_loop(&r, EVERY);
-        let within = |n: u32| {
-            let hits = hits.clone();
-            async move {
-                let was = hits.load(Ordering::SeqCst);
-                tokio::time::sleep(EVERY * n).await;
-                hits.load(Ordering::SeqCst) - was
-            }
-        };
-        assert!(wait_for(&hits, 1).await);
-        let calm = within(10).await;
-        assert!((5..=7).contains(&calm), "隔一倍半才報：{calm}");
+        assert_eq!(reports_in(&calls, A_MOMENT).await, 2, "開頭報一次，剛進前景再叫一次");
+        assert_eq!(reports_in(&calls, EVERY * 9).await, 6, "隔一倍半才報");
+        assert!(!calls.lock().unwrap().iter().any(|c| c.contains("next_within")));
         code.store(500, Ordering::SeqCst);
-        within(2).await;
-        let failing = within(10).await;
-        assert!(failing >= 8, "報失敗就照每個間隔再試：{failing}");
+        assert!(reports_in(&calls, EVERY * 2).await >= 1);
+        assert_eq!(reports_in(&calls, EVERY * 10).await, 10, "報失敗就照每個間隔再試");
         code.store(200, Ordering::SeqCst);
-        within(2).await;
+        assert!(reports_in(&calls, EVERY * 2).await >= 1);
         r.link.polls.set(crate::poll_pace::Health::Lost, || true);
-        let lost = within(10).await;
-        assert!(lost >= 8, "連線斷了照每個間隔報：{lost}");
+        assert_eq!(reports_in(&calls, A_MOMENT).await, 1, "連線一斷就報");
+        assert_eq!(reports_in(&calls, EVERY * 10).await, 10, "連線斷了照每個間隔報");
         h.abort();
     }
 

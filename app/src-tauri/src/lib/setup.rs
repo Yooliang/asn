@@ -137,6 +137,14 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         }, |line| elog!("{line}")));
     }
     if handle.state::<App>().shot.is_none() {
+        let h = handle.clone();
+        tauri::async_runtime::spawn(codex_library::keep_loop(std::time::Duration::from_secs(25), std::time::Duration::from_secs(60), move |o| {
+            if let Err(e) = h.emit("codex-account-auto", o) {
+                elog!("[Codex 帳號] 沒能通知畫面重讀帳號：{e}");
+            }
+        }));
+    }
+    if handle.state::<App>().shot.is_none() {
         tauri::async_runtime::spawn(doing_cmds::tell_windows(handle.clone()));
     }
     if handle.state::<App>().shot.is_none() {
@@ -361,6 +369,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                         elog!("link-replaced emit failed: {e}");
                     }
                 });
+                tauri::async_runtime::spawn(doing_watch::tell_windows_far(handle.clone(), r.clone()));
                 let h = handle.clone();
                 tauri::async_runtime::spawn(r.link.polls.watch().tell(move |pace| {
                     if let Err(e) = h.emit("relay-pace", pace) {
@@ -398,6 +407,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                             }
                             #[cfg(desktop)]
                             bell::BellAction::WakeAcctReport => claude_login::wake_report(),
+                            #[cfg(desktop)]
+                            bell::BellAction::WakeScreenRead => launch::screen_reading::others::rang(),
                             #[cfg(desktop)]
                             bell::BellAction::WakeSecret => {
                                 if let Some(w) = &secret_wake {

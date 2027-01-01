@@ -285,7 +285,7 @@ fn run(o: RunOpts) -> i32 {
     say(&format!("asn-bridge {} 啟動：節點 {}，資料夾 {}（引擎專用={}）", env!("CARGO_PKG_VERSION"), id.node, home.primary.display(), o.engine_only));
     say("asn-bridge：無視窗模式，主控台切換、UI 自動化、系統匣皆關閉");
 
-    crate::launch::term::set_login_node(&id.node);
+    crate::launch::term::set_login_node(&id.node, crate::people::same_person(&id.relay_home, &id.node));
     #[cfg(headless_term)]
     if wants_terminal(&o) {
         connect_terminal(&work_dir);
@@ -753,7 +753,7 @@ mod tests {
             "presence.rs", "input_consent.rs", "lib.rs", "main.rs", "rt.rs", "headless.rs", "account.rs", "ads.rs", "tray.rs", "updater.rs", "wins.rs", "shot.rs", "tts.rs", "stt.rs", "usage.rs", "cloud_invite.rs", "android.rs",
             "claude_mod.rs", "claude_accounts.rs", "codex_accounts.rs", "dialog.rs", "desktop.rs", "tests.rs", "claude_auth.rs", "projects.rs", "web_idle.rs", "account_security.rs",
             "relaunch.rs", "fp_show.rs", "account_switch.rs", "account_logout.rs", "guard.rs",
-            "ask_local.rs", "webview_watch.rs", "ui_scale_cmds.rs", "fixed.rs", "desk_note.rs", "fit_screen.rs",
+            "ask_local.rs", "webview_watch.rs", "ui_scale_cmds.rs", "fixed.rs", "desk_note.rs", "fit_screen.rs", "codex_library.rs",
         ];
         fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
             for e in std::fs::read_dir(dir).unwrap().flatten() {
