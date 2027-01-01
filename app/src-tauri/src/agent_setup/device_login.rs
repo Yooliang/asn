@@ -226,14 +226,12 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
     report(Step::Shown);
 
     let mut signed_in = false;
-    let mut hear = |proc: &mut dyn LoginProc, wait: u64| {
-        while let ReadLine::Line(raw) = proc.read_line(Duration::from_millis(wait)) {
-            let clean = strip_ansi(&raw);
-            said = said.or_else(|| eng.failure_words(clean.trim()));
-            signed_in |= eng.says_signed_in(clean.trim());
-            wipe(clean);
-            wipe(raw);
-        }
+    let mut hear = |raw: String| {
+        let clean = strip_ansi(&raw);
+        said = said.or_else(|| eng.failure_words(clean.trim()));
+        signed_in |= eng.says_signed_in(clean.trim());
+        wipe(clean);
+        wipe(raw);
     };
     let exit = loop {
         if show.cancelled() {
@@ -245,10 +243,12 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
             return Outcome::TimedOut;
         }
         if let Some(c) = proc.wait(lim.poll) {
-            hear(proc.as_mut(), 100);
+            super::login::last_words(proc.as_mut(), &mut hear);
             break c;
         }
-        hear(proc.as_mut(), 1);
+        while let ReadLine::Line(raw) = proc.read_line(Duration::from_millis(1)) {
+            hear(raw);
+        }
     };
     if exit != 0 {
         elog!("登入程序結束，結束碼 {exit}，沒有登入成功");
