@@ -21,7 +21,7 @@ mod has_metadata_4399_tests;
 mod image_hint_tests;
 mod pi_same_name_8735_tests;
 mod inbox_host_tests;
-mod inbox_tests;
+mod inbox_tests; mod inbox_claim_tests;
 #[cfg(target_os = "linux")]
 mod linux_partner_tests;
 mod not_json_8148_tests;

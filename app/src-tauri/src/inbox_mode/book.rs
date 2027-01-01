@@ -55,6 +55,8 @@ pub(crate) struct Shelved {
     pub(crate) record: Value,
     pub(crate) tips: Value,
     pub(crate) over: bool,
+    pub(crate) busy: bool,
+    by: Value,
     at: (Value, String, Value),
 }
 
@@ -70,7 +72,7 @@ pub(crate) fn shelved(home: &Path, dir: &Path, now: u64, all: bool) -> Reading {
     }
     let (seats, _) = Seats::load(dir);
     let got = ledger_mailbox(&ledger, now as i64, all);
-    let one = |l: &Value| Shelved { id: letter_id(&seats, l), record: record_of_letter(&seats, l), tips: l["own"]["tips"].clone(), over: Stand::of(l) == Stand::Over, at: (at(l["room"].as_str().unwrap_or_default()), l["member"].as_str().unwrap_or_default().to_string(), l["seq"].clone()) };
+    let one = |l: &Value| Shelved { id: letter_id(&seats, l), record: record_of_letter(&seats, l), tips: l["own"]["tips"].clone(), over: Stand::of(l) == Stand::Over, busy: Stand::of(l) == Stand::Held, by: l["by"].clone(), at: (at(l["room"].as_str().unwrap_or_default()), l["member"].as_str().unwrap_or_default().to_string(), l["seq"].clone()) };
     let broken = got["broken"].as_object().into_iter().flatten().map(|(room, why)| (room.clone(), why.as_str().unwrap_or_default().to_string())).chain(failed(&got).map(|e| (String::new(), e.to_string()))).collect();
     Reading { letters: got["letters"].as_array().into_iter().flatten().map(one).collect(), broken }
 }
@@ -82,6 +84,20 @@ pub(crate) fn finish(home: &Path, letter: &Shelved, now: u64) -> Result<(), Stri
     let got = ledger_mark(&ledger, book, member, &json!({ "step": "done", "by": INBOX, "seqs": [seq] }), now as i64);
     let refused = got["refused"][0][1].as_str().filter(|why| *why != "settled");
     failed(&got).or(refused).map_or(Ok(()), |why| Err(why.to_string()))
+}
+
+pub(crate) fn hold(home: &Path, letter: &Shelved, by: &str, now: u64) -> Result<(), String> {
+    let (book, member, seq) = &letter.at;
+    failed(&ledger_take(&Ledger::at(home), book, member, seq.as_i64().unwrap_or(0), by, now as i64)).map_or(Ok(()), |why| Err(why.to_string()))
+}
+
+pub(crate) fn give_back(home: &Path, letter: &Shelved, why: Option<&str>, now: u64) -> Result<(), String> {
+    if !letter.by.is_string() {
+        return Err("not_holder".into());
+    }
+    let (book, member, seq) = &letter.at;
+    let got = ledger_mark(&Ledger::at(home), book, member, &json!({ "step": "failed", "by": letter.by, "seqs": [seq], "why": why }), now as i64);
+    failed(&got).or(got["refused"][0][1].as_str()).map_or(Ok(()), |why| Err(why.to_string()))
 }
 
 fn touched(ledger: &Ledger) -> Option<SystemTime> {

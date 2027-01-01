@@ -462,6 +462,8 @@ pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>
 
 pub(crate) mod book;
 
+pub(crate) mod claims;
+
 pub mod presence;
 
 pub mod link;

@@ -4,7 +4,7 @@ use crate::ledger_cloud::{ledger_accept, ledger_sync};
 use crate::ledger_desk::ledger_claim;
 use crate::ledger_files::{Ledger, Writer};
 
-const ME: &str = "n:T/T-視窗甲";
+pub(super) const ME: &str = "n:T/T-視窗甲";
 const HER: &str = "n:T/T-視窗乙";
 const BOTH: [(&str, &str); 2] = [(ME, "T-視窗甲"), (HER, "T-視窗乙")];
 
@@ -19,7 +19,7 @@ fn bodies(lines: &[serde_json::Value]) -> Vec<&str> {
     lines.iter().map(|l| l["body"].as_str().unwrap()).collect()
 }
 
-fn written(w: &Writer, seqs: std::ops::RangeInclusive<u64>) {
+pub(super) fn written(w: &Writer, seqs: std::ops::RangeInclusive<u64>) {
     let book = json!({ "room": PAIR });
     let ok = |v: serde_json::Value| assert_eq!(v["ok"], true, "{v}");
     ok(ledger_sync(w, &book, &json!({ "kind": "pair", "members": [{ "id": ME, "visible_from_seq": 0 }] }), 1));

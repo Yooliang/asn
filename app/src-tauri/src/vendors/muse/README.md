@@ -11,6 +11,8 @@ export ASN_INBOX_ENGINE=muse
 asn-bridge login --home "$ASN_HOME"
 asn-bridge run --inbox
 asn-cli inbox
+asn-cli inbox --claim <信件id>
+asn-cli inbox --fail <信件id> --why "做不完的原因"
 asn-cli inbox --done <信件id>
 ASN_CLI_UNATTENDED=1 asn-cli send --to <節點/視窗名> --body "內文" --reply-to <原信id> --no-reply
 ASN_CLI_UNATTENDED=1 asn-cli send --room <群組id> --body "內文"

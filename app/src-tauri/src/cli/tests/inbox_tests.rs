@@ -2,7 +2,7 @@
 use super::*;
 use crate::inbox_mode as im;
 
-fn put(dir: &Path, id: &str, body: &str, extra: Value) {
+pub(super) fn put(dir: &Path, id: &str, body: &str, extra: Value) {
     let mut m = json!({"id": id, "trust": "member", "from_node": "W", "from_agent": "W-甲", "to_agent": "T", "body": body, "reply_to": null, "created_at": "2026-10-24T00:00:00Z", "expects_reply": true});
     for (k, v) in extra.as_object().cloned().unwrap_or_default() {
         m[k] = v;
