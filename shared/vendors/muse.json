@@ -238,7 +238,7 @@
         },
         "rename": {
           "status": "partial",
-          "why": "要在它自己那邊改"
+          "why": "用正式的橋（run --inbox）登成雲端夥伴後可以在 ASN 上改；現在的 Muse 外掛還不行"
         },
         "close": {
           "status": "na",
@@ -292,7 +292,7 @@
         },
         "info": {
           "status": "partial",
-          "why": "只有基本資料"
+          "why": "用正式的橋（run --inbox）看得到型號、位置、忙閒和額度用完；現在的 Muse 外掛只有基本資料"
         },
         "subagents": {
           "status": "partial",

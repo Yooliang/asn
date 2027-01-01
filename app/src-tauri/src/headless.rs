@@ -466,7 +466,7 @@ fn inbox_start_line(node: &str, label: &str, known: usize) -> String {
 fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::PathBuf, relay: Arc<crate::relay::Relay>, anon_url: Option<String>, install: crate::self_update::Install, once: bool) -> i32 {
     use crate::bridge::{core::BridgeLog, lock};
     let base = crate::bridge::core::Config::from_env(node, work_dir.clone());
-    let cfg = crate::inbox_mode::InboxCfg::from_env(node, relay_home, &base);
+    let mut cfg = crate::inbox_mode::InboxCfg::from_env(node, relay_home, &base);
     let store = match crate::inbox_mode::InboxStore::open(&cfg.dir) {
         Ok(s) => s,
         Err(e) => {
@@ -487,6 +487,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         }
     };
     let log = Arc::new(BridgeLog::new(Some(work_dir.join("bridge.log"))));
+    crate::inbox_mode::ops::arm(&mut cfg, &relay, &log);
     log.line(&inbox_start_line(node, &cfg.name, store.len()));
     say(&format!("asn-bridge {} 啟動（收件匣模式）：節點 {node}，視窗名 {}，信存在 {}", env!("CARGO_PKG_VERSION"), cfg.name, cfg.dir.display()));
     if once {
@@ -498,7 +499,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         let (wake, shutdown) = (Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()));
         let link = crate::inbox_mode::link::start_link(relay.clone(), &work_dir, cfg.inflow.clone(), log.clone());
         let bell = match anon_url {
-            Some(url) => Some(crate::inbox_mode::spawn_bell(relay.clone(), url, wake.clone(), log.clone())),
+            Some(url) => Some(crate::inbox_mode::spawn_bell(relay.clone(), url, wake.clone(), cfg.inflow.clone(), log.clone())),
             None => {
                 log.line("no anon key: doorbell off, polling only");
                 None
