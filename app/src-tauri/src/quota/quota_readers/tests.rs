@@ -227,6 +227,13 @@ fn extra_claude_new_account_goes_first_and_is_marked() {
 }
 
 #[test]
+fn _9536_別家帳號用同一個信箱_claude_額外帳號照樣列() {
+    let got = with_reader_rows(vec![json!({ "accounts": [{ "vendor": "codex", "email": "q@x.test", "current": true }] })], &extras_claude("q@x.test"), "claude");
+    let rows: Vec<_> = got[0]["accounts"].as_array().unwrap().iter().map(|r| (r["vendor"].as_str(), r["email"].as_str())).collect();
+    assert_eq!(rows, [(Some("codex"), Some("q@x.test")), (Some("claude"), Some("q@x.test"))]);
+}
+
+#[test]
 fn extra_claude_known_account_only_fills_missing_windows() {
     let has = json!({"vendor": "claude", "email": "a@x.test", "current": true, "windows": [{"name": "weekly", "left_pct": 90}]});
     let got = with_reader_rows(vec![json!({ "accounts": [has.clone()] })], &extras_claude("a@x.test"), "claude");
