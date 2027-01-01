@@ -344,10 +344,8 @@ struct RosterRetry {
     adopted: bool,
 }
 
-/// 名冊一筆：開新夥伴名冊是 (名字, profile, cwd, 固定編號鍵)，接手名冊是 (名字, 對話編號, cwd, 固定編號鍵)
 pub(super) type RosterRow = (String, String, String, String);
 
-/// 補編號已成功寫入、但有夥伴這次沒能載入的白話（畫面靠句首認出這一種；原因寫進 log）
 const FILL_NOT_LISTED: &str = "已補齊設定，但這次沒能放回名單，請重新開啟 ASN。";
 
 impl AcpEngine {

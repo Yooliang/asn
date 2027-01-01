@@ -467,9 +467,6 @@ function reasonText(detail) {
   return hasCjk(d) ? d.slice(0, 500) : '電腦端回報失敗'
 }
 
-// 進度：partner_ops 回的那一筆（status：pending／taken／ok／failed／unconfirmed）。
-// opts：{ op, sentAt（送出時間，毫秒）, now（毫秒）}；等太久還沒結果就當逾時
-// 換班接手的結果細節：交接檔位置、新視窗用的模型、前任沒寫完。#1907：狀態列只放一行字，這些不放畫面，改回 view.log，由呼叫端寫進 ui.log
 function handoverLog(result) {
   const r = result && typeof result === 'object' && !Array.isArray(result) ? result : {}
   const lines = []

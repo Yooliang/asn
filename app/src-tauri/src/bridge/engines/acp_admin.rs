@@ -270,7 +270,6 @@ impl AcpAdminImpl {
         holding(&self.workers.lock().unwrap(), name).map(|s| s.handle.clone())
     }
 
-    /// 改名前的檢查（握著工作者清單時呼叫，什麼都不動）：回 (在清單裡的位置, 從哪份名冊來)
     fn books(&self, doing: &str) -> Result<Books, String> {
         Ok(Books {
             partners: super::partner_queue::try_read_partners(&self.partners_file).map_err(|e| self.unreadable(doing, e))?,
