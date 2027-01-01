@@ -76,11 +76,13 @@ fn done_in_ledger(env: &Env, letter: &Shelved) -> Result<Option<String>, String>
     Ok(Some(letter.id.clone()))
 }
 
-fn fmt_room(m: &Value, room: &str, cmd: Option<&str>, me: &str) -> String {
+fn fmt_room(m: &Value, room: &str, cmd: Option<&str>, before: &str) -> String {
+    let me = program(cmd, before);
+    let more = crate::i18n::text(LANG, "inbox.room_more", &[("cmd", &format!("{me} room --room-read {room} --last 20"))]);
     let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("");
     let tips = tips_line(m);
     let text = room_text_for_window(s("room_name"), room, m, cmd, Some(&format!("{me} room")), 0, "respond", true);
-    format!("[{}] {}\n{tips}{text}\n（回到群組：{me} send --room {room} --body \"…\"；看前後文：{me} room --room-read {room} --last 20）\n", s("id"), s("created_at"))
+    format!("[{}] {}\n{tips}{text}\n{}\n{more}\n", s("id"), s("created_at"), reply_line(m, cmd, before))
 }
 
 fn program(cmd: Option<&str>, before: &str) -> String {
@@ -98,15 +100,19 @@ fn from_of(m: &Value, mail: Option<&Mail>) -> String {
 
 fn how_to_reply(m: &Value, cmd: Option<&str>, before: &str) -> String {
     match m["room"].as_str() {
-        Some(room) => format!("{} send --room {room} --body \"內文\"", program(cmd, before)),
+        Some(room) => crate::i18n::text(LANG, "inbox.room_reply", &[("asn", &program(cmd, before)), ("room", room)]),
         None => format!("{before}{}", reply_cmd(&from_of(m, Mail::from_json(m).as_ref()), m["id"].as_str().unwrap_or(""))),
     }
+}
+
+fn reply_line(m: &Value, cmd: Option<&str>, before: &str) -> String {
+    crate::i18n::text(LANG, "inbox.reply_cmd", &[("cmd", &how_to_reply(m, cmd, before))])
 }
 
 fn fmt(m: &Value, cmd: Option<&str>, before: &str) -> String {
     let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("");
     if let Some(room) = m.get("room").and_then(Value::as_str) {
-        return fmt_room(m, room, cmd, &program(cmd, before));
+        return fmt_room(m, room, cmd, before);
     }
     let reply = match m.get("expects_reply").and_then(Value::as_bool) {
         Some(true) => "要回信",
@@ -121,7 +127,7 @@ fn fmt(m: &Value, cmd: Option<&str>, before: &str) -> String {
     let voice = if m.get("voice").and_then(Value::as_bool) == Some(true) { "\n（語音通話中寄出，內文是語音辨識的文字）" } else { "" };
     let tips = tips_line(m);
     let body = body_with_notes(&escape_body(s("body")), m.get("attachments"), cmd);
-    format!("[{}] {} to={to} from={from} ({reply}){rt}\n{tips}{who}{voice}\n{body}\n（回信：{}）\n", s("id"), s("created_at"), how_to_reply(m, cmd, before))
+    format!("[{}] {} to={to} from={from} ({reply}){rt}\n{tips}{who}{voice}\n{body}\n{}\n", s("id"), s("created_at"), reply_line(m, cmd, before))
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
