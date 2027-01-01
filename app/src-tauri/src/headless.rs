@@ -151,7 +151,7 @@ fn login(o: LoginOpts) -> i32 {
                 6
             }
             Err(e) => {
-                let e = if cloud.is_some() { e.replace("asn-bridge login", "asn-bridge login --cloud") } else { e };
+                let e = if cloud.is_some() { crate::cloud_node::login_with_cloud(&e) } else { e };
                 say(&format!("asn-bridge login：{e}"));
                 1
             }
