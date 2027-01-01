@@ -48,6 +48,11 @@ fn _8930_畫面底部不像選單的不問_同一個畫面只問一次_關掉就
     for idle in ["› Explain this codebase\n\n  ? for shortcuts", "all done\n\n> \n", "✳ Thinking… (12s · esc to interrupt)\n", include_str!("../../../tests/fixtures/term-screens/grok-ask-options.txt")] {
         assert!(wanted(&Mutex::new(Readings::new()), true, idle, 0).is_none(), "{idle}");
     }
+    let typed_before = "› fix the login page\n  and the sign-up page\n\n● Done.\n\n";
+    assert!(maybe_asking(typed_before));
+    for empty in ["›", "› ", "│ ›                    │"] {
+        assert!(!maybe_asking(&format!("{typed_before}{empty}\n  gpt-5 · 80% left")), "下面是空的輸入框，在等人打字：{empty}");
+    }
     let known = include_str!("../../../tests/fixtures/term-screens/codex-approve-command.txt");
     assert!(maybe_asking(known) && menu(known).is_some() && wanted(&Mutex::new(Readings::new()), true, known, 0).is_none(), "規則認得的不用問");
     assert!(maybe_asking(ODD));

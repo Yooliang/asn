@@ -49,7 +49,7 @@ function pageCode(file, seen = new Map()) {
 
 test('#7918 電腦版每一種視窗都有接：走共用起手式，不走的自己接', () => {
   const own = readdirSync(PAGES).filter(p => p !== 'liff').filter(p => ![...pageCode(new URL(`${p}/${p}.js`, PAGES)).values()].some(js => js.includes('await initFrame(')))
-  assert.deepEqual(own.sort(), ['askpass', 'setup-progress', 'shot', 'toast'])
+  assert.deepEqual(own.sort(), ['askpass', 'quota-widget', 'setup-progress', 'shot', 'toast'])
   for (const p of own) assert.match(readFileSync(new URL(`${p}/${p}.js`, PAGES), 'utf8'), /^holdPageOnReloadKeys\(\)$/m, p)
 })
 

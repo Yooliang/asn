@@ -1,0 +1,6 @@
+{
+  "reason": "#6470 打 / 跳出指令選單是新功能，舊版的程式沒有這個選單",
+  "scenarios": [
+    "list-slash-menu-narrow"
+  ]
+}
