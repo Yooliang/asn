@@ -4,14 +4,14 @@
 
 ## 1. 現況
 
-依據：主線 `464218b3bb`（2026-12-26）讀程式的結果，沒有連線上後台查證。資料庫函式照 `supabase/migrations/` 裡最新一次定義寫，不照第一支。
+依據：主線 `a36c433c3`（2027-01-01）讀程式的結果，沒有連線上後台查證。資料庫函式照 `supabase/migrations/` 裡最新一次定義寫，不照第一支。
 
 ### 1.0 結論
 
 - 檔案現在只有一種身分：掛在某一則訊息上的附件。照片只收 webp，一般檔案收 9 種；照片一張 5 MB、檔案一個 25 MB。
 - 在 ASN 裡看得到內容的只有兩種：照片（webp）與 md。**pdf 不能在 ASN 裡看**，要另存之後用別的程式開。這是擁有者決定不做，不是還沒做：做好的 pdf 預覽在 #3109 拿掉，理由是安裝檔會變太大（#3000、#7184）。母單「md／pdf 之外的類型」那一句以 pdf 能看為前提，已經過期。
 - 建立起 30 天到期，沒有延長、沒有長期保存。
-- 換不換得到下載網址，看的是「設備」：一對一看信件的收寄設備與本人名下的設備，群組看現在的成員。一對一的信只能在同一個帳號裡寄，所以好友、客戶現在只能在群組裡拿到檔案。
+- 換不換得到下載網址，看的是「設備」：一對一看對話兩端現在所在的設備（還沒搬進兩人對話的舊信看收寄設備與本人名下的設備），群組看現在的成員。一對一的信只能在同一個帳號裡寄，所以好友、客戶現在只能在群組裡拿到檔案。
 - 檔案清單、檔案搜尋、版本、專案歸屬、收回、刪除、分享連結：逐項查過，都沒有。
 
 ### 1.1 怎麼讀這些表
@@ -26,13 +26,13 @@
 
 | 能力 | 現在怎麼做 | 檔案與函式 | 限制 | 依據 |
 |---|---|---|---|---|
-| 收哪些照片 | 選圖、拍照、貼上、截圖標註都先用畫布重畫成 webp 再傳，拍攝資訊不會跟過去；瀏覽器自己轉不出 webp 時（例如 Safari）改用 ASN 自帶的編碼器。後台確認上傳時再讀回整個檔：檔頭不是 webp 就刪檔退回，帶著拍攝資訊就清掉再存 | `app/ui/lib/photo/photo-canvas.mjs` 的 `imageFromBlob`；`app/ui/lib/photo/webp-canvas.mjs` 的 `createWebpCanvas`；`supabase/functions/_shared/attachments.ts` 的 `ATTACH_KINDS`、`handleAttachAction`、`webpMetaChunks`、`stripWebpMeta` | 只收 webp，壓縮後 5 MB 內；選進來的原圖 30 MB 內；動畫圖重畫後只剩一格（這一點是推測，沒有實測） | 讀程式確認（動畫那一點是推測） |
+| 收哪些照片 | 選圖、拍照、貼上、截圖標註都先用畫布重畫成 webp 再傳，拍攝資訊不會跟過去，只有帳號打開「傳圖時保留位置」（預設關）才帶拍攝地點；瀏覽器自己轉不出 webp 時（例如 Safari）改用 ASN 自帶的編碼器。後台確認上傳時再讀回整個檔：檔頭不是 webp 就刪檔退回，帶著拍攝資訊就清掉再存，打開保留位置的帳號不清 | `app/ui/lib/photo/photo-canvas.mjs` 的 `imageFromBlob`；`app/ui/lib/photo/webp-canvas.mjs` 的 `createWebpCanvas`；`supabase/functions/_shared/attachments.ts` 的 `ATTACH_KINDS`、`handleAttachAction`、`webpMetaChunks`、`stripWebpMeta`；`supabase/functions/_shared/account_flags.ts` 的 `keepPhotoLocation` | 只收 webp，壓縮後 5 MB 內；選進來的原圖 30 MB 內；動畫圖重畫後只剩一格（這一點是推測，沒有實測） | 讀程式確認（動畫那一點是推測） |
 | 收哪些一般檔案 | 副檔名白名單，原樣上傳，不壓縮、不轉檔；電腦與手機在 Rust、網頁在瀏覽器先擋一次，後台要上傳網址時再擋一次 | `app/ui/lib/photo/photo.mjs` 的 `FILE_TYPES`、`FILE_MAX_BYTES`；`app/src-tauri/src/media/attach.rs` 的 `FILE_TYPES`、`parse_photo`；`app/ui/lib/web/web-attach.mjs` 的 `parsePhoto`；`supabase/functions/_shared/attachments.ts` 的 `FILE_TYPES`、`checkAttachInit` | 只收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx；單檔 25 MB 內。HTML、影片、音訊、程式檔都不收 | 讀程式確認 |
 | 內容和副檔名對不對得上 | 傳出前與下載後各比對一次檔頭：webp、pdf、zip 系各看自己的檔頭，文字類看前 8 KB 沒有空字元（開頭有 UTF-16 記號的另外算） | `app/src-tauri/src/media/attach.rs` 的 `content_ok`；`app/ui/lib/web/web-attach.mjs` 的 `contentOk` | 檔頭由傳出端與下載端比對；後台確認的是大小與型別，照片另外讀整個檔（見上面「收哪些照片」） | 讀程式確認 |
-| 上傳的三步 | 要一次性上傳網址、直接把檔案傳到儲存空間、回來確認大小與型別，確認過才能掛到訊息上 | `supabase/functions/_shared/attachments.ts` 的 `handleAttachAction`；`supabase/migrations/20261119000000_attach_quota_per_sender.sql` 的 `asn_relay_attach_init`；`supabase/migrations/20261223620000_attach_commit_stored_bytes.sql` 的 `asn_relay_attach_commit`；`supabase/migrations/20261222410000_attach_reject.sql` 的 `asn_relay_attach_reject` | 每台設備每分鐘最多要 30 次；要了網址、超過 1 小時還沒確認的，會被清理當成放棄 | 讀程式確認 |
+| 上傳的三步 | 要一次性上傳網址、直接把檔案傳到儲存空間、回來確認大小與型別，確認過才能掛到訊息上 | `supabase/functions/_shared/attachments.ts` 的 `handleAttachAction`；`supabase/migrations/20261119000000_attach_quota_per_sender.sql` 的 `asn_relay_attach_init`；`supabase/migrations/20261228684300_attach_peek_bytes.sql` 的 `asn_relay_attach_commit`；`supabase/migrations/20261222410000_attach_reject.sql` 的 `asn_relay_attach_reject` | 每台設備每分鐘最多要 30 次；要了網址、超過 1 小時還沒確認的，會被清理當成放棄 | 讀程式確認 |
 | 網址發哪個主機 | 上傳與下載網址照請求從哪個入口進來換主機，路徑與查詢字串不動 | `supabase/functions/_shared/attachment_url.ts` 的 `signedUrlForEntry`；`supabase/functions/relay/index.ts` 的 `storageFor` | 只決定主機，不做身分或權限判斷 | 讀程式確認 |
 | 一則訊息帶幾個 | 畫面上一次最多選 10 個，依序一個檔案寄一則；命令列一封最多帶 4 個 | `app/ui/lib/photo/photo.mjs` 的 `PICK_MULTI_MAX`、`sendInOrder`；`app/src-tauri/src/cli/upload.rs` 的 `MAX_FILES`；`supabase/functions/_shared/attachments.ts` 的 `MAX_PER_MESSAGE`、`parseAttachmentIds` | 後台一則最多 4 個；一個附件只能掛一次，不能再掛到第二則 | 讀程式確認 |
-| 掛到一對一或群組 | 寄出前確認是自己傳的、已確認、沒掛過、沒過期；寄出後綁到那封信或那則群組訊息；一對一與群組都會回報哪幾個沒掛上 | `supabase/functions/_shared/attachments.ts` 的 `prepareAttachments`、`bindAttachments`、`reconcileAttachments`、`bindRoomAttachments`；`supabase/migrations/20261020000500_attachments.sql` 的 `irori_relay_attach_claim`、`irori_relay_attach_bind`；`supabase/migrations/20261112000000_attach_missing.sql` 的 `asn_relay_attach_missing` | 寄出後不能再補附件，缺的要另外再寄一次 | 讀程式確認 |
+| 掛到一對一或群組 | 寄出前確認是自己傳的、已確認、沒掛過、沒過期；寄出後綁到那則訊息，兩人對話與群組都記對話和序號，還沒搬進兩人對話的舊信才綁信件；一對一與群組都會回報哪幾個沒掛上 | `supabase/functions/_shared/attachments.ts` 的 `prepareAttachments`、`bindAttachments`、`reconcileAttachments`、`bindRoomAttachments`；`supabase/migrations/20261020000500_attachments.sql` 的 `irori_relay_attach_claim`；`supabase/migrations/20261227501300_pair_compat_hooks.sql` 的 `asn_relay_attach_bind`、`asn_relay_attach_missing` | 寄出後不能再補附件，缺的要另外再寄一次 | 讀程式確認 |
 | AI 夥伴怎麼寄檔案 | 夥伴視窗用命令列寄，一對一與群組都能帶檔；png、jpg 在本機先轉成 webp、太大會縮小，webp 原檔寄出；Muse 用自己的程式寄 | `app/src-tauri/src/cli/send.rs` 的 `prepare_files`；`app/src-tauri/src/cli/upload.rs` 的 `prepare_file`、`upload_items`；`app/src-tauri/src/cli/photo.rs` 的 `to_webp`；`plugins/muse/asn.py` 的 `upload_attachments` | 命令列收的照片只有 png、jpg、webp，寄出去的照片帶尺寸、沒有縮圖；Muse 只能寄 webp；雲端代理的寄信範本 `plugins/cloud-agent/node/send.mjs` 不能帶檔 | 讀程式確認 |
 
 ### 1.3 查看
@@ -52,24 +52,25 @@
 | 能力 | 現在怎麼做 | 檔案與函式 | 限制 | 依據 |
 |---|---|---|---|---|
 | 存在哪 | 檔案放後台儲存空間裡一個私有的桶，路徑是「租戶／設備／附件編號」；資料放附件表 | `supabase/migrations/20261020000500_attachments.sql` 的 `attachments_no_client_access`、`storage_path`；`supabase/functions/relay/index.ts` 的 `ATTACH_BUCKET` | 桶的單檔上限 25 MB，型別白名單和 1.2 一樣；只有後台函式碰得到檔案，用戶端只能拿短效網址 | 讀程式確認 |
-| 存多久 | 要上傳網址那一刻起算 30 天到期，到期就換不到網址，信上標成過期、縮圖拿掉；文字照訊息規則留 90 天 | `supabase/migrations/20261020000500_attachments.sql` 的 `expires_at`；`supabase/migrations/20261022020000_account_me.sql` 的 `irori_relay_attach_for`；`supabase/migrations/20261020000400_relay_purge_90d.sql` | 沒有延長、沒有「不要刪」，也沒有任何動作能改到期時間 | 讀程式確認 |
+| 存多久 | 要上傳網址那一刻起算 30 天到期，到期就換不到網址，信上標成過期、縮圖拿掉；文字照訊息規則留 90 天 | `supabase/migrations/20261020000500_attachments.sql` 的 `expires_at`；`supabase/migrations/20261227501300_pair_compat_hooks.sql` 的 `asn_relay_attach_for`；`supabase/migrations/20261020000400_relay_purge_90d.sql` | 沒有延長、沒有「不要刪」，也沒有任何動作能改到期時間 | 讀程式確認 |
 | 到期後什麼時候真的刪檔 | 每天 03:27（世界協調時間）的排程只標過期、清縮圖；檔案由清理動作刪：每次有人要上傳網址就順手清最多 20 個；電腦回報名單時也順手清，同一個執行個體 3 小時一輪、每輪最多 500 個；管理身分的設備也能主動叫它清 | `supabase/migrations/20261020000500_attachments.sql` 的 `irori_relay_attach_sweep`、`irori_relay_attach_swept`；`supabase/functions/_shared/attachments.ts` 的 `sweepExpired`；`supabase/functions/_shared/attachments_sweep_tick.ts` 的 `createSweepTick`、`SWEEP_EVERY_MS` | 沒有獨立的刪檔排程，靠上面這幾件事帶動，所以到期到真的刪掉中間會隔一段時間，這段時間下載一律回已過期。刪檔後那筆資料在建立滿 90 天時移除 | 讀程式確認 |
 | 容量上限 | 以上傳的那台設備計算，未過期、未刪的照片與檔案加總；其中 AI 傳的另外有自己的上限，帶本人登入憑證傳的不算進 AI 那一份 | `supabase/functions/_shared/attachments.ts` 的 `handleAttachAction`、`QUOTA_COUNT`、`AI_QUOTA_COUNT`；`supabase/migrations/20261119000000_attach_quota_per_sender.sql` 的 `asn_relay_attach_init`、`sender_kind` | 每台 500 MB、50000 個；AI 那一份 300 MB、50000 個。滿了只能等舊的到期，不能自己刪檔騰空間；沒有帳號層或群組層的總量，也沒有畫面顯示用了多少 | 讀程式確認 |
 | 本機快取（電腦、手機） | 看過或另存過的附件在本機留一份，再看就不連線 | `app/src-tauri/src/media/attach_cache.rs` 的 `CAP_BYTES`、`KEEP`、`fetch`；`app/src-tauri/src/lib/relay_ui_cmds.rs` 的 `attach_cache_of`、`clear_attach_cache` | 200 MB，超過先刪最久沒看的；留到附件到期，最長 30 天；換帳號、登出、登入時整個清空。網頁只有畫面記憶體，沒有這份快取 | 讀程式確認 |
 
 ### 1.5 誰換得到下載網址
 
-共同前提：附件要已確認、沒過期；網址 5 分鐘失效，每次下載重新換；換不到時一律回「找不到」，不分是不存在還是沒有權限；有權限但過期的，回「已過期」。一對一與群組的判斷都在同一支函式，最新定義是跨帳號群組附件那一支。
+共同前提：附件要已確認、沒過期；網址 5 分鐘失效，每次下載重新換；換不到時一律回「找不到」，不分是不存在還是沒有權限；有權限但過期的，回「已過期」。兩人對話、舊信與群組的判斷都從同一支函式進去，兩人對話那一段交給 `pair_attach_ok`。
 
 | 能力 | 現在怎麼做 | 檔案與函式 | 限制 | 依據 |
 |---|---|---|---|---|
-| 上傳的設備 | 換得到自己傳的，不管掛在一對一、群組或還沒掛 | `supabase/migrations/20261030010000_room_attach_external.sql` 的 `asn_relay_attach_access` | 認的是設備，不分那台上的哪個視窗 | 讀程式確認 |
-| 一對一的收件方 | 收件設備換得到；寄給本人的信會送到本人的多台設備，那幾台都換得到；信上記著本人的，本人名下的設備都換得到，換一台看同一段往來也打得開 | `supabase/migrations/20261030010000_room_attach_external.sql` 的 `asn_relay_attach_access`、`fanout_id`、`person_user` | 只限和附件同一個帳號；兩個 AI 夥伴互寄的信沒有記本人，本人的其他設備換不到 | 讀程式確認 |
+| 上傳的設備 | 換得到自己傳的，不管掛在一對一、群組或還沒掛 | `supabase/migrations/20261227500700_pair_hooks.sql` 的 `asn_relay_attach_access` | 認的是設備，不分那台上的哪個視窗 | 讀程式確認 |
+| 一對一（兩人對話） | 對話兩端現在所在的設備都換得到：本人是他帳號底下的每一台，AI 夥伴是他現在所在的那一台，其他視窗是那一台設備 | `supabase/migrations/20261227500700_pair_hooks.sql` 的 `asn_relay_attach_access`；`supabase/migrations/20261227500600_pair_api.sql` 的 `pair_attach_ok`、`dm_identity_has_node` | 只限和附件同一個帳號；夥伴搬到別台，就換成新的那一台換得到；兩個 AI 夥伴之間的檔案，本人的其他設備換不到；帳號關掉兩人對話（`dm_rooms`）時這一條不成立，只剩上傳的那台 | 讀程式確認 |
+| 一對一（還沒搬進兩人對話的舊信） | 收件設備換得到；寄給本人的信會送到本人的多台設備，那幾台都換得到；信上記著本人的，本人名下的設備都換得到 | `supabase/migrations/20261227500700_pair_hooks.sql` 的 `asn_relay_attach_access`、`fanout_id`、`person_user` | 只限和附件同一個帳號；兩個 AI 夥伴互寄的信沒有記本人，本人的其他設備換不到 | 讀程式確認 |
 | 好友、客戶（一對一） | 不能寄。一對一的收件設備要和寄件設備同一個帳號 | `supabase/migrations/20261224495000_person_mail_cloud.sql` 的 `asn_relay_send_core`、`v_tenant` | 要給別的帳號檔案，現在只有群組這條路 | 讀程式確認 |
-| 群組成員（真人） | 現任的真人成員，他帳號底下的每一台設備都換得到 | `supabase/migrations/20261030010000_room_attach_external.sql` 的 `asn_relay_attach_access`；`supabase/migrations/20261023170000_groups_p1a_schema.sql` 的 `member_tenant` | 附件和成員不必同一個帳號；沒有「只給某幾位」的設定 | 讀程式確認 |
-| 群組成員（AI 夥伴） | 現任的夥伴成員所在的那台設備換得到 | `supabase/migrations/20261030010000_room_attach_external.sql` 的 `asn_relay_attach_access`、`room_members` | 認的是那台設備，不是那位夥伴 | 讀程式確認 |
-| 外部成員 | 和同帳號的成員一樣：真人看帳號、夥伴看設備 | `supabase/migrations/20261030010000_room_attach_external.sql` 的 `asn_relay_attach_access`；`supabase/functions/relay/index.ts` 的 `bindRoomAttachments` | 沒有「外部成員只能看、不能下載」的分別 | 讀程式確認 |
-| 離開群組之後 | 自己退出或被主持人移出，本人與他帶進來的夥伴同時失去成員身分，換不到群組裡別人傳的檔案 | `supabase/migrations/20261224485000_group_leave_bells.sql` 的 `asn_relay_group_leave`；`supabase/migrations/20261223200000_group_member_remove.sql` 的 `asn_relay_group_member_remove`；`supabase/migrations/20261208210000_group_ai_remove_notice.sql` 的 `asn_relay_group_ai_remove`；`supabase/migrations/20261030010000_room_attach_external.sql` 的 `left_at` | 他傳進群組的檔案留著，其他成員照樣能下載到到期為止，他自己的上傳設備也還換得到；只移出夥伴、主人還在群組時，主人的設備仍換得到 | 讀程式確認 |
+| 群組成員（真人） | 現任的真人成員，他帳號底下的每一台設備都換得到 | `supabase/migrations/20261227500700_pair_hooks.sql` 的 `asn_relay_attach_access`；`supabase/migrations/20261023170000_groups_p1a_schema.sql` 的 `member_tenant` | 附件和成員不必同一個帳號；沒有「只給某幾位」的設定 | 讀程式確認 |
+| 群組成員（AI 夥伴） | 現任的夥伴成員所在的那台設備換得到 | `supabase/migrations/20261227500700_pair_hooks.sql` 的 `asn_relay_attach_access`、`room_members` | 認的是那台設備，不是那位夥伴 | 讀程式確認 |
+| 外部成員 | 和同帳號的成員一樣：真人看帳號、夥伴看設備 | `supabase/migrations/20261227500700_pair_hooks.sql` 的 `asn_relay_attach_access`；`supabase/functions/relay/index.ts` 的 `bindRoomAttachments` | 沒有「外部成員只能看、不能下載」的分別 | 讀程式確認 |
+| 離開群組之後 | 自己退出或被主持人移出，本人與他帶進來的夥伴同時失去成員身分，換不到群組裡別人傳的檔案 | `supabase/migrations/20261224485000_group_leave_bells.sql` 的 `asn_relay_group_leave`；`supabase/migrations/20261223200000_group_member_remove.sql` 的 `asn_relay_group_member_remove`；`supabase/migrations/20261208210000_group_ai_remove_notice.sql` 的 `asn_relay_group_ai_remove`；`supabase/migrations/20261227500700_pair_hooks.sql` 的 `left_at` | 他傳進群組的檔案留著，其他成員照樣能下載到到期為止，他自己的上傳設備也還換得到；只移出夥伴、主人還在群組時，主人的設備仍換得到 | 讀程式確認 |
 | 離開之前已經下載的 | 另存的檔案在他自己的電腦或手機上，不會動；本機快取沒有「離開群組就清」的程式，照 1.4 的規則到期 | `app/src-tauri/src/media/attach_cache.rs` 的 `clear_all`；`app/src-tauri/src/accounts/account.rs` 的 `clear_attach_cache` | 沒有收回已下載檔案的功能；離開之前剛換到的網址能用到 5 分鐘期滿，這一點是推測（簽名網址由儲存服務自己驗） | 讀程式確認（網址那一點是推測） |
 
 ### 1.6 管理：逐項確認有沒有
@@ -81,8 +82,8 @@
 | 檔案清單 | 沒有。後台的附件動作只有 `attach_init`、`attach_commit`、`attach_url`、`attach_sweep` 四個，沒有列出檔案的；附件資訊只跟著訊息一起回 | `supabase/functions/_shared/attachments.ts` 的 `ACTIONS`、`withAttachments`、`withRoomAttachments` | 要找以前的檔案，只能回到那個對話往上捲；最接近清單的是看大圖時切換同一個對話的照片（見 1.3） | 讀程式確認 |
 | 搜尋檔名或內容 | 沒有。聯絡人與對話的搜尋只比對夥伴名字與群組名字 | `app/ui/lib/chat/search.mjs` 的 `friendMatchesQuery`；`app/ui/lib/roster/recent.mjs` 的 `filterChatRows` | 訊息文字也不能搜，所以搜不到帶檔名的那一行 | 讀程式確認 |
 | 版本 | 沒有。每次上傳都是一個新的附件編號，同名的兩個檔案彼此沒有關聯 | `supabase/migrations/20261119000000_attach_quota_per_sender.sql` 的 `asn_relay_attach_init` | 附件表有 `sha256` 欄，但電腦、手機、網頁與命令列上傳時都不帶，現在不能拿來認同一個檔 | 讀程式確認 |
-| 歸屬：誰做的 | 只記到設備，以及是本人還是 AI；哪一位夥伴要回頭看那則訊息的寄件人 | `supabase/migrations/20261020000500_attachments.sql` 的 `owner_node`；`supabase/migrations/20261119000000_attach_quota_per_sender.sql` 的 `sender_kind` | 附件表沒有夥伴欄；訊息滿 90 天刪掉後，一對一附件和訊息的關聯也跟著清空 | 讀程式確認 |
-| 歸屬：哪個對話、哪個專案 | 對話有：一對一記信件編號，群組記群組與序號。專案沒有 | `supabase/migrations/20261020000500_attachments.sql` 的 `message_id`、`room_id`、`room_seq` | 一個附件只屬於一則訊息，沒有資料夾、標籤或專案欄 | 讀程式確認 |
+| 歸屬：誰做的 | 只記到設備，以及是本人還是 AI；哪一位夥伴要回頭看那則訊息的寄件人 | `supabase/migrations/20261020000500_attachments.sql` 的 `owner_node`；`supabase/migrations/20261119000000_attach_quota_per_sender.sql` 的 `sender_kind` | 附件表沒有夥伴欄；訊息滿 90 天刪掉後，舊信附件的信件編號跟著清空；兩人對話與群組的附件仍留著對話與序號 | 讀程式確認 |
+| 歸屬：哪個對話、哪個專案 | 對話有：兩人對話與群組都記對話與序號，還沒搬進兩人對話的舊信記信件編號。專案沒有 | `supabase/migrations/20261020000500_attachments.sql` 的 `message_id`、`room_id`、`room_seq` | 一個附件只屬於一則訊息，沒有資料夾、標籤或專案欄 | 讀程式確認 |
 | 收回、刪除 | 沒有。傳出去之後沒有任何動作能提早刪檔、收回訊息或改名 | `supabase/functions/_shared/attachments.ts` 的 `ACTIONS`；`app/ui/lib/chat/msg-menu.mjs` 的 `msgMenuItems` | 訊息選單只有回覆、標記別人、複製、選取文字、分享，沒有文字的那一則只剩回覆與標記別人；傳錯只能等 30 天到期 | 讀程式確認 |
 | 分享連結、轉給別人 | 沒有連結。要給另一個人，得下載後重新傳一次 | `supabase/functions/_shared/attachments.ts` 的 `prepareAttachments`；`supabase/migrations/20261020000500_attachments.sql` 的 `irori_relay_attach_claim` | 重新傳會再佔一份容量，是一個新的附件 | 讀程式確認 |
 
@@ -131,11 +132,11 @@
 | 要做到的事 | 要做到的樣子 | 資料要多記什麼 | 跟 30 天清理、每台容量上限怎麼並存 | 分期 |
 |---|---|---|---|---|
 | 誰做的 | 每個檔案寫得出是哪一位夥伴或本人寄的；夥伴改名、換班、封存之後還認得 | 現有 `owner_node`、`sender_kind` 只到設備與「本人或 AI」；多一欄做的夥伴編號、一欄上傳的帳號 | 不影響到期與容量 | 第 1 期 |
-| 歸屬 | 清單能按對話、按專案篩，點一下跳回那則訊息 | 對話沿用 `message_id`、`room_id`、`room_seq`；一對一多記對話的兩端（見 2.3）。專案跟著對話走，附件不用記（2.10） | 訊息滿 90 天刪掉後，留著的檔案仍要寫得出原本屬於哪個對話 | 對話第 1 期；專案第 4 期 |
+| 歸屬 | 清單能按對話、按專案篩，點一下跳回那則訊息 | 對話沿用 `room_id`、`room_seq`；一對一的兩端問那個兩人對話，不用另外記（見 2.3）。專案跟著對話走，附件不用記（2.10） | 訊息滿 90 天刪掉後，留著的檔案仍要寫得出原本屬於哪個對話 | 對話第 1 期；專案第 4 期 |
 | 版本 | 同一份檔案的幾個版本收成一列，看得到第幾版、舊版還打得開 | 多兩欄：屬於哪一份、第幾版。怎麼認定是同一份，**待擁有者決定**（2.9） | 每一版各佔一份容量、各有自己的到期日；舊版先到期就只剩新版 | 第 3 期 |
 | 搜尋 | 用檔名找，並能疊上誰做的、哪個對話、哪種型別、哪段日期 | 不用加欄位，現有 `name`、`mime`、`created_at` 加上面兩項就夠；要加索引 | 已到期的不出現在結果裡 | 第 1 期 |
-| 留存 | 可以讓一個檔案不被 30 天清掉 | `expires_at` 已有；多記原本的到期日、誰留的、什麼時候留的。要不要付費，**待擁有者決定**（2.7） | 清理照舊只看 `expires_at`，留存就是把它往後改 | 第 2 期 |
-| 容量 | 看得到用了多少、是哪些檔案佔的，滿了可以自己騰 | `bytes` 已有；算法跟著上限走。上限給多少，**待擁有者決定**（2.8） | 現在只算未到期、未刪的，留存的檔案會一直算在裡面 | 顯示用量第 1 期；調整上限第 2 期 |
+| 留存 | 可以讓一個檔案不被 30 天清掉 | `expires_at` 已有；多記原本的到期日、誰留的、什麼時候留的。要不要有這個動作，**待擁有者決定**（2.7） | 清理照舊只看 `expires_at`，留存就是把它往後改 | 第 2 期 |
+| 容量 | 看得到用了多少、是哪些檔案佔的，滿了可以自己騰 | `bytes` 已有；整個帳號合計 2 GB，大家一樣（#6445，見 2.8） | 現在只算未到期、未刪的，留存的檔案會一直算在裡面 | 顯示用量第 1 期；調整上限第 2 期 |
 
 ### 2.2 誰做的
 
@@ -148,7 +149,7 @@
 ### 2.3 歸屬：哪個對話
 
 - 群組檔案靠 `room_id` 與 `room_seq`，訊息刪掉之後群組還在，歸屬不會丟。
-- **一對一檔案要另外記對話的兩端**：現在只有 `message_id`，信滿 90 天刪掉時這一欄會清空，歸屬和「收件方能不能下載」都跟著不見（授權函式要看那封信）。所以掛上去的那一刻，把收件設備、本人、兩端的夥伴編號抄一份到附件上，信不在了就看附件自己記的。這一項是留存超過 90 天的前提，排在第 2 期之前。
+- **一對一檔案也靠 `room_id` 與 `room_seq`**：一對一改成兩人對話之後（#3069），訊息刪掉，對話還在，歸屬和「誰能下載」都問得到（`pair_attach_ok` 看的是對話兩端，不看那則訊息）。還沒搬進兩人對話的舊信只有 `message_id`，信刪掉時這一欄會清空；檔案最多留 30 天、信留 90 天，平常碰不到，只有要留存舊信的檔案時才要先把對話補上。
 - 一個檔案出現在好幾個對話時（第 4 節的分享），歸屬寫「最早出現的那個對話」，其他的列在檔案明細裡。
 
 ### 2.4 搜尋
@@ -161,9 +162,9 @@
 
 1. **到期只看一個欄位**。清理、換網址、縮圖要不要給，現在都看 `expires_at`；留存就是把這個欄位往後改，不加第二個「不要刪」的旗標讓每一處各自判斷。`relay-purge-attachments` 與 `attach_sweep` 不用改。
 2. 往後改的日期一律是一個真的日期，不用「永遠」之類的特殊值：畫面與本機快取都拿 `expires_at` 當日期算（`expiryMs`），舊版用戶端也一樣。
-3. 留存只能在到期之前按；已經到期的檔案換不回來，畫面照現在標成過期。取消留存時，回到原本的到期日；原本的到期日已經過了的，先給一段緩衝再清，畫面寫出哪一天會刪。緩衝幾天跟方案降級（#6717）用同一個數字。
-4. 容量算在**誰頭上**：沒留存的照現在算在上傳的設備；留存的算在按下留存的那個帳號。兩個人都留同一個檔案，各算一次，後台仍只存一份。
-5. 上限與天數從設定讀，沿用設備上限那兩張表 `relay.site_limits`、`relay.account_limits`（容量 #6718、天數 #6719），這裡不另做一套；那兩張單都是「先看帳號、再看全站」，預設值不變。
+3. 留存只能在到期之前按；已經到期的檔案換不回來，畫面照現在標成過期。取消留存時，回到原本的到期日；原本的到期日已經過了的，先給一段緩衝再清，畫面寫出哪一天會刪。緩衝幾天還沒定。
+4. 容量算在**誰頭上**：沒留存的算在上傳那台設備的帳號；留存的算在按下留存的那個帳號。兩個人都留同一個檔案，各算一次，後台仍只存一份。
+5. 上限與天數從設定讀，沿用設備上限那兩張表 `relay.site_limits`、`relay.account_limits`（容量 #6718、天數 #6719），這裡不另做一套。數字照 #6445 大家一樣：整個帳號合計 2 GB、檔案 30 天；單一帳號的覆寫只拿來擋濫用，不分付費免費。
 6. 滿了的時候：上傳照現在擋下，說明改成「空間滿了」並帶一顆到文件庫的鈕，文件庫打開時依大小由大到小排，讓人直接挑要刪的。刪除見 4.5。
 7. 舊版用戶端：看不懂新欄位就忽略，看到的到期日是改過的那一個，行為正確，只是沒有留存的按鈕。
 
@@ -171,34 +172,32 @@
 
 | 期 | 內容 | 要先有的 |
 |---|---|---|
-| 第 1 期 | 多記夥伴編號、帳號、一對一的兩端；後台列清單與搜尋檔名；文件庫畫面；顯示用了多少容量 | #6386 設計稿 |
-| 第 2 期 | 留存、取消留存、到期前提醒；上限與天數可調；刪除自己的檔案（4.5）、撤回（4.4） | 2.7、2.8、4.7 決定；#6718、#6719 |
+| 第 1 期 | 多記夥伴編號、帳號；後台列清單與搜尋檔名；文件庫畫面；顯示用了多少容量 | #6386 設計稿 |
+| 第 2 期 | 留存、取消留存、到期前提醒；上限與天數可調；刪除自己的檔案（4.5）、撤回（4.4） | 2.7、4.7 決定；#6718、#6719 |
 | 第 3 期 | 版本收成一列、看舊版；分享到別的對話（4.2） | 2.9 決定 |
 | 第 4 期 | 依專案篩選 | 名單的專案（#5966）做好 |
 
 畫面位置照[畫面規範](../畫面規範.md)：清單一個檔案一列用「清單列」（左邊檔名與來源、右邊動作），刪除與取消留存用原位確認，空清單與讀不到各用第四章的狀態行，到期前提醒進通知分頁並先登記[通知種類](../通知種類.md)。入口放哪、長什麼樣由設計稿 #6386 出。
 
-### 2.7 待擁有者決定：長期留存算不算付費內容
+### 2.7 待擁有者決定：檔案要不要能長期保存
 
-背景：收費的母單是 #2995。擁有者 2026-12-23 在 #6445 定了方向：付費方案用可調的上限來分（設備、上傳檔案、保存時間）；2026-12-24 定了先只有一種付費方案，每月新台幣 300 元，免費 10 台設備、付費 40 台。同一則留言替檔案保存先填了免費 30 天、付費一年，並註明擁有者沒有逐項看過、隨時可以改，所以「長期保存」這件事還是要問他。付費的人降級之後怎麼辦由 #6717 決定，這裡不重複。
-
-| 方案 | 做法 | 成本與代價 | 影響哪些後續工作 |
-|---|---|---|---|
-| 甲：不分免費付費，人人可留 | 每個檔案都有「長期保存」，留多少只受容量上限管 | 免費的人也會長期佔空間，後台成本跟著使用者數一直長；規則最好懂 | 容量上限（2.8）變成唯一的閘，數字要先有 #6427 的成本估算；付費頁不用提檔案保存 |
-| 乙：付費才能長期保存 | 免費照現在 30 天到期；付費才看得到可以按的「長期保存」，免費的人看到不能按的鈕與原因 | 成本最好控制；免費的人想留只能自己另存，文件庫對他們像是會自己清空 | 要先有方案狀態（#6716）；降級後留存的檔案怎麼處理要照 #6717 做 |
-| 丙：免費給一小份，付費給大份 | 人人可留，留存的檔案另有一個合計上限，免費小、付費大 | 免費的人也能體會用處；多一個上限要顯示、要說明，跟上傳的上限容易搞混 | 設定表多一個鍵；畫面要同時顯示兩種用量；#6722 的方案對應多一欄 |
-| 丁：沒有「長期保存」這個動作，只分天數 | 所有檔案一律照方案的天數保存，付費的天數長（#6445 先填的是一年），到期照樣刪 | 最省畫面與資料；真正想一直留的檔案還是留不住，母單要的「不被 30 天清掉」只做到延後 | 只做 #6719；2.5 的第 3、4 點不用做；第 2 期縮成到期前提醒與刪除 |
-
-### 2.8 待擁有者決定：容量上限給多少
-
-背景：現在是每台設備一個上限，其中 AI 寄的另有一份較小的上限（數字見 1.4）。設備越多，加起來的空間越多。#6445 2026-12-24 的留言先填了免費 2 GB、付費 20 GB，整個帳號合計，並註明擁有者沒有逐項看過、隨時可以改。設備數他已經定了：免費 10 台、付費 40 台。
+背景：擁有者 2026-12-30 在 #6445 定了收費方式：ASN 全部免費，只有 LINE 加購要付費，檔案保存大家一樣 30 天。所以「長期保存算不算付費內容」不用再問，剩下的是母單要的「可以讓一個檔案不被 30 天清掉」還要不要做。30 天和 2 GB 都是先抓的數字，可以改。
 
 | 方案 | 做法 | 成本與代價 | 影響哪些後續工作 |
 |---|---|---|---|
-| 甲：維持每台設備的上限，留存的也算在裡面 | 數字不動，留存的檔案會一直佔著那台的空間 | 不用改算法；留久了那台就傳不了新檔案，要自己去刪；換一台設備又是一份新的空間 | #6718 只搬設定、不改算法；容量畫面要一台一台列 |
-| 乙：每台的上限不動，留存另給一份帳號合計 | 上傳照現在算；按下留存就從那台移到帳號的留存空間 | 留存不會擠掉平常傳檔；兩種上限要各自說明 | 後台多算一種合計；設定表多一個鍵；2.5 第 4 點照做 |
-| 丙：改成整個帳號合計一個數字 | 不分設備，帳號底下的檔案全部加總；數字依方案不同 | 最好懂，也跟 #6445 先填的算法一致；設備多的人空間會比現在少，要先查現有帳號會不會超過；一台上傳很多會影響其他台 | 上傳檢查改成鎖帳號來算；AI 那一份要改成帳號合計，或拿掉；#6718 要多做合計 |
-| 丁：帳號合計，再分給每個群組或專案一份 | 帳號一個總數，另外能給某個群組或專案設最多用多少 | 可以避免一個群組吃光；設定最多、說明最長 | 除了丙的工作，還要等名單的專案做好（2.10），並顯示每個群組的用量 |
+| 甲：不做，一律 30 天 | 到期就刪，想留的自己另存 | 最省畫面、資料與空間；文件庫會自己清空，母單這一項等於不做 | 2.5 的第 2 到 4 點不用做；第 2 期縮成到期前提醒與刪除 |
+| 乙：人人可留，只受帳號總容量管 | 每個檔案都有「長期保存」，留的算進那個帳號的 2 GB | 規則最好懂；留滿了就傳不了新檔案，要自己去刪；後台的空間跟著使用者數一直長 | 照 2.5 全部做；文件庫要看得到是哪些檔案佔的 |
+| 丙：人人可留，留存另有一個較小的合計 | 留存的檔案另外算一份上限，例如總容量的一部分 | 留存不會擠掉平常傳檔；多一個上限要顯示、要說明，容易跟總容量搞混 | 設定表多一個鍵；畫面要同時顯示兩種用量 |
+| 丁：不加按鈕，把全站天數調長 | 所有檔案一律多留一段時間，到期照樣刪 | 最省畫面；真正想一直留的還是留不住；每個人佔的空間都變多，要重算 #6427 的成本 | 只做 #6719；2.5 的第 3、4 點不用做 |
+
+### 2.8 容量上限：整個帳號合計 2 GB（已定）
+
+擁有者 2026-12-30 在 #6445 定了：上傳容量大家一樣，整個帳號合計 2 GB，不分方案。2 GB 是先抓的，可以改。實作是 #6718。
+
+- 現在是每台設備 500 MB、其中 AI 寄的 300 MB（見 1.4），設備越多空間越多。改成帳號合計之後，設備多的人空間會變少；已經超過的只擋新的上傳，不刪舊檔。
+- 上傳檢查要改成鎖帳號來算，一台上傳很多會影響其他台。
+- AI 寄的那一份要不要另外限制還沒定，#6718 寫先照原本的比例。
+- 替單一群組或專案另設一份的做法，這次不做。
 
 ### 2.9 待擁有者決定：版本怎麼認定
 
@@ -373,7 +372,7 @@
 
 - 下載授權只有 `asn_relay_attach_access` 一支，**照舊只有這一支**，不另起第二套。清單、檢視、分享之後的下載都問它；規劃要加的條件也加在它裡面：
   1. 檔案的主人是這個帳號（2.1 多記的那一欄），名下任何一台都行；
-  2. 一對一的信已經刪掉時，看附件自己記的兩端（2.3）；
+  2. 一對一看兩人對話的兩端（2.3），訊息刪掉也問得到；
   3. 檔案被分享到的對話裡，有一個是這個人在的；
   4. 已經撤回的，除了主人以外都換不到。
 - 清單和下載用同一個答案：清單上有的一定下載得到，下載不到的不會出現在清單上。
@@ -428,7 +427,7 @@
 
 - **擁有者直接說的**（#3069，2026-12-24）：不同帳號的人一對一，用同一套兩人對話。好友（#213）還沒做，設計稿是 #6389。
 - **推出來的，不是擁有者直接答的**：好友看得到的，就是兩人一起在的對話裡的檔案，包括兩人對話和同在的群組。「好友」這個關係本身不另外給檔案。
-- 兩人對話裡的檔案誰換得到網址，照[一對一改兩人對話](DM-AS-ROOM-3069.md) 2.6 第 10 點：上傳的那台，加上兩端身分目前所在的設備；跨帳號只放寬到對方那個身分的設備，不放寬到對方整個帳號。這一條比群組窄。
+- 兩人對話裡的檔案誰換得到網址，照[一對一改兩人對話](DM-AS-ROOM-3069.md) 2.6 第 10 點：上傳的那台，加上兩端身分目前所在的設備，同帳號的主線已經是這樣（1.5）；跨帳號還沒做，要做時只放寬到對方那個身分的設備，不放寬到對方整個帳號。這一條比群組窄。
 - 因此：「分享」只做「放進另一個對話」一種，4.2 的對照不用記到人；要給好友一個舊檔案，就放進兩人的對話。
 - 不做的：不經過對話直接分享給好友、把整個專案分享給好友、好友預設看得到標成公開的檔案。擁有者要其中一種時，這一節、4.1 與 4.2 都要重寫。
 

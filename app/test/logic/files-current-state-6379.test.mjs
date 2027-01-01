@@ -132,6 +132,7 @@ test('#6379 附件設計跟程式對得上：誰換得到網址、什麼時候�
     [/m\.fanout_id is not null/, '同時送到好幾台'],
     [/pn\.owner_user = m\.person_user/, '在本人名下'],
     [/split_part\(rm\.member, '~', 1\) = p_node/, '有一位夥伴在這台設備上'],
+    [/relay\.pair_attach_ok\(p_node, a\.room_id\)/, '對話兩端有一端現在在這台設備上'],
     [/relay\.member_tenant\(rm\.member, r\.tenant_id\) is not distinct from v_t/, '有一位真人的帳號就是這台設備的帳號'],
   ]
   for (const [code, words] of rules) {
