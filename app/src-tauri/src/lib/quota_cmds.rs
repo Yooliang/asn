@@ -23,7 +23,7 @@ pub(super) fn quota_readers_set(source: String, on: bool) -> Result<Value, Strin
 #[tauri::command]
 pub(super) fn quota_minimax_add(email: String, key: String) -> Result<Value, String> {
     let home = identity::home_dir();
-    quota_readers::add_minimax(&home, &email, &key)?;
+    minimax_quota::add(&home, &email, &key)?;
     Ok(quota_readers::view(&home))
 }
 
@@ -32,7 +32,7 @@ pub(super) fn quota_minimax_add(email: String, key: String) -> Result<Value, Str
 #[tauri::command]
 pub(super) fn quota_minimax_remove(email: String) -> Result<Value, String> {
     let home = identity::home_dir();
-    quota_readers::remove_minimax(&home, &email)?;
+    minimax_quota::remove(&home, &email)?;
     Ok(quota_readers::view(&home))
 }
 

@@ -1,6 +1,7 @@
 import { withoutAsn } from '../roster/roster.mjs'
 import { isAiPartner, isProcessEntry, loginBlock, menuItems, opErrorText } from './partner-ops.mjs'
 import { byName } from '../core/value.mjs'
+import { withNoteItem } from './partner-note.mjs'
 
 export const ARCHIVE_GROUP_KEY = '__archived'
 export const ARCHIVE_GROUP_LABEL = '已封存'
@@ -44,15 +45,11 @@ export function archiveMenuItem(friend, ctx = {}) {
   return { key, label: ARCHIVE_LABEL[key], ok: !reason, reason }
 }
 
-// 完整選單（電腦版右鍵與手機「⋯」共用）：AI 夥伴＝依引擎決定的管理項目（menuItems）＋最後一項「封存／取消封存」。
-// 雲端代理（Grok 等）與其他不支援遠端管理的引擎沒有管理項目，只剩封存；離線的夥伴就算不能喚醒，也能封存。
-// 不是 AI 夥伴（人、手機、收發室、ASN 自己的視窗）回空陣列
 export function manageItems(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return []
-  return isProcessEntry(friend) ? menuItems(friend, ctx) : [...menuItems(friend, ctx), archiveMenuItem(friend, ctx)]
+  return isProcessEntry(friend) ? menuItems(friend, ctx) : [...withNoteItem(menuItems(friend, ctx), friend, ctx), archiveMenuItem(friend, ctx)]
 }
 
-// 送給 Rust 的內容：節點與夥伴代號來自名單（內部用，畫面不顯示）；認人只送代號，不送名字
 export function buildArchiveRequest(friend, archived) {
   return { node: friend.node, partner_id: friend.partnerId, archived: archived === true }
 }
