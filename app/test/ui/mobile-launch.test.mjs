@@ -84,6 +84,7 @@ test('進度：送出→接手→開視窗→出現在名單；失敗顯示原�
   assert.ok(LAUNCH_GIVE_UP_MS >= 2 * 60 * 1000)
   const fl = [F('H', '夥伴-2'), F('H', '另一個', 'offline'), { ...F('H', '夥伴-3'), pending: true }]
   assert.equal(appearedIn(fl, 'H', '夥伴-2'), true); assert.equal(appearedIn(fl, 'H', '另一個'), false); assert.equal(appearedIn(fl, 'H', '夥伴-3'), false); assert.equal(appearedIn(fl, 'W', '夥伴-2'), false)
+  assert.equal(appearedIn(fl.map(f => ({ ...f, status: 'stopped' })), 'H', '夥伴-2'), false, '#3026 開了卻起不來的留在名單上寫「已停止」，不能說「已經開好了」')
 })
 
 test('新版清單：Grok、Gemini 背景與 pi 視窗都列得出來，模型列帶名稱與模式；舊版清單（只有 id 與標籤）照常顯示', () => {

@@ -133,6 +133,7 @@ impl Core {
             let (mut dup, mut held) = (vec![], vec![]);
             for raw in msgs {
                 let Some(m) = Mail::from_json(&raw) else { continue };
+                self.note_letter_seat(&m.id, &raw);
                 if done.contains(&m.id) {
                     continue;
                 }

@@ -23,6 +23,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.dir().is_err()
     }
 
+    pub fn mux_now(&self) -> Option<Option<(u32, u64)>> {
+        self.use_mux.then(|| self.mux_handle(&self.dir().ok()?, BTreeMap::new()).ok()?.live_pid())
+    }
+
     pub fn mux_snapshot(&self) -> Option<super::mux_watch::Observed> {
         self.mux_snapshot_at(Instant::now())
     }

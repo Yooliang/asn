@@ -3,6 +3,7 @@ import { parseUrl } from '../core/parse-url.mjs'
 import { FILE_MAX_BYTES, FILE_TYPES, PHOTO_MAX_BYTES, cleanPhotoName, fileMimeOf, photoText } from '../photo/photo.mjs'
 import { transferMs } from '../photo/attach-time.mjs'
 import { UUID, NODE_ID, WEB_BODY_MAX, bodyTooLong, clientIdOf } from './web-requests.mjs'
+import { PAIR_ROOM_RE } from '../chat/pair-transport.mjs'
 
 export const VIEWABLE_TYPES = Object.freeze(['image/webp', 'text/markdown'])
 const TEXT_TYPES = ['text/plain', 'text/markdown', 'application/json', 'text/csv']
@@ -82,6 +83,7 @@ const roomBody = (payload, text, id) => {
   const body = { room: payload.room, body: text, attachment_ids: [id], client_id: clientIdOf(payload.client_id) }
   if (typeof payload.from_agent === 'string' && payload.from_agent) body.from_agent = payload.from_agent
   if (Number.isInteger(payload.reply_to) && payload.reply_to >= 1) body.reply_to = payload.reply_to
+  if (PAIR_ROOM_RE.test(payload.room)) body.expects_reply = true
   return body
 }
 
@@ -90,6 +92,7 @@ const missedOf = sent => Object.fromEntries(MISSED_KEYS.filter(k => sent?.[k] !=
 
 const UPLOADED_MAX = 20
 const NOT_YET = new Set([408, 429])
+const movesOn = (room, e) => room !== null && PAIR_ROOM_RE.test(room) && (e.status === 403 || e.status === 404 || e.backendCode === 'bad_attachment')
 const uploaded = new Map()
 const keepUpload = (key, id) => {
   uploaded.set(key, id)
@@ -122,12 +125,12 @@ export async function sendAttachment({ backend, base, fetchFn = (...a) => global
   const id = uploaded.get(key) ?? await uploadPhoto({ backend, base, fetchFn, log }, photo)
   if (key) keepUpload(key, id)
   const deliver = (action, body) => backend.call(action, { body }).then(sent => { uploaded.delete(key); return sent }, e => {
-    if (e?.status >= 400 && e.status < 500 && !NOT_YET.has(e.status)) uploaded.delete(key)
+    if (e?.status >= 400 && e.status < 500 && !NOT_YET.has(e.status) && !movesOn(room, e)) uploaded.delete(key)
     throw new Error(explain(e))
   })
   if (room !== null) {
     const sent = await deliver('room_post', roomBody({ ...payload, room }, text, id))
-    return { seq: sent?.seq ?? null, attachment_id: id, name: photo.name, bytes: photo.bytes.length, ...(lacks(sent, id) ? { missing_note: `訊息已送出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}), ...missedOf(sent) }
+    return { ...(PAIR_ROOM_RE.test(room) ? { id: sent?.id ?? null, duplicate: sent?.duplicate === true } : {}), seq: sent?.seq ?? null, attachment_id: id, name: photo.name, bytes: photo.bytes.length, ...(lacks(sent, id) ? { missing_note: `訊息已送出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}), ...missedOf(sent) }
   }
   const sent = await deliver('send', { ...mail, attachment_ids: [id] })
   return { id: sent?.id ?? null, attachment_id: id, name: photo.name, bytes: photo.bytes.length, ...(lacks(sent, id) ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
