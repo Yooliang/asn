@@ -726,6 +726,7 @@ mod addressed;
 mod acp_handover;
 mod compact;
 mod compact_codex;
+#[path = "../vendors/pi/compact_pi.rs"]
 mod compact_pi;
 mod dup;
 mod handoff_ask;
@@ -761,6 +762,7 @@ mod codex_handover;
 mod codex_window;
 mod codex_manage;
 mod codex_takeover;
+#[path = "../vendors/pi/pi_handover.rs"]
 mod pi_handover;
 mod dispatch;
 mod mod_ops;

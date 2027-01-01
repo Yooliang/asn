@@ -244,12 +244,6 @@
       ],
       "use": "提示的固定段，照版本存"
     },
-    "app/src-tauri/src/bridge/partner_ops/compact_pi.rs": {
-      "names": [
-        "{sid}.json"
-      ],
-      "use": "pi 視窗的登記檔（pi 擴充寫的），只讀壓縮次數和用量，不是收信存放"
-    },
     "app/src-tauri/src/bridge/partner_ops/engine_ops.rs": {
       "names": [
         "{}.json"
@@ -261,12 +255,6 @@
         "{sid}.json"
       ],
       "use": "Claude 外掛的控制檔"
-    },
-    "app/src-tauri/src/bridge/partner_ops/pi_handover.rs": {
-      "names": [
-        "{sid}.json"
-      ],
-      "use": "pi 視窗的登記檔（pi 擴充寫的），不是收信存放"
     },
     "app/src-tauri/src/bridge/roster.rs": {
       "names": [
@@ -355,6 +343,18 @@
         ".claude.json"
       ],
       "use": "看現在登入哪個 Claude 帳號，只讀"
+    },
+    "app/src-tauri/src/vendors/pi/compact_pi.rs": {
+      "names": [
+        "{sid}.json"
+      ],
+      "use": "pi 視窗的登記檔（pi 擴充寫的），只讀壓縮次數和用量，不是收信存放"
+    },
+    "app/src-tauri/src/vendors/pi/pi_handover.rs": {
+      "names": [
+        "{sid}.json"
+      ],
+      "use": "pi 視窗的登記檔（pi 擴充寫的），不是收信存放"
     },
     "plugins/claude-mod/hooks/commands.ts": {
       "names": [
