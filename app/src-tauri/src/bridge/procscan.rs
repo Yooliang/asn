@@ -234,7 +234,7 @@ fn is_background(engine: &str, args: &[String]) -> bool {
     (engine == "deepseek" && dsh_profile_of(args).is_some_and(|p| DSH_WITHOUT_TERMINAL.contains(&p)))
         || has("-p")
         || has("--print")
-        || (engine == "grok" && args.iter().any(|a| a == "--single" || a.starts_with("--single=")))
+        || (engine == "grok" && args.iter().any(|a| matches!(a.split('=').next(), Some("--single" | "--prompt-file" | "--prompt-json"))))
         || args.iter().any(|a| a.starts_with("--print="))
         || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve") | Some("acp"))
         || (has("agent") && (has("stdio") || has("headless") || has("serve") || has("leader")))

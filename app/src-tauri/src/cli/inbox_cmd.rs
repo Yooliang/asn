@@ -7,7 +7,9 @@ use crate::bridge::rooms::room_text_for_window;
 use crate::bridge::mail::tips::TipTexts;
 use crate::inbox_mode as im;
 use crate::inbox_mode::book::{finish, shelved, Reading, Shelved};
+use crate::relay::valid_pair_room;
 use serde_json::{json, Value};
+use std::path::Path;
 
 const LANG: &str = "zh-Hant";
 
@@ -98,8 +100,28 @@ fn from_of(m: &Value, mail: Option<&Mail>) -> String {
     }
 }
 
+pub(super) struct Own {
+    cmd: Option<String>,
+    before: &'static str,
+}
+
+impl Own {
+    pub(super) fn on(env: &Env, work_dir: &Path) -> Option<Own> {
+        let receiving = || lock::foreign_holder(work_dir, env.self_pid, lock::holder_alive(work_dir));
+        im::host_state::hands_mail_over(&env.person_home("inbox"), receiving).then(|| Own { cmd: env.prefix("attach"), before: super::caller::unattended_prefix(env) })
+    }
+
+    pub(super) fn reply(&self, m: &Value) -> String {
+        how_to_reply(m, self.cmd.as_deref(), self.before)
+    }
+}
+
+pub(super) fn vendor_of<'a>(own: Option<&Own>, tips: &'a Value) -> Option<&'a str> {
+    own.map(|_| "inbox").or_else(|| tips["vendor"].as_str())
+}
+
 fn group_of(m: &Value) -> Option<&str> {
-    m["room"].as_str().filter(|_| m.get("room_name").is_some())
+    m["room"].as_str().filter(|room| !valid_pair_room(room))
 }
 
 fn how_to_reply(m: &Value, cmd: Option<&str>, before: &str) -> String {
