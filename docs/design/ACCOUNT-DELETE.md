@@ -9,7 +9,7 @@
 
 各表平常的用途看 [BACKEND.md](../BACKEND.md)，這裡不重寫。母單 #2996。
 
-**怎麼查的**：2026-12-26，主線 `464218b3b`。把 `supabase/migrations/` 全部照檔名順序套進一個本機的空白 Postgres 16，再從資料庫目錄讀出最後的表、欄位、外鍵與排程，所以後來改過的外鍵、加的欄位、刪掉的表都算進去了。正式庫沒有連過。每一項標「讀程式確認」或「推測」。
+**怎麼查的**：2027-01-01，主線 `a36c433c3`。第一版是 2026-12-26 照 `464218b3b` 全部套進資料庫查的；這次新增的 9 張表與改過的外鍵、欄位，由守門測試讀全部 migration 對出來，再逐支讀過。第一版的做法：把 `supabase/migrations/` 全部照檔名順序套進一個本機的空白 Postgres 16，再從資料庫目錄讀出最後的表、欄位、外鍵與排程，所以後來改過的外鍵、加的欄位、刪掉的表都算進去了。正式庫沒有連過。每一項標「讀程式確認」或「推測」。
 
 ## 一、現況
 
@@ -41,10 +41,11 @@
 | 夥伴代號 `partner_id` | 夥伴、對話段落、群組成員、卡片 | 帳號底下 `relay.partners` 的列；超過 180 天沒更新的夥伴已被清掉，別張表上可能還留著它的代號 |
 | 成員鍵（文字） | 群組相關的表 | 真人是 `~u:` 加使用者代號，AI 是「節點代號~視窗名」，舊群組的擁有者是 `~owner`；沒有外鍵，要用文字比對 |
 | 人代號（文字） | 一對一訊息的寄件、收件視窗名 | `u:` 加十二碼，由 `public.asn_person_alias` 從使用者代號算出來 |
+| 對話身分（文字） | 兩人對話：`relay.rooms` 的 `pair_a`、`pair_b`，`relay.room_members`、`relay.room_cursors` 的 `identity`，`relay.room_messages` 的 `from_identity` | 人是 `u:` 加完整使用者代號，夥伴是 `p:` 加夥伴代號，其他視窗是 `n:` 加節點代號與視窗名；沒有外鍵，要用文字比對 |
 
 ## 三、後台資料表
 
-共 82 張（`relay` 與 `public` 兩個區），每張一列。
+共 91 張（`relay` 與 `public` 兩個區），每張一列。
 
 - **外鍵欄**：`欄位`→`指到哪張表`，後面是「被指的那一列刪掉時」這張表會怎樣。「跟著刪」是整列刪掉，「變空」是只清空那個欄位，「擋下」是資料庫不准刪被指的那一列。
 - **刪登入帳號時**：只刪 `auth.users` 那一列、其他什麼都不做的結果。
@@ -58,9 +59,11 @@
 | `relay.line_identities` | `user_id`；`line_user_id`（LINE 代號原文）、`line_name`（LINE 顯示名稱）、`auth_email`；`consent_version`、`consent_at` 是註冊時同意條款的紀錄 | `user_id`→`auth.users` 跟著刪 | 跟著刪 | 不會 | `20261221610000_line_identities.sql`、`20261224140900_liff_signup_consent.sql`、`20261226493000_line_name_follow.sql` | 讀程式確認 |
 | `relay.account_events` | `user_id`、`node`；`detail` 會記設備改名前後的名字 | 沒有 | 留著 | 不會 | `20261021030000_account_login.sql` | 讀程式確認 |
 | `relay.account_limits` | `user_id` | 沒有 | 留著 | 不會 | `20261221400000_limit_tables.sql` | 讀程式確認 |
+| `relay.account_projects` | `tenant_id`；`value` 是專案清單：專案名稱、哪些對話放在哪個專案 | `tenant_id`→`relay.tenants` 跟著刪 | 留著 | 不會，每個帳號一列 | `20261224486000_account_projects.sql` | 讀程式確認 |
 | `relay.asn_user_accounts` | `user_id`；`account` 是各家 AI 帳號（多半是信箱）、`nodes`、`seen_node`；`share_hash` 是額度查詢代碼 | 沒有 | 留著 | 不會，每人最多留 100 筆 | `20261029100000_acct_roster.sql`、`20261030100000_acct_reset_times.sql`、`20261110100000_acct_quota_share.sql` | 讀程式確認 |
 | `relay.read_marks` | `user_id` | 沒有 | 留著 | 90 天沒動就清，但只在本人下次同步時才清 | `20261023080000_read_sync.sql` | 讀程式確認 |
 | `relay.web_sessions` | `user_id`、`node_id`、`browser`、`device_hash` | `node_id`→`relay.nodes` 跟著刪 | 留著 | 登出 90 天後，每天清 | `20261119200000_web_sessions.sql` | 讀程式確認 |
+| `relay.web_ledger_keys` | 沒有使用者欄位，只有登入編號 `web_session`；`secret` 是這次網頁登入用來加密瀏覽器帳本的鑰匙 | `web_session`→`relay.web_sessions` 跟著刪 | 留著 | 登出就刪；帳號停用時也刪 | `20261231162000_web_ledger_key.sql` | 讀程式確認 |
 | `relay.web_session_retired` | 沒有使用者欄位，只有登入編號 `session_id`（relay.web_sessions 刪列時由觸發器寫入） | 沒有 | 留著 | 不會 | `20261218100000_web_session_retired.sql` | 讀程式確認 |
 | `relay.web_pins` | `user_id`；`pin_hash`（PIN 的雜湊） | `user_id`→`auth.users` 跟著刪 | 跟著刪 | 不會 | `20261225310000_web_pin.sql` | 讀程式確認 |
 | `relay.device_codes` | `approved_user`、`node_id`、`for_node`；`claim_account`、`bind_account` 可能是 AI 帳號信箱 | 沒有 | 留著 | 過期 1 天後，有人配對時順手清 | `20261024120000_device_code.sql`、`20261214020000_cloud_claim.sql`、`20261215050000_cloud_claim_self_report.sql`、`20261216060000_device_key_bind_code.sql` | 讀程式確認 |
@@ -88,6 +91,9 @@
 | `relay.cloud_channels` | `parent_node`、`joined_node`；`channel_name` | `parent_node`→`relay.nodes` 跟著刪；`joined_node`→`relay.nodes` 變空 | 留著 | 下次回報時，不在清單上的清掉 | `20261216030000_cloud_channels.sql` | 讀程式確認 |
 | `relay.link_seq` | `node` | `node`→`relay.nodes` 跟著刪 | 留著 | 不會，每台一列 | `20261224300000_link_push.sql` | 讀程式確認 |
 | `relay.link_log` | `node`；`mail_id`、`room_id`、`room_seq` 記推過哪幾則，不存內容 | `node`→`relay.nodes` 跟著刪 | 留著 | 3 天後，下次推內容給這台時順手清 | `20261224300000_link_push.sql` | 讀程式確認 |
+| `relay.screen_reads` | `owner_user`、`node`、`reader`（節點）；`screen` 是送給自己另一台電腦幫忙看的終端畫面文字，`reading` 是看的結果 | `node`→`relay.nodes` 跟著刪；`reader`→`relay.nodes` 跟著刪 | 留著 | 1 分鐘到期，每分鐘清 | `20261231071000_screen_read.sql` | 讀程式確認 |
+| `relay.screen_read_counts` | `node`；每小時問了幾次 | `node`→`relay.nodes` 跟著刪 | 留著 | 1 天後，下次有人問時順手清 | `20261231071000_screen_read.sql` | 讀程式確認 |
+| `relay.old_send_daily` | `node`、`sender`（夥伴代號、人代號或「節點代號/視窗名」）；`version`、`route`、`n` 只記每天有幾封走舊的寄法 | 沒有 | 留著 | 不會 | `20261231941500_old_send_count.sql` | 讀程式確認 |
 | `relay.site_write_log` | `node`、`tenant_id` | 沒有 | 留著 | 不會 | `20261027200000_site_write.sql` | 讀程式確認 |
 | `relay.site_writers` | `tenant_id`；`note` | `tenant_id`→`relay.tenants` 跟著刪 | 留著 | 不會 | `20261027200000_site_write.sql` | 讀程式確認 |
 | `relay.site_record_keys` | `tenant_id`；`note` | `tenant_id`→`relay.site_writers` 跟著刪 | 留著 | 不會 | `20261216070000_site_record_key.sql` | 讀程式確認 |
@@ -109,16 +115,19 @@
 
 | 表 | 連到使用者的欄位與內容 | 外鍵（被指的那一列刪掉時） | 刪登入帳號時 | 自己會不會到期 | 依據（migration） | 怎麼查的 |
 |---|---|---|---|---|---|---|
-| `relay.messages` | `tenant_id`、`from_node`、`to_node`、`person_user`、`from_partner_id`、`to_partner_id`、`about_partner_id`；`body`、`forwarded_from` | `from_node`→`relay.nodes` 擋下；`tenant_id, from_node`→`relay.nodes` 擋下；`tenant_id`→`relay.tenants` 擋下；`to_node`→`relay.nodes` 擋下；`tenant_id, to_node`→`relay.nodes` 擋下；`reply_to`→`relay.messages` 變空 | 留著 | 90 天後，每天清 | `20261020000100_relay_schema.sql`、`20261022000100_partner_id.sql`、`20261022020000_account_me.sql`、`20261022060000_partner_succession.sql`、`20261209000000_notice_about_partner.sql`、`20261219020000_relay_purge_reply_fk.sql` | 讀程式確認 |
+| `relay.messages` | 舊的一對一訊息，新的寫進下面群組那一節的訊息表；`tenant_id`、`from_node`、`to_node`、`person_user`、`from_partner_id`、`to_partner_id`、`about_partner_id`；`body`、`forwarded_from` | `from_node`→`relay.nodes` 擋下；`tenant_id, from_node`→`relay.nodes` 擋下；`tenant_id`→`relay.tenants` 擋下；`to_node`→`relay.nodes` 擋下；`tenant_id, to_node`→`relay.nodes` 擋下；`reply_to`→`relay.messages` 變空 | 留著 | 90 天後，每天清 | `20261020000100_relay_schema.sql`、`20261022000100_partner_id.sql`、`20261022020000_account_me.sql`、`20261022060000_partner_succession.sql`、`20261209000000_notice_about_partner.sql`、`20261219020000_relay_purge_reply_fk.sql` | 讀程式確認 |
 | `relay.attachments` | `tenant_id`、`owner_node`；`name`、`thumb`、`storage_path` | `tenant_id`→`relay.tenants` 擋下；`tenant_id, owner_node`→`relay.nodes` 擋下；`message_id`→`relay.messages` 變空 | 留著 | 30 天到期清縮圖；實體檔刪掉、且建立滿 90 天才刪列 | `20261020000500_attachments.sql` | 讀程式確認 |
+| `relay.room_cursors` | `identity`（對話身分，寫法見第二節）、`node`；兩人對話收到、確認到第幾則 | `room_id`→`relay.rooms` 跟著刪；`node`→`relay.nodes` 跟著刪 | 留著 | 不會，每個人在每台設備一列 | `20261227500000_dm_room_schema.sql` | 讀程式確認 |
+| `relay.dm_legacy_ids` | 沒有使用者欄位；`legacy_id` 是舊信編號，對到兩人對話的第幾則 | `room_id, seq`→`relay.room_messages` 跟著刪 | 留著 | 跟著 `relay.room_messages` 走 | `20261227500000_dm_room_schema.sql` | 讀程式確認 |
+| `relay.mail_tips` | `partner_id`（收信的夥伴）；`mail_id`、`room_id`、`room_seq` 指到哪一封；`status` 是寄件人與收件夥伴當時的額度、忙閒 | `mail_id`→`relay.messages` 跟著刪；`room_id, room_seq`→`relay.room_messages` 跟著刪；`v`→`relay.mail_tip_texts` 擋下 | 留著 | 跟著那封信走，最多 90 天 | `20261228150000_mail_tips.sql` | 讀程式確認 |
 
 ### 群組
 
 | 表 | 連到使用者的欄位與內容 | 外鍵（被指的那一列刪掉時） | 刪登入帳號時 | 自己會不會到期 | 依據（migration） | 怎麼查的 |
 |---|---|---|---|---|---|---|
-| `relay.rooms` | `tenant_id`、`created_by_user`、`created_by`（成員鍵）；`origin` | `tenant_id`→`relay.tenants` 擋下 | 留著 | 不會，結束的群組只標封存 | `20261020000100_relay_schema.sql`、`20261023170000_groups_p1a_schema.sql` | 讀程式確認 |
-| `relay.room_members` | `user_id`、`invited_by`、`consent_by`、`partner_id`、`member`（成員鍵）；`display_name`、`left_name`、`ai_note` | `room_id`→`relay.rooms` 擋下 | 留著 | 不會，退出、被移出都只記時間、不刪列；只有接手夥伴時，合併出來的重複成員列會刪 | `20261020000100_relay_schema.sql`、`20261023170000_groups_p1a_schema.sql`、`20261204110000_room_partner_id.sql`、`20261221920000_invite_perm.sql`、`20261222000000_room_left_name.sql`、`20261224460000_partner_succeed_rooms.sql` | 讀程式確認 |
-| `relay.room_messages` | `from_user`、`from_member`、`mentions`、`suppressed`（成員鍵）、`client_node`；`body`、`wake_info` | `room_id`→`relay.rooms` 擋下 | 留著 | 90 天後，每天清 | `20261020000100_relay_schema.sql`、`20261023170000_groups_p1a_schema.sql`、`20261024150000_wake_info.sql`、`20261224120500_room_post_client_id.sql` | 讀程式確認 |
+| `relay.rooms` | `tenant_id`、`created_by_user`、`created_by`（成員鍵）；`origin`；兩人對話也在這張表（看 `kind`），另有 `pair_a`、`pair_b` | `tenant_id`→`relay.tenants` 擋下 | 留著 | 不會，結束的群組只標封存 | `20261020000100_relay_schema.sql`、`20261023170000_groups_p1a_schema.sql`、`20261227500000_dm_room_schema.sql` | 讀程式確認 |
+| `relay.room_members` | `user_id`、`identity`（兩人對話）、`invited_by`、`consent_by`、`partner_id`、`member`（成員鍵）；`display_name`、`left_name`、`ai_note` | `room_id`→`relay.rooms` 擋下 | 留著 | 不會，退出、被移出都只記時間、不刪列；只有接手夥伴時，合併出來的重複成員列會刪 | `20261020000100_relay_schema.sql`、`20261023170000_groups_p1a_schema.sql`、`20261204110000_room_partner_id.sql`、`20261221920000_invite_perm.sql`、`20261222000000_room_left_name.sql`、`20261224460000_partner_succeed_rooms.sql`、`20261227500000_dm_room_schema.sql` | 讀程式確認 |
+| `relay.room_messages` | `from_user`、`from_member`、`mentions`、`suppressed`（成員鍵）、`client_node`；兩人對話的訊息另有 `from_identity`、`from_node`；`body`、`wake_info` | `room_id`→`relay.rooms` 擋下 | 留著 | 90 天後，每天清 | `20261020000100_relay_schema.sql`、`20261023170000_groups_p1a_schema.sql`、`20261024150000_wake_info.sql`、`20261224120500_room_post_client_id.sql`、`20261227500000_dm_room_schema.sql` | 讀程式確認 |
 | `relay.room_pins` | `updated_by`（成員鍵）；`body` | `room_id`→`relay.rooms` 擋下 | 留著 | 不會 | `20261020000100_relay_schema.sql` | 讀程式確認 |
 | `relay.room_wakes` | `from_tenant`、`target`、`from_member`（成員鍵）、`partner_id` | 沒有 | 留著 | 不會 | `20261023170000_groups_p1a_schema.sql`、`20261204110000_room_partner_id.sql`、`20261222600000_card_wake_limit.sql` | 讀程式確認 |
 | `relay.room_confirms` | `host_user`、`requester_user`、`decided_by_user`、`requester`（成員鍵）；`summary` | `room_id`→`relay.rooms` 擋下 | 留著 | 列不會；摘要 `summary` 滿 90 天每天清掉 | `20261023170000_groups_p1a_schema.sql`、`20261224486700_purge_text_90d.sql` | 讀程式確認 |
@@ -139,7 +148,7 @@
 | `relay.account_switches` | `tenant_id`、`node`、`requested_by`（節點）；`email`（要切換的 AI 帳號） | `node`→`relay.nodes` 擋下；`tenant_id, node`→`relay.nodes` 擋下；`requested_by`→`relay.nodes` 擋下；`tenant_id, requested_by`→`relay.nodes` 擋下；`tenant_id`→`relay.tenants` 擋下 | 留著 | 90 天後，每天清 | `20261021040000_asn_account_switch.sql` | 讀程式確認 |
 | `relay.asn_update_requests` | `node`、`requested_by`（使用者） | `node`→`relay.nodes` 擋下 | 留著 | 1 天後，每天清 | `20261021070000_asn_remote_update.sql` | 讀程式確認 |
 | `relay.setup_requests` | `node`、`requested_by`（使用者）、`requester_phone`、`req_p_node` | `node`→`relay.nodes` 擋下；`requester_phone`→`relay.nodes` 變空 | 留著 | 1 天後，每天清 | `20261102140000_setup_requests.sql`、`20261112400000_setup_device_login.sql`、`20261117100000_secret_target.sql` | 讀程式確認 |
-| `relay.secret_requests` | `owner_user`、`tenant_id`、`requester_node`、`responder_node`、`target_node` | `requester_node`→`relay.nodes` 跟著刪 | 留著 | 過期 1 小時後，下次有請求時順手清 | `20261023060000_secret_remote.sql`、`20261117100000_secret_target.sql` | 讀程式確認 |
+| `relay.secret_requests` | `owner_user`、`tenant_id`、`requester_node`、`responder_node`、`target_node` | `requester_node`→`relay.nodes` 跟著刪 | 留著 | 過期 1 小時後，每分鐘清；密文一過期就先清空 | `20261023060000_secret_remote.sql`、`20261117100000_secret_target.sql` | 讀程式確認 |
 | `relay.perm_requests` | `tenant_id`、`node`、`decided_by`、`partner_id`；`prompt_text`、`window_name` | `node`→`relay.nodes` 擋下；`tenant_id, node`→`relay.nodes` 擋下 | 留著 | 1 天後，下次有請求時順手清 | `20261105130000_perm_requests.sql`、`20261130740000_term_perm_notice_partner_id.sql` | 讀程式確認 |
 | `relay.term_requests` | `tenant_id`、`node`、`decided_by`；`preview`、`folder_label` | `node`→`relay.nodes` 擋下；`tenant_id, node`→`relay.nodes` 擋下 | 留著 | 不會，逾時的只清掉預覽文字，列留著 | `20261026400000_term_requests.sql` | 讀程式確認 |
 | `relay.term_views` | `from_node`、`to_node`、`partner_id`；`window_name` | `from_node`→`relay.nodes` 跟著刪；`to_node`→`relay.nodes` 跟著刪 | 留著 | 結束 1 天後，下次有請求時順手清 | `20261107110000_term_views.sql`、`20261130740000_term_perm_notice_partner_id.sql` | 讀程式確認 |
@@ -159,6 +168,7 @@
 | `relay.site_limits` | 沒有，全站設定 | 沒有 | 留著 | 不適用 | `20261221400000_limit_tables.sql` | 讀程式確認 |
 | `relay.notice_priority` | 沒有，全站設定 | 沒有 | 留著 | 不適用 | `20261216130000_notice_priority.sql` | 讀程式確認 |
 | `relay.report_kinds` | 沒有，全站設定 | 沒有 | 留著 | 不適用 | `20261125100000_report_bus.sql` | 讀程式確認 |
+| `relay.mail_tip_texts` | 沒有，全站共用的提示文字，只增不刪 | 沒有 | 留著 | 不適用 | `20261228150000_mail_tips.sql` | 讀程式確認 |
 | `relay.roster_bell_conf` | 沒有，全站設定 | 沒有 | 留著 | 不適用 | `20261219120000_roster_bell_merge.sql` | 讀程式確認 |
 | `relay.usage_field_allow` | 沒有，全站設定 | 沒有 | 留著 | 不適用 | `20261221200000_usage_field_allow.sql` | 讀程式確認 |
 | `public.asn_site_lanes` | 沒有，官網公開內容 | 沒有 | 留著 | 不適用 | `20261027100000_site_content.sql` | 讀程式確認 |
@@ -188,7 +198,7 @@
 
 這些刪不刪、怎麼顯示，由 #6474、#6478 決定，這裡只列有哪些。
 
-**一對一訊息都在自己的帳號裡**：`relay.messages` 的寄件與收件節點，都有外鍵要求跟訊息同一個帳號，所以跨帳號的往來全部是群組訊息，沒有「寄給別人的一對一訊息」。讀程式確認。
+**一對一訊息都在自己的帳號裡**：舊的在 `relay.messages`，寄件與收件節點都有外鍵要求跟訊息同一個帳號；新的寫進兩人對話（`relay.rooms` 的 `kind` 是 `pair`，訊息在 `relay.room_messages`，#3069），開對話時要求兩邊是同一個帳號（`20261227500600_pair_api.sql`）。所以跨帳號的往來全部是群組訊息，沒有「寄給別人的一對一訊息」。讀程式確認。
 
 | 別人看得到什麼 | 存在哪 | 現況 | 怎麼查的 |
 |---|---|---|---|
@@ -253,7 +263,7 @@
 | #6471 多久生效 | `relay.tenants` 的 `status` 欄位允許 `active`、`suspended`、`deleting` 三種值，目前沒有任何程式寫入 `deleting`；設備驗證身分時，帳號不是 `active` 就不放行（`public.asn_relay_auth`）。短期資料照第三節自己到期，但帳號、設備、群組成員、開夥伴紀錄（`relay.launches`）、夥伴操作紀錄（`relay.partner_ops`）、帳號動作紀錄（`relay.account_events`）沒有到期 |
 | #6474 訊息與發言 | 跨帳號的內容只有群組訊息，全部在第五節。自己帳號內的一對一訊息不影響別人。訊息 90 天、附件 30 天到期；確認請求與卡片請求的摘要 90 天後清掉，沒用過的邀請過期 90 天後清掉；成員列、置頂、用過的邀請、卡片使用紀錄沒有到期 |
 | #6478 唯一管理員 | 現在每個群組只有一位主持人（`relay.rooms` 的 `created_by_user`；舊群組是帳號擁有者）。成員角色雖然允許 `admin`，沒有程式會設成它。主持人退出時，群組還有別的真人就擋下，要先轉讓，但目前沒有轉讓的動作；沒有別的真人就封存群組，不刪資料（`public.asn_relay_group_leave`）。主持人可以把別的真人移出群組（`public.asn_relay_group_member_remove`），也只記退出時間。群組對帳號有外鍵、會擋下，所以群組還掛在這個帳號底下時，帳號那一列刪不掉 |
-| #6481 網頁入口 | 網頁版已有登入、登出單筆與登出全部。官網已有一頁會用 ASN 帳號登入，就是設備核准頁（`site_official/public/link/logic.mjs`）。不管入口放哪，要清的後台資料都一樣，本機資料都清不到 |
+| #6481 網頁入口 | 網頁版已有登入、登出單筆與登出全部。官網原本會用 ASN 帳號登入的設備核准頁已經拿掉（#4161），現在官網沒有要登入的頁。不管入口放哪，要清的後台資料都一樣，本機資料都清不到 |
 
 ## 九、清單怎麼保持正確
 
