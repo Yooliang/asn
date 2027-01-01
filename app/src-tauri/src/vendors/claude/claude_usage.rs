@@ -473,8 +473,6 @@ fn sum_recs<'a>(recs: impl Iterator<Item = &'a Rec>) -> FileTokens {
 }
 
 impl Scanner {
-    /// 一個對話檔的用量合計：沿用 `refresh_file` 的增量讀（沒變不讀、只增長只讀新增、變短重來；沒寫完的最後一行不吃）
-    /// 與 `summarize` 同一套去重（同訊息編號＋requestId 留 output 最大的那行）。檔案不在回錯
     #[cfg(test)]
     pub fn file_tokens(&mut self, path: &Path) -> std::io::Result<FileTokens> {
         let md = std::fs::metadata(path)?;
