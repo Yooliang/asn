@@ -153,8 +153,9 @@ test('#6033 網址沒帶對話參數：什麼都不做', async () => {
 test('#6033 接線：網頁一啟動就收參數，清單頁只在網頁版、用 openChat 開', () => {
   const boot = read('../../ui/lib/web/web-boot.mjs')
   assert.match(boot, /takeChatLink\(\{ search: page\.search\(\), storage: page\.session, replace: \(\) => page\.clean\(cleanedChatUrl\(\{ pathname: page\.pathname\(\), search: page\.search\(\), hash: page\.hash\(\) \}\), page\.state\(\)\) \}\)/)
-  const list = read('../../ui/pages/list/list.js')
-  assert.match(list, /if \(isWeb && !info\.shot\) openChatLinkWhenReady\(\{\n  storage: sessionStore\(\), open: openChat,/)
+  assert.match(read('../../ui/pages/list/list.js'), /pushLog\(NOTICE_ID\)\nsync\(\)\nopenFirstChats\(\)\n/)
+  const list = read('../../ui/pages/list/open-first-chats.mjs')
+  assert.match(list, /if \(isWeb && !info\.shot\) openChatLinkWhenReady\(\{\n    storage: sessionStore\(\), open: openChat,/)
   assert.match(list, /friendsReady: \(\) => core\.rosterLoaded === true, roomsReady: \(\) => hub\.st\.loaded === true && !hub\.st\.err,/)
   assert.match(list, /ids: \(\) => \(\{ friends: \[\.\.\.core\.friends\.values\(\)\], roomIds: roomFriends\.value\.map\(r => r\.id\) \}\),/)
   assert.match(list, /on: fn => \{ core\.on\('state', fn\); watch\(\(\) => \[hub\.st\.loaded, hub\.st\.err\], fn\) \}/)

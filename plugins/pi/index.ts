@@ -70,10 +70,10 @@ export default function (pi: ExtensionAPI) {
     ],
     parameters: Type.Object({
       to: Type.Optional(Type.String({ description: '成員代號或 節點/視窗名；與 room 二選一' })),
-      room: Type.Optional(Type.String({ description: '群組編號或一對一房間編號 dm-…；與 to 二選一' })),
+      room: Type.Optional(Type.String({ description: '群組編號，或一對一房間編號 dm-…（來信寫了「房間編號」就照抄過來）；與 to 二選一' })),
       body: Type.Optional(Type.String({ description: '內文；只傳檔案時可以不給' })),
       expects_reply: Type.Optional(Type.Boolean({ description: '寄給 to 或一對一房間時必填：true＝等回信、false＝只是告知' })),
-      reply_to: Type.Optional(Type.String({ description: '回信時帶被回的信件 id（uuid），選填' })),
+      reply_to: Type.Optional(Type.String({ description: '回信時帶被回的信件 id（uuid）；room 給一對一房間編號時也可以給房間序號，選填' })),
       files: Type.Optional(Type.Array(Type.String(), { maxItems: MAX_FILES, description: '要一起傳的檔案，寫完整路徑，選填。照片 png、jpg、webp；檔案 pdf、txt、md、json、csv、zip、docx、xlsx、pptx' })),
     }),
     async execute(_id, params, signal) {

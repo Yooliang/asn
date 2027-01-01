@@ -72,9 +72,9 @@ impl Talk {
             Said::Seq(n) => (ask["since"], ask["limit"]) = (json!(n - 1), json!(1)),
             Said::Id(_) => (ask["tail"], ask["limit"]) = (json!(true), json!(LOOK_BACK)),
         }
-        let got = rl.api("room_read", Some(ask)).await.map_err(|e| if gone(&e) { refused(e) } else { super::caller::backend_and(e, &i18n::text(LANG, "send.pair_not_checked", &[])) })?;
+        let got = rl.api("room_read", Some(ask)).await.map_err(|e| if gone(&e) { refused(e) } else { not_sent(super::caller::backend_and(e, &i18n::text(LANG, "send.pair_not_checked", &[]))) })?;
         let found = got["messages"].as_array().into_iter().flatten().filter_map(|m| Origin::of(&m["seq"], m)).find(|o| o.is(said));
-        found.ok_or_else(|| Fail::new(3, i18n::text(LANG, "send.pair_no_letter", &[])))
+        found.ok_or_else(|| Fail::new(NOT_SENT, i18n::text(LANG, "send.pair_no_letter", &[])))
     }
 
     pub(super) fn senders(&self) -> std::collections::BTreeSet<(&str, &str)> {
@@ -89,7 +89,17 @@ fn gone(e: &str) -> bool {
 
 pub(super) fn refused(e: String) -> Fail {
     if gone(&e) {
-        return Fail::new(3, i18n::text(LANG, "send.pair_not_member", &[]));
+        return Fail::new(NOT_SENT, i18n::text(LANG, "send.pair_not_member", &[]));
     }
-    super::caller::backend(e)
+    not_sent(super::caller::backend(e))
+}
+
+const NOT_SENT: i32 = 3;
+
+fn not_sent(why: Fail) -> Fail {
+    Fail::new(NOT_SENT, why.msg)
+}
+
+pub(super) fn turned_down(e: &str) -> bool {
+    matches!(http_status(e), Some(400..=407 | 409..=428 | 430..=499))
 }

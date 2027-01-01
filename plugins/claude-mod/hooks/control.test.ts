@@ -77,6 +77,15 @@ test('合法 model：執行 /model', async () => {
   expect(r.last()).toMatchObject({ control: { id: 'm1', ok: true } })
 })
 
+test('model 型號照統一規則：含 @、+ 與帶提供者的收，旗標形與路徑段壞的不收', () => {
+  for (const arg of ['a@b', 'a+b', 'anthropic/claude-sonnet-5-5', 'a'.repeat(100)]) {
+    expect(parseControl(req({ op: 'model', arg }), NOW)).toMatchObject({ kind: 'run', op: 'model', args: arg })
+  }
+  for (const arg of ['-x', '.x', 'a/../x', 'a//b', 'a/', 'a'.repeat(101)]) {
+    expect(parseControl(req({ op: 'model', arg }), NOW)).toMatchObject({ kind: 'reject' })
+  }
+})
+
 test('切換模型被取消（Claude 回維持原模型）：ok:false，不寫已切換，原文寫進 log', async () => {
   const r = rig({ control: req({ id: 'm2', op: 'model', arg: 'haiku' }), runText: 'Kept model as `Sonnet 5.5`', models: ['claude-sonnet-5-5', 'claude-sonnet-5-5'] })
   await r.ctl.poll(r.io)
