@@ -66,7 +66,7 @@ fn _9240_額度送給帳號頁_沒有數字也報是哪個帳號() {
     let dir = inbox_dir(d.path());
     assert!(account_rows_at(d.path()).is_empty());
     change(&dir, |r| {
-        r.account = Some(report::Account { vendor: "muse".into(), email: "muse@n1.asn.local".into() });
+        r.account = Some(report::Account { vendor: "muse".into(), email: "muse@n1.asn.local".into(), plan: String::new() });
         r.left(vec![report::Left { span: "weekly".into(), left_pct: 40, read_at: NOW, resets_at: Some(NOW + HOUR) }], NOW);
     })
     .unwrap();
