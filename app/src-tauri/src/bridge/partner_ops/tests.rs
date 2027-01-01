@@ -3439,7 +3439,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
 
 mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod acp_handover_1917; mod remote_effort_6995; mod pi_effort_6999; mod pi_info_1918; mod pi_stop_1918; mod own_windows_9043; mod now_id_8941; mod pi_handover;
 
-
+mod acp_effort_6998;
 #[test]
 fn 讀狀態檔_半份和空檔算正在寫_沒檔和內容不對算沒有外掛() {
     let r = rig(Opt::default());

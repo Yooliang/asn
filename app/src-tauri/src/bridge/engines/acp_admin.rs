@@ -25,6 +25,9 @@ pub trait AcpAdmin: Send + Sync {
     fn halt_turn(&self, _key: &WorkerKey) -> Result<Value, String> {
         Err(crate::i18n::text("zh-Hant", "partner.interrupt_cannot", &[]))
     }
+    fn set_effort(&self, _key: &WorkerKey, _level: &str) -> Result<Value, String> {
+        Err(super::acp_effort::no_effort())
+    }
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
     }
@@ -394,24 +397,9 @@ impl AcpAdmin for AcpAdminImpl {
 
     fn info(&self, key: &WorkerKey) -> Option<Value> {
         let found = self.find(key)?;
-        let s = found.snapshot();
-        let model = Some(s.model.trim()).filter(|m| !m.is_empty());
-        let [r, w, e, n] = s.permissions;
-        Some(json!({
-            "pid": s.pid,
-            "model": model,
-            "engine": s.engine_label,
-            "cwd": s.cwd,
-            "status": s.status,
-            "kind": "acp",
-            "protocol": s.protocol,
-            "permissions": { r.0: r.1, w.0: w.1, e.0: e.1, n.0: n.1 },
-            "process_running": s.process_running,
-            "has_session": s.has_session,
-            "load_session": s.load_session,
-            "compactions": s.compactions,
-            "not_running_why": found.down_reply(),
-        }))
+        let mut told = found.snapshot().told();
+        told["not_running_why"] = json!(found.down_reply());
+        Some(told)
     }
 
     fn restart(&self, key: &WorkerKey) -> Result<Value, String> {
@@ -441,6 +429,12 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "acp", "pid": pid, "model": model, "restarted": restarted, "saved": saved }))
     }
 
+    fn set_effort(&self, key: &WorkerKey, level: &str) -> Result<Value, String> {
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
+        let (pid, saved) = w.admin_set_effort(level)?;
+        Ok(json!({ "kind": "acp", "pid": pid, "effort": level, "restarted": false, "effort_saved": saved }))
+    }
+
     fn remove(&self, key: &WorkerKey) -> Result<Value, String> {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let (in_partners, in_adopted) = self.memberships(key, "移除")?;
@@ -466,10 +460,12 @@ impl AcpAdmin for AcpAdminImpl {
             })
             .map_err(|e| half(REMOVE_HALF_ADOPTED, "接手夥伴的記錄沒清掉，重啟 ASN 後它會回來", e))?;
         }
+        let efforts = self.models_file.with_file_name(super::acp_effort::EFFORTS_FILE);
         if let Some(dir) = self.models_file.parent() {
             super::acp_missed::clear(dir, key.as_str()).map_err(|e| half(REMOVE_HALF_MODEL, "missed model note left behind", e))?;
         }
         super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
+        super::acp_models::remove(&efforts, key).map_err(|e| half(REMOVE_HALF_MODEL, "acp-effort-choices.json not cleaned", e))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
 
@@ -621,6 +617,9 @@ pub mod by_shown {
         }
         pub fn set_model(&self, shown: &str, model: &str) -> Result<Value, String> {
             self.0.set_model(&self.key(shown), model)
+        }
+        pub fn set_effort(&self, shown: &str, level: &str) -> Result<Value, String> {
+            self.0.set_effort(&self.key(shown), level)
         }
         pub fn remove(&self, shown: &str) -> Result<Value, String> {
             self.0.remove(&self.key(shown))

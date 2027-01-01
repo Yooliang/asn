@@ -6,6 +6,7 @@ use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_aside::Aside;
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
+use super::acp_effort::{Effort, ModelLevels, Thinking};
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
 use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Guard, Job, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
 use super::rpc::RpcError;
@@ -75,6 +76,21 @@ fn tell_lost(client: &AcpClient, guard: &Arc<dyn Guard>) {
     }
 }
 
+impl Thinking for AcpDriver {
+    fn effort(&self) -> Option<Effort> {
+        let sid = self.session_id();
+        self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).and_then(|c| c.effort(&sid))
+    }
+    fn model_efforts(&self) -> Vec<ModelLevels> {
+        self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map(|c| c.model_efforts()).unwrap_or_default()
+    }
+    fn set_effort(&self, level: String) -> BoxFut<'_, Result<(), String>> {
+        Box::pin(async move {
+            let client = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()).ok_or_else(|| crate::i18n::text("zh-Hant", "acp.effort_not_running", &[]))?;
+            super::acp_effort::switch(&client, &self.session_id(), &level, &self.a.log).await
+        })
+    }
+}
 impl Driver for AcpDriver {
     fn session_id(&self) -> String {
         self.sh.sid.lock().unwrap().clone()
@@ -100,6 +116,9 @@ impl Driver for AcpDriver {
     }
     fn current_model(&self) -> Option<String> {
         self.sh.models.lock().unwrap().1.clone()
+    }
+    fn thinking(&self) -> Option<&dyn Thinking> {
+        Some(self)
     }
     fn context_read(&self) -> ContextRead {
         let sid = self.session_id();

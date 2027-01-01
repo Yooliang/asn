@@ -8,6 +8,7 @@ pub mod acp_client;
 pub mod acp_config;
 pub mod acp_doing;
 pub mod agy_quiet;
+pub mod acp_effort;
 pub mod acp_missed;
 pub mod acp_models;
 pub mod acp_policy;
