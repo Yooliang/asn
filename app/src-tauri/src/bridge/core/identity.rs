@@ -16,9 +16,10 @@ mod inbox_self;
 mod rekey_files;
 mod rekey_notices;
 mod stall;
+pub(super) mod unmoved;
 mod vet;
 mod withheld;
-pub use inbox_self::{InboxSelf, INBOX_WORKER_ID};
+pub use inbox_self::{InboxSelf, Renamed, INBOX_WORKER_ID};
 pub(super) use vet::sent_codes;
 #[cfg(test)]
 mod probe;
@@ -231,10 +232,15 @@ impl Core {
         }
     }
 
-    /// 目錄裡這個位址對得到的每一位（在線的優先，都離線才回離線的）。同名另開過的位址離線時不只一位：
-    /// 問終端監看的名單時，任一位在名單裡就算
     pub(super) fn partners_seen(&self, address: &str) -> Vec<PartnerId> {
-        match self.resolved(None, address) {
+        let found = match self.resolved(None, address) {
+            Resolve::One(id) if self.down.iter().any(|w| w.partner_id.as_ref() == Some(&id)) => match self.identity.directory.resolve_typed(address) {
+                Resolve::NotFound => Resolve::One(id),
+                everyone => everyone,
+            },
+            found => found,
+        };
+        match found {
             Resolve::One(id) => vec![id],
             Resolve::Ambiguous(ids) => ids,
             Resolve::NotFound => Vec::new(),
@@ -315,8 +321,12 @@ impl Core {
         self.identity.directory.clone()
     }
 
+    pub(super) fn shown_windows(&self) -> impl Iterator<Item = &Window> {
+        self.roster.iter().chain(&self.down)
+    }
+
     pub(super) fn reportable_windows(&self) -> Vec<Window> {
-        let mut windows: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| self.identity.is_unreported(id))).cloned().collect();
+        let mut windows: Vec<Window> = self.shown_windows().filter(|w| !w.partner_id.as_ref().is_some_and(|id| self.identity.is_unreported(id))).cloned().collect();
         self.known.display_windows(&mut windows, crate::bridge::name_gate::display_effective());
         windows
     }
@@ -332,10 +342,9 @@ impl Core {
         self.save_directory(now);
     }
 
-    /// 編號換了（後台併號、不收換新號、向後台要到正式編號）：名單、ASN 自己的代號與記在代號上的每一張表都跟著換
     pub(super) fn move_to_new_ids(&mut self, changed: &[(PartnerId, PartnerId)]) {
         for (from, to) in changed {
-            for w in self.roster.iter_mut().filter(|w| w.partner_id.as_ref() == Some(from)) {
+            for w in self.roster.iter_mut().chain(&mut self.down).filter(|w| w.partner_id.as_ref() == Some(from)) {
                 w.partner_id = Some(to.clone());
             }
             if self.identity.asn.as_ref() == Some(from) {

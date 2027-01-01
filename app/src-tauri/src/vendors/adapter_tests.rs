@@ -6,6 +6,7 @@ fn table_of(id: &str) -> &'static str {
         "codex" => include_str!("../../../../shared/vendors/codex.json"),
         "gemini" => include_str!("../../../../shared/vendors/gemini.json"),
         "grok" => include_str!("../../../../shared/vendors/grok.json"),
+        "minimax" => include_str!("../../../../shared/vendors/minimax.json"),
         other => panic!("{other} 搬過來了，這裡也要加它的狀態表"),
     }
 }
@@ -32,7 +33,7 @@ fn _1917_名字要一字不差才認得() {
 
 #[test]
 fn _1917_各家自己那一側只描述_不開程式_不讀寫檔_不連線() {
-    for src in [include_str!("gemini/agy.rs"), include_str!("grok/adapter.rs"), include_str!("grok/screen.rs"), include_str!("codex/adapter.rs")] {
+    for src in [include_str!("gemini/agy.rs"), include_str!("grok/adapter.rs"), include_str!("grok/menu.rs"), include_str!("grok/screen.rs"), include_str!("codex/adapter.rs"), include_str!("minimax/adapter.rs"), include_str!("minimax/menu.rs"), include_str!("minimax/screen.rs")] {
         for banned in ["std::fs", "std::process", "std::net", "tokio::", "crate::relay", "crate::launch", "crate::bridge", "WezTerm"] {
             assert!(!src.contains(banned), "{banned}");
         }
@@ -40,9 +41,9 @@ fn _1917_各家自己那一側只描述_不開程式_不讀寫檔_不連線() {
 }
 
 #[test]
-fn _1918_遠端開_asn_終端的兩個代號和顯示名照舊_別的一律不收() {
+fn _1918_遠端開_asn_終端的三個代號和顯示名照舊_別的一律不收() {
     let rows: Vec<_> = ADAPTERS.into_iter().filter(|a| a.in_asn_terminal()).map(|a| (asn_terminal_id(a), a.label(), a.program(), a.launch_key())).collect();
-    assert_eq!(rows, [("gemini-term".into(), "Gemini", "agy", "gemini"), ("grok-term".into(), "Grok", "grok", "grok")]);
+    assert_eq!(rows, [("gemini-term".into(), "Gemini", "agy", "gemini"), ("grok-term".into(), "Grok", "grok", "grok"), ("mcode-term".into(), "MiniMax", "mcode", "mcode")]);
     for (id, _, program, _) in &rows {
         assert_eq!(by_asn_terminal_id(id).map(|a| a.program()), Some(*program));
     }
@@ -70,6 +71,18 @@ fn _1918_看畫面判斷有沒有空_各家自己說_沒有規則的回沒有() 
 }
 
 #[test]
+fn _1918_選單長得不一樣的那一家自己認_給的是要按的鍵_別家走共用的判讀() {
+    let screen = "┃ 要刪掉嗎？\n┃ 1 (○) 要\n┃ 2 (●) 不要\nTab:next option";
+    let menu = by_program("grok").unwrap().menu(screen).unwrap();
+    assert_eq!((menu.text.as_str(), menu.options, menu.cursor), ("要刪掉嗎？", vec![('1', "要".to_string()), ('2', "不要".to_string())], 2));
+    let many = by_program("grok").unwrap().menu(&screen.replace("(○)", "[ ]").replace("(●)", "[x]")).unwrap();
+    assert!(many.options.is_empty() && many.text.contains("要刪掉嗎？"), "可以複選的不替人按");
+    for other in ["agy", "codex"] {
+        assert!(by_program(other).unwrap().menu(screen).is_none(), "{other}");
+    }
+}
+
+#[test]
 fn 輸入框那一行的原樣() {
     assert!(matches!(crate::vendor_grok::screen::input_box("  │ ❯         │"), Resting::Ready));
     assert!(matches!(crate::vendor_grok::screen::input_box("  │ ❯ …       │"), Resting::Ready));
@@ -90,7 +103,8 @@ fn _1918_codex_搬過來之後_照舊不開在_asn_終端_別台也不能開它�
 fn _1918_列型號的指令_各家自己說() {
     let asks: Vec<_> = ADAPTERS.iter().map(|a| (a.id(), a.model_list())).collect();
     let ask = |args, with_stderr| ModelList { args, with_stderr };
-    assert_eq!(asks, [("codex", ask(&["debug", "models"], false)), ("gemini", ask(&["models"], false)), ("grok", ask(&["models"], true))]);
+    assert_eq!(asks, [("codex", ask(&["debug", "models"], false)), ("gemini", ask(&["models"], false)), ("grok", ask(&["models"], true)), ("minimax", ask(&[], false))]);
+    assert!(by_program("mcode").unwrap().model_rows("M3").unwrap_err().contains("mcode"), "還沒搬的那家說得出原因");
 }
 
 #[test]

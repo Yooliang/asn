@@ -30,7 +30,7 @@ const row = (id, label, installed = true) => ({
   id, label, installed, version: installed ? `${label}-1.0` : '', installHint: installed ? '' : `先安裝 ${label}`,
   view: { latest: { kind: 'ok', text: '已是最新版' }, login: { kind: 'in', text: `${label} 已登入` } },
 })
-const TOOLS = [row('claude', 'Claude'), row('codex', 'Codex'), row('gemini', 'Gemini', false), row('grok', 'Grok'), row('pi', 'pi')]
+const TOOLS = [row('claude', 'Claude'), row('codex', 'Codex'), row('gemini', 'Gemini', false), row('grok', 'Grok'), row('minimax', 'MiniMax'), row('pi', 'pi')]
 const CLAUDE_INSTALL = { ...TOOLS[0], install: { toolId: 'claude', showButton: true, liveKind: 'update', label: '進行更新' } }
 const stOf = (over = {}) => ({
   devices: [], myAccounts: null, bridge: null, accounts: { list: [], current: null, busy: false, msg: '' }, piSetup: null,
@@ -41,11 +41,13 @@ const desk = (catKey, over) => mountComponent(SettingsPanel, { st: stOf(over), c
 const toolNames = m => m.findAll('.launch-set .asn-row-label').map(e => e.textContent.trim())
 
 test('#5998 工具清單裡每一家都有自己的進階設定頁，一家一列，不會有工具找不到頁', () => {
-  for (const m of MODEL_CATALOG) {
+  const always = MODEL_CATALOG.filter(m => !m.listedOnly)
+  for (const m of always) {
     assert.ok(advancedVendor(m.id), `${m.label} 沒有進階設定頁`)
     assert.deepEqual(advancedTools(TOOLS, m.id).map(t => t.id), [m.id], m.id)
   }
-  assert.deepEqual(ADVANCED_VENDORS.map(v => v.key).sort(), MODEL_CATALOG.map(m => m.id).sort())
+  assert.deepEqual(ADVANCED_VENDORS.map(v => v.key).sort(), always.map(m => m.id).sort())
+  assert.deepEqual(MODEL_CATALOG.filter(m => m.listedOnly).map(m => m.id), ['muse'])
   assert.deepEqual(advancedTools(null, 'claude'), [])
   assert.deepEqual(advancedTools(TOOLS, 'nope'), [])
 })

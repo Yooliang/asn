@@ -81,6 +81,10 @@ pub(crate) fn nodes_in(relay_home: &Path) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
+pub fn has_key(relay_home: &Path, node: &str) -> bool {
+    relay_home.join(format!("{node}.key")).exists()
+}
+
 pub fn machine_node(relay_home: &Path, env_id: Option<String>, alive: impl Fn(u32) -> bool) -> Result<String, String> {
     if let Some(v) = env_id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
         return Ok(v);
@@ -105,7 +109,7 @@ pub fn machine_node(relay_home: &Path, env_id: Option<String>, alive: impl Fn(u3
     if live.len() == 1 {
         return Ok(live[0].clone());
     }
-    let keyed: Vec<&String> = ids.iter().filter(|id| relay_home.join(format!("{id}.key")).exists()).collect();
+    let keyed: Vec<&String> = ids.iter().filter(|id| has_key(relay_home, id)).collect();
     if keyed.len() == 1 {
         return Ok(keyed[0].clone());
     }

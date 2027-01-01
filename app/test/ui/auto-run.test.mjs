@@ -17,8 +17,8 @@ const piOnly = id => ({ ...PI_ONLY_VENDORS.find(v => v.id === id), viaPiOnly: tr
 const PI_MODELS = [{ provider: 'anthropic', model: 'claude-sonnet-5' }, { provider: 'deepseek', model: 'deepseek-v4' }, { provider: 'minimax', model: 'MiniMax-M3' }]
 const prof = ids => ids.map(id => ({ id }))
 
-test('autoRunFor 對照表：Claude、Codex 用終端；Gemini、Grok 用背景通道；只能經 pi 的廠牌（DeepSeek、MiniMax）用 pi', () => {
-  assert.deepEqual(AUTO_RUN, { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp' })
+test('autoRunFor 對照表：Claude、Codex 用終端；Gemini、Grok、MiniMax 自己的程式用背景通道；經 pi 的 DeepSeek、MiniMax 用 pi', () => {
+  assert.deepEqual(AUTO_RUN, { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp', minimax: 'acp' })
   const table = [['claude', 'term', 'claude'], ['codex', 'term', 'codex'], ['gemini', 'acp', 'gemini'], ['grok', 'acp', 'grok']]
   for (const local of [true, false]) {
     for (const piInstalled of [true, false]) {
@@ -142,7 +142,7 @@ test('本機：pi 的狀態判斷（piVendorState）：沒查到不標；這版 
 })
 
 test('本機廠牌列：沒偵測到 CLI＝尚未安裝（反灰），偵測到就可選', () => {
-  const rows = MODEL_CATALOG.filter(m => !m.channelOnly).map(m => modelUiRow(m, m.id === 'claude' ? { binary_found: true } : undefined))
+  const rows = MODEL_CATALOG.filter(m => !m.channelOnly && !m.listedOnly).map(m => modelUiRow(m, m.id === 'claude' ? { binary_found: true } : undefined))
   const cards = vendorCards(rows)
   assert.deepEqual(cards.map(c => [c.id, c.badge.text, c.disabled]), [['claude', '終端畫面', false], ['codex', '尚未安裝', true], ['gemini', '尚未安裝', true], ['grok', '尚未安裝', true]])
 })

@@ -60,9 +60,13 @@ fn held(path: &Path) -> bool {
 #[cfg(not(windows))]
 fn held(path: &Path) -> bool {
     match std::fs::OpenOptions::new().read(true).write(true).open(path) {
-        Ok(f) => f.try_lock().is_err(),
+        Ok(f) => taken(&f),
         Err(e) => e.kind() != std::io::ErrorKind::NotFound,
     }
+}
+#[cfg(not(windows))]
+fn taken(f: &std::fs::File) -> bool {
+    f.try_lock().is_err() || f.unlock().is_err()
 }
 
 pub fn held_since_ms(home: &Path, id: &str, exists_only: bool) -> Option<u64> {
@@ -101,6 +105,24 @@ pub fn read_policy(rollout: &Path, chunk: usize, max_bytes: u64) -> Option<Polic
             _ => String::new(),
         };
         Some(Policy { approval, sandbox: p.pointer("/sandbox_policy/type").and_then(|v| v.as_str()).unwrap_or("").to_string() })
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TurnSettings {
+    pub model: String,
+    pub effort: Option<String>,
+}
+
+pub fn read_turn_settings(rollout: &Path, chunk: usize, max_bytes: u64) -> Option<TurnSettings> {
+    scan_tail(rollout, chunk, max_bytes, "\"model\":", |j| {
+        let (at, effort) = match (j.get("type")?.as_str()?, j.pointer("/payload/type").and_then(|v| v.as_str())) {
+            ("turn_context", _) => (j.get("payload")?, "effort"),
+            ("event_msg", Some("thread_settings_applied")) => (j.pointer("/payload/thread_settings")?, "reasoning_effort"),
+            _ => return None,
+        };
+        let word = |k: &str| at.get(k).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        Some(TurnSettings { model: word("model")?, effort: word(effort) })
     })
 }
 
@@ -363,9 +385,24 @@ mod tests {
         owner.lock().unwrap();
         assert_eq!(locked_thread_ids(d.path(), false).len(), 1, "有人鎖著");
         assert!(held_since_ms(d.path(), A, false).is_some_and(|t| t > 0));
-        drop(owner);
+        owner.unlock().unwrap();
         assert!(locked_thread_ids(d.path(), false).is_empty(), "查的時候沒有把鎖留在自己手上，放掉就不算開著");
         assert_eq!(held_since_ms(d.path(), B, false), None, "沒有這個檔");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn 查完就放開鎖_檔案還被剛開的程式帶著也不會誤判成開著() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join(format!("{A}.lock"));
+        std::fs::write(&p, "").unwrap();
+        let asked = std::fs::OpenOptions::new().read(true).write(true).open(&p).unwrap();
+        let carried = asked.try_clone().unwrap();
+        assert!(!taken(&asked));
+        drop(asked);
+        assert!(!held(&p), "剛才查的那一次沒有把鎖留下來");
+        carried.lock().unwrap();
+        assert!(held(&p), "真的有人鎖著照樣認得");
     }
 
     #[cfg(windows)]

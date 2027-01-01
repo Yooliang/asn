@@ -43,19 +43,10 @@ export function remoteView(view) {
   return { ...view, note: retry ? [view.note, REMOTE_REFRESH_HINT].filter(Boolean).join('。') : view.note, retryLabel: retry ? REMOTE_RETRY_LABEL : '' }
 }
 
-const VENDOR_LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'pi', grok: 'Grok' })
+const VENDOR_LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'pi', grok: 'Grok', muse: 'Muse Code' })
 
-/**
- * 切換模型／遠端開窗的窄規則（#2387 修好前的暫時過濾）：只收英數與 . _ -，開頭英數，最多 60 字。
- * 與 Rust 的 acp_models::valid_model（launch_model_plan 用）同一條，是各處規則裡最窄的。
- * #2387 做完後，連同 modelState 的 narrow 選項一起刪掉。
- */
 export const NARROW_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
 
-/**
- * CODE_TEXT 的某一句（換上廠牌名稱）；不認得的代碼回 UNKNOWN_FAILURE_TEXT。
- * where：'local'（本機）或 'remote'（別台，預設）；其他值當 remote。
- */
 export function codeText(code, vendorLabel = '', where = 'remote') {
   const e = typeof code === 'string' && Object.prototype.hasOwnProperty.call(CODE_TEXT, code) ? CODE_TEXT[code] : null
   const t = e ? (where === 'local' ? e.local : e.remote) : ''
@@ -83,7 +74,8 @@ function staleNote(ageS) {
   return `清單是 ${Math.floor(ageS / 3600)} 小時前讀到的，剛才重新讀取失敗`
 }
 
-/** 回報裡的 models → 乾淨的 [{ id, label }]：代號不合格、重複的丟掉；narrow 時再丟掉窄規則不收的。丟掉的筆數回在 dropped / narrowed */
+const EFFORT_RE = /^[a-z]{1,16}$/
+
 function cleanModels(list, narrow) {
   const out = [], seen = new Set()
   let dropped = 0, narrowed = 0
@@ -141,7 +133,8 @@ export function modelState(source, vendorId, ctx = {}) {
   }
 
   if (status === 'ok') {
-    const { models, dropped, narrowed } = cleanModels(entry.models, ctx.narrow === true)
+    const { models: clean, dropped, narrowed } = cleanModels(entry.models, ctx.narrow === true)
+    const models = clean.map(m => (Array.isArray(entry.efforts?.[m.id]) ? { ...m, efforts: entry.efforts[m.id].filter(e => EFFORT_RE.test(e)) } : m))
     if (dropped) console.info('[型號清單]', vendorId, `有 ${dropped} 筆格式不正確，已略過`)
     if (narrowed) console.info(`[型號清單] ${vendorId} 有 ${narrowed} 筆因切換模型的格式限制先不列出`)
     if (!models.length) return unavailable(failNote('ok', label, where))

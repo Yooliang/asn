@@ -1,6 +1,6 @@
 [package]
 name = "asn"
-version = "0.5.4"
+version = "0.5.6"
 description = "ASN 即時通：懷舊風格的桌面介面"
 edition = "2021"
 publish = false
@@ -121,6 +121,10 @@ features = ["Media_Control", "Foundation", "Win32_System_Com", "Security_Credent
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
+
+[profile.test]
+debug = "line-tables-only"
+codegen-units = 256
 
 [profile.release]
 opt-level = "s"

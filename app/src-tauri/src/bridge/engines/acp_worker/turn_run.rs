@@ -10,10 +10,9 @@ impl Worker {
         format!("\n\n（備註：{} 想做的這些動作依這個工作者的政策被拒絕了：\n{}）", self.i.cfg.name, denied.iter().take(5).map(|d| format!("- {}", d.summary)).collect::<Vec<_>>().join("\n"))
     }
 
-    /// 這次可不可以做「登入失效自動重開」：距上次超過一小時才行，行就記下時間
     pub(super) fn take_auth_retry(&self) -> bool {
         let mut s = self.st.lock().unwrap();
-        let now = now_ms();
+        let now = steady_ms();
         if now.saturating_sub(s.auth_retry_at) < AUTH_RETRY_COOLDOWN_MS && s.auth_retry_at != 0 {
             return false;
         }
@@ -261,6 +260,10 @@ impl Worker {
             s.running = true;
             s.turn_grant.clear();
             s.not_asked.clear();
+            let unsent = s.asides.take_questions().len();
+            if unsent > 0 {
+                self.log(format!("{unsent} questions asked back were never sent"));
+            }
             s.running_job = Some(j.clone());
             j
         };
@@ -285,22 +288,25 @@ impl Worker {
                 let said = res.text.trim();
                 let text = if job.room { said.trim_end_matches(crate::bridge::engines::acp::STOPPED_AT_REFUSAL).trim_end() } else { said }.to_string();
                 let not_asked = self.not_asked_note(&job);
+                let asked = self.asked_text(&job);
+                let text = if asked.is_empty() { text } else { asking::without_own_block(&text) };
                 if job.no_reply {
                     self.log(format!("不需回覆的信 {} 處理完（{} 字，不寄回）", job.id, text.chars().count()));
                     ev(EngineEvent::Replied(job.id.clone()));
                 } else if !not_asked.is_empty() {
-                    let text = [text, not_asked].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n");
+                    let text = [text, not_asked, asked].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n");
                     ev(EngineEvent::Reply { from: name.clone(), text, mail_id: Some(job.id.clone()) });
                     ev(EngineEvent::Replied(job.id.clone()));
-                } else if text.is_empty() && job.room {
+                } else if asked.is_empty() && text.is_empty() && job.room {
                     let denied = if res.denied.is_empty() { String::new() } else { format!("；被政策擋下的動作：{}", res.denied.iter().take(3).map(|d| d.summary.clone()).collect::<Vec<_>>().join("；")) };
                     self.log(format!("群組訊息 {} 看過、不回（沒有回覆文字{denied}）", job.id));
                     ev(EngineEvent::Replied(job.id.clone()));
-                } else if text.is_empty() {
+                } else if asked.is_empty() && text.is_empty() {
                     let why = if res.denied.is_empty() { String::new() } else { format!("（它想做的事被政策拒絕了：{}）", res.denied.iter().take(3).map(|d| d.summary.clone()).collect::<Vec<_>>().join("；")) };
                     ev(EngineEvent::Fail(job.id.clone(), format!("{name} {RECEIVED}沒有產出回覆文字{why}")));
                 } else {
-                    ev(EngineEvent::Reply { from: name.clone(), text: format!("{text}{}", self.note_denied(&res.denied)), mail_id: Some(job.id.clone()) });
+                    let text = [format!("{text}{}", self.note_denied(&res.denied)).trim_start().to_string(), asked].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n");
+                    ev(EngineEvent::Reply { from: name.clone(), text, mail_id: Some(job.id.clone()) });
                     ev(EngineEvent::Replied(job.id.clone()));
                 }
             }

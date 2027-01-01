@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import type { RpcFn } from "./account_me.ts";
-import { findSentByClientId, parseClientId, sendWithClientId } from "./send_client_id.ts";
+import { findSentByClientId, parseClientId, placeOf, sendWithClientId } from "./send_client_id.ts";
 
 const CID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
@@ -45,13 +45,19 @@ Deno.test("sendWithClientId：後台還沒套用（找不到函式）退回一�
   assertEquals(calls, ["asn_relay_send_idem"]);
 });
 
-Deno.test("findSentByClientId：查到回 id；沒有、函式不存在、查詢失敗都回 null", async () => {
+Deno.test("findSentByClientId：查到回 id 和房間位置；沒有、函式不存在、查詢失敗都回 null", async () => {
   const hit: RpcFn = (_f, a) => Promise.resolve({ data: { id: "m9" }, error: a.p_client_id === CID ? null : "x" });
-  assertEquals(await findSentByClientId(hit, "N1", CID), "m9");
+  assertEquals(await findSentByClientId(hit, "N1", CID), { id: "m9", place: {} });
+  assertEquals(await findSentByClientId(() => Promise.resolve({ data: { id: "m9", room: "dm-1", seq: 3 }, error: null }), "N1", CID), { id: "m9", place: { room: "dm-1", seq: 3 } });
   assertEquals(await findSentByClientId(() => Promise.resolve({ data: null, error: null }), "N1", CID), null);
   assertEquals(await findSentByClientId(() => Promise.resolve({ data: null, error: { code: "PGRST202" } }), "N1", CID), null);
   const origErr = console.error; console.error = () => {};
   try { assertEquals(await findSentByClientId(() => Promise.resolve({ data: null, error: { code: "XX000" } }), "N1", CID), null); } finally { console.error = origErr; }
+});
+
+Deno.test("placeOf（#9409）：房間和序號兩個都對才帶，缺一個就都不帶", () => {
+  assertEquals(placeOf({ id: "m1", room: "dm-1", seq: 7 }), { room: "dm-1", seq: 7 });
+  for (const bad of [null, undefined, {}, { room: "dm-1" }, { seq: 7 }, { room: "dm-1", seq: "7" }, { room: null, seq: null }]) assertEquals(placeOf(bad), {});
 });
 
 Deno.test("relay/index.ts send：格式檢查與重複判斷在附件驗證之前；重複時不敲門鈴、只補綁＋核對附件（#1205），不重新驗證附件", async () => {

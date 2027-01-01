@@ -80,7 +80,7 @@ impl Worker {
         let perms = self.cfg_now().permissions.clone();
         let (d, status) = {
             let s = self.st.lock().unwrap();
-            (s.driver.clone(), s.health.name())
+            (s.driver.clone(), if s.health == super::Health::Unavailable { "stopped" } else { s.health.name() })
         };
         let rule = |c: &'static str| (c, perms.rule(c).name());
         WorkerSnapshot {
@@ -266,6 +266,20 @@ impl Worker {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
         Ok(())
+    }
+
+    pub(super) fn settle_start(&self, failed: Option<(u64, super::WorkerError)>) {
+        let mut s = self.st.lock().unwrap();
+        if s.driver.as_ref().is_some_and(|d| d.alive()) {
+            if s.health == super::Health::Unavailable {
+                s.health = super::Health::Ok;
+                s.health_reason.clear();
+                drop(s);
+                self.log_health(super::Health::Unavailable, super::Health::Ok, "");
+            }
+        } else if let Some((_, e)) = failed.filter(|(seq, _)| *seq == s.start_seq) {
+            s.start_error = e.message;
+        }
     }
 
     pub(super) fn down_text(&self, reason: &str) -> String {

@@ -4,6 +4,7 @@ use crate::partner::id::{DisplayName, PartnerId, RawName};
 use crate::partner::record::{Partner, ProcRef};
 use super::engines::acp_admin::AcpAdmin;
 use super::engines::acp_config::WorkerKey;
+use super::engines::pi_session::PI_PROC_STEMS;
 use super::roster;
 use crate::bridge::name_gate::{is_compliant, same_name};
 use crate::launch::config::{canonical_launch_cwd, check_launch, LaunchConfig, LaunchReq};
@@ -33,7 +34,6 @@ const NO_PARTNER_ID: &str = "找不到這個操作要對哪一位夥伴做，沒
 const NO_PARTNER_WINDOW: &str = "找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。";
 const MANY_PARTNER_WINDOWS: &str = "這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理";
 const HANDOVER_SAME_NAME: &str = "有不只一個同名的視窗，沒辦法確定交接請求會送到這一個，請先改名再換班";
-const PI_PROC_STEMS: [&str; 3] = ["node", "pi", "bun"];
 const PI_WINDOW_GONE: &str = "找不到這個 pi 視窗（可能已經關了）";
 const NO_WORKER: &str = "找不到這個工作者";
 const CHAIN_MAX: usize = 12;
@@ -172,15 +172,21 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn pi_sleep(&self, ms: u64) {
         std::thread::sleep(std::time::Duration::from_millis(ms));
     }
-    /// pi 的設定資料夾（對話檔在它底下的 sessions）：`PI_CODING_AGENT_DIR` 優先，否則 `~/.pi/agent`（測試換成暫存資料夾）
     fn pi_agent_dir(&self) -> PathBuf {
-        crate::launch::pi_setup::agent_dir(std::env::var("PI_CODING_AGENT_DIR").ok().as_deref(), &crate::identity::home_dir())
+        super::engines::pi_session::agent_dir()
     }
-    /// 接手（0.2 A5）：用本機 pi 的啟動設定，在 cwd 用 --session 開一個由 ASN 管理的 pi。回外層視窗 PID（測試換成假的）
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
-        crate::launch::local::start_pi_session(config, name, cwd, session_file)
+        crate::launch::local::start_pi_session(config, name, cwd, session_file, false)
     }
-    /// 終端對照表裡記著這個對話編號的夥伴視窗列（同編號兩列以上＝空）。喚醒被擋時用它分辨「是不是 ASN 開的、卡住的接回」。預設沒有
+    fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
+        crate::launch::local::start_pi_fresh(config, name, cwd, session_id, first_words)
+    }
+    fn pi_can_join(&self) -> Result<(), String> {
+        match crate::launch::pi::resolve_ext_state() {
+            crate::launch::pi::ExtState::Missing => Err(crate::launch::pi::NO_EXTENSION_MSG.into()),
+            _ => Ok(()),
+        }
+    }
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
@@ -212,6 +218,7 @@ pub(crate) trait OpsEnv: Send + Sync {
 pub(crate) struct SystemOpsEnv {
     pub data_dir: PathBuf,
     pub relay: Arc<Relay>,
+    pub local_mail: Arc<super::local_mail::LocalMail>,
 }
 
 impl OpsEnv for SystemOpsEnv {
@@ -330,9 +337,8 @@ impl OpsEnv for SystemOpsEnv {
         }
     }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
-        // 走收發室既有的投遞：寄一封給自己這台電腦、指定那個視窗的信，橋收到後照一般來信轉進視窗
-        let body = json!({ "to_node": self.relay.node, "to_agent": to, "body": text, "from_agent": self.relay.window_name(), "expects_reply": false });
-        crate::rt::block_on(self.relay.api("send", Some(body))).map(|_| ())
+        self.local_mail.put(&self.relay.node, &self.relay.window_name(), to, text, self.now_ms());
+        Ok(())
     }
     fn progress(&self, op_id: &str, detail: &str) -> Result<(), String> {
         crate::rt::block_on(self.relay.api("partner_op_progress", Some(json!({ "id": op_id, "detail": detail })))).map(|_| ())
@@ -438,24 +444,11 @@ pub(crate) struct OpResult {
 fn ok(detail: impl Into<String>, result: Option<Value>) -> OpResult {
     OpResult { status: "ok", detail: detail.into(), result }
 }
-/// 喚醒退到系統終端（原生主控台）時，接在「視窗已喚醒」後面給人看的一句（#1698）
 pub(crate) const NATIVE_TERM_NOTE: &str = "（這次用系統終端開的）";
-/// 喚醒找不到對話紀錄（#593 拆成三句）
-/// 喚醒逾時（讀不到畫面時的原句）
 pub(crate) const WAKE_UNCONFIRMED: &str = "視窗已送出，但一直沒看到同名的視窗出現（可能卡在「是否信任此資料夾」，請到電腦前看一下）";
 const NO_RECORD: &str = "找不到原本的對話紀錄，只能開新的夥伴";
-/// 喚醒時後台帶來的對話編號不能用（空的、格式不對）
 const NO_SESSION_ID: &str = "這位夥伴沒有可接回的對話，只能開新的夥伴";
-/// 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）；畫面端的 `SESSION_OWNED_TEXT` 與它逐字相同，測試會對照
 const SESSION_OWNED: &str = "這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴";
-const PI_NEVER_TALKED: &str = "這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴";
-const PI_NO_AGENT_DIR: &str = "找不到 pi 的設定資料夾，沒辦法接回這段對話；如果 pi 的設定不在預設位置，請設定 PI_CODING_AGENT_DIR 後重開 ASN";
-
-/// pi 的對話編號是 UUIDv7（第三段以 7 開頭）；Claude 用的是隨機的 v4
-fn looks_like_pi_sid(sid: &str) -> bool {
-    let p: Vec<&str> = sid.split('-').collect();
-    sid.len() == 36 && p.iter().map(|x| x.len()).eq([8, 4, 4, 4, 12]) && p[2].starts_with('7') && sid.chars().all(|c| c == '-' || c.is_ascii_hexdigit())
-}
 
 fn failed(detail: impl Into<String>) -> OpResult {
     OpResult { status: "failed", detail: detail.into(), result: None }
@@ -606,13 +599,11 @@ pub(crate) struct CommandJob {
     pub window: String,
     pub command: String,
     pub args: String,
-    /// 寄件人（回信對象）
     pub from_node: String,
     pub from_agent: String,
-    /// 寄件人說明（給往來記錄看）
     pub sender: String,
-    /// 回信用的寄件視窗名（收發室）
     pub reply_from: String,
+    pub seat: Option<crate::letter_post::LetterSeat>,
 }
 
 pub(crate) struct PartnerOps {
@@ -630,28 +621,17 @@ pub(crate) struct PartnerOps {
     off: AtomicBool,
     warned: AtomicBool,
     seen: Mutex<crate::key_tables::RequestIdSet>,
-    /// 正在處理操作的夥伴（鍵是夥伴代號，見 `lock_key`；名字或對照表怎麼變都是同一把）
     inflight: Mutex<crate::key_tables::PartnerIdSet>,
-    /// 正在等前任寫交接的夥伴（鍵同 `inflight`，本機副本和原本那份共用）：這時本人按「關閉」要放行，才有「先關掉」的出口（#1908）
     handing: Arc<Mutex<crate::key_tables::PartnerIdSet>>,
-    /// 從信件來的 /指令：信件編號 → 是否已做完（做完才可以重 ack；做到一半的信再看到不能再執行）
     cmds: Mutex<crate::key_tables::MailIdTable<bool>>,
-    /// 夥伴目錄（跟收發橋同一份，只讀）：帶代號的操作靠它認人；沒接上收發橋就沒有
     directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
-    /// 收發室管理的 ACP 工作者（沒載入 ACP 引擎＝None）
     acp: Mutex<Option<Arc<dyn AcpAdmin>>>,
-    /// grok 的資料夾（~/.grok）：接手時只讀裡面的使用中對話登記與 sessions 的資料夾名稱。沒設＝不能接手
     grok_home: Mutex<Option<PathBuf>>,
-    /// 本人（從手機或電腦名單）下令關掉、也真的關掉了的視窗名字：收發室每輪取走，從「認得的夥伴」存檔拿掉，重開機後就不會接回（見 core/archive_sync.rs）
+    pub(crate) local_mail: Mutex<Arc<super::local_mail::LocalMail>>,
     closed: Mutex<Vec<String>>,
-    /// 喚醒目錄沒有列的離線夥伴時，開窗前登記的「對話 → 代號」：收發橋每輪認人之前取走、寫進夥伴目錄（見 partner_ops/inherit.rs，#2706）
-    /// 本機副本（`local_twin`）和原本那份共用同一個清單：收發橋只讀原本那份
     inherits: Arc<Mutex<Vec<(crate::partner::id::SessionId, PartnerId)>>>,
-    /// 手機開新夥伴時預留編號的那幾段對話（見 partner_ops/launch_inherit.rs，#2903）：收發橋取走後等視窗帶著它出現，期間不替新視窗向後台要號
     launch_armed: Mutex<Vec<crate::partner::id::SessionId>>,
-    /// 壓縮 N 次自動交接的巡檢狀態（#1852，見 partner_ops/compact.rs）
     compact: Mutex<compact::CompactState>,
-    /// 以前的程序留下的遠端換班回報到哪了（#2284，見 partner_ops/restart_left.rs）
     record_left: Mutex<restart_left::Record>,
 }
 
@@ -725,6 +705,7 @@ mod pi_queue;
 mod restart_left;
 mod slash_wait;
 mod codex_slash;
+mod worker_slash;
 pub(crate) mod chat_note;
 
 #[cfg(test)]
@@ -744,8 +725,10 @@ mod takeover_perm;
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
 mod codex_handover;
+mod codex_window;
 mod codex_manage;
 mod codex_takeover;
+mod pi_handover;
 mod dispatch;
 mod mod_ops;
 mod pi_ops;

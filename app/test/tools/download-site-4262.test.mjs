@@ -389,3 +389,47 @@ test('#4262：install.sh 的下載站網址要跟 download_site.mjs 的 DOWNLOAD
   const base = fs.readFileSync(INSTALL, 'utf8').match(/^\s*base=(\S+)\s*$/m)?.[1]
   assert.equal(base, DOWNLOAD_BASE)
 })
+
+test('#9240 雲端代理安裝：只放兩個執行檔，不登入、不裝服務、不用 sudo，印出怎麼申請加入', { skip }, async () => {
+  for (const machine of ['x86_64', 'aarch64']) {
+    const w = await world()
+    const r = w.run({ machine, env: { HOME: w.home, ASN_CLOUD: '1' } })
+    assert.equal(r.status, 0, r.stderr)
+    const dest = '.local/lib/asn-bridge-cloud'
+    for (const name of ['asn-bridge', 'asn-cli']) assert.equal(w.read(`home/${dest}/${name}`), w.read(`site/9.8.7/${name}_9.8.7_linux_${machine}`), name)
+    assert.doesNotMatch(r.calls, /login|sudo|systemctl|runuser/)
+    assert.equal(w.unit(), '')
+    assert.ok(!fs.existsSync(path.join(w.home, '.asn')), '不准先建資料夾')
+    assert.ok(!fs.existsSync(w.lib), '不准動到一般安裝的位置')
+    assert.ok(r.stdout.includes(`位置：${path.join(w.home, dest)}`), r.stdout)
+    assert.match(r.stdout, /https:\/\/www\.myasn\.app\/skill\/asn-bridge-cloud\.md/)
+  }
+})
+
+test('#9240 雲端代理安裝：下載站還是不會登成雲端代理的舊版就停下來講明，不叫人往下做', { skip }, async () => {
+  const w = await world()
+  const r = w.run({ env: { HOME: w.home, ASN_CLOUD: '1', ASN_TEST_HELP: 'login --url' } })
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /還不能登成雲端代理/)
+  assert.doesNotMatch(r.stdout, /只放了執行檔/)
+})
+
+test('#9240 雲端代理安裝：執行檔在這台跑不起來就照原文講，不說成版本太舊', { skip }, async () => {
+  const w = await world()
+  const r = w.run({ env: { HOME: w.home, ASN_CLOUD: '1', ASN_TEST_HELP_EXIT: '126' } })
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /在這台跑不起來：selfcheck/)
+  assert.doesNotMatch(r.stderr, /下一版/)
+})
+
+test('#9240 雲端代理安裝：ASN_CLOUD 寫成別的值、位置寫不進去，都停下來講明，不會改走一般安裝', { skip }, async () => {
+  const w = await world()
+  fs.writeFileSync(path.join(w.home, 'blocked'), '')
+  for (const [env, said] of [[{ ASN_CLOUD: 'true' }, /ASN_CLOUD 只能設成 1/], [{ ASN_CLOUD: '1', ASN_BIN_DIR: path.join(w.home, 'blocked', 'x') }, /寫不進 .*ASN_BIN_DIR/]]) {
+    const r = w.run({ env: { HOME: w.home, ...env } })
+    assert.equal(r.status, 1)
+    assert.match(r.stderr, said)
+    assert.equal(r.calls, '')
+    assert.ok(!fs.existsSync(w.lib))
+  }
+})

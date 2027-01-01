@@ -22,7 +22,7 @@ async fn 擁有者那份帶是哪一位_後台不認得代號就拿掉重送_通
 }
 
 fn to_partner(h: &H) -> Vec<Value> {
-    h.fr.sent().into_iter().filter(|b| b["body"] == PARTNER_TEXT).collect()
+    h.core.local_mail().letters().into_iter().filter(|b| b["body"] == PARTNER_TEXT).collect()
 }
 
 #[tokio::test]
@@ -50,7 +50,7 @@ async fn 切換模型框_夥伴收到切換模型文字_不是一般確認框文
     assert_eq!(owner.len(), 1, "擁有者那份：{owner:?}");
     assert!(owner[0]["detail"].as_str().unwrap().contains("Switch model?"), "要附看得到的那一段畫面");
     assert_eq!(owner[0]["tool"], Value::Null, "切換模型框不帶畫面代號");
-    let partner: Vec<Value> = h.fr.sent().into_iter().filter(|b| b["body"] == crate::launch::stuck_prompt::PARTNER_SWITCH_TEXT).collect();
+    let partner: Vec<Value> = h.core.local_mail().letters().into_iter().filter(|b| b["body"] == crate::launch::stuck_prompt::PARTNER_SWITCH_TEXT).collect();
     assert_eq!(partner.len(), 1, "夥伴本人那份：{:?}", h.fr.sent());
     assert_ne!(partner[0]["body"], PARTNER_TEXT);
 }
@@ -186,7 +186,7 @@ fn 夥伴那份只寄信_原始碼不出現任何送鍵函式() {
     for f in ["confirm_send", "send_line_and_enter", "send_input", "send_bytes", "send_text", "send_line", "send_enter", "term_send", ".answer("] {
         assert!(!src.contains(f), "stuck_prompt_notice 不得出現送鍵函式 {f}");
     }
-    assert!(src.contains(r#"self.relay.api("send""#), "夥伴那份經由寄信（relay send）送出");
+    assert!(src.contains("self.local_mail.put("), "夥伴那份走一般收信的路交，不直接碰終端");
 }
 
 #[tokio::test]

@@ -145,6 +145,17 @@ const AGE_S_MAX = 31536000;
 const UNSAFE_NAME_RE = /[\p{Cc}\p{Cf}\p{Cs}]/u;
 const isRec = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
+export const EFFORT_LEVELS_MAX = 12;
+const EFFORT_RE = /^[a-z]{1,16}$/;
+function keptEfforts(v: unknown, models: { id: string }[]): Record<string, string[]> | null {
+  if (!isRec(v)) return null;
+  const kept = models.flatMap(({ id }) => {
+    const levels = Object.hasOwn(v, id) && Array.isArray(v[id]) ? (v[id] as unknown[]).filter((l): l is string => typeof l === "string" && EFFORT_RE.test(l)).slice(0, EFFORT_LEVELS_MAX) : [];
+    return levels.length ? [[id, levels] as const] : [];
+  });
+  return kept.length ? Object.fromEntries(kept) : null;
+}
+
 function sanitizeVendor(e: unknown): Json | null {
   if (!isRec(e)) return null;
   const { vendor, status, stale, code, age_s, partial, models } = e;
@@ -168,6 +179,8 @@ function sanitizeVendor(e: unknown): Json | null {
   if (code != null) o.code = code;
   if (age_s != null) o.age_s = age_s;
   if (partial === true) o.partial = true;
+  const efforts = keptEfforts(e.efforts, list);
+  if (efforts) o.efforts = efforts;
   o.models = list;
   return o;
 }
@@ -227,6 +240,7 @@ function capProfiles(list: Json[], dropped: string[]): Json[] {
 
 const VENDOR_ID_RE = /^[a-z]{1,16}$/;
 const LAUNCH_VENDORS_MAX = 12;
+const LOGIN_STATES = new Set(["in", "out", "unknown"]);
 
 export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null | { error: string } {
   if (l === null) return null;
@@ -241,6 +255,7 @@ export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null |
     const o: Json = { id, label: typeof p.label === "string" ? [...p.label].filter((c) => !UNSTORABLE_RE.test(c)).slice(0, LAUNCHER_LABEL_CHARS).join("") : null };
     if (typeof p.engine === "string" && ENGINE_RE.test(p.engine)) o.engine = p.engine;
     if (typeof p.mode === "string" && LAUNCH_MODES.has(p.mode)) o.mode = p.mode;
+    if (typeof p.login === "string" && LOGIN_STATES.has(p.login)) o.login = p.login;
     profiles.push(o);
   }
   const cwds: string[] = [];

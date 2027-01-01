@@ -244,7 +244,7 @@ const PANE_GONE: &str = "這個窗格已經不在了";
 pub(crate) const VIEW_IN_APP: &str = "在對話裡按「終端」看這位夥伴";
 const TRUNC_MARK: &str = "…（已截斷）";
 pub(super) const GROK_TRUST_MARK: &str = "Do you trust the contents of this directory";
-const PROMPT_TEXT_CHARS: usize = 500;
+const PROMPT_TEXT_CHARS: usize = crate::vendor_adapter::SHOWN_CHARS;
 const PROMPT_TEXT_LINES: usize = 40;
 const MAX_MENU_DOWN: u32 = 20;
 const MAX_ANSWER_KEYS: usize = 32;
@@ -501,6 +501,7 @@ pub struct TermService<R, F> {
     asn_name_of: AsnNameOf,
     session_pids: term_ident::SessionPids,
     login: Option<String>,
+    same_person: Vec<String>,
     owners: Mutex<owner::Kept>,
     only_own_since: Option<u64>,
     settled: Mutex<BTreeMap<u32, (u64, String)>>,
@@ -560,7 +561,7 @@ mod golden;
 #[cfg(test)]
 mod tests;
 
-mod prompt; pub(super) mod grok_prompt;
+mod prompt;
 mod names;
 mod notices;
 mod mismatch;
@@ -661,7 +662,7 @@ pub use self::notices::{partner_notices, partner_phone_answer, partner_phone_off
 #[cfg(feature = "gui")]
 pub use self::notices::screen_watch_active;
 #[allow(unused_imports)]
-use self::prompt::{AnswerKey, HELD_CHANGED, HELD_HALF, HELD_STEP_TRIES, HELD_STEP_WAIT, HELD_STILL, OTHER_ACCOUNT_HALF, OTHER_ACCOUNT_REMEMBER_AT, OTHER_ACCOUNT_SECOND_TRIES, OTHER_ACCOUNT_STEP_WAIT, PARTNER_ENDED, PLAN_UNREADABLE, PROMPT_GONE, PROMPT_TAIL_LINES, ScreenPrompt, USAGE_CHANGED, USAGE_HALF, USAGE_MAX_MOVES, USAGE_STEP_TRIES, USAGE_STEP_WAIT, USAGE_STILL, USAGE_UNSURE, at_bottom, block_around, cap_tail, classify_prompt, classify_prompt_for, clean_text, describe_keys, encode_key, encode_keys, is_selected_marker, is_unselected_marker, menu_keys, nonblank_after, normalize_title, parse_menu_block, plain_sibling, prompt_hash, sibling_label, split_marker, trust_keys, unknown_status, waiting_status};
+use self::prompt::{AnswerKey, HELD_CHANGED, HELD_HALF, HELD_STEP_TRIES, HELD_STEP_WAIT, HELD_STILL, OTHER_ACCOUNT_HALF, OTHER_ACCOUNT_REMEMBER_AT, OTHER_ACCOUNT_SECOND_TRIES, OTHER_ACCOUNT_STEP_WAIT, PARTNER_ENDED, PLAN_UNREADABLE, PROMPT_GONE, PROMPT_TAIL_LINES, ScreenPrompt, USAGE_CHANGED, USAGE_HALF, USAGE_MAX_MOVES, USAGE_STEP_TRIES, USAGE_STEP_WAIT, USAGE_STILL, USAGE_UNSURE, at_bottom, block_around, cap_tail, classify_prompt, classify_prompt_for, describe_keys, encode_key, encode_keys, is_selected_marker, is_unselected_marker, menu_keys, nonblank_after, normalize_title, parse_menu_block, plain_sibling, prompt_hash, sibling_label, split_marker, trust_keys, unknown_status, vendor_pick, waiting_status};
 #[allow(unused_imports)]
 use self::watch::{BACKGROUND_PARTNERS, collect_at_start};
 #[allow(unused_imports)]

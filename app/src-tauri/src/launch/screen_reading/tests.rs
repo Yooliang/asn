@@ -193,7 +193,7 @@ fn _8930_問的時候_規則和畫面分開_畫面和選項都先遮過_太長�
 
 #[test]
 fn _8930_叫_claude_解讀_不給工具_不載入外掛和設定_不留對話_畫面不上命令列() {
-    let s = claude::spawn(PathBuf::from("claude"), PathBuf::from("/w"), vec![]);
+    let s = claude::spawn(PathBuf::from("claude"), PathBuf::from("/w"), vec![], ask::SYSTEM);
     let line = s.args.join("|");
     for want in ["-p|", "--model|haiku|", "--tools||", "--setting-sources||", "--strict-mcp-config|", "--no-session-persistence|"] {
         assert!(line.contains(want), "{want}：{line}");
@@ -266,7 +266,7 @@ fn _8930_一小時有次數上限_過了才再問() {
 
 fn offer(text: &str, options: &[(u32, &str)]) -> crate::launch::term::PhoneOffer {
     let options = options.iter().map(|(n, label)| crate::launch::claude_screen::ClaudeOption { n: *n, label: label.to_string() }).collect();
-    crate::launch::term::PhoneOffer { name: "小乙".into(), text: text.into(), complete: true, options, options_full: Vec::new(), risk: Default::default(), full_len: 0, hash: "h".into() }
+    crate::launch::term::PhoneOffer { name: "小乙".into(), text: text.into(), complete: true, options, options_full: Vec::new(), options_typed: Vec::new(), tells_after: Vec::new(), risk: Default::default(), full_len: 0, hash: "h".into() }
 }
 
 #[test]

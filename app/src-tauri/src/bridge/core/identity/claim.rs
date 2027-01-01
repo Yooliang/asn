@@ -85,9 +85,8 @@ impl Core {
         }
     }
 
-    /// 要號的內容：只有要號鍵、引擎、模型，不帶名字
     fn claim_body(&self, temp: &PartnerId, key: &str) -> Value {
-        let window = self.window(Some(temp));
+        let window = self.shown_windows().find(|w| w.partner_id.as_ref() == Some(temp));
         let engine = window.map(|w| w.label().to_string()).or_else(|| self.identity.directory.engine_of(temp).map(|e| e.0));
         claim_request(key, engine, window.and_then(|w| w.model.clone()))
     }

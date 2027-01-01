@@ -20,6 +20,8 @@ export function createMemoryLedger({ keep = MEMORY_ROWS } = {}) {
   const save = (book, rows) => { if (rows.length) books.set(book, rows.slice(-keep)) }
 
   return {
+    rows: book => books.get(book) ?? [],
+    fill: save,
     read(book, { from, to }) {
       const rows = books.get(book) ?? []
       const inside = rows.filter(r => (r.k === 'gap' ? r.to : r.seq) >= from && r.seq <= to)

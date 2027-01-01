@@ -15,6 +15,10 @@ fn local() -> TcpListener {
     TcpListener::bind("127.0.0.1:0").unwrap()
 }
 
+fn to_be_closed() -> TcpListener {
+    TcpListener::bind(("127.0.0.1", closed_port())).unwrap()
+}
+
 fn words() -> Value {
     json!({"room": "g", "body": "y", "client_id": "11111111-2222-4333-8444-555555555555"})
 }
@@ -59,11 +63,11 @@ async fn 送出去了才沒有回音_不算沒送到() {
 #[tokio::test]
 async fn 第一次送出去了_再試時才連不上_不算沒送到() {
     for back in [&b""[..], b"HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n"] {
-        let l = local();
+        let l = to_be_closed();
         let r = at("http", &l);
         let first = std::thread::spawn(move || {
             let mut c = l.accept().unwrap().0;
-            drop(l);
+            stop_listening(l);
             let q = read_request(&mut c);
             c.write_all(back).unwrap();
             q
@@ -75,14 +79,26 @@ async fn 第一次送出去了_再試時才連不上_不算沒送到() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn _9463_假後台停聽以後_就算有剛開的程式還帶著那個埠_也連不上() {
+    let l = to_be_closed();
+    let to = l.local_addr().unwrap();
+    let carried = l.try_clone().unwrap();
+    assert!(TcpStream::connect(to).is_ok());
+    stop_listening(l);
+    assert!(TcpStream::connect(to).is_err());
+    drop(carried);
+}
+
 #[tokio::test]
 async fn 之前開著的連線斷了也不會拿來送_所以分得出沒送到() {
-    let l = local();
+    let l = to_be_closed();
     let r = at("http", &l);
     let old = std::thread::spawn(move || {
         let mut c = l.accept().unwrap().0;
         read_request(&mut c);
-        drop(l);
+        stop_listening(l);
         say_ok(&mut c);
         read_request(&mut c)
     });
