@@ -713,6 +713,7 @@
   "npm.other_install": "{app} is already installed another way. Remove it, then try again.",
   "npm.part_not_reached": "{app} also needs a database part, and it couldn't be downloaded from GitHub. Nothing was installed. Check the network, then try again.",
   "npm.part_other_node": "{app} also needs a database part, and there is no official checksum for Node.js {have}. Nothing was installed. Switch to Node.js {want} from its website, then try again.",
+  "npm.part_taken_back": "The database part of {app} could not be put in place or opened, so it was not installed and the new copy was removed. Press \"Install\" again.",
   "npm.see_log": "The reason is in the log. Try again, and if it still fails, follow the official {app} instructions.",
   "npm.too_slow": "{app} did not finish installing in time. Check the network, then try again.",
   "ops.codex_offline": "This Codex window is offline. Wake it first to use “{action}”.",
