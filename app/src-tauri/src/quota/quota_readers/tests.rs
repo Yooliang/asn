@@ -35,9 +35,8 @@ async fn all_off_touches_nothing() {
     write_settings(d.path(), r#"{"grok_usage":false,"agy_usage":false,"extra_claude_usage":false}"#);
     let mut gates = Gates::default();
     let lines = Mutex::new(vec![]);
-    tick(d.path(), d.path(), &mut gates, &AgyEnv::default(), NOW, None, &|l| lines.lock().unwrap().push(l)).await;
+    tick(d.path(), d.path(), &mut gates, NOW, None, &|l| lines.lock().unwrap().push(l)).await;
     assert_eq!(gates.seats.len(), 0);
-    assert_eq!(gates.agy, Gate::default());
     assert!(lines.lock().unwrap().is_empty());
     assert_eq!(std::fs::read_dir(d.path().join(".asn")).unwrap().count(), 1, "全關時不建立任何檔案");
 }
@@ -60,31 +59,6 @@ async fn timeout_kills_whole_tree() {
     let before = std::fs::metadata(&beat).unwrap().len();
     tokio::time::sleep(std::time::Duration::from_secs(4)).await;
     assert_eq!(std::fs::metadata(&beat).unwrap().len(), before, "內層還在跑＝只收了外層");
-}
-
-const AGY_OK: &str = r#"{"status":"SUCCESS","command":{"data":{"groups":[
-  {"name":"Claude and GPT models","buckets":[{"window":"5h","remaining_fraction":0.1,"reset_time":"2030-01-01T00:00:00Z"}]},
-  {"name":"Gemini Models","buckets":[{"window":"5h","remaining_fraction":0.8,"reset_time":"2030-01-01T00:00:00Z"},
-    {"window":"weekly","remaining_fraction":0.5,"reset_time":"2030-01-02T00:00:00Z"},{"window":"other","remaining_fraction":0.9}]}]}}}"#;
-
-#[test]
-fn agy_only_gemini_group_through_statusline_parser() {
-    let line = agy_statusline(AGY_OK, "a@x.test").unwrap();
-    let r = crate::gemini_quota::parse_statusline(&line, NOW).unwrap();
-    assert_eq!(r.email, "a@x.test");
-    assert_eq!((r.parsed.five_hour_pct, r.parsed.weekly_pct), (Some(80), Some(50)));
-}
-
-#[test]
-fn agy_model_reply_is_not_quota() {
-    for s in [
-        r#"{"status":"SUCCESS","response":"您的額度還有 100%"}"#,
-        r#"{"status":"FAILED","command":{"data":{"groups":[]}}}"#,
-        r#"{"status":"SUCCESS","command":{"data":{"groups":[{"name":"Other","buckets":[]}]}}}"#,
-        "這不是 JSON",
-    ] {
-        assert_eq!(agy_statusline(s, "a@x.test"), None, "{s}");
-    }
 }
 
 #[test]
@@ -290,9 +264,8 @@ fn extra_claude_default_on_refresh_off_in_view() {
 #[test]
 fn 登入失效時畫面文字各家一句_不含細節_log_文字不變() {
     let a = Failure::Auth;
-    assert_eq!(a.user_text(Source::Gemini), "Gemini 登入已過期，請在這台開一次 agy 或重新登入");
     assert_eq!(a.user_text(Source::ClaudeExtra("工作")), "Claude（工作）登入已過期，請重新登入這個帳號");
-    for who in [Source::Gemini, Source::ClaudeExtra("工作")] {
+    for who in [Source::ClaudeExtra("工作")] {
         let t = a.user_text(who);
         for bad in ["token", "Token", "401", "403", "HTTP", "\\", "/"] {
             assert!(!t.contains(bad), "{t} 不該含 {bad}");
@@ -304,7 +277,7 @@ fn 登入失效時畫面文字各家一句_不含細節_log_文字不變() {
 #[test]
 fn 其他原因畫面文字照舊_額外帳號前面帶名字() {
     let o = Failure::Other("連線失敗".into());
-    assert_eq!(o.user_text(Source::Gemini), "連線失敗");
+    assert_eq!(o.shown("登入".into()), "連線失敗");
     assert_eq!(o.user_text(Source::ClaudeExtra("工作")), "Claude（工作）：連線失敗");
     assert_eq!(o.text(), "連線失敗");
 }
@@ -313,7 +286,7 @@ fn 其他原因畫面文字照舊_額外帳號前面帶名字() {
 fn 其他原因含狀態碼或內部細節時畫面換成通用句_log_照舊() {
     for raw in ["HTTP 503", "結束碼不是 0", "缺少額度欄位", "回傳失敗狀態"] {
         let f = Failure::Other(raw.into());
-        assert_eq!(f.user_text(Source::Gemini), "暫時讀不到額度，稍後會自動重試", "{raw}");
+        assert_eq!(f.shown("登入".into()), "暫時讀不到額度，稍後會自動重試", "{raw}");
         assert_eq!(f.user_text(Source::ClaudeExtra("工作")), "Claude（工作）：暫時讀不到額度，稍後會自動重試", "{raw}");
         assert_eq!(f.text(), raw, "log 保留原內容");
     }
