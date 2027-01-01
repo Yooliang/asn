@@ -35,12 +35,10 @@ const NO_PARTNER_WINDOW: &str = "找不到這位夥伴的視窗，可能已經�
 const MANY_PARTNER_WINDOWS: &str = "這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理";
 const HANDOVER_SAME_NAME: &str = "有不只一個同名的視窗，沒辦法確定交接請求會送到這一個，請先改名再換班";
 const PI_WINDOW_GONE: &str = "找不到這個 pi 視窗（可能已經關了）";
-const NO_WORKER: &str = "找不到這個工作者";
+const NO_WORKER: &str = "找不到這個背景夥伴";
 const CHAIN_MAX: usize = 12;
-/// 等外掛回報時，狀態檔一直讀到「寫到一半」多久以內不算外掛沒了（#472）
 pub(crate) const TORN_READ_GRACE_MS: u64 = 2_000;
 
-/// 換班接手的第一句話：先讀前任最後一段對話紀錄（從最後往前看）和交接檔；沒寫完交接就明說；使用者補了話換行附上「前任交代：…」
 pub(crate) fn handover_prompt(shown: &DisplayName, note: &str, transcript: Option<&Path>, handoff: &Path, complete: bool) -> String {
     let mut s = match transcript {
         Some(t) => format!("你是『{shown}』的下一任，前任的上下文用完了。先讀前任最後一段對話紀錄 {}（從最後往前看）和交接檔 {}，接著把手上的工作做下去。", t.display(), handoff.display()),
