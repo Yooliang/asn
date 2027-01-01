@@ -121,7 +121,7 @@
     "app/src-tauri/src/bridge/engines/codex/outstanding.rs": 3,
     "app/src-tauri/src/bridge/engines/codex/probe.rs": 4,
     "app/src-tauri/src/bridge/engines/codex/turns.rs": 2,
-    "app/src-tauri/src/bridge/engines/codex_ops.rs": 14,
+    "app/src-tauri/src/vendors/codex/codex_ops.rs": 14,
     "app/src-tauri/src/bridge/engines/codex_state.rs": 3,
     "app/src-tauri/src/bridge/engines/mail_notes.rs": 2,
     "app/src-tauri/src/bridge/engines/mod.rs": 8,
