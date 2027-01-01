@@ -1,9 +1,10 @@
-use super::caller::{find_caller, identity, partner_for_reading, Caller};
+use super::caller::{find_caller, identity, partner_for_reading, relay, Caller};
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::mail::tips::TipTexts;
 use crate::ledger_desk::{ledger_answered, ledger_claim, ledger_list, ledger_mark, ledger_read};
 use crate::ledger_files::Ledger;
+use crate::ledger_rooms::LedgerRooms;
 use crate::partner::id::PartnerId;
 use serde_json::{json, Value};
 
@@ -138,6 +139,21 @@ pub fn answered(env: &Env, node: &str, me: &Caller, letter: &str, io: &mut Io<'_
     }
 }
 
+async fn tell_senders(env: &Env, me: &Caller, room: &str, member: &str, done: &Value, io: &mut Io<'_>) {
+    let given_up: Vec<i64> = done["gave_up"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
+    if given_up.is_empty() {
+        return;
+    }
+    let id = match identity(env, true) {
+        Ok(id) => id,
+        Err(e) => return io.errln(&e.msg),
+    };
+    let (rooms, relay) = (LedgerRooms::at(&env.person_home("ledger")), relay(&id, &me.name));
+    for seq in given_up {
+        rooms.tell_gave_up(&relay, room, member, seq, &|l| elog!("[ASN] {l}")).await;
+    }
+}
+
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let Some(a) = parse_args(argv)? else {
         io.outln(USAGE);
@@ -153,6 +169,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         return Err(super::owner::absent_or(env, Fail::new(2, UNKNOWN_PARTNER)));
     }
     for line in rows? {
+        tell_senders(env, &me, &a.room, &member, &line, io).await;
         io.outln(&line.to_string());
     }
     Ok(0)

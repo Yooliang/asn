@@ -22,7 +22,7 @@ fn desk_at(url: &str, seat: &str) -> Fx {
     let book = json!({ "room": ROOM });
     let ok = |v: serde_json::Value| assert_eq!(v["ok"], true, "{v}");
     ok(ledger_sync(&w, &book, &json!({ "kind": "pair", "members": [{ "id": seat, "visible_from_seq": 0 }] }), 1));
-    let views: Vec<_> = (1..=2).map(|s| json!({ "seq": s, "at": "2026-12-24T00:00:00Z", "from": "u:1", "from_name": "小明", "body": format!("第{s}則"), "legacy_id": letter(s), "for_me": true })).collect();
+    let views: Vec<_> = (1..=2).map(|s| json!({ "seq": s, "at": "2026-12-24T00:00:00Z", "from": "u:1", "from_name": "小明", "body": format!("第{s}則"), "legacy_id": letter(s), "for_me": true, "letter": { "from_node": "W", "from_agent": "W-政策" } })).collect();
     ok(ledger_accept(&w, &book, &json!({ "views": { seat: views }, "since": 0, "seen_from": 0, "last_seq": 2, "full": false })));
     f
 }
@@ -47,6 +47,23 @@ fn _5162_列出_領_標做完_一行一筆() {
     assert_eq!((c, err.contains("第 9 則沒有標成功（no_message）")), (3, true), "{err}");
     let (c, out, err) = run(&["ledger", "done", "--room", ROOM, "--by", &by, "--seq", "1", "--seq", "2"]);
     assert_eq!((c, lines(&out)[0]["acked_seq"].clone()), (0, json!(2)), "{err}");
+}
+
+#[test]
+fn _9240_第四次說做不成就不再重試_告訴寄件人一次() {
+    let b = Fake::start(|_, _| Resp::ok(json!({ "ok": true, "notify": "sent" })));
+    let f = desk_at(&b.url(), &format!("p:{ME}"));
+    for by in ["a", "b", "c", "d"] {
+        assert_eq!(b.of("bridge_notice").len(), 0, "還會再重試，先不說");
+        for args in [vec!["ledger", "claim", "--room", ROOM, "--by", by], vec!["ledger", "fail", "--room", ROOM, "--by", by, "--seq", "2", "--soon"]] {
+            let (c, _, err) = go(&f.env, &args, "");
+            assert_eq!(c, 0, "{args:?} {err}");
+        }
+    }
+    let told: Vec<_> = b.of("bridge_notice").iter().map(|r| r.json()).collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0]["reply_to"], letter(2));
+    assert!(told[0]["body"].as_str().unwrap().contains("四次都沒有做完"), "{}", told[0]);
 }
 
 #[test]
