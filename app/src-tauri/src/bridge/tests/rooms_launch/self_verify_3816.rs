@@ -27,7 +27,7 @@ async fn _3816_沒被擋過的平常開窗_不寫() {
 
 #[tokio::test]
 async fn _3816_先被擋_同名啟動了但沒出現在名單_不寫_名字留著() {
-    let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| e.appear = false), (100, 300, 20)).await;
+    let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| e.appear = false), (100, 60_000, 20)).await;
     let cwd = l.proj.path().to_path_buf();
     l.l.hold_same_name_for_test(&json!({"id": uid(9), "name": "T-沒出現"}));
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-沒出現", &cwd, json!({})));

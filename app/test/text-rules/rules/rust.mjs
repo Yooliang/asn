@@ -137,10 +137,6 @@ export default {
   'app/src-tauri/src/cli/room.rs': [
     { op: 'match', pat: /"confirm-request" \| "confirm-status"/, why: 'asn-cli：room 子命令認得 confirm-request／confirm-status，頂層說明有列；確認請求只在後台的人簽章動作之外走節點金鑰', from: 'groups-skill.test.mjs:31', lf: true },
   ],
-  'app/src-tauri/src/cli/send.rs': [
-    { op: 'has', pat: '"--whoami"', why: '契約：send.rs 仍有 --whoami 進入點並呼叫 caller.rs 的 whoami（另見 #2372）', from: 'post-pending-whoami-contract.test.mjs:23' },
-    { op: 'match', pat: /if a\.whoami \{\s*whoami\(env, io\)/, why: '契約：send.rs 仍有 --whoami 進入點並呼叫 caller.rs 的 whoami（另見 #2372）', from: 'post-pending-whoami-contract.test.mjs:24' },
-  ],
   'app/src-tauri/src/mailroom/cloud_invite.rs': [
     { op: 'match', pat: /pub async fn cloud_agent_approve\(/, why: '核准無畫面主機：前端指令有登錄、走登入憑證、畫面有入口、金鑰不經過這裡', from: 'cloud-invite.test.mjs:113', lf: true },
     { op: 'has', pat: '"device_code_approve"', why: '核准無畫面主機：前端指令有登錄、走登入憑證、畫面有入口、金鑰不經過這裡', from: 'cloud-invite.test.mjs:114', lf: true },

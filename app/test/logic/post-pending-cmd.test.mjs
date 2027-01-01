@@ -49,12 +49,9 @@ function okGithub(e, items) {
   }
   fakeGh(e, { refs, releases })
 }
-// 假的 asn-cli：讀群組回 rows（可依第幾次讀取給不同內容）、送出記錄下來
-// 假的 --whoami 輸出（格式照 caller.rs 的 whoami）：節點 n、視窗名 a ＝ 群組裡的 from 是 n~a
-const whoamiOut = (node = 'n', name = 'a') => ({ status: 0, stdout: `asn pid=9 ppid=8 platform=windows home=/h\nCLAUDE_CODE_MESSAGING_SOCKET=(未設)\n父行程鏈（由近到遠）：\n  pid=5 node  <== session「${name}」\n判定（行程鏈）：pid=5 name=${name}\n判定（環境變數備援）：無\n~/.claude/sessions：\n  pid=5 name=${name} kind=interactive entrypoint=cli\n機器節點判定：${node}\n`, stderr: '' })
+const whoamiOut = (key = 'n~a') => ({ status: 0, stdout: `${JSON.stringify({ key })}\n`, stderr: '' })
 const isWhoami = (args) => args[0] === 'send' && args.includes('--whoami')
 const SELF = 'n~a'
-// rows 的每一項是字串（自己發的）或 { body, from }（指定發言者）
 function fakeCli(e, { rows = () => [], sendStatus = 0, who = whoamiOut() } = {}) {
   e.calls.reads = 0; e.calls.sends = []; e.calls.order = []; e.calls.readArgs = []; e.calls.whoami = 0
   e.deps.asnCli = (args) => {
@@ -582,22 +579,16 @@ test('#2345 PR-2 Linux 舊文沒有 commit：只認 48 小時內、自己發的�
 test('#2345 PR-2 自己的身分：用 send --whoami 取得，讀群組每則的 from 是 節點~視窗名；拿不到就不送', () => {
   const it = mk('published', 'desktop', '0.2.99', 1)
   const e = setup([it])
-  fakeCli(e, { who: whoamiOut('節點X', '視窗Y'), rows: () => [{ body: composeMessage(it), from: '節點X~視窗Y' }] })
+  fakeCli(e, { who: whoamiOut('節點X~視窗Y'), rows: () => [{ body: composeMessage(it), from: '節點X~視窗Y' }] })
   run(e)
   assert.equal(e.calls.sends.length, 0)
   assert.equal(e.calls.whoami, 1, '整輪只查一次')
-  // 行程鏈判不到時改用環境變數備援那一行
-  const env2 = setup([it])
-  fakeCli(env2, { who: { status: 0, stdout: '判定（行程鏈）：無\n判定（環境變數備援）：pid=5 name=視窗Z\n機器節點判定：N\n', stderr: '' }, rows: () => [{ body: composeMessage(it), from: 'N~視窗Z' }] })
-  run(env2)
-  assert.equal(env2.calls.sends.length, 0)
   for (const who of [
     { status: 1, stdout: '', stderr: 'x' },
+    { status: 2, stdout: '', stderr: '拒絕：找不到呼叫者所屬的 Claude 視窗' },
     { status: 0, stdout: '', stderr: '' },
-    { status: 0, stdout: '判定（行程鏈）：無\n判定（環境變數備援）：無\n機器節點判定：N\n', stderr: '' },
-    { status: 0, stdout: '判定（行程鏈）：pid=5 name=(無名)\n機器節點判定：N\n', stderr: '' },
-    { status: 0, stdout: '判定（行程鏈）：pid=5 name=甲\n機器節點判定失敗：x\n', stderr: '' },
-    { status: 0, stdout: '判定（行程鏈）：pid=5 name=甲\n機器節點判定：N~M\n', stderr: '' },
+    whoamiOut(''),
+    whoamiOut(null),
   ]) {
     const e3 = setup([it]); fakeCli(e3, { who })
     run(e3)
