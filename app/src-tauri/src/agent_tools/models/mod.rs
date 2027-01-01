@@ -685,6 +685,8 @@ pub(super) fn remember(vendor: Vendor, seen: VendorModels) {
 }
 
 #[cfg(test)]
+mod minimax_tests;
+#[cfg(test)]
 mod muse_tests;
 #[cfg(test)]
 mod tests;
