@@ -1,6 +1,6 @@
 use super::*;
 use crate::text_clip::{clean_text, clip_chars};
-use crate::vendor_adapter::{self, Menu};
+use crate::vendor_adapter::{self, Menu, ENTER};
 use crate::vendor_grok::screen::INPUT_MARK;
 
 pub(super) fn unknown_status(profile: &str, reason: &str) -> TermStatus {
@@ -217,7 +217,10 @@ fn vendor_menu(profile: &str, text: &str) -> Option<Menu> {
 }
 
 pub(super) fn vendor_pick(profile: &str, text: &str, n: u32) -> Option<AnswerKey> {
-    vendor_menu(profile, text)?.options.get(n.checked_sub(1)? as usize).map(|(key, _)| AnswerKey::Char(*key))
+    vendor_menu(profile, text)?.options.get(n.checked_sub(1)? as usize).map(|(key, _)| match *key {
+        ENTER => AnswerKey::Enter,
+        key => AnswerKey::Char(key),
+    })
 }
 
 pub(super) fn classify_prompt_for(profile: &str, text: &str) -> Option<ScreenPrompt> {
@@ -460,3 +463,7 @@ pub(super) fn normalize_title(raw: &str) -> Result<String, String> {
 #[cfg(test)]
 #[path = "grok_prompt_tests.rs"]
 mod grok_tests;
+
+#[cfg(test)]
+#[path = "mcode_prompt_tests.rs"]
+mod mcode_tests;
