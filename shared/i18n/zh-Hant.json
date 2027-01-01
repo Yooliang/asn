@@ -1066,7 +1066,7 @@
   "widget.five": "5 小時",
   "widget.fold": "收成一條",
   "widget.foot_low": "{who} 快用完",
-  "widget.foot_old": "數字太舊，點右上角更新",
+  "widget.foot_old": "有的數字比較舊，等那台電腦回報",
   "widget.foot_relogin": "{who} 登入過期，用這個帳號開一次 {vendor} 就會恢復",
   "widget.foot_reset": "{who} 的{window}已重置，待更新",
   "widget.foot_spare": "{name} 還剩 {pct}%",
