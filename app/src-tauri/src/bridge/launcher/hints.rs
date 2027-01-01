@@ -38,8 +38,6 @@ pub const MODEL_WITH_PI: &str = "經 pi 開的夥伴請用 pi 的提供者與模
 
 pub const MODEL_BG_UNSUPPORTED: &str = "這個背景夥伴開新夥伴時還不能指定型號，請不要選型號再開一次";
 
-pub const MODEL_BG_FORMAT: &str = "這個型號代號背景夥伴還不能用（只能用英數與 . _ -），請換一個";
-
 pub const AGY_LIST_UNREADABLE: &str = "這台電腦現在讀不到 agy 的型號清單，請稍後再試";
 
 pub const TERM_NO_CONSENT: &str = "這台電腦沒有開啟「允許我的其他設備替你的電腦開新夥伴」";
