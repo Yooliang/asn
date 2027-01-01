@@ -94,7 +94,7 @@ fn 不是從_session_檔讀出的_claude_列不帶來源_收件匣視窗照舊()
     inbox.mod_loaded = true;
     assert_eq!(state_source_of(&inbox), None);
     let d = dirs();
-    let w = crate::inbox_mode::roster_windows("T", "claude", d.screen.as_path(), &d.status, |_| true, NOW, None);
+    let w = crate::inbox_mode::roster_windows("T", "claude", d.screen.as_path(), &d.status, |_| true, NOW, None, &Default::default());
     assert!(roster_body(&w, None, Value::Null)["agents"][0].get("state_source").is_none());
 }
 

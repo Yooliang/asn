@@ -205,7 +205,7 @@ fn 名單_收件匣視窗加本機執行中的_claude_視窗_用傳入的存活�
     put(102, json!({"pid": 102, "name": "家-乙", "cwd": "/home/u/work", "status": "idle", "kind": "interactive", "entrypoint": "cli"}));
     put(103, json!({"pid": 103, "name": "家-已死", "kind": "interactive", "entrypoint": "cli"}));
     put(104, json!({"pid": 104, "name": "T", "kind": "interactive", "entrypoint": "cli"}));
-    let ws = roster_windows("T", "claude", sessions.path(), status.path(), |p| p != 103, 1000, None);
+    let ws = roster_windows("T", "claude", sessions.path(), status.path(), |p| p != 103, 1000, None, &Default::default());
     let body = roster_body_of(&ws);
     let agents = body["agents"].as_array().unwrap();
     let names: Vec<&str> = agents.iter().map(|a| a["name"].as_str().unwrap()).collect();
@@ -220,7 +220,7 @@ fn 名單_收件匣視窗加本機執行中的_claude_視窗_用傳入的存活�
 #[test]
 fn 名單_sessions_資料夾不存在也有收件匣視窗() {
     let d = tempfile::tempdir().unwrap();
-    let ws = roster_windows("T", "grok", &d.path().join("沒有"), &d.path().join("沒有2"), |_| true, 1, None);
+    let ws = roster_windows("T", "grok", &d.path().join("沒有"), &d.path().join("沒有2"), |_| true, 1, None, &Default::default());
     assert_eq!(ws.len(), 1);
     assert_eq!(roster_body_of(&ws)["agents"][0]["engine"], "grok");
 }

@@ -29,7 +29,9 @@ mod card_request;
 mod confirm;
 mod grant_ask;
 mod owner;
+mod report_cmd;
 mod room;
+pub(crate) use room::taipei_minute;
 mod pair_rooms;
 mod secret;
 mod send;
@@ -90,7 +92,7 @@ impl Io<'_> {
     }
 }
 
-pub const SUBCOMMANDS: [&str; 20] = ["replied", "send", "status", "note", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate", codex_mail::SUBCOMMAND];
+pub const SUBCOMMANDS: [&str; 21] = ["report", "replied", "send", "status", "note", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate", codex_mail::SUBCOMMAND];
 
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
@@ -143,6 +145,7 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
             "send" => send::main(rest, env, io).await,
             "status" => status_cmd::main(rest, env, io).await,
             "note" => note_cmd::main(rest, env, io).await,
+            "report" => report_cmd::main(rest, env, io),
             "recv" => recv::main(rest, env, io).await,
             "room" => room::main(rest, env, io).await,
             "ledger" => ledger_cmd::main(rest, env, io).await,
