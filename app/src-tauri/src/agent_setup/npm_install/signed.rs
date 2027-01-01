@@ -58,12 +58,17 @@ fn signed_by_npm(l: &Listing) -> bool {
 }
 
 pub fn latest(fetch: &dyn Fetch, package: &str) -> Result<Release, Fail> {
+    at(fetch, package, "latest")
+}
+
+pub fn at(fetch: &dyn Fetch, package: &str, which: &str) -> Result<Release, Fail> {
     let strange = |raw: String| Fail::new(text(LANG, "npm.bad_answer", &[]), raw);
-    let body = fetch.get_text(&format!("https://{HOST}/{package}/latest"), MAX).map_err(|e| Fail::new(text(LANG, "npm.not_reached", &[]), e))?;
+    let body = fetch.get_text(&format!("https://{HOST}/{package}/{which}"), MAX).map_err(|e| Fail::new(text(LANG, "npm.not_reached", &[]), e))?;
     let l: Listing = serde_json::from_str(&body).map_err(|e| strange(e.to_string()))?;
     let sum = l.dist.integrity.strip_prefix("sha512-").and_then(decode).filter(|sum| sum.len() == 64);
-    let (Some(sum), true, true) = (sum, l.package == package, plain_version(&l.version)) else {
-        return Err(strange(format!("asked for {package}, got {}@{} {}", l.package, l.version, l.dist.integrity)));
+    let asked = which == "latest" || which == l.version;
+    let (Some(sum), true, true) = (sum, l.package == package && asked, plain_version(&l.version)) else {
+        return Err(strange(format!("asked for {package}@{which}, got {}@{} {}", l.package, l.version, l.dist.integrity)));
     };
     if !signed_by_npm(&l) {
         return Err(Fail::new(text(LANG, "npm.bad_signature", &[]), format!("{}@{} has no valid signature from {KEY_ID}", l.package, l.version)));

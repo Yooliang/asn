@@ -7,8 +7,8 @@ import { srcModule } from '../helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('只支援 Codex 和 MiniMax（Grok 之後才支援）', () => {
-  assert.deepEqual(Object.keys(VENDORS), ['codex', 'minimax'])
+test('支援 Codex、Grok、MiniMax', () => {
+  assert.deepEqual(Object.keys(VENDORS), ['codex', 'grok', 'minimax'])
 })
 
 test('送出的回應：已經有進行中的請求＝這筆沒建立；有 rid 才開始等', () => {
