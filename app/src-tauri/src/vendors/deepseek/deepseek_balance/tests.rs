@@ -254,3 +254,16 @@ fn _1918_存_讀_移除_成功或失敗_記錄和交給畫面的都沒有金鑰(
         assert!(!line.contains(key), "{line}");
     }
 }
+
+#[tokio::test]
+async fn _1918_還能不能用_讀過才知道_過期或移除就說不知道() {
+    for (ok, body) in [(true, documented()), (false, json!({ "is_available": false, "balance_infos": [{ "currency": "CNY", "total_balance": "0.00" }] }))] {
+        let (s, vault, last) = (site(200, body), Drawer(Default::default()), Mutex::default());
+        let desk = Desk { vault: &vault, url: &s.url, last: &last };
+        assert_eq!(desk.usable(NOW), None);
+        desk.save(KEY, NOW).await.unwrap();
+        assert_eq!((desk.usable(NOW), desk.usable(NOW + KEEP_MS)), (Some(ok), None));
+        desk.forget();
+        assert_eq!(desk.usable(NOW), None);
+    }
+}

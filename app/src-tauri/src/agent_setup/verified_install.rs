@@ -656,7 +656,7 @@ mod tests {
     fn 三家的白名單都對得上實際的官方網址() {
         let c = super::super::claude_install::SPEC;
         assert!(url_allowed("https://downloads.claude.ai/claude-code-releases/2.1.316/win32-x64/claude.exe", c.host, c.path_prefix));
-        let x = super::super::codex_install::SPEC;
+        let x = crate::codex_install::SPEC;
         assert!(url_allowed("https://releases.openai.com/codex/releases/0.167.0/codex-package-x86_64-pc-windows-msvc.tar.gz", x.host, x.path_prefix));
         assert!(!url_allowed("https://releases.openai.com/codex/channels/latest", x.host, x.path_prefix), "套件只能從 releases/ 底下下載");
     }
