@@ -765,6 +765,7 @@ mod codex_takeover;
 mod pi_handover;
 mod dispatch;
 mod mod_ops;
+#[path = "../vendors/pi/pi_ops.rs"]
 mod pi_ops;
 pub(crate) use self::mod_ops::ask_id;
 mod basic_ops;
