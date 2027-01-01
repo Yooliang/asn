@@ -1282,7 +1282,6 @@ async fn 遠端開_codex_與沒列在清單的設定_一律驗不過() {
     assert!(l.env.started.lock().unwrap().is_empty() && l.env.enqueued.lock().unwrap().is_empty());
 }
 
-/// 守門：遠端 start 的 pi 要走擴充載入（launch/pi.rs），不能當一般視窗直接開（會開出不收信的 pi）
 #[test]
 fn 守門_遠端啟動的_pi_走_plan() {
     let src = crate::settings::src_scan::module_source("launch/local.rs");

@@ -102,4 +102,5 @@ impl Pi<'_> {
 }
 
 #[cfg(test)]
+#[path = "pi_auto_resume/tests.rs"]
 mod tests;

@@ -24,7 +24,9 @@ pub(crate) mod console;
 pub(crate) mod console_resolve;
 pub(crate) mod cwds;
 pub(crate) mod local;
+#[path = "../vendors/claude/claude_pretrust.rs"]
 pub(crate) mod pretrust;
+#[path = "../vendors/pi/pi_launch.rs"]
 pub(crate) mod pi;
 #[path = "../vendors/pi/pi_models.rs"]
 pub(crate) mod pi_models;
@@ -37,6 +39,7 @@ pub(crate) mod profiles;
 pub(crate) mod remote_control;
 pub(crate) mod claude_screen;
 pub(crate) mod menu_screen;
+pub(crate) mod screen_rule;
 #[cfg_attr(not(all(term_host, not(test))), allow(dead_code))]
 pub(crate) mod auto_continue;
 #[cfg(test)]

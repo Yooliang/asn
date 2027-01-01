@@ -25,7 +25,7 @@ mod run;
 
 pub use redact::{mask_reason, mask_text};
 pub use crate::model_id::{valid_model_id, MODEL_ID_PATTERN};
-pub use parse::{parse_agy, parse_codex, parse_pi, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
+pub use parse::{parse_agy, parse_codex, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
 pub(crate) use parse::{collect, push_unique, strip_bom};
 pub use run::{run, run_blocking, run_with_input, RunFail, Spawn};
 
@@ -178,14 +178,11 @@ impl VendorModels {
     pub fn pending(v: Vendor) -> Self {
         Self::new(v, Status::Pending, None, vec![], "尚未讀取")
     }
-    /// 一家的原始輸出 → 結果。**有輸出卻一筆都解析不出來＝解析失敗**（error／parse_failed），不能叫人去登入；
-    /// 只有真的沒輸出（去掉空白與 BOM 後是空的）才算「沒列出任何型號」。Codex 不需要登入，空清單一律是解析失敗
     pub fn from_text(v: Vendor, text: &str) -> Self {
         let blank = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}').is_empty();
-        // 每家明列、不留萬用分支：新增廠牌時編譯器會逼著決定怎麼解析，不會默默套 Codex 的 JSON 解析器
         let list = match v {
             Vendor::Claude => return claude_unsupported(),
-            Vendor::Pi => parse_pi(text),
+            Vendor::Pi => crate::pi_model_parse::parse_pi(text),
             Vendor::Gemini => parse_agy(text),
             Vendor::Muse => crate::muse_models::parse_muse(text),
             Vendor::Codex => match parse_codex(text) {
