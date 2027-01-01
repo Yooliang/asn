@@ -452,7 +452,7 @@ mod desktop {
 
     // ---------------------------------------------------------------- R6 quota-readers.json
 
-    use crate::quota_readers::{load_settings, set_source, Settings, MAX_MINIMAX};
+    use crate::{minimax_quota::MAX_MINIMAX, quota_readers::{load_settings, set_source, Settings}};
     fn old_quota(home: &Path) -> Settings {
         let Ok(text) = std::fs::read_to_string(home.join(".asn").join("quota-readers.json")) else { return Settings::default() };
         let mut s: Settings = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default();

@@ -20,11 +20,6 @@ pub(crate) async fn get_json(req: reqwest::RequestBuilder) -> Result<Value, Fail
     resp.json().await.map_err(|_| Failure::Other("回應格式不對".into()))
 }
 
-pub(super) async fn read_minimax(key: &str, now_ms: i64) -> Result<Vec<Value>, Failure> {
-    let req = client()?.get(MINIMAX_URL).bearer_auth(key).header("user-agent", "asn-quota-reader");
-    parse_minimax(&get_json(req).await?, now_ms)
-}
-
 pub(super) async fn read_agy(home: &Path, bin: &Path, now_ms: i64) -> Result<(), Failure> {
     let bin = crate::agent_setup::agy_install::launchable_async(bin.to_path_buf()).await.map_err(Failure::Other)?;
     read_agy_with(home, now_ms, |log| async move {

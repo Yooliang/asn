@@ -80,7 +80,7 @@ mod names_doc {
 #[cfg(desktop)]
 mod prefs {
     use super::{lenient, lenient_true};
-    use crate::quota_readers::MAX_MINIMAX;
+    use crate::minimax_quota::MAX_MINIMAX;
     use crate::settings::{Doc, Scope};
     use serde::{Deserialize, Serialize};
     use serde_json::{Map, Value};

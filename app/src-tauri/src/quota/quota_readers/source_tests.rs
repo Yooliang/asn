@@ -17,7 +17,7 @@ impl QuotaSource for Fake {
     }
 
     fn logins(&self, _at: &Place, _s: &Settings) -> Vec<Login> {
-        vec![Login { id: "fake-9536".into(), mark: Some(1) }]
+        vec![Login { id: "fake-9536".into(), account: String::new(), mark: Some(1) }]
     }
 
     fn reads_again_when_login_changes(&self) -> bool {
@@ -38,6 +38,10 @@ impl QuotaSource for Fake {
     }
 
     fn show(&self, _s: &Settings, _failures: &HashMap<String, String>, _page: &mut Value) {}
+
+    fn rows(&self, _read: &HashMap<String, Vec<Value>>) -> Vec<Value> {
+        vec![]
+    }
 }
 
 #[tokio::test]

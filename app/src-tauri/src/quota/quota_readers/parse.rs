@@ -70,25 +70,6 @@ pub(crate) fn iso_shape(s: &str) -> String {
         .collect()
 }
 
-pub fn parse_minimax(v: &Value, now_ms: i64) -> Result<Vec<Value>, Failure> {
-    if v["base_resp"]["status_code"].as_i64() != Some(0) {
-        return Err(Failure::Other("回傳失敗狀態".into()));
-    }
-    let list = v["model_remains"].as_array().ok_or(Failure::Other("缺少額度欄位".into()))?;
-    let row = list.iter().find(|m| m["model_name"] == "general").ok_or(Failure::Other("缺少額度欄位".into()))?;
-    let ms_iso = |k: &str| row[k].as_i64().filter(|ms| *ms > 0).map(iso_secs);
-    let mut out = vec![];
-    if let Some(left) = row["current_interval_remaining_percent"].as_f64() {
-        out.extend(window("five_hour", left, ms_iso("end_time"), now_ms));
-    }
-    if matches!(row["current_weekly_status"].as_i64(), Some(1 | 2)) {
-        if let Some(left) = row["current_weekly_remaining_percent"].as_f64() {
-            out.extend(window("weekly", left, ms_iso("weekly_end_time"), now_ms));
-        }
-    }
-    Ok(out)
-}
-
 pub fn agy_statusline(stdout: &str, email: &str) -> Option<String> {
     let v: Value = serde_json::from_str(stdout.trim_start_matches('\u{feff}').trim()).ok()?;
     if v["status"] != "SUCCESS" {

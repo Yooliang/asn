@@ -860,6 +860,8 @@
   "quota_read.grok_again": "Your Grok sign-in has expired. Open Grok once on this computer or sign in again.",
   "quota_read.grok_no_login": "No sign-in data",
   "quota_read.line": "Reading quota for {who}: {why}",
+  "quota_read.minimax_again": "Your MiniMax sign-in has expired. Enter the key again.",
+  "quota_read.minimax_no_key": "No key found",
   "quota_read.odd_reset": "The reset time has an unknown format (shape {shape})",
   "rename.codex_footer_later": "The name at the bottom of its window changes the next time it is reopened.",
   "rename.codex_keeps_window": "The window stays open and the conversation is kept.",

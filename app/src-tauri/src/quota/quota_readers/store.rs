@@ -13,7 +13,6 @@ pub enum Failure {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Source<'a> {
     Gemini,
-    MiniMax,
     ClaudeExtra(&'a str),
 }
 
@@ -29,7 +28,6 @@ impl Failure {
     pub fn user_text(&self, who: Source) -> String {
         match (self, who) {
             (Failure::Auth, Source::Gemini) => "Gemini 登入已過期，請在這台開一次 agy 或重新登入".into(),
-            (Failure::Auth, Source::MiniMax) => "MiniMax 登入已過期，請重新輸入 key".into(),
             (Failure::Auth, Source::ClaudeExtra(name)) => format!("Claude（{name}）登入已過期，請重新登入這個帳號"),
             (Failure::Other(s), Source::ClaudeExtra(name)) => format!("Claude（{name}）：{}", plain_other(s)),
             (Failure::Other(s), _) => plain_other(s),
@@ -83,7 +81,6 @@ impl Gate {
 #[derive(Debug, Clone, Default)]
 pub struct Store {
     pub(super) read: HashMap<&'static str, HashMap<String, (Vec<Value>, i64)>>,
-    pub(super) minimax: HashMap<String, (Vec<Value>, i64)>,
     pub(super) extra_claude: HashMap<String, (Vec<Value>, i64)>,
 }
 
@@ -109,17 +106,8 @@ impl Store {
     pub fn windows(&self, vendor: &str, now_ms: i64) -> HashMap<String, Vec<Value>> {
         self.read.get(vendor).into_iter().flatten().filter(|(_, (w, at))| !w.is_empty() && now_ms - at < KEEP_MS).map(|(e, (w, _))| (e.clone(), w.clone())).collect()
     }
-    pub fn minimax_rows(&self, now_ms: i64) -> Vec<Value> {
-        let mut emails: Vec<&String> = self.minimax.keys().collect();
-        emails.sort();
-        emails
-            .into_iter()
-            .take(MAX_MINIMAX)
-            .filter_map(|e| {
-                let (w, at) = &self.minimax[e];
-                (!w.is_empty() && now_ms - at < KEEP_MS).then(|| json!({ "vendor": "minimax", "email": e, "plan": "", "current": true, "windows": w }))
-            })
-            .collect()
+    pub fn rows(&self, now_ms: i64) -> Vec<Value> {
+        SOURCES.iter().flat_map(|source| source.rows(&self.windows(source.vendor(), now_ms))).collect()
     }
     /// Claude 額外帳號：email → 窗
     pub fn extra_claude_windows(&self, now_ms: i64) -> HashMap<String, Vec<Value>> {
@@ -131,7 +119,6 @@ impl Store {
                 read.retain(|email, _| source.keeps(s, email));
             }
         }
-        self.minimax.retain(|e, _| s.minimax.contains(e));
         if !s.extra_claude_usage {
             self.extra_claude.clear();
         }
@@ -139,12 +126,12 @@ impl Store {
 }
 
 pub fn report_extras(now_ms: i64) -> ReaderExtras {
-    store(|s| ReaderExtras { grok: s.windows("grok", now_ms), minimax: s.minimax_rows(now_ms), extra_claude: s.extra_claude_windows(now_ms) })
+    store(|s| ReaderExtras { grok: s.windows("grok", now_ms), added: s.rows(now_ms), extra_claude: s.extra_claude_windows(now_ms) })
 }
 
 #[derive(Debug, Default, Clone)]
 pub struct ReaderExtras {
     pub grok: HashMap<String, Vec<Value>>,
-    pub minimax: Vec<Value>,
+    pub added: Vec<Value>,
     pub extra_claude: HashMap<String, Vec<Value>>,
 }

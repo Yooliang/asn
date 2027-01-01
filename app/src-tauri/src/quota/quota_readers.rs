@@ -1,4 +1,3 @@
-use crate::claude_accounts::normalize_email;
 use crate::quota_core::iso_secs;
 use crate::nowin::NoWindow;
 use serde_json::{json, Value};
@@ -14,8 +13,6 @@ const KEEP_MS: i64 = 60 * 60_000;
 const HTTP_TIMEOUT_SECS: u64 = 20;
 const AGY_TIMEOUT_SECS: u64 = 30;
 const AGY_PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
-pub const MAX_MINIMAX: usize = 2;
-const MINIMAX_URL: &str = "https://api.minimax.io/v1/token_plan/remains";
 const AGY_GROUP: &str = "Gemini Models";
 
 #[cfg(windows)]
@@ -30,7 +27,7 @@ pub mod cred {
     /// 測試版的假後端：記憶體裡每個執行緒各一份，測試完全不碰真的憑證管理員
     /// （#2200：憑證管理員是整台機器共用，多行程並行時會弄丟項目，而且開發機上放著真的金鑰）
     #[cfg(test)]
-    pub(super) mod fake {
+    pub(crate) mod fake {
         use std::cell::RefCell;
         use std::collections::HashMap;
         thread_local! {
@@ -149,8 +146,6 @@ use self::source::{read_sources, Seat};
 use crate::vendor_quota::SOURCES;
 #[path = "quota_readers/readers.rs"]
 mod readers;
-#[path = "quota_readers/creds.rs"]
-mod creds;
 #[path = "quota_readers/run.rs"]
 mod run;
 #[path = "quota_readers/agy.rs"]
@@ -160,26 +155,11 @@ use self::agy::{agy_log_path, agy_watch, read_agy_with, terminal_read_since, Agy
 #[cfg(test)]
 use self::agy::{judge_agy, log_emails, signed_out, usable_partner};
 #[allow(unused_imports)]
-#[cfg(not(test))]
-use self::creds::{cred_target};
-#[allow(unused_imports)]
-#[cfg(not(windows))]
-use self::creds::{delete_minimax_key, minimax_key, store_minimax_key};
-#[allow(unused_imports)]
-#[cfg(test)]
-use self::creds::{CRED_TEST_PREFIX, cred_target};
-#[allow(unused_imports)]
-#[cfg(windows)]
-use self::creds::{delete_minimax_key, minimax_key, store_minimax_key};
-#[allow(unused_imports)]
-#[cfg_attr(not(windows), allow(dead_code))]
-use self::creds::{CRED_PREFIX};
-#[allow(unused_imports)]
-pub use self::parse::{agy_statusline, parse_minimax};
+pub use self::parse::{agy_statusline};
 #[allow(unused_imports)]
 pub(crate) use self::parse::{iso_or_none, iso_shape, parse_iso_flex, window};
 #[allow(unused_imports)]
-use self::readers::{agy_paused, read_agy, read_minimax, run_with_timeout, Cut};
+use self::readers::{agy_paused, read_agy, run_with_timeout, Cut};
 #[allow(unused_imports)]
 #[cfg(not(windows))]
 use self::readers::{kill_tree};
@@ -189,13 +169,14 @@ use self::readers::{kill_tree};
 #[allow(unused_imports)]
 pub(crate) use self::readers::{client, get_json, modified_ms};
 #[allow(unused_imports)]
-use self::run::{AgyEnv, Gates, note_agy, note_minimax, tick};
+use self::run::{AgyEnv, Gates, note_agy, tick};
 #[allow(unused_imports)]
 pub use self::run::{run_loop};
 #[allow(unused_imports)]
-use self::settings::{CHANGES, changed, clean_key, dir_of, update_settings, view_with};
+use self::settings::{CHANGES, dir_of};
+pub(crate) use self::settings::change_settings;
 #[allow(unused_imports)]
-pub use self::settings::{Settings, add_minimax, load_settings, remove_minimax, set_source, view};
+pub use self::settings::{Settings, load_settings, set_source, view};
 #[allow(unused_imports)]
 #[cfg(test)]
 pub use self::settings::{settings_path};

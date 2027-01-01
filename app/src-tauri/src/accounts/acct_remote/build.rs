@@ -196,7 +196,7 @@ pub fn with_reader_rows(attempts: Vec<Value>, extras: &crate::quota_readers::Rea
     let mut emails: Vec<&String> = extras.extra_claude.keys().filter(|e| !known.contains(e)).collect();
     emails.sort();
     // 額外帳號不在這台的帳號庫，標 extra：後台不記進可切換的清單，只進帳號列表
-    let added: Vec<Value> = emails.into_iter().map(|e| json!({ "vendor": "claude", "email": e, "plan": "", "current": false, "extra": true, "windows": extras.extra_claude[e] })).chain(extras.minimax.iter().cloned()).collect();
+    let added: Vec<Value> = emails.into_iter().map(|e| json!({ "vendor": "claude", "email": e, "plan": "", "current": false, "extra": true, "windows": extras.extra_claude[e] })).chain(extras.added.iter().cloned()).collect();
     if added.is_empty() || out.is_empty() {
         return out;
     }

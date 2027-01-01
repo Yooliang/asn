@@ -42,7 +42,7 @@ fn 重置時間認不得時只記形狀() {
 
 #[test]
 fn 登入失效和其他原因寫給使用者看的字() {
-    let login = Login { id: ID.into(), mark: None };
+    let login = Login { id: ID.into(), account: String::new(), mark: None };
     let shown = |f: Failure| f.shown(GrokQuota.sign_in_again(&login));
     assert_eq!(shown(Failure::Auth), "Grok 登入已過期，請在這台開一次 Grok 或重新登入");
     assert_eq!(shown(Failure::Other("連線失敗".into())), "連線失敗");

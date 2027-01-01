@@ -9,6 +9,7 @@ pub struct Place<'a> {
 
 pub struct Login {
     pub id: String,
+    pub account: String,
     pub mark: Option<i64>,
 }
 
@@ -31,6 +32,7 @@ pub trait QuotaSource: Sync {
     fn sign_in_again(&self, login: &Login) -> String;
     fn switch(&self, source: &str, on: bool) -> Option<Change>;
     fn show(&self, s: &Settings, failures: &HashMap<String, String>, page: &mut Value);
+    fn rows(&self, read: &HashMap<String, Vec<Value>>) -> Vec<Value>;
 }
 
 #[derive(Default)]
