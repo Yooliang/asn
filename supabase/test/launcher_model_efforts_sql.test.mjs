@@ -32,6 +32,8 @@ test('實跑：只留清單裡那幾個型號的檔位，怪字丟掉、最多 1
   assert.deepEqual(await clean({ 'gpt-6-luna': ['low', 'Bad One', 'HIGH', 3, null, 'max'], 'gpt-9': ['low'], 'gpt-5.5': 'low' }), [row({ efforts: { 'gpt-6-luna': ['low', 'max'] } })])
   const many = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent', 'a', 'b', 'c', 'd', 'e']
   assert.deepEqual((await clean({ 'gpt-5.5': many }))[0].efforts, { 'gpt-5.5': many.slice(0, 12) })
+  const fits = 'a'.repeat(16)
+  assert.deepEqual((await clean({ 'gpt-5.5': ['b'.repeat(17), fits] }))[0].efforts, { 'gpt-5.5': [fits] })
 })
 
 test('實跑：沒有檔位、形狀不對：不帶這個欄位，型號照存', { skip }, async () => {

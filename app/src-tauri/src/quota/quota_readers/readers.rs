@@ -43,9 +43,7 @@ pub(super) async fn read_agy(home: &Path, bin: &Path, now_ms: i64) -> Result<(),
     .await
 }
 
-/// 跑外部程式，逾時就收掉自己開的這一棵。`kill_on_drop` 只收得到直接的程序，
-/// `resolve_binary` 可能回包裝腳本（npm 的 `.cmd`），底下還有子程序，所以要趁它還在時用 taskkill /T。
-pub(super) async fn run_with_timeout<A: AsRef<std::ffi::OsStr>>(program: &std::ffi::OsStr, args: &[A], envs: &[(&str, &str)], limit: std::time::Duration) -> Result<std::process::Output, Cut> {
+pub(crate) async fn run_with_timeout<A: AsRef<std::ffi::OsStr>>(program: &std::ffi::OsStr, args: &[A], envs: &[(&str, &str)], limit: std::time::Duration) -> Result<std::process::Output, Cut> {
     let mut command = tokio::process::Command::new(program);
     command
         .args(args)
@@ -88,8 +86,8 @@ pub(super) async fn run_with_timeout<A: AsRef<std::ffi::OsStr>>(program: &std::f
     }
 }
 
-pub(super) struct Cut {
-    pub(super) failure: Failure,
+pub(crate) struct Cut {
+    pub(crate) failure: Failure,
     pub(super) stdout: Vec<u8>,
     pub(super) stderr: Vec<u8>,
 }

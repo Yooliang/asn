@@ -135,3 +135,19 @@ fn _1917_記的時間超過三十分鐘才算舊_有又看一次的就看那次(
     assert_eq!([(&tips, 0), (&tips, FRESH_MS), (&tips, FRESH_MS + 1), (&seen, 1), (&seen, FRESH_MS + 1)].map(|(t, d)| grown_old(t, at + d)), [false, false, true, false, true]);
     assert!(!grown_old(&json!({}), at));
 }
+
+#[test]
+fn _9499_舊版的字沒有收件匣那一格_用手上這一版的_其他照那一版() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut old = builtin().clone();
+    old["v"] = json!(3);
+    old["fixed"]["vendors"].as_object_mut().unwrap().remove("inbox");
+    old["changing"]["status"]["self"] = json!("第三版的你自己");
+    let mut texts = TipTexts::at(dir.path());
+    assert!(texts.keep(&json!({ "tip_texts": [old] })).is_empty());
+    let tips = json!({ "v": 3, "at": "2026-12-27T12:15:00Z", "vendor": "auto", "acts": [], "status": [{ "who": "self", "quota": { "state": "ok" } }] });
+    let t = texts.section(&tips, "inbox").unwrap();
+    assert!(t.contains("跑這一則附的回信指令") && !t.contains("原樣寄回") && !t.contains("選項框"), "{t}");
+    assert!(t.contains("第 3 版") && t.contains("第三版的你自己：額度還夠"), "{t}");
+    assert!(texts.section(&tips, "誰也不認得").unwrap().contains("原樣寄回"));
+}

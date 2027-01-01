@@ -253,6 +253,9 @@ pub(crate) fn maybe_asking(screen: &str) -> bool {
     let lines: Vec<Line> = screen.trim_end().lines().map(line_of).collect();
     let bottom = lines.len().saturating_sub(BOTTOM);
     let Some(at) = lines.iter().rposition(|l| cursor_of(&l.body).is_some_and(|rest| !blank(rest))).filter(|at| *at >= bottom) else { return false };
+    if lines[at + 1..].iter().any(|l| cursor_of(&l.body).is_some()) {
+        return false;
+    }
     let label_at = lines[at].body.chars().count() - cursor_of(&lines[at].body).unwrap_or("").trim_start().chars().count();
     let beside = |i: usize| lines.get(i).is_some_and(|l| !blank(&l.body) && !is_rule(&l.body) && indent(&l.body) > 0 && indent(&l.body) <= label_at);
     (beside(at + 1) || at > 0 && beside(at - 1)) && !says_type_here(&lines[at..])

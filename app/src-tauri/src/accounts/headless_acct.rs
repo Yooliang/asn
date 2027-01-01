@@ -67,7 +67,7 @@ impl Setup {
     }
 }
 
-pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf, setup: Setup, muse: Option<crate::quota_readers::Muse>) {
+pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf, setup: Setup) {
     claude_login::spawn_watch(claude_accounts::claude_home());
     let log2 = log.clone();
     let report_dir = data_dir.clone();
@@ -96,7 +96,7 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     };
     let codex = crate::codex_library::keep_loop(Duration::from_secs(25), Duration::from_secs(60), |_| {});
     let readers_log = log.clone();
-    let readers = crate::quota_readers::run_loop(crate::identity::home_dir(), crate::grok_accounts::grok_home(), muse, crate::launch::term::free_memory_bytes, move |l| readers_log.line(&l));
+    let readers = crate::quota_readers::run_loop(crate::identity::home_dir(), crate::grok_accounts::grok_home(), crate::launch::term::free_memory_bytes, move |l| readers_log.line(&l));
     tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto, grok, readers, installs, codex);
 }
 
@@ -342,7 +342,7 @@ mod tests {
         assert!(Setup::Windows.touches_claude());
         let src = include_str!("../headless.rs");
         let inbox = src.split("fn run_inbox(").nth(1).and_then(|rest| rest.split("fn wait_for_stop_or_update(").next()).unwrap();
-        assert!(inbox.contains("Muse::here(&cfg.engine, &cfg.dir, ") && inbox.contains("headless_acct::Setup::ListenOnly, muse)"));
+        assert!(inbox.contains("headless_acct::Setup::ListenOnly"));
         assert_eq!(src.matches("headless_acct::Setup::Windows").count(), 1);
     }
 }

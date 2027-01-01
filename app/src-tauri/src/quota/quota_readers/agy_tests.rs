@@ -58,7 +58,7 @@ async fn agy_low_memory_skips_without_failure() {
     assert_ne!(unknown.agy, Gate::default(), "讀不到空記憶體照跑");
 }
 
-pub(super) fn fake_program(dir: &Path, unix_body: &str, windows_body: &str) -> PathBuf {
+fn fake_program(dir: &Path, unix_body: &str, windows_body: &str) -> PathBuf {
     #[cfg(windows)]
     {
         let _ = unix_body;

@@ -142,9 +142,6 @@ mod agy_tests;
 #[path = "quota_readers/default_on_tests.rs"]
 #[cfg(test)]
 mod default_on_tests;
-#[path = "../vendors/muse/quota_tests.rs"]
-#[cfg(test)]
-mod muse_tests;
 
 #[path = "quota_readers/settings.rs"]
 mod settings;
@@ -153,16 +150,13 @@ mod parse;
 #[path = "quota_readers/store.rs"]
 mod store;
 #[path = "quota_readers/readers.rs"]
-mod readers;
+pub(crate) mod readers;
 #[path = "quota_readers/creds.rs"]
 mod creds;
 #[path = "quota_readers/run.rs"]
 mod run;
 #[path = "quota_readers/agy.rs"]
 mod agy;
-#[path = "../vendors/muse/quota.rs"]
-mod muse;
-pub use self::muse::Muse;
 pub use self::agy::{note_agy_reply, note_agy_roster};
 use self::agy::{agy_log_path, agy_watch, read_agy_with, terminal_read_since, AgyWatch};
 #[cfg(test)]

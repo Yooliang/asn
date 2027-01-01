@@ -8,6 +8,7 @@ pub(crate) enum Rebuild {
     Main,
     Chat,
     Panel(&'static str),
+    Widget,
     Close,
 }
 
@@ -16,6 +17,7 @@ pub(crate) fn rebuild_of(label: &str) -> Rebuild {
         "list" => Rebuild::Main,
         "panel-guide" => Rebuild::Panel("guide"),
         "panel-setting" => Rebuild::Panel("setting"),
+        "quota-widget" => Rebuild::Widget,
         l if l.starts_with("chat-") => Rebuild::Chat,
         _ => Rebuild::Close,
     }
@@ -84,6 +86,11 @@ mod tests {
         for once in ["panel-fpshow", "panel-fpshow-2", "askpass-1", "toast-0", "setup-progress", "shot-0"] {
             assert_eq!(rebuild_of(once), Rebuild::Close, "{once}");
         }
+    }
+
+    #[test]
+    fn 整個引擎結束_額度小工具也重建_不會選單打勾卻不見() {
+        assert_eq!(rebuild_of("quota-widget"), Rebuild::Widget);
     }
 
     #[test]

@@ -405,6 +405,7 @@ fn build_window(app: &tauri::AppHandle, s: &Snapshot, kind: rebuild::Rebuild) ->
             let size = s.size.map_or((720.0, 600.0), |z| (f64::from(z.width) / s.scale, f64::from(z.height) / s.scale));
             tauri::async_runtime::block_on(crate::wins::open_panel(app.clone(), frame, panel.into(), s.title.clone(), size.0, size.1))
         }
+        Rebuild::Widget => crate::wins::quota_desk::open(app),
         Rebuild::Close => Ok(()),
     }
 }
