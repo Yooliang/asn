@@ -16,7 +16,7 @@ fn switch_acp(acp: &dyn AcpAdmin, key: &WorkerKey, model: &str, effort: &str) ->
         },
     };
     let model_text = switched.as_ref().map(|r| {
-        let how = if r["restarted"] == json!(true) { "工作者帶同一段對話重開了，對話保留" } else { "沒有重開，對話保留" };
+        let how = if r["restarted"] == json!(true) { "帶同一段對話重開了，對話保留" } else { "沒有重開，對話保留" };
         let keep = if r["saved"] == json!(false) { "；但沒能記下來，重開 ASN 後會回到原本的模型" } else { "" };
         format!("已切換模型：{how}{keep}")
     });
@@ -71,14 +71,14 @@ impl PartnerOps {
                 if op.op == "remove" {
                     self.stage(op, "closing");
                     return match acp.remove(key) {
-                        Ok(r) => ok("已移除：結束了工作者的程序，並從夥伴記錄刪掉；工作資料夾的檔案留著", Some(r)),
+                        Ok(r) => ok("已移除：已關掉，並從夥伴記錄刪掉；工作資料夾的檔案留著", Some(r)),
                         Err(e) => failed(e),
                     };
                 }
                 if op.op == "close" {
                     self.stage(op, "closing");
                     return match acp.stop(key) {
-                        Ok(r) => ok("已結束工作者的程序，本次不再收信；名單上顯示「已停止」，按「重開」或重啟 ASN 後恢復（沒有改任何設定）", Some(r)),
+                        Ok(r) => ok("已關掉，這次不再收信；名單上顯示「已停止」，按「重開」或重啟 ASN 後恢復（沒有改任何設定）", Some(r)),
                         Err(e) => failed(e),
                     };
                 }
@@ -90,7 +90,7 @@ impl PartnerOps {
                     };
                     self.stage(op, "opening");
                     return match acp.wait_started(key, RESTART_WAIT) {
-                        Ok(()) => ok("已結束工作者的程序，ASN 會重新啟動它，對話保留", Some(r)),
+                        Ok(()) => ok("已關掉，ASN 會重新啟動它，對話保留", Some(r)),
                         Err(e) => failed(format!("舊的關掉了，但沒有重新開起來：{e}")),
                     };
                 }

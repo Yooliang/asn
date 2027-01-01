@@ -214,14 +214,12 @@ fn window_environ(pid: u32) -> Option<Vec<u8>> {
 }
 
 impl PartnerOps {
-    /// 本機發起專用的副本（見檔頭）：只有程式內部的壓縮巡檢與工作管理員的「交接」鈕會用，後台佇列碰不到
     pub(crate) fn local_twin(&self) -> Arc<PartnerOps> {
         let mut twin = PartnerOps::new(self.relay.clone(), self.log.clone(), self.handoff_dir.clone(), Arc::new(LocalEnv(self.env.clone())), self.dirs.clone(), self.protect.clone());
-        // 換班登記的「新對話屬於哪一位」要交到原本那份，收發橋只從那裡取（#2898）
         let own = Arc::get_mut(&mut twin).expect("剛建好的副本只有這一份參考");
         own.inherits = self.inherits.clone();
-        // 「換班等前任」的清單也交到原本那份：等交接期間遠端按「關閉」照換班的規則放行（#2990；操作位由 `run_handover` 在原本那份佔）
         own.handing = self.handing.clone();
+        own.acp = Mutex::new(self.acp_admin());
         if let Some(directory) = self.directory.lock().unwrap().clone() {
             twin.set_directory(directory);
         }
@@ -372,6 +370,8 @@ impl PartnerOps {
         st.progress.retain(|k, _| live.contains(k.as_str()));
         st.custom_why.retain(|k, _| live.contains(k.as_str()));
         crate::bridge::usage_totals::publish_custom(wins.iter().map(|w| (w.sid.clone(), w.custom_config)));
+        drop(st);
+        wins.extend(self.acp_admin().map(|a| a.compact_wins()).unwrap_or_default().into_iter().map(|w| w.win));
         wins
     }
 
@@ -467,11 +467,10 @@ impl PartnerOps {
         let who = if auto { format!("本機（壓縮 {count} 次自動交接）") } else { "本機（工作管理員按交接）".to_string() };
         let partner_id = self.partner_of_session(&sid).map(|p| p.to_string()).unwrap_or_default();
         let name = shown.to_string();
-        // 按了「交接」、在等答覆的人（自動交接沒有）
         let asked = if auto { None } else { self.compact.lock().unwrap_or_else(|e| e.into_inner()).replies.remove(&sid) }.unwrap_or_default();
-        // 和遠端操作搶同一個位子：搶不到就先不交接。不算失敗（不寄信）、不算叫過這一輪，自動的下一次巡檢再看
-        let Some(turn) = self.turn_guard(lock_key(&partner_id)) else {
-            self.log.line(&format!("compact: 「{}」正在處理另一個操作，這次先不交接", clean(&name, PARTNER_NAME_MAX)));
+        let working = auto && self.acp_admin().is_some_and(|a| a.compact_wins().iter().any(|w| w.win.sid == sid && w.busy));
+        let Some(turn) = (!working).then(|| self.turn_guard(lock_key(&partner_id))).flatten() else {
+            self.log.line(&format!("compact: 「{}」{}，這次先不交接", clean(&name, PARTNER_NAME_MAX), if working { "手上還有事" } else { "正在處理另一個操作" }));
             let flush = {
                 let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
                 st.tracker.postpone(&sid);
