@@ -92,6 +92,7 @@ test('#9218 接線：名單頁窄到只剩一欄就給抽屜版面，每個抽�
 
 test('#9218 開新夥伴的抽屜：每一步都有「取消」；填了名字或第一句話，點外面不收，開始之後收得掉', () => {
   const html = read('pages/list/list.html')
+  assert.match(html, /<asn-dialog v-if="partnerDlg\.open" [^>]*title="開新夥伴" show-title /, '抽屜上面看得到標題')
   assert.match(html, /<asn-button v-if="paneOnly \|\| partnerDlg\.step === 1" [^>]*@click="closePartnerDlg">取消</)
   const rule = /class="partner-dlg"[^>]*:backdrop-close="([^"]+)"/.exec(html)[1]
   const closes = new Function('paneOnly', 'partnerDlg', `return ${rule}`)

@@ -82,11 +82,8 @@
           "status": "done"
         },
         "effort": {
-          "status": "todo",
-          "why": "查過做得到，還沒寫",
-          "issues": [
-            6998
-          ]
+          "status": "done",
+          "why": "照 Grok 自己講的檔位；用真的 Grok 核對過它怎麼回，登入帳號後和 Windows 上還沒試"
         },
         "handover": {
           "status": "done",

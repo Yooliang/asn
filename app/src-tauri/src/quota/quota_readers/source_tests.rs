@@ -17,7 +17,7 @@ impl QuotaSource for Fake {
     }
 
     fn logins(&self, _at: &Place, _s: &Settings) -> Vec<Login> {
-        vec![Login { id: "fake-9536".into(), mark: Some(1) }]
+        vec![Login { id: "fake-9536".into(), account: String::new(), mark: Some(1) }]
     }
 
     fn reads_again_when_login_changes(&self) -> bool {
@@ -38,6 +38,10 @@ impl QuotaSource for Fake {
     }
 
     fn show(&self, _s: &Settings, _failures: &HashMap<String, String>, _page: &mut Value) {}
+
+    fn rows(&self, _read: &HashMap<String, Vec<Value>>) -> Vec<Value> {
+        vec![]
+    }
 }
 
 #[tokio::test]
@@ -65,4 +69,25 @@ async fn 加一家只要寫自己那一份_讀取_退避_失敗說明和存數�
     read_sources(&[&fake], &at, &s, &mut seats, second + 365 * BACKOFF_MAX_MS, &log).await;
     assert_eq!(left(), 0, "登入沒換過就不再讀");
     assert_eq!(*lines.lock().unwrap(), ["額度讀取 假廠牌：HTTP 503", "額度讀取 假廠牌：有點怪", "額度讀取 假廠牌：登入失效，要重新登入"]);
+}
+
+#[test]
+fn 改過設定就叫背景讀取從頭來_不用等退避() {
+    let home = tempfile::tempdir().unwrap();
+    let before = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
+    change_settings(home.path(), |s| s.agy_usage = false).unwrap();
+    assert!(CHANGES.load(std::sync::atomic::Ordering::SeqCst) > before);
+    assert!(!load_settings(home.path()).agy_usage);
+}
+
+#[test]
+fn 每個登入的代號都不一樣_失敗說明和退避才不會寫到別家() {
+    let home = tempfile::tempdir().unwrap();
+    let at = Place { user_home: home.path() };
+    let s = Settings { minimax: vec!["a@x.test".into(), "b@x.test".into()], ..Default::default() };
+    let mut ids: Vec<String> = SOURCES.iter().flat_map(|source| source.logins(&at, &s)).map(|login| login.id).collect();
+    let all = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!((ids.len(), ids.iter().any(|id| id.starts_with("a@"))), (all, false));
 }

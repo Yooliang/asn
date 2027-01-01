@@ -1631,6 +1631,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/parts/partner-note.mjs|<asn-dialog title=\"t('partner.note_title', { name })\">",
+   "kind": "title",
+   "file": "ui/parts/partner-note.mjs",
+   "anchor": "<asn-dialog title=\"t('partner.note_title', { name })\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/partner-note-2040.test.mjs"
+  },
+  {
    "key": "title|ui/parts/phone-frame.mjs|<asn-dialog class=\"m-body\" title=\"view.title\">",
    "kind": "title",
    "file": "ui/parts/phone-frame.mjs",

@@ -1,4 +1,4 @@
-use super::{host_state::{Bad, HostState}, pull_once, rooms, roster_once, InboxCfg, InboxStore, MailApi};
+use super::{host_state::{Bad, HostState}, limit_notice, pull_once, rooms, roster_once, InboxCfg, InboxStore, MailApi};
 use crate::bridge::core::{BridgeLog, InboxSelf};
 use crate::heartbeat::now_ms;
 use crate::file_lock::{try_exclusive, Held};
@@ -119,6 +119,7 @@ pub async fn run_once<A: MailApi>(api: &A, mut store: InboxStore, cfg: &InboxCfg
     if mail.is_ok() && rooms.as_ref().is_err_and(|e| e != MORE) {
         host.note(&cfg.dir, now_ms(), &rooms);
     }
+    limit_notice::tell(api, cfg, &mut limit_notice::Told::default(), log).await;
     Got { mail, rooms, listed: !warned }
 }
 

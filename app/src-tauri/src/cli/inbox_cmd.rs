@@ -2,12 +2,14 @@ use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::body_with_notes;
 use crate::bridge::lock;
-use crate::bridge::mail::{escape_body, head_name, is_person_mail, reply_cmd, sender_line, Mail};
+use crate::bridge::mail::{escape_body, head_name, is_person_mail, reply_cmd, reply_room_cmd, sender_line, Mail};
 use crate::bridge::rooms::room_text_for_window;
 use crate::bridge::mail::tips::TipTexts;
 use crate::inbox_mode as im;
 use crate::inbox_mode::book::{finish, shelved, Reading, Shelved};
+use crate::relay::valid_pair_room;
 use serde_json::{json, Value};
+use std::path::Path;
 
 const LANG: &str = "zh-Hant";
 
@@ -98,14 +100,38 @@ fn from_of(m: &Value, mail: Option<&Mail>) -> String {
     }
 }
 
+pub(super) struct Own {
+    cmd: Option<String>,
+    before: &'static str,
+}
+
+impl Own {
+    pub(super) fn on(env: &Env, work_dir: &Path) -> Option<Own> {
+        let receiving = || lock::foreign_holder(work_dir, env.self_pid, lock::holder_alive(work_dir));
+        im::host_state::hands_mail_over(&env.person_home("inbox"), receiving).then(|| Own { cmd: env.prefix("attach"), before: super::caller::unattended_prefix(env) })
+    }
+
+    pub(super) fn reply(&self, m: &Value) -> String {
+        how_to_reply(m, self.cmd.as_deref(), self.before)
+    }
+}
+
+pub(super) fn vendor_of<'a>(own: Option<&Own>, tips: &'a Value) -> Option<&'a str> {
+    own.map(|_| "inbox").or_else(|| tips["vendor"].as_str())
+}
+
 fn group_of(m: &Value) -> Option<&str> {
-    m["room"].as_str().filter(|_| m.get("room_name").is_some())
+    m["room"].as_str().filter(|room| !valid_pair_room(room))
 }
 
 fn how_to_reply(m: &Value, cmd: Option<&str>, before: &str) -> String {
     match group_of(m) {
         Some(room) => crate::i18n::text(LANG, "inbox.room_reply", &[("asn", &program(cmd, before)), ("room", room)]),
-        None => format!("{before}{}", reply_cmd(&from_of(m, Mail::from_json(m).as_ref()), m["id"].as_str().unwrap_or(""))),
+        None => {
+            let (mail, id) = (Mail::from_json(m), m["id"].as_str().unwrap_or(""));
+            let how = mail.as_ref().and_then(Mail::pair_room).map(|room| reply_room_cmd(room, id));
+            format!("{before}{}", how.unwrap_or_else(|| reply_cmd(&from_of(m, mail.as_ref()), id)))
+        }
     }
 }
 
