@@ -36,6 +36,7 @@ pub mod pi_letters;
 #[path = "../../vendors/pi/pi_control.rs"]
 pub mod pi_control;
 #[allow(dead_code)]
+#[path = "../../vendors/pi/pi_adopt.rs"]
 pub mod pi_adopt;
 pub mod pi_args;
 #[path = "../../vendors/pi/pi_session.rs"]
