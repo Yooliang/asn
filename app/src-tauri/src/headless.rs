@@ -124,6 +124,7 @@ pub fn main_with(args: &[String]) -> i32 {
 
 /// `asn-bridge login`：結束碼 0 成功、1 沒成功（過期、連不上、被拒）、2 設定錯
 fn login(o: LoginOpts) -> i32 {
+    let (home, given) = (o.home.clone(), o.url.clone());
     let url = crate::identity::base_url(o.url.or_else(|| crate::envc::get("ASN_RELAY_URL")));
     let dir = match o.home.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(h) => std::path::PathBuf::from(h),
@@ -140,8 +141,9 @@ fn login(o: LoginOpts) -> i32 {
         let cloud = o.cloud.then_some(o.name.as_deref());
         match crate::device_login::login_as(&client, &url, &dir, cloud, &say, &crate::device_login::Keys::real()).await {
             Ok(id) => {
-                if cloud.is_none() {
-                    say(&login_hint(&dir, &id));
+                match cloud {
+                    None => say(&login_hint(&dir, &id)),
+                    Some(_) => crate::cloud_node::env_hint(home.as_deref(), given.as_deref()).iter().for_each(|line| say(line)),
                 }
                 0
             }
@@ -464,6 +466,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
             return 2;
         }
     };
+    crate::cloud_node::keep_account(&work_dir, &cfg.dir);
     let Some(_turn) = crate::inbox_mode::once::turn(once, &cfg.dir, &say) else { return 3 };
     let lock = match lock::BridgeLock::take(&work_dir) {
         Ok(l) => l,

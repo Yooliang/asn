@@ -26,7 +26,7 @@ impl std::fmt::Debug for Started {
 #[derive(Clone, PartialEq, Eq)]
 pub enum Poll {
     Pending,
-    Approved { id: String, key: String, bell_topic: String },
+    Approved { id: String, key: String, bell_topic: String, account: Option<crate::cloud_node::Account> },
     Expired,
 }
 impl std::fmt::Debug for Poll {
@@ -131,7 +131,11 @@ pub async fn start_cloud(client: &reqwest::Client, url: &str, name: Option<&str>
 }
 
 async fn start(client: &reqwest::Client, url: &str, body: Value) -> Result<Started, String> {
+    let named = body.get("name").is_some();
     let (status, v) = post(client, url, "device_code_start", body).await?;
+    if named && code_of(&v) == "bad_request" {
+        return Err(crate::i18n::text("zh-Hant", "headless.cloud_name_refused", &[]));
+    }
     if status != 200 {
         return Err(error_text(code_of(&v)));
     }
@@ -155,7 +159,7 @@ pub async fn poll(client: &reqwest::Client, url: &str, device_code: &str) -> Res
                 if !crate::identity::valid_id(&id) || key.trim().is_empty() {
                     return Err("後台回的資料格式不對".into());
                 }
-                Ok(Poll::Approved { id, key, bell_topic: s("bell_topic") })
+                Ok(Poll::Approved { id, key, bell_topic: s("bell_topic"), account: serde_json::from_value(v["account"].clone()).ok() })
             }
             _ => Ok(Poll::Pending),
         },
@@ -275,7 +279,8 @@ pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Op
     };
     let old = current_node(dir);
     if let Some(old) = &old {
-        say(&relogin_notice(old));
+        let notice = relogin_notice(old);
+        say(&if cloud.is_some() { notice.replace("asn-bridge run", "asn-bridge run --inbox") } else { notice });
     }
     let lines = if cloud.is_some() { crate::cloud_node::instructions(&st.user_code, (st.expires_in / 60).max(1)) } else { instructions(&st.user_code, st.expires_in) };
     for line in lines {
@@ -291,12 +296,12 @@ pub async fn login_as(client: &reqwest::Client, url: &str, dir: &Path, cloud: Op
         match poll(client, url, &st.device_code).await {
             Ok(Poll::Pending) => {}
             Ok(Poll::Expired) => return Err(error_text("expired")),
-            Ok(Poll::Approved { id, key, .. }) => {
+            Ok(Poll::Approved { id, key, account, .. }) => {
                 if let Err(e) = save_key(dir, &id, &key) {
                     return Err(unsaved_key_text(&e, crate::relay::Relay::retire_unsaved_node(url, &id, &key).await));
                 }
                 if cloud.is_some() {
-                    crate::cloud_node::joined(&crate::identity::work_dir(dir, &id), &id).iter().for_each(|line| say(line));
+                    crate::cloud_node::joined(&crate::identity::work_dir(dir, &id), &id, account).iter().for_each(|line| say(line));
                 } else {
                     say(&format!("已核准：節點代號 {id}，金鑰已存進 {}（沒有顯示）。接著執行 asn-bridge run。", dir.join(format!("{id}.key")).display()));
                 }
@@ -385,7 +390,7 @@ mod tests {
         assert!(poll(&c, &u, "x").await.unwrap_err().contains("不認得"));
         let (u, _) = fake_server(vec![(200, APPROVED.into())]);
         let p = poll(&c, &u, "x").await.unwrap();
-        assert_eq!(p, Poll::Approved { id: "t1-box".into(), key: "SECRETKEY_once_only".into(), bell_topic: "bell-x".into() });
+        assert_eq!(p, Poll::Approved { id: "t1-box".into(), key: "SECRETKEY_once_only".into(), bell_topic: "bell-x".into(), account: None });
         assert!(!format!("{p:?}").contains("SECRETKEY_once_only"), "Debug 不印金鑰");
         // 代號格式不對或沒金鑰＝不當成成功
         let (u, _) = fake_server(vec![(200, r#"{"status":"approved","id":"../x","key":"K"}"#.into())]);

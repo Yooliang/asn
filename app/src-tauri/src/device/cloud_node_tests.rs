@@ -1,5 +1,6 @@
-use crate::cloud_node::{tell, FILE};
+use crate::cloud_node::{env_hint, joined, keep_account, tell, FILE};
 use crate::device_login::{login, login_as};
+use crate::inbox_mode::report;
 use crate::headless::{parse_args, Cmd, LoginOpts};
 use crate::key_bind::tests::{plain_keys, FakeApi};
 use crate::relay::Relay;
@@ -31,6 +32,45 @@ async fn _9240_登成雲端夥伴_申請時說是雲端和名字_核准後記下
         assert!(said.contains("短碼：ABCD-2345") && said.contains("＋雲端代理") && said.contains("run --inbox --once"), "{said}");
         assert!(!said.contains("＋雲端設備") && !said.contains("SECRETKEY") && !said.contains("DEVICECODE"), "{said}");
     }
+}
+
+#[tokio::test]
+async fn _9240_核准時掛的帳號會說出來_第一次收信就記進回報_已經有的不蓋() {
+    let (a, d, said) = (api(), tempfile::tempdir().unwrap(), Mutex::new(String::new()));
+    a.set("device_code_poll", 200, r#"{"status":"approved","id":"t1-cloud","key":"K","bell_topic":"b","account":{"vendor":"grok","email":"me@x.test"}}"#);
+    let hear = |m: &str| said.lock().unwrap().push_str(&format!("{m}\n"));
+    let id = login_as(&reqwest::Client::new(), &a.url, d.path(), Some(None), &hear, &plain_keys()).await.unwrap();
+    assert!(said.lock().unwrap().contains("grok 的 me@x.test"));
+    let (work, inbox) = (crate::identity::work_dir(d.path(), &id), d.path().join("inbox"));
+    keep_account(&work, &inbox);
+    let row = |inbox: &std::path::Path| report::read(inbox).unwrap().account_row().unwrap();
+    assert_eq!((row(&inbox)["vendor"].clone(), row(&inbox)["email"].clone()), (json!("grok"), json!("me@x.test")));
+    report::change(&inbox, |r| r.owned_by("claude".into(), Some("new@x.test".into()), String::new())).unwrap();
+    keep_account(&work, &inbox);
+    assert_eq!(row(&inbox)["email"], "new@x.test");
+}
+
+#[tokio::test]
+async fn _9240_已經登入過又來_叫人跑收信那種_名字被退就說換一個() {
+    let (a, d, said) = (api(), tempfile::tempdir().unwrap(), Mutex::new(String::new()));
+    std::fs::write(d.path().join("node"), "t1-old").unwrap();
+    let hear = |m: &str| said.lock().unwrap().push_str(&format!("{m}\n"));
+    login_as(&reqwest::Client::new(), &a.url, d.path(), Some(None), &hear, &plain_keys()).await.unwrap();
+    assert!(said.lock().unwrap().contains("直接執行 asn-bridge run --inbox。"), "{said:?}");
+    a.set("device_code_start", 400, r#"{"error":"bad_request"}"#);
+    let refused = login_as(&reqwest::Client::new(), &a.url, d.path(), Some(Some("收發室")), &|_| {}, &plain_keys()).await.unwrap_err();
+    assert!(refused.contains("換一個"), "{refused}");
+}
+
+#[test]
+fn _9240_記不下來要說資料夾在哪_自訂位置要提醒之後也要設() {
+    let d = tempfile::tempdir().unwrap();
+    let blocked = d.path().join("檔案擋住");
+    std::fs::write(&blocked, "x").unwrap();
+    let said = joined(&blocked.join("work"), "t1", None);
+    assert!(said.len() == 2 && said[1].contains("寫不進去") && said[1].contains(&blocked.display().to_string()), "{said:?}");
+    assert_eq!(env_hint(None, None), None);
+    assert!(env_hint(Some("/data/asn"), Some("http://x/relay")).unwrap().contains("ASN_HOME=/data/asn ASN_RELAY_URL=http://x/relay"));
 }
 
 #[tokio::test]
