@@ -71,11 +71,8 @@
           "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "slash": {
-          "status": "ready",
-          "why": "走背景夥伴共用的那一份，還沒進主線",
-          "issues": [
-            9222
-          ]
+          "status": "partial",
+          "why": "只收 /model、/new、/clear、/stop，其他的不送過去並說明。測試跑過，沒有真的叫它的程式試"
         },
         "rename": {
           "status": "done",

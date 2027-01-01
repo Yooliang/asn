@@ -999,5 +999,9 @@
   "who.rooms_unread": "一對一房間編號這次查不到，其他欄位照常。",
   "worker.sign_in_agy": "請在終端機執行 agy 完成 Google 瀏覽器登入",
   "worker.sign_in_minimax": "請在那台電腦的終端機執行 mcode login，照畫面登入",
-  "worker.sign_in_muse": "請在那台電腦的終端機執行 muse login，用 Meta 帳號登入"
+  "worker.sign_in_muse": "請在那台電腦的終端機執行 muse login，用 Meta 帳號登入",
+  "worker_slash.hands_full": "它正在處理上一個操作，請稍後再試",
+  "worker_slash.model_now": "現在用的型號是 {model}。要換就打 /model 型號",
+  "worker_slash.model_unknown": "看不出現在用哪個型號。要換就打 /model 型號",
+  "worker_slash.not_here": "沒執行 /{command}：它在背景跑，沒有終端可以打這個指令。這裡能用的是：/model 型號（切換模型）、/new（開新對話）、/stop（停下這一輪）。這一句沒有送給它；要當一般文字送，前面多打一個字就好"
 }
