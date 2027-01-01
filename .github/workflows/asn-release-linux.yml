@@ -237,7 +237,6 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # ---- 1a. 冒煙（畫面啟動）：四片並行，照 asn-linux-build.yml 的 smoke-ui；不需要建置成品，只要 prep 出 ui/vendor ----
   linux-smoke:
     name: 'linux-smoke (${{ matrix.shard }}/${{ strategy.job-total }})'
     needs: guard
