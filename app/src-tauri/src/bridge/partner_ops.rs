@@ -734,6 +734,7 @@ mod handover;
 mod inherit;
 mod launch_inherit;
 pub(crate) mod logout;
+#[path = "../vendors/pi/pi_queue.rs"]
 mod pi_queue;
 mod restart_left;
 mod slash_wait;
