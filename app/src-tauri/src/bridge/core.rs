@@ -167,7 +167,6 @@ pub struct Config {
     pub one_per_turn: bool,
     /// 夥伴卡在框上超過兩分鐘通知本人（ASN_WAIT_ALERT=1，預設關；todo-next-162）
     pub wait_alert: bool,
-    pub type_owner_mail: bool,
     /// 轉交內容和原信逐字相同（ASN_FORWARD_EXACT，預設開，設 0 關）：開著還要通過啟動自我測試才生效；沒過就走退回重打
     pub forward_exact: bool,
     /// 還沒有自我測試時，開發機用這個強制生效（ASN_FORWARD_EXACT_UNVERIFIED=1）
@@ -180,6 +179,7 @@ pub struct Config {
     pub model: String,
     pub extra_env: Vec<(String, String)>,
     pub report_asn_window: bool,
+    pub type_owner_mail: bool,
     pub attach_cmd: Option<String>,
     pub room_cmd: Option<String>,
     pub room_stagger_ms: u64,
@@ -242,7 +242,6 @@ impl Config {
             one_per_turn: crate::envc::get("ASN_FORWARD_ONE_PER_TURN").map(|v| v.trim() != "0").unwrap_or(true),
             // 新變數沒有舊環境名稱，不走 envc 的新舊名對照；改走登記表的型別化讀取（值 trim 後剛好 "1" 才開，#2163）
             wait_alert: crate::flags::on_exact_1("ASN_WAIT_ALERT"),
-            type_owner_mail: crate::flags::on_exact_1("ASN_TYPE_OWNER_MAIL"),
             forward_exact: super::worker::forward_exact_enabled(),
             forward_exact_unverified: crate::flags::on_exact_1("ASN_FORWARD_EXACT_UNVERIFIED"),
             forward_hook,
@@ -251,6 +250,7 @@ impl Config {
             claude_pre: vec![],
             model: crate::envc::get("ASN_MAILBOX_MODEL").filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "haiku".into()),
             extra_env: vec![],
+            type_owner_mail: crate::flags::on_exact_1("ASN_TYPE_OWNER_MAIL"),
             report_asn_window: true,
             attach_cmd: attach::attach_cmd_from_env(),
             room_cmd: attach::room_cmd_from_env(),
