@@ -99,7 +99,7 @@ pub fn is_subcommand(args: &[String]) -> bool {
 const TOP_USAGE: &str = "用法：
   asn send   --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>] [--file <路徑> ...]
   asn send   --room <群組id|群組名> --body \"<內文>\"
-  asn send   --whoami
+  asn send   --whoami [--json]
   asn status \"<一句話>\" | --clear   （回報自己現在在做什麼，同群組的人看得到）
   asn note set \"...\" | show | clear   (asn note --help)
   asn who    [名字片段] [--json]   （列出所有夥伴的完整收件位址「節點/視窗名」；不確定 --to 怎麼寫先查這個）
