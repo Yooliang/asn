@@ -6,11 +6,21 @@ pub(crate) fn closed_port() -> u16 {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let span = u64::from(CLOSED_PORTS.end - CLOSED_PORTS.start);
     let start = u64::from(std::process::id()) * 2_654_435_761 % span;
-    let free = |p: u16| ["127.0.0.1", "0.0.0.0"].iter().all(|h| std::net::TcpListener::bind((*h, p)).is_ok());
+    let free = |p: u16| ["127.0.0.1", "0.0.0.0"].iter().all(|h| std::net::TcpListener::bind((*h, p)).map(stop_listening).is_ok());
     (0..span)
         .map(|_| CLOSED_PORTS.start + ((start + NEXT.fetch_add(97, Ordering::Relaxed)) % span) as u16)
         .find(|&p| free(p))
         .expect("測試用的關閉埠：整段都被占走了")
+}
+
+pub(crate) fn stop_listening(l: std::net::TcpListener) {
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        let told = unsafe { libc::shutdown(l.as_raw_fd(), libc::SHUT_RDWR) };
+        assert!(told == 0 || cfg!(not(target_os = "linux")), "停聽沒有成功：{}", std::io::Error::last_os_error());
+    }
+    drop(l);
 }
 
 fn auto_port_range() -> (u16, u16) {
@@ -63,8 +73,21 @@ fn only_for_its_number(squeezed: &str, host: &str) -> bool {
 }
 
 fn lets_go_of_auto_port(src: &str) -> Vec<String> {
-    let whole = |f: &&str| f.contains("drop(l);") && ["bind(\"127.0.0.1:0\")", "bind((\"127.0.0.1\", 0))", "= local();"].iter().any(|b| f.contains(b));
-    src.split("\nfn ").flat_map(|p| p.split("\nasync fn ")).flat_map(|p| p.split("\npub(super) fn ")).flat_map(|p| p.split("\npub(crate) fn ")).filter(whole).map(|f| f.split('(').next().unwrap_or("").to_string()).collect()
+    let closes = |f: &str| f.contains("drop(l);") || f.contains("stop_listening(l);");
+    let whole = |f: &&str| closes(f) && ["bind(\"127.0.0.1:0\")", "bind((\"127.0.0.1\", 0))", "= local();"].iter().any(|b| f.contains(b));
+    fns(src).filter(whole).map(name_of).collect()
+}
+
+fn fns(src: &str) -> impl Iterator<Item = &str> {
+    src.split("\nfn ").flat_map(|p| p.split("\nasync fn ")).flat_map(|p| p.split("\npub(super) fn ")).flat_map(|p| p.split("\npub(crate) fn "))
+}
+
+fn name_of(f: &str) -> String {
+    f.split('(').next().unwrap_or("").to_string()
+}
+
+fn only_dropped(src: &str) -> Vec<String> {
+    fns(src).filter(|f| f.contains("drop(l);") && ["= to_be_closed();", "closed_port()))"].iter().any(|b| f.contains(b))).map(name_of).collect()
 }
 
 #[test]
@@ -76,12 +99,17 @@ fn _3031_聽到一半要關掉的假後台_也用測試用的關閉埠() {
             let path = e.unwrap().path();
             if path.extension().is_none_or(|x| x != "rs") || path.ends_with("closed_port_3031_tests.rs") { continue; }
             seen += 1;
-            let bad = lets_go_of_auto_port(&std::fs::read_to_string(&path).unwrap());
+            let text = std::fs::read_to_string(&path).unwrap();
+            let bad = lets_go_of_auto_port(&text);
             assert!(bad.is_empty(), "{} 的 {bad:?} 關掉之後，別的測試可能拿到同一個埠：改用 closed_port()", path.display());
+            let bad = only_dropped(&text);
+            assert!(bad.is_empty(), "{} 的 {bad:?} 只關掉自己這一份，別的測試剛好在開子程序時，那個埠還連得上：改用 stop_listening(l)", path.display());
         }
     }
     assert!(seen >= 60, "只讀到 {seen} 個檔，路徑可能錯了");
     assert_eq!(lets_go_of_auto_port("x\nasync fn 甲() {\n    let l = local();\n    drop(l);\n}\nfn 乙() { drop(l); }\n"), ["甲"]);
+    assert_eq!(lets_go_of_auto_port("x\nfn 丙() {\n    let l = local();\n    stop_listening(l);\n}\n"), ["丙"]);
+    assert_eq!(only_dropped("x\nfn 丁() {\n    let l = to_be_closed();\n    drop(l);\n}\nfn 戊() {\n    let l = to_be_closed();\n    stop_listening(l);\n}\n"), ["丁"]);
     let host = r#""127.0.0.1:0""#;
     assert!(only_for_its_number(r#"letp={letl=bind("127.0.0.1:0").unwrap();l.local_addr().unwrap().port()};"#, host));
     assert!(!only_for_its_number(r#"letl=bind("127.0.0.1:0").unwrap();letp=l.local_addr().unwrap().port();"#, host));

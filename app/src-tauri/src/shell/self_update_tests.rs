@@ -222,16 +222,11 @@ fn 試跑沒過就不換() {
 fn 同一時間只准一個更新() {
     let d = tempfile::tempdir().unwrap();
     let held = lock(d.path()).unwrap();
-    assert_eq!(lock(d.path()).unwrap_err().say, ALREADY_RUNNING);
+    assert_eq!(lock(d.path()).err().unwrap().say, ALREADY_RUNNING);
+    let inherited = held.inherited();
     drop(held);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    loop {
-        match lock(d.path()) {
-            Ok(_) => break,
-            Err(e) if e.say == ALREADY_RUNNING && std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(10)),
-            Err(e) => panic!("放開鎖後 2 秒內應能再拿到：{}", e.say),
-        }
-    }
+    assert!(lock(d.path()).is_ok(), "放開就能再拿，不等別的程式把那份檔關掉");
+    drop(inherited);
 }
 
 #[test]
