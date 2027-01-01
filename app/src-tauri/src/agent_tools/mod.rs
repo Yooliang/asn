@@ -176,9 +176,9 @@ mod tests {
     }
 
     #[test]
-    fn 能安裝的只有_windows_上的_claude_codex_agy_和有_npm_時的_pi() {
+    fn 能安裝的只有_windows_上的_claude_codex_agy_和有_npm_時的_pi_mcode() {
         for def in tools() {
-            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str()) || def.id == "pi" && crate::agent_setup::npm_install::ready();
+            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str()) || ["pi", "mcode"].contains(&def.id.as_str()) && crate::agent_setup::npm_install::ready();
             assert_eq!(row(def).install_available, want, "{}", def.id);
         }
     }

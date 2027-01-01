@@ -9,9 +9,18 @@ pub enum Aside {
     Lost(Vec<String>),
     Left(Vec<String>),
     Step(super::acp_doing::Seen),
+    Asked(Vec<super::acp_client::asked_back::Question>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Work {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
 }
 
 const KEEP: usize = 50;
+const NAME_MAX: usize = 60;
 const LIVE_MAX: usize = 200;
 
 struct Live {
@@ -26,6 +35,7 @@ pub struct Talk {
     now: String,
     scheduling: bool,
     live: Vec<Live>,
+    named: Vec<Work>,
     asking: bool,
 }
 
@@ -108,6 +118,20 @@ impl Talk {
         self.live.iter().filter(|l| !(idle && l.telling)).map(|l| l.task.clone()).collect()
     }
 
+    fn name(&mut self, id: &str, said: &str, kind: &str) {
+        let one: String = said.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).collect();
+        self.named.retain(|w| w.id != id);
+        if self.named.len() >= LIVE_MAX {
+            self.named.remove(0);
+        }
+        self.named.push(Work { id: id.into(), name: crate::text_clip::clip_chars(&one, NAME_MAX), kind: kind.into() });
+    }
+
+    pub fn running(&self) -> Vec<Work> {
+        let named = |id: String| self.named.iter().find(|w| w.id == id).cloned().unwrap_or(Work { id, name: String::new(), kind: String::new() });
+        self.left().into_iter().map(named).collect()
+    }
+
     pub fn lost(&mut self) -> Vec<String> {
         let left = self.left();
         self.live.clear();
@@ -143,6 +167,14 @@ impl Talk {
                 self.alive(task);
                 started(task, self.turn_task(&self.now))
             }
+            (_, "background_tasks") => {
+                let live: Vec<&str> = self.live.iter().map(|l| l.task.as_str()).collect();
+                self.named.retain(|w| live.contains(&w.id.as_str()));
+                for t in params.pointer("/update/tasks").and_then(Value::as_array).into_iter().flatten().take(LIVE_MAX) {
+                    self.name(str_at(t, "/task_id"), str_at(t, "/description"), str_at(t, "/kind"));
+                }
+                vec![]
+            }
             (_, "task_completed") => {
                 self.ended(str_at(params, "/update/task_snapshot/task_id"), will_wake(params));
                 vec![]
@@ -157,6 +189,7 @@ impl Talk {
                 parent => {
                     let task = str_at(params, "/update/subagent_id");
                     self.alive(task);
+                    self.name(task, str_at(params, "/update/description"), "subagent");
                     started(task, self.turn_task(parent))
                 }
             },
@@ -177,3 +210,5 @@ impl Talk {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod running_tests;

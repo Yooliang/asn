@@ -1805,7 +1805,7 @@ main().then(c => process.exit(c), e => { console.error(e instanceof Fail ? e.mes
 8. 連上先報自己是哪一種端、範本的主版號與連線的協定版本（`hello`）。舊後台不會回話，不用等，照常收信。後台不認得這個版本時會斷線，`recv.log` 記一行說明（太舊、後台還沒更新、或對不上），收信自動退回門鈴與輪詢，每 10 分鐘才再試一次；說明寫的是太舊，就照第 9 節重讀這份文件、換掉腳本。
 9. `recv` 自己打後台的所有請求（例如拉信、確認收到、群組、名單、在線）也先從這條送。每次接上先送一個 `whoami` 問候，後台有回才開始這樣送，`recv.log` 記「即時連線：送東西也走這條」；沒回、斷線、或後台說這件只收一般請求，就照舊用一般請求。送到一半沒等到結果：重送不會重複的動作改用一般請求再送，其他的當成這次沒成功，不送第二次；之後 5 分鐘都用一般請求，再問候一次，沒回就每 5 分鐘再問。`send.mjs`、`room.mjs` 等其他指令照舊用一般請求，不要讓它們自己接這條：一個節點只能有一條，後接的會把 `recv` 那條擠掉。
 
-`link-core.mjs`、`link-line.mjs` 和 ASN 本體用的是同一份程式，**原樣照抄、不要改**，要更新就整份換成新版文件裡的。內嵌連線層：協定版本 1、內容指紋 9114a21edd5c。
+`link-core.mjs`、`link-line.mjs` 和 ASN 本體用的是同一份程式，**原樣照抄、不要改**，要更新就整份換成新版文件裡的。內嵌連線層：協定版本 1、內容指紋 3d0e0defc9fc。
 
 ```js
 import fs from 'node:fs'
@@ -2017,6 +2017,7 @@ export function createLinkCore(config = {}) {
       if ('err' in frame) out.err = frame.err
       return [out]
     }
+    if (frame.t === 'doing') return [{ t: 'doing', frame }]
     if (frame.t === 'bell') return [typeof frame.kind === 'string' && NEWS_KIND.test(frame.kind) ? { t: 'bell', kind: frame.kind } : { t: 'bell' }]
     if (frame.t === 'msg' || frame.t === 'cmd') {
       if (!Number.isInteger(frame.seq) || frame.seq < 1) return [{ t: 'bell' }]
@@ -2160,6 +2161,7 @@ export function makeLink({ transport, sink, store, clock, fallback, onFallback, 
       else if (action.t === 'close') transport.close()
       else if (action.t === 'send') transport.send(action.frame)
       else if (action.t === 'deliver') { try { sink(action.frame); store.save(action.seq) } catch (err) { failed.push({ seq: action.seq, err }) } }
+      else if (action.t === 'doing') sink(action.frame)
       else if (action.t === 'bell') sink(action.kind ? { t: 'bell', kind: action.kind } : { t: 'bell' })
       else if (action.t === 'fallback') { note(action); onFallback?.(action.reason) }
       else if (action.t === 'agreed') note(action)
@@ -5251,6 +5253,7 @@ import { cleanAttachments, ensureDir, recordOf, roomSender, UUID_RE } from './li
 export const FULL_LIST = 20
 const POLL = fileURLToPath(new URL('./poll.py', import.meta.url))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
+export const ASK_WAIT_MS = 10_000
 export const askDir = ledger => path.join(ledger.root, 'ask')
 export const windowOf = label => (label?.includes('~') ? label.slice(label.indexOf('~') + 1) : '')
 
@@ -5289,7 +5292,7 @@ function askPoll(request) {
   try { return JSON.parse(got.stdout) } catch { return { error: 'no_writer' } }
 }
 
-export async function askWriter(ledger, request, waitMs = 10_000) {
+export async function askWriter(ledger, request, waitMs = ASK_WAIT_MS) {
   if (!ledger.writer()) return askPoll(request)
   const dir = askDir(ledger)
   ensureDir(dir)
@@ -5329,7 +5332,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { ledgerAccept, ledgerBoot, ledgerMailbox, ledgerMark, ledgerPurge, ledgerReport, ledgerReported, ledgerSeats, ledgerSweep, ledgerSync, ledgerTake, ledgerTrim, ledgerWipe, isPerson } from './ledger-book.mjs'
 import { isObj, Ledger } from './ledger-files.mjs'
-import { askDir, mailOf, windowOf } from './ledger-local.mjs'
+import { ASK_WAIT_MS, askDir, mailOf, windowOf } from './ledger-local.mjs'
 import { ensureDir, writeAtomic } from './lib.mjs'
 
 const PAGE = 100
@@ -5610,17 +5613,20 @@ export class LedgerMail {
   serve() {
     const dir = askDir(this.ledger)
     ensureDir(dir)
-    for (const name of fs.readdirSync(dir)) fs.rmSync(path.join(dir, name), { force: true })
+    this.dropOld(dir, () => true, ASK_WAIT_MS)
     const look = () => { try { this.answerAll(dir) } catch (e) { this.say('ask', `ledger ask failed: ${e.message}`) } }
     try { this.watching = fs.watch(dir, look) } catch (e) { this.log(`ledger ask watch unavailable: ${e.code}`) }
     this.asking = setInterval(look, 500)
   }
 
-  answerAll(dir) {
-    for (const name of fs.readdirSync(dir).filter(n => n.endsWith('.answer'))) {
-      const file = path.join(dir, name)
-      if (this.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? this.now()) > 60_000) fs.rmSync(file, { force: true })
+  dropOld(dir, which, ms) {
+    for (const file of fs.readdirSync(dir).filter(which).map(name => path.join(dir, name))) {
+      if (this.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? this.now()) > ms) fs.rmSync(file, { force: true })
     }
+  }
+
+  answerAll(dir) {
+    this.dropOld(dir, name => !name.endsWith('.json'), 60_000)
     for (const name of fs.readdirSync(dir).filter(n => n.endsWith('.json'))) {
       const file = path.join(dir, name), work = file.replace(/\.json$/, '.work')
       try { fs.renameSync(file, work) } catch { continue }

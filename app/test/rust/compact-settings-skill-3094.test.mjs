@@ -29,6 +29,7 @@ test('#3094：自動交接的欄位、範圍、預設、檔案位置和程式一
   }
   const datadir = src('paths/datadir.rs')
   has(`%APPDATA%\\${pick(datadir, /const NEW_ID: &str = "([^"]+)"/)}\\bridge.json`, `~/${pick(datadir, /const FALLBACK_NAME: &str = "([^"]+)"/)}/bridge.json`)
+  has(`~/.asn/machine-<節點>/${pick(src('paths/own_data.rs'), /const OWN_DIR: &str = "([^"]+)"/)}/bridge.json`)
 })
 
 test('#3094：只有本人要求才改；#8607：無視窗版教人用指令改，指令真的有', () => {

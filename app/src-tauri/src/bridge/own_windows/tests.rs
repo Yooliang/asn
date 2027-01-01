@@ -97,8 +97,8 @@ fn _9043_別人接進收發室的視窗不列_名字照算有人用() {
 }
 
 #[test]
-fn _9043_開關預設關_打開要剛好寫_1() {
-    let on = |value: &'static str| crate::flags::on_exact_1_from(&move |_| Some(value.to_string()), "ASN_OWN_WINDOWS");
-    assert!(!crate::flags::on_exact_1_from(&|_| None, "ASN_OWN_WINDOWS") && !on("0") && !on("true"));
-    assert!(on("1"));
+fn _9046_開關預設開_剛好寫_0_才關() {
+    let on = |value: Option<&'static str>| crate::flags::on_default_from(&move |_| value.map(String::from), "ASN_OWN_WINDOWS");
+    assert!(on(None) && on(Some("1")) && on(Some("true")));
+    assert!(!on(Some("0")));
 }

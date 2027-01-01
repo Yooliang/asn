@@ -19,9 +19,9 @@ const one = more => cleanRuns([raw(more)], T0)[0]
 const view = (more, later = 0) => doingView(one(more), T0 + later)
 
 test('#9256 那一行說得出正在做什麼、第幾步、過了多久，跟著時間走', () => {
-  assert.deepEqual(view({ n: 3 }), { head: '正在改「報價單.xlsx」', sub: '第 3 步・50 秒', still: false })
+  assert.deepEqual(view({ n: 3 }), { head: '正在改「報價單.xlsx」', sub: '第 3 步・50 秒', still: false, cut: false })
   assert.equal(view({ n: 3 }, 45_000).sub, '第 3 步・1 分 35 秒')
-  assert.deepEqual(view({ n: 0, steps: [], age: 2_000 }), { head: '收到了，正在想怎麼做', sub: '2 秒', still: false })
+  assert.deepEqual(view({ n: 0, steps: [], age: 2_000 }), { head: '收到了，正在想怎麼做', sub: '2 秒', still: false, cut: false })
 })
 
 test('#9334 拍照的情境：那一行放著半分鐘，字也不會變', () => {
@@ -39,7 +39,7 @@ test('#9256 兩步中間：剛做完先留著那一步，停久一點改說在�
 
 test('#9256 久沒動靜只標時間，不說它停住了', () => {
   const v = view({ n: 4, steps: [step('run', '', 'x', 'doing')] }, 130_000)
-  assert.deepEqual(v, { head: '正在執行指令', sub: '第 4 步・2 分鐘沒有新動作', still: true })
+  assert.deepEqual(v, { head: '正在執行指令', sub: '第 4 步・2 分鐘沒有新動作', still: true, cut: false })
   assert.equal(view({ n: 0, steps: [] }, 7_500_000).sub, '2 小時 5 分沒有新動作')
 })
 

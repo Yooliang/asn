@@ -317,14 +317,6 @@ fn one_round(eng: &dyn LoginEngine, sp: &dyn Spawner, phone: &dyn Phone, lim: &L
             }
         }
     };
-    for _ in 0..MAX_DRAIN_LINES {
-        match proc.read_line(Duration::from_millis(100)) {
-            ReadLine::Line(raw) => {
-                said.hear(eng, &strip_ansi(&raw));
-            }
-            _ => break,
-        }
-    }
     if code == 0 {
         report(Step::Checking);
         return Round::Done(match eng.check_login() {
@@ -333,6 +325,7 @@ fn one_round(eng: &dyn LoginEngine, sp: &dyn Spawner, phone: &dyn Phone, lim: &L
             Err(e) => Outcome::Failed(e),
         });
     }
+    last_words(proc.as_mut(), |raw| said.hear(eng, &strip_ansi(&raw)));
     if said.invalid {
         return Round::Retry;
     }
@@ -352,6 +345,16 @@ impl Said {
     fn hear(&mut self, eng: &dyn LoginEngine, line: &str) {
         self.invalid |= eng.invalid_code_hint(line);
         self.words = self.words.or_else(|| eng.failure_words(line));
+    }
+}
+
+pub(super) fn last_words(proc: &mut dyn LoginProc, mut hear: impl FnMut(String)) {
+    let until = Instant::now() + crate::launch::child_pipes::PIPE_DRAIN;
+    for _ in 0..MAX_DRAIN_LINES {
+        match proc.read_line(until.saturating_duration_since(Instant::now())) {
+            ReadLine::Line(raw) => hear(raw),
+            _ => break,
+        }
     }
 }
 
@@ -759,3 +762,5 @@ mod tests {
 
 #[cfg(test)]
 mod incomplete_tests;
+#[cfg(test)]
+mod last_words_tests;

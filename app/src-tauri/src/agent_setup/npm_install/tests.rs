@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::io::Write;
 
 const PI: &str = "@earendil-works/pi-coding-agent";
+const MCODE: &str = "@minimax-ai/code";
 
 struct Npm {
     latest: Value,
@@ -58,7 +59,7 @@ impl Pc {
 }
 
 impl Machine for Pc {
-    fn node_version(&self) -> Result<(i32, String), String> {
+    fn node(&self, _args: &[&str], _timeout: Duration) -> Result<(i32, String), String> {
         Ok((0, format!("{}\n", self.node)))
     }
     fn npm(&self, args: &[&str], _t: Duration) -> Result<(i32, String), String> {
@@ -84,7 +85,7 @@ fn after_check(want: &str, pc: &Pc) -> Result<String, Fail> {
     std::fs::write(&file, b"x").unwrap();
     let guard = open_locked(&file).unwrap();
     let tool = Tool { label: "pi", binary: "pi", npm };
-    let r = finish(&tool, pc, &installed("pi"), want, file.clone(), guard);
+    let r = finish(&tool, &Npm::real(), pc, &installed("pi"), want, file.clone(), guard);
     assert!(!file.exists(), "用完要刪掉下載的檔案");
     r
 }
@@ -98,12 +99,14 @@ fn whole(fetch: &Npm, pc: &Pc) -> (Result<String, Fail>, Record) {
 }
 
 #[test]
-fn _1918_只收_pi_npm_真的登記資料簽章核對得過() {
+fn _1918_只收這兩家_npm_真的登記資料簽章核對得過() {
     let names: Vec<_> = TOOLS.iter().map(|t| (t.tool, t.package)).collect();
-    assert_eq!(names, [("pi", PI)], "要多收一家，先改 CLI-INSTALL-933.md 第 1.1 節");
+    assert_eq!(names, [("pi", PI), ("mcode", MCODE)], "要多收一家，先改 CLI-INSTALL-933.md 第 1.1 節");
     let r = signed::latest(&Npm::real(), PI).unwrap();
     assert_eq!((r.version.as_str(), r.node.as_str(), r.url.as_str()), ("1.12.0", ">=22.19.0", "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.12.0.tgz"));
     assert_eq!(r.sum.len(), 128);
+    let r = signed::latest(&Npm::real(), MCODE).unwrap();
+    assert_eq!((r.version.as_str(), r.node.as_str()), ("0.9.4", ">=22.19 <23 || >=24 <27"));
 }
 
 #[test]
@@ -146,6 +149,9 @@ fn _1918_node_版本不符就先說_不下載也不裝() {
     let said = whole(&Npm::real(), &pc).0.unwrap_err().shown;
     assert_eq!(said, "這台電腦的 Node.js 是 20.20.0，pi 要 22.19.0 以上。請先到 Node.js 官網換成符合的版本，再按一次。");
     let two = "^24.22.3 || >=26.13.1";
+    for (have, ok) in [("22.18.0", false), ("22.24.0", true), ("23.1.0", false), ("26.0.0", true), ("27.0.0", false)] {
+        assert_eq!(node_range::allows(">=22.19 <23 || >=24 <27", have), Some(ok), "MiniMax {have}");
+    }
     for (have, ok) in [("24.22.2", false), ("24.22.3", true), ("25.9.0", false), ("26.13.0", false), ("26.13.1", true), ("28.0.0", true)] {
         assert_eq!(node_range::allows(two, have), Some(ok), "{have}");
     }
@@ -235,7 +241,7 @@ impl Fetch for Curl {
         String::from_utf8(out).map_err(|e| e.to_string())
     }
     fn download(&self, url: &str, out: &mut dyn Write, _max: u64) -> Result<u64, String> {
-        let got = std::process::Command::new("curl").no_window().args(["-fsS", url]).output().map_err(|e| e.to_string())?;
+        let got = std::process::Command::new("curl").no_window().args(["-fsSL", url]).output().map_err(|e| e.to_string())?;
         out.write_all(&got.stdout).map_err(|e| e.to_string())?;
         if got.status.success() { Ok(got.stdout.len() as u64) } else { Err(String::from_utf8_lossy(&got.stderr).into_owned()) }
     }
