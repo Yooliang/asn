@@ -5,6 +5,7 @@ use super::*;
 pub(super) struct Srv {
     pub(super) pending_calls: usize,
     pub(super) unsupported: bool,
+    pub(super) refuse_no_balance: bool,
     pub(super) ops: Vec<Value>,
     pub(super) results: Vec<Value>,
     pub(super) result_code: u16,
@@ -86,6 +87,7 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
                     s.notes.push(body);
                     (200, json!({ "ok": true, "notify": "sent", "id": "00000000-0000-0000-0000-000000003163" }))
                 }
+                "compact_notice" if s.refuse_no_balance && body["kind"] == "remind_no_balance" => (400, json!({ "error": "bad_request" })),
                 "compact_notice" => {
                     s.mails.push(body);
                     (200, json!({ "ok": true, "notify": "sent" }))

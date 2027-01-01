@@ -149,7 +149,7 @@ fn shape_除錯指令_設定資料夾沒有登入檔_退回家目錄() {
 
 #[test]
 fn shape_除錯指令_命令列把設定資料夾傳下去() {
-    let cmd = include_str!("../../../cli/claude_usage_cmd.rs");
+    let cmd = include_str!("../claude_usage_cmd.rs");
     assert!(cmd.contains("let cfg_env = crate::claude_dirs::env_value();"), "設定資料夾要從唯一出口取");
     assert!(cmd.contains("shape_report(&home, cfg_env, now, &net)"));
     assert!(cmd.contains("profile_shape_report(&home, cfg_env, now, &net)"));

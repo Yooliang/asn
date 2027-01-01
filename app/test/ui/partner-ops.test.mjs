@@ -388,7 +388,7 @@ test('ACP 工作者的詳情：引擎、模型、權限、工作資料夾、程�
   assert.deepEqual(rows, { PID: '4321', 模型: 'gemini-2.5-pro', 引擎: 'Gemini', 工作資料夾: 'D:\\w\\Gemini', 狀態: '閒置', 壓縮: '已壓縮 2 次', 權限: '讀取允許、寫入拒絕、執行詢問、上網允許', 程序: '執行中', 對話接續: '重開後接續上次的對話' })
   const none = Object.fromEntries(infoRows({ engine: 'gemini', process_running: false, has_session: false, permissions: { read: 'evil' } }).map(r => [r.label, r.value]))
   assert.deepEqual(none, { 引擎: 'Gemini', 程序: '沒有在跑', 對話接續: '還沒有對話紀錄' }, '看不懂的權限值不列')
-  const why = 'Gemini 工作者目前沒有在跑：工作資料夾不見了'
+  const why = 'Gemini 目前沒有在跑：工作資料夾不見了'
   const reason = r => infoRows({ engine: 'gemini', ...r }).find(x => x.label === '原因')?.value
   assert.equal(reason({ status: 'stopped', process_running: false, not_running_why: why }), why, '#3026 起不來的寫得出原因')
   assert.equal(reason({ process_running: true, not_running_why: why }), undefined)

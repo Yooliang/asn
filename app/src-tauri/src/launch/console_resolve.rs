@@ -43,7 +43,7 @@ pub(crate) trait ConsoleOs {
     fn own_pid(&self) -> u32;
 }
 
-pub(crate) const WORKER_REASON: &str = "這是 ASN 內建通道的工作者，沒有終端機視窗";
+pub(crate) const WORKER_REASON: &str = "這位夥伴在背景執行，沒有終端機視窗";
 pub(crate) const WEZ_NOT_OURS_REASON: &str = "這個夥伴開在不是 ASN 開的 WezTerm 裡，不能單獨切換";
 pub(crate) const WEZ_SHARED_REASON: &str = "這個 WezTerm 有不只一扇視窗，不能單獨切換";
 pub(crate) const WT_SHARED_REASON: &str = "這個夥伴開在 Windows Terminal 裡，跟別的分頁共用同一個視窗，不能單獨切換";
@@ -148,10 +148,10 @@ mod tests {
         let src = Sources { workers: vec!["Grok工作者".into(), "Gemini".into()], ..Default::default() };
         for (eng, name) in [("grok", "Grok工作者"), ("gemini", "Gemini"), ("acp", "Gemini")] {
             let e = resolve_pid(&ask(eng, name), &src, &all_alive).unwrap_err();
-            assert_eq!(e, "這是 ASN 內建通道的工作者，沒有終端機視窗", "{eng}/{name}");
+            assert_eq!(e, "這位夥伴在背景執行，沒有終端機視窗", "{eng}/{name}");
         }
         let e = resolve_pid(&ask("acp", "不在設定裡"), &src, &all_alive).unwrap_err();
-        assert!(e.contains("工作者"), "引擎是 acp 本身就足以判定：{e}");
+        assert!(e.contains("在背景執行"), "引擎是 acp 本身就足以判定：{e}");
     }
 
     #[test]
