@@ -8,9 +8,9 @@ import { webPinOn } from "./web_pin.ts";
 export const LINK_BODY_FORMAT = 1;
 export const LINK_FRAME_MAX = 255 * 1024;
 
-export const LINK_COMMANDS = ["perm_req", "term_req", "secret_req", "acct_switch", "view_req", "fp_show", "partner_op", "launch"] as const;
+export const LINK_COMMANDS = ["perm_req", "term_req", "secret_req", "acct_switch", "view_req", "fp_show", "partner_op", "launch", "screen_read"] as const;
 
-export const LINK_ASKS = ["acct_ask", "presence_ask"] as const;
+export const LINK_ASKS = ["acct_ask", "presence_ask", "doing_ask"] as const;
 
 export type LinkCommand = (typeof LINK_COMMANDS)[number];
 export type LinkAsk = (typeof LINK_ASKS)[number];
@@ -100,7 +100,7 @@ export async function pushDownlink(deps: LinkPushDeps, topic: string, ref?: Link
   }
 }
 
-type CommandDeps = { rpc: RoomDeps["rpc"]; link: LinkInternalDeps };
+export type CommandDeps = { rpc: RoomDeps["rpc"]; link: LinkInternalDeps };
 
 async function commandTo(deps: CommandDeps, fn: string, args: Record<string, string>, frame: LinkFrame): Promise<number | null> {
   try {
@@ -117,7 +117,7 @@ async function commandTo(deps: CommandDeps, fn: string, args: Record<string, str
   }
 }
 
-const cmdFrame = (kind: LinkCommand | LinkAsk): LinkFrame => ({ v: 1, t: "cmd", kind });
+export const cmdFrame = (kind: LinkCommand | LinkAsk): LinkFrame => ({ v: 1, t: "cmd", kind });
 
 export async function pushCommand(deps: CommandDeps, topic: string, kind: LinkCommand): Promise<void> {
   await commandTo(deps, "asn_relay_link_cmd_target", { p_topic: topic }, cmdFrame(kind));

@@ -183,14 +183,16 @@ export default {
     { op: 'match', pat: /case 'pi-setup-ask': piSetup\.confirm = true/, why: '接線：設定頁有區塊與四個指令；樞紐只在使用者按同意才安裝，沒有任何自動安裝', from: 'pi-setup.test.mjs:106', msg: '按「啟用…」只是打開同意說明，不安裝' },
     { op: 'notMatch', pat: /vendor\/changelog/, why: '接線：電腦版與手機版都走 site_releases 指令；介面不 fetch、不讀打包的 changelog', from: 'releases.test.mjs:59' },
     { op: 'match', pat: /loadReleases\(/, why: '接線：電腦版與手機版都走 site_releases 指令；介面不 fetch、不讀打包的 changelog', from: 'releases.test.mjs:60' },
-    { op: 'has', pat: 'rooms: roomFriends.value', why: '接線守門：還原帶群組、等群組列表、整合模式讀進群組訊息但不拉主視窗', from: 'session-rooms.test.mjs:67', msg: '還原名單要帶群組' },
-    { op: 'match', pat: /watch\(\(\) => \[hub\.st\.loaded, hub\.st\.err\]/, why: '接線守門：還原帶群組、等群組列表、整合模式讀進群組訊息但不拉主視窗', from: 'session-rooms.test.mjs:69', msg: '群組列表載完也要觸發還原' },
     { op: 'match', pat: /rowSwitch: \{ \.\.\.accounts\.state\.rowSwitch \}/, why: '#2111 電腦：按鈕送 row-switch（不再開對話框）；樞紐接得住、帶本機判斷與列表同步判斷', from: 'switch-result-2111.test.mjs:241', msg: '結果狀態進設定頁快照（分離視窗也看得到）', lf: true },
     { op: 'match', pat: /import \{[^}]*launchInstallOn[^}]*\} from '\.\.\/\.\.\/lib\/core\/flags\.mjs'/, why: '#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、窄版按鈕靠右', from: 'tool-install.test.mjs:113', msg: 'list.js 的開關來自 flags.mjs', lf: true },
     { op: 'match', pat: /case 'launch-install-yes': await toolInstall\.confirm\(\)/, why: '#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、窄版按鈕靠右', from: 'tool-install.test.mjs:115', lf: true },
     { op: 'match', pat: /case 'launch-recheck': toolInstall\.clear\(\); await Promise\.all\(\[refreshCliTools\(\), refreshCliStatus\(true\)\]\)/, why: '#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開啟動設定才查、重新檢查略過快取', from: 'tool-status.test.mjs:57', lf: true },
     { op: 'match', pat: /if \(advancedVendorOf\(k\)\) void refreshCliStatus\(false\)/, why: '#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開進階設定任一家才查（#5998 原在啟動設定）、重新檢查略過快取', from: 'tool-status.test.mjs:58', lf: true },
     { op: 'match', pat: /uiLogMsg: uiLogMsg\.value/, why: '按下去：送出 open-ui-log，樞紐接得住並交給 openUiLog', from: 'view-log.test.mjs:51', msg: '說明放進設定快照，分離模式的設定視窗也看得到', lf: true },
+  ],
+  'app/ui/pages/list/open-first-chats.mjs': [
+    { op: 'has', pat: 'rooms: roomFriends.value', why: '接線守門：還原帶群組、等群組列表、整合模式讀進群組訊息但不拉主視窗', from: 'session-rooms.test.mjs:67', msg: '還原名單要帶群組' },
+    { op: 'match', pat: /watch\(\(\) => \[hub\.st\.loaded, hub\.st\.err\]/, why: '接線守門：還原帶群組、等群組列表、整合模式讀進群組訊息但不拉主視窗', from: 'session-rooms.test.mjs:69', msg: '群組列表載完也要觸發還原' },
   ],
   'app/ui/pages/login/login.html': [
     { op: 'match', pat: /v-if="stillRunning"[^>]*>\{\{ hereNote \}\}/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:39', msg: '新電腦（沒金鑰）不能說「還在收發信」', lf: true },

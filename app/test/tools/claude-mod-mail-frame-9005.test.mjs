@@ -21,8 +21,8 @@ test('#9005 外掛讀新格式和共用樣本一致；讀不成的不當來信',
       assert.equal(got, undefined, name)
       continue
     }
-    const { room, trust, address, id, reply, sender, body } = want
-    assert.deepEqual(got, { room, trust, address, id, reply, sender, body }, name)
+    const { room, trust, address, id, reply, sender, body, pair_room: pairRoom = '', pair_seq: pairSeq = 0 } = want
+    assert.deepEqual(got, { room, trust, address, pairRoom, pairSeq, id, reply, sender, body }, name)
     const head = parseRelayHead(text)
     if (room) assert.equal(head, undefined, `${name}：群組的不當個人信追`)
     else assert.deepEqual(head, { trust, from: address, id, reply, sender, body }, name)

@@ -1,11 +1,11 @@
-use super::caller::{find_caller, identity, partner_for_reading, Caller};
+use super::caller::{find_caller, identity, partner_for_reading, relay, Caller};
 use super::env::Env;
 use super::{Fail, Io, R};
 use super::inbox_cmd::{vendor_of, Own};
 use crate::bridge::mail::tips::TipTexts;
 use crate::ledger_desk::{ledger_answered, ledger_claim, ledger_list, ledger_mark, ledger_read};
 use crate::ledger_files::Ledger;
-use crate::ledger_rooms::mail_of;
+use crate::ledger_rooms::{mail_of, LedgerRooms};
 use crate::partner::id::PartnerId;
 use crate::relay::valid_pair_room;
 use serde_json::{json, Value};
@@ -125,10 +125,11 @@ pub(super) fn act(ledger: &Ledger, member: &str, a: &Req, own: Option<&Own>, now
         verb => {
             let step = if verb == "done" { "done" } else { "failed" };
             let got = checked(ledger_mark(ledger, &book, member, &json!({ "step": step, "by": a.by, "seqs": a.seqs, "why": a.why, "soon": a.soon }), now))?;
+            let mut row = json!({ "kind": step, "seqs": a.seqs, "acked_seq": got["acked_seq"], "gave_up": got["gave_up"] });
             if let Some(first) = got["refused"].as_array().and_then(|r| r.first()) {
-                return Err(Fail::new(3, format!("第 {} 則沒有標成功（{}）", first[0], first[1].as_str().unwrap_or("refused"))));
+                row["refused"] = first.clone();
             }
-            Ok(vec![json!({ "kind": step, "seqs": a.seqs, "acked_seq": got["acked_seq"], "gave_up": got["gave_up"] })])
+            Ok(vec![row])
         }
     }
 }
@@ -142,6 +143,21 @@ pub fn answered(env: &Env, node: &str, me: &Caller, letter: &str, io: &mut Io<'_
     let got = ledger_answered(&Ledger::at(&env.person_home("ledger")), &member, &letter.to_lowercase(), crate::heartbeat::now_ms() as i64);
     if let Some(why) = got["error"].as_str() {
         io.errln(&format!("回信已經寄出，但這台的收信帳本沒有記到（{why}）；同一封再交給你時不用再回。"));
+    }
+}
+
+async fn tell_senders(env: &Env, me: &Caller, room: &str, member: &str, done: &Value, io: &mut Io<'_>) {
+    let given_up: Vec<i64> = done["gave_up"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
+    if given_up.is_empty() {
+        return;
+    }
+    let id = match identity(env, true) {
+        Ok(id) => id,
+        Err(e) => return io.errln(&e.msg),
+    };
+    let (rooms, relay) = (LedgerRooms::at(&env.person_home("ledger")), relay(&id, &me.name));
+    for seq in given_up {
+        rooms.tell_gave_up(&relay, room, member, seq, &|l| elog!("[ASN] {l}")).await;
     }
 }
 
@@ -160,7 +176,12 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         return Err(super::owner::absent_or(env, Fail::new(2, UNKNOWN_PARTNER)));
     }
     for line in rows? {
-        io.outln(&line.to_string());
+        let refused = line.get("refused").map(|first| Fail::new(3, format!("第 {} 則沒有標成功（{}）", first[0], first[1].as_str().unwrap_or("refused"))));
+        if refused.is_none() {
+            io.outln(&line.to_string());
+        }
+        tell_senders(env, &me, &a.room, &member, &line, io).await;
+        refused.map_or(Ok(()), Err)?;
     }
     Ok(0)
 }

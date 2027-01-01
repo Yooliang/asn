@@ -95,6 +95,9 @@ pub trait Driver: Send + Sync {
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
     }
+    fn background(&self) -> Vec<super::acp_aside::Work> {
+        vec![]
+    }
     fn compactions(&self) -> Option<u64> {
         None
     }
@@ -366,22 +369,6 @@ impl Worker {
     }
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
-    }
-    pub fn spent(&self) -> Option<(String, Spent)> {
-        let talk = self.session_id();
-        let driver = self.st.lock().unwrap().driver.clone();
-        if let Some(n) = driver.filter(|d| !talk.is_empty() && d.session_id() == talk).and_then(|d| d.take_spent()) {
-            self.i.store.spend(&self.i.cfg, &talk, n);
-        }
-        self.i.store.spent(&self.i.cfg)
-    }
-    pub fn flush_compactions(&self, driver: &Arc<dyn Driver>) {
-        let id = driver.session_id();
-        if !id.is_empty() {
-            if let Some(n) = driver.compactions() {
-                self.i.store.set_compactions(&self.i.cfg, &id, n);
-            }
-        }
     }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
@@ -670,28 +657,12 @@ impl Worker {
             s.start_seq
         };
         crate::rt::spawn(async move {
-            match me.ensure_driver(me.base_full()).await {
-                Ok(_) => {
-                    if me.st.lock().unwrap().health == Health::Unavailable {
-                        me.set_health(Health::Ok, "");
-                    }
-                }
-                Err(e) if e.code == "stopped" => {}
-                Err(e) => {
-                    let e = me.apply_failure(e, None);
-                    let mut s = me.st.lock().unwrap();
-                    if s.driver.as_ref().is_some_and(|d| d.alive()) {
-                        if s.health == Health::Unavailable {
-                            s.health = Health::Ok;
-                            s.health_reason.clear();
-                            drop(s);
-                            me.log_health(Health::Unavailable, Health::Ok, "");
-                        }
-                    } else if s.start_seq == seq {
-                        s.start_error = e.message;
-                    }
-                }
-            }
+            let failed = match me.ensure_driver(me.base_full()).await {
+                Ok(_) => None,
+                Err(e) if e.code == "stopped" => return,
+                Err(e) => Some((seq, me.apply_failure(e, None))),
+            };
+            me.settle_start(failed);
         });
     }
     pub fn maybe_revive(self: &Arc<Self>) {
@@ -789,6 +760,7 @@ mod halt;
 pub mod handoff;
 mod perm_guard;
 mod aside;
+mod driver_says;
 pub use self::aside::{stopped_text, OLD_TIMER};
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};

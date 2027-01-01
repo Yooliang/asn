@@ -134,7 +134,7 @@
    "app/src-tauri/src/bridge/engines/pi.rs": 1,
    "app/src-tauri/src/bridge/engines/pi_adopt.rs": 1,
    "app/src-tauri/src/bridge/engines/pi_control.rs": 2,
-   "app/src-tauri/src/bridge/partner_ops/tests.rs": 10,
+   "app/src-tauri/src/bridge/partner_ops/tests.rs": 8,
    "app/src-tauri/src/bridge/roster/tests.rs": 2,
    "app/src-tauri/src/bridge/tests.rs": 6,
    "app/src-tauri/src/bridge/tests/aegis_it.rs": 2,
