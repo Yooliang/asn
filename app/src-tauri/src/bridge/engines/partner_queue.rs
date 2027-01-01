@@ -122,7 +122,7 @@ pub fn build_cfg(env: &dyn QueueEnv, req: &Req, work_dir: &Path) -> Result<Worke
     check_launch(&config, &mut lr, &[], 0).map_err(|e| format!("{e}（模型 {}、名字 {}）", req.profile, req.name))?;
     let prof = config.profiles.get(&req.profile).ok_or_else(|| format!("沒有這個啟動設定：{}", req.profile))?;
     if prof.mode != LaunchMode::Background {
-        return Err(format!("「{}」不是內建通道的啟動設定，不能用這條路開", req.profile));
+        return Err(format!("「{}」不是背景夥伴的啟動設定，不能用這條路開", req.profile));
     }
     let (command, args, cwd) = build_spawn_spec(&config, &lr)?;
     if !env.binary_ok(&command) {
@@ -135,7 +135,7 @@ pub fn build_cfg(env: &dyn QueueEnv, req: &Req, work_dir: &Path) -> Result<Worke
         "roster_engine": roster, "label": prof.label,
         "permissions": permissions_for(&req.profile),
     });
-    let (mut cfg, _warnings) = normalize_worker(&raw, work_dir, 0).map_err(|e| format!("工作者設定不合法：{e}"))?;
+    let (mut cfg, _warnings) = normalize_worker(&raw, work_dir, 0).map_err(|e| format!("背景夥伴的設定不合法：{e}"))?;
     if let Some(m) = &req.model {
         cfg.model = m.clone();
     }

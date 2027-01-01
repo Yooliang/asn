@@ -41,8 +41,8 @@ mod tests {
             ("Gemini 收到了，但沒有做完：它的程式中途結束了。（錯誤：行程結束了（code=3）：fatal: boom）這一輪可能做了一半，再寄一次之前先看一下。", "Gemini 收到了，但沒有做完：它的程式中途結束了。這一輪可能做了一半，再寄一次之前先看一下。"),
             ("Gemini 收到了，但沒有做完：這一輪出錯：API Error: 400 {\"type\":\"invalid_request\"}。這一輪可能做了一半，再寄一次之前先看一下。", "Gemini 收到了，但沒有做完：這一輪出錯。這一輪可能做了一半，再寄一次之前先看一下。"),
             ("Gemini 收到了，但這一輪出錯，沒有動手做：API error (attempt 1): request failed (code 502): HTML response: <!DOCTYPE html>", "Gemini 收到了，但這一輪出錯，沒有動手做。請先看一下它的狀況，再寄一次。"),
-            ("Gemini 工作者起不來：起不來：No such file or directory (os error 2)", "Gemini 工作者起不來。請先看一下它的狀況，再寄一次。"),
-            ("Gemini 工作者目前沒有在跑：spawn failed", "Gemini 工作者目前沒有在跑。請先看一下它的狀況，再寄一次。"),
+            ("Gemini 起不來：起不來：No such file or directory (os error 2)", "Gemini 起不來。請先看一下它的狀況，再寄一次。"),
+            ("Gemini 目前沒有在跑：spawn failed", "Gemini 目前沒有在跑。請先看一下它的狀況，再寄一次。"),
             ("Gemini 收到了，但沒有做完：這一輪出錯：request failed (code 502): HTML response（這一輪可能做了一半）。", "Gemini 收到了，但沒有做完：這一輪出錯（這一輪可能做了一半）。"),
             ("小派 這一輪出錯：Connection error.", "小派 這一輪出錯。請先看一下它的狀況，再寄一次。"),
         ] {

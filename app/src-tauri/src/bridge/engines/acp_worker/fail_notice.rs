@@ -44,7 +44,7 @@ impl Worker {
             "stopped" | HALTED => stopped_midway(name),
             "crash" => {
                 if e.spawn_failed {
-                    format!("{name} 工作者起不來：{}", clip(200))
+                    format!("{name} 起不來：{}", clip(200))
                 } else {
                     half(format!("它的程式中途結束了。（錯誤：{}）", clip(200)))
                 }
@@ -104,7 +104,7 @@ impl Worker {
             s.owner_notice_at.insert(kind, steady_ms());
         }
         for t in &explicit {
-            self.send_notice(t, format!("［工作者狀態］{text}"));
+            self.send_notice(t, format!("［背景夥伴狀態］{text}"));
         }
     }
 }

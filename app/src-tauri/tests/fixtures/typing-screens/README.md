@@ -24,3 +24,23 @@
 grok-asn-*.txt 這七張是同一天、同一版 Grok，在 ASN 用的終端服務（wezterm-mux-server，80x24）裡取的，用的就是 ASN 讀畫面的那一道指令，保留顏色碼、去掉行尾的歸位字元：asn-home 剛開、asn-suggestion 灰字建議、asn-pasted-folded 貼四行、asn-busy-folded 忙碌中貼四行、asn-queued 排在佇列、asn-pick-command 指令清單、asn-approve 卡指令核准。跟 tmux 取的差在兩處：快捷鍵寫成「Ctrl+.:shortcuts」；每段樣式前面多一個切換字集的碼（ESC、左括號、B），沒整組去掉會在字中間留下 B。
 
 輸入框裝不下就捲動，只看得到後半段：80x24、60x20 大約 200 到 300 個中文字之間開始捲。程式取 100 字，留給更窄的視窗。
+
+## Claude（#9015）
+
+2027-01-01 在雲端 Linux 用 claude 2.1.358 取樣，tmux 窗格 80x24，`tmux capture-pane -e -p`（保留顏色碼），括號貼上，模型是本機假的。資料夾換成 `/home/me/proj`。下面寫的按鍵結果都實際按過。
+
+| 檔案 | 狀態 | 判斷重點 |
+|---|---|---|
+| claude-idle.txt、claude-idle-manual.txt | 閒著，兩種權限模式 | 框是空的、下面看得到權限模式，可以打 |
+| claude-pasted.txt | 閒著貼三行，還沒送 | 三行以內看得到全文 |
+| claude-pasted-folded.txt | 閒著貼八行，還沒送 | 四行起收成「[Pasted text #1 +7 lines]」，加的是換行數；下面那行換成「paste again to expand」，看不到權限模式 |
+| claude-pasted-one-line.txt | 閒著貼一行 801 字，還沒送 | 超過 800 字也收，沒有「+N lines」 |
+| claude-scrolled.txt | 閒著貼一行 500 字，還沒送 | 不收但裝不下，上緣變成「↑ N more」，只看得到後半段 |
+| claude-shell.txt | 開頭是「!」 | 變成執行指令的模式，不能打 |
+| claude-busy.txt | 正在做，框是空的 | 下面多「esc to interrupt」 |
+| claude-busy-folded.txt | 正在做，貼了八行還沒送 | 看不到權限模式，只能看上面的轉圈那一列 |
+| claude-queued.txt | 正在做，送出後排在佇列 | 框裡是灰色提示字，可以再打下一封 |
+| claude-permission.txt | 問能不能執行指令 | 整塊蓋住輸入框 |
+| claude-permission-draft.txt | 同上，再貼八行 | 字進了輸入框，上面多一行「Send or clear your message to answer」。這時按 Enter 是送出信，不會按到核准；沒送或沒清掉之前，使用者也按不了權限框 |
+
+短信結尾是反斜線時，Enter 是換行、信沒有送出。

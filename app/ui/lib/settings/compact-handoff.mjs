@@ -1,7 +1,7 @@
 import { codexManageOn } from '../core/flags.mjs'
 import { t } from '../i18n/t.mjs'
 
-export const handoffHelp = () => t('handoff.quota_help', { who: codexManageOn() ? t('handoff.either') : 'Claude' })
+export const handoffHelp = () => t('handoff.quota_help', { who: codexManageOn() ? t('handoff.either') : t('handoff.with_pi') })
 
 export const COMPACT_N_MIN = 2
 export const COMPACT_N_MAX = 10
