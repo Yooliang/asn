@@ -17,7 +17,7 @@ pub(super) fn parse<'a>(mut it: impl Iterator<Item = &'a String>) -> Result<Logi
             "--home" => o.home = Some(it.next().ok_or("--home 後面要接資料夾")?.clone()),
             "--cloud" => o.cloud = true,
             "--no-wait" => o.no_wait = true,
-            "--name" => o.name = Some(crate::cloud_node::name(it.next().map_or("", String::as_str))?),
+            "--as" => o.name = Some(crate::cloud_node::name(it.next().map_or("", String::as_str))?),
             other => return Err(format!("不認得的參數：{other}")),
         }
     }

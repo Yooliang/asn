@@ -16,7 +16,7 @@ pub struct Ask<'a> {
 #[derive(Serialize, Deserialize)]
 struct Kept {
     url: String,
-    name: Option<String>,
+    called: Option<String>,
     user_code: String,
     device_code: String,
     interval: u64,
@@ -49,20 +49,20 @@ pub fn alive(dir: &Path, url: &str) -> bool {
     read(dir, url).is_some_and(|(_, left)| left > 0)
 }
 
-pub fn kept(dir: &Path, url: &str, name: Option<&str>, say: &dyn Fn(&str)) -> Option<Started> {
+pub fn kept(dir: &Path, url: &str, called: Option<&str>, say: &dyn Fn(&str)) -> Option<Started> {
     let (kept, left) = read(dir, url)?;
     if left == 0 {
         say(&text(LANG, "headless.cloud_last_expired", &[]));
         return None;
     }
-    if let Some(name) = name.filter(|n| kept.name.as_deref() != Some(*n)) {
+    if let Some(name) = called.filter(|n| kept.called.as_deref() != Some(*n)) {
         say(&text(LANG, "headless.cloud_again_name", &[("name", name)]));
     }
     Some(Started { user_code: kept.user_code, device_code: kept.device_code, interval: kept.interval, expires_in: left })
 }
 
-pub fn keep(dir: &Path, url: &str, name: Option<&str>, st: &Started) -> Result<(), String> {
-    let kept = Kept { url: url.into(), name: name.map(String::from), user_code: st.user_code.clone(), device_code: st.device_code.clone(), interval: st.interval, expires_at: now_ms() + st.expires_in * 1000 };
+pub fn keep(dir: &Path, url: &str, called: Option<&str>, st: &Started) -> Result<(), String> {
+    let kept = Kept { url: url.into(), called: called.map(String::from), user_code: st.user_code.clone(), device_code: st.device_code.clone(), interval: st.interval, expires_at: now_ms() + st.expires_in * 1000 };
     write(dir, &serde_json::to_vec(&kept).map_err(|e| e.to_string())?)
 }
 

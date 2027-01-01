@@ -15,15 +15,15 @@ fn api() -> FakeApi {
     a
 }
 
-async fn join(a: &FakeApi, dir: &Path, name: Option<&str>, wait: bool) -> (Result<String, String>, String) {
+async fn join(a: &FakeApi, dir: &Path, called: Option<&str>, wait: bool) -> (Result<String, String>, String) {
     let said = Mutex::new(String::new());
     let hear = |m: &str| said.lock().unwrap().push_str(&format!("{m}\n"));
-    let got = login_as(&reqwest::Client::new(), &a.url, dir, Some(Ask { name, wait }), &hear, &plain_keys()).await;
+    let got = login_as(&reqwest::Client::new(), &a.url, dir, Some(Ask { name: called, wait }), &hear, &plain_keys()).await;
     (got, said.into_inner().unwrap())
 }
 
-async fn not_yet(a: &FakeApi, dir: &Path, name: Option<&str>) -> String {
-    let (got, said) = join(a, dir, name, false).await;
+async fn not_yet(a: &FakeApi, dir: &Path, called: Option<&str>) -> String {
+    let (got, said) = join(a, dir, called, false).await;
     let e = got.unwrap_err();
     assert!(e.contains("分鐘內核准"), "{e}");
     said + &e
@@ -161,7 +161,7 @@ async fn _9240_已經加入又跑先結束那種_直接結束_登入失效才重
         a.set("list", status, body);
         let (got, said) = join(&a, d.path(), None, false).await;
         assert_eq!(got.unwrap(), "t1-cloud");
-        assert!(said.contains("已經加入了（節點代號 t1-cloud）"), "{said}");
+        assert!(said.contains("已經加入了（代號 t1-cloud）"), "{said}");
     }
     assert_eq!(a.bodies("device_code_start").len(), 1);
     a.set("list", 401, r#"{"error":"unauthorized"}"#);
