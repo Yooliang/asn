@@ -927,7 +927,7 @@ export const CATALOG = {
   "widget.five": { "zh-Hant": "5 小時", "en": "5 hours" },
   "widget.fold": { "zh-Hant": "收成一條", "en": "Shrink to one line" },
   "widget.foot_low": { "zh-Hant": "{who} 快用完", "en": "{who} is almost used up" },
-  "widget.foot_old": { "zh-Hant": "數字太舊，點右上角更新", "en": "These numbers are old. Refresh at the top right" },
+  "widget.foot_old": { "zh-Hant": "有的數字比較舊，等那台電腦回報", "en": "Some numbers are older; waiting for that computer to report" },
   "widget.foot_relogin": { "zh-Hant": "{who} 登入過期，用這個帳號開一次 {vendor} 就會恢復", "en": "{who} signed out. Open {vendor} once with this account to fix it" },
   "widget.foot_reset": { "zh-Hant": "{who} 的{window}已重置，待更新", "en": "{who}: {window} has reset, waiting for an update" },
   "widget.foot_spare": { "zh-Hant": "{name} 還剩 {pct}%", "en": "{name} has {pct}% left" },

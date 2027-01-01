@@ -927,7 +927,7 @@
   "widget.five": "5 hours",
   "widget.fold": "Shrink to one line",
   "widget.foot_low": "{who} is almost used up",
-  "widget.foot_old": "These numbers are old. Refresh at the top right",
+  "widget.foot_old": "Some numbers are older; waiting for that computer to report",
   "widget.foot_relogin": "{who} signed out. Open {vendor} once with this account to fix it",
   "widget.foot_reset": "{who}: {window} has reset, waiting for an update",
   "widget.foot_spare": "{name} has {pct}% left",
