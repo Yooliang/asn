@@ -121,6 +121,7 @@ pub async fn serve(relay: Arc<Relay>, data_dir: PathBuf, signed_in: impl Fn() ->
     if RELAY.set(relay.clone()).is_err() {
         return;
     }
+    super::unknown::live_in(data_dir.clone());
     let dir = data_dir.clone();
     relay.set_caps_source(CAP, Arc::new(move || caps(&dir, installed())));
     loop {

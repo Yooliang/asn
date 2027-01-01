@@ -1,4 +1,4 @@
-use super::net::Fetch;
+use super::net::{Fetch, RealFetch, RedirectFetch};
 use super::proc::{run_capture_with, CaptureOpts};
 use super::verified_install::{discard, hash_open_file, open_locked, remove_with_retry, version_in_output, write_record, HashAlgo, InstallBusy, Record};
 use crate::agent_tools::{compare_versions, parse_version, resolve_binary, VersionState};
@@ -7,19 +7,23 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod native_part;
 mod node_range;
 mod signed;
+
+use native_part::{NativePart, SQLITE};
 
 pub struct NpmTool {
     pub tool: &'static str,
     pub package: &'static str,
+    part: Option<&'static NativePart>,
 }
 
-pub const TOOLS: &[NpmTool] = &[NpmTool { tool: "pi", package: "@earendil-works/pi-coding-agent" }];
+pub const TOOLS: &[NpmTool] = &[NpmTool { tool: "pi", package: "@earendil-works/pi-coding-agent", part: None }, NpmTool { tool: "mcode", package: "@minimax-ai/code", part: Some(&SQLITE) }];
 
 const LANG: &str = "zh-Hant";
 const HOST: &str = "registry.npmjs.org";
-const MAX_PACKAGE: u64 = 100 << 20;
+const MAX_PACKAGE: u64 = 200 << 20;
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(900);
 const ASK_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -42,7 +46,7 @@ pub struct Tool<'a> {
 }
 
 pub trait Machine {
-    fn node_version(&self) -> Result<(i32, String), String>;
+    fn node(&self, args: &[&str], timeout: Duration) -> Result<(i32, String), String>;
     fn npm(&self, args: &[&str], timeout: Duration) -> Result<(i32, String), String>;
     fn program_version(&self, exe: &Path) -> Result<(i32, String), String>;
     fn found(&self, binary: &str) -> Option<PathBuf>;
@@ -79,7 +83,7 @@ pub fn install_here(label: &str, binary: &str, npm: &'static NpmTool) -> Result<
     let tool = Tool { label, binary, npm };
     let home = crate::identity::relay_home().join("setup");
     let (r, rec) = with_record(&tool, |rec| match Here::find() {
-        Some(here) => install(&tool, &super::net::RealFetch, &here, &home.join("downloads"), rec),
+        Some(here) => install(&tool, &Net, &here, &home.join("downloads"), rec),
         None => Err(Fail::new(text(LANG, "npm.no_node", &[("app", label)]), "node or npm not found")),
     });
     write_record(&home, &rec);
@@ -105,13 +109,28 @@ pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, work: &Path, rec: &
         return Err(Fail::new(text(LANG, "install.already_newer", &[("now", &now), ("offered", version)]), format!("{} is {now}, npm has {version}", exe.display())));
     }
     let (file, guard) = checked_file(t, fetch, &release, work, rec)?;
-    finish(t, m, &exe, version, file, guard)
+    finish(t, fetch, m, &exe, version, file, guard)
 }
 
-fn finish(t: &Tool, m: &dyn Machine, exe: &Path, version: &str, file: PathBuf, guard: File) -> Result<String, Fail> {
+fn modules_of(exe: &Path) -> PathBuf {
+    let bin = exe.parent().unwrap_or(exe);
+    if cfg!(windows) { bin.join("node_modules") } else { bin.with_file_name("lib").join("node_modules") }
+}
+
+fn finish(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, exe: &Path, version: &str, file: PathBuf, guard: File) -> Result<String, Fail> {
+    let part = match t.npm.part.map(|part| native_part::checked(t, part, &file, m, fetch).map(|bytes| (part, bytes))).transpose() {
+        Ok(part) => part,
+        Err(e) => {
+            discard(&file, guard);
+            return Err(e);
+        }
+    };
     let done = run_npm(t, m, &install_args(t.npm.package, &file));
     discard(&file, guard);
     done?;
+    if let Some((part, bytes)) = part {
+        native_part::place(t, part, &modules_of(exe), &bytes, m)?;
+    }
     if !answers(m, exe, version) {
         return Err(Fail::new(text(LANG, "npm.does_not_run", &[("app", t.label)]), format!("{} --version did not answer {version}", exe.display())));
     }
@@ -125,7 +144,7 @@ fn finish(t: &Tool, m: &dyn Machine, exe: &Path, version: &str, file: PathBuf, g
 
 fn check_node(t: &Tool, want: &str, m: &dyn Machine) -> Result<(), Fail> {
     let missing = |raw: String| Fail::new(text(LANG, "npm.no_node", &[("app", t.label)]), raw);
-    let (code, out) = m.node_version().map_err(missing)?;
+    let (code, out) = m.node(&["--version"], ASK_TIMEOUT).map_err(missing)?;
     let have = out.trim().trim_start_matches('v');
     if code != 0 || have.is_empty() {
         return Err(missing(format!("node --version exit code {code}: {out}")));
@@ -220,6 +239,17 @@ fn why(kind: &str, label: &str) -> String {
     }
 }
 
+struct Net;
+
+impl Fetch for Net {
+    fn get_text(&self, url: &str, max: u64) -> Result<String, String> {
+        RealFetch.get_text(url, max)
+    }
+    fn download(&self, url: &str, out: &mut dyn std::io::Write, max: u64) -> Result<u64, String> {
+        if url.starts_with(SQLITE.from) { RedirectFetch(native_part::HOSTS).download(url, out, max) } else { RealFetch.download(url, out, max) }
+    }
+}
+
 struct Here {
     node: PathBuf,
     npm: PathBuf,
@@ -249,8 +279,8 @@ fn run(exe: &Path, args: &[&str], timeout: Duration) -> Result<(i32, String), St
 }
 
 impl Machine for Here {
-    fn node_version(&self) -> Result<(i32, String), String> {
-        run(&self.node, &["--version"], ASK_TIMEOUT)
+    fn node(&self, args: &[&str], timeout: Duration) -> Result<(i32, String), String> {
+        run(&self.node, args, timeout)
     }
     fn npm(&self, args: &[&str], timeout: Duration) -> Result<(i32, String), String> {
         let script = self.script.as_ref().map(|p| p.to_string_lossy().into_owned());

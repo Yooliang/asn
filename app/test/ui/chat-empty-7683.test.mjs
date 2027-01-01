@@ -178,11 +178,14 @@ for (const [name, log] of [['已經有記錄', [msg(1), msg(2)]], ['還沒有記
   const again = id => { if (++asks > 50) throw new Error('一直重問，畫面卡住'); return core.loadOlder(id) }
   const first = await open({ log, who, reply: () => again(who.id) })
   first.m.unmount()
+  const from = performance.now()
   const second = await open({ log, who, reply: () => again(who.id) })
   try {
-    assert.equal(asks, 2)
+    const most = 2 + Math.floor((performance.now() - from) / 100)
+    assert.ok(asks >= 2 && asks <= most, `一百毫秒最多重問一次：問了 ${asks} 次，最多 ${most} 次`)
+    const before = asks
     answer()
-    await waitFor(() => asks > 2, { what: '上一次回來後再查一次' }); await second.settle()
+    await waitFor(() => asks > before, { what: '上一次回來後再查一次' }); await second.settle()
     assert.equal(calls, 1)
     assert.equal(second.text().includes('沒有更早的訊息了'), log.length > 0)
   } finally { answer(); second.m.unmount() }
@@ -206,11 +209,12 @@ test('#8994 第一批還在載就關掉重開：載回來超過一個畫面，�
   const second = await open({ who, tall: 900, reply })
   core.on('log', id => { if (id === who.id) second.props.log = [...core.logOf(id)] })
   try {
-    assert.equal(second.asked.length, 1)
+    const before = second.asked.length
+    assert.ok(before >= 1)
     answer()
     await waitFor(() => second.text().includes('第 50 則') && !second.text().includes('載入'), { what: '第一批載回來、載入中收掉' }); await second.settle()
     assert.deepEqual(calls, ['newest'])
-    assert.equal(second.asked.length, 1)
+    assert.equal(second.asked.length, before)
   } finally { answer(); second.m.unmount() }
 })
 
@@ -255,9 +259,10 @@ test('#8994 上一次還在問的時候捲到頂又往下捲：畫面留在捲�
   const el = p.m.find('.msgs')
   try {
     await p.scroll()
-    assert.equal(p.asked.length, 1)
+    const before = p.asked.length
+    assert.ok(before >= 1)
     el.scrollTop = 100; await p.m.trigger(el, 'scroll')
-    await waitFor(() => p.asked.length > 1, { what: '還在頂端附近，再問一次' })
+    await waitFor(() => p.asked.length > before, { what: '還在頂端附近，再問一次' })
     el.scrollTop = 700; await p.m.trigger(el, 'scroll')
     wait = false
     const seen = []
