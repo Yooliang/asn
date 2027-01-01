@@ -122,8 +122,8 @@ async fn 沒存金鑰就說找不到_不連線() {
     let at = Place { home: Path::new("."), user_home: Path::new("."), now_ms: NOW, free_bytes: None };
     let login = Login { id: login_id("nobody@x.test"), account: "nobody@x.test".into(), mark: None, ready: true };
     let Err(f) = MiniMaxQuota.read(&at, &login).await else { panic!("沒有金鑰不該讀得到") };
-    assert_eq!(f.shown(MiniMaxQuota.sign_in_again(&login)), "找不到 key");
-    assert_eq!(Failure::Auth.shown(MiniMaxQuota.sign_in_again(&login)), "MiniMax 登入已過期，請重新輸入 key");
+    assert_eq!(crate::quota_readers::shown(&MiniMaxQuota, &login, &f), "找不到 key");
+    assert_eq!(crate::quota_readers::shown(&MiniMaxQuota, &login, &Failure::Auth), "MiniMax 登入已過期，請重新輸入 key");
 }
 
 #[test]

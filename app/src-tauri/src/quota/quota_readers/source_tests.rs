@@ -18,8 +18,8 @@ impl QuotaSource for Fake {
         self.id
     }
 
-    fn label(&self) -> &'static str {
-        "假廠牌"
+    fn label(&self, _login: &Login) -> String {
+        "假廠牌".into()
     }
 
     fn keeps(&self, _s: &Settings, _email: &str) -> bool {
@@ -51,11 +51,11 @@ impl QuotaSource for Fake {
         "請重新登入假廠牌".into()
     }
 
-    fn switch(&self, _source: &str, _on: bool) -> Option<Change> {
+    fn switch(&self, _home: &Path, _source: &str, _on: bool) -> Option<Result<Change, String>> {
         None
     }
 
-    fn show(&self, _s: &Settings, _failures: &HashMap<String, String>, _page: &mut Value) {}
+    fn show(&self, _home: &Path, _s: &Settings, _failures: &HashMap<String, String>, _page: &mut Value) {}
 
     fn rows(&self, _read: &HashMap<String, Vec<Value>>) -> Vec<Value> {
         vec![]
