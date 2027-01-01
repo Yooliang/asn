@@ -245,7 +245,7 @@ impl Core {
         let given = match self.owner_mail_into_window(&m, &to, &typed_body).await {
             Ok(given) => given,
             Err(why) => {
-                self.log.line(&format!("id={} still in the input box of {target}, left in inbox: {why}", m.id));
+                self.log.line(&format!("id={} not typed into {target} yet, left in inbox: {why}", m.id));
                 self.remove(&m.id);
                 return Some(target);
             }
