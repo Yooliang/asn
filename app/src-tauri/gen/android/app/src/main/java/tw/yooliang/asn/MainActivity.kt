@@ -58,12 +58,26 @@ class MainActivity : TauriActivity() {
     } finally {
       super.onStop()
     }
+    QuotaDraw.redrawSoon(this)
   }
 
   override fun onStart() {
     super.onStart()
     fgEvent(true)
     AsnPush.clearShown(this)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    if (intent.action != OPEN_ACCOUNTS) return
+    val w = webView ?: return setIntent(intent)
+    w.post { w.evaluateJavascript("window.__asnOpenEvent && window.__asnOpenEvent('{\"page\":\"accounts\"}')", null) }
+  }
+
+  fun takeOpenPage(): String {
+    if (intent?.action != OPEN_ACCOUNTS) return ""
+    intent.action = Intent.ACTION_MAIN
+    return "accounts"
   }
 
   fun photoEvent(json: String) {

@@ -25,6 +25,7 @@ export function androidBridge(win, { log = m => console.info('[ASN]', m) } = {})
     keepAwake: on => call('keepAwake', on === true),
     push: pushBridge(win, b, log),
     photo: photoBridge(win, b, log),
+    ...(typeof b.takeOpenPage === 'function' && { openPage: fn => { const page = call('takeOpenPage'); if (page) fn(page); return shellEvents(win, 'shell:open', log)(e => fn(e.page)) } }),
     ...(typeof b.perfLog === 'function' && { perfLog: line => b.perfLog(String(line)) }),
   }
 }
