@@ -239,3 +239,17 @@ fn _9240_結束碼分得出還沒核准和登入好了() {
     a.set("device_code_start", 429, r#"{"error":"rate_limited"}"#);
     assert_eq!(run(&["--no-wait"]), 1);
 }
+
+#[test]
+fn _9240_帳號停用中_短碼還在也不叫人一直重跑() {
+    let (a, d) = (api(), tempfile::tempdir().unwrap());
+    let words = ["login", "--cloud", "--no-wait", "--home", d.path().to_str().unwrap(), "--url", a.url.as_str()].map(String::from);
+    assert_eq!(crate::headless::main_with(&words), 6);
+    let paused = r#"{"error":"tenant_inactive","code":"tenant_inactive"}"#;
+    a.set("device_code_poll", 403, paused);
+    assert_eq!(crate::headless::main_with(&words), 1);
+    crate::device_login::save_key(d.path(), "t1-old", "K").unwrap();
+    a.set("list", 401, paused);
+    assert_eq!(crate::headless::main_with(&words), 1);
+    assert!(d.path().join(FILE).exists());
+}

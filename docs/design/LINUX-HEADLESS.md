@@ -447,7 +447,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 雲端代理的指令常常等不了十分鐘，所以申請到的短碼會留在 `<ASN_HOME>/cloud-claim.json`（權限 600）：中途停掉，再跑一次同一行就接著等同一組，不重新申請。`--no-wait` 是印出短碼就結束（結束碼 6），在期限內核准後再跑一次同一行，問到核准就加入；已經加入、登入也還有效時直接結束（結束碼 0），所以可以每次被叫起來都先跑一次；這時留著的短碼不再問，直接刪掉。加入、過期、後台不認得就刪掉；換了後台網址也重新申請。程式在 `src/device/cloud_claim.rs`。
 
-`asn-bridge login` 的結束碼：0 成功、1 沒成功（過期、連不上、被拒、寫不進資料夾）、2 設定錯、6 短碼還有效但還沒拿到核准結果（只有 `--no-wait` 會）。
+`asn-bridge login` 的結束碼：0 成功、1 沒成功（過期、連不上、被拒、帳號停用中、寫不進資料夾）、2 設定錯、6 短碼還有效但還沒拿到核准結果（只有 `--no-wait` 會）。
 
 部署順序：兩個 migration（先 roster_kind 再 device_code）→ relay Edge Function → 發新版 ASN 與 asn-bridge。舊用戶端不受影響。
 

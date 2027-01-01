@@ -146,7 +146,7 @@ fn login(o: LoginOpts) -> i32 {
                 }
                 0
             }
-            Err(e) if o.no_wait && crate::cloud_claim::alive(&dir, &url) => {
+            Err(e) if o.no_wait && e != crate::relay::TENANT_INACTIVE_TEXT && crate::cloud_claim::alive(&dir, &url) => {
                 say(&e);
                 6
             }
