@@ -70,3 +70,12 @@ async fn 加一家只要寫自己那一份_讀取_退避_失敗說明和存數�
     assert_eq!(left(), 0, "登入沒換過就不再讀");
     assert_eq!(*lines.lock().unwrap(), ["額度讀取 假廠牌：HTTP 503", "額度讀取 假廠牌：有點怪", "額度讀取 假廠牌：登入失效，要重新登入"]);
 }
+
+#[test]
+fn 改過設定就叫背景讀取從頭來_不用等退避() {
+    let home = tempfile::tempdir().unwrap();
+    let before = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
+    change_settings(home.path(), |s| s.agy_usage = false).unwrap();
+    assert!(CHANGES.load(std::sync::atomic::Ordering::SeqCst) > before);
+    assert!(!load_settings(home.path()).agy_usage);
+}

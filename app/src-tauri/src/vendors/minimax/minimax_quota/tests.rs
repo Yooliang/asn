@@ -35,6 +35,13 @@ fn http_200_failure_is_failure() {
 }
 
 #[test]
+fn 回應說沒成功就不算_就算帶著數字() {
+    let mut v = reply_ok();
+    v["base_resp"]["status_code"] = json!(1004);
+    assert_eq!(windows_of(&v, NOW), Err(Failure::Other("回傳失敗狀態".into())));
+}
+
+#[test]
 fn weekly_status_and_missing() {
     let mut v = reply_ok();
     v["model_remains"][1]["current_weekly_status"] = json!(2);
@@ -74,7 +81,7 @@ fn add_and_remove_keep_key_out_of_files() {
 fn limit_and_bad_input() {
     let d = tempfile::tempdir().unwrap();
     write_settings(d.path(), r#"{"minimax":["a@x.test","b@x.test"]}"#);
-    assert!(add(d.path(), "c@x.test", "k").is_err(), "滿了");
+    assert_eq!(add(d.path(), "c@x.test", "k"), Err("帳號已滿".into()));
     assert!(add(d.path(), "壞", "k").is_err());
     assert!(add(d.path(), "a@x.test", "").is_err());
     assert_eq!(load_settings(d.path()).minimax.len(), 2);
@@ -82,7 +89,7 @@ fn limit_and_bad_input() {
 
 #[test]
 fn 每個帳號各讀各的_拿掉的帳號數字也不留() {
-    let at = Place { home: Path::new("."), user_home: Path::new(".") };
+    let at = Place { user_home: Path::new(".") };
     let ids: Vec<(String, String)> = MiniMaxQuota.logins(&at, &two()).into_iter().map(|l| (l.id, l.account)).collect();
     assert_eq!(ids, [("minimax:a@x.test".into(), "a@x.test".into()), ("minimax:b@x.test".to_string(), "b@x.test".to_string())]);
     assert!(MiniMaxQuota.keeps(&two(), "a@x.test") && !MiniMaxQuota.keeps(&two(), "c@x.test"));
@@ -112,7 +119,7 @@ fn 設定頁看得到有沒有存金鑰和最近的失敗_看不到金鑰() {
 
 #[tokio::test]
 async fn 沒存金鑰就說找不到_不連線() {
-    let at = Place { home: Path::new("."), user_home: Path::new(".") };
+    let at = Place { user_home: Path::new(".") };
     let login = Login { id: login_id("nobody@x.test"), account: "nobody@x.test".into(), mark: None };
     let Err(f) = MiniMaxQuota.read(&at, &login, NOW).await else { panic!("沒有金鑰不該讀得到") };
     assert_eq!(f.shown(MiniMaxQuota.sign_in_again(&login)), "找不到 key");
