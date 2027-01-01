@@ -66,35 +66,36 @@ const IDLE_SOURCES = {
   在線回報: [/PRESENCE_EVERY_MS: u64 = 60_000/, 60],
   帳號與額度回報: [/let every = std::time::Duration::from_secs\(300\)/, 300],
   取帳號切換指令: [/INCOMING_EVERY: Duration = Duration::from_secs\(60\)/, 60],
-  查遠端密碼請求: [/Poll::Command, Duration::from_secs\(60\)/, 60],
+  查遠端密碼請求: [/polls\.due\(poll, Duration::from_secs\(60\)/, 60],
   查手機核准的終端請求: [/IDLE_POLL_INTERVAL_SECS: u64 = 60/, 60],
   查觀看請求: [/POLL_INTERVAL_SECS: u64 = 30/, 30],
   橋補拉信: [/env_u64\("ASN_RELAY_POLL_MS", 120_000\)/, 120],
   橋回報名單: [/env_u64\("ASN_ROSTER_MS", 60_000\)/, 60],
   畫面補拉信: [/pollMs = 120_000/, 120],
   '畫面讀名單（看不到時）': [/ROSTER_HIDDEN_MS = 5 \* 60_000/, 300],
-  '畫面讀群組（看不到時）': [/roomsPace = createPacedQuery\(.*hiddenMs: 5 \* 60_000/, 300],
+  '畫面讀群組（看不到時）': [/roomsPace = createPacedQuery\(.*hiddenMs: [^}]*listPace\.floor\(5 \* 60_000\)/, 300],
   '畫面讀啟動設定（看不到時）': [/LAUNCHERS_HIDDEN_POLL_MS = 300_000/, 300],
-  '畫面查新設備要不要取代舊設備（看不到時）': [/replacePace = createPacedQuery\(.*hiddenMs: 30 \* 60_000/, 1800],
+  '畫面查新設備要不要取代舊設備（看不到時）': [/replacePace = createPacedQuery\(.*hiddenMs: [^}]*listPace\.floor\(30 \* 60_000\)/, 1800],
 }
 const NONE = 0
 const SEEN_SOURCES = {
   在線回報: [/PRESENCE_EVERY_MS: u64 = 60_000/, 60, true, 60],
   讀名單: [/rosterMs = 60_000/, 60, true, 300],
-  讀群組: [/roomsPace = createPacedQuery\(.*roomFails, 60_000\)/, 60, true, 300],
+  讀群組: [/roomsPace = createPacedQuery\(.*roomFails > 0 \? 60_000 : listPace\.ms\(60_000\)/, 60, true, 300],
   讀啟動設定: [/LAUNCHERS_LIST_POLL_MS = 60_000/, 60, true, 300],
   補拉信: [/pollMs = 120_000/, 120, true, 120],
   查寄出狀態: [/STATUS_POLL_MS = 15_000/, 15, true, NONE],
   拉設備順序: [/PULL_EVERY_MS = 120_000/, 120, true, NONE],
   拉對話釘選: [/PULL_EVERY_MS = 120_000/, 120, true, NONE],
+  拉專案: [/PULL_EVERY_MS = 120_000/, 120, true, NONE],
   查密碼請求: [/POLL_MS = 30_000/, 30, false],
   查終端請求: [/POLL_MS = 30_000/, 30, false],
   查遠端更新狀態: [/IDLE_POLL_MS = 300000/, 300, true, NONE],
-  查新設備要不要取代舊設備: [/replacePace = createPacedQuery\(.*shownMs: 10 \* 60_000/, 600, true, 1800],
+  查新設備要不要取代舊設備: [/replacePace = createPacedQuery\(.*shownMs: [^}]*: 10 \* 60_000\)/, 600, true, 1800],
 }
 const PHONE_WIRING = [
   ['app/ui/pages/list/list.js', /useNarrowAsks\(\{\s*reactive, enabled: \(\) => isPhone,/],
-  ['app/ui/pages/list/use-narrow-asks.mjs', /if \(enabled\(\)\) \{\s*onVisible\(checkAll\)\s*setIntervalFn\(\(\) => \{ void asks\.checkSecrets\(\) \}, asks\.pollMs\.secret\)\s*setIntervalFn\(\(\) => \{ void asks\.checkTermReqs\(\) \}, asks\.pollMs\.term\)/],
+  ['app/ui/pages/list/use-narrow-asks.mjs', /if \(enabled\(\)\) \{\s*onVisible\(checkAll\)[\s\S]*setIntervalFn\(\(\) => \{ if \(secretDue\(\)\) void asks\.checkSecrets\(\) \}, asks\.pollMs\.secret\)\s*setIntervalFn\(\(\) => \{ if \(termDue\(\)\) void asks\.checkTermReqs\(\) \}, asks\.pollMs\.term\)/],
   ['app/ui/lib/chat/read-sync.mjs', /READ_VISIBLE_POLL_MS = 15_000/],
   ['app/ui/pages/list/core-roster.mjs', /readPoll: isPhone/],
 ]
@@ -139,6 +140,8 @@ test('#6427 手機與畫面看得到時的每小時次數跟程式一致，沒�
     extra += Number(onScreen)
   }
   assert.ok(text.includes(`合計手機每小時 ${phone} 次，電腦畫面看得到時每小時多 ${extra} 次`), `合計應為 ${phone} 與 ${extra}`)
+  const pulls = [...read('app/ui/pages/list/startup-prefs.mjs').matchAll(/(\w+Sync)\.start\(\)/g)].map(match => match[1]).sort()
+  assert.deepEqual(pulls, ['devSync', 'pinsSync', 'projectsSync'], '畫面多了或少了一種定時同步，表要跟著改、成本要重算')
   for (const [path, pattern] of PHONE_WIRING) assert.match(read(path), pattern, `${path} 的手機接線變了，每小時次數要重數`)
 })
 
