@@ -26,7 +26,7 @@ async fn _9229_反問擁有者_寄出能按的選項_按了那一項接著做() 
 #[tokio::test]
 async fn _9229_複選和一次問兩題_每一題都寄得到_用回信回答() {
     let mut h = mini(WHO).await;
-    assert_eq!(said(&mut h, 1, mine(1, "ASK many")).await, "要改哪幾個？（可以選不只一個，回信寫編號或直接打字）\n1. 甲\n2. 乙（比較快）");
+    assert_eq!(said(&mut h, 1, mine(1, "ASK many")).await, "要改哪幾個？（可以選不只一個，回信寫數字或直接打字）\n1. 甲\n2. 乙（比較快）");
     let two = said(&mut h, 2, mine(2, "ASK several")).await;
     assert_eq!(two, "第 1 題：先修哪一個？\n1. 甲\n2. 乙（比較快）\n\n第 2 題：要不要順便測？\n1. 甲\n2. 乙（比較久）\n\n請直接回信，寫每一題選哪一個，或用自己的話回答。");
 }

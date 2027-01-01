@@ -618,7 +618,7 @@
   "ops.codex_offline": "這個 Codex 視窗已離線，要先喚醒才能「{action}」",
   "partner.args_lost": "，有 {n} 個啟動參數沒帶過去",
   "partner.args_unread": "，它原本的啟動參數讀不到，沒帶過去",
-  "partner.ask_many": "（可以選不只一個，回信寫編號或直接打字）",
+  "partner.ask_many": "（可以選不只一個，回信寫數字或直接打字）",
   "partner.ask_nth": "第 {n} 題：{question}",
   "partner.ask_reply_all": "請直接回信，寫每一題選哪一個，或用自己的話回答。",
   "partner.background_lost": "{name} 還在背景做的事停掉了，沒有做完。要的話請再交代一次。",

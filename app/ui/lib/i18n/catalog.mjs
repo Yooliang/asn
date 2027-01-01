@@ -625,7 +625,7 @@ export const CATALOG = {
   "ops.codex_offline": { "zh-Hant": "這個 Codex 視窗已離線，要先喚醒才能「{action}」", "en": "This Codex window is offline. Wake it first to use “{action}”." },
   "partner.args_lost": { "zh-Hant": "，有 {n} 個啟動參數沒帶過去", "en": ", {n} launch options were not carried over" },
   "partner.args_unread": { "zh-Hant": "，它原本的啟動參數讀不到，沒帶過去", "en": ", its launch options could not be read and were not carried over" },
-  "partner.ask_many": { "zh-Hant": "（可以選不只一個，回信寫編號或直接打字）", "en": " (you can pick more than one; reply with the numbers or in your own words)" },
+  "partner.ask_many": { "zh-Hant": "（可以選不只一個，回信寫數字或直接打字）", "en": " (you can pick more than one; reply with the numbers or in your own words)" },
   "partner.ask_nth": { "zh-Hant": "第 {n} 題：{question}", "en": "Question {n}: {question}" },
   "partner.ask_reply_all": { "zh-Hant": "請直接回信，寫每一題選哪一個，或用自己的話回答。", "en": "Reply with your pick for each question, or answer in your own words." },
   "partner.background_lost": { "zh-Hant": "{name} 還在背景做的事停掉了，沒有做完。要的話請再交代一次。", "en": "{name} was still working on this in the background when it was stopped, so it wasn't finished. Ask again if you still need it." },
