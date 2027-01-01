@@ -240,6 +240,7 @@ pub(super) fn cfg_for(dir: &Path, name: &str) -> InboxCfg {
         roster_403_retry_ms: 3_600_000,
         legacy_env: || vec!["IRORI_RELAY_ID".into()],
         scan: |_| vec![],
+        ops: None,
     }
 }
 

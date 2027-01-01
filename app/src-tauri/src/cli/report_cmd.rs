@@ -7,7 +7,7 @@ const TOKEN_MAX: u64 = 1_000_000_000_000;
 const COUNT_MAX: u64 = 100_000_000;
 const VENDORS: [&str; 6] = ["claude", "codex", "grok", "gemini", "minimax", "muse"];
 const WEEKLY_ONLY: [&str; 2] = ["grok", "muse"];
-const FLAGS: [&str; 17] = ["model", "cwd", "context-used", "context-limit", "session", "new", "output", "cache-read", "sub", "compact", "until", "five-hour-used", "five-hour-until", "weekly-used", "weekly-until", "vendor", "account"];
+const FLAGS: [&str; 18] = ["model", "cwd", "started", "context-used", "context-limit", "session", "new", "output", "cache-read", "sub", "compact", "until", "five-hour-used", "five-hour-until", "weekly-used", "weekly-until", "vendor", "account"];
 
 fn how_to() -> String {
     text("zh-Hant", "cli.report_usage", &[])
@@ -74,7 +74,7 @@ impl Said {
 type Edit = Box<dyn FnOnce(&mut Report)>;
 
 fn usage(a: &Said, now: u64) -> R<Edit> {
-    a.only(&["model", "cwd", "context-used", "context-limit", "session", "new", "output", "cache-read", "sub", "compact"])?;
+    a.only(&["model", "cwd", "started", "context-used", "context-limit", "session", "new", "output", "cache-read", "sub", "compact"])?;
     if a.0.is_empty() {
         return Err(wrong(text("zh-Hant", "cli.report_nothing", &[])));
     }
@@ -87,10 +87,11 @@ fn usage(a: &Said, now: u64) -> R<Edit> {
         (None, None, None, None) if sub.is_none() && compact.is_none() => None,
         _ => return Err(wrong(text("zh-Hant", "cli.report_bad_session", &[]))),
     };
-    let (model, cwd, ctx_used, ctx_limit) = (a.words("model", 60), a.words("cwd", 260), a.count("context-used", COUNT_MAX)?, a.count("context-limit", COUNT_MAX)?);
+    let (model, cwd, started, ctx_used, ctx_limit) = (a.words("model", 60), a.words("cwd", 260), a.when("started")?, a.count("context-used", COUNT_MAX)?, a.count("context-limit", COUNT_MAX)?);
     Ok(Box::new(move |r| {
         r.model = model.or(r.model.take());
         r.cwd = cwd.or(r.cwd.take());
+        r.started_at = started.or(r.started_at);
         r.context_used = ctx_used.or(r.context_used);
         r.context_limit = ctx_limit.or(r.context_limit).filter(|n| *n > 0);
         r.usage = used.or(r.usage.take());
