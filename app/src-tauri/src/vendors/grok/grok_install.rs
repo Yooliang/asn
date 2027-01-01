@@ -82,11 +82,17 @@ fn clear(path: &Path) {
     }
 }
 
+fn drop_once(old: &Path) {
+    if let Err(e) = std::fs::remove_file(old).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) {
+        elog!("[ASN] {} is still in use, cleared next time: {e}", old.display());
+    }
+}
+
 fn aside(exe: &Path) -> io::Result<PathBuf> {
     let mut free = None;
     for n in 0..9 {
         let old = exe.with_extension(format!("asn-old{n}"));
-        clear(&old);
+        drop_once(&old);
         if free.is_none() && old.symlink_metadata().is_err() {
             free = Some(old);
         }
@@ -108,7 +114,7 @@ fn point(exe: &Path, to: &Path) -> io::Result<()> {
         }
         return Err(e);
     }
-    clear(&old);
+    drop_once(&old);
     Ok(())
 }
 
@@ -132,10 +138,16 @@ pub fn install(t: &Tool, fetch: &dyn Fetch, build: &str, bin: &Path, home: &Path
     }
     let one = signed::at(fetch, &format!("{}-{build}", t.npm.package), version)?;
     let (tgz, guard) = checked_file(t, fetch, &one, &home.join("downloads"), rec)?;
-    let done = put(t, version, &tgz, &exe, ask);
+    let done = put_and_note(t, version, &tgz, &exe, home, ask);
     discard(&tgz, guard);
-    remember(t, home, &done?, None);
+    done?;
     Ok(text(LANG, "npm.installed", &[("app", t.label), ("version", version), ("more", "")]))
+}
+
+fn put_and_note(t: &Tool, version: &str, tgz: &Path, exe: &Path, home: &Path, ask: AskVersion) -> Result<(), Fail> {
+    let file = put(t, version, tgz, exe, ask)?;
+    remember(t, home, &file, None);
+    Ok(())
 }
 
 fn put(t: &Tool, version: &str, tgz: &Path, exe: &Path, ask: AskVersion) -> Result<PathBuf, Fail> {
