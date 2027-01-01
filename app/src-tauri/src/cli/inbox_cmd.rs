@@ -7,9 +7,9 @@ use crate::bridge::rooms::room_text_for_window;
 use crate::bridge::mail::tips::TipTexts;
 use crate::i18n::text;
 use crate::inbox_mode as im;
-use crate::inbox_mode::book::{finish, give_back, hold, shelved, Reading, Shelved};
-use crate::inbox_mode::claims;
+use crate::inbox_mode::book::{finish, shelved, Reading, Shelved};
 use serde_json::{json, Value};
+use std::path::Path;
 
 const LANG: &str = "zh-Hant";
 
@@ -48,7 +48,7 @@ pub fn parse_args(argv: &[String]) -> R<Args> {
             }
             k @ ("--claim" | "--fail" | "--why") => {
                 i += 1;
-                let v = argv.get(i).filter(|v| !v.trim().is_empty() && !v.starts_with("--")).ok_or_else(|| Fail::new(1, format!("{}\n{}", text(LANG, "inbox.needs_value", &[("key", k)]), usage())))?;
+                let v = argv.get(i).filter(|v| k == "--why" || (!v.trim().is_empty() && !v.starts_with("--"))).ok_or_else(|| Fail::new(1, format!("{}\n{}", text(LANG, "inbox.needs_value", &[("key", k)]), usage())))?;
                 let slot = match k {
                     "--claim" => &mut a.claim,
                     "--fail" => &mut a.fail,
@@ -98,29 +98,48 @@ fn refusal(code: &str, id: &str) -> String {
     match code {
         "taken" => text(LANG, "inbox.claim_taken", &[("id", id)]),
         "wait" => text(LANG, "inbox.claim_wait", &[("id", id)]),
-        "spent" => text(LANG, "inbox.claim_spent", &[("id", id)]),
-        "settled" => text(LANG, "inbox.claim_over", &[("id", id)]),
+        "spent" | "failed" => text(LANG, "inbox.claim_spent", &[("id", id)]),
+        "done" | "settled" => text(LANG, "inbox.claim_over", &[("id", id)]),
         "not_holder" => text(LANG, "inbox.not_holder", &[("id", id)]),
-        why => text(LANG, "inbox.claim_trouble", &[("why", why), ("id", id)]),
+        why => {
+            elog!("[ASN] inbox claim or return of {id}: {why}");
+            text(LANG, "inbox.claim_trouble", &[("id", id)])
+        }
     }
 }
 
-fn take_or_return(a: &Args, want: &str, env: &Env, dir: &std::path::Path) -> Result<String, String> {
-    let (home, now) = (env.person_home("ledger"), crate::heartbeat::now_ms());
+async fn take_or_return(a: &Args, want: &str, env: &Env, dir: &Path, io: &mut Io<'_>) -> i32 {
+    let (home, now, claiming) = (env.person_home("ledger"), crate::heartbeat::now_ms(), a.claim.is_some());
+    let did = |id: &str| format!("{} {id}", if claiming { "claimed" } else { "failed" });
+    let Reading { letters, broken } = shelved(&home, dir, now, true);
     let stored: Vec<String> = im::all_mails(dir).iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
-    let letters: Vec<Shelved> = shelved(&home, dir, now, true).letters.into_iter().filter(|l| !stored.contains(&l.id)).collect();
-    let id = im::only_id(letters.iter().map(|l| l.id.as_str()).chain(stored.iter().map(String::as_str)), want)?;
-    let letter = letters.iter().find(|l| l.id == id);
-    if letter.map_or_else(|| im::done_ids(dir).contains(&id), |l| l.over) {
-        return Err(refusal("settled", &id));
-    }
-    let code = match (letter, a.claim.is_some()) {
-        (Some(l), true) => hold(&home, l, &format!("cli-{:08x}{:08x}", crate::relay::jitter_rand(), crate::relay::jitter_rand()), now).map(|()| "claimed"),
-        (Some(l), false) => give_back(&home, l, a.why.as_deref(), now).map(|()| "returned"),
-        (None, true) => claims::claim(dir, &id).map_err(|e| e.to_string()).and_then(|free| if free { Ok("claimed") } else { Err("taken".into()) }),
-        (None, false) => claims::release(dir, &id).map_err(|e| e.to_string()).and_then(|held| if held { Ok("returned") } else { Err("not_holder".into()) }),
+    let id = match im::only_id(letters.iter().map(|l| l.id.as_str()).chain(stored.iter().map(String::as_str)), want) {
+        Ok(id) => id,
+        Err(e) => {
+            io.outln(&e);
+            tell_broken(&broken, io);
+            return 1;
+        }
     };
-    code.map(|did| format!("{did} {id}")).map_err(|code| refusal(&code, &id))
+    if stored.contains(&id) {
+        let over = im::done_ids(dir).contains(&id);
+        io.outln(&if over { refusal("done", &id) } else { did(&id) });
+        if !over {
+            io.errln(&text(LANG, "inbox.claim_unrecorded", &[]));
+        }
+        return over.into();
+    }
+    let Some(letter) = letters.iter().find(|l| l.id == id) else { return 1 };
+    let by = format!("cli-{:08x}{:08x}", crate::relay::jitter_rand(), crate::relay::jitter_rand());
+    let got = if claiming { letter.hold(&home, &by, now).map(|()| false) } else { letter.give_back(&home, a.why.as_deref(), now) };
+    io.outln(&got.as_ref().map_or_else(|code| refusal(code, &id), |_| did(&id)));
+    if got == Ok(true) {
+        match super::caller::identity(env, true) {
+            Ok(me) => letter.tell_sender(&home, &super::caller::relay(&me, ""), &|l| elog!("[ASN] {l}")).await,
+            Err(e) => io.errln(&e.msg),
+        }
+    }
+    got.is_err().into()
 }
 
 fn fmt_room(m: &Value, room: &str, cmd: Option<&str>, me: &str) -> String {
@@ -167,9 +186,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     let dir = im::inbox_dir(&env.person_home("inbox"));
     if let Some(want) = a.claim.as_ref().or(a.fail.as_ref()) {
-        let got = take_or_return(&a, want, env, &dir);
-        io.outln(got.as_ref().unwrap_or_else(|e| e));
-        return Ok(got.is_err().into());
+        return Ok(take_or_return(&a, want, env, &dir, io).await);
     }
     if a.done_mode {
         if a.done.is_empty() {
@@ -186,12 +203,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 None => im::mark_done(&dir, want, &super::recv::iso(crate::heartbeat::now_ms())),
             });
             match marked {
-                Ok(Some(id)) => {
-                    if let Err(e) = claims::release(&dir, &id) {
-                        elog!("[ASN] inbox claim of {id} not removed: {e}");
-                    }
-                    io.outln(&format!("done {id}"));
-                }
+                Ok(Some(id)) => io.outln(&format!("done {id}")),
                 Ok(None) => io.outln(&format!("早就標過了：{want}")),
                 Err(e) => {
                     io.outln(&e);
@@ -210,7 +222,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     let mut done = im::done_ids(&dir);
     let mut mails = im::all_mails(&dir);
-    let mut busy: crate::key_tables::MailIdSet = mails.iter().filter_map(|m| m["id"].as_str()).filter(|id| !done.contains(*id) && claims::held(&dir, id)).map(String::from).collect();
+    let mut busy = crate::key_tables::MailIdSet::new();
     let book = shelved(&env.person_home("ledger"), &dir, crate::heartbeat::now_ms(), a.all);
     tell_broken(&book.broken, io);
     if !book.letters.is_empty() {
@@ -220,7 +232,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             if letter.over {
                 done.insert(letter.id.clone());
             }
-            if letter.busy {
+            if letter.phase == "held" {
                 busy.insert(letter.id.clone());
             }
             mails.push(shown(letter, &mut texts));
