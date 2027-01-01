@@ -307,9 +307,6 @@
     "src/accounts/auth_notice.rs": {
       "allow dead_code": 4
     },
-    "src/agent_setup/agy_install.rs": {
-      "allow dead_code": 1
-    },
     "src/agent_setup/claude_install.rs": {
       "allow dead_code": 3
     },
@@ -512,6 +509,9 @@
       "allow dead_code": 1
     },
     "src/util/timeutil.rs": {
+      "allow dead_code": 1
+    },
+    "src/vendors/gemini/agy_install.rs": {
       "allow dead_code": 1
     },
     "src/view/headless_view.rs": {

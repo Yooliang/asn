@@ -78,7 +78,7 @@ const PENDING_ATOMIC: &[(&str, usize)] = &[
     ("launch/mux.rs", 1),
     ("media/stt.rs", 3),
     ("shell/self_update.rs", 2),
-    ("agent_setup/agy_install.rs", 1),
+    ("vendors/gemini/agy_install.rs", 1),
     ("agent_setup/verified_install.rs", 2),
     ("device/device_id.rs", 1),
     ("util/private_fs.rs", 1),
