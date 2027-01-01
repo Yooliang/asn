@@ -48,7 +48,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("statusline_restore.rs", 2),
     ("vendors/claude/compact_window/write.rs", 1),
     ("bridge/engines/acp_worker/store.rs", 1),
-    ("bridge/engines/pi_control.rs", 1),
+    ("vendors/pi/pi_control.rs", 1),
     ("bridge/forward_selftest.rs", 3),
     ("bridge/rooms.rs", 2),
     ("bridge/usage_totals.rs", 1),
