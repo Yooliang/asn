@@ -224,12 +224,8 @@ pub(crate) fn last_flag_value(args: &[String], names: &[&str], eq_prefix: &str) 
     found.filter(|v| !v.is_empty())
 }
 
-/// 模型名稱可接受的字元（別名如 opus、完整名稱如 claude-opus-4-5、帶 [1m] 之類後綴）。
 pub(crate) fn valid_model(m: &str) -> bool {
-    !m.is_empty()
-        && m.chars().count() <= 64
-        && !m.starts_with('-')
-        && m.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '[' | ']' | '-' | '/'))
+    crate::model_id::valid_model_id(m)
 }
 
 pub(crate) const REMOTE_CONTROL_FLAG: &str = "--remote-control";

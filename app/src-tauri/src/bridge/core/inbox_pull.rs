@@ -129,6 +129,7 @@ impl Core {
             if round == 0 && stock.is_none() {
                 self.drop_overdue_first_lines().await;
                 msgs.extend(self.first_lines.letters());
+                msgs.extend(self.local_letters());
             }
             let (mut dup, mut held) = (vec![], vec![]);
             for raw in msgs {

@@ -150,9 +150,6 @@
     "account::switch::bind_at_startup": {
       "why": "電腦版登入的帳號；無畫面版用配對的節點金鑰"
     },
-    "account::switch::finish_at_startup": {
-      "why": "電腦版切換帳號後的收尾"
-    },
     "acct_remote::report_loop": {
       "headless": "accounts/headless_acct.rs"
     },

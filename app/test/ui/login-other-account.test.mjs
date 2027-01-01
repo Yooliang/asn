@@ -12,20 +12,19 @@ import { LOCAL_KEYS, forgetAccountLocals } from '../../ui/lib/settings/local-pre
 globalThis.Vue = Vue
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('這台是另一個帳號的：停在選擇，不進名單', () => {
-  assert.deepEqual(bindNext({ state: 'other_account', note: 'x' }), { action: 'choose' })
-  assert.equal(canStart('other'), false)
+test('這台是另一個帳號的：留在登入畫面，不進名單', () => {
+  assert.deepEqual(bindNext({ state: 'other_account', note: 'x' }), { action: 'stay', text: 'x' })
+  assert.equal(canStart('unset'), false)
   const lib = read('src-tauri/src/lib.rs')
   assert.match(lib, /needs_login: [^\n]+ \|\| account::switch::held\(&app\.data_dir, &auth\),/)
 })
 
-test('說明：先講會刪掉什麼、刪了回不來，手機和電腦各用自己的說法', () => {
-  const pc = otherAccountText('computer'), phone = otherAccountText('phone')
-  for (const t of [pc, phone]) assert.match(t.confirm, /訊息、照片、名字和設定會刪掉，刪了回不來/)
-  assert.match(pc.confirm, /夥伴資料夾裡的檔案不會動/)
-  assert.doesNotMatch(phone.confirm, /夥伴資料夾|這台電腦/)
-  assert.match(phone.title, /^這支手機是別的帳號的$/)
-  assert.doesNotMatch(otherAccountText('browser').confirm, /離線|夥伴資料夾/)
+test('網頁版說明：先講會刪掉什麼、刪了回不來；電腦和手機不刪，也沒有這句', () => {
+  const web = otherAccountText('browser')
+  assert.match(web.confirm, /^這個瀏覽器存的訊息、照片、名字和設定會刪掉，刪了回不來/)
+  assert.match(web.title, /^這個瀏覽器是別的帳號的$/)
+  assert.doesNotMatch(web.confirm, /離線|夥伴資料夾/)
+  for (const l of ['zh-Hant', 'en']) assert.doesNotMatch(read(`../shared/i18n/${l}.json`), /login\.other_confirm_(computer|phone)/)
 })
 
 test('改成自己的之後，只留外觀和這次的登入，名單快取、通知、對話存檔都清掉', () => {
@@ -36,7 +35,7 @@ test('改成自己的之後，只留外觀和這次的登入，名單快取、�
 
 async function choice(back, take) {
   const calls = []
-  const props = { device: 'computer', back: async () => { calls.push('back'); await back?.() }, take: async () => { calls.push('take'); await take?.() } }
+  const props = { device: 'browser', back: async () => { calls.push('back'); await back?.() }, take: async () => { calls.push('take'); await take?.() } }
   const s = AsnOtherAccountChoice.setup(props)
   return { s, calls }
 }
@@ -55,11 +54,10 @@ test('刪除要按兩次：先看說明再確認；失敗留在原地講原因�
   assert.equal(calls.length, 2)
 })
 
-test('登入畫面：後台收下之後才清瀏覽器裡的；用回原帳號只登出，不清', () => {
+test('登入畫面：電腦和手機沒有刪資料的選擇；用回原帳號只登出，不清', () => {
   const js = read('ui/pages/login/login.js')
-  assert.match(js, /if \(next\.action === 'choose'\) { phase\.value = 'other'; return }/)
-  assert.match(read('ui/lib/account/login-panel.mjs'), /bind\({ reopen: true }\)/, '在設定裡登入，也回到登入畫面選')
-  assert.match(js, /const take = async \(\) => { const out = await authApi\.takeOver\(\); forgetAccountLocals\(\); go\(out\) }/)
+  assert.doesNotMatch(js + read('ui/pages/login/login.html'), /takeOver|[Oo]ther-?[Aa]ccount/)
+  assert.match(read('ui/lib/account/login-panel.mjs'), /bind\({ reopen: true }\)/, '在設定裡登入，也回到登入畫面換')
   assert.match(js, /const back = async \(\) => { clearRosterCache\(\); await authApi\.logout\(false\); location\.reload\(\) }/)
 })
 
