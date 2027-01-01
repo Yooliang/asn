@@ -30,8 +30,8 @@ export const ADVANCED_TEXT = Object.freeze({
   phonePi: '請在各台電腦上設定。',
 })
 
-const CLI_NAMES = Object.freeze({ claude: 'Claude Code 命令列工具', codex: 'Codex 命令列工具', gemini: 'Gemini 命令列工具', grok: 'Grok 命令列工具', pi: 'pi 命令列工具' })
-export const advancedCliName = vendor => CLI_NAMES[vendor] ?? '命令列工具'
+const CLI_NAMES = Object.freeze({ claude: 'Claude Code ', codex: 'Codex ', gemini: 'Gemini ', grok: 'Grok ', minimax: 'MiniMax Code ', pi: 'pi ' })
+export const advancedCliName = vendor => `${CLI_NAMES[vendor] ?? ''}命令列工具`
 export const advancedToolHead = vendor => `${advancedCliName(vendor)}：安裝與登入`
 export const advancedVendor = vendor => ADVANCED_VENDORS.find(v => v.key === vendor) ?? null
 export const advancedKey = vendor => (advancedVendor(vendor) ? `${ADVANCED_KEY}:${vendor}` : ADVANCED_KEY)

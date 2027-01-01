@@ -11,7 +11,7 @@
 | Gemini（agy／ACP） | 有 | 無 | 有（只有 ASN 開的背景 Gemini） | 有（同左） | 有（帳號額度讀取） | 走 ACP 的代理（Gemini、Grok 等）送的 `session/update`（`usage_update` 的 `used`、`size`）進名單三欄（`bridge/engines/acp_client.rs`）：小數四捨五入；數字不合理（負數、不是數字、缺欄、上限 0）就清掉那段對話的值，不繼續顯示舊數字，並在 log 記一次原文；驅動程序結束或重開、新驅動還沒送用量時，名單沿用同一段對話最後的值，接不回舊對話而改開新對話時不沿用（`acp_worker.rs` 的 `remember_context`）。agy 原生（非 ACP）由背景工作者讀 stream-json：每一步做完（`step_update` 的 `state` 是 `DONE`）帶那一步的 `usage`，目前上下文是最新一次回話的 `input_tokens` 加 `cache_read_tokens`，沒有上限（#6492）；累積 token 是每一步相加（`bridge/engines/acp_agy.rs` 的 `count_step`，壓縮那一步也算），新送出是 `input_tokens`（不含快取）、輸出是 `output_tokens`（含思考）、快取讀取是 `cache_read_tokens`；同一輪裡同一步重送只算一次，別段對話編號的步驟記在子代理。不用 `result.usage`：它是整段累計，接回舊對話後會不會歸零沒有驗過，用它可能算兩次。巡檢時併進帳（`usage_totals/agy.rs`），存檔成功才扣掉還沒存的量，ASN 重開從帳上接著加；ASN 當掉最多少算最後一輪巡檢（30 秒）那段。使用者自己開的 agy 視窗、Grok 等走 ACP 的代理沒有累積來源（#3322、#6422）；`quota/quota_readers/agy.rs` 讀的是帳號額度 |
 | Grok | 無 | 無 | 無 | 無 | 有（帳號額度讀取） | `vendors/grok/grok_quota.rs` 讀帳號額度；非 ACP 的 Grok 沒有視窗層級的用量回報。走 ACP 時代理送了 `usage_update` 就照上一列進名單，Grok 代理實際有沒有送尚未查證 |
 | pi | 有 | 無 | 有 | 有 | 依所接的模型帳號 | pi 擴充心跳時讀 `ctx.getContextUsage()` 的 `tokens`／`contextWindow`，寫進視窗登記檔的 `contextUsed`／`contextLimit`（`plugins/pi/inbox.mjs`），橋算出 `context_pct`／`context_used`／`context_limit`（`bridge/engines/pi.rs`）；`tokens` 是 null（壓縮後、下一輪回覆前）或讀不到就維持沒有、不放 0。累積 token 與快取讀取：擴充心跳時照 pi 頁尾的算法，把對話檔裡每則回覆、工具結果、用量紀錄、分支摘要與壓縮帶的 `usage` 加總（pi 的 `input` 不含快取），寫進登記檔的 `usageTotal`（`input`／`output`／`cacheRead`／`cacheWrite`，`inbox.mjs` 的 `usageTotalsOf`）；有一筆讀不準或全是零就整個不寫。橋讀登記檔時收下（`bridge/engines/pi.rs` 的 `usage_totals`），巡檢時記帳（`usage_targets` 也挑 `engine == "pi"`，接帳在 `usage_totals/pi.rs`）：新送出是 `input` 加 `cacheWrite`，快取讀取是 `cacheRead`，輸出是 `output`。舊擴充不帶這欄，用量列不出列、寫一次記錄。pi 沒有自動交接，跟 Codex 一樣：後台放行表不放行 `compact`、`compact_limit`，名單用量不帶這兩個鍵（#5083、#5535） |
-| MiniMax | 無 | 無 | 無 | 無 | 有（帳號額度讀取） | quota readers 讀帳號額度；沒有視窗層級的用量回報 |
+| MiniMax | 有（只有用它自己的程式開的） | 無 | 有（同左） | 有（同左） | 有（帳號額度讀取） | quota readers 讀帳號額度；`mcode` 開的背景夥伴走 ACP，讀法同 Gemini 那一列，累積用量由程式每輪回報（#9228） |
 
 「帳號額度」和「視窗用量」是兩件事：前者是這個帳號還剩多少額度（設定與帳號頁在用），後者是這一位夥伴的對話用了多少內容、累積多少 token（用量列與抽屜在用）。這份定的是後者的共用格式；前者不併進來。
 
@@ -65,6 +65,6 @@
 ## 還沒做的（追蹤在 #2760）
 
 - Gemini（agy）的視窗用量後端來源：對話記錄或事件裡有沒有，要查證後接進名單回報（`context_pct` 等三欄與 `usage`），畫面不用再改。Codex 內容用量已接（rollout `token_count`）、pi 內容用量已接（擴充 `getContextUsage()` 進登記檔）、ACP 內容用量已接（`usage_update`）；三家的百分比都用 `bridge/roster.rs` 的 `usage_pct` 四捨五入。狀態列的 `context_window` 只有互動 agy 視窗有、且不帶視窗對應。
-- Grok（非 ACP）、MiniMax 只有帳號額度、沒有視窗用量來源的證據；查證前不假裝有。
+- Grok（非 ACP）只有帳號額度、沒有視窗用量來源的證據；查證前不假裝有。
 - 沒有壓縮概念的廠牌，壓縮區要消失或改名、不放空欄位（#2760 的寫法）：前端照鍵判斷（原始用量沒帶 `compact`／`compact_limit` 就不畫壓縮區），後台由 `relay.usage_field_allow` 放行欄位（#5535），Codex、pi 已不送這兩個鍵。接其他廠牌時在表上加那家放行的欄位。
-- `usage_targets` 目前巡 Claude、Codex、pi、背景 Gemini，以及代理每輪有回報用量的背景工作者（現在是 Grok，#7808），清單是 `bridge/core/usage_tick.rs` 的 `USAGE_VENDORS`（一家一列：引擎名、巡不巡、有沒有自動交接；`acp` 這一列是「記得到用量的那段對話才巡」，背景 Gemini 自己記，Grok 由代理每輪回報）。其他廠牌接上時改這張表，測試要證明那家的視窗也會被巡到。
+- `usage_targets` 目前巡 Claude、Codex、pi、背景 Gemini，以及代理每輪有回報用量的背景工作者（現在是 Grok（#7808）和 MiniMax 自己的程式（#9228）），清單是 `bridge/core/usage_tick.rs` 的 `USAGE_VENDORS`（一家一列：引擎名、巡不巡、有沒有自動交接；`acp` 這一列是「記得到用量的那段對話才巡」，背景 Gemini 自己記，Grok 和 MiniMax 由程式每輪回報：Grok 寫在 `_meta.usage`，MiniMax 寫在標準的 `usage`）。其他廠牌接上時改這張表，測試要證明那家的視窗也會被巡到。

@@ -11,6 +11,9 @@ const warm = mountComponent({ render: () => null })
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
 warm.unmount()
 
+const soon = globalThis.setTimeout
+const flashStays = { requestAnimationFrame: f => soon(f), setTimeout: (f, ms = 0, ...a) => (ms >= 1000 ? 0 : soon(f, ms, ...a)) }
+
 const G = 'g0123456789ab', LAST = 130
 const me = { key: '~u:u1', label: '我', member_kind: 'human', mine: true }
 const ai = { key: 'W~甲', label: '甲', member_kind: 'ai', mine: true }
@@ -44,7 +47,7 @@ async function open(call) {
   let props = null
   const m = mountComponent(ChatPane, V => (props = V.reactive({ friend: roomPseudoFriend(hub.rowOf(G)), log: hub.view(G), active: true, noBar: true,
     loadOlder: async (id, opts) => { const r = Number.isInteger(opts?.toSeq) ? await hub.loadBack(G, opts.toSeq) : { more: false, added: 0 }; props.log = hub.view(G); return r } })),
-  { globals: { requestAnimationFrame: f => setTimeout(f) } })
+  { globals: flashStays })
   watchFlash(m)
   return Object.assign(m, { hub, props })
 }
@@ -81,7 +84,7 @@ for (const [why, opts] of [['在加入以前', { visibleFrom: 60 }], ['已經過
 
 async function openLiff(call) {
   let app = null
-  const m = mountComponent({ components: { LiffApp }, setup() { app = createLiffApp({ hostCall: call, nav() {}, reactive: globalThis.Vue.reactive, every: () => 0 }); return { app } }, template: '<LiffApp :app="app"/>' }, {}, { globals: { requestAnimationFrame: f => setTimeout(f) } })
+  const m = mountComponent({ components: { LiffApp }, setup() { app = createLiffApp({ hostCall: call, nav() {}, reactive: globalThis.Vue.reactive, every: () => 0 }); return { app } }, template: '<LiffApp :app="app"/>' }, {}, { globals: flashStays })
   m.app.component('chat-pane', ChatPane)
   await app.open({ kind: 'room', id: G })
   await settle(m)
