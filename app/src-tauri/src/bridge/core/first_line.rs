@@ -107,6 +107,7 @@ impl Core {
     }
 
     pub(super) fn first_line_done(&mut self, ids: &[String]) {
+        self.local_mail.take(ids);
         if let Err(e) = self.first_lines.take(ids) {
             self.log.line(&format!("first line list not saved: {e}"));
         }

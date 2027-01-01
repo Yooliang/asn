@@ -2,23 +2,23 @@ use super::*;
 
 const HOME_BOX: &str = "T-收發室";
 
-fn old_ones(h: &H) -> Vec<Value> {
+pub(super) fn old_ones(h: &H) -> Vec<Value> {
     h.fr.st.lock().unwrap().sent.clone()
 }
 
-fn posts(h: &H) -> Vec<Value> {
+pub(super) fn posts(h: &H) -> Vec<Value> {
     h.fr.st.lock().unwrap().dm.posts.clone()
 }
 
-fn asked(h: &H, action: &str) -> Vec<Value> {
+pub(super) fn asked(h: &H, action: &str) -> Vec<Value> {
     h.fr.st.lock().unwrap().dm.asked_rooms.iter().filter(|(a, _)| a == action).map(|(_, b)| b.clone()).collect()
 }
 
-fn refuse(h: &H, codes: &[(u16, &'static str)]) {
+pub(super) fn refuse(h: &H, codes: &[(u16, &'static str)]) {
     h.fr.st.lock().unwrap().dm.post_code = codes.to_vec();
 }
 
-async fn waiting(n: u32) -> H {
+pub(super) async fn waiting(n: u32) -> H {
     let mut h = harness(&TWO).await;
     h.fr.pair(&[(HER, "T-乙")]);
     h.core.pull("startup", T0 + 1).await;
@@ -28,7 +28,7 @@ async fn waiting(n: u32) -> H {
     h
 }
 
-async fn say(h: &mut H, text: &str, now: u64) {
+pub(super) async fn say(h: &mut H, text: &str, now: u64) {
     h.core.on_worker_line(res(&reply_block("T-乙", text)), now).await;
 }
 
@@ -130,16 +130,6 @@ async fn _9413_後台不收通知時_轉交失敗的說明也進那個房間() {
     for p in &got {
         assert_eq!((&p["room"], &p["reply_to"], &p["from_agent"]), (&json!(ROOM), &json!(2), &json!("T-乙")));
     }
-}
-
-#[tokio::test]
-async fn _9413_收發室自己沒有座位_提醒卡住的夥伴照舊寄_不多開房間() {
-    let mut h = waiting(1).await;
-    h.core.stuck_prompt_enqueue(T0 + 5_000, crate::launch::stuck_prompt::StuckPrompt { name: "T-甲".into(), excerpt: "Do you want to proceed?".into(), partner: None, switch_model: false, screen_code: None });
-    h.core.stuck_prompt_send(T0 + 5_000).await;
-    let old = old_ones(&h);
-    assert_eq!((old.len(), &old[0]["from_agent"], &old[0]["to_agent"]), (1, &json!(HOME_BOX), &json!("T-甲")));
-    assert!(asked(&h, "pair_open").is_empty() && posts(&h).is_empty());
 }
 
 #[tokio::test]

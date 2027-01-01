@@ -139,7 +139,8 @@ import { createPhonePush } from './phone-push.mjs'
 import { createPhoneVibrate } from './phone-vibrate.mjs'
 import { createPhonePlay } from './phone-play.mjs'
 import { accountAuthApi, phoneUsageApi, photoApi } from './ops-transport.mjs'
-import { chatBarApi, opDialogApi, phoneBarApi, piLocalApi } from './ops-transport.mjs'
+import { chatBarApi, doingApi, opDialogApi, phoneBarApi, piLocalApi } from './ops-transport.mjs'
+import { createPartnerCommands } from '../../lib/partner/partner-commands.mjs'
 import { narrowPeerVerifyApi, peerVerifyApi } from './ops-transport.mjs'
 import { remoteSetupApi } from './ops-transport.mjs'
 import {
@@ -202,8 +203,7 @@ import { withTermRows } from './term-rows.mjs'
 import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
-import { bindNarrowBoxBack, bindNarrowClaimBack, bindNarrowGroupBack } from './narrow-claim-back.mjs'
-import { createSheetHold } from '../../lib/mobile/sheet-back.mjs'
+import { bindNarrowBoxBack, bindNarrowClaimBack, bindNarrowGroupBack, bindTaskMgrBack } from './narrow-claim-back.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { useAddPick } from './use-add-pick.mjs'
 import { usePlusMenu } from './use-plus-menu.mjs'
@@ -310,6 +310,7 @@ const app = createApp({
       lastOf: id => lastWords(core.viewOf(id) ?? []), syncHistory: id => core.syncHistory(id, { background: true }), signedIn: () => reloginBar.signedIn && paneOnly.value !== ''
     })
     watch([partnerGroups, () => reloginBar.signedIn], () => { void backfillLast() }, { immediate: true })
+    const { commandsFor } = createPartnerCommands({ api: chatBarApi, selfNode: () => info.node })
     const deskAsk = useDeskAsk({ view, ui, friends, pendingRows, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub, paneOnly, quiet: askQuiet, pace: listPace })
     watch(paneOnly, only => core.setViewBase(only !== '' ? NARROW_VIEW_BASE : VIEW_BASE, deskAsk.paneOf(ui.active)?.holdOlder() ? ui.active : ''), { immediate: true })
     watch(() => reloginBar.signedIn, () => sync())
@@ -337,7 +338,7 @@ const app = createApp({
     bindNarrowBoxBack('launch-notice', { state: launchNotice, hide: closeLaunchNotice }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowBoxBack('project-dlg', { state: projectDlg, hide: closeProjectDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowBoxBack('device-acct', { state: { get open() { return deviceAcct.node !== '' } }, hide: closeDeviceAcct }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
-    const forgetHold = createSheetHold({ record: 'forget-device', nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    const dialogHolds = bindTaskMgrBack({ taskMgr, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     const wideCloudKey = isPhone ? has => narrowLeave.setKey(has, () => { void cloudClaim.add.leave() }) : null
     const newKey = () => Boolean(cloudClaim.add.state.secret)
     const keepKey = createKeyAcrossLayouts({
@@ -651,11 +652,11 @@ const app = createApp({
       tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, actUnsent, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, lampSay, statusNote, tabSay, remoteBtn, requestRemoteUpdate,
       narrowDevice, wideDev, wideDevice,
       view, settingCats: wideSettingCats({ phone: isPhone, caps }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
-      selfNode: info.node, opDialogApi, chatBarApi, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
+      selfNode: info.node, opDialogApi, chatBarApi, commandsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
       searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: partnerDeviceRows, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext, partnerBack, vendorLogin, vendorLoginGo, startVendorLogin, openGuideSite, vendorModelLabel, vendorModelShown, vendorPicked,
       termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
-      beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
+      beingViewed, stopBeingViewed, termViewApi, doingApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
       dlgRow, dlgVendors, dlgVendorNote, dlgRemote, PI_REMOTE_VERSION_NOTE, piChoice, dlgPiPick, partnerCanRun, launchModel, launchModelPick, reloadLaunchModels, termWaitCount, openWaitingTerm,
       adopt, adoptLoad, adoptClose, adoptDo, adoptRelease, adoptUnlockAsk, adoptUnlockCancel, adoptUnlockConfirm,
       partnerActions, partnerChips, partnerAct, LAUNCH_ACTION_TEXT,
@@ -665,7 +666,7 @@ const app = createApp({
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, PROJECT_MOVE_LABEL, PROJECT_NEW_LABEL, openProjectAdd, isProjectChat, closeProjectDlg, closeProjectMenu, pickProjectMenu, projectDlg, projectMenu, projectMenuItems, submitProjectDlg, buddyMenuProject, roomMenuProject,
       buddyMenuView, buddyWhyOf, modelPick, modelSwitcher, closeModelPick, onModelRecord, onModelRun,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      forgetHold, narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
+      dialogHolds, narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
       phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plus, narrowHead, narrowHeadSub,
     }
   },

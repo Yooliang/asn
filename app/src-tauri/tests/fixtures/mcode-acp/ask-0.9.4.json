@@ -1,0 +1,496 @@
+{
+ "_": "mcode 0.9.4 的 ACP 逐則錄下來的（假的模型、假的金鑰，Linux）；對話編號換成 mvs_test。作答一律選它自己的「Reply in chat instead」",
+ "single": [
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "call_1798760397721",
+     "title": "ask_user",
+     "name": "ask_user",
+     "kind": "other"
+    }
+   }
+  },
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "call_1798760397721"
+    }
+   }
+  },
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "call_1798760397721"
+    }
+   }
+  },
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "call_1798760397721",
+     "status": "in_progress",
+     "rawInput": {
+      "async": false,
+      "title": "要先修哪一個",
+      "steps": [
+       {
+        "id": "a",
+        "question": "要先修哪一個？",
+        "options": [
+         {
+          "id": "x",
+          "label": "甲"
+         },
+         {
+          "id": "y",
+          "label": "乙",
+          "description": "比較快"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": 0,
+   "method": "session/request_permission",
+   "params": {
+    "sessionId": "mvs_test",
+    "toolCall": {
+     "toolCallId": "ask_ae9e9f4e8d2578e52f0017fc",
+     "title": "要先修哪一個？",
+     "kind": "other",
+     "status": "pending"
+    },
+    "options": [
+     {
+      "optionId": "questionnaire:ask_ae9e9f4e8d2578e52f0017fc:x",
+      "name": "甲",
+      "kind": "allow_once"
+     },
+     {
+      "optionId": "questionnaire:ask_ae9e9f4e8d2578e52f0017fc:y",
+      "name": "乙 — 比較快",
+      "kind": "allow_once"
+     },
+     {
+      "optionId": "questionnaire:ask_ae9e9f4e8d2578e52f0017fc:cancel",
+      "name": "Reply in chat instead",
+      "kind": "reject_once"
+     }
+    ]
+   }
+  },
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "call_1798760397721",
+     "status": "completed",
+     "rawInput": {
+      "async": false,
+      "title": "要先修哪一個",
+      "steps": [
+       {
+        "id": "a",
+        "question": "要先修哪一個？",
+        "options": [
+         {
+          "id": "x",
+          "label": "甲"
+         },
+         {
+          "id": "y",
+          "label": "乙",
+          "description": "比較快"
+         }
+        ]
+       }
+      ]
+     },
+     "rawOutput": {
+      "content": [
+       {
+        "type": "text",
+        "text": "Questionnaire ask_ae9e9f4e8d2578e52f0017fc is waiting for the local user. Stop this turn until the user replies."
+       }
+      ],
+      "details": {
+       "request_id": "ask_ae9e9f4e8d2578e52f0017fc",
+       "schema_version": 2,
+       "step_count": 1,
+       "waiting_for_user": true
+      },
+      "terminate": true
+     }
+    }
+   }
+  },
+  {
+   "id": 100,
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "totalTokens": 1207,
+     "inputTokens": 1200,
+     "outputTokens": 7
+    }
+   }
+  }
+ ],
+ "many": [
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "call_1798760398176",
+     "title": "ask_user",
+     "name": "ask_user",
+     "kind": "other"
+    }
+   }
+  },
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "call_1798760398176"
+    }
+   }
+  },
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "call_1798760398176"
+    }
+   }
+  },
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "call_1798760398176",
+     "status": "in_progress",
+     "rawInput": {
+      "async": false,
+      "steps": [
+       {
+        "id": "b",
+        "question": "要改哪幾個？",
+        "options": [
+         {
+          "id": "x",
+          "label": "甲"
+         },
+         {
+          "id": "y",
+          "label": "乙",
+          "description": "比較快"
+         }
+        ],
+        "selectionMode": "multiple"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": 1,
+   "method": "session/request_permission",
+   "params": {
+    "sessionId": "mvs_test",
+    "toolCall": {
+     "toolCallId": "ask_183ddfda0542ac5baf15f006",
+     "title": "要改哪幾個？",
+     "kind": "other",
+     "status": "pending"
+    },
+    "options": [
+     {
+      "optionId": "questionnaire:ask_183ddfda0542ac5baf15f006:x",
+      "name": "甲",
+      "kind": "allow_once"
+     },
+     {
+      "optionId": "questionnaire:ask_183ddfda0542ac5baf15f006:y",
+      "name": "乙 — 比較快",
+      "kind": "allow_once"
+     },
+     {
+      "optionId": "questionnaire:ask_183ddfda0542ac5baf15f006:cancel",
+      "name": "Reply in chat instead",
+      "kind": "reject_once"
+     }
+    ]
+   }
+  },
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "call_1798760398176",
+     "status": "completed",
+     "rawInput": {
+      "async": false,
+      "steps": [
+       {
+        "id": "b",
+        "question": "要改哪幾個？",
+        "options": [
+         {
+          "id": "x",
+          "label": "甲"
+         },
+         {
+          "id": "y",
+          "label": "乙",
+          "description": "比較快"
+         }
+        ],
+        "selectionMode": "multiple"
+       }
+      ]
+     },
+     "rawOutput": {
+      "content": [
+       {
+        "type": "text",
+        "text": "Questionnaire ask_183ddfda0542ac5baf15f006 is waiting for the local user. Stop this turn until the user replies."
+       }
+      ],
+      "details": {
+       "request_id": "ask_183ddfda0542ac5baf15f006",
+       "schema_version": 2,
+       "step_count": 1,
+       "waiting_for_user": true
+      },
+      "terminate": true
+     }
+    }
+   }
+  },
+  {
+   "id": 101,
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "totalTokens": 1207,
+     "inputTokens": 1200,
+     "outputTokens": 7
+    }
+   }
+  }
+ ],
+ "several": [
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "call_1798760398437",
+     "title": "ask_user",
+     "name": "ask_user",
+     "kind": "other"
+    }
+   }
+  },
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "call_1798760398437"
+    }
+   }
+  },
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "call_1798760398437"
+    }
+   }
+  },
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "call_1798760398437",
+     "status": "in_progress",
+     "rawInput": {
+      "async": false,
+      "steps": [
+       {
+        "id": "c",
+        "question": "先修哪一個？",
+        "options": [
+         {
+          "id": "x",
+          "label": "甲"
+         },
+         {
+          "id": "y",
+          "label": "乙",
+          "description": "比較快"
+         }
+        ]
+       },
+       {
+        "id": "d",
+        "question": "要不要順便測？",
+        "options": [
+         {
+          "id": "x",
+          "label": "甲"
+         },
+         {
+          "id": "y",
+          "label": "乙",
+          "description": "比較久"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": 2,
+   "method": "session/request_permission",
+   "params": {
+    "sessionId": "mvs_test",
+    "toolCall": {
+     "toolCallId": "ask_2aa117df84eac337a24cf3e3:c",
+     "title": "先修哪一個？",
+     "kind": "other",
+     "status": "pending"
+    },
+    "options": [
+     {
+      "optionId": "questionnaire:ask_2aa117df84eac337a24cf3e3:c:x",
+      "name": "甲",
+      "kind": "allow_once"
+     },
+     {
+      "optionId": "questionnaire:ask_2aa117df84eac337a24cf3e3:c:y",
+      "name": "乙 — 比較快",
+      "kind": "allow_once"
+     },
+     {
+      "optionId": "questionnaire:ask_2aa117df84eac337a24cf3e3:c:cancel",
+      "name": "Reply in chat instead",
+      "kind": "reject_once"
+     }
+    ]
+   }
+  },
+  {
+   "method": "session/update",
+   "params": {
+    "sessionId": "mvs_test",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "call_1798760398437",
+     "status": "completed",
+     "rawInput": {
+      "async": false,
+      "steps": [
+       {
+        "id": "c",
+        "question": "先修哪一個？",
+        "options": [
+         {
+          "id": "x",
+          "label": "甲"
+         },
+         {
+          "id": "y",
+          "label": "乙",
+          "description": "比較快"
+         }
+        ]
+       },
+       {
+        "id": "d",
+        "question": "要不要順便測？",
+        "options": [
+         {
+          "id": "x",
+          "label": "甲"
+         },
+         {
+          "id": "y",
+          "label": "乙",
+          "description": "比較久"
+         }
+        ]
+       }
+      ]
+     },
+     "rawOutput": {
+      "content": [
+       {
+        "type": "text",
+        "text": "Questionnaire ask_2aa117df84eac337a24cf3e3 is waiting for the local user. Stop this turn until the user replies."
+       }
+      ],
+      "details": {
+       "request_id": "ask_2aa117df84eac337a24cf3e3",
+       "schema_version": 2,
+       "step_count": 2,
+       "waiting_for_user": true
+      },
+      "terminate": true
+     }
+    }
+   }
+  },
+  {
+   "id": 102,
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "totalTokens": 1207,
+     "inputTokens": 1200,
+     "outputTokens": 7
+    }
+   }
+  }
+ ]
+}

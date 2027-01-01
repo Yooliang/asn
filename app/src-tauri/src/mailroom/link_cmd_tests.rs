@@ -224,3 +224,18 @@ async fn _6956_當場問_旗標沒開一個請求都不送_開了才帶著問去
     assert_eq!(crate::relay::build_acct_ask_body("PC1").unwrap(), json!({"node": "PC1", "ask": true}));
     assert!(crate::relay::build_acct_ask_body("a b").is_err());
 }
+
+#[tokio::test]
+async fn _9256_來問步驟與送來的步驟_各走各的_不當成門鈴() {
+    let ask = json!({"v": 1, "t": "cmd", "kind": "doing_ask", "partner": "p_1", "to": "PHONE", "fresh": true});
+    let steps = json!({"v": 1, "t": "doing", "node": "PC1", "partner": "p_2", "all": true, "runs": []});
+    let s = server(vec![token("tok-1")], once(vec![ask.clone(), steps, cmd("perm_req")])).await;
+    let rig = rig(&s.base, on(), pace());
+    let (mut asks, mut news) = (rig.relay.link.doing.asks(), rig.relay.link.doing.news());
+    let mut rings = listen(&rig);
+    assert_eq!(next(&mut rings).await, Ring::Joined);
+    assert_eq!(next(&mut rings).await, scoped("perm_req"), "中間兩則不往下傳");
+    assert_eq!(asks.recv().await.unwrap(), ask);
+    assert_eq!(news.recv().await.unwrap(), json!({"up": true}));
+    assert_eq!(news.recv().await.unwrap(), json!({"node": "PC1", "partner_id": "p_2", "all": true, "runs": []}));
+}

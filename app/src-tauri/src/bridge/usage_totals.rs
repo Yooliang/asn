@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use crate::key_tables::SessionIdTable;
 
 pub mod acp;
+#[path = "../vendors/gemini/agy_usage.rs"]
 pub mod agy;
 pub mod codex; mod codex_subs;
 pub mod pi;
@@ -578,4 +579,5 @@ mod pi_tests;
 #[cfg(test)]
 mod acp_tests;
 #[cfg(test)]
+#[path = "../vendors/gemini/agy_usage_tests.rs"]
 mod agy_tests;

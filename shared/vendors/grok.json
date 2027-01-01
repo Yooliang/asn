@@ -9,15 +9,18 @@
           "why": "沒在真的 Windows 上試過"
         },
         "install": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "寫好了，鈕先關著，等真的電腦裝過、更新過各一次",
+          "issues": [
+            9271
+          ]
         },
         "login": {
           "status": "done"
         },
         "phone-login": {
-          "status": "todo",
-          "why": "登入的程式寫好了；但手機代登入只准跑驗過簽章的程式，Grok 官方的 Windows 檔沒有簽章，要先決定"
+          "status": "done",
+          "why": "只登入 ASN 裝的那一份；沒有用真的帳號試"
         },
         "open": {
           "status": "done"
@@ -56,8 +59,8 @@
           "status": "done"
         },
         "slash": {
-          "status": "ready",
-          "why": "用真的 Grok 接假模型試過，沒在 Windows 試；程式在 Gemini 那條，還沒併進來"
+          "status": "partial",
+          "why": "只收 /model、/new、/clear、/stop，其他的不送過去並說明。測試跑過，沒有真的叫它的程式試"
         },
         "rename": {
           "status": "done"
@@ -129,11 +132,8 @@
           "status": "done"
         },
         "subagents": {
-          "status": "todo",
-          "why": "背景結果會寄回，但看不到清單",
-          "issues": [
-            7988
-          ]
+          "status": "partial",
+          "why": "名單寫幾件在跑；是哪幾件只有那台電腦上看得到"
         },
         "stuck": {
           "status": "partial",

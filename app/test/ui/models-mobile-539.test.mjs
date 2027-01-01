@@ -9,13 +9,13 @@ import * as mobileOps from '../../ui/lib/mobile/mobile-ops.mjs'
 import { ACP_ONLY_OPS, phoneOpApplies, phoneOpsRows } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { manageItems } from '../../ui/lib/partner/archive.mjs'
 import { headerPsm } from '../../ui/lib/tasks/tasks.mjs'
-import { MODEL_RE } from '../../ui/lib/partner/partner-ops.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { isValidModelId } from '../../ui/lib/launch/model-id.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 
 test('Claude 的別名清單：fable、opus、sonnet、haiku，都過後台的模型名稱規則', () => {
   assert.deepEqual(CLAUDE_ALIAS_MODELS.map(m => m.id), ['fable', 'opus', 'sonnet', 'haiku'])
-  for (const m of CLAUDE_ALIAS_MODELS) { assert.match(m.id, MODEL_RE); assert.ok(m.label) }
+  for (const m of CLAUDE_ALIAS_MODELS) { assert.ok(isValidModelId(m.id), m.id); assert.ok(m.label) }
 })
 
 test('手機切換模型跟電腦版同一套（#2355 P4）：Claude 四個別名、Gemini 讀摘要；手機自己的清單（PHONE_*）已拿掉', () => {

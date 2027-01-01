@@ -167,3 +167,25 @@
 | grok-after-reject.txt | 剛拒絕完 | 「Turn cancelled because a permission was denied」，已經回到輸入框 |
 
 輸入框的建議是 Grok 每回完一句就會出現的，所以閒置時最常看到的是 grok-idle-suggestion.txt 那一種。
+
+## MiniMax（`mcode`，#9229）
+
+2027-01-01 用 npm 裝的 mcode 0.9.4 取樣，模型是本機的假伺服器，沒有登入、沒有金鑰；指令和問題都是取樣時寫的。
+
+| 檔案 | 狀態 | 判斷重點 |
+|---|---|---|
+| ../mcode-0.9.4/idle.txt | 閒置 | 兩條橫線中間是「› Ask Mcode to do anything」 |
+| ../mcode-0.9.4/idle-suggestion.txt | 閒置，有建議句 | 建議句畫得跟打進去的字一樣，要看上一行的「Tab accept」 |
+| ../mcode-0.9.4/busy.txt | 執行中 | 橫線上一行有「Esc stop」，輸入框照樣是空的 |
+| ../mcode-0.9.4/typed.txt、typed-two-lines.txt | 輸入框有字（一行、兩行） | |
+| ../mcode-0.9.4/slash-list.txt | 打了 `/`，清單在輸入框下方 | |
+| ../mcode-0.9.4/approve-command.txt、approve-second.txt | 要你同意跑指令（游標在第 1、2 項；後者 80 欄） | 按數字就送出，不用再按 Enter |
+| ../mcode-0.9.4/approve-scope-wraps.txt | 同上，選項下面還有「Always」的範圍，折成兩行 | 範圍裡的字不是選項 |
+| ../mcode-0.9.4/approve-long.txt、approve-long-open.txt | 指令很長：收起來、按 Ctrl+E 展開 | 「Ctrl+E review all」是還有沒顯示的；「Ctrl+E collapse」是全展開了 |
+| ../mcode-0.9.4/approve-deny.txt | 上面選「Deny」以後的第二頁 | 「Enter deny」才是真的拒絕 |
+| ../mcode-0.9.4/ask-options.txt、ask-wrapped.txt | 問一題單選（後者 80 欄、字很長） | 按數字就送出；最後一項「Other…」要自己打字 |
+| ../mcode-0.9.4/ask-more-below.txt | 視窗很矮，選項沒畫完 | 「… 4 more below」，不代按 |
+| ../mcode-0.9.4/ask-own-words.txt | 上面選「Other…」以後 | |
+| ../mcode-0.9.4/ask-multi.txt | 一次問兩題、可以複選 | 不代按 |
+| ../mcode-0.9.4/ask-cancel.txt | 在題目上按 Esc | |
+| ../mcode-0.9.4/own-menu.txt | 自己打 `/permission` | 選項沒有編號，不代按 |

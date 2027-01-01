@@ -8,7 +8,7 @@ import { scanUi } from '../helpers/ui-class-scan.mjs'
 const APP = fileURLToPath(new URL('../../', import.meta.url))
 const GOLDEN = path.join(APP, 'test/golden/m-ops-shells.json')
 const SHELL = 'ui/lib/core/dialog.mjs'
-const SHARED_DRAWERS = { 'ui/lib/rooms/group-sheet.mjs': 'group', 'ui/lib/launch/model-picker.mjs': 'model-pick', 'ui/parts/relogin-drawer.mjs': 'relogin', 'ui/parts/add-pick-drawer.mjs': 'add-pick', 'ui/parts/quota-wall-drawer.mjs': 'quota-wall', 'ui/parts/urls-drawer.mjs': 'linkpick', 'ui/parts/secret-sheet.mjs': 'secret-ask', 'ui/parts/term-req-sheet.mjs': 'term-ask', 'ui/parts/leave-ask.mjs': 'narrow-leave', 'ui/parts/card-submit.mjs': 'card-submit', 'ui/parts/phone-frame.mjs': 'ops', 'ui/pages/list/list.html': 'usage', 'ui/parts/known-peers.mjs': 'peer-verify', 'ui/lib/partner/partner-ops-ui.mjs': 'partner-op', 'ui/parts/launch-dialogs.mjs': 'launch-notice', 'ui/parts/project-dialogs.mjs': 'project-dlg', 'ui/parts/account-dialogs.mjs': 'device-acct', 'ui/parts/cloud-claim.mjs': 'claim', 'ui/parts/partner-note.mjs': 'partner-note' }
+const SHARED_DRAWERS = { 'ui/lib/rooms/group-sheet.mjs': 'group', 'ui/lib/launch/model-picker.mjs': 'model-pick', 'ui/parts/relogin-drawer.mjs': 'relogin', 'ui/parts/add-pick-drawer.mjs': 'add-pick', 'ui/parts/quota-wall-drawer.mjs': 'quota-wall', 'ui/parts/urls-drawer.mjs': 'linkpick', 'ui/parts/secret-sheet.mjs': 'secret-ask', 'ui/parts/term-req-sheet.mjs': 'term-ask', 'ui/parts/leave-ask.mjs': 'narrow-leave', 'ui/parts/card-submit.mjs': 'card-submit', 'ui/parts/phone-frame.mjs': 'ops', 'ui/pages/list/list.html': 'usage', 'ui/parts/known-peers.mjs': 'peer-verify', 'ui/lib/partner/partner-ops-ui.mjs': 'partner-op', 'ui/parts/launch-dialogs.mjs': 'launch-notice', 'ui/parts/project-dialogs.mjs': 'project-dlg', 'ui/parts/account-dialogs.mjs': 'device-acct', 'ui/parts/cloud-claim.mjs': 'claim', 'ui/lib/partner/takeover.mjs': 'takeover', 'ui/lib/settings/settings-panel.mjs': 'tm-confirm', 'ui/parts/partner-note.mjs': 'partner-note' }
 const UNUSED_DRAWERS = []
 const FIXED_LAYERS = {
   '.m-ops.sheet': '共用抽屜外殼（dialog.mjs 的 stack 版型）',
@@ -90,7 +90,7 @@ test('#1763 R3 共用元件裡沒講版面的 <asn-dialog> 只准減少', () => 
 test('#1763 R3 用共用外殼的抽屜都登記了記錄名稱，返回鍵接了 bindSheetBack', () => {
   assert.deepEqual([...new Set(dialogs.filter(d => isDrawer(d.tag)).map(d => d.file))].sort(), [...Object.keys(SHARED_DRAWERS), ...UNUSED_DRAWERS].sort(), '新的抽屜版對話框：在 SHARED_DRAWERS 登記它的記錄名稱，返回鍵用 bindSheetBack 接')
   for (const name of Object.values(SHARED_DRAWERS)) {
-    assert.ok([...sources].some(([f, t]) => f.startsWith('ui/pages/') && (t.includes(`bindSheetBack({ record: '${name}'`) || t.includes(`bindNarrowBoxBack('${name}'`))), `「${name}」抽屜沒有接 bindSheetBack，系統返回鍵不會收它`)
+    assert.ok([...sources].some(([f, t]) => f.startsWith('ui/pages/') && (t.includes(`bindSheetBack({ record: '${name}'`) || t.includes(`bindNarrowBoxBack('${name}'`) || t.includes(`createBoxHold('${name}'`) || t.includes(`createSheetHold({ record: '${name}'`))), `「${name}」抽屜沒有接 bindSheetBack，系統返回鍵不會收它`)
     assert.ok(!pushed.has(name), `「${name}」已走 bindSheetBack，不要另外自己推記錄`)
   }
 })

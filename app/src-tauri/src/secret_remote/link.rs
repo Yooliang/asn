@@ -21,30 +21,32 @@ fn domains() -> (Vec<String>, Vec<String>) {
     (list("suffix"), list("exact"))
 }
 
-/// 是不是可以送出、可以顯示、可以打開的官方登入網址
-pub fn valid_login_link(url: &str) -> bool {
+pub fn plain_https_host(url: &str) -> Option<&str> {
     if url.len() < 12 || url.len() > LINK_MAX {
-        return false;
+        return None;
     }
-    let Some(rest) = url.strip_prefix("https://") else { return false };
-    // 全程只許可見 ASCII，且沒有反斜線（0x21–0x7e 去掉 0x5c）
+    let rest = url.strip_prefix("https://")?;
     if !url.bytes().all(|b| (0x21..=0x7e).contains(&b) && b != b'\\') {
-        return false;
+        return None;
     }
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..end];
     if authority.is_empty() || authority.contains('@') {
-        return false;
+        return None;
     }
     let host = match authority.split_once(':') {
         Some((h, "443")) => h,
-        Some(_) => return false,
+        Some(_) => return None,
         None => authority,
     };
-    // 小寫才收（與資料庫約束一致）：大寫主機不是官方會印出來的樣子
     if host.is_empty() || !host.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.') {
-        return false;
+        return None;
     }
+    Some(host)
+}
+
+pub fn valid_login_link(url: &str) -> bool {
+    let Some(host) = plain_https_host(url) else { return false };
     let (suffix, exact) = domains();
     exact.iter().any(|h| host == h)
         || suffix.iter().any(|h| host == h || host.strip_suffix(h.as_str()).is_some_and(|p| p.ends_with('.') && !p.starts_with('.') && !p.contains("..")))

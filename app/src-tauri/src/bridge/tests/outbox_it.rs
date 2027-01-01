@@ -662,7 +662,7 @@ async fn t1249_放棄時存檔失敗_但通知已送達_重開後不重複通知
 #[tokio::test]
 async fn t1249_寄回信的內層逾時縮短_半通的網路不會卡住好幾十秒() {
     let mut h = rig().await;
-    // 後台收到請求後 3 秒才回；寄回信用的是短逾時（測試 0.3 秒，正式 8 秒），不會乾等到預設的 20 秒
+    h.core.outbox_waits(std::time::Duration::from_millis(300));
     h.fr.st.lock().unwrap().send_delay_ms = 3_000;
     let t = std::time::Instant::now();
     reply(&mut h, SECRET, T0 + 3_000).await;

@@ -95,6 +95,9 @@ pub trait Driver: Send + Sync {
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
     }
+    fn background(&self) -> Vec<super::acp_aside::Work> {
+        vec![]
+    }
     fn compactions(&self) -> Option<u64> {
         None
     }
@@ -366,22 +369,6 @@ impl Worker {
     }
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
-    }
-    pub fn spent(&self) -> Option<(String, Spent)> {
-        let talk = self.session_id();
-        let driver = self.st.lock().unwrap().driver.clone();
-        if let Some(n) = driver.filter(|d| !talk.is_empty() && d.session_id() == talk).and_then(|d| d.take_spent()) {
-            self.i.store.spend(&self.i.cfg, &talk, n);
-        }
-        self.i.store.spent(&self.i.cfg)
-    }
-    pub fn flush_compactions(&self, driver: &Arc<dyn Driver>) {
-        let id = driver.session_id();
-        if !id.is_empty() {
-            if let Some(n) = driver.compactions() {
-                self.i.store.set_compactions(&self.i.cfg, &id, n);
-            }
-        }
     }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
@@ -773,6 +760,8 @@ mod halt;
 pub mod handoff;
 mod perm_guard;
 mod aside;
+mod asking;
+mod driver_says;
 pub use self::aside::{stopped_text, OLD_TIMER};
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};

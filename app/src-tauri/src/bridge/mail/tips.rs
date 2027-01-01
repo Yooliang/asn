@@ -258,8 +258,11 @@ fn status_line(s: &Value, words: &Value) -> Option<String> {
 }
 
 fn fixed_lines(texts: &Value, v: u64, vendor: &str) -> Option<Vec<String>> {
-    let fixed = &texts["fixed"];
-    let vendor = if fixed["vendors"][vendor].is_array() { vendor } else { "auto" };
+    let knows = |t: &Value| t["fixed"]["vendors"][vendor].is_array();
+    let (fixed, vendor) = match [texts, builtin()].into_iter().find(|t| knows(t)) {
+        Some(t) => (&t["fixed"], vendor),
+        None => (&texts["fixed"], "auto"),
+    };
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let mut lines = vec![fill(fixed["about"].as_str()?, &[("v", &v.to_string())])];
     lines.extend(list(&fixed["common"]).iter().filter(|c| !list(&c["skip"]).contains(&json!(vendor))).filter_map(|c| c["text"].as_str().map(String::from)));

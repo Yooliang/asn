@@ -57,7 +57,7 @@ async fn _1917_codex_回報真的帶上這台存著的帳號_入口沒開就不�
         crate::launch::codex_open::desk::TEST_MANAGE.set(Some(on));
         let (url, seen) = fake_server(vec![]);
         let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
-        report(&relay, &[], None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), None, &|_| {}).await.unwrap();
+        report(&relay, &[], None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), None, vec![], &|_| {}).await.unwrap();
         let sent = seen.lock().unwrap().iter().find(|r| r.contains("acct_report")).cloned().unwrap();
         assert!(sent.contains("a@x.test") == on && sent.contains("b@x.test") == on && !sent.contains("FAKE"), "{sent}");
     }
