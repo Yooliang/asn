@@ -254,13 +254,6 @@
       "chineseLinesAtInventory": 4
     },
     {
-      "prefix": "resume.rs",
-      "audience": "交給畫面",
-      "destination": "領隊照清單開實作單（歸 #3620）",
-      "note": "空對話檔移不開的錯誤句回畫面",
-      "chineseLinesAtInventory": 1
-    },
-    {
       "prefix": "screen_catalog.rs",
       "audience": "交給畫面",
       "destination": "畫面搬遷（領隊照清單開實作單，歸 #3620）",

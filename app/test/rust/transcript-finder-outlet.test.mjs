@@ -1,5 +1,3 @@
-// asn#2712：用對話編號找 Claude 對話記錄檔只有一個寫法 `launch/resume.rs` 的 `transcript_files`（docs/唯一出口.md）。
-// 正式碼裡別的檔不准自己用編號組 `.jsonl` 檔名；要找檔的三個地方都叫這個出口。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -8,9 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { rustProd, isRustTestFile } from '../helpers/rust-source-scan.mjs'
 
 const SRC = fileURLToPath(new URL('../../src-tauri/src/', import.meta.url))
-const OUTLET = 'launch/resume.rs'
+const OUTLET = 'vendors/claude/claude_resume.rs'
 const CALLERS = ['bridge/partner_ops/transcripts.rs', 'vendors/claude/claude_resume_name.rs', 'launch/subagents.rs']
-// 檔名整個由一個變數決定＝拿編號找檔：`format!("{sid}.jsonl")`、`format!("{}.jsonl", sid)`、`.with_extension("jsonl")`
 const BY_ID = /format!\(\s*"\{[^{}"]*\}\.jsonl"|with_extension\(\s*"jsonl"\s*\)/
 
 const rustFiles = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
