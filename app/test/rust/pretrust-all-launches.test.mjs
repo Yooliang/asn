@@ -41,12 +41,12 @@ test('本機新增、遠端開窗、開機接回都呼叫同一個信任函式�
   assert.ok(body(local, 'pub fn start_remote_window', 'pub fn start_resumed_window').includes('pretrust::ensure_claude_cwd_trusted(&prof.engine, cwd)'))
   assert.ok(body(local, 'pub fn start_resumed_window', 'pub fn start_pi_session').includes('pretrust::ensure_claude_cwd_trusted("claude", &req.cwd)'))
   assert.ok(!local.includes('fn maybe_trust_claude_cwd'), '舊的只認 engine==claude 的函式不能回來')
-  const pre = prod(src('launch/pretrust.rs'))
+  const pre = prod(src('vendors/claude/claude_pretrust.rs'))
   assert.ok(pre.includes('engine.is_empty() || engine == "claude"'))
 })
 
 test('信任寫到 Claude 實際讀的那份：CLAUDE_CONFIG_DIR 優先，失敗留一行記錄', () => {
-  const pre = prod(src('launch/pretrust.rs'))
+  const pre = prod(src('vendors/claude/claude_pretrust.rs'))
   assert.ok(pre.includes('trust_dir(&claude_home(), crate::claude_dirs::env_value())'))
   const dirs = prod(src('vendors/claude/claude_dirs.rs'))
   assert.match(dirs, /const ENV: &str = "CLAUDE_CONFIG_DIR";/)

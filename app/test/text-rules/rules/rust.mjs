@@ -180,7 +180,7 @@ export default {
     { op: 'match', pat: /cwds::add_validated\(&data_dir, &cwd, root_consented\)/, why: 'Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', from: 'launch-cwd-list-1548.test.mjs:92', lf: true },
     { op: 'match', pat: /cwds::check_prefs_write\(current, &prefs\)/, why: 'Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', from: 'launch-cwd-list-1548.test.mjs:93', lf: true },
   ],
-  'app/src-tauri/src/launch/pi.rs': [
+  'app/src-tauri/src/vendors/pi/pi_launch.rs': [
     { op: 'match', pat: /find_pi_extension/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:38' },
     { op: 'match', pat: /找不到 pi 擴充/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:39' },
     { op: 'match', pat: /pi install/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:40' },
