@@ -703,6 +703,7 @@
   "partner.pi_switch_queued": "pi is busy. Queued: the model will switch after the current turn",
   "partner.pi_switched": "Model switched",
   "partner.resume_by_hand": "This kind of partner is not reopened automatically yet; wake it up yourself",
+  "partner.tasks_running": "{n} background tasks",
   "partner.what_effort": "Set thinking effort to {effort}",
   "partner.what_model_effort": "Switch the model to {model} with thinking effort {effort}",
   "partner_login.note": "{name} needs to sign in again, so mail to it is on hold. On {place}, sign in to the service it uses again (run that tool’s sign-in command in a terminal). It recovers by itself about a minute after that.",

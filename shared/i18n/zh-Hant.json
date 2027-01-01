@@ -695,6 +695,7 @@
   "partner.pi_switch_queued": "pi 正在忙，已排隊：做完這一輪就會切換模型",
   "partner.pi_switched": "已切換模型",
   "partner.resume_by_hand": "這種夥伴還不會自動接回，請手動喚醒",
+  "partner.tasks_running": "背景工作 {n} 件",
   "partner.what_effort": "切換思考強度為 {effort}",
   "partner.what_model_effort": "切換模型為 {model}、思考強度為 {effort}",
   "partner_login.note": "{name} 需要重新登入，寄來的信暫時不會處理。請到{place}，重新登入它用的服務（在終端機執行該工具的登入指令）；登入後約一分鐘內會自己恢復。",
