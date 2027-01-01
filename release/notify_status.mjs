@@ -1,5 +1,5 @@
 export const JOBS =['preflight-play', 'desktop', 'attest', 'install-check', 'site-draft', 'android-build', 'android-upload']
-export const LINUX_JOBS = ['linux', 'linux-bridge', 'attest-linux']
+export const LINUX_JOBS = ['linux', 'linux-bridge', 'linux-smoke', 'linux-smoke-gate', 'attest-linux']
 export const ALL_JOBS = [...JOBS, ...LINUX_JOBS]
 export const JOB_NAME = {
   guard: '標籤檢查',
@@ -12,12 +12,14 @@ export const JOB_NAME = {
   'android-upload': 'Play 上傳',
   linux: 'Linux 版建置與測試',
   'linux-bridge': '無視窗橋建置',
+  'linux-smoke': 'Linux 冒煙測試（畫面啟動，分片）',
+  'linux-smoke-gate': 'Linux 冒煙測試（畫面啟動）',
   'attest-linux': 'Linux 安裝檔來源證明',
 }
 const NEEDS = {
   'preflight-play': ['guard'], desktop: ['guard'], attest: ['desktop'], 'install-check': ['desktop'], 'site-draft': ['guard'],
   'android-build': ['guard', 'preflight-play'], 'android-upload': ['android-build'],
-  linux: ['guard'], 'linux-bridge': ['guard'], 'attest-linux': ['linux', 'linux-bridge'],
+  linux: ['guard'], 'linux-bridge': ['guard'], 'linux-smoke': ['guard'], 'linux-smoke-gate': ['linux-smoke'], 'attest-linux': ['linux', 'linux-bridge', 'linux-smoke-gate'],
 }
 
 // repo variable ASN_RELEASE_AUTO：只有值恰為 true 才是 true（未設定、空字串、false、TRUE 都不是）

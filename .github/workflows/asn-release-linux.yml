@@ -214,18 +214,6 @@ jobs:
           set -euo pipefail
           xvfb-run -a node ../build/hooks-proof.mjs
 
-      - name: 安裝中文字型（冒煙量版面要用）
-        timeout-minutes: 10
-        run: |
-          set -euo pipefail
-          bash "$GITHUB_WORKSPACE/ci/apt-install.sh" --no-install-recommends fonts-droid-fallback
-          [ -n "$(fc-list :lang=zh)" ] || { echo "裝完仍然沒有中文字型" >&2; exit 1; }
-
-      - name: 冒煙測試（畫面啟動）
-        run: |
-          set -euo pipefail
-          node test/smoke/smoke-ui.mjs
-
       # 只收 .deb 與 .AppImage（各恰好一個）；SHA256SUMS.txt 的檔名不帶路徑
       - name: 整理安裝檔與 SHA256SUMS.txt
         run: |
@@ -248,6 +236,107 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           overwrite: true
+
+  # ---- 1a. 冒煙（畫面啟動）：四片並行，照 asn-linux-build.yml 的 smoke-ui；不需要建置成品，只要 prep 出 ui/vendor ----
+  linux-smoke:
+    name: 'linux-smoke (${{ matrix.shard }}/${{ strategy.job-total }})'
+    needs: guard
+    if: needs.guard.outputs.auto == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: 安裝中文字型（冒煙量版面要用）
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/ci/apt-install.sh" --no-install-recommends fonts-droid-fallback
+          [ -n "$(fc-list :lang=zh)" ] || { echo "裝完仍然沒有中文字型" >&2; exit 1; }
+
+      - name: 安裝前端依賴
+        run: |
+          set -euo pipefail
+          npm ci
+
+      - name: 產生 ui/vendor（prep）
+        run: |
+          set -euo pipefail
+          node ../release/prep.mjs
+
+      - name: 冒煙測試（畫面啟動，本片）
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          MANIFEST: ${{ runner.temp }}/smoke-manifest.json
+        run: |
+          set -euo pipefail
+          node test/smoke/smoke-ui.mjs --shard="$SHARD" --manifest="$MANIFEST"
+
+      - name: 上傳本片的情境清單
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: 'smoke-manifest-${{ matrix.shard }}'
+          path: ${{ runner.temp }}/smoke-manifest.json
+          if-no-files-found: warn
+
+  linux-smoke-gate:
+    needs: linux-smoke
+    if: ${{ always() && needs.linux-smoke.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 下載各片的情境清單
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: smoke-manifest-*
+          path: ${{ runner.temp }}/smoke-manifests
+
+      - name: 檢查四片加總等於全部情境
+        env:
+          SHARDS_RESULT: ${{ needs.linux-smoke.result }}
+          MANIFESTS: ${{ runner.temp }}/smoke-manifests
+        run: |
+          set -euo pipefail
+          rc=0
+          node test/smoke/smoke-shard-gate.mjs "$MANIFESTS" --shards 4 || rc=1
+          if [ "$SHARDS_RESULT" != "success" ]; then
+            echo "冒煙分片本身不是全部成功（結果：$SHARDS_RESULT）" >&2
+            rc=1
+          fi
+          exit $rc
 
   # ---- 1b. 無視窗橋 asn-bridge（#2863）：自己一個 job，無 environment、無 secrets、只有 contents: read ----
   # 交叉編譯工具只裝在這裡：zig 釘版本與雜湊（ci/ziglang-requirements.txt），cargo-zigbuild 釘版本、用它自帶的鎖檔。
@@ -329,6 +418,7 @@ jobs:
     needs:
       - linux
       - linux-bridge
+      - linux-smoke-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -577,6 +667,7 @@ jobs:
       - guard
       - linux
       - linux-bridge
+      - linux-smoke-gate
       - attest-linux
     if: always()
     runs-on: ubuntu-24.04

@@ -13,10 +13,12 @@ const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/asn-release-linux.yml'
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
 
-const JOBS_WANT = ['guard', 'linux', 'linux-bridge', 'attest-linux', 'linux-sign', 'linux-publish', 'linux-site-publish', 'notify', 'linux-site-record']
+const JOBS_WANT = ['guard', 'linux', 'linux-smoke', 'linux-smoke-gate', 'linux-bridge', 'attest-linux', 'linux-sign', 'linux-publish', 'linux-site-publish', 'notify', 'linux-site-record']
 const TABLE = {
   guard: { contents: 'read', actions: 'read' },
   linux: { contents: 'read' },
+  'linux-smoke': { contents: 'read' },
+  'linux-smoke-gate': { contents: 'read' },
   'linux-bridge': { contents: 'read' },
   'attest-linux': { contents: 'read', 'id-token': 'write', attestations: 'write' },
   'linux-sign': { contents: 'read' },
@@ -233,10 +235,10 @@ export const checkLinux = raw => {
   // 下游看 auto、順序
   if (jobs.linux !== undefined && jobs.linux.if !== AUTO_IF) bad.push(`job linux 要有 if: ${AUTO_IF}`)
   if (jobs.linux !== undefined && needsOf(jobs.linux).join() !== 'guard') bad.push('linux 只能依賴 guard')
-  if (jobs['attest-linux'] !== undefined && needsOf(jobs['attest-linux']).join() !== 'linux,linux-bridge') bad.push('attest-linux 要在 linux 與 linux-bridge 之後')
+  if (jobs['attest-linux'] !== undefined && needsOf(jobs['attest-linux']).join() !== 'linux,linux-bridge,linux-smoke-gate') bad.push('attest-linux 要在 linux、linux-bridge 與 linux-smoke-gate 之後')
   if (jobs.notify !== undefined) {
     if (jobs.notify.if !== 'always()') bad.push('notify 要有 if: always()')
-    for (const j of ['guard', 'linux', 'linux-bridge', 'attest-linux']) if (!needsOf(jobs.notify).includes(j)) bad.push(`notify 的 needs 缺 ${j}`)
+    for (const j of ['guard', 'linux', 'linux-bridge', 'linux-smoke-gate', 'attest-linux']) if (!needsOf(jobs.notify).includes(j)) bad.push(`notify 的 needs 缺 ${j}`)
     // 比照電腦版 desktop-sign：linux-sign 刻意不接進通知
     if (needsOf(jobs.notify).includes(SIGN_JOB)) bad.push('notify 不接 linux-sign（notify_status 還不認得它）')
     for (const j of [PUBLISH_JOB, SITE_JOB]) if (needsOf(jobs.notify).includes(j)) bad.push(`notify 不接 ${j}（比照 desktop-publish）`)
@@ -388,7 +390,7 @@ test('5 checkout 都 persist-credentials: false（至少 4 個）；壞例子會
 
 test('6 下游看 auto、順序、notify always()：壞例子會紅', () => {
   assert.ok(flagged(mutate("    needs: guard\n    if: needs.guard.outputs.auto == 'true'\n", '    needs: guard\n'), /job linux 要有 if/))
-  assert.ok(flagged(mutate('      - linux\n      - linux-bridge\n    runs-on', '      - linux\n    runs-on'), /attest-linux 要在 linux 與 linux-bridge 之後/))
+  assert.ok(flagged(mutate('      - linux\n      - linux-bridge\n      - linux-smoke-gate\n    runs-on', '      - linux\n      - linux-bridge\n    runs-on'), /attest-linux 要在 linux、linux-bridge 與 linux-smoke-gate 之後/))
   assert.ok(flagged(mutate('    if: always()\n', ''), /notify 要有 if: always/))
   assert.ok(flagged(mutate('      - attest-linux\n    if: always()', '    if: always()'), /notify 的 needs 缺 attest-linux/))
   assert.ok(flagged(mutate('[ "${ASN_RELEASE_AUTO:-}" = "true" ]', '[ "${ASN_RELEASE_AUTO:-}" != "false" ]'), /恰為 true/))
@@ -435,8 +437,8 @@ test('#2863 asn-bridge：橋的 job 拿到密鑰或寫入權、工具跑進安�
   assert.ok(flagged(mutate(HEAD, `${HEAD}    environment: release\n`), /linux-bridge 不准 environment/))
   assert.ok(flagged(mutate('      - name: 安裝交叉編譯工具\n', '      - name: 安裝交叉編譯工具\n        env:\n          K: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}\n'), /linux-bridge 不准 environment、secrets/))
   for (const cmd of ['cargo install cargo-zigbuild', 'npm run build:linux-bridge', 'pip install ziglang']) assert.ok(flagged(mutate('          npm ci\n', `          npm ci\n          ${cmd}\n`), /^linux 不准裝橋的建置工具/))
-  assert.ok(flagged(mutate('      - linux\n      - linux-bridge\n    runs-on', '      - linux\n    runs-on'), /要在 linux 與 linux-bridge 之後/))
-  assert.ok(flagged(drop('      - linux-bridge\n      - attest-linux').replace('    if: always()', '      - attest-linux\n    if: always()'), /notify 的 needs 缺 linux-bridge/))
+  assert.ok(flagged(mutate('      - linux\n      - linux-bridge\n      - linux-smoke-gate\n    runs-on', '      - linux\n      - linux-bridge\n    runs-on'), /要在 linux、linux-bridge 與 linux-smoke-gate 之後/))
+  assert.ok(flagged(drop('      - linux-bridge\n      - linux-smoke-gate\n      - attest-linux').replace('    if: always()', '      - attest-linux\n    if: always()'), /notify 的 needs 缺 linux-bridge/))
   assert.ok(flagged(mutate('cp "../bridge-in/$bridge" "$bridge"', 'cp ../bridge-in/* .'), /不准整包複製/))
   assert.ok(flagged(mutate('          path: bridge-in\n', '          path: linux-in\n'), /不同資料夾/))
   assert.ok(flagged(drop(`            (cd ../bridge-in && printf '%s\\n' "$line" | sha256sum -c --strict -)`), /合併要依序/))
@@ -459,7 +461,13 @@ test('#2863 asn-bridge：橋的 job 拿到密鑰或寫入權、工具跑進安�
 test('11 測試全跑、不略過：npm test、test:rust、金鑰庫、e2e、冒煙、npm run build 都在，且順序正確', () => {
   const t = textOf(jobsOf(wf).linux)
   const at = s => { const i = t.indexOf(s); assert.ok(i > 0, s); return i }
-  assert.ok(at('npm test') < at('npm run test:rust') && at('npm run test:rust') < at('keystore::linux') && at('keystore::linux') < at('-- npm run build') && at('-- npm run build') < at('test/ui/e2e.test.mjs') && at('test/ui/e2e.test.mjs') < at('test/smoke/smoke-ui.mjs'))
+  assert.ok(at('npm test') < at('npm run test:rust') && at('npm run test:rust') < at('keystore::linux') && at('keystore::linux') < at('-- npm run build') && at('-- npm run build') < at('test/ui/e2e.test.mjs') && at('test/ui/e2e.test.mjs') > 0)
+  const smoke = textOf(jobsOf(wf)['linux-smoke'])
+  assert.ok(smoke.includes('test/smoke/smoke-ui.mjs') && !t.includes('test/smoke/smoke-ui.mjs'), '冒煙要在 linux-smoke 四片跑，不留在 linux 工作')
+  assert.deepEqual(jobsOf(wf)['linux-smoke'].strategy?.matrix?.shard, ['1', '2', '3', '4'])
+  assert.ok(smoke.includes('--shard=') && smoke.includes('--manifest='), '冒煙要分四片並留情境清單')
+  const gate = textOf(jobsOf(wf)['linux-smoke-gate'])
+  assert.ok(gate.includes('smoke-shard-gate.mjs') && gate.includes('--shards 4'), 'linux-smoke-gate 要核對四片加總')
 })
 
 test('12 多行 run 都以 set -euo pipefail 開頭：壞例子會紅', () => {
