@@ -645,6 +645,7 @@ export const CATALOG = {
   "minimax_account.not_signed_in": { "zh-Hant": "這台的 MiniMax 沒有用帳號登入，可能用的是 API 金鑰。用金鑰的不能切換", "en": "MiniMax on this computer isn't signed in with an account; it may be using an API key. Keys can't be switched" },
   "minimax_account.not_taken": { "zh-Hant": "切過去之後讀到的不是這個帳號，請關掉開著的 MiniMax 視窗再切一次", "en": "After switching, a different account was found. Close any open MiniMax windows and switch again" },
   "minimax_account.off": { "zh-Hant": "這台電腦還沒開放切換 MiniMax 帳號", "en": "Switching MiniMax accounts isn't available on this computer yet" },
+  "minimax_account.other_region": { "zh-Hant": "MiniMax 的另一個地區也有一個登入，還沒填 email。先在 MiniMax 換到那個地區、填好再切換，不然那個登入就沒了", "en": "MiniMax also has a sign-in for its other region with no email saved yet. Change to that region in MiniMax and add the email before switching, or that sign-in will be lost" },
   "minimax_account.taken": { "zh-Hant": "這個 email 已經記了另一個 MiniMax 登入，請換一個", "en": "This email is already used for another MiniMax sign-in. Use a different one" },
   "model.again": { "zh-Hant": "再查一次", "en": "Check again" },
   "model.checking": { "zh-Hant": "正在查目前用的模型…", "en": "Checking the current model…" },

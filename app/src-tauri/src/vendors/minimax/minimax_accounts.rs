@@ -1,7 +1,7 @@
 use crate::claude_accounts::{email_dir_name, ensure_private, normalize_email, AutoOutcome, SwitchOutcome};
 use crate::i18n::{fixed, text};
 use crate::settings::atomic;
-use login::{Found, Login};
+use login::{Files, Found, Login};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -57,12 +57,16 @@ impl Shelf {
         out
     }
 
-    fn name_of(&self, who: &str) -> Option<String> {
-        self.saved().into_iter().find(|(_, l)| l.who == who).map(|(email, _)| email)
+    fn name_of(&self, login: &Login) -> Option<String> {
+        self.saved().into_iter().find(|(_, l)| l.same(login)).map(|(email, _)| email)
     }
 
     fn save(&self, email: &str, login: &Login) -> Result<(), String> {
-        write(&self.file_of(email), email, login)
+        write(&self.file_of(email), &Kept { email: email.into(), login: login.clone() })
+    }
+
+    fn backup(&self, file: &str) -> PathBuf {
+        crate::home::system_item(&self.home, "minimax-backup").join(file)
     }
 }
 
@@ -77,11 +81,11 @@ fn read(path: &Path) -> Option<(String, Login)> {
     kept.login.sound().then_some((normalize_email(&kept.email)?, kept.login))
 }
 
-fn write(path: &Path, email: &str, login: &Login) -> Result<(), String> {
+fn write(path: &Path, kept: &impl Serialize) -> Result<(), String> {
     for dir in [path.parent().and_then(Path::parent), path.parent()].into_iter().flatten() {
         ensure_private(dir);
     }
-    let kept = serde_json::to_vec(&Kept { email: email.into(), login: login.clone() }).map_err(|e| not_written(e.into()))?;
+    let kept = serde_json::to_vec(kept).map_err(|e| not_written(e.into()))?;
     atomic::write(path, &kept, atomic::SECRET_SETTINGS).map_err(not_written)
 }
 
@@ -95,14 +99,14 @@ fn signed_in(at: &Shelf) -> Result<Login, String> {
 
 pub fn list(at: &Shelf) -> MiniMaxAccounts {
     let (now, saved) = (signed_in(at).ok(), at.saved());
-    let is_now = |l: &Login| now.as_ref().is_some_and(|n| n.who == l.who);
+    let is_now = |l: &Login| now.as_ref().is_some_and(|n| n.same(l));
     let needs_email = now.is_some() && !saved.iter().any(|(_, l)| is_now(l));
     MiniMaxAccounts { on: true, needs_email, saved: saved.iter().map(|(email, l)| MiniMaxAccount { email: email.clone(), current: is_now(l) }).collect() }
 }
 
 pub fn keep(at: &Shelf) -> Result<AutoOutcome, String> {
     let Found::In(now) = login::current(&at.mcode) else { return Ok(AutoOutcome::Nothing) };
-    match at.saved().into_iter().find(|(_, l)| l.who == now.who) {
+    match at.saved().into_iter().find(|(_, l)| l.same(&now)) {
         Some((email, old)) if old != now => at.save(&email, &now).map(|()| AutoOutcome::Updated(email)),
         _ => Ok(AutoOutcome::Nothing),
     }
@@ -111,39 +115,59 @@ pub fn keep(at: &Shelf) -> Result<AutoOutcome, String> {
 pub fn name_current(at: &Shelf, email: &str) -> Result<String, String> {
     let email = normalize_email(email).ok_or_else(|| fixed("zh-Hant", "codex_account.bad_email").to_string())?;
     let now = signed_in(at)?;
-    if let Some(known) = at.name_of(&now.who).filter(|known| *known != email) {
+    if let Some(known) = at.name_of(&now).filter(|known| *known != email) {
         return Err(text("zh-Hant", "minimax_account.named", &[("email", &known)]));
     }
-    if read(&at.file_of(&email)).is_some_and(|(_, l)| l.who != now.who) {
+    let other = |l: &Login| !l.same(&now) && !(l.known_by_login_only() && now.known_by_login_only());
+    if read(&at.file_of(&email)).is_some_and(|(_, l)| other(&l)) {
         return Err(fixed("zh-Hant", "minimax_account.taken").to_string());
     }
     at.save(&email, &now)?;
     Ok(email)
 }
 
+fn keep_before_leaving(at: &Shelf, login: &Login, unnamed: &str) -> Result<(), String> {
+    let email = at.name_of(login).ok_or(unnamed)?;
+    let kept = Kept { email, login: login.clone() };
+    write(&at.file_of(&kept.email), &kept)?;
+    write(&at.backup(KEPT), &kept)
+}
+
 pub fn switch_to(at: &Shelf, email: &str) -> Result<SwitchOutcome, String> {
     let email = normalize_email(email).ok_or_else(|| fixed("zh-Hant", "codex_account.bad_email").to_string())?;
-    let (_, want) = read(&at.file_of(&email)).filter(|(e, _)| *e == email).ok_or_else(|| fixed("zh-Hant", "minimax_account.not_saved").to_string())?;
+    let (_, mut want) = read(&at.file_of(&email)).filter(|(e, _)| *e == email).ok_or_else(|| fixed("zh-Hant", "minimax_account.not_saved").to_string())?;
     let here = login::region_of(&at.mcode).filter(|r| *r != want.region);
     let busy = || fixed("zh-Hant", "minimax_account.busy").to_string();
     let _old = here.map(|r| login::hold(&at.mcode, &r, at.wait).ok_or_else(busy)).transpose()?;
     let _new = login::hold(&at.mcode, &want.region, at.wait).ok_or_else(busy)?;
-    let now = match login::current(&at.mcode) {
-        Found::In(now) => Some(now),
-        Found::Renewing => return Err(busy()),
-        Found::Nobody => None,
-    };
-    if let Some(now) = &now {
-        let known = at.name_of(&now.who).ok_or_else(|| fixed("zh-Hant", "minimax_account.name_first").to_string())?;
-        at.save(&known, now)?;
-        if now.who == want.who {
+    let found = login::current(&at.mcode);
+    if let Found::In(now) = &found {
+        keep_before_leaving(at, now, fixed("zh-Hant", "minimax_account.name_first"))?;
+        if now.same(&want) {
             return Ok(SwitchOutcome { email, notice: fixed("zh-Hant", "codex_account.already").to_string() });
         }
-        write(&crate::home::system_item(&at.home, "minimax-backup").join(KEPT), &known, now)?;
     }
-    login::put(&at.mcode, &want, now.as_ref()).map_err(not_written)?;
+    let (here, there) = (login::region_of(&at.mcode).unwrap_or_else(|| want.region.clone()), Files::at(&at.mcode, &want.region));
+    if found == Found::Nobody && !Files::at(&at.mcode, &here).signed_in_before() {
+        return Err(fixed("zh-Hant", "minimax_account.not_signed_in").to_string());
+    }
+    match (found, login::found_at(&at.mcode, &want.region)) {
+        (Found::Renewing, _) | (_, Found::Renewing) => return Err(busy()),
+        (_, Found::In(old)) => {
+            keep_before_leaving(at, &old, fixed("zh-Hant", "minimax_account.other_region"))?;
+            if old.same(&want) {
+                want = old;
+            }
+        }
+        (_, Found::Nobody) if there.holds_sign_in() => {
+            let name = format!("unread-{}-{}.json", want.region, crate::heartbeat::now_ms());
+            write(&at.backup(&name), &there)?;
+        }
+        (_, Found::Nobody) => {}
+    }
+    login::put(&at.mcode, &want).map_err(not_written)?;
     match login::current(&at.mcode) {
-        Found::In(after) if after.who == want.who => Ok(SwitchOutcome { email, notice: fixed("zh-Hant", "minimax_account.done").to_string() }),
+        Found::In(after) if after.same(&want) => Ok(SwitchOutcome { email, notice: fixed("zh-Hant", "minimax_account.done").to_string() }),
         _ => Err(fixed("zh-Hant", "minimax_account.not_taken").to_string()),
     }
 }

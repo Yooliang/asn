@@ -112,7 +112,7 @@
     "alert.json": "自動發版的告警，只讀",
     "asn.config.json": "pi 擴充的設定，只讀",
     "auth-state.json": "MiniMax 程式自己的登入狀態檔",
-    "auth.json": "Codex、Grok 自己的登入檔",
+    "auth.json": "Codex、Grok、MiniMax 自己的登入檔",
     "bell_metrics.json": "Muse 門鈴的計數",
     "bridge.json": "橋的設定",
     "claim.json": "雲端代理申請加入時的設備碼，加入後就刪",
@@ -355,6 +355,12 @@
         "-{id}.jsonl"
       ],
       "use": "Codex 自己的對話檔，只讀"
+    },
+    "app/src-tauri/src/vendors/minimax/minimax_accounts.rs": {
+      "names": [
+        "unread-{}-{}.json"
+      ],
+      "use": "切換帳號前讀不懂的 MiniMax 登入，整份留底"
     },
     "app/src-tauri/src/vendors/pi/compact_pi.rs": {
       "names": [
