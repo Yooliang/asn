@@ -54,6 +54,7 @@ pub(crate) mod screen_reading;
 pub(crate) mod screen_watch;
 #[path = "../vendors/claude/claude_resume.rs"]
 pub(crate) mod resume;
+#[path = "../vendors/claude/claude_resume_name.rs"]
 pub(crate) mod resume_name;
 pub(crate) mod codex_open;
 pub(crate) mod opening;

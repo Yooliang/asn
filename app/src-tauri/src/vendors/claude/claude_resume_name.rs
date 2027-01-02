@@ -440,7 +440,7 @@ mod tests {
         let start = local.split("pub fn start_resumed_window(").nth(1).expect("找得到 start_resumed_window").split("\n}\n").next().unwrap().to_string();
         let (b, c) = (start.find("live_seen_via("), start.find("ensure_name_free("));
         assert!(start.contains("display_effective()") && matches!((b, c), (Some(b), Some(c)) if b < c), "要先問開關、換算，才查撞名：{start}");
-        let ops = include_str!("../bridge/partner_ops/resume_ops.rs").replace("\r\n", "\n");
+        let ops = include_str!("../../bridge/partner_ops/resume_ops.rs").replace("\r\n", "\n");
         let (b, c) = (ops.find("live_seen_via(crate::bridge::name_gate::display_effective()"), ops.find("ensure_name_free(&live"));
         assert!(matches!((b, c), (Some(b), Some(c)) if b < c), "手機喚醒的撞名檢查也要先經同一個換算");
     }

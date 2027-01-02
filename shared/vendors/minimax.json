@@ -159,18 +159,11 @@
           "why": "背景跑的有，從裝這一版起算；自己在終端開的沒有"
         },
         "quota": {
-          "status": "partial",
-          "why": "設定頁看得到額度，要另外貼一次金鑰；它自己的登入還沒接",
-          "issues": [
-            9228
-          ]
+          "status": "done",
+          "why": "設定頁看得到額度，要另外貼一次金鑰；官方程式沒有給用登入讀額度的方法，只有它自己的終端畫面看得到"
         },
         "limit-told": {
-          "status": "partial",
-          "why": "沒登入有講；額度用完還沒有自己的說法",
-          "issues": [
-            9228
-          ]
+          "status": "done"
         },
         "accounts": {
           "status": "ready",
