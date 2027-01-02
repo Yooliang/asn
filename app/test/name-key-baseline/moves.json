@@ -608,6 +608,12 @@
    "countOnly": true
   },
   {
+   "from": "app/src-tauri/src/launch/resume_name.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_resume_name.rs",
+   "countOnly": true,
+   "reason": "#9540 Claude 接回名字程式搬進 vendors/claude，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
    "from": "relay/asn/src-tauri/src/claude_accounts.rs",
    "to": "relay/asn/src-tauri/src/claude_accounts/library.rs",
    "reason": "#2479 清債：claude_accounts.rs 按職責切成 claude_accounts/ 底下 6 個子模組，只搬不改（加可見度與重新匯出）",
@@ -3262,6 +3268,12 @@
    "to": "app/src-tauri/src/vendors/pi/pi_term.rs",
    "countOnly": true,
    "reason": "#9540 pi 自帶終端開窗程式搬進 vendors/pi，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
+   "from": "app/src-tauri/src/launch/codex_open/server.rs",
+   "to": "app/src-tauri/src/vendors/codex/codex_server.rs",
+   "countOnly": true,
+   "reason": "#9540 Codex 開窗 app-server 程式搬進 vendors/codex，只搬位置，拿名字比對的寫法不變多"
   }
  ]
 }

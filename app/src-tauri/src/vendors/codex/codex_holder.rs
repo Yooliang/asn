@@ -57,5 +57,5 @@ fn opened_with(os: &dyn crate::launch::switch::Os, id: &str, pid: u32) -> bool {
 }
 
 #[cfg(test)]
-#[path = "holder_tests.rs"]
+#[path = "codex_holder_tests.rs"]
 mod tests;

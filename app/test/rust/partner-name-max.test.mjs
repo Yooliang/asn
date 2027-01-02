@@ -27,7 +27,7 @@ const SOURCES = [
 const REF = /PARTNER_NAME_MAX|partner_name_max!|MAX_NAME|NAME_RULE_ERR|NAME_RE\b|_HINT\b/
 const SPOTS = {
   [`${RS}/launch/config.rs`]: [/name\.chars\(\)\.count\(\) >/],
-  [`${RS}/launch/resume_name.rs`]: [/const (CLOSED_)?NAME_RULE_TEXT/],
+  [`${RS}/vendors/claude/claude_resume_name.rs`]: [/const (CLOSED_)?NAME_RULE_TEXT/],
   [`${RS}/launch/mod.rs`]: [/^\s*"bad_name" =>/],
   [`${RS}/launch/term.rs`]: [/pub const MAX_TITLE_CHARS/],
   [`${RS}/launch/live_process.rs`]: [/holders\.iter\(\)\.find_map\(\|h\| h\.name/],

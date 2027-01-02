@@ -274,14 +274,12 @@ mod tests {
         assert_eq!(got, want, "partner_ops 裡拿名字比對視窗的 ==／!= 變了：只准變少；新的比對請走 window_called／typed_name_in_use");
     }
 
-    /// G5：`-n`、`--name`、`--remote-control` 字面（組命令列參數）出現的檔與次數，只准變少。
-    /// 拼 `-n` 的唯一出口是 switch.rs 的 rewrite_args_named 與 resume_name.rs；其他檔是讀參數、比對或測試用字串（見 docs/唯一出口.md）
     #[test]
     fn 守門_n字面只准減少() {
         let got = counts(&["\"-n\"", "\"--name\"", "\"--remote-control\""]);
         let want = expect(&[
             ("launch/switch/cmdline.rs", 5),
-            ("launch/resume_name.rs", 5),
+            ("vendors/claude/claude_resume_name.rs", 5),
             ("launch/profiles.rs", 1),
             ("launch/live_process.rs", 2),
             ("launch/remote_control.rs", 1),
@@ -299,11 +297,9 @@ mod tests {
         for sig in ["pub(crate) fn rewrite_args_named(", "pub(crate) fn rewrite_args_fresh_session("] {
             assert!(fn_body("launch/switch.rs", sig).contains("rewrite_args_with("), "{sig} 只能經由 rewrite_args_with 組參數，不准另寫一份繞過名字檢查");
         }
-        assert!(fn_body("launch/resume_name.rs", "pub(crate) fn apply_to_args(").contains("is_compliant("), "apply_to_args 要自己驗名字");
+        assert!(fn_body("vendors/claude/claude_resume_name.rs", "pub(crate) fn apply_to_args(").contains("is_compliant("), "apply_to_args 要自己驗名字");
     }
 
-    /// G8（#2498 3c-2、#2479）：「同一位夥伴一次一件」（`inflight`）與「換班等前任」（`handing`）的鍵是夥伴代號，
-    /// 名字與名字對照表都不參與；#1908「換班等待中按關閉」的出口靠兩邊鍵相同
     #[test]
     fn 守門_互斥鍵只經_lock_key() {
         let key = fn_body("bridge/partner_ops.rs", "fn lock_key(");
