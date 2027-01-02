@@ -52,7 +52,7 @@ fn _9216_清單上寫夥伴的名字和資料夾_不寫未接管() {
 #[cfg(desktop)]
 #[test]
 fn _9216_清單問的是名單用的同一份判斷() {
-    let text = crate::settings::src_scan::prod_source(include_str!("../taskmgr.rs"));
+    let text = crate::settings::src_scan::prod_source(include_str!("../../launch/taskmgr.rs"));
     let collect = text.split("pub(crate) fn collect(").nth(1).unwrap().split("\n}\n").next().unwrap();
     assert!(collect.contains("engines.map(|e| e.open_windows())") && collect.contains("codex_shared::service_pids(") && collect.contains("own_programs(&table, std::process::id(), &skip, &open, &services)"));
     let lib = crate::settings::src_scan::module_source("lib.rs");
