@@ -73,6 +73,7 @@
   "chat.pick_say": "選 {n}：{choice}",
   "chat.room_full": "這個群組的人數已經滿了，請邀請你的人先空出位子，再試一次。",
   "chat.room_waiting": "現在讀不到這個群組，讀到就會自動打開",
+  "chat.subs_in_tasks": "這一家的子代理列在「工作項目」",
   "chat.subs_not_shown": "看不到這一家的子代理",
   "cli.note_args": "參數不對（內容要用引號包起來）",
   "cli.note_doing": "改固定提醒",

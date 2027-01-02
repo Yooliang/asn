@@ -124,7 +124,7 @@
         },
         "answer": {
           "status": "done",
-          "why": "用回信答，設成先問才會問"
+          "why": "它反問時單選有按鈕，複選和一次問好幾題用回信答；要核准的也用回信答"
         },
         "terminal": {
           "status": "partial",
@@ -138,11 +138,8 @@
           "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "subagents": {
-          "status": "todo",
-          "why": "還沒寫",
-          "issues": [
-            9229
-          ]
+          "status": "partial",
+          "why": "名單寫幾件在跑；是哪幾件只有那台電腦上看得到"
         },
         "stuck": {
           "status": "partial",

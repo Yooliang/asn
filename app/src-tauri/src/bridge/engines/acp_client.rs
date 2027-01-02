@@ -45,6 +45,7 @@ pub struct AcpClient {
     effort: Arc<Mutex<SessionIdTable<Effort>>>,
     model_efforts: Mutex<Vec<ModelLevels>>,
     left: Left,
+    children: Arc<children::Children>,
     spent: Arc<Mutex<Tally>>,
     packed: Packed,
 }
@@ -155,6 +156,8 @@ impl AcpClient {
         let e2 = effort.clone();
         let ulog = o.log.clone();
         let (perm, plan, act) = (o.on_permission.clone(), o.on_plan.clone(), o.on_activity.clone());
+        let children = children::Children::new(left.clone(), act.clone(), o.log.clone());
+        let kids = children.clone();
         let asking: Mutex<asked_back::Asking> = Mutex::default();
         let rpc = Rpc::spawn(SpawnOpts {
             command: o.command,
@@ -183,6 +186,10 @@ impl AcpClient {
                         keep_effort(&e2, m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or(""), &u);
                     }
                     asking.lock().unwrap().note(&u);
+                    let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("");
+                    if ours && kids.may_have_changed(sid, &u) {
+                        kids.ask(rpc.clone(), sid.to_string());
+                    }
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         m2.lock().unwrap().entry(sid.clone()).or_default().from_update = true;
@@ -245,7 +252,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, main, usage, meta, effort, model_efforts: Mutex::default(), left, spent, packed })
+        Ok(AcpClient { rpc, chunks, main, usage, meta, effort, model_efforts: Mutex::default(), left, children, spent, packed })
     }
 
     pub fn pid(&self) -> u32 {
@@ -353,6 +360,16 @@ impl AcpClient {
     }
     pub fn cancel(&self, sid: &str) {
         self.rpc.notify("session/cancel", json!({ "sessionId": sid }));
+        if self.children.met() {
+            let (kids, rpc, sid) = (self.children.clone(), self.rpc.clone(), sid.to_string());
+            crate::rt::spawn(async move { kids.stop(rpc, sid).await });
+        }
+    }
+    pub fn look_at_children(&self, sid: &str) {
+        if !self.children.running(sid).is_empty() {
+            let (kids, rpc, sid) = (self.children.clone(), self.rpc.clone(), sid.to_string());
+            crate::rt::spawn(async move { kids.look(rpc, sid).await });
+        }
     }
     pub async fn prompt(&self, sid: &str, text: &str, timeout_ms: u64) -> Result<(String, Option<String>), RpcError> {
         self.chunks.lock().unwrap().entry(sid.to_string()).or_default().begin();
@@ -438,6 +455,7 @@ impl AcpClient {
 const PLAN_READY: &str = "x.ai/exit_plan_mode";
 
 pub mod asked_back;
+mod children;
 mod compacted;
 pub use compacted::Compacted;
 use compacted::Packed;

@@ -218,7 +218,7 @@ fn install_unless_foreign(sig: &dyn SignatureCheck, found: Option<&Path>, local:
     }
 }
 
-pub const WAY: crate::agent_tools::install_doors::VerifiedWay = crate::agent_tools::install_doors::VerifiedWay { tool: "agy", install: install_here, ours: Some(is_ours) };
+pub const WAY: crate::agent_tools::install_doors::VerifiedWay = crate::agent_tools::install_doors::VerifiedWay { tool: "agy", install: install_here, ours: Some(is_ours), before_launch: Some(launchable) };
 
 pub fn install_here(found: Option<&Path>) -> Result<String, String> {
     let _busy = vi::InstallBusy::take()?;
@@ -620,7 +620,8 @@ mod tests {
             let file = file.replace('\\', "/");
             let finds = ["resolve_binary(", "resolve_command(", "Rpc::spawn("].iter().any(|f| code.contains(f));
             if ASKS.contains(&file.as_str()) {
-                assert!(code.contains("agy_install::launchable"), "{file} 會起 agy，起之前要先問 agy_install::launchable");
+                let asks = code.contains("agy_install::launchable") || (code.contains("install_doors::of(&def.id)") && code.contains("way.launch_exe("));
+                assert!(asks, "{file} 會起 agy，起之前要先問 agy_install::launchable，或照登記表呼叫 launch_exe");
                 seen.push(file);
             } else if finds {
                 assert!(NO_LAUNCH.iter().any(|(f, _)| *f == file) || ALSO.contains(&file.as_str()), "{file} 新找了執行檔：會起 agy 的話先問 agy_install::launchable 並加進 ASKS，不會的話寫進 NO_LAUNCH 與原因");

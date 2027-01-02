@@ -215,8 +215,7 @@ pub fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
 
 #[cfg(test)]
 mod background_tests;
-#[cfg(test)]
-mod pi_1918_tests;
+#[cfg(test)] #[path = "../vendors/pi/pi_subagents_1918_tests.rs"] mod pi_1918_tests;
 
 #[cfg(test)]
 mod tests {
