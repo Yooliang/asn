@@ -30,6 +30,7 @@ pub(crate) mod pretrust;
 pub(crate) mod pi;
 #[path = "../vendors/pi/pi_models.rs"]
 pub(crate) mod pi_models;
+#[path = "../vendors/pi/pi_term.rs"]
 pub(crate) mod pi_term;
 pub(crate) mod pi_setup;
 #[path = "../vendors/pi/pi_reopen.rs"]
@@ -50,6 +51,7 @@ pub(crate) mod perm_risk;
 pub(crate) mod screen_reading;
 #[cfg(desktop)]
 pub(crate) mod screen_watch;
+#[path = "../vendors/claude/claude_resume.rs"]
 pub(crate) mod resume;
 pub(crate) mod resume_name;
 pub(crate) mod codex_open;

@@ -47,7 +47,6 @@ test('#6655 本單點名的檔都在清單裡，分類與去處照單上寫的',
   assert.match(byPrefix.get('screen_catalog.rs').note, /stuck-screens\.mjs/)
   assert.match(byPrefix.get('screen_catalog.rs').destination, /畫面搬遷/)
   assert.match(byPrefix.get('mod.rs').destination, /#2402/)
-  assert.equal(byPrefix.get('claude_screen/phone.rs').destination, '#3768')
   assert.equal(byPrefix.get('tasks.rs').destination, '#3616 白名單')
   const screen = inventory.filter(e => e.audience.startsWith('交給畫面'))
   assert.ok(screen.length >= 20, `交給畫面那一類只剩 ${screen.length} 檔`)

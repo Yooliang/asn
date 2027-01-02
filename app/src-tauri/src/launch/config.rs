@@ -472,7 +472,7 @@ mod child_env_tests {
             ("config.rs", prod(include_str!("config.rs"))),
             ("local.rs", prod(crate::settings::src_scan::module_source("launch/local.rs"))),
             ("term.rs", prod(crate::settings::src_scan::module_source("launch/term.rs"))),
-            ("pi_term.rs", prod(include_str!("pi_term.rs"))),
+            ("pi_term.rs", prod(crate::settings::src_scan::module_source("vendors/pi/pi_term.rs"))),
             ("win_term.rs", prod(include_str!("win_term.rs"))),
             ("mux.rs", prod(include_str!("mux.rs"))),
             ("wezterm.rs", prod(crate::settings::src_scan::module_source("launch/wezterm.rs"))),

@@ -31,7 +31,7 @@ test('#7283 手機替電腦登入：手機的確認與電腦拒絕的那句，�
 })
 
 test('#7283 重新登入時那台沒裝 Claude Code：叫人先裝，不叫人開沒有畫面的開關', () => {
-  const words = /pub const REFUSE_NOT_INSTALLED: &str = "([^"]+)"/.exec(read('src-tauri/src/agent_setup/setup.rs'))[1]
+  const words = /pub const REFUSE_NOT_INSTALLED: &str = "([^"]+)"/.exec(read('src-tauri/src/vendors/claude/claude_setup.rs'))[1]
   assert.match(words, /請先在這台電腦安裝/)
   assert.doesNotMatch(words, /允許從手機/)
 })

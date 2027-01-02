@@ -69,6 +69,7 @@ mod status_nudge; mod ledger_mail; mod ledger_nudge; mod typed_turn; pub(crate) 
 mod construct;
 mod state_files; mod reply_parts;
 mod windows_known;
+#[path = "../vendors/codex/codex_known.rs"]
 pub(crate) mod codex_known;
 pub(crate) mod marks;
 mod respond_gap;

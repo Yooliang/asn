@@ -1,8 +1,12 @@
+use super::{Door, Newest, PLAIN};
 use crate::agent_setup::verified_install::valid_version;
 use crate::agent_tools::models::{self, run_blocking, Code, Status, Vendor, VendorModels};
+use crate::agent_tools::status::login_of;
 use crate::grok_models::grok_help_has;
 use serde_json::Value;
 use std::time::Duration;
+
+pub const DOOR: Door = Door { program: "grok", home_bin: Some(&[".grok", "bin"]), newest: Some(Newest::Program(latest_here)), login: |force| login_of(login_view(&list_here(force))), ..PLAIN };
 
 const HELP_TIMEOUT: Duration = Duration::from_secs(5);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(12);
@@ -10,7 +14,7 @@ const NO_SELF_UPDATE: (&str, &str) = ("GROK_DISABLE_AUTOUPDATER", "1");
 
 type Runner<'a> = &'a dyn Fn(&[&str], Duration) -> Result<String, String>;
 
-pub fn latest_with(ask: Runner) -> Result<String, String> {
+fn latest_with(ask: Runner) -> Result<String, String> {
     if !grok_help_has(&ask(&["--help"], HELP_TIMEOUT)?, "update") {
         return Err("this grok has no update command".into());
     }
@@ -21,7 +25,7 @@ pub fn latest_with(ask: Runner) -> Result<String, String> {
     }
 }
 
-pub fn latest_here() -> Result<String, String> {
+fn latest_here() -> Result<String, String> {
     latest_with(&|args, limit| {
         let mut env = models::clean_env_from(&models::os_vars());
         env.push((NO_SELF_UPDATE.0.into(), NO_SELF_UPDATE.1.into()));
@@ -30,7 +34,7 @@ pub fn latest_here() -> Result<String, String> {
     })
 }
 
-pub fn login_view(seen: &VendorModels) -> Option<bool> {
+fn login_view(seen: &VendorModels) -> Option<bool> {
     match (seen.status, seen.code) {
         (_, Some(Code::NotLoggedIn)) => Some(false),
         (Status::Ok, _) if !seen.stale => Some(true),
@@ -38,7 +42,7 @@ pub fn login_view(seen: &VendorModels) -> Option<bool> {
     }
 }
 
-pub fn list_here(force: bool) -> VendorModels {
+fn list_here(force: bool) -> VendorModels {
     crate::rt::block_on(models::probe(Vendor::Grok, force))
 }
 
