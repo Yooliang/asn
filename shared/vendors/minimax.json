@@ -119,7 +119,8 @@
           "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "waiting": {
-          "status": "done"
+          "status": "done",
+          "why": "走背景夥伴共用的那一份，沒有單獨試過"
         },
         "answer": {
           "status": "done",

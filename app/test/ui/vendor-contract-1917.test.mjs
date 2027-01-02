@@ -176,7 +176,7 @@ test('#9543 pi 的操作與接手只寫在 vendors/pi，共用的 engine_ops 不
   assert.match(code('app/src-tauri/src/bridge/partner_ops.rs'), /#\[path = "\.\.\/vendors\/pi\/pi_engine_ops\.rs"\]/)
 })
 
-test('#9663 已合併或已關單的九項不再寫「還沒進主線」：表上是能用，缺口清單也不再列', () => {
+test('#9663 已合併或已關單的十二項不再寫「還沒進主線」：表上是能用，缺口清單也不再列', () => {
   const landed = [
     ['claude', 'phone-login'], ['claude', 'effort'],
     ['codex', 'phone-login'], ['codex', 'file-in'], ['codex', 'terminal'],
