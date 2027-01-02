@@ -53,7 +53,7 @@ mod report_same_tests;
 #[path = "acct_remote/codex_tests.rs"]
 #[cfg(test)]
 mod codex_tests;
-#[path = "acct_remote/minimax_tests.rs"]
+#[path = "../vendors/minimax/minimax_acct_remote_tests.rs"]
 #[cfg(test)]
 mod minimax_tests;
 #[path = "acct_remote/report_pace_tests.rs"]
