@@ -113,7 +113,6 @@ export function loadBlock(ctx = {}) {
   return ctx.checking ? REASON.checking : REASON.unknown
 }
 
-// 本機程序掃描出來的條目（名單 kind＝process，例如「pi #30784（前景）」）：不分是誰開的，ASN 只能顯示
 export { isProcessEntry } from '../roster/roster.mjs'
 
 export const ADOPT_LABEL = '接手'
