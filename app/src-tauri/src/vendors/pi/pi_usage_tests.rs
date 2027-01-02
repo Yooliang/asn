@@ -154,9 +154,9 @@ fn 訂閱還是金鑰_登記檔寫了才帶進用量列_沒寫或寫壞的不帶
     }
     let windows = engine::read_windows(&d, NOW, |_| true);
     assert_eq!(windows.len(), cases.len());
-    set_logins(engine::login_kinds(&d, &windows));
+    crate::bridge::usage_totals::pi::set_logins(engine::login_kinds(&d, &windows));
     let rows = (0..=cases.len()).map(|i| json!({ "session_id": sid(i), "new_tokens": 1 })).collect();
-    let got = with_login(rows);
+    let got = crate::bridge::usage_totals::pi::with_login(rows);
     for (i, (login, want)) in cases.iter().enumerate() {
         assert_eq!(got[i]["login"], *want, "{login}");
         assert_eq!(got[i]["new_tokens"], 1);
