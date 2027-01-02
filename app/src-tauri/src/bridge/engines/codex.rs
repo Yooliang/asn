@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+#[path = "../../vendors/codex/codex_detected.rs"]
 mod detected;
 #[path = "../../vendors/codex/codex_held.rs"]
 mod held;
