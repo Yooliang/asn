@@ -89,6 +89,7 @@ pub mod mux_round;
 pub use auto_resume::{boot_ms, probe_window};
 mod subagents;
 pub(crate) mod tasks;
+#[path = "../vendors/claude/claude_switch.rs"]
 pub(crate) mod switch;
 pub(crate) mod old_window;
 #[cfg(desktop)]
