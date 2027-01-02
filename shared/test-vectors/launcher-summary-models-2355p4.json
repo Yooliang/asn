@@ -3,7 +3,8 @@
   "launch_model": true,
   "launch_model_vendors": [
     "claude",
-    "gemini"
+    "gemini",
+    "minimax"
   ],
   "models": [
     {
@@ -54,6 +55,12 @@
     },
     {
       "vendor": "grok",
+      "status": "unavailable",
+      "code": "not_installed",
+      "models": []
+    },
+    {
+      "vendor": "minimax",
       "status": "unavailable",
       "code": "not_installed",
       "models": []

@@ -471,4 +471,5 @@ pub fn remove_real() -> Result<Value, String> {
 }
 
 #[cfg(test)]
+#[path = "pi_setup/tests.rs"]
 mod tests;

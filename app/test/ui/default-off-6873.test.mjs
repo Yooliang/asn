@@ -126,16 +126,24 @@ test('#6873 還原驗證：程式多讀一個沒登記的開關會紅，Worker�
 test('#6873 還原驗證：同一個名字登記兩列、開關不寫預設關、不寫單號、讀取位置已經沒有它，都會紅', () => {
   const plainRow = doc.split('\n').find(l => l.startsWith('| `JEV_URL` |'))
   assert.ok(problemsOf(doc.replace(plainRow, `${plainRow}\n${plainRow}`), found).some(p => p.includes('JEV_URL 登記了 2 列')))
-  const row = doc.split('\n').find(l => l.startsWith('| `JEV_RANK_ENABLED` |'))
+  const row = doc.split('\n').find(l => l.startsWith('| `ASN_REQUIRE_SIGNED_ACCT` |'))
   const cases = [
     [row.replace('| 關：', '| 開：'), '預設要寫「關」'],
-    [row.replace('| #230 |', '| 之後 |'), '要寫一個單號'],
-    [row.replace('`supabase/functions/_shared/wake_rank.ts`', '`supabase/functions/_shared/jev_pair.ts`'), '那個檔已經沒有讀它'],
-    [row.replace('`supabase/functions/_shared/wake_rank.ts`', '`supabase/functions/_shared/wake_rank.ts`、`supabase/functions/_shared/jev_pair.ts`'), '那個檔已經沒有讀它'],
-    [row.replace('`supabase/functions/_shared/wake_rank.ts`', 'wake_rank.ts'), '要寫至少一個程式檔'],
-    [row.replace('| `JEV_RANK_ENABLED` |', '| JEV_RANK_ENABLED |'), '有一列格式不對'],
+    [row.replace('| #500 |', '| 之後 |'), '要寫一個單號'],
+    [row.replace('`supabase/functions/relay/index.ts`', '`supabase/functions/_shared/jev_pair.ts`'), '那個檔已經沒有讀它'],
+    [row.replace('`supabase/functions/relay/index.ts`', '`supabase/functions/relay/index.ts`、`supabase/functions/_shared/jev_pair.ts`'), '那個檔已經沒有讀它'],
+    [row.replace('`supabase/functions/relay/index.ts`', 'index.ts'), '要寫至少一個程式檔'],
+    [row.replace('| `ASN_REQUIRE_SIGNED_ACCT` |', '| ASN_REQUIRE_SIGNED_ACCT |'), '有一列格式不對'],
   ]
   const two = doc.split('\n').find(l => l.startsWith('| `ASN_LINK_TOKEN_SECRET` |'))
   assert.ok(problemsOf(doc.replace(two, two.replace('、`cloudflare/relay-proxy/worker.js`', '')), found).some(p => p.includes('cloudflare/relay-proxy/worker.js 也有讀')))
   for (const [bad, want] of cases) assert.ok(problemsOf(doc.replace(row, bad), found).some(p => p.includes(want)), want)
+})
+
+test('#9688 已上線靠設定運作的三個名字登記在「不是開關」，不在「開關」', () => {
+  const [switches, plain] = doc.split('## 不是開關')
+  for (const name of ['ASN_PRESENCE_JWT_SECRET', 'JEV_PAIR_ENABLED', 'JEV_RANK_ENABLED']) {
+    assert.ok(!switches.includes(`| \`${name}\` |`), name)
+    assert.ok(plain.includes(`| \`${name}\` |`), name)
+  }
 })

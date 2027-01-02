@@ -30,5 +30,5 @@ pub(crate) fn codex_window(argv: &[String]) -> Option<CodexWindow> {
 }
 
 #[cfg(test)]
-#[path = "opened_tests.rs"]
+#[path = "codex_opened_tests.rs"]
 mod tests;

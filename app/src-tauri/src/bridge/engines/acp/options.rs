@@ -51,23 +51,34 @@ fn parts_of(value: &str) -> Vec<String> {
     }
 }
 
+fn model_row(resp: &Value) -> Option<&Value> {
+    let named = |o: &&Value| match o.get("category").and_then(Value::as_str) {
+        Some(category) => category == "model",
+        None => o.get("id").and_then(Value::as_str) == Some("model"),
+    };
+    resp.get("configOptions")?.as_array()?.iter().find(named)
+}
+
+fn listed(model: &Value) -> Vec<Value> {
+    let rows = model.get("options").and_then(Value::as_array).into_iter().flatten();
+    rows.flat_map(|o| o.get("options").and_then(Value::as_array).cloned().unwrap_or_else(|| vec![o.clone()])).collect()
+}
+
+pub(crate) fn offered_models(opened: &Value) -> Vec<(String, Value)> {
+    let (Some(option), Some(row)) = (ModelOption::of(opened), model_row(opened)) else { return vec![] };
+    let rows = listed(row);
+    let of = |value: &str| rows.iter().find(|r| r.get("value").and_then(Value::as_str) == Some(value)).cloned().unwrap_or_default();
+    option.rows.into_iter().map(|(shown, value)| (shown, of(&value))).collect()
+}
+
 impl ModelOption {
     pub(super) fn of(resp: &Value) -> Option<ModelOption> {
         if super::session_models(resp).is_some_and(|(listed, _)| !listed.is_empty()) {
             return None;
         }
-        let options = resp.get("configOptions")?.as_array()?;
-        let named = |o: &&Value| match o.get("category").and_then(Value::as_str) {
-            Some(category) => category == "model",
-            None => o.get("id").and_then(Value::as_str) == Some("model"),
-        };
-        let model = options.iter().find(named)?;
+        let model = model_row(resp)?;
         let id = model.get("id")?.as_str()?.to_string();
-        let listed = model.get("options").and_then(Value::as_array).into_iter().flatten();
-        let values: Vec<String> = listed
-            .flat_map(|o| o.get("options").and_then(Value::as_array).cloned().unwrap_or_else(|| vec![o.clone()]))
-            .filter_map(|o| o.get("value").and_then(Value::as_str).map(String::from))
-            .collect();
+        let values: Vec<String> = listed(model).iter().filter_map(|o| o.get("value").and_then(Value::as_str).map(String::from)).collect();
         let short = |v: &str| parts_of(v).pop().unwrap_or_default();
         let shown = |v: &str| if values.iter().filter(|x| short(x) == short(v)).count() > 1 { parts_of(v).join(".") } else { short(v) };
         let rows: Vec<(String, String)> = values.iter().map(|v| (shown(v), v.clone())).filter(|(m, _)| valid_model_id(m)).collect();
