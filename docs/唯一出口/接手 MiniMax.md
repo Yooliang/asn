@@ -10,4 +10,4 @@
 `app/src-tauri/src/bridge/partner_ops/tests/minimax_adopt_9237.rs`、`app/test/ui/minimax-adopt-9237.test.mjs`（只測行為，沒有擋別處另寫）
 
 ## 還沒收斂的副本
-「同資料夾、開起來以後更新過的唯一一段」這條規則，`app/src-tauri/src/bridge/engines/pi_adopt.rs` 的 `resolve` 另有一份（讀的是檔案，不是清單）
+「同資料夾、開起來以後更新過的唯一一段」這條規則，`app/src-tauri/src/vendors/pi/pi_adopt.rs` 的 `resolve` 另有一份（讀的是檔案，不是清單）
