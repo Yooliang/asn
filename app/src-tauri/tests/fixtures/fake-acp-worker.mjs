@@ -219,6 +219,7 @@ async function prompt(m) {
   else out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
   const told = process.env.FAKE_ACP_TURN_TOLD === '1'
   if (told) ended(sid, promptId)
-  const contextUsed = process.env.FAKE_ACP_META_USAGE && Number.isFinite(metaUsed) ? { totalTokens: metaUsed } : {}
+  const metaNow = Number(/@@META\s+(\d+)/.exec(body)?.[1] ?? metaUsed)
+  const contextUsed = process.env.FAKE_ACP_META_USAGE && Number.isFinite(metaNow) ? { totalTokens: metaNow } : {}
   out({ id: m.id, result: { stopReason: /@@CANCELLED/.test(body) ? 'cancelled' : 'end_turn', _meta: { ...(t0 || told ? { promptId } : {}), ...turnUsage(), ...contextUsed } } })
 }
