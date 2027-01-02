@@ -129,19 +129,108 @@ fn _9272_minimax_帳號_它正在更新登入_或鎖被占住_都不動() {
     }
 }
 
+fn backups(p: &Pc) -> Vec<String> {
+    let dir = p.at.backup("");
+    let mut all: Vec<String> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| std::fs::read_to_string(f.path()).unwrap()).collect();
+    all.sort();
+    all
+}
+
 #[test]
-fn _9272_minimax_帳號_只剩一份或對不上_當作沒登入_庫裡壞掉的不列() {
+fn _9272_minimax_帳號_對不上的登入_換掉前整份留底_庫裡壞掉的不列() {
     let p = Pc::two();
-    p.write("en", "auth-state.json", &texts("b", "1", 9, "en")[1]);
+    p.write("en", "auth.json", &texts("b", "新的", 9, "en")[0]);
     assert_eq!(list(&p.at).saved.iter().filter(|a| a.current).count(), 0);
     assert_eq!(p.go("a@x.test").unwrap().email, "a@x.test");
+    let kept = backups(&p);
+    assert!(kept.len() == 1 && kept[0].contains("FAKE-R-b-新的"), "{}", kept.len());
     let (_, other) = read(&p.at.file_of("b@x.test")).unwrap();
-    write(&p.at.file_of("c@x.test"), "b@x.test", &other).unwrap();
+    write(&p.at.file_of("c@x.test"), &Kept { email: "b@x.test".into(), login: other }).unwrap();
     std::fs::write(p.at.file_of("b@x.test"), "{壞").unwrap();
     assert_eq!(list(&p.at).saved.len(), 1);
     for email in ["b@x.test", "c@x.test", "nobody@x.test"] {
         assert_eq!(p.go(email), Err(fixed("zh-Hant", "minimax_account.not_saved").to_string()), "{email}");
     }
+}
+
+#[test]
+fn _9272_minimax_帳號_從沒用帳號登入過就不切_登出過的可以切() {
+    let p = Pc::two();
+    std::fs::remove_dir_all(p.folder("en")).unwrap();
+    assert_eq!(p.go("a@x.test"), Err(fixed("zh-Hant", "minimax_account.not_signed_in").to_string()));
+    assert!(!p.folder("en").join("auth.json").exists());
+    p.write("en", "auth-state.json", r#"{"schemaVersion":2,"status":"anonymous","buildEnv":"prod","region":"en","generation":4}"#);
+    p.go("a@x.test").unwrap();
+    assert_eq!(p.live("en"), texts("a", "1", 7, "en"));
+    assert_eq!(backups(&p).len(), 0);
+}
+
+#[test]
+fn _9272_minimax_帳號_別區的_缺權杖的_分不出哪一筆的_都不算登入() {
+    let p = pc();
+    let [en, state] = texts("a", "1", 1, "en");
+    let change = |work: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>)| {
+        let mut page: serde_json::Value = serde_json::from_str(&en).unwrap();
+        work(page["records"].as_object_mut().unwrap());
+        page.to_string()
+    };
+    let set = |key: &'static str, to: serde_json::Value| change(&move |r| r.values_mut().for_each(|v| v[key] = to.clone()));
+    let twice = change(&|r| {
+        let again = r.values().next().unwrap().clone();
+        r.insert("com.minimax.mcode.oauth.prod.en\u{0}OTHER".into(), again);
+    });
+    for auth in [texts("a", "1", 1, "cn")[0].clone(), set("accessToken", json!("")), set("refreshToken", json!(null)), set("clientId", json!("other")), twice] {
+        p.write("en", "auth.json", &auth);
+        p.write("en", "auth-state.json", &state);
+        assert_eq!(name_current(&p.at, "a@x.test"), Err(fixed("zh-Hant", "minimax_account.not_signed_in").to_string()), "{auth}");
+    }
+    let beside = change(&|r| {
+        let again = r.values().next().unwrap().clone();
+        r.insert("com.minimax.mcode.oauth.prod.cn\u{0}FAKE".into(), again);
+    });
+    p.write("en", "auth.json", &beside);
+    assert!(name_current(&p.at, "a@x.test").is_ok());
+}
+
+#[test]
+fn _9272_minimax_帳號_同一個人在兩區各算一個_目標區沒填過的登入不蓋掉() {
+    let p = pc();
+    p.sign_in("a", "國際", 1);
+    name_current(&p.at, "a@x.test").unwrap();
+    let chosen = p.at.mcode.join("preferences/mcode-region.json");
+    std::fs::create_dir_all(chosen.parent().unwrap()).unwrap();
+    std::fs::write(&chosen, r#"{"version":1,"regions":{"prod":"cn"},"updatedAtMs":5}"#).unwrap();
+    p.sign_in_at("cn", "a", "中國", 1);
+    assert_eq!((keep(&p.at), list(&p.at).needs_email), (Ok(AutoOutcome::Nothing), true));
+    name_current(&p.at, "a.cn@x.test").unwrap();
+    assert_eq!(list(&p.at).saved.iter().map(|a| a.current).collect::<Vec<_>>(), [true, false]);
+    p.sign_in("a", "國際新", 2);
+    p.go("a@x.test").unwrap();
+    assert_eq!(p.live("en"), texts("a", "國際新", 2, "en"), "目標區那份比庫裡新，用新的");
+    p.sign_in_at("cn", "z", "1", 1);
+    assert_eq!(p.go("a.cn@x.test"), Err(fixed("zh-Hant", "minimax_account.other_region").to_string()));
+    assert_eq!(p.live("cn"), texts("z", "1", 1, "cn"));
+}
+
+#[test]
+fn _9272_minimax_帳號_沒有帳號編號的登入_重新登入後同一個_email_可以再填() {
+    let p = pc();
+    let sign_in = |epoch: &str| {
+        let [auth, state] = texts("a", epoch, 1, "en").map(|t| serde_json::from_str::<serde_json::Value>(&t).unwrap());
+        let mut auth = auth;
+        for r in auth["records"].as_object_mut().unwrap().values_mut() {
+            r.as_object_mut().unwrap().retain(|k, _| k != "accountId" && k != "subject");
+            r["loginEpoch"] = json!(epoch);
+        }
+        p.write("en", "auth.json", &auth.to_string());
+        p.write("en", "auth-state.json", &state.to_string());
+    };
+    sign_in("1");
+    name_current(&p.at, "a@x.test").unwrap();
+    sign_in("2");
+    assert!(list(&p.at).needs_email);
+    assert_eq!(name_current(&p.at, "a@x.test"), Ok("a@x.test".into()));
+    assert_eq!(list(&p.at).saved.len(), 1);
 }
 
 #[test]
@@ -182,8 +271,7 @@ fn _9272_minimax_帳號_寫出來的檔只有本人能讀_畫面和訊息沒有�
     let p = Pc::two();
     let shown = format!("{:?}{:?}{:?}", list(&p.at), p.go("a@x.test"), p.go("nobody@x.test"));
     assert!(!shown.contains("FAKE"), "{shown}");
-    let backup = crate::home::system_item(&p.at.home, "minimax-backup").join(KEPT);
-    for f in [p.at.file_of("a@x.test"), backup, p.folder("en").join("auth.json"), p.folder("en").join("auth-state.json")] {
+    for f in [p.at.file_of("a@x.test"), p.at.backup(KEPT), p.folder("en").join("auth.json"), p.folder("en").join("auth-state.json")] {
         assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600, "{}", f.display());
     }
 }

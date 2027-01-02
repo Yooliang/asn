@@ -645,6 +645,7 @@
   "minimax_account.not_signed_in": "MiniMax on this computer isn't signed in with an account; it may be using an API key. Keys can't be switched",
   "minimax_account.not_taken": "After switching, a different account was found. Close any open MiniMax windows and switch again",
   "minimax_account.off": "Switching MiniMax accounts isn't available on this computer yet",
+  "minimax_account.other_region": "MiniMax also has a sign-in for its other region with no email saved yet. Change to that region in MiniMax and add the email before switching, or that sign-in will be lost",
   "minimax_account.taken": "This email is already used for another MiniMax sign-in. Use a different one",
   "model.again": "Check again",
   "model.checking": "Checking the current model…",
