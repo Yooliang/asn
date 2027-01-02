@@ -34,6 +34,7 @@ const SCOPE_TABLE = [
   ['SQL 測試讀 link.rs', 'pull_request', ['app/src-tauri/src/secret_remote/link.rs'], { ...NONE, windows: true, sql: true }],
   ['SQL 測試讀 device_login.rs', 'pull_request', ['app/src-tauri/src/agent_setup/device_login.rs'], { ...NONE, windows: true, sql: true }],
   ['SQL 測試讀 claude_login.rs', 'pull_request', ['app/src-tauri/src/vendors/claude/claude_login_flow.rs'], { ...NONE, windows: true, sql: true }],
+  ['SQL 測試讀 codex_device_login.rs', 'pull_request', ['app/src-tauri/src/vendors/codex/codex_device_login.rs'], { ...NONE, windows: true, sql: true }],
   ['SQL 測試讀 device_relay.rs', 'pull_request', ['app/src-tauri/src/device/device_relay.rs'], { ...NONE, windows: true, sql: true }],
   ['SQL 測試讀 inbox_mode.rs', 'pull_request', ['app/src-tauri/src/inbox_mode.rs'], { ...NONE, windows: true, sql: true }],
   ['同名不同路徑不誤判', 'pull_request', ['app/src-tauri/src/bridge/link.rs', 'app/src-tauri/src/x/inbox_mode.rs'], { ...NONE, windows: true, sql: false }],

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-mod agy_steps;
+#[path = "../../vendors/gemini/agy_steps.rs"] mod agy_steps;
 #[path = "../../vendors/grok/grok_tools.rs"]
 mod grok_tools;
 use grok_tools::grok_helper;
