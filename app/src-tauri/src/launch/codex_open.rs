@@ -1,6 +1,7 @@
 pub(crate) mod agents;
 #[path = "../vendors/codex/codex_daemon.rs"]
 mod daemon;
+#[path = "../vendors/codex/codex_desk.rs"]
 pub(crate) mod desk;
 mod mail_tool;
 #[path = "../vendors/codex/codex_opened.rs"]
@@ -17,6 +18,7 @@ pub(crate) mod stop;
 pub(crate) mod succeed;
 mod trust;
 #[cfg(test)]
+#[path = "../vendors/codex/codex_desk_tests.rs"]
 mod desk_tests;
 #[cfg(test)]
 #[path = "../vendors/codex/codex_open_slash_tests.rs"]
