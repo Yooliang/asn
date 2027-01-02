@@ -387,3 +387,13 @@ fn 名單空了_一輪就把記錄與快取清掉() {
     assert!(!lock(&SCANNER).as_ref().unwrap().is_cached(&f), "掃描器裡的快取也要清掉");
 }
 
+#[test]
+fn 守門_用量來源種類不寫廠牌名() {
+    let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/usage_totals.rs")).replace("\r\n", "\n");
+    for old in ["Src::Claude", "Src::Codex", "Src::Pi"] {
+        assert!(!src.contains(old), "共用檔的用量來源種類照讀法命名，不留廠牌名 {old}");
+    }
+    for new in ["Src::Scanned(", "Src::SingleFile(", "Src::Told("] {
+        assert!(src.contains(new), "用量來源種類要有 {new}");
+    }
+}
