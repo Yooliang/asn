@@ -24,6 +24,7 @@ pub(crate) mod new_talk;
 mod outstanding;
 #[path = "../../vendors/codex/codex_probe.rs"] mod probe;
 mod relogin;
+#[path = "../../vendors/codex/codex_turns.rs"]
 mod turns;
 pub use detected::codex_here;
 
