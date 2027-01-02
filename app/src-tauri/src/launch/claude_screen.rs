@@ -709,13 +709,12 @@ mod tests;
 #[cfg(test)]
 #[path = "../vendors/claude/claude_question_box_tests.rs"] mod question_box_tests;
 
-#[cfg(test)]
-mod sensitive_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_sensitive_tests.rs"] mod sensitive_tests;
 
 #[cfg(test)]
 mod unknown_menu_tests;
 #[cfg(test)]
-mod arrow_menu_tests;
+#[path = "../vendors/claude/claude_arrow_menu_tests.rs"] mod arrow_menu_tests;
 #[cfg(test)]
 mod switch_model_tests;
 
@@ -758,8 +757,7 @@ pub mod input;
 mod held;
 #[path = "../vendors/claude/claude_other_account.rs"]
 mod other_account;
-#[cfg(test)]
-mod footer_case_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_footer_case_tests.rs"] mod footer_case_tests;
 #[cfg(test)]
 mod plain_permission_tests;
 #[cfg(test)]
@@ -785,7 +783,7 @@ mod narrow_ask_tests;
 #[allow(unused_imports)]
 pub use self::plan::{PlanScreen, plan_screen, plan_text};
 #[cfg(test)]
-mod held_hint_tests;
+#[path = "../vendors/claude/claude_held_hint_tests.rs"] mod held_hint_tests;
 #[allow(unused_imports)]
 use self::held::{HELD_BODY_HEAD, HELD_BODY_LINE_MAX, HELD_BODY_MAX_LINES, HELD_CLAIMS, HELD_RULE, HELD_SENDER_MAX, HELD_TOTAL_TAIL, cap_chars, held_options, held_phone_text, held_total_lines};
 #[allow(unused_imports)]
