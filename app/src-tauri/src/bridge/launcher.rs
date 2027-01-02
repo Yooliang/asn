@@ -49,8 +49,8 @@ pub trait LaunchEnv: Send + Sync {
     fn agy_model_listed(&self, _model: &str) -> Result<bool, String> {
         Err(AGY_LIST_UNREADABLE.into())
     }
-    fn muse_model_listed(&self, _model: &str) -> Result<bool, String> {
-        Err(remote_model::muse_unreadable())
+    fn own_model_listed(&self, own: &remote_model::OwnProgram, _model: &str) -> Result<bool, String> {
+        Err(remote_model::own_unreadable(own))
     }
     fn live_window(&self, _engine: &str, _name: &str) -> bool {
         false
@@ -274,9 +274,8 @@ impl LaunchEnv for SystemEnv {
         let v = snapshot(Vendor::Gemini);
         agy_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)
     }
-    fn muse_model_listed(&self, model: &str) -> Result<bool, String> {
-        use crate::agent_tools::models::{snapshot, Vendor};
-        remote_model::muse_listed(&snapshot(Vendor::Muse), model)
+    fn own_model_listed(&self, own: &remote_model::OwnProgram, model: &str) -> Result<bool, String> {
+        remote_model::own_listed(own, &crate::agent_tools::models::snapshot(own.vendor), model)
     }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
         self.open(config, profile, name, cwd, pi_args, model, None)

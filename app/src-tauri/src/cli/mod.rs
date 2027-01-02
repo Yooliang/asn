@@ -19,6 +19,7 @@ mod quota;
 mod quota_cmd;
 #[path = "../vendors/claude/claude_usage_cmd.rs"]
 mod claude_usage_cmd;
+#[path = "../vendors/codex/codex_mail.rs"]
 pub(crate) mod codex_mail;
 mod gemini_quota_cmd;
 pub(crate) mod env;
