@@ -775,6 +775,7 @@ mod partner_live_tests;
 #[cfg(test)]
 mod no_record_tests;
 #[cfg(test)]
+#[path = "../vendors/pi/pi_auto_resume_run_tests.rs"]
 mod pi_run_tests;
 mod reset_note;
 #[cfg(test)]
