@@ -48,6 +48,15 @@ pub trait AcpAdmin: Send + Sync {
     fn session_holder(&self, _session_id: &str) -> Option<String> {
         None
     }
+    fn name_recorded(&self, _shown: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+    fn can_take(&self, _take: &Take) -> Result<(), String> {
+        Err(NOT_RUNNING.into())
+    }
+    fn take(&self, _take: &Take) -> Result<Taken, String> {
+        Err(NOT_RUNNING.into())
+    }
     fn compact_wins(&self) -> Vec<crate::bridge::compact::WorkerWin> {
         vec![]
     }
@@ -88,6 +97,7 @@ pub fn keyed<'a>(ws: &'a [Slot], key: &WorkerKey) -> Option<&'a Slot> {
     position(ws, key).map(|i| &ws[i])
 }
 
+const NOT_RUNNING: &str = "背景夥伴的管理還沒啟動";
 pub const NOT_FOUND: &str = "找不到這個背景夥伴";
 pub const KEY_SHARED: &str = "有兩位背景夥伴的設定重複了，ASN 分不清是哪一位，請到那台電腦的設定裡改掉其中一位";
 pub const ROSTER_UNREADABLE: &str = "這台電腦暫時讀不到夥伴的記錄，什麼都沒動，請稍後再試";
@@ -101,6 +111,9 @@ const REMOVE_HALF_MODEL: &str = "這位已經停掉了，但記下的模型沒�
 fn missing_in(ws: &[Slot], key: &WorkerKey) -> &'static str {
     if ws.iter().filter(|s| s.key == *key).count() > 1 { KEY_SHARED } else { NOT_FOUND }
 }
+
+mod take;
+pub use self::take::{Take, Taken};
 
 pub type AdoptSource = Arc<dyn Fn() -> Option<AdoptEnv> + Send + Sync>;
 
@@ -119,6 +132,7 @@ pub struct AcpAdminImpl {
 pub struct AdoptEnv {
     pub make: Arc<dyn Fn(Arc<WorkerCfg>) -> WorkerHandle + Send + Sync>,
     pub store: Arc<Store>,
+    pub build: Arc<dyn Fn(&super::partner_queue::Req) -> Result<WorkerCfg, String> + Send + Sync>,
 }
 
 pub fn try_read_adopted(file: &Path) -> Result<Vec<(String, String, String, String)>, String> {
@@ -224,6 +238,12 @@ fn roll_back(undo: Vec<Undo>, note: &dyn Fn(String), from: &str, to: &str) -> bo
     all
 }
 
+struct Books {
+    partners: Vec<super::acp::RosterRow>,
+    adopted: Vec<super::acp::RosterRow>,
+    config: Vec<(String, String)>,
+}
+
 impl AcpAdminImpl {
     fn find(&self, key: &WorkerKey) -> Option<WorkerHandle> {
         let ws = self.workers.lock().unwrap();
@@ -254,7 +274,18 @@ impl AcpAdminImpl {
         holding(&self.workers.lock().unwrap(), name).map(|s| s.handle.clone())
     }
 
-    /// 改名前的檢查（握著工作者清單時呼叫，什麼都不動）：回 (在清單裡的位置, 從哪份名冊來)
+    fn books(&self, doing: &str) -> Result<Books, String> {
+        Ok(Books {
+            partners: super::partner_queue::try_read_partners(&self.partners_file).map_err(|e| self.unreadable(doing, e))?,
+            adopted: try_read_adopted(&self.adopted_file).map_err(|e| self.unreadable(doing, e))?,
+            config: fill::read_config_rows(&self.agents_file).map_err(|e| self.unreadable(doing, e))?,
+        })
+    }
+
+    fn books_to_adopt(&self) -> Result<Books, String> {
+        self.books("接手")
+    }
+
     fn rename_check(&self, ws: &[Slot], key: &WorkerKey, new_name: &str) -> Result<(usize, Roster), String> {
         if !crate::bridge::name_gate::is_compliant(new_name) {
             return Err(BAD_NAME.into());
@@ -264,9 +295,7 @@ impl AcpAdminImpl {
         if names_clash(new_name, current) {
             return Err("新名字和現在的一樣".into());
         }
-        let partners = super::partner_queue::try_read_partners(&self.partners_file).map_err(|e| self.unreadable("改名", e))?;
-        let adopted = try_read_adopted(&self.adopted_file).map_err(|e| self.unreadable("改名", e))?;
-        let config = fill::read_config_rows(&self.agents_file).map_err(|e| self.unreadable("改名", e))?;
+        let Books { partners, adopted, config } = self.books("改名")?;
         let same = |n: &str| names_clash(n, new_name);
         if ws.iter().any(|s| same(&s.name)) || partners.iter().any(|(n, _, _, _)| same(n)) || adopted.iter().any(|(n, _, _, _)| same(n)) || config.iter().any(|(n, _)| same(n)) {
             return Err("已有同名的夥伴，換個名字".into());
@@ -447,7 +476,7 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn rename(&self, key: &WorkerKey, new_name: &str) -> Result<Value, String> {
-        let env = (self.adopt)().ok_or("背景夥伴的管理還沒啟動")?;
+        let env = (self.adopt)().ok_or(NOT_RUNNING)?;
         let mut ws = self.workers.lock().unwrap();
         let current = position(&ws, key).map(|i| ws[i].name.clone()).unwrap_or_default();
         let (i, roster) = self.rename_check(&ws, key, new_name).inspect_err(|e| env.store.note(format!("acp: 工作者 {current} 改名為 {new_name} 擋下：{e}")))?;
@@ -499,6 +528,18 @@ impl AcpAdmin for AcpAdminImpl {
     fn session_holder(&self, session_id: &str) -> Option<String> {
         let store = (self.adopt)()?.store;
         self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone())
+    }
+
+    fn name_recorded(&self, shown: &str) -> Result<bool, String> {
+        self.recorded(shown)
+    }
+
+    fn can_take(&self, take: &Take) -> Result<(), String> {
+        self.build_taken(take).map(|_| ())
+    }
+
+    fn take(&self, take: &Take) -> Result<Taken, String> {
+        self.open_taken(take)
     }
 
     fn compact_wins(&self) -> Vec<crate::bridge::compact::WorkerWin> {

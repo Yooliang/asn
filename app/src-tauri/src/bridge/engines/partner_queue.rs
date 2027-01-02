@@ -142,8 +142,12 @@ pub fn build_cfg(env: &dyn QueueEnv, req: &Req, work_dir: &Path) -> Result<Worke
     Ok(cfg)
 }
 
-/// 已開出的背景工作者名冊：[(名字, profile, cwd, worker_id)]。舊的那一筆沒有 worker_id 就是空字串，不補。
-/// 沒有檔案＝空名冊；檔在但讀不到（被占用、權限）或讀不懂回錯，讓呼叫端記 log、不把「讀不到」當成「沒有人」
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn writing() -> std::sync::MutexGuard<'static, ()> {
+    WRITING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 pub fn try_read_partners(file: &Path) -> Result<Vec<(String, String, String, String)>, String> {
     try_read_roster(file, "「開新夥伴」記錄", "partners", "profile")
 }
@@ -174,10 +178,8 @@ pub fn read_partners(file: &Path) -> Vec<(String, String, String, String)> {
     try_read_partners(file).unwrap_or_default()
 }
 
-/// 把一筆記進名冊（新開的夥伴，帶它自己的固定編號鍵）。讓位的舊筆：同一個固定編號鍵的（同一位）、`replaced` 那一位的
-/// （這次在工作者清單裡被換下來的），以及同名而沒有固定編號鍵的（認不出是誰、不會載入）。有自己的鍵的別位就算同名也原樣留著，
-/// 讀不出欄位的筆照舊保留。檔在但讀不到或讀不懂時不寫，免得把舊內容整份洗掉
 pub fn remember(file: &Path, name: &str, profile: &str, cwd: &str, worker_id: &str, replaced: Option<&WorkerKey>) -> Result<(), String> {
+    let _one_at_a_time = writing();
     let mut arr = match std::fs::read_to_string(file) {
         Ok(t) => {
             let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("夥伴記錄讀不懂：{e}"))?;
@@ -199,9 +201,8 @@ pub fn remember(file: &Path, name: &str, profile: &str, cwd: &str, worker_id: &s
     crate::settings::atomic::write(file, json!({ "version": 1, "partners": arr }).to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("夥伴記錄寫不進去：{e}"))
 }
 
-/// 從名冊刪掉 `key` 那一位（遠端管理「移除」）。其餘各筆原樣保留（含建立時間）；名冊裡本來就沒有、或根本沒有名冊檔＝成功；
-/// 檔在但讀不到（被占用、權限）或讀不懂＝回錯，不能當成已經刪掉
 pub fn forget(file: &Path, key: &WorkerKey) -> Result<(), String> {
+    let _one_at_a_time = writing();
     let t = match std::fs::read_to_string(file) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -217,9 +218,8 @@ pub fn forget(file: &Path, key: &WorkerKey) -> Result<(), String> {
     crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("夥伴記錄寫不進去：{e}"))
 }
 
-/// 把名冊裡缺固定編號鍵的舊筆整批刪掉（#2479），回刪掉的名字。只刪欄位齊、缺 `worker_id` 的筆（`read_partners` 讀得出、編號是空的那些），
-/// 其他各筆原樣保留。沒有檔案或沒有舊筆＝不寫檔；檔在但讀不到或讀不懂時不寫、回錯
 pub fn forget_keyless(file: &Path) -> Result<Vec<String>, String> {
+    let _one_at_a_time = writing();
     let t = match std::fs::read_to_string(file) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
@@ -244,8 +244,8 @@ pub fn forget_keyless(file: &Path) -> Result<Vec<String>, String> {
     Ok(gone)
 }
 
-/// 名冊裡 `key` 那一位改名（遠端管理「改名」）：只換名字，profile、工作資料夾、建立時間原樣保留。名冊裡沒有＝錯誤
 pub fn rename(file: &Path, key: &WorkerKey, to: &str) -> Result<(), String> {
+    let _one_at_a_time = writing();
     let t = std::fs::read_to_string(file).map_err(|e| format!("夥伴記錄讀不到：{e}"))?;
     let mut v: Value = serde_json::from_str(&t).map_err(|e| format!("夥伴記錄讀不懂：{e}"))?;
     let arr = v.get_mut("partners").and_then(Value::as_array_mut).ok_or("夥伴記錄裡沒有這一筆")?;
