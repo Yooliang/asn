@@ -15,8 +15,7 @@
           "status": "done"
         },
         "phone-login": {
-          "status": "ready",
-          "why": "寫好了，還沒進主線",
+          "status": "done",
           "issues": [
             8247
           ]
@@ -71,8 +70,7 @@
           "status": "done"
         },
         "effort": {
-          "status": "ready",
-          "why": "寫好了，還沒進主線",
+          "status": "done",
           "issues": [
             7027,
             7049,

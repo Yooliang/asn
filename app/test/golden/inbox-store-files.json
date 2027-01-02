@@ -208,7 +208,7 @@
       ],
       "use": "把信交給 pi 的收件匣，不是存信；pi 視窗的登記檔"
     },
-    "app/src-tauri/src/bridge/engines/pi_adopt.rs": {
+    "app/src-tauri/src/vendors/pi/pi_adopt.rs": {
       "names": [
         ".jsonl"
       ],
@@ -340,6 +340,12 @@
         ".claude.json"
       ],
       "use": "看現在登入哪個 Claude 帳號，只讀"
+    },
+    "app/src-tauri/src/vendors/claude/claude_resume.rs": {
+      "names": [
+        "{sid}.jsonl"
+      ],
+      "use": "Claude 自己的對話紀錄，用對話編號找檔"
     },
     "app/src-tauri/src/vendors/codex/codex_state.rs": {
       "names": [

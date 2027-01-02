@@ -139,7 +139,6 @@
    "app/src-tauri/src/bridge/engines/acp_worker/test_hooks.rs": 4,
    "app/src-tauri/src/bridge/engines/partner_queue/tests.rs": 4,
    "app/src-tauri/src/bridge/engines/pi.rs": 1,
-   "app/src-tauri/src/bridge/engines/pi_adopt.rs": 1,
    "app/src-tauri/src/bridge/partner_ops/tests.rs": 8,
    "app/src-tauri/src/bridge/roster/tests.rs": 2,
    "app/src-tauri/src/bridge/tests.rs": 6,
@@ -174,6 +173,7 @@
    "app/src-tauri/src/launch/watch_ledger.rs": 1,
    "app/src-tauri/src/mailroom/self_windows.rs": 1,
    "app/src-tauri/src/paths/datadir.rs": 1,
+   "app/src-tauri/src/vendors/pi/pi_adopt.rs": 1,
    "app/src-tauri/src/vendors/pi/pi_control.rs": 2,
    "app/src-tauri/tests/cli_bin.rs": 1
   },

@@ -44,6 +44,8 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 一家一個檔，實作 `app/src-tauri/src/vendors/adapter.rs` 的 `VendorAdapter`，再加進同一檔的 `ADAPTERS`。現在搬過來的有 Gemini（`agy`，在 `app/src-tauri/src/vendors/gemini/agy.rs`）、Grok（在 `app/src-tauri/src/vendors/grok/adapter.rs`）、Codex（在 `app/src-tauri/src/vendors/codex/adapter.rs`，先搬列型號）和 MiniMax（在 `app/src-tauri/src/vendors/minimax/adapter.rs`，先寫終端畫面）；其他三家照舊，之後一家一張單搬。
 
+程式裝在哪裡、最新版去哪裡問、登入了沒，寫成各家資料夾裡的一個 `DOOR`，再加進 `app/src-tauri/src/vendors/tool_doors.rs` 的 `DOORS`。沒有的格子不填，就是「不找、不問、查不到」。
+
 | 函式 | 交什麼 |
 |---|---|
 | `id` | 廠商代號，跟 `shared/vendors/<代號>.json` 同一個 |

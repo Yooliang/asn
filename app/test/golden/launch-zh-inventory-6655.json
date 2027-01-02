@@ -30,25 +30,11 @@
       "chineseLinesAtInventory": 13
     },
     {
-      "prefix": "claude_screen/first_run.rs",
-      "audience": "交給畫面",
-      "destination": "領隊照清單開實作單（歸 #3620）",
-      "note": "第一次用 Claude Code 的詢問卡說明與按鈕字回畫面",
-      "chineseLinesAtInventory": 3
-    },
-    {
       "prefix": "claude_screen/held.rs",
       "audience": "交給畫面",
       "destination": "領隊照清單開實作單（歸 #3620）",
       "note": "被扣住的信在詢問卡上的說明字回畫面",
       "chineseLinesAtInventory": 3
-    },
-    {
-      "prefix": "claude_screen/phone.rs",
-      "audience": "送到別台顯示",
-      "destination": "#3768",
-      "note": "手機詢問卡的按鈕與選項字，送到手機顯示",
-      "chineseLinesAtInventory": 9
     },
     {
       "prefix": "claude_screen/startup_ask.rs",
@@ -252,13 +238,6 @@
       "destination": "領隊照清單開實作單（歸 #3620）",
       "note": "不能結束這個行程的原因句回畫面",
       "chineseLinesAtInventory": 4
-    },
-    {
-      "prefix": "resume.rs",
-      "audience": "交給畫面",
-      "destination": "領隊照清單開實作單（歸 #3620）",
-      "note": "空對話檔移不開的錯誤句回畫面",
-      "chineseLinesAtInventory": 1
     },
     {
       "prefix": "resume_name.rs",

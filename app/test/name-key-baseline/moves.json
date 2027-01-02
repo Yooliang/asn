@@ -3232,6 +3232,12 @@
    "to": "app/src-tauri/src/vendors/pi/pi_launch.rs",
    "countOnly": true,
    "reason": "#9540 pi 開視窗程式搬進 vendors/pi，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
+   "from": "app/src-tauri/src/bridge/engines/pi_adopt.rs",
+   "to": "app/src-tauri/src/vendors/pi/pi_adopt.rs",
+   "countOnly": true,
+   "reason": "#9540 pi 接手找對話程式搬進 vendors/pi，只搬位置，內容不變"
   }
  ]
 }
