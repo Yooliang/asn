@@ -21,10 +21,14 @@ pub mod codex;
 #[path = "../../vendors/codex/codex_ops.rs"]
 pub mod codex_ops;
 #[path = "../../vendors/codex/codex_state.rs"]
-pub mod codex_state; pub mod codex_lock; pub mod codex_shared;
+pub mod codex_state;
+#[path = "../../vendors/codex/codex_lock.rs"]
+pub mod codex_lock; pub mod codex_shared;
 #[path = "../../vendors/grok/grok_adopt.rs"]
 pub mod grok_adopt;
+#[path = "../../vendors/grok/grok_args.rs"]
 pub mod grok_args;
+#[path = "../../vendors/grok/grok_busy.rs"]
 pub mod grok_busy;
 pub mod mail_notes;
 pub mod partner_queue;

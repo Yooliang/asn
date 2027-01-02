@@ -30,6 +30,7 @@ pub(crate) mod pretrust;
 pub(crate) mod pi;
 #[path = "../vendors/pi/pi_models.rs"]
 pub(crate) mod pi_models;
+#[path = "../vendors/pi/pi_term.rs"]
 pub(crate) mod pi_term;
 #[path = "../vendors/pi/pi_setup.rs"]
 pub(crate) mod pi_setup;
