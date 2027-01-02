@@ -4,6 +4,7 @@ import { NODE_ID_RE, ROOM_ID_RE } from "./id_format.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
 import { agentOf, BODY_MAX, type Reply, replySeq, statusOfError } from "./rooms.ts";
 import { rpcCall } from "./rpc_call.ts";
+import { recipientQuota, withRecipientQuota } from "./recipient_quota.ts";
 import { parseClientId } from "./send_client_id.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -97,7 +98,9 @@ async function post(deps: PairDeps, who: Who, params: Json): Promise<Reply> {
     await ringAll(deps, r.data.sync_topics, SYNC_BELL);
     if (r.data.push === true) deps.push?.();
   }
-  return posted(r.data, missing);
+  const reply = posted(r.data, missing);
+  if (r.data.duplicate === true || typeof r.data.id !== "string") return reply;
+  return { ...reply, body: withRecipientQuota(reply.body, await recipientQuota(deps.rpc, who.p_node, r.data.id)) };
 }
 
 async function read(deps: PairDeps, who: Who, params: Json): Promise<Reply> {

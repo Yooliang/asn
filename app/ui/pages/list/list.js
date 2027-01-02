@@ -406,7 +406,7 @@ const app = createApp({
       install: installView(agentInstall.state),
       relogin: reloginSnap(reloginFlow.state),
       accounts: {
-        list: accounts.state.list.map(a => ({ ...a, quota: selfClaudeQuota(accounts.state.quotaState, a.email, { current: a.current === true, roster: accounts.state.roster, nodeLabel: rosterNodeLabel.value }) })), current: accounts.state.current, currentErr: accounts.state.currentErr, codexLine: codexLine(accounts.state.codex, accounts.state.codexErr),
+        list: accounts.state.list.map(a => ({ ...a, quota: selfClaudeQuota(accounts.state.quotaState, a.email, { current: a.current === true, roster: accounts.state.roster, nodeLabel: rosterNodeLabel.value }) })), current: accounts.state.current, currentErr: accounts.state.currentErr, codexLine: codexLine(accounts.state.codex, accounts.state.codexErr), minimax: { ...accounts.state.minimax },
         rowSwitch: { ...accounts.state.rowSwitch }, switchVendors: accounts.state.switchVendors,
         busy: accounts.state.busy, confirmDel: accounts.state.confirmDel, msg: accounts.state.msg, mod: accounts.state.mod, modFresh: accounts.state.modFresh, msgKind: accounts.state.msgKind, allowSwitch: accounts.state.allowSwitch, autoAdd: autoAddClaude.value, autoNote: accounts.state.autoNote,
         remote: { node: accounts.state.remote.node, devices: accounts.remoteNodes(), list: accounts.state.remote.list, loading: accounts.state.remote.loading, busy: accounts.state.remote.busy, msg: accounts.state.remote.msg },
@@ -483,6 +483,7 @@ const app = createApp({
         case 'relogin-no': reloginFlow.no(); break
         case 'relogin-close': reloginFlow.close(); break
         case 'grok-switch': await accounts.grokSwitch(String(value ?? '')); break
+        case 'minimax-name': await accounts.minimaxName(String(value ?? '')); break
         case 'codex-switch': await accounts.codexSwitch(String(value ?? '')); break
         case 'device-move': devPrefs.deviceOrder = moveDevice(deviceTree.value.map(d => d.key), String(value?.node ?? ''), value?.dir === -1 ? -1 : 1, { selfNode: info.node, visible: visibleRows(deviceTree.value).map(d => d.key) }); break
         case 'device-reorder': devPrefs.deviceOrder = reorderDevice(deviceTree.value.map(d => d.key), String(value?.drag ?? ''), String(value?.target ?? ''), value?.after === true, { selfNode: info.node }); break

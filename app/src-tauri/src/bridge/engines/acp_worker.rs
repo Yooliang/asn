@@ -210,12 +210,13 @@ impl Health {
     }
 }
 
-/// 名單上的狀態字。優先序：使用者停的（stopped）＞登入失效、額度用完（信不會被處理，名單要看得到，不能被忙碌蓋掉）＞忙碌＞閒置
-fn roster_status(admin_stopped: bool, health: Health, busy: bool) -> &'static str {
+fn roster_status(admin_stopped: bool, health: Health, waiting: bool, busy: bool) -> &'static str {
     if admin_stopped {
         "stopped"
     } else if health == Health::LoginRequired || health == Health::Quota {
         health.name()
+    } else if waiting {
+        "waiting"
     } else if busy {
         "busy"
     } else {
@@ -385,10 +386,10 @@ impl Worker {
         remember_context(&mut s.last_context, &sid, read)
     }
     pub fn status(&self) -> &'static str {
+        let asked = self.i.cfg.key().is_some_and(|k| !self.i.approvals.pending_for(&k).is_empty());
         let s = self.st.lock().unwrap();
-        roster_status(s.admin_stopped, s.health, s.running || !s.queue.is_empty())
+        roster_status(s.admin_stopped, s.health, s.running && asked, s.running || !s.queue.is_empty())
     }
-    /// 名單上看得到嗎：起不來的不列；被「關閉」的照樣列（狀態「已停止」），才點得到「重開」「移除」
     pub fn listed(&self) -> bool {
         let s = self.st.lock().unwrap();
         s.health != Health::Unavailable || s.admin_stopped
@@ -755,8 +756,8 @@ mod fail_notice;
 mod model_trial;
 mod model_missed;
 pub use self::fail_notice::half_done;
-pub(in crate::bridge) use self::fail_notice::RECEIVED;
-pub(in crate::bridge::engines) use self::fail_notice::{program_name, stopped_midway};
+pub(in crate::bridge) use self::fail_notice::{program_name, RECEIVED};
+pub(in crate::bridge::engines) use self::fail_notice::stopped_midway;
 use self::fail_notice::requester_for;
 mod turn_run;
 mod halt;

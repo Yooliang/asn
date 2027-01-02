@@ -36,3 +36,46 @@ async fn _1917_背景夥伴說壓縮過才列進自動換班_帶次數和用量_
     std::fs::write(&gate, "").unwrap();
     h.wait("做完了", |_| !busy(&admin)).await;
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn _1918_重開_asn_壓縮次數不歸零_詳情也寫得出來_醒來讀到用量才判斷() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().display().to_string();
+    let mcode = crate::bridge::engines::acp_client::compacted_tests::named(&dir, "mcode");
+    let env = [("FAKE_ACP_STATE", state.as_str()), ("FAKE_ACP_LOAD", "1")];
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({ "command": mcode }))])), &env, "acp", &[]).await;
+    let count = |h: &EH| h.set.acp_admin().unwrap().compact_wins().first().map(|w| w.win.count);
+    let shown = |h: &EH| ByShown(h.set.acp_admin().unwrap()).info("Gemini").unwrap()["compactions"].clone();
+    mail(&mut h, 1, "@@USED 505005,512000").await;
+    assert_eq!((count(&h), shown(&h)), (None, json!(0)));
+    mail(&mut h, 2, "@@USED 15005,512000").await;
+    wait_not_busy(&ByShown(h.set.acp_admin().unwrap()), "Gemini").await;
+    assert_eq!((count(&h), shown(&h)), (Some(1), json!(1)));
+    h.restart().await;
+    assert_eq!((count(&h), shown(&h)), (None, json!(1)), "還沒醒來讀到用量，先不判斷");
+    mail(&mut h, 3, "@@USED 480000,512000").await;
+    assert_eq!(count(&h), Some(1));
+    mail(&mut h, 4, "@@USED 15005,512000").await;
+    wait_not_busy(&ByShown(h.set.acp_admin().unwrap()), "Gemini").await;
+    assert_eq!((count(&h), shown(&h)), (Some(2), json!(2)));
+}
+
+#[tokio::test]
+async fn _1918_背景的_gemini_壓縮過才列進自動換班_沒有用量百分比_重開後接著數() {
+    let state = tempfile::tempdir().unwrap();
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[("FAKE_AGY_STATE", &state.path().display().to_string())], "acp", &[]).await;
+    let wins = |h: &EH| h.set.acp_admin().unwrap().compact_wins();
+    let packed = r#"@@STEPS [{"state":"DONE","step_type":"checkpoint"}]"#;
+    mail(&mut h, 1, "先聊一句").await;
+    assert!(wins(&h).is_empty(), "還沒壓縮過，不用管");
+    mail(&mut h, 2, packed).await;
+    wait_not_busy(&ByShown(h.set.acp_admin().unwrap()), "Gemini").await;
+    let seen = wins(&h);
+    assert!(matches!(seen.as_slice(), [WorkerWin { win: Win { count: 1, context: None, last_compact_ms: 1.., .. }, busy: false }]), "{seen:?}");
+    h.restart().await;
+    mail(&mut h, 3, packed).await;
+    wait_not_busy(&ByShown(h.set.acp_admin().unwrap()), "Gemini").await;
+    let seen = wins(&h);
+    assert!(matches!(seen.as_slice(), [WorkerWin { win: Win { count: 2, .. }, .. }]), "{seen:?}");
+}

@@ -1,4 +1,4 @@
-mod acp_login;
+pub(crate) mod acp_login;
 pub use acp_login::{mcode_logged_in, mcode_login_told, muse_login_told};
 mod catalog;
 mod detect;
@@ -12,6 +12,8 @@ mod status;
 mod types;
 #[path = "../vendors/tool_doors.rs"]
 mod doors;
+#[path = "../vendors/install_doors.rs"]
+pub(crate) mod install_doors;
 
 pub use status::{compare_versions, status_here, ToolsStatusSnapshot, VersionState};
 pub use types::{InstallResult, ToolDetectRow, ToolsDetectSnapshot};
@@ -68,14 +70,13 @@ pub fn parse_version(out: &str) -> Option<String> {
         .map(String::from)
 }
 
-/// 跑偵測到的那個執行檔的 `--version`（不讀任何設定或憑證檔）；結束碼不是 0、逾時、看不懂都回空字串。
-/// 測試用假的執行檔資料夾時不跑（假檔不是真的程式）
-fn installed_version(binary: &str) -> String {
+fn installed_version(def: &catalog::ToolDef) -> String {
+    let binary = &def.binary;
     if crate::flags::test_var("ASN_MOCK_BIN_DIR").is_some() {
         return String::new();
     }
     let Some(exe) = resolve_binary(binary) else { return String::new() };
-    let exe = match crate::agy_install::launchable(&exe) {
+    let exe = match install_doors::of(&def.id).map(|way| way.launch_exe(&exe)).unwrap_or_else(|| Ok(exe.clone())) {
         Ok(p) => p,
         Err(e) => {
             elog!("[偵測] {binary} 不問版本：{e}");
@@ -92,7 +93,7 @@ fn installed_version(binary: &str) -> String {
 pub(crate) fn detect_row(d: &catalog::ToolDef) -> ToolDetectRow {
     let mut r = row(d);
     if r.binary_found {
-        r.version = installed_version(&d.binary);
+        r.version = installed_version(d);
     }
     r
 }

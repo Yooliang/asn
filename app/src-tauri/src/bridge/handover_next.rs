@@ -106,5 +106,4 @@ fn follow(dir: &Path, engine: &str, written: &dyn Fn(&str) -> Option<SystemTime>
     }
 }
 
-#[cfg(test)]
-mod pi_1918_tests;
+#[cfg(test)] #[path = "../vendors/pi/pi_handover_next_1918_tests.rs"] mod pi_1918_tests;

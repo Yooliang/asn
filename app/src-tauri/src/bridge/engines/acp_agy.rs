@@ -1,4 +1,4 @@
-use super::acp_client::{token_count, ContextRead};
+use super::acp_client::{token_count, Compacted, ContextRead};
 use super::acp_config::WorkerCfg;
 use super::acp_policy::{agy_brain, agy_internal_read, agy_own_step_output, agy_user_home, describe_agy_tool, is_registered_agy_tool, no_path_note, redact, sensitive_write, WorkerError};
 use super::acp_sensitive::ReadTool;
@@ -47,12 +47,13 @@ struct Shared {
     context: Mutex<Option<(String, u64)>>,
     compact_count: Mutex<Option<(String, u64)>>,
     usage_told: AtomicBool,
+    compacted_at: AtomicU64,
 }
 
 impl Shared {
     fn new(sid: String, compactions: Option<u64>) -> Shared {
         let compact_count = compactions.filter(|_| !sid.is_empty()).map(|n| (sid.clone(), n));
-        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None), compact_count: Mutex::new(compact_count), usage_told: AtomicBool::new(false) }
+        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None), compact_count: Mutex::new(compact_count), usage_told: AtomicBool::new(false), compacted_at: AtomicU64::new(0) }
     }
 
     fn note_conversation(&self, conv: &str, fresh: bool) {
@@ -208,6 +209,7 @@ fn count_compaction(sh: &Arc<Shared>, s: &Value) {
     if let Some((owner, n)) = g.as_mut() {
         if *owner == sid {
             *n = n.saturating_add(1);
+            sh.compacted_at.store(now_ms(), Ordering::SeqCst);
         }
     }
 }
@@ -347,6 +349,9 @@ impl Driver for AgyDriver {
     fn compactions(&self) -> Option<u64> {
         self.sh.compactions()
     }
+    fn compacted(&self) -> Option<Compacted> {
+        Compacted::counted(self.sh.compactions()?, self.sh.compacted_at.load(Ordering::SeqCst))
+    }
     fn touch(&self) {
         self.sh.last_activity.store(steady_ms(), Ordering::SeqCst);
     }
@@ -457,7 +462,9 @@ pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, Unpars
     }
 }
 
+#[path = "../../vendors/gemini/agy_totals.rs"]
 mod totals;
 
 #[cfg(test)]
+#[path = "../../vendors/gemini/agy_context_tests.rs"]
 mod context_tests;

@@ -131,6 +131,7 @@ test('#1917 換班的流程只有一份：Claude 也走 handover_with；請前�
   assert.match(code(`${dir}/handover.rs`), /self\.handover_with\(op, &ClaudeSide/)
   const moved = [...code(`${dir}.rs`).matchAll(/#\[path = "\.\.\/(vendors\/[^"]+)"\]/g)].map(m => m[1])
   assert.ok(moved.includes('vendors/pi/pi_handover.rs'))
+  assert.ok(moved.includes('vendors/claude/claude_handover.rs'))
   const here = fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith('.rs') && !f.endsWith('_tests.rs') && f !== 'tests.rs').map(f => [f, `${dir}/${f}`])
   const files = [...here, ...moved.map(f => [f, `app/src-tauri/src/${f}`])].map(([name, f]) => [name, code(f).replace(/^\s*\/\/.*$/gm, '')])
   assert.ok(files.length > 20)
@@ -175,12 +176,13 @@ test('#9543 pi 的操作與接手只寫在 vendors/pi，共用的 engine_ops 不
   assert.match(code('app/src-tauri/src/bridge/partner_ops.rs'), /#\[path = "\.\.\/vendors\/pi\/pi_engine_ops\.rs"\]/)
 })
 
-test('#9663 已合併或已關單的九項不再寫「還沒進主線」：表上是能用，缺口清單也不再列', () => {
+test('#9663 已合併或已關單的十二項不再寫「還沒進主線」：表上是能用，缺口清單也不再列', () => {
   const landed = [
     ['claude', 'phone-login'], ['claude', 'effort'],
     ['codex', 'phone-login'], ['codex', 'file-in'], ['codex', 'terminal'],
     ['gemini', 'effort'], ['gemini', 'tokens'],
     ['grok', 'context'], ['grok', 'tokens'],
+    ['gemini', 'waiting'], ['grok', 'waiting'], ['minimax', 'waiting'],
   ]
   for (const [vendor, id] of landed) {
     const item = capsOf(data, vendor, 'local')[id]
@@ -188,4 +190,20 @@ test('#9663 已合併或已關單的九項不再寫「還沒進主線」：表�
     assert.doesNotMatch(item.why ?? '', /還沒進主線|分支已寫好|修正已寫好|一定被擋/, `${vendor} 的「${id}」的 why 還停在還沒落地`)
     assert.ok(!gapsOf(data, { vendor }).some(r => r.route === 'local' && r.id === id), `${vendor} 的「${id}」不該再出現在缺口清單`)
   }
+})
+
+test('#1918 雲端共用登記跟主線一致：寄附件已進主線寫能用，直接按同意還沒有就不寫成只差合併', () => {
+  for (const vendor of ['claude', 'codex', 'gemini', 'grok']) {
+    const items = capsOf(data, vendor, 'cloud')
+    assert.equal(items['file-out'].status, 'done', `${vendor} 雲端的「file-out」寄附件已合併，表上要寫能用`)
+    assert.doesNotMatch(items['file-out'].why ?? '', /還沒進主線/, `${vendor} 雲端的「file-out」的 why 還停在還沒落地`)
+    assert.ok(!gapsOf(data, { vendor }).some(r => r.route === 'cloud' && r.id === 'file-out'), `${vendor} 雲端的「file-out」不該再出現在缺口清單`)
+    assert.equal(items.answer.status, 'partial', `${vendor} 雲端的「answer」只能回信，表上要寫部分能用`)
+    assert.doesNotMatch(items.answer.why ?? '', /還沒進主線/, `${vendor} 雲端的「answer」的 why 不能寫成只差合併`)
+  }
+  assert.match(code('plugins/cloud-agent/node/send.mjs'), /--file/, '一對一寄附件的入口要在主線')
+  assert.match(code('plugins/cloud-agent/node/room.mjs'), /--file/, '群組寄附件的入口要在主線')
+  const ops = code('plugins/cloud-agent/node/ops.mjs')
+  assert.match(ops, /op\.op === 'rename'/, '雲端範本要收改名操作')
+  assert.doesNotMatch(ops, /op\.op === 'answer'/, '雲端範本還不收直接按同意的操作，登記就不能寫成已寫好')
 })

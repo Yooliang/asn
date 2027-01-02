@@ -111,7 +111,8 @@
     "agents.json": "內建通道夥伴的設定",
     "alert.json": "自動發版的告警，只讀",
     "asn.config.json": "pi 擴充的設定，只讀",
-    "auth.json": "Codex、Grok 自己的登入檔",
+    "auth-state.json": "MiniMax 程式自己的登入狀態檔",
+    "auth.json": "Codex、Grok、MiniMax 自己的登入檔",
     "bell_metrics.json": "Muse 門鈴的計數",
     "bridge.json": "橋的設定",
     "claim.json": "雲端代理申請加入時的設備碼，加入後就刪",
@@ -144,9 +145,11 @@
     "limit-told.jsonl": "跟哪幾位說過額度用完",
     "last-poll.json": "雲端代理的輪詢版上次什麼時候跑",
     "login-alerts.json": "登入失效通知過哪些",
+    "login.json": "MiniMax 帳號庫裡存的登入",
     "login_seen.json": "遠端登入要求處理過哪些",
     "mailbox-settings.json": "收發室視窗的設定",
     "manifest.json": "官方下載點的版本清單，網址",
+    "mcode-region.json": "MiniMax 程式記著用哪一區",
     "name.json": "主人在 ASN 上改過的夥伴名字",
     "partner-directory.json": "夥伴編號的目錄",
     "partner-queue-failed.jsonl": "開不起來的夥伴",
@@ -157,6 +160,7 @@
     "plugin.json": "Claude 外掛自己的版本，只讀",
     "presence.json": "忙碌或等待的狀態",
     "private-words.json": "夥伴步驟的說明裡不能出現的字，程式附的清單，只讀",
+    "pi-ext-installed.json": "ASN 裝進 pi 的是哪一筆擴充",
     "queued-pi-ops.json": "等著做的 pi 操作",
     "recv-settings.json": "轉交自我檢查用的設定",
     "remote-handovers.json": "做到一半的遠端交接",
@@ -352,6 +356,12 @@
         "-{id}.jsonl"
       ],
       "use": "Codex 自己的對話檔，只讀"
+    },
+    "app/src-tauri/src/vendors/minimax/minimax_accounts.rs": {
+      "names": [
+        "unread-{}-{}.json"
+      ],
+      "use": "切換帳號前讀不懂的 MiniMax 登入，整份留底"
     },
     "app/src-tauri/src/vendors/pi/compact_pi.rs": {
       "names": [

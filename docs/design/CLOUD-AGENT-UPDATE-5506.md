@@ -93,7 +93,7 @@
 | `ask_show` | 桌面版與手機版（`view/ask_show_cap.rs`：桌面恆送、手機已登入才送） | 這台能把詢問框顯示給本人看 |
 | `cloud_presence` | 雲端三種都送（Node `recv.mjs`、Python `poll.py`、Muse `asn.py` 的 `asn_presence` 都帶 `cloud_presence: 1`） | 這是雲端代理節點，版本／在線回報走雲端那條 |
 | `dm_sync` | 目前沒有用戶端在送（主線只在後台 `CAPS_KEYS` 與測試裡出現） | 後台先收的名字；要啟用先在這張表補誰會送、代表什麼，再開實作單 |
-| `codex_no_login` | 桌面版與無頭版（`launch/codex_open/own_provider.rs` 的 `tell_other_devices`） | 這台的 Codex 接自己的供應商，不用登入就能用（#9303） |
+| `codex_no_login` | 桌面版與無頭版（`vendors/codex/codex_own_provider.rs` 的 `tell_other_devices`） | 這台的 Codex 接自己的供應商，不用登入就能用（#9303） |
 
 ### caps 登記規則
 

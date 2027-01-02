@@ -1,17 +1,17 @@
 use super::*;
-mod acp_options_1918_it; mod asked_back_9229_it; mod muse_code_3410_it;
+mod acp_options_1918_it; mod asked_back_9229_it; mod children_9229_it; mod muse_code_3410_it;
 mod keyless_2479_it;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, PidBook};
-use crate::bridge::engines::acp_admin::by_shown::ByShown; mod codex_new_talk_7743_it; mod codex_swap_mail_1917_it; mod codex_slash_1917_it; mod codex_login_1917_it;
+use crate::bridge::engines::acp_admin::by_shown::ByShown; mod codex_new_talk_7743_it; mod codex_swap_mail_1917_it; mod codex_slash_1917_it; #[cfg(test)] #[path = "../../vendors/codex/codex_login_1917_it_tests.rs"] mod codex_login_1917_it;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod codex_rename_8733_it; mod agy_steps_it; mod attach_ready_7795_it; mod attach_rename_8733_it; mod rename_3951_it; mod acp_down_it; mod down_listed_3026_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it; mod codex_own_provider_9174_it;
 mod reply_id_it; mod half_done_it; mod long_reply_it; mod ledger; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it; mod bg_lost_7988_it; mod doing_9256_it; mod codex_lock_7822_it; mod codex_shared_7822_it; mod acp_spent_7808_it; mod shared_login_9185_it; mod codex_relogin_9199_it; mod clock_back_8809_it; mod codex_clock_back_8809_it; mod worker_slash_1918_it;
+#[cfg(test)] #[path = "../../vendors/codex/codex_usage_2760_it_tests.rs"] mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod acp_waiting_6545_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it; mod bg_lost_7988_it; mod doing_9256_it; mod codex_lock_7822_it; mod codex_shared_7822_it; mod acp_spent_7808_it; mod shared_login_9185_it; mod codex_relogin_9199_it; mod clock_back_8809_it; mod codex_clock_back_8809_it; mod worker_slash_1918_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
-mod effort_6998_it;
+mod effort_6998_it; mod mcode_model_9227_it;
 fn fake(name: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name).display().to_string()
 }
@@ -173,7 +173,7 @@ fn to_agent(n: u32, who: &str, body: &str) -> Value {
 async fn acp_名單帶工作者名與引擎名_收信回覆寄回_第二封不再附說明() {
     let state = tempfile::tempdir().unwrap();
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[("FAKE_ACP_STATE", &state.path().display().to_string())], "acp", &[("T-甲", "idle")]).await;
-    assert!(h.last_roster()["agents"].as_array().unwrap().contains(&json!({"name":"Gemini","status":"idle","cwd_label":"工作者","engine":"gemini"})), "{}", h.last_roster());
+    assert!(h.last_roster()["agents"].as_array().unwrap().contains(&json!({"name":"Gemini","status":"idle","cwd_label":"工作者","engine":"gemini","state_source":"acp-worker"})), "{}", h.last_roster());
     assert!(h.last_roster()["agents"].as_array().unwrap().iter().any(|a| a["name"] == "T-甲" && a["engine"] == "claude"), "Claude 視窗照舊");
     h.put_pull(to_agent(1, "Gemini", "你好")).await;
     h.wait("第一封回覆", |h| !h.fr.sent().is_empty()).await;
@@ -1168,7 +1168,7 @@ impl Cx {
     fn set_state(&self, f: impl FnOnce(&mut Value)) {
         let mut s: Value = serde_json::from_str(&std::fs::read_to_string(&self.state).unwrap()).unwrap();
         f(&mut s);
-        std::fs::write(&self.state, s.to_string()).unwrap();
+        std::fs::write(self.state.with_extension("ready"), s.to_string()).and_then(|()| std::fs::rename(self.state.with_extension("ready"), &self.state)).unwrap();
     }
 }
 

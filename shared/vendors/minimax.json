@@ -31,11 +31,8 @@
           "why": "照 mcode 錄下來的回答測過，沒有用真的帳號試"
         },
         "pick-model": {
-          "status": "todo",
-          "why": "開新夥伴時還不能選",
-          "issues": [
-            9227
-          ]
+          "status": "done",
+          "why": "用真的 mcode 列過型號，登入帳號後和 Windows 上還沒試"
         },
         "mail-in": {
           "status": "done",
@@ -95,19 +92,16 @@
           "why": "照 mcode 錄下來的回答測過，沒有用真的帳號試"
         },
         "effort": {
-          "status": "todo",
-          "why": "還沒寫",
-          "issues": [
-            9227
-          ]
+          "status": "done",
+          "why": "照 mcode 自己講的檔位；用真的 mcode 換過，登入帳號後和 Windows 上還沒試"
         },
         "handover": {
           "status": "done",
           "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "auto-handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "它壓縮過不會說，看用量從過半掉下來算一次；用真的 mcode 接假的模型看過，沒有用真的帳號試"
         },
         "adopt": {
           "status": "todo",
@@ -125,15 +119,12 @@
           "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "waiting": {
-          "status": "ready",
-          "why": "走背景夥伴共用的那一份，還沒進主線",
-          "issues": [
-            6739
-          ]
+          "status": "done",
+          "why": "走背景夥伴共用的那一份，沒有單獨試過"
         },
         "answer": {
           "status": "done",
-          "why": "用回信答，設成先問才會問"
+          "why": "它反問時單選有按鈕，複選和一次問好幾題用回信答；要核准的也用回信答"
         },
         "terminal": {
           "status": "partial",
@@ -147,11 +138,8 @@
           "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "subagents": {
-          "status": "todo",
-          "why": "還沒寫",
-          "issues": [
-            9229
-          ]
+          "status": "partial",
+          "why": "名單寫幾件在跑；是哪幾件只有那台電腦上看得到"
         },
         "stuck": {
           "status": "partial",
@@ -165,22 +153,15 @@
           "why": "背景跑的有，從裝這一版起算；自己在終端開的沒有"
         },
         "quota": {
-          "status": "partial",
-          "why": "設定頁看得到額度，要另外貼一次金鑰；它自己的登入還沒接",
-          "issues": [
-            9228
-          ]
+          "status": "done",
+          "why": "設定頁看得到額度，要另外貼一次金鑰；官方程式沒有給用登入讀額度的方法，只有它自己的終端畫面看得到"
         },
         "limit-told": {
-          "status": "partial",
-          "why": "沒登入有講；額度用完還沒有自己的說法",
-          "issues": [
-            9228
-          ]
+          "status": "done"
         },
         "accounts": {
-          "status": "todo",
-          "why": "做得到，還沒寫：官方程式可以用 --profile 放多個帳號；但對話跟著帳號分開放，照它的方式切，舊對話接不回來",
+          "status": "ready",
+          "why": "寫好了，入口先關著，等用兩個真的帳號試過；第一次要填 email，用 API 金鑰的不能切",
           "issues": [
             9272
           ]

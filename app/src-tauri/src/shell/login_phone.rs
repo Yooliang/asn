@@ -2,7 +2,7 @@
 pub mod agent;
 #[path = "login_phone/bind_cmd.rs"]
 pub mod bind_cmd;
-#[path = "login_phone/binary.rs"]
+#[path = "../vendors/claude/claude_login_phone_binary.rs"]
 pub mod binary;
 #[path = "login_phone/pair_cmd.rs"]
 pub mod pair_cmd;
@@ -10,9 +10,9 @@ pub mod pair_cmd;
 pub mod record;
 #[path = "login_phone/run.rs"]
 pub mod run;
-#[path = "login_phone/verify.rs"]
+#[path = "../vendors/claude/claude_login_phone_verify.rs"]
 pub mod verify;
-#[path = "login_phone/words.rs"]
+#[path = "../vendors/claude/claude_login_phone_words.rs"]
 pub mod words;
 
 pub use agent::Agent;
@@ -21,7 +21,7 @@ pub use agent::Agent;
 #[path = "login_phone/test_world_tests.rs"]
 pub mod test_world;
 #[cfg(test)]
-#[path = "login_phone/verify_tests.rs"]
+#[path = "../vendors/claude/claude_login_phone_verify_tests.rs"]
 mod verify_tests;
 #[cfg(test)]
 #[path = "login_phone/phone_pair_tests.rs"]
@@ -30,7 +30,7 @@ mod phone_pair_tests;
 #[path = "login_phone/record_tests.rs"]
 mod record_tests;
 #[cfg(all(test, unix))]
-#[path = "login_phone/binary_tests.rs"]
+#[path = "../vendors/claude/claude_login_phone_binary_tests.rs"]
 mod binary_tests;
 #[cfg(all(test, unix))]
 #[path = "login_phone/pair_cmd_tests.rs"]
@@ -42,7 +42,7 @@ mod bind_cmd_tests;
 #[path = "login_phone/fake_relay_tests.rs"]
 pub mod fake_relay;
 #[cfg(all(test, unix))]
-#[path = "login_phone/fake_claude_tests.rs"]
+#[path = "../vendors/claude/claude_login_phone_fake_tests.rs"]
 pub mod fake_claude;
 #[cfg(all(test, unix))]
 #[path = "login_phone/rig_tests.rs"]
@@ -63,5 +63,5 @@ mod gate_tests;
 #[path = "login_phone/guard_tests.rs"]
 mod guard_tests;
 #[cfg(all(test, unix))]
-#[path = "login_phone/words_tests.rs"]
+#[path = "../vendors/claude/claude_login_phone_words_tests.rs"]
 mod words_tests;

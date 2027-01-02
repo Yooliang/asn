@@ -91,8 +91,11 @@
           "why": "沒有在真機試過"
         },
         "auto-handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "讀不到用量的百分比，壓縮滿設定的次數才交接；它自動壓縮時送的是不是我們在數的那一種，還沒用真的程式試過",
+          "issues": [
+            6483
+          ]
         },
         "adopt": {
           "status": "partial",
@@ -112,11 +115,7 @@
           "status": "done"
         },
         "waiting": {
-          "status": "ready",
-          "why": "寫好了，還沒進主線",
-          "issues": [
-            6739
-          ]
+          "status": "done"
         },
         "answer": {
           "status": "done",

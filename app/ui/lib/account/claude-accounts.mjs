@@ -10,6 +10,7 @@ import { makeAccountsApi } from '../core/tauri.mjs'
 import { latestCall } from '../core/latest-call.mjs'
 import { t } from '../i18n/t.mjs'
 import { canSwitchVendor, switchNotice, switchVendorOf } from './switch-vendors.mjs'
+import { minimaxView } from './minimax-accounts.mjs'
 import { createSwitchTracker, notAllowedText, notTakenText, switchRowKey } from './switch-result.mjs'
 
 export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'
@@ -67,7 +68,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     return acctErrorText(e)
   }
   const s = reactive({
-    list: [], loginFailed: false, grok: [], current: null, currentErr: '', codex: null, codexErr: '', codexSaved: [], msg: '', msgKind: '', busy: false, confirmDel: '',
+    list: [], loginFailed: false, grok: [], current: null, currentErr: '', codex: null, codexErr: '', codexSaved: [], minimax: minimaxView(), msg: '', msgKind: '', busy: false, confirmDel: '',
     allowSwitch: true,
     remote: { node: '', vendor: 'claude', list: [], reportedAt: '', asnOnline: false, loading: false, busy: false, msg: '' },
     incoming: [],
@@ -127,9 +128,23 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     try { s.grok = (await api.grokList()) ?? [] } catch { s.grok = [] }
     try { s.codex = (await api.codexCurrent()) ?? null; s.codexErr = '' } catch (e) { s.codex = null; s.codexErr = errText(e) }
     try { s.codexSaved = (canSwitchVendor('codex') && await api.codexList()) || [] } catch { s.codexSaved = []; console.warn('[ASN]', 'codex_accounts_list failed') }
+    await refreshMinimax()
     await refreshMod()
     await refreshLogin()
     await refreshQuota()
+  }
+  const refreshMinimax = async (note = {}) => {
+    if (!canSwitchVendor('minimax')) return
+    try { s.minimax = { ...minimaxView(await api.minimaxList()), ...note } } catch { s.minimax = { ...minimaxView(), ...note }; console.warn('[ASN]', 'minimax_accounts_list failed') }
+  }
+  const minimaxName = async email => {
+    if (s.busy) return
+    s.busy = true
+    let note
+    try { note = { msg: t('minimax_account.kept', { email: await api.minimaxName(email) }), failed: false } } catch (e) { note = { msg: errText(e), failed: true } }
+    s.busy = false
+    await refreshMinimax(note)
+    void report()
   }
   const refreshLogin = async () => {
     if (!local) return
@@ -348,7 +363,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   }
   return {
     state: s,
-    refresh, refreshLogin, refreshMod, installMod, refreshQuota, refreshRoster, report, openPage, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, settleRows: tracker.settle, grokSwitch, codexSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
+    refresh, refreshLogin, refreshMod, installMod, refreshQuota, refreshRoster, report, openPage, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, settleRows: tracker.settle, grokSwitch, codexSwitch, minimaxName, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
     addCurrent: () => run(async () => { const a = await api.save(); s.savedSeq++; return `已加入 ${a.email}。` }),
     switchTo: async email => {
       if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { say(INCOMPLETE_REASON, 'fail'); return }

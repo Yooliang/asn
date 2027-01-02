@@ -26,7 +26,7 @@ test('名單列：終端掛在自己這台、id 有 term: 前綴、不跟信件�
   assert.equal(termFriendId('5'), 'term:5')
   assert.ok(vendorBadgeHtml(f[0]).startsWith('<svg'), 'engine＝profile，廠商小圖照常')
   const w = termFriends(rowsOf([{ id: '9', profile: 'grok', cwd: 'D:\\a' }], { 9: { state: 'waiting_user', prompt: { kind: 'trust_dialog', text: '?', options: [{ n: 1, label: 'Yes' }] } } }))
-  assert.equal(w[0].status, 'busy'); assert.equal(w[0].termBadge, '等你回答')
+  assert.equal(w[0].status, 'away'); assert.equal(w[0].termBadge, '等你回答')
   assert.deepEqual(termFriends(null), []); assert.deepEqual(termFriends([{ id: '' }, null]), [])
 })
 

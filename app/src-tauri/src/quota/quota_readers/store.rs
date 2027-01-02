@@ -98,7 +98,11 @@ pub fn read_windows(now_ms: i64) -> ReadWindows {
 }
 
 pub fn rows_of(vendor: &str, now_ms: i64) -> Vec<Value> {
-    own_rows(&[], &read_windows(now_ms)).into_iter().filter(|row| row["vendor"] == vendor).collect()
+    rows_of_read(&read_windows(now_ms), vendor)
+}
+
+pub(super) fn rows_of_read(read: &ReadWindows, vendor: &str) -> Vec<Value> {
+    own_rows(&[], read).into_iter().filter(|row| row["vendor"] == vendor).collect()
 }
 
 pub fn fill_rows(rows: &mut [Value], read: &ReadWindows) {
