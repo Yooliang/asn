@@ -15,7 +15,7 @@ pub(in crate::bridge::engines) fn stopped_midway(who: &str) -> String {
     half_done(who, "中途被停止。")
 }
 
-pub(in crate::bridge::engines) fn program_name(command: &str) -> &str {
+pub(in crate::bridge) fn program_name(command: &str) -> &str {
     let file = command.rsplit(['\\', '/']).next().unwrap_or(command);
     [".exe", ".cmd", ".bat", ".ps1"].iter().find_map(|e| file.strip_suffix(e)).unwrap_or(file)
 }

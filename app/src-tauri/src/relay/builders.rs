@@ -313,7 +313,7 @@ pub fn build_acct_ask_body(node: &str) -> Result<Value, String> {
     Ok(body)
 }
 
-const PHONE_SWITCH_VENDORS: [&str; 3] = ["claude", "grok", "codex"];
+const PHONE_SWITCH_VENDORS: [&str; 4] = ["claude", "grok", "codex", "minimax"];
 
 pub fn build_acct_switch_body(node: &str, vendor: &str, email: &str, client_id: Option<&str>) -> Result<Value, String> {
     if !acct_node_ok(node) {

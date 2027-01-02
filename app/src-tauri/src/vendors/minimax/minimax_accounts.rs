@@ -27,6 +27,7 @@ pub struct MiniMaxAccount {
 pub struct MiniMaxAccounts {
     pub on: bool,
     pub needs_email: bool,
+    pub renewing: bool,
     pub saved: Vec<MiniMaxAccount>,
 }
 
@@ -106,10 +107,15 @@ fn signed_in(at: &Shelf) -> Result<Login, String> {
 }
 
 pub fn list(at: &Shelf) -> MiniMaxAccounts {
-    let (now, saved) = (signed_in(at).ok(), at.saved());
+    let (now, renewing) = match login::current(&at.mcode) {
+        Found::In(login) => (Some(login), false),
+        Found::Renewing => (None, true),
+        Found::Nobody => (None, false),
+    };
+    let saved = at.saved();
     let is_now = |l: &Login| now.as_ref().is_some_and(|n| n.same(l));
     let needs_email = now.is_some() && !saved.iter().any(|(_, l)| is_now(l));
-    MiniMaxAccounts { on: true, needs_email, saved: saved.iter().map(|(email, l)| MiniMaxAccount { email: email.clone(), current: is_now(l) }).collect() }
+    MiniMaxAccounts { on: true, needs_email, renewing, saved: saved.iter().map(|(email, l)| MiniMaxAccount { email: email.clone(), current: is_now(l) }).collect() }
 }
 
 pub fn keep(at: &Shelf) -> Result<AutoOutcome, String> {

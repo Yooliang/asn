@@ -212,7 +212,7 @@ async function prompt(m) {
   const compact = kind => out({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: `auto_compact_${kind}`, tokens_before: 57027, tokens_after: 9000 } } })
   if (/@@COMPACT/.test(body)) ['started', 'completed'].forEach(compact)
   if (/@@NOCOMPACT/.test(body)) ['started', 'failed'].forEach(compact)
-  const usage = (process.env.FAKE_ACP_USAGE || '').split(',').map(Number)
+  const usage = (/@@USED\s+(\d+,\d+)/.exec(body)?.[1] || process.env.FAKE_ACP_USAGE || '').split(',').map(Number)
   if (usage.length === 2 && usage.every(Number.isFinite)) out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'usage_update', used: usage[0], size: usage[1] } } })
   if (/@@LATE\s/.test(body)) await new Promise(r => setTimeout(r, 600))
   if (t0) say(sid, promptId, reply)
