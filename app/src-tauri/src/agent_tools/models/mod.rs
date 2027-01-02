@@ -552,5 +552,4 @@ pub(super) fn remember(vendor: Vendor, seen: VendorModels) {
 #[cfg(test)] #[path = "../../vendors/muse/muse_models_tests.rs"] mod muse_tests;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod pi_share_tests;
+#[cfg(test)] #[path = "../../vendors/pi/pi_models_share_tests.rs"] mod pi_share_tests;
