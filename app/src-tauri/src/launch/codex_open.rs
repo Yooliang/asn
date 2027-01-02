@@ -4,6 +4,7 @@ pub(crate) mod desk;
 mod mail_tool;
 mod opened;
 pub(crate) mod own_provider;
+#[path = "../vendors/codex/codex_server.rs"]
 mod server;
 #[path = "../vendors/codex/codex_open_slash.rs"]
 pub(crate) mod slash;

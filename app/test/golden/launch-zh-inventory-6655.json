@@ -51,13 +51,6 @@
       "chineseLinesAtInventory": 17
     },
     {
-      "prefix": "codex_open/server.rs",
-      "audience": "混合（只進記錄檔／交給畫面）",
-      "destination": "記錄部分第一批不做；錯誤句領隊照清單開實作單（歸 #3620）",
-      "note": "app-server 啟停進記錄，拿不到對話代號的錯誤句往上回",
-      "chineseLinesAtInventory": 5
-    },
-    {
       "prefix": "codex_open/trust.rs",
       "audience": "混合（交給畫面／只進記錄檔）",
       "destination": "領隊照清單開實作單（歸 #3620）；記錄部分第一批不做",

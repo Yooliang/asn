@@ -3250,6 +3250,12 @@
    "to": "app/src-tauri/src/vendors/pi/pi_term.rs",
    "countOnly": true,
    "reason": "#9540 pi 自帶終端開窗程式搬進 vendors/pi，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
+   "from": "app/src-tauri/src/launch/codex_open/server.rs",
+   "to": "app/src-tauri/src/vendors/codex/codex_server.rs",
+   "countOnly": true,
+   "reason": "#9540 Codex 開窗 app-server 程式搬進 vendors/codex，只搬位置，拿名字比對的寫法不變多"
   }
  ]
 }

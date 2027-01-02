@@ -26,7 +26,6 @@
   "R5": {
    "app/src-tauri/src/launch/awaiting.rs": 7,
    "app/src-tauri/src/launch/codex_open.rs": 6,
-   "app/src-tauri/src/launch/codex_open/server.rs": 2,
    "app/src-tauri/src/launch/config.rs": 1,
    "app/src-tauri/src/launch/console.rs": 6,
    "app/src-tauri/src/launch/local.rs": 5,
