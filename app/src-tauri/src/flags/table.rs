@@ -106,6 +106,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_CODEX_REPLY_NOTE", old!("CODEX_REPLY_NOTE"), "開（設 0 關）", "回信加註", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_SKIP_VERSION_CHECK", old!("CODEX_SKIP_VERSION_CHECK"), "關（設 1 略過）", "略過 Codex 最低版本檢查", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_MANAGE", None, "關（設 1 開）", "Codex 視窗的詳情、改名、關閉、喚醒、換班接手、開新對話、停止、接手、自動交接、子代理、「/」指令、切換帳號、切換模型、重開機後自動接回，和從手機或別台開 Codex（還沒在真機試過，先關著）", &["launch/codex_open/desk.rs"], Pin::Value("false")).typed(Typed::Exact1),
+    prod("ASN_MINIMAX_ACCOUNTS", None, "關（設 1 開）", "記住這台登入過的 MiniMax 帳號、切換帳號（還沒用真的兩個帳號試過，先關著）", &["vendors/minimax/minimax_accounts.rs"], Pin::Value("false")).typed(Typed::Exact1),
     prod("ASN_WAIT_ALERT", None, "關（設 1 開）", "夥伴卡在輸入框超過兩分鐘就通知本人（實驗）", &["bridge/core.rs"], Pin::Value("false")).typed(Typed::Exact1),
     prod("ASN_TYPE_OWNER_MAIL", None, "關（設 1 開）", "本人在對話畫面打的話，直接打進 Claude 夥伴的 ASN 終端，不經外掛送（還沒在 Windows、Mac 真機試過，先關著）", &["bridge/core.rs"], Pin::Value("false")).typed(Typed::Exact1),
     prod("ASN_FORWARD_EXACT", None, "開（設 0 關）", "轉交內容與原信逐字相同（開著仍要通過啟動自我測試才生效）", &["bridge/worker/prompts.rs"], Pin::Value("true")).typed(Typed::DefaultOn),
