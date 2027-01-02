@@ -257,7 +257,7 @@ pub(crate) fn switch_model(os: &dyn Os, timing: &Timing, status: Option<&str>, w
     let old: Vec<u32> = table.iter().map(|p| p.pid).collect();
     close_session(os, timing, t.pid, &allowed, host, host.is_some()).map_err(|e| format!("{e}（手動：{manual}）"))?;
     (way.freed)();
-    let plan = Plan { name: way.name.to_string(), cwd: dir, argv, in_wt };
+    let plan = Plan { name: way.name.to_string(), cwd: dir, argv, _in_wt: in_wt };
     (way.launch)(&plan).map_err(|e| format!("原視窗已關閉，但重開失敗：{e}（手動：{manual}）"))?;
     let mut found: Option<u32> = None;
     let appeared = wait_until(os, timing.appear_wait_ms, timing.poll_ms, || {

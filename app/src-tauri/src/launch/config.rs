@@ -409,7 +409,6 @@ mod child_env_tests {
         let switch = crate::settings::src_scan::module_source("vendors/claude/claude_switch.rs");
         let wez = crate::settings::src_scan::module_source("launch/wezterm.rs");
         let body: &'static str = Box::leak(crate::settings::src_scan::prod_source(local).into_boxed_str());
-        // Windows 取出的檔案可能是 CRLF：起點字串裡的換行兩種都試
         let fn_body = |src: &'static str, start: &str, end: &str| -> &'static str {
             let crlf = start.replace('\n', "\r\n");
             src.split(start).nth(1).or_else(|| src.split(crlf.as_str()).nth(1)).unwrap_or_else(|| panic!("找不到 {start}")).split(end).next().unwrap()

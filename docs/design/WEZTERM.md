@@ -9,7 +9,7 @@
 ## 〇、先講現況（跟直覺不一樣的地方）
 
 - **ASN 現在開視窗根本不走 Windows Terminal。** #476 之後，Claude 夥伴一律用原生主控台開：`Start-Process conhost.exe "powershell.exe -NoExit -EncodedCommand …"`（`launch/local.rs:338-394`）。承載的 PowerShell 設標題、跑指令，結束後印「[ASN] 程式已結束」並停住（`local.rs:264-290`）。
-- 跟 WT 有關的只剩三處「辨識」程式：`in_windows_terminal`（`vendors/claude/claude_switch.rs:295`）、`Plan.in_wt`（只記錄，`claude_switch.rs:530`）、`find_for` 的 WT 分支（`launch/console_resolve.rs:158-168`）。
+- 跟 WT 有關的只剩三處「辨識」程式：`in_windows_terminal`（`vendors/claude/claude_switch.rs:295`）、`Plan._in_wt`（只記錄，`claude_switch.rs:530`）、`find_for` 的 WT 分支（`launch/console_resolve.rs:158-168`）。
 - pi 已經先試自帶 WezTerm，開不起來或要背景開才退回原生主控台（`vendors/pi/pi_term.rs:53-69`）。agy／grok 的終端（#286）本來就是 WezTerm。
 - 所以這次實際要換掉的是「原生主控台＋承載 PowerShell」這條路；「沒裝 WT」本來就不影響（見第八節）。
 
@@ -51,7 +51,7 @@
 
 - **退場**：`start_window_windows` 的 conhost 腳本與 `window_launcher_args(_env)`、`build_window_script(_env)`、`parse_launcher_output`（`local.rs:244-333`）；`post_close` 送 `WM_CLOSE` 那段（`claude_switch.rs:871`）；`launch/config.rs:284-286` 斷言「必須用 conhost」改寫成「Windows 開窗走 WezTerm」。
 - **`config.rs:283` 的 env_clear 斷言不能拿掉**：它要求 `local.rs` 三個開視窗路徑都 `env_clear`。改走 WezTerm 後，環境由 `wezterm.rs:117` 的 `env_clear().envs(env)` 處理，env 要由呼叫端先過 `child_env`（同 `pi_term.rs:75`）。斷言改寫成「Windows 開窗走 WezTerm、傳進去的環境經過 `child_env`」，**WezTerm 開窗與退路主控台兩條都要涵蓋**，免得 `ASN_RELAY_KEY` 等金鑰類變數漏進 claude 視窗。
-- **過渡期保留、第 4 階段才拿掉**：`is_asn_host_cmdline`／`asn_host_of`、`find_for` 的傳統主控台與 WT 分支、`in_windows_terminal`／`Plan.in_wt`。
+- **過渡期保留、第 4 階段才拿掉**：`is_asn_host_cmdline`／`asn_host_of`、`find_for` 的傳統主控台與 WT 分支、`in_windows_terminal`／`Plan._in_wt`。
 - **只當退路**：自帶 WezTerm 找不到或開不起來時，照舊開原生主控台（同 pi 現在的做法），畫面提示一次「內建終端開不起來，改用一般終端」。
 - **順帶修**：`locate_with`（`wezterm.rs:164`）只看檔案存不存在，`build.rs:8-21` 的空檔占位會被當成可用；改成大小為 0 就當找不到。
 

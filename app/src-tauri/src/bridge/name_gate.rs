@@ -289,7 +289,6 @@ mod tests {
         assert_eq!(got, want, "「-n」字面的出現處變了：只准變少，要新增請走 rewrite_args_named／resume_name；變少請同步改這份清單");
     }
 
-    /// G6：重組參數的兩個保險層本體必須自己再驗一次名字（不能因為「出口已經判過」就拿掉）
     #[test]
     fn 守門_保險層自己再驗一次名字() {
         assert!(fn_body("vendors/claude/claude_switch.rs", "fn rewrite_args_with(").contains("is_compliant("), "rewrite_args_with 要自己驗名字");

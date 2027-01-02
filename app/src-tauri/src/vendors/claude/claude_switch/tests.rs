@@ -733,7 +733,6 @@ fn 切換_成功_只殺目標那棵_並照新參數重開() {
             assert!(plan._in_wt);
             assert_eq!(plan.cwd, e.work);
             *launched.borrow_mut() = Some(plan.argv.clone());
-            // 模擬新視窗起來：寫新的工作階段、程序活著
             write_session(&dir, 500, "sid-220", &plan.name, "idle", e.work.to_str().unwrap());
             f.alive.borrow_mut().insert(500);
             Ok(())

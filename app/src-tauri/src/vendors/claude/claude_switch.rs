@@ -49,8 +49,6 @@ pub(crate) fn in_windows_terminal(table: &[Proc], pid: u32) -> bool {
     ancestors(table, pid).iter().take(6).any(|a| table.iter().any(|p| p.pid == *a && p.name == "windowsterminal.exe"))
 }
 
-/// 守門：算出「這次允許結束的 pid」。只含已確認的 root、它的後代（子先孫後）、以及（若有）它的直接父殼 `host`。
-/// 永遠不含自己（ASN）、自己的祖先、pid 0／4，也不含其他同輩程序。
 #[cfg(test)] pub(crate) fn kill_set(table: &[Proc], root: u32, host: Option<u32>, own: u32) -> Vec<u32> {
     kill_set_with(table, root, host, own, &|_| None)
 }
@@ -378,13 +376,10 @@ pub(crate) fn asn_host_of(os: &dyn Os, table: &[Proc], pid: u32) -> Option<u32> 
     parent_of(table, pid).filter(|p| (p.name == "powershell.exe" || p.name == "pwsh.exe") && os.cmdline(p.pid).map(|l| is_asn_host_cmdline(&l)).unwrap_or(false)).map(|p| p.pid)
 }
 
-/// 照原參數重開所需的資料
 pub(crate) struct Plan {
     pub name: String,
     pub cwd: PathBuf,
-    /// 含程式本身
     pub argv: Vec<String>,
-    /// 原本在 Windows Terminal 分頁裡（只做記錄：重開一律走 local::start_window，0.2.0 起是自帶的 WezTerm）
     pub _in_wt: bool,
 }
 
@@ -523,7 +518,6 @@ pub(crate) fn run_with_plugin(os: &dyn Os, dir: impl Into<crate::claude_dirs::Di
         return fail("close", reason, &manual, false);
     }
 
-    // 3. 重開
     let plan = Plan { name: target.name.clone(), cwd, argv, _in_wt: in_wt };
     if let Err(e) = launch(&plan) {
         return fail("launch", format!("原視窗已關閉，但重開失敗：{e}"), &manual, true);
