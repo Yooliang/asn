@@ -118,7 +118,7 @@ fn install_found(_found: Option<&Path>) -> Result<String, String> {
     install_here()
 }
 
-pub const WAY: crate::agent_tools::install_doors::VerifiedWay = crate::agent_tools::install_doors::VerifiedWay { tool: "claude", install: install_found, ours: None };
+pub const WAY: crate::agent_tools::install_doors::VerifiedWay = crate::agent_tools::install_doors::VerifiedWay { tool: "claude", install: install_found, ours: None, before_launch: None };
 
 pub fn install_here() -> Result<String, String> {
     let _busy = InstallBusy::take()?;

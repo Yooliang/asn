@@ -97,7 +97,10 @@ pub fn open_login_terminal(def: &ToolDef) -> Result<(), String> {
         return Err("此工具請在官方應用程式內登入".into());
     }
     let found = super::detect::resolve_binary(&def.binary).unwrap_or_else(|| def.binary.clone().into());
-    let exe = crate::agy_install::launchable(&found)?;
+    let exe = match super::install_doors::of(&def.id) {
+        Some(way) => way.launch_exe(&found)?,
+        None => found,
+    };
     spawn_interactive_terminal(&exe.to_string_lossy(), login_args(def))
 }
 
@@ -328,6 +331,13 @@ mod tests {
         assert_eq!(line("pi"), "pi");
         assert_eq!(line("mcode"), "mcode login");
         assert_eq!(unix_login_line("/home/me/my tools/claude", login_args(tool("claude").unwrap())), "'/home/me/my tools/claude' auth login");
+    }
+
+    #[test]
+    fn _9780_登入終端照登記表檢查_不直接叫某一家的檢查() {
+        let src = include_str!("install.rs");
+        assert!(!src.contains(["agy_install::", "launchable"].concat().as_str()), "共用檔不寫某一家的做法");
+        assert!(src.contains("way.launch_exe(&found)"), "照登記表呼叫登入前檢查");
     }
 
     #[test]

@@ -790,6 +790,7 @@ impl Engine for CodexEngine {
 }
 
 #[cfg(all(test, target_os = "linux"))]
+#[path = "../../vendors/codex/codex_group_tests.rs"]
 mod group_tests;
 
 #[cfg(test)]
