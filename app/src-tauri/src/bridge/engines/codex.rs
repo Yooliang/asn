@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod detected;
+#[path = "../../vendors/codex/codex_held.rs"]
 mod held;
 #[path = "../../vendors/codex/codex_holder.rs"]
 pub(crate) mod holder;
