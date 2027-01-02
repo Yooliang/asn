@@ -100,8 +100,8 @@
           "why": "跟 Grok 走同一份程式，沒有單獨試過"
         },
         "auto-handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "它壓縮過不會說，看用量從過半掉下來算一次；用真的 mcode 接假的模型看過，沒有用真的帳號試"
         },
         "adopt": {
           "status": "todo",

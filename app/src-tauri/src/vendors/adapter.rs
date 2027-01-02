@@ -1,7 +1,10 @@
+use crate::quota_readers::ReadWindows;
 use crate::vendor_agy::Agy;
 use crate::vendor_codex::Codex;
 use crate::vendor_grok::Grok;
 use crate::vendor_minimax::MiniMax;
+use serde_json::Value;
+use std::path::Path;
 
 pub struct ChannelStart<'a> {
     pub before: &'a [String],
@@ -61,6 +64,12 @@ pub trait VendorAdapter: Sync {
         None
     }
     fn refused(&self, _who: &str, _error: &str, _now_ms: i64) -> Option<Refused> {
+        None
+    }
+    fn compacts_unsaid(&self) -> bool {
+        false
+    }
+    fn quota_in_use<'a>(&self, _home: &Path, _read: &'a ReadWindows) -> Option<&'a Vec<Value>> {
         None
     }
     fn channel_args(&self, start: &ChannelStart) -> Vec<String> {
