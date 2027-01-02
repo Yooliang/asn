@@ -66,7 +66,7 @@ fn ok(v: Vendor) -> VendorModels {
 
 #[test]
 fn claude_固定讀不到_不寫死任何清單() {
-    let r = crate::rt::block_on(probe_uncached(Vendor::Claude));
+    let r = crate::rt::block_on(probe_uncached(Vendor::Claude, true));
     assert_eq!((r.status, r.code, r.models.len(), r.vendor.as_str()), (Status::Unavailable, Some(Code::Unsupported), 0, "claude"));
     assert!(r.reason.contains("--model"));
 }
@@ -560,8 +560,8 @@ const GROK_OLD: &str = include_str!("../../../tests/fixtures/grok-models/old-ver
 const CODEX_FIXTURE: &str = include_str!("../../../tests/fixtures/codex-models/debug-models.json");
 
 #[test]
-fn grok_廠牌明列_all_五家_pi_最後_id_與執行檔() {
-    assert_eq!(Vendor::ALL, [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Muse, Vendor::Pi]);
+fn grok_廠牌明列_all_七家_pi_最後_id_與執行檔() {
+    assert_eq!(Vendor::ALL, [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Minimax, Vendor::Muse, Vendor::Pi]);
     assert_eq!((Vendor::Grok.id(), Vendor::Grok.binary()), ("grok", "grok"));
     assert_eq!(Vendor::from_id("grok"), Some(Vendor::Grok));
     assert!(include_str!("mod.rs").split("#[cfg(test)]").next().unwrap().contains("super::resolve_binary(v.binary())"));

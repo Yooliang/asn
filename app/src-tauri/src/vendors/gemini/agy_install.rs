@@ -609,7 +609,7 @@ mod tests {
             ("launch/term/grok_resume.rs", "只起 grok"),
             ("launch/screen_reading/claude.rs", "只找 claude"),
             ("launch/term/facade.rs", "只回答開不開得了"),
-            ("launch/term/helpers.rs", "只從設定拿指令，由 term/open.rs 起"),
+            ("launch/term/helpers.rs", "只從設定拿指令，由 term/open.rs 起"), ("vendors/minimax/minimax_models.rs", "只起 mcode"),
             ("vendors/grok/grok_quota.rs", "只回答 grok 有沒有"),
         ];
         const ALSO: [&str; 1] = ["shell/login_phone/agent.rs"];
