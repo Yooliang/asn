@@ -3163,6 +3163,12 @@
    "reason": "#2284 假後端搬到獨立測試檔（大檔只能縮）"
   },
   {
+   "from": "app/src-tauri/src/launch/claude_screen/held.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_held.rs",
+   "countOnly": true,
+   "reason": "#9546 Claude 被扣住信件畫面判讀搬進 vendors/claude，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
    "from": "app/src-tauri/src/bridge/launcher.rs",
    "to": "app/src-tauri/src/bridge/launcher/late.rs",
    "reason": "#3815 開窗等待 wait_for_window 搬到 launcher/late.rs，跟晚開好的偵測放一起，只搬不改"
