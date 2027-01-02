@@ -97,8 +97,8 @@
       "why": "只看得到它自己報的件數"
     },
     "stuck": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "cannot",
+      "why": "擁有者 2026-12-30 決定忙太久不標「可能停住了」，名單上的紅綠燈已經夠看"
     },
     "context": {
       "status": "done",
