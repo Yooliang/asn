@@ -28,7 +28,7 @@ export const AsnMinimaxAccounts = {
       <asn-setting-row v-if="st.saved.length" :label="t('minimax_account.count', { count: st.saved.length })">
         <template #under><asn-note>{{ t('minimax_account.where') }}</asn-note></template>
       </asn-setting-row>
-      <asn-note v-if="!st.needsEmail && !st.saved.some(a => a.current)">{{ t('minimax_account.not_signed_in') }}</asn-note>
+      <asn-note v-if="!st.needsEmail && !st.saved.some(a => a.current)">{{ st.renewing ? t('minimax_account.busy') : t('minimax_account.not_signed_in') }}</asn-note>
       <asn-status v-if="st.msg" :kind="st.failed ? 'fail' : 'ok'" :text="st.msg"></asn-status>
     </asn-setting-section>`,
 }

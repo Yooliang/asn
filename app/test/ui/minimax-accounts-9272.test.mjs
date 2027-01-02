@@ -89,5 +89,9 @@ test('#9272 進階設定的 MiniMax 頁：沒填過才有 email 欄，按「記�
     assert.ok(m.find('.asn-status.k-ok').textContent.includes('a@x.test'))
   })
   await card({ on: true, needs_email: false, saved: [] }, m => assert.ok(words(m).includes(t('minimax_account.not_signed_in'))))
+  await card({ on: true, needs_email: false, renewing: true, saved: SAVED.map(a => ({ ...a, current: false })) }, m => {
+    assert.ok(words(m).includes(t('minimax_account.busy')))
+    assert.ok(!words(m).includes(t('minimax_account.not_signed_in')), '正在更新登入不能說成沒登入')
+  })
   await card({ on: false, needs_email: false, saved: [] }, m => assert.ok(!words(m).includes(t('minimax_account.not_signed_in'))))
 })
