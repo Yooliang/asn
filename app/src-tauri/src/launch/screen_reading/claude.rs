@@ -1,5 +1,5 @@
 use super::{ask, reply, Reading, Screen};
-use crate::agent_tools::models::{pi_env_from, run_with_input, RunFail, Spawn};
+use crate::agent_tools::models::{run_with_input, whole_env_from, RunFail, Spawn};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -24,7 +24,7 @@ pub(super) async fn ask_claude(data_dir: &Path, system: &str, question: String) 
     let program = crate::agent_tools::resolve_binary("claude").ok_or("no claude on this computer")?;
     let cwd = data_dir.join("screen-reading");
     std::fs::create_dir_all(&cwd).map_err(|e| format!("no folder to ask from: {:?}", e.kind()))?;
-    let spec = spawn(program, cwd, pi_env_from(&crate::appimage::vars_os()), system);
+    let spec = spawn(program, cwd, whole_env_from(&crate::appimage::vars_os()), system);
     run_with_input(spec, Some(question), TIMEOUT).await.map_err(|e| why(&e))
 }
 

@@ -41,12 +41,12 @@ pub(super) struct LH {
 
 type Opened = (Arc<LateEnv>, Arc<Launcher>, UnboundedReceiver<Launched>, Arc<Mutex<Vec<String>>>);
 
-pub(super) fn open(h: &H, base: Arc<FakeEnv>, wired: bool) -> Opened {
+pub(super) fn open(h: &H, base: Arc<FakeEnv>, wired: bool, late_ms: u64) -> Opened {
     let env = Arc::new(LateEnv { base, late: Mutex::new(None), asked: Mutex::new(vec![]) });
     let relay = Arc::new(Relay::new(h.fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let sessions = h.sessions.path().to_path_buf();
     let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || Some(super::super::super::roster::read_sessions(&sessions, |p| p < 90_000, 0, "T-收發室")?.into_iter().map(|w| w.name).collect()));
-    let (l, rx) = Launcher::new_with(relay, h.core.log.clone(), h.work.path().to_path_buf(), env.clone(), names, (100, 300, 20));
+    let (l, rx) = Launcher::new_with(relay, h.core.log.clone(), h.work.path().to_path_buf(), env.clone(), names, (100, late_ms, 20));
     let hooked: Arc<Mutex<Vec<String>>> = Arc::default();
     if wired {
         let log = hooked.clone();
@@ -56,11 +56,17 @@ pub(super) fn open(h: &H, base: Arc<FakeEnv>, wired: bool) -> Opened {
     (env, l, rx, hooked)
 }
 
+pub(super) const LATE_MS: u64 = 300;
+
 pub(super) async fn lharness(wired: bool) -> LH {
+    lharness_waiting(wired, LATE_MS).await
+}
+
+pub(super) async fn lharness_waiting(wired: bool, late_ms: u64) -> LH {
     let mut h = harness(&[("T-甲", "idle")]).await;
     let proj = tempfile::tempdir().unwrap();
     let base = FakeEnv::with(h.sessions.path(), proj.path(), |e| e.appear = false);
-    let (env, l, rx, hooked) = open(&h, base, wired);
+    let (env, l, rx, hooked) = open(&h, base, wired, late_ms);
     h.core.set_launcher(l.clone());
     LH { h, env, l, rx, proj, hooked }
 }

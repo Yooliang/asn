@@ -19,7 +19,7 @@ export const QUOTA_TEXT = {
   refreshRisk: '這是非公開的登入方式，可能隨時失效，也可能不符合服務條款；失效時要重新登入。',
   refreshStopped: '換新失敗就不會再試，請重新登入該帳號，或關閉後再打開。',
   minimax: 'MiniMax',
-  minimaxNote: 'key 只存在這台電腦，存好後不會再顯示。最多 2 個帳號。',
+  minimaxNote: '額度用你貼的 key 讀：MiniMax 官方程式的登入沒有給讀額度的方法。key 只存在這台電腦，存好後不會再顯示。最多 2 個帳號。',
   minimaxUnsupported: '只能在 Windows 電腦設定。',
   minimaxOpen: '加入帳號',
   minimaxCount: n => `已存 ${n} 個帳號。`,

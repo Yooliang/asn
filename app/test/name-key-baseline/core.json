@@ -86,6 +86,7 @@
    "app/src-tauri/src/vendors/claude/claude_resume_name.rs": 3,
    "app/src-tauri/src/vendors/claude/claude_switch.rs": 1,
    "app/src-tauri/src/vendors/claude/claude_switch/cmdline.rs": 3,
+   "app/src-tauri/src/vendors/codex/codex_server.rs": 2,
    "app/src-tauri/src/vendors/grok/grok_adopt.rs": 1,
    "app/src-tauri/src/vendors/pi/pi_control.rs": 3,
    "app/src-tauri/src/vendors/pi/pi_launch.rs": 2,
