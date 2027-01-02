@@ -2,7 +2,7 @@
 pub mod agent;
 #[path = "login_phone/bind_cmd.rs"]
 pub mod bind_cmd;
-#[path = "login_phone/binary.rs"]
+#[path = "../vendors/claude/claude_login_phone_binary.rs"]
 pub mod binary;
 #[path = "login_phone/pair_cmd.rs"]
 pub mod pair_cmd;
@@ -30,7 +30,7 @@ mod phone_pair_tests;
 #[path = "login_phone/record_tests.rs"]
 mod record_tests;
 #[cfg(all(test, unix))]
-#[path = "login_phone/binary_tests.rs"]
+#[path = "../vendors/claude/claude_login_phone_binary_tests.rs"]
 mod binary_tests;
 #[cfg(all(test, unix))]
 #[path = "login_phone/pair_cmd_tests.rs"]
