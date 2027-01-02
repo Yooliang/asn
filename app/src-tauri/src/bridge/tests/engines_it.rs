@@ -1168,7 +1168,7 @@ impl Cx {
     fn set_state(&self, f: impl FnOnce(&mut Value)) {
         let mut s: Value = serde_json::from_str(&std::fs::read_to_string(&self.state).unwrap()).unwrap();
         f(&mut s);
-        std::fs::write(&self.state, s.to_string()).unwrap();
+        std::fs::write(self.state.with_extension("ready"), s.to_string()).and_then(|()| std::fs::rename(self.state.with_extension("ready"), &self.state)).unwrap();
     }
 }
 
