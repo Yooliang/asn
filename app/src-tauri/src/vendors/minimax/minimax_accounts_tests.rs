@@ -51,6 +51,25 @@ impl Pc {
     }
 }
 
+pub(crate) struct Here(Pc);
+
+impl Here {
+    pub(crate) fn two() -> Here {
+        let p = Pc::two();
+        TEST_SHELF.set(Some(p.at.clone()));
+        Here(p)
+    }
+    pub(crate) fn signed_in(&self) -> Option<String> {
+        list(&self.0.at).saved.into_iter().find(|a| a.current).map(|a| a.email)
+    }
+}
+
+impl Drop for Here {
+    fn drop(&mut self) {
+        TEST_SHELF.set(None);
+    }
+}
+
 fn texts(who: &str, turn: &str, generation: u64, region: &str) -> [String; 2] {
     pair(who, turn, generation, region).map(|(_, text)| text)
 }
