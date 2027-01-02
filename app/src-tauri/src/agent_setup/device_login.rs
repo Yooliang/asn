@@ -5,14 +5,15 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-mod minimax;
-pub use minimax::{MiniMax, MINIMAX_HOSTS};
+#[path = "../vendors/minimax/minimax_device_login.rs"]
+mod minimax_device_login;
+pub use minimax_device_login::{MiniMax, MINIMAX_HOSTS};
 #[path = "../vendors/codex/codex_device_login.rs"]
 mod codex_device_login;
 pub use codex_device_login::{codex_login_check, Codex, CODEX_HOSTS};
 pub(crate) use codex_device_login::codex_status;
 #[cfg(test)]
-pub use minimax::tests::for_real as minimax_for_real;
+pub use minimax_device_login::tests::for_real as minimax_for_real;
 
 fn wipe(s: String) {
     let mut b = s.into_bytes();
