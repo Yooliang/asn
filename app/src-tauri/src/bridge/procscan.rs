@@ -9,7 +9,9 @@
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
-/// 一個程序的快照
+#[path = "../vendors/process_marks.rs"]
+mod marks;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProcInfo {
     pub pid: u32,
@@ -57,7 +59,7 @@ impl ProcAgent {
         } else {
             "（前景）"
         };
-        let engine = if self.engine == MUSE_CODE { "muse" } else { self.engine.as_str() };
+        let engine = marks::by_engine(&self.engine).map_or(self.engine.as_str(), |m| m.shown);
         match &self.label {
             Some(l) => format!("{engine} · {l} #{}{place}", self.pid),
             None => format!("{engine} #{}{place}", self.pid),
@@ -106,49 +108,7 @@ const RUNTIMES: &[&str] = &["node", "nodejs", "mainthread", "node-mainthread", "
 
 pub fn is_candidate_exe(exe: &str) -> bool {
     let s = exe_stem(exe);
-    engine_of_name(&s).is_some() || RUNTIMES.contains(&s.as_str())
-}
-
-fn engine_of_name(stem: &str) -> Option<&'static str> {
-    Some(match stem {
-        "claude" => "claude",
-        "codex" => "codex",
-        "pi" => "pi",
-        "gemini" => "gemini",
-        "agy" => "gemini",
-        "grok" => "grok",
-        "mcode" | "minimax-code" => "minimax",
-        "dsh" => "deepseek",
-        s if s == "muse" || s.starts_with("muse-bin-") => MUSE_CODE,
-        _ => return None,
-    })
-}
-
-const MUSE_CODE: &str = "muse-code";
-
-fn engine_of_script(script: &str) -> Option<&'static str> {
-    let p = script.replace('\\', "/").to_lowercase();
-    if p.contains("/@anthropic-ai/claude-code/") || p.contains("/claude-code/") {
-        return Some("claude");
-    }
-    if p.contains("/@openai/codex/") {
-        return Some("codex");
-    }
-    if p.contains("/@minimax-ai/code/") {
-        return Some("minimax");
-    }
-    if p.contains("/@deepseek-ai/dsh/") {
-        return Some("deepseek");
-    }
-    if p.contains("/@google/gemini-cli/") {
-        return Some("gemini");
-    }
-    if p.contains("pi-coding-agent") || p.contains("/@mariozechner/pi") {
-        return Some("pi");
-    }
-    let base = p.rsplit('/').next().unwrap_or("");
-    let stem = base.rsplit_once('.').map(|x| x.0).unwrap_or(base);
-    engine_of_name(stem).filter(|e| *e != MUSE_CODE)
+    marks::by_program(&s).is_some() || RUNTIMES.contains(&s.as_str())
 }
 
 pub fn is_pi_process(exe: &str, cmdline: &[String]) -> bool {
@@ -180,21 +140,18 @@ pub fn run_args(exe: &str, cmdline: &[String]) -> Vec<String> {
     identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).map(|(_, a)| a).unwrap_or_default()
 }
 
-const NAMED_UNLIKE_PROGRAM: &[&str] = &["minimax", "deepseek"];
-
 fn identify(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
-    if let Some(e) = NAMED_UNLIKE_PROGRAM.iter().find(|e| p.light && **e == p.exe) {
-        return Some((e, vec![]));
+    if let Some(m) = marks::by_engine(&p.exe).filter(|_| p.light) {
+        return Some((m.engine, vec![]));
     }
     let stem = exe_stem(&p.exe);
     let rest: &[String] = p.cmdline.get(1..).unwrap_or(&[]);
-    if let Some(e) = engine_of_name(&stem) {
-        return Some((e, rest.to_vec()));
+    if let Some(m) = marks::by_program(&stem) {
+        return Some((m.engine, rest.to_vec()));
     }
     if RUNTIMES.contains(&stem.as_str()) {
         let i = rest.iter().position(|a| !a.starts_with('-'))?;
-        let e = engine_of_script(&rest[i])?;
-        return Some((e, rest[i + 1..].to_vec()));
+        return Some((marks::by_script(&rest[i])?.engine, rest[i + 1..].to_vec()));
     }
     None
 }
@@ -202,13 +159,7 @@ fn identify(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
 const NON_RUN_SUBCOMMANDS: &[&str] = &["mcp", "login", "logout", "config", "install", "update", "upgrade", "doctor", "auth", "plugin", "plugins", "setup-token", "completion"];
 
 fn is_run(engine: &str, args: &[String]) -> bool {
-    if !is_invocation(args) {
-        return false;
-    }
-    if engine == "claude" {
-        return args.iter().any(|a| a == "-p" || a == "--print" || a.starts_with("--print="));
-    }
-    true
+    is_invocation(args) && marks::by_engine(engine).is_none_or(|m| (m.listed)(args))
 }
 
 fn is_invocation(args: &[String]) -> bool {
@@ -219,22 +170,11 @@ pub fn interactive_run(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
     identify(p).filter(|(e, args)| is_invocation(args) && !is_background(e, args))
 }
 
-const DSH_WITHOUT_TERMINAL: &[&str] = &["web", "headless", "acp", "sdk", "sdk-minimal"];
-
-fn dsh_profile_of(args: &[String]) -> Option<&str> {
-    let first = args.first()?;
-    if first == "--profile" {
-        return args.get(1).map(String::as_str);
-    }
-    Some(first.strip_prefix("--profile=").unwrap_or(first))
-}
-
 fn is_background(engine: &str, args: &[String]) -> bool {
     let has = |x: &str| args.iter().any(|a| a == x);
-    (engine == "deepseek" && dsh_profile_of(args).is_some_and(|p| DSH_WITHOUT_TERMINAL.contains(&p)))
+    marks::by_engine(engine).is_some_and(|m| (m.no_terminal)(args))
         || has("-p")
         || has("--print")
-        || (engine == "grok" && args.iter().any(|a| matches!(a.split('=').next(), Some("--single" | "--prompt-file" | "--prompt-json"))))
         || args.iter().any(|a| a.starts_with("--print="))
         || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve") | Some("acp"))
         || (has("agent") && (has("stdio") || has("headless") || has("serve") || has("leader")))
@@ -471,7 +411,7 @@ pub fn scan_system_excluding(skip: &[u32]) -> Vec<ProcAgent> {
 
 #[cfg(not(windows))]
 mod imp {
-    use super::{engine_of_name, engine_of_script, exe_stem, ProcInfo, RUNTIMES};
+    use super::{exe_stem, marks, ProcInfo, RUNTIMES};
     use std::io::Read;
     use std::os::unix::fs::MetadataExt;
     use std::path::Path;
@@ -514,7 +454,7 @@ mod imp {
             let mine = owner.is_none_or(|u| std::fs::metadata(&dir).is_ok_and(|m| m.uid() == u));
             let engine: Option<String> = if !mine {
                 None
-            } else if engine_of_name(&stem).is_some() {
+            } else if marks::by_program(&stem).is_some() {
                 Some(stem)
             } else if RUNTIMES.contains(&stem.as_str()) {
                 engine_from_cmdline_prefix(&read_prefix(&dir.join("cmdline"))).map(String::from)
@@ -548,7 +488,7 @@ mod imp {
         if script.is_empty() || script[0] == b'-' {
             return None;
         }
-        engine_of_script(&String::from_utf8_lossy(script))
+        marks::by_script(&String::from_utf8_lossy(script)).map(|m| m.engine)
     }
 }
 
