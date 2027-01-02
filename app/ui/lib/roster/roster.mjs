@@ -35,6 +35,7 @@ export function usageOf(raw, at = Date.now()) {
   return {
     has: true, account: null, ctxPct: null, ...compactFields, tokens,
     ageSec: usageNum(raw.age_s ?? raw.age_sec), ageAt: at, device: typeof raw.device === 'string' ? raw.device.trim().slice(0, 60) : '',
+    login: ['plan', 'key'].includes(raw.login) ? raw.login : null,
     calc: 'idle', calcError: '',
     firstAt: activeAtOf(raw.first_at), sinceAt: activeAtOf(raw.since_at), sinceTotal: usageNum(raw.since_total),
     customConfig: typeof raw.custom_config === 'boolean' ? raw.custom_config : null,
