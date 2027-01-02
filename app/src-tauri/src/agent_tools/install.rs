@@ -249,11 +249,11 @@ mod tests {
     #[test]
     fn 清單標_verified_的每一家都有對應的安裝流程_反過來也是_6613() {
         for def in super::super::catalog::tools() {
-            assert_eq!(super::install_doors::of(&def.id).is_some(), def.install == InstallKind::Verified, "{}：清單標記與分派不一致", def.id);
+            assert_eq!(super::super::install_doors::of(&def.id).is_some(), def.install == InstallKind::Verified, "{}：清單標記與分派不一致", def.id);
         }
-        assert_eq!(super::install_doors::of("claude").map(|way| way.tool), Some("claude"));
-        assert_eq!(super::install_doors::of("codex").map(|way| way.tool), Some("codex"));
-        assert_eq!(super::install_doors::of("agy").map(|way| way.tool), Some("agy"));
+        assert_eq!(super::super::install_doors::of("claude").map(|way| way.tool), Some("claude"));
+        assert_eq!(super::super::install_doors::of("codex").map(|way| way.tool), Some("codex"));
+        assert_eq!(super::super::install_doors::of("agy").map(|way| way.tool), Some("agy"));
     }
 
     #[test]
