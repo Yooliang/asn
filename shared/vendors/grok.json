@@ -137,15 +137,14 @@
           "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
-          "status": "ready",
-          "why": "分支已寫好",
+          "status": "done",
+          "why": "程式面已驗過，真機驗收在 #4647",
           "issues": [
             7762
           ]
         },
         "tokens": {
-          "status": "ready",
-          "why": "分支已寫好",
+          "status": "done",
           "issues": [
             7808
           ]

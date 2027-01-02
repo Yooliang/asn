@@ -310,9 +310,6 @@
     "src/agent_setup/login.rs": {
       "allow dead_code": 1
     },
-    "src/agent_setup/setup.rs": {
-      "allow dead_code": 1
-    },
     "src/agent_setup/verified_install.rs": {
       "allow dead_code": 2
     },

@@ -225,10 +225,10 @@ mod tests {
         for old in ["apply_resume", "find_latest_session", "resume::find_", "\"--resume\""] {
             assert!(!prod.contains(old), "local.rs 不能再有依名字接續舊對話的寫法：{old}");
         }
-        let me = crate::settings::src_scan::module_source("launch/resume.rs");
+        let me = crate::settings::src_scan::module_source("vendors/claude/claude_resume.rs");
         let me_prod = me.split("#[cfg(test)]").next().unwrap();
         for old in ["fn find_latest_session", "fn apply_resume", "fn live_conflict"] {
-            assert!(!me_prod.contains(old), "resume.rs 不能再有依名字找對話的函式：{old}");
+            assert!(!me_prod.contains(old), "claude_resume.rs 不能再有依名字找對話的函式：{old}");
         }
     }
 }
