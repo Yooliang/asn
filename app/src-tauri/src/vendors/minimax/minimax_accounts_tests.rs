@@ -196,22 +196,27 @@ fn _9272_minimax_帳號_同一個人在兩區各算一個_目標區沒填過的�
 #[test]
 fn _9272_minimax_帳號_沒有帳號編號的登入_重新登入後同一個_email_可以再填() {
     let p = pc();
-    let sign_in = |epoch: &str| {
-        let [auth, state] = texts("a", epoch, 1, "en").map(|t| serde_json::from_str::<serde_json::Value>(&t).unwrap());
+    let sign_in_at = |region: &str, epoch: &str| {
+        let [auth, state] = texts("a", epoch, 1, region).map(|t| serde_json::from_str::<serde_json::Value>(&t).unwrap());
         let mut auth = auth;
         for r in auth["records"].as_object_mut().unwrap().values_mut() {
             r.as_object_mut().unwrap().retain(|k, _| k != "accountId" && k != "subject");
             r["loginEpoch"] = json!(epoch);
         }
-        p.write("en", "auth.json", &auth.to_string());
-        p.write("en", "auth-state.json", &state.to_string());
+        p.write(region, "auth.json", &auth.to_string());
+        p.write(region, "auth-state.json", &state.to_string());
     };
+    let sign_in = |epoch: &str| sign_in_at("en", epoch);
     sign_in("1");
     name_current(&p.at, "a@x.test").unwrap();
     sign_in("2");
     assert!(list(&p.at).needs_email);
     assert_eq!(name_current(&p.at, "a@x.test"), Ok("a@x.test".into()));
     assert_eq!(list(&p.at).saved.len(), 1);
+    sign_in_at("cn", "3");
+    std::fs::create_dir_all(p.at.mcode.join("preferences")).unwrap();
+    std::fs::write(p.at.mcode.join("preferences/mcode-region.json"), r#"{"version":1,"regions":{"prod":"cn"},"updatedAtMs":5}"#).unwrap();
+    assert_eq!(name_current(&p.at, "a@x.test"), Err(fixed("zh-Hant", "minimax_account.taken").to_string()));
 }
 
 #[test]

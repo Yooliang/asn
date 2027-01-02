@@ -118,7 +118,7 @@ pub fn name_current(at: &Shelf, email: &str) -> Result<String, String> {
     if let Some(known) = at.name_of(&now).filter(|known| *known != email) {
         return Err(text("zh-Hant", "minimax_account.named", &[("email", &known)]));
     }
-    let other = |l: &Login| !l.same(&now) && !(l.known_by_login_only() && now.known_by_login_only());
+    let other = |l: &Login| !l.same(&now) && !(l.region == now.region && l.known_by_login_only() && now.known_by_login_only());
     if read(&at.file_of(&email)).is_some_and(|(_, l)| other(&l)) {
         return Err(fixed("zh-Hant", "minimax_account.taken").to_string());
     }
