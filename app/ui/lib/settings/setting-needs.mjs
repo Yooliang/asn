@@ -113,6 +113,7 @@ export const ITEM_NEEDS = build(
   group(['hostAgents'], 'launch-max', 'file.launch-prefs.maxPerHourSet'),
   group(['hostAgents'], 'launch-remote-control', 'file.launch-prefs.claudeRemoteControl'),
   group(['hostAgents'], 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'file.launch-prefs.cwdAllow'),
+  group(['hostAgents'], 'minimax-name'),
   group(['hostAgents'], 'launch-install-ask', 'launch-install-yes', 'launch-install-no'),
   group(['hostAgents'], 'launch-recheck'),
   group(['hostAgents'], 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'pi-login', 'pi-logins-read', 'pi-logins-recheck', 'pi-logins-open', 'pi-logins-leave'),

@@ -1,11 +1,12 @@
-import { codexManageOn } from '../core/flags.mjs'
+import { codexManageOn, minimaxAccountsOn } from '../core/flags.mjs'
 import { t } from '../i18n/t.mjs'
 
-const NAME = Object.freeze({ claude: 'Claude', codex: 'Codex', grok: 'Grok' })
+const NAME = Object.freeze({ claude: 'Claude', codex: 'Codex', grok: 'Grok', minimax: 'MiniMax' })
+const OPEN = Object.freeze({ codex: codexManageOn, minimax: minimaxAccountsOn })
 
 export const switchVendorOf = vendor => (Object.hasOwn(NAME, vendor ?? '') ? vendor : 'claude')
 export const switchVendorName = vendor => NAME[switchVendorOf(vendor)]
-export const switchableVendors = () => Object.keys(NAME).filter(v => v !== 'codex' || codexManageOn())
+export const switchableVendors = () => Object.keys(NAME).filter(v => !Object.hasOwn(OPEN, v) || OPEN[v]())
 export const canSwitchVendor = vendor => switchableVendors().includes(vendor)
 export function rowSwitchOf({ vendor, email, node, label } = {}) {
   if (!email || !node) return null

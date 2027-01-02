@@ -48,7 +48,9 @@ mod tests {
     #[test]
     fn _9228_額度用完_有重置時間就說多久後_沒有或已經過了就不說() {
         let real = "usage limit exceeded, 5-hour usage limit reached for Token Plan Starter (0/0 used), resets at 2026-05-15T15:00:00Z (2056)";
-        assert_eq!(told(real), Some((true, "小明 的 MiniMax 額度用完了，約 2 小時 0 分後重置，到時候再寄一次。".into())));
+        for (real, left) in [(real.to_string(), "2 小時 0 分"), (real.replace("15:00:00Z", "15:00:01Z"), "2 小時 1 分")] {
+            assert_eq!(told(&real), Some((true, format!("小明 的 MiniMax 額度用完了，約 {left}後重置，到時候再寄一次。"))));
+        }
         for none in ["usage limit exceeded (2056)", "usage limit exceeded, resets at 2026-05-15T12:59:59Z (2056)", "usage limit exceeded, resets at soon (2056)"] {
             assert_eq!(told(none), Some((true, "小明 的 MiniMax 額度用完了，要等它重置才能繼續。".into())), "{none}");
         }
@@ -58,7 +60,7 @@ mod tests {
     fn _9228_沒開自動扣點數_和送太快_各說各的_送太快不算用完() {
         let (spent, why) = told("usage limit reached and credit auto consumption is off (2067)").unwrap();
         assert!(spent && why.contains("點數"), "{why}");
-        for code in TOO_FAST {
+        for code in [1002, 1039, 1041, 1045, 2045, 2046, 2047, 2062] {
             let (spent, why) = told(&format!("rate limit exceeded ({code})")).unwrap();
             assert!(!spent && why.contains("不是額度用完"), "{code} {why}");
         }
@@ -66,7 +68,7 @@ mod tests {
 
     #[test]
     fn _9228_認不得的代碼照舊走共用的說法() {
-        for other in ["insufficient balance (1008)", "usage limit exceeded", "x (20566)", "x (abcd)", "(2056"] {
+        for other in ["insufficient balance (1008)", "usage limit exceeded", "x (20566)", "x (02056)", "x (abcd)", "(2056"] {
             assert_eq!(told(other), None, "{other}");
         }
     }

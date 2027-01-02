@@ -8,6 +8,10 @@ fn fake_client(dir: &tempfile::TempDir, usage: &str, log: crate::bridge::engines
 }
 
 pub(super) fn fake_client_env(dir: &tempfile::TempDir, usage: &str, extra: &[(&str, &str)], log: crate::bridge::engines::rpc::Log) -> AcpClient {
+    fake_client_as("node", dir, usage, extra, log)
+}
+
+pub(super) fn fake_client_as(command: &str, dir: &tempfile::TempDir, usage: &str, extra: &[(&str, &str)], log: crate::bridge::engines::rpc::Log) -> AcpClient {
     let fake = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-acp-worker.mjs").display().to_string();
     let mut env = crate::bridge::engines::acp_sensitive::env_without_homes();
     env.push(("FAKE_ACP_USAGE".into(), usage.into()));
@@ -15,7 +19,7 @@ pub(super) fn fake_client_env(dir: &tempfile::TempDir, usage: &str, extra: &[(&s
         env.push((k.to_string(), v.to_string()));
     }
     AcpClient::spawn(AcpOpts {
-        command: "node".into(),
+        command: command.into(),
         args: vec![fake],
         cwd: dir.path().to_path_buf(),
         env,

@@ -143,7 +143,7 @@ impl AcpClient {
         let (main2, aside) = (main.clone(), o.on_aside.clone());
         let spent: Arc<Mutex<Tally>> = Arc::default();
         let spent2 = spent.clone();
-        let packed = Packed::default();
+        let packed = Packed::of_program(&o.command);
         let packed2 = packed.clone();
         let left = Left { chunks: chunks.clone(), said: Default::default(), tell: o.on_aside.clone() };
         let left2 = left.clone();
@@ -186,7 +186,7 @@ impl AcpClient {
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         m2.lock().unwrap().entry(sid.clone()).or_default().from_update = true;
-                        packed2.read(&sid);
+                        packed2.read(&sid, u2.lock().unwrap().get(&sid).copied(), read);
                         if store_usage(&mut u2.lock().unwrap(), sid, read) {
                             ulog(format!("ACP 內容用量不合理，名單先不顯示用量：{u}"));
                         }
@@ -369,7 +369,7 @@ impl AcpClient {
         let (from_update, limit) = self.meta.lock().unwrap().get(sid).map_or((false, None), |m| (m.from_update, m.limit));
         if !from_update {
             if let Some(read) = usage_of_prompt(&r, limit) {
-                self.packed.read(sid);
+                self.packed.read(sid, Some(self.context_read(sid)), read);
                 store_usage(&mut self.usage.lock().unwrap(), sid.to_string(), read);
             }
         }

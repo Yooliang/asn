@@ -126,6 +126,7 @@ async fn _9228_minimax_額度用完講得出是哪一種_送太快不標成額�
     assert!(w.explain(&spent).starts_with("Gem 的 MiniMax 額度用完了"));
     assert_eq!(w.status(), "quota");
     assert!(w.explain(&fail("500 insufficient balance (1008)")).contains("加值"));
+    assert!(w.explain(&WorkerError::new("auth", "sign in again (2056)")).contains("需要登入"));
     let (other, _dir) = worker_with("acp", "gemini");
     assert!(other.explain(&fail("429 usage limit exceeded (2056)")).contains("稍後再試"));
 }
