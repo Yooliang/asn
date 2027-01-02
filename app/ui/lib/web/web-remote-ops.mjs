@@ -160,7 +160,7 @@ export function acctEmail(raw) {
 
 export const acctListBody = ({ node, ask }) => ({ node: acctNode(node), ...(ask === true ? { ask: true } : {}) })
 
-const ACCT_SWITCH_VENDORS = new Set(['claude', 'grok', 'codex'])
+const ACCT_SWITCH_VENDORS = new Set(['claude', 'grok', 'codex', 'minimax'])
 
 export function acctSwitchBody({ node, email, vendor, clientId: again }) {
   const n = acctNode(node)
