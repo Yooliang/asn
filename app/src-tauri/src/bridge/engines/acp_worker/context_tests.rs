@@ -37,7 +37,7 @@ impl Driver for Probe {
     }
 }
 
-fn worker(dir: &std::path::Path) -> WorkerHandle {
+pub(super) fn worker(dir: &std::path::Path) -> WorkerHandle {
     worker_of(dir, None, Arc::new(|_| {}))
 }
 
