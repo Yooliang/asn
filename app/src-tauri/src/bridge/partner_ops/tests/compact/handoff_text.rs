@@ -94,7 +94,7 @@ fn _2705_請夥伴交接的文字只有一個出口_沒有別的地方另寫一�
                 if p.file_name().is_some_and(|n| n != "tests" && n != "target") {
                     walk(&p, out);
                 }
-            } else if p.extension().is_some_and(|x| x == "rs") && !p.file_name().unwrap().to_string_lossy().starts_with("tests") {
+            } else if p.extension().is_some_and(|x| x == "rs") && !p.file_name().unwrap().to_string_lossy().starts_with("tests") && !p.file_name().unwrap().to_string_lossy().ends_with("_tests.rs") {
                 out.push(p);
             }
         }
