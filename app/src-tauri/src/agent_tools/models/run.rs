@@ -281,16 +281,20 @@ mod tests {
         assert!(STDOUT_CAP > 262 * 1024 * 3, "讀取上限要留足餘裕");
     }
 
+    fn listed(text: &str) -> usize {
+        super::super::VendorModels::from_text(super::super::Vendor::Gemini, text).models.len()
+    }
+
     #[tokio::test]
     async fn agy_stderr_有進度那一行_結束碼零_不算錯誤() {
         let t = run(me("agy"), Duration::from_secs(20)).await.unwrap();
         assert!(!t.contains("Fetching"), "stderr 不接進 stdout");
-        assert_eq!(super::super::parse_agy(&t).len(), 2);
+        assert_eq!(listed(&t), 2);
         let mut s = me("agy");
         s.merge_stderr = true;
         let merged = run(s, Duration::from_secs(20)).await.unwrap();
         assert!(merged.contains("Fetching available models..."));
-        assert_eq!(super::super::parse_agy(&merged).len(), 2, "就算 stderr 被接進來，進度那行也不會變成型號");
+        assert_eq!(listed(&merged), 2, "就算 stderr 被接進來，進度那行也不會變成型號");
     }
 
     #[tokio::test]
