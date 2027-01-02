@@ -1,4 +1,4 @@
-use super::*;
+use crate::agent_tools::models::{limit_for_report, ModelEntry, Vendor, VendorModels, REPORT_MAX_BYTES};
 
 const OFFICIAL: &str = include_str!("../../../tests/fixtures/codex-models/official-catalog.json");
 const TRIMMED: &str = include_str!("../../../tests/fixtures/codex-models/debug-models.json");
