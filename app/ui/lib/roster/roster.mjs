@@ -158,6 +158,7 @@ export function buildFriends(members, { selfNode, selfName, now = Date.now() } =
         ...(isCloudAgentNode(m) ? { cloudNode: true } : {}),
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
         needsInput: live?.needsInput === true,
+        folder: typeof a.cwd_label === 'string' ? a.cwd_label : '',
         ...statusOfRow(a),
         ...(live && hasStateSource(a) ? { stateEntry: { partner_id: pid, state_source: a.state_source, detail: a.detail ?? null } } : {}),
         usage: usageOf(a.usage),
