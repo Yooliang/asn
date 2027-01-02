@@ -26,6 +26,7 @@ mod login;
 #[path = "../../vendors/codex/codex_outstanding.rs"]
 mod outstanding;
 #[path = "../../vendors/codex/codex_probe.rs"] mod probe;
+#[path = "../../vendors/codex/codex_relogin.rs"]
 mod relogin;
 #[path = "../../vendors/codex/codex_turns.rs"]
 mod turns;
