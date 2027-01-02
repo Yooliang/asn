@@ -7,7 +7,7 @@
 同一個資料夾還有別的 `mcode`、開起來以後有零段或多段對話更新過，都不猜、不關。檢查與關掉走〈接手前的檢查與關掉〉，開起來走〈用現成的對話開背景夥伴〉；之後別家也要接手成背景夥伴，用那兩份，不另寫。
 
 ## 守門測試
-`app/src-tauri/src/bridge/partner_ops/tests/minimax_adopt_9237.rs`、`app/test/ui/minimax-adopt-9237.test.mjs`（只測行為，沒有擋別處另寫）
+`app/src-tauri/src/vendors/minimax/minimax_adopt_9237_tests.rs`、`app/test/ui/minimax-adopt-9237.test.mjs`（只測行為，沒有擋別處另寫）
 
 ## 還沒收斂的副本
 「同資料夾、開起來以後更新過的唯一一段」這條規則，`app/src-tauri/src/vendors/pi/pi_adopt.rs` 的 `resolve` 另有一份（讀的是檔案，不是清單）
