@@ -758,8 +758,7 @@ pub mod input;
 mod held;
 #[path = "../vendors/claude/claude_other_account.rs"]
 mod other_account;
-#[cfg(test)]
-mod footer_case_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_footer_case_tests.rs"] mod footer_case_tests;
 #[cfg(test)]
 mod plain_permission_tests;
 #[cfg(test)]
