@@ -2749,4 +2749,4 @@ async fn 單號2292_再試仍是502_舊驅動還沒結束時補送_不能沿用�
     assert!(!h.log_text().contains("code=crash"), "補送不該被舊驅動的結束拖成 crash：{}", h.log_text());
 }
 
-mod grok_holder_6519_it;
+#[cfg(test)] #[path = "../../vendors/grok/grok_holder_6519_tests.rs"] mod grok_holder_6519_it;
