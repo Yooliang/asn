@@ -65,13 +65,6 @@
       "chineseLinesAtInventory": 5
     },
     {
-      "prefix": "codex_open/trust.rs",
-      "audience": "混合（交給畫面／只進記錄檔）",
-      "destination": "領隊照清單開實作單（歸 #3620）；記錄部分第一批不做",
-      "note": "讀不開 Codex 設定檔的錯誤句回畫面，信任設定過程進記錄",
-      "chineseLinesAtInventory": 6
-    },
-    {
       "prefix": "config.rs",
       "audience": "本單範圍外",
       "destination": "不在 #6655 範圍，同類先登記免得守門漏",

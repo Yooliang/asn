@@ -11,6 +11,7 @@ pub(crate) mod slash;
 pub(crate) mod stop;
 #[path = "../vendors/codex/codex_succeed.rs"]
 pub(crate) mod succeed;
+#[path = "../vendors/codex/codex_trust.rs"]
 mod trust;
 #[cfg(test)]
 mod desk_tests;
@@ -20,6 +21,7 @@ mod slash_tests;
 #[cfg(test)]
 mod talk_tests;
 #[cfg(test)]
+#[path = "../vendors/codex/codex_trust_tests.rs"]
 mod trust_tests;
 #[cfg(test)]
 mod tests;
