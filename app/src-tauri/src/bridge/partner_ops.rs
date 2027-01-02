@@ -764,6 +764,7 @@ mod codex_handover;
 mod codex_window;
 #[path = "../vendors/codex/codex_manage.rs"]
 mod codex_manage;
+#[path = "../vendors/codex/codex_takeover.rs"]
 mod codex_takeover;
 #[path = "../vendors/pi/pi_handover.rs"]
 mod pi_handover;

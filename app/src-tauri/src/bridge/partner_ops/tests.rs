@@ -5,7 +5,9 @@ use crate::launch::profiles::LaunchMode;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf}; mod handover_side_1917; mod logout_9045; mod logout_codex_9173; mod codex_window_6996; mod grok_adopt_close_6512; use grok_adopt_close_6512::{adopt_run, grok_rig, GROK_SID};
 use std::io::{Read, Write};
-use std::sync::atomic::AtomicUsize; mod codex_manage_1917; mod codex_handover_1917; mod codex_takeover_4976; mod codex_compact_1917; mod codex_slash_1917;
+use std::sync::atomic::AtomicUsize; mod codex_manage_1917; mod codex_handover_1917;
+#[path = "../../vendors/codex/codex_takeover_4976.rs"]
+mod codex_takeover_4976; mod codex_compact_1917; mod codex_slash_1917;
 
 const NOW: u64 = 1_800_000_000_000;
 
