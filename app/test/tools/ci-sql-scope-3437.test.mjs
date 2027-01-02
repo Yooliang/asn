@@ -135,7 +135,7 @@ test('#3437 SQL 測試讀的檔（路徑字面）解析出來，沒有一個落�
     got.targets.forEach(t => targets.add(t))
     got.pieced.forEach(t => pieced.add(`${f} → ${t}`))
   }
-  for (const want of ['docs/通知種類.md', 'docs/design/USAGE-VENDORS.md', 'shared/test-vectors/model-id.json', 'app/test/golden/op-note-3163.json', 'ci/retry-external.sh', 'app/src-tauri/src/inbox_mode.rs', 'app/src-tauri/src/agent_setup/claude_login.rs', 'app/src-tauri/src/secret_remote/link.rs']) assert.ok(targets.has(want), `讀檔目標解析失效：沒解析到 ${want}`)
+  for (const want of ['docs/通知種類.md', 'docs/design/USAGE-VENDORS.md', 'shared/test-vectors/model-id.json', 'app/test/golden/op-note-3163.json', 'ci/retry-external.sh', 'app/src-tauri/src/inbox_mode.rs', 'app/src-tauri/src/vendors/claude/claude_login_flow.rs', 'app/src-tauri/src/secret_remote/link.rs']) assert.ok(targets.has(want), `讀檔目標解析失效：沒解析到 ${want}`)
   for (const t of targets) assert.equal(sqlOf([t]), true, `${t}：SQL 測試讀它，卻判成略過（app/ui/lib 底下的加進 ci/scope.mjs 的 SQL_UI_READS）`)
   assert.deepEqual([...pieced].sort(), PIECED_OK, '只寫開頭再接名字的讀檔：先查它讀到哪些檔、確認都判跑，再登記到 PIECED_OK')
 })

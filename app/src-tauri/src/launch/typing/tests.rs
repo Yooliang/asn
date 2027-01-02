@@ -1,4 +1,5 @@
 use super::agy::Agy;
+use super::claude::Claude;
 use super::grok::Grok;
 use super::samples::*;
 use super::*;
@@ -70,7 +71,7 @@ impl Desk {
     }
 
     fn run_as(&self, agent: &dyn AgentScreen, port: &Fake, id: &str, text: &str) -> Typed {
-        let book = open_book(self.dir.path(), 1_000);
+        let book = open_book(self.dir.path(), QUEUE_BOOK, 1_000);
         let long_dir = self.dir.path().join("long");
         Typist { port, agent, book: &book, long_dir: &long_dir, pause: &|| {}, now: 1_000 }.type_mail("t1", id, text)
     }
@@ -155,7 +156,7 @@ fn _8955_忙的時候打不打由各家決定() {
 #[test]
 fn _8955_貼上後變忙_不打忙的那一家不按enter() {
     let port = Fake::showing(&[idle(), generating().replace("\n>\n", "\n> 嗨\n")]);
-    assert_eq!(Desk::new().run(&port, "m1", "嗨"), skipped(NOT_CONFIRMED));
+    assert_eq!(Desk::new().run(&port, "m1", "嗨"), skipped(&not_confirmed()));
     assert_eq!(port.sent(), [pasted("嗨")]);
 }
 
@@ -173,7 +174,7 @@ fn _8955_貼上後跳出權限框_不按enter_下次還能再打() {
 fn _8955_貼的字不見或不是自己的_不按enter() {
     for after in [idle(), holding("別的字"), ended()] {
         let port = Fake::showing(&[idle(), after]);
-        assert_eq!(Desk::new().run(&port, "m1", "嗨"), skipped(NOT_CONFIRMED));
+        assert_eq!(Desk::new().run(&port, "m1", "嗨"), skipped(&not_confirmed()));
         assert_eq!(port.sent(), [pasted("嗨")]);
     }
 }
@@ -185,7 +186,7 @@ fn _8955_按了enter才跳框_回不確定_不重打() {
     assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Unsure("畫面上有權限框".into()));
     assert_eq!(port.sent(), [pasted("嗨"), enter()]);
     let again = Fake::showing(&[idle()]);
-    assert_eq!(desk.run(&again, "m1", "嗨"), Typed::Unsure(EARLIER.into()));
+    assert_eq!(desk.run(&again, "m1", "嗨"), Typed::Unsure(earlier()));
     assert!(again.sent().is_empty());
 }
 
@@ -193,7 +194,7 @@ fn _8955_按了enter才跳框_回不確定_不重打() {
 fn _8955_enter後字還在框裡或程序結束_回不確定() {
     for after in [holding("嗨"), ended()] {
         let port = Fake::showing(&[idle(), holding("嗨"), after]);
-        assert_eq!(Desk::new().run(&port, "m1", "嗨"), Typed::Unsure(UNSEEN.into()));
+        assert_eq!(Desk::new().run(&port, "m1", "嗨"), Typed::Unsure(fixed("zh-Hant", "typing.unseen").into()));
         assert_eq!(port.sent(), [pasted("嗨"), enter()]);
     }
 }
@@ -210,25 +211,25 @@ fn _8955_送不進終端_貼上失敗算沒打_enter失敗算不確定() {
 #[test]
 fn _8955_打到一半就中斷留下的記號_不重打() {
     let desk = Desk::new();
-    std::fs::write(desk.dir.path().join(BOOK_FILE), r#"{"m1":{"state":"typing","at":1000}}"#).unwrap();
+    std::fs::write(desk.dir.path().join(QUEUE_BOOK), r#"{"m1":{"state":"typing","at":1000}}"#).unwrap();
     let port = Fake::showing(&[idle()]);
-    assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Unsure(EARLIER.into()));
+    assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Unsure(earlier()));
     assert!(port.sent().is_empty());
 }
 
 #[test]
 fn _8955_記號簿讀不懂_不打() {
     let desk = Desk::new();
-    std::fs::write(desk.dir.path().join(BOOK_FILE), "壞掉").unwrap();
+    std::fs::write(desk.dir.path().join(QUEUE_BOOK), "壞掉").unwrap();
     let port = Fake::showing(&[idle()]);
-    assert!(matches!(desk.run(&port, "m1", "嗨"), Typed::Skipped(why) if why.contains(BOOK_FILE)));
+    assert!(matches!(desk.run(&port, "m1", "嗨"), Typed::Skipped(why) if why.contains("打字紀錄讀不了")));
     assert!(port.sent().is_empty());
 }
 
 #[test]
 fn _8955_貼上的當下記號檔已經是打到一半() {
     let desk = Desk::new();
-    let port = Fake { book_file: Some(desk.dir.path().join(BOOK_FILE)), ..Fake::showing(&[idle(), holding("嗨"), idle()]) };
+    let port = Fake { book_file: Some(desk.dir.path().join(QUEUE_BOOK)), ..Fake::showing(&[idle(), holding("嗨"), idle()]) };
     assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Sent);
     let at_paste: Value = serde_json::from_str(&port.book_at_paste.borrow()).unwrap();
     assert_eq!(at_paste["m1"]["state"], "typing");
@@ -237,7 +238,7 @@ fn _8955_貼上的當下記號檔已經是打到一半() {
 fn leave_in_box(desk: &Desk, text: &str) {
     let busy_holding = generating().replace("\n>\n", &format!("\n> {text}\n"));
     let port = Fake::showing(&[idle(), busy_holding]);
-    assert_eq!(desk.run(&port, "m1", text), skipped(NOT_CONFIRMED));
+    assert_eq!(desk.run(&port, "m1", text), skipped(&not_confirmed()));
     assert_eq!(port.sent(), [pasted(text)]);
 }
 
@@ -285,7 +286,7 @@ fn _8955_看到半截的字接著跳出權限框_保留記號_不再貼() {
 
 #[test]
 fn _8955_貼上後變忙一直沒看到字_保留記號_不再貼() {
-    kept_as_maybe_in_box(&[generating()], NOT_CONFIRMED);
+    kept_as_maybe_in_box(&[generating()], &not_confirmed());
 }
 
 #[test]
@@ -304,13 +305,13 @@ fn _8955_留在框裡的字被改過_等著_不按enter() {
     let port = Fake::showing(&[holding("嗨 我再補一句")]);
     assert_eq!(desk.run(&port, "m1", "嗨"), skipped("輸入框裡已經有字"));
     assert!(port.sent().is_empty());
-    assert!(open_book(desk.dir.path(), 1_000).get("m1").is_some_and(|m| m.held));
+    assert!(open_book(desk.dir.path(), QUEUE_BOOK, 1_000).get("m1").is_some_and(|m| m.held));
 }
 
 #[test]
 fn _8955_字比確認晚出現在框裡_下次直接按enter() {
     let desk = Desk::new();
-    assert_eq!(desk.run(&Fake::showing(&[idle()]), "m1", "嗨"), skipped(NOT_CONFIRMED));
+    assert_eq!(desk.run(&Fake::showing(&[idle()]), "m1", "嗨"), skipped(&not_confirmed()));
     let port = Fake::showing(&[holding("嗨"), idle()]);
     assert_eq!(desk.run(&port, "m1", "嗨"), Typed::Sent);
     assert_eq!(port.sent(), [enter()]);
@@ -375,4 +376,50 @@ fn _8956_grok_結尾會跳清單的信_存檔後只打一句() {
     assert_eq!(desk.run_as(&Grok, &port, "m1", "第一行\n最後看 @a"), Typed::Sent);
     assert_eq!(port.sent(), [pasted(&line), enter()]);
     assert_eq!(std::fs::read_to_string(path).unwrap(), "第一行\n最後看 @a");
+}
+
+const CLAUDE_MAIL: &str = "[ASN_HEAD]\n寄件人：小美（家用機）\n編號：m1\n[ASN_HEAD_END]\n[ASN_BODY]\n甲\n乙\n[ASN_BODY_END]";
+
+#[test]
+fn _9015_打進_claude_貼上_看到收成一句才按_enter_開始忙就算送出() {
+    for before in [claude("idle"), claude("idle-manual")] {
+        let port = Fake::showing(&[before, claude("pasted-folded"), claude("busy")]);
+        assert_eq!(Desk::new().run_as(&Claude, &port, "m1", CLAUDE_MAIL), Typed::Sent);
+        assert_eq!(port.sent(), [(CLAUDE_MAIL.to_string(), true), ("\r".to_string(), false)]);
+    }
+}
+
+#[test]
+fn _9015_claude_忙的時候_略過權限的視窗照打_其他的先等() {
+    let busy = claude("busy");
+    let port = Fake::showing(&[busy.replace("auto mode on", "bypass permissions on"), claude("busy-folded"), claude("queued")]);
+    assert_eq!(Desk::new().run_as(&Claude, &port, "m1", CLAUDE_MAIL), Typed::Sent);
+    let port = Fake::showing(&[busy]);
+    assert_eq!(Desk::new().run_as(&Claude, &port, "m1", CLAUDE_MAIL), Typed::Skipped("它正在忙，中途可能跳出權限框".into()));
+    assert!(port.sent().is_empty());
+}
+
+#[test]
+fn _9015_claude_貼上後沒收成預期的樣子_或跳出權限框_不按_enter() {
+    for after in ["pasted", "permission", "shell"] {
+        let port = Fake::showing(&[claude("idle"), claude(after)]);
+        assert!(matches!(Desk::new().run_as(&Claude, &port, "m1", CLAUDE_MAIL), Typed::Skipped(_)), "{after}");
+        assert_eq!(port.sent(), [(CLAUDE_MAIL.to_string(), true)], "{after}");
+    }
+}
+
+#[test]
+fn _9015_claude_上次貼了沒送的字還在_壓住權限框也接著按_enter_字不見了就不重打() {
+    let desk = Desk::new();
+    let port = Fake::showing(&[claude("idle"), claude("pasted-one-line")]);
+    assert!(matches!(desk.run_as(&Claude, &port, "m1", CLAUDE_MAIL), Typed::Skipped(_)));
+    let port = Fake::showing(&[claude("permission-draft"), claude("queued")]);
+    assert_eq!(desk.run_as(&Claude, &port, "m1", CLAUDE_MAIL), Typed::Sent);
+    assert_eq!(port.sent(), [("\r".to_string(), false)]);
+    let desk = Desk::new();
+    let port = Fake::showing(&[claude("idle"), claude("pasted-one-line")]);
+    assert!(matches!(desk.run_as(&Claude, &port, "m2", CLAUDE_MAIL), Typed::Skipped(_)));
+    let port = Fake::showing(&[claude("busy")]);
+    assert!(matches!(desk.run_as(&Claude, &port, "m2", CLAUDE_MAIL), Typed::Unsure(_)));
+    assert!(port.sent().is_empty());
 }

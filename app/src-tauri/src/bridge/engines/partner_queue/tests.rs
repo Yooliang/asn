@@ -297,7 +297,7 @@ fn 失敗路徑_每一種都有中文原因() {
     assert!(e(req("grok", "A", other.path())).contains("不在允許清單"));
     assert!(e(req("grok", "-壞", d.path())).contains("視窗名格式不對"));
     assert!(e(req("grok", "A", &d.path().join("不存在"))).contains("不在允許清單"));
-    assert!(e(req("claude", "A", d.path())).contains("不是內建通道"));
+    assert!(e(req("claude", "A", d.path())).contains("不是背景夥伴的啟動設定"));
     env.bin_ok.store(false, Ordering::SeqCst);
     assert!(e(req("grok", "A", d.path())).contains("找不到"));
     assert!(parse_line("{壞").unwrap_err().contains("讀不懂"));
@@ -331,8 +331,8 @@ fn 處理結果_記進名冊算成功_失敗留中文原因_只看請求之後�
     std::fs::write(w.join(PARTNERS_FILE), r#"{"version":1,"partners":[{"name":"舊的","profile":"grok","cwd":"C:/x"}]}"#).unwrap();
     assert_eq!(find_outcome(w, "舊的", before), None);
     assert_eq!(read_partners(&w.join(PARTNERS_FILE)).len(), 1, "舊格式照樣讀得到");
-    record_failure(w, "小格", "grok", "已經有叫「小格」的工作者");
-    assert_eq!(find_outcome(w, "小格", before), Some(Err("已經有叫「小格」的工作者".into())));
+    record_failure(w, "小格", "grok", "已經有叫「小格」的背景夥伴");
+    assert_eq!(find_outcome(w, "小格", before), Some(Err("已經有叫「小格」的背景夥伴".into())));
     assert_eq!(find_outcome(w, "別人", before), None);
     for i in 0..60 {
         record_failure(w, &format!("n{i}"), "grok", "x");
@@ -441,9 +441,8 @@ async fn 去重_同名不重複建立_失敗都記_log_有中文原因() {
     h.eng.poll();
     assert_eq!(h.roster().await.len(), 1, "同名只會有一個");
     let t = h.log_text();
-    assert_eq!(t.matches("已經有叫「小格」的工作者").count(), 2, "{t}");
+    assert_eq!(t.matches("已經有叫「小格」的背景夥伴").count(), 2, "{t}");
     assert_eq!(read_partners(&h.work.path().join(PARTNERS_FILE)).len(), 1);
-    // 壞請求、profile 不存在、資料夾未授權、指令找不到：都有中文原因，不新增工作者
     let other = tempfile::tempdir().unwrap();
     h.enqueue(&["{壞".into(), queue_line("nope", "甲", h.cwd.path()), queue_line("grok", "乙", other.path())]);
     h.env.bin_ok.store(false, Ordering::SeqCst);
@@ -1474,7 +1473,7 @@ async fn _2479_c2_整批移除舊筆_手寫設定檔與模型紀錄原樣_舊筆
     wait_for(|| !seen.lock().unwrap().is_empty()).await;
     let admin = ByShown(eng.acp_admin().unwrap());
     assert!(!admin.has_worker("開的舊") && admin.info("開的舊").is_none());
-    assert_eq!(admin.remove("開的舊").unwrap_err(), "找不到這個工作者");
+    assert_eq!(admin.remove("開的舊").unwrap_err(), "找不到這個背景夥伴");
     assert_eq!(admin.rename("手寫新", "手寫舊").unwrap_err(), "已有同名的夥伴，換個名字", "設定檔裡沒開起來的名字也擋撞名");
     eng.remove_keyless().unwrap();
     assert_eq!(eng.keyless(), KeylessList { removable: vec![], config: vec!["手寫舊".to_string()], same_name: vec![] });

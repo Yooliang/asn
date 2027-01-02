@@ -97,7 +97,7 @@ pub fn open_login_terminal(def: &ToolDef) -> Result<(), String> {
         return Err("此工具請在官方應用程式內登入".into());
     }
     let found = super::detect::resolve_binary(&def.binary).unwrap_or_else(|| def.binary.clone().into());
-    let exe = crate::agent_setup::agy_install::launchable(&found)?;
+    let exe = crate::agy_install::launchable(&found)?;
     spawn_interactive_terminal(&exe.to_string_lossy(), login_args(def))
 }
 
@@ -149,9 +149,9 @@ fn run_verified(def: &ToolDef) -> Result<String, String> {
     }
     let found = super::detect::resolve_binary(&def.binary);
     match which {
-        Installer::Claude => crate::agent_setup::claude_install::install_here(),
-        Installer::Codex => crate::agent_setup::codex_install::install_here(found.as_deref()),
-        Installer::Agy => crate::agent_setup::agy_install::install_here(found.as_deref()),
+        Installer::Claude => crate::claude_install::install_here(),
+        Installer::Codex => crate::codex_install::install_here(found.as_deref()),
+        Installer::Agy => crate::agy_install::install_here(found.as_deref()),
     }
 }
 
@@ -159,8 +159,8 @@ pub(super) fn updatable_here(def: &ToolDef) -> bool {
     let ours = |is: fn(&std::path::Path) -> bool| super::detect::resolve_binary(&def.binary).is_some_and(|p| is(&p));
     match installer_of(&def.id) {
         Some(Installer::Claude) => true,
-        Some(Installer::Codex) => ours(crate::agent_setup::codex_install::is_ours),
-        Some(Installer::Agy) => ours(crate::agent_setup::agy_install::is_ours),
+        Some(Installer::Codex) => ours(crate::codex_install::is_ours),
+        Some(Installer::Agy) => ours(crate::agy_install::is_ours),
         None => crate::agent_setup::npm_install::updatable(&def.id, super::detect::resolve_binary(&def.binary)),
     }
 }

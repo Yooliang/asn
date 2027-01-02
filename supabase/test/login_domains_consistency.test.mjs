@@ -57,7 +57,7 @@ test('裝置碼型登入的 Codex／Grok 主機（device_login.rs、手機共用
 })
 
 test('電腦本機的 Claude 登入（claude_login.rs）收的主機等於 JSON 的 suffix', () => {
-  const rs = rd('app/src-tauri/src/agent_setup/claude_login.rs')
+  const rs = rd('app/src-tauri/src/vendors/claude/claude_login_flow.rs')
   const m = rs.match(/const ALLOWED_HOSTS: \[&str; \d+\] = \[([^\]]*)\];/)
   assert.ok(m, '找不到 ALLOWED_HOSTS')
   assert.deepEqual([...m[1].matchAll(/"([^"]+)"/g)].map(x => x[1]), D.suffix)

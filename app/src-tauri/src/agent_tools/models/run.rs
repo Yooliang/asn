@@ -97,7 +97,7 @@ async fn feed(to: Option<tokio::process::ChildStdin>, input: Option<String>) -> 
 
 pub async fn run_with_input(spec: Spawn, input: Option<String>, timeout: Duration) -> Result<String, RunFail> {
     use crate::nowin::NoWindow;
-    let program = crate::agent_setup::agy_install::launchable_async(spec.program.clone()).await.map_err(RunFail::Spawn)?;
+    let program = crate::agy_install::launchable_async(spec.program.clone()).await.map_err(RunFail::Spawn)?;
     let mut cmd = tokio::process::Command::new(&program);
     cmd.no_window().args(&spec.args);
     if let Some(cwd) = &spec.cwd {

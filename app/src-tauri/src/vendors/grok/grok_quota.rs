@@ -19,8 +19,8 @@ impl QuotaSource for GrokQuota {
         ID
     }
 
-    fn label(&self) -> &'static str {
-        "Grok"
+    fn label(&self, _login: &Login) -> String {
+        "Grok".into()
     }
 
     fn keeps(&self, s: &Settings, _email: &str) -> bool {
@@ -31,21 +31,21 @@ impl QuotaSource for GrokQuota {
         if !s.grok_usage {
             return vec![];
         }
-        vec![Login { id: ID.into(), account: String::new(), mark: modified_ms(&login_file(at.user_home)) }]
+        vec![Login { id: ID.into(), account: String::new(), mark: modified_ms(&login_file(at.user_home)), ready: true }]
     }
 
     fn reads_again_when_login_changes(&self) -> bool {
         true
     }
 
-    fn read<'a>(&'a self, at: &'a Place<'a>, _login: &'a Login, now_ms: i64) -> Reads<'a> {
+    fn read<'a>(&'a self, at: &'a Place<'a>, _login: &'a Login) -> Reads<'a> {
         Box::pin(async move {
             let saved = std::fs::read(login_file(at.user_home)).ok();
             let (email, key) = saved.as_deref().and_then(login_of).ok_or(Failure::Other(text("zh-Hant", "quota_read.grok_no_login", &[])))?;
             let req = client()?.get(URL).bearer_auth(key).header("x-xai-token-auth", "xai-grok-cli").header("user-agent", "asn-quota-reader");
             let reply = get_json(req).await?;
             let odd = reset_shape(&reply).map(|shape| text("zh-Hant", "quota_read.odd_reset", &[("shape", &shape)]));
-            Ok(Reading { email, windows: windows_of(&reply, now_ms), odd })
+            Ok(Some(Reading { email, windows: windows_of(&reply, at.now_ms), odd }))
         })
     }
 
@@ -53,18 +53,18 @@ impl QuotaSource for GrokQuota {
         text("zh-Hant", "quota_read.grok_again", &[])
     }
 
-    fn switch(&self, source: &str, on: bool) -> Option<Change> {
-        (source == ID).then(|| Box::new(move |s: &mut Settings| s.grok_usage = on) as Change)
+    fn switch(&self, _home: &Path, source: &str, on: bool) -> Option<Result<Change, String>> {
+        (source == ID).then(|| Ok(Box::new(move |s: &mut Settings| s.grok_usage = on) as Change))
     }
 
-    fn show(&self, s: &Settings, failures: &HashMap<String, String>, page: &mut Value) {
+    fn show(&self, _home: &Path, s: &Settings, failures: &HashMap<String, String>, page: &mut Value) {
         page["grok"] = json!(s.grok_usage);
         page["grok_installed"] = json!(crate::agent_tools::resolve_binary("grok").is_some());
         page["status"]["grok"] = json!(failures.get(ID));
     }
 
-    fn rows(&self, _read: &HashMap<String, Vec<Value>>) -> Vec<Value> {
-        vec![]
+    fn fills(&self, _row: &Value) -> bool {
+        true
     }
 }
 

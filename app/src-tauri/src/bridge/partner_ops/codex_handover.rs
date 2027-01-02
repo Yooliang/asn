@@ -20,7 +20,7 @@ fn go_text() -> &'static str {
     crate::i18n::fixed("zh-Hant", "codex_handover.go")
 }
 
-fn no_handoff_words_text() -> &'static str {
+pub(super) fn no_handoff_words_text() -> &'static str {
     crate::i18n::fixed("zh-Hant", "codex_handover.no_notes")
 }
 

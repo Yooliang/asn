@@ -1,8 +1,6 @@
-pub mod agy_install;
 pub mod authenticode;
-pub mod claude_install;
+#[path = "../vendors/claude/claude_login_flow.rs"]
 pub mod claude_login;
-pub mod codex_install;
 pub mod device_login;
 pub mod device_remote;
 pub mod kept;

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { buildLocalNotices, runLocalConfirm, dismissNote, DISMISS_NOTE, DISMISS_NOTE_ONE } from '../../ui/lib/notice/notice-local.mjs'
 import { FILL_NOT_LISTED } from '../../ui/lib/partner/keyless-watch.mjs'
 import { BAD_REQUEST_TEXT, isBadRequest } from '../../ui/lib/notice/plain-errors.mjs'
-import { opErrorText, opProgressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD } from '../../ui/lib/partner/partner-ops.mjs'
+import { opErrorText, opProgressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD_NEW } from '../../ui/lib/partner/partner-ops.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { briefWhy as briefWhyForTest } from '../../ui/lib/partner/partner-menu.mjs'
@@ -144,7 +144,7 @@ test('_2702_移除半途失敗與設定重複_走完 opProgressView 加 runBanne
   const shared = /pub const KEY_SHARED: &str = "([^"]+)";/.exec(admin)?.[1]
   assert.equal(half.length, 3, `三句都找得到：${half}`)
   assert.ok(half.every(s => s.startsWith(REMOVE_HALF_HEAD)), '與前端句首同字')
-  assert.ok(shared?.startsWith(KEY_SHARED_HEAD), `${shared}`)
+  assert.ok(shared?.startsWith(KEY_SHARED_HEAD_NEW), `${shared}`)
   for (const s of [...half, shared]) {
     assert.ok(s.length <= 80, s)
     const v = opProgressView({ status: 'failed', detail: s }, { op: 'remove' })
@@ -220,9 +220,8 @@ test('_2702_全域守門_app/ui 每支程式的中文句子不含內部詞', () 
 const BG_OLD = /工作者|內建通道/
 const BG_ALLOW = {
   'partner-ops.mjs': ['有兩位工作者的設定重複了', '關閉內建通道工作者：只結束這次執行的程序'],
-  'chat/chat-note.mjs': ['找不到這個工作者'],
 }
-test('#7940_守門_app/ui 中文句子不再寫工作者或內建通道_舊版比對與log與後台句除外', () => {
+test('#7940_守門_app/ui 中文句子不再寫工作者或內建通道_舊版比對與log除外', () => {
   const hits = []
   for (const f of UI_FILES) for (const [i, line] of read(f).split('\n').entries()) {
     if (/^\s*(\/\/|\*|\/\*|import)/.test(line) || isLogLine(line)) continue
@@ -256,8 +255,8 @@ const RS_SKIP_BY = [
   { why: '命令列印出的話：編號、程序代號要照抄進下一個指令，登記是指令自己的說法', files: ['cli/attach_cmd.rs', 'cli/avatar_cmd.rs', 'cli/caller.rs', 'cli/card_request.rs', 'cli/confirm.rs', 'cli/recv.rs', 'cli/site_cmd.rs', 'cli/upload.rs', 'device/device_login.rs', 'device/key_bind.rs', 'src/headless.rs', 'shell/headless_remote.rs', 'login_phone/pair_cmd.rs', 'login_phone/run.rs'] },
   { why: '寫給 AI 看的信件格式、規則與授權往返，編號要照抄', files: ['bridge/attach.rs', 'bridge/forward_gate.rs', 'bridge/mail.rs', 'bridge/mail/reply.rs', 'core/misroute.rs', 'core/outbox.rs', 'engines/acp_approvals.rs', 'claude/claude_mail.rs'] },
   { why: '開視窗與終端服務，句子帶程序代號與窗格編號；哪些會上畫面還沒逐句分（#6848）', files: ['bridge/handoff.rs', 'codex_open/trust.rs', 'launch/console.rs', 'launch/local.rs', 'local/headless_open.rs', 'launch/mux.rs', 'mux/stuck.rs', 'launch/mux_watch.rs', 'launch/prefs.rs', 'launch/stuck_prompt.rs', 'switch/linux_os.rs', 'switch/winapi.rs', 'term/helpers.rs', 'term/open.rs', 'term/store_ops.rs', 'launch/term_reclaim.rs', 'launch/term_spawn_recover.rs', 'wezterm/cli_ops.rs', 'mailroom/self_windows.rs', 'paths/datadir.rs', 'paths/home.rs', 'src/lib.rs'] },
-  { why: '編號或參數格式不對的檢查；哪些會上畫面還沒逐句分（#6848）', files: ['acct_remote/reporting.rs', 'acct_remote/trust.rs', 'android/android.rs', 'engines/pi_control.rs', 'lib/relay_ui_cmds.rs', 'media/attach.rs', 'media/attach_cache.rs', 'media/saved_loc.rs', 'relay/builders.rs', 'secret_remote/wire.rs', 'view/term_remote.rs', 'view/view_remote.rs'] },
-  { why: '以前沒掃過，句子還沒改成白話（#6848）', files: ['engines/acp_config.rs', 'bridge/mod.rs', 'mod/start_run.rs', 'partner_ops/handoff_wait.rs', 'partner_ops/mod_ops.rs', 'usage_totals/pi.rs', 'relay/errors.rs', 'relay/signed_calls.rs', 'settings/mod.rs', 'settings/raw.rs', 'shell/webview_watch.rs', 'claude/claude_mod.rs', 'claude/compact_window.rs', 'gemini/gemini_session.rs'] },
+  { why: '編號或參數格式不對的檢查；哪些會上畫面還沒逐句分（#6848）', files: ['acct_remote/reporting.rs', 'acct_remote/trust.rs', 'android/android.rs', 'pi/pi_control.rs', 'lib/relay_ui_cmds.rs', 'media/attach.rs', 'media/attach_cache.rs', 'media/saved_loc.rs', 'relay/builders.rs', 'secret_remote/wire.rs', 'view/term_remote.rs', 'view/view_remote.rs'] },
+  { why: '以前沒掃過，句子還沒改成白話（#6848）', files: ['engines/acp_config.rs', 'bridge/mod.rs', 'mod/start_run.rs', 'partner_ops/handoff_wait.rs', 'partner_ops/mod_ops.rs', 'vendors/pi/pi_usage.rs', 'relay/errors.rs', 'relay/signed_calls.rs', 'settings/mod.rs', 'settings/raw.rs', 'shell/webview_watch.rs', 'claude/claude_mod.rs', 'claude/compact_window.rs', 'gemini/gemini_session.rs'] },
 ]
 const RS_SKIP = RS_SKIP_BY.flatMap(g => g.files)
 const RS_ALLOW = {

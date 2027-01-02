@@ -31,7 +31,6 @@
    "app/src-tauri/src/launch/console.rs": 6,
    "app/src-tauri/src/launch/local.rs": 5,
    "app/src-tauri/src/launch/mux_watch.rs": 1,
-   "app/src-tauri/src/launch/pi.rs": 2,
    "app/src-tauri/src/launch/pi_term.rs": 1,
    "app/src-tauri/src/launch/resume_name.rs": 3,
    "app/src-tauri/src/launch/switch.rs": 1,

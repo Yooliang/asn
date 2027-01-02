@@ -15,6 +15,10 @@ impl Worker {
         self.i.store.spent(&self.i.cfg)
     }
 
+    pub fn compacted(&self) -> Option<Compacted> {
+        self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive())?.compacted()
+    }
+
     pub fn flush_compactions(&self, driver: &Arc<dyn Driver>) {
         let id = driver.session_id();
         if !id.is_empty() {

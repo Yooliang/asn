@@ -226,20 +226,6 @@
       "chineseLinesAtInventory": 1
     },
     {
-      "prefix": "pi.rs",
-      "audience": "本單範圍外",
-      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
-      "note": "已各自成單（pi*）",
-      "chineseLinesAtInventory": 3
-    },
-    {
-      "prefix": "pi_models.rs",
-      "audience": "本單範圍外",
-      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
-      "note": "已各自成單（pi*）",
-      "chineseLinesAtInventory": 2
-    },
-    {
       "prefix": "pi_setup.rs",
       "audience": "本單範圍外",
       "destination": "不在 #6655 範圍，同類先登記免得守門漏",
@@ -259,13 +245,6 @@
       "destination": "領隊照清單開實作單（歸 #3620）",
       "note": "啟動設定損毀與讀不到的錯誤句回畫面（已帶代碼的照 #3618 規則）",
       "chineseLinesAtInventory": 5
-    },
-    {
-      "prefix": "pretrust.rs",
-      "audience": "混合（交給畫面／只進記錄檔）",
-      "destination": "領隊照清單開實作單（歸 #3620）；記錄部分第一批不做",
-      "note": "沒能把工作資料夾標成已信任的原因句",
-      "chineseLinesAtInventory": 2
     },
     {
       "prefix": "proc_tree.rs",

@@ -10,7 +10,7 @@
 
 | 項目 | 狀態 | 位置 |
 |---|---|---|
-| Claude 安裝 | **已有「驗過再執行」**：只連 `downloads.claude.ai`、不跟轉址；比對 sha256、鎖檔後重算、Authenticode 簽署者必須完全等於 `Anthropic, PBC`；執行驗過的同一個檔；裝完再驗一次 | `agent_setup/claude_install.rs`、`authenticode.rs`、`net.rs` |
+| Claude 安裝 | **已有「驗過再執行」**：只連 `downloads.claude.ai`、不跟轉址；比對 sha256、鎖檔後重算、Authenticode 簽署者必須完全等於 `Anthropic, PBC`；執行驗過的同一個檔；裝完再驗一次 | `vendors/claude/claude_install.rs`、`agent_setup/authenticode.rs`、`agent_setup/net.rs` |
 | Claude 登入 | **已有**（授權碼送回型）：`claude auth login --claudeai`，網址經 `secret_remote` 送到本人手機，授權碼加密回傳、只在記憶體、寫進標準輸入後清零；`claude auth status` 結束碼確認 | `agent_setup/{login,claude_login,phone,link,proc}.rs` |
 | 手機遠端觸發 | **已有，只限 Claude**：後台 `setup_requests`（`kind` 只收 `'claude'`）、要本人登入憑證才建得了請求；本機三道把關（開關預設關、ASN 已登入、同一個帳號） | `agent_setup/{remote,switch,setup}.rs`、`20261102140000_setup_requests.sql`、`functions/relay/index.ts:464` |
 | 畫面入口 | **藏著**：`AGENT_INSTALL_UI = false`（dde5b99b「真機跑過再開」） | `ui/lib/device/device-state.mjs:164`、`settings-panel.mjs:349,374`、`mobile-setup.mjs:72` |
@@ -119,7 +119,7 @@ Grok 的規則：`grok.exe` 沒有 Authenticode 簽章（2026-12-31 看過 1.0.1
   - 「更新」先不做，畫面只顯示目前版本。
   - 雜湊三方一致；每個 exe／dll 都要 `OpenAI OpCo, LLC`，只有兩個寫死相對路徑的例外：`codex-path\rg.exe` 允許沒簽章、`vcruntime140.dll` 必須是 `Microsoft Windows`。例外寫成常數，有測試鎖住。
   - 不退回 GitHub；不跟任何轉址。
-- `agent_setup/codex_install.rs`：
+- `vendors/codex/codex_install.rs`：
   - 解 tar.gz，只收一般檔與資料夾，不收連結、絕對路徑、`..`，最多 200 項、600 MB。
   - 先解到暫存資料夾，全驗過才改名就位。
   - 腳本類檔案出現就整包不裝；`bin\codex.exe --version` 要看得到驗過的版本。

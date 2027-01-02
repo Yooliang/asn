@@ -182,7 +182,7 @@ pub fn normalize_worker(raw: &Value, work_dir: &Path, index: usize) -> Result<(W
         args,
         cwd,
         roster_engine: s("roster_engine").map(|x| x.chars().take(20).collect()).unwrap_or_else(|| "acp".into()),
-        label: s("label").map(|x| x.chars().take(80).collect()).unwrap_or_else(|| "工作者".into()),
+        label: s("label").map(|x| x.chars().take(80).collect()).unwrap_or_else(|| "背景夥伴".into()),
         model: s("model").unwrap_or_default(),
         auth_method: s("auth_method").unwrap_or_default(),
         env_pass,
@@ -271,7 +271,7 @@ mod tests {
         let (w, warn) = one(json!({"name": "Gemini", "engine": "acp", "command": "gemini", "args": ["--experimental-acp"], "protocol": "acp", "roster_engine": "gemini"})).unwrap();
         assert!(warn.is_empty());
         assert_eq!(w.cwd, Path::new("/wd").join("workers").join("Gemini"));
-        assert_eq!((w.roster_engine.as_str(), w.label.as_str(), w.queue_max, w.turn_timeout_ms), ("gemini", "工作者", 10, 300_000));
+        assert_eq!((w.roster_engine.as_str(), w.label.as_str(), w.queue_max, w.turn_timeout_ms), ("gemini", "背景夥伴", 10, 300_000));
         assert_eq!((w.permissions.rule("write"), w.permissions.rule("execute"), w.permissions.rule("other")), (Verdict::Allow, Verdict::Allow, Verdict::Deny));
         assert_eq!(w.permissions.allow_dirs, vec![w.cwd.clone()], "白名單預設只有工作資料夾");
         assert_eq!(w.ask.notify, vec![NotifyTo::Sender]);

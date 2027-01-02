@@ -33,11 +33,10 @@ fn settings_minimax_cleaned_and_capped() {
 async fn all_off_touches_nothing() {
     let d = tempfile::tempdir().unwrap();
     write_settings(d.path(), r#"{"grok_usage":false,"agy_usage":false,"extra_claude_usage":false}"#);
-    let mut gates = Gates::default();
+    let mut gates = Seats::default();
     let lines = Mutex::new(vec![]);
-    tick(d.path(), d.path(), &mut gates, &AgyEnv::default(), NOW, None, &|l| lines.lock().unwrap().push(l)).await;
-    assert_eq!(gates.seats.len(), 0);
-    assert_eq!(gates.agy, Gate::default());
+    tick(d.path(), d.path(), &mut gates, NOW, None, &|l| lines.lock().unwrap().push(l)).await;
+    assert_eq!(gates.len(), 0);
     assert!(lines.lock().unwrap().is_empty());
     assert_eq!(std::fs::read_dir(d.path().join(".asn")).unwrap().count(), 1, "全關時不建立任何檔案");
 }
@@ -60,31 +59,6 @@ async fn timeout_kills_whole_tree() {
     let before = std::fs::metadata(&beat).unwrap().len();
     tokio::time::sleep(std::time::Duration::from_secs(4)).await;
     assert_eq!(std::fs::metadata(&beat).unwrap().len(), before, "內層還在跑＝只收了外層");
-}
-
-const AGY_OK: &str = r#"{"status":"SUCCESS","command":{"data":{"groups":[
-  {"name":"Claude and GPT models","buckets":[{"window":"5h","remaining_fraction":0.1,"reset_time":"2030-01-01T00:00:00Z"}]},
-  {"name":"Gemini Models","buckets":[{"window":"5h","remaining_fraction":0.8,"reset_time":"2030-01-01T00:00:00Z"},
-    {"window":"weekly","remaining_fraction":0.5,"reset_time":"2030-01-02T00:00:00Z"},{"window":"other","remaining_fraction":0.9}]}]}}}"#;
-
-#[test]
-fn agy_only_gemini_group_through_statusline_parser() {
-    let line = agy_statusline(AGY_OK, "a@x.test").unwrap();
-    let r = crate::gemini_quota::parse_statusline(&line, NOW).unwrap();
-    assert_eq!(r.email, "a@x.test");
-    assert_eq!((r.parsed.five_hour_pct, r.parsed.weekly_pct), (Some(80), Some(50)));
-}
-
-#[test]
-fn agy_model_reply_is_not_quota() {
-    for s in [
-        r#"{"status":"SUCCESS","response":"您的額度還有 100%"}"#,
-        r#"{"status":"FAILED","command":{"data":{"groups":[]}}}"#,
-        r#"{"status":"SUCCESS","command":{"data":{"groups":[{"name":"Other","buckets":[]}]}}}"#,
-        "這不是 JSON",
-    ] {
-        assert_eq!(agy_statusline(s, "a@x.test"), None, "{s}");
-    }
 }
 
 #[test]
@@ -141,31 +115,31 @@ fn with_windows() -> Store {
 fn store_drops_old_and_empty() {
     let s = with_windows();
     assert_eq!(s.windows("grok", NOW).len(), 1);
-    assert_eq!(s.rows(NOW)[0]["vendor"], "minimax");
+    assert_eq!(s.windows("minimax", NOW).len(), 1);
     assert!(s.windows("grok", NOW + KEEP_MS).is_empty(), "放太久不送");
-    assert!(s.rows(NOW + KEEP_MS).is_empty());
+    assert!(s.windows("minimax", NOW + KEEP_MS).is_empty());
     let mut empty = Store::default();
     empty.read.entry("minimax").or_default().insert("m@x.test".into(), (vec![], NOW));
-    assert!(empty.rows(NOW).is_empty(), "沒讀到就不送列");
+    assert!(empty.windows("minimax", NOW).is_empty(), "沒讀到就不送列");
 }
 
 #[test]
 fn store_turned_off_stops_immediately() {
     let mut s = with_windows();
     s.retain(&Settings { grok_usage: false, ..Default::default() });
-    assert!(s.windows("grok", NOW).is_empty() && s.rows(NOW).is_empty());
+    assert!(s.windows("grok", NOW).is_empty() && s.windows("minimax", NOW).is_empty());
 }
 
 #[test]
 fn report_rows_unchanged_when_nothing_read() {
     let a = vec![json!({"accounts": [{"vendor": "grok", "email": "g@x.test", "plan": "", "current": true}]})];
-    assert_eq!(with_reader_rows(a.clone(), &ReaderExtras::default()), a);
+    assert_eq!(with_reader_rows(a.clone(), &ReadWindows::default(), "claude"), a);
 }
 
 #[test]
 fn report_grok_windows_go_to_matching_row() {
     let a = vec![json!({"accounts": [{"vendor": "grok", "email": "g@x.test"}, {"vendor": "grok", "email": "h@x.test"}, {"vendor": "claude", "email": "g@x.test"}]})];
-    let got = with_reader_rows(a, &ReaderExtras { grok: with_windows().windows("grok", NOW), ..Default::default() });
+    let got = with_reader_rows(a, &ReadWindows::from([("grok", with_windows().windows("grok", NOW))]), "claude");
     assert_eq!(got.len(), 1, "只有 Grok 窗不多一份：舊後台本來就丟掉");
     let rows = got[0]["accounts"].as_array().unwrap();
     assert!(rows[0].get("windows").is_some());
@@ -175,7 +149,7 @@ fn report_grok_windows_go_to_matching_row() {
 #[test]
 fn report_minimax_goes_first_with_fallback() {
     let a = vec![json!({"accounts": [{"vendor": "claude", "email": "a@x.test", "current": true}]}), json!({"accounts": []})];
-    let got = with_reader_rows(a.clone(), &ReaderExtras { added: with_windows().rows(NOW), ..Default::default() });
+    let got = with_reader_rows(a.clone(), &ReadWindows::from([("minimax", with_windows().windows("minimax", NOW))]), "claude");
     assert_eq!(got.len(), 3);
     assert_eq!(got[0]["accounts"][1]["vendor"], "minimax");
     assert_eq!(got[1..], a[..], "舊後台退回後照原本的順序送");
@@ -185,8 +159,8 @@ fn report_minimax_goes_first_with_fallback() {
 fn report_stays_within_twenty_rows() {
     let mut rows: Vec<Value> = (0..20).map(|i| json!({"vendor": "claude", "email": format!("u{i}@x.test"), "current": i == 19})).collect();
     rows[0]["vendor"] = json!("grok");
-    let m = vec![json!({"vendor": "minimax"}), json!({"vendor": "minimax"})];
-    let got = with_reader_rows(vec![json!({ "accounts": rows })], &ReaderExtras { added: m, ..Default::default() });
+    let m = ["a@x.test", "b@x.test"].map(|email| (email.to_string(), vec![json!({ "name": "weekly", "left_pct": 40 })]));
+    let got = with_reader_rows(vec![json!({ "accounts": rows })], &ReadWindows::from([("minimax", HashMap::from(m))]), "claude");
     let first = got[0]["accounts"].as_array().unwrap();
     assert_eq!(first.len(), 20);
     assert!(first.iter().any(|r| r["current"] == true), "使用中的留著");
@@ -229,6 +203,22 @@ fn settings_round_trip_and_atomic() {
 }
 
 #[test]
+fn _9536_舊設定檔打開後四個開關各按一次_存出來的內容跟搬之前一樣() {
+    let d = tempfile::tempdir().unwrap();
+    write_settings(d.path(), r#"{"grok_usage":false,"extra_claude":false,"minimax":["m@x.test"],"later":7}"#);
+    for (source, on, [grok, agy, extra, refresh]) in [
+        ("grok", true, [true, true, true, false]),
+        ("agy", false, [true, false, true, false]),
+        ("extra_claude_refresh", true, [true, false, true, true]),
+        ("extra_claude", false, [true, false, false, false]),
+    ] {
+        set_source(d.path(), source, on).unwrap();
+        let saved: Value = serde_json::from_slice(&std::fs::read(settings_path(d.path())).unwrap()).unwrap();
+        assert_eq!(saved, json!({ "version": 1, "grok_usage": grok, "agy_usage": agy, "minimax": ["m@x.test"], "extra_claude_usage": extra, "extra_claude_refresh": refresh, "extra_claude": false, "later": 7 }), "{source}");
+    }
+}
+
+#[test]
 fn view_has_no_key_and_defaults_on() {
     let d = tempfile::tempdir().unwrap();
     let v = view(d.path());
@@ -238,14 +228,14 @@ fn view_has_no_key_and_defaults_on() {
     assert_eq!(v["minimax"], json!([]));
 }
 
-fn extras_claude(email: &str) -> ReaderExtras {
-    ReaderExtras { extra_claude: HashMap::from([(email.to_string(), vec![json!({ "name": "weekly", "left_pct": 40 })])]), ..Default::default() }
+fn extras_claude(email: &str) -> ReadWindows {
+    ReadWindows::from([("claude", HashMap::from([(email.to_string(), vec![json!({ "name": "weekly", "left_pct": 40 })])]))])
 }
 
 #[test]
 fn extra_claude_new_account_goes_first_and_is_marked() {
     let a = vec![json!({"accounts": [{"vendor": "claude", "email": "a@x.test", "current": true}]})];
-    let got = with_reader_rows(a.clone(), &extras_claude("q@x.test"));
+    let got = with_reader_rows(a.clone(), &extras_claude("q@x.test"), "claude");
     assert_eq!(got.len(), 2, "原本那份留著當退路");
     let row = &got[0]["accounts"][1];
     assert_eq!((row["vendor"].as_str(), row["email"].as_str(), row["extra"].as_bool(), row["current"].as_bool()), (Some("claude"), Some("q@x.test"), Some(true), Some(false)));
@@ -253,70 +243,22 @@ fn extra_claude_new_account_goes_first_and_is_marked() {
 }
 
 #[test]
+fn _9536_別家帳號用同一個信箱_claude_額外帳號照樣列() {
+    let got = with_reader_rows(vec![json!({ "accounts": [{ "vendor": "codex", "email": "q@x.test", "current": true }] })], &extras_claude("q@x.test"), "claude");
+    let rows: Vec<_> = got[0]["accounts"].as_array().unwrap().iter().map(|r| (r["vendor"].as_str(), r["email"].as_str())).collect();
+    assert_eq!(rows, [(Some("codex"), Some("q@x.test")), (Some("claude"), Some("q@x.test"))]);
+}
+
+#[test]
 fn extra_claude_known_account_only_fills_missing_windows() {
     let has = json!({"vendor": "claude", "email": "a@x.test", "current": true, "windows": [{"name": "weekly", "left_pct": 90}]});
-    let got = with_reader_rows(vec![json!({ "accounts": [has.clone()] })], &extras_claude("a@x.test"));
+    let got = with_reader_rows(vec![json!({ "accounts": [has.clone()] })], &extras_claude("a@x.test"), "claude");
     assert_eq!(got, vec![json!({ "accounts": [has] })], "本機已有數字就不蓋");
     let none = json!({"vendor": "claude", "email": "a@x.test", "current": true});
-    let got = with_reader_rows(vec![json!({ "accounts": [none] })], &extras_claude("a@x.test"));
+    let got = with_reader_rows(vec![json!({ "accounts": [none] })], &extras_claude("a@x.test"), "claude");
     assert_eq!(got.len(), 1, "帳號庫裡有的不多加一列");
     assert_eq!(got[0]["accounts"][0]["windows"][0]["left_pct"], 40);
     assert!(got[0]["accounts"][0].get("extra").is_none());
-}
-
-#[test]
-fn extra_claude_refresh_needs_read_on() {
-    let d = tempfile::tempdir().unwrap();
-    set_source(d.path(), "extra_claude", false).unwrap();
-    assert!(set_source(d.path(), "extra_claude_refresh", true).is_err());
-    assert!(!load_settings(d.path()).extra_claude_refresh);
-    set_source(d.path(), "extra_claude", true).unwrap();
-    set_source(d.path(), "extra_claude_refresh", true).unwrap();
-    assert!(load_settings(d.path()).extra_claude_refresh);
-    set_source(d.path(), "extra_claude", false).unwrap();
-    assert!(!load_settings(d.path()).extra_claude_refresh, "關讀取就連換新一起關");
-    write_settings(d.path(), r#"{"extra_claude_usage":false,"extra_claude_refresh":true}"#);
-    assert!(!load_settings(d.path()).extra_claude_refresh, "手改檔案也不能只開換新");
-}
-
-#[test]
-fn extra_claude_default_on_refresh_off_in_view() {
-    let d = tempfile::tempdir().unwrap();
-    let v = view(d.path());
-    assert_eq!((v["extra_claude"].as_bool(), v["extra_claude_refresh"].as_bool()), (Some(true), Some(false)));
-    assert_eq!(v["extra_claude_dirs"], json!([]));
-}
-
-#[test]
-fn 登入失效時畫面文字各家一句_不含細節_log_文字不變() {
-    let a = Failure::Auth;
-    assert_eq!(a.user_text(Source::Gemini), "Gemini 登入已過期，請在這台開一次 agy 或重新登入");
-    assert_eq!(a.user_text(Source::ClaudeExtra("工作")), "Claude（工作）登入已過期，請重新登入這個帳號");
-    for who in [Source::Gemini, Source::ClaudeExtra("工作")] {
-        let t = a.user_text(who);
-        for bad in ["token", "Token", "401", "403", "HTTP", "\\", "/"] {
-            assert!(!t.contains(bad), "{t} 不該含 {bad}");
-        }
-    }
-    assert_eq!(a.text(), "登入失效，要重新登入", "log 用的文字不變");
-}
-
-#[test]
-fn 其他原因畫面文字照舊_額外帳號前面帶名字() {
-    let o = Failure::Other("連線失敗".into());
-    assert_eq!(o.user_text(Source::Gemini), "連線失敗");
-    assert_eq!(o.user_text(Source::ClaudeExtra("工作")), "Claude（工作）：連線失敗");
-    assert_eq!(o.text(), "連線失敗");
-}
-
-#[test]
-fn 其他原因含狀態碼或內部細節時畫面換成通用句_log_照舊() {
-    for raw in ["HTTP 503", "結束碼不是 0", "缺少額度欄位", "回傳失敗狀態"] {
-        let f = Failure::Other(raw.into());
-        assert_eq!(f.user_text(Source::Gemini), "暫時讀不到額度，稍後會自動重試", "{raw}");
-        assert_eq!(f.user_text(Source::ClaudeExtra("工作")), "Claude（工作）：暫時讀不到額度，稍後會自動重試", "{raw}");
-        assert_eq!(f.text(), raw, "log 保留原內容");
-    }
 }
 
 #[test]
@@ -360,4 +302,25 @@ fn 重置時間認不得時_log_只記形狀不記原值() {
 #[should_panic(expected = "非測試前綴")]
 fn cred_layer_panics_on_real_prefix_in_tests() {
     let _ = cred::read("ASN/someone@x.test");
+}
+
+#[test]
+fn 其他原因寫給使用者看的字不含細節_紀錄留原本的() {
+    assert_eq!(plain_other("連線失敗"), "連線失敗");
+    for raw in ["HTTP 503", "結束碼不是 0", "缺少額度欄位", "回傳失敗狀態"] {
+        assert_eq!(plain_other(raw), "暫時讀不到額度，稍後會自動重試", "{raw}");
+        assert_eq!(Failure::Other(raw.into()).text(), raw);
+    }
+}
+
+#[test]
+fn 每一家的登入失效說明都看得懂_不含細節() {
+    for source in SOURCES {
+        let login = Login { id: "x".into(), account: "工作".into(), mark: None, ready: true };
+        let t = shown(source, &login, &Failure::Auth);
+        assert!(t.contains("登入已過期"), "{t}");
+        for bad in ["token", "Token", "401", "403", "HTTP", "\\", "/"] {
+            assert!(!t.contains(bad), "{t} 不該含 {bad}");
+        }
+    }
 }

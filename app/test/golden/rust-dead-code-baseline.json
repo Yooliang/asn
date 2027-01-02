@@ -1,9 +1,6 @@
 {
   "note": "Rust 死碼棘輪（#5232）：warnings＝桌面版（預設 gui）cargo check --lib 的死碼警告，檔案 → 項目名稱 → 處數；allows＝每個檔關掉死碼警告的屬性處數（allow 或 expect 裡的 dead_code、unused、warnings）。兩邊都只准減少。重新產生（只減不增，要在 Linux 的 app 資料夾裡跑）：node ../ci/rust-dead-code.mjs --update",
   "warnings": {
-    "src/accounts/acct_remote/build.rs": {
-      "build_report": 1
-    },
     "src/accounts/acct_remote/incoming.rs": {
       "give_up_unread": 1
     },
@@ -170,7 +167,6 @@
     "src/launch/term_port.rs": {
       "default_unlocked": 1,
       "list": 1,
-      "send": 1,
       "stop": 1
     },
     "src/launch/term_view.rs": {
@@ -219,9 +215,6 @@
       "SAME_RESET_MS": 1,
       "took_five": 1,
       "took_week": 1
-    },
-    "src/quota/usage.rs": {
-      "file_tokens": 1
     },
     "src/relay/builders.rs": {
       "build_term_decide_body": 1
@@ -311,12 +304,6 @@
     "src/accounts/auth_notice.rs": {
       "allow dead_code": 4
     },
-    "src/agent_setup/agy_install.rs": {
-      "allow dead_code": 1
-    },
-    "src/agent_setup/claude_install.rs": {
-      "allow dead_code": 3
-    },
     "src/agent_setup/device_login.rs": {
       "allow dead_code": 1
     },
@@ -333,9 +320,6 @@
       "allow dead_code": 2
     },
     "src/agent_tools/install.rs": {
-      "allow dead_code": 1
-    },
-    "src/agent_tools/models/parse.rs": {
       "allow dead_code": 1
     },
     "src/android/android_keywrap.rs": {

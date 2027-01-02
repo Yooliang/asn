@@ -132,7 +132,7 @@ fn kill_with(sh: &Arc<Shared>, why: &'static str) {
             e.reread = reread;
             e
         }
-        ("stop", _) => WorkerError::new("stopped", "工作者被停止"),
+        ("stop", _) => WorkerError::new("stopped", "背景夥伴被停止"),
         ("turn-too-long", _) => WorkerError::new("turn-too-long", crate::err_code::TIMED_OUT),
         _ => WorkerError::new("timeout", crate::err_code::TIMED_OUT),
     };
@@ -359,7 +359,7 @@ impl Driver for AgyDriver {
             let (sh_bad, a_bad) = (self.sh.clone(), self.a.clone());
             let (sh_exit, on_exit, rpc_cell) = (self.sh.clone(), self.a.on_exit.clone(), Arc::new(AtomicU64::new(0)));
             let (pids, rpc_cell2) = (self.a.pids.clone(), rpc_cell.clone());
-            let command = crate::agent_setup::agy_install::launchable_async(cfg.command.clone().into()).await.map_err(|e| {
+            let command = crate::agy_install::launchable_async(cfg.command.clone().into()).await.map_err(|e| {
                 let mut refused = WorkerError::new("crash", e);
                 refused.spawn_failed = true;
                 refused
