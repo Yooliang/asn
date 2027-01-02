@@ -1,4 +1,7 @@
+use crate::quota_readers::ReadWindows;
 use crate::vendor_adapter::{ChannelStart, ModelList, ModelRows, VendorAdapter};
+use serde_json::Value;
+use std::path::Path;
 
 pub struct Agy;
 
@@ -38,6 +41,10 @@ impl VendorAdapter for Agy {
 
     fn remote_background(&self) -> bool {
         true
+    }
+
+    fn quota_in_use(&self, home: &Path, _read: &ReadWindows) -> Option<Vec<Value>> {
+        crate::gemini_quota::only_account_read(&crate::gemini_quota::load_all(home), crate::heartbeat::now_ms() as i64)
     }
 
     fn channel_args(&self, start: &ChannelStart) -> Vec<String> {
