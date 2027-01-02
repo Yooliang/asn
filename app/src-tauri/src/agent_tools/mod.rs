@@ -12,6 +12,8 @@ mod status;
 mod types;
 #[path = "../vendors/tool_doors.rs"]
 mod doors;
+#[path = "../vendors/install_doors.rs"]
+pub(crate) mod install_doors;
 
 pub use status::{compare_versions, status_here, ToolsStatusSnapshot, VersionState};
 pub use types::{InstallResult, ToolDetectRow, ToolsDetectSnapshot};
