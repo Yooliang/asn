@@ -370,7 +370,6 @@
     "app/src-tauri/src/shell/first_run.rs": 6,
     "app/src-tauri/src/shell/headless_remote.rs": 23,
     "app/src-tauri/src/shell/login_phone/agent.rs": 7,
-    "app/src-tauri/src/shell/login_phone/binary.rs": 4,
     "app/src-tauri/src/shell/login_phone/bind_cmd.rs": 2,
     "app/src-tauri/src/shell/login_phone/pair_cmd.rs": 18,
     "app/src-tauri/src/shell/login_phone/record.rs": 3,
