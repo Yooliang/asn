@@ -14,13 +14,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod detected;
+#[path = "../../vendors/codex/codex_held.rs"]
 mod held;
+#[path = "../../vendors/codex/codex_holder.rs"]
 pub(crate) mod holder;
+#[path = "../../vendors/codex/codex_login.rs"]
 mod login;
-pub(crate) mod mail_hold;
+#[path = "../../vendors/codex/codex_mail_hold.rs"] pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
+#[path = "../../vendors/codex/codex_outstanding.rs"]
 mod outstanding;
-mod probe;
+#[path = "../../vendors/codex/codex_probe.rs"] mod probe;
 mod relogin;
 mod turns;
 pub use detected::codex_here;

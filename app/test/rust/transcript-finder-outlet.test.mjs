@@ -7,7 +7,7 @@ import { rustProd, isRustTestFile } from '../helpers/rust-source-scan.mjs'
 
 const SRC = fileURLToPath(new URL('../../src-tauri/src/', import.meta.url))
 const OUTLET = 'vendors/claude/claude_resume.rs'
-const CALLERS = ['bridge/partner_ops/transcripts.rs', 'launch/resume_name.rs', 'launch/subagents.rs']
+const CALLERS = ['bridge/partner_ops/transcripts.rs', 'vendors/claude/claude_resume_name.rs', 'launch/subagents.rs']
 const BY_ID = /format!\(\s*"\{[^{}"]*\}\.jsonl"|with_extension\(\s*"jsonl"\s*\)/
 
 const rustFiles = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {

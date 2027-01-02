@@ -258,7 +258,6 @@ fn agy_清單核對_不是_ok_讀不到_清單沒有回_false_有才放行() {
     assert_eq!(agy(Status::Ok, &[], "x"), Ok(false));
 }
 
-/// SystemEnv 的轉傳不能在測試裡開真視窗、寫真佇列，用原始碼守門：型號要原樣傳下去，清單核對要經 listed
 #[test]
 fn system_env_轉傳型號_開窗_排佇列_agy_核對_都原樣經過() {
     let src = crate::settings::src_scan::module_source("bridge/launcher.rs").replace("\r\n", "\n");

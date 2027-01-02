@@ -95,9 +95,10 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
         }
     };
     let codex = crate::codex_library::keep_loop(Duration::from_secs(25), Duration::from_secs(60), |_| {});
+    let minimax = crate::minimax_accounts::keep_loop(Duration::from_secs(30), Duration::from_secs(60));
     let readers_log = log.clone();
     let readers = crate::quota_readers::run_loop(crate::identity::home_dir(), crate::grok_accounts::grok_home(), crate::launch::term::free_memory_bytes, move |l| readers_log.line(&l));
-    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto, grok, readers, installs, codex);
+    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto, grok, readers, installs, codex, minimax);
 }
 
 async fn installs_at_start(data_dir: std::path::PathBuf, log: Arc<BridgeLog>) {
