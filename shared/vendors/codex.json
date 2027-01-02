@@ -89,16 +89,16 @@
         },
         "switch-model": {
           "status": "ready",
-          "why": "分支已寫好，入口先關著等真機試",
+          "why": "已進主線，入口先關著等真機試",
           "issues": [
-            6996
+            4647
           ]
         },
         "effort": {
           "status": "ready",
-          "why": "分支已寫好，入口先關著等真機試",
+          "why": "已進主線，入口先關著等真機試",
           "issues": [
-            6996
+            4647
           ]
         },
         "handover": {
