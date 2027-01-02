@@ -1,3 +1,4 @@
+#[path = "../vendors/codex/codex_agents.rs"]
 pub(crate) mod agents;
 #[path = "../vendors/codex/codex_daemon.rs"]
 mod daemon;
