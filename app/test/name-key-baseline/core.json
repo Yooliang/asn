@@ -3,7 +3,8 @@
  "rules": {
   "R1": {
    "app/src-tauri/src/bridge/core/held_notice.rs": 2,
-   "app/src-tauri/src/bridge/core/roster_upload.rs": 1
+   "app/src-tauri/src/bridge/core/roster_upload.rs": 1,
+   "app/src-tauri/src/vendors/claude/claude_resume_name.rs": 2
   },
   "R2": {
    "app/src-tauri/src/bridge/core/archive_sync.rs": 1,
@@ -16,6 +17,7 @@
    "app/src-tauri/src/bridge/roster.rs": 4,
    "app/src-tauri/src/headless.rs": 1,
    "app/src-tauri/src/mailroom/names.rs": 3,
+   "app/src-tauri/src/vendors/claude/claude_resume_name.rs": 1,
    "app/src-tauri/src/vendors/pi/pi_control.rs": 1,
    "app/src-tauri/src/view/perm_remote.rs": 1
   },
@@ -80,6 +82,7 @@
    "app/src-tauri/src/relay/builders.rs": 1,
    "app/src-tauri/src/relay/client.rs": 1,
    "app/src-tauri/src/relay/signed_calls.rs": 4,
+   "app/src-tauri/src/vendors/claude/claude_resume_name.rs": 3,
    "app/src-tauri/src/vendors/grok/grok_adopt.rs": 1,
    "app/src-tauri/src/vendors/pi/pi_control.rs": 3,
    "app/src-tauri/src/vendors/pi/pi_launch.rs": 2,

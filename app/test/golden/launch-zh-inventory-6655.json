@@ -212,13 +212,6 @@
       "chineseLinesAtInventory": 4
     },
     {
-      "prefix": "resume_name.rs",
-      "audience": "交給畫面",
-      "destination": "領隊照清單開實作單（歸 #3620）",
-      "note": "命名規則與撞名改名的提示句回畫面",
-      "chineseLinesAtInventory": 6
-    },
-    {
       "prefix": "screen_catalog.rs",
       "audience": "交給畫面",
       "destination": "畫面搬遷（領隊照清單開實作單，歸 #3620）",
