@@ -208,7 +208,7 @@
       ],
       "use": "把信交給 pi 的收件匣，不是存信；pi 視窗的登記檔"
     },
-    "app/src-tauri/src/bridge/engines/pi_adopt.rs": {
+    "app/src-tauri/src/vendors/pi/pi_adopt.rs": {
       "names": [
         ".jsonl"
       ],
