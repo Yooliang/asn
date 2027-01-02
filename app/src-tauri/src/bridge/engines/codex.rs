@@ -19,6 +19,7 @@ pub(crate) mod holder;
 mod login;
 pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
+#[path = "../../vendors/codex/codex_outstanding.rs"]
 mod outstanding;
 mod probe;
 mod relogin;
