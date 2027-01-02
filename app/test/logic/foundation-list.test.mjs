@@ -255,3 +255,18 @@ test('還原驗證：真的清單，查檔函式一律回「不存在」時，�
   assert.deepEqual([...namedGuard].sort(), [...guardRows].sort())
   assert.deepEqual([...namedRule].sort(), [...ruleRows].sort())
 })
+
+test('#9677 五列不再寫舊狀態：已關的單與已合併的 PR 不寫成還沒做', () => {
+  const stale = [
+    '#2604 還開著',
+    '#2504 名單上傳連續失敗時畫面要講白話，未開工',
+    'PR #2596 審查中',
+    '#2543 後續小 PR 清單 6 點未做',
+    '一張後續 PR 收完 6 點',
+    '#2615 還沒做',
+    '#2615 文字常數等領隊排',
+  ]
+  for (const phrase of stale) assert.ok(!doc.includes(phrase), `地基清單不該再寫「${phrase}」`)
+  const current = ['#2604 已於 2026-12-07 以完成關閉', '#2504 名單上傳連續失敗時畫面要講白話，已於 2026-12-05 以完成關閉', 'PR #2596 已於 2026-11-30 合併', '#2543 後續小 PR 清單 6 點已隨 #2543 合併', '#2615 守門已隨 #5347 合併']
+  for (const phrase of current) assert.ok(doc.includes(phrase), `地基清單要寫「${phrase}」`)
+})

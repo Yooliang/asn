@@ -30,13 +30,6 @@
       "chineseLinesAtInventory": 13
     },
     {
-      "prefix": "claude_screen/held.rs",
-      "audience": "交給畫面",
-      "destination": "領隊照清單開實作單（歸 #3620）",
-      "note": "被扣住的信在詢問卡上的說明字回畫面",
-      "chineseLinesAtInventory": 3
-    },
-    {
       "prefix": "claude_screen/startup_ask.rs",
       "audience": "交給畫面",
       "destination": "領隊照清單開實作單（歸 #3620）",
@@ -217,13 +210,6 @@
       "destination": "不在 #6655 範圍，同類先登記免得守門漏",
       "note": "已各自成單（pi*）",
       "chineseLinesAtInventory": 18
-    },
-    {
-      "prefix": "pi_term.rs",
-      "audience": "本單範圍外",
-      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
-      "note": "已各自成單（pi*）",
-      "chineseLinesAtInventory": 7
     },
     {
       "prefix": "prefs.rs",
