@@ -708,7 +708,7 @@ mod tests;
 mod phone_option_tests;
 
 #[cfg(test)]
-mod question_box_tests;
+#[path = "../vendors/claude/claude_question_box_tests.rs"] mod question_box_tests;
 
 #[cfg(test)]
 mod sensitive_tests;
@@ -752,7 +752,7 @@ mod login_code_tests;
 mod countdown_tests;
 pub use self::countdown::without_countdown;
 mod phone;
-mod question;
+#[path = "../vendors/claude/claude_question.rs"] mod question;
 #[path = "../vendors/claude/claude_input.rs"]
 pub mod input;
 mod held;
