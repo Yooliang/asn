@@ -39,8 +39,13 @@ impl Core {
         self.pending[i].nudged = true;
         let who = if p.sender_desc.is_empty() { Some(mail::clean_label(&p.from_agent)).filter(|n| !n.is_empty()).unwrap_or_else(|| "對方".to_string()) } else { p.sender_desc.clone() };
         let to = if crate::relay::is_person_alias(&p.from_agent) { p.from_agent.to_string() } else { Self::node_agent(&mail::head_name(&p.from_node), &mail::head_name(&p.from_agent)) };
-        let cmd = mail::reply_cmd(&to, id);
-        let how = if self.window_has_plugin(p.target_id.as_ref()) { format!("asn_send（to={to}、reply_to={id}）或 {cmd}") } else { cmd };
+        let plugin = self.window_has_plugin(p.target_id.as_ref());
+        let how = match (self.seat_of(id).await, plugin) {
+            (Some(seat), true) => mail::reply_room_how(&seat.room, id),
+            (Some(seat), false) => mail::reply_room_cmd(&seat.room, id),
+            (None, true) => format!("asn_send（to={to}、reply_to={id}）或 {}", mail::reply_cmd(&to, id)),
+            (None, false) => mail::reply_cmd(&to, id),
+        };
         let text = format!("（收發室提醒）你還沒回覆 {who} 的信 {id}，若已處理完請用 {how} 寄回結果");
         self.tell_window(p.target_id.as_ref(), &text);
         self.log.line(&format!("nudged window {} for id={id}", p.target));
@@ -105,11 +110,13 @@ impl Core {
             e.poll();
         }
         self.keyless_tick();
+        self.ledger.tick_at = std::time::Instant::now();
         self.respond_tick().await;
         self.prune_inflight();
         self.roster_retry_tick(now).await;
         self.partner_retry_tick(now).await;
         self.release_held(now).await;
+        self.local_mail_tick(now).await;
         self.quota_tick(now).await;
         self.respond_pause_tick(now).await;
         self.flush_owner_receipts(now).await;

@@ -1,4 +1,4 @@
-import { FRAME_HEAD, readFrame } from './frame.ts'
+import { FRAME_HEAD, readFrame, type Frame } from './frame.ts'
 
 export type SendInput = {
   to?: string
@@ -32,6 +32,7 @@ const NO_CLI = '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先�
 export type BuildResult = { argv: string[] } | { error: string }
 
 const PAIR_ROOM = /^dm-[0-9a-f]{20}$/
+export const isPairRoom = (room: string): boolean => PAIR_ROOM.test(room)
 
 export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   const to = (i.to ?? '').trim()
@@ -41,14 +42,14 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   if (!body && !files.length) return { error: 'body 必填（只傳檔案時可以不給，改給 files）' }
   if (files.length > MAX_FILES) return { error: `一次最多傳 ${MAX_FILES} 個檔案（給了 ${files.length} 個）` }
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
-  const one = !!to || PAIR_ROOM.test(room)
+  const one = !!to || isPairRoom(room)
   if (one && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
   if (!cli) return { error: NO_CLI }
 
   const argv = [cli, 'send']
   if (to) argv.push('--to', to)
-  else argv.push('--room', room)
+  else argv.push(one ? '--pair' : '--room', room)
   if (body) argv.push('--body', body)
   if (one) argv.push(i.expects_reply ? '--reply' : '--no-reply')
   if (i.reply_to && i.reply_to.trim()) argv.push('--reply-to', i.reply_to.trim())
@@ -84,16 +85,19 @@ export function buildNoteArgv(i: { text?: unknown }, c: SendConfig): BuildResult
   return { argv: text ? [cli, 'note', 'set', text] : [cli, 'note', 'clear'] }
 }
 
-export const WHO_DESCRIPTION = '查夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦。寄信前不確定位址就先查，asn_send 的 to 照第一欄寫。'
-export const WHO_NAME_HINT = '名字、位址或電腦名稱的一段，不分大小寫，選填；不給就列出全部'
+export const WHO_DESCRIPTION = '查夥伴在不在線、在哪台電腦、夥伴編號（p_ 開頭，只用來認人，不能填進 to 或 room），和你跟他的一對一房間編號（dm- 開頭，開過才有）。寄信前先查：asn_send 的 room 照抄房間編號；那一列還沒有，就再查一次、open_room 填 true 開好。真的開不了，才把第一欄（節點/視窗名）填進 to。'
+export const WHO_NAME_HINT = '名字、位址或電腦名稱的一段，或整個夥伴編號，不分大小寫，選填；不給就列出全部'
+export const WHO_OPEN_HINT = '準備寄信給他、那一列還沒有房間編號時填 true，順便開好，編號接在那一列最後；只是查人不用填'
+export const OPEN_ROOM = '--open-room'
 
-export function buildWhoArgv(i: { name?: unknown }, c: SendConfig): BuildResult {
+export function buildWhoArgv(i: { name?: unknown; open_room?: unknown }, c: SendConfig): BuildResult {
   if (i.name !== undefined && typeof i.name !== 'string') return { error: 'name 要給文字，不給就列出全部' }
+  if (i.open_room !== undefined && typeof i.open_room !== 'boolean') return { error: 'open_room 要填 true 或 false' }
   const cli = (c.asnCliPath ?? '').trim()
   if (!cli) return { error: NO_CLI }
   const name = (i.name ?? '').replace(/\s+/g, ' ').trim()
   if (name.startsWith('-')) return { error: 'name 不能用 - 開頭' }
-  return { argv: [cli, 'who', ...(name ? [name] : [])] }
+  return { argv: [cli, 'who', ...(name ? [name] : []), ...(i.open_room ? [OPEN_ROOM] : [])] }
 }
 
 export type CmdSegment = { tokens: string[]; raw: string }
@@ -394,9 +398,11 @@ export async function resolveMailbox(
   return node ? `${node}-收發室` : undefined
 }
 
+const letterIn = (text: string): string => unwrapPasted(String(text ?? '').replace(/^﻿/, '').trimStart())
+export const frameOf = (text: string): Frame | undefined => readFrame(letterIn(text))
+
 export function parseRelayHead(text: string): RelayHead | undefined {
-  const s = String(text ?? '').replace(/^﻿/, '').trimStart()
-  const letter = unwrapPasted(s)
+  const letter = letterIn(text)
   const frame = readFrame(letter)
   if (frame) {
     const { room, trust, address, id, reply, sender, body } = frame

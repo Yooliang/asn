@@ -1,32 +1,34 @@
-// 終端整合進對話視窗（#331）的純邏輯（node 與瀏覽器都能跑）：終端列→名單列、對話視窗輸入區、確認列狀態機、送字時間軸、畫面文字。
-// 接線（list.js／list.html／TermPane）不在這裡；這裡只決定「現在能不能送、按了什麼要呼叫哪個後端命令」，由守門測試鎖住。
-// 安全規則沿用 term-panel.mjs：只有確認列按「確認送出」才產生 send；只有按「改用手機確認」才產生 offer（不再一開確認就傳手機）；
-// 確認列裡有手機請求時，取消、改字、離開這個視窗都會產生 withdraw（後端 #330 只撤送字那筆，不動代答）。
-import { sendDraftView, sendConfirmView, sendRequest } from './term-panel.mjs'
+import { sendDraftView, sendConfirmView, sendRequest, termRawStatus } from './term-panel.mjs'
 import { hueOf, initial } from '../chat/text.mjs'
+import { screenStatusOf } from '../partner/partner-status.mjs'
+import { isProcessEntry } from '../roster/roster.mjs'
 
 export const TERM_ID_PREFIX = 'term:'
 export const termFriendId = id => `${TERM_ID_PREFIX}${id}`
 export const isTermFriend = f => typeof f?.id === 'string' && f.id.startsWith(TERM_ID_PREFIX)
-/** 名單列的 id → 終端編號；不是終端列回空字串 */
 export const termIdOf = fid => (typeof fid === 'string' && fid.startsWith(TERM_ID_PREFIX) ? fid.slice(TERM_ID_PREFIX.length) : '')
 
-// 終端狀態 → 名單的 status（名單只認 online／busy／offline）；等你回答也算 busy，另外用 termBadge 標出來
-const ROSTER_STATUS = { idle: 'online', unknown: 'online', busy: 'busy', waiting_user: 'busy' }
+const sameSpot = (f, row, selfNode) => f?.node === selfNode && f.engine === row.profile && Boolean(row.folder) && f.folder === row.folder && f.status !== 'offline' && !isProcessEntry(f)
 
-/**
- * 終端清單列（term-panel.mjs 的 rowsOf 輸出）→ 名單上的列，掛在自己這台電腦底下。
- * 只放顯示要的欄位；不進「記得的好友」、不上傳、不封存（終端關掉就從名單消失）。
- * engine 用 profile，名單的廠商小圖（vendorBadgeHtml）照常運作。
- */
-export function termFriends(rows, { selfNode = '', device = '' } = {}) {
+export function rosterStatusOf(row, friends, selfNode) {
+  const said = new Set((Array.isArray(friends) ? friends : []).filter(f => sameSpot(f, row, selfNode)).map(f => f.status))
+  return said.size === 1 ? [...said][0] : 'unknown'
+}
+
+function rowStatus(row, friends, selfNode) {
+  if (row.checked === false) return screenStatusOf('')
+  const seen = screenStatusOf(termRawStatus(row.state))
+  return seen === 'unknown' ? rosterStatusOf(row, friends, selfNode) : seen
+}
+
+export function termFriends(rows, { selfNode = '', device = '', friends = [] } = {}) {
   return (Array.isArray(rows) ? rows : []).filter(r => r && typeof r.id === 'string' && r.id).map(r => {
     const id = termFriendId(r.id)
     const nick = r.folder ? `${r.profile || '終端'}・${r.folder}` : r.title || `終端 #${r.id}`
     return {
       id, termId: r.id, node: selfNode, device, agent: '', nick, psm: r.folder ?? '',
       engine: r.profile || null, entryKind: 'term', onRoster: true, archived: false,
-      status: ROSTER_STATUS[r.state] ?? 'online', termState: r.state, termBadge: r.state === 'waiting_user' ? '等你回答' : r.adopted ? '已接手' : '終端',
+      status: rowStatus(r, friends, selfNode), termState: r.state, termBadge: r.state === 'waiting_user' ? '等你回答' : r.adopted ? '已接手' : '終端',
       adopted: r.adopted === true, hue: hueOf(id), dp: initial(nick),
     }
   })

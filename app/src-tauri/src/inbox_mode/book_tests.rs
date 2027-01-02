@@ -392,22 +392,37 @@ async fn _5162_只有本人的群組_每一輪都不替它建帳本() {
     assert!(!h.home.join("ledger/rooms").join(format!("{TEAM}.state.json")).exists());
 }
 
-#[tokio::test]
-async fn _5162_四次都沒做完_跟寄件人說一次() {
-    let w = World::start().on(&[(ME, "T-收件匣")]);
-    let mut h = Host::opened(&w).await;
+async fn gave_up_after_four(w: &World) {
+    let mut h = Host::opened(w).await;
     w.say(ME, 1);
-    let _ = h.round(&w).await;
+    let _ = h.round(w).await;
     let (book, ledger, mut now) = (json!({ "room": PAIR }), Ledger::at(&h.home), NOW as i64);
     for _ in 0..4 {
         now += 3_600_000;
         assert_eq!(crate::ledger_hand::ledger_take(&ledger, &book, ME, 1, "cli-1", now)["ok"], true);
     }
-    let _ = h.round_at(&w, now as u64 + 3_600_000).await;
-    let _ = h.round_at(&w, now as u64 + 7_200_000).await;
+    let _ = h.round_at(w, now as u64 + 3_600_000).await;
+    let _ = h.round_at(w, now as u64 + 7_200_000).await;
+}
+
+#[tokio::test]
+async fn _9413_舊後台不收系統通知_四次都沒做完照舊寄信說一次() {
+    let w = World::start().on(&[(ME, "T-收件匣")]);
+    w.down.lock().unwrap().push("沒有 bridge_notice".into());
+    gave_up_after_four(&w).await;
+    let told = w.bodies("send");
+    assert_eq!((told.len(), w.bodies("bridge_notice").len()), (1, 1));
+    assert!(told[0]["body"].as_str().unwrap().contains("轉交給 T-收件匣 失敗"), "{}", told[0]);
+}
+
+#[tokio::test]
+async fn _5162_四次都沒做完_跟寄件人說一次() {
+    let w = World::start().on(&[(ME, "T-收件匣")]);
+    gave_up_after_four(&w).await;
     let told = w.bodies("bridge_notice");
-    assert_eq!(told.len(), 1, "{:?}", h.log.lock().unwrap());
+    assert_eq!(told.len(), 1);
     assert_eq!((told[0]["reply_to"].as_str().unwrap(), told[0]["body"].as_str().unwrap()), (letter_id(1).as_str(), "[收發室] 轉交給 T-收件匣 失敗：交出去四次都沒有做完，不再重試"));
+    assert!(told[0]["to_node"].is_string() && told[0]["to_agent"].is_string(), "帶著收件人，原信超過一天也寄得到：{}", told[0]);
     assert_eq!(w.seat(ME).done, [1]);
 }
 
@@ -449,4 +464,25 @@ async fn _5162_連線推來帳本裡的信_當門鈴從帳本收_標做完不用
     assert!(all_mails(&dir).is_empty() && r.w.fake.of("ack").is_empty());
     finish(&home, &open()[0], NOW).unwrap();
     assert!(tests::wait_until(|| r.w.seat(ME).done == [1]).await, "兩秒內就說");
+}
+
+#[tokio::test]
+async fn _9240_額度用完_帳本裡等回信的那封也告訴他() {
+    let w = World::start().on(&[(ME, "T-收件匣")]);
+    let mut h = Host::opened(&w).await;
+    w.say(ME, 1);
+    let _ = h.round(&w).await;
+    let now = crate::heartbeat::now_ms();
+    report::change(&h.dir, |r| r.limited(false, Some(now + 3_600_000), now - now % 86_400_000)).unwrap();
+    let cfg = InboxCfg { dir: h.dir.clone(), ledger_home: h.home.clone(), ..tests::cfg_for(&h.dir, "T-收件匣") };
+    let api = tests::relay(&w.fake.url());
+    let mut memo = limit_notice::Told::default();
+    for _ in 0..2 {
+        limit_notice::tell(&*api, &cfg, &mut memo, &|_: &str| {}).await;
+    }
+    let told = w.bodies("bridge_notice");
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0]["reply_to"], letter_id(1));
+    assert!(w.fake.of("send").is_empty());
+    assert_eq!(h.open(), ["第1封"], "說了不算處理完");
 }

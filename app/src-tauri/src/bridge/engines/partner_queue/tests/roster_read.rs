@@ -152,14 +152,12 @@ async fn 固定編號撞鍵時遠端管理講撞鍵_不是找不到() {
     assert_eq!(admin.stop(&shared).unwrap_err(), KEY_SHARED);
     assert_eq!(admin.rename(&shared, "新名字").unwrap_err(), KEY_SHARED);
     assert_eq!(admin.remove(&key("no-such-key")).unwrap_err(), NOT_FOUND, "真的沒有這一位還是原來的說法");
-    assert!(KEY_SHARED.contains("兩位工作者的設定重複了") && KEY_SHARED.contains("改掉其中一位") && !KEY_SHARED.contains("編號"));
+    assert!(KEY_SHARED.contains("兩位背景夥伴的設定重複了") && KEY_SHARED.contains("改掉其中一位") && !KEY_SHARED.contains("編號"));
     eng.stop();
 }
 
-/// 驗證用：移除做到一半失敗（程序已結束、工作者已從清單拿掉，最後一步記下的模型讀不到），再按一次移除會回什麼
-/// 這支紅了＝重按不再是死路，要回頭看 `REMOVE_HALF_*` 與前端 `NO_RETRY_HEADS`
 #[tokio::test]
-async fn _2702_移除半途失敗後重按_第二次回找不到這個工作者_是死路() {
+async fn _2702_移除半途失敗後重按_第二次回找不到這個背景夥伴_是死路() {
     let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let env = env_for(cwd.path());
     std::fs::write(work.path().join(PARTNERS_FILE), partners_json(cwd.path(), &[("小格", "k-half")])).unwrap();

@@ -34,7 +34,9 @@ test('#6956 無視窗橋也盯登入檔，回報內容跟電腦版同一份（Co
   assert.match(fnBody(src, 'async fn report_loop('), /\breport_once\(/)
   assert.match(fnBody(code(read('lib/relay_cmds.rs')), 'async fn report_accounts('), same, '電腦版走同一支')
   const shared = fnBody(code(rustProd(read('accounts/acct_remote/machine.rs'))), 'async fn report_machine(')
-  assert.match(shared, /others\.codex\.as_ref\(\)[^\n]*others\.grok[^\n]*others\.codex_windows[^\n]*gemini/)
+  assert.match(shared, /vendor_rows::all\(/)
+  const all = fnBody(code(rustProd(read('vendors/report_rows.rs'))), 'pub fn all(')
+  for (const vendor of ['claude', 'codex', 'grok', 'gemini']) assert.match(all, new RegExp(`\\b${vendor}_report::\\w+\\(`), vendor)
 })
 
 test('#8607 無視窗橋也跑各家額度的讀取迴圈，跟電腦版同一支', () => {

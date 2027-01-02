@@ -80,7 +80,7 @@ mod names_doc {
 #[cfg(desktop)]
 mod prefs {
     use super::{lenient, lenient_true};
-    use crate::quota_readers::MAX_MINIMAX;
+    use crate::minimax_quota::MAX_MINIMAX;
     use crate::settings::{Doc, Scope};
     use serde::{Deserialize, Serialize};
     use serde_json::{Map, Value};
@@ -442,6 +442,43 @@ mod launch_bridge {
             self.sys_alert_file = self.sys_alert_file.trim().to_string();
             self.compact_handoff_n = clamp_n(Some(i64::from(self.compact_handoff_n)));
             self.compact_handoff_quota_pct = clamp_quota_used(Some(i64::from(self.compact_handoff_quota_pct)));
+        }
+    }
+}
+
+#[cfg(desktop)]
+pub use quota_widget::QuotaWidgetDoc;
+
+#[cfg(desktop)]
+mod quota_widget {
+    use super::lenient;
+    use crate::settings::screen_fit::Corner;
+    use crate::settings::{Doc, Scope};
+    use serde::{Deserialize, Serialize};
+    use serde_json::{Map, Value};
+
+    #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+    #[serde(default)]
+    pub struct QuotaWidgetDoc {
+        #[serde(deserialize_with = "lenient")]
+        pub open: bool,
+        #[serde(deserialize_with = "lenient")]
+        pub pinned: bool,
+        #[serde(deserialize_with = "lenient")]
+        pub folded: bool,
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+        pub corner: Option<Corner>,
+        #[serde(flatten)]
+        pub extra: Map<String, Value>,
+    }
+
+    impl Doc for QuotaWidgetDoc {
+        const NAME: &'static str = "quota-widget";
+        const SCOPE: Scope = Scope::Data;
+        const VERSION: u32 = 1;
+
+        fn extra(&self) -> &Map<String, Value> {
+            &self.extra
         }
     }
 }

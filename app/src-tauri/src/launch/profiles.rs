@@ -130,7 +130,6 @@ fn grok_home_binary(home: &Path) -> Option<std::path::PathBuf> {
     ["grok.exe", "grok"].iter().map(|n| home.join(".grok").join("bin").join(n)).find(|p| p.is_file())
 }
 
-/// pi 互動視窗：直接執行 pi；載入收信擴充、名字、第一句話由 launch/pi.rs 在開窗前補上（找不到擴充會報錯）
 pub(crate) fn pi_profile(cmd: &str) -> Profile {
     Profile {
         label: "pi".into(),

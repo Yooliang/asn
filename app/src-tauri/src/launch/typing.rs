@@ -2,31 +2,52 @@ use super::claude_screen::input::{is_own, squash};
 use super::mark_book::{Mark, MarkBook, Stage, Typed};
 use super::term_port::TermPort;
 use super::term_view::{sanitize_paste, trim_paste_tail};
+use crate::i18n::fixed;
+#[cfg(test)]
 use crate::partner::id::PartnerId;
 use serde_json::{json, Value};
 use std::path::Path;
 
+#[cfg(test)]
+#[path = "../vendors/gemini/agy_typing.rs"]
 pub(crate) mod agy;
 #[cfg(test)]
+#[path = "../vendors/gemini/agy_typing_tests.rs"]
 mod agy_tests;
-pub(crate) mod grok;
+#[path = "../vendors/claude/claude_typing.rs"]
+pub(crate) mod claude;
 #[cfg(test)]
+#[path = "../vendors/claude/claude_typing_tests.rs"]
+mod claude_tests;
+#[cfg(test)]
+#[path = "../vendors/grok/grok_typing.rs"]
+pub(crate) mod grok;
+pub(crate) mod letter;
+#[cfg(test)]
+mod letter_tests;
+#[cfg(test)]
+#[path = "../vendors/grok/grok_typing_tests.rs"]
 mod grok_tests;
 #[cfg(test)]
 pub(crate) mod samples;
 #[cfg(test)]
 mod tests;
 
-const BOOK_FILE: &str = "typed-screen-mails.json";
+#[cfg(test)]
+pub(crate) const QUEUE_BOOK: &str = "typed-screen-mails.json";
 const MAX_LINES: usize = 20;
 const MAX_CHARS: usize = 1500;
 const TRIES: usize = 10;
 
-const EARLIER: &str = "上一次打到一半，看不出有沒有送出，不重打";
-const NOT_CONFIRMED: &str = "貼上後在輸入框裡看不到完整內容，沒有按 Enter";
-const UNSEEN: &str = "按了 Enter，但看不出有沒有送出";
-const GONE: &str = "貼進去的字已經不在輸入框，看不出是送出了還是被清掉了";
+fn earlier() -> String {
+    fixed("zh-Hant", "typing.earlier").into()
+}
 
+fn not_confirmed() -> String {
+    fixed("zh-Hant", "typing.not_confirmed").into()
+}
+
+#[cfg(test)]
 pub(crate) struct AgentTerm {
     pub(crate) id: String,
     pub(crate) name: String,
@@ -35,6 +56,7 @@ pub(crate) struct AgentTerm {
     pub(crate) started_ms: Option<u64>,
 }
 
+#[cfg(test)]
 pub(crate) trait AgentTerms: TermPort {
     fn agent_terms(&self, profile: &str) -> Vec<AgentTerm>;
     fn agent_pids(&self, profile: &str) -> Vec<(String, u32)>;
@@ -44,6 +66,7 @@ pub(crate) trait AgentTerms: TermPort {
 pub(crate) enum Screen {
     Ready,
     Busy,
+    Guarded,
     Filled { busy: bool, text: String },
     Permission,
     Menu,
@@ -51,21 +74,27 @@ pub(crate) enum Screen {
 }
 
 impl Screen {
-    fn blocker(&self) -> &'static str {
-        match self {
-            Screen::Ready => "輸入框是空的",
-            Screen::Busy => "它正在忙",
-            Screen::Filled { .. } => "輸入框裡已經有字",
-            Screen::Permission => "畫面上有權限框",
-            Screen::Menu => "畫面上有選單",
-            Screen::Unknown => "認不出畫面",
-        }
+    fn blocker(&self) -> String {
+        let why = match self {
+            Screen::Ready => fixed("zh-Hant", "typing.empty"),
+            Screen::Busy => fixed("zh-Hant", "typing.busy"),
+            Screen::Guarded => fixed("zh-Hant", "typing.guarded"),
+            Screen::Filled { .. } => fixed("zh-Hant", "typing.filled"),
+            Screen::Permission => fixed("zh-Hant", "typing.permission"),
+            Screen::Menu => fixed("zh-Hant", "typing.menu"),
+            Screen::Unknown => fixed("zh-Hant", "typing.unknown"),
+        };
+        why.into()
     }
 }
 
 pub(crate) trait AgentScreen {
     fn read(&self, screen: &str) -> Screen;
     fn types_while_busy(&self) -> bool;
+
+    fn overlay_keeps_box(&self) -> bool {
+        false
+    }
 
     fn pastes_directly(&self, body: &str) -> bool {
         safe_to_paste(body)
@@ -107,8 +136,21 @@ impl Mark for ScreenMark {
 
 pub(crate) type ScreenBook = MarkBook<ScreenMark>;
 
-pub(crate) fn open_book(work_dir: &Path, now: u64) -> ScreenBook {
-    MarkBook::load(work_dir, BOOK_FILE, now)
+pub(crate) fn open_book(work_dir: &Path, file: &'static str, now: u64) -> ScreenBook {
+    MarkBook::load(work_dir, file, now)
+}
+
+fn settled(book: &ScreenBook, mail_id: &str) -> Option<Typed> {
+    let old = book.get(mail_id).filter(|old| !old.held)?;
+    Some(match old.stage {
+        Stage::Sent | Stage::Told => Typed::Sent,
+        Stage::Typing | Stage::Unsure => Typed::Unsure(earlier()),
+    })
+}
+
+fn cleaned(text: &str) -> String {
+    let clean = sanitize_paste(&text.replace("\r\n", "\n").replace('\r', "\n"));
+    trim_paste_tail(&clean).to_string()
 }
 
 pub(crate) struct Typist<'a> {
@@ -127,15 +169,10 @@ enum Step {
 
 impl Typist<'_> {
     pub(crate) fn type_mail(&self, term: &str, mail_id: &str, text: &str) -> Typed {
-        let held = match self.book.get(mail_id) {
-            Some(old) if !old.held => {
-                return match old.stage {
-                    Stage::Sent | Stage::Told => Typed::Sent,
-                    Stage::Typing | Stage::Unsure => Typed::Unsure(EARLIER.into()),
-                }
-            }
-            old => old.is_some(),
-        };
+        if let Some(done) = settled(self.book, mail_id) {
+            return done;
+        }
+        let held = self.book.get(mail_id).is_some();
         match self.prepare(term, mail_id, text, held) {
             Ok(Step::Enter) => {}
             Ok(Step::Paste(line)) => {
@@ -156,12 +193,12 @@ impl Typist<'_> {
 
     fn prepare(&self, term: &str, mail_id: &str, text: &str, held: bool) -> Result<Step, Typed> {
         if let Some(why) = self.book.unreadable() {
-            return Err(Typed::Skipped(format!("{BOOK_FILE} 讀不了：{why}")));
+            return Err(Typed::Skipped(crate::i18n::text("zh-Hant", "typing.record_unreadable", &[("why", why)])));
         }
         let seen = self.screen(term).map_err(Typed::Skipped)?;
-        if held && matches!(seen, Screen::Ready | Screen::Busy) {
+        if held && matches!(seen, Screen::Ready | Screen::Busy | Screen::Guarded) {
             self.record(mail_id, Stage::Unsure);
-            return Err(Typed::Unsure(GONE.into()));
+            return Err(Typed::Unsure(fixed("zh-Hant", "typing.gone").into()));
         }
         if let Screen::Filled { busy, text: boxed } = &seen {
             if !*busy || self.agent.types_while_busy() {
@@ -174,7 +211,7 @@ impl Typist<'_> {
         }
         let typable = seen == Screen::Ready || (seen == Screen::Busy && self.agent.types_while_busy());
         if !typable {
-            return Err(Typed::Skipped(seen.blocker().into()));
+            return Err(Typed::Skipped(seen.blocker()));
         }
         let line = self.line_for(mail_id, text).map_err(Typed::Skipped)?;
         self.mark(mail_id, Stage::Typing, false).map_err(Typed::Skipped)?;
@@ -199,18 +236,18 @@ impl Typist<'_> {
     }
 
     fn line_for(&self, mail_id: &str, text: &str) -> Result<String, String> {
-        let clean = sanitize_paste(&text.replace("\r\n", "\n").replace('\r', "\n"));
-        let body = trim_paste_tail(&clean);
+        let clean = cleaned(text);
+        let body = clean.as_str();
         if body.trim().is_empty() {
-            return Err("沒有可以送的字".into());
+            return Err(fixed("zh-Hant", "typing.nothing").to_string());
         }
         if self.agent.pastes_directly(body) {
             return Ok(body.to_string());
         }
         let name: String = mail_id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
         let path = self.long_dir.join(format!("{name}.txt"));
-        crate::settings::atomic::write(&path, body.as_bytes(), crate::settings::atomic::SECRET_SETTINGS).map_err(|e| format!("長信存不成檔案：{e}"))?;
-        Ok(format!("請讀這個檔案，照裡面的內容處理：{}", path.display()))
+        crate::settings::atomic::write(&path, body.as_bytes(), crate::settings::atomic::SECRET_SETTINGS).map_err(|e| crate::i18n::text("zh-Hant", "typing.save_failed", &[("why", &e.to_string())]))?;
+        Ok(crate::i18n::text("zh-Hant", "typing.read_file", &[("path", &path.display().to_string())]))
     }
 
     fn screen(&self, term: &str) -> Result<Screen, String> {
@@ -224,21 +261,21 @@ impl Typist<'_> {
             (self.pause)();
             match self.screen(term).map_err(|why| (why, true))? {
                 Screen::Filled { busy, text } if self.agent.box_holds(&text, line) && (!busy || self.agent.types_while_busy()) => return Ok(()),
-                seen @ (Screen::Permission | Screen::Menu) => return Err((seen.blocker().into(), filled)),
+                seen @ (Screen::Permission | Screen::Menu) => return Err((seen.blocker(), filled || self.agent.overlay_keeps_box())),
                 Screen::Filled { .. } => filled = true,
                 seen => empty = seen == Screen::Ready,
             }
         }
-        Err((NOT_CONFIRMED.into(), filled || !empty))
+        Err((not_confirmed(), filled || !empty))
     }
 
     fn confirm_sent(&self, term: &str) -> Typed {
-        let mut why = UNSEEN.to_string();
+        let mut why = fixed("zh-Hant", "typing.unseen").to_string();
         for _ in 0..TRIES {
             (self.pause)();
             match self.screen(term) {
-                Ok(Screen::Ready | Screen::Busy) => return Typed::Sent,
-                Ok(seen @ (Screen::Permission | Screen::Menu)) => return Typed::Unsure(seen.blocker().into()),
+                Ok(Screen::Ready | Screen::Busy | Screen::Guarded) => return Typed::Sent,
+                Ok(seen @ (Screen::Permission | Screen::Menu)) => return Typed::Unsure(seen.blocker()),
                 Ok(Screen::Filled { .. } | Screen::Unknown) => {}
                 Err(e) => why = e,
             }

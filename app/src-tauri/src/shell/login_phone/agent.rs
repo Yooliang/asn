@@ -32,15 +32,24 @@ pub struct Config {
     pub env: Vec<(String, String)>,
     pub home: PathBuf,
     pub cfg_env: Option<OsString>,
+    #[cfg(unix)]
     pub euid: u32,
+    #[cfg(unix)]
     pub owner_of: fn(&std::fs::Metadata) -> u32,
+    #[cfg(unix)]
     pub floor: PathBuf,
     pub who: fn(&[u8]) -> crate::claude_accounts::Lookup,
+    #[cfg(unix)]
     pub gid: u32,
+    #[cfg(unix)]
     pub group_of: fn(&std::fs::Metadata) -> u32,
+    #[cfg(unix)]
     pub user: String,
+    #[cfg(unix)]
     pub group_file: PathBuf,
+    #[cfg(unix)]
     pub passwd_file: PathBuf,
+    #[cfg(unix)]
     pub refuse_script: bool,
     pub load_key: fn(&std::path::Path) -> Result<device_id::DeviceKey, String>,
     pub expect_exe: Option<PathBuf>,
@@ -61,15 +70,24 @@ impl Config {
             env,
             home,
             cfg_env,
+            #[cfg(unix)]
             euid: binary::service_uid(),
+            #[cfg(unix)]
             owner_of: binary::real_owner,
+            #[cfg(unix)]
             floor: PathBuf::from("/"),
             who: crate::claude_accounts::profile_lookup,
+            #[cfg(unix)]
             gid: binary::service_gid(),
+            #[cfg(unix)]
             group_of: binary::real_group,
+            #[cfg(unix)]
             user: binary::service_name(binary::service_uid()),
+            #[cfg(unix)]
             group_file: PathBuf::from("/etc/group"),
+            #[cfg(unix)]
             passwd_file: PathBuf::from("/etc/passwd"),
+            #[cfg(unix)]
             refuse_script: true,
             load_key: device_id::live::key,
             expect_exe: None,
@@ -147,7 +165,7 @@ impl Agent {
     }
 
     async fn report(&self, ok: bool, text: &str) {
-        if !self.relay.try_report_setup_result(ok, text, None).await {
+        if !self.relay.try_report_setup_result(ok, &crate::cloud_node::relay_words(&self.relay, text), None).await {
             self.say("result report did not arrive");
         }
     }
@@ -225,15 +243,26 @@ impl Agent {
         }
         let checked = {
             let rules = binary::Rules {
+                #[cfg(unix)]
                 euid: self.cfg.euid,
+                #[cfg(unix)]
                 owner_of: &self.cfg.owner_of,
+                #[cfg(unix)]
                 group_of: &self.cfg.group_of,
+                #[cfg(unix)]
                 gid: self.cfg.gid,
+                #[cfg(unix)]
                 user: &self.cfg.user,
+                #[cfg(unix)]
                 group_file: &self.cfg.group_file,
+                #[cfg(unix)]
                 passwd_file: &self.cfg.passwd_file,
+                #[cfg(unix)]
                 floor: &self.cfg.floor,
+                #[cfg(unix)]
                 refuse_script: self.cfg.refuse_script,
+                #[cfg(not(unix))]
+                _unused: std::marker::PhantomData,
             };
             binary::check((self.cfg.resolve)(), &rules).map_err(|(text, why)| {
                 self.say(&format!("claude binary refused: {why}"));

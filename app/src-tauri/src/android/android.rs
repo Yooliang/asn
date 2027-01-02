@@ -39,7 +39,7 @@ fn unique_in(dir: &std::path::Path, fname: &str) -> PathBuf {
 pub async fn relay_attachment_save(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, handle: AppHandle, id: String, name: Option<String>) -> Result<Option<String>, String> {
     let r = relay_of(&app)?;
     let cache = crate::attach_cache_of(&handle, &app, &auth);
-    let dir = app.data_dir.join("received");
+    let dir = crate::own_data::shared(&app.data_dir).join("received");
     std::fs::create_dir_all(&dir).map_err(|e| format!("建不了資料夾：{e}"))?;
     let saved = attach::save_as(cache.as_ref(), &r, &reqwest::Client::new(), &id, name.as_deref().unwrap_or(""), |fname, _ext| Some(unique_in(&dir, fname))).await?;
     Ok(saved.map(|p| p.display().to_string()))
@@ -154,7 +154,9 @@ pub async fn android_acct_list(app: State<'_, App>, auth: State<'_, crate::auth:
 pub async fn android_acct_roster(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>) -> Result<serde_json::Value, String> {
     let r = relay_of(&app)?;
     let token = crate::account::signing_token(&auth).await;
-    r.acct_roster_signed(token.as_deref()).await
+    let roster = r.acct_roster_signed(token.as_deref()).await?;
+    crate::quota_widget::phone::keep_if_used(&app.data_dir, auth.status().email.as_deref(), &roster, crate::heartbeat::now_ms() as i64);
+    Ok(roster)
 }
 
 #[tauri::command]
@@ -352,4 +354,9 @@ pub async fn android_known_rename(window: tauri::WebviewWindow, app: State<'_, A
     // 改的是這支手機自己：本機視窗名跟著換成後台那一份（#1803）
     r.presence_wake.notify_one();
     Ok(crate::follow_self_rename(&app, r.as_ref(), &node, v))
+}
+
+#[tauri::command]
+pub async fn android_partner_note(app: State<'_, App>, partner_id: crate::partner::id::PartnerId) -> Result<serde_json::Value, String> {
+    relay_of(&app)?.api(&format!("partner_note&partner={partner_id}"), None).await
 }

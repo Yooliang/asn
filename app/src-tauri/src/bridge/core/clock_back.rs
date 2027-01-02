@@ -1,5 +1,5 @@
 use super::*;
-use crate::bridge::clock_step;
+use crate::bridge::clock_step::{self, InOrder};
 
 impl Core {
     pub fn clock_back(&mut self, by_ms: u64, now: u64) {
@@ -32,17 +32,18 @@ impl Core {
         for (at, _) in &mut self.owner_receipts {
             *at = (*at).saturating_sub(by_ms).max(now).min(*at);
         }
-        let first = clock_step::first_moved(self.mail_times(), by_ms, now);
+        let order = InOrder::new(self.mail_times(), by_ms, now);
         let held = self.held_items.values_mut().chain(self.fwd_items.values_mut()).map(|it| &mut it.received_at);
         let rooms = self.fwd_rooms.values_mut().map(|r| &mut r.received_at);
         for at in held.chain(rooms) {
-            *at = clock_step::moved_back_in_order(*at, by_ms, now, first);
+            *at = order.of(*at);
         }
         let waits = self.held_first.values_mut().chain(self.await_first.values_mut()).chain(self.ledger.cut_times()).chain([&mut self.started_at, &mut self.hold_since]);
         for at in waits {
             *at = clock_step::moved_back(*at, by_ms, now);
         }
         self.no_plugin.clock_back(now);
+        self.local_mail.clock_back(by_ms, now);
         self.partner_fail.clock_back(now);
         self.owner_submit.clock_back(now);
         self.respond_gap.clock_back(now);
@@ -50,6 +51,7 @@ impl Core {
         self.identity.clock_back(now);
         self.rotate.clock_back(now);
         self.wait_alerts.clock_back(now);
+        self.terminal.clock_back(now);
         self.login_alerts.clock_back(now);
         self.sys_alert.clock_back(now);
         self.hold_try_at = 0;
@@ -57,8 +59,9 @@ impl Core {
         self.rewind_outbox(now, 0);
         self.up_retry.rewind(by_ms, now);
         self.room_fail_notices.values_mut().for_each(|(at, _)| *at = (*at).min(now));
-        self.rewind_pending(now, Some(by_ms), first);
-        self.rewind_waits(now, by_ms, first);
+        self.rewind_pending(now, Some(by_ms), &order);
+        self.rewind_waits(now, &order);
+        self.ledger_clock_back(by_ms, now);
     }
 
     fn mail_times(&self) -> impl Iterator<Item = u64> + '_ {
@@ -70,11 +73,12 @@ impl Core {
 
     pub fn trim_waits(&mut self, now: u64) {
         self.rewind_outbox(now, outbox::RETRY_GAPS_MS[outbox::RETRY_GAPS_MS.len() - 1]);
-        self.rewind_pending(now, None, u64::MAX);
-        self.rewind_waits(now, 0, u64::MAX);
+        let order = InOrder::new(std::iter::empty(), 0, now);
+        self.rewind_pending(now, None, &order);
+        self.rewind_waits(now, &order);
     }
 
-    fn rewind_pending(&mut self, now: u64, by_ms: Option<u64>, first: u64) {
+    fn rewind_pending(&mut self, now: u64, by_ms: Option<u64>, order: &InOrder) {
         for p in self.pending.iter().filter(|p| p.t0 > now && p.state != State::Forwarding && self.sent_to_sender(p)) {
             crate::cli::mark_replied(&self.cfg.work_dir, &p.id, now);
         }
@@ -83,14 +87,14 @@ impl Core {
         for p in &mut self.pending {
             let put_off = by_ms.map_or(p.t.saturating_sub(p.t0) >= keep, |by| p.t > now + by);
             p.t = p.t.min(if put_off { now + keep } else { now });
-            p.t0 = if p.state == State::Held { clock_step::moved_back_in_order(p.t0, by_ms.unwrap_or(0), now, first) } else { p.t0.min(now) };
+            p.t0 = if p.state == State::Held { order.of(p.t0) } else { p.t0.min(now) };
             p.notified_at = p.notified_at.map(|t| t.min(now));
         }
         self.persist();
     }
 
-    fn rewind_waits(&mut self, now: u64, by_ms: u64, first: u64) {
-        if let Err(e) = self.held.rewind(now, by_ms, first) {
+    fn rewind_waits(&mut self, now: u64, order: &InOrder) {
+        if let Err(e) = self.held.rewind(now, order) {
             self.log.line(&format!("rooms held save failed: {e}"));
         }
         if let Err(e) = self.room_outbox.rewind(now) {

@@ -115,6 +115,22 @@ async fn _1918_minimax_要登入_說得出要打哪個指令() {
     assert!(said.starts_with("Gem 需要登入") && said.contains("執行 mcode login，") && said.ends_with("好了再寄一次。"), "{said}");
 }
 
+#[tokio::test]
+async fn _9228_minimax_額度用完講得出是哪一種_送太快不標成額度用完() {
+    let (w, _dir) = worker_of(serde_json::json!({"name": "Gem", "engine": "acp", "command": "C:\\npm\\mcode.cmd", "protocol": "acp", "roster_engine": "minimax"}));
+    let fail = |why: &str| WorkerError::classify(why, "agent", why);
+    let fast = w.apply_failure(fail("429 rate limit exceeded(TPM) (1039)"), None);
+    assert!(w.explain(&fast).contains("不是額度用完"));
+    assert_eq!(w.status(), "idle");
+    let spent = w.apply_failure(fail("429 usage limit exceeded (2056)"), None);
+    assert!(w.explain(&spent).starts_with("Gem 的 MiniMax 額度用完了"));
+    assert_eq!(w.status(), "quota");
+    assert!(w.explain(&fail("500 insufficient balance (1008)")).contains("加值"));
+    assert!(w.explain(&WorkerError::new("auth", "sign in again (2056)")).contains("需要登入"));
+    let (other, _dir) = worker_with("acp", "gemini");
+    assert!(other.explain(&fail("429 usage limit exceeded (2056)")).contains("稍後再試"));
+}
+
 fn grok_login(home: &std::path::Path, text: &str) {
     std::fs::create_dir_all(home.join(".grok")).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(20));

@@ -15,15 +15,24 @@ pub(in crate::bridge::engines) fn stopped_midway(who: &str) -> String {
     half_done(who, "中途被停止。")
 }
 
-pub(in crate::bridge::engines) fn program_name(command: &str) -> &str {
+pub(in crate::bridge) fn program_name(command: &str) -> &str {
     let file = command.rsplit(['\\', '/']).next().unwrap_or(command);
     [".exe", ".cmd", ".bat", ".ps1"].iter().find_map(|e| file.strip_suffix(e)).unwrap_or(file)
 }
 
 impl Worker {
+    fn refused(&self, e: &WorkerError) -> Option<crate::vendor_adapter::Refused> {
+        let cfg = &self.i.cfg;
+        let vendor = crate::vendor_adapter::by_program(program_name(&cfg.command)).filter(|_| e.code == "quota")?;
+        vendor.refused(&cfg.name, &e.message, now_ms() as i64)
+    }
+
     pub(super) fn explain(&self, e: &WorkerError) -> String {
         let cfg = &self.i.cfg;
         let name = &cfg.name;
+        if let Some(r) = self.refused(e) {
+            return r.told;
+        }
         let how = match cfg.roster_engine.as_str() {
             _ if cfg.protocol == "agy-stream" => crate::i18n::text("zh-Hant", "worker.sign_in_agy", &[]),
             "minimax" => crate::i18n::text("zh-Hant", "worker.sign_in_minimax", &[]),
@@ -44,7 +53,7 @@ impl Worker {
             "stopped" | HALTED => stopped_midway(name),
             "crash" => {
                 if e.spawn_failed {
-                    format!("{name} 工作者起不來：{}", clip(200))
+                    format!("{name} 起不來：{}", clip(200))
                 } else {
                     half(format!("它的程式中途結束了。（錯誤：{}）", clip(200)))
                 }
@@ -66,6 +75,9 @@ impl Worker {
     }
 
     pub(super) fn apply_failure(&self, e: WorkerError, job: Option<&Job>) -> WorkerError {
+        if self.refused(&e).is_some_and(|r| !r.spent) {
+            return e;
+        }
         let short: String = redact(&e.message).chars().take(120).collect();
         match e.code {
             "auth" if e.needs_login() => {
@@ -104,7 +116,7 @@ impl Worker {
             s.owner_notice_at.insert(kind, steady_ms());
         }
         for t in &explicit {
-            self.send_notice(t, format!("［工作者狀態］{text}"));
+            self.send_notice(t, format!("［背景夥伴狀態］{text}"));
         }
     }
 }

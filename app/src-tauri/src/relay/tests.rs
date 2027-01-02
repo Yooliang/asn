@@ -460,7 +460,7 @@ fn 切換帳號_請求內容只有設備_廠商_email() {
 @b"] {
         assert!(build_acct_switch_body("W", "claude", bad, None).is_err(), "{bad}");
     }
-    assert!(build_acct_switch_body("W W", "claude", "a@b.c", None).is_err() && ["", "gemini", "Grok"].iter().all(|v| build_acct_switch_body("W", v, "b@x.test", None).is_err()) && ["grok", "codex"].iter().all(|v| build_acct_switch_body("W", v, "b@x.test", None).unwrap()["vendor"] == *v));
+    assert!(build_acct_switch_body("W W", "claude", "a@b.c", None).is_err() && ["", "gemini", "Grok"].iter().all(|v| build_acct_switch_body("W", v, "b@x.test", None).is_err()) && ["grok", "codex", "minimax"].iter().all(|v| build_acct_switch_body("W", v, "b@x.test", None).unwrap()["vendor"] == *v));
     let id = "11111111-1111-1111-1111-111111111111".to_string();
     assert_eq!((build_acct_status_body(&[id.clone()]).unwrap(), build_acct_cancel_body(&id).unwrap()), (json!({ "ids": [id.clone()] }), json!({ "id": id.clone() })));
     assert!(build_acct_status_body(&[]).is_err() && build_acct_status_body(&["x".to_string()]).is_err() && build_acct_cancel_body("x").is_err() && build_acct_cancel_body("").is_err() && build_acct_status_body(&vec![id; 21]).is_err());

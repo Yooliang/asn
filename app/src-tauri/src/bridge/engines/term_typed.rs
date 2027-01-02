@@ -2,7 +2,7 @@ use super::{BoxFut, Engine, EngineCtx, EngineEvent};
 use crate::bridge::roster::Window;
 use crate::launch::mark_book::Typed;
 use crate::launch::typing::agy::Agy;
-use crate::launch::typing::{open_book, AgentScreen, AgentTerm, AgentTerms, Screen, ScreenBook, Typist};
+use crate::launch::typing::{open_book, AgentScreen, AgentTerm, AgentTerms, Screen, ScreenBook, Typist, QUEUE_BOOK};
 use crate::key_tables::MailIdSet;
 use crate::partner::id::PartnerId;
 use std::path::PathBuf;
@@ -55,7 +55,7 @@ pub(crate) struct TypedEngine(Arc<Desk>);
 
 impl TypedEngine {
     pub(crate) fn new(ctx: EngineCtx, kind: TypedKind, terms: Terms, clock: Clock, pause: Pause) -> TypedEngine {
-        let book = open_book(&ctx.work_dir, clock());
+        let book = open_book(&ctx.work_dir, QUEUE_BOOK, clock());
         let long_dir = ctx.work_dir.join(LONG_DIR);
         TypedEngine(Arc::new(Desk { ctx, kind, terms, clock, pause, book, long_dir, queue: Default::default(), taken: Default::default(), typing: Default::default() }))
     }
@@ -108,7 +108,7 @@ impl Desk {
 
     fn window_of(&self, pid: u32, term: AgentTerm) -> Window {
         let status = self.terms.text(&term.id).ok().and_then(|screen| match self.kind.agent.read(&screen) {
-            Screen::Busy | Screen::Filled { busy: true, .. } => Some("busy"),
+            Screen::Busy | Screen::Guarded | Screen::Filled { busy: true, .. } => Some("busy"),
             Screen::Ready | Screen::Filled { busy: false, .. } => Some("idle"),
             Screen::Permission | Screen::Menu | Screen::Unknown => None,
         });

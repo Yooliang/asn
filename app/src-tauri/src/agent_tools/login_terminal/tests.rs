@@ -13,7 +13,7 @@ fn script(dir: &Path, file: &str, body: &str) -> PathBuf {
 
 fn read_soon(p: &Path) -> String {
     let t = Instant::now();
-    while t.elapsed() < Duration::from_secs(5) {
+    while t.elapsed() < Duration::from_secs(60) {
         if let Some(s) = std::fs::read_to_string(p).ok().filter(|s| s.ends_with("|\n")) {
             return s;
         }

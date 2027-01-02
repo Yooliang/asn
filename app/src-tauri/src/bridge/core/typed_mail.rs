@@ -3,6 +3,7 @@ use super::super::partner_ops::{MailFrom, SUBMIT_NO_RESEND, SUBMIT_REMOVED, TORN
 use super::typed_turn::Turn;
 use super::*;
 use crate::launch::mark_book::{Mark, MarkBook};
+use crate::launch::typing::letter::Landing;
 pub(super) use crate::launch::mark_book::{Stage, Typed};
 
 const BOOK_FILE: &str = "typed-mails.json";
@@ -102,7 +103,11 @@ pub(in crate::bridge) struct TypedBook(MarkBook<Entry>);
 
 impl TypedBook {
     pub(super) fn load(work_dir: &std::path::Path, now: u64) -> TypedBook {
-        TypedBook(MarkBook::load(work_dir, BOOK_FILE, now))
+        TypedBook(MarkBook::load(work_dir, BOOK_FILE, now).each(|e: &mut Entry| {
+            if let Some(landed) = e.turn.as_mut().and_then(|t| t.landed.as_mut()) {
+                *landed = (*landed).min(now);
+            }
+        }))
     }
 
     pub(super) fn unreadable(&self) -> Option<&str> {
@@ -166,10 +171,24 @@ impl Core {
         roster::mod_status_loaded(&self.cfg.status_dir, &sid, self.now)
     }
 
-    pub(super) async fn owner_mail_into_window(&mut self, m: &Mail, to: &PartnerId, body: &str) -> Typed {
+    pub(super) async fn owner_mail_into_window(&mut self, m: &Mail, to: &PartnerId, body: &str) -> Result<Typed, String> {
         if !is_person_mail(m) || m.is_system_notice() || self.engine_of(Some(to)) != "claude" || self.is_respond(Some(to)) {
-            return Typed::Skipped(String::new());
+            return Ok(Typed::Skipped(String::new()));
         }
+        match self.owner_mail_into_terminal(m, to, body).await {
+            Landing::Sent => Ok(Typed::Sent),
+            Landing::Unsure(why) => Ok(Typed::Unsure(why)),
+            Landing::Left(why) => Err(why),
+            Landing::Elsewhere(why) => {
+                if !why.is_empty() {
+                    self.log.line(&format!("id={} not typed into the terminal: {why}", m.id));
+                }
+                Ok(self.owner_mail_by_plugin(m, to, body).await)
+            }
+        }
+    }
+
+    async fn owner_mail_by_plugin(&mut self, m: &Mail, to: &PartnerId, body: &str) -> Typed {
         if self.owner_submit.by_worker.contains(&m.id) {
             return Typed::Skipped(crate::i18n::text("zh-Hant", "mail.typed_by_worker", &[]));
         }
@@ -237,6 +256,10 @@ impl Core {
         true
     }
 
+    pub(super) fn sent_by_worker(&self, id: &str) -> bool {
+        self.owner_submit.by_worker.contains(id)
+    }
+
     pub(super) fn skip_typing(&mut self, id: &str) {
         self.owner_submit.by_worker.insert(id.to_string());
     }
@@ -245,7 +268,7 @@ impl Core {
         let Some(turn) = self.typed_book.turn(id).filter(|t| t.landed.is_none() && !t.receipt) else { return };
         let list = self.owner_submit.flights.entry(turn.sid.clone()).or_default();
         if !list.iter().any(|f| f.mail_id == *id) {
-            list.push(Flight { ask: turn.ask(id), mail_id: id.into(), from: turn.from, name: turn.name, sid: turn.sid, at: self.typed_book.since(id).unwrap_or(self.now), told: false, torn_since: None });
+            list.push(Flight { ask: turn.ask(id), mail_id: id.into(), from: turn.from, name: turn.name, sid: turn.sid, at: self.typed_book.since(id).map_or(self.now, |at| at.min(self.now)), told: false, torn_since: None });
         }
     }
 
@@ -415,7 +438,13 @@ impl Core {
     }
 
     pub(super) async fn tell_typing_unsure(&mut self, origin: &Origin, to: &str) -> bool {
-        let text = format!("你寄給「{to}」的信{SUBMIT_UNSURE_TEXT}");
+        let text = if self.terminal.begun(&origin.id) {
+            crate::i18n::text("zh-Hant", "typing.owner_unsure", &[("name", to)])
+        } else if self.terminal.record_lost() && !self.owner_submit.by_submit.contains(&origin.id) {
+            crate::i18n::text("zh-Hant", "typing.owner_lost", &[("name", to)])
+        } else {
+            format!("你寄給「{to}」的信{SUBMIT_UNSURE_TEXT}")
+        };
         if !self.send_back(origin, &text, None, Some(false)).await {
             return false;
         }

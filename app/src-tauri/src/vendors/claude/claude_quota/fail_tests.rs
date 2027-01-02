@@ -146,7 +146,7 @@ fn 無視窗版的帳號鍵_額度窗與失敗原因都對得上回報的那一�
         assert!(lp.tick_at(0, h.path(), None, NOW, &ok.net, &idle, &log));
         let login = crate::headless_acct::read_in(h.path(), None);
         let list = crate::headless_acct::accounts_with_library(&login, vec![]);
-        let rows = crate::acct_remote::build_report_with_quota(&list, None, &report_windows(h.path(), None, NOW + 60_000));
+        let rows = crate::acct_remote::report_shapes::build_report_with_quota(&list, None, &report_windows(h.path(), None, NOW + 60_000));
         let row = &rows["accounts"][0];
         assert_eq!(row["email"], email.to_lowercase(), "無視窗版回報的帳號鍵是小寫的信箱");
         assert!(row["windows"].as_array().is_some_and(|w| !w.is_empty()), "額度窗要掛在同一列上：{rows}");

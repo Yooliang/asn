@@ -63,8 +63,8 @@
           "why": "電腦端寫好了，入口（ASN_MUSE_CODE）先關著，等在裝了 Muse Code 的電腦上試過再打開"
         },
         "slash": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "只收 /model、/new、/clear、/stop，其他的不送過去並說明。測試跑過，沒有真的叫它的程式試"
         },
         "rename": {
           "status": "partial",
@@ -87,8 +87,8 @@
           "why": "走背景夥伴共用的那一份；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "effort": {
-          "status": "todo",
-          "why": "等背景夥伴共用的思考強度進主線再接（#6998）"
+          "status": "partial",
+          "why": "走背景夥伴共用的那一份，檔位照 Muse Code 自己講的列；入口（ASN_MUSE_CODE）先關著，沒有在真的 Muse Code 上試過"
         },
         "handover": {
           "status": "partial",
@@ -238,7 +238,7 @@
         },
         "rename": {
           "status": "partial",
-          "why": "要在它自己那邊改"
+          "why": "用正式的橋（run --inbox）登成雲端夥伴後可以在 ASN 上改；現在的 Muse 外掛還不行"
         },
         "close": {
           "status": "na",
@@ -292,7 +292,7 @@
         },
         "info": {
           "status": "partial",
-          "why": "只有基本資料"
+          "why": "用正式的橋（run --inbox）看得到型號、位置、忙閒和額度用完；現在的 Muse 外掛只有基本資料"
         },
         "subagents": {
           "status": "partial",

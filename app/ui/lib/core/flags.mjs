@@ -6,14 +6,19 @@ export const LAUNCH_INSTALL_BTN = false
 export const LAUNCH_INSTALL_CODEX_BTN = false
 export const LAUNCH_INSTALL_GEMINI_BTN = false
 export const LAUNCH_INSTALL_PI_BTN = false
+export const LAUNCH_INSTALL_MINIMAX_BTN = false
+export const LAUNCH_INSTALL_GROK_BTN = false
 
 export const PI_VIA_READY = true
 
 export const CODEX_MANAGE_UI = false
 
+export const MINIMAX_ACCOUNTS_UI = false
+export const minimaxAccountsOn = () => MINIMAX_ACCOUNTS_UI === true || globalThis.__smokeMinimaxAccounts === true
+
 export const codexManageOn = () => CODEX_MANAGE_UI === true || globalThis.__smokeCodexManage === true
 
-const INSTALL_BTN = Object.freeze({ claude: LAUNCH_INSTALL_BTN, codex: LAUNCH_INSTALL_CODEX_BTN, agy: LAUNCH_INSTALL_GEMINI_BTN, pi: LAUNCH_INSTALL_PI_BTN })
+const INSTALL_BTN = Object.freeze({ claude: LAUNCH_INSTALL_BTN, codex: LAUNCH_INSTALL_CODEX_BTN, agy: LAUNCH_INSTALL_GEMINI_BTN, pi: LAUNCH_INSTALL_PI_BTN, mcode: LAUNCH_INSTALL_MINIMAX_BTN, grok: LAUNCH_INSTALL_GROK_BTN })
 export const launchInstallOn = toolId => Object.hasOwn(INSTALL_BTN, toolId) && (INSTALL_BTN[toolId] === true || globalThis.__smokeLaunchInstallBtn?.includes?.(toolId) === true)
 
 export const agentInstallUiOn = () => AGENT_INSTALL_UI === true || globalThis.__smokeAgentInstallUi === true
@@ -38,6 +43,8 @@ export const FLAGS = Object.freeze([
   installFlag('LAUNCH_INSTALL_CODEX_BTN', LAUNCH_INSTALL_CODEX_BTN, 'Codex'),
   installFlag('LAUNCH_INSTALL_GEMINI_BTN', LAUNCH_INSTALL_GEMINI_BTN, 'Gemini'),
   installFlag('LAUNCH_INSTALL_PI_BTN', LAUNCH_INSTALL_PI_BTN, 'pi'),
+  installFlag('LAUNCH_INSTALL_MINIMAX_BTN', LAUNCH_INSTALL_MINIMAX_BTN, 'MiniMax'),
+  installFlag('LAUNCH_INSTALL_GROK_BTN', LAUNCH_INSTALL_GROK_BTN, 'Grok'),
   Object.freeze({
     name: 'PI_VIA_READY',
     value: PI_VIA_READY,
@@ -50,5 +57,12 @@ export const FLAGS = Object.freeze([
     purpose: t('flags.codex_manage'),
     readers: Object.freeze(['ui/lib/partner/partner-ops.mjs']),
     via: Object.freeze(['codexManageOn']),
+  }),
+  Object.freeze({
+    name: 'MINIMAX_ACCOUNTS_UI',
+    value: MINIMAX_ACCOUNTS_UI,
+    purpose: t('flags.minimax_accounts'),
+    readers: Object.freeze(['ui/lib/account/switch-vendors.mjs']),
+    via: Object.freeze(['minimaxAccountsOn']),
   }),
 ])

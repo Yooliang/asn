@@ -30,6 +30,7 @@ import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
 import { opShare } from '../../lib/partner/op-share.mjs'
 import { rosterLook } from '../../lib/partner/roster-look.mjs'
+import { createPartnerCommands } from '../../lib/partner/partner-commands.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
 import { AsnDropHint } from '../../parts/drop-hint.mjs'
 import { createPaneDrop } from '../../lib/chat/file-drop.mjs'
@@ -42,7 +43,7 @@ installUiLog({ source: 'chat' })
 
 const { createApp, ref, computed, onMounted, reactive, watch } = Vue
 const { deskAsk: deskAskApi, chatBar: chatBarApi } = transportsFor(caps).desktopOnly ?? {}
-const { remoteView, remoteInput: remoteInputApi } = transportsFor(caps)
+const { remoteView, remoteInput: remoteInputApi, relay: doingApi } = transportsFor(caps)
 await initFrame()
 const id = new URLSearchParams(location.search).get('id') ?? ''
 setForgetter(f => { void emit('asn:cmd', { op: 'forget', id: f.id }); return true })
@@ -137,10 +138,12 @@ const app = createApp({
       local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi, ops: chatBarApi, say: barRecord, hub: eventHub,
       quiet: createAskQuiet({ tell: e => emit('asn:cmd', { op: 'ask-quiet', ...e }) }),
     })
+    const { commandsFor } = createPartnerCommands({ api: chatBarApi, selfNode: () => selfNode.value })
     const fileDrop = createPaneDrop({ target: window, shown: () => f.value, paneOf: () => paneEl.value, fail: text => pageResult(text, 'fail') })
     return {
       ...deskAsk,
       fileDrop: fileDrop.state,
+      commandsFor,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
       ...splitPane({ id, remoteView, hub: eventHub, emit, bar: () => paneEl.value?.abEl, computed }), remoteInputApi,
@@ -151,7 +154,7 @@ const app = createApp({
       cards, roomUnread, roomRetry: () => emit('asn:cmd', { op: 'room-retry', id }), actUnsent: (n, key) => emit('asn:cmd', { op: 'unsent', id, n, key }),
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
       groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
-      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, avatars, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, nickWithDevice, ctl, RESIZE_DIRS, resizeFrom,
+      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, doingApi, selfNode, loadOlder, log, look, friendAv, meAv, avatars, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, nickWithDevice, ctl, RESIZE_DIRS, resizeFrom,
       viewedStop: vid => emit('asn:cmd', { op: 'viewed-stop', id: vid }),
       send: (text, opts) => emit('asn:cmd', { op: 'send', id, text, voice: opts?.voice === true, replySeq: opts?.replySeq }),
       nudge: () => emit('asn:cmd', { op: 'nudge', id }),

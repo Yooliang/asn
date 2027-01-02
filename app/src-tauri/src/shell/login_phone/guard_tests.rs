@@ -5,7 +5,7 @@ const HEADLESS: &str = include_str!("../../headless.rs");
 const AGENT: &str = include_str!("agent.rs");
 const RUN: &str = include_str!("run.rs");
 const PAIR_CMD: &str = include_str!("pair_cmd.rs");
-const WORDS: &str = include_str!("words.rs");
+const WORDS: &str = include_str!("../../vendors/claude/claude_login_phone_words.rs");
 
 fn body_of<'a>(src: &'a str, head: &str) -> &'a str {
     let start = src.find(head).unwrap_or_else(|| panic!("找不到 {head}"));

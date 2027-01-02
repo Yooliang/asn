@@ -8,6 +8,10 @@
       "n": 2,
       "why": "同一行記錄，電腦版寫 ui.log、無畫面版寫自己的記錄檔"
     },
+    "bridge/command_list.rs": {
+      "n": 2,
+      "why": "輸入框打 / 的清單由這台的畫面來讀；無畫面版沒有輸入框"
+    },
     "bridge/core/roster_notice.rs": {
       "n": 1,
       "why": "給人看的一行：bridge.log 兩版都寫，ui.log 只有電腦版有"
@@ -17,8 +21,8 @@
       "why": "回答「這版有沒有視窗」，用來挑說明文字和收得更嚴的授權判斷"
     },
     "bridge/partner_ops.rs": {
-      "n": 1,
-      "why": "本機畫面上「接手這個視窗」的按鈕"
+      "n": 3,
+      "why": "本機畫面上「接手這個視窗」的按鈕；DeepSeek 餘額只在設定頁按了才查，沒有畫面的橋查不到，照「查不到」處理，pi 照常自動換班"
     },
     "device/device_id.rs": {
       "n": 1,
@@ -80,9 +84,9 @@
       "n": 2,
       "why": "換登入帳號時清本機的額度帳本和本人的已讀、處理記號（#8648，照 #5162 第 9 題甲，對話照留）；額度帳本只有電腦版的帳號頁會寫，無畫面版不寫這份，沒有要清的"
     },
-    "quota/usage.rs": {
-      "n": 2,
-      "why": "設定頁的用量圖指令；用量巡檢兩版都有"
+    "mailroom/link_doing.rs": {
+      "n": 1,
+      "why": "收別台夥伴送來的步驟，只有畫面會看；被問了就送的那一半兩版都有"
     },
     "relay/trouble.rs": {
       "n": 1,
@@ -91,6 +95,10 @@
     "vendors/claude/claude_mod.rs": {
       "n": 2,
       "why": "設定頁的外掛狀態與重裝按鈕"
+    },
+    "vendors/claude/claude_usage.rs": {
+      "n": 2,
+      "why": "設定頁的用量圖指令；用量巡檢兩版都有"
     },
     "vendors/deepseek/deepseek_balance.rs": {
       "n": 1,
@@ -117,6 +125,7 @@
     "cloud_invite": "本機畫面的雲端邀請按鈕",
     "deepseek_balance": "設定頁填 DeepSeek 金鑰、看餘額，只有畫面用得到",
     "doing_cmds": "把夥伴的步驟交給本機畫面；收集步驟的程式兩版共用",
+    "doing_watch": "畫面開著時去問別台的步驟、把收到的交給畫面；送步驟的程式兩版共用",
     "fp_show": "在這台螢幕上跳出指紋視窗給手機核對",
     "guard": "桌面程式閃退後重開與提示；無畫面版由系統服務重開",
     "input_method": "輸入法",
@@ -126,6 +135,7 @@
     "live_partner": "本機畫面指令",
     "log_report": "設定頁的回報問題按鈕",
     "presence": "名單畫面顯示誰在線；無畫面版自己的在線回報走 headless.rs",
+    "quota_widget": "桌面額度小工具要畫的內容",
     "relaunch": "桌面程式重新啟動自己；無畫面版由系統服務重啟",
     "setup": "電腦版的啟動；每一項都登記在這份清單的 startup",
     "shot": "本機截圖",
@@ -144,9 +154,6 @@
   "startup": {
     "account::switch::bind_at_startup": {
       "why": "電腦版登入的帳號；無畫面版用配對的節點金鑰"
-    },
-    "account::switch::finish_at_startup": {
-      "why": "電腦版切換帳號後的收尾"
     },
     "acct_remote::report_loop": {
       "headless": "accounts/headless_acct.rs"
@@ -210,6 +217,9 @@
     },
     "link_run::start": {
       "headless": "headless.rs#link_run::start_logged"
+    },
+    "minimax_accounts::keep_loop": {
+      "headless": "accounts/headless_acct.rs"
     },
     "node_rotate::run_live": {
       "why": "只有安卓"

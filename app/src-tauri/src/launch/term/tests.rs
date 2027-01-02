@@ -101,7 +101,7 @@ pub(super) struct FakeRunner {
     pub(super) inner: Rc<FakeInner>,
 }
 impl FakeRunner {
-    fn args(&self) -> Vec<Vec<String>> {
+    pub(super) fn args(&self) -> Vec<Vec<String>> {
         self.inner.calls.borrow().iter().map(|(a, _)| a.clone()).collect()
     }
     pub(super) fn killed(&self) -> Vec<u32> {
@@ -308,7 +308,7 @@ fn assert_cli_uses_socket(r: &FakeRunner) {
     }
 }
 
-fn started_args(r: &FakeRunner) -> Vec<Vec<String>> {
+pub(super) fn started_args(r: &FakeRunner) -> Vec<Vec<String>> {
     r.args().into_iter().filter(|a| a.first().map(|s| s == "start").unwrap_or(false)).collect()
 }
 
@@ -327,7 +327,7 @@ fn 非白名單拒絕且不啟動() {
     let rig = make(default_profiles(), vec![]);
     for name in ["claude", "gemini", "cmd", "Grok", ""] {
         let err = rig.svc.start(name, &rig.cwd, &rig.config).unwrap_err();
-        assert!(err.contains("只允許 agy 與 grok"), "{name}: {err}");
+        assert!(err.contains("不能開在 ASN 終端"), "{name}: {err}");
     }
     assert!(started_args(&rig.runner).is_empty(), "白名單被拿掉時，啟動設定裡的 claude 會被執行");
     let mut disabled = default_profiles();
@@ -800,7 +800,7 @@ fn agy_穩定停在輸入框仍是_unknown() {
     let st = rig.svc.status(&id).unwrap();
     assert_eq!(st.state, "unknown");
     assert_eq!(st.profile, "agy");
-    assert!(st.reason.contains("grok"), "{}", st.reason);
+    assert!(st.reason.contains("還沒有閒置規則"), "{}", st.reason);
     assert!(st.cursor_x.is_none() && st.cursor_y.is_none());
     assert!(!rig.runner.args().iter().any(|a| a.iter().any(|x| x == "get-text")), "agy 不讀畫面");
     assert!(rig.runner.inner.sleeps.borrow().is_empty(), "agy 不取樣");
@@ -2261,7 +2261,7 @@ mod mux_mode {
 
     mod crash_exit { include!("../term_crash_exit_tests.rs"); } mod any_vendor_menu { include!("../term_any_vendor_menu_tests.rs"); }
     mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); } mod login_code_send { include!("../term_login_code_tests.rs"); } mod multi_question { include!("../term_multi_question_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); } mod agy_marker { include!("../term_agy_marker_tests.rs"); } mod agent_rows { include!("../term_agent_rows_tests.rs"); } mod opened_by { include!("../term_opened_by_tests.rs"); } mod quit_gone { include!("../term_quit_gone_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod letter_seat { include!("../term_letter_seat_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); } mod agy_marker { include!("../term_agy_marker_tests.rs"); } mod agent_rows { include!("../term_agent_rows_tests.rs"); } mod opened_by { include!("../term_opened_by_tests.rs"); } mod quit_gone { include!("../term_quit_gone_tests.rs"); }
 
     #[cfg(term_host)]
     mod t1818 {

@@ -229,6 +229,10 @@ pub async fn read_dir(home: &Path, name: &str, dir: &Path, may_refresh: bool, no
     }
 }
 
+#[path = "claude_extra/source.rs"]
+mod source;
+pub use self::source::ClaudeExtraQuota;
+
 #[path = "claude_extra/tests.rs"]
 #[cfg(test)]
 mod tests;

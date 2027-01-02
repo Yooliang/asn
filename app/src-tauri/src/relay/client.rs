@@ -305,7 +305,7 @@ impl Relay {
     }
 
     #[cfg(desktop)]
-    pub(super) async fn report_unsure_update(&self) {
+    pub(crate) async fn report_unsure_update(&self) {
         if self.update_unsure.load(Ordering::SeqCst) && self.try_report_update_result(false, crate::handed::UNSURE).await {
             self.update_unsure.store(false, Ordering::SeqCst);
         }
@@ -313,6 +313,10 @@ impl Relay {
 
     pub fn take_update_request(&self) -> bool {
         self.update_requested.swap(false, Ordering::SeqCst)
+    }
+
+    pub fn has_caps_source(&self, owner: &str) -> bool {
+        self.caps_sources.lock().unwrap_or_else(|p| p.into_inner()).iter().any(|(o, _)| *o == owner)
     }
 
     pub fn set_caps_source(&self, owner: &'static str, source: CapsSource) {

@@ -55,7 +55,19 @@ pub fn unreadable_line(login: &Login) -> Option<String> {
     }
 }
 
-pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf) {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Setup {
+    Windows,
+    ListenOnly,
+}
+
+impl Setup {
+    fn touches_claude(self) -> bool {
+        self == Setup::Windows
+    }
+}
+
+pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf, setup: Setup) {
     claude_login::spawn_watch(claude_accounts::claude_home());
     let log2 = log.clone();
     let report_dir = data_dir.clone();
@@ -64,9 +76,11 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     let incoming = crate::acct_remote::run_incoming_gated(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {}, gate_of(gate_dir, move |l| log3.line(&l)));
     let quota_log = log.clone();
     let quota = async move {
-        match tokio::task::spawn_blocking(crate::compact_window::init_on_start).await {
-            Ok(line) => quota_log.line(&line),
-            Err(e) => quota_log.line(&format!("壓縮窗沒有檢查成：{e}")),
+        if setup.touches_claude() {
+            match tokio::task::spawn_blocking(crate::compact_window::init_on_start).await {
+                Ok(line) => quota_log.line(&line),
+                Err(e) => quota_log.line(&format!("壓縮窗沒有檢查成：{e}")),
+            }
         }
         crate::claude_quota::run_loop(crate::claude_accounts::claude_home(), crate::claude_dirs::env_value(), move |l| quota_log.line(&l)).await
     };
@@ -74,11 +88,17 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     let grok = crate::grok_accounts::auto_loop(crate::grok_accounts::AUTO_FIRST, crate::grok_accounts::auto_every(), |_| {}, move |l| grok_log.line(&l));
     let auto_log = log.clone();
     let auto = claude_accounts::auto_loop_with(data_dir_auto.clone(), claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), claude_accounts::claude_home, |_| {}, move |l| auto_log.line(&l));
-    let installs = installs_at_start(data_dir_auto.clone(), log.clone());
+    let (install_dir, install_log) = (data_dir_auto.clone(), log.clone());
+    let installs = async move {
+        if setup.touches_claude() {
+            installs_at_start(install_dir, install_log).await;
+        }
+    };
     let codex = crate::codex_library::keep_loop(Duration::from_secs(25), Duration::from_secs(60), |_| {});
+    let minimax = crate::minimax_accounts::keep_loop(Duration::from_secs(30), Duration::from_secs(60));
     let readers_log = log.clone();
     let readers = crate::quota_readers::run_loop(crate::identity::home_dir(), crate::grok_accounts::grok_home(), crate::launch::term::free_memory_bytes, move |l| readers_log.line(&l));
-    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto, grok, readers, installs, codex);
+    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto, grok, readers, installs, codex, minimax);
 }
 
 async fn installs_at_start(data_dir: std::path::PathBuf, log: Arc<BridgeLog>) {
@@ -173,7 +193,7 @@ mod tests {
     }
 
     fn body_of(login: &Login) -> serde_json::Value {
-        crate::acct_remote::build_report(&accounts_of(login), None)
+        crate::acct_remote::report_shapes::build_report(&accounts_of(login), None)
     }
 
     #[test]
@@ -260,7 +280,7 @@ mod tests {
         claude_accounts::save_current(home.path()).unwrap();
         let (login, list) = gather(home.path(), None, || claude_accounts::list_in(home.path(), None));
         assert_eq!(login, Login::In("two@example.com".into()));
-        let body = crate::acct_remote::build_report(&list, None);
+        let body = crate::acct_remote::report_shapes::build_report(&list, None);
         let rows: Vec<(String, bool)> = body["accounts"].as_array().unwrap().iter().map(|r| (r["email"].as_str().unwrap().to_string(), r["current"].as_bool().unwrap())).collect();
         assert!(rows.contains(&("one@example.com".into(), false)) && rows.contains(&("two@example.com".into(), true)), "{rows:?}");
         let text = body.to_string();
@@ -315,5 +335,15 @@ mod tests {
         gate();
         assert_eq!(*logs.lock().unwrap(), [GATE_OFF_LINE, GATE_ON_LINE, GATE_OFF_LINE]);
         assert!(GATE_OFF_LINE.contains("關著") && GATE_ON_LINE.contains("已開"), "白話");
+    }
+
+    #[test]
+    fn _9240_只收信的模式不動使用者的_claude_設定也不裝外掛_開視窗的模式照舊() {
+        assert!(!Setup::ListenOnly.touches_claude());
+        assert!(Setup::Windows.touches_claude());
+        let src = include_str!("../headless.rs");
+        let inbox = src.split("fn run_inbox(").nth(1).and_then(|rest| rest.split("fn wait_for_stop_or_update(").next()).unwrap();
+        assert!(inbox.contains("headless_acct::Setup::ListenOnly"));
+        assert_eq!(src.matches("headless_acct::Setup::Windows").count(), 1);
     }
 }

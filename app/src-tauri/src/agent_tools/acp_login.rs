@@ -7,50 +7,78 @@ use std::time::{Duration, Instant};
 const ASK_ID: u64 = 2;
 const NOT_LOGGED_IN: i64 = -32000;
 
-fn verdict(line: &str) -> Option<Result<bool, String>> {
-    let v: Value = serde_json::from_str(line.trim()).ok()?;
-    if v.get("id").and_then(Value::as_u64) != Some(ASK_ID) || v.get("method").is_some() {
-        return None;
-    }
-    Some(match (v.pointer("/result/sessions").is_some_and(Value::is_array), v.pointer("/error/code").and_then(Value::as_i64)) {
-        (true, None) => Ok(true),
-        (_, Some(NOT_LOGGED_IN)) => Ok(false),
-        _ => Err(crate::i18n::text("zh-Hant", "mcode.odd_answer", &[("answer", &line.chars().take(200).collect::<String>())])),
-    })
+const LINE_MAX: usize = 4 * 1024 * 1024;
+
+pub(crate) fn odd_answer(v: &Value) -> String {
+    crate::i18n::text("zh-Hant", "mcode.odd_answer", &[("answer", &v.to_string().chars().take(200).collect::<String>())])
 }
 
-fn ask(spawner: &dyn Spawner, exe: &Path, args: &[&str], nowhere: &str, timeout: Duration) -> Result<bool, String> {
+pub(crate) fn signed_out(answer: &Value) -> bool {
+    answer.pointer("/error/code").and_then(Value::as_i64) == Some(NOT_LOGGED_IN)
+}
+
+fn verdict(answer: &Value) -> Result<bool, String> {
+    let sessions = answer.pointer("/result/sessions").is_some_and(Value::is_array);
+    match (sessions, answer.get("error").is_some()) {
+        (true, false) => Ok(true),
+        _ if signed_out(answer) => Ok(false),
+        _ => Err(odd_answer(answer)),
+    }
+}
+
+fn answer_in(line: &str) -> Option<Value> {
+    serde_json::from_str::<Value>(line.trim()).ok().filter(|v| v.get("id").and_then(Value::as_u64) == Some(ASK_ID) && v.get("method").is_none())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum NoAnswer {
+    Timeout,
+    Other(String),
+}
+
+impl NoAnswer {
+    pub(crate) fn why(self) -> String {
+        match self {
+            NoAnswer::Timeout => crate::i18n::text("zh-Hant", "mcode.no_answer", &[]),
+            NoAnswer::Other(e) => e,
+        }
+    }
+}
+
+pub(crate) fn ask(spawner: &dyn Spawner, exe: &Path, args: &[&str], (method, params): (&str, Value), timeout: Duration) -> Result<Value, NoAnswer> {
     let until = Instant::now() + timeout;
-    let mut p = spawner.spawn(exe, args)?;
+    let mut p = spawner.spawn(exe, args).map_err(NoAnswer::Other)?;
     let hello = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": 1, "clientCapabilities": {} } });
-    let list = json!({ "jsonrpc": "2.0", "id": ASK_ID, "method": "session/list", "params": { "cwd": nowhere } });
-    let sent = p.write_stdin(format!("{hello}\n{list}\n").as_bytes());
+    let asked = json!({ "jsonrpc": "2.0", "id": ASK_ID, "method": method, "params": params });
+    let sent = p.write_stdin(format!("{hello}\n{asked}\n").as_bytes()).map_err(NoAnswer::Other);
     let answer = sent.and_then(|_| loop {
         match p.read_line(until.saturating_duration_since(Instant::now())) {
             ReadLine::Line(l) => {
-                if let Some(v) = verdict(&l) {
-                    break v;
+                if let Some(v) = answer_in(&l) {
+                    break Ok(v);
                 }
             }
-            ReadLine::Timeout => break Err(crate::i18n::text("zh-Hant", "mcode.no_answer", &[])),
-            ReadLine::Eof => break Err(crate::i18n::text("zh-Hant", "mcode.quit_early", &[])),
+            ReadLine::Timeout => break Err(NoAnswer::Timeout),
+            ReadLine::Eof => break Err(NoAnswer::Other(crate::i18n::text("zh-Hant", "mcode.quit_early", &[]))),
         }
     });
     p.kill_tree();
     answer
 }
 
-pub(super) fn logged_in(exe: &Path, args: &[&str], timeout: Duration) -> Option<bool> {
+pub(crate) fn clean_spawner() -> EnvSpawner {
     let env: Vec<(String, String)> = crate::appimage::vars_os().into_iter().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
-    let spawner = EnvSpawner { env: crate::bridge::engines::acp_clean_env(&env, &[]) };
+    EnvSpawner { env: crate::bridge::engines::acp_clean_env(&env, &[]), line_max: LINE_MAX }
+}
+
+fn list_in(nowhere: &str) -> (&'static str, Value) {
+    ("session/list", json!({ "cwd": nowhere }))
+}
+
+pub(super) fn logged_in(exe: &Path, args: &[&str], timeout: Duration) -> Option<bool> {
     let nowhere = std::env::temp_dir().join("asn-login-check-no-such-folder").display().to_string();
-    match ask(&spawner, exe, args, &nowhere, timeout) {
-        Ok(v) => Some(v),
-        Err(e) => {
-            elog!("[ASN] {} 有沒有登入問不出來（畫面顯示「查不到」）：{e}", exe.display());
-            None
-        }
-    }
+    let told = ask(&clean_spawner(), exe, args, list_in(&nowhere), timeout).map_err(NoAnswer::why).and_then(|v| verdict(&v));
+    told.inspect_err(|e| elog!("[ASN] {} 有沒有登入問不出來（畫面顯示「查不到」）：{e}", exe.display())).ok()
 }
 
 const TOLD_TTL: Duration = Duration::from_secs(300);
@@ -85,6 +113,10 @@ fn last_told(told: &'static Mutex<Told>, now: Instant, ask: fn() -> &'static str
         }));
     }
     g.state
+}
+
+pub fn mcode_logged_in(exe: &Path) -> Option<bool> {
+    logged_in(exe, &["acp"], super::status::LOGIN_TIMEOUT)
 }
 
 pub fn mcode_login_told() -> &'static str {
@@ -146,9 +178,9 @@ mod tests {
         let mut lines = vec!["啟動中…".to_string(), r["initialize"].to_string()];
         lines.extend(answers.iter().map(|k| r[k].to_string()));
         let seen = Rc::new(RefCell::new(vec![]));
-        let got = ask(&Fake { lines, end, seen: seen.clone() }, Path::new("mcode"), &["acp"], "/沒有這個資料夾", Duration::from_secs(1));
+        let got = ask(&Fake { lines, end, seen: seen.clone() }, Path::new("mcode"), &["acp"], list_in("/沒有這個資料夾"), Duration::from_secs(1));
         let seen = seen.borrow().clone();
-        (got, seen)
+        (got.map_err(NoAnswer::why).and_then(|v| verdict(&v)), seen)
     }
 
     #[test]

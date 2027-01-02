@@ -37,7 +37,6 @@ export default {
     { op: 'has', pat: 'agent-tools.catalog.json', why: 'Rust 端載入同一份 catalog.json', from: 'agent-tools.test.mjs:16' },
   ],
   'app/src-tauri/src/agent_tools/status.rs': [
-    { op: 'match', pat: /"codex" => codex_login\([^\n]*codex_needs_no_login\(force\)\)/, why: '#9174 Codex 說沒登入時要再問它需不需要登入，接自己供應商的才選得到' },
     { op: 'match', pat: /LATEST_TTL: Duration = Duration::from_secs\(6 \* 3600\)/, why: '#1548 後端：命令已登記、只在電腦端；最新版只連三個官方網址、有逾時；登入不讀憑證檔', from: 'tool-status.test.mjs:69', lf: true },
     { op: 'match', pat: /status_snapshot\(force, &TimedFetch, &CACHE\)/, why: '#1548 後端：命令已登記、只在電腦端；最新版只連三個官方網址、有逾時；登入不讀憑證檔', from: 'tool-status.test.mjs:70', msg: '真的環境走短逾時的連線', lf: true },
   ],
@@ -47,7 +46,7 @@ export default {
   'app/src-tauri/src/android/android.rs': [
     { op: 'match', pat: /pub async fn android_push_register[\s\S]*?push_register\(&token\)/, why: 'Rust：註冊要先有在線回報；手機指令清單有、電腦清單沒有；後台動作名一致', from: 'android-push.test.mjs:131', lf: true },
     { op: 'match', pat: /pub async fn android_push_unregister[\s\S]*?push_unregister\(\)/, why: 'Rust：註冊要先有在線回報；手機指令清單有、電腦清單沒有；後台動作名一致', from: 'android-push.test.mjs:132', lf: true },
-    { op: 'match', pat: /let dir = app\.data_dir\.join\("received"\);/, why: '外殼橋：匯出只收「收到的檔案」資料夾（白名單），和 Rust 存檔的位置一致', from: 'android.test.mjs:157', lf: true },
+    { op: 'match', pat: /let dir = crate::own_data::shared\(&app\.data_dir\)\.join\("received"\);/, why: '外殼橋：匯出只收「收到的檔案」資料夾（白名單），和 Rust 存檔的位置一致', from: 'android.test.mjs:157', lf: true },
     { op: 'match', pat: /signing_token\(&auth\)\.await[\s\S]*?launch_signed\(&body, token\.as_deref\(\)\)/, why: '手機開新夥伴：只走要本人簽章的指令；不用電腦版不簽章的 relay_launch；不在線／未開放／沒登入不送出', from: 'android.test.mjs:279', msg: 'android_launch 取本人憑證交給 launch_signed', lf: true },
     { op: 'match', pat: /signing_token\(&auth\)\.await[\s\S]*?launchers_signed\(ids\.as_deref\(\), token\.as_deref\(\)\)/, why: '手機開新夥伴：只走要本人簽章的指令；不用電腦版不簽章的 relay_launch；不在線／未開放／沒登入不送出', from: 'android.test.mjs:280', lf: true },
     { op: 'match', pat: /const NOT_SHOWN: &str = "畫面不在前景，這段沒有送出，請回到終端畫面再打";/, why: '手機看電腦終端：五個指令手機也有（#1378 起手機也能在下方輸入框打字）', from: 'android.test.mjs:559', lf: true },
@@ -137,10 +136,6 @@ export default {
   'app/src-tauri/src/cli/room.rs': [
     { op: 'match', pat: /"confirm-request" \| "confirm-status"/, why: 'asn-cli：room 子命令認得 confirm-request／confirm-status，頂層說明有列；確認請求只在後台的人簽章動作之外走節點金鑰', from: 'groups-skill.test.mjs:31', lf: true },
   ],
-  'app/src-tauri/src/cli/send.rs': [
-    { op: 'has', pat: '"--whoami"', why: '契約：send.rs 仍有 --whoami 進入點並呼叫 caller.rs 的 whoami（另見 #2372）', from: 'post-pending-whoami-contract.test.mjs:23' },
-    { op: 'match', pat: /if a\.whoami \{\s*whoami\(env, io\)/, why: '契約：send.rs 仍有 --whoami 進入點並呼叫 caller.rs 的 whoami（另見 #2372）', from: 'post-pending-whoami-contract.test.mjs:24' },
-  ],
   'app/src-tauri/src/mailroom/cloud_invite.rs': [
     { op: 'match', pat: /pub async fn cloud_agent_approve\(/, why: '核准無畫面主機：前端指令有登錄、走登入憑證、畫面有入口、金鑰不經過這裡', from: 'cloud-invite.test.mjs:113', lf: true },
     { op: 'has', pat: '"device_code_approve"', why: '核准無畫面主機：前端指令有登錄、走登入憑證、畫面有入口、金鑰不經過這裡', from: 'cloud-invite.test.mjs:114', lf: true },
@@ -184,7 +179,10 @@ export default {
     { op: 'match', pat: /cwds::add_validated\(&data_dir, &cwd, root_consented\)/, why: 'Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', from: 'launch-cwd-list-1548.test.mjs:92', lf: true },
     { op: 'match', pat: /cwds::check_prefs_write\(current, &prefs\)/, why: 'Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', from: 'launch-cwd-list-1548.test.mjs:93', lf: true },
   ],
-  'app/src-tauri/src/launch/pi.rs': [
+  'app/src-tauri/src/vendors/codex/codex_tool.rs': [
+    { op: 'match', pat: /login_or_own\([^\n]*codex_needs_no_login\(force\)\)/, why: '#9174 Codex 說沒登入時要再問它需不需要登入，接自己供應商的才選得到' },
+  ],
+  'app/src-tauri/src/vendors/pi/pi_launch.rs': [
     { op: 'match', pat: /find_pi_extension/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:38' },
     { op: 'match', pat: /找不到 pi 擴充/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:39' },
     { op: 'match', pat: /pi install/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:40' },

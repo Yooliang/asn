@@ -166,10 +166,12 @@ mod tests {
         }
     }
 
-    // ---- 守門（#2498 PR-3c-1）：名字規則只有一個出口 ----
-    // 全 src 正式碼掃描（`settings::src_scan::prod_files`：去掉 #[cfg(test)] 項目與外部測試檔，並檢查掃到的檔數不會假綠），
-    // 再去掉註解（註解裡寫到字樣不算）。「還沒收斂」的清單只准變少：實際比清單多紅、比清單少也紅（要同步改清單）。
     use std::collections::BTreeMap;
+
+    fn in_partner_ops(rel: &str) -> bool {
+        let moved = || include_str!("partner_ops.rs").lines().filter_map(|l| Some(l.trim().strip_prefix("#[path = \"")?.strip_suffix("\"]")?.trim_start_matches(['.', '/'])));
+        rel == "bridge/partner_ops.rs" || rel.starts_with("bridge/partner_ops/") || moved().any(|m| m == rel)
+    }
 
     fn prod_sources() -> Vec<(String, String)> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -234,8 +236,8 @@ mod tests {
         let want = expect(&[
             ("launch/config.rs", 2),
             ("bridge/engines/acp_config.rs", 1),
-            ("bridge/engines/grok_adopt.rs", 1),
-            ("bridge/engines/pi_adopt.rs", 1),
+            ("vendors/grok/grok_adopt.rs", 1),
+            ("vendors/pi/pi_adopt.rs", 1),
             ("relay/builders.rs", 1),
         ]);
         assert_eq!(counts(&["'\\u{4e00}'..='\\u{9fff}'"]), want, "名字規則本體的副本變了：只准變少，要新增請改問 is_compliant；變少請同步改這份清單與 docs/唯一出口.md");
@@ -252,15 +254,15 @@ mod tests {
         }
     }
 
-    /// G4：partner_ops 拿「手機給的名字」比對視窗的 `==`／`!=`，次數只准變少。
-    /// 新的比對請走 `window_called`／`typed_name_in_use`／`shares_name_with_other`。清單已空：
-    /// reopen 收舊 pid 與等新視窗（現名對現名，要逐字才對）改問 `same_raw_name`；「新名字和現在一樣」、喚醒的「已在線上」、
-    /// 「現名與手機給的名字是否不同」都問 `window_called`；pi 的登記檔照對話編號認視窗
     #[test]
     fn 守門_遠端操作比對名字只准經比較函式() {
+        let moved: Vec<String> = prod_sources().into_iter().map(|(r, _)| r).filter(|r| r.starts_with("vendors/") && in_partner_ops(r)).collect();
+        for file in ["vendors/pi/compact_pi.rs", "vendors/pi/pi_queue.rs", "vendors/pi/pi_handover.rs", "vendors/pi/pi_ops.rs", "vendors/pi/pi_engine_ops.rs", "vendors/pi/pi_slash.rs", "vendors/codex/codex_manage.rs", "vendors/codex/codex_compact.rs", "vendors/codex/codex_slash.rs", "vendors/codex/codex_handover.rs", "vendors/claude/claude_handover.rs"] {
+            assert!(moved.iter().any(|m| m == file), "搬到各家資料夾的也要查：{file}，現在查 {moved:?}");
+        }
         let pats = ["== t.name", "== op.name", "!= op.name", "== Some(name)", "!= Some(name)", "== new_name", "!= Some(new_name)"];
         let mut got = BTreeMap::new();
-        for (rel, prod) in prod_sources().into_iter().filter(|(r, _)| r == "bridge/partner_ops.rs" || r.starts_with("bridge/partner_ops/")) {
+        for (rel, prod) in prod_sources().into_iter().filter(|(r, _)| in_partner_ops(r)) {
             for p in pats {
                 let n = prod.matches(p).count();
                 if n > 0 {
@@ -272,14 +274,12 @@ mod tests {
         assert_eq!(got, want, "partner_ops 裡拿名字比對視窗的 ==／!= 變了：只准變少；新的比對請走 window_called／typed_name_in_use");
     }
 
-    /// G5：`-n`、`--name`、`--remote-control` 字面（組命令列參數）出現的檔與次數，只准變少。
-    /// 拼 `-n` 的唯一出口是 switch.rs 的 rewrite_args_named 與 resume_name.rs；其他檔是讀參數、比對或測試用字串（見 docs/唯一出口.md）
     #[test]
     fn 守門_n字面只准減少() {
         let got = counts(&["\"-n\"", "\"--name\"", "\"--remote-control\""]);
         let want = expect(&[
-            ("launch/switch/cmdline.rs", 5),
-            ("launch/resume_name.rs", 5),
+            ("vendors/claude/claude_switch/cmdline.rs", 5),
+            ("vendors/claude/claude_resume_name.rs", 5),
             ("launch/profiles.rs", 1),
             ("launch/live_process.rs", 2),
             ("launch/remote_control.rs", 1),
@@ -289,19 +289,15 @@ mod tests {
         assert_eq!(got, want, "「-n」字面的出現處變了：只准變少，要新增請走 rewrite_args_named／resume_name；變少請同步改這份清單");
     }
 
-    /// G6：重組參數的兩個保險層本體必須自己再驗一次名字（不能因為「出口已經判過」就拿掉）
     #[test]
     fn 守門_保險層自己再驗一次名字() {
-        // #2898：rewrite_args_named（接續舊對話）與 rewrite_args_fresh_session（換班開新對話）共用同一個本體 rewrite_args_with，名字只在本體驗
-        assert!(fn_body("launch/switch.rs", "fn rewrite_args_with(").contains("is_compliant("), "rewrite_args_with 要自己驗名字");
+        assert!(fn_body("vendors/claude/claude_switch.rs", "fn rewrite_args_with(").contains("is_compliant("), "rewrite_args_with 要自己驗名字");
         for sig in ["pub(crate) fn rewrite_args_named(", "pub(crate) fn rewrite_args_fresh_session("] {
-            assert!(fn_body("launch/switch.rs", sig).contains("rewrite_args_with("), "{sig} 只能經由 rewrite_args_with 組參數，不准另寫一份繞過名字檢查");
+            assert!(fn_body("vendors/claude/claude_switch.rs", sig).contains("rewrite_args_with("), "{sig} 只能經由 rewrite_args_with 組參數，不准另寫一份繞過名字檢查");
         }
-        assert!(fn_body("launch/resume_name.rs", "pub(crate) fn apply_to_args(").contains("is_compliant("), "apply_to_args 要自己驗名字");
+        assert!(fn_body("vendors/claude/claude_resume_name.rs", "pub(crate) fn apply_to_args(").contains("is_compliant("), "apply_to_args 要自己驗名字");
     }
 
-    /// G8（#2498 3c-2、#2479）：「同一位夥伴一次一件」（`inflight`）與「換班等前任」（`handing`）的鍵是夥伴代號，
-    /// 名字與名字對照表都不參與；#1908「換班等待中按關閉」的出口靠兩邊鍵相同
     #[test]
     fn 守門_互斥鍵只經_lock_key() {
         let key = fn_body("bridge/partner_ops.rs", "fn lock_key(");
@@ -317,7 +313,7 @@ mod tests {
         assert!(begin.contains("window_ident(&op.partner_id)") && begin.contains("take_turn_with(") && begin.contains("release("), "begin 照代號算身分再搶位，做完 release");
         let close_dup = fn_body("bridge/partner_ops/dup.rs", "fn close_dup(");
         assert!(close_dup.contains("same_name.iter()") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight，鍵是那幾位的代號");
-        let ops_inflight: crate::key_tables::SourcePathMap<usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
+        let ops_inflight: crate::key_tables::SourcePathMap<usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| in_partner_ops(f)).collect();
         assert_eq!(ops_inflight, expect(&[("bridge/partner_ops/window_find.rs", 3)]), "PartnerOps 的 inflight 只准 claim、release 動它（busy 只讀有沒有人在做）");
         assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops/handover.rs", 1)]));
         for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover_with("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {

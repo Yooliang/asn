@@ -35,12 +35,10 @@ const NO_PARTNER_WINDOW: &str = "找不到這位夥伴的視窗，可能已經�
 const MANY_PARTNER_WINDOWS: &str = "這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理";
 const HANDOVER_SAME_NAME: &str = "有不只一個同名的視窗，沒辦法確定交接請求會送到這一個，請先改名再換班";
 const PI_WINDOW_GONE: &str = "找不到這個 pi 視窗（可能已經關了）";
-const NO_WORKER: &str = "找不到這個工作者";
+const NO_WORKER: &str = "找不到這個背景夥伴";
 const CHAIN_MAX: usize = 12;
-/// 等外掛回報時，狀態檔一直讀到「寫到一半」多久以內不算外掛沒了（#472）
 pub(crate) const TORN_READ_GRACE_MS: u64 = 2_000;
 
-/// 換班接手的第一句話：先讀前任最後一段對話紀錄（從最後往前看）和交接檔；沒寫完交接就明說；使用者補了話換行附上「前任交代：…」
 pub(crate) fn handover_prompt(shown: &DisplayName, note: &str, transcript: Option<&Path>, handoff: &Path, complete: bool) -> String {
     let mut s = match transcript {
         Some(t) => format!("你是『{shown}』的下一任，前任的上下文用完了。先讀前任最後一段對話紀錄 {}（從最後往前看）和交接檔 {}，接著把手上的工作做下去。", t.display(), handoff.display()),
@@ -178,6 +176,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_session(config, name, cwd, session_file, false)
     }
+    fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
+        Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))
+    }
+    fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _mode: Option<&'static str>, _titles: &[String]) -> Result<String, String> {
+        Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))
+    }
     fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_fresh(config, name, cwd, session_id, first_words)
     }
@@ -211,6 +215,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
         &crate::launch::codex_open::desk::RealDesk
     }
+    fn minimax_quota(&self, _now_ms: i64) -> Vec<Value> {
+        Vec::new()
+    }
+    fn deepseek_usable(&self, _now_ms: i64) -> Option<bool> {
+        None
+    }
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
     fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
 }
@@ -218,9 +228,22 @@ pub(crate) trait OpsEnv: Send + Sync {
 pub(crate) struct SystemOpsEnv {
     pub data_dir: PathBuf,
     pub relay: Arc<Relay>,
+    pub local_mail: Arc<super::local_mail::LocalMail>,
 }
 
 impl OpsEnv for SystemOpsEnv {
+    fn minimax_quota(&self, now_ms: i64) -> Vec<Value> {
+        crate::quota_readers::rows_of("minimax", now_ms)
+    }
+    fn deepseek_usable(&self, now_ms: i64) -> Option<bool> {
+        #[cfg(all(desktop, feature = "gui"))]
+        return crate::deepseek_balance::cmds::usable(now_ms);
+        #[cfg(not(all(desktop, feature = "gui")))]
+        {
+            let _ = now_ms;
+            None
+        }
+    }
     fn os(&self) -> &dyn Os {
         &switch::RealOs
     }
@@ -285,6 +308,14 @@ impl OpsEnv for SystemOpsEnv {
     fn launch_config_here(&self) -> Result<LaunchConfig, String> {
         super::launcher::SystemEnv::new(self.data_dir.clone()).config_here()
     }
+    #[cfg(term_host)]
+    fn grok_term_ready(&self, config: &LaunchConfig) -> Result<(), String> {
+        crate::launch::term::grok_ready(config)
+    }
+    #[cfg(term_host)]
+    fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, mode: Option<&'static str>, titles: &[String]) -> Result<String, String> {
+        crate::launch::term::resume_grok(cwd, session_id, mode, titles, config)
+    }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         #[cfg(desktop)]
         {
@@ -336,8 +367,8 @@ impl OpsEnv for SystemOpsEnv {
         }
     }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
-        let body = json!({ "to_node": self.relay.node, "to_agent": to, "body": text, "from_agent": self.relay.window_name(), "expects_reply": false });
-        crate::rt::block_on(crate::letter_post::post_letter(&*self.relay, crate::letter_post::Way::Old, body, &|_| {})).map(|_| ())
+        self.local_mail.put(&self.relay.node, &self.relay.window_name(), to, text, self.now_ms());
+        Ok(())
     }
     fn progress(&self, op_id: &str, detail: &str) -> Result<(), String> {
         crate::rt::block_on(self.relay.api("partner_op_progress", Some(json!({ "id": op_id, "detail": detail })))).map(|_| ())
@@ -620,28 +651,17 @@ pub(crate) struct PartnerOps {
     off: AtomicBool,
     warned: AtomicBool,
     seen: Mutex<crate::key_tables::RequestIdSet>,
-    /// 正在處理操作的夥伴（鍵是夥伴代號，見 `lock_key`；名字或對照表怎麼變都是同一把）
     inflight: Mutex<crate::key_tables::PartnerIdSet>,
-    /// 正在等前任寫交接的夥伴（鍵同 `inflight`，本機副本和原本那份共用）：這時本人按「關閉」要放行，才有「先關掉」的出口（#1908）
     handing: Arc<Mutex<crate::key_tables::PartnerIdSet>>,
-    /// 從信件來的 /指令：信件編號 → 是否已做完（做完才可以重 ack；做到一半的信再看到不能再執行）
     cmds: Mutex<crate::key_tables::MailIdTable<bool>>,
-    /// 夥伴目錄（跟收發橋同一份，只讀）：帶代號的操作靠它認人；沒接上收發橋就沒有
     directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
-    /// 收發室管理的 ACP 工作者（沒載入 ACP 引擎＝None）
     acp: Mutex<Option<Arc<dyn AcpAdmin>>>,
-    /// grok 的資料夾（~/.grok）：接手時只讀裡面的使用中對話登記與 sessions 的資料夾名稱。沒設＝不能接手
     grok_home: Mutex<Option<PathBuf>>,
-    /// 本人（從手機或電腦名單）下令關掉、也真的關掉了的視窗名字：收發室每輪取走，從「認得的夥伴」存檔拿掉，重開機後就不會接回（見 core/archive_sync.rs）
+    pub(crate) local_mail: Mutex<Arc<super::local_mail::LocalMail>>,
     closed: Mutex<Vec<String>>,
-    /// 喚醒目錄沒有列的離線夥伴時，開窗前登記的「對話 → 代號」：收發橋每輪認人之前取走、寫進夥伴目錄（見 partner_ops/inherit.rs，#2706）
-    /// 本機副本（`local_twin`）和原本那份共用同一個清單：收發橋只讀原本那份
     inherits: Arc<Mutex<Vec<(crate::partner::id::SessionId, PartnerId)>>>,
-    /// 手機開新夥伴時預留編號的那幾段對話（見 partner_ops/launch_inherit.rs，#2903）：收發橋取走後等視窗帶著它出現，期間不替新視窗向後台要號
     launch_armed: Mutex<Vec<crate::partner::id::SessionId>>,
-    /// 壓縮 N 次自動交接的巡檢狀態（#1852，見 partner_ops/compact.rs）
     compact: Mutex<compact::CompactState>,
-    /// 以前的程序留下的遠端換班回報到哪了（#2284，見 partner_ops/restart_left.rs）
     record_left: Mutex<restart_left::Record>,
 }
 
@@ -703,7 +723,10 @@ impl PartnerOps {
 mod addressed;
 mod acp_handover;
 mod compact;
+#[path = "../vendors/codex/codex_compact.rs"]
 mod compact_codex;
+#[path = "../vendors/pi/compact_pi.rs"]
+mod compact_pi;
 mod dup;
 mod handoff_ask;
 mod handoff_wait;
@@ -711,10 +734,13 @@ mod handover;
 mod inherit;
 mod launch_inherit;
 pub(crate) mod logout;
+#[path = "../vendors/pi/pi_queue.rs"]
 mod pi_queue;
 mod restart_left;
 mod slash_wait;
+#[path = "../vendors/codex/codex_slash.rs"]
 mod codex_slash;
+mod worker_slash;
 pub(crate) mod chat_note;
 
 #[cfg(test)]
@@ -733,13 +759,24 @@ mod takeover_perm;
 #[cfg(feature = "gui")]
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
+#[path = "../vendors/codex/codex_handover.rs"]
 mod codex_handover;
+mod codex_window;
+#[path = "../vendors/codex/codex_manage.rs"]
 mod codex_manage;
 mod codex_takeover;
+#[path = "../vendors/pi/pi_handover.rs"]
 mod pi_handover;
+#[path = "../vendors/claude/claude_handover.rs"]
+mod claude_handover;
 mod dispatch;
 mod mod_ops;
+#[path = "../vendors/pi/pi_ops.rs"]
 mod pi_ops;
+#[path = "../vendors/pi/pi_engine_ops.rs"]
+mod pi_engine_ops;
+#[path = "../vendors/pi/pi_slash.rs"]
+mod pi_slash;
 pub(crate) use self::mod_ops::ask_id;
 mod basic_ops;
 mod reopen_retry;

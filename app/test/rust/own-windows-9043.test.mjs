@@ -22,7 +22,7 @@ const READERS = [
 const SEES_ALL = {
   'bridge/core/roster_upload.rs': ['別人的狀態檔不能清；掃到的程序由 scan_excluding 篩', 2],
   'bridge/engines/pi.rs': ['共用入口', 1],
-  'bridge/engines/pi_control.rs': ['撞名', 1],
+  'vendors/pi/pi_control.rs': ['撞名', 1],
   'bridge/launcher/late.rs': ['對話是不是還開著', 1],
   'bridge/launcher/open_titles.rs': ['撞名', 1],
   'bridge/mod/start_run.rs': ['撞名', 1],
@@ -37,14 +37,14 @@ const SEES_ALL = {
   'launch/auto_resume.rs': ['對話是不是還開著', 1],
   'launch/awaiting.rs': ['撞名；有沒有紀錄檔', 5],
   'launch/console.rs': ['共用入口', 2],
-  'launch/resume_name.rs': ['撞名', 1],
   'launch/stuck_resume.rs': ['對話是不是還開著', 4],
-  'launch/switch.rs': ['已經選好的那個程序的紀錄', 1],
+  'vendors/claude/claude_switch.rs': ['已經選好的那個程序的紀錄', 1],
   'launch/taskmgr.rs': ['有沒有紀錄檔；掃到的程序由 scan_excluding 篩', 2],
   'launch/term.rs': ['視窗上線了沒、對話現在的名字', 2],
   'launch/term/facade.rs': ['撞名', 1],
   'launch/term_ident.rs': ['認程序', 1],
   'mailroom/self_windows.rs': ['共用入口、撞名', 4],
+  'vendors/claude/claude_resume_name.rs': ['撞名', 1],
 }
 const ROWS = /\b(?:sessions|parked)\s*\.iter(?:_mut)?\(\)|\bin &(?:mut )?\w+\.(?:sessions|parked)\b/g
 const ALL_ROWS = {
@@ -88,7 +88,7 @@ test('共用入口真的篩過', () => {
   assert.match(body('mailroom/self_windows.rs', 'pub fn live('), /own_windows::is_own\(/)
   assert.match(body('launch/console.rs', 'pub(crate) fn stranded_partners('), /own_windows::is_own\(/)
   assert.match(body('launch/term/facade.rs', 'pub fn set_global('), /own_windows::install\([\s\S]*is_own_window\(/)
-  assert.match(sources['launch/term/watch.rs'], /set_login\(owner::login_node\(\)\);\s*if crate::bridge::own_windows::wanted\(\) \{\s*svc\.keep_only_own\(/)
+  assert.match(sources['launch/term/watch.rs'], /set_login_with\(owner::login_node\(\)\);\s*if crate::bridge::own_windows::wanted\(\) \{\s*svc\.keep_only_own\(/)
 })
 
 test('故意繞過共用入口的寫法都抓得到', () => {

@@ -7,10 +7,8 @@ import { displayDeviceName } from '../device/device-known.mjs'
 import { loginUrlState } from '../mobile/mobile-device-login.mjs'
 import { AUTH_AGAIN_TEXT, AUTH_PROGRAM, AUTH_TIMED_OUT_TEXT, ENTRY_TEXT, FLOW_TEXT, KEY_TEXT, NEED_PAIR_TEXT, OLD_KEY_TEXT, SHORT_ID_RE, isCancelled, isNeedPair, shortIdMark } from './auth-words.mjs'
 
-/** 電腦端送登入網址時填的程式名稱（agent_setup/phone.rs 的 PROGRAM；有測試比對） */
 export const LOGIN_PROGRAM = 'Claude Code 登入'
 export const LOGIN_PROGRAMS = Object.freeze([LOGIN_PROGRAM, AUTH_PROGRAM])
-/** 電腦端回報「逾時」與「目前登入正常」的句子（agent_setup/setup.rs；有測試比對） */
 export const TIMED_OUT_TEXT = '等太久了，登入逾時'
 export const TIMED_OUT_TEXTS = Object.freeze([TIMED_OUT_TEXT, AUTH_TIMED_OUT_TEXT])
 export const HEALTHY_TEXT = '這台電腦的 Claude 目前已經授權，不需要再授權'

@@ -209,6 +209,7 @@ impl LinkCore {
                 Some(kind) => vec![json!({"t": "bell", "kind": kind})],
                 None => vec![json!({"t": "bell"})],
             },
+            Some("doing") => vec![json!({"t": "doing", "frame": frame})],
             Some("hello") => vec![json!({"t": "agreed", "v": frame["v"]})],
             Some("fallback") if frame["reason"] == "version" => self.refuse_version(now, frame["why"].as_str().unwrap_or_default()),
             Some("fallback") => {
