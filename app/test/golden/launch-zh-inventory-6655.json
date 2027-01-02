@@ -30,13 +30,6 @@
       "chineseLinesAtInventory": 13
     },
     {
-      "prefix": "claude_screen/startup_ask.rs",
-      "audience": "交給畫面",
-      "destination": "領隊照清單開實作單（歸 #3620）",
-      "note": "啟動詢問頁的說明句回畫面",
-      "chineseLinesAtInventory": 2
-    },
-    {
       "prefix": "cli_gate.rs",
       "audience": "混合（交給畫面／只進記錄檔）",
       "destination": "領隊照清單開實作單（歸 #3620）；記錄部分第一批不做",
@@ -217,13 +210,6 @@
       "destination": "領隊照清單開實作單（歸 #3620）",
       "note": "不能結束這個行程的原因句回畫面",
       "chineseLinesAtInventory": 4
-    },
-    {
-      "prefix": "resume_name.rs",
-      "audience": "交給畫面",
-      "destination": "領隊照清單開實作單（歸 #3620）",
-      "note": "命名規則與撞名改名的提示句回畫面",
-      "chineseLinesAtInventory": 6
     },
     {
       "prefix": "screen_catalog.rs",

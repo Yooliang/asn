@@ -727,7 +727,6 @@ fn 權限旗標只留認得的() {
     assert!(perm_args_from_cmdline("claude -n x --settings a.json").is_empty(), "其他參數不留");
 }
 
-/// 測這些參數的拼法：對話檔沒有標題，名字照存檔、照舊帶 -n（名字的判斷另有 launch/resume_name.rs 與 `_2493_` 測試）
 fn ra(command: &str, profile: &[String], session: &str, perm: &[String]) -> Result<Vec<String>, String> {
     let d = super::no_record_tests::projects_with("D:/w", session);
     resumed_args(command, profile, session, perm, Some(d.path()), "D:/w", "甲").map(|(a, _)| a)
