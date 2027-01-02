@@ -49,6 +49,21 @@ impl Pc {
         name_current(&p.at, "b@x.test").unwrap();
         p
     }
+    fn choose(&self, region: &str) {
+        let chosen = self.at.mcode.join("preferences/mcode-region.json");
+        std::fs::create_dir_all(chosen.parent().unwrap()).unwrap();
+        std::fs::write(chosen, json!({"version": 1, "regions": {"prod": region}, "updatedAtMs": 5}).to_string()).unwrap();
+    }
+    fn two_regions() -> Pc {
+        let p = pc();
+        p.choose("cn");
+        p.sign_in_at("cn", "b", "1", 1);
+        name_current(&p.at, "b@x.test").unwrap();
+        p.choose("en");
+        p.sign_in("a", "1", 1);
+        name_current(&p.at, "a@x.test").unwrap();
+        p
+    }
 }
 
 pub(crate) struct Here(Pc);
@@ -179,6 +194,9 @@ fn _9272_minimax_帳號_別區的_缺權杖的_分不出哪一筆的_都不算�
         let again = r.values().next().unwrap().clone();
         r.insert("com.minimax.mcode.oauth.prod.en\u{0}OTHER".into(), again);
     });
+    p.write("en", "auth.json", &en);
+    p.write("en", "auth-state.json", &texts("a", "1", 1, "cn")[1]);
+    assert!(name_current(&p.at, "a@x.test").is_err(), "狀態檔寫的是別區");
     for auth in [texts("a", "1", 1, "cn")[0].clone(), set("accessToken", json!("")), set("refreshToken", json!(null)), set("clientId", json!("other")), twice] {
         p.write("en", "auth.json", &auth);
         p.write("en", "auth-state.json", &state);
@@ -190,6 +208,51 @@ fn _9272_minimax_帳號_別區的_缺權杖的_分不出哪一筆的_都不算�
     });
     p.write("en", "auth.json", &beside);
     assert!(name_current(&p.at, "a@x.test").is_ok());
+}
+
+#[test]
+fn _9272_minimax_帳號_換去另一區_離開的那一區被占住或正在更新_兩區都不動() {
+    let p = Pc::two_regions();
+    let before = [p.live("en"), p.live("cn")];
+    let busy = Err(fixed("zh-Hant", "minimax_account.busy").to_string());
+    let lock = p.folder("en").join("auth.lock.lock");
+    std::fs::create_dir(&lock).unwrap();
+    assert_eq!(p.go("b@x.test"), busy);
+    std::fs::remove_dir(&lock).unwrap();
+    assert_eq!([p.live("en"), p.live("cn")], before);
+    let mut state: serde_json::Value = serde_json::from_str(&before[0][1]).unwrap();
+    state["status"] = json!("refreshing");
+    p.write("en", "auth-state.json", &state.to_string());
+    assert_eq!(p.go("b@x.test"), busy);
+    assert_eq!((p.live("en"), p.live("cn")), ([before[0][0].clone(), state.to_string()], before[1].clone()));
+}
+
+#[test]
+fn _9272_minimax_帳號_目標區的登入檔壞掉_原文留底_寫不進去就放回原樣() {
+    let p = Pc::two_regions();
+    p.write("cn", "auth.json", "{壞掉的原文");
+    p.go("b@x.test").unwrap();
+    assert!(backups(&p).iter().any(|b| b.contains("{壞掉的原文")));
+    p.go("a@x.test").unwrap();
+    p.write("cn", "auth.json", "{第二次壞掉");
+    let state = p.folder("cn").join("auth-state.json");
+    std::fs::remove_file(&state).unwrap();
+    std::fs::create_dir(&state).unwrap();
+    let here = p.live("en");
+    assert!(p.go("b@x.test").is_err());
+    assert_eq!(std::fs::read_to_string(p.folder("cn").join("auth.json")).unwrap(), "{第二次壞掉");
+    assert_eq!((p.live("en"), login::region_of(&p.at.mcode)), (here, Some("en".into())));
+}
+
+#[test]
+fn _9272_minimax_帳號_存著的兩份檔對不上_不列也不能切() {
+    let p = Pc::two();
+    let file = p.at.file_of("a@x.test");
+    let mut kept: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    kept["login"]["state"] = json!(texts("a", "1", 8, "en")[1]);
+    std::fs::write(&file, kept.to_string()).unwrap();
+    assert_eq!(list(&p.at).saved.iter().map(|a| a.email.as_str()).collect::<Vec<_>>(), ["b@x.test"]);
+    assert_eq!(p.go("a@x.test"), Err(fixed("zh-Hant", "minimax_account.not_saved").to_string()));
 }
 
 #[test]
