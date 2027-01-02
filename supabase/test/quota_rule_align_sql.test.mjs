@@ -11,6 +11,9 @@ const down = rd(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const PI = '20261227213000_partner_account_via_pi.sql'
 const piMig = rd(`../migrations/${PI}`)
 const piDown = rd(`../rollback/${PI.replace('.sql', '_down.sql')}`)
+const LOGIN = '20270102063000_usage_login_kind.sql'
+const loginMig = rd(`../migrations/${LOGIN}`)
+const loginDown = rd(`../rollback/${LOGIN.replace('.sql', '_down.sql')}`)
 const before = rd('../migrations/20261219150000_partner_quota.sql')
 const rosterMig = rd('../migrations/20261214040000_acct_roster_reporters.sql')
 const QUOTA = JSON.parse(rd('../../shared/test-vectors/quota-state.json'))
@@ -45,6 +48,13 @@ test('#1917 靜態：經 pi 的帳號對照只換一支函式、權限不變，�
   assert.notEqual(fnOf(piMig, 'relay.partner_account'), fnOf(mig, 'relay.partner_account'))
 })
 
+test('#1918 靜態：訂閱還是金鑰：帳號對照只多這一條，回復檔換回原本那支', () => {
+  assert.equal(fnOf(loginDown, 'relay.partner_account'), fnOf(piMig, 'relay.partner_account'))
+  const now = fnOf(loginMig, 'relay.partner_account')
+  const rule = now.slice(now.indexOf('    select s.usage_login'), now.indexOf('  if v_node is null')).replace(/ {2}end if;\n$/, '')
+  assert.equal(now.replace('  v_login text;\n', '').replace("        when 'xai' then 'grok'\n", '').replace(rule, ''), fnOf(piMig, 'relay.partner_account'))
+})
+
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-1111-1111-111111111111'
@@ -61,7 +71,7 @@ async function setup() {
       seen_at timestamptz not null default now(), seen_node text, share_hash text, reporters text[]);
     create function public.asn_user_owns_node(p_user uuid, p_node text) returns boolean language sql stable security definer set search_path = '' as $$
       select p_user is not null and exists (select 1 from relay.nodes n where n.id = p_node and n.status = 'active' and n.owner_user = p_user) $$;
-    insert into relay.nodes values ('Z', 'active', '${U1}'), ('W', 'active', '${U1}'), ('H', 'active', '${U1}'), ('X', 'active', '${U2}');`, fnOf(rosterMig, 'public.asn_relay_acct_roster'), before, mig, piMig]
+    insert into relay.nodes values ('Z', 'active', '${U1}'), ('W', 'active', '${U1}'), ('H', 'active', '${U1}'), ('X', 'active', '${U2}');`, fnOf(rosterMig, 'public.asn_relay_acct_roster'), before, mig, piMig, 'alter table relay.partner_sessions add column usage_login text;', fnOf(loginMig, 'relay.partner_account')]
   return track(await PGlite.after(steps))
 }
 const one = async (db, sql, args) => (await db.query(sql, args)).rows[0]?.r
@@ -80,7 +90,7 @@ async function load(db, c, now) {
   }
   for (const p of c.partners) {
     await db.query('insert into relay.partners values ($1, $2, $3, $4, $5)', [p.id, p.node, p.engine, `s${p.id}`, p.model ?? null])
-    await db.query('insert into relay.partner_sessions values ($1, $2, $3)', [p.id, `s${p.id}`, p.custom ?? null])
+    await db.query('insert into relay.partner_sessions values ($1, $2, $3, $4)', [p.id, `s${p.id}`, p.custom ?? null, p.login ?? null])
   }
 }
 const backendAccounts = async (db, c) => {

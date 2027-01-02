@@ -223,7 +223,7 @@ impl Driver for AcpDriver {
                 let cwd = cfg.cwd.to_string_lossy().to_string();
                 let mut sid = self.sh.sid.lock().unwrap().clone();
                 let mut resp: Option<Value> = None;
-                if cfg.adopted && sid == cfg.adopted_session {
+                if (cfg.adopted || !cfg.adopted_session.is_empty()) && sid == cfg.adopted_session {
                     if sid.is_empty() || !can_load {
                         return Err(RpcError { message: "這個 agent 沒有宣告能載入既有的對話，沒辦法接手".into(), code: None });
                     }
@@ -349,7 +349,7 @@ pub struct AcpEngine {
     ctx: EngineCtx,
     approvals: Arc<Approvals>,
     make_driver: MakeDriver,
-    archived_hold: Mutex<archived_hold::ArchivedHold>,
+    archived_hold: Arc<Mutex<archived_hold::ArchivedHold>>,
     workers: Arc<Mutex<Vec<Slot>>>,
     store: Arc<Mutex<Option<Arc<Store>>>>,
     queue_env: Arc<Mutex<Arc<dyn super::partner_queue::QueueEnv>>>,
@@ -364,10 +364,8 @@ struct RosterRetry {
     adopted: bool,
 }
 
-/// 名冊一筆：開新夥伴名冊是 (名字, profile, cwd, 固定編號鍵)，接手名冊是 (名字, 對話編號, cwd, 固定編號鍵)
-type RosterRow = (String, String, String, String);
+pub(super) type RosterRow = (String, String, String, String);
 
-/// 補編號已成功寫入、但有夥伴這次沒能載入的白話（畫面靠句首認出這一種；原因寫進 log）
 const FILL_NOT_LISTED: &str = "已補齊設定，但這次沒能放回名單，請重新開啟 ASN。";
 
 impl AcpEngine {
@@ -377,7 +375,7 @@ impl AcpEngine {
             ctx,
             approvals: Approvals::new(),
             make_driver: make_driver.unwrap_or_else(default_make_driver),
-            archived_hold: Mutex::new(archived_hold::ArchivedHold::default()),
+            archived_hold: Arc::default(),
             workers: Arc::new(Mutex::new(vec![])),
             store: Arc::new(Mutex::new(None)),
             queue_env: Arc::new(Mutex::new(env)),
@@ -685,7 +683,7 @@ impl Engine for AcpEngine {
     }
 
     fn acp_admin(&self) -> Option<Arc<dyn super::acp_admin::AcpAdmin>> {
-        let store_cell = self.store.clone();
+        let (store_cell, queue_env, archived) = (self.store.clone(), self.queue_env.clone(), self.archived_hold.clone());
         let (ctx, approvals, make_driver) = (self.ctx.clone(), self.approvals.clone(), self.make_driver.clone());
         let adopt: super::acp_admin::AdoptSource = Arc::new(move || {
             let store = store_cell.lock().unwrap().clone()?;
@@ -696,6 +694,15 @@ impl Engine for AcpEngine {
                     move |cfg| make_worker_with(&ctx, &approvals, &make_driver, cfg, store.clone(), false)
                 }),
                 store,
+                build: {
+                    let (env, work_dir, archived) = (queue_env.lock().unwrap().clone(), ctx.work_dir.clone(), archived.clone());
+                    Arc::new(move |req| {
+                        if archived.lock().unwrap().waiting() {
+                            return Err(crate::i18n::text("zh-Hant", "partner.adopt_wait", &[]));
+                        }
+                        super::partner_queue::build_cfg(&*env, req, &work_dir)
+                    })
+                },
             })
         });
         let wd = &self.ctx.work_dir;

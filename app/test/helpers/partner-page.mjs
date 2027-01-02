@@ -8,7 +8,7 @@ export function casePage(c, devices, now) {
   const online = n => c.device?.[n]?.online !== false
   const friends = c.partners.map(p => ({
     id: p.id, nick: p.id, node: p.node, engine: p.engine ?? '', ...(p.model ? { model: p.model } : {}), status: online(p.node) ? 'online' : 'offline',
-    usage: usageOf({ compact: 0, ...(typeof p.custom === 'boolean' ? { custom_config: p.custom } : {}) }),
+    usage: usageOf({ compact: 0, ...(typeof p.custom === 'boolean' ? { custom_config: p.custom } : {}), ...(p.login ? { login: p.login } : {}) }),
   }))
   const reports = Object.fromEntries(devices.map(n => [n, {
     asnOnline: online(n), reportedAt: reportAt(c, n, now),

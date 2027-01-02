@@ -137,8 +137,10 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 | `deepseek` | DeepSeek |
 | `minimax`、`minimax-cn`（中國版） | MiniMax |
 | `anthropic` | Claude（擁有者 2026-12-29 定）。pi 自己寫明用 Claude 訂閱登入時扣的是加購用量，所以帳號頁寫額度用完時，這一位可能還能用 |
-| `xai` | 不算：分不出用的是帳號還是金鑰 |
+| `xai` | 用訂閱登入時算 Grok；用金鑰、或舊版外掛沒說的，不算 |
 | 其他（`openai`、`google`、`openrouter`…） | 都不算，可能是金鑰也可能是訂閱，不猜 |
+
+Claude、Codex、Grok 用的是訂閱還是金鑰，看這位夥伴用量裡的 `login`（`plan`、`key`）：`key` 一律不算那個帳號。舊版外掛沒送時，Claude、Codex 照舊算，Grok 不算。
 
 pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只有一個帳號、而且那台對得到它時才算；有兩個以上就不算。
 

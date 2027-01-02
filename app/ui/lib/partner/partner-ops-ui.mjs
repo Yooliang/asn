@@ -8,7 +8,7 @@ import { opShare } from './op-share.mjs'
 import { closedOnRoster } from './roster-look.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
-import { ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, INTERRUPT_OP, NEW_CHAT_OP, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, isRetryUseless, opAsk, opErrorText, opFormError, opNotSentView, opProgressView, sameAsk, selfPullPid } from './partner-ops.mjs'
+import { ADOPT_ACK, ADOPT_LABEL, ADOPT_TO_BG_APP, PI_ADOPT_ACK, LOST_TEXT, INTERRUPT_OP, NEW_CHAT_OP, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, isRetryUseless, opAsk, opErrorText, opFormError, opNotSentView, opProgressView, sameAsk, selfPullPid } from './partner-ops.mjs'
 import { runArchive } from './archive.mjs'
 import { clearRun, moveRun, opLineNote, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
 import { effortLabel } from '../launch/model-choices.mjs'
@@ -302,9 +302,16 @@ export function opDialogText(op, name, device = '', engine = 'claude', { elsewhe
       title: '接手', lead: `要讓 ASN 接手${where}「${name}」這個 pi 的對話嗎？之後可以從名單收信、改名、切換模型。`, ok: '接手', auto: false, ack: PI_ADOPT_ACK, danger: true,
       points: ['會先關掉原本的 pi（終端機留著），再用同一段對話開一個由 ASN 管理的 pi', '外面開的 pi 沒有 ASN 的擴充，ASN 看不到它忙不忙。它如果正在回覆或跑工具，這一輪會直接中斷，請先確認它閒著', '只有原本啟動時給的型號與供應商會帶過來。其他啟動參數（外掛、技能、系統提示、思考程度、工具清單、金鑰、第一句話與檔案、信任資料夾的選擇）和原本終端機裡設的環境變數都不會帶過來，要的話接手後自己再設', 'ASN 會找出這個 pi 正在用的那一段對話；找不到或不只一段就不會接手，什麼都不關', '剛開還沒講過話的 pi 找不到對話，請先在 pi 裡講一句再試', '新的 pi 名字是「pi-資料夾名」，接手後可以再改名', '如果新的沒開起來，對話檔還在，結果會附上手動接回的指令'],
     }
+    if (engine === 'bg_adopt') {
+      const app = { app: ADOPT_TO_BG_APP }
+      return {
+        title: ADOPT_LABEL, lead: device ? t('partner.adopt_bg_ask_on', { device, title: name }) : t('partner.adopt_bg_ask', { title: name }), ok: ADOPT_LABEL, auto: false, ack: t('partner.adopt_bg_ack', app),
+        points: [t('partner.adopt_bg_point_find', app), t('partner.adopt_bg_point_close', app), t('partner.adopt_point_busy'), t('partner.adopt_bg_point_after', { prefix: ADOPT_TO_BG_APP }), t('partner.adopt_bg_point_fail')],
+      }
+    }
     if (engine === 'adopt') return {
       title: '接手', lead: `要讓 ASN 接手${where}「${name}」的對話嗎？會改到 ASN 終端接著同一段對話。`, ok: '接手', auto: false, ack: ADOPT_ACK,
-      points: ['ASN 會找出這個 grok 正在用的那一段對話，找不到或不只一段就不會接手，並告訴你原因', '會先關掉終端機那個 grok（終端機留著），確認結束後在 ASN 終端重開 grok，接回同一段對話', '它正在回覆、跑工具或等你回答時不會接手，原本的那個不會被動到。有時看不出它忙不忙，請先確認它閒著，不然這一輪會中斷', '型號會跟著對話回來。啟動時指定「每次都問」或「先規劃」會帶過去，在裡面切換過的權限模式不會；其他啟動參數不帶，會告訴你少了幾個', '接手後可以在 ASN 終端看畫面、送字，但它收不到別人寄的信', '背景跑的 grok 不能接手，原本的那個不會被動到', '如果沒接上，對話還在，結果會附上手動接回的指令'],
+      points: ['ASN 會找出這個 grok 正在用的那一段對話，找不到或不只一段就不會接手，並告訴你原因', '會先關掉終端機那個 grok（終端機留著），確認結束後在 ASN 終端重開 grok，接回同一段對話', t('partner.adopt_point_busy'), '型號會跟著對話回來。啟動時指定「每次都問」或「先規劃」會帶過去，在裡面切換過的權限模式不會；其他啟動參數不帶，會告訴你少了幾個', '接手後可以在 ASN 終端看畫面、送字，但它收不到別人寄的信', '背景跑的 grok 不能接手，原本的那個不會被動到', '如果沒接上，對話還在，結果會附上手動接回的指令'],
     }
     return engine === 'acp' ? {
       title, lead: t('partner.handover_bg_ask', { name }), ok: '開始換手', auto: false,
