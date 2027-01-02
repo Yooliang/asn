@@ -26,7 +26,6 @@ pub enum Remote {
 }
 
 pub struct ModelSource {
-    pub vendor: Vendor,
     pub id: &'static str,
     pub program: &'static str,
     pub reads: Reads,
@@ -53,8 +52,7 @@ mod tests {
 
     #[test]
     fn _9545_每一家登記的就是它自己() {
-        assert_eq!(SOURCES.map(|s| s.vendor), Vendor::ALL);
-        assert_eq!(Vendor::ALL.map(|v| v.source().vendor), Vendor::ALL);
+        assert_eq!(Vendor::ALL.map(|v| v as usize), std::array::from_fn(|i| i));
         assert_eq!(SOURCES.map(|s| (s.from_text)("").vendor), SOURCES.map(|s| s.id.to_string()));
     }
 }

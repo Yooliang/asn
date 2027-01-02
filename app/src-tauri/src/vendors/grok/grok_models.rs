@@ -5,7 +5,7 @@ use crate::vendor_adapter::VendorAdapter;
 use crate::vendor_grok::Grok;
 use std::time::Duration;
 
-pub const SOURCE: ModelSource = ModelSource { vendor: Vendor::Grok, id: "grok", program: "grok", reads: Reads::Itself(|_| Box::pin(probe_grok_real())), from_text, report_max: None, slow_to_ask: false, on: || true, remote: Remote::No };
+pub const SOURCE: ModelSource = ModelSource { id: "grok", program: "grok", reads: Reads::Itself(|_| Box::pin(probe_grok_real())), from_text, report_max: None, slow_to_ask: false, on: || true, remote: Remote::No };
 
 fn from_text(text: &str) -> VendorModels {
     match parse_grok(text) {

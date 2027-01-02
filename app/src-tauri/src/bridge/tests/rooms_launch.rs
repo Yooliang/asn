@@ -701,7 +701,7 @@ impl LaunchEnv for FakeEnv {
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         self.pi_list.iter().any(|(p, m)| p == provider && m == model)
     }
-    fn model_listed(&self, _: &crate::agent_tools::models::sources::ModelSource, _: &str, model: &str) -> Result<bool, String> {
+    fn model_listed(&self, _: crate::agent_tools::models::Vendor, _: &str, model: &str) -> Result<bool, String> {
         match &self.agy_list {
             Some(l) => Ok(l.iter().any(|m| m == model)),
             None => Err("這台電腦現在讀不到 agy 的型號清單，請稍後再試".into()),

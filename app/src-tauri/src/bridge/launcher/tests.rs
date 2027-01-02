@@ -279,7 +279,7 @@ fn system_env_轉傳型號_開窗_排佇列_agy_核對_都原樣經過() {
     let enq = fn_body("fn enqueue_background(&self");
     assert!(enq.contains("profile, name, cwd, model, work_dir)"), "SystemEnv::enqueue_background 要把 model 原樣傳給 queue_background：{enq}");
     let list = fn_body("fn model_listed(&self");
-    assert!(list.contains("remote_model::listed(label, &crate::agent_tools::models::snapshot(source.vendor), model)"), "SystemEnv::model_listed 要拿那一家自己的清單核對：{list}");
+    assert!(list.contains("remote_model::listed(label, &snapshot(vendor), model)"), "SystemEnv::model_listed 要拿那一家自己的清單核對：{list}");
 }
 
 struct VerifyEnv {

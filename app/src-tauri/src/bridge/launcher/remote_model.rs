@@ -1,25 +1,25 @@
 use super::*;
-use crate::agent_tools::models::sources::{ModelSource, Remote, SOURCES};
-use crate::agent_tools::models::{Status, VendorModels};
+use crate::agent_tools::models::sources::Remote;
+use crate::agent_tools::models::{Status, Vendor, VendorModels};
 
 pub(super) fn remote_model_vendors() -> Vec<&'static str> {
-    let takes = |s: &&&ModelSource| match s.remote {
+    let takes = |v: &Vendor| match v.source().remote {
         Remote::No => false,
         Remote::Arg(open) => open(),
-        Remote::Listed { .. } => (s.on)(),
+        Remote::Listed { .. } => (v.source().on)(),
     };
-    SOURCES.iter().filter(takes).map(|s| s.id).collect()
+    Vendor::ALL.into_iter().filter(takes).map(Vendor::id).collect()
 }
 
-fn background(profile_id: &str) -> Option<(&'static ModelSource, &'static str)> {
-    SOURCES.into_iter().find_map(|s| match s.remote {
-        Remote::Listed { profile, label } if profile == profile_id => Some((s, label)),
+fn background(profile_id: &str) -> Option<(Vendor, &'static str)> {
+    Vendor::ALL.into_iter().find_map(|v| match v.source().remote {
+        Remote::Listed { profile, label } if profile == profile_id => Some((v, label)),
         _ => None,
     })
 }
 
 pub(super) fn bg_model_listed(env: &dyn LaunchEnv, profile_id: &str, model: &str) -> Result<bool, String> {
-    background(profile_id).map_or_else(|| Err(MODEL_BG_UNSUPPORTED.into()), |(source, label)| env.model_listed(source, label, model))
+    background(profile_id).map_or_else(|| Err(MODEL_BG_UNSUPPORTED.into()), |(vendor, label)| env.model_listed(vendor, label, model))
 }
 
 pub(crate) fn listed(label: &str, v: &VendorModels, model: &str) -> Result<bool, String> {
@@ -56,7 +56,7 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, listed: &dyn 
         return Err(MODEL_WITH_PI.into());
     }
     if p.mode == LaunchMode::Background {
-        let Some((_, tool)) = background(profile_id).filter(|(s, _)| (s.on)()) else { return Err(MODEL_BG_UNSUPPORTED.into()) };
+        let Some((_, tool)) = background(profile_id).filter(|(v, _)| (v.source().on)()) else { return Err(MODEL_BG_UNSUPPORTED.into()) };
         return match listed(&m)? {
             true => Ok(RemoteModel::Record(m)),
             false => Err(crate::i18n::text("zh-Hant", "launch.model_gone", &[("tool", tool), ("model", &m)])),
@@ -74,7 +74,8 @@ pub fn confirmed_bg_model(work_dir: &Path, key: &WorkerKey, model: &str) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_tools::models::{Code, Vendor};
+    use crate::agent_tools::models::sources::SOURCES;
+    use crate::agent_tools::models::Code;
     use crate::muse_models::TEST_MUSE;
 
     const MUSE: &str = "muse";
@@ -128,8 +129,8 @@ mod tests {
         fn start(&self, _: &LaunchConfig, _: &str, _: &str, _: &str, _: &[String], _: Option<&str>) -> Result<u32, String> {
             Err(String::new())
         }
-        fn model_listed(&self, source: &ModelSource, _: &str, m: &str) -> Result<bool, String> {
-            Ok(m.to_lowercase().starts_with(source.id))
+        fn model_listed(&self, vendor: Vendor, _: &str, m: &str) -> Result<bool, String> {
+            Ok(m.to_lowercase().starts_with(vendor.id()))
         }
     }
 

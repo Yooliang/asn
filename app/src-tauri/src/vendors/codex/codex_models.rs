@@ -5,7 +5,7 @@ use crate::vendor_codex::Codex;
 use serde_json::Value;
 use std::ffi::OsString;
 
-pub const SOURCE: ModelSource = ModelSource { vendor: Vendor::Codex, id: "codex", program: "codex", reads: Reads::Command { ask: || Codex.model_list(), env: env_from }, from_text, report_max: None, slow_to_ask: false, on: || true, remote: Remote::Arg(crate::launch::codex_open::desk::manage_on) };
+pub const SOURCE: ModelSource = ModelSource { id: "codex", program: "codex", reads: Reads::Command { ask: || Codex.model_list(), env: env_from }, from_text, report_max: None, slow_to_ask: false, on: || true, remote: Remote::Arg(crate::launch::codex_open::desk::manage_on) };
 
 fn env_from(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
     crate::bridge::engines::codex_child_env(&utf8_vars(vars))

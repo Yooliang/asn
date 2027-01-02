@@ -1,5 +1,5 @@
 use super::core::BridgeLog;
-use crate::agent_tools::models::sources::ModelSource;
+use crate::agent_tools::models::{snapshot, Vendor};
 use super::result_outbox::ResultOutbox;
 use crate::handed::{Got, Handed};
 use crate::launch::awaiting::Unmatched;
@@ -45,7 +45,7 @@ pub trait LaunchEnv: Send + Sync {
     fn start_fresh(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>, _session: &str) -> Result<u32, String> {
         self.start(config, profile, title, cwd, pi_args, model)
     }
-    fn model_listed(&self, _source: &ModelSource, label: &str, _model: &str) -> Result<bool, String> {
+    fn model_listed(&self, _vendor: Vendor, label: &str, _model: &str) -> Result<bool, String> {
         Err(remote_model::unreadable(label))
     }
     fn live_window(&self, _engine: &str, _name: &str) -> bool {
@@ -264,8 +264,8 @@ impl LaunchEnv for SystemEnv {
         *self.cache.lock().unwrap() = Some((std::time::Instant::now(), consent, r.clone()));
         r
     }
-    fn model_listed(&self, source: &ModelSource, label: &str, model: &str) -> Result<bool, String> {
-        remote_model::listed(label, &crate::agent_tools::models::snapshot(source.vendor), model)
+    fn model_listed(&self, vendor: Vendor, label: &str, model: &str) -> Result<bool, String> {
+        remote_model::listed(label, &snapshot(vendor), model)
     }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
         self.open(config, profile, name, cwd, pi_args, model, None)
