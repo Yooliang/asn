@@ -149,10 +149,10 @@ const NOT_IN_TTL: Duration = Duration::from_secs(30);
 const NOT_IN_TTL_MAX: Duration = Duration::from_secs(240);
 
 #[derive(Default)]
-struct Told {
-    asked: Option<Instant>,
-    state: &'static str,
-    same: u32,
+pub(crate) struct Told {
+    pub(crate) asked: Option<Instant>,
+    pub(crate) state: &'static str,
+    pub(crate) same: u32,
 }
 
 impl Told {
@@ -166,7 +166,7 @@ impl Told {
     }
 }
 
-fn last_told(told: &'static Mutex<Told>, now: Instant, ask: fn() -> &'static str, spawn: &dyn Fn(Box<dyn FnOnce() + Send>)) -> &'static str {
+pub(crate) fn last_told(told: &'static Mutex<Told>, now: Instant, ask: fn() -> &'static str, spawn: &dyn Fn(Box<dyn FnOnce() + Send>)) -> &'static str {
     let mut g = told.lock().unwrap_or_else(|e| e.into_inner());
     if g.asked.is_none_or(|at| now.saturating_duration_since(at) >= g.keep()) {
         g.asked = Some(now);
@@ -185,13 +185,6 @@ pub fn mcode_logged_in(exe: &Path) -> Option<bool> {
 pub fn mcode_login_told() -> &'static str {
     static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "", same: 0 });
     last_told(&TOLD, Instant::now(), || super::status::login_for("mcode", false).0, &|job| {
-        std::thread::spawn(job);
-    })
-}
-
-pub fn muse_login_told() -> &'static str {
-    static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "", same: 0 });
-    last_told(&TOLD, Instant::now(), || super::status::login_for("muse", false).0, &|job| {
         std::thread::spawn(job);
     })
 }
