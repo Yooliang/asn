@@ -32,5 +32,14 @@ fn _1917_用現在登入的_grok_帳號自己的額度_別人的_沒登入_別�
     std::fs::write(login.join("auth.json"), json!({ "k": { "email": "me@x.test", "create_time": "2026-12-01" } }).to_string()).unwrap();
     assert_eq!(quota("grok", "me@x.test"), LEFT);
     assert_eq!(quota("grok", "other@x.test"), Quota::Unknown, "別的帳號的額度不算");
-    assert_eq!(quota("gemini", "me@x.test"), Quota::Unknown, "別家不能拿 Grok 的額度當自己的");
+    assert_eq!(quota("agy", "me@x.test"), Quota::Unknown, "別家不能拿 Grok 的額度當自己的");
+}
+
+#[test]
+fn _9229_minimax_的額度_只貼一把_key_就用它_貼兩把分不出來_知道登入哪個就用那個() {
+    let read = |emails: &[&str]| ReadWindows::from([("minimax", emails.iter().map(|e| (e.to_string(), if *e == "b@x.test" { week("2026-12-27T09:50:00Z") } else { vec![] })).collect())]);
+    let quota = |emails: &[&str]| own_quota("mcode", Path::new(""), &read(emails), now());
+    assert_eq!(quota(&["b@x.test"]), LEFT);
+    assert_eq!(quota(&["a@x.test", "b@x.test"]), Quota::Unknown);
+    assert_eq!(quota(&[]), Quota::Unknown);
 }
