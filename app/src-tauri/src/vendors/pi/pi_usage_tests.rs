@@ -132,10 +132,34 @@ fn 守門_pi_名單把累積量交給巡檢_巡檢與校準都接上() {
     let src = |p: &str| strip_comments(&prod_source_of(p, module_source(p))).replace("\r\n", "\n");
     let pi = src("bridge/engines/pi.rs");
     let body = pi.split("fn list(&self)").nth(1).unwrap().split("\n    }\n").next().unwrap();
-    assert!(body.contains("let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);\n                crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));\n                ws"), "pi 名單每輪要把累積量交給用量巡檢");
+    assert!(body.contains("let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);\n                crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));\n                crate::bridge::usage_totals::pi::set_logins(login_kinds(&windows_dir(&home), &ws));\n                ws"), "pi 名單每輪要把累積量、用的是訂閱還是金鑰交給用量巡檢");
     assert!(src("vendors/pi/pi_usage.rs").contains("forget_closed(told, totals.as_ref(), &table);"), "名單換新時要比對前一份名單，只忘掉剛離開的視窗");
     let totals = src("bridge/usage_totals.rs");
     assert!(totals.contains("refresh_all_from(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &told_totals(), &targets, now_ms)"), "巡檢要帶 pi 的累積量");
     let cmds = src("lib/usage_cmds.rs");
     assert!(cmds.contains("usage_totals::told_totals().remove(&session)") && cmds.contains("usage_totals::recalc_pi("), "校準數字對 pi 夥伴要用名單帶來的累積量");
+}
+
+#[test]
+fn 訂閱還是金鑰_登記檔寫了才帶進用量列_沒寫或寫壞的不帶_1918() {
+    let _one = super::tests::one_round();
+    let h = tempfile::tempdir().unwrap();
+    let d = engine::windows_dir(h.path());
+    std::fs::create_dir_all(&d).unwrap();
+    let cases = [(json!("plan"), json!("plan")), (json!("key"), json!("key")), (json!("oauth"), json!(null)), (json!(true), json!(null)), (json!(null), json!(null))];
+    let sid = |i: usize| format!("{i:08}-1918-4111-8111-111111111111");
+    for (i, (login, _)) in cases.iter().enumerate() {
+        let v = json!({ "v": 1, "engine": "pi", "ext": 9, "sessionId": sid(i), "name": sid(i), "pid": 7, "cwd": "/x", "state": "idle", "at": NOW, "login": login });
+        std::fs::write(d.join(format!("{}.json", sid(i))), v.to_string()).unwrap();
+    }
+    let windows = engine::read_windows(&d, NOW, |_| true);
+    assert_eq!(windows.len(), cases.len());
+    crate::bridge::usage_totals::pi::set_logins(engine::login_kinds(&d, &windows));
+    let rows = (0..=cases.len()).map(|i| json!({ "session_id": sid(i), "new_tokens": 1 })).collect();
+    let got = crate::bridge::usage_totals::pi::with_login(rows);
+    for (i, (login, want)) in cases.iter().enumerate() {
+        assert_eq!(got[i]["login"], *want, "{login}");
+        assert_eq!(got[i]["new_tokens"], 1);
+    }
+    assert!(got[cases.len()].get("login").is_none(), "不是 pi 的視窗不多帶這一欄");
 }

@@ -119,10 +119,11 @@ export function subagentNames(args) {
   return names.slice(0, TASKS_MAX).map(name => cutChars(name, TASK_NAME_MAX) || 'subagent')
 }
 
-export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, thinking, context, totals, error, errorProvider, failedMails, subagents, at }) {
+export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, login, thinking, context, totals, error, errorProvider, failedMails, subagents, at }) {
   const rec = { v: 1, engine: 'pi', ext: EXT_VERSION, mailFormat: MAIL_FORMAT, sessionId, name, pid, cwd: String(cwd ?? ''), state: state === 'busy' ? 'busy' : 'idle' }
   if (model) rec.model = cutChars(model, 80)
   if (model && provider) rec.provider = cutChars(provider, 40)
+  if (model && (login === 'plan' || login === 'key')) rec.login = login
   if (typeof thinking === 'string' && /^[a-z]{1,16}$/.test(thinking)) rec.thinking = thinking
   const used = typeof context?.tokens === 'number' ? Math.round(context.tokens) : NaN
   const limit = typeof context?.contextWindow === 'number' ? Math.round(context.contextWindow) : NaN
