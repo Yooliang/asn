@@ -722,8 +722,7 @@ mod input_tests;
 
 #[cfg(test)]
 mod login_ask_tests;
-#[cfg(test)]
-mod real_358_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_real_358_tests.rs"] mod real_358_tests;
 
 #[cfg(test)] #[path = "../vendors/claude/claude_external_imports_tests.rs"] mod external_imports_tests;
 
