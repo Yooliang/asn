@@ -490,3 +490,16 @@ for (const [why, from, to, check] of [
     assert.equal(await check(bad), true, '拿掉就擋不住')
   })
 }
+
+test('#9409 一對一寄信認得只有在線回報的視窗：名單沒有、在線回報有就寄得出去；兩邊都沒有才回不認得', { skip }, async () => {
+  const s = await start()
+  const { room } = await s.openWith(me, { p_peer_partner: P1 })
+  await s.db.exec(`delete from relay.roster where name = 'p01'`)
+  assert.deepEqual(await s.post(ai1, room, '名單沒有也沒在線'), { error: 'unknown_agent' })
+  await s.db.exec(`insert into relay.asn_presence(node, window_name, version, status, kind) values ('${W1}', 'p01', '0.4.0', 'online', null)`)
+  const sent = await s.post(ai1, room, '剛開的視窗')
+  assert.equal(sent.error, undefined, JSON.stringify(sent))
+  assert.equal(sent.seq, 1)
+  await s.db.exec(`delete from relay.asn_presence where window_name = 'p01'`)
+  assert.deepEqual(await s.post(ai1, room, '又離線'), { error: 'unknown_agent' })
+})
