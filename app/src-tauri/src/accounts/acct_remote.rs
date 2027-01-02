@@ -50,7 +50,7 @@ pub(crate) mod report_shapes;
 #[path = "acct_remote/report_same_tests.rs"]
 #[cfg(test)]
 mod report_same_tests;
-#[path = "acct_remote/codex_tests.rs"]
+#[path = "../vendors/codex/codex_acct_remote_tests.rs"]
 #[cfg(test)]
 mod codex_tests;
 #[path = "../vendors/minimax/minimax_acct_remote_tests.rs"]

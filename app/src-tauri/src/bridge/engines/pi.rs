@@ -144,6 +144,15 @@ pub fn usage_totals(dir: &Path, windows: &[Window]) -> Vec<(String, Option<crate
         .collect()
 }
 
+pub fn login_kinds(dir: &Path, windows: &[Window]) -> Vec<(String, bool)> {
+    let on_plan = |sid: &str| match read_record(&dir.join(format!("{sid}.json")))?["login"].as_str()? {
+        "plan" => Some(true),
+        "key" => Some(false),
+        _ => None,
+    };
+    windows.iter().filter_map(|w| w.session_id.clone()).filter_map(|sid| on_plan(&sid).map(|p| (sid, p))).collect()
+}
+
 fn model_label(v: &Value) -> Option<String> {
     let clean = |k: &str| v.get(k).and_then(Value::as_str).map(|s| s.trim().chars().filter(|c| !c.is_control()).collect::<String>()).filter(|s| !s.is_empty());
     let model = clean("model")?;
@@ -338,6 +347,7 @@ impl Engine for PiEngine {
                 settle_online(&home, now);
                 let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);
                 crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));
+                crate::bridge::usage_totals::pi::set_logins(login_kinds(&windows_dir(&home), &ws));
                 ws
             })
             .await
