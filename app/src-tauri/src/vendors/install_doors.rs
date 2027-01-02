@@ -1,12 +1,20 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub struct VerifiedWay {
     pub tool: &'static str,
     pub install: fn(Option<&Path>) -> Result<String, String>,
     pub ours: Option<fn(&Path) -> bool>,
+    pub before_launch: Option<fn(&Path) -> Result<PathBuf, String>>,
 }
 
 impl VerifiedWay {
+    pub fn launch_exe(&self, found: &Path) -> Result<PathBuf, String> {
+        match self.before_launch {
+            None => Ok(found.to_path_buf()),
+            Some(check) => check(found),
+        }
+    }
+
     pub fn updatable(&self, found: Option<&Path>) -> bool {
         match self.ours {
             None => true,
@@ -63,12 +71,30 @@ mod tests {
         fn install(_found: Option<&Path>) -> Result<String, String> {
             Ok(String::new())
         }
-        let checked = VerifiedWay { tool: "x", install, ours: Some(only_mine) };
+        let checked = VerifiedWay { tool: "x", install, ours: Some(only_mine), before_launch: None };
         assert!(checked.updatable(Some(Path::new("mine"))));
         assert!(!checked.updatable(Some(Path::new("theirs"))));
         assert!(!checked.updatable(None));
-        let always = VerifiedWay { tool: "y", install, ours: None };
+        let always = VerifiedWay { tool: "y", install, ours: None, before_launch: None };
         assert!(always.updatable(None));
         assert!(always.updatable(Some(Path::new("theirs"))));
+    }
+
+    #[test]
+    fn _9780_只有登記過的那一家登入前要檢查_沒登記的直接用找到的路徑() {
+        assert_eq!(of("agy").unwrap().before_launch.unwrap() as usize, crate::agy_install::launchable as usize);
+        assert!(of("grok").is_none() && of("mcode").is_none());
+        assert!(of("claude").unwrap().before_launch.is_none());
+        assert!(of("codex").unwrap().before_launch.is_none());
+        fn install(_found: Option<&Path>) -> Result<String, String> {
+            Ok(String::new())
+        }
+        fn refuse(_found: &Path) -> Result<PathBuf, String> {
+            Err("不給開".into())
+        }
+        let plain = VerifiedWay { tool: "x", install, ours: None, before_launch: None };
+        assert_eq!(plain.launch_exe(Path::new("claude")).unwrap(), PathBuf::from("claude"));
+        let checked = VerifiedWay { tool: "y", install, ours: None, before_launch: Some(refuse) };
+        assert_eq!(checked.launch_exe(Path::new("agy")).unwrap_err(), "不給開");
     }
 }
