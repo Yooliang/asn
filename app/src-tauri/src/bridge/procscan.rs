@@ -12,7 +12,6 @@ use std::collections::HashMap;
 #[path = "../vendors/process_marks.rs"]
 mod marks;
 
-/// 一個程序的快照
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProcInfo {
     pub pid: u32,
