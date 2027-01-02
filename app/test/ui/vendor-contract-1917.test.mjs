@@ -191,3 +191,19 @@ test('#9663 已合併或已關單的十二項不再寫「還沒進主線」：�
     assert.ok(!gapsOf(data, { vendor }).some(r => r.route === 'local' && r.id === id), `${vendor} 的「${id}」不該再出現在缺口清單`)
   }
 })
+
+test('#1918 雲端共用登記跟主線一致：寄附件已進主線寫能用，直接按同意還沒有就不寫成只差合併', () => {
+  for (const vendor of ['claude', 'codex', 'gemini', 'grok']) {
+    const items = capsOf(data, vendor, 'cloud')
+    assert.equal(items['file-out'].status, 'done', `${vendor} 雲端的「file-out」寄附件已合併，表上要寫能用`)
+    assert.doesNotMatch(items['file-out'].why ?? '', /還沒進主線/, `${vendor} 雲端的「file-out」的 why 還停在還沒落地`)
+    assert.ok(!gapsOf(data, { vendor }).some(r => r.route === 'cloud' && r.id === 'file-out'), `${vendor} 雲端的「file-out」不該再出現在缺口清單`)
+    assert.equal(items.answer.status, 'partial', `${vendor} 雲端的「answer」只能回信，表上要寫部分能用`)
+    assert.doesNotMatch(items.answer.why ?? '', /還沒進主線/, `${vendor} 雲端的「answer」的 why 不能寫成只差合併`)
+  }
+  assert.match(code('plugins/cloud-agent/node/send.mjs'), /--file/, '一對一寄附件的入口要在主線')
+  assert.match(code('plugins/cloud-agent/node/room.mjs'), /--file/, '群組寄附件的入口要在主線')
+  const ops = code('plugins/cloud-agent/node/ops.mjs')
+  assert.match(ops, /op\.op === 'rename'/, '雲端範本要收改名操作')
+  assert.doesNotMatch(ops, /op\.op === 'answer'/, '雲端範本還不收直接按同意的操作，登記就不能寫成已寫好')
+})

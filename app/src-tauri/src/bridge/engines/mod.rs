@@ -58,7 +58,7 @@ pub mod term_typed;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]
-mod claude_state_4487_tests;
+#[path = "../../vendors/claude/claude_state_4487_tests.rs"] mod claude_state_4487_tests;
 
 use super::attach_ready::{AttachReady, Lines, Turn};
 use super::roster::Window;
