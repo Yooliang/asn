@@ -87,6 +87,8 @@ const JOBS = {
   'android-upload': ['手機版上傳商店', 'ship'],
   linux: ['Linux 版打包', 'ship'],
   'linux-bridge': ['Linux 無視窗版打包', 'ship'],
+  'linux-smoke': ['Linux 版開畫面試跑', 'test'],
+  'linux-smoke-gate': ['Linux 版開畫面試跑（彙總）', 'test'],
   'attest-linux': ['Linux 版來源證明', 'ship'],
   'linux-sign': ['Linux 版簽章', 'ship'],
   'linux-publish': ['Linux 版發佈', 'ship'],

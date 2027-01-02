@@ -8,10 +8,10 @@ const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g,
 const FILE = '.github/workflows/asn-release-linux.yml'
 
 function fontProblems(src) {
-  const steps = stepsOf(loadWorkflow(src, FILE).wf.jobs.linux).map(textOf)
+  const steps = stepsOf(loadWorkflow(src, FILE).wf.jobs['linux-smoke']).map(textOf)
   const font = steps.findIndex(t => /apt-install\.sh[^\n]*fonts-droid-fallback/.test(t) && /\[ -n "\$\(fc-list :lang=zh\)" \] \|\| \{[^\n]*exit 1/.test(t))
   const smoke = steps.findIndex(t => t.includes('node test/smoke/smoke-ui.mjs'))
-  if (font < 0) return ['linux 工作沒有安裝並檢查中文字型']
+  if (font < 0) return ['linux-smoke 工作沒有安裝並檢查中文字型']
   return font < smoke ? [] : ['中文字型要在冒煙之前裝']
 }
 
