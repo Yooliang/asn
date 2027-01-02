@@ -115,7 +115,8 @@ Deno.test("parseSwitch：指令只帶節點與 email；多餘欄位（憑證、�
   assertEquals(parseSwitch({ node: "W", vendor: "claude", email: "B@X.test", token: "SECRET", command: "calc.exe" }), { node: "W", vendor: "claude", email: "b@x.test" });
   assertEquals(parseSwitch({ node: "W;x", vendor: "claude", email: "b@x.test" }), { error: "bad_request" });
   assertEquals(parseSwitch({ node: "W", vendor: "codex", email: "b@x.test" }), { node: "W", vendor: "codex", email: "b@x.test" });
-  assertEquals(parseSwitch({ node: "W", vendor: "gemini", email: "b@x.test" }), { error: "bad_vendor" });
+  assertEquals(parseSwitch({ node: "W", vendor: "minimax", email: "B@X.test", token: "SECRET" }), { node: "W", vendor: "minimax", email: "b@x.test" });
+  for (const vendor of ["gemini", "muse", "", null, ["claude"]]) assertEquals(parseSwitch({ node: "W", vendor, email: "b@x.test" }), { error: "bad_vendor" });
   assertEquals(parseSwitch({ node: "W", vendor: "grok", email: "B@X.test", token: "SECRET" }), { node: "W", vendor: "grok", email: "b@x.test" });
   assertEquals(parseSwitch({ node: "W", vendor: "claude", email: "../x" }), { error: "bad_email" });
   assertEquals(parseSwitch([1]), { error: "bad_request" });

@@ -140,15 +140,12 @@ mod tests {
         IgnoredFnsOnly,
     }
 
-    /// 例外清單：(檔案結尾, 禁用字串, 放行範圍, 理由)。每一條都要有理由；新增前先想能不能改用假的 Runner
     const ALLOW: &[(&str, &str, Scope, &str)] = &[
-        // claude_mod／pi_setup 各自有同名但無關的 RealRunner（只跑 claude／pi 的小指令，與 mux 無關）
         ("src/vendors/claude/claude_mod/tests.rs", "RealRunner", Scope::File, "同上（claude_mod 的測試搬到獨立檔）"),
         ("src/vendors/claude/claude_mod/pipe_tests.rs", "RealRunner", Scope::File, "同上（claude_mod 的真子程序測試：只跑自己寫的假 claude 腳本，env 用測試環境，不碰 mux、也不碰真的 claude）"),
-        ("src/launch/pi_setup/tests.rs", "RealRunner", Scope::File, "同上（pi_setup 的測試搬到獨立檔）"),
+        ("src/vendors/pi/pi_setup/tests.rs", "RealRunner", Scope::File, "同上（pi_setup 的測試搬到獨立檔）"),
         ("src/launch/config.rs", "RealRunner", Scope::File, "只做原始碼字串檢查（assert 內文），不執行"),
         ("src/launch/cli_gate/tests.rs", "RealRunner", Scope::File, "同上（cli_gate 的測試搬到獨立檔）"),
-        // wezterm 真機測試：全部 #[ignore] 或在沒有 WezTerm 的機器上直接略過
         ("src/launch/wezterm/tests.rs", "RealRunner", Scope::File, "同上（wezterm 的測試搬到獨立檔）"),
         ("src/launch/term/tests.rs", "RealRunner", Scope::IgnoredFnsOnly, "#[ignore] 的真機測試（term.rs 的測試搬到獨立檔）：用 TermService::fixed 指到暫存資料夾與獨立的 WezTerm，mux 資料夾已注入暫存位置"),
         ("src/launch/term_live_mux.rs", "RealRunner", Scope::File, "整份是 #[ignore] 的真 WezTerm 測試：set_mux_base 注入暫存位置"),
