@@ -263,7 +263,7 @@ const REASONS: [(&str, &str); 3] = [("not_found", "fail_model_not_found"), ("no_
 
 #[tokio::test]
 async fn _8686_排隊後沒換成_三種原因各寫各的_別的照舊只說沒成功() {
-    let golden: Value = serde_json::from_str(include_str!("../../../../../test/golden/op-note-3163.json")).unwrap();
+    let golden: Value = serde_json::from_str(include_str!("../../../../test/golden/op-note-3163.json")).unwrap();
     let listed: Vec<(&str, &str)> = golden["queued"].as_array().unwrap().iter().map(|c| (c["error"].as_str().unwrap(), c["code"].as_str().unwrap())).collect();
     assert_eq!(listed, REASONS, "和畫面、後台同一份清單");
     for (error, code) in REASONS.into_iter().chain([("failed", "op_failed")]) {
