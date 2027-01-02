@@ -9,8 +9,8 @@
 ## 〇、先講現況（跟直覺不一樣的地方）
 
 - **ASN 現在開視窗根本不走 Windows Terminal。** #476 之後，Claude 夥伴一律用原生主控台開：`Start-Process conhost.exe "powershell.exe -NoExit -EncodedCommand …"`（`launch/local.rs:338-394`）。承載的 PowerShell 設標題、跑指令，結束後印「[ASN] 程式已結束」並停住（`local.rs:264-290`）。
-- 跟 WT 有關的只剩三處「辨識」程式：`in_windows_terminal`（`launch/switch.rs:295`）、`Plan.in_wt`（只記錄，`switch.rs:530`）、`find_for` 的 WT 分支（`launch/console_resolve.rs:158-168`）。
-- pi 已經先試自帶 WezTerm，開不起來或要背景開才退回原生主控台（`launch/pi_term.rs:53-69`）。agy／grok 的終端（#286）本來就是 WezTerm。
+- 跟 WT 有關的只剩三處「辨識」程式：`in_windows_terminal`（`vendors/claude/claude_switch.rs:295`）、`Plan._in_wt`（只記錄，`claude_switch.rs:530`）、`find_for` 的 WT 分支（`launch/console_resolve.rs:158-168`）。
+- pi 已經先試自帶 WezTerm，開不起來或要背景開才退回原生主控台（`vendors/pi/pi_term.rs:53-69`）。agy／grok 的終端（#286）本來就是 WezTerm。
 - 所以這次實際要換掉的是「原生主控台＋承載 PowerShell」這條路；「沒裝 WT」本來就不影響（見第八節）。
 
 ## 一、開視窗的每條路改走 WezTerm
@@ -26,7 +26,7 @@
 | 開新夥伴（本機） | `partner_launch_local`（`local.rs:11`） | 參數照舊由 `build_spawn_spec` 組（開新夥伴一律是新對話，不依名字接舊的）；開窗改走 WezTerm |
 | 開新夥伴（手機／遠端） | `bridge/launcher.rs:192` → `start_remote_window`（`local.rs:132`） | 同上 |
 | 接回對話（喚醒） | `bridge/partner_ops.rs:1342 resume` → `switch::real_launch` | 同上；`--resume <sid> -n 名字` 不變 |
-| 換模型重開、改名退路 | `switch::run_with`（`switch.rs:577`）、`partner_ops.rs:1227 reopen` | 關舊（見 1.3）後開新，開窗走 WezTerm |
+| 換模型重開、改名退路 | `switch::run_with`（`claude_switch.rs:577`）、`partner_ops.rs:1227 reopen` | 關舊（見 1.3）後開新，開窗走 WezTerm |
 | 接班換手 | `partner_ops.rs:1472 handover` → `reopen` | 同上 |
 | pi | `pi_term.rs` | 已是 WezTerm 優先；退路改成跟 claude 同一套（1.4） |
 | 背景／前台切換 | `console_resolve::find_for`（`126`） | 用既有的 WezTerm 分支（`136-142`：往上找得到 ASN 自己開的 `wezterm-gui`、且只擁有一扇視窗才切） |
@@ -35,11 +35,11 @@
 
 - 每開一扇就寫進既有的對照表 `data_dir/wezterm-terms.json`（`launch/term.rs:164-180`、`206`、`1456`），新增 `kind: "claude"` 與 `session_id`。GUI pid＋建立時間已經在表裡。
 - Claude 的身分照舊靠 `~/.claude/sessions/<pid>.json`（`console.rs:41-85`）。
-- 「ASN 開的」改成：claude pid 往上找到的 `wezterm-gui` 在對照表裡、且建立時間相符。取代現在解開 `-EncodedCommand` 找字串的 `is_asn_host_cmdline`／`asn_host_of`（`switch.rs:256`、`520`）。這兩個留到過渡期結束（第三節）。
+- 「ASN 開的」改成：claude pid 往上找到的 `wezterm-gui` 在對照表裡、且建立時間相符。取代現在解開 `-EncodedCommand` 找字串的 `is_asn_host_cmdline`／`asn_host_of`（`claude_switch.rs:256`、`520`）。這兩個留到過渡期結束（第三節）。
 
 ### 1.3 關閉
 
-- 沒了承載 PowerShell，`close_session`（`switch.rs:542`）對 WezTerm 視窗改成：先結束 claude 那棵（`kill_set_with`，`switch.rs:308-340`），再用 `WezTerm::stop`（`wezterm.rs:483-495`，建立時間對不上就不動）收掉那個 GUI。不送 `WM_CLOSE`。沒有承載殼以後 host 變成 None，`polite` 跟著變 false（`switch.rs:543`），這是預期行為。
+- 沒了承載 PowerShell，`close_session`（`claude_switch.rs:542`）對 WezTerm 視窗改成：先結束 claude 那棵（`kill_set_with`，`claude_switch.rs:308-340`），再用 `WezTerm::stop`（`wezterm.rs:483-495`，建立時間對不上就不動）收掉那個 GUI。不送 `WM_CLOSE`。沒有承載殼以後 host 變成 None，`polite` 跟著變 false（`claude_switch.rs:543`），這是預期行為。
 - 只動對照表裡、建立時間相符的那一個 GUI；不認得的一律不關。
 
 ### 1.4 背景開、程式結束後的畫面
@@ -49,9 +49,9 @@
 
 ### 1.5 退場與保留
 
-- **退場**：`start_window_windows` 的 conhost 腳本與 `window_launcher_args(_env)`、`build_window_script(_env)`、`parse_launcher_output`（`local.rs:244-333`）；`post_close` 送 `WM_CLOSE` 那段（`switch.rs:871`）；`launch/config.rs:284-286` 斷言「必須用 conhost」改寫成「Windows 開窗走 WezTerm」。
+- **退場**：`start_window_windows` 的 conhost 腳本與 `window_launcher_args(_env)`、`build_window_script(_env)`、`parse_launcher_output`（`local.rs:244-333`）；`post_close` 送 `WM_CLOSE` 那段（`claude_switch.rs:871`）；`launch/config.rs:284-286` 斷言「必須用 conhost」改寫成「Windows 開窗走 WezTerm」。
 - **`config.rs:283` 的 env_clear 斷言不能拿掉**：它要求 `local.rs` 三個開視窗路徑都 `env_clear`。改走 WezTerm 後，環境由 `wezterm.rs:117` 的 `env_clear().envs(env)` 處理，env 要由呼叫端先過 `child_env`（同 `pi_term.rs:75`）。斷言改寫成「Windows 開窗走 WezTerm、傳進去的環境經過 `child_env`」，**WezTerm 開窗與退路主控台兩條都要涵蓋**，免得 `ASN_RELAY_KEY` 等金鑰類變數漏進 claude 視窗。
-- **過渡期保留、第 4 階段才拿掉**：`is_asn_host_cmdline`／`asn_host_of`、`find_for` 的傳統主控台與 WT 分支、`in_windows_terminal`／`Plan.in_wt`。
+- **過渡期保留、第 4 階段才拿掉**：`is_asn_host_cmdline`／`asn_host_of`、`find_for` 的傳統主控台與 WT 分支、`in_windows_terminal`／`Plan._in_wt`。
 - **只當退路**：自帶 WezTerm 找不到或開不起來時，照舊開原生主控台（同 pi 現在的做法），畫面提示一次「內建終端開不起來，改用一般終端」。
 - **順帶修**：`locate_with`（`wezterm.rs:164`）只看檔案存不存在，`build.rs:8-21` 的空檔占位會被當成可用；改成大小為 0 就當找不到。
 
@@ -64,7 +64,7 @@
 
 ### 2.1 忙閒
 
-- 主依據照舊：外掛狀態檔 `~/.asn/status/<sessionId>.json` 與 sessions 的 status（`switch.rs:234 is_idle`）。比讀畫面可靠，也不用為 claude 調畫面規則。
+- 主依據照舊：外掛狀態檔 `~/.asn/status/<sessionId>.json` 與 sessions 的 status（`claude_switch.rs:234 is_idle`）。比讀畫面可靠，也不用為 claude 調畫面規則。
 - 畫面只用在「在等你回答」與代答前的重讀。
 
 ### 2.2 「在等你回答」
@@ -113,7 +113,7 @@
    - ② `startedAt` 與程序實際建立時間相符（**嚴格版**：缺欄位、查不到一律不關）。另寫一個判斷，**不重用** `roster::same_process`（`roster.rs:208`），它是「查不到就當同一個」，方向相反；
    - ③ 結束前再讀一次建立時間，跟第一次相同。
 
-   結束用 `close_session` 並**寫死 `polite=false`**（`switch.rs:543`：true 會先送關閉訊息，外部視窗會連使用者的終端一起關）。只結束 claude 與子程序，**使用者的終端視窗與殼留著**（`switch.rs:542-566`）；等程序真的結束。
+   結束用 `close_session` 並**寫死 `polite=false`**（`claude_switch.rs:543`：true 會先送關閉訊息，外部視窗會連使用者的終端一起關）。只結束 claude 與子程序，**使用者的終端視窗與殼留著**（`claude_switch.rs:542-566`）；等程序真的結束。
    測試：`startedAt` 缺欄位不關；建立時間不符不關；外部視窗接手時不送關閉訊息。
 6. 在同一個資料夾開 WezTerm：`claude --resume <sid> -n <原名>`，寫進對照表。之後就是 ASN 開的視窗。
 7. 第 6 步失敗：回報「已關掉原本的，接手沒開起來」，夥伴變離線，第 2 格變「接回對話」可以再試；對話不會丟。

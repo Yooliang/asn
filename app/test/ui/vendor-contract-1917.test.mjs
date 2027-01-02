@@ -131,6 +131,7 @@ test('#1917 換班的流程只有一份：Claude 也走 handover_with；請前�
   assert.match(code(`${dir}/handover.rs`), /self\.handover_with\(op, &ClaudeSide/)
   const moved = [...code(`${dir}.rs`).matchAll(/#\[path = "\.\.\/(vendors\/[^"]+)"\]/g)].map(m => m[1])
   assert.ok(moved.includes('vendors/pi/pi_handover.rs'))
+  assert.ok(moved.includes('vendors/claude/claude_handover.rs'))
   const here = fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith('.rs') && !f.endsWith('_tests.rs') && f !== 'tests.rs').map(f => [f, `${dir}/${f}`])
   const files = [...here, ...moved.map(f => [f, `app/src-tauri/src/${f}`])].map(([name, f]) => [name, code(f).replace(/^\s*\/\/.*$/gm, '')])
   assert.ok(files.length > 20)
@@ -175,12 +176,13 @@ test('#9543 pi 的操作與接手只寫在 vendors/pi，共用的 engine_ops 不
   assert.match(code('app/src-tauri/src/bridge/partner_ops.rs'), /#\[path = "\.\.\/vendors\/pi\/pi_engine_ops\.rs"\]/)
 })
 
-test('#9663 已合併或已關單的九項不再寫「還沒進主線」：表上是能用，缺口清單也不再列', () => {
+test('#9663 已合併或已關單的十二項不再寫「還沒進主線」：表上是能用，缺口清單也不再列', () => {
   const landed = [
     ['claude', 'phone-login'], ['claude', 'effort'],
     ['codex', 'phone-login'], ['codex', 'file-in'], ['codex', 'terminal'],
     ['gemini', 'effort'], ['gemini', 'tokens'],
     ['grok', 'context'], ['grok', 'tokens'],
+    ['gemini', 'waiting'], ['grok', 'waiting'], ['minimax', 'waiting'],
   ]
   for (const [vendor, id] of landed) {
     const item = capsOf(data, vendor, 'local')[id]

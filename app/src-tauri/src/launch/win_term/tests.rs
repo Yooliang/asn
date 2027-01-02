@@ -297,7 +297,7 @@ fn 守門_開關預設關_開窗與關閉的分岔點都看同一個開關() {
     assert!(win.contains("start_console_window_windows(title, command, args, cwd, console_hidden, &[])"), "退路＝0.1.113 的開法，參數原樣（顯示方式由呼叫端指定）");
     let noted = local.split("pub(super) fn start_window_noted").nth(1).unwrap().split("fn start_window_windows").next().unwrap();
     assert!(noted.contains("start_window_windows(title, command, args, cwd, hidden, false)"), "退回原生主控台一律看得見：畫面上沒有叫出視窗的入口");
-    let pi = include_str!("../pi_term.rs");
+    let pi = include_str!("../../vendors/pi/pi_term.rs");
     assert!(pi.contains("open_pi_gated(super::win_term::wezterm_windows(),"), "經 pi 的正式入口用開關");
     assert!(pi.contains("start_console_window_env(name, command, args, cwd, false, env)"), "pi 退回原生主控台一律看得見");
 }
@@ -305,9 +305,8 @@ fn 守門_開關預設關_開窗與關閉的分岔點都看同一個開關() {
 #[test]
 fn 守門_各條路都走同一個開窗點() {
     let local = crate::settings::src_scan::module_source("launch/local.rs");
-    let switch = crate::settings::src_scan::module_source("launch/switch.rs");
+    let switch = crate::settings::src_scan::module_source("vendors/claude/claude_switch.rs");
     let launch_rs = crate::settings::src_scan::module_source("bridge/partner_ops.rs");
-    // 開新夥伴（本機、遠端）都進 start_window
     let local_fn = local.split("pub fn partner_launch_local").nth(1).unwrap().split("pub(crate) enum ModelPlan").next().unwrap();
     assert!(local_fn.contains("start_window_noted("), "本機開新夥伴走開窗點");
     let remote_fn = local.split("pub fn start_remote_window").nth(1).unwrap().split("pub fn start_pi_session").next().unwrap();
@@ -378,7 +377,7 @@ fn 遠端開新夥伴_背景開仍走真實出口() {
 #[test]
 fn 守門_重開的四條路都經_real_launch() {
     let ops = crate::settings::src_scan::module_source("bridge/partner_ops.rs");
-    let switch = crate::settings::src_scan::module_source("launch/switch.rs");
+    let switch = crate::settings::src_scan::module_source("vendors/claude/claude_switch.rs");
     let body = |func: &str| -> String {
         let start = ops.find(&format!("    fn {func}(")).unwrap_or_else(|| panic!("找不到 {func}"));
         let rest = &ops[start..];
@@ -396,7 +395,8 @@ fn 守門_重開的四條路都經_real_launch() {
     assert!(body("rename").contains("self.reopen("), "改名的退路走 reopen");
     assert!(body("handover").contains("self.handover_with(op, &ClaudeSide {"), "Claude 的換班走共用流程");
     assert!(body("handover_with").contains("side.replace("), "共用流程由各家開新的");
-    let side = ops.split("impl HandoverSide for ClaudeSide<'_>").nth(1).expect("ClaudeSide").split("\n}\n").next().unwrap();
+    let claude_handover = crate::settings::src_scan::module_source("vendors/claude/claude_handover.rs");
+    let side = claude_handover.split("impl HandoverSide for ClaudeSide<'_>").nth(1).expect("ClaudeSide").split("\n}\n").next().unwrap();
     assert!(side.split("fn replace(").nth(1).unwrap().contains("self.ops.reopen("), "換班接手走 reopen");
     assert!(switch.contains("run_with_plugin(&RealOs, crate::claude_dirs::session_dirs(), &req, plugin, &real_launch,"), "本機換模型重開也用 real_launch");
 }

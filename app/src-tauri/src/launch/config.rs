@@ -406,11 +406,9 @@ mod child_env_tests {
     #[test]
     fn 守門_開視窗都用乾淨的環境() {
         let local = crate::settings::src_scan::module_source("launch/local.rs");
-        let switch = crate::settings::src_scan::module_source("launch/switch.rs");
+        let switch = crate::settings::src_scan::module_source("vendors/claude/claude_switch.rs");
         let wez = crate::settings::src_scan::module_source("launch/wezterm.rs");
-        // 下面的小工具要 'static；測試裡洩漏一份字串無所謂
         let body: &'static str = Box::leak(crate::settings::src_scan::prod_source(local).into_boxed_str());
-        // Windows 取出的檔案可能是 CRLF：起點字串裡的換行兩種都試
         let fn_body = |src: &'static str, start: &str, end: &str| -> &'static str {
             let crlf = start.replace('\n', "\r\n");
             src.split(start).nth(1).or_else(|| src.split(crlf.as_str()).nth(1)).unwrap_or_else(|| panic!("找不到 {start}")).split(end).next().unwrap()
@@ -472,7 +470,7 @@ mod child_env_tests {
             ("config.rs", prod(include_str!("config.rs"))),
             ("local.rs", prod(crate::settings::src_scan::module_source("launch/local.rs"))),
             ("term.rs", prod(crate::settings::src_scan::module_source("launch/term.rs"))),
-            ("pi_term.rs", prod(include_str!("pi_term.rs"))),
+            ("pi_term.rs", prod(crate::settings::src_scan::module_source("vendors/pi/pi_term.rs"))),
             ("win_term.rs", prod(include_str!("win_term.rs"))),
             ("mux.rs", prod(include_str!("mux.rs"))),
             ("wezterm.rs", prod(crate::settings::src_scan::module_source("launch/wezterm.rs"))),

@@ -2,6 +2,7 @@ mod hand;
 mod options;
 mod roster;
 mod thinking;
+pub(crate) use options::offered_models;
 use options::{ModelOption, Reopen};
 use super::acp_approvals::Approvals;
 use super::acp_admin::{holding, keyed, names_clash, Slot};
@@ -22,6 +23,8 @@ use crate::bridge::clock_step::steady_ms;
 use crate::heartbeat::now_ms;
 use crate::text_clip::clip_chars;
 
+pub const ENGINE_ID: &str = "acp";
+pub const STATE_SOURCE: &str = "acp-worker";
 pub(super) const STOPPED_AT_REFUSAL: &str = "（收發室）這封信沒有做完：它想做的事沒有放行，就停在這裡了。要換個做法，再寫一封告訴它。";
 
 
@@ -112,6 +115,9 @@ impl Driver for AcpDriver {
     }
     fn compacted(&self) -> Option<Compacted> {
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive())?.compacted(&self.session_id())
+    }
+    fn compactions(&self) -> Option<u64> {
+        self.sh.client.lock().unwrap().as_ref()?.compactions(&self.session_id())
     }
     fn background(&self) -> Vec<super::acp_aside::Work> {
         let client = self.sh.client.lock().unwrap().clone();
@@ -241,6 +247,8 @@ impl Driver for AcpDriver {
                     let (s, r) = client.new_session_full(&cwd).await?;
                     sid = s;
                     resp = Some(r);
+                } else {
+                    client.carry_on(&sid, self.a.compactions);
                 }
                 *self.sh.sid.lock().unwrap() = sid.clone();
                 if let Some(m) = resp.as_ref().and_then(session_models) {

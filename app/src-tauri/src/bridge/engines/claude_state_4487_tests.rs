@@ -104,7 +104,11 @@ fn 其他引擎不帶_claude_的來源_pi_有載入外掛也不帶() {
     assert_eq!(state_source_of(&w), Some(CLAUDE_SESSION_SOURCE));
     w.mod_loaded = true;
     assert_eq!(state_source_of(&w), Some(CLAUDE_PLUGIN_SOURCE));
-    for engine in ["pi", "acp", "agy", "asn", "Claude", ""] {
+    for (engine, source) in [("pi", "pi-registry"), ("acp", "acp-worker")] {
+        w.engine = engine.into();
+        assert_eq!(state_source_of(&w), Some(source), "{engine}");
+    }
+    for engine in ["agy", "asn", "Claude", ""] {
         w.engine = engine.into();
         assert_eq!(state_source_of(&w), None, "{engine}");
         assert!(roster_body(&[w.clone()], None, Value::Null)["agents"][0].get("state_source").is_none(), "{engine}");

@@ -545,7 +545,6 @@ fn 孤兒清理_上一個橋被硬砍後留下的_worker_被收掉_別的程序�
     assert_eq!(std::fs::read_to_string(super::super::orphans::last_file(work.path())).unwrap(), std::process::id().to_string(), "記下自己的 pid");
 }
 
-
 struct FakeEnv {
     models: Value,
     sessions: PathBuf,
@@ -702,10 +701,10 @@ impl LaunchEnv for FakeEnv {
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         self.pi_list.iter().any(|(p, m)| p == provider && m == model)
     }
-    fn agy_model_listed(&self, model: &str) -> Result<bool, String> {
+    fn model_listed(&self, _: crate::agent_tools::models::Vendor, _: &str, model: &str) -> Result<bool, String> {
         match &self.agy_list {
             Some(l) => Ok(l.iter().any(|m| m == model)),
-            None => Err(launcher::AGY_LIST_UNREADABLE.into()),
+            None => Err("這台電腦現在讀不到 agy 的型號清單，請稍後再試".into()),
         }
     }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
@@ -975,7 +974,7 @@ async fn 遠端開視窗_取走_開視窗_出現在名單_回報_ok_名單附摘
     let last = rosters.last().unwrap();
     assert!(last["agents"].as_array().unwrap().iter().any(|a| a["name"] == "T-英雄-2"), "新視窗要出現在名單上");
     let cwd_norm = crate::launch::cwds::norm_path(&canonical_launch_cwd(&cwd.to_string_lossy()).unwrap().to_string_lossy()).unwrap();
-    assert_eq!(last["launcher"], json!({"profiles": [{"id": "claude", "label": "Claude（互動視窗）", "engine": "claude", "mode": "window"}], "cwd_allow": [cwd_norm], "max_per_hour": 6, "launch_model": true, "launch_model_vendors": ["claude", "gemini"]}));
+    assert_eq!(last["launcher"], json!({"profiles": [{"id": "claude", "label": "Claude（互動視窗）", "engine": "claude", "mode": "window"}], "cwd_allow": [cwd_norm], "max_per_hour": 6, "launch_model": true, "launch_model_vendors": ["claude", "gemini", "grok", "minimax"]}));
     assert_eq!(last["launch_closed_reason"], Value::Null);
     assert_eq!(last["platform"], json!(crate::relay::platform_name()));
     assert!(!rosters.iter().any(|r| r.to_string().contains("fake\\\\claude") || r.to_string().contains("remote-control")), "名單不含指令");
@@ -1665,7 +1664,7 @@ async fn 遠端指定型號_用不上一律明確回_failed_不開窗不排佇�
         ("claude", json!({"model": ""}), crate::launch::local::MODEL_BAD.into()),
         ("claude", json!({"model": 5}), crate::launch::local::MODEL_BAD.into()),
         ("custom", json!({"model": "opus"}), crate::launch::local::MODEL_NO_ENGINE.into()),
-        ("grok", json!({"model": "grok-4.7"}), launcher::MODEL_BG_UNSUPPORTED.into()),
+        ("grok", json!({"model": "grok-4.7"}), "這台電腦的 Grok 沒有「grok-4.7」".into()),
         ("pi", json!({"model": "opus"}), launcher::MODEL_WITH_PI.into()),
         ("claude", json!({"model": "opus", "pi_provider": "minimax", "pi_model": "MiniMax-M3.1-Flash"}), launcher::MODEL_WITH_PI.into()),
         ("gemini", json!({"model": "no:such@model"}), "這台電腦的 agy 沒有「no:such@model」".into()),
@@ -1692,7 +1691,7 @@ async fn 遠端指定型號_用不上一律明確回_failed_不開窗不排佇�
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
     l.h.core.pull("bell", T0).await;
-    assert_eq!(results(&l.h)[0]["detail"], launcher::AGY_LIST_UNREADABLE);
+    assert_eq!(results(&l.h)[0]["detail"], "這台電腦現在讀不到 agy 的型號清單，請稍後再試");
     assert!(l.env.enqueued.lock().unwrap().is_empty() && !models_file(&l.h).exists());
 }
 
@@ -1788,14 +1787,14 @@ async fn 遠端指定型號_gemini_背景夥伴_拿不到工作者實際用的�
 
 #[tokio::test]
 async fn 遠端指定型號_同名舊夥伴記著同一個型號_只認這一位自己記下的() {
-    for (records, want) in [(false, None), (true, Some("gemini-3.8-flash"))] {
+    for (profile, records, want) in [("gemini", false, None), ("gemini", true, Some("gemini-3.8-flash")), ("grok", true, Some("gemini-3.8-flash"))] {
         let mut l = lharness_grace(|s, p| model_env(s, p, |e| {
             e.bg_outcome = Some(Ok(()));
             e.bg_worker_records = records;
         }), (30_000, 60_000, 20), if records { 5_000 } else { 400 }).await;
         record_old_partner(&l.h, "gemini-3.8-flash");
         let cwd = l.proj.path().to_path_buf();
-        l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
+        l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": profile, "model": "gemini-3.8-flash"})));
         l.h.core.pull("bell", T0).await;
         wait_until(|| !results(&l.h).is_empty()).await;
         let r = results(&l.h);
@@ -1885,7 +1884,7 @@ fn 遠端型號_純函式_各_profile_的分流() {
     assert_eq!(plan(json!({"model": "opus"}), "claude", &prof("claude", LaunchMode::Window)), Ok(R::Arg("opus".into())));
     assert_eq!(plan(json!({"model": "g-1"}), "gemini", &prof("acp", LaunchMode::Background)), Ok(R::Record("g-1".into())));
     assert!(plan(json!({"model": "g-2"}), "gemini", &prof("acp", LaunchMode::Background)).is_err());
-    assert_eq!(plan(json!({"model": "x"}), "grok", &prof("acp", LaunchMode::Background)), Err(launcher::MODEL_BG_UNSUPPORTED.to_string()));
+    assert_eq!(plan(json!({"model": "g-1"}), "grok", &prof("acp", LaunchMode::Background)), Ok(R::Record("g-1".into())));
     assert_eq!(plan(json!({"model": "x"}), "my-custom-bg", &prof("acp", LaunchMode::Background)), Err(launcher::MODEL_BG_UNSUPPORTED.to_string()));
     assert!(!launcher::MODEL_BG_UNSUPPORTED.contains("Grok"), "自訂的背景 profile 也會看到這句，不能點名 Grok");
     assert_eq!(plan(json!({"model": "x"}), "pi", &prof("pi", LaunchMode::Window)), Err(launcher::MODEL_WITH_PI.to_string()));

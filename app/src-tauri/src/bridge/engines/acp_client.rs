@@ -143,7 +143,7 @@ impl AcpClient {
         let (main2, aside) = (main.clone(), o.on_aside.clone());
         let spent: Arc<Mutex<Tally>> = Arc::default();
         let spent2 = spent.clone();
-        let packed = Packed::default();
+        let packed = Packed::of_program(&o.command);
         let packed2 = packed.clone();
         let left = Left { chunks: chunks.clone(), said: Default::default(), tell: o.on_aside.clone() };
         let left2 = left.clone();
@@ -186,7 +186,7 @@ impl AcpClient {
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         m2.lock().unwrap().entry(sid.clone()).or_default().from_update = true;
-                        packed2.read(&sid);
+                        packed2.read(&sid, u2.lock().unwrap().get(&sid).copied(), read);
                         if store_usage(&mut u2.lock().unwrap(), sid, read) {
                             ulog(format!("ACP 內容用量不合理，名單先不顯示用量：{u}"));
                         }
@@ -369,7 +369,7 @@ impl AcpClient {
         let (from_update, limit) = self.meta.lock().unwrap().get(sid).map_or((false, None), |m| (m.from_update, m.limit));
         if !from_update {
             if let Some(read) = usage_of_prompt(&r, limit) {
-                self.packed.read(sid);
+                self.packed.read(sid, Some(self.context_read(sid)), read);
                 store_usage(&mut self.usage.lock().unwrap(), sid.to_string(), read);
             }
         }
@@ -407,6 +407,12 @@ impl AcpClient {
     pub fn compacted(&self, sid: &str) -> Option<Compacted> {
         self.packed.of(sid)
     }
+    pub fn compactions(&self, sid: &str) -> Option<u64> {
+        self.packed.whole_talk(sid)
+    }
+    pub fn carry_on(&self, sid: &str, compactions: Option<u64>) {
+        self.packed.carry_on(sid, compactions);
+    }
     pub fn take_spent(&self) -> Option<Spent> {
         self.spent.lock().unwrap().take()
     }
@@ -414,7 +420,7 @@ impl AcpClient {
         self.chunks.lock().unwrap().retain(|k, _| k == sid);
         self.usage.lock().unwrap().retain(|k, _| k == sid);
         *self.spent.lock().unwrap() = Tally::default();
-        self.packed.keep_only(sid);
+        self.packed.begin(sid);
         self.meta.lock().unwrap().retain(|k, _| k == sid);
         self.effort.lock().unwrap().retain(|k, _| k == sid);
     }
@@ -439,7 +445,7 @@ mod turn_spent;
 pub use turn_spent::Spent;
 use turn_spent::Tally;
 #[cfg(test)]
-mod compacted_tests;
+pub(crate) mod compacted_tests;
 #[cfg(test)]
 mod left_tests;
 #[cfg(test)]

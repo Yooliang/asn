@@ -55,6 +55,7 @@ mod partner_notice;
 mod roster_notice;
 pub mod sys_alert;
 mod name_notice;
+#[path = "../vendors/claude/claude_same_notice.rs"]
 mod claude_same_notice;
 mod names;
 mod unaddressed_follow;
@@ -69,6 +70,7 @@ mod status_nudge; mod ledger_mail; mod ledger_nudge; mod typed_turn; pub(crate) 
 mod construct;
 mod state_files; mod reply_parts;
 mod windows_known;
+#[path = "../vendors/codex/codex_known.rs"]
 pub(crate) mod codex_known;
 pub(crate) mod marks;
 mod respond_gap;

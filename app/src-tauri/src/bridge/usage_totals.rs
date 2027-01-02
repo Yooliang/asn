@@ -221,9 +221,9 @@ fn tell<K: Copy + PartialEq>(table: &Mutex<Option<SessionIdTable<K>>>, sid: &str
 
 #[derive(Clone, Copy)]
 enum Src<'a> {
-    Claude(&'a Path),
-    Codex(&'a Path),
-    Pi(Option<FileTokens>),
+    Scanned(&'a Path),
+    SingleFile(&'a Path),
+    Told(Option<FileTokens>),
 }
 
 pub fn subagent_files(main: &Path) -> Vec<PathBuf> {
@@ -283,7 +283,7 @@ fn update(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, fresh: bool, now
     let _w = lock(&BOOK_LOCK);
     let mut g = lock(&SCANNER);
     let sc = g.get_or_insert_with(Scanner::default);
-    if let (true, Src::Claude(transcript)) = (fresh, src) {
+    if let (true, Src::Scanned(transcript)) = (fresh, src) {
         sc.forget(transcript);
         for f in subagent_files(transcript) {
             sc.forget(&f);
@@ -292,9 +292,9 @@ fn update(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, fresh: bool, now
     let mut book = load(dir)?;
     let old = book.find(who, sid).map(|w| &w.main);
     let read = match src {
-        Src::Codex(p) => codex::read(p, sid, old, true),
-        Src::Pi(t) => pi::read(t, sid, old, true),
-        Src::Claude(transcript) => read_window(sc, transcript).0,
+        Src::SingleFile(p) => codex::read(p, sid, old, true),
+        Src::Told(t) => pi::read(t, sid, old, true),
+        Src::Scanned(transcript) => read_window(sc, transcript).0,
     };
     let (v, changed) = apply(&mut book, who, sid, read, fresh, now_ms)?;
     if changed {
@@ -373,15 +373,15 @@ impl Drop for RecalcGuard {
 }
 
 pub fn recalc(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
-    recalc_from(dir, who, sid, Src::Claude(transcript), now_ms)
+    recalc_from(dir, who, sid, Src::Scanned(transcript), now_ms)
 }
 
 pub fn recalc_codex(dir: &Path, who: &PartnerId, sid: &str, rollout: &Path, now_ms: u64) -> Result<UsageView, String> {
-    recalc_from(dir, who, sid, Src::Codex(rollout), now_ms)
+    recalc_from(dir, who, sid, Src::SingleFile(rollout), now_ms)
 }
 
 pub fn recalc_pi(dir: &Path, who: &PartnerId, sid: &str, total: Option<FileTokens>, now_ms: u64) -> Result<UsageView, String> {
-    recalc_from(dir, who, sid, Src::Pi(total), now_ms)
+    recalc_from(dir, who, sid, Src::Told(total), now_ms)
 }
 
 pub fn recalc_agy(dir: &Path, who: &PartnerId, sid: &str, now_ms: u64) -> Result<UsageView, String> {
@@ -403,7 +403,7 @@ fn recalc_from(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, now_ms: u64
 
 #[cfg(test)]
 pub fn refresh(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms: u64) -> Result<UsageView, String> {
-    update(dir, who, sid, Src::Claude(transcript), false, now_ms).map(|v| with_custom(v, sid))
+    update(dir, who, sid, Src::Scanned(transcript), false, now_ms).map(|v| with_custom(v, sid))
 }
 
 pub fn told_totals() -> SessionIdTable<Option<FileTokens>> {

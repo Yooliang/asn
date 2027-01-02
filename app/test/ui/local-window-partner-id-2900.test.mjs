@@ -26,8 +26,8 @@ function requiredFields(file, struct) {
 const NEED = {
   subagents: requiredFields('subagents.rs', 'SubagentsReq'),
   tasks: requiredFields('tasks.rs', 'TasksReq'),
-  query: requiredFields('switch.rs', 'SwitchQueryReq'),
-  run: requiredFields('switch.rs', 'SwitchRunReq'),
+  query: requiredFields('../vendors/claude/claude_switch.rs', 'SwitchQueryReq'),
+  run: requiredFields('../vendors/claude/claude_switch.rs', 'SwitchRunReq'),
 }
 
 const PID = 'p_0123456789abcdef0123'

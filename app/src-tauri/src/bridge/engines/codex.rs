@@ -13,15 +13,22 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+#[path = "../../vendors/codex/codex_detected.rs"]
 mod detected;
+#[path = "../../vendors/codex/codex_held.rs"]
 mod held;
+#[path = "../../vendors/codex/codex_holder.rs"]
 pub(crate) mod holder;
+#[path = "../../vendors/codex/codex_login.rs"]
 mod login;
-pub(crate) mod mail_hold;
-pub(crate) mod new_talk;
+#[path = "../../vendors/codex/codex_mail_hold.rs"] pub(crate) mod mail_hold;
+#[path = "../../vendors/codex/codex_new_talk.rs"] pub(crate) mod new_talk;
+#[path = "../../vendors/codex/codex_outstanding.rs"]
 mod outstanding;
-mod probe;
+#[path = "../../vendors/codex/codex_probe.rs"] mod probe;
+#[path = "../../vendors/codex/codex_relogin.rs"]
 mod relogin;
+#[path = "../../vendors/codex/codex_turns.rs"]
 mod turns;
 pub use detected::codex_here;
 

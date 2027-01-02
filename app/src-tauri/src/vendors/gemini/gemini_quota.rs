@@ -346,6 +346,13 @@ pub fn report_rows(all: &HashMap<String, Entry>, now_ms: i64) -> Vec<Value> {
         .collect()
 }
 
+pub fn only_account_read(home: &Path, now_ms: i64) -> Option<Vec<Value>> {
+    let fresh = |w: &Value| w["read_at"].as_str().and_then(parse_iso_secs).is_some_and(|at| now_ms - at < REPORT_KEEP_MS);
+    let mut read = load_all(home).into_values().map(|e| e.quota.windows()).filter(|windows| windows.iter().any(fresh));
+    let only = read.next()?;
+    read.next().is_none().then_some(only)
+}
+
 #[path = "gemini_quota/tests.rs"]
 #[cfg(test)]
 mod tests;
