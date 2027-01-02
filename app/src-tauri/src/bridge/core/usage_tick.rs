@@ -26,7 +26,7 @@ impl Core {
         let (rows, no_handoff) = split_no_handoff(all, &no_handoff_sids(&windows));
         let mut out = with_compact_limit(rows, self.compact_limit());
         out.extend(no_handoff);
-        out
+        crate::bridge::usage_totals::pi::with_login(out)
     }
 
     fn compact_limit(&self) -> Option<u32> {
@@ -260,6 +260,7 @@ mod tests {
             ("bridge/engines/pi.rs", "fn usage_total("),
             ("bridge/engines/pi.rs", "pub fn usage_totals("),
             ("bridge/engines/pi.rs", "usage_totals::pi::set_totals("),
+            ("bridge/engines/pi.rs", "usage_totals::pi::set_logins("),
             ("bridge/engines/codex.rs", "usage_totals::codex::set_rollouts("),
             ("bridge/partner_ops/compact.rs", "usage_totals::publish_custom("),
         ];
