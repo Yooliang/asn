@@ -193,6 +193,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/link/link-core.mjs',
   'app/ui/lib/link/link-line.mjs',
   'app/ui/lib/link/room-cursor.mjs',
+  'app/ui/lib/mobile/mobile-device-login.mjs',
   'app/ui/lib/mobile/mobile-launch.mjs',
   'app/ui/lib/mobile/mobile-setup.mjs',
   'app/ui/lib/notice/ask-box.mjs',

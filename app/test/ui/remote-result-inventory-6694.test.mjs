@@ -113,6 +113,15 @@ const jsonKeys = code => sorted([...code.matchAll(/"(\w+)"\s*:/g), ...code.match
 
 const migrations = fs.readdirSync(path.join(REPO, MIGRATIONS)).filter(f => f.endsWith('.sql')).sort()
   .map(file => ({ file, code: stripSqlComments(read(`${MIGRATIONS}/${file}`)) }))
+const unquoted = text => text.replaceAll("''", "'")
+const editsIn = code => [...code.matchAll(/^\s*\(\d+, '(\w+)', '((?:[^']|'')*)', '((?:[^']|'')*)'\),?$/gm)].map(([, fn, from, to]) => ({ fn, from: unquoted(from), to: unquoted(to) }))
+const PARAM = /\b(p_\w+) (?:text|jsonb|boolean|uuid|integer)\b/g
+function editedSql(def, file, { from, to }) {
+  const names = text => [...text.matchAll(PARAM)].map(m => m[1])
+  const parts = def.body.split(from)
+  assert.ok(parts.length === 2 || parts.length === 1 && names(from).length > 0, `${file} 就地換的這段在 ${def.file} 的定義裡不是剛好一處：${from}`)
+  return { file, body: parts.join(to), params: [...new Set([...def.params, ...names(to)])] }
+}
 function latestSql(name) {
   const old = name.replace(/^asn_relay_/, 'irori_relay_')
   let found = null
@@ -120,6 +129,7 @@ function latestSql(name) {
     for (const n of file < RENAMED_AT ? [name, old] : [name]) {
       for (const d of sqlDefinitions(code, `public.${n}`)) found = { file, body: code.slice(...d.range), params: d.params.map(p => p.name) }
     }
+    for (const edit of editsIn(code)) if (edit.fn === name) found = editedSql(found, file, edit)
   }
   assert.ok(found?.body, `${MIGRATIONS} 找不到資料庫函式 ${name} 的定義`)
   return found

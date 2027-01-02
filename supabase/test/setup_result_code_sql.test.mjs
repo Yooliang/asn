@@ -144,11 +144,11 @@ const swap = (name, from, to) => async db => {
 
 test('#6696 實跑：套用後只多了那幾段，主線後來改過的照舊（MiniMax、Grok 登入還在）；每支都只有一個簽名', { skip }, async () => {
   const [was, now] = [await world({ stage: 'prev' }), await world()]
-  for (const name of Object.keys(FNS)) {
-    const [before, after] = [await defOf(was.db, name), await defOf(now.db, name)]
-    assert.deepEqual([before.length, after.length], [1, 1], name)
-    assert.equal(after[0], editsOf(mig).filter(e => e.fn === name).reduce((text, { from, to }) => text.replace(from, () => to), before[0]), name)
-    assert.notEqual(after[0], before[0], name)
+  for (const fn of Object.keys(FNS)) {
+    const [before, after] = [await defOf(was.db, fn), await defOf(now.db, fn)]
+    assert.deepEqual([before.length, after.length], [1, 1], fn)
+    assert.equal(after[0], editsOf(mig).filter(e => e.fn === fn).reduce((text, { from, to }) => text.replace(from, () => to), before[0]), fn)
+    assert.notEqual(after[0], before[0], fn)
   }
   assert.match((await defOf(now.db, 'asn_relay_setup_poll'))[0], /'codex', 'grok', 'minimax'/)
 })
