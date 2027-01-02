@@ -221,16 +221,19 @@ pub fn split_cmdline(s: &str) -> Vec<String> {
     out
 }
 
-/// 接手後新 pi 的預設名字：pi-<資料夾名>；資料夾名裡不合名字規則的字（空白、符號）拿掉，都拿光了用「pi-接手」
 pub fn default_name(cwd: &str) -> String {
+    folder_name("pi", cwd)
+}
+
+pub(super) fn folder_name(head: &str, cwd: &str) -> String {
     let folder = cwd.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or("");
     let ok = |c: char| c.is_ascii_alphanumeric() || c == '-' || ('\u{4e00}'..='\u{9fff}').contains(&c);
     let clean: String = folder.chars().filter(|c| ok(*c)).take(37).collect();
     let clean = clean.trim_start_matches('-');
     if clean.is_empty() {
-        "pi-接手".to_string()
+        format!("{head}-接手")
     } else {
-        format!("pi-{clean}")
+        format!("{head}-{clean}")
     }
 }
 
