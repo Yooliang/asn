@@ -1,5 +1,5 @@
 use super::*;
-mod acp_options_1918_it; mod asked_back_9229_it; mod children_9229_it; mod muse_code_3410_it;
+mod acp_options_1918_it; mod asked_back_9229_it; mod children_9229_it; #[cfg(test)] #[path = "../../vendors/muse/muse_code_3410_it_tests.rs"] mod muse_code_3410_it;
 mod keyless_2479_it;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, PidBook};
 use crate::bridge::engines::acp_admin::by_shown::ByShown; mod codex_new_talk_7743_it; mod codex_swap_mail_1917_it; mod codex_slash_1917_it; #[cfg(test)] #[path = "../../vendors/codex/codex_login_1917_it_tests.rs"] mod codex_login_1917_it;
