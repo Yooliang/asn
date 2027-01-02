@@ -1,6 +1,5 @@
 import { OTHER_REGIONS, VENDOR_PI_PROVIDER } from '../launch/pi-models.mjs'
 
-export const loginKind = v => (['plan', 'key'].includes(v) ? v : null)
 const lower = v => String(v ?? '').trim().toLowerCase()
 export const PI_NOT_COUNTED = Object.freeze(['muse'])
 const PI_KEY_IS_APART = Object.freeze(['claude', 'codex', 'grok'])
