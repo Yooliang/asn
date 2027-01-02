@@ -17,7 +17,7 @@ plugins/aegis/* text eol=lf
 
 # Linux 無視窗橋的單元範本：一律 LF
 relay/asn/scripts/headless/*.service text eol=lf
-deploy/linux-bridge/*.service text eol=lf
+service/linux/*.service text eol=lf
 
 # CI 的實驗腳本在 Linux 上跑：一律 LF
 .github/scripts/*.sh text eol=lf
@@ -40,7 +40,7 @@ patches/wezterm/*.patch text eol=lf
 # 無視窗版自己更新的測試檔是真的簽過的：位元組不能被換行轉換動到（#2863）
 app/src-tauri/tests/fixtures/self_update/* binary
 # 在 Linux 主機上執行的腳本
-deploy/linux-bridge/*.sh text eol=lf
+service/linux/*.sh text eol=lf
 site_official/public/install.sh text eol=lf
 app/src-tauri/src/launch/local/shim_fixtures/* binary
 

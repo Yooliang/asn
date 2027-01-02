@@ -48,7 +48,7 @@ const SKIP = [
   'release/prep.mjs',
   'build/lib/vendor-files.mjs',
   'plugins/muse/test/x.py',
-  'deploy/a.sh',
+  'service/a.sh',
   'ci/run-tests.mjs',
   '.github/workflows/asn-node-tests.yml',
   '.github/actions/asn-node-setup/action.yml',

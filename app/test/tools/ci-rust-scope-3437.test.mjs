@@ -32,7 +32,7 @@ const RUN = [
   'ci/rust-dead-code.mjs',
   'ci/headless-test-skip.txt',
   'plugins/pi/inbox.mjs',
-  'deploy/a.sh',
+  'service/a.sh',
   '.github/workflows/asn-linux-build.yml',
   'unknown-top/x.mjs',
 ]

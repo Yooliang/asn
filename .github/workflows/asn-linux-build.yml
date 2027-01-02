@@ -35,7 +35,7 @@ on:
       - 'build/**'
       - 'ci/**'
       - 'plugins/**'
-      - 'deploy/**'
+      - 'service/**'
   pull_request:
   workflow_dispatch:
 

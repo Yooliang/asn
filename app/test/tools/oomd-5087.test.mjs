@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { skip, world } from '../helpers/install-sh-world.mjs'
 
-const DEPLOY = fileURLToPath(new URL('../../../deploy/linux-bridge/', import.meta.url))
+const DEPLOY = fileURLToPath(new URL('../../../service/linux/', import.meta.url))
 const OOMD = /這台開著 systemd-oomd：記憶體吃緊時它會把整個服務群組一起停掉/
 const lines = text => text.replace(/\r\n/g, '\n').split('\n')
 
