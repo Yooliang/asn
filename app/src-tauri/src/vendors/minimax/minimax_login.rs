@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 const AUTH: &str = "auth.json";
 const STATE: &str = "auth-state.json";
 const REGIONS: [&str; 2] = ["en", "cn"];
+const BY_LOGIN: &str = "login:";
 const LOCK_STALE: Duration = Duration::from_secs(90);
 
 pub(crate) fn mcode_dir(home: &Path, env: impl Fn(&str) -> Option<OsString>) -> PathBuf {
@@ -58,35 +59,92 @@ pub(crate) fn region_of(mcode: &Path) -> Option<String> {
 fn owner(record: &Value) -> Option<String> {
     let text = |key: &str| record[key].as_str().filter(|v| !v.is_empty());
     match (text("accountId"), text("subject")) {
-        (None, None) => text("loginEpoch").map(|e| format!("login:{e}")),
+        (None, None) => text("loginEpoch").map(|e| format!("{BY_LOGIN}{e}")),
         (account, subject) => Some(format!("{}/{}", account.unwrap_or(""), subject.unwrap_or(""))),
     }
 }
 
-fn paired(region: &str, auth: String, state: String) -> Found {
-    let (Ok(a), Ok(s)) = (serde_json::from_str::<Value>(&auth), serde_json::from_str::<Value>(&state)) else { return Found::Nobody };
+fn usable(record: &Value, state: &Value) -> bool {
+    let filled = |key: &str| record[key].as_str().is_some_and(|v| !v.is_empty());
+    filled("accessToken") && filled("refreshToken") && record["clientId"] == "mcode-public" && record["generation"].is_u64() && record["generation"] == state["generation"]
+}
+
+fn paired(region: &str, files: &Files) -> Found {
+    let page = |text: &Option<String>| text.as_deref().and_then(|t| serde_json::from_str::<Value>(t).ok()).unwrap_or_default();
+    let (a, s) = (page(&files.auth), page(&files.state));
     let signing_in = s["status"] == "authorizing" && s["authorization"]["leaseExpiresAtMs"].as_u64().is_some_and(|t| t > crate::heartbeat::now_ms());
     if signing_in || s["status"] == "refreshing" {
         return Found::Renewing;
     }
-    let same = |r: &&Value| r["generation"].as_u64().is_some() && r["generation"] == s["generation"];
-    let record = a["records"].as_object().and_then(|all| all.values().find(same));
-    match record.and_then(owner) {
-        Some(who) if s["status"] == "authenticated" && s["region"] == region => Found::In(Login { region: region.into(), who, auth, state }),
+    let place = format!("com.minimax.mcode.oauth.prod.{region}\0");
+    let mut fit = a["records"].as_object().into_iter().flatten().filter(|(key, r)| key.starts_with(&place) && usable(r, &s));
+    let who = match (fit.next(), fit.next()) {
+        (Some((_, record)), None) => owner(record),
+        _ => None,
+    };
+    match (who, files.clone()) {
+        (Some(who), Files { auth: Some(auth), state: Some(state) }) if s["status"] == "authenticated" && s["region"] == region => Found::In(Login { region: region.into(), who, auth, state }),
         _ => Found::Nobody,
     }
 }
 
+#[derive(Clone, Serialize)]
+pub(crate) struct Files {
+    auth: Option<String>,
+    state: Option<String>,
+}
+
+impl Files {
+    pub(crate) fn at(mcode: &Path, region: &str) -> Files {
+        let text = |file| std::fs::read_to_string(folder(mcode, region).join(file)).ok();
+        Files { auth: text(AUTH), state: text(STATE) }
+    }
+
+    pub(crate) fn signed_in_before(&self) -> bool {
+        self.state.is_some()
+    }
+
+    pub(crate) fn holds_sign_in(&self) -> bool {
+        let Some(text) = &self.auth else { return false };
+        serde_json::from_str::<Value>(text).map_or(true, |v| v["records"].as_object().is_none_or(|r| !r.is_empty()))
+    }
+
+    fn put(&self, mcode: &Path, region: &str) -> std::io::Result<()> {
+        for (file, text) in [(AUTH, &self.auth), (STATE, &self.state)] {
+            let path = folder(mcode, region).join(file);
+            match text {
+                Some(text) => atomic::write(&path, text.as_bytes(), atomic::SECRET_SETTINGS)?,
+                None if path.exists() => std::fs::remove_file(&path)?,
+                None => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn found_at(mcode: &Path, region: &str) -> Found {
+    paired(region, &Files::at(mcode, region))
+}
+
 pub(crate) fn current(mcode: &Path) -> Found {
-    let Some(region) = region_of(mcode) else { return Found::Nobody };
-    let dir = folder(mcode, &region);
-    let text = |file| std::fs::read_to_string(dir.join(file)).ok();
-    paired(&region, text(AUTH).unwrap_or_else(|| "{}".into()), text(STATE).unwrap_or_default())
+    region_of(mcode).map_or(Found::Nobody, |region| found_at(mcode, &region))
 }
 
 impl Login {
+    fn files(&self) -> Files {
+        Files { auth: Some(self.auth.clone()), state: Some(self.state.clone()) }
+    }
+
     pub(crate) fn sound(&self) -> bool {
-        REGIONS.contains(&self.region.as_str()) && matches!(paired(&self.region, self.auth.clone(), self.state.clone()), Found::In(l) if l.who == self.who)
+        REGIONS.contains(&self.region.as_str()) && matches!(paired(&self.region, &self.files()), Found::In(l) if l.same(self))
+    }
+
+    pub(crate) fn same(&self, other: &Login) -> bool {
+        (&self.region, &self.who) == (&other.region, &other.who)
+    }
+
+    pub(crate) fn known_by_login_only(&self) -> bool {
+        self.who.starts_with(BY_LOGIN)
     }
 }
 
@@ -122,12 +180,6 @@ pub(crate) fn hold(mcode: &Path, region: &str, wait: Duration) -> Option<Held> {
     }
 }
 
-fn put_pair(mcode: &Path, login: &Login) -> std::io::Result<()> {
-    let dir = folder(mcode, &login.region);
-    atomic::write(&dir.join(AUTH), login.auth.as_bytes(), atomic::SECRET_SETTINGS)?;
-    atomic::write(&dir.join(STATE), login.state.as_bytes(), atomic::SECRET_SETTINGS)
-}
-
 fn use_region(mcode: &Path, region: &str) -> std::io::Result<()> {
     let path = region_file(mcode);
     let mut page = json_at(&path).filter(|v| v["version"] == 1 && v["regions"].is_object()).unwrap_or_else(|| json!({ "version": 1, "regions": {} }));
@@ -136,11 +188,12 @@ fn use_region(mcode: &Path, region: &str) -> std::io::Result<()> {
     atomic::write(&path, format!("{page:#}\n").as_bytes(), atomic::SECRET_SETTINGS)
 }
 
-pub(crate) fn put(mcode: &Path, login: &Login, before: Option<&Login>) -> std::io::Result<()> {
-    let moved = region_of(mcode).as_deref() != Some(&login.region);
-    let done = put_pair(mcode, login).and_then(|()| if moved { use_region(mcode, &login.region) } else { Ok(()) });
-    if let (Err(_), Some(old)) = (&done, before.filter(|b| b.region == login.region)) {
-        if let Err(e) = put_pair(mcode, old) {
+pub(crate) fn put(mcode: &Path, login: &Login) -> std::io::Result<()> {
+    let (region, before) = (&login.region, Files::at(mcode, &login.region));
+    let moved = region_of(mcode).as_ref() != Some(region);
+    let done = login.files().put(mcode, region).and_then(|()| if moved { use_region(mcode, region) } else { Ok(()) });
+    if done.is_err() {
+        if let Err(e) = before.put(mcode, region) {
             elog!("[MiniMax account] could not put the previous sign-in back: {}", e.kind());
         }
     }

@@ -644,6 +644,7 @@
   "minimax_account.not_signed_in": "這台的 MiniMax 沒有用帳號登入，可能用的是 API 金鑰。用金鑰的不能切換",
   "minimax_account.not_taken": "切過去之後讀到的不是這個帳號，請關掉開著的 MiniMax 視窗再切一次",
   "minimax_account.off": "這台電腦還沒開放切換 MiniMax 帳號",
+  "minimax_account.other_region": "MiniMax 的另一個地區也有一個登入，還沒填 email。先在 MiniMax 換到那個地區、填好再切換，不然那個登入就沒了",
   "minimax_account.taken": "這個 email 已經記了另一個 MiniMax 登入，請換一個",
   "minimax_account.where": "要切換請到「帳號」那一頁。",
   "minimax_account.who": "這個登入是哪個帳號",
