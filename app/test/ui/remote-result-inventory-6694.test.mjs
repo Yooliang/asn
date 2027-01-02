@@ -89,6 +89,8 @@ function blockEnd(shape, from, isFn) {
   }
   return shape.length
 }
+const TABLE = JSON.parse(read('shared/i18n/zh-Hant.json'))
+const keyed = lit => TABLE[lit] ?? TABLE[`${lit}_other`] ?? lit
 const rustTexts = new Map()
 function textsOf(rel) {
   if (rustTexts.has(rel)) return rustTexts.get(rel)
@@ -99,7 +101,7 @@ function textsOf(rel) {
   const lines = code.split('\n')
   const texts = []
   for (const m of code.matchAll(/'"'|r(#*)"([\s\S]*?)"\1|"((?:[^"\\]|\\[\s\S])*)"/g)) {
-    const text = (m[2] ?? m[3] ?? '').replace(/\\\n\s*/g, '')
+    const text = keyed((m[2] ?? m[3] ?? '').replace(/\\\n\s*/g, ''))
     if (!chinese(text)) continue
     const line = lines[code.slice(0, m.index).split('\n').length - 1]
     texts.push({ text, logged: LOGGED.test(line), names: owners.filter(o => o.from <= m.index && m.index < o.to).map(o => o.name) })
@@ -202,7 +204,7 @@ const REPICKED = {
     const row = new Proxy({ id: '1', status: 'failed', detail: 'd', [EXTRA]: MARK }, { get: (o, k) => { seen.add(k); return o[k] } })
     const out = await runAcctSwitch({ acctSwitch: async () => ({ id: '1' }), acctStatus: async () => ({ switches: [row] }) }, 'n', 'e', { sleep: async () => {} })
     assert.equal(JSON.stringify(out).includes(MARK), false, 'runAcctSwitch 現在會把多的欄位帶到畫面，清單要改')
-    return [...seen].filter(k => typeof k === 'string' && k !== 'id')
+    return [...seen].filter(k => typeof k === 'string' && k !== 'id' && k !== 'then')
   },
   setup_device_fetch: () => jsonKeys(/json!\(\{ "state": "waiting"[^}]*\}\)/.exec(rustFn(`${SRC}accounts/account.rs`, 'setup_device_fetch'))?.[0] ?? ''),
   list_for_ui: () => jsonKeys(rustFn(`${SRC}secret_remote/confirm.rs`, 'list_for_ui')).filter(k => k !== 'requests'),

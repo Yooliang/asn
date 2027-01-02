@@ -12,91 +12,39 @@ import { remoteUpdateView } from '../../app/ui/lib/update/remote-update.mjs'
 
 closeAtEnd()
 
-const F = '20261223750000_setup_result_code.sql'
+const F = '20270102030000_setup_result_code.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()
 const before = files.filter(f => f < F)
-const defines = (sql, name) => sql.toLowerCase().indexOf(`create or replace function public.${name}(`)
-const fnOf = (sql, name) => {
-  const i = defines(sql, name)
-  assert.ok(i >= 0, name)
-  return sql.slice(i, sql.indexOf('$function$;', sql.indexOf('$function$', i) + 10) + '$function$;'.length)
-}
-const prevFn = name => fnOf(readMigration(before.filter(f => defines(readMigration(f), name) >= 0).pop()), name)
-const once = (text, [from, to]) => {
-  assert.equal(text.split(from).length, 2, `只出現一次：${from}`)
-  return text.replace(from, () => to)
-}
 const NO_REPORT = '電腦沒有回報結果，已逾時'
 const OUTDATED = '這台電腦的 ASN 版本太舊，不支援從手機重新登入，請先更新 ASN'
 const FNS = {
-  asn_relay_setup_result: {
-    prev: prevFn('asn_relay_setup_result'),
-    was: 'text, boolean, text, text',
-    sig: 'text, boolean, text, text, text, jsonb, text',
-    edits: [
-      ['p_replaced text default null)', 'p_replaced text default null, p_code text default null, p_params jsonb default null, p_replaced_code text default null)'],
-      ['if p_ok is null then', 'if p_ok is null or not relay.result_code_ok(p_code, p_params) or not relay.result_code_ok(p_replaced_code, null) then'],
-      ["nullif(btrim(v_replaced), ''), updated_at", "nullif(btrim(v_replaced), ''),\n         code = p_code, params = p_params, replaced_code = p_replaced_code, updated_at"],
-    ],
-  },
-  asn_relay_setup_poll: {
-    prev: prevFn('asn_relay_setup_poll'),
-    sig: 'text, text',
-    edits: [
-      [`'${NO_REPORT}', updated_at`, `'${NO_REPORT}', code = 'setup:no_report', params = null, replaced_code = null, updated_at`],
-      [`'${OUTDATED}', updated_at`, `'${OUTDATED}', code = 'setup:relogin_outdated', params = null, replaced_code = null, updated_at`],
-    ],
-  },
-  asn_setup_status: {
-    prev: prevFn('asn_setup_status'),
-    sig: 'uuid',
-    edits: [
-      ["'replaced', null, 'at', r.updated_at)", "'replaced', null, 'at', r.updated_at, 'code', 'setup:no_report', 'params', null, 'replaced_code', null)"],
-      ["      else jsonb_build_object(", "      when r.status in ('done', 'failed') then jsonb_build_object('state', r.status, 'detail', r.detail, 'replaced', r.replaced, 'at', r.updated_at, 'code', r.code, 'params', r.params, 'replaced_code', r.replaced_code)\n      else jsonb_build_object("],
-    ],
-  },
-  asn_setup_code_fetch: {
-    prev: prevFn('asn_setup_code_fetch'),
-    sig: 'uuid, text',
-    edits: [["  if v_r.cipher is null then\n", "  if v_r.cipher is null then\n    if v_r.status in ('done', 'failed') then\n      return jsonb_build_object('state', 'waiting', 'status', v_r.status, 'detail', v_r.detail, 'code', v_r.code, 'params', v_r.params);\n    end if;\n"]],
-  },
-  asn_relay_asn_update_result: {
-    prev: fnOf(readMigration('20261021070000_asn_remote_update.sql'), 'irori_relay_asn_update_result').replace('irori_relay_', 'asn_relay_'),
-    was: 'text, boolean, text',
-    sig: 'text, boolean, text, text, jsonb',
-    edits: [
-      ['p_detail text)', 'p_detail text, p_code text default null, p_params jsonb default null)'],
-      ['if p_ok is null then', 'if p_ok is null or not relay.result_code_ok(p_code, p_params) then'],
-      ["nullif(btrim(v_detail), ''), updated_at", "nullif(btrim(v_detail), ''), code = p_code, params = p_params, updated_at"],
-    ],
-  },
-  asn_update_status: {
-    prev: prevFn('asn_update_status'),
-    sig: 'uuid',
-    edits: [["                   else jsonb_build_object(", "                   when r.status = 'failed' then jsonb_build_object('state', r.status, 'detail', r.detail, 'at', r.requested_at, 'code', r.code, 'params', r.params)\n                   else jsonb_build_object("]],
-  },
+  asn_relay_setup_result: { was: 'text, boolean, text, text', sig: 'text, boolean, text, text, text, jsonb, text' },
+  asn_relay_setup_poll: { sig: 'text, text' },
+  asn_setup_status: { sig: 'uuid' },
+  asn_setup_code_fetch: { sig: 'uuid, text' },
+  asn_relay_asn_update_result: { was: 'text, boolean, text', sig: 'text, boolean, text, text, jsonb' },
+  asn_update_status: { sig: 'uuid' },
 }
+const editsOf = sql => [...sql.matchAll(/^ {6}\((\d+), '(\w+)', '((?:[^']|'')*)', '((?:[^']|'')*)'\),?$/gm)].map(([, at, fn, from, to]) => ({ at: Number(at), fn, from: from.replaceAll("''", "'"), to: to.replaceAll("''", "'") }))
 
-test('#6696 靜態：六支函式只多收、多帶代碼，其他逐字沿用上一版；回復檔逐字換回並拿掉欄位', () => {
+test('#6696 靜態：六支函式都只就地換幾段、不整支重寫；回復檔是同一批反過來換，並拿掉欄位', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 15))).length, 1)
-  for (const [name, { prev, was, sig, edits }] of Object.entries(FNS)) {
-    assert.equal(fnOf(mig, name), edits.reduce(once, prev), name)
-    assert.equal(fnOf(down, name), prev, `${name} 回復`)
+  const edits = editsOf(mig)
+  assert.deepEqual(edits.map(e => e.at), edits.map((_, i) => i + 1))
+  assert.deepEqual([...new Set(edits.map(e => e.fn))], Object.keys(FNS))
+  assert.deepEqual(editsOf(down), edits.map(({ at, fn, from, to }) => ({ at, fn, from: to, to: from })))
+  for (const [name, { was, sig }] of Object.entries(FNS)) {
+    if (!was) continue
     const acl = s => `revoke all on function public.${name}(${s}) from public, anon, authenticated;\ngrant execute on function public.${name}(${s}) to service_role;`
     assert.ok(mig.includes(acl(sig)), name)
-    assert.ok(down.includes(acl(was ?? sig)), `${name} 回復`)
-    if (was) {
-      const at = (sql, s) => sql.indexOf(`drop function if exists public.${name}(${s});\ncreate or replace function public.${name}(`)
-      assert.ok(at(mig, was) > 0 && at(down, sig) > 0, `${name} 兩邊都要先拿掉另一個簽名，不能留兩支同名的`)
-    }
+    assert.ok(down.includes(acl(was)), `${name} 回復`)
   }
-  assert.equal(mig.toLowerCase().split('create or replace function public.').length - 1, Object.keys(FNS).length)
   for (const sql of [mig, down]) {
     assert.match(sql, /^begin;$/m)
     assert.match(sql, /^commit;$/m)
-    assert.doesNotMatch(sql, /--|\/\*/)
+    assert.doesNotMatch(sql, /--|\/\*|create or replace function public\./i)
   }
   assert.deepEqual(destructiveParts(mig), [])
 })
@@ -129,8 +77,9 @@ function edgeAction(action) {
   return new Function(`${stripTypeScriptTypes(`async function run(action, req, db, me, json, console) {\n${block}\n}`)}\nreturn run`)()
 }
 
-async function world({ stage = 'mig' } = {}) {
+async function world({ stage = 'mig', first = async () => {} } = {}) {
   const db = track(new PGlite({ loadDataDir: await baseDump() }))
+  await first(db)
   if (stage !== 'prev') await db.exec(mig)
   if (stage === 'down') await db.exec(down)
   await db.exec(`
@@ -185,6 +134,44 @@ const without = ({ at, ...rest }) => {
   assert.ok(at)
   return rest
 }
+
+const defOf = async (db, name) => (await db.query(`select pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [name])).rows.map(r => r.d)
+const swap = (name, from, to) => async db => {
+  const [def] = await defOf(db, name)
+  assert.equal(def.split(from).length, 2, from)
+  await db.exec(def.replace(from, () => to))
+}
+
+test('#6696 實跑：套用後只多了那幾段，主線後來改過的照舊（MiniMax、Grok 登入還在）；每支都只有一個簽名', { skip }, async () => {
+  const [was, now] = [await world({ stage: 'prev' }), await world()]
+  for (const name of Object.keys(FNS)) {
+    const [before, after] = [await defOf(was.db, name), await defOf(now.db, name)]
+    assert.deepEqual([before.length, after.length], [1, 1], name)
+    assert.equal(after[0], editsOf(mig).filter(e => e.fn === name).reduce((text, { from, to }) => text.replace(from, () => to), before[0]), name)
+    assert.notEqual(after[0], before[0], name)
+  }
+  assert.match((await defOf(now.db, 'asn_relay_setup_poll'))[0], /'codex', 'grok', 'minimax'/)
+})
+
+test('#6696 實跑：套用前與套用後別人又改了同一支函式，改的那段都留著', { skip }, async () => {
+  const line = ['if v_r.kind not in (', 'if v_r.mode <> \'other\' and v_r.kind not in (']
+  const w = await world({ first: swap('asn_relay_setup_poll', ...line) })
+  const has = async text => (await defOf(w.db, 'asn_relay_setup_poll'))[0].includes(text)
+  assert.deepEqual([await has(line[1]), await has("code = 'setup:no_report'")], [true, true])
+  await swap('asn_relay_setup_poll', 'select sign_pub into v_pub', 'select  sign_pub into v_pub')(w.db)
+  await w.db.exec(down)
+  assert.deepEqual([await has(line[1]), await has('select  sign_pub into v_pub'), await has('setup:no_report')], [true, true, false])
+})
+
+test('#6696 實跑：要換的那段對不上就停下報錯，什麼都沒改', { skip }, async () => {
+  const w = await world({ stage: 'prev' })
+  await swap('asn_relay_setup_poll', NO_REPORT, '沒有回報')(w.db)
+  const was = await Promise.all(Object.keys(FNS).map(n => defOf(w.db, n)))
+  await assert.rejects(w.db.exec(mig), /asn_relay_setup_poll：找不到唯一一處/)
+  await w.db.exec('rollback')
+  assert.deepEqual(await Promise.all(Object.keys(FNS).map(n => defOf(w.db, n))), was)
+  assert.equal((await w.db.query("select count(*)::int n from information_schema.columns where table_schema = 'relay' and table_name = 'setup_requests' and column_name = 'code'")).rows[0].n, 0)
+})
 
 test('#6696 實跑：安裝結果帶代碼——後台收下，兩個查詢都帶得回來', { skip }, async () => {
   const w = await world()
