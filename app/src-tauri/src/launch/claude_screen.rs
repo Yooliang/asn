@@ -711,8 +711,7 @@ mod tests;
 
 #[cfg(test)] #[path = "../vendors/claude/claude_sensitive_tests.rs"] mod sensitive_tests;
 
-#[cfg(test)]
-mod unknown_menu_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_unknown_menu_tests.rs"] mod unknown_menu_tests;
 #[cfg(test)]
 #[path = "../vendors/claude/claude_arrow_menu_tests.rs"] mod arrow_menu_tests;
 #[cfg(test)]
@@ -727,8 +726,7 @@ mod login_ask_tests;
 #[cfg(test)]
 mod real_358_tests;
 
-#[cfg(test)]
-mod external_imports_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_external_imports_tests.rs"] mod external_imports_tests;
 
 #[path = "../vendors/claude/claude_countdown.rs"]
 mod countdown;
@@ -758,8 +756,7 @@ mod held;
 #[path = "../vendors/claude/claude_other_account.rs"]
 mod other_account;
 #[cfg(test)] #[path = "../vendors/claude/claude_footer_case_tests.rs"] mod footer_case_tests;
-#[cfg(test)]
-mod plain_permission_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_plain_permission_tests.rs"] mod plain_permission_tests;
 #[cfg(test)]
 #[path = "../vendors/claude/claude_other_account_tests.rs"]
 mod other_account_tests;
@@ -777,9 +774,9 @@ pub(in crate::launch) use self::startup_ask::hidden_key_line;
 #[path = "../vendors/claude/claude_plan.rs"] mod plan;
 #[cfg(test)] #[path = "../vendors/claude/claude_plan_tests.rs"] mod plan_tests;
 #[cfg(test)]
-mod new_ask_tests;
+#[path = "../vendors/claude/claude_new_ask_tests.rs"] mod new_ask_tests;
 #[cfg(test)]
-mod narrow_ask_tests;
+#[path = "../vendors/claude/claude_narrow_ask_tests.rs"] mod narrow_ask_tests;
 #[allow(unused_imports)]
 pub use self::plan::{PlanScreen, plan_screen, plan_text};
 #[cfg(test)]

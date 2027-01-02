@@ -1,73 +1,36 @@
 use super::*;
-use crate::agent_tools::models::Vendor;
-
-pub const REMOTE_MODEL_VENDORS: [&str; 5] = ["claude", "codex", "gemini", "minimax", "muse"];
-const MUSE: &str = "muse";
-const MCODE: &str = "mcode";
-
-pub struct OwnProgram {
-    pub profile: &'static str,
-    pub label: &'static str,
-    pub vendor: Vendor,
-}
-
-const OWN_PROGRAMS: [OwnProgram; 2] = [
-    OwnProgram { profile: MCODE, label: "MiniMax Code", vendor: Vendor::Minimax },
-    OwnProgram { profile: MUSE, label: "Muse Code", vendor: Vendor::Muse },
-];
-
-fn own_program(profile_id: &str) -> Option<&'static OwnProgram> {
-    OWN_PROGRAMS.iter().find(|p| p.profile == profile_id)
-}
+use crate::agent_tools::models::sources::Remote;
+use crate::agent_tools::models::{Status, Vendor, VendorModels};
 
 pub(super) fn remote_model_vendors() -> Vec<&'static str> {
-    let on = |v: &str| match v {
-        MUSE => muse_offered(),
-        super::engines::codex::ENGINE_ID => crate::launch::codex_open::desk::manage_on(),
-        _ => true,
+    let takes = |v: &Vendor| match v.source().remote {
+        Remote::No => false,
+        Remote::Arg(open) => open(),
+        Remote::Listed { .. } => (v.source().on)(),
     };
-    REMOTE_MODEL_VENDORS.into_iter().filter(|v| on(v)).collect()
+    Vendor::ALL.into_iter().filter(takes).map(Vendor::id).collect()
 }
 
-fn muse_offered() -> bool {
-    #[cfg(test)]
-    if let Some(on) = tests::TEST_MUSE.get() {
-        return on;
-    }
-    crate::launch::profiles::muse_code_wanted()
-}
-
-fn bg_tool(profile_id: &str) -> Option<&'static str> {
-    match profile_id {
-        "gemini" => Some("agy"),
-        MUSE if !muse_offered() => None,
-        _ => own_program(profile_id).map(|p| p.label),
-    }
+fn background(profile_id: &str) -> Option<(Vendor, &'static str)> {
+    Vendor::ALL.into_iter().find_map(|v| match v.source().remote {
+        Remote::Listed { profile, label } if profile == profile_id => Some((v, label)),
+        _ => None,
+    })
 }
 
 pub(super) fn bg_model_listed(env: &dyn LaunchEnv, profile_id: &str, model: &str) -> Result<bool, String> {
-    match own_program(profile_id) {
-        Some(own) => env.own_model_listed(own, model),
-        None => env.agy_model_listed(model),
-    }
+    background(profile_id).map_or_else(|| Err(MODEL_BG_UNSUPPORTED.into()), |(vendor, label)| env.model_listed(vendor, label, model))
 }
 
-pub(crate) fn agy_listed<'a>(status: crate::agent_tools::models::Status, ids: impl IntoIterator<Item = &'a str>, model: &str) -> Result<bool, String> {
-    if status != crate::agent_tools::models::Status::Ok {
-        return Err(AGY_LIST_UNREADABLE.into());
-    }
-    Ok(ids.into_iter().any(|id| id == model))
-}
-
-pub(crate) fn own_listed(own: &OwnProgram, v: &crate::agent_tools::models::VendorModels, model: &str) -> Result<bool, String> {
-    if v.status != crate::agent_tools::models::Status::Ok {
-        return Err(own_unreadable(own));
+pub(crate) fn listed(label: &str, v: &VendorModels, model: &str) -> Result<bool, String> {
+    if v.status != Status::Ok {
+        return Err(unreadable(label));
     }
     Ok(v.models.iter().any(|m| m.id == model))
 }
 
-pub(super) fn own_unreadable(own: &OwnProgram) -> String {
-    crate::i18n::text("zh-Hant", "launch.models_unreadable", &[("tool", own.label)])
+pub(crate) fn unreadable(label: &str) -> String {
+    crate::i18n::text("zh-Hant", "launch.models_unreadable", &[("tool", label)])
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -93,7 +56,7 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, listed: &dyn 
         return Err(MODEL_WITH_PI.into());
     }
     if p.mode == LaunchMode::Background {
-        let Some(tool) = bg_tool(profile_id) else { return Err(MODEL_BG_UNSUPPORTED.into()) };
+        let Some((_, tool)) = background(profile_id).filter(|(v, _)| (v.source().on)()) else { return Err(MODEL_BG_UNSUPPORTED.into()) };
         return match listed(&m)? {
             true => Ok(RemoteModel::Record(m)),
             false => Err(crate::i18n::text("zh-Hant", "launch.model_gone", &[("tool", tool), ("model", &m)])),
@@ -111,17 +74,19 @@ pub fn confirmed_bg_model(work_dir: &Path, key: &WorkerKey, model: &str) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent_tools::models::sources::SOURCES;
+    use crate::agent_tools::models::Code;
+    use crate::muse_models::TEST_MUSE;
 
-    thread_local! {
-        pub(super) static TEST_MUSE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-    }
+    const MUSE: &str = "muse";
+    const MCODE: &str = "mcode";
 
     fn told_is_what_we_take() {
         let prof = |engine: &str, mode: LaunchMode| Profile { label: "x".into(), command: "c".into(), args: vec![], engine: engine.into(), mode, disabled: false, disabled_reason: String::new() };
         let cases = [("claude", prof("claude", LaunchMode::Window)), ("codex", prof("codex", LaunchMode::Window)), ("gemini", prof("acp", LaunchMode::Background)), ("grok", prof("acp", LaunchMode::Background)), ("muse", prof("acp", LaunchMode::Background)), ("deepseek", prof("acp", LaunchMode::Background)), ("minimax", prof("acp", LaunchMode::Background))];
-        let profile_of = |vendor: &str| OWN_PROGRAMS.iter().find(|p| p.vendor.id() == vendor).map_or(vendor.to_string(), |p| p.profile.to_string());
-        for v in REMOTE_MODEL_VENDORS {
-            assert!(cases.iter().any(|(id, _)| *id == v), "{v} 加進回報，這裡也要加它的開法");
+        let profile_of = |vendor: &str| SOURCES.iter().find(|s| s.id == vendor).map_or(vendor.to_string(), |s| if let Remote::Listed { profile, .. } = s.remote { profile.to_string() } else { vendor.to_string() });
+        for s in SOURCES.iter().filter(|s| !matches!(s.remote, Remote::No)) {
+            assert!(cases.iter().any(|(id, _)| *id == s.id), "{} 加進回報，這裡也要加它的開法", s.id);
         }
         let told = remote_model_vendors();
         for (id, p) in &cases {
@@ -164,11 +129,8 @@ mod tests {
         fn start(&self, _: &LaunchConfig, _: &str, _: &str, _: &str, _: &[String], _: Option<&str>) -> Result<u32, String> {
             Err(String::new())
         }
-        fn agy_model_listed(&self, m: &str) -> Result<bool, String> {
-            Ok(m.starts_with("gemini"))
-        }
-        fn own_model_listed(&self, own: &OwnProgram, m: &str) -> Result<bool, String> {
-            Ok(m.to_lowercase().starts_with(own.vendor.id()))
+        fn model_listed(&self, vendor: Vendor, _: &str, m: &str) -> Result<bool, String> {
+            Ok(m.to_lowercase().starts_with(vendor.id()))
         }
     }
 
@@ -181,8 +143,7 @@ mod tests {
 
     #[test]
     fn _9231_讀不到_muse_的清單就不放行_說是哪一家() {
-        use crate::agent_tools::models::{Code, VendorModels};
-        let muse_listed = |v: &VendorModels, m: &str| own_listed(own_program(MUSE).unwrap(), v, m);
+        let muse_listed = |v: &VendorModels, m: &str| listed(background(MUSE).unwrap().1, v, m);
         let ok = VendorModels::from_text(Vendor::Muse, "muse-spark-1.2\n");
         assert_eq!((muse_listed(&ok, "muse-spark-1.2"), muse_listed(&ok, "muse-9")), (Ok(true), Ok(false)));
         let out = muse_listed(&VendorModels::unavailable(Vendor::Muse, Code::NotLoggedIn, ""), "muse-spark-1.2").unwrap_err();
@@ -191,14 +152,13 @@ mod tests {
 
     #[test]
     fn _9227_遠端指定_minimax_型號_跟這台_mcode_的清單比_沒有或讀不到都說是_minimax_code() {
-        use crate::agent_tools::models::{Code, VendorModels};
-        let own = own_program(MCODE).unwrap();
+        let own = background(MCODE).unwrap().1;
         let list = crate::minimax_models::models_from(&serde_json::from_str(include_str!("../../../tests/fixtures/mcode-acp/0.9.2.json")).map(|v: Value| v["session_new"].clone()).unwrap());
         let p = Profile { label: "x".into(), command: "mcode".into(), args: vec![], engine: "acp".into(), mode: LaunchMode::Background, disabled: false, disabled_reason: String::new() };
-        let plan = |m: &str| remote_model_plan(&json!({ "model": m }), MCODE, &p, &|x| own_listed(own, &list, x));
+        let plan = |m: &str| remote_model_plan(&json!({ "model": m }), MCODE, &p, &|x| listed(own, &list, x));
         assert_eq!(plan("MiniMax-M4"), Ok(RemoteModel::Record("MiniMax-M4".into())));
         assert!(plan("MiniMax-M9").unwrap_err().contains("MiniMax Code 沒有「MiniMax-M9」"));
-        let out = own_listed(own, &VendorModels::unavailable(Vendor::Minimax, Code::NotLoggedIn, ""), "MiniMax-M4").unwrap_err();
+        let out = listed(own, &VendorModels::unavailable(Vendor::Minimax, Code::NotLoggedIn, ""), "MiniMax-M4").unwrap_err();
         assert!(out.contains("讀不到 MiniMax Code"), "{out}");
     }
 }

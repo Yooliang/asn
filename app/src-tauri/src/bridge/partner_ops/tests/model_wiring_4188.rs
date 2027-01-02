@@ -27,7 +27,7 @@ fn _4188_桌面命令的外層逾時只用_MODEL_SWITCH_OUTER_SECS_不另寫死(
 
 #[test]
 fn _4188_桌面命令實際跑的等待參數是_Timing_real() {
-    let src = lf(include_str!("../../../launch/switch.rs"));
+    let src = lf(include_str!("../../../vendors/claude/claude_switch.rs"));
     let src = src.as_str();
     let f = body(src, "pub fn model_switch_run", "\n}\n");
     assert!(f.contains("&Timing::real()"), "桌面命令沒有用正式的等待參數：{f}");

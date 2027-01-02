@@ -115,9 +115,6 @@
     "src/launch/stuck_prompt.rs": {
       "excerpt_of": 1
     },
-    "src/launch/switch.rs": {
-      "kill_set": 1
-    },
     "src/launch/term.rs": {
       "Fixed": 1
     },
