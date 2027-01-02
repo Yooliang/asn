@@ -2805,7 +2805,7 @@ mod sys_alert_it;
 mod reply_fail_it; mod room_net_it; mod odd_names_it; mod lost_mail_8510_it; mod room_rename_8511_it; mod room_bridge_8712_it;
 mod aegis_it;
 mod engines_it;
-mod pi_it; mod pi_login_notice_594_it;
+mod pi_it; #[cfg(test)] #[path = "../vendors/pi/pi_login_notice_594_it_tests.rs"] mod pi_login_notice_594_it;
 mod quota_it; mod quota_reset_it; mod quota_jitter_1938_it;
 mod exact_it; mod marks_pure_6145_it; mod delivered_6145_it;
 mod e2e_real;
