@@ -52,7 +52,7 @@ mod tests {
 
     #[test]
     fn _9545_每一家登記的就是它自己() {
-        assert_eq!(Vendor::ALL.map(|v| v as usize), std::array::from_fn(|i| i));
+        assert_eq!(Vendor::ALL.map(Vendor::id), ["claude", "codex", "gemini", "grok", "minimax", "muse", "pi"]);
         assert_eq!(SOURCES.map(|s| (s.from_text)("").vendor), SOURCES.map(|s| s.id.to_string()));
     }
 }
