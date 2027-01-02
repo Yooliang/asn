@@ -767,6 +767,8 @@ mod codex_manage;
 mod codex_takeover;
 #[path = "../vendors/pi/pi_handover.rs"]
 mod pi_handover;
+#[path = "../vendors/claude/claude_handover.rs"]
+mod claude_handover;
 mod dispatch;
 mod mod_ops;
 #[path = "../vendors/pi/pi_ops.rs"]
