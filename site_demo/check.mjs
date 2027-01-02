@@ -2,8 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { capturePng, closeTarget, evalValue, listenLocal, makeBrowserSession, openTarget } from '../app/test/smoke/lib/cdp-lib.mjs'
+import { runLanes, shareOf } from '../app/test/smoke/lib/lanes.mjs'
 import { findBrowser } from '../app/test/smoke/smoke-lib.mjs'
-import { eachFlag, printVerdict, takeDriverFlag } from '../build/lib/cli-flags.mjs'
+import { eachFlag, laneCount, printVerdict, takeDriverFlag } from '../build/lib/cli-flags.mjs'
 import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { DIST } from './build.mjs'
 import { linkGuardProblems } from './lib/link-guard-check.mjs'
@@ -15,9 +16,10 @@ const SETTLE_MS = 500   // 走到定位後再收一下遲到的錯誤
 const nap = ms => new Promise(r => setTimeout(r, ms))
 
 const readArgs = argv => {
-  const opts = { only: [], skins: [], shots: '', out: '', timeoutMs: WAIT_MS, browser: '' }
+  const opts = { only: [], skins: [], shots: '', out: '', timeoutMs: WAIT_MS, browser: '', lanes: 1 }
   eachFlag(argv, (flag, value, raw) => {
     if (flag === '--skin') opts.skins.push(...String(value() ?? '').split(',').filter(Boolean))
+    else if (flag === '--lanes') { if (!(opts.lanes = laneCount(value()))) throw new Error(`--lanes 要是 1 以上的整數，收到：${raw}`) }
     else if (flag === '--shots') opts.shots = path.resolve(value() ?? '')
     else if (!takeDriverFlag(opts, flag, value)) throw new Error(`看不懂的參數：${raw}`)
   })
@@ -100,13 +102,13 @@ const STAGE_READY = `(() => {
   const frames = [...document.querySelectorAll('.stage .frame iframe')];
   return frames.length > 0 && frames.every(f => f.contentDocument?.documentElement.dataset.preview === 'ready') ? 'frame' : '';
 })()`
-const checkCatalog = (cdp, base, { skin, shots, views }, timeoutMs) => withPage(cdp, { base, width: 1600, height: 900, mobile: false }, async S => {
+const checkCatalog = (cdp, base, { skin, shots, views, part, parts }, timeoutMs) => withPage(cdp, { base, width: 1600, height: 900, mobile: false }, async S => {
   await S('Page.navigate', { url: `${base}/catalog.html?skin=${skin}` })
   const rows = await until(S, `document.querySelectorAll('.menu button').length`, timeoutMs)
   if (!rows) throw new Error('目錄頁左邊沒有任何情境可選')
   for (const { key: device } of views) {
     await evalValue(S, `document.querySelector('.devices button[data-key="${device}"]').click()`)
-    for (let i = 0; i < rows; i++) {
+    for (const i of shareOf(rows, part, parts)) {
       const at = await evalValue(S, `(() => { document.querySelectorAll('.menu button')[${i}].click(); const q = new URLSearchParams(location.search); return q.get('device') + '：' + q.get('at') })()`)
       if (!(await until(S, STAGE_READY, timeoutMs))) throw new Error(`「${at}」舞台上的畫面一直沒有畫好`)
       await nap(SETTLE_MS)
@@ -190,42 +192,35 @@ const run = async () => {
   const { DEMO, SCREENS, SKINS, VIEWS } = await import(`${pathToFileURL(path.join(DIST, 'screens.js')).href}?t=${Date.now()}`)
   const skins = opts.skins.length ? opts.skins : SKINS.map(s => s.key)
   const jobs = skins.flatMap(skin => VIEWS.flatMap(view => SCREENS.filter(s => !opts.only.length || opts.only.includes(s.id)).flatMap(screen => screen.states.map(state => ({ screen, state, view, skin })))))
+  const browserPath = findBrowser({ explicit: opts.browser })
   const server = makePreviewServer(DIST)
+  const base = await listenLocal(server)
   const failed = []
   const missing = new Set()
-  const session = makeBrowserSession({ dirs: [] })
-  await session.run({
-    browserPath: findBrowser({ explicit: opts.browser }), tmpPrefix: 'asn-web-check-', fatal: m => { throw new Error(m) },
-    onError: e => failed.push(`瀏覽器出錯：${e.message}`),
-    body: async cdp => {
-      const base = await listenLocal(server)
-      for (const job of jobs) {
-        const name = `${job.screen.id}／${job.state.id}（${job.view.label}、${job.skin}）`
-        const file = opts.shots ? path.join(opts.shots, 'states', `${job.screen.id}-${job.state.id}-${job.view.key}-${job.skin}.png`) : ''
-        const r = await checkState(cdp, base, { ...job, file }, opts.timeoutMs)
-        r.missing.forEach(m => missing.add(m))
-        failed.push(...r.problems.map(p => `${name} ${p}`))
-        printVerdict({ ok: !r.problems.length, message: name })
-      }
-      for (const skin of skins) {
-        const job = jobs.find(j => j.skin === skin) ?? { state: SCREENS[0].states[0], view: VIEWS[0], skin }
-        const guard = await checkLinkGuard(cdp, base, job, opts.timeoutMs)
-        failed.push(...guard.map(p => `擋站外連結（${skin}） ${p}`))
-        printVerdict({ ok: !guard.length, message: `擋站外連結（${skin}）` })
-      }
-      for (const skin of skins) {
-        failed.push(...(await checkCatalog(cdp, base, { skin, shots: opts.shots, views: VIEWS }, opts.timeoutMs)).map(p => `目錄頁（${skin}） ${p}`))
-      }
-      for (const skin of skins) {
-        const demo = await checkDemo(cdp, base, DEMO, { skin, shots: opts.shots }, opts.timeoutMs)
-        failed.push(...demo.map(p => `示範頁（${skin}） ${p}`))
-        printVerdict({ ok: !demo.length, message: `示範頁（${skin}）` })
-      }
-      for (const skin of skins) {
-        const scenario = await checkScenarios(cdp, base, DEMO, { skin }, opts.timeoutMs)
-        failed.push(...scenario.map(p => `情境設定（${skin}） ${p}`))
-        printVerdict({ ok: !scenario.length, message: `情境設定（${skin}）` })
-      }
+  const noteMissing = r => { r.missing.forEach(m => missing.add(m)); return r.problems }
+  const parts = [...Array(opts.lanes).keys()]
+  const tasks = [
+    ...skins.flatMap(skin => [
+      { name: `情境設定（${skin}）`, check: cdp => checkScenarios(cdp, base, DEMO, { skin }, opts.timeoutMs) },
+      ...parts.map(part => ({ name: `目錄頁 ${part + 1}/${parts.length}（${skin}）`, check: cdp => checkCatalog(cdp, base, { skin, shots: opts.shots, views: VIEWS, part, parts: parts.length }, opts.timeoutMs) })),
+      { name: `示範頁（${skin}）`, check: cdp => checkDemo(cdp, base, DEMO, { skin, shots: opts.shots }, opts.timeoutMs) },
+      { name: `擋站外連結（${skin}）`, check: cdp => checkLinkGuard(cdp, base, jobs.find(j => j.skin === skin) ?? { state: SCREENS[0].states[0], view: VIEWS[0], skin }, opts.timeoutMs) },
+    ]),
+    ...jobs.map(job => ({
+      name: `${job.screen.id}／${job.state.id}（${job.view.label}、${job.skin}）`,
+      check: async cdp => noteMissing(await checkState(cdp, base, { ...job, file: opts.shots ? path.join(opts.shots, 'states', `${job.screen.id}-${job.state.id}-${job.view.key}-${job.skin}.png`) : '' }, opts.timeoutMs)),
+    })),
+  ]
+  await runLanes({
+    lanes: opts.lanes, jobs: tasks, alive: cdp => cdp.alive(), onError: e => failed.push(e.message),
+    open: body => {
+      const session = makeBrowserSession({ dirs: [] })
+      return session.run({ browserPath, tmpPrefix: 'asn-web-check-', fatal: m => { throw new Error(m) }, onError: e => { throw e }, body })
+    },
+    work: async (cdp, { name, check }) => {
+      const problems = await check(cdp)
+      failed.push(...problems.map(p => `${name} ${p}`))
+      printVerdict({ ok: !problems.length, message: name })
     },
   })
   server.close()
