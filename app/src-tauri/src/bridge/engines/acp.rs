@@ -23,6 +23,8 @@ use crate::bridge::clock_step::steady_ms;
 use crate::heartbeat::now_ms;
 use crate::text_clip::clip_chars;
 
+pub const ENGINE_ID: &str = "acp";
+pub const STATE_SOURCE: &str = "acp-worker";
 pub(super) const STOPPED_AT_REFUSAL: &str = "（收發室）這封信沒有做完：它想做的事沒有放行，就停在這裡了。要換個做法，再寫一封告訴它。";
 
 

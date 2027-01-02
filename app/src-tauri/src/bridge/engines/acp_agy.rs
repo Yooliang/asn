@@ -457,6 +457,7 @@ pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, Unpars
     }
 }
 
+#[path = "../../vendors/gemini/agy_totals.rs"]
 mod totals;
 
 #[cfg(test)]
