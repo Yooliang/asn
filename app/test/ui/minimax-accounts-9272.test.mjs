@@ -5,6 +5,10 @@ import { accountDeviceRows } from '../../ui/lib/account/account-roster.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { rowSwitchOf, switchNotice, switchableVendors } from '../../ui/lib/account/switch-vendors.mjs'
 import { acctSwitchBody } from '../../ui/lib/web/web-remote-ops.mjs'
+import { minimaxView } from '../../ui/lib/account/minimax-accounts.mjs'
+import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
+import { t } from '../../ui/lib/i18n/t.mjs'
+import { mountComponent } from '../helpers/render.mjs'
 
 const NOW = Date.parse('2027-01-02T07:00:00Z')
 const SAVED = [{ email: 'a@x.test', current: true }, { email: 'b@x.test', current: false }]
@@ -63,3 +67,27 @@ test('#9272 MiniMax 帳號：沒填過 email 的登入，填了就記住並重�
   await ui.refresh()
   assert.equal(ui.state.minimax.msg, '')
 }))
+
+const words = m => m.container.textContent
+const card = async (raw, look, more = {}) => {
+  let st
+  const m = mountComponent(SettingsPanel, Vue => ({ st: st = Vue.reactive({ devices: [], launch: { tools: [] }, accounts: { list: [], busy: false, remote: { devices: [], list: [] }, minimax: { ...minimaxView(raw), ...more } } }), meAv: '', catKey: 'advanced:minimax' }))
+  try { await m.nextTick(); await look(m, st.accounts.minimax) } finally { m.unmount() }
+}
+
+test('#9272 進階設定的 MiniMax 頁：沒填過才有 email 欄，按「記住」送出去；填過寫幾個帳號；沒登入講原因；沒開放就不畫', async () => {
+  await card({ on: true, needs_email: true, saved: [] }, async (m, st) => {
+    const input = m.find('form.dv-mm input')
+    assert.deepEqual([input.type, input.getAttribute('aria-label')], ['email', t('minimax_account.email')])
+    await m.trigger(input, 'input', { value: 'a@x.test' })
+    await m.trigger(m.find('form.dv-mm'), 'submit')
+    assert.deepEqual(m.emitted('act').at(-1), ['minimax-name', 'a@x.test'])
+    Object.assign(st, minimaxView({ on: true, needs_email: false, saved: SAVED }), { msg: t('minimax_account.kept', { email: 'a@x.test' }) })
+    await m.nextTick()
+    assert.ok(!m.find('form.dv-mm'))
+    assert.ok(words(m).includes(t('minimax_account.count', { count: 2 })))
+    assert.ok(m.find('.asn-status.k-ok').textContent.includes('a@x.test'))
+  })
+  await card({ on: true, needs_email: false, saved: [] }, m => assert.ok(words(m).includes(t('minimax_account.not_signed_in'))))
+  await card({ on: false, needs_email: false, saved: [] }, m => assert.ok(!words(m).includes(t('minimax_account.not_signed_in'))))
+})

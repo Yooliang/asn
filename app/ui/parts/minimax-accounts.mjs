@@ -12,7 +12,8 @@ export const AsnMinimaxAccounts = {
     const { ref, watch } = globalThis.Vue
     const email = ref('')
     watch(() => props.st.needsEmail, () => { email.value = '' })
-    const save = () => emit('act', 'minimax-name', email.value)
+    const act = (op, value) => emit('act', op, value)
+    const save = () => act('minimax-name', email.value)
     return { ADVANCED_TEXT, email, save, t }
   },
   template: `<asn-setting-section :title="ADVANCED_TEXT.accountHead" :aside="ADVANCED_TEXT.scopeLocal">

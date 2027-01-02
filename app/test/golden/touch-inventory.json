@@ -1622,6 +1622,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/parts/minimax-accounts.mjs|<asn-setting-section title=\"ADVANCED_TEXT.accountHead\">",
+   "kind": "title",
+   "file": "ui/parts/minimax-accounts.mjs",
+   "anchor": "<asn-setting-section title=\"ADVANCED_TEXT.accountHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/minimax-accounts-9272.test.mjs"
+  },
+  {
    "key": "title|ui/parts/other-account-auto.mjs|<asn-setting-section title=\"ADVANCED_TEXT.accountHead\">",
    "kind": "title",
    "file": "ui/parts/other-account-auto.mjs",
