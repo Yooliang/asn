@@ -3,7 +3,16 @@ use std::path::Path;
 pub struct VerifiedWay {
     pub tool: &'static str,
     pub install: fn(Option<&Path>) -> Result<String, String>,
-    pub updatable: fn(Option<&Path>) -> bool,
+    pub ours: Option<fn(&Path) -> bool>,
+}
+
+impl VerifiedWay {
+    pub fn updatable(&self, found: Option<&Path>) -> bool {
+        match self.ours {
+            None => true,
+            Some(is_ours) => found.is_some_and(is_ours),
+        }
+    }
 }
 
 pub const WAYS: [&VerifiedWay; 3] = [&crate::claude_install::WAY, &crate::codex_install::WAY, &crate::agy_install::WAY];
@@ -29,9 +38,9 @@ mod tests {
     #[test]
     fn _9542_沒登記的工具查不到_更新判斷照各家登記() {
         assert!(of("pi").is_none());
-        assert!((of("claude").unwrap().updatable)(None));
-        assert!(!(of("codex").unwrap().updatable)(None));
-        assert!(!(of("agy").unwrap().updatable)(None));
+        assert!(of("claude").unwrap().updatable(None));
+        assert!(!of("codex").unwrap().updatable(None));
+        assert!(!of("agy").unwrap().updatable(None));
     }
 
     #[test]
@@ -39,8 +48,27 @@ mod tests {
         for (i, way) in WAYS.iter().enumerate() {
             for other in &WAYS[i + 1..] {
                 assert_ne!(way.install as usize, other.install as usize, "{} 與 {} 的安裝指到同一支", way.tool, other.tool);
-                assert_ne!(way.updatable as usize, other.updatable as usize, "{} 與 {} 的更新判斷指到同一支", way.tool, other.tool);
+                if let (Some(a), Some(b)) = (way.ours, other.ours) {
+                    assert_ne!(a as usize, b as usize, "{} 與 {} 的是不是我們裝的指到同一支", way.tool, other.tool);
+                }
             }
         }
+    }
+
+    #[test]
+    fn _9542_更新判斷把找到的程式傳給是不是我們裝的_沒登記那格恆可更新() {
+        fn only_mine(found: &Path) -> bool {
+            found == Path::new("mine")
+        }
+        fn install(_found: Option<&Path>) -> Result<String, String> {
+            Ok(String::new())
+        }
+        let checked = VerifiedWay { tool: "x", install, ours: Some(only_mine) };
+        assert!(checked.updatable(Some(Path::new("mine"))));
+        assert!(!checked.updatable(Some(Path::new("theirs"))));
+        assert!(!checked.updatable(None));
+        let always = VerifiedWay { tool: "y", install, ours: None };
+        assert!(always.updatable(None));
+        assert!(always.updatable(Some(Path::new("theirs"))));
     }
 }

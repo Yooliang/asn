@@ -218,11 +218,7 @@ fn install_unless_foreign(sig: &dyn SignatureCheck, found: Option<&Path>, local:
     }
 }
 
-fn updatable_here(found: Option<&Path>) -> bool {
-    found.is_some_and(is_ours)
-}
-
-pub const WAY: crate::agent_tools::install_doors::VerifiedWay = crate::agent_tools::install_doors::VerifiedWay { tool: "agy", install: install_here, updatable: updatable_here };
+pub const WAY: crate::agent_tools::install_doors::VerifiedWay = crate::agent_tools::install_doors::VerifiedWay { tool: "agy", install: install_here, ours: Some(is_ours) };
 
 pub fn install_here(found: Option<&Path>) -> Result<String, String> {
     let _busy = vi::InstallBusy::take()?;

@@ -138,7 +138,7 @@ fn run_verified(def: &ToolDef) -> Result<String, String> {
 pub(super) fn updatable_here(def: &ToolDef) -> bool {
     let found = super::detect::resolve_binary(&def.binary);
     match super::install_doors::of(&def.id) {
-        Some(way) => (way.updatable)(found.as_deref()),
+        Some(way) => way.updatable(found.as_deref()),
         None => crate::agent_setup::npm_install::updatable(&def.id, found),
     }
 }
