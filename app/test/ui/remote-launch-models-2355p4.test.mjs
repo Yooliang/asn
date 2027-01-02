@@ -3,13 +3,13 @@ import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CODE_TEXT, MODEL_PICK_ERR, NO_MODEL_REPORTED_TEXT, buildLaunchRequest, launchErrorText, launchFormError, launchProgressView, modelUsedOf } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, remoteModelVendors, usedModelLabel, ownProgramOf } from '../../ui/lib/launch/remote-launch-models.mjs'
+import { LAUNCH_MODEL_RULES, launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, remoteModelVendors, usedModelLabel, ownProgramOf } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
 import { collectLaunchModelUsed } from '../../ui/lib/partner/partner-launch-notify.mjs'
 import { messageParts } from '../../ui/lib/notice/notify.mjs'
 import { launchOkSlots } from '../../ui/lib/notice/toast-notify.mjs'
 import { NONE_TEXT, REMOTE_REFRESH_HINT, REMOTE_RETRY_LABEL, modelState, remoteView } from '../../ui/lib/launch/remote-models.mjs'
-import { NO_ENGINE_NOTE } from '../../ui/lib/launch/model-catalog.mjs'
+import { LAUNCH_MODEL_RUN, NO_ENGINE_NOTE } from '../../ui/lib/launch/model-catalog.mjs'
 import * as Vue from 'vue'; import { jsSource } from '../helpers/js-module.mjs'
 
 const logs = []
@@ -56,14 +56,16 @@ test('#1917 哪幾家能選由那台說了算：舊版沒回這一項只當 Clau
   const pick = (launch_model_vendors, id, run) => remoteLaunchModelChoice(launcher({ launch_model_vendors }), row(id), run)
   assert.deepEqual([pick(undefined, 'codex', 'term').show, pick(undefined, 'codex', 'term').note], [false, '那台電腦的 ASN 版本較舊，不能選型號，請先更新'])
   assert.equal(pick(['codex'], 'codex', 'term').show, true)
-  for (const [id, run] of [['claude', 'term'], ['gemini', 'acp']]) {
-    assert.equal(pick(undefined, id, run).show, true)
+  for (const id of Object.keys(LAUNCH_MODEL_RUN).filter(v => v !== 'claude')) assert.notEqual(LAUNCH_MODEL_RULES.vendorLabel(id), id, '讀不到清單時要寫得出是哪一家')
+  assert.deepEqual(['gemini', 'grok'].map(v => pick(undefined, v, 'acp').show), [true, false], '舊版的那台不收 Grok')
+  for (const [id, run] of [['claude', 'term'], ['gemini', 'acp'], ['grok', 'acp']]) {
+    assert.equal(pick([id], id, run).show, true)
     assert.deepEqual([pick(['codex'], id, run).show, pick(['codex'], id, run).note], [false, NOT_TAKEN_TEXT])
   }
 })
 
-test('不出下拉的：asn終端、經 pi、Grok 都沒有型號下拉也沒有說明；Codex 那台還不收就說要更新；沒寫 engine 的自訂設定說明原因', () => {
-  for (const [r, run] of [[row('gemini'), 'term'], [row('claude'), 'pi'], [row('gemini'), 'pi'], [row('grok'), 'acp']]) {
+test('不出下拉的：asn終端、經 pi 都沒有型號下拉也沒有說明；Codex、Grok 那台還不收就說要更新；沒寫 engine 的自訂設定說明原因', () => {
+  for (const [r, run] of [[row('gemini'), 'term'], [row('claude'), 'pi'], [row('gemini'), 'pi'], [row('grok'), 'term']]) {
     const c = remoteLaunchModelChoice(launcher(), r, run)
     assert.equal(c.show, false, `${r.id}/${run}`); assert.equal(c.note, '', `${r.id}/${run}`)
   }
