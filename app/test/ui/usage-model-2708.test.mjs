@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { USAGE_STALE_MS, USAGE_TEXT, ageText, calcFailText, compactRound, ctxTone, usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { USAGE_STALE_MS, USAGE_TEXT, ageText, calcFailText, compactRound, ctxTone, mergeLocalUsage, usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { formatTokenCount } from '../../ui/lib/usage/usage-format.mjs'
 import { runRecalc } from '../../ui/lib/usage/usage-recalc.mjs'
 import { USAGE_BAR_KEY, readUsageBar, writeUsageBar } from '../../ui/lib/usage/usage-pref.mjs'
@@ -142,7 +142,7 @@ const P1 = 'p_' + '1'.repeat(20), P2 = 'p_' + '2'.repeat(20), P3 = 'p_' + '3'.re
 test('roster：後台 a.usage 安全轉成 friend.usage；缺什麼就是 null；舊後台沒有＝null；離線也帶最後一份', () => {
   assert.equal(usageOf(undefined), null); assert.equal(usageOf('x'), null); assert.equal(usageOf({}), null); assert.equal(usageOf({ compact: 'a' }), null)
   const u = usageOf({ compact: 2, compact_limit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cache_read: 900 }, age_s: 12, device: ' 工作機 ' }, 77)
-  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, ageAt: 77, device: '工作機', calc: 'idle', calcError: '', firstAt: null, sinceAt: null, sinceTotal: null, customConfig: null })
+  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, ageAt: 77, device: '工作機', calc: 'idle', calcError: '', firstAt: null, sinceAt: null, sinceTotal: null, customConfig: null, login: null })
   assert.equal(usageOf({ compact: 1, tokens: { total: 'x' } }).tokens, null)
   assert.equal(usageOf({ compact: -1 }), null, '負數當沒有')
   const members = [{ id: 'M1', name: '工作機', agents: [{ name: 'a', partner_id: P1, online: true, usage: { compact: 1 } }], offline_agents: [{ name: 'b', partner_id: P2, usage: { compact: 4, age_s: 9000 } }, { name: 'c', partner_id: P3 }] }]
@@ -151,6 +151,14 @@ test('roster：後台 a.usage 安全轉成 friend.usage；缺什麼就是 null�
   assert.equal(by('a').usage.compact, 1)
   assert.equal(by('b').usage.compact, 4, '離線夥伴的最後一份沒被清掉')
   assert.equal(by('c').usage, null)
+})
+
+test('#1918 訂閱還是金鑰：名單的 login 帶進 usage.login，只認 plan、key；本機的比後台新，本機沒說就沿用後台', () => {
+  const at = raw => usageOf({ here: 40, compact: 1, ...raw })
+  for (const v of ['plan', 'key']) assert.equal(at({ login: v }).login, v)
+  for (const odd of [undefined, null, 'PLAN', 'oauth', true, {}]) assert.equal(at({ login: odd }).login, null, String(odd))
+  const merged = (synced, local) => mergeLocalUsage(at({ login: synced }), { total: 50, here: 50, before: 0, login: local }).login
+  assert.deepEqual([merged('key', 'plan'), merged('key', undefined), merged(undefined, 'key'), merged(undefined, 'x')], ['plan', 'key', 'key', null])
 })
 
 test('roster：後台用量的 custom_config 帶進 usage.customConfig，只認布林；缺壓縮次數的列照樣有 token 用量（#2716）', () => {
@@ -199,7 +207,6 @@ test('手機開關：預設開、存取只走 local-prefs 的鍵、存不進去�
 })
 
 test('本機用量蓋過後台：數字、距今秒數、kept_old 用本機的；壓縮次數與裝置名留後台的；本機 null 就原樣；不改傳入物件', async () => {
-  const { mergeLocalUsage } = await import('../../ui/lib/usage/usage-model.mjs')
   const synced = usageOf({ compact: 2, here: 1, before: 2, age_s: 9999, device: '工作機' })
   const frozen = JSON.stringify(synced)
   const m = mergeLocalUsage(synced, { total: 500, here: 200, before: 300, sub: 10, cache_read: 7, age_s: 3, kept_old: true })
@@ -213,8 +220,6 @@ test('本機用量蓋過後台：數字、距今秒數、kept_old 用本機的�
 })
 
 test('夥伴換過電腦：本機只看得到本機視窗，before 取本機與後台較大者、合計＝本視窗＋之前的視窗、本機 null 不覆蓋', async () => {
-  const { mergeLocalUsage } = await import('../../ui/lib/usage/usage-model.mjs')
-  // B 機跑過 3 個視窗共 300 萬，換到 A 機：本機只有 40 萬；後台是 340 萬
   const synced = usageOf({ compact: 1, here: 400_000, before: 3_000_000, total: 3_400_000, age_s: 9000, device: 'A 機' })
   const m = mergeLocalUsage(synced, { total: 400_000, here: 400_000, before: 0, sub: 5, cache_read: 9, age_s: 2, kept_old: true })
   assert.equal(m.tokens.total, 3_400_000, '合計不能被本機縮小')
@@ -231,7 +236,6 @@ test('夥伴換過電腦：本機只看得到本機視窗，before 取本機與�
 })
 
 test('本機旗標還沒掃到（null／沒帶）時沿用後台的旗標；本機明確給 true／false 才以本機為準（#2716）', async () => {
-  const { mergeLocalUsage } = await import('../../ui/lib/usage/usage-model.mjs')
   const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
   const roster = { accounts: [{ vendor: 'claude', account: 'x@example.test', plan: 'max', nodes: [{ node: 'M1', current: true }], windows: [] }] }
   const UNKNOWN = { vendor: 'claude', email: '', unknown: true }

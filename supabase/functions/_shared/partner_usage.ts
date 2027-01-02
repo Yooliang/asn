@@ -18,6 +18,7 @@ export interface PartnerUsageRow {
   compact_limit?: number | null;
   compact_none?: boolean;
   custom_config?: boolean;
+  login?: "plan" | "key";
 }
 
 export const USAGE_ROWS_MAX = 100;
@@ -37,11 +38,6 @@ function compactLimit(v: unknown): number | null {
   return typeof v === "number" && Number.isInteger(v) && v >= COMPACT_LIMIT_MIN && v <= COMPACT_LIMIT_MAX ? v : null;
 }
 
-/**
- * 整理 usage：不是陣列或超過 100 列＝整份不要（回 null，夥伴同步照常）；
- * 某一列壞（不是物件、對話編號格式不對、任何數字缺少／不是有限數字／超出上限）＝只丟那一列。
- * 只留白名單內的六個必填欄位、可缺的壓縮次數 compact（缺或 null＝這次不知道，帶 null）、兩個可選欄位 compact_limit 與 custom_config（不合格式只是這一欄當沒有，不丟那一列）。沒有任何好列＝回 null
- */
 export function parsePartnerUsage(raw: unknown): PartnerUsageRow[] | null {
   if (!Array.isArray(raw) || raw.length > USAGE_ROWS_MAX) return null;
   const out: PartnerUsageRow[] = [];
@@ -59,15 +55,16 @@ export function parsePartnerUsage(raw: unknown): PartnerUsageRow[] | null {
     if (new_tokens === null || output_tokens === null || cache_read_tokens === null || sub_tokens === null || (!compactMissing && compact === null) || age_s === null) continue;
     const compact_limit = compactLimit(o.compact_limit);
     const custom_config = typeof o.custom_config === "boolean" ? o.custom_config : null;
+    const login = o.login === "plan" || o.login === "key" ? { login: o.login as "plan" | "key" } : {};
     if (o.compact_none === true) {
       out.push({
         session_id: o.session_id, new_tokens, output_tokens, cache_read_tokens, sub_tokens, age_s, compact_none: true,
-        ...(custom_config === null ? {} : { custom_config }),
+        ...(custom_config === null ? {} : { custom_config }), ...login,
       });
     } else {
       out.push({
         session_id: o.session_id, new_tokens, output_tokens, cache_read_tokens, sub_tokens, compact, age_s,
-        ...(compact_limit === null ? {} : { compact_limit }), ...(custom_config === null ? {} : { custom_config }),
+        ...(compact_limit === null ? {} : { compact_limit }), ...(custom_config === null ? {} : { custom_config }), ...login,
       });
     }
   }
