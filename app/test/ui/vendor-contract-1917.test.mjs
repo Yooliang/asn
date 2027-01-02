@@ -174,3 +174,18 @@ test('#9543 pi 的操作與接手只寫在 vendors/pi，共用的 engine_ops 不
   assert.doesNotMatch(shared, /struct ClosablePi/)
   assert.match(code('app/src-tauri/src/bridge/partner_ops.rs'), /#\[path = "\.\.\/vendors\/pi\/pi_engine_ops\.rs"\]/)
 })
+
+test('#9663 已合併或已關單的九項不再寫「還沒進主線」：表上是能用，缺口清單也不再列', () => {
+  const landed = [
+    ['claude', 'phone-login'], ['claude', 'effort'],
+    ['codex', 'phone-login'], ['codex', 'file-in'], ['codex', 'terminal'],
+    ['gemini', 'effort'], ['gemini', 'tokens'],
+    ['grok', 'context'], ['grok', 'tokens'],
+  ]
+  for (const [vendor, id] of landed) {
+    const item = capsOf(data, vendor, 'local')[id]
+    assert.equal(item.status, 'done', `${vendor} 的「${id}」對應的 PR 已合併或單已關，表上要寫能用`)
+    assert.doesNotMatch(item.why ?? '', /還沒進主線|分支已寫好|修正已寫好|一定被擋/, `${vendor} 的「${id}」的 why 還停在還沒落地`)
+    assert.ok(!gapsOf(data, { vendor }).some(r => r.route === 'local' && r.id === id), `${vendor} 的「${id}」不該再出現在缺口清單`)
+  }
+})

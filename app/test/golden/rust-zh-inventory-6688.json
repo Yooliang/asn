@@ -19,15 +19,8 @@
       "prefix": "agent_setup/",
       "audience": "交給畫面",
       "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
-      "note": "codex_install、verified_install、agy_install、claude_install 等安裝錯誤句回畫面（setup.rs 另列一筆，不在本單範圍）",
+      "note": "codex_install、verified_install、agy_install、claude_install 等安裝錯誤句回畫面（claude_setup.rs 另列一筆，不在本單範圍）",
       "chineseLinesAtInventory": 214
-    },
-    {
-      "prefix": "agent_setup/setup.rs",
-      "audience": "交給畫面",
-      "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
-      "note": "本單範圍外（#6688 明寫扣掉 setup.rs），同類先登記免得守門漏",
-      "chineseLinesAtInventory": 36
     },
     {
       "prefix": "agent_tools/",
@@ -504,6 +497,13 @@
       "destination": "#3619",
       "note": "各家 *_login 已點名；其餘廠商句同批處理",
       "chineseLinesAtInventory": 168
+    },
+    {
+      "prefix": "vendors/claude/claude_setup.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
+      "note": "本單範圍外（#6688 明寫扣掉 claude_setup.rs），同類先登記免得守門漏",
+      "chineseLinesAtInventory": 36
     },
     {
       "prefix": "view/",

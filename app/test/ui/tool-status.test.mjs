@@ -67,7 +67,12 @@ test('#1548 後端：命令已登記、只在電腦端；最新版只連三個�
   const lib = srcModule('lib.rs')
   assert.match(lib, /agent_tools::ai_cli_status/)
   assert.match(rd('test/ui/android.test.mjs'), /'ai_cli_status'/, '手機的指令清單與畫面不能用它')
-  const st = rd('src-tauri/src/agent_tools/status.rs')
-  assert.doesNotMatch(rustProd(st), /credentials|auth\.json|\.credentials|read_to_string/, '登入狀態只問 CLI 自己，不讀憑證檔')
-  assert.doesNotMatch(rustProd(st), /https?:\/\//)
+  const doors = rd('src-tauri/src/vendors/tool_doors.rs')
+  const vendors = [...doors.matchAll(/#\[path = "([^"]+)"\]/g)].map(m => `vendors/${m[1]}`)
+  assert.equal(vendors.length, 7)
+  for (const f of ['agent_tools/status.rs', 'vendors/tool_doors.rs', ...vendors]) {
+    const st = rustProd(rd(`src-tauri/src/${f}`))
+    assert.doesNotMatch(st, /credentials|auth\.json|\.credentials|read_to_string/, `登入狀態只問 CLI 自己，不讀憑證檔：${f}`)
+    assert.doesNotMatch(st, /https?:\/\//, f)
+  }
 })
