@@ -146,6 +146,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     }
     if handle.state::<App>().shot.is_none() {
         tauri::async_runtime::spawn(doing_cmds::tell_windows(handle.clone()));
+        tauri::async_runtime::spawn(minimax_accounts::keep_loop(std::time::Duration::from_secs(30), std::time::Duration::from_secs(60)));
     }
     if handle.state::<App>().shot.is_none() {
         tauri::async_runtime::spawn(async {

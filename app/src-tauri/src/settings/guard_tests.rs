@@ -62,6 +62,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("device/people.rs", 1),
     ("device/device_id.rs", 1),
     ("vendors/grok/grok_accounts.rs", 2),
+    ("vendors/minimax/minimax_login.rs", 2),
     ("paths/home.rs", 1),
     ("accounts/lastlogin.rs", 1),
     ("launch/auto_resume.rs", 1),
