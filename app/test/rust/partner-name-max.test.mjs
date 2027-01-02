@@ -31,7 +31,7 @@ const SPOTS = {
   [`${RS}/launch/mod.rs`]: [/^\s*"bad_name" =>/],
   [`${RS}/launch/term.rs`]: [/pub const MAX_TITLE_CHARS/],
   [`${RS}/launch/live_process.rs`]: [/holders\.iter\(\)\.find_map\(\|h\| h\.name/],
-  [`${RS}/launch/claude_screen/held.rs`]: [/const HELD_SENDER_MAX/],
+  [`${RS}/vendors/claude/claude_held.rs`]: [/const HELD_SENDER_MAX/],
   [`${RS}/bridge/engines/acp_config.rs`]: [/s\.chars\(\)\.count\(\) <=/, /name 只能是字母、數字、中文、連字號/],
   [`${RS}/bridge/engines/pi.rs`]: [/t\.trim\(\)\.chars\(\)\.take\(/],
   [`${RS}/bridge/mail.rs`]: [/split_whitespace\(\)\.collect::<Vec<_>>\(\)\.join\(" "\)\.chars\(\)\.take\(/],

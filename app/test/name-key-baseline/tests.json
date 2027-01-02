@@ -29,10 +29,10 @@
    "app/src-tauri/src/cli/tests/recv_tests.rs": 1,
    "app/src-tauri/src/flags/test_var_guard.rs": 1,
    "app/src-tauri/src/inbox_mode/tests.rs": 1,
-   "app/src-tauri/src/launch/pi_term.rs": 1,
    "app/src-tauri/src/launch/taskmgr/tests.rs": 3,
    "app/src-tauri/src/quota/quota_core/merge/tests.rs": 1,
    "app/src-tauri/src/vendors/claude/claude_quota/tests.rs": 1,
+   "app/src-tauri/src/vendors/pi/pi_term.rs": 1,
    "app/test/fake-relay.mjs": 2,
    "app/test/helpers/render.mjs": 1,
    "app/test/logic/wezterm-linux-pins-guard.test.mjs": 1,
@@ -122,7 +122,14 @@
   "R4": {
    "app/src-tauri/src/bridge/engines/acp_worker/test_hooks.rs": 2,
    "app/src-tauri/src/bridge/tests/aegis_it.rs": 1,
-   "app/src-tauri/src/bridge/tests/engines_it.rs": 1
+   "app/src-tauri/src/bridge/tests/engines_it.rs": 1,
+   "app/src-tauri/src/vendors/claude/claude_accounts/tests.rs": 2,
+   "app/src-tauri/src/vendors/claude/claude_extra/source_tests.rs": 1,
+   "app/src-tauri/src/vendors/claude/claude_install.rs": 2,
+   "app/src-tauri/src/vendors/claude/claude_mod/tests.rs": 1,
+   "app/src-tauri/src/vendors/codex/codex_install.rs": 2,
+   "app/src-tauri/src/vendors/gemini/agy_install.rs": 2,
+   "app/src-tauri/src/vendors/gemini/agy_quota/tests.rs": 1
   },
   "R5": {
    "app/src-tauri/gen/android/app/src/test/java/tw/yooliang/asn/ExportPathTest.kt": 1,
@@ -132,7 +139,6 @@
    "app/src-tauri/src/bridge/engines/acp_worker/test_hooks.rs": 4,
    "app/src-tauri/src/bridge/engines/partner_queue/tests.rs": 4,
    "app/src-tauri/src/bridge/engines/pi.rs": 1,
-   "app/src-tauri/src/bridge/engines/pi_adopt.rs": 1,
    "app/src-tauri/src/bridge/partner_ops/tests.rs": 8,
    "app/src-tauri/src/bridge/roster/tests.rs": 2,
    "app/src-tauri/src/bridge/tests.rs": 6,
@@ -167,6 +173,7 @@
    "app/src-tauri/src/launch/watch_ledger.rs": 1,
    "app/src-tauri/src/mailroom/self_windows.rs": 1,
    "app/src-tauri/src/paths/datadir.rs": 1,
+   "app/src-tauri/src/vendors/pi/pi_adopt.rs": 1,
    "app/src-tauri/src/vendors/pi/pi_control.rs": 2,
    "app/src-tauri/tests/cli_bin.rs": 1
   },

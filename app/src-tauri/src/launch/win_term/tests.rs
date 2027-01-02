@@ -297,7 +297,7 @@ fn 守門_開關預設關_開窗與關閉的分岔點都看同一個開關() {
     assert!(win.contains("start_console_window_windows(title, command, args, cwd, console_hidden, &[])"), "退路＝0.1.113 的開法，參數原樣（顯示方式由呼叫端指定）");
     let noted = local.split("pub(super) fn start_window_noted").nth(1).unwrap().split("fn start_window_windows").next().unwrap();
     assert!(noted.contains("start_window_windows(title, command, args, cwd, hidden, false)"), "退回原生主控台一律看得見：畫面上沒有叫出視窗的入口");
-    let pi = include_str!("../pi_term.rs");
+    let pi = include_str!("../../vendors/pi/pi_term.rs");
     assert!(pi.contains("open_pi_gated(super::win_term::wezterm_windows(),"), "經 pi 的正式入口用開關");
     assert!(pi.contains("start_console_window_env(name, command, args, cwd, false, env)"), "pi 退回原生主控台一律看得見");
 }

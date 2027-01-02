@@ -1,4 +1,5 @@
 pub mod authenticode;
+#[path = "../vendors/claude/claude_login_flow.rs"]
 pub mod claude_login;
 pub mod device_login;
 pub mod device_remote;

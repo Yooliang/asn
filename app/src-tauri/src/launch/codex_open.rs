@@ -5,14 +5,17 @@ mod mail_tool;
 mod opened;
 pub(crate) mod own_provider;
 mod server;
+#[path = "../vendors/codex/codex_open_slash.rs"]
 pub(crate) mod slash;
 #[path = "../vendors/codex/codex_stop.rs"]
 pub(crate) mod stop;
+#[path = "../vendors/codex/codex_succeed.rs"]
 pub(crate) mod succeed;
 mod trust;
 #[cfg(test)]
 mod desk_tests;
 #[cfg(test)]
+#[path = "../vendors/codex/codex_open_slash_tests.rs"]
 mod slash_tests;
 #[cfg(test)]
 mod talk_tests;

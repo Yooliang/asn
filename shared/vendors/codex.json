@@ -18,8 +18,7 @@
           "status": "done"
         },
         "phone-login": {
-          "status": "ready",
-          "why": "主線現在一定被擋，修正已寫好",
+          "status": "done",
           "issues": [
             7529
           ]
@@ -53,8 +52,7 @@
           "status": "done"
         },
         "file-in": {
-          "status": "partial",
-          "why": "要到電腦上按同意，修正已寫好",
+          "status": "done",
           "issues": [
             7922
           ]
@@ -141,8 +139,8 @@
           ]
         },
         "terminal": {
-          "status": "ready",
-          "why": "寫好了，還沒進主線",
+          "status": "done",
+          "why": "更新前就開著的 Codex 視窗，要重開一次才認得",
           "issues": [
             7094
           ]
