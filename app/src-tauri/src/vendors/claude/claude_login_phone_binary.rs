@@ -187,3 +187,7 @@ pub fn real_owner(m: &std::fs::Metadata) -> u32 {
     m.uid()
 }
 
+#[cfg(not(unix))]
+pub fn real_owner(_m: &std::fs::Metadata) -> u32 {
+    0
+}
