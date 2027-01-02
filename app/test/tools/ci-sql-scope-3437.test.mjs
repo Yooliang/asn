@@ -25,6 +25,7 @@ const TABLE = [
   ['只改用量供應商文件（SQL 測試會讀）', ['docs/design/USAGE-VENDORS.md'], true],
   ['只改跨界讀的 Rust', ['app/src-tauri/src/inbox_mode.rs'], true],
   ['只改登入網域比對的 Rust', ['app/src-tauri/src/agent_setup/device_login.rs', 'app/src-tauri/src/device/device_relay.rs'], true],
+  ['只改 Codex 裝置碼登入主機的 Rust', ['app/src-tauri/src/vendors/codex/codex_device_login.rs'], true],
   ['只改跨界匯入的 release 檔', ['release/migration_risk.mjs'], true],
   ['只改 release 共用暫存目錄（github_release 匯入）', ['release/tmp_dir.mjs'], true],
   ['只改跨界匯入的 build/lib', ['build/lib/root.mjs'], true],
