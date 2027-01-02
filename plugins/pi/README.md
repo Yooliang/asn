@@ -48,7 +48,7 @@ pi install <ASN 原始碼>/plugins/pi
 不靠 Realtime、不靠 `recv --peek`：由 ASN 收發室橋（Rust，`bridge/engines/pi.rs`）收信，經本機檔案交給 pi。
 
 ```
-pi 擴充 ──每60秒──▶ ~/.asn/pi-windows/<sessionId>.json   （名單：名字、pid、idle／busy、at、內容用量 contextUsed／contextLimit、累積用量 usageTotal）
+pi 擴充 ──每60秒──▶ ~/.asn/pi-windows/<sessionId>.json   （名單：名字、pid、idle／busy、at、內容用量 contextUsed／contextLimit、累積用量 usageTotal、用的是訂閱還是金鑰 login）
 橋 ──收到寄給該視窗的信──▶ ~/.asn/pi-inbox/<sessionId>/<信件編號>.json   （原子寫入，寫成功才 ack）
 pi 擴充 ──每2秒掃──▶ pi.sendMessage(triggerTurn) 注入 ──▶ 檔案移到 done/（去重）
 pi（模型）處理完 ──asn_send(room=房間編號, reply_to=信件編號)──▶ 寄件人
@@ -62,6 +62,7 @@ pi（模型）處理完 ──asn_send(room=房間編號, reply_to=信件編號)
 - **帳本的信（擴充 0.4.0 起，#5162）**：收件檔帶 `ledger: true` 的，同樣閒置時才領、一次一封；領的時候先把檔改名到 `done/` 拿走，再改寫成收據 `{ id, ledger, step, ran, pid, at }`（不留內文）：`in` 進了對話、`over` 做完、`back` 沒收成要重給。做過沒有看橋的帳本，`done/` 有舊收據也不擋重給。橋只對 `ext` 6 以上這樣給。程式在 `letters.mjs`。
 - **程序掃描去重**：橋把已登記視窗的 pid（含 `pi` 包裝程序）從「僅顯示」的程序掃描中排除。
 - **內容用量**：心跳時讀 pi 的 `ctx.getContextUsage()`（`tokens`／`contextWindow`），有讀到才寫進登記檔的 `contextUsed`／`contextLimit`，橋算百分比進名單的共用欄位，用量列與抽屜照其他廠牌顯示。`tokens` 是 null（壓縮後、下一輪回覆前）或讀不到就不寫，畫面維持「無用量資料」，不放 0。
+- **訂閱還是金鑰**：心跳時問 pi 的 `ctx.modelRegistry.isUsingOAuth(ctx.model)`，用帳號登入寫 `plan`，用 API 金鑰寫 `key`，問不到就不寫。不讀 pi 的登入檔。
 - **累積用量**：心跳時照 pi 頁尾的算法，把對話檔裡每則回覆、工具結果、用量紀錄、分支摘要與壓縮帶的用量加總（`input` 不含快取），寫進登記檔的 `usageTotal`（`input`／`output`／`cacheRead`／`cacheWrite`）。有一筆讀不準、或全是零就整個不寫，不送少算的數字。橋巡檢時跟 Codex 一樣記進用量帳、送名單；比帳上少就照舊取較大的。舊擴充不帶這欄，用量列的累積那區照舊空著。
 - **橋端開關**：預設自動載入 pi 引擎（只讀資料夾，沒有子程序）；若設了 `ASN_ENGINES`，要明寫 `pi` 才載入。
 

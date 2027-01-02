@@ -26,7 +26,7 @@ impl Core {
         let (rows, no_handoff) = split_no_handoff(all, &no_handoff_sids(&windows));
         let mut out = with_compact_limit(rows, self.compact_limit());
         out.extend(no_handoff);
-        out
+        crate::bridge::usage_totals::pi::with_login(out)
     }
 
     fn compact_limit(&self) -> Option<u32> {
@@ -246,6 +246,7 @@ mod tests {
         assert!(!tick.contains("is_empty()"), "名單空也要呼叫：最後一個視窗關掉後，記錄與快取靠這一輪清");
         let report = src.split("fn usage_report_rows(").nth(1).unwrap().split("\n    }\n").next().unwrap();
         assert!(!report.contains("compact.is_some()"), "壓縮次數不知道的視窗也要上傳 token");
+        assert!(report.contains("usage_totals::pi::with_login(out)"), "pi 用的是訂閱還是金鑰要跟著用量送（#1918）");
     }
 
     #[test]
@@ -260,6 +261,7 @@ mod tests {
             ("bridge/engines/pi.rs", "fn usage_total("),
             ("bridge/engines/pi.rs", "pub fn usage_totals("),
             ("bridge/engines/pi.rs", "usage_totals::pi::set_totals("),
+            ("bridge/engines/pi.rs", "usage_totals::pi::set_logins("),
             ("bridge/engines/codex.rs", "usage_totals::codex::set_rollouts("),
             ("bridge/partner_ops/compact.rs", "usage_totals::publish_custom("),
         ];
