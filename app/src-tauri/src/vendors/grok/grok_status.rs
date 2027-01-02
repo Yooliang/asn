@@ -23,7 +23,7 @@ pub fn latest_with(ask: Runner) -> Result<String, String> {
 
 pub fn latest_here() -> Result<String, String> {
     latest_with(&|args, limit| {
-        let mut env = models::grok_env_from(&models::os_vars());
+        let mut env = models::clean_env_from(&models::os_vars());
         env.push((NO_SELF_UPDATE.0.into(), NO_SELF_UPDATE.1.into()));
         let spec = models::spawn_for(Vendor::Grok, args, env, false).ok_or("grok not found")?;
         run_blocking(spec, limit).map_err(|e| e.reason(&format!("grok {}", args.join(" "))))

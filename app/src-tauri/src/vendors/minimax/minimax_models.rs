@@ -1,9 +1,25 @@
 use crate::agent_setup::proc::Spawner;
 use crate::agent_tools::acp_login::{ask, clean_spawner, mcode_login_told, odd_answer, signed_out, NoAnswer};
-use crate::agent_tools::models::{Code, ModelEntry, Vendor, VendorModels};
+use crate::agent_tools::models::sources::{ModelSource, Reads};
+use crate::agent_tools::models::{Code, ModelEntry, Vendor, VendorModels, PROBE_TIMEOUT};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+pub const SOURCE: ModelSource = ModelSource {
+    vendor: Vendor::Minimax,
+    id: "minimax",
+    program: "mcode",
+    reads: Reads::Itself(|asked_by_user| Box::pin(read_aside(asked_by_user))),
+    from_text: |text| serde_json::from_str(text).map_or_else(|e| VendorModels::error(Vendor::Minimax, Code::ParseFailed, e.to_string()), |answer| models_from(&answer)),
+    report_max: None,
+    slow_to_ask: true,
+};
+
+async fn read_aside(asked_by_user: bool) -> VendorModels {
+    let asked = tokio::task::spawn_blocking(move || read(PROBE_TIMEOUT, asked_by_user)).await;
+    asked.unwrap_or_else(|e| VendorModels::error(Vendor::Minimax, Code::SpawnFailed, e.to_string()))
+}
 
 const THINKING: &str = "/_meta/minimax-code~1model/thinking/effortOptions";
 
@@ -33,7 +49,7 @@ fn asked(spawner: &dyn Spawner, exe: &Path, args: &[&str], cwd: &Path, timeout: 
     }
 }
 
-pub fn read(timeout: Duration, asked_by_user: bool) -> VendorModels {
+fn read(timeout: Duration, asked_by_user: bool) -> VendorModels {
     read_from(crate::agent_tools::resolve_binary("mcode"), asked_by_user, mcode_login_told, &|exe| asked(&clean_spawner(), exe, &["acp"], &std::env::temp_dir(), timeout))
 }
 
