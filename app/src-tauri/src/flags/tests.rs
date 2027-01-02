@@ -170,6 +170,7 @@ fn pinned_value(name: &str, bridge: &crate::bridge::core::Config, aegis: &crate:
         "ASN_MAILBOX_NAME" => bridge.mailbox_name.replace("NODE", "<節點>"),
         "ASN_MAILBOX_MODEL" => bridge.model.clone(),
         "ASN_CODEX_MANAGE" => crate::launch::codex_open::desk::manage_on().to_string(),
+        "ASN_MINIMAX_ACCOUNTS" => crate::minimax_accounts::on().to_string(),
         "ASN_WAIT_ALERT" => bridge.wait_alert.to_string(),
         "ASN_TYPE_OWNER_MAIL" => bridge.type_owner_mail.to_string(),
         "ASN_FORWARD_EXACT_UNVERIFIED" => bridge.forward_exact_unverified.to_string(),

@@ -23,7 +23,9 @@ pub mod codex_ops;
 #[path = "../../vendors/codex/codex_state.rs"]
 pub mod codex_state;
 #[path = "../../vendors/codex/codex_lock.rs"]
-pub mod codex_lock; pub mod codex_shared;
+pub mod codex_lock;
+#[path = "../../vendors/codex/codex_shared.rs"]
+pub mod codex_shared;
 #[path = "../../vendors/grok/grok_adopt.rs"]
 pub mod grok_adopt;
 #[path = "../../vendors/grok/grok_args.rs"]
@@ -55,7 +57,7 @@ pub mod term_typed;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]
-mod claude_state_4487_tests;
+#[path = "../../vendors/claude/claude_state_4487_tests.rs"] mod claude_state_4487_tests;
 
 use super::attach_ready::{AttachReady, Lines, Turn};
 use super::roster::Window;
@@ -76,6 +78,8 @@ pub const CLAUDE_SESSION_SOURCE: &str = "claude-session";
 pub fn state_source_of(w: &Window) -> Option<&'static str> {
     match w.engine.as_str() {
         codex::ENGINE_ID => Some(codex::STATE_SOURCE),
+        pi::ENGINE_ID => Some(pi::STATE_SOURCE),
+        acp::ENGINE_ID => Some(acp::STATE_SOURCE),
         "claude" if w.pid != 0 => Some(if w.mod_loaded { CLAUDE_PLUGIN_SOURCE } else { CLAUDE_SESSION_SOURCE }),
         _ => None,
     }

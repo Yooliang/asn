@@ -460,9 +460,7 @@ pub(super) fn normalize_title(raw: &str) -> Result<String, String> {
     Ok(t.to_string())
 }
 
-#[cfg(test)]
-#[path = "grok_prompt_tests.rs"]
-mod grok_tests;
+#[cfg(test)] #[path = "../../vendors/grok/grok_prompt_tests.rs"] mod grok_tests;
 
 #[cfg(test)]
 #[path = "mcode_prompt_tests.rs"]

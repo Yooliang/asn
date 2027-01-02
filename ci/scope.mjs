@@ -140,6 +140,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/account/context-usage.mjs',
   'app/ui/lib/account/host-approve.mjs',
   'app/ui/lib/account/login.mjs',
+  'app/ui/lib/account/minimax-accounts.mjs',
   'app/ui/lib/account/roster-cache.mjs',
   'app/ui/lib/account/switch-result.mjs',
   'app/ui/lib/account/switch-vendors.mjs',

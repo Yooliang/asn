@@ -122,6 +122,18 @@
     },
     {
       "node": "n_abc123",
+      "vendor": "minimax",
+      "email": "x@y",
+      "client_id": "0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10",
+      "out": {
+        "node": "n_abc123",
+        "vendor": "minimax",
+        "email": "x@y",
+        "client_id": "0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10"
+      }
+    },
+    {
+      "node": "n_abc123",
       "vendor": "gemini",
       "email": "x@y",
       "error": "這個服務的帳號還不能從這裡切換"

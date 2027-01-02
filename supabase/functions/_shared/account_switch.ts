@@ -199,14 +199,16 @@ export function parseReportEntries(b: Json): ParsedReport | null {
 }
 export const parseReport = (b: Json): ReportedAccount[] | null => parseReportEntries(b)?.accounts ?? null;
 
-export type SwitchRequest = { node: string; vendor: "claude" | "grok" | "codex"; email: string };
+const SWITCH_VENDORS = ["claude", "grok", "codex", "minimax"] as const;
+export type SwitchRequest = { node: string; vendor: typeof SWITCH_VENDORS[number]; email: string };
 export function parseSwitch(b: Json): SwitchRequest | { error: string } {
   if (!b || typeof b !== "object" || Array.isArray(b)) return { error: "bad_request" };
   if (typeof b.node !== "string" || !NODE_ID_RE.test(b.node)) return { error: "bad_request" };
-  if (b.vendor !== "claude" && b.vendor !== "grok" && b.vendor !== "codex") return { error: "bad_vendor" };
+  const vendor = SWITCH_VENDORS.find((v) => v === b.vendor);
+  if (!vendor) return { error: "bad_vendor" };
   const email = cleanEmail(b.email);
   if (!email) return { error: "bad_email" };
-  return { node: b.node, vendor: b.vendor, email };
+  return { node: b.node, vendor, email };
 }
 
 const call = rpcCall(fail);

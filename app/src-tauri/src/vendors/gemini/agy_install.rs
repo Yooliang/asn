@@ -218,6 +218,8 @@ fn install_unless_foreign(sig: &dyn SignatureCheck, found: Option<&Path>, local:
     }
 }
 
+pub const WAY: crate::agent_tools::install_doors::VerifiedWay = crate::agent_tools::install_doors::VerifiedWay { tool: "agy", install: install_here, ours: Some(is_ours), before_launch: Some(launchable) };
+
 pub fn install_here(found: Option<&Path>) -> Result<String, String> {
     let _busy = vi::InstallBusy::take()?;
     let platform = platform()?;
@@ -601,15 +603,15 @@ mod tests {
             ("bridge/core.rs", "只找 claude"),
             ("bridge/engines/acp_client.rs", "標準 ACP 通道，agy 走 acp_agy.rs"),
             ("bridge/engines/codex.rs", "只起 codex"),
-            ("bridge/engines/codex/detected.rs", "只找 codex"),
+            ("vendors/codex/codex_detected.rs", "只找 codex"),
             ("bridge/engines/partner_queue.rs", "只回答有沒有"),
-            ("launch/codex_open/server.rs", "只起 codex"),
-            ("launch/pi_setup.rs", "只找 pi"),
+            ("vendors/codex/codex_server.rs", "只起 codex"),
+            ("vendors/pi/pi_setup.rs", "只找 pi"),
             ("launch/profiles.rs", "只寫設定，由 acp_agy.rs 起"),
-            ("launch/term/grok_resume.rs", "只起 grok"),
+            ("vendors/grok/grok_resume.rs", "只起 grok"),
             ("launch/screen_reading/claude.rs", "只找 claude"),
             ("launch/term/facade.rs", "只回答開不開得了"),
-            ("launch/term/helpers.rs", "只從設定拿指令，由 term/open.rs 起"),
+            ("launch/term/helpers.rs", "只從設定拿指令，由 term/open.rs 起"), ("vendors/minimax/minimax_models.rs", "只起 mcode"),
             ("vendors/grok/grok_quota.rs", "只回答 grok 有沒有"),
         ];
         const ALSO: [&str; 1] = ["shell/login_phone/agent.rs"];
@@ -618,7 +620,8 @@ mod tests {
             let file = file.replace('\\', "/");
             let finds = ["resolve_binary(", "resolve_command(", "Rpc::spawn("].iter().any(|f| code.contains(f));
             if ASKS.contains(&file.as_str()) {
-                assert!(code.contains("agy_install::launchable"), "{file} 會起 agy，起之前要先問 agy_install::launchable");
+                let asks = code.contains("agy_install::launchable") || (code.contains("install_doors::of(&def.id)") && code.contains("way.launch_exe("));
+                assert!(asks, "{file} 會起 agy，起之前要先問 agy_install::launchable，或照登記表呼叫 launch_exe");
                 seen.push(file);
             } else if finds {
                 assert!(NO_LAUNCH.iter().any(|(f, _)| *f == file) || ALSO.contains(&file.as_str()), "{file} 新找了執行檔：會起 agy 的話先問 agy_install::launchable 並加進 ASKS，不會的話寫進 NO_LAUNCH 與原因");

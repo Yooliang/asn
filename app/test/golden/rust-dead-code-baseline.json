@@ -14,8 +14,7 @@
       "engine": 1
     },
     "src/agent_tools/models/mod.rs": {
-      "ALL": 1,
-      "pi_list_text": 1
+      "ALL": 1
     },
     "src/bridge/compact.rs": {
       "quota_from_view": 1,
@@ -135,9 +134,6 @@
     },
     "src/launch/stuck_prompt.rs": {
       "excerpt_of": 1
-    },
-    "src/launch/switch.rs": {
-      "kill_set": 1
     },
     "src/launch/term.rs": {
       "Fixed": 1
@@ -410,9 +406,6 @@
       "allow dead_code": 1
     },
     "src/launch/stuck_resume.rs": {
-      "allow dead_code": 1
-    },
-    "src/launch/switch.rs": {
       "allow dead_code": 1
     },
     "src/launch/term.rs": {

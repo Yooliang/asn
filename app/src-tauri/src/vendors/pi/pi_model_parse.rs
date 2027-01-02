@@ -1,6 +1,29 @@
-use crate::agent_tools::models::{push_unique, ModelEntry};
+use crate::agent_tools::models::sources::{ModelSource, Reads, Remote};
+use crate::agent_tools::models::{os_vars, push_unique, run_blocking, spawn_for, whole_env_from, ModelEntry, RunFail, Vendor, VendorModels, PI_REPORT_MAX_MODELS, PROBE_TIMEOUT};
+use crate::vendor_adapter::ModelList;
 
-pub fn parse_pi(text: &str) -> Vec<ModelEntry> {
+pub const SOURCE: ModelSource = ModelSource {
+    id: "pi",
+    program: "pi",
+    reads: Reads::Command { ask: model_list, env: whole_env_from },
+    from_text: |text| VendorModels::from_rows(Vendor::Pi, text, parse_pi(text)),
+    report_max: Some(PI_REPORT_MAX_MODELS),
+    slow_to_ask: false,
+    on: || true,
+    remote: Remote::No,
+};
+
+fn model_list() -> ModelList {
+    ModelList { args: &["--list-models"], with_stderr: true }
+}
+
+pub fn list_text_blocking() -> Result<String, RunFail> {
+    let ask = model_list();
+    let spec = spawn_for(Vendor::Pi, ask.args, whole_env_from(&os_vars()), ask.with_stderr).ok_or_else(|| RunFail::Spawn("no pi on this computer".into()))?;
+    run_blocking(spec, PROBE_TIMEOUT)
+}
+
+fn parse_pi(text: &str) -> Vec<ModelEntry> {
     let mut out = Vec::new();
     for m in crate::launch::pi_models::parse_models(text) {
         if !push_unique(&mut out, &format!("{}/{}", m.provider, m.model), &m.model) {

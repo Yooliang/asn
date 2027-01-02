@@ -24,8 +24,8 @@
       "status": "done"
     },
     "file-out": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "done",
+      "why": "一對一和群組寄附件都已進主線；還沒在真的雲端試過"
     },
     "call": {
       "status": "done"
@@ -82,7 +82,7 @@
     },
     "answer": {
       "status": "partial",
-      "why": "只能回信；在 ASN 直接按同意的寫好了，還沒進主線"
+      "why": "只能回信；雲端範本只收改名和詳情操作，沒有在 ASN 直接按同意的操作"
     },
     "terminal": {
       "status": "na",

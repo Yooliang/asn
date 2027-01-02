@@ -278,7 +278,7 @@ impl PartnerOps {
         let carried = ready.perm.read_after_close();
         self.log.line(&format!("takeover: permission mode seen={} carried={}", carried.seen, carried.argv != ready.perm.argv));
         let manual = switch::manual_command_for(ready.system, &ready.cwd.to_string_lossy(), &carried.argv, ready.config_dir.as_deref());
-        let plan = Plan { name: ready.name.clone(), cwd: ready.cwd.clone(), argv: carried.argv, in_wt: false };
+        let plan = Plan { name: ready.name.clone(), cwd: ready.cwd.clone(), argv: carried.argv, _in_wt: false };
         let gone = |stage: &'static str, reason: String| Stopped { stage, reason, manual: manual.clone(), closed: true };
         if let Err(e) = self.env.launch(&plan) {
             if !self.env.launch_parked() {

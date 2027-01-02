@@ -244,7 +244,7 @@ const scanned = () => {
   for (const f of walk(UI).filter(f => /\.(m?js|html)$/.test(f) && !f.includes(`${path.sep}lib${path.sep}web${path.sep}`))) {
     for (const m of fs.readFileSync(f, 'utf8').matchAll(/\b(?:invoke|call)\(\s*['"`]([A-Za-z0-9_]+)['"`]/g)) names.add(m[1])
   }
-  for (const n of ['grok_account_switch', 'claude_account_switch', 'relay_room_read', 'relay_room_post']) names.add(n)
+  for (const n of ['grok_account_switch', 'claude_account_switch', 'minimax_account_switch', 'relay_room_read', 'relay_room_post']) names.add(n)
   return names
 }
 

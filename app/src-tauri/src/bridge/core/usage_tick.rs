@@ -23,9 +23,9 @@ impl Core {
         let live: Vec<String> = usage_targets(&windows).into_iter().map(|t| t.1).collect();
         let live_rows = crate::bridge::usage_totals::published_rows(&dir, now).into_iter().filter(|r| live.iter().any(|s| *s == r.session_id)).collect();
         let all: Vec<serde_json::Value> = crate::bridge::usage_totals::rows_with_custom(live_rows, crate::bridge::usage_totals::custom_of).into_iter().filter_map(|r| serde_json::to_value(r).ok()).collect();
-        let (rows, codex) = split_codex(all, &no_handoff_sids(&windows));
+        let (rows, no_handoff) = split_no_handoff(all, &no_handoff_sids(&windows));
         let mut out = with_compact_limit(rows, self.compact_limit());
-        out.extend(codex);
+        out.extend(no_handoff);
         out
     }
 
@@ -125,8 +125,8 @@ fn no_handoff_with(windows: &[roster::Window], told: impl Fn(&str) -> bool) -> V
     windows.iter().filter(|w| patrolled_vendor(w, &told).is_some_and(|v| !v.handoff)).filter_map(|w| w.session_id.clone()).collect()
 }
 
-fn split_codex(rows: Vec<serde_json::Value>, codex: &[String]) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
-    rows.into_iter().partition(|r| !r.get("session_id").and_then(|v| v.as_str()).is_some_and(|s| codex.iter().any(|c| c == s)))
+fn split_no_handoff(rows: Vec<serde_json::Value>, no_handoff: &[String]) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+    rows.into_iter().partition(|r| !r.get("session_id").and_then(|v| v.as_str()).is_some_and(|s| no_handoff.iter().any(|c| c == s)))
 }
 
 #[cfg(test)]
@@ -162,7 +162,7 @@ mod tests {
     #[test]
     fn codex_的用量列不帶自動交接次數_claude_照帶() {
         let codex = "019b2c3d-0000-7000-8000-00000000000c".to_string();
-        let (rows, other) = split_codex(vec![row("sess-aaaa"), row(&codex), serde_json::json!(7)], &[codex.clone()]);
+        let (rows, other) = split_no_handoff(vec![row("sess-aaaa"), row(&codex), serde_json::json!(7)], &[codex.clone()]);
         let mut out = with_compact_limit(rows, Some(4));
         out.extend(other);
         assert_eq!(out.len(), 3);
@@ -183,7 +183,7 @@ mod tests {
                 continue;
             }
             assert_eq!(targets, vec!["sess-row".to_string()], "{} 要巡", v.engine);
-            let (rows, other) = split_codex(vec![row("sess-row")], &no_handoff_sids(&[w]));
+            let (rows, other) = split_no_handoff(vec![row("sess-row")], &no_handoff_sids(&[w]));
             let mut out = with_compact_limit(rows, Some(4));
             out.extend(other);
             assert_eq!(out.len(), 1, "{} 的用量列照樣送出", v.engine);
@@ -340,7 +340,8 @@ mod tests {
         let src = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core/usage_tick.rs")).replace("\r\n", "\n");
         let body = src.split("fn usage_report_rows(").nth(1).unwrap().split("\n    }\n").next().unwrap();
         assert!(body.contains("with_compact_limit(rows, self.compact_limit())"), "usage_report_rows 要把設定的自動交接次數帶進每一列");
-        assert!(body.contains("split_codex(all, &no_handoff_sids(&windows))") && body.contains("out.extend(codex);"), "Codex 與 pi 的列分開、不帶自動交接次數，但照樣送出");
+        assert!(body.contains("split_no_handoff(all, &no_handoff_sids(&windows))") && body.contains("out.extend(no_handoff);"), "沒有自動交接的列分開、不帶自動交接次數，但照樣送出");
+        assert!(!src.contains("split_codex"), "分列的是沒有自動交接的列（照 USAGE_VENDORS 表，不只 Codex），共用檔不留廠牌名 split_codex");
         assert!(src.contains(r#"obj.insert("compact_limit".to_string(), serde_json::json!(n))"#), "欄位名要是 compact_limit（後台 asn_relay_partner_usage_put 收的名字）");
         assert!(src.contains("(!handoff_off).then_some(n)"), "沒開自動交接要不帶，不能改成帶 0");
     }
