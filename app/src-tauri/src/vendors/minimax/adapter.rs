@@ -1,6 +1,7 @@
-use crate::vendor_adapter::{Menu, Resting, VendorAdapter};
+use crate::vendor_adapter::{Menu, Refused, Resting, VendorAdapter};
 
 pub mod menu;
+pub mod refused;
 pub mod screen;
 
 pub struct MiniMax;
@@ -37,5 +38,9 @@ impl VendorAdapter for MiniMax {
 
     fn menu(&self, screen: &str) -> Option<Menu> {
         menu::read(screen)
+    }
+
+    fn refused(&self, who: &str, error: &str, now_ms: i64) -> Option<Refused> {
+        refused::read(who, error, now_ms)
     }
 }
