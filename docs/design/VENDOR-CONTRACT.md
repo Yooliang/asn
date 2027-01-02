@@ -56,12 +56,17 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 | `terminal_args` | 開在終端時多帶的參數。核心給一個「去拿那一組」的函式，用得到的那家才拿，認不得就不帶 |
 | `remote_background` | 別台電腦能不能開它的背景夥伴 |
 | `resting` | 看終端畫面說它在忙、有空、輸入框有字、還是看不出來。沒有這種規則的不寫。取樣兩次、比對有沒有變，由核心做 |
+| `refused` | 廠商擋下來時是額度用完還是送太快、多久後重置，以及要跟寄件人說的話。看不出來的回空的，照共用的說法 |
+| `compaction_sign` | 怎麼知道它壓縮過對話：會自己說（Grok），或不會說、看用量從過半掉到不到一半算一次（MiniMax）。這兩種會記住次數，ASN 重開接著數。不寫就是不知道，不記也不顯示。Gemini 走自己的通道，次數由通道數，這裡不寫 |
+| `quota_in_use` | 自動換班前要看的額度：現在登入的那個帳號讀到的那幾條。分不出來就回空的，只提醒、不自動換 |
 | `menu` | 這一家的選單長得跟大家不一樣時才寫：問題、每一項要按的鍵和字、現在停在哪一項。認得是選單但不能替人按（例如可以複選），就給空的選項；要按的是 Enter 就給 `ENTER`。不寫就用共用的判讀。畫面和代答都問這一支，按哪一項一律由人決定 |
 | `channel_args` | 內建通道的啟動參數。不寫就照啟動設定原樣 |
-| `model_list` | 列型號用哪一句指令、要不要連錯誤輸出一起讀。還沒搬列型號的那家不寫 |
+| `model_list` | 列型號用哪一句指令、要不要連錯誤輸出一起讀。還沒搬列型號的那家不寫。沒有這種指令的也不寫，例如 MiniMax 要開一段不送話的對話來問，寫在 `vendors/minimax/minimax_models.rs` |
 | `model_rows` | 把「列型號」的輸出拆成代號和顯示名。讀不懂就回原因，寫進記錄 |
 
 行程叫什麼、從哪個套件跑起來、哪些參數沒有終端畫面，寫成各家資料夾裡的一個 `MARK`，再加進 `app/src-tauri/src/vendors/process_marks.rs` 的 `MARKS`。
+
+這一家現在列得出哪些型號，寫成各家資料夾裡的一個 `SOURCE`，再加進 `app/src-tauri/src/vendors/model_sources.rs` 的 `SOURCES`。快取、逾時和筆數上限在共用那邊，各家不自己管。
 
 - 這一側只描述，不開程式、不讀寫檔、不連線。要不要照做由核心決定：執行檔檔名、控制字元、允許的資料夾，檢查都留在原本的地方。
 - 還沒搬的 `agy` 部分：安裝、登入、讀額度、工具分類。
@@ -173,7 +178,7 @@ pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只�
 電腦在啟動設定摘要裡回報 `launch_model_vendors`，例如 `["claude", "gemini"]`。別台的畫面只給清單裡有的那幾家選型號。
 
 - 舊版電腦沒有這一項，當成只有 Claude、Gemini 能選；連選型號都不收的更舊版本，寫「那台電腦的 ASN 版本較舊，不能選型號，請先更新」。
-- 新的一家做好收型號之後，把自己的代號加進 `app/src-tauri/src/bridge/launcher/remote_model.rs` 的 `REMOTE_MODEL_VENDORS`，再到 `app/ui/lib/launch/model-catalog.mjs` 的 `LAUNCH_MODEL_RUN` 寫它是哪一種開法。測試會真的送一個型號進去，回報說能選卻不收，或收了沒回報，都會紅。
+- 新的一家做好收型號之後，在自己的 `SOURCE` 把 `remote` 填成它收型號的方式（`app/src-tauri/src/vendors/model_sources.rs` 的 `Remote`），再到 `app/ui/lib/launch/model-catalog.mjs` 的 `LAUNCH_MODEL_RUN` 寫它是哪一種開法。測試會真的送一個型號進去，回報說能選卻不收，或收了沒回報，都會紅。
 - 畫面判斷只問 `app/ui/lib/launch/remote-launch-models.mjs` 的 `remoteModelVendors`。
 
 ## 額度的兩種形狀

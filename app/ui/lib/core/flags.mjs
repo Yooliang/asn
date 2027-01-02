@@ -13,6 +13,9 @@ export const PI_VIA_READY = true
 
 export const CODEX_MANAGE_UI = false
 
+export const MINIMAX_ACCOUNTS_UI = false
+export const minimaxAccountsOn = () => MINIMAX_ACCOUNTS_UI === true || globalThis.__smokeMinimaxAccounts === true
+
 export const codexManageOn = () => CODEX_MANAGE_UI === true || globalThis.__smokeCodexManage === true
 
 const INSTALL_BTN = Object.freeze({ claude: LAUNCH_INSTALL_BTN, codex: LAUNCH_INSTALL_CODEX_BTN, agy: LAUNCH_INSTALL_GEMINI_BTN, pi: LAUNCH_INSTALL_PI_BTN, mcode: LAUNCH_INSTALL_MINIMAX_BTN, grok: LAUNCH_INSTALL_GROK_BTN })
@@ -54,5 +57,12 @@ export const FLAGS = Object.freeze([
     purpose: t('flags.codex_manage'),
     readers: Object.freeze(['ui/lib/partner/partner-ops.mjs']),
     via: Object.freeze(['codexManageOn']),
+  }),
+  Object.freeze({
+    name: 'MINIMAX_ACCOUNTS_UI',
+    value: MINIMAX_ACCOUNTS_UI,
+    purpose: t('flags.minimax_accounts'),
+    readers: Object.freeze(['ui/lib/account/switch-vendors.mjs']),
+    via: Object.freeze(['minimaxAccountsOn']),
   }),
 ])

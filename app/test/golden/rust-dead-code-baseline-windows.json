@@ -14,8 +14,7 @@
       "engine": 1
     },
     "src/agent_tools/models/mod.rs": {
-      "ALL": 1,
-      "pi_list_text": 1
+      "ALL": 1
     },
     "src/bridge/compact.rs": {
       "quota_from_view": 1,
@@ -116,9 +115,6 @@
     "src/launch/stuck_prompt.rs": {
       "excerpt_of": 1
     },
-    "src/launch/switch.rs": {
-      "kill_set": 1
-    },
     "src/launch/term.rs": {
       "Fixed": 1
     },
@@ -210,22 +206,6 @@
     "src/shell/first_run.rs": {
       "decide": 1,
       "dir_has_entries": 1
-    },
-    "src/shell/login_phone/binary.rs": {
-      "NOT_SERVICE": 1,
-      "SCRIPT_INSTALL": 1,
-      "WRITABLE": 1,
-      "euid": 1,
-      "floor": 1,
-      "gid": 1,
-      "group_file": 1,
-      "group_is_private": 1,
-      "group_of": 1,
-      "owner_of": 1,
-      "passwd_file": 1,
-      "primary_users_of": 1,
-      "refuse_script": 1,
-      "user": 1
     },
     "src/util/model_id.rs": {
       "MODEL_ID_PATTERN": 1

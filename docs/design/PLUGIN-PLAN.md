@@ -108,7 +108,7 @@
 | ACP 背景通道（Gemini＝agy、Grok） | `bridge/engines/acp_agy.rs`（`AgyDriver`，`agy_args:21`）、`acp.rs`、`acp_client.rs`、`acp_models.rs:73`（`parse_agy_models`）、`acp_policy.rs:75`（`category_of_agy_tool`） | 核心已有 `Driver`／`Guard` 兩個 trait（`acp_worker.rs:69,77`） |
 | Codex／pi 信件側引擎 | `bridge/engines/codex.rs`、`vendors/codex/codex_ops.rs`、`vendors/codex/codex_state.rs`、`pi.rs`、`pi_control.rs`、`pi_adopt.rs`、`grok_adopt.rs` | 已實作核心的 `Engine` trait（`engines/mod.rs:68`） |
 | 遠端開窗允許規則 | `bridge/launcher.rs:70-77`（`remote_allowed`：視窗型只認 engine 為空／claude／pi；背景型只認 grok、gemini 的 acp） | 規則寫死廠商名 |
-| 換模型、視窗管理 | `launch/switch.rs`（`looks_like_claude:120`、`rewrite_args:195`）、`bridge/partner_ops.rs`（pi 走 `pi_control`，Codex 走 `codex_ops`）、`launch/console.rs:115-129`（依 engine 分三路） | |
+| 換模型、視窗管理 | `vendors/claude/claude_switch.rs`（`looks_like_claude:120`、`rewrite_args:195`）、`bridge/partner_ops.rs`（pi 走 `pi_control`，Codex 走 `codex_ops`）、`launch/console.rs:115-129`（依 engine 分三路） | |
 | 額度、帳號 | `acct_remote.rs`（字串次數 52）、`claude_quota.rs`、`claude_accounts.rs`、`codex_accounts.rs` | **這版計畫不動**：屬額度系統（0.2.13）而非廠商適配 |
 
 另外有兩個已存在、可直接沿用的介面，**新設計要接在它們旁邊，不要平行再造一套**：
@@ -479,7 +479,7 @@ Rust 與資料都沒有格式變更：revert 即可。**不使用執行期旗標
 | Grok（0.2.21） | `grok_input_box`／`grok_processing`（閒置判斷）→ `classify_screen` 的 `Idle`／`Busy`；`grok_adopt.rs`（接手既有 grok 對話）→ `adopt_hint`；ACP 驅動登記；安裝與登入判斷 |
 | Codex（0.2.21） | 啟動參數（`launcher-profiles.mjs:44-56`、`profiles.rs`）；`codex_ops.rs` 的關閉與換模型目前標「未實機驗證」（`engines/mod.rs:17`），**搬遷時不補功能、不轉正**，維持現狀；安裝與登入判斷 |
 | pi（0.2.22） | 啟動需帶擴充與提供者／模型（`LocalLaunchReq.pi_provider/pi_model`，`launch/mod.rs:73-77`）；「經 pi」同時是運行方式 `asn-term-pi` 與廠商 `pi` 本身，manifest 要能表達「channelOnly」（`model-catalog.mjs:58`）；`pi_route` 有內容；`pi_setup.rs` 的判斷與參數、`connect-tools.mjs` 的 `piLogin`（§5.2b） |
-| Claude（0.2.23） | `claude_screen.rs` 整檔搬到 `vendors/claude/screen.rs`（它本來就是純函式，連測試一起搬）；`launch/switch.rs`、`subagents.rs`、`tasks.rs` 屬 Claude 專屬的視窗資訊，歸 `vendors/claude/`；登入失效的 `login_watch.rs` 屬核心偵測（讀紀錄檔），只把「哪種錯誤算失效」這份判斷交給適配的 `judge_login`；`claude_install.rs`／`claude_login.rs` 流程留核心、判斷與參數進適配。asn終端（原生 cli）的白名單擴充由 #931 處理（§2.3.1） |
+| Claude（0.2.23） | `claude_screen.rs` 整檔搬到 `vendors/claude/screen.rs`（它本來就是純函式，連測試一起搬）；`vendors/claude/claude_switch.rs`、`subagents.rs`、`tasks.rs` 屬 Claude 專屬的視窗資訊，歸 `vendors/claude/`；登入失效的 `login_watch.rs` 屬核心偵測（讀紀錄檔），只把「哪種錯誤算失效」這份判斷交給適配的 `judge_login`；`claude_install.rs`／`claude_login.rs` 流程留核心、判斷與參數進適配。asn終端（原生 cli）的白名單擴充由 #931 處理（§2.3.1） |
 
 ### 6.3 要補進介面的東西（在 0.2.20 後才看得出缺什麼）
 

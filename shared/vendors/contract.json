@@ -404,7 +404,7 @@
       "gives": "交接檔位置、新視窗或新對話、沿用的型號；等交接時進來的信排給新的那一任；交接沒寫完就不關舊的",
       "cannot": "它的對話已經壞了、寫不出交接時，回失敗並帶 next＝new_chat，那句話寫明從選單按「開新對話」；失敗那一行不放按鈕",
       "claude": [
-        "app/src-tauri/src/bridge/partner_ops/handover.rs#ClaudeSide"
+        "app/src-tauri/src/vendors/claude/claude_handover.rs#ClaudeSide"
       ],
       "plug": [
         "app/src-tauri/src/bridge/partner_ops/handover.rs#HandoverSide",

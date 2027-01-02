@@ -1,10 +1,11 @@
-use super::late_3815::{drain, launch, lharness, open, LH, PID};
+use super::late_3815::{drain, launch, lharness, lharness_waiting, open, LATE_MS, LH, PID};
 use super::*;
 
 const WORDS: &str = "幫我看一下";
+const PATIENT_MS: u64 = 5_000;
 
 fn restart(p: &mut LH, wired: bool) {
-    let (env, l, rx, hooked) = open(&p.h, p.env.base.clone(), wired);
+    let (env, l, rx, hooked) = open(&p.h, p.env.base.clone(), wired, LATE_MS);
     l.resume_late();
     p.h.core.set_launcher(l.clone());
     (p.env, p.l, p.rx, p.hooked) = (env, l, rx, hooked);
@@ -69,7 +70,7 @@ async fn _7378_重開之後使用者先在視窗裡說過話_不送() {
 
 #[tokio::test]
 async fn _7378_重開之前就開好送出的_重開後不再等() {
-    let mut p = lharness(true).await;
+    let mut p = lharness_waiting(true, PATIENT_MS).await;
     let cwd = p.proj.path().to_path_buf();
     p.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-重3", &cwd, json!({"partner_id": PID, "first_message": WORDS})));
     p.h.core.pull("bell", T0).await;
@@ -84,7 +85,7 @@ async fn _7378_重開之前就開好送出的_重開後不再等() {
 
 #[tokio::test]
 async fn _7378_還在等視窗出現時就重開_也接著等() {
-    let mut p = lharness(true).await;
+    let mut p = lharness_waiting(true, PATIENT_MS).await;
     let cwd = p.proj.path().to_path_buf();
     p.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-重0", &cwd, json!({"partner_id": PID, "first_message": WORDS})));
     p.h.core.pull("bell", T0).await;
@@ -149,7 +150,7 @@ async fn _7378_已經不等了_後台再給同一筆時不說還在等() {
         if when == "取消了" {
             p.l.cancel_unmatched(json!({"id": uid(1), "requested_by": "PC1"})).await;
         }
-        rest(1_000).await;
+        wait_until(|| kept(&p).is_empty()).await;
         assert!(kept(&p).is_empty(), "{when}");
         let r = given_again(&p, "T-重12").await;
         assert!(r.iter().all(|x| x["status"] != "unconfirmed"), "{when}：{r:?}");
@@ -210,14 +211,14 @@ async fn _7378_期限從第一次等算起_過了就不送_檔案裡也找不到
     *p.env.late.lock().unwrap() = Some(false);
     rest(800).await;
     assert!(drain(&mut p.rx).is_empty());
-    assert!(!std::fs::read_to_string(file(&p)).unwrap().contains(WORDS));
+    wait_until(|| !std::fs::read_to_string(file(&p)).unwrap().contains(WORDS)).await;
 
     let mut p = waiting("T-重7").await;
     let mut rows = kept(&p);
     rows[0]["until"] = json!(crate::heartbeat::now_ms() + 400);
     std::fs::write(file(&p), json!(rows).to_string()).unwrap();
     restart(&mut p, true);
-    rest(1_000).await;
+    wait_until(|| kept(&p).is_empty()).await;
     assert!(kept(&p).is_empty(), "等的途中到期也要刪掉");
 }
 

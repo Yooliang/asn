@@ -22,17 +22,15 @@ mod parse;
 pub mod query;
 mod redact;
 mod run;
+#[path = "../../vendors/model_sources.rs"]
+pub(crate) mod sources;
 
 pub use redact::{mask_reason, mask_text};
 pub use crate::model_id::{valid_model_id, MODEL_ID_PATTERN};
-pub use parse::{parse_agy, parse_codex, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
+pub use parse::{MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
 pub(crate) use parse::{collect, push_unique, strip_bom};
 pub use run::{run, run_blocking, run_with_input, RunFail, Spawn};
 
-use crate::vendor_adapter::{ModelList, VendorAdapter};
-use crate::vendor_agy::Agy;
-use crate::vendor_codex::Codex;
-use crate::vendor_grok::Grok;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
@@ -111,6 +109,8 @@ pub fn code_of(e: &RunFail) -> Code {
     }
 }
 
+pub type Efforts = BTreeMap<String, Vec<String>>;
+
 #[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct VendorModels {
     pub vendor: String,
@@ -124,7 +124,7 @@ pub struct VendorModels {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub partial: bool,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub efforts: BTreeMap<String, Vec<String>>,
+    pub efforts: Efforts,
     pub models: Vec<ModelEntry>,
     #[serde(skip)]
     pub reason: String,
@@ -179,41 +179,16 @@ impl VendorModels {
         Self::new(v, Status::Pending, None, vec![], "尚未讀取")
     }
     pub fn from_text(v: Vendor, text: &str) -> Self {
+        (v.source().from_text)(text)
+    }
+    pub(crate) fn from_rows(v: Vendor, text: &str, list: Vec<ModelEntry>) -> Self {
         let blank = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}').is_empty();
-        let list = match v {
-            Vendor::Claude => return claude_unsupported(),
-            Vendor::Pi => crate::pi_model_parse::parse_pi(text),
-            Vendor::Gemini => parse_agy(text),
-            Vendor::Muse => crate::muse_models::parse_muse(text),
-            Vendor::Codex => match parse_codex(text) {
-                Ok(l) => l,
-                Err(e) => return Self::error(v, Code::ParseFailed, e),
-            },
-            Vendor::Grok => match crate::grok_models::parse_grok(text) {
-                Ok(g) => g.models,
-                Err(crate::grok_models::GrokFail::NotLoggedIn) => return Self::unavailable(v, Code::NotLoggedIn, "grok models 第一行說還沒登入（照樣列了型號，但不當成可用清單）"),
-                Err(crate::grok_models::GrokFail::Unsupported) => return Self::unavailable(v, Code::Unsupported, "這個版本的 grok 沒有 models 指令（版本太舊）"),
-                Err(crate::grok_models::GrokFail::Unreadable(e)) => return Self::error(v, Code::ParseFailed, e),
-            },
-        };
-        if !list.is_empty() {
-            let mut r = Self::from_list(v, list);
-            r.partial = v == Vendor::Codex;
-            if v == Vendor::Codex {
-                r.efforts = parse::codex_efforts(text, &r.models);
-            }
-            return r;
-        }
-        if v == Vendor::Codex {
-            return Self::error(v, Code::ParseFailed, "輸出是合法的 JSON，但沒有可列出的型號");
-        }
-        if blank {
+        if blank || !list.is_empty() {
             return Self::from_list(v, list);
         }
         Self::error(v, Code::ParseFailed, format!("{} 有輸出（{} 字）但一筆型號都解析不出來", v.binary(), text.chars().count()))
     }
-    /// 解析完的結果：空的算 Unavailable（多半是還沒登入）。**只給「真的沒輸出」用**，有輸出的走 `from_text`
-    fn from_list(v: Vendor, list: Vec<ModelEntry>) -> Self {
+    pub(crate) fn from_list(v: Vendor, list: Vec<ModelEntry>) -> Self {
         if list.is_empty() {
             Self::unavailable(v, Code::NotLoggedIn, "CLI 沒有列出任何型號（可能還沒登入）")
         } else {
@@ -228,37 +203,24 @@ pub enum Vendor {
     Codex,
     Gemini,
     Grok,
+    Minimax,
     Muse,
     Pi,
 }
 
 impl Vendor {
-    pub const ALL: [Vendor; 6] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Muse, Vendor::Pi];
-    fn offered(muse_code: bool) -> Vec<Vendor> {
-        Self::ALL.into_iter().filter(|v| muse_code || *v != Vendor::Muse).collect()
-    }
+    pub const ALL: [Vendor; 7] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Minimax, Vendor::Muse, Vendor::Pi];
     pub fn here() -> Vec<Vendor> {
-        Self::offered(crate::launch::profiles::muse_code_wanted())
+        Self::ALL.into_iter().filter(|v| (v.source().on)()).collect()
+    }
+    pub(crate) fn source(self) -> &'static sources::ModelSource {
+        sources::SOURCES[self as usize]
     }
     pub fn id(self) -> &'static str {
-        match self {
-            Vendor::Claude => "claude",
-            Vendor::Codex => "codex",
-            Vendor::Gemini => "gemini",
-            Vendor::Grok => "grok",
-            Vendor::Muse => "muse",
-            Vendor::Pi => "pi",
-        }
+        self.source().id
     }
     fn binary(self) -> &'static str {
-        match self {
-            Vendor::Claude => "claude",
-            Vendor::Codex => "codex",
-            Vendor::Gemini => "agy",
-            Vendor::Grok => "grok",
-            Vendor::Muse => "muse",
-            Vendor::Pi => "pi",
-        }
+        self.source().program
     }
 }
 
@@ -302,6 +264,7 @@ fn ttl_for(slot: &Slot) -> Duration {
     match (slot.value.status, slot.value.code) {
         (Status::Ok, _) if !slot.value.stale => OK_TTL,
         (Status::Unavailable, Some(Code::NotInstalled)) => NOT_INSTALLED_TTL,
+        (_, Some(code)) if code != Code::NotLoggedIn && Vendor::from_id(&slot.value.vendor).is_some_and(|v| v.source().slow_to_ask) => NOT_INSTALLED_TTL,
         _ => FAIL_TTL,
     }
 }
@@ -373,12 +336,9 @@ impl ProbeCache {
         }
     }
 
-    /// 只讀、不等：回目前的結果（過期的也先用；第一次還沒有就回 pending）；
-    /// 需要重查且沒有別人正在查時，另外回一個 `Claim`，呼叫端要在背景查完後 `finish`。
-    /// Claude 沒有列型號的方式：永遠回「不支援」、永不排重查（不然每輪回報都白排一個什麼都不做的背景工作）
     pub fn begin(&'static self, vendor: Vendor, now: Instant) -> (VendorModels, Option<Claim>) {
-        if vendor == Vendor::Claude {
-            return (claude_unsupported(), None);
+        if matches!(vendor.source().reads, sources::Reads::Never) {
+            return (VendorModels::from_text(vendor, ""), None);
         }
         let (value, fresh) = match self.lookup(vendor, now) {
             Some((v, fresh)) => (v, fresh),
@@ -391,16 +351,12 @@ impl ProbeCache {
     }
 }
 
-fn claude_unsupported() -> VendorModels {
-    VendorModels::unavailable(Vendor::Claude, Code::Unsupported, "Claude 沒有列出型號的方式（claude --help 只有 --model）")
-}
-
 fn global() -> &'static ProbeCache {
     static C: OnceLock<ProbeCache> = OnceLock::new();
     C.get_or_init(ProbeCache::default)
 }
 
-pub(super) fn os_vars() -> Vec<(OsString, OsString)> {
+pub(crate) fn os_vars() -> Vec<(OsString, OsString)> {
     crate::appimage::vars_os()
 }
 
@@ -408,99 +364,24 @@ pub fn utf8_vars(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
     vars.iter().filter_map(|(k, v)| Some((k.to_str()?.to_string(), v.to_str()?.to_string()))).collect()
 }
 
-/// pi 的子程序環境：**繼承整份環境**（AWS／GOOGLE／代理／nvm 等 pi 要用的都在），只用黑名單拿掉 ASN 自己的金鑰
-/// （ASN_RELAY_KEY、ASN_RELAY_ANON_KEY、IRORI_RELAY_KEY、IRORI_RELAY_ANON_KEY，不分大小寫）、繼承來的 CLAUDE*（除 CLAUDE_CONFIG_DIR）、
-/// NO_COLOR、WEZTERM_*。與開 pi 視窗用的是同一份規則（`launch::config::child_env_from`）
-pub fn pi_env_from(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
+pub fn whole_env_from(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
     crate::launch::config::child_env_from(utf8_vars(vars).into_iter()).into_iter().collect()
 }
 
-/// agy 的子程序環境：與工作者原生通道列型號時相同的白名單（`acp_clean_env`，不帶任何金鑰類變數）
-pub fn agy_env_from(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
+pub fn clean_env_from(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
     crate::bridge::engines::acp_clean_env(&utf8_vars(vars), &[])
 }
 
-/// Grok 的子程序環境：與 agy、工作者原生通道（ACP）是同一份白名單，所以就是 [`agy_env_from`]
-/// （登入狀態讀的是家目錄底下 grok 自己的檔，不靠環境變數）；兩家的規則哪天不同，把這行換成自己的函式即可
-pub use self::agy_env_from as grok_env_from;
-
-/// Codex 的子程序環境：與其他 Codex 子程序相同（`codex_child_env`：繼承整份，黑名單擋金鑰與視窗識別，保留 CODEX_HOME）
-pub fn codex_env_from(vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
-    crate::bridge::engines::codex_child_env(&utf8_vars(vars))
-}
-
-fn pi_env() -> Vec<(String, String)> {
-    pi_env_from(&os_vars())
-}
-
-pub(super) fn spawn_for(v: Vendor, args: &[&str], env: Vec<(String, String)>, merge_stderr: bool) -> Option<Spawn> {
+pub(crate) fn spawn_for(v: Vendor, args: &[&str], env: Vec<(String, String)>, merge_stderr: bool) -> Option<Spawn> {
     let program = super::resolve_binary(v.binary())?;
     Some(Spawn { program, args: args.iter().map(|s| s.to_string()).collect(), cwd: None, env, merge_stderr })
 }
 
-/// `pi --list-models` 的原始文字（stderr 接在後面，與以前 pi 的行為相同）。pi_models.rs 解析它並留自己的 60 秒快取
-pub async fn pi_list_text() -> Result<String, RunFail> {
-    let spec = spawn_for(Vendor::Pi, &["--list-models"], pi_env(), true).ok_or_else(|| RunFail::Spawn("沒有 pi".into()))?;
-    run(spec, PROBE_TIMEOUT).await
-}
-
-/// 同步呼叫端（回報摘要、開窗核對）用
-pub fn pi_list_text_blocking() -> Result<String, RunFail> {
-    let spec = spawn_for(Vendor::Pi, &["--list-models"], pi_env(), true).ok_or_else(|| RunFail::Spawn("沒有 pi".into()))?;
-    run_blocking(spec, PROBE_TIMEOUT)
-}
-
-/// 問 `grok --help` 最多等多久（只是印說明，比列型號短）
-const GROK_HELP_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// Grok 的兩步探測，指令怎麼跑由呼叫端給（`runner(參數, 逾時)`；測試用假的記錄參數）：
-/// 先跑 `grok --help`（不會開對話），**說明的 Commands 段裡有 `models` 子指令才**接著跑 `grok models`。
-/// 沒有 models 子指令的舊版，`grok [PROMPT]...` 會把 models 當成提示詞開一段真的對話（花額度、留紀錄），所以沒有就直接回
-/// 「版本太舊」（unsupported），絕不跑 `grok models`。`--help` 自己失敗照指令失敗處理（讀不到的原因同其他家）
-async fn probe_grok<F, Fut>(runner: F) -> VendorModels
-where
-    F: Fn(&'static [&'static str], Duration) -> Fut,
-    Fut: std::future::Future<Output = Result<String, RunFail>>,
-{
-    let v = Vendor::Grok;
-    let help = match runner(&["--help"], GROK_HELP_TIMEOUT).await {
-        Ok(t) => t,
-        Err(e) => return VendorModels::error(v, code_of(&e), e.reason("grok --help")),
-    };
-    if !crate::grok_models::grok_help_has_models(&help) {
-        return VendorModels::unavailable(v, Code::Unsupported, "grok --help 的指令清單裡沒有 models（版本太舊），沒有執行 grok models");
-    }
-    match runner(Grok.model_list().args, PROBE_TIMEOUT).await {
-        Ok(text) => VendorModels::from_text(v, &text),
-        Err(e) => VendorModels::error(v, code_of(&e), e.reason("grok models")),
-    }
-}
-
-async fn probe_grok_real() -> VendorModels {
-    let env = grok_env_from(&os_vars());
-    if spawn_for(Vendor::Grok, &["--help"], env.clone(), Grok.model_list().with_stderr).is_none() {
-        return VendorModels::unavailable(Vendor::Grok, Code::NotInstalled, format!("這台電腦找不到 {}", Vendor::Grok.binary()));
-    }
-    probe_grok(move |args, timeout| {
-        let spec = spawn_for(Vendor::Grok, args, env.clone(), Grok.model_list().with_stderr);
-        async move {
-            match spec {
-                Some(s) => run(s, timeout).await,
-                None => Err(RunFail::Spawn("找不到 grok".into())),
-            }
-        }
-    })
-    .await
-}
-
-pub async fn probe_uncached(v: Vendor) -> VendorModels {
-    let (ask, env) = match v {
-        Vendor::Claude => return claude_unsupported(),
-        Vendor::Pi => (ModelList { args: &["--list-models"], with_stderr: true }, pi_env()),
-        Vendor::Gemini => (Agy.model_list(), agy_env_from(&os_vars())),
-        Vendor::Muse => (ModelList { args: &["exec", "--list-models"], with_stderr: false }, agy_env_from(&os_vars())),
-        Vendor::Grok => return probe_grok_real().await,
-        Vendor::Codex => (Codex.model_list(), codex_env_from(&os_vars())),
+pub async fn probe_uncached(v: Vendor, asked_by_user: bool) -> VendorModels {
+    let (ask, env) = match &v.source().reads {
+        sources::Reads::Never => return VendorModels::from_text(v, ""),
+        sources::Reads::Itself(read) => return read(asked_by_user).await,
+        sources::Reads::Command { ask, env } => (ask(), env(&os_vars())),
     };
     let Some(spec) = spawn_for(v, ask.args, env, ask.with_stderr) else {
         return VendorModels::unavailable(v, Code::NotInstalled, format!("這台電腦找不到 {}", v.binary()));
@@ -512,12 +393,8 @@ pub async fn probe_uncached(v: Vendor) -> VendorModels {
     VendorModels::from_text(v, &text)
 }
 
-/// 探測一家；`force`＝略過快取（使用者按了「重新讀取」）。
-/// 與 `snapshot` 的背景重查共用「同一家同時只跑一個」的旗標：已經有人在查就等那一個，不再多開一個同家 CLI。
-/// `force` 撞上別人正在查時：等對方做完後**再搶一次旗標、自己真的重讀一次**（最多一次），
-/// 這樣 force 回的一定是「按下重新讀取之後才讀到的」，不會是按之前就開始的那次查詢的結果；非 force 照舊只等不重讀
 pub async fn probe(v: Vendor, force: bool) -> VendorModels {
-    probe_in(global(), v, force, || probe_uncached(v)).await
+    probe_in(global(), v, force, || probe_uncached(v, force)).await
 }
 
 async fn probe_in<F, Fut>(c: &'static ProbeCache, v: Vendor, force: bool, fetch: F) -> VendorModels
@@ -554,7 +431,7 @@ pub fn snapshot(v: Vendor) -> VendorModels {
     let (value, claim) = global().begin(v, Instant::now());
     if let Some(claim) = claim {
         crate::rt::spawn(async move {
-            let r = probe_uncached(v).await;
+            let r = probe_uncached(v, false).await;
             claim.finish(r);
         });
     }
@@ -583,11 +460,7 @@ fn keep_efforts(mut v: VendorModels, first: usize) -> VendorModels {
 const FIELD_SLACK: usize = 40;
 
 fn cap_for(vendor: &str, max_models: usize) -> usize {
-    if vendor == Vendor::Pi.id() {
-        max_models.max(PI_REPORT_MAX_MODELS)
-    } else {
-        max_models
-    }
+    Vendor::from_id(vendor).and_then(|v| v.source().report_max).map_or(max_models, |more| max_models.max(more))
 }
 
 fn pi_provider(m: &ModelEntry) -> String {
@@ -662,22 +535,21 @@ fn to_report_value(list: &[VendorModels]) -> serde_json::Value {
 #[cfg(test)]
 pub(crate) fn seed_samples_for_test(agy_text: &str) {
     let (c, now) = (global(), Instant::now());
-    c.put(Vendor::Gemini, VendorModels::from_list(Vendor::Gemini, parse::parse_agy(agy_text)), now);
-    c.put(Vendor::Claude, claude_unsupported(), now);
+    c.put(Vendor::Gemini, VendorModels::from_text(Vendor::Gemini, agy_text), now);
+    c.put(Vendor::Claude, VendorModels::from_text(Vendor::Claude, ""), now);
     c.put(Vendor::Codex, VendorModels::unavailable(Vendor::Codex, Code::NotInstalled, "沒裝"), now);
     c.put(Vendor::Grok, VendorModels::unavailable(Vendor::Grok, Code::NotInstalled, "沒裝"), now);
+    c.put(Vendor::Minimax, VendorModels::unavailable(Vendor::Minimax, Code::NotInstalled, ""), now);
     c.put(Vendor::Pi,VendorModels::unavailable(Vendor::Pi, Code::NotInstalled, "沒裝"), now);
 }
 
-#[cfg(test)]
-mod codex_efforts_tests;
 #[cfg(test)]
 pub(super) fn remember(vendor: Vendor, seen: VendorModels) {
     global().put(vendor, seen, Instant::now());
 }
 
-#[cfg(test)]
-mod muse_tests;
+#[cfg(test)] #[path = "../../vendors/minimax/minimax_models_ttl_tests.rs"] mod minimax_tests;
+#[cfg(test)] #[path = "../../vendors/muse/muse_models_tests.rs"] mod muse_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
