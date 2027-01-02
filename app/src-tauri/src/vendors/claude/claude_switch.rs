@@ -617,7 +617,6 @@ impl Os for RealOs {
     }
 }
 
-/// Linux 的實作在 `switch/linux_os.rs`（#2863）；macOS 等其他非 Windows 維持什麼都做不了
 #[cfg(target_os = "linux")]
 mod linux_os;
 
