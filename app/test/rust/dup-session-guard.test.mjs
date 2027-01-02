@@ -15,7 +15,7 @@ test('共用判斷：live_process 不用 same_process 的 60 秒規則判活', (
 })
 
 test('開同名夥伴：填的名字一律算新夥伴，不依名字找舊對話（對話編號衝突的情形也就不會發生）', () => {
-  const r = rustProd(src('launch/resume.rs'))
+  const r = rustProd(src('vendors/claude/claude_resume.rs'))
   assert.doesNotMatch(r, /fn find_latest_session|fn apply_resume|fn live_conflict/)
   const local = rustProd(src('launch/local.rs'))
   assert.doesNotMatch(local, /apply_resume|find_latest_session/)
