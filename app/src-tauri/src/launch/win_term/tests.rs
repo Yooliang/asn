@@ -396,7 +396,8 @@ fn 守門_重開的四條路都經_real_launch() {
     assert!(body("rename").contains("self.reopen("), "改名的退路走 reopen");
     assert!(body("handover").contains("self.handover_with(op, &ClaudeSide {"), "Claude 的換班走共用流程");
     assert!(body("handover_with").contains("side.replace("), "共用流程由各家開新的");
-    let side = ops.split("impl HandoverSide for ClaudeSide<'_>").nth(1).expect("ClaudeSide").split("\n}\n").next().unwrap();
+    let claude_handover = crate::settings::src_scan::module_source("vendors/claude/claude_handover.rs");
+    let side = claude_handover.split("impl HandoverSide for ClaudeSide<'_>").nth(1).expect("ClaudeSide").split("\n}\n").next().unwrap();
     assert!(side.split("fn replace(").nth(1).unwrap().contains("self.ops.reopen("), "換班接手走 reopen");
     assert!(switch.contains("run_with_plugin(&RealOs, crate::claude_dirs::session_dirs(), &req, plugin, &real_launch,"), "本機換模型重開也用 real_launch");
 }
