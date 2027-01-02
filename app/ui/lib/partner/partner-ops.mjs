@@ -123,12 +123,14 @@ export const isPiAdoptable = f => adoptableEntry(f, /^pi\b/i)
 export const SELF_PULL_LABEL = '接進收發室'
 export const isSelfPullable = f => isProcessEntry(f) && /^gemini\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const selfPullPid = f => Number(/#(\d+)（前景）\s*$/.exec(String(f?.agent ?? f?.nick ?? ''))?.[1] ?? 0) || 0
-export const isAdoptable = f => isGrokAdoptable(f) || isPiAdoptable(f) || isSelfPullable(f)
+export const ADOPT_TO_BG_APP = 'MiniMax'
+export const isAdoptableToBg = f => adoptableEntry(f, /^minimax\b/i)
+export const isAdoptable = f => isGrokAdoptable(f) || isPiAdoptable(f) || isSelfPullable(f) || isAdoptableToBg(f)
 const backgroundEntry = (f, engine) => isProcessEntry(f) && engine.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#[1-9]\d*（背景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const adoptBlockedWhy = f => backgroundEntry(f, /^grok\b/i) ? t('partner.adopt_bg_grok') : backgroundEntry(f, /^pi\b/i) ? t('partner.adopt_bg_pi') : backgroundEntry(f, /^gemini\b/i) ? t('partner.adopt_bg_gemini') : ''
 const adoptLabel = f => isSelfPullable(f) || backgroundEntry(f, /^gemini\b/i) ? SELF_PULL_LABEL : ADOPT_LABEL
 export const PI_ADOPT_ACK = '我已了解：會先關掉原本的 pi（終端機留著）；ASN 看不到它忙不忙，正在做的事會被中斷；只有型號與供應商會帶過來'
-export const dialogEngine = f => (isSelfPullable(f) ? 'self_pull' : isGrokAdoptable(f) ? 'adopt' : isPiAdoptable(f) ? 'pi_adopt' : partnerEngine(f))
+export const dialogEngine = f => (isSelfPullable(f) ? 'self_pull' : isGrokAdoptable(f) ? 'adopt' : isPiAdoptable(f) ? 'pi_adopt' : isAdoptableToBg(f) ? 'bg_adopt' : partnerEngine(f))
 
 export function sharedWhy(items) {
   const list = Array.isArray(items) ? items : []
@@ -292,6 +294,7 @@ export function opFormError(friend, op, input = {}, item = null) {
   }
   if (op === 'handover' && isGrokAdoptable(friend) && input.ack !== true) return '請先勾選確認：會先關掉終端機那個 grok，正在做的事會被中斷'
   if (op === 'handover' && isPiAdoptable(friend) && input.ack !== true) return '請先勾選確認：會先關掉原本的 pi'
+  if (op === 'handover' && isAdoptableToBg(friend) && input.ack !== true) return t('partner.adopt_bg_need_ack', { app: ADOPT_TO_BG_APP })
   if (op === 'handover' && String(input.note ?? '').trim().length > NOTE_MAX) return OP_TEXT.noteTooLong
   return ''
 }
@@ -457,12 +460,9 @@ function reasonText(detail) {
   if (d.includes(`「${NEW_CHAT_OP}」`)) return t('partner.new_chat_old')
   if (!d) return '沒有說明原因'
   if (d === 'expired') return STALE_TEXT
-  return hasCjk(d) ? d.slice(0, 200) : '電腦端回報失敗'
+  return hasCjk(d) ? d.slice(0, 500) : '電腦端回報失敗'
 }
 
-// 進度：partner_ops 回的那一筆（status：pending／taken／ok／failed／unconfirmed）。
-// opts：{ op, sentAt（送出時間，毫秒）, now（毫秒）}；等太久還沒結果就當逾時
-// 換班接手的結果細節：交接檔位置、新視窗用的模型、前任沒寫完。#1907：狀態列只放一行字，這些不放畫面，改回 view.log，由呼叫端寫進 ui.log
 function handoverLog(result) {
   const r = result && typeof result === 'object' && !Array.isArray(result) ? result : {}
   const lines = []
@@ -501,6 +501,10 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
         const lost = droppedArgs(row.result).length
         const note = row.result.args_read === false ? t('partner.adopt_args_unread') : lost ? t('partner.adopt_args_lost', { n: lost }) : ''
         v.text = t('partner.adopt_term_done', { term }) + note
+        return v
+      }
+      if (op === 'handover' && row.result?.kind === 'bg_adopt') {
+        v.text = t('partner.adopt_bg_done', { app: ADOPT_TO_BG_APP, who: short(String(row.result.name ?? ''), 60) }) + (row.result.remembered === false ? t('partner.adopt_bg_unsaved') : '')
         return v
       }
       if (op === 'handover' && row.result?.kind === 'adopt') {

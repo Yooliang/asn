@@ -77,6 +77,15 @@ Deno.test("parsePartnerUsage：compact 缺欄位或 null＝這次不知道，那
   for (const bad of [-1, 100001, "2", true, {}, [], NaN]) assertEquals(parsePartnerUsage([row(S1, { compact: bad })]), null, JSON.stringify(bad));
 });
 
+Deno.test("parsePartnerUsage：login 只收 plan、key（#1918）；缺或別的值＝不帶這個鍵、那一列照收", () => {
+  assertEquals(parsePartnerUsage([row(S1, { login: "plan" }), row(S2, { login: "key", compact_none: true })])!.map((r) => r.login), ["plan", "key"]);
+  for (const bad of [undefined, null, "", "PLAN", "oauth", true, 1, ["plan"]]) {
+    const r = parsePartnerUsage([row(S1, { login: bad })])!;
+    assertEquals(r.length, 1);
+    assertEquals("login" in r[0], false);
+  }
+});
+
 Deno.test("parsePartnerUsage：custom_config 只收布林（#2716）；缺或不是布林＝不帶這個鍵、那一列照收", () => {
   assertEquals(parsePartnerUsage([row(S1, { custom_config: true }), row(S2, { custom_config: false })]), [row(S1, { custom_config: true }), row(S2, { custom_config: false })]);
   for (const bad of [undefined, null, "true", 1, 0, {}, []]) {

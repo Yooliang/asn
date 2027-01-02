@@ -32,6 +32,7 @@ pub mod grok_adopt;
 pub mod grok_args;
 #[path = "../../vendors/grok/grok_busy.rs"]
 pub mod grok_busy;
+pub mod minimax_adopt;
 pub mod mail_notes;
 pub mod partner_queue;
 pub mod pi;

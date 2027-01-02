@@ -1,4 +1,4 @@
-use crate::agent_setup::proc::{EnvSpawner, ReadLine, Spawner};
+use crate::agent_setup::proc::{EnvSpawner, LoginProc, ReadLine, Spawner};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Mutex;
@@ -26,8 +26,8 @@ fn verdict(answer: &Value) -> Result<bool, String> {
     }
 }
 
-fn answer_in(line: &str) -> Option<Value> {
-    serde_json::from_str::<Value>(line.trim()).ok().filter(|v| v.get("id").and_then(Value::as_u64) == Some(ASK_ID) && v.get("method").is_none())
+fn answer_in(line: &str, id: u64) -> Option<Value> {
+    serde_json::from_str::<Value>(line.trim()).ok().filter(|v| v.get("id").and_then(Value::as_u64) == Some(id) && v.get("method").is_none())
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -54,7 +54,7 @@ pub(crate) fn ask(spawner: &dyn Spawner, exe: &Path, args: &[&str], (method, par
     let answer = sent.and_then(|_| loop {
         match p.read_line(until.saturating_duration_since(Instant::now())) {
             ReadLine::Line(l) => {
-                if let Some(v) = answer_in(&l) {
+                if let Some(v) = answer_in(&l, ASK_ID) {
                     break Ok(v);
                 }
             }
@@ -75,6 +75,69 @@ fn list_in(nowhere: &str) -> (&'static str, Value) {
     ("session/list", json!({ "cwd": nowhere }))
 }
 
+struct Page {
+    rows: Vec<Value>,
+    next: Option<String>,
+}
+
+fn page_in(answer: &Value) -> Result<Option<Page>, String> {
+    match (answer.pointer("/result/sessions").and_then(Value::as_array), answer.pointer("/error/code").and_then(Value::as_i64)) {
+        (Some(rows), None) => Ok(Some(Page { rows: rows.clone(), next: answer.pointer("/result/nextCursor").and_then(Value::as_str).map(String::from) })),
+        (_, Some(NOT_LOGGED_IN)) => Ok(None),
+        _ => Err(odd_answer(answer)),
+    }
+}
+
+fn list_request(id: u64, folder: &str, cursor: Option<&str>) -> Value {
+    let mut params = json!({ "cwd": folder });
+    if let Some(c) = cursor {
+        params["cursor"] = json!(c);
+    }
+    json!({ "jsonrpc": "2.0", "id": id, "method": "session/list", "params": params })
+}
+
+fn page_of(p: &mut dyn LoginProc, id: u64, until: Instant) -> Result<Option<Page>, String> {
+    loop {
+        match p.read_line(until.saturating_duration_since(Instant::now())) {
+            ReadLine::Line(l) => {
+                if let Some(v) = answer_in(&l, id) {
+                    return page_in(&v);
+                }
+            }
+            ReadLine::Timeout => return Err(NoAnswer::Timeout.why()),
+            ReadLine::Eof => return Err(crate::i18n::text("zh-Hant", "mcode.quit_early", &[])),
+        }
+    }
+}
+
+fn pages(p: &mut dyn LoginProc, folder: &str, every: bool, until: Instant) -> Result<Option<Vec<Value>>, String> {
+    let hello = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": 1, "clientCapabilities": {} } });
+    p.write_stdin(format!("{hello}\n{}\n", list_request(ASK_ID, folder, None)).as_bytes())?;
+    let (mut id, mut rows) = (ASK_ID, vec![]);
+    loop {
+        let Some(page) = page_of(p, id, until)? else { return Ok(None) };
+        rows.extend(page.rows);
+        let Some(next) = page.next.filter(|_| every) else { return Ok(Some(rows)) };
+        id += 1;
+        p.write_stdin(format!("{}\n", list_request(id, folder, Some(&next))).as_bytes())?;
+    }
+}
+
+fn list_talks(spawner: &dyn Spawner, exe: &Path, args: &[&str], folder: &str, every: bool, timeout: Duration) -> Result<Option<Vec<Value>>, String> {
+    let until = Instant::now() + timeout;
+    let mut p = spawner.spawn(exe, args)?;
+    let answer = pages(p.as_mut(), folder, every, until);
+    p.kill_tree();
+    answer
+}
+
+const LIST_TIMEOUT: Duration = Duration::from_secs(30);
+
+pub fn mcode_talks(folder: &str) -> Result<Vec<Value>, String> {
+    let exe = super::resolve_binary("mcode").ok_or_else(|| crate::i18n::text("zh-Hant", "mcode.not_found", &[]))?;
+    list_talks(&clean_spawner(), &exe, &["acp"], folder, true, LIST_TIMEOUT)?.ok_or_else(|| crate::i18n::text("zh-Hant", "mcode.signed_out", &[]))
+}
+
 pub(super) fn logged_in(exe: &Path, args: &[&str], timeout: Duration) -> Option<bool> {
     let nowhere = std::env::temp_dir().join("asn-login-check-no-such-folder").display().to_string();
     let told = ask(&clean_spawner(), exe, args, list_in(&nowhere), timeout).map_err(NoAnswer::why).and_then(|v| verdict(&v));
@@ -86,10 +149,10 @@ const NOT_IN_TTL: Duration = Duration::from_secs(30);
 const NOT_IN_TTL_MAX: Duration = Duration::from_secs(240);
 
 #[derive(Default)]
-struct Told {
-    asked: Option<Instant>,
-    state: &'static str,
-    same: u32,
+pub(crate) struct Told {
+    pub(crate) asked: Option<Instant>,
+    pub(crate) state: &'static str,
+    pub(crate) same: u32,
 }
 
 impl Told {
@@ -103,7 +166,7 @@ impl Told {
     }
 }
 
-fn last_told(told: &'static Mutex<Told>, now: Instant, ask: fn() -> &'static str, spawn: &dyn Fn(Box<dyn FnOnce() + Send>)) -> &'static str {
+pub(crate) fn last_told(told: &'static Mutex<Told>, now: Instant, ask: fn() -> &'static str, spawn: &dyn Fn(Box<dyn FnOnce() + Send>)) -> &'static str {
     let mut g = told.lock().unwrap_or_else(|e| e.into_inner());
     if g.asked.is_none_or(|at| now.saturating_duration_since(at) >= g.keep()) {
         g.asked = Some(now);
@@ -126,17 +189,9 @@ pub fn mcode_login_told() -> &'static str {
     })
 }
 
-pub fn muse_login_told() -> &'static str {
-    static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "", same: 0 });
-    last_told(&TOLD, Instant::now(), || super::status::login_for("muse", false).0, &|job| {
-        std::thread::spawn(job);
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_setup::proc::LoginProc;
     use std::cell::RefCell;
     use std::collections::VecDeque;
     use std::rc::Rc;
@@ -181,6 +236,28 @@ mod tests {
         let got = ask(&Fake { lines, end, seen: seen.clone() }, Path::new("mcode"), &["acp"], list_in("/沒有這個資料夾"), Duration::from_secs(1));
         let seen = seen.borrow().clone();
         (got.map_err(NoAnswer::why).and_then(|v| verdict(&v)), seen)
+    }
+
+    fn listed(pages: &[&str], every: bool) -> (Result<Option<Vec<Value>>, String>, Vec<String>) {
+        let mut lines = vec![recorded()["initialize"].to_string()];
+        lines.extend(pages.iter().map(|p| p.trim().to_string()));
+        let seen = Rc::new(RefCell::new(vec![]));
+        let got = list_talks(&Fake { lines, end: || ReadLine::Eof, seen: seen.clone() }, Path::new("mcode"), &["acp"], "/p", every, Duration::from_secs(1));
+        let seen = seen.borrow().clone();
+        (got, seen)
+    }
+
+    #[test]
+    fn _9237_清單分好幾頁就問到最後一頁_少一頁就當沒問到() {
+        let pages = [include_str!("../../tests/fixtures/mcode-acp/0.9.4/session_list_page1.json"), include_str!("../../tests/fixtures/mcode-acp/0.9.4/session_list_page2.json")];
+        let count = |p: &str| serde_json::from_str::<Value>(p).unwrap()["result"]["sessions"].as_array().unwrap().len();
+        let (all, seen) = listed(&pages, true);
+        assert_eq!(all.unwrap().unwrap().len(), count(pages[0]) + count(pages[1]));
+        let second: Value = serde_json::from_str(&seen[2]).unwrap();
+        assert_eq!((&second["id"], &second["params"]["cwd"]), (&json!(3), &json!("/p")));
+        assert!(pages[0].contains(second["params"]["cursor"].as_str().unwrap()), "{second}");
+        assert!(listed(&pages[..1], true).0.is_err(), "第二頁沒等到，不能拿第一頁當全部");
+        assert_eq!(listed(&pages, false).0.unwrap().unwrap().len(), count(pages[0]), "只查登入的那一條不用翻頁");
     }
 
     #[test]

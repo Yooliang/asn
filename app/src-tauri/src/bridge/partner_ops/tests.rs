@@ -1,11 +1,9 @@
-//! 遠端管理夥伴視窗的單元測試：作業系統一律用假的（不開視窗、不結束程序），資料夾都是暫存資料夾，
-//! 後台只連 127.0.0.1 的假伺服器。六條安全規則各有對應的測試（名稱以「規則N」開頭）。
 use super::*;
-use crate::launch::profiles::LaunchMode;
+use crate::launch::profiles::LaunchMode; use crate::bridge::engines::acp_admin::{Take, Taken};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf}; mod handover_side_1917; mod logout_9045; mod logout_codex_9173; mod codex_window_6996; mod grok_adopt_close_6512; use grok_adopt_close_6512::{adopt_run, grok_rig, GROK_SID};
+use std::path::{Path, PathBuf}; mod handover_side_1917; mod logout_9045; mod logout_codex_9173; #[cfg(test)] #[path = "../../vendors/codex/codex_window_6996_tests.rs"] mod codex_window_6996; mod grok_adopt_close_6512; use grok_adopt_close_6512::{adopt_run, grok_rig, GROK_SID};
 use std::io::{Read, Write};
-use std::sync::atomic::AtomicUsize; mod codex_manage_1917; mod codex_handover_1917; #[path = "../../vendors/codex/codex_takeover_4976_tests.rs"] mod codex_takeover_4976; mod codex_compact_1917; mod codex_slash_1917;
+use std::sync::atomic::AtomicUsize; mod codex_manage_1917; #[cfg(test)] #[path = "../../vendors/codex/codex_handover_1917_tests.rs"] mod codex_handover_1917; #[path = "../../vendors/codex/codex_takeover_4976_tests.rs"] mod codex_takeover_4976; mod codex_compact_1917; mod codex_slash_1917;
 
 const NOW: u64 = 1_800_000_000_000;
 
@@ -89,7 +87,7 @@ impl Os for FakeOs { fn codex_window(&self, talk: &str) -> Option<u32> { self.ta
 }
 
 struct FakeEnv {
-    os: Arc<FakeOs>, grok_term: grok_adopt_close_6512::FakeTerm,
+    os: Arc<FakeOs>, grok_term: grok_adopt_close_6512::FakeTerm, mcode: minimax_adopt_9237::FakeMcode,
     allow_first: AtomicUsize,
     asked: AtomicUsize,
     launched: Mutex<Vec<(String, PathBuf, Vec<String>)>>,
@@ -188,7 +186,7 @@ impl OpsEnv for FakeEnv {
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         self.cfg.lock().unwrap().clone()
     }
-    fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> { self.grok_term.ready() }
+    fn mcode_talks(&self, folder: &str) -> Result<Vec<crate::bridge::engines::minimax_adopt::Talk>, String> { self.mcode.ask(folder) } fn mcode_home(&self) -> PathBuf { self.mcode.home.lock().unwrap().clone() } fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> { self.grok_term.ready() }
     fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, mode: Option<&'static str>, titles: &[String]) -> Result<String, String> { self.grok_term.modes.lock().unwrap().push(mode); self.grok_term.open(cwd, session_id, titles) }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         self.told.lock().unwrap().push((to.to_string(), text.to_string()));
@@ -457,7 +455,7 @@ fn rig(o: Opt) -> Rig {
         slept: std::sync::atomic::AtomicU64::new(0),
     });
     let env = Arc::new(FakeEnv {
-        os, grok_term: Default::default(),
+        os, grok_term: Default::default(), mcode: Default::default(),
         allow_first: AtomicUsize::new(o.allow_first),
         asked: AtomicUsize::new(0),
         launched: Mutex::new(vec![]),
@@ -2364,7 +2362,7 @@ impl AcpAdmin for FakeAcp {
     }
     fn session_holder(&self, session_id: &str) -> Option<String> {
         self.holds.lock().unwrap().clone().filter(|h| h.0 == session_id).map(|h| h.1)
-    }
+    } fn name_recorded(&self, shown: &str) -> Result<bool, String> { self.recorded(shown) } fn can_take(&self, take: &Take) -> Result<(), String> { self.took("can_take", take) } fn take(&self, take: &Take) -> Result<Taken, String> { self.taken(take) }
 }
 
 fn with_acp(r: &Rig, names: &[&str]) -> Arc<FakeAcp> {
@@ -3340,7 +3338,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod acp_handover_1917; mod remote_effort_6995; #[cfg(test)] #[path = "../../vendors/pi/pi_effort_6999_tests.rs"] mod pi_effort_6999; #[cfg(test)] #[path = "../../vendors/pi/pi_info_1918_tests.rs"] mod pi_info_1918; #[cfg(test)] #[path = "../../vendors/pi/pi_stop_1918_tests.rs"] mod pi_stop_1918; mod own_windows_9043; mod now_id_8941; #[cfg(test)] #[path = "../../vendors/pi/pi_handover_tests.rs"] mod pi_handover; mod pi_compact_1918; mod worker_slash_1918; mod pi_new_chat_1918; mod pi_slash_1918;
+mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod acp_handover_1917; mod remote_effort_6995; #[cfg(test)] #[path = "../../vendors/pi/pi_effort_6999_tests.rs"] mod pi_effort_6999; #[cfg(test)] #[path = "../../vendors/pi/pi_info_1918_tests.rs"] mod pi_info_1918; #[cfg(test)] #[path = "../../vendors/pi/pi_stop_1918_tests.rs"] mod pi_stop_1918; mod own_windows_9043; mod now_id_8941; #[cfg(test)] #[path = "../../vendors/pi/pi_handover_tests.rs"] mod pi_handover; mod pi_compact_1918; mod worker_slash_1918; mod pi_new_chat_1918; #[cfg(test)] #[path = "../../vendors/pi/pi_slash_1918_tests.rs"] mod pi_slash_1918; mod minimax_adopt_9237;
 
 mod acp_effort_6998;
 #[test]

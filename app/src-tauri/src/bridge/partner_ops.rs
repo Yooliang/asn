@@ -176,6 +176,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_session(config, name, cwd, session_file, false)
     }
+    fn mcode_talks(&self, folder: &str) -> Result<Vec<super::engines::minimax_adopt::Talk>, String> {
+        super::engines::minimax_adopt::read_talks(&crate::agent_tools::mcode_talks(folder)?)
+    }
+    fn mcode_home(&self) -> PathBuf {
+        crate::identity::home_dir()
+    }
     fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
         Err(crate::i18n::text("zh-Hant", "partner.adopt_no_term", &[]))
     }
@@ -759,13 +765,14 @@ mod takeover_perm;
 #[cfg(feature = "gui")]
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
+mod adopt_close;
+mod minimax_adopt_ops;
 #[path = "../vendors/codex/codex_handover.rs"]
 mod codex_handover;
 mod codex_window;
 #[path = "../vendors/codex/codex_manage.rs"]
 mod codex_manage;
-#[path = "../vendors/codex/codex_takeover.rs"]
-mod codex_takeover;
+#[path = "../vendors/codex/codex_takeover.rs"] mod codex_takeover;
 #[path = "../vendors/pi/pi_handover.rs"]
 mod pi_handover;
 #[path = "../vendors/claude/claude_handover.rs"]

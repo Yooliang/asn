@@ -9,6 +9,7 @@ enum Told {
 }
 
 static TOTALS: Mutex<Option<SessionIdTable<Option<FileTokens>>>> = Mutex::new(None);
+static ON_PLAN: Mutex<Option<SessionIdTable<bool>>> = Mutex::new(None);
 static TOLD: Mutex<Option<SessionIdTable<Told>>> = Mutex::new(None);
 
 pub fn set_totals(list: Vec<(String, Option<FileTokens>)>) {
@@ -18,6 +19,22 @@ pub fn set_totals(list: Vec<(String, Option<FileTokens>)>) {
         forget_closed(told, totals.as_ref(), &table);
     }
     *totals = Some(table);
+}
+
+pub fn set_logins(list: Vec<(String, bool)>) {
+    *super::lock(&ON_PLAN) = Some(list.into_iter().collect());
+}
+
+pub fn with_login(rows: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    let known = super::lock(&ON_PLAN).clone().unwrap_or_default();
+    rows.into_iter()
+        .map(|mut row| {
+            if let Some(plan) = row["session_id"].as_str().and_then(|sid| known.get(sid)) {
+                row["login"] = serde_json::json!(if *plan { "plan" } else { "key" });
+            }
+            row
+        })
+        .collect()
 }
 
 pub(super) fn forget_closed<T>(told: &mut SessionIdTable<T>, before: Option<&SessionIdTable<Option<FileTokens>>>, now: &SessionIdTable<Option<FileTokens>>) {

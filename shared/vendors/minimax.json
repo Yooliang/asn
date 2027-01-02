@@ -104,11 +104,7 @@
           "why": "它壓縮過不會說，看用量從過半掉下來算一次；用真的 mcode 接假的模型看過，沒有用真的帳號試"
         },
         "adopt": {
-          "status": "todo",
-          "why": "還沒寫",
-          "issues": [
-            9237
-          ]
+          "status": "done"
         },
         "interrupt": {
           "status": "done",

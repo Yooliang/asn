@@ -32,8 +32,8 @@ test('#6353 夥伴用哪個帳號：帳號頁抽屜照共用案例逐筆答對',
 
 test('#1917 用量那一格寫的帳號：經 pi 用 Codex 的和電腦上的 Muse Code，跟帳號頁同一條規則', () => {
   let checked = 0
-  for (const c of V.cases) for (const p of c.partners.filter(p => needsOwnReport(p) || (String(p.engine ?? '').toLowerCase() === 'pi' && ['codex', 'claude', ''].includes(accountVendorOf(p))))) {
-    const got = usageAccountOf(p, rosterJson(c, now))
+  for (const c of V.cases) for (const p of c.partners.filter(p => needsOwnReport(p) || (String(p.engine ?? '').toLowerCase() === 'pi' && ['codex', 'claude', 'grok', ''].includes(accountVendorOf({ ...p, usage: { login: p.login } }))))) {
+    const got = usageAccountOf({ ...p, usage: { login: p.login ?? null } }, rosterJson(c, now))
     assert.equal(got.email || null, c.expect[p.id], `${c.name}：${p.id}`)
     assert.equal(got.unknown === true, c.expect[p.id] === null)
     checked++
@@ -54,7 +54,7 @@ test('#6353 後台測試吃同一份案例', () => {
 const PROVIDERS = Object.entries(VENDOR_PI_PROVIDER).filter(([vendor]) => !PI_NOT_COUNTED.includes(vendor)).flatMap(([vendor, provider]) => [provider, ...(OTHER_REGIONS[vendor] ?? [])].map(p => [p, vendor]))
 
 test('#1917 經 pi 時算哪一家：照提供者對回廠商，對不到就空白', () => {
-  for (const [provider, vendor] of PROVIDERS) assert.equal(accountVendorOf({ engine: 'pi', model: `${provider}/x` }), vendor)
+  for (const [provider, vendor] of PROVIDERS) assert.equal(accountVendorOf({ engine: 'pi', model: `${provider}/x`, usage: { login: 'plan' } }), vendor)
   for (const model of ['xai/grok-4', 'openai/gpt-5', 'openrouter/deepseek/deepseek-chat', 'deepseek-chat', '/x', '', null]) assert.equal(accountVendorOf({ engine: ' PI ', model }), '', String(model))
   assert.equal(accountVendorOf({ engine: '', model: 'xai/grok-4' }), 'claude')
   assert.equal(accountVendorOf({ engine: 'Codex' }), 'codex')

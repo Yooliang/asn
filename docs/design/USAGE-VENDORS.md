@@ -36,13 +36,14 @@
 | `since_at` | ISO 時間或 null | 最後一次「重新起算」；null＝從沒按過 | 可 |
 | `since_total` | token | 起算後的量 | 可 |
 | `custom_config` | 布林 | 這位用的是自訂設定 | 可 |
+| `login` | `plan`、`key` | 經 pi 的夥伴現在用的是訂閱登入還是 API 金鑰；沒送＝不知道 | 可 |
 
 內容用量不放在 `usage` 裡，走名單既有的三個欄位：`context_pct`（百分比，0～100 的整數）、`context_used`（token）、`context_limit`（token）。三個都沒有、但有 `usage` 時這一區仍在，寫「目前讀不到這個視窗的內容用量」；只有百分比沒有已用／上限時，畫面只寫百分比。已用或上限有送、但後台不收（超過 100,000,000、不是整數、負數、上限為 0）時，百分比也一起不收，三欄都空，照三個都沒有的規則顯示（有 `usage` 寫讀不到，沒有就是無用量資料），不出現有百分比沒數字的情形（後台名單整理 `supabase/functions/_shared/roster.ts` 的 `contextFields`，#2760）。
 
 ## 畫面規則
 
 - 三區（內容用量、壓縮、累積 token）各自獨立判斷，`usageView` 看鍵在不在（`'compact' in u`），不是看有沒有值。原始用量沒帶 `compact`／`compact_limit` 時，`usageOf` 不帶壓縮鍵，壓縮區不出現；帶了 `compact: null`（有壓縮概念、次數不明）時壓縮顯示「—」、抽屜寫「壓縮次數目前不明」，不放 0。只送 `total` 時，內容用量區寫「目前讀不到這個視窗的內容用量」。累積 token 欄位缺時該區不出現。
-- 某廠牌沒有某個概念（沒有壓縮、沒有快取、沒有累積記錄），就不送那個欄位，畫面那一區就不出現。後台由資料表 `relay.usage_field_allow`（廠牌、欄位）放行：`relay.partner_usage_json` 先組出全部可缺欄位（`cache_read`、`sub`、`compact`、`compact_limit`、`custom_config`），該廠牌在表上有任何一列，就只留表上列的欄位；該廠牌完全沒有列（新廠牌、廠牌不明）全部放行，跟以前一樣。目前表上有 `claude`（五欄全放行）、`codex`、`pi`（`cache_read`、`sub`、`custom_config`，沒有壓縮與自動交接）。橋逐列送的 `compact_none` 旗標還在，兩邊任一邊說不放行就拿掉。接新廠牌時，在表上加那家的列，不用改函式；必送欄位（`here`、`before`、`total`、`age_s`、`device`、`first_at`、`since_at`、`since_total`）不進表、永遠送。
+- 某廠牌沒有某個概念（沒有壓縮、沒有快取、沒有累積記錄），就不送那個欄位，畫面那一區就不出現。後台由資料表 `relay.usage_field_allow`（廠牌、欄位）放行：`relay.partner_usage_json` 先組出全部可缺欄位（`cache_read`、`sub`、`compact`、`compact_limit`、`custom_config`、`login`），該廠牌在表上有任何一列，就只留表上列的欄位；該廠牌完全沒有列（新廠牌、廠牌不明）全部放行，跟以前一樣。目前表上有 `claude`（前五欄全放行）、`codex`、`pi`（`cache_read`、`sub`、`custom_config`，沒有壓縮與自動交接；`pi` 另有 `login`）。橋逐列送的 `compact_none` 旗標還在，兩邊任一邊說不放行就拿掉。接新廠牌時，在表上加那家的列，不用改函式；必送欄位（`here`、`before`、`total`、`age_s`、`device`、`first_at`、`since_at`、`since_total`）不進表、永遠送。
 - 子代理用量（擁有者 2026-12-23 定案，#6416、#6420、#6430）：
   - 明細在「本視窗」下面多一行「其中子代理 N」，`sub` 大於 0 才出現；是 0、沒送、或沒有「本視窗」那一行時不出現（`app/ui/lib/usage/usage-since-view.mjs` 的 `sinceRows`）。電腦的明細浮層、手機抽屜與網頁用同一份列。pi 的 `sub` 一律是 0，所以不出現，資料表照舊放行這一欄；Codex 有用到子代理才有數字（#6426）。
   - 口徑是目前這段對話，跟「本視窗」相同，用後台給的數字（`relay.partner_usage_json` 取目前視窗的 `usage_sub`）。換過對話（例如自動交接、換班接手）之後，之前那幾段的子代理用量不在這一行裡。
