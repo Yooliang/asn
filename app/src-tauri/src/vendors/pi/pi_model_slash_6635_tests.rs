@@ -4,7 +4,7 @@ use crate::bridge::engines::pi_control::{parse_model_spec, OLD_EXT_MODEL};
 const CLAUDE_VIA_OPENROUTER: &str = "openrouter[anthropic/claude-sonnet-5]";
 
 fn vectors() -> Value {
-    serde_json::from_str(include_str!("../../../../../../shared/test-vectors/pi-model-spec.json")).unwrap()
+    serde_json::from_str(include_str!("../../../../../shared/test-vectors/pi-model-spec.json")).unwrap()
 }
 
 fn window(r: &Rig, ext: u64, state: &str) {
