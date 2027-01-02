@@ -1,3 +1,4 @@
+use super::acp_aside::Work;
 use super::acp_policy::valid_conv_id;
 use serde_json::Value;
 use std::path::Path;
@@ -27,15 +28,23 @@ pub fn subagent_convs(brain: &Path, conv: &str) -> Vec<String> {
 
 const CLOCK_SLACK_MS: u64 = 5_000;
 
+const AT_WORK_MS: u64 = 90_000;
+
+fn quiet_ms(brain: &Path, id: &str, now: u64) -> Option<u64> {
+    let written = std::fs::metadata(brain.join(id).join(".system_generated").join("logs").join("transcript.jsonl")).and_then(|m| m.modified()).ok()?;
+    let at = written.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
+    (at <= now + CLOCK_SLACK_MS).then(|| now.saturating_sub(at))
+}
+
 pub fn subagents_quiet_ms(brain: &Path, conv: &str, now: u64) -> Option<u64> {
-    subagent_convs(brain, conv)
-        .iter()
-        .filter_map(|id| std::fs::metadata(brain.join(id).join(".system_generated").join("logs").join("transcript.jsonl")).and_then(|m| m.modified()).ok())
-        .filter_map(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_millis() as u64)
-        .filter(|at| *at <= now + CLOCK_SLACK_MS)
-        .map(|at| now.saturating_sub(at))
-        .min()
+    subagent_convs(brain, conv).iter().filter_map(|id| quiet_ms(brain, id, now)).min()
+}
+
+pub fn subagents_at_work(brain: &Path, conv: &str, turn_ms: u64, now: u64) -> Vec<Work> {
+    let mut ids = subagent_convs(brain, conv);
+    ids.retain(|id| quiet_ms(brain, id, now).is_some_and(|ms| ms < AT_WORK_MS && ms <= turn_ms));
+    ids.sort();
+    ids.into_iter().map(|id| Work { id, name: crate::i18n::text("zh-Hant", "partner.subagent_unnamed", &[]), kind: "subagent".into() }).collect()
 }
 
 pub fn timer_wait_ms(tool: &str, params: Option<&Value>) -> Option<u64> {
