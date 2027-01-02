@@ -132,11 +132,7 @@
           ]
         },
         "answer": {
-          "status": "ready",
-          "why": "分支已寫好",
-          "issues": [
-            6446
-          ]
+          "status": "done"
         },
         "terminal": {
           "status": "done",
