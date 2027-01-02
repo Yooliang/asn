@@ -21,6 +21,7 @@ pub fn agy_args(cfg: &WorkerCfg, session_id: &str, full_access: bool) -> Vec<Str
 }
 
 struct Cur {
+    began: u64,
     tx: Option<oneshot::Sender<Result<TurnResult, WorkerError>>>,
     denied: Vec<Denied>,
     seen: crate::key_tables::StepIdSet,
@@ -34,7 +35,7 @@ struct Cur {
 
 impl Cur {
     fn new(tx: Option<oneshot::Sender<Result<TurnResult, WorkerError>>>) -> Cur {
-        Cur { tx, denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new(), counted: HashSet::new(), compacted: HashSet::new() }
+        Cur { began: steady_ms(), tx, denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new(), counted: HashSet::new(), compacted: HashSet::new() }
     }
 }
 
@@ -348,6 +349,10 @@ impl Driver for AgyDriver {
     }
     fn compactions(&self) -> Option<u64> {
         self.sh.compactions()
+    }
+    fn background(&self) -> Vec<super::acp_aside::Work> {
+        let Some(began) = self.sh.cur.lock().unwrap().as_ref().map(|c| c.began) else { return vec![] };
+        agy_quiet::subagents_at_work(&agy_brain(&agy_user_home(&self.a.env)), &self.session_id(), steady_ms().saturating_sub(began), now_ms())
     }
     fn compacted(&self) -> Option<Compacted> {
         Compacted::counted(self.sh.compactions()?, self.sh.compacted_at.load(Ordering::SeqCst))
