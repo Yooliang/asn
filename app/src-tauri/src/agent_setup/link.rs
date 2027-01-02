@@ -41,7 +41,6 @@ mod tests {
         let body = &crate::settings::src_scan::prod_source(src);
         assert!(body.contains("pub(in crate::agent_setup) fn parse"), "建構子要限制在 agent_setup");
         assert!(!body.contains("pub fn parse") && !body.contains("pub(crate) fn parse"), "不能放寬建構子");
-        // 整個程式裡，除了 agent_setup 與 secret_remote 以外，不能有任何地方提到登入網址型別或附網址的設定方法
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut stack = vec![root.clone()];
         let mut hits = vec![];
@@ -53,7 +52,7 @@ mod tests {
                     stack.push(p);
                 } else if p.extension().is_some_and(|x| x == "rs") {
                     let rel = p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
-                    if rel.starts_with("agent_setup/") || rel.starts_with("secret_remote/") {
+                    if rel.starts_with("agent_setup/") || rel.starts_with("secret_remote/") || rel == "vendors/claude/claude_setup.rs" || rel.starts_with("vendors/claude/claude_setup/") {
                         continue;
                     }
                     let text = std::fs::read_to_string(&p).unwrap();

@@ -89,7 +89,7 @@ const rustFiles = () => {
 
 const PIECED = {
   'app/src-tauri/src/ads.rs': [],
-  'app/src-tauri/src/agent_setup/agy_install.rs': [],
+  'app/src-tauri/src/vendors/gemini/agy_install.rs': [],
   'app/src-tauri/src/askpass/tests.rs': ['app/ui'],
   'app/src-tauri/src/bridge/compact/tests_rounds.rs': [],
   'app/src-tauri/src/bridge/tests/sys_alert_it.rs': [],

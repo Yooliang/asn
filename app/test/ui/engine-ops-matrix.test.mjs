@@ -40,11 +40,11 @@ test('#1918 pi 視窗的詳情：型號、資料夾、開了多久、用量都�
   assert.ok(said && !said.includes('pi'), said)
 })
 
-test('現況：不能用的項目都有寫明原因（Codex＝尚未實機驗證；pi 開放詳情、改名、切換模型、換班與關閉，其餘各有說明；雲端＝沒有視窗）', () => {
+test('現況：不能用的項目都有寫明原因（Codex＝尚未實機驗證；pi 開放詳情、改名、切換模型、換班、開新對話與關閉，其餘各有說明；雲端＝沒有視窗）', () => {
   assert.equal(ok(P('小乙', 'codex'), 'close').reason, REASON.otherEngine)
   assert.match(REASON.otherEngine, /尚未實機驗證，暫不開放/)
   const piItems = menuItems(P('小丙', 'pi'), ctx)
-  assert.deepEqual(piItems.filter(i => i.ok).map(i => i.key).sort(), ['close', 'handover', 'info', 'model', 'rename'], 'pi 可以看詳情、改名（0.2 A4）、切換模型、換班與關閉')
+  assert.deepEqual(piItems.filter(i => i.ok).map(i => i.key).sort(), ['close', 'handover', 'info', 'model', 'new_chat', 'rename'], 'pi 可以看詳情、改名（0.2 A4）、切換模型、換班、開新對話與關閉')
   assert.equal(buildOpRequest(P('小丙', 'pi'), 'rename', { newName: ' 小丁 ' }).new_name, '小丁')
   const why = piItems.filter(i => !i.ok).map(i => i.reason)
   assert.ok(why.every(r => /[一-鿿]/.test(r) && r !== REASON.otherEngine), 'pi 其餘項目各有自己的中文原因')
@@ -91,10 +91,10 @@ test('pi 視窗能「關閉」（0.2 A2）；離線的反灰', () => {
   assert.equal(ok(P('小丙', 'pi', { status: 'offline' }), 'close').ok, false)
 })
 
-test('pi 視窗的切換模型：離線反灰、送出內容把「提供者/模型」寫成後台收得下的格式', () => {
+test('pi 視窗的切換模型：離線反灰、送出內容原樣帶「提供者/模型」', () => {
   const pi = P('小丙', 'pi')
   assert.equal(ok(P('小丙', 'pi', { status: 'offline' }), 'model').ok, false)
-  assert.deepEqual(buildOpRequest(pi, 'model', { model: ' anthropic/claude-sonnet-5 ' }), { node: 'H', partner_id: pi.partnerId, op: 'model', model: 'anthropic[claude-sonnet-5]' })
+  assert.deepEqual(buildOpRequest(pi, 'model', { model: ' anthropic/claude-sonnet-5 ' }), { node: 'H', partner_id: pi.partnerId, op: 'model', model: 'anthropic/claude-sonnet-5' })
   assert.equal(buildOpRequest(pi, 'model', { model: 'gpt-6' }).model, 'gpt-6')
   assert.ok(isValidModelId(buildOpRequest(pi, 'model', { model: 'openai-codex/gpt-6.1' }).model), '後台的格式檢查收得下')
   assert.ok(isValidModelId(buildOpRequest(pi, 'model', { model: 'openrouter/z-ai:glm@4.6+fast' }).model), '含 :、@、+ 的型號也過後台的統一規則')

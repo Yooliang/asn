@@ -24,17 +24,22 @@ pub(crate) mod console;
 pub(crate) mod console_resolve;
 pub(crate) mod cwds;
 pub(crate) mod local;
+#[path = "../vendors/claude/claude_pretrust.rs"]
 pub(crate) mod pretrust;
+#[path = "../vendors/pi/pi_launch.rs"]
 pub(crate) mod pi;
+#[path = "../vendors/pi/pi_models.rs"]
 pub(crate) mod pi_models;
 pub(crate) mod pi_term;
 pub(crate) mod pi_setup;
+#[path = "../vendors/pi/pi_reopen.rs"]
 pub(crate) mod pi_reopen;
 pub(crate) mod prefs;
 pub(crate) mod profiles;
 pub(crate) mod remote_control;
 pub(crate) mod claude_screen;
 pub(crate) mod menu_screen;
+pub(crate) mod screen_rule;
 #[cfg_attr(not(all(term_host, not(test))), allow(dead_code))]
 pub(crate) mod auto_continue;
 #[cfg(test)]
@@ -45,12 +50,12 @@ pub(crate) mod perm_risk;
 pub(crate) mod screen_reading;
 #[cfg(desktop)]
 pub(crate) mod screen_watch;
+#[path = "../vendors/claude/claude_resume.rs"]
 pub(crate) mod resume;
 pub(crate) mod resume_name;
 pub(crate) mod codex_open;
 pub(crate) mod opening;
 pub(crate) mod mark_book;
-#[cfg(all(test, desktop))]
 pub(crate) mod typing;
 pub(crate) mod live_process;
 pub(crate) mod integrity;

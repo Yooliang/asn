@@ -129,7 +129,10 @@ const asksForHandoff = files => files.filter(([name, text]) => !HANDOVER_HOME.in
 test('#1917 換班的流程只有一份：Claude 也走 handover_with；請前任寫交接的話、等它寫完，整個資料夾別處都不另寫', () => {
   const dir = 'app/src-tauri/src/bridge/partner_ops'
   assert.match(code(`${dir}/handover.rs`), /self\.handover_with\(op, &ClaudeSide/)
-  const files = fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith('.rs') && !f.endsWith('_tests.rs') && f !== 'tests.rs').map(f => [f, code(`${dir}/${f}`).replace(/^\s*\/\/.*$/gm, '')])
+  const moved = [...code(`${dir}.rs`).matchAll(/#\[path = "\.\.\/(vendors\/[^"]+)"\]/g)].map(m => m[1])
+  assert.ok(moved.includes('vendors/pi/pi_handover.rs'))
+  const here = fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith('.rs') && !f.endsWith('_tests.rs') && f !== 'tests.rs').map(f => [f, `${dir}/${f}`])
+  const files = [...here, ...moved.map(f => [f, `app/src-tauri/src/${f}`])].map(([name, f]) => [name, code(f).replace(/^\s*\/\/.*$/gm, '')])
   assert.ok(files.length > 20)
   assert.deepEqual(asksForHandoff(files), [])
   assert.deepEqual(asksForHandoff([...files, ['codex_new.rs', 'self.wait_for_handoff(op, t, path)']]), ['codex_new.rs'])
@@ -158,4 +161,31 @@ test('#1917 列缺口：看得出哪一家缺哪一項，共用的有標出來�
   assert.equal(run.status, 0, run.stderr)
   assert.match(run.stdout, /｜rename｜改名/)
   assert.equal(spawnSync(process.execPath, [path.join(ROOT, 'app/test/tools/vendor-gaps.mjs'), '沒這家'], { encoding: 'utf8' }).status, 1)
+})
+
+test('#9543 pi 的操作與接手只寫在 vendors/pi，共用的 engine_ops 不留第二份', () => {
+  const pi = code('app/src-tauri/src/vendors/pi/pi_engine_ops.rs')
+  const shared = code('app/src-tauri/src/bridge/partner_ops/engine_ops.rs')
+  for (const name of ['execute_pi', 'rename_pi', 'closable_pi', 'close_found_pi', 'close_pi', 'end_pi', 'execute_pi_adopt']) {
+    assert.match(pi, new RegExp(`fn ${name}\\(`), `${name} 要在 vendors/pi`)
+    assert.doesNotMatch(shared, new RegExp(`fn ${name}\\(`), `${name} 不能留在共用檔`)
+  }
+  assert.match(pi, /struct ClosablePi/)
+  assert.doesNotMatch(shared, /struct ClosablePi/)
+  assert.match(code('app/src-tauri/src/bridge/partner_ops.rs'), /#\[path = "\.\.\/vendors\/pi\/pi_engine_ops\.rs"\]/)
+})
+
+test('#9663 已合併或已關單的九項不再寫「還沒進主線」：表上是能用，缺口清單也不再列', () => {
+  const landed = [
+    ['claude', 'phone-login'], ['claude', 'effort'],
+    ['codex', 'phone-login'], ['codex', 'file-in'], ['codex', 'terminal'],
+    ['gemini', 'effort'], ['gemini', 'tokens'],
+    ['grok', 'context'], ['grok', 'tokens'],
+  ]
+  for (const [vendor, id] of landed) {
+    const item = capsOf(data, vendor, 'local')[id]
+    assert.equal(item.status, 'done', `${vendor} 的「${id}」對應的 PR 已合併或單已關，表上要寫能用`)
+    assert.doesNotMatch(item.why ?? '', /還沒進主線|分支已寫好|修正已寫好|一定被擋/, `${vendor} 的「${id}」的 why 還停在還沒落地`)
+    assert.ok(!gapsOf(data, { vendor }).some(r => r.route === 'local' && r.id === id), `${vendor} 的「${id}」不該再出現在缺口清單`)
+  }
 })

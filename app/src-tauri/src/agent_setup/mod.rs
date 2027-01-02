@@ -1,6 +1,5 @@
-pub mod agy_install;
 pub mod authenticode;
-pub mod claude_install;
+#[path = "../vendors/claude/claude_login_flow.rs"]
 pub mod claude_login;
 pub mod device_login;
 pub mod device_remote;
@@ -13,6 +12,7 @@ pub mod npm_install;
 pub mod phone;
 pub mod proc;
 pub mod remote;
+#[path = "../vendors/claude/claude_setup.rs"]
 pub mod setup;
 pub mod switch;
 pub mod verified_install;

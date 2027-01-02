@@ -13,6 +13,10 @@
       "count": 4,
       "why": "從 stt.rs 搬來：清掉自己的暫存資料夾與舊的引擎資料夾，本來就可能不存在；真的清不掉，接著的建立或改名會失敗並回報"
     },
+    "app/src-tauri/src/vendors/gemini/agy_quota.rs": {
+      "count": 1,
+      "why": "刪暫存的執行紀錄；刪不掉時，讀完會另外寫一行紀錄"
+    },
     "app/ui/lib/core/parse-url.mjs": {
       "count": 1,
       "why": "解不開網址是要回報的結果（回 null，呼叫端照「不准」處理），不是失敗；訊息裡的網址每則都會走到，記下來會洗版"
@@ -34,7 +38,6 @@
     "app/src-tauri/src/accounts/auth/pkce_loopback.rs": 4,
     "app/src-tauri/src/accounts/auth/token_store.rs": 1,
     "app/src-tauri/src/accounts/auth_notice.rs": 3,
-    "app/src-tauri/src/agent_setup/agy_install.rs": 4,
     "app/src-tauri/src/agent_setup/proc.rs": 10,
     "app/src-tauri/src/agent_setup/verified_install.rs": 5,
     "app/src-tauri/src/agent_tools/models/run.rs": 3,
@@ -150,7 +153,6 @@
     "app/src-tauri/src/partner/store.rs": 2,
     "app/src-tauri/src/paths/home.rs": 3,
     "app/src-tauri/src/quota/quota_core/merge.rs": 3,
-    "app/src-tauri/src/quota/quota_readers/agy.rs": 1,
     "app/src-tauri/src/quota/quota_readers/readers.rs": 2,
     "app/src-tauri/src/relay/client.rs": 3,
     "app/src-tauri/src/relay/inbox_calls.rs": 1,
@@ -174,6 +176,7 @@
     "app/src-tauri/src/vendors/claude/claude_login.rs": 1,
     "app/src-tauri/src/vendors/claude/claude_mod.rs": 3,
     "app/src-tauri/src/vendors/codex/codex_install.rs": 3,
+    "app/src-tauri/src/vendors/gemini/agy_install.rs": 4,
     "app/src-tauri/src/vendors/gemini/gemini_quota.rs": 1,
     "app/src-tauri/src/vendors/gemini/gemini_quota/seen.rs": 2,
     "app/src-tauri/src/view/term_remote.rs": 13,

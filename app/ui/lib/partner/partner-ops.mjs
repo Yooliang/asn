@@ -69,10 +69,9 @@ export const REASON = {
 const ACP_WHY = {
   resume: '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close', 'interrupt']
+export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close', 'interrupt', 'new_chat']
 const lostArgsText = r => (r.dropped_args?.length ? t('partner.args_lost', { n: r.dropped_args.length }) : r.dropped_args === null && r.kept_terminal === true ? t('partner.args_unread') : '')
 const PI_WHY = {
-  get [NEW_CHAT_OP]() { return REASON.newChatWho },
   restart: REASON.restartOnlyAcp,
 }
 export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'model', 'interrupt', 'new_chat']
@@ -87,14 +86,12 @@ export function parsePiModel(input) {
   const provider = spec.slice(0, cut), model = spec.slice(cut + 1)
   return PI_PROVIDER_RE.test(provider) && isPiModel(model) ? { provider, model } : null
 }
-export function piModelWire(input) {
-  const m = parsePiModel(input)
-  if (!m) return ''
-  const w = m.provider ? `${m.provider}[${m.model}]` : m.model
-  return w.length <= 100 ? w : ''
+export function piModelSend(input) {
+  const spec = String(input ?? '').trim()
+  return parsePiModel(spec) && spec.length <= 100 ? spec : ''
 }
 export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high（只能用英數與 . _ : / @ + [ ] -，最多 100 字）'
-export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 99 字）'
+export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 100 字）'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
 export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
@@ -237,7 +234,7 @@ function itemReason(key, friend, engine, offline, ctx) {
 }
 
 function unpairedReason(key, friend, ctx) {
-  return (key === INTERRUPT_OP || ONLINE_OPS.includes(key)) && !friend.partnerId ? notPairedYetText(ctx) : ''
+  return ([INTERRUPT_OP, NEW_CHAT_OP].includes(key) || ONLINE_OPS.includes(key)) && !friend.partnerId ? notPairedYetText(ctx) : ''
 }
 
 function cloudReason(key, friend, offline, ctx) {
@@ -303,7 +300,7 @@ export function buildOpRequest(friend, op, input = {}) {
   const req = { node: friend.node, op, ...(friend.partnerId ? { partner_id: friend.partnerId } : { name: friend.agent }) }
   if (op === 'rename') req.new_name = String(input.newName ?? '').trim()
   if (op === 'model') {
-    const model = partnerEngine(friend) === 'pi' ? piModelWire(input.model) : String(input.model ?? '').trim()
+    const model = partnerEngine(friend) === 'pi' ? piModelSend(input.model) : String(input.model ?? '').trim()
     if (model || !input.effort) req.model = model
     if (input.effort) req.effort = input.effort
   }

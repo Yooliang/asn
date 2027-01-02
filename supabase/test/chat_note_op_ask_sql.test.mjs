@@ -56,6 +56,7 @@ async function boot(upTo = F) {
       ('${PC}', '工作電腦', 'k1', 'bell-pc', 'member', '${T1}', '${U1}', 'active', '電腦'),
       ('${PHN}', '手機', 'k2', 'bell-ph', 'member', '${T1}', '${U1}', 'active', '手機');
     insert into relay.device_keys(node, tenant_id, sign_pub) values ('${PC}', '${T1}', '${PUB}');
+    do $$ begin if to_regprocedure('public.asn_relay_dm_rooms_set(uuid, boolean)') is not null then perform public.asn_relay_dm_rooms_set('${U1}', false); end if; end $$;
     insert into relay.partners(partner_id, tenant_id, node, current_name) values ('${PID}', '${T1}', '${PC}', '甲');`)
   return db
 }

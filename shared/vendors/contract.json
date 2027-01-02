@@ -50,7 +50,7 @@
       "gives": "裝好的版本，或一句失敗原因；下載來源、雜湊、簽章的紀錄進 log",
       "cannot": "沒有可驗證的官方來源時，工具目錄維持 manual，畫面給官網說明",
       "claude": [
-        "app/src-tauri/src/agent_setup/claude_install.rs#install_with_record"
+        "app/src-tauri/src/vendors/claude/claude_install.rs#install_with_record"
       ],
       "plug": [
         "shared/agent-tools.catalog.json",
@@ -68,7 +68,7 @@
       "gives": "登入中、已登入、失敗加原因",
       "cannot": "沒有登入指令時開它的程式，並說明要自己打哪個指令",
       "claude": [
-        "app/src-tauri/src/agent_setup/claude_login.rs#login_here"
+        "app/src-tauri/src/vendors/claude/claude_login_flow.rs#login_here"
       ],
       "plug": [
         "shared/agent-tools.catalog.json",
@@ -84,7 +84,7 @@
       "gives": "登入網址與代碼，最後回已登入或失敗原因",
       "cannot": "沒有裝置碼登入時，手機上寫明要到電腦前登入",
       "claude": [
-        "app/src-tauri/src/agent_setup/claude_login.rs#login_here"
+        "app/src-tauri/src/vendors/claude/claude_login_flow.rs#login_here"
       ],
       "plug": [
         "app/src-tauri/src/agent_setup/device_login.rs#DeviceEngine",

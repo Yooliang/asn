@@ -81,8 +81,7 @@
           "status": "done"
         },
         "effort": {
-          "status": "ready",
-          "why": "現在可用選型號代替",
+          "status": "done",
           "issues": [
             7052
           ]
@@ -146,8 +145,8 @@
           ]
         },
         "tokens": {
-          "status": "ready",
-          "why": "分支已寫好",
+          "status": "done",
+          "why": "程式面已驗過，真機驗收在 #4647",
           "issues": [
             7144
           ]

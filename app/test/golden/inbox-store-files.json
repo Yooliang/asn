@@ -199,12 +199,6 @@
       ],
       "use": "Claude 自己的設定，只比對路徑"
     },
-    "app/src-tauri/src/bridge/engines/codex_state.rs": {
-      "names": [
-        "-{id}.jsonl"
-      ],
-      "use": "Codex 自己的對話檔，只讀"
-    },
     "app/src-tauri/src/bridge/engines/pi.rs": {
       "names": [
         ".json",
@@ -214,13 +208,13 @@
       ],
       "use": "把信交給 pi 的收件匣，不是存信；pi 視窗的登記檔"
     },
-    "app/src-tauri/src/bridge/engines/pi_adopt.rs": {
+    "app/src-tauri/src/vendors/pi/pi_adopt.rs": {
       "names": [
         ".jsonl"
       ],
       "use": "pi 自己的對話檔，只讀"
     },
-    "app/src-tauri/src/bridge/engines/pi_control.rs": {
+    "app/src-tauri/src/vendors/pi/pi_control.rs": {
       "names": [
         "{id}.json",
         "{id}.result.json",
@@ -228,13 +222,13 @@
       ],
       "use": "遙控 pi 的指令與結果"
     },
-    "app/src-tauri/src/bridge/engines/pi_hold.rs": {
+    "app/src-tauri/src/vendors/pi/pi_hold.rs": {
       "names": [
         "{id}.json"
       ],
       "use": "pi 換班時先留著的信，還在 pi 自己的收信資料夾裡（held/），換好就放回去"
     },
-    "app/src-tauri/src/bridge/engines/pi_letters.rs": {
+    "app/src-tauri/src/vendors/pi/pi_letters.rs": {
       "names": [
         "{id}.json",
         "{sid}.json"
@@ -247,12 +241,6 @@
       ],
       "use": "提示的固定段，照版本存"
     },
-    "app/src-tauri/src/bridge/partner_ops/compact_pi.rs": {
-      "names": [
-        "{sid}.json"
-      ],
-      "use": "pi 視窗的登記檔（pi 擴充寫的），只讀壓縮次數和用量，不是收信存放"
-    },
     "app/src-tauri/src/bridge/partner_ops/engine_ops.rs": {
       "names": [
         "{}.json"
@@ -264,12 +252,6 @@
         "{sid}.json"
       ],
       "use": "Claude 外掛的控制檔"
-    },
-    "app/src-tauri/src/bridge/partner_ops/pi_handover.rs": {
-      "names": [
-        "{sid}.json"
-      ],
-      "use": "pi 視窗的登記檔（pi 擴充寫的），不是收信存放"
     },
     "app/src-tauri/src/bridge/roster.rs": {
       "names": [
@@ -358,6 +340,30 @@
         ".claude.json"
       ],
       "use": "看現在登入哪個 Claude 帳號，只讀"
+    },
+    "app/src-tauri/src/vendors/claude/claude_resume.rs": {
+      "names": [
+        "{sid}.jsonl"
+      ],
+      "use": "Claude 自己的對話紀錄，用對話編號找檔"
+    },
+    "app/src-tauri/src/vendors/codex/codex_state.rs": {
+      "names": [
+        "-{id}.jsonl"
+      ],
+      "use": "Codex 自己的對話檔，只讀"
+    },
+    "app/src-tauri/src/vendors/pi/compact_pi.rs": {
+      "names": [
+        "{sid}.json"
+      ],
+      "use": "pi 視窗的登記檔（pi 擴充寫的），只讀壓縮次數和用量，不是收信存放"
+    },
+    "app/src-tauri/src/vendors/pi/pi_handover.rs": {
+      "names": [
+        "{sid}.json"
+      ],
+      "use": "pi 視窗的登記檔（pi 擴充寫的），不是收信存放"
     },
     "plugins/claude-mod/hooks/commands.ts": {
       "names": [

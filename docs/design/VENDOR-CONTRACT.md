@@ -44,6 +44,8 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 一家一個檔，實作 `app/src-tauri/src/vendors/adapter.rs` 的 `VendorAdapter`，再加進同一檔的 `ADAPTERS`。現在搬過來的有 Gemini（`agy`，在 `app/src-tauri/src/vendors/gemini/agy.rs`）、Grok（在 `app/src-tauri/src/vendors/grok/adapter.rs`）、Codex（在 `app/src-tauri/src/vendors/codex/adapter.rs`，先搬列型號）和 MiniMax（在 `app/src-tauri/src/vendors/minimax/adapter.rs`，先寫終端畫面）；其他三家照舊，之後一家一張單搬。
 
+程式裝在哪裡、最新版去哪裡問、登入了沒，寫成各家資料夾裡的一個 `DOOR`，再加進 `app/src-tauri/src/vendors/tool_doors.rs` 的 `DOORS`。沒有的格子不填，就是「不找、不問、查不到」。
+
 | 函式 | 交什麼 |
 |---|---|
 | `id` | 廠商代號，跟 `shared/vendors/<代號>.json` 同一個 |
@@ -245,11 +247,13 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 |---|---|
 | 5 | 換得了型號 |
 | 6 | 主線現在的，再加上信一封一封回報進了對話、做完了（#5162） |
-| 7 | 留給停下這一輪、壓縮（#1917） |
+| 7 | 停下這一輪（#1918） |
+| 8 | 換得了思考強度（#6999） |
+| 9 | 收得到「/」指令，壓縮也走這個（#1918） |
 
 - 要用某個功能，就看那個功能的門檻，不看最新號碼。
 - 做叫停、壓縮的分支不能拿 6 當門檻，不然只會回報的擴充會被當成停得下來。擴充只有一份，別條原樣拿。
-- 再加功能從 8 開始，先寫進這張表再用。
+- 再加功能從 10 開始，先寫進這張表再用。
 
 ## 改同一支資料庫函式的時候
 

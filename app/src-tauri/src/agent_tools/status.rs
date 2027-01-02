@@ -1,4 +1,5 @@
 use super::catalog::{offered_tools, ToolDef};
+use super::doors::{by_program, Newest};
 use super::models;
 use crate::agent_setup::net::{Fetch, TimedFetch};
 use serde::Serialize;
@@ -104,26 +105,15 @@ fn latest_failed(id: &str, why: &str) -> String {
 
 static CACHE: std::sync::LazyLock<LatestCache> = std::sync::LazyLock::new(LatestCache::default);
 
-fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, String>> {
-    use crate::agent_setup::{agy_install, claude_install, npm_install};
-    use crate::codex_install;
-    match id {
-        "claude" => Some(claude_install::latest_version(fetch)),
-        "codex" => Some(codex_install::latest_version(fetch)),
-        "agy" => Some(agy_install::latest_version(fetch)),
-        "pi" | "mcode" => npm_install::of(id).map(|npm| npm_install::latest_version(fetch, npm)),
-        _ => None,
-    }
-}
-
 pub fn latest_for(cache: &LatestCache, id: &str, now: Instant, force: bool, fetch: &dyn Fetch) -> Option<String> {
-    if !matches!(id, "claude" | "codex" | "agy" | "pi" | "mcode") {
-        return None;
+    use crate::agent_setup::npm_install;
+    match by_program(id)?.newest.as_ref()? {
+        Newest::Page(ask) => cache.get(id, now, force, || ask(fetch)),
+        Newest::Npm => cache.get(id, now, force, || npm_install::of(id).map_or_else(|| Err("沒有官方來源".into()), |npm| npm_install::latest_version(fetch, npm))),
+        Newest::Program(_) => None,
     }
-    cache.get(id, now, force, || latest_from_vendor(id, fetch).unwrap_or_else(|| Err("沒有官方來源".into())))
 }
 
-/// 版本狀態與要顯示的最新版（只有「有新版」才帶版本號）
 pub fn version_view(installed: &str, latest: Option<&str>) -> (VersionState, String) {
     let Some(l) = latest else { return (VersionState::Unknown, String::new()) };
     let s = compare_versions(installed, l);
@@ -133,70 +123,26 @@ pub fn version_view(installed: &str, latest: Option<&str>) -> (VersionState, Str
 pub type Login = (&'static str, u32);
 
 pub(super) const NOT_NEEDED: &str = "not_needed";
+pub(super) const UNKNOWN: Login = ("unknown", 0);
 
 fn own_args(tool: &str) -> Option<&'static [&'static str]> {
     crate::launch::profiles::OWN_PROGRAMS.into_iter().find(|(_, _, program, _)| *program == tool).map(|(.., args)| args)
 }
 
-pub fn login_for(id: &str, force: bool) -> Login {
-    use crate::agent_setup::{claude_login, device_login};
-    if id == "grok" {
-        return login_of(grok::login_view(&grok::list_here(force)));
-    }
-    let own = own_args(id);
-    let Some(exe) = super::resolve_binary(match id {
-        "claude" | "codex" | "pi" => id,
-        _ if own.is_some() => id,
-        _ => return ("unknown", 0),
-    }) else {
-        return ("unknown", 0);
-    };
-    match id {
-        "claude" => claude_login_view(claude_login::login_state(&exe, &claude_login::RealCapture)),
-        "codex" => codex_login(device_login::codex_login_check(&exe, LOGIN_TIMEOUT), || crate::launch::codex_open::own_provider::codex_needs_no_login(force)),
-        _ => match own {
-            Some(args) => login_of(super::acp_login::logged_in(&exe, args, LOGIN_TIMEOUT)),
-            None => pi_login_view(&crate::launch::pi_models::providers_real(force)),
-        },
-    }
+pub(super) fn own_login(tool: &str) -> Login {
+    let (Some(args), Some(exe)) = (own_args(tool), super::resolve_binary(tool)) else { return UNKNOWN };
+    login_of(super::acp_login::logged_in(&exe, args, LOGIN_TIMEOUT))
 }
 
-/// 各 CLI 的狀態指令都是三態（登入／沒登入／查不到）：統一換成 [`Login`]（「in」「out」「unknown」的字只在這裡寫一次）
-fn login_of(answer: Option<bool>) -> Login {
+pub fn login_for(id: &str, force: bool) -> Login {
+    by_program(id).map_or(UNKNOWN, |door| (door.login)(force))
+}
+
+pub(super) fn login_of(answer: Option<bool>) -> Login {
     match answer {
         Some(true) => ("in", 0),
         Some(false) => ("out", 0),
-        None => ("unknown", 0),
-    }
-}
-
-pub fn claude_login_view(s: crate::agent_setup::claude_login::LoginState) -> Login {
-    use crate::agent_setup::claude_login::LoginState as S;
-    login_of(match s { S::In => Some(true), S::Out => Some(false), S::Unknown(_) => None })
-}
-
-fn codex_login(answer: crate::agent_setup::device_login::Check, needs_no_login: impl FnOnce() -> bool) -> Login {
-    match codex_login_view(answer) {
-        ("out", _) if needs_no_login() => (NOT_NEEDED, 0),
-        view => view,
-    }
-}
-
-pub fn codex_login_view(c: crate::agent_setup::device_login::Check) -> Login {
-    use crate::agent_setup::device_login::Check as C;
-    login_of(match c { C::Yes => Some(true), C::No => Some(false), C::Unknown(_) => None })
-}
-
-/// `providers_real` 的每家提供者：有任何一家 ready 就是已登入（帶家數）；都不是 ready 但有明確回答 not_ready／missing 就是沒登入；其餘查不到
-pub fn pi_login_view(providers: &serde_json::Value) -> Login {
-    let states: Vec<&str> = providers.as_array().map(|a| a.iter().filter_map(|r| r["state"].as_str()).collect()).unwrap_or_default();
-    let ready = states.iter().filter(|s| **s == "ready").count() as u32;
-    if ready > 0 {
-        ("in", ready)
-    } else if states.iter().any(|s| matches!(*s, "not_ready" | "missing")) {
-        ("out", 0)
-    } else {
-        ("unknown", 0)
+        None => UNKNOWN,
     }
 }
 
@@ -208,16 +154,16 @@ fn row_for(d: &ToolDef, force: bool, fetch: &(dyn Fetch + Sync), cache: &LatestC
 
 fn ask_both(mut r: ToolStatusRow, force: bool, fetch: &(dyn Fetch + Sync), cache: &LatestCache) -> ToolStatusRow {
     let id = r.id.clone();
-    let ask_newest = || match id.as_str() {
-        "grok" => cache.get("grok", Instant::now(), force, grok::latest_here),
-        id => latest_for(cache, id, Instant::now(), force, fetch),
+    let ask_newest = || match by_program(&id).and_then(|door| door.newest.as_ref()) {
+        Some(Newest::Program(ask)) => cache.get(&id, Instant::now(), force, ask),
+        _ => latest_for(cache, &id, Instant::now(), force, fetch),
     };
     let (newest, (login, n)) = std::thread::scope(|s| {
         let login = s.spawn(|| login_for(&id, force));
         let newest = ask_newest();
         let login = login.join().unwrap_or_else(|_| {
             elog!("[ASN] the sign-in check of {id} stopped halfway");
-            ("unknown", 0)
+            UNKNOWN
         });
         (newest, login)
     });
@@ -245,12 +191,9 @@ pub fn status_here(force: bool) -> ToolsStatusSnapshot {
     status_snapshot(force, &TimedFetch, &CACHE)
 }
 
-mod grok;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_setup::claude_login::LoginState;
-    use crate::agent_setup::device_login::Check;
     use serde_json::json;
     use std::cell::RefCell;
     use std::io::Write;
@@ -403,43 +346,38 @@ mod tests {
     }
 
     #[test]
-    fn 登入狀態對照() {
-        assert_eq!(claude_login_view(LoginState::In), ("in", 0));
-        assert_eq!(claude_login_view(LoginState::Out), ("out", 0));
-        assert_eq!(claude_login_view(LoginState::Unknown("x".into())), ("unknown", 0));
-        assert_eq!(codex_login_view(Check::Yes), ("in", 0));
-        assert_eq!(codex_login_view(Check::No), ("out", 0));
-        assert_eq!(codex_login_view(Check::Unknown("x".into())), ("unknown", 0));
-        assert_eq!((codex_login(Check::No, || true), codex_login(Check::No, || false)), (("not_needed", 0), ("out", 0)));
-        for (sure, shown) in [(Check::Yes, "in"), (Check::Unknown("x".into()), "unknown")] {
-            assert_eq!(codex_login(sure, || panic!("沒說沒登入就不用再問")), (shown, 0));
-        }
-        let p = |a: &[&str]| json!(a.iter().map(|s| json!({ "provider": "p", "state": s })).collect::<Vec<_>>());
-        assert_eq!(pi_login_view(&p(&["ready", "not_ready", "ready", "missing"])), ("in", 2));
-        assert_eq!(pi_login_view(&p(&["not_ready", "missing"])), ("out", 0));
-        assert_eq!(pi_login_view(&p(&["unknown", "unknown"])), ("unknown", 0));
-        assert_eq!(pi_login_view(&json!([])), ("unknown", 0));
-        assert_eq!(pi_login_view(&json!("garbage")), ("unknown", 0));
+    fn 查不到登入的那一家_就說查不到() {
         assert_eq!(login_for("agy", false), ("unknown", 0));
     }
 
+    #[cfg(unix)]
     #[test]
-    fn claude_登入狀態用偵測到的執行檔_不只認固定位置() {
-        use crate::agent_setup::claude_login::{login_state_of, CaptureRunner};
-        use std::path::{Path, PathBuf};
-        struct Rec(RefCell<Vec<PathBuf>>);
-        impl CaptureRunner for Rec {
-            fn run(&self, exe: &Path, _args: &[&str], _t: Duration) -> Result<(i32, String), String> {
-                self.0.borrow_mut().push(exe.to_path_buf());
-                Ok((0, r#"{"loggedIn":true,"authMethod":"claude.ai"}"#.into()))
-            }
+    fn _9545_問登入_每一家問的是自己的程式_看的是自己的回答() {
+        use crate::nowin::NoWindow;
+        const CHILD: &str = "TOOL_DOORS_TEST_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            assert_eq!([login_for("claude", false), login_for("codex", false)], [("out", 0), ("in", 0)]);
+            assert_eq!(login_for("muse", false), ("in", 0));
+            let (told, ready) = login_for("pi", false);
+            assert!(told == "in" && ready > 1, "{told} {ready}");
+            return;
         }
-        let r = Rec(RefCell::new(vec![]));
-        let on_path = PathBuf::from("D:/tools/npm/claude.cmd");
-        assert_eq!(login_state_of(Some(on_path.clone()), &r), LoginState::In);
-        assert_eq!(*r.0.borrow(), vec![on_path], "問的是偵測到的那支，不是 ~/.local/bin/claude.exe");
-        assert_eq!(login_state_of(None, &r), LoginState::Out, "找不到執行檔當作還沒登入，也不跑任何指令");
-        assert_eq!(r.0.borrow().len(), 1);
+        let dir = tempfile::tempdir().unwrap();
+        let recorded: serde_json::Value = serde_json::from_str(include_str!("../../tests/fixtures/mcode-acp/0.9.2.json")).unwrap();
+        let acp = format!("echo '{}'; echo '{}'; cat >/dev/null", recorded["initialize"], recorded["session_list_logged_in"]);
+        for (program, answer) in [("pi", r#"echo '{"status":"ready"}'"#), ("muse", acp.as_str()), ("claude", "[ \"$1 $2\" = 'auth status' ] && echo '{\"loggedIn\":false}'"), ("codex", "[ \"$1 $2\" = 'login status' ]")] {
+            let exe = dir.path().join(program);
+            std::fs::write(&exe, format!("#!/bin/sh\n{answer}\n")).unwrap();
+            std::fs::set_permissions(&exe, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .no_window()
+            .args(["agent_tools::status::tests::_9545_問登入_每一家問的是自己的程式_看的是自己的回答", "--exact", "--nocapture"])
+            .envs([("ASN_MOCK_BIN_DIR", dir.path().as_os_str()), ("HOME", dir.path().as_os_str()), (CHILD, "1".as_ref())])
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
     }
 
     #[test]

@@ -10,6 +10,8 @@ mod login_terminal;
 pub mod models;
 mod status;
 mod types;
+#[path = "../vendors/tool_doors.rs"]
+mod doors;
 
 pub use status::{compare_versions, status_here, ToolsStatusSnapshot, VersionState};
 pub use types::{InstallResult, ToolDetectRow, ToolsDetectSnapshot};
@@ -73,7 +75,7 @@ fn installed_version(binary: &str) -> String {
         return String::new();
     }
     let Some(exe) = resolve_binary(binary) else { return String::new() };
-    let exe = match crate::agent_setup::agy_install::launchable(&exe) {
+    let exe = match crate::agy_install::launchable(&exe) {
         Ok(p) => p,
         Err(e) => {
             elog!("[偵測] {binary} 不問版本：{e}");

@@ -37,7 +37,6 @@ export default {
     { op: 'has', pat: 'agent-tools.catalog.json', why: 'Rust 端載入同一份 catalog.json', from: 'agent-tools.test.mjs:16' },
   ],
   'app/src-tauri/src/agent_tools/status.rs': [
-    { op: 'match', pat: /"codex" => codex_login\([^\n]*codex_needs_no_login\(force\)\)/, why: '#9174 Codex 說沒登入時要再問它需不需要登入，接自己供應商的才選得到' },
     { op: 'match', pat: /LATEST_TTL: Duration = Duration::from_secs\(6 \* 3600\)/, why: '#1548 後端：命令已登記、只在電腦端；最新版只連三個官方網址、有逾時；登入不讀憑證檔', from: 'tool-status.test.mjs:69', lf: true },
     { op: 'match', pat: /status_snapshot\(force, &TimedFetch, &CACHE\)/, why: '#1548 後端：命令已登記、只在電腦端；最新版只連三個官方網址、有逾時；登入不讀憑證檔', from: 'tool-status.test.mjs:70', msg: '真的環境走短逾時的連線', lf: true },
   ],
@@ -180,7 +179,10 @@ export default {
     { op: 'match', pat: /cwds::add_validated\(&data_dir, &cwd, root_consented\)/, why: 'Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', from: 'launch-cwd-list-1548.test.mjs:92', lf: true },
     { op: 'match', pat: /cwds::check_prefs_write\(current, &prefs\)/, why: 'Rust 接線：加入與整份存檔都經過驗證函式；使用時的三道檢查沒被拿掉', from: 'launch-cwd-list-1548.test.mjs:93', lf: true },
   ],
-  'app/src-tauri/src/launch/pi.rs': [
+  'app/src-tauri/src/vendors/codex/codex_tool.rs': [
+    { op: 'match', pat: /login_or_own\([^\n]*codex_needs_no_login\(force\)\)/, why: '#9174 Codex 說沒登入時要再問它需不需要登入，接自己供應商的才選得到' },
+  ],
+  'app/src-tauri/src/vendors/pi/pi_launch.rs': [
     { op: 'match', pat: /find_pi_extension/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:38' },
     { op: 'match', pat: /找不到 pi 擴充/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:39' },
     { op: 'match', pat: /pi install/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:40' },

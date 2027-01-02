@@ -179,7 +179,7 @@ mod claude_login;
 #[path = "vendors/claude/claude_mod.rs"] #[cfg(desktop)]
 mod claude_mod;
 #[path = "vendors/claude/claude_quota.rs"] #[cfg(desktop)]
-mod claude_quota;
+mod claude_quota; #[path = "vendors/claude/claude_install.rs"] #[cfg(desktop)] pub(crate) mod claude_install;
 #[path = "quota/quota_core.rs"] #[cfg(desktop)]
 mod quota_core;
 #[path = "mailroom/cloud_invite.rs"] #[cfg(feature = "gui")]
@@ -189,8 +189,8 @@ mod codex_accounts; #[path = "vendors/codex/codex_library.rs"] #[cfg(desktop)] m
 #[path = "vendors/codex/codex_quota.rs"] #[cfg(desktop)]
 mod codex_quota; #[path = "vendors/codex/codex_install.rs"] #[cfg(desktop)] pub(crate) mod codex_install;
 #[path = "vendors/gemini/gemini_quota.rs"] #[cfg(desktop)]
-mod gemini_quota;
-#[path = "vendors/muse/muse_models.rs"] #[cfg(desktop)] mod muse_models;
+mod gemini_quota; #[path = "vendors/gemini/agy_install.rs"] #[cfg(desktop)] pub(crate) mod agy_install;
+#[path = "vendors/muse/muse_models.rs"] #[cfg(desktop)] mod muse_models; #[path = "vendors/grok/grok_models.rs"] #[cfg(desktop)] mod grok_models; #[path = "vendors/pi/pi_model_parse.rs"] #[cfg(desktop)] mod pi_model_parse;
 #[path = "vendors/muse/quota.rs"] #[cfg(desktop)] mod muse_quota;
 #[path = "vendors/deepseek/deepseek_balance.rs"] #[cfg(all(desktop, any(feature = "gui", test)))]
 mod deepseek_balance;
@@ -198,7 +198,7 @@ mod deepseek_balance;
 mod quota_readers;
 #[path = "vendors/claude/claude_extra.rs"] #[cfg(desktop)]
 mod claude_extra;
-#[path = "vendors/adapter.rs"] #[cfg(desktop)] mod vendor_adapter; #[path = "vendors/codex/adapter.rs"] #[cfg(desktop)] mod vendor_codex; #[path = "vendors/gemini/agy.rs"] #[cfg(desktop)] mod vendor_agy; #[path = "vendors/grok/adapter.rs"] #[cfg(desktop)] mod vendor_grok; #[path = "vendors/grok/grok_quota.rs"] #[cfg(desktop)] mod grok_quota; #[path = "vendors/minimax/minimax_quota.rs"] #[cfg(desktop)] mod minimax_quota; #[path = "vendors/quota_sources.rs"] #[cfg(desktop)] mod vendor_quota; #[path = "vendors/minimax/adapter.rs"] #[cfg(desktop)] mod vendor_minimax; #[path = "vendors/adapter_tests.rs"] #[cfg(test)] mod vendor_adapter_tests; #[cfg(test)] #[path = "vendors/gemini/agy_allow.rs"] mod vendor_agy_allow; #[cfg(test)] #[path = "vendors/gemini/agy_allow_tests.rs"] mod vendor_agy_allow_tests;
+#[path = "vendors/adapter.rs"] #[cfg(desktop)] mod vendor_adapter; #[path = "vendors/codex/adapter.rs"] #[cfg(desktop)] mod vendor_codex; #[path = "vendors/gemini/agy.rs"] #[cfg(desktop)] mod vendor_agy; #[path = "vendors/grok/adapter.rs"] #[cfg(desktop)] mod vendor_grok; #[path = "vendors/grok/grok_quota.rs"] #[cfg(desktop)] mod grok_quota; #[path = "vendors/minimax/minimax_quota.rs"] #[cfg(desktop)] mod minimax_quota; #[path = "vendors/gemini/agy_quota.rs"] #[cfg(desktop)] mod agy_quota; #[path = "vendors/quota_sources.rs"] #[cfg(desktop)] mod vendor_quota; #[path = "vendors/report_rows.rs"] #[cfg(desktop)] mod vendor_rows; #[path = "vendors/claude/claude_report.rs"] #[cfg(desktop)] mod claude_report; #[path = "vendors/codex/codex_report.rs"] #[cfg(desktop)] mod codex_report; #[path = "vendors/grok/grok_report.rs"] #[cfg(desktop)] mod grok_report; #[path = "vendors/gemini/gemini_report.rs"] #[cfg(desktop)] mod gemini_report; #[path = "vendors/minimax/adapter.rs"] #[cfg(desktop)] mod vendor_minimax; #[path = "vendors/adapter_tests.rs"] #[cfg(test)] mod vendor_adapter_tests; #[cfg(test)] #[path = "vendors/gemini/agy_allow.rs"] mod vendor_agy_allow; #[cfg(test)] #[path = "vendors/gemini/agy_allow_tests.rs"] mod vendor_agy_allow_tests;
 #[path = "vendors/gemini/gemini_session.rs"] #[cfg(desktop)]
 mod gemini_session;
 #[path = "vendors/grok/grok_accounts.rs"] #[cfg(desktop)]
