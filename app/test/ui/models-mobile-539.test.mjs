@@ -25,13 +25,14 @@ test('手機切換模型跟電腦版同一套（#2355 P4）：Claude 四個別�
   }
 })
 
-test('開新夥伴選型號：Claude 開成視窗放別名、Gemini 內建通道向本機讀；其他不出現', () => {
+test('開新夥伴選型號：Claude 開成視窗放別名、Gemini、Grok 內建通道向本機讀；其他不出現', () => {
   const c = launchModelChoices('claude', 'term', { engine: 'claude' })
   assert.equal(c.show, true); assert.equal(c.kind, 'aliases')
   assert.deepEqual(c.models.map(m => m.id), ['fable', 'opus', 'sonnet', 'haiku'])
   for (const m of c.models) assert.ok(m.label.endsWith(CLAUDE_ALIAS_LABEL), `別名要標「${CLAUDE_ALIAS_LABEL}」：${m.label}`)
   assert.deepEqual(launchModelChoices('gemini', 'acp', { engine: 'acp' }), { show: true, kind: 'list', vendor: 'gemini', models: [], note: '' })
-  for (const [v, r] of [['claude', 'pi'], ['gemini', 'term'], ['grok', 'acp'], ['codex', 'term'], ['pi', 'pi'], ['', '']]) {
+  assert.deepEqual(launchModelChoices('grok', 'acp', { engine: 'acp' }), { show: true, kind: 'list', vendor: 'grok', models: [], note: '' })
+  for (const [v, r] of [['claude', 'pi'], ['gemini', 'term'], ['grok', 'term'], ['codex', 'term'], ['pi', 'pi'], ['', '']]) {
     const x = launchModelChoices(v, r, { engine: 'claude' })
     assert.equal(x.show, false, `${v}/${r}`); assert.deepEqual(x.models, [])
   }

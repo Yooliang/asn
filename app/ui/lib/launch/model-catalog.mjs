@@ -78,7 +78,7 @@ export function customRunOptions(row) {
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1)
 export const CLAUDE_ALIAS_MODELS = Object.freeze(CLAUDE_ALIASES.map(id => Object.freeze({ id, family: id, label: capital(id) })))
 
-export const LAUNCH_MODEL_RUN = { claude: 'term', codex: 'term', gemini: 'acp', minimax: 'acp', muse: 'acp' }
+export const LAUNCH_MODEL_RUN = { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp', minimax: 'acp', muse: 'acp' }
 export const NO_ENGINE_NOTE = '這個啟動設定沒有寫明是哪一家，不能指定型號'
 const engineAccepts = (vendorId, run, engine) => run === 'acp' || engine === vendorId
 export function launchModelChoices(vendorId, run, { engine = '' } = {}) {

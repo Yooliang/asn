@@ -4,6 +4,7 @@
   "launch_model_vendors": [
     "claude",
     "gemini",
+    "grok",
     "minimax"
   ],
   "models": [

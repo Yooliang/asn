@@ -1,7 +1,7 @@
 use super::grok_adopt_close_6512::{grok_active, untouched};
 use super::*;
 
-const REAL: &str = include_str!("../../../../tests/fixtures/grok-events/1.0.116.jsonl");
+const REAL: &str = include_str!("../../../tests/fixtures/grok-events/1.0.116.jsonl");
 
 fn after(r: &Rig, last: &str) {
     let mut lines = String::new();
