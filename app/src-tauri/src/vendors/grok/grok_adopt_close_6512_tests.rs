@@ -1,7 +1,7 @@
 use super::*;
-#[path = "../../../vendors/grok/grok_adopt_args_6523_tests.rs"]
+#[path = "grok_adopt_args_6523_tests.rs"]
 mod grok_adopt_args_6523;
-#[cfg(test)] #[path = "../../../vendors/grok/grok_adopt_busy_6515_tests.rs"]
+#[cfg(test)] #[path = "grok_adopt_busy_6515_tests.rs"]
 mod grok_adopt_busy_6515;
 
 type Ready = Box<dyn Fn() -> Result<(), String> + Send>;
