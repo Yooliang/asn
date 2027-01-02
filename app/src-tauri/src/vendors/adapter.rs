@@ -43,6 +43,14 @@ pub struct Refused {
 pub const ENTER: char = '\r';
 pub const SHOWN_CHARS: usize = 500;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CompactionSign {
+    #[default]
+    Unknown,
+    Said,
+    UsageFell,
+}
+
 pub trait VendorAdapter: Sync {
     #[cfg(test)]
     fn id(&self) -> &'static str;
@@ -66,8 +74,8 @@ pub trait VendorAdapter: Sync {
     fn refused(&self, _who: &str, _error: &str, _now_ms: i64) -> Option<Refused> {
         None
     }
-    fn compacts_unsaid(&self) -> bool {
-        false
+    fn compaction_sign(&self) -> CompactionSign {
+        CompactionSign::Unknown
     }
     fn quota_in_use<'a>(&self, _home: &Path, _read: &'a ReadWindows) -> Option<&'a Vec<Value>> {
         None
