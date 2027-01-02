@@ -635,8 +635,6 @@ impl Os for RealOs {
 #[cfg(windows)]
 #[path = "claude_switch/winapi.rs"] pub(crate) mod winapi;
 
-// ---------------------------------------------------------------- 測試
-
 #[cfg(test)]
 #[path = "claude_switch/tests.rs"] mod tests;
 
