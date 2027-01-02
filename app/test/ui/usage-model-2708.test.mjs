@@ -153,12 +153,11 @@ test('roster：後台 a.usage 安全轉成 friend.usage；缺什麼就是 null�
   assert.equal(by('c').usage, null)
 })
 
-test('#1918 訂閱還是金鑰：名單的 login 帶進 usage.login，只認 plan、key；本機的比後台新，本機沒說就沿用後台', () => {
+test('#1918 訂閱還是金鑰：名單的 login 帶進 usage.login，只認 plan、key；合上本機用量後還在', () => {
   const at = raw => usageOf({ here: 40, compact: 1, ...raw })
   for (const v of ['plan', 'key']) assert.equal(at({ login: v }).login, v)
   for (const odd of [undefined, null, 'PLAN', 'oauth', true, {}]) assert.equal(at({ login: odd }).login, null, String(odd))
-  const merged = (synced, local) => mergeLocalUsage(at({ login: synced }), { total: 50, here: 50, before: 0, login: local }).login
-  assert.deepEqual([merged('key', 'plan'), merged('key', undefined), merged(undefined, 'key'), merged(undefined, 'x')], ['plan', 'key', 'key', null])
+  assert.equal(mergeLocalUsage(at({ login: 'key' }), { total: 50, here: 50, before: 0 }).login, 'key')
 })
 
 test('roster：後台用量的 custom_config 帶進 usage.customConfig，只認布林；缺壓縮次數的列照樣有 token 用量（#2716）', () => {

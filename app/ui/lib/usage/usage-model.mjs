@@ -9,7 +9,6 @@ import { sinceMs } from '../core/paced-query.mjs'
 import { ADVANCED_TEXT } from '../settings/advanced.mjs'
 
 import { USAGE_STALE_MS } from '../core/freshness.mjs'
-import { loginKind } from '../partner/partner-vendor.mjs'
 export { USAGE_STALE_MS } from '../core/freshness.mjs'
 
 export { compactRound, isCompactHot } from '../account/context-usage.mjs'
@@ -94,7 +93,7 @@ export function mergeLocalUsage(synced, local) {
   const customConfig = typeof local.custom_config === 'boolean' ? local.custom_config : typeof base.customConfig === 'boolean' ? base.customConfig : null
   const syncedTotal = countOf(st?.total), since = countOf(base.sinceTotal)
   const sinceTotal = since === null || syncedTotal === null ? since : since + Math.max(0, tokens.total - syncedTotal)
-  return { ...base, has: true, tokens, sinceTotal, customConfig, login: loginKind(local.login) ?? loginKind(base.login), ageSec: countOf(local.age_s) ?? base.ageSec ?? null, ageAt: (countOf(local.age_s) === null ? base.ageAt : local.got_at) ?? null, keptOld: local.kept_old === true }
+  return { ...base, has: true, tokens, sinceTotal, customConfig, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, ageAt: (countOf(local.age_s) === null ? base.ageAt : local.got_at) ?? null, keptOld: local.kept_old === true }
 }
 
 export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, account = null, isLocal = true, compactLimit = null, since = null, now = Date.now() } = {}) {
