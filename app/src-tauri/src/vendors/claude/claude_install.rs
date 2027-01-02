@@ -124,9 +124,7 @@ fn updatable_here(_found: Option<&Path>) -> bool {
 
 pub const WAY: crate::agent_tools::install_doors::VerifiedWay = crate::agent_tools::install_doors::VerifiedWay { tool: "claude", install: install_found, updatable: updatable_here };
 
-/// 真正的環境：ASN 自己的資料夾放下載檔，裝好的位置是使用者資料夾下的 `.local\bin\claude.exe`
 pub fn install_here() -> Result<String, String> {
-    // 兩條路（設定的一鍵安裝、agent_tools 的安裝鈕）都會到這裡：同一時間只允許一個，不然會同時下載、同時動同一個檔案
     let _busy = InstallBusy::take()?;
     let platform = platform()?;
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).ok_or_else(|| "找不到使用者資料夾".to_string())?;
