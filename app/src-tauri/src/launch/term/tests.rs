@@ -2248,13 +2248,9 @@ mod mux_mode {
 
     const MUX_PID: u32 = 4000;
 
-    /// #2424 A：暫存的列重試接回（測試放在 launch/term_reclaim_tests.rs）。
-    /// 用 `include!`（路徑相對於這支檔案所在的 launch/）而不是 `#[path]`：`#[path]` 在行內模組裡會穿過不存在的資料夾，Linux 編譯不過
     mod reclaim_retry { include!("../term_reclaim_tests.rs"); }
     mod pi_window { include!("../../vendors/pi/pi_window_tests.rs"); }
 
-    /// #2424 B／C：開窗逾時找回窗格、夥伴的終端三種狀態
-    /// 同上用 `include!`（路徑相對於 launch/）
     mod spawn_recover {
         include!("../term_spawn_recover_tests.rs");
     }
