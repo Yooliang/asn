@@ -262,3 +262,10 @@ test('#9677 五列不再寫舊狀態：已關的單與已合併的 PR 不寫成�
   const current = ['#2604 已於 2026-12-07 以完成關閉', '#2504 名單上傳連續失敗時畫面要講白話，已於 2026-12-05 以完成關閉', 'PR #2596 已於 2026-11-30 合併', '#2543 後續小 PR 清單 6 點已隨 #2543 合併', '#2615 守門已隨 #5347 合併']
   for (const phrase of current) assert.ok(doc.includes(phrase), `地基清單要寫「${phrase}」`)
 })
+
+test('#9697 另兩處不再寫舊狀態：#2504、#2604 已以完成關閉，不寫未開工／待做', () => {
+  const stale = ['#2504 名單上傳連續失敗畫面要講白話，未開工', '#2504、#2548 排入', '#2604 手機結果提示避開控制項，再做 C5 個人頁換提示照舊']
+  for (const phrase of stale) assert.ok(!doc.includes(phrase), `地基清單不該再寫「${phrase}」`)
+  const current = ['#2504 名單上傳連續失敗畫面要講白話，已於 2026-12-05 以完成關閉', '#2548 排入（#2504 已完成）', '#2604 手機結果提示避開控制項已於 2026-12-07 以完成關閉']
+  for (const phrase of current) assert.ok(doc.includes(phrase), `地基清單要寫「${phrase}」`)
+})
