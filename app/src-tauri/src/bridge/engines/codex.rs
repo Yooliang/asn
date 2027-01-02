@@ -18,6 +18,7 @@ mod detected;
 mod held;
 #[path = "../../vendors/codex/codex_holder.rs"]
 pub(crate) mod holder;
+#[path = "../../vendors/codex/codex_login.rs"]
 mod login;
 #[path = "../../vendors/codex/codex_mail_hold.rs"] pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
