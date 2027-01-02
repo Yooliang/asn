@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 
 mod detected;
 mod held;
+#[path = "../../vendors/codex/codex_holder.rs"]
 pub(crate) mod holder;
 mod login;
 pub(crate) mod mail_hold;
