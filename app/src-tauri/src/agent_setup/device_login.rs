@@ -1,37 +1,16 @@
-//! 裝置碼型登入（#933 PR-5a）：Codex、Grok 的 `login --device-auth`。子程序印出「登入網址＋一次性代碼」，
-//! 本人用任何有瀏覽器的設備打開網址、輸入代碼，子程序自己等到授權完成才結束；ASN 不用收任何東西回來。
-//!
-//! 這一張只做**本機**：網址與代碼交給這台 ASN 的畫面（`Show`），不經過後台；手機遠端觸發另案（PR-5b，反向加密通道）。
-//!
-//! 敏感資料的處理（asn真 定案）：
-//! - 網址與代碼只存在記憶體（`DeviceCode`，沒有 `Debug`／`Display`／`Clone`，丟掉時盡力清除），只交給 `Show`；
-//!   讀進來的每一行用完也清掉。這是**盡力清**：管線讀取的中間緩衝、`Show` 那邊畫面的複本不在這裡的控制內，
-//!   不保證記憶體裡完全沒有殘留；
-//!   不進 log、不進安裝記錄、不進任何回報或錯誤訊息（對外的文字都是固定字串）。
-//! - 子程序的輸出**一行都不寫進 log**，只記讀了幾行。
-//! - 登入程序有時限（代碼的有效時間：Codex 印的是 15 分鐘，Grok 沒印、也定 15 分鐘），到時間照 PID 收掉整棵程序樹
-//!   本人在這台按取消也一樣收掉。**Grok 例外：只收 grok 本身、不加 /T**——它會自己開瀏覽器，本人當時沒開瀏覽器的話，
-//!   新開的瀏覽器是 grok 的子程序，連子孫一起收會把本人的分頁全關掉（`DeviceEngine::kill_whole_tree`，40家用 實測見 `Grok`）。
-//!
-//! 實測格式（2026-11-09，40家用，暫存設定目錄，只讀不登入）：
-//! - Codex 0.167.0：stdout 印一行 `https://auth.openai.com/…`，再印一行 `XXXX-XXXX9` 這種 4＋5 大寫英數的代碼，註明 15 分鐘到期；
-//!   不開瀏覽器。確認：`codex login status`，已登出時結束碼 1（stderr 印 Not logged in）。
-//! - Grok 1.0.77：stderr 印一行 `https://accounts.x.ai/…`，再印一行 4＋4 大寫英數的代碼，然後等待；**會自己開瀏覽器**。
-//!   沒有查得到的「確認已登入」指令（--help 只有 login／logout，usage 要背景服務），所以只回「無法確認」，不猜。
-//! - agy：沒有登入子命令，只能在那台電腦前操作畫面登入（`AGY_LOGIN_HINT`）。
-//!
-//! 這一張只有流程與測試，還沒有任何入口呼叫它（畫面的 `Show` 實作與按鈕在 PR-7 接），所以先關掉「沒用到」的警告。
-//! **PR-7 接線時：`Codex`／`Grok` 的 `exe` 一定要來自 `codex_install::usable_here()`／（PR-9 的）grok 對應函式——
-//! 那是當下驗過簽署者的那一份；不能直接用 PATH 上找到的 codex／grok。**
 #![allow(dead_code)]
 
-use super::proc::{run_capture, strip_ansi, LoginProc, ReadLine, Spawner};
+use super::proc::{strip_ansi, LoginProc, ReadLine, Spawner};
 use std::borrow::Cow;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 mod minimax;
 pub use minimax::{MiniMax, MINIMAX_HOSTS};
+#[path = "../vendors/codex/codex_device_login.rs"]
+mod codex_device_login;
+pub use codex_device_login::{codex_login_check, Codex, CODEX_HOSTS};
+pub(crate) use codex_device_login::codex_status;
 #[cfg(test)]
 pub use minimax::tests::for_real as minimax_for_real;
 
@@ -271,14 +250,7 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
     }
 }
 
-/// Codex：`codex login --device-auth`；確認用 `codex login status`
-pub struct Codex {
-    pub exe: PathBuf,
-}
-pub const CODEX_HOSTS: [&str; 1] = ["auth.openai.com"];
-const STATUS_TIMEOUT: Duration = Duration::from_secs(30);
-
-fn service_words(why: &str, before_status: &str, no_network: &'static str, busy: &'static str) -> Option<&'static str> {
+pub(crate) fn service_words(why: &str, before_status: &str, no_network: &'static str, busy: &'static str) -> Option<&'static str> {
     if why.contains("error sending request") {
         return Some(no_network);
     }
@@ -286,46 +258,6 @@ fn service_words(why: &str, before_status: &str, no_network: &'static str, busy:
     (status.starts_with('5') || status.starts_with("429")).then_some(busy)
 }
 
-const CODEX_NO_NETWORK: &str = "這台電腦連不到 Codex 的登入服務，請確認這台電腦的網路，再試一次";
-const CODEX_BUSY: &str = "Codex 的登入服務現在忙不過來，請過幾分鐘再試一次";
-
-impl DeviceEngine for Codex {
-    fn exe(&self) -> PathBuf {
-        self.exe.clone()
-    }
-    fn args(&self) -> Vec<&'static str> {
-        vec!["login", "--device-auth"]
-    }
-    fn url_hosts(&self) -> &'static [&'static str] {
-        &CODEX_HOSTS
-    }
-    /// 實測 0.167.0 是 4＋5，收緊到實測的長度（格式改了寧可讀不到、請本人用終端機，也不放寬去猜）
-    fn is_code(&self, s: &str) -> bool {
-        code_shape(s, 4..=4, 5..=5)
-    }
-    fn failure_words(&self, line: &str) -> Option<Cow<'static, str>> {
-        service_words(line.strip_prefix("Error logging in: ")?, "status ", CODEX_NO_NETWORK, CODEX_BUSY).map(Cow::Borrowed)
-    }
-    fn check_login(&self) -> Check {
-        codex_status(run_capture(&self.exe, &["login", "status"], STATUS_TIMEOUT))
-    }
-}
-
-/// `codex login status` 的結束碼：0＝已登入；1＝沒登入（實測已登出時是 1）；其他或跑不起來＝確認不了
-pub(crate) fn codex_status(r: Result<(i32, String), String>) -> Check {
-    match r {
-        Ok((0, _)) => Check::Yes,
-        Ok((1, _)) => Check::No,
-        _ => Check::Unknown("無法確認 Codex 已登入，請本人看那台電腦的畫面".to_string()),
-    }
-}
-
-/// 設定頁「已安裝的工具」查 Codex 登入：同一個 `codex login status`，逾時縮短（只看狀態，不讀任何憑證檔）
-pub fn codex_login_check(exe: &std::path::Path, timeout: std::time::Duration) -> Check {
-    codex_status(run_capture(exe, &["login", "status"], timeout))
-}
-
-/// Grok：`grok login --device-auth`；沒有可靠的確認方式，只回「無法確認」
 pub struct Grok {
     pub exe: PathBuf,
 }
@@ -519,10 +451,10 @@ mod tests {
             run_device_login_with(&free, &Eng(Check::Yes), &sp, &FakeShow::default(), &lim, &|_| {})
         };
         let no_network = "Error logging in: error sending request for url (https://auth.openai.com/api/accounts/deviceauth/usercode)";
-        assert_eq!(run(false, no_network), Outcome::Failed(CODEX_NO_NETWORK.into()), "代碼還沒出來就斷網，不能說讀不到代碼");
-        assert_eq!(run(true, no_network), Outcome::Failed(CODEX_NO_NETWORK.into()));
-        assert_eq!(run(false, "Error logging in: device code request failed with status 500 Internal Server Error"), Outcome::Failed(CODEX_BUSY.into()));
-        assert_eq!(run(true, "Error logging in: device auth failed with status 500 Internal Server Error"), Outcome::Failed(CODEX_BUSY.into()));
+        assert_eq!(run(false, no_network), Outcome::Failed("這台電腦連不到 Codex 的登入服務，請確認這台電腦的網路，再試一次".into()), "代碼還沒出來就斷網，不能說讀不到代碼");
+        assert_eq!(run(true, no_network), Outcome::Failed("這台電腦連不到 Codex 的登入服務，請確認這台電腦的網路，再試一次".into()));
+        assert_eq!(run(false, "Error logging in: device code request failed with status 500 Internal Server Error"), Outcome::Failed("Codex 的登入服務現在忙不過來，請過幾分鐘再試一次".into()));
+        assert_eq!(run(true, "Error logging in: device auth failed with status 500 Internal Server Error"), Outcome::Failed("Codex 的登入服務現在忙不過來，請過幾分鐘再試一次".into()));
         assert_eq!(run(true, "Error logging in: device auth failed with status 400 Bad Request"), Outcome::Failed(crate::agent_setup::login::NOT_DONE.into()));
         assert!(matches!(run(false, "Error logging in: device code login is not enabled for this Codex server. Use the browser login or verify the server URL."), Outcome::NeedTerminal(_)));
     }
