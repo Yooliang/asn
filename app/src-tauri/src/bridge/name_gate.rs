@@ -278,7 +278,7 @@ mod tests {
     fn 守門_n字面只准減少() {
         let got = counts(&["\"-n\"", "\"--name\"", "\"--remote-control\""]);
         let want = expect(&[
-            ("launch/switch/cmdline.rs", 5),
+            ("vendors/claude/claude_switch/cmdline.rs", 5),
             ("vendors/claude/claude_resume_name.rs", 5),
             ("launch/profiles.rs", 1),
             ("launch/live_process.rs", 2),
@@ -289,13 +289,11 @@ mod tests {
         assert_eq!(got, want, "「-n」字面的出現處變了：只准變少，要新增請走 rewrite_args_named／resume_name；變少請同步改這份清單");
     }
 
-    /// G6：重組參數的兩個保險層本體必須自己再驗一次名字（不能因為「出口已經判過」就拿掉）
     #[test]
     fn 守門_保險層自己再驗一次名字() {
-        // #2898：rewrite_args_named（接續舊對話）與 rewrite_args_fresh_session（換班開新對話）共用同一個本體 rewrite_args_with，名字只在本體驗
-        assert!(fn_body("launch/switch.rs", "fn rewrite_args_with(").contains("is_compliant("), "rewrite_args_with 要自己驗名字");
+        assert!(fn_body("vendors/claude/claude_switch.rs", "fn rewrite_args_with(").contains("is_compliant("), "rewrite_args_with 要自己驗名字");
         for sig in ["pub(crate) fn rewrite_args_named(", "pub(crate) fn rewrite_args_fresh_session("] {
-            assert!(fn_body("launch/switch.rs", sig).contains("rewrite_args_with("), "{sig} 只能經由 rewrite_args_with 組參數，不准另寫一份繞過名字檢查");
+            assert!(fn_body("vendors/claude/claude_switch.rs", sig).contains("rewrite_args_with("), "{sig} 只能經由 rewrite_args_with 組參數，不准另寫一份繞過名字檢查");
         }
         assert!(fn_body("vendors/claude/claude_resume_name.rs", "pub(crate) fn apply_to_args(").contains("is_compliant("), "apply_to_args 要自己驗名字");
     }

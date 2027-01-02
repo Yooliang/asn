@@ -973,7 +973,7 @@ fn 守門_接回的名字只問出口() {
     assert!(i < j, "要先查現名有沒有人用，才登記、開窗");
     let wake = body(&ops, "fn resume(&self, op: &Op)");
     assert!(wake.contains("ensure_name_free(") && wake.contains("!= Some(sid)"), "喚醒：現名再查一次，等上線比對話編號");
-    let sw_all = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/switch.rs"));
+    let sw_all = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("vendors/claude/claude_switch.rs"));
     assert!(body(&sw_all, "pub(crate) fn run_with_plugin(").contains("is_compliant(&target.name)"), "換模型入口要驗視窗現名");
     let claude_handover = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("vendors/claude/claude_handover.rs")); assert!(body(&claude_handover, "impl HandoverSide for ClaudeSide<'_>").split("    fn ").find(|f| f.starts_with("ready(")).unwrap().contains("if !is_compliant(&t.name)"), "換班入口要驗視窗現名");
     assert!(body(&ops, "fn rename(&self, op: &Op, t: switch::Target)").contains("is_compliant(new)"), "改名入口要驗新名字");
@@ -986,7 +986,7 @@ fn 守門_接回的名字只問出口() {
     for (f, src) in [("auto_resume.rs", &auto), ("local.rs", &local), ("partner_ops.rs", &ops)] {
         assert!(!src.contains("\"-n\""), "{f} 不准自己組 -n，要經 resume_name 出口");
     }
-    let sw = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/switch.rs"));
+    let sw = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("vendors/claude/claude_switch.rs"));
     assert!(body(&sw, "fn rewrite_args_with(").contains("\"--remote-control\""), "重組參數要更新 --remote-control 的值（本體 rewrite_args_with，named 與 fresh_session 共用）");
     let users = [("auto_resume.rs", auto.matches("resume_name::resume_name").count()), ("partner_ops.rs", ops.matches("resume_name::resume_name(").count())];
     assert_eq!(users, [("auto_resume.rs", 2), ("partner_ops.rs", 2)], "resume_name 的呼叫點變了：新增接回路徑沒接出口就紅，要加請同步這份清單與 docs/唯一出口.md");
