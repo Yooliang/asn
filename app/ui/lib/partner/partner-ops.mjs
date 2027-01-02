@@ -115,7 +115,6 @@ export function loadBlock(ctx = {}) {
 
 // 本機程序掃描出來的條目（名單 kind＝process，例如「pi #30784（前景）」）：不分是誰開的，ASN 只能顯示
 export { isProcessEntry } from '../roster/roster.mjs'
-export const PROCESS_WHY = '只能顯示，不能管理'
 
 export const ADOPT_LABEL = '接手'
 export const ADOPT_ACK = '我已了解：會先關掉終端機那個 grok；看不出它忙不忙的時候，正在做的事會被中斷'
@@ -127,7 +126,7 @@ export const isSelfPullable = f => isProcessEntry(f) && /^gemini\b/i.test(String
 export const selfPullPid = f => Number(/#(\d+)（前景）\s*$/.exec(String(f?.agent ?? f?.nick ?? ''))?.[1] ?? 0) || 0
 export const isAdoptable = f => isGrokAdoptable(f) || isPiAdoptable(f) || isSelfPullable(f)
 const backgroundEntry = (f, engine) => isProcessEntry(f) && engine.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#[1-9]\d*（背景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
-export const adoptBlockedWhy = f => backgroundEntry(f, /^grok\b/i) ? '背景執行的 grok 不能接手；接手只用在終端機裡開著的 grok' : backgroundEntry(f, /^pi\b/i) ? '背景執行的 pi 不能接手；接手只用在終端機裡開著的 pi' : backgroundEntry(f, /^gemini\b/i) ? '背景執行的 gemini 不能接進收發室；接進收發室只用在終端機裡開著的 gemini' : ''
+export const adoptBlockedWhy = f => backgroundEntry(f, /^grok\b/i) ? t('partner.adopt_bg_grok') : backgroundEntry(f, /^pi\b/i) ? t('partner.adopt_bg_pi') : backgroundEntry(f, /^gemini\b/i) ? t('partner.adopt_bg_gemini') : ''
 const adoptLabel = f => isSelfPullable(f) || backgroundEntry(f, /^gemini\b/i) ? SELF_PULL_LABEL : ADOPT_LABEL
 export const PI_ADOPT_ACK = '我已了解：會先關掉原本的 pi（終端機留著）；ASN 看不到它忙不忙，正在做的事會被中斷；只有型號與供應商會帶過來'
 export const dialogEngine = f => (isSelfPullable(f) ? 'self_pull' : isGrokAdoptable(f) ? 'adopt' : isPiAdoptable(f) ? 'pi_adopt' : partnerEngine(f))
@@ -207,7 +206,7 @@ export function menuItems(friend, ctx = {}) {
 function itemReason(key, friend, engine, offline, ctx) {
   if (key === 'handover' && adoptBlockedWhy(friend)) return adoptBlockedWhy(friend)
   if (key === 'handover' && isAdoptable(friend)) return gateReason(key, friend, ctx)
-  if (isProcessEntry(friend)) return PROCESS_WHY
+  if (isProcessEntry(friend)) return t('partner.process_why')
   if (engine === 'cloud') return cloudReason(key, friend, offline, ctx)
   if (engine === 'other') return REASON.otherEngine
   const label = OP_LABEL[key]
