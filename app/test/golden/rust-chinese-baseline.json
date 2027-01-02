@@ -130,7 +130,7 @@
     "app/src-tauri/src/bridge/known/alias.rs": 1,
     "app/src-tauri/src/bridge/launcher.rs": 28,
     "app/src-tauri/src/bridge/launcher/cancel.rs": 5,
-    "app/src-tauri/src/bridge/launcher/hints.rs": 27,
+    "app/src-tauri/src/bridge/launcher/hints.rs": 26,
     "app/src-tauri/src/bridge/launcher/late.rs": 9,
     "app/src-tauri/src/bridge/launcher/remember.rs": 1,
     "app/src-tauri/src/bridge/launcher/self_verify.rs": 1,
