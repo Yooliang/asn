@@ -461,4 +461,5 @@ pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, Unpars
 mod totals;
 
 #[cfg(test)]
+#[path = "../../vendors/gemini/agy_context_tests.rs"]
 mod context_tests;

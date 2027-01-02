@@ -7,6 +7,10 @@ fn week(at: &str) -> Vec<Value> {
     vec![json!({ "name": "five_hour", "left_pct": 7, "resets_at": null, "read_at": at }), json!({ "name": "weekly", "left_pct": 40, "resets_at": null, "read_at": at })]
 }
 
+fn runs(command: &str) -> WorkerCfg {
+    crate::bridge::engines::acp_config::normalize_worker(&&json!({ "name": "工人", "engine": "acp", "command": command, "protocol": "acp", "worker_id": "ka" }), Path::new("/wd"), 0).unwrap().0
+}
+
 fn now() -> i64 {
     crate::quota_core::parse_iso_secs("2026-12-27T10:00:00Z").unwrap()
 }
@@ -25,7 +29,7 @@ fn _1917_grok_的額度只看每週那一條_太舊_未來的_沒讀到都當不
 fn _1917_用現在登入的_grok_帳號自己的額度_別人的_沒登入_別家都當不確定() {
     let home = tempfile::tempdir().unwrap();
     let read = |email: &str| ReadWindows::from([("grok", [(email.to_string(), week("2026-12-27T09:50:00Z"))].into())]);
-    let quota = |engine: &str, email: &str| own_quota(engine, home.path(), &read(email), now());
+    let quota = |engine: &str, email: &str| own_quota(&runs(engine), home.path(), &read(email), now());
     assert_eq!(quota("grok", "me@x.test"), Quota::Unknown, "沒登入");
     let login = crate::grok_accounts::login_dir(home.path());
     std::fs::create_dir_all(&login).unwrap();
@@ -38,8 +42,11 @@ fn _1917_用現在登入的_grok_帳號自己的額度_別人的_沒登入_別�
 #[test]
 fn _9229_minimax_的額度_知道登入哪個就用那個_不知道時只貼一把_key_才用它() {
     let read = |emails: &[&str]| ReadWindows::from([("minimax", emails.iter().map(|e| (e.to_string(), if *e == "b@x.test" { week("2026-12-27T09:50:00Z") } else { vec![] })).collect())]);
-    let quota = |emails: &[&str]| own_quota("mcode", Path::new(""), &read(emails), now());
+    let quota_of = |command: &str, emails: &[&str]| own_quota(&runs(command), Path::new(""), &read(emails), now());
+    let quota = |emails: &[&str]| quota_of("mcode", emails);
     assert_eq!(quota(&["b@x.test"]), LEFT);
+    assert_eq!(quota_of("/opt/bin/mcode", &["b@x.test"]), LEFT, "照這位夥伴自己的啟動檔認是哪一家");
+    assert_eq!(quota_of("node", &["b@x.test"]), Quota::Unknown);
     assert_eq!(quota(&["a@x.test", "b@x.test"]), Quota::Unknown);
     assert_eq!(quota(&[]), Quota::Unknown);
     let _here = crate::minimax_accounts::tests::Here::two();
