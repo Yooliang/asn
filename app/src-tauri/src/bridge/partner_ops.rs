@@ -759,6 +759,7 @@ mod takeover_perm;
 #[cfg(feature = "gui")]
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
+#[path = "../vendors/codex/codex_handover.rs"]
 mod codex_handover;
 mod codex_window;
 #[path = "../vendors/codex/codex_manage.rs"]
@@ -770,6 +771,8 @@ mod dispatch;
 mod mod_ops;
 #[path = "../vendors/pi/pi_ops.rs"]
 mod pi_ops;
+#[path = "../vendors/pi/pi_engine_ops.rs"]
+mod pi_engine_ops;
 #[path = "../vendors/pi/pi_slash.rs"]
 mod pi_slash;
 pub(crate) use self::mod_ops::ask_id;

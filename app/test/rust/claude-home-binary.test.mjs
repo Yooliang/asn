@@ -21,10 +21,10 @@ const fnBody = (src, sig) => {
 
 test('known_home_binary 認 claude：~/.local/bin 的 claude.exe 與 claude（Windows 的 .exe 排前面）', () => {
   const body = fnBody(detect, 'fn known_home_binary(')
-  assert.match(body, /"claude"\s*=>/)
-  assert.match(body, /join\("\.local"\)\.join\("bin"\)/)
-  assert.match(body, /\["claude\.exe", "claude"\]/)
-  assert.match(body, /"grok"\s*=>[^\n]*\.grok[^\n]*\["grok\.exe", "grok"\]/, 'grok 照舊')
+  assert.match(body, /by_program\(name\)\?\.home_bin\?/)
+  assert.match(body, /\[format!\("\{name\}\.exe"\), name\.to_string\(\)\]/)
+  assert.match(read('src-tauri/src/vendors/claude/claude_tool.rs'), /program: "claude", home_bin: Some\(&\["\.local", "bin"\]\)/)
+  assert.match(read('src-tauri/src/vendors/grok/grok_status.rs'), /program: "grok", home_bin: Some\(&\["\.grok", "bin"\]\)/, 'grok 照舊')
 })
 
 test('resolve_binary 在 PATH 找不到後看家目錄的固定位置，而且 mock 資料夾模式下不看真實家目錄', () => {

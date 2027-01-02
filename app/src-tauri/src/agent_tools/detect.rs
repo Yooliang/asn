@@ -1,5 +1,5 @@
-//! 僅偵測 PATH 上是否有 CLI 指令；不讀取 ~/.claude、auth.json 等任何憑證檔。
 
+use super::doors::by_program;
 use crate::nowin::NoWindow;
 use std::path::PathBuf;
 
@@ -35,7 +35,7 @@ fn path_candidates(path: &std::ffi::OsStr, pathext: &str, name: &str) -> Vec<Pat
 pub fn resolve_binary(name: &str) -> Option<PathBuf> {
     resolve_on_path(name)
         .or_else(|| known_home_binary_real(name))
-        .or_else(|| desktop_codex_binary_real(name))
+        .or_else(|| desktop_binary_real(name))
         .or_else(|| asn_installed_binary_real(name))
         .or_else(|| package_manager_binary(name))
 }
@@ -49,43 +49,16 @@ fn asn_installed_binary_real(tool: &str) -> Option<PathBuf> {
 }
 
 fn asn_installed_binary(local: &std::path::Path, tool: &str) -> Option<PathBuf> {
-    use crate::agy_install;
-    use crate::codex_install;
-    match tool {
-        "codex" => codex_install::installed_in(&codex_install::tools_in(local)),
-        "agy" => agy_install::installed_in(local),
-        _ => None,
-    }
+    (by_program(tool)?.asn_copy)(local)
 }
 
-const DESKTOP_CODEX_BIN: [&str; 3] = ["OpenAI", "Codex", "bin"];
-
-fn desktop_codex_binary_real(name: &str) -> Option<PathBuf> {
-    if name != "codex" || !cfg!(windows) || crate::flags::test_var("ASN_MOCK_BIN_DIR").is_some() {
+fn desktop_binary_real(tool: &str) -> Option<PathBuf> {
+    if !cfg!(windows) || crate::flags::test_var("ASN_MOCK_BIN_DIR").is_some() {
         return None;
     }
     let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from)?;
-    desktop_codex_in(&DESKTOP_CODEX_BIN.iter().fold(local, |p, s| p.join(s)))
+    (by_program(tool)?.desktop_copy)(&local)
 }
-
-/// `bin_dir` 底下有好幾個雜湊資料夾時的選法：只看裡面真的有 `codex.exe`（或 `codex`）的資料夾；
-/// 其中執行檔修改時間最新的那個；時間相同（或讀不到時間）就取資料夾名稱字母序最後的，結果固定、不隨目錄列舉順序變。
-/// 不寫死任何雜湊；資料夾不存在、沒有任何執行檔回 None
-fn desktop_codex_in(bin_dir: &std::path::Path) -> Option<PathBuf> {
-    let mut best: Option<(std::time::SystemTime, std::ffi::OsString, PathBuf)> = None;
-    for entry in std::fs::read_dir(bin_dir).ok()?.flatten() {
-        let dir = entry.path();
-        let Some(exe) = ["codex.exe", "codex"].iter().map(|f| dir.join(f)).find(|p| p.is_file()) else { continue };
-        let at = std::fs::metadata(&exe).and_then(|m| m.modified()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
-        let key = (at, entry.file_name());
-        if best.as_ref().map_or(true, |(t, n, _)| key > (*t, n.clone())) {
-            best = Some((key.0, key.1, exe));
-        }
-    }
-    best.map(|(_, _, p)| p)
-}
-
-const PACKAGE_MANAGED: &[&str] = &["pi", "mcode"];
 
 fn package_manager_binary(name: &str) -> Option<PathBuf> {
     if crate::flags::test_var("ASN_MOCK_BIN_DIR").is_some() {
@@ -112,7 +85,7 @@ fn package_manager_dirs(home: &std::path::Path, appdata: Option<&std::path::Path
 }
 
 fn find_in_dirs(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
-    if !PACKAGE_MANAGED.contains(&name) {
+    if !by_program(name).is_some_and(|door| door.package_managed) {
         return None;
     }
     let files: Vec<String> = if cfg!(windows) { [".cmd", ".exe", ".bat"].iter().map(|e| format!("{name}{e}")).collect() } else { vec![name.to_string()] };
@@ -127,16 +100,9 @@ fn known_home_binary_real(name: &str) -> Option<PathBuf> {
     known_home_binary(&crate::identity::home_dir(), name)
 }
 
-/// 官方安裝程式把執行檔放在家目錄底下、而且不一定加進 PATH 的工具（否則偵測與「開新夥伴」永遠說它沒安裝）：
-/// Grok 在 ~/.grok/bin；Claude Code 在 ~/.local/bin（Windows 是 claude.exe）
 fn known_home_binary(home: &std::path::Path, name: &str) -> Option<PathBuf> {
-    let (dir, files): (PathBuf, [&str; 2]) = match name {
-        "grok" => (home.join(".grok").join("bin"), ["grok.exe", "grok"]),
-        "claude" => (home.join(".local").join("bin"), ["claude.exe", "claude"]),
-        "muse" => (home.join(".local").join("bin"), ["muse.exe", "muse"]),
-        _ => return None,
-    };
-    files.iter().map(|n| dir.join(n)).find(|p| p.is_file())
+    let dir = by_program(name)?.home_bin?.iter().fold(home.to_path_buf(), |p, s| p.join(s));
+    [format!("{name}.exe"), name.to_string()].iter().map(|n| dir.join(n)).find(|p| p.is_file())
 }
 
 fn resolve_on_path(name: &str) -> Option<PathBuf> {
@@ -261,44 +227,17 @@ mod tests {
     }
 
     #[test]
-    fn 桌面版_codex_沒有資料夾或沒有執行檔_找不到() {
-        let root = tempfile::tempdir().unwrap();
-        let bin = root.path().join("OpenAI").join("Codex").join("bin");
-        assert_eq!(desktop_codex_in(&bin), None, "資料夾不存在");
-        std::fs::create_dir_all(bin.join("aaaa1111")).unwrap();
-        std::fs::write(bin.join("aaaa1111").join("readme.txt"), b"x").unwrap();
-        assert_eq!(desktop_codex_in(&bin), None, "雜湊資料夾裡沒有 codex 執行檔");
-    }
-
-    #[test]
-    fn 桌面版_codex_多個雜湊資料夾_挑執行檔修改時間最新且真的有執行檔的() {
-        let root = tempfile::tempdir().unwrap();
-        let bin = root.path().join("bin");
-        touch(&bin.join("old-hash").join("codex.exe"), 1_000);
-        touch(&bin.join("new-hash").join("codex.exe"), 5_000);
-        std::fs::create_dir_all(bin.join("newest-but-empty")).unwrap(); // 最新建立但沒有執行檔：不算
-        assert_eq!(desktop_codex_in(&bin), Some(bin.join("new-hash").join("codex.exe")));
-        // 時間相同：取資料夾名稱字母序最後的（結果固定）
-        touch(&bin.join("zz-hash").join("codex.exe"), 5_000);
-        assert_eq!(desktop_codex_in(&bin), Some(bin.join("zz-hash").join("codex.exe")));
-        // 更新的時間贏過名稱
-        touch(&bin.join("aa-hash").join("codex.exe"), 9_000);
-        assert_eq!(desktop_codex_in(&bin), Some(bin.join("aa-hash").join("codex.exe")));
-    }
-
-    #[test]
     fn 桌面版_codex_只替_codex_找_且納入_resolve_binary() {
-        assert_eq!(desktop_codex_binary_real("grok"), None, "只替 codex 找");
+        assert_eq!(desktop_binary_real("grok"), None, "只替 codex 找");
         let src = include_str!("detect.rs");
         let body = &src[src.find("pub fn resolve_binary").unwrap()..];
         let body = &body[..body.find("\n}").unwrap()];
-        assert!(body.contains("desktop_codex_binary_real"), "讀清單、開窗都經 resolve_binary，桌面版位置要在裡面：{body}");
-        // 順序：PATH 上有 codex（例如 npm 版）就用 PATH 那個，原本的人行為不變；桌面版只在 PATH、家目錄固定位置都找不到時才用
+        assert!(body.contains("desktop_binary_real"), "讀清單、開窗都經 resolve_binary，桌面版位置要在裡面：{body}");
         let on_path = body.find("resolve_on_path(name)").expect("resolve_binary 要先找 PATH");
         let home = body.find("known_home_binary_real(name)").expect("resolve_binary 要找家目錄固定位置");
-        let desktop = body.find("desktop_codex_binary_real(name)").unwrap();
+        let desktop = body.find("desktop_binary_real(name)").unwrap();
         assert!(on_path < desktop && home < desktop, "桌面版要排在 PATH 與家目錄固定位置之後：{body}");
-        let real = &src[src.find("fn desktop_codex_binary_real").unwrap()..];
+        let real = &src[src.find("fn desktop_binary_real").unwrap()..];
         let real = &real[..real.find("\n}").unwrap()];
         assert!(real.contains("ASN_MOCK_BIN_DIR"), "mock 資料夾模式下不看真實位置");
     }
@@ -337,7 +276,7 @@ mod tests {
         let src = include_str!("detect.rs");
         let body_of = |f: &str| { let b = &src[src.find(f).unwrap()..]; &b[..b.find("\n}").unwrap()] };
         let order = body_of("pub fn resolve_binary");
-        let at: Vec<usize> = ["resolve_on_path(name)", "known_home_binary_real(name)", "desktop_codex_binary_real(name)", "asn_installed_binary_real(name)"].iter().map(|f| order.find(f).expect(f)).collect();
+        let at: Vec<usize> = ["resolve_on_path(name)", "known_home_binary_real(name)", "desktop_binary_real(name)", "asn_installed_binary_real(name)"].iter().map(|f| order.find(f).expect(f)).collect();
         assert!(at.windows(2).all(|w| w[0] < w[1]), "{order}");
         assert!(body_of("fn asn_installed_binary_real").contains("ASN_MOCK_BIN_DIR"));
         assert!(include_str!("../launch/profiles.rs").contains(r#"resolve_binary("codex")"#), "開新夥伴的設定拿到的就是這一份");
