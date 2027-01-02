@@ -119,5 +119,5 @@ pub fn manual_command(talk: &Talk) -> String {
 }
 
 #[cfg(test)]
-#[path = "minimax_adopt_tests.rs"]
+#[path = "../../vendors/minimax/minimax_adopt_tests.rs"]
 mod tests;
