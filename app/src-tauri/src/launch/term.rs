@@ -571,7 +571,9 @@ mod account_watch;
 mod screen_loop;
 mod facade;
 mod helpers;
-mod early_exit; mod grok_resume;
+mod early_exit;
+#[path = "../vendors/grok/grok_resume.rs"]
+mod grok_resume;
 mod setup;
 mod open;
 mod read;
