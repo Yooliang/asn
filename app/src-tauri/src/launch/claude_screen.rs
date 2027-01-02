@@ -707,7 +707,7 @@ mod tests;
 #[cfg(test)] #[path = "../vendors/claude/claude_phone_option_tests.rs"] mod phone_option_tests;
 
 #[cfg(test)]
-mod question_box_tests;
+#[path = "../vendors/claude/claude_question_box_tests.rs"] mod question_box_tests;
 
 #[cfg(test)]
 mod sensitive_tests;
@@ -751,9 +751,10 @@ mod login_code_tests;
 mod countdown_tests;
 pub use self::countdown::without_countdown;
 #[path = "../vendors/claude/claude_phone.rs"] mod phone;
-mod question;
+#[path = "../vendors/claude/claude_question.rs"] mod question;
 #[path = "../vendors/claude/claude_input.rs"]
 pub mod input;
+#[path = "../vendors/claude/claude_held.rs"]
 mod held;
 #[path = "../vendors/claude/claude_other_account.rs"]
 mod other_account;
@@ -768,13 +769,11 @@ mod other_account_tests;
 pub use self::other_account::{OtherAccountMenu, OtherAccountScreen, other_account_menu, other_account_screen, other_account_unseen};
 use self::other_account::{OTHER_ACCOUNT_HEADS, other_account_choices};
 #[path = "../vendors/claude/claude_first_run.rs"] mod first_run;
-#[cfg(test)]
-#[path = "../vendors/claude/claude_first_run_tests.rs"] mod first_run_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_first_run_tests.rs"] mod first_run_tests;
 pub use self::first_run::FIRST_RUN_BUTTON;
 use self::first_run::{first_run, first_run_text};
-mod startup_ask;
-#[cfg(test)]
-mod startup_ask_tests;
+#[path = "../vendors/claude/claude_startup_ask.rs"] mod startup_ask;
+#[cfg(test)] #[path = "../vendors/claude/claude_startup_ask_tests.rs"] mod startup_ask_tests;
 use self::startup_ask::{startup_ask, startup_kind};
 pub(in crate::launch) use self::startup_ask::hidden_key_line;
 #[path = "../vendors/claude/claude_plan.rs"] mod plan;

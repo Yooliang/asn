@@ -21,7 +21,7 @@ fn _9231_muse_沒有輸出是沒登入_看不懂是讀不到() {
 
 #[test]
 fn _9231_沒開_muse_code_的入口_不問它的型號也不回報_別家照舊() {
-    let old = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Pi];
+    let old = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Minimax, Vendor::Pi];
     assert_eq!(Vendor::offered(false), old);
     assert_eq!(Vendor::offered(true), Vendor::ALL);
     assert_eq!(Vendor::here().contains(&Vendor::Muse), crate::launch::profiles::muse_code_wanted());

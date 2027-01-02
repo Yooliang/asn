@@ -2,6 +2,7 @@ mod hand;
 mod options;
 mod roster;
 mod thinking;
+pub(crate) use options::offered_models;
 use options::{ModelOption, Reopen};
 use super::acp_approvals::Approvals;
 use super::acp_admin::{holding, keyed, names_clash, Slot};

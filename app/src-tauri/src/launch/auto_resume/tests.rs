@@ -727,7 +727,6 @@ fn 權限旗標只留認得的() {
     assert!(perm_args_from_cmdline("claude -n x --settings a.json").is_empty(), "其他參數不留");
 }
 
-/// 測這些參數的拼法：對話檔沒有標題，名字照存檔、照舊帶 -n（名字的判斷另有 launch/resume_name.rs 與 `_2493_` 測試）
 fn ra(command: &str, profile: &[String], session: &str, perm: &[String]) -> Result<Vec<String>, String> {
     let d = super::no_record_tests::projects_with("D:/w", session);
     resumed_args(command, profile, session, perm, Some(d.path()), "D:/w", "甲").map(|(a, _)| a)
@@ -976,7 +975,7 @@ fn 守門_接回的名字只問出口() {
     assert!(wake.contains("ensure_name_free(") && wake.contains("!= Some(sid)"), "喚醒：現名再查一次，等上線比對話編號");
     let sw_all = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/switch.rs"));
     assert!(body(&sw_all, "pub(crate) fn run_with_plugin(").contains("is_compliant(&target.name)"), "換模型入口要驗視窗現名");
-    assert!(body(&ops, "impl HandoverSide for ClaudeSide<'_>").split("    fn ").find(|f| f.starts_with("ready(")).unwrap().contains("if !is_compliant(&t.name)"), "換班入口要驗視窗現名");
+    let claude_handover = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("vendors/claude/claude_handover.rs")); assert!(body(&claude_handover, "impl HandoverSide for ClaudeSide<'_>").split("    fn ").find(|f| f.starts_with("ready(")).unwrap().contains("if !is_compliant(&t.name)"), "換班入口要驗視窗現名");
     assert!(body(&ops, "fn rename(&self, op: &Op, t: switch::Target)").contains("is_compliant(new)"), "改名入口要驗新名字");
     assert!(body(&sw_all, "fn rewrite_args_with(").contains("is_compliant(name)"), "重組參數的保險層（#2898：本體是 rewrite_args_with，named／fresh_session 只經由它，守門在 bridge/name_gate.rs）");
     let rd = auto.split("impl Deps for RealDeps").nth(1).unwrap();

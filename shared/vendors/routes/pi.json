@@ -62,12 +62,7 @@
       "status": "done"
     },
     "effort": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線",
-      "issues": [
-        7053,
-        7055
-      ]
+      "status": "done"
     },
     "handover": {
       "status": "done",

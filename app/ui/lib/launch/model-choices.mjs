@@ -23,7 +23,7 @@ export const PI_EFFORTS = Object.freeze([
 ])
 const SCALE = ['none', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']
 const capital = id => id[0].toUpperCase() + id.slice(1)
-export const effortLabel = id => PI_EFFORTS.find(e => e.id === id)?.label ?? (id === 'none' ? PI_EFFORTS[0].label : id ? capital(id) : '')
+export const effortLabel = id => PI_EFFORTS.find(e => e.id === id)?.label ?? (id === 'none' ? PI_EFFORTS[0].label : id === 'default' ? t('model.effort_default') : id ? capital(id) : '')
 
 export const PICK_TEXT = Object.freeze({
   get title() { return t('model.title') },
