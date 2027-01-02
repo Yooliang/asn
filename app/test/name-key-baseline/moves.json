@@ -3238,6 +3238,12 @@
    "to": "app/src-tauri/src/vendors/pi/pi_adopt.rs",
    "countOnly": true,
    "reason": "#9540 pi 接手找對話程式搬進 vendors/pi，只搬位置，內容不變"
+  },
+  {
+   "from": "app/src-tauri/src/launch/pi_term.rs",
+   "to": "app/src-tauri/src/vendors/pi/pi_term.rs",
+   "countOnly": true,
+   "reason": "#9540 pi 自帶終端開窗程式搬進 vendors/pi，只搬位置，拿名字比對的寫法不變多"
   }
  ]
 }
