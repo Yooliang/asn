@@ -172,6 +172,14 @@ test('「單號」欄每個都是 #數字，沒有單寫「—」', () => {
   for (const r of list.rows) assert.ok(ticketsOk(r.cells[TICKETS]), `「${r.cells[NAME]}」的單號是「${r.cells[TICKETS]}」`)
 })
 
+test('#9679「回報鏡寫匯流排」列寫實際狀態：PR #2596 已合併，不寫開著或下一步合它', () => {
+  const rows = list.rows.filter(r => r.cells[NAME].startsWith('回報鏡寫匯流排'))
+  assert.equal(rows.length, 1, '「回報鏡寫匯流排」要正好一列')
+  const row = rows[0].cells.join(' ')
+  for (const stale of ['PR #2596）開著', 'PR #2596 審查中', '合 #2596']) assert.ok(!row.includes(stale), `這一列還寫著過期的「${stale}」`)
+  for (const current of ['PR #2596 於 2026-11-30 合併', 'acct_report', '一台多視窗互相覆蓋']) assert.ok(row.includes(current), `這一列少了「${current}」`)
+})
+
 test('反引號只包路徑、檔名或函式名（看不懂的不會被悄悄略過）', () => {
   assert.equal(of(real, 'token').length, 0, `\n${fmt(of(real, 'token'))}`)
   assert.equal(isPathLike('app/test/x.test.mjs'), true)
