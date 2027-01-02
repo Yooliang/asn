@@ -115,6 +115,16 @@ fn record_dir() -> PathBuf {
 }
 
 /// 真正的環境：ASN 自己的資料夾放下載檔，裝好的位置是使用者資料夾下的 `.local\bin\claude.exe`
+fn install_found(_found: Option<&Path>) -> Result<String, String> {
+    install_here()
+}
+
+fn updatable_here(_found: Option<&Path>) -> bool {
+    true
+}
+
+pub const WAY: crate::agent_tools::install_doors::VerifiedWay = crate::agent_tools::install_doors::VerifiedWay { tool: "claude", install: install_found, updatable: updatable_here };
+
 pub fn install_here() -> Result<String, String> {
     // 兩條路（設定的一鍵安裝、agent_tools 的安裝鈕）都會到這裡：同一時間只允許一個，不然會同時下載、同時動同一個檔案
     let _busy = InstallBusy::take()?;
