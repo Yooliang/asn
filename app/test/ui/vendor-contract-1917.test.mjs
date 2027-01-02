@@ -182,6 +182,7 @@ test('#9663 已合併或已關單的九項不再寫「還沒進主線」：表�
     ['codex', 'phone-login'], ['codex', 'file-in'], ['codex', 'terminal'],
     ['gemini', 'effort'], ['gemini', 'tokens'],
     ['grok', 'context'], ['grok', 'tokens'],
+    ['gemini', 'waiting'], ['grok', 'waiting'], ['minimax', 'waiting'],
   ]
   for (const [vendor, id] of landed) {
     const item = capsOf(data, vendor, 'local')[id]
