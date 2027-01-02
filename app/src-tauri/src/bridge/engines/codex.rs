@@ -20,7 +20,7 @@ mod login;
 pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
 mod outstanding;
-mod probe;
+#[path = "../../vendors/codex/codex_probe.rs"] mod probe;
 mod relogin;
 mod turns;
 pub use detected::codex_here;
