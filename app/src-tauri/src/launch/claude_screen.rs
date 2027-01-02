@@ -709,8 +709,7 @@ mod tests;
 #[cfg(test)]
 #[path = "../vendors/claude/claude_question_box_tests.rs"] mod question_box_tests;
 
-#[cfg(test)]
-mod sensitive_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_sensitive_tests.rs"] mod sensitive_tests;
 
 #[cfg(test)]
 mod unknown_menu_tests;
