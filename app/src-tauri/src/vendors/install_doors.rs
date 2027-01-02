@@ -33,4 +33,14 @@ mod tests {
         assert!(!(of("codex").unwrap().updatable)(None));
         assert!(!(of("agy").unwrap().updatable)(None));
     }
+
+    #[test]
+    fn _9542_每一家登記的是自己那支安裝和更新判斷_不跟別家指到同一支() {
+        for (i, way) in WAYS.iter().enumerate() {
+            for other in &WAYS[i + 1..] {
+                assert_ne!(way.install as usize, other.install as usize, "{} 與 {} 的安裝指到同一支", way.tool, other.tool);
+                assert_ne!(way.updatable as usize, other.updatable as usize, "{} 與 {} 的更新判斷指到同一支", way.tool, other.tool);
+            }
+        }
+    }
 }
