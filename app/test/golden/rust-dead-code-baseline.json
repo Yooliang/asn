@@ -14,8 +14,7 @@
       "engine": 1
     },
     "src/agent_tools/models/mod.rs": {
-      "ALL": 1,
-      "pi_list_text": 1
+      "ALL": 1
     },
     "src/bridge/compact.rs": {
       "quota_from_view": 1,

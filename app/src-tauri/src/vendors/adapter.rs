@@ -32,6 +32,11 @@ pub struct Menu {
     pub cursor: u32,
 }
 
+pub struct Refused {
+    pub spent: bool,
+    pub told: String,
+}
+
 pub const ENTER: char = '\r';
 pub const SHOWN_CHARS: usize = 500;
 
@@ -53,6 +58,9 @@ pub trait VendorAdapter: Sync {
         None
     }
     fn menu(&self, _screen: &str) -> Option<Menu> {
+        None
+    }
+    fn refused(&self, _who: &str, _error: &str, _now_ms: i64) -> Option<Refused> {
         None
     }
     fn channel_args(&self, start: &ChannelStart) -> Vec<String> {

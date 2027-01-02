@@ -394,11 +394,9 @@ fn 守門_兩條開窗路徑都接上_codex_唯一出口() {
     assert!(c < close && close < w, "出口在 real_resume 的區塊內");
 }
 
-/// 守門：建對話不改使用者設定，跟舊橋一致——thread/start 帶的 sandbox 只准 read-only。
-/// 只看 start_thread 的請求參數那一段；profiles 的 `-s workspace-write` 是啟動參數，不在這裡
 #[test]
 fn 守門_建對話的_sandbox_只准_read_only() {
-    let src = crate::settings::src_scan::prod_source(include_str!("server.rs")).replace("\r\n", "\n");
+    let src = crate::settings::src_scan::prod_source(include_str!("../../vendors/codex/codex_server.rs")).replace("\r\n", "\n");
     let from = src.rfind("fn start_like(&self").expect("找得到真的建對話的那一個");
     let body = &src[from..from + src[from..].find("\n    }\n").expect("start_like 結尾")];
     let tag = "\"sandbox\": \"";
@@ -514,7 +512,7 @@ fn 守門_codex_型號不在啟動參數另加() {
     for (who, s) in [("local.rs", local.as_str()), ("profiles.rs", prof.as_str())] {
         assert!(!s.contains("\"-m\""), "{who} 不准另加 -m");
     }
-    let server = crate::settings::src_scan::prod_source(include_str!("server.rs")).replace("\r\n", "\n");
+    let server = crate::settings::src_scan::prod_source(include_str!("../../vendors/codex/codex_server.rs")).replace("\r\n", "\n");
     let from = server.rfind("fn start_like(&self").unwrap();
     let body = server[from..].split("\n    }\n").next().unwrap();
     assert!(body.contains("p[\"model\"] = json!(m)"), "thread/start 要帶 model：{body}");
