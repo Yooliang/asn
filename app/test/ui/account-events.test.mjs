@@ -65,7 +65,7 @@ test('帳號事件：背景取到別台的切換指令（acct-incoming）就讀�
 test('重新登入提醒：auth-signed-out 事件走 hub；attach 重複呼叫不疊訂閱；沒有通道不丟錯', async () => {
   const t = fakeTauri(), hub = createEventHub({ listen: t.listen })
   let checks = 0
-  const w = createReloginWatch({ status: async () => { checks++; return { signed_in: false } }, canSkipLogin: () => true })
+  const w = createReloginWatch({ status: async () => { checks++; return { signed_in: false } }, hasNode: () => true })
   w.attach(hub); w.attach(hub)
   await hub.ready()
   assert.equal(t.live(AUTH_LOST_EVENT), 1)
@@ -94,7 +94,7 @@ test('attach-cache-cleared：tauri.mjs 一載入就註冊，事件來了清掉�
 })
 
 test('每個視窗都收得到 attach-cache-cleared：所有視窗進入檔都載入 tauri.mjs（模組載入即註冊），含沒有 AsnCore 的子視窗', () => {
-  const entries = ['askpass', 'chat', 'list', 'login', 'onboard', 'panel', 'setup-progress', 'shot', 'toast']
+  const entries = ['askpass', 'chat', 'list', 'login', 'onboard', 'panel', 'quota-widget', 'setup-progress', 'shot', 'toast']
   for (const e of entries) {
     const src = read(`ui/pages/${e}/${e}.js`)
     const direct = /from '\.\.\/\.\.\/lib\/core\/tauri\.mjs'/.test(src)

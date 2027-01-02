@@ -276,7 +276,7 @@ done
 if $SYSTEMCTL is-active --quiet systemd-oomd; then
   say "這台開著 systemd-oomd：記憶體吃緊時它會把整個服務群組一起停掉（含夥伴），上面的設定擋不住它。要避開需要在這台的系統上另外設定，ASN 不會替你改。"
 fi
-say "完成。執行檔在 $DIR，之後可以從手機更新（遠端管理要開著：asn-bridge remote on）。"
+say "完成。執行檔在 $DIR，之後可以從手機更新（遠端管理要開著：到手機或電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備」開頭的那一項）。"
 if [ -e /usr/local/bin/asn-bridge ] || [ -e /usr/local/bin/asn-cli ]; then
   say "/usr/local/bin 裡的舊執行檔不會跟著更新；$BIN_DIR 在搜尋路徑裡排在它前面就用不到。"
 fi

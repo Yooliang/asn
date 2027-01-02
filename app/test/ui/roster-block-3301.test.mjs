@@ -57,7 +57,7 @@ test('#3301 第四片：窄版跟手機的「還原預設」也把分頁依清�
     const m = mount({ ...FRESH, tabDim: 'status', groupDim: 'none', groupPicked: true, sortBy: 'name', groupOrder: ['archived'] }, { layout: 'stack', phone })
     try {
       resetBtn(m).click(); await m.nextTick()
-      assert.deepEqual(m.emitted('pick'), [[{ key: 'tabDim', value: DEFAULT_DIMS.tabDim }], [{ key: 'groupDim', value: '' }], [{ key: 'sortBy', value: DEFAULT_SORT_BY }], [{ key: 'groupOrder', value: [] }]], phone ? '手機' : '電腦窄版')
+      assert.deepEqual(m.emitted('pick'), [[{ key: 'tabDim', value: DEFAULT_DIMS.tabDim }], [{ key: 'groupDim', value: '' }], [{ key: 'sortBy', value: DEFAULT_SORT_BY }], [{ key: 'rowLine', value: '' }], [{ key: 'groupOrder', value: [] }]], phone ? '手機' : '電腦窄版')
     } finally { m.unmount() }
   }
 })

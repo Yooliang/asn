@@ -90,7 +90,7 @@ async fn 私信寄給自動回信視窗_交給_worker_即_ack_回答照既有信
     h.core.pull("test", T0).await;
     let said = h.said();
     assert_eq!(heads(&said), vec![(uid(1), ME.to_string()), (uid(2), ME.to_string())]);
-    assert!(said[0].contains("engine=claude reply=yes"));
+    assert!(said[0].contains("\n要回信：是，你這一輪最後的回答會原樣寄回去\n"));
     assert!(!said[0].contains("【要回信】") && !said[0].contains("往來記錄在"), "回答由橋代寄：不附 asn_send 指示、不附往來記錄路徑\n{}", said[0]);
     assert!(said[0].contains("內文-1"));
     assert_eq!(h.fr.acked(), vec![uid(1), uid(2)], "交給自己的 worker 就算已轉交，沿用既有的 ack 時機");
@@ -161,7 +161,7 @@ async fn 群組叫醒_節點成員與視窗成員都交給它_回覆貼回群組
     assert_eq!(hs.len(), 2);
     assert!(hs.iter().all(|(_, to)| to == ME));
     assert_eq!(hs[0].0, crate::bridge::rooms::room_uuid("R1", 2, "T~T-linux"));
-    assert!(said[0].contains("[群組 專案群] trust=member from=W/W-政策 #2"));
+    assert!(said[0].contains("\n群組：專案群\n") && said[0].contains("\n信任等級：member\n序號：#2\n"));
     assert!(h.fr.acked().is_empty(), "群組沒有信箱可 ack");
     assert!(h.core.pending.iter().all(|p| p.state == State::Waiting && p.room.is_some()), "已轉交、等回覆");
     let txt = format!(
@@ -300,6 +300,24 @@ async fn 沒回成功_這一輪沒寫出回答_安靜一分鐘才通知_還在�
 }
 
 #[tokio::test]
+async fn _7700_第二封還在做_很久沒有輸出也不通知_做完寄回原來的人() {
+    let mut h = respond_harness().await;
+    asked(&mut h, 1, T0).await;
+    asked(&mut h, 2, T0 + 5).await;
+    h.core.on_worker_line(res(&reply_block(ME, &format!("[回覆 id={} → 對方]\n第一封的答案", uid(1)))), T0 + 10).await;
+    for l in [json!({"type": "system", "subtype": "init"}), json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "我寫一下"}]}})] {
+        h.core.on_worker_line(WorkerLine::Line(l.to_string()), T0 + 1_000).await;
+    }
+    for t in [2_000, 63_000, 130_000] {
+        h.core.tick(T0 + t).await;
+    }
+    assert_eq!(told(&h).len(), 1, "第二封還在做：{:?}", told(&h));
+    asked(&mut h, 3, T0 + 131_000).await;
+    h.core.on_worker_line(res(&reply_block(ME, &format!("[回覆 id={} → 對方]\n第二封的答案", uid(2)))), T0 + 140_000).await;
+    assert_eq!(told(&h), [(uid(1), "第一封的答案".to_string()), (uid(2), "第二封的答案".to_string())]);
+}
+
+#[tokio::test]
 async fn 沒回成功_程式中途結束_先再交一次_用指令直接回過的不再交() {
     let mut h = respond_harness().await;
     for n in [1, 2, 3, 4] {
@@ -317,5 +335,34 @@ async fn 沒回成功_程式中途結束_先再交一次_用指令直接回過�
     h.core.on_worker_line(WorkerLine::Started(2), T0 + 100_010).await;
     let again = h.said()[before..].to_vec();
     assert!(again.len() == 2 && again[0].contains(&uid(3)) && again[1].contains(&uid(4)), "{again:?}");
+    assert_eq!(told(&h).len(), 1);
+}
+
+#[tokio::test]
+async fn _8734_時間往回調_沒寫出回答的照樣安靜一分鐘就通知() {
+    const H8: u64 = 8 * 3_600_000;
+    let mut h = respond_harness().await;
+    asked(&mut h, 1, T0 + H8).await;
+    h.core.tick(T0 + H8).await;
+    h.core.on_worker_line(res("好的"), T0 + H8 + 1_000).await;
+    h.core.tick(T0 + H8 + 2_000).await;
+    h.core.clock_back(H8, T0);
+    h.core.tick(T0 + 59_000).await;
+    assert!(told(&h).is_empty());
+    h.core.tick(T0 + 61_000).await;
+    assert_eq!(told(&h).len(), 1);
+}
+
+#[tokio::test]
+async fn _8734_時間往回調_做超過十分鐘才結束又沒寫回答的照樣通知() {
+    const H8: u64 = 8 * 3_600_000;
+    let mut h = respond_harness().await;
+    h.core.tick(T0 + H8).await;
+    asked(&mut h, 1, T0 + H8 + 1_000).await;
+    h.core.tick(T0 + H8 + 700_000).await;
+    h.core.clock_back(H8, T0 + 701_000);
+    h.core.on_worker_line(res("好的"), T0 + 702_000).await;
+    h.core.tick(T0 + 703_000).await;
+    h.core.tick(T0 + 764_000).await;
     assert_eq!(told(&h).len(), 1);
 }

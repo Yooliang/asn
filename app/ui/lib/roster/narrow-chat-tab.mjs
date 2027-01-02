@@ -2,6 +2,7 @@ import { ROOM_GROUP_KEY, ROOM_GROUP_LABEL, isRoomChat } from '../mobile/mobile-r
 import { EMPTY_CHAT_TEXT, LOADING_CHAT_TEXT, normalizeLastChat } from '../mobile/mobile-ops.mjs'
 import { ROSTER_LOAD_FAIL_TEXT } from '../account/relogin-bar.mjs'
 import { roomListRow } from './unread-group.mjs'
+import { sortPinned } from '../chat/chat-pins.mjs'
 
 export const lastConversation = ({ active, last, tabs, isChat }) => [active, last, ...[...tabs].reverse()].find(id => Boolean(id) && isChat(id)) ?? ''
 
@@ -45,8 +46,8 @@ export function createNarrowChatTab({ column, active, tabs, tab, isChat, goTop, 
   return { open, remember, showing, columnChanged, target, arrive, cancel }
 }
 
-export function withRoomsGroup(groups, rooms) {
+export function withRoomsGroup(groups, rooms, pins = null) {
   if (!rooms.length) return groups
-  const items = rooms.map(r => roomListRow(r, r.at))
+  const items = sortPinned(rooms, pins, r => r.chatId).map(r => roomListRow(r, r.at))
   return [{ key: ROOM_GROUP_KEY, kind: ROOM_GROUP_KEY, label: ROOM_GROUP_LABEL, items }, ...groups]
 }

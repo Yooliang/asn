@@ -1,4 +1,4 @@
-use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod late_restart_7378; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497; mod take_again_8683; mod term_unnamed_8955;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -23,7 +23,7 @@ fn fwd(said: &[String]) -> Vec<(String, String, String)> {
 }
 
 pub(super) fn rmsg(seq: u64, extra: Value) -> Value {
-    let mut m = json!({"seq": seq, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": format!("群組內文-{seq}"), "mentions": [], "at": "t", "forMe": {}});
+    let mut m = json!({"seq": seq, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": format!("群組內文-{seq}"), "mentions": [], "at": "2023-11-14T22:13:00+00:00", "forMe": {}});
     for (k, v) in extra.as_object().unwrap() {
         m[k] = v.clone();
     }
@@ -55,7 +55,7 @@ pub(super) async fn restart(h: &mut H, now: u64) {
 
 #[tokio::test]
 async fn 信帶附件_轉給視窗的文字多一行提示_替代文字行不重複_縮圖不轉交_沒附件的信原樣() {
-    let mut h = harness(&[("T-乙", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     let att = json!({"id": uid(0x50), "kind": "image", "name": "cat.webp", "mime": "image/webp", "bytes": 183422, "width": 1536, "height": 2048, "thumb": "data:image/webp;base64,SECRETTHUMB", "expires_at": "x", "expired": false});
     h.fr.put(mail(1, json!({"body": "〔照片〕cat.webp\n看這隻", "attachments": [att], "expects_reply": false})));
     h.fr.put(mail(2, json!({"expects_reply": false})));
@@ -80,7 +80,7 @@ async fn 信帶附件_轉給視窗的文字多一行提示_替代文字行不重
 
 #[tokio::test]
 async fn 群組_只轉_for_me_點名轉給對的視窗_標頭提示與上下文_回覆以視窗身分貼回_游標不重播() {
-    let mut h = harness(&[("T-視窗甲", "idle"), ("T-甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle"), ("T-甲", "idle")]).await;
     set_rooms(
         &h,
         vec![room(
@@ -139,7 +139,7 @@ async fn 群組_只轉_for_me_點名轉給對的視窗_標頭提示與上下文_
 
 #[tokio::test]
 async fn 群組_沒有游標且_read_seq_為_0_從最新起算不補播_既有游標檔不重播_視窗不可轉交就略過並推進游標() {
-    let mut h = harness(&[("T-視窗甲", "idle"), ("T-甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle"), ("T-甲", "idle")]).await;
     std::fs::write(h.work.path().join("rooms-cursor.json"), json!({"R1|T~T-視窗甲": 2}).to_string()).unwrap();
     restart(&mut h, T0).await;
     set_rooms(
@@ -312,7 +312,7 @@ fn room_with(h: &H, msgs: Vec<Value>) {
 
 #[tokio::test]
 async fn 群組順位_第二順位先不轉交_到期才轉_期間不擋其他信_附上延遲期間新到的訊息() {
-    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle")]).await;
     room_with(
         &h,
         vec![
@@ -351,7 +351,7 @@ async fn 群組順位_第二順位先不轉交_到期才轉_期間不擋其他�
 
 #[tokio::test]
 async fn 群組_一輪只交一封_順位延遲到期時_worker_這一輪還沒結束就先不交_做完才交_不算失敗() {
-    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle")]).await;
     h.core.cfg.one_per_turn = true;
     room_with(
         &h,
@@ -545,58 +545,36 @@ fn 孤兒清理_上一個橋被硬砍後留下的_worker_被收掉_別的程序�
     assert_eq!(std::fs::read_to_string(super::super::orphans::last_file(work.path())).unwrap(), std::process::id().to_string(), "記下自己的 pid");
 }
 
-// ================================================================================================
-// 遠端開視窗
-// ================================================================================================
 
-/// 假的本機設定與假視窗程式：start 之後過 appear_after 毫秒，在 sessions 資料夾寫出新視窗的 session 檔
 struct FakeEnv {
-    /// 摘要的 `models`（#2353）；Null＝不回報
     models: Value,
     sessions: PathBuf,
     allow: Vec<PathBuf>,
     max_per_hour: u32,
     appear: bool,
-    appear_after_ms: u64,
     fail_start: bool,
     config_err: Mutex<Option<String>>,
-    /// 設定裡多放 grok（背景）與 pi（視窗）
     extra_profiles: bool,
-    /// 背景夥伴排進佇列後引擎的處理結果（Some(Ok)＝記進名冊、Some(Err)＝記失敗、None＝沒人處理）
     bg_outcome: Option<Result<(), String>>,
-    /// 引擎的處理先卡住：true 的時候，假引擎不開始算它那 80 毫秒、也不記進名冊，由測試自己放開。
-    /// 測試要檢查「引擎還沒處理完的時候不能回報成功」時一定要用這個，不能靠假引擎的 80 毫秒計時（機器一忙，測試執行緒被卡過 80 毫秒就檢查不到「還沒處理完」）
     bg_hold: Arc<std::sync::atomic::AtomicBool>,
-    /// 排佇列時就失敗（缺執行檔、未授權資料夾…）
     enq_err: Option<String>,
     enqueued: Mutex<Vec<(String, String, String)>>,
-    /// 排佇列時帶進項目的型號（跟 enqueued 同一個順序）
     enqueued_models: Mutex<Vec<Option<String>>>,
-    /// 假工作者啟動成功：引擎記進名冊後，把項目帶的型號照固定編號鍵記下（真的工作者在驅動啟動成功時才寫）
     bg_worker_records: bool,
     started: Mutex<Vec<(String, String, String)>>,
-    /// start 時實際會執行的命令（取自本機設定，展開 {name} 後）
     commands: Mutex<Vec<(String, Vec<String>)>>,
-    /// 這台電腦上還活著、但名單快取裡沒有的同名視窗（#654）
     live: Vec<String>,
-    /// 這台 pi 列得出來的（提供者, 模型）（D2 #422）
     pi_list: Vec<(String, String)>,
-    /// start 收到的 pi 參數
     pi_args: Mutex<Vec<Vec<String>>>,
-    /// start 收到的型號（#2353）
     start_models: Mutex<Vec<Option<String>>>,
-    /// 這台 agy 列得出來的型號；None＝讀不到清單
     agy_list: Option<Vec<String>>,
-    /// 設定裡多放一個沒寫 engine 的自訂視窗設定（id＝custom）
     blank_engine: bool,
-    /// asn終端（#931）：設定裡放 gemini／grok；同意、終端服務、CLI 偵測三個條件可隨時切換；start_term 收到的（工具, 名稱, 資料夾）
-    term_profiles: bool, windowless: bool,   // windowless＝沒有視窗版（#2863 3c）
+    term_profiles: bool, windowless: bool,
     term_consent: std::sync::atomic::AtomicBool,
     term_active: std::sync::atomic::AtomicBool,
     term_cli: std::sync::atomic::AtomicBool,
     term_fail: bool,
     term_started: Mutex<Vec<(String, String, String)>>,
-    /// 讀畫面對各名字判斷的畫面代號（逾時訊息用）
     screens: Mutex<Vec<(String, &'static str)>>,
 }
 impl FakeEnv {
@@ -607,7 +585,6 @@ impl FakeEnv {
             allow: vec![canonical_launch_cwd(&allow.to_string_lossy()).unwrap()],
             max_per_hour: 6,
             appear: true,
-            appear_after_ms: 0,
             fail_start: false,
             config_err: Mutex::new(None),
             extra_profiles: false,
@@ -678,12 +655,12 @@ impl LaunchEnv for FakeEnv {
     fn term_cli_found(&self, _config: &LaunchConfig, _tool: &str) -> bool {
         self.term_cli.load(std::sync::atomic::Ordering::SeqCst)
     }
-    fn start_term(&self, _config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String> {
+    fn start_term(&self, _config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<(String, bool), String> {
         self.term_started.lock().unwrap().push((tool.into(), name.into(), cwd.into()));
         if self.term_fail {
             return Err("WezTerm 開不起來".into());
         }
-        Ok("t-1".into())
+        Ok(("t-1".into(), !name.ends_with("沒改名")))
     }
     fn enqueue_background(&self, _config: &LaunchConfig, profile: &str, name: &str, cwd: &str, model: Option<&str>, work_dir: &Path) -> Result<(), String> {
         if let Some(e) = &self.enq_err {
@@ -741,12 +718,7 @@ impl LaunchEnv for FakeEnv {
             return Err("找不到執行檔".into());
         }
         if self.appear {
-            let (dir, name, ms) = (self.sessions.clone(), name.to_string(), self.appear_after_ms);
-            let n = self.started.lock().unwrap().len() as u32;
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(ms));
-                put_session(&dir, 6000 + n, &name, "idle", 500);
-            });
+            put_session(&self.sessions, 6000 + self.started.lock().unwrap().len() as u32, name, "idle", 500);
         }
         Ok(4242)
     }
@@ -836,10 +808,11 @@ fn log_status(h: &H) -> Vec<String> {
 }
 
 #[test]
-fn 遠端只認兩個固定的終端_id_其他自訂_id_一律不是終端() {
+fn 遠端只認三個固定的終端_id_其他自訂_id_一律不是終端() {
     assert_eq!(launcher::remote_term_tool("gemini-term"), Some("agy"));
     assert_eq!(launcher::remote_term_tool("grok-term"), Some("grok"));
-    for id in ["agy", "grok", "gemini", "Gemini-term", "gemini-term ", "gemini-term2", "term", "claude", "bg", ""] {
+    assert_eq!(launcher::remote_term_tool("mcode-term"), Some("mcode"));
+    for id in ["agy", "grok", "gemini", "mcode", "minimax-term", "Gemini-term", "gemini-term ", "gemini-term2", "term", "claude", "bg", ""] {
         assert_eq!(launcher::remote_term_tool(id), None, "{id}");
     }
 }
@@ -848,7 +821,7 @@ fn 遠端只認兩個固定的終端_id_其他自訂_id_一律不是終端() {
 async fn 遠端終端_摘要只在同意_服務在用_偵測得到_cli_三者都成立時才帶_條件消失下一次就拿掉() {
     let mut l = lharness(|s, p| term_env(s, p, |_| {}), (30_000, 60_000, 20)).await;
     l.h.core.refresh_roster(T0).await;
-    assert_eq!(term_ids(&l.h), vec!["gemini-term", "grok-term"]);
+    assert_eq!(term_ids(&l.h), vec!["gemini-term", "grok-term", "mcode-term"]);
     let rosters = l.h.fr.rosters();
     let rows = rosters.last().unwrap()["launcher"]["profiles"].as_array().unwrap().clone();
     let g = rows.iter().find(|p| p["id"] == "gemini-term").unwrap();
@@ -862,8 +835,7 @@ async fn 遠端終端_摘要只在同意_服務在用_偵測得到_cli_三者都
     assert!(term_ids(&l.h).is_empty());
     flag(&l.env.term_active, true);
     l.h.core.refresh_roster(T0 + 2).await;
-    assert_eq!(term_ids(&l.h).len(), 2);
-    // 沒同意
+    assert_eq!(term_ids(&l.h).len(), 3);
     flag(&l.env.term_consent, false);
     l.h.core.refresh_roster(T0 + 3).await;
     assert!(term_ids(&l.h).is_empty());
@@ -893,9 +865,8 @@ async fn 遠端開終端_gemini_term_用_agy_只帶工具_名稱_資料夾_不�
 async fn 遠端開終端_執行前再驗三個條件_任一個不成立就拒絕並留失敗紀錄() {
     let mut l = lharness(|s, p| term_env(s, p, |_| {}), (30_000, 60_000, 20)).await;
     let cwd = l.proj.path().to_path_buf();
-    // 服務在執行前關掉（摘要先前帶過也不算數）
     l.h.core.refresh_roster(T0).await;
-    assert_eq!(term_ids(&l.h).len(), 2);
+    assert_eq!(term_ids(&l.h).len(), 3);
     flag(&l.env.term_active, false);
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-終端1", &cwd, json!({"profile": "gemini-term"})));
     l.h.core.pull("bell", T0).await;
@@ -968,13 +939,12 @@ async fn 遠端開終端_終端開不起來回報_failed_並留紀錄() {
 fn 守門_遠端終端路徑不碰本機授權與本機開窗入口_start_term_只收工具_名稱_資料夾() {
     let launcher_src = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/launcher.rs"));
     assert!(!launcher_src.contains("grant_local_cwd"), "遠端不能替資料夾補授權");
-    assert!(launcher_src.contains("fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<String, String>"), "start_term 只收 config、tool、name、cwd");
-    assert!(launcher_src.contains("fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String>"));
+    assert!(launcher_src.contains("fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<(String, bool), String>"), "start_term 只收 config、tool、name、cwd");
+    assert!(launcher_src.contains("fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<(String, bool), String>"));
     let term_src = crate::settings::src_scan::module_source("launch/term.rs");
-    let body = term_src.split("pub fn start_remote(").nth(1).unwrap().split("\n}").next().unwrap();
+    let body = term_src.split("pub fn start_remote<").nth(1).unwrap().split("\n}").next().unwrap();
     assert!(!body.contains("grant_local_cwd"), "{body}");
     assert!(body.contains("terms.start(tool, cwd, config)"), "只把 tool、cwd、設定交給 TermService::start");
-    // begin_term 開終端只呼叫 env.start_term，不碰 env.start／enqueue_background
     let bt = launcher_src.split("async fn begin_term(").nth(1).unwrap().split("async fn wait_for_background(").next().unwrap();
     assert!(bt.contains("env.start_term(&cfg, tool, &n2, &cwd)") && !bt.contains("env.start(") && !bt.contains("enqueue_background"));
 }
@@ -999,15 +969,13 @@ async fn 遠端開視窗_取走_開視窗_出現在名單_回報_ok_名單附摘
     let f = fwd(&l.h.said());
     assert_eq!(f.len(), 1);
     assert_eq!((f[0].0.as_str(), f[0].1.as_str()), (uid(7).as_str(), "T-英雄-2"));
-    assert!(f[0].2.starts_with("[RELAY 來信] trust=owner from=PC1/ to=T-英雄-2 id="), "{}", f[0].2);
+    assert!(f[0].2.contains("\n信任等級：owner\n回信位址：PC1/\n收件人：T-英雄-2\n"), "{}", f[0].2);
     assert!(f[0].2.contains("先讀交接檔"));
-    // 名單：新視窗在上面；launcher 摘要有 profile／cwd／上限，沒有指令
     let rosters = l.h.fr.rosters();
     let last = rosters.last().unwrap();
     assert!(last["agents"].as_array().unwrap().iter().any(|a| a["name"] == "T-英雄-2"), "新視窗要出現在名單上");
     let cwd_norm = crate::launch::cwds::norm_path(&canonical_launch_cwd(&cwd.to_string_lossy()).unwrap().to_string_lossy()).unwrap();
-    assert_eq!(last["launcher"], json!({"profiles": [{"id": "claude", "label": "Claude（互動視窗）", "engine": "claude", "mode": "window"}], "cwd_allow": [cwd_norm], "max_per_hour": 6, "launch_model": true}));
-    // 開放中：原因要送 null（才會清掉後台舊值），平台照送
+    assert_eq!(last["launcher"], json!({"profiles": [{"id": "claude", "label": "Claude（互動視窗）", "engine": "claude", "mode": "window"}], "cwd_allow": [cwd_norm], "max_per_hour": 6, "launch_model": true, "launch_model_vendors": ["claude", "gemini"]}));
     assert_eq!(last["launch_closed_reason"], Value::Null);
     assert_eq!(last["platform"], json!(crate::relay::platform_name()));
     assert!(!rosters.iter().any(|r| r.to_string().contains("fake\\\\claude") || r.to_string().contains("remote-control")), "名單不含指令");
@@ -1075,7 +1043,7 @@ async fn 遠端開視窗_開不起來回報_failed_本機沒有啟動設定回�
 #[tokio::test]
 async fn 遠端開視窗_逾時時讀到信任資料夾或略過權限畫面_回對應說明_沒讀到維持原句() {
     for (code, want) in [("trust", crate::launch::stuck_notice::trust_message(&crate::partner::id::DisplayName::new("T-卡1"))), ("bypass_warning", crate::launch::stuck_notice::bypass_message(&crate::partner::id::DisplayName::new("T-卡1")))] {
-        let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| { e.appear = false; e.screens.lock().unwrap().push(("T-卡1".into(), code)); }), (100, 400, 20)).await;
+        let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| { e.appear = false; e.screens.lock().unwrap().push(("T-卡1".into(), code)); }), (100, 60_000, 20)).await;
         let cwd = l.proj.path().to_path_buf();
         l.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-卡1", &cwd, json!({})));
         l.h.core.pull("bell", T0).await;
@@ -1087,21 +1055,22 @@ async fn 遠端開視窗_逾時時讀到信任資料夾或略過權限畫面_回
 
 #[tokio::test]
 async fn 遠端開視窗_太久沒出現先回_unconfirmed_之後出現再補_ok() {
-    let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| e.appear_after_ms = 400), (150, 5_000, 20)).await;
+    let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| e.appear = false), (100, 60_000, 20)).await;
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-新1", &cwd, json!({"first_message": "嗨"})));
     l.h.core.pull("bell", T0).await;
+    wait_until(|| !results(&l.h).is_empty()).await;
+    put_session(l.h.sessions.path(), 6001, "T-新1", "idle", 500);
     wait_until(|| results(&l.h).len() >= 2).await;
     let r = results(&l.h);
     assert_eq!((r[0]["status"].as_str(), r[0]["detail"].as_str()), (Some("unconfirmed"), Some(launcher::TRUST_HINT.as_str())));
     assert_eq!(r[1]["status"], "ok");
     assert_eq!(l.rx.recv().await.unwrap().name, "T-新1");
-    // 一直沒出現：放棄，不回 ok
-    let mut g = lharness(|s, p| FakeEnv::with(s, p, |e| e.appear = false), (50, 300, 20)).await;
+    let mut g = lharness(|s, p| FakeEnv::with(s, p, |e| e.appear = false), (50, 2_000, 20)).await;
     let cwd = g.proj.path().to_path_buf();
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-新1", &cwd, json!({})));
     g.h.core.pull("bell", T0).await;
-    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    late_3815::settled(&g.h).await;
     assert_eq!(results(&g.h).iter().map(|x| x["status"].as_str().unwrap()).collect::<Vec<_>>(), vec!["unconfirmed", "unconfirmed"]);
     assert!(g.h.core.log.has("gave-up") || std::fs::read_to_string(g.h.work.path().join("launch.log")).unwrap().contains("gave-up"));
 }
@@ -1219,11 +1188,11 @@ async fn 遠端開背景夥伴_失敗回中文原因_排佇列就失敗_引擎�
 
 #[tokio::test]
 async fn 遠端開背景夥伴_引擎一直沒處理先回_unconfirmed_並講原因() {
-    let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| e.extra_profiles = true), (100, 400, 20)).await;
+    let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| e.extra_profiles = true), (100, 2_000, 20)).await;
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "grok"})));
     l.h.core.pull("bell", T0).await;
-    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    wait_until(|| !results(&l.h).is_empty() && !l.l.busy()).await;
     let r = results(&l.h);
     assert_eq!(r.iter().map(|x| x["status"].as_str().unwrap()).collect::<Vec<_>>(), vec!["unconfirmed"]);
     assert_eq!(r[0]["detail"], launcher::BG_HINT);
@@ -1240,11 +1209,11 @@ async fn 遠端開_pi_走視窗啟動_不排佇列_沒出現時提示講_pi_的�
     assert_eq!(l.env.started.lock().unwrap()[0].0, "pi");
     assert!(l.env.enqueued.lock().unwrap().is_empty());
     let _ = l.rx.recv().await;
-    let mut g = lharness(|s, p| FakeEnv::with(s, p, |e| { e.extra_profiles = true; e.appear = false; }), (50, 300, 20)).await;
+    let mut g = lharness(|s, p| FakeEnv::with(s, p, |e| { e.extra_profiles = true; e.appear = false; }), (50, 60_000, 20)).await;
     let cwd = g.proj.path().to_path_buf();
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "小皮", &cwd, json!({"profile": "pi"})));
     g.h.core.pull("bell", T0).await;
-    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    wait_until(|| !results(&g.h).is_empty()).await;
     assert_eq!(results(&g.h)[0]["detail"], launcher::PI_HINT);
 }
 
@@ -1313,7 +1282,6 @@ async fn 遠端開_codex_與沒列在清單的設定_一律驗不過() {
     assert!(l.env.started.lock().unwrap().is_empty() && l.env.enqueued.lock().unwrap().is_empty());
 }
 
-/// 守門：遠端 start 的 pi 要走擴充載入（launch/pi.rs），不能當一般視窗直接開（會開出不收信的 pi）
 #[test]
 fn 守門_遠端啟動的_pi_走_plan() {
     let src = crate::settings::src_scan::module_source("launch/local.rs");
@@ -1432,20 +1400,15 @@ async fn 遠端開視窗_真的開一個隱藏視窗_假視窗程式登記成_se
     assert_eq!(rec["cwd"].as_str().unwrap().to_lowercase(), want.to_lowercase(), "視窗在指定的工作資料夾開");
 }
 
-// ================================================================================================
-// 設定與舊橋退出後接手
-// ================================================================================================
-
 #[test]
-fn 設定_允許遠端開視窗預設關_來回一致() {
+fn 設定_允許遠端開視窗照帳號值_起始開_來回一致() {
     let d = tempfile::tempdir().unwrap();
-    assert!(!super::super::read_settings(d.path()).allow_remote_launch);
-    super::super::write_settings(d.path(), super::super::BridgeSettings { enabled: true, allow_remote_launch: true, ..Default::default() }).unwrap();
-    let s = super::super::read_settings(d.path());
-    assert!(s.enabled && s.allow_remote_launch && !s.allow_takeover);
-    // 舊版寫的檔（沒有這個欄位）當作關
-    std::fs::write(super::super::settings_path(d.path()), r#"{"enabled":true,"allow_takeover":false}"#).unwrap();
-    assert!(!super::super::read_settings(d.path()).allow_remote_launch);
+    assert!(!super::super::read_settings(d.path()).allow_remote_launch && crate::settings::account_security::save_from(d.path(), &json!({ "security": {} })), "#5998 還沒讀到帳號值，這台原本關著就關");
+    assert!(super::super::read_settings(d.path()).allow_remote_launch, "#5998 後台回了、帳號沒設過：照起始值（開）");
+    super::super::write_settings(d.path(), super::super::BridgeSettings { enabled: true, allow_remote_launch: false, ..Default::default() }).unwrap();
+    assert!(super::super::read_settings(d.path()).allow_remote_launch, "#5998 讀到帳號值後，這台舊的開關不再讀");
+    let s = crate::settings::account_security::put(d.path(), "remote_launch", false).map(|()| super::super::read_settings(d.path())).unwrap();
+    assert!(s.enabled && !s.allow_remote_launch && !s.allow_takeover);
 }
 
 #[test]
@@ -1705,8 +1668,8 @@ async fn 遠端指定型號_用不上一律明確回_failed_不開窗不排佇�
         ("grok", json!({"model": "grok-4.7"}), launcher::MODEL_BG_UNSUPPORTED.into()),
         ("pi", json!({"model": "opus"}), launcher::MODEL_WITH_PI.into()),
         ("claude", json!({"model": "opus", "pi_provider": "minimax", "pi_model": "MiniMax-M3.1-Flash"}), launcher::MODEL_WITH_PI.into()),
-        ("gemini", json!({"model": "no-such-model"}), "這台電腦的 agy 沒有「no-such-model」".into()),
-        ("gemini", json!({"model": "a/b"}), launcher::MODEL_BG_FORMAT.into()),
+        ("gemini", json!({"model": "no:such@model"}), "這台電腦的 agy 沒有「no:such@model」".into()),
+        ("gemini", json!({"model": "a//b"}), crate::launch::local::MODEL_BAD.into()),
     ];
     for (profile, extra, want) in cases {
         let mut x = extra.clone();
@@ -1905,9 +1868,9 @@ async fn 名單摘要的_launch_model_與_models_跟共用_golden_逐字相同()
     let mut l = lharness(|s, p| model_env(s, p, |e| e.models = crate::agent_tools::models::report_value()), (30_000, 60_000, 20)).await;
     l.h.core.refresh_roster(T0).await;
     let launcher = l.h.fr.rosters().last().unwrap()["launcher"].clone();
-    let got = json!({ "launch_model": launcher["launch_model"], "models": launcher["models"] });
+    let got = json!({ "launch_model": launcher["launch_model"], "launch_model_vendors": launcher["launch_model_vendors"], "models": launcher["models"] });
     let golden: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/launcher-summary-models-2355p4.json")).unwrap();
-    let want = json!({ "launch_model": golden["launch_model"], "models": golden["models"] });
+    let want = json!({ "launch_model": golden["launch_model"], "launch_model_vendors": golden["launch_model_vendors"], "models": golden["models"] });
     assert_eq!(got, want, "形狀改了：請把下面的實際輸出貼進 shared/test-vectors/launcher-summary-models-2355p4.json（保留 _說明）\n{}", serde_json::to_string_pretty(&got).unwrap());
 }
 
@@ -1940,9 +1903,8 @@ fn 守門_啟動端不寫型號記錄_型號只放佇列項目由工作者啟動
     assert!(!src.contains("acp_models::set(") && !src.contains("record_background_model") && !src.contains("restore_background_model"), "啟動端（launcher）不能寫型號紀錄");
     let begin = src.split("async fn begin(self: &Arc<Self>").nth(1).unwrap().split("async fn begin_term").next().unwrap();
     assert!(begin.contains("m2.as_deref()"), "型號要帶進 enqueue_background");
-    // 工作者端：啟動成功（ensure_driver 的 r? 之後）才記
     let w = crate::settings::src_scan::prod_source(include_str!("../engines/acp_worker.rs")).to_string();
     let ens = w.split("let r = d.start().await;").nth(1).unwrap();
-    let (ok, rec) = (ens.find("r?;").unwrap(), ens.find("self.record_started_model();").unwrap());
-    assert!(ok < rec, "型號要在驅動啟動成功之後才記");
+    let (ok, rec, open) = (ens.find("if r.is_ok()").unwrap(), ens.find("self.record_started_model();").unwrap(), ens.find("s.driver = Some(").unwrap());
+    assert!(ok < rec && rec < open, "型號要在驅動啟動成功之後、開始收信之前記");
 }

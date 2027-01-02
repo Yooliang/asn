@@ -78,7 +78,7 @@ Deno.test({
       assertEquals(on.takes, [take], action);
       assertEquals(on.pushed, [{ v: 1, op: "push", nodes: ["W1"], frame: { v: 1, t: "msg", seq: 41, kind: "mail", fmt: 1, a: "inbox", b: { messages: [{ id: MAIL, body: "嗨" }] } } }], action);
       assertEquals(on.order.indexOf("bell-W1") < on.order.indexOf(TAKE), true, action);
-      assertEquals(on.order.filter((x) => x !== TAKE && x !== "asn_relay_attach_for"), off.order, action);
+      assertEquals(on.order.filter((x) => ![TAKE, "asn_relay_attach_for", "asn_relay_mail_tips"].includes(x)), off.order, action);
       on.release();
     }
   },

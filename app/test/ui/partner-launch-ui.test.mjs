@@ -65,7 +65,7 @@ test('pi 是互動式：第一句話交給啟動端，說明不提前台', () =>
 test('開新夥伴對話框：第一句話交給啟動端', () => {
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /foregroundOnlyProfile\(partnerDlg\.profile\)/)
-  assert.match(js, /localLaunchRequest\(dlgAuto\.value, \{ name: partnerDlg\.name, cwd: partnerDlg\.cwd, firstMessage: partnerDlg\.firstMessage, foregroundOnly,/, '送出內容由 localLaunchRequest 組')
+  assert.match(js, /localLaunchRequest\(auto, \{ name: typed, cwd, firstMessage, foregroundOnly,/, '送出內容由 localLaunchRequest 組')
 })
 
 test('別台回報的清單：目錄外的背景設定用回報的模式；Grok、pi 沿用目錄', () => {
@@ -84,7 +84,7 @@ test('開新夥伴是三頁精靈（#351）：「＋」只留「新增夥伴…�
   const dlg = html.slice(html.indexOf('class="partner-dlg" title="開新夥伴"'), html.indexOf('class="partner-actions"', html.indexOf('class="partner-dlg" title="開新夥伴"')))
   assert.ok(dlg.includes('<asn-launch-stage :form-step="partnerDlg.step"') && dlg.includes(':progress="partnerDlg.progress"'), '步驟條與小機器人跟手機用同一支元件（#2739）')
   for (const s of ['廠牌與運行', '名稱與路徑', 'partner-steps']) assert.ok(!dlg.includes(s), `舊的步驟名「${s}」不該還在（#2354、#2739）`)
-  const at = step => dlg.indexOf(`v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === ${step}"`)
+  const at = step => dlg.indexOf(`v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === ${step}`)
   assert.ok(at(1) > 0 && at(2) > at(1) && at(3) > at(2), '三頁表單在送出後都收起')
   const step1 = dlg.slice(at(1), at(2))
   assert.ok(step1.includes('v-for="d in launchDeviceRows"') && step1.includes('pickPartnerDevice(d.key)'), '第 1 頁列設備')

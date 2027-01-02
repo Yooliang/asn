@@ -24,7 +24,7 @@ export function rememberNarrowTab({ saved, now, pick, list, save, watch }) {
   if (back) pick(back)
   watch(now, key => { if (key) save(key) })
 }
-export const narrowPlusPick = op => (['create', 'join', 'launch'].includes(op) ? op : '')
+export const narrowPlusPick = op => (['create', 'join', 'launch', 'project'].includes(op) ? op : '')
 
 export const ONLY_VIEW_ARIA = '只看哪些夥伴'
 export const ONLY_ALL_LABEL = '全部'

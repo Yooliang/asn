@@ -3172,6 +3172,66 @@
    "to": "site_official/tools/extract-roadmap-seed.mjs",
    "countOnly": true,
    "reason": "官網資料夾改名（#4292），檔案內容不變"
+  },
+  {
+   "from": "supabase/test/guard_2161_online_window_sql.test.mjs",
+   "to": "app/test/tools/online-window-guard-2161.test.mjs",
+   "countOnly": true,
+   "reason": "#3437 不連資料庫的前端守門搬到每張 PR 都跑的 Node 測試，判斷不變"
+  },
+  {
+   "from": "app/src-tauri/src/bridge/engines/aegis.rs",
+   "to": "app/src-tauri/src/bridge/engines/service.rs",
+   "countOnly": true,
+   "reason": "#9254 轉信引擎改成通用的自訂服務，檔案跟著改名，拿名字比對的寫法不變多"
+  },
+  {
+   "from": "app/src-tauri/src/bridge/engines/grok_adopt.rs",
+   "to": "app/src-tauri/src/vendors/grok/grok_adopt.rs",
+   "countOnly": true,
+   "reason": "#9540 Grok 接手程式搬進 vendors/grok，只搬位置，內容不變"
+  },
+  {
+   "from": "app/src-tauri/src/agent_setup/codex_install.rs",
+   "to": "app/src-tauri/src/vendors/codex/codex_install.rs",
+   "countOnly": true,
+   "reason": "#9542 Codex 安裝程式搬進 vendors/codex，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
+   "from": "app/src-tauri/src/quota/quota_readers/parse.rs",
+   "to": "app/src-tauri/src/vendors/minimax/minimax_quota.rs",
+   "countOnly": true,
+   "reason": "#9536 MiniMax 讀額度搬進自己的資料夾，認模型名那一行只搬不改"
+  },
+  {
+   "from": "app/src-tauri/src/quota/quota_readers/parse.rs",
+   "to": "app/src-tauri/src/vendors/gemini/agy_quota.rs",
+   "countOnly": true,
+   "reason": "#9536 Gemini 讀額度搬進自己的資料夾，認額度群組名那一行只搬不改"
+  },
+  {
+   "from": "app/src-tauri/src/bridge/engines/pi_control.rs",
+   "to": "app/src-tauri/src/vendors/pi/pi_control.rs",
+   "countOnly": true,
+   "reason": "#9543 pi 控制程式搬進 vendors/pi，只搬位置，內容不變"
+  },
+  {
+   "from": "app/src-tauri/src/agent_setup/claude_install.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_install.rs",
+   "countOnly": true,
+   "reason": "#9542 Claude 安裝搬進自己的資料夾，只搬不改行為"
+  },
+  {
+   "from": "app/src-tauri/src/bridge/engines/codex_state.rs",
+   "to": "app/src-tauri/src/vendors/codex/codex_state.rs",
+   "countOnly": true,
+   "reason": "#9545 Codex 狀態程式搬進 vendors/codex，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
+   "from": "app/src-tauri/src/launch/pi.rs",
+   "to": "app/src-tauri/src/vendors/pi/pi_launch.rs",
+   "countOnly": true,
+   "reason": "#9540 pi 開視窗程式搬進 vendors/pi，只搬位置，拿名字比對的寫法不變多"
   }
  ]
 }

@@ -1,6 +1,6 @@
 # 插件化完整實作計畫（0.2.19～0.2.28）
 
-> **現況註記（2026-12-19，#935）：本文的舊版表（0.2.19～0.2.28）已作廢，不要照版號排工。** #935 已改成總覽（不佔版本），六步各開一張子單、進度以子單狀態為準：1 拆前端收發信傳輸層 #1916、2 廠商適配介面（先 agy）#1917、3 其餘廠商搬入 #1918、4 插件自帶設定欄位 #1919、5 通知管道介面 #1920、6 平台介面 #1921。截至 2026-12-19 六步都還沒開工（主線尚無 `mailTransport`／`desktopExtras` 拆分）；本文其餘內容是歷史計畫，任一步開工前先照該子單重對當時的主線，不要直接照本文的行號與版號做。
+> **現況註記（2026-12-19，#935）：本文的舊版表（0.2.19～0.2.28）已作廢，不要照版號排工。** #935 已改成總覽（不佔版本），六步各開一張子單、進度以子單狀態為準：1 拆前端收發信傳輸層 #1916、2 廠商適配介面（先 agy）#1917、3 其餘廠商搬入 #1918、4 插件自帶設定欄位 #1919、5 通知管道介面 #1920、6 平台介面 #1921。截至 2026-12-19 六步都還沒開工（當時主線尚無 `mailTransport`／`desktopExtras` 拆分；第 1 步 2026-12-30 起照 #1916 本文做，契約在 `docs/design/ASNCORE-TRANSPORT.md`，`desktopExtras` 不再另分九組，沿用 `transports.mjs` 的分組）；本文其餘內容是歷史計畫，任一步開工前先照該子單重對當時的主線，不要直接照本文的行號與版號做。
 
 > **狀態：計畫文件，不改程式。** 已依兩位審查者意見修訂（第二版），兩審核可；擁有者 2026-11-07 拍板版本表（§10）、開新夥伴預設＝asn終端（原生 cli）、Q3＝解讀①。（歷史）當時依 #935 一版一版開工、版本號因拆版順延；現況看上面註記，不要照 §10 版表排工。
 >
@@ -106,7 +106,7 @@
 | 判斷結束／存活 | `term.rs:97`（`window_gone`）、`:65-67`（`EARLY_EXIT_WATCH`，早退偵測）、`launch/mux_watch.rs`、`launch/auto_resume.rs`；信件側 `bridge/engines/acp_worker.rs`（工作者存活）、`bridge/engines/pi.rs:43`（`parse_window`） | 各家「怎樣算結束」目前不是同一種訊號 |
 | 判斷登入失效 | Claude：`login_watch.rs`（讀對話紀錄，設計見 `docs/design/LOGIN-EXPIRED-ALERT.md`）、畫面 `ClaudeScreenKind::Login`（`claude_screen.rs:18`）、`bridge/core/quota.rs`、`launch/auto_resume.rs:77`（`fn login`）；ACP：`bridge/engines/acp_policy.rs:449`（`classify_failure`，字串比對）、`acp_worker.rs:709`（401 自動重開驅動） | 三個機制各管一塊 |
 | ACP 背景通道（Gemini＝agy、Grok） | `bridge/engines/acp_agy.rs`（`AgyDriver`，`agy_args:21`）、`acp.rs`、`acp_client.rs`、`acp_models.rs:73`（`parse_agy_models`）、`acp_policy.rs:75`（`category_of_agy_tool`） | 核心已有 `Driver`／`Guard` 兩個 trait（`acp_worker.rs:69,77`） |
-| Codex／pi 信件側引擎 | `bridge/engines/codex.rs`、`codex_ops.rs`、`codex_state.rs`、`pi.rs`、`pi_control.rs`、`pi_adopt.rs`、`grok_adopt.rs` | 已實作核心的 `Engine` trait（`engines/mod.rs:68`） |
+| Codex／pi 信件側引擎 | `bridge/engines/codex.rs`、`vendors/codex/codex_ops.rs`、`vendors/codex/codex_state.rs`、`pi.rs`、`pi_control.rs`、`pi_adopt.rs`、`grok_adopt.rs` | 已實作核心的 `Engine` trait（`engines/mod.rs:68`） |
 | 遠端開窗允許規則 | `bridge/launcher.rs:70-77`（`remote_allowed`：視窗型只認 engine 為空／claude／pi；背景型只認 grok、gemini 的 acp） | 規則寫死廠商名 |
 | 換模型、視窗管理 | `launch/switch.rs`（`looks_like_claude:120`、`rewrite_args:195`）、`bridge/partner_ops.rs`（pi 走 `pi_control`，Codex 走 `codex_ops`）、`launch/console.rs:115-129`（依 engine 分三路） | |
 | 額度、帳號 | `acct_remote.rs`（字串次數 52）、`claude_quota.rs`、`claude_accounts.rs`、`codex_accounts.rs` | **這版計畫不動**：屬額度系統（0.2.13）而非廠商適配 |
@@ -125,7 +125,7 @@
 | #931 名稱 | 現有程式碼中的對應 | 現況 |
 |---|---|---|
 | asn終端（原生 cli） | `model-catalog.mjs` 的 `term`；Claude／Codex／pi 走 `launch/win_term.rs`（`WinTermHost`，`:114`）＋ mux；agy／grok 走 `launch/term.rs` 的 `TermService` | 兩條不同的程式路徑 |
-| asn終端（pi shell） | `model-catalog.mjs` 的 `pi`；`launch/pi.rs`、`launch/pi_term.rs`（`PiTermHost`，`:15`）、`pi_setup.rs` | 0.2.18 要讓它真正可用 |
+| asn終端（pi shell） | `model-catalog.mjs` 的 `pi`；`vendors/pi/pi_launch.rs`、`launch/pi_term.rs`（`PiTermHost`，`:15`）、`pi_setup.rs` | 0.2.18 要讓它真正可用 |
 | acp通道（無介面） | `model-catalog.mjs` 的 `acp`；`bridge/engines/acp*.rs`、`launch/local.rs:237`（`enqueue_background`） | Gemini、Grok 可用；Claude 不做 |
 | 原始 cli 視窗 | 現行 `runOptions` 的 `self`（`:82`，只顯示說明、不能選）與 `win_term` 失敗後的退路（`WIN_TERM_FALLBACK`，`win_term.rs:11`、`launch/local.rs:297` `start_window_windows`／`:640` `start_window_unix`） | 要確認它在 #931 裡是「ASN 幫開的一般視窗」還是「使用者自己開、ASN 接手」（見 §9 Q3） |
 
@@ -394,7 +394,7 @@ pub struct KeyStroke(/* 只允許可見字元、數字、方向、Enter、Esc �
   "runs": {
     "acp-channel":      { "status": "ok",      "why": "" },
     "asn-term-native":  { "status": "noinbox", "why": "可以開在 ASN 的終端裡，但收不到信，只能看畫面、送字" },
-    "asn-term-pi":      { "status": "no",      "why": "pi 已不支援 Gemini 訂閱登入" },
+    "asn-term-pi":      { "status": "no",      "why": "先不自動用；電腦沒裝 agy、pi 又登入了 Gemini 時才改走 pi" },
     "raw-cli-window":   { "status": "…" }   // 依 Q3 定案填寫
   },
   "piRoute": null,             // 經 pi 運行時的提供者與模型；agy 無

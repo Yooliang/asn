@@ -1,35 +1,93 @@
-//! Core：向後台拉信與收件匣處理。
 use super::*;
+use crate::link_asks::Ask;
+use crate::poll_pace::PollWatch;
+use std::time::Duration;
+use tokio::time::Instant;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Scope {
+    Full,
+    ButOps,
+    Mail,
+}
+
+const OPS: [Ask; 2] = [Ask::Launch, Ask::Partner];
 
 impl Core {
     pub async fn pull(&mut self, why: &str, now: u64) {
-        self.pull_scoped(why, now, true).await;
+        self.pull_scoped(why, now, Scope::Full).await;
+    }
+
+    pub async fn pull_but_ops(&mut self, why: &str, now: u64) {
+        self.pull_scoped(why, now, Scope::ButOps).await;
     }
 
     pub async fn pull_mail(&mut self, why: &str, now: u64) {
-        self.pull_scoped(why, now, false).await;
+        self.pull_scoped(why, now, Scope::Mail).await;
     }
 
     pub async fn pull_unpushed(&mut self, now: u64) {
-        self.now = now;
-        if let Some(l) = self.launcher.clone() {
-            l.pull().await;
+        self.pull_ops(now).await;
+        if self.rooms_unrung() {
+            self.pull_rooms(now).await;
         }
-        if let Some(p) = self.partner_ops.clone() {
-            p.pull().await;
-        }
-        self.pull_rooms(now).await;
     }
 
-    async fn pull_scoped(&mut self, why: &str, now: u64, full: bool) {
+    fn rooms_unrung(&self) -> bool {
+        self.rooms_behind || !self.rooms_bell.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn unpushed_at(&self, polls: &PollWatch, plain: Duration, asked: Instant, pulled: Instant) -> Instant {
+        let at = polls.next(&OPS, plain, asked);
+        if at > asked + plain && self.ops_settled() && !self.rooms_unrung() { at } else { asked.max(pulled) + plain }
+    }
+
+    fn ops_settled(&self) -> bool {
+        self.ops_none && self.launcher.as_ref().is_none_or(|l| l.all_sent()) && self.partner_ops.as_ref().is_none_or(|p| p.all_sent())
+    }
+
+    pub(crate) fn ops_wait(&self, polls: &PollWatch, asked: Instant) -> bool {
+        polls.next(&OPS, Duration::ZERO, asked) > Instant::now() && self.ops_settled() && !self.rooms_unrung()
+    }
+
+    async fn pull_ops(&mut self, now: u64) {
+        self.now = now;
+        self.ops_none = true;
+        if let Some(l) = self.launcher.clone() {
+            self.ops_none &= l.pull().await;
+        }
+        if let Some(p) = self.partner_ops.clone() {
+            self.ops_none &= p.pull().await;
+        }
+    }
+
+    async fn pull_scoped(&mut self, why: &str, now: u64, scope: Scope) {
         self.now = now;
         self.retry_at = None;
-        let r = self.pull_once().await;
-        if full {
-            self.pull_unpushed(now).await;
+        let early = if self.ledger_expected() { Some(self.list_rooms().await) } else { None };
+        if let Some(Ok(list)) = &early {
+            if self.ledger_follow(list).await {
+                self.pull_pairs(list).await;
+            }
         }
-        match r {
-            Ok(_) => self.fail_step = 0,
+        let r = self.pull_once().await;
+        self.ledger_answered(&r).await;
+        if scope == Scope::Full {
+            self.pull_ops(now).await;
+        }
+        if scope != Scope::Mail {
+            match &early {
+                Some(Ok(list)) => self.pull_groups(list, now).await,
+                Some(Err(_)) => self.rooms_behind = true,
+                None => self.pull_rooms(now).await,
+            }
+        }
+        match r.and(early.map_or(Ok(()), |e| e.map(drop))) {
+            Ok(_) => {
+                if std::mem::take(&mut self.fail_step) > 0 {
+                    self.outbox.back_online(now);
+                }
+            }
             Err(e) => {
                 self.log.line(&format!("pull failed ({why}): {e}"));
                 let steps = &self.cfg.pull_backoff_ms;
@@ -45,28 +103,43 @@ impl Core {
     }
 
     pub(super) async fn pull_once(&mut self) -> Result<(), String> {
-        // 寄給 ASN 自己視窗（含 7 天內舊名）的信橋不收（留給 ASN 畫面收），一律請後台別放進這份信箱，免得它們塞滿一頁、擋住後面寄給別人的信
+        self.pull_pages(None).await
+    }
+
+    pub(super) async fn pull_stock(&mut self, stock: Vec<Value>) {
+        drop(self.pull_pages(Some(stock)).await);
+    }
+
+    async fn pull_pages(&mut self, stock: Option<Vec<Value>>) -> Result<(), String> {
         let mut exclude = self.relay.active_names();
         let mut done: crate::key_tables::MailIdSet = HashSet::new();
         for round in 0..INBOX_ROUNDS {
-            let v = match self.relay.api(&crate::relay::inbox_action(&exclude), None).await {
-                Ok(v) => v,
-                Err(e) if round == 0 => return Err(e),
-                Err(e) => {
-                    self.log.line(&format!("inbox refetch failed: {e}"));
-                    break;
-                }
+            let mut msgs = match &stock {
+                Some(all) => self.stock_page(all, &exclude),
+                None => match self.api_with_tips(&crate::relay::inbox_action(&exclude)).await {
+                    Ok(v) => v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(),
+                    Err(e) if round == 0 => return Err(e),
+                    Err(e) => {
+                        self.log.line(&format!("inbox refetch failed: {e}"));
+                        break;
+                    }
+                },
             };
-            let mut msgs: Vec<Value> = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
             let full = msgs.len() >= INBOX_PAGE;
-            if round == 0 {
+            if round == 0 && stock.is_none() {
                 self.drop_overdue_first_lines().await;
                 msgs.extend(self.first_lines.letters());
+                msgs.extend(self.local_letters());
             }
             let (mut dup, mut held) = (vec![], vec![]);
             for raw in msgs {
                 let Some(m) = Mail::from_json(&raw) else { continue };
+                self.note_letter_seat(&m.id, &raw);
                 if done.contains(&m.id) {
+                    continue;
+                }
+                if stock.is_none() && self.ledger_has(&raw) {
+                    held.extend(m.to_agent);
                     continue;
                 }
                 if self.seen.contains(&m.id) {
@@ -161,9 +234,8 @@ impl Core {
         self.window(to).map(|w| w.label().to_string()).unwrap_or_else(|| "claude".into())
     }
 
-    /// 信件最後多一行「往來記錄在哪」。ACP 背景工作者只能讀自己的工作資料夾，讀不到那個檔，所以不附
     pub(super) fn with_path_line(&self, text: String, to: Option<&PartnerId>) -> String {
-        if self.is_respond(to) || matches!(self.engine_of(to).as_str(), "acp" | "aegis") {
+        if self.is_respond(to) || self.engine_of(to) == "acp" || crate::bridge::engines::service::is_service(&self.engine_of(to)) {
             return text;
         }
         let Some(partner) = to else { return text };

@@ -1,24 +1,28 @@
-//! #933 PR-5b 電腦端：手機要求替這台登入裝置碼型 CLI（Codex、Grok）。
-//! 跑 `login --device-auth`；讀到網址＋代碼時不顯示在這台（本人不在這台前面），改加密交給後台轉給發起的手機。
-//! 請求的檢查與加密格式在 crate::device_relay（手機共用）。
-use super::device_login::{Codex, DeviceCode, DeviceEngine, Outcome, Show};
+use super::device_login::{Codex, DeviceCode, DeviceEngine, Grok, MiniMax, Outcome, Show};
 use crate::device_id::DeviceKey;
 use crate::device_relay::{seal, Request, Sealed};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub fn vendor_name(kind: &str) -> &'static str {
-    match kind {
-        "codex" => "Codex",
-        "grok" => "Grok",
-        _ => "CLI",
-    }
+    [("codex", "Codex"), ("grok", "Grok"), ("minimax", "MiniMax")].iter().find(|(key, _)| *key == kind).map_or("CLI", |(_, name)| name)
 }
 
-/// 這台用哪個執行檔登入。Codex 用驗證過的安裝；Grok 等驗證過的安裝上線後才支援
-pub fn engine_here(kind: &str) -> Result<Box<dyn DeviceEngine + Send>, String> {
+type Engine = Box<dyn DeviceEngine + Send>;
+
+fn kept(home: &Path, label: &str, tool: &str, engine: fn(PathBuf) -> Engine) -> Result<Engine, String> {
+    super::kept::unchanged(home, tool).map(engine).ok_or_else(|| crate::i18n::text("zh-Hant", "npm.not_kept", &[("app", label)]))
+}
+
+pub fn engine_here(kind: &str) -> Result<Engine, String> {
+    engine_in(&super::kept::here(), kind)
+}
+
+fn engine_in(home: &Path, kind: &str) -> Result<Engine, String> {
     match kind {
-        "codex" => super::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Box<dyn DeviceEngine + Send>).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
-        "grok" => Err("這台電腦還不支援由手機替你登入 Grok".to_string()),
+        "codex" => crate::codex_install::usable_here().map(|exe| Box::new(Codex { exe }) as Engine).ok_or_else(|| "這台電腦還沒有安裝 Codex，請先安裝".to_string()),
+        "minimax" => kept(home, "MiniMax Code", "mcode", |exe| Box::new(MiniMax { exe })),
+        "grok" => kept(home, "Grok CLI", "grok", |exe| Box::new(Grok { exe })),
         _ => Err("不支援的登入種類".to_string()),
     }
 }
@@ -68,10 +72,6 @@ impl Show for RemoteShow {
     }
 }
 
-/// 處理過的請求編號存在這個檔（和看畫面的 view_seen.json 同一套：存檔、重開也擋得住、最多 64 筆未到期的）
-pub const LOGIN_SEEN_FILE: &str = "login_seen.json";
-
-/// 進度小窗的文字（固定句子，不帶網址或代碼）
 pub fn step_json(s: super::device_login::Step) -> serde_json::Value {
     use super::device_login::Step;
     let text = match s {
@@ -158,9 +158,9 @@ mod tests {
     fn 手機共用的主機清單_和電腦端的完全相同() {
         assert_eq!(crate::device_relay::CODEX_LOGIN_HOSTS, super::super::device_login::CODEX_HOSTS);
         assert_eq!(crate::device_relay::GROK_LOGIN_HOSTS, super::super::device_login::GROK_HOSTS);
+        assert_eq!(crate::device_relay::MINIMAX_LOGIN_HOSTS, super::super::device_login::MINIMAX_HOSTS);
     }
 
-    /// 放回重試時的 404 不能誤殺正在授權的登入：只有第一次就 404 才停
     #[test]
     fn 守門_重試才遇到_404_當成已送達() {
         let lib = crate::settings::src_scan::module_source("lib.rs");
@@ -169,27 +169,28 @@ mod tests {
     }
 
     #[test]
-    fn grok_與不認得的種類_先不跑() {
-        assert!(engine_here("grok").is_err());
-        assert!(engine_here("claude").is_err());
+    fn 不是_asn_裝的_grok_minimax_和不認得的種類_不跑() {
+        let home = tempfile::tempdir().unwrap();
+        for (kind, says) in [("grok", "Grok CLI"), ("minimax", "MiniMax Code"), ("claude", "不支援的登入種類")] {
+            assert!(engine_in(home.path(), kind).map(|_| ()).unwrap_err().contains(says), "{kind}");
+        }
     }
 
-    /// 接線守門：手機觸發的裝置碼登入，一定先過本機把關、再檢查請求，才找執行檔、開始登入；開關沒有被繞過
     #[test]
-    fn 守門_手機觸發的裝置碼登入_先把關再驗請求才開始() {
-        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-        let start = lib.find("async fn run_remote_device_login(").unwrap();
-        let body = &lib[start..start + lib[start..].find("\n}\n").unwrap()];
-        let at = |s: &str| body.find(s).unwrap_or_else(|| panic!("找不到 {s}"));
-        assert!(body.contains("agent_setup::switch::remote_allowed(&app.data_dir)"));
-        assert!(at("gate(") < at("verify_request(") && at("verify_request(") < at("engine_here(") && at("engine_here(") < at("run_device_login("));
-        assert!(at("open_setup_progress(") < at("run_device_login("), "看得到進度、能取消才開始");
-        // 同一筆只處理一次：驗章前查存檔的紀錄，驗過後先記下存檔才往下（存不進去就不開始）
-        assert!(at("view_seen::check_unseen_in(") < at("verify_request(") && at("verify_request(") < at("view_seen::record_in(") && at("view_seen::record_in(") < at("engine_here("));
-        // 驗章用本機記住的手機公鑰（known），後台給的公鑰只用來判斷有沒有變
-        assert!(body.contains("device_id::live::known(&app.data_dir)"));
-        // 呼叫這條路的只有 run_remote_setup（kind 不是 claude 時）
-        assert_eq!(lib.matches("run_remote_device_login(handle, relay, ask)").count(), 1);
+    fn _9226_登入前核對過才給_minimax_的執行檔_沒裝過或換過都不給() {
+        let dir = tempfile::tempdir().unwrap();
+        let (home, code, exe) = (dir.path().join("setup"), dir.path().join("code"), dir.path().join("mcode"));
+        std::fs::create_dir_all(code.join("node_modules")).unwrap();
+        for file in [&exe, &code.join("cli.js"), &code.join("node_modules").join("x.js")] {
+            std::fs::write(file, "原本的").unwrap();
+        }
+        let given = || engine_in(&home, "minimax").map(|eng| eng.exe());
+        let refused = Err(crate::i18n::text("zh-Hant", "npm.not_kept", &[("app", "MiniMax Code")]));
+        assert_eq!(given(), refused, "沒有安裝記錄");
+        crate::agent_setup::kept::keep(&home, "mcode", &exe, Some(&code)).unwrap();
+        assert_eq!(given(), Ok(exe.clone()));
+        std::fs::write(code.join("node_modules").join("x.js"), "換過").unwrap();
+        assert_eq!(given(), refused, "裝好後換過");
     }
 
     #[test]

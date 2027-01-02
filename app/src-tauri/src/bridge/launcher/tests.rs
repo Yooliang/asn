@@ -55,7 +55,7 @@ fn 不開放原因_四種分類() {
     let allow = d.path().join("proj");
     std::fs::create_dir_all(&allow).unwrap();
     let r = build_remote_config(&d.path().join("launcher.json"), Some(bootstrap(vec![allow.clone()])), vec![], false);
-    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」"));
+    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 安全性，勾「允許我的其他設備替你的電腦開新夥伴」"));
     let mut b = bootstrap(vec![allow.clone()]);
     b.0.retain(|id, _| id == "codex");
     let r = build_remote_config(&d.path().join("x.json"), Some(b), vec![], true);
@@ -65,7 +65,7 @@ fn 不開放原因_四種分類() {
     assert_eq!(r.as_ref().err().map(String::as_str), Some(crate::launch::config::ERR_NO_SETUP));
     assert_eq!(closed_reason_of(&r), Some("那台還找不到 Claude，裝好後約一分鐘會自動更新"));
     let r = build_remote_config(&d.path().join("x.json"), Some((HashMap::new(), vec![], 6)), vec![], false);
-    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」"));
+    assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 安全性，勾「允許我的其他設備替你的電腦開新夥伴」"));
     let r = build_remote_config(&d.path().join("x.json"), Some(bootstrap(vec![])), vec![], true);
     assert_eq!(r.as_ref().err().map(String::as_str), Some(crate::launch::config::ERR_CWD_ALLOW_EMPTY));
     assert_eq!(closed_reason_of(&r), Some("到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾"));
@@ -157,6 +157,9 @@ fn 可開項目矩陣_claude_pi_視窗_grok_gemini_背景_codex_與自訂背景_
     assert!(remote_allowed("pi", &p("pi", LaunchMode::Window, false)));
     assert!(remote_allowed("grok", &p("acp", LaunchMode::Background, false)));
     assert!(remote_allowed("gemini", &p("acp", LaunchMode::Background, false)));
+    assert!(remote_allowed("mcode", &p("acp", LaunchMode::Background, false)));
+    assert!(!remote_allowed("mcode", &p("acp", LaunchMode::Window, false)));
+    assert!(remote_allowed("muse", &p("acp", LaunchMode::Background, false)));
     assert!(!remote_allowed("codex", &p("codex", LaunchMode::Window, false)), "Codex 尚未實機驗證");
     assert!(!remote_allowed("bg", &p("acp", LaunchMode::Background, false)), "自訂 id 的背景設定不開放");
     assert!(!remote_allowed("grok", &p("acp", LaunchMode::Background, true)));
@@ -208,7 +211,7 @@ fn 排進佇列前先驗_缺執行檔_未授權資料夾_壞名字_不是背景�
     let e = queue_background(&ok, "grok", "小格", &other.path().to_string_lossy(), None, work.path()).unwrap_err();
     assert!(e.contains("不在允許清單"), "{e}");
     assert!(queue_background(&ok, "grok", "-壞", &cwd_s, None, work.path()).unwrap_err().contains("視窗名格式不對"));
-    assert!(queue_background(&ok, "claude", "小格", &cwd_s, None, work.path()).unwrap_err().contains("不是內建通道"));
+    assert!(queue_background(&ok, "claude", "小格", &cwd_s, None, work.path()).unwrap_err().contains("不是背景夥伴的啟動設定"));
     assert!(queue_background(&ok, "nope", "小格", &cwd_s, None, work.path()).unwrap_err().contains("沒有這個啟動設定"));
     assert!(!queue.exists(), "驗不過一行都不能寫進佇列");
     queue_background(&ok, "grok", "小格", &cwd_s, None, work.path()).unwrap();
@@ -233,6 +236,7 @@ fn 排進佇列_型號寫進那一行_消化端_parse_line_讀得回同一個型
     let with = pq::parse_line(lines[0]).unwrap();
     assert_eq!(with.model.as_deref(), Some("grok-4.1-fast"), "寫的一端帶了型號，讀的一端要讀得回");
     assert_eq!(with.name, "小格");
+    assert!(!with.here, "從別台開的不在這台提示型號沒起來");
     let without = pq::parse_line(lines[1]).unwrap();
     assert_eq!(without.model, None, "沒帶型號就讀回 None");
     let v: Value = serde_json::from_str(lines[1]).unwrap();

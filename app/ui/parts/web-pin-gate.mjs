@@ -4,6 +4,7 @@ import { AsnLoginShell } from './login-shell.mjs'
 import { errorText } from '../lib/account/login.mjs'
 import { LOCK_TITLE } from '../lib/web/web-login.mjs'
 import { PIN_DIGITS, PIN_TEXT, pinDigits, pinField, waitText } from '../lib/web/web-pin.mjs'
+import { sinceMs } from '../lib/core/paced-query.mjs'
 
 const PIN_GATE_TEXT = Object.freeze({
   create: { title: '建立 PIN', sub: '畫面鎖住時，用這 6 位數字打開。換瀏覽器登入，也是輸入這一組。', button: '建立' },
@@ -26,10 +27,11 @@ export const AsnWebPinGate = {
   setup(props) {
     const { computed, nextTick, onBeforeUnmount, onMounted, ref } = globalThis.Vue
     const kind = ref(props.kind === 'wait' ? 'enter' : props.kind), pin = ref(''), again = ref(''), busy = ref(false), error = ref(''), box = ref(null)
-    const until = ref(0), now = ref(Date.now())
-    const holdFor = seconds => { now.value = Date.now(); until.value = now.value + seconds * 1000 }
+    const held = ref({ at: 0, ms: 0 }), now = ref(Date.now())
+    const holdFor = seconds => { now.value = Date.now(); held.value = { at: now.value, ms: seconds * 1000 } }
+    const left = computed(() => held.value.ms - sinceMs(held.value.at, now.value))
     if (props.kind === 'wait') holdFor(props.seconds || 60)
-    const waiting = computed(() => until.value > now.value)
+    const waiting = computed(() => left.value > 0)
     const timer = setInterval(() => { now.value = Date.now() }, 1000)
     timer.unref?.()
     const text = computed(() => PIN_GATE_TEXT[kind.value])
@@ -67,7 +69,7 @@ export const AsnWebPinGate = {
     const leave = () => run(() => props.leave()), forget = () => run(() => props.forget())
     onMounted(focus)
     onBeforeUnmount(() => clearInterval(timer))
-    return { PIN_GATE_TEXT, PIN_DIGITS, mask: pinField(), text, creating, pin, again, busy, error, box, waiting, waitLine: computed(() => waitText((until.value - now.value) / 1000)), ready, submit, type, forget, leave }
+    return { PIN_GATE_TEXT, PIN_DIGITS, mask: pinField(), text, creating, pin, again, busy, error, box, waiting, waitLine: computed(() => waitText(left.value / 1000)), ready, submit, type, forget, leave }
   },
   template: `<asn-login-shell :heading="text.title">
     <p class="login-sub">{{ text.sub }}</p>

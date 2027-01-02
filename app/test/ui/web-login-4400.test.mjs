@@ -26,7 +26,7 @@ function rig({ search = '', fetchFn = async () => ({ status: 200, json: async ()
   const state = { search, assigned: [], cleaned: 0 }
   const page = { session: sess, search: () => state.search, origin: () => 'https://app.example.test', pathname: () => '/pages/list/list.html', assign: u => state.assigned.push(u), clean: () => { state.cleaned += 1; state.search = '' } }
   const hooks = {}
-  const backend = createBackend({ base: BASE, session, fetchFn: async (u, i) => { calls.push(u); return (backendFetch ?? (async () => ({ ok: true, status: 200, text: async () => '{}', json: async () => ({}) })))(u, i) }, log: () => {}, prepare: () => hooks.login?.prepare(), onSignedOut: code => hooks.login?.expireFromBackend(code) })
+  const backend = createBackend({ base: BASE, session, fetchFn: async (u, i) => { calls.push(u); return (backendFetch ?? (async () => ({ ok: true, status: 200, text: async () => '{"members":[]}', json: async () => ({ members: [] }) })))(u, i) }, log: () => {}, prepare: () => hooks.login?.prepare(), onSignedOut: code => hooks.login?.expireFromBackend(code) })
   const login = createWebLogin({ session, store, base: BASE, anon: 'anon', fetchFn: (u, i) => fetchFn(u, i), page, backend, locks: mutex(), now: k.now, timers: noTimers, log: () => {} })
   hooks.login = login
   return { login, session, store, state, page, backend, k, local, sess, calls }
@@ -130,7 +130,7 @@ test('#4400 被別的分頁登出或放超過期限：下一個請求前就發�
 
 test('#4400 快到期時請求前先續期，用新憑證打後台；續期被拒就登出', async () => {
   let seen = ''
-  const r = rig({ fetchFn: tokenOk({ access_token: 'AT2', refresh_token: 'RT2' }), backendFetch: async (_u, init) => { seen = init.headers['x-asn-user']; return { ok: true, status: 200, text: async () => '{}' } } })
+  const r = rig({ fetchFn: tokenOk({ access_token: 'AT2', refresh_token: 'RT2' }), backendFetch: async (_u, init) => { seen = init.headers['x-asn-user']; return { ok: true, status: 200, text: async () => '{"members":[]}' } } })
   r.store.save({ access: 'AT', refresh: 'RT', expiresAt: 1000 + 30 * 1000 })
   await r.login.boot()
   await r.backend.call('list')
@@ -167,7 +167,7 @@ test('#4400 網頁主機：啟動資訊在登入判斷完才回，沒登入要�
   assert.equal(info.needs_login, true)
   assert.equal(info.version, '1.2.3')
   assert.equal(info.node, '')
-  assert.equal(info.can_skip_login, false)
+  assert.equal(info.has_node, false)
   assert.equal(info.shot, false)
   const inn = rig()
   inn.store.save({ access: 'AT', refresh: 'RT', expiresAt: 1000 + 3600 * 1000 })

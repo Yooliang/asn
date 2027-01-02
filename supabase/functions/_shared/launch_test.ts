@@ -433,3 +433,17 @@ Deno.test("節點動作：launch_cancel 驗編號、新要求才敲門鈴、不�
   assertEquals((await handleNodeLaunchAction(c.deps, { id: "W" }, "launch_cancel_result", { id, outcome: "x" })).status, 400);
   assertEquals(c.calls.length, 1);
 });
+
+Deno.test("#8683 launch_pending 帶 again 才轉成 p_again；資料庫還沒更新就照舊的參數再叫一次", async () => {
+  const seen: Record<string, unknown>[] = [];
+  const deps = (old: boolean) => ({ ...fakeDeps(() => []).deps, rpc: (fn: string, args: Record<string, unknown>) => {
+    if (fn !== "asn_relay_launch_pending") return Promise.resolve({ data: [], error: null });
+    seen.push(args);
+    return Promise.resolve(old && "p_again" in args ? { data: null, error: { code: "PGRST202" } } : { data: [{ id: "x", again: true, taken_sec: 9 }], error: null });
+  } });
+  const ok = { status: 200, body: { launches: [{ id: "x", again: true, taken_sec: 9 }] } };
+  assertEquals(await handleNodeLaunchAction(deps(false), { id: "H" }, "launch_pending", { again: true }), ok);
+  assertEquals(await handleNodeLaunchAction(deps(true), { id: "H" }, "launch_pending", { again: true }), ok);
+  assertEquals(await handleNodeLaunchAction(deps(false), { id: "H" }, "launch_pending", { again: "true" }), ok);
+  assertEquals(seen, [{ p_node: "H", p_again: true }, { p_node: "H", p_again: true }, { p_node: "H" }, { p_node: "H" }]);
+});

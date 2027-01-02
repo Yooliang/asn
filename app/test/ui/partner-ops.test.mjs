@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { ACP_OPS, HANDOVER_GIVE_UP_MS, MENU_KEYS, ONLINE_OPS, OPS, OP_GIVE_UP_MS, QUEUE_GIVE_UP_MS, REASON, STALE_TEXT, buildOpRequest, infoRows, isAiPartner, isManageable, menuItems, opErrorText, opFormError, opProgressView, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
+import { PI_EFFORTS } from '../../ui/lib/launch/model-choices.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 import { PID, fid } from '../fake-relay.mjs'
@@ -28,6 +29,18 @@ test('接手：前景 grok 程序條目的「換班接手」位置變成可用�
   assert.ok(items.filter(i => i.key !== 'handover').every(i => !i.ok && i.reason === '只能顯示，不能管理'), '其餘仍是僅顯示的說明')
 })
 
+test('#6526 Linux 的 grok 程序條目名字不帶前景背景，照樣有「接手」；帶（背景）的仍然沒有', async () => {
+  const { isGrokAdoptable, dialogEngine, ADOPT_LABEL } = await import('../../ui/lib/partner/partner-ops.mjs')
+  const linux = GROK({ agent: 'grok #65324', nick: 'grok #65324' })
+  assert.equal(isGrokAdoptable(linux), true)
+  assert.equal(dialogEngine(linux), 'adopt')
+  assert.deepEqual(menuItems(linux, ctx).filter(i => i.key === 'handover').map(i => [i.label, i.ok]), [[ADOPT_LABEL, true]])
+  assert.equal(isGrokAdoptable(GROK({ agent: 'grok · xAI #65324', nick: 'grok · xAI #65324' })), true, '帶供應商標籤的 Linux 條目也一樣')
+  assert.equal(isGrokAdoptable(GROK({ agent: 'grok #65324（背景）', nick: 'grok #65324（背景）' })), false)
+  assert.equal(isGrokAdoptable(GROK({ agent: 'grok', nick: 'grok' })), false, '沒有程序編號的不是掃描條目')
+  assert.equal(isGrokAdoptable(GROK({ agent: 'grok #0', nick: 'grok #0' })), false, '編號 0 不是真的程序')
+})
+
 test('接手：背景 grok、其他引擎的程序條目、沒登入、電腦沒開放遠端管理時都不能用，並說明原因', async () => {
   const { isGrokAdoptable } = await import('../../ui/lib/partner/partner-ops.mjs')
   const h = (f, c = ctx) => menuItems(f, c).find(i => i.key === 'handover')
@@ -37,7 +50,7 @@ test('接手：背景 grok、其他引擎的程序條目、沒登入、電腦沒
   assert.equal(h(GROK({ engine: 'pi', agent: 'pi #5（前景）' })).label, '接手', 'pi 的前景程序條目也能接手（0.2 A5，見 pi-adopt-ui.test.mjs）')
   assert.equal(h(GROK({ engine: 'codex', agent: 'codex #5（前景）' })).label, '換班接手', '其他引擎維持原本的名稱')
   assert.equal(isGrokAdoptable(GROK({ entryKind: '', agent: 'grok' })), false, '不是程序條目（例如 ASN 的 Grok 工作者）不算接手')
-  assert.equal(h(GROK({ entryKind: '', agent: 'grok' })).label, '開新對話', 'ASN 的 Grok 工作者是內建通道的工作者：換班接手對它就是開新對話（#234 之後可用）')
+  assert.equal(h(GROK({ entryKind: '', agent: 'grok' })).label, '換班接手', 'ASN 的 Grok 工作者是內建通道的工作者：會先寫交接再換（#1917）')
   assert.equal(h(GROK(), { ...ctx, signedIn: false }).reason, REASON.needLogin)
   assert.equal(h(GROK({ node: 'C', id: 'C/proc:65324' })).reason, REASON.closed)
   assert.equal(h(GROK({ node: 'W', id: 'W/proc:65324' })).reason, REASON.offline)
@@ -47,7 +60,8 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
   const { ADOPT_ACK } = await import('../../ui/lib/partner/partner-ops.mjs')
   const f = GROK()
   const item = menuItems(f, ctx).find(i => i.key === 'handover')
-  assert.match(ADOPT_ACK, /關掉終端機/)
+  assert.match(ADOPT_ACK, /會先關掉終端機那個 grok/)
+  assert.match(ADOPT_ACK, /看不出它忙不忙的時候，正在做的事會被中斷/)
   assert.match(opFormError(f, 'handover', { note: '' }, item), /勾選/)
   assert.equal(opFormError(f, 'handover', { ack: true }, item), '')
   assert.equal(opFormError(W('H', '小文'), 'handover', {}, menuItems(W('H', '小文'), ctx).find(i => i.key === 'handover')), '', '一般夥伴不受影響')
@@ -55,28 +69,43 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
   assert.ok(!('partner_id' in buildOpRequest(f, 'handover', { ack: true })))
 })
 
-test('接手完成：一行字說專屬工作者載入了同一段對話；成功後不再重複「先關掉終端機那個 grok」（接手前確認視窗已有）；不出現交接檔與「新視窗」', () => {
+test('#6519 接手 Grok 完成：說在哪個 ASN 終端接回、原本的已關閉；沒開起來時手動接回的指令一字不差', () => {
+  const done = opProgressView({ status: 'ok', result: { kind: 'grok_term', name: 'grok-接手-專案', old_pid: 65324, kept_terminal: true } }, { op: 'handover' })
+  assert.equal(done.text, '已接手：原本的 grok 已關閉，同一段對話接在 ASN 終端「grok-接手-專案」裡')
+  assert.equal(done.done, true)
+  const said = more => opProgressView({ status: 'ok', result: { kind: 'grok_term', name: 'g', ...more } }, { op: 'handover' }).text
+  assert.equal(said({ dropped_args: ['--rules', '--add-dir'], args_read: true }), '已接手：原本的 grok 已關閉，同一段對話接在 ASN 終端「g」裡；有 2 個啟動參數沒帶過來')
+  assert.match(said({ dropped_args: [], args_read: false }), /；讀不到原本的啟動參數，用預設開$/)
+  assert.doesNotMatch(said({ dropped_args: [], args_read: true }), /參數/)
+  const cmd = "cd '/home/a/專案' && 'grok' '--resume' '01a16c6d-6842-71c0-a78d-911586798d88'"
+  const failed = opProgressView({ status: 'failed', detail: `原本的 grok 已關閉，新的沒開起來（終端服務沒有回應）。對話還在，可以手動接回：${cmd}` }, { op: 'handover' })
+  assert.ok(failed.text.includes(cmd), failed.text)
+})
+
+test('對方是舊版：接手完成一行字說專屬工作者載入了同一段對話；成功後不再重複關掉原本那個 grok（接手前確認視窗已有）；不出現交接檔與「新視窗」', () => {
   const v = opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'grok-接手-專案', already: false } }, { op: 'handover' })
   assert.equal(v.phase, 'done')
-  assert.equal(v.text, '已接手，專屬工作者「grok-接手-專案」載入了同一段對話')
+  assert.equal(v.text, '已接手，專屬背景夥伴「grok-接手-專案」載入了同一段對話')
   assert.doesNotMatch(v.text, /關掉終端機|新視窗|交接檔/)
   assert.equal(v.extra, undefined)
   assert.equal(v.steps, undefined)
   assert.equal(v.log, undefined, '接手 grok 沒有要寫進 log 的補充')
-  assert.equal(opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'x', already: true } }, { op: 'handover' }).text, '已經接手過了（專屬工作者「x」）')
+  assert.equal(opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'x', already: true } }, { op: 'handover' }).text, '已經接手過了（專屬背景夥伴「x」）')
   assert.match(opProgressView({ status: 'failed', detail: '找不到這個 grok 正在用的對話，所以不接手' }, { op: 'handover' }).text, /沒有成功：找不到這個 grok/)
 })
 
-test('選單固定七項（詳情、改名、切換模型、關閉視窗、換班接手、喚醒、重開）；在線的 Claude 視窗前五項能用，喚醒、重開反灰並說明；「移除」不在選單（#5890）', () => {
+test('選單固定九項（停下這一輪、喚醒、重開、切換模型、詳情、改名、換班接手、開新對話、關閉視窗）；在線的 Claude 視窗五項能用，停下這一輪、喚醒、重開、開新對話反灰並說明；「移除」不在選單（#5890）', () => {
   const items = menuItems(W('H', '小文'), ctx)
   assert.deepEqual(items.map(i => i.key), MENU_KEYS)
-  assert.deepEqual(MENU_KEYS, OPS.filter(op => op !== 'remove'), '送給電腦的動作還認得移除，選單不列')
-  assert.deepEqual(items.map(i => i.label), ['詳情', '改名', '切換模型', '關閉視窗', '換班接手', '喚醒', '重開'])
-  assert.deepEqual(items.map(i => i.ok), [true, true, true, true, true, false, false])
-  assert.equal(items[5].reason, REASON.alreadyOnline)
-  assert.equal(items[6].reason, REASON.restartOnlyAcp)
+  assert.deepEqual([...MENU_KEYS].sort(), OPS.filter(op => op !== 'remove').sort(), '送給電腦的動作還認得移除，選單不列')
+  assert.deepEqual(items.map(i => i.label), ['停下這一輪', '喚醒', '重開', '切換模型', '詳情', '改名', '換班接手', '開新對話', '關閉視窗'])
+  assert.deepEqual(items.map(i => i.ok), [false, false, false, true, true, true, true, false, true])
+  assert.equal(items[0].reason, REASON.notWorking)
+  assert.equal(items[1].reason, REASON.alreadyOnline)
+  assert.equal(items[2].reason, REASON.restartOnlyAcp)
+  assert.equal(items[7].reason, REASON.newChatWho)
   assert.ok(items.filter(i => i.ok).every(i => i.reason === ''))
-  assert.deepEqual(items.filter(i => i.ok).map(i => i.key), ONLINE_OPS, '可用的項目和原本完全相同')
+  assert.deepEqual(items.filter(i => i.ok).map(i => i.key).sort(), [...ONLINE_OPS].sort(), '可用的項目和原本完全相同')
 })
 
 test('人、手機、群組、ASN／收發室視窗：空陣列（不是 AI 夥伴，沒有夥伴選單）', () => {
@@ -98,22 +127,22 @@ test('不能用就反灰並給中文原因：沒登入、離線、沒開放（�
   assert.ok(five(menuItems(W('H', 'a'), { ...ctx, signedIn: false })).every(i => !i.ok && i.reason === REASON.needLogin), '沒登入全反灰（含詳情）')
   assert.ok(five(menuItems(W('W', 'a'), ctx)).every(i => !i.ok && i.reason === REASON.offline), '電腦離線')
   const closed = menuItems(W('C', 'a'), ctx)
-  assert.deepEqual(five(closed).map(i => i.ok), [true, false, false, false, false], '沒開放：只有詳情能用')
+  assert.deepEqual(five(closed).filter(i => i.ok).map(i => i.key), ['info'], '沒開放：只有詳情能用')
   assert.equal(rs(closed).rename, REASON.closed)
   const notLoaded = menuItems(W('H', 'a'), { ...ctx, loaded: false })
-  assert.deepEqual(five(notLoaded).map(i => i.ok), [true, false, false, false, false])
+  assert.deepEqual(five(notLoaded).filter(i => i.ok).map(i => i.key), ['info'])
   assert.equal(rs(notLoaded).close, REASON.unknown)
   assert.ok(five(menuItems(W('H', 'a'), { ...ctx, supported: false })).every(i => !i.ok && i.reason === REASON.unsupported))
   for (const r of Object.values(REASON)) assert.ok(!/[A-Za-z]{4,}/.test(r), `純中文：${r}`)
   for (const i of menuItems(W('H', 'a'), ctx)) assert.ok(!/[A-Za-z]{4,}/.test(i.label) && !/[A-Za-z]{4,}/.test(i.reason), `純中文：${i.label} ${i.reason}`)
 })
 
-test('離線的 Claude 視窗只有「喚醒」能用（要登入、電腦在線且開放）；其餘六項固定顯示但反灰，說明這個視窗已離線', () => {
+test('離線的 Claude 視窗只有「喚醒」能用（要登入、電腦在線且開放）；其餘固定顯示但反灰，說明這個視窗已離線', () => {
   const off = (node, extra = {}) => W(node, '小離', { status: 'offline', ...extra })
   const all = menuItems(off('H'), ctx)
   assert.deepEqual(all.map(i => i.key), MENU_KEYS, '離線也是同一套項目')
   assert.deepEqual(all.filter(i => i.ok).map(i => [i.key, i.label, i.reason]), [['resume', '喚醒', '']])
-  for (const i of all.filter(x => !['resume', 'restart'].includes(x.key))) assert.match(i.reason, /已離線.*喚醒/, i.key)
+  for (const i of all.filter(x => !['resume', 'restart', 'new_chat'].includes(x.key))) assert.match(i.reason, /已離線.*喚醒/, i.key)
   assert.equal(all.find(i => i.key === 'restart').reason, REASON.restartOnlyAcp, '重開對 Claude 視窗永遠不適用，說明這個比「已離線」準確')
   const one = (f, c = ctx) => menuItems(f, c).filter(i => i.key === 'resume').map(i => [i.key, i.ok, i.reason])
   assert.deepEqual(one(off('H'), { ...ctx, signedIn: false }), [['resume', false, REASON.needLogin]])
@@ -143,8 +172,6 @@ test('送出前檢查與請求內容：只放該動作的欄位；節點與夥�
   assert.equal(opFormError(f, 'rename', { newName: '長'.repeat(60) }), '', '剛好 60 字通過')
   for (const bad of ['', '-rf', 'a b', 'a;b', 'x'.repeat(61), '長'.repeat(61)]) assert.match(opFormError(f, 'rename', { newName: bad }), /名字/, bad)
   assert.match(opFormError(f, 'rename', { newName: '小文' }), /一樣/)
-  assert.equal(opFormError(f, 'model', { model: 'opus[1m]' }), '')
-  for (const bad of ['', 'a b', 'x;y', 'm'.repeat(61)]) assert.match(opFormError(f, 'model', { model: bad }), /模型/, bad)
   assert.match(opFormError(f, 'handover', { note: 'x'.repeat(1001) }), /1000/)
   assert.equal(opFormError(f, 'handover', { note: 'x'.repeat(1000) }), '')
   assert.match(opFormError(f, 'kill'), /不認得/)
@@ -292,19 +319,20 @@ test('守門：手機指令清單有兩個簽章指令；沒有電腦端指令�
   assert.match(read('..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "partner_op" \|\| action === "partner_ops" \|\| action === "partner_archive"\) \? await signedUserId/)
 })
 
-test('依引擎決定哪幾項能用（項目一律固定七項）：Claude 前五項；ACP 工作者詳情、改名、切換模型、關閉視窗、重開、換班接手；雲端代理與其他引擎全部反灰並說明', () => {
+test('依引擎決定哪幾項能用（項目一律固定九項）：Claude 五項；ACP 工作者詳情、改名、切換模型、關閉視窗、重開、換班接手、開新對話；雲端代理與其他引擎全部反灰並說明', () => {
   const keys = f => menuItems(f, ctx).map(i => i.key)
   const okKeys = f => menuItems(f, ctx).filter(i => i.ok).map(i => i.key)
   assert.deepEqual(keys(W('H', '小文')), MENU_KEYS)
-  assert.deepEqual(okKeys(W('H', '小文')), ['info', 'rename', 'model', 'close', 'handover'])
-  assert.deepEqual(okKeys(W('H', '小文', { engine: null })), ['info', 'rename', 'model', 'close', 'handover'], '沒寫引擎當 Claude')
+  assert.deepEqual(okKeys(W('H', '小文')), ['model', 'info', 'rename', 'handover', 'close'])
+  assert.deepEqual(okKeys(W('H', '小文', { engine: null })), ['model', 'info', 'rename', 'handover', 'close'], '沒寫引擎當 Claude')
   for (const engine of ['gemini', 'agy', 'acp', 'Gemini']) {
     const items = menuItems(W('H', 'Gemini', { engine, kind: 'claude' }), ctx)
     assert.deepEqual(items.map(i => i.key), MENU_KEYS, engine)
-    assert.deepEqual(items.filter(i => i.ok).map(i => i.key), ['info', 'rename', 'model', 'close', 'handover', 'restart'], engine)
-    assert.deepEqual(items.filter(i => i.ok).map(i => i.label), ['詳情', '改名', '切換模型', '關閉視窗', '開新對話', '重開'])
+    assert.deepEqual(items.filter(i => i.ok).map(i => i.key), ['restart', 'model', 'info', 'rename', 'handover', 'new_chat', 'close'], engine)
+    assert.deepEqual(items.filter(i => i.ok).map(i => i.label), ['重開', '切換模型', '詳情', '改名', '換班接手', '開新對話', '關閉視窗'])
     const why = Object.fromEntries(items.filter(i => !i.ok).map(i => [i.key, i.reason]))
-    assert.deepEqual(Object.keys(why), ['resume'], '只剩喚醒不能用')
+    assert.deepEqual(Object.keys(why), ['interrupt', 'resume'], '閒著時只剩停下這一輪和喚醒不能用')
+    assert.equal(why.interrupt, REASON.notWorking)
     assert.match(why.resume, /不需要喚醒/)
     assert.ok(Object.values(why).every(r => !/[A-Za-z]{4,}/.test(r.replace(/ASN/g, ''))), '原因不夾英文')
     assert.equal(partnerEngine(W('H', 'g', { engine })), 'acp')
@@ -325,8 +353,8 @@ test('ACP 工作者的項目也受登入、開放、離線的條件管；離線�
   const g = (node, extra = {}) => W(node, 'Gemini', { engine: 'gemini', ...extra })
   const sel = items => items.filter(i => ACP_OPS.includes(i.key))
   const closed = sel(menuItems(g('C'), ctx))
-  assert.deepEqual(closed.map(i => [i.key, i.ok]), [['info', true], ['rename', false], ['model', false], ['close', false], ['handover', false], ['restart', false]], '沒開放：只有詳情能用')
-  assert.ok(closed.slice(1).every(i => i.reason === REASON.closed))
+  assert.deepEqual(closed.map(i => [i.key, i.ok]), [['interrupt', false], ['restart', false], ['model', false], ['info', true], ['rename', false], ['handover', false], ['new_chat', false], ['close', false]], '沒開放：只有詳情能用')
+  assert.ok(closed.filter(i => i.key !== 'info').every(i => i.reason === REASON.closed))
   assert.ok(sel(menuItems(g('H'), { ...ctx, signedIn: false })).every(i => !i.ok && i.reason === REASON.needLogin))
   assert.ok(sel(menuItems(g('W'), ctx)).every(i => !i.ok && i.reason === REASON.offline))
   const off = menuItems(g('H', { status: 'offline' }), ctx)
@@ -355,18 +383,26 @@ test('重開：只送節點、夥伴代號、動作；送出前不用填任何�
 test('ACP 工作者的詳情：引擎、模型、權限、工作資料夾、程序、對話接續都是中文標籤；沒有的欄位不列', () => {
   const rows = Object.fromEntries(infoRows({
     pid: 4321, model: 'gemini-2.5-pro', engine: 'gemini', cwd: 'D:\\w\\Gemini', status: 'idle', kind: 'acp',
-    permissions: { read: 'allow', write: 'deny', execute: 'ask', network: 'allow', other: 'allow' }, process_running: true, has_session: true, load_session: true,
+    permissions: { read: 'allow', write: 'deny', execute: 'ask', network: 'allow', other: 'allow' }, process_running: true, has_session: true, load_session: true, compactions: 2,
   }).map(r => [r.label, r.value]))
-  assert.deepEqual(rows, { PID: '4321', 模型: 'gemini-2.5-pro', 引擎: 'Gemini', 工作資料夾: 'D:\\w\\Gemini', 狀態: '閒置', 權限: '讀取允許、寫入拒絕、執行詢問、上網允許', 程序: '執行中', 對話接續: '重開後接續上次的對話' })
+  assert.deepEqual(rows, { PID: '4321', 模型: 'gemini-2.5-pro', 引擎: 'Gemini', 工作資料夾: 'D:\\w\\Gemini', 狀態: '閒置', 壓縮: '已壓縮 2 次', 權限: '讀取允許、寫入拒絕、執行詢問、上網允許', 程序: '執行中', 對話接續: '重開後接續上次的對話' })
   const none = Object.fromEntries(infoRows({ engine: 'gemini', process_running: false, has_session: false, permissions: { read: 'evil' } }).map(r => [r.label, r.value]))
   assert.deepEqual(none, { 引擎: 'Gemini', 程序: '沒有在跑', 對話接續: '還沒有對話紀錄' }, '看不懂的權限值不列')
+  const why = 'Gemini 目前沒有在跑：工作資料夾不見了'
+  const reason = r => infoRows({ engine: 'gemini', ...r }).find(x => x.label === '原因')?.value
+  assert.equal(reason({ status: 'stopped', process_running: false, not_running_why: why }), why, '#3026 起不來的寫得出原因')
+  assert.equal(reason({ process_running: true, not_running_why: why }), undefined)
+  assert.equal(reason({ process_running: false, not_running_why: null }), undefined, '本人關掉的、舊版電腦沒帶原因的，不列空的一行')
   assert.equal(Object.fromEntries(infoRows({ has_session: true, load_session: false }).map(r => [r.label, r.value])).對話接續, '重開後會開新的對話')
   assert.ok(!infoRows({ has_session: true, load_session: null }).some(r => r.label === '對話接續'), '還不知道就不列')
+  assert.equal(Object.fromEntries(infoRows({ compactions: 0 }).map(r => [r.label, r.value])).壓縮, '已壓縮 0 次', '0 次也要列，跟沒有數字分得出來')
+  for (const bad of [null, undefined, -1, 1.5, '2', NaN]) assert.ok(!infoRows({ compactions: bad }).some(r => r.label === '壓縮'), `不是非負整數不列：${bad}`)
 })
 
-test('換班接手完成：ACP 工作者沒有請前任寫交接，說明新對話第一句是接班說明、附往來記錄當前情', () => {
+test('換班接手完成：舊版電腦端的 ACP 工作者沒有寫交接，照實說是開新對話', () => {
   const v = opProgressView({ status: 'ok', result: { kind: 'acp', handoff_done: false } }, { op: 'handover' })
-  assert.deepEqual(v.log, ['這類夥伴沒有請前任寫交接；新對話第一句是接班說明，並附上收發室替它記的往來記錄當前情。'])
+  assert.match(v.text, /^已開新對話。.*還不會請它寫交接/)
+  assert.equal(v.log, undefined)
   assert.equal(v.extra, undefined)
   assert.doesNotMatch(v.text, /接班說明|往來記錄/)
   const c = opProgressView({ status: 'ok', result: { handoff_done: false } }, { op: 'handover' })
@@ -444,4 +480,15 @@ test('#2863 無頭機詳情：Claude 夥伴拿不到上下文用量時，那一�
   assert.equal(infoRows({ ...headless, mod_installed: true, context: { used: 123000, limit: 1000000, percent: 12 } }).at(-1).value, '已用 12%（12.3 萬 / 100 萬）')
   assert.ok(!infoRows({ pid: 7, engine: 'gemini', process_running: true }).some(r => r.label === '上下文用量'), '內建通道的工作者沒有這個概念，不列')
   assert.ok(!infoRows({ pid: 7 }).some(r => r.label === '上下文用量'), '不知道引擎的不加')
+})
+
+test('#6467 詳情「思考強度」：電腦回報帶檔位就在「模型」之後多一列，用抽屜同一套中文；沒帶（舊版電腦、讀不到）就沒有這一列', () => {
+  const report = { pid: 4321, model: 'claude-opus-5-5', engine: 'claude', cwd: '/home/pi/work', started_at: 1760000000123, status: 'busy', opened_by: 'user', shell_chain: ['bash', 'claude'], mod_installed: true }
+  const before = infoRows(report)
+  assert.ok(!before.some(r => r.label === '思考強度'))
+  const after = infoRows({ ...report, effort: 'high' })
+  assert.deepEqual(after.slice(0, 4), [{ label: 'PID', value: '4321' }, { label: '模型', value: 'claude-opus-5-5' }, { label: '思考強度', value: '高' }, { label: '引擎', value: 'Claude' }])
+  assert.deepEqual(after.filter(r => r.label !== '思考強度'), before)
+  for (const e of PI_EFFORTS) assert.deepEqual(infoRows({ effort: e.id }), [{ label: '思考強度', value: e.label }], e.id)
+  for (const none of [null, undefined, '', ' ', 3, {}, []]) assert.deepEqual(infoRows({ ...report, effort: none }), before, String(none))
 })

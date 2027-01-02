@@ -1,21 +1,21 @@
 use super::*;
 use crate::bridge::launcher::Launched;
 
-const DAY: u64 = 86_400_000;
+pub(super) const DAY: u64 = 86_400_000;
 
-fn opened(n: u32, line: &str) -> Launched {
+pub(super) fn opened(n: u32, line: &str) -> Launched {
     Launched { id: uid(n), requested_by: "PC1".into(), name: "T-乙".into(), first_message: Some(line.into()), partner_id: None }
 }
 
-fn handed(h: &H, n: u32) -> usize {
+pub(super) fn handed(h: &H, n: u32) -> usize {
     h.said().iter().filter(|s| s.contains(&format!("id={} to=", uid(n)))).count()
 }
 
-fn on_disk(h: &H) -> bool {
+pub(super) fn on_disk(h: &H) -> bool {
     h.work.path().join("first-lines.json").exists()
 }
 
-async fn restart(h: &mut H, now: u64) {
+pub(super) async fn restart(h: &mut H, now: u64) {
     h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), now);
     h.core.refresh_roster(now).await;
 }

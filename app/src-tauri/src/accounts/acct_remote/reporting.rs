@@ -14,37 +14,15 @@ pub fn decide(taken: &mut HashMap<String, (String, Instant)>, id: &str, allowed:
     })
 }
 
-// ---------- 送給收發室的動作 ----------
-/// 被退回（HTTP 400）時的退路見 [`report_attempts`]：拿掉 gemini 再送，再不行只送 Claude；其他錯誤不退步
-#[allow(clippy::too_many_arguments)]
-pub async fn report(relay: &Relay, list: &[AccountInfo], codex: Option<&CodexLogin>, claude_windows: &HashMap<String, Vec<Value>>, grok: &[crate::grok_accounts::GrokAccount], codex_windows: &[Value], gemini: &[Value], login_failed: bool, sub: (Option<String>, Sub), quota_fail: Option<&crate::claude_quota::FailReport>, log: &impl Fn(String)) -> Result<Value, String> {
-    let extras = crate::quota_readers::report_extras(crate::heartbeat::now_ms() as i64);
-    let attempts = with_reader_rows(with_quota_fail(with_sub_state(with_login_failed(report_attempts(list, codex, claude_windows, grok, codex_windows, gemini), login_failed), sub.0.as_deref(), sub.1), quota_fail), &extras);
+pub async fn report(relay: &Relay, groups: &[VendorRows], own: Vec<Value>, log: &impl Fn(String)) -> Result<Value, String> {
+    let attempts = every_attempt(groups, &crate::quota_readers::read_windows(crate::heartbeat::now_ms() as i64), own);
     let r = send_attempts(attempts, |body| relay.api("acct_report", Some(body)), log).await;
-    // 後台把壞的帳號丟掉、其餘照收（#2510）：回的還是成功，只記一行 log（筆數與原因代碼），不當失敗、不停用回報，下一輪照常
     if let Ok(v) = &r {
         if let Some(line) = dropped_line(v) {
             log(line);
         }
     }
     r
-}
-
-#[derive(Default, Debug)]
-pub struct OtherLogins {
-    pub codex: Option<CodexLogin>,
-    pub codex_windows: Vec<Value>,
-    pub grok: Vec<crate::grok_accounts::GrokAccount>,
-}
-
-pub fn other_logins(work_dir: &Path) -> OtherLogins {
-    other_logins_in(&crate::codex_accounts::codex_home(), crate::grok_accounts::report_list(), work_dir, crate::heartbeat::now_ms() as i64)
-}
-
-pub fn other_logins_in(codex_dir: &Path, grok: Vec<crate::grok_accounts::GrokAccount>, work_dir: &Path, now_ms: i64) -> OtherLogins {
-    let codex = crate::codex_accounts::current(codex_dir).ok().flatten();
-    let codex_windows = codex.as_ref().filter(|c| c.mode == "chatgpt").map(|c| crate::codex_quota::windows_for(work_dir, &c.email, now_ms)).unwrap_or_default();
-    OtherLogins { codex, codex_windows, grok }
 }
 
 pub fn dropped_line(resp: &Value) -> Option<String> {
@@ -62,6 +40,25 @@ pub fn dropped_line(resp: &Value) -> Option<String> {
     }
     let why: Vec<String> = counts.into_iter().map(|(c, k)| format!("{c}×{k}")).collect();
     Some(format!("帳號回報有 {n} 筆被後台略過（原因：{}），其餘照常收下", why.join("、")))
+}
+
+#[derive(Default)]
+pub struct LoginTold(std::sync::atomic::AtomicBool);
+
+impl LoginTold {
+    pub const fn new() -> Self {
+        LoginTold(std::sync::atomic::AtomicBool::new(false))
+    }
+
+    pub fn differs(&self, failed: bool) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Relaxed) != failed
+    }
+
+    pub async fn send<T>(&self, failed: bool, report: impl std::future::Future<Output = Result<T, String>>) -> Result<T, String> {
+        let sent = report.await?;
+        self.0.store(failed, std::sync::atomic::Ordering::Relaxed);
+        Ok(sent)
+    }
 }
 
 pub async fn report_loop<F, Fut, T, C, Turned>(polls: crate::poll_pace::PollWatch, first: std::time::Duration, every: std::time::Duration, turned: C, tick: F)
@@ -97,7 +94,7 @@ where
     tokio::time::sleep(first).await;
     loop {
         let sent = tick().await.is_ok();
-        let at = Instant::now();
+        let at = tokio::time::Instant::now();
         loop {
             let nudged = tokio::select! {
                 _ = polls.refill() => true,
@@ -111,16 +108,16 @@ where
     }
 }
 
-pub(crate) async fn report_loop_paced<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, mut polls: crate::poll_pace::PollWatch, mut tick: F)
+pub(crate) async fn report_loop_paced<F, Fut>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, mut polls: crate::poll_pace::PollWatch, mut tick: F)
 where
     F: FnMut() -> Fut,
-    Fut: std::future::Future<Output = Result<T, String>>,
+    Fut: std::future::Future<Output = Result<bool, String>>,
 {
     tokio::time::sleep(first).await;
     loop {
-        let _ = tick().await;
+        let poll = crate::link_asks::Ask::Switch.after(tick().await == Ok(true));
         tokio::select! {
-            _ = polls.due(crate::poll_pace::Poll::Command, every, std::time::Instant::now()) => {}
+            _ = polls.due(poll, every, tokio::time::Instant::now()) => {}
             _ = wake.notified() => {}
         }
     }
@@ -177,16 +174,17 @@ pub async fn remote_list(relay: &Relay, node: &str, token: Result<String, crate:
     relay.signed_required("acct_list", Some(json!({ "node": node })), Some(&token), "請先登入").await
 }
 
-pub async fn remote_request(relay: &Relay, node: &str, email: &str, vendor: &str, token: Result<String, crate::auth_notice::SigningFail>) -> Result<Value, String> {
+pub async fn remote_request(relay: &Relay, node: &str, email: &str, vendor: &str, client_id: Option<&str>, token: Result<String, crate::auth_notice::SigningFail>) -> Result<Value, String> {
     let token = require_token(token)?;
     if !valid_node(node) {
         return Err("設備代號不對".into());
     }
-    if vendor != "claude" && vendor != "grok" {
-        return Err("目前只支援切換 Claude、Grok 帳號".into());
+    if switch_vendor(vendor).is_none() {
+        return Err(VENDOR_WHY.into());
     }
     let email = claude_accounts::normalize_email(email).ok_or("email 格式不對")?;
-    relay.signed_required("acct_switch", Some(json!({ "node": node, "vendor": vendor, "email": email })), Some(&token), "請先登入").await
+    let body = crate::relay::with_press_id(json!({ "node": node, "vendor": vendor, "email": email }), client_id);
+    relay.signed_required("acct_switch", Some(body), Some(&token), "請先登入").await
 }
 
 pub async fn remote_status(relay: &Relay, ids: Vec<String>) -> Result<Value, String> {

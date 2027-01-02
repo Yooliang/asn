@@ -81,7 +81,7 @@ const source = probe => `(async () => {
     q('.nsw-pg[data-page="partners"] .m-head .m-plus-wrap > button')?.click();
     if (!await until(() => shown(q('.m-plus-menu')))) return { ok: false, why: '窄版夥伴頁右上角「＋」選單沒有打開' };
     const items = [...document.querySelectorAll('.m-plus-menu button')].map(b => b.textContent.trim());
-    if (items.join('|') !== '建立群組|加入群組／貼邀請碼|開新夥伴') return { ok: false, why: '「＋」選單三項不對：' + items.join('|') };
+    if (items.join('|') !== '建立群組|加入群組／貼邀請碼|開新夥伴|新增專案…') return { ok: false, why: '「＋」選單項目不對：' + items.join('|') };
   }
   if (tabs().length !== 4) return { ok: false, why: '窄版手機分頁列應有 4 格，實際 ' + tabs().length };
   if (kind === 'swipe') {

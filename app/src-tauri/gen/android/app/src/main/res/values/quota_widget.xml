@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="qw_radius">22dp</dimen>
+    <string name="qw_big_name">額度：全部帳號</string>
+    <string name="qw_big_note">最快到期的帳號排前面，拉高就全部列出來</string>
+    <string name="qw_strip_name">額度：一排</string>
+    <string name="qw_strip_note">每家放最快到期、還有額度的那個帳號</string>
+    <string name="qw_small_name">額度：一個帳號</string>
+    <string name="qw_small_note">點帳號名稱，換同一家的下一個帳號</string>
+    <style name="QwPick" parent="Theme.Material3.DayNight.Dialog">
+        <item name="windowNoTitle">false</item>
+    </style>
+    <style name="QwText">
+        <item name="android:textColor">@color/qw_fg</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="QwSmall" parent="QwText">
+        <item name="android:textColor">@color/qw_muted</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+    <style name="QwBar" parent="@android:style/Widget.ProgressBar.Horizontal">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">6dp</item>
+        <item name="android:layout_gravity">center_vertical</item>
+        <item name="android:minHeight">6dp</item>
+        <item name="android:maxHeight">6dp</item>
+        <item name="android:max">100</item>
+        <item name="android:visibility">gone</item>
+    </style>
+    <style name="QwRing" parent="@android:style/Widget.ProgressBar.Horizontal">
+        <item name="android:layout_width">72dp</item>
+        <item name="android:layout_height">72dp</item>
+        <item name="android:max">100</item>
+        <item name="android:visibility">gone</item>
+    </style>
+</resources>

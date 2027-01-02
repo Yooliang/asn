@@ -19,10 +19,8 @@ const R3 = [
 ]
 const findR3 = code => unique(R3.flatMap(re => at(code, re)))
 
-// ── R4：以字串當鍵的表（bridge、launch、cli）──
 const R4 = /\b(?:HashMap|BTreeMap|HashSet|BTreeSet)\s*(?:::)?\s*<\s*(?:\(\s*)?(?:std::string::)?String\b/g
 
-// ── R5：參數用字串收夥伴名字 ──
 const REF = "(?:&\\s*(?:'\\w+\\s+)?(?:mut\\s+)?)?"
 const TEXT = '(?:std::string::)?(?:str|String)\\b'
 const RUST_TEXT = [
@@ -86,11 +84,11 @@ export const findR7 = code => unique(R7.flatMap(re => at(code, re)))
 
 export const ADVICE = '改用代號：認人一律拿夥伴代號（partner_id）比對、當鍵；名字只在兩類入口（使用者打字、寄信位址）換成代號。' +
   '指的不是夥伴名（程序、工具、設備名）時，把欄位或變數改成講得出它是什麼的名字；not-partner.json 只准減少，程式裡的註記不能豁免。\n' +
-  '可以登記放行的兩種情形（格式寫在各檔的 note）：後台函式重定義或呼叫既有函式 → test/name-key-baseline/redefine.json；' +
+  '可以登記放行的兩種情形（格式寫在各檔的 note）：後台函式重定義或呼叫既有函式 → test/name-key-baseline/redefine/ 底下新增一個檔（一支 migration 一個檔，檔名看 helpers/name-key-redefine-files.mjs 的 shardName，內容是陣列）；' +
   '搬檔、拆檔 → test/name-key-baseline/moves.json，並手動把新路徑寫進區塊基準、舊路徑改小。'
 
 const isEdge = f => f.startsWith('supabase/functions/')
-const isBridgeLaunchCli = f => /^app\/src-tauri\/src\/(?:bridge|launch|cli)\//.test(f)
+const inR4Scope = f => /^app\/src-tauri\/src\/(?:bridge|launch|cli|vendors)\//.test(f)
 const findR2Plain = code => findR2(code)
 const findR2Dom = (code, file) => findR2(code, { dom: true, page: isPageFile(file) })
 
@@ -99,7 +97,7 @@ export const RULES = Object.freeze([
   { id: 'R1', title: 'same_name( 呼叫', find: { rs: c => at(c, R1) } },
   { id: 'R2', title: '拿名字比對（.name ==、.agent ===、eq_ignore_ascii_case 這類）', find: { rs: findR2Plain, js: findR2Dom, html: findR2Dom, kt: findR2Plain }, applies: f => !isR2NonPartnerFile(f) },
   { id: 'R3', title: '用名字找東西的函式或表（*_named、by_name、pick_*(…name）', find: { rs: findR3, js: findR3, html: findR3, kt: findR3 } },
-  { id: 'R4', title: '以字串當鍵的表（bridge、launch、cli）', find: { rs: c => at(c, R4) }, applies: isBridgeLaunchCli },
+  { id: 'R4', title: '以字串當鍵的表（bridge、launch、cli、vendors）', find: { rs: c => at(c, R4) }, applies: inR4Scope },
   { id: 'R5', title: '參數用字串收夥伴名字（name、agent、target、*_name、*_agent 這類）', find: { rs: findR5Rust, kt: findR5Kotlin } },
   { id: 'R6', title: '前端用名字組鍵', find: { js: findR6, html: findR6 } },
   { id: 'R7', title: '後台用名字認人（p_name／p_agent／p_target 這類參數、current_name =、to_agent =、lower(name) =）', find: { sql: findR7, js: findR7 }, applies: (f, lang) => lang === 'sql' || isEdge(f) },

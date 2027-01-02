@@ -1,0 +1,9 @@
+{
+  "keep_photo_location": false,
+  "remote_launch": true,
+  "mobile_view": true,
+  "perm_phone": true,
+  "remote_control": false,
+  "allow_switch": true,
+  "screen_reading": true
+}

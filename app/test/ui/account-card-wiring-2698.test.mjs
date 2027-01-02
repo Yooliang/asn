@@ -39,7 +39,7 @@ test('#2698 「開放查詢」「額度回報」字樣不再當標籤畫在帳�
   assert.equal(DEVICE_ROW_TEXT.readTip, '額度回報時間')
   assert.ok(!panel.includes('QUOTA_TEXT.shareOn') && !panel.includes('DEVICE_ROW_TEXT.read '))
   assert.match(panel, /<template #menu>\s*<asn-more-menu/, '⋯ 放進元件的 menu 插槽')
-  assert.match(panel, /accountMenuItems\(a\.shared\)/)
+  assert.match(panel, /accountMenuItems\(a\.shared, v\.key === 'claude' &&/)
 })
 
 test('#2698 各鈕的行為不改：電腦照舊送 row-switch／relogin-ask、手機照舊走 acctDevPress／acctReloginPress', () => {

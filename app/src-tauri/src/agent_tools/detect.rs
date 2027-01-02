@@ -32,19 +32,34 @@ fn path_candidates(path: &std::ffi::OsStr, pathext: &str, name: &str) -> Vec<Pat
         .collect()
 }
 
-/// PATH 上第一個可執行檔路徑；找不到再看官方安裝程式固定放的位置。
 pub fn resolve_binary(name: &str) -> Option<PathBuf> {
     resolve_on_path(name)
         .or_else(|| known_home_binary_real(name))
         .or_else(|| desktop_codex_binary_real(name))
+        .or_else(|| asn_installed_binary_real(name))
         .or_else(|| package_manager_binary(name))
 }
 
-/// 桌面版 Codex 的執行檔資料夾（相對於 `%LOCALAPPDATA%`）：底下每個版本一個雜湊資料夾，執行檔在裡面
+fn asn_installed_binary_real(tool: &str) -> Option<PathBuf> {
+    if crate::flags::test_var("ASN_MOCK_BIN_DIR").is_some() {
+        return None;
+    }
+    let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from)?;
+    asn_installed_binary(&local, tool)
+}
+
+fn asn_installed_binary(local: &std::path::Path, tool: &str) -> Option<PathBuf> {
+    use crate::agy_install;
+    use crate::codex_install;
+    match tool {
+        "codex" => codex_install::installed_in(&codex_install::tools_in(local)),
+        "agy" => agy_install::installed_in(local),
+        _ => None,
+    }
+}
+
 const DESKTOP_CODEX_BIN: [&str; 3] = ["OpenAI", "Codex", "bin"];
 
-/// 桌面版 Codex 不在 PATH 上（#2353）：Windows 的 `%LOCALAPPDATA%\OpenAI\Codex\bin\<雜湊>\codex.exe`。
-/// 讀清單、開窗、建對話全都經 `resolve_binary`，所以用的是同一個執行檔。測試用假的執行檔資料夾時不看真實位置（同 known_home_binary_real）
 fn desktop_codex_binary_real(name: &str) -> Option<PathBuf> {
     if name != "codex" || !cfg!(windows) || crate::flags::test_var("ASN_MOCK_BIN_DIR").is_some() {
         return None;
@@ -70,10 +85,8 @@ fn desktop_codex_in(bin_dir: &std::path::Path) -> Option<PathBuf> {
     best.map(|(_, _, p)| p)
 }
 
-/// 用套件管理員全域安裝、PATH 可能還沒跟上的工具（#394：ASN 開機自動啟動、或比 pi 早開，拿到的 PATH 是舊的）
-const PACKAGE_MANAGED: &[&str] = &["pi"];
+const PACKAGE_MANAGED: &[&str] = &["pi", "mcode"];
 
-/// 測試用假的執行檔資料夾時不看真實的安裝位置（不然這台剛好裝了 pi，測試就分不出「沒有 pi」）
 fn package_manager_binary(name: &str) -> Option<PathBuf> {
     if crate::flags::test_var("ASN_MOCK_BIN_DIR").is_some() {
         return None;
@@ -120,6 +133,7 @@ fn known_home_binary(home: &std::path::Path, name: &str) -> Option<PathBuf> {
     let (dir, files): (PathBuf, [&str; 2]) = match name {
         "grok" => (home.join(".grok").join("bin"), ["grok.exe", "grok"]),
         "claude" => (home.join(".local").join("bin"), ["claude.exe", "claude"]),
+        "muse" => (home.join(".local").join("bin"), ["muse.exe", "muse"]),
         _ => return None,
     };
     files.iter().map(|n| dir.join(n)).find(|p| p.is_file())
@@ -176,7 +190,7 @@ mod tests {
         let exe = bin.join(if cfg!(windows) { "grok.exe" } else { "grok" });
         std::fs::write(&exe, b"x").unwrap();
         assert_eq!(known_home_binary(&home, "grok"), Some(exe));
-        assert_eq!(known_home_binary(&home, "codex"), None, "只有 grok、claude 有這個固定位置");
+        assert_eq!(known_home_binary(&home, "codex"), None, "只有 grok、claude、muse 有這個固定位置");
         std::fs::remove_dir_all(&home).unwrap();
     }
 
@@ -191,6 +205,17 @@ mod tests {
         assert_eq!(known_home_binary(&home, "claude"), Some(exe));
         assert_eq!(known_home_binary(&home, "grok"), None, "claude 的位置不能讓 grok 也被找到");
         std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn _3410_muse_不在_path_時看官方安裝程式放的_local_bin() {
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join(".local").join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        assert_eq!(known_home_binary(home.path(), "muse"), None);
+        let exe = bin.join(if cfg!(windows) { "muse.exe" } else { "muse" });
+        std::fs::write(&exe, b"x").unwrap();
+        assert_eq!(known_home_binary(home.path(), "muse"), Some(exe));
     }
 
     #[test]
@@ -220,7 +245,10 @@ mod tests {
         std::fs::write(npm.join(file), b"x").unwrap();
         assert_eq!(find_in_dirs(&dirs, "pi"), Some(npm.join(file)), "npm 排在 pnpm 前面");
         std::fs::write(npm.join(if cfg!(windows) { "claude.cmd" } else { "claude" }), b"x").unwrap();
-        assert_eq!(find_in_dirs(&dirs, "claude"), None, "只替 pi 找；其他工具照舊只看 PATH");
+        assert_eq!(find_in_dirs(&dirs, "mcode"), None);
+        std::fs::write(npm.join(if cfg!(windows) { "mcode.cmd" } else { "mcode" }), b"x").unwrap();
+        assert!(find_in_dirs(&dirs, "mcode").is_some(), "MiniMax 官方也是 npm 裝的");
+        assert_eq!(find_in_dirs(&dirs, "claude"), None, "只替用 npm 裝的那兩種找；其他工具照舊只看 PATH");
         assert_eq!(package_manager_dirs(&home, None, None)[0], home.join("scoop").join("shims"), "沒有 APPDATA 就跳過");
         std::fs::remove_dir_all(&root).unwrap();
     }
@@ -273,6 +301,46 @@ mod tests {
         let real = &src[src.find("fn desktop_codex_binary_real").unwrap()..];
         let real = &real[..real.find("\n}").unwrap()];
         assert!(real.contains("ASN_MOCK_BIN_DIR"), "mock 資料夾模式下不看真實位置");
+    }
+
+    #[test]
+    fn t7004_asn_裝的_codex_看_current_記的那一版_拿掉_current_就是沒裝() {
+        let local = tempfile::tempdir().unwrap();
+        let tools = local.path().join("ASN").join("tools").join("codex");
+        let exe = |v: &str| tools.join(v).join("bin").join("codex.exe");
+        touch(&exe("0.167.0"), 1_000);
+        touch(&exe("0.168.0"), 5_000);
+        assert_eq!(asn_installed_binary(local.path(), "codex"), None, "只有資料夾、沒有 current：不算裝好");
+        std::fs::write(tools.join("current"), "0.167.0").unwrap();
+        assert_eq!(asn_installed_binary(local.path(), "codex"), Some(exe("0.167.0")), "用 current 記的那一版，不是資料夾裡最新的");
+        for other in ["claude", "grok", "pi"] {
+            assert_eq!(asn_installed_binary(local.path(), other), None, "{other}");
+        }
+        std::fs::remove_file(tools.join("current")).unwrap();
+        assert_eq!(asn_installed_binary(local.path(), "codex"), None);
+    }
+
+    #[test]
+    fn t7004_agy_找得到官方位置與_asn_裝的_兩個都有時用官方那份() {
+        let local = tempfile::tempdir().unwrap();
+        assert_eq!(asn_installed_binary(local.path(), "agy"), None);
+        let ours = local.path().join("ASN").join("tools").join("agy").join("agy.exe");
+        touch(&ours, 1_000);
+        assert_eq!(asn_installed_binary(local.path(), "agy"), Some(ours));
+        let official = local.path().join("agy").join("bin").join("agy.exe");
+        touch(&official, 1_000);
+        assert_eq!(asn_installed_binary(local.path(), "agy"), Some(official));
+    }
+
+    #[test]
+    fn t7004_asn_裝的排在_path_家目錄與桌面版之後_測試用的假資料夾模式不看() {
+        let src = include_str!("detect.rs");
+        let body_of = |f: &str| { let b = &src[src.find(f).unwrap()..]; &b[..b.find("\n}").unwrap()] };
+        let order = body_of("pub fn resolve_binary");
+        let at: Vec<usize> = ["resolve_on_path(name)", "known_home_binary_real(name)", "desktop_codex_binary_real(name)", "asn_installed_binary_real(name)"].iter().map(|f| order.find(f).expect(f)).collect();
+        assert!(at.windows(2).all(|w| w[0] < w[1]), "{order}");
+        assert!(body_of("fn asn_installed_binary_real").contains("ASN_MOCK_BIN_DIR"));
+        assert!(include_str!("../launch/profiles.rs").contains(r#"resolve_binary("codex")"#), "開新夥伴的設定拿到的就是這一份");
     }
 
     #[test]

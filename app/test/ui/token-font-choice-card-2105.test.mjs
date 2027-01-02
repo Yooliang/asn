@@ -10,6 +10,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { fontVarRefs } from '../helpers/token-font-page-2105.mjs'
 
+import { pagesOf } from '../helpers/sheet-pages-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
@@ -19,8 +20,9 @@ const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 const GUARD_IMPORT = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const PAGE_IMPORT = "import { fontVarRefs } from '../helpers/token-font-page-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'cssUnescape', 'unescapeCss', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'makeFontValueOkAnyPxFallback', 'fontVarRefs', 'makeImportViolations'])
+const PAGES_IMPORT = "import { pagesOf } from '../helpers/sheet-pages-2105.mjs'";
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'cssUnescape', 'unescapeCss', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'makeFontValueOkAnyPxFallback', 'fontVarRefs', 'makeImportViolations', 'pagesOf'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
 const fontValueOk = makeFontValueOkAnyPxFallback([/^(?:inherit|initial|unset|revert|revert-layer)$/i])
@@ -69,12 +71,12 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
 })
 
-test('#2105 choice-card 字級：宣告數恰釘（字級 2 條、間距 5 條）、字級值恰為實測 var(--fs-2)／var(--fs-1)、寫死 px 恰零處、等值寫死恰零處、token 用處恰 2、間距寫死恰零處，新增寫死／間接引用都要更新守門', () => {
+test('#2105 choice-card 字級：宣告數恰釘（字級 2 條、間距 6 條）、字級值恰為實測 var(--fs-2)／var(--fs-1)、寫死 px 恰零處、等值寫死恰零處、token 用處恰 2、間距寫死恰零處，新增寫死／間接引用都要更新守門', () => {
   const css = read('ui/parts/choice-card.css')
   const found = scanFont(css)
-  assert.equal(found.decls.length, 7, `choice-card.css 字級／間距宣告應恰 7 條，掃到 ${found.decls.length} 條`)
+  assert.equal(found.decls.length, 8, `choice-card.css 字級／間距宣告應恰 8 條，掃到 ${found.decls.length} 條`)
   assert.equal(found.font.length, 2, `choice-card.css 應恰有 2 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
-  assert.equal(found.spacing.length, 5, `choice-card.css 應恰有 5 條間距宣告，掃到 ${found.spacing.length} 條`)
+  assert.equal(found.spacing.length, 6, `choice-card.css 應恰有 6 條間距宣告，掃到 ${found.spacing.length} 條`)
   assert.deepEqual(found.font.map(d => d.value), ['var(--fs-2)', 'var(--fs-1)'], 'choice-card 字級值恰釘實測 var(--fs-2)／var(--fs-1)，改值或新增都要更新守門')
   assert.deepEqual(found.px.map(d => d.px), [], '字級寫死 px 恰零處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
   assert.deepEqual(found.exact.map(d => d.px), [], '等於字級 token 值的寫死恰零處')
@@ -172,7 +174,7 @@ test('#2105 載入 choice-card 的頁面都有以啟用中的 link 載入定義 
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'parts/choice-card.css')).sort()
-  assert.deepEqual(loading, ['list/list.html'], '載入 choice-card.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, pagesOf('parts/choice-card.css'), '載入 choice-card.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--fs-1)～var(--fs-4) 卻沒以 link href 載入 kit.css`)
     assert.ok(sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 缺省或 all／screen、href 解析後恰為 themes/base/kit.css）`)
@@ -221,7 +223,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.deepEqual(FS_ROOT_TOKENS, { '--fs-1': '11px', '--fs-2': '12px', '--fs-3': '14px', '--fs-4': '16px' })
   assert.throws(() => { FS_TOKENS['--fs-3'] = '9px' }, TypeError, '改 FS_TOKENS 的值要丟錯')
   assert.equal(FS_TOKENS['--fs-3'], '16px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'choice-card 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {

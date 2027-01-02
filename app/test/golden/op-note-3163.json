@@ -1,6 +1,6 @@
 {
   "reasons": [
-    { "code": "fail_consent", "op": "rename", "detail": "這台電腦沒有開啟「允許我的其他設備替這台開新夥伴」" },
+    { "code": "fail_consent", "op": "rename", "detail": "這台電腦沒有開啟「允許我的其他設備替你的電腦開新夥伴」" },
     { "code": "fail_protected", "op": "close", "detail": "ASN 通知與 ASN 自己的視窗不能操作" },
     { "code": "fail_unsupported", "op": "restart", "detail": "這類夥伴不支援這個操作" },
     { "code": "fail_no_window", "op": "close", "detail": "找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。" },
@@ -8,7 +8,7 @@
     { "code": "fail_no_partner_id", "op": "close", "detail": "找不到這個操作要對哪一位夥伴做，沒辦法執行。請回到夥伴頁，從那位夥伴身上重新操作一次。" },
     { "code": "fail_many_windows", "op": "close", "detail": "這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理" },
     { "code": "fail_pi_gone", "op": "model", "detail": "找不到這個 pi 視窗（可能已經關了）" },
-    { "code": "fail_no_worker", "op": "restart", "detail": "找不到這個工作者" },
+    { "code": "fail_no_worker", "op": "restart", "detail": "找不到這個背景夥伴" },
     { "code": "fail_not_paired", "op": "close", "detail": "這個視窗剛開不久，這台電腦還沒和後台對上號，暫時不能從手機操作，請先在電腦上處理" },
     { "code": "fail_partner_gone", "op": "close", "detail": "這位夥伴的視窗目前沒有開著" },
     { "code": "fail_list_busy", "op": "resume", "detail": "這台電腦還在整理夥伴名單，請稍後再試" },
@@ -30,12 +30,18 @@
     { "code": "fail_unseen", "op": "resume", "detail": "暫時讀不到這段對話有沒有開著，沒有開新夥伴（持續如此請到那台電腦檢查）" },
     { "code": "fail_pi_never_talked", "op": "resume", "detail": "這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴" }
   ],
+  "queued": [
+    { "code": "fail_model_not_found", "error": "not_found", "text": "：沒有成功：pi 找不到這個模型" },
+    { "code": "fail_model_no_key", "error": "no_api_key", "text": "：沒有成功：這個模型在這台電腦的 pi 沒有設定金鑰，不能用" },
+    { "code": "fail_model_ambiguous", "error": "ambiguous", "text": "：沒有成功：有好幾個提供者都有這個模型，請用「提供者/模型」指定" }
+  ],
   "ask": [
     { "kind": "allow_once", "label": "Yes", "code": "ask_allowed" },
     { "kind": "deny", "label": "No", "code": "ask_denied" },
     { "kind": "allow_always", "label": "Yes, and don't ask again for this command", "code": "ask_allowed_always" },
     { "kind": "allow_always", "label": "Yes, I trust this folder", "code": "ask_allowed_always" },
     { "kind": "allow_always", "label": "Yes, manually approve edits", "code": "ask_allowed" },
+    { "kind": "allow_always", "label": "Yes, add it", "code": "ask_allowed" },
     { "kind": "allow_always", "label": "No, exit", "code": null },
     { "kind": "allow_always", "label": "Yesterday's quota", "code": null },
     { "kind": "allow_always", "label": "Stop and wait for limit to reset", "code": null },

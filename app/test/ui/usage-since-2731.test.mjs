@@ -54,7 +54,7 @@ test('roster：first_at／since_at 是 ISO 字串→毫秒、since_total 是非�
 test('usageView 後台舊版（沒有起算欄位）：條與明細維持原樣，不寫「自…起」、沒有旗子', () => {
   const v = V(U())
   assert.equal(v.tokens.text, '168 萬'); assert.equal(v.tokens.note, undefined, '條上沒有小字這個欄位')
-  assert.deepEqual(v.tokens.rows.map(r => [r.label, r.value, !!r.flag]), [['這位夥伴合計', '168 萬', false], ['本視窗', '41 萬', false], ['之前的視窗', '127 萬', false]])
+  assert.deepEqual(v.tokens.rows.map(r => [r.label, r.value, !!r.flag]), [['這位夥伴合計', '168 萬', false], ['本視窗', '41 萬', false], ['其中子代理', '9 萬', false], ['之前的視窗', '127 萬', false]])
   assert.equal(v.since.set, false); assert.equal(v.since.head, ''); assert.doesNotMatch(JSON.stringify(v.tokens), /自 |起/)
   assert.equal(V(U({ firstAt: null, sinceAt: null, sinceTotal: null })).tokens.rows[0].label, '這位夥伴合計', '新後台但沒有第一天（null）也當舊的')
 })
@@ -62,15 +62,15 @@ test('usageView 後台舊版（沒有起算欄位）：條與明細維持原樣�
 test('usageView 從沒按過但有第一天：條上數字是全部、不加字；明細第一行「自 11/20 起」＝全部，不放旗子、不放「全部（含起算前）」；跨年寫「自 2025/11/20 起」', () => {
   const v = V(U({ firstAt: at(2026, 11, 20, 3, 30), sinceAt: null, sinceTotal: null }))
   assert.equal(v.tokens.text, '168 萬'); assert.equal(v.tokens.note, undefined, '條上不加任何字')
-  assert.deepEqual(v.tokens.rows.map(r => [r.key, r.label, r.value, !!r.flag, !!r.main]), [['since', '自 11/20 起', '168 萬', false, true], ['here', '本視窗', '41 萬', false, false], ['before', '之前的視窗', '127 萬', false, false]])
+  assert.deepEqual(v.tokens.rows.map(r => [r.key, r.label, r.value, !!r.flag, !!r.main]), [['since', '自 11/20 起', '168 萬', false, true], ['here', '本視窗', '41 萬', false, false], ['sub', '其中子代理', '9 萬', false, false], ['before', '之前的視窗', '127 萬', false, false]])
   assert.doesNotMatch(JSON.stringify(v.tokens.rows), /全部（含起算前）/, '起算前是 0，不再多寫一行同樣的數字')
   assert.equal(V(U({ firstAt: at(2025, 11, 20, 3, 30) })).tokens.rows[0].label, '自 2025/11/20 起')
 })
 
-test('usageView 按過：條上數字是起算後的量（沒有任何小字，日期只在明細）；明細第一行帶旗子「自 12/5 14:10 起」，接「全部（含起算前）」，再縮排「本視窗」「之前的視窗」（那是全部的分法）', () => {
+test('usageView 按過：條上數字是起算後的量（沒有任何小字，日期只在明細）；明細第一行帶旗子「自 12/5 14:10 起」，接「全部（含起算前）」，再縮排「本視窗」「其中子代理」「之前的視窗」（那是全部的分法）', () => {
   const v = V(U({ firstAt: at(2026, 11, 20), sinceAt: at(2026, 12, 5, 14, 10), sinceTotal: 120_000 }))
   assert.equal(v.tokens.text, '12 萬'); assert.equal(v.tokens.note, undefined, '起算日期不放條上，只在明細第一行')
-  assert.deepEqual(v.tokens.rows.map(r => [r.key, r.label, r.value, !!r.flag, !!r.sub]), [['since', '自 12/5 14:10 起', '12 萬', true, false], ['all', '全部（含起算前）', '168 萬', false, false], ['here', '本視窗', '41 萬', false, true], ['before', '之前的視窗', '127 萬', false, true]])
+  assert.deepEqual(v.tokens.rows.map(r => [r.key, r.label, r.value, !!r.flag, !!r.sub]), [['since', '自 12/5 14:10 起', '12 萬', true, false], ['all', '全部（含起算前）', '168 萬', false, false], ['here', '本視窗', '41 萬', false, true], ['sub', '其中子代理', '9 萬', false, true], ['before', '之前的視窗', '127 萬', false, true]])
   assert.equal(V(U({ sinceAt: at(2026, 11, 28, 9), sinceTotal: 5 })).tokens.rows[0].label, '自 11/28 09:00 起', '今年更早的也寫到時分')
   assert.equal(V(U({ sinceAt: at(2025, 11, 28, 9), sinceTotal: 5 })).tokens.rows[0].label, '自 2025/11/28 起')
   assert.equal(V(U({ sinceAt: at(2026, 12, 5, 14, 10), sinceTotal: 0 })).tokens.text, '0', '剛起算＝從 0 起，不是空白')

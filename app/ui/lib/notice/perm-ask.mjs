@@ -1,6 +1,7 @@
-import { askUntil, clean, errorText as baseError } from '../term/term-ask.mjs'
+import { askUntil, clean, errorText as baseError, pastUntil } from '../term/term-ask.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { isLoginRow, loginOf } from './login-code-ask.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const POLL_MS = 30_000
 export const WATCH_MS = 5_000
@@ -14,7 +15,20 @@ const TEXT_MAX = 16000
 
 export const errorText = baseError
 
-/** 後台清單 → 畫面用的列。欄位壞掉的、已過期的丟掉 */
+const typedOf = (r, options, full) => {
+  const taken = new Set([...options, ...full].map(o => o.n))
+  const rows = Array.isArray(r.options_typed) ? r.options_typed.filter(o => Number.isInteger(o?.n) && o.n >= 1 && typeof o.label === 'string' && !taken.has(o.n)) : []
+  return rows.map(o => ({ n: o.n, label: clean(o.label, 200) })).filter(o => o.label)
+}
+
+const readingOf = (r, options) => {
+  const plain = clean(r?.plain, 200)
+  if (!plain) return null
+  const each = Array.isArray(r.options) ? r.options.filter(o => typeof o?.plain === 'string') : []
+  const same = each.length === options.length && options.every((o, i) => each[i].n === o.n)
+  return { plain, notes: same ? Object.fromEntries(each.map(o => [o.n, clean(o.plain, 80)])) : {} }
+}
+
 export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
   const list = Array.isArray(raw?.requests) ? raw.requests : []
   const out = []
@@ -32,12 +46,13 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
       ? r.options_full.filter(o => o && Number.isInteger(o.n) && o.n >= 1 && o.n <= 9 && typeof o.label === 'string').map(o => ({ n: o.n, label: clean(o.label, 200), kind: KINDS.includes(o.kind) ? o.kind : 'allow_always' }))
       : []
     out.push({
+      typed: typedOf(r, options, full), tells: Array.isArray(r.tells_after) ? r.tells_after : [],
       node: typeof r.node === 'string' ? r.node : '', partnerId: isPartnerId(r.partner_id) ? r.partner_id : '',
       launchId: UUID_RE.test(r.launch_id) ? r.launch_id : '',
       id: r.id, hash: r.body_hash, until, deviceName: clean(nameOf(r.node), 60) || '某台電腦', window: clean(r.window_name, 64),
       text: clean(r.prompt_text, TEXT_MAX), complete: r.complete === true, options,
       full, risk: full.length ? normalizeRisk(r.risk) : { codes: [], uncertain: false },
-      fullLen: Number.isInteger(r.full_len) && r.full_len >= 0 ? r.full_len : null, login,
+      fullLen: Number.isInteger(r.full_len) && r.full_len >= 0 ? r.full_len : null, login, ...(r.own === true ? { own: true } : {}), reading: readingOf(r.reading, full.length ? full : options),
     })
   }
   return out
@@ -83,18 +98,20 @@ export const askTone = cur => {
   return kinds.includes('allow_always') && !kinds.includes('allow_once') && !kinds.includes('deny') ? 'danger' : 'normal'
 }
 
-/** 要畫的選項：有完整選項就照原本的顯示（新電腦），沒有就是舊的兩顆。每一顆標要不要按住一秒：
- *  - 「不再詢問」這類（allow_always）一律要按住；
- *  - 只有這一次（allow_once）在要小心時要按住；
- *  - 拒絕與認不出的不用。 */
-export function optionsView(cur) {
-  if (!cur) return []
+const pressable = cur => {
   if (!cur.full.length) return cur.options.map(o => ({ ...o, kind: 'other', hold: false }))
   const care = needsCare(cur)
-  return cur.full.map(o => ({ ...o, hold: o.kind === 'allow_always' || (o.kind === 'allow_once' && care) }))
+  return cur.full.map(o => ({ ...o, hold: o.kind === 'allow_always' || (o.kind === 'allow_once' && care), ...(cur.tells?.includes(o.n) && o.kind === 'deny' ? { note: t('ask.tell_after') } : {}) }))
 }
 
-/** 警告區塊（放在本文框外面、標題下面）。什麼都沒比中回 null（不顯示任何東西，也不寫「安全」） */
+export function optionsView(cur) {
+  if (!cur) return []
+  const opts = pressable(cur)
+  if (!opts.length || !cur.typed?.length) return opts
+  const note = cur.own === true ? t('ask.typed_here') : t('ask.typed_there')
+  return [...opts, ...cur.typed.map(o => ({ ...o, kind: 'other', hold: false, blocked: true, note }))].sort((a, b) => a.n - b.n)
+}
+
 export function riskView(cur) {
   if (!cur || !cur.full.length) return null
   const lines = cur.risk.codes.map(c => RISK_TEXT[c])
@@ -125,13 +142,13 @@ export function stillPending(raw, id) {
   return raw.requests.some(x => x?.id === id)
 }
 
-/** 5 秒輪詢的結果怎麼呈現（只給輪詢用，本人沒按過選項）。已經結束（alive===false）→ 一行說明＋自動收框；其他（還在、查不到）→ null 不動。
- *  本人按了選項之後才得到 cancelled，走 resultOf：紅字，不自動收 */
-export function watchOutcome(alive) {
-  return alive === false ? { ok: true, text: TEXT.handled, auto: true } : null
+export function watchOutcome(alive, expired = false) {
+  if (alive !== false) return null
+  return expired ? { ok: false, text: t('ask.perm_expired'), auto: true } : { ok: true, text: TEXT.handled, auto: true }
 }
 
-/** 按了之後的結果。還沒有最終結果回 null，繼續等 */
+export const expiredUnhandled = (raw, cur, nowMs = Date.now()) => cur.own !== true && pastUntil(cur.until, nowMs) && resultOf(raw, cur.id)?.ok !== true
+
 export function resultOf(raw, id) {
   const r = Array.isArray(raw?.recent) ? raw.recent.find(x => x?.id === id) : null
   if (!r) return null

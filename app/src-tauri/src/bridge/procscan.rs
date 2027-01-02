@@ -57,9 +57,10 @@ impl ProcAgent {
         } else {
             "（前景）"
         };
+        let engine = if self.engine == MUSE_CODE { "muse" } else { self.engine.as_str() };
         match &self.label {
-            Some(l) => format!("{} · {} #{}{place}", self.engine, l, self.pid),
-            None => format!("{} #{}{place}", self.engine, self.pid),
+            Some(l) => format!("{engine} · {l} #{}{place}", self.pid),
+            None => format!("{engine} #{}{place}", self.pid),
         }
     }
     pub fn to_json(&self) -> Value {
@@ -101,9 +102,8 @@ fn exe_stem(exe: &str) -> String {
     base
 }
 
-const RUNTIMES: &[&str] = &["node", "nodejs", "bun", "deno", "python", "python3", "py"];
+const RUNTIMES: &[&str] = &["node", "nodejs", "mainthread", "node-mainthread", "bun", "deno", "python", "python3", "py"];
 
-/// 要不要去讀這個執行檔的命令列（Windows 讀命令列要開程序，只對候選做）
 pub fn is_candidate_exe(exe: &str) -> bool {
     let s = exe_stem(exe);
     engine_of_name(&s).is_some() || RUNTIMES.contains(&s.as_str())
@@ -117,11 +117,15 @@ fn engine_of_name(stem: &str) -> Option<&'static str> {
         "gemini" => "gemini",
         "agy" => "gemini",
         "grok" => "grok",
+        "mcode" | "minimax-code" => "minimax",
+        "dsh" => "deepseek",
+        s if s == "muse" || s.starts_with("muse-bin-") => MUSE_CODE,
         _ => return None,
     })
 }
 
-/// 腳本路徑（node／bun 跑的那支）→ 引擎
+const MUSE_CODE: &str = "muse-code";
+
 fn engine_of_script(script: &str) -> Option<&'static str> {
     let p = script.replace('\\', "/").to_lowercase();
     if p.contains("/@anthropic-ai/claude-code/") || p.contains("/claude-code/") {
@@ -129,6 +133,12 @@ fn engine_of_script(script: &str) -> Option<&'static str> {
     }
     if p.contains("/@openai/codex/") {
         return Some("codex");
+    }
+    if p.contains("/@minimax-ai/code/") {
+        return Some("minimax");
+    }
+    if p.contains("/@deepseek-ai/dsh/") {
+        return Some("deepseek");
     }
     if p.contains("/@google/gemini-cli/") {
         return Some("gemini");
@@ -138,10 +148,9 @@ fn engine_of_script(script: &str) -> Option<&'static str> {
     }
     let base = p.rsplit('/').next().unwrap_or("");
     let stem = base.rsplit_once('.').map(|x| x.0).unwrap_or(base);
-    engine_of_name(stem)
+    engine_of_name(stem).filter(|e| *e != MUSE_CODE)
 }
 
-/// 這個程序是不是 pi（直接跑 pi，或 node／bun 跑 pi 的腳本）。exe＝執行檔名；cmdline＝含第 0 項的命令列（0.2 A5 接手用）
 pub fn is_pi_process(exe: &str, cmdline: &[String]) -> bool {
     engine_of_process(exe, cmdline) == Some("pi")
 }
@@ -164,14 +173,19 @@ pub fn mark_unattended(procs: &mut [ProcAgent], on_terminal: &dyn Fn(u32) -> Opt
 }
 
 pub fn runs_in_background(exe: &str, cmdline: &[String]) -> bool {
-    identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).is_some_and(|(_, args)| is_background(&args))
+    identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).is_some_and(|(e, args)| is_background(e, &args))
 }
 
 pub fn run_args(exe: &str, cmdline: &[String]) -> Vec<String> {
     identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).map(|(_, a)| a).unwrap_or_default()
 }
 
+const NAMED_UNLIKE_PROGRAM: &[&str] = &["minimax", "deepseek"];
+
 fn identify(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
+    if let Some(e) = NAMED_UNLIKE_PROGRAM.iter().find(|e| p.light && **e == p.exe) {
+        return Some((e, vec![]));
+    }
     let stem = exe_stem(&p.exe);
     let rest: &[String] = p.cmdline.get(1..).unwrap_or(&[]);
     if let Some(e) = engine_of_name(&stem) {
@@ -202,15 +216,27 @@ fn is_invocation(args: &[String]) -> bool {
 }
 
 pub fn interactive_run(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
-    identify(p).filter(|(_, args)| is_invocation(args) && !is_background(args))
+    identify(p).filter(|(e, args)| is_invocation(args) && !is_background(e, args))
 }
 
-fn is_background(args: &[String]) -> bool {
+const DSH_WITHOUT_TERMINAL: &[&str] = &["web", "headless", "acp", "sdk", "sdk-minimal"];
+
+fn dsh_profile_of(args: &[String]) -> Option<&str> {
+    let first = args.first()?;
+    if first == "--profile" {
+        return args.get(1).map(String::as_str);
+    }
+    Some(first.strip_prefix("--profile=").unwrap_or(first))
+}
+
+fn is_background(engine: &str, args: &[String]) -> bool {
     let has = |x: &str| args.iter().any(|a| a == x);
-    has("-p")
+    (engine == "deepseek" && dsh_profile_of(args).is_some_and(|p| DSH_WITHOUT_TERMINAL.contains(&p)))
+        || has("-p")
         || has("--print")
+        || (engine == "grok" && args.iter().any(|a| matches!(a.split('=').next(), Some("--single" | "--prompt-file" | "--prompt-json"))))
         || args.iter().any(|a| a.starts_with("--print="))
-        || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve"))
+        || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve") | Some("acp"))
         || (has("agent") && (has("stdio") || has("headless") || has("serve") || has("leader")))
         || args.windows(2).any(|w| w[0] == "--mode" && matches!(w[1].as_str(), "json" | "rpc" | "print"))
         || args.iter().any(|a| matches!(a.as_str(), "--mode=json" | "--mode=rpc" | "--mode=print"))
@@ -224,19 +250,12 @@ fn clean(v: &str) -> Option<String> {
     Some(v.to_string())
 }
 
-/// 模型家族（小寫）。命令列的模型名只送「家族＋已知等級詞＋數字版本」，其餘字一律丟掉：
-/// gpt-4o-acme-prod 只送「gpt 4o」，自訂部署名、帳號代號這類字不會出去。
-/// 比對前一律轉小寫，並只看最後一個「/」之後（anthropic/claude-opus-4 這種寫法）。
-const MODEL_FAMILIES: &[&str] = &["claude", "gpt", "gemini", "grok", "glm", "deepseek", "qwen", "kimi", "minimax", "codex"];
-/// 單獨寫等級（--model sonnet）時視為 claude
+const MODEL_FAMILIES: &[&str] = &["claude", "gpt", "gemini", "grok", "glm", "deepseek", "qwen", "kimi", "minimax", "codex", "muse"];
 const CLAUDE_TIERS: &[&str] = &["opus", "sonnet", "haiku"];
-/// 已知等級詞；不在這裡、也不是版本號的字都丟掉
 const MODEL_TIERS: &[&str] = &[
-    "opus", "sonnet", "haiku", "pro", "flash", "lite", "mini", "nano", "turbo", "max", "plus", "coder", "codex", "chat", "reasoner", "thinking", "instruct", "preview", "air", "text",
+    "opus", "sonnet", "haiku", "pro", "flash", "lite", "mini", "nano", "turbo", "max", "plus", "coder", "codex", "chat", "reasoner", "thinking", "instruct", "preview", "air", "text", "spark", "ember",
 ];
-/// 已知的供應商名稱（小寫）；等於它，或接著分隔字元（minimax-cn、google-vertex）才算，送出的只有這裡的名稱本身
 const KNOWN_PROVIDERS: &[&str] = &["anthropic", "openai", "google", "gemini", "xai", "minimax", "zhipu", "zai", "deepseek", "moonshot", "mistral", "openrouter", "groq", "ollama", "azure", "bedrock"];
-/// 命令列上有給模型或供應商，但不是已知命名時，名單上顯示的簡稱（原值不送、不記錄）
 pub const OTHER_MODEL_LABEL: &str = "其他模型";
 
 fn starts_delimited(v: &str, base: &str) -> bool {
@@ -413,8 +432,9 @@ pub fn scan_excluding(table: &[ProcInfo], self_pid: u32, skip: &[u32]) -> Vec<Pr
             continue;
         }
         let (model, label) = model_of(args);
-        out.push(ProcAgent { pid: p.pid, engine: engine.to_string(), model, label, background: is_background(args), hidden: None, detail: None, place_unknown: false, partner_id: None });
+        out.push(ProcAgent { pid: p.pid, engine: engine.to_string(), model, label, background: is_background(engine, args), hidden: None, detail: None, place_unknown: false, partner_id: None });
     }
+    super::own_windows::keep_agents(&mut out);
     out.sort_by(|a, b| a.engine.cmp(&b.engine).then(a.pid.cmp(&b.pid)));
     out.truncate(MAX_AGENTS);
     out
@@ -436,6 +456,10 @@ pub fn scan_system() -> Vec<ProcAgent> {
 /// 名單上已登記的視窗（pi、自己拉進收發室的、任何有 pid 的）的 pid：偵測時這些程序（與同引擎的上層包裝程序）不再重複列出
 pub fn registered_pids(roster: &[super::roster::Window]) -> Vec<u32> {
     roster.iter().filter(|w| w.engine == "pi" || w.is_self_pull() || w.pid != 0).map(|w| w.pid).collect()
+}
+
+pub fn scan_roster(table: &[ProcInfo], self_pid: u32, windows: &[u32], services: &[u32]) -> Vec<ProcAgent> {
+    scan_excluding(table, self_pid, windows).into_iter().filter(|p| !services.contains(&p.pid)).collect()
 }
 
 pub fn scan_system_excluding(skip: &[u32]) -> Vec<ProcAgent> {

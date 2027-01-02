@@ -3,13 +3,12 @@ import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CODE_TEXT, MODEL_PICK_ERR, NO_MODEL_REPORTED_TEXT, buildLaunchRequest, launchErrorText, launchFormError, launchProgressView, modelUsedOf } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, usedModelLabel } from '../../ui/lib/launch/remote-launch-models.mjs'
+import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, remoteModelVendors, usedModelLabel, ownProgramOf } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
-import { acpListVendor, acpListWhere } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { collectLaunchModelUsed } from '../../ui/lib/partner/partner-launch-notify.mjs'
 import { messageParts } from '../../ui/lib/notice/notify.mjs'
 import { launchOkSlots } from '../../ui/lib/notice/toast-notify.mjs'
-import { NARROW_RE, NONE_TEXT, REMOTE_REFRESH_HINT, REMOTE_RETRY_LABEL, modelState, remoteView } from '../../ui/lib/launch/remote-models.mjs'
+import { NONE_TEXT, REMOTE_REFRESH_HINT, REMOTE_RETRY_LABEL, modelState, remoteView } from '../../ui/lib/launch/remote-models.mjs'
 import { NO_ENGINE_NOTE } from '../../ui/lib/launch/model-catalog.mjs'
 import * as Vue from 'vue'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -49,8 +48,22 @@ test('那台沒有回報 launch_model：不出下拉，只寫一句說明（不�
   }
 })
 
-test('不出下拉的：asn終端、經 pi、Codex、Grok 都沒有型號下拉也沒有說明；沒寫 engine 的自訂設定說明原因', () => {
-  for (const [r, run] of [[row('gemini'), 'term'], [row('claude'), 'pi'], [row('gemini'), 'pi'], [row('codex'), 'term'], [row('grok'), 'acp']]) {
+test('#1917 哪幾家能選由那台說了算：舊版沒回這一項只當 Claude、Gemini 能選；說能選的才出下拉', () => {
+  assert.deepEqual(remoteModelVendors(goldenLauncher({ launch_model_vendors: GOLDEN.launch_model_vendors })), GOLDEN.launch_model_vendors)
+  for (const launch_model_vendors of [undefined, null, 'grok']) assert.deepEqual(remoteModelVendors(launcher({ launch_model_vendors })), ['claude', 'gemini'])
+  assert.deepEqual(remoteModelVendors(launcher({ launch_model: false, launch_model_vendors: ['claude'] })), [])
+  const NOT_TAKEN_TEXT = '那台電腦現在不能替這一家選型號，會用它自己的設定'
+  const pick = (launch_model_vendors, id, run) => remoteLaunchModelChoice(launcher({ launch_model_vendors }), row(id), run)
+  assert.deepEqual([pick(undefined, 'codex', 'term').show, pick(undefined, 'codex', 'term').note], [false, '那台電腦的 ASN 版本較舊，不能選型號，請先更新'])
+  assert.equal(pick(['codex'], 'codex', 'term').show, true)
+  for (const [id, run] of [['claude', 'term'], ['gemini', 'acp']]) {
+    assert.equal(pick(undefined, id, run).show, true)
+    assert.deepEqual([pick(['codex'], id, run).show, pick(['codex'], id, run).note], [false, NOT_TAKEN_TEXT])
+  }
+})
+
+test('不出下拉的：asn終端、經 pi、Grok 都沒有型號下拉也沒有說明；Codex 那台還不收就說要更新；沒寫 engine 的自訂設定說明原因', () => {
+  for (const [r, run] of [[row('gemini'), 'term'], [row('claude'), 'pi'], [row('gemini'), 'pi'], [row('grok'), 'acp']]) {
     const c = remoteLaunchModelChoice(launcher(), r, run)
     assert.equal(c.show, false, `${r.id}/${run}`); assert.equal(c.note, '', `${r.id}/${run}`)
   }
@@ -62,7 +75,7 @@ test('不出下拉的：asn終端、經 pi、Codex、Grok 都沒有型號下拉�
 
 test('清單狀態：ready／stale／pending／unavailable／none 各自的說明（別台）；stale 與讀不到有「再查一次」與定期更新的說明', () => {
   const view = (entry, l = launcher()) => launchModelView(remoteLaunchModelChoice(l, row('gemini'), 'acp'), (() => {
-    const s = remoteView({ ...modelState({ models: [entry] }, 'gemini', { where: 'remote', narrow: true }), loading: false })
+    const s = remoteView({ ...modelState({ models: [entry] }, 'gemini', { where: 'remote' }), loading: false })
     return s
   })())
   const ready = view(GEM)
@@ -81,11 +94,11 @@ test('清單狀態：ready／stale／pending／unavailable／none 各自的說�
   assert.equal(old.note, NONE_TEXT); assert.equal(old.show, false)
 })
 
-test('窄規則：切換模型的格式限制不收的型號先不列（筆數寫進 console）', () => {
+test('#2387 別台清單照統一規則全列：含 / 的型號也列，不再因切換模型的格式限制先不列', () => {
   const l = { models: [{ vendor: 'gemini', status: 'ok', models: [{ id: 'a/b', name: 'x' }, { id: 'gemini-a', name: 'A' }] }] }
-  const s = modelState(l, 'gemini', { where: 'remote', narrow: true })
-  assert.deepEqual(s.models.map(m => m.id), ['gemini-a'])
-  assert.ok(logs.some(x => x.includes('1 筆因切換模型的格式限制')))
+  const s = modelState(l, 'gemini', { where: 'remote' })
+  assert.deepEqual(s.models.map(m => m.id), ['a/b', 'gemini-a'])
+  assert.ok(!logs.some(x => x.includes('格式限制')))
 })
 
 test('選的型號必須還在目前的清單裡，否則算沒選（清單換了不能偷帶舊的）', () => {
@@ -136,25 +149,22 @@ test('buildLaunchRequest 自己再擋一次：Codex、沒寫 engine 的設定、
   assert.equal(buildLaunchRequest(F, { run: 'acp', row: row('gemini'), launcher: l, model: 'gemini-4-argon-high' }).model, 'gemini-4-argon-high')
 })
 
-test('契約：Rust 真的送出的摘要（golden）→ 下拉狀態；窄規則用正式程式的 NARROW_RE，不另寫一份', () => {
+test('契約：Rust 真的送出的摘要（golden）→ 下拉狀態；清單照統一規則全列', () => {
   const l = goldenLauncher()
   assert.equal(GOLDEN.launch_model, true)
   const gem = GOLDEN.models.find(m => m.vendor === 'gemini')
   assert.ok(gem.models.length > 3, 'golden 的 gemini 清單讀得到')
   const c = remoteLaunchModelChoice(l, row('gemini'), 'acp')
   assert.deepEqual({ show: c.show, kind: c.kind, vendor: c.vendor }, { show: true, kind: 'list', vendor: 'gemini' })
-  const state = modelState(l, 'gemini', { where: 'remote', narrow: true })
+  const state = modelState(l, 'gemini', { where: 'remote' })
   assert.equal(state.state, 'ready')
-  assert.deepEqual(state.models.map(m => m.id), gem.models.map(m => m.id).filter(id => NARROW_RE.test(id)))
+  assert.deepEqual(state.models.map(m => m.id), gem.models.map(m => m.id))
   const view = launchModelView(c, { ...state, loading: false })
   assert.ok(view.models.length > 3 && view.note === '')
-  // Claude：golden 裡是「不支援」，下拉用別名
   const claude = remoteLaunchModelChoice(l, row('claude'), 'term')
   assert.deepEqual([claude.show, claude.kind], [true, 'aliases'])
-  // 少了旗標（舊電腦）：不出下拉
   const { launch_model: _x, ...rest } = l
   assert.deepEqual(remoteLaunchModelChoice(rest, row('gemini'), 'acp').show, false)
-  // golden 裡的顯示名，開好後查得到
   assert.equal(usedModelLabel(l, 'gemini-4-argon-high'), 'Gemini 4 Argon (High)')
 })
 
@@ -341,18 +351,6 @@ test('別台的讀取器：fetch 丟錯誤＝讀不到（有白話、有再查�
   assert.equal(r.last().state, 'unavailable'); assert.equal(r.last().canRetry, true); assert.doesNotMatch(r.last().note, /較舊/)
 })
 
-// ---- 切換模型讀哪裡 ----
-test('acpListWhere：工作者在這台＝本機、在別台＝摘要；Grok、沒有讀的管道、不知道自己是哪台＝輸入框；acpListVendor 的老行為不變', () => {
-  const g = { node: 'W', engine: 'gemini', agent: 'x' }
-  assert.equal(acpListWhere(g, { selfNode: 'H', canReadRemote: true }), 'remote')
-  assert.equal(acpListWhere(g, { selfNode: 'H' }), '', '沒有讀別台的管道')
-  assert.equal(acpListWhere({ ...g, node: 'H' }, { selfNode: 'H', canReadRemote: true }), 'local')
-  assert.equal(acpListWhere({ ...g, node: 'H' }, { selfNode: 'H', canReadLocal: false, canReadRemote: true }), '')
-  assert.equal(acpListWhere({ ...g, engine: 'grok' }, { selfNode: 'H', canReadRemote: true }), '')
-  assert.equal(acpListWhere(g, { selfNode: '', canReadRemote: true }), '')
-  assert.equal(acpListVendor({ ...g, node: 'H' }, { selfNode: 'H' }), 'gemini'); assert.equal(acpListVendor(g, { selfNode: 'H' }), '')
-})
-
 test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦版別台也有；手機切換模型的 Gemini 清單讀摘要', () => {
   const list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html')
   const track = read('ui/lib/mobile/launch-track.mjs')
@@ -360,17 +358,16 @@ test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦�
   assert.match(track, /label = usedModelLabel\(launcherOf\(\), used\)/, '顯示名用那台的清單查')
   assert.match(list, /trackLaunch\(t, \{\n\s*api, friends: \(\) => friends\.value, launcherOf: \(\) => remoteLaunchers\.value\[t\.node\],/, '清單是那台回報的')
   assert.match(list, /remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/)
-  assert.match(list, /model: launchModelPick\.value \}\)/, '電腦版別台送出帶型號')
-  assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /machinesByNode\(await props\.api\.launchers\(\)\)\[props\.friend\.node\]/, '別台工作者的清單向後台問 launchers')
+  assert.match(list, /model = launchModelPick\.value\n[\s\S]*remoteLaunchRequest\([^\n]*, model \}\)/, '電腦版別台送出帶型號')
+  assert.match(read('ui/lib/launch/model-list.mjs'), /machinesByNode\(await api\.launchers\(\)\)\[friend\.node\]/, '別台工作者的清單向後台問 launchers')
 })
 
-// ---- 二審：三處「拿掉也全綠」的守門（畫面元件不好單測，照原始碼守門的老作法）----
 test('守門：電腦版送出別台前，選的型號已不在清單裡就擋下（不悄悄改成不指定型號），且擋在組請求之前', () => {
   const list = jsSource('ui/pages/list/list.js')
-  const guard = list.indexOf('if (partnerDlg.model && !launchModelPick.value) throw new Error(MODEL_PICK_ERR)')
+  const guard = list.indexOf('if (partnerDlg.model && !launchModelPick.value) { partnerDlg.error = MODEL_PICK_ERR; return }')
   assert.ok(guard > 0, '送出時要有「選了卻不在清單」的把關')
-  const build = list.indexOf('remoteLaunchRequest({ node: partnerDlg.node', guard)
-  assert.ok(build > guard && build - guard < 400, '把關要緊接在組別台請求之前')
+  const build = list.indexOf('remoteLaunchRequest({ node, profile', guard)
+  assert.ok(build > guard && list.indexOf('localLaunchRequest(auto', guard) > guard, '把關要在組這台、別台的請求之前')
 })
 
 test('守門：換電腦時型號清單重置——電腦版 watch 要盯 partnerDlg.node 並清掉兩個讀取器與兩份結果', () => {
@@ -380,4 +377,14 @@ test('守門：換電腦時型號清單重置——電腦版 watch 要盯 partne
   for (const part of ['modelLoader.reset()', 'remoteModelLoader.reset()', 'launchModelViews.value = {}', 'remoteModelViews.value = {}']) {
     assert.ok(m[1].includes(part), `換電腦要清：${part}`)
   }
+})
+
+test('#1918 自己的程式裝了沒、登入了沒：看那台回報的背景開法；舊版沒回報就當沒裝，沒說登入就是不知道', () => {
+  const of = (...profiles) => ownProgramOf({ profiles }, 'minimax')
+  assert.deepEqual(of({ id: 'mcode', engine: 'minimax', mode: 'background', login: 'in' }), { installed: true, login: 'in' })
+  assert.deepEqual(of({ id: 'mcode', engine: 'minimax', mode: 'background', login: 'out' }), { installed: true, login: 'out' })
+  for (const login of ['unknown', 'yes', undefined]) assert.deepEqual(of({ id: 'mcode', engine: 'minimax', mode: 'background', login }), { installed: true, login: 'unknown' })
+  for (const p of [{ id: 'pi', engine: 'pi', mode: 'window' }, { id: 'mcode', engine: 'minimax', mode: 'term' }, null]) assert.deepEqual(of(p), { installed: false, login: 'unknown' })
+  assert.deepEqual(of({ id: 'mcode', engine: 'acp', mode: 'background', login: 'in' }), { installed: true, login: 'in' }, '電腦端回報背景程式時 engine 是 acp')
+  assert.deepEqual(ownProgramOf(null, 'minimax'), { installed: false, login: 'unknown' })
 })

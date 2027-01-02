@@ -1,14 +1,14 @@
-//! PartnerOps：收到一筆遠端操作後的分流、往來記錄、找目標視窗與動手前的檢查。
 use super::*;
+use crate::handed::Got;
 
 impl PartnerOps {
-    /// 取走待辦並逐筆交給背景執行（不擋住收信）。後台沒有這個動作（404／400）就靜默停用到下次啟動。
-    pub(crate) async fn pull(self: &Arc<Self>) {
+    pub(crate) async fn pull(self: &Arc<Self>) -> bool {
         if self.off.load(Ordering::Relaxed) {
-            return;
+            return true;
         }
         self.report_left().await;
-        let v = match self.relay.api("partner_op_pending", None).await {
+        let (asked, unsent) = (crate::handed::asking(), self.results.unsent());
+        let v = match self.relay.api("partner_op_pending", Some(json!({ "again": true }))).await {
             Ok(v) => v,
             Err(e) => {
                 if crate::relay::set_name_unsupported(&e) {
@@ -17,20 +17,33 @@ impl PartnerOps {
                 } else if !self.warned.swap(true, Ordering::Relaxed) {
                     self.log.line(&format!("partner_op_pending failed: {e} (will keep trying quietly)"));
                 }
-                return;
+                return false;
             }
         };
         self.warned.store(false, Ordering::Relaxed);
+        self.results.resend();
         for o in v.get("ops").and_then(Value::as_array).cloned().unwrap_or_default() {
-            self.begin(Op::parse(&o));
+            let op = Op::parse(&o);
+            match self.handed.got(&o, asked, &unsent) {
+                Got::Do => self.begin(op),
+                Got::Refuse(why) if !self.left_behind(&op.id) => {
+                    let me = self.clone();
+                    tokio::spawn(async move { me.finish(&op, failed(why), None).await });
+                }
+                _ => {}
+            }
         }
+        crate::link_asks::none_in(&v, "ops")
+    }
+
+    pub(crate) fn all_sent(&self) -> bool {
+        self.results.unsent().is_empty() && self.none_left()
     }
 
     pub(super) fn begin(self: &Arc<Self>, op: Op) {
         if op.id.is_empty() || !self.seen.lock().unwrap().insert(op.id.clone()) {
             return;
         }
-        // 換班會等很久：中途 ASN 被重啟，靠這一筆把後台那筆結掉（#2284，見 restart_left.rs）
         if op.op == "handover" {
             self.handover_started(&op.id);
         }
@@ -79,14 +92,11 @@ impl PartnerOps {
         if let Some(res) = &r.result {
             body["result"] = res.clone();
         }
-        if let Err(e) = self.relay.api("partner_op_result", Some(body)).await {
-            self.log.line(&format!("partner_op_result failed id={}: {e}", op.id));
-        }
+        let kept = self.results.keep("partner_op_result", body);
         self.handover_done(&op.id);
+        self.results.send(kept).await;
     }
 
-    /// 守門 6：內建收發室 log 與該夥伴的往來記錄（誰下的令、何時、做了什麼、結果）。
-    /// 往來記錄寫到指令帶的代號那一位；沒帶或目錄認不得就只記 log，不拿指令帶的名字找人
     pub(super) fn record(&self, op: &Op, r: &OpResult) {
         let what = op.what();
         let who = op.who();
@@ -111,9 +121,8 @@ impl PartnerOps {
         directory.wire_name(partner?).map(|n| n.to_string())
     }
 
-    /// 指令帶的夥伴代號是目錄認得的哪一位（記往來記錄、定交接檔資料夾用）；沒帶、格式不對、認不得、沒接目錄回 None
     pub(super) fn partner_of(&self, partner_id: &str) -> Option<PartnerId> {
-        let id = partner_id.parse::<PartnerId>().ok()?;
+        let id = self.now_id(&partner_id.parse::<PartnerId>().ok()?);
         let directory = self.directory.lock().unwrap().clone()?;
         directory.get(&id).is_some().then_some(id)
     }
@@ -124,7 +133,7 @@ impl PartnerOps {
             self.log.line(&format!("corr log skipped id={}: no partner for this entry", entry.id));
             return;
         };
-        if let Err(e) = self.corr.append(&partner, shown, entry) {
+        if let Err(e) = self.corr.append_to(|| self.now_id(&partner), shown, entry) {
             self.log.line(&format!("corr log failed partner={partner}: {e}"));
         }
     }
@@ -177,6 +186,7 @@ impl PartnerOps {
             CLAUDE_ENGINE => self.execute_claude(op),
             PI_ENGINE => self.execute_pi_partner(&recorded, &partner),
             ACP_ENGINE => self.execute_acp_partner(&recorded, &partner),
+            codex_manage::CODEX_ENGINE => self.execute_codex_partner(&recorded, &partner),
             _ => failed(UNSUPPORTED),
         }
     }
@@ -217,7 +227,7 @@ impl PartnerOps {
             Some(window) => self.execute_pi(&Op { name: window.name.clone(), ..op.clone() }, &window),
             None => match op.op.as_str() {
                 "resume" => self.resume(op),
-                "restart" | "remove" => failed(UNSUPPORTED),
+                "restart" | "remove" | INTERRUPT | NEW_CHAT => failed(UNSUPPORTED),
                 _ => failed(PI_WINDOW_GONE),
             },
         }
@@ -234,9 +244,8 @@ impl PartnerOps {
         live.into_iter().nth(at)
     }
 
-    /// Claude 那條路：喚醒，或照指令帶的夥伴代號找到視窗再動手（`find_target`）
     pub(super) fn execute_claude(&self, op: &Op) -> OpResult {
-        if op.op == "restart" || op.op == "remove" {
+        if ["restart", "remove", INTERRUPT, NEW_CHAT].contains(&op.op.as_str()) {
             return failed(UNSUPPORTED);
         }
         if op.op == "resume" {

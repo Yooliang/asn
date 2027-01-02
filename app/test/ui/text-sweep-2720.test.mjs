@@ -37,12 +37,11 @@ test('_2720_送出的內容後台不收_手機開夥伴與電腦端都是同一�
 
 test('_2720_切換模型的資料不齊時用白話說能做什麼', async () => {
   const sw = createModelSwitcher({ transport: {} })
-  const v = await sw.run({}, sw.models[0].id)
+  const v = await sw.run({}, { model: 'opus' })
   assert.equal(v.ok, false)
-  assert.equal(v.message, '資料還沒讀齊，請關掉選單再開一次')
+  assert.equal(v.message, '資料還沒讀齊，請關掉再開一次')
 })
 
-// 無視窗版的機器沒有畫面可看：兩句都不能叫人到那台看，也不提記錄檔。grok 那句的英文原文是程式帶進來的，詞表守門抓不到
 test('_2720_開窗失敗與讀不到 grok 清單的畫面句不帶檔名與英文原文_也不叫人去看沒有畫面的機器', () => {
   for (const name of ['HEADLESS_OPEN_FAILED', 'HEADLESS_STARTED_FAILED']) {
     const text = new RegExp(`pub\\(crate\\) const ${name}: &str = "([^"]+)";`).exec(rust('launch/win_term.rs'))?.[1]
@@ -50,7 +49,7 @@ test('_2720_開窗失敗與讀不到 grok 清單的畫面句不帶檔名與英�
     assert.doesNotMatch(text, /登記|\.log|bridge|到這台|看看有沒有開起來/, name)
     assert.match(text, /再試$|再開一次$/, name)
   }
-  const readActive = /pub fn read_active\([\s\S]*?\n\}/.exec(rust('bridge/engines/grok_adopt.rs'))?.[0] ?? ''
+  const readActive = /pub fn read_active\([\s\S]*?\n\}/.exec(rust('vendors/grok/grok_adopt.rs'))?.[0] ?? ''
   assert.match(readActive, /elog!\([^\n]*\{e\}/, '原文寫進記錄')
   assert.doesNotMatch(readActive, /format!\("讀不到[^"]*\{e\}/, '畫面句不帶原文')
 })

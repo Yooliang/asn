@@ -69,7 +69,8 @@ test('#6863 關閉、換模型：網頁送出、查進度一路走到完成', as
     const last = await runPartnerOp(r.api, friend, op, input, { onUpdate: v => views.push(v), sleep: async () => {} })
     assert.equal(last.phase, 'done', op)
     assert.deepEqual(r.calls.map(c => c.action), ['partner_op', 'partner_ops'])
-    assert.deepEqual(r.calls[0].body, { node: friend.node, partner_id: friend.partnerId, ...want })
+    const { client_id, ...sent } = r.calls[0].body
+    assert.deepEqual(sent, { node: friend.node, partner_id: friend.partnerId, ...want })
     assert.deepEqual(r.calls[1].body, { ids: [OP_ID] })
   }
 })

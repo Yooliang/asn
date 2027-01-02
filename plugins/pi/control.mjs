@@ -14,26 +14,35 @@ import { validRename, validSessionId } from './inbox.mjs'
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 export const MODEL_RE = /^(?!.*(?:^|\/)\.{0,2}(?:\/|$))[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$/
 export const PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
-export const OPS = ['set_model', 'set_name']
+export const BUSY_OPS = ['abort']
+export const OPS = ['set_model', 'set_name', 'run_command', ...BUSY_OPS]
+export const COMMAND_RE = /^[A-Za-z0-9:_-]{1,64}$/
+const ARGS_MAX = 2000
+export const ABORT_FRESH_MS = 30_000
+export const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 const RESULT_SUFFIX = '.result.json'
 
-/** 讀一個請求檔；不合格（壞 JSON、檔名與 id 不符、不認得的動作、模型代號不合法）回 null */
 export function parseRequest(file, id) {
   try {
     const e = JSON.parse(fs.readFileSync(file, 'utf8'))
     if (!e || e.id !== id || e.v !== 1 || !OPS.includes(e.op)) return null
     const at = Number.isFinite(e.at) ? e.at : 0
+    if (e.op === 'abort') return { id, op: e.op, at }
+    if (e.op === 'run_command') {
+      const args = e.args ?? ''
+      return typeof e.command === 'string' && COMMAND_RE.test(e.command) && typeof args === 'string' && [...args].length <= ARGS_MAX ? { id, op: e.op, command: e.command, args, at } : null
+    }
     if (e.op === 'set_name') return validRename(e.name) ? { id, op: e.op, name: e.name, at } : null
     if (typeof e.model !== 'string' || !MODEL_RE.test(e.model)) return null
     if (e.provider != null && (typeof e.provider !== 'string' || !PROVIDER_RE.test(e.provider))) return null
-    return { id, op: e.op, model: e.model, provider: e.provider ?? null, at }
+    if (e.thinking != null && !THINKING.includes(e.thinking)) return null
+    return { id, op: e.op, model: e.model, provider: e.provider ?? null, at, ...(e.thinking != null ? { thinking: e.thinking } : {}) }
   } catch {
     return null
   }
 }
 
-/** 取下一批還沒處理的請求（依 at 排序、最多 limit 筆）。已有結果檔、記憶體裡處理過的、壞檔都略過 */
-export function nextRequests(controlDir, sessionId, seen, limit = 3) {
+export function nextRequests(controlDir, sessionId, seen, limit = 3, ops = OPS) {
   if (!validSessionId(sessionId)) return []
   const dir = path.join(controlDir, sessionId)
   let names
@@ -49,7 +58,7 @@ export function nextRequests(controlDir, sessionId, seen, limit = 3) {
     if (!ID_RE.test(id) || seen.has(id)) continue
     if (fs.existsSync(path.join(dir, `${id}${RESULT_SUFFIX}`))) continue
     const e = parseRequest(path.join(dir, n), id)
-    if (e) out.push(e)
+    if (e && ops.includes(e.op)) out.push(e)
   }
   out.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))
   const batch = out.slice(0, limit)
@@ -64,6 +73,8 @@ export function writeResult(controlDir, sessionId, id, result, now = Date.now())
   const rec = { v: 1, id, ok: result?.ok === true, at: now }
   if (result?.model) rec.model = String(result.model).slice(0, 100)
   if (result?.provider) rec.provider = String(result.provider).slice(0, 50)
+  for (const k of ['thinking', 'thinkingError']) if (result?.[k]) rec[k] = String(result[k]).slice(0, 40)
+  if (result?.did) rec.did = String(result.did).slice(0, 20)
   if (result?.name) rec.name = String(result.name).slice(0, 40)
   if (result?.error) rec.error = String(result.error).slice(0, 40)
   if (Array.isArray(result?.providers)) rec.providers = result.providers.slice(0, 20).map(p => String(p).slice(0, 50))
@@ -94,7 +105,35 @@ export function pickModel({ available = [], all = [] }, provider, modelId) {
   return { error: 'not_found' }
 }
 
-/** 清掉太舊的請求與結果（避免資料夾一直長大） */
+export async function switchModel(pi, lists, { provider, model, thinking }) {
+  const picked = pickModel(lists, provider, model)
+  if (picked.error) return { ok: false, error: picked.error, providers: picked.providers }
+  if (!(await pi.setModel(picked.model))) return { ok: false, error: 'no_api_key' }
+  const done = { ok: true, model: picked.model.id, provider: picked.model.provider }
+  if (thinking == null) return done
+  try {
+    pi.setThinkingLevel(thinking)
+    return { ...done, thinking: pi.getThinkingLevel() }
+  } catch {
+    return { ...done, thinkingError: 'failed' }
+  }
+}
+
+export const COMPACT_LOOK_MS = 1_500
+
+export async function runCommand({ command, args }, { commands, compact, send }) {
+  if (command === 'compact') {
+    let timer
+    const failed = new Promise(resolve => compact(args, resolve)).then(why => (why ? { ok: false, error: 'not_compacted' } : { ok: true, did: 'compacting' }))
+    const going = new Promise(resolve => { timer = setTimeout(resolve, COMPACT_LOOK_MS, { ok: true, did: 'compacting' }) })
+    return Promise.race([failed, going]).finally(() => clearTimeout(timer))
+  }
+  const installed = new Set(commands().map(({ name: slash }) => slash))
+  if (!installed.has(command)) return { ok: false, error: 'terminal_only' }
+  send(args ? `/${command} ${args}` : `/${command}`)
+  return { ok: true, did: 'sent' }
+}
+
 export function pruneControl(controlDir, sessionId, now, maxAgeMs) {
   if (!validSessionId(sessionId)) return
   const dir = path.join(controlDir, sessionId)

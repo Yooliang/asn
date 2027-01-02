@@ -12,6 +12,7 @@ import { sendWithClientId } from '../functions/_shared/send_client_id.ts'
 closeAtEnd()
 const MIG = '20261226640000_tenant_inactive_links.sql'
 const DOWN = `../rollback/${MIG.replace('.sql', '_down.sql')}`
+const LATER_DOWN = '../rollback/20261227200000_link_take_pin_down.sql'
 const PREV = {
   'public.asn_relay_link_take': '20261224300000_link_push.sql',
   'public.asn_relay_link_account': '20261224330000_link_account.sql',
@@ -28,22 +29,12 @@ const WEB = 'https://web.example.test'
 const DEVICE = 'd'.repeat(32)
 const INTERNAL = 'tenant-inactive-test-'.padEnd(40, 'p')
 
-let dump = null
-async function freshDb() {
-  if (!dump) {
-    const db = new PGlite()
-    try {
-      await db.exec(SUPABASE_STUBS)
-      for (const f of migrationFiles()) await db.exec(runnable(readMigration(f)))
-      dump = await db.dumpDataDir('none')
-    } finally { await db.close() }
-  }
-  return track(new PGlite({ loadDataDir: dump }))
-}
+const freshDb = async () => track(await PGlite.after([SUPABASE_STUBS,
+  ...migrationFiles().map(f => runnable(readMigration(f)))]))
 
 const WORLD = `
   insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
-  insert into relay.tenants(id, owner_user, owner_name, features) values ('${T1}', '${U1}', '阿明', '{"link_push": true}'), ('${T2}', '${U2}', '阿華', '{"link_push": true}');
+  insert into relay.tenants(id, owner_user, owner_name, features) values ('${T1}', '${U1}', '阿明', '{"link_push": true, "dm_rooms": false}'), ('${T2}', '${U2}', '阿華', '{"link_push": true, "dm_rooms": false}');
   insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine, platform) values
     ('pc1', '阿明的機', 'k1', 'bell-pc1', 'member', '${T1}', '${U1}', 'active', '電腦', 'windows'),
     ('pc1b', '阿明的筆電', 'k1b', 'bell-pc1b', 'member', '${T1}', '${U1}', 'active', '電腦', 'windows'),
@@ -101,7 +92,7 @@ async function world() {
   const take = async (topic, id) => {
     const before = pushed.length
     await pushDownlink({ room, link }, topic, { mail: id })
-    return pushed.slice(before).flatMap(p => p.nodes)
+    return pushed.slice(before).flatMap(p => (p.frame.t === 'msg' ? p.nodes : p.nodes.map(n => `${p.frame.t} ${n}`)))
   }
   const command = async topic => {
     const before = pushed.length
@@ -187,7 +178,7 @@ test('推信：帳號停用後不推給它的設備，停用期間的信在恢�
   assert.deepEqual(await w.take('bell-pc2', await w.mail('pc2b', 'pc2')), ['pc2'])
   await w.status(T1, 'active')
   assert.deepEqual(await w.take('bell-pc1', held), ['pc1'])
-  assert.deepEqual(await w.take('bell-pc1', held), [], '推過的不重推')
+  assert.deepEqual(await w.take('bell-pc1', held), ['bell pc1'], '推過的內文不重推，只敲一聲')
 })
 
 test('叫本機領指令、問帳號：帳號停用後不叫，恢復後照叫；沒停用的帳號照叫', { skip }, async () => {
@@ -227,6 +218,7 @@ test('回復檔實套：套回去回到上一版的行為，再套新版回到�
   const blocked = async () => [await w.gate(U1), await w.linkOn('pc1'), await w.command('bell-pc1'), await w.take('bell-pc1', await w.mail('pc1b', 'pc1'))]
   const closed = [{ status: 403, error: 'tenant_inactive' }, false, [], []]
   assert.deepEqual(await blocked(), closed)
+  await w.db.exec(runnable(readMigration(LATER_DOWN)))
   await w.db.exec(runnable(readMigration(DOWN)))
   assert.deepEqual(await blocked(), [{ web: web1 }, true, ['pc1'], ['pc1']])
   await w.db.exec(runnable(readMigration(MIG)))

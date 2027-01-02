@@ -117,6 +117,11 @@ pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
     if let Some(cmd) = resolve_binary("pi") {
         profiles.insert("pi".into(), pi_profile(&cmd.to_string_lossy()));
     }
+    for (id, label, program, args) in offered(muse_code_wanted()) {
+        if let Some(cmd) = resolve_binary(program) {
+            profiles.insert(id.into(), own_profile(label, &cmd.to_string_lossy(), args));
+        }
+    }
     profiles
 }
 
@@ -125,7 +130,6 @@ fn grok_home_binary(home: &Path) -> Option<std::path::PathBuf> {
     ["grok.exe", "grok"].iter().map(|n| home.join(".grok").join("bin").join(n)).find(|p| p.is_file())
 }
 
-/// pi 互動視窗：直接執行 pi；載入收信擴充、名字、第一句話由 launch/pi.rs 在開窗前補上（找不到擴充會報錯）
 pub(crate) fn pi_profile(cmd: &str) -> Profile {
     Profile {
         label: "pi".into(),
@@ -133,6 +137,28 @@ pub(crate) fn pi_profile(cmd: &str) -> Profile {
         engine: "pi".into(),
         command: cmd.to_string(),
         args: vec![],
+        disabled: false,
+        disabled_reason: String::new(),
+    }
+}
+
+pub(crate) const OWN_PROGRAMS: [(&str, &str, &str, &[&str]); 2] = [("mcode", "MiniMax Code", "mcode", &["acp"]), ("muse", "Muse Code", "muse", &["acp"])];
+
+pub(crate) fn muse_code_wanted() -> bool {
+    crate::flags::on_exact_1("ASN_MUSE_CODE")
+}
+
+fn offered(muse_code: bool) -> impl Iterator<Item = (&'static str, &'static str, &'static str, &'static [&'static str])> {
+    OWN_PROGRAMS.into_iter().filter(move |(id, ..)| muse_code || *id != "muse")
+}
+
+pub(crate) fn own_profile(label: &str, cmd: &str, args: &[&str]) -> Profile {
+    Profile {
+        label: label.into(),
+        mode: LaunchMode::Background,
+        engine: "acp".into(),
+        command: cmd.to_string(),
+        args: args.iter().map(|a| a.to_string()).collect(),
         disabled: false,
         disabled_reason: String::new(),
     }
@@ -224,5 +250,46 @@ mod grok_home_tests {
         std::fs::write(&exe, b"x").unwrap();
         assert_eq!(grok_home_binary(&home), Some(exe));
         let _ = std::fs::remove_dir_all(&home);
+    }
+}
+
+#[cfg(test)]
+mod own_program_tests {
+    use super::*;
+
+    #[test]
+    fn _3410_muse_code_沒打開開關就不列_別家的不受影響() {
+        let ids = |on: bool| offered(on).map(|(id, ..)| id).collect::<Vec<_>>();
+        assert_eq!((ids(false), ids(true)), (vec!["mcode"], vec!["mcode", "muse"]));
+    }
+
+    const LISTED: &str = "listed-by-child:";
+
+    #[test]
+    fn 被叫起來的那個程式_列出這台能開哪些() {
+        if std::env::args().any(|a| a == LISTED) {
+            let mut ids: Vec<String> = build_default_profiles(&home_dir()).keys().cloned().collect();
+            ids.sort();
+            println!("\n{LISTED}{}", ids.join(","));
+        }
+    }
+
+    #[test]
+    fn _3410_裝了_muse_的電腦_設了開關才真的多一個開法() {
+        use crate::nowin::NoWindow;
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("muse.exe"), b"x").unwrap();
+        let listed = |flag: Option<&str>| {
+            let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+            c.no_window().args(["--exact", "launch::profiles::own_program_tests::被叫起來的那個程式_列出這台能開哪些", "--nocapture", LISTED]);
+            c.env("ASN_MOCK_BIN_DIR", dir.path()).env_remove("ASN_MUSE_CODE");
+            if let Some(v) = flag {
+                c.env("ASN_MUSE_CODE", v);
+            }
+            let out = String::from_utf8(c.output().unwrap().stdout).unwrap();
+            let line = out.lines().find_map(|l| l.strip_prefix(LISTED)).unwrap_or_else(|| panic!("{out}"));
+            line.split(',').any(|id| id == "muse")
+        };
+        assert_eq!([None, Some("0"), Some("1")].map(listed), [false, false, true]);
     }
 }

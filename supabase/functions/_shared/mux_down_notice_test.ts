@@ -8,6 +8,13 @@ Deno.test("只收夥伴數和有沒有接回，多的欄位丟掉", () => {
   assertEquals(parseMuxDownNotice({ count: 0, resumed: false }), { count: 0, resumed: false }, "0＝服務裡沒有夥伴");
 });
 
+Deno.test("t2736 夥伴自己當掉：筆數和人數一樣才帶名字，壞的名字留空位、其餘照收", () => {
+  assertEquals(parseMuxDownNotice({ count: 2, resumed: true, names: ["甲", "乙"] }), { count: 2, resumed: true, names: ["甲", "乙"] });
+  for (const bad of ["", 1, "x".repeat(65), null]) assertEquals(parseMuxDownNotice({ count: 2, resumed: true, names: ["甲", bad] }), { count: 2, resumed: true, names: ["甲", ""] });
+  for (const names of [["甲"], "甲乙", null, ["甲", "乙", "丙"]]) assertEquals(parseMuxDownNotice({ count: 2, resumed: true, names }), { count: 2, resumed: true });
+  assertEquals(parseMuxDownNotice({ count: 0, resumed: true, names: [] }), { count: 0, resumed: true });
+});
+
 Deno.test("不合格的回 null", () => {
   const bad = [null, 1, "x", {}, { count: 2 }, { resumed: true }, { count: 101, resumed: true }, { count: -1, resumed: true }, { count: 1.5, resumed: true }, { count: "2", resumed: true }, { count: 2, resumed: "true" }, { count: 2, resumed: null }];
   for (const b of bad) assertEquals(parseMuxDownNotice(b), null);
@@ -18,6 +25,11 @@ import { parseMuxResumeNotice } from "./mux_down_notice.ts";
 Deno.test("t1818 接回結果：人數對得上才收，名字是字串", () => {
   assertEquals(parseMuxResumeNotice({ count: 3, resumed: 2, failed: ["丙"] }), { count: 3, resumed: 2, failed: ["丙"] });
   assertEquals(parseMuxResumeNotice({ count: 2, resumed: 2, failed: [], reason: "x" }), { count: 2, resumed: 2, failed: [] });
+});
+
+Deno.test("t2736 接回結果：夥伴自己當掉帶原因和接回的名字，沒聽過的原因不帶", () => {
+  assertEquals(parseMuxResumeNotice({ count: 2, resumed: 1, failed: ["乙"], cause: "crash", resumed_names: ["甲"], reasons: [] }), { count: 2, resumed: 1, failed: ["乙"], cause: "crash", resumedNames: ["甲"] });
+  assertEquals(parseMuxResumeNotice({ count: 1, resumed: 1, failed: [], cause: "other", resumed_names: ["甲"] }), { count: 1, resumed: 1, failed: [] });
 });
 
 Deno.test("t1818 接回結果：不合格的回 null", () => {
@@ -56,10 +68,9 @@ Deno.test("t2705 壓縮交接通知：n（設定的次數）放行，沒帶就�
   assertEquals(parseCompactNotice({ window: "小悠", count: 16, kind: "auto", pct: 62, n: 2 }), { window: "小悠", count: 16, kind: "auto", reason: null, pct: 62, n: 2 });
   assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "remind_failed_retry", n: 3 }), { window: "小悠", count: 3, kind: "remind_failed_retry", reason: null, pct: null, n: 3 });
   assertEquals(parseCompactNotice({ window: "小悠", count: 5, kind: "remind_failed_retry", n: 10 }), { window: "小悠", count: 5, kind: "remind_failed_retry", reason: null, pct: null, n: 10 });
-  assertEquals([...COMPACT_KINDS], ["auto", "auto_noshow", "remind_quota", "remind_unknown", "remind_off", "remind_failed", "remind_failed_retry"], "種類清單只有這七種：每一輪叫了沒成功只有 remind_failed_retry 一種信；auto_noshow 是舊視窗關了、新視窗沒確認到（#3065）");
+  assertEquals([...COMPACT_KINDS], ["auto", "auto_noshow", "remind_quota", "remind_unknown", "remind_no_balance", "remind_off", "remind_failed", "remind_failed_retry"], "種類清單只有這八種：每一輪叫了沒成功只有 remind_failed_retry 一種信；auto_noshow 是舊視窗關了、新視窗沒確認到（#3065）");
   assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "remind_failed" }), { window: "小悠", count: 3, kind: "remind_failed", reason: null, pct: null }, "舊版電腦不帶 n：輸出沒有 n 這個鍵");
   assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "remind_failed", n: null }), { window: "小悠", count: 3, kind: "remind_failed", reason: null, pct: null }, "null 當沒帶");
-  // 範圍由資料庫夾在 2～10；這裡只擋型別不對與離譜的值
   assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "auto", n: 1 })?.n, 1);
   assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "auto", n: 100 })?.n, 100);
 });

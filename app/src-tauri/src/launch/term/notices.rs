@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(term_host)]
+use super::login_send::LoginAt;
 
 pub(super) const PHONE_TEXT_MAX: usize = 16_000;
 
@@ -7,13 +9,11 @@ pub struct PhoneOffer {
     pub name: String,
     pub text: String,
     pub complete: bool,
-    /// 舊手機用的選項（0.2.20 以前只看這個）：權限框有危險、看不出全貌或不完整時只給拒絕（#1445 調查員二審第 1 點）
     pub options: Vec<super::claude_screen::ClaudeOption>,
-    /// 新手機用：權限框的完整原始選項與種類（#1445）。其他框是空的
     pub options_full: Vec<super::claude_screen::FullOption>,
-    /// 電腦端用完整內容判斷的危險代碼（#1445）。只有權限框會判斷
+    pub options_typed: Vec<super::claude_screen::ClaudeOption>,
+    pub tells_after: Vec<u32>,
     pub risk: super::perm_risk::Risk,
-    /// 截斷前的字數（只給手機顯示「後面還有幾字」，不拿來判斷任何事）
     pub full_len: usize,
     pub hash: String,
 }
@@ -65,10 +65,9 @@ pub(super) fn phone_offer(shown: &DisplayName, screen: &super::claude_screen::Cl
         basis.push_str(&format!("\u{0}full\u{0}{}\u{0}risk\u{0}{}\u{0}{}\u{0}len\u{0}{steady_len}\u{0}all\u{0}{}", full.join("\u{1}"), risk.codes.join(","), risk.uncertain, crate::term_remote::hash_hex(&steady)));
     }
     let hash = crate::term_remote::hash_hex(&basis);
-    PhoneOffer { name: shown.to_string(), text, complete, options, options_full, risk, full_len, hash }
+    PhoneOffer { name: shown.to_string(), text, complete, options, options_full, options_typed: Vec::new(), tells_after: Vec::new(), risk, full_len, hash }
 }
 
-/// 給本機畫面的提醒：只有視窗名、固定代號與夥伴代號，沒有畫面內容
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PartnerNotice {
     pub name: String,
@@ -100,6 +99,14 @@ pub(super) static PARTNER_NOTICES: Mutex<Vec<PartnerNotice>> = Mutex::new(Vec::n
 pub(super) static UNKNOWN_MENUS: Mutex<Vec<PartnerId>> = Mutex::new(Vec::new());
 
 #[cfg(term_host)]
+static LOGIN_SINCE: Mutex<super::login_since::LoginSince> = Mutex::new(super::login_since::LoginSince::new());
+
+#[cfg(term_host)]
+pub(super) fn mark_login(id: &str, text: &str) {
+    LOGIN_SINCE.lock().unwrap_or_else(|e| e.into_inner()).mark(id, text);
+}
+
+#[cfg(term_host)]
 pub(super) fn record_notice(notices: &mut crate::key_tables::TermIdMap<PartnerNotice>, attention_logged: &mut crate::key_tables::TermIdKeys, id: &str, shown: Option<&str>, code: Option<&'static str>, partner_id: Option<PartnerId>, note: &dyn Fn(&str)) {
     match (code, shown) {
         (Some(code), Some(name)) => match notice_for(&DisplayName::new(name), code) {
@@ -126,6 +133,7 @@ pub(super) fn publish_notices(notices: &crate::key_tables::TermIdMap<PartnerNoti
     if let Ok(mut g) = PARTNER_NOTICES.lock() {
         *g = notices.values().cloned().collect();
     }
+    LOGIN_SINCE.lock().unwrap_or_else(|e| e.into_inner()).note(notices.iter(), crate::heartbeat::now_ms());
     if let Ok(mut g) = UNKNOWN_MENUS.lock() {
         *g = noticed.iter().filter(|(row, _)| unknown_menus.contains(row)).map(|(_, partner)| partner.clone()).collect();
     }
@@ -133,6 +141,7 @@ pub(super) fn publish_notices(notices: &crate::key_tables::TermIdMap<PartnerNoti
 
 #[cfg(term_host)]
 pub(super) fn clear_published() {
+    LOGIN_SINCE.lock().unwrap_or_else(|e| e.into_inner()).clear();
     if let Ok(mut g) = PARTNER_NOTICES.lock() {
         g.clear();
     }
@@ -157,6 +166,11 @@ pub fn askable_windows(notices: &[PartnerNotice]) -> Vec<PartnerNotice> {
 #[allow(dead_code)]
 pub fn askable_window_notices() -> Vec<PartnerNotice> {
     askable_windows(&partner_notices())
+}
+
+#[cfg(term_host)]
+pub fn login_still_needed(logged_in_after: &dyn Fn(u64) -> bool) -> bool {
+    LOGIN_SINCE.lock().unwrap_or_else(|e| e.into_inner()).still_needed(logged_in_after)
 }
 
 #[cfg(term_host)]
@@ -197,13 +211,25 @@ pub fn window_phone_answer(terms: &LiveTerms, notice: &PartnerNotice, hash: &str
 #[cfg(term_host)]
 pub fn window_login_url(terms: &LiveTerms, notice: &PartnerNotice, hash: &str) -> Result<String, String> {
     screen_watch_required()?;
-    terms.window_login_url(&notice.name, hash)
+    terms.login_url(LoginAt::Window(&notice.name), hash)
 }
 
 #[cfg(term_host)]
 pub fn window_login_code_send(terms: &LiveTerms, notice: &PartnerNotice, hash: &str, code: &[u8]) -> Result<(), String> {
     screen_watch_required()?;
-    terms.window_login_code_send(&notice.name, hash, code)
+    terms.login_code_send(LoginAt::Window(&notice.name), hash, code)
+}
+
+#[cfg(term_host)]
+pub fn partner_login_url(terms: &LiveTerms, partner: &PartnerId, hash: &str) -> Result<String, String> {
+    screen_watch_required()?;
+    terms.login_url(LoginAt::Partner(partner, terms.live_session_of(partner)), hash)
+}
+
+#[cfg(term_host)]
+pub fn partner_login_code_send(terms: &LiveTerms, partner: &PartnerId, hash: &str, code: &[u8]) -> Result<(), String> {
+    screen_watch_required()?;
+    terms.login_code_send(LoginAt::Partner(partner, terms.live_session_of(partner)), hash, code)
 }
 
 #[cfg(term_host)]

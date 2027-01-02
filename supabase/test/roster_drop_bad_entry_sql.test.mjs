@@ -62,17 +62,15 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 closeAtEnd()
 
 async function boot(apply = true) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', can_invite boolean default false, can_roster boolean default true,
       roster_bell_at timestamptz, bell_topic text, last_seen_at timestamptz default now());
     create table relay.partners(partner_id text primary key, node text references relay.nodes(id), current_name text, last_active_at timestamptz);
     create table relay.roster(node text, name text, status text, cwd_label text, engine text, detail text, context_pct smallint, mod_loaded boolean, kind text, receivable boolean,
       model text, hidden boolean, elevated boolean, seen_at timestamptz default now(), primary key (node, name));
-    insert into relay.nodes(id) values ('H');`)
-  await db.exec(fnOf(prev, 'asn_relay_roster')) // 改之前的定義
-  if (apply) await db.exec(mig)
-  return db
+    insert into relay.nodes(id) values ('H');`, fnOf(prev, 'asn_relay_roster')]
+  if (apply) steps.push(mig)
+  return track(await PGlite.after(steps))
 }
 const roster = async (db, agents) => (await db.query('select public.asn_relay_roster($1, $2::jsonb) r', ['H', JSON.stringify(agents)])).rows[0].r
 const names = async db => (await db.query('select name from relay.roster order by name')).rows.map(x => x.name)

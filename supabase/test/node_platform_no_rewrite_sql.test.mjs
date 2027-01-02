@@ -46,8 +46,7 @@ PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 pglite'
 
 async function boot(extra = []) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', platform text, launch_closed_reason text, owner_user uuid,
       constraint nodes_platform_check check (platform is null or platform in ('linux', 'windows', 'macos', 'android', 'ios')),
       constraint nodes_launch_closed_reason_check check (launch_closed_reason is null or (char_length(launch_closed_reason) between 1 and 120 and launch_closed_reason !~ '[[:cntrl:]]')));
@@ -56,11 +55,12 @@ async function boot(extra = []) {
     create function relay.new_device_check(p_node text) returns jsonb language plpgsql as $$
       begin insert into relay.check_log values (p_node); return jsonb_build_object('ok', true); end $$;
     insert into relay.nodes(id) values ('pc'), ('phone'), ('gone');
-    update relay.nodes set status = 'left' where id = 'gone';`)
-  await db.exec(grab(FIRST, 'create or replace function public.asn_relay_set_platform('))
-  await db.exec(grab(REPLACE, 'create or replace function public.asn_relay_set_node_platform('))
-  await db.exec(PREV_MIG)
-  for (const sql of extra) await db.exec(sql)
+    update relay.nodes set status = 'left' where id = 'gone';`]
+  steps.push(grab(FIRST, 'create or replace function public.asn_relay_set_platform('))
+  steps.push(grab(REPLACE, 'create or replace function public.asn_relay_set_node_platform('))
+  steps.push(PREV_MIG)
+  steps.push(...extra)
+  const db = track(await PGlite.after(steps))
   const one = async (t, a) => (await db.query(t, a)).rows[0].r
   return {
     db,

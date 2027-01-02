@@ -24,15 +24,22 @@ pub(crate) mod console;
 pub(crate) mod console_resolve;
 pub(crate) mod cwds;
 pub(crate) mod local;
+#[path = "../vendors/claude/claude_pretrust.rs"]
 pub(crate) mod pretrust;
+#[path = "../vendors/pi/pi_launch.rs"]
 pub(crate) mod pi;
+#[path = "../vendors/pi/pi_models.rs"]
 pub(crate) mod pi_models;
 pub(crate) mod pi_term;
 pub(crate) mod pi_setup;
+#[path = "../vendors/pi/pi_reopen.rs"]
+pub(crate) mod pi_reopen;
 pub(crate) mod prefs;
 pub(crate) mod profiles;
 pub(crate) mod remote_control;
 pub(crate) mod claude_screen;
+pub(crate) mod menu_screen;
+pub(crate) mod screen_rule;
 #[cfg_attr(not(all(term_host, not(test))), allow(dead_code))]
 pub(crate) mod auto_continue;
 #[cfg(test)]
@@ -40,11 +47,15 @@ mod auto_continue_tests;
 pub(crate) mod screen_catalog;
 pub(crate) mod perm_risk;
 #[cfg(desktop)]
+pub(crate) mod screen_reading;
+#[cfg(desktop)]
 pub(crate) mod screen_watch;
 pub(crate) mod resume;
 pub(crate) mod resume_name;
 pub(crate) mod codex_open;
 pub(crate) mod opening;
+pub(crate) mod mark_book;
+pub(crate) mod typing;
 pub(crate) mod live_process;
 pub(crate) mod integrity;
 #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]
@@ -61,6 +72,7 @@ pub(crate) mod progress;
 mod progress_tests;
 pub(crate) mod window_launch;
 pub mod auto_resume;
+pub mod logout_list;
 #[cfg_attr(not(desktop), allow(dead_code))]
 pub(crate) mod exit_class;
 pub mod mux_watch;
@@ -220,7 +232,11 @@ pub async fn model_switch_run(req: SwitchRunReq, plugin: std::sync::Arc<switch::
 pub async fn launch_prefs_get(data_dir: PathBuf) -> Result<Value, String> {
     blocking_timeout(move || {
         let prefs = launch_prefs_get_sync(&data_dir)?;
-        Ok(with_effective_max(prefs, config::file_max_per_hour(&config::launcher_config_path())))
+        let mut p = with_effective_max(prefs, config::file_max_per_hour(&config::launcher_config_path()));
+        let read = crate::settings::account_security::read(&data_dir);
+        p[remote_control::PREF_KEY] = serde_json::json!(remote_control::on_with(&data_dir, read));
+        p["accountSecurityPending"] = serde_json::json!(crate::settings::account_security::pending_note(read.1));
+        Ok(p)
     })
     .await
 }
@@ -268,7 +284,7 @@ pub fn launch_error_text(e: &str, signed: bool) -> String {
         "forbidden" if !signed => "這台還沒登入帳號，請先登入後再試（要替別台開夥伴得先登入）",
         "forbidden" => "這台沒有權限替那台開夥伴，請確認兩台登入同一個帳號",
         "not_found" => "找不到那台電腦，它可能離線太久或已被移除",
-        "no_launcher" => "那台電腦還沒開放遠端開新夥伴，請到那台的設定打開「允許我的其他設備替這台開新夥伴」",
+        "no_launcher" => "那台電腦還沒開放遠端開新夥伴，請到那台的設定打開「允許我的其他設備替你的電腦開新夥伴」",
         "bad_name" => concat!("夥伴名稱只能用英數、連字號與中文，1～", crate::names::partner_name_max!(), " 字，不能以連字號開頭"),
         "bad_profile" => "那台電腦沒有這個啟動設定，請換一個模型",
         "bad_cwd" => "工作資料夾不在那台電腦允許的清單裡，請換一個資料夾",
@@ -280,6 +296,7 @@ pub fn launch_error_text(e: &str, signed: bool) -> String {
         "rate_limited" => "那台電腦這個小時開太多視窗了，請稍後再試",
         "bad_request" => crate::relay::BAD_REQUEST_TEXT,
         "internal" => "收發室發生錯誤，請稍後再試",
+        crate::relay::TENANT_INACTIVE => crate::relay::TENANT_INACTIVE_TEXT,
         _ if status == "401" => "登入過期了，請重新登入後再試",
         _ => "開新夥伴沒成功，請稍後再試",
     }
@@ -313,6 +330,7 @@ pub fn launch_cancel_error_text(e: &str, signed: bool) -> String {
         "rate_limited" => "這台設備這個小時取消太多次了，請稍後再試",
         "bad_request" => crate::relay::BAD_REQUEST_TEXT,
         "internal" => "收發室發生錯誤，請稍後再試",
+        crate::relay::TENANT_INACTIVE => crate::relay::TENANT_INACTIVE_TEXT,
         _ if status == "401" => "登入過期了，請重新登入後再試",
         _ => "取消沒送出，請稍後再試",
     }
@@ -331,7 +349,7 @@ mod tests {
         let all = [
             ("launch HTTP 403 forbidden", "這台沒有權限替那台開夥伴，請確認兩台登入同一個帳號"),
             ("launch HTTP 404 not_found", "找不到那台電腦，它可能離線太久或已被移除"),
-            ("launch HTTP 409 no_launcher", "那台電腦還沒開放遠端開新夥伴，請到那台的設定打開「允許我的其他設備替這台開新夥伴」"),
+            ("launch HTTP 409 no_launcher", "那台電腦還沒開放遠端開新夥伴，請到那台的設定打開「允許我的其他設備替你的電腦開新夥伴」"),
             ("launch HTTP 400 bad_name", "夥伴名稱只能用英數、連字號與中文，1～60 字，不能以連字號開頭"),
             ("launch HTTP 400 bad_profile", "那台電腦沒有這個啟動設定，請換一個模型"),
             ("launch HTTP 400 bad_cwd", "工作資料夾不在那台電腦允許的清單裡，請換一個資料夾"),

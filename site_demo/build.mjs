@@ -39,13 +39,13 @@ const copyUi = (ui, to) => {
 const writeState = ({ parts, ui, out, screen, state, scenario = false }) => {
   const name = `${screen.id}-${state.id}`
   const backend = backendSource(parts, name, state)
-  writeFileDeep(path.join(out, 'app', 'fake', `${name}.js`), pageShimSource({ backend, steps: state.steps, skins: state.skin ? [] : parts.SKINS, scenario, route: state.route ?? null }))
+  writeFileDeep(path.join(out, 'app', 'fake', `${name}.js`), pageShimSource({ backend, steps: state.steps, skins: state.skin ? [] : parts.SKINS, scenario, web: state.web === true, route: state.route ?? null }))
   const pageDir = path.posix.dirname(state.page)
   const page = `${pageDir}/p-${name}.html`
   const fakeSrc = path.posix.relative(pageDir, `fake/${name}.js`)
   const html = fs.readFileSync(path.join(ui, state.page), 'utf8')
   const entered = state.entry ? swapEntry(html, state.entry.from, path.posix.relative(pageDir, state.entry.to)) : html
-  writeFileDeep(path.join(out, 'app', page), previewPage(entered, fakeSrc, scenario ? path.posix.relative(pageDir, SCENARIO_ENTRY) : ''))
+  writeFileDeep(path.join(out, 'app', page), previewPage(entered, fakeSrc, scenario || state.web ? path.posix.relative(pageDir, SCENARIO_ENTRY) : ''))
   return { id: state.id, title: state.title, sketch: state.sketch, url: `app/${page}`, width: state.width, height: state.height, skin: state.skin }
 }
 

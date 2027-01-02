@@ -8,16 +8,11 @@ use std::path::Path;
 use super::alert_key::{self, AlertKey, Windowed};
 use crate::partner::id::{DisplayName, PartnerId};
 
-/// 通知紀錄的檔名（在機器資料夾）。只有對話編號（或夥伴代號）和時間；鍵的規則見 alert_key
 pub const LOGIN_FILE: &str = "login-alerts.json";
-/// 同一扇視窗兩次通知至少隔這麼久
 pub const LOGIN_GAP_MS: u64 = 30 * 60_000;
-/// 重開後讀畫面還沒讀完前，視窗不在名單上不代表恢復了：這段時間內不清掉「已通知」
-const RELOAD_KEEP_MS: u64 = 5 * 60_000;
-/// 後台收的視窗名上限（字元數）
+pub(crate) const RELOAD_KEEP_MS: u64 = 5 * 60_000;
 const WINDOW_MAX: usize = 60;
 
-/// 送給後台的視窗名：去掉控制字元、頭尾空白，最長 60 字（後台超過會拒收）。內文由後台寫：「<設備名>：「<視窗名>」Claude 登入過期，要重新登入。」
 pub fn login_window_text(shown: &DisplayName) -> String {
     let clean: String = shown.to_string().chars().filter(|c| !c.is_control()).collect();
     clean.trim().chars().take(WINDOW_MAX).collect()
@@ -29,9 +24,16 @@ pub struct LoginWin {
     pub name: String,
     pub session_id: Option<String>,
     pub partner: Option<PartnerId>,
+    pub pi: Option<String>,
+    pub shared: Option<SharedLogin>,
 }
 
-/// 比「是不是同一份要上傳的內容」：代號是記帳用的，不比
+#[derive(Debug, Clone, Copy)]
+pub struct SharedLogin {
+    pub vendor: &'static str,
+    pub users: usize,
+}
+
 impl PartialEq for LoginWin {
     fn eq(&self, other: &LoginWin) -> bool {
         (&self.name, &self.session_id) == (&other.name, &other.session_id)
@@ -40,17 +42,37 @@ impl PartialEq for LoginWin {
 
 impl LoginWin {
     pub fn new(name: &str, session_id: Option<&str>) -> LoginWin {
-        LoginWin { name: name.to_string(), session_id: session_id.map(String::from), partner: None }
+        LoginWin { name: name.to_string(), session_id: session_id.map(String::from), partner: None, pi: None, shared: None }
     }
-    /// 這扇視窗是哪位夥伴
     pub fn of(self, partner: Option<PartnerId>) -> LoginWin {
         LoginWin { partner, ..self }
+    }
+    pub fn body(&self) -> Value {
+        let window = login_window_text(&DisplayName::new(&self.name));
+        let (tool, detail) = match (&self.pi, &self.shared) {
+            (Some(provider), _) => ("pi", provider.clone()),
+            (None, Some(s)) => (s.vendor, s.users.to_string()),
+            (None, None) => return json!({ "window": window, "kind": "login", "detail": Value::Null, "tool": Value::Null }),
+        };
+        let mut body = json!({ "window": window, "kind": "login", "detail": detail, "tool": tool });
+        if let Some(id) = &self.partner {
+            body["partner_id"] = json!(id);
+        }
+        body
     }
 }
 
 impl Windowed for LoginWin {
     fn identity(&self) -> (Option<&PartnerId>, Option<&str>) {
         (self.partner.as_ref(), self.session_id.as_deref())
+    }
+
+    fn alert_key(&self) -> Option<AlertKey> {
+        if let Some(s) = &self.shared {
+            return Some(AlertKey::of_vendor(s.vendor));
+        }
+        let key = AlertKey::of(self.partner.as_ref(), self.session_id.as_deref())?;
+        Some(self.pi.as_deref().map_or(key.clone(), |p| key.about(p)))
     }
 }
 
@@ -72,10 +94,15 @@ impl LoginAlerts {
         a.told = v.get("told").and_then(Value::as_array).into_iter().flatten().filter_map(|x| AlertKey::from_file(version, x.as_str()?)).collect();
         a.last_sent = alert_key::read_keyed_u64s(&v, "last_sent", version);
         a.last_sent.retain(|_, t| now.saturating_sub(*t) < LOGIN_GAP_MS);
+        a.clock_back(now);
         a
     }
 
-    /// 夥伴代號換號：以代號當鍵的紀錄跟著換，同一次停住不重寄、也不漏寄
+    pub fn clock_back(&mut self, now: u64) {
+        self.last_sent.values_mut().for_each(|at| *at = (*at).min(now));
+        self.keep_until = self.keep_until.min(now + RELOAD_KEEP_MS);
+    }
+
     pub fn rekey(&mut self, from: &PartnerId, to: &PartnerId) {
         self.told = std::mem::take(&mut self.told).into_iter().map(|k| k.rekeyed(from, to)).collect();
         alert_key::rekey_map(&mut self.last_sent, from, to);
@@ -160,6 +187,22 @@ mod tests {
         std::fs::write(&f, json!({ "told": ["甲"], "last_sent": { "甲": T } }).to_string()).unwrap();
         let mut c = LoginAlerts::load(&f, later);
         assert_eq!(due_w(&mut c, later, &[win("甲", Some(S1))]), ["甲"]);
+    }
+
+    #[test]
+    fn _8734_時間往回調或重開_下一次停住隔滿三十分鐘就通知_不等時鐘追上() {
+        const H8: u64 = 8 * 3_600_000;
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(LOGIN_FILE);
+        let mut a = LoginAlerts::load(&f, T + H8);
+        assert_eq!(due(&mut a, T + H8, &["甲"]), ["甲"]);
+        a.save(&f).unwrap();
+        a.clock_back(T);
+        for mut a in [a, LoginAlerts::load(&f, T)] {
+            assert!(due(&mut a, T + RELOAD_KEEP_MS, &[]).is_empty());
+            assert!(due(&mut a, T + LOGIN_GAP_MS - 1, &["甲"]).is_empty());
+            assert_eq!(due(&mut a, T + LOGIN_GAP_MS, &["甲"]), ["甲"]);
+        }
     }
 
     #[test]

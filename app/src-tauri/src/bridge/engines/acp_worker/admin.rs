@@ -1,8 +1,10 @@
-//! 工作者的遠端管理（詳情、重開、換班接手）。放在 acp_worker 的子模組，才讀得到它的私有欄位。
-//! 只動收發室自己啟動、記錄在案的驅動程序：結束的是驅動回報的那個 pid（帳本上的那一個），絕不用名稱比對找程序。
 use super::Worker;
-use crate::bridge::engines::acp_config::WorkerCfg;
+use crate::bridge::engines::acp_config::{WorkerCfg, WorkerKey};
+use crate::bridge::engines::acp_effort::{no_effort, told, Effort, ModelLevels, EFFORTS_FILE};
+use crate::bridge::engines::acp_models;
+use crate::i18n::text;
 use crate::partner::id::DisplayName;
+use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,12 +18,9 @@ fn run_blocking<T: Send + 'static>(fut: impl std::future::Future<Output = T> + S
     crate::rt::spawn(async move {
         let _ = tx.send(fut.await);
     });
-    rx.recv_timeout(wait).map_err(|_| "工作者太久沒有回應，稍後再試".to_string())
+    rx.recv_timeout(wait).map_err(|_| "背景夥伴太久沒有回應，稍後再試".to_string())
 }
 
-/// 換班接手給新對話的第一則提示（比照 Claude 視窗的接班說明）：ACP 工作者沒有前任的對話紀錄檔可讀，
-/// 換手時也沒有請前任寫交接，所以明說「從空白開始」，請它先向寄件人確認進度；使用者補的話換行附上。
-/// `shown` 只是寫進提示的顯示名（型別上比不了、當不了鍵）
 pub fn handover_prompt(shown: &DisplayName, note: &str, history: &str) -> String {
     let mut s = format!(
         "你是『{shown}』的下一任，前任的對話已經換掉了。這類工作者沒有可以讀的前任對話紀錄，換手時也沒有請前任寫交接，所以你不會記得前任做過什麼。\
@@ -49,28 +48,53 @@ pub fn rename_prompt(before: &DisplayName, after: &DisplayName) -> String {
     format!("使用者把你的名字改成了『{after}』（原本叫『{before}』）。之後請用新名字自稱；前面的對話與手上的工作照舊接著做。")
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum LoadState {
-    Loading,
-    Ready,
-    Failed(String),
-}
-
-/// 詳情用的快照
 #[derive(Debug, Clone)]
 pub struct WorkerSnapshot {
     pub name: String,
     pub protocol: String,
     pub engine_label: String,
     pub model: String,
+    pub effort: Option<Effort>,
+    pub model_efforts: Vec<ModelLevels>,
     pub permissions: [(&'static str, &'static str); 4],
     pub cwd: String,
-    /// 驅動程序現在是否在跑，以及帳本上的 pid（沒在跑 0）
     pub process_running: bool,
     pub pid: u32,
     pub status: &'static str,
     pub has_session: bool,
     pub load_session: Option<bool>,
+    pub compactions: Option<u64>,
+}
+
+impl WorkerSnapshot {
+    pub fn told(self) -> Value {
+        let model = Some(self.model.trim()).filter(|m| !m.is_empty());
+        let [r, w, e, n] = self.permissions;
+        let mut out = json!({
+            "pid": self.pid,
+            "model": model,
+            "engine": self.engine_label,
+            "cwd": self.cwd,
+            "status": self.status,
+            "kind": "acp",
+            "protocol": self.protocol,
+            "permissions": { r.0: r.1, w.0: w.1, e.0: e.1, n.0: n.1 },
+            "process_running": self.process_running,
+            "has_session": self.has_session,
+            "load_session": self.load_session,
+            "compactions": self.compactions,
+        });
+        if self.protocol == "acp" {
+            out["efforts"] = json!(self.effort.as_ref().map(|e| e.levels.clone()).unwrap_or_default());
+        }
+        if let Some(e) = self.effort.filter(|e| e.has(&e.now)) {
+            out["effort"] = json!(e.now);
+        }
+        if !self.model_efforts.is_empty() {
+            out["model_efforts"] = told(&self.model_efforts);
+        }
+        out
+    }
 }
 
 impl Worker {
@@ -79,7 +103,7 @@ impl Worker {
         let perms = self.cfg_now().permissions.clone();
         let (d, status) = {
             let s = self.st.lock().unwrap();
-            (s.driver.clone(), s.health.name())
+            (s.driver.clone(), if s.health == super::Health::Unavailable { "stopped" } else { s.health.name() })
         };
         let rule = |c: &'static str| (c, perms.rule(c).name());
         WorkerSnapshot {
@@ -87,6 +111,8 @@ impl Worker {
             protocol: cfg.protocol.clone(),
             engine_label: cfg.roster_engine.clone(),
             model: self.effective_model(),
+            effort: d.as_ref().and_then(|d| d.thinking()?.effort()),
+            model_efforts: d.as_ref().and_then(|d| Some(d.thinking()?.model_efforts())).unwrap_or_default(),
             permissions: [rule("read"), rule("write"), rule("execute"), rule("network")],
             cwd: cfg.cwd.to_string_lossy().to_string(),
             process_running: d.as_ref().map(|d| d.alive()).unwrap_or(false),
@@ -98,39 +124,32 @@ impl Worker {
             },
             has_session: !self.i.store.get(cfg).is_empty(),
             load_session: d.as_ref().and_then(|d| d.load_session()),
+            compactions: {
+                if let Some(d) = d.as_ref() {
+                    self.flush_compactions(d);
+                }
+                let driver_sid = d.as_ref().map(|d| d.session_id()).unwrap_or_default();
+                let stored = self.i.store.compactions(cfg).filter(|(sid, _)| *sid == self.i.store.get(cfg) && (driver_sid.is_empty() || *sid == driver_sid)).map(|(_, n)| n);
+                match (d.as_ref().and_then(|d| d.compactions()), stored) {
+                    (Some(a), Some(b)) => Some(a.max(b)),
+                    (a, b) => a.or(b),
+                }
+            },
         }
     }
 
-    /// 接手：這個工作者要載入的是別人（使用者在終端機開的 grok）的對話。第一則提示附接手說明；對話編號已由呼叫端存好
-    pub fn mark_adopted(&self) {
-        let mut s = self.st.lock().unwrap();
-        s.need_preamble = true;
-        s.handover = Some(crate::bridge::engines::grok_adopt::adopt_prompt(&self.i.cfg.name));
-    }
-
-    /// 接手載入的進度：Ready＝驅動在跑且已載入指定的對話；Failed＝啟動失敗（附原因）；否則還在載入
-    pub fn load_state(&self, session_id: &str) -> LoadState {
-        let s = self.st.lock().unwrap();
-        if let Some(d) = s.driver.as_ref().filter(|d| d.alive() && d.session_id() == session_id) {
-            let _ = d;
-            return LoadState::Ready;
-        }
-        if !s.start_error.is_empty() && !s.starting {
-            return LoadState::Failed(s.start_error.clone());
-        }
-        LoadState::Loading
-    }
-
-    /// 動手前的共同檢查：正在處理信件、正在啟動或正在關閉時不動（回原因）
-    fn admin_busy(s: &super::St) -> Result<(), String> {
+    pub(super) fn admin_busy(s: &super::St) -> Result<(), String> {
         if s.stopping {
-            return Err("這個工作者正在關閉".into());
+            return Err("這位背景夥伴正在關閉".into());
+        }
+        if s.held {
+            return Err(crate::i18n::text(super::handoff::LANG, "handoff.writing", &[]));
         }
         if s.running || !s.queue.is_empty() {
-            return Err("工作者正在處理信件，等它做完再試".into());
+            return Err(crate::i18n::text(super::handoff::LANG, "handoff.busy", &[]));
         }
         if s.starting {
-            return Err("工作者正在啟動，稍後再試".into());
+            return Err(crate::i18n::text(super::handoff::LANG, "handoff.starting", &[]));
         }
         Ok(())
     }
@@ -144,11 +163,9 @@ impl Worker {
         Ok((pid, d))
     }
 
-    /// 關閉（停止本次執行）：結束驅動程序，不再收信，名單上暫時看不到；只改記憶體狀態，不動 agents.json 等設定檔。
-    /// 「重開」「換班接手」或 ASN 重啟可恢復。回被結束的 pid（本來就沒在跑 0）
     pub fn admin_stop(self: &Arc<Self>) -> Result<u32, String> {
         if self.st.lock().unwrap().admin_stopped {
-            return Err("這個工作者已經關閉了".into());
+            return Err("這位背景夥伴已經關閉了".into());
         }
         let (pid, d) = self.take_driver_for_admin()?;
         self.st.lock().unwrap().admin_stopped = true;
@@ -219,15 +236,13 @@ impl Worker {
         });
     }
 
-    /// 之前被「關閉」過：恢復收信並通知名單有變（沒被關過就什麼都不做）
-    fn revive_after_admin_stop(&self) {
+    pub(super) fn revive_after_admin_stop(&self) {
         let was = std::mem::replace(&mut self.st.lock().unwrap().admin_stopped, false);
         if was {
             let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
         }
     }
 
-    /// 重開：結束驅動程序，讓收發室重新啟動它；對話編號留著，能接續就接續。回被結束的 pid（本來就沒在跑 0）
     pub fn admin_restart(self: &Arc<Self>) -> Result<u32, String> {
         let (pid, d) = self.take_driver_for_admin()?;
         if let Some(d) = d {
@@ -239,33 +254,76 @@ impl Worker {
         Ok(pid)
     }
 
-    /// 切換模型。模型一律先比對可選清單，不在清單裡就拒絕；正在處理信件就直接回「等它做完再試」，不排隊。
-    /// 標準 ACP（Grok）：用 agent 原生的 session/set_model，不重啟、對話不斷；可選清單＝agent 在 session/new 回的 availableModels。
-    /// agy 原生：換掉模型後帶同一個對話編號重開（停幾秒）；可選清單＝`agy models`。
-    /// 成功就以固定編號鍵記下模型（見 acp_models；重開 ASN 也照新模型）。回 (驅動 pid, 有沒有重開, 有沒有記下來)
+    pub fn wait_started(&self, max: std::time::Duration) -> Result<(), String> {
+        let t0 = std::time::Instant::now();
+        while t0.elapsed() < max {
+            {
+                let s = self.st.lock().unwrap();
+                if s.driver.as_ref().is_some_and(|d| d.alive()) {
+                    return Ok(());
+                }
+                if !s.start_error.is_empty() && !s.starting {
+                    return Err(s.start_error.clone());
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        Ok(())
+    }
+
+    pub(super) fn settle_start(&self, failed: Option<(u64, super::WorkerError)>) {
+        let mut s = self.st.lock().unwrap();
+        if s.driver.as_ref().is_some_and(|d| d.alive()) {
+            if s.health == super::Health::Unavailable {
+                s.health = super::Health::Ok;
+                s.health_reason.clear();
+                drop(s);
+                self.log_health(super::Health::Unavailable, super::Health::Ok, "");
+            }
+        } else if let Some((_, e)) = failed.filter(|(seq, _)| *seq == s.start_seq) {
+            s.start_error = e.message;
+        }
+    }
+
+    pub(super) fn down_text(&self, reason: &str) -> String {
+        format!("{} 目前沒有在跑：{reason}", self.i.cfg.name)
+    }
+
+    pub fn down_reply(&self) -> Option<String> {
+        let reason = {
+            let s = self.st.lock().unwrap();
+            (s.health == super::Health::Unavailable && !s.admin_stopped).then(|| s.health_reason.clone())
+        }?;
+        Some(self.down_text(&reason))
+    }
+
     pub fn admin_set_model(self: &Arc<Self>, model: &str, models_file: &Path) -> Result<(u32, bool, bool), String> {
-        if !crate::bridge::engines::acp_models::valid_model(model) {
-            return Err("模型名稱只能用英數與 . _ -，開頭要是英數，最多 60 字".into());
+        if !crate::model_id::valid_model_id(model) {
+            return Err("模型名稱只能用英數與 . _ : / @ + [ ] -，開頭要是英數，最多 100 字".into());
         }
         {
             let s = self.st.lock().unwrap();
             if s.admin_stopped {
-                return Err("這個工作者已經關閉了，先「重開」再切換模型".into());
+                return Err("這位背景夥伴已經關閉了，先「重開」再切換模型".into());
             }
             Self::admin_busy(&s)?;
         }
         if self.i.cfg.protocol == "acp" {
-            let d = self.st.lock().unwrap().driver.clone().filter(|d| d.alive()).ok_or("工作者沒有在跑，先「重開」再切換模型")?;
+            let d = self.st.lock().unwrap().driver.clone().filter(|d| d.alive()).ok_or("背景夥伴沒有在跑，先「重開」再切換模型")?;
             let list = d.models();
             if list.is_empty() {
-                return Err("這個工作者沒有列出可選的模型，不能從這裡切換".into());
+                return Err("這位背景夥伴沒有列出可選的模型，不能從這裡切換".into());
             }
             if !list.iter().any(|m| m == model) {
                 return Err(crate::bridge::engines::acp_models::not_listed(model, &list));
             }
             let pid = d.pid();
-            let m = model.to_string();
-            run_blocking(async move { d.set_model(m).await }, SET_MODEL_WAIT)??;
+            let (m, on) = (model.to_string(), d.clone());
+            run_blocking(async move { on.set_model(m).await }, SET_MODEL_WAIT)??;
+            let me = self.clone();
+            if let Err(e) = run_blocking(async move { me.restore_effort(&d).await }, SET_MODEL_WAIT) {
+                self.log(format!("saved thinking effort not applied after switching to {model}: {e}"));
+            }
             self.st.lock().unwrap().model = model.to_string();
             let saved = self.save_model(models_file, model);
             self.log(format!("遠端管理：切換模型為 {model}（原生切換，沒有重開）"));
@@ -291,9 +349,59 @@ impl Worker {
         Ok((pid, true, saved))
     }
 
-    fn save_model(&self, file: &Path, model: &str) -> bool {
+    pub fn admin_set_effort(self: &Arc<Self>, level: &str) -> Result<(u32, bool), String> {
+        if self.i.cfg.protocol != "acp" {
+            return Err(no_effort());
+        }
+        let d = {
+            let s = self.st.lock().unwrap();
+            if s.admin_stopped {
+                return Err(text("zh-Hant", "acp.effort_not_running", &[]));
+            }
+            Self::admin_busy(&s)?;
+            s.driver.clone().filter(|d| d.alive()).ok_or_else(|| text("zh-Hant", "acp.effort_not_running", &[]))?
+        };
+        let e = d.thinking().and_then(|t| t.effort()).ok_or_else(no_effort)?;
+        if !e.has(level) {
+            return Err(e.not_listed(level));
+        }
+        let (pid, want) = (d.pid(), level.to_string());
+        run_blocking(async move { d.thinking().ok_or_else(no_effort)?.set_effort(want).await }, SET_MODEL_WAIT)??;
+        let saved = self.effort_key().ok_or_else(|| "settings incomplete or shared with another partner".to_string()).and_then(|k| acp_models::set(&self.i.store.beside(EFFORTS_FILE), &k, level));
+        self.log(match &saved {
+            Ok(_) => format!("thinking effort set to {level}, no restart"),
+            Err(e) => format!("thinking effort set to {level} for this run only, not saved: {e}"),
+        });
+        Ok((pid, saved.is_ok()))
+    }
+
+    fn effort_key(&self) -> Option<WorkerKey> {
+        self.i.cfg.key().filter(|k| !self.i.store.is_shared(k))
+    }
+
+    pub(super) async fn restore_effort(&self, d: &Arc<dyn super::Driver>) {
+        let Some(key) = self.effort_key() else { return };
+        let want = match acp_models::read(&self.i.store.beside(EFFORTS_FILE)) {
+            Ok(mut all) => all.remove(&key),
+            Err(e) => return self.log(format!("saved thinking effort unreadable, using the default: {e}")),
+        };
+        let Some(want) = want else { return };
+        let Some((t, e)) = d.thinking().and_then(|t| Some((t, t.effort()?))) else { return self.log(format!("saved thinking effort {want} not applied: this model has no levels")) };
+        if e.now == want {
+            return;
+        }
+        let done = if e.has(&want) { t.set_effort(want.clone()).await } else { Err(e.not_listed(&want)) };
+        self.log(match done {
+            Ok(()) => format!("saved thinking effort {want} applied"),
+            Err(why) => format!("saved thinking effort {want} not applied, staying on {:?}: {why}", e.now),
+        });
+    }
+
+    pub(super) fn save_model(&self, file: &Path, model: &str) -> bool {
+        self.end_model_trial();
+        self.forget_missed_model();
         match self.record_model(file, model) {
-            Ok(()) => true,
+            Ok(_) => true,
             Err(e) => {
                 self.log(format!("切換模型：{e}（這次執行照新模型，重開 ASN 後會回到原本的）"));
                 false
@@ -301,27 +409,16 @@ impl Worker {
         }
     }
 
-    /// 名下的往來記錄（最近一段），換班接手與自動換新對話時當前情帶進去；沒設資料夾或沒記錄是空字串
     pub(super) fn history(&self, skip_id: Option<&str>) -> String {
-        self.i.handoff_dir.as_deref().map(|d| crate::bridge::corrlog::history_tail(d, &self.i.cfg.name, HISTORY_MAX_CHARS, skip_id)).unwrap_or_default()
-    }
-
-    /// 換班接手：清掉對話編號、結束驅動程序後重開；第一則提示是接班說明。回被結束的 pid
-    pub fn admin_handover(self: &Arc<Self>, note: &str) -> Result<u32, String> {
-        let (pid, d) = self.take_driver_for_admin()?;
-        if let Some(d) = d {
-            d.stop();
-        }
-        self.i.store.clear(&self.i.cfg);
-        {
-            let mut s = self.st.lock().unwrap();
-            s.need_preamble = true;
-            s.handover = Some(handover_prompt(&DisplayName::new(&self.i.cfg.name), note, &self.history(None)));
-        }
-        self.log(format!("遠端管理：換班接手（結束程序 pid={pid}，對話編號已清掉）"));
-        self.revive_after_admin_stop();
-        self.warm();
-        Ok(pid)
+        let Some(dir) = self.i.handoff_dir.as_deref() else { return String::new() };
+        let Some(partner) = self.i.cfg.key().and_then(|k| crate::partner::store::worker_partner(&self.i.work_dir, k.as_str())) else {
+            self.log("new conversation: partner id not found, correspondence log not attached");
+            return String::new();
+        };
+        crate::bridge::corrlog::history_tail(dir, &partner, HISTORY_MAX_CHARS, skip_id).unwrap_or_else(|e| {
+            self.log(format!("new conversation: correspondence log not attached: {e}"));
+            String::new()
+        })
     }
 }
 

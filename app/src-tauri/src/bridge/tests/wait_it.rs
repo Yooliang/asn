@@ -161,3 +161,22 @@ async fn session_檔沒有狀態欄位_名單標狀態不明_留紀錄_不當成
     assert!(h.core.log.has("session file has no status"));
     assert!(h.fr.wait_notices().is_empty());
 }
+
+#[tokio::test]
+async fn _8734_時間往回調_卡在框上的滿兩分鐘照樣通知_通知過的不重寄() {
+    const H8: u64 = 8 * 3_600_000;
+    let mut h = rig(true).await;
+    put_waiting(h.sessions.path(), 5100, "T-丙", "sid-c", "permission prompt", T0 + H8);
+    tick_at(&mut h, T0 + H8 + 1_000).await;
+    h.core.clock_back(H8, T0);
+    tick_at(&mut h, T0 + W - 1).await;
+    assert!(h.fr.wait_notices().is_empty());
+    tick_at(&mut h, T0 + W).await;
+    assert_eq!(h.fr.wait_notices().len(), 1);
+    h.core.clock_back(H8, T0 - H8);
+    tick_at(&mut h, T0 - H8 + W).await;
+    assert_eq!(h.fr.wait_notices().len(), 1, "同一次等待");
+    put_waiting(h.sessions.path(), 5100, "T-丙", "sid-c", "permission prompt", T0 - H8 + W);
+    tick_at(&mut h, T0 - H8 + crate::bridge::wait_alert::SAME_WINDOW_GAP_MS + W).await;
+    assert_eq!(h.fr.wait_notices().len(), 2, "下一次等待隔滿半小時就通知，不用等時鐘追上");
+}

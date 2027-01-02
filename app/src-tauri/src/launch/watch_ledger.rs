@@ -2,15 +2,26 @@ use super::mux_watch::Watch;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Sealed {
+    Forgotten,
+    KeptForNextStart,
+}
+
 #[derive(Debug, Default)]
 struct Inner {
-    sealed: bool,
+    sealed: Option<Sealed>,
+    refused: bool,
     failing: bool,
 }
 
 #[derive(Debug, Default)]
 pub struct WatchLedger {
     inner: Mutex<Inner>,
+}
+
+pub fn left_for_next_start(watch: &Watch) -> bool {
+    watch.ledger.as_ref().is_some_and(|l| l.left_for_next_start())
 }
 
 impl WatchLedger {
@@ -22,13 +33,19 @@ impl WatchLedger {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn seal(&self) {
-        self.lock().sealed = true;
+    pub fn seal(&self, how: Sealed) {
+        self.lock().sealed = Some(how);
+    }
+
+    fn left_for_next_start(&self) -> bool {
+        let g = self.lock();
+        g.refused && g.sealed == Some(Sealed::KeptForNextStart)
     }
 
     fn write_watch(&self, file: &Path, watch: &Watch) -> Option<String> {
         let mut g = self.lock();
-        if g.sealed {
+        if g.sealed.is_some() {
+            g.refused = true;
             return None;
         }
         put(file, serde_json::to_string(watch), &mut g.failing).1
@@ -137,13 +154,13 @@ mod tests {
         w.attach(l.clone());
         write_state(&f, &mut w, 1);
         assert!(f.exists(), "前提");
-        note_user_quit(d.path(), Some(&l));
+        note_user_quit(d.path(), Some(&l), None);
         assert!(!f.exists());
         assert_eq!(write_state(&f, &mut w, 2), None, "進行中那一輪的監看寫入");
         assert!(!f.exists());
         for ledger in [Some(WatchLedger::new()), None] {
             std::fs::write(&f, OLD).unwrap();
-            note_user_quit(d.path(), ledger.as_ref());
+            note_user_quit(d.path(), ledger.as_ref(), None);
             assert!(!f.exists());
         }
     }
@@ -161,11 +178,10 @@ mod tests {
         w.attach(l.clone());
         write_state(&f, &mut w, 1);
         assert_eq!(saved(&f)["watch_at"].as_u64(), Some(1));
-        l.seal();
-        assert!(l.lock().sealed);
+        l.seal(Sealed::Forgotten);
+        assert!(l.lock().sealed.is_some());
     }
 
-    /// 監看狀態檔只有一個地方真的寫它。掃所有出現 `STATE_FILE` 這個詞的正式碼檔（別的檔 `use` 之後用裸名寫檔也抓得到）
     #[test]
     fn _2578_p1_守門_監看狀態檔只有一支寫檔函式() {
         use crate::settings::src_scan::{prod_files, strip_comments};
@@ -186,13 +202,11 @@ mod tests {
         assert_eq!(words(term), term.matches("stuck_prompt::STATE_FILE").count(), "term.rs 只用畫面停住那一個");
         let reader = prod("bridge/core/mux_notice.rs");
         assert!(!reader.contains("atomic::write") && !reader.contains("fs::write"), "收發室只讀");
-        // 監看那一支只剩兩個通知檔自己寫
-        // mux_watch.rs 切成 mux_watch/ 底下的子模組後，寫兩個通知檔的 queue_blind／queue_notice 在 blind_notice.rs
-        let watch_all = [prod("launch/mux_watch.rs"), prod("launch/mux_watch/blind_notice.rs")].join("\n");
+        let watch_all = [prod("launch/mux_watch.rs"), prod("launch/mux_watch/blind_notice.rs"), prod("launch/mux_watch/crash_notice.rs")].join("\n");
         let watch = watch_all.as_str();
         assert!(!watch.contains("fn save(") && !watch.contains("fn write_state("), "舊的寫法不能加回來");
-        assert_eq!(watch.matches("atomic::write(").count(), 2);
-        assert!(watch.contains("atomic::write(&work_dir.join(BLIND_FILE)") && watch.contains("atomic::write(&work_dir.join(NOTICE_FILE)"));
+        assert_eq!(watch.matches("atomic::write(").count(), 3);
+        assert!(watch.contains("atomic::write(&work_dir.join(BLIND_FILE)") && watch.contains("atomic::write(&work_dir.join(NOTICE_FILE)") && watch.contains("atomic::write(&work_dir.join(CRASH_NOTICE_FILE)"));
         let own = prod("launch/watch_ledger.rs");
         assert_eq!(own.matches("atomic::write(").count(), 1);
         let body = |head: &str| own.split(head).nth(1).unwrap().split("\n}\n").next().unwrap();
@@ -224,13 +238,13 @@ mod tests {
         let attach = start.find("w.attach(terms.watch_ledger());").expect("監看用終端服務那一個");
         assert!(start.find("Watch::load(&file, ").unwrap() < attach && attach < start.find("loop {").unwrap());
         let quit = body(&lib, "fn quit_app(");
-        assert!(quit.contains("app.try_state::<Arc<launch::term::LiveTerms>>().map(|t| t.watch_ledger())"));
-        assert!(quit.contains("launch::mux_watch::note_user_quit(&app.state::<App>().work_dir, ledger.as_deref());"));
+        assert!(quit.contains("app.try_state::<Arc<launch::term::LiveTerms>>();"));
+        assert!(quit.contains("let mux = terms.as_ref().and_then(|t| t.mux_now());"));
+        assert!(quit.contains("launch::mux_watch::note_user_quit(&app.state::<App>().work_dir, ledger.as_deref(), mux);"));
         let note = body(&watch, "pub fn note_user_quit(");
-        assert!(note.find("l.seal();").expect("封存") < note.find("remove_file(").expect("刪檔"));
+        assert!(note.find("l.seal(").expect("封存") < note.find("remove_file(").expect("刪檔"));
         assert!(note.contains("elog!(\"結束時監看狀態檔刪不掉：{:?}\", e.kind());"), "刪不掉要記");
-        // 刪檔只有結束那一處：共用紀錄這一支不刪
         let own = src("launch/watch_ledger.rs", include_str!("watch_ledger.rs"));
-        assert!(own.contains("pub fn seal(&self) {") && !own.contains("remove_file"), "刪檔只留在 note_user_quit");
+        assert!(own.contains("pub fn seal(&self, how: Sealed) {") && !own.contains("remove_file"), "刪檔只留在 note_user_quit");
     }
 }

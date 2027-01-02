@@ -1,0 +1,8 @@
+{
+  "reason": "#8925 看別台終端等那台接上時，終端上方那條藍色「正在連到那台電腦」拿掉，只留底下狀態列那一條；終端畫面往上多出一列的位置，其他不變。",
+  "scenarios": [
+    "list-term-waitcolor",
+    "list-term-waitcolor-line",
+    "list-term-waitcolor-modern"
+  ]
+}

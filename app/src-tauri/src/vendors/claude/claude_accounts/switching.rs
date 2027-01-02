@@ -269,8 +269,12 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
         } else if unproven {
             elog!("切回 {email} 前核對隔離檔：{what}，留著下次再查");
         } else {
+            let real = give_to_owner(home, &l, &q)?;
             quar_done = Some(false);
-            elog!("切回 {email} 前核對隔離檔：{what}，刪掉");
+            match real {
+                Some(real) => elog!("切回 {email} 前核對隔離檔：{what}，存回 {real} 名下"),
+                None => elog!("切回 {email} 前核對隔離檔：{what}，刪掉"),
+            }
         }
     }
 

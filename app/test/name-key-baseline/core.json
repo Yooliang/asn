@@ -16,19 +16,35 @@
    "app/src-tauri/src/bridge/roster.rs": 4,
    "app/src-tauri/src/headless.rs": 1,
    "app/src-tauri/src/mailroom/names.rs": 3,
+   "app/src-tauri/src/vendors/pi/pi_control.rs": 1,
    "app/src-tauri/src/view/perm_remote.rs": 1
   },
   "R3": {
-   "app/src-tauri/src/bridge/roster.rs": 5
+   "app/src-tauri/src/bridge/roster.rs": 5,
+   "app/src-tauri/src/vendors/codex/codex_state.rs": 3
   },
   "R4": {
    "app/src-tauri/src/bridge/core.rs": 4,
    "app/src-tauri/src/bridge/core/quota.rs": 1,
    "app/src-tauri/src/bridge/core/roster_upload.rs": 1,
    "app/src-tauri/src/bridge/core/rotate.rs": 1,
-   "app/src-tauri/src/bridge/core/state_files.rs": 4,
+   "app/src-tauri/src/bridge/core/state_files.rs": 3,
    "app/src-tauri/src/bridge/launcher.rs": 1,
-   "app/src-tauri/src/bridge/rooms.rs": 2
+   "app/src-tauri/src/bridge/rooms.rs": 2,
+   "app/src-tauri/src/vendors/claude/claude_dirs.rs": 1,
+   "app/src-tauri/src/vendors/claude/claude_extra.rs": 1,
+   "app/src-tauri/src/vendors/claude/claude_extra/source.rs": 2,
+   "app/src-tauri/src/vendors/claude/claude_mod.rs": 1,
+   "app/src-tauri/src/vendors/claude/claude_quota.rs": 1,
+   "app/src-tauri/src/vendors/claude/claude_report.rs": 1,
+   "app/src-tauri/src/vendors/claude/claude_usage.rs": 4,
+   "app/src-tauri/src/vendors/claude/compact_window/observed.rs": 1,
+   "app/src-tauri/src/vendors/codex/codex_state.rs": 7,
+   "app/src-tauri/src/vendors/gemini/agy_quota.rs": 2,
+   "app/src-tauri/src/vendors/gemini/gemini_quota.rs": 2,
+   "app/src-tauri/src/vendors/gemini/gemini_quota/seen.rs": 1,
+   "app/src-tauri/src/vendors/grok/grok_quota.rs": 1,
+   "app/src-tauri/src/vendors/minimax/minimax_quota.rs": 3
   },
   "R5": {
    "app/src-tauri/src/android/android.rs": 3,
@@ -42,7 +58,7 @@
    "app/src-tauri/src/bridge/core/reply_notices.rs": 1,
    "app/src-tauri/src/bridge/core/rotate.rs": 2,
    "app/src-tauri/src/bridge/core/send_back_ops.rs": 1,
-   "app/src-tauri/src/bridge/corrlog.rs": 4,
+   "app/src-tauri/src/bridge/corrlog.rs": 3,
    "app/src-tauri/src/bridge/forward_selftest.rs": 1,
    "app/src-tauri/src/bridge/launcher.rs": 8,
    "app/src-tauri/src/bridge/login_alert.rs": 1,
@@ -56,7 +72,7 @@
    "app/src-tauri/src/lib/relay_ui_cmds.rs": 4,
    "app/src-tauri/src/lib/settings_cmds.rs": 1,
    "app/src-tauri/src/lib/view_poller.rs": 1,
-   "app/src-tauri/src/mailroom/cloud_invite.rs": 5,
+   "app/src-tauri/src/mailroom/cloud_invite.rs": 4,
    "app/src-tauri/src/mailroom/heartbeat.rs": 6,
    "app/src-tauri/src/mailroom/names.rs": 2,
    "app/src-tauri/src/mailroom/notice_name.rs": 5,
@@ -64,6 +80,9 @@
    "app/src-tauri/src/relay/builders.rs": 1,
    "app/src-tauri/src/relay/client.rs": 1,
    "app/src-tauri/src/relay/signed_calls.rs": 4,
+   "app/src-tauri/src/vendors/grok/grok_adopt.rs": 1,
+   "app/src-tauri/src/vendors/pi/pi_control.rs": 3,
+   "app/src-tauri/src/vendors/pi/pi_launch.rs": 2,
    "app/src-tauri/src/view/perm_remote.rs": 2,
    "app/src-tauri/src/view/view_d.rs": 3,
    "app/src-tauri/src/view/view_remote.rs": 1

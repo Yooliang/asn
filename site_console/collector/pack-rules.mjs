@@ -1,4 +1,4 @@
-import { firstLineOf, isTrusted, isUser, latestChecks, reviewerOf, reviewStatus, rollupChecks, settleAggregates, verdictOf } from './lib.mjs';
+import { checkState, currentChecks, dropCancelledTwins, firstLineOf, flowOf, isTrusted, isUser, reviewerOf, reviewStatus, rollupChecks, verdictOf } from './lib.mjs';
 import { jobInfo, workflowInfo } from './names.mjs';
 import { RIDE_LABEL, rideNote } from './pack-rule.mjs';
 import { LABEL } from './queries.mjs';
@@ -11,18 +11,22 @@ const TEMPLATE = '範本';
 const unique = (list) => [...new Set(list)];
 
 function latestRuns(suites) {
-  const runs = suites.filter((s) => s.workflowRun).sort((a, b) => a.databaseId - b.databaseId);
-  return [...new Map(runs.map((s) => [`${s.workflowRun.workflow.name}|${s.workflowRun.event}`, s])).values()].map((s) => ({
-    name: s.workflowRun.workflow.name,
-    done: s.status === 'COMPLETED',
-    conclusion: s.conclusion ?? '',
-  }));
+  const runs = suites.filter((s) => s.workflowRun).sort((a, b) => a.databaseId - b.databaseId).map((s) => {
+    const { workflow, event, createdAt } = s.workflowRun;
+    return {
+      flow: flowOf({ workflow: workflow.name, event }),
+      triggeredAt: createdAt,
+      state: checkState(s),
+      run: { name: workflow.name, done: s.status === 'COMPLETED', conclusion: s.conclusion ?? '' },
+    };
+  });
+  return [...new Map(dropCancelledTwins(runs).map((r) => [r.flow, r.run])).values()];
 }
 
 export function headChecks(commit) {
   const contexts = commit?.statusCheckRollup?.contexts ?? { totalCount: 0, nodes: [] };
   const suites = commit?.checkSuites ?? { totalCount: 0, nodes: [] };
-  const checks = settleAggregates(latestChecks(rollupChecks(commit)));
+  const checks = currentChecks(rollupChecks(commit));
   const runs = latestRuns(suites.nodes);
   const named = (state) => checks.filter((c) => c.state === state);
   const listed = new Set([...named('fail'), ...named('cancel')].map((c) => c.workflow));

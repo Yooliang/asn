@@ -19,6 +19,13 @@ export function liffRoute(pathname) {
   return { kind: 'unknown' }
 }
 
+export function liffStatePath(search) {
+  const state = new URLSearchParams(search ?? '').get('liff.state')
+  if (!state) return null
+  const url = new URL(`https://liff.invalid${/^[/?#]/.test(state) ? '' : '/'}${state}`)
+  return url.pathname.replace(/^\/{2,}/, '/')
+}
+
 export const liffPath = route => {
   const r = ROUTES.find(x => x.kind === route?.kind)
   return r && r.re.test(route.id ?? '') ? r.prefix + route.id : '/'

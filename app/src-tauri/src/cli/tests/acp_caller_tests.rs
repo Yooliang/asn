@@ -53,6 +53,8 @@ fn acp_entry(pid: u32, who: PartnerId, st: u64, sender: Option<&str>) -> Entry {
         bridge_started: BRIDGE_ST,
         window_started: st,
         acp_sender: sender.map(String::from),
+        term_sender: None,
+        own_only: false,
     }
 }
 
@@ -96,7 +98,7 @@ fn _3372_背景工作者可主動寄信與查群組_寄件人與夥伴代號皆�
     assert_eq!(c, 0);
     assert!(out.contains(&format!("判定（行程鏈）：pid={ACP_PID} name=Gemini")), "{out}");
     assert!(out.contains(&format!("（夥伴代號：{}）", pid_of('c'))), "{out}");
-    assert!(out.contains("Gemini（背景工作者）"), "{out}");
+    assert!(out.contains("Gemini（背景夥伴）"), "{out}");
 }
 
 #[test]

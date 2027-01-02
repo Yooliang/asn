@@ -3,10 +3,9 @@ use super::*;
 
 impl Core {
     pub(super) fn self_pull_dir(&self) -> std::path::PathBuf {
-        self.cfg.status_dir.with_file_name(crate::self_windows::DIR)
+        crate::self_windows::dir_in(&self.cfg.system_home)
     }
 
-    /// 這個名字有一筆還有效的登記（程序在、建立時間對得上）
     pub(super) fn self_pull_registered(&self, name: &str) -> bool {
         let created = self.created.clone();
         crate::self_windows::live(&self.self_pull_dir(), &|p| created(p)).iter().any(|e| e.name == name)
@@ -24,7 +23,7 @@ impl Core {
             self.log.line(&format!("id={} to={to}: self-pull window did not collect it in {} h, bounced", m.id, AWAIT_GRACE_MS / 3_600_000));
             if !quiet {
                 let text = format!("「{to}」要自己收信，這封放了 {} 小時都沒有被收走，退回給你。要找它，請等它上線收信後再寄，或改用別的方式聯絡。", AWAIT_GRACE_MS / 3_600_000);
-                self.send_back(&o, &text, None, Some(false)).await;
+                self.send_back_kept(&o, &text, None, Some(false)).await;
             }
             self.ack_ids(&[m.id.clone()]).await;
             self.self_pull_first.remove(&m.id);
@@ -109,18 +108,37 @@ impl Core {
     }
 
     pub(super) fn replied_directly(&self, id: &str) -> bool {
-        self.cfg.work_dir.join("replied").join(id).exists()
+        replied_directly_in(&self.cfg.work_dir, &self.ledger.replied, id)
+    }
+
+    pub(super) fn note_delivered(&self, p: &Pending) {
+        if let Err(e) = write_delivered(&self.cfg.work_dir, &p.id, &Delivered::of(p)) {
+            self.log.line(&format!("id={} delivery record not written: {e}", p.id));
+        }
     }
 
     pub(super) fn sent_to_sender(&self, p: &Pending) -> bool {
-        let mut names = vec![sent_mark_name(&p.target, &p.from_node, &p.from_agent), sent_mark_name(&p.target, &p.from_node, "")];
-        if crate::relay::is_person_alias(&p.from_agent) {
-            names.push(sent_mark_name(&p.target, &p.from_agent, ""));
+        sent_to_sender_in(&self.cfg.work_dir, &Delivered::of(p))
+    }
+
+    pub(super) fn drop_sent_marks_after(&self, now: u64) {
+        let marks = match std::fs::read_dir(self.cfg.work_dir.join("sent")) {
+            Ok(rd) => rd,
+            Err(e) => {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    self.log.line(&format!("sent marks not checked after the clock change: {e}"));
+                }
+                return;
+            }
+        };
+        for e in marks.flatten() {
+            let later = std::fs::read_to_string(e.path()).ok().and_then(|s| s.trim().parse::<u64>().ok()).is_some_and(|t| t >= now);
+            if later {
+                if let Err(err) = std::fs::remove_file(e.path()) {
+                    self.log.line(&format!("sent mark from before the clock change not removed: {err}"));
+                }
+            }
         }
-        names.iter().any(|n| {
-            let f = self.cfg.work_dir.join("sent").join(n);
-            std::fs::read_to_string(f).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|t| t >= p.t0).unwrap_or(false)
-        })
     }
 
     pub(super) fn prune_marks(&mut self) {
@@ -128,7 +146,7 @@ impl Core {
             return;
         }
         self.pruned_at = self.now;
-        for d in ["replied", "sent"] {
+        for d in ["replied", "sent", "delivered"] {
             if let Ok(rd) = std::fs::read_dir(self.cfg.work_dir.join(d)) {
                 for e in rd.flatten() {
                     let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|a| a.as_millis() as u64 > 86_400_000).unwrap_or(false);
@@ -168,4 +186,97 @@ impl Core {
         c.1 = now.max(1);
         c.0.clone()
     }
+}
+
+pub fn replied_directly_in(work_dir: &std::path::Path, ledger_replied: &crate::key_tables::MailIdSet, id: &str) -> bool {
+    work_dir.join("replied").join(id).exists() || ledger_replied.contains(id)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Delivered {
+    pub target: String,
+    pub target_id: Option<PartnerId>,
+    pub from_node: String,
+    pub from_agent: String,
+    pub t0: u64,
+}
+
+impl Delivered {
+    pub fn of(p: &Pending) -> Delivered {
+        Delivered { target: p.target.clone(), target_id: p.target_id.clone(), from_node: p.from_node.clone(), from_agent: p.from_agent.clone(), t0: p.t0 }
+    }
+
+    fn save(&self, file: &std::path::Path) -> Result<(), String> {
+        let mut body = serde_json::json!({ "target": self.target, "from_node": self.from_node, "from_agent": self.from_agent, "t0": self.t0 });
+        if let Some(id) = &self.target_id {
+            body["target_id"] = serde_json::json!(id);
+        }
+        crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
+    }
+
+    fn save_over(&self, file: &std::path::Path) -> Result<(), String> {
+        let written = std::fs::metadata(file).and_then(|m| m.modified()).map_err(|e| e.to_string())?;
+        self.save(file)?;
+        std::fs::OpenOptions::new().write(true).open(file).and_then(|f| f.set_modified(written)).map_err(|e| e.to_string())
+    }
+}
+
+pub fn sent_to_sender_in(work_dir: &std::path::Path, d: &Delivered) -> bool {
+    let mut names = vec![sent_mark_name(&d.target, &d.from_node, &d.from_agent), sent_mark_name(&d.target, &d.from_node, "")];
+    if crate::relay::is_person_alias(&d.from_agent) {
+        names.push(sent_mark_name(&d.target, &d.from_agent, ""));
+    }
+    let t0 = d.t0;
+    names.iter().any(|n| {
+        let f = work_dir.join("sent").join(n);
+        std::fs::read_to_string(f).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|t| t >= t0).unwrap_or(false)
+    })
+}
+
+pub fn mail_id_ok(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+pub fn write_delivered(work_dir: &std::path::Path, id: &str, d: &Delivered) -> Result<(), String> {
+    if !mail_id_ok(id) {
+        return Err(format!("bad mail id, delivery record not written: {id}"));
+    }
+    let file = work_dir.join("delivered").join(id);
+    if file.exists() { Ok(()) } else { d.save(&file) }
+}
+
+pub fn answered_mark(work_dir: &std::path::Path, id: &str) -> Result<(), String> {
+    if mail_id_ok(id) && work_dir.join("delivered").join(id).exists() {
+        return std::fs::write(work_dir.join("delivered").join(format!("{id}.done")), b"1").map_err(|e| e.to_string());
+    }
+    Ok(())
+}
+
+pub fn answered_in(work_dir: &std::path::Path, id: &str) -> bool {
+    mail_id_ok(id) && work_dir.join("delivered").join(format!("{id}.done")).exists()
+}
+
+pub fn follow_delivered(work_dir: &std::path::Path, p: &Pending) -> Result<(), String> {
+    let Some(old) = read_delivered(work_dir, &p.id) else { return Ok(()) };
+    let d = Delivered { target: p.target.clone(), target_id: p.target_id.clone().or_else(|| old.target_id.clone()), ..old.clone() };
+    if d == old { Ok(()) } else { d.save_over(&work_dir.join("delivered").join(&p.id)) }
+}
+
+pub fn rekey_delivered(work_dir: &std::path::Path, from: &PartnerId, to: &PartnerId) -> Result<(), String> {
+    let dir = match std::fs::read_dir(work_dir.join("delivered")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        dir => dir.map_err(|e| e.to_string())?,
+    };
+    let theirs = dir.flatten().filter_map(|e| Some((e.path(), read_delivered(work_dir, e.file_name().to_str()?)?))).filter(|(_, d)| d.target_id.as_ref() == Some(from));
+    let failed: Vec<String> = theirs.filter_map(|(file, d)| Delivered { target_id: Some(to.clone()), ..d }.save_over(&file).err()).collect();
+    if failed.is_empty() { Ok(()) } else { Err(failed.join("; ")) }
+}
+
+pub fn read_delivered(work_dir: &std::path::Path, id: &str) -> Option<Delivered> {
+    if !mail_id_ok(id) {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(work_dir.join("delivered").join(id)).ok()?).ok()?;
+    let s = |k: &str| v.get(k).and_then(serde_json::Value::as_str).map(String::from);
+    Some(Delivered { target: s("target")?, target_id: s("target_id").and_then(|id| id.parse().ok()), from_node: s("from_node")?, from_agent: s("from_agent").unwrap_or_default(), t0: v.get("t0")?.as_u64()? })
 }

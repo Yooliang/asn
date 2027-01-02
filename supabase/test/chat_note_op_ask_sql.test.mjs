@@ -22,7 +22,7 @@ const fn = (sql, name) => {
   return sql.slice(s, sql.indexOf('$function$;', sql.indexOf('$function$', s) + 5) + 11)
 }
 const golden = JSON.parse(fs.readFileSync(new URL('../../app/test/golden/op-note-3163.json', import.meta.url), 'utf8'))
-const CODES = [...new Set(['handover_ok', 'handover_noshow', 'handover_kept', 'ask_allowed', 'ask_allowed_always', 'ask_denied', 'op_failed', ...golden.reasons.map((r) => r.code)])]
+const CODES = [...new Set(['handover_ok', 'handover_noshow', 'handover_kept', 'ask_allowed', 'ask_allowed_always', 'ask_denied', 'op_failed', ...[...golden.reasons, ...golden.queued].map((r) => r.code)])]
 
 test('靜態：回復檔兩支函式逐字等於上一版；版本號沒撞；只開給 service_role', () => {
   assert.equal(files.filter((f) => f.startsWith('20261209100000_')).length, 1)
@@ -40,8 +40,7 @@ const PID = 'p_0123456789abcdef0123'
 const PUB = 'a'.repeat(43)
 
 async function boot(upTo = F) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -49,14 +48,15 @@ async function boot(upTo = F) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files.filter((f) => f <= upTo)) await db.exec(read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`, ...files.filter((f) => f <= upTo).map((f) => read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))]
+  const db = track(await PGlite.after(steps))
   await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine) values
       ('${PC}', '工作電腦', 'k1', 'bell-pc', 'member', '${T1}', '${U1}', 'active', '電腦'),
       ('${PHN}', '手機', 'k2', 'bell-ph', 'member', '${T1}', '${U1}', 'active', '手機');
     insert into relay.device_keys(node, tenant_id, sign_pub) values ('${PC}', '${T1}', '${PUB}');
+    do $$ begin if to_regprocedure('public.asn_relay_dm_rooms_set(uuid, boolean)') is not null then perform public.asn_relay_dm_rooms_set('${U1}', false); end if; end $$;
     insert into relay.partners(partner_id, tenant_id, node, current_name) values ('${PID}', '${T1}', '${PC}', '甲');`)
   return db
 }

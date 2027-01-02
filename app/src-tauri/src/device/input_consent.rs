@@ -61,6 +61,15 @@ pub fn bar_label(who: &Who) -> String {
     format!("{name}（指紋 {fp}{first}）")
 }
 
+pub fn web_bar_label(browser: &str) -> String {
+    let name = clean(browser, NAME_MAX);
+    if name.is_empty() || !crate::device_id::display_name_ok(&name) {
+        "網頁".to_string()
+    } else {
+        format!("網頁（{name}）")
+    }
+}
+
 #[cfg(feature = "gui")]
 pub fn login_ok_text(device: &str, node: &str, sign_pub: &str, signed: bool) -> String {
     let name = clean(device, NAME_MAX);

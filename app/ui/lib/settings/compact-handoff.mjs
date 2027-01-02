@@ -1,4 +1,8 @@
-// 「壓縮 N 次自動交接」（#1852）的次數：2～10，缺值或不是數字用預設 3。跟 Rust（bridge/compact.rs 的 clamp_n）認的範圍一樣。
+import { codexManageOn } from '../core/flags.mjs'
+import { t } from '../i18n/t.mjs'
+
+export const handoffHelp = () => t('handoff.quota_help', { who: codexManageOn() ? t('handoff.either') : t('handoff.with_pi') })
+
 export const COMPACT_N_MIN = 2
 export const COMPACT_N_MAX = 10
 export const COMPACT_N_DEFAULT = 3

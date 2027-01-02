@@ -406,10 +406,10 @@ mod tests {
 
     #[test]
     fn _8021_守門_讀到畫面才記有沒有在等人() {
-        let watch = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/term/watch.rs"));
-        assert!(watch.contains("None if schedule.early(id, now, &ids) => windows.push((id.clone(), schedule.early_pace(id, now))),"));
-        let note = "if result.is_ok() {\n                    schedule.note_asking(&id, notices.get(&id).map(|n| n.code), now);\n                }";
-        assert!(watch.find("record_notice(").unwrap() < watch.replace("\r\n", "\n").find(note).expect("讀失敗不算沒在等"), "先更新提醒再記");
+        let watch = crate::settings::src_scan::prod_source(include_str!("term/screen_loop.rs")).replace("\r\n", "\n");
+        assert!(watch.contains("} else if self.schedule.early(&id, now, &ids) {\n                let pace = self.schedule.early_pace(&id, now);"));
+        let note = "if view.is_ok() {\n            self.schedule.note_asking(id, self.notices.get(id).map(|n| n.code), now);";
+        assert!(watch.find("record_notice(").unwrap() < watch.find(note).expect("讀失敗不算沒在等"), "先更新提醒再記");
     }
 
     #[test]

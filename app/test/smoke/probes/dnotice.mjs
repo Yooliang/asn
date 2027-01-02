@@ -54,6 +54,9 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
     if (!listShown(list) || !shown(page())) return { ok: false, why: '窄視窗的通知分頁應該是整頁的手機通知頁' };
     if (page().querySelector('.m-head .m-title')?.textContent.trim() !== '通知') return { ok: false, why: '通知頁標題列應寫「通知」' };
     if (document.querySelector('.asn-notice-feed.list, .nt-row, .asn-notice-detail')) return { ok: false, why: '窄視窗不該再有電腦版的通知清單或右邊內容' };
+    if (page().querySelector('.nt-chips')) return { ok: false, why: '窄視窗通知頁的分類小籤預設應該收起來' };
+    page().querySelector('.m-head .m-notice-filter').click();
+    for (let i = 0; i < 40 && !page().querySelector('.nt-chips'); i++) await sleep(50);
     const nChips = [...page().querySelectorAll('.nt-chips .nt-chip')].map(e => e.textContent.trim()).join('／');
     if (nChips !== '全部／卡住／登入／額度／安全／交接／其他') return { ok: false, why: '窄視窗通知頁的分類小籤不對：' + nChips };
     if (page().querySelector('.nt-all')) return { ok: false, why: '窄視窗通知頁已自動標已讀，不該再有「全部標為已讀」' };

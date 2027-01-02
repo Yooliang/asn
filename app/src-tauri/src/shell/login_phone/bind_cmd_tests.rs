@@ -66,15 +66,14 @@ async fn 不是服務帳號執行_拒絕() {
 }
 
 #[tokio::test]
-async fn 整個命令_印網址與短碼_核准後完成_bridge_log_有紀錄但沒有短碼() {
+async fn 整個命令_印短碼不印網址_核准後完成_bridge_log_有紀錄但沒有短碼() {
     let api = FakeApi::start();
     api.on("device_key_publish", 409, r#"{"error":"sign_required"}"#).on("device_key_publish", 200, r#"{"ok":true,"signed":true}"#).on("device_key_bind_start", 200, BIND_OK);
     let d = tempfile::tempdir().unwrap();
     let (r, out) = run(&api, d.path(), false, Some(1000)).await;
     r.unwrap();
     let text = out.join("\n");
-    assert!(text.contains("https://myasn.app/link/\n") && text.contains("短碼：ABCD-2345") && text.contains("已完成"), "{text}");
-    assert!(out.iter().all(|l| !(l.contains("https://") && l.contains("ABCD"))));
+    assert!(text.contains("短碼：ABCD-2345") && !text.contains("://") && text.contains("已完成"), "{text}");
     let log = std::fs::read_to_string(d.path().join("bridge.log")).unwrap();
     let body = log_body(&log);
     assert!(log.contains("bind: ") && !body.contains("ABCD") && !body.contains("2345"), "{log}");
@@ -95,3 +94,16 @@ fn bridge_log_找短碼前先去掉每行開頭的時間戳_時間戳含短碼�
     assert!(log_body("1797559523459 bind: 完成\n2345 沒有時間戳的續行").contains("2345"));
 }
 
+
+#[tokio::test]
+async fn _9240_雲端代理綁定時金鑰不被接受_叫他用雲端那種登入() {
+    for (cloud, want) in [(false, key_bind::REVOKED_TEXT.to_string()), (true, key_bind::REVOKED_TEXT.replace("login", "login --cloud"))] {
+        let api = FakeApi::start();
+        api.on("device_key_publish", 401, r#"{"error":"unauthorized"}"#);
+        let d = tempfile::tempdir().unwrap();
+        if cloud {
+            crate::cloud_node::joined(d.path(), "t1-cloud", None);
+        }
+        assert_eq!(run(&api, d.path(), false, Some(1000)).await.0.unwrap_err(), want);
+    }
+}

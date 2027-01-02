@@ -25,8 +25,8 @@ fn tmps(dir: &Path) -> Vec<String> {
 }
 
 #[test]
-fn 原檔是什麼權限_換完就還是什麼權限_三種非私人的類別都一樣() {
-    for (name, opts) in [("設定", SETTINGS), ("佇列", QUEUE), ("狀態", STATE)] {
+fn 原檔是什麼權限_換完就還是什麼權限_兩種非私人的類別都一樣() {
+    for (name, opts) in [("設定", SETTINGS), ("狀態", STATE)] {
         for mode in [0o600, 0o640, 0o664, 0o444, 0o755] {
             let d = tempfile::tempdir().unwrap();
             let p = put(d.path(), mode);
@@ -64,12 +64,14 @@ fn 原檔不存在_維持現狀_不帶任何權限() {
 
 #[test]
 fn 私人類_不帶原檔權限_一律只有本人能讀寫() {
-    for mode in [0o644, 0o640, 0o444, 0o755] {
-        let d = tempfile::tempdir().unwrap();
-        let p = put(d.path(), mode);
-        write(&p, b"new", SECRET_SETTINGS).unwrap();
-        assert_eq!(std::fs::read_to_string(&p).unwrap(), "new", "{mode:o}");
-        assert_eq!(mode_of(&p), 0o600, "原檔 {mode:o} 的寬權限不會被帶回來");
+    for (name, opts) in [("帳號", SECRET_SETTINGS), ("佇列", QUEUE)] {
+        for mode in [0o644, 0o640, 0o444, 0o755] {
+            let d = tempfile::tempdir().unwrap();
+            let p = put(d.path(), mode);
+            write(&p, b"new", opts).unwrap();
+            assert_eq!(std::fs::read_to_string(&p).unwrap(), "new", "{name} {mode:o}");
+            assert_eq!(mode_of(&p), 0o600, "{name}：原檔 {mode:o} 的寬權限不會被帶回來");
+        }
     }
 }
 

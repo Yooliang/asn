@@ -33,9 +33,11 @@ use std::sync::Mutex;
 mod busy;
 mod gauge;
 mod ledger;
+mod worker;
 use busy::Deferred;
 use gauge::{call_ready, Gauge, Seen};
 pub use ledger::{write_body, Ledger, Snapshot, LEDGER_FILE};
+pub use worker::WorkerWin;
 
 pub const N_MIN: u32 = 2;
 pub const N_MAX: u32 = 10;
@@ -82,7 +84,16 @@ struct Mark {
     auto_pre: Option<u64>,
 }
 
+fn codex_mark(line: &str, since_ms: u64) -> Option<Mark> {
+    let v = serde_json::from_str::<Value>(line.trim()).ok().filter(|v| v["type"] == "compacted")?;
+    let ms = v["timestamp"].as_str().and_then(ts_ms).filter(|ts| *ts >= since_ms)?;
+    Some(Mark { ms, auto_pre: None })
+}
+
 fn compact_mark(line: &str, since_ms: u64) -> Option<Mark> {
+    if line.contains("\"type\":\"compacted\"") {
+        return codex_mark(line, since_ms);
+    }
     if !line.contains("compact_boundary") {
         return None;
     }
@@ -97,8 +108,7 @@ fn compact_mark(line: &str, since_ms: u64) -> Option<Mark> {
     Some(Mark { ms, auto_pre })
 }
 
-/// `2026-11-20T09:00:00.123Z` → 毫秒
-fn ts_ms(s: &str) -> Option<u64> {
+pub(crate) fn ts_ms(s: &str) -> Option<u64> {
     let (head, frac) = match s.split_once('.') {
         Some((h, f)) => (format!("{h}Z"), f.trim_end_matches('Z')),
         None => (s.to_string(), ""),
@@ -161,9 +171,8 @@ impl Progress {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Quota {
     Known { five: f64, week: f64 },
-    /// 這個帳號的額度資料沒有 5 小時窗（用量回應裡 five_hour 是 null，見 `claude_quota::query_usage`），而且這份資料夠新：只看每週（#2409 第 2 步）
     WeeklyOnly { week: f64 },
-    /// 讀不到、過期、登入失效、這個視窗用自訂設定資料夾：一律當不確定
+    PaidByUse { usable: bool },
     Unknown,
 }
 
@@ -245,17 +254,13 @@ pub fn quota_with_reason(v: &Value, custom: Option<&str>, view_why: Option<&str>
     }
 }
 
-// ---------- 狀態機 ----------
 
-/// 沒自動交接的原因（通知信與畫面「請交接」用）
 #[derive(Clone, Debug, PartialEq)]
 pub enum Why {
-    /// 額度不夠：哪一個窗（"5 小時"／"每週"）剩幾 %
     Quota { which: &'static str, pct: u32, limit: u32 },
+    NoBalance,
     Unknown,
-    /// 設定沒勾
     Off,
-    /// 自動交接做了但沒成功（狀態用；寄信走 `MailKind::FailedRetry`）
     Failed,
 }
 
@@ -268,7 +273,7 @@ pub enum Hold {
 impl Hold {
     pub fn of(why: &Why) -> Option<Hold> {
         match why {
-            Why::Quota { .. } => Some(Hold::Quota),
+            Why::Quota { .. } | Why::NoBalance => Some(Hold::Quota),
             Why::Unknown => Some(Hold::Unknown),
             Why::Off | Why::Failed => None,
         }
@@ -296,17 +301,13 @@ pub struct Ctx {
 pub struct Win {
     pub sid: String,
     pub name: String,
-    /// 已壓縮次數（開窗之後）；輪數＝count＋1
     pub count: u32,
-    /// 這個視窗可能用自訂的 CLAUDE_CONFIG_DIR（別的設定資料夾、可能別的帳號）：這台目前登入帳號的額度不能代表它，一律當讀不到
     pub custom_config: bool,
-    /// 上下文用量；讀不到（沒有狀態檔、過期、沒有用量欄位）是 None，退回壓縮完才叫
     pub context: Option<Ctx>,
-    /// 最近一筆壓縮標記的時間（毫秒），沒壓縮過是 0：用量讀數要比它新才算數
     pub last_compact_ms: u64,
+    pub own_quota: Option<Quota>,
 }
 
-/// 通知信的種類（對應後台 compact_notice 的 kind）
 #[derive(Clone, Debug, PartialEq)]
 pub enum MailKind {
     Auto { pct5: Option<u32> },
@@ -387,6 +388,7 @@ pub fn judge(enabled: bool, quota: &Quota, quota_used_pct: u32) -> Result<Option
     let min_left = f64::from(100 - limit);
     match quota {
         Quota::Unknown => Err(Why::Unknown),
+        Quota::PaidByUse { usable } => usable.then_some(None).ok_or(Why::NoBalance),
         Quota::WeeklyOnly { week } => {
             if *week < min_left {
                 Err(Why::Quota { which: "每週", pct: pct(*week), limit })
@@ -488,8 +490,7 @@ impl Tracker {
                 s.phase = if self.ledger.get(&key).is_some_and(|r| r.round > 0) { Phase::Remind(Why::Failed) } else { Phase::Counting };
                 continue;
             }
-            // 這個視窗可能用自訂設定資料夾：額度不能代表它，當讀不到
-            let q = if w.custom_config { &Quota::Unknown } else { i.quota };
+            let q = if w.custom_config { &Quota::Unknown } else { w.own_quota.as_ref().unwrap_or(i.quota) };
             let verdict = judge(i.enabled, q, i.quota_used_pct);
             if verdict.is_ok() {
                 self.held.remove(&w.sid);
@@ -705,14 +706,15 @@ pub fn row_json(sid: &str) -> Value {
     }
 }
 
-/// 交給後台 compact_notice 的欄位：(kind, reason, pct)
+pub const REMIND_NO_BALANCE: &str = "remind_no_balance";
+
 pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<u32>) {
     match k {
         MailKind::Auto { pct5 } => ("auto", None, *pct5),
         MailKind::Remind(Why::Quota { which, pct, .. }) => ("remind_quota", Some(which), Some(*pct)),
         MailKind::Remind(Why::Unknown) => ("remind_unknown", None, None),
+        MailKind::Remind(Why::NoBalance) => (REMIND_NO_BALANCE, None, None),
         MailKind::Remind(Why::Off) => ("remind_off", None, None),
-        // 舊橋寄的種類：新橋失敗改寄下面那一種（每一輪叫了沒成功寄一封），後台仍認得它
         MailKind::Remind(Why::Failed) => ("remind_failed", None, None),
         MailKind::FailedRetry => ("remind_failed_retry", None, None),
         MailKind::Unconfirmed => ("auto_noshow", None, None),

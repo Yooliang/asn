@@ -27,7 +27,14 @@ export function plainNetwork(msg) {
   const head = s.slice(0, at).replace(/[\s：:（(]+$/, '').replace(new RegExp(`^[a-z][a-z0-9_]* (?=${CONNECT_FAILED})`), '')
   const late = isTimeout(s) ? `（${TIMED_OUT}）` : ''
   if (!head || head.startsWith(CONNECT_FAILED)) return `${CONNECT_FAILED}：${OFFLINE_TEXT}${late}`
+  if (head.startsWith('連不上')) return `${head}，請檢查網路${late}`
   return `${head}：${NET_TEXT}${late}`
+}
+export function plainReported(raw) {
+  const said = String(raw ?? '')
+  const text = plainNetwork(said)
+  if (text !== said) console.warn('[ASN]', `回報的失敗原文：${said}`)
+  return text
 }
 
 export const stripCode = s => String(s ?? '').replace(/^\s*\[[a-z]+:[a-z_]+\]\s*/, '')
@@ -120,9 +127,7 @@ export function knownPeerErrorText(e) {
   return KNOWN_PEER_FAILED_TEXT
 }
 
-/** 要本人登入卻沒登入、語音辨識還沒下載：認 invoke 出口拆出來的代號（#2814）。傳整個錯誤進來，不要只傳 message；中文比對只給沒帶代號的字串 */
 export const isSignedOut = e => e?.code === 'auth:signed_out' || /尚未登入/.test(msgOf(e))
 export const isSttMissing = e => e?.code === 'stt:not_downloaded' || /還沒下載/.test(msgOf(e))
 
-/** 查詢代碼操作失敗：後台說「尚未登入」就請使用者先登入，其他一律說白話；原文由出口寫進 ui.log。文字表由呼叫端傳入（避免跟 quota-readers 互相引用） */
 export const quotaShareErrorText = (e, text) => (isSignedOut(e) ? text.failLogin : text.failShare)

@@ -9,7 +9,7 @@ use super::*;
 fn _2863_經trait問wezterm實作_與直接呼叫既有方法同結果() {
     use crate::launch::term_port::{TermPort, ViewMeta};
     let (rig, _) = mux_rig();
-    let (id, _) = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &BTreeMap::new()).unwrap();
+    let id = rig.svc.start("grok", &rig.cwd, &rig.config).unwrap();
     let port: &dyn TermPort = &rig.svc;
     *rig.runner.inner.screen.borrow_mut() = "\x1b[31m紅".into();
     assert_eq!(port.text(&id).unwrap(), "\x1b[31m紅");
@@ -136,13 +136,9 @@ fn set(data: &Path, manage: bool, old_input_off: bool, mobile_off: bool) {
     if old_input_off {
         let body = serde_json::json!({"allow_remote_launch": manage, "mobile_view_off": mobile_off, "remote_input_off": true}).to_string();
         crate::settings::atomic::write(&crate::bridge::settings_path(data), body.as_bytes(), crate::settings::atomic::SETTINGS).unwrap();
-        return;
     }
-    crate::bridge::update_settings(data, |s| {
-        s.allow_remote_launch = manage;
-        s.mobile_view_off = mobile_off;
-    })
-    .unwrap();
+    crate::settings::account_security::put(data, "remote_launch", manage).unwrap();
+    crate::settings::account_security::put(data, "mobile_view", !mobile_off).unwrap();
 }
 
 #[test]
@@ -279,4 +275,27 @@ fn _4215_遠端打字停在切換模型框_enter_與數字鍵不交_其他鍵照
     assert_eq!(sent, vec!["a".to_string()], "Enter 與數字鍵不交，其他鍵照常");
     let log = shell.0.borrow().join("\n");
     assert!(log.contains("input refused switch_model"), "{log}");
+}
+
+#[test]
+fn 遠端打字停在切換模型框_被擋下的批數跟著畫面幀告訴看的那一台() {
+    use crate::view_stream::TPort;
+    let (rig, _) = mux_rig();
+    open_partner(&rig);
+    let data = tempfile::tempdir().unwrap();
+    set(data.path(), true, false, false);
+    let (mut port, _shell, runner, input, _keep) = live_port_of(rig, data.path(), "小乙", true, false);
+    let input = input.unwrap();
+    *runner.inner.screen.borrow_mut() = "一般畫面".into();
+    typed(&input, 1, "a", false);
+    assert!(port.input(1).is_ok());
+    assert_eq!(port.keys_dropped(), None, "沒擋過：幀裡沒有這一欄");
+    *runner.inner.screen.borrow_mut() = "──────────────────────────────\n Switch model?\n Your next response will be slower and use more tokens\n\n This conversation is cached for the current model. Switching to Sonnet means the full history gets re-read.\n\n ❯ 1. Yes, switch to Sonnet\n   2. No, go back\n".into();
+    typed(&input, 2, "1", false);
+    typed(&input, 3, "b", false);
+    assert!(port.input(2).is_ok());
+    assert_eq!(port.keys_dropped(), Some(1), "擋下一批就記一批");
+    typed(&input, 4, "\r", false);
+    assert!(port.input(3).is_ok());
+    assert_eq!(port.keys_dropped(), Some(2), "數字一直往上加，看的那一台看到變大就提示");
 }

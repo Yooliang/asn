@@ -12,10 +12,7 @@ import { styleCss } from '../helpers/ui-css.mjs'
 
 const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
 
-// 允許清單：{ file: 檔名, selector: 選擇器, why: 原因 }。目前是空的：
-// 三種外觀、電腦與手機都是亮色，沒有任何一條「只跟著系統深色走」的規則站得住腳。
-// 之後若真的做了整頁一致變深的外觀，請改用 :root[data-skin="dark"] 當條件，不要加到這裡。
-const ALLOW = []
+const ALLOW = [{ file: 'pages/quota-widget/quota-widget.css', selector: '.qw', why: '額度小工具是放在桌面上的獨立小視窗，整塊一起換色，不會有零星幾塊變暗' }]
 const DARK_SKIN_GATE = /:root\[data-skin=["']?dark["']?\]/
 
 const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {

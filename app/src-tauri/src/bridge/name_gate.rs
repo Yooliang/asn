@@ -166,10 +166,12 @@ mod tests {
         }
     }
 
-    // ---- 守門（#2498 PR-3c-1）：名字規則只有一個出口 ----
-    // 全 src 正式碼掃描（`settings::src_scan::prod_files`：去掉 #[cfg(test)] 項目與外部測試檔，並檢查掃到的檔數不會假綠），
-    // 再去掉註解（註解裡寫到字樣不算）。「還沒收斂」的清單只准變少：實際比清單多紅、比清單少也紅（要同步改清單）。
     use std::collections::BTreeMap;
+
+    fn in_partner_ops(rel: &str) -> bool {
+        let moved = || include_str!("partner_ops.rs").lines().filter_map(|l| Some(l.trim().strip_prefix("#[path = \"")?.strip_suffix("\"]")?.trim_start_matches(['.', '/'])));
+        rel == "bridge/partner_ops.rs" || rel.starts_with("bridge/partner_ops/") || moved().any(|m| m == rel)
+    }
 
     fn prod_sources() -> Vec<(String, String)> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -234,7 +236,7 @@ mod tests {
         let want = expect(&[
             ("launch/config.rs", 2),
             ("bridge/engines/acp_config.rs", 1),
-            ("bridge/engines/grok_adopt.rs", 1),
+            ("vendors/grok/grok_adopt.rs", 1),
             ("bridge/engines/pi_adopt.rs", 1),
             ("relay/builders.rs", 1),
         ]);
@@ -252,15 +254,15 @@ mod tests {
         }
     }
 
-    /// G4：partner_ops 拿「手機給的名字」比對視窗的 `==`／`!=`，次數只准變少。
-    /// 新的比對請走 `window_called`／`typed_name_in_use`／`shares_name_with_other`。清單已空：
-    /// reopen 收舊 pid 與等新視窗（現名對現名，要逐字才對）改問 `same_raw_name`；「新名字和現在一樣」、喚醒的「已在線上」、
-    /// 「現名與手機給的名字是否不同」都問 `window_called`；pi 的登記檔照對話編號認視窗
     #[test]
     fn 守門_遠端操作比對名字只准經比較函式() {
+        let moved: Vec<String> = prod_sources().into_iter().map(|(r, _)| r).filter(|r| r.starts_with("vendors/") && in_partner_ops(r)).collect();
+        for file in ["vendors/pi/compact_pi.rs", "vendors/pi/pi_queue.rs", "vendors/pi/pi_handover.rs", "vendors/pi/pi_ops.rs", "vendors/pi/pi_engine_ops.rs", "vendors/pi/pi_slash.rs", "vendors/codex/codex_manage.rs", "vendors/codex/codex_compact.rs", "vendors/codex/codex_slash.rs"] {
+            assert!(moved.iter().any(|m| m == file), "搬到各家資料夾的也要查：{file}，現在查 {moved:?}");
+        }
         let pats = ["== t.name", "== op.name", "!= op.name", "== Some(name)", "!= Some(name)", "== new_name", "!= Some(new_name)"];
         let mut got = BTreeMap::new();
-        for (rel, prod) in prod_sources().into_iter().filter(|(r, _)| r == "bridge/partner_ops.rs" || r.starts_with("bridge/partner_ops/")) {
+        for (rel, prod) in prod_sources().into_iter().filter(|(r, _)| in_partner_ops(r)) {
             for p in pats {
                 let n = prod.matches(p).count();
                 if n > 0 {
@@ -312,18 +314,15 @@ mod tests {
         assert!(fn_body("bridge/partner_ops.rs", "fn take_turn_with(").contains("self.claim("), "一般操作搶位只經 claim");
         let command = fn_body("bridge/partner_ops.rs", "fn command_blocking(");
         assert!(command.contains("job.partner") && command.contains("self.claim("), "斜線指令與一般操作共用同一份 inflight，鍵是指定那一位的代號");
-        assert!(fn_body("bridge/partner_ops.rs", "fn handover(").contains("HandingGuard::new(&self.handing, &lock_key(&op.partner_id)"), "換班等待的鍵要與搶位同一把");
+        assert!(fn_body("bridge/partner_ops.rs", "fn handover_with(").contains("HandingGuard::new(&self.handing, &lock_key(&op.partner_id)"), "換班等待的鍵要與搶位同一把");
         let begin = fn_body("bridge/partner_ops.rs", "fn begin(");
         assert!(begin.contains("window_ident(&op.partner_id)") && begin.contains("take_turn_with(") && begin.contains("release("), "begin 照代號算身分再搶位，做完 release");
-        // 寫入口只有這幾處：自己動 inflight／HandingGuard::new 都不准另外出現
         let close_dup = fn_body("bridge/partner_ops/dup.rs", "fn close_dup(");
         assert!(close_dup.contains("same_name.iter()") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight，鍵是那幾位的代號");
-        // （bridge/launcher.rs 有它自己的 inflight，是開新視窗的另一回事，不算）
-        let ops_inflight: crate::key_tables::SourcePathMap<usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
+        let ops_inflight: crate::key_tables::SourcePathMap<usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| in_partner_ops(f)).collect();
         assert_eq!(ops_inflight, expect(&[("bridge/partner_ops/window_find.rs", 3)]), "PartnerOps 的 inflight 只准 claim、release 動它（busy 只讀有沒有人在做）");
-        assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops/resume_ops.rs", 1)]));
-        // 鍵不准再直接拿手機給的名字轉小寫
-        for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {
+        assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops/handover.rs", 1)]));
+        for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover_with("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {
             let body = fn_body(file, sig);
             assert!(!body.contains("to_lowercase()"), "{sig} 不准自己 to_lowercase 當鍵：鍵是夥伴代號（lock_key）");
         }
@@ -344,9 +343,14 @@ mod tests {
         assert!(who.contains("directory_snapshot::read("), "夥伴代號只讀橋寫的快照檔");
         assert!(who.contains("source_confirmed("), "認代號前要先做來源與新鮮度確認");
         let source = fn_body("cli/caller.rs", "fn source_confirmed(");
-        for need in ["env.started)(", "env.alive)(", "env.is_asn)(", "started_confirm", "window_started", "bridge_started"] {
+        for need in ["started_confirm", "matches_note("] {
             assert!(source.contains(need), "來源確認要核對 {need}");
         }
+        let same = fn_body("cli/caller.rs", "fn matches_note(");
+        for need in ["env.started)(", "env.alive)(", "env.is_asn)(", "window_started", "bridge_started"] {
+            assert!(same.contains(need), "來源確認要核對 {need}");
+        }
+        assert_eq!(counts(&["partner_for_reading("]), expect(&[("cli/caller.rs", 1), ("cli/ledger_cmd.rs", 2), ("cli/recv_ledger.rs", 1), ("cli/room.rs", 1), ("cli/send_pair.rs", 1)]), "建立時間不夠準也認代號，只准讀這台自己的收信帳本用");
         let in_use = fn_body("cli/caller.rs", "fn name_in_use_by_live_window(");
         assert!(in_use.contains("same_name("), "「同名」只有 same_name 一份判斷");
         assert!(!in_use.contains("== name"), "不准自己拿 == 比名字");
