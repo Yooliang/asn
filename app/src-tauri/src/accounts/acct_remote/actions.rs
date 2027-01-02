@@ -66,6 +66,8 @@ pub type Switch = Box<dyn FnOnce(&str) -> Result<String, String> + Send>;
 pub fn local_switch_of(vendor: &str) -> Switch {
     if vendor == "codex" {
         Box::new(|e: &str| crate::codex_library::local_switch(e).map(|o| o.notice))
+    } else if vendor == "minimax" {
+        Box::new(|e: &str| crate::minimax_accounts::local_switch(e).map(|o| o.notice))
     } else if vendor == "grok" {
         Box::new(|e: &str| crate::grok_accounts::local_switch(e).map(|o| o.notice))
     } else {
