@@ -1,4 +1,7 @@
+use crate::quota_readers::ReadWindows;
 use crate::vendor_adapter::{Menu, ModelList, ModelRows, Resting, VendorAdapter};
+use serde_json::Value;
+use std::path::Path;
 
 pub mod menu;
 pub mod screen;
@@ -37,6 +40,10 @@ impl VendorAdapter for Grok {
 
     fn menu(&self, screen: &str) -> Option<Menu> {
         menu::read(screen)
+    }
+
+    fn quota_in_use<'a>(&self, home: &Path, read: &'a ReadWindows) -> Option<&'a Vec<Value>> {
+        read.get("grok")?.get(&crate::grok_accounts::current_login(home)?.email)
     }
 
     fn model_list(&self) -> ModelList {

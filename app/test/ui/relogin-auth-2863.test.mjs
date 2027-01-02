@@ -28,7 +28,7 @@ test('節點句子逐字相同：程式名、逾時、授權碼不完整、要�
   assert.equal(constOf(run, 'DECLINED_TEXT'), DECLINED_TEXT)
   assert.equal(constOf(run, 'CANCELLED_TEXT'), CANCELLED_TEXT)
   assert.equal(constOf(run, 'CODE_AGAIN'), AUTH_AGAIN_TEXT)
-  const verify = rust('shell/login_phone/verify.rs')
+  const verify = rust('vendors/claude/claude_login_phone_verify.rs')
   assert.equal(constOf(verify, 'NEED_PAIR'), NEED_PAIR_TEXT)
   assert.equal(constOf(verify, 'OLD_KEY'), OLD_KEY_TEXT)
   assert.ok(rust('shell/login_phone/binary.rs').includes(ENTRY_TEXT.notInstalled), '未安裝的句子與節點的逐字相同')

@@ -1,4 +1,7 @@
+use crate::quota_readers::ReadWindows;
 use crate::vendor_adapter::{Menu, Refused, Resting, VendorAdapter};
+use serde_json::Value;
+use std::path::Path;
 
 pub mod menu;
 pub mod refused;
@@ -42,5 +45,17 @@ impl VendorAdapter for MiniMax {
 
     fn refused(&self, who: &str, error: &str, now_ms: i64) -> Option<Refused> {
         refused::read(who, error, now_ms)
+    }
+
+    fn compacts_unsaid(&self) -> bool {
+        true
+    }
+
+    fn quota_in_use<'a>(&self, _home: &Path, read: &'a ReadWindows) -> Option<&'a Vec<Value>> {
+        let all = read.get("minimax")?;
+        match crate::minimax_accounts::minimax_accounts_list().saved.into_iter().find(|a| a.current) {
+            Some(now) => all.get(&now.email),
+            None => all.values().next().filter(|_| all.len() == 1),
+        }
     }
 }
