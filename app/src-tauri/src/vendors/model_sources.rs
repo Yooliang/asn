@@ -19,6 +19,12 @@ pub enum Reads {
     Itself(fn(bool) -> Answer),
 }
 
+pub enum Remote {
+    No,
+    Arg(fn() -> bool),
+    Listed { profile: &'static str, label: &'static str },
+}
+
 pub struct ModelSource {
     pub id: &'static str,
     pub program: &'static str,
@@ -26,6 +32,8 @@ pub struct ModelSource {
     pub from_text: fn(&str) -> VendorModels,
     pub report_max: Option<usize>,
     pub slow_to_ask: bool,
+    pub on: fn() -> bool,
+    pub remote: Remote,
 }
 
 pub const SOURCES: [&ModelSource; Vendor::ALL.len()] = [
@@ -44,7 +52,7 @@ mod tests {
 
     #[test]
     fn _9545_每一家登記的就是它自己() {
-        assert_eq!(Vendor::ALL.map(|v| v as usize), std::array::from_fn(|i| i));
+        assert_eq!(Vendor::ALL.map(Vendor::id), ["claude", "codex", "gemini", "grok", "minimax", "muse", "pi"]);
         assert_eq!(SOURCES.map(|s| (s.from_text)("").vendor), SOURCES.map(|s| s.id.to_string()));
     }
 }

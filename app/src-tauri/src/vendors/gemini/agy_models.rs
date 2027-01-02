@@ -1,4 +1,4 @@
-use super::{ModelSource, Reads};
+use super::{ModelSource, Reads, Remote};
 use crate::agent_tools::models::{clean_env_from, collect, strip_bom, ModelEntry, Vendor, VendorModels};
 use crate::vendor_adapter::VendorAdapter;
 use crate::vendor_agy::Agy;
@@ -10,6 +10,8 @@ pub const SOURCE: ModelSource = ModelSource {
     from_text: |text| VendorModels::from_rows(Vendor::Gemini, text, parse_agy(text)),
     report_max: None,
     slow_to_ask: false,
+    on: || true,
+    remote: Remote::Listed { profile: "gemini", label: "agy" },
 };
 
 fn parse_agy(stdout: &str) -> Vec<ModelEntry> {
