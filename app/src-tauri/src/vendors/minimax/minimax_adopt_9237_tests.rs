@@ -174,7 +174,7 @@ fn _9237_正在忙就不關_真的對話記錄停在半路() {
     let home = tempfile::tempdir().unwrap();
     let talk = home.path().join(".minimax/v2/sessions/2027/01/01/01-54-22-584-session_bXZzXzRlNTJhYTljMjRlOTRhMGRhYzA1ZmVhYjRhMDAzMjQz");
     std::fs::create_dir_all(&talk).unwrap();
-    std::fs::write(talk.join("messages.jsonl"), include_str!("../../../../tests/fixtures/mcode-acp/0.9.4/asking.jsonl")).unwrap();
+    std::fs::write(talk.join("messages.jsonl"), include_str!("../../../tests/fixtures/mcode-acp/0.9.4/asking.jsonl")).unwrap();
     *r.env.mcode.home.lock().unwrap() = home.path().to_path_buf();
     refused(&r, &acp, ENTRY, "正在做事或等你回答");
 }
