@@ -5,7 +5,7 @@
 
 ## 一、三個動作在電腦上做什麼
 
-全部重用 `launch/switch.rs`（切換模型）已經驗過的機制：讀 `~/.claude/sessions/<pid>.json` 找到視窗 → 讀命令列 → 結束那個已確認的 pid（`kill_set`：只關 claude 那棵樹，不碰 ASN 本身）→ 照原參數重開（`rewrite_args`）。
+全部重用 `vendors/claude/claude_switch.rs`（切換模型）已經驗過的機制：讀 `~/.claude/sessions/<pid>.json` 找到視窗 → 讀命令列 → 結束那個已確認的 pid（`kill_set`：只關 claude 那棵樹，不碰 ASN 本身）→ 照原參數重開（`rewrite_args`）。
 
 | 動作 | 電腦上做的事 | 夥伴 ID 怎麼延續 |
 |---|---|---|
@@ -160,7 +160,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 ## 七、分工與檔案
 
 - 手機介面：`ui/pages/m/m.html`、`ui/pages/m/m.js`（舊手機頁，已於 #3186 刪除）、`ui/themes/base/mobile.css`、新 `ui/lib/partner/partner-ops.mjs`＋測試（等 feat/158-android-polish 合併後開分支）。
-- Rust：`android.rs`（手機呼叫）、`bridge/` 新 `partner_ops.rs`＋接到輪詢、`launch/switch.rs` 抽出可重用的「關／重開」函式。動 `bridge/` 前先通知 asn 主線。
+- Rust：`android.rs`（手機呼叫）、`bridge/` 新 `partner_ops.rs`＋接到輪詢、`vendors/claude/claude_switch.rs` 抽出可重用的「關／重開」函式。動 `bridge/` 前先通知 asn 主線。
 - 後台：新 migration、`_shared/partner_ops.ts`＋測試、`relay/index.ts` 分派。動 `supabase/` 前先通知 asn 主線。
 
 

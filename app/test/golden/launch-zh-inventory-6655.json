@@ -247,20 +247,6 @@
       "chineseLinesAtInventory": 5
     },
     {
-      "prefix": "switch.rs",
-      "audience": "本單範圍外",
-      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
-      "note": "已各自成單",
-      "chineseLinesAtInventory": 27
-    },
-    {
-      "prefix": "switch/",
-      "audience": "本單範圍外",
-      "destination": "不在 #6655 範圍，同類先登記免得守門漏",
-      "note": "已各自成單",
-      "chineseLinesAtInventory": 8
-    },
-    {
       "prefix": "taskmgr.rs",
       "audience": "混合（交給畫面／比對用關鍵字）",
       "destination": "領隊照清單開實作單（歸 #3620）；比對部分進 #3616 白名單",

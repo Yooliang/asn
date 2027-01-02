@@ -9,7 +9,7 @@
 ## 〇、先講現況（跟直覺不一樣的地方）
 
 - **ASN 現在開視窗根本不走 Windows Terminal。** #476 之後，Claude 夥伴一律用原生主控台開：`Start-Process conhost.exe "powershell.exe -NoExit -EncodedCommand …"`（`launch/local.rs:338-394`）。承載的 PowerShell 設標題、跑指令，結束後印「[ASN] 程式已結束」並停住（`local.rs:264-290`）。
-- 跟 WT 有關的只剩三處「辨識」程式：`in_windows_terminal`（`launch/switch.rs:295`）、`Plan.in_wt`（只記錄，`switch.rs:530`）、`find_for` 的 WT 分支（`launch/console_resolve.rs:158-168`）。
+- 跟 WT 有關的只剩三處「辨識」程式：`in_windows_terminal`（`vendors/claude/claude_switch.rs:295`）、`Plan.in_wt`（只記錄，`switch.rs:530`）、`find_for` 的 WT 分支（`launch/console_resolve.rs:158-168`）。
 - pi 已經先試自帶 WezTerm，開不起來或要背景開才退回原生主控台（`vendors/pi/pi_term.rs:53-69`）。agy／grok 的終端（#286）本來就是 WezTerm。
 - 所以這次實際要換掉的是「原生主控台＋承載 PowerShell」這條路；「沒裝 WT」本來就不影響（見第八節）。
 

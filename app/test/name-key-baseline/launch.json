@@ -16,7 +16,6 @@
    "app/src-tauri/src/launch/codex_open.rs": 2,
    "app/src-tauri/src/launch/console.rs": 2,
    "app/src-tauri/src/launch/console_resolve.rs": 1,
-   "app/src-tauri/src/launch/switch/cmdline.rs": 2,
    "app/src-tauri/src/launch/term/facade.rs": 1
   },
   "R5": {
@@ -27,8 +26,6 @@
    "app/src-tauri/src/launch/console.rs": 6,
    "app/src-tauri/src/launch/local.rs": 5,
    "app/src-tauri/src/launch/mux_watch.rs": 1,
-   "app/src-tauri/src/launch/switch.rs": 1,
-   "app/src-tauri/src/launch/switch/cmdline.rs": 3,
    "app/src-tauri/src/launch/term.rs": 2,
    "app/src-tauri/src/launch/term/facade.rs": 2,
    "app/src-tauri/src/launch/term/lookup.rs": 2,

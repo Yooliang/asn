@@ -26,7 +26,7 @@ test('重開（喚醒、交接、改名、換模型）的開窗點先信任 Clau
 })
 
 test('real_launch 走會先信任的重開開窗點', () => {
-  const real = body(src('launch/switch.rs'), 'pub(crate) fn real_launch', 'pub(crate) struct RealOs')
+  const real = body(src('vendors/claude/claude_switch.rs'), 'pub(crate) fn real_launch', 'pub(crate) struct RealOs')
   assert.ok(real.includes('local::start_window_relaunch('))
   // 喚醒、重開（改名／交接）、換模型都經 env.launch／real_launch
   const ops = srcModule('bridge/partner_ops.rs')

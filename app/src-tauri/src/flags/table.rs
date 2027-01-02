@@ -155,7 +155,7 @@ pub static FLAGS: &[Flag] = &[
     test("ASN_UPDATE_TEST_USER_UNIT", None, "只收系統層服務", "實跑演練用：使用者層的拋棄式服務也當成可更新", &["shell/self_update.rs"]),
     test("ASN_UPDATE_GOLDEN", None, "只比對（CI 禁止重寫）", "重寫黃金檔", &["util/golden_util.rs"]),
     test("ASN_REGEN_SCREENS", None, "不重產", "重產前端畫面清單檔", &["launch/screen_catalog.rs"]),
-    test("ASN_MANUAL_TEST", None, "略過", "手動真機測試放行", &["launch/console/tests.rs", "launch/switch/tests.rs"]),
+    test("ASN_MANUAL_TEST", None, "略過", "手動真機測試放行", &["launch/console/tests.rs", "vendors/claude/claude_switch/tests.rs"]),
     test("ASN_LIVE_GROK", None, "真機測試必設", "真機測試的 grok 路徑", &["launch/term/tests.rs"]),
     test("ASN_MUX_REAL", None, "不跑", "真 mux 實測資料夾", &["launch/mux/tests.rs"]),
     test("ASN_MUX_LEAVE", None, "測完清掉", "測完不清", &["launch/mux/tests.rs"]),

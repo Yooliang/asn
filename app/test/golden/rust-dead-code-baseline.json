@@ -136,9 +136,6 @@
     "src/launch/stuck_prompt.rs": {
       "excerpt_of": 1
     },
-    "src/launch/switch.rs": {
-      "kill_set": 1
-    },
     "src/launch/term.rs": {
       "Fixed": 1
     },
@@ -268,6 +265,9 @@
     },
     "src/vendors/claude/claude_json.rs": {
       "windows_key": 1
+    },
+    "src/vendors/claude/claude_switch.rs": {
+      "kill_set": 1
     },
     "src/vendors/gemini/gemini_quota.rs": {
       "hook": 1
@@ -412,9 +412,6 @@
     "src/launch/stuck_resume.rs": {
       "allow dead_code": 1
     },
-    "src/launch/switch.rs": {
-      "allow dead_code": 1
-    },
     "src/launch/term.rs": {
       "allow dead_code": 4
     },
@@ -497,6 +494,9 @@
       "allow dead_code": 1
     },
     "src/util/timeutil.rs": {
+      "allow dead_code": 1
+    },
+    "src/vendors/claude/claude_switch.rs": {
       "allow dead_code": 1
     },
     "src/view/headless_view.rs": {
