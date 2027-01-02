@@ -109,7 +109,7 @@ fn _9272_minimax_帳號_兩份檔一起換_切走前存的是最新的那一份(
 #[test]
 fn _9272_minimax_帳號_登入檔沒有_email_要先填_沒填不給換走() {
     let p = pc();
-    assert_eq!(list(&p.at), MiniMaxAccounts { on: true, needs_email: false, saved: vec![] });
+    assert_eq!(list(&p.at), MiniMaxAccounts { on: true, needs_email: false, renewing: false, saved: vec![] });
     assert_eq!(name_current(&p.at, "a@x.test"), Err(fixed("zh-Hant", "minimax_account.not_signed_in").to_string()));
     p.sign_in("a", "1", 1);
     assert!(list(&p.at).needs_email);
@@ -141,7 +141,11 @@ fn _9272_minimax_帳號_它正在更新登入_或鎖被占住_都不動() {
         p.write("en", "auth-state.json", &s.to_string());
         assert_eq!(p.go("a@x.test"), Err(fixed("zh-Hant", "minimax_account.busy").to_string()), "{status}");
         assert_eq!(p.live("en")[1], s.to_string());
+        let seen = list(&p.at);
+        assert_eq!((seen.renewing, seen.needs_email, seen.saved.iter().any(|a| a.current)), (true, false, false), "{status}");
     }
+    p.write("en", "auth-state.json", state);
+    assert!(!list(&p.at).renewing);
 }
 
 fn backups(p: &Pc) -> Vec<String> {
