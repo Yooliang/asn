@@ -109,7 +109,7 @@
     "app/src-tauri/src/launch/mux_round.rs": 4,
     "app/src-tauri/src/launch/mux_watch.rs": 1,
     "app/src-tauri/src/launch/mux_watch/blind_notice.rs": 6,
-    "app/src-tauri/src/launch/pi_setup.rs": 6,
+    "app/src-tauri/src/vendors/pi/pi_setup.rs": 6,
     "app/src-tauri/src/launch/proc_tree.rs": 1,
     "app/src-tauri/src/launch/switch.rs": 1,
     "app/src-tauri/src/launch/term.rs": 3,

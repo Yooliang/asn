@@ -604,7 +604,7 @@ mod tests {
             ("bridge/engines/codex/detected.rs", "只找 codex"),
             ("bridge/engines/partner_queue.rs", "只回答有沒有"),
             ("launch/codex_open/server.rs", "只起 codex"),
-            ("launch/pi_setup.rs", "只找 pi"),
+            ("vendors/pi/pi_setup.rs", "只找 pi"),
             ("launch/profiles.rs", "只寫設定，由 acp_agy.rs 起"),
             ("launch/term/grok_resume.rs", "只起 grok"),
             ("launch/screen_reading/claude.rs", "只找 claude"),

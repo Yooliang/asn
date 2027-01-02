@@ -260,7 +260,7 @@
     "app/src-tauri/src/launch/mux_watch.rs": 39,
     "app/src-tauri/src/launch/mux_watch/event_log.rs": 5,
     "app/src-tauri/src/launch/opening.rs": 1,
-    "app/src-tauri/src/launch/pi_setup.rs": 18,
+    "app/src-tauri/src/vendors/pi/pi_setup.rs": 18,
     "app/src-tauri/src/launch/pi_term.rs": 7,
     "app/src-tauri/src/launch/prefs.rs": 5,
     "app/src-tauri/src/launch/proc_tree.rs": 4,
