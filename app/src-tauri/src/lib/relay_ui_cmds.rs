@@ -198,6 +198,12 @@ pub(super) async fn relay_send_attachment(app: State<'_, App>, auth: State<'_, a
 }
 
 #[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) async fn relay_partner_note(app: State<'_, App>, partner_id: crate::partner::id::PartnerId) -> Result<Value, String> {
+    relay_of(&app)?.api(&format!("partner_note&partner={partner_id}"), None).await
+}
+
+#[cfg(feature = "gui")]
 pub(crate) const ATTACH_CACHE_CLEARED: &str = "attach-cache-cleared";
 
 /// 這台、這個節點的附件快取（#1493）：放在系統的 App 快取資料夾底下（電腦＝%LOCALAPPDATA%\tw.yooliang.asn，手機＝App 的 cache）。

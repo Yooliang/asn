@@ -92,6 +92,7 @@ import { CONNECT_TEXT, PI_DOC_URL } from '../../lib/launch/connect-tools.mjs'
 import { CWD_EMPTY_HINT, clampMaxPerHour, suggestCwds } from '../../lib/launch/launch-prefs.mjs'
 import { platformOf } from '../../lib/device/node-platform.mjs'
 import { PartnerOpDialog } from '../../lib/partner/partner-ops-ui.mjs'
+import { AsnPartnerNote } from '../../parts/partner-note.mjs'
 import { contextLabel } from '../../lib/account/context-usage.mjs'
 import { elevatedBadge } from '../../lib/partner/elevated.mjs'
 import {
@@ -139,6 +140,7 @@ import { createPhoneVibrate } from './phone-vibrate.mjs'
 import { createPhonePlay } from './phone-play.mjs'
 import { accountAuthApi, phoneUsageApi, photoApi } from './ops-transport.mjs'
 import { chatBarApi, doingApi, opDialogApi, phoneBarApi, piLocalApi } from './ops-transport.mjs'
+import { createPartnerCommands } from '../../lib/partner/partner-commands.mjs'
 import { narrowPeerVerifyApi, peerVerifyApi } from './ops-transport.mjs'
 import { remoteSetupApi } from './ops-transport.mjs'
 import {
@@ -174,7 +176,7 @@ import {
 import {
   buddyMenu, buddyMenuEl, buddyMenuPos, buddyMenuProject, buddyMenuTitle, buddyMenuTogglePin, buddyMenuView,
   buddyModelItem, buddyPin, buddySlots, buddyWhyOf, closeBuddyMenu,
-  closeModelPick, closeOpDlg, launchNewFromOp, modelPick, modelSwitcher, onModelRecord, onModelRun, onOpRun, opNoteOf,
+  closeModelPick, closeNoteDlg, closeOpDlg, noteDlg, launchNewFromOp, modelPick, modelSwitcher, onModelRecord, onModelRun, onOpRun, opNoteOf,
   buddyOpsCtx, listRowPressOf, onPartnerOpDone, opDlg, opRun, opRunner, openBuddyMenu, openLaunchPicker, openPartnerOp, openPartnerOpFor, openRoomMenu, refreshOpsCtx, handoverFromCard,
   roomMenu, roomMenuEl, roomMenuItems, roomMenuPos, roomMenuProject, roomMenuTogglePin, roomPin
 } from './buddy-menu.mjs'
@@ -201,8 +203,7 @@ import { withTermRows } from './term-rows.mjs'
 import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
-import { bindNarrowBoxBack, bindNarrowClaimBack, bindNarrowGroupBack } from './narrow-claim-back.mjs'
-import { createSheetHold } from '../../lib/mobile/sheet-back.mjs'
+import { bindNarrowBoxBack, bindNarrowClaimBack, bindNarrowGroupBack, bindTaskMgrBack } from './narrow-claim-back.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { useAddPick } from './use-add-pick.mjs'
 import { usePlusMenu } from './use-plus-menu.mjs'
@@ -309,6 +310,7 @@ const app = createApp({
       lastOf: id => lastWords(core.viewOf(id) ?? []), syncHistory: id => core.syncHistory(id, { background: true }), signedIn: () => reloginBar.signedIn && paneOnly.value !== ''
     })
     watch([partnerGroups, () => reloginBar.signedIn], () => { void backfillLast() }, { immediate: true })
+    const { commandsFor } = createPartnerCommands({ api: chatBarApi, selfNode: () => info.node })
     const deskAsk = useDeskAsk({ view, ui, friends, pendingRows, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub, paneOnly, quiet: askQuiet, pace: listPace })
     watch(paneOnly, only => core.setViewBase(only !== '' ? NARROW_VIEW_BASE : VIEW_BASE, deskAsk.paneOf(ui.active)?.holdOlder() ? ui.active : ''), { immediate: true })
     watch(() => reloginBar.signedIn, () => sync())
@@ -329,13 +331,14 @@ const app = createApp({
     const quotaWall = useQuotaWall({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     const acctView = accountViewState()
     bindNarrowBoxBack('partner-op', { state: opDlg, hide: closeOpDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    bindNarrowBoxBack('partner-note', { state: noteDlg, hide: closeNoteDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowBoxBack('model-pick', { state: modelPick, hide: closeModelPick }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowGroupBack({ flow: groupFlow, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     bindNarrowBoxBack('new-partner', { state: partnerDlg, hide: dismissPartnerDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowBoxBack('launch-notice', { state: launchNotice, hide: closeLaunchNotice }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowBoxBack('project-dlg', { state: projectDlg, hide: closeProjectDlg }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     bindNarrowBoxBack('device-acct', { state: { get open() { return deviceAcct.node !== '' } }, hide: closeDeviceAcct }, { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
-    const forgetHold = createSheetHold({ record: 'forget-device', nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
+    const dialogHolds = bindTaskMgrBack({ taskMgr, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     const wideCloudKey = isPhone ? has => narrowLeave.setKey(has, () => { void cloudClaim.add.leave() }) : null
     const newKey = () => Boolean(cloudClaim.add.state.secret)
     const keepKey = createKeyAcrossLayouts({
@@ -403,7 +406,7 @@ const app = createApp({
       install: installView(agentInstall.state),
       relogin: reloginSnap(reloginFlow.state),
       accounts: {
-        list: accounts.state.list.map(a => ({ ...a, quota: selfClaudeQuota(accounts.state.quotaState, a.email, { current: a.current === true, roster: accounts.state.roster, nodeLabel: rosterNodeLabel.value }) })), current: accounts.state.current, currentErr: accounts.state.currentErr, codexLine: codexLine(accounts.state.codex, accounts.state.codexErr),
+        list: accounts.state.list.map(a => ({ ...a, quota: selfClaudeQuota(accounts.state.quotaState, a.email, { current: a.current === true, roster: accounts.state.roster, nodeLabel: rosterNodeLabel.value }) })), current: accounts.state.current, currentErr: accounts.state.currentErr, codexLine: codexLine(accounts.state.codex, accounts.state.codexErr), minimax: { ...accounts.state.minimax },
         rowSwitch: { ...accounts.state.rowSwitch }, switchVendors: accounts.state.switchVendors,
         busy: accounts.state.busy, confirmDel: accounts.state.confirmDel, msg: accounts.state.msg, mod: accounts.state.mod, modFresh: accounts.state.modFresh, msgKind: accounts.state.msgKind, allowSwitch: accounts.state.allowSwitch, autoAdd: autoAddClaude.value, autoNote: accounts.state.autoNote,
         remote: { node: accounts.state.remote.node, devices: accounts.remoteNodes(), list: accounts.state.remote.list, loading: accounts.state.remote.loading, busy: accounts.state.remote.busy, msg: accounts.state.remote.msg },
@@ -480,6 +483,7 @@ const app = createApp({
         case 'relogin-no': reloginFlow.no(); break
         case 'relogin-close': reloginFlow.close(); break
         case 'grok-switch': await accounts.grokSwitch(String(value ?? '')); break
+        case 'minimax-name': await accounts.minimaxName(String(value ?? '')); break
         case 'codex-switch': await accounts.codexSwitch(String(value ?? '')); break
         case 'device-move': devPrefs.deviceOrder = moveDevice(deviceTree.value.map(d => d.key), String(value?.node ?? ''), value?.dir === -1 ? -1 : 1, { selfNode: info.node, visible: visibleRows(deviceTree.value).map(d => d.key) }); break
         case 'device-reorder': devPrefs.deviceOrder = reorderDevice(deviceTree.value.map(d => d.key), String(value?.drag ?? ''), String(value?.target ?? ''), value?.after === true, { selfNode: info.node }); break
@@ -579,6 +583,7 @@ const app = createApp({
       fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt, summary: catSub, apply: applySetting,
       wakeDevices: () => void replacePace.wake(), updateWaiting: () => (upd.phase !== 'idle' && !!upd.info) || playNew(), kind: shellKind, phone: isPhone, caps, settle: () => (narrowBack.busy() ? narrowBack.whenSettled() : null), addFlow: cloudClaim.add,
     }))
+    phoneShell?.openPage?.(page => { if (page === 'accounts') { if (paneOnly.value) narrowSet.openCat('accounts'); else void openPanel('setting', 'accounts') } })
     watch(() => caps.shellVoice && (narrowSet.panel?.catKey === 'notify' || normalizeCatKey(ui.panel.setting) === 'notify'), on => { if (on) void phoneVoice.load() }, { immediate: true })
     const voicePageShown = () => narrowSet.panel?.catKey === 'notify' || (normalizeCatKey(ui.panel.setting) === 'notify' && (ui.mode === 'split' || ui.active === panelTabId('setting')))
     const rereadVoices = () => { if (voicesFailed.value && keepsVoiceCfg(caps) && voicePageShown()) void refreshVoice() }
@@ -649,7 +654,7 @@ const app = createApp({
       tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, actUnsent, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, lampSay, statusNote, tabSay, remoteBtn, requestRemoteUpdate,
       narrowDevice, wideDev, wideDevice,
       view, settingCats: wideSettingCats({ phone: isPhone, caps }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
-      selfNode: info.node, opDialogApi, chatBarApi, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
+      selfNode: info.node, opDialogApi, chatBarApi, commandsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
       searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: partnerDeviceRows, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext, partnerBack, vendorLogin, vendorLoginGo, startVendorLogin, openGuideSite, vendorModelLabel, vendorModelShown, vendorPicked,
       termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
@@ -659,11 +664,11 @@ const app = createApp({
       partnerActions, partnerChips, partnerAct, LAUNCH_ACTION_TEXT,
       openPartnerDlg, openPartnerDlgOn, closePartnerDlg, dismissPartnerDlg, partnerDlg, PARTNER_NAME_MAX, partnerFgOnly, partnerModels, dlgModels, partnerCwdChoices, browsePartnerCwd, CWD_EMPTY_HINT, pickPartnerModel, submitPartnerDlg,
       launchNotice, closeLaunchNotice, openLaunchLogFolder,
-      opDlg, closeOpDlg, launchNewFromOp, opRun, opRunner, onOpRun, opNoteOf, onHandover, openPartnerOp, buddyMenuEl,
+      noteDlg, closeNoteDlg, opDlg, closeOpDlg, launchNewFromOp, opRun, opRunner, onOpRun, opNoteOf, onHandover, openPartnerOp, buddyMenuEl,
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, PROJECT_MOVE_LABEL, PROJECT_NEW_LABEL, openProjectAdd, isProjectChat, closeProjectDlg, closeProjectMenu, pickProjectMenu, projectDlg, projectMenu, projectMenuItems, submitProjectDlg, buddyMenuProject, roomMenuProject,
       buddyMenuView, buddyWhyOf, modelPick, modelSwitcher, closeModelPick, onModelRecord, onModelRun,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      forgetHold, narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
+      dialogHolds, narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
       phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plus, narrowHead, narrowHeadSub,
     }
   },
@@ -721,7 +726,7 @@ app.component('asn-avatar', AsnAvatar)
 app.component('pin-dot', PinDot)
 app.component('asn-room-avatar', AsnRoomAvatar)
 app.component('new-guide-card', NewGuideCard)
-app.component('partner-op-dialog', PartnerOpDialog)
+app.component('partner-op-dialog', PartnerOpDialog).component('asn-partner-note', AsnPartnerNote)
 app.component('guide-doc', GuideDoc)
 app.component('line-icon', LineIcon)
 app.component('settings-panel', SettingsPanel)

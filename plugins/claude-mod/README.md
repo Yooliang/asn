@@ -33,7 +33,7 @@ claude plugin install asn@asn
 
 ## 第一期做了什麼
 
-1. **`asn_send` 工具**（`isDeferred:false`，全名 `mcp__asn__asn_send`）：`to`／`room` 二選一、`body` 必填（只傳檔案時可以不給）、寄給 `to` 或一對一房間（`room` 給 `dm-…`）時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；一對一房間用 `--pair` 交給 asn-cli，太舊的 asn-cli 不認得它會直接擋下，工具回「太舊，要更新」（#9412）；`reply_to` 選填；`files` 選填，最多四個完整路徑，對應 `--file`（#7927）。實際是呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度都照原本行為。回傳 stdout（`sent id=…`）或錯誤。**不會自動帶 reply_to**。另有 `asn_status`（回報在做什麼）與 `asn_who`（查夥伴的完整位址，`name` 給名字、位址或電腦名稱的一段，選填；背後是 `asn-cli who`，輸出原樣給）。
+1. **`asn_send` 工具**（`isDeferred:false`，全名 `mcp__asn__asn_send`）：`to`／`room` 二選一、`body` 必填（只傳檔案時可以不給）、寄一對一（房間編號 `dm-…`，或 `to`）時 `expects_reply`（boolean）必填，群組不用，對應 `--reply`／`--no-reply`；一對一房間用 `--pair` 交給 asn-cli，太舊的 asn-cli 不認得它會直接擋下，工具回「太舊，要更新」（#9412）；`reply_to` 選填；`files` 選填，最多四個完整路徑，對應 `--file`（#7927）。實際是呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度都照原本行為。回傳 stdout（`sent id=…`）或錯誤。**不會自動帶 reply_to**。另有 `asn_status`（回報在做什麼）與 `asn_who`（查夥伴的完整位址、夥伴編號和一對一房間編號，`name` 給名字、位址或電腦名稱的一段，選填；`open_room` 給 true 時，指得出是哪一位、還沒有房間就順便開好，對應 `asn-cli who --open-room`；開不成時名單照給、算成功，最後一行寫原因；太舊的 asn-cli 會擋下，工具請他先不帶 `open_room` 再查，更新後就能用；背後是 `asn-cli who`，輸出原樣給，#9412）。
 2. **Bash／PowerShell 守門**：命令裡有 `send.mjs`／`asn send`／`asn-cli send`，用了 `--to` 卻沒有 `--reply`／`--no-reply` → 拒絕並提示改用 asn_send。`--room` 不擋。
 3. **本人簽章紅線（ASN#118）**：mod 寄出的信一律是成員身分。`asn_send` 組出的參數、Bash 寄信命令只要出現 `as_person`、`x-asn-user`、`--person`、`ASN_USER…`、`user_token` 之類字樣就擋。mod 不傳任何環境變數給子行程，也不讀任何金鑰檔（金鑰由 asn-cli 自己讀）。
 
@@ -66,6 +66,20 @@ mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 rost
   - `session.end` → 寫 `state:"idle"`、`detail:"已結束"`（引擎沒有刪檔與改名的介面，所以不刪檔）。
 - **寫檔方式**：直接覆蓋（無法先寫 `.tmp` 再改名），讀的一方讀到半份 JSON 要當沒有。任何寫檔失敗都吞掉（最多 `$.ui.log` 一行），不影響 Claude 運作。
 - **過期**：超過 30 分鐘沒更新的檔由讀的一方判為過期（ASN 內建橋負責），mod 不做清理。
+
+## 指令清單檔
+
+mod 把這個視窗能用的 `/` 指令寫到本機檔（#6459），ASN 電腦版在打字框打 `/` 時讀它，列成指令選單（#6470）。
+
+- **路徑**：`~/.asn/commands/<sessionId>.json`（`~` 的取法、資料夾不存在會自動建，與視窗狀態檔相同）。
+- **格式**：`{ "v": 1, "sessionId", "at", "plugin", "hash", "commands", "models", "dropped" }`
+  - `commands`：`[{ name, description, source }]`，順序照 Claude Code 給的。名字只收英數、`:`、`_`、`-`，最長 64 字；同名只留第一筆；最多 500 筆。`source` 是 `builtin`｜`plugin`｜`user`｜`mcp`，不認得的寫 `other`。
+  - `description` 壓成一行、遮掉像金鑰的字串、截到 80 字。整個檔超過 65,536 位元組時，說明改截到 40 字，再放不下就清空；指令不會因為放不下而少掉。
+  - `models`：`/config` 的模型清單裡，樣子合格的模型名稱，最多 50 個；讀不到就是空的，指令照寫。
+  - `dropped`：沒收進來的筆數。`hash`：`commands` 與 `models` 內容的雜湊，讀的一方可以拿來判斷有沒有變；`at` 不算在內。
+- **什麼時候寫**：開窗或外掛重新載入、換模型、主迴圈每輪結束各看一次。每次都拿檔案裡的內容比，一樣就不寫；檔案被清掉或壞掉就補寫。
+- **讀不到時**：讀清單丟錯、超過 3 秒、格式不對、一筆都不能用，都保留原本的檔，同一個原因在一個視窗裡只記一行。
+- 換對話（`/clear`、`/resume`）後寫到新的檔；`/clear` 之後要到第一輪結束才有新檔，在那之前當作沒有清單。舊檔不刪，過期由讀的一方判斷。
 
 ## 第三期：來信輪次自動回信
 
@@ -113,7 +127,7 @@ ASN 橋（`bridge/partner_ops.rs`，格式見 `docs/design/PARTNER-OPS.md` 第�
 
 讓沒有 ASN 原始碼的電腦上的 Claude 也知道怎麼用收發室。
 
-- **`skills/asn/SKILL.md`**：收信格式與信任等級（owner／member）、`asn-cli` 各子命令、回信要回 `from=` 完整位址、查版本的方法。技能的說明文字每個視窗都會列出，Claude 自己會判斷何時讀。
+- **`skills/asn/SKILL.md`**：收信格式與信任等級（owner／member）、`asn-cli` 各子命令、回信用信上的房間編號、查版本的方法。技能的說明文字每個視窗都會列出，Claude 自己會判斷何時讀。
 - **`skills/asn/CHANGELOG.md`**：不在 repo 裡，打包時把 `app/CHANGELOG.md`（ASN 版本更新記錄的唯一來源）帶進這個位置（`tauri.conf.json` 的 `bundle.resources`），所以更新說明跟著 ASN 發版自動更新，不用另外維護。
 - **開窗提示**：`session.start` 用 `$.session.append` 附一則系統提示「這台裝了 ASN x.y.z，看 asn 技能」。附不上（例如引擎說沒有對話可附）只記一行 log，不影響開窗。
 
@@ -124,4 +138,4 @@ claude plugin validate plugins/claude-mod
 claude plugin test plugins/claude-mod
 ```
 
-寄信與來信解析的純邏輯在 `hooks/lib.ts`，視窗狀態檔邏輯在 `hooks/status.ts`；測試在 `hooks/asn.test.ts`、`hooks/block.test.ts`、`hooks/status.test.ts`、`hooks/reply.test.ts`、`hooks/control.test.ts`、`hooks/turns.test.ts`、`hooks/queued.test.ts`。
+寄信與來信解析的純邏輯在 `hooks/lib.ts`，視窗狀態檔邏輯在 `hooks/status.ts`，指令清單檔在 `hooks/commands.ts`；測試在 `hooks/asn.test.ts`、`hooks/block.test.ts`、`hooks/status.test.ts`、`hooks/reply.test.ts`、`hooks/control.test.ts`、`hooks/turns.test.ts`、`hooks/queued.test.ts`、`hooks/commands.test.ts`。

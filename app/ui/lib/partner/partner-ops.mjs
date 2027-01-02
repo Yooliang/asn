@@ -33,7 +33,6 @@ export const OP_PROGRESS_TEXT = Object.freeze({
   launchNew: '開新夥伴',})
 export const OP_DONE_HIDE_MS = 4000
 export const OP_UNCONFIRMED_HIDE_MS = 15000
-export const MODEL_RE = /^[A-Za-z0-9._[\]-]{1,60}$/
 export const OP_POLL_MS = 3000
 export const OP_GIVE_UP_MS = 3 * 60 * 1000
 export const QUEUE_GIVE_UP_MS = 15 * 60 * 1000
@@ -70,15 +69,13 @@ export const REASON = {
 const ACP_WHY = {
   resume: '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close', 'interrupt']
+export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close', 'interrupt', 'new_chat']
 const lostArgsText = r => (r.dropped_args?.length ? t('partner.args_lost', { n: r.dropped_args.length }) : r.dropped_args === null && r.kept_terminal === true ? t('partner.args_unread') : '')
 const PI_WHY = {
-  get [NEW_CHAT_OP]() { return REASON.newChatWho },
   restart: REASON.restartOnlyAcp,
 }
-export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'interrupt', 'new_chat']
+export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'model', 'interrupt', 'new_chat']
 const CODEX_WHY = {
-  get model() { return t('ops.codex_no_model') },
   restart: REASON.restartOnlyAcp,
 }
 const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
@@ -89,21 +86,18 @@ export function parsePiModel(input) {
   const provider = spec.slice(0, cut), model = spec.slice(cut + 1)
   return PI_PROVIDER_RE.test(provider) && isPiModel(model) ? { provider, model } : null
 }
-export function piModelWire(input) {
-  const m = parsePiModel(input)
-  if (!m) return ''
-  const w = m.provider ? `${m.provider}[${m.model}]` : m.model
-  return w.length <= 100 ? w : ''
+export function piModelSend(input) {
+  const spec = String(input ?? '').trim()
+  return parsePiModel(spec) && spec.length <= 100 ? spec : ''
 }
-export const ACP_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
-export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high（只能用英數與 . _ -，最多 60 字）'
-export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 99 字）'
+export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high（只能用英數與 . _ : / @ + [ ] -，最多 100 字）'
+export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 100 字）'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
 export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])
 const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])
-const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', MUSE_CODE_ENGINE, 'acp'])
+const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'minimax', MUSE_CODE_ENGINE, 'acp'])
 
 export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '' })
 
@@ -119,21 +113,22 @@ export function loadBlock(ctx = {}) {
   return ctx.checking ? REASON.checking : REASON.unknown
 }
 
-// 本機程序掃描出來的條目（名單 kind＝process，例如「pi #30784（前景）」）：不分是誰開的，ASN 只能顯示
 export { isProcessEntry } from '../roster/roster.mjs'
-export const PROCESS_WHY = '只能顯示，不能管理'
 
 export const ADOPT_LABEL = '接手'
 export const ADOPT_ACK = '我已了解：會先關掉終端機那個 grok；看不出它忙不忙的時候，正在做的事會被中斷'
-export const isGrokAdoptable = f => isProcessEntry(f) && /^grok\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
-const ownProcessOf = engine => f => isProcessEntry(f) && engine.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#\d+(（前景）)?\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
-export const isPiAdoptable = ownProcessOf(/^pi\b/i)
+const adoptableEntry = (f, engine) => isProcessEntry(f) && engine.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#[1-9]\d*(（前景）)?\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
+export const isGrokAdoptable = f => adoptableEntry(f, /^grok\b/i)
+export const isPiAdoptable = f => adoptableEntry(f, /^pi\b/i)
 export const SELF_PULL_LABEL = '接進收發室'
 export const isSelfPullable = f => isProcessEntry(f) && /^gemini\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const selfPullPid = f => Number(/#(\d+)（前景）\s*$/.exec(String(f?.agent ?? f?.nick ?? ''))?.[1] ?? 0) || 0
 export const ADOPT_TO_BG_APP = 'MiniMax'
-export const isAdoptableToBg = ownProcessOf(/^minimax\b/i)
+export const isAdoptableToBg = f => adoptableEntry(f, /^minimax\b/i)
 export const isAdoptable = f => isGrokAdoptable(f) || isPiAdoptable(f) || isSelfPullable(f) || isAdoptableToBg(f)
+const backgroundEntry = (f, engine) => isProcessEntry(f) && engine.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#[1-9]\d*（背景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
+export const adoptBlockedWhy = f => backgroundEntry(f, /^grok\b/i) ? t('partner.adopt_bg_grok') : backgroundEntry(f, /^pi\b/i) ? t('partner.adopt_bg_pi') : backgroundEntry(f, /^gemini\b/i) ? t('partner.adopt_bg_gemini') : ''
+const adoptLabel = f => isSelfPullable(f) || backgroundEntry(f, /^gemini\b/i) ? SELF_PULL_LABEL : ADOPT_LABEL
 export const PI_ADOPT_ACK = '我已了解：會先關掉原本的 pi（終端機留著）；ASN 看不到它忙不忙，正在做的事會被中斷；只有型號與供應商會帶過來'
 export const dialogEngine = f => (isSelfPullable(f) ? 'self_pull' : isGrokAdoptable(f) ? 'adopt' : isPiAdoptable(f) ? 'pi_adopt' : isAdoptableToBg(f) ? 'bg_adopt' : partnerEngine(f))
 
@@ -203,15 +198,16 @@ export function menuItems(friend, ctx = {}) {
   const offline = friend.status === 'offline'
   return MENU_KEYS.map(key => {
     const reason = itemReason(key, friend, engine, offline, ctx)
-    const adopt = key === 'handover' && isAdoptable(friend)
-    const label = adopt ? (isSelfPullable(friend) ? SELF_PULL_LABEL : ADOPT_LABEL) : OP_LABEL[key]
+    const adopt = key === 'handover' && (isAdoptable(friend) || adoptBlockedWhy(friend))
+    const label = adopt ? adoptLabel(friend) : OP_LABEL[key]
     return { key, label, ok: !reason, reason }
   })
 }
 
 function itemReason(key, friend, engine, offline, ctx) {
+  if (key === 'handover' && adoptBlockedWhy(friend)) return adoptBlockedWhy(friend)
   if (key === 'handover' && isAdoptable(friend)) return gateReason(key, friend, ctx)
-  if (isProcessEntry(friend)) return PROCESS_WHY
+  if (isProcessEntry(friend)) return t('partner.process_why')
   if (engine === 'cloud') return cloudReason(key, friend, offline, ctx)
   if (engine === 'other') return REASON.otherEngine
   const label = OP_LABEL[key]
@@ -242,7 +238,7 @@ function itemReason(key, friend, engine, offline, ctx) {
 }
 
 function unpairedReason(key, friend, ctx) {
-  return (key === INTERRUPT_OP || ONLINE_OPS.includes(key)) && !friend.partnerId ? notPairedYetText(ctx) : ''
+  return ([INTERRUPT_OP, NEW_CHAT_OP].includes(key) || ONLINE_OPS.includes(key)) && !friend.partnerId ? notPairedYetText(ctx) : ''
 }
 
 function cloudReason(key, friend, offline, ctx) {
@@ -309,7 +305,7 @@ export function buildOpRequest(friend, op, input = {}) {
   const req = { node: friend.node, op, ...(friend.partnerId ? { partner_id: friend.partnerId } : { name: friend.agent }) }
   if (op === 'rename') req.new_name = String(input.newName ?? '').trim()
   if (op === 'model') {
-    const model = partnerEngine(friend) === 'pi' ? piModelWire(input.model) : String(input.model ?? '').trim()
+    const model = partnerEngine(friend) === 'pi' ? piModelSend(input.model) : String(input.model ?? '').trim()
     if (model || !input.effort) req.model = model
     if (input.effort) req.effort = input.effort
   }

@@ -119,7 +119,7 @@ mod real_tests {
             return;
         };
         let who = SystemSignatureCheck.signer(&p).expect("官方 claude.exe 應有有效簽章");
-        assert_eq!(who, super::super::claude_install::EXPECTED_SIGNER);
+        assert_eq!(who, crate::claude_install::EXPECTED_SIGNER);
     }
 
     #[test]

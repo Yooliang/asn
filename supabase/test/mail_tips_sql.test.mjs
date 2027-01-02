@@ -179,6 +179,7 @@ test('#1917 第 2 版的字：新信用新的，舊信查得回第 1 版；退�
   const db = await world()
   const old = (await one(db, 'public.asn_relay_tip_texts($1)', [[1]]))[0]
   assert.deepEqual([old.v, JSON.stringify(old).includes('asn_status')], [1, false])
+  await db.exec(rollback('20270101010000_mail_tips_inbox_down.sql'))
   await db.exec(rollback('20261230180000_mail_tips_decide_down.sql'))
   const id = await mail(db)
   assert.equal((await tips(db, id)).v, 2)
@@ -189,14 +190,26 @@ test('#1917 第 2 版的字：新信用新的，舊信查得回第 1 版；退�
   assert.equal((await tips(db, await mail(db))).v, 2)
 })
 
-test('#9005 第 3 版的字跟正本一樣，新信用第 3 版；退回後連舊信都用第 2 版，再套一次又回到第 3 版', { skip }, async () => {
+test('#9005 第 3 版的字：新信用第 3 版；退回後連舊信都用第 2 版，再套一次又回到第 3 版', { skip }, async () => {
   const db = await world()
-  const [kept] = await one(db, 'public.asn_relay_tip_texts($1)', [[3]])
-  assert.deepEqual(kept, JSON.parse(fs.readFileSync(new URL('../../shared/mail-tips.json', import.meta.url), 'utf8')))
+  await db.exec(rollback('20270101010000_mail_tips_inbox_down.sql'))
   const id = await mail(db)
   assert.equal((await tips(db, id)).v, 3)
   await db.exec(rollback('20261230180000_mail_tips_decide_down.sql'))
   assert.deepEqual([(await tips(db, id)).v, (await tips(db, await mail(db))).v], [2, 2])
   await db.exec(read('20261230180000_mail_tips_decide.sql'))
   assert.equal((await tips(db, await mail(db))).v, 3)
+})
+
+test('#9499 第 4 版的字跟正本一樣，新信用第 4 版，第 3 版還查得回；退回後連舊信都用第 3 版，再套一次又回到第 4 版', { skip }, async () => {
+  const db = await world()
+  const [third, kept] = await one(db, 'public.asn_relay_tip_texts($1)', [[3, 4]])
+  assert.deepEqual(kept, CATALOG)
+  assert.deepEqual([third.v, third.fixed.vendors.inbox], [3, undefined])
+  const id = await mail(db)
+  assert.equal((await tips(db, id)).v, 4)
+  await db.exec(rollback('20270101010000_mail_tips_inbox_down.sql'))
+  assert.deepEqual([(await tips(db, id)).v, (await tips(db, await mail(db))).v], [3, 3])
+  await db.exec(read('20270101010000_mail_tips_inbox.sql'))
+  assert.equal((await tips(db, await mail(db))).v, 4)
 })

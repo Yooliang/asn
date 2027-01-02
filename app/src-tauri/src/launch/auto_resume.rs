@@ -11,10 +11,12 @@ mod perm;
 pub use perm::{perm_args_from_argv, perm_args_from_cmdline};
 pub(crate) use perm::{with_recorded_perm, PERM_UNREAD};
 pub mod pending;
+#[path = "../vendors/pi/pi_auto_resume.rs"]
 mod pi_side;
 use pi_side::{is_pi, resumable};
 mod reason;
-mod codex;
+#[path = "../vendors/codex/codex_auto_resume.rs"]
+pub(in crate::launch) mod codex;
 #[cfg(term_host)]
 mod cooling;
 pub use reason::{reason_kind, reason_kinds};
@@ -603,7 +605,7 @@ impl Deps for RealDeps {
             return e.id.as_ref().is_some_and(in_term) || pi_side::Pi::real().live(e, self.now());
         }
         if codex::back(e) {
-            return codex::is_open(e);
+            return codex::live(e);
         }
         already_live_for(&super::switch::RealOs, &super::console::read_every_session(&self.sessions), &e.facts.session, e.id.as_ref(), &in_term)
     }
@@ -756,6 +758,7 @@ mod archive_wait;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+#[path = "../vendors/codex/codex_auto_resume_tests.rs"]
 mod codex_tests;
 #[cfg(test)]
 mod boot_tests;
@@ -772,6 +775,7 @@ mod partner_live_tests;
 #[cfg(test)]
 mod no_record_tests;
 #[cfg(test)]
+#[path = "../vendors/pi/pi_auto_resume_run_tests.rs"]
 mod pi_run_tests;
 mod reset_note;
 #[cfg(test)]

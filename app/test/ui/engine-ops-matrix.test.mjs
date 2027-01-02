@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MENU_KEYS, MODEL_RE, REASON, buildOpRequest, infoRows, menuItems, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
+import { MENU_KEYS, REASON, buildOpRequest, infoRows, menuItems, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
+import { isValidModelId } from '../../ui/lib/launch/model-id.mjs'
 import { GUIDES } from '../../ui/lib/settings/guides.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
@@ -39,11 +40,11 @@ test('#1918 pi 視窗的詳情：型號、資料夾、開了多久、用量都�
   assert.ok(said && !said.includes('pi'), said)
 })
 
-test('現況：不能用的項目都有寫明原因（Codex＝尚未實機驗證；pi 開放詳情、改名、切換模型、換班與關閉，其餘各有說明；雲端＝沒有視窗）', () => {
+test('現況：不能用的項目都有寫明原因（Codex＝尚未實機驗證；pi 開放詳情、改名、切換模型、換班、開新對話與關閉，其餘各有說明；雲端＝沒有視窗）', () => {
   assert.equal(ok(P('小乙', 'codex'), 'close').reason, REASON.otherEngine)
   assert.match(REASON.otherEngine, /尚未實機驗證，暫不開放/)
   const piItems = menuItems(P('小丙', 'pi'), ctx)
-  assert.deepEqual(piItems.filter(i => i.ok).map(i => i.key).sort(), ['close', 'handover', 'info', 'model', 'rename'], 'pi 可以看詳情、改名（0.2 A4）、切換模型、換班與關閉')
+  assert.deepEqual(piItems.filter(i => i.ok).map(i => i.key).sort(), ['close', 'handover', 'info', 'model', 'new_chat', 'rename'], 'pi 可以看詳情、改名（0.2 A4）、切換模型、換班、開新對話與關閉')
   assert.equal(buildOpRequest(P('小丙', 'pi'), 'rename', { newName: ' 小丁 ' }).new_name, '小丁')
   const why = piItems.filter(i => !i.ok).map(i => i.reason)
   assert.ok(why.every(r => /[一-鿿]/.test(r) && r !== REASON.otherEngine), 'pi 其餘項目各有自己的中文原因')
@@ -60,7 +61,8 @@ test('現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換�
   assert.match(rs, /找不到這位夥伴的視窗/, 'find_target 認不到活著的視窗時的說明（它只認 Claude 的 sessions 檔）')
   assert.match(rs, /_ => failed\(UNSUPPORTED\)/, 'ACP 工作者其餘動作回「這類夥伴不支援」')
   assert.match(rs, /return self\.rename_acp\(op, key, acp\)/, 'ACP 工作者的改名交給工作者管理入口')
-  assert.match(rs, /acp\.set_model\(key, op\.model\.trim\(\)\)/, 'ACP 工作者的切換模型交給工作者比對可選清單')
+  assert.match(rs, /switch_acp\(acp, key, op\.model\.trim\(\), op\.effort\.trim\(\)\)/, 'ACP 工作者的切換模型與思考強度走同一支')
+  assert.match(rs, /acp\.set_model\(key, model\)[^]*acp\.set_effort\(key, effort\)/, '型號與檔位都交給工作者比對可選清單，先換型號')
 })
 
 test('pi 喚醒（#468）：離線的 pi 可以喚醒（條件同 Claude：登入、電腦在線、開放遠端管理）；在線的說不需要喚醒', () => {
@@ -89,12 +91,13 @@ test('pi 視窗能「關閉」（0.2 A2）；離線的反灰', () => {
   assert.equal(ok(P('小丙', 'pi', { status: 'offline' }), 'close').ok, false)
 })
 
-test('pi 視窗的切換模型：離線反灰、送出內容把「提供者/模型」寫成後台收得下的格式', () => {
+test('pi 視窗的切換模型：離線反灰、送出內容原樣帶「提供者/模型」', () => {
   const pi = P('小丙', 'pi')
   assert.equal(ok(P('小丙', 'pi', { status: 'offline' }), 'model').ok, false)
-  assert.deepEqual(buildOpRequest(pi, 'model', { model: ' anthropic/claude-sonnet-5 ' }), { node: 'H', partner_id: pi.partnerId, op: 'model', model: 'anthropic[claude-sonnet-5]' })
+  assert.deepEqual(buildOpRequest(pi, 'model', { model: ' anthropic/claude-sonnet-5 ' }), { node: 'H', partner_id: pi.partnerId, op: 'model', model: 'anthropic/claude-sonnet-5' })
   assert.equal(buildOpRequest(pi, 'model', { model: 'gpt-6' }).model, 'gpt-6')
-  assert.ok(MODEL_RE.test(buildOpRequest(pi, 'model', { model: 'openai-codex/gpt-6.1' }).model), '後台的格式檢查收得下')
+  assert.ok(isValidModelId(buildOpRequest(pi, 'model', { model: 'openai-codex/gpt-6.1' }).model), '後台的格式檢查收得下')
+  assert.ok(isValidModelId(buildOpRequest(pi, 'model', { model: 'openrouter/z-ai:glm@4.6+fast' }).model), '含 :、@、+ 的型號也過後台的統一規則')
   assert.equal(buildOpRequest(P('小甲', 'claude'), 'model', { model: 'opus' }).model, 'opus', 'Claude 不變')
 })
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::muse_models::TEST_MUSE;
 
 fn ids(text: &str) -> Vec<String> {
     VendorModels::from_text(Vendor::Muse, text).models.into_iter().map(|m| m.id).collect()
@@ -21,8 +22,17 @@ fn _9231_muse_沒有輸出是沒登入_看不懂是讀不到() {
 
 #[test]
 fn _9231_沒開_muse_code_的入口_不問它的型號也不回報_別家照舊() {
-    let old = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Pi];
-    assert_eq!(Vendor::offered(false), old);
-    assert_eq!(Vendor::offered(true), Vendor::ALL);
+    let old = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Minimax, Vendor::Pi];
+    TEST_MUSE.set(Some(false));
+    assert_eq!(Vendor::here(), old);
+    TEST_MUSE.set(Some(true));
+    assert_eq!(Vendor::here(), Vendor::ALL);
+    TEST_MUSE.set(None);
     assert_eq!(Vendor::here().contains(&Vendor::Muse), crate::launch::profiles::muse_code_wanted());
+}
+
+#[test]
+fn _9545_muse_問型號的那一句() {
+    let super::sources::Reads::Command { ask, .. } = crate::muse_models::SOURCE.reads else { panic!("Muse 要開指令問") };
+    assert_eq!(ask(), crate::vendor_adapter::ModelList { args: &["exec", "--list-models"], with_stderr: false });
 }

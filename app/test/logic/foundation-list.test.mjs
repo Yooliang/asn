@@ -172,6 +172,14 @@ test('「單號」欄每個都是 #數字，沒有單寫「—」', () => {
   for (const r of list.rows) assert.ok(ticketsOk(r.cells[TICKETS]), `「${r.cells[NAME]}」的單號是「${r.cells[TICKETS]}」`)
 })
 
+test('#9679「回報鏡寫匯流排」列寫實際狀態：PR #2596 已合併，不寫開著或下一步合它', () => {
+  const rows = list.rows.filter(r => r.cells[NAME].startsWith('回報鏡寫匯流排'))
+  assert.equal(rows.length, 1, '「回報鏡寫匯流排」要正好一列')
+  const row = rows[0].cells.join(' ')
+  for (const stale of ['PR #2596）開著', 'PR #2596 審查中', '合 #2596']) assert.ok(!row.includes(stale), `這一列還寫著過期的「${stale}」`)
+  for (const current of ['PR #2596 於 2026-11-30 合併', 'acct_report', '一台多視窗互相覆蓋']) assert.ok(row.includes(current), `這一列少了「${current}」`)
+})
+
 test('反引號只包路徑、檔名或函式名（看不懂的不會被悄悄略過）', () => {
   assert.equal(of(real, 'token').length, 0, `\n${fmt(of(real, 'token'))}`)
   assert.equal(isPathLike('app/test/x.test.mjs'), true)
@@ -246,4 +254,47 @@ test('還原驗證：真的清單，查檔函式一律回「不存在」時，�
   const namedRule = new Set(colOf(none.filter(e => e.kind === 'missing'), RULES).map(e => e.line))
   assert.deepEqual([...namedGuard].sort(), [...guardRows].sort())
   assert.deepEqual([...namedRule].sort(), [...ruleRows].sort())
+})
+
+test('#9677 五列不再寫舊狀態：已關的單與已合併的 PR 不寫成還沒做', () => {
+  const stale = [
+    '#2604 還開著',
+    '#2504 名單上傳連續失敗時畫面要講白話，未開工',
+    'PR #2596 審查中',
+    '#2543 後續小 PR 清單 6 點未做',
+    '一張後續 PR 收完 6 點',
+    '#2615 還沒做',
+    '#2615 文字常數等領隊排',
+  ]
+  for (const phrase of stale) assert.ok(!doc.includes(phrase), `地基清單不該再寫「${phrase}」`)
+  const current = ['#2604 已於 2026-12-07 以完成關閉', '#2504 名單上傳連續失敗時畫面要講白話，已於 2026-12-05 以完成關閉', 'PR #2596 已於 2026-11-30 合併', '#2543 後續小 PR 清單 6 點已隨 #2543 合併', '#2615 守門已隨 #5347 合併']
+  for (const phrase of current) assert.ok(doc.includes(phrase), `地基清單要寫「${phrase}」`)
+})
+
+test('#9698 八列不再寫舊狀態：已關的單不寫成未開工或還開著', () => {
+  const stale = [
+    '#2604 手機結果提示避開控制項，再做 C5 個人頁換提示照舊',
+    '#2101 每種通知選層級（關／只進通知頁／跳鎖屏）的統一機制沒有任何 PR，未開工',
+    '#2101 排進地基清單後領單',
+    '#1764 手機群組讀不到整塊消失仍開著',
+    '#2504 名單上傳連續失敗畫面要講白話，未開工',
+    '#2504、#2548 排入',
+    '#1813 卡住畫面清單已收成 Rust 一份（PR #2276），單未關',
+    '#2402 開窗錯誤文案電腦 Rust 與手機 JS 各一份，未開工，排隊尾',
+    '#1812 簽章呼叫約十幾處未收成一個函式，未開工',
+    '結 #1813；#2402、#1812 排進地基清單',
+    '#2304 手機語音輸入類別（C11）未開工',
+    '#2353 與 #2354 仍開著',
+    '完成 #2353 剩餘階段',
+    '#1805 單仍開著',
+    '#1805 已於 2026-12-06 以完成關閉',
+    '是否 19 組全補未逐組核對',
+    '核對 #1808 十九組是否全數完成並結單；#1805 結單',
+    '#1892、#1979 兩張單仍開著',
+    '發版常駐程式失敗通知沒留告警的兩張（#2229、#2345）開著',
+    '結 #1979；#2022 做完後拿掉舊腳本',
+  ]
+  for (const phrase of stale) assert.ok(!doc.includes(phrase), `地基清單不該再寫「${phrase}」`)
+  const current = ['#2604 手機結果提示避開控制項已於 2026-12-07 以完成關閉', '#2101 每種通知選層級（關／只進通知頁／跳鎖屏）的統一機制已落地並於 2026-12-17 驗收通過關閉', '#1764 手機群組讀不到整塊消失已於 2026-12-05 以完成關閉', '#2504 名單上傳連續失敗畫面要講白話已於 2026-12-05 以完成關閉', '#1812 簽章呼叫已收成共用函式並於 2026-12-19 驗收通過關閉', '#2402 開窗錯誤文案電腦 Rust 與手機 JS 各一份，已拆子單、卡 #6525 正本位置決定', '#2304 手機語音輸入類別（C11）已於 2026-12-16 真機驗收通過關閉', '#2353 與 #2354 都已於 2026-12-05 以完成關閉', '#1805 已於 2026-12-07 以完成關閉', '#1808 的 19 組復發各補守門已逐組核對、2026-12-15 驗收通過關閉', '#1892、#1979 都已於 2026-12-05 以完成關閉']
+  for (const phrase of current) assert.ok(doc.includes(phrase), `地基清單要寫「${phrase}」`)
 })

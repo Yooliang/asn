@@ -51,7 +51,7 @@ const MAX_FOOTER_LINES: usize = 3;
 const MAX_MORE_MARKS: usize = 2;
 const OPTION_LOOKUP_LINES: usize = 8;
 const MAX_OPTIONS: usize = 9;
-const MIN_RULE_CHARS: usize = 10;
+use super::screen_rule::is_rule;
 const STATUS_LINE_MARKS: [&str; 6] = ["bypass permissions on", "auto mode on", "manual mode on", "accept edits on", "plan mode on", "? for shortcuts"];
 const FOOTER_PREFIXES: [&str; 5] = ["Tab to amend", "Esc to cancel", "Enter to confirm", "Enter to select", "Enter to continue"];
 const PLAIN_PERMISSION: [&str; 2] = ["No", "Yes"];
@@ -260,12 +260,6 @@ fn is_agent_row(line: &str) -> bool {
     let t = line.trim_start();
     let mut c = t.chars();
     matches!(c.next(), Some('●' | '○')) && c.next() == Some(' ')
-}
-
-pub(crate) fn is_rule(line: &str) -> bool {
-    let is_line = |c: char| matches!(c, '─' | '╌' | '▔' | '▁');
-    let t = line.trim();
-    t.chars().next().is_some_and(is_line) && t.chars().last().is_some_and(is_line) && t.chars().filter(|c| is_line(*c)).count() >= MIN_RULE_CHARS
 }
 
 fn notice_above_input(lines: &[&str]) -> Option<ClaudeScreen> {
@@ -710,82 +704,81 @@ fn question_above(lines: &[&str], above: usize) -> String {
 #[cfg(test)]
 mod tests;
 
-#[cfg(test)]
-mod phone_option_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_phone_option_tests.rs"] mod phone_option_tests;
 
 #[cfg(test)]
-mod question_box_tests;
+#[path = "../vendors/claude/claude_question_box_tests.rs"] mod question_box_tests;
+
+#[cfg(test)] #[path = "../vendors/claude/claude_sensitive_tests.rs"] mod sensitive_tests;
+
+#[cfg(test)] #[path = "../vendors/claude/claude_unknown_menu_tests.rs"] mod unknown_menu_tests;
+#[cfg(test)]
+#[path = "../vendors/claude/claude_arrow_menu_tests.rs"] mod arrow_menu_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_switch_model_tests.rs"] mod switch_model_tests;
 
 #[cfg(test)]
-mod sensitive_tests;
-
-#[cfg(test)]
-mod unknown_menu_tests;
-#[cfg(test)]
-mod arrow_menu_tests;
-#[cfg(test)]
-mod switch_model_tests;
-
-#[cfg(test)]
+#[path = "../vendors/claude/claude_input_tests.rs"]
 mod input_tests;
 
 #[cfg(test)]
 mod login_ask_tests;
-#[cfg(test)]
-mod real_358_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_real_358_tests.rs"] mod real_358_tests;
 
-#[cfg(test)]
-mod external_imports_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_external_imports_tests.rs"] mod external_imports_tests;
 
+#[path = "../vendors/claude/claude_countdown.rs"]
 mod countdown;
+#[path = "../vendors/claude/claude_login_code.rs"]
 mod login_code;
 pub use self::login_code::{login_code_page, LoginCodePage};
 #[cfg(any(term_host, test))]
 pub(crate) use self::{login_code::{finishing_login, login_done}, phone::login_rejected};
 #[cfg(any(term_host, test))]
+#[path = "../vendors/claude/claude_login_mark.rs"]
 mod login_mark;
 #[cfg(any(term_host, test))]
 pub(crate) use self::login_mark::{login_mark, LoginMark};
 #[cfg(test)]
+#[path = "../vendors/claude/claude_login_code_tests.rs"]
 mod login_code_tests;
 #[cfg(test)]
+#[path = "../vendors/claude/claude_countdown_tests.rs"]
 mod countdown_tests;
 pub use self::countdown::without_countdown;
-mod phone;
-mod question;
+#[path = "../vendors/claude/claude_phone.rs"] mod phone;
+#[path = "../vendors/claude/claude_question.rs"] mod question;
+#[path = "../vendors/claude/claude_input.rs"]
 pub mod input;
+#[path = "../vendors/claude/claude_held.rs"]
 mod held;
+#[path = "../vendors/claude/claude_other_account.rs"]
 mod other_account;
+#[cfg(test)] #[path = "../vendors/claude/claude_footer_case_tests.rs"] mod footer_case_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_plain_permission_tests.rs"] mod plain_permission_tests;
 #[cfg(test)]
-mod footer_case_tests;
-#[cfg(test)]
-mod plain_permission_tests;
-#[cfg(test)]
+#[path = "../vendors/claude/claude_other_account_tests.rs"]
 mod other_account_tests;
 #[allow(unused_imports)]
 pub use self::other_account::{OtherAccountMenu, OtherAccountScreen, other_account_menu, other_account_screen, other_account_unseen};
 use self::other_account::{OTHER_ACCOUNT_HEADS, other_account_choices};
-mod first_run;
-#[cfg(test)]
-mod first_run_tests;
+#[path = "../vendors/claude/claude_first_run.rs"] mod first_run;
+#[cfg(test)] #[path = "../vendors/claude/claude_first_run_tests.rs"] mod first_run_tests;
 pub use self::first_run::FIRST_RUN_BUTTON;
 use self::first_run::{first_run, first_run_text};
-mod startup_ask;
-#[cfg(test)]
-mod startup_ask_tests;
+#[path = "../vendors/claude/claude_startup_ask.rs"] mod startup_ask;
+#[cfg(test)] #[path = "../vendors/claude/claude_startup_ask_tests.rs"] mod startup_ask_tests;
 use self::startup_ask::{startup_ask, startup_kind};
 pub(in crate::launch) use self::startup_ask::hidden_key_line;
-mod plan;
+#[path = "../vendors/claude/claude_plan.rs"] mod plan;
+#[cfg(test)] #[path = "../vendors/claude/claude_plan_tests.rs"] mod plan_tests;
 #[cfg(test)]
-mod plan_tests;
+#[path = "../vendors/claude/claude_new_ask_tests.rs"] mod new_ask_tests;
 #[cfg(test)]
-mod new_ask_tests;
-#[cfg(test)]
-mod narrow_ask_tests;
+#[path = "../vendors/claude/claude_narrow_ask_tests.rs"] mod narrow_ask_tests;
 #[allow(unused_imports)]
 pub use self::plan::{PlanScreen, plan_screen, plan_text};
 #[cfg(test)]
-mod held_hint_tests;
+#[path = "../vendors/claude/claude_held_hint_tests.rs"] mod held_hint_tests;
 #[allow(unused_imports)]
 use self::held::{HELD_BODY_HEAD, HELD_BODY_LINE_MAX, HELD_BODY_MAX_LINES, HELD_CLAIMS, HELD_RULE, HELD_SENDER_MAX, HELD_TOTAL_TAIL, cap_chars, held_options, held_phone_text, held_total_lines};
 #[allow(unused_imports)]

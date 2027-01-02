@@ -15,6 +15,7 @@ import { effortLabel } from '../launch/model-choices.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
 import { t } from '../i18n/t.mjs'
+import { taskCountOf } from '../tasks/tasks.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
 const rawText = e => String(e?.message ?? e ?? '').trim() || '原因不明'
@@ -76,6 +77,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
       const got = row.result?.effort, levels = { asked: effortLabel(input.effort), now: effortLabel(got) }
       if (!got) v.text = input.model ? t('partner.op_effort_left') : t('partner.op_effort_too_old')
       else if (got !== input.effort) v.text = input.model ? t('partner.op_effort_moved', levels) : t('partner.op_effort_only_moved', levels)
+      else if (row.result.effort_saved === false) v.text = row.result.saved === false ? t('partner.op_neither_saved') : t('partner.op_effort_not_saved')
       else if (!input.model) v.text = t('partner.op_effort_done')
     }
     if (op === 'close' && v.done && !REPORTED.includes(row?.status)) {
@@ -290,7 +292,7 @@ export function opDialogText(op, name, device = '', engine = 'claude', { elsewhe
     case 'close': if (engine === 'acp') return { title, lead: `要關閉${where}「${name}」嗎？它在背景執行、沒有視窗；關閉後這次不再收信，名單上留著、顯示「已停止」，按「重開」或重啟 ASN 後會恢復。`, points: [], ok: '關閉視窗', auto: false }
       return { title, lead: `關掉「${name}」${where}視窗？對話記錄會留著。`, points: [], ok: '關閉視窗', auto: false }
     case 'restart': return { title, lead: `要重開${where}「${name}」嗎？它在背景執行、沒有視窗；會先結束它這次的執行，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '重開', auto: false }
-    case NEW_CHAT_OP: return { title, lead: t('partner.new_chat_ask', { name }), points: [t('partner.new_chat_forget'), engine === 'codex' ? t('partner.new_chat_codex') : t('partner.new_chat_mail'), t('partner.new_chat_fix')], ok: OP_LABEL[NEW_CHAT_OP], auto: false }
+    case NEW_CHAT_OP: return { title, lead: t('partner.new_chat_ask', { name }), points: [t('partner.new_chat_forget'), ['codex', 'pi'].includes(engine) ? t('partner.new_chat_codex') : t('partner.new_chat_mail'), t('partner.new_chat_fix')], ok: OP_LABEL[NEW_CHAT_OP], auto: false }
     case INTERRUPT_OP: return { title, lead: t('partner.interrupt_ask', { name }), points: [t('partner.interrupt_kept'), t('partner.interrupt_queue'), t('partner.interrupt_sender')], ok: OP_LABEL[INTERRUPT_OP], auto: false }
     case 'handover': if (engine === 'self_pull') return {
       title: SELF_PULL_LABEL, lead: `要把${where}「${name}」這個 Gemini 視窗接進收發室嗎？請給它一個名字。`, ok: SELF_PULL_LABEL, auto: false,
@@ -323,6 +325,16 @@ export function opDialogText(op, name, device = '', engine = 'claude', { elsewhe
   }
 }
 
+const LEAVES_IT_RUNNING = ['adopt', 'self_pull']
+export function endsTasks(op, engine) {
+  if (op === 'rename') return engine === 'acp'
+  return ['close', 'restart', 'handover', NEW_CHAT_OP].includes(op) && !LEAVES_IT_RUNNING.includes(engine)
+}
+export const tasksPoint = (op, engine, psm) => {
+  const n = endsTasks(op, engine) ? taskCountOf(psm) : 0
+  return n ? t('partner.tasks_end', { count: n }) : ''
+}
+
 const OP_STATUS_KIND = Object.freeze({ sent: 'busy', working: 'busy', done: 'ok', failed: 'fail' })
 export const opStatusKind = view => OP_STATUS_KIND[view?.phase] ?? ''
 
@@ -342,7 +354,12 @@ export const PartnerOpDialog = {
   setup(props, { emit }) {
     const { ref, reactive, computed, onMounted, onBeforeUnmount } = globalThis.Vue
     const name = props.friend.agent || props.friend.nick
-    const text = computed(() => opDialogText(props.op, name, props.friend.device, dialogEngine(props.friend), { elsewhere: !props.selfNode || props.friend.node !== props.selfNode }))
+    const text = computed(() => {
+      const engine = dialogEngine(props.friend)
+      const said = opDialogText(props.op, name, props.friend.device, engine, { elsewhere: !props.selfNode || props.friend.node !== props.selfNode })
+      const running = tasksPoint(props.op, engine, props.friend.psm)
+      return running ? { ...said, points: [running, ...said.points] } : said
+    })
     const form = reactive({ newName: name, note: '', ack: false })
     const st = reactive({ phase: 'form', error: '', busy: false, view: null })
     let closed = false

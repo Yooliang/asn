@@ -11,9 +11,12 @@ use std::sync::Arc;
 mod acp_caller_tests;
 mod attach_tests;
 mod avatar_tests;
+mod report_tests;
 mod card_tests;
 mod ledger_tests; mod recv_ledger_tests;
 mod card_request_tests;
+#[cfg(test)]
+#[path = "../vendors/codex/codex_mail_tests.rs"]
 mod codex_mail_tests;
 mod confirm_tests;
 mod confirm_again_8512_tests;
@@ -45,7 +48,7 @@ mod send_text_tests;
 mod site_tests;
 mod quota_chain_tests;
 mod quota_tests;
-mod who_tests;
+mod who_tests; mod whoami_json_2372_tests;
 mod unattended_tests;
 mod unsure_tests;
 mod unit_tests;

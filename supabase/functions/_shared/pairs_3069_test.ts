@@ -69,13 +69,13 @@ Deno.test("#3069 寄信：叫醒鈴只敲後台給的對方、同步鈴另外敲
   });
   const r = await w.run("room_post", { room: ROOM, body: "hi", reply_to: 3, expects_reply: false, client_id: CID, voice: true, attachment_ids: [FILE, GONE] });
   assertEquals(r, { status: 200, body: { room: ROOM, seq: 7, id: "L", mentions: [], attachments_missing: [GONE] } });
-  assertEquals(w.calls.map((c) => c[0]), ["asn_relay_attach_claim", "asn_relay_pair_post", "asn_relay_attach_bind", "asn_relay_pair_sent"]);
+  assertEquals(w.calls.map((c) => c[0]), ["asn_relay_attach_claim", "asn_relay_pair_post", "asn_relay_attach_bind", "asn_relay_pair_sent", "asn_relay_sent_quota"]);
   assertEquals(w.calls[1][1], { p_node: "n1", p_label: null, p_signed_user: USER, p_room: ROOM, p_body: "hi", p_reply_to_seq: 3, p_client_id: CID, p_voice: true, p_expects_reply: false });
   assertEquals(w.rings, [["peer", { kind: "mail" }], ["mine", { kind: "sync" }]]);
   assertEquals(w.pushed(), 1);
   const plain = world({ asn_relay_pair_post: { room: ROOM, seq: 8, id: "M", push: false, bell_topics: ["peer"] } }, null);
   await plain.run("room_post", { room: ROOM, body: "hi", as_agent: "p01" });
-  assertEquals([plain.calls.map((c) => c[0]), plain.pushed()], [["asn_relay_pair_post"], 0]);
+  assertEquals([plain.calls.map((c) => c[0]), plain.pushed()], [["asn_relay_pair_post", "asn_relay_sent_quota"], 0]);
   assertEquals([plain.calls[0][1].p_label, plain.calls[0][1].p_signed_user, "p_expects_reply" in plain.calls[0][1]], ["p01", null, false]);
 });
 
@@ -155,4 +155,18 @@ Deno.test("#3069 接線：不是成員的寄與讀退回群組那條；附件與
   assertEquals(part.split("withRoomAttachments(").length, 3);
   assert(part.includes("wakeBell: MAIL_BELL"), "叫醒鈴和一對一寄信同一種");
   assert(src.includes("...dmRoomsFlag(data)"));
+});
+
+Deno.test("#9409 一對一寄成功：回應多帶對方額度；重送不帶也不查；查不到額度就不帶", async () => {
+  const quota = { state: "exhausted", window: "5h", resets_at: "2027-01-02T12:00:00Z", read_at: "2027-01-02T10:00:00Z" };
+  const ID = "44444444-4444-4444-8444-444444444444";
+  const w = world({ asn_relay_pair_post: { room: ROOM, seq: 7, id: ID }, asn_relay_sent_quota: quota });
+  const r = await w.run("room_post", { room: ROOM, body: "hi" });
+  assertEquals(r.body, { room: ROOM, seq: 7, id: ID, mentions: [], recipient_quota: quota });
+  assertEquals(w.calls[1], ["asn_relay_sent_quota", { p_from_node: "n1", p_msg_id: ID }]);
+  const dup = world({ asn_relay_pair_post: { room: ROOM, seq: 7, id: ID, duplicate: true }, asn_relay_sent_quota: quota });
+  const d = await dup.run("room_post", { room: ROOM, body: "hi", client_id: CID });
+  assertEquals([d.body.recipient_quota, dup.calls.map((c) => c[0])], [undefined, ["asn_relay_pair_post"]]);
+  const none = world({ asn_relay_pair_post: { room: ROOM, seq: 7, id: ID } });
+  assertEquals("recipient_quota" in (await none.run("room_post", { room: ROOM, body: "hi" })).body, false);
 });

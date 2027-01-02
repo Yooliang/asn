@@ -12,7 +12,7 @@ import { MUSE_CODE_ENGINE } from '../../ui/lib/partner/partner-vendor.mjs'
 const data = loadVendors()
 const copy = () => structuredClone(data)
 const WORKS = ['done', 'partial']
-const works = (vendor, route, id) => WORKS.includes(capsOf(data, vendor, route)[id].status)
+const works = (vendor, route, id) => WORKS.includes(capsOf(data, vendor, route)?.[id].status)
 const code = p => readRepoText(p).replace(/\r\n/g, '\n')
 const body = (text, name) => text.slice(text.indexOf(`fn ${name}(`)).split('\n}\n')[0]
 
@@ -30,8 +30,8 @@ test('#1917 少寫一項、狀態亂寫、沒寫原因、多一家或少一家�
     [d => { delete d.vendors.minimax }, /對不上/],
     [d => { delete d.vendors.muse.routes.pi }, /muse\.json 的 pi 沒寫/],
     [d => { d.vendors.muse.routes.pi = { supported: false, why: '' } }, /muse\.json 的 pi 不支援，要寫 why/],
-    [d => { d.vendors.deepseek.routes.local.items.terminal = { status: 'done' } }, /deepseek\.json 的 local 沒有終端畫面，「terminal」要寫 na/],
-    [d => { d.vendors.deepseek.routes.local.items.answer = { status: 'na', why: '沒有畫面' } }, /「answer」沒有終端畫面也做得到，不能寫 na/],
+    [d => { Object.assign(d.vendors.minimax.routes.local, { window: false }).items.terminal = { status: 'done' } }, /minimax\.json 的 local 沒有終端畫面，「terminal」要寫 na/],
+    [d => { Object.assign(d.vendors.minimax.routes.local, { window: false }).items.answer = { status: 'na', why: '沒有畫面' } }, /「answer」沒有終端畫面也做得到，不能寫 na/],
     [d => { d.vendors.muse.routes.pi = { supported: false, status: 'done', why: '接不上' } }, /muse\.json 的 pi 整種開法用不到時，狀態只能寫 todo、cannot/],
     [d => { d.vendors.grok.routes.local.items.stuck = { status: 'done' } }, /「stuck」是 acp 共用的同一支程式，狀態要一樣：gemini 寫 partial、grok 寫 done/],
     [d => { delete d.shared.pi.items.handover }, /routes\/pi\.json 少了「handover」/],
@@ -94,8 +94,9 @@ test('#1917 表上寫的要和一鍵安裝的工具目錄一樣', () => {
 test('#1917 表上寫的要和遠端開窗放行的廠牌、開的時候選型號的廠牌一樣', () => {
   const adapters = ['gemini/agy.rs', 'grok/adapter.rs'].map(f => code(`app/src-tauri/src/vendors/${f}`))
   const moved = adapters.filter(src => /fn remote_background\(&self\) -> bool \{\s*true/.test(src)).map(src => /fn launch_key[^}]*/.exec(src)[0]).join('')
-  const allowed = body(code('app/src-tauri/src/bridge/launcher.rs'), 'remote_allowed') + moved
-  for (const [vendor, route, name] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'gemini'], ['grok', 'local', 'grok'], ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'local', 'deepseek'], ['minimax', 'local', 'minimax'], ['deepseek', 'pi', 'pi']]) {
+  const own = /const OWN_PROGRAMS: [^=]+= (\[[\s\S]*?\]);/.exec(code('app/src-tauri/src/launch/profiles.rs'))[1]
+  const allowed = body(code('app/src-tauri/src/bridge/launcher.rs'), 'remote_allowed') + moved + own
+  for (const [vendor, route, name] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'gemini'], ['grok', 'local', 'grok'], ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'local', 'deepseek'], ['minimax', 'local', 'mcode'], ['deepseek', 'pi', 'pi']]) {
     assert.equal(allowed.includes(`"${name}"`), works(vendor, route, 'open-remote'), name)
   }
   for (const [vendor, run] of [['claude', 'term'], ['codex', 'term'], ['gemini', 'acp'], ['grok', 'acp'], ['muse', 'acp'], ['deepseek', 'acp'], ['minimax', 'acp']]) {
@@ -117,7 +118,7 @@ test('#1917 叫停：操作還沒接上時沒有一家能寫能用；接上之�
   const pending = data.contract.opsPending.includes('interrupt')
   for (const [vendor, engine] of [['claude', 'claude'], ['codex', 'codex'], ['gemini', 'gemini'], ['grok', 'grok'], ['muse', MUSE_CODE_ENGINE], ['deepseek', 'deepseek'], ['minimax', 'minimax']]) {
     const item = menuItems(partner(engine, 'busy'), ctx).find(i => i.key === 'interrupt')
-    const done = capsOf(data, vendor, 'local').interrupt.status === 'done'
+    const done = capsOf(data, vendor, 'local')?.interrupt.status === 'done'
     if (pending || !item?.ok) assert.equal(done, false, `${vendor} 的「interrupt」：畫面上按不動，不能寫能用`)
   }
 })
@@ -128,7 +129,11 @@ const asksForHandoff = files => files.filter(([name, text]) => !HANDOVER_HOME.in
 test('#1917 換班的流程只有一份：Claude 也走 handover_with；請前任寫交接的話、等它寫完，整個資料夾別處都不另寫', () => {
   const dir = 'app/src-tauri/src/bridge/partner_ops'
   assert.match(code(`${dir}/handover.rs`), /self\.handover_with\(op, &ClaudeSide/)
-  const files = fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith('.rs') && !f.endsWith('_tests.rs') && f !== 'tests.rs').map(f => [f, code(`${dir}/${f}`).replace(/^\s*\/\/.*$/gm, '')])
+  const moved = [...code(`${dir}.rs`).matchAll(/#\[path = "\.\.\/(vendors\/[^"]+)"\]/g)].map(m => m[1])
+  assert.ok(moved.includes('vendors/pi/pi_handover.rs'))
+  assert.ok(moved.includes('vendors/claude/claude_handover.rs'))
+  const here = fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith('.rs') && !f.endsWith('_tests.rs') && f !== 'tests.rs').map(f => [f, `${dir}/${f}`])
+  const files = [...here, ...moved.map(f => [f, `app/src-tauri/src/${f}`])].map(([name, f]) => [name, code(f).replace(/^\s*\/\/.*$/gm, '')])
   assert.ok(files.length > 20)
   assert.deepEqual(asksForHandoff(files), [])
   assert.deepEqual(asksForHandoff([...files, ['codex_new.rs', 'self.wait_for_handoff(op, t, path)']]), ['codex_new.rs'])
@@ -157,4 +162,32 @@ test('#1917 列缺口：看得出哪一家缺哪一項，共用的有標出來�
   assert.equal(run.status, 0, run.stderr)
   assert.match(run.stdout, /｜rename｜改名/)
   assert.equal(spawnSync(process.execPath, [path.join(ROOT, 'app/test/tools/vendor-gaps.mjs'), '沒這家'], { encoding: 'utf8' }).status, 1)
+})
+
+test('#9543 pi 的操作與接手只寫在 vendors/pi，共用的 engine_ops 不留第二份', () => {
+  const pi = code('app/src-tauri/src/vendors/pi/pi_engine_ops.rs')
+  const shared = code('app/src-tauri/src/bridge/partner_ops/engine_ops.rs')
+  for (const name of ['execute_pi', 'rename_pi', 'closable_pi', 'close_found_pi', 'close_pi', 'end_pi', 'execute_pi_adopt']) {
+    assert.match(pi, new RegExp(`fn ${name}\\(`), `${name} 要在 vendors/pi`)
+    assert.doesNotMatch(shared, new RegExp(`fn ${name}\\(`), `${name} 不能留在共用檔`)
+  }
+  assert.match(pi, /struct ClosablePi/)
+  assert.doesNotMatch(shared, /struct ClosablePi/)
+  assert.match(code('app/src-tauri/src/bridge/partner_ops.rs'), /#\[path = "\.\.\/vendors\/pi\/pi_engine_ops\.rs"\]/)
+})
+
+test('#9663 已合併或已關單的十二項不再寫「還沒進主線」：表上是能用，缺口清單也不再列', () => {
+  const landed = [
+    ['claude', 'phone-login'], ['claude', 'effort'],
+    ['codex', 'phone-login'], ['codex', 'file-in'], ['codex', 'terminal'],
+    ['gemini', 'effort'], ['gemini', 'tokens'],
+    ['grok', 'context'], ['grok', 'tokens'],
+    ['gemini', 'waiting'], ['grok', 'waiting'], ['minimax', 'waiting'],
+  ]
+  for (const [vendor, id] of landed) {
+    const item = capsOf(data, vendor, 'local')[id]
+    assert.equal(item.status, 'done', `${vendor} 的「${id}」對應的 PR 已合併或單已關，表上要寫能用`)
+    assert.doesNotMatch(item.why ?? '', /還沒進主線|分支已寫好|修正已寫好|一定被擋/, `${vendor} 的「${id}」的 why 還停在還沒落地`)
+    assert.ok(!gapsOf(data, { vendor }).some(r => r.route === 'local' && r.id === id), `${vendor} 的「${id}」不該再出現在缺口清單`)
+  }
 })

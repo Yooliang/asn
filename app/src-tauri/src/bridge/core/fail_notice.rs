@@ -43,6 +43,11 @@ fn unfinished(why: &str) -> Option<&'static str> {
     why.contains(RECEIVED).then(|| if why.contains("可能做了一半") { "這一輪可能做了一半，先看一下再重新點名。" } else { "需要它處理請重新點名。" })
 }
 
+#[cfg(test)]
+pub(in crate::bridge) fn room_why(why: &str) -> Option<&'static str> {
+    room_fail_reason(why)
+}
+
 fn room_fail_reason(why: &str) -> Option<&'static str> {
     let w = why.to_lowercase();
     let has = |k: &str| why.contains(k) || w.contains(k);
@@ -73,7 +78,7 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
     } else if has("網路斷線") {
         Some("網路斷線")
     } else if has("沒有在跑") || has("被關閉") || has("被停止") || has("正在關閉") || has("起不來") {
-        Some("它的工作者沒在跑")
+        Some("它沒在跑")
     } else if has("前面還排著") {
         Some("前面排太多信，這則先沒收")
     } else if why == ROOM_DUP_GAVE_UP {
@@ -197,7 +202,7 @@ mod notice_tests {
             ("Gemini審查 想做不被允許的事：寫入檔案（D:/Github/x/asn-gemini-review/a.html）（…）", "它想寫檔或執行指令，被擋下了"),
             ("Gemini審查 沒有產出回覆文字（它想做的事被政策拒絕了：執行指令：dir）", "它想寫檔或執行指令，被擋下了"),
             ("Gemini審查 沒有產出回覆文字", "它沒有產出回覆"),
-            ("Gemini審查 工作者目前沒有在跑：…", "它的工作者沒在跑"),
+            ("Gemini審查 目前沒有在跑：…", "它沒在跑"),
             ("前面還排著 3 封信，這封先不收", "前面排太多信"),
         ];
         for (why, want) in cases {

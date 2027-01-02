@@ -91,6 +91,28 @@ test('#2479 T06 有效 base 值：基準 3、base 實際 2、head 3 紅；head 2
   })
 })
 
+test('#9619 有效 base 值：base 基準沒有的格，base 上已有的命中補進基準不算變多；新加的照紅', () => {
+  const V = `${SRC}/vendors/claude/x.rs`
+  const maps = n => Array.from({ length: n }, (_, i) => `struct S${i} { m: HashMap<String, u8> }\n`).join('')
+  const head = (files, n) => headOf(files, blocksOf({ [V]: n }, 'core', 'R4'))
+  inRepo({ [V]: maps(2) }, {}, dir => assert.deepEqual(grown(compare(dir, baseOf({}), head({ [V]: maps(2) }, 2))), []))
+  inRepo({ [V]: maps(2) }, { [V]: maps(3) }, dir => assert.deepEqual(grown(compare(dir, baseOf({}), head({ [V]: maps(3) }, 3))), [['core', 'R4', V, 2, 3]]))
+  inRepo({ [V]: maps(2) }, { [V]: maps(1) }, dir => assert.deepEqual(grown(compare(dir, baseOf({}), head({ [V]: maps(1) }, 1))), []))
+  inRepo({}, { [V]: maps(1) }, dir => assert.deepEqual(grown(compare(dir, baseOf({}), head({ [V]: maps(1) }, 1))), [['core', 'R4', V, 0, 1]]))
+  inRepo({ [V]: maps(2) }, {}, dir => assert.deepEqual(grown(compare(dir, baseOf({}), head({ [V]: maps(2) }, 3))), [['core', 'R4', V, 2, 3]], '基準灌水超過 base 實際照紅'))
+  const inTests = { [V]: `${maps(1)}#[cfg(test)]\nmod tests {\n${maps(1)}}\n` }
+  inRepo(inTests, {}, dir => assert.deepEqual(grown(compare(dir, baseOf({}), headOf(inTests, { ...blocksOf({ [V]: 1 }, 'core', 'R4'), ...blocksOf({ [V]: 1 }, 'tests', 'R4') }))), []))
+})
+
+test('#9619 搬檔：有 R4 的檔從 bridge 搬到 vendors，moves 登記後數字不變、不算變多', () => {
+  const from = `${SRC}/bridge/x.rs`
+  const to = `${SRC}/vendors/claude/x.rs`
+  const text = 'struct S { m: HashMap<String, u8> }\nstruct T { m: HashMap<String, u8> }\n'
+  const moves = [{ from, to, reason: '搬進 vendors' }]
+  const head = headOf({ [to]: text }, blocksOf({ [to]: 2 }, 'core', 'R4'), { moves })
+  inRepo({ [from]: text }, { [from]: null, [to]: text }, dir => assert.deepEqual(grown(compare(dir, baseOf(blocksOf({ [from]: 2 }, 'core', 'R4')), head)), []))
+})
+
 test('#2479 T06 有效 base 值：基準比實際多的差額不能當搬檔額度', () => {
   const base = baseOf(blocksOf({ [A]: 3 }))
   const moves = [{ from: A, to: B, reason: '拆檔' }]

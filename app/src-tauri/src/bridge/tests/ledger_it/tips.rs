@@ -17,7 +17,7 @@ async fn _1917_兩人對話從帳本收_提示照樣放在內文前面_和舊路
     let (mut old, mut new) = (harness(&TWO).await, harness(&TWO).await);
     new.fr.pair(&[(HER, "T-乙")]);
     new.core.pull("startup", T0 + 1).await;
-    old.fr.put(l.clone());
+    old.fr.put(in_room(l.clone(), 1));
     new.fr.say(1, l);
     old.core.pull_mail("bell-mail", T0 + 2).await;
     new.core.pull_mail("bell-mail", T0 + 2).await;

@@ -53,8 +53,8 @@ async function atSigning(opts) {
 
 test('#2557 和電腦端一致：程式名稱、逾時與「不需要重新登入」的句子逐字相同', () => {
   assert.ok(rust('agent_setup/phone.rs').includes(`const PROGRAM: &str = "${LOGIN_PROGRAM}";`))
-  assert.ok(rust('agent_setup/setup.rs').includes(`"text": "${TIMED_OUT_TEXT}"`))
-  assert.ok(rust('agent_setup/setup.rs').includes(`pub const LOGIN_HEALTHY: &str = "${HEALTHY_TEXT}";`))
+  assert.ok(rust('vendors/claude/claude_setup.rs').includes(`"text": "${TIMED_OUT_TEXT}"`))
+  assert.ok(rust('vendors/claude/claude_setup.rs').includes(`pub const LOGIN_HEALTHY: &str = "${HEALTHY_TEXT}";`))
 })
 
 test('#2954 授權碼不完整、電腦再要一次：抽屜照實說是沒貼完整，不說授權碼不對', async () => {

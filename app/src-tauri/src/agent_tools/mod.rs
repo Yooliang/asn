@@ -1,5 +1,5 @@
-mod acp_login;
-pub use acp_login::{mcode_login_told, mcode_talks, muse_login_told};
+pub(crate) mod acp_login;
+pub use acp_login::{mcode_logged_in, mcode_login_told, mcode_talks, muse_login_told};
 mod catalog;
 mod detect;
 
@@ -10,6 +10,10 @@ mod login_terminal;
 pub mod models;
 mod status;
 mod types;
+#[path = "../vendors/tool_doors.rs"]
+mod doors;
+#[path = "../vendors/install_doors.rs"]
+pub(crate) mod install_doors;
 
 pub use status::{compare_versions, status_here, ToolsStatusSnapshot, VersionState};
 pub use types::{InstallResult, ToolDetectRow, ToolsDetectSnapshot};
@@ -35,7 +39,7 @@ fn row(def: &catalog::ToolDef) -> ToolDetectRow {
     let binary_found = binary_on_path(&def.binary);
     let install_available = match def.install {
         InstallKind::Verified => cfg!(windows),
-        InstallKind::Npm => crate::agent_setup::npm_install::ready(),
+        InstallKind::Npm => crate::agent_setup::npm_install::ready(&def.id),
         InstallKind::Manual => false,
     };
     let login_available = binary_found && !def.login_argv.is_empty();
@@ -73,7 +77,7 @@ fn installed_version(binary: &str) -> String {
         return String::new();
     }
     let Some(exe) = resolve_binary(binary) else { return String::new() };
-    let exe = match crate::agent_setup::agy_install::launchable(&exe) {
+    let exe = match crate::agy_install::launchable(&exe) {
         Ok(p) => p,
         Err(e) => {
             elog!("[偵測] {binary} 不問版本：{e}");
@@ -176,9 +180,9 @@ mod tests {
     }
 
     #[test]
-    fn 能安裝的只有_windows_上的_claude_codex_agy_和有_npm_時的_pi() {
+    fn 能安裝的只有_windows_上的_claude_codex_agy_和核對得到_npm_簽章的() {
         for def in tools() {
-            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str()) || def.id == "pi" && crate::agent_setup::npm_install::ready();
+            let want = cfg!(windows) && ["claude", "codex", "agy"].contains(&def.id.as_str()) || ["pi", "mcode", "grok"].contains(&def.id.as_str()) && crate::agent_setup::npm_install::ready(&def.id);
             assert_eq!(row(def).install_available, want, "{}", def.id);
         }
     }

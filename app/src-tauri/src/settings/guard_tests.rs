@@ -34,21 +34,21 @@ const HOW_TO: &str = "新增的設定請走 settings::（Doc，或 load_text／s
 
 const PENDING_JSON: &[(&str, usize)] = &[
     ("shell/login_phone/record.rs", 2),
-    ("bridge/engines/codex_state.rs", 1),
-    ("bridge/engines/grok_adopt.rs", 1),
+    ("vendors/codex/codex_state.rs", 1),
+    ("vendors/grok/grok_adopt.rs", 1),
     ("bridge/partner_ops/engine_ops.rs", 1),
     ("bridge/partner_ops/mod_ops.rs", 1),
     ("vendors/claude/claude_mod.rs", 2),
     ("vendors/codex/codex_accounts.rs", 1),
     ("launch/cwds.rs", 1),
-    ("launch/pi.rs", 1),
-    ("launch/pi_setup.rs", 1),
+    ("vendors/pi/pi_launch.rs", 1),
+    ("vendors/pi/pi_setup.rs", 1),
     ("launch/term/watch.rs", 1),
     ("bridge/roster/mod_gate.rs", 1),
     ("statusline_restore.rs", 2),
     ("vendors/claude/compact_window/write.rs", 1),
     ("bridge/engines/acp_worker/store.rs", 1),
-    ("bridge/engines/pi_control.rs", 1),
+    ("vendors/pi/pi_control.rs", 1),
     ("bridge/forward_selftest.rs", 3),
     ("bridge/rooms.rs", 2),
     ("bridge/usage_totals.rs", 1),
@@ -62,6 +62,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("device/people.rs", 1),
     ("device/device_id.rs", 1),
     ("vendors/grok/grok_accounts.rs", 2),
+    ("vendors/minimax/minimax_login.rs", 2),
     ("paths/home.rs", 1),
     ("accounts/lastlogin.rs", 1),
     ("launch/auto_resume.rs", 1),
@@ -78,7 +79,7 @@ const PENDING_ATOMIC: &[(&str, usize)] = &[
     ("launch/mux.rs", 1),
     ("media/stt.rs", 3),
     ("shell/self_update.rs", 2),
-    ("agent_setup/agy_install.rs", 1),
+    ("vendors/gemini/agy_install.rs", 1),
     ("agent_setup/verified_install.rs", 2),
     ("device/device_id.rs", 1),
     ("util/private_fs.rs", 1),
@@ -233,8 +234,6 @@ fn 私有檔與私有資料夾的權限位只准在出口與例外清單內且�
 fn 已搬進共用層的甲組檔案不在清單且計數為零() {
     let moved = ["launch-prefs", "bridge", "voice", "acct-prefs", "agent-setup-prefs", "quota-readers", "pi-auto", "asn-me", "asn-onboard", "asn-chats"];
     let json_pending: Vec<&str> = PENDING_JSON.iter().map(|(f, _)| *f).collect();
-    // 注意 settings.json 這個檔名 pi／Claude 也有，所以不用檔名掃；改查「甲組檔案的擁有者」不在清單
-    // （launch/cwds.rs、launch/pi_setup.rs 在清單裡，只因為它們另外唯讀外部程式的檔，已在清單註明）
     for f in ["settings/docs.rs", "settings/raw.rs", "settings/mod.rs", "launch/prefs.rs", "bridge/mod.rs", "media/voicecfg.rs", "mailroom/names.rs", "quota/quota_readers.rs", "accounts/acct_remote.rs", "agent_setup/switch.rs", "me.rs"] {
         assert!(!json_pending.contains(&f), "{f} 已搬進共用層，不准出現在 PENDING_JSON（次數要是 0）");
     }

@@ -45,8 +45,8 @@ test('Rust：link.rs 編譯時讀這份 JSON，不另外寫主機清單', () => 
   for (const h of [...D.suffix, ...D.exact]) assert.ok(!code.includes(`"${h}"`), `link.rs 的程式碼不該自己寫 ${h}`)
 })
 
-test('裝置碼型登入的 Codex／Grok 主機（device_login.rs、手機共用的 device_relay.rs）都在 JSON 的 exact 裡（電腦讀得到的網址，手機也一定認得）', () => {
-  for (const [file, name] of [['agent_setup/device_login.rs', 'CODEX_HOSTS'], ['agent_setup/device_login.rs', 'GROK_HOSTS'], ['device/device_relay.rs', 'CODEX_LOGIN_HOSTS'], ['device/device_relay.rs', 'GROK_LOGIN_HOSTS']]) {
+test('裝置碼型登入的 Codex／Grok 主機（codex_device_login.rs／device_login.rs、手機共用的 device_relay.rs）都在 JSON 的 exact 裡（電腦讀得到的網址，手機也一定認得）', () => {
+  for (const [file, name] of [['vendors/codex/codex_device_login.rs', 'CODEX_HOSTS'], ['agent_setup/device_login.rs', 'GROK_HOSTS'], ['device/device_relay.rs', 'CODEX_LOGIN_HOSTS'], ['device/device_relay.rs', 'GROK_LOGIN_HOSTS']]) {
     const rs = rd(`app/src-tauri/src/${file}`)
     const m = rs.match(new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\];`))
     assert.ok(m, `找不到 ${name}`)
@@ -57,7 +57,7 @@ test('裝置碼型登入的 Codex／Grok 主機（device_login.rs、手機共用
 })
 
 test('電腦本機的 Claude 登入（claude_login.rs）收的主機等於 JSON 的 suffix', () => {
-  const rs = rd('app/src-tauri/src/agent_setup/claude_login.rs')
+  const rs = rd('app/src-tauri/src/vendors/claude/claude_login_flow.rs')
   const m = rs.match(/const ALLOWED_HOSTS: \[&str; \d+\] = \[([^\]]*)\];/)
   assert.ok(m, '找不到 ALLOWED_HOSTS')
   assert.deepEqual([...m[1].matchAll(/"([^"]+)"/g)].map(x => x[1]), D.suffix)

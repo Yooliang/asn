@@ -19,15 +19,8 @@
       "prefix": "agent_setup/",
       "audience": "交給畫面",
       "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
-      "note": "codex_install、verified_install、agy_install、claude_install 等安裝錯誤句回畫面（setup.rs 另列一筆，不在本單範圍）",
+      "note": "codex_install、verified_install、agy_install、claude_install 等安裝錯誤句回畫面（claude_setup.rs 另列一筆，不在本單範圍）",
       "chineseLinesAtInventory": 214
-    },
-    {
-      "prefix": "agent_setup/setup.rs",
-      "audience": "交給畫面",
-      "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
-      "note": "本單範圍外（#6688 明寫扣掉 setup.rs），同類先登記免得守門漏",
-      "chineseLinesAtInventory": 36
     },
     {
       "prefix": "agent_tools/",
@@ -289,13 +282,6 @@
       "chineseLinesAtInventory": 9
     },
     {
-      "prefix": "bridge/usage_totals/",
-      "audience": "混合（結果句／記錄）",
-      "destination": "領隊照清單開實作單；寫進對話歸 #3771、回畫面歸 #3621、記錄與給 AI 讀的第一批不做",
-      "note": "bridge 其餘子模組，逐句分類待領隊開單時再拆",
-      "chineseLinesAtInventory": 6
-    },
-    {
       "prefix": "bridge/worker.rs",
       "audience": "只進記錄檔",
       "destination": "不做（第一批）",
@@ -357,6 +343,13 @@
       "destination": "不做（第一批）",
       "note": "asn-bridge 無視窗命令列用法說明",
       "chineseLinesAtInventory": 48
+    },
+    {
+      "prefix": "headless/",
+      "audience": "給 AI 夥伴或命令列讀",
+      "destination": "不做（第一批）",
+      "note": "從 headless.rs 拆出來的用法說明",
+      "chineseLinesAtInventory": 20
     },
     {
       "prefix": "inbox_mode.rs",
@@ -504,6 +497,13 @@
       "destination": "#3619",
       "note": "各家 *_login 已點名；其餘廠商句同批處理",
       "chineseLinesAtInventory": 168
+    },
+    {
+      "prefix": "vendors/claude/claude_setup.rs",
+      "audience": "交給畫面",
+      "destination": "領隊照清單開實作單（歸 #3621 其餘指令）",
+      "note": "本單範圍外（#6688 明寫扣掉 claude_setup.rs），同類先登記免得守門漏",
+      "chineseLinesAtInventory": 36
     },
     {
       "prefix": "view/",

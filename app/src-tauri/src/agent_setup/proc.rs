@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 mod group;
 
+/// 一行輸出最多收這麼多字元（超過就截掉，免得被灌爆）
 const MAX_LINE_CHARS: usize = 4096;
-const LONG_LINE_CHARS: usize = 4 << 20;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ReadLine {
@@ -98,27 +98,14 @@ impl Spawner for RealSpawner {
 
 pub struct EnvSpawner {
     pub env: Vec<(String, String)>,
-}
-
-impl EnvSpawner {
-    fn command(&self, exe: &Path, args: &[&str]) -> Command {
-        let mut cmd = Command::new(exe);
-        cmd.no_window().args(args).env_clear().envs(self.env.iter().map(|(k, v)| (k.as_str(), v.as_str()))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        cmd
-    }
+    pub line_max: usize,
 }
 
 impl Spawner for EnvSpawner {
     fn spawn(&self, exe: &Path, args: &[&str]) -> Result<Box<dyn LoginProc>, String> {
-        start(self.command(exe, args), None, MAX_LINE_CHARS)
-    }
-}
-
-pub struct LongLines(pub EnvSpawner);
-
-impl Spawner for LongLines {
-    fn spawn(&self, exe: &Path, args: &[&str]) -> Result<Box<dyn LoginProc>, String> {
-        start(self.0.command(exe, args), None, LONG_LINE_CHARS)
+        let mut cmd = Command::new(exe);
+        cmd.no_window().args(args).env_clear().envs(self.env.iter().map(|(k, v)| (k.as_str(), v.as_str()))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        start(cmd, None, self.line_max)
     }
 }
 
@@ -143,15 +130,15 @@ impl Spawner for PartnerSpawner {
     }
 }
 
-fn start(mut cmd: Command, pid_file: Option<PathBuf>, line_chars: usize) -> Result<Box<dyn LoginProc>, String> {
+fn start(mut cmd: Command, pid_file: Option<PathBuf>, line_max: usize) -> Result<Box<dyn LoginProc>, String> {
     group::lead_own_group(&mut cmd);
     let mut child = spawn_retrying_busy(|| cmd.spawn()).map_err(|e| format!("無法啟動登入程序：{e}"))?;
     let (tx, rx) = channel::<String>();
     for pipe in [child.stdout.take().map(Pipe::Out), child.stderr.take().map(Pipe::Err)].into_iter().flatten() {
         let tx = tx.clone();
         std::thread::spawn(move || match pipe {
-            Pipe::Out(p) => pump(BufReader::new(p), tx, line_chars),
-            Pipe::Err(p) => pump(BufReader::new(p), tx, line_chars),
+            Pipe::Out(p) => pump(BufReader::new(p), tx, line_max),
+            Pipe::Err(p) => pump(BufReader::new(p), tx, line_max),
         });
     }
     drop(tx);
@@ -168,7 +155,7 @@ enum Pipe {
     Err(std::process::ChildStderr),
 }
 
-fn pump<R: std::io::Read>(mut r: BufReader<R>, tx: std::sync::mpsc::Sender<String>, line_chars: usize) {
+fn pump<R: std::io::Read>(mut r: BufReader<R>, tx: std::sync::mpsc::Sender<String>, line_max: usize) {
     let mut buf = Vec::new();
     loop {
         buf.clear();
@@ -176,7 +163,7 @@ fn pump<R: std::io::Read>(mut r: BufReader<R>, tx: std::sync::mpsc::Sender<Strin
             Ok(0) | Err(_) => return,
             Ok(_) => {
                 let s = String::from_utf8_lossy(&buf);
-                let t: String = s.trim_end_matches(['\n', '\r']).chars().take(line_chars).collect();
+                let t: String = s.trim_end_matches(['\n', '\r']).chars().take(line_max).collect();
                 if tx.send(t).is_err() {
                     return;
                 }

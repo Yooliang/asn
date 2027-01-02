@@ -244,7 +244,7 @@ const PANE_GONE: &str = "這個窗格已經不在了";
 pub(crate) const VIEW_IN_APP: &str = "在對話裡按「終端」看這位夥伴";
 const TRUNC_MARK: &str = "…（已截斷）";
 pub(super) const GROK_TRUST_MARK: &str = "Do you trust the contents of this directory";
-const PROMPT_TEXT_CHARS: usize = 500;
+const PROMPT_TEXT_CHARS: usize = crate::vendor_adapter::SHOWN_CHARS;
 const PROMPT_TEXT_LINES: usize = 40;
 const MAX_MENU_DOWN: u32 = 20;
 const MAX_ANSWER_KEYS: usize = 32;
@@ -571,13 +571,16 @@ mod account_watch;
 mod screen_loop;
 mod facade;
 mod helpers;
-mod early_exit; mod grok_resume;
+mod early_exit;
+#[path = "../vendors/grok/grok_resume.rs"]
+mod grok_resume;
 mod setup;
 mod open;
 mod read;
 mod port_impl;
 #[cfg(test)]
 mod agent_rows;
+mod letter;
 mod lookup;
 mod open_wait;
 mod partner_menu;
@@ -629,6 +632,7 @@ pub(crate) use self::facade::{cli_detectable, inherit_talk, env_notice_for, ever
 #[allow(unused_imports)]
 #[cfg(all(term_host, not(test)))]
 pub(crate) use self::facade::{win_host};
+pub(crate) use self::letter::type_owner_letter;
 #[allow(unused_imports)]
 #[cfg(term_host)]
 pub(crate) use self::facade::{global, pi_host};

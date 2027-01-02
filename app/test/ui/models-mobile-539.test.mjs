@@ -9,13 +9,13 @@ import * as mobileOps from '../../ui/lib/mobile/mobile-ops.mjs'
 import { ACP_ONLY_OPS, phoneOpApplies, phoneOpsRows } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { manageItems } from '../../ui/lib/partner/archive.mjs'
 import { headerPsm } from '../../ui/lib/tasks/tasks.mjs'
-import { MODEL_RE } from '../../ui/lib/partner/partner-ops.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { isValidModelId } from '../../ui/lib/launch/model-id.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 
 test('Claude 的別名清單：fable、opus、sonnet、haiku，都過後台的模型名稱規則', () => {
   assert.deepEqual(CLAUDE_ALIAS_MODELS.map(m => m.id), ['fable', 'opus', 'sonnet', 'haiku'])
-  for (const m of CLAUDE_ALIAS_MODELS) { assert.match(m.id, MODEL_RE); assert.ok(m.label) }
+  for (const m of CLAUDE_ALIAS_MODELS) { assert.ok(isValidModelId(m.id), m.id); assert.ok(m.label) }
 })
 
 test('手機切換模型跟電腦版同一套（#2355 P4）：Claude 四個別名、Gemini 讀摘要；手機自己的清單（PHONE_*）已拿掉', () => {
@@ -25,13 +25,14 @@ test('手機切換模型跟電腦版同一套（#2355 P4）：Claude 四個別�
   }
 })
 
-test('開新夥伴選型號：Claude 開成視窗放別名、Gemini 內建通道向本機讀；其他不出現', () => {
+test('開新夥伴選型號：Claude 開成視窗放別名、Gemini、Grok 內建通道向本機讀；其他不出現', () => {
   const c = launchModelChoices('claude', 'term', { engine: 'claude' })
   assert.equal(c.show, true); assert.equal(c.kind, 'aliases')
   assert.deepEqual(c.models.map(m => m.id), ['fable', 'opus', 'sonnet', 'haiku'])
   for (const m of c.models) assert.ok(m.label.endsWith(CLAUDE_ALIAS_LABEL), `別名要標「${CLAUDE_ALIAS_LABEL}」：${m.label}`)
   assert.deepEqual(launchModelChoices('gemini', 'acp', { engine: 'acp' }), { show: true, kind: 'list', vendor: 'gemini', models: [], note: '' })
-  for (const [v, r] of [['claude', 'pi'], ['gemini', 'term'], ['grok', 'acp'], ['codex', 'term'], ['pi', 'pi'], ['', '']]) {
+  assert.deepEqual(launchModelChoices('grok', 'acp', { engine: 'acp' }), { show: true, kind: 'list', vendor: 'grok', models: [], note: '' })
+  for (const [v, r] of [['claude', 'pi'], ['gemini', 'term'], ['grok', 'term'], ['codex', 'term'], ['pi', 'pi'], ['', '']]) {
     const x = launchModelChoices(v, r, { engine: 'claude' })
     assert.equal(x.show, false, `${v}/${r}`); assert.deepEqual(x.models, [])
   }
@@ -63,20 +64,20 @@ test('手機「⋯」選單：phoneOpsRows 只濾掉用不到的，不另外排�
 const keys = rows => rows.map(i => i.key)
 test('手機「⋯」實際項目：永遠用不到的不列，暫時不能用的反灰寫原因', () => {
   const on = phoneOpsRows(manageItems(F(), OPS), F())
-  assert.deepEqual(keys(on), ['model', 'info', 'rename', 'handover', 'close', 'archive'])
+  assert.deepEqual(keys(on), ['model', 'info', 'note', 'rename', 'handover', 'close', 'archive'])
   assert.deepEqual(on.slice(0, 2).map(i => [i.label, i.ok]), [['切換模型', true], ['詳情', true]])
   const offF = F({ status: 'offline' })
   const off = phoneOpsRows(manageItems(offF, OPS), offF)
   assert.deepEqual(off.slice(0, 2).map(i => [i.key, i.label, i.ok]), [['resume', '喚醒', true], ['model', '切換模型', false]])
   assert.match(off[1].reason, /離線/)
   assert.equal(off.some(i => ACP_ONLY_OPS.includes(i.key)), false)
-  assert.ok(off.filter(i => i.key !== 'resume' && i.key !== 'archive' && i.key !== 'info').every(i => !i.ok && i.reason))
+  assert.ok(off.filter(i => i.key !== 'resume' && i.key !== 'archive' && i.key !== 'info' && i.key !== 'note').every(i => !i.ok && i.reason))
   const acp = F({ engine: 'gemini' }), acpOff = F({ engine: 'gemini', status: 'offline' })
-  assert.deepEqual(keys(phoneOpsRows(manageItems(acp, OPS), acp)), ['restart', 'model', 'info', 'rename', 'handover', 'new_chat', 'close', 'archive'])
+  assert.deepEqual(keys(phoneOpsRows(manageItems(acp, OPS), acp)), ['restart', 'model', 'info', 'note', 'rename', 'handover', 'new_chat', 'close', 'archive'])
   assert.equal(phoneOpsRows(manageItems(acpOff, OPS), acpOff).some(i => i.key === 'resume'), false)
   const pi = F({ engine: 'pi' }), piOff = F({ engine: 'pi', status: 'offline' })
   const piRows = phoneOpsRows(manageItems(pi, OPS), pi)
-  assert.deepEqual(keys(piRows), ['model', 'info', 'rename', 'handover', 'close', 'archive'])
+  assert.deepEqual(keys(piRows), ['model', 'info', 'note', 'rename', 'handover', 'new_chat', 'close', 'archive'])
   assert.equal(piRows.find(i => i.key === 'info').ok, true)
   assert.equal(keys(phoneOpsRows(manageItems(piOff, OPS), piOff))[0], 'resume')
   const cloud = F({ engine: 'grok-cloud', kind: 'grok' })

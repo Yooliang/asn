@@ -85,6 +85,7 @@ export const RUST_READS = [
   'app/ui/pages/askpass/askpass.js',
   'app/ui/pages/list/list.js',
   'app/test/fixtures/partner-op-request.json',
+  'app/test/fixtures/whoami.json',
   'app/test/golden/op-note-3163.json',
   'app/test/golden/relay-entry-cases.json',
   'app/test/golden/rust-dead-code-baseline.json',
@@ -139,6 +140,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/account/context-usage.mjs',
   'app/ui/lib/account/host-approve.mjs',
   'app/ui/lib/account/login.mjs',
+  'app/ui/lib/account/minimax-accounts.mjs',
   'app/ui/lib/account/roster-cache.mjs',
   'app/ui/lib/account/switch-result.mjs',
   'app/ui/lib/account/switch-vendors.mjs',
@@ -268,7 +270,7 @@ export const SQL_READS = [
   /^release\/(asn_cli|github_release|migration_risk|site_record_platforms|tmp_dir)\.mjs$/,
   /^build\/lib\/root\.mjs$/,
   /^ci\/(run-root-tests\.mjs|retry-external\.sh)$/,
-  /^app\/src-tauri\/src\/(inbox_mode|secret_remote\/link|agent_setup\/(device_login|claude_login)|device\/device_relay)\.rs$/,
+  /^app\/src-tauri\/src\/(inbox_mode|secret_remote\/link|agent_setup\/device_login|vendors\/claude\/claude_login_flow|vendors\/codex\/codex_device_login|device\/device_relay)\.rs$/,
   /^\.github\/workflows\/asn-linux-build\.yml$/,
 ]
 

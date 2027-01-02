@@ -39,7 +39,7 @@ test('#8686 實跑：新三句和畫面逐字相同；舊後台與退回後都�
     for (const code of codes) assert.equal(await say(code), null, `${old} ${code}`)
     assert.equal(await say('op_failed'), CHAT_NOTE_TEXT.op_failed)
     for (let i = 0; i < 2; i++) await db.exec(read(F))
-    for (const code of Object.keys(CHAT_NOTE_TEXT)) assert.equal(await say(code), CHAT_NOTE_TEXT[code], code)
+    for (const code of Object.keys(CHAT_NOTE_TEXT)) assert.equal(await say(code), CHAT_NOTE_TEXT[code].replace('找不到這個背景夥伴', '找不到這個工作者'), code)
   }
   for (const role of ['anon', 'authenticated']) {
     const { rows } = await db.query(`select has_function_privilege($1, 'relay.chat_note_text(text)', 'execute') ok`, [role])

@@ -5,7 +5,7 @@
 
 ## 一、三個動作在電腦上做什麼
 
-全部重用 `launch/switch.rs`（切換模型）已經驗過的機制：讀 `~/.claude/sessions/<pid>.json` 找到視窗 → 讀命令列 → 結束那個已確認的 pid（`kill_set`：只關 claude 那棵樹，不碰 ASN 本身）→ 照原參數重開（`rewrite_args`）。
+全部重用 `vendors/claude/claude_switch.rs`（切換模型）已經驗過的機制：讀 `~/.claude/sessions/<pid>.json` 找到視窗 → 讀命令列 → 結束那個已確認的 pid（`kill_set`：只關 claude 那棵樹，不碰 ASN 本身）→ 照原參數重開（`rewrite_args`）。
 
 | 動作 | 電腦上做的事 | 夥伴 ID 怎麼延續 |
 |---|---|---|
@@ -35,17 +35,25 @@
 7. 做到一半 ASN 被重啟（#2284，`partner_ops/restart_left.rs`）：取走換班時在 ASN 資料夾的 `remote-handovers.json` 記操作編號、開始時間、有沒有動手關舊開新，回報完就刪；開機後第一次收信把以前的程序留下的回報掉（收發室在同一個程序裡重開時，還在跑的不算）：還沒動手回「失敗」（ASN 重新啟動、舊視窗沒有被 ASN 關掉），已經在關舊或開新回「未確認」。後台收下或回 400／404 就刪，其餘下次再試。本機發起的交接後台沒有那筆，不記。
 8. 做完了但結果沒送到（#8493，`bridge/result_outbox.rs`）：結果先存進 ASN 資料夾的 `unsent-op-results.json`（開窗與取消開窗是收發室資料夾的 `unsent-launch-results.json`）再送，送到才刪。沒送到隔 5、15、45 秒再送，之後每次取件補報，重開 ASN 也會補。後台只收還在處理中的那筆，重送不會生效兩次；回 404（那筆已經結束）或 400 就丟掉。
 
-### pi 換班接手（#1918，電腦端，`partner_ops/pi_handover.rs`）
+### pi 換班接手（#1918，電腦端，`vendors/pi/pi_handover.rs`）
 
 順序與存檔走各家共用的 `handover_with`，pi 視窗的那一份是 `PiSide`。跟 Claude 不同的地方：
 
 - 請它寫交接的信直接放進它的收信資料夾，不排在別的信後面。它的紀錄檔說那封信那一輪出錯（額度用完、沒登入、被停下），就馬上回報原因，不等滿 3 小時。
-- 等交接時進來的信搬到收信資料夾的 `held/`（`engines/pi_hold.rs`）。換成了，信跟到新的那段對話；沒換成，還給舊的；新的沒開起來，等喚醒時還在。
+- 等交接時進來的信搬到收信資料夾的 `held/`（`vendors/pi/pi_hold.rs`）。換成了，信跟到新的那段對話；沒換成，還給舊的；新的沒開起來，等喚醒時還在。
 - 新對話的編號由 ASN 先取好，用 `--session-id` 帶進去，所以不必猜新視窗是哪一段。第一句話放在命令列最後。
 - 型號照紀錄檔裡現在用的，讀不到才照啟動時給的；兩邊都沒有就不換班。啟動時另外給的參數不帶，結果的 `dropped_args` 只記旗標名稱。命令列裡有 `--api-key` 就不換班，因為新的拿不到那把 key。
 - 不是開在視窗裡的 pi（別的程式在用的）、沒裝 ASN 擴充的電腦，都先回報、不動舊的。
+- 「開新對話」（`new_chat`）走同一份 `PiSide`，只是不請它寫交接：先確認開得成新的，再關舊的、開新的。第一句話說前一段沒有留下交接、舊紀錄放在哪；使用者有交代就接在後面。還沒看的信一樣跟過去。
 
-### pi 的切換模型、改名與排隊（電腦端，`engines/pi_control.rs`、`partner_ops/pi_queue.rs`）
+### pi 太長自動換班（#1918，電腦端，`vendors/pi/compact_pi.rs`）
+
+- 和 Claude、Codex 同一套判斷（`bridge/compact.rs` 的 `judge`）、同一個開關、同一組次數和額度設定。
+- 壓縮次數和用量讀 pi 擴充寫下的記錄；擴充第 7 版起才有，舊版的不自動換。
+- 額度：MiniMax 看這台電腦查到的額度，剛好只有一個帳號才算數；DeepSeek、OpenRouter 用錢算，直接換。DeepSeek 查到餘額不能用時只提醒，不換。
+- 其他家的額度從 pi 讀不到，照「讀不到額度」只提醒。
+
+### pi 的切換模型、改名與排隊（電腦端，`vendors/pi/pi_control.rs`、`vendors/pi/pi_queue.rs`）
 
 pi 視窗從遠端能看詳情、切換模型、改名、換班和關閉。詳情只讀電腦上本來就有的視窗登記，不送給 pi；切換模型和改名寫成請求檔交給 pi 的 ASN 擴充，擴充只在 pi 閒著時處理。
 
@@ -152,7 +160,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 ## 七、分工與檔案
 
 - 手機介面：`ui/pages/m/m.html`、`ui/pages/m/m.js`（舊手機頁，已於 #3186 刪除）、`ui/themes/base/mobile.css`、新 `ui/lib/partner/partner-ops.mjs`＋測試（等 feat/158-android-polish 合併後開分支）。
-- Rust：`android.rs`（手機呼叫）、`bridge/` 新 `partner_ops.rs`＋接到輪詢、`launch/switch.rs` 抽出可重用的「關／重開」函式。動 `bridge/` 前先通知 asn 主線。
+- Rust：`android.rs`（手機呼叫）、`bridge/` 新 `partner_ops.rs`＋接到輪詢、`vendors/claude/claude_switch.rs` 抽出可重用的「關／重開」函式。動 `bridge/` 前先通知 asn 主線。
 - 後台：新 migration、`_shared/partner_ops.ts`＋測試、`relay/index.ts` 分派。動 `supabase/` 前先通知 asn 主線。
 
 
@@ -166,6 +174,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 |---|---|---|
 | `~/.asn/control/<sessionId>.json` | 橋 | `{"id": "<請求編號>", "op": "rename" 或 "model", "arg": "<新名字或模型>", "at": <毫秒時間>}`；或 `{"id": "<信件 id>", "op": "command", "command": "<指令>", "args": "<參數>", "at": <毫秒時間>}`（見下方「從信件傳 /指令」） |
 | `~/.asn/status/<sessionId>.json`（既有狀態檔） | 外掛 | 照舊的欄位，再加 `control: {"id": "<同一個請求編號>", "ok": true 或 false, "detail": "<中文說明，≤200 字>"}` |
+| `~/.asn/commands/<sessionId>.json`（指令清單，#6459） | 外掛 | 這個視窗能用的 `/` 指令與可選模型，格式見 `plugins/claude-mod/README.md`「指令清單檔」；跟控制檔的流程無關；電腦版在打字框打 `/` 時讀它，列成指令選單（#6470） |
 
 - 橋只在狀態檔有效（存在、完整 JSON、sessionId 相符、不是「已結束」）時才寫控制檔，也就是「有外掛」的判斷；沒有就直接退回重開。**控制用途不看 30 分鐘新鮮度**（外掛只在狀態改變時寫檔，閒置的視窗狀態檔本來就會老）：`at` 超過 30 分鐘時，只要該視窗的程序還活著就照樣先試外掛；其中最後狀態是 `idle` 的，用短逾時探測（15 秒內狀態檔沒有任何更新、也沒回報＝外掛不在，退回重開／回「沒有回應」；狀態檔 `at` 一變就解除探測改照常等）；最後狀態不是 `idle` 的（長時間忙碌，外掛可能在排隊）不探測，照常等滿。名單上的狀態顯示仍用 30 分鐘。
 - 外掛讀到控制檔後，執行 `rename`（`/rename <arg>`）或 `model`（`/model <arg>`），完成後把 `control` 欄位寫進狀態檔。`id` 必須原樣回傳；橋只認 `control.id` 等於自己這筆的請求編號。
@@ -200,8 +209,10 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 | 等滿 10 分鐘，指令是 `/model` 且有參數 | 同上方「等待規則」的切換模型逾時句（與 `op: "model"` 同一份）：「等了 10 分鐘 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。沒看到確認框，就是視窗還在忙，這次沒換。」 |
 | 等待中外掛沒了、或輪到時視窗已換掉 | 「沒執行 /指令：…」 |
 
-- Codex 視窗（`ASN_CODEX_MANAGE` 打開時，`bridge/partner_ops/codex_slash.rs`＋`launch/codex_open/slash.rs`）：只收 `/compact`、`/review 要看什麼`、`/status`、`/rename 新名字`，其他的不送過去，回「在這裡不能用」和可以用的那幾個。壓縮和檢查等它閒下來才打進它的視窗（在 Codex 背景服務裡的走背景服務），打字框有草稿就不碰；檢查做完把結論寄回來，最多等 30 分鐘。狀態由 ASN 自己回答，改名走跟「改名」按鈕同一條路。
-- 沒有外掛的視窗（舊視窗、沒打開管理的 Codex、Gemini、狀態檔過期）：照舊當普通信投遞，另回一封「這個視窗沒有 ASN 外掛，/指令 只能當文字送過去」（只說一次）。
+- Codex 視窗（`ASN_CODEX_MANAGE` 打開時，`vendors/codex/codex_slash.rs`＋`vendors/codex/codex_open_slash.rs`）：只收 `/compact`、`/review 要看什麼`、`/status`、`/rename 新名字`，其他的不送過去，回「在這裡不能用」和可以用的那幾個。壓縮和檢查等它閒下來才打進它的視窗（在 Codex 背景服務裡的走背景服務），打字框有草稿就不碰；檢查做完把結論寄回來，最多等 30 分鐘。狀態由 ASN 自己回答，改名走跟「改名」按鈕同一條路。
+- 沒有視窗、在背景跑的夥伴（Gemini、Grok、MiniMax、Muse，`bridge/partner_ops/worker_slash.rs`）：只收 `/model`（不帶參數回現在用的型號）、`/model 型號`、`/new`（`/clear` 一樣）、`/stop`，做的就是夥伴選單上的切換模型、開新對話、停下這一輪；其他的不送過去，回這裡能用哪幾個。
+- pi 視窗（`vendors/pi/pi_slash.rs`＋`plugins/pi/control.mjs` 的 `runCommand`）：上面那幾個一樣走選單的操作，多一個 `/name 新名字`。其他的寫成 `run_command` 請求交給 pi 的 ASN 擴充：`/compact` 用 pi 自己的壓縮，它裝了的技能、範本、擴充指令真的執行，兩者都不是的回「只能在它的視窗裡打」，不送給模型。它在忙就排著，閒下來一次做一個；重開 pi 之後不補做。要擴充版本 9 以上。
+- 沒有外掛的視窗（舊視窗、沒打開管理的 Codex、狀態檔過期）：照舊當普通信投遞，另回一封「這個視窗沒有 ASN 外掛，/指令 只能當文字送過去」（只說一次）。
 - 同一封信處理中或已做完，再看到它不會重複執行；做完但 ack 沒成功的下一輪補 ack。
 - 往來記錄（`Dir::Op`）與內建收發室 log（`slash_command id=… window=… command=… -> ok／failed`）都有紀錄；log 不寫參數內容，只寫字數。
 
@@ -228,6 +239,7 @@ pi 的切換模型（#6999）：型號與 `effort` 走同一個請求；只換 `
 
 - 電腦端 Tauri 指令 `relay_partner_op(body)`、`relay_partner_ops(ids)`（`#[cfg(desktop)]`，只在電腦版 invoke_handler；走和手機同一個後台動作、要本人簽章，沒登入在打後台之前就回錯）。
 - 改名用小對話框輸入新名字；關閉、換班接手用確認框（換班接手可補一段話）；詳情用對話框列出中文標籤列；手機寬度全部改成底部抽屜（#9218）；送出後在同一個對話框輪詢 `relay_partner_ops`（每 3 秒）到完成或逾時，顯示分段進度與結果。對話框是 `PartnerOpDialog`（`partner-ops-ui.mjs`），純繁體中文，不顯示節點代號與夥伴 ID。
+- 「固定提醒」（#2040）不是夥伴操作，不寫進操作紀錄：在詳情後面，每一家夥伴都有（雲端代理除外），離線、沒登入也能看；`AsnPartnerNote`（`app/ui/parts/partner-note.mjs`）直接向後台讀夥伴自己寫的那一份與上次更新時間，只看不改。
 - 「切換模型」按下去開對話框（窄版是從下方出現的抽屜），每一家都是同一個元件 `ui/lib/launch/model-picker.mjs`，內容由各家的 `model-*.mjs` 交（#6994、#7000）；沒有第二份選單、下拉或輸入框。主選單的位置由 `ui/lib/roster/menu-place.mjs` 算（右側不夠往左、下方不夠往上、夾在視窗內），是 `list.html` 最外層的 `position:fixed` 元素，不放在 `.tabbar` 或任何 overflow 容器裡（與分頁右鍵選單同一做法）。
 - 對話上方功能列（`ui/lib/chat/actionbar.mjs`）：離線的 AI 夥伴多一個「喚醒」大按鈕（圖示 `img/ab-wake.svg`），可按條件與右鍵相同，不能按就反灰並在提示寫原因；在線時不顯示。按下去走同一個 `resume` 動作，進度與結果顯示在對話框裡。
 - 舊的「這是誰的接班」介面（名單右鍵、開新夥伴對話框的選填欄位、手機開新夥伴表單的欄位、`succession.mjs`）整個拿掉；後台 `partner_succeed` 動作保留不刪，只是介面不再用。
@@ -258,6 +270,7 @@ pi 的切換模型（#6999）：型號與 `effort` 走同一個請求；只換 `
 | 重開（op＝`restart`，新動作） | 結束該工作者驅動的程序（用收發室記在帳本的那個 pid，絕不用名稱比對），再由收發室重新啟動；對話編號保留，能接續就接續 |
 | 停下這一輪（op＝`interrupt`，#7962） | 停掉正在做的這一輪，夥伴和對話都留著；寄件人收到「中途被停止，可能做了一半」，不自動重做，排著的信接著做。標準 ACP（Grok）先送 `session/cancel`，三秒內停下就不關程式，沒反應才結束程式；agy（Gemini）沒有取消訊息，直接結束程式。結束過的下一封接回同一段對話。結果三種：`{halted:true}` 停下了、`{halted:false}` 本來就沒在做、失敗加原因 |
 | 切換模型（0.2 B4，#420） | 模型代號先比對這個工作者可選的清單，不在清單裡就拒絕並列出可選的。Grok（標準 ACP）：用 agent 原生的 `session/set_model`，不重開、對話不斷；清單＝`session/new`／`session/load` 回的 `models.availableModels`。agy：換模型後帶同一個 `--conversation` 重開（停幾秒），`--model` 是獨立參數；清單＝`agy models`（stdout 一行「代號<Tab>名稱」）。選好的記進工作資料夾的 `acp-model-choices.json`（`{"version":1,"models":{固定編號鍵: 模型}}`，原子寫入），啟動時蓋過三種來源（agents.json、開新夥伴名冊、接手名冊）的 model；檔案壞了當沒有、記 log。Grok 啟動時有記錄就在 `session/new`（或 load）之後補一次 `session/set_model`，不在清單裡就跳過、記 log、照預設跑。移除夥伴（B3）時要一併刪掉那一筆（`acp_models::remove`） |
+| 換思考強度（op＝`model` 帶 `effort`，#6998） | 標準 ACP 的工作者（Grok、電腦上的 Muse Code 等）：檔位從 `session/new`／`session/load` 回的 `configOptions` 讀（類別 `thought_level`；沒標類別才認 `reasoning_effort`），送 `session/set_config_option`，不重開，下一輪生效。可以只送思考強度；換完型號會把記下的那一檔再套一次；兩樣都送時先換型號再換強度，強度沒換成就回「模型已換成…，但是…」。不在檔位裡的拒絕並列出可選的；換完以它回報的值為準。忙的時候不換，跟切換模型同一道檢查。詳情多回 `effort`（目前）、`efforts`（這個型號的檔位）、`model_efforts`（各型號的檔位，程式有給才有，最多二十個型號；MiniMax 的跟著型號清單走，不在這裡）；型號沒有檔位時 `efforts` 是空的、不帶 `effort`；舊版 ASN 三個都不帶，畫面靠這個分得出來。選好的記進 `acp-effort-choices.json`，沒記成時回 `effort_saved: false` |
 | 關閉視窗（停止這次，0.2 B3 起名單上留著；#5890 起跟一般視窗同名） | 結束程序、本次不再收信；名單上留著、狀態「已停止」（`stopped`，燈號灰色比照封存），寄給它的信回「已被關閉」的說明。選單只開詳情、重開與封存（其餘反灰「已停止，先按「重開」才能「…」」）。「重開」或重啟 ASN 後恢復，狀態回到正常。不改任何設定檔 |
 | 移除（op＝`remove`，0.2 B3；#5890 起選單不列，電腦端與後台照舊認得） | 只移除「開新夥伴」與接手開出來的（`acp-partners.json`／`acp-adopted.json` 裡有它的固定編號鍵的，#2479）；寫在 `agents.json` 的回說明、不改檔。順序：結束程序 → 刪名冊 → 刪 `acp-model-choices.json` 那一筆 → 通知名單有變；中途失敗就回報做到哪一步。工作資料夾的檔案留著。檢查與「關閉」同一道 allow_remote。後台要 `20261028100000_partner_ops_remove.sql` 與 relay 函式（#438，已部署） |
 | 改名（op＝`rename`，0.2 B5，#266） | 「開新夥伴」、接手開出來的與寫在 `agents.json` 的都能改（#3951）；三處都找不到那一把固定編號鍵才回「這位是另外設定的，請到那台電腦改名」，設定檔裡同一把鍵兩列回設定重複。還沒有對話（帳本沒有合格的對話編號，後台會當成新夥伴）回「還沒有對話，請先寄一封信給它」；已停止的回「已停止，請先重開」。新名字格式同 Claude 視窗，和現在一樣（只差大小寫也算）、或跟這台電腦上任何夥伴同名（不分大小寫：Claude 視窗、pi、收發室與 ASN 自己的視窗、內建通道工作者含名冊與設定檔裡沒開起來的）都擋。做法：鎖住工作者清單 → 不忙才做 → 停掉舊驅動（不清帳本；`acp-sessions.json` 與 `acp-model-choices.json` 以固定編號鍵記，不用搬）→ 把 `acp-partners.json`、`acp-adopted.json` 或 `agents.json` 的那一筆換成新名字（設定檔走改前備份、只換那一列 `name` 值（沒寫 `cwd` 時一併釘住原名的工作資料夾，重啟後不跟著新名換）、讀回驗證的安全寫入），再把「舊名是哪一位（固定編號鍵）」記到 `acp-former-names.json`（7 天後自動忘，連續改名記的是同一把鍵；`AcpEngine::canonical_name` 用它把寄給舊名的信交給那一位現在的名字；但名單上現在有活的同名視窗或夥伴時，核心照原名送給它、記一行 log，不轉）→ 用新名字建工作者（工作資料夾不變）並帶原本的對話重開，下一輪重送開頭說明並告訴它名字改了。任何一步失敗就把改過的檔案改回去、用原名重開，回「改名失敗，已恢復原名」（原因記 log）；改回去也失敗的，每一筆記「還原失敗」與原因，回「改名失敗，有檔案沒改回」。給人看的說明都在 20 字內（擁有者 #1227），細節記 log。選單（`partner-ops.mjs` 的 `ACP_OPS`）在線就開放改名；名單分不出哪些寫在 `agents.json`，所以不在畫面上擋，由電腦端回說明；已停止的反灰「已停止，先按「重開」才能「改名」」。夥伴 ID、群組成員、後台 7 天轉投由後台依同一個對話編號接上（不用 migration） |
@@ -283,7 +296,7 @@ pi 的切換模型（#6999）：型號與 `effort` 走同一個請求；只換 `
 5. 確認舊程序真的結束了，才用本機 pi 的啟動設定、載入收信擴充、帶 `--session <那個對話檔>` 開新的。
 6. 等新的由 ASN 擴充登記上名單才算成功。第 5、6 步失敗：對話檔還在，照實回「原本的 pi 已關閉，新的沒開起來」並附手動接回的指令（照作業系統的寫法：Linux 是 `cd <資料夾> && pi <帶回的參數> --session <對話檔>`，Windows 是 PowerShell 版）。
 
-重開時帶回的參數由 `engines/pi_args.rs` 的 `plan` 決定。只帶 `--provider` 與 `--model`（值要過 `pi_models::safe_name`；啟動設定的 pi 本來就寫了同一個旗標就不重複加）：只有這兩個在本專案的程式與文件裡確定有、而且 ASN 自己開 pi 也這樣用。選對話的（`--session`、`--fork`、`-c`、`--continue`、`-r`、`--resume`）由 ASN 換成自己的，不算沒帶過來；`--` 之後的第一句話與檔案不重送。其餘（含不認得的）一律不帶，結果的 `dropped_args` 記旗標名稱（值不記），畫面只講件數，名稱進 log。不猜 pi 的旗標：pi 的完整參數表沒在本專案裡，之後要多帶哪個，先在 `pi --help` 或官方文件確認再加。Mac 還不能接手（程序偵測與命令列讀取是空的），只記載、沒做。
+重開時帶回的參數由 `vendors/pi/pi_args.rs` 的 `plan` 決定。只帶 `--provider` 與 `--model`（值要過 `pi_models::safe_name`；啟動設定的 pi 本來就寫了同一個旗標就不重複加）：只有這兩個在本專案的程式與文件裡確定有、而且 ASN 自己開 pi 也這樣用。選對話的（`--session`、`--fork`、`-c`、`--continue`、`-r`、`--resume`）由 ASN 換成自己的，不算沒帶過來；`--` 之後的第一句話與檔案不重送。其餘（含不認得的）一律不帶，結果的 `dropped_args` 記旗標名稱（值不記），畫面只講件數，名稱進 log。不猜 pi 的旗標：pi 的完整參數表沒在本專案裡，之後要多帶哪個，先在 `pi --help` 或官方文件確認再加。Mac 還不能接手（程序偵測與命令列讀取是空的），只記載、沒做。
 
 接手不算進開新夥伴的每小時上限：`check_launch` 傳的是空的近期紀錄（`&[]`），也不寫進開窗紀錄；它只是把同一個人已經開著的 pi 換手，不是多開一個。
 

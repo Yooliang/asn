@@ -58,8 +58,8 @@
           "status": "done"
         },
         "slash": {
-          "status": "todo",
-          "why": "只當一般文字送過去，背景跑時也沒有終端可打"
+          "status": "partial",
+          "why": "只收 /model、/new、/clear、/stop，其他的不送過去並說明。測試跑過，沒有真的叫它的程式試"
         },
         "rename": {
           "status": "done"
@@ -81,8 +81,7 @@
           "status": "done"
         },
         "effort": {
-          "status": "ready",
-          "why": "現在可用選型號代替",
+          "status": "done",
           "issues": [
             7052
           ]
@@ -92,8 +91,11 @@
           "why": "沒有在真機試過"
         },
         "auto-handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "讀不到用量的百分比，壓縮滿設定的次數才交接；它自動壓縮時送的是不是我們在數的那一種，還沒用真的程式試過",
+          "issues": [
+            6483
+          ]
         },
         "adopt": {
           "status": "partial",
@@ -113,11 +115,7 @@
           "status": "done"
         },
         "waiting": {
-          "status": "ready",
-          "why": "寫好了，還沒進主線",
-          "issues": [
-            6739
-          ]
+          "status": "done"
         },
         "answer": {
           "status": "done",
@@ -146,8 +144,8 @@
           ]
         },
         "tokens": {
-          "status": "ready",
-          "why": "分支已寫好",
+          "status": "done",
+          "why": "程式面已驗過，真機驗收在 #4647",
           "issues": [
             7144
           ]

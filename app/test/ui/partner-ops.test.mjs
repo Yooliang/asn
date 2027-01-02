@@ -29,11 +29,25 @@ test('接手：前景 grok 程序條目的「換班接手」位置變成可用�
   assert.ok(items.filter(i => i.key !== 'handover').every(i => !i.ok && i.reason === '只能顯示，不能管理'), '其餘仍是僅顯示的說明')
 })
 
+test('#6526 Linux 的 grok 程序條目名字不帶前景背景，照樣有「接手」；帶（背景）的仍然沒有', async () => {
+  const { isGrokAdoptable, dialogEngine, ADOPT_LABEL } = await import('../../ui/lib/partner/partner-ops.mjs')
+  const linux = GROK({ agent: 'grok #65324', nick: 'grok #65324' })
+  assert.equal(isGrokAdoptable(linux), true)
+  assert.equal(dialogEngine(linux), 'adopt')
+  assert.deepEqual(menuItems(linux, ctx).filter(i => i.key === 'handover').map(i => [i.label, i.ok]), [[ADOPT_LABEL, true]])
+  assert.equal(isGrokAdoptable(GROK({ agent: 'grok · xAI #65324', nick: 'grok · xAI #65324' })), true, '帶供應商標籤的 Linux 條目也一樣')
+  assert.equal(isGrokAdoptable(GROK({ agent: 'grok #65324（背景）', nick: 'grok #65324（背景）' })), false)
+  assert.equal(isGrokAdoptable(GROK({ agent: 'grok', nick: 'grok' })), false, '沒有程序編號的不是掃描條目')
+  assert.equal(isGrokAdoptable(GROK({ agent: 'grok #0', nick: 'grok #0' })), false, '編號 0 不是真的程序')
+})
+
 test('接手：背景 grok、其他引擎的程序條目、沒登入、電腦沒開放遠端管理時都不能用，並說明原因', async () => {
   const { isGrokAdoptable } = await import('../../ui/lib/partner/partner-ops.mjs')
   const h = (f, c = ctx) => menuItems(f, c).find(i => i.key === 'handover')
   assert.equal(isGrokAdoptable(GROK({ agent: 'grok #9（背景）', nick: 'grok #9（背景）' })), false)
-  assert.equal(h(GROK({ agent: 'grok #9（背景）', nick: 'grok #9（背景）' })).ok, false)
+  assert.deepEqual([h(GROK({ agent: 'grok #9（背景）', nick: 'grok #9（背景）' })).label, h(GROK({ agent: 'grok #9（背景）', nick: 'grok #9（背景）' })).ok, h(GROK({ agent: 'grok #9（背景）', nick: 'grok #9（背景）' })).reason], ['接手', false, '背景執行的 grok 不能接手；接手只用在終端機裡開著的 grok'], '#6526 背景 grok 的接手變灰並寫明原因')
+  assert.deepEqual([h(GROK({ engine: 'pi', agent: 'pi #5（背景）', nick: 'pi #5（背景）' })).label, h(GROK({ engine: 'pi', agent: 'pi #5（背景）', nick: 'pi #5（背景）' })).reason], ['接手', '背景執行的 pi 不能接手；接手只用在終端機裡開著的 pi'])
+  assert.deepEqual([h(GROK({ engine: 'gemini', agent: 'gemini #5（背景）', nick: 'gemini #5（背景）' })).label, h(GROK({ engine: 'gemini', agent: 'gemini #5（背景）', nick: 'gemini #5（背景）' })).reason], ['接進收發室', '背景執行的 gemini 不能接進收發室；接進收發室只用在終端機裡開著的 gemini'])
   assert.equal(isGrokAdoptable(GROK({ engine: 'pi', agent: 'pi #5（前景）' })), false)
   assert.equal(h(GROK({ engine: 'pi', agent: 'pi #5（前景）' })).label, '接手', 'pi 的前景程序條目也能接手（0.2 A5，見 pi-adopt-ui.test.mjs）')
   assert.equal(h(GROK({ engine: 'codex', agent: 'codex #5（前景）' })).label, '換班接手', '其他引擎維持原本的名稱')
@@ -376,7 +390,7 @@ test('ACP 工作者的詳情：引擎、模型、權限、工作資料夾、程�
   assert.deepEqual(rows, { PID: '4321', 模型: 'gemini-2.5-pro', 引擎: 'Gemini', 工作資料夾: 'D:\\w\\Gemini', 狀態: '閒置', 壓縮: '已壓縮 2 次', 權限: '讀取允許、寫入拒絕、執行詢問、上網允許', 程序: '執行中', 對話接續: '重開後接續上次的對話' })
   const none = Object.fromEntries(infoRows({ engine: 'gemini', process_running: false, has_session: false, permissions: { read: 'evil' } }).map(r => [r.label, r.value]))
   assert.deepEqual(none, { 引擎: 'Gemini', 程序: '沒有在跑', 對話接續: '還沒有對話紀錄' }, '看不懂的權限值不列')
-  const why = 'Gemini 工作者目前沒有在跑：工作資料夾不見了'
+  const why = 'Gemini 目前沒有在跑：工作資料夾不見了'
   const reason = r => infoRows({ engine: 'gemini', ...r }).find(x => x.label === '原因')?.value
   assert.equal(reason({ status: 'stopped', process_running: false, not_running_why: why }), why, '#3026 起不來的寫得出原因')
   assert.equal(reason({ process_running: true, not_running_why: why }), undefined)

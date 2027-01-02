@@ -7,8 +7,8 @@ import { srcModule } from '../helpers/rs-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('只支援 Codex（Grok 之後才支援）', () => {
-  assert.deepEqual(Object.keys(VENDORS), ['codex'])
+test('支援 Codex、Grok、MiniMax', () => {
+  assert.deepEqual(Object.keys(VENDORS), ['codex', 'grok', 'minimax'])
 })
 
 test('送出的回應：已經有進行中的請求＝這筆沒建立；有 rid 才開始等', () => {
@@ -119,10 +119,13 @@ test('登入網址主機清單：JS 與 Rust（device_relay.rs）一模一樣', 
   for (const m of rs.matchAll(/pub const (\w+)_LOGIN_HOSTS: \[&str; \d+\] = \[([^\]]*)\];/g)) {
     rust[m[1].toLowerCase()] = [...m[2].matchAll(/"([^"]+)"/g)].map(x => x[1]).sort()
   }
-  assert.deepEqual(Object.keys(rust).sort(), ['claude', 'codex', 'grok'], '抓得到 Rust 的三份清單')
+  assert.deepEqual(Object.keys(rust).sort(), ['claude', 'codex', 'grok', 'minimax'], '抓得到 Rust 的四份清單')
   const js = Object.fromEntries(Object.entries(VENDOR_HOSTS).map(([k, v]) => [k, [...v].sort()]))
   assert.deepEqual(Object.keys(js).sort(), Object.keys(rust).sort(), '種類相同')
   assert.deepEqual(js, rust, '主機相同')
   assert.equal(safeLoginUrl('https://accounts.x.ai/device', 'grok'), 'https://accounts.x.ai/device')
   assert.equal(safeLoginUrl('https://auth.openai.com/x', 'grok'), '')
+  for (const h of ['account.minimax.io', 'account.minimax.cn']) assert.equal(safeLoginUrl(`https://${h}/device?user_code=ABCD-EFGH`, 'minimax'), `https://${h}/device?user_code=ABCD-EFGH`)
+  for (const bad of ['https://account.minimax.io.evil.example/x', 'http://account.minimax.io/x', 'https://u@account.minimax.io/x', 'https://account.minimax.io:8443/x', 'https://auth.openai.com/x']) assert.equal(safeLoginUrl(bad, 'minimax'), '', bad)
+  assert.equal(safeLoginUrl('https://account.minimax.io/x'), '', '跟祕密一起送的網址照舊不收')
 })

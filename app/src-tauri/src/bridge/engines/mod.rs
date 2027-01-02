@@ -7,7 +7,9 @@ pub mod acp_approvals;
 pub mod acp_client;
 pub mod acp_config;
 pub mod acp_doing;
+#[path = "../../vendors/gemini/agy_quiet.rs"]
 pub mod agy_quiet;
+pub mod acp_effort;
 pub mod acp_missed;
 pub mod acp_models;
 pub mod acp_policy;
@@ -16,23 +18,39 @@ pub mod acp_sensitive;
 pub mod acp_worker;
 pub mod codex;
 #[allow(dead_code)]
+#[path = "../../vendors/codex/codex_ops.rs"]
 pub mod codex_ops;
-pub mod codex_state; pub mod codex_lock; pub mod codex_shared;
+#[path = "../../vendors/codex/codex_state.rs"]
+pub mod codex_state;
+#[path = "../../vendors/codex/codex_lock.rs"]
+pub mod codex_lock;
+#[path = "../../vendors/codex/codex_shared.rs"]
+pub mod codex_shared;
+#[path = "../../vendors/grok/grok_adopt.rs"]
 pub mod grok_adopt;
+#[path = "../../vendors/grok/grok_args.rs"]
 pub mod grok_args;
+#[path = "../../vendors/grok/grok_busy.rs"]
 pub mod grok_busy;
 pub mod minimax_adopt;
 pub mod mail_notes;
 pub mod partner_queue;
 pub mod pi;
+#[path = "../../vendors/pi/pi_fail.rs"]
 pub(crate) mod pi_fail;
+#[path = "../../vendors/pi/pi_hold.rs"]
 pub mod pi_hold;
+#[path = "../../vendors/pi/pi_letters.rs"]
 pub mod pi_letters;
 #[allow(dead_code)]
+#[path = "../../vendors/pi/pi_control.rs"]
 pub mod pi_control;
 #[allow(dead_code)]
+#[path = "../../vendors/pi/pi_adopt.rs"]
 pub mod pi_adopt;
+#[path = "../../vendors/pi/pi_args.rs"]
 pub mod pi_args;
+#[path = "../../vendors/pi/pi_session.rs"]
 pub mod pi_session;
 pub mod rpc;
 #[cfg(all(test, desktop))]
@@ -61,6 +79,8 @@ pub const CLAUDE_SESSION_SOURCE: &str = "claude-session";
 pub fn state_source_of(w: &Window) -> Option<&'static str> {
     match w.engine.as_str() {
         codex::ENGINE_ID => Some(codex::STATE_SOURCE),
+        pi::ENGINE_ID => Some(pi::STATE_SOURCE),
+        acp::ENGINE_ID => Some(acp::STATE_SOURCE),
         "claude" if w.pid != 0 => Some(if w.mod_loaded { CLAUDE_PLUGIN_SOURCE } else { CLAUDE_SESSION_SOURCE }),
         _ => None,
     }
@@ -133,6 +153,10 @@ pub struct OpenWindow {
     pub session_id: String,
 }
 
+fn partner_gone() -> String {
+    crate::i18n::text("zh-Hant", "mail.partner_gone", &[])
+}
+
 const FILL_UNSUPPORTED: &str = "這類夥伴不能補設定";
 
 pub trait Engine: Send + Sync {
@@ -141,6 +165,12 @@ pub trait Engine: Send + Sync {
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String>;
     fn deliver_at(&self, _at: &PartnerId, id: &str, to: &str, text: &str) -> Result<(), String> {
         self.deliver(id, to, text)
+    }
+    fn fixed_id_of(&self, _to: &str) -> Option<String> {
+        None
+    }
+    fn deliver_by_id(&self, _fixed_id: &str, _id: &str, _to: &str, _text: &str) -> Result<(), String> {
+        Err(partner_gone())
     }
     fn deliver_followed(&self, _id: &str, _to: &str, _text: &str) -> Option<Result<(String, u32), String>> {
         None
@@ -490,11 +520,15 @@ impl EngineSet {
         match self.engines.iter().find(|e| e.id() == engine) {
             Some(e) => {
                 let Some((files, mut turn)) = self.files_for(engine, at, text) else { return e.deliver_at(at, id, to, text) };
-                let (e, events, id, to, text) = (e.clone(), self.events.clone(), id.to_string(), to.to_string(), text.to_string());
+                let (e, events, fixed_id, id, to, text) = (e.clone(), self.events.clone(), e.fixed_id_of(to), id.to_string(), to.to_string(), text.to_string());
                 crate::rt::spawn(async move {
                     let text = files.fill(text).await;
                     turn.come().await;
-                    if let Err(why) = e.deliver(&id, &to, &text) {
+                    let handed = match fixed_id {
+                        Some(who) => e.deliver_by_id(&who, &id, &to, &text),
+                        None => e.deliver(&id, &to, &text),
+                    };
+                    if let Err(why) = handed {
                         if events.send(EngineEvent::Fail(id, why)).is_err() {
                             (files.log)("附件下載好了，但收發室已經停止，這封等下次啟動再送".into());
                         }

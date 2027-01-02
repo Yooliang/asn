@@ -1,17 +1,17 @@
 use super::*;
-mod acp_options_1918_it; mod muse_code_3410_it;
+mod acp_options_1918_it; mod asked_back_9229_it; mod muse_code_3410_it;
 mod keyless_2479_it;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, PidBook};
-use crate::bridge::engines::acp_admin::by_shown::ByShown; mod codex_new_talk_7743_it; mod codex_swap_mail_1917_it; mod codex_slash_1917_it; mod codex_login_1917_it;
+use crate::bridge::engines::acp_admin::by_shown::ByShown; mod codex_new_talk_7743_it; mod codex_swap_mail_1917_it; mod codex_slash_1917_it; #[cfg(test)] #[path = "../../vendors/codex/codex_login_1917_it_tests.rs"] mod codex_login_1917_it;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod codex_rename_8733_it; mod agy_steps_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod down_listed_3026_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it; mod codex_own_provider_9174_it; mod grok_holder_6519_it;
+mod codex_rename_8733_it; mod agy_steps_it; mod attach_ready_7795_it; mod attach_rename_8733_it; mod rename_3951_it; mod acp_down_it; mod down_listed_3026_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it; mod codex_own_provider_9174_it;
 mod reply_id_it; mod half_done_it; mod long_reply_it; mod ledger; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it; mod bg_lost_7988_it; mod doing_9256_it; mod codex_lock_7822_it; mod codex_shared_7822_it; mod acp_spent_7808_it; mod shared_login_9185_it; mod codex_relogin_9199_it; mod clock_back_8809_it; mod codex_clock_back_8809_it;
+#[cfg(test)] #[path = "../../vendors/codex/codex_usage_2760_it_tests.rs"] mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod acp_waiting_6545_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it; mod bg_lost_7988_it; mod doing_9256_it; mod codex_lock_7822_it; mod codex_shared_7822_it; mod acp_spent_7808_it; mod shared_login_9185_it; mod codex_relogin_9199_it; mod clock_back_8809_it; mod codex_clock_back_8809_it; mod worker_slash_1918_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
-
+mod effort_6998_it; mod mcode_model_9227_it;
 fn fake(name: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name).display().to_string()
 }
@@ -26,7 +26,7 @@ pub(super) fn worker(name: &str, protocol: &str, extra: Value) -> Value {
     let script = if protocol == "agy-stream" { fake("fake-agy.mjs") } else { fake("fake-acp-worker.mjs") };
     let mut w = json!({
         "name": name, "worker_id": format!("wid-{name}"), "engine": "acp", "roster_engine": "gemini", "protocol": protocol, "command": "node", "args": [script], "label": "工作者",
-        "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LOAD", "FAKE_ACP_AUTH", "FAKE_AGY_STATE", "FAKE_AGY_STUBBORN", "FAKE_AGY_WRITE_MS", "FAKE_AGY_FAIL_EXIT_MS", "FAKE_AGY_ECHO_PID", "FAKE_AGY_WRITE_GATE", "FAKE_AGY_TREE", "FAKE_X", "FAKE_ACP_MODELS", "FAKE_AGY_MODELS", "FAKE_ACP_USAGE", "FAKE_ACP_TURN_USAGE"],
+        "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LOAD", "FAKE_ACP_AUTH", "FAKE_AGY_STATE", "FAKE_AGY_STUBBORN", "FAKE_AGY_WRITE_MS", "FAKE_AGY_FAIL_EXIT_MS", "FAKE_AGY_ECHO_PID", "FAKE_AGY_WRITE_GATE", "FAKE_AGY_TREE", "FAKE_X", "FAKE_ACP_MODELS", "FAKE_AGY_MODELS", "FAKE_ACP_USAGE", "FAKE_ACP_TURN_USAGE", "FAKE_ACP_EFFORTS", "FAKE_ACP_EFFORT_ID", "FAKE_ACP_EFFORT_STUCK"],
     });
     for (k, v) in extra.as_object().unwrap() {
         w[k] = v.clone();
@@ -173,7 +173,7 @@ fn to_agent(n: u32, who: &str, body: &str) -> Value {
 async fn acp_名單帶工作者名與引擎名_收信回覆寄回_第二封不再附說明() {
     let state = tempfile::tempdir().unwrap();
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[("FAKE_ACP_STATE", &state.path().display().to_string())], "acp", &[("T-甲", "idle")]).await;
-    assert!(h.last_roster()["agents"].as_array().unwrap().contains(&json!({"name":"Gemini","status":"idle","cwd_label":"工作者","engine":"gemini"})), "{}", h.last_roster());
+    assert!(h.last_roster()["agents"].as_array().unwrap().contains(&json!({"name":"Gemini","status":"idle","cwd_label":"工作者","engine":"gemini","state_source":"acp-worker"})), "{}", h.last_roster());
     assert!(h.last_roster()["agents"].as_array().unwrap().iter().any(|a| a["name"] == "T-甲" && a["engine"] == "claude"), "Claude 視窗照舊");
     h.put_pull(to_agent(1, "Gemini", "你好")).await;
     h.wait("第一封回覆", |h| !h.fr.sent().is_empty()).await;
@@ -227,7 +227,7 @@ async fn acp_write_明寫_deny_資料夾內的寫入被拒_讀資料夾內放行
     h.wait("回覆", |h| !h.fr.sent().is_empty()).await;
     let b = h.bodies().remove(0);
     assert!(b.contains("edit:denied") && b.contains("read:allowed"), "{b}");
-    assert!(b.contains("依這個工作者的政策被拒絕了") && b.contains("寫入"), "{b}");
+    assert!(b.contains("依它的權限設定被拒絕了") && b.contains("寫入"), "{b}");
 }
 
 #[tokio::test]
@@ -404,7 +404,7 @@ async fn acp_指令不存在_名單上不出現_寄信得到明確說明() {
     }
     assert!(h.core.roster.is_empty(), "起不來的工作者不列入名單：{}", h.log_text());
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
-    assert!(h.bodies().iter().any(|b| b.contains("Gemini 工作者目前沒有在跑：起不來：這台電腦找不到 irori-no-such-command-xyz")), "{:?}", h.bodies());
+    assert!(h.bodies().iter().any(|b| b.contains("Gemini 目前沒有在跑：起不來：這台電腦找不到 irori-no-such-command-xyz")), "{:?}", h.bodies());
 }
 
 #[tokio::test]
@@ -865,8 +865,7 @@ async fn agy_沒登入_額度用完_回報並標示狀態_通知指定的人() {
     h.core.refresh_roster(now()).await;
     assert_eq!(h.last_roster()["agents"][0]["status"], "login-required");
     let n = h.notices.lock().unwrap().clone();
-    assert!(n.iter().any(|x| x.to_node == "PC1" && x.body.starts_with("［工作者狀態］")), "{n:?}");
-    // 好了之後下一封成功並恢復 idle（agy 重新啟動；@@AUTH 只會讓那一封失敗）
+    assert!(n.iter().any(|x| x.to_node == "PC1" && x.body.starts_with("［背景夥伴狀態］")), "{n:?}");
     h.put_pull(to_agent(2, "Gemini", "好了")).await;
     h.wait("成功", |h| h.bodies().iter().any(|b| b.contains("收到：好了"))).await;
     h.set.refresh_all().await;
@@ -1169,7 +1168,7 @@ impl Cx {
     fn set_state(&self, f: impl FnOnce(&mut Value)) {
         let mut s: Value = serde_json::from_str(&std::fs::read_to_string(&self.state).unwrap()).unwrap();
         f(&mut s);
-        std::fs::write(&self.state, s.to_string()).unwrap();
+        std::fs::write(self.state.with_extension("ready"), s.to_string()).and_then(|()| std::fs::rename(self.state.with_extension("ready"), &self.state)).unwrap();
     }
 }
 
@@ -1284,7 +1283,7 @@ async fn codex_轉交失敗_找不到視窗_佇列指令失敗_信太長_都有�
     h.wait("太長", |h| h.bodies().iter().any(|b| b.contains("信太長"))).await;
     std::fs::remove_file(std::path::Path::new(&cx.env.iter().find(|(k, _)| k == "CODEX_HOME").unwrap().1).join("thread-writer-locks").join(format!("{CA}.lock"))).unwrap();
     h.put_pull(to_agent(3, "視窗甲", "y")).await;
-    h.wait("已關閉", |h| h.bodies().iter().any(|b| b.contains("已關閉") || b.contains("找不到開著的 Codex 視窗"))).await;
+    h.wait("已關閉", |h| h.bodies().iter().any(|b| b.contains("已關閉") || b.contains("找不到這位夥伴了"))).await;
     assert_eq!(cx.queues().len(), 1, "只有第一封（佇列指令失敗那封）試過進佇列；太長與已關閉的信根本沒送出");
 }
 
@@ -1675,8 +1674,8 @@ async fn acp_切換模型_清單外的被拒絕並列出可選的_不合法的�
     let admin = ByShown(h.set.acp_admin().unwrap());
     wait_pid(&admin, "Grok", |_| true).await;
     let e = set_model_blocking(&admin, "Grok", "grok-9").await.unwrap_err();
-    assert!(e.contains("不在這個工作者可選的模型裡") && e.contains("grok-4.7、grok-4.6"), "{e}");
-    for bad in ["-x", "a b", "a/b", ""] {
+    assert!(e.contains("不在這位背景夥伴可選的模型裡") && e.contains("grok-4.7、grok-4.6"), "{e}");
+    for bad in ["-x", "a b", "a//b", ""] {
         assert!(set_model_blocking(&admin, "Grok", bad).await.unwrap_err().contains("只能用英數"), "{bad}");
     }
     assert!(!h.work.path().join(engines::acp_models::MODELS_FILE).exists(), "被拒絕時不記");
@@ -1716,7 +1715,7 @@ async fn agy_切換模型_比對agy_models_帶同一段對話重開_下一輪帶
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     assert!(!h.bodies()[0].contains("/gemini"), "一開始沒帶 --model：{}", h.bodies()[0]);
     let e = set_model_blocking(&admin, "Gemini", "gemini-9").await.unwrap_err();
-    assert!(e.contains("不在這個工作者可選的模型裡") && e.contains("gemini-4-argon-medium"), "{e}");
+    assert!(e.contains("不在這位背景夥伴可選的模型裡") && e.contains("gemini-4-argon-medium"), "{e}");
     let pid = wait_pid(&admin, "Gemini", |_| true).await;
     let r = set_model_blocking(&admin, "Gemini", "gemini-3.8-flash-high").await.unwrap();
     assert_eq!((r["pid"].as_u64(), r["restarted"].clone(), r["saved"].clone()), (Some(pid), json!(true), json!(true)));
@@ -2221,7 +2220,7 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
     let bad = rename_blocking(&admin, &old, "-壞").await.unwrap_err();
     assert_eq!(bad, engines::acp_admin::BAD_NAME);
     assert!(h.log_text().contains("擋下：還沒有對話"), "擋下的原因也記 log");
-    let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "背景夥伴正在處理信件，等它做完再試", "背景夥伴正在啟動，稍後再試", "這個工作者正在關閉", "工作者管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
+    let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個背景夥伴", "背景夥伴正在處理信件，等它做完再試", "背景夥伴正在啟動，稍後再試", "這位背景夥伴正在關閉", "背景夥伴的管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
     for msg in all {
         assert!(msg.chars().count() <= 20, "給人看的說明 20 字內：{msg}");
     }
@@ -2749,3 +2748,5 @@ async fn 單號2292_再試仍是502_舊驅動還沒結束時補送_不能沿用�
     assert!(!body.contains(&format!("(pid={})", pids[1])), "補送沿用了快結束的舊驅動（pid={}）：{body}", pids[1]);
     assert!(!h.log_text().contains("code=crash"), "補送不該被舊驅動的結束拖成 crash：{}", h.log_text());
 }
+
+mod grok_holder_6519_it;

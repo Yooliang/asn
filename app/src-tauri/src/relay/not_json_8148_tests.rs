@@ -146,6 +146,7 @@ async fn 無畫面主機收信碰到擋下來的網頁_退避再試_恢復後收
         roster_403_retry_ms: 60_000,
         legacy_env: Vec::new,
         scan: |_| vec![],
+        ops: None,
     };
     let r = Arc::new(Relay::new(b.url(), "k".into(), "T".into(), "T".into()));
     let (wake, stop) = (Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()));

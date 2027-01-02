@@ -229,3 +229,28 @@ fn _3410_muse_啟動程式和它叫起來的那一支_名單只列一位() {
     let r = scan(&[light(7, 1, "muse"), light(8, 7, "muse-bin-1.4.0")], 999);
     assert_eq!(r.iter().map(|a| (a.pid, a.name())).collect::<Vec<_>>(), [(7, "muse #7".to_string())]);
 }
+
+#[test]
+fn _9545_套件裡的腳本和同名腳本都認得_grok_只問一次的算背景() {
+    let one = |line: &str| {
+        let v: Vec<String> = line.split(' ').map(String::from).collect();
+        engine_of_process(&v[0], &v).map(|e| (e, runs_in_background(&v[0], &v)))
+    };
+    for (script, engine) in [
+        ("@anthropic-ai/claude-code/cli.js", "claude"),
+        ("@openai/codex/bin/start.js", "codex"),
+        ("@minimax-ai/code/cli.js", "minimax"),
+        ("@deepseek-ai/dsh/lib/bin.js", "deepseek"),
+        ("@google/gemini-cli/dist/index.js", "gemini"),
+        ("@earendil-works/pi-coding-agent/dist/cli.js", "pi"),
+        ("@mariozechner/pi/cli.js", "pi"),
+    ] {
+        assert_eq!(one(&format!("node /usr/lib/node_modules/{script}")), Some((engine, false)), "{script}");
+    }
+    for (name, engine) in [("claude", "claude"), ("codex", "codex"), ("mcode", "minimax"), ("dsh", "deepseek"), ("gemini", "gemini"), ("agy", "gemini"), ("pi", "pi"), ("grok", "grok")] {
+        assert_eq!(one(&format!("node /opt/tools/{name}.js")), Some((engine, false)), "{name}");
+    }
+    for asked_once in ["--single hi", "--prompt-file=ask.txt", "--prompt-json {}"] {
+        assert_eq!((one(&format!("grok {asked_once}")), one(&format!("codex {asked_once}"))), (Some(("grok", true)), Some(("codex", false))), "{asked_once}");
+    }
+}

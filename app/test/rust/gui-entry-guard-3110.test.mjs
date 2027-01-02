@@ -181,7 +181,7 @@ test('#3110 第一道閘門 service_for：本體逐字照現行形狀（Windows 
 
 test('#3110 第二道閘門 panel_error：本體逐字照現行形狀（On 放行、TurnedOff／Unavailable 擋下），面板入口 start 用完整 if let Some(e) 形在解析指令與開窗之前先擋', () => {
   assert.equal(norm(fnText('launch/win_term.rs', 'fn panel_error(')),
-    'fn panel_error(service: Service) -> Option<&\'static str> { match service { Service::On => None, Service::TurnedOff => Some("終端服務沒有在使用，agy／grok 終端面板開不了。請在設定打開終端服務，重新啟動 ASN 後再試"), Service::Unavailable => Some("終端服務這次沒有在使用，agy／grok 終端面板開不了。請照設定頁的說明處理後，重新啟動 ASN 再試"), } }')
+    'fn panel_error(service: Service) -> Option<&\'static str> { match service { Service::On => None, Service::TurnedOff => Some("終端服務沒有在使用，這個終端開不了。請在設定打開終端服務，重新啟動 ASN 後再試"), Service::Unavailable => Some("終端服務這次沒有在使用，這個終端開不了。請照設定頁的說明處理後，重新啟動 ASN 再試"), } }')
   const start = norm(fnText('launch/term/open.rs', 'pub fn start(&self, profile: &str'))
   const gate = 'if let Some(e) = super::win_term::panel_error(self.panel_service) { return Err(e.into()); }'
   const iGate = start.indexOf(gate)
@@ -204,14 +204,14 @@ test('#3110 第三道閘門 win_term::open_window：TurnedOff／Unavailable 兩�
 })
 
 test('#3110 pi 閘門 pi_term::open_pi：TurnedOff／Unavailable 兩臂守衛照完整形、不呼叫 host 開 pi，改走原生主控台退路；host 呼叫恰好一處且在兩臂之後，open_pi_gated 包裝本體逐字', () => {
-  assertArms(fnText('launch/pi_term.rs', 'pub(crate) fn open_pi('),
+  assertArms(fnText('vendors/pi/pi_term.rs', 'pub(crate) fn open_pi('),
     'Some(h) if h.service() == super::win_term::Service::TurnedOff',
     'Some(h) if h.service() == super::win_term::Service::Unavailable',
     'h.start_pi(cwd, &argv, &pi_term_env(base_env, env), hidden)',
     'fallback().map(|pid| PiOpened { pid, note: Some(note), in_term_service: false })')
-  assert.equal(norm(fnText('launch/pi_term.rs', 'pub(crate) fn open_pi_gated(')),
+  assert.equal(norm(fnText('vendors/pi/pi_term.rs', 'pub(crate) fn open_pi_gated(')),
     'pub(crate) fn open_pi_gated( wezterm_windows: bool, host: Option<&dyn PiTermHost>, base_env: ChildEnv, command: &str, args: &[String], cwd: &Path, hidden: bool, env: &[(String, String)], fallback: &dyn Fn() -> Result<u32, String>, ) -> Result<PiOpened, String> { if hidden && !wezterm_windows { super::term::view_log("經 pi 背景開：設定關掉自帶終端，改用原生主控台"); return fallback().map(|pid| PiOpened { pid, note: None, in_term_service: false }); } open_pi(host, base_env, command, args, cwd, hidden, env, fallback) }')
-  assert.ok(norm(fnText('launch/pi_term.rs', 'pub(crate) fn open_pi_real(')).includes('open_pi_gated(super::win_term::wezterm_windows(), host.as_deref(), super::config::child_env(), command, args, cwd, hidden, env,'), 'open_pi_real 要經 open_pi_gated')
+  assert.ok(norm(fnText('vendors/pi/pi_term.rs', 'pub(crate) fn open_pi_real(')).includes('open_pi_gated(super::win_term::wezterm_windows(), host.as_deref(), super::config::child_env(), command, args, cwd, hidden, env,'), 'open_pi_real 要經 open_pi_gated')
 })
 
 test('#3110 無視窗版閘門 open_window_only＋headless blocked()／env_off()：三支本體逐字照現行形狀（順序與無 shadow 都鎖，blocked 開頭加 return None 會紅），blocked 有原因先回錯不開窗、服務沒啟動回 HEADLESS_NOT_READY、沒有退路，start_window_headless 把 blocked() 結果當第一參數', () => {
@@ -242,7 +242,7 @@ const HOST_PATTERNS = [
 
 const HOST_ALLOWED = [
   { file: 'device/fp_show.rs', impl: '', fn: 'show', callee: 'open_window', count: 1, reason: '指紋 QR 顯示視窗的 FpIo::open_window，與 WinTermHost 開終端視窗無關；同名一併登記，別處新增 .open_window 要先分清是哪個 trait' },
-  { file: 'launch/pi_term.rs', impl: '', fn: 'open_pi', callee: 'start_pi', count: 1, reason: 'pi 閘門 open_pi 在 TurnedOff／Unavailable 兩臂之後唯一一處呼叫 host 開 pi；別處直呼 start_pi 跳過閘門會紅' },
+  { file: 'vendors/pi/pi_term.rs', impl: '', fn: 'open_pi', callee: 'start_pi', count: 1, reason: 'pi 閘門 open_pi 在 TurnedOff／Unavailable 兩臂之後唯一一處呼叫 host 開 pi；別處直呼 start_pi 跳過閘門會紅' },
   { file: 'launch/term_live_mux.rs', impl: '', fn: '<module>', callee: '::open_window', count: 1, reason: '真機驗證檔，term.rs 以 #[cfg(all(test, windows, feature = "gui"))] 加 #[path] 掛載，正式建置不編入；檔名不在測試檔排除名單所以掃得到，登記在此，正式碼新增 UFCS 直呼會紅' },
   { file: 'launch/win_term.rs', impl: '', fn: 'open_window', callee: 'open_window', count: 1, reason: '第三道閘門 open_window 在 TurnedOff／Unavailable 兩臂之後唯一一處呼叫 host 開窗；別處直呼 host.open_window 跳過閘門會紅' },
   { file: 'launch/win_term.rs', impl: '', fn: 'open_window_only', callee: 'open_window', count: 1, reason: '無視窗版 open_window_only 在 blocked 與 host 缺席檢查之後唯一一處呼叫 host 開窗，沒有退路；別處直呼會紅' },

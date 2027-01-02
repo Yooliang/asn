@@ -11,10 +11,12 @@ mod pi;
 mod renamed;
 mod report;
 mod respond;
+mod room_head;
 mod rooms_back;
 mod revoked;
 mod screen;
 mod tips;
+mod into_terminal;
 mod typed;
 mod undone;
 pub(crate) mod world;
@@ -37,6 +39,12 @@ pub(super) fn letter(n: u32, extra: Value) -> Value {
         m[k] = v.clone();
     }
     m
+}
+
+pub(super) fn in_room(mut l: Value, seq: u64) -> Value {
+    l["room"] = json!(ROOM);
+    l["seq"] = json!(seq);
+    l
 }
 
 impl FakeRelay {
@@ -138,7 +146,7 @@ async fn _5162_開關打開_交給收發室的全文和舊路逐字相同() {
     new.core.pull("startup", T0 + 1).await;
     for (i, extra) in kinds.into_iter().enumerate() {
         let l = letter(i as u32 + 1, extra);
-        old.fr.put(l.clone());
+        old.fr.put(in_room(l.clone(), i as u64 + 1));
         new.fr.say(i as u64 + 1, l);
     }
     old.core.pull_mail("bell-mail", T0 + 2).await;
@@ -146,6 +154,29 @@ async fn _5162_開關打開_交給收發室的全文和舊路逐字相同() {
     assert_eq!(old.said().len(), 5);
     assert!(new.texts() == old.texts(), "走帳本的\n{}\n走信箱的\n{}", new.texts().join("\n"), old.texts().join("\n"));
     assert_eq!(new.events().len(), 5, "五封都是從帳本領的");
+}
+
+#[tokio::test]
+async fn _9408_一對一的信_標頭有房間編號和序號_同一段對話同一個編號_通知和沒進房間的信沒有() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0 + 1).await;
+    for (n, seq) in [(1, 3), (2, 4), (3, 7)] {
+        h.fr.say(seq, letter(n, json!({})));
+    }
+    h.fr.put(letter(4, json!({ "to_agent": "T-乙" })));
+    h.fr.put(letter(5, json!({ "kind": "notice:bridge", "from_agent": "收發室", "expects_reply": false })));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    h.core.pull("poll", T0 + 3).await;
+    let said = h.said();
+    let of = |n: u32| {
+        let text = said.iter().find(|t| t.contains(&format!("\n信件編號：{}\n", uid(n)))).unwrap_or_else(|| panic!("第 {n} 封沒交出去：{said:#?}"));
+        text.lines().filter(|l| l.starts_with("房間")).map(String::from).collect::<Vec<_>>()
+    };
+    for (n, seq) in [(1, 3), (2, 4), (3, 7)] {
+        assert_eq!(of(n), [format!("房間編號：{ROOM}"), format!("房間序號：{seq}")]);
+    }
+    assert_eq!((of(4), of(5)), (vec![], vec![]));
 }
 
 #[tokio::test]

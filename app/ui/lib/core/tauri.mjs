@@ -77,17 +77,19 @@ export const desktopExtras = {
   taskManagerRestartAsn: () => invoke('task_manager_restart_asn'),
   taskManagerRestartMux: (confirmed = false) => invoke('task_manager_restart_mux', { confirmed }),
   partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
+  partnerCommandsLocal: partnerId => invoke('partner_commands_local', { partnerId }),
   partnerOp: body => invoke('relay_partner_op', { body }),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),
   selfWindowRegister: req => invoke('self_window_register', req),
   partnerOps: ids => invoke('relay_partner_ops', { ids }),
   partnerArchive: body => invoke('relay_partner_archive', { body }),
   partnerUsageSince: body => invoke('relay_partner_usage_since', { body }),
+  partnerNote: partnerId => invoke('relay_partner_note', { partnerId }),
   authStatus: () => invoke('auth_status'),
   launch: body => invoke('relay_launch', { body }),
   launchers: ids => invoke('relay_launchers', { ids: ids ?? null }),
   launchCancel: id => invoke('relay_launch_cancel', { id }),
-  accountSwitch: (vendor, email) => invoke(vendor === 'grok' ? 'grok_account_switch' : vendor === 'codex' ? 'codex_account_switch' : 'claude_account_switch', { email }),
+  accountSwitch: (vendor, email) => invoke(vendor === 'grok' ? 'grok_account_switch' : vendor === 'codex' ? 'codex_account_switch' : vendor === 'minimax' ? 'minimax_account_switch' : 'claude_account_switch', { email }),
   cliDetect: () => invoke('ai_cli_detect'),
   cliStatus: force => invoke('ai_cli_status', { force: force === true }),
   cliInstall: toolId => invoke('ai_cli_install', { toolId }),
@@ -417,7 +419,14 @@ export const linkApi = {
   openUrl: url => invoke('open_url', { url }),
   invitePending: () => invoke('invite_pending'),
 }
-// 系統匣與狀態回報（#2106 ⑨）：未讀總數、在線狀態、正在聽的歌、官網廣告。開關與讀取都在 Rust
+export const quotaWidgetApi = {
+  view: ({ lang, offsetMin, refresh }) => invoke('quota_widget_view', { lang, offsetMin, refresh }),
+  prefs: () => invoke('quota_widget_prefs'),
+  pin: on => invoke('quota_widget_pin', { on }),
+  fold: on => invoke('quota_widget_fold', { on }),
+  fit: (w, h) => invoke('quota_widget_fit', { w, h }),
+  drag: () => invoke('quota_widget_drag'),
+}
 export const trayApi = {
   setUnread: n => invoke('set_tray_unread', { n }),
   setPresence: (status, psm) => invoke('set_presence', { status, psm }),
@@ -493,6 +502,8 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   grokList: () => call('grok_accounts_list'),
   codexCurrent: () => call('codex_account_current'),
   codexList: () => call('codex_accounts_list'),
+  minimaxList: () => call('minimax_accounts_list'),
+  minimaxName: email => call('minimax_account_name', { email }),
   modReport: () => call('claude_mod_report'),
   modInstall: () => call('claude_mod_check', { again: true }),
   loginFailed: () => call('claude_login_failed'),
@@ -564,6 +575,7 @@ export const makeMobileOpsApi = (call = invoke) => ({
   partnerOps: ids => call('android_partner_ops', { ids }),
   partnerArchive: body => call('android_partner_archive', { body }),
   partnerUsageSince: body => call('android_partner_usage_since', { body }),
+  partnerNote: partnerId => call('android_partner_note', { partnerId }),
 })
 export const mobileOpsApi = makeMobileOpsApi()
 export const makeMobilePhotoApi = (call = invoke) => ({

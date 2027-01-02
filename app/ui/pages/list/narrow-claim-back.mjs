@@ -1,4 +1,4 @@
-import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
+import { bindSheetBack, createSheetHold } from '../../lib/mobile/sheet-back.mjs'
 
 export function bindNarrowBoxBack(record, part, sheetNav) {
   const { watch } = Vue
@@ -18,4 +18,16 @@ export function bindNarrowClaimBack({ flow, sheetNav }) {
 
 export function bindNarrowGroupBack({ flow, sheetNav }) {
   bindNarrowBoxBack('group', { state: { get open() { return flow.state.view !== '' } }, hide: () => flow.close() }, sheetNav)
+}
+
+function createBoxHold(record, sheetNav) {
+  const box = Vue.reactive({ open: false })
+  let close = null
+  bindNarrowBoxBack(record, { state: box, hide: () => { if (close?.()) { close = null; box.open = false } } }, sheetNav)
+  return fn => { close = fn; box.open = true; return () => { if (close !== fn) return; close = null; box.open = false } }
+}
+
+export function bindTaskMgrBack({ taskMgr, sheetNav }) {
+  bindNarrowBoxBack('tm-confirm', { state: { get open() { return Boolean(taskMgr.state.confirm) } }, hide: () => taskMgr.cancel() }, sheetNav)
+  return { takeover: createBoxHold('takeover', sheetNav), partnerOp: createBoxHold('head-partner-op', sheetNav), modelPick: createBoxHold('head-model-pick', sheetNav), partnerNote: createBoxHold('head-partner-note', sheetNav), forget: createSheetHold({ record: 'forget-device', ...sheetNav }) }
 }

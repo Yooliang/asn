@@ -1,19 +1,30 @@
+#[path = "../vendors/codex/codex_agents.rs"]
 pub(crate) mod agents;
+#[path = "../vendors/codex/codex_daemon.rs"]
 mod daemon;
+#[path = "../vendors/codex/codex_desk.rs"]
 pub(crate) mod desk;
 mod mail_tool;
+#[path = "../vendors/codex/codex_opened.rs"]
 mod opened;
+#[path = "../vendors/codex/codex_own_provider.rs"]
 pub(crate) mod own_provider;
+#[path = "../vendors/codex/codex_server.rs"]
 mod server;
+#[path = "../vendors/codex/codex_open_slash.rs"]
 pub(crate) mod slash;
+#[path = "../vendors/codex/codex_stop.rs"]
 pub(crate) mod stop;
+#[path = "../vendors/codex/codex_succeed.rs"]
 pub(crate) mod succeed;
 mod trust;
 #[cfg(test)]
+#[path = "../vendors/codex/codex_desk_tests.rs"]
 mod desk_tests;
 #[cfg(test)]
+#[path = "../vendors/codex/codex_open_slash_tests.rs"]
 mod slash_tests;
-#[cfg(test)]
+#[cfg(test)] #[path = "../vendors/codex/codex_talk_tests.rs"]
 mod talk_tests;
 #[cfg(test)]
 mod trust_tests;

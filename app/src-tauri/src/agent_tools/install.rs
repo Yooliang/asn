@@ -97,7 +97,7 @@ pub fn open_login_terminal(def: &ToolDef) -> Result<(), String> {
         return Err("此工具請在官方應用程式內登入".into());
     }
     let found = super::detect::resolve_binary(&def.binary).unwrap_or_else(|| def.binary.clone().into());
-    let exe = crate::agent_setup::agy_install::launchable(&found)?;
+    let exe = crate::agy_install::launchable(&found)?;
     spawn_interactive_terminal(&exe.to_string_lossy(), login_args(def))
 }
 
@@ -126,42 +126,20 @@ fn run_npm(def: &ToolDef) -> Result<String, String> {
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Installer {
-    Claude,
-    Codex,
-    Agy,
-}
-
-fn installer_of(id: &str) -> Option<Installer> {
-    match id {
-        "claude" => Some(Installer::Claude),
-        "codex" => Some(Installer::Codex),
-        "agy" => Some(Installer::Agy),
-        _ => None,
-    }
-}
-
 fn run_verified(def: &ToolDef) -> Result<String, String> {
-    let Some(which) = installer_of(&def.id) else { return Err(manual_text(def)) };
+    let Some(way) = super::install_doors::of(&def.id) else { return Err(manual_text(def)) };
     if !cfg!(windows) {
         return Err("這一版只在 Windows 上由 ASN 安裝；請到官網照說明安裝，裝好後 ASN 會自動偵測。".into());
     }
     let found = super::detect::resolve_binary(&def.binary);
-    match which {
-        Installer::Claude => crate::agent_setup::claude_install::install_here(),
-        Installer::Codex => crate::agent_setup::codex_install::install_here(found.as_deref()),
-        Installer::Agy => crate::agent_setup::agy_install::install_here(found.as_deref()),
-    }
+    (way.install)(found.as_deref())
 }
 
 pub(super) fn updatable_here(def: &ToolDef) -> bool {
-    let ours = |is: fn(&std::path::Path) -> bool| super::detect::resolve_binary(&def.binary).is_some_and(|p| is(&p));
-    match installer_of(&def.id) {
-        Some(Installer::Claude) => true,
-        Some(Installer::Codex) => ours(crate::agent_setup::codex_install::is_ours),
-        Some(Installer::Agy) => ours(crate::agent_setup::agy_install::is_ours),
-        None => crate::agent_setup::npm_install::updatable(&def.id, super::detect::resolve_binary(&def.binary)),
+    let found = super::detect::resolve_binary(&def.binary);
+    match super::install_doors::of(&def.id) {
+        Some(way) => way.updatable(found.as_deref()),
+        None => crate::agent_setup::npm_install::updatable(&def.id, found),
     }
 }
 
@@ -269,39 +247,31 @@ mod tests {
     }
 
     #[test]
-    fn 請使用者到官網的工具_不安裝也不開登入() {
-        for id in ["grok"] {
-            let r = install_tool(id, true);
-            assert!(!r.ok, "{id} 不能由 ASN 安裝");
-            assert!(!r.opened_login, "{id} 沒裝成就不開登入終端機");
-            assert!(r.message.contains("請到官網"), "{id}：{}", r.message);
-        }
-    }
-
-    #[test]
     fn 清單標_verified_的每一家都有對應的安裝流程_反過來也是_6613() {
         for def in super::super::catalog::tools() {
-            assert_eq!(installer_of(&def.id).is_some(), def.install == InstallKind::Verified, "{}：清單標記與分派不一致", def.id);
+            assert_eq!(super::super::install_doors::of(&def.id).is_some(), def.install == InstallKind::Verified, "{}：清單標記與分派不一致", def.id);
         }
-        assert_eq!(installer_of("claude"), Some(Installer::Claude));
-        assert_eq!(installer_of("codex"), Some(Installer::Codex));
-        assert_eq!(installer_of("agy"), Some(Installer::Agy));
+        assert_eq!(super::super::install_doors::of("claude").map(|way| way.tool), Some("claude"));
+        assert_eq!(super::super::install_doors::of("codex").map(|way| way.tool), Some("codex"));
+        assert_eq!(super::super::install_doors::of("agy").map(|way| way.tool), Some("agy"));
     }
 
     #[test]
-    fn 清單標了_verified_但沒有寫好流程的_也不裝() {
-        let fake = ToolDef {
-            id: "grok".into(),
-            label: "Grok".into(),
-            binary: "grok".into(),
-            engine: "grok".into(),
-            install: InstallKind::Verified,
-            login_argv: vec![],
-            install_blurb: String::new(),
-            login_blurb: String::new(),
-        };
-        let e = run_install(&fake).unwrap_err();
-        assert!(e.contains("請到官網"), "{e}");
+    fn 沒有寫好流程的_不論清單怎麼標都不裝_請到官網() {
+        for install in [InstallKind::Manual, InstallKind::Verified, InstallKind::Npm] {
+            let fake = ToolDef {
+                id: "muse".into(),
+                label: "Muse".into(),
+                binary: "muse".into(),
+                engine: "muse".into(),
+                install,
+                login_argv: vec![],
+                install_blurb: String::new(),
+                login_blurb: String::new(),
+            };
+            let e = run_install(&fake).unwrap_err();
+            assert!(e.contains("請到官網"), "{install:?}：{e}");
+        }
     }
 
     const GLOBAL_NPM: &str = "npm 全域安裝";

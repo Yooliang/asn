@@ -1,7 +1,6 @@
-//! 一個 ACP 工作者：序列化的信件佇列＋長駐驅動（agy 原生或標準 ACP）＋權限政策＋問人授權＋健康狀態。
-//! 對應 engines/acp-worker.mjs。不知道仲介與橋，只透過事件通道（已轉交／失敗／回覆）與 Notifier（寄授權詢問／登入通知）跟外面講話。
 use super::acp_approvals::{ask_text, Answer, Approvals, Target};
 use super::acp_config::{NotifyTo, WorkerCfg};
+use super::acp_effort::Thinking;
 use super::acp_policy::{category_label, decide, inside_agy_conv_dir, is_network_error, paths_block_reason, read_block_reason, redact, upstream_5xx, Req, Verdict, WorkerError, NO_READ_PATH_NOTE};
 use super::acp_sensitive::{roots_for_worker, ReadVerdict};
 use super::mail_notes::{MAIL_EXTERNAL_DATA, MAIL_FRAME_MARK, MAIL_HEAD_MARK};
@@ -46,7 +45,7 @@ pub trait Guard: Send + Sync {
     fn aside(&self, a: super::acp_aside::Aside);
 }
 
-pub use super::acp_client::{ContextRead, Spent};
+pub use super::acp_client::{Compacted, ContextRead, Spent};
 
 pub type ContextUsage = (u64, Option<u64>);
 
@@ -95,6 +94,9 @@ pub trait Driver: Send + Sync {
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
     }
+    fn compacted(&self) -> Option<Compacted> {
+        None
+    }
     fn background(&self) -> Vec<super::acp_aside::Work> {
         vec![]
     }
@@ -104,8 +106,11 @@ pub trait Driver: Send + Sync {
     fn take_spent(&self) -> Option<Spent> {
         None
     }
+    fn thinking(&self) -> Option<&dyn Thinking> {
+        None
+    }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
-        Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
+        Box::pin(async { Err("這類背景夥伴沒有內建的切換模型".to_string()) })
     }
     fn touch(&self);
     fn start(&self) -> BoxFut<'_, Result<(), WorkerError>>;
@@ -205,12 +210,13 @@ impl Health {
     }
 }
 
-/// 名單上的狀態字。優先序：使用者停的（stopped）＞登入失效、額度用完（信不會被處理，名單要看得到，不能被忙碌蓋掉）＞忙碌＞閒置
-fn roster_status(admin_stopped: bool, health: Health, busy: bool) -> &'static str {
+fn roster_status(admin_stopped: bool, health: Health, waiting: bool, busy: bool) -> &'static str {
     if admin_stopped {
         "stopped"
     } else if health == Health::LoginRequired || health == Health::Quota {
         health.name()
+    } else if waiting {
+        "waiting"
     } else if busy {
         "busy"
     } else {
@@ -380,10 +386,10 @@ impl Worker {
         remember_context(&mut s.last_context, &sid, read)
     }
     pub fn status(&self) -> &'static str {
+        let asked = self.i.cfg.key().is_some_and(|k| !self.i.approvals.pending_for(&k).is_empty());
         let s = self.st.lock().unwrap();
-        roster_status(s.admin_stopped, s.health, s.running || !s.queue.is_empty())
+        roster_status(s.admin_stopped, s.health, s.running && asked, s.running || !s.queue.is_empty())
     }
-    /// 名單上看得到嗎：起不來的不列；被「關閉」的照樣列（狀態「已停止」），才點得到「重開」「移除」
     pub fn listed(&self) -> bool {
         let s = self.st.lock().unwrap();
         s.health != Health::Unavailable || s.admin_stopped
@@ -568,6 +574,7 @@ impl Worker {
         let called_off = |s: &St| s.stopping || s.driver_gen != gen;
         if r.is_ok() && !called_off(&self.st.lock().unwrap()) {
             self.record_started_model();
+            self.restore_effort(&d).await;
         }
         let (stopped, gone, back_up) = {
             let mut s = self.st.lock().unwrap();
@@ -587,7 +594,7 @@ impl Worker {
         };
         if stopped {
             d.stop();
-            return Err(WorkerError::new("stopped", "工作者被停止"));
+            return Err(WorkerError::new("stopped", "背景夥伴被停止"));
         }
         self.settle_missed_model(r.is_ok());
         r?;
@@ -676,15 +683,13 @@ impl Worker {
         }
     }
 
-    /// 收一封信排隊。排得進去就回報已轉交，並開始處理
     pub fn enqueue(self: &Arc<Self>, job: Job) {
         if self.st.lock().unwrap().admin_stopped {
-            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{} 工作者已被關閉（在夥伴管理按了關閉），這封信沒有處理；在夥伴管理按「重開」或重啟 ASN 後恢復", self.i.cfg.name)));
+            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{} 已被關閉（在夥伴管理按了關閉），這封信沒有處理；在夥伴管理按「重開」或重啟 ASN 後恢復", self.i.cfg.name)));
             return;
         }
-        // 改名、移除途中已經停掉的舊工作者：明說沒處理，不讓信卡在不會再跑的佇列裡
         if self.st.lock().unwrap().stopping {
-            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{} 工作者正在關閉，這封信沒有處理", self.i.cfg.name)));
+            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{} 正在關閉，這封信沒有處理", self.i.cfg.name)));
             return;
         }
         let (unavailable, reason, outstanding) = {
@@ -714,9 +719,8 @@ impl Worker {
             (s.queue.drain(..).collect::<Vec<_>>(), s.driver.take(), s.pending.take())
         };
         self.cancel_approvals();
-        // 重開 ASN 時這些事件沒人收，信還在後台信箱，重開後照常收；ASN 還開著（改名、移除）才會走到通知與 ack
         for j in queued {
-            let ev = if j.no_reply { EngineEvent::Replied(j.id) } else { EngineEvent::Fail(j.id, format!("{} 工作者正在關閉，這封信沒有處理", self.i.cfg.name)) };
+            let ev = if j.no_reply { EngineEvent::Replied(j.id) } else { EngineEvent::Fail(j.id, format!("{} 正在關閉，這封信沒有處理", self.i.cfg.name)) };
             let _ = self.i.events.send(ev);
         }
         if let Some(d) = d {
@@ -752,14 +756,15 @@ mod fail_notice;
 mod model_trial;
 mod model_missed;
 pub use self::fail_notice::half_done;
-pub(in crate::bridge) use self::fail_notice::RECEIVED;
-pub(in crate::bridge::engines) use self::fail_notice::{program_name, stopped_midway};
+pub(in crate::bridge) use self::fail_notice::{program_name, RECEIVED};
+pub(in crate::bridge::engines) use self::fail_notice::stopped_midway;
 use self::fail_notice::requester_for;
 mod turn_run;
 mod halt;
 pub mod handoff;
 mod perm_guard;
 mod aside;
+mod asking;
 mod driver_says;
 pub use self::aside::{stopped_text, OLD_TIMER};
 #[allow(unused_imports)]

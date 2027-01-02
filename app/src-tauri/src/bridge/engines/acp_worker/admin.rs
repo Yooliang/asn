@@ -1,8 +1,10 @@
-//! 工作者的遠端管理（詳情、重開、換班接手）。放在 acp_worker 的子模組，才讀得到它的私有欄位。
-//! 只動收發室自己啟動、記錄在案的驅動程序：結束的是驅動回報的那個 pid（帳本上的那一個），絕不用名稱比對找程序。
 use super::Worker;
-use crate::bridge::engines::acp_config::WorkerCfg;
+use crate::bridge::engines::acp_config::{WorkerCfg, WorkerKey};
+use crate::bridge::engines::acp_effort::{no_effort, told, Effort, ModelLevels, EFFORTS_FILE};
+use crate::bridge::engines::acp_models;
+use crate::i18n::text;
 use crate::partner::id::DisplayName;
+use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,12 +18,9 @@ fn run_blocking<T: Send + 'static>(fut: impl std::future::Future<Output = T> + S
     crate::rt::spawn(async move {
         let _ = tx.send(fut.await);
     });
-    rx.recv_timeout(wait).map_err(|_| "工作者太久沒有回應，稍後再試".to_string())
+    rx.recv_timeout(wait).map_err(|_| "背景夥伴太久沒有回應，稍後再試".to_string())
 }
 
-/// 換班接手給新對話的第一則提示（比照 Claude 視窗的接班說明）：ACP 工作者沒有前任的對話紀錄檔可讀，
-/// 換手時也沒有請前任寫交接，所以明說「從空白開始」，請它先向寄件人確認進度；使用者補的話換行附上。
-/// `shown` 只是寫進提示的顯示名（型別上比不了、當不了鍵）
 pub fn handover_prompt(shown: &DisplayName, note: &str, history: &str) -> String {
     let mut s = format!(
         "你是『{shown}』的下一任，前任的對話已經換掉了。這類工作者沒有可以讀的前任對話紀錄，換手時也沒有請前任寫交接，所以你不會記得前任做過什麼。\
@@ -63,15 +62,47 @@ pub struct WorkerSnapshot {
     pub protocol: String,
     pub engine_label: String,
     pub model: String,
+    pub effort: Option<Effort>,
+    pub model_efforts: Vec<ModelLevels>,
     pub permissions: [(&'static str, &'static str); 4],
     pub cwd: String,
-    /// 驅動程序現在是否在跑，以及帳本上的 pid（沒在跑 0）
     pub process_running: bool,
     pub pid: u32,
     pub status: &'static str,
     pub has_session: bool,
     pub load_session: Option<bool>,
     pub compactions: Option<u64>,
+}
+
+impl WorkerSnapshot {
+    pub fn told(self) -> Value {
+        let model = Some(self.model.trim()).filter(|m| !m.is_empty());
+        let [r, w, e, n] = self.permissions;
+        let mut out = json!({
+            "pid": self.pid,
+            "model": model,
+            "engine": self.engine_label,
+            "cwd": self.cwd,
+            "status": self.status,
+            "kind": "acp",
+            "protocol": self.protocol,
+            "permissions": { r.0: r.1, w.0: w.1, e.0: e.1, n.0: n.1 },
+            "process_running": self.process_running,
+            "has_session": self.has_session,
+            "load_session": self.load_session,
+            "compactions": self.compactions,
+        });
+        if self.protocol == "acp" {
+            out["efforts"] = json!(self.effort.as_ref().map(|e| e.levels.clone()).unwrap_or_default());
+        }
+        if let Some(e) = self.effort.filter(|e| e.has(&e.now)) {
+            out["effort"] = json!(e.now);
+        }
+        if !self.model_efforts.is_empty() {
+            out["model_efforts"] = told(&self.model_efforts);
+        }
+        out
+    }
 }
 
 impl Worker {
@@ -88,12 +119,15 @@ impl Worker {
             protocol: cfg.protocol.clone(),
             engine_label: cfg.roster_engine.clone(),
             model: self.effective_model(),
+            effort: d.as_ref().and_then(|d| d.thinking()?.effort()),
+            model_efforts: d.as_ref().and_then(|d| Some(d.thinking()?.model_efforts())).unwrap_or_default(),
             permissions: [rule("read"), rule("write"), rule("execute"), rule("network")],
             cwd: cfg.cwd.to_string_lossy().to_string(),
             process_running: d.as_ref().map(|d| d.alive()).unwrap_or(false),
             pid: d.as_ref().filter(|d| d.alive()).map(|d| d.pid()).unwrap_or(0),
             status: match self.status() {
                 "busy" => "busy",
+                "waiting" => "waiting",
                 "stopped" => "stopped",
                 _ => status,
             },
@@ -127,7 +161,7 @@ impl Worker {
 
     pub(super) fn admin_busy(s: &super::St) -> Result<(), String> {
         if s.stopping {
-            return Err("這個工作者正在關閉".into());
+            return Err("這位背景夥伴正在關閉".into());
         }
         if s.held {
             return Err(crate::i18n::text(super::handoff::LANG, "handoff.writing", &[]));
@@ -150,11 +184,9 @@ impl Worker {
         Ok((pid, d))
     }
 
-    /// 關閉（停止本次執行）：結束驅動程序，不再收信，名單上暫時看不到；只改記憶體狀態，不動 agents.json 等設定檔。
-    /// 「重開」「換班接手」或 ASN 重啟可恢復。回被結束的 pid（本來就沒在跑 0）
     pub fn admin_stop(self: &Arc<Self>) -> Result<u32, String> {
         if self.st.lock().unwrap().admin_stopped {
-            return Err("這個工作者已經關閉了".into());
+            return Err("這位背景夥伴已經關閉了".into());
         }
         let (pid, d) = self.take_driver_for_admin()?;
         self.st.lock().unwrap().admin_stopped = true;
@@ -275,7 +307,7 @@ impl Worker {
     }
 
     pub(super) fn down_text(&self, reason: &str) -> String {
-        format!("{} 工作者目前沒有在跑：{reason}", self.i.cfg.name)
+        format!("{} 目前沒有在跑：{reason}", self.i.cfg.name)
     }
 
     pub fn down_reply(&self) -> Option<String> {
@@ -287,28 +319,32 @@ impl Worker {
     }
 
     pub fn admin_set_model(self: &Arc<Self>, model: &str, models_file: &Path) -> Result<(u32, bool, bool), String> {
-        if !crate::bridge::engines::acp_models::valid_model(model) {
-            return Err("模型名稱只能用英數與 . _ -，開頭要是英數，最多 60 字".into());
+        if !crate::model_id::valid_model_id(model) {
+            return Err("模型名稱只能用英數與 . _ : / @ + [ ] -，開頭要是英數，最多 100 字".into());
         }
         {
             let s = self.st.lock().unwrap();
             if s.admin_stopped {
-                return Err("這個工作者已經關閉了，先「重開」再切換模型".into());
+                return Err("這位背景夥伴已經關閉了，先「重開」再切換模型".into());
             }
             Self::admin_busy(&s)?;
         }
         if self.i.cfg.protocol == "acp" {
-            let d = self.st.lock().unwrap().driver.clone().filter(|d| d.alive()).ok_or("工作者沒有在跑，先「重開」再切換模型")?;
+            let d = self.st.lock().unwrap().driver.clone().filter(|d| d.alive()).ok_or("背景夥伴沒有在跑，先「重開」再切換模型")?;
             let list = d.models();
             if list.is_empty() {
-                return Err("這個工作者沒有列出可選的模型，不能從這裡切換".into());
+                return Err("這位背景夥伴沒有列出可選的模型，不能從這裡切換".into());
             }
             if !list.iter().any(|m| m == model) {
                 return Err(crate::bridge::engines::acp_models::not_listed(model, &list));
             }
             let pid = d.pid();
-            let m = model.to_string();
-            run_blocking(async move { d.set_model(m).await }, SET_MODEL_WAIT)??;
+            let (m, on) = (model.to_string(), d.clone());
+            run_blocking(async move { on.set_model(m).await }, SET_MODEL_WAIT)??;
+            let me = self.clone();
+            if let Err(e) = run_blocking(async move { me.restore_effort(&d).await }, SET_MODEL_WAIT) {
+                self.log(format!("saved thinking effort not applied after switching to {model}: {e}"));
+            }
             self.st.lock().unwrap().model = model.to_string();
             let saved = self.save_model(models_file, model);
             self.log(format!("遠端管理：切換模型為 {model}（原生切換，沒有重開）"));
@@ -332,6 +368,54 @@ impl Worker {
         self.warm();
         let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
         Ok((pid, true, saved))
+    }
+
+    pub fn admin_set_effort(self: &Arc<Self>, level: &str) -> Result<(u32, bool), String> {
+        if self.i.cfg.protocol != "acp" {
+            return Err(no_effort());
+        }
+        let d = {
+            let s = self.st.lock().unwrap();
+            if s.admin_stopped {
+                return Err(text("zh-Hant", "acp.effort_not_running", &[]));
+            }
+            Self::admin_busy(&s)?;
+            s.driver.clone().filter(|d| d.alive()).ok_or_else(|| text("zh-Hant", "acp.effort_not_running", &[]))?
+        };
+        let e = d.thinking().and_then(|t| t.effort()).ok_or_else(no_effort)?;
+        if !e.has(level) {
+            return Err(e.not_listed(level));
+        }
+        let (pid, want) = (d.pid(), level.to_string());
+        run_blocking(async move { d.thinking().ok_or_else(no_effort)?.set_effort(want).await }, SET_MODEL_WAIT)??;
+        let saved = self.effort_key().ok_or_else(|| "settings incomplete or shared with another partner".to_string()).and_then(|k| acp_models::set(&self.i.store.beside(EFFORTS_FILE), &k, level));
+        self.log(match &saved {
+            Ok(_) => format!("thinking effort set to {level}, no restart"),
+            Err(e) => format!("thinking effort set to {level} for this run only, not saved: {e}"),
+        });
+        Ok((pid, saved.is_ok()))
+    }
+
+    fn effort_key(&self) -> Option<WorkerKey> {
+        self.i.cfg.key().filter(|k| !self.i.store.is_shared(k))
+    }
+
+    pub(super) async fn restore_effort(&self, d: &Arc<dyn super::Driver>) {
+        let Some(key) = self.effort_key() else { return };
+        let want = match acp_models::read(&self.i.store.beside(EFFORTS_FILE)) {
+            Ok(mut all) => all.remove(&key),
+            Err(e) => return self.log(format!("saved thinking effort unreadable, using the default: {e}")),
+        };
+        let Some(want) = want else { return };
+        let Some((t, e)) = d.thinking().and_then(|t| Some((t, t.effort()?))) else { return self.log(format!("saved thinking effort {want} not applied: this model has no levels")) };
+        if e.now == want {
+            return;
+        }
+        let done = if e.has(&want) { t.set_effort(want.clone()).await } else { Err(e.not_listed(&want)) };
+        self.log(match done {
+            Ok(()) => format!("saved thinking effort {want} applied"),
+            Err(why) => format!("saved thinking effort {want} not applied, staying on {:?}: {why}", e.now),
+        });
     }
 
     pub(super) fn save_model(&self, file: &Path, model: &str) -> bool {

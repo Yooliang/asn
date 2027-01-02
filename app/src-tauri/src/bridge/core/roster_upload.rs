@@ -68,8 +68,9 @@ impl Core {
             let live: Vec<String> = l.iter().chain(&self.others_windows()).filter_map(|w| w.session_id.clone()).collect();
             if crate::claude_dirs::complete(&self.cfg.sessions_dir) {
                 self.settle_submits().await;
-                roster::cleanup_mod_status(&self.cfg.status_dir, &live, &self.typed_book.open_sids(), now);
-                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, &[], now);
+                roster::cleanup_mod_status(&self.cfg.status_dir, &live, &self.typed_book.open_sids(), now, roster::MOD_STATUS_MAX_BYTES);
+                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, &[], now, roster::MOD_STATUS_MAX_BYTES);
+                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(command_list::DIR), &live, &[], now, command_list::MAX_BYTES);
             }
             self.roster_fp = Some(roster::local_fingerprint(&l));
             self.roster_at = now;
@@ -140,7 +141,7 @@ impl Core {
         .unwrap_or_default();
         roster::apply_hidden(&mut self.roster, &snap);
         crate::launch::console::reveal_stranded_windows(&self.roster, &stranded, &snap);
-        crate::quota_readers::note_agy_roster(&self.roster, now as i64);
+        crate::agy_quota::note_roster(&self.roster, now as i64);
         procs.retain(|p| !awaiting.iter().any(|a| a.pids.contains(&p.pid)));
         procs.extend(awaiting.iter().enumerate().map(|(i, a)| super::procscan::ProcAgent { partner_id: awaiting_ids.get(i).cloned(), ..crate::launch::awaiting::proc_agent(a) }));
         let pi_loaded = self.engines.as_ref().is_some_and(|e| e.has("pi"));

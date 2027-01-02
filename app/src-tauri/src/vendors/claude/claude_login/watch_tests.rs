@@ -1,5 +1,6 @@
 use super::*;
-use crate::acct_remote::{other_logins_in, report_loop_with};
+use crate::acct_remote::{report_loop_with, VendorRows};
+use serde_json::json;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -80,20 +81,16 @@ fn claude_of(home: &Path) -> Emails {
 }
 
 fn codex_of(home: &Path) -> Emails {
-    let got = other_logins_in(&home.join(".codex"), vec![], home, 0);
-    reported(&got, "codex")
+    reported(&crate::codex_report::read(&home.join(".codex"), home, 0))
 }
 
 fn grok_of(home: &Path) -> Emails {
-    let got = other_logins_in(&home.join(".codex"), crate::grok_accounts::list_with_login(home), home, 0);
-    reported(&got, "grok")
+    reported(&crate::grok_report::report_rows(&crate::grok_accounts::list_with_login(home)))
 }
 
-fn reported(got: &crate::acct_remote::OtherLogins, vendor: &str) -> Emails {
-    let body = crate::acct_remote::build_report_all(&[], got.codex.as_ref(), &Default::default(), &got.grok, &got.codex_windows, &[]);
-    assert!(!body.to_string().contains("FAKE"), "回報不帶登入檔裡的其他東西");
-    let rows = body["accounts"].as_array().unwrap().iter().filter(|r| r["vendor"] == vendor);
-    rows.map(|r| r["email"].as_str().unwrap().to_string()).collect()
+fn reported(got: &VendorRows) -> Emails {
+    assert!(!json!(got.rows).to_string().contains("FAKE"), "回報不帶登入檔裡的其他東西");
+    got.rows.iter().map(|r| r["email"].as_str().unwrap().to_string()).collect()
 }
 
 async fn out_and_back(file: &str, login: String, out: Option<&str>, target: fn(&Path) -> Target, read: fn(&Path) -> Emails) {

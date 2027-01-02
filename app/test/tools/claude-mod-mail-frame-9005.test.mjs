@@ -37,6 +37,14 @@ test('#9005 新格式的信記得住要回誰；不用回的、群組的不記',
   assert.equal(ownerMailFromText(caseOf('夥伴的信')), undefined)
 })
 
+test('#9408 多了房間編號和序號，照樣當個人信追，回的還是信上的回信位址', () => {
+  const letter = caseOf('在一對一房間寄的信，本人寫的')
+  assert.deepEqual([readFrame(letter).pairRoom, readFrame(letter).pairSeq], ['dm-0a1b2c3d4e5f60718293', 8])
+  assert.deepEqual(trackFromText(letter, 't1'), { turnId: 't1', from: OWNER, id: ID })
+  assert.equal(carriesFrame(letter), true)
+  assert.equal(readFrame(letter.replace('房間序號：8', '房間序號：#x')).pairSeq, 0)
+})
+
 test('#9005 收發室代送的新格式認得出來；別人代送的照舊不拆', () => {
   const letter = caseOf('本人的信')
   assert.equal(isForwarded(wrap(letter)), true)

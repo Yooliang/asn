@@ -10,8 +10,8 @@ export const MODEL_QUERY_TIMEOUT_MS = 2500
 export function modelRoute(friend, selfNode) {
   const engine = partnerEngine(friend)
   const maker = vendorOfEngine(friend?.engine)
-  if (engine === 'acp') return ['gemini', 'grok', 'muse'].includes(maker) ? maker : 'worker'
-  if (engine === 'pi') return 'pi'
+  if (engine === 'acp') return ['gemini', 'grok', 'minimax', 'muse'].includes(maker) ? maker : 'worker'
+  if (engine === 'pi' || engine === 'codex') return engine
   if (engine !== 'claude') return ''
   return friend?.node === selfNode ? 'local' : 'remote'
 }

@@ -22,7 +22,8 @@ export function resolveConfig(env = {}, fileConfig = {}, platform = process.plat
 
 export const MAX_FILES = 4
 const SENT_LACKS_FILE = 5
-const PAIR_OLD_MARK = '不認得的參數 --pair'
+const OLD_MARK = '不認得的參數 '
+export const WHO_OLD_TEXT = '這台的 asn-cli 太舊，查人時還不能順便開房間，這次沒有查。先不帶 open_room 再查一次，寄信用 to；更新 ASN 之後就能用'
 export const PAIR_OLD_TEXT = '這台的 asn-cli 太舊，還不能用一對一房間編號寄，這封沒有寄出。先改用 to 寄（reply_to 要給信件編號，不能給房間序號）；更新 ASN 之後就能用房間編號'
 export const sendFiles = i => (Array.isArray(i?.files) ? i.files : []).map(f => String(f ?? '').trim()).filter(Boolean)
 
@@ -46,13 +47,19 @@ export function buildNoteArgv(i, c) {
   return { argv: text ? [cli, 'note', 'set', text] : [cli, 'note', 'clear'] }
 }
 
+export const WHO_DESCRIPTION = '查夥伴在不在線、在哪台電腦、夥伴編號（p_ 開頭，只用來認人，不能填進 to 或 room），和你跟他的一對一房間編號（dm- 開頭，開過才有）。寄信前先查：asn_send 的 room 照抄房間編號；那一列還沒有，就再查一次、open_room 填 true 開好。真的開不了，才把第一欄（節點/視窗名）填進 to。'
+export const WHO_NAME_HINT = '名字、位址或電腦名稱的一段，或整個夥伴編號，不分大小寫，選填；不給就列出全部'
+export const WHO_OPEN_HINT = '準備寄信給他、那一列還沒有房間編號時填 true，順便開好，編號接在那一列最後；只是查人不用填'
+const OPEN_ROOM = '--open-room'
+
 export function buildWhoArgv(i, c) {
   if (i.name !== undefined && typeof i.name !== 'string') return { error: 'name 要給文字，不給就列出全部' }
+  if (i.open_room !== undefined && typeof i.open_room !== 'boolean') return { error: 'open_room 要填 true 或 false' }
   const cli = (c.asnCliPath ?? '').trim()
   if (!cli) return { error: NO_CLI }
   const name = (i.name ?? '').replace(/\s+/g, ' ').trim()
   if (name.startsWith('-')) return { error: 'name 不能用 - 開頭' }
-  return { argv: [cli, 'who', ...(name ? [name] : [])] }
+  return { argv: [cli, 'who', ...(name ? [name] : []), ...(i.open_room ? [OPEN_ROOM] : [])] }
 }
 
 const PAIR_ROOM = /^dm-[0-9a-f]{20}$/
@@ -110,7 +117,8 @@ export function runSend(argv, exec, { timeoutMs = argv.includes('--file') ? 3000
       const out = String(stdout ?? '').trim()
       const errText = String(stderr ?? '').trim()
       if (err?.code === SENT_LACKS_FILE) resolve({ ok: true, text: [out, errText].filter(Boolean).join('\n') })
-      else if (err && (errText + out).includes(PAIR_OLD_MARK)) resolve({ ok: false, text: `asn_send 失敗：${PAIR_OLD_TEXT}` })
+      else if (err && (errText + out).includes(`${OLD_MARK}--pair`)) resolve({ ok: false, text: `asn_send 失敗：${PAIR_OLD_TEXT}` })
+      else if (err && (errText + out).includes(OLD_MARK + OPEN_ROOM)) resolve({ ok: false, text: `asn_who 失敗：${WHO_OLD_TEXT}` })
       else if (err) {
         const code = err.code ?? 'error'
         resolve({ ok: false, text: `asn_send 失敗（${code}）：${errText || out || err.message}` })
