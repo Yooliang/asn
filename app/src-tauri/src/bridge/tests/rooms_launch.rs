@@ -545,6 +545,7 @@ fn 孤兒清理_上一個橋被硬砍後留下的_worker_被收掉_別的程序�
     assert_eq!(std::fs::read_to_string(super::super::orphans::last_file(work.path())).unwrap(), std::process::id().to_string(), "記下自己的 pid");
 }
 
+const NO_AGY_LIST: &str = "這台電腦現在讀不到 agy 的型號清單，請稍後再試";
 
 struct FakeEnv {
     models: Value,
@@ -702,10 +703,10 @@ impl LaunchEnv for FakeEnv {
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         self.pi_list.iter().any(|(p, m)| p == provider && m == model)
     }
-    fn agy_model_listed(&self, model: &str) -> Result<bool, String> {
+    fn model_listed(&self, _: &crate::agent_tools::models::sources::ModelSource, _: &str, model: &str) -> Result<bool, String> {
         match &self.agy_list {
             Some(l) => Ok(l.iter().any(|m| m == model)),
-            None => Err(launcher::AGY_LIST_UNREADABLE.into()),
+            None => Err(NO_AGY_LIST.into()),
         }
     }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
@@ -1692,7 +1693,7 @@ async fn 遠端指定型號_用不上一律明確回_failed_不開窗不排佇�
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
     l.h.core.pull("bell", T0).await;
-    assert_eq!(results(&l.h)[0]["detail"], launcher::AGY_LIST_UNREADABLE);
+    assert_eq!(results(&l.h)[0]["detail"], NO_AGY_LIST);
     assert!(l.env.enqueued.lock().unwrap().is_empty() && !models_file(&l.h).exists());
 }
 

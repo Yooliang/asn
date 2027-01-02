@@ -210,11 +210,8 @@ pub enum Vendor {
 
 impl Vendor {
     pub const ALL: [Vendor; 7] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Minimax, Vendor::Muse, Vendor::Pi];
-    fn offered(muse_code: bool) -> Vec<Vendor> {
-        Self::ALL.into_iter().filter(|v| muse_code || *v != Vendor::Muse).collect()
-    }
     pub fn here() -> Vec<Vendor> {
-        Self::offered(crate::launch::profiles::muse_code_wanted())
+        Self::ALL.into_iter().filter(|v| (v.source().on)()).collect()
     }
     pub(crate) fn source(self) -> &'static sources::ModelSource {
         sources::SOURCES[self as usize]

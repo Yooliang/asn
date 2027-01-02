@@ -1,11 +1,11 @@
-use crate::agent_tools::models::sources::{ModelSource, Reads};
+use crate::agent_tools::models::sources::{ModelSource, Reads, Remote};
 use crate::agent_tools::models::{clean_env_from, code_of, collect, os_vars, run, spawn_for, strip_bom, Code, ModelEntry, RunFail, Vendor, VendorModels, PROBE_TIMEOUT};
 use crate::model_id::valid_model_id;
 use crate::vendor_adapter::VendorAdapter;
 use crate::vendor_grok::Grok;
 use std::time::Duration;
 
-pub const SOURCE: ModelSource = ModelSource { vendor: Vendor::Grok, id: "grok", program: "grok", reads: Reads::Itself(|_| Box::pin(probe_grok_real())), from_text, report_max: None, slow_to_ask: false };
+pub const SOURCE: ModelSource = ModelSource { vendor: Vendor::Grok, id: "grok", program: "grok", reads: Reads::Itself(|_| Box::pin(probe_grok_real())), from_text, report_max: None, slow_to_ask: false, on: || true, remote: Remote::No };
 
 fn from_text(text: &str) -> VendorModels {
     match parse_grok(text) {

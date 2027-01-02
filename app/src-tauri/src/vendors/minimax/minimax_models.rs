@@ -1,6 +1,6 @@
 use crate::agent_setup::proc::Spawner;
 use crate::agent_tools::acp_login::{ask, clean_spawner, mcode_login_told, odd_answer, signed_out, NoAnswer};
-use crate::agent_tools::models::sources::{ModelSource, Reads};
+use crate::agent_tools::models::sources::{ModelSource, Reads, Remote};
 use crate::agent_tools::models::{Code, ModelEntry, Vendor, VendorModels, PROBE_TIMEOUT};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -14,6 +14,8 @@ pub const SOURCE: ModelSource = ModelSource {
     from_text: |text| serde_json::from_str(text).map_or_else(|e| VendorModels::error(Vendor::Minimax, Code::ParseFailed, e.to_string()), |answer| models_from(&answer)),
     report_max: None,
     slow_to_ask: true,
+    on: || true,
+    remote: Remote::Listed { profile: "mcode", label: "MiniMax Code" },
 };
 
 async fn read_aside(asked_by_user: bool) -> VendorModels {

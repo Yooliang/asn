@@ -1,4 +1,4 @@
-use crate::agent_tools::models::sources::{ModelSource, Reads};
+use crate::agent_tools::models::sources::{ModelSource, Reads, Remote};
 use crate::agent_tools::models::{os_vars, push_unique, run_blocking, spawn_for, whole_env_from, ModelEntry, RunFail, Vendor, VendorModels, PI_REPORT_MAX_MODELS, PROBE_TIMEOUT};
 use crate::vendor_adapter::ModelList;
 
@@ -10,6 +10,8 @@ pub const SOURCE: ModelSource = ModelSource {
     from_text: |text| VendorModels::from_rows(Vendor::Pi, text, parse_pi(text)),
     report_max: Some(PI_REPORT_MAX_MODELS),
     slow_to_ask: false,
+    on: || true,
+    remote: Remote::No,
 };
 
 fn model_list() -> ModelList {

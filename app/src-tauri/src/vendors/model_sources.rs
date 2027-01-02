@@ -19,6 +19,12 @@ pub enum Reads {
     Itself(fn(bool) -> Answer),
 }
 
+pub enum Remote {
+    No,
+    Arg(fn() -> bool),
+    Listed { profile: &'static str, label: &'static str },
+}
+
 pub struct ModelSource {
     pub vendor: Vendor,
     pub id: &'static str,
@@ -27,6 +33,8 @@ pub struct ModelSource {
     pub from_text: fn(&str) -> VendorModels,
     pub report_max: Option<usize>,
     pub slow_to_ask: bool,
+    pub on: fn() -> bool,
+    pub remote: Remote,
 }
 
 pub const SOURCES: [&ModelSource; Vendor::ALL.len()] = [
