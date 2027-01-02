@@ -548,8 +548,7 @@ pub(super) fn remember(vendor: Vendor, seen: VendorModels) {
     global().put(vendor, seen, Instant::now());
 }
 
-#[cfg(test)]
-mod minimax_tests;
+#[cfg(test)] #[path = "../../vendors/minimax/minimax_models_ttl_tests.rs"] mod minimax_tests;
 #[cfg(test)]
 mod muse_tests;
 #[cfg(test)]

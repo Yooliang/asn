@@ -8,11 +8,11 @@ fn _9227_minimax_要開一次程式才問得到_失敗十分鐘後才再問_沒�
 
 #[test]
 fn _9227_按重新讀取要傳到問_mcode_那一支_背景重查不算使用者按的() {
-    let src = include_str!("mod.rs").replace("\r\n", "\n");
+    let src = include_str!("../../agent_tools/models/mod.rs").replace("\r\n", "\n");
     let body = |from: &str| src.split_once(from).unwrap().1.split_once("\n}\n").unwrap().0;
     assert!(body("pub async fn probe(v").contains("probe_uncached(v, force)"));
     assert!(body("pub fn snapshot(v").contains("probe_uncached(v, false)"));
     assert!(body("pub async fn probe_uncached(").contains("read(asked_by_user).await"));
-    let own = include_str!("../../vendors/minimax/minimax_models.rs");
+    let own = include_str!("minimax_models.rs");
     assert!(own.contains("Reads::Itself(|asked_by_user| Box::pin(read_aside(asked_by_user)))") && own.contains("read(PROBE_TIMEOUT, asked_by_user)"));
 }
