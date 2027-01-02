@@ -795,6 +795,6 @@ mod tests_url;
 #[cfg(test)]
 mod tests_abs;
 #[cfg(test)]
-mod tests_grok;
+#[path = "../../vendors/grok/grok_acp_policy_tests.rs"] mod tests_grok;
 #[cfg(test)]
 mod tests_steps;
