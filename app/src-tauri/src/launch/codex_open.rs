@@ -1,9 +1,11 @@
 pub(crate) mod agents;
+#[path = "../vendors/codex/codex_daemon.rs"]
 mod daemon;
 pub(crate) mod desk;
 mod mail_tool;
 #[path = "../vendors/codex/codex_opened.rs"]
 mod opened;
+#[path = "../vendors/codex/codex_own_provider.rs"]
 pub(crate) mod own_provider;
 #[path = "../vendors/codex/codex_server.rs"]
 mod server;

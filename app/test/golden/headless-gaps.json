@@ -218,6 +218,9 @@
     "link_run::start": {
       "headless": "headless.rs#link_run::start_logged"
     },
+    "minimax_accounts::keep_loop": {
+      "headless": "accounts/headless_acct.rs"
+    },
     "node_rotate::run_live": {
       "why": "只有安卓"
     },

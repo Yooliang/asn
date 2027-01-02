@@ -96,5 +96,5 @@ impl Inner {
 }
 
 #[cfg(all(test, target_os = "linux"))]
-#[path = "probe_tests.rs"]
+#[path = "codex_probe_tests.rs"]
 mod tests;
