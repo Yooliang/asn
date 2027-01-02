@@ -29,8 +29,8 @@
           "status": "done"
         },
         "pick-model": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "照 grok 列出來的型號測過，沒有用真的帳號試"
         },
         "mail-in": {
           "status": "done"

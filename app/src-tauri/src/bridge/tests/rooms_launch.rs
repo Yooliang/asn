@@ -1664,7 +1664,7 @@ async fn 遠端指定型號_用不上一律明確回_failed_不開窗不排佇�
         ("claude", json!({"model": ""}), crate::launch::local::MODEL_BAD.into()),
         ("claude", json!({"model": 5}), crate::launch::local::MODEL_BAD.into()),
         ("custom", json!({"model": "opus"}), crate::launch::local::MODEL_NO_ENGINE.into()),
-        ("grok", json!({"model": "grok-4.7"}), launcher::MODEL_BG_UNSUPPORTED.into()),
+        ("grok", json!({"model": "grok-4.7"}), "這台電腦的 Grok 沒有「grok-4.7」".into()),
         ("pi", json!({"model": "opus"}), launcher::MODEL_WITH_PI.into()),
         ("claude", json!({"model": "opus", "pi_provider": "minimax", "pi_model": "MiniMax-M3.1-Flash"}), launcher::MODEL_WITH_PI.into()),
         ("gemini", json!({"model": "no:such@model"}), "這台電腦的 agy 沒有「no:such@model」".into()),
@@ -1787,14 +1787,14 @@ async fn 遠端指定型號_gemini_背景夥伴_拿不到工作者實際用的�
 
 #[tokio::test]
 async fn 遠端指定型號_同名舊夥伴記著同一個型號_只認這一位自己記下的() {
-    for (records, want) in [(false, None), (true, Some("gemini-3.8-flash"))] {
+    for (profile, records, want) in [("gemini", false, None), ("gemini", true, Some("gemini-3.8-flash")), ("grok", true, Some("gemini-3.8-flash"))] {
         let mut l = lharness_grace(|s, p| model_env(s, p, |e| {
             e.bg_outcome = Some(Ok(()));
             e.bg_worker_records = records;
         }), (30_000, 60_000, 20), if records { 5_000 } else { 400 }).await;
         record_old_partner(&l.h, "gemini-3.8-flash");
         let cwd = l.proj.path().to_path_buf();
-        l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
+        l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": profile, "model": "gemini-3.8-flash"})));
         l.h.core.pull("bell", T0).await;
         wait_until(|| !results(&l.h).is_empty()).await;
         let r = results(&l.h);
@@ -1884,7 +1884,7 @@ fn 遠端型號_純函式_各_profile_的分流() {
     assert_eq!(plan(json!({"model": "opus"}), "claude", &prof("claude", LaunchMode::Window)), Ok(R::Arg("opus".into())));
     assert_eq!(plan(json!({"model": "g-1"}), "gemini", &prof("acp", LaunchMode::Background)), Ok(R::Record("g-1".into())));
     assert!(plan(json!({"model": "g-2"}), "gemini", &prof("acp", LaunchMode::Background)).is_err());
-    assert_eq!(plan(json!({"model": "x"}), "grok", &prof("acp", LaunchMode::Background)), Err(launcher::MODEL_BG_UNSUPPORTED.to_string()));
+    assert_eq!(plan(json!({"model": "g-1"}), "grok", &prof("acp", LaunchMode::Background)), Ok(R::Record("g-1".into())));
     assert_eq!(plan(json!({"model": "x"}), "my-custom-bg", &prof("acp", LaunchMode::Background)), Err(launcher::MODEL_BG_UNSUPPORTED.to_string()));
     assert!(!launcher::MODEL_BG_UNSUPPORTED.contains("Grok"), "自訂的背景 profile 也會看到這句，不能點名 Grok");
     assert_eq!(plan(json!({"model": "x"}), "pi", &prof("pi", LaunchMode::Window)), Err(launcher::MODEL_WITH_PI.to_string()));
