@@ -1,5 +1,5 @@
 use super::*;
-#[path = "grok_adopt_args_6523.rs"]
+#[path = "../../../vendors/grok/grok_adopt_args_6523_tests.rs"]
 mod grok_adopt_args_6523;
 #[cfg(test)] #[path = "../../../vendors/grok/grok_adopt_busy_6515_tests.rs"]
 mod grok_adopt_busy_6515;
