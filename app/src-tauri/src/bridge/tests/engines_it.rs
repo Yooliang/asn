@@ -11,7 +11,7 @@ mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod cod
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
-mod effort_6998_it;
+mod effort_6998_it; mod mcode_model_9227_it;
 fn fake(name: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name).display().to_string()
 }
@@ -1168,7 +1168,7 @@ impl Cx {
     fn set_state(&self, f: impl FnOnce(&mut Value)) {
         let mut s: Value = serde_json::from_str(&std::fs::read_to_string(&self.state).unwrap()).unwrap();
         f(&mut s);
-        std::fs::write(&self.state, s.to_string()).unwrap();
+        std::fs::write(self.state.with_extension("ready"), s.to_string()).and_then(|()| std::fs::rename(self.state.with_extension("ready"), &self.state)).unwrap();
     }
 }
 

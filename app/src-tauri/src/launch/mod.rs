@@ -32,6 +32,7 @@ pub(crate) mod pi;
 pub(crate) mod pi_models;
 #[path = "../vendors/pi/pi_term.rs"]
 pub(crate) mod pi_term;
+#[path = "../vendors/pi/pi_setup.rs"]
 pub(crate) mod pi_setup;
 #[path = "../vendors/pi/pi_reopen.rs"]
 pub(crate) mod pi_reopen;
@@ -53,6 +54,7 @@ pub(crate) mod screen_reading;
 pub(crate) mod screen_watch;
 #[path = "../vendors/claude/claude_resume.rs"]
 pub(crate) mod resume;
+#[path = "../vendors/claude/claude_resume_name.rs"]
 pub(crate) mod resume_name;
 pub(crate) mod codex_open;
 pub(crate) mod opening;

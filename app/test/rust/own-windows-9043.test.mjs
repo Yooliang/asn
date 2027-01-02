@@ -37,7 +37,6 @@ const SEES_ALL = {
   'launch/auto_resume.rs': ['對話是不是還開著', 1],
   'launch/awaiting.rs': ['撞名；有沒有紀錄檔', 5],
   'launch/console.rs': ['共用入口', 2],
-  'launch/resume_name.rs': ['撞名', 1],
   'launch/stuck_resume.rs': ['對話是不是還開著', 4],
   'launch/switch.rs': ['已經選好的那個程序的紀錄', 1],
   'launch/taskmgr.rs': ['有沒有紀錄檔；掃到的程序由 scan_excluding 篩', 2],
@@ -45,6 +44,7 @@ const SEES_ALL = {
   'launch/term/facade.rs': ['撞名', 1],
   'launch/term_ident.rs': ['認程序', 1],
   'mailroom/self_windows.rs': ['共用入口、撞名', 4],
+  'vendors/claude/claude_resume_name.rs': ['撞名', 1],
 }
 const ROWS = /\b(?:sessions|parked)\s*\.iter(?:_mut)?\(\)|\bin &(?:mut )?\w+\.(?:sessions|parked)\b/g
 const ALL_ROWS = {

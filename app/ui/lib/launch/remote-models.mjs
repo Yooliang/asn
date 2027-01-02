@@ -43,7 +43,7 @@ export function remoteView(view) {
   return { ...view, note: retry ? [view.note, REMOTE_REFRESH_HINT].filter(Boolean).join('。') : view.note, retryLabel: retry ? REMOTE_RETRY_LABEL : '' }
 }
 
-const VENDOR_LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'pi', grok: 'Grok', muse: 'Muse Code' })
+const VENDOR_LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'pi', grok: 'Grok', minimax: 'MiniMax Code', muse: 'Muse Code' })
 
 export function codeText(code, vendorLabel = '', where = 'remote') {
   const e = typeof code === 'string' && Object.prototype.hasOwnProperty.call(CODE_TEXT, code) ? CODE_TEXT[code] : null

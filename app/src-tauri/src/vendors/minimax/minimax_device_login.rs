@@ -46,5 +46,5 @@ impl DeviceEngine for MiniMax {
 }
 
 #[cfg(test)]
-#[path = "minimax_tests.rs"]
+#[path = "minimax_device_login_tests.rs"]
 pub mod tests;

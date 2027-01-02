@@ -603,13 +603,13 @@ mod tests {
             ("bridge/engines/codex.rs", "只起 codex"),
             ("bridge/engines/codex/detected.rs", "只找 codex"),
             ("bridge/engines/partner_queue.rs", "只回答有沒有"),
-            ("launch/codex_open/server.rs", "只起 codex"),
-            ("launch/pi_setup.rs", "只找 pi"),
+            ("vendors/codex/codex_server.rs", "只起 codex"),
+            ("vendors/pi/pi_setup.rs", "只找 pi"),
             ("launch/profiles.rs", "只寫設定，由 acp_agy.rs 起"),
             ("launch/term/grok_resume.rs", "只起 grok"),
             ("launch/screen_reading/claude.rs", "只找 claude"),
             ("launch/term/facade.rs", "只回答開不開得了"),
-            ("launch/term/helpers.rs", "只從設定拿指令，由 term/open.rs 起"),
+            ("launch/term/helpers.rs", "只從設定拿指令，由 term/open.rs 起"), ("vendors/minimax/minimax_models.rs", "只起 mcode"),
             ("vendors/grok/grok_quota.rs", "只回答 grok 有沒有"),
         ];
         const ALSO: [&str; 1] = ["shell/login_phone/agent.rs"];
