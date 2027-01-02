@@ -711,8 +711,7 @@ mod tests;
 
 #[cfg(test)] #[path = "../vendors/claude/claude_sensitive_tests.rs"] mod sensitive_tests;
 
-#[cfg(test)]
-mod unknown_menu_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_unknown_menu_tests.rs"] mod unknown_menu_tests;
 #[cfg(test)]
 #[path = "../vendors/claude/claude_arrow_menu_tests.rs"] mod arrow_menu_tests;
 #[cfg(test)]
