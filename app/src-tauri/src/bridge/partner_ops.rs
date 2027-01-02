@@ -772,7 +772,7 @@ mod codex_handover;
 mod codex_window;
 #[path = "../vendors/codex/codex_manage.rs"]
 mod codex_manage;
-mod codex_takeover;
+#[path = "../vendors/codex/codex_takeover.rs"] mod codex_takeover;
 #[path = "../vendors/pi/pi_handover.rs"]
 mod pi_handover;
 #[path = "../vendors/claude/claude_handover.rs"]
