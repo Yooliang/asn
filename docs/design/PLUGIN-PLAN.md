@@ -125,7 +125,7 @@
 | #931 名稱 | 現有程式碼中的對應 | 現況 |
 |---|---|---|
 | asn終端（原生 cli） | `model-catalog.mjs` 的 `term`；Claude／Codex／pi 走 `launch/win_term.rs`（`WinTermHost`，`:114`）＋ mux；agy／grok 走 `launch/term.rs` 的 `TermService` | 兩條不同的程式路徑 |
-| asn終端（pi shell） | `model-catalog.mjs` 的 `pi`；`vendors/pi/pi_launch.rs`、`launch/pi_term.rs`（`PiTermHost`，`:15`）、`pi_setup.rs` | 0.2.18 要讓它真正可用 |
+| asn終端（pi shell） | `model-catalog.mjs` 的 `pi`；`vendors/pi/pi_launch.rs`、`vendors/pi/pi_term.rs`（`PiTermHost`，`:15`）、`pi_setup.rs` | 0.2.18 要讓它真正可用 |
 | acp通道（無介面） | `model-catalog.mjs` 的 `acp`；`bridge/engines/acp*.rs`、`launch/local.rs:237`（`enqueue_background`） | Gemini、Grok 可用；Claude 不做 |
 | 原始 cli 視窗 | 現行 `runOptions` 的 `self`（`:82`，只顯示說明、不能選）與 `win_term` 失敗後的退路（`WIN_TERM_FALLBACK`，`win_term.rs:11`、`launch/local.rs:297` `start_window_windows`／`:640` `start_window_unix`） | 要確認它在 #931 裡是「ASN 幫開的一般視窗」還是「使用者自己開、ASN 接手」（見 §9 Q3） |
 
@@ -612,7 +612,7 @@ pub struct Notification { pub kind: NoticeKind, pub title: String, pub deep_link
 
 現況（基準 main）：
 
-- Windows 開窗：`launch/local.rs:297`（`start_window_windows`）、`:581`（`start_console_window_windows`）；`launch/win_term.rs`（`WinTermHost` trait `:114`）、`launch/pi_term.rs`（`PiTermHost` trait `:15`）：**兩個長得很像的 trait 並存**，0.2.27 合併成一個。
+- Windows 開窗：`launch/local.rs:297`（`start_window_windows`）、`:581`（`start_console_window_windows`）；`launch/win_term.rs`（`WinTermHost` trait `:114`）、`vendors/pi/pi_term.rs`（`PiTermHost` trait `:15`）：**兩個長得很像的 trait 並存**，0.2.27 合併成一個。
 - Unix 開窗：`local.rs:640`（`start_window_unix`）、`:674`（`pick_linux_terminal`）。
 - 終端服務（WezTerm mux）：`launch/mux.rs`、`wezterm.rs`、`mux_watch.rs`、`term_live_mux.rs`，整片用 `#[cfg(desktop)]` 圈起來（`launch/mod.rs:25-38`）。
 - Linux 終端服務（0.2.11）：main 上尚未見到完整實作；已有 `test/ui/launch-linux.test.mjs`、`docs/design/LINUX-HEADLESS.md`、`.github/workflows/asn-linux-build.yml`。開工前以屆時 main 為準。
