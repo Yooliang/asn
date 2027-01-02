@@ -390,6 +390,12 @@ fn install_unless_foreign(found: Option<&Path>, tools: &Path, install: impl FnOn
     }
 }
 
+fn updatable_here(found: Option<&Path>) -> bool {
+    found.is_some_and(is_ours)
+}
+
+pub const WAY: crate::agent_tools::install_doors::VerifiedWay = crate::agent_tools::install_doors::VerifiedWay { tool: "codex", install: install_here, updatable: updatable_here };
+
 pub fn install_here(found: Option<&Path>) -> Result<String, String> {
     let _busy = vi::InstallBusy::take()?;
     let tools = tools_dir()?;
