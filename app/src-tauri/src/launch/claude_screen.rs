@@ -721,8 +721,7 @@ mod switch_model_tests;
 #[path = "../vendors/claude/claude_input_tests.rs"]
 mod input_tests;
 
-#[cfg(test)]
-mod login_ask_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_login_ask_tests.rs"] mod login_ask_tests;
 #[cfg(test)]
 mod real_358_tests;
 
