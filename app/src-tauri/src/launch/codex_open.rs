@@ -3,6 +3,7 @@ mod daemon;
 pub(crate) mod desk;
 mod mail_tool;
 mod opened;
+#[path = "../vendors/codex/codex_own_provider.rs"]
 pub(crate) mod own_provider;
 mod server;
 #[path = "../vendors/codex/codex_open_slash.rs"]
