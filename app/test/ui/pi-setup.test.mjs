@@ -1,4 +1,3 @@
-// 設定頁「pi 與 ASN 互通」（#240 方案 A）：畫面狀態、文案、接線。後端（pi install／remove）見 src-tauri 的 launch/pi_setup.rs。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
