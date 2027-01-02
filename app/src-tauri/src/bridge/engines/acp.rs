@@ -116,6 +116,9 @@ impl Driver for AcpDriver {
     fn compacted(&self) -> Option<Compacted> {
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive())?.compacted(&self.session_id())
     }
+    fn compactions(&self) -> Option<u64> {
+        self.sh.client.lock().unwrap().as_ref()?.compactions(&self.session_id())
+    }
     fn background(&self) -> Vec<super::acp_aside::Work> {
         let client = self.sh.client.lock().unwrap().clone();
         client.filter(|c| c.alive()).map(|c| c.background()).unwrap_or_default()
@@ -244,6 +247,8 @@ impl Driver for AcpDriver {
                     let (s, r) = client.new_session_full(&cwd).await?;
                     sid = s;
                     resp = Some(r);
+                } else {
+                    client.carry_on(&sid, self.a.compactions);
                 }
                 *self.sh.sid.lock().unwrap() = sid.clone();
                 if let Some(m) = resp.as_ref().and_then(session_models) {

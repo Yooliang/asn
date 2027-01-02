@@ -1,4 +1,5 @@
 use super::{Ctx, Quota, Win, QUOTA_STALE_MS};
+use crate::bridge::engines::acp_config::WorkerCfg;
 use crate::bridge::engines::acp_worker::{program_name, Worker};
 use crate::bridge::roster::usage_pct;
 use crate::quota_readers::ReadWindows;
@@ -15,9 +16,9 @@ fn weekly_quota(windows: &[Value], now_ms: i64) -> Quota {
     }
 }
 
-fn own_quota(program: &str, home: &Path, read: &ReadWindows, now_ms: i64) -> Quota {
-    let mine = crate::vendor_adapter::by_program(program).and_then(|v| v.quota_in_use(home, read));
-    weekly_quota(mine.map(Vec::as_slice).unwrap_or_default(), now_ms)
+fn own_quota(cfg: &WorkerCfg, home: &Path, read: &ReadWindows, now_ms: i64) -> Quota {
+    let mine = crate::vendor_adapter::by_program(program_name(&cfg.command)).and_then(|v| v.quota_in_use(home, read));
+    weekly_quota(&mine.unwrap_or_default(), now_ms)
 }
 
 #[derive(Clone, Debug)]
@@ -32,7 +33,7 @@ impl Worker {
         let cfg = self.cfg();
         let context = self.context_usage().and_then(|(used, size)| usage_pct(used, size?)).map(|pct| Ctx { pct, at: c.read_ms });
         let now = crate::heartbeat::now_ms() as i64;
-        let own_quota = Some(own_quota(program_name(&cfg.command), &crate::grok_accounts::grok_home(), &crate::quota_readers::read_windows(now), now));
+        let own_quota = Some(own_quota(cfg, &crate::identity::home_dir(), &crate::quota_readers::read_windows(now), now));
         let win = Win { sid: self.session_id(), name: cfg.name.clone(), count: c.times, custom_config: false, context, last_compact_ms: c.last_ms, own_quota };
         Some(WorkerWin { win, busy: self.ready_to_hand_over().is_err() || !self.background().is_empty() })
     }

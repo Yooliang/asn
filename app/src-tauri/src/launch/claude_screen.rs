@@ -714,16 +714,14 @@ mod tests;
 #[cfg(test)] #[path = "../vendors/claude/claude_unknown_menu_tests.rs"] mod unknown_menu_tests;
 #[cfg(test)]
 #[path = "../vendors/claude/claude_arrow_menu_tests.rs"] mod arrow_menu_tests;
-#[cfg(test)]
-mod switch_model_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_switch_model_tests.rs"] mod switch_model_tests;
 
 #[cfg(test)]
 #[path = "../vendors/claude/claude_input_tests.rs"]
 mod input_tests;
 
 #[cfg(test)] #[path = "../vendors/claude/claude_login_ask_tests.rs"] mod login_ask_tests;
-#[cfg(test)]
-mod real_358_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_real_358_tests.rs"] mod real_358_tests;
 
 #[cfg(test)] #[path = "../vendors/claude/claude_external_imports_tests.rs"] mod external_imports_tests;
 

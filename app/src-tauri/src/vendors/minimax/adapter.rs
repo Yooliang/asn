@@ -1,5 +1,5 @@
 use crate::quota_readers::ReadWindows;
-use crate::vendor_adapter::{Menu, Refused, Resting, VendorAdapter};
+use crate::vendor_adapter::{CompactionSign, Menu, Refused, Resting, VendorAdapter};
 use serde_json::Value;
 use std::path::Path;
 
@@ -47,15 +47,16 @@ impl VendorAdapter for MiniMax {
         refused::read(who, error, now_ms)
     }
 
-    fn compacts_unsaid(&self) -> bool {
-        true
+    fn compaction_sign(&self) -> CompactionSign {
+        CompactionSign::UsageFell
     }
 
-    fn quota_in_use<'a>(&self, _home: &Path, read: &'a ReadWindows) -> Option<&'a Vec<Value>> {
+    fn quota_in_use(&self, _home: &Path, read: &ReadWindows) -> Option<Vec<Value>> {
         let all = read.get("minimax")?;
         match crate::minimax_accounts::minimax_accounts_list().saved.into_iter().find(|a| a.current) {
             Some(now) => all.get(&now.email),
             None => all.values().next().filter(|_| all.len() == 1),
         }
+        .cloned()
     }
 }

@@ -407,6 +407,12 @@ impl AcpClient {
     pub fn compacted(&self, sid: &str) -> Option<Compacted> {
         self.packed.of(sid)
     }
+    pub fn compactions(&self, sid: &str) -> Option<u64> {
+        self.packed.whole_talk(sid)
+    }
+    pub fn carry_on(&self, sid: &str, compactions: Option<u64>) {
+        self.packed.carry_on(sid, compactions);
+    }
     pub fn take_spent(&self) -> Option<Spent> {
         self.spent.lock().unwrap().take()
     }
@@ -414,7 +420,7 @@ impl AcpClient {
         self.chunks.lock().unwrap().retain(|k, _| k == sid);
         self.usage.lock().unwrap().retain(|k, _| k == sid);
         *self.spent.lock().unwrap() = Tally::default();
-        self.packed.keep_only(sid);
+        self.packed.begin(sid);
         self.meta.lock().unwrap().retain(|k, _| k == sid);
         self.effort.lock().unwrap().retain(|k, _| k == sid);
     }
@@ -439,7 +445,7 @@ mod turn_spent;
 pub use turn_spent::Spent;
 use turn_spent::Tally;
 #[cfg(test)]
-mod compacted_tests;
+pub(crate) mod compacted_tests;
 #[cfg(test)]
 mod left_tests;
 #[cfg(test)]
