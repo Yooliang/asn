@@ -178,7 +178,7 @@ pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只�
 電腦在啟動設定摘要裡回報 `launch_model_vendors`，例如 `["claude", "gemini"]`。別台的畫面只給清單裡有的那幾家選型號。
 
 - 舊版電腦沒有這一項，當成只有 Claude、Gemini 能選；連選型號都不收的更舊版本，寫「那台電腦的 ASN 版本較舊，不能選型號，請先更新」。
-- 新的一家做好收型號之後，把自己的代號加進 `app/src-tauri/src/bridge/launcher/remote_model.rs` 的 `REMOTE_MODEL_VENDORS`，再到 `app/ui/lib/launch/model-catalog.mjs` 的 `LAUNCH_MODEL_RUN` 寫它是哪一種開法。測試會真的送一個型號進去，回報說能選卻不收，或收了沒回報，都會紅。
+- 新的一家做好收型號之後，在自己的 `SOURCE` 把 `remote` 填成它收型號的方式（`app/src-tauri/src/vendors/model_sources.rs` 的 `Remote`），再到 `app/ui/lib/launch/model-catalog.mjs` 的 `LAUNCH_MODEL_RUN` 寫它是哪一種開法。測試會真的送一個型號進去，回報說能選卻不收，或收了沒回報，都會紅。
 - 畫面判斷只問 `app/ui/lib/launch/remote-launch-models.mjs` 的 `remoteModelVendors`。
 
 ## 額度的兩種形狀

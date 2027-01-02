@@ -1,4 +1,5 @@
 use super::core::BridgeLog;
+use crate::agent_tools::models::{snapshot, Vendor};
 use super::result_outbox::ResultOutbox;
 use crate::handed::{Got, Handed};
 use crate::launch::awaiting::Unmatched;
@@ -44,13 +45,8 @@ pub trait LaunchEnv: Send + Sync {
     fn start_fresh(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>, _session: &str) -> Result<u32, String> {
         self.start(config, profile, title, cwd, pi_args, model)
     }
-    /// 這台電腦的 agy 現在列得出這個型號嗎（遠端開 Gemini 背景夥伴帶型號，#2353）：Ok(false)＝清單讀到了但沒有；
-    /// Err＝讀不到清單（沒裝、沒登入、第一次還沒讀完）。預設讀不到＝拒絕，不放行沒核對過的型號
-    fn agy_model_listed(&self, _model: &str) -> Result<bool, String> {
-        Err(AGY_LIST_UNREADABLE.into())
-    }
-    fn own_model_listed(&self, own: &remote_model::OwnProgram, _model: &str) -> Result<bool, String> {
-        Err(remote_model::own_unreadable(own))
+    fn model_listed(&self, _vendor: Vendor, label: &str, _model: &str) -> Result<bool, String> {
+        Err(remote_model::unreadable(label))
     }
     fn live_window(&self, _engine: &str, _name: &str) -> bool {
         false
@@ -268,14 +264,8 @@ impl LaunchEnv for SystemEnv {
         *self.cache.lock().unwrap() = Some((std::time::Instant::now(), consent, r.clone()));
         r
     }
-    fn agy_model_listed(&self, model: &str) -> Result<bool, String> {
-        use crate::agent_tools::models::{snapshot, Vendor};
-        // 讀快取、不等：使用者能選到這個型號，代表清單早就回報過；清單讀不到（沒裝、沒登入、還在第一次讀取）就拒絕，不放行沒核對過的
-        let v = snapshot(Vendor::Gemini);
-        agy_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)
-    }
-    fn own_model_listed(&self, own: &remote_model::OwnProgram, model: &str) -> Result<bool, String> {
-        remote_model::own_listed(own, &crate::agent_tools::models::snapshot(own.vendor), model)
+    fn model_listed(&self, vendor: Vendor, label: &str, model: &str) -> Result<bool, String> {
+        remote_model::listed(label, &snapshot(vendor), model)
     }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
         self.open(config, profile, name, cwd, pi_args, model, None)
@@ -783,9 +773,9 @@ mod remote_model;
 mod report;
 mod stuck;
 #[allow(unused_imports)]
-pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
+pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
-use self::remote_model::{agy_listed, remote_model_vendors};
+use self::remote_model::remote_model_vendors;
 #[allow(unused_imports)]
 pub use self::remote_model::{RemoteModel, confirmed_bg_model, remote_model_field, remote_model_plan};
 

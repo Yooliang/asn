@@ -3270,6 +3270,24 @@
    "reason": "#9540 pi 自帶終端開窗程式搬進 vendors/pi，只搬位置，拿名字比對的寫法不變多"
   },
   {
+   "from": "app/src-tauri/src/launch/switch.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_switch.rs",
+   "countOnly": true,
+   "reason": "#9540 Claude 切換模型程式搬進 vendors/claude，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
+   "from": "app/src-tauri/src/launch/switch/cmdline.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_switch/cmdline.rs",
+   "countOnly": true,
+   "reason": "#9540 Claude 切換模型程式搬進 vendors/claude，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
+   "from": "app/src-tauri/src/launch/switch/tests.rs",
+   "to": "app/src-tauri/src/vendors/claude/claude_switch/tests.rs",
+   "countOnly": true,
+   "reason": "#9540 Claude 切換模型程式搬進 vendors/claude，只搬位置，拿名字比對的寫法不變多"
+  },
+  {
    "from": "app/src-tauri/src/launch/codex_open/server.rs",
    "to": "app/src-tauri/src/vendors/codex/codex_server.rs",
    "countOnly": true,

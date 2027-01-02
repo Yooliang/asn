@@ -126,42 +126,20 @@ fn run_npm(def: &ToolDef) -> Result<String, String> {
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Installer {
-    Claude,
-    Codex,
-    Agy,
-}
-
-fn installer_of(id: &str) -> Option<Installer> {
-    match id {
-        "claude" => Some(Installer::Claude),
-        "codex" => Some(Installer::Codex),
-        "agy" => Some(Installer::Agy),
-        _ => None,
-    }
-}
-
 fn run_verified(def: &ToolDef) -> Result<String, String> {
-    let Some(which) = installer_of(&def.id) else { return Err(manual_text(def)) };
+    let Some(way) = super::install_doors::of(&def.id) else { return Err(manual_text(def)) };
     if !cfg!(windows) {
         return Err("這一版只在 Windows 上由 ASN 安裝；請到官網照說明安裝，裝好後 ASN 會自動偵測。".into());
     }
     let found = super::detect::resolve_binary(&def.binary);
-    match which {
-        Installer::Claude => crate::claude_install::install_here(),
-        Installer::Codex => crate::codex_install::install_here(found.as_deref()),
-        Installer::Agy => crate::agy_install::install_here(found.as_deref()),
-    }
+    (way.install)(found.as_deref())
 }
 
 pub(super) fn updatable_here(def: &ToolDef) -> bool {
-    let ours = |is: fn(&std::path::Path) -> bool| super::detect::resolve_binary(&def.binary).is_some_and(|p| is(&p));
-    match installer_of(&def.id) {
-        Some(Installer::Claude) => true,
-        Some(Installer::Codex) => ours(crate::codex_install::is_ours),
-        Some(Installer::Agy) => ours(crate::agy_install::is_ours),
-        None => crate::agent_setup::npm_install::updatable(&def.id, super::detect::resolve_binary(&def.binary)),
+    let found = super::detect::resolve_binary(&def.binary);
+    match super::install_doors::of(&def.id) {
+        Some(way) => way.updatable(found.as_deref()),
+        None => crate::agent_setup::npm_install::updatable(&def.id, found),
     }
 }
 
@@ -271,11 +249,11 @@ mod tests {
     #[test]
     fn 清單標_verified_的每一家都有對應的安裝流程_反過來也是_6613() {
         for def in super::super::catalog::tools() {
-            assert_eq!(installer_of(&def.id).is_some(), def.install == InstallKind::Verified, "{}：清單標記與分派不一致", def.id);
+            assert_eq!(super::super::install_doors::of(&def.id).is_some(), def.install == InstallKind::Verified, "{}：清單標記與分派不一致", def.id);
         }
-        assert_eq!(installer_of("claude"), Some(Installer::Claude));
-        assert_eq!(installer_of("codex"), Some(Installer::Codex));
-        assert_eq!(installer_of("agy"), Some(Installer::Agy));
+        assert_eq!(super::super::install_doors::of("claude").map(|way| way.tool), Some("claude"));
+        assert_eq!(super::super::install_doors::of("codex").map(|way| way.tool), Some("codex"));
+        assert_eq!(super::super::install_doors::of("agy").map(|way| way.tool), Some("agy"));
     }
 
     #[test]
