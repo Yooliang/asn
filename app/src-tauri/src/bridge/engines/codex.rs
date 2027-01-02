@@ -17,7 +17,7 @@ mod detected;
 mod held;
 pub(crate) mod holder;
 mod login;
-pub(crate) mod mail_hold;
+#[path = "../../vendors/codex/codex_mail_hold.rs"] pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
 mod outstanding;
 mod probe;
