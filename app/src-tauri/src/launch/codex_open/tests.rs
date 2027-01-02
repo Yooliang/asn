@@ -394,8 +394,6 @@ fn 守門_兩條開窗路徑都接上_codex_唯一出口() {
     assert!(c < close && close < w, "出口在 real_resume 的區塊內");
 }
 
-/// 守門：建對話不改使用者設定，跟舊橋一致——thread/start 帶的 sandbox 只准 read-only。
-/// 只看 start_thread 的請求參數那一段；profiles 的 `-s workspace-write` 是啟動參數，不在這裡
 #[test]
 fn 守門_建對話的_sandbox_只准_read_only() {
     let src = crate::settings::src_scan::prod_source(include_str!("../../vendors/codex/codex_server.rs")).replace("\r\n", "\n");
