@@ -77,7 +77,7 @@ pub trait VendorAdapter: Sync {
     fn compaction_sign(&self) -> CompactionSign {
         CompactionSign::Unknown
     }
-    fn quota_in_use<'a>(&self, _home: &Path, _read: &'a ReadWindows) -> Option<&'a Vec<Value>> {
+    fn quota_in_use(&self, _home: &Path, _read: &ReadWindows) -> Option<Vec<Value>> {
         None
     }
     fn channel_args(&self, start: &ChannelStart) -> Vec<String> {

@@ -1,8 +1,13 @@
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 
 pub const MISSING: &str = "那台還沒安裝 Claude Code，請先在那台安裝，再按重來";
+#[cfg(unix)]
 pub const NOT_SERVICE: &str = "那台的 Claude Code 不是用那台的服務帳號安裝的，為了安全沒有開始授權。請用那台的服務帳號重新安裝，再按重來";
+#[cfg(unix)]
 pub const SCRIPT_INSTALL: &str = "這台的 Claude 是腳本式安裝，目前不支援遠端授權，請改用官方安裝方式";
+#[cfg(unix)]
 pub const WRITABLE: &str = "那台的 Claude Code 檔案別人也能改寫，為了安全沒有開始授權。請到那台收緊檔案權限，再按重來";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -21,17 +26,29 @@ pub fn service_uid() -> u32 {
 }
 
 pub struct Rules<'a> {
+    #[cfg(unix)]
     pub euid: u32,
+    #[cfg(unix)]
     pub owner_of: &'a dyn Fn(&std::fs::Metadata) -> u32,
+    #[cfg(unix)]
     pub group_of: &'a dyn Fn(&std::fs::Metadata) -> u32,
+    #[cfg(unix)]
     pub gid: u32,
+    #[cfg(unix)]
     pub user: &'a str,
+    #[cfg(unix)]
     pub group_file: &'a Path,
+    #[cfg(unix)]
     pub passwd_file: &'a Path,
+    #[cfg(unix)]
     pub floor: &'a Path,
+    #[cfg(unix)]
     pub refuse_script: bool,
+    #[cfg(not(unix))]
+    pub _unused: std::marker::PhantomData<&'a ()>,
 }
 
+#[cfg(unix)]
 pub fn group_is_private(group_file: &Path, passwd_file: &Path, gid: u32, user: &str) -> bool {
     if user.is_empty() {
         return false;
@@ -52,6 +69,7 @@ pub fn group_is_private(group_file: &Path, passwd_file: &Path, gid: u32, user: &
     found && primary_users_of(passwd_file, gid).is_some_and(|names| names.iter().all(|n| n == user))
 }
 
+#[cfg(unix)]
 fn primary_users_of(passwd_file: &Path, gid: u32) -> Option<Vec<String>> {
     let text = std::fs::read_to_string(passwd_file).ok()?;
     Some(
@@ -62,21 +80,6 @@ fn primary_users_of(passwd_file: &Path, gid: u32) -> Option<Vec<String>> {
             })
             .collect(),
     )
-}
-
-#[cfg(not(unix))]
-pub fn service_name(_uid: u32) -> String {
-    String::new()
-}
-
-#[cfg(not(unix))]
-pub fn service_gid() -> u32 {
-    0
-}
-
-#[cfg(not(unix))]
-pub fn real_group(_m: &std::fs::Metadata) -> u32 {
-    0
 }
 
 #[cfg(unix)]

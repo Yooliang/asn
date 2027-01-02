@@ -51,11 +51,12 @@ impl VendorAdapter for MiniMax {
         CompactionSign::UsageFell
     }
 
-    fn quota_in_use<'a>(&self, _home: &Path, read: &'a ReadWindows) -> Option<&'a Vec<Value>> {
+    fn quota_in_use(&self, _home: &Path, read: &ReadWindows) -> Option<Vec<Value>> {
         let all = read.get("minimax")?;
         match crate::minimax_accounts::minimax_accounts_list().saved.into_iter().find(|a| a.current) {
             Some(now) => all.get(&now.email),
             None => all.values().next().filter(|_| all.len() == 1),
         }
+        .cloned()
     }
 }

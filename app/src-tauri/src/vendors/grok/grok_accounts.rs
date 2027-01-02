@@ -23,7 +23,10 @@ pub struct GrokAccount {
 }
 
 pub fn grok_home() -> PathBuf {
-    crate::envc::get_os("ASN_GROK_HOME").map(PathBuf::from).unwrap_or_else(crate::identity::home_dir)
+    grok_home_in(&crate::identity::home_dir())
+}
+pub fn grok_home_in(home: &Path) -> PathBuf {
+    crate::envc::get_os("ASN_GROK_HOME").map_or_else(|| home.to_path_buf(), PathBuf::from)
 }
 fn auth_path(home: &Path) -> PathBuf {
     login_dir(home).join(AUTH)

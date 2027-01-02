@@ -46,8 +46,8 @@ impl VendorAdapter for Grok {
         CompactionSign::Said
     }
 
-    fn quota_in_use<'a>(&self, home: &Path, read: &'a ReadWindows) -> Option<&'a Vec<Value>> {
-        read.get("grok")?.get(&crate::grok_accounts::current_login(home)?.email)
+    fn quota_in_use(&self, home: &Path, read: &ReadWindows) -> Option<Vec<Value>> {
+        read.get("grok")?.get(&crate::grok_accounts::current_login(&crate::grok_accounts::grok_home_in(home))?.email).cloned()
     }
 
     fn model_list(&self) -> ModelList {
