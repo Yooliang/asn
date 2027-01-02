@@ -474,5 +474,4 @@ mod tests; #[cfg(test)] mod known_7765_tests;
 mod process_tests;
 #[cfg(test)]
 mod mux_name_3860_tests;
-#[cfg(test)]
-mod codex_9216_tests;
+#[cfg(test)] #[path = "../vendors/codex/codex_taskmgr_9216_tests.rs"] mod codex_9216_tests;

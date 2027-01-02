@@ -15,10 +15,13 @@ pub struct Found {
     pub cwd: String,
 }
 
-/// 名單上程序條目的標籤（「grok #1234（前景）」「grok · 某供應商 #1234（前景）」，使用者自己在終端機開的，不是夥伴）→ pid。不是程序條目的標籤回 None
 pub fn proc_pid(entry_label: &str) -> Option<u32> {
+    entry_pid("grok", entry_label)
+}
+
+pub(super) fn entry_pid(program: &str, entry_label: &str) -> Option<u32> {
     let n = entry_label.trim();
-    if !n.to_lowercase().starts_with("grok") {
+    if !n.to_lowercase().starts_with(program) {
         return None;
     }
     let after = n.rsplit_once('#')?.1;

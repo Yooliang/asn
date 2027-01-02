@@ -11,7 +11,7 @@ pub enum Doing {
     Asking,
 }
 
-fn read_tail(path: &Path) -> std::io::Result<(String, bool)> {
+pub(super) fn read_tail(path: &Path) -> std::io::Result<(String, bool)> {
     let mut f = std::fs::File::open(path)?;
     let from = f.metadata()?.len().saturating_sub(TAIL);
     f.seek(SeekFrom::Start(from))?;

@@ -27,6 +27,12 @@ fn key_of(row: &RosterRow) -> Option<WorkerKey> {
     WorkerKey::new(&row.3)
 }
 
+impl ArchivedHold {
+    pub(super) fn waiting(&self) -> bool {
+        self.check_until != 0
+    }
+}
+
 impl AcpEngine {
     #[cfg(test)]
     pub(crate) fn set_archive_checked(&self, checked: bool) {
@@ -38,7 +44,7 @@ impl AcpEngine {
     }
 
     pub(crate) fn waiting_archive_check(&self) -> bool {
-        self.archived_hold.lock().unwrap().check_until != 0
+        self.archived_hold.lock().unwrap().waiting()
     }
 
     fn archive_checked(&self) -> bool {

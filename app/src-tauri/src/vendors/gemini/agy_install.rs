@@ -596,6 +596,7 @@ mod tests {
             ("vendors/claude/claude_install.rs", "只找 claude"),
             ("vendors/claude/claude_login_flow.rs", "只找 claude"),
             ("agent_setup/npm_install.rs", "只找 node、npm 和它裝的 pi"),
+            ("agent_tools/acp_login.rs", "只起 mcode"),
             ("agent_tools/detect.rs", "只回答有沒有"),
             ("agent_tools/models/mod.rs", "交給 models/run.rs 起"),
             ("agent_tools/status.rs", "只問 mcode、muse 的登入狀態"),
