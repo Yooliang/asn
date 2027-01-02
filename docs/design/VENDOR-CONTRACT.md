@@ -44,8 +44,6 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 一家一個檔，實作 `app/src-tauri/src/vendors/adapter.rs` 的 `VendorAdapter`，再加進同一檔的 `ADAPTERS`。現在搬過來的有 Gemini（`agy`，在 `app/src-tauri/src/vendors/gemini/agy.rs`）、Grok（在 `app/src-tauri/src/vendors/grok/adapter.rs`）、Codex（在 `app/src-tauri/src/vendors/codex/adapter.rs`，先搬列型號）和 MiniMax（在 `app/src-tauri/src/vendors/minimax/adapter.rs`，先寫終端畫面）；其他三家照舊，之後一家一張單搬。
 
-行程叫什麼、從哪個套件跑起來、哪些參數沒有終端畫面，寫成各家資料夾裡的一個 `MARK`，再加進 `app/src-tauri/src/vendors/process_marks.rs` 的 `MARKS`。
-
 | 函式 | 交什麼 |
 |---|---|
 | `id` | 廠商代號，跟 `shared/vendors/<代號>.json` 同一個 |
@@ -60,6 +58,8 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 | `channel_args` | 內建通道的啟動參數。不寫就照啟動設定原樣 |
 | `model_list` | 列型號用哪一句指令、要不要連錯誤輸出一起讀。還沒搬列型號的那家不寫 |
 | `model_rows` | 把「列型號」的輸出拆成代號和顯示名。讀不懂就回原因，寫進記錄 |
+
+行程叫什麼、從哪個套件跑起來、哪些參數沒有終端畫面，寫成各家資料夾裡的一個 `MARK`，再加進 `app/src-tauri/src/vendors/process_marks.rs` 的 `MARKS`。
 
 - 這一側只描述，不開程式、不讀寫檔、不連線。要不要照做由核心決定：執行檔檔名、控制字元、允許的資料夾，檢查都留在原本的地方。
 - 還沒搬的 `agy` 部分：安裝、登入、讀額度、工具分類。
