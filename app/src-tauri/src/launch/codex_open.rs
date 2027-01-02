@@ -24,7 +24,7 @@ mod desk_tests;
 #[cfg(test)]
 #[path = "../vendors/codex/codex_open_slash_tests.rs"]
 mod slash_tests;
-#[cfg(test)]
+#[cfg(test)] #[path = "../vendors/codex/codex_talk_tests.rs"]
 mod talk_tests;
 #[cfg(test)]
 mod trust_tests;

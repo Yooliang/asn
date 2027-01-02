@@ -51,7 +51,7 @@ function codexAccounts(text, saved) {
   return [now, ...saved.filter(a => a !== cur).map(a => ({ email: a.email, plan: a.plan, current: false }))]
 }
 
-export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, codexSaved = [], roster = null, claudeState = null, selfIsPhone = false, selfIsWeb = false, now = Date.now(), cloudNodes = [], nodeNames = null, realNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
+export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, codexSaved = [], minimaxSaved = [], roster = null, claudeState = null, selfIsPhone = false, selfIsWeb = false, now = Date.now(), cloudNodes = [], nodeNames = null, realNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
   const friends = deviceFriends(allFriends)
   const rows = launchDeviceRows(friends, { selfNode, nodeNames, nodeOrder, deviceOrder, withMembers: true, cloudOnline }).filter(d => !isWebNode(d.key, nodeKinds) && !(selfIsWeb && d.key === selfNode))
   const look = rosterLookup(roster)
@@ -106,6 +106,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       accts.grok = (self.grok ?? []).map(a => ({ email: a.email, plan: '', current: a.current === true }))
       if (accts.grok.length) keys.add('grok')
       if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = codexAccounts(self.codex.text, codexSaved) }
+      if (minimaxSaved.length) { keys.add('minimax'); accts.minimax = minimaxSaved.map(a => ({ email: a.email, plan: '', current: a.current === true })) }
     } else if (rep && !rep.error) {
       const usedNow = rosterUseOn(roster, node)
       for (const a of rep.accounts ?? []) {
