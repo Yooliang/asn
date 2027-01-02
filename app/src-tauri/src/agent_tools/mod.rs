@@ -1,5 +1,5 @@
 pub(crate) mod acp_login;
-pub use acp_login::{mcode_logged_in, mcode_login_told};
+pub use acp_login::{mcode_logged_in, mcode_login_told, mcode_talks};
 #[path = "../vendors/muse/muse_login_told.rs"]
 mod muse_login_told;
 pub use muse_login_told::muse_login_told;
