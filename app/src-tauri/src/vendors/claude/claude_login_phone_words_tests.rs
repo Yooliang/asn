@@ -1,5 +1,5 @@
-use super::run::{self, run_with};
-use super::words::{self, GENERIC_TEXT};
+use crate::login_phone::run::{self, run_with};
+use crate::login_phone::words::{self, GENERIC_TEXT};
 use crate::agent_setup::login::{Ask, Limits, LoginEngine, Phone, Secret};
 use crate::agent_setup::proc::{LoginProc, ReadLine, Spawner};
 use crate::bridge::core::BridgeLog;
@@ -236,7 +236,7 @@ fn 共用程式現在的失敗字樣都有登記_不會悄悄掉進通用句() {
 
 #[test]
 fn 節點直接回手機的句子_全都以能做的事結尾_也沒有登入字樣() {
-    use super::{agent, binary, verify};
+    use crate::login_phone::{agent, binary, verify};
     let pinned = [
         (agent::REPLAYED_TEXT, "這個要求已經處理過了，請在手機按重來"),
         (agent::STORE_FAILED_TEXT, "那台讀不到或記不下處理紀錄，沒有開始授權。請到那台檢查 ASN 資料夾的權限和剩餘空間，再按重來"),
