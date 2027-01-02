@@ -157,18 +157,15 @@ fn is_cancelled() -> bool {
     CANCEL.load(Ordering::SeqCst)
 }
 
-/// 手機替這台登入裝置碼型 CLI（#933 PR-5b）也佔同一把鎖：和安裝並登入 Claude Code 不會同時跑。
-/// 拿到時清掉上一次的「取消」；值丟掉（含 panic）就放鎖
 #[derive(Debug)]
-pub struct RemoteRound(#[allow(dead_code)] Busy);
+pub struct RemoteRound { _busy: Busy }
 
 pub fn begin_remote_round() -> Result<RemoteRound, String> {
     let b = Busy::take(&BUSY)?;
     CANCEL.store(false, Ordering::SeqCst);
-    Ok(RemoteRound(b))
+    Ok(RemoteRound { _busy: b })
 }
 
-/// 人在這台電腦前按了「取消」（進度小窗的按鈕）
 pub fn cancel_requested() -> bool {
     is_cancelled()
 }
@@ -397,6 +394,8 @@ fn spawn_round(round: Round, relay: Arc<Relay>, token: TokenFn, relogin_evidence
 }
 
 #[cfg(test)]
+#[path = "claude_setup/tests.rs"]
 mod tests;
 #[cfg(test)]
+#[path = "claude_setup/unknown_tests.rs"]
 mod unknown_tests;
