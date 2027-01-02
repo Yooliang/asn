@@ -30,7 +30,7 @@ fn _9536_整台電腦一起回報_各家照固定順序排() {
     let d = tempfile::tempdir().unwrap();
     let homes = machine::Homes { home: d.path().into(), claude: d.path().into(), claude_env: None };
     let order: Vec<_> = crate::vendor_rows::all(&[], &homes, d.path(), false).iter().map(|g| g.vendor).collect();
-    assert_eq!(order, ["claude", "codex", "grok", "gemini"]);
+    assert_eq!(order, ["claude", "codex", "grok", "gemini", "minimax"]);
 }
 
 #[test]
