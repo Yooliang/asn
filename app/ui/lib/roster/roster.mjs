@@ -6,7 +6,6 @@ import { localStart } from './start-time.mjs'
 import { isLegacyNoticeName, isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
 import { AWAITING_STATUS, awaitingName, isAwaitingEntry } from '../partner/awaiting.mjs'
 import { LIVE_SCREEN_STATUSES, STATUS_NOTE, screenStatusOf } from '../partner/partner-status.mjs'
-import { loginKind } from '../partner/partner-vendor.mjs'
 import { hasStateSource, liveScreenOf } from '../partner/partner-state.mjs'
 import { friendId, isPartnerId, procFriendId, procPidOf } from '../partner-id.mjs'
 import { byName } from '../core/value.mjs'
@@ -39,7 +38,7 @@ export function usageOf(raw, at = Date.now()) {
     calc: 'idle', calcError: '',
     firstAt: activeAtOf(raw.first_at), sinceAt: activeAtOf(raw.since_at), sinceTotal: usageNum(raw.since_total),
     customConfig: typeof raw.custom_config === 'boolean' ? raw.custom_config : null,
-    login: loginKind(raw.login),
+    login: ['plan', 'key'].includes(raw.login) ? raw.login : null,
   }
 }
 export const DEVICE_LIVE_STATUSES = LIVE_SCREEN_STATUSES
