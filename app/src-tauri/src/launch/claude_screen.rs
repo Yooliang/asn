@@ -704,8 +704,7 @@ fn question_above(lines: &[&str], above: usize) -> String {
 #[cfg(test)]
 mod tests;
 
-#[cfg(test)]
-mod phone_option_tests;
+#[cfg(test)] #[path = "../vendors/claude/claude_phone_option_tests.rs"] mod phone_option_tests;
 
 #[cfg(test)]
 mod question_box_tests;
@@ -751,7 +750,7 @@ mod login_code_tests;
 #[path = "../vendors/claude/claude_countdown_tests.rs"]
 mod countdown_tests;
 pub use self::countdown::without_countdown;
-mod phone;
+#[path = "../vendors/claude/claude_phone.rs"] mod phone;
 mod question;
 #[path = "../vendors/claude/claude_input.rs"]
 pub mod input;
