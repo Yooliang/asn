@@ -80,7 +80,12 @@ pub struct Pending {
 pub(super) const VENDOR_WHY: &str = "這個服務的帳號還不能從這裡切換";
 
 pub(super) fn switch_vendor(vendor: &str) -> Option<&'static str> {
-    ["claude", "grok", "codex"].into_iter().find(|v| *v == vendor && (*v != "codex" || crate::launch::codex_open::desk::manage_on()))
+    let open = |v: &str| match v {
+        "codex" => crate::launch::codex_open::desk::manage_on(),
+        "minimax" => crate::minimax_accounts::on(),
+        _ => true,
+    };
+    ["claude", "grok", "codex", "minimax"].into_iter().find(|v| *v == vendor && open(v))
 }
 
 pub fn parse_pending(row: &Value) -> Result<(String, String, String), String> {

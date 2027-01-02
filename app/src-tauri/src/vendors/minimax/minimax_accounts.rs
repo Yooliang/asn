@@ -30,14 +30,22 @@ pub struct MiniMaxAccounts {
     pub saved: Vec<MiniMaxAccount>,
 }
 
+#[derive(Clone)]
 pub struct Shelf {
     pub mcode: PathBuf,
     pub home: PathBuf,
     pub wait: Duration,
 }
 
+#[cfg(test)]
+thread_local!(pub(crate) static TEST_SHELF: std::cell::RefCell<Option<Shelf>> = const { std::cell::RefCell::new(None) });
+
 impl Shelf {
     fn here() -> Shelf {
+        #[cfg(test)]
+        if let Some(at) = TEST_SHELF.with_borrow(Clone::clone) {
+            return at;
+        }
         let home = crate::identity::home_dir();
         Shelf { mcode: login::mcode_dir(&home, |name| std::env::var_os(name)), home, wait: Duration::from_secs(5) }
     }
@@ -173,6 +181,10 @@ pub fn switch_to(at: &Shelf, email: &str) -> Result<SwitchOutcome, String> {
 }
 
 pub(crate) fn on() -> bool {
+    #[cfg(test)]
+    if TEST_SHELF.with_borrow(Option::is_some) {
+        return true;
+    }
     crate::flags::on_exact_1("ASN_MINIMAX_ACCOUNTS")
 }
 
@@ -189,6 +201,10 @@ fn told<T>(what: &str, done: Result<T, String>) -> Result<T, String> {
         Err(why) => elog!("[MiniMax account] {what}: {why}"),
     }
     done
+}
+
+pub fn local_switch(email: &str) -> Result<SwitchOutcome, String> {
+    told("switch", when_on(|at| switch_to(at, email)).unwrap_or_else(|| Err(fixed("zh-Hant", "minimax_account.off").to_string())))
 }
 
 async fn in_background<T: Send + 'static>(work: impl FnOnce(&Shelf) -> Result<T, String> + Send + 'static) -> Result<T, String> {
@@ -230,4 +246,4 @@ pub async fn minimax_account_switch(email: String) -> Result<SwitchOutcome, Stri
 
 #[cfg(test)]
 #[path = "minimax_accounts_tests.rs"]
-mod tests;
+pub(crate) mod tests;
