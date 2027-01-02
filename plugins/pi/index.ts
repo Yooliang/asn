@@ -49,6 +49,15 @@ function totalsOf(ctx: { sessionManager: { getEntries: () => unknown; getHeader:
   }
 }
 
+function loginOf(ctx: { model?: unknown; modelRegistry?: { isUsingOAuth?: (model: never) => boolean } }) {
+  try {
+    const plan = ctx.model ? ctx.modelRegistry?.isUsingOAuth?.(ctx.model as never) : undefined
+    return typeof plan === 'boolean' ? (plan ? 'plan' : 'key') : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function thinkingOf(pi: ExtensionAPI) {
   try {
     return pi.getThinkingLevel()
@@ -200,7 +209,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {
       try {
         const name = resolveWindowName({ env: process.env, sessionName: pi.getSessionName(), cwd: ctx.cwd, asn: asnName })
-        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, thinking: thinkingOf(pi), context: contextOf(ctx), totals: totalsOf(ctx), error, errorProvider, failedMails, subagents: [...subagents.values()].flat(), at: Date.now() }))
+        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, login: loginOf(ctx), thinking: thinkingOf(pi), context: contextOf(ctx), totals: totalsOf(ctx), error, errorProvider, failedMails, subagents: [...subagents.values()].flat(), at: Date.now() }))
       } catch {}
     }
     const book = createLetters({ inboxDir, sessionId: id, pid: process.pid, log: (text: string) => console.error(text) })
