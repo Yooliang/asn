@@ -141,6 +141,24 @@ mod tests {
         }
     }
 
+    struct NoLists;
+    impl LaunchEnv for NoLists {
+        fn config(&self, _fresh: bool) -> Result<LaunchConfig, String> {
+            Err(String::new())
+        }
+        fn start(&self, _: &LaunchConfig, _: &str, _: &str, _: &str, _: &[String], _: Option<&str>) -> Result<u32, String> {
+            Err(String::new())
+        }
+    }
+
+    #[test]
+    fn _9545_沒有清單可對_或不是這幾家的背景設定_都不放行() {
+        assert_eq!(bg_model_listed(&NoLists, "grok", "grok-4.7"), Err(unreadable("Grok")));
+        for other in ["my-custom-bg", "claude", "pi", ""] {
+            assert_eq!(bg_model_listed(&Lists, other, "grok-4.7"), Err(MODEL_BG_UNSUPPORTED.into()), "{other}");
+        }
+    }
+
     #[test]
     fn _9231_讀不到_muse_的清單就不放行_說是哪一家() {
         let muse_listed = |v: &VendorModels, m: &str| listed(background(MUSE).unwrap().1, v, m);
