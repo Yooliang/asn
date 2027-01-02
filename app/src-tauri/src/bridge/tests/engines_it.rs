@@ -11,7 +11,7 @@ mod reply_id_it; mod half_done_it; mod long_reply_it; mod ledger; mod acp_plan_i
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
-mod effort_6998_it; mod mcode_model_9227_it;
+mod effort_6998_it; #[cfg(test)] #[path = "../../vendors/minimax/minimax_model_9227_it_tests.rs"] mod mcode_model_9227_it;
 fn fake(name: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name).display().to_string()
 }
