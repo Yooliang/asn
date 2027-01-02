@@ -3,7 +3,6 @@ use crate::agent_tools::models::{os_vars, push_unique, run_blocking, spawn_for, 
 use crate::vendor_adapter::ModelList;
 
 pub const SOURCE: ModelSource = ModelSource {
-    vendor: Vendor::Pi,
     id: "pi",
     program: "pi",
     reads: Reads::Command { ask: model_list, env: whole_env_from },

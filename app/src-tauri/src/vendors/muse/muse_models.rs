@@ -3,7 +3,6 @@ use crate::agent_tools::models::{clean_env_from, push_unique, strip_bom, ModelEn
 use crate::vendor_adapter::ModelList;
 
 pub const SOURCE: ModelSource = ModelSource {
-    vendor: Vendor::Muse,
     id: "muse",
     program: "muse",
     reads: Reads::Command { ask: || ModelList { args: &["exec", "--list-models"], with_stderr: false }, env: clean_env_from },

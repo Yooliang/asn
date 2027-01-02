@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub const SOURCE: ModelSource = ModelSource {
-    vendor: Vendor::Minimax,
     id: "minimax",
     program: "mcode",
     reads: Reads::Itself(|asked_by_user| Box::pin(read_aside(asked_by_user))),

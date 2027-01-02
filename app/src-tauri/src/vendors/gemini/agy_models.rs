@@ -4,7 +4,6 @@ use crate::vendor_adapter::VendorAdapter;
 use crate::vendor_agy::Agy;
 
 pub const SOURCE: ModelSource = ModelSource {
-    vendor: Vendor::Gemini,
     id: "gemini",
     program: "agy",
     reads: Reads::Command { ask: || Agy.model_list(), env: clean_env_from },
