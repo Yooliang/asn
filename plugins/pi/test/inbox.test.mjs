@@ -69,7 +69,7 @@ test('視窗狀態檔：原子寫入、欄位完整、可移除；壞 sessionId 
   assert.deepEqual([['m', 'plan'], ['m', 'key'], ['m', 'oauth'], [undefined, 'plan']].map(([model, login]) => windowRecord({ sessionId: 's', name: 'n', pid: 1, cwd: '', state: 'idle', model, login, at: 1 }).login), ['plan', 'key', undefined, undefined], '訂閱或金鑰只認這兩個字，沒有模型就不寫（#1918）')
   assert.throws(() => writeWindow(d, { ...rec, sessionId: '../evil' }))
   removeWindow(d, 'sid1')
-  removeWindow(d, 'sid1') // 重複移除不丟錯
+  assert.doesNotThrow(() => removeWindow(d, 'sid1'), '重複移除不丟錯')
   assert.deepEqual(fs.readdirSync(d), [])
 })
 
