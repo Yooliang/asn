@@ -777,7 +777,7 @@ pub(in crate::launch) use self::startup_ask::hidden_key_line;
 #[cfg(test)]
 mod new_ask_tests;
 #[cfg(test)]
-mod narrow_ask_tests;
+#[path = "../vendors/claude/claude_narrow_ask_tests.rs"] mod narrow_ask_tests;
 #[allow(unused_imports)]
 pub use self::plan::{PlanScreen, plan_screen, plan_text};
 #[cfg(test)]
