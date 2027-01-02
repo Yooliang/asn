@@ -22,6 +22,7 @@ pub(crate) mod holder;
 mod login;
 #[path = "../../vendors/codex/codex_mail_hold.rs"] pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
+#[path = "../../vendors/codex/codex_outstanding.rs"]
 mod outstanding;
 #[path = "../../vendors/codex/codex_probe.rs"] mod probe;
 mod relogin;
