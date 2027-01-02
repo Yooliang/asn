@@ -601,7 +601,7 @@ mod tests {
             ("bridge/core.rs", "只找 claude"),
             ("bridge/engines/acp_client.rs", "標準 ACP 通道，agy 走 acp_agy.rs"),
             ("bridge/engines/codex.rs", "只起 codex"),
-            ("bridge/engines/codex/detected.rs", "只找 codex"),
+            ("vendors/codex/codex_detected.rs", "只找 codex"),
             ("bridge/engines/partner_queue.rs", "只回答有沒有"),
             ("launch/codex_open/server.rs", "只起 codex"),
             ("vendors/pi/pi_setup.rs", "只找 pi"),
