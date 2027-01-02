@@ -905,6 +905,7 @@
   "partner.quota_out": "額度用完",
   "partner.quota_out_until": "額度用完，台北時間 {at} 恢復",
   "partner.resume_by_hand": "這種夥伴還不會自動接回，請手動喚醒",
+  "partner.subagent_unnamed": "子代理（看不到名字）",
   "partner.tasks_end_other": "還有 {count} 件背景工作在跑，沒做完的會一起停掉",
   "partner.tasks_running": "背景工作 {n} 件",
   "partner.what_effort": "切換思考強度為 {effort}",

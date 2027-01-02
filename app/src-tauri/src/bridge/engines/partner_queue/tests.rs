@@ -2,7 +2,7 @@ use super::*;
 use crate::bridge::engines::{acp::AcpEngine, acp_admin::by_shown::ByShown, Engine, EngineCtx, EngineEvent, KeylessList, PidBook};
 use crate::launch::profiles::Profile;
 use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}};
-mod roster_read; mod own_programs_1918; mod minimax_take_9237;
+mod roster_read; mod own_programs_1918; #[cfg(test)] #[path = "../../../vendors/minimax/minimax_take_9237_tests.rs"] mod minimax_take_9237;
 mod fill_keyless;
 mod write_roots;
 mod archived_hold;
