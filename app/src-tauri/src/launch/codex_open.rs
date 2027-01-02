@@ -1,6 +1,7 @@
 pub(crate) mod agents;
 mod daemon;
 pub(crate) mod desk;
+#[path = "../vendors/codex/codex_mail_tool.rs"]
 mod mail_tool;
 mod opened;
 pub(crate) mod own_provider;
