@@ -51,7 +51,7 @@ pub(crate) fn in_windows_terminal(table: &[Proc], pid: u32) -> bool {
 
 /// 守門：算出「這次允許結束的 pid」。只含已確認的 root、它的後代（子先孫後）、以及（若有）它的直接父殼 `host`。
 /// 永遠不含自己（ASN）、自己的祖先、pid 0／4，也不含其他同輩程序。
-pub(crate) fn kill_set(table: &[Proc], root: u32, host: Option<u32>, own: u32) -> Vec<u32> {
+#[cfg(test)] pub(crate) fn kill_set(table: &[Proc], root: u32, host: Option<u32>, own: u32) -> Vec<u32> {
     kill_set_with(table, root, host, own, &|_| None)
 }
 
@@ -385,8 +385,7 @@ pub(crate) struct Plan {
     /// 含程式本身
     pub argv: Vec<String>,
     /// 原本在 Windows Terminal 分頁裡（只做記錄：重開一律走 local::start_window，0.2.0 起是自帶的 WezTerm）
-    #[allow(dead_code)]
-    pub in_wt: bool,
+    pub _in_wt: bool,
 }
 
 pub(crate) fn fail(stage: &str, reason: impl Into<String>, manual: &str, closed: bool) -> Value {
@@ -455,7 +454,7 @@ pub(crate) fn plan_for(target: &Target, name: &str, argv: Vec<String>, in_wt: bo
     if target.cwd.is_empty() || !cwd.is_dir() {
         return Err(format!("工作資料夾不存在：{}", target.cwd));
     }
-    Ok(Plan { name: name.to_string(), cwd, argv, in_wt })
+    Ok(Plan { name: name.to_string(), cwd, argv, _in_wt: in_wt })
 }
 
 pub(crate) const NEVER_TALKED_MODEL: &str = "這位夥伴還沒講過話，沒有對話可以接著開，模型沒換；講一句話之後再切換";
@@ -525,7 +524,7 @@ pub(crate) fn run_with_plugin(os: &dyn Os, dir: impl Into<crate::claude_dirs::Di
     }
 
     // 3. 重開
-    let plan = Plan { name: target.name.clone(), cwd, argv, in_wt };
+    let plan = Plan { name: target.name.clone(), cwd, argv, _in_wt: in_wt };
     if let Err(e) = launch(&plan) {
         return fail("launch", format!("原視窗已關閉，但重開失敗：{e}"), &manual, true);
     }
@@ -618,7 +617,7 @@ impl Os for RealOs {
 }
 
 #[cfg(target_os = "linux")]
-mod linux_os;
+#[path = "claude_switch/linux_os.rs"] mod linux_os;
 
 #[cfg(not(any(windows, target_os = "linux")))]
 impl Os for RealOs {
@@ -640,14 +639,14 @@ impl Os for RealOs {
 }
 
 #[cfg(windows)]
-pub(crate) mod winapi;
+#[path = "claude_switch/winapi.rs"] pub(crate) mod winapi;
 
 // ---------------------------------------------------------------- 測試
 
 #[cfg(test)]
-mod tests;
+#[path = "claude_switch/tests.rs"] mod tests;
 
-mod cmdline;
+#[path = "claude_switch/cmdline.rs"] mod cmdline;
 #[allow(unused_imports)]
 pub(crate) use self::cmdline::first_command;
 #[cfg(test)]

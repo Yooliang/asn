@@ -266,9 +266,6 @@
     "src/vendors/claude/claude_json.rs": {
       "windows_key": 1
     },
-    "src/vendors/claude/claude_switch.rs": {
-      "kill_set": 1
-    },
     "src/vendors/gemini/gemini_quota.rs": {
       "hook": 1
     },
@@ -494,9 +491,6 @@
       "allow dead_code": 1
     },
     "src/util/timeutil.rs": {
-      "allow dead_code": 1
-    },
-    "src/vendors/claude/claude_switch.rs": {
       "allow dead_code": 1
     },
     "src/view/headless_view.rs": {

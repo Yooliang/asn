@@ -1,7 +1,7 @@
 use super::*;
 use {crate::launch::old_window::wez_has_others, std::cell::RefCell};
 
-mod by_window; mod fresh_session_2898; mod manual_dir_5013; mod manual_here_5013; mod mux_name_3816; mod never_talked_4039; mod effort_6993;
+#[path = "tests/by_window.rs"] mod by_window; #[path = "tests/fresh_session_2898.rs"] mod fresh_session_2898; #[path = "tests/manual_dir_5013.rs"] mod manual_dir_5013; #[path = "tests/manual_here_5013.rs"] mod manual_here_5013; #[path = "tests/mux_name_3816.rs"] mod mux_name_3816; #[path = "tests/never_talked_4039.rs"] mod never_talked_4039; #[path = "tests/effort_6993.rs"] mod effort_6993;
 
 fn v(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
@@ -730,7 +730,7 @@ fn 切換_成功_只殺目標那棵_並照新參數重開() {
     let launched: RefCell<Option<Vec<String>>> = RefCell::new(None);
     let r = {
         let launch = |plan: &Plan| -> Result<(), String> {
-            assert!(plan.in_wt);
+            assert!(plan._in_wt);
             assert_eq!(plan.cwd, e.work);
             *launched.borrow_mut() = Some(plan.argv.clone());
             // 模擬新視窗起來：寫新的工作階段、程序活著
@@ -773,7 +773,7 @@ fn 切換_送關閉訊息後視窗走了_就不再強殺() {
         &e.dir,
         &run_req(),
         &|plan| {
-            assert!(!plan.in_wt);
+            assert!(!plan._in_wt);
             write_session(&dir, 501, "sid-220", &plan.name, "idle", work.to_str().unwrap());
             f.alive.borrow_mut().insert(501);
             Ok(())
@@ -1046,7 +1046,6 @@ fn 讀自己與子程序的工作資料夾() {
     assert_eq!(winapi::cwd_of(0), None);
 }
 
-/// 守門（#2479）：切換／關閉找「這個程序在哪個窗格」，`RealOs` 照程序認，不讀視窗叫什麼
 #[test]
 fn 守門_mux_session_of_照程序認窗格() {
     let sw = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/vendors/claude/claude_switch.rs")).unwrap().replace("\r\n", "\n");

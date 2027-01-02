@@ -307,7 +307,6 @@ fn 守門_各條路都走同一個開窗點() {
     let local = crate::settings::src_scan::module_source("launch/local.rs");
     let switch = crate::settings::src_scan::module_source("vendors/claude/claude_switch.rs");
     let launch_rs = crate::settings::src_scan::module_source("bridge/partner_ops.rs");
-    // 開新夥伴（本機、遠端）都進 start_window
     let local_fn = local.split("pub fn partner_launch_local").nth(1).unwrap().split("pub(crate) enum ModelPlan").next().unwrap();
     assert!(local_fn.contains("start_window_noted("), "本機開新夥伴走開窗點");
     let remote_fn = local.split("pub fn start_remote_window").nth(1).unwrap().split("pub fn start_pi_session").next().unwrap();
