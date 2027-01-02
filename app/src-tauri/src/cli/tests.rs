@@ -15,6 +15,7 @@ mod report_tests;
 mod card_tests;
 mod ledger_tests; mod recv_ledger_tests;
 mod card_request_tests;
+#[path = "../vendors/codex/codex_mail_tests.rs"]
 mod codex_mail_tests;
 mod confirm_tests;
 mod confirm_again_8512_tests;
