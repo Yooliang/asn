@@ -99,24 +99,29 @@ export const makeBrowserSession = ({ dirs }) => {
   return { run, pid: () => child?.pid }
 }
 
-// ---- 最小的 DevTools 連線（on 回傳取消訂閱的函式）----
 export const connect = url => new Promise((resolve, reject) => {
   const ws = new WebSocket(url)
-  let seq = 0
+  let seq = 0, open = true
   const pending = new Map(), handlers = new Set()
+  const lost = () => new Error('瀏覽器的偵錯連線斷了')
   ws.onmessage = m => {
     const d = JSON.parse(m.data)
     if (d.id && pending.has(d.id)) { const p = pending.get(d.id); pending.delete(d.id); d.error ? p.reject(new Error(d.error.message)) : p.resolve(d.result) } else for (const h of handlers) h(d)
   }
   ws.onerror = () => reject(new Error('連不上瀏覽器的偵錯連線'))
+  ws.onclose = () => {
+    open = false
+    for (const p of pending.values()) p.reject(lost())
+    pending.clear()
+  }
   ws.onopen = () => resolve({
-    send: (method, params = {}, sessionId) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { resolve: res, reject: rej }); ws.send(JSON.stringify({ id, method, params, sessionId })) }),
+    send: (method, params = {}, sessionId) => new Promise((res, rej) => { if (!open) return rej(lost()); const id = ++seq; pending.set(id, { resolve: res, reject: rej }); ws.send(JSON.stringify({ id, method, params, sessionId })) }),
     on: h => { handlers.add(h); return () => handlers.delete(h) },
-    close: () => { try { ws.close() } catch { /* 已關 */ } },
+    alive: () => open,
+    close: () => { try { ws.close() } catch (e) { console.error(`關偵錯連線時出錯：${e.message}`) } },
   })
 })
 
-// 開一個空白分頁並接上，回傳 { targetId, sessionId, S }（S＝送給這一頁的 send）；用完呼叫 closeTarget
 export const openTarget = async cdp => {
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' })
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })

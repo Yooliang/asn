@@ -40,7 +40,7 @@ export const parseShotArgs = argv => {
     else if (a === '--pixel-tolerance') o.pixelTolerance = num(a, val(), 0, 1)
     else if (a === '--color-tolerance') o.colorTolerance = num(a, val(), 0, 255)
     else if (a === '--timeout') o.timeoutMs = num(a, val(), 1000, 600000)
-    else if (a === '--jobs') o.jobs = Math.floor(num(a, val(), 1, 16))
+    else if (a === '--jobs') o.jobs = Math.floor(num(a, val(), 1, 8))
     else if (a === '--page') o.page = need(a, val())
     else if (a === '--max-width') o.maxWidth = Math.floor(num(a, val(), 1, 100000))
     else if (a === '--shard') o.shard = parseShard(need(a, val()))

@@ -58,7 +58,7 @@ for (const d of ['base', 'new', 'diff']) fs.rmSync(path.join(out, d), { recursiv
 for (const p of intended.problems) console.log(`::error::「故意的差異」清單：${p}`)
 
 const SMOKE_FILES = makeSmokeFiles('asn-shots-files-')
-const session = makeBrowserSession({ dirs: [baseUi, newUi] })
+const sessions = Array.from({ length: opts.repeat > 1 ? 1 : Math.min(opts.jobs, scenarios.length) }, () => makeBrowserSession({ dirs: [baseUi, newUi] }))
 
 async function runShot(cdp, sc, base, { wantCjk = false, isNew = false } = {}) {
   const errors = []
@@ -150,18 +150,17 @@ async function repeatMode(cdp, bases) {
   console.log(md)
   repeatProblems = problems
 }
-async function shootAll(cdp, bases) {
+let next = 0, done = 0
+const rowAt = new Array(scenarios.length)
+async function shootQueue(cdp, bases) {
   if (opts.repeat > 1) return repeatMode(cdp, bases)
   const save = (side, name, r) => {
     fs.mkdirSync(path.join(out, side), { recursive: true })
     if (r.png) fs.writeFileSync(path.join(out, side, `${name}.png`), r.png)
     if (r.lines) fs.writeFileSync(path.join(out, side, `${name}.txt`), r.lines.join('\n') + '\n')
   }
-  let next = 0, done = 0
-  const rowAt = new Array(scenarios.length)
-  const work = async () => {
-   for (let i = next++; i < scenarios.length; i = next++) {
-    const sc = scenarios[i]
+  while (cdp.alive() && next < scenarios.length) {
+    const i = next++, sc = scenarios[i]
     const ts = Date.now()
     const row = { name: sc.name, page: sc.page.split('?')[0], width: scenarioWidth(sc), skin: scenarioSkin(sc), intended: intended.names.get(sc.name)?.file }
     const seen = {}
@@ -169,7 +168,7 @@ async function shootAll(cdp, bases) {
       const a = await runShot(cdp, sc, bases[0], { wantCjk: !cjk, isNew: isNewSettingPage(sc, baseKeys) })
       const b = await runShot(cdp, sc, bases[1])
       save('base', sc.name, a); save('new', sc.name, b); Object.assign(seen, { base: a, next: b })
-      if (a.cjk) cjk = a.cjk
+      if (a.cjk && (!cjk || cjk.ok)) cjk = a.cjk
       if (a.probeWhy) row.baseProbe = a.probeWhy
       if (b.probeWhy) row.newProbe = b.probeWhy
       const errs = [...a.problems.map(p => `基準 ${p}`), ...b.problems.map(p => `新版 ${p}`)]
@@ -196,20 +195,19 @@ async function shootAll(cdp, bases) {
     const st = rowStatus(row, { pixelTolerance: opts.pixelTolerance, tolerance: opts.tolerance })
     console.log(`${isPassing(st) ? '✓' : '✗'} [${++done}/${scenarios.length}] ${sc.name} 結構 ${row.structDiff ?? '—'} 像素 ${row.pixel ? (row.pixel.ratio * 100).toFixed(3) + '%' : '—'}${st === 'ok' ? '' : ` ${st}`} ${((Date.now() - ts) / 1000).toFixed(1)}s`)
     if (st !== 'ok' || row.pixel?.diff) for (const line of explainRow(row, seen)) console.log(`    ${sc.name}｜${line}`)
-   }
   }
-  await Promise.all(Array.from({ length: Math.min(opts.jobs, scenarios.length) }, work))
-  rows.push(...rowAt)
+  if (!cdp.alive()) throw new Error('有一個瀏覽器跑到一半不見了')
 }
-await session.run({
+await Promise.all(sessions.map(session => session.run({
   browserPath, tmpPrefix: 'asn-shots-', fatal, launch: { fixedScale: true, detailed: true },
   onLaunch: child => console.log(`畫面截圖比對：瀏覽器 ${browserPath}（PID ${child.pid}）；情境 ${scenarios.length} 個；輸出 ${out}`),
-  body: shootAll,
+  body: shootQueue,
   onError: e => {
     console.error(`畫面截圖比對出錯：${e.message}`)
     rows.push({ name: '(整體)', page: '', width: 0, skin: '', error: e.message })
   },
-})
+})))
+rows.unshift(...rowAt.filter(Boolean))
 
 if (opts.repeat > 1) await exitFlushed(repeatProblems === null || repeatProblems.length ? 3 : 0)
 const seconds = secondsSince(t0)
@@ -221,6 +219,6 @@ if (!cjk && !rows.some(r => r.name === '(整體)') && scenarios.length) cjk = { 
 const broken = toolBroken({ rows, meta, cjk })
 writeReport(formatReport({ rows, meta, cjk, coverageMissing: cov.missing, opts, intended }))
 const failed = strictFailed({ rows, cjk, opts, intended, countMismatch: rows.length !== scenarios.length && !rows.some(r => r.name === '(整體)') })
-console.log(`畫面截圖比對：${rows.length} 個情境、耗時 ${seconds} 秒、報告 ${path.join(out, 'report.md')}${cjk && !cjk.ok ? `\n🔴 中文字檢查失敗：${cjk.why}` : ''}`)
+console.log(`畫面截圖比對：${done} 個情境、耗時 ${seconds} 秒、報告 ${path.join(out, 'report.md')}${cjk && !cjk.ok ? `\n🔴 中文字檢查失敗：${cjk.why}` : ''}`)
 if (broken) console.log(`::warning::畫面截圖比對工具自己壞了：${broken}`)
 await exitFlushed(broken ? 3 : opts.strict && failed ? 1 : 0)
