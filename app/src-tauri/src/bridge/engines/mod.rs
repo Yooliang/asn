@@ -23,7 +23,9 @@ pub mod codex_ops;
 #[path = "../../vendors/codex/codex_state.rs"]
 pub mod codex_state;
 #[path = "../../vendors/codex/codex_lock.rs"]
-pub mod codex_lock; pub mod codex_shared;
+pub mod codex_lock;
+#[path = "../../vendors/codex/codex_shared.rs"]
+pub mod codex_shared;
 #[path = "../../vendors/grok/grok_adopt.rs"]
 pub mod grok_adopt;
 #[path = "../../vendors/grok/grok_args.rs"]
