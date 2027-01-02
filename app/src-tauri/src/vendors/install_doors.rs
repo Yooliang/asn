@@ -29,8 +29,8 @@ mod tests {
     #[test]
     fn _9542_沒登記的工具查不到_更新判斷照各家登記() {
         assert!(of("pi").is_none());
-        assert!((of("claude").unwrap().updatable)(None), "Claude 照舊可更新");
-        assert!(!(of("codex").unwrap().updatable)(None), "Codex 找不到程式就不算我們裝的");
-        assert!(!(of("agy").unwrap().updatable)(None), "agy 找不到程式就不算我們裝的");
+        assert!((of("claude").unwrap().updatable)(None));
+        assert!(!(of("codex").unwrap().updatable)(None));
+        assert!(!(of("agy").unwrap().updatable)(None));
     }
 }
