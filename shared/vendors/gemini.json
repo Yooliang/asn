@@ -129,8 +129,8 @@
           "status": "done"
         },
         "subagents": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "名單寫幾件在跑，照記錄檔最近有沒有動來算，做完後最多晚 90 秒才少一件；看不到名字；沒有真的叫它的程式試"
         },
         "stuck": {
           "status": "partial",

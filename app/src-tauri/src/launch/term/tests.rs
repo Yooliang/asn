@@ -2248,20 +2248,16 @@ mod mux_mode {
 
     const MUX_PID: u32 = 4000;
 
-    /// #2424 A：暫存的列重試接回（測試放在 launch/term_reclaim_tests.rs）。
-    /// 用 `include!`（路徑相對於這支檔案所在的 launch/）而不是 `#[path]`：`#[path]` 在行內模組裡會穿過不存在的資料夾，Linux 編譯不過
     mod reclaim_retry { include!("../term_reclaim_tests.rs"); }
-    mod pi_window { include!("../term_pi_window_tests.rs"); }
+    mod pi_window { include!("../../vendors/pi/pi_window_tests.rs"); }
 
-    /// #2424 B／C：開窗逾時找回窗格、夥伴的終端三種狀態
-    /// 同上用 `include!`（路徑相對於 launch/）
     mod spawn_recover {
         include!("../term_spawn_recover_tests.rs");
     }
 
     mod crash_exit { include!("../term_crash_exit_tests.rs"); } mod any_vendor_menu { include!("../term_any_vendor_menu_tests.rs"); }
     mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); } mod login_code_send { include!("../term_login_code_tests.rs"); } mod multi_question { include!("../term_multi_question_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod letter_seat { include!("../term_letter_seat_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); } mod agy_marker { include!("../../vendors/gemini/agy_term_marker_tests.rs"); } mod agent_rows { include!("../term_agent_rows_tests.rs"); } mod opened_by { include!("../term_opened_by_tests.rs"); } mod quit_gone { include!("../term_quit_gone_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod letter_seat { include!("../term_letter_seat_tests.rs"); } mod codex_rows { include!("../../vendors/codex/term_codex_rows_tests.rs"); } mod agy_marker { include!("../../vendors/gemini/agy_term_marker_tests.rs"); } mod agent_rows { include!("../term_agent_rows_tests.rs"); } mod opened_by { include!("../term_opened_by_tests.rs"); } mod quit_gone { include!("../term_quit_gone_tests.rs"); }
 
     #[cfg(term_host)]
     mod t1818 {
