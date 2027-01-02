@@ -147,7 +147,7 @@
         },
         "quota": {
           "status": "partial",
-          "why": "算 Claude 那一份額度（擁有者定），只有一個 Claude 帳號時帳號頁看得到；pi 自己寫明扣的是加購用量，加購還剩多少讀不到"
+          "why": "算 Claude 那一份額度（擁有者定），只有一個 Claude 帳號、pi 又是用訂閱登入時，帳號頁看得到；用金鑰的不算；pi 自己寫明扣的是加購用量，加購還剩多少讀不到"
         },
         "limit-told": {
           "status": "done"

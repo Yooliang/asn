@@ -37,7 +37,7 @@ async function start(t, getContextUsage, getEntries = () => [], getHeader = () =
     isIdle: () => true,
     model: { id: 'claude-x', provider: 'anthropic' },
     sessionManager: { getSessionId: () => SID, getEntries, getHeader },
-    modelRegistry: { getAvailable: () => more.models ?? [], getAll: () => more.models ?? [] },
+    modelRegistry: { getAvailable: () => more.models ?? [], getAll: () => more.models ?? [], ...more.registry },
     ...(getContextUsage ? { getContextUsage } : {}),
   }
   const fire = async (name) => {
@@ -160,4 +160,18 @@ test('#6999 收到換型號加思考強度的請求：先換型號再換檔，�
   await s.fire('thinking_level_select')
   assert.equal(s.read().thinking, 'max')
   await s.stop()
+})
+
+test('#1918 登記檔寫現在這個型號用的是訂閱還是金鑰，問的是 pi 自己；問不到、問的時候出錯就不寫', async (t) => {
+  const asked = []
+  const told = async (isUsingOAuth) => {
+    const s = await start(t, undefined, undefined, undefined, { registry: { isUsingOAuth } })
+    const rec = s.read()
+    await s.stop()
+    return rec.login
+  }
+  assert.equal(await told((m) => asked.push(m.provider) > 0), 'plan')
+  assert.equal(await told(() => false), 'key')
+  assert.deepEqual(asked, ['anthropic'])
+  for (const odd of [undefined, () => 'yes', () => { throw new Error('x') }]) assert.equal(await told(odd), undefined)
 })
