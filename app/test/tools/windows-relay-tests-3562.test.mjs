@@ -34,9 +34,9 @@ function windowsFilters() {
   const src = read('.github/workflows/asn-linux-build.yml')
   const job = src.split(/^  windows-check:$/m)[1]?.split(/^  [a-z][a-z0-9-]*:$/m)[0]
   assert.ok(job, '找不到 windows-check 工作')
-  const line = job.split('\n').find(l => l.includes('cargo test --locked --lib -j 2 --'))
+  const line = job.split('\n').find(l => l.includes('cargo test --locked --lib -- '))
   assert.ok(line, 'windows-check 沒有挑測試的那一行')
-  return line.split(' -j 2 -- ')[1].trim().replace(/"$/, '').split(/\s+/)
+  return line.split(' --lib -- ')[1].trim().replace(/"$/, '').split(/\s+/)
 }
 
 function testNames(moduleName) {

@@ -30,6 +30,7 @@ const NO_PREFLIGHT = [
   'wezterm-build.yml:scope', 'wezterm-build.yml:wezterm-gate',
 ]
 const NOT_ON_LINUX_CI = ['powershell', 'schtasks.exe', 'taskkill', 'zig']
+const ONLY_ON_GITHUB = ['tauri-driver']
 
 test('清單的格式：七欄、種類與誰裝都認得、沒有重複、寫到的工作都是真的可以搬到自己機器的工作', () => {
   assert.equal(raw.split('\n')[0], HEAD.join('\t'))
@@ -82,7 +83,7 @@ test('測試與建置腳本直接寫名字啟動的程式，都登記在清單�
   const found = literalSpawns(root, ['app/test', 'build', 'ci', 'supabase/test', 'site_console', 'site_demo', 'site_webapp', 'plugins', 'release'])
   assert.ok(found.size >= 10, `只掃到 ${found.size} 種，掃描可能失效`)
   const known = new Set(rows.flatMap(commandsOf))
-  assert.deepEqual([...found].filter(([c]) => !known.has(c) && !NOT_ON_LINUX_CI.includes(c)).map(([c, files]) => `${c}：${files[0]}`), [])
+  assert.deepEqual([...found].filter(([c]) => !known.has(c) && !NOT_ON_LINUX_CI.includes(c) && !ONLY_ON_GITHUB.includes(c)).map(([c, files]) => `${c}：${files[0]}`), [])
 })
 
 test('同一個套件不會一邊寫機器先裝好、一邊由工作自己裝；寫工作自己裝的系統套件真的有人裝', () => {

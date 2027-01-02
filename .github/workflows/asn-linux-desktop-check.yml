@@ -1,6 +1,12 @@
 name: ASN Linux 電腦版實跑檢查
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/asn-linux-desktop-check.yml'
+      - 'app/src-tauri/Cargo.toml'
+      - 'app/src-tauri/Cargo.lock'
   pull_request:
     paths:
       - '.github/workflows/asn-linux-desktop-check.yml'
@@ -35,7 +41,7 @@ concurrency:
 
 jobs:
   desktop-check:
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
@@ -78,6 +84,7 @@ jobs:
           workspaces: product/app/src-tauri -> target
           key: linux-desktop-check
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
 
       - name: 安裝 tauri-driver
         run: cargo install tauri-driver --version 2.2.0 --locked

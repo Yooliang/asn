@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { spawnSync } from 'node:child_process'
+import { loadWorkflow, stepsOf } from '../helpers/workflow-model.mjs'
 import { ancestry, fakeClaudeScript, parentOf, sessionOf, inkRatio } from '../../../build/linux-desktop-check.mjs'
 
 test('父程序鏈照 /proc 的 stat 往上走，名字裡有括號和空白也不會認錯', () => {
@@ -66,4 +67,24 @@ test('整片同一個顏色的截圖認得出來，有內容的認得出來', ()
   const src = fs.readFileSync(new URL('../../../build/linux-desktop-check.mjs', import.meta.url), 'utf8')
   assert.match(src, /inkRatio\(png\) > 0\.01/)
   assert.match(src, /await painted\(\)\n    await sleep\(1500\)\n    await shot\('after-reattach'\)/)
+})
+
+test('#9306 相依套件換了，主線會先編一次存快取，之後的 PR 才有得用', () => {
+  const raw = fs.readFileSync(new URL('../../../.github/workflows/asn-linux-desktop-check.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const problems = src => {
+    const { on, jobs } = loadWorkflow(src).wf
+    const cache = stepsOf(jobs['desktop-check']).find(s => String(s.uses).startsWith('Swatinem/rust-cache@'))
+    const out = []
+    if (String(on.push?.branches) !== 'main') out.push('只有主線推上去才存快取')
+    for (const f of ['app/src-tauri/Cargo.lock', 'app/src-tauri/Cargo.toml', '.github/workflows/asn-linux-desktop-check.yml']) if (!on.push?.paths?.includes(f)) out.push(`改了 ${f} 要重存快取`)
+    if (jobs['desktop-check']['runs-on'] !== 'ubuntu-24.04') out.push('存快取的主線和讀快取的 PR 要在同一種機器：資料夾位置不同就讀不到')
+    if (String(cache?.with?.['cache-on-failure']) !== 'true') out.push('後面的實跑紅了，編好的相依套件還是要存')
+    if (cache?.with?.['save-if'] !== "${{ github.ref == 'refs/heads/main' }}") out.push('主線那一次要真的存')
+    return out
+  }
+  assert.deepEqual(problems(raw), [])
+  assert.ok(problems(raw.replace(/  push:\n[\s\S]*?(?=  pull_request:)/, '')).length > 0, '主線不跑就永遠存不進去')
+  assert.ok(problems(raw.replace("save-if: ${{ github.ref == 'refs/heads/main' }}", 'save-if: false')).length > 0)
+  assert.ok(problems(raw.replace('    runs-on: ubuntu-24.04\n', "    runs-on: ${{ vars.X && 'x' || 'ubuntu-24.04' }}\n")).some(p => /同一種機器/.test(p)))
+  assert.ok(problems(raw.replace('          cache-on-failure: true\n', '')).some(p => /還是要存/.test(p)))
 })
