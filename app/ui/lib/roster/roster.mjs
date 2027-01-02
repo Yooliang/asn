@@ -35,13 +35,20 @@ export function usageOf(raw, at = Date.now()) {
   return {
     has: true, account: null, ctxPct: null, ...compactFields, tokens,
     ageSec: usageNum(raw.age_s ?? raw.age_sec), ageAt: at, device: typeof raw.device === 'string' ? raw.device.trim().slice(0, 60) : '',
+    login: ['plan', 'key'].includes(raw.login) ? raw.login : null,
     calc: 'idle', calcError: '',
     firstAt: activeAtOf(raw.first_at), sinceAt: activeAtOf(raw.since_at), sinceTotal: usageNum(raw.since_total),
     customConfig: typeof raw.custom_config === 'boolean' ? raw.custom_config : null,
-    login: ['plan', 'key'].includes(raw.login) ? raw.login : null,
   }
 }
-export const DEVICE_LIVE_STATUSES = LIVE_SCREEN_STATUSES
+/**
+ * 「設備」層級的在線狀態（#1830）：這台設備上有沒有任何條目在名單裡。buildFriends 對在線條目只會給出這幾種
+ * （statusOf／等待認出的條目 awaiting／程序條目 running）。白名單：offline、通知對話的 none、空值、不認得的值一律不算在線。
+ * 注意：stopped（內建通道的工作者被關閉）也算在線——節點還有心跳，設備是活的。
+ * 所以只能用來判斷「設備在不在線」（設備在線、自動隱藏、永久移除自動解除、開新夥伴的設備清單）；
+ * **不能**拿來判斷「這個夥伴能不能收信、能不能叫醒」（stopped 的夥伴收不到信）。
+ */
+export const DEVICE_LIVE_STATUSES = LIVE_SCREEN_STATUSES   // 清單來自 partner-status.mjs 的唯一對照表（要重新登入、額度用完、狀態不明的夥伴所在的設備一樣是活的）
 export const isDeviceLiveStatus = s => DEVICE_LIVE_STATUSES.includes(s)
 
 // 本機程序掃描的條目是暫時性的顯示（程式結束就該消失），不是會留下往來的好友：
