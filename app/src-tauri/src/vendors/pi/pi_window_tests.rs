@@ -1,7 +1,7 @@
 use super::*;
 use crate::launch::win_term::WinOpenError;
 
-mod mux_down { include!("term_pi_mux_down_tests.rs"); }
+mod mux_down { include!("pi_mux_down_tests.rs"); }
 
 const NONCE: &str = "n0nce";
 
@@ -85,7 +85,7 @@ fn _3113_背景開的_pi_在盯有沒有一開就結束之前就藏起來() {
     let hidden: Vec<Vec<String>> = rig.runner.args().into_iter().filter(|a| a.first().is_some_and(|x| x == "hide-window")).collect();
     assert_eq!(hidden, [vec!["hide-window".to_string(), gui.to_string(), "0".to_string()]], "藏一次，而且在開始盯之前");
     assert!(!rig.runner.inner.sleeps.borrow().is_empty(), "藏完才開始盯");
-    assert!(include_str!("term/facade.rs").contains("TermService::start_pi_with(self, cwd, argv, env, hidden)?"), "背景開的意思要交進開窗那支");
+    assert!(include_str!("../../launch/term/facade.rs").contains("TermService::start_pi_with(self, cwd, argv, env, hidden)?"), "背景開的意思要交進開窗那支");
 }
 
 #[test]

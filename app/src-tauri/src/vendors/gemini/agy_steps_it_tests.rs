@@ -216,3 +216,49 @@ async fn _3865_agy_讀子代理那段對話的長輸出_照常做完_不中止()
     assert!(b.contains("tool-done: read_file"), "{b}");
     assert!(!h.log_text().contains("接回同一段對話"), "{}", h.log_text());
 }
+
+fn wrote(brain: &Path, conv: &str, ago_ms: u64) {
+    let dir = brain.join(conv).join(".system_generated").join("logs");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = std::fs::File::create(dir.join("transcript.jsonl")).unwrap();
+    file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_millis(ago_ms)).unwrap();
+}
+
+#[test]
+fn _1918_agy_子代理最近有寫記錄才算在跑_安靜太久或這一輪之前的不算() {
+    let uh = agy_home();
+    let list = uh.path().join("conv").join(".system_generated").join("subagents");
+    std::fs::create_dir_all(&list).unwrap();
+    for (id, ago_ms) in [("sub-b", 1_000), ("sub-a", 60_000), ("sub-old", 200_000)] {
+        std::fs::write(list.join(format!("{id}.json")), json!({ "conversationId": id, "state": "SUBAGENT_STATE_ALIVE" }).to_string()).unwrap();
+        wrote(uh.path(), id, ago_ms);
+    }
+    std::fs::write(list.join("sub-new.json"), json!({ "conversationId": "sub-new" }).to_string()).unwrap();
+    let ids = |turn_ms| engines::agy_quiet::subagents_at_work(uh.path(), "conv", turn_ms, crate::heartbeat::now_ms()).into_iter().map(|w| (w.id, w.kind)).collect::<Vec<_>>();
+    let sub = |id: &str| (id.to_string(), "subagent".to_string());
+    assert_eq!(ids(600_000), [sub("sub-a"), sub("sub-b")]);
+    assert_eq!(ids(30_000), [sub("sub-b")], "這一輪才開始 30 秒，更早寫的是上一輪的");
+}
+
+#[tokio::test]
+async fn _1918_背景_gemini_開的子代理_名單寫幾件_回信後歸零() {
+    let uh = agy_home();
+    let up = uh.path().display().to_string();
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[("USERPROFILE", &up)], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", &subagent_message(&uh, 6000, "busy"))).await;
+    let mut got = json!(null);
+    for _ in 0..180 {
+        h.set.refresh_all().await;
+        let w = h.set.windows().pop().unwrap();
+        let tasks = crate::launch::tasks::tasks_query(crate::launch::TasksReq { partner_id: crate::bridge::alert_key::test_partner("Gemini"), window: Some(Ok(w.pid)) }).unwrap();
+        got = json!([w.detail, tasks["count"], tasks["items"][0]["id"], tasks["items"][0]["description"]]);
+        if got[1] == 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+    }
+    assert_eq!(got, json!(["背景工作 1 件", 1, "sub-b", "子代理（看不到名字）"]));
+    h.wait("回信", |h| h.bodies().iter().any(|b| b.contains("sub-done"))).await;
+    h.set.refresh_all().await;
+    assert_eq!(h.set.windows().pop().unwrap().detail, None);
+}

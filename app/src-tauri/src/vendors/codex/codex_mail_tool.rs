@@ -27,5 +27,5 @@ pub(super) fn add_mail_tool(args: &mut Vec<String>, command: &str, cli: Option<&
 }
 
 #[cfg(test)]
-#[path = "mail_tool_tests.rs"]
+#[path = "codex_mail_tool_tests.rs"]
 mod tests;

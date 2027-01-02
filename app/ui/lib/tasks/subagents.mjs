@@ -3,7 +3,7 @@ import { codexManageOn } from '../core/flags.mjs'
 
 export const hasSubagents = engine => engine === 'claude' || engine === 'pi' || (engine === 'codex' && codexManageOn())
 
-const SUBAGENTS_IN_TASKS = ['grok', 'minimax']
+const SUBAGENTS_IN_TASKS = ['gemini', 'grok', 'minimax']
 export const subagentsInTasks = vendor => SUBAGENTS_IN_TASKS.includes(vendor)
 
 export const SUBAGENT_POLL_MS = 5000
