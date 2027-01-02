@@ -775,7 +775,7 @@ pub(in crate::launch) use self::startup_ask::hidden_key_line;
 #[path = "../vendors/claude/claude_plan.rs"] mod plan;
 #[cfg(test)] #[path = "../vendors/claude/claude_plan_tests.rs"] mod plan_tests;
 #[cfg(test)]
-mod new_ask_tests;
+#[path = "../vendors/claude/claude_new_ask_tests.rs"] mod new_ask_tests;
 #[cfg(test)]
 mod narrow_ask_tests;
 #[allow(unused_imports)]
