@@ -1,4 +1,4 @@
-use super::compacted::Packed;
+use super::compacted::{Compacted, Packed};
 use super::usage_tests::{fake_client_as, fake_client_env};
 use super::ContextRead;
 use std::sync::Arc;
@@ -172,4 +172,7 @@ fn _1918_接回時重播的舊用量不再算一次() {
     replay();
     p.carry_on("s", None);
     assert_eq!((p.whole_talk("s"), p.of("s")), (None, None));
+    p.carry_on("s", Some(u64::MAX));
+    assert_eq!(p.whole_talk("s"), Some(u32::MAX.into()), "太大就停在上限，不變回零");
+    assert_eq!(Compacted::counted(u64::MAX, 1).map(|c| c.times), Some(u32::MAX));
 }

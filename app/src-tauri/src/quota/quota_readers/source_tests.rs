@@ -104,7 +104,11 @@ fn with_read<R>(vendor: &'static str, email: &str, left_pct: i64, look: impl FnO
 
 #[test]
 fn _1918_只要某一家的帳號列_別家的不混進來() {
-    let (minimax, claude) = with_read("minimax", "rows-of@x.test", 40, || with_read("claude", "rows-of@c.test", 70, || (rows_of("minimax", NOW), rows_of("claude", NOW))));
+    let read: ReadWindows = HashMap::from([
+        ("minimax", HashMap::from([("rows-of@x.test".into(), vec![json!({ "kind": "5h", "left_pct": 40 })])])),
+        ("claude", HashMap::from([("rows-of@c.test".into(), vec![json!({ "kind": "5h", "left_pct": 70 })])])),
+    ]);
+    let (minimax, claude) = (super::store::rows_of_read(&read, "minimax"), super::store::rows_of_read(&read, "claude"));
     let has = |rows: &[Value], email: &str, left_pct: i64| rows.iter().any(|r| r["email"] == email && r["windows"][0]["left_pct"] == left_pct);
     assert!(has(&minimax, "rows-of@x.test", 40) && minimax.iter().all(|r| r["vendor"] == "minimax"), "{minimax:?}");
     assert!(has(&claude, "rows-of@c.test", 70) && claude.iter().all(|r| r["vendor"] == "claude"), "{claude:?}");

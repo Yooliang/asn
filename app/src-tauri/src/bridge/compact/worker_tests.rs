@@ -53,3 +53,21 @@ fn _9229_minimax_的額度_知道登入哪個就用那個_不知道時只貼一�
     assert_eq!(quota(&["a@x.test", "b@x.test"]), LEFT, "現在登入的是 b");
     assert_eq!(quota(&["a@x.test"]), Quota::Unknown, "貼的是別的帳號，不算");
 }
+
+#[test]
+fn _1918_gemini_的額度_只讀到一個帳號才用_讀到兩個或太舊都當不確定() {
+    let home = tempfile::tempdir().unwrap();
+    let now = crate::heartbeat::now_ms() as i64;
+    let quota = || own_quota(&runs("agy"), home.path(), &ReadWindows::new(), now);
+    let told = |email: &str, at: i64| {
+        let line = json!({ "email": email, "quota": { "gemini-weekly": { "remaining_fraction": 0.4, "reset_time": crate::quota_core::iso_secs(now + 86_400_000) } } }).to_string();
+        crate::gemini_quota::record(home.path(), &crate::gemini_quota::parse_statusline(&line, at).unwrap(), at).unwrap();
+    };
+    assert_eq!(quota(), Quota::Unknown);
+    told("old@x.test", now - 2 * 3_600_000);
+    assert_eq!(quota(), Quota::Unknown, "太久以前的不算");
+    told("me@x.test", now - 60_000);
+    assert_eq!(quota(), LEFT);
+    told("other@x.test", now - 60_000);
+    assert_eq!(quota(), Quota::Unknown, "兩個帳號都剛讀過，分不出它用哪個");
+}

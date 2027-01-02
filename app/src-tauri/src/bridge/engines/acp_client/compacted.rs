@@ -24,6 +24,12 @@ fn fell(before: Option<ContextRead>, now: ContextRead) -> bool {
     left > 0 && was >= size / 2 && left < was / 2
 }
 
+impl Compacted {
+    pub fn counted(times: u64, last_ms: u64) -> Option<Compacted> {
+        (times > 0).then(|| Compacted { times: times.try_into().unwrap_or(u32::MAX), last_ms, read_ms: 0, whole: true })
+    }
+}
+
 impl Packed {
     pub(super) fn of_program(command: &str) -> Packed {
         let vendor = crate::vendor_adapter::by_program(super::super::acp_worker::program_name(command));
