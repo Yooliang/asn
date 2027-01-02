@@ -32,6 +32,7 @@ export const AsnAdvancedSettings = {
           <slot name="tools" :vendor="page.key"><asn-status v-if="!own" kind="empty" :text="ADVANCED_TEXT.phoneTools"></asn-status></slot>
           <slot v-if="page.key === 'claude'" name="claude"></slot>
           <slot v-else-if="page.key === 'pi'" name="pi"></slot>
+          <slot v-else-if="page.key === 'minimax'" name="minimax"></slot>
         </template>
       </div>
     </template>
@@ -49,6 +50,7 @@ export const AsnAdvancedSettings = {
         <slot name="tools" :vendor="page.key"><div class="m-card" v-if="!own"><asn-status kind="empty" :text="ADVANCED_TEXT.phoneTools"></asn-status></div></slot>
         <slot v-if="page.key === 'claude'" name="claude"></slot>
         <slot v-else-if="page.key === 'pi'" name="pi"></slot>
+        <slot v-else-if="page.key === 'minimax'" name="minimax"></slot>
       </template>
     </template>`,
 }
