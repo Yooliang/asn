@@ -69,7 +69,7 @@ test('pi 視窗：切換模型可按（向 pi 查清單）、子代理看得到�
   assert.equal(modelRoute(F({ engine: 'pi' }), 'H'), 'pi')
   assert.deepEqual([v.subs.ok, v.subs.reason], [true, ''])
   assert.equal(view(F({ engine: 'codex' })).subs.reason, '看不到這一家的子代理')
-  assert.deepEqual(['grok', 'minimax', 'gemini'].map(engine => view(F({ engine })).subs.reason), ['這一家的子代理列在「工作項目」', '這一家的子代理列在「工作項目」', '看不到這一家的子代理'], '#9229')
+  assert.deepEqual(['grok', 'minimax', 'gemini', 'muse-code'].map(engine => view(F({ engine })).subs.reason), ['這一家的子代理列在「工作項目」', '這一家的子代理列在「工作項目」', '這一家的子代理列在「工作項目」', '看不到這一家的子代理'], '#9229、#1918')
   assert.equal(view(F({ engine: 'pi', node: 'W' })).subs.reason, '視窗在另一台電腦上')
   assert.equal(v.window.label, '終端', 'pi 照一般夥伴放「終端」')
   assert.deepEqual([modelRoute(F(), 'H'), modelRoute(F({ node: 'W' }), 'H')], ['local', 'remote'], 'Claude 用同一個切換模型框')

@@ -4,6 +4,7 @@ pub(crate) mod agents;
 mod daemon;
 #[path = "../vendors/codex/codex_desk.rs"]
 pub(crate) mod desk;
+#[path = "../vendors/codex/codex_mail_tool.rs"]
 mod mail_tool;
 #[path = "../vendors/codex/codex_opened.rs"]
 mod opened;
