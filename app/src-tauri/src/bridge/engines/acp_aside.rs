@@ -127,6 +127,16 @@ impl Talk {
         self.named.push(Work { id: id.into(), name: crate::text_clip::clip_chars(&one, NAME_MAX), kind: kind.into() });
     }
 
+    pub fn children(&mut self, told: &Value) {
+        let members = told.pointer("/snapshot/members").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+        let running: Vec<&Value> = members.iter().filter(|m| ["running", "waiting"].iter().any(|s| str_at(m, "/status").starts_with(s))).collect();
+        self.live.retain(|l| running.iter().any(|m| str_at(m, "/sessionId") == l.task));
+        for m in running {
+            self.alive(str_at(m, "/sessionId"));
+            self.name(str_at(m, "/sessionId"), str_at(m, "/task"), "subagent");
+        }
+    }
+
     pub fn running(&self) -> Vec<Work> {
         let named = |id: String| self.named.iter().find(|w| w.id == id).cloned().unwrap_or(Work { id, name: String::new(), kind: String::new() });
         self.left().into_iter().map(named).collect()
