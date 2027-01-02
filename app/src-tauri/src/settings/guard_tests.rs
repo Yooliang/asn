@@ -42,7 +42,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("vendors/codex/codex_accounts.rs", 1),
     ("launch/cwds.rs", 1),
     ("vendors/pi/pi_launch.rs", 1),
-    ("launch/pi_setup.rs", 1),
+    ("vendors/pi/pi_setup.rs", 1),
     ("launch/term/watch.rs", 1),
     ("bridge/roster/mod_gate.rs", 1),
     ("statusline_restore.rs", 2),
@@ -233,8 +233,6 @@ fn 私有檔與私有資料夾的權限位只准在出口與例外清單內且�
 fn 已搬進共用層的甲組檔案不在清單且計數為零() {
     let moved = ["launch-prefs", "bridge", "voice", "acct-prefs", "agent-setup-prefs", "quota-readers", "pi-auto", "asn-me", "asn-onboard", "asn-chats"];
     let json_pending: Vec<&str> = PENDING_JSON.iter().map(|(f, _)| *f).collect();
-    // 注意 settings.json 這個檔名 pi／Claude 也有，所以不用檔名掃；改查「甲組檔案的擁有者」不在清單
-    // （launch/cwds.rs、launch/pi_setup.rs 在清單裡，只因為它們另外唯讀外部程式的檔，已在清單註明）
     for f in ["settings/docs.rs", "settings/raw.rs", "settings/mod.rs", "launch/prefs.rs", "bridge/mod.rs", "media/voicecfg.rs", "mailroom/names.rs", "quota/quota_readers.rs", "accounts/acct_remote.rs", "agent_setup/switch.rs", "me.rs"] {
         assert!(!json_pending.contains(&f), "{f} 已搬進共用層，不准出現在 PENDING_JSON（次數要是 0）");
     }
