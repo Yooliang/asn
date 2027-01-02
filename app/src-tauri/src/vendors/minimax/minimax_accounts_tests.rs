@@ -211,7 +211,7 @@ fn _9272_minimax_帳號_別區的_缺權杖的_分不出哪一筆的_都不算�
 }
 
 #[test]
-fn _9272_minimax_帳號_換去另一區_離開的那一區被占住或正在更新_兩區都不動() {
+fn _9272_minimax_帳號_換去另一區_離開的那一區被占住_或哪一區正在更新_兩區都不動() {
     let p = Pc::two_regions();
     let before = [p.live("en"), p.live("cn")];
     let busy = Err(fixed("zh-Hant", "minimax_account.busy").to_string());
@@ -220,11 +220,16 @@ fn _9272_minimax_帳號_換去另一區_離開的那一區被占住或正在更�
     assert_eq!(p.go("b@x.test"), busy);
     std::fs::remove_dir(&lock).unwrap();
     assert_eq!([p.live("en"), p.live("cn")], before);
-    let mut state: serde_json::Value = serde_json::from_str(&before[0][1]).unwrap();
-    state["status"] = json!("refreshing");
-    p.write("en", "auth-state.json", &state.to_string());
-    assert_eq!(p.go("b@x.test"), busy);
-    assert_eq!((p.live("en"), p.live("cn")), ([before[0][0].clone(), state.to_string()], before[1].clone()));
+    for (at, region) in ["en", "cn"].into_iter().enumerate() {
+        let mut state: serde_json::Value = serde_json::from_str(&before[at][1]).unwrap();
+        state["status"] = json!("refreshing");
+        p.write(region, "auth-state.json", &state.to_string());
+        assert_eq!(p.go("b@x.test"), busy, "{region}");
+        let mut want = before.clone();
+        want[at][1] = state.to_string();
+        assert_eq!([p.live("en"), p.live("cn")], want);
+        p.write(region, "auth-state.json", &before[at][1]);
+    }
 }
 
 #[test]
