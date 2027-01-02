@@ -3,7 +3,7 @@ use super::*;
 use crate::bridge::compact::{Ctx, Quota, Win};
 use crate::launch::codex_open::succeed::Answer;
 
-const REAL: &str = include_str!("../../../../tests/fixtures/codex-rollouts/compact-0.180.0.jsonl");
+const REAL: &str = include_str!("../../../tests/fixtures/codex-rollouts/compact-0.180.0.jsonl");
 const OPENED: u64 = 1_798_353_600_000;
 
 fn stamp(ms: u64) -> String {
