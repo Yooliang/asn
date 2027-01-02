@@ -137,7 +137,7 @@ fn wire_sample() -> Vec<VendorModels> {
         VendorModels { partial: true, ..VendorModels::from_list(Vendor::Codex, vec![entry("gpt-6-luna", "GPT-6 Luna"), entry("gpt-5.6-terra", "GPT-5.6 Terra")]) },
         gemini,
         VendorModels::pending(Vendor::Pi),
-        claude_unsupported(),
+        VendorModels::from_text(Vendor::Claude, ""),
     ]
 }
 
@@ -292,6 +292,13 @@ fn bad_os() -> OsString {
     }
 }
 
+fn env_of(v: Vendor, vars: &[(OsString, OsString)]) -> Vec<(String, String)> {
+    match &v.source().reads {
+        sources::Reads::Command { env, .. } => env(vars),
+        _ => panic!("{} 不是跑一句指令就問得到的", v.id()),
+    }
+}
+
 const USER_ENV: [(&str, &str); 9] = [
     ("PATH", "/bin"),
     ("AWS_PROFILE", "p"),
@@ -308,7 +315,7 @@ const USER_ENV: [(&str, &str); 9] = [
 fn pi_環境_繼承整份_只擋_asn_自己的金鑰() {
     let mut vars = os(&USER_ENV);
     vars.extend(os(&[("ASN_RELAY_KEY", "k"), ("asn_relay_anon_key", "a"), ("IRORI_RELAY_KEY", "k2"), ("Irori_Relay_Anon_Key", "a2")]));
-    let got = pi_env_from(&vars);
+    let got = whole_env_from(&vars);
     let n = names(&got);
     for k in ["ASN_RELAY_KEY", "ASN_RELAY_ANON_KEY", "IRORI_RELAY_KEY", "IRORI_RELAY_ANON_KEY"] {
         assert!(!n.contains(&k.to_string()), "{k} 不能傳給子程序：{n:?}");
@@ -322,9 +329,9 @@ fn pi_環境_繼承整份_只擋_asn_自己的金鑰() {
 fn agy_與_codex_環境_各走既有規則() {
     let mut vars = os(&USER_ENV);
     vars.extend(os(&[("ASN_RELAY_KEY", "k"), ("OPENAI_API_KEY", "o"), ("CODEX_HOME", "/c"), ("CODEX_THREAD_ID", "t"), ("USERPROFILE", "C:/u")]));
-    let agy = names(&agy_env_from(&vars));
+    let agy = names(&clean_env_from(&vars));
     assert_eq!(agy, ["PATH", "USERPROFILE"], "agy＝acp_clean_env 白名單，與工作者原生通道相同");
-    let codex = codex_env_from(&vars);
+    let codex = env_of(Vendor::Codex, &vars);
     let n = names(&codex);
     assert!(n.contains(&"CODEX_HOME".into()) && n.contains(&"AWS_PROFILE".into()) && n.contains(&"HTTP_PROXY".into()), "{n:?}");
     for k in ["ASN_RELAY_KEY", "OPENAI_API_KEY", "CODEX_THREAD_ID"] {
@@ -341,12 +348,11 @@ fn 環境裡有非_utf8_的變數_不_panic_也不整份丟掉_只略過那一�
     assert!(bad_os().to_str().is_none(), "測試資料本身要不是 UTF-8");
     let all = utf8_vars(&vars);
     assert_eq!(all.len(), 4, "壞的兩個略過、其餘都在：{all:?}");
-    let pi = names(&pi_env_from(&vars));
+    let pi = names(&whole_env_from(&vars));
     assert!(pi.contains(&"AWS_PROFILE".into()) && pi.contains(&"HTTP_PROXY".into()) && !pi.contains(&"BAD_VALUE".into()), "{pi:?}");
-    assert!(names(&agy_env_from(&vars)).contains(&"PATH".into()));
-    assert!(names(&codex_env_from(&vars)).contains(&"HOME".into()));
-    // 真的環境也走 vars_os：不會 panic
-    let _ = (pi_env(), os_vars());
+    assert!(names(&clean_env_from(&vars)).contains(&"PATH".into()));
+    assert!(names(&env_of(Vendor::Codex, &vars)).contains(&"HOME".into()));
+    let _ = (whole_env_from(&os_vars()), os_vars());
 }
 
 fn fail(v: Vendor, why: &str) -> VendorModels {
@@ -601,97 +607,9 @@ fn grok_三種讀不到各有各的代碼_原因進_log_不上雲() {
 
 #[test]
 fn grok_from_text_每家明列_不再把非_pi_非_agy_都當_codex() {
-    // Codex 的解析器吃不到 grok 的輸出（以前 `_ =>` 會讓 Grok 走這條）
     assert_eq!(kind(&VendorModels::from_text(Vendor::Codex, GROK_IN)), (Status::Error, Some(Code::ParseFailed)));
-    // Grok 的解析器也不吃 Codex 的 JSON
     assert_eq!(kind(&VendorModels::from_text(Vendor::Grok, CODEX_FIXTURE)), (Status::Error, Some(Code::ParseFailed)));
-    // Claude 不走任何解析器
     assert_eq!(kind(&VendorModels::from_text(Vendor::Claude, GROK_IN)), (Status::Unavailable, Some(Code::Unsupported)));
-    // 守門：from_text 與 probe_uncached 不准用 `_ =>` 兜底
-    let src = include_str!("mod.rs").split("#[cfg(test)]").next().unwrap();
-    for f in ["pub fn from_text", "pub async fn probe_uncached"] {
-        let body = src.split(f).nth(1).unwrap().split("\n}").next().unwrap();
-        assert!(!body.contains("_ =>") && body.contains("Vendor::Grok"), "{f} 要明列每家");
-    }
-}
-
-const HELP_WITH: &str = include_str!("../../../tests/fixtures/grok-models/help-with-models.txt");
-const HELP_WITHOUT: &str = include_str!("../../../tests/fixtures/grok-models/help-without-models.txt");
-
-/// 假 runner：記下每次呼叫的參數；--help 回 `help`（Err＝--help 自己失敗），models 回 `models`
-fn run_probe_grok(help: Result<&str, RunFail>, models: Result<&str, RunFail>) -> (VendorModels, Vec<String>) {
-    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-    let c2 = calls.clone();
-    let (help, models) = (help.map(String::from), models.map(String::from));
-    let r = crate::rt::block_on(probe_grok(move |args, _| {
-        c2.lock().unwrap().push(args.join(" "));
-        std::future::ready(if args == ["--help"] { help.clone() } else { models.clone() })
-    }));
-    let got = calls.lock().unwrap().clone();
-    (r, got)
-}
-
-#[test]
-fn grok_說明裡沒有_models_子指令_絕不跑_grok_models_直接回版本太舊() {
-    // 沒有 models 子指令的舊版：models 會被當提示詞開一段真的對話。只能問 --help，不能發出 models 呼叫
-    let (r, calls) = run_probe_grok(Ok(HELP_WITHOUT), Ok(GROK_IN));
-    assert_eq!(calls, ["--help"], "沒有 models 子指令時不能發出 models 呼叫");
-    assert_eq!((kind(&r), r.models.len()), ((Status::Unavailable, Some(Code::Unsupported)), 0));
-    // 說明是空的、或是別的東西，一樣不跑
-    for t in ["", "garbage", "Commands:\n"] {
-        let (r, calls) = run_probe_grok(Ok(t), Ok(GROK_IN));
-        assert_eq!((calls.as_slice(), kind(&r)), (["--help".to_string()].as_slice(), (Status::Unavailable, Some(Code::Unsupported))), "{t:?}");
-    }
-}
-
-#[test]
-fn grok_說明裡有_models_子指令_才接著跑_grok_models() {
-    let (r, calls) = run_probe_grok(Ok(HELP_WITH), Ok(GROK_IN));
-    assert_eq!(calls, ["--help", "models"], "先 --help、再 models");
-    assert_eq!((kind(&r), r.models.len()), ((Status::Ok, Some(Code::Ok)), 3));
-    // 有 models 但未登入：照樣只回未登入、清單不當可用
-    let (r, calls) = run_probe_grok(Ok(HELP_WITH), Ok(GROK_OUT));
-    assert_eq!((calls.len(), kind(&r), r.models.len()), (2, (Status::Unavailable, Some(Code::NotLoggedIn)), 0));
-    // grok models 自己失敗（結束碼非 0、逾時）：指令失敗
-    let (r, _) = run_probe_grok(Ok(HELP_WITH), Err(RunFail::Exit(Some(1))));
-    assert_eq!(kind(&r), (Status::Error, Some(Code::SpawnFailed)));
-    let (r, _) = run_probe_grok(Ok(HELP_WITH), Err(RunFail::Timeout));
-    assert_eq!(kind(&r), (Status::Error, Some(Code::Timeout)));
-}
-
-#[test]
-fn grok_help_自己失敗_照指令失敗處理_也不跑_models() {
-    for (e, code) in [(RunFail::Exit(Some(2)), Code::SpawnFailed), (RunFail::Timeout, Code::Timeout), (RunFail::Spawn("x".into()), Code::SpawnFailed)] {
-        let (r, calls) = run_probe_grok(Err(e), Ok(GROK_IN));
-        assert_eq!((calls.as_slice(), kind(&r)), (["--help".to_string()].as_slice(), (Status::Error, Some(code))));
-    }
-}
-
-#[test]
-fn grok_守門_探測先問_help_再跑_models_且真探測走這條() {
-    let src = include_str!("mod.rs").split("#[cfg(test)]").next().unwrap();
-    let body = src.split("async fn probe_grok<").nth(1).unwrap().split("\n}").next().unwrap();
-    let (h, m) = (body.find(r#"&["--help"]"#).unwrap(), body.find("runner(Grok.model_list().args").unwrap());
-    assert!(h < m && body.contains("grok_help_has_models"), "要先 --help、確認有 models 才跑 models");
-    assert!(src.contains("Vendor::Grok => return probe_grok_real().await"), "probe_uncached 的 Grok 要走兩步探測");
-    assert!(!src.contains(r#"Vendor::Grok => (&["models"]"#), "其他地方不准直接把 models 當參數送給 grok");
-}
-
-#[test]
-fn grok_守門_真探測只能經_probe_grok_不准自己帶_models_參數() {
-    let src = include_str!("mod.rs").split("#[cfg(test)]").next().unwrap();
-    // 切 probe_grok_real 本體：從函式名起，到頂層的結尾大括號（行首 `}`）；找不到起點或結尾就讓測試失敗，不能空過
-    let rest = src.split("async fn probe_grok_real()").nth(1).expect("切不到 probe_grok_real（函式改名了？）");
-    let end = rest.find("\n}").expect("切不到 probe_grok_real 的結尾");
-    let body = &rest[..end];
-    assert!(body.contains("{") && body.contains("probe_grok("), "probe_grok_real 要呼叫 probe_grok（先問 --help 再決定要不要跑 models）");
-    assert!(!body.contains(r#""models""#), "probe_grok_real 不准自己帶 \"models\"，參數只能由 probe_grok 決定");
-}
-
-#[test]
-fn grok_環境_與工作者原生通道同一份白名單() {
-    let vars = os(&[("PATH", "/bin"), ("USERPROFILE", "C:/u"), ("XAI_API_KEY", "k"), ("ASN_RELAY_KEY", "r"), ("AWS_PROFILE", "p")]);
-    assert_eq!(names(&grok_env_from(&vars)), ["PATH", "USERPROFILE"]);
 }
 
 #[test]

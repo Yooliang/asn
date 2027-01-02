@@ -1,7 +1,20 @@
-use crate::agent_tools::models::{collect, strip_bom, ModelEntry};
+use crate::agent_tools::models::sources::{ModelSource, Reads};
+use crate::agent_tools::models::{clean_env_from, code_of, collect, os_vars, run, spawn_for, strip_bom, Code, ModelEntry, RunFail, Vendor, VendorModels, PROBE_TIMEOUT};
 use crate::model_id::valid_model_id;
 use crate::vendor_adapter::VendorAdapter;
 use crate::vendor_grok::Grok;
+use std::time::Duration;
+
+pub const SOURCE: ModelSource = ModelSource { id: "grok", program: "grok", reads: Reads::Itself(|_| Box::pin(probe_grok_real())), from_text, report_max: None, slow_to_ask: false };
+
+fn from_text(text: &str) -> VendorModels {
+    match parse_grok(text) {
+        Ok(g) => VendorModels::from_rows(Vendor::Grok, text, g.models),
+        Err(GrokFail::NotLoggedIn) => VendorModels::unavailable(Vendor::Grok, Code::NotLoggedIn, "the first line of grok models says it is not signed in, so its list does not count"),
+        Err(GrokFail::Unsupported) => VendorModels::unavailable(Vendor::Grok, Code::Unsupported, "this grok is too old to have a models command"),
+        Err(GrokFail::Unreadable(e)) => VendorModels::error(Vendor::Grok, Code::ParseFailed, e),
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GrokModels {
@@ -59,7 +72,7 @@ pub fn parse_grok(text: &str) -> Result<GrokModels, GrokFail> {
     Ok(GrokModels { #[cfg(test)] default, models: out })
 }
 
-pub fn grok_help_has_models(help: &str) -> bool {
+fn grok_help_has_models(help: &str) -> bool {
     grok_help_has(help, "models")
 }
 
@@ -81,6 +94,47 @@ pub fn grok_help_has(help: &str, command: &str) -> bool {
     false
 }
 
+const GROK_HELP_TIMEOUT: Duration = Duration::from_secs(5);
+
+async fn probe_grok<F, Fut>(runner: F) -> VendorModels
+where
+    F: Fn(&'static [&'static str], Duration) -> Fut,
+    Fut: std::future::Future<Output = Result<String, RunFail>>,
+{
+    let v = Vendor::Grok;
+    let help = match runner(&["--help"], GROK_HELP_TIMEOUT).await {
+        Ok(t) => t,
+        Err(e) => return VendorModels::error(v, code_of(&e), e.reason("grok --help")),
+    };
+    if !grok_help_has_models(&help) {
+        return VendorModels::unavailable(v, Code::Unsupported, "grok --help lists no models command (too old), so grok models was not run");
+    }
+    match runner(Grok.model_list().args, PROBE_TIMEOUT).await {
+        Ok(text) => from_text(&text),
+        Err(e) => VendorModels::error(v, code_of(&e), e.reason("grok models")),
+    }
+}
+
+async fn probe_grok_real() -> VendorModels {
+    let env = clean_env_from(&os_vars());
+    if spawn_for(Vendor::Grok, &["--help"], env.clone(), Grok.model_list().with_stderr).is_none() {
+        return VendorModels::unavailable(Vendor::Grok, Code::NotInstalled, "no grok on this computer");
+    }
+    probe_grok(move |args, timeout| {
+        let spec = spawn_for(Vendor::Grok, args, env.clone(), Grok.model_list().with_stderr);
+        async move {
+            match spec {
+                Some(s) => run(s, timeout).await,
+                None => Err(RunFail::Spawn("grok not found".into())),
+            }
+        }
+    })
+    .await
+}
+
+#[cfg(test)]
+#[path = "grok_probe_tests.rs"]
+mod probe_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
